@@ -175,5 +175,5 @@ function groundProps(g, x0, y0, x1, y1, keep, zoom) {
       parts.push({ s, x, y, z: kind === 'stone' ? -0.4 : -0.15, lift: typeof gLift === 'function' ? gLift(x, y) : 0, yaw: r() * 6.283 });
     }
   }
-  if (parts.length) g.vox({ x: 0, y: 0, face: 0, lift: 0, pitch: 0, roll: 0, parts });
+  if (parts.length) g.vox({ x: 0, y: 0, face: 0, lift: 0, pitch: 0, roll: 0, parts, noOutline: true });
 }

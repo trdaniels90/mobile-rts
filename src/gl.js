@@ -1202,7 +1202,7 @@ void main() {
   const VSV = `#version 300 es
 in vec3 aPos; in vec3 aNrm; in vec4 aCol;
 uniform vec2 uSize; uniform vec4 uM; uniform vec2 uMt; uniform vec2 uUp; uniform float uVK, uLift, uPt, uWorld;
-uniform vec2 uPos, uYaw, uTilt, uRot; uniform vec4 uPart; uniform vec3 uLight, uHalf;
+uniform vec2 uPos, uYaw, uTilt, uRot; uniform vec4 uPart; uniform vec3 uLight, uHalf; uniform float uOut, uOutW;
 out vec3 vC;
 vec3 tiltV(vec3 p) {
   float cp = cos(uTilt.x), sp = sin(uTilt.x), cr = cos(uTilt.y), sr = sin(uTilt.y);
@@ -1230,6 +1230,9 @@ void main() {
   else if (mt > 1.5 && mt < 2.5) { spec = pow(nh, 22.0) * 0.9; lum *= 0.85; }
   else if (mt < 0.5) spec = pow(nh, 8.0) * 0.06;
   vC = min(vec3(1.0), aCol.rgb * lum + spec);
+  // The outline pass (RA2's dark edges): the same points a little bigger, dark, a little farther back, drawn first; the
+  // model drawn over them leaves only a thin dark rim round its outline.
+  if (uOut > 0.5) { gl_PointSize = uPt + uOutW; gl_Position.z += 0.0015; vC = vec3(0.07, 0.06, 0.05); }
 }`;
   const FSV = `#version 300 es
 precision mediump float; in vec3 vC; layout(location = 0) out vec4 o; layout(location = 1) out vec4 o1;
@@ -1241,7 +1244,7 @@ void main() { o = vec4(vC, 1.0); o1 = vec4(0.0, 0.0, 0.0, 1.0); }`;
       const mk = (t, src) => { const h = gl.createShader(t); gl.shaderSource(h, src); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); return h; };
       P3v = gl.createProgram(); gl.attachShader(P3v, mk(gl.VERTEX_SHADER, VSV)); gl.attachShader(P3v, mk(gl.FRAGMENT_SHADER, FSV)); gl.linkProgram(P3v);
       if (!gl.getProgramParameter(P3v, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P3v));
-      loc3v = {}; for (const n of ['uSize', 'uM', 'uMt', 'uUp', 'uVK', 'uLift', 'uPt', 'uWorld', 'uPos', 'uYaw', 'uTilt', 'uRot', 'uPart', 'uLight', 'uHalf']) loc3v[n] = gl.getUniformLocation(P3v, n);
+      loc3v = {}; for (const n of ['uSize', 'uM', 'uMt', 'uUp', 'uVK', 'uLift', 'uPt', 'uWorld', 'uPos', 'uYaw', 'uTilt', 'uRot', 'uPart', 'uLight', 'uHalf', 'uOut', 'uOutW']) loc3v[n] = gl.getUniformLocation(P3v, n);
       for (const n of ['aPos', 'aNrm', 'aCol']) loc3v[n] = gl.getAttribLocation(P3v, n);
     }
     gl.useProgram(P3v);
@@ -1252,7 +1255,8 @@ void main() { o = vec4(vC, 1.0); o1 = vec4(0.0, 0.0, 0.0, 1.0); }`;
     gl.uniform2f(loc3v.uUp, up[0], up[1]); gl.uniform1f(loc3v.uVK, VK); gl.uniform1f(loc3v.uLift, o.lift || 0); gl.uniform1f(loc3v.uWorld, WORLD);
     gl.uniform2f(loc3v.uPos, o.x, o.y); gl.uniform2f(loc3v.uYaw, Math.cos(o.face), Math.sin(o.face)); gl.uniform2f(loc3v.uTilt, o.pitch || 0, o.roll || 0);
     gl.uniform2f(loc3v.uRot, VIEW.c, VIEW.s); gl.uniform3f(loc3v.uLight, LIGHT[0], LIGHT[1], LIGHT[2]); gl.uniform3f(loc3v.uHalf, HALF[0], HALF[1], HALF[2]);
-    for (const part of o.parts) {
+    gl.uniform1f(loc3v.uOutW, 2 * RS);
+    for (let pass = o.noOutline ? 1 : 0; pass < 2; pass++) for (const part of o.parts) {
       const S = part.s;
       if (!S.gl) {   // (uploaded once per model)
         S.gl = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, S.gl);
@@ -1266,6 +1270,7 @@ void main() { o = vec4(vC, 1.0); o1 = vec4(0.0, 0.0, 0.0, 1.0); }`;
       gl.enableVertexAttribArray(loc3v.aCol); gl.vertexAttribPointer(loc3v.aCol, 4, gl.FLOAT, false, 40, 24);
       gl.uniform4f(loc3v.uPart, part.x || 0, part.y || 0, part.z || 0, part.yaw || 0); if (part.lift !== undefined) gl.uniform1f(loc3v.uLift, (o.lift || 0) + part.lift);
       gl.uniform1f(loc3v.uPt, Math.max(1.5, sc * RS / S.D * 1.9));   // (big enough to close the gaps between voxels seen at an angle)
+      gl.uniform1f(loc3v.uOut, pass ? 0 : 1);
       gl.drawArrays(gl.POINTS, 0, S.n);
       R.voxPts = (R.voxPts || 0) + S.n;
     }

@@ -3643,3 +3643,27 @@ three are WebGL only. `?gl=off` draws the ground as before.
     per part), so they sit on the hills and are depth-tested with the vehicles.
   - There are at most `PROP_MAX` (1400), and none below zoom 0.9. `?props=0` turns them off.
   - Called from ui.js right after the husks and bodies.
+
+## RA2 side by side: warm ground, ragged edges, bigger outlined units (branch claude/ra2-models, 2026-11-28, not released, both modes, looks only)
+
+The owner compared a RA2 screenshot with ours and asked for these changes ("Do 2, 3 and 4"). The start view went first
+(ui.js: about 25 cells across, at most 1.5x; it was 18 cells, up to 2.5x).
+
+- **Colour** (art.js `groundPixels`, RA2 temperate):
+  - grass (`GRASSN`) moved from cool olive to warm yellow-green, [46,66,16] to [146,152,54];
+  - dry patches toward gold;
+  - rough ground more yellow;
+  - earth and sand (`EARTH`) to golden ochre, [140,104,52] to [208,168,96].
+- **Hard, ragged edges:**
+  - The dirt's edge (`dv`) is jittered by noise at two scales (`rag`) and cut hard at 0.36, not faded. There is a worn,
+    darker rim on each side (grass x 0.84; the sand's first 0.025 x 0.86).
+  - Open grass has clumps of smooth sand where three scales of noise sum past 0.675 (`pa`). Their edge is darker, and
+    the grass in a band just outside them is a little darker.
+- **Bigger units** (art.js `UNIT_DRAW` 1.25): `drawUnitBody` scales the whole unit about its ground point: its picture
+  or 3D model, shadow and flashes. Its footprint, weapons and hit boxes are unchanged.
+- **Dark outlines on the 3D models** (gl.js voxPass):
+  - Each model is drawn twice. First pass (`uOut`): the points 2 x RS px bigger, near black, pushed back 0.0015 in depth.
+    Second pass: the model as before, which leaves a one-pixel dark rim round its outline.
+  - The ground props skip it (`noOutline`).
+- **Testing:** these need the ground rebaked. To test before a rebake, block `grounds/` and `cliffs/` so the ground is
+  painted live (scratch side.js, `NOBAKE`).
