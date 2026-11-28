@@ -6938,7 +6938,7 @@ function plantSmoke(dt) {
     const sov = b.faction === 'soviets', big = b.type === 'apower', ref = b.type === 'refinery';
     // kind of plume: Allied power plants a dark coal plume (old look), Soviet power plants white steam from the
     // cooling towers, Soviet refineries grey smoke from the chimneys, Allied refineries a faint vapour from the roof vents
-    const style = ref ? (sov ? 'grey' : 'vapour') : (sov ? 'steam' : 'coal');
+    const style = ref ? (sov ? 'grey' : 'vapour') : (sov ? 'steam' : 'vapour');   // (the Allies' plants are clean: a faint vapour from the vent, lookstructs.js power_allies)
     if ((b.plumeT = (b.plumeT || 0) - dt) > 0) continue;
     b.plumeT = style === 'coal' ? 0.14 + Math.random() * 0.05 : style === 'steam' ? 0.16 + Math.random() * 0.06 : style === 'grey' ? 0.22 + Math.random() * 0.06 : 0.4 + Math.random() * 0.2;
     for (const [tx, ty, h] of plantStacks(b.type, b.faction)) {

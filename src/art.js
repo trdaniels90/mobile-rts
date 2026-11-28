@@ -2675,7 +2675,7 @@ const CRANE_SPEED = 2.4, CRANE_REACH = 16 * CELL, CRANE_HOLD = 2, CRANE_HOOK_SPE
 const craneStates = new Map();   // building id -> { a, hook, t, aim, until, busy }
 function craneState(b, px, py, stage) {
   let c = craneStates.get(b.id);
-  const rest = CRANE_HOOK[b.faction][1];
+  const rest = tallZ(CRANE_HOOK[b.faction][1]);
   if (!c) {
     if (craneStates.size > 64) for (const id of craneStates.keys()) if (!G.byId.has(id)) craneStates.delete(id);
     c = { a: 0, hook: rest, t: G.t, aim: 0, until: -1, busy: false }; craneStates.set(b.id, c);
@@ -2694,7 +2694,7 @@ function craneState(b, px, py, stage) {
   c.busy = G.t < c.until;
   const goal = c.busy ? c.aim : 0;
   let d = goal - c.a; d = Math.atan2(Math.sin(d), Math.cos(d));
-  const hk = CRANE_HOOK[b.faction], high = SPINNERS.cy[b.faction][3] - 4;
+  const hk = CRANE_HOOK[b.faction], high = tallZ(SPINNERS.cy[b.faction][3]) - 4;
   // Swing only with the hook up; lower it once the jib is over the work.
   if (Math.abs(d) > 0.3 && c.hook < high - 3) c.hook = Math.min(high, c.hook + CRANE_HOOK_SPEED * dt);
   else {
@@ -2702,7 +2702,7 @@ function craneState(b, px, py, stage) {
     let want = rest;
     if (c.busy) {   // working: the hook runs up and down (down to the ground beside the yard, never into its own roof)
       const hx = px - Math.cos(c.a) * hk[0] - b.cx * CELL, hy = py - Math.sin(c.a) * hk[0] - b.cy * CELL;
-      const low = hx > 2 && hx < b.w * CELL - 2 && hy > 4 && hy < b.h * CELL - 16 ? hk[2] : 6;
+      const low = hx > 2 && hx < b.w * CELL - 2 && hy > 4 && hy < b.h * CELL - 16 ? tallZ(hk[2]) : 6;
       want = low + (high - low) * (0.5 - 0.5 * Math.cos(G.t * 2.6 + b.id));
     }
     if (Math.abs(d) > 0.3) want = high;
@@ -2858,16 +2858,16 @@ function drawStructure(g, b, t) {
   }
   const sp = st < 3 && SPINNERS[b.type] && SPINNERS[b.type][b.faction];   // (gone once the roof under it has come down)
   if (sp) {   // a turning part that is not a weapon (the Soviet radar's dish, the yard's crane)
-    const [lx, ly] = liftPt(x + sp[1], y + sp[2], sp[3] * VK);
+    const [lx, ly] = liftPt(x + sp[1], y + sp[2], tallZ(sp[3]) * VK);
     let a;
-    if (b.type === 'cy') { const c = craneState(b, x + sp[1], y + sp[2], stage); a = c.a; drawCraneHook(g, b, c, x + sp[1], y + sp[2], sp[3]); }
+    if (b.type === 'cy') { const c = craneState(b, x + sp[1], y + sp[2], stage); a = c.a; drawCraneHook(g, b, c, x + sp[1], y + sp[2], tallZ(sp[3])); }
     else a = dishAngle(b, stage);
     blit(g, spinnerSprite(b.type, b.faction, a, stage), lx, ly, false);
   }
   if (b.type === 'pillbox' && b.fireT > 0) { const m = muzzle(b); flash(g, ...liftPt(m.x, m.y + m.h, m.h), 2); }
   const fs = st < 3 && FLAG_SPOTS[b.type] && FLAG_SPOTS[b.type][b.faction];
   if (st < 3 && b.faction === 'soviets' && BANNERS[b.type]) drawBanners(g, b, x, y, palFor(b.faction));
-  if (fs) { const pal = palFor(b.faction); standAt(g, x + fs[0], y + fs[1], fs[2] * VK, () => drawFlag(g, x + fs[0], y + fs[1], fs[3], fs[4], pal.main, pal.dark || pal.main, b.id, fs[5])); }
+  if (fs) { const pal = palFor(b.faction); standAt(g, x + fs[0], y + fs[1], tallZ(fs[2]) * VK, () => drawFlag(g, x + fs[0], y + fs[1], fs[3], fs[4], pal.main, pal.dark || pal.main, b.id, fs[5])); }
   if (b.type === 'tesla' && b.charge > 0) {
     g.fillStyle = `rgba(140,190,255,${0.25 + 0.45 * b.charge})`;
     g.beginPath(); g.arc(x + 12, y + 35 - 50 * VK, 7 + Math.random() * 3, 0, 7); g.fill();
@@ -3149,7 +3149,7 @@ function drawBanners(g, b, x, y, pal) {
   list.forEach(([x0, x1, fy, top, len], j) => {
     const ph = b.id * 1.7 + j * 2.1, cx = (x0 + x1) / 2;
     for (let r = 0; r < len; r++) {
-      const k = (r + 1) / len, z = top - 1 - r;
+      const k = (r + 1) / len, z = Math.round(tallZ(top)) - 1 - r;
       const dx = (side * 1.6 * k * k + Math.sin(G.t * (1 + gust * 1.1) + ph - r * 0.55) * (0.35 + gust * 0.75) * k);
       const ripple = Math.cos(G.t * (1 + gust * 1.1) + ph - r * 0.55);
       // Each row of cloth lies along its wall (the iso view turns the wall): a strip from its left to its right edge.

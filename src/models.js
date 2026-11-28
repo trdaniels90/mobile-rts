@@ -35,7 +35,7 @@ function model(key, build) {
     try {
     m = build();
     const sType = m && key[0] === 'S' && !key.includes('~') ? structType(key) : null;
-    if (sType && !HEADS[sType]) structTall(m);   // buildings taller (RA2), all but those carrying a turning head
+    if ((sType && !HEADS[sType] && !STRUCT_FLAT.has(sType)) || (m && key.startsWith('FD'))) structTall(m);   // buildings taller (RA2): not those carrying a turning head, nor the decks aircraft and vehicles stand on; the War Factory's door with its hall
     if (m && !m.ra2 && !key.endsWith('~flat') && /^[TJQFMRWVtqm]/.test(key) && /soviets/.test(key)) ra2SovietVehicle(m);   // RA2 khaki with red flank bands
     if (m && m.vd && !m.ra2 && !key.endsWith('~flat')) {
       if (!m.dressed && /^[TJQFMRWV]/.test(key)) dressHull(m);   // ground vehicles' hulls (hullSprite keys)
@@ -206,7 +206,10 @@ function dressStructure(m, key) {
 // RA2 buildings (owner, 2026-11-28, from RA2 screenshots: "A, B, C and make them bigger"; looks only, footprints unchanged).
 // structType: the STRUCTURES type a structure sprite key is for. structTall: the model stretched to STRUCT_TALL its height
 // above its pad (the bottom 2 px kept).
-const STRUCT_TALL = 1.3;
+const STRUCT_TALL = 1.3, STRUCT_FLAT = new Set(['helipad', 'airfield', 'depot']);
+// A height in a building model as built (model voxels) to where it is once stretched: for the anchors drawn on top of the
+// picture (crane, hook, dish, banners, flags, smoke points).
+const tallZ = (z, type) => (z <= 2 || (type && STRUCT_FLAT.has(type)) ? z : 2 + (z - 2) * STRUCT_TALL);
 function structType(key) {
   let best = null;
   for (const t in STRUCTURES) if (key.startsWith('S' + t) && /^(allies|soviets)/.test(key.slice(1 + t.length)) && (!best || t.length > best.length)) best = t;
@@ -233,7 +236,7 @@ function ra2Building(m, key, type) {
   const S = vScan(m);
   if (!S.ok) return;
   const sov = key.includes('soviets'), col = m.col, mat = m.mat;
-  m.hard = true;
+  m.hard = sov;   // (harder light for the heavy Soviet blocks; the Allies' white stays bright on its shaded faces)
   for (let i = 0; i < col.length; i++) {
     const c = col[i]; if (c < 0 || mat[i] === M_GLOW || mat[i] === M_GLASS || mat[i] === M_GHOST) continue;
     let r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
@@ -241,7 +244,8 @@ function ra2Building(m, key, type) {
     if (r > 110 && r > g * 1.5 && r > b * 1.5) { r = Math.min(255, r * 1.08); g *= 0.78; b *= 0.78; }                      // the side's red, richer
     else if (b > 100 && b > r * 1.25 && b > g * 1.1) { b = Math.min(255, b * 1.08); r *= 0.85; g *= 0.92; }                 // the Allies' blue
     else if (mx - mn < 34 && mx > 70) {                                                                             // concrete and steel
-      const k = sov ? 0.3 : 0.12, t = sov ? [118, 112, 104] : [150, 154, 160];
+      if (!sov) continue;   // (the Allies stay bright and clean: owner, 2026-11-28, "they gotta look distinct")
+      const k = 0.38, t = [104, 104, 96];   // Soviets: dark, a little green-grey, industrial
       r += (t[0] - r) * k; g += (t[1] - g) * k; b += (t[2] - b) * k;
     } else continue;
     col[i] = (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b);
@@ -2526,10 +2530,11 @@ function coalHeap(m, cx, cy, r, h) {
   m.paintTop(cx - r, cy - r, cx + r, cy + r, (x, y) => (hash3(x, y, 8) > 0.82 ? '#45423d' : hash3(x, y, 9) > 0.9 ? '#5c5953' : undefined));
 }
 // Where each power plant's smoke comes out: [x, y, height] from its corner, by faction.
-function plantStacks(type, faction) {
-  if (type === 'refinery') return faction === 'soviets' ? [[54, 12, 51], [66, 14, 43]] : [[56, 10, 50], [67, 19, 45]];
+function plantStacks(type, faction) { return plantStacks0(type, faction).map(([x, y, z]) => [x, y, tallZ(z, type)]); }
+function plantStacks0(type, faction) {
+  if (type === 'refinery') return faction === 'soviets' ? [[54, 12, 51], [66, 14, 43]] : [[52, 12, 36.5], [64, 22, 29.5]];   // (Allies: the silos' heads, lookstructs.js refinery_allies)
   if (faction === 'soviets') return type === 'power' ? [[14, 14, 39]] : [[16, 18, 39], [46, 18, 39]];
-  return type === 'power' ? [[38, 12, 43], [9, 10, 31]] : [[15, 9, 50], [35, 9, 50]];
+  return type === 'power' ? [[43, 9, 20.5]] : [[66, 35, 24.5]];   // (the Allies' vent stacks: power_allies, apower_allies)
 }
 
 const STRUCTURES = {
