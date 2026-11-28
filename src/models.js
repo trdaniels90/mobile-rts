@@ -543,63 +543,78 @@ function heavyTurret(pal, s) {
   vpaint(m, -10, -9, 0.3, 4, 9, 2.4, (x, y, z) => (Math.abs(y) > 5.2 || x < -7.6 ? P.main : undefined), true);
   return vweather(m, 0, 0.3);
 }
-// Soviet Mammoth Tank, copied from the reference: two big rounded red track pods either side of a
-// central hull with orange panels, a turret with a round grey emblem hatch, dark missile boxes at its
-// sides, two white aerials at the rear and a pair of slim grey guns.
+// Soviet Mammoth Tank in the RA2 vehicle look (branch claude/ra2-models; owner: "Now do the mammoth tank"; our own design): two
+// massive track pods with armoured skirts, road wheels under them and red panels along their tops, a khaki central hull with a
+// sloped glacis, headlights and a grille; a big khaki turret with a sloped front, red flank panels, a missile pod on each side
+// (four red-tipped tubes), a commander's cupola, twin long guns with fume extractors and muzzle brakes, two aerials. Built with
+// the fine kit, bold clean shading, little wear; the hull stretched up like the Heavy Tank's. Same boxes as before.
 const MAMMOTH_ORANGE = '#cf5a1a', MAMMOTH_GREY = '#3b3e3c';
 function mammothHull(pal, s) {
-  const P = pal.key === 'soviets' ? HEAVY_RED : pal;
+  const P = pal.key === 'soviets' ? HEAVY_RED : pal, B = pal.key === 'soviets' ? KHAKI : pal;
   const hl = Math.floor(s.len / 2), hw = Math.floor(s.wid / 2), pw = 7;
-  const m = new VModel(-hl - 2, -hw - 2, hl + 3, hw + 3, 9);
-  for (const side of [-1, 1]) {
-    const y0 = side < 0 ? -hw : hw - pw, y1 = y0 + pw, out = side < 0 ? -hw : hw - 1, inn = side < 0 ? y1 - 1 : y0;
-    m.box(-hl + 1, y0, 0, hl - 1, y1, 2, '#1f0f0c', M_ROUGH);                       // dark underside
-    m.box(-hl, y0, 1, hl, y1, 6, P.main, M_METAL);                                   // chunky track pod
-    for (const [x0, x1] of [[-hl, -hl + 1], [hl - 1, hl]]) {                          // well rounded ends
-      m.clear(x0, y0, 1, x1, y1, 2); m.clear(x0, y0, 4, x1, y1, 6);
-    }
-    for (const [x0, x1] of [[-hl + 1, -hl + 2], [hl - 2, hl - 1]]) m.clear(x0, y0, 5, x1, y1, 6);
-    m.clear(-hl, out, 5, hl, out + 1, 6); m.clear(-hl, out, 1, hl, out + 1, 2);       // rounded outer edges
-    m.box(hl - 5, y0 + 1, 5, hl - 2, y1 - 1, 6, P.light, M_METAL);                    // lit front
-    m.box(-hl + 2, inn, 5, hl - 2, inn + 1, 6, P.light, M_METAL);                     // lit inner shoulder
-    m.paint(-hl, out, 2, hl, out + 1, 5, (x) => ((x + hl) % 5 === 0) ? P.dark : undefined);                // track blocks
-    m.paint(-hl, y0, 2, hl, y1, 6, (x, y, z, c) => (hash3(x, y, z) > 0.92 && c === rgbInt(P.main)) ? P.dark : undefined);
+  const m = new VModel(-hl - 2, -hw - 2, hl + 3, hw + 3, 11);
+  const rub = '#1f1d1a', wheel = '#3d3c35', hub = '#6a675d';
+  for (const sd of [-1, 1]) {
+    const y0 = sd < 0 ? -hw : hw - pw, y1 = y0 + pw, yo = sd < 0 ? y0 : y1;
+    // the track run, rounded at both ends, links, road wheels showing under the skirt
+    vfill(m, -hl, y0 + 0.5, 0, hl, y1 - 0.5, 2.6, rub, M_ROUGH, (x, y, z) => { const e = Math.max(0, Math.abs(x) - (hl - 1.6)); return e * e + (z - 1.3) ** 2 < 2.2 || Math.abs(x) <= hl - 1.6; });
+    vpaint(m, -hl, y0, 0, hl, y1, 2.6, (x) => ((((x + 40) % 0.8) < 0.28) ? '#4a463e' : undefined), true);
+    for (let x = -hl + 2.2; x < hl - 1.5; x += 3.2) { vcyl(m, 'y', yo - 0.4, yo + 0.4, x, 1.3, 1.1, wheel, M_METAL); vcyl(m, 'y', yo - 0.5, yo + 0.5, x, 1.3, 0.4, hub, M_METAL); }
+    // the armoured pod over it: skirts sloping in, a flat top, red panel along the top, the front corner chamfered
+    vfill(m, -hl - 0.3, y0, 2, hl + 0.3, y1, 5.4, B.main, M_METAL, (x, y, z) => {
+      const inset = (z - 2) * 0.25, ch = Math.max(0, x - (hl - 2.2)) + Math.max(0, -(hl - 1.4) - x);
+      return (sd < 0 ? y > y0 + inset : y < y1 - inset) && z < 5.4 - ch * 0.9;
+    });
+    vpaint(m, -hl - 0.4, y0 - 0.1, 4.2, hl + 0.4, y1 + 0.1, 5.5, (x, y, z) => (z > 4.6 ? P.main : undefined), true);
+    vpaint(m, -hl - 0.4, y0 - 0.1, 2, hl + 0.4, y1 + 0.1, 4.6, (x, y, z) => (((x + 40) % 4.6) < 0.2 ? B.dark : undefined), true);
+    vrivets(m, -hl + 1, sd < 0 ? y0 + 0.75 : y1 - 0.75, 3.1, hl - 1, sd < 0 ? y0 + 0.75 : y1 - 0.75, 3.1, 1.6, B.light, 0.18);
   }
-  m.box(-hl + 1, -hw + pw, 1, hl - 1, hw - pw, 4, P.main, M_METAL);                  // lower central hull between the pods
-  m.box(-hl + 1, -hw + pw, 1, hl - 1, -hw + pw + 1, 4, P.deep, M_METAL); m.box(-hl + 1, hw - pw - 1, 1, hl - 1, hw - pw, 4, P.deep, M_METAL);   // dark gaps beside the pods
-  m.box(hl - 6, -3, 1, hl - 1, 3, 4, MAMMOTH_ORANGE, M_METAL);                        // bright orange front plate
-  m.box(hl - 6, -3, 3, hl - 1, 3, 4, '#e8832e', M_METAL);
-  for (const y of [-2, 1]) m.box(hl - 6, y, 1, hl - 1, y + 1, 3, P.dark);            // seams
-  m.box(-hl + 1, -3, 3, -hl + 6, 3, 4, MAMMOTH_ORANGE, M_METAL);                     // rear grille
-  for (let x = -hl + 2; x < -hl + 6; x += 2) m.box(x, -3, 3, x + 1, 3, 4, P.dark);
-  return m;
+  // the central hull between the pods: khaki, a sloped glacis with a red band, headlights, a grille and a hatch at the back
+  vfill(m, -hl + 1, -hw + pw - 0.2, 1, hl - 0.5, hw - pw + 0.2, 5, B.main, M_METAL, (x, y, z) => z < 5 - Math.max(0, x - (hl - 4)) * 0.9);
+  vfill(m, -hl + 1, -hw + pw - 0.2, 5, hl - 3, hw - pw + 0.2, 5.6, B.light, M_METAL);
+  vpaint(m, hl - 4, -hw + pw - 0.3, 2.4, hl, hw - pw + 0.3, 3.4, () => P.main, true);
+  for (const sd of [-1, 1]) { vcyl(m, 'x', hl - 1.2, hl - 0.2, sd * 2.6, 3.6, 0.5, '#5d6264', M_METAL); vcyl(m, 'x', hl - 0.2, hl, sd * 2.6, 3.6, 0.38, '#fff2c4', M_GLOW); }
+  vpaint(m, -hl + 0.5, -3, 2, -hl + 1.5, 3, 4.6, (x, y, z) => ((z % 0.55) < 0.22 ? '#151513' : undefined), true);
+  vfill(m, -hl + 2, -2.2, 5.6, -hl + 5, 2.2, 6, P.main, M_METAL);
+  vStretch(m, 3.2, 1.4);
+  m.ra2 = true; m.dressed = true;
+  return vweather(m, 1.6, 0.35, '#6b5a44');
 }
 function mammothTurret(pal, s) {
-  const P = pal.key === 'soviets' ? HEAVY_RED : pal;
+  const P = pal.key === 'soviets' ? HEAVY_RED : pal, B = pal.key === 'soviets' ? KHAKI : pal;
   const r = 7, w = 6, bl = s.barrel, reach = s.tur + bl;
-  const m = new VModel(-r - 4, -11, reach + 4, 11, 12);
-  m.box(-r, -w, 0, r, w, 4, P.main, M_METAL);                                        // big turret box
-  m.box(-r + 1, -w + 1, 4, r - 1, w - 1, 5, P.main, M_METAL);                        // roof
-  for (const [x0, x1] of [[r - 1, r], [-r, -r + 1]]) { m.clear(x0, -w, 0, x1, -w + 1, 4); m.clear(x0, w - 1, 0, x1, w, 4); }
-  m.box(r - 2, -w + 1, 0, r, w - 1, 4, P.light, M_METAL);                            // pale front face
-  m.box(-r, -w, 3, r, -w + 1, 4, P.light, M_METAL); m.box(-r, w - 1, 3, r, w, 4, P.light, M_METAL);
-  for (const sx of [-1, 1]) {                                                        // dark missile boxes at the sides
-    const y0 = sx < 0 ? -w - 2 : w, y1 = y0 + 2;
-    m.box(-3, y0, 0, 3, y1, 6, MAMMOTH_GREY, M_METAL);
-    m.box(-3, y0, 5, 3, y1, 6, '#555957', M_METAL);
+  const m = new VModel(-r - 4, -11, reach + 4, 11, 13);
+  const gun = '#2a2b2a', gunD = '#161716';
+  // the turret: a big box with a sloped front and sloped sides, a flat roof
+  vfill(m, -r, -w, 0, r + 1, w, 4.6, B.main, M_METAL, (x, y, z) => Math.abs(y) < w - z * 0.25 && x < r + 1 - Math.max(0, z - 1) * 0.7);
+  vfill(m, -r - 0.6, -w + 0.6, 0.4, -r + 0.2, w - 0.6, 3.6, B.dark, M_METAL);                                   // the bustle's back plate
+  vpaint(m, -r - 1, -w - 0.5, 0, r + 2, w + 0.5, 2.6, (x, y, z) => (Math.abs(y) > w - 1.2 ? P.main : undefined), true);   // red flank panels
+  vpaint(m, -r - 1, -w, 4.2, r + 2, w, 4.8, (x, y) => ((((x + 40) % 4) < 0.18) ? B.dark : undefined), true);
+  // missile pods on both sides: four tubes each, red tips
+  for (const sd of [-1, 1]) {
+    const yc = sd * (w + 1.6);
+    vfill(m, -3.6, yc - 1.7, 0.6, 3.4, yc + 1.7, 4.4, '#55594f', M_METAL);
+    vfill(m, -3.6, yc - 1.75, 4.2, 3.4, yc + 1.75, 4.5, '#3f433b', M_METAL);
+    for (const [dy, dz] of [[-0.8, 1.6], [0.8, 1.6], [-0.8, 3.3], [0.8, 3.3]]) { vcyl(m, 'x', 3.4, 3.9, yc + dy, dz, 0.62, '#1a1a18', M_METAL); vcyl(m, 'x', 3.6, 3.95, yc + dy, dz, 0.42, '#d12a1c', M_MATTE); }
   }
-  for (const y of [-4.2, 4.2]) m.box(r - 3, y - 0.5, 5, r - 1, y + 0.5, 6, P.light, M_METAL);   // pale studs
-  m.cylZ(0, 0, 4, 5, 3.4, '#9a9d9b', M_METAL);                                      // flat silver emblem hatch, set into the roof
-  m.cylZ(0, 0, 4, 5, 2.4, '#b4b7b5', M_METAL); m.cylZ(0, 0, 4, 5, 1.3, '#7d807e', M_METAL);
-  for (const y of [-4.4, 4.4]) {                                                     // two tall white aerials, red tipped
-    m.line(-r + 1, y, 5, -r + 1, y, 11, '#ecebe3'); m.set(-r + 1, y, 11, '#d12a1c'); m.set(-r + 1, y, 10, '#d12a1c');
+  // the commander's cupola with periscopes, a hatch
+  vcyl(m, 'z', 4.6, 5.8, -2.5, -2.4, 1.8, B.light, M_METAL);
+  for (let a = 0; a < 6; a++) vfill(m, -2.5 + Math.cos(a) * 1.6 - 0.25, -2.4 + Math.sin(a) * 1.6 - 0.25, 5.2, -2.5 + Math.cos(a) * 1.6 + 0.25, -2.4 + Math.sin(a) * 1.6 + 0.25, 5.7, '#29404c', M_GLASS);
+  vcyl(m, 'z', 4.6, 5.1, -2.2, 2.8, 1.4, B.dark, M_METAL);
+  // twin long guns: a mantlet, thick bases, fume extractors, slotted muzzle brakes
+  vfill(m, r - 0.4, -5, 0.6, r + 2, 5, 3.8, B.dark, M_METAL);
+  for (const y of [-3.4, 3.4]) {
+    vcyl(m, 'x', r + 1, r + 4, y, 2.2, 1.5, gun, M_METAL);
+    vcyl(m, 'x', r + 4, reach, y, 2.2, 1.0, gun, M_METAL);
+    vcyl(m, 'x', r + 8, r + 10, y, 2.2, 1.35, gun, M_METAL);
+    vcyl(m, 'x', reach - 2.2, reach, y, 2.2, 1.4, gunD, M_METAL);
+    vfill(m, reach - 1.9, y - 1.5, 0, reach - 0.4, y + 1.5, 4, null, 0, (x, yy, z) => Math.abs(yy - y) > 0.65 && ((x - (reach - 1.9)) % 0.6) > 0.3 && Math.abs(z - 2.2) < 0.5);
+    vcyl(m, 'x', reach - 0.4, reach, y, 2.2, 0.55, '#050404', M_MATTE);
   }
-  for (const y of [-3.8, 3.8]) {                                                     // grey guns on thick bases, well apart
-    m.cylX(r - 1, r + 4, y, 2.5, 1.9, '#2f3231', M_METAL);
-    m.cylX(r + 3, reach, y, 2.5, 1.2, MAMMOTH_GREY, M_METAL);
-    m.cylX(reach - 3, reach, y, 2.5, 1.55, '#25272a', M_METAL);
-  }
-  return m;
+  // two aerials at the back, red tipped
+  for (const y of [-4.2, 4.2]) { vcyl(m, 'z', 4.6, 11, -r + 1, y, 0.2, '#ecebe3', M_MATTE); vcyl(m, 'z', 10.2, 11.2, -r + 1, y, 0.26, '#d12a1c', M_MATTE); }
+  m.ra2 = true; m.dressed = true;
+  return vweather(m, 0, 0.3);
 }
 // Allied Medium Tank, copied from the reference: a long low pale-silver hull with striped skirt panels,
 // dark track ends, a small blue-lilac turret with two round dark hatches, one thin black gun and a

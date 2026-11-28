@@ -126,6 +126,12 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
   extruded), its turret raised to match (data.js htank `tz` 6 to 7.6: muzzles and shot heights follow, so the server must match);
   every HD picture is sharpened (art.js `sharpenPic`, an unsharp mask over opaque pixels, amount 0.7, run by edgeDark: the HD
   bake, HD sprites made in play, trees).
+- **Mammoth Tank in the RA2 look (owner: "Now do the mammoth tank"; our own design):** models.js `mammothHull` / `mammothTurret`
+  rebuilt with the fine kit: track pods with armoured skirts (sloping in), road wheels under them, red tops, panel joints and bolts;
+  a khaki central hull with a red glacis band, headlights, a grille and a red rear hatch, stretched up (vStretch 3.2, 1.4); a big
+  khaki turret with a sloped front, red flank panels, four-tube missile pods with red tips on both sides, a cupola with periscopes,
+  twin long guns (fume extractors, slotted muzzle brakes), two red-tipped aerials. data.js mammoth `tz` 4 to 5.4 (the server must
+  match). Same boxes.
 - **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
 - **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.
 
