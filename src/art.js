@@ -108,7 +108,7 @@ function contactPic(L, W, face) {
   return s;
 }
 function driveFx(g, u) {
-  if (!G || u.cls !== 'veh' || (u.def && (u.def.fly || isAirborne(u)))) return { bob: 0, pitch: 0 };
+  if (!G || u.cls !== 'veh' || (u.def && (u.def.fly || isAirborne(u)))) return { bob: 0, pitch: 0, ta: 0, tc: 0 };
   let D = DRIVE.get(u);
   if (!D) { D = { x: u.x, y: u.y, t: G.t, spd: 0, odo: 0, pitch: 0, puffs: [], next: 0 }; DRIVE.set(u, D); }
   const dt = G.t - D.t;
@@ -126,6 +126,20 @@ function driveFx(g, u) {
       if (D.puffs.length > 48) D.puffs.splice(0, D.puffs.length - 48);
     }
   }
+  // Riding the terrain (owner: "They need to ride the terrain like they have actual physics"): the ground's lift (view px) under
+  // the vehicle's nose, tail and sides gives the slope it wants to sit at; a spring with damping carries it there (it overshoots a
+  // little and settles), and rough ground at speed adds small jolts. Turned into a screen shear (a, c) for blit: points toward the
+  // nose rise by the nose's extra lift, points toward a side by that side's.
+  if (dt > 0 && dt < 1 && typeof gLift === 'function') {
+    const L = (u.def.size && u.def.size.len ? u.def.size.len : 18) * 0.5, Wd = (u.def.size && u.def.size.wid ? u.def.size.wid : 12) * 0.5, ca = Math.cos(u.face), sa = Math.sin(u.face);
+    const lf = gLift(u.x + ca * L, u.y + sa * L), lb = gLift(u.x - ca * L, u.y - sa * L), lr = gLift(u.x - sa * Wd, u.y + ca * Wd), ll = gLift(u.x + sa * Wd, u.y - ca * Wd);
+    const sp = Math.min(1, D.spd / 35), jolt = sp * (Math.sin(D.odo * 2.3 + (u.id || 0)) * Math.sin(D.odo * 0.9) * 0.35);
+    const wantP = (lf - lb) / 2 + jolt, wantR = (lr - ll) / 2 + jolt * 0.5;
+    D.tp = D.tp || 0; D.tr = D.tr || 0; D.vp = D.vp || 0; D.vr = D.vr || 0;
+    const st = Math.min(dt, 0.05), K = 90, C = 11;
+    D.vp += (K * (wantP - D.tp) - C * D.vp) * st; D.tp += D.vp * st;
+    D.vr += (K * (wantR - D.tr) - C * D.vr) * st; D.tr += D.vr * st;
+  }
   D.x = u.x; D.y = u.y; D.t = G.t;
   if (D.puffs.length) {
     const snow = typeof snowy === 'function' && snowy(), col = snow ? '236,240,246' : '176,150,108';
@@ -136,8 +150,15 @@ function driveFx(g, u) {
       g.beginPath(); g.ellipse(px, py, r, r * 0.75, 0, 0, 7); g.fill();
     }
   }
+  // the shear: screen vectors to the nose and the right side; solve y-offset = a dx + c dy for (nose -> -tp), (right -> -tr)
+  let ta = 0, tc = 0;
+  if (Math.abs(D.tp || 0) > 0.02 || Math.abs(D.tr || 0) > 0.02) {
+    const L = (u.def.size && u.def.size.len ? u.def.size.len : 18) * 0.5, Wd = (u.def.size && u.def.size.wid ? u.def.size.wid : 12) * 0.5, ca = Math.cos(u.face), sa = Math.sin(u.face);
+    const [fx, fy] = toView(ca * L, sa * L), [rx, ry] = toView(-sa * Wd, ca * Wd), det = fx * ry - fy * rx;
+    if (Math.abs(det) > 1e-3) { const p = -(D.tp || 0), r = -(D.tr || 0); ta = (p * ry - r * fy) / det; tc = (fx * r - rx * p) / det; ta = Math.max(-0.6, Math.min(0.6, ta)); tc = Math.max(-0.6, Math.min(0.6, tc)); }
+  }
   const sp = Math.min(1, D.spd / 35);
-  return { bob: sp > 0.05 ? (Math.sin(D.odo * 0.7 + (u.id || 0)) * 0.16 + Math.sin(D.odo * 1.9 + (u.id || 0) * 2) * 0.07) * sp : 0, pitch: D.pitch * 0.6 };   // (small: RA2's vehicles hardly bob)
+  return { ta, tc, bob: sp > 0.05 ? (Math.sin(D.odo * 0.7 + (u.id || 0)) * 0.16 + Math.sin(D.odo * 1.9 + (u.id || 0) * 2) * 0.07) * sp : 0, pitch: D.pitch * 0.6 };   // (small: RA2's vehicles hardly bob)
 }
 function edgeDark(c) {
   if (!c || !c.getContext) return c;
@@ -218,6 +239,8 @@ function blit(g, s, x, y, shadow, on) {
     const R = frameRound, px = on ? on[0] + R(X - on[2]) : R(X), py = on ? on[1] + R(Y - on[3]) : R(Y);
     g.upright = false; g.setTransform(1, 0, 0, 1, 0, 0);
     if (shadow !== false && s.sh) { g.globalAlpha = 0.45; g.drawImage(s.sh, px + R(s.sox), py + R(s.soy)); g.globalAlpha = 1; }
+    const T = g._tilt;   // a vehicle riding a slope (driveFx): its picture sheared about the hull's spot, y' = y + a (x - x0) + c (y - y0)
+    if (T) { if (T.x0 === undefined) { T.x0 = px; T.y0 = py; } g.setTransform(1, T.a, 0, 1 + T.c, 0, -T.a * T.x0 - T.c * T.y0); }
     g.drawImage(s.img, px + R(s.ox), py + R(s.oy));
     g.setTransform(m); g.upright = true;
     return [px, py, X, Y];
@@ -2489,6 +2512,7 @@ function drawUnitBody(g, u, t) {
   const hs = hullSprite(u, pal), L = (u.def.size && u.def.size.len ? u.def.size.len : 18) * 0.78, Wd = (u.def.size && u.def.size.wid ? u.def.size.wid : 12) * 0.85;
   blit(g, contactPic(L, Wd, u.face), u.x, u.y, false);
   if (hs.sh) for (let k = 0; k < 2; k++) blit(g, { img: SHADOW_ONLY, ox: 0, oy: 0, sh: hs.sh, sox: hs.sox, soy: hs.soy }, u.x, u.y);   // (twice: a darker cast shadow, as RA2's)
+  if (DR.ta || DR.tc) g._tilt = { a: DR.ta, c: DR.tc };   // (riding the slope: hull and turret sheared together)
   const hullAt = blit(g, hs, hx, hy, false);
   const ts = turretSprite(u, pal);
   if (ts) {
@@ -2501,6 +2525,7 @@ function drawUnitBody(g, u, t) {
       flash(g, tx + Math.cos(u.tface) * len + Math.sin(u.tface) * side, ty + Math.sin(u.tface) * len - Math.cos(u.tface) * side - 1.5, u.def.draw === 'jeep' || u.def.draw === 'apc' ? 1 : 2);
     }
   }
+  g._tilt = null;
   if (u.def.apc) cargoPips(g, u);
   // On a Service Depot's pad: the blinking green cross, and sparks from the work.
   if (u.repairing) {

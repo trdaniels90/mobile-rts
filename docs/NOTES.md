@@ -165,6 +165,13 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
   view's own transform for each facing and size, blitted like a sprite with `_shade` so the WebGL renderer draws it; an ellipse
   drawn on the ground canvas was dropped by gl.js). tools/bake-sprites.js frees each sheet's pictures and models before the next
   (with the tread frames one page ran out of memory: a crashed bake once committed a broken HD set, restored in 3fbad46).
+- **Riding the terrain (owner: "They need to ride the terrain like they have actual physics"; looks only):** driveFx reads the
+  raised ground's lift (look.js gLift, view px) under the nose, tail and both sides; the slope it wants (half the nose-tail and
+  side-side differences) plus small jolts on rough ground at speed is reached through a damped spring (K 90, C 11: it overshoots a
+  little and settles), per vehicle. blit shears the hull and turret together about the hull's spot (`g._tilt` {a, c}: y' = y +
+  a (x - x0) + c (y - y0), solved from the nose and right-side screen vectors so those points rise or sink by the tilt; clamped to
+  0.6); the cast and contact shadows stay flat. Measured on Crossroads Village's steepest slope: nose down to 9 view px below the
+  tail going downhill.
 - **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
 - **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.
 
