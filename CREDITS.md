@@ -95,3 +95,9 @@ geometry, textures or video frames are used in the game.
 
 The Soviet Flame Tower is a hand-built voxel model (`tools/blender/ftur.py`) that takes its general design
 from an AI-generated reference picture supplied by a contributor. The picture itself is not used in the game.
+
+## Ground textures
+
+`textures/ground-detail.webp` (the fine grain on the ground in the WebGL renderer) is made from four CC0 photo
+textures from Poly Haven (https://polyhaven.com, public domain): Rocky Terrain 02 (grass), Brown Mud Dry (earth),
+Coast Sand 01 (sand) and Snow 02 (snow). They were shrunk, filtered to their fine detail and recoloured to grey.

@@ -75,6 +75,25 @@ void main() { vec2 s = (aP - uCam) / uSize * 2.0 - 1.0; gl_Position = vec4(s.x, 
 precision highp float; in vec2 vW; in vec2 vN; layout(location = 0) out vec4 o; layout(location = 1) out vec4 o1;
 uniform sampler2D uT, uD, uLow, uPatch, uPv; uniform vec2 uT0, uS0, uSS; uniform float uTile, uWorld, uLowOnly, uPatchK, uPatchS, uPvOn, uPvS, uFade, uRes;
 uniform sampler2D uWa, uWb; uniform float uWater, uWm, uWet, uRain, uTime, uSnowy;
+uniform highp sampler2DArray uDet; uniform float uDetK, uDetSnow;
+// Photo detail (textures/ground-detail.webp, CC0 photos from Poly Haven, each layer's colour averaging mid grey): the
+// painted ground multiplied by the photo of what it looks like it is (grass, earth, sand, snow, picked by its colour),
+// at two scales turned against each other so the repeat does not show.
+vec3 detail(vec3 c, vec2 w) {
+  if (uDetK <= 0.0) return c;
+  float lum = dot(c, vec3(0.3, 0.59, 0.11)), sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+  float sn = max(smoothstep(0.5, 0.7, lum) * (1.0 - smoothstep(0.07, 0.16, sat)), uDetSnow * smoothstep(0.35, 0.55, lum));
+  float gr = smoothstep(-0.03, 0.03, c.g - c.r) * (1.0 - sn), sa = smoothstep(0.42, 0.58, lum) * (1.0 - sn) * (1.0 - gr);
+  float di = max(0.0, 1.0 - sn - gr - sa);
+  vec2 a = w / 72.0, b = mat2(0.8, -0.6, 0.6, 0.8) * w / 181.0 + 0.37;
+  vec3 d = vec3(0.0);
+  if (gr > 0.01) d += gr * mix(texture(uDet, vec3(a, 0.0)).rgb, texture(uDet, vec3(b, 0.0)).rgb, 0.4);
+  if (di > 0.01) d += di * mix(texture(uDet, vec3(a, 1.0)).rgb, texture(uDet, vec3(b, 1.0)).rgb, 0.4);
+  if (sa > 0.01) d += sa * mix(texture(uDet, vec3(a, 2.0)).rgb, texture(uDet, vec3(b, 2.0)).rgb, 0.4);
+  if (sn > 0.01) d += sn * mix(texture(uDet, vec3(a, 3.0)).rgb, texture(uDet, vec3(b, 3.0)).rgb, 0.4);
+  d = mix(vec3(dot(d, vec3(0.333))), d, 0.5);   // (mostly its light and shade: the painted colour stays the map's)
+  return c * mix(vec3(1.0), d * 1.992, uDetK);
+}
 // (a hash with no sin(): sin of large numbers loses precision on GPUs and the noise turned to speckle far into the map)
 float hsh(vec2 p) { vec3 q = fract(vec3(mod(p, 4096.0).xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vno(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
@@ -139,7 +158,7 @@ void main() {
   vec2 uv = (vW - uT0) / uTile;
   if (uRes > 0.5) {   // (stage 6: the compressed sheet, uT, with the tile's overlay of marks, uD, premultiplied)
     vec3 b = texture(uT, (vW - uS0) / uSS).rgb; vec4 v = texture(uD, uv);
-    vec3 g = b * (1.0 - v.a) + v.rgb; if (uWater > 0.5) g = water(g, vW);
+    vec3 g = detail(b, vW) * (1.0 - v.a) + v.rgb; if (uWater > 0.5) g = water(g, vW);
     o = vec4(g, 1.0); o1 = vec4(vN * 0.5 + 0.5, 0.0, 1.0); return;
   }
   // The stand-in for a tile not uploaded yet: the blurred preview where it is done, else a pixel a cell; a tile just in
@@ -149,6 +168,7 @@ void main() {
   vec4 d = texture(uD, uv); c.rgb = mix(c.rgb, d.rgb, d.a * (1.0 - uLowOnly));
   if (uLowOnly < 0.5 && uFade < 1.0) c.rgb = mix(lo.rgb, c.rgb, uFade);
   if (uPatchK > 0.0) { vec4 p = texture(uPatch, vW / uPatchS); vec3 s = vec3(sl(c.r, p.r), sl(c.g, p.g), sl(c.b, p.b)); c.rgb = mix(c.rgb, s, p.a * uPatchK); }
+  c.rgb = mix(c.rgb, detail(c.rgb, vW), 1.0 - d.a * (1.0 - uLowOnly));   // (not under the marks of battle)
   if (uWater > 0.5 && uLowOnly < 0.5) c.rgb = water(c.rgb, vW);
   o = vec4(c.rgb, 1.0); o1 = vec4(vN * 0.5 + 0.5, 0.0, 1.0);   // (o1: the normals' layer; the ground's from the hills (stage 5): flat ground (0, 0) is lit as 2D)
 }`;
@@ -188,9 +208,9 @@ void main() {
     gl.useProgram(P);
     loc = {};
     for (const n of ['uCam', 'uSize', 'uT', 'uD', 'uLow', 'uPatch', 'uT0', 'uTile', 'uWorld', 'uLowOnly', 'uPatchK', 'uPatchS', 'uPv', 'uPvOn', 'uPvS', 'uFade', 'uRes', 'uS0', 'uSS',
-      'uWa', 'uWb', 'uWater', 'uWm', 'uWet', 'uRain', 'uTime', 'uSnowy']) loc[n] = gl.getUniformLocation(P, n);
+      'uWa', 'uWb', 'uWater', 'uWm', 'uWet', 'uRain', 'uTime', 'uSnowy', 'uDet', 'uDetK', 'uDetSnow']) loc[n] = gl.getUniformLocation(P, n);
     for (const n of ['aP', 'aD', 'aW', 'aN']) loc[n] = gl.getAttribLocation(P, n);
-    gl.uniform1i(loc.uT, 0); gl.uniform1i(loc.uD, 1); gl.uniform1i(loc.uLow, 2); gl.uniform1i(loc.uPatch, 3); gl.uniform1i(loc.uPv, 4); gl.uniform1i(loc.uWa, 5); gl.uniform1i(loc.uWb, 6);
+    gl.uniform1i(loc.uT, 0); gl.uniform1i(loc.uD, 1); gl.uniform1i(loc.uLow, 2); gl.uniform1i(loc.uPatch, 3); gl.uniform1i(loc.uPv, 4); gl.uniform1i(loc.uWa, 5); gl.uniform1i(loc.uWb, 6); gl.uniform1i(loc.uDet, 7);
     R.buf = gl.createBuffer(); R.ibuf = gl.createBuffer();
     R.none = texFrom(null);
     return true;
@@ -297,6 +317,28 @@ void main() {
     gl.uniform1f(loc.uWm, Math.max(0, Math.min(1, (G.t - WT.at) / F.dt)));
     gl.uniform1f(loc.uWet, S.wet); gl.uniform1f(loc.uRain, S.L); gl.uniform1f(loc.uTime, G.t % 1000); gl.uniform1f(loc.uSnowy, 0);
   }
+  // The hills' hollows and crests in the light pass (uHollow: strength, 0 off; uHollowR: how far apart, view px). ?hollow=k
+  const HOLLOW = { k: +(new URLSearchParams(location.search).get('hollow') || 3.5), r: +(new URLSearchParams(location.search).get('hollowr') || 16) };
+  // The photo detail (FS detail()): four 256 px layers stacked in one picture, loaded once, mipmapped and repeating;
+  // strength 0 until it is in (and with ?det=0).
+  const DET = { k: +(new URLSearchParams(location.search).get('det') || 0.75) };
+  function detBind() {
+    if (!DET.t) {
+      DET.t = gl.createTexture(); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, DET.t);
+      gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA, 1, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 255]));
+      if (DET.k > 0 && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function')   // (fetched like the baked files: not from file://, where it would taint the canvas)
+        fetch('textures/ground-detail.webp').then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) DET.img = im; }).catch(() => {});
+    }
+    if (DET.img && !DET.up) {
+      DET.up = true; gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, DET.t);
+      try { gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA, DET.img.width, DET.img.width, DET.img.height / DET.img.width, 0, gl.RGBA, gl.UNSIGNED_BYTE, DET.img); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); }
+      catch (err) { DET.k = 0; note('detail off: ' + (err && err.message)); }
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    }
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, DET.t);
+    gl.uniform1f(loc.uDetK, DET.up ? DET.k : 0); gl.uniform1f(loc.uDetSnow, typeof snowy === 'function' && snowy() ? 1 : 0);
+  }
   // Draws the ground of world box (sx, sy, sw, sh) into the 2D view canvas v (VW x VH, top left (vx, vy) on the view
   // plane). False when WebGL cannot: the caller draws it the 2D way.
   R.ground = (v, vx, vy, VW, VH, sx, sy, sw, sh) => {
@@ -324,7 +366,7 @@ void main() {
       gl.useProgram(P);
       if (RS > 1) { const ls = linSampler(); gl.bindSampler(0, ls); gl.bindSampler(1, ls); }   // (HD: the ground's tiles sampled smoothly, not in blocks; unbound after R.ground)
       gl.uniform2f(loc.uCam, vx, vy); gl.uniform2f(loc.uSize, VW, VH); gl.uniform1f(loc.uTile, A.T); gl.uniform1f(loc.uWorld, WORLD);
-      waterBind();
+      waterBind(); detBind();
       // The stand-in (a pixel a cell) for tiles not painted yet; the look's soft patches.
       const low = A.low();
       if (S.lowSrc !== low) { if (S.low) gl.deleteTexture(S.low); S.low = texFrom(low); S.lowSrc = low; gl.bindTexture(gl.TEXTURE_2D, S.low); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); }
@@ -1222,7 +1264,7 @@ void main() { o = vec4(vC, 1.0); o1 = vec4(0.0, 0.0, 0.0, 1.0); }`;
       gl.enableVertexAttribArray(loc3v.aPos); gl.vertexAttribPointer(loc3v.aPos, 3, gl.FLOAT, false, 40, 0);
       gl.enableVertexAttribArray(loc3v.aNrm); gl.vertexAttribPointer(loc3v.aNrm, 3, gl.FLOAT, false, 40, 12);
       gl.enableVertexAttribArray(loc3v.aCol); gl.vertexAttribPointer(loc3v.aCol, 4, gl.FLOAT, false, 40, 24);
-      gl.uniform4f(loc3v.uPart, part.x || 0, part.y || 0, part.z || 0, part.yaw || 0);
+      gl.uniform4f(loc3v.uPart, part.x || 0, part.y || 0, part.z || 0, part.yaw || 0); if (part.lift !== undefined) gl.uniform1f(loc3v.uLift, (o.lift || 0) + part.lift);
       gl.uniform1f(loc3v.uPt, Math.max(1.5, sc * RS / S.D * 1.9));   // (big enough to close the gaps between voxels seen at an angle)
       gl.drawArrays(gl.POINTS, 0, S.n);
       R.voxPts = (R.voxPts || 0) + S.n;
@@ -1377,7 +1419,7 @@ precision highp float; out vec4 o;
 uniform sampler2D uScene, uNrm, uSh, uGlow, uWarm, uPool, uCloud;
 uniform vec2 uSize, uOrg, uCam, uScr, uHalf;
 uniform float uLook, uSat, uGlowK, uCloudK, uWarmK, uNight, uT, uNrmK;
-uniform float uSunK, uSunSt, uGroundSt, uHD, uHS, uAmb, uRS; uniform vec3 uBakeL, uSunL, uSunC; uniform vec2 uRot, uSunG;
+uniform float uSunK, uSunSt, uGroundSt, uHD, uHS, uAmb, uRS, uHollow, uHollowR; uniform vec3 uBakeL, uSunL, uSunC; uniform vec2 uRot, uSunG;
 uniform vec3 uGrade; uniform vec4 uNightC; uniform vec4 uSun, uShade, uHaze, uTint, uVig;
 float sl(float b, float s) { float d = b <= 0.25 ? ((16.0 * b - 12.0) * b + 4.0) * b : sqrt(b); return s <= 0.5 ? b - (1.0 - 2.0 * s) * b * (1.0 - b) : b + (2.0 * s - 1.0) * (d - b); }
 float lightAt(vec2 uv) { vec4 h = texture(uSh, uv); return (1.0 - h.r) + (1.0 - h.g) + dot(texture(uGlow, uv).rgb + texture(uWarm, uv).rgb, vec3(0.333)); }
@@ -1393,6 +1435,18 @@ void main() {
       float lo = -0.45 - 0.12 * (uHS - 1.0), hi = 0.4 + 0.1 * (uHS - 1.0);
       float l0 = clamp(dot(gr, vec2(0.937, -0.351)) * 4.2 * uHS, lo, hi), l1 = clamp(dot(gr, uSunG) * 4.2 * uHS * uGroundSt, lo, hi);
       c *= (1.0 + l1 * (l1 > 0.0 ? uSunC : vec3(1.0))) / (1.0 + l0);
+      // The hills' shape (RA2 look): how the slope bends here, from the ground's normals a little way off on each side.
+      // Hollows, valley floors and the feet of slopes (the normals turning toward each other) in a soft shade, as the sky
+      // reaches less of them; crests and ridges (turning apart) a touch brighter. Only between ground pixels.
+      if (uHollow > 0.0) {
+        vec2 e = uHollowR * uRS / uSize;
+        vec4 a = texture(uNrm, uv + vec2(e.x, 0.0)), b = texture(uNrm, uv - vec2(e.x, 0.0)), u2 = texture(uNrm, uv + vec2(0.0, e.y)), d2 = texture(uNrm, uv - vec2(0.0, e.y));
+        if (a.a > 0.5 && b.a > 0.5 && u2.a > 0.5 && d2.a > 0.5 && a.b + b.b + u2.b + d2.b < 0.002) {
+          float nx = (a.r / a.a - b.r / b.a) * 2.0, ny = (d2.g / d2.a - u2.g / u2.a) * 2.0;   // (y: toward the camera, down the screen)
+          float dv = nx + ny;
+          c *= 1.0 + clamp(dv * uHollow, -0.3, 0.1) * (dv < 0.0 ? 1.0 : 0.6);
+        }
+      }
     } else if (bz > 1.5 / 255.0) {   // a voxel picture: voxel.js renderVox's light (0.5 + 0.68 x the sun on it), new over old
       c *= (uAmb + 0.68 * uSunSt * max(0.0, dot(sn, uSunL)) * uSunC) / (0.5 + 0.68 * max(0.0, dot(sn, uBakeL)));
     }
@@ -1440,7 +1494,7 @@ void main() {
     P3 = gl.createProgram(); gl.attachShader(P3, mk(gl.VERTEX_SHADER, VS3)); gl.attachShader(P3, mk(gl.FRAGMENT_SHADER, FS3)); gl.linkProgram(P3);
     if (!gl.getProgramParameter(P3, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P3));
     loc3 = { aQ: gl.getAttribLocation(P3, 'aQ') };
-    for (const n of ['uScene', 'uNrm', 'uSh', 'uGlow', 'uWarm', 'uPool', 'uCloud', 'uSize', 'uRS', 'uOrg', 'uCam', 'uScr', 'uHalf', 'uLook', 'uSat', 'uGlowK', 'uCloudK', 'uWarmK', 'uNight', 'uT', 'uNrmK', 'uGrade', 'uSun', 'uShade', 'uHaze', 'uTint', 'uVig', 'uSunK', 'uSunSt', 'uGroundSt', 'uHD', 'uHS', 'uBakeL', 'uSunL', 'uRot', 'uSunG', 'uAmb', 'uSunC', 'uNightC']) loc3[n] = gl.getUniformLocation(P3, n);
+    for (const n of ['uScene', 'uNrm', 'uSh', 'uGlow', 'uWarm', 'uPool', 'uCloud', 'uSize', 'uRS', 'uOrg', 'uCam', 'uScr', 'uHalf', 'uLook', 'uSat', 'uGlowK', 'uCloudK', 'uWarmK', 'uNight', 'uT', 'uNrmK', 'uGrade', 'uSun', 'uShade', 'uHaze', 'uTint', 'uVig', 'uSunK', 'uSunSt', 'uGroundSt', 'uHD', 'uHS', 'uBakeL', 'uSunL', 'uRot', 'uSunG', 'uAmb', 'uSunC', 'uNightC', 'uHollow', 'uHollowR']) loc3[n] = gl.getUniformLocation(P3, n);
     tri = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, tri); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   }
   // Soft pictures (lights) into a light buffer: [picture, view x, view y, w, h, alpha]; the blend set by the caller.
@@ -1519,7 +1573,7 @@ void main() {
     if (SUN) {
       gl.uniform1f(loc3.uSunSt, SUN.st); gl.uniform1f(loc3.uGroundSt, SUN.gst); gl.uniform3f(loc3.uBakeL, ...LIGHT); gl.uniform3f(loc3.uSunL, ...SUN.l);
       gl.uniform2f(loc3.uSunG, ...SUN.g); gl.uniform2f(loc3.uRot, VIEW.c, VIEW.s); gl.uniform1f(loc3.uAmb, SUN.amb); gl.uniform3f(loc3.uSunC, ...SUN.col);
-      gl.uniform1f(loc3.uHD, typeof HILL_DRAW !== 'undefined' ? HILL_DRAW : 1); gl.uniform1f(loc3.uHS, typeof HILL_SHADE !== 'undefined' ? HILL_SHADE : 1);
+      gl.uniform1f(loc3.uHD, typeof HILL_DRAW !== 'undefined' ? HILL_DRAW : 1); gl.uniform1f(loc3.uHollow, HOLLOW.k); gl.uniform1f(loc3.uHollowR, HOLLOW.r); gl.uniform1f(loc3.uHS, typeof HILL_SHADE !== 'undefined' ? HILL_SHADE : 1);
     }
     gl.uniform1f(loc3.uWarmK, L && DN.warm > 0.01 ? 0.32 * DN.warm : 0); gl.uniform1f(loc3.uNight, nightOn ? DN.night : 0);
     { const NS = nightStyle(); gl.uniform4f(loc3.uNightC, NS.c[0] / 255, NS.c[1] / 255, NS.c[2] / 255, NS.a); }

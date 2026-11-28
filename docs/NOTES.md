@@ -3606,3 +3606,40 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   'deviceMemory', { get: () => undefined })`) with an iPhone context.
 - **Still open:** soldiers' pictures made in play churn against `SPRITE_KEEP` (~860 remade in 32 s of a late 2 v 2 in view),
   which is garbage for the phone to collect.
+
+## RA2 ground: photo detail, hill hollows, 3D grass and stones (branch claude/ra2-models, 2026-11-28, not released, both modes, looks only)
+
+The owner asked for three things for the ground: real photo textures, better hill lighting, and standing ground detail. All
+three are WebGL only. `?gl=off` draws the ground as before.
+
+- **Photo detail** (gl.js ground FS `detail()`, `detBind`, texture unit 7). `textures/ground-detail.webp` is a 256 x 1024
+  strip of four layers, loaded as a 2D texture array: grass (Poly Haven Rocky Terrain 02), earth (Brown Mud Dry), sand
+  (Coast Sand 01) and snow (Snow 02). All are CC0 and credited in CREDITS.md. Each layer is high-passed (Gaussian 20 px
+  removed, so the painted ground keeps its own large patches), averages mid grey per channel, and its contrast is set to
+  a standard deviation of about 33 / 42 / 34 / 20.
+  - The painted ground is multiplied by it: `c * mix(1, d * 2, k)`, with k = 0.75 (`?det=` to change, `?det=0` off).
+    The colour is kept mostly to its light and shade.
+  - The layer is picked per pixel by the painted colour: green for grass, bright and grey for snow (all bright ground on
+    winter maps), bright for sand, otherwise earth.
+  - It is sampled at two scales turned against each other (72 and 181 world px) so the repeat does not show.
+  - It is not drawn under the marks of battle (the overlay's alpha), but it is applied in the stage 6 sheets too.
+  - It is fetched only over http(s)/app, like the baked files: from file:// the picture would taint the canvas. It
+    stays off (k 0) until loaded. Tests must use a local http server.
+  - The file is in sw.js FILES. The owner's build must publish it as `textures/ground-detail.webp`.
+- **Hill hollows** (gl.js light pass, the ground branch, `HOLLOW`). The bend of the slope is read from the ground's
+  normals 16 view px away on each side (the divergence of the normal). Hollows, valley floors and hill feet get up to 30%
+  shade; crests up to 6% light. Strength is 3.5 (`?hollow=`, 0 off) and the distance is `?hollowr=`. Only between
+  ground pixels, and only when the sun pass runs (uSunK). The baked hill shading (HILL_SHADE) is unchanged, so this
+  needs no rebake.
+- **3D grass, shrubs and stones** (vox3d.js `groundProps`, `propModel`). These are small voxel models at VOX3D.D:
+  - grass tufts: 4 variants of 9 to 14 bent blades, dark at the root and light at the tip;
+  - shrubs: 3 variants of lumps;
+  - stones: 3 variants, half sunk.
+  - On winter maps the tufts are dry, the shrubs and stones carry snow.
+  - They are scattered by a hash of the cell, so they are the same every frame and every battle: on 45% of grass and
+    rough cells (terrain 0 and 1), 1 to 3 per cell; rough ground has more stones. None on ore, structures, walls,
+    blocked or unseen cells.
+  - They are sent to gl.js as one `g.vox` record per frame. Each part carries its own `lift` (gl.js voxPass sets uLift
+    per part), so they sit on the hills and are depth-tested with the vehicles.
+  - There are at most `PROP_MAX` (1400), and none below zoom 0.9. `?props=0` turns them off.
+  - Called from ui.js right after the husks and bodies.
