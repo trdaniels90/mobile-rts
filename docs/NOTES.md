@@ -3684,7 +3684,7 @@ The owner asked for "A, B, C and make them bigger" after comparing RA2 screensho
 - **B:** the automatic stacks and masts on every roof were tried and removed the same day. Owner: "Why are you adding
   smoke stacks to everything? The cooling tower already had a stack. Stop it." Each building keeps its own design. Any
   further skyline work is by hand, per building, and only if asked.
-- **C, lights:** about 16% of window panes glow warm amber (M_GLOW), and amber lamps sit on the main roof's four
+- **C, lights:** about 16% of window panes in walls glow warm amber (M_GLOW; only glass with wall above it within 4 px, so skylights such as the Allied War Factory's sawtooth roof stay dark), and amber lamps sit on the main roof's four
   corners.
 - **Rebake:** this needs the sprites, the HD sprites and the normals rebaked, along with the ground and crags from the
   previous section.

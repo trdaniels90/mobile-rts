@@ -250,6 +250,10 @@ function ra2Building(m, key, type) {
   // lit windows: whole panes (1.5 px squares on the wall) by a hash, about a third of them
   vpaint(m, wx(x0), wy(y0), 0, wx(x1 + 1), wy(y1 + 1), m.d / D, (x, y, z, c, mt, i) => {
     if (mt !== M_GLASS) return;
+    // (only windows in a wall: wall above the glass within 4 px; skylights and glass roofs, open sky above, stay dark)
+    let j = i, A = m.w * m.h, wall = false;
+    for (let k = 0; k < 4 * D && j + A < col.length; k++) { j += A; if (col[j] < 0) break; if (mat[j] !== M_GLASS && mat[j] !== M_GLOW) { wall = true; break; } }
+    if (!wall) return;
     if (hash3(Math.floor((x + y) / 1.5), Math.floor(z / 1.5), 17) < 0.16) { mat[i] = M_GLOW; return hash3(Math.floor(x), Math.floor(y), Math.floor(z)) < 0.5 ? '#d8a050' : '#c8903e'; }
   }, true);
   // the roofs: every 2 px, its height; the highest, and another well away from it
