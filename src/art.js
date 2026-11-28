@@ -169,7 +169,10 @@ function edgeDark(c) {
   const img = g.getImageData(0, 0, W, H), d = img.data, a = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : d[(y * W + x) * 4 + 3]);
   const edge = new Uint8Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 120 && (a(x - 1, y) < 60 || a(x + 1, y) < 60 || a(x, y - 1) < 60 || a(x, y + 1) < 60)) edge[y * W + x] = 1;
-  for (let i = 0; i < W * H; i++) if (edge[i]) { d[i * 4] *= 0.5; d[i * 4 + 1] *= 0.5; d[i * 4 + 2] *= 0.5; }
+  // a second ring inside it, lighter (owner, 2026-11-28: RA2's buildings and units have a clear dark outline)
+  const e2 = new Uint8Array(W * H), E = (x, y) => x >= 0 && y >= 0 && x < W && y < H && edge[y * W + x];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!edge[y * W + x] && d[(y * W + x) * 4 + 3] > 120 && (E(x - 1, y) || E(x + 1, y) || E(x, y - 1) || E(x, y + 1))) e2[y * W + x] = 1;
+  for (let i = 0; i < W * H; i++) { const k = edge[i] ? 0.4 : e2[i] ? 0.72 : 1; if (k < 1) { d[i * 4] *= k; d[i * 4 + 1] *= k; d[i * 4 + 2] *= k; } }
   g.putImageData(img, 0, 0);
   return c;
 }

@@ -184,7 +184,7 @@ function renderVox(m, angle, opts) {
     let lum, spec = 0;
     if (mt === M_GLOW) lum = 1.15;
     else {
-      lum = (0.5 + 0.68 * dif) * s.ao[i];
+      lum = (m.hard ? 0.36 + 0.9 * dif : 0.5 + 0.68 * dif) * s.ao[i];   // (m.hard: RA2 buildings, deeper shade and brighter lit faces, the same on average)
       const nh = Math.max(0, nxr * HALF[0] + nyr * HALF[1] + nzr * HALF[2]);
       if (mt === M_METAL) spec = Math.pow(nh, 14) * 0.4;
       else if (mt === M_GLASS) { spec = Math.pow(nh, 22) * 0.9; lum *= 0.85; }

@@ -3667,3 +3667,24 @@ The owner compared a RA2 screenshot with ours and asked for these changes ("Do 2
   - The ground props skip it (`noOutline`).
 - **Testing:** these need the ground rebaked. To test before a rebake, block `grounds/` and `cliffs/` so the ground is
   painted live (scratch side.js, `NOBAKE`).
+
+## RA2 buildings: taller, darker, harder lit, outlined, lit windows (branch claude/ra2-models, 2026-11-28, not released, both modes, looks only)
+
+The owner asked for "A, B, C and make them bigger" after comparing RA2 screenshots. The code is in models.js:
+`structType`, `structTall`, `ra2Building`, called from `model()` for structure keys.
+
+- **Bigger:** `structTall` stretches every building model to `STRUCT_TALL` (1.3) times its height above its 2 px pad,
+  before it is dressed. Buildings with a turning head (`HEADS`: turret, ftur, aagun, sam) are left as they are, so the
+  head stays on top. Footprints are unchanged.
+- **A, colour and contrast:**
+  - Every HD building (the hand-built Soviet ones too): pale concrete and grey steel go darker (Soviets 30% toward
+    [118,112,104]; Allies only 12% toward [150,154,160], keeping their silver); the side's red and blue get richer.
+  - renderVox lights `m.hard` models harder: 0.36 + 0.9 x the sun, against 0.5 + 0.68 (the same on average).
+  - art.js `edgeDark` gives every HD picture a two-ring dark outline: x 0.4, then x 0.72.
+- **B:** the automatic stacks and masts on every roof were tried and removed the same day. Owner: "Why are you adding
+  smoke stacks to everything? The cooling tower already had a stack. Stop it." Each building keeps its own design. Any
+  further skyline work is by hand, per building, and only if asked.
+- **C, lights:** about 16% of window panes glow warm amber (M_GLOW), and amber lamps sit on the main roof's four
+  corners.
+- **Rebake:** this needs the sprites, the HD sprites and the normals rebaked, along with the ground and crags from the
+  previous section.

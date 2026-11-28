@@ -34,6 +34,8 @@ function model(key, build) {
     TRACK_PHASE = tp ? +tp[1] : 0;
     try {
     m = build();
+    const sType = m && key[0] === 'S' && !key.includes('~') ? structType(key) : null;
+    if (sType && !HEADS[sType]) structTall(m);   // buildings taller (RA2), all but those carrying a turning head
     if (m && !m.ra2 && !key.endsWith('~flat') && /^[TJQFMRWVtqm]/.test(key) && /soviets/.test(key)) ra2SovietVehicle(m);   // RA2 khaki with red flank bands
     if (m && m.vd && !m.ra2 && !key.endsWith('~flat')) {
       if (!m.dressed && /^[TJQFMRWV]/.test(key)) dressHull(m);   // ground vehicles' hulls (hullSprite keys)
@@ -41,6 +43,7 @@ function model(key, build) {
       if (!m.dressed && key[0] === 'S' && !key.startsWith('Shv') && !key.includes('~')) dressStructure(m, key);   // structures
       ra2Auto(m);
     }
+    if (sType && m.vd) ra2Building(m, key, sType);
     } finally { TRACK_PHASE = 0; }
     modelCache.set(key, m);
   }
@@ -199,6 +202,78 @@ function dressStructure(m, key) {
     vfill(m, x - 0.15, y - 0.15, z + 0.7, x + 0.15, y + 0.15, z + 0.85, steelL, M_METAL);
     if (((X + Y) / D) % 3 === 0) vfill(m, x - 0.1, y - 0.1, z, x + 0.1, y + 0.1, z + 0.85, steelL, M_METAL);
   }
+}
+// RA2 buildings (owner, 2026-11-28, from RA2 screenshots: "A, B, C and make them bigger"; looks only, footprints unchanged).
+// structType: the STRUCTURES type a structure sprite key is for. structTall: the model stretched to STRUCT_TALL its height
+// above its pad (the bottom 2 px kept).
+const STRUCT_TALL = 1.3;
+function structType(key) {
+  let best = null;
+  for (const t in STRUCTURES) if (key.startsWith('S' + t) && /^(allies|soviets)/.test(key.slice(1 + t.length)) && (!best || t.length > best.length)) best = t;
+  return best;
+}
+function structTall(m) {
+  const D = m.vd || 1, A = m.w * m.h, d0 = m.d, P = 2 * D, k = STRUCT_TALL, d1 = P + Math.ceil((d0 - P) * k) + 2 * D;
+  const col = new Int32Array(A * d1).fill(-1), mat = new Uint8Array(A * d1);
+  for (let Z = 0; Z < d1; Z++) {
+    const z = Z < P ? Z : P + Math.floor((Z - P) / k);
+    if (z >= d0) break;
+    col.set(m.col.subarray(z * A, (z + 1) * A), Z * A); mat.set(m.mat.subarray(z * A, (z + 1) * A), Z * A);
+  }
+  m.col = col; m.mat = mat; m.d = d1; m.surf = null;
+  return m;
+}
+// The RA2 building pass, after the model is built and dressed (every structure at HD detail, hand-built ones too):
+// A, colour and contrast: pale concrete and grey steel taken darker (the Allies' silver kept bright), the side's red or blue
+// richer; renderVox lights it harder (m.hard), and art.js edgeDark gives every HD picture a dark rim.
+// (No added stacks or masts: owner, 2026-11-28, "Why are you adding smoke stacks to everything?" Each building keeps
+// its own design.)
+// C, lights: some windows lit warm, amber lamps on the main roof's corners.
+function ra2Building(m, key, type) {
+  const S = vScan(m);
+  if (!S.ok) return;
+  const sov = key.includes('soviets'), col = m.col, mat = m.mat;
+  m.hard = true;
+  for (let i = 0; i < col.length; i++) {
+    const c = col[i]; if (c < 0 || mat[i] === M_GLOW || mat[i] === M_GLASS || mat[i] === M_GHOST) continue;
+    let r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (r > 110 && r > g * 1.5 && r > b * 1.5) { r = Math.min(255, r * 1.08); g *= 0.78; b *= 0.78; }                      // the side's red, richer
+    else if (b > 100 && b > r * 1.25 && b > g * 1.1) { b = Math.min(255, b * 1.08); r *= 0.85; g *= 0.92; }                 // the Allies' blue
+    else if (mx - mn < 34 && mx > 70) {                                                                             // concrete and steel
+      const k = sov ? 0.3 : 0.12, t = sov ? [118, 112, 104] : [150, 154, 160];
+      r += (t[0] - r) * k; g += (t[1] - g) * k; b += (t[2] - b) * k;
+    } else continue;
+    col[i] = (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b);
+  }
+  const { D, x0, x1, y0, y1, wx, wy, wz } = S, top = (X, Y) => S.top(X, Y);
+  // lit windows: whole panes (1.5 px squares on the wall) by a hash, about a third of them
+  vpaint(m, wx(x0), wy(y0), 0, wx(x1 + 1), wy(y1 + 1), m.d / D, (x, y, z, c, mt, i) => {
+    if (mt !== M_GLASS) return;
+    if (hash3(Math.floor((x + y) / 1.5), Math.floor(z / 1.5), 17) < 0.16) { mat[i] = M_GLOW; return hash3(Math.floor(x), Math.floor(y), Math.floor(z)) < 0.5 ? '#d8a050' : '#c8903e'; }
+  }, true);
+  // the roofs: every 2 px, its height; the highest, and another well away from it
+  let hi = null, h0 = 0;
+  const pts = [];
+  for (let Y = y0 + D; Y <= y1 - D; Y += 2 * D) for (let X = x0 + D; X <= x1 - D; X += 2 * D) {
+    const Z = top(X, Y); if (Z < 4 * D) continue;
+    const R = 3 * D, flat = Math.abs(top(X + R, Y) - Z) <= 1 && Math.abs(top(X - R, Y) - Z) <= 1 && Math.abs(top(X, Y + R) - Z) <= 1 && Math.abs(top(X, Y - R) - Z) <= 1 && Math.abs(top(X + R, Y + R) - Z) <= 1 && Math.abs(top(X - R, Y - R) - Z) <= 1;   // (a roof, 6 px across at least: not a tower's or a chimney's top)
+    if (!flat) continue;
+    pts.push([X, Y, Z]);
+    if (Z > h0) { h0 = Z; hi = [X, Y, Z]; }
+  }
+  const lampA = '#ffc04a';
+  // amber lamps on the corners of the main roof (where it drops away)
+  if (hi) {
+    const lv = pts.filter((p) => Math.abs(p[2] - h0) <= D);
+    const pick = (f) => lv.reduce((a, p) => (!a || f(p) > f(a) ? p : a), null);
+    for (const p of [pick((p) => p[0] + p[1]), pick((p) => -p[0] - p[1]), pick((p) => p[0] - p[1]), pick((p) => p[1] - p[0])]) {
+      if (!p) continue;
+      const x = wx(p[0]), y = wy(p[1]), z = wz(p[2] + 1);
+      vfill(m, x - 0.3, y - 0.3, z, x + 0.3, y + 0.3, z + 0.5, lampA, M_GLOW);
+    }
+  }
+  m.surf = null;
 }
 // The RA2 detail pass (branch claude/ra2-models): every model built at HD detail (tools/hd-vox.js, the HD bake) that was
 // not hand-detailed (m.ra2) gets fine panel seams and rivets on its metal, pour lines and grain on concrete and rough
@@ -5702,7 +5777,7 @@ function dmgStage(b) { const f = b.hp / b.maxHp; return f < DMG_AT[2] ? 3 : f < 
 function strSeed(s) { let h = 7; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
 function copyModel(m) {
   const c = Object.create(VModel.prototype);
-  Object.assign(c, { x0: m.x0, y0: m.y0, w: m.w, h: m.h, d: m.d, col: new Int32Array(m.col), mat: new Uint8Array(m.mat) });
+  Object.assign(c, { x0: m.x0, y0: m.y0, w: m.w, h: m.h, d: m.d, hard: m.hard, col: new Int32Array(m.col), mat: new Uint8Array(m.mat) });
   return c;
 }
 function topOf(m) {
