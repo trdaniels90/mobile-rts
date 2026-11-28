@@ -431,6 +431,53 @@ const TS_MODELS = {
     m.ra2 = true; m.dressed = true;
     return vweather(m, 3.5, 0.85, '#6a5d4a');
   },
+  // Soviet Ore Refinery (branch claude/ra2-models; our own design in the monumental style): a processing hall with window
+  // bands and a red panel bearing a gold hammer and sickle; the truck bay in front of its middle (trucks dock at the cell
+  // below the middle) under a hopper and a conveyor up into the hall, hazard-striped; two banded stacks whose tops are the
+  // smoke points (models.js plantStacks soviets refinery: (54, 12) at 51 and (66, 14) at 43); a gas flare burning at the
+  // back left (the old flare's spot, 5, 6, up to 56); round ore silos; a glinting heap of ore; banner rods (bannersV).
+  refinery_soviets(pal) {
+    const m = new VModel(-2, -2, 74, 50, 58);
+    const K = sovKit(m, pal), { block, winsS, winsE, hammerSickle, red, redD, gold, goldD, iron, conc, concD, concL } = K;
+    tsPlinth(m, 0, 0, 72, 48, 2);
+    block(3, 6, 48, 34, 17);                       // the processing hall
+    winsS(4, 22, 34, [4, 10]); winsE(8, 33, 48, [4, 10]);
+    vfill(m, 4.5, 34, 4, 12.5, 34.8, 13, red, M_METAL);
+    vfill(m, 4.2, 34, 3.7, 12.8, 34.5, 13.3, goldD, M_METAL, (x, y, z) => x < 4.5 || x > 12.5 || z < 4 || z > 13);
+    vpaint(m, 4.5, 34.5, 4, 12.5, 35, 13, (x, y, z) => (hammerSickle(x - 8.5, z - 8.5, 3.4) ? gold : undefined), true);
+    // the truck bay: a hazard-striped pad, a hopper on legs over it, a conveyor up into the hall
+    vpaint(m, 24, 34, 1.5, 48, 48, 2.2, (x, y) => (((x + y) % 2.4) < 1.2 ? TSC.hazard : TSC.black), true);
+    for (const [x, y] of [[29, 37], [41, 37], [29, 45], [41, 45]]) vfill(m, x - 0.5, y - 0.5, 2, x + 0.5, y + 0.5, 12, iron, M_METAL);
+    vfill(m, 28, 36, 12, 42, 46, 16, concD, M_METAL, (x, y, z) => Math.abs(x - 35) < 3 + (z - 12) * 1.1 && Math.abs(y - 41) < 2 + (z - 12) * 0.9);
+    vpaint(m, 27, 35, 12, 43, 47, 16, (x, y, z) => (z > 15.4 ? red : ((x + 20) % 1.5) < 0.25 ? iron : undefined), true);
+    for (let t = 0; t <= 1; t += 0.02) { const y = 36 - t * 6, z = 16 + t * 4; vfill(m, 33.5, y - 0.5, z - 0.5, 36.5, y + 0.5, z + 0.5, '#5a6062', M_METAL); }
+    // two smoke stacks, banded red and white (tops at the smoke points)
+    for (const [x, y, h, r] of [[54, 12, 51, 2.8], [66, 14, 43, 2.4]]) {
+      vcyl(m, 'z', 2, h, x, y, r, conc, M_ROUGH);
+      vpaint(m, x - r - 0.5, y - r - 0.5, 2, x + r + 0.5, y + r + 0.5, h, (xx, yy, z) => (z > h - 9 ? (Math.floor((h - z) / 1.8) % 2 ? concL : red) : (z % 2.6) < 0.15 ? concD : undefined), true);
+      vcyl(m, 'z', h - 0.6, h, x, y, r - 0.7, '#151413', M_MATTE);
+      for (let z = 6; z < h - 2; z += 0.9) vfill(m, x - 0.45, y + r - 0.1, z, x + 0.45, y + r + 0.5, z + 0.18, iron, M_METAL);
+    }
+    // round ore silos with conical tops, linked to the hall by a gantry
+    for (const [x, y] of [[57, 26], [65, 26]]) {
+      vcyl(m, 'z', 2, 16, x, y, 3.6, '#8f9496', M_METAL);
+      vpaint(m, x - 4, y - 4, 2, x + 4, y + 4, 16, (xx, yy, z) => ((z % 3) < 0.25 ? '#6c7173' : z > 12 && z < 13.5 ? red : undefined), true);
+      vfill(m, x - 3.6, y - 3.6, 16, x + 3.6, y + 3.6, 19, '#7c8183', M_METAL, (xx, yy, z) => Math.hypot(xx - x, yy - y) < 3.6 - (z - 16) * 1.1);
+    }
+    vfill(m, 48, 25, 14, 62, 27, 15, iron, M_METAL);
+    // a heap of ore at the front right, glinting
+    vfill(m, 54, 34, 1.5, 72, 48, 7, '#b58a24', M_ROUGH, (x, y, z) => ((x - 63) / 8.5) ** 2 + ((y - 41.5) / 6.2) ** 2 + ((z - 1.5) / 5.2) ** 2 < 1);
+    vpaint(m, 54, 34, 1.5, 72, 48, 7, (x, y, z) => { const n = hash3(Math.floor(x * 3), Math.floor(y * 3), Math.floor(z * 3)); return n > 0.9 ? '#f4d468' : n < 0.25 ? '#8e6a18' : undefined; }, true);
+    // the gas flare at the back left, burning
+    vcyl(m, 'z', 17, 50, 5, 6, 0.6, iron, M_METAL);
+    vcyl(m, 'z', 50, 51, 5, 6, 1, '#3a3a36', M_METAL);
+    vfill(m, 3.4, 4.4, 51, 6.6, 7.6, 56, '#ff8a2a', M_GLOW, (x, y, z) => Math.hypot(x - 5, y - 6) < 1.5 * (1 - (z - 51) / 6));
+    vfill(m, 4.2, 5.2, 51, 5.8, 6.8, 55, '#ffe08a', M_GLOW, (x, y, z) => Math.hypot(x - 5, y - 6) < 0.8 * (1 - (z - 51) / 5));
+    bannersV(m, 'refinery');
+    tsFlood(m, 23, 34, 14); tsFlood(m, 48, 34, 14);
+    m.ra2 = true; m.dressed = true;
+    return vweather(m, 3.5, 0.85, '#6a5d4a');
+  },
   // Allied Power Plant: a squat turbine hall with a battered base and a ribbed roof, two fan housings, a tall stack at
   // (38, 12) and a short one at (9, 10) (world.js smoke), and a fenced transformer yard with finned transformers.
   power_allies(pal) {

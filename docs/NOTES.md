@@ -96,6 +96,10 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
   (models.js plantStacks soviets: power (14, 14) at 39; apower (16, 18) and (46, 18) at 39), turbine halls and a control block
   (sovKit), red panels with a gold hammer and sickle, a gold star over the advanced plant's raised central block, transformer
   yards (`sovTransformers`: fence, finned transformers, insulators), pipes, masts with beacons.
+- **Soviet Ore Refinery (our own design, same style):** lookstructs.js `refinery_soviets`: a processing hall (sovKit) with a red
+  hammer-and-sickle panel, the truck bay in front of its middle (hazard pad, a hopper on legs, a conveyor into the hall), two
+  red-and-white banded stacks whose tops are the smoke points (plantStacks soviets refinery: (54, 12) at 51, (66, 14) at 43), round
+  ore silos with conical tops and a gantry, a glinting ore heap, a gas flare at the old flare's spot (5, 6, up to 56), banner rods.
 - **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
 - **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.
 
