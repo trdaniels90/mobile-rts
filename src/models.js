@@ -392,10 +392,13 @@ const HEAVY_RED = { key: 'soviets', main: '#c9170d', light: '#f0604a', dark: '#8
 // turret pivot 0, 0 sitting at z 6; muzzles at x 14).
 const HT = { rub: '#1d1b18', link: '#2e2c28', linkH: '#4a463e', wheel: '#3d3c35', tyre: '#1a1917', hub: '#6a675d', gun: '#24211d', gunD: '#141210',
   steel: '#5d6264', steelL: '#868b8a', olive: '#4f5634', oliveD: '#3b4027', hatch: '#151110', glass: '#29404c', white: '#ece9df', tip: '#c01810' };
+// The RA2 vehicle look (owner's reference shots, 2026-11-28): a khaki body with the side's colour only on its panels, bold
+// clean shading and little fine wear (so the forms read at about 40 px, as in Red Alert 2).
+const KHAKI = { main: '#a59a76', light: '#cbc19b', dark: '#7a7158', deep: '#4c4636' };
 function heavyHull(pal, s) {
-  const P = pal.key === 'soviets' ? HEAVY_RED : pal;
+  const P = pal.key === 'soviets' ? HEAVY_RED : pal, B = pal.key === 'soviets' ? KHAKI : pal;
   const m = new VModel(-15, -10, 14, 11, 8);
-  const dk = mixHex(P.main, '#000000', 0.42), seam = mixHex(P.main, '#000000', 0.3), rivet = mixHex(P.main, P.light, 0.6);
+  const dk = mixHex(B.main, '#000000', 0.42), seam = mixHex(B.main, '#000000', 0.25), rivet = mixHex(B.main, B.light, 0.5);
   // tracks: a rubber-and-steel loop with rounded ends, links all round, road wheels, sprocket (rear) and idler (front)
   for (const sd of [-1, 1]) {
     const y0 = sd < 0 ? -8.75 : 5.75, y1 = y0 + 3, yo = sd < 0 ? y0 : y1;
@@ -420,16 +423,16 @@ function heavyHull(pal, s) {
   }
   // the belly between the tracks, and the hull: long and low, a sloped glacis at the front, a short slope at the back
   vfill(m, -13.5, -5.75, 0.6, 10, 5.75, 3, dk, M_METAL);
-  vfill(m, -14.2, -8.4, 3, 11.4, 8.4, 5.3, P.main, M_METAL, (x, y, z) => z <= 5.3 - Math.max(0, x - 7.6) * 0.82 && z <= 5.3 - Math.max(0, -13.4 - x) * 1.6);
-  vfill(m, 9.6, -5.75, 2, 11.2, 5.75, 3, P.main, M_METAL, (x, y, z) => z <= 3.6 - (x - 9.6) * 0.5);   // the lower nose
+  vfill(m, -14.2, -8.4, 3, 11.4, 8.4, 5.3, B.main, M_METAL, (x, y, z) => z <= 5.3 - Math.max(0, x - 7.6) * 0.82 && z <= 5.3 - Math.max(0, -13.4 - x) * 1.6);
+  vfill(m, 9.6, -5.75, 2, 11.2, 5.75, 3, B.main, M_METAL, (x, y, z) => z <= 3.6 - (x - 9.6) * 0.5);   // the lower nose
   // fenders over the tracks, a lip at the front
   for (const sd of [-1, 1]) {
     const f0 = sd < 0 ? -9 : 8.4 - 0.4, f1 = sd < 0 ? -8.4 + 0.4 : 9;
-    vfill(m, -14.4, Math.min(f0, f1), 3, 11.2, Math.max(f0, f1), 3.35, P.main, M_METAL);
+    vfill(m, -14.4, Math.min(f0, f1), 3, 11.2, Math.max(f0, f1), 3.35, P.main, M_METAL);   // red track guards
     vfill(m, 10.4, Math.min(f0, f1), 2.3, 11.5, Math.max(f0, f1), 3.35, P.main, M_METAL, (x, y, z) => z >= 3.35 - (x - 10.4) * 0.95);
   }
   // the deck the turret sits on: pale, its front sloping down into the glacis
-  vfill(m, -13, -6.3, 5.3, 8.6, 6.3, 6, P.light, M_METAL, (x, y, z) => z <= 6 - Math.max(0, x - 7.2) * 0.9);
+  vfill(m, -13, -6.3, 5.3, 8.6, 6.3, 6, B.light, M_METAL, (x, y, z) => z <= 6 - Math.max(0, x - 7.2) * 0.9);
   // panel seams and rivet rows
   vpaint(m, -15, -10, 3, 12, 11, 6, (x, y, z) => {
     const ax = Math.abs(x - -7.5) < 0.13 || Math.abs(x - 1.2) < 0.13 || Math.abs(x - 7.6) < 0.13;
@@ -460,7 +463,7 @@ function heavyHull(pal, s) {
   // the engine deck: a grille, a raised hatch, exhausts and two fuel drums across the back
   vfill(m, -12.8, -4.6, 6, -8.4, 4.6, 6.35, HT.steel, M_METAL);
   vpaint(m, -12.8, -4.6, 6, -8.4, 4.6, 6.4, (x, y, z) => (((x + 20) % 0.55) < 0.25 && Math.abs(y) < 4.3 ? HT.gunD : undefined), true);
-  vfill(m, -7.9, -2.6, 6, -5.2, 2.6, 6.45, mixHex(P.light, '#000000', 0.1), M_METAL);
+  vfill(m, -7.9, -2.6, 6, -5.2, 2.6, 6.45, P.main, M_METAL);   // a red engine hatch
   vrivets(m, -7.7, -2.4, 6.45, -5.4, -2.4, 6.45, 0.8, rivet, 0.18); vrivets(m, -7.7, 2.4, 6.45, -5.4, 2.4, 6.45, 0.8, rivet, 0.18);
   for (const sd of [-1, 1]) {
     vfill(m, -14.6, sd * 6.6 - 0.9, 3.7, -13.6, sd * 6.6 + 0.9, 5, HT.gun, M_METAL);
@@ -469,20 +472,22 @@ function heavyHull(pal, s) {
     for (const yb of sd < 0 ? [-4.5, -2.3] : [2.3, 4.5]) vcyl(m, 'y', yb - 0.15, yb + 0.15, -14.25, 5.9, 0.98, HT.oliveD, M_METAL);
   }
   m.ra2 = true;
-  return vweather(m, 2.6, 0.9, '#6b5a44');
+  // red panels on the hull's flanks
+  for (const sd of [-1, 1]) vpaint(m, -11, sd < 0 ? -8.6 : 7.6, 3.5, 5, sd < 0 ? -7.6 : 8.6, 5, () => P.main, true);
+  return vweather(m, 1.6, 0.35, '#6b5a44');
 }
 function heavyTurret(pal, s) {
-  const P = pal.key === 'soviets' ? HEAVY_RED : pal;
+  const P = pal.key === 'soviets' ? HEAVY_RED : pal, B = pal.key === 'soviets' ? KHAKI : pal;
   const m = new VModel(-9, -9, 21, 9, 10);
-  const seam = mixHex(P.main, '#000000', 0.3), rivet = mixHex(P.main, P.light, 0.6);
+  const seam = mixHex(B.main, '#000000', 0.25), rivet = mixHex(B.main, B.light, 0.5);
   const BASE = [[-9.0, -6.9], [-9.0, 6.9], [-6.5, 8.0], [-0.5, 8.0], [3.4, 5.8], [5.6, 4.3], [5.6, -4.3], [3.4, -5.8], [-0.5, -8.0], [-6.5, -8.0]];
   const TOP = [[-8.0, -5.7], [-8.0, 5.7], [-6.0, 6.7], [-0.5, 6.7], [2.8, 4.7], [4.6, 3.4], [4.6, -3.4], [2.8, -4.7], [-0.5, -6.7], [-6.0, -6.7]];
   vcyl(m, 'z', 0, 0.5, 0, 0, 6.3, mixHex(P.main, '#000000', 0.5), M_METAL);                      // the turret ring
-  vprism(m, BASE, TOP, 0.3, 3.8, P.main, M_METAL);                                               // the shield: wide at the back, sloped sides
+  vprism(m, BASE, TOP, 0.3, 3.8, B.main, M_METAL);                                               // the shield: wide at the back, sloped sides
   vpaint(m, -9, -9, 0, 6, 9, 4, (x, y, z) => (Math.abs(z - 1.6) < 0.12 && x < 3 ? seam : undefined), true);   // the weld line round it
   for (const sd of [-1, 1]) vrivets(m, -7.6, sd * 5.9, 3.85, -0.8, sd * 6.5, 3.85, 1.2, rivet, 0.2);
   // the mantlet and the twin guns: thick, with fume extractors and slotted muzzle brakes
-  vfill(m, 3.6, -4.6, 0.5, 6.4, 4.6, 3.3, mixHex(P.main, '#000000', 0.18), M_METAL, (x, y, z) => (x - 3.6) * 0.55 + Math.abs(z - 1.9) * 0.6 < 2);
+  vfill(m, 3.6, -4.6, 0.5, 6.4, 4.6, 3.3, B.dark, M_METAL, (x, y, z) => (x - 3.6) * 0.55 + Math.abs(z - 1.9) * 0.6 < 2);
   for (const sd of [-1, 1]) {
     const y = sd * 2.6;
     vcyl(m, 'x', 5.6, 7.6, y, 1.8, 1.65, HT.gun, M_METAL);
@@ -523,13 +528,10 @@ function heavyTurret(pal, s) {
   vcyl(m, 'z', 3.7, 4.3, -6, 4.75, 0.6, HT.steel, M_METAL);
   vcyl(m, 'z', 4.3, 8.7, -6, 4.75, 0.34, HT.white, M_MATTE);
   vcyl(m, 'z', 8.7, 9.6, -6, 4.75, 0.38, HT.tip, M_MATTE);
-  // a white star on each flank
-  for (const sd of [-1, 1]) vpaint(m, -5, sd < 0 ? -9 : 5, 0.6, -0.2, sd < 0 ? -5 : 9, 3.4, (x, y, z) => {
-    const dx = x + 2.6, dz = z - 2, a = Math.atan2(dz, dx * sd) - Math.PI / 2, r = Math.hypot(dx, dz), k = Math.abs(((a / (Math.PI * 2 / 5)) % 1 + 1) % 1 - 0.5) * 2;
-    return r < 1.25 * (0.4 + 0.6 * k * k) ? HT.white : undefined;
-  }, true);
   m.ra2 = true;
-  return vweather(m, 0, 0.8);
+  // red panels on the turret's flanks and back (RA2's team colour), over the shield's lower half
+  vpaint(m, -10, -9, 0.3, 4, 9, 2.4, (x, y, z) => (Math.abs(y) > 5.2 || x < -7.6 ? P.main : undefined), true);
+  return vweather(m, 0, 0.3);
 }
 // Soviet Mammoth Tank, copied from the reference: two big rounded red track pods either side of a
 // central hull with orange panels, a turret with a round grey emblem hatch, dark missile boxes at its

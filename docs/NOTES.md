@@ -117,6 +117,11 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
   their fuel lines spiralling up the tower; ladder, plaque, gauge cabinet), `sam_soviets` (sunken revetment round the launcher at HEADS sam (24, 12) at 3, red-banded walls,
   sandbags, a radar mast, a reload rack, a small bunker). Every Soviet structure is now redesigned. Owner: "The defenses don't need the hammer and sickle": the Tesla Coil, Flame
   Tower and SAM Site carry none (their plaques removed; the SAM keeps a small red-banded ammunition bunker).
+- **RA2 vehicle look (owner's reference shots of two RA2 Soviet tanks, 2026-11-28: "This is the type of graphical fidelity I'm
+  expecting for the vehicles"):** chunky, readable at ~40 px, bold clean shading, a khaki body with the side's colour only on
+  panels, little fine wear. The Heavy Tank is the sample: `KHAKI` body (models.js), red track guards, hull-flank panels, engine
+  hatch and turret skirt, the white flank stars removed, weathering cut (vweather 0.9 to 0.35 / 0.8 to 0.3). Note: the all-red
+  Heavy Tank was the owner's earlier pick (HEAVY_RED); this replaces it on claude/ra2-models only.
 - **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
 - **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.
 
