@@ -408,13 +408,24 @@ const TS_MODELS = {
   },
   // Soviet Barracks, our own design (owner, 2026-11-28, after several tries: "Redo it with your own design"): a military academy
   // in a monumental style: symmetrical, light concrete, flat roofs behind parapets. A stepped tower over the entrance crowned by
-  // a gold star; two-storey wings either side with pilasters and bands of windows (some lit); a rear block; red bands under
+  // a gold star, a gold hammer and sickle on a red panel on its front (owner: "Needs a hammer and sickle"); two-storey wings either side with pilasters and bands of windows (some lit); a rear block; red bands under
   // the parapets and red banners on the tower; a recessed portal up a flight of steps (the door at the old place: x 19-29,
   // y 42-44, z 1-10), a gold star plate over it, lamp posts at the steps. Banner rods at the old place (y 43, z 16).
   barracks_soviets(pal) {
-    const m = new VModel(-2, -2, 54, 50, 50);
+    const m = new VModel(-2, -2, 54, 50, 54);
     const conc = '#d2ccbc', concD = '#aca695', concL = '#e6e1d3', base = '#9d9786', joint = '#b7b1a1';
     const red = pal.main, redD = pal.dark, gold = '#e6b83a', goldD = '#a87c1c', glass = '#2a3a46', lit = '#f0d27a', iron = '#33383a';
+    // a hammer and sickle, R across: (dx, dz) from its middle, on a face (dz up)
+    const hammerSickle = (dx, dz, R) => {
+      const u = dx / R, v = dz / R;
+      const ru = u - 0.05, rv = v - 0.08, r = Math.hypot(ru, rv), a = Math.atan2(rv, ru);
+      const blade = r > 0.48 && r < 0.76 - 0.12 * Math.max(0, Math.sin(a + 0.6)) && !(a > -1.25 && a < -0.05);   // the sickle's crescent, open to the lower right
+      const grip = Math.abs((u + v) / Math.SQRT2 + 0.86) < 0.09 && Math.abs((u - v) / Math.SQRT2 - 0.12) < 0.2;  // its handle, lower left
+      const shaftD = Math.abs((u - v) / Math.SQRT2), along = (u + v) / Math.SQRT2;
+      const shaft = shaftD < 0.13 && along > -0.95 && along < 0.55;                                               // the hammer's shaft
+      const head = Math.abs(along - 0.58) < 0.18 && Math.abs((v - u) / Math.SQRT2) < 0.38;                    // its head, across the top
+      return blade || grip || shaft || head;
+    };
     const star5 = (dx, dz, R) => { const r = Math.hypot(dx, dz), a = Math.atan2(dz, dx) - Math.PI / 2, k = Math.abs(((a / (Math.PI * 2 / 5)) % 1 + 1) % 1 - 0.5) * 2; return r < R * (0.4 + 0.6 * k * k); };
     tsPlinth(m, 0, 0, 48, 48, 1);
     // a block: concrete, a dark plinth course, panel joints, a red band and a cornice at the top, a parapet
@@ -459,18 +470,20 @@ const TS_MODELS = {
     winsE(15, 40.5, 45, [4, 9]);
     winsS(20, 28, 14, [10, 14.5]);
     // the tower over the entrance: stepped, red banners on its front, a gold star on top
-    block(17, 26, 31, 42, 24);
-    vfill(m, 18.4, 27.4, 25, 29.6, 40.6, 29, conc, M_ROUGH); vfill(m, 18, 27, 29, 30, 41, 30, concL, M_ROUGH);
-    vpaint(m, 18.3, 27.3, 25, 29.7, 40.7, 29, (x, y, z) => (z < 25.4 ? redD : z > 27.4 && z < 28.4 ? red : undefined), true);
-    vfill(m, 20.5, 30.5, 30, 27.5, 37.5, 33, conc, M_ROUGH); vfill(m, 20.1, 30.1, 33, 27.9, 37.9, 33.8, concL, M_ROUGH);
-    vcyl(m, 'z', 33.8, 36, 24, 34, 0.5, goldD, M_METAL);
-    vfill(m, 21, 33.6, 36, 27, 34.4, 42, gold, M_METAL, (x, y, z) => star5(x - 24, z - 39, 3));        // the standing star
-    vfill(m, 21, 33.5, 36, 27, 34.5, 42, goldD, M_METAL, (x, y, z) => star5(x - 24, z - 39, 3.25) && !star5(x - 24, z - 39, 3));
+    block(17, 26, 31, 42, 28);
+    vfill(m, 18.4, 27.4, 29, 29.6, 40.6, 33, conc, M_ROUGH); vfill(m, 18, 27, 33, 30, 41, 34, concL, M_ROUGH);
+    vpaint(m, 18.3, 27.3, 29, 29.7, 40.7, 33, (x, y, z) => (z < 29.4 ? redD : z > 31.4 && z < 32.4 ? red : undefined), true);
+    vfill(m, 20.5, 30.5, 34, 27.5, 37.5, 37, conc, M_ROUGH); vfill(m, 20.1, 30.1, 37, 27.9, 37.9, 37.8, concL, M_ROUGH);
+    vcyl(m, 'z', 37.8, 40, 24, 34, 0.5, goldD, M_METAL);
+    vfill(m, 21, 33.6, 40, 27, 34.4, 46, gold, M_METAL, (x, y, z) => star5(x - 24, z - 43, 3));        // the standing star
+    vfill(m, 21, 33.5, 40, 27, 34.5, 46, goldD, M_METAL, (x, y, z) => star5(x - 24, z - 43, 3.25) && !star5(x - 24, z - 43, 3));
     for (const x of [18.6, 27.4]) {   // red banners hanging down the tower's front, a gold star on each
-      vfill(m, x, 41.9, 11, x + 2, 42.5, 22.5, red, M_MATTE, (xx, y, z) => z > 11.6 || Math.abs(xx - x - 1) > (11.6 - z) * 1.6);
-      vpaint(m, x, 42.3, 11, x + 2, 42.7, 22.5, (xx, y, z) => (star5(xx - x - 1, z - 20, 0.85) ? gold : undefined), true);
+      vfill(m, x, 41.9, 11, x + 2.2, 42.5, 25.5, red, M_MATTE, (xx, y, z) => z > 11.6 || Math.abs(xx - x - 1) > (11.6 - z) * 1.6);
+      vpaint(m, x, 42.3, 11, x + 2, 42.7, 22.5, (xx, y, z) => (hammerSickle(xx - x - 1, z - 20, 0.95) ? gold : undefined), true);
     }
-    for (const z of [16, 19.5]) vfill(m, 21.2, 41.6, z, 26.8, 42.3, z + 2.4, glass, M_GLASS);
+    vfill(m, 19.6, 41.6, 17.4, 28.4, 42.5, 25.2, red, M_METAL);                                                    // a red panel with a gold hammer and sickle
+    vfill(m, 19.3, 41.6, 17.1, 28.7, 42.3, 25.5, goldD, M_METAL, (x, y, z) => x < 19.6 || x > 28.4 || z < 17.4 || z > 25.2);
+    vpaint(m, 19.6, 42.2, 17.4, 28.4, 42.7, 25.2, (x, y, z) => (hammerSickle(x - 24, z - 21.3, 3.7) ? gold : undefined), true);
     // the portal: a deep recess, the door, a gold star plate over it, steps down to the apron, lamp posts
     m.clear(19, 39, 1, 29, 43, 13);
     vfill(m, 19, 39, 1, 29, 39.6, 13, '#2c2a26', M_MATTE);
@@ -480,7 +493,7 @@ const TS_MODELS = {
     for (const x of [23.1, 24.9]) vfill(m, x - 0.2, 40.5, 6, x + 0.2, 40.8, 6.5, gold, M_METAL);
     vfill(m, 19, 42, 10.4, 29, 43.2, 13, concL, M_ROUGH);                                                       // the lintel
     vfill(m, 21.6, 42.9, 10.6, 26.4, 43.6, 12.8, red, M_METAL);
-    vpaint(m, 21.6, 43.3, 10.6, 26.4, 43.8, 12.8, (x, y, z) => (star5(x - 24, z - 11.7, 0.95) ? gold : undefined), true);
+    vpaint(m, 21.6, 43.3, 10.6, 26.4, 43.8, 12.8, (x, y, z) => (hammerSickle(x - 24, z - 11.7, 1.05) ? gold : undefined), true);
     for (let k = 0; k < 4; k++) vfill(m, 18.5 - k * 0.5, 41.8 + k * 0.9, 1, 29.5 + k * 0.5, 42.8 + k * 0.9, 2.6 - k * 0.4, k % 2 ? concL : conc, M_ROUGH);   // steps
     for (const x of [16.6, 31.4]) {
       vcyl(m, 'z', 1, 7.5, x, 45.5, 0.22, iron, M_METAL);
