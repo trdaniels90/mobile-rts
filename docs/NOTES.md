@@ -3747,3 +3747,25 @@ their ChatGPT picture of an Allied Construction Yard directly.
     clamped 0.65-1.35).
   - Sampled at 26 world px (the picture's grain) mixed with a turned 61 px layer.
   - Not on snow or fen maps. `?grass=0` turns it off. WebGL only.
+
+## RA2's camera angle and the reference picture's ground (branch claude/ra2-models, 2026-11-28, not released, both modes, looks only)
+
+The owner asked for "option 2" (switch to RA2's angle) and said "the ground in my chat gpt picture is the closest to RA2".
+
+- **Camera** (voxel.js `VIEW.elev`): now 30 degrees, RA2's 2:1 isometric (a cell twice as wide as tall); it was 33.4.
+  Everything derives from `VIEW.F` and `VK`. Every bake must be redone after this.
+- **Painted structures:** `tools/pics/cut.py <picture> <repo> <type> <faction> <w> <h> [seed_x seed_y]` cuts a
+  structure picture out and warps it onto the 30-degree view. It writes `pics/<type>_<faction>.webp` and `_mask.webp`
+  and prints the corners, the picture's own angle and the `PIC_STRUCTS` entry. The owner's yard picture is at about 26
+  degrees, so it is now stretched 1.14 vertically.
+- **Ground, following the picture:**
+  - art.js `groundPixels` (RA2): no sand clumps, no dry patches, rarer rough ground. Dirt is soft light brown, `EARTH`
+    [118,94,54] to [192,162,104], centred on the picture's (159,129,74), fading into the grass over a short ragged band
+    with no dark rims.
+  - gl.js: the picture's grass tile replaces the painted grass, shaded only within 0.8-1.2, with its turned second layer
+    at 20%.
+  - Hollows are off (`?hollow=3.5` to see them). The 3D grass, shrubs and stones are off (`?props=1` to see them).
+- **Light:**
+  - look.js `RA2_BASE`: no colour boost (sat 0), a neutral grade [255,255,252], almost no sun glow at the top of the
+    screen (0.06) or shade at the bottom (0.03).
+  - `HILL_SHADE` is 1.3 (it was the owner's 2.2 of 2026-11-19), because RA2's ground is lit almost flat.

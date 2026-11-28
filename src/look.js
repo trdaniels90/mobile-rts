@@ -386,7 +386,9 @@ const MOOD = {
 // the WebGL renderer only: the 2D way cannot boost, so there it only leaves them unmuted), a near-white grade a little
 // brighter than the picture (above 255: WebGL only, 2D clamps), a soft high midday light, thin shade, no clouds (cloud 0),
 // no vignette. Per theme a slight tint; weather still pulls it toward overcast or a snowy haze.
-const RA2_BASE = { sat: -0.28, grade: [276, 272, 260], sun: [255, 244, 220, 0.34], shade: [40, 50, 80, 0.08], haze: [200, 215, 230, 0],
+// (2026-11-28, the owner's reference picture, "closest to RA2": an even, flat daylight: almost no sun glow at the top of
+// the screen or shade at the bottom, and less of a colour boost, which had pushed the grass toward lime.)
+const RA2_BASE = { sat: 0, grade: [255, 255, 252], sun: [255, 248, 232, 0.06], shade: [40, 50, 80, 0.03], haze: [200, 215, 230, 0],
   tint: [10, 14, 24, 0.08], vig: [0, 0, 0, 0], pool: 0.6, cloud: 0 };
 const RA2_MOOD = {
   snow: { sat: -0.12, grade: [252, 258, 266], sun: [246, 250, 255, 0.22], shade: [30, 60, 120, 0.14] },
@@ -1173,7 +1175,7 @@ function drawSkyBeams(g, vx, vy, k, t, night) {
 var LOOK_SOFT = LOOK.ground;
 // The hill shading's strength in the ground (art.js groundPixels, copied into its workers; part of groundKey, so the baked
 // grounds are used only when baked with the same). ?hillshade=1 shows the first, fainter version.
-var HILL_SHADE = (() => { const m = typeof location !== 'undefined' && location.search.match(/[?&]hillshade=([0-9.]+)/); return m ? +m[1] : 2.2; })();   // (owner picked A, 2026-11-19; 1 was the first, fainter version)
+var HILL_SHADE = (() => { const m = typeof location !== 'undefined' && location.search.match(/[?&]hillshade=([0-9.]+)/); return m ? +m[1] : 1.3; })();   // (owner picked A, 2.2, on 2026-11-19; 1.3 on branch claude/ra2-models, 2026-11-28: RA2's ground, as in the owner's reference picture, is lit almost flat)
 
 // ---- Debris round wrecks ----------------------------------------------------------------------------------------
 // Drawn into the ground under each wreck (art.js bakeWreck, a mark: once, kept on the tiles): a scatter of torn metal, rust,

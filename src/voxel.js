@@ -8,7 +8,7 @@
 // VIEW.F of its depth and a unit of height rises VK pixels. Everything that turns world positions into screen positions
 // goes through toView / fromView / liftPt, so another angle (a "no turn" option, rot 0) is a matter of these numbers
 // (and a set of sprites baked for it).
-const VIEW = { rot: Math.PI / 4, elev: 33.4 * Math.PI / 180 };
+const VIEW = { rot: Math.PI / 4, elev: 30 * Math.PI / 180 };   // (RA2's 2:1 isometric: a cell twice as wide as it is tall; owner, 2026-11-28. Was 33.4)
 VIEW.F = Math.sin(VIEW.elev); VIEW.c = Math.cos(VIEW.rot); VIEW.s = Math.sin(VIEW.rot);
 const VK = Math.cos(VIEW.elev);   // screen pixels a voxel rises per unit of height
 const VIEW_VK = VK;

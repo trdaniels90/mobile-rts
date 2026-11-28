@@ -5767,13 +5767,13 @@ function spinnerSprite(type, faction, angle, stage) {
 }
 // Painted structures (pilot; owner, 2026-11-28: "Can we not use the art and grass style that's exactly like the one in my
 // picture?"): a structure drawn from a picture instead of its voxel model. The owner's own picture (made with ChatGPT,
-// credited in CREDITS.md) cut out of its background along the plot's slab, warped onto our plot and view (the picture looks
-// down at about 26 degrees, ours 33.4: a vertical stretch of 1.25), K view px a world px, its shadow on the grass kept as
+// credited in CREDITS.md) cut out of its background along the plot's slab by tools/pics/cut.py, warped onto our plot and view
+// (the picture looks down at about 26 degrees, ours 30: a vertical stretch of 1.14), K view px a world px, its shadow on the grass kept as
 // semi-transparent dark; pics/<type>_<faction>_mask.webp marks the side's blue, recoloured for other sides (luminance kept).
 // Damaged: soot and scorch painted over it at the voxel model's damage spots. Its moving parts are painted in, so the
 // voxel ones (crane, flag) are not drawn over it. Loaded over http(s)/app only, like the baked sheets; ?pics=0 for the
 // voxel models.
-const PIC_STRUCTS = { cy: { allies: { ox: -51.915, oy: -34.74, k: 4 } } };
+const PIC_STRUCTS = { cy: { allies: { ox: -51.915, oy: -31.646, k: 4 } } };   // (tools/pics/cut.py prints these)
 const PIC_ON = typeof location !== 'undefined' && !/[?&]pics=0\b/.test(location.search) && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function';
 const picLoaded = new Map(), picSprites = new Map();
 if (PIC_ON) for (const type in PIC_STRUCTS) for (const faction in PIC_STRUCTS[type]) {

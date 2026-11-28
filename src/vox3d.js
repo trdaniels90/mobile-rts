@@ -115,7 +115,7 @@ function vox3dModel(key, build) {
 // every battle on that map), each turned its own way and set on the hill under it. All of those on screen go to gl.js as one
 // R.vox record, depth-tested like the vehicles, so a tank in front hides them and they hide the ground behind them. WebGL
 // only (and ?props=0 for none); not on cells with ore, structures, rock, water or roads.
-const PROPS = { on: !/[?&]props=0\b/.test(typeof location !== 'undefined' ? location.search : '') };
+const PROPS = { on: /[?&]props=1\b/.test(typeof location !== 'undefined' ? location.search : '') };   // (off unless ?props=1: the owner's reference picture, 2026-11-28, has an even grass with none)
 function propRand(seed) { let s = seed >>> 0 || 1; return () => ((s = (Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9) >>> 0) / 4294967296); }
 function propModel(kind, v, snow) {
   return vox3dModel('gprop:' + kind + v + (snow ? 's' : ''), () => {

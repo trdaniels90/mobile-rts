@@ -96,8 +96,8 @@ vec3 detail(vec3 c, vec2 w) {
   // The owner's painted grass (textures/grass-pic.webp, from their own reference picture): it takes the place of the painted
   // grass, with the painted ground's light and shade (hills, worn edges, patches) kept on it.
   if (uGrassK > 0.0 && gr > 0.01) {
-    vec3 t = mix(texture(uGrassT, w / 26.0).rgb, texture(uGrassT, mat2(0.8, -0.6, 0.6, 0.8) * w / 61.0 + 0.31).rgb, 0.4);
-    float sh = clamp(lum / 0.40, 0.65, 1.35);
+    vec3 t = mix(texture(uGrassT, w / 26.0).rgb, texture(uGrassT, mat2(0.8, -0.6, 0.6, 0.8) * w / 61.0 + 0.31).rgb, 0.2);
+    float sh = clamp(lum / 0.40, 0.8, 1.2);   // (narrow: the reference picture's grass is even)
     r = mix(r, t * sh, gr * uGrassK);
   }
   return r;
@@ -326,7 +326,8 @@ void main() {
     gl.uniform1f(loc.uWet, S.wet); gl.uniform1f(loc.uRain, S.L); gl.uniform1f(loc.uTime, G.t % 1000); gl.uniform1f(loc.uSnowy, 0);
   }
   // The hills' hollows and crests in the light pass (uHollow: strength, 0 off; uHollowR: how far apart, view px). ?hollow=k
-  const HOLLOW = { k: +(new URLSearchParams(location.search).get('hollow') || 3.5), r: +(new URLSearchParams(location.search).get('hollowr') || 16) };
+  const HOLLOW = { k: +(new URLSearchParams(location.search).get('hollow') || 0),   // (off: the owner's reference picture, 2026-11-28; ?hollow=3.5 to see it)
+    r: +(new URLSearchParams(location.search).get('hollowr') || 16) };
   // The photo detail (FS detail()): four 256 px layers stacked in one picture, loaded once, mipmapped and repeating;
   // strength 0 until it is in (and with ?det=0).
   const DET = { k: +(new URLSearchParams(location.search).get('det') || 0.75), grass: !/[?&]grass=0\b/.test(location.search) };

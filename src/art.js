@@ -289,7 +289,7 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas) {
   const GRASS = snow ? [[156, 166, 184], [178, 188, 204], [198, 207, 220], [216, 223, 233], [234, 239, 246]] : marsh ? [[34, 40, 24], [42, 50, 28], [52, 60, 32], [62, 69, 38], [78, 82, 46]]
     : [[46, 84, 28], [56, 98, 32], [66, 112, 36], [78, 126, 40], [92, 140, 46], [108, 154, 56]];   // RA2: a clear mid-green, flat (owner: the yellow in the reference was a blast's light)
   const EARTH = snow ? [[98, 94, 92], [116, 112, 108], [134, 130, 126], [152, 150, 148]] : marsh ? [[48, 40, 30], [60, 50, 36], [72, 61, 44], [86, 73, 52]]
-    : [[140, 104, 52], [160, 122, 62], [178, 138, 72], [194, 154, 84], [208, 168, 96]];   // RA2: warm golden sand (owner's side by side, 2026-11-28)
+    : [[118, 94, 54], [138, 111, 64], [159, 129, 74], [176, 146, 88], [192, 162, 104]];   // RA2: soft light-brown earth, as in the owner's reference picture (2026-11-28; it replaced a golden sand)
   const SANDS = snow ? [[142, 148, 158], [162, 168, 178], [182, 189, 199]] : marsh ? [[78, 72, 52], [92, 85, 61], [106, 98, 70]] : [[170, 152, 106], [188, 170, 122], [204, 188, 138]];
   const WATER = snow ? [[30, 48, 68], [38, 58, 80], [48, 70, 94], [60, 84, 108]] : marsh ? [[30, 42, 38], [36, 50, 44], [44, 59, 50], [54, 69, 58]] : [[20, 46, 104], [26, 58, 122], [34, 72, 140], [46, 88, 158]];   // RA2: deep, saturated blue
   const GRASSN = [[46, 66, 16], [64, 84, 20], [84, 102, 26], [104, 120, 32], [124, 136, 40], [146, 152, 54]];   // RA2 warm yellow-greens (blended; owner's side by side, 2026-11-28: ours were too cool and flat)
@@ -397,21 +397,16 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas) {
           const f = v * (GRASSN.length - 1), i0 = Math.floor(f), a = f - i0, c0 = GRASSN[i0], c1 = GRASSN[i0 + 1];
           col = [c0[0] + (c1[0] - c0[0]) * a, c0[1] + (c1[1] - c0[1]) * a, c0[2] + (c1[2] - c0[2]) * a];
           const dry = sm(Math.max(0, Math.min(1, (n2b * 0.6 + n3b * 0.4 - 0.52) / 0.16))) * (0.55 + (cl2 - 0.5) * 0.6);
-          if (dry > 0) col = [col[0] + (178 - col[0]) * dry * 0.6, col[1] + (160 - col[1]) * dry * 0.45, col[2] + (70 - col[2]) * dry * 0.5];
+          // (no dry yellow patches: the owner's reference picture, 2026-11-28, is an even grass)
           if (cl2 > 0.82 && sp > 0.5) col = [col[0] * 0.78, col[1] * 0.82, col[2] * 0.76];          // a dark clump
           if (sp > 0.985 - dry * 0.04) col = sp > 0.996 ? [138, 116, 84] : [96, 80, 56];             // bare earth
-          rough = sm(Math.max(0, Math.min(1, (noise(N3, y, x) * 0.7 + noise(N2, y, x) * 0.3 - 0.6) / 0.1)));
+          rough = sm(Math.max(0, Math.min(1, (noise(N3, y, x) * 0.7 + noise(N2, y, x) * 0.3 - 0.72) / 0.08)));   // (rarer: the reference picture has little of it)
           if (rough > 0) {
             const r = pickTone(ROUGH, (cl - 0.5) * 1.2 + (gt - 0.5) * 0.6 + (sp - 0.5) * 0.5 + 0.45);
             col = [col[0] + (r[0] - col[0]) * rough, col[1] + (r[1] - col[1]) * rough, col[2] + (r[2] - col[2]) * rough];
             if (rough > 0.5) col = stoneOn(col, x, y, 5, 0.22, 1);
           }
           if (noise(N2, x, y) > 0.62 && rough < 0.3 && sp > 0.9965) col = sp > 0.9984 ? [236, 214, 92] : [232, 230, 216];   // flowers
-          // RA2's grass is broken by clumps of sand with hard, ragged edges (not soft fades): where three scales of noise
-          // add up high, golden sand with stones, its edge a pixel or two of worn, darker ground.
-          const pa = noise(N3, y, x) * 0.5 + noise(N1, y, x) * 0.35 + noise(P.N0, y, x) * 0.15;
-          if (pa > 0.675) col = pickTone(EARTH, hh * 1.0 + (cl - 0.5) * 0.3 + (sp - 0.5) * 0.15).map((c) => c * (pa < 0.692 ? 0.84 : 1));
-          else if (pa > 0.655) col = col.map((c) => c * 0.86);
         } else {
           col = pickTone(GRASS, hh * 1.1 - 0.12 + (gt - 0.5) * STROKE + (sp - 0.5) * 0.1);
           if (sp > 0.992) col = GRASS[4];
@@ -422,15 +417,11 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas) {
         }
         const near = nearFlag[Math.min(MAP - 1, Math.max(0, Math.round(fy))) * MAP + Math.min(MAP - 1, Math.max(0, Math.round(fx)))];
         const dv = near & 1 ? bil(dirt, fx, fy) + (hh - 0.5) * 0.3 + (sp - 0.5) * (SOFT ? 0.03 : 0.12) : 0;
-        if (RA2 && dv > 0.16 && dv <= 0.34) {   // a dry, trodden rim where the grass gives out
-          const k = (dv - 0.16) / 0.18 * 0.55, dry = [128, 122, 66];
-          col = [col[0] + (dry[0] - col[0]) * k, col[1] + (dry[1] - col[1]) * k, col[2] + (dry[2] - col[2]) * k];
-        }
         const rag = RA2 && dv > 0.2 ? (noise(N1, x, y) - 0.5) * 0.3 + (noise(P.N0, x, y) - 0.5) * 0.14 : 0;
-        if (RA2 && dv + rag > 0.32) {   // RA2: the dirt's edge hard and ragged (clumps of grass and sand), a worn rim on each side
-          const e = dv + rag - 0.36;
-          if (e < 0) col = col.map((c) => c * 0.84);
-          else col = stoneOn(pickTone(EARTH, hh * 1.2 - 0.1 + (sp - 0.5) * 0.6 + (noise(P.N0, x, y) - 0.5) * 0.5), x, y, 6, 0.3, 1.05).map((c) => c * (e < 0.025 ? 0.86 : 1));
+        if (RA2 && dv + rag > 0.3) {   // RA2 (the owner's reference picture): bare earth fading into the grass over a short, ragged band
+          const k = sm(Math.min(1, (dv + rag - 0.3) / 0.1)), e = pickTone(EARTH, hh * 1.0 + (noise(P.N0, x, y) - 0.5) * 0.4 + (sp - 0.5) * 0.3);
+          col = [col[0] + (e[0] - col[0]) * k, col[1] + (e[1] - col[1]) * k, col[2] + (e[2] - col[2]) * k];
+          if (k > 0.8 && sp > 0.985) col = col.map((c) => c * 0.8);   // a pebble now and then
         } else if (RA2 && SOFT) { /* (grass: as painted above) */ }
         else if (SOFT && dv > 0.3) {   // (look.js test: grass fades into dirt over a band, worn and darker at the edge)
           let e = pickTone(EARTH, hh * 1.2 - 0.1 + (sp - 0.5) * 0.6 + (RA2 ? (noise(P.N0, x, y) - 0.5) * 0.5 : 0));
