@@ -920,57 +920,88 @@ function tdTurret(pal, s) {
 // window, a round radar dish on a mast in the middle and two box launchers of two canisters each, raised on arms either side.
 // Missiles leave from the launchers' front ends (muzzle: tur + barrel).
 const GOPHER = { box: '#4c5638', boxHi: '#5d6845', boxD: '#353c27' };
-function msamHull(pal, s) {
-  const hl = Math.floor(s.len / 2), hw = Math.floor(s.wid / 2), tw = 3;
-  const m = new VModel(-hl - 2, -hw - 2, hl + 3, hw + 3, 9);
-  for (const side of [-1, 1]) {                                                       // tracks and six big road wheels a side
-    const y0 = side < 0 ? -hw : hw - tw, y1 = y0 + tw, outer = side < 0 ? -hw : hw - 1;
-    m.box(-hl, y0, 0, hl, y1, 3, C.track, M_ROUGH);
-    m.clear(-hl, y0, 0, -hl + 1, y1, 1); m.clear(hl - 1, y0, 0, hl, y1, 1);
-    for (let x = -hl; x < hl; x += 2) m.box(x, y0, 2, x + 1, y1, 3, C.trackHi, M_ROUGH);
-    for (let i = 0; i < 6; i++) { const x = -hl + 2.5 + i * (2 * hl - 5) / 5; m.cylY(outer - 0.2, outer + 1.2, x, 1.4, 1.5, C.wheel, M_METAL); }
+// ---- RA2 hand-built vehicle kit (branch claude/ra2-models; owner: "rebuild the vehicles by hand") -------------------------
+// A tracked chassis: track runs with rounded ends and moving links (TRACK_PHASE), road wheels, armoured skirts sloping in with a
+// red band along their tops, a khaki hull with a sloped glacis, headlights, tow hooks, a rear grille, panel lines; then the hull
+// is stretched up a little, as RA2's. L, W: length and width (world px); h: the hull's height. Returns the deck's height.
+function ra2Tracked(m, L, W, h, P, B) {
+  const hl = L / 2, hw = W / 2, tw = Math.max(2.6, W * 0.2), rub = '#1f1d1a', wheel = '#3d3c35', hub = '#6a675d';
+  for (const sd of [-1, 1]) {
+    const y0 = sd < 0 ? -hw : hw - tw, y1 = y0 + tw, yo = sd < 0 ? y0 : y1;
+    vfill(m, -hl, y0 + 0.3, 0, hl, y1 - 0.3, 2.4, rub, M_ROUGH, (x, y, z) => { const e = Math.max(0, Math.abs(x) - (hl - 1.4)); return e * e + (z - 1.2) ** 2 < 1.8 || Math.abs(x) <= hl - 1.4; });
+    vpaint(m, -hl, y0, 0, hl, y1, 2.4, (x) => ((((x + 40 + TRACK_PHASE * 0.25) % 0.75) < 0.25) ? '#5a564c' : undefined), true);
+    for (let x = -hl + 2; x < hl - 1.4; x += 2.9) { vcyl(m, 'y', yo - 0.35, yo + 0.35, x, 1.2, 1, wheel, M_METAL); vcyl(m, 'y', yo - 0.45, yo + 0.45, x, 1.2, 0.35, hub, M_METAL); }
+    vfill(m, -hl - 0.2, y0, 2, hl + 0.2, y1, h * 0.72, B.main, M_METAL, (x, y, z) => (sd < 0 ? y > y0 + (z - 2) * 0.22 : y < y1 - (z - 2) * 0.22) && z < h * 0.72 - Math.max(0, x - (hl - 1.6)) * 0.9);
+    vpaint(m, -hl - 0.3, y0 - 0.1, h * 0.72 - 0.9, hl + 0.3, y1 + 0.1, h * 0.72 + 0.1, () => P.main, true);
+    vpaint(m, -hl - 0.3, y0 - 0.1, 2, hl + 0.3, y1 + 0.1, h * 0.72 - 0.9, (x) => ((((x + 40) % 4.4) < 0.2) ? B.dark : undefined), true);
   }
-  m.box(-hl, -hw + 1, 3, hl - 2, hw - 1, 5, pal.dark, M_METAL);                       // the flat box hull, wider than the tracks
-  m.box(-hl, -hw, 5, hl - 3, hw, 6, pal.main, M_METAL);                               // deck, overhanging the tracks
-  m.box(hl - 3, -hw + 1, 3, hl - 1, hw - 1, 5.5, pal.main, M_METAL);                  // sloped nose
-  m.box(hl - 1, -hw + 2, 2, hl, hw - 2, 4, pal.dark, M_METAL);
-  m.box(hl - 7, -hw + 1, 6, hl - 3, hw - 1, 7, pal.light, M_METAL);                   // cab roof, front
-  for (const y of [-hw + 2, hw - 4]) m.box(hl - 4, y, 6, hl - 3, y + 2, 7, C.glass, M_GLASS);   // two vision blocks
-  for (const y of [-hw + 2, hw - 4]) m.cylZ(hl - 6, y + 1, 7, 7.6, 1, pal.deep, M_MATTE);       // round cab hatches
-  for (const y of [-hw + 1, hw - 3]) m.box(-hl + 1, y, 6, -hl + 6, y + 2, 7, pal.light, M_METAL); // rear cargo hatches
-  m.box(-hl - 1, -hw + 2, 3, -hl, hw - 2, 5, pal.dark, M_METAL);                      // rear doors
-  m.box(-hl + 1, hw - 1, 6, -hl + 6, hw, 8, GOPHER.box, M_METAL);                     // stowage box at the back
-  for (const y of [-hw + 1, hw - 2]) m.box(hl - 2, y, 5, hl - 1, y + 1, 6, C.glow, M_GLASS);   // headlights
-  m.paint(-hl, -hw, 3, hl, hw, 8, (x, y, z, c) => (hash3(x, y, z) > 0.93 && c === rgbInt(pal.main)) ? pal.dark : undefined);
-  return m;
+  vfill(m, -hl + 0.8, -hw + tw - 0.3, 1, hl - 0.2, hw - tw + 0.3, h, B.main, M_METAL, (x, y, z) => z < h - Math.max(0, x - (hl - 3.6)) * 0.95 && z < h - Math.max(0, -(hl - 1.2) - x) * 1.5);
+  vfill(m, -hl + 1.4, -hw + tw - 0.2, h, hl - 3, hw - tw + 0.2, h + 0.5, B.light, M_METAL);
+  vpaint(m, hl - 3.6, -hw + tw - 0.4, 2.2, hl, hw - tw + 0.4, h * 0.55, () => P.main, true);
+  for (const sd of [-1, 1]) {
+    vcyl(m, 'x', hl - 1, hl - 0.1, sd * (hw - tw - 0.9), h * 0.62, 0.45, '#5d6264', M_METAL); vcyl(m, 'x', hl - 0.1, hl + 0.1, sd * (hw - tw - 0.9), h * 0.62, 0.34, '#fff2c4', M_GLOW);
+    vfill(m, hl - 0.4, sd * 1.6 - 0.35, 1.4, hl + 0.5, sd * 1.6 + 0.35, 2, '#1a1a18', M_METAL);
+  }
+  vpaint(m, -hl + 0.4, -hw + tw, 2, -hl + 1.3, hw - tw, h - 0.4, (x, y, z) => ((z % 0.55) < 0.22 ? '#151513' : undefined), true);
+  vfill(m, -hl + 1.6, -1.6, h + 0.5, -hl + 4, 1.6, h + 0.9, P.main, M_METAL);
+  return h + 0.5;
+}
+// A wheeled chassis: n axles of big tyres with moving tread (TRACK_PHASE) and hubs, mudguards, a khaki hull boat (sloped bow,
+// sides angled in), a red band along its sides, lights. Returns the hull's top height.
+function ra2Wheeled(m, X0, X1, W, h, axles, P, B) {
+  const hw = W / 2, tyre = '#1d1c1a', hub = '#8a8a80';
+  for (const x of axles) for (const sd of [-1, 1]) {
+    const yo = sd * (hw - 0.9);
+    vcyl(m, 'y', yo - 0.9, yo + 0.9, x, 2.3, 2.3, tyre, M_ROUGH);
+    vpaint(m, x - 2.4, yo - 1, 0, x + 2.4, yo + 1, 4.7, (xx, yy, z) => { const a = Math.atan2(z - 2.3, xx - x) + TRACK_PHASE * Math.PI / 6; return Math.hypot(xx - x, z - 2.3) > 1.7 && ((a + 7) % (Math.PI / 6)) < 0.18 ? '#3a3834' : undefined; }, true);
+    vcyl(m, 'y', sd < 0 ? yo - 1 : yo + 0.6, sd < 0 ? yo - 0.6 : yo + 1, x, 2.3, 1.1, hub, M_METAL);
+    vfill(m, x - 2.8, sd < 0 ? -hw - 0.2 : hw - 1.8, 4.5, x + 2.8, sd < 0 ? -hw + 1.8 : hw + 0.2, 5.1, B.dark, M_METAL);
+  }
+  vfill(m, X0, -hw + 0.6, 2.4, X1, hw - 0.6, h, B.main, M_METAL, (x, y, z) => {
+    let w = hw - 0.6; if (z < 4.4) w -= (4.4 - z) * 0.6; if (z > h - 2) w -= (z - (h - 2)) * 0.9;
+    const nose = x - (X1 - 4); if (nose > 0) { w -= nose * 0.3; if (z > h - nose * 0.6 || z < 2.4 + nose * 0.7) return false; }
+    return Math.abs(y) < w;
+  });
+  vpaint(m, X0 - 0.2, -hw, h * 0.5, X1 + 0.2, hw, h * 0.66, (x, y, z) => (Math.abs(y) > hw - 2.6 ? P.main : undefined), true);
+  vpaint(m, X0 - 0.2, -hw, 2.4, X1 + 0.2, hw, h + 0.2, (x) => ((((x + 40) % 4.2) < 0.18) ? B.dark : undefined), true);
+  for (const sd of [-1, 1]) { vcyl(m, 'x', X1 - 1.4, X1 - 0.6, sd * (hw - 2.2), 5.6, 0.4, '#5d6264', M_METAL); vcyl(m, 'x', X1 - 0.6, X1 - 0.4, sd * (hw - 2.2), 5.6, 0.3, '#fff2c4', M_GLOW); }
+  return h;
+}
+const sovB = (pal) => (pal.key === 'soviets' ? KHAKI : pal), sovP = (pal) => (pal.key === 'soviets' ? HEAVY_RED : pal);
+// Tesla Tank, hand-built: the tracked chassis and a turret of an armoured drum under a steel dome wound with copper bands, a
+// glowing cap at its crown where the bolt leaves (world.js TESLA_TOP 10 above the turret's base), insulators, an aerial.
+function teslaHull(pal, s) {
+  const m = new VModel(-s.len / 2 - 2, -s.wid / 2 - 2, s.len / 2 + 3, s.wid / 2 + 2, 10);
+  ra2Tracked(m, s.len, s.wid, 5, sovP(pal), sovB(pal));
+  vStretch(m, 3, 1);
+  m.ra2 = true; m.dressed = true;
+  return vweather(m, 1.6, 0.35, '#6b5a44');
+}
+// Mobile SAM, hand-built: the tracked chassis with a raised equipment box at the back, and a launcher turret: a turntable with a
+// box of four missiles (red-tipped) on a cradle and a folding radar dish.
+function msamHull(pal, s) {
+  const P = sovP(pal), B = sovB(pal), m = new VModel(-s.len / 2 - 2, -s.wid / 2 - 2, s.len / 2 + 3, s.wid / 2 + 2, 11);
+  const top = ra2Tracked(m, s.len, s.wid, 5, P, B);
+  vfill(m, -s.len / 2 + 1.5, -3.2, top, -3, 3.2, top + 2.2, B.main, M_METAL);
+  vpaint(m, -s.len / 2 + 1.4, -3.3, top, -2.9, 3.3, top + 2.3, (x, y, z) => (((x + 40) % 1.2) < 0.3 && z < top + 1.8 ? B.dark : z > top + 2 ? B.light : undefined), true);
+  vStretch(m, 3, 1);
+  m.ra2 = true; m.dressed = true;
+  return vweather(m, 1.6, 0.35, '#6b5a44');
 }
 function samTurret(pal, s) {
-  const m = new VModel(-9, -11, 14, 11, 18);
-  m.cylZ(0, 0, 0, 1, 3.5, pal.dark, M_METAL);                                         // turntable ring
-  m.box(-3, -2.5, 1, 3, 2.5, 6, pal.main, M_METAL);                                   // operator's housing
-  m.box(-2, -2, 6, 2, 2, 7, pal.light, M_METAL);
-  m.box(3, -1.8, 2.5, 3.6, 1.8, 5, C.glass, M_GLASS);                                 // its front window
-  m.box(-0.5, -0.6, 7, 0.5, 0.6, 12, '#3a3e36', M_METAL);                             // radar mast
-  for (let y = -3; y <= 3; y += 0.5) for (let z = -3; z <= 3; z += 0.5)               // the round dish, facing forward
-    if (y * y + z * z <= 9.2) m.set(0.8 + (y * y + z * z) * 0.06, y, 13 + z, Math.hypot(y, z) > 2.4 ? '#3f4639' : '#56604a', M_METAL);
-  m.set(1.6, 0, 13, '#22261e', M_METAL);                                              // feed horn
-  const up = 0.32, cx = Math.cos(up), cz = Math.sin(up);
-  for (const side of [-1, 1]) {
-    const yc = side * 7.2;
-    m.line(-1, side * 2.5, 5, -1, yc - side * 1.5, 9, '#3a3e36', M_METAL);          // the arm out to the launcher
-    m.line(-1, side * 2.5, 4, -1, yc - side * 1.5, 8, '#3a3e36', M_METAL);
-    for (let t = 0; t <= 14; t += 0.2) {                                              // two canisters side by side, nose up
-      const x = -6 + t * cx, z = 8 + t * cz;
-      for (let w = -1.8; w <= 1.8; w += 0.3) for (let h = 0; h <= 1.6; h += 0.3) {
-        const edge = t < 0.5 || t > 13.5;
-        m.set(x - h * cz, yc + w, z + h * cx, edge ? GOPHER.boxD : Math.abs(w) < 0.2 ? GOPHER.boxD : h > 1.1 ? GOPHER.boxHi : GOPHER.box, M_METAL);
-      }
-    }
-    for (const w of [-1, 1]) m.set(-6 + 14 * cx + 0.6, yc + w, 8 + 14 * cz + 0.8, '#1a1c16', M_MATTE);   // the canister mouths
-  }
-  return m;
+  const P = sovP(pal), B = sovB(pal), m = new VModel(-7, -7, 12, 7, 10);
+  vcyl(m, 'z', 0, 1.2, 0, 0, 3.6, B.dark, M_METAL);
+  vfill(m, -2, -2.6, 1.2, 2, 2.6, 3.4, B.main, M_METAL);
+  vfill(m, -1, -3.4, 2.4, 1, 3.4, 3.2, '#4a4e50', M_METAL);
+  for (let t = 0; t <= 1; t += 0.02) { const x = -3 + t * 13, z = 3.4 + t * 4; vfill(m, x - 0.5, -3.1, z - 0.4, x + 0.5, 3.1, z + 2.6, B.main, M_METAL); }   // the missile box, raised forward
+  vpaint(m, -4, -3.3, 3, 11, 3.3, 10, (x, y, z) => (Math.abs(y) > 2.9 ? P.main : undefined), true);
+  for (const [dy, dz] of [[-1.5, 0.7], [1.5, 0.7], [-1.5, 2], [1.5, 2]]) { const x = 10, z = 7.4 + dz; vcyl(m, 'x', x - 0.2, x + 0.6, dy, z, 0.55, '#1a1a18', M_METAL); vcyl(m, 'x', x + 0.4, x + 0.8, dy, z, 0.4, '#d12a1c', M_MATTE); }
+  vfill(m, -5.6, -2, 2, -3.6, 2, 6.2, '#7d8284', M_METAL, (x, y, z) => (x + 4.6) ** 2 * 0.4 + y * y / 4 + (z - 4.1) ** 2 / 4.4 < 1 && x < -4.2);   // radar dish
+  m.ra2 = true; m.dressed = true;
+  return vweather(m, 0, 0.3);
 }
 function tankHull(pal, s) {
+  if (s.tesla) return teslaHull(pal, s);
   if (s.td) return tdHull(pal, s);
   if (s.sam) return msamHull(pal, s);
   if (s.light) return lightTankHull(pal);
@@ -1000,17 +1031,18 @@ function tankHull(pal, s) {
 // The Tesla Tank's turret: a low armoured drum under a big steel dome wound with copper bands, a glowing cap at its crown that
 // the bolt leaves from (world.js muzzle: TESLA_TOP), and blue insulators either side.
 function teslaTurret(pal, s) {
-  const r = s.tur, R = r + 1.6, m = new VModel(-R - 2, -R - 2, R + 4, R + 2, 13);
-  const steel = '#60666b', copper = '#b9763e';
-  m.ellipsoid(0, 0, 2, R, R, 7.2, steel, M_METAL);                              // the dome
-  m.paint(-R - 1, -R - 1, 3, R + 1, R + 1, 10, (x, y, z) => (z === 4 ? copper : z === 7 ? '#3a3e42' : undefined));   // a copper band and a seam
-  m.cylZ(0, 0, 0, 3, R + 0.4, pal.main, M_METAL);                            // drum
-  m.cylZ(0, 0, 2, 3, R + 0.4, pal.dark, M_METAL);
-  m.box(R - 1, -2, 0, R + 2, 2, 2, pal.dark, M_METAL);                         // mantlet
-  m.ellipsoid(0, 0, 9.6, 1.8, 1.8, 1.3, '#a6dcff', M_GLOW);                       // glowing cap
-  for (const y of [-R - 0.5, R - 0.5]) { m.box(-2, y, 2, -1, y + 1, 5, '#3f78b4', M_METAL); m.set(-2, y, 5, '#cfe9ff', M_GLOW); }   // insulators
-  m.line(-R + 1, R - 2, 3, -R + 1, R - 2, 7, C.black);                         // aerial
-  return m;
+  const P = sovP(pal), B = sovB(pal), r = s.tur, R = r + 1.6, m = new VModel(-R - 2, -R - 2, R + 4, R + 2, 13);
+  vcyl(m, 'z', 0, 3, 0, 0, R + 0.3, B.main, M_METAL);                                           // the armoured drum
+  vpaint(m, -R - 1, -R - 1, 0, R + 1, R + 1, 3, (x, y, z) => (z < 1.4 ? P.main : (((Math.atan2(y, x) + 7) * 8 / Math.PI) % 1) < 0.12 ? B.dark : undefined), true);
+  vfill(m, R - 1, -2, 0, R + 2.4, 2, 2.2, B.dark, M_METAL);                                      // the mantlet
+  vfill(m, -R, -R, 3, R, R, 9.8, '#5f666b', M_METAL, (x, y, z) => x * x + y * y + ((z - 2.6) * 1.15) ** 2 < (R - 0.3) ** 2);   // the dome
+  vpaint(m, -R, -R, 3, R, R, 9.8, (x, y, z) => (Math.abs(((z - 3) % 1.6)) < 0.55 && z < 8.6 ? '#c27c40' : undefined), true);   // copper windings
+  vfill(m, -1.9, -1.9, 8.6, 1.9, 1.9, 10.8, '#a6dcff', M_GLOW, (x, y, z) => x * x + y * y + ((z - 9.6) * 1.2) ** 2 < 3.2);
+  vfill(m, -1.1, -1.1, 9, 1.1, 1.1, 10.6, '#effaff', M_GLOW, (x, y, z) => x * x + y * y + ((z - 9.7) * 1.3) ** 2 < 1.1);
+  for (const sd of [-1, 1]) { vcyl(m, 'z', 2, 5.6, -1.5, sd * (R + 0.2), 0.45, '#3f78b4', M_METAL); vfill(m, -1.9, sd * (R + 0.2) - 0.4, 5.6, -1.1, sd * (R + 0.2) + 0.4, 6.2, '#cfe9ff', M_GLOW); }
+  vcyl(m, 'z', 3, 8, -R + 1, R - 2, 0.2, '#1a1a18', M_METAL);
+  m.ra2 = true; m.dressed = true;
+  return vweather(m, 0, 0.3);
 }
 function tankTurret(pal, s) {
   if (s.tesla) return teslaTurret(pal, s);
@@ -1161,30 +1193,23 @@ function apcTurret(pal, frame) {
 }
 // Soviet APC: an eight-wheeled boat-hulled carrier with a pointed bow, sides sloping in above and below, side doors between
 // the second and third axles; the small conical turret with its heavy MG is btrTurret.
+// BTR, hand-built: the wheeled chassis (four axles), side doors with handles, driver's vision blocks, roof hatches, a trim vane at
+// the bow, a water-jet at the stern, an aerial; khaki with a red band (the RA2 look).
 function btrHull(pal) {
-  const X0 = -15.5, X1 = 9.5, hw = 6.5, m = new VModel(X0 - 2, -hw - 2, X1 + 3, hw + 2, 12);
-  for (const x of [-11.5, -7, 0, 4.5]) for (const y0 of [-hw, hw - 2]) {
-    m.cylY(y0, y0 + 2, x, 2.7, 2.7, C.track, M_ROUGH);
-    m.cylY(y0 < 0 ? y0 : y0 + 1, y0 < 0 ? y0 + 1 : y0 + 2, x, 2.7, 1.35, C.wheel, M_METAL);
+  const P = sovP(pal), B = sovB(pal), X0 = -15.5, X1 = 9.5, hw = 6.5, m = new VModel(X0 - 2, -hw - 2, X1 + 3, hw + 2, 13);
+  const top = ra2Wheeled(m, X0, X1, 13, 10, [-11.5, -7, 0, 4.5], P, B);
+  for (const sd of [-1, 1]) {
+    const y = sd < 0 ? -hw + 0.9 : hw - 0.9;
+    vfill(m, -5.6, y - 0.4, 4, -2.4, y + 0.4, 8.4, B.dark, M_METAL);
+    vfill(m, -3.2, sd < 0 ? y - 0.6 : y + 0.3, 6, -2.7, sd < 0 ? y - 0.3 : y + 0.6, 6.4, '#9aa0a2', M_METAL);
   }
-  solidV(m, X0, -hw, 2.5, X1, hw, 10, (x, y, z) => {
-    const nose = x - 2;
-    let w = hw - 1;
-    if (z < 5) w -= (5 - z) * 0.7;
-    if (z > 7.5) w -= (z - 7.5) * 1.1;
-    if (nose > 0) w -= nose * 0.35;
-    if (Math.abs(y) > w) return false;
-    if (nose > 0 && z > 10 - nose * 0.55) return false;
-    if (nose > 0 && z < 2.5 + nose * 0.75) return false;
-    return x > X0 + (z > 8 ? 1 : 0);
-  }, pal.main, M_METAL);
-  for (const s of [-1, 1]) m.box(-5.5, s < 0 ? -hw + 0.6 : hw - 1.6, 4, -2.5, s < 0 ? -hw + 1.6 : hw - 0.6, 8, pal.dark, M_METAL);   // side doors
-  m.box(4, -3, 9, 6, 3, 9.6, C.glass, M_GLASS);                                    // driver's ports
-  m.box(-12, -3, 9.5, -8, -1, 10.2, pal.dark, M_METAL); m.box(-12, 1, 9.5, -8, 3, 10.2, pal.dark, M_METAL);   // roof hatches
-  m.box(X0 + 0.5, -1, 3, X0 + 1.5, 1, 5, '#3a3a36', M_METAL);                     // water-jet
-  m.line(-9, hw - 2, 10, -9, hw - 2, 14, C.black);
-  m.box(7, -hw + 2, 6, 8, -hw + 3, 7, C.glow, M_GLASS); m.box(7, hw - 3, 6, 8, hw - 2, 7, C.glow, M_GLASS);
-  return m;
+  vfill(m, 3.6, -3, 9.4, 6.4, 3, 10, '#22262a', M_METAL); vfill(m, 4, -2.6, 9.5, 6.2, 2.6, 9.9, '#29404c', M_GLASS);
+  for (const y of [-2, 2]) vcyl(m, 'z', 9.6, 10.4, -10, y, 1.3, B.dark, M_METAL);
+  vfill(m, X1 - 0.6, -4, 3, X1 + 0.6, 4, 3.6, B.dark, M_METAL);
+  vfill(m, X0 - 0.2, -1, 3, X0 + 1, 1, 5, '#3a3a36', M_METAL);
+  vcyl(m, 'z', 10, 14.5, -9, hw - 2, 0.18, '#1a1a18', M_METAL);
+  m.ra2 = true; m.dressed = true;
+  return vweather(m, 1.6, 0.35, '#6b5a44');
 }
 function btrTurret(pal, frame) {
   const m = new VModel(-4, -4, 12, 4, 5), k = frame === 1 ? -1 : 0;
