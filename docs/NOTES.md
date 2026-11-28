@@ -3769,3 +3769,20 @@ The owner asked for "option 2" (switch to RA2's angle) and said "the ground in m
   - look.js `RA2_BASE`: no colour boost (sat 0), a neutral grade [255,255,252], almost no sun glow at the top of the
     screen (0.06) or shade at the bottom (0.03).
   - `HILL_SHADE` is 1.3 (it was the owner's 2.2 of 2026-11-19), because RA2's ground is lit almost flat.
+
+## The owner's ChatGPT map picture: greener grass, photo earth (branch claude/ra2-models, 2026-11-28, not released, looks only)
+
+The owner sent a ChatGPT map picture ("everything looks... how close it is to RA2... do whatever you can"). Its grass
+averages (87,100,25): green, not olive. Its dirt (157,130,61) already matched ours.
+
+- **Grass** (gl.js `detail()`): the grass tile is tinted (0.8, 0.92, 0.58) toward that green. It is varied in broad
+  patches of lighter yellow-green and deeper green, using noise at 190 and 75 world px.
+- **Earth and sand:** replaced by `textures/dirt-pic.webp` (Poly Haven CC0 "Grass Path 2", recoloured to the picture's
+  tan; texture unit 9), sampled at 44 world px with a turned layer at 97.
+- **Fix:** water and puddles are excluded from all four ground types (`wet`, the blue in the painted colour) and left as
+  painted. Before this, the pond read as grass, and once excluded it was multiplied by zero (black).
+- **Still different from the picture:**
+  - trees (ours are round voxel trees; the picture's are realistic pines and broadleaf in dense clumps);
+  - the map layouts (the village map is mostly wide dirt; the picture has narrow two-track roads);
+  - the village houses;
+  - rocks.
