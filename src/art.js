@@ -119,7 +119,7 @@ function driveFx(g, u) {
     D.pitch += (want - D.pitch) * Math.min(1, dt * 6);
     // dust from behind the running gear
     const c = cellOfPos(u.x, u.y), open = c !== false && G.terr[c] < 4 && !(G.road && G.road[c]);
-    if (open && D.spd > 8 && G.t >= D.next) {
+    if (false && open && D.spd > 8 && G.t >= D.next) {   // (dust removed: owner, "Remove the dust smoke")
       D.next = G.t + 0.05;
       const L = (u.def.size && u.def.size.len ? u.def.size.len : 18) * 0.5, W = (u.def.size && u.def.size.wid ? u.def.size.wid : 12) * 0.42, ca = Math.cos(u.face), sa = Math.sin(u.face);
       for (const sd of [-1, 1]) D.puffs.push({ x: u.x - ca * L - sa * W * sd + (Math.random() - 0.5) * 2, y: u.y - sa * L + ca * W * sd + (Math.random() - 0.5) * 2, t: G.t, a: Math.min(1, D.spd / 22) });
@@ -133,10 +133,10 @@ function driveFx(g, u) {
   if (dt > 0 && dt < 1 && typeof gLift === 'function') {
     const L = (u.def.size && u.def.size.len ? u.def.size.len : 18) * 0.5, Wd = (u.def.size && u.def.size.wid ? u.def.size.wid : 12) * 0.5, ca = Math.cos(u.face), sa = Math.sin(u.face);
     const lf = gLift(u.x + ca * L, u.y + sa * L), lb = gLift(u.x - ca * L, u.y - sa * L), lr = gLift(u.x - sa * Wd, u.y + ca * Wd), ll = gLift(u.x + sa * Wd, u.y - ca * Wd);
-    const sp = Math.min(1, D.spd / 35), jolt = sp * (Math.sin(D.odo * 2.3 + (u.id || 0)) * Math.sin(D.odo * 0.9) * 0.35);
+    const jolt = 0;   // (no jolts: owner, the turrets should not move about)
     const wantP = (lf - lb) / 2 + jolt, wantR = (lr - ll) / 2 + jolt * 0.5;
     D.tp = D.tp || 0; D.tr = D.tr || 0; D.vp = D.vp || 0; D.vr = D.vr || 0;
-    const st = Math.min(dt, 0.05), K = 90, C = 11;
+    const st = Math.min(dt, 0.05), K = 40, C = 2 * Math.sqrt(40);   // (critically damped: eases onto the slope, no swing)
     D.vp += (K * (wantP - D.tp) - C * D.vp) * st; D.tp += D.vp * st;
     D.vr += (K * (wantR - D.tr) - C * D.vr) * st; D.tr += D.vr * st;
   }
@@ -155,10 +155,10 @@ function driveFx(g, u) {
   if (Math.abs(D.tp || 0) > 0.02 || Math.abs(D.tr || 0) > 0.02) {
     const L = (u.def.size && u.def.size.len ? u.def.size.len : 18) * 0.5, Wd = (u.def.size && u.def.size.wid ? u.def.size.wid : 12) * 0.5, ca = Math.cos(u.face), sa = Math.sin(u.face);
     const [fx, fy] = toView(ca * L, sa * L), [rx, ry] = toView(-sa * Wd, ca * Wd), det = fx * ry - fy * rx;
-    if (Math.abs(det) > 1e-3) { const p = -(D.tp || 0), r = -(D.tr || 0); ta = (p * ry - r * fy) / det; tc = (fx * r - rx * p) / det; ta = Math.max(-0.6, Math.min(0.6, ta)); tc = Math.max(-0.6, Math.min(0.6, tc)); }
+    if (Math.abs(det) > 1e-3) { const p = -(D.tp || 0), r = -(D.tr || 0); ta = (p * ry - r * fy) / det; tc = (fx * r - rx * p) / det; ta = Math.max(-0.25, Math.min(0.25, ta)); tc = Math.max(-0.25, Math.min(0.25, tc)); }
   }
   const sp = Math.min(1, D.spd / 35);
-  return { ta, tc, bob: sp > 0.05 ? (Math.sin(D.odo * 0.7 + (u.id || 0)) * 0.16 + Math.sin(D.odo * 1.9 + (u.id || 0) * 2) * 0.07) * sp : 0, pitch: D.pitch * 0.6 };   // (small: RA2's vehicles hardly bob)
+  return { ta, tc, bob: 0, pitch: 0 };   // (no bob or pitch rock: owner, "the turrets shouldn't be moving up and down"; RA2's don't)
 }
 function edgeDark(c) {
   if (!c || !c.getContext) return c;

@@ -171,7 +171,9 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
   little and settles), per vehicle. blit shears the hull and turret together about the hull's spot (`g._tilt` {a, c}: y' = y +
   a (x - x0) + c (y - y0), solved from the nose and right-side screen vectors so those points rise or sink by the tilt; clamped to
   0.6); the cast and contact shadows stay flat. Measured on Crossroads Village's steepest slope: nose down to 9 view px below the
-  tail going downhill.
+  tail going downhill. Then (owner: "Remove the dust smoke and the turrets shouldn't be moving up and down and all over the place
+  when going down slopes"): dust off; no suspension bob and no braking or acceleration rock (the turret rides rigidly on the hull);
+  the slope spring critically damped (K 40, C 2 sqrt K: eases onto the slope, no swing), no jolts, the shear capped at 0.25.
 - **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
 - **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.
 
