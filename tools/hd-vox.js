@@ -6,6 +6,7 @@
 // Not part of the game: the game loads the finished pictures (sprites-hd/).
 /* global VModel, renderVox, rgbInt, stampModel, tsWeather, topOf, hash3, softShadow, M_GLOW, M_GLASS, M_METAL */
 function installHdVox(D, K) {
+  if (typeof TRACK_ANIM !== 'undefined') TRACK_ANIM = true;   // (the HD bake bakes the tread frames: models.js)
   const Base = VModel;
   class HdModel extends Base {
     constructor(x0, y0, x1, y1, d) {

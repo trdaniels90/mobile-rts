@@ -21,9 +21,18 @@ function palFor(faction) {
 }
 
 const modelCache = new Map();
+// Moving treads and tyres (owner, 2026-11-28: "I want all tires and tank treads to move"; HD only): a ground vehicle's hull is
+// drawn in TRACK_PHASES frames, its track links and tyre tread shifted a third of a link each (hull keys ending '~p1', '~p2';
+// TRACK_PHASE is set while such a model is built, and the link patterns read it). hullSprite picks the frame from how far the
+// vehicle has gone along its heading, so the treads roll while it drives and stand still when it stops.
+var TRACK_ANIM = false, TRACK_PHASE = 0;
+const TRACK_PHASES = 3, TRACK_DRAWS = new Set(['tank', 'jeep', 'apc', 'fob', 'mcv', 'arty', 'v2', 'harv']);
 function model(key, build) {
   let m = modelCache.get(key);
   if (!m) {
+    const tp = /~p([12])(~flat)?$/.exec(key);
+    TRACK_PHASE = tp ? +tp[1] : 0;
+    try {
     m = build();
     if (m && !m.ra2 && !key.endsWith('~flat') && /^[TJQFMRWVtqm]/.test(key) && /soviets/.test(key)) ra2SovietVehicle(m);   // RA2 khaki with red flank bands
     if (m && m.vd && !m.ra2 && !key.endsWith('~flat')) {
@@ -32,6 +41,7 @@ function model(key, build) {
       if (!m.dressed && key[0] === 'S' && !key.startsWith('Shv') && !key.includes('~')) dressStructure(m, key);   // structures
       ra2Auto(m);
     }
+    } finally { TRACK_PHASE = 0; }
     modelCache.set(key, m);
   }
   return m;
@@ -194,7 +204,7 @@ function dressStructure(m, key) {
 // not hand-detailed (m.ra2) gets fine panel seams and rivets on its metal, pour lines and grain on concrete and rough
 // surfaces, then vweather (dust low down, lit top edges, streaks). Spacing grows with the model (units 5 px, structures 8).
 // Classic (one voxel per pixel) models are left alone: the detail is finer than their voxels.
-const RA2_TRACK = new Set(['#2a2925', '#3b3a34', '#1c1a17', '#2a2a26'].map(rgbInt));
+const RA2_TRACK = new Set(['#2a2925', '#3b3a34', '#1c1a17', '#2a2a26', '#1c2033', '#1f1d1a'].map(rgbInt));   // (tracks and tyres; '#1c2033' the Grizzly's)
 function ra2Auto(m) {
   const D = m.vd, W = m.w, H = m.h, Dd = m.d, col = m.col, mat = m.mat;
   const big = W / D > 40 || H / D > 40, sp = big ? 8 : 5, spz = big ? 5 : 3.5, t = 0.26;
@@ -210,8 +220,8 @@ function ra2Auto(m) {
     const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255, grey = Math.max(r, g, b) - Math.min(r, g, b) < 26;
     let k = 1;
     if (RA2_TRACK.has(c)) {   // tracks and tyres: links across them, every 0.75 px
-      const u = ((wx + 40) % 0.75 + 0.75) % 0.75;
-      col[i] = mul(c, u < 0.25 ? 1.45 : u < 0.5 ? 0.85 : 1.05);
+      const u = ((wx + 40 + TRACK_PHASE * 0.25) % 0.75 + 0.75) % 0.75;
+      col[i] = mul(c, u < 0.25 ? 1.9 : u < 0.5 ? 0.6 : 1.1);   // (strong: the links read as they roll)
       continue;
     }
     if (mt === M_METAL) {
@@ -444,7 +454,7 @@ function heavyHull(pal, s) {
     const y0 = sd < 0 ? -8.75 : 5.75, y1 = y0 + 3, yo = sd < 0 ? y0 : y1;
     const end = (x, z) => (x < -12.5 ? (x + 12.5) ** 2 + (z - 1.5) ** 2 <= 2.3 : x > 9.5 ? (x - 9.5) ** 2 + (z - 1.5) ** 2 <= 2.3 : true);
     vfill(m, -14, y0, 0, 11, y1, 3, HT.rub, M_ROUGH, (x, y, z) => end(x, z));
-    vpaint(m, -14, y0, 0, 11, y1, 3, (x, y, z) => { const u = ((x + 20) % 0.75 + 0.75) % 0.75; return u < 0.25 ? HT.linkH : u < 0.5 ? HT.link : undefined; }, true);
+    vpaint(m, -14, y0, 0, 11, y1, 3, (x, y, z) => { const u = ((x + 20 + TRACK_PHASE * 0.25) % 0.75 + 0.75) % 0.75; return u < 0.25 ? HT.linkH : u < 0.5 ? HT.link : undefined; }, true);
     vfill(m, -12.4, sd < 0 ? y0 - 0.2 : y1 - 0.3, 0.75, 9.4, sd < 0 ? y0 + 0.3 : y1 + 0.2, 2.25, HT.tyre, M_ROUGH);   // the gap between the runs, dark
     for (let i = 0; i < 6; i++) {
       const x = -10.3 + i * 3.65;
@@ -589,7 +599,7 @@ function mammothHull(pal, s) {
     const y0 = sd < 0 ? -hw : hw - pw, y1 = y0 + pw, yo = sd < 0 ? y0 : y1;
     // the track run, rounded at both ends, links, road wheels showing under the skirt
     vfill(m, -hl, y0 + 0.5, 0, hl, y1 - 0.5, 2.6, rub, M_ROUGH, (x, y, z) => { const e = Math.max(0, Math.abs(x) - (hl - 1.6)); return e * e + (z - 1.3) ** 2 < 2.2 || Math.abs(x) <= hl - 1.6; });
-    vpaint(m, -hl, y0, 0, hl, y1, 2.6, (x) => ((((x + 40) % 0.8) < 0.28) ? '#4a463e' : undefined), true);
+    vpaint(m, -hl, y0, 0, hl, y1, 2.6, (x) => ((((x + 40 + TRACK_PHASE * 0.8 / 3) % 0.8) < 0.28) ? '#4a463e' : undefined), true);
     for (let x = -hl + 2.2; x < hl - 1.5; x += 3.2) { vcyl(m, 'y', yo - 0.4, yo + 0.4, x, 1.3, 1.1, wheel, M_METAL); vcyl(m, 'y', yo - 0.5, yo + 0.5, x, 1.3, 0.4, hub, M_METAL); }
     // the armoured pod over it: skirts sloping in, a flat top, red panel along the top, the front corner chamfered
     vfill(m, -hl - 0.3, y0, 2, hl + 0.3, y1, 5.4, B.main, M_METAL, (x, y, z) => {
@@ -6090,15 +6100,25 @@ function dropBuildSprites() {
 }
 function hullSprite(u, pal) {
   const d = u.def;
-  const key = d.type + pal.key;
-  if (d.draw === 'tank') return facingSprite('T' + key, () => tankHull(pal, d.size), u.face);
-  if (d.draw === 'jeep') return facingSprite('J' + key, () => jeepModel(pal), u.face);
-  if (d.draw === 'apc') return facingSprite('Q' + key, () => d.type === 'btr' ? btrHull(pal) : apcHull(pal), u.face);
-  if (d.draw === 'fob') return facingSprite('F' + key, () => fobModel(pal), u.face);
-  if (d.draw === 'mcv') return facingSprite('M' + key, () => mcvModel(pal), u.face);
-  if (d.draw === 'arty') return facingSprite('R' + key, () => artyModel(pal), u.face);
-  if (d.draw === 'v2') { const loaded = !(u.cd > 1.2), st = Math.round((u.setup || 0) * V2_STEPS); return facingSprite('W' + key + loaded + st, () => v2Model(pal, loaded, st / V2_STEPS), u.face); }
-  if (d.draw === 'harv') { const full = (u.load || 0) > d.capacity * 0.3; return facingSprite('V' + key + full, () => harvModel(pal, full), u.face); }
+  const ph = TRACK_ANIM && TRACK_DRAWS.has(d.draw) ? (u.trackPh !== undefined ? u.trackPh : u.x === undefined ? 0 : (((Math.floor((u.x * Math.cos(u.face) + u.y * Math.sin(u.face)) / 1.2)) % TRACK_PHASES) + TRACK_PHASES) % TRACK_PHASES) : 0;
+  if (ph) {   // a tread frame: the same picture with its links moved on, sharing the first frame's shadow (not baked twice)
+    const s = hullSprite({ ...u, trackPh: 0 }, pal), o = hullSpriteP(u, pal, '~p' + ph);
+    if (o && !o.sh && s && s.sh) { o.sh = s.sh; o.sox = s.sox; o.soy = s.soy; }
+    return o || s;
+  }
+  return hullSpriteP(u, pal, '');
+}
+function hullSpriteP(u, pal, sfx) {
+  const d = u.def;
+  const key = d.type + pal.key, so = sfx ? { shadow: false } : undefined;
+  if (d.draw === 'tank') return facingSprite('T' + key + sfx, () => tankHull(pal, d.size), u.face, FACINGS, so);
+  if (d.draw === 'jeep') return facingSprite('J' + key + sfx, () => jeepModel(pal), u.face, FACINGS, so);
+  if (d.draw === 'apc') return facingSprite('Q' + key + sfx, () => d.type === 'btr' ? btrHull(pal) : apcHull(pal), u.face, FACINGS, so);
+  if (d.draw === 'fob') return facingSprite('F' + key + sfx, () => fobModel(pal), u.face, FACINGS, so);
+  if (d.draw === 'mcv') return facingSprite('M' + key + sfx, () => mcvModel(pal), u.face, FACINGS, so);
+  if (d.draw === 'arty') return facingSprite('R' + key + sfx, () => artyModel(pal), u.face, FACINGS, so);
+  if (d.draw === 'v2') { const loaded = !(u.cd > 1.2), st = Math.round((u.setup || 0) * V2_STEPS); return facingSprite('W' + key + loaded + st + sfx, () => v2Model(pal, loaded, st / V2_STEPS), u.face, FACINGS, so); }
+  if (d.draw === 'harv') { const full = (u.load || 0) > d.capacity * 0.3; return facingSprite('V' + key + full + sfx, () => harvModel(pal, full), u.face, FACINGS, so); }
   const ab = airBuild(u, pal);
   return facingSprite(ab[0], ab[1], u.face);
 }

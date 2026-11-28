@@ -70,6 +70,7 @@ const outDir = path.join(root, HDB ? 'sprites-hd' : 'sprites'), nrmDir = path.jo
             for (let i = 0; i < FACINGS; i++) {
               const a = i * T / FACINGS;
               for (const l of looks) hullSprite({ def, faction: f, face: a, ...l }, pal());
+              if (TRACK_ANIM && TRACK_DRAWS.has(def.draw)) for (let ph = 1; ph < TRACK_PHASES; ph++) for (const l of looks) hullSprite({ def, faction: f, face: a, trackPh: ph, ...l }, pal());   // tread frames (HD)
               turretSprite({ def, faction: f, tface: a }, pal());
               if (def.draw === 'apc') turretSprite({ def, faction: f, tface: a, fireT: 1, shots: 1 }, pal());   // the gun kicked back
             }

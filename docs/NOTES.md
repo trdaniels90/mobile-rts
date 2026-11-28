@@ -137,6 +137,13 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
   HEAVY_RED) turns to the matching `KHAKI` tone, and a band of red is laid on the side faces between 35% and 75% of the height the
   colour covered. Hand-made models (`m.ra2`: Heavy Tank, Mammoth) are left alone. ra2Auto's weathering is 0.3 on these (was 0.6).
   Tesla Tank, V2 Rocket Launcher, BTR, Mobile SAM, MCV, Ore Truck.
+- **Moving treads and tyres (owner: "I want all tires and tank treads to move"; HD only, looks only):** models.js `TRACK_ANIM`,
+  `TRACK_PHASE`, `TRACK_PHASES` (3), `TRACK_DRAWS`: every ground vehicle's hull is drawn in three frames, its track links and tyre
+  tread (ra2Auto's `RA2_TRACK` colours, now with the Grizzly's '#1c2033' and stronger light and dark links; the Heavy Tank's and
+  Mammoth's own link patterns) shifted a third of a link each (hull keys '~p1', '~p2'; model() sets TRACK_PHASE from the key while
+  it builds). hullSprite picks the frame from the distance along the heading (1.2 px a frame), so they roll while driving and stop
+  when it stops; the extra frames share frame 0's shadow (not baked twice). The HD bake bakes them (tools/bake-sprites.js;
+  hd-vox.js turns TRACK_ANIM on); art.js turns it on with HD. Classic sprites: one frame, as before.
 - **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
 - **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.
 

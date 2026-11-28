@@ -478,6 +478,7 @@ const SpriteSheets = (() => {
   // ready(): every sheet asked for so far is in (ui.js holds a battle's start on it, briefly).
   return { need, ready: () => pending === 0, get pending() { return pending; }, loaded: () => [...loaded], get manifest() { return man; }, get dir() { return dir; } };
 })();
+if (HD.on) TRACK_ANIM = true;   // (models.js: moving treads and tyres, HD only)
 SpriteSheets.need(['allies0', 'soviets0', 'burnt']);   // the main colours, in the background from the start
 // HD: a sprite not in the baked sheets (a damaged structure, a turret head, a structure going up) is rendered here at HD.K
 // pixels per world pixel, with soft edges (not crisp) and a soft shadow; its offsets stay in world pixels. Not for what
