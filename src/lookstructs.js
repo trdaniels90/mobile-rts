@@ -194,6 +194,44 @@ function tsWeather(m, strong) {
 }
 
 // ---- The redesigned models ---------------------------------------------------------------------------------------------
+// A Soviet cooling tower (branch claude/ra2-models): a hyperbolic concrete shell from radius rb at the ground to a throat and
+// out a little to rt at its open top (z top: the stack's smoke point, models.js plantStacks), banded in red and white near the
+// top, rain-streaked, a dark opening, struts at its foot.
+function sovCooling(m, cx, cy, top, rb, rt, K) {
+  const throat = rt * 0.86, zt = top * 0.78;
+  const R = (z) => (z < zt ? throat + (rb - throat) * Math.pow(1 - z / zt, 1.7) : throat + (rt - throat) * ((z - zt) / (top - zt)));
+  vfill(m, cx - rb - 1, cy - rb - 1, 1.6, cx + rb + 1, cy + rb + 1, top, K.conc, M_ROUGH, (x, y, z) => { const d = Math.hypot(x - cx, y - cy), r = R(z); return d < r && d > r - 1.1; });
+  vpaint(m, cx - rb - 1.5, cy - rb - 1.5, 1.6, cx + rb + 1.5, cy + rb + 1.5, top, (x, y, z) => {
+    if (z > top - 4.5 && z < top - 3) return K.red;
+    if (z > top - 3 && z < top - 1.5) return K.concL;
+    if (z > top - 1.5 && z < top - 0.3) return K.red;
+    if ((z % 2.6) < 0.12) return K.concD;
+    const a = Math.atan2(y - cy, x - cx), st = hash3(Math.floor(a * 18), 0, 7);
+    if (st > 0.72 && z > top - 14 - st * 8) return K.joint;   // rain streaks
+    return hash3(Math.floor(x * 3), Math.floor(y * 3), Math.floor(z * 3)) > 0.86 ? K.concL : undefined;
+  }, true);
+  vfill(m, cx - rt, cy - rt, top - 0.4, cx + rt, cy + rt, top, '#1a1918', M_MATTE, (x, y) => Math.hypot(x - cx, y - cy) < R(top) - 1.1);
+  for (let k = 0; k < 12; k++) {   // struts round the foot
+    const a = k * Math.PI / 6, x = cx + Math.cos(a) * (rb - 0.4), y = cy + Math.sin(a) * (rb - 0.4);
+    vfill(m, x - 0.45, y - 0.45, 0, x + 0.45, y + 0.45, 2.2, K.concD, M_ROUGH);
+  }
+  vfill(m, cx - rb - 0.6, cy - rb - 0.6, 0, cx + rb + 0.6, cy + rb + 0.6, 0.8, K.base, M_ROUGH, (x, y) => Math.hypot(x - cx, y - cy) < rb + 0.6);
+}
+// A transformer yard: a fence, finned transformers, insulator pylons strung with wire.
+function sovTransformers(m, x0, y0, x1, y1, K) {
+  vfill(m, x0, y0, 0.6, x1, y1, 1.1, '#6d6a62', M_ROUGH);
+  for (let x = x0; x <= x1; x += 2) for (const y of [y0, y1]) vfill(m, x - 0.1, y - 0.1, 1, x + 0.1, y + 0.1, 3.4, '#4a4e50', M_METAL);
+  for (let y = y0; y <= y1; y += 2) for (const x of [x0, x1]) vfill(m, x - 0.1, y - 0.1, 1, x + 0.1, y + 0.1, 3.4, '#4a4e50', M_METAL);
+  for (const [x, y] of [[x0, y0], [x0, y1], [x1, y0]]) vfill(m, Math.min(x, x1) - 0.05, Math.min(y, y1) - 0.05, 3.1, Math.max(x, x1 === x ? x : x1) + 0.05, Math.max(y, y) + 0.05, 3.25, '#4a4e50', M_METAL);
+  vfill(m, x0, y1 - 0.05, 3.1, x1, y1 + 0.05, 3.25, '#4a4e50', M_METAL); vfill(m, x1 - 0.05, y0, 3.1, x1 + 0.05, y1, 3.25, '#4a4e50', M_METAL);
+  const n = Math.max(1, Math.floor((x1 - x0 - 2) / 5));
+  for (let i = 0; i < n; i++) {
+    const cx = x0 + 3 + i * 5, cy = (y0 + y1) / 2;
+    vfill(m, cx - 1.6, cy - 1.3, 1.1, cx + 1.6, cy + 1.3, 4.4, '#5e6a5a', M_METAL);
+    vpaint(m, cx - 1.7, cy - 1.4, 1.1, cx + 1.7, cy + 1.4, 4.4, (x, y, z) => (((x + 20) % 0.6) < 0.25 && z < 4 ? '#46523f' : undefined), true);
+    for (const dx of [-0.9, 0, 0.9]) { vcyl(m, 'z', 4.4, 6.4, cx + dx, cy, 0.22, '#d8d2c2', M_MATTE); for (let z = 4.8; z < 6.3; z += 0.4) vcyl(m, 'z', z, z + 0.15, cx + dx, cy, 0.36, '#c4bca8', M_MATTE); }
+  }
+}
 // The Soviet monumental kit (branch claude/ra2-models): colours, the hammer and sickle, the star, a concrete block with a red
 // band and parapet, rows of windows with pilasters. Shared by the Soviet Barracks and Construction Yard.
 function sovKit(m, pal) {
@@ -345,6 +383,51 @@ const TS_MODELS = {
     tsPlate(m, 60, 0, 1, 68, 7, 4, TSC.concD);
     latticeV(m, 63, 2, 4, 44, TSC.hazard);
     if (cameo) { towerJib(m, 64, 3.5, 43, true); m.line(36, 3.5, 42, 36, 3.5, 26, C.black); m.box(34, 2, 24, 38, 5, 26, C.gun, M_METAL); }
+    m.ra2 = true; m.dressed = true;
+    return vweather(m, 3.5, 0.85, '#6a5d4a');
+  },
+  // Soviet Power Plant (branch claude/ra2-models; our own design in the barracks' monumental style): a great cooling tower
+  // whose open top is the smoke point (models.js plantStacks soviets power: (14, 14) at 39), a turbine hall with window
+  // bands and a red panel bearing a gold hammer and sickle, a control block, a transformer yard, pipes from hall to tower.
+  power_soviets(pal) {
+    const m = new VModel(-2, -2, 50, 50, 44);
+    const K = sovKit(m, pal), { block, winsS, winsE, hammerSickle, red, gold, goldD, iron } = K;
+    tsPlinth(m, 0, 0, 48, 48, 1);
+    block(25, 5, 45, 28, 15);                     // turbine hall, back right
+    block(4, 28, 20, 45, 11);                     // control block, front left
+    winsE(7, 27, 45, [4, 9]); winsS(5, 19, 45, [4]); winsE(29, 44, 20, [4]);
+    vfill(m, 29, 28, 5, 41, 28.8, 13, red, M_METAL);
+    vfill(m, 28.7, 28, 4.7, 41.3, 28.5, 13.3, goldD, M_METAL, (x, y, z) => x < 29 || x > 41 || z < 5 || z > 13);
+    vpaint(m, 29, 28.5, 5, 41, 29, 13, (x, y, z) => (hammerSickle(x - 35, z - 9, 3.4) ? gold : undefined), true);
+    sovCooling(m, 14, 14, 39, 10, 6.6, K);
+    tsPipeX(m, 22, 26, 14, 6, 1.1); tsPipeX(m, 22, 26, 19, 4, 0.9);
+    sovTransformers(m, 23, 32, 45, 45, K);
+    vcyl(m, 'z', 15, 24, 42, 8, 0.2, iron, M_METAL); vfill(m, 41.6, 7.6, 24, 42.4, 8.4, 24.5, '#ff3a28', M_GLOW);
+    tsFlood(m, 4, 45, 10);
+    m.ra2 = true; m.dressed = true;
+    return vweather(m, 3, 0.85, '#6a5d4a');
+  },
+  // Soviet Advanced Power Plant (our own design, as the Power Plant): two cooling towers whose tops are the smoke points
+  // (plantStacks soviets apower: (16, 18) and (46, 18) at 39), a long turbine hall in front with a stepped central block and a
+  // red panel bearing a gold hammer and sickle, a gold star above it, a transformer yard, pipes.
+  apower_soviets(pal) {
+    const m = new VModel(-2, -2, 74, 74, 48);
+    const K = sovKit(m, pal), { block, winsS, winsE, hammerSickle, star5, red, gold, goldD, iron, conc, concL } = K;
+    tsPlinth(m, 0, 0, 72, 72, 2);
+    sovCooling(m, 16, 18, 39, 11, 7.2, K);
+    sovCooling(m, 46, 18, 39, 11, 7.2, K);
+    block(4, 36, 68, 58, 15);                     // turbine hall
+    block(26, 32, 46, 60, 22);                    // central block, raised
+    winsS(5, 25, 58, [4, 9]); winsS(47, 67, 58, [4, 9]); winsE(37, 57, 68, [4, 9]);
+    vfill(m, 30, 60, 8, 42, 60.8, 19, red, M_METAL);
+    vfill(m, 29.7, 60, 7.7, 42.3, 60.5, 19.3, goldD, M_METAL, (x, y, z) => x < 30 || x > 42 || z < 8 || z > 19);
+    vpaint(m, 30, 60.5, 8, 42, 61, 19, (x, y, z) => (hammerSickle(x - 36, z - 13.5, 4.2) ? gold : undefined), true);
+    vcyl(m, 'z', 22.2, 24, 36, 46, 0.5, goldD, M_METAL);
+    vfill(m, 33, 45.6, 24, 39, 46.4, 30, gold, M_METAL, (x, y, z) => star5(x - 36, z - 27, 3));
+    for (const cx of [16, 46]) { tsPipeY(m, 28, 36, cx, 6, 1.3); tsPipeY(m, 28, 36, cx + 4, 4, 1); }
+    sovTransformers(m, 52, 4, 70, 30, K);
+    for (const x of [6, 66]) { vcyl(m, 'z', 15, 26, x, 40, 0.2, iron, M_METAL); vfill(m, x - 0.4, 39.6, 26, x + 0.4, 40.4, 26.5, '#ff3a28', M_GLOW); }
+    tsFlood(m, 4, 58, 14); tsFlood(m, 67, 58, 14);
     m.ra2 = true; m.dressed = true;
     return vweather(m, 3.5, 0.85, '#6a5d4a');
   },

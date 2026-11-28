@@ -90,6 +90,12 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
   tower at the back left with a red panel bearing a gold hammer and sickle and a gold star on top, the great gate (x 22-50, y 50-54,
   z 3-14) under a lintel with a red plate and hammer and sickle, hazard jambs, gate lamps, pipework, floodlights, the apron's hazard
   bars. Kept: the lattice crane (pivot (64, 3.5) at 43; SPINNERS, CRANE_HOOK), banner rods (bannersV 'cy'), footprint.
+- **Soviet Power Plant and Advanced Power Plant (owner: "keep going with the RA2 upgrade"; our own designs, same style):**
+  lookstructs.js `power_soviets` / `apower_soviets` (they replace the Blender models of models.js in the look): hyperbolic concrete
+  cooling towers (`sovCooling`: red and white bands at the top, rain streaks, struts) whose open tops are the smoke points
+  (models.js plantStacks soviets: power (14, 14) at 39; apower (16, 18) and (46, 18) at 39), turbine halls and a control block
+  (sovKit), red panels with a gold hammer and sickle, a gold star over the advanced plant's raised central block, transformer
+  yards (`sovTransformers`: fence, finned transformers, insulators), pipes, masts with beacons.
 - **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
 - **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.
 
