@@ -1020,6 +1020,8 @@ void main() {
     // What a drawing call covers on the layer (screen px), so it can be cut out.
     const lw = () => (lctx.lineWidth || 1) * scl() / 2 + 2;
     const hooks = {
+      // A vehicle drawn as a 3D model (vox3d.js): recorded in order with the pictures, drawn by voxPass in drawRec.
+      vox: (o) => { flush(); const m = curM(); rec.push({ vox: o, M: [m.a, m.b, m.c, m.d, m.e, m.f], d: depth }); R.voxN = (R.voxN || 0) + 1; return true; },
       beginPath() { pathBox = null; segs = []; segOk = true; last = null; subs = []; curved = false; shut = false; lctx.beginPath(); },
       closePath() { const P = subs[subs.length - 1]; if (P && last && P.length >= 4) { segs.push(last[0], last[1], P[0], P[1]); last = [P[0], P[1]]; } else segOk = false; lctx.closePath(); },
       moveTo(x, y) { const [X, Y] = tp(x, y); pathBox = grow(pathBox, X, Y, 0); last = [X, Y]; subs.push([X, Y]); shut = false; lctx.moveTo(x, y); },
@@ -1149,6 +1151,86 @@ void main() {
   R.listDepth = (d) => { if (!rec) return; flush(); depth = d === null ? -1 : 1 - 2 * (d + 64) / (2 * WORLD + 128); };
   // Draws the recorded quads (into the bound framebuffer: the scene's, tested against the ground's depth; or the canvas,
   // without depth, for what goes over the light pass).
+  // ---- 3D vehicles (vox3d.js) -------------------------------------------------------------------------------------
+  // Each surface voxel a lit square point: placed by the part's turn and offset (a turret), the hull's tilt (pitch: nose up,
+  // roll: right side up), its heading, the ground's lift, the view; lit as voxel.js renderVox lights a voxel (0.5 + 0.68 x
+  // the sun, ambient occlusion, metal and glass highlights, glow), in the light's frame (turned by the view's rotation); its
+  // depth that of the ground point under it, a little toward the camera for its height, so hills in front hide it and its own
+  // nearer voxels hide its farther ones.
+  const VSV = `#version 300 es
+in vec3 aPos; in vec3 aNrm; in vec4 aCol;
+uniform vec2 uSize; uniform vec4 uM; uniform vec2 uMt; uniform vec2 uUp; uniform float uVK, uLift, uPt, uWorld;
+uniform vec2 uPos, uYaw, uTilt, uRot; uniform vec4 uPart; uniform vec3 uLight, uHalf;
+out vec3 vC;
+vec3 tiltV(vec3 p) {
+  float cp = cos(uTilt.x), sp = sin(uTilt.x), cr = cos(uTilt.y), sr = sin(uTilt.y);
+  p = vec3(p.x * cp - p.z * sp, p.y, p.x * sp + p.z * cp);
+  return vec3(p.x, p.y * cr - p.z * sr, p.y * sr + p.z * cr);
+}
+void main() {
+  float cw = cos(uPart.w), sw = sin(uPart.w);
+  vec3 p = vec3(aPos.x * cw - aPos.y * sw, aPos.x * sw + aPos.y * cw, aPos.z) + uPart.xyz;
+  vec3 n = vec3(aNrm.x * cw - aNrm.y * sw, aNrm.x * sw + aNrm.y * cw, aNrm.z);
+  p = tiltV(p); n = tiltV(n);
+  vec2 d = vec2(p.x * uYaw.x - p.y * uYaw.y, p.x * uYaw.y + p.y * uYaw.x);
+  vec2 nw = vec2(n.x * uYaw.x - n.y * uYaw.y, n.x * uYaw.y + n.y * uYaw.x);
+  vec2 W = uPos + d + uUp * (p.z * uVK + uLift);
+  vec2 L = vec2(uM.x * W.x + uM.z * W.y + uMt.x, uM.y * W.x + uM.w * W.y + uMt.y);
+  vec2 s = L / uSize * 2.0 - 1.0;
+  float vd = (uPos.x + d.x) * uRot.y + (uPos.y + d.y) * uRot.x + p.z * 0.6;
+  gl_Position = vec4(s.x, -s.y, 1.0 - 2.0 * (vd + 64.0) / (2.0 * uWorld + 128.0), 1.0);
+  gl_PointSize = uPt;
+  vec3 nl = vec3(nw.x * uRot.x - nw.y * uRot.y, nw.x * uRot.y + nw.y * uRot.x, n.z);
+  float mt = floor(aCol.a + 0.001), ao = (aCol.a - mt) * 10.0;
+  float dif = max(0.0, dot(nl, uLight)), nh = max(0.0, dot(nl, uHalf)), lum = (0.5 + 0.68 * dif) * ao, spec = 0.0;
+  if (mt > 2.5 && mt < 3.5) { lum = 1.15; }
+  else if (mt > 0.5 && mt < 1.5) spec = pow(nh, 14.0) * 0.4;
+  else if (mt > 1.5 && mt < 2.5) { spec = pow(nh, 22.0) * 0.9; lum *= 0.85; }
+  else if (mt < 0.5) spec = pow(nh, 8.0) * 0.06;
+  vC = min(vec3(1.0), aCol.rgb * lum + spec);
+}`;
+  const FSV = `#version 300 es
+precision mediump float; in vec3 vC; layout(location = 0) out vec4 o; layout(location = 1) out vec4 o1;
+void main() { o = vec4(vC, 1.0); o1 = vec4(0.0, 0.0, 0.0, 1.0); }`;
+  let P3v = null, loc3v = null;
+  function voxPass(r, useDepth) {
+    const o = r.vox;
+    if (!P3v) {
+      const mk = (t, src) => { const h = gl.createShader(t); gl.shaderSource(h, src); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); return h; };
+      P3v = gl.createProgram(); gl.attachShader(P3v, mk(gl.VERTEX_SHADER, VSV)); gl.attachShader(P3v, mk(gl.FRAGMENT_SHADER, FSV)); gl.linkProgram(P3v);
+      if (!gl.getProgramParameter(P3v, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P3v));
+      loc3v = {}; for (const n of ['uSize', 'uM', 'uMt', 'uUp', 'uVK', 'uLift', 'uPt', 'uWorld', 'uPos', 'uYaw', 'uTilt', 'uRot', 'uPart', 'uLight', 'uHalf']) loc3v[n] = gl.getUniformLocation(P3v, n);
+      for (const n of ['aPos', 'aNrm', 'aCol']) loc3v[n] = gl.getAttribLocation(P3v, n);
+    }
+    gl.useProgram(P3v);
+    if (useDepth) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); }
+    gl.depthMask(true); gl.disable(gl.BLEND);
+    const M = r.M, up = fromView(0, -1), sc = Math.max(Math.hypot(M[0], M[1]), Math.hypot(M[2], M[3]), Math.hypot(M[0] * up[0] + M[2] * up[1], M[1] * up[0] + M[3] * up[1]) * VK);
+    gl.uniform2f(loc3v.uSize, FW, FH); gl.uniform4f(loc3v.uM, M[0], M[1], M[2], M[3]); gl.uniform2f(loc3v.uMt, M[4], M[5]);
+    gl.uniform2f(loc3v.uUp, up[0], up[1]); gl.uniform1f(loc3v.uVK, VK); gl.uniform1f(loc3v.uLift, o.lift || 0); gl.uniform1f(loc3v.uWorld, WORLD);
+    gl.uniform2f(loc3v.uPos, o.x, o.y); gl.uniform2f(loc3v.uYaw, Math.cos(o.face), Math.sin(o.face)); gl.uniform2f(loc3v.uTilt, o.pitch || 0, o.roll || 0);
+    gl.uniform2f(loc3v.uRot, VIEW.c, VIEW.s); gl.uniform3f(loc3v.uLight, LIGHT[0], LIGHT[1], LIGHT[2]); gl.uniform3f(loc3v.uHalf, HALF[0], HALF[1], HALF[2]);
+    for (const part of o.parts) {
+      const S = part.s;
+      if (!S.gl) {   // (uploaded once per model)
+        S.gl = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, S.gl);
+        const f = new Float32Array(S.n * 10);
+        for (let i = 0; i < S.n; i++) { f.set(S.pos.subarray(i * 3, i * 3 + 3), i * 10); f.set(S.nrm.subarray(i * 3, i * 3 + 3), i * 10 + 3); f.set(S.col.subarray(i * 4, i * 4 + 4), i * 10 + 6); }
+        gl.bufferData(gl.ARRAY_BUFFER, f, gl.STATIC_DRAW);
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, S.gl);
+      gl.enableVertexAttribArray(loc3v.aPos); gl.vertexAttribPointer(loc3v.aPos, 3, gl.FLOAT, false, 40, 0);
+      gl.enableVertexAttribArray(loc3v.aNrm); gl.vertexAttribPointer(loc3v.aNrm, 3, gl.FLOAT, false, 40, 12);
+      gl.enableVertexAttribArray(loc3v.aCol); gl.vertexAttribPointer(loc3v.aCol, 4, gl.FLOAT, false, 40, 24);
+      gl.uniform4f(loc3v.uPart, part.x || 0, part.y || 0, part.z || 0, part.yaw || 0);
+      gl.uniform1f(loc3v.uPt, Math.max(1, sc * RS / S.D * 1.25));
+      gl.drawArrays(gl.POINTS, 0, S.n);
+      R.voxPts = (R.voxPts || 0) + S.n;
+    }
+    for (const n of ['aPos', 'aNrm', 'aCol']) gl.disableVertexAttribArray(loc3v[n]);
+    gl.depthMask(false); gl.enable(gl.BLEND);
+    if (!useDepth) gl.disable(gl.DEPTH_TEST);
+  }
   function drawRec(useDepth) {
     gl.useProgram(P2); gl.viewport(0, 0, FW * RS, FH * RS);
     if (useDepth) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); } else gl.disable(gl.DEPTH_TEST);
@@ -1166,6 +1248,7 @@ void main() {
     // Where each quad's picture is: an atlas (with its normal map), a texture of its own, or this frame's bits.
     let prev = null;
     for (const r of rec) {
+      if (r.vox) continue;   // (a 3D vehicle: voxPass)
       if (r.col && prev && whiteAt.has(prev.tex) && !prev.s) { const w2 = whiteAt.get(prev.tex); r.tex = prev.tex; r.ntex = prev.ntex; r.u0 = r.u1 = w2[0]; r.v0 = r.v1 = w2[1]; prev = r; continue; }
       prev = r;
       if (r.atlas !== undefined) { r.tex = atlases[r.atlas].t; continue; }
@@ -1178,7 +1261,18 @@ void main() {
         r.u0 = (e.x + r.u0 * iw) / ATL; r.u1 = (e.x + r.u1 * iw) / ATL; r.v0 = (e.y + r.v0 * ih) / ATL; r.v1 = (e.y + r.v1 * ih) / ATL;
       } else r.tex = spriteTex(r.img);
     }
-    const calls = drawQuads(rec, true);
+    let calls = 0;
+    if (!rec.some((r) => r.vox)) calls = drawQuads(rec, true);
+    else {   // (3D vehicles among the pictures: the pictures before each drawn first, then it, in order)
+      let seg = [];
+      for (const r of rec) {
+        if (!r.vox) { seg.push(r); continue; }
+        if (seg.length) { calls += drawQuads(seg, true); seg = []; }
+        voxPass(r, useDepth); gl.useProgram(P2); gl.uniform2f(loc2.uSize, FW, FH); gl.uniform1i(loc2.uTex, 0); gl.activeTexture(gl.TEXTURE0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, vbuf2); calls++;
+      }
+      if (seg.length) calls += drawQuads(seg, true);
+    }
     gl.bindSampler(0, null);
     R.calls += calls; R.quads += rec.length;
     gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
