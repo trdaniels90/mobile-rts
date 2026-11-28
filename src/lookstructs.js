@@ -478,6 +478,100 @@ const TS_MODELS = {
     m.ra2 = true; m.dressed = true;
     return vweather(m, 3.5, 0.85, '#6a5d4a');
   },
+  // Soviet Radar Dome (our own design, monumental style): a concrete command block with window bands and a red hammer-and-sickle
+  // panel; the radar dish turns on its pedestal at (22, 28) on top (models.js SPINNERS dome: pivot at 18); a banded lattice mast.
+  dome_soviets(pal, cameo) {
+    const m = new VModel(-2, -2, 50, 50, 50);
+    const K = sovKit(m, pal), { block, winsS, winsE, hammerSickle, red, gold, goldD, iron } = K;
+    tsPlinth(m, 0, 0, 48, 48, 1);
+    block(4, 12, 44, 44, 12);
+    winsS(5, 26, 44, [4]); winsE(14, 43, 44, [4]);
+    vfill(m, 29, 44, 3, 41, 44.8, 10, red, M_METAL);
+    vfill(m, 28.7, 44, 2.7, 41.3, 44.5, 10.3, goldD, M_METAL, (x, y, z) => x < 29 || x > 41 || z < 3 || z > 10);
+    vpaint(m, 29, 44.5, 3, 41, 45, 10, (x, y, z) => (hammerSickle(x - 35, z - 6.5, 3) ? gold : undefined), true);
+    vcyl(m, 'z', 12, 16.5, 22, 28, 4.2, K.conc, M_ROUGH);
+    vcyl(m, 'z', 16.5, 18, 22, 28, 3, '#5a6062', M_METAL);
+    vpaint(m, 17, 23, 15, 27, 33, 16.5, () => red, true);
+    if (cameo) radarDish(m, 22, 28, 18);
+    latticeV(m, 38, 16, 13, 42, '#7d8284');
+    m.paint(37, 15, 13, 42, 20, 42, (x, y, z) => (Math.floor(z / 4) % 2 ? red : '#e8e4da'));
+    vfill(m, 38.6, 16.6, 42, 39.6, 17.6, 43, '#ff3a28', M_GLOW);
+    m.ra2 = true; m.dressed = true;
+    return vweather(m, 3, 0.85, '#6a5d4a');
+  },
+  // Soviet Outpost (our own design): a squat concrete command post ringed with sandbags, a red hammer-and-sickle panel, a radio
+  // mast with a beacon, the flag pole at (38, 10) (art.js drawFlag), ammo crates.
+  outpost_soviets(pal) {
+    const m = new VModel(-2, -2, 50, 50, 32);
+    const K = sovKit(m, pal), { block, winsS, winsE, hammerSickle, red, gold, goldD } = K;
+    tsPlinth(m, 0, 0, 48, 48, 1);
+    tsSandbags(m, 2, 2, 46, 46, 3, true);
+    block(10, 14, 34, 34, 11);
+    winsS(11, 20, 34, [4]); winsE(16, 33, 34, [4]);
+    vfill(m, 22, 34, 3, 32, 34.8, 9.5, red, M_METAL);
+    vfill(m, 21.7, 34, 2.7, 32.3, 34.5, 9.8, goldD, M_METAL, (x, y, z) => x < 22 || x > 32 || z < 3 || z > 9.5);
+    vpaint(m, 22, 34.5, 3, 32, 35, 9.5, (x, y, z) => (hammerSickle(x - 27, z - 6.2, 2.8) ? gold : undefined), true);
+    latticeV(m, 13, 16, 12, 27, '#7d8284');
+    vfill(m, 13.6, 16.6, 27, 14.6, 17.6, 28, '#ff3a28', M_GLOW);
+    m.line(38, 10, 1, 38, 10, 24, C.steel, M_METAL);
+    for (const [x, y] of [[40, 34], [6, 38]]) { vfill(m, x, y, 1, x + 4, y + 3, 4, '#4f5634', M_ROUGH); vfill(m, x, y + 2.95, 1.6, x + 4, y + 3.05, 2, '#2c301e', M_ROUGH); }
+    m.ra2 = true; m.dressed = true;
+    return vweather(m, 3, 0.85, '#6a5d4a');
+  },
+  // Soviet Service Depot (our own design): a repair hall with a wide door to the pad in front (x 24-48, y 38-40, up to 15), a red
+  // gantry crane over the door, a parts store, a fuel tank and a control booth; red bands and a hammer-and-sickle panel.
+  depot_soviets(pal) {
+    const m = new VModel(-2, -2, 74, 50, 38);
+    const K = sovKit(m, pal), { block, winsS, winsE, hammerSickle, red, redD, gold, goldD, iron, conc } = K;
+    tsPlinth(m, 0, 0, 72, 48, 1);
+    block(14, 4, 58, 40, 18);
+    winsE(8, 37, 58, [4, 10]);
+    m.clear(24, 38, 1, 48, 41, 15);
+    vfill(m, 24, 38, 1, 48, 38.6, 15, '#2a2826', M_MATTE);
+    vpaint(m, 24, 37.9, 1, 48, 38.7, 15, (x, y, z) => ((z % 1.5) < 0.2 ? '#3a3834' : undefined), true);
+    tsHazard(m, 21, 38, 1, 24, 41, 16); tsHazard(m, 48, 38, 1, 51, 41, 16);
+    vfill(m, 26, 40, 15.4, 46, 40.8, 17.6, red, M_METAL);
+    vpaint(m, 26, 40.4, 15.4, 46, 41, 17.6, (x, y, z) => (hammerSickle(x - 36, z - 16.5, 1.1) ? gold : undefined), true);
+    for (const x of [18, 54]) vfill(m, x, 40, 1, x + 2, 42, 28, iron, M_METAL);
+    vfill(m, 18, 40, 28, 56, 43, 30, red, M_METAL);
+    vpaint(m, 18, 40, 28, 56, 43.1, 30, (x, y, z) => (((x + z) % 1.6) < 0.25 ? redD : undefined), true);
+    vfill(m, 35.5, 41, 22, 36.5, 42, 28, '#1a1a18', M_METAL); vfill(m, 34, 40, 20, 38, 43, 22, '#8a8f91', M_METAL);
+    block(2, 4, 12, 20, 9);
+    for (const [x, y] of [[3, 24], [3, 31], [8, 27]]) { vfill(m, x, y, 1, x + 4, y + 4, 5, '#4f5634', M_ROUGH); vfill(m, x, y + 3.95, 2, x + 4, y + 4.05, 2.4, '#2c301e', M_ROUGH); }
+    vcyl(m, 'z', 1, 14, 65, 12, 5, '#9aa0a2', M_METAL);
+    vpaint(m, 59, 6, 1, 71, 18, 14, (x, y, z) => (z > 9 && z < 11 ? red : (z % 3) < 0.2 ? '#7a8082' : undefined), true);
+    block(62, 26, 70, 40, 12);
+    vfill(m, 63, 39.6, 6, 69, 40.3, 9, K.lit, M_GLOW);
+    m.ra2 = true; m.dressed = true;
+    return vweather(m, 3.5, 0.85, '#6a5d4a');
+  },
+  // Soviet Airfield (our own design): the apron with its markings and the four parking stands (world.js AIRFIELD_SPOTS) left
+  // open; on the west side a control tower (sovKit block with a glazed cab, a red hammer-and-sickle panel, a beacon mast) and a
+  // hardened aircraft shelter of ribbed concrete with a red band and a gold star over its doors.
+  airfield_soviets(pal) {
+    const m = new VModel(-2, -2, 98, 74, 40);
+    const K = sovKit(m, pal), { block, winsS, winsE, hammerSickle, star5, red, gold, goldD, iron, conc, concD, concL } = K;
+    m.box(0, 0, 0, 96, 72, 1, '#5a5a54', M_ROUGH);
+    m.paintTop(0, 0, 96, 72, (x, y) => airfieldMarks(x, y, true));
+    block(2, 2, 20, 22, 17);
+    vfill(m, 3, 3, 17, 19, 21, 22.5, '#2a3a46', M_GLASS);
+    vpaint(m, 2.9, 2.9, 17, 19.1, 21.1, 22.5, (x, y, z) => (((x + y) % 2.4) < 0.3 || z > 22 ? '#3a3f41' : z > 20 ? '#6f93a6' : undefined), true);
+    vfill(m, 2, 2, 22.5, 20, 22, 23.5, concL, M_ROUGH);
+    vfill(m, 6, 22, 5, 16, 22.8, 14, red, M_METAL);
+    vpaint(m, 6, 22.4, 5, 16, 23, 14, (x, y, z) => (hammerSickle(x - 11, z - 9.5, 3.6) ? gold : undefined), true);
+    vcyl(m, 'z', 23.5, 32, 5, 5, 0.2, iron, M_METAL); vfill(m, 4.6, 4.6, 32, 5.4, 5.4, 32.5, '#ff3a28', M_GLOW);
+    for (let y = 28; y < 68; y += 0.5) {   // the shelter: a ribbed concrete vault
+      const h = Math.sqrt(Math.max(0, 400 - (y + 0.25 - 48) ** 2)) * 0.8;
+      if (h > 0.4) vfill(m, 2, y, 1, 24, y + 0.5, 1 + h, conc, M_ROUGH);
+    }
+    vpaint(m, 1.5, 27.5, 1, 24.5, 68.5, 18, (x, y, z) => (((y + 20) % 2) < 0.3 ? concD : z > 12 && z < 13.6 ? red : undefined), true);
+    vfill(m, 23, 34, 1, 24.2, 62, 11, '#2a2c2e', M_METAL);
+    vpaint(m, 22.9, 34, 1, 24.3, 62, 11, (x, y, z) => (((y - 34) % 3.5) < 0.3 ? '#4a4e50' : undefined), true);
+    vfill(m, 24, 44, 11.6, 24.8, 52, 17, red, M_METAL);
+    vpaint(m, 24.3, 44, 11.6, 25, 52, 17, (x, y, z) => (star5(y - 48, z - 14.3, 2.2) ? gold : undefined), true);
+    m.ra2 = true; m.dressed = true;
+    return vweather(m, 2.5, 0.75, '#6a5d4a');
+  },
   // Allied Power Plant: a squat turbine hall with a battered base and a ribbed roof, two fan housings, a tall stack at
   // (38, 12) and a short one at (9, 10) (world.js smoke), and a fenced transformer yard with finned transformers.
   power_allies(pal) {

@@ -100,6 +100,13 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
   hammer-and-sickle panel, the truck bay in front of its middle (hazard pad, a hopper on legs, a conveyor into the hall), two
   red-and-white banded stacks whose tops are the smoke points (plantStacks soviets refinery: (54, 12) at 51, (66, 14) at 43), round
   ore silos with conical tops and a gantry, a glinting ore heap, a gas flare at the old flare's spot (5, 6, up to 56), banner rods.
+- **Soviet Radar Dome, Outpost, Service Depot, Airfield (owner: "Do the rest of the Soviet buildings"; our own designs, same
+  style):** lookstructs.js `dome_soviets` (command block with a hammer-and-sickle panel, the dish's pedestal at (22, 28) up to 18:
+  SPINNERS dome, banded lattice mast), `outpost_soviets` (command post ringed with sandbags, panel, mast, the flag pole at
+  (38, 10)), `depot_soviets` (repair hall, the door to the pad at x 24-48 y 38-40 up to 15, red gantry crane, parts store, fuel
+  tank, booth), `airfield_soviets` (apron and the four parking stands left open: world.js AIRFIELD_SPOTS; a control tower with a
+  glazed cab, panel and beacon, a ribbed concrete shelter with a red band and a gold star). Left as they were (already detailed,
+  plus the automatic pass): Tech Center (the grand institute), Helicopter Base, the defences (their bases; heads turn separately).
 - **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
 - **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.
 
