@@ -623,11 +623,13 @@ function groundKey(g) {
 function mesaTops(id) { return (MAPS[validMap(id)].mesas || []).map((m) => ({ x: m.x, y: m.y, r: m.r, T: HG_MAX * (m.h || 1) })); }
 function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeKind, hgt, mesas) {
   const snow = theme === 'snow', px = groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas);
-  let P = null;   // scenery stamps and bridge pictures
+  let P = null, P_rocks = [];   // scenery stamps and bridge pictures; the rock piles standing in the list
   function prepare() {
     buildScenery();
     // Scenery stamps, back to front, each with the box it covers (shadow included).
-    const rs = rng(seed ^ 0x2c1b3c6d), stamps = [], trees = [];
+    const rs = rng(seed ^ 0x2c1b3c6d), stamps = [], trees = [], rocks = [];
+    const upright = !snow && typeof ROCK_PICS !== 'undefined';   // (rock piles stand in the list: models.js ROCK_PICS)
+    const rock = (x, y, sc) => { if (upright) rocks.push({ kind: 'rockpic', v: Math.floor(rs() * 8), sc, x, y }); else sprite(scenery.rocks[Math.floor(rs() * scenery.rocks.length)], x, y); };
     const sprite = (s, x, y) => {
       const x0 = Math.min(Math.round(x + s.ox), Math.round(x + s.sox)), y0 = Math.min(Math.round(y + s.oy), Math.round(y + s.soy));
       const x1 = Math.max(Math.round(x + s.ox) + s.img.width, Math.round(x + s.sox) + s.sh.width), y1 = Math.max(Math.round(y + s.oy) + s.img.height, Math.round(y + s.soy) + s.sh.height);
@@ -646,13 +648,13 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
             trees.push({ s: set[v], burnt: (snow || pine ? scenery.burntPines : scenery.burntTrees)[v % 5], pine: snow || pine, x: x0 + 4 + rs() * 16, y: y0 + 6 + rs() * 14 });
           }
         } else if (t === 5 && fords && fords[cy * MAP + cx]) {
-          if (rs() < 0.3) sprite(scenery.rocks[Math.floor(rs() * scenery.rocks.length)], x0 + 4 + rs() * 16, y0 + 4 + rs() * 16);   // a few boulders in the ford
+          if (rs() < 0.3) rock(x0 + 4 + rs() * 16, y0 + 4 + rs() * 16, 0.35);   // a few boulders in the ford
         } else if (t === 3 && cliffs && cliffs[cy * MAP + cx]) {
           // painted with the ground (paintCliffs)
         } else if (t === 3) {
-          sprite(scenery.rocks[Math.floor(rs() * scenery.rocks.length)], x0 + 12 + (rs() - 0.5) * 4, y0 + 13 + (rs() - 0.5) * 4);
+          rock(x0 + 12 + (rs() - 0.5) * 4, y0 + 13 + (rs() - 0.5) * 4, 0.8 + rs() * 0.25);
         } else if (t === 0 && rs() < 0.28 && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([ox, oy]) => terr[(cy + oy) * MAP + cx + ox] === 4)) {
-          sprite(scenery.rocks[Math.floor(rs() * scenery.rocks.length)], x0 + rs() * CELL, y0 + rs() * CELL);
+          rock(x0 + rs() * CELL, y0 + rs() * CELL, 0.32 + rs() * 0.15);
         } else if (t === 0 && rs() < 0.035) {
           const x = Math.round(x0 + rs() * CELL), y = Math.round(y0 + rs() * CELL);
           stamps.push({ bush: true, x, y, x0: x - 2, y0: y - 3, x1: x + 6, y1: y + 3 });
@@ -660,6 +662,7 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
       }
     }
     stamps.sort((a, b) => a.y - b.y);
+    P_rocks = rocks;
     trees.sort((a, b) => a.y - b.y);
     // Bridges over the lakes (timber: stone abutments, plank deck, rails on posts; or concrete). Each is drawn once into its own
     // picture: drawn turned on every tile, its smoothed edges would differ a little from tile to tile.
@@ -719,7 +722,7 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
     g.putImageData(img, ox * K, oy * K);
     decorate(g, X0, Y0, w, h, ox, oy, K);
   }
-  return { paint, decorate, trees: () => { if (!P) prepare(); return P.trees; }, stamps: () => { if (!P) prepare(); return P.stamps; }, args: [terr, seed, roads, cliffs, fords, theme, hgt, mesas] };
+  return { paint, decorate, rocks: () => { if (!P) prepare(); return P_rocks; }, trees: () => { if (!P) prepare(); return P.trees; }, stamps: () => { if (!P) prepare(); return P.stamps; }, args: [terr, seed, roads, cliffs, fords, theme, hgt, mesas] };
 }
 // Wheel ruts along the roads, worked out pixel by pixel (not stroked on the canvas, whose smoothing differs with
 // where a picture's edge falls) so they run on unbroken across the ground's tiles. Each rut darkens or lightens a
@@ -2227,6 +2230,7 @@ function newGround(g, legacy) {
   g.ground.baked = !!baked; g.ground.painter = painter;
   // The trees, drawn live over the ground (treesInView, drawTree); an old save's ground pictures have them painted in.
   g.ground.trees = legacy || (typeof HEADLESS !== 'undefined' && HEADLESS) ? [] : painter.trees();
+  g.ground.rocks = legacy || (typeof HEADLESS !== 'undefined' && HEADLESS) || !painter.rocks ? [] : painter.rocks();
   const G0 = G; G = g;   // (add reads G.marks)
   try { for (let i = 0; i < g.marks.length; i++) g.ground.add(i); } finally { G = G0; }
 }

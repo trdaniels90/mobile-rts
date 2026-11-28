@@ -874,6 +874,7 @@ function draw() {
     }
     // Village houses on explored ground (world.js genVillage), sorted in with everything else.
     for (const t of trees) ground.push(t);
+    for (const r of (G.ground && G.ground.rocks) || []) if (inView(r) && G.seen[cellOfPos(r.x, r.y)]) ground.push(r);   // painted rock piles (models.js ROCK_PICS)
     for (const w of wallsHere) ground.push(w);
     for (const h of G.houses || []) if (h.alive && houseSeen(h) && h.x > x0 - 60 && h.x < x1 + 60 && h.y > y0 - 60 && h.y < y1 + 120) ground.push(h);
     for (const p of G.props || []) if (inView(p) && G.seen[cellOfPos(p.x, p.y)]) ground.push(p);
@@ -929,6 +930,7 @@ function draw() {
       else if (e.kind === 'house') { drawHouse(v, e); lap('bld'); }
       else if (e.kind === 'fall') { drawFall(v, e.fx); lap('bld'); }
       else if (e.kind === 'prop') { drawProp(v, e); lap('misc'); }
+      else if (e.kind === 'rockpic') { blit(v, rockSprite(e.v, e.sc), e.x, e.y, false); lap('misc'); }
       else if (e.kind === 'folk') { drawFolk(v, e.v); lap('misc'); }
       else if (e.kind === 'hen') { drawHen(v, e.v); lap('misc'); }
       else if (e.kind === 'wall') { drawWallIso(v, e); lap('bld'); }

@@ -16,9 +16,11 @@ im = np.asarray(Image.open(src).convert('RGB')).astype(float) / 255
 H, W, _ = im.shape
 bg = np.median(np.r_[im[:20].reshape(-1, 3), im[-20:].reshape(-1, 3), im[:, :20].reshape(-1, 3), im[:, -20:].reshape(-1, 3)], 0)
 mx, mn = im.max(2), im.min(2); sat = (mx - mn) / (mx + 1e-6); lum = im @ np.array([0.3, 0.59, 0.11]); bl = bg @ np.array([0.3, 0.59, 0.11])
-obj = (sat > 0.16) | (np.abs(im - bg).max(2) > 0.22)
+loc_sd = np.sqrt(np.maximum(0, nd.uniform_filter(lum ** 2, 5) - nd.uniform_filter(lum, 5) ** 2))   # (texture: grey rock on the grey sheet)
+obj = (sat > 0.16) | (np.abs(im - bg).max(2) > 0.22) | (loc_sd > 0.035)
+obj = nd.binary_erosion(nd.binary_fill_holes(nd.binary_closing(obj, iterations=2)), iterations=2)   # (less the sheet's grey rim)
 obj = nd.binary_opening(obj, iterations=1)
-lab, n = nd.label(nd.binary_dilation(obj, iterations=3))
+lab, n = nd.label(nd.binary_dilation(obj, iterations=6))   # (loose pebbles round a pile belong to it)
 sizes = nd.sum(obj, lab, range(1, n + 1))
 keep = [i + 1 for i in np.argsort(-sizes) if sizes[i] > 0.15 * sizes.max()]
 shadow = (~obj) & (sat < 0.12) & (lum < bl * 0.96)

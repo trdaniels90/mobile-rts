@@ -3796,3 +3796,15 @@ averages (87,100,25): green, not olive. Its dirt (157,130,61) already matched ou
     change too. They sway and burn as before. Snowy pines and burnt trees stay voxel.
   - Their shadow is painted in; the separate shadow is a blank pixel.
   - The pictures are resampled to `HD.K` (trees are drawn raw, 1:1 on the view canvas).
+- **Painted rock piles** (2026-11-28, the owner's ChatGPT rock sheet; models.js `ROCK_PICS`, `rockSprite`):
+  - Cut with `tools/pics/cut-sheet.py` at ref 330 to 36 view px. The cutter now also finds grey rock on the grey sheet
+    by its texture (local deviation over 0.035), groups pieces within 6 px, and trims a 2 px rim.
+  - The ground is painted flat in world space and turned afterwards, so the piles cannot be painted into it. They stand
+    upright in the list instead (art.js makeGround `rocks`, `G.ground.rocks`; ui.js kind `rockpic`, drawn with `blit`),
+    centred on their spot.
+  - Sizes: rocky cells 0.8-1.05; shores 0.32-0.47; fords 0.35.
+  - Winter maps keep the painted voxel rocks.
+  - Until the picture loads, an upright voxel rock stands in.
+  - The baked ground no longer has rocks painted in, so it must be rebaked.
+  - Our maps have almost no free rock cells: their rock is cliffs. The piles show mostly in fords and on shores until
+    the maps get rock outcrops.

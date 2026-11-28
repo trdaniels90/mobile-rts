@@ -111,3 +111,4 @@ and a patch of its grass made into a seamless tile.
 `textures/dirt-pic.webp` (bare earth in the WebGL renderer) is Poly Haven's CC0 photo texture Grass Path 2, shrunk and
 recoloured to the tan of the owner's ChatGPT map picture.
 The painted trees (`pics/trees.webp`) are cut from a tree sheet the owner made with ChatGPT (2026-11-28).
+The painted rock piles (`pics/rocks.webp`) are cut from a rock sheet the owner made with ChatGPT (2026-11-28).

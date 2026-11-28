@@ -6646,6 +6646,31 @@ function applyTreePics() {
   scenery.pines.forEach((s, i) => Object.assign(s, treePicSprite(TREE_PICS.pine[i % TREE_PICS.pine.length])));
   if (typeof treeBlocks !== 'undefined') treeBlocks = null;   // (art.js: the far view's cached blocks drawn again)
 }
+// Painted rock piles (owner's rock sheet, ChatGPT, 2026-11-28; credited in CREDITS.md): pics/rocks.webp cut by
+// tools/pics/cut-sheet.py like the trees ([x, w, h, ox, oy] from the pile's front foot, view px, 4 px a view px). They stand
+// upright in the list with the units (art.js makeGround: rocky cells, shores, fords; not on winter maps), at sc of their
+// size, centred on their spot (their foot is in front of it). Until the picture is in, the voxel rock stands there instead.
+const ROCK_PICS = { items: [[0, 252, 174, -19.64, -29.24], [254, 255, 163, -22.58, -26.29], [511, 246, 186, -20.62, -32.62], [759, 164, 161, -30.0, -26.29], [925, 264, 193, -26.84, -33.27], [1191, 243, 158, -14.51, -25.85], [1436, 241, 191, -17.13, -34.04], [1679, 169, 168, -28.42, -27.49]] };
+let rockPicImg = null;
+const rockPicCache = new Map();
+if (PIC_ON) fetch('pics/rocks.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error('rocks')))).then((b) => createImageBitmap(b)).then((im) => { rockPicImg = im; }).catch(() => {});
+function rockSprite(v, sc) {
+  const key = v + ':' + sc + ':' + !!rockPicImg;
+  let s = rockPicCache.get(key);
+  if (s) return s;
+  if (!rockPicImg) {
+    if (!scenery.rocksUp) scenery.rocksUp = [0, 1, 2, 3, 4].map((i) => renderVox(rockModel(i * 53 + 7), 0));
+    return scenery.rocksUp[v % 5];
+  }
+  const [x, w, h, ox, oy] = ROCK_PICS.items[v % ROCK_PICS.items.length], K = 4;
+  const c = mkCanvas(Math.max(1, Math.round(w * sc)), Math.max(1, Math.round(h * sc))), g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high'; g.drawImage(rockPicImg, x, 0, w, h, 0, 0, c.width, c.height);
+  c._k = K;
+  const objW = w / K / 1.6;   // (the box holds the pile and its shadow to the right)
+  s = { img: c, ox: ox * sc, oy: (oy + objW * 0.25) * sc };
+  rockPicCache.set(key, s);
+  return s;
+}
 function buildScenery() {
   if (scenery.trees.length) return;
   // (HD graphics: the trees built at 4x detail and drawn at HD.K pixels per world pixel, as the baked sprites are)
