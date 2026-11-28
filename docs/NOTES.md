@@ -109,9 +109,12 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
 - **The rest of the Soviets (owner: "Do the rest of the Soviets"):** `tech_soviets` (models.js SOVIET.tech plus a red pediment with a
   gold hammer and sickle over the portico, red bands on the towers, beacons), `helipad_soviets` (the four pads as before; a central
   control post with a glazed cab, panel and mast), `tesla_soviets` (concrete plinth with red bands and a plaque, insulated legs, a
-  steel column wound with copper rings and three discs, the glowing sphere at the bolt's point: world.js (12, 35) at 50; a power
-  bunker in front), `ftur_soviets` (stepped concrete tower with red bands up to the head's ring: HEADS ftur (12, 13) at 25, a hazard
-  band, plaque, fuel tanks, pipe), `sam_soviets` (sunken revetment round the launcher at HEADS sam (24, 12) at 3, red-banded walls,
+  steel column wound with copper rings and three discs, the glowing sphere at the bolt's point: world.js (12, 35) at 50; on the
+  footprint's back cell, owner: "why does it have a box behind it" / "come up with your own design": a capacitor bank, three
+  glowing blue cores in open steel cages on a red-banded cradle, capped with insulators, heavy cables arcing into the coil's plinth),
+  `ftur_soviets` (redone at the owner's request: a round armoured concrete tower with a flared, hazard-banded base, firing slits,
+  red bands and a riveted collar under the head's ring: HEADS ftur (12, 13) at 25; two pressurised fuel tanks on legs behind it,
+  their fuel lines spiralling up the tower; ladder, plaque, gauge cabinet), `sam_soviets` (sunken revetment round the launcher at HEADS sam (24, 12) at 3, red-banded walls,
   sandbags, a radar mast, a reload rack, a small bunker). Every Soviet structure is now redesigned.
 - **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
 - **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.

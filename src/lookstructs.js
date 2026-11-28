@@ -620,26 +620,68 @@ const TS_MODELS = {
     for (const [z, r] of [[18, 4.2], [30, 5], [42, 5.8]]) { vcyl(m, 'z', z, z + 0.7, 12, 35, r, '#8a9092', M_METAL); vcyl(m, 'z', z + 0.7, z + 1, 12, 35, r - 0.5, '#5a6062', M_METAL); }
     vfill(m, 8.6, 31.6, 46.4, 15.4, 38.4, 53.6, '#bfe6ff', M_GLOW, (x, y, z) => (x - 12) ** 2 + (y - 35) ** 2 + (z - 50) ** 2 < 3.3 * 3.3);
     vfill(m, 9.6, 32.6, 47.4, 14.4, 37.4, 52.6, '#f0fbff', M_GLOW, (x, y, z) => (x - 12) ** 2 + (y - 35) ** 2 + (z - 50) ** 2 < 2.2 * 2.2);
-    vfill(m, 3, 3, 1, 21, 22, 3, concD, M_ROUGH);                                                      // the power bunker in front of it
-    vfill(m, 5, 5, 3, 19, 20, 7, conc, M_ROUGH);
-    vpaint(m, 4.5, 4.5, 3, 19.5, 20.5, 7, (x, y, z) => (z > 5.5 && z < 6.5 ? red : undefined), true);
-    vfill(m, 8, 20, 3.5, 16, 20.5, 6, '#2a2826', M_MATTE);
+    // behind the coil (the footprint's back cell, owner: "come up with your own design"): its capacitor bank. Three tall
+    // glass-cased capacitors with glowing blue cores in a red-banded steel cradle, capped, cabled down into the coil's plinth.
+    vfill(m, 3, 3, 1, 21, 21, 2.6, concD, M_ROUGH);
+    vfill(m, 4, 4, 2.6, 20, 20, 4.2, conc, M_ROUGH);
+    vpaint(m, 3.5, 3.5, 2.6, 20.5, 20.5, 4.2, (x, y, z) => (z > 3.4 ? red : undefined), true);
+    for (const [cx, cy] of [[7.5, 9], [16.5, 9], [12, 15.5]]) {
+      vcyl(m, 'z', 4.2, 5.2, cx, cy, 2.6, '#4a4e52', M_METAL);                                   // its base
+      vcyl(m, 'z', 5.2, 16, cx, cy, 1.6, '#8fdcff', M_GLOW);                                     // the glowing core
+      vcyl(m, 'z', 5.2, 16, cx, cy, 0.8, '#e6f8ff', M_GLOW);
+      for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3, x = cx + Math.cos(a) * 2.05, y = cy + Math.sin(a) * 2.05; vfill(m, x - 0.22, y - 0.22, 5.2, x + 0.22, y + 0.22, 16, '#3a3f41', M_METAL); }   // an open steel cage
+      for (const z of [7.5, 10.5, 13.5]) vfill(m, cx - 2.3, cy - 2.3, z, cx + 2.3, cy + 2.3, z + 0.35, '#3a3f41', M_METAL, (x, y) => { const d = Math.hypot(x - cx, y - cy); return d > 1.85 && d < 2.3; });   // its hoops
+      vcyl(m, 'z', 16, 17, cx, cy, 2.4, '#5a6062', M_METAL);                                     // cap
+      vcyl(m, 'z', 17, 18.4, cx, cy, 0.5, '#d8d2c2', M_MATTE);                                   // insulator
+      for (let z = 17.3; z < 18.3; z += 0.35) vcyl(m, 'z', z, z + 0.14, cx, cy, 0.8, '#c4bca8', M_MATTE);
+    }
+    for (const [cx, cy] of [[7.5, 9], [16.5, 9], [12, 15.5]]) {   // heavy cables from each cap, arcing down to the coil's plinth
+      for (let t = 0; t <= 1; t += 0.025) {
+        const x = cx + (12 - cx) * t, y = cy + (27 - cy) * t, z = 18.4 + (6 - 18.4) * t + Math.sin(t * Math.PI) * 2.2;
+        vfill(m, x - 0.35, y - 0.35, z - 0.35, x + 0.35, y + 0.35, z + 0.35, '#1e1e1c', M_ROUGH);
+      }
+    }
+    vfill(m, 4, 4, 4.2, 4.6, 20, 10, iron, M_METAL); vfill(m, 19.4, 4, 4.2, 20, 20, 10, iron, M_METAL);   // the cradle's frame
+    vfill(m, 4, 4, 9.6, 20, 4.6, 10, iron, M_METAL); vfill(m, 4, 19.4, 9.6, 20, 20, 10, iron, M_METAL);
     m.ra2 = true; m.dressed = true;
     return vweather(m, 3, 0.8, '#6a5d4a');
   },
-  // Soviet Flame Tower (our own design): a stepped concrete tower with red bands up to the head's ring at (12, 13) and 25 (models.js
-  // HEADS ftur), fuel tanks and piping at its foot, a hazard band, a hammer-and-sickle plaque.
+  // Soviet Flame Tower (our own design; redone at the owner's request): a round armoured concrete tower with a flared base, firing
+  // slits and red bands, up to an armoured collar under the head's ring at (12, 13) and 25 (models.js HEADS ftur); two
+  // pressurised fuel tanks on legs behind it, their fuel lines spiralling up the tower to the collar; hazard bands at the foot, a
+  // ladder, a hammer-and-sickle plaque, a pressure gauge cabinet.
   ftur_soviets(pal) {
     const m = new VModel(-2, -2, 26, 26, 28);
     const K = sovKit(m, pal), { hammerSickle, red, redD, gold, conc, concD, concL, iron } = K;
     tsPlinth(m, 0, 0, 24, 24, 1);
-    vfill(m, 4, 5, 1, 20, 21, 25, conc, M_ROUGH, (x, y, z) => { const r = z < 10 ? 7.6 : z < 18 ? 6.4 : 5.6; return Math.abs(x - 12) < r && Math.abs(y - 13) < r; });
-    vpaint(m, 3.5, 4.5, 1, 20.5, 21.5, 25, (x, y, z) => ((z > 8 && z < 10) || (z > 16 && z < 18) ? red : z > 23 ? concL : (z % 2) < 0.15 ? concD : undefined), true);
-    vpaint(m, 3.5, 4.5, 1, 20.5, 21.5, 3, (x, y, z) => ((((x + y + z) % 1.2) < 0.6) ? TSC.hazard : TSC.black), true);
-    vfill(m, 9.6, 20.4, 11, 14.4, 21, 15.5, red, M_METAL);
-    vpaint(m, 9.6, 20.8, 11, 14.4, 21.3, 15.5, (x, y, z) => (hammerSickle(x - 12, z - 13.2, 1.8) ? gold : undefined), true);
-    for (const y of [3, 6]) { vcyl(m, 'x', 15, 22, y, 3, 1.6, '#7a6a3a', M_METAL); vcyl(m, 'x', 15, 15.4, y, 3, 1.7, '#4a4028', M_METAL); }
-    tsPipeZ(m, 18, 13, 2, 20, 0.6);
+    const R = (z) => (z < 4 ? 7.2 - z * 0.45 : 5.4 + Math.max(0, z - 21) * 0.15);   // flared base, a slightly wider collar
+    vfill(m, 4, 5, 1, 20, 21, 25, conc, M_ROUGH, (x, y, z) => Math.hypot(x - 12, y - 13) < R(z));
+    vpaint(m, 4, 5, 1, 20, 21, 25, (x, y, z) => {
+      if (z < 2.4) return (((Math.atan2(y - 13, x - 12) + 7) * 4) % 2) < 1 ? TSC.hazard : TSC.black;
+      if ((z > 9 && z < 10.4) || (z > 20.6 && z < 22.4)) return red;
+      if (z > 22.4) return '#5a6062';                                                         // the armoured collar
+      if (z > 13 && z < 15 && (((Math.atan2(y - 13, x - 12) + 7) * 6 / Math.PI) % 1) < 0.22) return '#141414';   // firing slits
+      return (z % 2.2) < 0.15 ? concD : hash3(Math.floor(x * 3), Math.floor(y * 3), Math.floor(z * 3)) > 0.88 ? concL : undefined;
+    }, true);
+    vrivets(m, 6.4, 13, 23.6, 17.6, 13, 23.6, 1.4, '#8a9092', 0.18);
+    for (const [cx, cy] of [[5, 4], [19, 4]]) {   // two fuel tanks on legs, behind the tower
+      vfill(m, cx - 3.4, cy - 3.4, 4, cx + 3.4, cy + 3.4, 11, '#8a7a44', M_METAL, (x, y, z) => (x - cx) ** 2 + (y - cy) ** 2 + ((z - 7.5) * 0.95) ** 2 < 3.3 ** 2);
+      vpaint(m, cx - 3.5, cy - 3.5, 4, cx + 3.5, cy + 3.5, 11, (x, y, z) => (Math.abs(z - 7.5) < 0.35 ? red : Math.abs(z - 7.5) < 0.7 ? redD : undefined), true);
+      for (const [dx, dy] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) vfill(m, cx + dx - 0.25, cy + dy - 0.25, 1, cx + dx + 0.25, cy + dy + 0.25, 5.4, iron, M_METAL);
+      vcyl(m, 'z', 10.8, 11.6, cx, cy, 0.6, iron, M_METAL);
+      // its fuel line: across to the tower, then spiralling up to the collar
+      for (let t = 0; t <= 1; t += 0.01) {
+        const a0 = Math.atan2(cy - 13, cx - 12), a = a0 + t * Math.PI * 1.2 * (cx < 12 ? 1 : -1), r = 6.2 + 0.4 * Math.max(0, 1 - t * 4);
+        const x = 12 + Math.cos(a) * r, y = 13 + Math.sin(a) * r, z = 6 + t * 16.5;
+        vfill(m, x - 0.32, y - 0.32, z - 0.32, x + 0.32, y + 0.32, z + 0.32, '#3d4244', M_METAL);
+      }
+    }
+    for (let z = 2.4; z < 22; z += 0.9) vfill(m, 17.6, 12.4, z, 18.2, 13.6, z + 0.18, '#9aa0a2', M_METAL);   // ladder rungs
+    vfill(m, 17.7, 12.3, 2.4, 17.9, 12.5, 22.4, '#9aa0a2', M_METAL); vfill(m, 17.7, 13.5, 2.4, 17.9, 13.7, 22.4, '#9aa0a2', M_METAL);
+    vfill(m, 10, 18.6, 5, 14, 19.3, 8.6, red, M_METAL);
+    vpaint(m, 10, 19, 5, 14, 19.5, 8.6, (x, y, z) => (hammerSickle(x - 12, z - 6.8, 1.5) ? gold : undefined), true);
+    vfill(m, 18.5, 18.5, 1, 21.5, 21, 5, '#5a6062', M_METAL);                                             // gauge cabinet
+    vcyl(m, 'y', 20.9, 21.2, 20, 3.6, 0.7, '#e8e4da', M_MATTE); vfill(m, 19.9, 21.1, 3.5, 20.6, 21.3, 3.7, red, M_MATTE);
     m.ra2 = true; m.dressed = true;
     return vweather(m, 3, 0.8, '#6a5d4a');
   },
