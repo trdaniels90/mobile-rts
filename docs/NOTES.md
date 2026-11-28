@@ -73,13 +73,12 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
   Village houses (`Shv`) excluded. Hand-detailed ones (m.dressed / m.ra2) skipped.
 - **Soviet structures (owner: "Do it", 2026-11-28):** `dressStructure` gives every Soviet structure light warm concrete (greys
   lifted toward 206, 198, 184), a red brick base course with mortar on its walls 2 to 6 px up, and richer red trim.
-- **Soviet Barracks redesigned (owner, 2026-11-28; original design):** tries: a brick hall with a pitched roof ("looks more like a
-  house"), a fortified blockhouse, then two reference shots (angular concrete halls; a soldier statue on a red-bracketed pedestal)
-  combined literally with a statue beside the halls ("I meant give me a style going off those two. Not combine them"). Now
-  lookstructs.js `barracks_soviets` is one barracks in a style drawn from both: two chamfered concrete halls (gables to the front,
-  ribbed roofs, deep gable frames, roll-up doors, windows over the doors and in the east chamfers; the main door at the old place,
-  x 19-29, y 42-44, z 1-10), with the pedestal's Soviet detailing on them: brick pilasters at the gable corners with red angled
-  brackets, a red plaque with a gold star on each gable, a pale footing and a pipe run. No statue. Banner rods, sandbags, crates.
+- **Soviet Barracks redesigned (owner, 2026-11-28):** after several tries (a pitched-roof hall, "looks more like a house"; a
+  blockhouse; two attempts from reference shots, the last "still looks terrible"), the owner asked for our own design.
+  lookstructs.js `barracks_soviets` is a military academy in a monumental style: symmetrical, light concrete, flat roofs behind
+  parapets with red bands; a stepped tower over the entrance crowned by a gold standing star, red banners down its front; two-storey
+  wings with pilasters and window bands (some lit); a taller rear block with a mast and beacon; a recessed portal up four steps (the
+  door at the old place, x 19-29, y 42-44, z 1-10) under a lintel with a red plate and gold star, lamp posts. Banner rods (bannersV).
 - **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
 - **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.
 

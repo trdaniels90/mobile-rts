@@ -406,88 +406,97 @@ const TS_MODELS = {
     for (const [x, y] of [[4, 40], [40, 39]]) tsPlate(m, x, y, 1, x + 4, y + 3, 4, TSC.olive);   // crates
     return tsWeather(m);
   },
-  // Soviet Barracks in Red Alert 2's art style (owner, 2026-11-28: redesign in RA2's style; a pitched-roof hall "looks more like
-  // a house"; then two reference shots, "give me a mix of this": angular concrete halls and a soldier statue on a pedestal; an
-  // original design, nothing copied; then "I meant give me a style going off those two. Not combine them"): one barracks in a
-  // style drawn from both: two chamfered concrete halls (the second shot), gable ends to the front, ribbed roofs, a deep frame
-  // round each gable, a roll-up door in the main one (the door at the old place: x 19-29, y 42-44, z 1-10), a window over each
-  // door, windows in the chamfers; with the first shot's Soviet detailing on them: brick pilasters at the gable corners with red
-  // angled brackets, a red plaque with a gold star on each gable, a pale footing and a pipe run. No statue. Banner rods at the
-  // old place (y 43, z 16). Built with the fine kit (HD: a quarter pixel).
+  // Soviet Barracks, our own design (owner, 2026-11-28, after several tries: "Redo it with your own design"): a military academy
+  // in a monumental style: symmetrical, light concrete, flat roofs behind parapets. A stepped tower over the entrance crowned by
+  // a gold star; two-storey wings either side with pilasters and bands of windows (some lit); a rear block; red bands under
+  // the parapets and red banners on the tower; a recessed portal up a flight of steps (the door at the old place: x 19-29,
+  // y 42-44, z 1-10), a gold star plate over it, lamp posts at the steps. Banner rods at the old place (y 43, z 16).
   barracks_soviets(pal) {
-    const m = new VModel(-2, -2, 54, 50, 58);
-    const conc = '#cdc9bd', concD = '#a9a59a', concL = '#e0dccf', roof = '#9a978c', roofD = '#7c796f', rim = '#bcb8ac';
-    const steel = '#5a6062', steelD = '#3a3f41', red = pal.main, redD = pal.dark, gold = '#e0b23a', goldD = '#a87c1c';
-    const stone = '#c2c0b8', stoneD = '#9a988f', stoneL = '#dcdad2';
+    const m = new VModel(-2, -2, 54, 50, 50);
+    const conc = '#d2ccbc', concD = '#aca695', concL = '#e6e1d3', base = '#9d9786', joint = '#b7b1a1';
+    const red = pal.main, redD = pal.dark, gold = '#e6b83a', goldD = '#a87c1c', glass = '#2a3a46', lit = '#f0d27a', iron = '#33383a';
+    const star5 = (dx, dz, R) => { const r = Math.hypot(dx, dz), a = Math.atan2(dz, dx) - Math.PI / 2, k = Math.abs(((a / (Math.PI * 2 / 5)) % 1 + 1) % 1 - 0.5) * 2; return r < R * (0.4 + 0.6 * k * k); };
     tsPlinth(m, 0, 0, 48, 48, 1);
-    // a hall: its cross-section across x (walls up to wz, a 45-degree chamfer, a flat top), running y0..y1, gable at y1
-    const hall = (cx, hw, wz, ch, y0, y1, door) => {
-      const inside = (x, z) => { const d = Math.abs(x - cx); return z < wz ? d < hw : z < wz + ch && d < hw - (z - wz); };
-      vfill(m, cx - hw, y0, 1, cx + hw, y1, wz + ch, conc, M_ROUGH, (x, y, z) => inside(x, z));
-      // ribbed roof panels on the chamfers and top, panel joints on the walls
-      vpaint(m, cx - hw - 0.5, y0, 1, cx + hw + 0.5, y1, wz + ch + 0.5, (x, y, z) => {
-        const d = Math.abs(x - cx);
-        if (z >= wz - 0.2) return ((y + 20) % 1.6) < 0.3 ? roofD : roof;
-        if ((z % 3) < 0.15 || ((y + 20) % 6) < 0.15) return concD;
-        return z < 2.4 ? concD : undefined;
+    // a block: concrete, a dark plinth course, panel joints, a red band and a cornice at the top, a parapet
+    const block = (x0, y0, x1, y1, h) => {
+      vfill(m, x0, y0, 1, x1, y1, h, conc, M_ROUGH);
+      vpaint(m, x0 - 0.1, y0 - 0.1, 1, x1 + 0.1, y1 + 0.1, h, (x, y, z) => {
+        if (z < 2.6) return base;
+        if (z > h - 2.6 && z < h - 1.1) return z < h - 2.3 ? redD : red;
+        if (z >= h - 1.1) return concL;
+        return (z % 3) < 0.14 ? joint : undefined;
       }, true);
-      // the gable's deep frame (a raised rim following the profile) and its eave trim
-      vfill(m, cx - hw - 0.5, y1 - 0.2, 1, cx + hw + 0.5, y1 + 1.1, wz + ch + 0.6, rim, M_ROUGH, (x, y, z) => {
-        const d = Math.abs(x - cx), out = z < wz ? d < hw + 0.5 : z < wz + ch + 0.6 && d < hw + 0.5 - (z - wz);
-        const inn = z < wz ? d < hw - 1.3 : z < wz + ch - 1.2 && d < hw - 1.3 - (z - wz);
-        return out && !inn;
-      });
-      vpaint(m, cx - hw - 0.6, y1, 1, cx + hw + 0.6, y1 + 1.2, wz + ch + 0.7, (x, y, z) => (y > y1 + 0.9 ? concL : undefined), true);
-      // a window above the door, in the gable
-      vfill(m, cx - 1.6, y1 - 0.3, wz + 1, cx + 1.6, y1 + 0.25, wz + 3.6, steelD, M_METAL);
-      vfill(m, cx - 1.2, y1 - 0.3, wz + 1.3, cx + 1.2, y1 + 0.35, wz + 3.3, hash3(cx, y1, 3) > 0.4 ? '#e6c878' : TSC.glass, hash3(cx, y1, 3) > 0.4 ? M_GLOW : M_GLASS);
-      vfill(m, cx - 0.1, y1 - 0.3, wz + 1.3, cx + 0.1, y1 + 0.4, wz + 3.3, steelD, M_METAL);
-      // windows in the east chamfer
-      for (let y = y0 + 4; y < y1 - 4; y += 7) {
-        const zz = wz + 1.5, xx = cx + hw - 1.5;
-        vfill(m, xx - 0.4, y - 1.4, zz - 0.4, xx + 1.1, y + 1.4, zz + 2.4, steelD, M_METAL, (x, yy, z) => x > cx + hw - (z - wz) - 0.6);
-        vfill(m, xx - 0.2, y - 1, zz, xx + 1.2, y + 1, zz + 2, TSC.glass, M_GLASS, (x, yy, z) => x > cx + hw - (z - wz) - 0.35);
-      }
-      if (door) {   // the roll-up door in a steel frame
-        const [d0, d1] = door;
-        m.clear(d0, y1 - 1.5, 1, d1, y1 + 1.5, 10);
-        vfill(m, d0, y1 - 1.5, 1, d1, y1 - 0.5, 10, '#4a4e50', M_METAL);
-        vpaint(m, d0, y1 - 1.6, 1, d1, y1 - 0.4, 10, (x, y, z) => ((z % 0.55) < 0.18 ? '#34383a' : undefined), true);
-        vfill(m, d0 - 0.8, y1 - 1.5, 1, d0, y1 + 0.8, 10.8, steel, M_METAL); vfill(m, d1, y1 - 1.5, 1, d1 + 0.8, y1 + 0.8, 10.8, steel, M_METAL);
-        vfill(m, d0 - 0.8, y1 - 1.5, 10, d1 + 0.8, y1 + 0.8, 10.8, steel, M_METAL);
-        vpaint(m, d0 - 0.9, y1 + 0.5, 1, d0, y1 + 0.9, 10, (x, y, z) => (((z) % 1.2) < 0.6 ? TSC.hazard : TSC.black), true);
-        vpaint(m, d1, y1 + 0.5, 1, d1 + 0.9, y1 + 0.9, 10, (x, y, z) => (((z) % 1.2) < 0.6 ? TSC.hazard : TSC.black), true);
-      }
-      // Soviet detailing (the owner's first reference: a statue's pedestal, its style only): a pale footing with a pipe run,
-      // brick pilasters at the gable's corners, red angled brackets top and bottom of them, a red plaque with a gold star
-      vfill(m, cx - hw - 0.8, y0 - 0.5, 1, cx + hw + 0.8, y1 + 1.4, 2.4, '#d8d0bc', M_ROUGH, (x, y, z) => { const d = Math.abs(x - cx); return d > hw - 0.6 || y > y1 - 0.6; });
-      vcyl(m, 'y', y0 + 1, y1 - 1, cx + hw + 0.55, 3.1, 0.38, '#6c7072', M_METAL);
-      for (let y = y0 + 3; y < y1 - 1; y += 5) vcyl(m, 'y', y, y + 0.3, cx + hw + 0.55, 3.1, 0.55, '#4a4e50', M_METAL);
-      for (const sd of [-1, 1]) {
-        const x0 = sd < 0 ? cx - hw - 0.7 : cx + hw - 1.8, x1 = sd < 0 ? cx - hw + 1.8 : cx + hw + 0.7;
-        vfill(m, x0, y1 - 1.2, 2.4, x1, y1 + 1.3, wz, '#8e4a36', M_ROUGH);
-        vpaint(m, x0 - 0.1, y1 - 1.3, 2.4, x1 + 0.1, y1 + 1.4, wz, (x, y, z) => { const row = Math.floor(z / 0.55), u = ((x + y) + (row % 2) * 0.55) % 1.1; return ((z % 0.55) < 0.12 || u < 0.12) ? '#b8ab96' : hash3(Math.floor(x + y + (row % 2) * 0.55), row, 3) > 0.75 ? '#753626' : undefined; }, true);
-        for (const z0 of [2.4, wz - 1.6]) {
-          vfill(m, x0 - 0.35, y1 - 1.5, z0, x1 + 0.35, y1 + 1.6, z0 + 1.6, red, M_METAL, (x, y, z) => (z - z0) < 0.5 || Math.abs(x - (sd < 0 ? x0 - 0.35 : x1 + 0.35)) < 0.55 || y > y1 + 1.05);
-          vfill(m, x0 - 0.35, y1 + 1.05, z0 + 0.55, x1 + 0.35, y1 + 1.6, z0 + 1.6, redD, M_METAL, (x, y, z) => (x - x0) % 1.2 < 0.2);
+      vfill(m, x0 - 0.4, y0 - 0.4, h, x1 + 0.4, y1 + 0.4, h + 1, concL, M_ROUGH, (x, y) => x < x0 + 0.6 || x > x1 - 0.6 || y < y0 + 0.6 || y > y1 - 0.6);
+      vfill(m, x0 + 0.6, y0 + 0.6, h, x1 - 0.6, y1 - 0.6, h + 0.2, '#6d6a62', M_ROUGH);
+    };
+    // windows on the front (y = yf) between x0..x1, at storeys z, pilasters between them
+    const winsS = (x0, x1, yf, zs) => {
+      for (let x = x0; x + 2.2 <= x1; x += 3.4) {
+        vfill(m, x - 0.6, yf - 0.2, 2.6, x, yf + 0.5, zs[zs.length - 1] + 3.6, concL, M_ROUGH);   // pilaster
+        for (const z of zs) {
+          const on = hash3(Math.round(x * 3), Math.round(z), 11) > 0.55;
+          vfill(m, x + 0.4, yf - 0.4, z, x + 2.6, yf + 0.2, z + 3, on ? lit : glass, on ? M_GLOW : M_GLASS);
+          vfill(m, x + 1.42, yf - 0.4, z, x + 1.58, yf + 0.3, z + 3, iron, M_METAL);
+          vfill(m, x + 0.3, yf - 0.4, z - 0.3, x + 2.7, yf + 0.45, z, concL, M_ROUGH);   // sill
         }
       }
-      const pz = wz + ch - 2.2;
-      vfill(m, cx - 1.5, y1 + 0.3, pz - 1.3, cx + 1.5, y1 + 1.2, pz + 1.3, red, M_METAL);
-      vpaint(m, cx - 1.5, y1 + 0.9, pz - 1.3, cx + 1.5, y1 + 1.3, pz + 1.3, (x, y, z) => { const dx = x - cx, dz = z - pz, r = Math.hypot(dx, dz), a = Math.atan2(dz, dx) - Math.PI / 2, k = Math.abs(((a / (Math.PI * 2 / 5)) % 1 + 1) % 1 - 0.5) * 2; return r < 1.05 * (0.4 + 0.6 * k * k) ? gold : r < 1.25 * (0.4 + 0.6 * k * k) ? goldD : undefined; }, true);
     };
-    hall(41, 6, 9, 4, 4, 34, [38.6, 43.4]);             // the second hall, smaller, set back to the east, with its own door
-    hall(24, 9, 11, 6, 6, 44, [19, 29]);                // the main hall, the door at the old place
-    // a red band and a small red plate with a gold star over the main door
-    vfill(m, 20.5, 44.8, 11.2, 27.5, 45.4, 12.4, red, M_METAL);
-    vpaint(m, 20.5, 45.2, 11.2, 27.5, 45.6, 12.4, (x, y, z) => { const dx = x - 24, dz = z - 11.8, r = Math.hypot(dx, dz), a = Math.atan2(dz, dx) - Math.PI / 2, k = Math.abs(((a / (Math.PI * 2 / 5)) % 1 + 1) % 1 - 0.5) * 2; return r < 0.62 * (0.4 + 0.6 * k * k) * 1.6 ? gold : undefined; }, true);
+    const winsE = (y0, y1, xf, zs) => {
+      for (let y = y0; y + 2.2 <= y1; y += 3.4) {
+        vfill(m, xf - 0.2, y - 0.6, 2.6, xf + 0.5, y, zs[zs.length - 1] + 3.6, concL, M_ROUGH);
+        for (const z of zs) {
+          const on = hash3(Math.round(y * 3), Math.round(z), 13) > 0.55;
+          vfill(m, xf - 0.4, y + 0.4, z, xf + 0.2, y + 2.6, z + 3, on ? lit : glass, on ? M_GLOW : M_GLASS);
+          vfill(m, xf - 0.4, y + 1.42, z, xf + 0.3, y + 1.58, z + 3, iron, M_METAL);
+          vfill(m, xf - 0.4, y + 0.3, z - 0.3, xf + 0.45, y + 2.7, z, concL, M_ROUGH);
+        }
+      }
+    };
+    block(7, 4, 41, 14, 20);                     // the rear block, taller
+    block(3, 13, 19, 41, 15);                    // west wing
+    block(29, 13, 45, 41, 15);                   // east wing
+    winsS(4.5, 18.5, 41, [4, 9]); winsS(30.5, 44.5, 41, [4, 9]);
+    winsE(15, 40.5, 45, [4, 9]);
+    winsS(20, 28, 14, [10, 14.5]);
+    // the tower over the entrance: stepped, red banners on its front, a gold star on top
+    block(17, 26, 31, 42, 24);
+    vfill(m, 18.4, 27.4, 25, 29.6, 40.6, 29, conc, M_ROUGH); vfill(m, 18, 27, 29, 30, 41, 30, concL, M_ROUGH);
+    vpaint(m, 18.3, 27.3, 25, 29.7, 40.7, 29, (x, y, z) => (z < 25.4 ? redD : z > 27.4 && z < 28.4 ? red : undefined), true);
+    vfill(m, 20.5, 30.5, 30, 27.5, 37.5, 33, conc, M_ROUGH); vfill(m, 20.1, 30.1, 33, 27.9, 37.9, 33.8, concL, M_ROUGH);
+    vcyl(m, 'z', 33.8, 36, 24, 34, 0.5, goldD, M_METAL);
+    vfill(m, 21, 33.6, 36, 27, 34.4, 42, gold, M_METAL, (x, y, z) => star5(x - 24, z - 39, 3));        // the standing star
+    vfill(m, 21, 33.5, 36, 27, 34.5, 42, goldD, M_METAL, (x, y, z) => star5(x - 24, z - 39, 3.25) && !star5(x - 24, z - 39, 3));
+    for (const x of [18.6, 27.4]) {   // red banners hanging down the tower's front, a gold star on each
+      vfill(m, x, 41.9, 11, x + 2, 42.5, 22.5, red, M_MATTE, (xx, y, z) => z > 11.6 || Math.abs(xx - x - 1) > (11.6 - z) * 1.6);
+      vpaint(m, x, 42.3, 11, x + 2, 42.7, 22.5, (xx, y, z) => (star5(xx - x - 1, z - 20, 0.85) ? gold : undefined), true);
+    }
+    for (const z of [16, 19.5]) vfill(m, 21.2, 41.6, z, 26.8, 42.3, z + 2.4, glass, M_GLASS);
+    // the portal: a deep recess, the door, a gold star plate over it, steps down to the apron, lamp posts
+    m.clear(19, 39, 1, 29, 43, 13);
+    vfill(m, 19, 39, 1, 29, 39.6, 13, '#2c2a26', M_MATTE);
+    vfill(m, 19, 39.4, 2.6, 29, 40.4, 13, concD, M_ROUGH, (x, y, z) => Math.abs(x - 24) > 3.6 || z > 10.4);   // the recess's walls
+    vfill(m, 20.4, 40, 2.6, 27.6, 40.6, 10.2, '#5b3a26', M_MATTE);                                            // the door
+    vpaint(m, 20.4, 39.9, 2.6, 27.6, 40.7, 10.2, (x, y, z) => (Math.abs(x - 24) < 0.14 || ((z - 2.6) % 1.9) < 0.16 ? '#3e2718' : undefined), true);
+    for (const x of [23.1, 24.9]) vfill(m, x - 0.2, 40.5, 6, x + 0.2, 40.8, 6.5, gold, M_METAL);
+    vfill(m, 19, 42, 10.4, 29, 43.2, 13, concL, M_ROUGH);                                                       // the lintel
+    vfill(m, 21.6, 42.9, 10.6, 26.4, 43.6, 12.8, red, M_METAL);
+    vpaint(m, 21.6, 43.3, 10.6, 26.4, 43.8, 12.8, (x, y, z) => (star5(x - 24, z - 11.7, 0.95) ? gold : undefined), true);
+    for (let k = 0; k < 4; k++) vfill(m, 18.5 - k * 0.5, 41.8 + k * 0.9, 1, 29.5 + k * 0.5, 42.8 + k * 0.9, 2.6 - k * 0.4, k % 2 ? concL : conc, M_ROUGH);   // steps
+    for (const x of [16.6, 31.4]) {
+      vcyl(m, 'z', 1, 7.5, x, 45.5, 0.22, iron, M_METAL);
+      vfill(m, x - 0.6, 45, 7.5, x + 0.6, 46, 8.6, lit, M_GLOW);
+      vfill(m, x - 0.75, 44.85, 8.6, x + 0.75, 46.15, 8.9, iron, M_METAL);
+    }
     bannersV(m, 'barracks');
-    // sandbags at the east front corner, crates by the second hall
-    tsSandbags(m, 38, 45, 46, 48, 3);
-    for (const [x, y, h] of [[46.2, 10, 2], [46.2, 12.2, 2], [46.2, 11.1, 4]]) { vfill(m, x - 1, y - 1, h - 2, x + 1, y + 1, h, '#4f5634', M_ROUGH); vfill(m, x + 0.95, y - 1, h - 1.4, x + 1.05, y + 1, h - 1.1, '#2c301e', M_ROUGH); }
-    tsFlood(m, 16, 44, 12);
+    // roof clutter on the wings, a flag mast on the rear block
+    for (const [x, y] of [[8, 20], [12, 32], [36, 22], [40, 33]]) {
+      vfill(m, x - 1.3, y - 1, 15.2, x + 1.3, y + 1, 16.4, '#8d918f', M_METAL);
+      vcyl(m, 'z', 16.4, 16.6, x - 0.4, y, 0.65, iron, M_METAL);
+    }
+    vcyl(m, 'z', 21, 32, 38, 7, 0.2, iron, M_METAL);
+    vfill(m, 37.4, 6.4, 31.6, 38.6, 7.6, 32.1, '#ff3a28', M_GLOW);
     m.ra2 = true; m.dressed = true;
-    return vweather(m, 4, 0.6, '#6a5d4a');
+    return vweather(m, 3, 0.45, '#6a5d4a');
   },
   // Allied War Factory: a big hall with a saw-tooth roof (glazed steps facing south), concrete walls with pilasters,
   // a team band, the big door (x 20-52, art.js rolls it up: factoryDoor) in an armoured frame with hazard jambs, an
