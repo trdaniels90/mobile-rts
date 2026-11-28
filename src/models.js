@@ -220,8 +220,8 @@ function ra2Auto(m) {
     const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255, grey = Math.max(r, g, b) - Math.min(r, g, b) < 26;
     let k = 1;
     if (RA2_TRACK.has(c)) {   // tracks and tyres: links across them, every 0.75 px
-      const u = ((wx + 40 + TRACK_PHASE * 0.25) % 0.75 + 0.75) % 0.75;
-      col[i] = mul(c, u < 0.25 ? 1.9 : u < 0.5 ? 0.6 : 1.1);   // (strong: the links read as they roll)
+      const u = ((wx + 40 + TRACK_PHASE * 0.5) % 1.5 + 1.5) % 1.5;
+      col[i] = mul(c, u < 0.5 ? 1.9 : u < 0.9 ? 0.55 : 1.1);   // (links 1.5 px: they read at normal zoom)   // (strong: the links read as they roll)
       continue;
     }
     if (mt === M_METAL) {
@@ -454,7 +454,7 @@ function heavyHull(pal, s) {
     const y0 = sd < 0 ? -8.75 : 5.75, y1 = y0 + 3, yo = sd < 0 ? y0 : y1;
     const end = (x, z) => (x < -12.5 ? (x + 12.5) ** 2 + (z - 1.5) ** 2 <= 2.3 : x > 9.5 ? (x - 9.5) ** 2 + (z - 1.5) ** 2 <= 2.3 : true);
     vfill(m, -14, y0, 0, 11, y1, 3, HT.rub, M_ROUGH, (x, y, z) => end(x, z));
-    vpaint(m, -14, y0, 0, 11, y1, 3, (x, y, z) => { const u = ((x + 20 + TRACK_PHASE * 0.25) % 0.75 + 0.75) % 0.75; return u < 0.25 ? HT.linkH : u < 0.5 ? HT.link : undefined; }, true);
+    vpaint(m, -14, y0, 0, 11, y1, 3, (x, y, z) => { const u = ((x + 20 + TRACK_PHASE * 0.5) % 1.5 + 1.5) % 1.5; return u < 0.5 ? '#6a655a' : u < 0.9 ? '#141310' : undefined; }, true);
     vfill(m, -12.4, sd < 0 ? y0 - 0.2 : y1 - 0.3, 0.75, 9.4, sd < 0 ? y0 + 0.3 : y1 + 0.2, 2.25, HT.tyre, M_ROUGH);   // the gap between the runs, dark
     for (let i = 0; i < 6; i++) {
       const x = -10.3 + i * 3.65;
@@ -599,7 +599,7 @@ function mammothHull(pal, s) {
     const y0 = sd < 0 ? -hw : hw - pw, y1 = y0 + pw, yo = sd < 0 ? y0 : y1;
     // the track run, rounded at both ends, links, road wheels showing under the skirt
     vfill(m, -hl, y0 + 0.5, 0, hl, y1 - 0.5, 2.6, rub, M_ROUGH, (x, y, z) => { const e = Math.max(0, Math.abs(x) - (hl - 1.6)); return e * e + (z - 1.3) ** 2 < 2.2 || Math.abs(x) <= hl - 1.6; });
-    vpaint(m, -hl, y0, 0, hl, y1, 2.6, (x) => ((((x + 40 + TRACK_PHASE * 0.8 / 3) % 0.8) < 0.28) ? '#4a463e' : undefined), true);
+    vpaint(m, -hl, y0, 0, hl, y1, 2.6, (x) => { const u = (x + 40 + TRACK_PHASE * 0.5) % 1.5; return u < 0.5 ? '#6a655a' : u < 0.9 ? '#141310' : undefined; }, true);
     for (let x = -hl + 2.2; x < hl - 1.5; x += 3.2) { vcyl(m, 'y', yo - 0.4, yo + 0.4, x, 1.3, 1.1, wheel, M_METAL); vcyl(m, 'y', yo - 0.5, yo + 0.5, x, 1.3, 0.4, hub, M_METAL); }
     // the armoured pod over it: skirts sloping in, a flat top, red panel along the top, the front corner chamfered
     vfill(m, -hl - 0.3, y0, 2, hl + 0.3, y1, 5.4, B.main, M_METAL, (x, y, z) => {
@@ -929,7 +929,7 @@ function ra2Tracked(m, L, W, h, P, B) {
   for (const sd of [-1, 1]) {
     const y0 = sd < 0 ? -hw : hw - tw, y1 = y0 + tw, yo = sd < 0 ? y0 : y1;
     vfill(m, -hl, y0 + 0.3, 0, hl, y1 - 0.3, 2.4, rub, M_ROUGH, (x, y, z) => { const e = Math.max(0, Math.abs(x) - (hl - 1.4)); return e * e + (z - 1.2) ** 2 < 1.8 || Math.abs(x) <= hl - 1.4; });
-    vpaint(m, -hl, y0, 0, hl, y1, 2.4, (x) => ((((x + 40 + TRACK_PHASE * 0.25) % 0.75) < 0.25) ? '#5a564c' : undefined), true);
+    vpaint(m, -hl, y0, 0, hl, y1, 2.4, (x) => { const u = (x + 40 + TRACK_PHASE * 0.5) % 1.5; return u < 0.5 ? '#6a655a' : u < 0.9 ? '#141310' : undefined; }, true);
     for (let x = -hl + 2; x < hl - 1.4; x += 2.9) { vcyl(m, 'y', yo - 0.35, yo + 0.35, x, 1.2, 1, wheel, M_METAL); vcyl(m, 'y', yo - 0.45, yo + 0.45, x, 1.2, 0.35, hub, M_METAL); }
     vfill(m, -hl - 0.2, y0, 2, hl + 0.2, y1, h * 0.72, B.main, M_METAL, (x, y, z) => (sd < 0 ? y > y0 + (z - 2) * 0.22 : y < y1 - (z - 2) * 0.22) && z < h * 0.72 - Math.max(0, x - (hl - 1.6)) * 0.9);
     vpaint(m, -hl - 0.3, y0 - 0.1, h * 0.72 - 0.9, hl + 0.3, y1 + 0.1, h * 0.72 + 0.1, () => P.main, true);
@@ -6130,7 +6130,7 @@ function dropBuildSprites() {
 }
 function hullSprite(u, pal) {
   const d = u.def;
-  const ph = TRACK_ANIM && TRACK_DRAWS.has(d.draw) ? (u.trackPh !== undefined ? u.trackPh : u.x === undefined ? 0 : (((Math.floor((u.x * Math.cos(u.face) + u.y * Math.sin(u.face)) / 1.2)) % TRACK_PHASES) + TRACK_PHASES) % TRACK_PHASES) : 0;
+  const ph = TRACK_ANIM && TRACK_DRAWS.has(d.draw) ? (u.trackPh !== undefined ? u.trackPh : u.x === undefined ? 0 : (((Math.floor((u.x * Math.cos(u.face) + u.y * Math.sin(u.face)) / 1.5)) % TRACK_PHASES) + TRACK_PHASES) % TRACK_PHASES) : 0;
   if (ph) {   // a tread frame: the same picture with its links moved on, sharing the first frame's shadow (not baked twice)
     const s = hullSprite({ ...u, trackPh: 0 }, pal), o = hullSpriteP(u, pal, '~p' + ph);
     if (o && !o.sh && s && s.sh) { o.sh = s.sh; o.sox = s.sox; o.soy = s.soy; }

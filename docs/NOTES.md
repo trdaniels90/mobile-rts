@@ -153,6 +153,12 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
   tips, radar dish), BTR (`btrHull`: four axles, doors, vision blocks, hatches, trim vane, water-jet; its turret as before), V2
   (`v2Model`: wheeled chassis, armoured cab; its rail, ram and rocket as before), MCV (`mcvModel`: four axles, a ribbed container with
   red bands and hazard ends, a cab, the yellow crane; Allied MCVs in their palette). Earlier: Heavy Tank, Mammoth, Ore Truck.
+- **Vehicles that drive, not slide (owner: "it looks like tanks and vehicles just slide around ... They need to look like they
+  actually drive"; looks only):** art.js `driveFx` (per vehicle, in a WeakMap, not saved): smoothed speed and distance driven; a
+  suspension bob (two sine waves on the distance, up to ~0.6 view px, growing with speed) applied to the hull and turret; pitch
+  from acceleration (the turret rocks forward on braking, back when pulling away); dust puffs from behind the running gear on open
+  ground (not water, fords, bridges or roads; white on snow), rising and fading over 1.1 s, drawn under the vehicle. Track links and
+  tyre tread are 1.5 px now (were 0.75: too fine to read at normal zoom), the tread frame advancing every 1.5 px driven.
 - **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
 - **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.
 

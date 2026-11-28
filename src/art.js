@@ -84,6 +84,43 @@ function sharpenPic(c, amt) {
 // RA2's dark edges (branch claude/ra2-models): every HD picture's outermost pixels darkened, so units and structures stand
 // off the ground as in Red Alert 2's sprites. In place; for the HD bake (tools/hd-vox.js), HD sprites made in play, and
 // the trees (renderFine).
+// A ground vehicle's motion as drawn (art.js drawUnit; looks only, kept off the saved game in a WeakMap): its speed smoothed,
+// distance driven, a suspension bob (view px up, growing with speed), pitch (world px: + forward when braking, - back when
+// pulling away), and dust: puffs thrown from behind its tracks or wheels on open ground (not water, bridges, fords, roads),
+// rising and fading, drawn under the vehicle. Returns { bob, pitch }.
+const DRIVE = new WeakMap();
+function driveFx(g, u) {
+  if (!G || u.cls !== 'veh' || (u.def && (u.def.fly || isAirborne(u)))) return { bob: 0, pitch: 0 };
+  let D = DRIVE.get(u);
+  if (!D) { D = { x: u.x, y: u.y, t: G.t, spd: 0, odo: 0, pitch: 0, puffs: [], next: 0 }; DRIVE.set(u, D); }
+  const dt = G.t - D.t;
+  if (dt > 0 && dt < 1) {
+    const d = Math.hypot(u.x - D.x, u.y - D.y), v = d / dt, prev = D.spd;
+    D.spd += (v - D.spd) * Math.min(1, dt * 5); D.odo += d;
+    const acc = (D.spd - prev) / dt, want = Math.max(-1.2, Math.min(1.2, -acc * 0.03));
+    D.pitch += (want - D.pitch) * Math.min(1, dt * 6);
+    // dust from behind the running gear
+    const c = cellOfPos(u.x, u.y), open = c !== false && G.terr[c] < 4 && !(G.road && G.road[c]);
+    if (open && D.spd > 8 && G.t >= D.next) {
+      D.next = G.t + 0.05;
+      const L = (u.def.size && u.def.size.len ? u.def.size.len : 18) * 0.5, W = (u.def.size && u.def.size.wid ? u.def.size.wid : 12) * 0.42, ca = Math.cos(u.face), sa = Math.sin(u.face);
+      for (const sd of [-1, 1]) D.puffs.push({ x: u.x - ca * L - sa * W * sd + (Math.random() - 0.5) * 2, y: u.y - sa * L + ca * W * sd + (Math.random() - 0.5) * 2, t: G.t, a: Math.min(1, D.spd / 22) });
+      if (D.puffs.length > 48) D.puffs.splice(0, D.puffs.length - 48);
+    }
+  }
+  D.x = u.x; D.y = u.y; D.t = G.t;
+  if (D.puffs.length) {
+    const snow = typeof snowy === 'function' && snowy(), col = snow ? '236,240,246' : '176,150,108';
+    D.puffs = D.puffs.filter((p) => G.t - p.t < 1.1);
+    for (const p of D.puffs) {
+      const k = (G.t - p.t) / 1.1, r = 2.2 + k * 6, [px, py] = liftPt(p.x, p.y, 1 + k * 6);
+      g.fillStyle = `rgba(${col},${(0.62 * (1 - k) * (1 - k * 0.3) * p.a).toFixed(3)})`;
+      g.beginPath(); g.ellipse(px, py, r, r * 0.75, 0, 0, 7); g.fill();
+    }
+  }
+  const sp = Math.min(1, D.spd / 35);
+  return { bob: sp > 0.05 ? (Math.sin(D.odo * 0.7 + (u.id || 0)) * 0.45 + Math.sin(D.odo * 1.9 + (u.id || 0) * 2) * 0.18) * sp : 0, pitch: D.pitch };
+}
 function edgeDark(c) {
   if (!c || !c.getContext) return c;
   sharpenPic(c, 0.7);
@@ -2423,11 +2460,16 @@ function drawUnitBody(g, u, t) {
   // A tank gun firing kicks the turret back along the barrel (recoil); the hull stays put.
   const rk = u.def.weapon && u.def.weapon.proj === 'shell' && !isAirborne(u) ? recoil(u) : 0;
   const kick = rk * (u.type === 'mammoth' || u.type === 'htank' ? 2 : 1.6);
-  const hullAt = blit(g, hullSprite(u, pal), u.x, u.y);
+  // Driving (owner: "it looks like tanks and vehicles just slide around"; looks only): the hull rides its suspension, a gentle
+  // bob that grows with speed, dips its nose and rocks the turret forward when braking, sits back when pulling away, and the
+  // tracks and wheels throw dust behind it on open ground (driveFx).
+  const DR = driveFx(g, u), bx = u.x + Math.cos(u.face) * DR.pitch * 0.5, by = u.y + Math.sin(u.face) * DR.pitch * 0.5;
+  const [hx, hy] = DR.bob ? liftPt(bx, by, DR.bob) : [bx, by];
+  const hullAt = blit(g, hullSprite(u, pal), hx, hy);
   const ts = turretSprite(u, pal);
   if (ts) {
     const z = turretZ(u.def) * VK, off = u.def.draw === 'jeep' ? -3 : u.def.draw === 'apc' ? 0 : -1;
-    const [lx, ly] = liftPt(u.x, u.y, z), tx = lx + Math.cos(u.face) * off - Math.cos(u.tface) * kick, ty = ly + Math.sin(u.face) * off - Math.sin(u.tface) * kick * 0.6;
+    const [lx, ly] = liftPt(hx + Math.cos(u.face) * DR.pitch, hy + Math.sin(u.face) * DR.pitch, z), tx = lx + Math.cos(u.face) * off - Math.cos(u.tface) * kick, ty = ly + Math.sin(u.face) * off - Math.sin(u.tface) * kick * 0.6;
     blit(g, ts, tx, ty, false, hullAt);   // (a whole-pixel offset from the hull: the turret stays put on it as the tank moves)
     if (u.fireT > 0) {
       const len = u.def.size.tur ? u.def.size.tur + u.def.size.barrel : 8;
