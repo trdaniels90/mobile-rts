@@ -469,7 +469,9 @@
     layout();
     if (resumed) return;
     const cy = G.entities.find((e) => e.team === G.me && e.type === 'cy') || { x: (G.teams[G.me].start.cx + 0.5) * CELL, y: (G.teams[G.me].start.cy + 0.5) * CELL };   // (the map explorer: no base, its start)
-    cam.z = Math.max(1, Math.min(2.5, Math.round((W / (CELL * 18)) * 4) / 4));
+    // The start view: about as much battlefield as RA2 shows (some 25 cells across; units the size they are there), not
+    // closer than 1.5x on a wide screen (was 18 cells, up to 2.5x: double RA2's scale on a phone held sideways).
+    cam.z = snapZ(Math.max(1, Math.min(1.5, Math.round((W / (CELL * 25)) * 4) / 4)));
     centerOn(cy.x + 40, cy.y - 30);
   }
 
