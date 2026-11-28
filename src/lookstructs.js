@@ -413,8 +413,8 @@ const TS_MODELS = {
   // y 42-44, z 1-10), a gold star plate over it, lamp posts at the steps. Banner rods at the old place (y 43, z 16).
   barracks_soviets(pal) {
     const m = new VModel(-2, -2, 54, 50, 54);
-    const conc = '#d2ccbc', concD = '#aca695', concL = '#e6e1d3', base = '#9d9786', joint = '#b7b1a1';
-    const red = pal.main, redD = pal.dark, gold = '#e6b83a', goldD = '#a87c1c', glass = '#2a3a46', lit = '#f0d27a', iron = '#33383a';
+    const conc = '#c4beae', concD = '#a29c8b', concL = '#d2ccbc', base = '#8f8979', joint = '#aaa494';
+    const red = pal.main, redD = pal.dark, gold = '#e6b83a', goldD = '#a87c1c', glass = '#2a3a46', lit = '#cdb46c', iron = '#33383a';
     // a hammer and sickle, R across: (dx, dz) from its middle, on a face (dz up)
     const hammerSickle = (dx, dz, R) => {
       const u = dx / R, v = dz / R;
@@ -435,7 +435,9 @@ const TS_MODELS = {
         if (z < 2.6) return base;
         if (z > h - 2.6 && z < h - 1.1) return z < h - 2.3 ? redD : red;
         if (z >= h - 1.1) return concL;
-        return (z % 3) < 0.14 ? joint : undefined;
+        if ((z % 3) < 0.14) return joint;
+        const n = hash3(Math.floor(x * 4), Math.floor(y * 4), Math.floor(z * 4)), n2 = hash3(Math.floor(x / 2), Math.floor(y / 2), Math.floor(z / 3) + 9);
+        return n > 0.82 ? concL : n < 0.18 ? concD : n2 > 0.75 ? joint : undefined;   // grain and stains (no large flat faces)
       }, true);
       vfill(m, x0 - 0.4, y0 - 0.4, h, x1 + 0.4, y1 + 0.4, h + 1, concL, M_ROUGH, (x, y) => x < x0 + 0.6 || x > x1 - 0.6 || y < y0 + 0.6 || y > y1 - 0.6);
       vfill(m, x0 + 0.6, y0 + 0.6, h, x1 - 0.6, y1 - 0.6, h + 0.2, '#6d6a62', M_ROUGH);
@@ -445,7 +447,7 @@ const TS_MODELS = {
       for (let x = x0; x + 2.2 <= x1; x += 3.4) {
         vfill(m, x - 0.6, yf - 0.2, 2.6, x, yf + 0.5, zs[zs.length - 1] + 3.6, concL, M_ROUGH);   // pilaster
         for (const z of zs) {
-          const on = hash3(Math.round(x * 3), Math.round(z), 11) > 0.55;
+          const on = hash3(Math.round(x * 3), Math.round(z), 11) > 0.7;
           vfill(m, x + 0.4, yf - 0.4, z, x + 2.6, yf + 0.2, z + 3, on ? lit : glass, on ? M_GLOW : M_GLASS);
           vfill(m, x + 1.42, yf - 0.4, z, x + 1.58, yf + 0.3, z + 3, iron, M_METAL);
           vfill(m, x + 0.3, yf - 0.4, z - 0.3, x + 2.7, yf + 0.45, z, concL, M_ROUGH);   // sill
@@ -456,7 +458,7 @@ const TS_MODELS = {
       for (let y = y0; y + 2.2 <= y1; y += 3.4) {
         vfill(m, xf - 0.2, y - 0.6, 2.6, xf + 0.5, y, zs[zs.length - 1] + 3.6, concL, M_ROUGH);
         for (const z of zs) {
-          const on = hash3(Math.round(y * 3), Math.round(z), 13) > 0.55;
+          const on = hash3(Math.round(y * 3), Math.round(z), 13) > 0.7;
           vfill(m, xf - 0.4, y + 0.4, z, xf + 0.2, y + 2.6, z + 3, on ? lit : glass, on ? M_GLOW : M_GLASS);
           vfill(m, xf - 0.4, y + 1.42, z, xf + 0.3, y + 1.58, z + 3, iron, M_METAL);
           vfill(m, xf - 0.4, y + 0.3, z - 0.3, xf + 0.45, y + 2.7, z, concL, M_ROUGH);
@@ -509,7 +511,7 @@ const TS_MODELS = {
     vcyl(m, 'z', 21, 32, 38, 7, 0.2, iron, M_METAL);
     vfill(m, 37.4, 6.4, 31.6, 38.6, 7.6, 32.1, '#ff3a28', M_GLOW);
     m.ra2 = true; m.dressed = true;
-    return vweather(m, 3, 0.45, '#6a5d4a');
+    return vweather(m, 3.5, 0.85, '#6a5d4a');
   },
   // Allied War Factory: a big hall with a saw-tooth roof (glazed steps facing south), concrete walls with pilasters,
   // a team band, the big door (x 20-52, art.js rolls it up: factoryDoor) in an armoured frame with hazard jambs, an

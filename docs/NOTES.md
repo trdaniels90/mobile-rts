@@ -81,7 +81,9 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
   door at the old place, x 19-29, y 42-44, z 1-10) under a lintel with a red plate, lamp posts. Banner rods (bannersV).
   Owner: "Needs a hammer and sickle": a gold hammer and sickle (`hammerSickle`, drawn from shapes, our own) on a big red panel
   framed in gold on the tower's front (the tower raised to 28 so the panel sits above the banner rod at z 16), and smaller ones on
-  the lintel's plate and the banners; the gold star stays on top.
+  the lintel's plate and the banners; the gold star stays on top. Owner: "It looks more pixelated than the others": its large flat,
+  high-contrast faces (white cornices, big lit windows) showed the voxel steps where the others' texture hides them; now its concrete
+  has grain and stains, softer cornices, fewer and dimmer lit windows, stronger weathering (vweather 0.85).
 - **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
 - **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.
 
