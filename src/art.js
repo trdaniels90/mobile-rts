@@ -88,7 +88,25 @@ function sharpenPic(c, amt) {
 // distance driven, a suspension bob (view px up, growing with speed), pitch (world px: + forward when braking, - back when
 // pulling away), and dust: puffs thrown from behind its tracks or wheels on open ground (not water, bridges, fords, roads),
 // rising and fading, drawn under the vehicle. Returns { bob, pitch }.
-const DRIVE = new WeakMap();
+const DRIVE = new WeakMap(), SHADOW_ONLY = mkCanvas(1, 1);
+// A soft dark oval L x W (world px) under a vehicle facing `face`, drawn as it lies on the turned, squashed ground (the view's
+// own transform), as a picture blit() stands at the vehicle's spot (so the WebGL renderer draws it too); one per facing and size.
+const CONTACT = new Map();
+function contactPic(L, W, face) {
+  const f = facingIndex(face, FACINGS), key = Math.round(L * 2) + ':' + Math.round(W * 2) + ':' + f;
+  let s = CONTACT.get(key);
+  if (s) return s;
+  const a = f * Math.PI * 2 / FACINGS, R = Math.ceil(Math.max(L, W)) + 3, K = 2, c = mkCanvas(R * 2 * K, R * 2 * K), g = c.getContext('2d');
+  g.setTransform(VIEW.c * K, VIEW.s * VIEW.F * K, -VIEW.s * K, VIEW.c * VIEW.F * K, R * K, R * K);
+  g.rotate(a);
+  const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+  gr.addColorStop(0, 'rgba(0,0,0,0.62)'); gr.addColorStop(0.7, 'rgba(0,0,0,0.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.scale(L, W); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill();
+  c._ox = -R; c._oy = -R; c._k = K; c._shade = true;   // (_shade: the WebGL renderer draws it as a shadow)
+  s = { img: c, ox: -R, oy: -R };
+  CONTACT.set(key, s);
+  return s;
+}
 function driveFx(g, u) {
   if (!G || u.cls !== 'veh' || (u.def && (u.def.fly || isAirborne(u)))) return { bob: 0, pitch: 0 };
   let D = DRIVE.get(u);
@@ -119,7 +137,7 @@ function driveFx(g, u) {
     }
   }
   const sp = Math.min(1, D.spd / 35);
-  return { bob: sp > 0.05 ? (Math.sin(D.odo * 0.7 + (u.id || 0)) * 0.45 + Math.sin(D.odo * 1.9 + (u.id || 0) * 2) * 0.18) * sp : 0, pitch: D.pitch };
+  return { bob: sp > 0.05 ? (Math.sin(D.odo * 0.7 + (u.id || 0)) * 0.16 + Math.sin(D.odo * 1.9 + (u.id || 0) * 2) * 0.07) * sp : 0, pitch: D.pitch * 0.6 };   // (small: RA2's vehicles hardly bob)
 }
 function edgeDark(c) {
   if (!c || !c.getContext) return c;
@@ -2465,7 +2483,13 @@ function drawUnitBody(g, u, t) {
   // tracks and wheels throw dust behind it on open ground (driveFx).
   const DR = driveFx(g, u), bx = u.x + Math.cos(u.face) * DR.pitch * 0.5, by = u.y + Math.sin(u.face) * DR.pitch * 0.5;
   const [hx, hy] = DR.bob ? liftPt(bx, by, DR.bob) : [bx, by];
-  const hullAt = blit(g, hullSprite(u, pal), hx, hy);
+  // Planted on the ground (owner: "still look like they're floating"): a soft dark contact shadow right under the hull, on the
+  // ground (an ellipse in world coordinates, turned with the vehicle), and the cast shadow kept on the ground at the vehicle's
+  // own spot while only the hull and turret ride the suspension.
+  const hs = hullSprite(u, pal), L = (u.def.size && u.def.size.len ? u.def.size.len : 18) * 0.78, Wd = (u.def.size && u.def.size.wid ? u.def.size.wid : 12) * 0.85;
+  blit(g, contactPic(L, Wd, u.face), u.x, u.y, false);
+  if (hs.sh) for (let k = 0; k < 2; k++) blit(g, { img: SHADOW_ONLY, ox: 0, oy: 0, sh: hs.sh, sox: hs.sox, soy: hs.soy }, u.x, u.y);   // (twice: a darker cast shadow, as RA2's)
+  const hullAt = blit(g, hs, hx, hy, false);
   const ts = turretSprite(u, pal);
   if (ts) {
     const z = turretZ(u.def) * VK, off = u.def.draw === 'jeep' ? -3 : u.def.draw === 'apc' ? 0 : -1;

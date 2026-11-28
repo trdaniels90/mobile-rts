@@ -159,6 +159,12 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
   from acceleration (the turret rocks forward on braking, back when pulling away); dust puffs from behind the running gear on open
   ground (not water, fords, bridges or roads; white on snow), rising and fading over 1.1 s, drawn under the vehicle. Track links and
   tyre tread are 1.5 px now (were 0.75: too fine to read at normal zoom), the tread frame advancing every 1.5 px driven.
+  Then (owner: "still look like they're floating"): the bob moved the cast shadow with the hull, lifting it off the ground. Now the
+  cast shadow stays at the vehicle's own spot (drawn twice: darker, as RA2's) and only the hull and turret ride the suspension, the
+  bob is a third of what it was, and a soft dark contact shadow lies under each vehicle (`contactPic`: an oval drawn through the
+  view's own transform for each facing and size, blitted like a sprite with `_shade` so the WebGL renderer draws it; an ellipse
+  drawn on the ground canvas was dropped by gl.js). tools/bake-sprites.js frees each sheet's pictures and models before the next
+  (with the tread frames one page ran out of memory: a crashed bake once committed a broken HD set, restored in 3fbad46).
 - **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
 - **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.
 
