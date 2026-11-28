@@ -1030,9 +1030,9 @@ const TS_MODELS = {
 // flag poles (art.js FLAG_SPOTS), the War Factory's door (models.js factoryDoor: x 20-52, y 44-46, z 1-16), the
 // Helicopter Base's pads (world.js HELIBASE_SPOTS), the Airfield's stands (AIRFIELD_SPOTS) and the turrets' mounts (HEADS).
 function alKit(m, pal) {
-  const K = { wall: '#efede6', wallS: '#d3cfc4', wallL: '#fbfaf6', roof: '#8794a0', roofD: '#6c7884', roofL: '#a9b4be',
+  const K = { wall: '#d2d0c8', wallS: '#b4b1a8', wallL: '#e4e2dc', roof: '#8794a0', roofD: '#6c7884', roofL: '#a9b4be',
     glass: '#30506a', glassL: '#7fa3bd', metal: '#a3abb1', metalD: '#5d666d', dark: '#2b3034', apron: '#bdb9ae', apronD: '#a39f94',
-    asphalt: '#53575a', blue: pal.main, blueD: pal.dark || mixHex(pal.main, '#000000', 0.3), lamp: '#ffe6a8', paint: '#eeeeea', yellow: '#d8b030' };
+    asphalt: '#45494c', blue: pal.main, blueD: pal.dark || mixHex(pal.main, '#000000', 0.3), lamp: '#ffe6a8', paint: '#eeeeea', yellow: '#d8b030' };
   const rc = (x0, y0, x1, y1, r) => (x, y) => {
     const cx = x < x0 + r ? x0 + r : x > x1 - r ? x1 - r : x, cy = y < y0 + r ? y0 + r : y > y1 - r ? y1 - r : y;
     return (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
@@ -1103,28 +1103,77 @@ function alKit(m, pal) {
   };
   // painted marks on the ground (a test on x, y): on the apron's top
   const mark = (x0, y0, x1, y1, h, test, c = K.paint) => vfill(m, x0, y0, h - 0.25, x1, y1, h + 0.05, c, M_MATTE, (x, y) => test(x, y));
-  const finish = () => { m.ra2 = true; m.dressed = true; return vweather(m, 1.4, 0.22, '#8f8676'); };
-  return { K, rc, apron, block, ribbon, dome, silo, dish, lamp, pole, mast, unit, door, mark, finish };
+  const finish = () => { m.ra2 = true; m.dressed = true; return vweather(m, 3, 0.5, '#7d7262'); };
+  // the Allied star: white, five points, in a blue disc (dx, dy from its middle, R its radius), for painting
+  const star = (dx, dy, R) => { const r = Math.hypot(dx, dy), a = Math.atan2(dy, dx) + Math.PI / 2, k = Math.abs(((a / (Math.PI * 2 / 5)) % 1 + 1) % 1 - 0.5) * 2; return r < R * 0.8 * (0.42 + 0.58 * k * k); };
+  const roundelTop = (cx, cy, R, z0, z1) => vpaint(m, cx - R, cy - R, z0, cx + R, cy + R, z1, (x, y) => { const d = Math.hypot(x - cx, y - cy); return d > R ? undefined : star(x - cx, y - cy, R * 0.9) ? K.wallL : d > R - 0.6 ? K.blueD : K.blue; }, true);
+  // a sign: a blue board on two legs with a white star, facing the front
+  const sign = (x, y, z, w) => { vfill(m, x - w / 2, y, z + 1, x + w / 2, y + 0.5, z + 1 + w * 0.7, K.blue, M_METAL); vpaint(m, x - w / 2, y + 0.3, z + 1, x + w / 2, y + 0.6, z + 1 + w * 0.7, (xx, yy, zz) => (star(xx - x, zz - z - 1 - w * 0.35, w * 0.3) ? K.wallL : undefined), true); for (const s0 of [-1, 1]) vfill(m, x + s0 * w * 0.35 - 0.2, y + 0.1, z, x + s0 * w * 0.35 + 0.2, y + 0.4, z + 1, K.metalD, M_METAL); };
+  const crate = (x, y, z, w, d, h, c = '#8a6a44') => { vfill(m, x, y, z, x + w, y + d, z + h, c, M_ROUGH); vpaint(m, x, y, z, x + w, y + d, z + h, (xx, yy, zz) => ((zz - z) < 0.3 || (zz - z) > h - 0.3 || Math.abs(xx - x - w / 2) < 0.15 || Math.abs(yy - y - d / 2) < 0.15 ? '#5a4428' : undefined), true); };
+  const hazard = (x0, y0, z0, x1, y1, z1) => vpaint(m, x0, y0, z0, x1, y1, z1, (x, y, z) => ((((x + y + z) / 1.2) % 2 + 2) % 2 < 1 ? K.yellow : '#1d1d1a'), true);
+  // a low concrete wall with a coping, blue panels every so often
+  const wall = (x0, y0, x1, y1, h) => { vfill(m, x0, y0, 1.5, x1, y1, h, K.wall, M_ROUGH); vfill(m, x0 - 0.2, y0 - 0.2, h, x1 + 0.2, y1 + 0.2, h + 0.4, K.wallL, M_ROUGH); vpaint(m, x0, y0, 2.5, x1, y1, h - 0.6, (x, y) => ((((x + y) % 10) + 10) % 10 < 2.2 ? K.blue : ((x + y) % 2.5) < 0.2 ? K.wallS : undefined), true); };
+  return { K, rc, apron, block, ribbon, dome, silo, dish, lamp, pole, mast, unit, door, mark, finish, star, roundelTop, sign, crate, hazard, wall };
 }
 Object.assign(TS_MODELS, {
-  // Construction Yard: a long white assembly hall with a great bay door, a glazed office tower at the back left with a dish,
-  // a workshop at the back right, the yellow lattice crane (SPINNERS.cy allies: pivot (66, 9.5) at 42) on its own plinth.
+  // Construction Yard, after the owner's own reference picture (made with ChatGPT, 2026-11-28; credited in CREDITS.md), built
+  // in our voxels: a fenced concrete compound; an arched hangar in the middle with a white star in a blue roundel on its
+  // roof and an open door under a hazard-striped header facing the yard; a control tower at the back left with a slanted
+  // glass cab ringed in blue, a dish, antennas and the flag (art.js FLAG_SPOTS cy); two fuel tanks banded blue at the
+  // front left; the crane block at the back right carrying the blue slewing crane (models.js alliedJib, SPINNERS.cy: pivot
+  // (60, 17) at 17); an office at the front right; an asphalt yard with yellow lines, crates, star signs, low walls.
   cy_allies(pal, cameo) {
     const m = new VModel(-2, -2, 76, 76, 48), A = alKit(m, pal), K = A.K;
     A.apron(0, 0, 72, 72);
-    A.block(4, 24, 62, 56, 1.5, 17, 3);
-    A.block(6, 6, 28, 26, 1.5, 25, 3);
-    A.block(36, 8, 58, 25, 1.5, 12, 2);
-    A.ribbon(4, 24, 62, 56, 10, 13.5); A.ribbon(6, 6, 28, 26, 18, 22); A.ribbon(36, 8, 58, 25, 6, 9, 'e');
-    A.door(22, 50, 56, 13);
-    A.mark(20, 57, 52, 71, 1.5, (x, y) => ((y - 57) % 5) < 1.2 && ((x - 36) / 3 + (y - 57) / 5) % 2 < 1, K.blue);   // blue chevrons before the door
-    A.dish(17, 15, 26, 3.5); A.mast(25, 9, 26, 33);
-    A.unit(14, 34, 18); A.unit(30, 40, 18, true); A.unit(46, 32, 18); A.unit(54, 46, 18, true); A.unit(47, 16, 13, true);
-    for (const x of [3.5, 61.5]) A.lamp(x, 56.6, 12);
-    vfill(m, 61, 5, 0, 71, 15, 3, K.apronD, M_ROUGH);
-    latticeV(m, 64, 8, 3, 44, K.yellow);
-    vfill(m, 63, 7, 41, 68, 12, 42, K.metalD, M_METAL);
-    if (cameo) { towerJib(m, 66, 9.5, 42, false); m.line(32, 9.5, 41, 32, 9.5, 22, C.black); m.box(30, 8, 20, 34, 11, 22, C.gun, M_METAL); }
+    vfill(m, 24, 44, 1.5, 68, 70, 1.9, K.asphalt, M_ROUGH);
+    A.mark(24, 44, 68, 70, 1.9, (x, y) => Math.abs(x - 24.6) < 0.4 || Math.abs(y - 69.4) < 0.4 || (Math.abs(x - 46) < 0.35 && y > 52) || (Math.abs(y - 52) < 0.35 && x > 46), K.yellow);
+    A.mark(50, 56, 64, 66, 1.9, (x, y) => Math.abs(x - 50.4) < 0.35 || Math.abs(x - 63.6) < 0.35 || Math.abs(y - 56.4) < 0.35 || Math.abs(y - 65.6) < 0.35 || Math.abs((x - 50) - (y - 56) * 1.4) < 0.4, K.yellow);
+    // perimeter walls: along the back, down the east side, a stretch at the front
+    A.wall(30, 1, 50, 3, 4.5); A.wall(69, 32, 71, 70, 4.5); A.wall(40, 70, 62, 71.5, 3.6);
+    // the hangar: walls x 22-50, y 14-44, an arched roof along y, a blue rim round its front arch, the door
+    A.block(22, 14, 50, 44, 1.5, 11, 1, { noRoof: true });
+    const arch = (x, z, out) => z - 11 <= (7.5 + out) * Math.sqrt(Math.max(0, 1 - ((x - 36) / (14.4 + out)) ** 2));
+    vfill(m, 21.6, 13.6, 11, 50.4, 44.4, 19.5, K.wall, M_MATTE, (x, y, z) => arch(x, z, 0));
+    vpaint(m, 21.6, 13.6, 11, 50.4, 44.4, 20, (x, y, z) => ((y % 3) < 0.25 ? K.wallS : undefined), true);
+    vfill(m, 21.2, 43.4, 9, 50.8, 45, 20, K.blue, M_METAL, (x, y, z) => arch(x, z, 0.8) && !arch(x, z, -0.6));
+    vfill(m, 21.2, 13, 9, 50.8, 14.6, 20, K.blue, M_METAL, (x, y, z) => arch(x, z, 0.8) && !arch(x, z, -0.6));
+    A.roundelTop(36, 29, 6.5, 15, 20);
+    vfill(m, 26, 36, 1.5, 46, 44.6, 10.5, null);
+    vfill(m, 26, 36, 1.5, 46, 36.6, 10.5, '#141516', M_MATTE); vfill(m, 26, 36, 1.5, 46, 44, 1.9, '#26282a', M_ROUGH);
+    vfill(m, 26, 43.2, 8.6, 46, 44.6, 10.5, K.yellow, M_METAL); A.hazard(26, 43, 8.6, 46, 44.8, 10.5);
+    for (const x of [24.4, 46]) { vfill(m, x, 43.2, 1.5, x + 1.6, 45.2, 8.6, K.blue, M_METAL); A.hazard(x, 44.9, 1.5, x + 1.6, 45.3, 4); }
+    // the control tower: a concrete shaft with blue bands, a slanted glass cab ringed in blue, a roof with a dish, antennas, the flag
+    A.block(6, 20, 22, 38, 1.5, 17, 2);
+    vpaint(m, 5.8, 19.8, 4, 22.2, 38.2, 5.4, () => K.blue, true);
+    const oct = (r) => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [14 + r * Math.cos((k + 0.5) * Math.PI / 4), 29 + r * Math.sin((k + 0.5) * Math.PI / 4) * 1.1]);
+    vprism(m, oct(8.4), oct(9.8), 18, 23.5, K.glass, M_GLASS);
+    vpaint(m, 3, 17, 18, 25, 41, 23.5, (x, y, z, c, mt, i) => { const a = Math.atan2((y - 29) / 1.1, x - 14); return Math.abs(((a / (Math.PI / 4)) % 1 + 1) % 1 - 0.5) > 0.42 || z > 22.9 ? K.blueD : z > 22.3 ? K.glassL : undefined; }, true);
+    vprism(m, oct(9.4), oct(10.4), 17, 18, K.blue, M_METAL);
+    vprism(m, oct(10.2), oct(10.6), 23.5, 24.6, K.blue, M_METAL);
+    vprism(m, oct(9.6), oct(8.6), 24.6, 25.4, K.wall, M_MATTE);
+    A.dish(11, 26, 25.4, 3.6);
+    for (const [x, y, h] of [[17, 24, 40], [18.6, 25.6, 37]]) A.mast(x, y, 25.4, h);
+    A.pole(17, 35, 25.4, 40);
+    // fuel tanks at the front left, blue gear behind them
+    for (const [x, y, h] of [[9, 51, 13], [20, 57, 12.5]]) {
+      vcyl(m, 'z', 1.5, h, x, y, 5.6, '#c9ccd0', M_METAL);
+      vpaint(m, x - 5.8, y - 5.8, 1.5, x + 5.8, y + 5.8, h, (xx, yy, z) => (z > h * 0.45 && z < h * 0.45 + 2 ? K.blue : ((z - 1.5) % 3) < 0.2 ? '#a5a9ad' : undefined), true);
+      vprism(m, [[x - 5.6, y - 5.6], [x + 5.6, y - 5.6], [x + 5.6, y + 5.6], [x - 5.6, y + 5.6]], [[x - 0.6, y - 0.6], [x + 0.6, y - 0.6], [x + 0.6, y + 0.6], [x - 0.6, y + 0.6]], h, h + 2.6, '#c9ccd0', M_METAL);
+      vfill(m, x - 5.8, y - 5.8, h, x + 5.8, y + 5.8, h + 2.7, null, 0, (xx, yy) => Math.hypot(xx - x, yy - y) > 5.6);
+    }
+    vfill(m, 3, 40, 1.5, 9, 45, 6, K.blue, M_METAL); vfill(m, 10, 41, 1.5, 15, 45, 7.5, K.blue, M_METAL); A.unit(12.5, 43, 7.5);
+    A.wall(1, 44, 3, 66, 4);
+    // the crane block at the back right, the office at the front right
+    A.block(52, 6, 68, 28, 1.5, 15, 1); A.ribbon(52, 6, 68, 28, 8, 11, 'e');
+    vfill(m, 56, 27.6, 1.5, 60, 28.4, 7, K.blue, M_METAL);
+    vfill(m, 55, 12, 15.5, 65, 22, 16.5, K.metalD, M_METAL);
+    A.block(50, 30, 64, 44, 1.5, 10, 1); A.ribbon(50, 30, 64, 44, 5, 8);
+    vfill(m, 52, 43.6, 1.5, 55, 44.4, 6, K.blue, M_METAL);
+    // crates, signs, lamps
+    A.crate(30, 4, 1.5, 6, 4, 4); A.crate(37, 4.5, 1.5, 4, 3.5, 3); A.crate(52, 66, 1.9, 3, 3, 2.5, K.blue); A.crate(8, 64, 1.5, 5, 4, 3.5); A.crate(56, 33, 10.5, 3, 3, 2);
+    A.sign(48, 49, 1.9, 4.5); A.sign(64, 63, 1.9, 4.2);
+    for (const [x, y, z] of [[23.6, 45.6, 9], [48.5, 45.6, 9], [67.5, 28.6, 13]]) A.lamp(x, y, z);
+    if (cameo) { alliedJib(m, 60, 17, 17); m.line(38, 17, 30, 38, 17, 22, C.black); m.box(36, 15, 20, 40, 18, 22, C.gun, M_METAL); }
     return A.finish();
   },
   // Power Plant: two white reactor domes on drums, a turbine hall in front with a glass ribbon, a slim vent stack (its top

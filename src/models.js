@@ -3739,6 +3739,25 @@ function towerJib(m, px, py, pz, soviet) {
   else { m.box(px - 38, py - 1.5, pz, px + 1, py + 1.5, pz + 3, C.yellow, M_METAL); m.box(px - 2, py - 2.5, pz + 2, px + 2, py + 2.5, pz + 4, '#5d5e58', M_METAL); }
 }
 
+// The Allied yard's slewing crane (owner's reference, 2026-11-28): a blue turntable with a small cab, a lattice boom
+// rising out along -x to its tip 22 out and 13 up, a pulley there (the hook hangs from it: CRANE_HOOK[3], art.js).
+function alliedJib(m, px, py, pz) {
+  const blue = '#2f5fc0', blueD = '#20408a', steel = '#8d959b', dark = '#2b3034';
+  vcyl(m, 'z', pz, pz + 1.6, px, py, 3.4, blue, M_METAL);
+  vcyl(m, 'z', pz + 1.6, pz + 2, px, py, 3.6, blueD, M_METAL);
+  vfill(m, px - 1, py - 2.6, pz + 2, px + 3.2, py + 0.6, pz + 5, '#c9c7c0', M_MATTE);
+  vfill(m, px - 1.1, py - 2.7, pz + 3.4, px - 0.9, py + 0.7, pz + 4.6, '#30506a', M_GLASS);
+  vfill(m, px + 1, py - 1.6, pz + 2, px + 4.4, py + 1.6, pz + 3.4, steel, M_METAL);   // counterweight
+  const tip = [px - 22, pz + 13];
+  for (const sy of [-1, 1]) {
+    m.line(px - 1, py + sy * 1.2, pz + 2.5, tip[0], py + sy * 0.5, tip[1], blue, M_METAL);
+    m.line(px - 1, py + sy * 1.2, pz + 4.2, tip[0], py + sy * 0.5, tip[1] + 0.8, blue, M_METAL);
+  }
+  for (let k = 1; k < 9; k++) { const t = k / 9, x = px - 1 + (tip[0] - px + 1) * t, z = pz + 2.5 + (tip[1] - pz - 2.5) * t; m.line(x, py - 1, z, x, py + 1, z + 1.4, steel, M_METAL); }
+  vcyl(m, 'y', py - 1.1, py + 1.1, tip[0], tip[1], 1.1, blueD, M_METAL);
+  vcyl(m, 'y', py - 1.2, py + 1.2, tip[0], tip[1], 0.4, dark, M_METAL);
+  m.line(px + 0.5, py, pz + 5, tip[0], py, tip[1] + 1, dark, M_METAL);   // the luffing cable
+}
 // An RBMK reactor block: pale panels in horizontal bands, its roof, and the raised reactor hall on top.
 function reactorV(m, x0, y0, x1, y1, h, pal) {
   const band = (a0, b0, z0, a1, b1, z1) => {
@@ -5734,12 +5753,13 @@ const HEAD_TIPS = { aagun: [9.5, 2, 10] };
 const SPINNERS = {
   dome: { soviets: [(pal) => { const m = new VModel(-20, -14, 40, 18, 16); radarDish(m, 0, 0, 0); return m; }, 22, 28, 18] },
   cy: {   // the tower crane's jib; art.js craneState swings it and hangs the hook (CRANE_HOOK)
-    allies: [(pal) => { const m = new VModel(-40, -4, 6, 4, 6); towerJib(m, 0, 0, 0, false); return m; }, 66, 9.5, 42],
+    allies: [(pal) => { const m = new VModel(-26, -5, 6, 5, 16); alliedJib(m, 0, 0, 0); return m; }, 60, 17, 17],   // (on the crane block, lookstructs.js cy_allies)
     soviets: [(pal) => { const m = new VModel(-40, -4, 6, 4, 6); towerJib(m, 0, 0, 0, true); return m; }, 64, 3.5, 43],
   },
 };
-// The crane's hook: [distance out along the jib, hook height at rest, lowest over the yard's own roof] in model voxels.
-const CRANE_HOOK = { allies: [34, 20, 29], soviets: [28, 24, 28] };
+// The crane's hook: [distance out along the jib, hook height at rest, lowest over the yard's own roof, the tip's height
+// above the pivot] in model voxels.
+const CRANE_HOOK = { allies: [22, 20, 21, 13], soviets: [28, 24, 28, 0] };   // ([3]: the jib's tip above the pivot, where the cable starts)
 function spinnerSprite(type, faction, angle, stage) {
   const pal = palFor(faction), h = SPINNERS[type][faction], key = 'P' + type + pal.key;
   if (stage) return facingSprite(key + 'd' + stage, () => scorchModel(model(key, () => h[0](pal)), stage, type), angle, FACINGS, { shadow: false });

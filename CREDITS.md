@@ -101,3 +101,7 @@ from an AI-generated reference picture supplied by a contributor. The picture it
 `textures/ground-detail.webp` (the fine grain on the ground in the WebGL renderer) is made from four CC0 photo
 textures from Poly Haven (https://polyhaven.com, public domain): Rocky Terrain 02 (grass), Brown Mud Dry (earth),
 Coast Sand 01 (sand) and Snow 02 (snow). They were shrunk, filtered to their fine detail and recoloured to grey.
+
+The Allied Construction Yard is a hand-built voxel model (`src/lookstructs.js` `cy_allies`). Its layout follows a reference
+picture the owner made with ChatGPT: a fenced concrete compound with an arched hangar bearing a star roundel, a control
+tower with a glass cab, fuel tanks and a slewing crane. The picture itself is not used in the game.

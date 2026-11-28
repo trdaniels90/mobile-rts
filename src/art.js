@@ -2694,7 +2694,7 @@ function craneState(b, px, py, stage) {
   c.busy = G.t < c.until;
   const goal = c.busy ? c.aim : 0;
   let d = goal - c.a; d = Math.atan2(Math.sin(d), Math.cos(d));
-  const hk = CRANE_HOOK[b.faction], high = tallZ(SPINNERS.cy[b.faction][3]) - 4;
+  const hk = CRANE_HOOK[b.faction], high = tallZ(SPINNERS.cy[b.faction][3]) + (hk[3] || 0) - 4;
   // Swing only with the hook up; lower it once the jib is over the work.
   if (Math.abs(d) > 0.3 && c.hook < high - 3) c.hook = Math.min(high, c.hook + CRANE_HOOK_SPEED * dt);
   else {
@@ -2714,7 +2714,7 @@ function craneState(b, px, py, stage) {
 function drawCraneHook(g, b, c, px, py, pz) {
   const hk = CRANE_HOOK[b.faction], ca = Math.cos(c.a), sa = Math.sin(c.a);
   const hx = px - ca * hk[0], hy = py - sa * hk[0];
-  const [x0, y0] = liftPt(hx, hy, (pz - 1) * VK), [x1, y1] = liftPt(hx, hy, c.hook * VK);
+  const [x0, y0] = liftPt(hx, hy, (pz - 1 + (hk[3] || 0)) * VK), [x1, y1] = liftPt(hx, hy, c.hook * VK);
   g.strokeStyle = '#141412'; g.lineWidth = 1;
   g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
   g.fillStyle = '#3a3c36'; g.fillRect(x1 - 2, y1 - 1, 4, 3);
@@ -3124,6 +3124,7 @@ function birdPixels(g, f, b) {
 const FLAG_SPOTS = {
   refinery: { allies: [4, 46.5, 22, 8, 5] },
   barracks: { allies: [45, 3.5, 30, 7, 5] },
+  cy: { allies: [17, 35, 40, 8, 5] },   // (on the control tower's roof, lookstructs.js cy_allies)
   outpost: { allies: [39, 10.5, 22, 8, 5], soviets: [39, 10.5, 24, 9, 6, true] },
 };
 function drawFlag(g, px, py, len, hgt, col, dark, phase, star) {

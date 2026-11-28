@@ -3688,3 +3688,31 @@ The owner asked for "A, B, C and make them bigger" after comparing RA2 screensho
   corners.
 - **Rebake:** this needs the sprites, the HD sprites and the normals rebaked, along with the ground and crags from the
   previous section.
+
+## Allied buildings, their own set (branch claude/ra2-models, 2026-11-28, not released, both modes, looks only)
+
+The owner asked: "Do 3 and redesign every building. They gotta look distinct."
+
+- **Point 3, the Allied darkening, undone** (models.js `ra2Building`). Only the Soviets are darkened, 38% toward
+  [104,104,96], and only they get the harder lighting (`m.hard`).
+- **Every Allied structure redesigned** in lookstructs.js: `alKit` and the `Object.assign(TS_MODELS, {...})` block after
+  the Soviet set. The earlier `*_allies` entries above it are overridden.
+  - Materials, after the owner's reference picture: weathered light concrete (`vweather` 3, 0.5) and strong blue
+    (pal.main) on metal: trim, frames, cabinets.
+  - Shapes: rounded panel walls, blue-grey roofs with a pale cornice, ribbon windows of blue glass, domes, silos,
+    dishes, masts, star roundels, crates, signs and low walls.
+  - The places the game uses are kept: flag poles (FLAG_SPOTS), the factory door (x 20-52, y 44-46, z 1-16),
+    HELIBASE_SPOTS pads, AIRFIELD_SPOTS stands, HEADS mounts (turret z 6, aagun z 1).
+  - New vapour points: plantStacks allies power [43,9,20.5], apower [66,35,24.5], refinery on the silo heads. The
+    Allied plants give vapour, not coal smoke (world.js plantSmoke).
+- **Construction Yard** after the owner's ChatGPT reference (credited in CREDITS.md):
+  - arched hangar with a star roundel and an open door under a hazard header;
+  - control tower with a slanted glass cab, dish, antennas, and a flag (FLAG_SPOTS cy allies [17,35,40]);
+  - fuel tanks, crane block, office, asphalt yard with yellow lines, walls, crates and signs.
+  - The crane is a blue slewing crane (models.js `alliedJib`): SPINNERS.cy allies pivot (60,17) at 17;
+    CRANE_HOOK allies [22,20,21,13]. The 4th value, new, is the tip's height above the pivot, where art.js hangs the
+    cable from.
+- **Heights after the 1.3x stretch:** `tallZ(z, type)` maps a model height to its stretched height for everything drawn
+  on top of a building: crane and hook, the Soviet dish, banners, flags and smoke points. `STRUCT_FLAT` (helipad,
+  airfield, depot) is not stretched, because aircraft and vehicles stand on their decks. The War Factory's door model
+  (`FD` keys) is stretched with its hall.
