@@ -3786,3 +3786,13 @@ averages (87,100,25): green, not olive. Its dirt (157,130,61) already matched ou
   - the map layouts (the village map is mostly wide dirt; the picture has narrow two-track roads);
   - the village houses;
   - rocks.
+- **Painted trees** (2026-11-28, the owner's ChatGPT tree sheet; models.js `TREE_PICS`, `applyTreePics`):
+  - `tools/pics/cut-sheet.py <sheet> <out.webp> <ref px> <view px> [K]` cuts each object off a sheet's plain grey
+    background, with its shadow kept as see-through black. It puts each object's foot at the bottom of its trunk or
+    base and packs them into one strip at K px a view px.
+  - The trees were cut with ref 470 (the tallest pine's sheet px) to 44 view px.
+  - Order: pines 0, 2, 4, 6, 8, 10, 11; leafy 1, 3, 5, 7, 9.
+  - They are assigned into the existing voxel tree and pine sprite objects (`Object.assign`), so trees already placed
+    change too. They sway and burn as before. Snowy pines and burnt trees stay voxel.
+  - Their shadow is painted in; the separate shadow is a blank pixel.
+  - The pictures are resampled to `HD.K` (trees are drawn raw, 1:1 on the view canvas).

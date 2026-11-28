@@ -6625,6 +6625,27 @@ function gemModel(level, variant) {
   return m;
 }
 const scenery = { trees: [], pines: [], snowPines: [], burntTrees: [], burntPines: [], rocks: [], ore: [], gem: [] };
+// Painted trees (owner's tree sheet, ChatGPT, 2026-11-28; credited in CREDITS.md): cut out by tools/pics/cut-sheet.py into
+// pics/trees.webp (one strip at 4 px a view px: [x, w, h, ox, oy] each, ox / oy from the foot in view px), each with its
+// shadow painted in. They take the place of the voxel trees and pines (not the snowy pines, nor the burnt ones) in their
+// sprite objects, so every tree already placed changes too; they sway and burn as before. ?pics=0 for the voxel trees.
+const TREE_PICS = { items: [[0, 160, 213, -13.48, -44.0], [162, 172, 183, -14.89, -36.04], [336, 156, 180, -13.76, -35.95], [494, 119, 138, -11.61, -27.52], [615, 119, 169, -10.58, -35.39], [736, 131, 203, -17.04, -39.41], [869, 155, 161, -12.26, -31.46], [1026, 177, 167, -15.73, -34.08], [1205, 149, 169, -13.39, -33.51], [1356, 161, 142, -14.14, -26.31], [1519, 149, 209, -13.67, -45.87], [1670, 79, 144, -10.67, -29.11]], tree: [1, 3, 5, 7, 9], pine: [0, 2, 4, 6, 8, 10, 11] };
+let treePicImg = null;
+if (PIC_ON) fetch('pics/trees.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error('trees')))).then((b) => createImageBitmap(b)).then((im) => { treePicImg = im; applyTreePics(); }).catch(() => {});
+function treePicSprite(j) {
+  const [x, w, h, ox, oy] = TREE_PICS.items[j], hd = typeof HD !== 'undefined' && HD.on, kt = hd ? HD.K : 1;
+  const c = mkCanvas(Math.max(1, Math.round(w / 4 * kt)), Math.max(1, Math.round(h / 4 * kt))), g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high'; g.drawImage(treePicImg, x, 0, w, h, 0, 0, c.width, c.height);
+  if (hd) c._k = kt;
+  const sh = mkCanvas(1, 1);
+  return { img: c, ox, oy, sh, sox: 0, soy: 0, pic: true };
+}
+function applyTreePics() {
+  if (!treePicImg || !scenery.trees.length || scenery.trees[0].pic) return;
+  scenery.trees.forEach((s, i) => Object.assign(s, treePicSprite(TREE_PICS.tree[i % TREE_PICS.tree.length])));
+  scenery.pines.forEach((s, i) => Object.assign(s, treePicSprite(TREE_PICS.pine[i % TREE_PICS.pine.length])));
+  if (typeof treeBlocks !== 'undefined') treeBlocks = null;   // (art.js: the far view's cached blocks drawn again)
+}
 function buildScenery() {
   if (scenery.trees.length) return;
   // (HD graphics: the trees built at 4x detail and drawn at HD.K pixels per world pixel, as the baked sprites are)
@@ -6637,6 +6658,7 @@ function buildScenery() {
   for (let i = 0; i < 5; i++) scenery.rocks.push(renderVox(rockModel(i * 53 + 7), 0, { flat: true }));   // (painted into the ground)
   for (let lv = 0; lv < 4; lv++) { scenery.ore[lv] = []; for (let v = 0; v < 4; v++) scenery.ore[lv].push(renderVox(oreModel(lv, v), 0)); }
   for (let lv = 0; lv < 4; lv++) { scenery.gem[lv] = []; for (let v = 0; v < 4; v++) scenery.gem[lv].push(renderVox(gemModel(lv, v), 0)); }
+  applyTreePics();
 }
 
 // ---------------------------------------------------------------------------
