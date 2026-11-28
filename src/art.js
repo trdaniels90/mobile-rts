@@ -648,7 +648,7 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
             trees.push({ s: set[v], burnt: (snow || pine ? scenery.burntPines : scenery.burntTrees)[v % 5], pine: snow || pine, x: x0 + 4 + rs() * 16, y: y0 + 6 + rs() * 14 });
           }
         } else if (t === 5 && fords && fords[cy * MAP + cx]) {
-          if (rs() < 0.3) rock(x0 + 4 + rs() * 16, y0 + 4 + rs() * 16, 0.35);   // a few boulders in the ford
+          if (rs() < 0.3) { rs(); rs(); rs(); }   // (no boulders standing in the water: owner, 2026-11-28, "remove rocks from the water, those looked bad"; the draws kept so the rest of the map's scenery stays put)
         } else if (t === 3 && cliffs && cliffs[cy * MAP + cx]) {
           // painted with the ground (paintCliffs)
         } else if (t === 3) {

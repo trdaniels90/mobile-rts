@@ -3808,3 +3808,29 @@ averages (87,100,25): green, not olive. Its dirt (157,130,61) already matched ou
   - The baked ground no longer has rocks painted in, so it must be rebaked.
   - Our maps have almost no free rock cells: their rock is cliffs. The piles show mostly in fords and on shores until
     the maps get rock outcrops.
+
+## Rock outcrops and groves on every map (branch claude/ra2-models, 2026-11-28, not released, BOTH modes: gameplay)
+
+Asked "Both" when choosing the mode; owner: "1 yes but also remove rocks from the water, those looked bad".
+
+- **No rocks in the water:** fords get no boulders (art.js makeGround). The random draws are kept, so the rest of the
+  scenery stays where it was.
+- **Outcrops and groves** (world.js `addOutcrops`, called in newWorld after `makeHeights`):
+  - Clusters of rock (terrain 3, blocked, drawn as the painted rock piles) and forest (terrain 2) go on open grass. The
+    same layout is used on every battle of a map: seeded from the map's name, so host, guests and server agree.
+  - Rock first: about one cluster per 260 free cells. Then woods: one per 300. Rock blobs have a radius of 1.1-2.4
+    cells; woods 1.6-3.4.
+  - A cluster needs itself plus a 1-cell ring to be free grass. That rules out:
+    - 11 cells round every start;
+    - 2 cells round ore and gems;
+    - 2 cells round dirt and roads;
+    - houses, bridges, cliffs, walls, the map's 3-cell edge, and slopes steeper than 14 (`OUT_SLOPE`).
+  - Clusters keep 3 cells apart, so open lanes run between them.
+  - Up to 400 tries a cluster.
+  - Result, rock cells a map: bridge 114, river 195, snowbound 482, lakes 375, twinlakes 103, village 147, frost 460,
+    marsh 120.
+  - `?outcrops=0` (or `OUTCROPS = false`) turns them off.
+- **Checked:**
+  - `tools/sim/map-check.js` passes on every map (starts reach each other, all ore reachable).
+  - `tools/sim/teams.js river 1v1`, 2 games of 12 minutes: the computer builds, expands and attacks as before.
+- Not yet: narrower roads.

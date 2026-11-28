@@ -84,6 +84,7 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
   ensureWalls();
   genMap(seed);
   G.hgt = makeHeights(G.mapId);   // hills: the height of the ground (Tiberian Sun look test, with high-ground rules)
+  addOutcrops();   // rock outcrops and groves in the open grass (owner, 2026-11-28: like their ChatGPT map; both modes)
   // The ground, painted in tiles as it is looked at, and the marks of battle (art.js makeGround): G.tctx is
   // the ground's layer, G.dctx the layer of bodies and wrecks above it, so later craters and scorch marks
   // never paint over them.
@@ -277,6 +278,51 @@ function fillCraters(cx, cy, w, h) {
   if (typeof lookDug === 'function') lookDug((cx + w / 2) * CELL, (cy + h / 2) * CELL, (Math.max(w, h) / 2 + 2) * CELL);
 }
 
+// Rock outcrops and groves (branch claude/ra2-models; owner, 2026-11-28: "yes" to giving the maps the rock piles and
+// woods of their ChatGPT map, both modes). After the layout, clusters of rock (terrain 3, drawn as painted rock piles:
+// art.js makeGround) and of forest (terrain 2) are put in the open grass, the same on every battle of a map (from its
+// name: host, guests and the game server agree). A cluster goes only where it and a ring of OUT_RING cells round it are
+// all free grass: away from every start position (OUT_BASE cells), ore and gems, roads and dirt, water, bridges, cliffs,
+// hills' cliffs, villages and the map's edge. With that free ring round it a cluster is an island in open ground: it can
+// never close a gap or cut a place off, so every route on the map stays open. ?outcrops=0 (or OUTCROPS = false) for none.
+const OUT_RING = 1, OUT_BASE = 11, OUT_SLOPE = 14, OUTCROPS = typeof location === 'undefined' || !/[?&]outcrops=0\b/.test(location.search);
+function addOutcrops() {
+  if (!OUTCROPS || !G.mapId) return;
+  let h = 7; for (let i = 0; i < G.mapId.length; i++) h = Math.imul(h ^ G.mapId.charCodeAt(i), 16777619);
+  const r = rng((h >>> 0) ^ 0x6a09e667), T = G.terr, B = G.block;
+  const near = new Uint8Array(NCELLS);   // cells too near something to take a cluster
+  const mark = (cx, cy, d) => { for (let y = cy - d; y <= cy + d; y++) for (let x = cx - d; x <= cx + d; x++) if (inMap(x, y)) near[idx(x, y)] = 1; };
+  for (let c = 0; c < NCELLS; c++) {
+    const x = cellX(c), y = cellY(c);
+    if (x < 3 || y < 3 || x > MAP - 4 || y > MAP - 4) near[c] = 1;
+    if (T[c] !== 0 || B[c] || G.bld[c] || (G.ore && G.ore[c]) || (G.gem && G.gem[c]) || (G.cliff && G.cliff[c]) || (G.wall && G.wall[c])) mark(x, y, T[c] === 1 ? OUT_RING + 1 : (G.ore && G.ore[c]) || (G.gem && G.gem[c]) ? 2 : OUT_RING);
+  }
+  for (const s of G.spawns || []) for (let y = s.cy - OUT_BASE; y <= s.cy + OUT_BASE; y++) for (let x = s.cx - OUT_BASE; x <= s.cx + OUT_BASE; x++) if (inMap(x, y) && Math.hypot(x - s.cx, y - s.cy) <= OUT_BASE) near[idx(x, y)] = 1;
+  for (const hs of G.houses || []) mark(hs.cx + (hs.w >> 1), hs.cy + (hs.h >> 1), Math.max(hs.w, hs.h) + 2);
+  for (const b of G.bridges || []) { const ax = Math.floor(b.a.x / CELL), ay = Math.floor(b.a.y / CELL), bx = Math.floor(b.b.x / CELL), by = Math.floor(b.b.y / CELL); for (let k = 0; k <= 8; k++) mark(Math.round(ax + (bx - ax) * k / 8), Math.round(ay + (by - ay) * k / 8), 4); }
+  if (G.hgt) for (let c = 0; c < NCELLS; c++) { const x = cellX(c), y = cellY(c); if (x > 0 && y > 0 && x < MAP - 1 && y < MAP - 1 && Math.max(Math.abs(G.hgt[c + 1] - G.hgt[c - 1]), Math.abs(G.hgt[c + MAP] - G.hgt[c - MAP])) > OUT_SLOPE) near[c] = 1; }   // (not on steep slopes or ramps)
+  let free = 0; for (let c = 0; c < NCELLS; c++) if (!near[c]) free++;
+  const want = { rock: Math.round(free / 260), wood: Math.round(free / 300) };
+  for (const kind of ['rock', 'wood']) {   // (rock first: its clusters are fewer and want the most room)
+    let placed = 0;
+    for (let tries = 0; tries < want[kind] * 400 && placed < want[kind]; tries++) {
+      const c0 = Math.floor(r() * NCELLS), cx = cellX(c0), cy = cellY(c0);
+      if (near[c0]) continue;
+      // a blob: a few overlapping discs
+      const R = kind === 'rock' ? 1.1 + r() * 1.3 : 1.6 + r() * 1.8, cells = new Set(), discs = 2 + Math.floor(r() * 3);
+      for (let d = 0; d < discs; d++) {
+        const dx = (r() - 0.5) * R * 1.6, dy = (r() - 0.5) * R * 1.6, rr = R * (0.6 + r() * 0.5);
+        for (let y = Math.floor(cy + dy - rr); y <= Math.ceil(cy + dy + rr); y++) for (let x = Math.floor(cx + dx - rr); x <= Math.ceil(cx + dx + rr); x++) if (inMap(x, y) && Math.hypot(x + 0.5 - cx - dx, y + 0.5 - cy - dy) <= rr) cells.add(idx(x, y));
+      }
+      let ok = cells.size >= (kind === 'rock' ? 2 : 4);
+      for (const c of cells) { if (!ok) break; const x = cellX(c), y = cellY(c); for (let yy = y - OUT_RING; yy <= y + OUT_RING && ok; yy++) for (let xx = x - OUT_RING; xx <= x + OUT_RING; xx++) if (!inMap(xx, yy) || near[idx(xx, yy)]) { ok = false; break; } }
+      if (!ok) continue;
+      for (const c of cells) { T[c] = kind === 'rock' ? 3 : 2; B[c] = 1; }
+      for (const c of cells) mark(cellX(c), cellY(c), OUT_RING + 2);   // (the next cluster keeps its distance: open lanes between them)
+      placed++;
+    }
+  }
+}
 function genMap(seed) {
   G.spans = [];   // bridge spans that can be destroyed (genLayoutMap, maps with `breakable`)
   G.houses = []; G.props = []; G.birds = null; G.folk = null; G.hens = null;   // village houses, props and pigeons (genVillage, maps with `village`)
