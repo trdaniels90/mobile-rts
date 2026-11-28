@@ -73,13 +73,13 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
   Village houses (`Shv`) excluded. Hand-detailed ones (m.dressed / m.ra2) skipped.
 - **Soviet structures (owner: "Do it", 2026-11-28):** `dressStructure` gives every Soviet structure light warm concrete (greys
   lifted toward 206, 198, 184), a red brick base course with mortar on its walls 2 to 6 px up, and richer red trim.
-- **Soviet Barracks redesigned (owner, 2026-11-28; original design):** first a brick hall with a pitched roof ("looks more like a
-  house"), then a fortified blockhouse, then, from two reference shots ("give me a mix of this"): lookstructs.js `barracks_soviets`
-  is two chamfered concrete halls (gables to the front, ribbed roofs, a deep frame round each gable, a window over each door,
-  windows in the east chamfers): the main one with the roll-up door at the old place (x 19-29, y 42-44, z 1-10) under a red plate
-  and gold star, a smaller one set back to the east with its own door; and at the front left a soldier statue (greatcoat, fur hat,
-  rifle on the shoulder, free arm raised forward; built at 1.6x through a transform) on a tapered stone pedestal with red corner
-  brackets, red plaques with gold stars and floodlights. Banner rods (bannersV), sandbags, crates. Same footprint and anchors.
+- **Soviet Barracks redesigned (owner, 2026-11-28; original design):** tries: a brick hall with a pitched roof ("looks more like a
+  house"), a fortified blockhouse, then two reference shots (angular concrete halls; a soldier statue on a red-bracketed pedestal)
+  combined literally with a statue beside the halls ("I meant give me a style going off those two. Not combine them"). Now
+  lookstructs.js `barracks_soviets` is one barracks in a style drawn from both: two chamfered concrete halls (gables to the front,
+  ribbed roofs, deep gable frames, roll-up doors, windows over the doors and in the east chamfers; the main door at the old place,
+  x 19-29, y 42-44, z 1-10), with the pedestal's Soviet detailing on them: brick pilasters at the gable corners with red angled
+  brackets, a red plaque with a gold star on each gable, a pale footing and a pipe run. No statue. Banner rods, sandbags, crates.
 - **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
 - **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.
 

@@ -408,10 +408,11 @@ const TS_MODELS = {
   },
   // Soviet Barracks in Red Alert 2's art style (owner, 2026-11-28: redesign in RA2's style; a pitched-roof hall "looks more like
   // a house"; then two reference shots, "give me a mix of this": angular concrete halls and a soldier statue on a pedestal; an
-  // original design, nothing copied): two chamfered concrete halls side by side, gable ends to the front, ribbed roofs, a deep
-  // frame round each gable, a roll-up door in the main one (the door at the old place: x 19-29, y 42-44, z 1-10) and a window
-  // above each door, windows in the chamfers; beside them a soldier statue (greatcoat, fur hat, rifle on his shoulder, his free
-  // arm raised forward) on a tapered pedestal with red corner brackets and red plaques bearing a gold star. Banner rods at the
+  // original design, nothing copied; then "I meant give me a style going off those two. Not combine them"): one barracks in a
+  // style drawn from both: two chamfered concrete halls (the second shot), gable ends to the front, ribbed roofs, a deep frame
+  // round each gable, a roll-up door in the main one (the door at the old place: x 19-29, y 42-44, z 1-10), a window over each
+  // door, windows in the chamfers; with the first shot's Soviet detailing on them: brick pilasters at the gable corners with red
+  // angled brackets, a red plaque with a gold star on each gable, a pale footing and a pipe run. No statue. Banner rods at the
   // old place (y 43, z 16). Built with the fine kit (HD: a quarter pixel).
   barracks_soviets(pal) {
     const m = new VModel(-2, -2, 54, 50, 58);
@@ -457,6 +458,23 @@ const TS_MODELS = {
         vpaint(m, d0 - 0.9, y1 + 0.5, 1, d0, y1 + 0.9, 10, (x, y, z) => (((z) % 1.2) < 0.6 ? TSC.hazard : TSC.black), true);
         vpaint(m, d1, y1 + 0.5, 1, d1 + 0.9, y1 + 0.9, 10, (x, y, z) => (((z) % 1.2) < 0.6 ? TSC.hazard : TSC.black), true);
       }
+      // Soviet detailing (the owner's first reference: a statue's pedestal, its style only): a pale footing with a pipe run,
+      // brick pilasters at the gable's corners, red angled brackets top and bottom of them, a red plaque with a gold star
+      vfill(m, cx - hw - 0.8, y0 - 0.5, 1, cx + hw + 0.8, y1 + 1.4, 2.4, '#d8d0bc', M_ROUGH, (x, y, z) => { const d = Math.abs(x - cx); return d > hw - 0.6 || y > y1 - 0.6; });
+      vcyl(m, 'y', y0 + 1, y1 - 1, cx + hw + 0.55, 3.1, 0.38, '#6c7072', M_METAL);
+      for (let y = y0 + 3; y < y1 - 1; y += 5) vcyl(m, 'y', y, y + 0.3, cx + hw + 0.55, 3.1, 0.55, '#4a4e50', M_METAL);
+      for (const sd of [-1, 1]) {
+        const x0 = sd < 0 ? cx - hw - 0.7 : cx + hw - 1.8, x1 = sd < 0 ? cx - hw + 1.8 : cx + hw + 0.7;
+        vfill(m, x0, y1 - 1.2, 2.4, x1, y1 + 1.3, wz, '#8e4a36', M_ROUGH);
+        vpaint(m, x0 - 0.1, y1 - 1.3, 2.4, x1 + 0.1, y1 + 1.4, wz, (x, y, z) => { const row = Math.floor(z / 0.55), u = ((x + y) + (row % 2) * 0.55) % 1.1; return ((z % 0.55) < 0.12 || u < 0.12) ? '#b8ab96' : hash3(Math.floor(x + y + (row % 2) * 0.55), row, 3) > 0.75 ? '#753626' : undefined; }, true);
+        for (const z0 of [2.4, wz - 1.6]) {
+          vfill(m, x0 - 0.35, y1 - 1.5, z0, x1 + 0.35, y1 + 1.6, z0 + 1.6, red, M_METAL, (x, y, z) => (z - z0) < 0.5 || Math.abs(x - (sd < 0 ? x0 - 0.35 : x1 + 0.35)) < 0.55 || y > y1 + 1.05);
+          vfill(m, x0 - 0.35, y1 + 1.05, z0 + 0.55, x1 + 0.35, y1 + 1.6, z0 + 1.6, redD, M_METAL, (x, y, z) => (x - x0) % 1.2 < 0.2);
+        }
+      }
+      const pz = wz + ch - 2.2;
+      vfill(m, cx - 1.5, y1 + 0.3, pz - 1.3, cx + 1.5, y1 + 1.2, pz + 1.3, red, M_METAL);
+      vpaint(m, cx - 1.5, y1 + 0.9, pz - 1.3, cx + 1.5, y1 + 1.3, pz + 1.3, (x, y, z) => { const dx = x - cx, dz = z - pz, r = Math.hypot(dx, dz), a = Math.atan2(dz, dx) - Math.PI / 2, k = Math.abs(((a / (Math.PI * 2 / 5)) % 1 + 1) % 1 - 0.5) * 2; return r < 1.05 * (0.4 + 0.6 * k * k) ? gold : r < 1.25 * (0.4 + 0.6 * k * k) ? goldD : undefined; }, true);
     };
     hall(41, 6, 9, 4, 4, 34, [38.6, 43.4]);             // the second hall, smaller, set back to the east, with its own door
     hall(24, 9, 11, 6, 6, 44, [19, 29]);                // the main hall, the door at the old place
@@ -464,53 +482,6 @@ const TS_MODELS = {
     vfill(m, 20.5, 44.8, 11.2, 27.5, 45.4, 12.4, red, M_METAL);
     vpaint(m, 20.5, 45.2, 11.2, 27.5, 45.6, 12.4, (x, y, z) => { const dx = x - 24, dz = z - 11.8, r = Math.hypot(dx, dz), a = Math.atan2(dz, dx) - Math.PI / 2, k = Math.abs(((a / (Math.PI * 2 / 5)) % 1 + 1) % 1 - 0.5) * 2; return r < 0.62 * (0.4 + 0.6 * k * k) * 1.6 ? gold : undefined; }, true);
     bannersV(m, 'barracks');
-    // the statue's pedestal, front left: a stepped concrete base, a tapered body, red corner brackets, red plaques with a star
-    const px = 7.5, py = 37;
-    vfill(m, px - 5.5, py - 5.5, 1, px + 5.5, py + 5.5, 2, concD, M_ROUGH);
-    vfill(m, px - 4.8, py - 4.8, 2, px + 4.8, py + 4.8, 2.8, concL, M_ROUGH);
-    vfill(m, px - 4.2, py - 4.2, 2.8, px + 4.2, py + 4.2, 10, stoneD, M_ROUGH, (x, y, z) => { const r = 4.2 - (z - 2.8) * 0.16; return Math.abs(x - px) < r && Math.abs(y - py) < r; });
-    vpaint(m, px - 4.3, py - 4.3, 2.8, px + 4.3, py + 4.3, 10, (x, y, z) => ((z % 1.2) < 0.15 ? stoneD : hash3(Math.floor(x * 2), Math.floor(y * 2), Math.floor(z * 2)) > 0.85 ? stone : undefined), true);
-    for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {   // red corner brackets, top and bottom
-      for (const z0 of [2.8, 8.6]) {
-        const r = 4.2 - (z0 - 2.8) * 0.16 + 0.3;
-        vfill(m, px + sx * r - (sx > 0 ? 1.6 : 0), py + sy * r - (sy > 0 ? 0.5 : 0), z0, px + sx * r + (sx > 0 ? 0 : 1.6), py + sy * r + (sy > 0 ? 0 : 0.5), z0 + 1.4, red, M_METAL);
-        vfill(m, px + sx * r - (sx > 0 ? 0.5 : 0), py + sy * r - (sy > 0 ? 1.6 : 0), z0, px + sx * r + (sx > 0 ? 0 : 0.5), py + sy * r + (sy > 0 ? 0 : 1.6), z0 + 1.4, red, M_METAL);
-      }
-    }
-    for (const face of ['s', 'e']) {   // red plaques with a gold star on the two faces the camera sees
-      const r = 4.2 - (6.2 - 2.8) * 0.16;
-      if (face === 's') vfill(m, px - 2.2, py + r - 0.1, 4.4, px + 2.2, py + r + 0.4, 8, redD, M_METAL);
-      else vfill(m, px + r - 0.1, py - 2.2, 4.4, px + r + 0.4, py + 2.2, 8, redD, M_METAL);
-      vpaint(m, face === 's' ? px - 2.2 : px + r, face === 's' ? py + r : py - 2.2, 4.4, face === 's' ? px + 2.2 : px + r + 0.6, face === 's' ? py + r + 0.6 : py + 2.2, 8, (x, y, z) => {
-        const dx = (face === 's' ? x - px : y - py), dz = z - 6.2, rr = Math.hypot(dx, dz), a = Math.atan2(dz, dx) - Math.PI / 2, k = Math.abs(((a / (Math.PI * 2 / 5)) % 1 + 1) % 1 - 0.5) * 2;
-        return rr < 1.5 * (0.4 + 0.6 * k * k) ? gold : rr < 1.75 * (0.4 + 0.6 * k * k) ? goldD : undefined;
-      }, true);
-    }
-    vfill(m, px - 3.8, py - 3.8, 10, px + 3.8, py + 3.8, 11, concL, M_ROUGH);
-    // the statue (grey stone), facing the front: boots, greatcoat flaring to the knee, belt, shoulders, fur hat, a rifle on
-    // his right shoulder, his left arm raised forward
-    const k = 1.6, T = (x, y, z) => [px + (x - px) * k, py + (y - py) * k, 11 + (z - 11) * k], U = (x, y, z) => [px + (x - px) / k, py + (y - py) / k, 11 + (z - 11) / k];   // the statue drawn 1.6x its design
-    const S = (x0, y0, z0, x1, y1, z1, f, c) => { const a = T(x0, y0, z0), b = T(x1, y1, z1); vfill(m, a[0], a[1], a[2], b[0], b[1], b[2], c || stone, M_ROUGH, f ? (x, y, z) => f(...U(x, y, z)) : null); };
-    const ell = (cx, cy, cz, rx, ry, rz, c) => S(cx - rx, cy - ry, cz - rz, cx + rx, cy + ry, cz + rz, (x, y, z) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 + ((z - cz) / rz) ** 2 <= 1, c);
-    for (const dx of [-0.9, 0.9]) S(px + dx - 0.7, py - 0.8, 11, px + dx + 0.7, py + 0.9, 13, null, stoneD);                // boots
-    S(px - 2, py - 1.5, 12.6, px + 2, py + 1.6, 18.5, (x, y, z) => { const w = 2 - (z - 12.6) * 0.1, d = 1.55 - (z - 12.6) * 0.04; return Math.abs(x - px) < w && Math.abs(y - py) < d; });   // the coat's skirt
-    S(px - 1.9, py - 1.4, 18.5, px + 1.9, py + 1.4, 22.5, (x, y, z) => Math.abs(x - px) < 1.6 + (z - 18.5) * 0.08 && Math.abs(y - py) < 1.2);   // the chest
-    S(px - 1.75, py - 1.35, 18.4, px + 1.75, py + 1.35, 18.9, null, stoneD);                                                     // the belt
-    S(px - 0.25, py + 1.1, 18.8, px + 0.25, py + 1.5, 22, null, stoneD);                                                         // the coat's front seam
-    ell(px, py, 22.6, 2.3, 1.4, 0.8);                                                                                             // shoulders
-    S(px - 0.6, py - 0.6, 22.8, px + 0.6, py + 0.6, 23.6);                                                                         // neck
-    ell(px, py + 0.1, 24.5, 0.95, 1, 1.05, stoneL);                                                                               // head
-    S(px - 1.25, py - 1.2, 25.1, px + 1.25, py + 1.3, 26.6, (x, y, z) => ((x - px) / 1.25) ** 2 + ((y - py) / 1.25) ** 2 < 1, stoneD);   // fur hat
-    S(px - 1.3, py - 1.3, 25, px + 1.3, py + 1.35, 25.5, (x, y, z) => ((x - px) / 1.3) ** 2 + ((y - py) / 1.3) ** 2 < 1, stone);
-    // right arm down, holding the rifle's sling; the rifle on the right shoulder, muzzle up
-    S(px - 2.6, py - 0.6, 18.6, px - 1.6, py + 0.7, 22.5);
-    S(px - 2.9, py - 0.9, 16, px - 2.4, py - 0.5, 27.8, null, stoneD);                                                          // rifle
-    S(px - 3.1, py - 1.1, 16, px - 2.3, py - 0.4, 18.6, null, stoneD);                                                          // its butt
-    // left arm raised forward (toward the front, +y), slightly up
-    for (let t = 0; t <= 1; t += 0.05) { const x = px + 1.9 + t * 0.6, y = py + 0.2 + t * 3.6, z = 22.3 + t * 1.6; S(x - 0.5, y - 0.5, z - 0.5, x + 0.5, y + 0.5, z + 0.5); }
-    ell(px + 2.5, py + 4, 24, 0.5, 0.5, 0.5, stoneL);                                                                              // the hand
-    // floodlights on the pedestal's base, aimed up at the statue
-    for (const [x, y] of [[px + 4.6, py + 4.6], [px - 4.6, py + 4.6]]) { vcyl(m, 'z', 2, 2.8, x, y, 0.5, steelD, M_METAL); vfill(m, x - 0.35, y - 0.35, 2.8, x + 0.35, y + 0.35, 3, '#fff2c4', M_GLOW); }
     // sandbags at the east front corner, crates by the second hall
     tsSandbags(m, 38, 45, 46, 48, 3);
     for (const [x, y, h] of [[46.2, 10, 2], [46.2, 12.2, 2], [46.2, 11.1, 4]]) { vfill(m, x - 1, y - 1, h - 2, x + 1, y + 1, h, '#4f5634', M_ROUGH); vfill(m, x + 0.95, y - 1, h - 1.4, x + 1.05, y + 1, h - 1.1, '#2c301e', M_ROUGH); }
