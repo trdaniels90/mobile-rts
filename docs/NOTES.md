@@ -174,6 +174,18 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
   tail going downhill. Then (owner: "Remove the dust smoke and the turrets shouldn't be moving up and down and all over the place
   when going down slopes"): dust off; no suspension bob and no braking or acceleration rock (the turret rides rigidly on the hull);
   the slope spring critically damped (K 40, C 2 sqrt K: eases onto the slope, no swing), no jolts, the shear capped at 0.25.
+- **Vehicles as real 3D models (owner: "Draw all vehicles as real 3D models"; looks only, both modes; WebGL only, ?vox3d=0 for the
+  pictures):** src/vox3d.js builds each ground vehicle's hull and turret at `VOX3D.D` (2) small voxels per world px with a copy of
+  the HD bake's model class (swapped in only while building; dressed by models.js model() as the HD sheets are), keeps only its
+  surface (voxel.js surfaceOf: position, smooth normal, ambient occlusion, colour, material). models.js `vehParts(u, pal)` gives the
+  hull and turret keys and builders. art.js drawUnit, when drawing through the WebGL recorder (`g.vox`), records the vehicle (its
+  spot, heading, slope pitch and roll from driveFx: the ground's lift divided by `HILL_TILT` 2.5, as the hills are drawn 2.5x their
+  height, capped at 0.32 / 0.26 rad; the turret's turn, height turretZ, offset and recoil) instead of blitting pictures; the cast
+  and contact shadows and muzzle flash as before. gl.js `voxPass` (in drawRec, in order with the pictures) splats each surface voxel
+  as a square point lit as renderVox lights it (sun in the view-turned frame, AO, metal and glass highlights, glow), its depth that
+  of the ground point under it plus a little for its height, depth-written so the model hides itself correctly and hills in front
+  hide it; points 1.9x a voxel's size (no gaps). About 200,000 points a frame with ~37 vehicles in view (desktop, swiftshader: fine);
+  not yet measured on a phone. Not yet: tread animation on the 3D models (they use frame 0), the dark sprite outline.
 - **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
 - **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.
 

@@ -1223,7 +1223,7 @@ void main() { o = vec4(vC, 1.0); o1 = vec4(0.0, 0.0, 0.0, 1.0); }`;
       gl.enableVertexAttribArray(loc3v.aNrm); gl.vertexAttribPointer(loc3v.aNrm, 3, gl.FLOAT, false, 40, 12);
       gl.enableVertexAttribArray(loc3v.aCol); gl.vertexAttribPointer(loc3v.aCol, 4, gl.FLOAT, false, 40, 24);
       gl.uniform4f(loc3v.uPart, part.x || 0, part.y || 0, part.z || 0, part.yaw || 0);
-      gl.uniform1f(loc3v.uPt, Math.max(1, sc * RS / S.D * 1.25));
+      gl.uniform1f(loc3v.uPt, Math.max(1.5, sc * RS / S.D * 1.9));   // (big enough to close the gaps between voxels seen at an angle)
       gl.drawArrays(gl.POINTS, 0, S.n);
       R.voxPts = (R.voxPts || 0) + S.n;
     }

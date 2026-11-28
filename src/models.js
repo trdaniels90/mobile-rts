@@ -6138,6 +6138,20 @@ function hullSprite(u, pal) {
   }
   return hullSpriteP(u, pal, '');
 }
+// A ground vehicle's hull and turret as (key, builder), as hullSpriteP and turretSprite build them (vox3d.js draws the models).
+function vehParts(u, pal) {
+  const d = u.def, key = d.type + pal.key;
+  let hull = null, tur = null;
+  if (d.draw === 'tank') { hull = ['T' + key, () => tankHull(pal, d.size)]; tur = ['t' + d.type + pal.key, () => tankTurret(pal, d.size)]; }
+  else if (d.draw === 'jeep') { hull = ['J' + key, () => jeepModel(pal)]; tur = ['m' + pal.key, () => mgModel(pal)]; }
+  else if (d.draw === 'apc') { const f = apcFrame(u); hull = ['Q' + key, () => (d.type === 'btr' ? btrHull(pal) : apcHull(pal))]; tur = ['q' + d.type + pal.key + f, () => (d.type === 'btr' ? btrTurret(pal, f) : apcTurret(pal, f))]; }
+  else if (d.draw === 'fob') hull = ['F' + key, () => fobModel(pal)];
+  else if (d.draw === 'mcv') hull = ['M' + key, () => mcvModel(pal)];
+  else if (d.draw === 'arty') hull = ['R' + key, () => artyModel(pal)];
+  else if (d.draw === 'v2') { const loaded = !(u.cd > 1.2), st = Math.round((u.setup || 0) * V2_STEPS); hull = ['W' + key + loaded + st, () => v2Model(pal, loaded, st / V2_STEPS)]; }
+  else if (d.draw === 'harv') { const full = (u.load || 0) > d.capacity * 0.3; hull = ['V' + key + full, () => harvModel(pal, full)]; }
+  return { hull, tur };
+}
 function hullSpriteP(u, pal, sfx) {
   const d = u.def;
   const key = d.type + pal.key, so = sfx ? { shadow: false } : undefined;

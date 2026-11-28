@@ -88,7 +88,7 @@ function sharpenPic(c, amt) {
 // distance driven, a suspension bob (view px up, growing with speed), pitch (world px: + forward when braking, - back when
 // pulling away), and dust: puffs thrown from behind its tracks or wheels on open ground (not water, bridges, fords, roads),
 // rising and fading, drawn under the vehicle. Returns { bob, pitch }.
-const DRIVE = new WeakMap(), SHADOW_ONLY = mkCanvas(1, 1);
+const DRIVE = new WeakMap(), SHADOW_ONLY = mkCanvas(1, 1), HILL_TILT = 2.5;   // (HILL_TILT: the hills are drawn 2.5x their height (look.js HILL_DRAW): 3D vehicles tilt to the real slope, at most ~18 degrees)
 // A soft dark oval L x W (world px) under a vehicle facing `face`, drawn as it lies on the turned, squashed ground (the view's
 // own transform), as a picture blit() stands at the vehicle's spot (so the WebGL renderer draws it too); one per facing and size.
 const CONTACT = new Map();
@@ -158,7 +158,8 @@ function driveFx(g, u) {
     if (Math.abs(det) > 1e-3) { const p = -(D.tp || 0), r = -(D.tr || 0); ta = (p * ry - r * fy) / det; tc = (fx * r - rx * p) / det; ta = Math.max(-0.25, Math.min(0.25, ta)); tc = Math.max(-0.25, Math.min(0.25, tc)); }
   }
   const sp = Math.min(1, D.spd / 35);
-  return { ta, tc, bob: 0, pitch: 0 };   // (no bob or pitch rock: owner, "the turrets shouldn't be moving up and down"; RA2's don't)
+  const Lh = (u.def.size && u.def.size.len ? u.def.size.len : 18) * 0.5, Wh = (u.def.size && u.def.size.wid ? u.def.size.wid : 12) * 0.5;
+  return { ta, tc, bob: 0, pitch: 0, pa: Math.max(-0.32, Math.min(0.32, Math.atan((D.tp || 0) / (VK * Lh * HILL_TILT)))), ra: Math.max(-0.26, Math.min(0.26, Math.atan((D.tr || 0) / (VK * Wh * HILL_TILT)))) };   // (pa, ra: radians, for 3D models)   // (no bob or pitch rock: owner, "the turrets shouldn't be moving up and down"; RA2's don't)
 }
 function edgeDark(c) {
   if (!c || !c.getContext) return c;
@@ -2512,6 +2513,22 @@ function drawUnitBody(g, u, t) {
   const hs = hullSprite(u, pal), L = (u.def.size && u.def.size.len ? u.def.size.len : 18) * 0.78, Wd = (u.def.size && u.def.size.wid ? u.def.size.wid : 12) * 0.85;
   blit(g, contactPic(L, Wd, u.face), u.x, u.y, false);
   if (hs.sh) for (let k = 0; k < 2; k++) blit(g, { img: SHADOW_ONLY, ox: 0, oy: 0, sh: hs.sh, sox: hs.sox, soy: hs.soy }, u.x, u.y);   // (twice: a darker cast shadow, as RA2's)
+  // A real 3D model (vox3d.js), with the WebGL renderer: hull turned and tilted, turret turned on it; no pictures.
+  let V3 = false;
+  if (typeof g.vox === 'function' && typeof VOX3D !== 'undefined' && VOX3D.on && TRACK_DRAWS.has(u.def.draw)) {
+    const vp = vehParts(u, pal), H = vp.hull && vox3dModel(vp.hull[0], vp.hull[1]);
+    if (H) {
+      const parts = [{ s: H }];
+      if (vp.tur) {
+        const T = vox3dModel(vp.tur[0], vp.tur[1]), off = u.def.draw === 'jeep' ? -3 : u.def.draw === 'apc' ? 0 : -1, rel = u.tface - u.face;
+        parts.push({ s: T, x: off - Math.cos(rel) * kick, y: -Math.sin(rel) * kick, z: turretZ(u.def), yaw: rel });
+      }
+      g.vox({ x: u.x, y: u.y, face: u.face, lift: 0, pitch: DR.pa || 0, roll: DR.ra || 0, parts });
+      if (u.fireT > 0 && vp.tur) { const len = u.def.size.tur ? u.def.size.tur + u.def.size.barrel : 8, [fx, fy] = liftPt(u.x + Math.cos(u.tface) * len, u.y + Math.sin(u.tface) * len, turretZ(u.def) * VK); flash(g, fx, fy - 1.5, u.def.draw === 'jeep' || u.def.draw === 'apc' ? 1 : 2); }
+      V3 = true;
+    }
+  }
+  if (!V3) {
   if (DR.ta || DR.tc) g._tilt = { a: DR.ta, c: DR.tc };   // (riding the slope: hull and turret sheared together)
   const hullAt = blit(g, hs, hx, hy, false);
   const ts = turretSprite(u, pal);
@@ -2524,6 +2541,7 @@ function drawUnitBody(g, u, t) {
       const side = u.def.weapon && u.def.weapon.stagger && u.barrel ? u.barrel * 1.6 : 0;   // a staggered twin gun: at the barrel that fired
       flash(g, tx + Math.cos(u.tface) * len + Math.sin(u.tface) * side, ty + Math.sin(u.tface) * len - Math.cos(u.tface) * side - 1.5, u.def.draw === 'jeep' || u.def.draw === 'apc' ? 1 : 2);
     }
+  }
   }
   g._tilt = null;
   if (u.def.apc) cargoPips(g, u);
