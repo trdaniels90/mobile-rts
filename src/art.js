@@ -63,11 +63,30 @@ function sdPic(img) {
   return c;
 }
 // A cast shadow's mask softened (HD): blurred by about a world pixel, its edge fading instead of stepping.
+// Sharpening for HD pictures (owner: "It also looks blurry"; RA2's sprites are crisp): an unsharp mask over the opaque
+// pixels (each pushed away from the average of its opaque neighbours by `amt`), so the supersampled, soft-edged render keeps its
+// smooth outline but its inner detail reads crisply. Run before edgeDark (which calls it).
+function sharpenPic(c, amt) {
+  const g = c.getContext('2d'), W = c.width, H = c.height;
+  if (!W || !H) return c;
+  const img = g.getImageData(0, 0, W, H), d = img.data, src = new Uint8ClampedArray(d);
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const i = (y * W + x) * 4;
+    if (src[i + 3] < 200) continue;
+    let r = 0, gg = 0, b = 0, n = 0;
+    for (const o of [-4, 4, -W * 4, W * 4]) { const j = i + o; if (src[j + 3] < 200) continue; r += src[j]; gg += src[j + 1]; b += src[j + 2]; n++; }
+    if (n < 2) continue;
+    d[i] = src[i] + (src[i] - r / n) * amt; d[i + 1] = src[i + 1] + (src[i + 1] - gg / n) * amt; d[i + 2] = src[i + 2] + (src[i + 2] - b / n) * amt;
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
 // RA2's dark edges (branch claude/ra2-models): every HD picture's outermost pixels darkened, so units and structures stand
 // off the ground as in Red Alert 2's sprites. In place; for the HD bake (tools/hd-vox.js), HD sprites made in play, and
 // the trees (renderFine).
 function edgeDark(c) {
   if (!c || !c.getContext) return c;
+  sharpenPic(c, 0.7);
   const g = c.getContext('2d'), W = c.width, H = c.height;
   if (!W || !H) return c;
   const img = g.getImageData(0, 0, W, H), d = img.data, a = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : d[(y * W + x) * 4 + 3]);

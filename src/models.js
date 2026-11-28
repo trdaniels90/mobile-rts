@@ -392,12 +392,21 @@ const HEAVY_RED = { key: 'soviets', main: '#c9170d', light: '#f0604a', dark: '#8
 // turret pivot 0, 0 sitting at z 6; muzzles at x 14).
 const HT = { rub: '#1d1b18', link: '#2e2c28', linkH: '#4a463e', wheel: '#3d3c35', tyre: '#1a1917', hub: '#6a675d', gun: '#24211d', gunD: '#141210',
   steel: '#5d6264', steelL: '#868b8a', olive: '#4f5634', oliveD: '#3b4027', hatch: '#151110', glass: '#29404c', white: '#ece9df', tip: '#c01810' };
+// Stretch a model up: every voxel at height z0 and above moves up by dz (world px), the layer at z0 extruded to fill the gap.
+// (The RA2 look's taller hulls without rebuilding them.)
+function vStretch(m, z0, dz) {
+  const D = m.vd || 1, Z0 = Math.round(z0 * D), DZ = Math.round(dz * D), A = m.w * m.h;
+  for (let Z = m.d - 1; Z >= Z0 + DZ; Z--) { m.col.copyWithin(Z * A, (Z - DZ) * A, (Z - DZ + 1) * A); m.mat.copyWithin(Z * A, (Z - DZ) * A, (Z - DZ + 1) * A); }
+  for (let Z = Z0 + 1; Z < Z0 + DZ && Z < m.d; Z++) { m.col.copyWithin(Z * A, Z0 * A, (Z0 + 1) * A); m.mat.copyWithin(Z * A, Z0 * A, (Z0 + 1) * A); }
+  m.surf = null;
+  return m;
+}
 // The RA2 vehicle look (owner's reference shots, 2026-11-28): a khaki body with the side's colour only on its panels, bold
 // clean shading and little fine wear (so the forms read at about 40 px, as in Red Alert 2).
 const KHAKI = { main: '#a59a76', light: '#cbc19b', dark: '#7a7158', deep: '#4c4636' };
 function heavyHull(pal, s) {
   const P = pal.key === 'soviets' ? HEAVY_RED : pal, B = pal.key === 'soviets' ? KHAKI : pal;
-  const m = new VModel(-15, -10, 14, 11, 8);
+  const m = new VModel(-15, -10, 14, 11, 10);
   const dk = mixHex(B.main, '#000000', 0.42), seam = mixHex(B.main, '#000000', 0.25), rivet = mixHex(B.main, B.light, 0.5);
   // tracks: a rubber-and-steel loop with rounded ends, links all round, road wheels, sprocket (rear) and idler (front)
   for (const sd of [-1, 1]) {
@@ -474,6 +483,7 @@ function heavyHull(pal, s) {
   m.ra2 = true;
   // red panels on the hull's flanks
   for (const sd of [-1, 1]) vpaint(m, -11, sd < 0 ? -8.6 : 7.6, 3.5, 5, sd < 0 ? -7.6 : 8.6, 5, () => P.main, true);
+  vStretch(m, 4.2, 1.6);   // taller, chunkier, as RA2's tanks (owner: "make the hull taller")
   return vweather(m, 1.6, 0.35, '#6b5a44');
 }
 function heavyTurret(pal, s) {

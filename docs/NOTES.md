@@ -121,7 +121,11 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
   expecting for the vehicles"):** chunky, readable at ~40 px, bold clean shading, a khaki body with the side's colour only on
   panels, little fine wear. The Heavy Tank is the sample: `KHAKI` body (models.js), red track guards, hull-flank panels, engine
   hatch and turret skirt, the white flank stars removed, weathering cut (vweather 0.9 to 0.35 / 0.8 to 0.3). Note: the all-red
-  Heavy Tank was the owner's earlier pick (HEAVY_RED); this replaces it on claude/ra2-models only.
+  Heavy Tank was the owner's earlier pick (HEAVY_RED); this replaces it on claude/ra2-models only. Then (owner: "Do 1 [a taller
+  hull]. It also looks blurry"): the hull stretched up 1.6 px (models.js `vStretch`: everything from z 4.2 up moves up, that layer
+  extruded), its turret raised to match (data.js htank `tz` 6 to 7.6: muzzles and shot heights follow, so the server must match);
+  every HD picture is sharpened (art.js `sharpenPic`, an unsharp mask over opaque pixels, amount 0.7, run by edgeDark: the HD
+  bake, HD sprites made in play, trees).
 - **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
 - **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.
 
