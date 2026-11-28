@@ -2856,7 +2856,7 @@ function drawStructure(g, b, t) {
       const m = headTip(b, Math.max(0, (b.shots || 1) - 1)); flash(g, ...liftPt(m.x, m.y + m.h, m.h), 2);
     } else if (b.fireT > 0) flash(g, hx + Math.cos(b.tface) * 14, hy + Math.sin(b.tface) * 14 - 2, 2);
   }
-  const sp = st < 3 && SPINNERS[b.type] && SPINNERS[b.type][b.faction];   // (gone once the roof under it has come down)
+  const sp = st < 3 && SPINNERS[b.type] && SPINNERS[b.type][b.faction] && !(PIC_ON && picStruct(b.type, b.faction));   // (gone once the roof under it has come down; painted in on a picture: models.js PIC_STRUCTS)
   if (sp) {   // a turning part that is not a weapon (the Soviet radar's dish, the yard's crane)
     const [lx, ly] = liftPt(x + sp[1], y + sp[2], tallZ(sp[3]) * VK);
     let a;
@@ -2865,7 +2865,7 @@ function drawStructure(g, b, t) {
     blit(g, spinnerSprite(b.type, b.faction, a, stage), lx, ly, false);
   }
   if (b.type === 'pillbox' && b.fireT > 0) { const m = muzzle(b); flash(g, ...liftPt(m.x, m.y + m.h, m.h), 2); }
-  const fs = st < 3 && FLAG_SPOTS[b.type] && FLAG_SPOTS[b.type][b.faction];
+  const fs = st < 3 && FLAG_SPOTS[b.type] && FLAG_SPOTS[b.type][b.faction] && !(PIC_ON && picStruct(b.type, b.faction));
   if (st < 3 && b.faction === 'soviets' && BANNERS[b.type]) drawBanners(g, b, x, y, palFor(b.faction));
   if (fs) { const pal = palFor(b.faction); standAt(g, x + fs[0], y + fs[1], tallZ(fs[2]) * VK, () => drawFlag(g, x + fs[0], y + fs[1], fs[3], fs[4], pal.main, pal.dark || pal.main, b.id, fs[5])); }
   if (b.type === 'tesla' && b.charge > 0) {

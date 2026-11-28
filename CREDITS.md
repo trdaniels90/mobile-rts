@@ -105,3 +105,6 @@ Coast Sand 01 (sand) and Snow 02 (snow). They were shrunk, filtered to their fin
 The Allied Construction Yard is a hand-built voxel model (`src/lookstructs.js` `cy_allies`). Its layout follows a reference
 picture the owner made with ChatGPT: a fenced concrete compound with an arched hangar bearing a star roundel, a control
 tower with a glass cab, fuel tanks and a slewing crane. The picture itself is not used in the game.
+The pilot painted Construction Yard (`pics/cy_allies.webp`) and the painted grass (`textures/grass-pic.webp`) are cut
+directly from that same picture of the owner's (ChatGPT, 2026-11-28): the yard cut out and warped onto the game's view,
+and a patch of its grass made into a seamless tile.

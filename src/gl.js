@@ -75,12 +75,12 @@ void main() { vec2 s = (aP - uCam) / uSize * 2.0 - 1.0; gl_Position = vec4(s.x, 
 precision highp float; in vec2 vW; in vec2 vN; layout(location = 0) out vec4 o; layout(location = 1) out vec4 o1;
 uniform sampler2D uT, uD, uLow, uPatch, uPv; uniform vec2 uT0, uS0, uSS; uniform float uTile, uWorld, uLowOnly, uPatchK, uPatchS, uPvOn, uPvS, uFade, uRes;
 uniform sampler2D uWa, uWb; uniform float uWater, uWm, uWet, uRain, uTime, uSnowy;
-uniform highp sampler2DArray uDet; uniform float uDetK, uDetSnow;
+uniform highp sampler2DArray uDet; uniform float uDetK, uDetSnow; uniform sampler2D uGrassT; uniform float uGrassK;
 // Photo detail (textures/ground-detail.webp, CC0 photos from Poly Haven, each layer's colour averaging mid grey): the
 // painted ground multiplied by the photo of what it looks like it is (grass, earth, sand, snow, picked by its colour),
 // at two scales turned against each other so the repeat does not show.
 vec3 detail(vec3 c, vec2 w) {
-  if (uDetK <= 0.0) return c;
+  if (uDetK <= 0.0 && uGrassK <= 0.0) return c;
   float lum = dot(c, vec3(0.3, 0.59, 0.11)), sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
   float sn = max(smoothstep(0.5, 0.7, lum) * (1.0 - smoothstep(0.07, 0.16, sat)), uDetSnow * smoothstep(0.35, 0.55, lum));
   float gr = smoothstep(-0.03, 0.03, c.g - c.r) * (1.0 - sn), sa = smoothstep(0.42, 0.58, lum) * (1.0 - sn) * (1.0 - gr);
@@ -92,7 +92,15 @@ vec3 detail(vec3 c, vec2 w) {
   if (sa > 0.01) d += sa * mix(texture(uDet, vec3(a, 2.0)).rgb, texture(uDet, vec3(b, 2.0)).rgb, 0.4);
   if (sn > 0.01) d += sn * mix(texture(uDet, vec3(a, 3.0)).rgb, texture(uDet, vec3(b, 3.0)).rgb, 0.4);
   d = mix(vec3(dot(d, vec3(0.333))), d, 0.5);   // (mostly its light and shade: the painted colour stays the map's)
-  return c * mix(vec3(1.0), d * 1.992, uDetK);
+  vec3 r = c * mix(vec3(1.0), d * 1.992, uDetK);
+  // The owner's painted grass (textures/grass-pic.webp, from their own reference picture): it takes the place of the painted
+  // grass, with the painted ground's light and shade (hills, worn edges, patches) kept on it.
+  if (uGrassK > 0.0 && gr > 0.01) {
+    vec3 t = mix(texture(uGrassT, w / 26.0).rgb, texture(uGrassT, mat2(0.8, -0.6, 0.6, 0.8) * w / 61.0 + 0.31).rgb, 0.4);
+    float sh = clamp(lum / 0.40, 0.65, 1.35);
+    r = mix(r, t * sh, gr * uGrassK);
+  }
+  return r;
 }
 // (a hash with no sin(): sin of large numbers loses precision on GPUs and the noise turned to speckle far into the map)
 float hsh(vec2 p) { vec3 q = fract(vec3(mod(p, 4096.0).xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -208,9 +216,9 @@ void main() {
     gl.useProgram(P);
     loc = {};
     for (const n of ['uCam', 'uSize', 'uT', 'uD', 'uLow', 'uPatch', 'uT0', 'uTile', 'uWorld', 'uLowOnly', 'uPatchK', 'uPatchS', 'uPv', 'uPvOn', 'uPvS', 'uFade', 'uRes', 'uS0', 'uSS',
-      'uWa', 'uWb', 'uWater', 'uWm', 'uWet', 'uRain', 'uTime', 'uSnowy', 'uDet', 'uDetK', 'uDetSnow']) loc[n] = gl.getUniformLocation(P, n);
+      'uWa', 'uWb', 'uWater', 'uWm', 'uWet', 'uRain', 'uTime', 'uSnowy', 'uDet', 'uDetK', 'uDetSnow', 'uGrassT', 'uGrassK']) loc[n] = gl.getUniformLocation(P, n);
     for (const n of ['aP', 'aD', 'aW', 'aN']) loc[n] = gl.getAttribLocation(P, n);
-    gl.uniform1i(loc.uT, 0); gl.uniform1i(loc.uD, 1); gl.uniform1i(loc.uLow, 2); gl.uniform1i(loc.uPatch, 3); gl.uniform1i(loc.uPv, 4); gl.uniform1i(loc.uWa, 5); gl.uniform1i(loc.uWb, 6); gl.uniform1i(loc.uDet, 7);
+    gl.uniform1i(loc.uT, 0); gl.uniform1i(loc.uD, 1); gl.uniform1i(loc.uLow, 2); gl.uniform1i(loc.uPatch, 3); gl.uniform1i(loc.uPv, 4); gl.uniform1i(loc.uWa, 5); gl.uniform1i(loc.uWb, 6); gl.uniform1i(loc.uDet, 7); gl.uniform1i(loc.uGrassT, 8);
     R.buf = gl.createBuffer(); R.ibuf = gl.createBuffer();
     R.none = texFrom(null);
     return true;
@@ -321,7 +329,7 @@ void main() {
   const HOLLOW = { k: +(new URLSearchParams(location.search).get('hollow') || 3.5), r: +(new URLSearchParams(location.search).get('hollowr') || 16) };
   // The photo detail (FS detail()): four 256 px layers stacked in one picture, loaded once, mipmapped and repeating;
   // strength 0 until it is in (and with ?det=0).
-  const DET = { k: +(new URLSearchParams(location.search).get('det') || 0.75) };
+  const DET = { k: +(new URLSearchParams(location.search).get('det') || 0.75), grass: !/[?&]grass=0\b/.test(location.search) };
   function detBind() {
     if (!DET.t) {
       DET.t = gl.createTexture(); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, DET.t);
@@ -337,6 +345,24 @@ void main() {
       gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.REPEAT);
     }
     gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, DET.t);
+    // the owner's painted grass (detail() above): not on winter or fen maps; ?grass=0 for the painted ground's own
+    if (!DET.gt) {
+      DET.gt = gl.createTexture(); gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, DET.gt);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 64, 255]));
+      if (DET.grass && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function')
+        fetch('textures/grass-pic.webp').then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) DET.gImg = im; }).catch(() => {});
+    }
+    if (DET.gImg && !DET.gUp) {
+      DET.gUp = true; gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, DET.gt);
+      try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, DET.gImg); gl.generateMipmap(gl.TEXTURE_2D); }
+      catch (err) { DET.grass = false; note('grass off: ' + (err && err.message)); }
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    }
+    gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, DET.gt);
+    const themed = typeof G !== 'undefined' && G && typeof mapTheme === 'function' && (mapTheme(G.mapId) === 'snow' || mapTheme(G.mapId) === 'marsh');
+    gl.uniform1f(loc.uGrassK, DET.gUp && DET.grass && !themed ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE7);
     gl.uniform1f(loc.uDetK, DET.up ? DET.k : 0); gl.uniform1f(loc.uDetSnow, typeof snowy === 'function' && snowy() ? 1 : 0);
   }
   // Draws the ground of world box (sx, sy, sw, sh) into the 2D view canvas v (VW x VH, top left (vx, vy) on the view

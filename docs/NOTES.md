@@ -3716,3 +3716,34 @@ The owner asked: "Do 3 and redesign every building. They gotta look distinct."
   on top of a building: crane and hook, the Soviet dish, banners, flags and smoke points. `STRUCT_FLAT` (helipad,
   airfield, depot) is not stretched, because aircraft and vehicles stand on their decks. The War Factory's door model
   (`FD` keys) is stretched with its hall.
+
+## Painted pictures pilot: the owner's Construction Yard and grass (branch claude/ra2-models, 2026-11-28, not released, looks only)
+
+The owner asked: "Can we not use the art and grass style that's exactly like the one in my picture?" This pilot uses
+their ChatGPT picture of an Allied Construction Yard directly.
+
+- **The yard** (`pics/cy_allies.webp`, plus `_mask.webp` for the side's blue), made by scratch scripts:
+  - Cut out of the picture: the non-grass region joined to the slab, holes filled, nothing below the slab's two front
+    edges.
+  - Slab corners found in the picture: left (25,723), bottom (697,1007), right (1342,713).
+  - Warped by the affine map that puts those corners on our plot's (world (0,72), (72,72), (72,0) through `toView`).
+    The picture looks down at about 26 degrees and ours at 33.4, so this is a vertical stretch of 1.25.
+  - Stored at K = 4 px per view px.
+  - Its cast shadow on the grass is kept as semi-transparent black: grass darker than the local grass average, right
+    of x 760, below y 470.
+- **In the game** (models.js `PIC_STRUCTS`, `picSprite`):
+  - `structureSprite` and `damagedSprite` return the picture when it is loaded (http(s)/app only; `?pics=0` for the
+    voxel model).
+  - Other sides: the mask's blue is recoloured to pal.main, keeping luminance. The painted flag (red, white and blue)
+    stays as painted.
+  - Damage stages: soot gradients at the voxel model's `damageSpots`, plus a darkening of 12% a stage.
+  - The voxel crane (SPINNERS) and the animated flag are not drawn over it.
+  - A new picture needs: an entry in `PIC_STRUCTS` with ox, oy, k from its warp; files in `pics/`; sw.js FILES; the
+    owner's build publish list.
+- **The grass** (`textures/grass-pic.webp`, gl.js `detail()`, `uGrassT` on unit 8):
+  - Made from a clean patch of the picture's grass (600-1080, 20-230), un-squashed by 1/0.439 and made seamless by an
+    offset cross-fade.
+  - Where the painted ground reads as grass, it replaces it, keeping the painted light and shade (`lum / 0.40`,
+    clamped 0.65-1.35).
+  - Sampled at 26 world px (the picture's grain) mixed with a turned 61 px layer.
+  - Not on snow or fen maps. `?grass=0` turns it off. WebGL only.

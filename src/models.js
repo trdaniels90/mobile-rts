@@ -5765,7 +5765,62 @@ function spinnerSprite(type, faction, angle, stage) {
   if (stage) return facingSprite(key + 'd' + stage, () => scorchModel(model(key, () => h[0](pal)), stage, type), angle, FACINGS, { shadow: false });
   return facingSprite(key, () => h[0](pal), angle, FACINGS, { shadow: false });
 }
+// Painted structures (pilot; owner, 2026-11-28: "Can we not use the art and grass style that's exactly like the one in my
+// picture?"): a structure drawn from a picture instead of its voxel model. The owner's own picture (made with ChatGPT,
+// credited in CREDITS.md) cut out of its background along the plot's slab, warped onto our plot and view (the picture looks
+// down at about 26 degrees, ours 33.4: a vertical stretch of 1.25), K view px a world px, its shadow on the grass kept as
+// semi-transparent dark; pics/<type>_<faction>_mask.webp marks the side's blue, recoloured for other sides (luminance kept).
+// Damaged: soot and scorch painted over it at the voxel model's damage spots. Its moving parts are painted in, so the
+// voxel ones (crane, flag) are not drawn over it. Loaded over http(s)/app only, like the baked sheets; ?pics=0 for the
+// voxel models.
+const PIC_STRUCTS = { cy: { allies: { ox: -51.915, oy: -34.74, k: 4 } } };
+const PIC_ON = typeof location !== 'undefined' && !/[?&]pics=0\b/.test(location.search) && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function';
+const picLoaded = new Map(), picSprites = new Map();
+if (PIC_ON) for (const type in PIC_STRUCTS) for (const faction in PIC_STRUCTS[type]) {
+  const P = PIC_STRUCTS[type][faction], get = (f) => fetch('pics/' + f + '.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error(f)))).then((b) => createImageBitmap(b));
+  Promise.all([get(type + '_' + faction), get(type + '_' + faction + '_mask')]).then(([img, mask]) => {
+    const c = mkCanvas(img.width, img.height); c.getContext('2d').drawImage(img, 0, 0);
+    const mc = mkCanvas(mask.width, mask.height), mg = mc.getContext('2d'); mg.drawImage(mask, 0, 0);
+    picLoaded.set(type + ':' + faction, { ...P, img: c, mask: mg.getImageData(0, 0, mask.width, mask.height).data });
+  }).catch(() => {});
+}
+function picStruct(type, faction) { return picLoaded.get(type + ':' + faction) || null; }
+// The picture for a side (pal): the side's blue recoloured to pal.main unless it is the picture's own side; stage 1-3 damaged.
+function picSprite(P, pal, faction, stage) {
+  const key = P.img.width + ':' + pal.key + ':' + (stage || 0) + ':' + faction;
+  let s = picSprites.get(key);
+  if (s) return s;
+  const c = mkCanvas(P.img.width, P.img.height), g = c.getContext('2d');
+  g.drawImage(P.img, 0, 0);
+  if (pal.key !== faction) {   // another side's colour where the mask says
+    const im = g.getImageData(0, 0, c.width, c.height), d = im.data, t = rgbInt(pal.main), tr = (t >> 16) & 255, tg = (t >> 8) & 255, tb = t & 255, tl = (tr * 0.3 + tg * 0.59 + tb * 0.11) || 1;
+    for (let i = 0; i < d.length; i += 4) {
+      const k = P.mask[i] / 255; if (k <= 0) continue;
+      const l = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / tl * 1.15;
+      d[i] += (Math.min(255, tr * l) - d[i]) * k; d[i + 1] += (Math.min(255, tg * l) - d[i + 1]) * k; d[i + 2] += (Math.min(255, tb * l) - d[i + 2]) * k;
+    }
+    g.putImageData(im, 0, 0);
+  }
+  if (stage) {   // soot and scorch round the voxel model's damage spots (models.js damageSpots), more each stage
+    g.globalCompositeOperation = 'source-atop';
+    for (const sp of damageSpots(P.type || 'cy', faction)) {
+      if (sp.s > stage) continue;
+      const [vx, vy] = toView(sp.x, sp.y), X = (vx - P.ox) * P.k, Y = (vy - sp.z * VK - P.oy) * P.k, R = (sp.r * 2.2 + 4) * P.k;
+      const gr = g.createRadialGradient(X, Y, 0, X, Y, R);
+      gr.addColorStop(0, 'rgba(12,10,8,0.85)'); gr.addColorStop(0.45, 'rgba(30,24,18,0.55)'); gr.addColorStop(1, 'rgba(30,24,18,0)');
+      g.fillStyle = gr; g.fillRect(X - R, Y - R, R * 2, R * 2);
+    }
+    g.fillStyle = 'rgba(20,16,12,' + (0.12 * stage) + ')'; g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'source-over';
+  }
+  c._k = P.k;
+  s = { img: c, ox: P.ox, oy: P.oy, pic: true };
+  picSprites.set(key, s);
+  return s;
+}
 function structureSprite(type, faction, camo) {
+  const P = camo == null && PIC_ON ? picStruct(type, faction) : null;
+  if (P) return picSprite(P, palFor(faction), faction, 0);
   const pal = camoPal(faction, camo);
   return sprite('S' + type + pal.key, () => STRUCTURES[type](pal, faction), 0, 0);
 }
@@ -6169,6 +6224,8 @@ function scorchModel(base, stage, type) {
 // type of building never stalls a frame: until it is ready, the next lighter stage is drawn.
 const dmgQueue = [];
 function damagedSprite(type, faction, stage, camo) {
+  const P = camo == null && PIC_ON ? picStruct(type, faction) : null;
+  if (P) return picSprite({ ...P, type }, palFor(faction), faction, stage);
   const pal = camoPal(faction, camo), k = 'S' + type + pal.key + 'd' + stage + '|0';
   const s = spriteCache2.get(k);
   if (s) return s;
