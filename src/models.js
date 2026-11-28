@@ -1239,24 +1239,24 @@ function fobModel(pal) {
 }
 // Mobile Construction Yard: a long six-wheeled carrier with the yard folded on its back: a crane
 // laid flat along the bed, a stack of wall panels and the control cabin.
+// MCV, hand-built (branch claude/ra2-models): the wheeled chassis (four axles) carrying the folded yard as a ribbed container with
+// red bands and hazard-striped ends, an armoured cab with a windscreen and roof lights, the yellow crane folded along the roof.
 function mcvModel(pal) {
-  const hl = 16, hw = 9;
-  const m = new VModel(-hl - 2, -hw - 2, hl + 3, hw + 3, 20);
-  for (const x of [-12, -6, 0, 10]) for (const [y0, y1] of [[-hw, -hw + 3], [hw - 3, hw]]) m.cylY(y0, y1, x, 2.6, 2.6, C.track, M_ROUGH);
-  m.box(-hl, -hw + 1, 2, hl, hw - 1, 4, C.metal, M_METAL);              // chassis
-  m.box(8, -hw, 4, hl, hw, 12, pal.main, M_METAL);                      // cab
-  m.box(hl - 1, -hw + 1, 8, hl, hw - 1, 11, C.glass, M_GLASS);
-  m.box(8, -hw, 11, hl, hw, 12, pal.dark, M_METAL);
-  m.box(hl - 1, -hw + 1, 5, hl, -hw + 2, 6, C.glow, M_GLASS); m.box(hl - 1, hw - 2, 5, hl, hw - 1, 6, C.glow, M_GLASS);
-  m.box(-hl, -hw, 4, 7, hw, 13, C.wall, M_MATTE);                       // the yard, folded into a container
-  m.paint(-hl, -hw, 4, 7, hw, 13, (x, y, z) => (x % 5 === 0 && z < 12) ? C.wallD : undefined);
-  m.box(-hl, -hw, 13, 7, hw, 14, pal.main, M_METAL);                    // roof in the side's colour
-  m.paint(-hl, -hw, 13, 7, hw, 14, (x, y) => (y === -hw || y === hw - 1) ? pal.dark : undefined);
-  hazardV(m, -hl, -hw, 4, -hl + 1, hw, 6);                              // tail stripes
-  m.box(2, -2, 14, 6, 2, 17, C.yellow, M_METAL);                        // crane turret and boom, laid along the roof
-  m.box(-hl + 2, -1, 15, 2, 1, 16, C.yellow, M_METAL);
-  m.box(-hl + 2, -1, 14, -hl + 3, 1, 15, C.black);
-  return m;
+  const P = sovP(pal), B = sovB(pal), hl = 16, hw = 9, m = new VModel(-hl - 2, -hw - 2, hl + 3, hw + 3, 21);
+  ra2Wheeled(m, -hl, hl, 18, 5, [-12, -6, 0, 10], P, B);
+  vfill(m, 7.6, -hw + 0.4, 5, hl, hw - 0.4, 12.4, B.main, M_METAL, (x, y, z) => z < 12.4 - Math.max(0, x - (hl - 2)) * 1.1);   // cab
+  vfill(m, hl - 2.2, -hw + 1.4, 8, hl - 0.2, hw - 1.4, 10.8, '#2a3a46', M_GLASS, (x, y, z) => x > hl - 0.4 - (z - 8) * 1.1 - 0.7);
+  vpaint(m, 7.5, -hw + 0.3, 5, hl + 0.1, hw - 0.3, 7, () => P.main, true);
+  for (const y of [-4, 4]) vfill(m, 10, y - 0.6, 12.4, 11.4, y + 0.6, 13, '#ff8a2a', M_GLOW);
+  vfill(m, -hl, -hw + 0.2, 5, 7.2, hw - 0.2, 14, '#c9c3b3', M_METAL);                                                     // the container
+  vpaint(m, -hl - 0.1, -hw, 5, 7.3, hw, 14.1, (x, y, z) => (z > 13.7 ? (Math.abs(y) > hw - 1.4 ? P.main : B.light) : z > 12.6 ? P.main : z < 6.2 ? B.dark : ((x + 40) % 1.4) < 0.3 ? '#a9a393' : undefined), true);
+  vpaint(m, -hl - 0.2, -hw, 5, -hl + 0.6, hw, 9, (x, y, z) => (((y + z) % 1.6) < 0.8 ? TSC.hazard : TSC.black), true);
+  vfill(m, 1.6, -2, 14, 6, 2, 17, '#d0a426', M_METAL);                                                                     // crane turret and boom
+  vfill(m, -hl + 2, -0.8, 15, 2, 0.8, 16.2, '#d0a426', M_METAL);
+  vpaint(m, -hl + 2, -0.9, 15, 2, 0.9, 16.3, (x) => (((x + 40) % 2) < 0.4 ? '#8a6a14' : undefined), true);
+  vfill(m, -hl + 2, -0.6, 13.6, -hl + 3, 0.6, 15, '#1a1a18', M_METAL);
+  m.ra2 = true; m.dressed = true;
+  return vweather(m, 1.6, 0.35, '#6b5a44');
 }
 // Ore Truck: an armoured four-wheeler with big knobbly tyres, a boxy cab behind a short hood, and a domed
 // ore bin on the bed that is filled with ore when the truck carries a load. Same footprint as before.
@@ -1687,13 +1687,17 @@ function artyModel(pal) {
 // The V2 launcher: a truck with the rocket on an erector rail. up 0 to 1: lying flat on the bed (driving) to raised for
 // firing (V2_RAISE radians), pivoting on the rail's rear end; V2_STEPS + 1 looks (hullSprite rounds u.setup).
 const V2_RAISE = 0.85, V2_STEPS = 3;
+// V2 launcher, hand-built (branch claude/ra2-models): the wheeled chassis (three axles) as a low khaki bed with a red band, an
+// armoured cab with a windscreen, visors and a roof light; the rail, ram and rocket as before (they raise: V2_RAISE).
 function v2Model(pal, loaded, up = 0) {
-  const m = new VModel(-14, -8, 14, 8, 26);
-  for (const x of [-8, -3, 7]) for (const y of [-5, 4]) m.cylY(y, y + 1.6, x, 2.4, 2.4, C.track);          // wheels
-  m.box(-11, -4, 2, 11, 4, 4, pal.dark, M_METAL);                                 // chassis
-  m.box(5, -4, 4, 11, 4, 9, pal.main, M_METAL);                                   // cab
-  m.box(9, -3, 7, 11, 3, 9, C.glass, M_GLASS);
-  m.box(-11, -4, 4, 4, 4, 6, pal.main, M_METAL);                                  // bed
+  const P = sovP(pal), B = sovB(pal), m = new VModel(-14, -8, 14, 8, 26);
+  ra2Wheeled(m, -11.5, 11.2, 12, 5.6, [-8, -3, 7], P, B);
+  vfill(m, 4.6, -4.6, 5.6, 11, 4.6, 10, B.main, M_METAL, (x, y, z) => z < 10 - Math.max(0, x - 9) * 1.3 && Math.abs(y) < 4.6 - Math.max(0, z - 8.6) * 0.6);   // cab
+  vfill(m, 9, -3.6, 7.4, 10.7, 3.6, 9.4, '#2a3a46', M_GLASS, (x, y, z) => x > 10.6 - (z - 7.4) * 0.6 - 0.6);
+  vfill(m, 9, -3.8, 9.3, 10.6, 3.8, 9.6, B.dark, M_METAL);
+  vpaint(m, 4.5, -4.7, 5.6, 11.1, 4.7, 7.2, () => P.main, true);
+  vfill(m, 6.4, -0.6, 10, 7.6, 0.6, 10.6, '#ff8a2a', M_GLOW);
+  vfill(m, -11, -4, 5.6, 4.4, 4, 6.4, B.light, M_METAL);                                                             // the bed
   const RAIL = '#3d3f38', th = up * V2_RAISE, cx = Math.cos(th), cz = Math.sin(th), px = -11, pz = 6.4, L = 15.5;
   const at = (s, off) => [px + s * cx - off * cz, pz + s * cz + off * cx];         // along the rail s, off above it
   m.box(-12, -2, 4, -10, 2, 7, RAIL, M_METAL);                                    // the pivot bracket at the rear
@@ -1713,7 +1717,8 @@ function v2Model(pal, loaded, up = 0) {
       m.line(x0, y, z0, x1, y, z1, '#5a6238', M_METAL);
     }
   }
-  return m;
+  m.ra2 = true; m.dressed = true;
+  return vweather(m, 1.6, 0.35, '#6b5a44');
 }
 
 // Four-engined propeller plane: the paratrooper transport, or (darker, glazed nose) the bomber.

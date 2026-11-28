@@ -144,6 +144,15 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
   it builds). hullSprite picks the frame from the distance along the heading (1.2 px a frame), so they roll while driving and stop
   when it stops; the extra frames share frame 0's shadow (not baked twice). The HD bake bakes them (tools/bake-sprites.js;
   hd-vox.js turns TRACK_ANIM on); art.js turns it on with HD. Classic sprites: one frame, as before.
+- **Vehicles rebuilt by hand (owner: "And rebuild the vehicles by hand"):** models.js kit `ra2Tracked` (track runs with moving links,
+  road wheels, armoured skirts sloping in with a red top band, a khaki hull with a sloped glacis and red band, headlights, tow
+  hooks, a rear grille, a red hatch) and `ra2Wheeled` (big tyres with moving tread and hubs, mudguards, a khaki hull boat with a sloped
+  bow and a red side band, lights); `sovB` / `sovP` (KHAKI and HEAVY_RED for the Soviets, the palette otherwise). Rebuilt: Tesla
+  Tank (`teslaHull`; `teslaTurret`: armoured drum with a red skirt, a steel dome wound with copper, the glowing cap where the bolt
+  leaves, insulators, aerial), Mobile SAM (`msamHull` with an equipment box; `samTurret`: turntable, raised four-missile box with red
+  tips, radar dish), BTR (`btrHull`: four axles, doors, vision blocks, hatches, trim vane, water-jet; its turret as before), V2
+  (`v2Model`: wheeled chassis, armoured cab; its rail, ram and rocket as before), MCV (`mcvModel`: four axles, a ribbed container with
+  red bands and hazard ends, a cab, the yellow crane; Allied MCVs in their palette). Earlier: Heavy Tank, Mammoth, Ore Truck.
 - **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
 - **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.
 
