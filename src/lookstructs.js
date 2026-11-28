@@ -406,94 +406,114 @@ const TS_MODELS = {
     for (const [x, y] of [[4, 40], [40, 39]]) tsPlate(m, x, y, 1, x + 4, y + 3, 4, TSC.olive);   // crates
     return tsWeather(m);
   },
-  // Soviet Barracks in Red Alert 2's art style (owner, 2026-11-28: "Redesign the Soviets Barracks in red alert 2 art style",
-  // then "that looks more like a house": so a fortified military block, not a hall; an original design, nothing copied): a low,
-  // heavy blockhouse with armoured walls sloping in, red-brick panels between concrete piers, slit windows, a flat roof behind a
-  // parapet with barbed wire, a big red star on a roof plate, a guard tower with a searchlight and a red beacon, heavy blast
-  // doors (the door at the old place: x 19-29, y 42-44, z 1-10) in a hazard-striped frame under a red plate with a gold star,
-  // banner rods (y 43, z 16), sandbag nests, ammo crates. Built with the fine kit (HD: a quarter pixel).
+  // Soviet Barracks in Red Alert 2's art style (owner, 2026-11-28: redesign in RA2's style; a pitched-roof hall "looks more like
+  // a house"; then two reference shots, "give me a mix of this": angular concrete halls and a soldier statue on a pedestal; an
+  // original design, nothing copied): two chamfered concrete halls side by side, gable ends to the front, ribbed roofs, a deep
+  // frame round each gable, a roll-up door in the main one (the door at the old place: x 19-29, y 42-44, z 1-10) and a window
+  // above each door, windows in the chamfers; beside them a soldier statue (greatcoat, fur hat, rifle on his shoulder, his free
+  // arm raised forward) on a tapered pedestal with red corner brackets and red plaques bearing a gold star. Banner rods at the
+  // old place (y 43, z 16). Built with the fine kit (HD: a quarter pixel).
   barracks_soviets(pal) {
-    const m = new VModel(-2, -2, 54, 50, 44);
-    const conc = '#a39d90', concD = '#7f7a6f', concL = '#bab4a6', brick = '#8e3b28', brickD = '#6c2b1c', mortar = '#a89c88';
+    const m = new VModel(-2, -2, 54, 50, 58);
+    const conc = '#cdc9bd', concD = '#a9a59a', concL = '#e0dccf', roof = '#9a978c', roofD = '#7c796f', rim = '#bcb8ac';
     const steel = '#5a6062', steelD = '#3a3f41', red = pal.main, redD = pal.dark, gold = '#e0b23a', goldD = '#a87c1c';
+    const stone = '#c2c0b8', stoneD = '#9a988f', stoneL = '#dcdad2';
     tsPlinth(m, 0, 0, 48, 48, 1);
-    // the block: walls sloping in (armour), 1 to 16 high
-    const slope = (z) => (z - 1) * 0.22;
-    vfill(m, 3, 5, 1, 45, 45, 16, conc, M_ROUGH, (x, y, z) => { const o = slope(z); return x > 3 + o && x < 45 - o && y > 5 + o && y < 45 - o; });
-    // brick panels between concrete piers on the two sides the camera sees; horizontal pour lines on the concrete
-    vpaint(m, 2, 4, 1, 46, 46, 16, (x, y, z) => {
-      const onS = y > 41, onE = x > 41, along = onS ? x : y;
-      const pier = ((along - 3) % 9) < 2.2;
-      if ((onS || onE) && z > 2.5 && z < 12.5 && !pier) {
-        const row = Math.floor(z / 0.6), u = (along + (row % 2) * 0.6) % 1.2;
-        return ((z % 0.6) < 0.12 || u < 0.12) ? mortar : hash3(Math.floor((along + (row % 2) * 0.6) / 1.2), row, 5) > 0.75 ? brickD : brick;
+    // a hall: its cross-section across x (walls up to wz, a 45-degree chamfer, a flat top), running y0..y1, gable at y1
+    const hall = (cx, hw, wz, ch, y0, y1, door) => {
+      const inside = (x, z) => { const d = Math.abs(x - cx); return z < wz ? d < hw : z < wz + ch && d < hw - (z - wz); };
+      vfill(m, cx - hw, y0, 1, cx + hw, y1, wz + ch, conc, M_ROUGH, (x, y, z) => inside(x, z));
+      // ribbed roof panels on the chamfers and top, panel joints on the walls
+      vpaint(m, cx - hw - 0.5, y0, 1, cx + hw + 0.5, y1, wz + ch + 0.5, (x, y, z) => {
+        const d = Math.abs(x - cx);
+        if (z >= wz - 0.2) return ((y + 20) % 1.6) < 0.3 ? roofD : roof;
+        if ((z % 3) < 0.15 || ((y + 20) % 6) < 0.15) return concD;
+        return z < 2.4 ? concD : undefined;
+      }, true);
+      // the gable's deep frame (a raised rim following the profile) and its eave trim
+      vfill(m, cx - hw - 0.5, y1 - 0.2, 1, cx + hw + 0.5, y1 + 1.1, wz + ch + 0.6, rim, M_ROUGH, (x, y, z) => {
+        const d = Math.abs(x - cx), out = z < wz ? d < hw + 0.5 : z < wz + ch + 0.6 && d < hw + 0.5 - (z - wz);
+        const inn = z < wz ? d < hw - 1.3 : z < wz + ch - 1.2 && d < hw - 1.3 - (z - wz);
+        return out && !inn;
+      });
+      vpaint(m, cx - hw - 0.6, y1, 1, cx + hw + 0.6, y1 + 1.2, wz + ch + 0.7, (x, y, z) => (y > y1 + 0.9 ? concL : undefined), true);
+      // a window above the door, in the gable
+      vfill(m, cx - 1.6, y1 - 0.3, wz + 1, cx + 1.6, y1 + 0.25, wz + 3.6, steelD, M_METAL);
+      vfill(m, cx - 1.2, y1 - 0.3, wz + 1.3, cx + 1.2, y1 + 0.35, wz + 3.3, hash3(cx, y1, 3) > 0.4 ? '#e6c878' : TSC.glass, hash3(cx, y1, 3) > 0.4 ? M_GLOW : M_GLASS);
+      vfill(m, cx - 0.1, y1 - 0.3, wz + 1.3, cx + 0.1, y1 + 0.4, wz + 3.3, steelD, M_METAL);
+      // windows in the east chamfer
+      for (let y = y0 + 4; y < y1 - 4; y += 7) {
+        const zz = wz + 1.5, xx = cx + hw - 1.5;
+        vfill(m, xx - 0.4, y - 1.4, zz - 0.4, xx + 1.1, y + 1.4, zz + 2.4, steelD, M_METAL, (x, yy, z) => x > cx + hw - (z - wz) - 0.6);
+        vfill(m, xx - 0.2, y - 1, zz, xx + 1.2, y + 1, zz + 2, TSC.glass, M_GLASS, (x, yy, z) => x > cx + hw - (z - wz) - 0.35);
       }
-      if ((z % 2.4) < 0.15) return concD;
-      return hash3(Math.floor(x * 2), Math.floor(y * 2), Math.floor(z * 2)) > 0.92 ? concL : undefined;
-    }, true);
-    // red band under the parapet, and the parapet with crenels and barbed wire
-    vfill(m, 2, 4, 12.6, 46, 46, 14.2, red, M_METAL, (x, y, z) => { const o = slope(z) - 0.25; return x > 3 + o && x < 45 - o && y > 5 + o && y < 45 - o; });
-    vfill(m, 2, 4, 12.6, 46, 46, 12.9, redD, M_METAL, (x, y, z) => { const o = slope(z) - 0.3; return x > 3 + o && x < 45 - o && y > 5 + o && y < 45 - o; });
-    const P0 = 3 + slope(16), P1 = 45 - slope(16), Q0 = 5 + slope(16), Q1 = 45 - slope(16);
-    vfill(m, P0 - 0.4, Q0 - 0.4, 16, P1 + 0.4, Q1 + 0.4, 17.4, concL, M_ROUGH, (x, y, z) => x < P0 + 1.1 || x > P1 - 1.1 || y < Q0 + 1.1 || y > Q1 - 1.1);
-    vfill(m, P0 - 0.4, Q0 - 0.4, 17.4, P1 + 0.4, Q1 + 0.4, 18.4, concL, M_ROUGH, (x, y, z) => (x < P0 + 1.1 || x > P1 - 1.1 || y < Q0 + 1.1 || y > Q1 - 1.1) && (((x + y) % 3) < 1.6));
-    vfill(m, P0 + 1.1, Q0 + 1.1, 16, P1 - 1.1, Q1 - 1.1, 16.3, TSC.tar, M_ROUGH);
-    for (let k = 0; k < 4; k++) {   // barbed wire coils along the front and east parapet
-      const t = k / 4;
-      vcyl(m, 'x', P0, P1, Q1 + 0.1, 18.9 + 0.15 * Math.sin(k), 0.06, '#2a2a28', M_METAL);
-      vcyl(m, 'y', Q0, Q1, P1 + 0.1, 18.9 + 0.15 * Math.cos(k), 0.06, '#2a2a28', M_METAL);
-    }
-    vpaint(m, P0, Q1 - 0.5, 18.4, P1, Q1 + 0.6, 19.4, (x, y, z) => (((x * 2) % 1) < 0.3 && Math.abs(z - 18.9) < 0.35 ? '#2a2a28' : undefined), true);
-    for (let x = P0 + 1; x < P1; x += 3) vfill(m, x - 0.1, Q1 - 0.1, 17.4, x + 0.1, Q1 + 0.1, 19.4, '#2a2a28', M_METAL);
-    for (let y = Q0 + 1; y < Q1; y += 3) vfill(m, P1 - 0.1, y - 0.1, 17.4, P1 + 0.1, y + 0.1, 19.4, '#2a2a28', M_METAL);
-    // slit windows (dark, a few lit) in the piers' bays
-    for (let x = 6; x < 44; x += 9) if (x < 16 || x > 31) {
-      vfill(m, x + 1, 44 - slope(9) - 0.2, 8.2, x + 4.4, 45, 9.4, hash3(x, 1, 2) > 0.5 ? '#e6c878' : '#151a1e', hash3(x, 1, 2) > 0.5 ? M_GLOW : M_GLASS, (xx, yy, zz) => yy > 44 - slope(zz) - 0.3);
-      vfill(m, x + 0.8, 44 - slope(10) - 0.4, 9.4, x + 4.6, 45, 9.9, concL, M_ROUGH, (xx, yy, zz) => yy > 44 - slope(zz) - 0.5);
-    }
-    for (let y = 8; y < 42; y += 9) vfill(m, 44 - slope(9) - 0.2, y + 1, 8.2, 45, y + 4.4, 9.4, hash3(1, y, 2) > 0.5 ? '#e6c878' : '#151a1e', hash3(1, y, 2) > 0.5 ? M_GLOW : M_GLASS, (xx, yy, zz) => xx > 44 - slope(zz) - 0.3);
-    // the gate: heavy blast doors in a deep hazard-striped frame, a red plate with a gold star over it
-    vfill(m, 16.5, 41.5, 1, 31.5, 47, 15, concD, M_ROUGH, (x, y, z) => z > 12 || x < 19 || x > 29 || y < 42.4);
-    vpaint(m, 16.5, 41.5, 1, 31.5, 47.2, 15, (x, y, z) => ((x < 19 || x > 29) && y > 46 && z < 12 ? ((((x + z) % 1.4) < 0.7) ? TSC.hazard : TSC.black) : undefined), true);
-    m.clear(19, 42.4, 1, 29, 47, 12);
-    vfill(m, 19, 42.4, 1, 29, 43.4, 10, steelD, M_METAL);
-    vpaint(m, 19, 42.3, 1, 29, 43.5, 10, (x, y, z) => (Math.abs(x - 24) < 0.18 ? '#22262a' : ((z % 1.6) < 0.2 || ((x - 19) % 2.5) < 0.2) ? steel : undefined), true);
-    vrivets(m, 19.6, 43.45, 1.6, 19.6, 43.45, 9.4, 1, '#8a9092', 0.18); vrivets(m, 28.4, 43.45, 1.6, 28.4, 43.45, 9.4, 1, '#8a9092', 0.18);
-    vfill(m, 19, 42.4, 10, 29, 43.6, 12, '#22262a', M_METAL);
-    vfill(m, 20, 46.6, 12.4, 28, 47.3, 15.4, red, M_METAL);
-    vpaint(m, 20, 47, 12.4, 28, 47.6, 15.4, (x, y, z) => {
-      const dx = x - 24, dz = z - 13.9, r = Math.hypot(dx, dz), a = Math.atan2(dz, dx) - Math.PI / 2, k = Math.abs(((a / (Math.PI * 2 / 5)) % 1 + 1) % 1 - 0.5) * 2;
-      return r < 1.35 * (0.4 + 0.6 * k * k) ? gold : r < 1.6 * (0.4 + 0.6 * k * k) ? goldD : undefined;
-    }, true);
-    for (const x of [17.5, 30.5]) { vcyl(m, 'y', 46.5, 47.6, x, 13.2, 0.45, steelD, M_METAL); vcyl(m, 'y', 47.6, 47.9, x, 13.2, 0.36, '#ffe3a0', M_GLOW); }
+      if (door) {   // the roll-up door in a steel frame
+        const [d0, d1] = door;
+        m.clear(d0, y1 - 1.5, 1, d1, y1 + 1.5, 10);
+        vfill(m, d0, y1 - 1.5, 1, d1, y1 - 0.5, 10, '#4a4e50', M_METAL);
+        vpaint(m, d0, y1 - 1.6, 1, d1, y1 - 0.4, 10, (x, y, z) => ((z % 0.55) < 0.18 ? '#34383a' : undefined), true);
+        vfill(m, d0 - 0.8, y1 - 1.5, 1, d0, y1 + 0.8, 10.8, steel, M_METAL); vfill(m, d1, y1 - 1.5, 1, d1 + 0.8, y1 + 0.8, 10.8, steel, M_METAL);
+        vfill(m, d0 - 0.8, y1 - 1.5, 10, d1 + 0.8, y1 + 0.8, 10.8, steel, M_METAL);
+        vpaint(m, d0 - 0.9, y1 + 0.5, 1, d0, y1 + 0.9, 10, (x, y, z) => (((z) % 1.2) < 0.6 ? TSC.hazard : TSC.black), true);
+        vpaint(m, d1, y1 + 0.5, 1, d1 + 0.9, y1 + 0.9, 10, (x, y, z) => (((z) % 1.2) < 0.6 ? TSC.hazard : TSC.black), true);
+      }
+    };
+    hall(41, 6, 9, 4, 4, 34, [38.6, 43.4]);             // the second hall, smaller, set back to the east, with its own door
+    hall(24, 9, 11, 6, 6, 44, [19, 29]);                // the main hall, the door at the old place
+    // a red band and a small red plate with a gold star over the main door
+    vfill(m, 20.5, 44.8, 11.2, 27.5, 45.4, 12.4, red, M_METAL);
+    vpaint(m, 20.5, 45.2, 11.2, 27.5, 45.6, 12.4, (x, y, z) => { const dx = x - 24, dz = z - 11.8, r = Math.hypot(dx, dz), a = Math.atan2(dz, dx) - Math.PI / 2, k = Math.abs(((a / (Math.PI * 2 / 5)) % 1 + 1) % 1 - 0.5) * 2; return r < 0.62 * (0.4 + 0.6 * k * k) * 1.6 ? gold : undefined; }, true);
     bannersV(m, 'barracks');
-    // the roof: a big red star on a raised plate, a vent box, an antenna mast
-    vfill(m, 24, 14, 16.3, 38, 28, 16.9, concL, M_ROUGH);
-    vpaint(m, 24, 14, 16.8, 38, 28, 17, (x, y) => {
-      const dx = x - 31, dy = y - 21, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx) + Math.PI / 2, k = Math.abs(((a / (Math.PI * 2 / 5)) % 1 + 1) % 1 - 0.5) * 2;
-      return r < 6.2 * (0.38 + 0.62 * k * k) ? red : r < 6.8 * (0.38 + 0.62 * k * k) ? '#f2efe6' : undefined;
-    }, true);
-    vfill(m, 30, 32, 16.3, 35, 37, 18.6, steel, M_METAL);
-    vpaint(m, 30, 32, 16.3, 35, 37.2, 18.6, (x, y, z) => ((z % 0.5) < 0.18 && y > 36.6 ? steelD : undefined), true);
-    vcyl(m, 'z', 16.3, 30, 40, 9, 0.22, steelD, M_METAL);
-    for (const z of [22, 26]) vfill(m, 38.6, 9 - 0.1, z, 41.4, 9 + 0.1, z + 0.2, steelD, M_METAL);
-    vfill(m, 39.8, 8.8, 30, 40.2, 9.2, 30.5, '#ff3a28', M_GLOW);
-    // the guard tower on the north-west corner: a squat concrete tower, an armoured cab with slits, a searchlight
-    vfill(m, 5, 7, 1, 14, 16, 26, conc, M_ROUGH, (x, y, z) => { const o = Math.max(0, (z - 1) * 0.08); return x > 5 + o && x < 14 - o && y > 7 + o && y < 16 - o; });
-    vpaint(m, 4.5, 6.5, 1, 14.5, 16.5, 26, (x, y, z) => ((z % 2.4) < 0.15 ? concD : z > 19 && z < 20.4 ? red : undefined), true);
-    vfill(m, 4, 6, 26, 15, 17, 30.5, steel, M_METAL);
-    vfill(m, 4.6, 16.5, 27.6, 14.4, 17.2, 28.6, '#e6c878', M_GLOW);
-    vfill(m, 14.5, 6.6, 27.6, 15.2, 16.4, 28.6, '#e6c878', M_GLOW);
-    vpaint(m, 4, 6, 26, 15, 17.3, 30.5, (x, y, z) => ((((x + y) % 2.2) < 0.25) && z > 27.5 && z < 28.7 ? steelD : undefined), true);
-    vfill(m, 3.4, 5.4, 30.5, 15.6, 17.6, 31.4, redD, M_METAL);
-    vcyl(m, 'z', 31.4, 32.4, 9.5, 11.5, 1.1, steelD, M_METAL);
-    vcyl(m, 'x', 9.5, 12.2, 11.5, 33.2, 0.9, steel, M_METAL);
-    vcyl(m, 'x', 12.2, 12.5, 11.5, 33.2, 0.75, '#fff2c4', M_GLOW);
-    vfill(m, 6, 8, 31.4, 6.6, 8.6, 34, steelD, M_METAL); vfill(m, 6, 8, 34, 6.6, 8.6, 34.6, '#ff3a28', M_GLOW);
-    // sandbag nests either side of the gate, ammo crates and drums
-    for (const x of [6, 34]) tsSandbags(m, x, 45, x + 8, 48, 3);
-    for (const [x, y, h] of [[38.5, 2.2, 2], [40.6, 2.2, 2], [39.5, 2.2, 4]]) { vfill(m, x - 1, y - 1, h - 2, x + 1, y + 1, h, '#4f5634', M_ROUGH); vfill(m, x - 1, y + 0.95, h - 1.4, x + 1, y + 1.05, h - 1.1, '#2c301e', M_ROUGH); }
-    for (const [x, y] of [[44.5, 10], [44.5, 12.2]]) { vcyl(m, 'z', 1, 3.4, x, y, 0.95, '#5c3a26', M_METAL); vcyl(m, 'z', 2, 2.3, x, y, 1, '#3c2418', M_METAL); }
+    // the statue's pedestal, front left: a stepped concrete base, a tapered body, red corner brackets, red plaques with a star
+    const px = 7.5, py = 37;
+    vfill(m, px - 5.5, py - 5.5, 1, px + 5.5, py + 5.5, 2, concD, M_ROUGH);
+    vfill(m, px - 4.8, py - 4.8, 2, px + 4.8, py + 4.8, 2.8, concL, M_ROUGH);
+    vfill(m, px - 4.2, py - 4.2, 2.8, px + 4.2, py + 4.2, 10, stoneD, M_ROUGH, (x, y, z) => { const r = 4.2 - (z - 2.8) * 0.16; return Math.abs(x - px) < r && Math.abs(y - py) < r; });
+    vpaint(m, px - 4.3, py - 4.3, 2.8, px + 4.3, py + 4.3, 10, (x, y, z) => ((z % 1.2) < 0.15 ? stoneD : hash3(Math.floor(x * 2), Math.floor(y * 2), Math.floor(z * 2)) > 0.85 ? stone : undefined), true);
+    for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {   // red corner brackets, top and bottom
+      for (const z0 of [2.8, 8.6]) {
+        const r = 4.2 - (z0 - 2.8) * 0.16 + 0.3;
+        vfill(m, px + sx * r - (sx > 0 ? 1.6 : 0), py + sy * r - (sy > 0 ? 0.5 : 0), z0, px + sx * r + (sx > 0 ? 0 : 1.6), py + sy * r + (sy > 0 ? 0 : 0.5), z0 + 1.4, red, M_METAL);
+        vfill(m, px + sx * r - (sx > 0 ? 0.5 : 0), py + sy * r - (sy > 0 ? 1.6 : 0), z0, px + sx * r + (sx > 0 ? 0 : 0.5), py + sy * r + (sy > 0 ? 0 : 1.6), z0 + 1.4, red, M_METAL);
+      }
+    }
+    for (const face of ['s', 'e']) {   // red plaques with a gold star on the two faces the camera sees
+      const r = 4.2 - (6.2 - 2.8) * 0.16;
+      if (face === 's') vfill(m, px - 2.2, py + r - 0.1, 4.4, px + 2.2, py + r + 0.4, 8, redD, M_METAL);
+      else vfill(m, px + r - 0.1, py - 2.2, 4.4, px + r + 0.4, py + 2.2, 8, redD, M_METAL);
+      vpaint(m, face === 's' ? px - 2.2 : px + r, face === 's' ? py + r : py - 2.2, 4.4, face === 's' ? px + 2.2 : px + r + 0.6, face === 's' ? py + r + 0.6 : py + 2.2, 8, (x, y, z) => {
+        const dx = (face === 's' ? x - px : y - py), dz = z - 6.2, rr = Math.hypot(dx, dz), a = Math.atan2(dz, dx) - Math.PI / 2, k = Math.abs(((a / (Math.PI * 2 / 5)) % 1 + 1) % 1 - 0.5) * 2;
+        return rr < 1.5 * (0.4 + 0.6 * k * k) ? gold : rr < 1.75 * (0.4 + 0.6 * k * k) ? goldD : undefined;
+      }, true);
+    }
+    vfill(m, px - 3.8, py - 3.8, 10, px + 3.8, py + 3.8, 11, concL, M_ROUGH);
+    // the statue (grey stone), facing the front: boots, greatcoat flaring to the knee, belt, shoulders, fur hat, a rifle on
+    // his right shoulder, his left arm raised forward
+    const k = 1.6, T = (x, y, z) => [px + (x - px) * k, py + (y - py) * k, 11 + (z - 11) * k], U = (x, y, z) => [px + (x - px) / k, py + (y - py) / k, 11 + (z - 11) / k];   // the statue drawn 1.6x its design
+    const S = (x0, y0, z0, x1, y1, z1, f, c) => { const a = T(x0, y0, z0), b = T(x1, y1, z1); vfill(m, a[0], a[1], a[2], b[0], b[1], b[2], c || stone, M_ROUGH, f ? (x, y, z) => f(...U(x, y, z)) : null); };
+    const ell = (cx, cy, cz, rx, ry, rz, c) => S(cx - rx, cy - ry, cz - rz, cx + rx, cy + ry, cz + rz, (x, y, z) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 + ((z - cz) / rz) ** 2 <= 1, c);
+    for (const dx of [-0.9, 0.9]) S(px + dx - 0.7, py - 0.8, 11, px + dx + 0.7, py + 0.9, 13, null, stoneD);                // boots
+    S(px - 2, py - 1.5, 12.6, px + 2, py + 1.6, 18.5, (x, y, z) => { const w = 2 - (z - 12.6) * 0.1, d = 1.55 - (z - 12.6) * 0.04; return Math.abs(x - px) < w && Math.abs(y - py) < d; });   // the coat's skirt
+    S(px - 1.9, py - 1.4, 18.5, px + 1.9, py + 1.4, 22.5, (x, y, z) => Math.abs(x - px) < 1.6 + (z - 18.5) * 0.08 && Math.abs(y - py) < 1.2);   // the chest
+    S(px - 1.75, py - 1.35, 18.4, px + 1.75, py + 1.35, 18.9, null, stoneD);                                                     // the belt
+    S(px - 0.25, py + 1.1, 18.8, px + 0.25, py + 1.5, 22, null, stoneD);                                                         // the coat's front seam
+    ell(px, py, 22.6, 2.3, 1.4, 0.8);                                                                                             // shoulders
+    S(px - 0.6, py - 0.6, 22.8, px + 0.6, py + 0.6, 23.6);                                                                         // neck
+    ell(px, py + 0.1, 24.5, 0.95, 1, 1.05, stoneL);                                                                               // head
+    S(px - 1.25, py - 1.2, 25.1, px + 1.25, py + 1.3, 26.6, (x, y, z) => ((x - px) / 1.25) ** 2 + ((y - py) / 1.25) ** 2 < 1, stoneD);   // fur hat
+    S(px - 1.3, py - 1.3, 25, px + 1.3, py + 1.35, 25.5, (x, y, z) => ((x - px) / 1.3) ** 2 + ((y - py) / 1.3) ** 2 < 1, stone);
+    // right arm down, holding the rifle's sling; the rifle on the right shoulder, muzzle up
+    S(px - 2.6, py - 0.6, 18.6, px - 1.6, py + 0.7, 22.5);
+    S(px - 2.9, py - 0.9, 16, px - 2.4, py - 0.5, 27.8, null, stoneD);                                                          // rifle
+    S(px - 3.1, py - 1.1, 16, px - 2.3, py - 0.4, 18.6, null, stoneD);                                                          // its butt
+    // left arm raised forward (toward the front, +y), slightly up
+    for (let t = 0; t <= 1; t += 0.05) { const x = px + 1.9 + t * 0.6, y = py + 0.2 + t * 3.6, z = 22.3 + t * 1.6; S(x - 0.5, y - 0.5, z - 0.5, x + 0.5, y + 0.5, z + 0.5); }
+    ell(px + 2.5, py + 4, 24, 0.5, 0.5, 0.5, stoneL);                                                                              // the hand
+    // floodlights on the pedestal's base, aimed up at the statue
+    for (const [x, y] of [[px + 4.6, py + 4.6], [px - 4.6, py + 4.6]]) { vcyl(m, 'z', 2, 2.8, x, y, 0.5, steelD, M_METAL); vfill(m, x - 0.35, y - 0.35, 2.8, x + 0.35, y + 0.35, 3, '#fff2c4', M_GLOW); }
+    // sandbags at the east front corner, crates by the second hall
+    tsSandbags(m, 38, 45, 46, 48, 3);
+    for (const [x, y, h] of [[46.2, 10, 2], [46.2, 12.2, 2], [46.2, 11.1, 4]]) { vfill(m, x - 1, y - 1, h - 2, x + 1, y + 1, h, '#4f5634', M_ROUGH); vfill(m, x + 0.95, y - 1, h - 1.4, x + 1.05, y + 1, h - 1.1, '#2c301e', M_ROUGH); }
     tsFlood(m, 16, 44, 12);
     m.ra2 = true; m.dressed = true;
     return vweather(m, 4, 0.6, '#6a5d4a');
