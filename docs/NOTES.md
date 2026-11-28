@@ -115,7 +115,8 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
   `ftur_soviets` (redone at the owner's request: a round armoured concrete tower with a flared, hazard-banded base, firing slits,
   red bands and a riveted collar under the head's ring: HEADS ftur (12, 13) at 25; two pressurised fuel tanks on legs behind it,
   their fuel lines spiralling up the tower; ladder, plaque, gauge cabinet), `sam_soviets` (sunken revetment round the launcher at HEADS sam (24, 12) at 3, red-banded walls,
-  sandbags, a radar mast, a reload rack, a small bunker). Every Soviet structure is now redesigned.
+  sandbags, a radar mast, a reload rack, a small bunker). Every Soviet structure is now redesigned. Owner: "The defenses don't need the hammer and sickle": the Tesla Coil, Flame
+  Tower and SAM Site carry none (their plaques removed; the SAM keeps a small red-banded ammunition bunker).
 - **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
 - **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.
 

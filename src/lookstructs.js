@@ -609,8 +609,6 @@ const TS_MODELS = {
     tsPlinth(m, 0, 0, 24, 48, 1);
     vfill(m, 3, 26, 1, 21, 44, 6, conc, M_ROUGH, (x, y, z) => Math.abs(x - 12) < 9 - (z - 1) * 0.4 && Math.abs(y - 35) < 9 - (z - 1) * 0.4);
     vpaint(m, 2.5, 25.5, 1, 21.5, 44.5, 6, (x, y, z) => (z > 4 && z < 5 ? red : (z % 1.6) < 0.15 ? concD : undefined), true);
-    vfill(m, 9, 43.2, 1.6, 15, 43.8, 4.8, red, M_METAL);
-    vpaint(m, 9, 43.5, 1.6, 15, 44, 4.8, (x, y, z) => (hammerSickle(x - 12, z - 3.2, 1.4) ? gold : undefined), true);
     for (const [dx, dy] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) {   // insulated legs to the column
       for (let t = 0; t <= 1; t += 0.05) { const x = 12 + dx * (1 - t * 0.7), y = 35 + dy * (1 - t * 0.7), z = 6 + t * 12; vfill(m, x - 0.5, y - 0.5, z - 0.5, x + 0.5, y + 0.5, z + 0.5, iron, M_METAL); }
       vcyl(m, 'z', 6, 8, 12 + dx, 35 + dy, 0.8, '#d8d2c2', M_MATTE);
@@ -678,8 +676,6 @@ const TS_MODELS = {
     }
     for (let z = 2.4; z < 22; z += 0.9) vfill(m, 17.6, 12.4, z, 18.2, 13.6, z + 0.18, '#9aa0a2', M_METAL);   // ladder rungs
     vfill(m, 17.7, 12.3, 2.4, 17.9, 12.5, 22.4, '#9aa0a2', M_METAL); vfill(m, 17.7, 13.5, 2.4, 17.9, 13.7, 22.4, '#9aa0a2', M_METAL);
-    vfill(m, 10, 18.6, 5, 14, 19.3, 8.6, red, M_METAL);
-    vpaint(m, 10, 19, 5, 14, 19.5, 8.6, (x, y, z) => (hammerSickle(x - 12, z - 6.8, 1.5) ? gold : undefined), true);
     vfill(m, 18.5, 18.5, 1, 21.5, 21, 5, '#5a6062', M_METAL);                                             // gauge cabinet
     vcyl(m, 'y', 20.9, 21.2, 20, 3.6, 0.7, '#e8e4da', M_MATTE); vfill(m, 19.9, 21.1, 3.5, 20.6, 21.3, 3.7, red, M_MATTE);
     m.ra2 = true; m.dressed = true;
@@ -699,9 +695,8 @@ const TS_MODELS = {
     vfill(m, 3, 5, 14, 9, 7, 17, '#7d8284', M_METAL, (x, y, z) => Math.abs(z - 15.5) > (Math.abs(x - 6) - 3) * -0.5);
     vfill(m, 5.6, 5.6, 17, 6.4, 6.4, 17.5, '#ff3a28', M_GLOW);
     for (let k = 0; k < 3; k++) { vcyl(m, 'x', 38, 46, 6 + k * 2.2, 2.2, 0.8, '#c8c4b8', M_METAL); vfill(m, 45.5, 5.4 + k * 2.2, 1.4, 46.6, 6.6 + k * 2.2, 3, red, M_METAL); }
+    vfill(m, 4, 16, 1, 10, 22, 5, conc, M_ROUGH); vpaint(m, 3.9, 15.9, 3.6, 10.1, 22.1, 4.4, () => red, true);   // a small ammunition bunker
     vfill(m, 37, 4, 1, 47, 13, 1.4, iron, M_METAL);
-    vfill(m, 4, 16, 1, 10, 22, 5, conc, M_ROUGH); vfill(m, 5, 21.9, 2, 9, 22.4, 4.6, red, M_METAL);
-    vpaint(m, 5, 22.2, 2, 9, 22.6, 4.6, (x, y, z) => (hammerSickle(x - 7, z - 3.3, 1.2) ? gold : undefined), true);
     m.ra2 = true; m.dressed = true;
     return vweather(m, 2.5, 0.8, '#6a5d4a');
   },
