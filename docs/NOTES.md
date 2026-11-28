@@ -84,6 +84,12 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
   the lintel's plate and the banners; the gold star stays on top. Owner: "It looks more pixelated than the others": its large flat,
   high-contrast faces (white cornices, big lit windows) showed the voxel steps where the others' texture hides them; now its concrete
   has grain and stains, softer cornices, fewer and dimmer lit windows, stronger weathering (vweather 0.85).
+- **Soviet Construction Yard (owner: "Keep going with the RA2 upgrade", 2026-11-28; our own design):** lookstructs.js `cy_soviets`
+  in the barracks' monumental style, sharing its parts (`sovKit`: colours, hammer and sickle, star, concrete blocks with red bands
+  and parapets, window rows with pilasters): a long two-storey hall, a workshop annex at the back right, a tall stepped command
+  tower at the back left with a red panel bearing a gold hammer and sickle and a gold star on top, the great gate (x 22-50, y 50-54,
+  z 3-14) under a lintel with a red plate and hammer and sickle, hazard jambs, gate lamps, pipework, floodlights, the apron's hazard
+  bars. Kept: the lattice crane (pivot (64, 3.5) at 43; SPINNERS, CRANE_HOOK), banner rods (bannersV 'cy'), footprint.
 - **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
 - **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.
 

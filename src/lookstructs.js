@@ -194,6 +194,62 @@ function tsWeather(m, strong) {
 }
 
 // ---- The redesigned models ---------------------------------------------------------------------------------------------
+// The Soviet monumental kit (branch claude/ra2-models): colours, the hammer and sickle, the star, a concrete block with a red
+// band and parapet, rows of windows with pilasters. Shared by the Soviet Barracks and Construction Yard.
+function sovKit(m, pal) {
+  const conc = '#c4beae', concD = '#a29c8b', concL = '#d2ccbc', base = '#8f8979', joint = '#aaa494';
+  const red = pal.main, redD = pal.dark, gold = '#e6b83a', goldD = '#a87c1c', glass = '#2a3a46', lit = '#cdb46c', iron = '#33383a';
+  // a hammer and sickle, R across: (dx, dz) from its middle, on a face (dz up)
+  const hammerSickle = (dx, dz, R) => {
+    const u = dx / R, v = dz / R;
+    const ru = u - 0.05, rv = v - 0.08, r = Math.hypot(ru, rv), a = Math.atan2(rv, ru);
+    const blade = r > 0.48 && r < 0.76 - 0.12 * Math.max(0, Math.sin(a + 0.6)) && !(a > -1.25 && a < -0.05);   // the sickle's crescent, open to the lower right
+    const grip = Math.abs((u + v) / Math.SQRT2 + 0.86) < 0.09 && Math.abs((u - v) / Math.SQRT2 - 0.12) < 0.2;  // its handle, lower left
+    const shaftD = Math.abs((u - v) / Math.SQRT2), along = (u + v) / Math.SQRT2;
+    const shaft = shaftD < 0.13 && along > -0.95 && along < 0.55;                                               // the hammer's shaft
+    const head = Math.abs(along - 0.58) < 0.18 && Math.abs((v - u) / Math.SQRT2) < 0.38;                    // its head, across the top
+    return blade || grip || shaft || head;
+  };
+  const star5 = (dx, dz, R) => { const r = Math.hypot(dx, dz), a = Math.atan2(dz, dx) - Math.PI / 2, k = Math.abs(((a / (Math.PI * 2 / 5)) % 1 + 1) % 1 - 0.5) * 2; return r < R * (0.4 + 0.6 * k * k); };
+  // a block: concrete, a dark plinth course, panel joints, a red band and a cornice at the top, a parapet
+  const block = (x0, y0, x1, y1, h) => {
+    vfill(m, x0, y0, 1, x1, y1, h, conc, M_ROUGH);
+    vpaint(m, x0 - 0.1, y0 - 0.1, 1, x1 + 0.1, y1 + 0.1, h, (x, y, z) => {
+      if (z < 2.6) return base;
+      if (z > h - 2.6 && z < h - 1.1) return z < h - 2.3 ? redD : red;
+      if (z >= h - 1.1) return concL;
+      if ((z % 3) < 0.14) return joint;
+      const n = hash3(Math.floor(x * 4), Math.floor(y * 4), Math.floor(z * 4)), n2 = hash3(Math.floor(x / 2), Math.floor(y / 2), Math.floor(z / 3) + 9);
+      return n > 0.82 ? concL : n < 0.18 ? concD : n2 > 0.75 ? joint : undefined;   // grain and stains (no large flat faces)
+    }, true);
+    vfill(m, x0 - 0.4, y0 - 0.4, h, x1 + 0.4, y1 + 0.4, h + 1, concL, M_ROUGH, (x, y) => x < x0 + 0.6 || x > x1 - 0.6 || y < y0 + 0.6 || y > y1 - 0.6);
+    vfill(m, x0 + 0.6, y0 + 0.6, h, x1 - 0.6, y1 - 0.6, h + 0.2, '#6d6a62', M_ROUGH);
+  };
+  // windows on the front (y = yf) between x0..x1, at storeys z, pilasters between them
+  const winsS = (x0, x1, yf, zs) => {
+    for (let x = x0; x + 2.2 <= x1; x += 3.4) {
+      vfill(m, x - 0.6, yf - 0.2, 2.6, x, yf + 0.5, zs[zs.length - 1] + 3.6, concL, M_ROUGH);   // pilaster
+      for (const z of zs) {
+        const on = hash3(Math.round(x * 3), Math.round(z), 11) > 0.7;
+        vfill(m, x + 0.4, yf - 0.4, z, x + 2.6, yf + 0.2, z + 3, on ? lit : glass, on ? M_GLOW : M_GLASS);
+        vfill(m, x + 1.42, yf - 0.4, z, x + 1.58, yf + 0.3, z + 3, iron, M_METAL);
+        vfill(m, x + 0.3, yf - 0.4, z - 0.3, x + 2.7, yf + 0.45, z, concL, M_ROUGH);   // sill
+      }
+    }
+  };
+  const winsE = (y0, y1, xf, zs) => {
+    for (let y = y0; y + 2.2 <= y1; y += 3.4) {
+      vfill(m, xf - 0.2, y - 0.6, 2.6, xf + 0.5, y, zs[zs.length - 1] + 3.6, concL, M_ROUGH);
+      for (const z of zs) {
+        const on = hash3(Math.round(y * 3), Math.round(z), 13) > 0.7;
+        vfill(m, xf - 0.4, y + 0.4, z, xf + 0.2, y + 2.6, z + 3, on ? lit : glass, on ? M_GLOW : M_GLASS);
+        vfill(m, xf - 0.4, y + 1.42, z, xf + 0.3, y + 1.58, z + 3, iron, M_METAL);
+        vfill(m, xf - 0.4, y + 0.3, z - 0.3, xf + 0.45, y + 2.7, z, concL, M_ROUGH);
+      }
+    }
+  };
+  return { conc, concD, concL, base, joint, red, redD, gold, goldD, glass, lit, iron, hammerSickle, star5, block, winsS, winsE };
+}
 const TS_MODELS = {
   // Allied Construction Yard: a heavy assembly hall on a stepped pad, battered walls with buttresses, a ribbed gantry
   // housing on its roof, a control block with a slanted window band at the east end, the tower crane, a hazard-marked
@@ -243,47 +299,54 @@ const TS_MODELS = {
     if (cameo) { towerJib(m, 66, 9.5, 42, false); m.line(32, 9.5, 41, 32, 9.5, 22, C.black); m.box(30, 8, 20, 34, 11, 22, C.gun, M_METAL); }
     return tsWeather(m);
   },
-  // Soviet Construction Yard: brutalist. A long precast hall on a battered base, a set-back stepped tower at the back
-  // left, rusted ribbed roof bays, red bands (not red roofs), a smaller star over the armoured gate, banners (rods at
-  // the old places), pipework and a vent stack, the lattice crane at the back right.
+  // Soviet Construction Yard in the barracks' monumental style (branch claude/ra2-models, owner: "Keep going with the RA2
+  // upgrade"; our own design): a long two-storey concrete hall with pilasters, window bands and red bands under its parapets;
+  // a tall stepped command tower at the back left with a red panel bearing a gold hammer and sickle and a gold star on top; the
+  // great gate (x 22-50, y 50-54, z 3-14) under a deep lintel with a red plate and hammer and sickle, hazard jambs; a workshop
+  // annex at the back right under the lattice crane (pivot (64, 3.5) at 43: models.js SPINNERS, CRANE_HOOK), banner rods at the
+  // old places (bannersV 'cy'), pipework, floodlights, the apron's hazard bars.
   cy_soviets(pal, cameo) {
-    const m = new VModel(-2, -2, 76, 76, 48);
+    const m = new VModel(-2, -2, 76, 76, 60);
+    const { conc, concD, concL, red, redD, gold, goldD, glass, lit, iron, hammerSickle, star5, block, winsS, winsE } = sovKit(m, pal);
     tsPlinth(m, 0, 0, 72, 72, 2);
     m.paintTop(24, 57, 48, 71, (x, y) => ((y - 57) % 5 < 2 ? ((x >> 1) % 2 ? TSC.hazard : TSC.black) : undefined));
-    tsBatter(m, 4, 8, 68, 53, 2, 6, 3, '#6a675e');
-    tsConc(m, 4, 8, 8, 68, 54, 21, '#7f7c72', 8);
-    tsBand(m, 4, 8, 68, 54, 17, 20, pal);
-    m.box(3, 7, 21, 69, 55, 22, '#66635a', M_ROUGH);
-    tsRibbed(m, 34, 12, 22, 66, 50, 25, TSC.rustD, 'y');                                  // a rusted monitor roof over the hall
-    m.paint(34, 12, 22, 66, 50, 25, (x, y, z) => (hash3(x >> 1, y >> 2, 3) > 0.6 ? TSC.rust : x % 2 ? undefined : (x - 34) % 8 === 0 ? TSC.steelD : undefined));
-    m.box(36, 14, 25, 64, 48, 26, TSC.steelD, M_METAL);
-    tsRoofStripes(m, 36, 14, 64, 48, pal, 2, 2);
-    tsVent(m, 40, 20, 26, 4, 4, 2); tsVent(m, 54, 34, 26, 4, 4, 2);
-    tsConc(m, 6, 10, 22, 30, 32, 30, '#7f7c72', 8);                                        // the tower, set back in steps
-    tsBand(m, 6, 10, 30, 32, 27, 30, pal);
-    tsConc(m, 9, 12, 30, 27, 28, 37, '#7f7c72', 8);
-    m.box(8, 11, 37, 28, 29, 38, '#66635a', M_ROUGH);
-    tsWinY(m, 8, 29, 31, 24, 26, 3); tsWinX(m, 29, 12, 31, 24, 26, 3);
-    tsWinY(m, 11, 26, 27, 32, 34, 3);
-    tsMast(m, 12, 15, 38, 46); tsVent(m, 20, 16, 38, 4, 4, 2);
-    tsWinY(m, 4, 20, 53, 13, 15, 3); tsWinY(m, 52, 68, 53, 13, 15, 3);
-    // Gate (x 22-50), star over it on a plate
-    m.clear(22, 50, 3, 50, 54, 14);
-    m.box(22, 50, 3, 50, 51, 14, TSC.oliveD, M_METAL);
-    m.paint(22, 50, 3, 50, 51, 14, (x, y, z) => (z % 2 ? TSC.olive : (x - 22) % 7 === 0 ? TSC.steelD : undefined));
+    block(4, 26, 68, 54, 18);                                     // the main hall
+    block(46, 6, 68, 26, 14);                                     // the workshop annex, back right
+    block(4, 8, 30, 26, 22);                                      // the base of the tower block, back left
+    winsS(5, 21, 54, [4, 10]); winsS(52, 67, 54, [4, 10]);
+    winsE(28, 53, 68, [4, 10]); winsE(8, 25, 68, [4]);
+    // the command tower: stepped, a red panel with a gold hammer and sickle on its front, a gold star on top
+    block(8, 12, 26, 30, 36);
+    vfill(m, 10, 14, 37, 24, 28, 42, conc, M_ROUGH); vfill(m, 9.6, 13.6, 42, 24.4, 28.4, 43, concL, M_ROUGH);
+    vpaint(m, 9.9, 13.9, 37, 24.1, 28.1, 42, (x, y, z) => (z < 37.4 ? redD : z > 39.6 && z < 40.6 ? red : undefined), true);
+    vfill(m, 12.5, 30, 22.5, 21.5, 30.9, 33.5, red, M_METAL);
+    vfill(m, 12.2, 30, 22.2, 21.8, 30.7, 33.8, goldD, M_METAL, (x, y, z) => x < 12.5 || x > 21.5 || z < 22.5 || z > 33.5);
+    vpaint(m, 12.5, 30.6, 22.5, 21.5, 31.1, 33.5, (x, y, z) => (hammerSickle(x - 17, z - 28, 4) ? gold : undefined), true);
+    winsE(14, 29, 26, [24, 29]);
+    vcyl(m, 'z', 43, 45.5, 17, 21, 0.6, goldD, M_METAL);
+    vfill(m, 13.5, 20.6, 45.5, 20.5, 21.4, 52.5, gold, M_METAL, (x, y, z) => star5(x - 17, z - 49, 3.5));
+    vfill(m, 13.5, 20.5, 45.5, 20.5, 21.5, 52.5, goldD, M_METAL, (x, y, z) => star5(x - 17, z - 49, 3.75) && !star5(x - 17, z - 49, 3.5));
+    // the great gate: a deep frame, the door, hazard jambs, a lintel with a red plate and a gold hammer and sickle
+    m.clear(22, 50, 3, 50, 55, 14);
+    vfill(m, 22, 50, 3, 50, 51, 14, TSC.oliveD, M_METAL);
+    vpaint(m, 22, 49.9, 3, 50, 51.1, 14, (x, y, z) => (((z - 3) % 1.2) < 0.25 ? TSC.olive : ((x - 22) % 7) < 0.25 ? TSC.steelD : undefined), true);
     tsHazard(m, 20, 51, 2, 22, 55, 15); tsHazard(m, 50, 51, 2, 52, 55, 15);
-    tsPlate(m, 19, 51, 14, 53, 55, 17, TSC.steelD);
-    m.box(30, 54, 14, 42, 55, 17, pal.dark, M_METAL);
-    starFront(m, 36, 54, 15.5, 2.6, C.yellow);
+    vfill(m, 19, 51, 14, 53, 55, 17.6, concL, M_ROUGH);
+    vfill(m, 31, 54.8, 14.2, 41, 55.5, 17.4, red, M_METAL);
+    vpaint(m, 31, 55.2, 14.2, 41, 55.7, 17.4, (x, y, z) => (hammerSickle(x - 36, z - 15.8, 1.5) ? gold : undefined), true);
+    for (const x of [18, 54]) { vcyl(m, 'y', 54, 55.6, x, 13, 0.5, iron, M_METAL); vcyl(m, 'y', 55.6, 55.9, x, 13, 0.4, '#ffe3a0', M_GLOW); }
     bannersV(m, 'cy');
-    tsPipeX(m, 30, 68, 52, 20, 1.2);
-    tsPipeZ(m, 66, 50, 3, 20, 1.3);
-    tsFlood(m, 5, 53, 17); tsFlood(m, 66, 53, 17);
-    // Lattice crane (SPINNERS.cy soviets: pivot (64, 3.5) at 43)
+    // roof clutter, pipework, floodlights
+    for (const [x, y] of [[40, 32], [56, 34], [62, 46], [52, 12], [60, 18]]) { vfill(m, x - 1.4, y - 1, (y < 26 ? 14 : 18) + 0.2, x + 1.4, y + 1, (y < 26 ? 14 : 18) + 1.6, '#8d918f', M_METAL); vcyl(m, 'z', (y < 26 ? 14 : 18) + 1.6, (y < 26 ? 14 : 18) + 1.8, x - 0.5, y, 0.7, iron, M_METAL); }
+    tsPipeX(m, 30, 68, 25.5, 15, 1.1);
+    tsPipeZ(m, 69, 40, 3, 18, 1.2);
+    tsFlood(m, 5, 54, 17); tsFlood(m, 66, 54, 17);
+    // the lattice crane (SPINNERS.cy soviets: pivot (64, 3.5) at 43)
     tsPlate(m, 60, 0, 1, 68, 7, 4, TSC.concD);
     latticeV(m, 63, 2, 4, 44, TSC.hazard);
     if (cameo) { towerJib(m, 64, 3.5, 43, true); m.line(36, 3.5, 42, 36, 3.5, 26, C.black); m.box(34, 2, 24, 38, 5, 26, C.gun, M_METAL); }
-    return tsWeather(m);
+    m.ra2 = true; m.dressed = true;
+    return vweather(m, 3.5, 0.85, '#6a5d4a');
   },
   // Allied Power Plant: a squat turbine hall with a battered base and a ribbed roof, two fan housings, a tall stack at
   // (38, 12) and a short one at (9, 10) (world.js smoke), and a fenced transformer yard with finned transformers.
@@ -413,58 +476,8 @@ const TS_MODELS = {
   // y 42-44, z 1-10), a gold star plate over it, lamp posts at the steps. Banner rods at the old place (y 43, z 16).
   barracks_soviets(pal) {
     const m = new VModel(-2, -2, 54, 50, 54);
-    const conc = '#c4beae', concD = '#a29c8b', concL = '#d2ccbc', base = '#8f8979', joint = '#aaa494';
-    const red = pal.main, redD = pal.dark, gold = '#e6b83a', goldD = '#a87c1c', glass = '#2a3a46', lit = '#cdb46c', iron = '#33383a';
-    // a hammer and sickle, R across: (dx, dz) from its middle, on a face (dz up)
-    const hammerSickle = (dx, dz, R) => {
-      const u = dx / R, v = dz / R;
-      const ru = u - 0.05, rv = v - 0.08, r = Math.hypot(ru, rv), a = Math.atan2(rv, ru);
-      const blade = r > 0.48 && r < 0.76 - 0.12 * Math.max(0, Math.sin(a + 0.6)) && !(a > -1.25 && a < -0.05);   // the sickle's crescent, open to the lower right
-      const grip = Math.abs((u + v) / Math.SQRT2 + 0.86) < 0.09 && Math.abs((u - v) / Math.SQRT2 - 0.12) < 0.2;  // its handle, lower left
-      const shaftD = Math.abs((u - v) / Math.SQRT2), along = (u + v) / Math.SQRT2;
-      const shaft = shaftD < 0.13 && along > -0.95 && along < 0.55;                                               // the hammer's shaft
-      const head = Math.abs(along - 0.58) < 0.18 && Math.abs((v - u) / Math.SQRT2) < 0.38;                    // its head, across the top
-      return blade || grip || shaft || head;
-    };
-    const star5 = (dx, dz, R) => { const r = Math.hypot(dx, dz), a = Math.atan2(dz, dx) - Math.PI / 2, k = Math.abs(((a / (Math.PI * 2 / 5)) % 1 + 1) % 1 - 0.5) * 2; return r < R * (0.4 + 0.6 * k * k); };
+    const K = sovKit(m, pal), { conc, concD, concL, base, joint, red, redD, gold, goldD, glass, lit, iron, hammerSickle, star5, block, winsS, winsE } = K;
     tsPlinth(m, 0, 0, 48, 48, 1);
-    // a block: concrete, a dark plinth course, panel joints, a red band and a cornice at the top, a parapet
-    const block = (x0, y0, x1, y1, h) => {
-      vfill(m, x0, y0, 1, x1, y1, h, conc, M_ROUGH);
-      vpaint(m, x0 - 0.1, y0 - 0.1, 1, x1 + 0.1, y1 + 0.1, h, (x, y, z) => {
-        if (z < 2.6) return base;
-        if (z > h - 2.6 && z < h - 1.1) return z < h - 2.3 ? redD : red;
-        if (z >= h - 1.1) return concL;
-        if ((z % 3) < 0.14) return joint;
-        const n = hash3(Math.floor(x * 4), Math.floor(y * 4), Math.floor(z * 4)), n2 = hash3(Math.floor(x / 2), Math.floor(y / 2), Math.floor(z / 3) + 9);
-        return n > 0.82 ? concL : n < 0.18 ? concD : n2 > 0.75 ? joint : undefined;   // grain and stains (no large flat faces)
-      }, true);
-      vfill(m, x0 - 0.4, y0 - 0.4, h, x1 + 0.4, y1 + 0.4, h + 1, concL, M_ROUGH, (x, y) => x < x0 + 0.6 || x > x1 - 0.6 || y < y0 + 0.6 || y > y1 - 0.6);
-      vfill(m, x0 + 0.6, y0 + 0.6, h, x1 - 0.6, y1 - 0.6, h + 0.2, '#6d6a62', M_ROUGH);
-    };
-    // windows on the front (y = yf) between x0..x1, at storeys z, pilasters between them
-    const winsS = (x0, x1, yf, zs) => {
-      for (let x = x0; x + 2.2 <= x1; x += 3.4) {
-        vfill(m, x - 0.6, yf - 0.2, 2.6, x, yf + 0.5, zs[zs.length - 1] + 3.6, concL, M_ROUGH);   // pilaster
-        for (const z of zs) {
-          const on = hash3(Math.round(x * 3), Math.round(z), 11) > 0.7;
-          vfill(m, x + 0.4, yf - 0.4, z, x + 2.6, yf + 0.2, z + 3, on ? lit : glass, on ? M_GLOW : M_GLASS);
-          vfill(m, x + 1.42, yf - 0.4, z, x + 1.58, yf + 0.3, z + 3, iron, M_METAL);
-          vfill(m, x + 0.3, yf - 0.4, z - 0.3, x + 2.7, yf + 0.45, z, concL, M_ROUGH);   // sill
-        }
-      }
-    };
-    const winsE = (y0, y1, xf, zs) => {
-      for (let y = y0; y + 2.2 <= y1; y += 3.4) {
-        vfill(m, xf - 0.2, y - 0.6, 2.6, xf + 0.5, y, zs[zs.length - 1] + 3.6, concL, M_ROUGH);
-        for (const z of zs) {
-          const on = hash3(Math.round(y * 3), Math.round(z), 13) > 0.7;
-          vfill(m, xf - 0.4, y + 0.4, z, xf + 0.2, y + 2.6, z + 3, on ? lit : glass, on ? M_GLOW : M_GLASS);
-          vfill(m, xf - 0.4, y + 1.42, z, xf + 0.3, y + 1.58, z + 3, iron, M_METAL);
-          vfill(m, xf - 0.4, y + 0.3, z - 0.3, xf + 0.45, y + 2.7, z, concL, M_ROUGH);
-        }
-      }
-    };
     block(7, 4, 41, 14, 20);                     // the rear block, taller
     block(3, 13, 19, 41, 15);                    // west wing
     block(29, 13, 45, 41, 15);                   // east wing
