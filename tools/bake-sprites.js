@@ -50,6 +50,8 @@ const outDir = path.join(root, HDB ? 'sprites-hd' : 'sprites'), nrmDir = path.jo
   for (const set of sets) {
     const r = await p.evaluate(async ([set, HDB]) => {
       spriteSpend = -1e9;
+      // Free the previous sheet's pictures and models first: with the tread frames, keeping them all ran the page out of memory.
+      spriteCache2.clear(); spriteAny.clear(); modelCache.clear();
       const before = new Set(spriteCache2.keys());
       const keep = drawVar;
       drawVar = set.v || 0;
