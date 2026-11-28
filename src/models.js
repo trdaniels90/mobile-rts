@@ -25,6 +25,7 @@ function model(key, build) {
   let m = modelCache.get(key);
   if (!m) {
     m = build();
+    if (m && !m.ra2 && !key.endsWith('~flat') && /^[TJQFMRWVtqm]/.test(key) && /soviets/.test(key)) ra2SovietVehicle(m);   // RA2 khaki with red flank bands
     if (m && m.vd && !m.ra2 && !key.endsWith('~flat')) {
       if (!m.dressed && /^[TJQFMRWV]/.test(key)) dressHull(m);   // ground vehicles' hulls (hullSprite keys)
       if (!m.dressed && /^[tqm]/.test(key)) dressTurret(m);      // their turrets
@@ -227,7 +228,7 @@ function ra2Auto(m) {
     }
     if (k !== 1) col[i] = mul(c, k);
   }
-  vweather(m, big ? 4 : 2.2, 0.6);
+  vweather(m, big ? 4 : 2.2, m.ra2Sov ? 0.3 : 0.6);   // (RA2 vehicles: clean, little wear)
   return m;
 }
 const spriteCache2 = new Map();
@@ -392,6 +393,36 @@ const HEAVY_RED = { key: 'soviets', main: '#c9170d', light: '#f0604a', dark: '#8
 // turret pivot 0, 0 sitting at z 6; muzzles at x 14).
 const HT = { rub: '#1d1b18', link: '#2e2c28', linkH: '#4a463e', wheel: '#3d3c35', tyre: '#1a1917', hub: '#6a675d', gun: '#24211d', gunD: '#141210',
   steel: '#5d6264', steelL: '#868b8a', olive: '#4f5634', oliveD: '#3b4027', hatch: '#151110', glass: '#29404c', white: '#ece9df', tip: '#c01810' };
+// RA2's Soviet vehicle colours on any Soviet vehicle (branch claude/ra2-models; owner: "Do the rest"): the side's colours become
+// the matching khaki tones, and a band of red is laid along the flanks (the side faces between 35% and 75% of the height the
+// colour covered), as on the hand-made Heavy Tank and Mammoth. Every team colour of the Soviets (all three team variants) and
+// HEAVY_RED count. Hand-made models (m.ra2) are left alone.
+let SOV_TEAM = null;
+function ra2SovietVehicle(m) {
+  if (!SOV_TEAM) {
+    SOV_TEAM = new Map();
+    const f = FACTIONS.soviets, pals = [f.pal, f.alt, f.alt2, HEAVY_RED].filter(Boolean);
+    for (const p of pals) for (const k of ['main', 'light', 'dark', 'deep']) if (p[k]) SOV_TEAM.set(rgbInt(p[k]), { k, red: rgbInt(p.main) });
+  }
+  const W = m.w, H = m.h, Dd = m.d, col = m.col, D = m.vd || 1, was = new Uint8Array(col.length), redAt = new Int32Array(col.length);
+  let z0 = Dd, z1 = -1;
+  for (let i = 0; i < col.length; i++) {
+    const t = col[i] >= 0 && m.mat[i] !== M_GLOW && m.mat[i] !== M_GLASS ? SOV_TEAM.get(col[i]) : null;
+    if (!t) continue;
+    was[i] = 1; redAt[i] = t.red; col[i] = rgbInt(KHAKI[t.k]);
+    const z = Math.floor(i / (W * H)); if (z < z0) z0 = z; if (z > z1) z1 = z;
+  }
+  if (z1 < 0) return m;
+  const lo = z0 + (z1 - z0 + 1) * 0.35, hi = z0 + (z1 - z0 + 1) * 0.75;
+  const at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= Dd ? -1 : col[(z * H + y) * W + x]);
+  for (let z = Math.floor(lo); z < Math.ceil(hi) && z < Dd; z++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (z * H + y) * W + x;
+    if (!was[i] || z < lo || z >= hi) continue;
+    if (at(x, y - 1, z) < 0 || at(x, y + 1, z) < 0 || at(x - 1, y, z) < 0 || at(x + 1, y, z) < 0) col[i] = redAt[i];
+  }
+  m.surf = null; m.ra2Sov = true;
+  return m;
+}
 // Stretch a model up: every voxel at height z0 and above moves up by dz (world px), the layer at z0 extruded to fill the gap.
 // (The RA2 look's taller hulls without rebuilding them.)
 function vStretch(m, z0, dz) {

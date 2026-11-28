@@ -132,6 +132,11 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
   khaki turret with a sloped front, red flank panels, four-tube missile pods with red tips on both sides, a cupola with periscopes,
   twin long guns (fume extractors, slotted muzzle brakes), two red-tipped aerials. data.js mammoth `tz` 4 to 5.4 (the server must
   match). Same boxes.
+- **The rest of the Soviet vehicles (owner: "Do the rest"):** models.js `ra2SovietVehicle`, from `model()` for every Soviet vehicle
+  hull and turret (keys T J Q F M R W V t q m with 'soviets'; classic and HD): every Soviet team colour (all three team variants and
+  HEAVY_RED) turns to the matching `KHAKI` tone, and a band of red is laid on the side faces between 35% and 75% of the height the
+  colour covered. Hand-made models (`m.ra2`: Heavy Tank, Mammoth) are left alone. ra2Auto's weathering is 0.3 on these (was 0.6).
+  Tesla Tank, V2 Rocket Launcher, BTR, Mobile SAM, MCV, Ore Truck.
 - **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
 - **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.
 
