@@ -572,6 +572,97 @@ const TS_MODELS = {
     m.ra2 = true; m.dressed = true;
     return vweather(m, 2.5, 0.75, '#6a5d4a');
   },
+  // Soviet Tech Center (branch claude/ra2-models): the grand institute (models.js SOVIET.tech) with the monumental set's mark: a
+  // red pediment over the portico bearing a gold hammer and sickle, red bands on the two towers, beacons.
+  tech_soviets(pal) {
+    const m = SOVIET.tech(pal);
+    const K = sovKit(m, pal), { hammerSickle, red, redD, gold, goldD } = K;
+    vfill(m, 28, 64.5, 17, 44, 67.5, 24, red, M_METAL, (x, y, z) => z - 17 < 7 - Math.abs(x - 36) * 0.85);
+    vfill(m, 27.6, 64.2, 16.8, 44.4, 67.2, 17.4, goldD, M_METAL);
+    vpaint(m, 28, 67, 17, 44, 67.8, 24, (x, y, z) => (hammerSickle(x - 36, z - 19.6, 2.4) ? gold : undefined), true);
+    for (const x0 of [5, 51]) vpaint(m, x0 - 0.2, 7.8, 27, x0 + 16.2, 34.2, 29.2, (x, y, z, c, mt) => (mt === M_GLASS ? undefined : z < 27.6 ? redD : red), true);
+    for (const x of [13, 59]) { vfill(m, x - 0.4, 20, 35, x + 0.4, 21, 38, '#3a3f41', M_METAL); vfill(m, x - 0.4, 20, 38, x + 0.4, 21, 38.6, '#ff3a28', M_GLOW); }
+    m.ra2 = true; m.dressed = true;
+    return vweather(m, 3, 0.6, '#6a5d4a');
+  },
+  // Soviet Helicopter Base (branch claude/ra2-models): the four pads as before (models.js helipad, soviets: pads centred at 24 and
+  // 72), and in the middle a monumental control post: a concrete block with a glazed cab, a red hammer-and-sickle panel, a mast.
+  helipad_soviets(pal) {
+    const m = STRUCTURES_SHARED.helipad(pal, 'soviets');
+    const K = sovKit(m, pal), { block, hammerSickle, red, gold, goldD, iron } = K;
+    m.clear(40, 40, 1, 56, 56, 40);
+    block(40, 40, 56, 56, 12);
+    vfill(m, 41, 41, 12, 55, 55, 16, '#2a3a46', M_GLASS);
+    vpaint(m, 40.9, 40.9, 12, 55.1, 55.1, 16, (x, y, z) => (((x + y) % 2.4) < 0.3 || z > 15.5 ? '#3a3f41' : z > 14.4 ? '#6f93a6' : undefined), true);
+    vfill(m, 40, 40, 16, 56, 56, 17, K.concL, M_ROUGH);
+    vfill(m, 43, 56, 3, 53, 56.8, 10.5, red, M_METAL);
+    vpaint(m, 43, 56.4, 3, 53, 57, 10.5, (x, y, z) => (hammerSickle(x - 48, z - 6.8, 2.9) ? gold : undefined), true);
+    vcyl(m, 'z', 17, 26, 44, 44, 0.22, iron, M_METAL); vfill(m, 43.6, 43.6, 26, 44.4, 44.4, 26.5, '#ff3a28', M_GLOW);
+    m.ra2 = true; m.dressed = true;
+    return vweather(m, 2.5, 0.7, '#6a5d4a');
+  },
+  // Soviet Tesla Coil (our own design): a concrete plinth with red bands and a hammer-and-sickle plaque, insulated legs, and the coil
+  // tower: a steel column wound with copper rings, widening discs, a glowing sphere at the bolt's point (world.js: (12, 35) at 50).
+  tesla_soviets(pal) {
+    const m = new VModel(-2, -2, 26, 50, 58);
+    const K = sovKit(m, pal), { hammerSickle, red, redD, gold, conc, concD, concL, iron } = K;
+    tsPlinth(m, 0, 0, 24, 48, 1);
+    vfill(m, 3, 26, 1, 21, 44, 6, conc, M_ROUGH, (x, y, z) => Math.abs(x - 12) < 9 - (z - 1) * 0.4 && Math.abs(y - 35) < 9 - (z - 1) * 0.4);
+    vpaint(m, 2.5, 25.5, 1, 21.5, 44.5, 6, (x, y, z) => (z > 4 && z < 5 ? red : (z % 1.6) < 0.15 ? concD : undefined), true);
+    vfill(m, 9, 43.2, 1.6, 15, 43.8, 4.8, red, M_METAL);
+    vpaint(m, 9, 43.5, 1.6, 15, 44, 4.8, (x, y, z) => (hammerSickle(x - 12, z - 3.2, 1.4) ? gold : undefined), true);
+    for (const [dx, dy] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) {   // insulated legs to the column
+      for (let t = 0; t <= 1; t += 0.05) { const x = 12 + dx * (1 - t * 0.7), y = 35 + dy * (1 - t * 0.7), z = 6 + t * 12; vfill(m, x - 0.5, y - 0.5, z - 0.5, x + 0.5, y + 0.5, z + 0.5, iron, M_METAL); }
+      vcyl(m, 'z', 6, 8, 12 + dx, 35 + dy, 0.8, '#d8d2c2', M_MATTE);
+    }
+    vcyl(m, 'z', 6, 46, 12, 35, 1.6, '#4a4e52', M_METAL);
+    for (let z = 10; z < 44; z += 1.3) vcyl(m, 'z', z, z + 0.55, 12, 35, 2.4 + (z - 10) * 0.03, '#b8743e', M_METAL);   // copper windings
+    for (const [z, r] of [[18, 4.2], [30, 5], [42, 5.8]]) { vcyl(m, 'z', z, z + 0.7, 12, 35, r, '#8a9092', M_METAL); vcyl(m, 'z', z + 0.7, z + 1, 12, 35, r - 0.5, '#5a6062', M_METAL); }
+    vfill(m, 8.6, 31.6, 46.4, 15.4, 38.4, 53.6, '#bfe6ff', M_GLOW, (x, y, z) => (x - 12) ** 2 + (y - 35) ** 2 + (z - 50) ** 2 < 3.3 * 3.3);
+    vfill(m, 9.6, 32.6, 47.4, 14.4, 37.4, 52.6, '#f0fbff', M_GLOW, (x, y, z) => (x - 12) ** 2 + (y - 35) ** 2 + (z - 50) ** 2 < 2.2 * 2.2);
+    vfill(m, 3, 3, 1, 21, 22, 3, concD, M_ROUGH);                                                      // the power bunker in front of it
+    vfill(m, 5, 5, 3, 19, 20, 7, conc, M_ROUGH);
+    vpaint(m, 4.5, 4.5, 3, 19.5, 20.5, 7, (x, y, z) => (z > 5.5 && z < 6.5 ? red : undefined), true);
+    vfill(m, 8, 20, 3.5, 16, 20.5, 6, '#2a2826', M_MATTE);
+    m.ra2 = true; m.dressed = true;
+    return vweather(m, 3, 0.8, '#6a5d4a');
+  },
+  // Soviet Flame Tower (our own design): a stepped concrete tower with red bands up to the head's ring at (12, 13) and 25 (models.js
+  // HEADS ftur), fuel tanks and piping at its foot, a hazard band, a hammer-and-sickle plaque.
+  ftur_soviets(pal) {
+    const m = new VModel(-2, -2, 26, 26, 28);
+    const K = sovKit(m, pal), { hammerSickle, red, redD, gold, conc, concD, concL, iron } = K;
+    tsPlinth(m, 0, 0, 24, 24, 1);
+    vfill(m, 4, 5, 1, 20, 21, 25, conc, M_ROUGH, (x, y, z) => { const r = z < 10 ? 7.6 : z < 18 ? 6.4 : 5.6; return Math.abs(x - 12) < r && Math.abs(y - 13) < r; });
+    vpaint(m, 3.5, 4.5, 1, 20.5, 21.5, 25, (x, y, z) => ((z > 8 && z < 10) || (z > 16 && z < 18) ? red : z > 23 ? concL : (z % 2) < 0.15 ? concD : undefined), true);
+    vpaint(m, 3.5, 4.5, 1, 20.5, 21.5, 3, (x, y, z) => ((((x + y + z) % 1.2) < 0.6) ? TSC.hazard : TSC.black), true);
+    vfill(m, 9.6, 20.4, 11, 14.4, 21, 15.5, red, M_METAL);
+    vpaint(m, 9.6, 20.8, 11, 14.4, 21.3, 15.5, (x, y, z) => (hammerSickle(x - 12, z - 13.2, 1.8) ? gold : undefined), true);
+    for (const y of [3, 6]) { vcyl(m, 'x', 15, 22, y, 3, 1.6, '#7a6a3a', M_METAL); vcyl(m, 'x', 15, 15.4, y, 3, 1.7, '#4a4028', M_METAL); }
+    tsPipeZ(m, 18, 13, 2, 20, 0.6);
+    m.ra2 = true; m.dressed = true;
+    return vweather(m, 3, 0.8, '#6a5d4a');
+  },
+  // Soviet SAM Site (our own design): a sunken concrete revetment for the launcher at (24, 12), height 3 (models.js HEADS sam), its
+  // walls banded red, sandbags round the rim, a radar on a mast, a missile reload rack.
+  sam_soviets(pal) {
+    const m = new VModel(-2, -2, 50, 26, 20);
+    const K = sovKit(m, pal), { hammerSickle, red, gold, conc, concD, concL, iron } = K;
+    tsPlinth(m, 0, 0, 48, 24, 1);
+    vfill(m, 14, 2, 1, 34, 22, 4, conc, M_ROUGH, (x, y, z) => Math.hypot(x - 24, (y - 12) * 1) > 7.5);
+    vpaint(m, 13.5, 1.5, 1, 34.5, 22.5, 4, (x, y, z) => (z > 2.8 ? red : undefined), true);
+    vfill(m, 18, 6, 1, 30, 18, 3, concD, M_ROUGH, (x, y) => Math.hypot(x - 24, y - 12) < 7.5);
+    tsSandbags(m, 13, 1, 35, 23, 2, true);
+    vcyl(m, 'z', 1, 14, 6, 6, 0.4, iron, M_METAL);
+    vfill(m, 3, 5, 14, 9, 7, 17, '#7d8284', M_METAL, (x, y, z) => Math.abs(z - 15.5) > (Math.abs(x - 6) - 3) * -0.5);
+    vfill(m, 5.6, 5.6, 17, 6.4, 6.4, 17.5, '#ff3a28', M_GLOW);
+    for (let k = 0; k < 3; k++) { vcyl(m, 'x', 38, 46, 6 + k * 2.2, 2.2, 0.8, '#c8c4b8', M_METAL); vfill(m, 45.5, 5.4 + k * 2.2, 1.4, 46.6, 6.6 + k * 2.2, 3, red, M_METAL); }
+    vfill(m, 37, 4, 1, 47, 13, 1.4, iron, M_METAL);
+    vfill(m, 4, 16, 1, 10, 22, 5, conc, M_ROUGH); vfill(m, 5, 21.9, 2, 9, 22.4, 4.6, red, M_METAL);
+    vpaint(m, 5, 22.2, 2, 9, 22.6, 4.6, (x, y, z) => (hammerSickle(x - 7, z - 3.3, 1.2) ? gold : undefined), true);
+    m.ra2 = true; m.dressed = true;
+    return vweather(m, 2.5, 0.8, '#6a5d4a');
+  },
   // Allied Power Plant: a squat turbine hall with a battered base and a ribbed roof, two fan housings, a tall stack at
   // (38, 12) and a short one at (9, 10) (world.js smoke), and a fenced transformer yard with finned transformers.
   power_allies(pal) {

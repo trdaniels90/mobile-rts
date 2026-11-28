@@ -105,8 +105,14 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
   SPINNERS dome, banded lattice mast), `outpost_soviets` (command post ringed with sandbags, panel, mast, the flag pole at
   (38, 10)), `depot_soviets` (repair hall, the door to the pad at x 24-48 y 38-40 up to 15, red gantry crane, parts store, fuel
   tank, booth), `airfield_soviets` (apron and the four parking stands left open: world.js AIRFIELD_SPOTS; a control tower with a
-  glazed cab, panel and beacon, a ribbed concrete shelter with a red band and a gold star). Left as they were (already detailed,
-  plus the automatic pass): Tech Center (the grand institute), Helicopter Base, the defences (their bases; heads turn separately).
+  glazed cab, panel and beacon, a ribbed concrete shelter with a red band and a gold star).
+- **The rest of the Soviets (owner: "Do the rest of the Soviets"):** `tech_soviets` (models.js SOVIET.tech plus a red pediment with a
+  gold hammer and sickle over the portico, red bands on the towers, beacons), `helipad_soviets` (the four pads as before; a central
+  control post with a glazed cab, panel and mast), `tesla_soviets` (concrete plinth with red bands and a plaque, insulated legs, a
+  steel column wound with copper rings and three discs, the glowing sphere at the bolt's point: world.js (12, 35) at 50; a power
+  bunker in front), `ftur_soviets` (stepped concrete tower with red bands up to the head's ring: HEADS ftur (12, 13) at 25, a hazard
+  band, plaque, fuel tanks, pipe), `sam_soviets` (sunken revetment round the launcher at HEADS sam (24, 12) at 3, red-banded walls,
+  sandbags, a radar mast, a reload rack, a small bunker). Every Soviet structure is now redesigned.
 - **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
 - **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.
 
