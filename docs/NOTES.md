@@ -3955,6 +3955,27 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   4 px a game px, the iPhone at zoom 3.5 shows 10.5 (2.6x interpolated; linear 64%, nearest 134% = stair steps); (4) **phone
   normal zoom**: the canvas is capped at 2 px a CSS px and Safari stretches it to 3 (37% kept, PC 1x at the same size 85%).
   Day lighting costs little (64% -> 68% with lookoff=light and gl=flatlight).
+- **HD baseline and clarity (owner, 2026-11-29: "HD graphics should become the standard and only player-facing asset
+  quality mode"; RA2 build only, not published).** art.js HD always on (PC and phones, HD ground on phones too; rh-hd and
+  rh-hd-ground no longer read, so an old "off" cannot turn it off; ?hd=0 / ?hdground=0 legacy, developers only); the two
+  Options switches removed. gl.js: the light pass writes a sprite mask (pictures with normal maps: units, structures) into
+  the lit frame's alpha (the overs drawn with alpha masked off); present (R.vf) filters by it: zoomed in, sharp bilinear on
+  sprites (flat frame px, one screen px blend), the rest smooth; zoomed out, a box over each screen px's footprint
+  everywhere plus an unsharp (R.vfs 0.5, held within the neighbours' range: no halos) on sprites only. Terrain and HUD are
+  not sharpened. ?vf=linear (HD as before) / nearest to compare. Developer studies, all off by default: ?mdpr=3 (a phone at
+  its native 3x; zoom steps unchanged), ?frs=auto (frame at 2 px a game px while the screen shows 2 or fewer, else
+  HD.FK), ?nightspr=<share> and ?nightmul=1 (night), ?hdk=8 (frame at 8 for 8x masters later; rhveh.js caps frames at the
+  masters' R). GLR.targets() and the performance overlay: frame size, render-target MB, screen x, filter.
+- **Validation (fidelity.js, 2026-11-29; browser emulation with WebGL on the CPU: fps compare columns only, not devices).**
+  "Kept" = fine contrast inside the tank against the masters at the same screen size. Normal zoom, iPhone 2x: legacy 28%,
+  HD linear 37%, hybrid 42%, hybrid + frs=auto 43%; iPhone native 3x: 82-85% (the 2x cap is the limit at normal zoom).
+  PC 1x normal: legacy 55%, linear 85%, hybrid 82% (box filter trades a little aliasing); PC 2x normal: linear 72%, hybrid
+  87%. Max zoom: iPhone 2x legacy 66% (blocks), linear 64%, hybrid 97%; PC 2x linear 77%, hybrid 120% (crisper than the
+  Lanczos reference). Midnight, iPhone normal: legacy 12%, linear 15%, hybrid 18%; max 42%; nightspr=0.6 24%, nightmul with
+  0.75 22% (little gain: the night's colour wash over the whole frame, not the units' own shading, takes the detail).
+  Cost: the fixed 4x frame at an iPhone's normal zoom is 1568 x 1872 (48 MB of render targets, 3 fps in emulation, against
+  5.7 MB and 25 fps legacy); frs=auto makes it 784 x 936 (the screen's size: 14 MB, 9 fps) for the same detail (43%).
+  Saved "off" settings: HD and HD ground stay on.
 - **Build-menu picture:** `rh_vehicle.py cameo` (the whole tank at makeCameo's view, -0.55, at R 12, and its team mask),
   packed as cameo.webp / cameo_mask.webp; rhveh.js wraps cameoURL: makeCameo's backdrop at 4 x 64 x 48, the tank at 92 %
   of the width, the Allies' blue and a teammate's two colours made at loading; a sidebar already up gets it in place.

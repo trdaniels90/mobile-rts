@@ -21,7 +21,8 @@ const CONFIGS = process.env.CONFIGS ? JSON.parse(process.env.CONFIGS) : [
   ['iphone-legacy-norm', 'iphone', 'hd=0', 'norm', '', {}], ['iphone-legacy-max', 'iphone', 'hd=0', 3.5, '', {}],
   ['iphone-linear-norm', 'iphone', 'vf=linear', 'norm', '', {}], ['iphone-linear-max', 'iphone', 'vf=linear', 3.5, '', {}],
   ['iphone-hybrid-norm', 'iphone', '', 'norm', '', {}],
-  ['iphone-oldsettings-norm', 'iphone', '', 'norm', '', { 'rh-hd': '', 'rh-hd-ground': '0' }],   // (saved "off" settings: must not turn HD off) ['iphone-hybrid-max', 'iphone', '', 3.5, '', {}],
+  ['iphone-oldsettings-norm', 'iphone', '', 'norm', '', { 'rh-hd': '', 'rh-hd-ground': '0' }],   // (saved "off" settings: must not turn HD off)
+  ['iphone-hybrid-max', 'iphone', '', 3.5, '', {}],
   ['iphone3x-linear-norm', 'iphone', 'mdpr=3&vf=linear', 'norm', '', {}], ['iphone3x-linear-max', 'iphone', 'mdpr=3&vf=linear', 3.5, '', {}],
   ['iphone3x-hybrid-norm', 'iphone', 'mdpr=3', 'norm', '', {}], ['iphone3x-hybrid-max', 'iphone', 'mdpr=3', 3.5, '', {}],
   ['pc1-legacy-norm', 'pc1', 'hd=0', 'norm', '', {}],
