@@ -13,7 +13,7 @@ k = (box[2] - box[0]) / (bb[2] - bb[0])
 rs = Image.NEAREST if resample == 'nearest' else Image.LANCZOS
 size = (round(tank.width * k), round(tank.height * k))
 t2 = tank.resize(size, rs); s2 = sh.resize(size, rs)
-shadow = Image.new('RGBA', size, (0, 0, 0, 0)); shadow.putalpha(s2.getchannel('A').point(lambda v: int(v * 0.5)))
+shadow = Image.new('RGBA', size, (0, 0, 0, 0)); shadow.putalpha(s2.getchannel('A').point(lambda v: int(v * 0.8)))
 ox, oy = round(box[0] - bb[0] * k), round(box[1] + ((box[3] - box[1]) - (bb[3] - bb[1]) * k) / 2 - bb[1] * k)
 layer = Image.new('RGBA', (W, H)); layer.paste(shadow, (ox, oy), shadow); g2 = Image.alpha_composite(grass, layer)
 layer = Image.new('RGBA', (W, H)); layer.paste(t2, (ox, oy), t2); g2 = Image.alpha_composite(g2, layer)

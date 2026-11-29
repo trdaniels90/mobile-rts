@@ -3743,3 +3743,16 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
     sharpen, colour and contrast.
   - *Preview:* `tools/blender/preview/styles.py` (concept beside each look on the concept's grass: high-res, the game sprite's
     pixels enlarged, gameplay sizes). Concept view at R 12, 96 samples: about 1.5 min a look; game res under 30 s.
+- **Revision 4 (owner, 2026-11-29: a hybrid, 65% C and 35% B, from C; refine, do not redesign; not approved):** look
+  `R4` (now the default `MT_STYLE`): C's contrast, saturation and cobalt; edge highlights 0.33 (C 0.55 less the asked 25 to
+  30%, blended); seams darkened only on edges turned well away from the key (no outline round every plate); armour
+  darker (0.40/0.41/0.46), metallic 0.68, roughness 0.34, and a broad gradient across the armour (`grad`: world space, brighter
+  toward the key light's side and the top); tracks darker (0.13/0.12/0.105) with small bright grousers. Geometry: barrel 50
+  long, radius 2.05 (was 40, 2.7), slimmer brake; the protruding blocks by the gun replaced by a cobalt octagonal armoured
+  collar set into the turret nose; seven road wheels radius 6.9 at 12.4 apart (nearly touching, as the concept; the end
+  wheels carry the track, no separate sprocket or idler), thick tyre, bright rim, dark dished ring, bright hub; track links
+  close together, no side connectors (the zipper look); antenna mast 0.72 thick on a block, drum and collar base, a bigger
+  knob; roof: a lower, longer raised block with an inset lid, an oval hatch with a handle, a two-step dome.
+  Shadow layer: cast shadow at 0.6 plus a compact contact shadow (a sun straight down, the barrel left out, spread half a
+  game px and nudged toward the cast side, softened) at full strength; alpha is darkness, preview tools draw it at 0.8.
+  `styles.py` draws every model at one scale (the first look sets it), so sizes compare truly.

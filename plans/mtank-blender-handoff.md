@@ -10,7 +10,9 @@ Read first: CLAUDE.md, then docs/NOTES.md sections "Red Alert 2 style vehicles a
 - `tools/blender/mtank.py` = revision 2 of the model (sculpted plates, blue fenders and turret panels, raised headlights,
   taller compact turret with raised centre block, big wheels, thick track links, emblem on a rectangular blue plate,
   procedural brushed silver with grain/edge wear/AO, 2x supersample + unsharp mask). Previews: tools/blender/preview/.
-- **Revision 3 (2026-11-29)** shown to the owner: three looks (A metallic miniature, B classic pre-rendered, C high-contrast
+- **Revision 4 (2026-11-29)** shown to the owner (look R4, 65% C / 35% B, refinements in NOTES). **Waiting for the owner's
+  verdict on the comparison angle**; when approved, render the 8 preview directions (preview mode, sheet8.py, scene.js).
+- Revision 3 (2026-11-29) shown to the owner: three looks (A metallic miniature, B classic pre-rendered, C high-contrast
   hand-finished, `MT_STYLE`) at the concept's view (hull 1.78, turret 1.92: measured, see NOTES), comparison made with
   `tools/blender/preview/styles.py`. **Waiting for the owner to pick a look**; then render the 8 preview directions in that
   look (preview mode, sheet8.py, scene.js). Still no full sheets, no integration, no other vehicles.
