@@ -22,6 +22,8 @@ const outDir = path.join(root, HDB ? 'sprites-hd' : 'sprites'), nrmDir = path.jo
   await p.goto('file://' + path.resolve(root) + '/index.html'); await p.waitForTimeout(800);
   const colours = await p.evaluate(() => JSON.stringify([FACTIONS, BURNT]));
   const hh = crypto.createHash('sha1').update(fs.readFileSync(path.join(root, 'src/models.js'))).update(fs.readFileSync(path.join(root, 'src/voxel.js'))).update(colours);
+  // Imported vehicle models (src/voxmodels.js, drawn through src/vxl.js) are baked like the rest once there are any.
+  if (await p.evaluate(() => typeof VOX_IMPORTS !== 'undefined' && Object.keys(VOX_IMPORTS).length > 0)) hh.update(fs.readFileSync(path.join(root, 'src/voxmodels.js'))).update(fs.readFileSync(path.join(root, 'src/vxl.js')));
   if (HDB) {
     hh.update(fs.readFileSync(path.join(root, 'src/lookstructs.js'))).update(fs.readFileSync(path.join(root, 'tools/hd-vox.js'))).update(`hd${HD_D}x${HD_K}`);
     hh.update(await p.evaluate(() => (GLR.nrmPic ? GLR.nrmPic.toString() : '') + softShadow.toString()));

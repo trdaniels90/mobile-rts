@@ -2343,6 +2343,16 @@ function draw() {
     b.textContent = 'Colours: ' + (ra2 ? 'Red Alert 2 (test)' : 'Tiberian Sun');
     $('styleStatus').textContent = ra2 ? 'Bright, saturated midday light in the spirit of Red Alert 2. A test, still being tuned.' : 'Muted colours, a low sun and drifting cloud shadows.';
   }
+  // Vehicles (vxl.js VOX_STYLE): the classic voxel sprites or the Red Alert 2 style test (RA2 lighting, no outline, guns
+  // apart from their turrets). Changes at once; RA2 pictures are made as they are first drawn.
+  $('voxBtn').addEventListener('click', () => { setVoxStyle(VOX_STYLE === 'ra2' ? 'classic' : 'ra2'); syncMenuChoices(); });
+  function syncVox() {
+    const b = $('voxBtn'), ra2 = VOX_STYLE === 'ra2';
+    b.setAttribute('aria-pressed', String(ra2));
+    b.textContent = 'Vehicles: ' + (ra2 ? 'Red Alert 2 voxels (test)' : 'classic');
+    $('voxStatus').textContent = ra2 ? 'Voxel shading in the spirit of Red Alert 2: one high light, flat facets, no outline, guns that recoil apart from the turret. A test.'
+      : 'The usual pre-rendered vehicles.';
+  }
   function syncHd() {
     const g = $('hdGroundBtn');
     g.hidden = $('hdGroundStatus').hidden = !HD.pref;
@@ -2386,7 +2396,7 @@ function draw() {
     for (const b of ui.menu.querySelectorAll('[data-audio]')) b.setAttribute('aria-pressed', String(!!Sound.settings[b.dataset.audio]));
     $('trackName').textContent = '· ' + Sound.music.name;
     $('audioStatus').textContent = 'Sound: ' + Sound.status();
-    syncFps(); syncHd(); syncStyle();
+    syncFps(); syncHd(); syncStyle(); syncVox();
     for (const b of setupEl.querySelectorAll('[data-faction]')) b.setAttribute('aria-pressed', String(b.dataset.faction === faction));
     for (const b of setupEl.querySelectorAll('[data-diff]')) b.setAttribute('aria-pressed', String(b.dataset.diff === diffKey));
     ui.menu.dataset.faction = faction;

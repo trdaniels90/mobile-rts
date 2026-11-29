@@ -2197,7 +2197,7 @@ function warmSprites(budgetMs, cx, cy) {
         for (let i = 0; i < FACINGS; i++) {
           const a = i * Math.PI * 2 / FACINGS;
           for (const l of looks) warmJobs.push({ v, run: () => hullSprite({ def, faction: f, face: a, ...l }, palFor(f)) });
-          warmJobs.push({ v, run: () => turretSprite({ def, faction: f, tface: a }, palFor(f)) });
+          warmJobs.push({ v, run: () => { turretSprite({ def, faction: f, tface: a }, palFor(f)); if (typeof barrelSprite === 'function') barrelSprite({ def, faction: f, tface: a }, palFor(f)); } });
           if (wreck) warmJobs.push({ v, run: () => { hullSprite({ def, face: a, tface: a, load: 0 }, BURNT); turretSprite({ def, tface: a }, BURNT); } });
         }
       }
@@ -2482,9 +2482,16 @@ function drawUnitBody(g, u, t) {
   const hullAt = blit(g, hullSprite(u, pal), u.x, u.y, ship && u.def.sub && !u.exposed ? false : undefined);
   const ts = turretSprite(u, pal);
   if (ts) {
-    const z = turretZ(u.def) * VK, off = u.def.draw === 'jeep' ? -3 : u.def.draw === 'apc' ? 0 : ship ? u.def.size.fwd || 0 : -1;
-    const [lx, ly] = liftPt(u.x, u.y, z), tx = lx + Math.cos(u.face) * off - Math.cos(u.tface) * kick, ty = ly + Math.sin(u.face) * off - Math.sin(u.tface) * kick * 0.6;
+    // A gun drawn apart from its turret (vxl.js barrelSprite: RA2 vehicles, imported models) recoils along itself while
+    // the turret barely moves; it is drawn before the turret when it points away from the camera, after it otherwise.
+    const bs = typeof barrelSprite === 'function' ? barrelSprite(u, pal) : null, tk = bs ? kick * 0.3 : kick, bk = kick * 1.3;
+    let off = u.def.draw === 'jeep' ? -3 : u.def.draw === 'apc' ? 0 : ship ? u.def.size.fwd || 0 : -1;
+    if (typeof turretOffset === 'function') off = turretOffset(u, off);
+    const z = turretZ(u.def) * VK, [lx, ly] = liftPt(u.x, u.y, z), tx = lx + Math.cos(u.face) * off - Math.cos(u.tface) * tk, ty = ly + Math.sin(u.face) * off - Math.sin(u.tface) * tk * 0.6;
+    const bx = tx - Math.cos(u.tface) * (bk - tk), by = ty - Math.sin(u.tface) * (bk - tk) * 0.6, front = bs && toView(Math.cos(u.tface), Math.sin(u.tface))[1] > 0;
+    if (bs && !front) blit(g, bs, bx, by, false, hullAt);
     blit(g, ts, tx, ty, false, hullAt);   // (a whole-pixel offset from the hull: the turret stays put on it as the tank moves)
+    if (front) blit(g, bs, bx, by, false, hullAt);
     if (u.fireT > 0) {
       const len = u.def.size.tur ? u.def.size.tur + u.def.size.barrel : 8;
       const side = u.def.weapon && u.def.weapon.stagger && u.barrel ? u.barrel * 1.6 : 0;   // a staggered twin gun: at the barrel that fired

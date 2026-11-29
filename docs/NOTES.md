@@ -3558,3 +3558,38 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
 - Tested headless (computer against computer): a Normal 1 v 1 for 22 minutes (one side landed up to 12 units at once and destroyed 6
   structures; the other lost its Transports to the first side's warships), and a Hard 2 v 2 (all four built yards and Transports by
   minute 9; two had landed 12 and 9 units).
+
+## Red Alert 2 style vehicles and imported voxel models (2026-11-29, not released, looks only, both modes; a test setting, off by default)
+
+- **Asked (owner, 2026-11-29):** vehicles drawn in RA2's voxel style, with VXL/HVA support or an equivalent: hull, turret
+  and barrel turning apart, fixed iso camera, RA2-like low-resolution light, faction colours, directional shadows, no thick
+  outline, custom models, fast enough for hundreds of units. The game already drew vehicles from voxel models pre-rendered
+  per facing (32) with a separate turret, so this builds on that rather than a real-time 3D renderer: the pictures are
+  made once per model, facing and colour and then are only drawn, so hundreds of units cost the same as now.
+- **Setting:** Settings > Graphics, "Vehicles: classic / Red Alert 2 voxels (test)" (vxl.js `VOX_STYLE`, `setVoxStyle`,
+  localStorage `rh-vox`; `?vox=ra2` / `?vox=classic` in the address wins). Changes at once.
+- **RA2 look (`renderVoxRA2`):** renderVox's projection and painter's order (same picture size, so gl.js `nrmPic` gives
+  the matching normal map), lit by `RA2_LIGHT` (higher, from the upper left) with ambient 0.56 + diffuse 0.62, normals
+  snapped to `RA2_NORMALS` (244) directions spread over a sphere (original, not RA2's table), light in `RA2_BANDS` (14)
+  steps, colours on 6 bits a channel, ambient occlusion halved, one sample per pixel (hard edges, no part-see-through
+  pixels) and no darkened rim. The hull's cast shadow includes its turret at the pivot (`turretShadowOf`), turned with the
+  hull; it falls along the scene's sun (voxel.js `SHADOW_DX/DY`) like everything else's.
+- **Guns apart (`splitTurret`, `barrelSprite`):** a tank turret's gun is its thin front part (each slice across at most
+  30% of the fullest). RA2 style only, tanks with `barrel` 6 or more, not the Tesla Tank or Mobile SAM (Heavy Tank: its
+  short twin guns are not thin enough and stay on). art.js `drawUnitBody` draws the gun before the turret when it points
+  away from the camera, after it otherwise; on firing the turret moves 0.3 of the usual kick and the gun 1.3. Wrecks and
+  thrown turrets keep their guns on (`BURNT`). `barrelPitch(u)` (`u.bpitch`, or an import's `pitch`) raises the gun in 5
+  degree steps (`pitchModel`).
+- **Imported models:** `voxels/<name>/model.json` + VXL/HVA/PAL or MagicaVoxel `.vox` -> `node tools/import-voxels.js
+  <repo>` -> `src/voxmodels.js` (`VOX_IMPORTS`, by unit type; `--check` says if it is stale). Drawn in both styles; the
+  remap range (16-31 by default) takes the side's colours (`remapColour`), so team colours work. `fit` scales to the
+  unit's `size.len`. `tools/export-vxl.js <repo> <type> <folder>` writes any of the game's vehicles as VXL (team-coloured
+  voxels found by building the model in two palettes), a starting point for modders. File layout: `tools/voxel-formats.js`;
+  how-to: `voxels/README.md`. VXL normals are not read (worked out from the shape) and are written as 0.
+- **Not touching models.js / voxel.js:** vxl.js wraps their globals (`renderVox`, `facingSprite`, `hullSprite`,
+  `turretSprite`, `turretZ`) so the baked sheets' hash is unchanged. RA2 pictures are under keys starting `%` and are not
+  baked: they are rendered while playing within the sprite budget, and art.js's warm-up makes a battle's types (and guns)
+  in the background. Every vehicle at 32 facings: about 0.3 ms a picture headless, the same as classic. If it becomes the
+  default, bake a `%` set (a `--ra2` pass in bake-sprites.js) so phones do not render them. Once `VOX_IMPORTS` has
+  entries, bake-sprites.js hashes voxmodels.js and vxl.js too (imports are baked with the classic sheets).
+- **Test:** `node tools/sim/vxl-test.js <repo> [sheet.png]`.
