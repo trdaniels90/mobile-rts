@@ -129,13 +129,13 @@ function blit(g, s, x, y, shadow, on) {
     const m = g.getTransform(), X = m.a * x + m.c * y + m.e, Y = m.b * x + m.d * y + m.f;
     const R = frameRound, px = on ? on[0] + R(X - on[2]) : R(X), py = on ? on[1] + R(Y - on[3]) : R(Y);
     g.upright = false; g.setTransform(1, 0, 0, 1, 0, 0);
-    if (shadow !== false && s.sh) { g.globalAlpha = 0.45; g.drawImage(s.sh, px + R(s.sox), py + R(s.soy)); g.globalAlpha = 1; }
+    if (shadow !== false && s.sh) { g.globalAlpha = s.sh._a || 0.45; g.drawImage(s.sh, px + R(s.sox), py + R(s.soy)); g.globalAlpha = 1; }   // (_a: a shadow whose alpha is its darkness, rhveh.js)
     g.drawImage(s.img, px + R(s.ox), py + R(s.oy));
     g.setTransform(m); g.upright = true;
     return [px, py, X, Y];
   }
   if (shadow !== false && s.sh) {
-    g.globalAlpha = 0.45;
+    g.globalAlpha = s.sh._a || 0.45;
     g.drawImage(s.sh, Math.round(x + s.sox), Math.round(y + s.soy));
     g.globalAlpha = 1;
   }
@@ -2480,23 +2480,32 @@ function drawUnitBody(g, u, t) {
     if (u.moving) shipWake(g, u, t);
     if (u.def.sub && !u.exposed) g.globalAlpha = a0 * 0.4;   // submerged: your own side sees its outline under the water (the enemy nothing)
   }
-  const hullAt = blit(g, hullSprite(u, pal), u.x, u.y, ship && u.def.sub && !u.exposed ? false : undefined);
   const ts = turretSprite(u, pal);
+  // A gun drawn apart from its turret (vxl.js barrelSprite: RA2 vehicles, imported models; rhveh.js: pre-rendered vehicles)
+  // recoils along itself while the turret barely moves; it is drawn before the turret when it points away from the camera,
+  // after it otherwise. A pre-rendered gun brings its own ground shadow (gsh), drawn first, under the hull.
+  const bs = ts && typeof barrelSprite === 'function' ? barrelSprite(u, pal) : null, tk = bs ? kick * 0.3 : kick, bk = kick * 1.3;
+  let tx = 0, ty = 0, bx = 0, by = 0, front = false;
   if (ts) {
-    // A gun drawn apart from its turret (vxl.js barrelSprite: RA2 vehicles, imported models) recoils along itself while
-    // the turret barely moves; it is drawn before the turret when it points away from the camera, after it otherwise.
-    const bs = typeof barrelSprite === 'function' ? barrelSprite(u, pal) : null, tk = bs ? kick * 0.3 : kick, bk = kick * 1.3;
     let off = u.def.draw === 'jeep' ? -3 : u.def.draw === 'apc' ? 0 : ship ? u.def.size.fwd || 0 : -1;
     if (typeof turretOffset === 'function') off = turretOffset(u, off);
-    const z = turretZ(u.def) * VK, [lx, ly] = liftPt(u.x, u.y, z), tx = lx + Math.cos(u.face) * off - Math.cos(u.tface) * tk, ty = ly + Math.sin(u.face) * off - Math.sin(u.tface) * tk * 0.6;
-    const bx = tx - Math.cos(u.tface) * (bk - tk), by = ty - Math.sin(u.tface) * (bk - tk) * 0.6, front = bs && toView(Math.cos(u.tface), Math.sin(u.tface))[1] > 0;
+    const z = turretZ(u.def) * VK, [lx, ly] = liftPt(u.x, u.y, z);
+    tx = lx + Math.cos(u.face) * off - Math.cos(u.tface) * tk; ty = ly + Math.sin(u.face) * off - Math.sin(u.tface) * tk * 0.6;
+    bx = tx - Math.cos(u.tface) * (bk - tk); by = ty - Math.sin(u.tface) * (bk - tk) * 0.6; front = bs && toView(Math.cos(u.tface), Math.sin(u.tface))[1] > 0;
+    if (bs && bs.gsh) blit(g, { img: bs.gsh, ox: bs.gsox, oy: bs.gsoy, sh: null }, tx, ty, false);   // (the gun's shadow: where the turret stands, not kicked back)
+  }
+  const hullAt = blit(g, hullSprite(u, pal), u.x, u.y, ship && u.def.sub && !u.exposed ? false : undefined);
+  if (ts) {
     if (bs && !front) blit(g, bs, bx, by, false, hullAt);
     blit(g, ts, tx, ty, false, hullAt);   // (a whole-pixel offset from the hull: the turret stays put on it as the tank moves)
     if (front) blit(g, bs, bx, by, false, hullAt);
     if (u.fireT > 0) {
-      const len = u.def.size.tur ? u.def.size.tur + u.def.size.barrel : 8;
+      const mz = typeof vehMuzzle === 'function' ? vehMuzzle(u) : null;   // (rhveh.js: a pre-rendered gun's real end)
+      const len = mz ? mz.len : u.def.size.tur ? u.def.size.tur + u.def.size.barrel : 8;
       const side = u.def.weapon && u.def.weapon.stagger && u.barrel ? u.barrel * 1.6 : 0;   // a staggered twin gun: at the barrel that fired
-      flash(g, tx + Math.cos(u.tface) * len + Math.sin(u.tface) * side, ty + Math.sin(u.tface) * len - Math.cos(u.tface) * side - 1.5, u.def.draw === 'jeep' || u.def.draw === 'apc' ? 1 : 2);
+      const fx = tx + Math.cos(u.tface) * len + Math.sin(u.tface) * side, fy = ty + Math.sin(u.tface) * len - Math.cos(u.tface) * side;
+      if (mz) { const [mx, my] = liftPt(fx, fy, mz.lift * VK); flash(g, mx, my, 2); }   // (lifted to the gun's height above the turret's centre)
+      else flash(g, fx, fy - 1.5, u.def.draw === 'jeep' || u.def.draw === 'apc' ? 1 : 2);
     }
   }
   g.globalAlpha = a0;

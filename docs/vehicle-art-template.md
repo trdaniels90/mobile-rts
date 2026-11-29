@@ -1,7 +1,9 @@
-# Red Horizon vehicle art template
+# Red Horizon vehicle art standard
 
-The look the owner approved for offline-rendered vehicles (Allied Medium Tank, revision 7, 2026-11-29): premium,
-hand-finished, pre-rendered RTS sprites. Code: `tools/blender/rh_vehicle.py` (look `R7`). The Medium Tank
+**The official standard for every pre-rendered Red Horizon vehicle** (owner, 2026-11-29: "Save Revision 7's materials,
+lighting, rendering and finishing pipeline as the official reusable Red Horizon vehicle art standard"). Geometry, materials
+and style of the Allied Medium Tank are locked at revision 7; new vehicles follow this document and change nothing in the
+fixed settings below. Premium, hand-finished, pre-rendered RTS sprites. Code: `tools/blender/rh_vehicle.py` (look `R7`). The Medium Tank
 (`tools/blender/mtank.py`) is the worked example. History and measurements: "Offline 3D vehicles: Blender pilot" in
 `docs/NOTES.md`.
 
@@ -17,6 +19,28 @@ hand-finished, pre-rendered RTS sprites. Code: `tools/blender/rh_vehicle.py` (lo
    `... --hi` (3x, close-ups); the preview tools in `tools/blender/preview/` (README there). Check the canvas with
    `canvas_check.py`.
 5. Keep the game's footprint and scale from `data.js`; never change the camera.
+6. After the owner approves the look: production (below), then list the type in `RHVeh`'s `TYPES` (src/rhveh.js), add its
+   sheets to `ART` in `sw.js`, and test it in play (`ingame.js`) and against the voxel renderer (`bench.js`).
+
+## Production (32 facings, layered, into the game)
+
+1. Render the layers: `/tmp/bvenv/bin/python -I tools/blender/<vehicle>.py <layers> production` (`RH.run(..., prod=dict(n=32,
+   zc=<data.js size.tz>, team_index=2, glow_index=6, emblem_team=...))`). For each facing (game radians i·2π/32, as voxel.js
+   `facingIndex`): `hull/` (the turret and gun present but unseen: their shadows and occlusion on the deck stay), `turret/`
+   and `barrel/` (each alone, the rest unseen but casting; centred zc game px above the turret's pivot, where art.js puts
+   a turret), `hull_sh/` (the hull's ground shadow with the turret's and the contact shadow), `barrel_sh/` (the gun's own,
+   at ST `gunshadow` 0.3), `<layer>_mask/` (team colour: white where it shows, the emblem's background included) and
+   `<layer>_nrm/` (the lighting map in gl.js's normal-map encoding: red, green = the surface's direction in view space,
+   blue = height × 3 + 1.5 in game px, 1 on lamps). About 50 s a facing at 96 samples on this container's CPU.
+2. Pack: `python3 tools/blender/pack.py <layers> <repo> <type> --muzzle <len> <lift> --turret-off <px>` →
+   `vehicles/<type>/`: color.webp, mask.webp, normal.webp (one layout), shadow.webp (alpha = darkness), manifest.json (frames
+   [x, y, w, h, ox, oy]; turret off and zc; muzzle len and lift in game px from the turret's pivot and the pictures' centre;
+   the sheets' hash). Frames are trimmed on a one-game-px grid about their pivot: whole-px offsets, no jitter.
+3. Verify: `verify_layers.py <layers> <repo> <type> <8-direction preview> <sheet.png>` (clipping, pivots, the layers put
+   together as the game does against whole-tank renders, the muzzle against the gun's tip).
+4. In the game (src/rhveh.js): frames are cut from the 4x masters at the frame's pixels per game px (2 with HD graphics,
+   else 1), smoothly; other sides' colours go in through the mask (the royal blue's light and dark mapped onto the side's
+   ramp); wrecks are charred from the same pictures; the voxel renderer draws anything not loaded (or `?veh=voxel`).
 
 ## Fixed settings (do not change per vehicle)
 

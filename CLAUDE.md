@@ -47,7 +47,7 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
    rebake; see "WebGL renderer" in `docs/NOTES.md`).
 3. Build the single file: `python3 scripts/build-single-file.py <out.html>`. Load it in headless
    Playwright and start a game to check it runs without errors.
-4. **Owner's build:** publish `<out.html>` (and, when they changed, the files in `sprites/` as `sprites/<name>`, in `sprites-hd/` and `normals-hd/` the same way and in `grounds/` as `grounds/<path>` (not the `.etc` files: the artifact cannot serve that type, so there a phone compresses the ground itself), and in `cliffs/` and `cliffs-hd/` as `cliffs/<path>` and `cliffs-hd/<path>`, and in `normals/` as `normals/<name>`) to the artifact URL above with the Artifact tool
+4. **Owner's build:** publish `<out.html>` (and, when they changed, the files in `sprites/` as `sprites/<name>`, in `sprites-hd/` and `normals-hd/` the same way and in `grounds/` as `grounds/<path>` (not the `.etc` files: the artifact cannot serve that type, so there a phone compresses the ground itself), and in `cliffs/` and `cliffs-hd/` as `cliffs/<path>` and `cliffs-hd/<path>`, and in `normals/` as `normals/<name>`, and the pre-rendered vehicles' sheets in `vehicles/` as `vehicles/<type>/<name>`) to the artifact URL above with the Artifact tool
    (artifact slug `d3b16e49-e1b0-4114-9609-965e7c8a302b`; `get_artifact` for the base version).
    `publish_files` only reads files inside the repo folder, so build to `.build/index.html`, publish,
    then `rm -rf .build` (it is not gitignored, and the Stop hook complains about untracked files).
@@ -65,6 +65,14 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
    "Windows app" below.
 7. **New scripts:** add any new script to `index.html` and to `FILES` in `sw.js`, the offline
    cache. Installed copies notice the new version and offer a restart.
+
+## Pre-rendered vehicles (owner, 2026-11-29)
+
+- **Art standard:** every pre-rendered vehicle follows `docs/vehicle-art-template.md` (Revision 7 of the Allied Medium Tank,
+  locked: no cosmetic redesigns). Blender scripts in `tools/blender/`; the game draws them with `src/rhveh.js` and keeps the
+  voxel renderer as the fallback (`?veh=voxel`).
+- **Converted so far: the Medium Tank only.** Do not convert other vehicles until the owner says the Medium Tank has passed
+  gameplay and performance validation.
 
 ## Rain and water (owner's rules, 2026-11-24)
 
