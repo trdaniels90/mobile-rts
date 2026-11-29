@@ -32,7 +32,7 @@ function setVoxStyle(s) { VOX_STYLE = s === 'ra2' ? 'ra2' : 'classic'; try { loc
 const RA2_NORMALS = 244, RA2_BANDS = 14;
 const RA2_LIGHT = (() => { const v = [-0.5, 0.38, 0.78], l = Math.hypot(...v); return v.map((x) => x / l); })();   // (view space: x right, y toward the camera, z up)
 const RA2_HALF = (() => { const e = VIEW.elev, v = [RA2_LIGHT[0], RA2_LIGHT[1] + Math.cos(e), RA2_LIGHT[2] + Math.sin(e)], l = Math.hypot(...v); return v.map((x) => x / l); })();
-const RA2_AMB = 0.56, RA2_DIF = 0.62;
+const RA2_AMB = 0.5, RA2_DIF = 0.6;
 // The fixed set of directions a voxel's normal is snapped to: spread evenly over the sphere (a Fibonacci spiral).
 const RA2_NSET = (() => {
   const a = new Float32Array(RA2_NORMALS * 3), g = Math.PI * (3 - Math.sqrt(5));
@@ -98,7 +98,7 @@ function renderVoxRA2(m, angle, opts) {
     else {
       const dif = Math.max(0, nxr * L[0] + nyr * L[1] + nzr * L[2]), nh = Math.max(0, nxr * Hh[0] + nyr * Hh[1] + nzr * Hh[2]);
       lum = (RA2_AMB + RA2_DIF * dif) * s.ao[i];
-      if (mt === M_METAL) spec = Math.pow(nh, 10) * 0.32;
+      if (mt === M_METAL) spec = Math.pow(nh, 28) * 0.3;   // (tight: it catches bevels and edges turned to the light, not every flat top)
       else if (mt === M_GLASS) { spec = Math.pow(nh, 20) * 0.8; lum *= 0.85; }
       else if (mt === M_MATTE) spec = Math.pow(nh, 6) * 0.05;
       else if (mt === M_ROUGH) lum *= 0.9 + hash3(s.xs[i], s.ys[i], z) * 0.2;
@@ -211,11 +211,24 @@ function remapColour(pal, t) {
   const ch = (sh) => Math.round(((A >> sh) & 255) * (1 - f) + ((B >> sh) & 255) * f);
   return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 }
-// How much an import is scaled: to the unit's length (fit), or its own scale.
+// remapBy 'colour' (model.json): a team-coloured voxel takes the step of the side's ramp as bright as the colour it was
+// painted in, so the artist's own light and dark panels stay light and dark (instead of RA2's rule: by its index alone).
+const lumOf = (c) => ((c >> 16) & 255) * 0.299 + ((c >> 8) & 255) * 0.587 + (c & 255) * 0.114;
+const rampCache = new Map();
+function remapByLum(pal, c) {
+  let r = rampCache.get(pal);
+  if (!r) { r = []; for (let i = 0; i <= 32; i++) { const q = remapColour(pal, i / 32); r.push([lumOf(q), q]); } rampCache.set(pal, r); }
+  const L = lumOf(c); let best = r[0];
+  for (const e of r) if (Math.abs(e[0] - L) < Math.abs(best[0] - L)) best = e;
+  return best[1];
+}
+// How much an import is scaled: to the unit's length (fit), or its own scale. The model keeps every voxel of its files
+// and is rendered at this scale (renderVox opts.scale, fit: offsets in world pixels), as the soldiers are (INF_SCALE):
+// fine detail survives being drawn smaller instead of being merged away voxel by voxel.
 const importK = (imp, d) => (imp.fit && d && d.size && d.size.len && imp.len ? d.size.len / imp.len : imp.scale || 1);
 // part2: another part put in the same model (a wreck's turret with its gun).
 function importModel(imp, part, pal, d, part2) {
-  const secs = part2 ? [imp[part], imp[part2]] : [imp[part]], k = importK(imp, d);
+  const secs = part2 ? [imp[part], imp[part2]] : [imp[part]], k = 1;
   const [r0, r1] = imp.remap || [-1, -1], glow = new Set(imp.glow || []);
   const kf = (a) => Math.floor(a * k + 1e-6), kc = (a) => Math.max(kf(a) + 1, Math.floor((a + 1) * k + 1e-6));
   const X0 = Math.min(...secs.map((c) => c.x0)), Y0 = Math.min(...secs.map((c) => c.y0));
@@ -223,7 +236,7 @@ function importModel(imp, part, pal, d, part2) {
   const m = new VModel(kf(X0), kf(Y0), kc(X1), kc(Y1), kc(D));
   for (const sec of secs) for (let i = 0, v = b64(sec.v); i + 3 < v.length; i += 4) {
     const x = sec.x0 + v[i], y = sec.y0 + v[i + 1], z = v[i + 2], ci = v[i + 3];
-    const team = ci >= r0 && ci <= r1, col = team ? remapColour(pal, r1 > r0 ? (ci - r0) / (r1 - r0) : 0.4) : imp.pal[ci] | 0;
+    const team = ci >= r0 && ci <= r1, col = !team ? imp.pal[ci] | 0 : imp.remapBy === 'colour' ? remapByLum(pal, imp.pal[ci] | 0) : remapColour(pal, r1 > r0 ? (ci - r0) / (r1 - r0) : 0.4);
     m.box(kf(x), kf(y), kf(z), kc(x), kc(y), kc(z), col, glow.has(ci) ? M_GLOW : imp.matte ? M_MATTE : M_METAL);
   }
   return m;
@@ -239,6 +252,9 @@ function importPivot(imp, pal, d, m) {
   return importBarrelPivot.get(k);
 }
 
+// The render options of an import's pictures (shadow false: turrets and guns, whose shadow is in the hull's).
+function importOpts(imp, d, shadow) { const k = importK(imp, d), o = k === 1 ? {} : { scale: k, fit: true }; if (shadow === false) o.shadow = false; return o; }
+
 // ---- The wrapped drawing functions -------------------------------------------------------------------------------
 // The model a unit's turret is drawn from, its forward offset on the hull and its height (as art.js places it): for the
 // hull's shadow. null: no turret.
@@ -252,6 +268,7 @@ function turretShadowOf(u, pal) {
   else if (d.draw === 'apc') m = model('q' + d.type + pal.key + 0, () => (d.type === 'btr' ? btrTurret(pal, 0) : apcTurret(pal, 0)));
   else if (d.draw === 'ship' && d.size.tur) m = model('n' + d.type + pal.key, () => shipTurret(pal, d.type));
   if (!m) return null;
+  if (imp) return { q: ra2Model(m), dx: imp.turretX || 0, dz: imp.turretZ || 0 };   // (in the import's own voxels, as its hull is)
   return { q: ra2Model(m), dx: turretOffset(u, d.draw === 'jeep' ? -3 : d.draw === 'apc' ? 0 : d.draw === 'ship' ? d.size.fwd || 0 : -1), dz: turretZ(d) || 0 };
 }
 // art.js: how far forward of the unit's middle its turret turns (off: the usual one for its kind).
@@ -287,7 +304,7 @@ if (typeof hullSprite === 'function') {
   hullSprite = function (u, pal) {
     const d = u.def, imp = voxImport(d);
     if (!imp && !vehRA2(d)) return orig(u, pal);
-    return voxPass(d, () => turretShadowOf(u, pal), () => (imp ? facingSprite('X' + d.type + pal.key, () => importModel(imp, 'hull', pal, d), u.face) : orig(u, pal)));
+    return voxPass(d, () => turretShadowOf(u, pal), () => (imp ? facingSprite('X' + d.type + pal.key, () => importModel(imp, 'hull', pal, d), u.face, FACINGS, importOpts(imp, d)) : orig(u, pal)));
   };
 }
 if (typeof turretSprite === 'function') {
@@ -298,8 +315,8 @@ if (typeof turretSprite === 'function') {
     return voxPass(d, null, () => {
       if (imp) {
         if (!imp.turret || u.tface === undefined) return null;
-        if (pal === BURNT && imp.barrel) return facingSprite('x' + d.type + pal.key + '+b', () => importModel(imp, 'turret', pal, d, 'barrel'), u.tface, FACINGS, { shadow: false });   // (a wreck: its gun on)
-        return facingSprite('x' + d.type + pal.key, () => importModel(imp, 'turret', pal, d), u.tface, FACINGS, { shadow: false });
+        if (pal === BURNT && imp.barrel) return facingSprite('x' + d.type + pal.key + '+b', () => importModel(imp, 'turret', pal, d, 'barrel'), u.tface, FACINGS, importOpts(imp, d, false));   // (a wreck: its gun on)
+        return facingSprite('x' + d.type + pal.key, () => importModel(imp, 'turret', pal, d), u.tface, FACINGS, importOpts(imp, d, false));
       }
       const sp = pal !== BURNT && turretSplit(d, pal);   // (wrecks and blown-off turrets keep their guns on)
       return sp ? facingSprite('t' + d.type + pal.key + '~nb', () => sp.body, u.tface, FACINGS, { shadow: false }) : orig(u, pal);
@@ -328,7 +345,7 @@ function barrelSprite(u, pal) {
     if (!sp) return null;
     key = 't' + d.type + pal.key + '~b'; base = () => sp.barrel; pivot = () => sp.pivot;
   }
-  const st = Math.max(0, Math.min(12, Math.round(barrelPitch(u) / PITCH_STEP)));
-  return voxPass(d, null, () => (st ? facingSprite(key + '^' + st, () => pitchModel(base(), st * PITCH_STEP, pivot()), u.tface, FACINGS, { shadow: false })
-    : facingSprite(key, base, u.tface, FACINGS, { shadow: false })));
+  const st = Math.max(0, Math.min(12, Math.round(barrelPitch(u) / PITCH_STEP))), o = imp ? importOpts(imp, d, false) : { shadow: false };
+  return voxPass(d, null, () => (st ? facingSprite(key + '^' + st, () => pitchModel(base(), st * PITCH_STEP, pivot()), u.tface, FACINGS, o)
+    : facingSprite(key, base, u.tface, FACINGS, o)));
 }

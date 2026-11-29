@@ -3593,3 +3593,19 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   default, bake a `%` set (a `--ra2` pass in bake-sprites.js) so phones do not render them. Once `VOX_IMPORTS` has
   entries, bake-sprites.js hashes voxmodels.js and vxl.js too (imports are baked with the classic sheets).
 - **Test:** `node tools/sim/vxl-test.js <repo> [sheet.png]`.
+- **Allied Medium Tank V2 (owner's package, 2026-11-29, `voxels/mtank/`):** three MagicaVoxel files (hull 40x24x12, turret
+  22x16x14, barrel 23x5x5), the package README (pivots) and `approved_concept.png`, the owner's master reference. Replaces the
+  Medium Tank's look only (stats unchanged), in both vehicle styles. Placed by `pivots` (hull 19,12,11; turret 10,8,0; barrel
+  on the turret at 20,8,4; barrel's own 0,2,2): the turret turns 1 voxel behind the hull's middle, 11 up. `fit`: 24 px long
+  (scale 0.63, the old tank's footprint). `remapBy: "colour"`: its team panels are painted at indices 18-19, which RA2's
+  rule makes our lightest step; by brightness they take the side's main colour, as in the concept.
+- **Imports rendered at their scale (`importOpts`):** the model keeps every voxel and is rendered with renderVox `scale` and
+  `fit` (as soldiers are), so detail is not merged away voxel by voxel. The hull's turret shadow is in the import's voxels.
+- **RA2 light retuned for the tank (after comparing with the concept):** ambient 0.5, diffuse 0.6, metal highlight
+  pow 28 x 0.3 (was 0.56, 0.62, pow 10 x 0.32), so flat tops are mid grey and highlights catch bevels, not every top.
+- **Scale against the concept:** the concept is drawn about 4x the game's size (its tank ~110 px long, ours 24 at
+  zoom 1), so its wheels, grilles, emblem and antenna cannot show at gameplay zoom; HD graphics (2 px a game pixel) helps.
+  Differences left for the owner to decide: the turret's straight sides (the concept's slope), dark road wheels (dark grey
+  on darker grey), no emblem in the files.
+- **Before a release:** rebake (`bake-sprites.js`, then `--hd`, then `bake-normals.js`): the sheets' hash now includes
+  voxmodels.js and vxl.js, so `--check` reports them stale until then; meanwhile the new tank is rendered in play.

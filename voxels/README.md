@@ -39,8 +39,10 @@ The normals stored in a VXL are not used: the game works them out from the shape
 | `hva` | `{ "hull": "x.hva", ... }` if the HVA files have other names |
 | `palette` | A `.pal` file (768 bytes) |
 | `remap` | `[first, last]` palette indices drawn in the side's colours, brightest first |
+| `remapBy` | `"colour"`: each team-coloured voxel takes the step of the side's colours as bright as the colour it was painted in (default: by its index alone, as in RA2) |
+| `pivots` | For `.vox` parts, which do not record where they sit on each other: `{ "hull": [x, y, z], "turret": [..], "turretGun": [..], "barrel": [..] }`, each in its own file's voxel coordinates: where the turret turns on the hull, the turret's own turning point, where the barrel attaches on the turret, and the barrel's own attachment point |
 | `glow`, `matte` | Palette indices that glow; `true` to make everything matte instead of metal |
-| `fit`, `scale` | `fit` (the default) scales the model to the unit's length in `data.js`; `"fit": false` uses `scale` |
+| `fit`, `scale` | `fit` (the default) scales the model to the unit's length in `data.js`; `"fit": false` uses `scale`. Every voxel is kept: the model is rendered at that scale, not resampled |
 | `rotate`, `flipY` | Turn the model (90, 180, 270 degrees) so it faces +x |
 | `turretX`, `turretZ` | The turret's pivot ahead of the middle, and its height (default: where the turret sits in the files) |
 | `pitch` | The barrel raised, in degrees (artillery) |

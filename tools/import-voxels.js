@@ -9,6 +9,8 @@
 //     "hva": { "hull": "htank.hva" },           per part, optional (else <file>.hva next to it, if there is one)
 //     "palette": "unit.pal",                    optional (else the VXL's own, or for .vox its RGBA chunk)
 //     "remap": [16, 31],                        palette indices that take the side's colours (default 16-31 for VXL)
+//     "remapBy": "colour",                      their shade from the painted colour's brightness (default: from the index, as RA2)
+//     "pivots": { "hull": [x, y, z], "turret": [..], "turretGun": [..], "barrel": [..] }   .vox parts' attachment points
 //     "glow": [], "matte": false,               palette indices that glow; everything matte instead of metal
 //     "fit": true, "scale": 1,                  fit: scaled to the unit's length in data.js; else scale
 //     "rotate": 0, "flipY": false,              turn the model (degrees about the vertical) so its front is +x
@@ -23,15 +25,17 @@ if (!root) { console.log('usage: node tools/import-voxels.js <repo> [--check]');
 const dir = opt('--dir') || path.join(root, 'voxels'), out = opt('--out') || path.join(root, 'src/voxmodels.js');
 
 // One part's voxels as [x, y, z, colour] in the model's frame, with the palette it came with.
-function loadPart(base, file, hvaFile, cfg) {
+// raw: a .vox part left in its file's own coordinates (placed by model.json "pivots").
+function loadPart(base, file, hvaFile, cfg, raw) {
   const [name, sub] = file.split('#'), p = path.join(base, name), buf = fs.readFileSync(p), vox = [];
-  let palette = null, unit = 1;
+  let palette = null, unit = 1, centre = [0, 0];
   if (/\.vox$/i.test(name)) {
     const v = F.readVOX(buf), mdl = v.models[sub ? +sub : 0];
     if (!mdl) throw new Error(`${file}: no model ${sub || 0}`);
     palette = v.palette;
-    const [sx, sy] = mdl.size;
-    for (const [x, y, z, c] of mdl.voxels) vox.push([x - Math.floor(sx / 2), y - Math.floor(sy / 2), z, c]);   // (MagicaVoxel models are centred)
+    const [sx, sy] = mdl.size, cx = raw ? 0 : Math.floor(sx / 2), cy = raw ? 0 : Math.floor(sy / 2);
+    for (const [x, y, z, c] of mdl.voxels) vox.push([x - cx, y - cy, z, c]);   // (MagicaVoxel models are centred)
+    centre = [Math.floor(sx / 2), Math.floor(sy / 2)];
   } else {
     const v = F.readVXL(buf);
     if (v.palette.some((c) => c[0] || c[1] || c[2])) palette = v.palette.map((c) => c.map((x) => (x << 2) | (x >> 4)));
@@ -56,7 +60,7 @@ function loadPart(base, file, hvaFile, cfg) {
     if (cfg.flipY) v[1] = -v[1] - 1;
     for (let r = 0; r < turn / 90; r++) { const x = v[0]; v[0] = -v[1] - 1; v[1] = x; }
   }
-  return { vox, palette, vxl: !/\.vox$/i.test(name) };
+  return { vox, palette, vxl: !/\.vox$/i.test(name), centre };
 }
 // A part as stored: its corner, size and voxels relative to the corner, base64 (x, y, z, colour bytes).
 function pack(vox) {
@@ -72,14 +76,27 @@ function pack(vox) {
   return { x0, y0, w, h, d, v: Buffer.from(bytes).toString('base64') };
 }
 function importOne(name) {
-  const base = path.join(dir, name), cfg = JSON.parse(fs.readFileSync(path.join(base, 'model.json'), 'utf8'));
+  const base = path.join(dir, name);
+  let cfg = JSON.parse(fs.readFileSync(path.join(base, 'model.json'), 'utf8'));
   if (!cfg.unit || !cfg.hull) throw new Error(`voxels/${name}/model.json needs "unit" and "hull"`);
-  const parts = {};
-  for (const k of ['hull', 'turret', 'barrel']) if (cfg[k]) parts[k] = loadPart(base, cfg[k], cfg.hva && cfg.hva[k], cfg);
+  const parts = {}, P = cfg.pivots;
+  if (P && (cfg.rotate || cfg.flipY)) throw new Error(`voxels/${name}: "pivots" are in the files' own coordinates; turn the files instead of using rotate / flipY`);
+  for (const k of ['hull', 'turret', 'barrel']) if (cfg[k]) parts[k] = loadPart(base, cfg[k], cfg.hva && cfg.hva[k], cfg, !!P && k !== 'hull');
+  // "pivots" (.vox parts, which do not record where they sit on each other), each in its own file's voxel coordinates:
+  // hull: where the turret turns on the hull; turret: the turret's own turning point; turretGun: where the barrel
+  // attaches on the turret; barrel: the barrel's own attachment point. The turret must turn on the hull's centre line.
+  if (P && parts.turret) {
+    const H = [P.hull[0] - parts.hull.centre[0], P.hull[1] - parts.hull.centre[1], P.hull[2]], T = P.turret;
+    if (H[1] !== 0) throw new Error(`voxels/${name}: the turret pivot is ${H[1]} off the hull's centre line`);
+    for (const v of parts.turret.vox) for (let a = 0; a < 3; a++) v[a] += H[a] - T[a];
+    if (parts.barrel) { const A = P.turretGun, B = P.barrel; for (const v of parts.barrel.vox) for (let a = 0; a < 3; a++) v[a] += H[a] + A[a] - T[a] - B[a]; }
+    cfg = Object.assign({}, cfg, { turretX: H[0] });
+  }
   let palette = cfg.palette ? F.readPAL(fs.readFileSync(path.join(base, cfg.palette))) : (parts.hull.palette || F.defaultPalette());
   const hull = parts.hull.vox, zh = Math.min(...hull.map((v) => v[2]));
   for (const v of hull) v[2] -= zh;
   const e = { src: path.basename(dir) + '/' + name, fit: cfg.fit !== false, scale: cfg.scale || 1, remap: cfg.remap || (parts.hull.vxl ? [16, 31] : null), glow: cfg.glow || [], matte: !!cfg.matte, pitch: cfg.pitch || 0 };
+  if (cfg.remapBy === 'colour') e.remapBy = 'colour';
   e.hull = pack(hull);
   e.len = e.hull.w;
   if (parts.turret) {

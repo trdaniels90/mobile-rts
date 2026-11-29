@@ -1,0 +1,10 @@
+{
+  "unit": "mtank",
+  "hull": "tank_hull.vox",
+  "turret": "tank_turret.vox",
+  "barrel": "tank_barrel.vox",
+  "remap": [16, 31],
+  "remapBy": "colour",
+  "fit": true,
+  "pivots": { "hull": [19, 12, 11], "turret": [10, 8, 0], "turretGun": [20, 8, 4], "barrel": [0, 2, 2] }
+}
