@@ -3669,3 +3669,31 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   0), where the overlap only did harm. On slopes the mismatch is up to 5.9 view px (mean 0.15).
 - **Fix:** look.js `hillLaps` gives each edge of a chunk HILL_LAP only where the neighbour's plane does not meet this one's
   (more than 0.05 px apart); ui.js draws the fog with those per-edge overlaps. Fog softness, warp and visibility unchanged.
+
+## Offline 3D vehicles: Blender pilot, the Allied Medium Tank (2026-11-29, preview stage, awaiting the owner's approval)
+
+- **Asked (owner):** Option B: original polygon models rendered offline in Blender into 32-facing sprites with separate
+  hull, turret and barrel layers, shadows, team-colour masks and lighting maps; the voxel renderer stays as the fallback.
+  The Medium Tank is the pilot and sets the standard; nothing integrated until the owner approves its look.
+- **Tool:** `tools/blender/mtank.py` (needs `pip install bpy pillow`: Blender 5.3 as a Python module, Cycles on the CPU;
+  install it in a scratch venv, not in the repo). Builds the tank from code: convex-hull armour (skirts, shoulder chamfers,
+  nose, two-stage glacis), raised skirt and deck plates with seams between, slatted grilles, headlights, exhausts, a
+  continuous track of links with grousers, seven road wheels (tyre, metal rim, dish, hub) a side plus sprocket and idler,
+  royal-blue corner armour, the winged-star roundel (an image made in the script), an angular turret (base, wall and roof
+  rings) with blue cheek and corner plates, mantlet and blue gun collar, cupola with vision blocks, loader's hatch,
+  periscope, roof grille, rear-right antenna; a round barrel with fume extractor, blue band and ported muzzle brake.
+  Bevel modifier (2 segments) on every part; smooth cylinders, flat armour.
+- **Camera and size:** the game's projection exactly (orthographic, 45 degree turn, 33.4 degrees up); 1 Blender unit = 1
+  game px; the design (96 x 56 design units, the voxel model's grid) under a root scaled 0.25: 24 game px long, the unit's
+  footprint. Facing a = rotation -a about z. Picture centre = the unit's ground position. R = 4 px a game px (HD detail).
+- **Look:** a high key sun from the upper left (view space -0.5, 0.3, 0.81, strength 5.5), a dim sky gradient (0.22) for
+  the metal to reflect, AgX tone mapping (Standard clipped the plates facing the light to white), filter width 1.0
+  (crisp). Materials: silver armour (metallic 0.7, roughness 0.54), dark gunmetal recesses, royal blue (the team-colour
+  mask), rubber, track, white emblem, lamps, glass, half-metal rims. Cast shadow: a separate layer from a shadow catcher,
+  lit by the scene's sun (voxel.js LIGHT) at half length, like the game's other shadows.
+- **Preview harness (scratch, not in the game):** 8 whole-tank renders drawn as the Medium Tank in a real battle by
+  wrapping hullSprite in the page. 8 previews + shadows: ~20 s at R 4, ~2 min at 3x (R 12) on this container's CPU.
+- **Next, after approval:** separate hull / turret / barrel layers for all 32 facings (turret and barrel about their
+  pivots, the barrel at a few pitch steps, recoil by offset), a team-colour mask layer and normal maps for gl.js, packed
+  into a sheet the game loads like sprites-hd (vehicle sprites kept apart from the voxel ones, voxel fallback when absent),
+  depth order of the barrel by facing (as now), then measure memory, load time and frame time with 100, 250 and 500 tanks.
