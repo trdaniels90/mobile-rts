@@ -92,6 +92,9 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
   // from all online matches. Keep it to single player skirmishes only"): every online battle (co-op and PvP, phones and the
   // server) is made with pvp set.
   G.weather = pvp ? null : rollWeather(mapId, seed);
+  // No storms online either (world.js stormLevel; owner, 2026-11-29: a storm's dark sky hid the other side's army in a PvP
+  // battle on Twin Lakes). Plain data, so a saved online battle keeps it.
+  G.clearSky = !!pvp;
 
   if (empty) { G.explore = true; for (const t of G.teams) t.isAI = false; }
   else for (const team of G.teams) {
@@ -7172,6 +7175,7 @@ let stormPlan = null;
 function stormLevel(t) {
   if (!G) return 0;
   if (MAPS[validMap(G.mapId)].lightning === false) return 0;   // (Heron Fen: a soft rain, no storms)
+  if (G.clearSky) return 0;   // (online battles: no storms, as no rain or snow; newWorld)
   if (!stormPlan || stormPlan.seed !== G.seed) {
     const h = Math.imul((G.seed | 0) ^ 0x2f6b1d3a, 0x9e3779b1), r = rng(h ^ (h >>> 15));
     stormPlan = { seed: G.seed, r, list: [], end: 0 };

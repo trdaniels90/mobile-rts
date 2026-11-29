@@ -4,6 +4,11 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.11.29', date: '29 November 2026', title: 'No storms online', groups: [
+    ['Fixed', [
+      'Online battles (co-op and against other players) no longer have storms. A storm\'s dark sky could make the other side\'s units and buildings almost impossible to see. Skirmishes against the computer keep their storms.',
+    ]],
+  ] },
   { v: '2026.11.28.1', date: '28 November 2026', title: 'Clear skies online', groups: [
     ['Changed', [
       'Online battles (co-op and against other players) no longer have rain, snow or lightning. Skirmishes against the computer keep their weather.',
