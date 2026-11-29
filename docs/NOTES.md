@@ -4233,3 +4233,39 @@ rendering to be worked toward the target picture. No new artwork.
   - Dirt away from tracks (the plateau ramps) is 45% as strong (`offTrack`).
 - **Gold** (art.js mapFieldSprite, maps with their own fields): each cell's crystals drawn 1.2x about the cell's middle,
   with a second set (another tile of the field) shifted under them. The ore in the cell is unchanged: looks only.
+
+## Terrain structure pass (branch claude/ra2-models, 2026-11-29, not released, looks only, both modes)
+
+The owner asked for structural changes on top of the tune, not more colour: cliff geometry, roads, shorelines and grass
+detail. The trees are kept as they are (V2, no V3).
+
+- **Switch:** TERRAIN_TUNE's structural values. `?struct=0` leaves them out (and `?tune=0` leaves out both passes).
+- **Cliffs** (look.js):
+  - **The flat band on top was not the rim.** cliffLookFor's crag cells include plateau-top cells beside the rim, and filling
+    the rim solid gave them full-height flat tops. That band, with a cell grid, was what read as a "dark green upper rim".
+    On the plateau's top, `cliffHeight` now gives no rock.
+  - `cliffSolid`, an escarpment: within a plateau's rim (`mesaDist` < r + 0.15) the rock is solid. It stands at the
+    plateau's level at the inner edge and falls as e^2.4 across the rim to the foot, never below the ground. There are no
+    grass gaps between columns and no flat shelf.
+  - `cliffFacets`: the face is cut along its length into blocks about 15 px wide (uneven) and up into 2-3 tiers. Each
+    block is set in or out (depth +-1.7), leans (tilt +-1.2) and takes its own light (0.74-1.24). Its stretch of the face
+    band is its own, and the streaks are pulled 30% toward a warm orange-tan.
+  - `cliffRim`: the lip is bare sunlit stone with some grass, and any top showing is the plateau's grass tone.
+  - `cragFringe`: renderVox's anti-aliased edge left part-transparent pixels black, a dark line wherever two crags
+    overlap. Those pixels now take their opaque neighbours' colour. Added to the crag bake's hash.
+  - `mesaShade`: no crag shadow on ground within 10 units of the rock's height. They had shaded the plateau top crag by
+    crag, the overlaps doubling into a grid.
+  - Collision, heights and pathfinding are unchanged: only the crag pictures and the shadows changed.
+- **Rim rocks** (`rimRocks`, art.js groundPainter): rock piles on 22% of rim cells, on the high side. Rock piles were
+  already raised with the ground (ui.js onHill), so no new elevation code was needed.
+- **Roads** (`roadPale`, art.js groundPixels):
+  - same half width (16);
+  - the whole track one pale worn band (the palest earths, sun-bleached), its edge ragged by noise, grass tufts creeping
+    in, ruts only 16% darker;
+  - paintRuts' lines are not drawn.
+- **Shorelines** (`shoreGravel`):
+  - the bank is one continuous embankment of grey-brown stones and gravel (two layers of stoneOn), darker toward the
+    water, its edge ragged into the grass;
+  - rock piles on 78% of bank cells (was 50%), big ones rarer and at most 0.65, 2-4 small stones (0.1-0.22) each.
+- **Grass** (`grassDetail`, gl.js): a third layer of the tile (turned, at 97 px) against the repeat, and small zero-mean
+  tufts, clumps and sunlit blades. The average is kept: (110, 120, 40) measured, as before.

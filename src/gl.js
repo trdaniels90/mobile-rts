@@ -80,7 +80,8 @@ uniform sampler2D uWa, uWb; uniform float uWater, uWm, uWet, uRain, uTime, uSnow
 uniform highp sampler2DArray uDet; uniform float uDetK, uDetSnow; uniform sampler2D uGrassT, uDirtT, uRockyT, uCellT, uDryT, uGRockT, uSandT, uWaterT; uniform float uGrassK, uTimeG;
 float vno(vec2 p);
 const float GRASS_GAIN = ${TERRAIN_TUNE.grassGain.toFixed(3)};   // (the grass texture's brightness, apart from the colour grade: art.js TERRAIN_TUNE)
-const float GRASS_VAR = ${TERRAIN_TUNE.grassVar.toFixed(3)};   // (slow, irregular light and yellower drifts in it, never brown)
+const float GRASS_VAR = ${TERRAIN_TUNE.grassVar.toFixed(3)};
+const float GRASS_DETAIL = ${TERRAIN_TUNE.grassDetail.toFixed(3)};   // (structural pass: small tufts and patches, and a third layer against the repeat)   // (slow, irregular light and yellower drifts in it, never brown)
 // Photo detail (textures/ground-detail.webp, CC0 photos from Poly Haven, each layer's colour averaging mid grey): the
 // painted ground multiplied by the photo of what it looks like it is (grass, earth, sand, snow, picked by its colour),
 // at two scales turned against each other so the repeat does not show.
@@ -117,6 +118,11 @@ vec3 detail(vec3 c, vec2 w) {
     vec3 dry = texture(uDryT, w / 64.0 + 0.17).rgb, gro = texture(uGRockT, w / 70.0 + 0.41).rgb;
     t = mix(t, dry, smoothstep(0.6, 0.82, mv) * 0.6);   // (V2: dry patches fewer and fainter: less brown)
     t = mix(t, gro, smoothstep(0.74, 0.86, vno(w / 260.0 + 3.7) * 0.7 + vno(w / 90.0 + 1.9) * 0.3));
+    if (GRASS_DETAIL > 0.0) {   // (a third, turned layer of the tile breaks its 60 px repeat; small, zero-mean tufts, darker clumps and sunlit blades)
+      t = mix(t, texture(uGrassT, mat2(-0.47, 0.88, -0.88, -0.47) * w / 97.0 + 0.53).rgb, 0.22 * GRASS_DETAIL);
+      float tf = vno(w / 7.0 + 1.7), cl = vno(w / 19.0 + 4.2);
+      t *= 1.0 + ((tf - 0.5) * 0.16 + (smoothstep(0.62, 0.8, cl) - 0.18) * -0.18 + (smoothstep(0.7, 0.85, vno(w / 4.0)) - 0.15) * 0.12) * GRASS_DETAIL;
+    }
     t *= GRASS_GAIN;   // (the grass's own brightness, apart from the grade)
     t *= 1.0 + (vno(w / 170.0) - 0.5) * GRASS_VAR * 2.0 + (vno(w / 47.0 + 5.1) - 0.5) * GRASS_VAR;
     t = mix(t, t * vec3(1.06, 1.04, 0.84), smoothstep(0.55, 0.85, vno(w / 230.0 + 2.3)) * GRASS_VAR * 3.0);
