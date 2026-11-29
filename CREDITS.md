@@ -118,3 +118,5 @@ The cliff faces (`src/cliffpic.js`) are painted with the rock band cut from a cl
 From the owner's ChatGPT pictures (2026-11-29) also: the bridge (`pics/bridge.webp`), the ore and gem fields
 (`pics/ore.webp`, `pics/gems.webp`, cut into cells by `tools/pics/cut-field.py`), and the ground textures
 `textures/grass-pic.webp` (replaced), `drygrass-pic`, `grassrock-pic`, `dirt-pic` (replaced), `sand-pic` and `water-pic`.
+The painted civilian buildings (`pics/civilian.webp`) are cut from two sheets the owner made with ChatGPT (2026-11-29). One
+picture on the first sheet showed a real restaurant chain's logo and was left out.

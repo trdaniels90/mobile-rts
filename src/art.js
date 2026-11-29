@@ -2909,7 +2909,7 @@ function drawHouse(g, h) {
   drawVar = 0;
   const type = houseStructure(h.type), stage = dmgStage(h), s = structureSprite(type, 'allies');
   if (stage >= 2) pieceSet(type, 'allies', undefined, false, 2);   // (made ahead: drawFall; a house falls from stage 2)
-  const fort = h.n ? fortSprite(type, stage) : null;   // held: sandbags and wire (models.js fortifyModel)
+  const fort = h.n && !(s && s.pic) ? fortSprite(type, stage) : null;   // held: sandbags and wire (models.js fortifyModel; not on a painted building)
   blit(g, fort || (stage ? damagedSprite(type, 'allies', stage) : s), h.cx * CELL, h.cy * CELL);
   if (type.startsWith('hv:fountain') && stage < 2) fountainWater(g, h);
   // Held by a side: its flag on the roof, and for your own side's houses (and allies') a pip per soldier inside.

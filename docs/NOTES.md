@@ -3891,3 +3891,25 @@ The owner made a ChatGPT sheet of three ground textures: grass, rutted dirt and 
   - Bug fixed: the loader had been inside the once-a-map block, so the textures never uploaded.
 - **Texture units:** 16 are now in use in the ground shader (0-15), which is the WebGL2 minimum (iPhones have 16).
   There is no room for more; the next texture needs an atlas or a texture array.
+
+## Painted civilian buildings (branch claude/ra2-models, 2026-11-29, not released, looks only)
+
+The owner made two ChatGPT sheets: a 4 x 3 town sheet and 4 x 2 office towers. The town sheet's McDonald's picture was
+left out (a real brand), which leaves 19 pictures.
+
+- **The strip:** `pics/civilian.webp`. Each picture was cut from its grid cell: the town sheet by texture, against a
+  blurred background; the towers by colour distance from the grass. The towers' cast shadows on the grass became
+  see-through black.
+- **Plots:** the corners are in models.js `CIV_PICS.items` (also `tools/pics/civilian-plots.json`). Each plot spans its
+  picture's width: L and R at the extreme columns with 18 or more solid px. B is in the middle, at the 60th percentile of
+  the lowest pixels there. The slope is 1:2.
+- **In the game** (models.js `civSprite`, through `structureSprite` and `damagedSprite` for `hv:` types):
+  - Each building is drawn on the largest square that fits its house plot, centred, by an affine map from the
+    picture's plot corners.
+  - Which picture: church → the church. Plots 3 or more cells across get an office tower half the time. The rest come
+    from a weighted town pool: offices and flats common; the water tower, stadium and radio station rare. The pick is
+    made from the type's hash, so it is the same in every game.
+  - Damage: stages 1-2 add soot; stage 3 shows the ruin picture.
+  - Not used for: the fountain, winter maps, or while held (fortSprite is skipped on a painted building, and the flag
+    still shows).
+  - The voxel house still provides hit boxes, garrison positions and the falling pieces.

@@ -5819,6 +5819,8 @@ function picSprite(P, pal, faction, stage) {
   return s;
 }
 function structureSprite(type, faction, camo) {
+  const cv = PIC_ON && typeof type === 'string' && type.startsWith('hv:') ? civSprite(type, 0) : null;
+  if (cv) return cv;
   const P = camo == null && PIC_ON ? picStruct(type, faction) : null;
   if (P) return picSprite(P, palFor(faction), faction, 0);
   const pal = camoPal(faction, camo);
@@ -6224,6 +6226,8 @@ function scorchModel(base, stage, type) {
 // type of building never stalls a frame: until it is ready, the next lighter stage is drawn.
 const dmgQueue = [];
 function damagedSprite(type, faction, stage, camo) {
+  const cv = PIC_ON && typeof type === 'string' && type.startsWith('hv:') ? civSprite(type, stage) : null;
+  if (cv) return cv;
   const P = camo == null && PIC_ON ? picStruct(type, faction) : null;
   if (P) return picSprite({ ...P, type }, palFor(faction), faction, stage);
   const pal = camoPal(faction, camo), k = 'S' + type + pal.key + 'd' + stage + '|0';
@@ -6727,6 +6731,60 @@ function fieldSprite(gem, lv, cx, cy) {
   s = { img: c, ox: F.OX, oy: F.OY, pic: true };
   fieldPicCache.set(key, s);
   return s;
+}
+// Painted civilian buildings (the owner's two sheets, ChatGPT, 2026-11-29; credited in CREDITS.md; one picture with a real
+// company's logo was left out): pics/civilian.webp, each [x, w, h, Lx, Ly, Bx, By, Rx, Ry]: its place in the strip and its
+// plot's left, bottom and right corners. A village house draws one of them (picked from its type, the same every time) on the
+// largest square that fits its plot, in the middle (the rest is yard): the church the church, the others the town's
+// buildings, and on plots 3 cells across or more an office tower half the time. Damaged: soot, more each stage; stage 3 the
+// ruin. Not the fountain, not on winter maps (the houses there are snowed on), and not while held (sandbags: the voxel house).
+const CIV_PICS = { items: [[0, 384, 341, 7.0, 226.8, 193.5, 320.0, 380.0, 226.8], [386, 384, 341, 20.0, 249.8, 194.5, 337.0, 369.0, 249.8], [772, 384, 341, 27.0, 232.8, 203.5, 321.0, 380.0, 232.8], [1158, 384, 341, 26.0, 239.5, 201.0, 327.0, 376.0, 239.5], [1544, 384, 341, 23.0, 229.1, 201.5, 318.4, 380.0, 229.1], [1930, 384, 341, 64.0, 247.1, 199.0, 314.6, 334.0, 247.1], [2316, 384, 341, 3.0, 217.2, 180.5, 306.0, 358.0, 217.2], [2702, 384, 342, 8.0, 227.0, 194.0, 320.0, 380.0, 227.0], [3088, 384, 342, 31.0, 213.8, 205.5, 301.0, 380.0, 213.8], [3474, 384, 342, 26.0, 215.2, 195.5, 300.0, 365.0, 215.2], [3860, 384, 342, 11.0, 205.0, 187.0, 293.0, 363.0, 205.0], [4246, 384, 512, 17.0, 361.2, 198.5, 452.0, 380.0, 361.2], [4632, 384, 512, 3.0, 346.8, 191.5, 441.0, 380.0, 346.8], [5018, 384, 512, 27.0, 361.8, 203.5, 450.0, 380.0, 361.8], [5404, 384, 512, 3.0, 375.8, 189.5, 469.0, 376.0, 375.8], [5790, 384, 512, 3.0, 382.8, 191.5, 477.0, 380.0, 382.8], [6176, 384, 512, 3.0, 374.8, 191.5, 469.0, 380.0, 374.8], [6562, 384, 512, 3.0, 353.6, 191.5, 447.8, 380.0, 353.6], [6948, 384, 512, 3.0, 374.2, 186.5, 466.0, 370.0, 374.2]], town: [0, 0, 0, 1, 1, 1, 1, 2, 2, 7, 7, 6, 6, 4, 5, 8, 9], church: 3,   // (weighted: offices and flats common; the water tower, stadium and radio station rare)
+  ruin: 10, towers: [11, 12, 13, 14, 15, 16, 17, 18] };
+let civPicImg = null;
+const civPicCache = new Map();
+if (PIC_ON) fetch('pics/civilian.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error('civilian')))).then((b) => createImageBitmap(b)).then((im) => { civPicImg = im; }).catch(() => {});
+function civSprite(type, stage) {
+  if (!civPicImg || !type.startsWith('hv:') || type.startsWith('hv:fountain') || (typeof snowy === 'function' && snowy())) return null;
+  const key = type + '|' + (stage || 0);
+  let sp = civPicCache.get(key);
+  if (sp) return sp;
+  const [, kind, ws, hs] = type.split(':'), w = +ws, h = +hs, hsh = strSeed(type);
+  let j;
+  if (stage >= 3) j = CIV_PICS.ruin;
+  else if (kind.startsWith('church')) j = CIV_PICS.church;
+  else if (Math.min(w, h) >= 3 && hsh % 2) j = CIV_PICS.towers[(hsh >>> 3) % CIV_PICS.towers.length];
+  else j = CIV_PICS.town[(Math.imul(hsh, 2654435761) >>> 0) % CIV_PICS.town.length];
+  const [x, pw, ph, Lx, Ly, Bx, By, Rx, Ry] = CIV_PICS.items[j];
+  const S = Math.min(w, h) * CELL, x0 = (w * CELL - S) / 2, y0 = (h * CELL - S) / 2, K = 3;
+  const V = [toView(x0, y0 + S), toView(x0 + S, y0 + S), toView(x0 + S, y0)], P = [[Lx, Ly], [Bx, By], [Rx, Ry]];
+  const det = P[0][0] * (P[1][1] - P[2][1]) - P[0][1] * (P[1][0] - P[2][0]) + (P[1][0] * P[2][1] - P[2][0] * P[1][1]);
+  const solve = (v1, v2, v3) => [
+    (v1 * (P[1][1] - P[2][1]) - P[0][1] * (v2 - v3) + (v2 * P[2][1] - v3 * P[1][1])) / det,
+    (P[0][0] * (v2 - v3) - v1 * (P[1][0] - P[2][0]) + (P[1][0] * v3 - P[2][0] * v2)) / det,
+    (P[0][0] * (P[1][1] * v3 - P[2][1] * v2) - P[0][1] * (P[1][0] * v3 - P[2][0] * v2) + v1 * (P[1][0] * P[2][1] - P[2][0] * P[1][1])) / det];
+  const [ma, mc, me] = solve(V[0][0], V[1][0], V[2][0]), [mb, md, mf] = solve(V[0][1], V[1][1], V[2][1]);
+  const cs = [[0, 0], [pw, 0], [0, ph], [pw, ph]].map(([u, v]) => [ma * u + mc * v + me, mb * u + md * v + mf]);
+  const minX = Math.min(...cs.map((q) => q[0])), maxX = Math.max(...cs.map((q) => q[0])), minY = Math.min(...cs.map((q) => q[1])), maxY = Math.max(...cs.map((q) => q[1]));
+  const c = mkCanvas(Math.ceil((maxX - minX) * K), Math.ceil((maxY - minY) * K)), g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.setTransform(K * ma, K * mb, K * mc, K * md, K * (me - minX), K * (mf - minY));
+  g.drawImage(civPicImg, x, 0, pw, ph, 0, 0, pw, ph);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (stage && stage < 3) {   // soot and scorch, more each stage
+    const r = rng(hsh + stage * 7);
+    g.globalCompositeOperation = 'source-atop';
+    for (let n = 0; n < 3 + stage * 3; n++) {
+      const X = c.width * (0.25 + r() * 0.5), Y = c.height * (0.15 + r() * 0.6), R = c.width * (0.06 + r() * 0.08);
+      const gr = g.createRadialGradient(X, Y, 0, X, Y, R); gr.addColorStop(0, 'rgba(12,10,8,0.8)'); gr.addColorStop(1, 'rgba(12,10,8,0)');
+      g.fillStyle = gr; g.fillRect(X - R, Y - R, R * 2, R * 2);
+    }
+    g.fillStyle = 'rgba(20,16,12,' + 0.12 * stage + ')'; g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'source-over';
+  }
+  c._k = K;
+  sp = { img: c, ox: minX, oy: minY, pic: true };
+  civPicCache.set(key, sp);
+  return sp;
 }
 function buildScenery() {
   if (scenery.trees.length) return;
