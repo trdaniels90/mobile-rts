@@ -4,7 +4,7 @@
 //    grid of voxels holding a palette index and a normal index; the HVA holds each limb's placement per frame). Laid out
 //    as the community's documentation of the format describes it (ModEnc, OpenRA's VxlReader / HvaReader).
 //  - .pal: 256 RGB colours, 768 bytes (6-bit VGA values, 0-63, or 8-bit).
-//  - MagicaVoxel .vox: SIZE / XYZI models and an RGBA palette (index i uses palette entry i - 1).
+//  - MagicaVoxel .vox: SIZE / XYZI models and an RGBA palette (index i uses palette entry i - 1); read and written.
 // Normals in a VXL are indices into the game's own table of directions; they are not read (the game works normals out
 // from the model's shape) and are written as 0, so an editor's "auto normals" should be run on an exported model before
 // it goes into another game.
@@ -153,6 +153,23 @@ function readVOX(buf) {
   return { models, palette };
 }
 
+// models: [{ size: [x, y, z], voxels: [[x, y, z, colour 1-255]] }]; palette: as readVOX gives it (index i is palette[i]).
+function writeVOX(models, palette) {
+  const chunk = (id, content, kids) => { const h = Buffer.alloc(12); h.write(id, 0, 'latin1'); h.writeUInt32LE(content.length, 4); h.writeUInt32LE(kids ? kids.length : 0, 8); return Buffer.concat([h, content, kids || Buffer.alloc(0)]); };
+  const parts = [];
+  for (const m of models) {
+    const sz = Buffer.alloc(12); m.size.forEach((v, i) => sz.writeUInt32LE(v, i * 4)); parts.push(chunk('SIZE', sz));
+    const xyzi = Buffer.alloc(4 + m.voxels.length * 4); xyzi.writeUInt32LE(m.voxels.length, 0);
+    m.voxels.forEach((v, i) => { for (let k = 0; k < 4; k++) xyzi[4 + i * 4 + k] = v[k]; });
+    parts.push(chunk('XYZI', xyzi));
+  }
+  const rgba = Buffer.alloc(1024);
+  for (let i = 0; i < 255; i++) { const c = palette[i + 1] || [0, 0, 0]; rgba[i * 4] = c[0]; rgba[i * 4 + 1] = c[1]; rgba[i * 4 + 2] = c[2]; rgba[i * 4 + 3] = 255; }
+  parts.push(chunk('RGBA', rgba));
+  const head = Buffer.alloc(8); head.write('VOX ', 0, 'latin1'); head.writeUInt32LE(150, 4);
+  return Buffer.concat([head, chunk('MAIN', Buffer.alloc(0), Buffer.concat(parts))]);
+}
+
 // A default palette for VXL files that carry none (all black): greys, with RA2's remap range (16-31) a red ramp.
 function defaultPalette() {
   const p = [];
@@ -161,4 +178,4 @@ function defaultPalette() {
   return p;
 }
 
-module.exports = { readVXL, writeVXL, readHVA, writeHVA, readPAL, writePAL, readVOX, defaultPalette };
+module.exports = { readVXL, writeVXL, readHVA, writeHVA, readPAL, writePAL, readVOX, writeVOX, defaultPalette };

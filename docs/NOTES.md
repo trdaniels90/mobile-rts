@@ -3609,3 +3609,11 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   on darker grey), no emblem in the files.
 - **Before a release:** rebake (`bake-sprites.js`, then `--hd`, then `bake-normals.js`): the sheets' hash now includes
   voxmodels.js and vxl.js, so `--check` reports them stale until then; meanwhile the new tank is rendered in play.
+- **Refined (owner: "Refine the voxel files and hd graphics", 2026-11-29):** the package's files are kept in
+  `voxels/mtank/original/`; `node voxels/mtank/refine.js` writes the ones model.json uses (then run import-voxels.js).
+  Turret rebuilt from its footprint as a sloped wedge (sides and front step in as it rises: `STEP`), same height, hatch,
+  antenna and barrel attachment, mantlet with a team-coloured collar, team colour on the front corners and the rear bands;
+  road wheels light grey with a dark hub (were dark on darker grey). Barrel unchanged. `writeVOX` added to voxel-formats.js.
+  With HD graphics on (2 px a game pixel, the tank drawn at 1.26 px a voxel) every voxel shows: the owner's chosen way to
+  see the detail, rather than drawing vehicles larger. HD stays an Options switch, off by default, until it is measured on
+  the owner's iPhone (see "HD graphics").
