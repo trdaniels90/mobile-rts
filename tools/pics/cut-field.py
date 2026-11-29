@@ -17,7 +17,9 @@ im = Image.open(src).convert('RGBA'); a = np.asarray(im).astype(float) / 255
 al = a[..., 3] > 0.5
 ys, xs = np.nonzero(al); x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
 cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-ins = 0.16   # (inset: the patch's ragged rim is not used)
+import os
+CLEAR = os.environ.get('CLEAR') == '1'   # (a picture of loose crystals on a clear background: no ground of its own; a mined crystal just goes)
+ins = 0.04 if CLEAR else 0.16   # (inset: the patch's ragged rim is not used)
 T = (cx, y0 + (y1 - y0) * ins); R = (x1 - (x1 - x0) * ins, cy); L = (x0 + (x1 - x0) * ins, cy)
 Wd = N * 24
 c = s = np.sqrt(0.5); F = 0.5
@@ -26,7 +28,7 @@ P = np.array([T, R, L], float); V = np.array([toV(0, 0), toV(Wd, 0), toV(0, Wd)]
 A = np.linalg.solve(np.c_[P, np.ones(3)], V)          # picture -> view
 Mi = np.linalg.inv(np.r_[A.T, [[0, 0, 1]]])             # view -> picture
 rgb = a[..., :3]; mx, mn = rgb.max(2), rgb.min(2); sat = (mx - mn) / (mx + 1e-6)
-crystal = (sat > 0.45) & (mx > 0.45) & al
+crystal = al.copy() if CLEAR else (sat > 0.45) & (mx > 0.45) & al
 crystal = nd.binary_opening(crystal, iterations=1)
 lab, n = nd.label(nd.binary_dilation(crystal, iterations=2))
 rank = np.random.RandomState(7).rand(n + 1)
@@ -45,7 +47,7 @@ for lv in range(4):
     keepm = keep[lab] & crystal
     gone = crystal & ~keepm
     pic = np.where(gone[..., None], fill, rgb)
-    picA = np.dstack([pic, a[..., 3:4]])
+    picA = np.dstack([pic, np.where(gone[..., None], 0.0, a[..., 3:4]) if CLEAR else a[..., 3:4]])
     cr = Image.fromarray((np.clip(keepm.astype(float), 0, 1) * 255).astype(np.uint8))
     pimg = Image.fromarray((np.clip(picA, 0, 1) * 255).astype(np.uint8), 'RGBA')
     for j in range(N):

@@ -6724,17 +6724,18 @@ function bridgeSprite(b) {
 // pics/gems.webp cut by tools/pics/cut-field.py, each 4 x 4 cells of the picture's field at 4 levels (a field mined down
 // shows fewer crystals). A cell draws the tile of its place in a 4 x 4 block (cx & 3, cy & 3), so neighbours join up as in
 // the picture; its own ground (its diamond) and the crystals rising over the cells behind it.
-const FIELD_PICS = { N: 8, K: 3,   // (8 x 8 cells a picture: the crystals half the size of 4 x 4; owner: "ore / gems need to be smaller")
+const FIELD_PICS = { N: 8, NG: 6, K: 3,   // (NG: the gems, the owner's loose-gem picture of 2026-11-29, 6 x 6 cells)
+    // (8 x 8 cells a picture: the crystals half the size of 4 x 4; owner: "ore / gems need to be smaller")
   TW: 126, TH: 132, OX: -20.971, OY: -16 }, fieldPicImg = {};
 const fieldPicCache = new Map();
 if (PIC_ON) for (const k of ['ore', 'gems']) fetch('pics/' + k + '.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error(k)))).then((b) => createImageBitmap(b)).then((im) => { fieldPicImg[k] = im; }).catch(() => {});
 function fieldSprite(gem, lv, cx, cy) {
   const k = gem ? 'gems' : 'ore', im = fieldPicImg[k];
   if (!im || (typeof snowy === 'function' && snowy())) return null;
-  const F = FIELD_PICS, i = cx % F.N, j = cy % F.N, key = k + lv + ':' + i + ':' + j;
+  const F = FIELD_PICS, N = gem ? F.NG : F.N, i = cx % N, j = cy % N, key = k + lv + ':' + i + ':' + j;
   let s = fieldPicCache.get(key);
   if (s) return s;
-  const c = mkCanvas(F.TW, F.TH); c.getContext('2d').drawImage(im, (j * F.N + i) * F.TW, lv * F.TH, F.TW, F.TH, 0, 0, F.TW, F.TH);
+  const c = mkCanvas(F.TW, F.TH); c.getContext('2d').drawImage(im, (j * N + i) * F.TW, lv * F.TH, F.TW, F.TH, 0, 0, F.TW, F.TH);
   c._k = F.K;
   s = { img: c, ox: F.OX, oy: F.OY, pic: true };
   fieldPicCache.set(key, s);

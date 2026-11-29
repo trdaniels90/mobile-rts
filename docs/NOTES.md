@@ -3960,3 +3960,9 @@ The owner: "Buildings need to be bigger and ore / gems need to be smaller."
 - **Civilian picks:** the pick now also mixes in the house's position (art.js drawHouse passes
   `type@cx,cy` to `civSprite`). Neighbouring houses often share a type string and had come out as rows of the same
   building. The water tower is out of the small pool.
+- **Gems, the owner's loose-gem picture** (2026-11-29): round red, blue, green and violet stones scattered on grass.
+  - Cut out against a 31 px median of the grass: a difference over 0.28 and not grass-coloured. Holes are filled,
+    blobs of 15-3000 px kept, and the edge softened.
+  - Cut into 6 x 6 cells (`FIELD_PICS.NG`) by `CLEAR=1 tools/pics/cut-field.py <pic> <out> 6 3`. CLEAR means the
+    picture has no ground of its own: every opaque blob is a gem, and a mined one simply goes.
+  - Our ground shows between the stones.
