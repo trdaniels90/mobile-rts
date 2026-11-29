@@ -88,13 +88,11 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
   // the ground's layer, G.dctx the layer of bodies and wrecks above it, so later craters and scorch marks
   // never paint over them.
   newGround(G);
-  // Rain or snow for this battle, or none (art.js drawWeather). Single player only (owner, 2026-11-28: "Remove rain and snow
-  // from all online matches. Keep it to single player skirmishes only"): every online battle (co-op and PvP, phones and the
-  // server) is made with pvp set.
-  G.weather = pvp ? null : rollWeather(mapId, seed);
-  // No storms online either (world.js stormLevel; owner, 2026-11-29: a storm's dark sky hid the other side's army in a PvP
-  // battle on Twin Lakes). Plain data, so a saved online battle keeps it.
-  G.clearSky = !!pvp;
+  // No weather in any battle (owner, 2026-11-29: "Remove weather from single player too", after removing it from online
+  // battles on 2026-11-28): no rain or snow (art.js drawWeather, rollWeather and the maps' `weather` are kept for a later
+  // return), and G.clearSky stops the passing storms (stormLevel). Winter maps keep their snowy ground.
+  G.weather = null;
+  G.clearSky = true;
 
   if (empty) { G.explore = true; for (const t of G.teams) t.isAI = false; }
   else for (const team of G.teams) {
@@ -7172,10 +7170,11 @@ function lightningStrikes(dt) {
 // (a blizzard there, looks only). The look (darker sky, heavy rain, sheet lightning) is src/lookstorm.js.
 const STORM_FIRST = [70, 160], STORM_GAP = [160, 320], STORM_LEN = [70, 110], STORM_IN = 16, STORM_OUT = 20, STORM_BOLT_P = 1 / 75;
 let stormPlan = null;
+const NO_WEATHER = true;   // (owner, 2026-11-29: no weather anywhere; also covers battles saved with storms)
 function stormLevel(t) {
   if (!G) return 0;
   if (MAPS[validMap(G.mapId)].lightning === false) return 0;   // (Heron Fen: a soft rain, no storms)
-  if (G.clearSky) return 0;   // (online battles: no storms, as no rain or snow; newWorld)
+  if (G.clearSky || NO_WEATHER) return 0;   // (no storms in any battle, as no rain or snow; newWorld)
   if (!stormPlan || stormPlan.seed !== G.seed) {
     const h = Math.imul((G.seed | 0) ^ 0x2f6b1d3a, 0x9e3779b1), r = rng(h ^ (h >>> 15));
     stormPlan = { seed: G.seed, r, list: [], end: 0 };
