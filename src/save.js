@@ -165,6 +165,7 @@ const SaveGame = (() => {
         g.legacyGround = !!legacy;
       }
       newGround(g, legacy);
+      g.weather = null; g.clearSky = true;   // (no weather in any battle, owner 2026-11-29: a game saved with rain continues dry)
       G = g;
       return { faction: rec.meta.faction, diffKey: rec.meta.diffKey, cam: rec.cam, match: rec.meta.match };
     } catch (_) { return null; }

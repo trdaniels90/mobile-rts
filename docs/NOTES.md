@@ -2922,6 +2922,12 @@ hand-over (`air`) 20-28 ms, list ~12, trees 8-14, structures 6-11.
   sky made the other side's army almost impossible to see. `newWorld` now sets `G.clearSky` with `pvp` (saved; server.js sets
   it on a continued save) and `stormLevel` is 0 while it is set: no dark sky, heavy rain or storm bolts online. Headless:
   storm level 0 over 3000 s online on Twin Lakes, up to 1 in a skirmish.
+- **No weather anywhere (owner, 2026-11-29: "Remove weather from single player too"):** `newWorld` no longer calls
+  `rollWeather` (G.weather is always null) and always sets `G.clearSky`; `NO_WEATHER` in world.js keeps `stormLevel` at 0
+  even for a battle saved with storms, and save.js `load` clears `weather` and sets `clearSky` on a continued game. Skirmish,
+  AI vs AI watching and online alike. Kept for a later return: the maps' `weather` entries, `rollWeather`, drawWeather, the
+  rain look (puddles, runoff), lookstorm.js. Winter maps keep their snowy ground; Heron Fen keeps its mist. Headless: no
+  weather and storm level 0 in 40 skirmishes (Crossroads Village, Three Crossings, Lakeside, Twin Lakes, seeds 1-10).
 
 - Owner: "im not saying every map gets rain. only the maps i say do, however if they do get rain i want them to always get the building
   run off and puddles, however there are maps with water on the map like river and lakes that dont have movement".
