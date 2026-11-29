@@ -4,6 +4,11 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.11.29.3', date: '29 November 2026', title: 'Cooler big phones on big maps', groups: [
+    ['Changed', [
+      'Big phones and iPads (Plus and Pro Max size and up) draw the large maps (Berlin, Lakeside, Snowbound, Frostlight) at a slightly lower resolution: less work for the graphics, so the phone stays cooler. Other phones and maps are unchanged.',
+    ]],
+  ] },
   { v: '2026.11.29.2', date: '29 November 2026', title: '3 v AI for everyone, cooler phones', groups: [
     ['Fixed', [
       'Online: 3 v AI and 3 v 3 are always on the lobby\'s list now. Before, they only showed once the leader had picked a map made for three players; picking one now moves the room to a map that fits.',
