@@ -486,7 +486,14 @@ const CliffSheets = (() => {
   const dir = typeof GK !== 'undefined' && GK > 1 ? 'cliffs-hd/' : 'cliffs/';
   if (ok()) fetch(dir + 'manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { man = m && (m.k || 1) === (typeof GK !== 'undefined' ? GK : 1) ? m : null; }).catch(() => {}).then(() => { settled = true; });
   else settled = true;
-  return { get manifest() { return man; }, get settled() { return settled; }, ok, dir };
+  // The addresses cliffBakeStart fetches for map id (net.js Preload, the lobby's downloads).
+  function urls(id) {
+    const m = ok() && man && man.maps && man.maps[id];
+    if (!m || (typeof LOOK !== 'undefined' && !LOOK.cliffs)) return [];
+    const q = '?k=' + m.key + '.' + man.code, d = dir + id + '/';
+    return [d + 'index.json' + q].concat(Array.from({ length: m.files || 1 }, (_, i) => d + i + '.webp' + q));
+  }
+  return { get manifest() { return man; }, get settled() { return settled; }, ok, dir, urls };
 })();
 function cliffBakeStart(L) {
   if (L.bake !== undefined || !CliffSheets.settled) return;

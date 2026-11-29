@@ -2477,7 +2477,16 @@ ground rebake (release checklist).
 the player for gone and held everyone; the other two players were fine. The download itself was the stall (about 8 MB
 gzipped for Lakeside, four at a time, alongside the battle's traffic). Now a phone fetches the lobby's map's `.etc` sheets
 while waiting (art.js `GroundSheets.prefetch`, called from net.js `render`, one at a time, stopped by a map change or the
-battle's start; not on computers or with HD ground), and resStart fetches baked sheets two at a time instead of four.
+battle's start; not with HD ground), and resStart fetches baked sheets two at a time instead of four.
+
+**Everything in the lobby, with a bar under each name (owner, 2026-11-29: "download everything we need in the lobby"):**
+net.js `Preload` fetches, one at a time, every address a battle on the lobby's map fetches as it starts: the ground
+(art.js `GroundSheets.urls`: preview, and `.etc` on a phone or `.webp` on a computer), the crags (look.js
+`CliffSheets.urls`) and each side's colour sheets with their normal maps (art.js `SpriteSheets.urls`; colours worked out from
+the lobby's slots as newWorld does). Restarted when the map or the colours change; stopped when the battle begins. Progress
+(0-100, in 5% steps) goes to the server (`{ k: 'prog', p }`), which keeps it on the seat and sends it in each slot (`prog`);
+the lobby shows a bar under each player's name (Downloading n% / Ready; your own moves at once), and the line above says to
+wait while any bar is short of Ready. Start is not blocked. Phone to phone (no server) the downloads run without bars.
 
 Owner (iPhone): spectating Frostlight 3 v 3 crashed (page reloaded, phone hot): the second Frostlight 3 v 3 crash that day.
 Offered keeping fewer ground sheets; owner: "I don't want any loading in while jumping. There's gotta be another way";
