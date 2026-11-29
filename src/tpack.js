@@ -74,3 +74,30 @@ function tpackCliffFor(id) {
   Object.assign(CLIFF_TEX, want ? CLIFF_V4 : CLIFF_PACK_TEX);
   return want;
 }
+
+// V5 cliff geometry (owner, 2026-11-29: Phase 1 on Copper Bluffs only, MAPS `cliffV5`; ?v5=0 for V4 as it was). look.js
+// cliffLookFor asks this each battle. The colour: the V5 unlit band (TPACK_CLIFF_V5, when it comes) as it is, else V4 with
+// its painted light and shade mostly taken out (CLIFF_TEX_FLAT: each texel pulled toward its blurred neighbourhood), so the
+// geometry's own light is not laid over painted light. The relief (TPACK_RELIEF_V5, greyscale, the band's size) when it
+// comes: look.js cliffRock3D sets the face in or out by it.
+const V5_OFF = typeof location !== 'undefined' && /[?&]v5=0\b/.test(location.search);
+const tpackV5For = (id) => !!MAPS[validMap(id)].cliffV5 && !V5_OFF;
+let CLIFF_TEX_FLAT = null, CLIFF_RELIEF = null;
+function tpackV5Tex() {   // after tpackCliffFor: the band in CLIFF_TEX made ready for V5
+  const dec = (b64) => { const s = atob(b64), d = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) d[i] = s.charCodeAt(i); return d; };
+  if (typeof TPACK_CLIFF_V5 !== 'undefined') Object.assign(CLIFF_TEX, { w: TPACK_CLIFF_V5.w, h: TPACK_CLIFF_V5.h, d: dec(TPACK_CLIFF_V5.b64), unlit: true });
+  else {
+    const T = CLIFF_TEX;
+    if (!CLIFF_TEX_FLAT || CLIFF_TEX_FLAT.src !== T.d) {
+      const w = T.w, h = T.h, d = T.d, out = new Uint8Array(d.length), R = 6;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let k = 0; k < 3; k++) {
+        let a = 0, n = 0;
+        for (let j = -R; j <= R; j += 2) for (let i = -R; i <= R; i += 2) { const yy = Math.max(0, Math.min(h - 1, y + j)), xx = (x + i + w) % w; a += d[(yy * w + xx) * 3 + k]; n++; }
+        const q = (y * w + x) * 3 + k; out[q] = Math.max(0, Math.min(255, a / n + (d[q] - a / n) * 0.42));   // (42% of its own light and shade kept: the grain and strata)
+      }
+      CLIFF_TEX_FLAT = { src: d, d: out };
+    }
+    Object.assign(CLIFF_TEX, { d: CLIFF_TEX_FLAT.d, unlit: false });
+  }
+  CLIFF_RELIEF = typeof TPACK_RELIEF_V5 !== 'undefined' ? { w: TPACK_RELIEF_V5.w, h: TPACK_RELIEF_V5.h, d: dec(TPACK_RELIEF_V5.b64) } : null;
+}

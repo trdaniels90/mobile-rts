@@ -4291,3 +4291,44 @@ kept in `maps/designs/sheets/cliff-v4/`. The face in use before is backed up in 
   - set the default face to V4 (`cliffTex` on every map, or make it the pack's face in src/tpack.js);
   - rebake all crags, normal and HD.
   - The crag bake's code hash only sees the default face's first bytes, so rebake by hand.
+
+## V5 cliff geometry, Phase 1 (Copper Bluffs only; branch claude/ra2-models, 2026-11-29, not released, looks only; awaiting approval)
+
+The owner approved Phase 1: structural cliff geometry on Copper Bluffs only, with V4 as a temporary colour source.
+- **Switch:** MAPS `cliffV5: true` on Copper Bluffs (src/tpack.js `tpackV5For`). `?v5=0` gives V4 as it was.
+- **Kept as they were:** HILL_DRAW 2.5, the layout, gameplay heights, blocking, pathfinding, aircraft and camera.
+- **Separate from gameplay:** only the crag pictures (look.js cliffHeight / cliffRock3D) and the ground paint changed. The
+  rules never read either.
+- **Masses** (look.js `v5Mass`, `v5Height`):
+  - the rim's rock is built of the cells of a jittered grid 44 world px apart (Voronoi), so each mass is 30-80 px across,
+    with straight edges, running across neighbouring cells;
+  - each mass has its own top: from the plateau's level at the rim's inner edge down to 70-100% of it, a broken rim;
+  - each has its own reach (0.78-1.08 of the rim) and steepness, a small tilt and an oblique turn (up to about 25 degrees),
+    so the faces meet at angles;
+  - at about 38% of the boundaries between masses, a gully 5-10 px wide is cut back by up to 80%. It is never cut at the
+    rim's inner edge, so it opens no way up;
+  - the rock stands at least V5_FILL (3) over the blocked rim everywhere, so no grassy slope shows that might look
+    walkable;
+  - talus: broken heaps 2-8 high at the foot.
+- **Colour:**
+  - V4 with its painted light and shade mostly taken out (`CLIFF_TEX_FLAT`: each texel pulled 58% toward its blurred
+    neighbourhood), so the geometry's light is not laid on painted light;
+  - each mass its own shade, from pale gold to deep orange;
+  - talus and gully floors in sandstone rubble;
+  - a lowered mass's top in patches of grass and pale stone.
+- **Light:** renderVox's `hard` light (the RA2 buildings'): brighter lit planes and deeper turned-away ones, the same on
+  average. voxel.js is unchanged, so no sprite rebake.
+- **Ground** (art.js groundPixels, `extra.v5`):
+  - scree and fallen stones about the cliffs' feet on the low ground (soft field round the cliff cells);
+  - under the rim, where a gully shows the blocked ground, shaded sandstone rubble.
+  - Rock piles at cliff feet: more (60%) and smaller (0.28-0.52, stones 0.12-0.24), none big enough to hide a unit.
+- **Ready for the V5 art** (src/tpack.js `tpackV5Tex`):
+  - `TPACK_CLIFF_V5` (the unlit band, base64 RGB, any size) is used as it is when present;
+  - `TPACK_RELIEF_V5` (greyscale, the band's size): look.js cliffRock3D sets the face in or out by it, white forward.
+  - Put each in a tpack/ script, loaded in index.html and sw.js.
+- **Checks:**
+  - tools/sim/map-check: unchanged rules. "Open cells mostly under drawn rock" is 184 (V4: 192; mostly the shelf's top,
+    from before). The 9 ore cells under rock are from before.
+  - Village's crags rebaked byte for byte the same (V5 is gated), so other maps' bakes were only restamped.
+  - HD: the crags are baked at HD. In a slow headless browser HD ground tiles are still being painted for a minute or two
+    (a flat grey stand-in), so wait about 100 s before an HD screenshot.
