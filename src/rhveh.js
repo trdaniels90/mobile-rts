@@ -25,6 +25,10 @@ const RHVeh = (() => {
   try { if (typeof localStorage !== 'undefined' && localStorage.getItem('rh-veh') === 'voxel') pref = 'voxel'; } catch (_) {}
   if (/[?&]veh=voxel\b/.test(q)) pref = 'voxel';
   if (/[?&]veh=sprite\b/.test(q)) pref = 'sprite';
+  // How the 2 and 1 px a game px frames are made (?vehfilter=, for comparing): 'sheet' (default) the packer's own, made once
+  // from the masters with Lanczos and a light sharpening (pack.py); 'smooth' the masters shrunk here by the canvas; 'nearest'
+  // the masters' every 2nd or 4th pixel.
+  let filter = ((q.match(/[?&]vehfilter=(sheet|smooth|nearest)\b/) || [])[1]) || 'sheet';
   const can = () => typeof location !== 'undefined' && /^(https?|app):$/.test(location.protocol)
     && typeof createImageBitmap === 'function' && typeof fetch === 'function' && !(typeof HEADLESS !== 'undefined' && HEADLESS);
   // Memory: a type keeps its sheets as the fetched files (blobs, about 0.8 MB for the Medium Tank). They are decoded (about
@@ -41,24 +45,36 @@ const RHVeh = (() => {
     const man = await fetch('vehicles/' + type + '/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     if (!man) return;
     const blob = async (name) => { const r = await fetch('vehicles/' + type + '/' + man.sheets[name] + '?h=' + man.hash); if (!r.ok) throw new Error(name); return r.blob(); };
-    const names = ['color', 'mask', 'normal', 'shadow'], blobs = {};
+    const names = Object.keys(man.sheets), blobs = {};
     (await Promise.all(names.map(blob))).forEach((b, i) => { blobs[names[i]] = b; });
     const v = { type, man, blobs, bmp: null, decoding: null, sets: new Set(), want: new Map(), pals: new Map(), ramp: null };
     await decode(v);
     const levels = typeof HD !== 'undefined' && HD.on ? [2, 1] : [1];
     for (const k of levels) { buildSet(v, palFor('allies'), k); buildSet(v, BURNT, k); }
+    if (v.bmp.cameo) {   // the build-menu picture, in the Allies' colours and a teammate's two (drawVar 1, 2)
+      v.cameos = new Map();
+      const keep = typeof drawVar !== 'undefined' ? drawVar : 0;
+      try { for (const dv of [0, 1, 2]) { drawVar = dv; v.cameos.set('allies' + dv, cameoPic(v, palFor('allies'))); } } finally { drawVar = keep; }
+    }
     release(v);
     V[type] = v;
+    if (v.cameos && typeof document !== 'undefined') {   // a sidebar already showing the voxel picture: the new one in its place
+      const t = typeof G !== 'undefined' && G && G.teams && G.teams[G.me];
+      if (t) for (const img of document.querySelectorAll('.cameo[data-type="' + type + '"] img')) { const u = cameoOf(type, t.faction, t.variant); if (u) img.src = u; }
+    }
     R.loads[type] = Math.round(performance.now() - t0);
   }
   const loadAll = () => { for (const t of TYPES) load(t).catch((e) => console.warn('vehicle sheets', t, e)); };
   if (pref === 'sprite') loadAll();
   async function decode(v) {
     if (v.bmp) return;
-    if (!v.decoding) v.decoding = Promise.all(['color', 'mask', 'normal', 'shadow'].map((n) => createImageBitmap(v.blobs[n]))).then(([color, mask, normal, shadow]) => {
-      v.bmp = { color, mask, normal, shadow }; v.decoding = null; R.decodes++;
-      R.masters += [color, mask, normal, shadow].reduce((a, b) => a + b.width * b.height * 4, 0);
-    });
+    if (!v.decoding) {
+      const names = Object.keys(v.blobs);
+      v.decoding = Promise.all(names.map((n) => createImageBitmap(v.blobs[n]))).then((bs) => {
+        v.bmp = {}; names.forEach((n, i) => { v.bmp[n] = bs[i]; }); v.decoding = null; R.decodes++;
+        R.masters += bs.reduce((a, b) => a + b.width * b.height * 4, 0);
+      });
+    }
     return v.decoding;
   }
   function release(v) {
@@ -90,25 +106,32 @@ const RHVeh = (() => {
     const [ta, ca] = st[j], [tb, cb] = st[j + 1], f = Math.max(0, Math.min(1, (t - ta) / (tb - ta))), A = rgbInt(ca), B = rgbInt(cb);
     return [0, 8, 16].map((sh) => Math.round(((A >> (16 - sh)) & 255) * (1 - f) + ((B >> (16 - sh)) & 255) * f));
   }
+  // The team-colour mask at a colour sheet's size (the packer's smaller sheets keep the masters' layout, scaled).
+  function maskAt(v, W, H, k) {
+    const m = v.bmp.mask;
+    if (W === m.width) return pixels(m);
+    const c = mkCanvas(W, H), g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(m, 0, 0, m.width * k / v.man.R, m.height * k / v.man.R); return g.getImageData(0, 0, W, H);
+  }
   function pixels(bmp) { const c = mkCanvas(bmp.width, bmp.height), g = c.getContext('2d'); g.drawImage(bmp, 0, 0); return g.getImageData(0, 0, bmp.width, bmp.height); }
   const native = (pal) => pal.key === 'allies' || /^alliesc/.test(pal.key);
   const palKey = (pal) => (pal === BURNT ? '#burnt' : native(pal) ? '#native' : pal.key);
   // The colour sheet for a side, while the masters are open: as they are (the Allies), the side's colours put in, or charred.
-  function sheetFor(v, pal) {
-    const key = palKey(pal);
+  function sheetFor(v, pal, k) {
+    const lv = filter === 'sheet' && k < v.man.R && v.bmp['color_' + k], key = palKey(pal) + (lv ? '@' + k : '');
     let s = v.pals.get(key);
     if (s) return s;
-    const src = v.bmp.color;
-    if (key === '#native') s = src;
+    const src = lv || v.bmp.color;
+    if (palKey(pal) === '#native') s = src;
     else {
       const W = src.width, H = src.height, out = mkCanvas(W, H), g = out.getContext('2d'), id = pixels(src), d = id.data;
-      if (key === '#burnt') {
+      if (palKey(pal) === '#burnt') {
         for (let i = 0; i < d.length; i += 4) {   // soot: dark, with a little warmth left in the lights
           const l = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114, k = 0.32;
           d[i] = Math.min(255, l * k + 10); d[i + 1] = Math.min(255, l * k * 0.92 + 8); d[i + 2] = Math.min(255, l * k * 0.85 + 6);
         }
       } else {
-        const m = pixels(v.bmp.mask).data, [lo, hi] = rampOf(v);
+        const m = maskAt(v, W, H, k).data, [lo, hi] = rampOf(v);
         for (let i = 0; i < d.length; i += 4) {
           const a = m[i] / 255;
           if (!a || !d[i + 3]) continue;
@@ -120,6 +143,35 @@ const RHVeh = (() => {
     }
     v.pals.set(key, s);
     return s;
+  }
+  // The build-menu picture: art.js makeCameo's backdrop at 4 times its 64 x 48 (the sidebar shows it larger than that on most
+  // screens), the vehicle from the packer's cameo (rendered at makeCameo's view), in the side's colours through its mask.
+  function cameoPic(v, pal) {
+    const K = 4, W = 64 * K, H = 48 * K, c = mkCanvas(W, H), g = c.getContext('2d'), grd = g.createLinearGradient(0, 0, 0, H);
+    grd.addColorStop(0, '#26313b'); grd.addColorStop(0.5, '#46525c'); grd.addColorStop(0.52, '#4c5530'); grd.addColorStop(1, '#262c16');
+    g.fillStyle = grd; g.fillRect(0, 0, W, H);
+    const src = v.bmp.cameo, pc = mkCanvas(src.width, src.height), pg = pc.getContext('2d'); pg.drawImage(src, 0, 0);
+    if (!native(pal)) {
+      const id = pg.getImageData(0, 0, pc.width, pc.height), d = id.data, m = pixels(v.bmp.cameo_mask).data, hist = new Uint32Array(256);
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (m[i] > 200 && d[i + 3] > 200) { hist[Math.round(d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114)]++; n++; }
+      const at = (f) => { let sum = 0; for (let j = 0; j < 256; j++) { sum += hist[j]; if (sum >= n * f) return j; } return 255; }, lo = at(0.04), hi = at(0.97);
+      for (let i = 0; i < d.length; i += 4) {
+        const a = m[i] / 255; if (!a || !d[i + 3]) continue;
+        const l = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114, col = palAt(pal, Math.max(0, Math.min(1, (l - lo) / Math.max(1, hi - lo))));
+        d[i] += (col[0] - d[i]) * a; d[i + 1] += (col[1] - d[i + 1]) * a; d[i + 2] += (col[2] - d[i + 2]) * a;
+      }
+      pg.putImageData(id, 0, 0);
+    }
+    const w = W * 0.92, h = src.height * w / src.width;
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(pc, (W - w) / 2, (H - h) / 2 + 3 * K, w, h);
+    return c.toDataURL();
+  }
+  function cameoOf(type, faction, variant) {
+    const v = V[type];
+    if (pref !== 'sprite' || !v || !v.cameos || faction !== 'allies') return null;
+    return v.cameos.get('allies' + (variant | 0)) || null;
   }
   // (the frame's pixels per game px: art.js FRAME_RS, 2 while WebGL draws an HD frame, else 1; the view is drawn at zoom 1
   // and the frame scaled to the screen, so more is never seen)
@@ -135,9 +187,9 @@ const RHVeh = (() => {
   const cache = new Map();
   // One set: every facing of every part for a side's colours at k pixels a game px (the masters must be open).
   function buildSet(v, pal, k) {
-    const sk = palKey(pal) + pal.key + '@' + k;
+    const sk = palKey(pal) + pal.key + '@' + k + filter;
     if (v.sets.has(sk)) return;
-    const M = v.man.R, sheet = sheetFor(v, pal), fr = v.man.frames, n = v.man.facings, burnt = pal === BURNT, put = (key, s) => {
+    const M = v.man.R, sheet = sheetFor(v, pal, k), fr = v.man.frames, n = v.man.facings, burnt = pal === BURNT, put = (key, s) => {
       for (const c of [s.img, s.img._nrm, s.sh, s.gsh]) if (c) R.bytes += c.width * c.height * 4;
       cache.set(key, s); R.frames++;
     };
@@ -150,11 +202,12 @@ const RHVeh = (() => {
           const c = mkCanvas(Math.round((x1 - x0) * k), Math.round((y1 - y0) * k)), g = c.getContext('2d');
           g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
           const ang = i * Math.PI * 2 / n, front = toView(Math.cos(ang), Math.sin(ang))[1] > 0;
-          for (const f of front ? [a, b] : [b, a]) g.drawImage(sheet, f[0], f[1], f[2], f[3], (f[4] - x0) * k, (f[5] - y0) * k, f[2] * k / M, f[3] * k / M);
+          const sk2 = sheet.width === v.man.size[0] ? 1 : k / M;   // (a smaller sheet: its frames at k already)
+          for (const f of front ? [a, b] : [b, a]) g.drawImage(sheet, f[0] * sk2, f[1] * sk2, f[2] * sk2, f[3] * sk2, (f[4] - x0) * k, (f[5] - y0) * k, f[2] * k / M, f[3] * k / M);
           c._k = k; c._ox = x0; c._oy = y0;
           s = { img: c, ox: x0, oy: y0 };
         } else {
-          const f = fr[part][i], img = cut(sheet, f, k, k < M, M);
+          const f = fr[part][i], img = sheet.width === v.man.size[0] ? cut(sheet, f, k, k < M && filter !== 'nearest', M) : cut(sheet, f.map((x, j) => (j < 4 ? x * k / M : x)), k, false, k);
           if (!burnt) img._nrm = cut(v.bmp.normal, f, k, false, M);   // (gl.js lighting map; the 2D way does not use it)
           s = { img, ox: f[4], oy: f[5] };
           const sf = v.man.shadows[part] && v.man.shadows[part][i];
@@ -169,11 +222,11 @@ const RHVeh = (() => {
       }
     }
     v.sets.add(sk); R.sets++;
-    if (sheet !== v.bmp.color) v.pals.delete(palKey(pal));   // (a recoloured sheet is not kept)
+    if (sheet !== v.bmp.color && !Object.values(v.bmp).includes(sheet)) v.pals.delete(palKey(pal) + (sheet.width === v.man.size[0] ? '' : '@' + k));   // (a recoloured sheet is not kept)
   }
   // part: 'hull' | 'turret' | 'barrel' | 'turret+barrel'; i: facing. null: not made yet (the caller draws the voxel one).
   function frame(d, part, i, pal) {
-    const v = V[d.type], k = level(), sk = palKey(pal) + pal.key + '@' + k, key = d.type + part + i + '|' + sk;
+    const v = V[d.type], k = level(), sk = palKey(pal) + pal.key + '@' + k + filter, key = d.type + part + i + '|' + sk;
     const s = cache.get(key);
     if (s) return s;
     if (v.sets.has(sk)) return null;
@@ -192,6 +245,7 @@ const RHVeh = (() => {
     turret: (u, pal) => frame(u.def, pal === BURNT ? 'turret+barrel' : 'turret', idx(V[u.def.type], tf(u)), pal),
     barrel: (u, pal) => (pal === BURNT ? null : frame(u.def, 'barrel', idx(V[u.def.type], tf(u)), pal)),
     man: (t) => V[t] && V[t].man,
+    cameo: cameoOf,
     // (perf.js, tests) what is held: decoded masters, frames, the fetched files
     memory: () => ({ masters: R.masters, frames: R.bytes, files: Object.values(V).reduce((a, v) => a + Object.values(v.blobs).reduce((x, b) => x + b.size, 0), 0), sets: R.sets }),
   };
@@ -218,6 +272,11 @@ if (typeof turretSprite === 'function') {
   const orig = typeof turretOffset === 'function' ? turretOffset : null;
   // eslint-disable-next-line no-global-assign
   turretOffset = function (u, off) { return RHVeh.active(u.def) ? RHVeh.man(u.def.type).turret.off : orig ? orig(u, off) : off; };
+}
+if (typeof cameoURL === 'function') {
+  const orig = cameoURL;
+  // eslint-disable-next-line no-global-assign
+  cameoURL = function (type, faction, variant) { return RHVeh.cameo(type, faction, variant) || orig(type, faction, variant); };
 }
 // art.js: the height the turret pictures are centred at (data.js size.tz), for drawing only. turretZ itself is not wrapped:
 // world.js uses it for the muzzle (the shot's start), which stays exactly as before.

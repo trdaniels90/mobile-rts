@@ -1,5 +1,5 @@
 """Pack a vehicle's production layers (rh_vehicle.py production mode) into the game's sheets: vehicles/<type>/.
-  python3 tools/blender/pack.py <layers dir> <repo> <type> --muzzle <len> <lift> --turret-off <px> [--check]
+  python3 tools/blender/pack.py <layers dir> <repo> <type> --muzzle <len> <lift> --turret-off <px> [--cameo <dir> [--cameo-w <px>]] [--check]
 Every frame is trimmed to what it shows, on a grid of R pixels (one game px) about the picture's centre, so its offset from
 its pivot is a whole number of game px at every size the game makes of it (no jitter as it turns). Colour, team mask and
 lighting map share one layout (color.webp, mask.webp, normal.webp); the ground shadows have their own (shadow.webp, alpha
@@ -29,9 +29,9 @@ def trim(imgs):
 
 class Shelf:
     def __init__(self): self.x = self.y = self.h = 0; self.W = 0; self.H = 0
-    def put(self, w, h):
-        if self.x + w > SHEET: self.y += self.h + 2; self.x = 0; self.h = 0
-        at = (self.x, self.y); self.x += w + 2; self.h = max(self.h, h); self.W = max(self.W, self.x); self.H = max(self.H, self.y + self.h)
+    def put(self, w, h):   # (every spot on a multiple of R, with R px between: the smaller sheets keep the same layout, halved)
+        if self.x + w > SHEET: self.y += self.h + R; self.x = 0; self.h = 0
+        at = (self.x, self.y); self.x += w + R; self.h = max(self.h, h); self.W = max(self.W, self.x); self.H = max(self.H, self.y + self.h)
         return at
 
 L = lambda lay, i: Image.open(os.path.join(src, lay, '%02d.png' % i)).convert('RGBA')
@@ -60,16 +60,39 @@ for at, box, col, msk, nrm in items:
     mask.paste(Image.merge('RGB', (mv, mv, mv)), at)
     n = nrm.crop(box); na = Image.composite(n.getchannel('A').point(lambda v: 255 if v > 0 else 0), Image.new('L', n.size, 0), a.point(lambda v: 255 if v > 0 else 0))
     n.putalpha(na); normal.paste(n, at)
+# The colour frames at 2 and 1 px a game px, made here once from the masters: Lanczos down (each frame on its own, so
+# nothing bleeds between them) and a light unsharp mask, the template's finishing at that size, instead of the game
+# shrinking them as it loads (rhveh.js used a canvas resize there, which softened them).
+from PIL import ImageFilter
+levels = {}
+for k, (rad, pct) in ((2, (0.6, 55)), (1, (0.5, 70))):
+    lv = Image.new('RGBA', ((W + R - 1) // R * k, (H + R - 1) // R * k))
+    for at, box, col, msk, nrm in items:
+        c = col.crop(box); w2, h2 = c.width * k // R, c.height * k // R
+        sm = c.resize((w2, h2), Image.LANCZOS); a = sm.getchannel('A')
+        rgb = sm.convert('RGB').filter(ImageFilter.UnsharpMask(radius=rad, percent=pct, threshold=0)); rgb.putalpha(a)
+        lv.paste(rgb, (at[0] * k // R, at[1] * k // R))
+    levels[k] = lv
 shadow = Image.new('RGBA', (spk.W, spk.H))
 for at, box, sh in sitems:
     c = sh.crop(box); s2 = Image.new('RGBA', c.size, (0, 0, 0, 0)); s2.putalpha(c.getchannel('A')); shadow.paste(s2, at)
 
 def webp(im):
     b = io.BytesIO(); im.save(b, 'WEBP', lossless=True, quality=100, method=6, exact=True); return b.getvalue()
-files = {'color.webp': webp(color), 'mask.webp': webp(mask), 'normal.webp': webp(normal), 'shadow.webp': webp(shadow)}
+files = {'color.webp': webp(color), 'mask.webp': webp(mask), 'normal.webp': webp(normal), 'shadow.webp': webp(shadow),
+         'color_2.webp': webp(levels[2]), 'color_1.webp': webp(levels[1])}
+cam = opt('--cameo-w')   # the build-menu picture (rh_vehicle.py cameo mode), its layers dir after --cameo
+if '--cameo' in args:
+    cd = args[args.index('--cameo') + 1]; ci = Image.open(os.path.join(cd, 'cameo.png')).convert('RGBA'); cmk = Image.open(os.path.join(cd, 'cameo_mask.png')).convert('RGBA')
+    bb = ci.getchannel('A').point(lambda v: 255 if v > 4 else 0).getbbox(); ci, cmk = ci.crop(bb), cmk.crop(bb)
+    cw = int(cam[0]) if cam else 240; ch = round(ci.height * cw / ci.width)
+    sm = ci.resize((cw, ch), Image.LANCZOS); a2 = sm.getchannel('A')
+    rgb = sm.convert('RGB').filter(ImageFilter.UnsharpMask(radius=0.6, percent=60, threshold=0)); rgb.putalpha(a2)
+    mv = cmk.resize((cw, ch), Image.LANCZOS); mv = Image.composite(mv.convert('L'), Image.new('L', mv.size, 0), mv.getchannel('A'))
+    files['cameo.webp'] = webp(rgb); files['cameo_mask.webp'] = webp(Image.merge('RGB', (mv, mv, mv)))
 h = hashlib.sha1(b''.join(files[k] for k in sorted(files))).hexdigest()[:12]
 mz = opt('--muzzle', 2) or [0, 0]; toff = (opt('--turret-off') or [0])[0]
-man = {'type': typ, 'R': R, 'facings': N, 'hash': h, 'style': meta.get('style'), 'sheets': {k.split('.')[0]: k for k in files},
+man = {'type': typ, 'R': R, 'facings': N, 'hash': h, 'style': meta.get('style'), 'sheets': {k.split('.')[0]: k for k in files}, 'levels': [2, 1],
        'size': [W, H], 'shadowSize': [spk.W, spk.H], 'turret': {'off': toff, 'zc': ZC}, 'muzzle': {'len': mz[0], 'lift': mz[1]},
        'frames': frames, 'shadows': shadows}
 out = os.path.join(repo, 'vehicles', typ)

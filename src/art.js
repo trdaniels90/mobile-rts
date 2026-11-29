@@ -32,7 +32,8 @@ const HD = (() => {
   let ground = gp === '1' ? true : gp === '0' ? false : !phone;
   if (/[?&]hdground=1\b/.test(q)) ground = true;
   if (/[?&]hdground=0\b/.test(q)) ground = false;
-  return { K: 2, pref, on: pref && gl2, phone, groundPref: ground, ground: pref && gl2 && ground };
+  const K = /[?&]hdk=4\b/.test(q) ? 4 : 2;   // (?hdk=4: a diagnosis only, the frame at 4 px a world px; not offered anywhere)
+  return { K, pref, on: pref && gl2, phone, groundPref: ground, ground: pref && gl2 && ground };
 })();
 // The ground's pixels per world pixel (HD ground: HD.K), and how much of the half-size grass blades HD ground mixes in.
 const GK = HD.ground ? HD.K : 1, HD_FINE = 0.3;

@@ -374,6 +374,7 @@ def run(extra=(), prod=None):
     pick = lambda vs: [v for v in vs if not only or v[0] in only.split(',')]
     if MODE == 'preview': views(pick(DIRS8 + list(extra)), S)
     if MODE == 'production': production(**(prod or {}))
+    if MODE == 'cameo': cameo(**{k: v for k, v in (prod or {}).items() if k in ('team_index', 'emblem_team')})
     if MODE == 'combos':   # whole-vehicle pictures at hull and turret facings (indices of 32), MT_COMBOS='h:t,h:t' (checks)
         n = (prod or {}).get('n', 32)
         for c in os.environ.get('MT_COMBOS', '0:8').split(','):
@@ -498,6 +499,22 @@ def production(n=32, zc=0.0, team_index=2, glow_index=6, emblem_team=None):
         _camat((0, 0, 0))
         print('facing', i, 'done', flush=True)
     json.dump({'n': n, 'R': R, 'S': S, 'zc': zc, 'style': STYLE_NAME, 'turret_xy': [0, 0]}, open(os.path.join(OUT, 'layers.json'), 'w'))
+
+def cameo(face=-0.55, team_index=2, emblem_team=None):
+    """The build-menu picture (art.js makeCameo's view: facing -0.55, the turret with the hull): the whole vehicle, no ground
+    shadow, finished as the sprites are, and its team-colour mask, into OUT/cameo.png and OUT/cameo_mask.png (run with --hi)."""
+    pose(face); bpy.context.view_layer.update()
+    catcher.hide_render = True; SHADOW_SUN.hide_render = True; CONTACT_SUN.hide_render = True
+    for L in LIGHTS: L.hide_render = False
+    bg.inputs['Strength'].default_value = WORLD
+    _camat((0, 0, 0)); _vis(('hull', 'turret', 'barrel'), ()); _shot(os.path.join(OUT, 'cameo.png'))
+    for L in LIGHTS: L.hide_render = True
+    bg.inputs['Strength'].default_value = 0.0
+    keep = (sc.cycles.samples, sc.cycles.use_denoising); sc.cycles.samples = 16; sc.cycles.use_denoising = False
+    white = _emit('cmask1', (1, 1, 1)); black = _emit('cmask0', (0, 0, 0)); team = MATS[team_index]
+    restore = _swap_mats(lambda m: white if m is team else (emblem_team(m) if emblem_team and emblem_team(m) is not None else black))
+    _plain(os.path.join(OUT, 'cameo_mask.png'), S, S, SS); restore()
+    sc.cycles.samples, sc.cycles.use_denoising = keep
 
 def _shot(path):   # a finished picture of what is seen (S x S)
     sc.render.resolution_x = S * SS; sc.render.resolution_y = S * SS; cam_d.ortho_scale = S / R

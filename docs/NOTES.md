@@ -3932,3 +3932,20 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   - *Baked sprites:* `bake-sprites.js --check` says STALE (normal and HD) because its hash takes in voxmodels.js (the voxel
     Medium Tank work); the baked pictures skip imported models, so only the hash differs; the same sheets went out with
     2026.11.29.1-4. Rebake before the next testers' release.
+- **Clarity on the iPhone (owner, 2026-11-29: "significantly blurrier than the approved renders"; model untouched).** Why:
+  the game draws the battle at zoom 1 into a frame of FRAME_RS px a game px (1, or 2 with HD graphics), then stretches it
+  to the screen (cam.z x the device pixel ratio, capped at 2 on phones; bilinear with HD; Safari stretches the canvas again
+  to the iPhone's 3x). So no sprite can carry more than 2 px a game px of detail with HD, 1 without; the owner's first
+  screenshot (0.4 MB of tank frames) was a load with HD off: 24 px for the whole tank, then enlarged about 5 times. The
+  atlas, upload and present add no resampling of their own (frames drawn 1:1 into the frame, NEAREST atlas).
+  `clarity.js` (iPhone 13 portrait, the owner's settings, one seeded scene, camera at zoom 2): A the masters shrunk by the
+  canvas (as shipped), B nearest-neighbour, C the frame at 4 px a game px (`?hdk=4`, a diagnosis only), D the packer's 2x
+  frames (Lanczos and light sharpening, made once: color_2 / color_1.webp, now the default). Tank sharpness (Laplacian
+  deviation): A 9.8, B 10.8, C 21.1, D 10.5; fps (software GPU, relative): 23.4 / 24.5 / 11.6 / 24.0; heap 72 / 61 / 105 /
+  52 MB; tank frames 1.85 / 1.85 / 6.0 / 1.85 MB; frame buffer 4x for C. Only a finer frame gives Revision 7's detail
+  back, and that is the whole battle's resolution (global: not changed). Scale: the same footprint as the voxel tank
+  (24 game px long), beside riflemen, the Light Tank and the Power Plant as before.
+- **Build-menu picture:** `rh_vehicle.py cameo` (the whole tank at makeCameo's view, -0.55, at R 12, and its team mask),
+  packed as cameo.webp / cameo_mask.webp; rhveh.js wraps cameoURL: makeCameo's backdrop at 4 x 64 x 48, the tank at 92 %
+  of the width, the Allies' blue and a teammate's two colours made at loading; a sidebar already up gets it in place.
+  Packer frames now sit on a grid of R px (so the 2x and 1x sheets share the layout, halved and quartered).
