@@ -2459,6 +2459,9 @@ needed (a fold, or a missing file). To make this possible every map's ground dre
 look.js `dressFor` ignores the houses (different every battle; they stand over it anyway), so Village, City, Frostlight,
 Marsh and Berlin are `dressed` in the bake too and no longer dress the sheets on the phone. Rebake `.etc` after every
 ground rebake (release checklist).
+Released in 2026.11.29.2 (test build, server). The owner's claude.ai artifact cannot serve `.etc` files (publish_files
+refuses the extension), so there the manifest says `etc` but each fetch fails and the phone compresses as before: the fix
+reaches the test build (GitHub Pages serves them) and the Windows app, not the artifact.
 
 Owner (iPhone): spectating Frostlight 3 v 3 crashed (page reloaded, phone hot): the second Frostlight 3 v 3 crash that day.
 Offered keeping fewer ground sheets; owner: "I don't want any loading in while jumping. There's gotta be another way";
