@@ -416,7 +416,26 @@ const GroundSheets = (() => {
   const ok = () => typeof location !== 'undefined' && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function' && typeof fetch === 'function'
     && !(typeof HEADLESS !== 'undefined' && HEADLESS);
   if (ok()) fetch('grounds/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { man = m; }).catch(() => {});
-  return { get manifest() { return man; }, ok };
+  // In an online lobby (owner, 2026-11-29: a 3 v AI froze when a smaller iPhone spent 54 s fetching Lakeside's compressed
+  // ground as the battle began, its connection silent for 42 s, and the server took the player for gone): a phone fetches
+  // the lobby's map's compressed sheets (tools/bake-etc.js) while everyone waits, one at a time, so the battle's own
+  // requests (gl.js resStart, the same addresses) come from the cache (the service worker's, or the browser's).
+  let pre = null;
+  function prefetch(id) {
+    try {
+      if (!ok() || !man || !man.maps || (typeof GROUND_ROOMY !== 'undefined' && GROUND_ROOMY) || (typeof HD !== 'undefined' && HD.ground)) return;
+      const m = man.maps[id];
+      if (!m || !m.etc || (pre && pre.id === id)) return;
+      const job = pre = { id, i: 0 };
+      const q = '?k=' + m.key + (man.code ? '.' + man.code : '');
+      const next = () => {
+        if (pre !== job || job.i >= m.files || (typeof Net !== 'undefined' && Net.role)) return;   // (another map, done, or the battle began)
+        fetch('grounds/' + id + '/' + job.i++ + '.etc' + q).then((r) => r.arrayBuffer()).then(next, () => {});
+      };
+      next();
+    } catch (_) {}
+  }
+  return { get manifest() { return man; }, ok, prefetch };
 })();
 // Fixed maps paint the same ground every game (so it can be baked); generated maps vary it with the battle's seed.
 function groundSeed(g) { return MAPS[validMap(g.mapId)].rows ? 0x2b1d5eed : g.seed; }
