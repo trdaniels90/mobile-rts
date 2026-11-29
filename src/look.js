@@ -764,7 +764,7 @@ function cliffRock3D(ctx, L, c, K, o) {
       let t;
       if (lipD < 1 / K + 0.01 && flat) {   // the top: the field's grass (a mesa: the ground's own colour), or snow
         if (o.gcol && o.tAbs) { const q = ((Y - cellY0) * CELL * K + X - cellX0) * 4; t = [o.gcol[q], o.gcol[q + 1], o.gcol[q + 2]]; }
-        else t = L.snow ? [226, 232, 240] : [84, 102, 40];
+        else t = L.snow ? [226, 232, 240] : [100, 116, 26];   // (the owner's grass, textures/grass-pic.webp)
         const n = hash3(X, Y, 61); t = [t[0] * (0.88 + n * 0.2), t[1] * (0.88 + n * 0.2), t[2] * (0.88 + n * 0.2)];
       } else if (lipD < 0.6 + hash3(X >> 1, Y >> 1, 63) * 0.9 && o.top * CLIFF_UP - z < 1.8) {   // grass (or snow) hanging over the rim
         const n = hash3(X, Y, Z); t = L.snow ? [216 + n * 20, 222 + n * 20, 232 + n * 16] : [72 + n * 20, 90 + n * 22, 34 + n * 12];
@@ -774,6 +774,14 @@ function cliffRock3D(ctx, L, c, K, o) {
         if (z < 3) v -= (3 - z) * 0.35;
         t = tone(v);
         if (rockNoise(wx + 90, wy, z, 4) > 0.66) t = [t[0] * 1.08, t[1] * 0.9, t[2] * 0.72];
+        if (!L.snow && typeof CLIFF_TEX !== 'undefined') {   // the owner's cliff face (src/cliffpic.js): along the face, down its height
+          const TZ = Math.max(4, o.top * CLIFF_UP), rep = TZ * 4.9, T = CLIFF_TEX;
+          const u = ((((wx - wy) / rep) % 1) + 1) % 1 * (T.w - 1), vv = Math.max(0, Math.min(1, 1 - z / TZ)) * (T.h - 1);
+          const ui = Math.floor(u), vi = Math.floor(vv), ua = u - ui, va = vv - vi, u1 = (ui + 1) % T.w, v1 = Math.min(T.h - 1, vi + 1);
+          const px = (x, y, k) => T.d[(y * T.w + x) * 3 + k];
+          const sm = (k) => (px(ui, vi, k) * (1 - ua) + px(u1, vi, k) * ua) * (1 - va) + (px(ui, v1, k) * (1 - ua) + px(u1, v1, k) * ua) * va;
+          t = [sm(0) * 1.12, sm(1) * 1.12, sm(2) * 1.12];
+        }
         if (L.snow && lipD < 1 / K + 0.01 && rockNoise(wx, wy + 90, z * 2, 2) > 0.3) { const n = hash3(X, Y, Z + 79); t = [212 + n * 24, 220 + n * 22, 232 + n * 16]; }   // snow lying on ledges (upward-facing rock only)
         if (z < 1.6 && hash3(X, Y, Z + 71) > 0.5) { const sc = L.snow ? [196, 202, 212] : [168, 152, 124], n = 0.75 + hash3(X, Y, 73) * 0.4; t = [sc[0] * n, sc[1] * n, sc[2] * n]; }
       }

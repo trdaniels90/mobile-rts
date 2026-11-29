@@ -3850,3 +3850,19 @@ The owner made a ChatGPT sheet of three ground textures: grass, rutted dirt and 
     rebuilt when the map changes and sampled smoothly.
   - Its edge is made ragged with noise at 9 and 3.5 world px.
   - Sampled at 52 world px.
+
+## The owner's cliff face on the 3D crags (branch claude/ra2-models, 2026-11-29, not released, looks only)
+
+- **The texture** (`src/cliffpic.js`, `CLIFF_TEX`, loaded before look.js; in index.html and sw.js):
+  - The rock band (rows 216-574) of the owner's ChatGPT cliff strip, resized to 384 x 96. The last 48 columns are
+    cross-faded into the first so it repeats left to right, leaving 336 x 96.
+  - Stored as base64 RGB bytes, because the crags are built in JS from voxels, both in play and in the bake (file://,
+    where a fetched picture is not allowed).
+- **On the crags** (look.js `cliffRock3D`, sandstone branch, not on winter maps):
+  - Each face voxel takes the texture's colour, sampled smoothly and brightened 1.12x because renderVox lights it
+    again.
+  - Along the face: u = (wx - wy), repeating every 4.9 x the crag's height (the band's aspect). Down the face:
+    v = 1 - z / height.
+  - Grass tops use the owner's grass colour [100,116,26].
+- **Bake check:** tools/bake-cliffs.js now hashes `cliffRock3D` and the texture, so a change to either stales the crag
+  bake (it didn't before).

@@ -113,3 +113,5 @@ three textures the owner made with ChatGPT (2026-11-29). They replace the earlie
 picture and a Poly Haven photo used for the dirt.
 The painted trees (`pics/trees.webp`) are cut from a tree sheet the owner made with ChatGPT (2026-11-28).
 The painted rock piles (`pics/rocks.webp`) are cut from a rock sheet the owner made with ChatGPT (2026-11-28).
+The cliff faces (`src/cliffpic.js`) are painted with the rock band cut from a cliff picture the owner made with ChatGPT
+(2026-11-29).
