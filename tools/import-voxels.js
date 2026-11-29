@@ -63,7 +63,12 @@ function loadPart(base, file, hvaFile, cfg, raw) {
   return { vox, palette, vxl: !/\.vox$/i.test(name), centre };
 }
 // A part as stored: its corner, size and voxels relative to the corner, base64 (x, y, z, colour bytes).
+// Voxels shut in on all six sides are left out (the game fills a model's sealed inside back in: vxl.js importModel), so a
+// solid model is stored as its shell.
 function pack(vox) {
+  const filled = new Set(vox.map((v) => `${v[0]},${v[1]},${v[2]}`));
+  const shut = (x, y, z) => [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].every(([a, b, c]) => filled.has(`${x + a},${y + b},${z + c}`));
+  vox = vox.filter((v) => !shut(v[0], v[1], v[2]));
   const x0 = Math.min(...vox.map((v) => v[0])), y0 = Math.min(...vox.map((v) => v[1]));
   const w = Math.max(...vox.map((v) => v[0])) - x0 + 1, h = Math.max(...vox.map((v) => v[1])) - y0 + 1, d = Math.max(...vox.map((v) => v[2])) + 1;
   if (w > 255 || h > 255 || d > 255) throw new Error('a part is over 255 voxels a side');

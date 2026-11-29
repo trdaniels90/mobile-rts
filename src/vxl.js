@@ -241,7 +241,21 @@ function importModel(imp, part, pal, d, part2) {
     const team = ci >= r0 && ci <= r1 && !native, col = !team ? imp.pal[ci] | 0 : imp.remapBy === 'colour' ? remapByLum(pal, imp.pal[ci] | 0) : remapColour(pal, r1 > r0 ? (ci - r0) / (r1 - r0) : 0.4);
     m.box(kf(x), kf(y), kf(z), kc(x), kc(y), kc(z), col, glow.has(ci) ? M_GLOW : imp.matte ? M_MATTE : M_METAL);
   }
+  fillSealed(m);
   return m;
+}
+// The import stores a model's shell (tools/import-voxels.js): every empty voxel that cannot be reached from outside the
+// model's box is filled again (its colour is never seen), so the surface's normals are those of the solid model.
+function fillSealed(m) {
+  const { w, h, d } = m, n = w * h * d, out = new Uint8Array(n), q = new Int32Array(n);
+  let qh = 0, qt = 0;
+  const push = (i) => { if (!out[i] && m.col[i] < 0) { out[i] = 1; q[qt++] = i; } };
+  for (let z = 0; z < d; z++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!x || !y || x === w - 1 || y === h - 1 || z === d - 1) push((z * h + y) * w + x);
+  while (qh < qt) {
+    const i = q[qh++], x = i % w, y = ((i / w) | 0) % h, z = (i / (w * h)) | 0;
+    if (x > 0) push(i - 1); if (x < w - 1) push(i + 1); if (y > 0) push(i - w); if (y < h - 1) push(i + w); if (z > 0) push(i - w * h); if (z < d - 1) push(i + w * h);
+  }
+  for (let i = 0; i < n; i++) if (!out[i] && m.col[i] < 0) { m.col[i] = 0x404040; m.mat[i] = M_MATTE; }
 }
 const importBarrelPivot = new Map();
 function importPivot(imp, pal, d, m) {

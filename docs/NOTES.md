@@ -3630,3 +3630,17 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   (`_crisp`: art.js no longer blurs them with softShadow).
 - **Asked of the owner:** a model at about 2.5x the voxel density (hull ~96 x 56 x 26, turret ~44 x 32 x 14, barrel ~56 x 4
   x 4) to show the concept's wheels, treads, vents and hatches at that resolution.
+- **Rebuilt from scratch (owner, 2026-11-29: "build the higher-resolution Allied Medium Tank yourself"):**
+  `voxels/mtank/build-model.js` builds it voxel by voxel from the concept (original work) and writes `mtank_hull.vox`
+  (96 x 56 x 28), `mtank_turret.vox` (48 x 36 x 35, body 14 high, antenna to 35) and `mtank_barrel.vox` (56 x 6 x 6, tube 3
+  across): the owner's permanent assets. Hull: tracks of 3-voxel links with grooves round a stadium, seven road wheels a
+  side (tyre, dished rim, bolt ring, hub cap) plus sprocket and idler, side skirts with the white winged star on a royal
+  roundel both sides, royal corner armour, sloped shoulders and glacis, headlights, five slatted engine vents, deck seams,
+  exhausts. Turret: an angular wedge, royal cheeks, rear corners and gun collar, commander's cupola with vision blocks,
+  loader's hatch, periscope block, roof vent, rear-right antenna. Barrel: fume extractor, royal band, ported muzzle brake.
+  Placed by pivots (hull 50,28,26; turret 22,18,0; gun 45,18,6; barrel 0,3,3); fit to 24 px, detail 4 (1 voxel a screen
+  pixel with HD). The package's own files stay in `original/` for the record; the earlier refine.js is gone.
+- **Shells:** import-voxels.js leaves out voxels shut in on six sides (the hull: 117k voxels to a shell) and vxl.js
+  `fillSealed` fills a model's sealed inside back in, so normals are those of the solid model. src/voxmodels.js 114 KB.
+- **Not yet:** owner approval of the look; then rebake for release. Known gaps: the camera (33.4 degrees) shows more deck
+  and less side than the concept's view; stepped slopes on the turret show as light bands.

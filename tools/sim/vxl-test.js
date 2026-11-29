@@ -22,8 +22,10 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
     for (const part of ['hull', 'turret', 'barrel']) {
       const f = path.join(tmp, 'voxels', t, { hull: t, turret: t + 'tur', barrel: t + 'barl' }[part] + '.vxl');
       if (!fs.existsSync(f)) { check(!e[part], `${t} ${part}: none exported, none imported`); continue; }
-      const n = F.readVXL(fs.readFileSync(f)).limbs[0].voxels.length, m = Buffer.from(e[part].v, 'base64').length / 4;
-      check(n === m && n > 0, `${t} ${part}: ${n} voxels exported, ${m} imported`);
+      const vx = F.readVXL(fs.readFileSync(f)).limbs[0].voxels, has = new Set(vx.map((v) => v.slice(0, 3).join(',')));
+      const shell = vx.filter(([x, y, z]) => ![[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].every(([a, b, c]) => has.has(`${x + a},${y + b},${z + c}`))).length;
+      const m = Buffer.from(e[part].v, 'base64').length / 4;   // (the import keeps the shell; the game fills the sealed inside)
+      check(shell === m && m > 0, `${t} ${part}: ${vx.length} voxels exported, shell of ${shell}, ${m} imported`);
     }
   }
 
