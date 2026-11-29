@@ -18,26 +18,24 @@ function rng(seed) {
 // _k pixels per world pixel and is always drawn at its world size (hdArgs): code that places pictures keeps world units.
 const HD = (() => {
   const q = typeof location !== 'undefined' ? location.search : '';
-  let pref = false;
-  try { pref = typeof localStorage !== 'undefined' && localStorage.getItem('rh-hd') === '1'; } catch (_) {}
-  if (/[?&]hd=1\b/.test(q)) pref = true;
-  if (/[?&]hd=0\b/.test(q)) pref = false;
+  // RA2 build (owner, 2026-11-29: "HD graphics should become the standard and only player-facing asset quality mode on
+  // both PC and mobile"): always on. Saved settings are not read (an old rh-hd '' or rh-hd-ground '0' cannot turn it off);
+  // ?hd=0 / ?hdground=0 bring back the legacy 1x drawing for one load, for debugging and rollback only (not offered anywhere).
+  let pref = !/[?&]hd=0\b/.test(q);
   const gl2 = typeof WebGL2RenderingContext !== 'undefined' && !/[?&]gl=off\b/.test(q) && !(typeof HEADLESS !== 'undefined' && HEADLESS);
   // HD ground (owner, 2026-11-25: full 2x ground, computers first, phones behind a switch to try): the ground's tiles
   // painted at HD.K pixels per world pixel. On by default on a computer, off on a phone or tablet (memory: four times
   // the ground); Options "HD ground" (rh-hd-ground '1' / '0'), ?hdground=1 / 0 for one load. Only with HD on.
   const phone = typeof navigator !== 'undefined' && (navigator.maxTouchPoints > 0 || /iPhone|iPad|iPod|Android/.test(navigator.userAgent));
-  let gp = null;
-  try { gp = typeof localStorage !== 'undefined' ? localStorage.getItem('rh-hd-ground') : null; } catch (_) {}
-  let ground = gp === '1' ? true : gp === '0' ? false : !phone;
-  if (/[?&]hdground=1\b/.test(q)) ground = true;
-  if (/[?&]hdground=0\b/.test(q)) ground = false;
+  const ground = !/[?&]hdground=0\b/.test(q);   // (RA2 build: the HD ground on phones too; was off there to save memory)
   // FK: the frame's pixels per world pixel with HD on (owner, 2026-11-29: the Medium Tank's clarity, option "C" made the
   // default: "get anything at the same graphical fidelity and then scale down on phones later"): 4, so pre-rendered
   // vehicles (rhveh.js, 4 px a world px) show all their detail. K stays 2: the HD ground, the baked HD sheets (sprites-hd/,
   // cliffs-hd/) and live HD pictures keep their resolution (at 4x they would be about four times the download). ?hdk=2:
   // the frame at 2 again, for one load (comparing).
-  const FK = /[?&]hdk=2\b/.test(q) ? 2 : 4;
+  // ?hdk=8: the frame at 8, for the isolated comparison with 8x vehicle masters to come (rhveh.js takes frames up to its
+  // masters' own R; nothing else is made at 8).
+  const FK = /[?&]hdk=2\b/.test(q) ? 2 : /[?&]hdk=8\b/.test(q) ? 8 : 4;
   return { K: 2, FK, pref, on: pref && gl2, phone, groundPref: ground, ground: pref && gl2 && ground };
 })();
 // The ground's pixels per world pixel (HD ground: HD.K), and how much of the half-size grass blades HD ground mixes in.

@@ -13,27 +13,32 @@ const out = process.argv[2]; fs.mkdirSync(out, { recursive: true });
 const PC1 = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }, PC2 = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 };
 const DEV = { iphone: devices['iPhone 13'], pc1: PC1, pc2: PC2 };
 const HDON = { 'rh-hd': '1' }, HDOFF = {};
+// [id, device, query, zoom, present filter forced ('' = as the game does), local storage, options {night}]. "legacy": the
+// 1x drawing (?hd=0: what a device with HD graphics off showed before 2026-11-29's change); "linear": HD with the single
+// smooth tap of before (?vf=linear); "hybrid": the new default. mdpr3: the phone at its native 3x (?mdpr=3).
+const N = { night: true };
 const CONFIGS = process.env.CONFIGS ? JSON.parse(process.env.CONFIGS) : [
-  // the owner's case: a fresh device (HD graphics off: the default), normal and maximum zoom
-  ['iphone-hdoff-norm', 'iphone', '', 'norm', '', HDOFF],
-  ['iphone-hdoff-max', 'iphone', '', 3.5, '', HDOFF],
-  ['iphone-hdoff-max-linear', 'iphone', '', 3.5, 'linear', HDOFF],
-  // HD graphics on (the RA2 build's frame at 4 px a game px)
-  ['iphone-hd4-norm', 'iphone', '', 'norm', '', HDON],
-  ['iphone-hd4-max', 'iphone', '', 3.5, '', HDON],
-  ['iphone-hd4-max-nearest', 'iphone', '', 3.5, 'nearest', HDON],
-  ['iphone-hd2-max', 'iphone', 'hdk=2', 3.5, '', HDON],
-  ['pc1-hdoff-norm', 'pc1', '', 'norm', '', HDOFF],
-  ['pc1-hd4-norm', 'pc1', '', 'norm', '', HDON],
-  ['pc1-hd4-max', 'pc1', '', 3.5, '', HDON],
-  ['pc2-hd4-norm', 'pc2', '', 'norm', '', HDON],
-  ['pc2-hd4-max', 'pc2', '', 3.5, '', HDON],
-  // the post-processing: the same as iphone-hd4-max without the look's light and with flat normals (gl=flatlight)
-  ['iphone-hd4-max-nolight', 'iphone', 'lookoff=light&gl=flatlight', 3.5, '', HDON],
-  // 1:1: the frame (4 px a game px) put on a 2x PC canvas at zoom 2, so screen px = frame px (the atlas and frame checked)
-  ['pc2-hd4-1to1-nolight', 'pc2', 'lookoff=light&gl=flatlight', 2, '', HDON],
-  // night (River Crossing lit as midnight, as a day-and-night map would be): how much the night's shade takes away
-  ['iphone-hd4-max-night', 'iphone', '', 3.5, '', HDON, { night: true }],
+  ['iphone-legacy-norm', 'iphone', 'hd=0', 'norm', '', {}], ['iphone-legacy-max', 'iphone', 'hd=0', 3.5, '', {}],
+  ['iphone-linear-norm', 'iphone', 'vf=linear', 'norm', '', {}], ['iphone-linear-max', 'iphone', 'vf=linear', 3.5, '', {}],
+  ['iphone-hybrid-norm', 'iphone', '', 'norm', '', {}],
+  ['iphone-oldsettings-norm', 'iphone', '', 'norm', '', { 'rh-hd': '', 'rh-hd-ground': '0' }],   // (saved "off" settings: must not turn HD off) ['iphone-hybrid-max', 'iphone', '', 3.5, '', {}],
+  ['iphone3x-linear-norm', 'iphone', 'mdpr=3&vf=linear', 'norm', '', {}], ['iphone3x-linear-max', 'iphone', 'mdpr=3&vf=linear', 3.5, '', {}],
+  ['iphone3x-hybrid-norm', 'iphone', 'mdpr=3', 'norm', '', {}], ['iphone3x-hybrid-max', 'iphone', 'mdpr=3', 3.5, '', {}],
+  ['pc1-legacy-norm', 'pc1', 'hd=0', 'norm', '', {}],
+  ['pc1-linear-norm', 'pc1', 'vf=linear', 'norm', '', {}], ['pc1-linear-max', 'pc1', 'vf=linear', 3.5, '', {}],
+  ['pc1-hybrid-norm', 'pc1', '', 'norm', '', {}], ['pc1-hybrid-max', 'pc1', '', 3.5, '', {}],
+  ['pc2-linear-norm', 'pc2', 'vf=linear', 'norm', '', {}], ['pc2-linear-max', 'pc2', 'vf=linear', 3.5, '', {}],
+  ['pc2-hybrid-norm', 'pc2', '', 'norm', '', {}], ['pc2-hybrid-max', 'pc2', '', 3.5, '', {}],
+  // the adaptive frame study (?frs=auto: 2 px a game px while the screen shows 2 or fewer, else 4)
+  ['iphone-auto-norm', 'iphone', 'frs=auto', 'norm', '', {}], ['iphone-auto-max', 'iphone', 'frs=auto', 3.5, '', {}],
+  ['iphone3x-auto-norm', 'iphone', 'mdpr=3&frs=auto', 'norm', '', {}], ['pc1-auto-norm', 'pc1', 'frs=auto', 'norm', '', {}],
+  // midnight
+  ['night-iphone-legacy-norm', 'iphone', 'hd=0', 'norm', '', {}, N], ['night-iphone-linear-norm', 'iphone', 'vf=linear', 'norm', '', {}, N],
+  ['night-iphone-hybrid-norm', 'iphone', '', 'norm', '', {}, N], ['night-iphone-hybrid-max', 'iphone', '', 3.5, '', {}, N],
+  ['night-pc1-hybrid-norm', 'pc1', '', 'norm', '', {}, N],
+  // the night study (developers' switches, not defaults): pictures at 60% of the ground's darkness; darkened by multiplying
+  ['night-iphone-hybrid-norm-spr60', 'iphone', 'nightspr=0.6', 'norm', '', {}, N], ['night-iphone-hybrid-norm-mul', 'iphone', 'nightmul=1', 'norm', '', {}, N],
+  ['night-iphone-hybrid-norm-mul-spr75', 'iphone', 'nightmul=1&nightspr=0.75', 'norm', '', {}, N],
 ];
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
@@ -95,7 +100,7 @@ const CONFIGS = process.env.CONFIGS ? JSON.parse(process.env.CONFIGS) : [
       }
       const cv = document.getElementById('game');
       return {
-        night: nightLevel(), hd: HD.on, hdPref: HD.pref, FK: HD.FK, frameRS: FRAME_RS, glLit: !!GLR.lit, glRS: GLR.rs,
+        night: nightLevel(), hd: HD.on, hdGround: HD.ground, hdPref: HD.pref, FK: HD.FK, frameRS: FRAME_RS, glLit: !!GLR.lit, glRS: GLR.rs,
         level: h.img._k, hullPx: [h.img.width, h.img.height], turretPx: [tu.img.width, tu.img.height], barrelPx: br ? [br.img.width, br.img.height] : null,
         canvasDPR: cv.width / parseFloat(cv.style.width), deviceDPR: devicePixelRatio, z: c.z,
         screenPxPerGamePx: c.z * devicePixelRatio, canvasPxPerFramePx: c.z * (cv.width / parseFloat(cv.style.width)) / FRAME_RS,
@@ -103,6 +108,15 @@ const CONFIGS = process.env.CONFIGS ? JSON.parse(process.env.CONFIGS) : [
         same,
       };
     });
+    const perf = await p.evaluate(() => new Promise((ok) => {
+      const ft = []; let last = performance.now(); const t0 = last, light = [];
+      const step = (t) => { ft.push(t - last); last = t; if (GLR.ms) light.push(GLR.ms.light + GLR.ms.rec); if (t - t0 < 3000) requestAnimationFrame(step); else done(); };
+      const done = () => { const s = ft.slice(2).sort((a, c) => a - c), mean = s.reduce((a, c) => a + c, 0) / s.length, t = GLR.targets ? GLR.targets() : {};
+        ok({ fps: +(1000 / mean).toFixed(1), meanMs: +mean.toFixed(1), p95Ms: +s[Math.floor(s.length * 0.95)].toFixed(1), cpuGlMs: +(light.reduce((a, c) => a + c, 0) / Math.max(1, light.length)).toFixed(2),
+          calls: GLR.calls, quads: GLR.quads, targetsMB: +((t.total || 0) / 1048576).toFixed(1), frame: t.frame, tankFramesMB: +(RHVeh.memory().frames / 1048576).toFixed(2), filter: GLR.vf }); };
+      requestAnimationFrame(step);
+    }));
+    Object.assign(m, perf);
     const R = 26 * m.z;   // a box 52 game px across around the tank, in CSS px
     const clip = { x: Math.round(m.cssX - R), y: Math.round(m.cssY - R * 0.85), width: Math.round(2 * R), height: Math.round(1.5 * R) };
     await p.screenshot({ path: path.join(out, id + '.png'), clip });

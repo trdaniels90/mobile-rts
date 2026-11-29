@@ -78,6 +78,10 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
 - **Art standard:** every pre-rendered vehicle follows `docs/vehicle-art-template.md` (Revision 7 of the Allied Medium Tank,
   locked: no cosmetic redesigns). Blender scripts in `tools/blender/`; the game draws them with `src/rhveh.js` and keeps the
   voxel renderer as the fallback (`?veh=voxel`).
+- **Graphics philosophy (owner, 2026-11-29):** HD is the only player-facing quality in the RA2 build (PC and phones; no
+  Options switch, saved settings ignored; `?hd=0` is a developer rollback only). Build at the intended quality first, then
+  optimise phones (culling, batching, texture memory, shadows, particles, effects, adaptive resolution); never fall back to
+  the legacy 1x sprites automatically. Normal zoom is the benchmark. Details: "HD baseline and clarity" in `docs/NOTES.md`.
 - **Converted so far: the Medium Tank only.** Do not convert other vehicles until the owner says the Medium Tank has passed
   gameplay and performance validation.
 

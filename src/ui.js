@@ -124,7 +124,7 @@
     // Phones and tablets (a touch screen) draw at most 2 pixels a CSS pixel: an iPhone's 3 is 2.25 x the pixels for an
     // edge hard to see at arm's length, and the phone ran hot (owner, 2026-11-20). Desktops keep up to 3.
     const touch = touchScr = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-    DPR = Math.min(window.devicePixelRatio || 1, (touch ? DPR_STEPS : PC_STEPS)[Math.max(dprStep, resFloor())]);   // (autoRes below may lower it)
+    DPR = Math.min(window.devicePixelRatio || 1, (touch ? touchSteps() : PC_STEPS)[Math.max(dprStep, resFloor())]);   // (autoRes below may lower it)
     ZDPR = Math.min(window.devicePixelRatio || 1, (touch ? DPR_STEPS : PC_STEPS)[0]);   // (the zoom's steps: not moved by autoRes)
     const r = ui.sidebar.getBoundingClientRect(), top = Math.round(ui.topstrip.getBoundingClientRect().bottom);
     const portrait = window.innerHeight > window.innerWidth;
@@ -167,6 +167,9 @@
     const sw = (screen && screen.width) || window.innerWidth, sh = (screen && screen.height) || window.innerHeight;
     return sw * sh >= BIG_SCREEN ? 1 : 0;
   }
+  // ?mdpr=3 (developers only, RA2 build: comparing): a phone draws at its native 3 pixels a CSS pixel, then 2, 1.5 and 1 as
+  // the automatic resolution steps down. The zoom's steps (ZDPR) stay on 2, so the camera is unchanged.
+  const MDPR3 = typeof location !== 'undefined' && /[?&]mdpr=3\b/.test(location.search), touchSteps = () => (MDPR3 ? [3, 2, 1.5, 1] : DPR_STEPS);
   const DPR_STEPS = [2, 1.5, 1], PC_STEPS = [3, 1.25, 1], AUTO_WIN = 3000, SLOW_MS = 45, PC_SLOW_MS = 25, AUTO_SLOW = 0.25, AUTO_OK = 0.03, AUTO_UP = 20000;
   let touchScr = false, dprStep = 0, autoG = null, autoT0 = 0, autoN = 0, autoSlow = 0, autoGood = 0, autoUpAt = -1e9, upWait = AUTO_UP, autoPrev = 0;
   function autoRes(now, running) {
@@ -179,7 +182,7 @@
     if (span < AUTO_WIN) return;
     const slow = autoSlow / Math.max(1, autoN);
     autoT0 = now; autoN = 0; autoSlow = 0;
-    const steps = touchScr ? DPR_STEPS : PC_STEPS, native = window.devicePixelRatio || 1;
+    const steps = touchScr ? touchSteps() : PC_STEPS, native = window.devicePixelRatio || 1;
     const set = (k, why) => { dprStep = k; layout(); try { Report.crumb && Report.crumb('res ' + Math.min(native, steps[k]) + 'x (' + why + ', ' + Math.round(slow * 100) + '% slow)'); } catch (_) {} };
     if (slow > AUTO_SLOW && dprStep < steps.length - 1 && Math.min(native, steps[dprStep + 1]) < Math.min(native, steps[dprStep])) {
       if (now - autoUpAt < 30000) upWait = Math.min(300000, upWait * 2);
@@ -2336,22 +2339,7 @@ function draw() {
     syncMenuChoices();
   });
   $('fpsBtn').addEventListener('click', () => { full60 = !full60; try { localStorage.setItem('rh-full60', full60 ? '1' : ''); } catch (_) {} syncMenuChoices(); });
-  // HD graphics (art.js HD): kept in rh-hd, used from the next launch (the sheets and the frame's size are chosen at load).
-  // From the start menu, with no battle running, the game reloads at once.
-  $('hdBtn').addEventListener('click', () => {
-    HD.pref = !HD.pref;
-    try { localStorage.setItem('rh-hd', HD.pref ? '1' : ''); } catch (_) {}
-    if (!G || G.over) { location.reload(); return; }
-    syncMenuChoices();
-  });
-  // HD ground (art.js HD.ground, GK): the ground painted at twice the detail with HD on; on by default on a computer, off on a
-  // phone (rh-hd-ground '1' / '0'). Chosen at launch, as HD graphics.
-  $('hdGroundBtn').addEventListener('click', () => {
-    HD.groundPref = !HD.groundPref;
-    try { localStorage.setItem('rh-hd-ground', HD.groundPref ? '1' : '0'); } catch (_) {}
-    if (HD.pref && (!G || G.over)) { location.reload(); return; }
-    syncMenuChoices();
-  });
+  // HD graphics (art.js HD): the only mode in the RA2 build (owner, 2026-11-29), so no switch in Options (?hd=0: legacy, developers).
   // Colours (look.js LOOK_STYLE): the Tiberian Sun mood or the Red Alert 2 test (bright, saturated daylight). Changes at once.
   $('styleBtn').addEventListener('click', () => { setLookStyle(LOOK_STYLE === 'ra2' ? 'ts' : 'ra2'); syncMenuChoices(); });
   function syncStyle() {
@@ -2386,21 +2374,6 @@ function draw() {
     b.textContent = 'Performance overlay: ' + (PerfHUD.on ? 'on' : 'off');
     $('perfStatus').textContent = 'Frame rate, frame time, units on screen, draw calls and memory, for testing.';
   }
-  function syncHd() {
-    const g = $('hdGroundBtn');
-    g.hidden = $('hdGroundStatus').hidden = !HD.pref;
-    g.setAttribute('aria-pressed', String(HD.groundPref));
-    g.textContent = 'HD ground: ' + (HD.groundPref ? 'on' : 'off');
-    $('hdGroundStatus').textContent = HD.groundPref !== HD.ground && HD.on ? 'Takes effect the next time the game opens.'
-      : HD.groundPref ? (HD.phone ? 'Sharper ground. Test: uses four times the memory for the ground; if the game reloads in a battle, turn it off.' : 'The ground at twice the detail.')
-      : 'The ground at the classic detail (less memory).';
-    const b = $('hdBtn'), gl2 = typeof WebGL2RenderingContext !== 'undefined';
-    b.setAttribute('aria-pressed', String(HD.pref));
-    b.textContent = 'HD graphics: ' + (HD.pref ? 'on' : 'off');
-    $('hdStatus').textContent = !gl2 ? 'Needs WebGL 2, which this device does not have.'
-      : HD.pref !== HD.on ? 'Takes effect the next time the game opens.'
-      : HD.on ? 'Sharp, smooth units and buildings. Uses more graphics power and memory.' : 'Classic pixel look.';
-  }
   // Full screen (the PC and Mac app only: preload.js rhDesktop.fullScreen; an older app without it shows no button). The app
   // remembers it and opens that way; F11 switches it too, and the button follows.
   if (window.rhDesktop && rhDesktop.fullScreen) {
@@ -2429,7 +2402,7 @@ function draw() {
     for (const b of ui.menu.querySelectorAll('[data-audio]')) b.setAttribute('aria-pressed', String(!!Sound.settings[b.dataset.audio]));
     $('trackName').textContent = '· ' + Sound.music.name;
     $('audioStatus').textContent = 'Sound: ' + Sound.status();
-    syncFps(); syncHd(); syncStyle(); syncVox(); syncVeh(); syncPerf();
+    syncFps(); syncStyle(); syncVox(); syncVeh(); syncPerf();
     for (const b of setupEl.querySelectorAll('[data-faction]')) b.setAttribute('aria-pressed', String(b.dataset.faction === faction));
     for (const b of setupEl.querySelectorAll('[data-diff]')) b.setAttribute('aria-pressed', String(b.dataset.diff === diffKey));
     ui.menu.dataset.faction = faction;

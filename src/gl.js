@@ -65,8 +65,19 @@ const GLR = (() => {
   // HD graphics (art.js HD): the frame (the scene, its depth and normals, the lit frame) is RS times the view's size, so the
   // HD sprites' pixels show. Everything is still placed in view pixels (uSize stays the view's size): only the
   // framebuffers and viewports are RS times larger, and the light pass works its view position back (uRS).
-  const RS = typeof HD !== 'undefined' && HD.on ? HD.FK || HD.K : 1;   // (art.js HD.FK: 4 since 2026-11-29; the ground's own HD.K stays 2)
+  let RS = typeof HD !== 'undefined' && HD.on ? HD.FK || HD.K : 1;   // (art.js HD.FK: 4 since 2026-11-29; the ground's own HD.K stays 2)
   R.rs = RS;
+  // Adaptive frame (RA2 build, a study for developers: ?frs=auto; not the default): the frame at 2 px a view px while the
+  // screen shows 2 or fewer (a phone at its usual zoom: the frame then is the screen's own size, nothing stretched or
+  // shrunk on the way), at HD.FK when zoomed in further. The pictures stay the HD ones: the vehicles' 2x frames are their
+  // masters made smaller once offline (pack.py), the structures' HD sheets are 2x anyway.
+  R.frs = typeof HD !== 'undefined' && HD.on && typeof location !== 'undefined' && /[?&]frs=auto\b/.test(location.search) ? 'auto' : 'fixed';
+  const frsPick = () => {
+    if (R.frs !== 'auto') return;
+    const c = typeof document !== 'undefined' && document.getElementById('game'), z = typeof window !== 'undefined' && window.__ps && window.__ps.cam ? window.__ps.cam.z : 1;
+    const k = c && c.style.width ? z * c.width / parseFloat(c.style.width) : 4;
+    R.rs = RS = k <= 2.001 ? 2 : HD.FK;
+  };
   let FW = 1, FH = 1, cv = null, gl = null, P = null, loc = null, failed = false;
   const VS = `#version 300 es
 in vec2 aP; in float aD; in vec2 aW; in vec2 aN; uniform vec2 uCam, uSize; out vec2 vW; out vec2 vN;
@@ -316,6 +327,7 @@ void main() {
       const A = G.ground.gl;
       try { resTick(A); } catch (err) { resOff(S.res, 'tick: ' + (err && err.message)); }
       const R6 = S.res && S.res.state === 'ready' ? S.res : null;
+      frsPick();
       FW = VW; FH = VH;   // (the frame's size: the view's)
       sceneFb(VW * RS, VH * RS);   // (stage 4: into the scene's framebuffer, colour and normals; the light pass draws it into the canvas)
       if (typeof FRAME_RS !== 'undefined') FRAME_RS = RS;
@@ -896,7 +908,7 @@ void main() {
   let mCache = null;
   const curM = () => mCache || (mCache = lctx.getTransform());
   const tp = (x, y) => { const m = curM(); return [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]; };
-  const rnd = RS > 1 ? (v) => Math.round(v * RS) / RS : Math.round;   // (a picture's spot: whole pixels of the frame)
+  const rnd = (v) => (RS > 1 ? Math.round(v * RS) / RS : Math.round(v));   // (a picture's spot: whole pixels of the frame)
   const scl = () => { const m = curM(); return Math.hypot(m.a, m.b) + Math.hypot(m.c, m.d); };
   // (stage 3) The blend the bits are drawn with: when it changes between two WebGL does, what is on the layer is cut out
   // first and drawn with its own (a glow drawn 'lighter' adds, as in 2D); other blends act on the layer as it is.
@@ -1251,6 +1263,7 @@ void main() {
   // Then what goes over the light (lamps, beacons, navigation lights, searchlights, the pools by night, the storm's
   // darkening, rain and snow, lightning) is recorded through the same stand-in (L.over) and drawn on top.
   R.nrmK = /[?&]gl=flatlight\b/.test(q) ? 0 : 0.85;
+  R.nightSpr = +((q.match(/[?&]nightspr=([0-9.]+)/) || [])[1] || 1); R.nightMul = /[?&]nightmul=1\b/.test(q) ? 1 : 0;   // (night study: FS3)
   let SC = null, LB = null, P3 = null, loc3 = null, tri = null, cloudT = null;
   function sceneFb(w, h) {
     if (!SC || SC.w !== w || SC.h !== h) {
@@ -1288,6 +1301,7 @@ uniform vec2 uSize, uOrg, uCam, uScr, uHalf;
 uniform float uLook, uSat, uGlowK, uCloudK, uWarmK, uNight, uT, uNrmK;
 uniform float uSunK, uSunSt, uGroundSt, uHD, uHS, uAmb, uRS; uniform vec3 uBakeL, uSunL, uSunC; uniform vec2 uRot, uSunG;
 uniform vec3 uGrade; uniform vec4 uNightC; uniform vec4 uSun, uShade, uHaze, uTint, uVig;
+uniform vec2 uNightSpr;   // (the night study: ?nightspr, ?nightmul)
 float sl(float b, float s) { float d = b <= 0.25 ? ((16.0 * b - 12.0) * b + 4.0) * b : sqrt(b); return s <= 0.5 ? b - (1.0 - 2.0 * s) * b * (1.0 - b) : b + (2.0 * s - 1.0) * (d - b); }
 float lightAt(vec2 uv) { vec4 h = texture(uSh, uv); return (1.0 - h.r) + (1.0 - h.g) + dot(texture(uGlow, uv).rgb + texture(uWarm, uv).rgb, vec3(0.333)); }
 void main() {
@@ -1337,12 +1351,20 @@ void main() {
     c = mix(c, uVig.rgb, uVig.a * clamp((length(q) - r0) / (r1 - r0), 0.0, 1.0));
   }
   if (uWarmK > 0.0) c = mix(c, c * vec3(1.0, 0.6667, 0.4314), uWarmK);   // art.js drawNight: dusk and dawn
+  // spr: a unit's or structure's picture here (one with a normal map: its blue is its height, 2/255 and up; the ground's 0,
+  // pictures without normals (effects, the HUD) rg 0). Kept in the lit frame's alpha for present's filter (R.vf).
+  float spr = nn.a > 0.5 && nn.r + nn.g > 0.01 && nn.b > 1.5 / 255.0 * nn.a ? 1.0 : 0.0;
   if (uNight > 0.0) {
-    float lit = clamp((1.0 - texture(uSh, uv).g) * nf, 0.0, 1.0);
-    c = mix(c, uNightC.rgb, uNightC.a * uNight * (1.0 - lit));
+    float lit = clamp((1.0 - texture(uSh, uv).g) * nf, 0.0, 1.0), na = uNightC.a * uNight * (1.0 - lit);
+    // (night readability study, developers only: ?nightspr=<share> darkens pictures by that share of the ground's darkness;
+    // ?nightmul=1 darkens them by multiplying toward the night's colour, which keeps their own contrast, not by mixing
+    // toward it, which flattens it. Both off: the night as it is.)
+    if (spr > 0.5) na *= uNightSpr.x;
+    if (spr > 0.5 && uNightSpr.y > 0.5) c *= mix(vec3(1.0), uNightC.rgb / max(max(uNightC.r, uNightC.g), uNightC.b), na) * (1.0 - 0.55 * na);
+    else c = mix(c, uNightC.rgb, na);
     c = min(c + texture(uWarm, uv).rgb * nf, 1.0);
   }
-  o = vec4(clamp(c, 0.0, 1.0), 1.0);
+  o = vec4(clamp(c, 0.0, 1.0), spr);
 }`;
   function init3() {
     const mk = (t, src) => { const h = gl.createShader(t); gl.shaderSource(h, src); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); return h; };
@@ -1350,6 +1372,7 @@ void main() {
     if (!gl.getProgramParameter(P3, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P3));
     loc3 = { aQ: gl.getAttribLocation(P3, 'aQ') };
     for (const n of ['uScene', 'uNrm', 'uSh', 'uGlow', 'uWarm', 'uPool', 'uCloud', 'uSize', 'uRS', 'uOrg', 'uCam', 'uScr', 'uHalf', 'uLook', 'uSat', 'uGlowK', 'uCloudK', 'uWarmK', 'uNight', 'uT', 'uNrmK', 'uGrade', 'uSun', 'uShade', 'uHaze', 'uTint', 'uVig', 'uSunK', 'uSunSt', 'uGroundSt', 'uHD', 'uHS', 'uBakeL', 'uSunL', 'uRot', 'uSunG', 'uAmb', 'uSunC', 'uNightC']) loc3[n] = gl.getUniformLocation(P3, n);
+    loc3.uNightSpr = gl.getUniformLocation(P3, 'uNightSpr');
     tri = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, tri); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   }
   // Soft pictures (lights) into a light buffer: [picture, view x, view y, w, h, alpha]; the blend set by the caller.
@@ -1431,7 +1454,7 @@ void main() {
       gl.uniform1f(loc3.uHD, typeof HILL_DRAW !== 'undefined' ? HILL_DRAW : 1); gl.uniform1f(loc3.uHS, typeof HILL_SHADE !== 'undefined' ? HILL_SHADE : 1);
     }
     gl.uniform1f(loc3.uWarmK, L && DN.warm > 0.01 ? 0.32 * DN.warm : 0); gl.uniform1f(loc3.uNight, nightOn ? DN.night : 0);
-    { const NS = nightStyle(); gl.uniform4f(loc3.uNightC, NS.c[0] / 255, NS.c[1] / 255, NS.c[2] / 255, NS.a); }
+    { const NS = nightStyle(); gl.uniform4f(loc3.uNightC, NS.c[0] / 255, NS.c[1] / 255, NS.c[2] / 255, NS.a); gl.uniform2f(loc3.uNightSpr, R.nightSpr, R.nightMul); }
     if (look) {
       const c4 = (c, m) => [c[0] / 255, c[1] / 255, c[2] / 255, c[3] * m];
       gl.uniform1f(loc3.uSat, M.sat * (M.sat < 0 ? 1 : dn)); gl.uniform3f(loc3.uGrade, ...M.grade.map((c) => Math.round(255 - (255 - c) * dn) / 255));
@@ -1459,9 +1482,42 @@ void main() {
   const VS4 = `#version 300 es
 in vec2 aQ; uniform vec4 uRect; uniform vec2 uScreen; out vec2 vUV;
 void main() { vec2 p = uRect.xy + aQ * uRect.zw; vUV = vec2(aQ.x, 1.0 - aQ.y); gl_Position = vec4(p.x / uScreen.x * 2.0 - 1.0, 1.0 - p.y / uScreen.y * 2.0, 0.0, 1.0); }`;
+  // The filter of this last stretch (RA2 build, owner 2026-11-29: "sharper hybrid texture filtering that preserves fine
+  // sprite details without excessive pixelation or shimmering ... Do not globally sharpen the terrain or UI"), R.vf:
+  //  'hybrid' (default with HD): the frame's alpha marks the pictures of units and structures (the light pass). Made
+  //    larger (zoomed in past the frame's own pixels): those are drawn "sharp bilinear", each frame pixel flat with a
+  //    one-screen-pixel blend to the next (crisp, no stair steps, no shimmer as the camera moves); everything else smooth,
+  //    as before. Made smaller (the usual zoom on a phone or a computer): everything averaged over the screen pixel's
+  //    whole footprint (a box from four smooth taps: no skipped frame pixels, no shimmer), and the pictures given back
+  //    the contrast the averaging takes (a light unsharp mask against the four neighbouring footprints, held within their
+  //    range so no halo goes past what is there; uSharp, ?vfs=). The ground and the HUD are not sharpened.
+  //  'linear': one smooth tap (as before; ?vf=linear), 'nearest': blocks (?vf=nearest), both for comparing.
+  // With the legacy 1x frame (?hd=0) nothing changes (smooth only zoomed out, as the 2D way).
+  R.vf = ((q.match(/[?&]vf=(hybrid|linear|nearest)\b/) || [])[1]) || 'hybrid';
+  R.vfs = +((q.match(/[?&]vfs=([0-9.]+)/) || [])[1] || 0.5);
   const FS4 = `#version 300 es
-precision mediump float; in vec2 vUV; out vec4 o; uniform sampler2D uLit;
-void main() { o = texture(uLit, vUV); }`;
+precision highp float; in vec2 vUV; out vec4 o; uniform sampler2D uLit; uniform vec2 uTS; uniform float uK, uMode, uSharp;
+vec4 at(vec2 p) { return texture(uLit, p / uTS); }   // (p: frame px; the smooth sampler is bound)
+vec4 box(vec2 p, float h) { return 0.25 * (at(p + vec2(-h, -h)) + at(p + vec2(h, -h)) + at(p + vec2(-h, h)) + at(p + vec2(h, h))); }
+void main() {
+  if (uMode < 0.5) { o = texture(uLit, vUV); return; }
+  vec2 p = vUV * uTS;
+  if (uMode > 1.5) { o = texelFetch(uLit, ivec2(clamp(p, vec2(0.0), uTS - 1.0)), 0); return; }
+  float spr = texelFetch(uLit, ivec2(clamp(p, vec2(0.0), uTS - 1.0)), 0).a;
+  if (uK >= 1.0) {
+    if (spr < 0.5) { o = at(p); return; }
+    vec2 f = p - 0.5, i = floor(f), t = clamp((f - i - 0.5) * uK + 0.5, 0.0, 1.0);
+    o = at(i + 0.5 + t); return;
+  }
+  float fp = 1.0 / uK, h = 0.25 * fp;
+  vec4 c = box(p, h);
+  if (spr > 0.5 && uSharp > 0.0) {
+    vec4 a = box(p + vec2(fp, 0.0), h), b = box(p - vec2(fp, 0.0), h), d = box(p + vec2(0.0, fp), h), e = box(p - vec2(0.0, fp), h);
+    vec3 lo = min(min(min(a.rgb, b.rgb), min(d.rgb, e.rgb)), c.rgb), hi = max(max(max(a.rgb, b.rgb), max(d.rgb, e.rgb)), c.rgb);
+    c.rgb = clamp(c.rgb + uSharp * (c.rgb - 0.25 * (a.rgb + b.rgb + d.rgb + e.rgb)), lo, hi);
+  }
+  o = c;
+}`;
   // The lit frame onto the screen (ui.js, where the 2D way puts the view on the screen): its rectangle on the canvas (x,
   // y, w, h in canvas px, the camera's offset and shake included), smoothed when zoomed out, as the 2D way. The page's
   // canvas (#game) is cleared over it and keeps the HUD bits.
@@ -1472,7 +1528,8 @@ void main() { o = texture(uLit, vUV); }`;
         const mk = (t, src) => { const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; };
         P4 = gl.createProgram(); gl.attachShader(P4, mk(gl.VERTEX_SHADER, VS4)); gl.attachShader(P4, mk(gl.FRAGMENT_SHADER, FS4)); gl.linkProgram(P4);
         if (!gl.getProgramParameter(P4, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P4));
-        loc4 = { aQ: gl.getAttribLocation(P4, 'aQ'), uRect: gl.getUniformLocation(P4, 'uRect'), uScreen: gl.getUniformLocation(P4, 'uScreen'), uLit: gl.getUniformLocation(P4, 'uLit') };
+        loc4 = { aQ: gl.getAttribLocation(P4, 'aQ') };
+        for (const n of ['uRect', 'uScreen', 'uLit', 'uTS', 'uK', 'uMode', 'uSharp']) loc4[n] = gl.getUniformLocation(P4, n);
         R.unit = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, R.unit); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1]), gl.STATIC_DRAW);
       }
       if (cv.width !== game.width || cv.height !== game.height) { cv.width = game.width; cv.height = game.height; }
@@ -1485,6 +1542,8 @@ void main() { o = texture(uLit, vUV); }`;
       if (!R.linS) { R.linS = gl.createSampler(); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.samplerParameteri(R.linS, k, gl.LINEAR); gl.samplerParameteri(R.linS, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.samplerParameteri(R.linS, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
       gl.bindSampler(0, smooth || RS > 1 ? R.linS : null);   // (HD: the frame is finer than the view; always smooth)
       gl.uniform4f(loc4.uRect, x, y, w, h); gl.uniform2f(loc4.uScreen, cv.width, cv.height);
+      gl.uniform2f(loc4.uTS, LIT.w, LIT.h); gl.uniform1f(loc4.uK, w / LIT.w); gl.uniform1f(loc4.uSharp, R.vfs);
+      gl.uniform1f(loc4.uMode, RS > 1 ? (R.vf === 'hybrid' ? 1 : R.vf === 'nearest' ? 2 : 0) : 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, R.unit); gl.enableVertexAttribArray(loc4.aQ); gl.vertexAttribPointer(loc4.aQ, 2, gl.FLOAT, false, 8, 0);
       gl.drawArrays(gl.TRIANGLES, 0, 6); R.calls++;
       gl.bindSampler(0, null); sync('wPres');
@@ -1562,7 +1621,7 @@ void main() { o = texture(uLit, vUV); }`;
       R.overQuads = 0;
       if (L && L.over) {   // what goes over the light, recorded the same way, drawn into the lit frame without depth
         const g = R.listBegin(v, true);
-        if (g) { L.over(g); flush(); const n = R.quads; drawRec(false); R.overQuads = R.quads - n; }
+        if (g) { L.over(g); flush(); const n = R.quads; gl.colorMask(true, true, true, false); try { drawRec(false); } finally { gl.colorMask(true, true, true, true); } R.overQuads = R.quads - n; }   // (alpha: the sprite mask, left as the light pass made it)
         sync('wOver');
       }
       R.lit = true;   // (ui.js clears the view for the HUD bits and calls present)
@@ -1571,6 +1630,12 @@ void main() { o = texture(uLit, vUV); }`;
     rec = null;
   };
   R.off = () => { failed = true; };
+  // The render targets' memory now (bytes, perf.js and tests): the scene (colour, normals, depth: 4 bytes a pixel each), the
+  // light buffers, the lit frame and the screen's canvas. Textures (atlases, the ground) are not counted here.
+  R.targets = () => {
+    const sc = SC ? SC.w * SC.h * 12 : 0, lb = LB ? LB.w * LB.h * 4 * LB.b.length : 0, lit = LIT ? LIT.w * LIT.h * 4 : 0, scr = cv ? cv.width * cv.height * 4 : 0;
+    return { scene: sc, light: lb, lit, screen: scr, total: sc + lb + lit + scr, frame: SC ? [SC.w, SC.h] : null };
+  };
   R.ready = () => !failed && !R.paused && !!G && !!G.ground && !!G.ground.gl;   // (this frame will be drawn by WebGL, as far as can be told before)
   return R;
 })();

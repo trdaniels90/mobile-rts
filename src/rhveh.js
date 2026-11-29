@@ -49,7 +49,7 @@ const RHVeh = (() => {
     (await Promise.all(names.map(blob))).forEach((b, i) => { blobs[names[i]] = b; });
     const v = { type, man, blobs, bmp: null, decoding: null, sets: new Set(), want: new Map(), pals: new Map(), ramp: null };
     await decode(v);
-    const levels = typeof HD !== 'undefined' && HD.on ? [HD.FK || 2, 1] : [1];   // (the HD frame's size, and 1 for the 2D way)
+    const levels = typeof HD !== 'undefined' && HD.on ? [...new Set([Math.min(HD.FK || 2, man.R), ...(typeof GLR !== 'undefined' && GLR.frs === 'auto' ? [2] : []), 1])] : [1];   // (?frs=auto: 2 as well)   // (the HD frame's size, and 1 for the 2D way)
     for (const k of levels) { buildSet(v, palFor('allies'), k); buildSet(v, BURNT, k); }
     if (v.bmp.cameo) {   // the build-menu picture, in the Allies' colours and a teammate's two (drawVar 1, 2)
       v.cameos = new Map();
@@ -175,7 +175,8 @@ const RHVeh = (() => {
   }
   // (the frame's pixels per game px: art.js FRAME_RS, 2 while WebGL draws an HD frame, else 1; the view is drawn at zoom 1
   // and the frame scaled to the screen, so more is never seen)
-  const level = () => { const p = typeof FRAME_RS !== 'undefined' ? FRAME_RS : 1; return p > 2 ? 4 : p > 1 ? 2 : 1; };
+  // (8x masters later: the frame's own level up to 8, the masters' R as the most; levels the sheets lack are made from them)
+  const level = () => { const p = typeof FRAME_RS !== 'undefined' ? FRAME_RS : 1; return p > 4 ? 8 : p > 2 ? 4 : p > 1 ? 2 : 1; };
   // A frame [x, y, w, h, ox, oy] of a sheet at k pixels a game px: a canvas with the game's sprite fields.
   function cut(sheet, f, k, smooth, M) {
     const w = Math.max(1, Math.round(f[2] * k / M)), h = Math.max(1, Math.round(f[3] * k / M)), c = mkCanvas(w, h), g = c.getContext('2d');
@@ -226,7 +227,7 @@ const RHVeh = (() => {
   }
   // part: 'hull' | 'turret' | 'barrel' | 'turret+barrel'; i: facing. null: not made yet (the caller draws the voxel one).
   function frame(d, part, i, pal) {
-    const v = V[d.type], k = level(), sk = palKey(pal) + pal.key + '@' + k + filter, key = d.type + part + i + '|' + sk;
+    const v = V[d.type], k = Math.min(level(), v.man.R), sk = palKey(pal) + pal.key + '@' + k + filter, key = d.type + part + i + '|' + sk;
     const s = cache.get(key);
     if (s) return s;
     if (v.sets.has(sk)) return null;

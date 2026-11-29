@@ -33,6 +33,7 @@ const PerfHUD = (() => {
       lines.push(`units ${typeof drawParts === 'object' ? drawParts.nUnit || 0 : '?'} on screen / ${total} in battle`);
     }
     if (typeof GLR !== 'undefined' && GLR && GLR.on && GLR.lit) lines.push(`WebGL ${GLR.calls || 0} draw calls, ${GLR.quads || 0} quads`);
+    if (typeof GLR !== 'undefined' && GLR && GLR.lit && GLR.targets) { const t = GLR.targets(); lines.push(`Frame ${t.frame ? t.frame.join(' x ') : '-'} (${typeof FRAME_RS !== 'undefined' ? FRAME_RS : 1} px a game px), buffers ${MB(t.total)} MB, screen ${(() => { const c = document.getElementById('game'); return c ? (c.width / parseFloat(c.style.width || c.width)).toFixed(2) : '?'; })()}x, filter ${GLR.vf}`); }
     else lines.push('2D drawing (no WebGL)');
     const pm = performance.memory, mem = [];
     if (pm) mem.push(`heap ${MB(pm.usedJSHeapSize)} / ${MB(pm.jsHeapSizeLimit)} MB`);
