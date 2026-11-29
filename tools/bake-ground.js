@@ -7,6 +7,7 @@
 // headless Chromium. Lossy WebP: the ground is noisy, so lossless would be several times the size.
 //   node tools/bake-ground.js <repo>           bake
 //   node tools/bake-ground.js <repo> --check   exit 1 if stale (the ground painter, scenery models or a map changed)
+//   --restamp: only record the new code in the manifest (a change to the code that leaves every picture as it was)
 //   --only <ids>: rebake only those maps (comma-separated), keeping the others' sheets (when a change leaves their ground as it was)
 // Rebake after changing the ground painting in src/art.js (groundPixels, groundPainter and the functions they call),
 // scenery in src/models.js / src/voxel.js, or a fixed map's layout. A map whose layout changed without a rebake is
@@ -38,6 +39,10 @@ const outDir = path.join(root, 'grounds'), QUALITY = 0.8;
     return { src, maps };
   });
   const code = crypto.createHash('sha1').update(info.src).update(fs.readFileSync(path.join(root, 'src/models.js'))).update(fs.readFileSync(path.join(root, 'src/voxel.js'))).update(String(QUALITY)).digest('hex').slice(0, 16);
+  if (flag === '--restamp') {   // (the code changed but not the pictures: record the new code, rebake nothing)
+    const mp = path.join(outDir, 'manifest.json'), old = JSON.parse(fs.readFileSync(mp, 'utf8'));
+    old.code = code; fs.writeFileSync(mp, JSON.stringify(old)); console.log('restamped', outDir, code); await b.close(); return;
+  }
   if (flag === '--check') {
     let old = null;
     try { old = JSON.parse(fs.readFileSync(path.join(outDir, 'manifest.json'), 'utf8')); } catch (_) {}

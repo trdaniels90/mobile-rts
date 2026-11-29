@@ -4060,3 +4060,49 @@ trees2, shores and water2.
 - **Copper Bluffs' tracks:** now one cell wide (the tracer marks cells within 0.3 of the track, not 0.6).
 - **Not used yet:** the track tile and the shore sheet (corner and edge pieces of rocky banks; they would need the shores
   drawn as tiles).
+
+## Terrain pack (experimental; branch claude/ra2-models, 2026-11-29, not released, looks only, both modes)
+
+The owner had a terrain asset pack made externally to our spec (the "Red Horizon terrain prototype" zip, kept unpacked
+outside the repo). They asked for it as a reversible, experimental upgrade, aiming at the bottom half of their comparison
+image: the Copper Bluffs map picture.
+
+- **The switch** (look.js `TPACK`): Settings > Graphics, "Terrain pack" (kept in localStorage `rh-tpack`; the page reloads
+  to switch). `?tpack=1` or `?tpack=0` in the address wins. Off by default. Off, nothing changes: every change checks
+  `TPACK.on`.
+- **Backup:** `backup/assets-2026-11-29/` holds copies of textures/, the tree, rock, ore, gem and bridge pictures and
+  src/cliffpic.js. The pack never overwrites them: its files are in `tpack/` and are loaded instead of them.
+- **Building it:** `python3 -I tools/tpack/build.py <pack folder> <repo>` writes `tpack/`. After a rebuild, copy
+  `tpack/defs.json` into `src/tpack.js` `TPACK_DEFS`.
+- **Ground textures:** the seven pack textures, 1024 -> 512 (`tpack/textures/`, the same names), loaded by gl.js `texUrl`.
+  - They are world-aligned and top-down as delivered, so the projection is not applied twice.
+  - The repeats are kept (60, 64, 70, 64, 64, 52 and 90 px), and so are the 16 texture slots.
+  - The grass is lifted 1.15x, because it was darker than the target.
+  - The pack's textures are mirrored crops, and the mirror symmetry can show.
+- **Trees and rocks** (`tpack/trees.webp`, `rocks.webp`; tables in src/tpack.js, set over models.js TREE_PICS and ROCK_PICS):
+  - Cleaned up: holes left by the dark-background extraction filled with a shadow colour, specks dropped, the trees toned
+    darker and less yellow (x 0.70 / 0.86 / 0.86).
+  - A shadow painted down and to the right (the light comes from the upper left).
+  - Scaled so the tallest pine is 44 screen px and the widest pile 52. Anchors at the foot.
+  - Pines are 0-4 and 7; leafy trees are 5, 6 and 8.
+  - The two bushes are not used (there is no ground-scatter slot).
+  - models.js loads its own pictures too, so `tpackEnforce` puts the pack's back each second.
+- **Cliff face** (`tpack/cliff.js`, 470 x 96, swapped into CLIFF_TEX by `tpackCliff`): Copper Bluffs' crags were baked with it
+  (`tools/bake-cliffs.js --pack --only bluffs`, into `cliffs-pack/` and `cliffs-pack-hd/`). look.js cliffBakeStart uses them
+  with the pack on. Other maps keep the game's face and crags.
+- **Not used:** the bridge (a small bridge in a mostly empty canvas) and the ore and gem tiles (each a whole field squeezed
+  into one cell's tile). The game's own are kept.
+- **Ground painting with the pack** (art.js groundPixels `extra.pack`; with the pack on, the ground is painted in play and
+  the baked ground is not used; the crags' bake key, `mapExtra(id, true)`, leaves the pack out, so baked crags stay valid):
+  - **Rocky banks:** in place of the white surf line, wet dark stones at the water's edge. A bank about a cell wide of damp
+    earth and stones (`bankAt`: the water field spread a cell) takes the place of the sand. The foam is at 0.3 (water still
+    moves).
+  - **Tracks:** along their lines (G.road), about 14 px wide with a ragged edge, not their stair-stepped dirt cells. Dirt
+    cells within 52 px of a track are grass. The distance to the track comes from a 4 px grid (`roadDist`).
+- **Colour** (look.js `TPACK_MOOD`): less colour boost (sat at least 0.03), a grade a touch below white and warmer
+  (x 0.98 / 0.98 / 0.94), a little more shade.
+- **Bake tools:** `--restamp` records a changed code fingerprint without rebaking. It is for changes that leave every picture
+  as it was, as these do with the pack off.
+  - The crag bake hashes the source text of the function that reads CLIFF_TEX, not its pixels. A new cliff face therefore
+    does not show as stale, so rebake the crags by hand after one.
+- **Not changed:** gameplay, pathfinding, the camera and the map layout.

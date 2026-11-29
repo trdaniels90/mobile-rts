@@ -7,6 +7,8 @@
 // crags are sharp-edged pixels with alpha).
 //   node tools/bake-cliffs.js <repo>           bake
 //   node tools/bake-cliffs.js <repo> --check   exit 1 if stale (the crags' code or a map changed)
+//   --restamp: only record the crags' new code in the manifest (a change to the code that leaves every picture as it was)
+//   --pack: with the terrain pack's cliff face (src/tpack.js), into cliffs-pack/ (cliffs-pack-hd/ with --hd); use with --only
 //   --only <ids>: rebake only those maps (comma-separated), keeping the others' sheets (when only their layout changed)
 //   --hd (with either): the HD ground's crags (cliffPic at K = 2: 2 px per view px), into cliffs-hd/ (manifest k; index
 //   x, y, w, h in the sheet's pixels, X0, Y0 in view px). Rebake with --hd after every ordinary crag rebake.
@@ -16,14 +18,14 @@
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const ONLY = (() => { const a = process.argv.indexOf('--only'); if (a < 0) return null; const v = process.argv[a + 1].split(','); process.argv.splice(a, 2); return v; })();   // --only <ids>: rebake those maps, keep the rest
-const args = process.argv.slice(2), HDK = args.includes('--hd') ? 2 : 1, [root, flag] = args.filter((a) => a !== '--hd');
-const outDir = path.join(root, HDK > 1 ? 'cliffs-hd' : 'cliffs'), SHEET = HDK > 1 ? 2048 : 1024, BLOCK = 24, QUALITY = 1;
+const args = process.argv.slice(2), HDK = args.includes('--hd') ? 2 : 1, PACK = args.includes('--pack'), [root, flag] = args.filter((a) => a !== '--hd' && a !== '--pack');
+const outDir = path.join(root, (PACK ? 'cliffs-pack' : 'cliffs') + (HDK > 1 ? '-hd' : '')), SHEET = HDK > 1 ? 2048 : 1024, BLOCK = 24, QUALITY = 1;
 
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage();
   await p.route(/fonts|supabase|fly\.dev/, (r) => r.abort());
-  await p.goto('file://' + path.resolve(root) + '/index.html'); await p.waitForTimeout(800);
+  await p.goto('file://' + path.resolve(root) + '/index.html' + (PACK ? '?tpack=1' : '')); await p.waitForTimeout(800);
   const info = await p.evaluate(() => {
     const src = [cliffLookFor, cliffHeight, cliffPts, cliffPic, mesaShade, paintCliffs, cliffRock3D, typeof CLIFF_TEX !== 'undefined' ? () => CLIFF_TEX.d.length + ':' + CLIFF_TEX.d.slice(0, 64).join(',') : () => 0, cliffCells, groundPixels, hash3, toView, viewDepth, groundSeed, groundKey, mkCanvas].map(String).join('\n')
       + JSON.stringify([VIEW, VK, CLIFF_UP, CLIFF_TOP, CLIFF_SL, CLIFF_SDX, CLIFF_SDY, CELL]);
@@ -32,6 +34,10 @@ const outDir = path.join(root, HDK > 1 ? 'cliffs-hd' : 'cliffs'), SHEET = HDK > 
     return { src, maps };
   });
   const code = crypto.createHash('sha1').update(info.src).update(String(QUALITY) + SHEET + BLOCK + (HDK > 1 ? 'k' + HDK : '')).digest('hex').slice(0, 16);
+  if (flag === '--restamp') {   // (the code changed but not the pictures: record the new code, rebake nothing)
+    const mp = path.join(outDir, 'manifest.json'), old = JSON.parse(fs.readFileSync(mp, 'utf8'));
+    old.code = code; fs.writeFileSync(mp, JSON.stringify(old)); console.log('restamped', outDir, code); await b.close(); return;
+  }
   if (flag === '--check') {
     let old = null;
     try { old = JSON.parse(fs.readFileSync(path.join(outDir, 'manifest.json'), 'utf8')); } catch (_) {}

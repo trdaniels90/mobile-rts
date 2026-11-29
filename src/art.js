@@ -280,6 +280,26 @@ const GRASS_TILE_N = 128;
 // dusty rim; smooth (MAPS `smoothGrass`): no rough patches in the grass (its picture's grass is even).
 function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra) {
   const pads = extra && extra.pads, smoothGrass = !!(extra && extra.smooth);
+  // extra.pack (the terrain pack, look.js TPACK): rocky banks instead of the surf line, and tracks only along their lines
+  // (G.road), narrower than their dirt cells, their edges ragged and soft into the grass.
+  const pack = !!(extra && extra.pack);
+  let RD = null, RDW = 0;   // (the pack: distance to the nearest track, world px, on a 4 px grid, up to RD_MAX)
+  const RD_MAX = 52;   // (the track's dirt cells reach a cell or so either side of its line: all of them are the track's)
+  function roadDist() {
+    RDW = Math.ceil(MAP * CELL / 4); RD = new Float32Array(RDW * RDW).fill(RD_MAX);
+    for (const road of roads || []) for (const pt of road) {
+      const gx = pt.x / 4, gy = pt.y / 4, R = RD_MAX / 4;
+      for (let j = Math.max(0, Math.floor(gy - R)); j <= Math.min(RDW - 1, Math.ceil(gy + R)); j++) for (let i = Math.max(0, Math.floor(gx - R)); i <= Math.min(RDW - 1, Math.ceil(gx + R)); i++) {
+        const dd = Math.hypot(i + 0.5 - gx, j + 0.5 - gy) * 4; if (dd < RD[j * RDW + i]) RD[j * RDW + i] = dd;
+      }
+    }
+  }
+  let wb = 0;
+  const bankAt = (fx, fy) => { let a = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) a += bil(P.water, fx + i * 0.85, fy + j * 0.85); return a / 9; };
+  const rdAt = (x, y) => {
+    const fx = Math.max(0, Math.min(RDW - 1.001, x / 4 - 0.5)), fy = Math.max(0, Math.min(RDW - 1.001, y / 4 - 0.5)), i = Math.floor(fx), j = Math.floor(fy), a = fx - i, b = fy - j, q = j * RDW + i;
+    return (RD[q] * (1 - a) + RD[q + 1] * a) * (1 - b) + (RD[q + RDW] * (1 - a) + RD[q + RDW + 1] * a) * b;
+  };
   const snow = theme === 'snow', marsh = theme === 'marsh';
   // A 256-colour era look: a handful of tones per surface, picked with dithered noise.
   // Winter: snow in cold blue shades, the tracks trodden to grey slush, frosted stony shores, dark icy water.
@@ -456,7 +476,18 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
           }
         }
         const near = nearFlag[Math.min(MAP - 1, Math.max(0, Math.round(fy))) * MAP + Math.min(MAP - 1, Math.max(0, Math.round(fx)))];
-        const dv = near & 1 ? bil(dirt, fx, fy) + (hh - 0.5) * 0.3 + (sp - 0.5) * (SOFT ? 0.03 : 0.12) : 0;
+        let dv = near & 1 ? bil(dirt, fx, fy) + (hh - 0.5) * 0.3 + (sp - 0.5) * (SOFT ? 0.03 : 0.12) : 0;
+        if (pack && roads && roads.length) {   // (the pack: near a track, the dirt is the track itself, about 14 px wide, along its line: not its stair-stepped cells)
+          if (!RD) roadDist();
+          const rd = rdAt(x, y);
+          if (rd < RD_MAX - 2) {
+            const half = 6.5 + (noise(N1, x, y) - 0.5) * 5 + (noise(P.N0, x * 2 % WORLD, y) - 0.5) * 2.5;
+            const k = sm(Math.max(0, Math.min(1, (half - rd) / 5)));
+            dv = 0.3 + k * 0.45;   // (the earth below fades in over the edge, ragged by its own noise: rag)
+            if (k < 0.02) dv = 0;
+            else if (k < 0.6 && sp > 0.6) dv = 0.3 + k * 0.15;   // (tufts of grass along the edges)
+          }
+        }
         const rag = RA2 && dv > 0.2 ? (noise(N1, x, y) - 0.5) * 0.3 + (noise(P.N0, x, y) - 0.5) * 0.14 : 0;
         if (RA2 && dv + rag > 0.3) {   // RA2 (the owner's reference picture): bare earth fading into the grass over a short, ragged band
           const k = sm(Math.min(1, (dv + rag - 0.3) / 0.1)), e = pickTone(EARTH, hh * 1.0 + (noise(P.N0, x, y) - 0.5) * 0.4 + (sp - 0.5) * 0.3);
@@ -473,7 +504,7 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
         if (wv > 0.5) {
           const crest = ((xi * 3 + yi * 7 + Math.floor(noise(N1, (x * 3) % WORLD, y) * 30 * K)) % (23 * K) === 0) && sp > 0.4;
           col = crest ? (snow ? [70, 94, 118] : marsh ? [84, 98, 86] : [150, 172, 190]) : pickTone(WATER, 0.9 - (wv - 0.5) * 1.6 + (hh - 0.5) * 0.5 + (sp - 0.5) * 0.4);
-          if (wv < 0.545) col = marsh ? (sp > 0.35 ? [74, 70, 50] : [58, 56, 40]) : sp > 0.35 ? [178, 192, 198] : [120, 140, 156];   // surf (a fen: a muddy rim)
+          if (wv < 0.545) col = marsh ? (sp > 0.35 ? [74, 70, 50] : [58, 56, 40]) : pack && !snow ? stoneOn([46, 52, 58], x, y, 5, 0.55, 0.72) : sp > 0.35 ? [178, 192, 198] : [120, 140, 156];   // surf (a fen: a muddy rim; the pack: wet stones at the water's edge)
           if (snow && wv < 0.6 + (hh - 0.5) * 0.25) col = sp > 0.25 ? [206, 222, 234] : [168, 190, 208];   // shelf ice along the shore
           const fv = near & 4 ? bil(ford, fx, fy) + (noise(N1, x, y) - 0.5) * 1.6 + (noise(N2, x, y) - 0.5) * 1.0 : 0;   // a ragged edge
           if (fv > 0.3 && marsh) {   // the fen's shallows: peaty mud under brown water, weed and duckweed, reeds standing in it
@@ -500,6 +531,13 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
             }
             col = [col[0] + (sh[0] - col[0]) * k, col[1] + (sh[1] - col[1]) * k, col[2] + (sh[2] - col[2]) * k];
           }
+        } else if (pack && !snow && !marsh && (near & 2) && (wb = bankAt(fx, fy) + (hh - 0.5) * 0.2 + (noise(P.N0, x, y) - 0.5) * 0.12) > 0.16) {
+          // the pack: a rocky bank about a cell wide, damp earth and stones, darker toward the water (wb: the water field
+          // spread out a cell, bankAt)
+          const k = sm(Math.min(1, (wb - 0.16) / 0.14)), wet = Math.max(0, Math.min(1, (wv - 0.3) / 0.2));
+          const e = pickTone(EARTH, hh * 0.9 - 0.25 + (sp - 0.5) * 0.4), dk = 1 - wet * 0.35;
+          const b = stoneOn([e[0] * dk, e[1] * dk, e[2] * dk], x, y, 4 + (1 - wet) * 2, 0.5 + wet * 0.35, 0.95 - wet * 0.2);
+          col = [col[0] + (b[0] - col[0]) * k, col[1] + (b[1] - col[1]) * k, col[2] + (b[2] - col[2]) * k];
         } else if (SOFT && wv > 0.3) {   // (look.js test: the shore's sand fades in from the grass)
           const sd = pickTone(SANDS, (wv - 0.36) * 4 + (sp - 0.5) * 0.7), k = sm(Math.min(1, (wv - 0.3) / 0.1));
           col = [col[0] + (sd[0] - col[0]) * k, col[1] + (sd[1] - col[1]) * k, col[2] + (sd[2] - col[2]) * k];
@@ -649,7 +687,7 @@ function groundKey(g) {
   let h = 0x811c9dc5 | 0;
   const num = (v) => { h = Math.imul(h ^ (v | 0), 16777619); };
   const str = (t) => { for (let i = 0; i < t.length; i++) num(t.charCodeAt(i)); };
-  str(JSON.stringify(['live-trees', validMap(g.mapId), MAP, CELL, GROUND_TILE, GROUND_SHEET, groundSeed(g), mapTheme(g.mapId), MAPS[validMap(g.mapId)].bridge || '', g.bridges || []].concat(mapExtra(g.mapId) ? [mapExtra(g.mapId)] : [])));   // (pads, smooth grass: only maps with them)
+  str(JSON.stringify(['live-trees', validMap(g.mapId), MAP, CELL, GROUND_TILE, GROUND_SHEET, groundSeed(g), mapTheme(g.mapId), MAPS[validMap(g.mapId)].bridge || '', g.bridges || []].concat(mapExtra(g.mapId, true) ? [mapExtra(g.mapId, true)] : [])));   // (pads, smooth grass: only maps with them)
   for (const a of [g.terr, g.road, g.cliff, g.ford]) { num(a ? a.length : -1); if (a) for (let i = 0; i < a.length; i++) num(a[i]); }
   if (g.hgt) for (let i = 0; i < g.hgt.length; i++) num(Math.round(g.hgt[i] * 16));   // (the hills: look test)
   if (g.hgt && typeof HILL_SHADE !== 'undefined' && HILL_SHADE !== 1) num(Math.round(HILL_SHADE * 100));   // (their shading's strength)
@@ -664,7 +702,9 @@ function groundKey(g) {
 // A map's mesas for groundPixels: where each is and its top's height (G.hgt units).
 // (A traced mesa also carries its field, f, and top: maps.js mesaField.) mapExtra: its concrete pads and smooth grass.
 function mesaTops(id) { return (MAPS[validMap(id)].mesas || []).map((m) => (m.mask ? { x: 0, y: 0, r: m.r, top: m.top || 0, f: mesaField(m), T: HG_MAX * (m.h || 1) } : { x: m.x, y: m.y, r: m.r, T: HG_MAX * (m.h || 1) })); }
-const mapExtra = (id) => { const m = MAPS[validMap(id)]; return m.pads || m.smoothGrass ? { pads: m.pads || null, smooth: !!m.smoothGrass } : null; };
+// (key: for groundKey, without the terrain pack: the crags baked for a map stay valid with it on; its ground is painted in play)
+const mapExtra = (id, key) => { const m = MAPS[validMap(id)], pack = !key && typeof TPACK !== 'undefined' && TPACK.on;
+  return m.pads || m.smoothGrass || pack ? { pads: m.pads || null, smooth: !!m.smoothGrass, ...(pack ? { pack: true } : {}) } : null; };
 function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeKind, hgt, mesas, extra) {
   const snow = theme === 'snow', px = groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra);
   let P = null, P_rocks = [];   // scenery stamps and bridge pictures; the rock piles standing in the list
@@ -2268,7 +2308,8 @@ function newGround(g, legacy) {
   g.marks = g.marks || [];
   g.tctx = GROUND_LAYER; g.dctx = DECAL_LAYER;
   const id = validMap(g.mapId), man = GroundSheets.manifest, bm = GroundSheets.ok() && man && man.maps && man.maps[id];
-  const baked = GK === 1 && bm && bm.key === groundKey(g) ? { dir: 'grounds/' + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : ''), patched: !!man.patched, dressed: !!bm.dressed } : null;
+  const baked = GK === 1 && bm && bm.key === groundKey(g) && !(typeof TPACK !== 'undefined' && TPACK.on) ?   // (the terrain pack paints its own ground in play)
+ { dir: 'grounds/' + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : ''), patched: !!man.patched, dressed: !!bm.dressed } : null;
   const painter = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId), mapExtra(g.mapId));
   g.ground = makeGround(painter, legacy, baked);
   g.ground.baked = !!baked; g.ground.painter = painter;

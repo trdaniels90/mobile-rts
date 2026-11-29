@@ -1,4 +1,6 @@
 'use strict';
+// The ground textures' address: textures/, or tpack/textures/ with the terrain pack on (look.js TPACK; same names and sizes).
+const texUrl = (f) => (typeof TPACK !== 'undefined' && TPACK.on ? 'tpack/textures/' : 'textures/') + f + '.webp';
 // The WebGL renderer (branch claude/webgl; plan: plans/webgl-renderer.md). Drawing only: rules, saves and online play do not
 // change. ?gl=off (or no WebGL2, or a lost context) draws everything the 2D way as before.
 // Stage 1: the ground. The tiles makeGround paints (art.js, G.ground.gl) are textures, laid on a mesh over the world grid
@@ -384,11 +386,11 @@ void main() {
       DET.gt = gl.createTexture(); gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, DET.gt);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 64, 255]));
       if (DET.grass && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function')
-        fetch('textures/grass-pic.webp').then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) DET.gImg = im; }).catch(() => {});
+        fetch(texUrl('grass-pic')).then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) DET.gImg = im; }).catch(() => {});
       DET.dt = gl.createTexture(); gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, DET.dt);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([157, 130, 63, 255]));
       if (DET.grass && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function')
-        fetch('textures/dirt-pic.webp').then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) DET.dImg = im; }).catch(() => {});
+        fetch(texUrl('dirt-pic')).then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) DET.dImg = im; }).catch(() => {});
     }
     if (DET.dImg && !DET.dUp) {
       DET.dUp = true; gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, DET.dt);
@@ -402,7 +404,7 @@ void main() {
       DET.rt = gl.createTexture(); gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, DET.rt);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([113, 99, 65, 255]));
       if (DET.grass && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function')
-        fetch('textures/rocky-pic.webp').then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) DET.rImg = im; }).catch(() => {});
+        fetch(texUrl('rocky-pic')).then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) DET.rImg = im; }).catch(() => {});
     }
     if (DET.rImg && !DET.rUp) {
       DET.rUp = true; gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, DET.rt);
@@ -435,7 +437,7 @@ void main() {
         gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, e.t);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([...c0, 255]));
         if (DET.grass && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function')
-          fetch('textures/' + f + '.webp').then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) e.img = im; }).catch(() => {});
+          fetch(texUrl(f)).then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) e.img = im; }).catch(() => {});
         return e;
       });
     }

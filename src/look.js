@@ -1,4 +1,11 @@
 'use strict';
+// The experimental terrain pack (src/tpack.js, tpack/; owner, 2026-11-29): on with ?tpack=1 in the address or Settings >
+// Graphics (kept in rh-tpack), off with ?tpack=0. Every change it makes to the look checks TPACK.on, so off is the game as before.
+const TPACK = (() => {
+  let on = false;
+  try { const q = /[?&]tpack=([01])\b/.exec(location.search); on = q ? q[1] === '1' : localStorage.getItem('rh-tpack') === '1'; } catch (_) {}
+  return { on };
+})();
 // The "Tiberian Sun look" prototype (looks only; lives only on the branch claude/ts-look, ON there unless the address has
 // ?look=off, for comparing; see "Tiberian Sun look" in docs/NOTES.md). Four parts, each with its own switch in LOOK so before/after videos can show one at a time:
 //  - light:    a colour grade, a low sun from the upper left, cloud shadows drifting over the ground, and light from
@@ -406,6 +413,10 @@ let LOOK_STYLE = (() => {
 function nightStyle() {
   return LOOK_STYLE === 'ra2' ? { c: [26, 44, 96], a: 0.5, glow: 1.7 } : { c: [6, 12, 34], a: 0.62, glow: 1 };
 }
+// The terrain pack's grade (owner's target picture: natural olive grass, darker vegetation, muted blue water): less of a
+// colour boost, a grade a touch below white and warmer, a little more shade.
+const TPACK_MOOD = (m) => ({ sat: Math.max(m.sat, 0.03), grade: m.grade.map((v, i) => Math.round(v * [0.98, 0.98, 0.94][i])),
+  shade: [m.shade[0], m.shade[1], m.shade[2], m.shade[3] + 0.04] });
 function setLookStyle(s) { LOOK_STYLE = s === 'ra2' ? 'ra2' : 'ts'; moodCache = null; try { localStorage.setItem('rh-style', LOOK_STYLE); } catch (_) {} }
 let moodCache = null;
 // Maps with day and night (MAPS daynight, every one now and later): their day is lit clearly brighter than the mood's
@@ -425,6 +436,7 @@ function lookMood(t) {
   if (!moodCache || moodCache.g !== G || moodCache.s !== LOOK_STYLE) moodCache = { g: G, s: LOOK_STYLE, m: dayLift(id, LOOK_STYLE === 'ra2'
     ? { ...MOOD_BASE, ...RA2_BASE, ...(RA2_MOOD[th === 'snow' || th === 'desert' ? th : id] || {}) }
     : { ...MOOD_BASE, ...(MOOD[th === 'snow' || th === 'desert' ? th : id] || {}) }) };
+  if (TPACK.on && !moodCache.p) { moodCache.p = true; moodCache.m = { ...moodCache.m, ...TPACK_MOOD(moodCache.m) }; }
   const m = moodCache.m, w = G.weather;
   if (!w) return m;
   const o = MOOD[w.kind === 'rain' ? 'rain' : 'snowfall'], f = Math.min(1, weatherLevel(w, t)) * 0.8, out = {};
@@ -480,19 +492,25 @@ let cliffLook = null;
 // frame, below) is kept for generated maps, a stale or missing bake, ?lookoff=bake, and the moments before the sheets are in.
 // Their shadows are baked into the ground (tools/bake-ground.js, cliffShadowPaint) when the ground is baked: no picture each.
 const CliffSheets = (() => {
-  let man = null, settled = false;
+  let man = null, pman = null, settled = false;
   const ok = () => GroundSheets.ok() && !/[?&]lookoff=[a-z,]*\bbake\b/.test(location.search);
   // HD ground: the crags baked at its detail (tools/bake-cliffs.js --hd, cliffs-hd/, manifest k); none: made in play at it.
   const dir = typeof GK !== 'undefined' && GK > 1 ? 'cliffs-hd/' : 'cliffs/';
-  if (ok()) fetch(dir + 'manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { man = m && (m.k || 1) === (typeof GK !== 'undefined' ? GK : 1) ? m : null; }).catch(() => {}).then(() => { settled = true; });
+  // (the terrain pack: its maps' crags baked with its cliff face, tools/bake-cliffs.js --pack, in cliffs-pack/ and cliffs-pack-hd/)
+  const pdir = typeof GK !== 'undefined' && GK > 1 ? 'cliffs-pack-hd/' : 'cliffs-pack/';
+  const get = (d) => fetch(d + 'manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => (m && (m.k || 1) === (typeof GK !== 'undefined' ? GK : 1) ? m : null)).catch(() => null);
+  if (ok()) Promise.all([get(dir), TPACK.on ? get(pdir) : null]).then(([m, p]) => { man = m; pman = p; settled = true; });
   else settled = true;
-  return { get manifest() { return man; }, get settled() { return settled; }, ok, dir };
+  return { get manifest() { return man; }, get packManifest() { return pman; }, get settled() { return settled; }, ok, dir, pdir };
 })();
 function cliffBakeStart(L) {
   if (L.bake !== undefined || !CliffSheets.settled) return;
-  const man = CliffSheets.manifest, id = validMap(G.mapId), m = man && man.maps && man.maps[id];
+  // (the terrain pack: its own crags, with its cliff face, where they were baked for this map; else the game's own face)
+  const pm = TPACK.on && CliffSheets.packManifest, pk = pm && pm.maps && pm.maps[validMap(G.mapId)], usePack = !!(pk && pk.key === groundKey(G));
+  if (typeof tpackCliff === 'function') tpackCliff(usePack || (TPACK.on && !CliffSheets.ok()));
+  const man = usePack ? pm : CliffSheets.manifest, id = validMap(G.mapId), m = man && man.maps && man.maps[id];
   if (!m || m.key !== groundKey(G)) { L.bake = null; return; }
-  const dir = CliffSheets.dir + id + '/', q = '?k=' + m.key + '.' + man.code, B = L.bake = { ready: false, failed: false, n: 0, of: m.files || 1 };
+  const dir = (usePack ? CliffSheets.pdir : CliffSheets.dir) + id + '/', q = '?k=' + m.key + '.' + man.code, B = L.bake = { ready: false, failed: false, n: 0, of: m.files || 1 };
   const get = (f) => fetch(dir + f + q).then((r) => { if (!r.ok) throw new Error(f + ' ' + r.status); return r; });
   get('index.json').then((r) => r.json()).then((ix) => Promise.all(Array.from({ length: ix.sheets }, (_, i) => get(i + '.webp').then((r) => r.blob()).then((b) => createImageBitmap(b)).then((bmp) => { B.n++; return bmp; })))
     .then((bmps) => {
@@ -1315,7 +1333,7 @@ function drawWater(g, x0, y0, x1, y1, shows) {
   // Foam, swelling and ebbing.
   T = W.tmp[1]; c = T.getContext('2d');
   if (fresh) { c.clearRect(0, 0, tw, th); layer(W.foam, 1.5, Math.sin(t * 0.7) * 6, t * 3, 1); mask(W.sm); }
-  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 0.45 + 0.25 * Math.sin(t * 1.3); g.drawImage(T, 0, 0, tw, th, x0, y0, x1 - x0, y1 - y0);
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = (0.45 + 0.25 * Math.sin(t * 1.3)) * (TPACK.on ? 0.3 : 1);   // (the terrain pack: rocky banks, the foam only a hint) g.drawImage(T, 0, 0, tw, th, x0, y0, x1 - x0, y1 - y0);
   g.restore();
 }
 
