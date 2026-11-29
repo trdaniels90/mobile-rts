@@ -1467,11 +1467,16 @@ function dressFor() {
     const ty0 = Math.max(0, Math.floor((it.y - rad) / DRESS_TILE)), ty1 = Math.min(n - 1, Math.floor((it.y + rad) / DRESS_TILE));
     for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) by[ty * n + tx].push(it);
   };
+  // The houses (different every battle) are left out: they stand over the dressing anyway, and without them the dressing
+  // is the same in every battle on every map, so it is baked into the ground (tools/bake-ground.js `dressed`) and so is the
+  // phones' compressed ground (tools/bake-etc.js).
+  const house = new Uint8Array(MAP * MAP);
+  for (const h of G.houses || []) for (let y = h.cy; y < h.cy + h.h; y++) for (let x = h.cx; x < h.cx + h.w; x++) if (x >= 0 && y >= 0 && x < MAP && y < MAP) house[idx(x, y)] = 1;
   const clear = (cx, cy) => {
     if (cx < 1 || cy < 1 || cx > MAP - 2 || cy > MAP - 2) return false;
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const c = idx(cx + i, cy + j); if (T[c] >= 4 || G.ore[c] || (G.cliff && G.cliff[c])) return false; }
     const c = idx(cx, cy);
-    return T[c] <= 1 && !(G.block && G.block[c]) && !(G.ford && G.ford[c]);
+    return T[c] <= 1 && !(G.block && G.block[c] && !house[c]) && !(G.ford && G.ford[c]);
   };
   const roadCell = new Uint8Array(MAP * MAP);
   for (const line of G.road || []) for (const p of line) roadCell[idx(Math.min(MAP - 1, Math.floor(p.x / CELL)), Math.min(MAP - 1, Math.floor(p.y / CELL)))] = 1;
