@@ -3762,3 +3762,19 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   Shadow layer: cast shadow at 0.6 plus a compact contact shadow (a sun straight down, the barrel left out, spread half a
   game px and nudged toward the cast side, softened) at full strength; alpha is darkness, preview tools draw it at 0.8.
   `styles.py` draws every model at one scale (the first look sets it), so sizes compare truly.
+- **Diagnostic (owner, revision 5 brief): revision 4 at the concept's camera.** `MT_ELEV=24 MT_FACE=1.64 MT_TFACE=1.79`
+  (the free fit of the concept's edges: 24 degrees up, hull 1.64 and turret 1.79 in game terms; diagnosis only, the game
+  stays at 33.4). Caused by the camera: how much deck and turret roof show, the steep front edge, how tall the sides look.
+  Not caused by the camera (still wrong at 24 degrees, so geometry): the running gear fully exposed (the concept's armour
+  hides the top run and the wheels' tops), the tall boxy hull, a bulky turret, fenders reading as separate blocks.
+- **Revision 5 (owner, 2026-11-29: silhouette and proportions over small details; not approved):** look `R5` (default).
+  Hull: deck 26.5 (was 29.5), side armour top 23 (was 26), heavy sponsons the whole length with a chamfered top edge,
+  reaching down to z 11.5 over the wheels; the cobalt front fenders and rear corner blocks are the ends of the same
+  sponson cross-section (`sponson(x0, x1)`), flush; glacis 25 degrees as two raised panels with a recessed vent between;
+  rear deck raised panels with deep vents (`grille`: thick frame, thin slats set low in a dark well). Running gear: wheels
+  radius 6.4 with the outer face 2.8 inside the armour, heavier links (2.8 thick). Turret smaller (half-width 16, was
+  18.5) and lower (roof 9.5, was 12) in two sloped tiers; low raised block; smaller octagonal cobalt collar; pivot x -4.
+  Barrel radius 2.35 (rev 4 2.05), a heavy muzzle-brake drum (radius 3.35) with dark end rings and three big ports a side.
+  Look: royal blue 0.03/0.042/0.52; grey-purple silver 0.385/0.375/0.47; a broad second AO (distance 9, 0.6); coarse
+  blotching (`blotch`, about 3 game px); edge highlight 0.42 weighted by (facing the key)^2; warm lens emission; shadow
+  layer cast 0.85, contact spread 0.3 px, softened 0.2 px.
