@@ -425,9 +425,9 @@ void main() {
   // compressed ground; once a tile has had no new mark for RES_FOLD_IDLE ms (or more than RES_OVER_MAX are open) its overlay is folded into the compressed
   // ground (drawn together, read back, compressed again, put in place) and let go, so the marks' memory does not grow
   // with the battle. Phones only (not GROUND_ROOMY); ?gl=resident on any device, ?gl=noresident off. Anything failing
-  // turns it off for the battle and the ground is drawn as before. Village and Frostlight have their dressing painted
-  // in before compressing (it depends on the houses); the other maps' compressed sheets are kept in the browser's cache
-  // (RES_CACHE), so a later battle on the same map loads them at once.
+  // turns it off for the battle and the ground is drawn as before. The compressed sheets are baked (tools/bake-etc.js,
+  // grounds/<map>/<i>.etc, manifest `etc`), so a phone only loads them; without a current bake it compresses them itself
+  // and keeps them in the browser's cache (RES_CACHE), so a later battle on the same map loads them at once.
   // Computers (GROUND_ROOMY) keep the sheets as they are (RGBA: Frostlight's whole ground ~110 MB of graphics memory, nothing
   // to compress, folds drawn straight into the sheet): their 140-tile limit (TEX_MAX) was thrashing fully zoomed out on a
   // 2560 px screen (~170 tiles in view: owner, 2026-11-21, "22 fps and tons of pop in" on an RTX 5080).
@@ -541,7 +541,10 @@ void main() {
     const one = async (i) => {
       const sx = (i % per) * SH, sy = Math.floor(i / per) * SH, w = Math.min(SH, WORLD - sx), h = Math.min(SH, WORLD - sy), w4 = (w + 3) & ~3, h4 = (h + 3) & ~3;
       let data = null;
-      if (cache && !rgba) try { const r = await cache.match(key(i)); if (r) data = new Uint8Array(await r.arrayBuffer()); } catch (_) {}
+      // Baked (tools/bake-etc.js): the sheet already compressed, so the phone need not do it (20-30 s on every core on the
+      // large maps: the owner's iPhone got hot and was killed, 2026-11-29). Else this phone's cache, else compressed here.
+      if (src.etc && !rgba) try { const r = await fetch(src.dir + i + '.etc' + src.q); if (r.ok) data = new Uint8Array(await r.arrayBuffer()); } catch (_) {}
+      if (!data && cache && !rgba) try { const r = await cache.match(key(i)); if (r) data = new Uint8Array(await r.arrayBuffer()); } catch (_) {}
       if (!data || data.length !== (w4 >> 2) * (h4 >> 2) * 8) {
         const r = await fetch(src.dir + i + '.webp' + src.q);
         if (!r.ok) throw new Error('sheet ' + i + ' ' + r.status);
@@ -573,11 +576,11 @@ void main() {
       R6.sheets[i] = t; R6.dims[i] = [sx, sy, w4, h4]; R6.done++;
     };
     (async () => {
-      if (!rgba) resWorkers();
+      if (!rgba && !src.etc) resWorkers();   // (baked: workers only if a mark is folded in later, etcAsync)
       try { if (src.dressed && typeof caches !== 'undefined') cache = await caches.open(RES_CACHE); } catch (_) { cache = null; }
       let next = 0;
       const lane = async () => { while (next < total && R6.state === 'building') await one(next++); };
-      await Promise.all(Array.from({ length: rgba ? 4 : resPool.ws.length + 1 }, lane));
+      await Promise.all(Array.from({ length: rgba || src.etc ? 4 : resPool.ws.length + 1 }, lane));
       if (R6.state === 'building') { R6.state = 'marks'; R6.ms = Math.round(performance.now() - R6.t0); note('resident ' + R6.ms + ' ms'); }
     })().catch((e) => resOff(R6, (e && e.message) || String(e)));
   }

@@ -2449,6 +2449,17 @@ while zooming around"; asked for the crags baked "and whatever else real games d
 
 ## The whole ground on the GPU, compressed (gl.js stage 6; 2026-11-21, not released, phones, looks and memory only, both modes)
 
+**Baked since 2026-11-29 (owner: "do option 1").** Three iPhones in a 3 v AI: the owner's large iPhone spent 21-30 s
+compressing Lakeside's and Berlin's ground on every core at the start, got hot and was killed by iOS, and the server held
+everyone else for 2 minutes. Now `tools/bake-etc.js` compresses every baked sheet ahead of time (gl.js's own `etcEncode`,
+edges as in `resStart`) into `grounds/<map>/<i>.etc` (0.5 byte a pixel, ~75 MB for the ten maps) and marks the map's
+manifest entry `etc` (sheet key, ground code, encoder hash). `resStart` fetches these first; with none (a ground rebake
+rewrites the manifest without `etc`) or a bad length it compresses on the phone as before. Workers are only started when
+needed (a fold, or a missing file). To make this possible every map's ground dressing is now the same in every battle:
+look.js `dressFor` ignores the houses (different every battle; they stand over it anyway), so Village, City, Frostlight,
+Marsh and Berlin are `dressed` in the bake too and no longer dress the sheets on the phone. Rebake `.etc` after every
+ground rebake (release checklist).
+
 Owner (iPhone): spectating Frostlight 3 v 3 crashed (page reloaded, phone hot): the second Frostlight 3 v 3 crash that day.
 Offered keeping fewer ground sheets; owner: "I don't want any loading in while jumping. There's gotta be another way";
 then "Yes go ahead" to compressed textures.
