@@ -3834,3 +3834,19 @@ Asked "Both" when choosing the mode; owner: "1 yes but also remove rocks from th
   - `tools/sim/map-check.js` passes on every map (starts reach each other, all ore reachable).
   - `tools/sim/teams.js river 1v1`, 2 games of 12 minutes: the computer builds, expands and attacks as before.
 - Not yet: narrower roads.
+
+## The owner's ground textures (branch claude/ra2-models, 2026-11-29, not released, looks only)
+
+The owner made a ChatGPT sheet of three ground textures: grass, rutted dirt and rocky ground. It was cropped into thirds.
+
+- **Grass:** `textures/grass-pic.webp`, made seamless with an offset cross-fade. Sampled at 60 world px, with a turned
+  layer at 137. The earlier green tint is dropped (the texture's own colour), but the broad light and deep patches
+  stay.
+- **Dirt:** `textures/dirt-pic.webp`, the raw crop. It is not cross-faded, because that ghosted the ruts into rings.
+  It tiles with MIRRORED_REPEAT, so the ruts run on across the joins, at 150 world px in one layer.
+- **Rocky ground:** `textures/rocky-pic.webp`, on texture unit 10. It goes on the loose rock cells (the outcrops) with
+  a skirt of rubble round them:
+  - `uCellT` (unit 11) is a texel a cell: 255 on the cell, 200 within 1 cell, 110 within 2, never on water. It is
+    rebuilt when the map changes and sampled smoothly.
+  - Its edge is made ragged with noise at 9 and 3.5 world px.
+  - Sampled at 52 world px.

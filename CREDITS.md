@@ -108,7 +108,8 @@ tower with a glass cab, fuel tanks and a slewing crane. The picture itself is no
 The pilot painted Construction Yard (`pics/cy_allies.webp`) and the painted grass (`textures/grass-pic.webp`) are cut
 directly from that same picture of the owner's (ChatGPT, 2026-11-28): the yard cut out and warped onto the game's view,
 and a patch of its grass made into a seamless tile.
-`textures/dirt-pic.webp` (bare earth in the WebGL renderer) is Poly Haven's CC0 photo texture Grass Path 2, shrunk and
-recoloured to the tan of the owner's ChatGPT map picture.
+The ground textures `textures/grass-pic.webp`, `textures/dirt-pic.webp` and `textures/rocky-pic.webp` are cut from a sheet of
+three textures the owner made with ChatGPT (2026-11-29). They replace the earlier grass cut from the Construction Yard
+picture and a Poly Haven photo used for the dirt.
 The painted trees (`pics/trees.webp`) are cut from a tree sheet the owner made with ChatGPT (2026-11-28).
 The painted rock piles (`pics/rocks.webp`) are cut from a rock sheet the owner made with ChatGPT (2026-11-28).

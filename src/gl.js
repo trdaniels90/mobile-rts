@@ -75,7 +75,7 @@ void main() { vec2 s = (aP - uCam) / uSize * 2.0 - 1.0; gl_Position = vec4(s.x, 
 precision highp float; in vec2 vW; in vec2 vN; layout(location = 0) out vec4 o; layout(location = 1) out vec4 o1;
 uniform sampler2D uT, uD, uLow, uPatch, uPv; uniform vec2 uT0, uS0, uSS; uniform float uTile, uWorld, uLowOnly, uPatchK, uPatchS, uPvOn, uPvS, uFade, uRes;
 uniform sampler2D uWa, uWb; uniform float uWater, uWm, uWet, uRain, uTime, uSnowy;
-uniform highp sampler2DArray uDet; uniform float uDetK, uDetSnow; uniform sampler2D uGrassT, uDirtT; uniform float uGrassK;
+uniform highp sampler2DArray uDet; uniform float uDetK, uDetSnow; uniform sampler2D uGrassT, uDirtT, uRockyT, uCellT; uniform float uGrassK;
 float vno(vec2 p);
 // Photo detail (textures/ground-detail.webp, CC0 photos from Poly Haven, each layer's colour averaging mid grey): the
 // painted ground multiplied by the photo of what it looks like it is (grass, earth, sand, snow, picked by its colour),
@@ -101,11 +101,10 @@ vec3 detail(vec3 c, vec2 w) {
   // The owner's painted grass (textures/grass-pic.webp, from their own reference picture): it takes the place of the painted
   // grass, with the painted ground's light and shade (hills, worn edges, patches) kept on it.
   if (uGrassK > 0.0 && gr > 0.01) {
-    vec3 t = mix(texture(uGrassT, w / 26.0).rgb, texture(uGrassT, mat2(0.8, -0.6, 0.6, 0.8) * w / 61.0 + 0.31).rgb, 0.2);
+    vec3 t = mix(texture(uGrassT, w / 60.0).rgb, texture(uGrassT, mat2(0.8, -0.6, 0.6, 0.8) * w / 137.0 + 0.31).rgb, 0.25);   // (the owner's grass tile, 2026-11-29)
     float sh = clamp(lum / 0.40, 0.8, 1.2);   // (narrow: the reference picture's grass is even)
     // the owner's map picture (2026-11-28): a clear green, not olive (its grass averages (87, 100, 25)), in broad patches of
     // lighter yellow-green meadow and deeper green, a few hundred px across
-    t *= vec3(0.8, 0.92, 0.58);
     float mv = vno(w / 190.0) * 0.6 + vno(w / 75.0 + 7.3) * 0.4;
     t *= mix(vec3(0.86, 0.92, 0.86), vec3(1.14, 1.08, 1.02), smoothstep(0.25, 0.75, mv));
     r = mix(r, t * sh, gr * uGrassK);
@@ -113,9 +112,14 @@ vec3 detail(vec3 c, vec2 w) {
   // bare earth and sand: a photo of a trodden path (textures/dirt-pic.webp, Poly Haven CC0) in the map picture's tan, pebbles
   // and a few tufts in it, instead of the painted earth's smooth colour
   if (uGrassK > 0.0 && di + sa > 0.01) {
-    vec3 t = mix(texture(uDirtT, w / 44.0).rgb, texture(uDirtT, mat2(0.8, -0.6, 0.6, 0.8) * w / 97.0 + 0.53).rgb, 0.25);
+    vec3 t = texture(uDirtT, w / 150.0).rgb;   // (the owner's rutted dirt, 2026-11-29: one layer, the ruts kept sharp)
     float sh = clamp(lum / 0.50, 0.75, 1.25);
     r = mix(r, t * sh, (di + sa) * uGrassK);
+  }
+  // rocky ground round the rock outcrops (uCellT: a texel a cell, 1 on loose rock cells), its edge ragged
+  if (uGrassK > 0.0) {
+    float rk = smoothstep(0.3, 0.6, texture(uCellT, w / uWorld).r + (vno(w / 9.0) - 0.5) * 0.35 + (vno(w / 3.5) - 0.5) * 0.12) * (1.0 - wet);
+    if (rk > 0.01) r = mix(r, texture(uRockyT, w / 52.0).rgb * clamp(lum / 0.42, 0.8, 1.2), rk * uGrassK);
   }
   return r;
 }
@@ -233,9 +237,9 @@ void main() {
     gl.useProgram(P);
     loc = {};
     for (const n of ['uCam', 'uSize', 'uT', 'uD', 'uLow', 'uPatch', 'uT0', 'uTile', 'uWorld', 'uLowOnly', 'uPatchK', 'uPatchS', 'uPv', 'uPvOn', 'uPvS', 'uFade', 'uRes', 'uS0', 'uSS',
-      'uWa', 'uWb', 'uWater', 'uWm', 'uWet', 'uRain', 'uTime', 'uSnowy', 'uDet', 'uDetK', 'uDetSnow', 'uGrassT', 'uDirtT', 'uGrassK']) loc[n] = gl.getUniformLocation(P, n);
+      'uWa', 'uWb', 'uWater', 'uWm', 'uWet', 'uRain', 'uTime', 'uSnowy', 'uDet', 'uDetK', 'uDetSnow', 'uGrassT', 'uDirtT', 'uRockyT', 'uCellT', 'uGrassK']) loc[n] = gl.getUniformLocation(P, n);
     for (const n of ['aP', 'aD', 'aW', 'aN']) loc[n] = gl.getAttribLocation(P, n);
-    gl.uniform1i(loc.uT, 0); gl.uniform1i(loc.uD, 1); gl.uniform1i(loc.uLow, 2); gl.uniform1i(loc.uPatch, 3); gl.uniform1i(loc.uPv, 4); gl.uniform1i(loc.uWa, 5); gl.uniform1i(loc.uWb, 6); gl.uniform1i(loc.uDet, 7); gl.uniform1i(loc.uGrassT, 8); gl.uniform1i(loc.uDirtT, 9);
+    gl.uniform1i(loc.uT, 0); gl.uniform1i(loc.uD, 1); gl.uniform1i(loc.uLow, 2); gl.uniform1i(loc.uPatch, 3); gl.uniform1i(loc.uPv, 4); gl.uniform1i(loc.uWa, 5); gl.uniform1i(loc.uWb, 6); gl.uniform1i(loc.uDet, 7); gl.uniform1i(loc.uGrassT, 8); gl.uniform1i(loc.uDirtT, 9); gl.uniform1i(loc.uRockyT, 10); gl.uniform1i(loc.uCellT, 11);
     R.buf = gl.createBuffer(); R.ibuf = gl.createBuffer();
     R.none = texFrom(null);
     return true;
@@ -378,9 +382,40 @@ void main() {
       DET.dUp = true; gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, DET.dt);
       try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, DET.dImg); gl.generateMipmap(gl.TEXTURE_2D); } catch (_) {}
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);   // (the owner's ruts, not made seamless: mirrored so they run on)
     }
     gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, DET.dt);
+    // the owner's rocky ground (textures/rocky-pic.webp) and the map of loose rock cells it goes on
+    if (!DET.rt) {
+      DET.rt = gl.createTexture(); gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, DET.rt);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([113, 99, 65, 255]));
+      if (DET.grass && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function')
+        fetch('textures/rocky-pic.webp').then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) DET.rImg = im; }).catch(() => {});
+    }
+    if (DET.rImg && !DET.rUp) {
+      DET.rUp = true; gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, DET.rt);
+      try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, DET.rImg); gl.generateMipmap(gl.TEXTURE_2D); } catch (_) {}
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    }
+    gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, DET.rt);
+    const ck = G && G.terr ? G.mapId + ':' + NCELLS + ':' + G.terr.length : '';
+    if (DET.ck !== ck) {
+      DET.ck = ck; if (!DET.ct) DET.ct = gl.createTexture();
+      const px = new Uint8Array(NCELLS * 4);
+      if (G && G.terr) for (let c = 0; c < NCELLS; c++) if (G.terr[c] === 3 && !(G.cliff && G.cliff[c])) {   // (the cell, and a skirt of rubble round it on open ground)
+        const x = c % MAP, y = (c / MAP) | 0;
+        for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+          const X = x + i, Y = y + j, k = Y * MAP + X; if (X < 0 || Y < 0 || X >= MAP || Y >= MAP || G.terr[k] >= 4) continue;
+          const v = i || j ? (Math.max(Math.abs(i), Math.abs(j)) === 1 ? 200 : 110) : 255; if (v > px[k * 4]) { px[k * 4] = v; px[k * 4 + 3] = 255; }
+        }
+      }
+      gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, DET.ct);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, MAP, MAP, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+    gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, DET.ct);
     if (DET.gImg && !DET.gUp) {
       DET.gUp = true; gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, DET.gt);
       try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, DET.gImg); gl.generateMipmap(gl.TEXTURE_2D); }
