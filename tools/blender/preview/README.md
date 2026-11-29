@@ -20,3 +20,8 @@ Previews:
         # concept | model at the concept's view, size and grass ("nearest" for the game-res sprite)
     node tools/blender/preview/scene.js . <out> shot        # the game-res renders as the Medium Tank in a real battle
         # beside the Allied buildings and riflemen, PC and iPhone (test harness only: hullSprite wrapped in the page)
+
+The look, light, camera, shadow and finishing live in `tools/blender/rh_vehicle.py`, the Red Horizon vehicle art template
+(docs/vehicle-art-template.md); `mtank.py` holds only the tank's model.
+
+    /tmp/bvenv/bin/python tools/blender/preview/canvas_check.py <out> 4          # clipping, picture offsets, texture memory
