@@ -15,7 +15,7 @@
 // Messages are the same JSON the phones send each other phone to phone (net.js), plus the room ones:
 //   phone -> server: { k: 'create', name, v, gid, faction, map } | { k: 'join', code, name, v, gid }
 //                    { k: 'lobby', faction, map } (leader, 1 v 1: side 0's faction)
-//                    { k: 'setup', mode, map, diff } (leader) | { k: 'faction', slot, faction }
+//                    { k: 'setup', mode, map, diff } (leader) | { k: 'faction', slot, faction } | { k: 'prog', p } (lobby downloads, 0-100)
 //                    { k: 'team' } (move to the other alliance) | { k: 'go' } (leader)
 //                    { k: 'mate', slot } (leader, co-op: an open place on the players' team to the computer and back)
 //                    { k: 'saves' } (leader, co-op: list saved battles) | { k: 'load', id } (leader: continue one; id null: a new battle)
@@ -283,7 +283,7 @@ function lobbyMsg(R, me) {
   const [h, g] = R.seats;
   return { k: 'lobby', mode: R.mode, diff: R.diff, map: R.map, faction: R.slots[0].faction,
     host: h ? { name: h.name } : null, guest: g ? { name: g.name } : null,
-    slots: R.slots.map((x, i) => ({ ally: x.ally, faction: x.faction, ai: x.ai, mate: !!x.mate, name: by(i) ? by(i).name : null, had: x.had || null })),
+    slots: R.slots.map((x, i) => ({ ally: x.ally, faction: x.faction, ai: x.ai, mate: !!x.mate, name: by(i) ? by(i).name : null, had: x.had || null, prog: by(i) && by(i).prog !== undefined ? by(i).prog : null })),
     mine: me ? me.slot : null, players: R.seats.length, ready: ready(R),
     resume: R.resume ? { id: R.resume.id, t: R.resume.t } : null };
 }
@@ -595,6 +595,10 @@ function onMessage(ws, m, st) {
       if (R.mode === '1v1') R.slots[1 - i].faction = other(x.faction);
       sendLobby(R);
     }
+  } else if (m.k === 'prog' && lobby) {
+    // How much of the battle's pictures this phone has downloaded in the lobby (net.js Preload), 0-100, shown under its name.
+    const p = Math.max(0, Math.min(100, Math.round(+m.p) || 0));
+    if (p !== s.prog) { s.prog = p; sendLobby(R); }
   } else if (m.k === 'mate' && lead && lobby && BATTLES[R.mode].coop) {
     // Co-op with fewer friends than places: the leader gives an open place on the players' team to a
     // computer teammate (or back to a player). Slot 0 is always the leader's.
