@@ -4,6 +4,15 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.11.29.2', date: '29 November 2026', title: '3 v AI for everyone, cooler phones', groups: [
+    ['Fixed', [
+      'Online: 3 v AI and 3 v 3 are always on the lobby\'s list now. Before, they only showed once the leader had picked a map made for three players; picking one now moves the room to a map that fits.',
+      'Phones no longer get hot or close the game at the start of a battle on the large maps (Berlin, Lakeside, Snowbound, Frostlight). The ground now arrives ready to draw instead of being prepared on the phone, so battles also load faster. When one phone closed, the others froze waiting for it.',
+    ]],
+    ['Changed', [
+      'The small stones, bushes and puddles on the ground are the same in every battle on every map (they no longer move round the village and city houses).',
+    ]],
+  ] },
   { v: '2026.11.29.1', date: '29 November 2026', title: 'Clear skies everywhere', groups: [
     ['Changed', [
       'No more rain, snow or storms in any battle, including skirmishes against the computer and watching AI battles. Winter maps keep their snowy ground. A skirmish saved in the rain continues dry.',
