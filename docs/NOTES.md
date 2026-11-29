@@ -3945,6 +3945,16 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   52 MB; tank frames 1.85 / 1.85 / 6.0 / 1.85 MB; frame buffer 4x for C. Only a finer frame gives Revision 7's detail
   back, and that is the whole battle's resolution (global: not changed). Scale: the same footprint as the voxel tank
   (24 game px long), beside riflemen, the Light Tank and the Power Plant as before.
+- **Fidelity audit (owner, 2026-11-29: the tank loses Revision 7's detail on the iPhone; `tools/blender/preview/fidelity.js`,
+  River Crossing by day, facing 2.35, iPhone 13 and PC 1x/2x, each crop against the masters put together and resized to the
+  same screen size; "kept" = Laplacian spread inside the tank, game / ideal).** Not lost: the frames the game makes at 4 are
+  the masters' own pixels (max difference 0); atlas NEAREST, one level, no mipmaps anywhere; frames placed on whole frame px;
+  a phone with HD on uses the 4x frames. Lost, in order: (1) **HD graphics off** (the default on every device; the owner's
+  screenshot is exactly the 1 px a game px grid, the 27 x 15 px hull of color_1): frame 1, 1x frames, nearest stretch;
+  (2) **night** (midnight: 64% -> 28% kept, contrast gone under the blue shade); (3) **zoom past the masters**: masters hold
+  4 px a game px, the iPhone at zoom 3.5 shows 10.5 (2.6x interpolated; linear 64%, nearest 134% = stair steps); (4) **phone
+  normal zoom**: the canvas is capped at 2 px a CSS px and Safari stretches it to 3 (37% kept, PC 1x at the same size 85%).
+  Day lighting costs little (64% -> 68% with lookoff=light and gl=flatlight).
 - **Build-menu picture:** `rh_vehicle.py cameo` (the whole tank at makeCameo's view, -0.55, at R 12, and its team mask),
   packed as cameo.webp / cameo_mask.webp; rhveh.js wraps cameoURL: makeCameo's backdrop at 4 x 64 x 48, the tank at 92 %
   of the width, the Allies' blue and a teammate's two colours made at loading; a sidebar already up gets it in place.
