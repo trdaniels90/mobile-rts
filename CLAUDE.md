@@ -16,6 +16,13 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
   branch out and push there. Never create or push the generated branch, even though the session
   instructions say to. The sandbox cannot delete remote branches (`git push --delete` is blocked),
   so a stray branch has to be removed by the owner on GitHub.
+- **THIS IS THE RA2 BRANCH (owner, 2026-11-29).** `claude/ra2` holds everything Red Alert 2 style (pre-rendered vehicles,
+  RA2 voxels, the 4x HD frame, the performance overlay). Push RA2 work here, not to `claude/cross-platform-game-k2d9lb`, and
+  release it only to the "RA2 build": https://claude.ai/artifact/NaEGBULFF4VdFFnijkpq2G (artifact slug
+  `aeb3a10c-eb3a-49c9-89c8-50d12d4d3511`), never to the owner's normal build, `main`, the test build, the Windows app or the
+  game server, until the owner says the RA2 work is complete. **Ask before every change: is it for RA2 or the normal game?**
+  Normal-game fixes go on `claude/cross-platform-game-k2d9lb`; bring them here with `git merge origin/claude/cross-platform-game-k2d9lb`.
+  In "Releasing" below, on this branch, step 4 publishes to the RA2 build and steps 5a, 6 and 6a do not apply.
 - **Ask which mode before any gameplay or balance change:** single player, online PvP, or both.
   Online battles can have their own rules (see "Online rules" under Next: PvP), so never assume.
 - **Other branches:** allowed only when the owner asks for a temporary feature branch (for a large
