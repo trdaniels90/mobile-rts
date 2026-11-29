@@ -32,12 +32,17 @@ const HD = (() => {
   let ground = gp === '1' ? true : gp === '0' ? false : !phone;
   if (/[?&]hdground=1\b/.test(q)) ground = true;
   if (/[?&]hdground=0\b/.test(q)) ground = false;
-  const K = /[?&]hdk=4\b/.test(q) ? 4 : 2;   // (?hdk=4: a diagnosis only, the frame at 4 px a world px; not offered anywhere)
-  return { K, pref, on: pref && gl2, phone, groundPref: ground, ground: pref && gl2 && ground };
+  // FK: the frame's pixels per world pixel with HD on (owner, 2026-11-29: the Medium Tank's clarity, option "C" made the
+  // default: "get anything at the same graphical fidelity and then scale down on phones later"): 4, so pre-rendered
+  // vehicles (rhveh.js, 4 px a world px) show all their detail. K stays 2: the HD ground, the baked HD sheets (sprites-hd/,
+  // cliffs-hd/) and live HD pictures keep their resolution (at 4x they would be about four times the download). ?hdk=2:
+  // the frame at 2 again, for one load (comparing).
+  const FK = /[?&]hdk=2\b/.test(q) ? 2 : 4;
+  return { K: 2, FK, pref, on: pref && gl2, phone, groundPref: ground, ground: pref && gl2 && ground };
 })();
 // The ground's pixels per world pixel (HD ground: HD.K), and how much of the half-size grass blades HD ground mixes in.
 const GK = HD.ground ? HD.K : 1, HD_FINE = 0.3;
-// The frame's pixels per view pixel: 1, or HD.K while WebGL draws an HD frame (gl.js sets it; the 2D way keeps 1).
+// The frame's pixels per view pixel: 1, or HD.FK while WebGL draws an HD frame (gl.js sets it; the 2D way keeps 1).
 let FRAME_RS = 1;
 const frameRound = (v) => (FRAME_RS > 1 ? Math.round(v * FRAME_RS) / FRAME_RS : Math.round(v));
 // drawImage's arguments for a picture of _k pixels per world pixel, so it covers its world size: (x, y) gets the size,

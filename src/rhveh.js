@@ -49,7 +49,7 @@ const RHVeh = (() => {
     (await Promise.all(names.map(blob))).forEach((b, i) => { blobs[names[i]] = b; });
     const v = { type, man, blobs, bmp: null, decoding: null, sets: new Set(), want: new Map(), pals: new Map(), ramp: null };
     await decode(v);
-    const levels = typeof HD !== 'undefined' && HD.on ? [2, 1] : [1];
+    const levels = typeof HD !== 'undefined' && HD.on ? [HD.FK || 2, 1] : [1];   // (the HD frame's size, and 1 for the 2D way)
     for (const k of levels) { buildSet(v, palFor('allies'), k); buildSet(v, BURNT, k); }
     if (v.bmp.cameo) {   // the build-menu picture, in the Allies' colours and a teammate's two (drawVar 1, 2)
       v.cameos = new Map();

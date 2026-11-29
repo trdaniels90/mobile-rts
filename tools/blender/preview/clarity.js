@@ -5,12 +5,12 @@
 //   node tools/blender/preview/clarity.js <out prefix> [zoom]
 const { chromium, devices } = require('playwright'); const fs = require('fs');
 const [out, zoom = '2'] = process.argv.slice(2);
-const CONFIGS = [
-  ['A', 'current: the masters shrunk by the canvas as they load', 'vehfilter=smooth'],
-  ['B', 'nearest-neighbour: every 2nd pixel of the masters', 'vehfilter=nearest'],
-  ['C', 'higher resolution: the frame at 4 px a game px, the 4x masters as they are (diagnosis: the whole frame)', 'hdk=4'],
-  ['D', 'recommended: the packer\'s 2x frames (Lanczos and light sharpening, made once offline)', 'vehfilter=sheet'],
-  ['V', 'voxel Medium Tank, for reference', 'veh=voxel'],
+const CONFIGS = process.env.CONFIGS ? JSON.parse(process.env.CONFIGS) : [
+  ['A', 'the HD frame at 2 px a game px, the masters shrunk by the canvas (as first shipped)', 'hdk=2&vehfilter=smooth'],
+  ['B', 'nearest-neighbour: every 2nd pixel of the masters', 'hdk=2&vehfilter=nearest'],
+  ['C', 'the HD frame at 4 px a game px (the default since 2026-11-29), the 4x masters as they are', ''],
+  ['D', 'the HD frame at 2, the packer\'s 2x frames (Lanczos and light sharpening, made once offline)', 'hdk=2&vehfilter=sheet'],
+  ['V', 'voxel Medium Tank, for reference (frame at 4)', 'veh=voxel'],
 ];
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info'] });

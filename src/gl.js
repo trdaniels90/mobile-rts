@@ -65,7 +65,7 @@ const GLR = (() => {
   // HD graphics (art.js HD): the frame (the scene, its depth and normals, the lit frame) is RS times the view's size, so the
   // HD sprites' pixels show. Everything is still placed in view pixels (uSize stays the view's size): only the
   // framebuffers and viewports are RS times larger, and the light pass works its view position back (uRS).
-  const RS = typeof HD !== 'undefined' && HD.on ? HD.K : 1;
+  const RS = typeof HD !== 'undefined' && HD.on ? HD.FK || HD.K : 1;   // (art.js HD.FK: 4 since 2026-11-29; the ground's own HD.K stays 2)
   R.rs = RS;
   let FW = 1, FH = 1, cv = null, gl = null, P = null, loc = null, failed = false;
   const VS = `#version 300 es
