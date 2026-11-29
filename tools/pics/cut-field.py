@@ -32,6 +32,14 @@ crystal = al.copy() if CLEAR else (sat > 0.45) & (mx > 0.45) & al
 crystal = nd.binary_opening(crystal, iterations=1)
 lab, n = nd.label(nd.binary_dilation(crystal, iterations=2))
 rank = np.random.RandomState(7).rand(n + 1)
+owner = {}
+if CLEAR:   # each crystal drawn by one cell only: the one its foot (lowest point) stands in (two cells drawing it doubled it on hills)
+    for L in range(1, n + 1):
+        ys_, xs_ = np.nonzero((lab == L) & crystal)
+        if not len(ys_): continue
+        k = ys_.argmax(); vx, vy = np.array([xs_[k], ys_[k], 1.0]) @ A
+        wx_, wy_ = vx * c + (vy / F) * s, -vx * s + (vy / F) * c
+        owner[L] = (int(np.clip(wx_ // 24, 0, N - 1)), int(np.clip(wy_ // 24, 0, N - 1)))
 ground = Image.fromarray((np.where(crystal[..., None], 0, rgb) * 255).astype(np.uint8))
 gmask = Image.fromarray((~crystal * 255).astype(np.uint8))
 gb = np.asarray(ground.filter(ImageFilter.GaussianBlur(10))).astype(float) / 255
@@ -65,7 +73,12 @@ for lv in range(4):
             # back to world (relative to the cell's north corner): x = X*c + Y/F*s ... invert toV
             wxp = (X * c + (Y / F) * s); wyp = (-X * s + (Y / F) * c)
             inside = (wxp >= -0.6) & (wxp <= 24.6) & (wyp >= -0.6) & (wyp <= 24.6)
-            alpha = np.maximum(inside * (t[..., 3] / 255), m * (t[..., 3] / 255))
+            if CLEAR:   # only this cell's own crystals, whole
+                mine = np.isin(lab, [L for L, ij in owner.items() if ij == (i, j)]) & keepm
+                mm = np.asarray(Image.fromarray((mine * 255).astype(np.uint8)).transform((TW, TH), Image.AFFINE, d, resample=Image.BILINEAR)).astype(float) / 255
+                alpha = mm * (t[..., 3] / 255)
+            else:
+                alpha = np.maximum(inside * (t[..., 3] / 255), m * (t[..., 3] / 255))
             t[..., 3] = alpha * 255
             tiles.append(Image.fromarray(np.clip(t, 0, 255).astype(np.uint8), 'RGBA'))
 strip = Image.new('RGBA', (TW * N * N, TH * 4))

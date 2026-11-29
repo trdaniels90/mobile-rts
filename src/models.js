@@ -6724,7 +6724,7 @@ function bridgeSprite(b) {
 // pics/gems.webp cut by tools/pics/cut-field.py, each 4 x 4 cells of the picture's field at 4 levels (a field mined down
 // shows fewer crystals). A cell draws the tile of its place in a 4 x 4 block (cx & 3, cy & 3), so neighbours join up as in
 // the picture; its own ground (its diamond) and the crystals rising over the cells behind it.
-const FIELD_PICS = { N: 8, NG: 6, K: 3,   // (NG: the gems, the owner's loose-gem picture of 2026-11-29, 6 x 6 cells)
+const FIELD_PICS = { N: 6, NG: 6, K: 3,   // (the owner's picture of loose gems and gold nuggets on grass, 2026-11-29: each field cut 6 x 6 cells)
     // (8 x 8 cells a picture: the crystals half the size of 4 x 4; owner: "ore / gems need to be smaller")
   TW: 126, TH: 132, OX: -20.971, OY: -16 }, fieldPicImg = {};
 const fieldPicCache = new Map();

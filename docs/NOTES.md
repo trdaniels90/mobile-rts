@@ -3966,3 +3966,11 @@ The owner: "Buildings need to be bigger and ore / gems need to be smaller."
   - Cut into 6 x 6 cells (`FIELD_PICS.NG`) by `CLEAR=1 tools/pics/cut-field.py <pic> <out> 6 3`. CLEAR means the
     picture has no ground of its own: every opaque blob is a gem, and a mined one simply goes.
   - Our ground shows between the stones.
+- **Ore and gems from one picture** (2026-11-29): the owner's picture of a gem field and a gold field side by side on grass.
+  - Each field was cropped and cut out against a 31 px grass median. Blobs were kept by colour: gold (mostly yellow,
+    bright) for the ore; red, blue, violet or green and bright for the gems. That drops strays such as the other
+    field's pieces, soil specks and a bush.
+  - Both are cut 6 x 6 (`FIELD_PICS` N and NG both 6) with `CLEAR=1`.
+  - In CLEAR mode each crystal is drawn by one cell only: the cell under its lowest point (`owner`). Before, crystals
+    near a cell edge were in two neighbouring tiles. On a hill those cells sit at different heights, so the copies
+    doubled up into vertical streaks.
