@@ -3947,3 +3947,16 @@ they picked "3x3 for both sides, both modes".
   - The `allied2` scratch test: 4 soldiers and 4 tanks made from the new buildings all come out and spread, with no
     errors.
   - `tools/sim/teams.js river 1v1`: the computer builds 3 x 3 factories on both sides and plays normally.
+
+## Bigger painted buildings, smaller ore and gems (branch claude/ra2-models, 2026-11-29, not released, looks only)
+
+The owner: "Buildings need to be bigger and ore / gems need to be smaller."
+
+- **Buildings:** `PIC_GROW` (models.js, 1.3) draws every painted structure (`picSprite`) and civilian building
+  (`civSprite`) 1.3 times its plot's size. It grows about the plot's front corner, so the building stands where it did
+  and rises higher and wider. Plots, collision and exits are unchanged.
+- **Ore and gems:** the field pictures are re-cut at 8 x 8 cells (`FIELD_PICS` N 8, K 3; `tools/pics/cut-field.py
+  <pic> <out> 8 3`), so the crystals are half their first size. A cell draws tile (cx % 8, cy % 8).
+- **Civilian picks:** the pick now also mixes in the house's position (art.js drawHouse passes
+  `type@cx,cy` to `civSprite`). Neighbouring houses often share a type string and had come out as rows of the same
+  building. The water tower is out of the small pool.

@@ -5789,8 +5789,11 @@ if (PIC_ON) for (const type in PIC_STRUCTS) for (const faction in PIC_STRUCTS[ty
 }
 function picStruct(type, faction) { return picLoaded.get(type + ':' + faction) || null; }
 // The picture for a side (pal): the side's blue recoloured to pal.main unless it is the picture's own side; stage 1-3 damaged.
+// Painted structures and civilian buildings are drawn PIC_GROW times their plot's size, about the plot's front corner
+// (owner, 2026-11-29: "buildings need to be bigger"); the plot (cells, collision) is unchanged.
+const PIC_GROW = 1.3;
 function picSprite(P, pal, faction, stage) {
-  const key = P.img.width + ':' + pal.key + ':' + (stage || 0) + ':' + faction;
+  const key = (P.type || '') + ':' + P.img.width + ':' + pal.key + ':' + (stage || 0) + ':' + faction;
   let s = picSprites.get(key);
   if (s) return s;
   const c = mkCanvas(P.img.width, P.img.height), g = c.getContext('2d');
@@ -5816,8 +5819,9 @@ function picSprite(P, pal, faction, stage) {
     g.fillStyle = 'rgba(20,16,12,' + (0.12 * stage) + ')'; g.fillRect(0, 0, c.width, c.height);
     g.globalCompositeOperation = 'source-over';
   }
-  c._k = P.k;
-  s = { img: c, ox: P.ox, oy: P.oy, pic: true };
+  const d = BUILD_DEFS[P.type || 'cy'] || { w: 3, h: 3 }, [fx, fy] = toView(d.w * CELL, d.h * CELL);   // (the plot's front corner)
+  c._k = P.k / PIC_GROW;
+  s = { img: c, ox: fx + (P.ox - fx) * PIC_GROW, oy: fy + (P.oy - fy) * PIC_GROW, pic: true };
   picSprites.set(key, s);
   return s;
 }
@@ -5825,7 +5829,7 @@ function structureSprite(type, faction, camo) {
   const cv = PIC_ON && typeof type === 'string' && type.startsWith('hv:') ? civSprite(type, 0) : null;
   if (cv) return cv;
   const P = camo == null && PIC_ON ? picStruct(type, faction) : null;
-  if (P) return picSprite(P, palFor(faction), faction, 0);
+  if (P) return picSprite({ ...P, type }, palFor(faction), faction, 0);
   const pal = camoPal(faction, camo);
   return sprite('S' + type + pal.key, () => STRUCTURES[type](pal, faction), 0, 0);
 }
@@ -6720,13 +6724,14 @@ function bridgeSprite(b) {
 // pics/gems.webp cut by tools/pics/cut-field.py, each 4 x 4 cells of the picture's field at 4 levels (a field mined down
 // shows fewer crystals). A cell draws the tile of its place in a 4 x 4 block (cx & 3, cy & 3), so neighbours join up as in
 // the picture; its own ground (its diamond) and the crystals rising over the cells behind it.
-const FIELD_PICS = { N: 4, K: 4, TW: 168, TH: 176, OX: -20.971, OY: -16 }, fieldPicImg = {};
+const FIELD_PICS = { N: 8, K: 3,   // (8 x 8 cells a picture: the crystals half the size of 4 x 4; owner: "ore / gems need to be smaller")
+  TW: 126, TH: 132, OX: -20.971, OY: -16 }, fieldPicImg = {};
 const fieldPicCache = new Map();
 if (PIC_ON) for (const k of ['ore', 'gems']) fetch('pics/' + k + '.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error(k)))).then((b) => createImageBitmap(b)).then((im) => { fieldPicImg[k] = im; }).catch(() => {});
 function fieldSprite(gem, lv, cx, cy) {
   const k = gem ? 'gems' : 'ore', im = fieldPicImg[k];
   if (!im || (typeof snowy === 'function' && snowy())) return null;
-  const F = FIELD_PICS, i = cx & 3, j = cy & 3, key = k + lv + ':' + i + ':' + j;
+  const F = FIELD_PICS, i = cx % F.N, j = cy % F.N, key = k + lv + ':' + i + ':' + j;
   let s = fieldPicCache.get(key);
   if (s) return s;
   const c = mkCanvas(F.TW, F.TH); c.getContext('2d').drawImage(im, (j * F.N + i) * F.TW, lv * F.TH, F.TW, F.TH, 0, 0, F.TW, F.TH);
@@ -6744,7 +6749,7 @@ function fieldSprite(gem, lv, cx, cy) {
 const CIV_PICS = { items: [[0, 384, 341, 7.0, 226.8, 193.5, 320.0, 380.0, 226.8], [386, 384, 341, 20.0, 249.8, 194.5, 337.0, 369.0, 249.8], [772, 384, 341, 27.0, 232.8, 203.5, 321.0, 380.0, 232.8], [1158, 384, 341, 26.0, 239.5, 201.0, 327.0, 376.0, 239.5], [1544, 384, 341, 23.0, 229.1, 201.5, 318.4, 380.0, 229.1], [1930, 384, 341, 64.0, 247.1, 199.0, 314.6, 334.0, 247.1], [2316, 384, 341, 3.0, 217.2, 180.5, 306.0, 358.0, 217.2], [2702, 384, 342, 8.0, 227.0, 194.0, 320.0, 380.0, 227.0], [3088, 384, 342, 31.0, 213.8, 205.5, 301.0, 380.0, 213.8], [3474, 384, 342, 26.0, 215.2, 195.5, 300.0, 365.0, 215.2], [3860, 384, 342, 11.0, 205.0, 187.0, 293.0, 363.0, 205.0], [4246, 384, 512, 17.0, 361.2, 198.5, 452.0, 380.0, 361.2], [4632, 384, 512, 3.0, 346.8, 191.5, 441.0, 380.0, 346.8], [5018, 384, 512, 27.0, 361.8, 203.5, 450.0, 380.0, 361.8], [5404, 384, 512, 3.0, 375.8, 189.5, 469.0, 376.0, 375.8], [5790, 384, 512, 3.0, 382.8, 191.5, 477.0, 380.0, 382.8], [6176, 384, 512, 3.0, 374.8, 191.5, 469.0, 380.0, 374.8], [6562, 384, 512, 3.0, 353.6, 191.5, 447.8, 380.0, 353.6], [6948, 384, 512, 3.0, 374.2, 186.5, 466.0, 370.0, 374.2], [7334, 307, 245, 26.0, 171.0, 164.0, 240.0, 302.0, 171.0], [7643, 307, 245, 32.0, 161.1, 167.0, 228.6, 302.0, 161.1], [7952, 307, 245, 19.0, 169.2, 160.5, 240.0, 302.0, 169.2], [8261, 307, 245, 24.0, 160.0, 162.0, 229.0, 300.0, 160.0], [8570, 308, 245, 4.0, 145.0, 146.0, 216.0, 288.0, 145.0], [8880, 307, 225, 21.0, 137.8, 161.5, 208.0, 302.0, 137.8], [9189, 307, 225, 13.0, 141.8, 157.5, 214.0, 302.0, 141.8], [9498, 307, 225, 16.0, 147.5, 159.0, 219.0, 302.0, 147.5], [9807, 307, 225, 4.0, 139.5, 153.0, 214.0, 302.0, 139.5], [10116, 308, 225, 19.0, 133.2, 160.5, 204.0, 302.0, 133.2], [10426, 256, 275, 13.0, 188.5, 132.0, 248.0, 251.0, 188.5], [10684, 256, 275, 44.0, 200.2, 147.5, 252.0, 251.0, 200.2], [10942, 256, 275, 54.0, 219.8, 152.5, 269.0, 251.0, 219.8], [11200, 256, 275, 40.0, 217.2, 145.5, 270.0, 251.0, 217.2], [11458, 256, 275, 42.0, 206.8, 146.5, 259.0, 251.0, 206.8], [11716, 256, 275, 40.0, 218.2, 143.5, 270.0, 247.0, 218.2], [11974, 307, 279, 26.0, 183.8, 164.0, 252.8, 302.0, 183.8], [12283, 307, 279, 64.0, 195.5, 183.0, 255.0, 302.0, 195.5], [12592, 307, 279, 87.0, 186.8, 187.5, 237.0, 288.0, 186.8], [12901, 307, 279, 8.0, 173.8, 146.5, 243.0, 285.0, 173.8], [13210, 308, 279, 26.0, 195.2, 153.5, 259.0, 281.0, 195.2]],
   // (weighted pools, by plot size: small plots mostly homes, shops and the gas station; big plots towers, civic buildings and
   // the rare landmarks: stadiums, the power station, the cooling towers, the radio station)
-  small: [19, 19, 19, 20, 20, 20, 1, 1, 0, 22, 23, 7, 6, 4, 37, 38],
+  small: [19, 19, 19, 20, 20, 20, 1, 1, 0, 22, 23, 7, 6, 4, 38],
   big: [24, 25, 26, 27, 0, 1, 7, 6, 35, 39, 9, 8, 28, 36, 5],
   churches: [3, 21], ruin: 10, towers: [11, 12, 13, 14, 15, 16, 17, 18, 29, 30, 31, 32, 33, 34] };
 let civPicImg = null;
@@ -6763,7 +6768,8 @@ function civSprite(type, stage) {
   else { const pool = Math.min(w, h) >= 3 || w * h >= 8 ? CIV_PICS.big : CIV_PICS.small; j = pool[(Math.imul(hsh, 2654435761) >>> 0) % pool.length]; }
   const [x, pw, ph, Lx, Ly, Bx, By, Rx, Ry] = CIV_PICS.items[j];
   const S = Math.min(w, h) * CELL, x0 = (w * CELL - S) / 2, y0 = (h * CELL - S) / 2, K = 3;
-  const V = [toView(x0, y0 + S), toView(x0 + S, y0 + S), toView(x0 + S, y0)], P = [[Lx, Ly], [Bx, By], [Rx, Ry]];
+  const Vf = toView(x0 + S, y0 + S), gr = (q) => [Vf[0] + (q[0] - Vf[0]) * PIC_GROW, Vf[1] + (q[1] - Vf[1]) * PIC_GROW];   // (PIC_GROW about the plot's front corner)
+  const V = [gr(toView(x0, y0 + S)), Vf, gr(toView(x0 + S, y0))], P = [[Lx, Ly], [Bx, By], [Rx, Ry]];
   const det = P[0][0] * (P[1][1] - P[2][1]) - P[0][1] * (P[1][0] - P[2][0]) + (P[1][0] * P[2][1] - P[2][0] * P[1][1]);
   const solve = (v1, v2, v3) => [
     (v1 * (P[1][1] - P[2][1]) - P[0][1] * (v2 - v3) + (v2 * P[2][1] - v3 * P[1][1])) / det,
