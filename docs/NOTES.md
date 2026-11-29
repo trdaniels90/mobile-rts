@@ -3907,3 +3907,28 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   lighting maps and shadows, against the voxel renders); the master sheets add 8.4 MB decoded (ImageBitmaps, off the script
   heap). Loading: 0.35-0.41 s for the sheets (797 KB, local server), in the background; tanks drawn as voxels until then.
   GPU memory as such is not measurable here: both ways share gl.js's fixed atlas pages (2-3 of 2048 x 2048, colour + normals).
+- **Owner's build (2026-11-29, version kept at 2026.11.29.4 so the game server still plays with it; drawing only; the testers'
+  build, the server and the Windows app not updated).** Before more vehicles (owner's list):
+  - *Memory (rhveh.js):* a type keeps its sheets as the fetched files (0.8 MB); they are decoded only to make a set of frames
+    (one side's colours at one size) and closed straight after. After loading: the Allies' colours and wrecks at 2 and 1 px a
+    game px (1.9 MB of frames), 0 MB of open sheets. Another side's colours in a battle: decoded once, a set made (1.1 MB at
+    2 px), closed; tanks of that side drawn as voxels for that moment. Sets are made once and never dropped (no growth from
+    redrawing; growth only per type, side and size actually used). Frames are canvases: WebGL uploads them again whenever it
+    needs; after a lost WebGL context the 2D way uses the 1 px set made at loading (checks.js).
+  - *Simulation untouched:* turretZ is no longer wrapped (art.js asks `vehTurretZ` for drawing); world.js, ai.js, data.js,
+    netcore.js, net.js, save.js and the server have no change from this work, and none of them call a drawing hook.
+    `sim-draw.js`: a seeded 2-minute battle stepped through update(), every unit drawn through art.js drawUnit after every
+    step, state hashed before and after: 0 changes in 3600 steps, pre-rendered and voxel. (A seeded A/B of two pages is
+    not repeatable even voxel against voxel: something outside the seed differs between page loads; not from this work.)
+  - *Shots:* world.js's muzzle (data.js tur + barrel, 19.5 out; 1.5 up) is 2.3 to 4.7 world px from the drawn gun's end; ui.js
+    drawShot (`vehShotFix`) now draws a pre-rendered tank's shot leaving the gun's end and easing onto its simulated path
+    over 30 game px (0.00 px at the start), the shot's own fields untouched.
+  - *Hull and turret apart:* 8 pairs (hull i, turret j) rendered whole in Blender (`combos` mode) against the layers put
+    together: shift (0, 0) in all; colour 10-20 / 255 (the hull's lighting is baked with the turret forward, the gun's
+    highlights). Any pair: the turret's place depends only on the hull's facing (under 0.1 game px from rounding facings).
+  - *Overlay:* src/perf.js, Options > Graphics "Performance overlay" (rh-perf; ?perf=1): fps, frame time, units on screen and
+    in the battle, WebGL draw calls and quads, heap (Chrome) and device memory where told, the vehicles' frames, files and
+    open sheets. Options "Medium Tank: pre-rendered / voxel" switches at once (rh-veh; ?veh=voxel still works).
+  - *Baked sprites:* `bake-sprites.js --check` says STALE (normal and HD) because its hash takes in voxmodels.js (the voxel
+    Medium Tank work); the baked pictures skip imported models, so only the hash differs; the same sheets went out with
+    2026.11.29.1-4. Rebake before the next testers' release.

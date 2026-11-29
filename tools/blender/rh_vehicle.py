@@ -374,6 +374,11 @@ def run(extra=(), prod=None):
     pick = lambda vs: [v for v in vs if not only or v[0] in only.split(',')]
     if MODE == 'preview': views(pick(DIRS8 + list(extra)), S)
     if MODE == 'production': production(**(prod or {}))
+    if MODE == 'combos':   # whole-vehicle pictures at hull and turret facings (indices of 32), MT_COMBOS='h:t,h:t' (checks)
+        n = (prod or {}).get('n', 32)
+        for c in os.environ.get('MT_COMBOS', '0:8').split(','):
+            h, t = (int(v) for v in c.split(':'))
+            pose(h * 2 * math.pi / n, t * 2 * math.pi / n); render(os.path.join(OUT, 'c%02d_%02d.png' % (h, t)), S, S)
     print('rendered', MODE, STYLE_NAME, 'at R =', R, 'into', OUT)
 
 # ---- Production: the layers a game sheet is packed from (tools/blender/pack.py) -----------------------------------------

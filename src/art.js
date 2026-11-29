@@ -2513,7 +2513,7 @@ function drawUnitBody(g, u, t) {
   if (ts) {
     let off = u.def.draw === 'jeep' ? -3 : u.def.draw === 'apc' ? 0 : ship ? u.def.size.fwd || 0 : -1;
     if (typeof turretOffset === 'function') off = turretOffset(u, off);
-    const z = turretZ(u.def) * VK, [lx, ly] = liftPt(u.x, u.y, z);
+    const vz = typeof vehTurretZ === 'function' ? vehTurretZ(u) : null, z = (vz !== null ? vz : turretZ(u.def)) * VK, [lx, ly] = liftPt(u.x, u.y, z);   // (rhveh.js: drawing only)
     tx = lx + Math.cos(u.face) * off - Math.cos(u.tface) * tk; ty = ly + Math.sin(u.face) * off - Math.sin(u.tface) * tk * 0.6;
     bx = tx - Math.cos(u.tface) * (bk - tk); by = ty - Math.sin(u.tface) * (bk - tk) * 0.6; front = bs && toView(Math.cos(u.tface), Math.sin(u.tface))[1] > 0;
     if (bs && bs.gsh) blit(g, { img: bs.gsh, ox: bs.gsox, oy: bs.gsoy, sh: null }, tx, ty, false);   // (the gun's shadow: where the turret stands, not kicked back)
