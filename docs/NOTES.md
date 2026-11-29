@@ -3806,3 +3806,15 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   sharpen 90 (was 105), outline 0.3; shadow cast 0.95, contact softened 0.12 px. The render canvas is 48 game px (was 40)
   so the longer gun fits at any facing; R (pixels per game px) unchanged. `styles.py` keeps one scale per resolution and
   shows the concept at gameplay size too.
+- **Revision 6 approved for geometry and proportions (owner, 2026-11-29). Revision 7, the finishing pass:** look `R7`
+  (grit: a distorted noise in irregular patches; directional wear: bare-steel chips on exposed upward edges; metallic 0.62,
+  roughness 0.42; broad AO 0.9; sharpen 70, local contrast 30, silhouette rim 0.18; the gun's cast shadow at 0.4), dark
+  belly between the tracks, vents with dark slats low in black wells, wheels as dark discs with six lightening holes, a
+  bright rim band and a hub with six bolts. **The template:** the look, light, camera, shadow and finishing moved to
+  `tools/blender/rh_vehicle.py` (output pixel-identical), documented in `docs/vehicle-art-template.md`; `mtank.py` keeps
+  the model and calls `RH.rig()` and `RH.run()`.
+- **Canvas check (`canvas_check.py`):** the pivot is exact (world origin at the picture centre; test points match voxel.js's
+  projection to 0.001 px). The tank pictures never touch the canvas edge, but on the 48 game px canvas the gun's shadow was
+  cut off facing right, and the shadow catcher left faint alpha (4 to 5) over the whole canvas. Now: alpha under 12
+  dropped from the shadow layer, canvas 56 game px (the tank reaches about 25 from its centre). Frames are to be trimmed
+  with an offset in production, so the canvas costs no texture memory (numbers in the handoff).
