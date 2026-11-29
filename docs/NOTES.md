@@ -3968,6 +3968,23 @@ The owner sent a ChatGPT map picture (RA2 style) and asked: "can you now make th
   came out as the owner's dirt texture.
 - **Bakes:** the crag code changed (`mesaDist`), so every map's crags were rebaked, and the ground and HD sheets for the new
   map. Until a map's crags are baked they are made in play very slowly (59 of 1211 after 70 s in headless).
+- **Its own ore and gem fields** (owner: "The fields need to match the image"):
+  - `tools/pics/map-fields.py <repo>` cuts them from the map picture itself. The gold is picked out by colour from the
+    north-west plateau's field: an 8 x 8 cell diamond at (300, 122). The gems are everything that is not the grass or its
+    shadow, in the shelf's field: 7 x 7 at (1300, 165).
+  - It writes `pics/ore-bluffs.webp` and `pics/gems-bluffs.webp`, in cut-field.py's tiles, via two new options there:
+    `CORNERS` (the diamond, instead of the picture's bounds) and `DIL=0`.
+  - `DIL=0`: in a dense field the crystals touch, so the pieces are split where cell borders cross them, and each part is
+    drawn by its own cell. Joined, nearly the whole field had gone to one cell.
+  - MAPS `fields: { ore, gems, N, NG }`. art.js `mapFieldSprite` uses models.js FIELD_PICS' tile geometry. It lives in
+    art.js, not models.js, because the sprite bake hashes models.js. The pictures load as the page loads; when they were
+    loaded only once a cell needed them, most cells drew nothing.
+  - `oreFull`: every ore and gem cell starts full (world.js genLayoutMap), so the fields are dense to their edges as in the
+    picture. More ore than a graded field.
+  - `smoothGrass`: no rough patches in the grass (art.js groundPixels, through `mapExtra`, which replaced `mapPads`). A
+    rough patch had shown as a brown blotch in the south-east field.
+- **Rebaking one map:** `tools/bake-ground.js` and `tools/bake-cliffs.js` take `--only <ids>`. They rebake those maps and
+  keep the others' sheets and manifest entries. Use it when a change leaves the other maps' pictures as they were.
 - **Picking it:** 1 v 1 (`teamSize` 1). The north base has the north-west plateau's ore and the shelf's gems; the south base
   has the south-east plateau's ore and the south-west gems. The starts are on the end pads, (34, 34) and (79, 82).
 

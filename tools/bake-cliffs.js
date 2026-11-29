@@ -7,6 +7,7 @@
 // crags are sharp-edged pixels with alpha).
 //   node tools/bake-cliffs.js <repo>           bake
 //   node tools/bake-cliffs.js <repo> --check   exit 1 if stale (the crags' code or a map changed)
+//   --only <ids>: rebake only those maps (comma-separated), keeping the others' sheets (when only their layout changed)
 //   --hd (with either): the HD ground's crags (cliffPic at K = 2: 2 px per view px), into cliffs-hd/ (manifest k; index
 //   x, y, w, h in the sheet's pixels, X0, Y0 in view px). Rebake with --hd after every ordinary crag rebake.
 // Rebake after changing the crags in src/look.js (cliffLookFor, cliffHeight, cliffPts, cliffPic, CLIFF_* numbers),
@@ -14,6 +15,7 @@
 // longer matches makes its crags in play as before, so a stale bake never shows the wrong rock.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const ONLY = (() => { const a = process.argv.indexOf('--only'); if (a < 0) return null; const v = process.argv[a + 1].split(','); process.argv.splice(a, 2); return v; })();   // --only <ids>: rebake those maps, keep the rest
 const args = process.argv.slice(2), HDK = args.includes('--hd') ? 2 : 1, [root, flag] = args.filter((a) => a !== '--hd');
 const outDir = path.join(root, HDK > 1 ? 'cliffs-hd' : 'cliffs'), SHEET = HDK > 1 ? 2048 : 1024, BLOCK = 24, QUALITY = 1;
 
@@ -37,9 +39,11 @@ const outDir = path.join(root, HDK > 1 ? 'cliffs-hd' : 'cliffs'), SHEET = HDK > 
     console.log(stale ? `${HDK > 1 ? 'cliffs-hd' : 'cliffs'} STALE: run node tools/bake-cliffs.js <repo>${HDK > 1 ? ' --hd' : ''}` : `${HDK > 1 ? 'cliffs-hd' : 'cliffs'} up to date`);
     await b.close(); process.exit(stale ? 1 : 0);
   }
-  fs.rmSync(outDir, { recursive: true, force: true });
+  let kept = {};
+  if (ONLY) { try { kept = JSON.parse(fs.readFileSync(path.join(outDir, 'manifest.json'), 'utf8')).maps; } catch (_) {} for (const id of ONLY) { delete kept[id]; fs.rmSync(path.join(outDir, id), { recursive: true, force: true }); } }
+  else fs.rmSync(outDir, { recursive: true, force: true });
   let total = 0;
-  for (const id of Object.keys(info.maps)) {
+  for (const id of Object.keys(info.maps).filter((id) => !ONLY || ONLY.includes(id))) {
     const dir = path.join(outDir, id); fs.mkdirSync(dir, { recursive: true });
     // Every crag, trimmed, packed into shelves: the cells a BLOCK x BLOCK cell region at a time (so a sheet covers one part
     // of the map), tallest first within a region; a new sheet when SHEET px high is reached.
@@ -84,7 +88,7 @@ const outDir = path.join(root, HDK > 1 ? 'cliffs-hd' : 'cliffs'), SHEET = HDK > 
     info.maps[id].files = res.files.length;
     console.log(id, res.files.length, 'sheets,', res.pics.length / 8, 'crags,', (res.px * 4 / 1e6).toFixed(1), 'MB decoded,', (sz / 1e6).toFixed(2), 'MB of files');
   }
-  fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(HDK > 1 ? { code, k: HDK, maps: info.maps } : { code, maps: info.maps }));
+  fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(HDK > 1 ? { code, k: HDK, maps: ONLY ? Object.assign(kept, ...ONLY.filter((id) => info.maps[id]).map((id) => ({ [id]: info.maps[id] }))) : info.maps } : { code, maps: ONLY ? Object.assign(kept, ...ONLY.filter((id) => info.maps[id]).map((id) => ({ [id]: info.maps[id] }))) : info.maps }));
   console.log('total', (total / 1e6).toFixed(2), 'MB; code', code);
   await b.close();
 })();

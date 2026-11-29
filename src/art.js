@@ -276,8 +276,10 @@ const GRASS_TILE_N = 128;
 // The whole-map preparation (noise, cliff cells) is done once, at the first call.
 // theme: 'snow' paints winter: snow for grass, slush for dirt, icy shores, cold water, snowy ridges.
 // mesas: a map's mesas as mesaTops gives them (Lakeside): no rock, scree or ridge shadow is painted on their level top.
-// pads: a map's concrete pads [x, y, w, h] in cells (MAPS `pads`, Copper Bluffs): weathered slabs with a dusty rim.
-function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, pads) {
+// extra (mapExtra; Copper Bluffs): pads, a map's concrete pads [x, y, w, h] in cells (MAPS `pads`): weathered slabs with a
+// dusty rim; smooth (MAPS `smoothGrass`): no rough patches in the grass (its picture's grass is even).
+function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra) {
+  const pads = extra && extra.pads, smoothGrass = !!(extra && extra.smooth);
   const snow = theme === 'snow', marsh = theme === 'marsh';
   // A 256-colour era look: a handful of tones per surface, picked with dithered noise.
   // Winter: snow in cold blue shades, the tracks trodden to grey slush, frosted stony shores, dark icy water.
@@ -438,7 +440,7 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, pads)
           // (no dry yellow patches: the owner's reference picture, 2026-11-28, is an even grass)
           if (cl2 > 0.82 && sp > 0.5) col = [col[0] * 0.78, col[1] * 0.82, col[2] * 0.76];          // a dark clump
           if (sp > 0.985 - dry * 0.04) col = sp > 0.996 ? [138, 116, 84] : [96, 80, 56];             // bare earth
-          rough = sm(Math.max(0, Math.min(1, (noise(N3, y, x) * 0.7 + noise(N2, y, x) * 0.3 - 0.72) / 0.08)));   // (rarer: the reference picture has little of it)
+          rough = smoothGrass ? 0 : sm(Math.max(0, Math.min(1, (noise(N3, y, x) * 0.7 + noise(N2, y, x) * 0.3 - 0.72) / 0.08)));   // (rarer: the reference picture has little of it)
           if (rough > 0) {
             const r = pickTone(ROUGH, (cl - 0.5) * 1.2 + (gt - 0.5) * 0.6 + (sp - 0.5) * 0.5 + 0.45);
             col = [col[0] + (r[0] - col[0]) * rough, col[1] + (r[1] - col[1]) * rough, col[2] + (r[2] - col[2]) * rough];
@@ -647,7 +649,7 @@ function groundKey(g) {
   let h = 0x811c9dc5 | 0;
   const num = (v) => { h = Math.imul(h ^ (v | 0), 16777619); };
   const str = (t) => { for (let i = 0; i < t.length; i++) num(t.charCodeAt(i)); };
-  str(JSON.stringify(['live-trees', validMap(g.mapId), MAP, CELL, GROUND_TILE, GROUND_SHEET, groundSeed(g), mapTheme(g.mapId), MAPS[validMap(g.mapId)].bridge || '', g.bridges || []].concat(mapPads(g.mapId) ? [mapPads(g.mapId)] : [])));   // (pads: only maps with them)
+  str(JSON.stringify(['live-trees', validMap(g.mapId), MAP, CELL, GROUND_TILE, GROUND_SHEET, groundSeed(g), mapTheme(g.mapId), MAPS[validMap(g.mapId)].bridge || '', g.bridges || []].concat(mapExtra(g.mapId) ? [mapExtra(g.mapId)] : [])));   // (pads, smooth grass: only maps with them)
   for (const a of [g.terr, g.road, g.cliff, g.ford]) { num(a ? a.length : -1); if (a) for (let i = 0; i < a.length; i++) num(a[i]); }
   if (g.hgt) for (let i = 0; i < g.hgt.length; i++) num(Math.round(g.hgt[i] * 16));   // (the hills: look test)
   if (g.hgt && typeof HILL_SHADE !== 'undefined' && HILL_SHADE !== 1) num(Math.round(HILL_SHADE * 100));   // (their shading's strength)
@@ -660,11 +662,11 @@ function groundKey(g) {
 // bridges are prepared once, at the first paint. args: groundPixels' arguments (for the workers).
 // bridgeKind: 'concrete', or timber when not given (`bridge` in MAPS).
 // A map's mesas for groundPixels: where each is and its top's height (G.hgt units).
-// (A traced mesa also carries its field, f, and top: maps.js mesaField.) mapPads: its concrete pads.
+// (A traced mesa also carries its field, f, and top: maps.js mesaField.) mapExtra: its concrete pads and smooth grass.
 function mesaTops(id) { return (MAPS[validMap(id)].mesas || []).map((m) => (m.mask ? { x: 0, y: 0, r: m.r, top: m.top || 0, f: mesaField(m), T: HG_MAX * (m.h || 1) } : { x: m.x, y: m.y, r: m.r, T: HG_MAX * (m.h || 1) })); }
-const mapPads = (id) => MAPS[validMap(id)].pads || null;
-function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeKind, hgt, mesas, pads) {
-  const snow = theme === 'snow', px = groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, pads);
+const mapExtra = (id) => { const m = MAPS[validMap(id)]; return m.pads || m.smoothGrass ? { pads: m.pads || null, smooth: !!m.smoothGrass } : null; };
+function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeKind, hgt, mesas, extra) {
+  const snow = theme === 'snow', px = groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra);
   let P = null, P_rocks = [];   // scenery stamps and bridge pictures; the rock piles standing in the list
   function prepare() {
     buildScenery();
@@ -764,7 +766,7 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
     g.putImageData(img, ox * K, oy * K);
     decorate(g, X0, Y0, w, h, ox, oy, K);
   }
-  return { paint, decorate, rocks: () => { if (!P) prepare(); return P_rocks; }, trees: () => { if (!P) prepare(); return P.trees; }, stamps: () => { if (!P) prepare(); return P.stamps; }, args: [terr, seed, roads, cliffs, fords, theme, hgt, mesas, pads] };
+  return { paint, decorate, rocks: () => { if (!P) prepare(); return P_rocks; }, trees: () => { if (!P) prepare(); return P.trees; }, stamps: () => { if (!P) prepare(); return P.stamps; }, args: [terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra] };
 }
 // Wheel ruts along the roads, worked out pixel by pixel (not stroked on the canvas, whose smoothing differs with
 // where a picture's edge falls) so they run on unbroken across the ground's tiles. Each rut darkens or lightens a
@@ -2267,7 +2269,7 @@ function newGround(g, legacy) {
   g.tctx = GROUND_LAYER; g.dctx = DECAL_LAYER;
   const id = validMap(g.mapId), man = GroundSheets.manifest, bm = GroundSheets.ok() && man && man.maps && man.maps[id];
   const baked = GK === 1 && bm && bm.key === groundKey(g) ? { dir: 'grounds/' + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : ''), patched: !!man.patched, dressed: !!bm.dressed } : null;
-  const painter = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId), mapPads(g.mapId));
+  const painter = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId), mapExtra(g.mapId));
   g.ground = makeGround(painter, legacy, baked);
   g.ground.baked = !!baked; g.ground.painter = painter;
   // The trees, drawn live over the ground (treesInView, drawTree); an old save's ground pictures have them painted in.
@@ -3400,7 +3402,7 @@ function spanRuin(s) {
   const g = c.getContext('2d');
   const terr = G.terr.slice();
   for (const k of s.cells) terr[k] = 4;
-  const painter = (bridges) => groundPainter(terr, groundSeed(G), G.road, bridges, G.cliff, G.ford, mapTheme(G.mapId), m.bridge, G.hgt, mesaTops(G.mapId), mapPads(G.mapId));
+  const painter = (bridges) => groundPainter(terr, groundSeed(G), G.road, bridges, G.cliff, G.ford, mapTheme(G.mapId), m.bridge, G.hgt, mesaTops(G.mapId), mapExtra(G.mapId));
   g.save();
   g.beginPath();
   for (const k of s.cells) g.rect(cellX(k) * CELL - X0 - M, cellY(k) * CELL - Y0 - M, CELL + 2 * M, CELL + 2 * M);
@@ -3455,9 +3457,34 @@ function spanRuin(s) {
   return pic;
 }
 
+// A map's own fields (MAPS `fields`: { ore, gems: picture names in pics/, N, NG }; Copper Bluffs: cut from its map picture by
+// tools/pics/map-fields.py, in models.js FIELD_PICS' tiles), loaded when first wanted. (Here, not in models.js: the sprite
+// bake hashes that file.)
+const mapFieldImg = {}, mapFieldCache = new Map();
+function mapFieldLoad(k) {
+  if (k in mapFieldImg) return;
+  mapFieldImg[k] = null;
+  if (typeof PIC_ON !== 'undefined' && PIC_ON) fetch('pics/' + k + '.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error(k)))).then((b) => createImageBitmap(b)).then((im) => { mapFieldImg[k] = im; }).catch(() => {});
+}
+for (const M of Object.values(MAPS)) if (M.fields) { mapFieldLoad(M.fields.ore); mapFieldLoad(M.fields.gems); }   // (fetched as the page loads)
+function mapFieldSprite(mf, gem, lv, cx, cy) {
+  const k = gem ? mf.gems : mf.ore;
+  mapFieldLoad(k);
+  const im = mapFieldImg[k];
+  if (!im || typeof FIELD_PICS === 'undefined') return null;
+  const F = FIELD_PICS, N = gem ? mf.NG : mf.N, i = cx % N, j = cy % N, key = k + lv + ':' + i + ':' + j;
+  let s = mapFieldCache.get(key);
+  if (s) return s;
+  const c = mkCanvas(F.TW, F.TH); c.getContext('2d').drawImage(im, (j * N + i) * F.TW, lv * F.TH, F.TW, F.TH, 0, 0, F.TW, F.TH);
+  c._k = F.K;
+  s = { img: c, ox: F.OX, oy: F.OY, pic: true };
+  mapFieldCache.set(key, s);
+  return s;
+}
 function drawOre(g, cx, cy, amount, gem) {
   const lv = amount >= 190 ? 3 : amount >= 120 ? 2 : amount >= 60 ? 1 : 0;   // untouched fields (up to 375) look the same as full ones
-  const fp = typeof fieldSprite === 'function' && fieldSprite(gem, lv, cx, cy);   // (the owner's painted fields: models.js FIELD_PICS)
+  const mf = MAPS[validMap(G.mapId)].fields;
+  const fp = mf ? mapFieldSprite(mf, gem, lv, cx, cy) : typeof fieldSprite === 'function' && fieldSprite(gem, lv, cx, cy);   // (the owner's painted fields: models.js FIELD_PICS)
   if (fp) { const up = g.upright; g.upright = true; blit(g, fp, cx * CELL, cy * CELL); g.upright = up; return; }
   blit(g, (gem ? scenery.gem : scenery.ore)[lv][(cx * 7 + cy * 13) & 3], cx * CELL, cy * CELL);
 }

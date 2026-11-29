@@ -619,7 +619,7 @@ function genLayoutMap(m) {
     }
     const cx = cells.reduce((a, c) => a + cellX(c), 0) / cells.length, cy = cells.reduce((a, c) => a + cellY(c), 0) / cells.length;
     const far = Math.max(...cells.map((c) => Math.hypot(cellX(c) - cx, cellY(c) - cy))) + 1;
-    for (const c of cells) G.ore[c] = Math.round(Math.min(ORE_MAX * ORE_START, (60 + (1 - Math.hypot(cellX(c) - cx, cellY(c) - cy) / far) * 190) * ORE_START) * G.oreRich);
+    for (const c of cells) G.ore[c] = Math.round(Math.min(ORE_MAX * ORE_START, (60 + (m.oreFull ? 1 : 1 - Math.hypot(cellX(c) - cx, cellY(c) - cy) / far) * 190) * ORE_START) * G.oreRich);   // (`oreFull`: rich to the edge, Copper Bluffs' picture)
     G.oreFields.push({ cx, cy, r: Math.sqrt(cells.length / Math.PI) * 1.15, rich: 1, gem: false });
   }
   // Extra ore fields placed in code (MAPS ore: [x, y, radius]), on open ground only, like any traced field.
@@ -636,7 +636,7 @@ function genLayoutMap(m) {
     for (let y = Math.floor(gy - gr); y <= gy + gr; y++) for (let x = Math.floor(gx - gr); x <= gx + gr; x++) {
       const d = Math.hypot(x - gx, y - gy), c = inMap(x, y) && idx(x, y);
       if (c === false || d > gr || T[c] > 1 || G.ore[c]) continue;
-      G.ore[c] = Math.round(Math.min(ORE_MAX * ORE_START, (60 + (1 - d / gr) * 190) * ORE_START) * G.oreRich);
+      G.ore[c] = Math.round(Math.min(ORE_MAX * ORE_START, (60 + (m.oreFull ? 1 : 1 - d / gr) * 190) * ORE_START) * G.oreRich);
       G.gem[c] = 1;
     }
     G.oreFields.push({ cx: gx, cy: gy, r: gr, rich: 1, gem: true });

@@ -1393,6 +1393,9 @@ const MAPS = {
   },
 
 
+
+
+
   bluffs: {
     name: 'Copper Bluffs',
     img: 'maps/bluffs.png',
@@ -1406,6 +1409,11 @@ const MAPS = {
     flat: true,          // no rolling hills: level low ground, as in the picture (world.js makeHeights)
     outcrops: false,     // its rock piles and woods are traced; none added (world.js addOutcrops)
     roadLamps: false,    // no street lamps along its tracks (look.js poolLampsFor), as in the picture
+    // Its ore and gem fields cut from the picture itself (tools/pics/map-fields.py; art.js mapFieldSprite), rich to their edges
+    // as drawn there (world.js genLayoutMap `oreFull`).
+    fields: { ore: 'ore-bluffs', gems: 'gems-bluffs', N: 8, NG: 7 },
+    oreFull: true,
+    smoothGrass: true,   // no rough patches in its grass (art.js groundPixels), as in the picture
     // Concrete pads [x, y, w, h] (art.js groundPixels): a start position on each end one, one by the bridge.
     pads: [[31,31,6,6],[69,58,5,5],[76,79,6,6]],
     // Its tracks (cells), with wheel ruts (G.road); the last runs up on the shelf.

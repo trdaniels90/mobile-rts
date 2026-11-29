@@ -182,6 +182,7 @@ def main():
                     y0, x0 = int(Y), int(X)
                     k += (cls[max(0, y0 - 4):y0 + 5, max(0, x0 - 6):x0 + 7] == 4).mean()
             if k / len(samples) > 0.11: grid[cy][cx] = 'o'
+            elif grid[cy][cx] == ',': grid[cy][cx] = '.'   # (the field's grass: its gold read as dirt)
     # ore fields of fewer than 10 cells (stray yellow) are dropped
     seen = set()
     for y0 in range(N):

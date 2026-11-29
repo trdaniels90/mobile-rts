@@ -7,11 +7,13 @@
 // headless Chromium. Lossy WebP: the ground is noisy, so lossless would be several times the size.
 //   node tools/bake-ground.js <repo>           bake
 //   node tools/bake-ground.js <repo> --check   exit 1 if stale (the ground painter, scenery models or a map changed)
+//   --only <ids>: rebake only those maps (comma-separated), keeping the others' sheets (when a change leaves their ground as it was)
 // Rebake after changing the ground painting in src/art.js (groundPixels, groundPainter and the functions they call),
 // scenery in src/models.js / src/voxel.js, or a fixed map's layout. A map whose layout changed without a rebake is
 // painted as before (its `key` no longer matches), so a stale bake never shows the wrong ground.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const ONLY = (() => { const a = process.argv.indexOf('--only'); if (a < 0) return null; const v = process.argv[a + 1].split(','); process.argv.splice(a, 2); return v; })();   // --only <ids>: rebake those maps, keep the rest
 const [root, flag] = process.argv.slice(2);
 const outDir = path.join(root, 'grounds'), QUALITY = 0.8;
 
@@ -43,13 +45,15 @@ const outDir = path.join(root, 'grounds'), QUALITY = 0.8;
     console.log(stale ? 'grounds STALE: run node tools/bake-ground.js <repo>' : 'grounds up to date');
     await b.close(); process.exit(stale ? 1 : 0);
   }
-  fs.rmSync(outDir, { recursive: true, force: true });
+  let kept = {};
+  if (ONLY) { try { kept = JSON.parse(fs.readFileSync(path.join(outDir, 'manifest.json'), 'utf8')).maps; } catch (_) {} for (const id of ONLY) { delete kept[id]; fs.rmSync(path.join(outDir, id), { recursive: true, force: true }); } }
+  else fs.rmSync(outDir, { recursive: true, force: true });
   let total = 0;
-  for (const id of Object.keys(info.maps)) {
+  for (const id of Object.keys(info.maps).filter((id) => !ONLY || ONLY.includes(id))) {
     const dir = path.join(outDir, id); fs.mkdirSync(dir, { recursive: true });
     const n = await p.evaluate((id) => {
       newWorld('allies', 'hard', 1, 0, false, id); cliffLook = null; dressLook = null;
-      window.__painter = groundPainter(G.terr, groundSeed(G), G.road, G.bridges, G.cliff, G.ford, mapTheme(id), MAPS[id].bridge, G.hgt, mesaTops(id), mapPads(id));
+      window.__painter = groundPainter(G.terr, groundSeed(G), G.road, G.bridges, G.cliff, G.ford, mapTheme(id), MAPS[id].bridge, G.hgt, mesaTops(id), mapExtra(id));
       window.__pv = mkCanvas(Math.ceil(WORLD / 4), Math.ceil(WORLD / 4));
       return Math.ceil(WORLD / GROUND_SHEET);
     }, id);
@@ -73,7 +77,7 @@ const outDir = path.join(root, 'grounds'), QUALITY = 0.8;
     const sz = fs.readdirSync(dir).reduce((a, f) => a + fs.statSync(path.join(dir, f)).size, 0);
     console.log(id, n * n, 'sheets +preview,', (sz / 1e6).toFixed(2), 'MB');
   }
-  fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify({ code, shadows: true, patched: true, maps: info.maps }));
+  fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify({ code, shadows: true, patched: true, maps: ONLY ? Object.assign(kept, ...ONLY.map((id) => ({ [id]: info.maps[id] }))) : info.maps }));
   console.log('total', (total / 1e6).toFixed(2), 'MB; code', code);
   await b.close();
 })();
