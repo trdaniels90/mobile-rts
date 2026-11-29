@@ -1372,7 +1372,6 @@ void main() {
     if (!gl.getProgramParameter(P3, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P3));
     loc3 = { aQ: gl.getAttribLocation(P3, 'aQ') };
     for (const n of ['uScene', 'uNrm', 'uSh', 'uGlow', 'uWarm', 'uPool', 'uCloud', 'uSize', 'uRS', 'uOrg', 'uCam', 'uScr', 'uHalf', 'uLook', 'uSat', 'uGlowK', 'uCloudK', 'uWarmK', 'uNight', 'uT', 'uNrmK', 'uGrade', 'uSun', 'uShade', 'uHaze', 'uTint', 'uVig', 'uSunK', 'uSunSt', 'uGroundSt', 'uHD', 'uHS', 'uBakeL', 'uSunL', 'uRot', 'uSunG', 'uAmb', 'uSunC', 'uNightC']) loc3[n] = gl.getUniformLocation(P3, n);
-    loc3.uNightSpr = gl.getUniformLocation(P3, 'uNightSpr');
     tri = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, tri); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   }
   // Soft pictures (lights) into a light buffer: [picture, view x, view y, w, h, alpha]; the blend set by the caller.
@@ -1454,7 +1453,7 @@ void main() {
       gl.uniform1f(loc3.uHD, typeof HILL_DRAW !== 'undefined' ? HILL_DRAW : 1); gl.uniform1f(loc3.uHS, typeof HILL_SHADE !== 'undefined' ? HILL_SHADE : 1);
     }
     gl.uniform1f(loc3.uWarmK, L && DN.warm > 0.01 ? 0.32 * DN.warm : 0); gl.uniform1f(loc3.uNight, nightOn ? DN.night : 0);
-    { const NS = nightStyle(); gl.uniform4f(loc3.uNightC, NS.c[0] / 255, NS.c[1] / 255, NS.c[2] / 255, NS.a); gl.uniform2f(loc3.uNightSpr, R.nightSpr, R.nightMul); }
+    { const NS = nightStyle(); gl.uniform4f(loc3.uNightC, NS.c[0] / 255, NS.c[1] / 255, NS.c[2] / 255, NS.a); if (!('uNightSpr' in loc3)) loc3.uNightSpr = gl.getUniformLocation(P3, 'uNightSpr'); gl.uniform2f(loc3.uNightSpr, R.nightSpr, R.nightMul); }
     if (look) {
       const c4 = (c, m) => [c[0] / 255, c[1] / 255, c[2] / 255, c[3] * m];
       gl.uniform1f(loc3.uSat, M.sat * (M.sat < 0 ? 1 : dn)); gl.uniform3f(loc3.uGrade, ...M.grade.map((c) => Math.round(255 - (255 - c) * dn) / 255));
