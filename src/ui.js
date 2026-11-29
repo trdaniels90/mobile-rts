@@ -847,6 +847,15 @@ function draw() {
         wallsHere.push({ kind: 'wall', c, cx, cy, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, id, mask, gm, open, col: tm ? tm.pal.main : '#888', hurt: G.wallHp[c] < d.hp / 2 });
       }
     }
+    // Painted bridges over the painted ones (models.js bridgeSprite; not a span that is down).
+    if (typeof bridgeSprite === 'function') (G.bridges || []).forEach((b, bi) => {
+      if ((G.spans || []).some((s) => s.bi === bi && !s.alive)) return;
+      const sp = bridgeSprite(b); if (!sp) return;
+      if (sp.at.x > ox + bw + 400 || sp.at.y > oy + bh + 400 || Math.max(b.a.x, b.b.x) < ox - 400 || Math.max(b.a.y, b.b.y) < oy - 400) return;
+      if (glRec) GLR.listDepth(Math.max(viewDepth(b.a.x, b.a.y), viewDepth(b.b.x, b.b.y)) + b.w);   // (its nearest end: never hidden by the bank)
+      { const up = v.upright; v.upright = true; blit(v, sp, sp.at.x, sp.at.y, false); v.upright = up; }   // (a picture that stands upright, as the list's are)
+      if (glRec) GLR.listDepth(null);
+    });
     // Destroyed bridge spans: water and broken ends over the painted bridge (art.js spanRuin).
     for (const s of G.spans || []) if (!s.alive && s.x > ox - 400 && s.x < ox + bw + 400 && s.y > oy - 400 && s.y < oy + bh + 400) { const p = spanRuin(s); v.drawImage(p.c, p.x, p.y); }
     const x0 = ox - 80, y0 = oy - 80, x1 = ox + bw + 80, y1 = oy + bh + 80;

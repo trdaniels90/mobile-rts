@@ -75,7 +75,7 @@ void main() { vec2 s = (aP - uCam) / uSize * 2.0 - 1.0; gl_Position = vec4(s.x, 
 precision highp float; in vec2 vW; in vec2 vN; layout(location = 0) out vec4 o; layout(location = 1) out vec4 o1;
 uniform sampler2D uT, uD, uLow, uPatch, uPv; uniform vec2 uT0, uS0, uSS; uniform float uTile, uWorld, uLowOnly, uPatchK, uPatchS, uPvOn, uPvS, uFade, uRes;
 uniform sampler2D uWa, uWb; uniform float uWater, uWm, uWet, uRain, uTime, uSnowy;
-uniform highp sampler2DArray uDet; uniform float uDetK, uDetSnow; uniform sampler2D uGrassT, uDirtT, uRockyT, uCellT; uniform float uGrassK;
+uniform highp sampler2DArray uDet; uniform float uDetK, uDetSnow; uniform sampler2D uGrassT, uDirtT, uRockyT, uCellT, uDryT, uGRockT, uSandT, uWaterT; uniform float uGrassK, uTimeG;
 float vno(vec2 p);
 // Photo detail (textures/ground-detail.webp, CC0 photos from Poly Haven, each layer's colour averaging mid grey): the
 // painted ground multiplied by the photo of what it looks like it is (grass, earth, sand, snow, picked by its colour),
@@ -106,15 +106,24 @@ vec3 detail(vec3 c, vec2 w) {
     // the owner's map picture (2026-11-28): a clear green, not olive (its grass averages (87, 100, 25)), in broad patches of
     // lighter yellow-green meadow and deeper green, a few hundred px across
     float mv = vno(w / 190.0) * 0.6 + vno(w / 75.0 + 7.3) * 0.4;
-    t *= mix(vec3(0.86, 0.92, 0.86), vec3(1.14, 1.08, 1.02), smoothstep(0.25, 0.75, mv));
+    // (the owner's textures, 2026-11-29: green grass, dry grass in broad patches through it, and here and there grass with stones)
+    vec3 dry = texture(uDryT, w / 64.0 + 0.17).rgb, gro = texture(uGRockT, w / 70.0 + 0.41).rgb;
+    t = mix(t, dry, smoothstep(0.42, 0.68, mv));
+    t = mix(t, gro, smoothstep(0.66, 0.8, vno(w / 260.0 + 3.7) * 0.7 + vno(w / 90.0 + 1.9) * 0.3));
     r = mix(r, t * sh, gr * uGrassK);
   }
   // bare earth and sand: a photo of a trodden path (textures/dirt-pic.webp, Poly Haven CC0) in the map picture's tan, pebbles
   // and a few tufts in it, instead of the painted earth's smooth colour
   if (uGrassK > 0.0 && di + sa > 0.01) {
-    vec3 t = texture(uDirtT, w / 150.0).rgb;   // (the owner's rutted dirt, 2026-11-29: one layer, the ruts kept sharp)
+    vec3 t = mix(texture(uDirtT, w / 64.0).rgb, texture(uSandT, w / 64.0 + 0.29).rgb, sa / max(di + sa, 1e-3));   // (the owner's dirt and sand, 2026-11-29)
     float sh = clamp(lum / 0.50, 0.75, 1.25);
     r = mix(r, t * sh, (di + sa) * uGrassK);
+  }
+  // open water: the owner's water texture, drifting slowly, with the painted water's light and dark (deep, shallow) kept
+  if (uGrassK > 0.0 && wet > 0.01) {
+    vec2 q = w / 90.0 + vec2(uTimeG * 0.006, uTimeG * 0.0025);
+    vec3 t = mix(texture(uWaterT, q).rgb, texture(uWaterT, mat2(0.8, -0.6, 0.6, 0.8) * w / 133.0 - vec2(uTimeG * 0.004, 0.0)).rgb, 0.35);
+    r = mix(r, t * 2.1 * clamp(lum / 0.3, 0.8, 1.25), wet * uGrassK * smoothstep(0.08, 0.3, c.b - c.r));   // (the texture is darker than the painted water: lifted)
   }
   // rocky ground round the rock outcrops (uCellT: a texel a cell, 1 on loose rock cells), its edge ragged
   if (uGrassK > 0.0) {
@@ -237,9 +246,9 @@ void main() {
     gl.useProgram(P);
     loc = {};
     for (const n of ['uCam', 'uSize', 'uT', 'uD', 'uLow', 'uPatch', 'uT0', 'uTile', 'uWorld', 'uLowOnly', 'uPatchK', 'uPatchS', 'uPv', 'uPvOn', 'uPvS', 'uFade', 'uRes', 'uS0', 'uSS',
-      'uWa', 'uWb', 'uWater', 'uWm', 'uWet', 'uRain', 'uTime', 'uSnowy', 'uDet', 'uDetK', 'uDetSnow', 'uGrassT', 'uDirtT', 'uRockyT', 'uCellT', 'uGrassK']) loc[n] = gl.getUniformLocation(P, n);
+      'uWa', 'uWb', 'uWater', 'uWm', 'uWet', 'uRain', 'uTime', 'uSnowy', 'uDet', 'uDetK', 'uDetSnow', 'uGrassT', 'uDirtT', 'uRockyT', 'uCellT', 'uDryT', 'uGRockT', 'uSandT', 'uWaterT', 'uTimeG', 'uGrassK']) loc[n] = gl.getUniformLocation(P, n);
     for (const n of ['aP', 'aD', 'aW', 'aN']) loc[n] = gl.getAttribLocation(P, n);
-    gl.uniform1i(loc.uT, 0); gl.uniform1i(loc.uD, 1); gl.uniform1i(loc.uLow, 2); gl.uniform1i(loc.uPatch, 3); gl.uniform1i(loc.uPv, 4); gl.uniform1i(loc.uWa, 5); gl.uniform1i(loc.uWb, 6); gl.uniform1i(loc.uDet, 7); gl.uniform1i(loc.uGrassT, 8); gl.uniform1i(loc.uDirtT, 9); gl.uniform1i(loc.uRockyT, 10); gl.uniform1i(loc.uCellT, 11);
+    gl.uniform1i(loc.uT, 0); gl.uniform1i(loc.uD, 1); gl.uniform1i(loc.uLow, 2); gl.uniform1i(loc.uPatch, 3); gl.uniform1i(loc.uPv, 4); gl.uniform1i(loc.uWa, 5); gl.uniform1i(loc.uWb, 6); gl.uniform1i(loc.uDet, 7); gl.uniform1i(loc.uGrassT, 8); gl.uniform1i(loc.uDirtT, 9); gl.uniform1i(loc.uRockyT, 10); gl.uniform1i(loc.uCellT, 11); gl.uniform1i(loc.uDryT, 12); gl.uniform1i(loc.uGRockT, 13); gl.uniform1i(loc.uSandT, 14); gl.uniform1i(loc.uWaterT, 15);
     R.buf = gl.createBuffer(); R.ibuf = gl.createBuffer();
     R.none = texFrom(null);
     return true;
@@ -351,7 +360,7 @@ void main() {
     r: +(new URLSearchParams(location.search).get('hollowr') || 16) };
   // The photo detail (FS detail()): four 256 px layers stacked in one picture, loaded once, mipmapped and repeating;
   // strength 0 until it is in (and with ?det=0).
-  const DET = { k: +(new URLSearchParams(location.search).get('det') || 0.75), grass: !/[?&]grass=0\b/.test(location.search) };
+  const DET = R.det = { k: +(new URLSearchParams(location.search).get('det') || 0.75), grass: !/[?&]grass=0\b/.test(location.search) };
   function detBind() {
     if (!DET.t) {
       DET.t = gl.createTexture(); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, DET.t);
@@ -382,7 +391,7 @@ void main() {
       DET.dUp = true; gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, DET.dt);
       try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, DET.dImg); gl.generateMipmap(gl.TEXTURE_2D); } catch (_) {}
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);   // (the owner's ruts, not made seamless: mirrored so they run on)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);   // (the owner's seamless dirt, 2026-11-29)
     }
     gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, DET.dt);
     // the owner's rocky ground (textures/rocky-pic.webp) and the map of loose rock cells it goes on
@@ -416,6 +425,27 @@ void main() {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     }
     gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, DET.ct);
+    // more of the owner's ground textures (2026-11-29): dry grass, grass with stones, sand, water; each seamless, repeating
+    if (!DET.more) {
+      DET.more = [['drygrass-pic', 12, [150, 140, 60]], ['grassrock-pic', 13, [110, 110, 50]], ['sand-pic', 14, [180, 130, 70]], ['water-pic', 15, [20, 50, 80]]].map(([f, u, c0]) => {
+        const e = { u, t: gl.createTexture(), img: null, up: false };
+        gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, e.t);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([...c0, 255]));
+        if (DET.grass && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function')
+          fetch('textures/' + f + '.webp').then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) e.img = im; }).catch(() => {});
+        return e;
+      });
+    }
+    for (const e of DET.more) {
+      gl.activeTexture(gl.TEXTURE0 + e.u); gl.bindTexture(gl.TEXTURE_2D, e.t);
+      if (e.img && !e.up) {
+        e.up = true;
+        try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, e.img); gl.generateMipmap(gl.TEXTURE_2D); } catch (_) {}
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      }
+    }
+    gl.uniform1f(loc.uTimeG, G ? G.t % 10000 : 0);
     if (DET.gImg && !DET.gUp) {
       DET.gUp = true; gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, DET.gt);
       try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, DET.gImg); gl.generateMipmap(gl.TEXTURE_2D); }

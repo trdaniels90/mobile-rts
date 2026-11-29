@@ -3866,3 +3866,28 @@ The owner made a ChatGPT sheet of three ground textures: grass, rutted dirt and 
   - Grass tops use the owner's grass colour [100,116,26].
 - **Bake check:** tools/bake-cliffs.js now hashes `cliffRock3D` and the texture, so a change to either stales the crag
   bake (it didn't before).
+
+## The owner's bridge, ore, gems and more ground textures (branch claude/ra2-models, 2026-11-29, not released, looks only)
+
+- **Bridge** (models.js `BRIDGE_PIC`, `bridgeSprite`; drawn in ui.js before the list, upright):
+  - The owner's whole-bridge picture (`pics/bridge.webp`), stretched by an affine map from three of its deck corners
+    (L, F, R picture px) onto each straight bridge's deck, with half a cell more at each end for the approach slabs.
+  - Bridges along y use it mirrored. Diagonal bridges keep the painted ones.
+  - A span that has been destroyed is not drawn (its ruin shows).
+  - Short, wide bridges (Twin Lakes) come out squashed and their posts lean.
+  - The bridge sheet the owner sent first (pieces) was replaced by this picture before release.
+- **Ore and gems** (`tools/pics/cut-field.py`; models.js `FIELD_PICS`, `fieldSprite`; art.js drawOre):
+  - Each field picture is mapped onto 4 x 4 cells and cut into cell tiles at the 30-degree view. Each tile is the
+    cell's own ground diamond plus the crystals rising above it.
+  - There are 4 levels: crystals are removed at random as a cell is mined (0.3 / 0.55 / 0.8 / 1 kept). The removed
+    ones are painted over with the blurred ground round them.
+  - A cell draws tile (cx & 3, cy & 3), so blocks of 4 x 4 join up as in the picture.
+  - Not on winter maps.
+- **More ground textures** (gl.js `detail()`, units 12-15, `DET.more`; all seamless at 512 px):
+  - Grass is the green grass. Dry grass covers broad noise patches (190 and 75 px). Grass with stones goes in sparse
+    patches (260 and 90 px).
+  - Dirt and sand: the dirt and sand textures, weighted by the painted ground's `di` / `sa`, at 64 px.
+  - Water: the water texture drifting slowly (uTimeG), lifted 2.1x, wherever the painted colour is water.
+  - Bug fixed: the loader had been inside the once-a-map block, so the textures never uploaded.
+- **Texture units:** 16 are now in use in the ground shader (0-15), which is the WebGL2 minimum (iPhones have 16).
+  There is no room for more; the next texture needs an atlas or a texture array.

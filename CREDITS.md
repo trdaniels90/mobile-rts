@@ -115,3 +115,6 @@ The painted trees (`pics/trees.webp`) are cut from a tree sheet the owner made w
 The painted rock piles (`pics/rocks.webp`) are cut from a rock sheet the owner made with ChatGPT (2026-11-28).
 The cliff faces (`src/cliffpic.js`) are painted with the rock band cut from a cliff picture the owner made with ChatGPT
 (2026-11-29).
+From the owner's ChatGPT pictures (2026-11-29) also: the bridge (`pics/bridge.webp`), the ore and gem fields
+(`pics/ore.webp`, `pics/gems.webp`, cut into cells by `tools/pics/cut-field.py`), and the ground textures
+`textures/grass-pic.webp` (replaced), `drygrass-pic`, `grassrock-pic`, `dirt-pic` (replaced), `sand-pic` and `water-pic`.

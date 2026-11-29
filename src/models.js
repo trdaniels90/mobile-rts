@@ -6671,6 +6671,63 @@ function rockSprite(v, sc) {
   rockPicCache.set(key, s);
   return s;
 }
+// Painted bridges (the owner's bridge picture, ChatGPT, 2026-11-29; credited in CREDITS.md): pics/bridge.webp, one whole
+// bridge running along x with its approach slabs. Three corners of its deck in the picture (BRIDGE_PIC: the left corner,
+// the far-left one, the right one: world (0, +W/2), (0, -W/2), (L, -W/2)) fix an affine map, so the picture is stretched
+// to each straight bridge's length (plus half a cell at each end for the slabs) and width; one along y is mirrored (the
+// view is symmetric). Diagonal bridges (Lakeside, the generated map) keep their painted ones.
+const BRIDGE_PIC = { L: [79, 252], F: [393, 94], R: [1661, 613] };
+let bridgePicImg = null;
+const bridgePicCache = new WeakMap();
+if (PIC_ON) fetch('pics/bridge.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error('bridge')))).then((b) => createImageBitmap(b)).then((im) => { bridgePicImg = im; }).catch(() => {});
+function bridgeSprite(b) {
+  if (!bridgePicImg) return null;
+  const alongX = Math.abs(b.a.y - b.b.y) < 0.5, alongY = Math.abs(b.a.x - b.b.x) < 0.5;
+  if (!alongX && !alongY) return null;
+  let sp = bridgePicCache.get(b);
+  if (sp !== undefined) return sp;
+  const E = CELL * 0.5, Lb = (alongX ? Math.abs(b.b.x - b.a.x) : Math.abs(b.b.y - b.a.y)) + 2 * E, W = b.w, K = 2;
+  // the picture's corners -> view points (the bridge's frame: x along it from its start - E, y across)
+  const P = BRIDGE_PIC, V = [toView(-E, W / 2), toView(-E, -W / 2), toView(Lb - E, -W / 2)];
+  // solve a*px + c*py + e = vx, b*px + d*py + f = vy from the three pairs
+  const [p1, p2, p3] = [P.L, P.F, P.R], det = p1[0] * (p2[1] - p3[1]) - p1[1] * (p2[0] - p3[0]) + (p2[0] * p3[1] - p3[0] * p2[1]);
+  const solve = (v1, v2, v3) => [
+    (v1 * (p2[1] - p3[1]) - p1[1] * (v2 - v3) + (v2 * p3[1] - v3 * p2[1])) / det,
+    (p1[0] * (v2 - v3) - v1 * (p2[0] - p3[0]) + (p2[0] * v3 - p3[0] * v2)) / det,
+    (p1[0] * (p2[1] * v3 - p3[1] * v2) - p1[1] * (p2[0] * v3 - p3[0] * v2) + v1 * (p2[0] * p3[1] - p3[0] * p2[1])) / det];
+  const [ma, mc, me] = solve(V[0][0], V[1][0], V[2][0]), [mb, md, mf] = solve(V[0][1], V[1][1], V[2][1]);
+  const iw = bridgePicImg.width, ih = bridgePicImg.height, cs = [[0, 0], [iw, 0], [0, ih], [iw, ih]].map(([x, y]) => [ma * x + mc * y + me, mb * x + md * y + mf]);
+  const minX = Math.min(...cs.map((q) => q[0])), maxX = Math.max(...cs.map((q) => q[0])), minY = Math.min(...cs.map((q) => q[1])), maxY = Math.max(...cs.map((q) => q[1]));
+  const c = mkCanvas(Math.ceil((maxX - minX) * K), Math.ceil((maxY - minY) * K)), g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  if (alongY) { g.translate(c.width, 0); g.scale(-1, 1); }   // (along y: the x picture mirrored)
+  g.transform(K, 0, 0, K, -minX * K, -minY * K); g.transform(ma, mb, mc, md, me, mf);
+  g.drawImage(bridgePicImg, 0, 0);
+  c._k = K;
+  const a0 = alongX ? (b.a.x < b.b.x ? b.a : b.b) : (b.a.y < b.b.y ? b.a : b.b);
+  sp = { img: c, ox: alongY ? -maxX : minX, oy: minY, at: a0 };
+  bridgePicCache.set(b, sp);
+  return sp;
+}
+// Painted ore and gems (the owner's field pictures, ChatGPT, 2026-11-29; credited in CREDITS.md): pics/ore.webp and
+// pics/gems.webp cut by tools/pics/cut-field.py, each 4 x 4 cells of the picture's field at 4 levels (a field mined down
+// shows fewer crystals). A cell draws the tile of its place in a 4 x 4 block (cx & 3, cy & 3), so neighbours join up as in
+// the picture; its own ground (its diamond) and the crystals rising over the cells behind it.
+const FIELD_PICS = { N: 4, K: 4, TW: 168, TH: 176, OX: -20.971, OY: -16 }, fieldPicImg = {};
+const fieldPicCache = new Map();
+if (PIC_ON) for (const k of ['ore', 'gems']) fetch('pics/' + k + '.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error(k)))).then((b) => createImageBitmap(b)).then((im) => { fieldPicImg[k] = im; }).catch(() => {});
+function fieldSprite(gem, lv, cx, cy) {
+  const k = gem ? 'gems' : 'ore', im = fieldPicImg[k];
+  if (!im || (typeof snowy === 'function' && snowy())) return null;
+  const F = FIELD_PICS, i = cx & 3, j = cy & 3, key = k + lv + ':' + i + ':' + j;
+  let s = fieldPicCache.get(key);
+  if (s) return s;
+  const c = mkCanvas(F.TW, F.TH); c.getContext('2d').drawImage(im, (j * F.N + i) * F.TW, lv * F.TH, F.TW, F.TH, 0, 0, F.TW, F.TH);
+  c._k = F.K;
+  s = { img: c, ox: F.OX, oy: F.OY, pic: true };
+  fieldPicCache.set(key, s);
+  return s;
+}
 function buildScenery() {
   if (scenery.trees.length) return;
   // (HD graphics: the trees built at 4x detail and drawn at HD.K pixels per world pixel, as the baked sprites are)
