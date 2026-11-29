@@ -2499,6 +2499,30 @@ the battle is held then and the others are sent `away`. Test: a raw 3 v AI where
 (5 s of game in 5 s); with `START_GRACE=0` (env, for tests) it held as before. tools/sim/server.js's drop comes back too fast
 to show either way.
 
+**Fetched in the lobby (2026-11-29, after a 3 v AI on Lakeside froze):** a smaller iPhone (402 x 714) on the test build took
+54 s to get the ground ready as the battle began, its connection silent for up to 42 s (it kept drawing), so the server took
+the player for gone and held everyone; the other two players were fine. The download itself was the stall (about 8 MB
+gzipped for Lakeside, four at a time, alongside the battle's traffic). Now a phone fetches the lobby's map's `.etc` sheets
+while waiting (art.js `GroundSheets.prefetch`, called from net.js `render`, one at a time, stopped by a map change or the
+battle's start; not with HD ground), and resStart fetches baked sheets two at a time instead of four.
+
+**Everything in the lobby, with a bar under each name (owner, 2026-11-29: "download everything we need in the lobby"):**
+net.js `Preload` fetches, one at a time, every address a battle on the lobby's map fetches as it starts: the ground
+(art.js `GroundSheets.urls`: preview, and `.etc` on a phone or `.webp` on a computer), the crags (look.js
+`CliffSheets.urls`) and each side's colour sheets with their normal maps (art.js `SpriteSheets.urls`; colours worked out from
+the lobby's slots as newWorld does). Restarted when the map or the colours change; stopped when the battle begins. Progress
+(0-100, in 5% steps) goes to the server (`{ k: 'prog', p }`), which keeps it on the seat and sends it in each slot (`prog`);
+the lobby shows a bar under each player's name (Downloading n% / Ready; your own moves at once), and the line above says to
+wait while any bar is short of Ready. Start is not blocked. Phone to phone (no server) the downloads run without bars.
+
+**The start's grace on the server (owner, 2026-11-29: "add the server change"):** for the first `START_GRACE` (90) s of a
+battle, server.js counts a phone as dropped only after `SILENT_START` (30) s of silence instead of `SILENT` (6), and a seat
+that is gone (dropped, or away with the app hidden) does not hold the battle: the others play on, are not sent `away`, and
+the seat waits for its player (`WAIT_LIMIT`, then the computer takes the side, as before). Still gone when the grace ends:
+the battle is held then and the others are sent `away`. Test: a raw 3 v AI where one connection dies 3 s in kept running
+(5 s of game in 5 s); with `START_GRACE=0` (env, for tests) it held as before. tools/sim/server.js's drop comes back too fast
+to show either way.
+
 Owner (iPhone): spectating Frostlight 3 v 3 crashed (page reloaded, phone hot): the second Frostlight 3 v 3 crash that day.
 Offered keeping fewer ground sheets; owner: "I don't want any loading in while jumping. There's gotta be another way";
 then "Yes go ahead" to compressed textures.
