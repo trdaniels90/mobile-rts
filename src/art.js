@@ -397,7 +397,7 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
     const hs = (a, b, k) => { let v = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(k + 77, 1442695041); v = Math.imul(v ^ (v >>> 13), 1274126177); return ((v ^ (v >>> 16)) >>> 0) / 4294967296; };
     const W = w * K;
     for (const [px0, py0, pw, ph] of pads) {
-      const ax = px0 * CELL, ay = py0 * CELL, bx = (px0 + pw) * CELL, by = (py0 + ph) * CELL, RIM = 5;
+      const ax = px0 * CELL, ay = py0 * CELL, bx = (px0 + pw) * CELL, by = (py0 + ph) * CELL, RIM = pack ? 3 : 5;
       if (bx + RIM < X0 || ax - RIM > X0 + w || by + RIM < Y0 || ay - RIM > Y0 + h) continue;
       for (let yi = Math.max(Y0 * K, Math.floor((ay - RIM) * K)); yi < Math.min((Y0 + h) * K, Math.ceil((by + RIM) * K)); yi++) {
         const y = (yi + 0.5) / K;
@@ -410,10 +410,10 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
             if (k > 0) { d[q] += (172 - d[q]) * k; d[q + 1] += (146 - d[q + 1]) * k; d[q + 2] += (96 - d[q + 2]) * k; }
             continue;
           }
-          const S = 12, sx = Math.floor((x - ax) / S), row = Math.floor((y - ay) / S), off = row & 1 ? S / 2 : 0;
+          const S = pack ? 16 : 12, sx = Math.floor((x - ax) / S), row = Math.floor((y - ay) / S), off = row & 1 && !pack ? S / 2 : 0;   // (the pack: square slabs in a grid, as in the target picture)
           const sx2 = Math.floor((x - ax + off) / S), u = (x - ax + off) - sx2 * S, v = (y - ay) - row * S;
           const tone = 92 + hs(sx2, row, 1) * 34 + (hs(xi, yi, 2) - 0.5) * 14;   // each slab its own grey, grain over it
-          let r = tone, g = tone * 0.99, b = tone * 0.96;
+          let r = tone, g = tone * 0.99, b = tone * (pack ? 1.0 : 0.96);   // (the pack: a neutral grey)
           const joint = Math.min(u, S - u, v, S - v);
           if (joint < 0.9) { r *= 0.55; g *= 0.55; b *= 0.55; }
           else if (joint < 1.6) { r *= 1.1; g *= 1.1; b *= 1.1; }   // a lit edge
@@ -421,8 +421,8 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
           if (cr < 0.5 && hs(sx2, row, 6) > 0.55) { r *= 0.6; g *= 0.6; b *= 0.6; }   // cracks on some slabs
           const st = hs(Math.floor(x / 7), Math.floor(y / 7), 8);
           if (st > 0.86) { r *= 0.8; g *= 0.84; b *= 0.72; }   // stains
-          if (joint < 2 && hs(xi >> 1, yi >> 1, 9) > 0.8) { r = r * 0.6 + 70 * 0.4; g = g * 0.6 + 96 * 0.4; b = b * 0.6 + 40 * 0.4; }   // moss in the joints
-          if (out > -2 - wob) { const k = 0.4; r += (150 - r) * k; g += (128 - g) * k; b += (88 - b) * k; }   // dust on the edge
+          if (joint < 2 && hs(xi >> 1, yi >> 1, 9) > (pack ? 0.93 : 0.8)) { r = r * 0.6 + 70 * 0.4; g = g * 0.6 + 96 * 0.4; b = b * 0.6 + 40 * 0.4; }   // moss in the joints
+          if (out > -2 - wob) { const k = pack ? 0.15 : 0.4; r += (150 - r) * k; g += (128 - g) * k; b += (88 - b) * k; }   // dust on the edge
           d[q] = r; d[q + 1] = g; d[q + 2] = b;
         }
       }
@@ -481,12 +481,16 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
           if (!RD) roadDist();
           const rd = rdAt(x, y);
           if (rd < RD_MAX - 2) {
-            const half = 6.5 + (noise(N1, x, y) - 0.5) * 5 + (noise(P.N0, x * 2 % WORLD, y) - 0.5) * 2.5;
-            const k = sm(Math.max(0, Math.min(1, (half - rd) / 5)));
+            const half = 10.5 + (noise(N1, x, y) - 0.5) * 6 + (noise(P.N0, x * 2 % WORLD, y) - 0.5) * 3;   // (V2: about 60% wider than V1's 6.5)
+            const k = sm(Math.max(0, Math.min(1, (half - rd) / 8)));   // (a longer fade into the grass)
             dv = 0.3 + k * 0.45;   // (the earth below fades in over the edge, ragged by its own noise: rag)
             if (k < 0.02) dv = 0;
             else if (k < 0.6 && sp > 0.6) dv = 0.3 + k * 0.15;   // (tufts of grass along the edges)
           }
+        }
+        if (pack && dv > 0.3 && !(RD && rdAt(x, y) < 18)) dv = 0.3 + (dv - 0.3) * (noise(N2, x, y) * 1.4 - 0.35);   // (the pack, V2: dirt away from the tracks only worn patches in the grass: less brown)
+        if (pack && pads && dv > 0) for (const [a, b, w, h] of pads) {   // (the pack: grass right up to a concrete pad, not a ring of dirt)
+          if (fx > a - 2.2 && fy > b - 2.2 && fx < a + w + 1.2 && fy < b + h + 1.2 && !(RD && rdAt(x, y) < 14)) { dv = 0; break; }
         }
         const rag = RA2 && dv > 0.2 ? (noise(N1, x, y) - 0.5) * 0.3 + (noise(P.N0, x, y) - 0.5) * 0.14 : 0;
         if (RA2 && dv + rag > 0.3) {   // RA2 (the owner's reference picture): bare earth fading into the grass over a short, ragged band
@@ -504,7 +508,7 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
         if (wv > 0.5) {
           const crest = ((xi * 3 + yi * 7 + Math.floor(noise(N1, (x * 3) % WORLD, y) * 30 * K)) % (23 * K) === 0) && sp > 0.4;
           col = crest ? (snow ? [70, 94, 118] : marsh ? [84, 98, 86] : [150, 172, 190]) : pickTone(WATER, 0.9 - (wv - 0.5) * 1.6 + (hh - 0.5) * 0.5 + (sp - 0.5) * 0.4);
-          if (wv < 0.545) col = marsh ? (sp > 0.35 ? [74, 70, 50] : [58, 56, 40]) : pack && !snow ? stoneOn([46, 52, 58], x, y, 5, 0.55, 0.72) : sp > 0.35 ? [178, 192, 198] : [120, 140, 156];   // surf (a fen: a muddy rim; the pack: wet stones at the water's edge)
+          if (wv < 0.545) col = marsh ? (sp > 0.35 ? [74, 70, 50] : [58, 56, 40]) : pack && !snow ? stoneOn([52, 56, 58], x, y, 4, 0.85, 0.75) : sp > 0.35 ? [178, 192, 198] : [120, 140, 156];   // surf (a fen: a muddy rim; the pack: wet stones at the water's edge)
           if (snow && wv < 0.6 + (hh - 0.5) * 0.25) col = sp > 0.25 ? [206, 222, 234] : [168, 190, 208];   // shelf ice along the shore
           const fv = near & 4 ? bil(ford, fx, fy) + (noise(N1, x, y) - 0.5) * 1.6 + (noise(N2, x, y) - 0.5) * 1.0 : 0;   // a ragged edge
           if (fv > 0.3 && marsh) {   // the fen's shallows: peaty mud under brown water, weed and duckweed, reeds standing in it
@@ -536,7 +540,7 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
           // spread out a cell, bankAt)
           const k = sm(Math.min(1, (wb - 0.16) / 0.14)), wet = Math.max(0, Math.min(1, (wv - 0.3) / 0.2));
           const e = pickTone(EARTH, hh * 0.9 - 0.25 + (sp - 0.5) * 0.4), dk = 1 - wet * 0.35;
-          const b = stoneOn([e[0] * dk, e[1] * dk, e[2] * dk], x, y, 4 + (1 - wet) * 2, 0.5 + wet * 0.35, 0.95 - wet * 0.2);
+          const b = stoneOn([e[0] * dk, e[1] * dk, e[2] * dk], x, y, 4 + (1 - wet) * 2, 0.62 + wet * 0.33, 0.95 - wet * 0.2);   // (V2: denser stones, so the bank reads as one rocky edge)
           col = [col[0] + (b[0] - col[0]) * k, col[1] + (b[1] - col[1]) * k, col[2] + (b[2] - col[2]) * k];
         } else if (SOFT && wv > 0.3) {   // (look.js test: the shore's sand fades in from the grass)
           const sd = pickTone(SANDS, (wv - 0.36) * 4 + (sp - 0.5) * 0.7), k = sm(Math.min(1, (wv - 0.3) / 0.1));
@@ -706,6 +710,7 @@ function mesaTops(id) { return (MAPS[validMap(id)].mesas || []).map((m) => (m.ma
 const mapExtra = (id) => { const m = MAPS[validMap(id)]; return { pads: m.pads || null, smooth: !!m.smoothGrass, pack: true }; };
 function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeKind, hgt, mesas, extra) {
   const snow = theme === 'snow', px = groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra);
+  const pack = !!(extra && extra.pack);
   let P = null, P_rocks = [];   // scenery stamps and bridge pictures; the rock piles standing in the list
   function prepare() {
     buildScenery();
@@ -722,9 +727,9 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
       for (let cx = 0; cx < MAP; cx++) {
         const t = terr[cy * MAP + cx], x0 = cx * CELL, y0 = cy * CELL;
         if (t === 2) {
-          const n = 1 + (rs() < 0.5 ? 1 : 0);
+          const n = 1 + (rs() < (pack ? 0.125 : 0.5) ? 1 : 0);   // (the pack, V2: about a quarter fewer trees in the woods; every woods cell keeps one, and the cells themselves block as before)
           for (let i = 0; i < n; i++) {
-            const pine = rs() < 0.4;
+            const pine = rs() < (pack ? 0.65 : 0.4);   // (the pack, V2: mostly pines, as in the target picture)
             const set = snow ? scenery.snowPines : pine ? scenery.pines : scenery.trees;   // winter woods are all snowy pines
             const v = Math.floor(rs() * set.length);
             // Trees are not painted into the ground: they sway in the wind and can burn (treesInView, drawTree).

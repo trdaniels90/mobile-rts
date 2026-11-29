@@ -4119,3 +4119,48 @@ image: the Copper Bluffs map picture.
   - The crag bake hashes the source text of the function that reads CLIFF_TEX, not its pixels. A new cliff face therefore
     does not show as stale, so rebake the crags by hand after one.
 - **Not changed:** gameplay, pathfinding, the camera and the map layout.
+
+## Terrain pack V2 (branch claude/ra2-models, 2026-11-29, not released, looks only, both modes)
+
+The owner's V2 pack (red_horizon_v2.zip, with CLAUDE_README.txt and manifest.json). Per its readme, V2 is an incremental
+prototype, not a native-resolution rebuild:
+- the ground and cliff are reprocessed V1;
+- trees and rocks are sharpened V1, and trees 12-15 are colour variants of the pines;
+- the ore and gem fields are new, procedural, at four depletion stages;
+- the bridge is the rejected V1 picture, for reference only, so ours is kept.
+
+The target is the bottom half of the owner's comparison image (the Copper Bluffs map picture). V1 is backed up in
+`backup/assets-v1-2026-11-29/`.
+
+- **Build:** `python3 -I tools/tpack/build.py <V2 folder> <repo>` now writes straight to `textures/`, `pics/trees.webp`,
+  `pics/rocks.webp` and `tpack/`. Copy `tpack/defs.json` into src/tpack.js.
+- **Grass:**
+  - The texture is graded a little toward the target (85% own colour, 15% grey, blue +14).
+  - gl.js `GRASS_GAIN` (1.3) brightens only the grass, apart from the look grade.
+  - TPACK_MOOD now darkens less (grade 1 / 1 / 0.97, shade +0.02).
+  - Measured, with the grass picked out by colour: the game (104, 115, 38) against the target (111, 122, 32).
+- **Less brown:**
+  - The dry-grass and stony-grass patches in the shader are fewer and fainter.
+  - The rubble skirt round rock cells is one cell, not two.
+  - look.js `patchPicMake`: no warm "dry" soft-light patches, and less light and dark. They browned the grass and turned the
+    pads tan.
+  - Dirt away from tracks is only worn patches.
+  - No worn paths (dressFor) on maps with their own `roads`.
+  - Grass runs right up to the concrete pads.
+- **Trees:** 13 (9 pines including the variants, 3 leafy, 1 narrow). The pines are toned a deep cool green (0.58 / 0.76 /
+  0.70), the others as V1. Shadows are longer and darker, down and right (dx 0.72, alpha 0.55).
+  - Woods: a second tree in a cell 12.5% of the time, not 50% (about 25% fewer trees). Every woods cell keeps its tree, and
+    the cells block as before.
+  - Pines are picked 65% of the time, not 40%.
+- **Tracks:** half width 10.5 world px, not 6.5 (about 60% wider), fading into the grass over 8 px.
+- **Banks:** denser stones (keep 0.62-0.95) and a continuous wet-stone edge at the waterline.
+- **Concrete pads:** a neutral grey, square 16 px slabs in a grid, less moss and dust.
+  - gl.js `co` leaves greys under saturation 0.05-0.09 as painted. Before, the pads took the dirt texture.
+- **Ore and gems** (`tools/tpack/fields.py`: each stage's picture cut with cut-field.py, CLEAR, DIL=0, CORNERS 408,48 /
+  816,252 / 0,252, N 8):
+  - Tested on Copper Bluffs at all four stages (a field split into four bands).
+  - The V2 gems are vivid and dense, closer to the target than before: `pics/gems-pack2.webp` (NG 8) on Copper Bluffs.
+  - The V2 ore reads as thin orange flakes, so Copper Bluffs keeps the gold cut from its own picture. Other maps keep their
+    fields.
+- **Bridge:** kept.
+- **Rebaked:** every map's ground and crags, normal and HD.

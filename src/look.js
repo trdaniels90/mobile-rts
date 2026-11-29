@@ -411,8 +411,8 @@ function nightStyle() {
 }
 // The terrain pack's grade (owner's target picture: natural olive grass, darker vegetation, muted blue water): less of a
 // colour boost, a grade a touch below white and warmer, a little more shade.
-const TPACK_MOOD = (m) => ({ sat: Math.max(m.sat, 0.03), grade: m.grade.map((v, i) => Math.round(v * [0.98, 0.98, 0.94][i])),
-  shade: [m.shade[0], m.shade[1], m.shade[2], m.shade[3] + 0.04] });
+const TPACK_MOOD = (m) => ({ sat: Math.max(m.sat, 0.03), grade: m.grade.map((v, i) => Math.round(v * [1, 1, 0.97][i])),   // (V2: brighter, as the target picture)
+  shade: [m.shade[0], m.shade[1], m.shade[2], m.shade[3] + 0.02] });
 function setLookStyle(s) { LOOK_STYLE = s === 'ra2' ? 'ra2' : 'ts'; moodCache = null; try { localStorage.setItem('rh-style', LOOK_STYLE); } catch (_) {} }
 let moodCache = null;
 // Maps with day and night (MAPS daynight, every one now and later): their day is lit clearly brighter than the mood's
@@ -1060,8 +1060,9 @@ function patchPicMake() {
       return a + (b - a) * fu + (cc - a) * fv + (a - b - cc + d) * fu * fv; };
     for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
       const l = vn(px / N * 4, py / N * 4, 4, 1) * 0.65 + vn(px / N * 8, py / N * 8, 8, 2) * 0.35;   // light or dark
-      const dry = sm(Math.max(0, Math.min(1, (vn(px / N * 3, py / N * 3, 3, 3) - 0.55) / 0.2)));      // dry patches
-      const v = 128 + (l - 0.5) * 95, i = (py * N + px) * 4;
+      // (the terrain pack, V2: no warm dry patches, and softer light and dark: they browned the grass and the concrete pads)
+      const dry = TPACK.on ? 0 : sm(Math.max(0, Math.min(1, (vn(px / N * 3, py / N * 3, 3, 3) - 0.55) / 0.2)));      // dry patches
+      const v = 128 + (l - 0.5) * (TPACK.on ? 55 : 95), i = (py * N + px) * 4;
       img.data[i] = v + dry * 30; img.data[i + 1] = v + dry * 18; img.data[i + 2] = v - dry * 22; img.data[i + 3] = 255;
     }
     x.putImageData(img, 0, 0);
@@ -1606,7 +1607,7 @@ function dressFor() {
     if (t) put({ t, x, y, s }, 18);
   }
   // Worn paths: a wobbly line from each start position to its two nearest ore fields, cut into short pieces.
-  for (const sp of G.spawns || []) {
+  for (const sp of MAPS[validMap(G.mapId)].roads ? [] : G.spawns || []) {   // (not on a map with its own tracks: Copper Bluffs)
     const fs = (G.oreFields || []).map((f) => [Math.hypot(f.cx - sp.cx, f.cy - sp.cy), f]).sort((a, b) => a[0] - b[0]).slice(0, 2);
     for (const [d, f] of fs) {
       if (d > 40) continue;

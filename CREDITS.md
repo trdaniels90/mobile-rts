@@ -130,3 +130,5 @@ The owner's second set of ChatGPT pictures (2026-11-29, kept in `maps/designs/sh
 `src/cliffpic.js`. Their track tile and shore sheet are kept there, not used yet.
 The ground textures (`textures/`), trees and rocks (`pics/trees.webp`, `pics/rocks.webp`) and the cliff face (`tpack/cliff.js`) are
 from a prototype terrain asset pack the owner had made externally for this game (2026-11-29), cleaned up by `tools/tpack/build.py`.
+Terrain pack V2 (2026-11-29, the same source): reprocessed ground textures and cliff face, sharpened trees and rocks, and
+the gem field `pics/gems-pack2.webp` (cut by `tools/tpack/fields.py`).

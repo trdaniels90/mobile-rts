@@ -79,6 +79,7 @@ uniform sampler2D uT, uD, uLow, uPatch, uPv; uniform vec2 uT0, uS0, uSS; uniform
 uniform sampler2D uWa, uWb; uniform float uWater, uWm, uWet, uRain, uTime, uSnowy;
 uniform highp sampler2DArray uDet; uniform float uDetK, uDetSnow; uniform sampler2D uGrassT, uDirtT, uRockyT, uCellT, uDryT, uGRockT, uSandT, uWaterT; uniform float uGrassK, uTimeG;
 float vno(vec2 p);
+const float GRASS_GAIN = 1.3;   // (terrain pack V2: the grass texture's brightness, tested apart from the colour grade)
 // Photo detail (textures/ground-detail.webp, CC0 photos from Poly Haven, each layer's colour averaging mid grey): the
 // painted ground multiplied by the photo of what it looks like it is (grass, earth, sand, snow, picked by its colour),
 // at two scales turned against each other so the repeat does not show.
@@ -89,7 +90,7 @@ vec3 detail(vec3 c, vec2 w) {
   float gr = smoothstep(-0.03, 0.03, c.g - c.r) * (1.0 - sn), sa = smoothstep(0.42, 0.58, lum) * (1.0 - sn) * (1.0 - gr);
   float di = max(0.0, 1.0 - sn - gr - sa);
   // (concrete: a grey with next to no colour, Copper Bluffs' pads, is left as painted, not taken for earth or grass)
-  float co = (1.0 - smoothstep(0.025, 0.05, sat)) * (1.0 - sn);
+  float co = (1.0 - smoothstep(0.05, 0.09, sat)) * (1.0 - sn);   // (V2: wide enough for the pads' weathered grey)
   gr *= 1.0 - co; sa *= 1.0 - co; di *= 1.0 - co;
   // (not water: its blue, deep in the painted colour, read as grass and the pond came out as a meadow)
   float wet = smoothstep(0.0, 0.06, c.b - max(c.r, c.g) * 0.8);
@@ -113,8 +114,9 @@ vec3 detail(vec3 c, vec2 w) {
     float mv = vno(w / 190.0) * 0.6 + vno(w / 75.0 + 7.3) * 0.4;
     // (the owner's textures, 2026-11-29: green grass, dry grass in broad patches through it, and here and there grass with stones)
     vec3 dry = texture(uDryT, w / 64.0 + 0.17).rgb, gro = texture(uGRockT, w / 70.0 + 0.41).rgb;
-    t = mix(t, dry, smoothstep(0.42, 0.68, mv));
-    t = mix(t, gro, smoothstep(0.66, 0.8, vno(w / 260.0 + 3.7) * 0.7 + vno(w / 90.0 + 1.9) * 0.3));
+    t = mix(t, dry, smoothstep(0.6, 0.82, mv) * 0.6);   // (V2: dry patches fewer and fainter: less brown)
+    t = mix(t, gro, smoothstep(0.74, 0.86, vno(w / 260.0 + 3.7) * 0.7 + vno(w / 90.0 + 1.9) * 0.3));
+    t *= GRASS_GAIN;   // (the grass's own brightness, apart from the grade)
     r = mix(r, t * sh, gr * uGrassK);
   }
   // bare earth and sand: a photo of a trodden path (textures/dirt-pic.webp, Poly Haven CC0) in the map picture's tan, pebbles
@@ -421,7 +423,7 @@ void main() {
         const x = c % MAP, y = (c / MAP) | 0;
         for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
           const X = x + i, Y = y + j, k = Y * MAP + X; if (X < 0 || Y < 0 || X >= MAP || Y >= MAP || G.terr[k] >= 4) continue;
-          const v = i || j ? (Math.max(Math.abs(i), Math.abs(j)) === 1 ? 200 : 110) : 255; if (v > px[k * 4]) { px[k * 4] = v; px[k * 4 + 3] = 255; }
+          const v = i || j ? (Math.max(Math.abs(i), Math.abs(j)) === 1 ? 170 : 0) : 255;   // (V2: a narrower rubble skirt: less brown) if (v > px[k * 4]) { px[k * 4] = v; px[k * 4 + 3] = 255; }
         }
       }
       gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, DET.ct);
