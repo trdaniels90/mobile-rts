@@ -4187,3 +4187,49 @@ shadows painted in and trunk-foot anchors in manifest.json.
 - Wooded cells, blocking and pathfinding are unchanged.
 - Trees are not part of the baked ground: a Copper Bluffs rebake came out identical, so the ground manifest was only
   restamped.
+
+## Terrain tune: composition and lighting (branch claude/ra2-models, 2026-11-29, not released, looks only, both modes)
+
+The owner asked for the V2 vegetation and current assets to be kept (no V3), and for the composition, lighting and terrain
+rendering to be worked toward the target picture. No new artwork.
+
+- **One place:** every value is in art.js `TERRAIN_TUNE`. `?tune=0` in the address puts back the look before it:
+  - its ground values are in `mapExtra` (and so in the ground's key), so with `?tune=0` the baked ground and crags do not
+    match and are painted in play;
+  - git has the rest.
+- **Forests:**
+  - canopies 80% as wide (src/tpack.js `tpackNarrow`);
+  - sizes by a slow noise about 3.5 cells across (art.js groundPainter `sizeNoise`): groups of big trees, middle ones,
+    smaller ones between them; smaller inside a wood; the second tree in a cell always small;
+  - 70% conifers;
+  - every woods cell keeps its tree, and the cells block as before. The same draws of the random sequence, so nothing else
+    moves.
+- **Grass:**
+  - `grassGain` 1.38 (+6% over 1.3);
+  - `grassVar`: slow light and dark drifts and yellower patches in the shader, never brown;
+  - TPACK_MOOD: no shade toward the screen's bottom (`moodShade` false).
+  - The RA2 mood had no vignette already. What read as dark edges was mostly woods and that shade.
+- **Cliffs** (look.js cliffRock3D, CLIFF_SA):
+  - the face 25% brighter, the foot a further 18%;
+  - warm orange and tan pushed into its lit parts;
+  - no overhang warp low down (`cliffFoot`);
+  - the cast shadow at 60%.
+  - Under a plateau's rim the steep ground faces away from the light and was shaded nearly black, along with the painted
+    rock ridge beneath the crags. Both showed between the crag columns as black caves. Now that slope near cliffs is only
+    lightly shaded, and a plateau rim paints no ridge (`flush`).
+- **Rocks** (art.js groundPainter; a random draw of their own, so nothing else moves). The existing rock piles (pics/rocks.webp):
+  - on half the bank's water cells: one at the land side (30% big at 0.55-0.9, else 0.3-0.48) with 1-3 small stones
+    (0.16-0.28);
+  - on a third of the cliff cells with a lower open neighbour: a pile at the foot (0.4-0.85), often with a stone;
+  - each turned either way at random (`flip`; src/tpack.js `tpackRockFlip`, used by ui.js).
+  - Rims are left out: rock piles are not lifted onto raised ground.
+- **Banks:** the earthy band starts later (0.26, not 0.16) and is broken by noise, so it is no brown outline. Wet stones
+  stay at the waterline.
+- **Tracks:**
+  - half width 16 world px;
+  - two ruts at 45% of it (each about a quarter of it wide), barely-worn grass between them and along the shoulders, the
+    edge fading over 8 px;
+  - the rut lines (paintRuts) spread to the ruts and at 60% strength.
+  - Dirt away from tracks (the plateau ramps) is 45% as strong (`offTrack`).
+- **Gold** (art.js mapFieldSprite, maps with their own fields): each cell's crystals drawn 1.2x about the cell's middle,
+  with a second set (another tile of the field) shifted under them. The ore in the cell is unchanged: looks only.

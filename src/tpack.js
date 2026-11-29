@@ -24,12 +24,40 @@ ROCK_PICS.items = TPACK_DEFS.rocks;
 })();
 
 // Every tree in the tables gets its own sprite (2026-11-29: each V2 pine at three sizes, each leafy tree at two), not only
-// as many as models.js buildScenery makes (6 and 5): art.js groundPainter calls this after buildScenery.
+// as many as models.js buildScenery makes (6 and 5): art.js groundPainter calls this after buildScenery. The tune
+// (art.js TERRAIN_TUNE canopyW): each canopy drawn narrower, about its trunk.
+function tpackNarrow(s) {
+  const f = TERRAIN_TUNE.canopyW;
+  if (f === 1 || !s.img || s.narrow) return s;
+  const c = mkCanvas(Math.max(1, Math.round(s.img.width * f)), s.img.height), g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high'; g.drawImage(s.img, 0, 0, c.width, c.height);
+  if (s.img._k) c._k = s.img._k;
+  return Object.assign(s, { img: c, ox: s.ox * f, narrow: true });
+}
 function tpackScenery() {
   for (const [arr, list] of [[scenery.trees, TREE_PICS.tree], [scenery.pines, TREE_PICS.pine]]) {
     if (!arr.length) continue;
     const base = arr.length;
     while (arr.length < list.length) arr.push(Object.assign({}, arr[arr.length % base]));
-    if (treePicImg) arr.forEach((s, i) => Object.assign(s, treePicSprite(list[i % list.length])));
+    if (treePicImg) arr.forEach((s, i) => { delete s.narrow; tpackNarrow(Object.assign(s, treePicSprite(list[i % list.length]))); });
   }
+  if (!treePicImg) setTimeout(tpackScenery, 500);   // (the pictures not in yet: again when they are)
+  else if (typeof treeBlocks !== 'undefined') treeBlocks = null;
+}
+// A tree's size class for the tune's groups (art.js groundPainter): 0 small, 1 middle, 2 big. The tables hold each pine at
+// 1, 0.82 and 1.15 of its size and each leafy tree at 1 and 0.85, in that order (tools/tpack/tree_sizes.py).
+const tpackTreeClass = (pine, j) => (pine ? [1, 0, 2][j % 3] : [1, 0][j % 2]);
+// A rock pile turned the other way (the tune's banks and cliff feet: ui.js draws rockpic items with flip so).
+const tpackFlipCache = new Map();
+function tpackRockFlip(v, sc) {
+  const s = rockSprite(v, sc), key = v + ':' + sc + ':' + (s.img && s.img.width);
+  let f = tpackFlipCache.get(key);
+  if (f) return f;
+  if (!s.img) return s;
+  const c = mkCanvas(s.img.width, s.img.height), g = c.getContext('2d');
+  g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(s.img, 0, 0);
+  const k = s.img._k || 1; if (s.img._k) c._k = s.img._k;
+  f = { img: c, ox: -(s.ox + s.img.width / k), oy: s.oy };
+  if (s.img.width > 1 && rockPicImg) tpackFlipCache.set(key, f);
+  return f;
 }

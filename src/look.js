@@ -412,7 +412,7 @@ function nightStyle() {
 // The terrain pack's grade (owner's target picture: natural olive grass, darker vegetation, muted blue water): less of a
 // colour boost, a grade a touch below white and warmer, a little more shade.
 const TPACK_MOOD = (m) => ({ sat: Math.max(m.sat, 0.03), grade: m.grade.map((v, i) => Math.round(v * [1, 1, 0.97][i])),   // (V2: brighter, as the target picture)
-  shade: [m.shade[0], m.shade[1], m.shade[2], m.shade[3] + 0.02] });
+  shade: [m.shade[0], m.shade[1], m.shade[2], TERRAIN_TUNE.moodShade ? m.shade[3] + 0.02 : 0] });   // (the tune: no shade toward the screen's bottom)
 function setLookStyle(s) { LOOK_STYLE = s === 'ra2' ? 'ra2' : 'ts'; moodCache = null; try { localStorage.setItem('rh-style', LOOK_STYLE); } catch (_) {} }
 let moodCache = null;
 // Maps with day and night (MAPS daynight, every one now and later): their day is lit clearly brighter than the mood's
@@ -627,7 +627,7 @@ function cliffPts(L, c, K = 1) {
 }
 // Its shadow falls away from the sun: CLIFF_SL x its height along (CLIFF_SDX, CLIFF_SDY) on the ground (world px), drawn
 // at CLIFF_SA (each crag's own: where two meet, darker).
-const CLIFF_SL = 1.1, CLIFF_SDX = 0.8, CLIFF_SDY = -0.3, CLIFF_SA = 0.45;
+const CLIFF_SL = 1.1, CLIFF_SDX = 0.8, CLIFF_SDY = -0.3, CLIFF_SA = 0.45 * TERRAIN_TUNE.cliffShadowK;   // (the tune: lighter)
 // A mesa's crag (Lakeside): its shadow's ray, at height z (drawn units) over world (x, y), lands only where the ground is
 // lower, so the rim casts none over the plateau's own top.
 const mesaShade = (z, x, y) => z > hgtAt(x, y, true) * HILL_DRAW + 1;
@@ -762,7 +762,8 @@ function cliffRock3D(ctx, L, c, K, o) {
       const z = Z / K;
       // warp: look up the height a little to the side, by 3D noise (two scales): bulges, overhangs, buttresses
       const n1 = rockNoise(wx, wy, z * 0.4, 5) - 0.5, n2 = rockNoise(wx + 40, wy, z * 0.7, 2.2) - 0.5, n3 = rockNoise(wx, wy + 40, z * 0.4, 5) - 0.5;   // (stretched up the face: buttresses and gullies)
-      const dx = Math.round((n1 * 1.6 + n2 * 0.6) * W), dy = Math.round((n3 * 1.6 - n2 * 0.6) * W);
+      const fw = TERRAIN_TUNE.cliffFoot ? Math.min(1, z / Math.max(1, o.top * CLIFF_UP * 0.4)) : 1;   // (the tune: no overhangs low down: they showed as black caves)
+      const dx = Math.round((n1 * 1.6 + n2 * 0.6) * W * fw), dy = Math.round((n3 * 1.6 - n2 * 0.6) * W * fw);
       const h = hAt(X + dx, Y + dy) * CLIFF_UP, h0 = hAt(X, Y) * CLIFF_UP;
       const H = Math.min(h, h0 + 1.5);   // (flat tops stay put; the warp only moves the faces)
       if (H <= 0.4 || z >= H) continue;
@@ -788,7 +789,10 @@ function cliffRock3D(ctx, L, c, K, o) {
           const ui = Math.floor(u), vi = Math.floor(vv), ua = u - ui, va = vv - vi, u1 = (ui + 1) % T.w, v1 = Math.min(T.h - 1, vi + 1);
           const px = (x, y, k) => T.d[(y * T.w + x) * 3 + k];
           const sm = (k) => (px(ui, vi, k) * (1 - ua) + px(u1, vi, k) * ua) * (1 - va) + (px(ui, v1, k) * (1 - ua) + px(u1, v1, k) * ua) * va;
-          t = [sm(0) * 1.12, sm(1) * 1.12, sm(2) * 1.12];
+          const TT = TERRAIN_TUNE, lift = 1.12 * TT.cliffLift * (TT.cliffFoot ? 1 + 0.18 * Math.max(0, 1 - z / (TZ * 0.45)) : 1);   // (the tune: brighter, the foot most)
+          t = [sm(0) * lift, sm(1) * lift, sm(2) * lift];
+          if (TT.cliffWarm) { const l = (t[0] * 0.3 + t[1] * 0.59 + t[2] * 0.11) / 255, w = Math.max(0, Math.min(1, (l - 0.38) / 0.3)) * TT.cliffWarm;   // warm orange and tan on the lit rock
+            t = [t[0] * (1 + 0.14 * w), t[1] * (1 + 0.05 * w), t[2] * (1 - 0.12 * w)]; }
         }
         if (L.snow && lipD < 1 / K + 0.01 && rockNoise(wx, wy + 90, z * 2, 2) > 0.3) { const n = hash3(X, Y, Z + 79); t = [212 + n * 24, 220 + n * 22, 232 + n * 16]; }   // snow lying on ledges (upward-facing rock only)
         if (z < 1.6 && hash3(X, Y, Z + 71) > 0.5) { const sc = L.snow ? [196, 202, 212] : [168, 152, 124], n = 0.75 + hash3(X, Y, 73) * 0.4; t = [sc[0] * n, sc[1] * n, sc[2] * n]; }
