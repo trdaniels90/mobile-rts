@@ -264,6 +264,22 @@ function hillWarp(g, vx, vy) {
     },
   };
 }
+// The overlap each side of a warped chunk needs (ui.js, the fog drawn over the warped ground): HILL_LAP only on an edge
+// whose neighbouring chunk's plane does not meet this one's (on slopes, where a crack could open between them); none
+// where they meet (flat ground at one level, 72% of Twin Bridges' chunks). The fog is part see-through at its soft edge,
+// so an overlap drawn twice showed as a dark line along every chunk edge: a diamond grid. [left, top, right, bottom].
+function hillLaps(X0, Y0, X1, Y1) {
+  const N = HILL_CH, cx = Math.floor(X0 / N), cy = Math.floor(Y0 / N), n = Math.ceil(WORLD / N), f = hillFit(cx, cy);
+  const at = (q, x, y) => q.F0 + q.Lx * x + q.Ly * y;
+  const meets = (nx, ny, pts) => nx < 0 || ny < 0 || nx >= n || ny >= n || pts.every(([x, y]) => Math.abs(at(f, x, y) - at(hillFit(nx, ny), x, y)) < 0.05);
+  const x0 = cx * N, y0 = cy * N, x1 = x0 + N, y1 = y0 + N, L = HILL_LAP;
+  return [
+    X0 === x0 && !meets(cx - 1, cy, [[x0, y0], [x0, y1]]) ? L : 0,
+    Y0 === y0 && !meets(cx, cy - 1, [[x0, y0], [x1, y0]]) ? L : 0,
+    X1 === x1 && !meets(cx + 1, cy, [[x1, y0], [x1, y1]]) ? L : 0,
+    Y1 === y1 && !meets(cx, cy + 1, [[x0, y1], [x1, y1]]) ? L : 0,
+  ];
+}
 // The soft patches of the ground (lookGround), for one chunk of it (drawn with the ground's warp, after its tile).
 function hillPatch(g, x0, y0, x1, y1) {   // (no longer used: the patches are in the tiles, lookPatchTile)
   return;

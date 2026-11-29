@@ -1156,9 +1156,11 @@ function draw() {
       // every chunk in view for it was ~8 ms a frame: owner's PC, 2026-11-22)
       if (fx1 > fx0 && fy1 > fy0 && shroudDark) {
         if (warp) {   // on the raised ground, in chunks (look.js hillWarp); only where some of it is dark
-          const L = HILL_LAP;
+          // Overlapping only where a neighbouring chunk's plane does not meet this one's (look.js hillLaps): an overlap
+          // of the soft, part see-through fog is darkened twice, which drew a diamond grid of lines.
           warp.each(fx0, fy0, fx1, fy1, (X0, Y0, X1, Y1) => {
-            v.drawImage(shroudCanvas, X0 / CELL, Y0 / CELL, (X1 - X0) / CELL, (Y1 - Y0) / CELL, X0 - L, Y0 - L, X1 - X0 + 2 * L, Y1 - Y0 + 2 * L);
+            const [l, t, r, b] = hillLaps(X0, Y0, X1, Y1);
+            v.drawImage(shroudCanvas, X0 / CELL, Y0 / CELL, (X1 - X0) / CELL, (Y1 - Y0) / CELL, X0 - l, Y0 - t, X1 - X0 + l + r, Y1 - Y0 + t + b);
           }, shroudClear);
         } else v.drawImage(shroudCanvas, fx0 / CELL, fy0 / CELL, (fx1 - fx0) / CELL, (fy1 - fy0) / CELL, fx0, fy0, fx1 - fx0, fy1 - fy0);
       }

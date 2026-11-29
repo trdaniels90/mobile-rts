@@ -3658,3 +3658,14 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   the turret's centre line (barrel pivot 0,4,4); fewer white edges (bevel and rail colour toned down, `spec` 0.2, `shine`
   14); track links of 4 (plate, groove) without cleats or pins, wheels as tyre, rim, dish and hub only; recesses darker
   (gunmetal 3a3e45, seams 1d1f22, belly 222428); more directional light (`amb` 0.36, `dif` 0.74); shadow 0.5 of its length.
+
+## Fog of war over raised ground: no grid lines (2026-11-29, looks only, both modes)
+
+- **Seen (owner):** thin dark diagonal lines in a diamond grid near the edge of the explored ground. On maps with raised
+  ground the fog is drawn in HILL_CH (32) world-pixel chunks with the ground's warp (look.js hillWarp), each widened by
+  HILL_LAP (0.7) on every side so no crack opens between chunks whose fitted planes differ. The fog is part see-through
+  at its soft edge, so every overlap was darkened twice: a line along every chunk edge, turned into diamonds by the view.
+- **Measured (Twin Bridges):** 72% of chunks are flat; between flat chunks at one level the planes meet exactly (mismatch
+  0), where the overlap only did harm. On slopes the mismatch is up to 5.9 view px (mean 0.15).
+- **Fix:** look.js `hillLaps` gives each edge of a chunk HILL_LAP only where the neighbour's plane does not meet this one's
+  (more than 0.05 px apart); ui.js draws the fog with those per-edge overlaps. Fog softness, warp and visibility unchanged.
