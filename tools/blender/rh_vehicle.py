@@ -343,6 +343,7 @@ def render(path, w, h, layers=('hull', 'turret', 'barrel'), shadow=False):
         con = con.filter(ImageFilter.MaxFilter(2 * round(ST['contact'][0] * R) + 1))     # (reaching a little past the tracks)
         con = ImageChops.offset(con, round(0.35 * R), round(0.2 * R)).filter(ImageFilter.GaussianBlur(ST['contact'][1] * R))   # (a little toward the cast side)
         al = ImageChops.lighter(Image.eval(castA, lambda v: int(v * ST['cast'])), con)
+        al = al.point(lambda v: 0 if v < 12 else v)   # (drop the shadow catcher's faint noise: it filled the whole canvas)
         out = Image.new('RGBA', (w, h), (0, 0, 0, 0)); out.putalpha(al); out.save(path)
         return
     catcher.hide_render = not shadow; SHADOW_SUN.hide_render = not shadow
@@ -358,14 +359,18 @@ def views(names_faces, S):
     """Each (name, facing or (hull facing, turret facing)): the picture and its shadow layer."""
     for nm, a in names_faces:
         pose(*a) if isinstance(a, tuple) else pose(a)
-        render(os.path.join(OUT, nm + '.png'), S, S)
+        if not os.environ.get('MT_SHADOWS_ONLY'): render(os.path.join(OUT, nm + '.png'), S, S)
         render(os.path.join(OUT, nm + '_shadow.png'), S, S, shadow=True)
 
 
-S = 48 * R   # picture size (48 game px square): room for a whole vehicle, a long gun at any facing, an antenna and the shadow
+CANVAS = int(os.environ.get('MT_CANVAS', 56))
+S = CANVAS * R   # picture size (56 game px square, centred on the unit): the Medium Tank reaches about 25 game px from its
+                 # centre (the gun's shadow); production frames are trimmed with an offset, so the canvas costs no memory
 DIRS8 = [('dir%d_%s' % (i, nm), i * math.pi / 4) for i, nm in enumerate(['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'])]
 def run(extra=()):
     """MODE 'concept': only the extra views (e.g. a reference pose); 'preview': the 8 directions and the extra views."""
     if MODE == 'concept': views(list(extra), S)
-    if MODE == 'preview': views(DIRS8 + list(extra), S)
+    only = os.environ.get('MT_ONLY')   # (comma-separated picture names: re-render just those)
+    pick = lambda vs: [v for v in vs if not only or v[0] in only.split(',')]
+    if MODE == 'preview': views(pick(DIRS8 + list(extra)), S)
     print('rendered', MODE, STYLE_NAME, 'at R =', R, 'into', OUT)
