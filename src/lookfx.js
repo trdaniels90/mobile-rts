@@ -93,6 +93,7 @@ function producing(e) {
 // Drawn just after the structure (ui.js drawOne, inside its onHill: the world transform is already raised).
 function lookAlive(g, e) {
   if (!LOOK.alive || !G || e.kind !== 'bld' || !e.alive) return;
+  if (typeof picStruct === 'function' && PIC_ON && picStruct(e.type, e.faction)) return;   // (a painted structure: its lights are in the picture, models.js PIC_STRUCTS)
   const S = fxState(), x = e.cx * CELL, y = e.cy * CELL, W = e.w * CELL, H = e.h * CELL, t = G.t;
   const up = g.upright;
   if (e.buildT < 1) {   // going up: a glowing plane in the team colour at the height the build has reached

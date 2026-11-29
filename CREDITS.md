@@ -120,3 +120,5 @@ From the owner's ChatGPT pictures (2026-11-29) also: the bridge (`pics/bridge.we
 `textures/grass-pic.webp` (replaced), `drygrass-pic`, `grassrock-pic`, `dirt-pic` (replaced), `sand-pic` and `water-pic`.
 The painted civilian buildings (`pics/civilian.webp`) are cut from two sheets the owner made with ChatGPT (2026-11-29). One
 picture on the first sheet showed a real restaurant chain's logo and was left out.
+The Allied Barracks and War Factory (`pics/barracks_allies.webp`, `pics/factory_allies.webp`) are the owner's own pictures
+(ChatGPT, 2026-11-29), cut from their backgrounds; the factory's painted smoke was removed.

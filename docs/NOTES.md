@@ -3921,3 +3921,29 @@ left out (a real brand), which leaves 19 pictures.
   - There are 14 towers for big plots, half the time.
   - The church picks one of the two churches.
   - Washing lines are not drawn by painted buildings.
+
+## The owner's Allied Barracks and War Factory; War Factory 3 x 3 (branch claude/ra2-models, 2026-11-29, not released, BOTH modes)
+
+The owner asked for their two pictures as the Allied Barracks (2 x 2) and War Factory (3 x 3). Asked for the size,
+they picked "3x3 for both sides, both modes".
+
+- **Gameplay** (data.js): the `factory` is now 3 x 3 (was 3 x 2), for both sides.
+  - Its exit cell follows: the middle column, one row in front.
+  - The roll-out starts at the new front (world.js spawnUnit `outX/outY` from `p.w`, `p.h`).
+  - The voxel factories still stand on the back two rows, with the front row a concrete apron.
+  - The game server must be redeployed with the release (sizes must match).
+  - Saves from before keep their 3 x 2 factories.
+- **Exits:** world.js `clearExit(p)` runs whenever a ground unit is made. Idle ground units (not moving, no target or
+  destination, not harvesters, not in a house) within 1.3 cells of the exit are sent 2-3 cells further out.
+- **The pictures** (models.js `PIC_STRUCTS` barracks / factory allies; `pics/*_allies.webp` and `_mask.webp`):
+  - The barracks came with a transparent background. The factory was cut from its dark, glowing background:
+    low-detail dark pixels flooded from the edges, plus the soft grey smoke above the stacks.
+  - Both are drawn from a slightly turned camera (left edge slope 0.35, right 0.5), so they are not stretched onto the
+    grid. They keep their own proportions, are scaled to the plot's width (the slab's left and right corners on the
+    plot's), and the slab's front corner sits at the plot's front.
+  - Footprints and collision are the game's cells as before; the picture is only drawn.
+  - With a picture, the voxel factory door, the flag (FLAG_SPOTS) and the lookfx living lights are not drawn.
+- **Checked:**
+  - The `allied2` scratch test: 4 soldiers and 4 tanks made from the new buildings all come out and spread, with no
+    errors.
+  - `tools/sim/teams.js river 1v1`: the computer builds 3 x 3 factories on both sides and plays normally.

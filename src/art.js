@@ -2825,7 +2825,7 @@ function drawStructure(g, b, t) {
     if (g.globalAlpha > 0.01) blit(g, redSprite(body), x, y, false);
     g.globalAlpha = 1;
   }
-  if (b.type === 'factory' && b.doorAt != null) {   // the door rolls up for a new unit (world.js spawnUnit)
+  if (b.type === 'factory' && b.doorAt != null && !(PIC_ON && picStruct(b.type, b.faction))) {   // (a painted factory's garage is open in the picture)   // the door rolls up for a new unit (world.js spawnUnit)
     const k = doorOpen(G.t - b.doorAt), step = Math.round(k * DOOR_STEPS);
     if (step > 0) blit(g, factoryDoorSprite(b.faction, step), x, y, false);
   }

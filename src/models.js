@@ -5773,7 +5773,10 @@ function spinnerSprite(type, faction, angle, stage) {
 // Damaged: soot and scorch painted over it at the voxel model's damage spots. Its moving parts are painted in, so the
 // voxel ones (crane, flag) are not drawn over it. Loaded over http(s)/app only, like the baked sheets; ?pics=0 for the
 // voxel models.
-const PIC_STRUCTS = { cy: { allies: { ox: -51.915, oy: -31.646, k: 4 } } };   // (tools/pics/cut.py prints these)
+const PIC_STRUCTS = { cy: { allies: { ox: -51.915, oy: -31.646, k: 4 } },
+  // (the owner's Barracks and War Factory, 2026-11-29: kept in their own proportions, scaled to the plot's width, the slab's
+  // front corner on the plot's; drawn from a slightly turned camera, so not stretched onto the grid)
+  barracks: { allies: { ox: -33.941, oy: -14.168, k: 4 } }, factory: { allies: { ox: -50.912, oy: -18.016, k: 4 } } };   // (tools/pics/cut.py prints these)
 const PIC_ON = typeof location !== 'undefined' && !/[?&]pics=0\b/.test(location.search) && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function';
 const picLoaded = new Map(), picSprites = new Map();
 if (PIC_ON) for (const type in PIC_STRUCTS) for (const faction in PIC_STRUCTS[type]) {
