@@ -750,6 +750,52 @@ const Net = (() => {
     // For tests: drop the connection without a word, and a shorter wait.
     test: { drop() { const L = link; if (L) { try { L.pc.close(); } catch (_) {} } lost(); }, waitLimit(s) { WAIT_LIMIT = s; }, get resyncs() { return resyncs; } },
     onChange(f) { listener = f; },
+    sendProg(p) { if (onServer()) send({ k: 'prog', p }); },   // (the lobby's downloads, Preload)
+  };
+})();
+
+// Downloads in the lobby (owner, 2026-11-29: "download everything we need in the lobby", with a bar under each name):
+// everything a battle on the lobby's map fetches as it starts (art.js GroundSheets.urls: the ground, the compressed sheets
+// on a phone; look.js CliffSheets.urls: the crags; art.js SpriteSheets.urls: each side's colours and their normal maps),
+// fetched one at a time while everyone waits, so the battle finds them in the cache (the service worker's or the
+// browser's) at the same addresses. A smaller iPhone fetching Lakeside's ground as a 3 v AI began had gone silent for
+// 42 s and frozen the battle. Progress goes to the server (Net.sendProg), which shows it to the whole lobby.
+const Preload = (() => {
+  let job = null, onStep = null;
+  // The sprite sheets a lobby's sides use: faction and colour (world.js newWorld: a teammate of an earlier teammate's
+  // faction takes the next colour), and the wrecks.
+  function names(L) {
+    const out = new Set(['burnt']);
+    if (L.slots) L.slots.forEach((x, i) => { const n = L.slots.slice(0, i).filter((o) => o.ally === x.ally && o.faction === x.faction).length; out.add(x.faction + Math.min(2, n)); });
+    else { const f = (L.host && L.host.faction) || 'allies'; out.add(f + '0'); out.add((f === 'allies' ? 'soviets' : 'allies') + '0'); }
+    return [...out].sort();
+  }
+  let sent = -1;
+  function step(J) {
+    const p = J.total ? Math.floor(J.done / J.total * 100) : 0;
+    if (p === 100 || p - sent >= 5 || p < sent) { sent = p; Net.sendProg(p); }
+    if (onStep) onStep(p);
+  }
+  async function want(L) {
+    const map = validMap(L.host && L.host.map), key = map + '|' + names(L).join(',');
+    if (job && job.key === key) return;
+    const J = job = { key, done: 0, total: 0 };
+    let list = [];
+    try {
+      list = GroundSheets.urls(map).concat(typeof CliffSheets !== 'undefined' ? CliffSheets.urls(map) : [], await SpriteSheets.urls(names(L)));
+    } catch (_) {}
+    if (job !== J) return;
+    J.total = list.length; sent = -1; step(J);
+    for (const u of list) {
+      if (job !== J || Net.role) return;   // (another map or colours, or the battle began)
+      try { const r = await fetch(u); if (r.ok) await r.arrayBuffer(); } catch (_) {}
+      J.done++; step(J);
+    }
+  }
+  return {
+    want, onStep(f) { onStep = f; },
+    // 0-100, or null before anything is known
+    get progress() { return job && job.total ? Math.floor(job.done / job.total * 100) : job ? 0 : null; },
   };
 })();
 
@@ -762,6 +808,14 @@ const Online = (() => {
   // The server browser: what the server last said (null: not asked yet; 'off': it cannot be reached), refreshed every few seconds.
   let rooms = null, browseT = 0, asking = false;
   const BROWSE_EVERY = 4000;
+  // This phone's own bar moves at once (the others' come with the server's lobby messages).
+  Preload.onStep((p) => {
+    const el = body && body.querySelector('[data-prog-mine]');
+    if (!el) return;
+    el.firstElementChild.style.width = p + '%';
+    el.querySelector('small').textContent = p >= 100 ? 'Ready' : 'Downloading ' + p + '%';
+    el.classList.toggle('on-prog-done', p >= 100);
+  });
   function build() {
     root = document.createElement('div');
     root.id = 'online';
@@ -824,6 +878,7 @@ const Online = (() => {
       body.innerHTML = `<p class="lb-intro">Opening a game…</p><div class="on-btns"><button type="button" class="pf-btn" data-on="cancel">Cancel</button></div>`;
       return;
     }
+    try { Preload.want(L); } catch (_) {}   // (everything the battle will fetch, while waiting)
     if (L.via === 'server' && L.connected && L.slots) { serverLobby(L); return; }
     if (!L.connected || !L.guest) {
       const msg = L.me === 'host'
@@ -888,13 +943,15 @@ const Online = (() => {
       // (a saved battle: any place whose player is not here).
       const mate = lead && B.coop && (i > 0 || R) && x.ally === 0 && !x.name && (x.mate || !x.ai)
         ? ` <button type="button" class="pf-btn" data-on="mate" data-slot="${i}">${x.mate ? 'Open for a friend' : 'Add computer'}</button>` : '';
-      return `<tr${you ? ' class="on-you"' : ''}><td>${who}${mate}</td><td class="on-side" data-faction="${x.faction}">${canFlip ? `<button type="button" class="pf-btn" data-on="faction" data-slot="${i}" data-v="${x.faction === 'allies' ? 'soviets' : 'allies'}">${SIDE[x.faction]}</button>` : SIDE[x.faction]}</td></tr>`;
+      const pg = x.ai || !x.name ? null : you && Preload.progress !== null ? Preload.progress : x.prog;
+      const bar = pg === null || pg === undefined ? '' : `<div class="on-prog${pg >= 100 ? ' on-prog-done' : ''}"${you ? ' data-prog-mine' : ''}><i style="width:${pg}%"></i><small>${pg >= 100 ? 'Ready' : 'Downloading ' + pg + '%'}</small></div>`;
+      return `<tr${you ? ' class="on-you"' : ''}><td>${who}${mate}${bar}</td><td class="on-side" data-faction="${x.faction}">${canFlip ? `<button type="button" class="pf-btn" data-on="faction" data-slot="${i}" data-v="${x.faction === 'allies' ? 'soviets' : 'allies'}">${SIDE[x.faction]}</button>` : SIDE[x.faction]}</td></tr>`;
     };
     const team = (a) => `<table class="on-lobby"><caption>${mode === '1v1' ? (a === 0 ? 'Side 1' : 'Side 2') : 'Team ' + (a + 1)}</caption><tbody>${L.slots.map((x, i) => (x.ally === a ? slot(x, i) : '')).join('')}</tbody></table>`;
     const mineAlly = L.slots[L.mine] && L.slots[L.mine].ally;
     const map = validMap(L.host && L.host.map);
     const canMove = B.size > 1 && !B.coop && L.slots.some((x, i) => x.ally !== mineAlly && !x.ai && !x.name);
-    body.innerHTML = `<p class="lb-intro">${have < need ? `Your game is listed under Open games for anyone to join (${have} of ${need} players here).` : lead ? 'Everyone is here. Start when ready.' : 'Everyone is here. The leader starts the battle.'}</p>
+    body.innerHTML = `<p class="lb-intro">${have < need ? `Your game is listed under Open games for anyone to join (${have} of ${need} players here).` : L.slots.some((x, i) => !x.ai && x.name && ((i === L.mine && Preload.progress !== null ? Preload.progress : x.prog) || 0) < 100) ? 'Everyone is here. Wait until every bar says Ready: whoever is still downloading would have to finish during the battle.' : lead ? 'Everyone is here and ready. Start the battle.' : 'Everyone is here and ready. The leader starts the battle.'}</p>
       ${L.saveErr ? `<p class="on-error" role="alert">${esc(L.saveErr)}</p>` : ''}
       ${R ? `<p class="lb-intro"><b>Continuing a saved battle</b> (${Math.floor((R.t || 0) / 60)} min in). Everyone takes their own place again; ${lead ? 'give the place of anyone who is not here to the computer, then start.' : 'the leader starts it.'}</p>
         ${lead ? '<div class="on-btns"><button type="button" class="pf-btn" data-on="unload">New battle instead</button></div>' : ''}` : ''}

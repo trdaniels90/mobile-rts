@@ -15,7 +15,7 @@
 // Messages are the same JSON the phones send each other phone to phone (net.js), plus the room ones:
 //   phone -> server: { k: 'create', name, v, gid, faction, map } | { k: 'join', code, name, v, gid }
 //                    { k: 'lobby', faction, map } (leader, 1 v 1: side 0's faction)
-//                    { k: 'setup', mode, map, diff } (leader) | { k: 'faction', slot, faction }
+//                    { k: 'setup', mode, map, diff } (leader) | { k: 'faction', slot, faction } | { k: 'prog', p } (lobby downloads, 0-100)
 //                    { k: 'team' } (move to the other alliance) | { k: 'go' } (leader)
 //                    { k: 'mate', slot } (leader, co-op: an open place on the players' team to the computer and back)
 //                    { k: 'saves' } (leader, co-op: list saved battles) | { k: 'load', id } (leader: continue one; id null: a new battle)
@@ -38,6 +38,11 @@ const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const STEP = 1 / 30;            // simulation step, seconds (the phones step at most this much)
 const SNAP = 0.1;               // seconds between snapshots
 const SILENT = 6000;            // ms without a word from a phone: it has dropped
+// The start of a battle (owner, 2026-11-29: a 3 v AI froze when one phone went quiet loading, the others held for minutes):
+// for START_GRACE s a phone may be quiet for SILENT_START ms before it counts as dropped, and one that is gone (dropped or
+// away) does not hold the battle: the others play on while its seat waits for it (WAIT_LIMIT, then the computer takes it).
+const START_GRACE = process.env.START_GRACE !== undefined ? +process.env.START_GRACE : 90, SILENT_START = 30000;   // (START_GRACE=0: tests)
+const early = (R) => !!R.battle && Date.now() - R.battle.t0 < START_GRACE * 1000;
 const WAIT_LIMIT = +process.env.WAIT_LIMIT || 120;   // seconds to wait for a dropped player
 const IDLE_LIMIT = 30 * 60;     // a room nobody is in closes after this long (seconds)
 const MAX_ROOMS = +process.env.MAX_ROOMS || 40;
@@ -283,7 +288,7 @@ function lobbyMsg(R, me) {
   const [h, g] = R.seats;
   return { k: 'lobby', mode: R.mode, diff: R.diff, map: R.map, faction: R.slots[0].faction,
     host: h ? { name: h.name } : null, guest: g ? { name: g.name } : null,
-    slots: R.slots.map((x, i) => ({ ally: x.ally, faction: x.faction, ai: x.ai, mate: !!x.mate, name: by(i) ? by(i).name : null, had: x.had || null })),
+    slots: R.slots.map((x, i) => ({ ally: x.ally, faction: x.faction, ai: x.ai, mate: !!x.mate, name: by(i) ? by(i).name : null, had: x.had || null, prog: by(i) && by(i).prog !== undefined ? by(i).prog : null })),
     mine: me ? me.slot : null, players: R.seats.length, ready: ready(R),
     resume: R.resume ? { id: R.resume.id, t: R.resume.t } : null };
 }
@@ -397,12 +402,23 @@ function tick(R) {
   R.last = now;
   if (R.phase !== 'battle' || !G || G.over || R.quitting) return;
   // Phones that have gone quiet have dropped.
-  for (const s of R.seats) if (s.ws && now - s.heard > SILENT) { log(R.code, s.name, 'silent: dropped'); drop(R, s); }
+  const grace = early(R);
+  for (const s of R.seats) if (s.ws && now - s.heard > (grace ? SILENT_START : SILENT)) { log(R.code, s.name, 'silent: dropped'); drop(R, s); }
   const missing = R.seats.filter((s) => !s.left && (!s.ws || s.away));
-  G.hold = missing.length > 0;
+  if (grace && missing.length) {
+    // (the others play on: the seat waits, counted from when it went)
+    if (!R.waitSince) R.waitSince = now;
+    if ((now - R.waitSince) / 1000 > WAIT_LIMIT) {
+      if (missing.length === R.seats.filter((s) => !s.left).length) { closeRoom(R, 'abandoned: every player left'); return; }
+      R.waitSince = 0;
+      for (const s of missing) handOver(R, s, 'left');
+    }
+  } else if (!missing.length && !R.held) R.waitSince = 0;
+  G.hold = missing.length > 0 && !grace;
   if (G.hold) {
     if (R.battle) R.battle.heldMs += now - (R.lastHold || now);
     R.lastHold = now;
+    if (!R.held) for (const o of R.seats) if (!missing.includes(o)) send(o.ws, { k: 'away' });   // (held only now: after the start's grace)
     R.held = true;
     if (!R.waitSince) { R.waitSince = now; if (R.saveId) saveBattle(R); }   // someone dropped: keep the battle as it is now
     if ((now - R.waitSince) / 1000 > WAIT_LIMIT) {
@@ -443,7 +459,7 @@ function drop(R, s) {
   s.ws = null;
   try { ws && ws.close(); } catch (_) {}
   if (R.phase === 'battle') {
-    if (!s.left) { R.held = true; for (const o of R.seats) if (o !== s) send(o.ws, { k: 'away' }); }
+    if (!s.left && !early(R)) { R.held = true; for (const o of R.seats) if (o !== s) send(o.ws, { k: 'away' }); }
     return;
   }
   removeSeat(R, s);
@@ -595,6 +611,10 @@ function onMessage(ws, m, st) {
       if (R.mode === '1v1') R.slots[1 - i].faction = other(x.faction);
       sendLobby(R);
     }
+  } else if (m.k === 'prog' && lobby) {
+    // How much of the battle's pictures this phone has downloaded in the lobby (net.js Preload), 0-100, shown under its name.
+    const p = Math.max(0, Math.min(100, Math.round(+m.p) || 0));
+    if (p !== s.prog) { s.prog = p; sendLobby(R); }
   } else if (m.k === 'mate' && lead && lobby && BATTLES[R.mode].coop) {
     // Co-op with fewer friends than places: the leader gives an open place on the players' team to a
     // computer teammate (or back to a player). Slot 0 is always the leader's.
@@ -606,7 +626,7 @@ function onMessage(ws, m, st) {
     if (to !== undefined) { s.slot = to; sendLobby(R); }
   } else if (m.k === 'go' && lead) start(R);
   else if (m.k === 'c' && R.phase === 'battle' && !R.G.hold && s.peer && !s.left) R.NetCore.applyCommand(s.side, m);
-  else if (m.k === 'away' && R.phase === 'battle') { s.away = true; R.held = true; for (const o of R.seats) if (o !== s) send(o.ws, { k: 'away' }); }
+  else if (m.k === 'away' && R.phase === 'battle') { s.away = true; if (!early(R)) { R.held = true; for (const o of R.seats) if (o !== s) send(o.ws, { k: 'away' }); } }
   else if (m.k === 'back' || m.k === 'resume') s.away = false;
   else if (m.k === 'quit' && R.phase === 'battle' && !R.G.over && !s.left) handOver(R, s, m.how === 'out' ? 'out' : 'quit');
   else if (m.k === 'watch' && R.phase === 'battle' && s.peer && R.G.teams[s.side].out) s.peer.watch = true;   // beaten, watching: the whole map

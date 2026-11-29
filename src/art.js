@@ -380,7 +380,22 @@ const SpriteSheets = (() => {
     }
   }
   // ready(): every sheet asked for so far is in (ui.js holds a battle's start on it, briefly).
-  return { need, ready: () => pending === 0, get pending() { return pending; }, loaded: () => [...loaded], get manifest() { return man; }, get dir() { return dir; } };
+  // The addresses load() will fetch for these sheets (and their normal maps with WebGL): for the lobby's downloads (net.js Preload).
+  async function urls(names) {
+    if (!ok()) return [];
+    const m = await manifest(), out = [];
+    if (!m) return out;
+    const nm = typeof GLR !== 'undefined' && GLR.on ? await (nmanP || (nmanP = fetch(ndir + 'manifest.json', { cache: 'no-cache' }).then((x) => (x.ok ? x.json() : null)).catch(() => null))) : null;
+    for (const n of names) {
+      const sh = m.sheets.find((x) => x.file.split('.')[0] === n);
+      if (!sh) continue;
+      out.push(dir + sh.file + '?h=' + m.hash);
+      const ns = nm && nm.sprites === m.hash && nm.sheets.find((x) => x.of === sh.file);
+      if (ns) out.push(ndir + ns.file + '?h=' + nm.hash);
+    }
+    return out;
+  }
+  return { need, urls, ready: () => pending === 0, get pending() { return pending; }, loaded: () => [...loaded], get manifest() { return man; }, get dir() { return dir; } };
 })();
 SpriteSheets.need(['allies0', 'soviets0', 'burnt']);   // the main colours, in the background from the start
 // HD: a sprite not in the baked sheets (a damaged structure, a turret head, a structure going up) is rendered here at HD.K
@@ -417,7 +432,16 @@ const GroundSheets = (() => {
   const ok = () => typeof location !== 'undefined' && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function' && typeof fetch === 'function'
     && !(typeof HEADLESS !== 'undefined' && HEADLESS);
   if (ok()) fetch('grounds/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { man = m; }).catch(() => {});
-  return { get manifest() { return man; }, ok };
+  // The addresses a battle on map id fetches for its ground (gl.js resStart, art.js makeGround), for the lobby's downloads
+  // (net.js Preload): a phone's compressed sheets (tools/bake-etc.js), a computer's pictures, and the preview.
+  function urls(id) {
+    const m = ok() && man && man.maps && man.maps[id];
+    if (!m || (typeof HD !== 'undefined' && HD.ground)) return [];
+    const q = '?k=' + m.key + (man.code ? '.' + man.code : ''), dir = 'grounds/' + id + '/';
+    const ext = m.etc && !(typeof GROUND_ROOMY !== 'undefined' && GROUND_ROOMY) ? '.etc' : '.webp';
+    return [dir + 'preview.webp' + q].concat(Array.from({ length: m.files }, (_, i) => dir + i + ext + q));
+  }
+  return { get manifest() { return man; }, ok, urls };
 })();
 // Fixed maps paint the same ground every game (so it can be baked); generated maps vary it with the battle's seed.
 function groundSeed(g) { return MAPS[validMap(g.mapId)].rows ? 0x2b1d5eed : g.seed; }

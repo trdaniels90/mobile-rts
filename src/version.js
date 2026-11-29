@@ -4,6 +4,14 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.11.29.4', date: '29 November 2026', title: 'Download in the lobby', groups: [
+    ['New', [
+      'Online lobby: each phone downloads everything the battle needs (the map\'s ground and crags, every side\'s colours) while everyone waits, with a bar under each player\'s name that turns green and says Ready. Start once every bar says Ready and the battle begins without loading in.',
+    ]],
+    ['Fixed', [
+      'Online: a phone that is slow to load at the start of a battle no longer freezes everyone else. For the first minute and a half the others play on while it catches up or comes back, and the game no longer says a player has left when they are only loading.',
+    ]],
+  ] },
   { v: '2026.11.29.3', date: '29 November 2026', title: 'Cooler big phones on big maps', groups: [
     ['Changed', [
       'Big phones and iPads (Plus and Pro Max size and up) draw the large maps (Berlin, Lakeside, Snowbound, Frostlight) at a slightly lower resolution: less work for the graphics, so the phone stays cooler. Other phones and maps are unchanged.',
