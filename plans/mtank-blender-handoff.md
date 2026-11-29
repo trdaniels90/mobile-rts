@@ -1,0 +1,31 @@
+# Handoff: Allied Medium Tank, Blender pipeline (2026-11-29)
+
+Read first: CLAUDE.md, then docs/NOTES.md sections "Red Alert 2 style vehicles and imported voxel models",
+"Offline 3D vehicles: Blender pilot", "Fog of war over raised ground". Work on `claude/cross-platform-game-k2d9lb`.
+
+## Where things stand
+- Owner chose **Option B**: original polygon models in Blender, rendered offline into 32-facing sprites (separate hull,
+  turret, barrel layers, shadow layer, team-colour mask, lighting maps), voxel renderer kept as fallback. The Allied
+  Medium Tank is the pilot and sets the standard. **Not approved yet; nothing integrated; game unchanged for vehicles.**
+- `tools/blender/mtank.py` = revision 2 of the model (sculpted plates, blue fenders and turret panels, raised headlights,
+  taller compact turret with raised centre block, big wheels, thick track links, emblem on a rectangular blue plate,
+  procedural brushed silver with grain/edge wear/AO, 2x supersample + unsharp mask). Previews: tools/blender/preview/.
+- Owner's latest open points (my own assessment, revision 2): wheels read darker than the concept (side away from the
+  light: add a front fill light or brighter wheel paint); turret block and blue panels less bold than the concept;
+  finish cleaner than the concept's hand-finished grit; emblem small at game size; glacis should read as one big sloped
+  plate with headlights set in it.
+- **Owner's rules for this work:** concept (`voxels/mtank/approved_concept.png`) is the master reference; previews must
+  come from the actual model (no illustrations); compare at the concept's exact view (hull and turret about 1.95 rad,
+  barrel along the hull), size and grass; show a high-res render, the native game sprite, and gameplay zoom beside the
+  Allied buildings; do not generate full sprite sheets or integrate until the owner approves; do not convert other
+  vehicles; keep camera (45 deg, 33.4 deg), footprint (24 px long) and all gameplay.
+- **After approval:** 32 facings for hull, turret, barrel (+ pitch steps, recoil by offset), shadow, team mask (gl.js
+  tint), normal maps; pack like sprites-hd; loader with voxel fallback; depth order of barrel by facing; then measure
+  memory, load time and frame time with 100 / 250 / 500 tanks on PC and mobile.
+
+## Also done this session (committed)
+- RA2-style voxel vehicles test setting (src/vxl.js), VXL/HVA/.vox import pipeline (tools/import-voxels.js,
+  tools/export-vxl.js, tools/voxel-formats.js), the voxel Medium Tank V5 (voxels/mtank/, currently what the game imports
+  for mtank). Sprite sheets need a rebake before any release (their hash covers voxmodels.js now).
+- Fog-of-war diamond grid lines over raised ground fixed (look.js hillLaps, ui.js).
+- Nothing released; no test build or artifact updated.
