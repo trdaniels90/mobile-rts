@@ -4164,3 +4164,26 @@ The target is the bottom half of the owner's comparison image (the Copper Bluffs
     fields.
 - **Bridge:** kept.
 - **Rebaked:** every map's ground and crags, normal and HD.
+
+## Vegetation V3 tested, V2 trees kept (branch claude/ra2-models, 2026-11-29, not released, looks only, both modes)
+
+The owner's V3 vegetation pack: 15 trees drawn for the game (8 conifers, 7 deciduous), straight RGBA at 4x, with their
+shadows painted in and trunk-foot anchors in manifest.json.
+- The pack is kept in `maps/designs/sheets/vegetation-v3/`. The V2 vegetation was backed up in
+  `backup/vegetation-v2-2026-11-29/`.
+- `tools/tpack/trees_v3.py <V3 folder> <repo>` packs it as delivered: the manifest's anchors at 4x, no shadow added (it has its
+  own), each conifer at three sizes and each deciduous tree at two.
+- **Verdict:** at gameplay scale (Copper Bluffs, zoom 1, with 3x crops beside V2 and the target), V3 was worse:
+  - its conifers are smooth, flat-shaded cones and its deciduous trees pale blobs on stick trunks;
+  - its shadows hardly show;
+  - V2's textured, lit trees are closer to the target.
+  So the V2 trees stay, as the owner asked.
+- **Kept from the V3 work, on the V2 trees:**
+  - `tools/tpack/tree_sizes.py <strip> <defs.json> <repo>`: each V2 pine at 0.82, 1 and 1.15 of its size, each leafy tree at
+    0.85 and 1 (anchored at the same foot), so the woods are not one even canopy. 30 pines and 6 leafy trees.
+  - src/tpack.js `tpackScenery` (called by art.js groundPainter after buildScenery) gives every tree in the tables a sprite of
+    its own. models.js only makes 6 leafy and 5 pine sprites.
+  - Conifers 70% of placements (was 65%).
+- Wooded cells, blocking and pathfinding are unchanged.
+- Trees are not part of the baked ground: a Copper Bluffs rebake came out identical, so the ground manifest was only
+  restamped.

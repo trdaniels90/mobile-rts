@@ -1,0 +1,197 @@
+[
+  {
+    "file": "tree_01.png",
+    "type": "conifer",
+    "size": [
+      160,
+      180
+    ],
+    "anchor": [
+      69,
+      160
+    ],
+    "scale": 4
+  },
+  {
+    "file": "tree_02.png",
+    "type": "conifer",
+    "size": [
+      160,
+      180
+    ],
+    "anchor": [
+      69,
+      160
+    ],
+    "scale": 4
+  },
+  {
+    "file": "tree_03.png",
+    "type": "conifer",
+    "size": [
+      160,
+      180
+    ],
+    "anchor": [
+      69,
+      160
+    ],
+    "scale": 4
+  },
+  {
+    "file": "tree_04.png",
+    "type": "conifer",
+    "size": [
+      160,
+      180
+    ],
+    "anchor": [
+      69,
+      160
+    ],
+    "scale": 4
+  },
+  {
+    "file": "tree_05.png",
+    "type": "conifer",
+    "size": [
+      160,
+      180
+    ],
+    "anchor": [
+      69,
+      160
+    ],
+    "scale": 4
+  },
+  {
+    "file": "tree_06.png",
+    "type": "conifer",
+    "size": [
+      160,
+      180
+    ],
+    "anchor": [
+      69,
+      160
+    ],
+    "scale": 4
+  },
+  {
+    "file": "tree_07.png",
+    "type": "conifer",
+    "size": [
+      160,
+      180
+    ],
+    "anchor": [
+      69,
+      160
+    ],
+    "scale": 4
+  },
+  {
+    "file": "tree_08.png",
+    "type": "conifer",
+    "size": [
+      160,
+      180
+    ],
+    "anchor": [
+      69,
+      160
+    ],
+    "scale": 4
+  },
+  {
+    "file": "tree_09.png",
+    "type": "deciduous",
+    "size": [
+      240,
+      172
+    ],
+    "anchor": [
+      103,
+      152
+    ],
+    "scale": 4
+  },
+  {
+    "file": "tree_10.png",
+    "type": "deciduous",
+    "size": [
+      240,
+      172
+    ],
+    "anchor": [
+      103,
+      152
+    ],
+    "scale": 4
+  },
+  {
+    "file": "tree_11.png",
+    "type": "deciduous",
+    "size": [
+      240,
+      172
+    ],
+    "anchor": [
+      103,
+      152
+    ],
+    "scale": 4
+  },
+  {
+    "file": "tree_12.png",
+    "type": "deciduous",
+    "size": [
+      240,
+      172
+    ],
+    "anchor": [
+      103,
+      152
+    ],
+    "scale": 4
+  },
+  {
+    "file": "tree_13.png",
+    "type": "deciduous",
+    "size": [
+      240,
+      172
+    ],
+    "anchor": [
+      103,
+      152
+    ],
+    "scale": 4
+  },
+  {
+    "file": "tree_14.png",
+    "type": "deciduous",
+    "size": [
+      240,
+      172
+    ],
+    "anchor": [
+      103,
+      152
+    ],
+    "scale": 4
+  },
+  {
+    "file": "tree_15.png",
+    "type": "deciduous",
+    "size": [
+      240,
+      172
+    ],
+    "anchor": [
+      103,
+      152
+    ],
+    "scale": 4
+  }
+]

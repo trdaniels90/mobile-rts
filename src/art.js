@@ -714,6 +714,7 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
   let P = null, P_rocks = [];   // scenery stamps and bridge pictures; the rock piles standing in the list
   function prepare() {
     buildScenery();
+    if (pack && typeof tpackScenery === 'function') tpackScenery();   // (the pack: a sprite for every tree in its tables)
     // Scenery stamps, back to front, each with the box it covers (shadow included).
     const rs = rng(seed ^ 0x2c1b3c6d), stamps = [], trees = [], rocks = [];
     const upright = !snow && typeof ROCK_PICS !== 'undefined';   // (rock piles stand in the list: models.js ROCK_PICS)
@@ -729,7 +730,7 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
         if (t === 2) {
           const n = 1 + (rs() < (pack ? 0.125 : 0.5) ? 1 : 0);   // (the pack, V2: about a quarter fewer trees in the woods; every woods cell keeps one, and the cells themselves block as before)
           for (let i = 0; i < n; i++) {
-            const pine = rs() < (pack ? 0.65 : 0.4);   // (the pack, V2: mostly pines, as in the target picture)
+            const pine = rs() < (pack ? 0.7 : 0.4);   // (the pack: mostly conifers, as in the target picture; V3: 70%)
             const set = snow ? scenery.snowPines : pine ? scenery.pines : scenery.trees;   // winter woods are all snowy pines
             const v = Math.floor(rs() * set.length);
             // Trees are not painted into the ground: they sway in the wind and can burn (treesInView, drawTree).
