@@ -3702,3 +3702,18 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   pivots, the barrel at a few pitch steps, recoil by offset), a team-colour mask layer and normal maps for gl.js, packed
   into a sheet the game loads like sprites-hd (vehicle sprites kept apart from the voxel ones, voxel fallback when absent),
   depth order of the barrel by facing (as now), then measure memory, load time and frame time with 100, 250 and 500 tanks.
+- **Revision 2 (owner, 2026-11-29: "a generic low-poly tank", refine toward the concept; still not approved):** thick
+  individually bevelled skirt plates under a heavy top rail; big royal-blue front fenders (and rear ones); raised
+  headlights on them with glowing lenses; the glacis as three bevelled slabs; thick bevelled deck plates; grilles recessed
+  in a black well with dark slats; thick track links with raised steel grousers; large road wheels (bright metal disc and
+  rim ring, dark hub, bright cap, thin dark tyre); a compact turret 22% taller (walls 8.5, roof 12.8) with the raised
+  rectangular centre block, hatch and periscope, large blue side, cheek and rear panels; mantlet drum with a blue collar
+  and dark lip; barrel with root sleeve, ringed fume extractor, blue band, a muzzle brake with bright lips and three ports
+  a side. The emblem: a white winged star (no oval) on a rectangular royal-blue plate on each skirt.
+- **Materials (pbr() in mtank.py):** Cycles node trees: colour variation from noise (brushed: stretched along each part's
+  x), fine grain, bright worn edges found by comparing a Bevel node's normal with the true normal (also lowers roughness
+  there), ambient occlusion multiplied in (distance 1.2 px). Armour 0.60/0.62/0.66, metallic 0.8, roughness 0.38; deep royal
+  blue 0.012/0.05/0.55; black grille wells; half-metal bright rims. Key sun 7.5, sky 0.2, AgX.
+- **Finishing:** rendered at 2x (SS) and brought down with Lanczos and an unsharp mask (radius 0.7, 70%); shadow layer at
+  the target size. Shadow shorter (the scene's sun with its height x2.6). A 3x preview of 9 views takes about 12 minutes
+  on this CPU (96 samples; 64 for previews), the game-resolution set about 3 minutes.
