@@ -3653,3 +3653,8 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   light up as edges), `light` (view-space direction: the concept's, more from the viewer), `amb` 0.42, `dif` 0.66, `spec`
   0.32, `shine` 18, `shadow` 0.62 (cast shadow length). Other vehicles keep the shared RA2 light.
 - **Comparison tool used:** the concept's view is hull and turret at about 1.95 rad (facing 10 of 32), barrel along the hull.
+- **V5, final refinement (owner, 2026-11-29, built on V4; readability at gameplay zoom first):** turret wider (38 across)
+  and more angular (deep 45-degree rear corners, longer cheeks); cannon a round 6-across tube on an 8-voxel grid centred on
+  the turret's centre line (barrel pivot 0,4,4); fewer white edges (bevel and rail colour toned down, `spec` 0.2, `shine`
+  14); track links of 4 (plate, groove) without cleats or pins, wheels as tyre, rim, dish and hub only; recesses darker
+  (gunmetal 3a3e45, seams 1d1f22, belly 222428); more directional light (`amb` 0.36, `dif` 0.74); shadow 0.5 of its length.
