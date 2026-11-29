@@ -1897,7 +1897,7 @@ function makeGround(painter, legacy, baked) {
     // gl.js stage 6 (the whole ground on the GPU, compressed): where the baked sheets are, a mark drawn on its own (the
     // scratch picture, its box at m[3..6]), and release(): the tiles, sheets and preview let go, nothing painted until
     // `resident` is cleared again (WebGL failed: the tiles come back as before).
-    src: baked && !legacy ? { dir: baked.dir, q: baked.q || '', per, SH, dressed: !!baked.dressed } : null,
+    src: baked && !legacy ? { dir: baked.dir, q: baked.q || '', per, SH, dressed: !!baked.dressed, etc: !!baked.etc } : null,
     markCanvas(m) { markPic(m); return scratch; },
     resident: false,
     release() {
@@ -2047,7 +2047,7 @@ function newGround(g, legacy) {
   g.marks = g.marks || [];
   g.tctx = GROUND_LAYER; g.dctx = DECAL_LAYER;
   const id = validMap(g.mapId), man = GroundSheets.manifest, bm = GroundSheets.ok() && man && man.maps && man.maps[id];
-  const baked = GK === 1 && bm && bm.key === groundKey(g) ? { dir: 'grounds/' + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : ''), patched: !!man.patched, dressed: !!bm.dressed } : null;
+  const baked = GK === 1 && bm && bm.key === groundKey(g) ? { dir: 'grounds/' + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : ''), patched: !!man.patched, dressed: !!bm.dressed, etc: !!bm.etc } : null;
   const painter = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId));
   g.ground = makeGround(painter, legacy, baked);
   g.ground.baked = !!baked; g.ground.painter = painter;

@@ -422,7 +422,15 @@ const Net = (() => {
   // On the server: the battle (a mode in BATTLES: '1v1', '2v2', 'coop', '3v3', 'coop3'), the computer's difficulty in co-op, a
   // side's faction (your own; the leader also the computer's), and moving to the other team.
   const onServer = () => lobby && lobby.via === 'server' && lobby.connected;
-  function setMode(mode) { if (onServer() && lobby.me === 'host') send({ k: 'setup', mode }); }
+  // A battle the room's map is not made for (3 v AI on a 2 v 2 map) moves the room to the first map that is (sent together,
+  // so the server checks them together), as the skirmish map screen does: every battle is always offered (testers, 2026-11-29,
+  // could not find 3 v AI, as it showed only once a 3 v 3 map was picked).
+  function setMode(mode) {
+    if (!onServer() || lobby.me !== 'host' || !BATTLES[mode]) return;
+    const cur = validMap(lobby.host && lobby.host.map);
+    const map = battleFits(cur, mode) ? cur : MAP_LIST.find((id) => !MAPS[id].custom && battleFits(id, mode));
+    send(map && map !== cur ? { k: 'setup', mode, map } : { k: 'setup', mode });
+  }
   function setDiff(diff) { if (onServer() && lobby.me === 'host') send({ k: 'setup', diff }); }
   function setFaction(slot, faction) { if (onServer()) send({ k: 'faction', slot, faction }); }
   function switchTeam() { if (onServer()) send({ k: 'team' }); }
@@ -864,8 +872,8 @@ const Online = (() => {
   }, 1000);
   // A room on the game server: the battle (1 v 1, 2 v 2 or 3 v 3, or two or three of you against the
   // computer), its sides and who sits where, the map, and Start once every player's place is taken.
-  // Only the battles the room's map is made for are offered (battleFits), and the current one always.
-  const modes = (map, cur) => Object.keys(BATTLES).filter((k) => k === cur || battleFits(map, k)).map((k) => [k, BATTLES[k].online]);
+  // Every battle is offered; one the room's map is not made for moves the room to a map that is (setMode).
+  const modes = () => Object.keys(BATTLES).map((k) => [k, BATTLES[k].online]);
   const DIFFS = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
   function serverLobby(L) {
     const lead = L.me === 'host', mode = L.mode || '1v1', R = L.resumeOf;
@@ -890,7 +898,7 @@ const Online = (() => {
       ${L.saveErr ? `<p class="on-error" role="alert">${esc(L.saveErr)}</p>` : ''}
       ${R ? `<p class="lb-intro"><b>Continuing a saved battle</b> (${Math.floor((R.t || 0) / 60)} min in). Everyone takes their own place again; ${lead ? 'give the place of anyone who is not here to the computer, then start.' : 'the leader starts it.'}</p>
         ${lead ? '<div class="on-btns"><button type="button" class="pf-btn" data-on="unload">New battle instead</button></div>' : ''}` : ''}
-      ${pick(modes(map, mode), mode, 'mode', lead && !R)}
+      ${pick(modes(), mode, 'mode', lead && !R)}
       ${B.coop ? pick(DIFFS, L.diff || 'normal', 'diff', lead && !R) : ''}
       ${lead && !R && Object.values(BATTLES).some((x) => x.coop) ? savesHtml(L) : ''}
       <div class="on-teams">${team(0)}${team(1)}</div>
