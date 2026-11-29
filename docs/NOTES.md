@@ -3717,3 +3717,29 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
 - **Finishing:** rendered at 2x (SS) and brought down with Lanczos and an unsharp mask (radius 0.7, 70%); shadow layer at
   the target size. Shadow shorter (the scene's sun with its height x2.6). A 3x preview of 9 views takes about 12 minutes
   on this CPU (96 samples; 64 for previews), the game-resolution set about 3 minutes.
+- **Revision 3 (owner, 2026-11-29: "clean plastic model", match the concept; three looks to choose from; not approved):**
+  - *Camera check:* the concept's long hull edges (slope -0.35 on the picture) match hull facing **1.78** at the game's
+    camera (revision 2 compared at 1.95, which gives -0.24); its barrel (slope -0.26) gives turret **1.92**. Its front edge
+    (headlight pair, slope +0.47) cannot be matched at the game's 33.4 degrees (1.78 gives +0.85): the concept is drawn as
+    if from about 24 degrees up, so the front always looks steeper and the deck more visible here. The camera is kept.
+    Comparisons now use hull 1.78, turret 1.92 (`CONCEPT_FACE`, `CONCEPT_TURRET`).
+  - *Geometry:* taller sides (26) and deck (29.5); one big glacis from x 15 down to the nose (about 28 degrees) with a
+    raised plate, a grille in it and the headlights set in it; cobalt fenders as wedges whose tops slope forward; tall
+    cobalt rear corner blocks; a big cobalt parallelogram emblem plate with a larger emblem (27 x 8.1); turret lower and
+    more sloped (walls 4.5, roof 12) with big cobalt blocks either side of the gun, one on the far roof edge, one at the
+    rear; smaller raised block, hatch ring, dome; barrel 40 + brake, turret pivot at x -5.
+  - *Bug fixed:* `Part.hull` coloured the wrong faces (new faces are not at the end of the bmesh), which is why parts of
+    the blue armour went missing in revision 2.
+  - *Lighting:* a rig fixed in view space (so all facings are lit alike): key sun upper left (soft, 2 deg), a soft fill from
+    the camera's side (no shadow), a rim from behind right, a studio dome for ambient and reflections; Standard view
+    transform (AgX greyed the cobalt). Shadow layer unchanged.
+  - *Stylised shading (`pbr`):* a random value per plate (face attribute `panel`) for panel-to-panel variation; mottling
+    about 1 game px across and grain about one HD pixel (visible at game size); painted edge highlights (emission) on edges
+    turned to the key, darkened seams on edges turned away; AO at 3 units. Heavy steel tracks, bright rims, polished
+    barrel (metallic 1, roughness 0.22).
+  - *Looks (`MT_STYLE`):* A metallic miniature (metallic 0.85, restrained edges), B classic pre-rendered (crisper edges,
+    a light dark rim inside the silhouette), C high contrast hand-finished (strong edges and seams, more grain, stronger
+    local contrast, saturation, outline). Finishing per look: Lanczos down, wide light unsharp (local contrast), crisp
+    sharpen, colour and contrast.
+  - *Preview:* `tools/blender/preview/styles.py` (concept beside each look on the concept's grass: high-res, the game sprite's
+    pixels enlarged, gameplay sizes). Concept view at R 12, 96 samples: about 1.5 min a look; game res under 30 s.

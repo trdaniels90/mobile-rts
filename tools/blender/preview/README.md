@@ -9,6 +9,8 @@ Render (from the repo root):
     /tmp/bvenv/bin/python -I tools/blender/mtank.py <out> preview          # 8 directions + concept view, game res (~3 min)
     /tmp/bvenv/bin/python -I tools/blender/mtank.py <out> preview --hi     # the same at 3x (~12 min; run in the background)
     /tmp/bvenv/bin/python -I tools/blender/mtank.py <out> concept --hi     # only the concept's view (look tuning, ~1.5 min)
+    MT_STYLE=A|B|C before any of these picks the look (default B); compare looks:
+    /tmp/bvenv/bin/python tools/blender/preview/styles.py voxels/mtank/approved_concept.png sheet.png "A=<hi dir>,<game dir>" "B=..." "C=..."
     (look tuning without editing: MT_KEY, MT_WORLD, MT_L="x,y,z", MT_EXPO, MT_VT, MT_LOOK, MT_SHADOW, MT_SHARP, MT_SAMPLES)
 
 Previews:

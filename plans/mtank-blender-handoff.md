@@ -10,7 +10,13 @@ Read first: CLAUDE.md, then docs/NOTES.md sections "Red Alert 2 style vehicles a
 - `tools/blender/mtank.py` = revision 2 of the model (sculpted plates, blue fenders and turret panels, raised headlights,
   taller compact turret with raised centre block, big wheels, thick track links, emblem on a rectangular blue plate,
   procedural brushed silver with grain/edge wear/AO, 2x supersample + unsharp mask). Previews: tools/blender/preview/.
-- Owner's latest open points (my own assessment, revision 2): wheels read darker than the concept (side away from the
+- **Revision 3 (2026-11-29)** shown to the owner: three looks (A metallic miniature, B classic pre-rendered, C high-contrast
+  hand-finished, `MT_STYLE`) at the concept's view (hull 1.78, turret 1.92: measured, see NOTES), comparison made with
+  `tools/blender/preview/styles.py`. **Waiting for the owner to pick a look**; then render the 8 preview directions in that
+  look (preview mode, sheet8.py, scene.js). Still no full sheets, no integration, no other vehicles.
+- Known gaps in revision 3: the concept is drawn from lower (about 24 deg) than the game camera, so ours shows more deck and a
+  steeper front; turret block still boxier than the concept; tracks a bit "zipper"-like at game size.
+- Revision 2 open points (my own assessment, now addressed in revision 3): wheels read darker than the concept (side away from the
   light: add a front fill light or brighter wheel paint); turret block and blue panels less bold than the concept;
   finish cleaner than the concept's hand-finished grit; emblem small at game size; glacis should read as one big sloped
   plate with headlights set in it.
