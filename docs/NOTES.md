@@ -2288,6 +2288,18 @@ Headless (desktop CPU): Frostlight 3 v 3 at a phone's 440 x 894 x 3 runs out the
 phone did: 21 frames with stand-in ground after the card); A Bridge Too Far once had a 750 ms frame under the card,
 534 ms of it the ground. No freeze of seconds reproduced headless (SwiftShader WebGL is slow on every frame).
 
+## Lower resolution on big maps for big screens (2026-11-29, not released, looks only, both modes)
+
+Owner: "Lower the resolution on big maps for big screens", after their Pro Max (440 x 956 CSS px, drawing 880 x 1200) was
+closed by iOS at the start of every 3 v AI on Lakeside, Snowbound and Berlin (see "The whole ground on the GPU, compressed").
+- **Rule:** ui.js `resFloor`: a touch screen (`pointer: coarse`) whose `screen` is at least `BIG_SCREEN` (400,000) CSS px
+  (iPhone Plus and Pro Max, iPads; not the Pro or the standard iPhones), in a battle on a map over `BIG_MAP` (160) cells a
+  side (Lakeside 192, Berlin 200, Snowbound 210, Frostlight 216), starts at and never goes above the second resolution step
+  (1.5 px a CSS px instead of 2). The automatic resolution can still step down to 1; the map editor is never limited.
+- **What it saves (measured, emulated Pro Max on Lakeside):** the screen-sized buffers, about 16 MB at 2 down to about 9 at
+  1.5, and 44% of the pixels filled each frame (heat). The map's own textures (about 45 MB) do not change, so this is
+  mostly about heat, not memory; the baked compressed ground is the larger fix.
+
 ## Start-of-battle freezes on the iPhone with WebGL (2026.11.21.1, both modes, looks and reporting only)
 
 Owner: "Started a new skirmish on mobile. Game was unresponsive for a few seconds and jumped around." Match f0ee3edc
