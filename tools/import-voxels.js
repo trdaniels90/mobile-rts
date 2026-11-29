@@ -104,6 +104,7 @@ function importOne(name) {
   if (cfg.remapBy === 'colour') e.remapBy = 'colour';
   if (cfg.detail) e.detail = cfg.detail;
   if (cfg.native) e.native = cfg.native;
+  if (cfg.look) e.look = cfg.look;
   e.hull = pack(hull);
   e.len = e.hull.w;
   if (parts.turret) {

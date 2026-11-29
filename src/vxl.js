@@ -54,13 +54,26 @@ function ra2Model(m) {
   let q = ra2Q.get(m);
   if (q) return q;
   const s = m.surf || (m.surf = surfaceOf(m)), n = s.n, nx = new Float32Array(n), ny = new Float32Array(n), nz = new Float32Array(n), ao = new Float32Array(n);
+  const look = m._look || null, sharp = look && look.sharp;
+  // sharp (an import's look): each voxel's normal from its 26 neighbours only, not softened over two voxels, so a bevel's
+  // voxels face out at 45 degrees and catch the light as a bright edge instead of blending into the faces beside them.
+  const full = (x, y, z) => z < 0 || m.get(x, y, z) >= 0;
   for (let i = 0; i < n; i++) {
+    let vx = s.nx[i], vy = s.ny[i], vz = s.nz[i];
+    if (sharp) {
+      let ax = 0, ay = 0, az = 0;
+      for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if ((dx || dy || dz) && !full(s.xs[i] + dx, s.ys[i] + dy, s.zs[i] + dz)) { const l = Math.hypot(dx, dy, dz); ax += dx / l; ay += dy / l; az += dz / l; }
+      }
+      const l = Math.hypot(ax, ay, az);
+      if (l > 0.01) { vx = ax / l; vy = ay / l; vz = az / l; }
+    }
     let best = -2, b = 0;
-    for (let j = 0; j < RA2_NORMALS; j++) { const d = s.nx[i] * RA2_NSET[j * 3] + s.ny[i] * RA2_NSET[j * 3 + 1] + s.nz[i] * RA2_NSET[j * 3 + 2]; if (d > best) { best = d; b = j; } }
+    for (let j = 0; j < RA2_NORMALS; j++) { const d = vx * RA2_NSET[j * 3] + vy * RA2_NSET[j * 3 + 1] + vz * RA2_NSET[j * 3 + 2]; if (d > best) { best = d; b = j; } }
     nx[i] = RA2_NSET[b * 3]; ny[i] = RA2_NSET[b * 3 + 1]; nz[i] = RA2_NSET[b * 3 + 2];
     ao[i] = 1 - (1 - s.ao[i]) * 0.5;
   }
-  q = { x0: m.x0, y0: m.y0, w: m.w, h: m.h, d: m.d, py: m.py || 0, surf: { n, xs: s.xs, ys: s.ys, zs: s.zs, nx, ny, nz, col: s.col, mat: s.mat, ao } };
+  q = { x0: m.x0, y0: m.y0, w: m.w, h: m.h, d: m.d, py: m.py || 0, look, surf: { n, xs: s.xs, ys: s.ys, zs: s.zs, nx, ny, nz, col: s.col, mat: s.mat, ao } };
   ra2Q.set(m, q);
   return q;
 }
@@ -87,7 +100,14 @@ function renderVoxRA2(m, angle, opts) {
   const buf = new Uint32Array(W * H), order = new Uint32Array(n), key = new Float64Array(n);
   for (let i = 0; i < n; i++) { order[i] = i; key[i] = py[i] / F * VKk + s.zs[i] * F; }
   order.sort((a, b) => key[a] - key[b]);
-  const tint = opts.tint, L = RA2_LIGHT, Hh = RA2_HALF;
+  const LK = m.look || {}, tint = opts.tint;
+  let L = RA2_LIGHT, Hh = RA2_HALF;
+  if (LK.light) {   // (an import's own light direction, view space; its half vector with the camera for the highlights)
+    const l = Math.hypot(...LK.light), e = VIEW.elev; L = LK.light.map((v) => v / l);
+    const hv = [L[0], L[1] + Math.cos(e), L[2] + Math.sin(e)], hl = Math.hypot(...hv); Hh = hv.map((v) => v / hl);
+  }
+  // (an import's look, model.json: ambient, diffuse, metal highlight strength and tightness, shadow length)
+  const AMB = LK.amb !== undefined ? LK.amb : RA2_AMB, DIF = LK.dif !== undefined ? LK.dif : RA2_DIF, SPK = LK.spec !== undefined ? LK.spec : 0.3, SPP = LK.shine || 28, SHK = LK.shadow || 1;
   // A pixel is a voxel's when its middle falls inside the voxel's footprint: exact edges, no fattening.
   const lo = (v) => Math.max(0, Math.ceil(v * scale - 0.5)), hi = (v, M) => Math.min(M, Math.floor(v * scale - 0.5) + 1);
   for (let k = 0; k < n; k++) {
@@ -97,8 +117,8 @@ function renderVoxRA2(m, angle, opts) {
     if (mt === M_GLOW) lum = 1.15;
     else {
       const dif = Math.max(0, nxr * L[0] + nyr * L[1] + nzr * L[2]), nh = Math.max(0, nxr * Hh[0] + nyr * Hh[1] + nzr * Hh[2]);
-      lum = (RA2_AMB + RA2_DIF * dif) * s.ao[i];
-      if (mt === M_METAL) spec = Math.pow(nh, 28) * 0.3;   // (tight: it catches bevels and edges turned to the light, not every flat top)
+      lum = (AMB + DIF * dif) * s.ao[i];
+      if (mt === M_METAL) spec = Math.pow(nh, SPP) * SPK;   // (tight: it catches bevels and edges turned to the light, not every flat top)
       else if (mt === M_GLASS) { spec = Math.pow(nh, 20) * 0.8; lum *= 0.85; }
       else if (mt === M_MATTE) spec = Math.pow(nh, 6) * 0.05;
       else if (mt === M_ROUGH) lum *= 0.9 + hash3(s.xs[i], s.ys[i], z) * 0.2;
@@ -125,7 +145,7 @@ function renderVoxRA2(m, angle, opts) {
     const drop = (S, dx, dz, mpy) => {
       for (let i = 0; i < S.n; i++) {
         const cx = S.xs[i] + 0.5 + dx, cy = S.ys[i] + 0.5 + mpy, z = S.zs[i] + dz + 0.5;
-        pts.push((cx * ca - cy * sa) + z * SHADOW_DX, (cx * sa + cy * ca) * F + z * SHADOW_DY * F);
+        pts.push((cx * ca - cy * sa) + z * SHADOW_DX * SHK, (cx * sa + cy * ca) * F + z * SHADOW_DY * F * SHK);
       }
     };
     drop(s, 0, 0, m.py || 0);
@@ -242,6 +262,7 @@ function importModel(imp, part, pal, d, part2) {
     m.box(kf(x), kf(y), kf(z), kc(x), kc(y), kc(z), col, glow.has(ci) ? M_GLOW : imp.matte ? M_MATTE : M_METAL);
   }
   fillSealed(m);
+  if (imp.look) m._look = imp.look;   // (renderVoxRA2 / ra2Model: this model's own light, normals and shadow)
   return m;
 }
 // The import stores a model's shell (tools/import-voxels.js): every empty voxel that cannot be reached from outside the

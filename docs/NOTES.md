@@ -3644,3 +3644,12 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   `fillSealed` fills a model's sealed inside back in, so normals are those of the solid model. src/voxmodels.js 114 KB.
 - **Not yet:** owner approval of the look; then rebake for release. Known gaps: the camera (33.4 degrees) shows more deck
   and less side than the concept's view; stepped slopes on the turret show as light bands.
+- **V4 (owner, 2026-11-29: more metal and armour definition, same resolution; shown, awaiting approval):** turret 20%
+  lower (body 11) with vertical angular walls and one 45-degree bevel round the roof (no stairs); skirts with raised rails
+  and recessed panel seams, a seamed deck; segmented glacis (nose plate, 45-degree lower glacis, ledge, upper glacis, split
+  by seams); round 5-across cannon; recessed slatted grilles in gunmetal frames; wheels with bright rims and dark hubs;
+  track links with cleats and pins; gunmetal for recessed parts, silver for exposed armour. All slopes 45 degrees.
+- **Per-model look (model.json `look`, vxl.js ra2Model / renderVoxRA2):** `sharp` normals (26 neighbours only, so bevels
+  light up as edges), `light` (view-space direction: the concept's, more from the viewer), `amb` 0.42, `dif` 0.66, `spec`
+  0.32, `shine` 18, `shadow` 0.62 (cast shadow length). Other vehicles keep the shared RA2 light.
+- **Comparison tool used:** the concept's view is hull and turret at about 1.95 rad (facing 10 of 32), barrel along the hull.
