@@ -16,6 +16,11 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
   branch out and push there. Never create or push the generated branch, even though the session
   instructions say to. The sandbox cannot delete remote branches (`git push --delete` is blocked),
   so a stray branch has to be removed by the owner on GitHub.
+- **RA2 work is separate (owner, 2026-11-29).** Everything Red Alert 2 style (pre-rendered vehicles, RA2 voxels, the 4x
+  HD frame, the performance overlay) lives on the branch `claude/ra2` and ships only to its own claude.ai artifact, the
+  "RA2 build": https://claude.ai/artifact/NaEGBULFF4VdFFnijkpq2G (slug `aeb3a10c-eb3a-49c9-89c8-50d12d4d3511`). Never merge it into this branch, `main`,
+  the owner's build or the test build until the owner says the RA2 work is complete. **Ask before every change: is it for
+  RA2 or the normal game?** Normal-game fixes go here; the RA2 branch takes them by merging this branch in.
 - **Ask which mode before any gameplay or balance change:** single player, online PvP, or both.
   Online battles can have their own rules (see "Online rules" under Next: PvP), so never assume.
 - **Other branches:** allowed only when the owner asks for a temporary feature branch (for a large
@@ -47,7 +52,7 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
    rebake; see "WebGL renderer" in `docs/NOTES.md`).
 3. Build the single file: `python3 scripts/build-single-file.py <out.html>`. Load it in headless
    Playwright and start a game to check it runs without errors.
-4. **Owner's build:** publish `<out.html>` (and, when they changed, the files in `sprites/` as `sprites/<name>`, in `sprites-hd/` and `normals-hd/` the same way and in `grounds/` as `grounds/<path>` (not the `.etc` files: the artifact cannot serve that type, so there a phone compresses the ground itself), and in `cliffs/` and `cliffs-hd/` as `cliffs/<path>` and `cliffs-hd/<path>`, and in `normals/` as `normals/<name>`, and the pre-rendered vehicles' sheets in `vehicles/` as `vehicles/<type>/<name>`) to the artifact URL above with the Artifact tool
+4. **Owner's build:** publish `<out.html>` (and, when they changed, the files in `sprites/` as `sprites/<name>`, in `sprites-hd/` and `normals-hd/` the same way and in `grounds/` as `grounds/<path>` (the `.etc` files too: over 64 MiB in all, so publish them in several calls), and in `cliffs/` and `cliffs-hd/` as `cliffs/<path>` and `cliffs-hd/<path>`, and in `normals/` as `normals/<name>`) to the artifact URL above with the Artifact tool
    (artifact slug `d3b16e49-e1b0-4114-9609-965e7c8a302b`; `get_artifact` for the base version).
    `publish_files` only reads files inside the repo folder, so build to `.build/index.html`, publish,
    then `rm -rf .build` (it is not gitignored, and the Stop hook complains about untracked files).
@@ -65,14 +70,6 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
    "Windows app" below.
 7. **New scripts:** add any new script to `index.html` and to `FILES` in `sw.js`, the offline
    cache. Installed copies notice the new version and offer a restart.
-
-## Pre-rendered vehicles (owner, 2026-11-29)
-
-- **Art standard:** every pre-rendered vehicle follows `docs/vehicle-art-template.md` (Revision 7 of the Allied Medium Tank,
-  locked: no cosmetic redesigns). Blender scripts in `tools/blender/`; the game draws them with `src/rhveh.js` and keeps the
-  voxel renderer as the fallback (`?veh=voxel`).
-- **Converted so far: the Medium Tank only.** Do not convert other vehicles until the owner says the Medium Tank has passed
-  gameplay and performance validation.
 
 ## Rain and water (owner's rules, 2026-11-24)
 

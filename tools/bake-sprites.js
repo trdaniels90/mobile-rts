@@ -22,8 +22,6 @@ const outDir = path.join(root, HDB ? 'sprites-hd' : 'sprites'), nrmDir = path.jo
   await p.goto('file://' + path.resolve(root) + '/index.html'); await p.waitForTimeout(800);
   const colours = await p.evaluate(() => JSON.stringify([FACTIONS, BURNT]));
   const hh = crypto.createHash('sha1').update(fs.readFileSync(path.join(root, 'src/models.js'))).update(fs.readFileSync(path.join(root, 'src/voxel.js'))).update(colours);
-  // Imported vehicle models (src/voxmodels.js, drawn through src/vxl.js) are baked like the rest once there are any.
-  if (await p.evaluate(() => typeof VOX_IMPORTS !== 'undefined' && Object.keys(VOX_IMPORTS).length > 0)) hh.update(fs.readFileSync(path.join(root, 'src/voxmodels.js'))).update(fs.readFileSync(path.join(root, 'src/vxl.js')));
   if (HDB) {
     hh.update(fs.readFileSync(path.join(root, 'src/lookstructs.js'))).update(fs.readFileSync(path.join(root, 'tools/hd-vox.js'))).update(`hd${HD_D}x${HD_K}`);
     hh.update(await p.evaluate(() => (GLR.nrmPic ? GLR.nrmPic.toString() : '') + softShadow.toString()));
@@ -79,7 +77,7 @@ const outDir = path.join(root, HDB ? 'sprites-hd' : 'sprites'), nrmDir = path.jo
           for (const type of Object.keys(BUILD_DEFS)) if (BUILD_DEFS[type].factions.includes(f)) { try { structureSprite(type, f); } catch (_) {} }
         }
       } finally { drawVar = keep; }
-      const keys = [...spriteCache2.keys()].filter((k) => !before.has(k) && !spriteCache2.get(k).img._det);   // (vxl.js imports with their own detail: rendered in play)
+      const keys = [...spriteCache2.keys()].filter((k) => !before.has(k));
       // Shelf packing, tallest first, 2048 wide, a pixel of space round each picture.
       const pics = [];
       for (const k of keys) { const s = spriteCache2.get(k); pics.push({ k, c: s.img, part: 'img' }); if (s.sh) pics.push({ k, c: s.sh, part: 'sh' }); }

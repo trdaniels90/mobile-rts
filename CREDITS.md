@@ -104,8 +104,3 @@ The Naval Yard, Submarine Pen, Transports, Gunboat, Destroyer and Submarine are 
 (`src/models.js`: `navyard`, `subpen`, `shipModel`, `shipTurret`), drawn for this game in the style of its other units.
 No outside art or reference pictures were used. Their numbers follow OpenRA's Red Alert rules (GPL), as for the other
 units. The torpedo and depth-charge sounds are synthesized in `src/audio.js`.
-
-The Red Alert 2 style vehicle shading (`src/vxl.js`) is original code: its light, set of normals and colour steps were
-made for this game, not taken from any game's files. The VXL/HVA reader and writer (`tools/voxel-formats.js`) follow
-the community's public descriptions of the file layout (ModEnc, OpenRA's `VxlReader` and `HvaReader`); no Westwood or
-EA models, palettes or normal tables are included.

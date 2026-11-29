@@ -1013,12 +1013,7 @@ function draw() {
     function drawShot(p) {
       if (p.gy !== undefined) { const [lx, ly] = liftPt(p.gx, p.gy, p.gy - p.y); p = { ...p, x: lx, y: ly }; }   // a lobbed shell or grenade: its height up the screen
       else if (p.kind === 'bomb') { const [lx, ly] = liftPt(p.tx, p.ty, p.ty - p.y); p = { ...p, x: lx, y: ly }; }   // falling on (tx, ty)
-      else if (p.h0 !== undefined && p.kind !== 'fireball') {
-        let h = projH(p), gx = p.x, gy = p.y + h;
-        const fx = typeof vehShotFix === 'function' ? vehShotFix(p, gx, gy) : null;   // (rhveh.js: from a pre-rendered gun's drawn end; drawing only)
-        if (fx) { gx += fx[0]; gy += fx[1]; h += fx[2]; }
-        const [lx, ly] = liftPt(gx, gy, h); p = { ...p, x: lx, y: ly };
-      }   // a shell or missile between its gun's height and its target's (world.js projH)
+      else if (p.h0 !== undefined && p.kind !== 'fireball') { const h = projH(p), [lx, ly] = liftPt(p.x, p.y + h, h); p = { ...p, x: lx, y: ly }; }   // a shell or missile between its gun's height and its target's (world.js projH)
       const a = p.a || 0, ca = Math.cos(a), sa = Math.sin(a);
       if (p.kind === 'bomb') {
         v.fillStyle = 'rgba(0,0,0,0.35)'; v.fillRect(Math.round(p.tx - 1), Math.round(p.ty), 3, 2);
@@ -2360,32 +2355,6 @@ function draw() {
     b.textContent = 'Colours: ' + (ra2 ? 'Red Alert 2 (test)' : 'Tiberian Sun');
     $('styleStatus').textContent = ra2 ? 'Bright, saturated midday light in the spirit of Red Alert 2. A test, still being tuned.' : 'Muted colours, a low sun and drifting cloud shadows.';
   }
-  // Vehicles (vxl.js VOX_STYLE): the classic voxel sprites or the Red Alert 2 style test (RA2 lighting, no outline, guns
-  // apart from their turrets). Changes at once; RA2 pictures are made as they are first drawn.
-  $('voxBtn').addEventListener('click', () => { setVoxStyle(VOX_STYLE === 'ra2' ? 'classic' : 'ra2'); syncMenuChoices(); });
-  function syncVox() {
-    const b = $('voxBtn'), ra2 = VOX_STYLE === 'ra2';
-    b.setAttribute('aria-pressed', String(ra2));
-    b.textContent = 'Vehicles: ' + (ra2 ? 'Red Alert 2 voxels (test)' : 'classic');
-    $('voxStatus').textContent = ra2 ? 'Voxel shading in the spirit of Red Alert 2: one high light, flat facets, no outline, guns that recoil apart from the turret. A test.'
-      : 'The usual pre-rendered vehicles.';
-  }
-  // The Medium Tank (rhveh.js): drawn from its pre-rendered sheets, or the voxel way to compare. Changes at once.
-  $('vehBtn').addEventListener('click', () => { RHVeh.setPref(RHVeh.pref === 'voxel' ? 'sprite' : 'voxel'); syncMenuChoices(); });
-  function syncVeh() {
-    const b = $('vehBtn'), pre = RHVeh.pref !== 'voxel';
-    b.setAttribute('aria-pressed', String(pre));
-    b.textContent = 'Medium Tank: ' + (pre ? 'pre-rendered' : 'voxel');
-    $('vehStatus').textContent = pre ? 'Modelled and rendered offline: the new vehicle art. Switch to compare it with the voxel tank.' : 'The voxel tank, for comparison.';
-  }
-  // Performance overlay (perf.js): frame rate, frame time, units, draw calls and memory at the top left.
-  $('perfBtn').addEventListener('click', () => { PerfHUD.set(!PerfHUD.on); syncMenuChoices(); });
-  function syncPerf() {
-    const b = $('perfBtn');
-    b.setAttribute('aria-pressed', String(PerfHUD.on));
-    b.textContent = 'Performance overlay: ' + (PerfHUD.on ? 'on' : 'off');
-    $('perfStatus').textContent = 'Frame rate, frame time, units on screen, draw calls and memory, for testing.';
-  }
   function syncHd() {
     const g = $('hdGroundBtn');
     g.hidden = $('hdGroundStatus').hidden = !HD.pref;
@@ -2429,7 +2398,7 @@ function draw() {
     for (const b of ui.menu.querySelectorAll('[data-audio]')) b.setAttribute('aria-pressed', String(!!Sound.settings[b.dataset.audio]));
     $('trackName').textContent = '· ' + Sound.music.name;
     $('audioStatus').textContent = 'Sound: ' + Sound.status();
-    syncFps(); syncHd(); syncStyle(); syncVox(); syncVeh(); syncPerf();
+    syncFps(); syncHd(); syncStyle();
     for (const b of setupEl.querySelectorAll('[data-faction]')) b.setAttribute('aria-pressed', String(b.dataset.faction === faction));
     for (const b of setupEl.querySelectorAll('[data-diff]')) b.setAttribute('aria-pressed', String(b.dataset.diff === diffKey));
     ui.menu.dataset.faction = faction;

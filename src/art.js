@@ -32,8 +32,7 @@ const HD = (() => {
   let ground = gp === '1' ? true : gp === '0' ? false : !phone;
   if (/[?&]hdground=1\b/.test(q)) ground = true;
   if (/[?&]hdground=0\b/.test(q)) ground = false;
-  const K = /[?&]hdk=4\b/.test(q) ? 4 : 2;   // (?hdk=4: a diagnosis only, the frame at 4 px a world px; not offered anywhere)
-  return { K, pref, on: pref && gl2, phone, groundPref: ground, ground: pref && gl2 && ground };
+  return { K: 2, pref, on: pref && gl2, phone, groundPref: ground, ground: pref && gl2 && ground };
 })();
 // The ground's pixels per world pixel (HD ground: HD.K), and how much of the half-size grass blades HD ground mixes in.
 const GK = HD.ground ? HD.K : 1, HD_FINE = 0.3;
@@ -130,13 +129,13 @@ function blit(g, s, x, y, shadow, on) {
     const m = g.getTransform(), X = m.a * x + m.c * y + m.e, Y = m.b * x + m.d * y + m.f;
     const R = frameRound, px = on ? on[0] + R(X - on[2]) : R(X), py = on ? on[1] + R(Y - on[3]) : R(Y);
     g.upright = false; g.setTransform(1, 0, 0, 1, 0, 0);
-    if (shadow !== false && s.sh) { g.globalAlpha = s.sh._a || 0.45; g.drawImage(s.sh, px + R(s.sox), py + R(s.soy)); g.globalAlpha = 1; }   // (_a: a shadow whose alpha is its darkness, rhveh.js)
+    if (shadow !== false && s.sh) { g.globalAlpha = 0.45; g.drawImage(s.sh, px + R(s.sox), py + R(s.soy)); g.globalAlpha = 1; }
     g.drawImage(s.img, px + R(s.ox), py + R(s.oy));
     g.setTransform(m); g.upright = true;
     return [px, py, X, Y];
   }
   if (shadow !== false && s.sh) {
-    g.globalAlpha = s.sh._a || 0.45;
+    g.globalAlpha = 0.45;
     g.drawImage(s.sh, Math.round(x + s.sox), Math.round(y + s.soy));
     g.globalAlpha = 1;
   }
@@ -412,8 +411,7 @@ if (HD.on && typeof sprite === 'function') {
     if (!s || s._hd || !s.img || s.img._k || (typeof ImageBitmap !== 'undefined' && s.img instanceof ImageBitmap)) return s;   // (baked: as it is)
     s._hd = true;
     s.ox /= div; s.oy /= div; s.img._ox = s.ox; s.img._oy = s.oy; s.img._k = K;
-    if (s.sh && s.sh._crisp) { s.sox /= div; s.soy /= div; s.sh._ox = s.sox; s.sh._oy = s.soy; s.sh._k = K; }   // (vxl.js RA2 vehicles: a hard-edged shadow, as RA2's)
-    else if (s.sh) {
+    if (s.sh) {
       const sh = softShadow(s.sh, K);
       s.sox = s.sox / div - sh._pad / K; s.soy = s.soy / div - sh._pad / K;
       sh._ox = s.sox; sh._oy = s.soy; sh._k = K; sh._shade = s.sh._shade; s.sh = sh;
@@ -2223,7 +2221,7 @@ function warmSprites(budgetMs, cx, cy) {
         for (let i = 0; i < FACINGS; i++) {
           const a = i * Math.PI * 2 / FACINGS;
           for (const l of looks) warmJobs.push({ v, run: () => hullSprite({ def, faction: f, face: a, ...l }, palFor(f)) });
-          warmJobs.push({ v, run: () => { turretSprite({ def, faction: f, tface: a }, palFor(f)); if (typeof barrelSprite === 'function') barrelSprite({ def, faction: f, tface: a }, palFor(f)); } });
+          warmJobs.push({ v, run: () => turretSprite({ def, faction: f, tface: a }, palFor(f)) });
           if (wreck) warmJobs.push({ v, run: () => { hullSprite({ def, face: a, tface: a, load: 0 }, BURNT); turretSprite({ def, tface: a }, BURNT); } });
         }
       }
@@ -2505,32 +2503,16 @@ function drawUnitBody(g, u, t) {
     if (u.moving) shipWake(g, u, t);
     if (u.def.sub && !u.exposed) g.globalAlpha = a0 * 0.4;   // submerged: your own side sees its outline under the water (the enemy nothing)
   }
-  const ts = turretSprite(u, pal);
-  // A gun drawn apart from its turret (vxl.js barrelSprite: RA2 vehicles, imported models; rhveh.js: pre-rendered vehicles)
-  // recoils along itself while the turret barely moves; it is drawn before the turret when it points away from the camera,
-  // after it otherwise. A pre-rendered gun brings its own ground shadow (gsh), drawn first, under the hull.
-  const bs = ts && typeof barrelSprite === 'function' ? barrelSprite(u, pal) : null, tk = bs ? kick * 0.3 : kick, bk = kick * 1.3;
-  let tx = 0, ty = 0, bx = 0, by = 0, front = false;
-  if (ts) {
-    let off = u.def.draw === 'jeep' ? -3 : u.def.draw === 'apc' ? 0 : ship ? u.def.size.fwd || 0 : -1;
-    if (typeof turretOffset === 'function') off = turretOffset(u, off);
-    const vz = typeof vehTurretZ === 'function' ? vehTurretZ(u) : null, z = (vz !== null ? vz : turretZ(u.def)) * VK, [lx, ly] = liftPt(u.x, u.y, z);   // (rhveh.js: drawing only)
-    tx = lx + Math.cos(u.face) * off - Math.cos(u.tface) * tk; ty = ly + Math.sin(u.face) * off - Math.sin(u.tface) * tk * 0.6;
-    bx = tx - Math.cos(u.tface) * (bk - tk); by = ty - Math.sin(u.tface) * (bk - tk) * 0.6; front = bs && toView(Math.cos(u.tface), Math.sin(u.tface))[1] > 0;
-    if (bs && bs.gsh) blit(g, { img: bs.gsh, ox: bs.gsox, oy: bs.gsoy, sh: null }, tx, ty, false);   // (the gun's shadow: where the turret stands, not kicked back)
-  }
   const hullAt = blit(g, hullSprite(u, pal), u.x, u.y, ship && u.def.sub && !u.exposed ? false : undefined);
+  const ts = turretSprite(u, pal);
   if (ts) {
-    if (bs && !front) blit(g, bs, bx, by, false, hullAt);
+    const z = turretZ(u.def) * VK, off = u.def.draw === 'jeep' ? -3 : u.def.draw === 'apc' ? 0 : ship ? u.def.size.fwd || 0 : -1;
+    const [lx, ly] = liftPt(u.x, u.y, z), tx = lx + Math.cos(u.face) * off - Math.cos(u.tface) * kick, ty = ly + Math.sin(u.face) * off - Math.sin(u.tface) * kick * 0.6;
     blit(g, ts, tx, ty, false, hullAt);   // (a whole-pixel offset from the hull: the turret stays put on it as the tank moves)
-    if (front) blit(g, bs, bx, by, false, hullAt);
     if (u.fireT > 0) {
-      const mz = typeof vehMuzzle === 'function' ? vehMuzzle(u) : null;   // (rhveh.js: a pre-rendered gun's real end)
-      const len = mz ? mz.len : u.def.size.tur ? u.def.size.tur + u.def.size.barrel : 8;
+      const len = u.def.size.tur ? u.def.size.tur + u.def.size.barrel : 8;
       const side = u.def.weapon && u.def.weapon.stagger && u.barrel ? u.barrel * 1.6 : 0;   // a staggered twin gun: at the barrel that fired
-      const fx = tx + Math.cos(u.tface) * len + Math.sin(u.tface) * side, fy = ty + Math.sin(u.tface) * len - Math.cos(u.tface) * side;
-      if (mz) { const [mx, my] = liftPt(fx, fy, mz.lift * VK); flash(g, mx, my, 2); }   // (lifted to the gun's height above the turret's centre)
-      else flash(g, fx, fy - 1.5, u.def.draw === 'jeep' || u.def.draw === 'apc' ? 1 : 2);
+      flash(g, tx + Math.cos(u.tface) * len + Math.sin(u.tface) * side, ty + Math.sin(u.tface) * len - Math.cos(u.tface) * side - 1.5, u.def.draw === 'jeep' || u.def.draw === 'apc' ? 1 : 2);
     }
   }
   g.globalAlpha = a0;
