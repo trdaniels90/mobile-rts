@@ -97,6 +97,8 @@ function importOne(name) {
   for (const v of hull) v[2] -= zh;
   const e = { src: path.basename(dir) + '/' + name, fit: cfg.fit !== false, scale: cfg.scale || 1, remap: cfg.remap || (parts.hull.vxl ? [16, 31] : null), glow: cfg.glow || [], matte: !!cfg.matte, pitch: cfg.pitch || 0 };
   if (cfg.remapBy === 'colour') e.remapBy = 'colour';
+  if (cfg.detail) e.detail = cfg.detail;
+  if (cfg.native) e.native = cfg.native;
   e.hull = pack(hull);
   e.len = e.hull.w;
   if (parts.turret) {

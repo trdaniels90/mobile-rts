@@ -45,6 +45,8 @@ The normals stored in a VXL are not used: the game works them out from the shape
 | `fit`, `scale` | `fit` (the default) scales the model to the unit's length in `data.js`; `"fit": false` uses `scale`. Every voxel is kept: the model is rendered at that scale, not resampled |
 | `rotate`, `flipY` | Turn the model (90, 180, 270 degrees) so it faces +x |
 | `turretX`, `turretZ` | The turret's pivot ahead of the middle, and its height (default: where the turret sits in the files) |
+| `detail` | Pixels per game pixel for this model's pictures with HD graphics on (half without), for a model finer than the usual 1 voxel per game pixel. 4 suits a model of about 4 voxels per game pixel of length |
+| `native` | Side colours (palette keys such as `"allies"`) that keep the colours painted in the file instead of remapping them |
 | `pitch` | The barrel raised, in degrees (artillery) |
 
 ## Starting from one of the game's vehicles

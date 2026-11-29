@@ -79,7 +79,7 @@ const outDir = path.join(root, HDB ? 'sprites-hd' : 'sprites'), nrmDir = path.jo
           for (const type of Object.keys(BUILD_DEFS)) if (BUILD_DEFS[type].factions.includes(f)) { try { structureSprite(type, f); } catch (_) {} }
         }
       } finally { drawVar = keep; }
-      const keys = [...spriteCache2.keys()].filter((k) => !before.has(k));
+      const keys = [...spriteCache2.keys()].filter((k) => !before.has(k) && !spriteCache2.get(k).img._det);   // (vxl.js imports with their own detail: rendered in play)
       // Shelf packing, tallest first, 2048 wide, a pixel of space round each picture.
       const pics = [];
       for (const k of keys) { const s = spriteCache2.get(k); pics.push({ k, c: s.img, part: 'img' }); if (s.sh) pics.push({ k, c: s.sh, part: 'sh' }); }

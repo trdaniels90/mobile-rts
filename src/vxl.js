@@ -141,6 +141,7 @@ function renderVoxRA2(m, angle, opts) {
     }
     sg.putImageData(sd, 0, 0);
     out.sh = sc; out.sox = sx0 * fit; out.soy = sy0 * fit; sc._ox = out.sox; sc._oy = out.soy;
+    sc._crisp = true;   // (art.js HD: kept hard edged, not blurred)
   }
   return out;
 }
@@ -230,13 +231,14 @@ const importK = (imp, d) => (imp.fit && d && d.size && d.size.len && imp.len ? d
 function importModel(imp, part, pal, d, part2) {
   const secs = part2 ? [imp[part], imp[part2]] : [imp[part]], k = 1;
   const [r0, r1] = imp.remap || [-1, -1], glow = new Set(imp.glow || []);
+  const native = !!(imp.native && imp.native.includes(pal.key));   // (model.json "native": side colours that keep the painted ones: the Allies' royal blue)
   const kf = (a) => Math.floor(a * k + 1e-6), kc = (a) => Math.max(kf(a) + 1, Math.floor((a + 1) * k + 1e-6));
   const X0 = Math.min(...secs.map((c) => c.x0)), Y0 = Math.min(...secs.map((c) => c.y0));
   const X1 = Math.max(...secs.map((c) => c.x0 + c.w - 1)), Y1 = Math.max(...secs.map((c) => c.y0 + c.h - 1)), D = Math.max(...secs.map((c) => c.d - 1));
   const m = new VModel(kf(X0), kf(Y0), kc(X1), kc(Y1), kc(D));
   for (const sec of secs) for (let i = 0, v = b64(sec.v); i + 3 < v.length; i += 4) {
     const x = sec.x0 + v[i], y = sec.y0 + v[i + 1], z = v[i + 2], ci = v[i + 3];
-    const team = ci >= r0 && ci <= r1, col = !team ? imp.pal[ci] | 0 : imp.remapBy === 'colour' ? remapByLum(pal, imp.pal[ci] | 0) : remapColour(pal, r1 > r0 ? (ci - r0) / (r1 - r0) : 0.4);
+    const team = ci >= r0 && ci <= r1 && !native, col = !team ? imp.pal[ci] | 0 : imp.remapBy === 'colour' ? remapByLum(pal, imp.pal[ci] | 0) : remapColour(pal, r1 > r0 ? (ci - r0) / (r1 - r0) : 0.4);
     m.box(kf(x), kf(y), kf(z), kc(x), kc(y), kc(z), col, glow.has(ci) ? M_GLOW : imp.matte ? M_MATTE : M_METAL);
   }
   return m;
@@ -253,7 +255,15 @@ function importPivot(imp, pal, d, m) {
 }
 
 // The render options of an import's pictures (shadow false: turrets and guns, whose shadow is in the hull's).
-function importOpts(imp, d, shadow) { const k = importK(imp, d), o = k === 1 ? {} : { scale: k, fit: true }; if (shadow === false) o.shadow = false; return o; }
+// detail (model.json): the pictures hold more pixels per game pixel (art.js _k, drawn at their game size) so a fine model is
+// not shrunk below what the screen shows: `detail` with HD graphics on (a frame of about 4 pixels per game pixel at the
+// usual zoom), half that without. Rendered in play (not baked; bake-sprites.js skips _det pictures).
+const importDetail = (imp) => (imp.detail ? Math.max(1, typeof HD !== 'undefined' && HD.on ? imp.detail : imp.detail / 2) : 0);
+function importOpts(imp, d, shadow) {
+  const k = importK(imp, d), D = importDetail(imp), o = D ? { det: D, detScale: k * D } : k === 1 ? {} : { scale: k, fit: true };
+  if (shadow === false) o.shadow = false;
+  return o;
+}
 
 // ---- The wrapped drawing functions -------------------------------------------------------------------------------
 // The model a unit's turret is drawn from, its forward offset on the hull and its height (as art.js places it): for the
@@ -277,6 +287,16 @@ function turretOffset(u, off) { const imp = voxImport(u.def); return imp && imp.
 if (typeof renderVox === 'function') {
   const orig = renderVox;
   renderVox = function (m, angle, opts) {
+    if (opts && opts.det && !opts.flat && !opts.normal) {   // (an import with detail: its own pixels per game pixel, whatever HD asked for)
+      const D = opts.det, o = Object.assign({}, opts, { scale: opts.detScale, fit: true, crisp: false });
+      const shx = RA2_PASS && RA2_SHX && RA2_SHX();
+      if (shx) o.shx = shx;
+      const out = RA2_PASS ? renderVoxRA2(ra2Model(m), angle, o) : orig(m, angle, o);
+      if (RA2_PASS && typeof GLR !== 'undefined' && GLR.on) { out.img._vox = { m: ra2Model(m), angle, opts: o }; if (out.sh) out.sh._shade = true; }
+      out.ox /= D; out.oy /= D; out.img._ox = out.ox; out.img._oy = out.oy; out.img._k = D; out.img._det = true;
+      if (out.sh) { out.sox /= D; out.soy /= D; out.sh._ox = out.sox; out.sh._oy = out.soy; out.sh._k = D; }
+      return out;
+    }
     if (!RA2_PASS || (opts && (opts.flat || opts.normal))) return orig(m, angle, opts);
     const shx = RA2_SHX && RA2_SHX(), q = ra2Model(m), o = shx ? Object.assign({}, opts, { shx }) : opts, out = renderVoxRA2(q, angle, o);
     if (typeof GLR !== 'undefined' && GLR.on) { out.img._vox = { m: q, angle, opts }; if (out.sh) out.sh._shade = true; }   // (gl.js: its normal map, from the snapped normals)

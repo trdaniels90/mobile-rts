@@ -396,7 +396,8 @@ if (HD.on && typeof sprite === 'function') {
     if (!s || s._hd || !s.img || s.img._k || (typeof ImageBitmap !== 'undefined' && s.img instanceof ImageBitmap)) return s;   // (baked: as it is)
     s._hd = true;
     s.ox /= div; s.oy /= div; s.img._ox = s.ox; s.img._oy = s.oy; s.img._k = K;
-    if (s.sh) {
+    if (s.sh && s.sh._crisp) { s.sox /= div; s.soy /= div; s.sh._ox = s.sox; s.sh._oy = s.soy; s.sh._k = K; }   // (vxl.js RA2 vehicles: a hard-edged shadow, as RA2's)
+    else if (s.sh) {
       const sh = softShadow(s.sh, K);
       s.sox = s.sox / div - sh._pad / K; s.soy = s.soy / div - sh._pad / K;
       sh._ox = s.sox; sh._oy = s.soy; sh._k = K; sh._shade = s.sh._shade; s.sh = sh;

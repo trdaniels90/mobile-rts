@@ -3617,3 +3617,16 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   With HD graphics on (2 px a game pixel, the tank drawn at 1.26 px a voxel) every voxel shows: the owner's chosen way to
   see the detail, rather than drawing vehicles larger. HD stays an Options switch, off by default, until it is measured on
   the owner's iPhone (see "HD graphics").
+- **Investigation (owner: "not acceptable", 2026-11-29):** the files are hull 38x24x11 filled (40x24x12 grid, 6,802
+  voxels), turret 22x16x14 (body 8 high, antenna to 14), barrel 23x5x5. The tank is 24 game px long (0.63 px a voxel);
+  HD frames are 2 px a game px; at the usual zoom a PC screen shows about 4-5 screen px a game px, so HD pictures were
+  still stretched about 2x. The concept is not upscaled pixel art (runs of 1 px), its grain is about 5-6 image px, so the
+  tank is ~190 "art pixels" across against our HD picture's ~48. Camera: ours 45 degree turn, 33.4 degree elevation (ground
+  squash 0.55, height 0.83 px a voxel) against RA2's 2:1 (30 degrees: 0.5, 0.87): close, not changed (every building and
+  baked sheet depends on it). Import keeps every voxel (no loss); the model's own resolution is the limit.
+- **Pipeline fixes:** model.json `detail` (4): an import's pictures are rendered at `detail` px a game px with HD on (half
+  without), drawn at game size (`_k`, `_det`; renderVox wrapper; bake-sprites.js skips them); `native: ["allies"]`: the
+  Allies' main colour keeps the painted royal blue (other team colours still remap); RA2 shadows are hard edged in HD
+  (`_crisp`: art.js no longer blurs them with softShadow).
+- **Asked of the owner:** a model at about 2.5x the voxel density (hull ~96 x 56 x 26, turret ~44 x 32 x 14, barrel ~56 x 4
+  x 4) to show the concept's wheels, treads, vents and hatches at that resolution.
