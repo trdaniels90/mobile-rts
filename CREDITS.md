@@ -124,3 +124,7 @@ The map Copper Bluffs is traced (`tools/map-from-picture.py`) from a map picture
 (2026-11-29, `maps/designs/bluffs.png`); the picture itself is not drawn in the game.
 The Allied Barracks and War Factory (`pics/barracks_allies.webp`, `pics/factory_allies.webp`) are the owner's own pictures
 (ChatGPT, 2026-11-29), cut from their backgrounds; the factory's painted smoke was removed.
+The owner's second set of ChatGPT pictures (2026-11-29, kept in `maps/designs/sheets/`): the grass and water tiles
+(`textures/grass-pic.webp`, `textures/water-pic.webp`, replacing the earlier ones), the tree and rock sheet (`pics/trees.webp`,
+`pics/rocks.webp`, replacing the earlier ones) and the cliff sheet, whose long wall's face is the cliff texture in
+`src/cliffpic.js`. Their track tile and shore sheet are kept there, not used yet.

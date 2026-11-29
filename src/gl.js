@@ -126,7 +126,7 @@ vec3 detail(vec3 c, vec2 w) {
   if (uGrassK > 0.0 && wet > 0.01) {
     vec2 q = w / 90.0 + vec2(uTimeG * 0.006, uTimeG * 0.0025);
     vec3 t = mix(texture(uWaterT, q).rgb, texture(uWaterT, mat2(0.8, -0.6, 0.6, 0.8) * w / 133.0 - vec2(uTimeG * 0.004, 0.0)).rgb, 0.35);
-    r = mix(r, t * 2.1 * clamp(lum / 0.3, 0.8, 1.25), wet * uGrassK * smoothstep(0.08, 0.3, c.b - c.r));   // (the texture is darker than the painted water: lifted)
+    r = mix(r, t * 1.25 * clamp(lum / 0.3, 0.8, 1.25), wet * uGrassK * smoothstep(0.08, 0.3, c.b - c.r));   // (the owner's second water tile, 2026-11-29, is already the deep navy of their map picture: lifted only a little; the first was darker, 2.1)
   }
   // rocky ground round the rock outcrops (uCellT: a texel a cell, 1 on loose rock cells), its edge ragged
   if (uGrassK > 0.0) {

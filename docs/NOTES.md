@@ -4040,3 +4040,23 @@ The owner: "Buildings need to be bigger and ore / gems need to be smaller."
   - In CLEAR mode each crystal is drawn by one cell only: the cell under its lowest point (`owner`). Before, crystals
     near a cell edge were in two neighbouring tiles. On a hill those cells sit at different heights, so the copies
     doubled up into vertical streaks.
+
+## The owner's second texture set (branch claude/ra2-models, 2026-11-29, not released, looks only, every map)
+
+The owner sent six pictures ("updated texture files"). They are kept in `maps/designs/sheets/`: cliffs2, track, grass2,
+trees2, shores and water2.
+
+- **Grass and water:** `textures/grass-pic.webp` and `water-pic.webp`, cross-faded to tile and resized to 512. The new
+  water is already the map picture's navy, so gl.js lifts it 1.25x, not 2.1x.
+- **Trees and rocks:** `pics/trees.webp` (15 trees: oaks, leafy trees, pines and pairs; pines are 3, 4, 5, 6, 12 and 14)
+  and `pics/rocks.webp` (6 piles).
+  - The sheet's checkerboard was flattened to grey first, since the cutter took it for texture. Each tree row was cut on its
+    own (cut-sheet.py: trees ref 290 to 44 view px, rocks 270 to 38).
+  - Light fringe left by the background was cleared (alpha 0 where bright and grey).
+  - Their tables are set in art.js over models.js TREE_PICS and ROCK_PICS, so the sprite bake stays valid.
+  - The bushes, grass tufts and flowers on the sheet are not used yet.
+- **Cliff face:** `src/cliffpic.js` is now the face of the cliff sheet's long wall (top row, x 380-684). Each column from the
+  face's top to its foot was unrolled into a 96-row band, made seamless over 48 px and toned 0.9. All crags were rebaked.
+- **Copper Bluffs' tracks:** now one cell wide (the tracer marks cells within 0.3 of the track, not 0.6).
+- **Not used yet:** the track tile and the shore sheet (corner and edge pieces of rocky banks; they would need the shores
+  drawn as tiles).

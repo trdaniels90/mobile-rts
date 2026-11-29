@@ -215,7 +215,7 @@ def main():
                 x, y = ax + (bx2 - ax) * k / n, ay + (by2 - ay) * k / n
                 for oy in (-1, 0, 1):
                     for ox in (-1, 0, 1):
-                        X0, Y0 = int(x + ox * 0.6), int(y + oy * 0.6)
+                        X0, Y0 = int(x + ox * 0.3), int(y + oy * 0.3)   # (narrow: the picture's tracks are two ruts in the grass)
                         if 0 <= X0 < N and 0 <= Y0 < N and grid[Y0][X0] in '.Tr': grid[Y0][X0] = ','
     # ramps (heights in world.js; here only: no rock or woods on them)
     ramps = {'a': [], 'b': [], 'c': []}

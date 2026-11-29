@@ -3457,6 +3457,11 @@ function spanRuin(s) {
   return pic;
 }
 
+// The owner's second tree and rock sheet (ChatGPT, 2026-11-29; credited in CREDITS.md): pics/trees.webp and pics/rocks.webp
+// re-cut from it (tools/pics/cut-sheet.py; trees at ref 290 to 44 view px, rocks 270 to 38), so their tables are replaced
+// here, before the pictures load (models.js TREE_PICS, ROCK_PICS; here, not there: the sprite bake hashes models.js).
+if (typeof TREE_PICS !== 'undefined') Object.assign(TREE_PICS, { items: [[0,294,172,-25.79,-40.97],[296,181,134,-15.32,-32.01],[479,224,134,-22.0,-32.62],[705,190,177,-14.41,-43.54],[897,195,143,-17.45,-35.05],[1094,187,148,-16.54,-33.68],[1283,107,123,-10.54,-26.86],[1394,222,158,-18.81,-36.26],[1618,132,109,-11.68,-25.49],[1752,197,148,-15.78,-30.65],[1951,237,158,-19.42,-33.08],[2190,229,134,-15.48,-30.19],[2421,159,158,-11.99,-38.54],[2582,183,134,-11.53,-30.19],[2767,86,109,-8.19,-22.3]], tree: [0, 1, 2, 7, 8, 9, 10, 11, 13], pine: [3, 4, 5, 6, 12, 14] });
+if (typeof ROCK_PICS !== 'undefined') ROCK_PICS.items = [[0,253,90,-14.07,-20.97],[255,212,81,-14.07,-17.03],[469,199,79,-15.48,-18.16],[670,164,66,-10.41,-11.96],[836,125,64,-6.9,-10.56],[963,127,62,-11.68,-9.01]];
 // A map's own fields (MAPS `fields`: { ore, gems: picture names in pics/, N, NG }; Copper Bluffs: cut from its map picture by
 // tools/pics/map-fields.py, in models.js FIELD_PICS' tiles), loaded when first wanted. (Here, not in models.js: the sprite
 // bake hashes that file.)
