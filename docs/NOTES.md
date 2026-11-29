@@ -2917,6 +2917,11 @@ hand-over (`air`) 20-28 ms, list ~12, trees 8-14, structures 6-11.
   guest, the server) is made with `pvp`; server.js clears `G.weather` from a continued co-op save. No weather online means no
   lightning strikes (`lightningStrikes`) online either. Winter maps keep their snowy ground. Headless: 0 of 80 online worlds
   with weather (Crossroads Village, Lakeside, Snowbound, Frostlight, seeds 1-20), 32 of 80 skirmishes.
+- **No storms online either (2026-11-29):** the passing storms (world.js `stormLevel`, lookstorm.js) come on every map, not
+  only rainy ones, so the 2026-11-28 change left them online. In a PvP battle on Twin Lakes (no rain of its own) a storm's dark
+  sky made the other side's army almost impossible to see. `newWorld` now sets `G.clearSky` with `pvp` (saved; server.js sets
+  it on a continued save) and `stormLevel` is 0 while it is set: no dark sky, heavy rain or storm bolts online. Headless:
+  storm level 0 over 3000 s online on Twin Lakes, up to 1 in a skirmish.
 
 - Owner: "im not saying every map gets rain. only the maps i say do, however if they do get rain i want them to always get the building
   run off and puddles, however there are maps with water on the map like river and lakes that dont have movement".
