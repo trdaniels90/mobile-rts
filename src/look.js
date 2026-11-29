@@ -558,7 +558,7 @@ function cliffHeight(cells) {
     let t = tops.get(c);
     if (t === undefined) {
       t = CLIFF_TOP;   // (a rim cell up on the top itself: only a lip, so the top stays level)
-      for (const m of mesas) if (Math.hypot(c % MAP + 0.5 - m.x, ((c / MAP) | 0) + 0.5 - m.y) < m.r + 1.5) t = (HG_MAX * (m.h || 1) - G.hgt[c]) * HILL_DRAW + 2;
+      for (const m of mesas) if (mesaDist(m, c % MAP + 0.5, ((c / MAP) | 0) + 0.5) < m.r + 1.5) t = (HG_MAX * (m.h || 1) - G.hgt[c]) * HILL_DRAW + 2;
       tops.set(c, t);
     }
     return t;
@@ -614,7 +614,7 @@ function cliffPts(L, c, K = 1) {
     gcol = new Uint8ClampedArray(CELL * CELL * K * K * 4); L.gp.pixels(gcol, cx * CELL, cy * CELL, CELL, CELL, K);
   }
   let tAbs = 0;   // the mesa's top (drawn units)
-  if (ms) for (const m of ms) if (Math.hypot(cx + 0.5 - m.x, cy + 0.5 - m.y) < m.r + 1.5) tAbs = HG_MAX * (m.h || 1) * HILL_DRAW;
+  if (ms) for (const m of ms) if (mesaDist(m, cx + 0.5, cy + 0.5) < m.r + 1.5) tAbs = HG_MAX * (m.h || 1) * HILL_DRAW;
   return { pts, top, gcol, h0: h0 * HILL_DRAW, tAbs, sm, N, B };
 }
 // Its shadow falls away from the sun: CLIFF_SL x its height along (CLIFF_SDX, CLIFF_SDY) on the ground (world px), drawn
@@ -1445,7 +1445,7 @@ function poolLampsFor() {
     return !villageLamps.some((p) => Math.hypot(p.x - x, p.y - y) < CELL * 3);
   };
   const colour = () => { const v = r(); return v < 0.7 ? 'warm' : v < 0.88 ? 'cool' : 'red'; };
-  for (const line of G.road || []) {
+  for (const line of MAPS[validMap(G.mapId)].roadLamps === false ? [] : G.road || []) {   // (`roadLamps: false`: none along its tracks)
     let run = r() * POOL_GAP, side = r() < 0.5 ? 1 : -1;
     for (let i = 1; i < line.length; i++) {
       const a = line[i - 1], b = line[i], d = Math.hypot(b.x - a.x, b.y - a.y);

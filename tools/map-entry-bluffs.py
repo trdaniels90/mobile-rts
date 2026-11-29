@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Write Copper Bluffs' MAPS entry into src/maps.js from tools/map-from-picture.py's output (replacing it if there).
+    python3 tools/map-from-picture.py <repo> > out.json && python3 tools/map-entry-bluffs.py <repo> out.json"""
+import json, sys
+repo, out = sys.argv[1], json.load(open(sys.argv[2]))
+J = lambda v: json.dumps(v, separators=(',', ':'))
+ramps = out['ramps']
+mesas = ',\n      '.join("{ mask: '%s', top: 0, r: 1.6, h: 1, ramps: %s }" % (k, J([[round(v, 3) for v in r] for r in ramps[k]])) for k in 'abc')
+entry = f"""  bluffs: {{
+    name: 'Copper Bluffs',
+    img: 'maps/bluffs.png',
+    blurb: 'A river winds through green country under copper-red bluffs, crossed by one steel bridge. Each side has an ore field up on a plateau, reached by its own ramp, and a field of gems. The north holds the shelf over the river.',
+    info: '120 × 120 cells · 2 start positions',
+    teamSize: 1,
+    size: 120,
+    // Traced from the owner's ChatGPT picture (maps/designs/bluffs.png, 2026-11-29; branch claude/ra2-models) by
+    // python3 tools/map-from-picture.py <repo> > out.json && python3 tools/map-entry-bluffs.py <repo> out.json
+    // The picture fills the middle of the map's diamond; past its edges the edge band is mirrored (no ore, gems or pads).
+    flat: true,          // no rolling hills: level low ground, as in the picture (world.js makeHeights)
+    outcrops: false,     // its rock piles and woods are traced; none added (world.js addOutcrops)
+    roadLamps: false,    // no street lamps along its tracks (look.js poolLampsFor), as in the picture
+    // Concrete pads [x, y, w, h] (art.js groundPixels): a start position on each end one, one by the bridge.
+    pads: {J(out['pads'])},
+    // Its tracks (cells), with wheel ruts (G.road); the last runs up on the shelf.
+    roads: {J(out['roads'])},
+    // Plateaus traced from the picture (maps.js mesaField): a, the north-west ore plateau, ramp east toward the north
+    // base; b, the south-east ore plateau, ramp west toward the south base; c, the shelf over the river, open (a slope) to the west.
+    mesas: [
+      {mesas},
+    ],
+    gems: {J(out['gems'])},
+    spawns: {J(out['spawns'])},
+    high: [
+{chr(10).join("      '" + r + "'," for r in out['high'])}
+    ],
+    rows: [
+{chr(10).join("      '" + r + "'," for r in out['rows'])}
+    ],
+  }},
+"""
+p = repo + '/src/maps.js'; s = open(p).read()
+if '  bluffs: {' in s:
+    a = s.index('  bluffs: {'); b = s.index('\n  },\n', a) + 5; s = s[:a] + s[b:]
+anchor = '};\n// Plateaus of any shape'
+s = s.replace(anchor, entry + anchor, 1)
+open(p, 'w').write(s)

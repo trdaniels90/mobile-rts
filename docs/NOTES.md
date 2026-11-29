@@ -3921,3 +3921,52 @@ left out (a real brand), which leaves 19 pictures.
   - There are 14 towers for big plots, half the time.
   - The church picks one of the two churches.
   - Washing lines are not drawn by painted buildings.
+
+## Copper Bluffs: a map traced from the owner's picture (branch claude/ra2-models, 2026-11-29, not released, both modes)
+
+The owner sent a ChatGPT map picture (RA2 style) and asked: "can you now make this map? Get it to a 1 to 1 detail".
+
+- **The picture:** `maps/designs/bluffs.png` (1536 x 1024). It shows a river with one steel bridge, two ore plateaus ringed by
+  orange cliffs, a shelf over the river with gems on it, a gem field in the south-west, three concrete pads, dirt tracks,
+  woods and rock piles.
+- **Scale:** 30 picture px for one cell's diamond across, judged from the pads and the trees. The map is 120 x 120 cells.
+  Its diamond holds the whole picture, centred. Past the picture's edges, cells take its edge band, mirrored as a triangle
+  wave (300 px at the sides, 150 at the top and bottom). Ore, gems, pads and cliff faces are not copied there. The river runs
+  on to the left and right corners.
+- **The tracer** (`tools/map-from-picture.py <repo> [--debug out.png]`, then `tools/map-entry-bluffs.py <repo> out.json` writes
+  the MAPS entry):
+  - Water, woods, rock piles (`r`) and dirt are read from the picture's colours, about 13 samples per cell.
+  - Dirt patches under 12 cells are dropped (they were sunlit grass).
+  - Ore is read on the plateaus. Fields under 10 cells are dropped.
+  - Everything else comes from its SPEC: the plateaus' outlines as seen, the ramps, the pads, the gems, the bridge's ends,
+    the start positions and the tracks (picture px).
+  - `--debug` draws the layout at the picture's view under the picture, plus `-whole.png`, the whole map's diamond.
+- **Plateaus of any shape** (maps.js `mesaField`, `mesaDist`):
+  - Each mesa with `mask` has its top where the map's `high` rows hold that letter. A cell is on the top where its ground
+    point, 50 px up the screen, lies inside the outline as seen (the face covers the low cells behind it). Its contents are
+    read 57 px up, as a top at h 1 is drawn 57 picture px high.
+  - The tracer puts a rim of cliff (`#`) 1.6 cells wide round each top. It leaves out the ramps, and the shelf's open west
+    side (a slope).
+  - `mesaField`: how far each cell lies outside the top. `mesaDist` gives the distance every mesa rule used (top `0`, rim `r`
+    1.6), so look.js crags (topOf, tAbs) and art.js `flush` work unchanged. mesaTops passes the field (`f`) to the ground
+    workers.
+  - Heights (world.js makeHeights): the traced mesas come after the shores, so their cliffs can stand over the river. Each
+    `ramps` entry [x, y, dx, dy, half width, length] slopes down from the edge.
+  - A: the north-west ore plateau, ramp east toward the north base. B: the south-east one, ramp west where the picture's
+    track climbs. C: the shelf, open to the west over 52 cells.
+  - The editor does not copy traced mesas (it only has round ones).
+- **New map keys:**
+  - `flat`: no rolling hills.
+  - `outcrops: false`: no rock piles or groves added.
+  - `roadLamps: false`: no street lamps along the tracks.
+  - `roads`: tracks in cells. world.js genLayoutMap makes G.road from them (wheel ruts).
+  - `pads`: concrete pads [x, y, w, h] (art.js `paintPads` in groundPixels, a 9th argument; groundKey includes them only on
+    maps that have them, so the other maps' baked ground stays valid). Slabs of half a cell, each its own grey, with joints,
+    cracks, stains, moss and a dusty rim. A start position on a pad keeps grass under it, not cleared dirt.
+  - Layout `r`: a rock pile (terrain 3, not a cliff).
+- **WebGL:** gl.js `detail()` now leaves near-colourless grey (saturation under 0.025 to 0.05) as painted. Before, the pads
+  came out as the owner's dirt texture.
+- **Bakes:** the crag code changed (`mesaDist`), so every map's crags were rebaked, and the ground and HD sheets for the new
+  map. Until a map's crags are baked they are made in play very slowly (59 of 1211 after 70 s in headless).
+- **Picking it:** 1 v 1 (`teamSize` 1). The north base has the north-west plateau's ore and the shelf's gems; the south base
+  has the south-east plateau's ore and the south-west gems. The starts are on the end pads, (34, 34) and (79, 82).

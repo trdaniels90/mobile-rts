@@ -86,6 +86,9 @@ vec3 detail(vec3 c, vec2 w) {
   float sn = max(smoothstep(0.5, 0.7, lum) * (1.0 - smoothstep(0.07, 0.16, sat)), uDetSnow * smoothstep(0.35, 0.55, lum));
   float gr = smoothstep(-0.03, 0.03, c.g - c.r) * (1.0 - sn), sa = smoothstep(0.42, 0.58, lum) * (1.0 - sn) * (1.0 - gr);
   float di = max(0.0, 1.0 - sn - gr - sa);
+  // (concrete: a grey with next to no colour, Copper Bluffs' pads, is left as painted, not taken for earth or grass)
+  float co = (1.0 - smoothstep(0.025, 0.05, sat)) * (1.0 - sn);
+  gr *= 1.0 - co; sa *= 1.0 - co; di *= 1.0 - co;
   // (not water: its blue, deep in the painted colour, read as grass and the pond came out as a meadow)
   float wet = smoothstep(0.0, 0.06, c.b - max(c.r, c.g) * 0.8);
   gr *= 1.0 - wet; sa *= 1.0 - wet; di *= 1.0 - wet; sn *= 1.0 - wet;

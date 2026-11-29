@@ -276,7 +276,8 @@ const GRASS_TILE_N = 128;
 // The whole-map preparation (noise, cliff cells) is done once, at the first call.
 // theme: 'snow' paints winter: snow for grass, slush for dirt, icy shores, cold water, snowy ridges.
 // mesas: a map's mesas as mesaTops gives them (Lakeside): no rock, scree or ridge shadow is painted on their level top.
-function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas) {
+// pads: a map's concrete pads [x, y, w, h] in cells (MAPS `pads`, Copper Bluffs): weathered slabs with a dusty rim.
+function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, pads) {
   const snow = theme === 'snow', marsh = theme === 'marsh';
   // A 256-colour era look: a handful of tones per surface, picked with dithered noise.
   // Winter: snow in cold blue shades, the tracks trodden to grey slush, frosted stony shores, dark icy water.
@@ -368,6 +369,43 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas) {
   // Paints world pixels (X0, Y0, w x h) into d, RGBA w x h. K (HD ground): K x K pixels per world pixel, d (w K) x (h K);
   // everything smooth is sampled at each small pixel's middle (x, y: world, fractional) and the grain (speck, the grass
   // blades, crests) is worked out on the fine grid (xi, yi), so the ground gets finer detail, not bigger blocks. K 1: as before.
+  // Concrete pads: slabs of about half a cell, each its own tone of grey, with dark joints, cracks, stains and moss, and a
+  // rim of trodden dust round the edge (the owner's map picture). Painted over the ground.
+  function paintPads(d, X0, Y0, w, h, K) {
+    const hs = (a, b, k) => { let v = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(k + 77, 1442695041); v = Math.imul(v ^ (v >>> 13), 1274126177); return ((v ^ (v >>> 16)) >>> 0) / 4294967296; };
+    const W = w * K;
+    for (const [px0, py0, pw, ph] of pads) {
+      const ax = px0 * CELL, ay = py0 * CELL, bx = (px0 + pw) * CELL, by = (py0 + ph) * CELL, RIM = 5;
+      if (bx + RIM < X0 || ax - RIM > X0 + w || by + RIM < Y0 || ay - RIM > Y0 + h) continue;
+      for (let yi = Math.max(Y0 * K, Math.floor((ay - RIM) * K)); yi < Math.min((Y0 + h) * K, Math.ceil((by + RIM) * K)); yi++) {
+        const y = (yi + 0.5) / K;
+        for (let xi = Math.max(X0 * K, Math.floor((ax - RIM) * K)); xi < Math.min((X0 + w) * K, Math.ceil((bx + RIM) * K)); xi++) {
+          const x = (xi + 0.5) / K, q = ((yi - Y0 * K) * W + xi - X0 * K) * 4;
+          const out = Math.max(ax - x, x - bx, ay - y, y - by);   // > 0 outside the slab
+          const wob = (hs(Math.floor(x / 3), Math.floor(y / 3), 5) - 0.5) * 3;
+          if (out > 0) {   // the dusty rim, fading out
+            const k = Math.max(0, 1 - (out + wob) / RIM) * 0.75;
+            if (k > 0) { d[q] += (172 - d[q]) * k; d[q + 1] += (146 - d[q + 1]) * k; d[q + 2] += (96 - d[q + 2]) * k; }
+            continue;
+          }
+          const S = 12, sx = Math.floor((x - ax) / S), row = Math.floor((y - ay) / S), off = row & 1 ? S / 2 : 0;
+          const sx2 = Math.floor((x - ax + off) / S), u = (x - ax + off) - sx2 * S, v = (y - ay) - row * S;
+          const tone = 92 + hs(sx2, row, 1) * 34 + (hs(xi, yi, 2) - 0.5) * 14;   // each slab its own grey, grain over it
+          let r = tone, g = tone * 0.99, b = tone * 0.96;
+          const joint = Math.min(u, S - u, v, S - v);
+          if (joint < 0.9) { r *= 0.55; g *= 0.55; b *= 0.55; }
+          else if (joint < 1.6) { r *= 1.1; g *= 1.1; b *= 1.1; }   // a lit edge
+          const cr = Math.abs(((x - ax) * 0.7 + (y - ay) * 0.4 + hs(sx, row, 3) * 40) % 23 - 11.5 + (hs(Math.floor(x), Math.floor(y), 4) - 0.5) * 2);
+          if (cr < 0.5 && hs(sx2, row, 6) > 0.55) { r *= 0.6; g *= 0.6; b *= 0.6; }   // cracks on some slabs
+          const st = hs(Math.floor(x / 7), Math.floor(y / 7), 8);
+          if (st > 0.86) { r *= 0.8; g *= 0.84; b *= 0.72; }   // stains
+          if (joint < 2 && hs(xi >> 1, yi >> 1, 9) > 0.8) { r = r * 0.6 + 70 * 0.4; g = g * 0.6 + 96 * 0.4; b = b * 0.6 + 40 * 0.4; }   // moss in the joints
+          if (out > -2 - wob) { const k = 0.4; r += (150 - r) * k; g += (128 - g) * k; b += (88 - b) * k; }   // dust on the edge
+          d[q] = r; d[q + 1] = g; d[q + 2] = b;
+        }
+      }
+    }
+  }
   function pixels(d, X0, Y0, w, h, K = 1) {
     if (!P) prepare();
     const { dirt, water, ford, nearFlag, N1, N2, N3, tile } = P, TM = GRASS_TILE_N - 1;
@@ -480,7 +518,9 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas) {
         d[p] = col[0]; d[p + 1] = col[1]; d[p + 2] = col[2]; d[p + 3] = 255;
       }
     }
-    const flush = mesas && mesas.length && hgt ? (x, y) => mesas.some((m) => Math.hypot(x / CELL - m.x, y / CELL - m.y) < m.r + 1 && bil(hgt, x / CELL - 0.5, y / CELL - 0.5) >= m.T - 1.5) : null;
+    if (pads && pads.length) paintPads(d, X0, Y0, w, h, K);
+    // (a traced mesa, f: how far outside its top each cell is, maps.js mesaField)
+    const flush = mesas && mesas.length && hgt ? (x, y) => mesas.some((m) => (m.f ? m.top + bil(m.f, x / CELL - 0.5, y / CELL - 0.5) : Math.hypot(x / CELL - m.x, y / CELL - m.y)) < m.r + 1 && bil(hgt, x / CELL - 0.5, y / CELL - 0.5) >= m.T - 1.5) : null;
     if (P.cliff) paintCliffs(d, P.cliff, seed, snow, X0, Y0, w, h, flush, K);
     if (roads && roads.length) paintRuts(d, roads, X0, Y0, w, h, K);
   }
@@ -607,7 +647,7 @@ function groundKey(g) {
   let h = 0x811c9dc5 | 0;
   const num = (v) => { h = Math.imul(h ^ (v | 0), 16777619); };
   const str = (t) => { for (let i = 0; i < t.length; i++) num(t.charCodeAt(i)); };
-  str(JSON.stringify(['live-trees', validMap(g.mapId), MAP, CELL, GROUND_TILE, GROUND_SHEET, groundSeed(g), mapTheme(g.mapId), MAPS[validMap(g.mapId)].bridge || '', g.bridges || []]));
+  str(JSON.stringify(['live-trees', validMap(g.mapId), MAP, CELL, GROUND_TILE, GROUND_SHEET, groundSeed(g), mapTheme(g.mapId), MAPS[validMap(g.mapId)].bridge || '', g.bridges || []].concat(mapPads(g.mapId) ? [mapPads(g.mapId)] : [])));   // (pads: only maps with them)
   for (const a of [g.terr, g.road, g.cliff, g.ford]) { num(a ? a.length : -1); if (a) for (let i = 0; i < a.length; i++) num(a[i]); }
   if (g.hgt) for (let i = 0; i < g.hgt.length; i++) num(Math.round(g.hgt[i] * 16));   // (the hills: look test)
   if (g.hgt && typeof HILL_SHADE !== 'undefined' && HILL_SHADE !== 1) num(Math.round(HILL_SHADE * 100));   // (their shading's strength)
@@ -620,9 +660,11 @@ function groundKey(g) {
 // bridges are prepared once, at the first paint. args: groundPixels' arguments (for the workers).
 // bridgeKind: 'concrete', or timber when not given (`bridge` in MAPS).
 // A map's mesas for groundPixels: where each is and its top's height (G.hgt units).
-function mesaTops(id) { return (MAPS[validMap(id)].mesas || []).map((m) => ({ x: m.x, y: m.y, r: m.r, T: HG_MAX * (m.h || 1) })); }
-function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeKind, hgt, mesas) {
-  const snow = theme === 'snow', px = groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas);
+// (A traced mesa also carries its field, f, and top: maps.js mesaField.) mapPads: its concrete pads.
+function mesaTops(id) { return (MAPS[validMap(id)].mesas || []).map((m) => (m.mask ? { x: 0, y: 0, r: m.r, top: m.top || 0, f: mesaField(m), T: HG_MAX * (m.h || 1) } : { x: m.x, y: m.y, r: m.r, T: HG_MAX * (m.h || 1) })); }
+const mapPads = (id) => MAPS[validMap(id)].pads || null;
+function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeKind, hgt, mesas, pads) {
+  const snow = theme === 'snow', px = groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, pads);
   let P = null, P_rocks = [];   // scenery stamps and bridge pictures; the rock piles standing in the list
   function prepare() {
     buildScenery();
@@ -722,7 +764,7 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
     g.putImageData(img, ox * K, oy * K);
     decorate(g, X0, Y0, w, h, ox, oy, K);
   }
-  return { paint, decorate, rocks: () => { if (!P) prepare(); return P_rocks; }, trees: () => { if (!P) prepare(); return P.trees; }, stamps: () => { if (!P) prepare(); return P.stamps; }, args: [terr, seed, roads, cliffs, fords, theme, hgt, mesas] };
+  return { paint, decorate, rocks: () => { if (!P) prepare(); return P_rocks; }, trees: () => { if (!P) prepare(); return P.trees; }, stamps: () => { if (!P) prepare(); return P.stamps; }, args: [terr, seed, roads, cliffs, fords, theme, hgt, mesas, pads] };
 }
 // Wheel ruts along the roads, worked out pixel by pixel (not stroked on the canvas, whose smoothing differs with
 // where a picture's edge falls) so they run on unbroken across the ground's tiles. Each rut darkens or lightens a
@@ -2225,7 +2267,7 @@ function newGround(g, legacy) {
   g.tctx = GROUND_LAYER; g.dctx = DECAL_LAYER;
   const id = validMap(g.mapId), man = GroundSheets.manifest, bm = GroundSheets.ok() && man && man.maps && man.maps[id];
   const baked = GK === 1 && bm && bm.key === groundKey(g) ? { dir: 'grounds/' + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : ''), patched: !!man.patched, dressed: !!bm.dressed } : null;
-  const painter = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId));
+  const painter = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId), mapPads(g.mapId));
   g.ground = makeGround(painter, legacy, baked);
   g.ground.baked = !!baked; g.ground.painter = painter;
   // The trees, drawn live over the ground (treesInView, drawTree); an old save's ground pictures have them painted in.
@@ -3357,7 +3399,7 @@ function spanRuin(s) {
   const g = c.getContext('2d');
   const terr = G.terr.slice();
   for (const k of s.cells) terr[k] = 4;
-  const painter = (bridges) => groundPainter(terr, groundSeed(G), G.road, bridges, G.cliff, G.ford, mapTheme(G.mapId), m.bridge, G.hgt, mesaTops(G.mapId));
+  const painter = (bridges) => groundPainter(terr, groundSeed(G), G.road, bridges, G.cliff, G.ford, mapTheme(G.mapId), m.bridge, G.hgt, mesaTops(G.mapId), mapPads(G.mapId));
   g.save();
   g.beginPath();
   for (const k of s.cells) g.rect(cellX(k) * CELL - X0 - M, cellY(k) * CELL - Y0 - M, CELL + 2 * M, CELL + 2 * M);

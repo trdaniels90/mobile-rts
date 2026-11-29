@@ -205,12 +205,13 @@ function makeHeights(mapId) {
   const mesas = MAPS[validMap(mapId)].mesas || [];
   for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) {
     const c = y * MAP + x;
-    let v = raw(x + 0.5, y + 0.5);
+    let v = MAPS[validMap(mapId)].flat ? 0 : raw(x + 0.5, y + 0.5);   // (`flat`: level low ground, Copper Bluffs)
     if (pl) {
       v *= pl.low;
       for (const p of sp) { const d = Math.hypot(x - p.cx, y - p.cy); v = Math.max(v, HG_MAX * (1 - S(Math.max(0, Math.min(1, (d - pl.r) / pl.ease))))); }
     } else for (const [fx, fy, fh] of flat) { const d = Math.hypot(x + 0.5 - fx, y + 0.5 - fy); if (d < BASE_FLAT + BASE_EASE) { const k = S(Math.max(0, Math.min(1, (d - BASE_FLAT) / BASE_EASE))); v = fh + (v - fh) * k; } }
     for (const m of mesas) {   // a map's `mesas`: high ground ringed by cliff, with a ramp (Lakeside)
+      if (m.mask) continue;   // (traced ones below, after the shores)
       const dx = x + 0.5 - m.x, dy = y + 0.5 - m.y, d = Math.hypot(dx, dy);
       const T = HG_MAX * (m.h || 1);   // the top's height
       v *= S(Math.max(0, Math.min(1, (d - m.r) / 6)));   // the low ground round its foot level, so its walls are as tall all round
@@ -220,6 +221,18 @@ function makeHeights(mapId) {
         * (1 - S(Math.max(0, Math.min(1, (across - m.rampW) / 2)))));
     }
     v *= S(Math.min(1, (wd[c] === 255 ? 6 : wd[c]) / 5));   // down to the water's edge
+    // Plateaus of any shape (`mask`, maps.js mesaField; Copper Bluffs): flat at the top's height on it, down under the rim
+    // (its rock, out to r cells), and each ramp sloping from the edge over its length. After the shores: their cliffs can
+    // stand right over a river.
+    for (const m of mesas) {
+      if (!m.mask) continue;
+      const T = HG_MAX * (m.h || 1), d = mesaField(m)[c];
+      v = Math.max(v, T * (1 - S(Math.max(0, Math.min(1, d / m.r)))));
+      for (const [rx, ry, dx, dy, w, len] of m.ramps || []) {
+        const ux = x + 0.5 - rx, uy = y + 0.5 - ry, along = ux * dx + uy * dy, across = Math.abs(-ux * dy + uy * dx);
+        if (along > -1) v = Math.max(v, T * (1 - S(Math.max(0, Math.min(1, along / len)))) * (1 - S(Math.max(0, Math.min(1, (across - w) / 2)))));
+      }
+    }
     h[c] = G.terr[c] >= 4 ? 0 : v;
   }
   return h;
@@ -287,7 +300,7 @@ function fillCraters(cx, cy, w, h) {
 // never close a gap or cut a place off, so every route on the map stays open. ?outcrops=0 (or OUTCROPS = false) for none.
 const OUT_RING = 1, OUT_BASE = 11, OUT_SLOPE = 14, OUTCROPS = typeof location === 'undefined' || !/[?&]outcrops=0\b/.test(location.search);
 function addOutcrops() {
-  if (!OUTCROPS || !G.mapId) return;
+  if (!OUTCROPS || !G.mapId || (MAPS[G.mapId] && MAPS[G.mapId].outcrops === false)) return;
   let h = 7; for (let i = 0; i < G.mapId.length; i++) h = Math.imul(h ^ G.mapId.charCodeAt(i), 16777619);
   const r = rng((h >>> 0) ^ 0x6a09e667), T = G.terr, B = G.block;
   const near = new Uint8Array(NCELLS);   // cells too near something to take a cluster
@@ -549,7 +562,7 @@ function genMap(seed) {
 function genLayoutMap(m) {
   G.cliff = new Uint8Array(NCELLS);   // rock painted as cliff ridges (art.js paintCliffs), not loose boulders
   G.ford = new Uint8Array(NCELLS);    // shallow water units can cross: walkable like a bridge, painted as a creek bed
-  const T = G.terr, code = { '.': 0, ',': 1, 'T': 2, '#': 3, '~': 4, '=': 5, 'f': 5, 'o': 0 }, oreAt = [];
+  const T = G.terr, code = { '.': 0, ',': 1, 'T': 2, '#': 3, 'r': 3, '~': 4, '=': 5, 'f': 5, 'o': 0 }, oreAt = [];
   m.rows.forEach((row, y) => {
     let x = 0;
     for (const [, n, ch] of row.matchAll(/(\d*)(\D)/g)) for (let k = +(n || 1); k-- > 0; x++) {
@@ -590,7 +603,7 @@ function genLayoutMap(m) {
   }
   // Ground cleared for each start position's Construction Yard.
   for (const s of G.spawns) for (let y = s.cy - 3; y <= s.cy + 3; y++) for (let x = s.cx - 3; x <= s.cx + 3; x++) {
-    if (inMap(x, y) && Math.hypot(x - s.cx, y - s.cy) < 3.2 && T[idx(x, y)] <= 3) T[idx(x, y)] = 1;
+    if (inMap(x, y) && Math.hypot(x - s.cx, y - s.cy) < 3.2 && T[idx(x, y)] <= 3) T[idx(x, y)] = (m.pads || []).some(([a, b, w, h]) => x >= a && y >= b && x < a + w && y < b + h) ? 0 : 1;   // (on a concrete pad: its own ground)
   }
   for (let i = 0; i < NCELLS; i++) G.block[i] = T[i] >= 2 && T[i] <= 4 ? 1 : 0;
   // Ore: each patch of touching ore cells is a field, richest at its middle.
@@ -630,6 +643,15 @@ function genLayoutMap(m) {
   }
   // Bridges: each run of bridge cells is drawn as one timber bridge along its long side.
   G.road = []; G.bridges = [];
+  // A map's tracks (MAPS `roads`, cells; Copper Bluffs): wheel ruts along each (art.js paintRuts), points every quarter cell.
+  for (const t of m.roads || []) {
+    const line = [];
+    for (let i = 0; i < t.length - 1; i++) {
+      const [ax, ay] = t[i], [bx, by] = t[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) * 4));
+      for (let k = 0; k < n + (i === t.length - 2 ? 1 : 0); k++) line.push({ x: (ax + (bx - ax) * k / n) * CELL, y: (ay + (by - ay) * k / n) * CELL });
+    }
+    G.road.push(line);
+  }
   const seenB = new Uint8Array(NCELLS);
   for (let c0 = 0; c0 < NCELLS; c0++) {
     if (T[c0] !== 5 || G.ford[c0] || seenB[c0]) continue;
