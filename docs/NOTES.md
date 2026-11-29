@@ -3913,3 +3913,11 @@ left out (a real brand), which leaves 19 pictures.
   - Not used for: the fountain, winter maps, or while held (fortSprite is skipped on a painted building, and the flag
     still shows).
   - The voxel house still provides hit boxes, garrison positions and the falling pieces.
+- **Third sheet** (2026-11-29): 21 more pictures (5 + 5 + 6 + 5 in rows; the third row cut into six columns) appended
+  to the strip, indices 19-39.
+  - Picks are now by plot size: `CIV_PICS.small` (2-cell plots: mostly the two homes, plus flats, the office, the
+    second gas station, the diner, stores, the water tower and the substation) and `CIV_PICS.big` (market, hospital,
+    bank, courthouse, factory, radio mast, stadiums, cooling towers).
+  - There are 14 towers for big plots, half the time.
+  - The church picks one of the two churches.
+  - Washing lines are not drawn by painted buildings.

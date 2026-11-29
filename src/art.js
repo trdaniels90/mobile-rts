@@ -2957,7 +2957,7 @@ function fountainWater(g, h) {
 // Village props (world.js villageProps): a lamp's light is drawn over it.
 let lampGlowPic = null;
 function drawProp(g, p) {
-  if (p.k === 'laundry') { drawLaundry(g, p); return; }
+  if (p.k === 'laundry') { if (!(typeof civPicImg !== 'undefined' && civPicImg && !snowy())) drawLaundry(g, p); return; }   // (none by the painted buildings: models.js civSprite)
   if (p.k === 'boat' || p.k === 'nets') {   // (Heron Fen's fishing village; models here, so the baked sprites' hash of models.js stays)
     const s = sprite('P' + p.k + (p.v | 0) + (p.up ? 'u' : 'd'), () => fishPropModel(p.k, p.v | 0, p.up), 0, 0);
     blit(g, s, p.x, p.y + (p.k === 'boat' && p.up ? Math.round(Math.sin(G.t * 1.3 + p.x * 0.07) * 0.6) : 0));   // the boats bob a little
