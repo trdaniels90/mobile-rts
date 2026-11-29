@@ -6294,11 +6294,12 @@ function spawnUnit(team, type, from) {
   } else {
     let c = p.exitCell;
     if (c === undefined || !freeCell(c)) c = nearestFreeCell(idx(p.cx + Math.floor(p.w / 2), p.cy + p.h), 6);
+    clearExit(p);   // idle units parked in the doorway step aside, so the new one is not boxed in
     const pos = cellCenter(c);
     u = addUnit(type, team, pos.x + (Math.random() - 0.5) * 6, pos.y + (Math.random() - 0.5) * 4);
     u.face = u.tface = Math.PI / 2;
     if (p.type === 'factory' && from) {   // rolls out of the open door (art.js drawUnit)
-      u.outT = G.t; u.outX = p.cx * CELL + 36; u.outY = p.cy * CELL + 40;
+      u.outT = G.t; u.outX = p.cx * CELL + p.w * CELL / 2; u.outY = (p.cy + p.h) * CELL - 14;   // (from just inside the garage, in front of the middle)
     }
   }
   if (d.harvester) return u;
@@ -6312,6 +6313,20 @@ function spawnUnit(team, type, from) {
   return u;
 }
 
+// Idle ground units standing on a building's exit or right beside it are sent a few cells further out (owner, 2026-11-29:
+// "prevent newly produced units from getting stuck at building exits"). Only units with nothing to do: not moving, no
+// target, not harvesting, not in a garrison; any side's (an ally's tank parked in the door blocks it as much).
+function clearExit(p) {
+  if (p.exitCell === undefined) return;
+  const ex = (cellX(p.exitCell) + 0.5) * CELL, ey = (cellY(p.exitCell) + 0.5) * CELL;
+  for (const u of G.entities) {
+    if (!u.alive || u.kind !== 'unit' || u.cls === 'air' || u.moving || u.target || u.dest || u.def.harvester || u.inHouse || Math.hypot(u.x - ex, u.y - ey) > CELL * 1.3) continue;
+    const a = Math.atan2(u.y - ey, u.x - ex) || Math.PI / 2, d = CELL * (2.2 + Math.random());
+    let c = cellOfPos(ex + Math.cos(a) * d, ey + Math.abs(Math.sin(a)) * d);
+    if (!freeCell(c) || G.resv[c]) c = nearestFreeCell(c, 4);
+    if (c !== undefined && c >= 0) goTo(u, (cellX(c) + 0.5) * CELL, (cellY(c) + 0.5) * CELL);
+  }
+}
 // A free spot near a rally point, so units sent there do not all stand on one cell.
 function rallySpot(r) {
   const a = Math.random() * Math.PI * 2, d = Math.random() * 1.8 * CELL;

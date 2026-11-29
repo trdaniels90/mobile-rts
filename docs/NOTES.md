@@ -3970,3 +3970,56 @@ The owner sent a ChatGPT map picture (RA2 style) and asked: "can you now make th
   map. Until a map's crags are baked they are made in play very slowly (59 of 1211 after 70 s in headless).
 - **Picking it:** 1 v 1 (`teamSize` 1). The north base has the north-west plateau's ore and the shelf's gems; the south base
   has the south-east plateau's ore and the south-west gems. The starts are on the end pads, (34, 34) and (79, 82).
+
+## The owner's Allied Barracks and War Factory; War Factory 3 x 3 (branch claude/ra2-models, 2026-11-29, not released, BOTH modes)
+
+The owner asked for their two pictures as the Allied Barracks (2 x 2) and War Factory (3 x 3). Asked for the size,
+they picked "3x3 for both sides, both modes".
+
+- **Gameplay** (data.js): the `factory` is now 3 x 3 (was 3 x 2), for both sides.
+  - Its exit cell follows: the middle column, one row in front.
+  - The roll-out starts at the new front (world.js spawnUnit `outX/outY` from `p.w`, `p.h`).
+  - The voxel factories still stand on the back two rows, with the front row a concrete apron.
+  - The game server must be redeployed with the release (sizes must match).
+  - Saves from before keep their 3 x 2 factories.
+- **Exits:** world.js `clearExit(p)` runs whenever a ground unit is made. Idle ground units (not moving, no target or
+  destination, not harvesters, not in a house) within 1.3 cells of the exit are sent 2-3 cells further out.
+- **The pictures** (models.js `PIC_STRUCTS` barracks / factory allies; `pics/*_allies.webp` and `_mask.webp`):
+  - The barracks came with a transparent background. The factory was cut from its dark, glowing background:
+    low-detail dark pixels flooded from the edges, plus the soft grey smoke above the stacks.
+  - Both are drawn from a slightly turned camera (left edge slope 0.35, right 0.5), so they are not stretched onto the
+    grid. They keep their own proportions, are scaled to the plot's width (the slab's left and right corners on the
+    plot's), and the slab's front corner sits at the plot's front.
+  - Footprints and collision are the game's cells as before; the picture is only drawn.
+  - With a picture, the voxel factory door, the flag (FLAG_SPOTS) and the lookfx living lights are not drawn.
+- **Checked:**
+  - The `allied2` scratch test: 4 soldiers and 4 tanks made from the new buildings all come out and spread, with no
+    errors.
+  - `tools/sim/teams.js river 1v1`: the computer builds 3 x 3 factories on both sides and plays normally.
+
+## Bigger painted buildings, smaller ore and gems (branch claude/ra2-models, 2026-11-29, not released, looks only)
+
+The owner: "Buildings need to be bigger and ore / gems need to be smaller."
+
+- **Buildings:** `PIC_GROW` (models.js, 1.3) draws every painted structure (`picSprite`) and civilian building
+  (`civSprite`) 1.3 times its plot's size. It grows about the plot's front corner, so the building stands where it did
+  and rises higher and wider. Plots, collision and exits are unchanged.
+- **Ore and gems:** the field pictures are re-cut at 8 x 8 cells (`FIELD_PICS` N 8, K 3; `tools/pics/cut-field.py
+  <pic> <out> 8 3`), so the crystals are half their first size. A cell draws tile (cx % 8, cy % 8).
+- **Civilian picks:** the pick now also mixes in the house's position (art.js drawHouse passes
+  `type@cx,cy` to `civSprite`). Neighbouring houses often share a type string and had come out as rows of the same
+  building. The water tower is out of the small pool.
+- **Gems, the owner's loose-gem picture** (2026-11-29): round red, blue, green and violet stones scattered on grass.
+  - Cut out against a 31 px median of the grass: a difference over 0.28 and not grass-coloured. Holes are filled,
+    blobs of 15-3000 px kept, and the edge softened.
+  - Cut into 6 x 6 cells (`FIELD_PICS.NG`) by `CLEAR=1 tools/pics/cut-field.py <pic> <out> 6 3`. CLEAR means the
+    picture has no ground of its own: every opaque blob is a gem, and a mined one simply goes.
+  - Our ground shows between the stones.
+- **Ore and gems from one picture** (2026-11-29): the owner's picture of a gem field and a gold field side by side on grass.
+  - Each field was cropped and cut out against a 31 px grass median. Blobs were kept by colour: gold (mostly yellow,
+    bright) for the ore; red, blue, violet or green and bright for the gems. That drops strays such as the other
+    field's pieces, soil specks and a bush.
+  - Both are cut 6 x 6 (`FIELD_PICS` N and NG both 6) with `CLEAR=1`.
+  - In CLEAR mode each crystal is drawn by one cell only: the cell under its lowest point (`owner`). Before, crystals
+    near a cell edge were in two neighbouring tiles. On a hill those cells sit at different heights, so the copies
+    doubled up into vertical streaks.

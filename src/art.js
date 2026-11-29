@@ -2867,7 +2867,7 @@ function drawStructure(g, b, t) {
     if (g.globalAlpha > 0.01) blit(g, redSprite(body), x, y, false);
     g.globalAlpha = 1;
   }
-  if (b.type === 'factory' && b.doorAt != null) {   // the door rolls up for a new unit (world.js spawnUnit)
+  if (b.type === 'factory' && b.doorAt != null && !(PIC_ON && picStruct(b.type, b.faction))) {   // (a painted factory's garage is open in the picture)   // the door rolls up for a new unit (world.js spawnUnit)
     const k = doorOpen(G.t - b.doorAt), step = Math.round(k * DOOR_STEPS);
     if (step > 0) blit(g, factoryDoorSprite(b.faction, step), x, y, false);
   }
@@ -2951,8 +2951,9 @@ function drawHouse(g, h) {
   drawVar = 0;
   const type = houseStructure(h.type), stage = dmgStage(h), s = structureSprite(type, 'allies');
   if (stage >= 2) pieceSet(type, 'allies', undefined, false, 2);   // (made ahead: drawFall; a house falls from stage 2)
-  const fort = h.n && !(s && s.pic) ? fortSprite(type, stage) : null;   // held: sandbags and wire (models.js fortifyModel; not on a painted building)
-  blit(g, fort || (stage ? damagedSprite(type, 'allies', stage) : s), h.cx * CELL, h.cy * CELL);
+  const cv = typeof civSprite === 'function' && PIC_ON ? civSprite(type + '@' + h.cx + ',' + h.cy, stage) : null;   // (a painted building: picked by its type and place, so neighbours differ)
+  const fort = h.n && !cv ? fortSprite(type, stage) : null;   // held: sandbags and wire (models.js fortifyModel; not on a painted building)
+  blit(g, cv || fort || (stage ? damagedSprite(type, 'allies', stage) : s), h.cx * CELL, h.cy * CELL);
   if (type.startsWith('hv:fountain') && stage < 2) fountainWater(g, h);
   // Held by a side: its flag on the roof, and for your own side's houses (and allies') a pip per soldier inside.
   if (h.n && G.teams[h.team]) {

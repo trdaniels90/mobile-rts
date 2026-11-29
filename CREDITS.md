@@ -122,3 +122,5 @@ The painted civilian buildings (`pics/civilian.webp`) are cut from two sheets th
 picture on the first sheet showed a real restaurant chain's logo and was left out.
 The map Copper Bluffs is traced (`tools/map-from-picture.py`) from a map picture the owner made with ChatGPT
 (2026-11-29, `maps/designs/bluffs.png`); the picture itself is not drawn in the game.
+The Allied Barracks and War Factory (`pics/barracks_allies.webp`, `pics/factory_allies.webp`) are the owner's own pictures
+(ChatGPT, 2026-11-29), cut from their backgrounds; the factory's painted smoke was removed.
