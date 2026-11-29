@@ -124,7 +124,7 @@
     // Phones and tablets (a touch screen) draw at most 2 pixels a CSS pixel: an iPhone's 3 is 2.25 x the pixels for an
     // edge hard to see at arm's length, and the phone ran hot (owner, 2026-11-20). Desktops keep up to 3.
     const touch = touchScr = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-    DPR = Math.min(window.devicePixelRatio || 1, (touch ? DPR_STEPS : PC_STEPS)[dprStep]);   // (autoRes below may lower it)
+    DPR = Math.min(window.devicePixelRatio || 1, (touch ? DPR_STEPS : PC_STEPS)[Math.max(dprStep, resFloor())]);   // (autoRes below may lower it)
     ZDPR = Math.min(window.devicePixelRatio || 1, (touch ? DPR_STEPS : PC_STEPS)[0]);   // (the zoom's steps: not moved by autoRes)
     const r = ui.sidebar.getBoundingClientRect(), top = Math.round(ui.topstrip.getBoundingClientRect().bottom);
     const portrait = window.innerHeight > window.innerWidth;
@@ -157,11 +157,21 @@
   // Computers too (owner, 2026-11-21: "it lags at full screen zooming out 3v3"; a 2560 x 1370 screen at 1.5x is 7.9 million
   // pixels a frame): PC_STEPS from the screen's own (at most 3) to 1.25 and 1, slow being frames over PC_SLOW_MS apart
   // (under about 40 a second: a computer is expected to run at 60 or more).
+  // Big screens on big maps (owner, 2026-11-29: "Lower the resolution on big maps for big screens", after their Pro Max
+  // was closed by iOS at the start of every 3 v AI on Lakeside, Berlin and Snowbound): a touch screen of BIG_SCREEN CSS
+  // pixels or more (a Plus or Pro Max, an iPad) in a battle on a map over BIG_MAP cells a side draws at most at the second
+  // step (1.5 pixels a CSS pixel): about 44% fewer pixels to fill each frame (heat) and smaller screen buffers.
+  const BIG_SCREEN = 400000, BIG_MAP = 160;
+  function resFloor() {
+    if (!touchScr || !G || G.editing || typeof MAP === 'undefined' || MAP <= BIG_MAP) return 0;
+    const sw = (screen && screen.width) || window.innerWidth, sh = (screen && screen.height) || window.innerHeight;
+    return sw * sh >= BIG_SCREEN ? 1 : 0;
+  }
   const DPR_STEPS = [2, 1.5, 1], PC_STEPS = [3, 1.25, 1], AUTO_WIN = 3000, SLOW_MS = 45, PC_SLOW_MS = 25, AUTO_SLOW = 0.25, AUTO_OK = 0.03, AUTO_UP = 20000;
   let touchScr = false, dprStep = 0, autoG = null, autoT0 = 0, autoN = 0, autoSlow = 0, autoGood = 0, autoUpAt = -1e9, upWait = AUTO_UP, autoPrev = 0;
   function autoRes(now, running) {
     const gap = now - autoPrev; autoPrev = now;
-    if (G !== autoG) { autoG = G; upWait = AUTO_UP; autoGood = 0; autoT0 = 0; if (dprStep) { dprStep = 0; layout(); } }
+    if (G !== autoG) { autoG = G; upWait = AUTO_UP; autoGood = 0; autoT0 = 0; const f = resFloor(); if (dprStep !== f) { dprStep = f; layout(); } }
     if (!running || document.hidden || gap > 1000) { autoT0 = 0; return; }
     if (!autoT0) { autoT0 = now; autoN = 0; autoSlow = 0; return; }
     autoN++; if (gap > (touchScr ? SLOW_MS : PC_SLOW_MS)) autoSlow++;
@@ -174,7 +184,7 @@
     if (slow > AUTO_SLOW && dprStep < steps.length - 1 && Math.min(native, steps[dprStep + 1]) < Math.min(native, steps[dprStep])) {
       if (now - autoUpAt < 30000) upWait = Math.min(300000, upWait * 2);
       autoGood = 0; set(dprStep + 1, 'down');
-    } else if (slow < AUTO_OK && dprStep > 0) {
+    } else if (slow < AUTO_OK && dprStep > resFloor()) {
       if ((autoGood += span) >= upWait) { autoGood = 0; autoUpAt = now; set(dprStep - 1, 'up'); }
     } else autoGood = 0;
   }
