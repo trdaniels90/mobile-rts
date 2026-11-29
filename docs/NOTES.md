@@ -2491,6 +2491,14 @@ the lobby's slots as newWorld does). Restarted when the map or the colours chang
 the lobby shows a bar under each player's name (Downloading n% / Ready; your own moves at once), and the line above says to
 wait while any bar is short of Ready. Start is not blocked. Phone to phone (no server) the downloads run without bars.
 
+**The start's grace on the server (owner, 2026-11-29: "add the server change"):** for the first `START_GRACE` (90) s of a
+battle, server.js counts a phone as dropped only after `SILENT_START` (30) s of silence instead of `SILENT` (6), and a seat
+that is gone (dropped, or away with the app hidden) does not hold the battle: the others play on, are not sent `away`, and
+the seat waits for its player (`WAIT_LIMIT`, then the computer takes the side, as before). Still gone when the grace ends:
+the battle is held then and the others are sent `away`. Test: a raw 3 v AI where one connection dies 3 s in kept running
+(5 s of game in 5 s); with `START_GRACE=0` (env, for tests) it held as before. tools/sim/server.js's drop comes back too fast
+to show either way.
+
 Owner (iPhone): spectating Frostlight 3 v 3 crashed (page reloaded, phone hot): the second Frostlight 3 v 3 crash that day.
 Offered keeping fewer ground sheets; owner: "I don't want any loading in while jumping. There's gotta be another way";
 then "Yes go ahead" to compressed textures.
