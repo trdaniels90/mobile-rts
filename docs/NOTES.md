@@ -1248,6 +1248,8 @@ recorder usage at the top of record.js).
   gates the skirmish map screen's battles, the online lobby's battles and maps (cards that do not fit are disabled), and
   the server's `setup`. An alliance can never be larger than half the map's start positions. **To enable 3 v 3 on a map,
   give it `teamSize: 3`** (and at least 3 start positions per half). Snowbound is the first.
+- **Online lobby offers every battle** (2026-11-29: testers could not find 3 v AI, shown only once a 3 v 3 map was picked):
+  picking one the room's map does not fit sends `setup` with the battle and the first map that fits it (net.js `setMode`).
 - **Testing on today's maps:** `?battles=all` in the address offers every battle that physically fits; the server takes
   `ANY_BATTLE=1`. `node tools/sim/teams.js <repo> 1 12 river 3v3` runs a computer-only 3 v 3 headless (on the dev
   container about 680 units and 16 s of CPU per game minute by minute 6, double a 2 v 2: watch the server's `cpu_pct`).
