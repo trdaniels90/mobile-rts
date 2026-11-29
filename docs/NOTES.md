@@ -3709,7 +3709,7 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
 - **Fix:** look.js `hillLaps` gives each edge of a chunk HILL_LAP only where the neighbour's plane does not meet this one's
   (more than 0.05 px apart); ui.js draws the fog with those per-edge overlaps. Fog softness, warp and visibility unchanged.
 
-## Offline 3D vehicles: Blender pilot, the Allied Medium Tank (2026-11-29, preview stage, awaiting the owner's approval)
+## Offline 3D vehicles: Blender pilot, the Allied Medium Tank (2026-11-29, approved and integrated, not released, looks only, both modes)
 
 - **Asked (owner):** Option B: original polygon models rendered offline in Blender into 32-facing sprites with separate
   hull, turret and barrel layers, shadows, team-colour masks and lighting maps; the voxel renderer stays as the fallback.
@@ -3830,3 +3830,32 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   cut off facing right, and the shadow catcher left faint alpha (4 to 5) over the whole canvas. Now: alpha under 12
   dropped from the shadow layer, canvas 56 game px (the tank reaches about 25 from its centre). Frames are to be trimmed
   with an offset in production, so the canvas costs no texture memory (numbers in the handoff).
+- **Approved and in the game (owner, 2026-11-29: "Revision 7's visual design and eight directional previews are approved";
+  production and integration of the Medium Tank only; not released).** Production: `mtank.py <layers> production` (32
+  facings; hull, turret and gun layers, ground shadows with the gun's at 0.3, team-colour masks, lighting maps; 28 min on this
+  CPU), `pack.py` → `vehicles/mtank/` (797 KB: color, mask, normal and shadow webp, manifest; turret off -1 game px, pictures
+  centred at size.tz 5 above the turret's pivot, muzzle 23 game px out and 3.225 up). Game: `src/rhveh.js` (after vxl.js),
+  wrapping hullSprite, turretSprite, barrelSprite, turretOffset and turretZ for listed types once their sheets are in; art.js
+  takes per-picture shadow strength (`sh._a`, 0.8), the gun's own ground shadow (`gsh`, drawn under the hull) and
+  `vehMuzzle` for the flash. World.js and the server are untouched (the shell still leaves from data.js's muzzle, 3.5 game
+  px behind the drawn gun's end, inside the barrel). `?veh=voxel` / localStorage rh-veh 'voxel': the voxel tank.
+- **Checks (`verify_layers.py`, `ingame.js`, `combat.js`):** no clipping in any layer of the 32 facings; every frame offset a
+  whole game px; the layers put together as the game does match the approved whole-tank renders at shift (0, 0) in all 8
+  directions (mean colour difference 4-9 / 255, at the turret's and gun's edges: each layer's own anti-aliasing); the gun's
+  tip within 0.8 game px of the manifest's muzzle (the brake's radius); team colours (Allied teammate green, Soviet red)
+  through the mask; charred wrecks with the gun on; HD on (2 px a game px), HD off and `?gl=off` (1 px) all draw, PC and
+  iPhone, no errors; driving, turning, turret tracking, firing, recoil and kills in a fight with Heavy Tanks.
+- **Benchmark (`bench.js`, 6 s each, HD on; this container draws WebGL on the CPU, SwiftShader, so absolute frame rates are
+  far below a real GPU's and the two ways are what compares):**
+
+  | Tanks | Sprites: fps / mean / p95 ms | Voxels: fps / mean / p95 ms | Units recorded ms (sprite / voxel) | Quads (sprite / voxel) | Draw calls | Vehicle pictures MB (sprite / voxel) |
+  |---|---|---|---|---|---|---|
+  | 100 | 10.6 / 94.5 / 116.7 | 11.8 / 84.7 / 116.6 | 3.6 / 2.6 | 1747 / 2872 | 13-24 both | 1.5 / 5.7 |
+  | 250 | 9.1 / 109.7 / 150.0 | 9.0 / 111.7 / 150.0 | 10.3 / 7.8 | 4137 / 4897 | | 1.5 / 5.7 |
+  | 500 | 7.8 / 127.7 / 150.1 | 8.4 / 119.3 / 150.0 | 11.7 / 15.4 | 8161 / 6861 | | 1.5 / 5.7 |
+
+  Frame times are within noise of each other at every count; the sprite tank draws 5 quads (hull shadow, gun shadow, hull,
+  turret, gun) to the voxel's 4; its pictures take a quarter of the memory (one side's frames at HD's 2 px a game px with
+  lighting maps and shadows, against the voxel renders); the master sheets add 8.4 MB decoded (ImageBitmaps, off the script
+  heap). Loading: 0.35-0.41 s for the sheets (797 KB, local server), in the background; tanks drawn as voxels until then.
+  GPU memory as such is not measurable here: both ways share gl.js's fixed atlas pages (2-3 of 2048 x 2048, colour + normals).

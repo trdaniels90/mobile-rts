@@ -33,11 +33,11 @@ const counts = (process.argv[2] || '100,250,500').split(',').map(Number), secs =
     const first = await p.evaluate(() => new Promise((ok) => { const t = performance.now(); requestAnimationFrame(() => requestAnimationFrame(() => ok(performance.now() - t))); }));
     await p.waitForTimeout(1500);   // (settle: pictures made, atlases filled)
     const r = await p.evaluate((secs) => new Promise((ok) => {
-      const ft = [], calls = [], quads = [], units = []; let last = performance.now();
+      const ft = [], calls = [], quads = [], units = [], gpu = []; let last = performance.now();
       const step = (t) => {
         ft.push(t - last); last = t;
         if (typeof GLR !== 'undefined' && GLR) { calls.push(GLR.calls || 0); quads.push(GLR.quads || 0); }
-        if (typeof drawParts !== 'undefined') units.push(drawParts.units || 0);
+        if (typeof drawParts !== 'undefined') { units.push(drawParts.unit || 0); gpu.push(drawParts.gpu || 0); }
         if (ft.length < 4000 && t - ft[0] < secs * 1000 + 1e6 && performance.now() - start < secs * 1000) requestAnimationFrame(step); else done();
       };
       const start = performance.now();
@@ -45,7 +45,7 @@ const counts = (process.argv[2] || '100,250,500').split(',').map(Number), secs =
         const s = ft.slice(1).sort((a, c) => a - c), mean = s.reduce((a, c) => a + c, 0) / s.length, avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
         let vb = 0;
         if (typeof spriteCache2 !== 'undefined') for (const [k, v] of spriteCache2) if (/mtank/.test(k) && v && v.img) { vb += v.img.width * v.img.height * 4; if (v.sh) vb += v.sh.width * v.sh.height * 4; }
-        ok({ frames: s.length, mean, p95: s[Math.floor(s.length * 0.95)], worst: s[s.length - 1], fps: 1000 / mean, calls: avg(calls), quads: avg(quads), unitsMs: avg(units),
+        ok({ frames: s.length, mean, p95: s[Math.floor(s.length * 0.95)], worst: s[s.length - 1], fps: 1000 / mean, calls: avg(calls), quads: avg(quads), unitsMs: avg(units), gpuMs: avg(gpu),
           picBytes: typeof RHVeh !== 'undefined' && RHVeh.active({ type: 'mtank' }) ? RHVeh.R.bytes : vb,
           heap: performance.memory ? performance.memory.usedJSHeapSize : null, onSprites: RHVeh.active({ type: 'mtank' }) });
       };
@@ -57,6 +57,6 @@ const counts = (process.argv[2] || '100,250,500').split(',').map(Number), secs =
   }
   await b.close();
   const f = (v, d = 1) => (v === null || v === undefined ? '-' : (+v).toFixed(d));
-  console.log('\nmode     tanks  fps    mean ms  p95 ms  worst ms  units ms  calls  quads   pictures MB  heap MB  load/first ms');
-  for (const r of rows) console.log(`${r.mode.padEnd(8)} ${String(r.n).padStart(5)}  ${f(r.fps).padStart(5)}  ${f(r.mean).padStart(7)}  ${f(r.p95).padStart(6)}  ${f(r.worst).padStart(8)}  ${f(r.unitsMs).padStart(8)}  ${f(r.calls, 0).padStart(5)}  ${f(r.quads, 0).padStart(5)}  ${f(r.picBytes / 2 ** 20).padStart(11)}  ${f(r.heap / 2 ** 20).padStart(7)}  ${r.loadMs !== null ? r.loadMs : '-'} / ${r.firstFrameMs}`);
+  console.log('\nmode     tanks  fps    mean ms  p95 ms  worst ms  units ms  gpu ms  calls  quads   pictures MB  heap MB  load/first ms');
+  for (const r of rows) console.log(`${r.mode.padEnd(8)} ${String(r.n).padStart(5)}  ${f(r.fps).padStart(5)}  ${f(r.mean).padStart(7)}  ${f(r.p95).padStart(6)}  ${f(r.worst).padStart(8)}  ${f(r.unitsMs).padStart(8)}  ${f(r.gpuMs).padStart(6)}  ${f(r.calls, 0).padStart(5)}  ${f(r.quads, 0).padStart(5)}  ${f(r.picBytes / 2 ** 20).padStart(11)}  ${f(r.heap / 2 ** 20).padStart(7)}  ${r.loadMs !== null ? r.loadMs : '-'} / ${r.firstFrameMs}`);
 })();

@@ -4,6 +4,10 @@ Read first: CLAUDE.md, then docs/NOTES.md sections "Red Alert 2 style vehicles a
 "Offline 3D vehicles: Blender pilot", "Fog of war over raised ground". Work on `claude/cross-platform-game-k2d9lb`.
 
 ## Where things stand
+- **2026-11-29, latest: Revision 7 approved; the Medium Tank is produced (32 facings, layered) and in the game (src/rhveh.js,
+  vehicles/mtank/), verified, play-tested on PC and iPhone and benchmarked (NOTES).** Not released. Waiting for the owner's
+  verdict on gameplay and performance validation; until then **do not convert other vehicles**. Release note: publish
+  vehicles/ with the artifact (CLAUDE.md step 4).
 - Owner chose **Option B**: original polygon models in Blender, rendered offline into 32-facing sprites (separate hull,
   turret, barrel layers, shadow layer, team-colour mask, lighting maps), voxel renderer kept as fallback. The Allied
   Medium Tank is the pilot and sets the standard. **Not approved yet; nothing integrated; game unchanged for vehicles.**
