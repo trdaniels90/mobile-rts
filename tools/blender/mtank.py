@@ -210,4 +210,15 @@ barrel = B.finish(0.35)
 
 # ---- Assembly ---------------------------------------------------------------------------------------------------------
 RH.rig([hull] + EMBLEMS, [turret], [barrel], turret_at=(-4, 0, DECK + 0.6), gun_at=(26.4, 0, 5.8))
-RH.run([('concept_view', (CONCEPT_FACE, CONCEPT_TURRET))])
+# Production (tools/blender/pack.py packs the layers into the game's sheets): the emblem's cobalt is team colour too, its
+# white star is not; turret pictures centred at the unit's turretZ (data.js size.tz 5) above the turret's pivot.
+def emblem_mask(m):
+    if m is not em: return None
+    if not hasattr(emblem_mask, 'mat'):
+        mm = bpy.data.materials.new('emblem_mask'); mm.use_nodes = True; nt = mm.node_tree; N = nt.nodes; N.remove(N['Principled BSDF'])
+        tx = N.new('ShaderNodeTexImage'); tx.image = EMB; tx.interpolation = 'Linear'
+        inv = N.new('ShaderNodeMath'); inv.operation = 'SUBTRACT'; inv.inputs[0].default_value = 1.0; nt.links.new(tx.outputs['Alpha'], inv.inputs[1])
+        e = N.new('ShaderNodeEmission'); nt.links.new(inv.outputs[0], e.inputs['Color']); nt.links.new(e.outputs[0], N['Material Output'].inputs['Surface'])
+        emblem_mask.mat = mm
+    return emblem_mask.mat
+RH.run([('concept_view', (CONCEPT_FACE, CONCEPT_TURRET))], prod=dict(n=32, zc=5.0, team_index=TEAM_IDX, glow_index=6, emblem_team=emblem_mask))

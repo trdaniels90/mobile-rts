@@ -66,8 +66,8 @@ STYLES = {
     'R7': dict(key=2.95, fill=0.85, rim=0.95, world=0.27, metal=0.62, rough=0.42, edge=0.48, dark=0.4, mottle=0.2, grain=0.12,
                ao=1.0, sharp=70, clarity=30, sat=1.12, contrast=1.16, erad=0.42, outline=0.18, grad=0.2,
                armour=(0.385, 0.375, 0.47), team=(0.03, 0.042, 0.52), ao2=0.9, blotch=0.18, esel=1, cast=0.95, contact=(0.3, 0.12),
-               panel=0.12, aod=2.2, bump=0.26, grit=0.16, wear=0.55, gunshadow=0.4),
-}
+               panel=0.12, aod=2.2, bump=0.26, grit=0.16, wear=0.55, gunshadow=0.3),   # (gunshadow 0.4 in the approved previews; 0.3 for
+}                                                                      #  production: the owner's 'slightly reduce' the gun's shadow)
 ST = dict(dict(grad=0.0, armour=(0.46, 0.47, 0.53), team=None, ao2=0.0, blotch=0.0, esel=0, cast=0.6, contact=(0.5, 0.35), panel=0.07, aod=3.0, bump=0.0, grit=0.0, wear=0.0, gunshadow=1.0), **STYLES[STYLE_NAME])
 
 
@@ -367,10 +367,133 @@ CANVAS = int(os.environ.get('MT_CANVAS', 56))
 S = CANVAS * R   # picture size (56 game px square, centred on the unit): the Medium Tank reaches about 25 game px from its
                  # centre (the gun's shadow); production frames are trimmed with an offset, so the canvas costs no memory
 DIRS8 = [('dir%d_%s' % (i, nm), i * math.pi / 4) for i, nm in enumerate(['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'])]
-def run(extra=()):
+def run(extra=(), prod=None):
     """MODE 'concept': only the extra views (e.g. a reference pose); 'preview': the 8 directions and the extra views."""
     if MODE == 'concept': views(list(extra), S)
     only = os.environ.get('MT_ONLY')   # (comma-separated picture names: re-render just those)
     pick = lambda vs: [v for v in vs if not only or v[0] in only.split(',')]
     if MODE == 'preview': views(pick(DIRS8 + list(extra)), S)
+    if MODE == 'production': production(**(prod or {}))
     print('rendered', MODE, STYLE_NAME, 'at R =', R, 'into', OUT)
+
+# ---- Production: the layers a game sheet is packed from (tools/blender/pack.py) -----------------------------------------
+# For each of N facings (game radians i * 2 pi / N, as voxel.js facingIndex), into OUT/<layer>/<i>.png, every picture S x S:
+#   hull/        the hull (and emblems), the turret and gun present but unseen (their shadows and occlusion on the deck);
+#                picture centre = the unit's ground position
+#   hull_sh/     the hull's ground shadow, the turret's (set on its pivot, facing with the hull) and the contact shadow in
+#   turret/      the turret alone at that facing (the hull unseen but casting: occlusion at its foot); picture centre =
+#                the point zc game px above the turret's pivot (art.js draws the turret at liftPt(turretZ) + its offset)
+#   barrel/      the gun alone, the same centre; barrel_sh/ its ground shadow at ST gunshadow (relative to that centre)
+#   <layer>_mask/  the team-colour mask (white where team colour shows), <layer>_nrm/ the lighting map (gl.js normal map:
+#                red, green: the surface's direction in view space; blue: height x 3 + 1.5 in game px, 1 on lamps)
+def _vis(seen=(), cast=()):
+    for k, objs in PARTS.items():
+        for o in objs:
+            o.hide_render = k not in seen and k not in cast
+            o.visible_camera = k in seen
+
+def _camat(p):   # the camera's middle ray through world point p (orthographic: the picture centre is p's projection)
+    cam.location = look * 300 + Vector(p)
+
+def _emit(name, rgb=None, node=None):
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; N = nt.nodes; N.remove(N['Principled BSDF'])
+    e = N.new('ShaderNodeEmission'); e.inputs['Strength'].default_value = 1.0
+    if rgb: e.inputs['Color'].default_value = (*rgb, 1)
+    if node: node(nt, e)
+    nt.links.new(e.outputs[0], N['Material Output'].inputs['Surface'])
+    return m
+
+def _normal_mat():
+    """Emits the gl.js normal-map encoding: view-space x (screen right) and y (toward the camera on the ground) of the
+    shading normal as red and green (0.5 + n / 2), height as blue ((z x 3 + 1.5) / 255, at least 2 / 255)."""
+    right = view_vec(1, 0, 0); toward = view_vec(0, 1, 0)
+    def build(nt, e):
+        N, L = nt.nodes, nt.links
+        g = N.new('ShaderNodeNewGeometry')
+        def comp(vec):
+            d = N.new('ShaderNodeVectorMath'); d.operation = 'DOT_PRODUCT'; d.inputs[1].default_value = vec; L.new(g.outputs['Normal'], d.inputs[0])
+            m = N.new('ShaderNodeMath'); m.operation = 'MULTIPLY_ADD'; m.inputs[1].default_value = 0.5; m.inputs[2].default_value = 0.5; L.new(d.outputs['Value'], m.inputs[0])
+            return m.outputs[0]
+        sx = N.new('ShaderNodeSeparateXYZ'); L.new(g.outputs['Position'], sx.inputs[0])
+        hb = N.new('ShaderNodeMath'); hb.operation = 'MULTIPLY_ADD'; hb.inputs[1].default_value = 3 / 255; hb.inputs[2].default_value = 1.5 / 255; L.new(sx.outputs['Z'], hb.inputs[0])
+        hm = N.new('ShaderNodeMath'); hm.operation = 'MAXIMUM'; hm.inputs[1].default_value = 2 / 255; L.new(hb.outputs[0], hm.inputs[0])
+        c = N.new('ShaderNodeCombineColor'); L.new(comp(right), c.inputs[0]); L.new(comp(toward), c.inputs[1]); L.new(hm.outputs[0], c.inputs[2])
+        L.new(c.outputs[0], e.inputs['Color'])
+    return _emit('nrm', node=build)
+
+def _swap_mats(mats_for):
+    """Give every part's mesh the materials mats_for(original material) returns; gives back a restore function."""
+    saved = []
+    for objs in PARTS.values():
+        for o in objs:
+            me = o.data; saved.append((me, list(me.materials)))
+            for i, m in enumerate(list(me.materials)): me.materials[i] = mats_for(m)
+    def restore():
+        for me, ms in saved:
+            for i, m in enumerate(ms): me.materials[i] = m
+    return restore
+
+def _plain(path, w, h, ss):   # a render brought down to w x h with Lanczos only (masks: no finishing)
+    sc.render.resolution_x = w * ss; sc.render.resolution_y = h * ss; cam_d.ortho_scale = max(w, h) / R
+    sc.render.filepath = path; bpy.ops.render.render(write_still=True)
+    if ss > 1: Image.open(path).convert('RGBA').resize((w, h), Image.LANCZOS).save(path)
+
+def production(n=32, zc=0.0, team_index=2, glow_index=6, emblem_team=None):
+    """zc: the height (game px) above the turret's pivot that art.js places turret pictures at (the unit's turretZ).
+    team_index: the palette index of the team colour; emblem_team(material) -> the emblem's mask material, if any."""
+    import json
+    for d in ('hull', 'hull_sh', 'turret', 'barrel', 'barrel_sh', 'hull_mask', 'turret_mask', 'barrel_mask', 'hull_nrm', 'turret_nrm', 'barrel_nrm'):
+        os.makedirs(os.path.join(OUT, d), exist_ok=True)
+    white = _emit('mask1', (1, 1, 1)); black = _emit('mask0', (0, 0, 0)); nrm = _normal_mat()
+    lamp = _emit('nrmlamp', (0.5, 0.5, 1 / 255))
+    team = MATS[team_index]; glow = MATS[glow_index]
+    def mask_of(m):
+        if m is team: return white
+        if emblem_team and emblem_team(m) is not None: return emblem_team(m)
+        return black
+    only = os.environ.get('MT_ONLY_FACINGS')
+    todo = [int(v) for v in only.split(',')] if only else range(n)
+    tp = troot.matrix_world   # (worked out after each pose)
+    for i in todo:
+        a = i * 2 * math.pi / n
+        pose(a)
+        bpy.context.view_layer.update()
+        piv = troot.matrix_world.translation.copy(); tc = (piv.x, piv.y, zc)     # (the turret's pivot, zc up: its picture centre)
+        f = lambda d: os.path.join(OUT, d, '%02d.png' % i)
+        # pictures (the look: lights on, finished)
+        catcher.hide_render = True; SHADOW_SUN.hide_render = True; CONTACT_SUN.hide_render = True
+        for L in LIGHTS: L.hide_render = False
+        bg.inputs['Strength'].default_value = WORLD
+        _camat((0, 0, 0)); _vis(('hull',), ('turret', 'barrel')); _shot(f('hull'))
+        _camat(tc); _vis(('turret',), ('hull', 'barrel')); _shot(f('turret'))
+        _vis(('barrel',), ('hull', 'turret')); _shot(f('barrel'))
+        # shadows (alpha = darkness)
+        _camat((0, 0, 0)); render(f('hull_sh'), S, S, layers=('hull', 'turret'), shadow=True)
+        _camat(tc); render(f('barrel_sh'), S, S, layers=('barrel',), shadow='cast')
+        A = Image.open(f('barrel_sh')).getchannel('A'); A = Image.eval(A, lambda v: int(v * ST['gunshadow'])).point(lambda v: 0 if v < 8 else v)
+        o = Image.new('RGBA', (S, S), (0, 0, 0, 0)); o.putalpha(A); o.save(f('barrel_sh'))
+        for o2 in sum(PARTS.values(), []): o2.visible_camera = True
+        catcher.hide_render = True; SHADOW_SUN.hide_render = True
+        # masks and lighting maps (emission only: no lights, no world)
+        for L in LIGHTS: L.hide_render = True
+        bg.inputs['Strength'].default_value = 0.0
+        keep = (sc.view_settings.view_transform, sc.cycles.samples, sc.cycles.use_denoising, sc.cycles.filter_width)
+        sc.view_settings.view_transform = 'Raw' if 'Raw' in [t.identifier for t in type(sc.view_settings).bl_rna.properties['view_transform'].enum_items] else 'Standard'
+        sc.cycles.use_denoising = False
+        sc.cycles.samples = 16; restore = _swap_mats(mask_of)
+        for lay, cen, seen, cast in (('hull', (0, 0, 0), ('hull',), ('turret', 'barrel')), ('turret', tc, ('turret',), ('hull', 'barrel')), ('barrel', tc, ('barrel',), ('hull', 'turret'))):
+            _camat(cen); _vis(seen, cast); _plain(f(lay + '_mask'), S, S, SS)
+        restore()
+        sc.cycles.samples = 1; sc.cycles.filter_width = 0.01   # (one sample at each pixel's middle: directions are not averaged)
+        restore = _swap_mats(lambda m: lamp if m is glow else nrm)
+        for lay, cen, seen, cast in (('hull', (0, 0, 0), ('hull',), ()), ('turret', tc, ('turret',), ()), ('barrel', tc, ('barrel',), ())):
+            _camat(cen); _vis(seen, cast); _plain(f(lay + '_nrm'), S, S, 1)
+        restore()
+        sc.view_settings.view_transform, sc.cycles.samples, sc.cycles.use_denoising, sc.cycles.filter_width = keep
+        _camat((0, 0, 0))
+        print('facing', i, 'done', flush=True)
+    json.dump({'n': n, 'R': R, 'S': S, 'zc': zc, 'style': STYLE_NAME, 'turret_xy': [0, 0]}, open(os.path.join(OUT, 'layers.json'), 'w'))
+
+def _shot(path):   # a finished picture of what is seen (S x S)
+    sc.render.resolution_x = S * SS; sc.render.resolution_y = S * SS; cam_d.ortho_scale = S / R
+    sc.render.filepath = path; bpy.ops.render.render(write_still=True); finish(path, S, S)
