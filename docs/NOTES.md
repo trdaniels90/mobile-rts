@@ -4269,3 +4269,25 @@ detail. The trees are kept as they are (V2, no V3).
   - rock piles on 78% of bank cells (was 50%), big ones rarer and at most 0.65, 2-4 small stones (0.1-0.22) each.
 - **Grass** (`grassDetail`, gl.js): a third layer of the tile (turned, at 97 px) against the repeat, and small zero-mean
   tufts, clumps and sunlit blades. The average is kept: (110, 120, 40) measured, as before.
+
+## V4 cliff face, a test on Copper Bluffs (branch claude/ra2-models, 2026-11-29, not released, looks only; awaiting the owner's approval)
+
+The owner's Red_Horizon_V4_Cliff_Pack: cliff_v4.png (1960 x 400), cliff_v4_legacy.png (336 x 96) and a preview. The pack is
+kept in `maps/designs/sheets/cliff-v4/`. The face in use before is backed up in `backup/cliff-pre-v4-2026-11-29/`.
+
+- **Built from cliff_v4.png, not the legacy file** (`tools/tpack/cliff_v4.py`, to `tpack/cliff_v4.js`, 588 x 96: the face's
+  4.9 x height repeat; the loader takes any size):
+  - rows 300 and below left out: grass and weeds at the foot;
+  - columns 900-1060 left out: a smeared, streaky strip; the cut cross-faded over 40 px.
+- **Copper Bluffs only:** MAPS `cliffTex: 'v4'`. src/tpack.js `tpackCliffFor`, called by look.js cliffLookFor each battle and
+  in the bake, puts V4 or the pack's face into CLIFF_TEX. `?cliffv4=0` for the pack's face there too.
+- **No double darkening:** V4 has its light and shade painted in. With it (cliffLook.v4) the structure pass lights its blocks
+  0.9-1.1 (not 0.74-1.24) and pulls the colours 8% toward warm (not 30%).
+  - The per-block offset into the band is off, so its formations run whole. With it on, they broke into 15 px streaks.
+- **Unchanged:** the structural renderer (escarpment, blocks, rim, fringe fix, shadows), heights, collision and pathfinding.
+- **Bakes:** only Copper Bluffs' crags were rebaked, normal and HD. Other maps' crag pictures are byte for byte the same
+  (the change applies only with V4). The ground was only restamped, as its pictures are unchanged.
+- **To apply V4 everywhere** (when approved):
+  - set the default face to V4 (`cliffTex` on every map, or make it the pack's face in src/tpack.js);
+  - rebake all crags, normal and HD.
+  - The crag bake's code hash only sees the default face's first bytes, so rebake by hand.

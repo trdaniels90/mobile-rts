@@ -23,6 +23,7 @@ entry = f"""  bluffs: {{
     // as drawn there (world.js genLayoutMap `oreFull`).
     fields: {{ ore: 'ore-bluffs', gems: 'gems-pack2', N: 8, NG: 8 }},   // (gems: the terrain pack V2's, tools/tpack/fields.py; its ore tested orange and thin, so the picture's own)
     oreFull: true,
+    cliffTex: 'v4',   // the V4 cliff face (src/tpack.js tpackCliffFor; a test on this map only, 2026-11-29)
     smoothGrass: true,   // no rough patches in its grass (art.js groundPixels), as in the picture
     // Concrete pads [x, y, w, h] (art.js groundPixels): a start position on each end one, one by the bridge.
     pads: {J(out['pads'])},

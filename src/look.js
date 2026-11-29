@@ -530,7 +530,8 @@ function cliffLookFor() {
   if (cliffLook && cliffLook.g === G) return cliffLook;
   const cells = G.cliff ? cliffCells(G.terr, G.cliff) : new Map();
   let h = null;
-  cliffLook = { g: G, cells, get height() { return h || (h = cliffHeight(cells)); }, pics: new Map(), snow: mapTheme(G.mapId) === 'snow' };
+  const v4 = typeof tpackCliffFor === 'function' && tpackCliffFor(G.mapId);   // (the map's cliff face: V4 on Copper Bluffs, src/tpack.js)
+  cliffLook = { g: G, cells, get height() { return h || (h = cliffHeight(cells)); }, pics: new Map(), snow: mapTheme(G.mapId) === 'snow', v4 };
   return cliffLook;
 }
 // The height of the rock at world (x, y) (worked out only when a crag is made in play, or baked).
@@ -830,7 +831,7 @@ function cliffRock3D(ctx, L, c, K, o) {
         if (!L.snow && typeof CLIFF_TEX !== 'undefined') {   // the owner's cliff face (src/cliffpic.js): along the face, down its height
           const TZ = Math.max(4, o.top * CLIFF_UP), rep = TZ * 4.9, T = CLIFF_TEX;
           // (structural pass: each block takes its own stretch of the face band, so the streaks do not run on in a repeat)
-          const ub = TERRAIN_TUNE.cliffFacets ? hash3(Math.floor((wx - wy) / 15), Math.floor(z / (TZ * 0.4)), 101) * 0.6 : 0;
+          const ub = TERRAIN_TUNE.cliffFacets && !L.v4 ? hash3(Math.floor((wx - wy) / 15), Math.floor(z / (TZ * 0.4)), 101) * 0.6 : 0;
           const u = ((((wx - wy) / rep + ub) % 1) + 1) % 1 * (T.w - 1), vv = Math.max(0, Math.min(1, 1 - z / TZ)) * (T.h - 1);
           const ui = Math.floor(u), vi = Math.floor(vv), ua = u - ui, va = vv - vi, u1 = (ui + 1) % T.w, v1 = Math.min(T.h - 1, vi + 1);
           const px = (x, y, k) => T.d[(y * T.w + x) * 3 + k];
@@ -839,8 +840,9 @@ function cliffRock3D(ctx, L, c, K, o) {
           t = [sm(0) * lift, sm(1) * lift, sm(2) * lift];
           if (TT.cliffFacets) {   // (structural pass: each block a plane of its own light, the streaks softened toward its mean tone)
             const bI = Math.floor((wx - wy + (rockNoise(wx, wy, z * 0.2, 9) - 0.5) * 6) / 15), tI = Math.floor(z / (TZ * 0.42));
-            const pl = 0.74 + hash3(bI, tI, 102) * 0.5, mt = (t[0] + t[1] + t[2]) / 3;
-            t = [(t[0] * 0.55 + mt * 0.15 + 196 * 0.3) * pl, (t[1] * 0.55 + mt * 0.15 + 112 * 0.3) * pl, (t[2] * 0.55 + mt * 0.15 + 56 * 0.3) * pl];
+            // (V4's face has its light and shade painted in: its blocks lit more gently and its colours kept, so nothing is darkened twice)
+            const pl = L.v4 ? 0.9 + hash3(bI, tI, 102) * 0.2 : 0.74 + hash3(bI, tI, 102) * 0.5, mt = (t[0] + t[1] + t[2]) / 3, wk = L.v4 ? 0.08 : 0.3, ok = 0.85 - wk;
+            t = [(t[0] * ok + mt * 0.15 + 196 * wk) * pl, (t[1] * ok + mt * 0.15 + 112 * wk) * pl, (t[2] * ok + mt * 0.15 + 56 * wk) * pl];
           }
           if (TT.cliffWarm) { const l = (t[0] * 0.3 + t[1] * 0.59 + t[2] * 0.11) / 255, w = Math.max(0, Math.min(1, (l - 0.38) / 0.3)) * TT.cliffWarm;   // warm orange and tan on the lit rock
             t = [t[0] * (1 + 0.14 * w), t[1] * (1 + 0.05 * w), t[2] * (1 - 0.12 * w)]; }

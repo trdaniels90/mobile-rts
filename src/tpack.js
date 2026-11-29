@@ -61,3 +61,16 @@ function tpackRockFlip(v, sc) {
   if (s.img.width > 1 && rockPicImg) tpackFlipCache.set(key, f);
   return f;
 }
+
+// The V4 cliff face (tpack/cliff_v4.js; owner, 2026-11-29: a test on Copper Bluffs first, MAPS `cliffTex: 'v4'`; ?cliffv4=0
+// for the pack's face there too). look.js cliffLookFor calls this each battle, so the crags (in play and in the bake) of a
+// map with cliffTex 'v4' wear it and every other map the pack's face. Returns whether it is V4 (its shading is in the
+// picture, so cliffRock3D lights its blocks more gently).
+const CLIFF_PACK_TEX = { w: CLIFF_TEX.w, h: CLIFF_TEX.h, d: CLIFF_TEX.d };
+let CLIFF_V4 = null;
+function tpackCliffFor(id) {
+  const want = MAPS[validMap(id)].cliffTex === 'v4' && typeof TPACK_CLIFF_V4 !== 'undefined' && !(typeof location !== 'undefined' && /[?&]cliffv4=0\b/.test(location.search));
+  if (want && !CLIFF_V4) { const s = atob(TPACK_CLIFF_V4.b64), d = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) d[i] = s.charCodeAt(i); CLIFF_V4 = { w: TPACK_CLIFF_V4.w, h: TPACK_CLIFF_V4.h, d }; }
+  Object.assign(CLIFF_TEX, want ? CLIFF_V4 : CLIFF_PACK_TEX);
+  return want;
+}
