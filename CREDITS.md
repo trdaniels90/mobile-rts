@@ -128,5 +128,5 @@ The owner's second set of ChatGPT pictures (2026-11-29, kept in `maps/designs/sh
 (`textures/grass-pic.webp`, `textures/water-pic.webp`, replacing the earlier ones), the tree and rock sheet (`pics/trees.webp`,
 `pics/rocks.webp`, replacing the earlier ones) and the cliff sheet, whose long wall's face is the cliff texture in
 `src/cliffpic.js`. Their track tile and shore sheet are kept there, not used yet.
-The experimental terrain pack (`tpack/`, switched off by default) is built from a prototype terrain asset pack the owner had
-made externally for this game (2026-11-29): ground textures, trees, rocks and a cliff face.
+The ground textures (`textures/`), trees and rocks (`pics/trees.webp`, `pics/rocks.webp`) and the cliff face (`tpack/cliff.js`) are
+from a prototype terrain asset pack the owner had made externally for this game (2026-11-29), cleaned up by `tools/tpack/build.py`.

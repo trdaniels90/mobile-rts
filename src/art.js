@@ -687,7 +687,7 @@ function groundKey(g) {
   let h = 0x811c9dc5 | 0;
   const num = (v) => { h = Math.imul(h ^ (v | 0), 16777619); };
   const str = (t) => { for (let i = 0; i < t.length; i++) num(t.charCodeAt(i)); };
-  str(JSON.stringify(['live-trees', validMap(g.mapId), MAP, CELL, GROUND_TILE, GROUND_SHEET, groundSeed(g), mapTheme(g.mapId), MAPS[validMap(g.mapId)].bridge || '', g.bridges || []].concat(mapExtra(g.mapId, true) ? [mapExtra(g.mapId, true)] : [])));   // (pads, smooth grass: only maps with them)
+  str(JSON.stringify(['live-trees', validMap(g.mapId), MAP, CELL, GROUND_TILE, GROUND_SHEET, groundSeed(g), mapTheme(g.mapId), MAPS[validMap(g.mapId)].bridge || '', g.bridges || []].concat([mapExtra(g.mapId)])));   // (pads, smooth grass: only maps with them)
   for (const a of [g.terr, g.road, g.cliff, g.ford]) { num(a ? a.length : -1); if (a) for (let i = 0; i < a.length; i++) num(a[i]); }
   if (g.hgt) for (let i = 0; i < g.hgt.length; i++) num(Math.round(g.hgt[i] * 16));   // (the hills: look test)
   if (g.hgt && typeof HILL_SHADE !== 'undefined' && HILL_SHADE !== 1) num(Math.round(HILL_SHADE * 100));   // (their shading's strength)
@@ -702,9 +702,8 @@ function groundKey(g) {
 // A map's mesas for groundPixels: where each is and its top's height (G.hgt units).
 // (A traced mesa also carries its field, f, and top: maps.js mesaField.) mapExtra: its concrete pads and smooth grass.
 function mesaTops(id) { return (MAPS[validMap(id)].mesas || []).map((m) => (m.mask ? { x: 0, y: 0, r: m.r, top: m.top || 0, f: mesaField(m), T: HG_MAX * (m.h || 1) } : { x: m.x, y: m.y, r: m.r, T: HG_MAX * (m.h || 1) })); }
-// (key: for groundKey, without the terrain pack: the crags baked for a map stay valid with it on; its ground is painted in play)
-const mapExtra = (id, key) => { const m = MAPS[validMap(id)], pack = !key && typeof TPACK !== 'undefined' && TPACK.on;
-  return m.pads || m.smoothGrass || pack ? { pads: m.pads || null, smooth: !!m.smoothGrass, ...(pack ? { pack: true } : {}) } : null; };
+// (pack: the terrain pack's ground painting, the standard since 2026-11-29: rocky banks, narrow tracks)
+const mapExtra = (id) => { const m = MAPS[validMap(id)]; return { pads: m.pads || null, smooth: !!m.smoothGrass, pack: true }; };
 function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeKind, hgt, mesas, extra) {
   const snow = theme === 'snow', px = groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra);
   let P = null, P_rocks = [];   // scenery stamps and bridge pictures; the rock piles standing in the list
@@ -2308,8 +2307,7 @@ function newGround(g, legacy) {
   g.marks = g.marks || [];
   g.tctx = GROUND_LAYER; g.dctx = DECAL_LAYER;
   const id = validMap(g.mapId), man = GroundSheets.manifest, bm = GroundSheets.ok() && man && man.maps && man.maps[id];
-  const baked = GK === 1 && bm && bm.key === groundKey(g) && !(typeof TPACK !== 'undefined' && TPACK.on) ?   // (the terrain pack paints its own ground in play)
- { dir: 'grounds/' + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : ''), patched: !!man.patched, dressed: !!bm.dressed } : null;
+  const baked = GK === 1 && bm && bm.key === groundKey(g) ? { dir: 'grounds/' + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : ''), patched: !!man.patched, dressed: !!bm.dressed } : null;
   const painter = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId), mapExtra(g.mapId));
   g.ground = makeGround(painter, legacy, baked);
   g.ground.baked = !!baked; g.ground.painter = painter;

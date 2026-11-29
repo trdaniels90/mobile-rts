@@ -2338,14 +2338,6 @@ function draw() {
   });
   // Colours (look.js LOOK_STYLE): the Tiberian Sun mood or the Red Alert 2 test (bright, saturated daylight). Changes at once.
   $('styleBtn').addEventListener('click', () => { setLookStyle(LOOK_STYLE === 'ra2' ? 'ts' : 'ra2'); syncMenuChoices(); });
-  // The experimental terrain pack (src/tpack.js): reloads the page to switch.
-  $('tpackBtn').addEventListener('click', () => setTerrainPack(!TPACK.on));
-  function syncTpack() {
-    const b = $('tpackBtn'); b.setAttribute('aria-pressed', String(TPACK.on));
-    b.textContent = 'Terrain pack: ' + (TPACK.on ? 'on (experimental)' : 'off');
-    $('tpackStatus').textContent = TPACK.on ? 'New ground textures, trees, rocks, rocky banks and narrow tracks. The page reloads to switch.' : 'The new terrain art, still being tested. The page reloads to switch.';
-  }
-  syncTpack();
   function syncStyle() {
     const b = $('styleBtn'), ra2 = LOOK_STYLE === 'ra2';
     b.setAttribute('aria-pressed', String(ra2));

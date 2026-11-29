@@ -1,6 +1,6 @@
 'use strict';
-// The ground textures' address: textures/, or tpack/textures/ with the terrain pack on (look.js TPACK; same names and sizes).
-const texUrl = (f) => (typeof TPACK !== 'undefined' && TPACK.on ? 'tpack/textures/' : 'textures/') + f + '.webp';
+// The ground textures' address (the terrain pack's textures are textures/ itself since 2026-11-29).
+const texUrl = (f) => 'textures/' + f + '.webp';
 // The WebGL renderer (branch claude/webgl; plan: plans/webgl-renderer.md). Drawing only: rules, saves and online play do not
 // change. ?gl=off (or no WebGL2, or a lost context) draws everything the 2D way as before.
 // Stage 1: the ground. The tiles makeGround paints (art.js, G.ground.gl) are textures, laid on a mesh over the world grid

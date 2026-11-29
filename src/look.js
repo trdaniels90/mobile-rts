@@ -1,11 +1,7 @@
 'use strict';
-// The experimental terrain pack (src/tpack.js, tpack/; owner, 2026-11-29): on with ?tpack=1 in the address or Settings >
-// Graphics (kept in rh-tpack), off with ?tpack=0. Every change it makes to the look checks TPACK.on, so off is the game as before.
-const TPACK = (() => {
-  let on = false;
-  try { const q = /[?&]tpack=([01])\b/.exec(location.search); on = q ? q[1] === '1' : localStorage.getItem('rh-tpack') === '1'; } catch (_) {}
-  return { on };
-})();
+// The terrain pack (owner, 2026-11-29: the standard look from then on; src/tpack.js): its changes to the look are marked by
+// TPACK.on, always true now (kept so they can be found).
+const TPACK = { on: true };
 // The "Tiberian Sun look" prototype (looks only; lives only on the branch claude/ts-look, ON there unless the address has
 // ?look=off, for comparing; see "Tiberian Sun look" in docs/NOTES.md). Four parts, each with its own switch in LOOK so before/after videos can show one at a time:
 //  - light:    a colour grade, a low sun from the upper left, cloud shadows drifting over the ground, and light from
@@ -492,25 +488,19 @@ let cliffLook = null;
 // frame, below) is kept for generated maps, a stale or missing bake, ?lookoff=bake, and the moments before the sheets are in.
 // Their shadows are baked into the ground (tools/bake-ground.js, cliffShadowPaint) when the ground is baked: no picture each.
 const CliffSheets = (() => {
-  let man = null, pman = null, settled = false;
+  let man = null, settled = false;
   const ok = () => GroundSheets.ok() && !/[?&]lookoff=[a-z,]*\bbake\b/.test(location.search);
   // HD ground: the crags baked at its detail (tools/bake-cliffs.js --hd, cliffs-hd/, manifest k); none: made in play at it.
   const dir = typeof GK !== 'undefined' && GK > 1 ? 'cliffs-hd/' : 'cliffs/';
-  // (the terrain pack: its maps' crags baked with its cliff face, tools/bake-cliffs.js --pack, in cliffs-pack/ and cliffs-pack-hd/)
-  const pdir = typeof GK !== 'undefined' && GK > 1 ? 'cliffs-pack-hd/' : 'cliffs-pack/';
-  const get = (d) => fetch(d + 'manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => (m && (m.k || 1) === (typeof GK !== 'undefined' ? GK : 1) ? m : null)).catch(() => null);
-  if (ok()) Promise.all([get(dir), TPACK.on ? get(pdir) : null]).then(([m, p]) => { man = m; pman = p; settled = true; });
+  if (ok()) fetch(dir + 'manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { man = m && (m.k || 1) === (typeof GK !== 'undefined' ? GK : 1) ? m : null; }).catch(() => {}).then(() => { settled = true; });
   else settled = true;
-  return { get manifest() { return man; }, get packManifest() { return pman; }, get settled() { return settled; }, ok, dir, pdir };
+  return { get manifest() { return man; }, get settled() { return settled; }, ok, dir };
 })();
 function cliffBakeStart(L) {
   if (L.bake !== undefined || !CliffSheets.settled) return;
-  // (the terrain pack: its own crags, with its cliff face, where they were baked for this map; else the game's own face)
-  const pm = TPACK.on && CliffSheets.packManifest, pk = pm && pm.maps && pm.maps[validMap(G.mapId)], usePack = !!(pk && pk.key === groundKey(G));
-  if (typeof tpackCliff === 'function') tpackCliff(usePack || (TPACK.on && !CliffSheets.ok()));
-  const man = usePack ? pm : CliffSheets.manifest, id = validMap(G.mapId), m = man && man.maps && man.maps[id];
+  const man = CliffSheets.manifest, id = validMap(G.mapId), m = man && man.maps && man.maps[id];
   if (!m || m.key !== groundKey(G)) { L.bake = null; return; }
-  const dir = (usePack ? CliffSheets.pdir : CliffSheets.dir) + id + '/', q = '?k=' + m.key + '.' + man.code, B = L.bake = { ready: false, failed: false, n: 0, of: m.files || 1 };
+  const dir = CliffSheets.dir + id + '/', q = '?k=' + m.key + '.' + man.code, B = L.bake = { ready: false, failed: false, n: 0, of: m.files || 1 };
   const get = (f) => fetch(dir + f + q).then((r) => { if (!r.ok) throw new Error(f + ' ' + r.status); return r; });
   get('index.json').then((r) => r.json()).then((ix) => Promise.all(Array.from({ length: ix.sheets }, (_, i) => get(i + '.webp').then((r) => r.blob()).then((b) => createImageBitmap(b)).then((bmp) => { B.n++; return bmp; })))
     .then((bmps) => {

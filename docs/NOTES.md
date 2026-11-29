@@ -4061,7 +4061,20 @@ trees2, shores and water2.
 - **Not used yet:** the track tile and the shore sheet (corner and edge pieces of rocky banks; they would need the shores
   drawn as tiles).
 
-## Terrain pack (experimental; branch claude/ra2-models, 2026-11-29, not released, looks only, both modes)
+## Terrain pack (the standard look; branch claude/ra2-models, 2026-11-29, not released, looks only, both modes)
+
+**Made the standard the same day** (owner: "I don't want the terrain pack to be an option. It should be the standard going
+forward"). There is no switch any more.
+- Its textures, trees and rocks were copied over the game's own (`textures/`, `pics/trees.webp`, `pics/rocks.webp`). The
+  earlier files are in `backup/assets-2026-11-29/`.
+- `TPACK.on` is always true. It stays only to mark the pack's changes in look.js and art.js.
+- src/tpack.js sets the tables and the cliff face at load.
+- The ground is baked again (`mapExtra` always carries `pack`), and every map's crags were rebaked with the new face.
+- `cliffs-pack/`, the `--pack` bake option and the Settings button were removed.
+
+What follows describes the experimental version first built. The switch, the separate `tpack/` pictures and the pack crag
+folders it mentions are gone.
+
 
 The owner had a terrain asset pack made externally to our spec (the "Red Horizon terrain prototype" zip, kept unpacked
 outside the repo). They asked for it as a reversible, experimental upgrade, aiming at the bottom half of their comparison
