@@ -10,7 +10,9 @@ Read first: CLAUDE.md, then docs/NOTES.md sections "Red Alert 2 style vehicles a
 - `tools/blender/mtank.py` = revision 2 of the model (sculpted plates, blue fenders and turret panels, raised headlights,
   taller compact turret with raised centre block, big wheels, thick track links, emblem on a rectangular blue plate,
   procedural brushed silver with grain/edge wear/AO, 2x supersample + unsharp mask). Previews: tools/blender/preview/.
-- **Revision 5 (2026-11-29)** shown to the owner (look R5, the 24-degree diagnostic, NOTES). **Waiting for the owner's
+- **Revision 6 (2026-11-29)** shown to the owner (look R6, NOTES). **Waiting for the owner's verdict on the comparison
+  angle**; then the 8 preview directions. Note: the sprite canvas is now 48 game px (longer gun).
+- Revision 5 (2026-11-29) shown to the owner (look R5, the 24-degree diagnostic, NOTES). **Waiting for the owner's
   verdict on the comparison angle**; then the 8 preview directions. Open: turret may now be too small next to the concept's;
   the rear deck still reads as a broad flat area.
 - Revision 4 (2026-11-29) shown to the owner (look R4, 65% C / 35% B, refinements in NOTES). **Waiting for the owner's

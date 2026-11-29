@@ -39,7 +39,7 @@ DU = 0.25                                 # game px per design unit
 CONCEPT_FACE = float(os.environ.get('MT_FACE', 1.78))                      # the concept's hull facing at the game's camera (measured, see above)
 CONCEPT_TURRET = float(os.environ.get('MT_TFACE', 1.92))                    # its turret and barrel (the barrel's slope, -0.26, gives 1.92)
 ENV = lambda k, d: float(os.environ.get(k, d))   # (look tuning from outside)
-STYLE_NAME = os.environ.get('MT_STYLE', 'R5')
+STYLE_NAME = os.environ.get('MT_STYLE', 'R6')
 STYLES = {
     # key, fill, rim, world (ambient), metal (armour), rough, edge (painted highlight), dark (seam darkening), mottle,
     # grain, ao, sharp (unsharp %), clarity (large-radius local contrast %), sat (colour), contrast
@@ -61,8 +61,15 @@ STYLES = {
     'R5': dict(key=2.95, fill=0.85, rim=0.95, world=0.27, metal=0.68, rough=0.33, edge=0.42, dark=0.4, mottle=0.17, grain=0.13,
                ao=1.0, sharp=105, clarity=40, sat=1.12, contrast=1.16, erad=0.42, outline=0.35, grad=0.14,
                armour=(0.385, 0.375, 0.47), team=(0.03, 0.042, 0.52), ao2=0.6, blotch=0.12, esel=1, cast=0.85, contact=(0.3, 0.2)),
+    # Revision 6 (owner): R5 with selective metallic highlights +15%, deeper shadows between plates (tighter, stronger
+    # short AO and more broad AO), stronger tonal variation across each plate (panel, blotch, gradient), a fine hammered
+    # relief in the armour (bump) so it reads as textured steel, less sharpening, a darker crisper ground shadow.
+    'R6': dict(key=2.95, fill=0.85, rim=0.95, world=0.27, metal=0.68, rough=0.36, edge=0.48, dark=0.4, mottle=0.19, grain=0.14,
+               ao=1.0, sharp=90, clarity=38, sat=1.12, contrast=1.16, erad=0.42, outline=0.3, grad=0.2,
+               armour=(0.385, 0.375, 0.47), team=(0.03, 0.042, 0.52), ao2=0.75, blotch=0.16, esel=1, cast=0.95, contact=(0.3, 0.12),
+               panel=0.12, aod=2.2, bump=0.22),
 }
-ST = dict(dict(grad=0.0, armour=(0.46, 0.47, 0.53), team=None, ao2=0.0, blotch=0.0, esel=0, cast=0.6, contact=(0.5, 0.35)), **STYLES[STYLE_NAME])
+ST = dict(dict(grad=0.0, armour=(0.46, 0.47, 0.53), team=None, ao2=0.0, blotch=0.0, esel=0, cast=0.6, contact=(0.5, 0.35), panel=0.07, aod=3.0, bump=0.0), **STYLES[STYLE_NAME])
 
 # ---- Scene ----------------------------------------------------------------------------------------------------------
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -115,7 +122,7 @@ cam.location = look * 300
 cam.rotation_mode = 'QUATERNION'; cam.rotation_quaternion = (-look).to_track_quat('-Z', 'Y')
 
 # ---- Materials ------------------------------------------------------------------------------------------------------
-def pbr(name, rgb, metal=0.0, rough=0.5, brushed=0.0, edge=0.0, mottle=0.0, grain=0.0, ao=0.85, emit=None, panel=0.0, dark=0.0, grad=0.0):
+def pbr(name, rgb, metal=0.0, rough=0.5, brushed=0.0, edge=0.0, mottle=0.0, grain=0.0, ao=0.85, emit=None, panel=0.0, dark=0.0, grad=0.0, bump=0.0):
     """Stylised Principled BSDF. Colour: rgb x panel variation (a random value per plate, the 'panel' face attribute) x
     mottling (noise about 1.5 game px across) x grain (about one HD pixel); x ambient occlusion. Edges: a Bevel node's
     normal against the true normal finds them; those turned toward the key light get a painted highlight (emission, so it
@@ -166,7 +173,12 @@ def pbr(name, rgb, metal=0.0, rough=0.5, brushed=0.0, edge=0.0, mottle=0.0, grai
         Lk.new(bev.outputs['Normal'], dot.inputs[0]); Lk.new(geo.outputs['Normal'], dot.inputs[1])
         e = N.new('ShaderNodeMapRange'); e.inputs['From Min'].default_value = 0.995; e.inputs['From Max'].default_value = 0.90
         Lk.new(dot.outputs['Value'], e.inputs['Value']); ef = e.outputs['Result']          # 0 flat .. 1 on an edge
-        Lk.new(bev.outputs['Normal'], b.inputs['Normal'])
+        if bump:   # a fine hammered relief (about one HD pixel to a game px across): textured steel, not smooth paint
+            bn = N.new('ShaderNodeTexNoise'); bn.inputs['Scale'].default_value = 0.55; bn.inputs['Detail'].default_value = 4; bn.inputs['Roughness'].default_value = 0.6
+            Lk.new(tco.outputs['Object'], bn.inputs['Vector'])
+            bp = N.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = bump; bp.inputs['Distance'].default_value = 0.08
+            Lk.new(bn.outputs['Fac'], bp.inputs['Height']); Lk.new(bev.outputs['Normal'], bp.inputs['Normal']); Lk.new(bp.outputs['Normal'], b.inputs['Normal'])
+        else: Lk.new(bev.outputs['Normal'], b.inputs['Normal'])
         kd = N.new('ShaderNodeVectorMath'); kd.operation = 'DOT_PRODUCT'; kd.inputs[1].default_value = KEY_V
         Lk.new(bev.outputs['Normal'], kd.inputs[0])
         lit = math_('MAXIMUM', kd.outputs['Value'], 0.0)
@@ -184,7 +196,7 @@ def pbr(name, rgb, metal=0.0, rough=0.5, brushed=0.0, edge=0.0, mottle=0.0, grai
             mm = N.new('ShaderNodeMix'); mm.data_type = 'RGBA'; mm.blend_type = 'MULTIPLY'; mm.inputs['Factor'].default_value = 1
             Lk.new(out, mm.inputs['A']); Lk.new(cx.outputs[0], mm.inputs['B']); out = mm.outputs['Result']
     if ao > 0:
-        a = N.new('ShaderNodeAmbientOcclusion'); a.inputs['Distance'].default_value = 3.0; a.samples = 16
+        a = N.new('ShaderNodeAmbientOcclusion'); a.inputs['Distance'].default_value = ST['aod']; a.samples = 16
         am = N.new('ShaderNodeMix'); am.data_type = 'RGBA'; am.blend_type = 'MULTIPLY'; am.inputs['Factor'].default_value = ao
         Lk.new(out, a.inputs['Color']); Lk.new(out, am.inputs['A']); Lk.new(a.outputs['AO'], am.inputs['B']); out = am.outputs['Result']
         if ST['ao2']:   # broad occlusion: under the turret, between plates, round the running gear
@@ -197,7 +209,7 @@ def pbr(name, rgb, metal=0.0, rough=0.5, brushed=0.0, edge=0.0, mottle=0.0, grai
 S_ = ST
 TEAM_RGB = ST['team'] or ((0.02, 0.07, 0.75) if STYLE_NAME in ('C', 'R4') else (0.025, 0.08, 0.68))
 MATS = [
-    pbr('armour', ST['armour'], S_['metal'], S_['rough'], brushed=1, edge=S_['edge'], dark=S_['dark'], mottle=S_['mottle'], grain=S_['grain'], ao=S_['ao'], panel=0.07, grad=ST['grad']),  # 0 silver-grey armour
+    pbr('armour', ST['armour'], S_['metal'], S_['rough'], brushed=1, edge=S_['edge'], dark=S_['dark'], mottle=S_['mottle'], grain=S_['grain'], ao=S_['ao'], panel=ST['panel'], grad=ST['grad'], bump=ST['bump']),  # 0 silver-grey armour
     pbr('gunmetal', (0.07, 0.075, 0.085), 0.75, 0.45, edge=S_['edge'] * 0.5, ao=S_['ao'], grain=S_['grain']),   # 1 recessed and mechanical parts
     pbr('team', TEAM_RGB, 0.35, 0.32, edge=S_['edge'] * 0.8, dark=S_['dark'], mottle=S_['mottle'] * 0.6, grain=S_['grain'] * 0.6, ao=S_['ao'], panel=0.05, grad=ST['grad'] * 0.7),  # 2 cobalt blue (team mask)
     pbr('rubber', (0.05, 0.05, 0.055), 0.3, 0.6, ao=0.6, edge=S_['edge'] * 0.4),                   # 3 tyres (dark steel-rubber)
@@ -208,7 +220,7 @@ MATS = [
     pbr('glass', (0.03, 0.07, 0.09), 0.2, 0.08, ao=0),                                              # 8 vision blocks
     pbr('rim', (0.62, 0.63, 0.66), 0.85, 0.25, edge=S_['edge'], ao=S_['ao'] * 0.7, grain=S_['grain']),   # 9 bright wheel rims and hubs
     pbr('steel', (0.3, 0.28, 0.25), 0.85, 0.3, edge=S_['edge'], ao=S_['ao'] * 0.7),               # 10 track grousers, bright steel
-    pbr('gun', (0.6, 0.61, 0.65), 1.0, 0.22, edge=S_['edge'] * 0.6, mottle=S_['mottle'] * 0.5, grain=S_['grain'] * 0.5, ao=S_['ao'] * 0.6),  # 11 the polished barrel
+    pbr('gun', (0.82, 0.83, 0.87) if ST['bump'] else (0.6, 0.61, 0.65), 0.9 if ST['bump'] else 1.0, 0.24 if ST['bump'] else 0.22, edge=S_['edge'] * 0.6, mottle=S_['mottle'] * 0.5, grain=S_['grain'] * 0.5, ao=S_['ao'] * 0.6),  # 11 the polished barrel
 ]
 TEAM_IDX = 2; GUN = 11
 
@@ -282,22 +294,25 @@ GL = math.hypot(GX1 - GX0, GZ0 - GZ1)
 def grille(F, cx, cy, lx, ly, z=0.0, slat=0):
     """A recessed vent: a dark well under a thick raised armour frame, thin light slats set low in it."""
     H.box((cx, cy, z + 0.3), (lx, ly, 0.4), 7, F=F)
-    for dx in (-lx / 2, lx / 2): H.box((cx + dx, cy, z + 1.1), (1.8, ly + 1.8, 2.0), 0, F=F)
-    for dy in (-ly / 2, ly / 2): H.box((cx, cy + dy, z + 1.1), (lx + 1.8, 1.8, 2.0), 0, F=F)
-    n = max(3, int(lx / 1.6))
-    for i in range(n): H.box((cx - lx / 2 + (i + 0.5) * lx / n, cy, z + 0.8), (0.45, ly - 0.1, 0.9), slat, ry=math.radians(30), F=F)
+    for dx in (-lx / 2, lx / 2): H.box((cx + dx, cy, z + 1.4), (2.0, ly + 2.0, 2.6), 0, F=F)
+    for dy in (-ly / 2, ly / 2): H.box((cx, cy + dy, z + 1.4), (lx + 2.0, 2.0, 2.6), 0, F=F)
+    n = max(3, int(lx / 1.7))
+    for i in range(n): H.box((cx - lx / 2 + (i + 0.5) * lx / n, cy, z + 0.9), (0.5, ly - 0.1, 1.0), slat, ry=math.radians(30), F=F)
 # Raised glacis panels (two slabs either side of a centre seam) with the front vent between them; headlights at its sides.
-for yc in (-7.5, 7.5): H.box((GL * 0.5, yc, 0.5), (GL * 0.84, 14.2, 1.2), 0, F=GF)
-grille(GF, GL * 0.36, 0, 9, 14, 0.9)
+for yc in (-7.6, 7.6): H.box((GL * 0.5, yc, 0.9), (GL * 0.84, 14.2, 2.0), 0, F=GF)      # thick raised glacis plates
+H.box((GL * 0.95, 0, 0.6), (GL * 0.12, 30, 1.6), 0, F=GF)                                  # a heavy nose plate across the front
+grille(GF, GL * 0.36, 0, 9, 14, 1.5)
 for s in (1, -1):
     LF = GF @ Matrix.Translation((GL * 0.66, s * 16.0, 0)) @ Matrix.Rotation(-GANG, 4, 'Y')   # (level again, on the plate)
     H.box((0, 0, 1.5), (4.4, 4.4, 3.4), 1, F=LF)                                    # lamp housing set in the plate
     H.box((1.9, 0, 2.2), (1.2, 3.4, 2.6), 6, ry=math.radians(-40), F=LF)             # its warm lens, tilted up toward the camera
 for s in (1, -1):
     # Raised side panels on the armour and the emblem's cobalt plate.
-    for x0, x1 in [(-35, -27), (6, 28)]:
-        H.box(((x0 + x1) / 2, s * (29.6 + 0.4), (SKIRT + SIDE) / 2 - 0.4), (x1 - x0 - 0.8, 0.9, SIDE - SKIRT - 3.6), 0)
-    H.hull([(x, s * y, z) for y in (29.0, 30.6) for (x, z) in [(-25.5, SKIRT + 1.2), (2.2, SKIRT + 1.2), (4.6, SIDE - 1.6), (-23.0, SIDE - 1.6)]], TEAM_IDX)
+    for x0, x1 in [(-36, -28.5), (6.5, 17.5), (18.5, 29)]:                            # thick raised side plates
+        H.box(((x0 + x1) / 2, s * 30.3, (SKIRT + SIDE) / 2 - 0.3), (x1 - x0, 1.6, SIDE - SKIRT - 3.0), 0)
+    H.hull([(x, s * y, z) for y in (29.0, 31.0) for (x, z) in [(-27.5, SKIRT + 0.7), (2.4, SKIRT + 0.7), (5.2, SIDE - 1.2), (-24.7, SIDE - 1.2)]], TEAM_IDX)
+    for x0, x1 in [(-27, -14), (6, 13)]:                                                 # raised deck plates beside the turret ring
+        H.box(((x0 + x1) / 2, s * 21.5, DECK + 0.7), (x1 - x0, 5.2, 1.4), 0)
 # Rear deck: raised armour panels with deep vents between them.
 for y0, y1 in [(-23, -19), (-3, 3), (19, 23)]:
     H.box((-35.5, (y0 + y1) / 2, DECK + 0.7), (19, y1 - y0, 1.4), 0)
@@ -323,8 +338,9 @@ for s in (1, -1):
     yo = s * 26.8                                         # (the wheels' outer face, 2.8 inside the armour's face)
     for x in WX:   # thick dark tyre, bright outer rim, dark dished ring, bright raised hub with a dark cap
         H.cyl((x, yo - s * 2.6, TZ), WR, 5.2, 3, 'Y', seg=32)
-        H.cyl((x, yo + s * 0.2, TZ), WR - 0.9, 1.0, 9, 'Y', seg=32); H.cyl((x, yo + s * 0.55, TZ), WR - 2.1, 0.6, 1, 'Y', seg=28)
-        H.cyl((x, yo + s * 0.9, TZ), 2.8, 1.2, 9, 'Y', seg=20); H.cyl((x, yo + s * 1.5, TZ), 1.1, 0.5, 1, 'Y', seg=12)
+        H.cyl((x, yo + s * 0.2, TZ), WR - 0.9, 1.0, 9, 'Y', seg=32)                      # bright rim band (its outer ring shows)
+        H.cyl((x, yo + s * 0.45, TZ), WR - 1.9, 1.0, 1, 'Y', seg=28)                     # dark wheel interior, dished
+        H.cyl((x, yo + s * 0.95, TZ), 2.5, 1.0, 9, 'Y', seg=20); H.cyl((x, yo + s * 1.5, TZ), 1.0, 0.5, 1, 'Y', seg=12)   # bright hub, dark cap
 hull = H.finish(0.7)
 
 # The emblem: a white winged star (an image made here, original) filling the cobalt plates on both sides.
@@ -360,36 +376,41 @@ EMBLEMS = []
 for s in (1, -1):
     bpy.ops.mesh.primitive_plane_add(size=1)
     p = bpy.context.active_object; p.name = 'emblem%d' % s
-    p.scale = (26, 8.0, 1); p.location = (-10.4, s * 30.66, (SKIRT + SIDE) / 2)
+    p.scale = (29, 8.9, 1); p.location = (-10.9, s * 31.06, (SKIRT + SIDE) / 2)
     p.rotation_euler = (math.pi / 2, 0, math.pi if s > 0 else 0)   # (facing out, the right way up)
     p.data.materials.append(em); EMBLEMS.append(p)
 
 # ---- Turret (design units, about its pivot; +x forward): smaller and lower, sculpted in two sloped tiers -------------
-T = Part('turret'); WALL, MID, ROOF = 3.2, 6.6, 9.5
-base = [(-20, 11.5), (-17, 16), (7, 16), (17, 9.5), (20.5, 6)]
-mid = [(-18.8, 10), (-15.8, 14.2), (6, 14.2), (15.5, 8.4), (19, 5.2)]
-roof = [(-16.5, 8), (-13.5, 11.5), (4.5, 11.5), (12.5, 6.5), (15, 4)]
-T.hull([(x, s * y, z) for s in (1, -1) for (ring, z) in ((base, 0), (base, WALL), (mid, MID), (roof, ROOF)) for (x, y) in ring], 0)
-T.box((0, 0, 0.5), (36, 27, 1.0), 1)                                            # the dark turret ring
+T = Part('turret'); WALL, MID, ROOF = 3.8, 7.8, 11.2          # (revision 6: halfway between revisions 4 and 5, a bit taller)
+base = [(-21, 12), (-18, 17.3), (7.5, 17.3), (17.5, 10.2), (21, 6.5)]
+foot = [(x * 0.96, y - 0.9) for (x, y) in base]                                  # (an undercut foot: the wall flares out, then slopes in)
+mid = [(-19.8, 10.6), (-17.2, 15.3), (-6, 15.6), (6.5, 15.3), (16.3, 9.0), (19.8, 5.6)]
+roof = [(-17.5, 8.6), (-14.5, 12.4), (5, 12.4), (13.3, 7.0), (16, 4.4)]
+T.hull([(x, s * y, z) for s in (1, -1) for (ring, z) in ((foot, 0), (base, 2.0), (base, WALL), (mid, MID), (roof, ROOF)) for (x, y) in ring], 0)
+for sgn in (1, -1):   # faceted cheek plates: raised slabs on the front corners of the sloped tier
+    T.hull([(x, sgn * y, z) for (x, y, z) in [(6.5, 15.9, MID - 0.2), (15.9, 9.6, MID - 0.2), (8.5, 17.4, WALL + 0.2), (17.9, 10.5, WALL + 0.2),
+                                                (6.0, 15.0, MID - 0.6), (15.0, 8.8, MID - 0.6), (8.0, 16.4, WALL), (17.0, 9.8, WALL)]], 0)
+T.box((0, 0, 0.5), (38, 29, 1.0), 1)                                            # the dark turret ring
 # Raised block on the roof (low, chamfered, an inset lid), an oval hatch with a handle, a two-step dome, periscope.
-T.hull([(x, y, z) for (x, y, z) in [(x, y, ROOF - 0.5) for x in (-11, 2) for y in (-4.5, 6.5)] + [(x, y, ROOF + 2.3) for x in (-10, 1) for y in (-3.5, 5.5)]], 0)
-T.box((-4.5, 1.0, ROOF + 2.35), (7.5, 5.5, 0.5), 0)
-OV = Matrix.Translation((6.5, -6.0, 0)) @ Matrix.Diagonal((1.0, 0.7, 1.0, 1)) @ Matrix.Translation((-6.5, 6.0, 0))
-T.cyl((6.5, -6.0, ROOF + 0.4), 2.7, 0.9, 0, 'Z', seg=24, F=OV); T.cyl((6.5, -6.0, ROOF + 0.9), 1.9, 0.3, 7, 'Z', seg=24, F=OV)
-T.box((6.5, -6.0, ROOF + 1.1), (2.8, 0.45, 0.45), 0)
-T.cyl((6.0, 4.5, ROOF + 0.6), 2.0, 1.4, 0, 'Z', seg=20); T.cyl((6.0, 4.5, ROOF + 1.4), 1.4, 0.4, 0, 'Z', seg=20)
-T.box((2.4, 1.0, ROOF + 1.5), (0.6, 5.5, 1.1), 8)
+T.hull([(x, y, z) for (x, y, z) in [(x, y, ROOF - 0.5) for x in (-12, 3) for y in (-5, 7.5)] + [(x, y, ROOF + 2.6) for x in (-12, 3) for y in (-5, 7.5)]
+        + [(x, y, ROOF + 4.0) for x in (-10.8, 1.6) for y in (-3.8, 6.3)]], 0)                  # prominent raised block, chamfered top
+T.box((-4.6, 1.25, ROOF + 4.1), (8.4, 6.0, 0.5), 0); T.box((-1.0, 1.25, ROOF + 4.5), (2.4, 3.2, 0.6), 1)   # its lid and a sight
+OV = Matrix.Translation((7.5, -6.5, 0)) @ Matrix.Diagonal((1.0, 0.7, 1.0, 1)) @ Matrix.Translation((-7.5, 6.5, 0))
+T.cyl((7.5, -6.5, ROOF + 0.4), 2.7, 0.9, 0, 'Z', seg=24, F=OV); T.cyl((7.5, -6.5, ROOF + 0.9), 1.9, 0.3, 7, 'Z', seg=24, F=OV)
+T.box((7.5, -6.5, ROOF + 1.1), (2.8, 0.45, 0.45), 0)
+T.cyl((7.0, 5.0, ROOF + 0.6), 2.0, 1.4, 0, 'Z', seg=20); T.cyl((7.0, 5.0, ROOF + 1.4), 1.4, 0.4, 0, 'Z', seg=20)
+T.box((3.4, 1.25, ROOF + 2.0), (0.6, 6.0, 1.4), 8)
 # Cobalt armour: the gun's collar (below), a plate along the far top edge and one at the rear.
-T.hull([(x, y, z) for x in (-9, 4) for (y, z) in [(-8.5, ROOF - 0.5), (-8.5, ROOF + 1.8), (-11.8, ROOF + 1.8), (-14.6, ROOF - 2.6), (-12.0, ROOF - 2.6)]], TEAM_IDX)
-T.hull([(x, y, z) for y in (2, 11) for (x, z) in [(-19.8, ROOF - 3.2), (-19.8, ROOF + 0.2), (-17.6, ROOF + 1.8), (-10, ROOF + 1.8), (-10, ROOF - 0.5)]], TEAM_IDX)
+T.hull([(x, y, z) for x in (-9, 4) for (y, z) in [(-9.5, ROOF - 0.5), (-9.5, ROOF + 1.8), (-12.8, ROOF + 1.8), (-15.8, ROOF - 3.0), (-13.0, ROOF - 3.0)]], TEAM_IDX)
+T.hull([(x, y, z) for y in (-1, 14) for (x, z) in [(-21.6, ROOF - 5.0), (-21.6, ROOF + 0.4), (-19.2, ROOF + 2.2), (-8.5, ROOF + 2.2), (-8.5, ROOF - 0.5)]], TEAM_IDX)   # (enlarged)
 # Mantlet: a cobalt armoured collar round the gun (an octagonal block set into the turret's nose, bevelled), a dark bore ring.
-T.hull([(x, y * k, 5.0 + z * k) for x, k in ((13.0, 1.0), (22.0, 1.0), (24.0, 0.8)) for (y, z) in
-        [(2.8, 4.5), (5.0, 2.2), (5.0, -2.2), (2.8, -4.3), (-2.8, -4.3), (-5.0, -2.2), (-5.0, 2.2), (-2.8, 4.5)]], TEAM_IDX)
-T.cyl((24.2, 0, 5.0), 2.9, 0.8, 1, 'X')
+T.hull([(x, y * k, 5.8 + z * k) for x, k in ((13.5, 1.0), (23.5, 1.0), (25.8, 0.8)) for (y, z) in
+        [(3.2, 5.3), (5.9, 2.6), (5.9, -2.6), (3.2, -5.0), (-3.2, -5.0), (-5.9, -2.6), (-5.9, 2.6), (-3.2, 5.3)]], TEAM_IDX)   # (revision 4's size)
+T.cyl((26.0, 0, 5.8), 3.3, 0.8, 1, 'X')
 # Turret grille (rear, far side), a vision slit on the near wall, the antenna at the rear far corner.
-T.box((-12, -4.5, ROOF + 0.1), (5, 4.6, 0.4), 7)
-for i in range(3): T.box((-13.6 + i * 1.6, -4.5, ROOF + 0.45), (0.5, 4.4, 0.5), 1)
-for s in (1, -1): T.box((2, s * 16.1, 1.8), (4.5, 0.6, 1.1), 7)
+T.box((-14, -1.5, ROOF + 0.1), (4.4, 6.0, 0.4), 7)
+for i in range(3): T.box((-15.4 + i * 1.4, -1.5, ROOF + 0.45), (0.5, 5.8, 0.5), 1)
+for s in (1, -1): T.box((2, s * 17.35, 3.0), (4.5, 0.6, 1.1), 7)
 # Antenna: a substantial base (a block, a drum and a collar), a thicker mast, a knob on top.
 T.box((-14.5, -8.0, ROOF + 0.8), (4.4, 4.4, 2.4), 0); T.cyl((-14.5, -8.0, ROOF + 2.9), 1.8, 2.0, 1, 'Z', seg=16)
 T.cyl((-14.5, -8.0, ROOF + 4.3), 1.2, 1.0, 9, 'Z', seg=12)
@@ -398,18 +419,19 @@ turret = T.finish(0.65)
 
 # ---- Barrel (design units, from its root at the collar; +x out along it) ---------------------------------------------
 B = Part('barrel')
-BL = 50.0                                                                           # (longer and slimmer, as the concept)
-B.cyl((BL / 2, 0, 0), 2.35, BL, GUN, 'X', seg=48)                                  # (thicker than revision 4: 2.05)
-B.cyl((1.5, 0, 0), 2.9, 3, 1, 'X', seg=32)                                          # root sleeve
-B.cyl((BL * 0.52, 0, 0), 2.75, 5, TEAM_IDX, 'X', seg=40)                             # cobalt band
-B.cyl((BL + 3.6, 0, 0), 3.35, 8.4, GUN, 'X', seg=48)                                 # muzzle brake: a heavy drum
-B.cyl((BL - 0.4, 0, 0), 3.55, 0.6, 1, 'X', seg=48); B.cyl((BL + 7.6, 0, 0), 3.55, 0.6, 1, 'X', seg=48)   # its dark end rings
-for x in (BL + 1.4, BL + 3.6, BL + 5.8): B.box((x, 0, 0), (1.3, 7.4, 2.3), 7)        # three big ports a side, right through
-B.cyl((BL + 7.95, 0, 0), 1.7, 0.2, 7, 'X', seg=16)
+BL = 56.0                                                                           # (revision 6: longer, reaching well past the hull)
+GR = 2.75                                                                           # (17% thicker than revision 5's 2.35)
+B.cyl((BL / 2, 0, 0), GR, BL, GUN, 'X', seg=48)
+B.cyl((1.5, 0, 0), GR + 0.6, 3, 1, 'X', seg=32)                                     # root sleeve
+B.cyl((BL * 0.45, 0, 0), GR + 0.45, 6.5, TEAM_IDX, 'X', seg=40)                      # cobalt band (the concept's: about mid-barrel)
+B.cyl((BL + 4.4, 0, 0), GR * 1.3, 10, GUN, 'X', seg=48)                              # muzzle brake: a drum 1.3 x the barrel, 3.6 x as long
+B.cyl((BL - 0.4, 0, 0), GR * 1.3 + 0.2, 0.6, 1, 'X', seg=48); B.cyl((BL + 9.2, 0, 0), GR * 1.3 + 0.2, 0.6, 1, 'X', seg=48)   # its dark end rings
+for x in (BL + 1.9, BL + 4.4, BL + 6.9): B.box((x, 0, 0), (1.5, GR * 2.8, GR * 0.85), 7)   # three big ports a side, right through
+B.cyl((BL + 9.55, 0, 0), GR * 0.7, 0.2, 7, 'X', seg=16)
 barrel = B.finish(0.35)
 
 # ---- Assembly ---------------------------------------------------------------------------------------------------------
-TURRET_AT = Vector((-4, 0, DECK + 0.6)); GUN_AT = Vector((24.6, 0, 5.0))
+TURRET_AT = Vector((-4, 0, DECK + 0.6)); GUN_AT = Vector((26.4, 0, 5.8))
 root = bpy.data.objects.new('root', None); sc.collection.objects.link(root); root.scale = (DU, DU, DU)
 hroot = bpy.data.objects.new('hroot', None); sc.collection.objects.link(hroot); hroot.parent = root
 troot = bpy.data.objects.new('troot', None); sc.collection.objects.link(troot); troot.parent = hroot; troot.location = TURRET_AT
@@ -474,7 +496,7 @@ def views(names_faces, S):
         render(os.path.join(OUT, nm + '.png'), S, S)
         render(os.path.join(OUT, nm + '_shadow.png'), S, S, shadow=True)
 
-S = 40 * R   # picture size (40 game px square): room for the whole tank, its antenna and its shadow
+S = 48 * R   # picture size (48 game px square): room for the whole tank, the long gun at any facing, the antenna and the shadow
 if MODE == 'concept':
     views([('concept_view', (CONCEPT_FACE, CONCEPT_TURRET))], S)
 if MODE == 'preview':

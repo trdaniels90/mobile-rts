@@ -3778,3 +3778,15 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   Look: royal blue 0.03/0.042/0.52; grey-purple silver 0.385/0.375/0.47; a broad second AO (distance 9, 0.6); coarse
   blotching (`blotch`, about 3 game px); edge highlight 0.42 weighted by (facing the key)^2; warm lens emission; shadow
   layer cast 0.85, contact spread 0.3 px, softened 0.2 px.
+- **Revision 6 (owner, 2026-11-29: refine revision 5; not approved):** look `R6` (default). Turret halfway between
+  revisions 4 and 5 (half-width 17.3) and taller (roof 11.2), faceted: an undercut foot, two sloped tiers, raised cheek
+  plates on the front corners; a prominent raised roof block (4 high, chamfered, lid and sight); the cobalt collar back to
+  revision 4's size; the rear-side cobalt armour enlarged. Barrel radius 2.75 (+17%), 56 long (reaches well past the hull),
+  cobalt band at 45% (6.5 long), muzzle brake 1.3 x the barrel's radius and 10 long with three big ports a side; polished
+  steel 0.82 grey, metallic 0.9, roughness 0.24. Hull: thick raised glacis plates (2.0) and a heavy nose plate, thicker side
+  plates (1.6), raised deck plates beside the turret ring, deeper vent frames (2.6), emblem 29 x 8.9. Wheels: dark
+  interiors, a bright rim band and hub. Look: edge 0.48 (+15%), short AO 2.2 (tighter, deeper between plates), broad AO
+  0.75, panel variation 0.12, blotch 0.16, gradient 0.2, a fine hammered bump (noise 0.55, strength 0.22) in the armour,
+  sharpen 90 (was 105), outline 0.3; shadow cast 0.95, contact softened 0.12 px. The render canvas is 48 game px (was 40)
+  so the longer gun fits at any facing; R (pixels per game px) unchanged. `styles.py` keeps one scale per resolution and
+  shows the concept at gameplay size too.
