@@ -580,7 +580,7 @@ void main() {
       try { if (src.dressed && typeof caches !== 'undefined') cache = await caches.open(RES_CACHE); } catch (_) { cache = null; }
       let next = 0;
       const lane = async () => { while (next < total && R6.state === 'building') await one(next++); };
-      await Promise.all(Array.from({ length: rgba || src.etc ? 4 : resPool.ws.length + 1 }, lane));
+      await Promise.all(Array.from({ length: rgba ? 4 : src.etc ? 2 : resPool.ws.length + 1 }, lane));   // (baked: 2 at a time, to leave the battle's connection room)
       if (R6.state === 'building') { R6.state = 'marks'; R6.ms = Math.round(performance.now() - R6.t0); note('resident ' + R6.ms + ' ms'); }
     })().catch((e) => resOff(R6, (e && e.message) || String(e)));
   }

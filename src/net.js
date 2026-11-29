@@ -824,6 +824,7 @@ const Online = (() => {
       body.innerHTML = `<p class="lb-intro">Opening a game…</p><div class="on-btns"><button type="button" class="pf-btn" data-on="cancel">Cancel</button></div>`;
       return;
     }
+    try { GroundSheets.prefetch(validMap(L.host && L.host.map)); } catch (_) {}   // (the map's ground, while waiting: art.js)
     if (L.via === 'server' && L.connected && L.slots) { serverLobby(L); return; }
     if (!L.connected || !L.guest) {
       const msg = L.me === 'host'

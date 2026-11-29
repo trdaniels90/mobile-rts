@@ -2475,6 +2475,13 @@ Released in 2026.11.29.2 (test build, server). The owner's claude.ai artifact ca
 refuses the extension), so there the manifest says `etc` but each fetch fails and the phone compresses as before: the fix
 reaches the test build (GitHub Pages serves them) and the Windows app, not the artifact.
 
+**Fetched in the lobby (2026-11-29, after a 3 v AI on Lakeside froze):** a smaller iPhone (402 x 714) on the test build took
+54 s to get the ground ready as the battle began, its connection silent for up to 42 s (it kept drawing), so the server took
+the player for gone and held everyone; the other two players were fine. The download itself was the stall (about 8 MB
+gzipped for Lakeside, four at a time, alongside the battle's traffic). Now a phone fetches the lobby's map's `.etc` sheets
+while waiting (art.js `GroundSheets.prefetch`, called from net.js `render`, one at a time, stopped by a map change or the
+battle's start; not on computers or with HD ground), and resStart fetches baked sheets two at a time instead of four.
+
 Owner (iPhone): spectating Frostlight 3 v 3 crashed (page reloaded, phone hot): the second Frostlight 3 v 3 crash that day.
 Offered keeping fewer ground sheets; owner: "I don't want any loading in while jumping. There's gotta be another way";
 then "Yes go ahead" to compressed textures.
