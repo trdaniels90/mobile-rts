@@ -3615,6 +3615,14 @@ Owner's pick, 2026-11-30, passed on by the contributor: "I think the raider pers
   guarding, `unloadAi = 'guard'` read by world.js `updateUnload`; the escorts go to the field to guard it) and `land` (the Outpost
   drives to the field's near edge, from the side it landed on, `u.isle` in `aiDriveFob`, and deploys). Its refineries and gun follow
   as at any Outpost. The Transport then rejoins the convoy. The scout boat (`aiScout`) never takes a Transport on a run.
+- **Gather, then board** (contributor's ask, branch `friend/naval-balance`, both modes; needs the owner's OK): at the beach the Outpost
+  and its escorts (`R.crewList`) stand guard by the ship's shore cell (`R.gx`, `R.gy`), unstaged so the waves leave them be, and able
+  to shoot. All within `ISLE_GATHER_R` (3.5) cells (or `ISLE_BOARD_WAIT` passed, the Outpost there): they board together, `ISLE_LOAD_MAX`
+  (15) s to get in. A seen enemy with a weapon within `ISLE_THREAT` (9) cells of the ship or the spot (`isleThreat`) stops the boarding,
+  and anyone aboard is unloaded (`unloadAi = 'guard'`) to fight; it carries on once the beach is clear. No Outpost aboard after
+  4 x `ISLE_BOARD_WAIT` at the beach: the run fails (the usual `ISLE_RETRY` wait). Test: `isle-outpost.js <repo> 30 hard 7 ambush`
+  (three Heavy Tanks at the beach as they climb in: all out again in 4 s, no sailing with them there; that run's Outpost was lost
+  to them and the next run set it up).
 - **Test:** `tools/sim/isle-outpost.js` (a raider against a turtle on Twin Isles). 5 of 5 seeds (Normal 2, 4, 11; Hard 3, 9) set up
   the Outpost and a refinery on the enemy island, 10 to 15 minutes in. The turtle never tries. A turtle that finds the Outpost
   can still destroy it.
