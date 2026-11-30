@@ -58,6 +58,9 @@ const NetCore = (() => {
 
   // A remote player: side is the side they command. full: the next snapshot carries everything and
   // their copy starts afresh (after a reconnect).
+  // Set on a peer afterwards: watch (the whole map, a beaten player watching), all (everything, every side's news as it
+  // changes, camouflage too: a spectator or a replay, which command no side), every (a snapshot every nth round: a
+  // replay's 5 a second; the sounds and effects of the rounds between are kept for it).
   function peer(side, resync) {
     const p = { side, sent: new Map(), fogSent: new Uint8Array(NCELLS), oreSent: new Uint16Array(NCELLS), gemSent: new Uint8Array(NCELLS),
       teamSent: [], snapN: 0, full: !!resync };
@@ -77,7 +80,7 @@ const NetCore = (() => {
     const view = P.watch ? (ALL && ALL.length === NCELLS ? ALL : (ALL = new Uint8Array(NCELLS).fill(1))) : fog;   // a beaten player watching sees everything
     const seen = (x, y) => !!view[cellOfPos(x, y)];
     function shown(x, last) {
-      if (friendly(x.team, P.side)) return true;
+      if (P.all || friendly(x.team, P.side)) return true;
       if (x.kind === 'unit' && camoHidden(x, P.side)) return !!(last && last.exposed);   // a Submarine diving: one last snapshot (exposed: false), then nothing until it surfaces
       if (camoHidden(x, P.side) && !last) return false;   // a camouflaged structure is not mentioned until it gives itself away
       if (x.kind === 'bld') return seen(x.cx * CELL + 1, x.cy * CELL + 1) || seen((x.cx + x.w) * CELL - 1, (x.cy + x.h) * CELL - 1);
@@ -105,11 +108,11 @@ const NetCore = (() => {
     const near = fx.filter((f) => typeof f.x !== 'number' || seen(f.x, f.y));
     if (near.length) s.fx = near.map(pack);
     // Sounds and shakes where seen; announcer lines for this player only.
-    const mine = ev.filter((v) => (v[0] === 's' ? seen(v[2], v[3]) : v[0] === 'k' ? seen(v[1], v[2]) : v[0] === 'e' ? v[2] === P.side : true));
+    const mine = ev.filter((v) => (v[0] === 's' ? seen(v[2], v[3]) : v[0] === 'k' ? seen(v[1], v[2]) : v[0] === 'e' ? !P.all && v[2] === P.side : true));   // (no announcer for a spectator or replay)
     if (mine.length) s.ev = mine.map((v) => (v[0] === 'e' ? ['e', v[1]] : v));
     // Their own side (and allies) whenever it changes; the others now and then.
     for (let i = 0; i < G.teams.length; i++) {
-      if (!friendly(i, P.side) && P.snapN % 20 && !G.over && s.full !== true) continue;
+      if (!P.all && !friendly(i, P.side) && P.snapN % 20 && !G.over && s.full !== true) continue;
       const tm = teamJSON(G.teams[i]);
       if (tm === P.teamSent[i]) continue;
       (s.tm || (s.tm = []))[i] = JSON.parse(tm); P.teamSent[i] = tm;
@@ -164,7 +167,16 @@ const NetCore = (() => {
     const fx = G.effects.filter((f) => !f.sent);
     for (const f of fx) f.sent = true;
     const ev = events; events = [];
-    for (const P of peers) if (ready(P)) send(P, snapshot(P, fx, ev));
+    for (const P of peers) {
+      if (P.every > 1) {   // (a slower peer: this round's sounds and effects wait for its next snapshot)
+        if (P.fxq) { P.fxq.push(...fx); P.evq.push(...ev); } else { P.fxq = fx.slice(); P.evq = ev.slice(); }
+        if ((P.round = (P.round || 0) + 1) % P.every) continue;
+        const f = P.fxq, e = P.evq; P.fxq = P.evq = null;
+        send(P, snapshot(P, f, e));
+        continue;
+      }
+      if (ready(P)) send(P, snapshot(P, fx, ev));
+    }
   }
 
   // What the battle sets off that a remote copy cannot work out: sounds, shakes, marks on the

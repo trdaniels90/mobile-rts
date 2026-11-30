@@ -17,6 +17,7 @@
 //                    { k: 'lobby', faction, map } (leader, 1 v 1: side 0's faction)
 //                    { k: 'setup', mode, map, diff } (leader) | { k: 'faction', slot, faction } | { k: 'prog', p } (lobby downloads, 0-100)
 //                    { k: 'team' } (move to the other alliance) | { k: 'go' } (leader)
+//                    { k: 'join', code, spec: true } (a spectator, R.specs) | { k: 'savereplay' } (keep the battle just played)
 //                    (a battle loading, R.boot) { k: 'prog', p } (how far this phone has loaded it, 0-100) | { k: 'loaded' }
 //                    { k: 'mate', slot } (leader, co-op: an open place on the players' team to the computer and back)
 //                    { k: 'saves' } (leader, co-op: list saved battles) | { k: 'load', id } (leader: continue one; id null: a new battle)
@@ -27,6 +28,7 @@
 //                    { k: 'lobby', faction, map, mode, diff, host, guest, slots, mine, ready }
 //                    { k: 'start', seed, faction, match, map, side, sides, mode, diff }
 //                    { k: 'saves', list } | { k: 'saved', by } (the battle was saved and the room closes) | { k: 'err', why: 'save' }
+//                    { k: 'replay', ok } (the battle's replay was kept, or could not be)
 //                    { k: 'boot', prog } (each slot's loading, 0-100, null for the computer) | { k: 'run' } (everyone has loaded: play)
 //                    's' snapshots | 'end' | 'pong' | 'away' | 'resume' | 'left' | 'bye'
 const http = require('http');
@@ -49,6 +51,14 @@ const WAIT_LIMIT = +process.env.WAIT_LIMIT || 120;   // seconds to wait for a dr
 // Loading in the lobby (owner, 2026-11-30): a new battle is held (R.boot) until every phone in it says it has loaded it
 // (net.js bootDone), with a bar per player in the lobby, or BOOT_LIMIT s have gone; then everyone is sent 'run'.
 const BOOT_LIMIT = +process.env.BOOT_LIMIT || 60;
+// Spectators (owner, 2026-11-30: "a spectator slot for when players do online pvp game so someone can watch in real time"):
+// up to SPEC_MAX a room (R.specs), joined in the lobby (the server browser's Watch); in battle they get the whole map live
+// (a peer with `all`), command nothing, and never hold the battle.
+const SPEC_MAX = 2;
+// Replays (src/replay.js): every battle is recorded here (R.rec, the whole map 5 times a second, gzipped as it goes); the last
+// one is kept for REPLAY_KEEP minutes (R.lastRec) in case a player asks to keep it (savereplay), then uploaded to Supabase
+// storage and listed (supabase/replays.sql). REPLAY_STORE=mem (tests): kept in memory instead.
+const REPLAY_KEEP = 15;
 const IDLE_LIMIT = 30 * 60;     // a room nobody is in closes after this long (seconds)
 const MAX_ROOMS = +process.env.MAX_ROOMS || 40;
 const SPEED = +process.env.SPEED || 1;   // tests only: run battles faster than real time
@@ -205,14 +215,15 @@ function makeRoom(code) {
   const run = (s) => vm.runInContext(s, ctx);
   const NetCore = ctx.get('NetCore');
   const R = { code, ctx, run, NetCore, update: ctx.get('update'), get G() { return ctx.get('G'); },
-    seats: [], phase: 'lobby', mode: '1v1', diff: 'normal', map: ctx.get('DEFAULT_MAP'), slots: null,
+    seats: [], specs: [], phase: 'lobby', mode: '1v1', diff: 'normal', map: ctx.get('DEFAULT_MAP'), slots: null,
     emptySince: Date.now(), snapT: 0, waitSince: 0, held: false, timer: null };
   setMode(R, '1v1', 'allies');
   NetCore.hook();
   NetCore.onOver = () => {
     broadcastSnaps(R, true);
     const end = JSON.stringify(NetCore.endMsg());
-    for (const s of R.seats) send(s.ws, end);
+    for (const s of R.seats.concat(R.specs)) send(s.ws, end);
+    recEnd(R);
     log(code, 'battle over, winner alliance', R.G.over.winner, R.G.over.how || '', 'at', Math.round(R.G.t), 's');
     reportBattle(R, R.G.over.how || 'win', R.G.over.winner);
     if (R.saveId) { Saves.drop(R.saveId); R.saveId = null; }   // a battle that is over cannot be continued
@@ -242,7 +253,8 @@ function closeRoom(R, why) {
     reportBattle(R, why === 'saved' ? 'saved' : 'abandoned', null);
   }
   R.battle = null;
-  for (const s of R.seats) { send(s.ws, { k: 'bye' }); try { s.ws && s.ws.close(); } catch (_) {} }
+  for (const s of R.seats.concat(R.specs)) { send(s.ws, { k: 'bye' }); try { s.ws && s.ws.close(); } catch (_) {} }
+  recDrop(R);
   rooms.delete(R.code);
   log(R.code, 'closed:', why, '| rooms', rooms.size);
 }
@@ -294,10 +306,12 @@ function lobbyMsg(R, me) {
   return { k: 'lobby', mode: R.mode, diff: R.diff, map: R.map, faction: R.slots[0].faction,
     host: h ? { name: h.name } : null, guest: g ? { name: g.name } : null,
     slots: R.slots.map((x, i) => ({ ally: x.ally, faction: x.faction, ai: x.ai, mate: !!x.mate, name: by(i) ? by(i).name : null, had: x.had || null, prog: by(i) && by(i).prog !== undefined ? by(i).prog : null })),
-    mine: me ? me.slot : null, players: R.seats.length, ready: ready(R),
+    mine: me && !me.spec ? me.slot : null, players: R.seats.length, ready: ready(R),
+    spec: !!(me && me.spec), specs: R.specs.map((x) => x.name), specMax: SPEC_MAX,
     resume: R.resume ? { id: R.resume.id, t: R.resume.t } : null };
 }
-function sendLobby(R) { for (const s of R.seats) send(s.ws, lobbyMsg(R, s)); }
+function sendLobby(R) { for (const s of R.seats.concat(R.specs)) send(s.ws, lobbyMsg(R, s)); }
+function removeSpec(R, s) { R.specs = R.specs.filter((x) => x !== s); try { s.ws && s.ws.close(); } catch (_) {} s.ws = null; if (R.phase === 'lobby') sendLobby(R); }
 
 function start(R) {
   if (R.phase !== 'lobby' || !ready(R) || R.loading) return;
@@ -350,6 +364,12 @@ function start(R) {
     cpu: { at: process.hrtime.bigint(), use: process.cpuUsage() }, cpuMin: { at: process.hrtime.bigint(), use: process.cpuUsage() }, cpuPeak: 0 };
   reportBattle(R);
   const pub = sides.map(({ faction, ally, ai, mate, name }) => ({ faction, ally, ai, mate, name }));
+  // Spectators: the whole map, no side of their own (side 0's view of the rules, which is all a snapshot needs).
+  for (const s of R.specs) {
+    s.peer = NetCore.peer(0, false); s.peer.watch = true; s.peer.all = true;
+    send(s.ws, { k: 'start', seed, faction: sides[0].faction, match, map: R.map, side: 0, sides: pub, mode: R.mode, diff, spec: true });
+  }
+  recStart(R, seed, pub.map((x) => Object.assign({}, x, { diff: x.ai ? diff : undefined })));
   R.seats.forEach((s) => send(s.ws, { k: 'start', seed, faction: sides[0].faction, match, map: R.map, side: s.side, sides: pub, mode: R.mode, diff,
     save: R.saveId, resume: rs ? Math.round(R.G.t) : undefined }));
   // A continued battle: its scorch marks, craters and wrecks, for the phones to put on their ground again.
@@ -365,13 +385,13 @@ function start(R) {
 // Each place's loading (null: the computer's, or nobody's), for the bars in the lobby.
 function sendBoot(R) {
   const prog = R.slots.map((x, i) => { const s = R.seats.find((o) => o.slot === i && !o.left); return s ? (s.loaded ? 100 : s.load || 0) : null; });
-  for (const s of R.seats) send(s.ws, { k: 'boot', prog });
+  for (const s of R.seats.concat(R.specs)) send(s.ws, { k: 'boot', prog });
 }
 function run(R, why) {
   const now = Date.now();
   R.boot = null; R.last = now; R.snapT = 0;
   if (R.battle) R.battle.t0 = now;   // (the start's grace counts from here)
-  for (const s of R.seats) { s.heard = Math.max(s.heard, now - 1000); send(s.ws, { k: 'run' }); }
+  for (const s of R.seats.concat(R.specs)) { s.heard = Math.max(s.heard, now - 1000); send(s.ws, { k: 'run' }); }
   log(R.code, 'loaded:', why);
 }
 function backToLobby(R) {
@@ -383,15 +403,82 @@ function backToLobby(R) {
   R.seats = R.seats.filter((s) => s.ws && !s.left);
   if (!R.seats.length) { closeRoom(R, 'empty after battle'); return; }
   for (const s of R.seats) { s.peer = null; if (s.slot === undefined) s.slot = freeSlot(R); }
+  R.specs = R.specs.filter((x) => x.ws);
+  for (const s of R.specs) s.peer = null;
+  recDrop(R);
   sendLobby(R);
 }
 
+// ---------------------------------------------------------------------------
+// Replays: the recording (R.rec), the last battle's (R.lastRec), and keeping it.
+function recStart(R, seed, sides) {
+  recDrop(R);
+  const P = R.NetCore.peer(0, true); P.watch = true; P.all = true; P.every = 2;
+  const gz = zlib.createGzip(), chunks = [];
+  gz.on('data', (c) => chunks.push(c));
+  gz.on('error', () => {});
+  R.rec = { P, gz, chunks, size: 0, t0: R.G.t, meta: { mode: R.mode, map: R.map, players: sides.map(({ name, faction, ally, ai, diff }) => ({ name: ai ? null : name, faction, ally, ai, diff })) } };
+  recLine(R, JSON.stringify({ k: 'rh-replay', v: VERSION, mode: R.mode, map: R.map, seed, sides, t0: Math.round(R.G.t * 100) / 100 }));
+}
+function recLine(R, txt) {
+  const r = R.rec;
+  if (!r) return;
+  r.gz.write(txt + '\n');
+  r.size += txt.length;
+  if (r.size > 400e6) recDrop(R);   // (a battle of many hours: not kept)
+}
+function recDrop(R) { if (R.rec) { try { R.rec.gz.destroy(); } catch (_) {} R.rec = null; } }
+function recEnd(R) {
+  const r = R.rec, G = R.G;
+  if (!r) return;
+  R.rec = null;
+  if (G && G.over) {
+    const line = JSON.stringify({ k: 'end', over: { winner: G.over.winner, t: Math.round(G.over.t * 100) / 100, how: G.over.how || null } });
+    r.gz.write(line + '\n');
+  }
+  const meta = Object.assign({}, r.meta, { duration_s: Math.round((G ? G.t : 0) - r.t0), winner: G && G.over ? G.over.winner : null });
+  const K = { meta, at: Date.now(), waiters: [] };
+  K.ready = new Promise((res) => { r.gz.on('end', () => { K.buf = Buffer.concat(r.chunks); res(); }); r.gz.end(); });
+  R.lastRec = K;
+  setTimeout(() => { if (R.lastRec === K && !K.saving) R.lastRec = null; }, REPLAY_KEEP * 60000).unref();
+}
+const replayMem = new Map();   // (REPLAY_STORE=mem: tests)
+async function putReplay(K) {
+  await K.ready;
+  const id = uuid();
+  if (process.env.REPLAY_STORE === 'mem') { replayMem.set(id, { buf: K.buf, meta: K.meta }); return id; }
+  if (typeof fetch !== 'function') return null;
+  const h = { apikey: SUPA.key };
+  const up = await fetch(SUPA.url + 'storage/v1/object/replays/' + id + '.rhr', { method: 'POST', signal: AbortSignal.timeout(60000),
+    headers: Object.assign({ 'Content-Type': 'application/octet-stream' }, h), body: K.buf });
+  if (!up.ok) { log('replay upload failed:', up.status); return null; }
+  const a = await fetch(SUPA.url + 'rest/v1/rpc/replay_add', { method: 'POST', signal: AbortSignal.timeout(20000),
+    headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ p: Object.assign({ id, version: VERSION, device_id: 'server' }, K.meta) }) });
+  if (!a.ok) { log('replay listing failed:', a.status); return null; }
+  return id;
+}
+// A player (or spectator) asks to keep the battle just played: uploaded once, however many ask.
+function saveReplay(R, s) {
+  const K = R.lastRec;
+  if (!K) { send(s.ws, { k: 'replay', ok: false }); return; }
+  if (K.saved) { send(s.ws, { k: 'replay', ok: true }); return; }
+  K.waiters.push(s);
+  if (K.saving) return;
+  K.saving = putReplay(K).catch((e) => { log(R.code, 'replay save failed', e && e.message); return null; }).then((id) => {
+    K.saving = null;
+    if (id) { K.saved = id; log(R.code, 'replay kept', id, Math.round(K.buf.length / 1024) + ' KB'); }
+    for (const o of K.waiters) send(o.ws, { k: 'replay', ok: !!id });
+    K.waiters = [];
+  });
+}
+
 function broadcastSnaps(R, all) {
-  const seats = R.seats.filter((s) => s.ws && s.peer);
+  const seats = R.seats.concat(R.specs).filter((s) => s.ws && s.peer);
   const of = new Map(seats.map((s) => [s.peer, s]));
-  const B = R.battle;
-  R.NetCore.snapshots(seats.map((s) => s.peer), (P, snap) => {
+  const B = R.battle, rp = R.rec && R.rec.P;
+  R.NetCore.snapshots(seats.map((s) => s.peer).concat(rp ? [rp] : []), (P, snap) => {
     const txt = typeof snap === 'string' ? snap : JSON.stringify(snap);
+    if (P === rp) { recLine(R, txt); return; }
     if (B) { B.bytes += txt.length; if (txt.length > B.snapMax) B.snapMax = txt.length; }
     send(of.get(P).ws, txt);
   }, (P) => all || of.get(P).ws.bufferedAmount <= 512 * 1024);
@@ -482,6 +569,7 @@ function tick(R) {
 
 // A phone's connection went away. In a battle its seat is kept for it to come back.
 function drop(R, s) {
+  if (s.spec) { if (R.phase === 'battle') s.ws = null; else removeSpec(R, s); return; }   // (a spectator in battle may come back)
   const ws = s.ws;
   s.ws = null;
   try { ws && ws.close(); } catch (_) {}
@@ -555,6 +643,27 @@ function onMessage(ws, m, st) {
     } else if (m.k === 'join') {
       const room = rooms.get(String(m.code || '').toUpperCase());
       if (!room) { send(ws, { k: 'err', why: 'none' }); ws.close(); return; }
+      // A spectator: in the lobby, while a place is free; one whose connection dropped in battle comes back to it.
+      const sp = room.specs.find((x) => x.gid === String(m.gid));
+      if (sp) {
+        if (sp.ws && sp.ws !== ws) try { sp.ws.close(); } catch (_) {}
+        sp.ws = ws; sp.heard = Date.now(); st.room = room; st.seat = sp;
+        send(ws, { k: 'room', code: room.code, lead: false });
+        if (room.phase === 'battle' && sp.peer) { sp.peer = room.NetCore.peer(0, true); sp.peer.watch = true; sp.peer.all = true; if (room.boot) sendBoot(room); else send(ws, { k: 'run' }); }
+        else sendLobby(room);
+        return;
+      }
+      if (m.spec) {
+        if (room.phase !== 'lobby') { send(ws, { k: 'err', why: 'none' }); ws.close(); return; }
+        if (room.specs.length >= SPEC_MAX) { send(ws, { k: 'err', why: 'full' }); ws.close(); return; }
+        const spec = { gid: String(m.gid || newId()), pids: pidsOf(m), name: clean(m.name), ws, heard: Date.now(), spec: true };
+        room.specs.push(spec);
+        st.room = room; st.seat = spec;
+        send(ws, { k: 'room', code: room.code, lead: false });
+        sendLobby(room);
+        log(room.code, spec.name, 'watches');
+        return;
+      }
       // The same phone coming back (after a dropped connection) takes its own seat again.
       let seat = room.seats.find((x) => x.gid === String(m.gid));
       if (seat && !seat.left) {
@@ -584,6 +693,8 @@ function onMessage(ws, m, st) {
     return;
   }
   s.heard = Date.now();
+  if (m.k === 'savereplay') { saveReplay(R, s); return; }
+  if (s.spec) { if (m.k === 'bye') removeSpec(R, s); return; }   // (a spectator commands nothing, and never holds the battle)
   const lead = R.seats[0] === s, lobby = R.phase === 'lobby';
   if (m.k === 'chat' || m.k === 'mark') { relayTalk(R, s, m); return; }
   if (lobby && R.resume && (m.k === 'lobby' || m.k === 'setup' || m.k === 'faction' || m.k === 'team')) { sendLobby(R); return; }   // a saved battle's sides are fixed
@@ -674,8 +785,8 @@ function openRooms() {
   for (const R of rooms.values()) {
     if (R.phase !== 'lobby' || !R.seats.length || R.loading) continue;
     const need = humanSlots(R).length, have = R.seats.length;
-    if (have >= need) continue;
-    list.push({ code: R.code, name: R.seats[0].name, mode: R.mode, map: R.map, diff: R.diff, players: have, max: need, resume: !!R.resume });
+    if (have >= need && R.specs.length >= SPEC_MAX) continue;
+    list.push({ code: R.code, name: R.seats[0].name, mode: R.mode, map: R.map, diff: R.diff, players: have, max: need, resume: !!R.resume, spec: R.specs.length, specMax: SPEC_MAX });
   }
   return list.slice(0, 50);
 }
@@ -716,4 +827,4 @@ server.listen(PORT, () => {
   beat();
   setInterval(beat, 60000).unref();
 });
-module.exports = { rooms, server, Saves };
+module.exports = { rooms, server, Saves, replayMem };

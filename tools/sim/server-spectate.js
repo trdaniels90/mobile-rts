@@ -1,0 +1,83 @@
+// Spectators and replays on the game server (raw WebSocket players, no browser): two players and two spectators in a
+// 1 v 1 room, a third spectator refused; the room is still listed for watching once the players are in; spectators get
+// the start (spec), whole-map snapshots and the end, and their messages cannot command; a player asks to keep the
+// replay and it is kept once (REPLAY_STORE=mem), with a header, snapshots and the end. Needs `npm install` in server/.
+// node tools/sim/server-spectate.js <repo>
+const root = process.argv[2];
+process.env.PORT = '18474'; process.env.SPEED = '4'; process.env.REPLAY_STORE = 'mem';
+const WebSocket = require(root + '/server/node_modules/ws');
+const zlib = require('zlib');
+const { rooms, server, replayMem } = require(root + '/server/server.js');
+const VERSION = require(root + '/server/headless.js').load().get('VERSION');
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+function player(name) {
+  const ws = new WebSocket('ws://127.0.0.1:18474'), p = { ws, name, msgs: [], last: {}, snaps: 0, ents: new Set() };
+  ws.on('message', (d) => {
+    const m = JSON.parse(d); p.msgs.push(m.k); p.last[m.k] = m;
+    if (m.k === 's') { p.snaps++; for (const id in m.e || {}) p.ents.add(+id); }
+    if (m.k === 'start') ws.send(JSON.stringify({ k: 'loaded' }));
+  });
+  p.open = new Promise((r) => ws.on('open', r));
+  p.send = (m) => ws.send(JSON.stringify(m));
+  return p;
+}
+(async () => {
+  const fails = [];
+  const check = (ok, what) => { console.log(ok ? 'ok  ' : 'FAIL', what); if (!ok) fails.push(what); };
+  const A = player('A'); await A.open;
+  A.send({ k: 'create', name: 'A', v: VERSION, gid: 'ga', faction: 'allies', map: 'bridge' });
+  await wait(200);
+  const code = A.last.room.code;
+  const B = player('B'); await B.open; B.send({ k: 'join', code, name: 'B', v: VERSION, gid: 'gb' });
+  await wait(200);
+  const listed = await (await fetch('http://127.0.0.1:18474/rooms')).json();
+  const row = listed.rooms.find((r) => r.code === code);
+  check(row && row.players === 2 && row.max === 2 && row.spec === 0 && row.specMax === 2, `full room still listed to watch: ${JSON.stringify(row)}`);
+  const S1 = player('S1'), S2 = player('S2'), S3 = player('S3');
+  await Promise.all([S1.open, S2.open, S3.open]);
+  S1.send({ k: 'join', code, name: 'S1', v: VERSION, gid: 'gs1', spec: true }); await wait(100);
+  S2.send({ k: 'join', code, name: 'S2', v: VERSION, gid: 'gs2', spec: true }); await wait(100);
+  S3.send({ k: 'join', code, name: 'S3', v: VERSION, gid: 'gs3', spec: true }); await wait(300);
+  check(S3.last.err && S3.last.err.why === 'full', 'a third spectator is refused');
+  const L = A.last.lobby, LS = S1.last.lobby;
+  check(L && L.specs.join() === 'S1,S2' && L.ready && L.players === 2, `players see the spectators (${L && L.specs}), still ready`);
+  check(LS && LS.spec === true && LS.mine === null, 'a spectator is told it is one, with no place');
+  S1.send({ k: 'faction', slot: 0, faction: 'soviets' }); S1.send({ k: 'go' }); await wait(200);
+  check(A.last.lobby.slots[0].faction === 'allies' && !A.msgs.includes('start'), 'a spectator cannot change sides or start');
+  A.send({ k: 'go' });
+  await wait(3000);
+  check(S1.last.start && S1.last.start.spec === true && !A.last.start.spec, 'spectators get the start as spectators');
+  check(S1.msgs.includes('run'), 'spectators are told when the battle runs');
+  const R = rooms.get(code);
+  check(R && R.phase === 'battle' && R.rec, 'the battle is being recorded');
+  await wait(15000);   // (60 s of battle at SPEED 4)
+  const enemyOfA = (id) => { const e = R.G.byId.get(id); return e && e.team === 1; };
+  check(S1.snaps > 20 && [...S1.ents].some(enemyOfA) && [...S1.ents].some((id) => { const e = R.G.byId.get(id); return e && e.team === 0; }), `spectator sees both sides (${S1.snaps} snapshots, ${S1.ents.size} entities)`);
+  const before = R.G.teams[0].queues ? JSON.stringify(R.G.teams[0].queues) : '';
+  S1.send({ k: 'c', f: 'startProduction', a: [{ $t: 0 }, 'rifle'] }); await wait(500);
+  check(JSON.stringify(R.G.teams[0].queues) === before, 'a spectator\'s orders are ignored');
+  R.run("endBattle(0, 'win')");
+  await wait(1000);
+  check(S1.last.end && S2.last.end && A.last.end, 'spectators and players get the end');
+  B.send({ k: 'savereplay' }); S1.send({ k: 'savereplay' });
+  await wait(1500);
+  check(B.last.replay && B.last.replay.ok && S1.last.replay && S1.last.replay.ok, 'keeping the replay: both asked, both told it is kept');
+  check(replayMem.size === 1, `kept once (${replayMem.size})`);
+  const [rec] = replayMem.values();
+  if (rec) {
+    const lines = zlib.gunzipSync(rec.buf).toString().trim().split('\n').map((x) => JSON.parse(x));
+    const head = lines[0], end = lines[lines.length - 1], snaps = lines.filter((x) => x.k === 's');
+    check(head.k === 'rh-replay' && head.v === VERSION && head.map === 'bridge' && head.sides.length === 2, `header: ${JSON.stringify(head).slice(0, 140)}`);
+    check(snaps.length > 100 && snaps[0].full === true, `${snaps.length} snapshots, the first full (${Math.round(rec.buf.length / 1024)} KB)`);
+    check(end.k === 'end' && end.over.winner === 0, 'ends with the result');
+    check(rec.meta.players.length === 2 && rec.meta.duration_s > 30 && rec.meta.winner === 0, `listing: ${JSON.stringify(rec.meta)}`);
+  }
+  await wait(300);
+  check(R.phase === 'lobby' && R.specs.length === 2, 'back in the lobby, the spectators still there');
+  S2.send({ k: 'bye' }); await wait(300);
+  check(R.specs.length === 1 && A.last.lobby.specs.join() === 'S1', 'a spectator leaving frees the place');
+  for (const p of [A, B, S1, S2, S3]) try { p.ws.close(); } catch (_) {}
+  await wait(200);
+  console.log(fails.length ? fails.length + ' failed' : 'all passed');
+  server.close(); process.exit(fails.length ? 1 : 0);
+})();

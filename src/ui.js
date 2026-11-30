@@ -64,17 +64,26 @@
   }
   hooks.eva = eva;
   hooks.gameOver = (won) => {
+    const rp = Replay.finish();   // (the recording, kept for Save replay)
     Report.end(won);
     if (mission) { SaveGame.clear(); mission = false; }
     const vs = online, how = G.over.how;
     const ending = how === 'quit' ? (won ? ' · they surrendered' : ' · you surrendered') : how === 'left' ? (won ? ' · they left' : ' · you left') : how === 'out' ? ' · your side was beaten' : '';
-    setTimeout(() => {
+    setTimeout(async () => {
       G.paused = true;
+      await rp;
+      const extra = [];
+      const board = won && !G.mapViewUsed && (vs ? vs.coop === 'board' : !teamGame()) ? Leaderboard.nameBox(Report.score(vs ? Report.teamStats() : G.teams[G.me].stats, G.over.t, vs ? vs.diff : diffKey)) : null;
+      if (board) extra.push(board);
+      const keep = Replay.saveBox();
+      if (keep) extra.push(keep);
+      const box = extra.length ? document.createElement('div') : null;
+      if (box) box.append(...extra);
       Debrief.open(won, {
-        difficulty: vs ? 'Online vs ' + vs.opponent + ending : G.spectate ? 'AI vs AI · ' + FACTIONS[G.teams.find((t) => t.ally === G.over.winner).faction].name + ' won' : DIFFICULTY[diffKey].label,
+        difficulty: vs && vs.spec ? 'Watched online · ' + G.teams.filter((t) => t.ally === G.over.winner).map((t) => t.name || (t.isAI ? 'Computer' : 'Commander')).join(' & ') + ' won' : vs ? 'Online vs ' + vs.opponent + ending : G.spectate ? 'AI vs AI · ' + FACTIONS[G.teams.find((t) => t.ally === G.over.winner).faction].name + ' won' : DIFFICULTY[diffKey].label,
         // a win against the computer goes on the leaderboard: a 1 v 1 skirmish, or two-player online co-op (its own
         // board, scored as a team; three-player co-op has none yet)
-        extra: won && !G.mapViewUsed && (vs ? vs.coop === 'board' : !teamGame()) ? Leaderboard.nameBox(Report.score(vs ? Report.teamStats() : G.teams[G.me].stats, G.over.t, vs ? vs.diff : diffKey)) : null,
+        extra: box,
         // same side and difficulty; online, back to the lobby page
         onRematch: vs ? () => { Net.rematch(); startGame(); showMenu('start'); Online.open(faction); } : G.spectate ? () => { endPlace(); startWatch(); hideMenu(); } : () => { endPlace(); startMission(); hideMenu(); eva('Select a structure to build'); },
         onNew: () => { if (vs) { Net.leave(); startGame(); } showMenu('start'); },
@@ -498,16 +507,19 @@
     endPlace();
     Net.hookHost();
     newWorld(o.faction, o.diff || 'normal', o.seed, o.me, true, o.map, o.sides);
+    // A spectator (net.js begin, spec): the whole map, no controls, nothing reported.
+    if (o.spec) { G.spectate = true; G.mapViewUsed = true; G.seen = new Uint8Array(NCELLS).fill(1); for (const f of G.fog) f.fill(1); }
     // A co-op with a computer teammate (sides[i].mate) is unranked: the board is for players only.
     const mates = (o.sides || []).some((x) => x.mate);
     const coop = !battleOf(o.mode).coop ? null : o.mode === 'coop' && !mates ? 'board' : 'unranked';
-    online = { opponent: o.opponent, coop, diff: o.diff || 'normal' };
+    online = { opponent: o.opponent, coop, diff: o.diff || 'normal', spec: !!o.spec };
     Sound.newMatch();
     afterNewWorld(o.faction);
     // Co-op against the computer is 'pve', with its difficulty; the rest 'pvp'.
     // In co-op the match row's opponent column holds the teammate's name, for the co-op leaderboard.
     // (3 v AI is reported as 'pve' too, with stats.size 3, but has no leaderboard of its own yet: see Report.stats)
-    if (coop) {
+    if (o.spec) { /* (a spectator's battle is not theirs: no match report) */ }
+    else if (coop) {
       // A saved co-op battle continued: this phone carries on its own match row from before, if it played it.
       const ids = coopMatches(), mine = o.resume !== undefined && o.save ? ids[o.save] : null;
       if (mine) Report.resume(mine, o.faction, o.diff || 'normal', 'pve', o.partner || 'Commander');
@@ -520,6 +532,24 @@
     } else Report.start(o.faction, null, 'pvp', o.opponent);
     hideMenu();   // (the online page stays up over it, with everyone's loading bars, until the battle runs: UIBridge.ran)
   };
+  // A replay (replay.js): the battle made from its header, as an online guest's copy is, seen whole; and leaving it.
+  UIBridge.replayStart = (h) => {
+    Net.leave();
+    if (mission) { Report.quit(); mission = false; }
+    Debrief.close();
+    endPlace();
+    const sides = (h.sides || []).map((x) => ({ faction: x.faction === 'soviets' ? 'soviets' : 'allies', ally: x.ally ? 1 : 0, ai: false, name: x.name || (x.ai ? 'Computer' : null) }));
+    newWorld(sides[0] ? sides[0].faction : 'allies', 'normal', h.seed, 0, true, h.map, sides.length >= 2 ? sides : null);
+    online = null;
+    G.remote = true; Net.clearCopy();
+    G.spectate = true; G.mapViewUsed = true; G.weather = null; G.clearSky = true;
+    G.seen = new Uint8Array(NCELLS).fill(1); for (const f of G.fog) f.fill(1);
+    Sound.newMatch();
+    afterNewWorld(G.teams[0].faction);
+    const st = G.teams[0].start; cam.z = 1; centerOn((st.cx + 0.5) * CELL, (st.cy + 0.5) * CELL); clampCam();   // (the first side's base)
+    hideMenu();
+  };
+  UIBridge.replayLeave = () => { endPlace(); startGame(); showMenu('start'); };
   UIBridge.ran = () => { if (G && !G.spectate) eva('Select a structure to build'); };
   $('onlineBtn').addEventListener('click', () => Online.open(faction));
 
@@ -531,6 +561,7 @@
     startGame(undefined, skirmishSides);
     Sound.newMatch();
     mission = true;
+    Replay.start('skirmish');   // every battle is recorded; the debrief offers to keep it
     Report.start(faction, diffKey);
   }
   // Watch AI vs AI (the owner's tool for tuning maps, 2026-11-21): every side a computer, the whole map shown, the
@@ -581,6 +612,7 @@
     if (r.cam && r.cam.view === VIEW.rot) { cam.x = r.cam.x; cam.y = r.cam.y; cam.z = r.cam.z; clampCam(); }
     else if (r.cam) { cam.z = r.cam.z; centerOn(r.cam.x + W / r.cam.z / 2, r.cam.y + H / r.cam.z / 2); }   // (saved before the iso view: world coordinates)
     Report.resume(r.match, faction, diffKey);   // the same match as before it was saved
+    Replay.start('skirmish');   // (the rest of the battle, from where it was saved)
     hideMenu();
   }
 
@@ -2307,6 +2339,7 @@ function draw() {
     ui.resumeBtn.hidden = mode !== 'pause';
     ui.quitBtn.hidden = mode !== 'pause';
     $('editorBtn').hidden = mode === 'pause';   // (testing a map from the editor would end the battle)
+    $('replaysBtn').hidden = mode === 'pause';
     $('saveQuitBtn').hidden = mode !== 'pause' || !Net.canSave;
     syncMapView(mode);
     disarmQuit();
@@ -2672,9 +2705,11 @@ function draw() {
       // Each part of a frame is guarded: an error is recorded with the match (Report.oops) and the
       // game carries on, instead of the loop stopping and the battle freezing on both phones.
       const u0 = performance.now();
-      if (Net.role === 'guest') guard('guest', () => Net.guestStep(dt));
+      if (Replay.playing) guard('replay', () => Replay.step(dt));   // (a replay: its snapshots against its own clock)
+      else if (Net.role === 'guest') guard('guest', () => Net.guestStep(dt));
       else guard('update', () => { if (G.spectate) { stepAcc += dt * ((G.speed || 1) - 1); G.selection.length = 0; } stepAcc += dt; while (stepAcc >= STEP) { stepAcc -= STEP; Smooth.keep(); update(STEP); } });
       guard('net', () => Net.hostTick(total));
+      if (Replay.recording) guard('rec', () => Replay.tick());   // (this battle's replay: replay.js)
       updMs = performance.now() - u0;
     }
     guard('beaten', beaten);
@@ -2803,6 +2838,7 @@ function draw() {
   $('newsBtn').addEventListener('click', openNews);
   showNews();
   $('boardBtn').addEventListener('click', () => Leaderboard.open());
+  $('replaysBtn').addEventListener('click', () => Replay.open());
   // The Profile button carries the commander's name once signed in.
   const profileLabel = () => { $('profileBtn').textContent = Account.name || 'Profile'; };
   $('profileBtn').addEventListener('click', () => Profile.open());

@@ -3683,3 +3683,38 @@ side and difficulty per place, plus team (colours and starts stay automatic).
   `loading` now shows `F.bar`, which glides towards what has loaded (`F.real`, at most 12% of the gap a frame), creeps
   on by itself (towards 88% before everything has loaded, 99% while the frames settle) and, in a lobby, runs on to 100%
   in about a second before the lobby closes (`F.finishing`) instead of jumping there.
+
+## Replays and spectators (2026-11-30, not released, both modes; the server must match)
+
+Owner: "save and store replays that me or anyone can watch" and "a spectator slot for when players do online pvp game so someone
+can watch in real time". Picks: the normal game; every battle recorded, kept from the debrief (Save replay) or dropped; a
+public Replays page; up to 2 spectators a room, whole map, live, joined in the lobby.
+
+- **One mechanism:** a NetCore peer with `all` (netcore.js: every entity, every side's news as it changes, no announcer) and
+  `watch` (the whole map). Spectators get it live; a replay is its snapshots saved. `every: n` peers get a snapshot every nth
+  round, with the sounds and effects of the rounds between kept for them (`fxq`, `evq`).
+- **Format (.rhr):** gzipped lines of JSON: header `{ k: 'rh-replay', v, mode, map, seed, sides, t0 }`, snapshots, then
+  `{ k: 'end', over }`. 5 snapshots a second. Measured: a 3 min skirmish 95 KB; 15 min AI 1 v 1 about 1 MB; 3 v 3 several MB.
+- **Who records:** a skirmish in the browser (replay.js `start`/`tick`/`finish`, CompressionStream as it goes, so only the
+  compressed bytes stay in memory; a continued save records from where it was), a phone hosting phone to phone (net.js
+  `hostTick` with `Replay.peer`, every 2), and the game server for its battles (server.js `recStart`/`recLine`/`recEnd`,
+  zlib; the last battle kept 15 min in `R.lastRec`). Not recorded: Explore, Watch AI vs AI, the editor.
+- **Keeping one:** the debrief's Save replay (replay.js `saveBox`, only for that battle's recording). Skirmish and phone host:
+  the file goes to Supabase storage, public bucket `replays` as `<uuid>.rhr` (insert-only, 25 MB, octet-stream, public key),
+  then `replay_add` lists it in `public.replays` (it checks the file is there). Online on the server: the phone sends
+  `{ k: 'savereplay' }`, the server uploads once however many ask and answers `{ k: 'replay', ok }`. `REPLAY_STORE=mem` keeps
+  them in memory (tests). Setup: `supabase/replays.sql`. Needs CompressionStream (iOS 16.4+), else nothing is recorded.
+- **Replays page** (main menu, replay.js `open`): the newest 25 rows (`More` for the next), players by team with sides,
+  battle, map, length, winner, age, views (`replay_played`), and the version when it differs. **Watch** downloads, unzips
+  (DecompressionStream), indexes the lines and plays: ui.js `UIBridge.replayStart` makes the battle from the header as an
+  online guest's copy (seed, map, sides, `G.remote`, `Net.clearCopy`), seen whole, and each frame `Replay.step` (instead of
+  the battle's step) applies the snapshots due by its clock (net.js `replayApply`) and glides (`Net.guestStep`). Bar along the
+  bottom (`#rpBar`): pause/play, 1x/2x/4x/8x (above 4x without sounds and effects), a slider to seek (forward: applied quietly
+  then snapped; back: the battle made again and run on quietly), the time, who played, Leave. A replay from another version
+  may not play back exactly (the map comes from its seed).
+- **Spectators** (server.js `R.specs`, `SPEC_MAX` 2): the server browser lists a room while a spectator place is free (even
+  with every player place taken), with Watch (`{ k: 'join', code, spec: true }`); only in the lobby. The lobby shows Observer
+  rows and Open Observer places; a spectator sees the lobby read-only. In battle: `start` with `spec: true`, a peer with
+  `all`, `run` and `boot` like the players, never holding the battle or the loading; their orders, chat and lobby messages are
+  ignored; one that drops in battle can come back. Client: `G.spectate` (no controls), no chat, no match report, top bar
+  "Watching A vs B"; the debrief says who won and offers Save replay. Test: `tools/sim/server-spectate.js`.

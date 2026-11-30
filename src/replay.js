@@ -1,0 +1,337 @@
+'use strict';
+// Replays (owner, 2026-11-30: "save and store replays that me or anyone can watch"). Picks: every battle is recorded,
+// the player keeps it from the debrief (Save replay) or it is dropped; kept ones are on a public Replays page.
+//
+// A replay is the battle as a spectator sees it: NetCore snapshots of the whole map (a peer with `all`), 5 a second,
+// as gzipped lines of JSON (.rhr): a header ({ k: 'rh-replay', v, mode, map, seed, sides, t0 }), the snapshots
+// ({ k: 's', t, ... }) and { k: 'end', over } when the battle ended. Played back, a battle is made from the header (the
+// map from its seed, as an online guest's copy is) and the snapshots are fed to it as a guest's are (net.js
+// replayApply), against a clock with pause, speed and seeking.
+// Who records: a skirmish (here, in step with the battle: tick), a phone hosting phone to phone (net.js hostTick, a peer
+// with every = 2), and the game server for its battles (server.js: the phones ask it to keep one, { k: 'savereplay' }).
+// Kept replays: Supabase storage, the public bucket `replays` (<id>.rhr), listed in the `replays` table (replay_add),
+// supabase/replays.sql. Needs CompressionStream (iPhone: iOS 16.4 and later); without it nothing is recorded.
+const Replay = (() => {
+  const CAN = typeof CompressionStream === 'function' && typeof DecompressionStream === 'function';
+  const SNAP = 0.2;   // seconds of battle between a skirmish's snapshots
+  const URL0 = SUPABASE.url, KEY = SUPABASE.key;
+  const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const fmt = (t) => { t = Math.max(0, Math.round(t || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+  const uuid = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID()
+    : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16); }));
+
+  // ---------------------------------------------------------------------------
+  // Recording
+  let rec = null;    // { P, w, chunks, done, enc, g, own, next, t0, info, buf, size }
+  let kept = null;   // the last battle's: { blob, meta } (recorded here), { online: true } (the server has it), saved: id
+  function sidesNow() {
+    return G.teams.map((t, i) => ({ faction: t.faction, ally: t.ally, ai: !!t.isAI, diff: t.isAI ? (t.diffKey || G.diffKey) : undefined,
+      name: t.name || (t.isAI ? null : i === G.me && typeof Account !== 'undefined' && Account.name ? Account.name : null) }));
+  }
+  // own: this copy takes the snapshots itself (a skirmish); else net.js hostTick does (Replay.peer, every second round).
+  function start(mode, own = true) {
+    stop(); kept = null;
+    if (!CAN || !G) return;
+    try {
+      const cs = new CompressionStream('gzip'), w = cs.writable.getWriter(), rd = cs.readable.getReader(), chunks = [];
+      const done = (async () => { try { for (;;) { const r = await rd.read(); if (r.done) break; chunks.push(r.value); } } catch (_) {} })();
+      const P = NetCore.peer(G.me >= 0 ? G.me : 0, true);   // (resync: every ore cell, so a battle continued from a save starts right)
+      P.watch = true; P.all = true;
+      if (!own) P.every = 2;
+      const info = { mode, map: G.mapId, seed: G.seed, sides: sidesNow() };
+      rec = { P, w, chunks, done, enc: new TextEncoder(), g: G, own, next: G.t, t0: G.t, info, buf: [], size: 0 };
+      NetCore.hook();
+      if (own) NetCore.hosting = true;   // (the sounds and marks of battle are queued for the snapshots)
+      line(Object.assign({ k: 'rh-replay', v: VERSION, t0: Math.round(G.t * 100) / 100 }, info));
+    } catch (_) { rec = null; }
+  }
+  function line(o) {
+    if (!rec) return;
+    const s = JSON.stringify(o);
+    rec.buf.push(s); rec.size += s.length;
+    if (rec.size > 65536) flush();
+  }
+  function flush() {
+    if (!rec || !rec.buf.length) return;
+    const text = rec.buf.join('\n') + '\n';
+    rec.buf = []; rec.size = 0;
+    rec.w.write(rec.enc.encode(text)).catch(() => {});
+  }
+  function stop() {
+    if (!rec) return;
+    try { rec.w.abort(); } catch (_) {}
+    if (rec.own && !Net.role) NetCore.hosting = false;
+    rec = null;
+  }
+  // Every frame of a skirmish (ui.js), after the battle stepped.
+  function tick() {
+    if (!rec) return;
+    if (rec.g !== G) { stop(); return; }   // (a new battle, or back to the menu)
+    if (!rec.own || G.over || G.t < rec.next) return;
+    rec.next = G.t + SNAP;
+    try { NetCore.snapshots([rec.P], (P, s) => line(s)); } catch (_) { stop(); }
+  }
+  // The battle is over: the last snapshot and the result; the recording is kept for the debrief's Save replay.
+  function finish() {
+    if (!rec || rec.g !== G) { stop(); return Promise.resolve(); }
+    const r = rec;
+    try {
+      if (r.own) NetCore.snapshots([r.P], (P, s) => line(s));
+      if (G.over) line({ k: 'end', over: { winner: G.over.winner, t: Math.round(G.over.t * 100) / 100, how: G.over.how || null } });
+    } catch (_) {}
+    flush();
+    rec = null;
+    if (r.own && !Net.role) NetCore.hosting = false;
+    const meta = { mode: r.info.mode, map: r.info.map, players: r.info.sides.map(({ name, faction, ally, ai, diff }) => ({ name, faction, ally, ai, diff })),
+      duration_s: Math.round((G.over ? G.over.t : G.t) - r.t0), winner: G.over ? G.over.winner : null };
+    const g = r.g;
+    const p = r.w.close().then(() => r.done).then(() => { if (kept && kept.g === g) Object.assign(kept, { blob: new Blob(r.chunks, { type: 'application/octet-stream' }), meta, pending: null }); }).catch(() => {});
+    kept = { pending: p, g };
+    return p;
+  }
+  // A battle the game server runs: it records it, and keeps it if a player asks (net.js saveReplay).
+  function online() { stop(); kept = { online: true, g: G }; }
+
+  // Upload: the file to storage, then its row (replay_add).
+  async function upload(blob, meta) {
+    const id = uuid();
+    const auth = typeof Account !== 'undefined' && Account.token ? Account.token() : null;
+    const h = { apikey: KEY };
+    if (auth) h.Authorization = 'Bearer ' + auth;
+    const r = await fetch(URL0 + 'storage/v1/object/replays/' + id + '.rhr', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/octet-stream' }, h), body: blob });
+    if (!r.ok) throw new Error('upload ' + r.status);
+    const device = typeof Report !== 'undefined' ? Report.device : null;
+    const a = await fetch(URL0 + 'rest/v1/rpc/replay_add', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h),
+      body: JSON.stringify({ p: Object.assign({ id, version: VERSION, device_id: device }, meta) }) });
+    if (!a.ok) throw new Error('list ' + a.status);
+    return id;
+  }
+  // The debrief's Save replay (null when there is nothing to save).
+  let onlineAnswer = null;
+  function saveBox() {
+    if (!kept || kept.g !== G) return null;   // (only this battle's)
+    const el = document.createElement('div');
+    el.className = 'rp-save';
+    el.innerHTML = '<button type="button" class="pf-btn">Save replay</button><span class="rp-msg" role="status"></span>';
+    const b = el.querySelector('button'), msg = el.querySelector('.rp-msg');
+    const done = () => { b.disabled = true; b.textContent = 'Replay saved'; msg.textContent = 'Anyone can watch it on the Replays page.'; };
+    if (kept.saved) done();
+    b.addEventListener('click', async () => {
+      if (!kept || kept.saved) return;
+      b.disabled = true; b.textContent = 'Saving…'; msg.textContent = '';
+      try {
+        if (kept.pending) await kept.pending;
+        if (kept.online) {
+          const ok = await new Promise((res) => { onlineAnswer = res; if (!Net.saveReplay()) res(false); setTimeout(() => res(false), 30000); });
+          onlineAnswer = null;
+          if (!ok) throw new Error('server');
+        } else if (kept.blob) await upload(kept.blob, kept.meta);
+        else throw new Error('nothing');
+        kept.saved = true; done();
+      } catch (e) {
+        b.disabled = false; b.textContent = 'Save replay';
+        msg.textContent = 'Could not save the replay. Check the connection and try again.';
+      }
+    });
+    return el;
+  }
+
+  // ---------------------------------------------------------------------------
+  // The Replays page (the main menu): everyone's kept replays, newest first.
+  let root = null, list = null, rows = [], more = true, busy = false;
+  const MODE = { skirmish: 'Skirmish', '1v1': 'Online 1 v 1', '2v2': 'Online 2 v 2', coop: 'Online 2 v AI', '3v3': 'Online 3 v 3', coop3: 'Online 3 v AI' };
+  function build() {
+    root = document.createElement('div');
+    root.id = 'replays';
+    root.hidden = true;
+    root.innerHTML = `<div class="fm-book" role="dialog" aria-modal="true" aria-labelledby="rpTitle">
+      <header class="fm-top"><span class="fm-brand">Replays</span><div class="fm-tabs"></div>
+        <button type="button" class="fm-close" aria-label="Close">✕</button></header>
+      <div class="fm-page"><h2 id="rpTitle">Replays</h2><p class="lb-intro">Battles kept by players, newest first. Every battle is recorded; to keep yours, tap Save replay after it.</p>
+        <p class="rp-status" role="status"></p><ul class="rp-list"></ul><div class="on-btns"><button type="button" class="pf-btn" data-rp="more" hidden>More</button></div></div>
+    </div>`;
+    document.body.appendChild(root);
+    list = root.querySelector('.rp-list');
+    root.addEventListener('click', (e) => {
+      if (e.target.closest('.fm-close') || e.target === root) { close(); return; }
+      if (e.target.closest('[data-rp="more"]')) { load(); return; }
+      const w = e.target.closest('[data-watch]');
+      if (w) { const r = rows.find((x) => x.id === w.dataset.watch); if (r) watch(r); }
+    });
+  }
+  function who(players) {
+    const side = (a) => players.filter((p) => p.ally === a).map((p) => (p.ai ? `Computer${p.diff ? ' (' + p.diff + ')' : ''}` : esc(p.name || 'Commander')) +
+      ` <small>${p.faction === 'soviets' ? 'Soviets' : 'Allies'}</small>`).join(' & ');
+    return `${side(0)} <i>vs</i> ${side(1)}`;
+  }
+  function rowHtml(r) {
+    const m = MAPS[validMap(r.map)], ago = (t) => { const s = Math.max(0, (Date.now() - Date.parse(t)) / 1000); return s < 3600 ? Math.round(s / 60) + ' min ago' : s < 172800 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' days ago'; };
+    const won = r.winner === 0 || r.winner === 1 ? (r.players || []).filter((p) => p.ally === r.winner).map((p) => (p.ai ? 'Computer' : p.name || 'Commander')).join(' & ') + ' won' : '';
+    const bits = [MODE[r.mode] || r.mode, m ? m.name : r.map, fmt(r.duration_s), won, ago(r.created_at), r.plays ? r.plays + ' view' + (r.plays === 1 ? '' : 's') : '', r.version !== VERSION ? 'v' + r.version : ''].filter(Boolean);
+    return `<li>${m && m.img ? `<img class="on-room-map" src="${esc(m.img)}" alt="" width="64" height="64" loading="lazy">` : '<span class="on-room-map"></span>'}
+      <div><b>${who(r.players || [])}</b><small>${esc(bits.join(' · '))}</small></div>
+      <button type="button" class="pf-btn on-go" data-watch="${esc(r.id)}">Watch</button></li>`;
+  }
+  async function load(first) {
+    if (busy) return;
+    busy = true;
+    const st = root.querySelector('.rp-status');
+    if (first) { rows = []; more = true; list.innerHTML = ''; }
+    st.textContent = 'Looking…';
+    try {
+      const r = await fetch(URL0 + 'rest/v1/replays?select=*&order=created_at.desc&limit=25&offset=' + rows.length, { headers: { apikey: KEY } });
+      if (!r.ok) throw new Error(r.status);
+      const got = await r.json();
+      rows = rows.concat(got); more = got.length === 25;
+      list.insertAdjacentHTML('beforeend', got.map(rowHtml).join(''));
+      st.textContent = rows.length ? '' : 'No replays yet. Finish a battle and tap Save replay to put the first one here.';
+    } catch (_) { st.textContent = 'The replays cannot be reached right now. Check the connection and try again.'; }
+    root.querySelector('[data-rp="more"]').hidden = !more || !rows.length;
+    busy = false;
+  }
+  function open() {
+    if (!root) build();
+    root.hidden = false;
+    if (!CAN) { root.querySelector('.rp-status').textContent = 'This browser cannot play replays (on iPhone, update to iOS 16.4 or later).'; return; }
+    load(true);
+  }
+  function close() { if (root) root.hidden = true; }
+
+  // ---------------------------------------------------------------------------
+  // Playing one back
+  let play = null;   // { text, starts, n, i, clock, t0, tEnd, speed, paused, head, end, g, row }
+  let bar = null;
+  async function watch(row) {
+    const st = root && root.querySelector('.rp-status');
+    if (st) st.textContent = 'Downloading the replay…';
+    try {
+      const r = await fetch(URL0 + 'storage/v1/object/public/replays/' + row.id + '.rhr');
+      if (!r.ok) throw new Error(r.status);
+      const text = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text();
+      openText(text, row);
+      fetch(URL0 + 'rest/v1/rpc/replay_played', { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ rid: row.id }) }).catch(() => {});
+      if (st) st.textContent = '';
+    } catch (e) {
+      if (st) st.textContent = 'That replay could not be loaded. Try again later.';
+    }
+  }
+  // (also for tests: a replay's text straight in)
+  function openText(text, row) {
+    const starts = [0];
+    for (let i = text.indexOf('\n'); i >= 0 && i < text.length - 1; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
+    const at = (k) => { const a = starts[k], b = k + 1 < starts.length ? starts[k + 1] - 1 : text.length; return JSON.parse(text.slice(a, b).trim() || 'null'); };
+    const head = at(0);
+    if (!head || head.k !== 'rh-replay') throw new Error('not a replay');
+    let end = null, last = starts.length - 1;
+    const tail = at(last);
+    if (tail && tail.k === 'end') { end = tail; last--; }
+    const tLast = (() => { for (let k = last; k > 0; k--) { const s = at(k); if (s && typeof s.t === 'number') return s.t; } return head.t0 || 0; })();
+    close();
+    play = { text, starts, at, n: last + 1, head, end, tEnd: end ? end.over.t : tLast, speed: 1, paused: false, row: row || null };
+    begin(0);
+  }
+  // (Re)make the battle and run on to time t (from the start of the recording) without sound.
+  function begin(t) {
+    UIBridge.replayStart(play.head);
+    play.g = G; play.i = 1; play.t0 = play.head.t0 || 0; play.clock = play.t0;
+    play.over = false;
+    if (t > 0) skipTo(play.t0 + t);
+    showBar(true);
+  }
+  function skipTo(t) {
+    while (play.i < play.n) {
+      const s = play.at(play.i);
+      if (!s || s.t > t) break;
+      Net.replayApply(s, true);
+      play.i++;
+    }
+    for (const x of G.entities) if (x._to) { Object.assign(x, x._to); x._to = {}; }
+    play.clock = t; G.t = t;
+  }
+  // Each frame while a replay plays (ui.js, instead of the battle's own step).
+  function step(dt) {
+    if (!play) return;
+    if (play.g !== G) { stopPlay(); return; }
+    if (!play.paused && !play.over) {
+      play.clock += dt * play.speed;
+      while (play.i < play.n) {
+        const s = play.at(play.i);
+        if (!s || s.t > play.clock) break;
+        Net.replayApply(s, play.speed > 4);
+        play.i++;
+      }
+      Net.guestStep(dt * play.speed);
+      if (play.i >= play.n && play.clock >= play.tEnd) { play.over = true; play.clock = play.tEnd; }
+    }
+    syncBar();
+  }
+  function stopPlay() { play = null; showBar(false); }
+  function leave() { stopPlay(); UIBridge.replayLeave(); }
+  function seek(t) {   // t: seconds from the start
+    if (!play) return;
+    const to = play.t0 + Math.max(0, Math.min(play.tEnd - play.t0, t));
+    if (to >= play.clock) skipTo(to); else begin(to - play.t0);
+    play.over = false;
+  }
+  // The bar along the bottom: play or pause, speed, where it is, leave.
+  const SPEEDS = [1, 2, 4, 8];
+  function showBar(on) {
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'rpBar';
+      bar.innerHTML = `<button type="button" data-rb="play" aria-label="Pause">❚❚</button><button type="button" data-rb="speed">1x</button>
+        <input type="range" min="0" max="100" step="1" value="0" aria-label="Replay position"><span class="rp-time">0:00 / 0:00</span>
+        <span class="rp-who"></span><button type="button" data-rb="leave">Leave</button>`;
+      document.body.appendChild(bar);
+      bar.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-rb]');
+        if (!b || !play) return;
+        if (b.dataset.rb === 'play') { if (play.over) seek(0); else play.paused = !play.paused; }
+        else if (b.dataset.rb === 'speed') play.speed = SPEEDS[(SPEEDS.indexOf(play.speed) + 1) % SPEEDS.length];
+        else if (b.dataset.rb === 'leave') leave();
+        syncBar(true);
+      });
+      const range = bar.querySelector('input');
+      range.addEventListener('input', () => { bar.dragging = true; });
+      range.addEventListener('change', () => { bar.dragging = false; if (play) seek(+range.value); });
+    }
+    bar.hidden = !on;
+    document.body.classList.toggle('replaying', !!on);
+    if (on && play) {
+      const r = play.row, players = r && r.players ? r.players : play.head.sides;
+      bar.querySelector('.rp-who').innerHTML = who(players || []);
+      bar.querySelector('input').max = Math.max(1, Math.round(play.tEnd - play.t0));
+      syncBar(true);
+    }
+  }
+  let barT = 0;
+  function syncBar(now) {
+    if (!bar || !play || (!now && performance.now() - barT < 250)) return;
+    barT = performance.now();
+    const pos = play.clock - play.t0, len = play.tEnd - play.t0;
+    if (!bar.dragging) bar.querySelector('input').value = Math.round(pos);
+    let txt = `${fmt(pos)} / ${fmt(len)}`;
+    if (play.over && play.end) {
+      const w = (play.head.sides || []).filter((x) => x.ally === play.end.over.winner).map((x) => (x.ai ? 'Computer' : x.name || 'Commander')).join(' & ');
+      txt += w ? ` · ${w} won` : '';
+    }
+    bar.querySelector('.rp-time').textContent = txt;
+    const pb = bar.querySelector('[data-rb="play"]');
+    pb.textContent = play.over ? '↺' : play.paused ? '▶' : '❚❚';
+    pb.setAttribute('aria-label', play.over ? 'Watch again' : play.paused ? 'Play' : 'Pause');
+    bar.querySelector('[data-rb="speed"]').textContent = play.speed + 'x';
+  }
+
+  return {
+    start, tick, finish, stop, online, saveBox, open, close, watch, openText, step, leave, seek,
+    get can() { return CAN; },
+    get recording() { return !!rec; },
+    get playing() { return !!play; },
+    // the phone-to-phone host's recording peer (net.js hostTick), and its snapshots
+    get peer() { return rec && !rec.own && rec.g === G ? rec.P : null; },
+    write(s) { line(s); },
+    // the game server's answer to Save replay (net.js)
+    answered(ok) { if (onlineAnswer) onlineAnswer(!!ok); },
+    get kept() { return kept; },
+  };
+})();

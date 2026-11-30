@@ -891,3 +891,27 @@ body.spectate #sidebar .sb-buttons, body.spectate #sidebar .sb-strips, body.spec
 /* (and plain: no gradients for the phone to blend over the battle every frame, nor the map list's pictures) */
 #maps.rl-busy .rl-screen, #online.on-boot .rl-screen { background: rgba(11, 6, 5, 0.94); }
 #maps.rl-busy .rl-maps, #maps.rl-busy .rl-sub { display: none; }
+
+/* ---------- Replays (replay.js): the page, the bar while one plays, Save replay in the debrief ---------- */
+#replays { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; grid-template-columns: minmax(0, 1fr);
+  padding: calc(var(--safe-t) + 10px) max(10px, var(--safe-r)) calc(var(--safe-b) + 10px) max(10px, var(--safe-l)); background: rgba(0,0,0,0.78); }
+.rp-list { list-style: none; padding: 0; margin: 6px 0; }
+.rp-list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(0,0,0,0.15); }
+.rp-list li > div { flex: 1; min-width: 0; }
+.rp-list li b { display: block; font-size: 15px; line-height: 1.3; }
+.rp-list li b small { font-weight: normal; opacity: 0.75; }
+.rp-list li b i { font-weight: normal; opacity: 0.7; padding: 0 3px; }
+.rp-list li > div > small { display: block; opacity: 0.8; margin-top: 2px; }
+.rp-status { min-height: 1.2em; }
+#rpBar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-b) + 8px); z-index: 25; display: flex; align-items: center; gap: 8px;
+  width: min(760px, calc(100% - 16px)); padding: 6px 8px; background: rgba(12, 6, 5, 0.88); border: 2px solid #8c1a10; color: #ffd24a; font-family: var(--font-ui); font-size: 14px; }
+#rpBar[hidden] { display: none; }
+#rpBar button { min-width: 40px; min-height: 34px; padding: 0 8px; font: inherit; font-weight: bold; color: #ffe9b0; background: linear-gradient(180deg, #8e1d12, #4a0905);
+  border: 2px solid; border-color: #e0503a #2a0503 #2a0503 #e0503a; border-radius: 3px; cursor: pointer; }
+#rpBar input[type=range] { flex: 1; min-width: 60px; accent-color: #d0681e; }
+#rpBar .rp-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#rpBar .rp-who { max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; opacity: 0.85; }
+#rpBar .rp-who small { opacity: 0.7; }
+@media (max-width: 560px) { #rpBar .rp-who { display: none; } }
+.rp-save { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.rp-save .rp-msg { font-size: 13px; }
