@@ -10,7 +10,7 @@ only the tank's model and its Soviet materials. (tools/blender/htank.py is the o
 The concept's eight views are the game's eight directions: down-right = facing 0 (east), down = pi/4, down-left = pi/2,
 left = 3pi/4 ... (the world is turned 45 degrees on screen).
 
-Revision 2 (owner, 2026-11-30). Revision 1 (the first model, 22 x 16 game px: data.js's size) is in git history and its
+Revision 2 (owner, 2026-11-30): approved and locked (geometry, proportions, materials, faction identity). Revision 1 (the first model, 22 x 16 game px: data.js's size) is in git history and its
 renders in tools/blender/reference/htank/stage1/.
 Size: the pre-rendered art is drawn at its modelled size; collision, pathfinding and the simulation use data.js (r, speed,
 weapon), not the picture, so the hull is modelled larger than data.js's 22 x 16 without any game change: 106 x 64 design
@@ -286,5 +286,36 @@ guns = [gun(GY), gun(-GY)]
 
 # ---- Assembly ---------------------------------------------------------------------------------------------------------
 RH.rig([hull] + EMBLEMS, [turret], guns, turret_at=(3.0, 0, DECK + 0.6), gun_at=(36.2, 0, GZ))
-RH.run([('dir0_e', (0.0, 0.0)), ('dir3_sw', (3 * math.pi / 4, 3 * math.pi / 4)), ('dir1_se', (math.pi / 4, math.pi / 4))],
-       prod=dict(n=32, zc=6.0, team_index=TEAM_IDX, glow_index=6))
+# Twin guns, prepared for production (step 9): each barrel hangs from its own pivot (an empty on the gun's pivot, at the
+# barrel's own y), so each can recoil along itself on its own (data.js weapon.stagger: the second fires 0.25 s later).
+# The shared module's pose() still moves both together (one gun layer) until it is extended for two gun layers.
+# TWIN: per barrel, its pivot (design units on the turret) and its muzzle (the brake's end) - for the manifest's muzzles.
+TWIN = []
+for g, y in zip(guns, (GY, -GY)):
+    e = bpy.data.objects.new('gunpivot%+d' % int(y), None); sc.collection.objects.link(e); e.parent = RH.broot
+    g.parent = e; TWIN.append(dict(pivot=e, y=y, root=(36.2, y, GZ), muzzle=(36.2 + GL_ + 0.3, y, GZ)))
+def twin_recoil(side, k):
+    """Slide one barrel (side +1: the tank's left, -1: its right) back k design units along itself (checks only)."""
+    for t in TWIN: t['pivot'].location = (-k if (t['y'] > 0) == (side > 0) else 0.0, 0, 0)
+if os.environ.get('HT_RECOIL'):   # (a check: e.g. HT_RECOIL=1,4 renders the views with the left barrel back 4 units)
+    sd, k = (float(v) for v in os.environ['HT_RECOIL'].split(',')); twin_recoil(sd, k)
+
+# Team colour: everything in index 2 (the Soviet red) and the emblem's red (plate and star) is team colour; the star's
+# gold edge is not. The masters are rendered in the Soviets' own red: the game is to use them as they are for the Soviets'
+# main colours, and to put other colours in through the mask (see docs/NOTES.md, "Team colour").
+def emblem_image_mask():
+    w, h = EMB.size; px = list(EMB.pixels); out = [0.0] * (w * h * 4)
+    for i in range(0, len(px), 4):
+        gold = px[i + 3] > 0.5 and px[i + 1] > 0.3        # (the gold edge: green high; the reds are not)
+        v = 0.0 if gold else 1.0; out[i:i + 4] = [v, v, v, 1.0]
+    im = bpy.data.images.new('emblem_sov_mask', w, h, alpha=True); im.pixels = out; return im
+def emblem_mask(m):
+    if m is not em: return None
+    if not hasattr(emblem_mask, 'mat'):
+        mm = bpy.data.materials.new('emblem_sov_maskmat'); mm.use_nodes = True; nt_ = mm.node_tree; N_ = nt_.nodes; N_.remove(N_['Principled BSDF'])
+        tx = N_.new('ShaderNodeTexImage'); tx.image = emblem_image_mask(); tx.interpolation = 'Linear'
+        e_ = N_.new('ShaderNodeEmission'); nt_.links.new(tx.outputs['Color'], e_.inputs['Color']); nt_.links.new(e_.outputs[0], N_['Material Output'].inputs['Surface'])
+        emblem_mask.mat = mm
+    return emblem_mask.mat
+RH.run([('dir0_e', (0.0, 0.0)), ('dir3_sw', (3 * math.pi / 4, 3 * math.pi / 4)), ('dir1_se', (math.pi / 4, math.pi / 4))] if RH.MODE == 'concept' else [],
+       prod=dict(n=32, zc=6.0, team_index=TEAM_IDX, glow_index=6, emblem_team=emblem_mask))

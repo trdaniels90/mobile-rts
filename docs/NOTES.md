@@ -3994,7 +3994,7 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   of the width, the Allies' blue and a teammate's two colours made at loading; a sidebar already up gets it in place.
   Packer frames now sit on a grid of R px (so the 2x and 1x sheets share the layout, halved and quartered).
 
-## Soviet Heavy Tank, HD pre-rendered (2026-11-30, RA2 build only, revision 2 awaiting the owner's visual approval)
+## Soviet Heavy Tank, HD pre-rendered (2026-11-30, RA2 build only, revision 2 approved and locked; eight directions awaiting approval)
 
 The second vehicle to the locked standard (`docs/vehicle-art-template.md`), workflow steps 1-5. Not in the game yet; no
 gameplay, data.js, renderer or Medium Tank change.
@@ -4050,3 +4050,26 @@ gameplay, data.js, renderer or Medium Tank change.
   (`--battle "Daytime=<pc>,<iphone>"`), in fixed-size panels; `scene_pair.js` takes several render dirs (columns after
   the Medium Tank), `--clock` for a time of day (0.765 dusk) and crops to the tanks. Revision 2's sheet and renders:
   `tools/blender/reference/htank/rev2_comparison.png`, `rev2/`.
+- **Revision 2 approved (owner, 2026-11-30):** geometry, proportions (26.5 x 16 game px as drawn), materials and faction
+  identity locked. Workflow step 7, the eight directions: `htank_hd.py <out> preview [--hi]`, sheet
+  `tools/blender/reference/htank/eight_directions.png` (`tools/blender/preview/eight_sheet.py`: the eight close up at one
+  scale, then each beside the Medium Tank's sheets at iPhone and PC gameplay size, then the checks below). Renders in
+  `tools/blender/reference/htank/eight/`.
+- **Checks at eight directions:** `canvas_check.py <R4 preview> 4 56`: no clipping (largest border alpha 0), smallest free
+  margin 5.8 game px (the guns' shadows facing right), so the standard 56-px canvas holds; every view is centred on the
+  unit's ground point by the camera (one model, one rig), so alignment between directions is by construction; trimmed
+  frames ~41 KB each at R 4 (the Medium Tank's order).
+- **Twin guns, prepared:** each barrel hangs from its own pivot (`TWIN` in the script: pivot, root and muzzle per barrel, in
+  design units on the turret: muzzles at x 74.5, y +-6, z 6 above the turret's base; from the unit's centre at facing 0
+  that is 19.4 game px forward, +-1.5 to the sides, 8.3 up). `HT_RECOIL=<side>,<units>` renders one barrel slid back (a
+  check; the sheet shows it). Production still needs `rh_vehicle.py` extended for two gun layers and art.js/rhveh.js for
+  two muzzles (art.js already offsets a staggered twin's flash by `u.barrel * 1.6` game px; the model's 1.5 matches), with
+  the Medium Tank's regression check.
+- **Team colour:** the mask is the material (index 2) plus the emblem (its red; not the star's gold edge): 18.6% of the
+  vehicle. `tools/blender/preview/team_check.py <picture> <mask> <out>` recolours a picture exactly as rhveh.js does,
+  for every side's colours in data.js; on the Heavy Tank's cameo all six read cleanly (lightness 33..178). One finding
+  for integration: rhveh.js uses masters as they are only for the Allies (`native`); for the Soviets it would recolour the
+  approved deep red onto the Soviets' palette ramp (#ad3128 / #dd6c5c: lighter, less deep). To keep the approved look,
+  integration makes a vehicle's masters native for the faction they are rendered in (a `native` side in its manifest),
+  recolouring only other sides and teammates; the Medium Tank (native Allies) is unaffected. The build-menu picture
+  (`cameo --hi`, with its mask) is made and checked the same way.
