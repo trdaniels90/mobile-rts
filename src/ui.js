@@ -126,6 +126,7 @@
     const touch = touchScr = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     DPR = Math.min(window.devicePixelRatio || 1, (touch ? DPR_STEPS : PC_STEPS)[Math.max(dprStep, resFloor())]);   // (autoRes below may lower it)
     ZDPR = Math.min(window.devicePixelRatio || 1, (touch ? DPR_STEPS : PC_STEPS)[0]);   // (the zoom's steps: not moved by autoRes)
+    if (DIAG.flags.dpr1) DPR = Math.min(DPR, 1); else if (DIAG.flags.dpr15) DPR = Math.min(DPR, 1.5);   // (diag.js isolation flags: the screen buffer only)
     const r = ui.sidebar.getBoundingClientRect(), top = Math.round(ui.topstrip.getBoundingClientRect().bottom);
     const portrait = window.innerHeight > window.innerWidth;
     W = portrait ? window.innerWidth : Math.max(100, Math.round(r.left));
@@ -457,6 +458,7 @@
   // resumed: a saved game, which keeps its auto attack and camera.
   function afterNewWorld(faction, resumed) {
     radarWas = null;
+    if (DIAG.on) setTimeout(() => DIAG.battle(resumed ? 'resumed' : mission ? 'mission' : G.spectate ? 'watch' : 'menu'), 0);
     mapPictures();
     for (let i = 0; i < NCELLS; i++) {
       mtctx.fillStyle = terrainMini()[G.terr[i]];
@@ -859,8 +861,8 @@ function draw() {
     if (glRec) GLR.listDepth(null);
     const treeShows = (x, y) => onScr(x, y, 60, 30, 90);
     lap('gnd');   // the ground, ore, walls' list, wrecks and bodies
-    let trees = treesInView(v, ox - 20, oy - 4, ox + bw + 20, oy + bh + 40, treeShows, true);   // swaying in the wind, burning (art.js): sorted in with the units below
-    if (past) for (const t of rimInView(v, ox - 20, oy - 4, ox + bw + 20, oy + bh + 40, treeShows, true)) trees.push(t);   // the woods past the map's edge
+    let trees = DIAG.flags.noveg ? [] : treesInView(v, ox - 20, oy - 4, ox + bw + 20, oy + bh + 40, treeShows, true);   // (diag.js noveg: none drawn)   // swaying in the wind, burning (art.js): sorted in with the units below
+    if (past && !DIAG.flags.noveg) for (const t of rimInView(v, ox - 20, oy - 4, ox + bw + 20, oy + bh + 40, treeShows, true)) trees.push(t);   // the woods past the map's edge
     trees = isoTreeBlocks(v, trees, rimTrees(), vx, vy, VW, VH);   // their shadows; in a far view still trees come from cached blocks (art.js)
     lap('tsh');   // tree shadows and the far view's cached tree blocks
 
@@ -987,8 +989,8 @@ function draw() {
     const glDepth = glList ? (d) => GLR.listDepth(d) : () => {};
     if (occs) while (oi < occs.length) reHill(occs[oi++]);
     glDepth(null);
-    lookSmoke(v);   // bigger smoke and fires over the units (look.js test)
-    lookFxOver(v);   // lookfx.js: steam, fireballs and debris over the units
+    if (!DIAG.flags.nofx) lookSmoke(v);   // bigger smoke and fires over the units (look.js test)
+    if (!DIAG.flags.nofx) lookFxOver(v);   // lookfx.js: steam, fireballs and debris over the units
     lap('misc');
     if (past) {   // haze over the outer woods past the map's edge
       const up = v.upright; v.upright = false; v.imageSmoothingEnabled = true;
@@ -1059,7 +1061,7 @@ function draw() {
         v.fillStyle = '#ff9a2a'; v.fillRect(Math.round(p.x - ca * 4), Math.round(p.y - sa * 4), 1, 1);
       }
     }
-    for (const fx of G.effects) {
+    for (const fx of DIAG.flags.nofx ? [] : G.effects) {   // (diag.js nofx: effects not drawn)
       if (!(fx.t >= 0 && fx.type !== 'husk' && fx.type !== 'corpse' && fx.type !== 'fall' && fx.x > x0 && fx.x < x1 && fx.y > y0 && fx.y < y1 && fxShows(fx))) continue;
       DP.nFx++;
       // Up in the air (rising smoke and flames, world.js updateEffects): drawn that high straight up the screen; and on the
@@ -2707,6 +2709,7 @@ function draw() {
     if (G && !G.paused) guard('sprites', () => warmSprites(2, ...Object.values(s2w(W / 2, H / 2))));
     if (G) {   // how smoothly this device runs the battle (Report: stats.frames); paused and loading frames too (freezes)
       const jump = Math.abs(cam.x - camWas.x) > W / cam.z / 2 || Math.abs(cam.y - camWas.y) > H / cam.z / 2;
+      if (DIAG.on) DIAG.frame(now, updMs, d1 - d0, performance.now() - d1, G.paused ? 'pause' : held || (loadFor && loadFor.g === G && !loadFor.done) ? 'load' : null);
       Report.noteFrame(now, updMs, d1 - d0, jump, performance.now() - d1, G.paused ? 'pause' : held || (loadFor && loadFor.g === G && !loadFor.done) ? 'load' : null, loadFor && loadFor.g === G && loadFor.done && loadFor.t);
     }
     camWas.x = cam.x; camWas.y = cam.y; updMs = 0;
@@ -2762,6 +2765,8 @@ function draw() {
   let full60 = false, lastFrame = 0;
   try { full60 = localStorage.getItem('rh-full60') === '1'; } catch (_) {}
   function skipFrame(now) {
+    if (DIAG.flags.fps30 && !document.hidden) return now - lastFrame < 29;   // (diag.js: 30 everywhere)
+    if (DIAG.flags.fps60) return false;
     if (!touchScr || full60 || !G || G.paused || G.over || document.hidden) return false;
     return now - lastFrame < 29;   // a 60 Hz screen draws every 2nd frame, a 120 Hz one every 4th: 30 either way
   }
@@ -2781,7 +2786,9 @@ function draw() {
     const b = G.entities.find((e) => e.team === side && e.type === 'cy') || buildingsOf(side)[0];
     if (b) centerOn(b.x, b.y);
   };
-  window.__ps = { get G() { return G; }, update, cam, startGame, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout };
+  // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
+  const diagStart = (map, seed) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, '1v1', true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
+  window.__ps = { diagStart, get G() { return G; }, update, cam, startGame, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have

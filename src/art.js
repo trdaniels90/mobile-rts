@@ -125,6 +125,7 @@ function uprightCtx(g) {
 // their own, slipped a pixel against each other as it drove (the turret seemed loose, the tank to jolt; at zoom 2 two screen
 // pixels). on: the spot another picture was drawn at (what blit returns), so this one keeps a whole-pixel offset from it.
 function blit(g, s, x, y, shadow, on) {
+  if (DIAG.flags.noshadow) shadow = false;   // (diag.js isolation: no cast shadows)
   if (g.upright && g._upright) {
     const m = g.getTransform(), X = m.a * x + m.c * y + m.e, Y = m.b * x + m.d * y + m.f;
     const R = frameRound, px = on ? on[0] + R(X - on[2]) : R(X), py = on ? on[1] + R(Y - on[3]) : R(Y);
@@ -1144,6 +1145,7 @@ let treeBlocks = null, treeFar = false;   // { trees, rim, map: key -> { idx: [[
 function treeKey(x, y) { const [X, Y] = toView(x, y); return Math.floor(Y / TREE_BLOCK) * 65536 + Math.floor(X / TREE_BLOCK) + 32768; }
 // The shadows of a list of trees (from treesInView / rimInView), the living tree's fading as it burns.
 function treeShadows(g, list) {
+  if (DIAG.flags.noshadow) return;
   for (const { tr, p } of list) onHill(g, tr.x, tr.y, () => {   // (on the raised ground: look.js)
     if (p < 1) { g.globalAlpha = 0.45 * (1 - p); g.drawImage(tr.s.sh, Math.round(tr.x + tr.s.sox), Math.round(tr.y + tr.s.soy)); }
     if (p > 0) { g.globalAlpha = 0.45 * p; g.drawImage(tr.burnt.sh, Math.round(tr.x + tr.burnt.sox), Math.round(tr.y + tr.burnt.soy)); }
@@ -1224,6 +1226,7 @@ let shadowBlk = null, shadowFar = false;   // { trees, rim, hg, map: key -> { id
 // The block a tree's shadow goes in: by where it shows on the raised ground (lifted up to ~75 view px), so it stays inside.
 function liftKey(x, y) { const [X, Y] = toView(x, y), L = gLift(x, y, true); return Math.floor((Y - L) / TREE_BLOCK) * 65536 + Math.floor(X / TREE_BLOCK) + 32768; }
 function shadowBlocks(g, list, rim, vx, vy, VW, VH) {
+  if (DIAG.flags.noshadow) return;
   const T = G.ground.trees;
   if (!shadowBlk || shadowBlk.trees !== T || shadowBlk.rim !== rim || shadowBlk.hg !== G.hgt) {
     const map = new Map(), add = (src, i, k) => { let b = map.get(k); if (!b) map.set(k, b = { idx: [], c: null, sig: -1, used: 0 }); b.idx.push([src, i]); };
@@ -1910,6 +1913,7 @@ function makeGround(painter, legacy, baked) {
   };
   return {
     add, tiles, missing: 0,
+    diag: () => ({ tiles: tiles.size, spare: spare.length, K, tilePx: TK, tileMB: Math.round((tiles.size * 2 + spare.length) * TK * TK * 4 / 1048576), baked: !!baked, legacy: !!legacy, keep: keepN(0) }),   // (diag.js: the ground's canvases; d layers counted as one each)
     get bakedOk() { return fast(); },   // (the baked sheets still load: look.js leaves the crags' shadows to them)
     // Before drawing a frame of view rect (sx, sy, sw, sh): paints what is missing on screen for up to `ms`
     // milliseconds, then (`ahead` ms) the tiles in a ring round it, so scrolling finds them ready. The first frame
