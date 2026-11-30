@@ -1,0 +1,49 @@
+{
+  "asset_pack": "V8 Ground Asset Pack",
+  "version": "1.0",
+  "map_focus": "Copper Bluffs",
+  "files": [
+    {
+      "file": "worn_grass_v8.png",
+      "width": 1024,
+      "height": 1024,
+      "purpose": "Optional worn-grass transition texture for ramps and road edges",
+      "target_mean_color": [
+        110,
+        123,
+        48
+      ],
+      "repeat_guidance": "Use as transition / blend texture"
+    },
+    {
+      "file": "road_earth_v8.png",
+      "width": 1024,
+      "height": 1024,
+      "purpose": "Road earth/base dirt texture",
+      "target_mean_color": [
+        138,
+        108,
+        64
+      ],
+      "repeat_guidance": "Repeat every ~6 cells"
+    },
+    {
+      "file": "grass_v8.png",
+      "width": 1024,
+      "height": 1024,
+      "purpose": "Main grass ground texture",
+      "target_mean_color": [
+        100,
+        118,
+        34
+      ],
+      "repeat_guidance": "Repeat every ~8 cells"
+    }
+  ],
+  "notes": [
+    "All textures are 1024x1024 PNG.",
+    "Designed as seamless top-down terrain textures for RTS use.",
+    "Use existing texture slots; do not add new slots.",
+    "Road wheel ruts and grass intrusion should remain shader/renderer driven, not baked into road_earth_v8.png."
+  ]
+}

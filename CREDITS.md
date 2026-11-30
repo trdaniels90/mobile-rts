@@ -135,3 +135,6 @@ the gem field `pics/gems-pack2.webp` (cut by `tools/tpack/fields.py`).
 The V7 vegetation pieces (`pics/veg-v7.webp`, `tpack/veg-v7.json`; trees, saplings, bushes and grass tufts on Copper Bluffs)
 are from the Red Horizon V7 Vegetation Pack the owner had made externally for this game (ChatGPT, 2026-11-30; kept in
 `maps/designs/sheets/veg-v7/`), cleaned up by `tools/tpack/v7_art.py` (turf and halos removed, shadows made again).
+The V8 ground tiles (`textures/v8/grass.webp`, `road.webp`, `worn.webp`; Copper Bluffs) are from the V8 Ground Asset Pack the
+owner had made externally for this game (ChatGPT, 2026-11-30; kept in `maps/designs/sheets/ground-v8/`), their wrap seams
+repaired by `tools/tpack/v8_art.py`.

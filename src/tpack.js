@@ -346,3 +346,7 @@ function tpackV7DeepGreen(c) {
 // uCellT green and blue: tracks and ramps), art.js (the tracks painted), look.js (no puddle ovals). Notes: "V8 Phase 1".
 const V8_OFF = typeof location !== 'undefined' && /[?&]v8=0\b/.test(location.search);
 const tpackV8For = (id) => !!(MAPS[validMap(id)] && MAPS[validMap(id)].groundV8) && !V8_OFF;
+// V8 Phase 2: the supplied ground tiles (V8_ground_asset_pack, built by tools/tpack/v8_art.py into textures/v8/; MAPS
+// `groundV8Art`; ?v8p2=0 for Phase 1's ground on the usual tiles). gl.js swaps them in.
+const V8P2_OFF = typeof location !== 'undefined' && /[?&]v8p2=0\b/.test(location.search);
+const tpackV8P2 = (id) => tpackV8For(id) && !!MAPS[validMap(id)].groundV8Art && !V8P2_OFF;

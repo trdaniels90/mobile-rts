@@ -4712,3 +4712,29 @@ V7 Phase 3 is the locked vegetation baseline. MAPS bluffs `groundV8: true`; `?v8
 - **Locked work** measured unchanged: cliffs S (135, 124, 49) sd 38.7, pad (100, 102, 71), water (53, 67, 97). map-check OK.
 - **New textures** would take this further: `docs/v8-ground-texture-spec.md` (seamless, not mirrored, 1024 px, 8-cell
   grass and 6-cell track repeats; in the slots used now).
+
+## V8 Phase 2: the supplied ground tiles (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+The V8 Ground Asset Pack (grass_v8, road_earth_v8, worn_grass_v8: 1024 x 1024; kept in `maps/designs/sheets/ground-v8/`),
+built by `python3 -I tools/tpack/v8_art.py maps/designs/sheets/ground-v8 <repo>` into `textures/v8/grass.webp`,
+`road.webp`, `worn.webp` (512 x 512, 82-135 KB each). MAPS bluffs `groundV8Art: true`; `?v8p2=0` keeps Phase 1's ground on the
+usual tiles. Fetched only for this map (gl.js), so other maps load nothing new.
+
+- **Inspection:** none is mirror-tiled (each differs from its mirror by 9-22 of 255; the old tiles by 2-4). Each had a faint
+  light line where it wraps (the step across the edge 1.4-1.9x the step between texels inside): the build replaces the
+  outer 3 px each side with a blend across the wrap (after: 2.1-3.9 against 4.7-9.5 inside, no line). Means: grass
+  (104, 117, 17) (blue half of the 34 asked), track earth (143, 106, 54), worn grass (123, 129, 21).
+- **Slots (none added):** the grass in the grass slot (8); the worn grass in the dry-grass slot (12); the track earth in the
+  stony-grass slot (13). The dirt slot (9) is not touched: it textures every bare earth on the map, the approved shores
+  included. Swapped in by gl.js when the map is Copper Bluffs and put back elsewhere; uniform `uV8` 2 once they are in.
+- **Shader (uV8 2):** the grass at 192 px a repeat (8 cells, as drawn for), its turned copy switched in patches; the
+  procedural clumps at 40% (the tile has its own); blue x1.4 (the tile has little). The stony patches off (their slot holds
+  the earth). Worn grass on the ramps (0.38), beside the tracks (0.45 of the track mask) and in a few soft patches (0.25);
+  bare patches on a ramp's sides mostly worn grass (0.6). The tracks: the supplied earth at 144 px (6 cells), its turned
+  copy switched in patches, tinted (1.2, 1.31, 1.3); Phase 1's painted ruts, edges and width as they were.
+- **Still on:** the track mask (uCellT green), the ramp mask (blue), anisotropic filtering (now also on the swapped tiles,
+  as it is set on the texture objects), no puddle ovals.
+- **Measured** (HD, the usual camera, `aniso=1`): grass (102, 117, 27), target (104, 118, 29), Phase 1 (102, 117, 32);
+  tracks (148, 120, 61), target (160, 133, 65), Phase 1 (155, 127, 62); cliffs S (135, 124, 47) sd 38.5, pad (99, 101, 69),
+  water (53, 67, 97). No rebake: the painted ground is the same (the tiles are the shader's).
+- **Cost:** three 512 px textures in place of three (the same memory once swapped), 350 KB to download, this map only.
