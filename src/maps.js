@@ -2081,6 +2081,7 @@ const MapSelect = (() => {
   }
   function render() {
     const m = MAPS[chosen], col = colours(), err = problem(), n = teamMax(chosen);
+    root.classList.toggle('rl-busy', busy);   // (loading: the battle shows through a little, style.css)
     root.querySelector('.rl-rows').innerHTML = slots.map((x, i) => rowHtml(x, i, col)).join('');
     root.querySelector('.rl-fill').innerHTML = '<span>Quick setup:</span>' + PRESETS.map((k) => `<button type="button" class="rl-btn rl-small" data-mode="${k}"${busy ? ' disabled' : ''}>${BATTLES[k].label}</button>`).join('');
     root.querySelector('.rl-maps').innerHTML = mapCardsHtml(chosen, '');

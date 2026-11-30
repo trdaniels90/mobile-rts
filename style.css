@@ -872,8 +872,7 @@ body.spectate #sidebar .sb-buttons, body.spectate #sidebar .sb-strips, body.spec
   .rl-btn { min-height: 30px; font-size: 14px; }
   .rl-title { display: none; }
 }
-/* The online page while a battle loads behind it (net.js bootView): opaque, no close */
-#online.on-boot { background: #070404; }
+/* The online page while a battle loads behind it (net.js bootView): no close */
 #online.on-boot .fm-close { visibility: hidden; }
 /* The online lobby in the same layout (net.js rlScreen) */
 #online.rl { display: block; padding: 0; background: #070404; }
@@ -884,3 +883,12 @@ body.spectate #sidebar .sb-buttons, body.spectate #sidebar .sb-strips, body.spec
 .rl-btn.rl-on:disabled { opacity: 0.9; }
 .rl-you .rl-btn { margin-top: 4px; }
 #online .on-saves { color: #ffd24a; }
+/* While a battle loads behind a lobby (skirmish: #maps.rl-busy; online: #online.on-boot), the lobby is not quite opaque
+   (owner's iPhone, 2026-11-30: Watch AI vs AI froze when the lobby closed with WebGL on, fine with ?gl=off). Safari need
+   not draw a canvas hidden under an opaque page, so the battle's first WebGL frames all landed at once when the lobby went;
+   a canvas that shows through, however faintly, is drawn all along, as it was under the old Loading card. */
+#maps.rl.rl-busy, #online.rl.on-boot { background: rgba(7, 4, 4, 0.9); }
+#maps.rl-busy .rl-screen, #online.on-boot .rl-screen {
+  background: radial-gradient(ellipse at 30% 40%, rgba(120, 10, 6, 0.45), transparent 65%),
+    repeating-linear-gradient(0deg, rgba(255, 40, 20, 0.035) 0 1px, transparent 1px 4px), rgba(11, 6, 5, 0.94);
+}
