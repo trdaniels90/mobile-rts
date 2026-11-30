@@ -6,7 +6,8 @@ controlled A/B tests, without lowering quality blindly or changing gameplay. Not
 ## The test build
 
 - **Diagnostics build:** https://claude.ai/artifact/RfmVvkZZNSYD2mS5kpZxJr (artifact slug
-  `c7c503b1-13e1-4eb1-b2d1-688bf99a8117`, private to the owner). The RA2 branch's game plus `src/diag.js`, always on; built
+  `c7c503b1-13e1-4eb1-b2d1-688bf99a8117`, private to the owner). Whichever game it was last built from (normal or RA2: the version on its menu and `build`
+  in every session say which) plus `src/diag.js`, always on; built
   with `python3 scripts/build-single-file.py .build/index.html --diag` and published with every asset folder (no `.etc`).
 - Its database (declared `db`, read and write `admin`: the owner only) receives the telemetry. Match reports to Supabase
   are off in this build (`window.RH_BUILD.diag`), so the stats page stays clean.
