@@ -1,0 +1,131 @@
+# iPhone freeze diagnostics (branch `claude/diagnostics`)
+
+Owner's brief, 2026-11-30: diagnose the iPhone freezes before more graphics work, from measurements on real phones, by
+controlled A/B tests, without lowering quality blindly or changing gameplay. Nothing here is released to a player build.
+
+## The test build
+
+- **Diagnostics build:** https://claude.ai/artifact/RfmVvkZZNSYD2mS5kpZxJr (artifact slug
+  `c7c503b1-13e1-4eb1-b2d1-688bf99a8117`, private to the owner). The RA2 branch's game plus `src/diag.js`, always on; built
+  with `python3 scripts/build-single-file.py .build/index.html --diag` and published with every asset folder (no `.etc`).
+- Its database (declared `db`, read and write `admin`: the owner only) receives the telemetry. Match reports to Supabase
+  are off in this build (`window.RH_BUILD.diag`), so the stats page stays clean.
+- Anywhere else (GitHub Pages, a local copy): `?debug=1` (or `#debug=1`) turns diagnostics on. With no artifact database,
+  snapshots stay queued on the device; DIAG > Export copies them.
+
+## On the iPhone
+
+1. Open the link above in the Claude app or Safari, signed in. A red **DIAG** button sits top right, a small HUD bottom left.
+2. Play normally, with no flags, on whatever freezes it (e.g. a 1 v 1 skirmish, a 3 v AI on Lakeside). Don't close the app
+   during a freeze if you can wait about 30 s: the worker records how long the main thread was silent.
+3. After a freeze or a crash, **open the link again**. The new session reads the dead session's last moments and uploads a
+   verdict: `MAIN THREAD HUNG` (stuck, then killed or closed) or `KILLED WHILE RUNNING` (iOS ended the process, typically
+   for memory).
+4. A/B runs: DIAG > tick **one** flag > *Apply flags and reload* > the same battle again. *Clear flags* returns to normal.
+5. Stress test: DIAG > *Start stress test*. AI against AI, seed 424242, more units every 45 s (10, 20, 40, 60, 80, 100 a
+   side). Leave it about 5 minutes. **Copper Bluffs is not in the repository:** it must be a map made in the editor, which
+   stays on the device it was made on. On that device: Map editor > open it > Export, copy the text. Then, in this build,
+   Map editor > Import, paste, save. Until then the stress test uses A Bridge Too Far, and says so on the HUD.
+6. Tell Claude roughly when each test happened. Every session is in the database already.
+
+## Isolation flags (DIAG panel; one at a time)
+
+| Flag | What it changes | Kind |
+|---|---|---|
+| No vegetation | Trees and the woods past the map edge not drawn (they still block movement) | drawing |
+| No shadows | Cast shadows of units and structures (`blit`) and tree shadows off | drawing |
+| No particles | Effects, smoke, fire, debris not drawn (the simulation still runs them) | drawing |
+| 30 FPS cap / 60 FPS | 30 everywhere (menus and loading too) / phones draw every frame | drawing |
+| DPR cap 1 / 1.5 | The screen canvas at 1 or 1.5 px per CSS px (the HD frame inside is not changed by this) | resolution |
+| Frame 2x | `?hdk=2`: the HD frame at 2 px a game px, never 4 (lower render resolution) | resolution |
+| Fixed 4x frame | `?frs=fixed`: the 4x frame from before 927fc0e (heavier; a check) | resolution |
+| 1x ground | `?hdground=0`: ground textures at 1x; this brings back the baked ground and the compressed GPU ground | assets |
+| Legacy assets | `?hd=0`: 1x sprites, 1x frame, 1x ground: the pre-RA2 asset set | assets |
+| Voxel vehicles | `?veh=voxel`: no pre-rendered vehicle sheets | assets |
+| No resident ground | `?gl=noresident`: the whole-ground compressed texture off | assets |
+| No WebGL | `?gl=off`: the 2D canvas way (HD off with it) | assets |
+| TS look off | `?look=off`: lighting, hills, water, smoke of the Tiberian Sun look | assets |
+| No audio | No AudioContext is made at all | sound |
+| No AI | Computer sides do not think or send waves. Test only | simulation |
+| No pathfinding | Routes are straight lines (`findPath` skipped). Test only: units hit walls | simulation |
+
+The address-switch flags are written into `location.search` before the game reads it (a claude.ai artifact passes no query
+string and only a plain `#name`, so the panel is the only way to set them there).
+
+## What is recorded
+
+One **session** a page load (`sessions/<sid>`): build (version, commit, branch, built), device (user agent, screen,
+viewport, DPR, cores, `deviceMemory` where given, GPU renderer and limits, storage estimate, standalone or framed), flags,
+settings, the battles (map, seed, sides, mode, difficulty) and the previous session's verdict.
+
+A **snapshot** every 10 s (`snaps/<sid>-<seq>`), and at once on a stall over 2 s, a context loss or the page hiding:
+- frames: fps, mean, p95, worst, counts over 33/50/100/250/1000 ms; the game's own update, draw and other ms
+- **stalls** (frame gaps over 250 ms): length, game time, phase (load, play, pause), the frame's own ms, and **whether the
+  main thread's timers kept running** (`mainThread`: BLOCKED, or FREE meaning frames were held back by the GPU/compositor)
+- worker stalls: how long the main thread was silent, seen from the worker
+- simulation per step: grid, units, collision (`separate`), projectiles, pathfinding (and routes asked), production, AI and
+  timers, effects, the rest; worst step
+- game: units by kind, structures, projectiles, effects (top kinds), smokes, trees, path queue, ground tiles
+- drawing: drawParts, WebGL draw calls and quads, frame size, render targets, resident ground, the ground's tile canvases
+  (`render.ground`), WebGL picture textures and atlases (`render.glCache`), sprite cache size, pre-rendered vehicles' memory
+- memory, **measured** only if the browser exposes it (`performance.memory`: Chrome; Safari does not, and it says so).
+  Everything else is **estimated** from hooks: live canvases (width x height x 4, until garbage-collected), images,
+  ImageBitmaps, WebGL textures, renderbuffers and buffers as requested, audio buffers; uploads a second; GPU syncs
+  (`readPixels`, `finish`, `clientWaitSync`) with their time; `getContext` returning null (canvas memory limit)
+- audio: contexts, sources made and playing, decoded buffers
+- errors (window, promise, resource, the game's guarded `Report.oops`), context lost and restored, visibility, pagehide,
+  pageshow, focus, resize, the game's black-box crumbs and stress-test stages
+
+A **postmortem** (`postmortems/<sid>`) when the next launch finds the last session died: the worker's IndexedDB record and
+the main thread's last alive mark (`rh-diag-alive`, written every second).
+
+## Retrieving (for Claude)
+
+Artifact database tools with slug `c7c503b1-13e1-4eb1-b2d1-688bf99a8117`:
+`db_list` `sessions`; `db_query` `snaps` where `sid == <sid>` ordered by `seq`; `db_list` `postmortems`.
+The older match reports are in Supabase `matches` (`stats.frames.fz` freeze rows, `stats.crash` black boxes).
+
+## Evidence so far (2026-11-30, before any phone run of this build)
+
+From Supabase `matches`, phones 402-440 CSS px wide at DPR 3 (iPhone Pro / Pro Max), last 12 days:
+- **The long freezes are not game code.** Freeze rows show gaps of 4.6-28.6 s while the frame's own work was ~10 ms
+  (2026.11.30 skirmish `92bcc06e`: a 27.3 s gap at t=0 with draw 10 ms, update 0). One exception: `cfd48361` (3 v AI) had
+  a 1.7 s frame spent painting the ground (`gnd` 1656 ms) and a 170 ms frame of crags. So the time goes elsewhere: a
+  blocked main thread (GPU sync, image decode, GC, memory pressure) or frames held back by the GPU/compositor. The new
+  `mainThread` field decides between these.
+- **Most deaths come at the start of a battle.** 2026.11.29.x co-op: about 10 pages died 5-15 s into the battle, after
+  loading took 17-42 s and the card gave up (`load.full`). The normal build there compressed the ground on the phone
+  (`gl resident 11307 ms`). Long games (25-30 min, 140-250 entities) also ended open, but those may be the app closed.
+- A "crash" in `matches` means the page was found open at the next launch. It cannot tell a kill from the app being
+  swiped away; the worker verdict now can.
+
+From a headless emulated iPhone (SwiftShader, so times mean little, but sizes are what the code asks for), RA2 build,
+1 v 1 start: canvases ~200 MB live (2,500, mostly 512 px ground tiles: HD ground keeps up to 196), GPU textures ~178 MB,
+ImageBitmaps ~85 MB (17,000 sprite pictures), render targets ~21 MB: about **470 MB** estimated before a shot is fired.
+With `1x ground`: canvases 36 MB, textures 59 MB.
+
+## Root-cause candidates (ranked; each with the flag or metric that settles it)
+
+1. **Memory from HD ground on phones** (art.js:30 turns it on; GK=2 turns off the baked and compressed ground, art.js:2077,
+   gl.js:546): up to 196 kept 1 MB tile canvases plus their GPU copies (35 tiles x 2 layers). Test: `1x ground`. Metrics:
+   `render.ground.tileMB`, `mem.estimated.canvas.MB`, postmortem `KILLED WHILE RUNNING`.
+2. **Baked HD crag sheets** kept as whole 2048 px ImageBitmaps and uploaded whole as 16.8 MB textures, re-uploaded after
+   10 s unused (look.js:518, gl.js:783/794). Snowbound 150 MB decoded. Metrics: `gpu.uploadMBps`, `glCache.texOfBiggestMP`
+   around stalls; compare Snowbound against A Bridge Too Far.
+3. **Sprite sheets cut into ImageBitmaps never trimmed** (art.js:353, ui.js:651): ~17k bitmaps in a 1 v 1, ~42k in a 3 v 3.
+   Metric: `bitmaps.MB`; compare 1 v 1 with 3 v 3 on one map.
+4. **Old and new battle overlapping at a battle's start** (previous G held by gl.js S, lookfx, caches until the first new
+   frame; a battle already made behind the menu). Metric: estimated MB across the `battle` event.
+5. **Synchronous GPU readbacks during loading:** gl.js `sync()` probe (readPixels each frame while loading and 5 s after,
+   added to locate the freezes) and `resFold` (resident ground). 216 calls in the first 30 s headless. Metric:
+   `gpu.readPixels`, `readPixelsMs` near start stalls.
+6. **Ground tiles re-uploaded whole for every mark** (art.js:1865, gl.js:272) and the bits atlas uploaded every frame
+   (gl.js:1179). Metric: `gpu.uploadMBps` in big fights.
+7. Render targets realloc on zoom/RS flips (gl.js:1271/1287/1474), 32-45 MB each set. Metric: `rbMB`, `render.gl.frame`.
+8. Lower: autosave serialising G every 2 min, pathfinding (bounded: 8 a step, 6 ms), audio (one context).
+
+## Bisect points (commits), if the flags do not settle it
+
+c6df5b4 vs f2fcc7f (normal build, lobby fix); 4e59dab vs b6c06c4 (RA2 vehicles in); afcab77 vs parent (4x frame); 132a541
+vs afcab77 (HD forced and HD ground on phones); 927fc0e vs parent (adaptive frame); 67b2d00 vs parent (compressed ground).
+Most are reproduced without a checkout by the flags above (`hdground0`, `hd0`, `hdk2`, `frsfixed`, `vehvoxel`).

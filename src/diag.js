@@ -300,6 +300,11 @@ const DIAG = (() => {
     // browser gives, so a stall is seen even if the game skips frames).
     const F = { n: 0, sum: 0, max: 0, o33: 0, o50: 0, o100: 0, o250: 0, o1000: 0, hist: [], upd: 0, updMax: 0, drw: 0, drwMax: 0, oth: 0, othMax: 0, gn: 0, raf: 0, rafMax: 0 };
     let stalls = [], lastRaf = 0, lastFrameAt = 0, lastFrameInfo = null, curPhase = 'boot';
+    // Main-thread timer ticks (every 100 ms): during a frame gap, ticks that still ran mean the main thread was free and only
+    // frames were not delivered (the GPU or compositor behind); no ticks mean the main thread itself was blocked.
+    const ticks = new Float64Array(64); let tickI = 0;
+    setInterval(() => { ticks[tickI++ & 63] = now(); }, 100);
+    const ticksIn = (a, b) => { let n = 0; for (let i = 0; i < 64; i++) if (ticks[i] > a && ticks[i] < b) n++; return n; };
     function rafTick(t) {
       requestAnimationFrame(rafTick);
       if (lastRaf && !document.hidden) {
@@ -308,9 +313,11 @@ const DIAG = (() => {
         if (gap > 33.4) F.o33++; if (gap > 50) F.o50++; if (gap > 100) F.o100++; if (gap > 250) F.o250++; if (gap > 1000) F.o1000++;
         if (F.hist.length < 400) F.hist.push(Math.round(gap));
         if (gap > 250) {
-          const s = { ms: Math.round(t), gap: Math.round(gap), gt: gt(), phase: curPhase, last: lastFrameInfo, at: new Date().toISOString().slice(11, 19) };
+          const tk = ticksIn(lastRaf + 150, t - 50), want = Math.min(63, Math.floor((gap - 200) / 100));
+          const s = { ms: Math.round(t), gap: Math.round(gap), gt: gt(), phase: curPhase, last: lastFrameInfo, at: new Date().toISOString().slice(11, 19),
+            timerTicks: tk, timerExpected: want, mainThread: want <= 0 ? '?' : tk >= want * 0.6 ? 'FREE (frames held back: GPU/compositor)' : tk === 0 ? 'BLOCKED' : 'partly blocked' };
           stalls.push(s); if (stalls.length > 40) stalls.shift();
-          event('stall', s.gap + ' ms (' + curPhase + ')');
+          event('stall', s.gap + ' ms (' + curPhase + ', main thread ' + s.mainThread + ')');
           if (gap > 2000) flush(true);
         }
       }
