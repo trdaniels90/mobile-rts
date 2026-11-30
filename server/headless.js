@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const SRC = path.join(__dirname, '..', 'src');
 // The scripts the battle needs. The drawing scripts are loaded too, because the simulation calls
 // a few of their helpers (decals, the ground picture); their canvases are stubs.
-const SCRIPTS = ['version.js', 'data.js', 'maps.js', 'voxel.js', 'models.js', 'art.js', 'world.js', 'ai.js', 'netcore.js', 'save.js'];
+const SCRIPTS = ['diag.js', 'version.js', 'data.js', 'maps.js', 'voxel.js', 'models.js', 'art.js', 'world.js', 'ai.js', 'netcore.js', 'save.js'];
 
 function stubCtx() {
   const img = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(Math.max(4, (w | 0) * (h | 0) * 4)) });

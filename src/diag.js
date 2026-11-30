@@ -1,0 +1,696 @@
+'use strict';
+// Remote diagnostics (branch claude/diagnostics; owner, 2026-11-30: "prioritize diagnosing the iPhone freezing issues").
+// Off unless asked for: the diagnostics build (window.RH_BUILD.diag, scripts/build-single-file.py --diag: the owner's private
+// artifact), or ?debug=1 in a developer's own copy (localhost or a file). Players' builds can never turn it on. Off, it costs nothing:
+// DIAG.on is false and every flag is false, so the game's few `DIAG.x` checks fall through.
+//
+// On, it keeps a diagnostic session (a random id each page load) and every SNAP_MS uploads a snapshot: frame times and
+// stalls, the simulation's parts (world.js update), drawing (art.js drawParts, gl.js calls and quads), counts (units,
+// projectiles, effects, trees), memory (MEASURED only where the browser tells it: performance.memory on Chrome; Safari
+// tells nothing, so everything else is an ESTIMATE from what the game asked for: canvas backing stores, WebGL textures,
+// renderbuffers and buffers, decoded images, audio buffers), errors, WebGL context loss, visibility and recent events.
+// A worker heartbeat (a second thread) notes when the page's main thread stops answering, kept in IndexedDB, so the next
+// launch can tell "the main thread hung, then the page died" from "the page was killed while it still ran".
+// Uploads go to the diagnostics artifact's own database (claude.use('db'), private to the owner), and are queued on the
+// device (localStorage rh-diag-q) when that is not there, to be sent at the next launch.
+//
+// Isolation flags (Phase 2): set in the DIAG panel (kept in rh-diag, applied at the reload) or in the address (#a=1&b=2
+// in an artifact, which passes only the #part). Each is listed in FLAGS with exactly what it changes.
+const DIAG = (() => {
+  const OFF = { on: false, flags: {}, sim: null, frame() {}, event() {}, battle() {}, stage() {} };
+  const FLAGS = {
+    // [label, what it does, kind]
+    noveg: ['No vegetation', 'Trees (and the woods past the map edge) not drawn; still block movement as before', 'draw'],
+    noshadow: ['No shadows', 'Tree shadows and cast unit/structure shadows off (WebGL shadow pictures skipped)', 'draw'],
+    nofx: ['No particles', 'Effects, smoke, fire, debris and blasts not drawn (the simulation still runs them)', 'draw'],
+    noaudio: ['No audio', 'The AudioContext is never made: no sound at all', 'sound'],
+    noai: ['No AI', 'Computer sides do not think or send waves (aiThink, launchGroups skipped). Test only', 'sim'],
+    nopath: ['No pathfinding', 'Routes are straight lines to the goal (findPath skipped). Test only: units hit walls', 'sim'],
+    fps30: ['30 FPS cap', 'Draws at most 30 frames a second everywhere (menus, PC too)', 'draw'],
+    fps60: ['60 FPS', 'Phones draw every frame (the game\'s own 60 setting)', 'draw'],
+    dpr1: ['DPR cap 1', 'Screen buffer at 1 pixel per CSS pixel', 'res'],
+    dpr15: ['DPR cap 1.5', 'Screen buffer at most 1.5 pixels per CSS pixel', 'res'],
+    hdk2: ['Frame 2x', 'HD frame at 2 px a game px instead of up to 4 (?hdk=2): lower render resolution', 'res'],
+    frsfixed: ['Fixed 4x frame', 'The fixed 4x frame from before 927fc0e (?frs=fixed): heavier', 'res'],
+    hdground0: ['1x ground', 'Ground textures at 1x (?hdground=0): baked ground and the compressed GPU ground come back', 'tex'],
+    hd0: ['Legacy assets', 'HD off (?hd=0): 1x sprites, 1x frame, 1x baked ground; the pre-RA2 asset set', 'tex'],
+    vehvoxel: ['Voxel vehicles', 'Pre-rendered vehicle sheets off, the voxel renderer instead (?veh=voxel)', 'tex'],
+    glnores: ['No resident ground', 'The whole-ground compressed GPU texture off (?gl=noresident)', 'tex'],
+    gloff: ['No WebGL', 'The 2D canvas way (?gl=off); HD off with it', 'tex'],
+    lookoff: ['TS look off', 'The whole Tiberian Sun look off (?look=off): lighting, hills, water, smoke', 'tex'],
+  };
+  // The flags that are the game's own address switches: added to location.search before the other scripts read it.
+  const URLMAP = { hdk2: 'hdk=2', frsfixed: 'frs=fixed', hdground0: 'hdground=0', hd0: 'hd=0', vehvoxel: 'veh=voxel', glnores: 'gl=noresident', gloff: 'gl=off', lookoff: 'look=off' };
+  if (typeof window === 'undefined' || typeof document === 'undefined') return OFF;
+  try {
+    const q = (location.search || '') + '&' + String(location.hash || '').replace(/^#/, '');
+    const qs = new URLSearchParams(q.replace(/^\?/, ''));
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem('rh-diag') || '{}') || {}; } catch (_) {}
+    const B = window.RH_BUILD || {};
+    // Only the owner (2026-11-30: "only i should have access to the diagnostics build"): on in the diagnostics build (a private
+    // artifact, --diag) and in a developer's own copy (localhost or a file) with ?debug=1. A player's build (GitHub Pages, the
+    // Windows app, the owner's normal and RA2 artifacts) never turns it on: ?debug=1 and a stored switch are ignored there.
+    let dev = false;
+    try { dev = location.protocol === 'file:' || /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0)$/.test(location.hostname); } catch (_) {}
+    let on = !!B.diag || (dev && (!!saved.on || qs.get('debug') === '1'));
+    if (dev && qs.get('debug') === '0') on = false;
+    if (!on) return OFF;
+    const flags = {};
+    for (const k in FLAGS) if ((saved.flags && saved.flags[k]) || qs.get(k) === '1') flags[k] = true;
+    // The game's own switches, put into the address for this load (its scripts read location.search).
+    const add = Object.keys(URLMAP).filter((k) => flags[k]).map((k) => URLMAP[k]);
+    let urlApplied = null;
+    if (add.length) {
+      try {
+        const s = (location.search ? location.search + '&' : '?') + add.join('&');
+        history.replaceState(history.state, '', location.pathname + s + location.hash);
+        urlApplied = location.search.includes(add[0]);
+      } catch (e) { urlApplied = false; }
+    }
+    return makeDiag(flags, FLAGS, urlApplied, B, saved);
+  } catch (e) {
+    try { console.error('diag', e); } catch (_) {}
+    return OFF;
+  }
+
+  function makeDiag(flags, FLAG_INFO, urlApplied, BUILD, saved) {
+    const T0 = Date.now(), now = () => performance.now();
+    const uuid = () => { try { if (crypto.randomUUID) return crypto.randomUUID(); } catch (_) {} return 'x' + Math.random().toString(36).slice(2) + Date.now().toString(36); };
+    const sid = uuid().slice(0, 18).replace(/-/g, '');
+    const SNAP_MS = 10000, Q_MAX = 60;
+    const r1 = (v) => Math.round(v * 10) / 10, MB = (b) => Math.round(b / 104857.6) / 10;
+    const D = { on: true, flags, sid, sim: null, info: FLAG_INFO, urlApplied };
+    // ---------------- events ----------------
+    let evNew = [], evAll = [];
+    const gt = () => { try { return typeof G !== 'undefined' && G ? Math.round(G.t * 10) / 10 : null; } catch (_) { return null; } };
+    function event(kind, data) {
+      const e = { ms: Math.round(now()), gt: gt(), k: kind };
+      if (data !== undefined) e.d = typeof data === 'string' ? data.slice(0, 200) : data;
+      evNew.push(e); evAll.push(e);
+      if (evNew.length > 120) evNew.splice(0, evNew.length - 120);
+      if (evAll.length > 60) evAll.shift();
+    }
+    D.event = event;
+    // ---------------- errors ----------------
+    let errNew = [], errN = 0;
+    const errKeys = new Map();
+    function err(where, e) {
+      try {
+        const msg = String((e && e.message) || e).slice(0, 240);
+        const key = where + '|' + msg;
+        errN++;
+        if (errKeys.has(key)) { errKeys.set(key, errKeys.get(key) + 1); return; }
+        errKeys.set(key, 1);
+        if (errKeys.size > 80) return;
+        errNew.push({ ms: Math.round(now()), gt: gt(), where, msg, stack: String((e && e.stack) || '').split('\n').slice(0, 8).join(' | ').slice(0, 900) });
+        event('error', where + ': ' + msg);
+      } catch (_) {}
+    }
+    addEventListener('error', (ev) => err(ev.filename && /\.(js|html)/.test(ev.filename) ? 'window' : 'resource', ev.error || ev.message || (ev.target && ev.target.src) || 'error'), true);
+    addEventListener('unhandledrejection', (ev) => err('promise', ev.reason));
+    D.err = err;
+    // ---------------- device ----------------
+    function device() {
+      const n = navigator, s = screen || {}, vv = window.visualViewport;
+      const o = { ua: n.userAgent, platform: n.platform, lang: n.language, cores: n.hardwareConcurrency || null, deviceMemoryGB: n.deviceMemory || null,
+        touch: n.maxTouchPoints || 0, screen: [s.width, s.height], avail: [s.availWidth, s.availHeight], dpr: devicePixelRatio || 1,
+        inner: [innerWidth, innerHeight], vv: vv ? [Math.round(vv.width), Math.round(vv.height), r1(vv.scale)] : null,
+        standalone: !!(n.standalone || (matchMedia && matchMedia('(display-mode: standalone)').matches)), iframe: window.top !== window,
+        origin: location.origin, wasm: typeof WebAssembly === 'object', offscreen: typeof OffscreenCanvas === 'function', weakref: typeof WeakRef === 'function',
+        storage: null, gl: null };
+      try { if (n.storage && n.storage.estimate) n.storage.estimate().then((e) => { o.storage = { usageMB: MB(e.usage || 0), quotaMB: MB(e.quota || 0) }; }).catch(() => {}); } catch (_) {}
+      try {
+        const c = document.createElement('canvas'); c.__diagProbe = true; const g = c.getContext('webgl2') || c.getContext('webgl');
+        if (g) {
+          const dbg = g.getExtension('WEBGL_debug_renderer_info');
+          o.gl = { v: g instanceof (window.WebGL2RenderingContext || Object) ? 2 : 1, renderer: dbg ? g.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER),
+            vendor: dbg ? g.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : g.getParameter(g.VENDOR), maxTex: g.getParameter(g.MAX_TEXTURE_SIZE),
+            maxRb: g.getParameter(g.MAX_RENDERBUFFER_SIZE), maxView: Array.from(g.getParameter(g.MAX_VIEWPORT_DIMS) || []),
+            etc: !!g.getExtension('WEBGL_compressed_texture_etc'), astc: !!g.getExtension('WEBGL_compressed_texture_astc'), timer: !!g.getExtension('EXT_disjoint_timer_query_webgl2') };
+          const lose = g.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+        }
+        c.width = c.height = 0;
+      } catch (_) {}
+      return o;
+    }
+    // ---------------- memory estimates: hooks ----------------
+    // Canvases: every canvas the page makes is remembered weakly; a snapshot adds up the live ones' width x height x 4.
+    // "Live" means not yet collected by the garbage collector: a dropped canvas counts until then (as it does for Safari's
+    // own canvas memory limit, which is why it is worth watching).
+    const M = { cvMade: 0, cvFreed: 0, cvNull: 0, cvRefs: new Set(), imgRefs: new Set(), imgMade: 0, imgFreed: 0, bmpMade: 0, bmpBytes: 0, bmpClosed: 0,
+      texBytes: 0, texN: 0, texMade: 0, texDel: 0, rbBytes: 0, rbN: 0, bufBytes: 0, bufN: 0, fbN: 0, upBytes: 0, upN: 0, readPx: 0, readPxMs: 0, finishN: 0, syncWaitMs: 0,
+      ctxLost: 0, ctxRestored: 0, glCtx: 0, ctx2d: 0, acMade: 0, srcMade: 0, srcLive: 0, oscMade: 0, decN: 0, decBytes: 0, bufAudioBytes: 0, workerMade: 0 };
+    D.mem = M;
+    const WR = typeof WeakRef === 'function', FR = typeof FinalizationRegistry === 'function' ? new FinalizationRegistry((k) => { if (k === 'c') M.cvFreed++; else if (k === 'i') M.imgFreed++; }) : null;
+    const keep = (set, o, k) => { if (WR) { set.add(new WeakRef(o)); if (FR) FR.register(o, k); } };
+    try {
+      const ce = Document.prototype.createElement;
+      Document.prototype.createElement = function (tag, o) {
+        const el = ce.call(this, tag, o);
+        try { const t = String(tag).toLowerCase(); if (t === 'canvas') { M.cvMade++; keep(M.cvRefs, el, 'c'); } else if (t === 'img') { M.imgMade++; keep(M.imgRefs, el, 'i'); } } catch (_) {}
+        return el;
+      };
+      if (typeof OffscreenCanvas === 'function') {
+        const OC = OffscreenCanvas;
+        const W = function OffscreenCanvas(w, h) { const c = new OC(w, h); M.cvMade++; keep(M.cvRefs, c, 'c'); return c; };
+        W.prototype = OC.prototype; window.OffscreenCanvas = W;
+      }
+      const OI = window.Image;
+      const I = function Image(w, h) { const i = arguments.length ? new OI(w, h) : new OI(); M.imgMade++; keep(M.imgRefs, i, 'i'); return i; };
+      I.prototype = OI.prototype; window.Image = I;
+      if (typeof createImageBitmap === 'function') {
+        const cib = window.createImageBitmap;
+        window.createImageBitmap = function () { return cib.apply(this, arguments).then((b) => { M.bmpMade++; M.bmpBytes += b.width * b.height * 4; return b; }); };
+        const close = ImageBitmap.prototype.close;
+        ImageBitmap.prototype.close = function () { M.bmpClosed++; M.bmpBytes -= this.width * this.height * 4; return close.call(this); };
+      }
+      const gc = HTMLCanvasElement.prototype.getContext;
+      const onCtx = (cv, type, ctx) => {
+        if (!ctx) { M.cvNull++; err('canvas', new Error('getContext(' + type + ') returned null on a ' + cv.width + 'x' + cv.height + ' canvas (canvas memory or area limit?)')); return; }
+        if (/webgl/.test(type)) {
+          if (!cv.__diagGl && !cv.__diagProbe) {
+            cv.__diagGl = true; M.glCtx++;
+            event('glctx', type + ' ' + cv.width + 'x' + cv.height);
+            cv.addEventListener('webglcontextlost', () => { M.ctxLost++; event('gl-lost', cv.width + 'x' + cv.height); err('webgl', new Error('webglcontextlost')); flush(true); });
+            cv.addEventListener('webglcontextrestored', () => { M.ctxRestored++; event('gl-restored'); });
+          }
+        } else if (type === '2d' && !cv.__diag2d) { cv.__diag2d = true; M.ctx2d++; }
+      };
+      HTMLCanvasElement.prototype.getContext = function (type, o) { const c = gc.call(this, type, o); try { onCtx(this, type, c); } catch (_) {} return c; };
+      if (typeof OffscreenCanvas === 'function' && OffscreenCanvas.prototype.getContext) {
+        const ogc = OffscreenCanvas.prototype.getContext;
+        OffscreenCanvas.prototype.getContext = function (type, o) { const c = ogc.call(this, type, o); try { onCtx(this, type, c); } catch (_) {} return c; };
+      }
+      hookGL(window.WebGL2RenderingContext); hookGL(window.WebGLRenderingContext);
+      hookAudio(window.AudioContext); if (window.webkitAudioContext && window.webkitAudioContext !== window.AudioContext) hookAudio(window.webkitAudioContext);
+      if (typeof Worker === 'function') { const OW = Worker; const Wk = function Worker(u, o) { M.workerMade++; return new OW(u, o); }; Wk.prototype = OW.prototype; window.Worker = Wk; }
+    } catch (e) { err('diag-hooks', e); }
+    // WebGL: bytes the game asked the GPU to hold. Per context: the bound texture of each unit, so texImage2D can be put
+    // down to a texture; deleteTexture takes it off. Uploads (bytes a second) and GPU-sync calls (readPixels, finish,
+    // clientWaitSync) are counted, since a sync stalls the main thread until the GPU is done.
+    function bpp(fmt, type, gl) {
+      const T = { 0x1401: 1, 0x1403: 2, 0x1405: 4, 0x1406: 4, 0x140b: 2, 0x8d61: 2, 0x8363: 2, 0x8033: 2, 0x8034: 2, 0x84fa: 4 };   // UNSIGNED_BYTE, SHORT, INT, FLOAT, HALF, HALF_OES, 565, 4444, 5551, 24_8
+      const C = { 0x1908: 4, 0x1907: 3, 0x1903: 1, 0x8227: 2, 0x1909: 1, 0x190a: 2, 0x1906: 1, 0x1902: 1, 0x84f9: 1, 0x8d94: 4, 0x8228: 2 };
+      const IF = { 0x8058: 4, 0x8051: 3, 0x8229: 1, 0x822b: 2, 0x881a: 8, 0x8814: 16, 0x822d: 2, 0x822f: 4, 0x8c43: 4, 0x81a5: 2, 0x81a6: 4, 0x88f0: 4, 0x8cac: 4, 0x8d48: 1, 0x8c3a: 4, 0x8f97: 4 };
+      if (IF[fmt]) return IF[fmt];
+      return (C[fmt] || 4) * (T[type] || 1) / (type === 0x8363 || type === 0x8033 || type === 0x8034 ? 2 : 1) || 4;
+    }
+    function hookGL(Ctx) {
+      if (!Ctx) return;
+      const P = Ctx.prototype, st = new WeakMap(), info = new WeakMap(), rb = new WeakMap(), bufs = new WeakMap();
+      const S = (g) => { let s = st.get(g); if (!s) st.set(g, s = { unit: 0, tex: {}, rb: null, buf: {} }); return s; };
+      const wrap = (name, fn) => { const o = P[name]; if (typeof o !== 'function') return; P[name] = function () { return fn.call(this, o, arguments); }; };
+      wrap('createTexture', function (o, a) { const t = o.apply(this, a); if (t) { M.texN++; M.texMade++; info.set(t, { bytes: 0, lv: {} }); } return t; });
+      wrap('deleteTexture', function (o, a) { const t = a[0], i = t && info.get(t); if (i) { M.texBytes -= i.bytes; M.texN--; M.texDel++; info.delete(t); } return o.apply(this, a); });
+      wrap('activeTexture', function (o, a) { S(this).unit = a[0]; return o.apply(this, a); });
+      wrap('bindTexture', function (o, a) { S(this).tex[S(this).unit + ':' + a[0]] = a[1]; return o.apply(this, a); });
+      const setLv = (g, target, level, bytes) => {
+        const s = S(g), tgt = target >= 0x8515 && target <= 0x851a ? 0x8513 : target;   // (cube faces: the cube map)
+        const t = s.tex[s.unit + ':' + tgt], i = t && info.get(t);
+        if (!i) return;
+        const key = target + ':' + level, old = i.lv[key] || 0;
+        i.lv[key] = bytes; i.bytes += bytes - old; M.texBytes += bytes - old;
+      };
+      const dims = (src) => src ? [src.videoWidth || src.naturalWidth || src.codedWidth || src.width || 0, src.videoHeight || src.naturalHeight || src.codedHeight || src.height || 0] : [0, 0];
+      wrap('texImage2D', function (o, a) {
+        try {
+          let w, h, b;
+          if (a.length >= 8) { w = a[3]; h = a[4]; b = bpp(a[2], a[7], this); } else { [w, h] = dims(a[5]); b = bpp(a[2], a[4], this); }
+          const n = w * h * b; setLv(this, a[0], a[1], n); M.upBytes += n; M.upN++;
+        } catch (_) {}
+        return o.apply(this, a);
+      });
+      wrap('texSubImage2D', function (o, a) {
+        try { let w, h; if (a.length >= 8) { w = a[4]; h = a[5]; } else [w, h] = dims(a[6]); M.upBytes += w * h * 4; M.upN++; } catch (_) {}
+        return o.apply(this, a);
+      });
+      wrap('compressedTexImage2D', function (o, a) {
+        try { const d = a[6], n = d && d.byteLength !== undefined ? d.byteLength : (typeof d === 'number' ? d : a[3] * a[4]); setLv(this, a[0], a[1], n); M.upBytes += n; M.upN++; } catch (_) {}
+        return o.apply(this, a);
+      });
+      wrap('texStorage2D', function (o, a) {
+        try { let n = 0, w = a[3], h = a[4]; const b = bpp(a[2]); for (let l = 0; l < a[1]; l++) { n += w * h * b; w = Math.max(1, w >> 1); h = Math.max(1, h >> 1); } setLv(this, a[0], 'all', n); } catch (_) {}
+        return o.apply(this, a);
+      });
+      wrap('texStorage3D', function (o, a) {
+        try { let n = 0, w = a[3], h = a[4]; const b = bpp(a[2]); for (let l = 0; l < a[1]; l++) { n += w * h * a[5] * b; w = Math.max(1, w >> 1); h = Math.max(1, h >> 1); } setLv(this, a[0], 'all', n); } catch (_) {}
+        return o.apply(this, a);
+      });
+      wrap('createRenderbuffer', function (o, a) { const r = o.apply(this, a); if (r) { M.rbN++; rb.set(r, 0); } return r; });
+      wrap('bindRenderbuffer', function (o, a) { S(this).rb = a[1]; return o.apply(this, a); });
+      const rbSet = (g, bytes) => { const r = S(g).rb; if (!r || !rb.has(r)) return; M.rbBytes += bytes - rb.get(r); rb.set(r, bytes); };
+      wrap('renderbufferStorage', function (o, a) { try { rbSet(this, a[2] * a[3] * bpp(a[1])); } catch (_) {} return o.apply(this, a); });
+      wrap('renderbufferStorageMultisample', function (o, a) { try { rbSet(this, a[3] * a[4] * bpp(a[2]) * Math.max(1, a[1])); } catch (_) {} return o.apply(this, a); });
+      wrap('deleteRenderbuffer', function (o, a) { const r = a[0]; if (r && rb.has(r)) { M.rbBytes -= rb.get(r); rb.delete(r); M.rbN--; } return o.apply(this, a); });
+      wrap('createFramebuffer', function (o, a) { M.fbN++; return o.apply(this, a); });
+      wrap('deleteFramebuffer', function (o, a) { if (a[0]) M.fbN--; return o.apply(this, a); });
+      wrap('createBuffer', function (o, a) { const b = o.apply(this, a); if (b) { M.bufN++; bufs.set(b, 0); } return b; });
+      wrap('bindBuffer', function (o, a) { S(this).buf[a[0]] = a[1]; return o.apply(this, a); });
+      wrap('bufferData', function (o, a) {
+        try { const b = S(this).buf[a[0]]; if (b && bufs.has(b)) { const n = typeof a[1] === 'number' ? a[1] : (a[1] && a[1].byteLength) || 0; M.bufBytes += n - bufs.get(b); bufs.set(b, n); M.upBytes += n; } } catch (_) {}
+        return o.apply(this, a);
+      });
+      wrap('deleteBuffer', function (o, a) { const b = a[0]; if (b && bufs.has(b)) { M.bufBytes -= bufs.get(b); bufs.delete(b); M.bufN--; } return o.apply(this, a); });
+      wrap('readPixels', function (o, a) { const t = now(); try { return o.apply(this, a); } finally { M.readPx++; M.readPxMs += now() - t; } });
+      wrap('finish', function (o, a) { const t = now(); try { return o.apply(this, a); } finally { M.finishN++; M.syncWaitMs += now() - t; } });
+      wrap('clientWaitSync', function (o, a) { const t = now(); try { return o.apply(this, a); } finally { M.syncWaitMs += now() - t; } });
+    }
+    function hookAudio(AC) {
+      if (!AC) return;
+      const P = AC.prototype;
+      if (flags.noaudio) {   // (Isolation: no AudioContext at all; audio.js checks for one and stays silent)
+        try { window.AudioContext = undefined; window.webkitAudioContext = undefined; } catch (_) {}
+        return;
+      }
+      const wrap = (name, fn) => { const o = P[name]; if (typeof o !== 'function') return; P[name] = function () { return fn.call(this, o, arguments); }; };
+      wrap('createBufferSource', function (o, a) {
+        const s = o.apply(this, a); M.srcMade++; M.srcLive++;
+        try { let done = false; const end = () => { if (!done) { done = true; M.srcLive--; } }; s.addEventListener('ended', end); } catch (_) {}
+        return s;
+      });
+      wrap('createOscillator', function (o, a) { M.oscMade++; return o.apply(this, a); });
+      wrap('createBuffer', function (o, a) { try { M.bufAudioBytes += a[0] * a[1] * 4; } catch (_) {} return o.apply(this, a); });
+      wrap('decodeAudioData', function (o, a) {
+        const p = o.apply(this, a);
+        const count = (b) => { if (b) { M.decN++; M.decBytes += b.length * b.numberOfChannels * 4; } return b; };
+        if (p && p.then) return p.then(count);
+        return p;
+      });
+      try { const AC0 = AC; const Wrap = function AudioContext(o) { M.acMade++; event('audioctx'); return o ? new AC0(o) : new AC0(); }; Wrap.prototype = AC0.prototype; if (window.AudioContext === AC0) window.AudioContext = Wrap; if (window.webkitAudioContext === AC0) window.webkitAudioContext = Wrap; } catch (_) {}
+    }
+    function canvasEst() {
+      let n = 0, bytes = 0, zero = 0, big = null;
+      const buckets = { lt1: 0, lt4: 0, lt16: 0, ge16: 0 };   // MB each
+      for (const r of M.cvRefs) {
+        const c = r.deref();
+        if (!c) { M.cvRefs.delete(r); continue; }
+        const px = (c.width | 0) * (c.height | 0);
+        if (!px) { zero++; continue; }
+        n++; const b = px * 4; bytes += b;
+        const mb = b / 1048576; if (mb < 1) buckets.lt1++; else if (mb < 4) buckets.lt4++; else if (mb < 16) buckets.lt16++; else buckets.ge16++;
+        if (!big || px > big[0] * big[1]) big = [c.width, c.height];
+      }
+      let imgN = 0, imgBytes = 0;
+      for (const r of M.imgRefs) {
+        const i = r.deref();
+        if (!i) { M.imgRefs.delete(r); continue; }
+        if (i.complete && i.naturalWidth) { imgN++; imgBytes += i.naturalWidth * i.naturalHeight * 4; }
+      }
+      return { live: n, zeroed: zero, MB: MB(bytes), buckets, biggest: big, imgLive: imgN, imgMB: MB(imgBytes) };
+    }
+    // ---------------- frames ----------------
+    // From the game's own frame (ui.js frame calls DIAG.frame with what it measured) and from our own rAF (every frame the
+    // browser gives, so a stall is seen even if the game skips frames).
+    const F = { n: 0, sum: 0, max: 0, o33: 0, o50: 0, o100: 0, o250: 0, o1000: 0, hist: [], upd: 0, updMax: 0, drw: 0, drwMax: 0, oth: 0, othMax: 0, gn: 0, raf: 0, rafMax: 0 };
+    let stalls = [], lastRaf = 0, lastFrameAt = 0, lastFrameInfo = null, curPhase = 'boot';
+    // Main-thread timer ticks (every 100 ms): during a frame gap, ticks that still ran mean the main thread was free and only
+    // frames were not delivered (the GPU or compositor behind); no ticks mean the main thread itself was blocked.
+    const ticks = new Float64Array(64); let tickI = 0;
+    setInterval(() => { ticks[tickI++ & 63] = now(); }, 100);
+    const ticksIn = (a, b) => { let n = 0; for (let i = 0; i < 64; i++) if (ticks[i] > a && ticks[i] < b) n++; return n; };
+    function rafTick(t) {
+      requestAnimationFrame(rafTick);
+      if (lastRaf && !document.hidden) {
+        const gap = t - lastRaf;
+        F.n++; F.sum += gap; if (gap > F.max) F.max = gap;
+        if (gap > 33.4) F.o33++; if (gap > 50) F.o50++; if (gap > 100) F.o100++; if (gap > 250) F.o250++; if (gap > 1000) F.o1000++;
+        if (F.hist.length < 400) F.hist.push(Math.round(gap));
+        if (gap > 250) {
+          const tk = ticksIn(lastRaf + 150, t - 50), want = Math.min(63, Math.floor((gap - 200) / 100));
+          const s = { ms: Math.round(t), gap: Math.round(gap), gt: gt(), phase: curPhase, last: lastFrameInfo, at: new Date().toISOString().slice(11, 19),
+            timerTicks: tk, timerExpected: want, mainThread: want <= 0 ? '?' : tk >= want * 0.6 ? 'FREE (frames held back: GPU/compositor)' : tk === 0 ? 'BLOCKED' : 'partly blocked' };
+          stalls.push(s); if (stalls.length > 40) stalls.shift();
+          event('stall', s.gap + ' ms (' + curPhase + ', main thread ' + s.mainThread + ')');
+          if (gap > 2000) flush(true);
+        }
+      }
+      lastRaf = t;
+    }
+    requestAnimationFrame(rafTick);
+    document.addEventListener('visibilitychange', () => { lastRaf = 0; });
+    // ui.js frame: upd/drw/oth ms of this frame, its state ('load', 'pause', or null for play).
+    D.frame = (t, upd, drw, oth, state) => {
+      F.gn++; F.upd += upd; F.drw += drw; F.oth += oth;
+      if (upd > F.updMax) F.updMax = upd; if (drw > F.drwMax) F.drwMax = drw; if (oth > F.othMax) F.othMax = oth;
+      curPhase = state || (typeof G !== 'undefined' && G && G.over ? 'over' : 'play');
+      lastFrameInfo = [Math.round(upd), Math.round(drw), Math.round(oth)];
+      lastFrameAt = t;
+    };
+    // ---------------- simulation parts (world.js update adds to these) ----------------
+    const SIM = { steps: 0, all: 0, max: 0, grid: 0, units: 0, sep: 0, proj: 0, path: 0, pathN: 0, prod: 0, ai: 0, aiMax: 0, eff: 0, other: 0 };
+    D.sim = SIM;
+    // ---------------- worker heartbeat ----------------
+    let wk = null, wkOk = false, wkMsg = [];
+    const HB_DB = 'rh-diag', HB_STORE = 'hb';
+    try {
+      const code = `let sid=null,mainAt=0,hidden=false,stallFrom=0,maxGap=0,db=null,lastPut=0;
+const open=()=>{try{const r=indexedDB.open('${HB_DB}',1);r.onupgradeneeded=()=>r.result.createObjectStore('${HB_STORE}');r.onsuccess=()=>{db=r.result};}catch(e){}};open();
+const put=(o)=>{try{if(!db)return;const tx=db.transaction('${HB_STORE}','readwrite');tx.objectStore('${HB_STORE}').put(o,'last');}catch(e){}};
+onmessage=(e)=>{const d=e.data||{};const t=Date.now();if(d.sid)sid=d.sid;if('hidden' in d)hidden=d.hidden;
+ if(d.ping){if(mainAt&&!hidden){const g=t-mainAt;if(g>maxGap)maxGap=g;if(stallFrom){postMessage({stall:t-stallFrom,from:stallFrom});stallFrom=0;}}mainAt=t;}
+ if(d.bye){put({sid,workerAt:t,mainAt,hidden,stallFrom:0,bye:true});}};
+setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>1000&&!stallFrom)stallFrom=mainAt;
+ if(t-lastPut>=500){lastPut=t;put({sid,workerAt:t,mainAt,hidden,stallFrom,stallMs:stallFrom?t-stallFrom:0,maxGap});}},250);`;
+      const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+      wk = new Worker(url);
+      wk.onmessage = (e) => { wkOk = true; const d = e.data || {}; if (d.stall) { wkMsg.push({ stallMs: d.stall, at: new Date(d.from).toISOString().slice(11, 19) }); event('worker-stall', d.stall + ' ms main thread silent'); } };
+      wk.onerror = (e) => { err('worker', e.message || 'worker error'); wk = null; };
+      wk.postMessage({ sid, hidden: document.hidden });
+      setInterval(() => { if (wk) wk.postMessage({ ping: 1 }); }, 250);
+      wkOk = true;
+    } catch (e) { wk = null; err('worker-start', e); }
+    // The previous session on this device: did it end cleanly? (Read at launch from the worker's IndexedDB record and the
+    // main thread's own alive mark in localStorage.)
+    let postmortem = null;
+    function readPrev() {
+      return new Promise((res) => {
+        let alive = null;
+        try { alive = JSON.parse(localStorage.getItem('rh-diag-alive') || 'null'); } catch (_) {}
+        const done = (hb) => {
+          if (!alive && !hb) return res(null);
+          const p = { sid: (alive && alive.sid) || (hb && hb.sid), alive, hb };
+          const clean = (alive && alive.bye) || (hb && hb.bye);
+          const hidden = (alive && alive.hidden) || (hb && hb.hidden);
+          if (clean) p.verdict = 'ended cleanly (page closed or hidden normally)';
+          else if (hidden) p.verdict = 'ended while in the background (iOS suspends or discards hidden pages: not a freeze by itself)';
+          else if (hb && hb.mainAt && hb.workerAt - hb.mainAt > 2000) p.verdict = 'MAIN THREAD HUNG: the worker kept running ' + Math.round((hb.workerAt - hb.mainAt) / 1000) + ' s after the main thread went silent, then the page died (watchdog kill, or closed by the player)';
+          else if (hb) p.verdict = 'KILLED WHILE RUNNING: main thread and worker stopped together (process terminated: likely memory (jetsam) or a WebContent crash; or the app was swiped away)';
+          else p.verdict = 'ended without a clean exit (no worker record to tell a hang from a kill)';
+          if (alive && hb) p.lastMainBeforeDeathS = Math.round(((hb.workerAt || 0) - (alive.at || 0)) / 1000);
+          res(p);
+        };
+        try {
+          const r = indexedDB.open(HB_DB, 1);
+          r.onupgradeneeded = () => r.result.createObjectStore(HB_STORE);
+          r.onerror = () => done(null);
+          r.onsuccess = () => { try { const g = r.result.transaction(HB_STORE).objectStore(HB_STORE).get('last'); g.onsuccess = () => done(g.result || null); g.onerror = () => done(null); } catch (_) { done(null); } };
+          setTimeout(() => done(null), 3000);
+        } catch (_) { done(null); }
+      });
+    }
+    // ---------------- game state ----------------
+    let battle = null;
+    D.battle = (what) => {
+      try {
+        if (typeof G === 'undefined' || !G) return;
+        battle = { what, map: G.mapId, mapName: (typeof MAPS !== 'undefined' && MAPS[G.mapId] && MAPS[G.mapId].name) || null, custom: !!(MAPS[G.mapId] && MAPS[G.mapId].custom), seed: G.seed, size: typeof MAP !== 'undefined' ? MAP : null,
+          sides: G.teams.map((t) => ({ f: t.faction, ai: !!t.isAI, d: t.diff || t.difficulty || null })), me: G.me, spectate: !!G.spectate, diff: G.diffKey || null, pvp: !!G.pvp, weather: G.weather ? G.weather.kind : null };
+        event('battle', battle);
+        sessionDoc.battles = (sessionDoc.battles || []).concat([{ ...battle, ms: Math.round(now()) }]).slice(-10);
+        dirtySession = true;
+      } catch (e) { err('diag-battle', e); }
+    };
+    D.stage = (s) => { event('stress', s); stressStage = s; };
+    let stressStage = null;
+    function counts() {
+      if (typeof G === 'undefined' || !G || !G.entities) return null;
+      let units = 0, bld = 0, air = 0, inf = 0, veh = 0, other = 0;
+      for (const e of G.entities) {
+        if (!e.alive) continue;
+        if (e.kind === 'unit') { units++; if (e.cls === 'air') air++; else if (e.cls === 'inf') inf++; else veh++; }
+        else if (e.kind === 'bld') bld++; else other++;
+      }
+      const fxBy = {};
+      for (const f of G.effects || []) fxBy[f.type] = (fxBy[f.type] || 0) + 1;
+      const top = Object.entries(fxBy).sort((a, b) => b[1] - a[1]).slice(0, 6);
+      return { t: Math.round(G.t), units, inf, veh, air, bld, other, ents: G.entities.length, proj: (G.projectiles || []).length, fx: (G.effects || []).length, fxTop: Object.fromEntries(top),
+        smokes: (G.smokes || []).length, trees: G.ground && G.ground.trees ? G.ground.trees.length : null, pathQ: (G.pathQueue || []).length, paused: !!G.paused, over: !!G.over, speed: G.speed || 1,
+        groundTiles: G.ground ? { made: G.ground.made || 0, missing: G.ground.missing || 0 } : null };
+    }
+    function renderInfo() {
+      const o = {};
+      try {
+        if (typeof drawParts === 'object') o.lastParts = Object.fromEntries(Object.entries(drawParts).filter(([, v]) => v).map(([k, v]) => [k, r1(v)]));
+        if (typeof GLR === 'object' && GLR) {
+          o.gl = { on: !!GLR.on, lit: !!GLR.lit, calls: GLR.calls || 0, quads: GLR.quads || 0, liteN: GLR.liteN || 0, vf: GLR.vf || null, rs: GLR.rs || null, frs: GLR.frs || null, crashedBefore: !!GLR.crashed };
+          if (GLR.targets) { const t = GLR.targets(); o.gl.frame = t.frame; o.gl.targetsMB = MB(t.total || 0); }
+          if (GLR.resident) o.gl.resident = GLR.resident();
+        }
+        const c = document.getElementById('game');
+        if (c) o.canvas = [c.width, c.height, c.style.width];
+        if (typeof FRAME_RS !== 'undefined') o.frameRS = FRAME_RS;
+        if (typeof HD === 'object') o.hd = { on: HD.on, ground: HD.ground, FK: HD.FK };
+        if (typeof RHVeh !== 'undefined' && RHVeh.memory) { const m = RHVeh.memory(); o.rhveh = { framesMB: MB(m.frames || 0), filesMB: MB(m.files || 0), mastersMB: MB(m.masters || 0) }; }
+        if (typeof SpriteSheets !== 'undefined' && SpriteSheets.pending !== undefined) o.sheetsPending = SpriteSheets.pending;
+        // The audit's suspects (see docs/diagnostics.md): ground tile canvases, WebGL's picture textures and atlases,
+        // the sprite cache (ImageBitmaps of the baked sheets are counted by the createImageBitmap hook too).
+        if (typeof G !== 'undefined' && G && G.ground && G.ground.diag) o.ground = G.ground.diag();
+        if (typeof G !== 'undefined' && G && G.ground) o.groundResident = !!G.ground.resident;
+        if (typeof GLR === 'object' && GLR && GLR.diag) o.glCache = GLR.diag();
+        if (typeof spriteCache2 !== 'undefined') o.spriteCache = spriteCache2.size;
+      } catch (e) { o.err = String(e); }
+      return o;
+    }
+    function audioInfo() {
+      const o = { flagOff: !!flags.noaudio, ctxMade: M.acMade, srcMade: M.srcMade, srcLive: M.srcLive, osc: M.oscMade, decoded: M.decN, decodedMB: MB(M.decBytes), createdBufMB: MB(M.bufAudioBytes) };
+      try { if (typeof Sound !== 'undefined' && Sound.debug) { const d = Sound.debug; o.state = d.ctx ? d.ctx.state : null; o.rate = d.ctx ? d.ctx.sampleRate : null; o.musicClips = d.musicClips; } } catch (_) {}
+      return o;
+    }
+    // ---------------- snapshots ----------------
+    let seq = 0, prevSnapAt = now(), prevUp = { b: 0, n: 0 }, sessionDoc = null, dirtySession = true;
+    const prevM = { cvMade: 0, imgMade: 0, texMade: 0, texDel: 0, srcMade: 0 };
+    function snapshot(reason) {
+      const t = now(), span = (t - prevSnapAt) / 1000; prevSnapAt = t;
+      const pm = performance.memory;
+      const fr = F.n ? { frames: F.n, fps: r1(F.n / Math.max(0.001, F.sum / 1000)), meanMs: r1(F.sum / F.n), maxMs: Math.round(F.max), over33: F.o33, over50: F.o50, over100: F.o100, over250: F.o250, over1000: F.o1000,
+        p95: (() => { const h = F.hist.slice().sort((a, b) => a - b); return h.length ? h[Math.floor(h.length * 0.95)] : null; })(),
+        game: F.gn ? { frames: F.gn, updMs: r1(F.upd / F.gn), updMax: Math.round(F.updMax), drawMs: r1(F.drw / F.gn), drawMax: Math.round(F.drwMax), otherMs: r1(F.oth / F.gn), otherMax: Math.round(F.othMax) } : null } : null;
+      const sim = SIM.steps ? { steps: SIM.steps, ms: r1(SIM.all / SIM.steps), max: Math.round(SIM.max), grid: r1(SIM.grid / SIM.steps), units: r1(SIM.units / SIM.steps), collide: r1(SIM.sep / SIM.steps), proj: r1(SIM.proj / SIM.steps),
+        path: r1(SIM.path / SIM.steps), pathsFound: SIM.pathN, prod: r1(SIM.prod / SIM.steps), ai: r1(SIM.ai / SIM.steps), aiMax: Math.round(SIM.aiMax), effects: r1(SIM.eff / SIM.steps), other: r1(SIM.other / SIM.steps) } : null;
+      const cv = canvasEst();
+      const s = {
+        sid, seq: seq++, reason, ms: Math.round(t), wall: Date.now(), iso: new Date().toISOString(), span: r1(span), vis: document.hidden ? 'hidden' : 'visible', phase: curPhase, stress: stressStage,
+        frames: fr, stalls, workerStalls: wkMsg, sim, game: counts(), render: renderInfo(), audio: audioInfo(),
+        mem: {
+          measured: pm ? { heapMB: MB(pm.usedJSHeapSize), totalMB: MB(pm.totalJSHeapSize), limitMB: MB(pm.jsHeapSizeLimit) } : 'not exposed by this browser',
+          estimated: { canvas: cv, canvasMade: M.cvMade - prevM.cvMade, canvasMadeTotal: M.cvMade, canvasCollected: M.cvFreed, getContextNull: M.cvNull, imgMade: M.imgMade - prevM.imgMade, imgCollected: M.imgFreed,
+            bitmaps: { made: M.bmpMade, closed: M.bmpClosed, MB: MB(M.bmpBytes) },
+            gpu: { texMB: MB(M.texBytes), tex: M.texN, texMade: M.texMade - prevM.texMade, texDeleted: M.texDel - prevM.texDel, rbMB: MB(M.rbBytes), rb: M.rbN, bufMB: MB(M.bufBytes), buf: M.bufN, fb: M.fbN,
+              uploadMBps: r1((M.upBytes - prevUp.b) / 1048576 / Math.max(0.001, span)), uploads: M.upN - prevUp.n, readPixels: M.readPx, readPixelsMs: Math.round(M.readPxMs), syncWaitMs: Math.round(M.syncWaitMs), contexts: M.glCtx, lost: M.ctxLost, restored: M.ctxRestored },
+            totalMB: r1(cv.MB + cv.imgMB + MB(M.texBytes) + MB(M.rbBytes) + MB(M.bufBytes) + MB(M.bmpBytes) + MB(M.decBytes)),
+            note: 'Estimates from what the game asked for, not measured: Safari does not report memory. Canvas/image MB count objects not yet garbage-collected; GPU MB is the textures/buffers requested.' } },
+        errors: errNew, errorCount: errN, events: evNew, worker: wk ? (wkOk ? 'running' : 'started') : 'unavailable',
+      };
+      prevUp.b = M.upBytes; prevUp.n = M.upN;
+      prevM.cvMade = M.cvMade; prevM.imgMade = M.imgMade; prevM.texMade = M.texMade; prevM.texDel = M.texDel; prevM.srcMade = M.srcMade;
+      for (const k in F) F[k] = Array.isArray(F[k]) ? [] : 0;
+      for (const k in SIM) SIM[k] = 0;
+      stalls = []; wkMsg = []; errNew = []; evNew = [];
+      last = s;
+      return s;
+    }
+    let last = null;
+    D.last = () => last;
+    // ---------------- upload ----------------
+    // The diagnostics artifact's database when the page runs in it (claude.use('db')); otherwise the queue on the device.
+    let db = null, dbState = 'waiting', queue = [], sending = false, sent = 0, failed = 0;
+    try { queue = JSON.parse(localStorage.getItem('rh-diag-q') || '[]') || []; } catch (_) { queue = []; }
+    const saveQ = () => { try { let q = queue.slice(-Q_MAX); let j = JSON.stringify(q); while (j.length > 1500000 && q.length > 1) { q = q.slice(1); j = JSON.stringify(q); } localStorage.setItem('rh-diag-q', j); } catch (_) {} };
+    try {
+      if (window.claude && typeof window.claude.use === 'function') {
+        window.claude.use('db').then((d) => { db = d; dbState = d ? 'connected' : 'unavailable (signed out or not granted)'; event('db', dbState); pump(); }).catch((e) => { dbState = 'error: ' + e; });
+      } else dbState = 'no endpoint here (not the diagnostics artifact): kept on the device, use Export';
+    } catch (e) { dbState = 'error: ' + e; }
+    function put(path, data) { return db.doc(path).set(JSON.parse(JSON.stringify(data))); }
+    async function pump() {
+      if (!db || sending) return;
+      sending = true;
+      try {
+        if (dirtySession && sessionDoc) { dirtySession = false; sessionDoc.updated = new Date().toISOString(); sessionDoc.snaps = seq; await put('sessions/' + sid, sessionDoc); }
+        while (queue.length) {
+          const s = queue[0];
+          try { await put(s.kind === 'pm' ? 'postmortems/' + s.data.sid : 'snaps/' + s.sid + '-' + String(s.seq).padStart(5, '0'), s.kind === 'pm' ? s.data : s); sent++; queue.shift(); }
+          catch (e) { failed++; event('upload-failed', String(e).slice(0, 120)); if (String(e).includes('arge') || failed % 5 === 0) queue.shift(); break; }
+        }
+      } catch (e) { err('diag-upload', e); }
+      sending = false;
+      saveQ();
+    }
+    function flush(urgent) {
+      try {
+        const s = snapshot(urgent ? 'urgent' : 'timer');
+        queue.push(s); if (queue.length > Q_MAX) queue.splice(0, queue.length - Q_MAX);
+        saveQ(); pump();
+      } catch (e) { err('diag-snap', e); }
+    }
+    D.flush = () => flush(true);
+    setInterval(() => { if (!document.hidden) flush(false); }, SNAP_MS);
+    // Alive mark, every second: what the next launch reads if this page dies.
+    const alive = (bye) => { try { localStorage.setItem('rh-diag-alive', JSON.stringify({ sid, at: Date.now(), hidden: document.hidden, bye: !!bye, gt: gt(), phase: curPhase, stress: stressStage, lastFrameAgoMs: Math.round(now() - lastFrameAt), lastFrame: lastFrameInfo, battle, est: last ? last.mem.estimated.totalMB : null, units: last && last.game ? last.game.units : null })); } catch (_) {} };
+    setInterval(() => alive(false), 1000);
+    // ---------------- lifecycle events ----------------
+    document.addEventListener('visibilitychange', () => { event(document.hidden ? 'hidden' : 'visible'); if (wk) wk.postMessage({ hidden: document.hidden }); alive(false); if (document.hidden) flush(true); });
+    addEventListener('pagehide', (e) => { event('pagehide', e.persisted ? 'bfcache' : 'unload'); alive(true); if (wk) wk.postMessage({ bye: 1, hidden: true }); flush(true); });
+    addEventListener('pageshow', (e) => event('pageshow', e.persisted ? 'from bfcache' : 'load'));
+    addEventListener('focus', () => event('focus'));
+    addEventListener('blur', () => event('blur'));
+    addEventListener('resize', () => event('resize', innerWidth + 'x' + innerHeight + ' dpr ' + devicePixelRatio));
+    addEventListener('orientationchange', () => event('orientation'));
+    document.addEventListener('freeze', () => event('freeze (page lifecycle)'));
+    document.addEventListener('resume', () => event('resume (page lifecycle)'));
+    addEventListener('online', () => event('online')); addEventListener('offline', () => event('offline'));
+    // ---------------- the session ----------------
+    const settings = {};
+    try { for (const k of ['rh-full60', 'rh-perf', 'rh-hd', 'rh-hd-ground', 'ps-sfx', 'ps-music']) settings[k] = localStorage.getItem(k); } catch (_) {}
+    setTimeout(() => {
+      sessionDoc = { sid, started: new Date(T0).toISOString(), build: { version: typeof VERSION === 'string' ? VERSION : null, commit: BUILD.commit || null, branch: BUILD.branch || null, built: BUILD.built || null, diagBuild: !!BUILD.diag },
+        flags: Object.keys(flags), urlSwitches: location.search, urlApplied, device: device(), settings, db: dbState };
+      dirtySession = true;
+      readPrev().then((p) => {
+        postmortem = p;
+        if (p && p.sid && p.sid !== sid) { sessionDoc.previous = { sid: p.sid, verdict: p.verdict }; event('previous-session', p.verdict); queue.unshift({ kind: 'pm', data: { ...p, readBy: sid, readAt: new Date().toISOString() } }); }
+        try { localStorage.removeItem('rh-diag-alive'); } catch (_) {}
+        alive(false); flush(false);
+      });
+    }, 0);
+    // Report.crumb (the game's black box) feeds the event list; Report.oops the errors (patched once report.js is in).
+    const patchReport = () => {
+      if (typeof Report === 'undefined' || Report.__diag) return typeof Report !== 'undefined';
+      try {
+        const c = Report.crumb, o = Report.oops;
+        Report.crumb = function (w) { event('crumb', String(w)); return c.apply(this, arguments); };
+        Report.oops = function (where, e) { err('game:' + where, e); return o.apply(this, arguments); };
+        Report.__diag = true;
+      } catch (e) { err('diag-patch', e); }
+      return true;
+    };
+    const pr = setInterval(() => { if (patchReport()) clearInterval(pr); }, 50);
+    // ---------------- the panel ----------------
+    D.status = () => ({ sid, db: dbState, queue: queue.length, sent, failed, worker: wk ? 'on' : 'off', flags: Object.keys(flags) });
+    D.export = () => JSON.stringify({ session: sessionDoc, postmortem, snaps: queue.filter((s) => !s.kind) }, null, 1);
+    D.setFlags = (f, keepOn = true) => { try { localStorage.setItem('rh-diag', JSON.stringify({ on: keepOn, flags: f })); } catch (_) {} };
+    D.savedFlags = () => (saved && saved.flags) || {};
+    setTimeout(() => { try { panel(D); } catch (e) { err('diag-panel', e); } }, 500);
+    return D;
+  }
+
+  function panel(D) {
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.textContent = 'DIAG';
+    btn.style.cssText = 'position:fixed;right:4px;top:calc(env(safe-area-inset-top, 0px) + 4px);z-index:10000;font:bold 11px monospace;padding:6px 8px;color:#fff;background:rgba(160,20,20,0.85);border:1px solid #fbb;border-radius:4px';
+    const hud = document.createElement('div');
+    hud.style.cssText = 'position:fixed;left:4px;bottom:calc(env(safe-area-inset-bottom, 0px) + 4px);z-index:9999;pointer-events:none;font:10px/1.3 monospace;color:#dfe;background:rgba(0,0,0,0.6);padding:2px 5px;white-space:pre;border-radius:3px';
+    let hudOn = true;
+    try { hudOn = localStorage.getItem('rh-diag-hud') !== '0'; } catch (_) {}
+    const box = document.createElement('div');
+    box.hidden = true;
+    box.style.cssText = 'position:fixed;inset:calc(env(safe-area-inset-top, 0px) + 36px) 6px auto 6px;max-height:80vh;overflow:auto;z-index:10001;font:12px/1.4 -apple-system,system-ui,sans-serif;color:#eee;background:rgba(20,22,26,0.96);border:1px solid #c55;border-radius:6px;padding:10px';
+    document.body.append(btn, hud, box);
+    const fl = Object.assign({}, D.flags);
+    const say = (m) => { const p = document.createElement('p'); p.style.color = '#ff9'; p.textContent = m; box.append(p); };
+    const draw = () => {
+      const st = D.status(), gr = { draw: 'Drawing', res: 'Resolution', tex: 'Assets and terrain versions', sim: 'Simulation (test only)', sound: 'Sound' };
+      let h = `<b>Red Horizon diagnostics</b><br><small>Session <code>${st.sid}</code><br>Upload: ${st.db}<br>Sent ${st.sent}, waiting ${st.queue}, failed ${st.failed}. Worker heartbeat: ${st.worker}.</small>`;
+      h += '<p style="margin:8px 0 4px"><b>Isolation flags</b> <small>(applied after reload; one at a time is best)</small></p>';
+      for (const g of Object.keys(gr)) {
+        h += `<div style="margin:6px 0 2px;color:#f99">${gr[g]}</div>`;
+        for (const [k, [label, what, kind]] of Object.entries(D.info)) if (kind === g) h += `<label style="display:block;margin:3px 0"><input type="checkbox" data-f="${k}" ${fl[k] ? 'checked' : ''}> ${label} <small style="color:#aaa">${what}</small></label>`;
+      }
+      h += '<p><button data-a="apply">Apply flags and reload</button> <button data-a="clear">Clear flags</button></p>';
+      h += '<p><b>Stress test</b><br><small>AI against AI on Copper Bluffs (if this device has it, else the map named), units added every 45 s: 10, 20, 40, 60, 80, 100 a side. Leave it running about 5 minutes.</small><br><button data-a="stress">Start stress test</button></p>';
+      h += '<p><button data-a="flush">Upload now</button> <button data-a="hud">HUD on/off</button> <button data-a="export">Export (copy)</button> <button data-a="close">Close</button></p>';
+      h += '<p><button data-a="off">Turn diagnostics off on this device</button></p>';
+      box.innerHTML = h;
+      for (const b of box.querySelectorAll('button')) b.style.cssText = 'font:13px sans-serif;padding:6px 10px;margin:2px;color:#fff;background:#345;border:1px solid #8ab;border-radius:4px';
+    };
+    btn.addEventListener('click', (e) => { e.stopPropagation(); box.hidden = !box.hidden; if (!box.hidden) draw(); });
+    box.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const cb = e.target.closest('[data-f]');
+      if (cb) { fl[cb.dataset.f] = cb.checked; if (cb.checked && cb.dataset.f === 'fps30') fl.fps60 = false; if (cb.checked && cb.dataset.f === 'fps60') fl.fps30 = false; return; }
+      const a = e.target.closest('[data-a]'); if (!a) return;
+      const k = a.dataset.a;
+      if (k === 'apply' || k === 'clear') { const f = k === 'clear' ? {} : Object.fromEntries(Object.entries(fl).filter(([, v]) => v)); D.setFlags(f); D.event('flags-set', Object.keys(f).join(',')); D.flush(); setTimeout(() => { location.hash = ''; location.reload(); }, 600); }
+      else if (k === 'stress') { box.hidden = true; DiagStress.start(); }
+      else if (k === 'flush') { D.flush(); setTimeout(draw, 1500); }
+      else if (k === 'hud') { hudOn = !hudOn; try { localStorage.setItem('rh-diag-hud', hudOn ? '1' : '0'); } catch (_) {} }
+      else if (k === 'export') { const t = D.export(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => say('Copied ' + Math.round(t.length / 1024) + ' KB')).catch(() => { const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'width:100%;height:200px'; box.append(ta); ta.select(); }); }
+      else if (k === 'close') box.hidden = true;
+      else if (k === 'off') { try { localStorage.setItem('rh-diag', JSON.stringify({ on: false })); } catch (_) {} say('Diagnostics off after reload (the diagnostics build keeps it on).'); }
+    });
+    for (const ev of ['pointerdown', 'touchstart', 'mousedown']) { box.addEventListener(ev, (e) => e.stopPropagation()); btn.addEventListener(ev, (e) => e.stopPropagation()); }
+    // The HUD: twice a second, from the last snapshot and the live counters.
+    let n = 0, sum = 0, worst = 0, t0 = performance.now(), lt = 0;
+    const tick = (t) => {
+      requestAnimationFrame(tick);
+      if (lt) { const g = t - lt; n++; sum += g; worst = Math.max(worst, g); }
+      lt = t;
+      if (t - t0 < 500) return;
+      hud.hidden = !hudOn;
+      if (hudOn && n) {
+        const s = D.last(), m = D.mem, st = D.status();
+        const lines = [`${Math.round(n * 1000 / (t - t0))} fps  ${(sum / n).toFixed(1)} ms  worst ${Math.round(worst)}`];
+        if (s && s.game) lines.push(`units ${s.game.units} proj ${s.game.proj} fx ${s.game.fx} pathQ ${s.game.pathQ}`);
+        lines.push(`est GPU tex ${(m.texBytes / 1048576).toFixed(0)} MB rb ${(m.rbBytes / 1048576).toFixed(0)} MB  canvas ${s ? s.mem.estimated.canvas.MB : '?'} MB`);
+        if (DiagStress.note && DiagStress.running) lines.push(DiagStress.note);
+        lines.push(`up ${st.sent} q ${st.queue}${st.flags.length ? '  flags ' + st.flags.join(',') : ''}`);
+        hud.textContent = lines.join('\n');
+      }
+      t0 = t; n = sum = worst = 0;
+    };
+    requestAnimationFrame(tick);
+  }
+})();
+
+// The stress test (Phase 2): a repeatable AI-against-AI battle with more and more units fighting in the middle.
+// Copper Bluffs is looked for among this device's maps (a map made in the editor is kept on the device only); without it
+// the test says so and uses A Bridge Too Far. Seed fixed (STRESS_SEED) so every run is the same battle.
+const DiagStress = (() => {
+  const STRESS_SEED = 424242, STAGE_S = 45, ADD = [10, 20, 40, 60, 80, 100];
+  const MIX = { allies: ['mtank', 'rifle', 'rocket', 'ltank', 'arty'], soviets: ['htank', 'rifle', 'grenadier', 'v2rl', 'htank'] };
+  let run = null;
+  function findMap() {
+    if (typeof MAPS === 'undefined') return null;
+    for (const id in MAPS) if (MAPS[id] && /copper\s*bluffs?/i.test(MAPS[id].name || id)) return id;
+    return null;
+  }
+  function spawnWave(n) {
+    const sides = G.teams.filter((t) => !t.out);
+    for (const t of sides) {
+      const foe = G.teams.find((o) => o.id !== t.id && (o.id % 2) !== (t.id % 2)) || G.teams.find((o) => o.id !== t.id);
+      if (!foe) continue;
+      const sx = (t.start.cx + 0.5) * CELL, sy = (t.start.cy + 0.5) * CELL, fx = (foe.start.cx + 0.5) * CELL, fy = (foe.start.cy + 0.5) * CELL;
+      // gather point: a third of the way towards the enemy, so the fight meets in the middle
+      const gx = sx + (fx - sx) * 0.3, gy = sy + (fy - sy) * 0.3, made = [];
+      const mix = MIX[t.faction] || MIX.allies;
+      for (let i = 0; i < n; i++) {
+        const type = mix[i % mix.length];
+        if (!UNIT_DEFS[type]) continue;
+        const a = (i / n) * Math.PI * 2, r = CELL * (2 + (i % 5));
+        let c = cellOfPos(gx + Math.cos(a) * r, gy + Math.sin(a) * r);
+        if (typeof nearestFreeCell === 'function' && !freeCell(c)) c = nearestFreeCell(c, 12);
+        if (c < 0 || c === undefined || c === null) continue;
+        made.push(addUnit(type, t, (cellX(c) + 0.5) * CELL, (cellY(c) + 0.5) * CELL));
+      }
+      const us = made.filter(Boolean);
+      if (us.length && typeof commandAttackMove === 'function') commandAttackMove(us, fx, fy);
+    }
+  }
+  function tick() {
+    if (!run || typeof G === 'undefined' || !G || G !== run.g) { if (run) DIAG.stage('stress ended (battle changed)'); run = null; return; }
+    const k = Math.floor(G.t / STAGE_S);
+    if (k > run.k && run.k < ADD.length - 1) {
+      run.k = Math.min(k, ADD.length - 1);
+      spawnWave(ADD[run.k]);
+      DIAG.stage({ stage: run.k + 1, added: ADD[run.k], gt: Math.round(G.t) });
+      DIAG.flush();
+    }
+    setTimeout(tick, 1000);
+  }
+  function start() {
+    try {
+      const id = findMap();
+      DiagStress.note = id ? 'Stress test on ' + MAPS[id].name : 'Copper Bluffs not on this device: stress test on A Bridge Too Far';
+      if (!id) DIAG.event('stress-note', 'Copper Bluffs is not among this device\'s maps (maps made in the editor stay on the device where they were made: export it there and import it here in the Map editor). Using A Bridge Too Far for now.');
+      const ps = window.__ps;
+      ps.diagStart(id || 'bridge', STRESS_SEED);
+      run = { g: G, k: -1, map: id || 'bridge' };
+      DIAG.battle('stress');
+      DIAG.stage({ stage: 0, map: id || 'bridge', found: !!id, seed: STRESS_SEED });
+      run.k = 0; spawnWave(ADD[0]); DIAG.stage({ stage: 1, added: ADD[0], gt: 0 });
+      setTimeout(tick, 1000);
+    } catch (e) { DIAG.err && DIAG.err('stress', e); }
+  }
+  return { start, get running() { return !!run; } };
+})();

@@ -4190,3 +4190,10 @@ gameplay, data.js, renderer, packer or approved-tank change; no production sheet
   - **Graphical roadmap (owner, 2026-11-30; not now):** recognisable destroyed-vehicle wrecks, native HD fire and explosions,
     better smoke and debris, more natural craters and ground damage, night light on vehicle optics, better environmental
     lighting and contrast (`docs/vehicle-art-template.md`, Limitations).
+
+## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
+
+`src/diag.js`: telemetry, a worker heartbeat, isolation flags and a stress test, on only in the owner's
+private `--diag` build, or with `?debug=1` on localhost or a file (players' builds ignore it). Off, every `DIAG.flags.x` is false and nothing in the game
+changes. The private diagnostics artifact, how to test on a phone, how to read the data, the evidence from Supabase and the
+ranked candidates: `docs/diagnostics.md`.
