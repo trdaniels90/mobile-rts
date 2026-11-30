@@ -4103,3 +4103,35 @@ gameplay, data.js, renderer or Medium Tank change.
   PC 1x normal 79%, PC 2x max 120%, midnight max 43%; pairs; `directions.png` from the sheets). Check:
   `VTYPE=htank node tools/blender/preview/fidelity.js <run> regress && python3 tools/blender/preview/fidelity_check.py . <run> --type htank --check`.
   Wreck improvements, night lighting refinements and performance work deferred to their milestones.
+
+## Allied Light Tank, HD pre-rendered: stage 1 (2026-11-30, RA2 build only: awaiting the owner's visual approval)
+
+The third vehicle to the locked standard (`docs/vehicle-art-template.md`), workflow steps 1-5 only. Not in the game: no
+gameplay, data.js, renderer, packer or approved-tank change; no production sheets.
+- **Concept:** the owner's Bradley/Scorpion hybrid sheet, `voxels/ltank/approved_concept.jpg` (supersedes every earlier
+  Light Tank idea; the owner rejected earlier ones as "smaller Medium Tanks").
+- **Model:** `tools/blender/ltank_hd.py` (`ltank.py` is the older voxel model, kept). Own geometry, nothing from mtank.py
+  but the standard's shared module: a boxy hull with near-vertical bolted applique sides, a long 27-degree glacis over a
+  forward engine (raised engine deck and grilles front right, driver's hatch front left, louvres on the right side, drive
+  sprockets at the front), spare track links and caged headlights on the nose, tow hooks, a rear troop ramp with tail lights,
+  rear-roof stowage boxes and cargo hatch; fully exposed running gear (five road wheels, two return rollers, the track's top
+  run); a royal-blue emblem plate amidships with the winged star, blue rear and front corners; olive kit bags (new
+  material, index 13). A small angular turret set well back (pivot 9 design units behind the middle): wedge front, flat
+  roof with a tall main-sight box (two blue lenses), the commander's sight (one lens), a side sensor pod on the left wall,
+  smoke dischargers, a rear basket with an olive roll, antenna rear right. Blue optics are their own emissive material
+  (index 14), not team colour. A thin autocannon (radius 1.2 design units against the Medium Tank's 2.75) with a modest
+  two-port muzzle brake, its own part on its own pivot (recoil as the standard).
+- **Size (drawn as modelled, data.js unchanged):** 77 x 52 design units = 19.3 x 13 game px, 79% of the Medium Tank's
+  modelled length (98.5) and 85% of its width; deck 24 (26.5), turret roof 32.4 (38.3). Gun tip about 12.5 game px ahead
+  of the centre.
+- **Renders:** `ltank_hd.py <out> preview [--hi]` (8 directions), `concept` (the four approval views), and a new `elev`
+  mode: true front, side, rear and top elevations for inspection (the camera and its whole light rig turned together;
+  not game views).
+- **Approval sheets (new tool `tools/blender/preview/stage1_sheet.py`):** `model` (Preview A), `compare` (Preview C:
+  beside the approved Medium and Heavy Tanks from their own packed sheets, enlarged, true scale, PC and iPhone gameplay
+  size, plus `scene_pair.js` battle shots with `--as ltank`) and `silhouette` (Preview D: solid silhouettes against the
+  Medium Tank at identical hull length, overlaid, and at true size). Preview B is `eight_sheet.py` (new `--name`).
+  Sheets and renders: `tools/blender/reference/ltank/stage1/`.
+- **Open for the owner:** team colour reads less strongly than on the Medium Tank at gameplay size (blue only on the hull
+  panels and the turret pod's strip, as the concept); more blue on the turret is an easy change if wanted. Production
+  later needs the blue lenses counted as lamps in the lighting maps (production takes one glow material today).

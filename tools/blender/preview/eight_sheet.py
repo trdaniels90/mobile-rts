@@ -1,5 +1,5 @@
 """Workflow step 7 of the vehicle standard (docs/vehicle-art-template.md): the eight-direction sheet for approval.
-    python3 tools/blender/preview/eight_sheet.py <repo> <out.png> --hi <dir> --game <dir> [--ref mtank] [--extra <png>:<title> ...]
+    python3 tools/blender/preview/eight_sheet.py <repo> <out.png> --hi <dir> --game <dir> [--ref mtank] [--name "Heavy Tank"] [--extra <png>:<title> ...]
 --hi: the vehicle script's `preview --hi` output (8 directions, R 12); --game: `preview` at R 4 (the masters' scale).
 Rows: the eight directions close up (one scale for all); then each direction beside the approved Medium Tank (its sheets) on
 Red Horizon terrain at iPhone (3 screen px a game px) and PC (2) gameplay size, actual pixels; then any --extra pictures."""
@@ -54,7 +54,7 @@ pairs = [pair(k) for k in range(8)]
 for spx, name in ((3, 'iPhone, normal zoom: 3 screen px a game px'), (2, 'PC 1x, zoom 2: 2 screen px a game px')):
     ims = [s.resize((round(s.width * spx / R), round(s.height * spx / R)), Image.LANCZOS) for s, R in pairs]
     rows.append(row([panel(x, x.width, x.height, '%d' % (k + 1), scale=1) for k, x in enumerate(ims)]))
-    lab = Image.new('RGB', (W, 16), BG); ImageDraw.Draw(lab).text((5, 2), 'Gameplay size, actual pixels, ' + name + ' - each pair: Medium Tank (approved), Heavy Tank', fill=FG)
+    lab = Image.new('RGB', (W, 16), BG); ImageDraw.Draw(lab).text((5, 2), 'Gameplay size, actual pixels, ' + name + ' - each pair: Medium Tank (approved), ' + opt('--name', 'Heavy Tank'), fill=FG)
     rows.insert(len(rows) - 1, lab)
 # 3. Extras (checks).
 for f, t in extras:
