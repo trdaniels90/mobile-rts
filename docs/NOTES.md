@@ -3621,8 +3621,8 @@ Owner's pick, 2026-11-30, passed on by the contributor: "I think the raider pers
   (15) s to get in. A seen enemy with a weapon within `ISLE_THREAT` (9) cells of the ship or the spot (`isleThreat`) stops the boarding,
   and anyone aboard is unloaded (`unloadAi = 'guard'`) to fight; it carries on once the beach is clear. No Outpost aboard after
   4 x `ISLE_BOARD_WAIT` at the beach: the run fails (the usual `ISLE_RETRY` wait). Test: `isle-outpost.js <repo> 30 hard 7 ambush`
-  (three Heavy Tanks at the beach as they climb in: all out again in 4 s, no sailing with them there; that run's Outpost was lost
-  to them and the next run set it up).
+  (three Heavy Tanks at the beach as they climb in: all out again in 4 s, no sailing with them there; that run was called off
+  in the fight and the next one set the Outpost up).
 - **Test:** `tools/sim/isle-outpost.js` (a raider against a turtle on Twin Isles). 5 of 5 seeds (Normal 2, 4, 11; Hard 3, 9) set up
   the Outpost and a refinery on the enemy island, 10 to 15 minutes in. The turtle never tries. A turtle that finds the Outpost
   can still destroy it.
