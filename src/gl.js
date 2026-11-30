@@ -139,10 +139,16 @@ vec3 detail(vec3 c, vec2 w) {
   if (uGrassK > 0.0 && wet > 0.01) {
     vec2 q = w / 90.0 + vec2(uTimeG * 0.006, uTimeG * 0.0025);
     vec3 t = mix(texture(uWaterT, q).rgb, texture(uWaterT, mat2(0.8, -0.6, 0.6, 0.8) * w / 133.0 - vec2(uTimeG * 0.004, 0.0)).rgb, 0.35);
+    if (uV6 > 1.5) {   // (V6 Phase 2: the repeat and drift damped toward the texture's own mean (its smallest mip), with a third, still, turned layer at another scale, so no repeat lines up)
+      vec3 tm = textureLod(uWaterT, w / 90.0, 9.0).rgb, t3 = texture(uWaterT, mat2(0.6, 0.8, -0.8, 0.6) * w / 211.0 + 0.17).rgb;
+      t = tm + (t - tm) * 0.45 + (t3 - tm) * 0.2;
+    }
     r = mix(r, t * 1.25 * clamp(lum / 0.3, 0.8, 1.25), wet * uGrassK * smoothstep(0.08, 0.3, c.b - c.r));
     if (uV6 > 0.5) {   // (V6: the target's muted slate blue: less saturated, a touch warmer; measured (38,60,96) -> about (53,65,94))
       vec3 sl = mix(r, vec3(dot(r, vec3(0.3, 0.59, 0.11))), 0.32) * vec3(1.27, 1.16, 1.18);
-      sl *= 1.0 + (vno(w / 23.0 + vec2(uTimeG * 0.05, uTimeG * 0.02)) - 0.5) * 0.06;   // (slow, faint ripples of light)
+      if (uV6 > 1.5) {   // (Phase 2: softer, broader ripples; the texture itself damped where it is sampled, above)
+        sl *= 1.0 + (vno(w / 41.0 + vec2(uTimeG * 0.03, uTimeG * 0.012)) - 0.5) * 0.05 + (vno(w / 13.0 - vec2(uTimeG * 0.02, 0.0)) - 0.5) * 0.02;
+      } else sl *= 1.0 + (vno(w / 23.0 + vec2(uTimeG * 0.05, uTimeG * 0.02)) - 0.5) * 0.06;   // (slow, faint ripples of light)
       r = mix(r, sl, wet);
     }   // (the owner's second water tile, 2026-11-29, is already the deep navy of their map picture: lifted only a little; the first was darker, 2.1)
   }
@@ -477,7 +483,19 @@ void main() {
     gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, DET.gt);
     const themed = typeof G !== 'undefined' && G && typeof mapTheme === 'function' && (mapTheme(G.mapId) === 'snow' || mapTheme(G.mapId) === 'marsh');
     gl.uniform1f(loc.uGrassK, DET.gUp && DET.grass && !themed ? 1 : 0);
-    gl.uniform1f(loc.uV6, typeof G !== 'undefined' && G && typeof tpackV6For === 'function' && tpackV6For(G.mapId) ? 1 : 0);   // (V6: slate water)
+    gl.uniform1f(loc.uV6, typeof G !== 'undefined' && G && typeof tpackV6For === 'function' && tpackV6For(G.mapId) ? (tpackV6P2(G.mapId) ? 2 : 1) : 0);   // (V6: slate water; 2: Phase 2)
+    {   // (V6 Phase 2: the supplied water tile, on a map with the V6 package, in the water texture's own slot (15); the usual one back elsewhere)
+      const want = typeof G !== 'undefined' && G && typeof tpackV6ArtFor === 'function' && tpackV6ArtFor(G.mapId) && tpackV6ArtReady() && TPACK_V6.water, we = DET.more && DET.more[3];
+      if (we && !!want !== !!DET.w6) {
+        gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, we.t);
+        try {
+          if (want) { const W6 = TPACK_V6.water; gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, W6.w, W6.h, 0, gl.RGB, gl.UNSIGNED_BYTE, tpackDec(W6.b64)); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); }
+          else if (we.img) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, we.img);
+          gl.generateMipmap(gl.TEXTURE_2D);
+        } catch (_) {}
+        DET.w6 = !!want;
+      }
+    }
     gl.activeTexture(gl.TEXTURE7);
     gl.uniform1f(loc.uDetK, DET.up ? DET.k : 0); gl.uniform1f(loc.uDetSnow, typeof snowy === 'function' && snowy() ? 1 : 0);
   }

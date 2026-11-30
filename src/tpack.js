@@ -161,3 +161,39 @@ function tpackBoulder(v, sc, flip) {
 // and dirt aprons where the tracks meet the bridges.
 const V6_OFF = typeof location !== 'undefined' && /[?&]v6=0\b/.test(location.search);
 const tpackV6For = (id) => !!(MAPS[validMap(id)] && MAPS[validMap(id)].shoreV6) && !V6_OFF;
+
+// V6 Phase 2 (2026-11-30: irregular ochre embankments, a wet glossy edge, quieter water, stone abutments; ?v6p2=0 for Phase 1)
+const V6P2_OFF = typeof location !== 'undefined' && /[?&]v6p2=0\b/.test(location.search);
+const tpackV6P2 = (id) => tpackV6For(id) && !V6P2_OFF;
+// The V6 asset package (when supplied: tools/tpack/v6_art.py writes tpack/v6_art.js, TPACK_V6 = { shore, water: { w, h, b64 },
+// boulders: [[x, w, h, ox, oy], ...] in pics/boulders-v6.webp, abut: [[x, w, h, ox, oy], ...] in pics/abut-v6.webp }) is
+// loaded only for a map with `v6Art: true` (like the V5 artwork: cliffsReady waits; ?v6art=0 leaves it out). Until then the
+// current artwork is used.
+const V6ART_OFF = typeof location !== 'undefined' && /[?&]v6art=0\b/.test(location.search);
+const tpackV6ArtFor = (id) => tpackV6P2(id) && !!MAPS[validMap(id)].v6Art && !V6ART_OFF;
+const tpackV6ArtReady = () => typeof TPACK_V6 !== 'undefined';
+let tpackV6P = null, SHORE6 = null, v6Pics = { boulders: null, abut: null };
+function tpackV6Load() {
+  if (tpackV6ArtReady()) return Promise.resolve();
+  if (!tpackV6P) tpackV6P = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'tpack/v6_art.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); })
+    .then(() => { if (typeof PIC_ON !== 'undefined' && PIC_ON) for (const k of ['boulders', 'abut']) if (TPACK_V6[k]) fetch('pics/' + k + '-v6.webp').then((r) => r.blob()).then((b) => createImageBitmap(b)).then((im) => { v6Pics[k] = im; }).catch(() => {}); })
+    .catch(() => {});
+  return tpackV6P;
+}
+const tpackShore6 = () => (!tpackV6ArtReady() || !TPACK_V6.shore ? null : SHORE6 || (SHORE6 = { w: TPACK_V6.shore.w, h: TPACK_V6.shore.h, d: tpackDec(TPACK_V6.shore.b64) }));
+// A V6 sprite (a shore boulder or an abutment) as tpackBoulder makes the V5 boulders; null until its picture is in
+const v6Cache = new Map();
+function tpackV6Sprite(kind, v, sc, flip) {
+  const im = v6Pics[kind], list = tpackV6ArtReady() && TPACK_V6[kind];
+  if (!im || !list) return null;
+  const key = kind + v + ':' + sc + ':' + !!flip;
+  let s = v6Cache.get(key);
+  if (s) return s;
+  const [x, w, h, ox, oy] = list[v % list.length], K = 4, c = mkCanvas(Math.max(1, Math.round(w * sc)), Math.max(1, Math.round(h * sc))), g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  if (flip) { g.translate(c.width, 0); g.scale(-1, 1); }
+  g.drawImage(im, x, 0, w, h, 0, 0, c.width, c.height); c._k = K;
+  s = { img: c, ox: flip ? -(w / K * sc) - ox * sc : ox * sc, oy: oy * sc };
+  v6Cache.set(key, s);
+  return s;
+}

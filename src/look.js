@@ -515,7 +515,8 @@ function cliffBakeStart(L) {
 }
 // For ui.js's deploying card: the crags are in (or will be made in play).
 function cliffsReady() {
-  if (G && typeof tpackV5P2 === 'function' && tpackV5P2(G.mapId) && !tpackV5Ready()) { tpackV5Load(); return false; }   // (V5's artwork still coming)
+  if (G && typeof tpackV5P2 === 'function' && tpackV5P2(G.mapId) && !tpackV5Ready()) { tpackV5Load(); return false; }
+  if (G && typeof tpackV6ArtFor === 'function' && tpackV6ArtFor(G.mapId) && !tpackV6ArtReady()) { tpackV6Load(); return false; }   // (V6's asset package still coming)   // (V5's artwork still coming)
   if (!LOOK.cliffs || !G || !G.cliff) return true;
   const L = cliffLookFor(); cliffBakeStart(L);
   return L.bake === null || (L.bake !== undefined && (L.bake.ready || L.bake.failed));

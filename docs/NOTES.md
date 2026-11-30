@@ -4487,3 +4487,43 @@ cliff code. Copper Bluffs' crags were rebaked only because the ground key change
   about the deck's width, ragged and narrowing into the track, and no bank stones on it.
 - **Unchanged:** collision, water boundaries, pathfinding, map layout and camera. map-check is OK (0 open cells and 0 ore
   cells under drawn rock). Village's ground rebaked byte for byte the same.
+
+## V6 Phase 2: shoreline and water refinement (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+V6 Phase 1 is approved as the baseline. No cliff code changed. The crags were rebaked for the key alone, byte for byte the
+same in normal and HD.
+- **Switch:** `?v6p2=0` shows Phase 1 (src/tpack.js `tpackV6P2`); `?v6=0` shows before V6.
+- **Shore** (art.js groundPixels, extra.v6p2; existing art):
+  - an irregular warm orange-ochre embankment out to about 1.6 cells;
+  - big rounded stones (`roundStone`, 13 px grid, radius 3.5-7.5) in clusters, a few flat slabs (stretched, ochre),
+    medium stones, gravel (the V5 scree tile, warmed) and bare warm soil between;
+  - stones lit from the upper left (`ochre`: mostly orange-ochre, now and then grey-brown);
+  - grass pushing in in irregular tongues (noise), less toward the water; damp toward the water;
+  - a dark, wet edge just at the water (wv to 0.575): wet ochre stones half under water, dark soil, a glint now and then,
+    a film of water over the outer part.
+- **Bank boulders:** the V5 boulders in clusters (a slow noise: 60% of bank cells inside one, 6% outside), sizes mixed
+  wider (0.16-0.69), spacing looser; their own draw (r6), so the cliffs' rubble is unmoved.
+- **Water** (gl.js uV6 = 2):
+  - the texture's repeat and drift damped to 45% about its own mean (its smallest mip), with a third, still, turned
+    layer at 211 px at 20%, so no repeat lines up;
+  - softer, broader ripples (5% at 41 px, 2% at 13 px, slow);
+  - the colour as Phase 1: measured HD (53, 67, 97), sat 0.46.
+- **Abutments** (`abutAt`): pale dressed stone blocks at each bridge end, broad at the deck (about 0.85 of its width
+  along, 0.7 across), narrowing and breaking up into the worn track, the outer blocks fading. The bridge model is unchanged.
+- **Ready for the V6 package** (not supplied yet; until then the above is used):
+  - `tools/tpack/v6_art.py <folder> <repo>` builds `tpack/v6_art.js` (`TPACK_V6`: shore 256 x 256 and water 512 x 512 as
+    RGB base64, boulder and abutment tables) and `pics/boulders-v6.webp` and `pics/abut-v6.webp` (cut to the largest
+    piece, foot anchors, a soft shadow added).
+  - Loaded only for a map with `v6Art: true` (src/tpack.js `tpackV6Load`; cliffsReady waits; `?v6art=0` leaves it out).
+  - Used:
+    - the shore tile for the embankment (160 world px a repeat);
+    - the water tile uploaded into the water slot (15) on that map only, the usual one put back elsewhere (no new slot);
+    - the boulders for the bank stones (rockpic `b6`);
+    - the abutments at each bridge end (`ab6`).
+  - With baked ground, only the standing stones are remade once it arrives. The bake tools and map-check add the script
+    when it exists.
+  - Tested end to end with a stand-in package built from existing art (then removed): loaded, used, no errors.
+  - To finish: set `v6Art: true` on Copper Bluffs (src/maps.js, tools/map-entry-bluffs.py), add the files to sw.js ART,
+    rebake, compare.
+- **Checks:** map-check OK (0 open cells and 0 ore cells under drawn rock). Village's ground rebaked byte for byte the
+  same.

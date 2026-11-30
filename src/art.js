@@ -286,6 +286,25 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
   const V5 = !!(extra && extra.v5);   // (V5 cliffs: scree under the rims and at their feet)
   const SCR = extra && extra.scree && extra.scree.d ? extra.scree : null;   // (V5 Phase 2: the scree tile)
   const V6 = !!(extra && extra.v6), BR6 = (extra && extra.bridges) || [];   // (V6: shorelines and water; the bridges' ends for their aprons)
+  const V6P2 = !!(extra && extra.v6p2), SH6 = extra && extra.shore6 && extra.shore6.d ? extra.shore6 : null;   // (V6 Phase 2; the V6 embankment tile when supplied)
+  // V6 Phase 2: a rounded stone at (x, y) on a jittered grid of S px, radius rmin-rmax, kept where hash < keep: [dx, dy, tone] or null
+  const roundStone = (x, y, S, keep, rmin, rmax, k0) => {
+    const gi = Math.floor(x / S), gj = Math.floor(y / S);
+    for (let j = gj - 1; j <= gj + 1; j++) for (let i = gi - 1; i <= gi + 1; i++) {
+      if (hsh6(i, j, k0) > keep) continue;
+      const rad = rmin + hsh6(i, j, k0 + 1) * (rmax - rmin), cx = (i + 0.2 + 0.6 * hsh6(i, j, k0 + 2)) * S, cy = (j + 0.2 + 0.6 * hsh6(i, j, k0 + 3)) * S;
+      const dx = (x - cx) / rad, dy = (y - cy) / (rad * (0.7 + 0.25 * hsh6(i, j, k0 + 4)));
+      if (dx * dx + dy * dy < 1) return [dx, dy, hsh6(i, j, k0 + 5)];
+    }
+    return null;
+  };
+  // a stone lit from the upper left, warm orange-ochre (sandstone) or, now and then, a cooler grey-brown
+  const ochre = (st, wet) => {
+    const [dx, dy, tone] = st, lit = -(dx + dy) * 0.5, rim = dx * dx + dy * dy > 0.7;
+    const b = tone < 0.14 ? [158, 146, 128] : tone < 0.55 ? [226, 162, 92] : tone < 0.85 ? [206, 142, 78] : [240, 194, 128];
+    const m = (rim ? 0.6 : 1 + lit * 0.45) * (1 - wet * 0.25);
+    return [b[0] * m, b[1] * m, b[2] * m];
+  };
   // V6: a bridge end's apron: 1 on the approach (a disc about the deck's width round each end, ragged), 0 away
   const apronAt = (x, y) => { let a = 0; for (const [ax, ay, bx, by, bw] of BR6) for (const [ex, ey, dx, dy] of [[ax, ay, ax - bx, ay - by], [bx, by, bx - ax, by - ay]]) {
     const l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, px = x - ex, py = y - ey, al = px * ux + py * uy, ac = Math.abs(-px * uy + py * ux);
@@ -293,6 +312,20 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
     const r = bw * 0.55 + (noise(P.N1, x, y) - 0.5) * 10 - Math.max(0, al) * 0.25;   // (narrowing into the track)
     a = Math.max(a, sm(Math.max(0, Math.min(1, (r - ac) / 7))));
   } return a; };
+  // V6 Phase 2: a bridge's stone abutment at (x, y): pale dressed blocks on the approach, out to about the deck's width plus
+  // a margin, a little beyond the deck's end, fading at its outer edge into the worn ground: [r, g, b, k] or null
+  const abutAt = (x, y) => {
+    for (const [ax, ay, bx, by, bw] of BR6) for (const [ex, ey, dx, dy] of [[ax, ay, ax - bx, ay - by], [bx, by, bx - ax, by - ay]]) {
+      const l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, px = x - ex, py = y - ey, al = px * ux + py * uy, ac = -px * uy + py * ux;
+      const reach = bw * 0.85 + 6 + (hsh6(Math.floor(ac / 6), 7, 71) - 0.5) * 10, half = bw * 0.7 + (hsh6(Math.floor(al / 5), 9, 72) - 0.5) * 6 - Math.max(0, al - bw * 0.4) * 0.35;   // (broad at the deck, narrowing and breaking up into the track)
+      if (al < -8 || al > reach || Math.abs(ac) > half) continue;
+      const k = sm(Math.max(0, Math.min(1, (reach - al) / 12))) * sm(Math.max(0, Math.min(1, (half - Math.abs(ac)) / 5))) * (al > bw * 0.35 && hsh6(Math.floor(al / 7), Math.floor(ac / 8), 74) > 0.75 ? 0.3 : 1);   // (outer blocks fading and missing)
+      const bu = Math.floor((al + 40) / 7), bv = Math.floor((ac + 40 + (bu & 1) * 4) / 8), j = Math.min((al + 40) % 7, 7 - (al + 40) % 7, ((ac + 40 + (bu & 1) * 4) % 8), 8 - ((ac + 40 + (bu & 1) * 4) % 8));
+      const t = 0.9 + hsh6(bu, bv, 73) * 0.16, c = j < 0.8 ? [118, 110, 96] : [206 * t, 196 * t, 176 * t];
+      return [c[0], c[1], c[2], k];
+    }
+    return null;
+  };
   // V6: a sandstone slab here (a jittered grid of flat slabs 9-16 px, each its own warm tan, edges darker): [r, g, b] or null
   const slabAt = (x, y, keep) => {
     const S6 = 13, gx = Math.floor(x / S6), gy = Math.floor(y / S6);
@@ -567,7 +600,12 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
             col = [col[0] + (sc6[0] - col[0]) * sh6 * 0.6, col[1] + (sc6[1] - col[1]) * sh6 * 0.6, col[2] + (sc6[2] - col[2]) * sh6 * 0.6];
             if (crest) col = [col[0] * 0.75 + 120 * 0.25, col[1] * 0.75 + 136 * 0.25, col[2] * 0.75 + 150 * 0.25];   // (crests faint)
           }
-          if (V6 && !snow && wv < 0.56) { const sb = slabAt(x, y, 0.4); col = sb ? [sb[0] * 0.62, sb[1] * 0.64, sb[2] * 0.68] : stoneOn([70, 66, 58], x, y, 3.5, 0.6, 0.8); }   // (V6: wet slabs and stones at the edge, warm, not a grey outline)
+          if (V6P2 && !snow && wv < 0.575) {   // (Phase 2: a dark, wet, slightly glossy edge: wet ochre stones half under water, dark wet soil between, a glint here and there)
+            const ws = roundStone(x, y, 7, 0.55, 2, 4.5, 81), e6 = 1 - (wv - 0.5) / 0.075;
+            col = ws ? ochre(ws, 0.75) : [62 - e6 * 6, 58 - e6 * 6, 50 - e6 * 4];
+            if (sp > 0.965 && (!ws || -(ws[0] + ws[1]) > 0.5)) col = [col[0] * 0.5 + 170 * 0.5, col[1] * 0.5 + 176 * 0.5, col[2] * 0.5 + 172 * 0.5];   // (a glint off the wet surface)
+            if (wv > 0.55) col = [col[0] * 0.6 + 70 * 0.4, col[1] * 0.6 + 84 * 0.4, col[2] * 0.6 + 96 * 0.4];   // (under a film of water)
+          } else if (V6 && !snow && wv < 0.56) { const sb = slabAt(x, y, 0.4); col = sb ? [sb[0] * 0.62, sb[1] * 0.64, sb[2] * 0.68] : stoneOn([70, 66, 58], x, y, 3.5, 0.6, 0.8); }   // (V6: wet slabs and stones at the edge, warm, not a grey outline)
           else if (wv < 0.545) col = marsh ? (sp > 0.35 ? [74, 70, 50] : [58, 56, 40]) : pack && !snow ? stoneOn([52, 56, 58], x, y, 4, 0.85, 0.75) : sp > 0.35 ? [178, 192, 198] : [120, 140, 156];   // surf (a fen: a muddy rim; the pack: wet stones at the water's edge)
           if (snow && wv < 0.6 + (hh - 0.5) * 0.25) col = sp > 0.25 ? [206, 222, 234] : [168, 190, 208];   // shelf ice along the shore
           const fv = near & 4 ? bil(ford, fx, fy) + (noise(N1, x, y) - 0.5) * 1.6 + (noise(N2, x, y) - 0.5) * 1.0 : 0;   // a ragged edge
@@ -595,6 +633,28 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
             }
             col = [col[0] + (sh[0] - col[0]) * k, col[1] + (sh[1] - col[1]) * k, col[2] + (sh[2] - col[2]) * k];
           }
+        } else if (V6P2 && !snow && !marsh && ap6 < 0.5 && (wb = bankW(fx, fy) + (hh - 0.5) * 0.12 + (noise(P.N0, x, y) - 0.5) * 0.1 + (noise(N2, y * 0.6 % WORLD, x * 0.6 % WORLD) - 0.5) * 0.18) > 0.1) {
+          // V6 Phase 2: an irregular natural embankment in warm orange-ochre: big rounded stones and a few flat slabs, clustered
+          // (a slow noise), smaller stones and gravel between, bare soil showing, grass pushing in in irregular tongues; the
+          // band damp toward the water. With the V6 embankment tile (SH6) the tile carries the stones and gravel.
+          const k6 = sm(Math.min(1, (wb - 0.1) / 0.12)), wet = Math.max(0, Math.min(1, (wv - 0.36) / 0.14)), inner = sm(Math.min(1, (wb - 0.18) / 0.2));
+          const clus = noise(N1, x * 0.7 % WORLD, y * 0.7 % WORLD), soilN = noise(P.N0, y, x);
+          let g6;
+          if (SH6) { const u = ((x % 160) + 160) % 160 * SH6.w / 160, v = ((y % 160) + 160) % 160 * SH6.h / 160, q = (Math.floor(v) * SH6.w + Math.floor(u)) * 3; g6 = [SH6.d[q], SH6.d[q + 1], SH6.d[q + 2]]; }
+          else {
+            g6 = soilN > 0.5 ? [178 - (soilN - 0.5) * 40, 128 - (soilN - 0.5) * 30, 78 - (soilN - 0.5) * 20] : [192, 142, 88];   // (bare soil, warm)
+            if (SCR && soilN < 0.62) { const u = ((x % 128) + 128) % 128 * SCR.w / 128, v = ((y % 128) + 128) % 128 * SCR.h / 128, q = (Math.floor(v) * SCR.w + Math.floor(u)) * 3; g6 = [SCR.d[q] * 1.06, SCR.d[q + 1] * 0.96, SCR.d[q + 2] * 0.8]; }   // (gravel, warmed)
+            const big = inner > 0.1 && clus > 0.3 ? roundStone(x, y, 13, 0.42 + inner * 0.4, 3.5, 7.5, 91) : null;
+            const sb = !big && inner > 0.3 && clus > 0.55 ? slabAt(x * 1.3, y * 0.9, 0.22) : null;
+            const mid = !big && !sb ? roundStone(x + 3, y + 1, 7, 0.35 + inner * 0.3, 1.6, 3.2, 101) : null;
+            if (big) g6 = ochre(big, wet);
+            else if (sb) { const t2 = (sb[0] + sb[1] + sb[2]) / 600; g6 = [sb[0] * 1.08, sb[1] * 0.9, sb[2] * 0.7].map((v) => v * (0.85 + t2 * 0.2) * (1 - wet * 0.3)); }
+            else if (mid) g6 = ochre(mid, wet);
+            else g6 = [g6[0] * (1 - wet * 0.25), g6[1] * (1 - wet * 0.25), g6[2] * (1 - wet * 0.22)];
+          }
+          const grassIn = (noise(N2, x * 1.4 % WORLD, y * 1.1 % WORLD) - 0.35) * 1.4 - inner * 1.3 - wet * 0.6 + (sp - 0.5) * 0.3;   // (grass in irregular tongues, more at the outer edge)
+          const kk = k6 * (1 - sm(Math.max(0, Math.min(1, grassIn / 0.25))));
+          col = [col[0] + (g6[0] - col[0]) * kk, col[1] + (g6[1] - col[1]) * kk, col[2] + (g6[2] - col[2]) * kk];
         } else if (V6 && !snow && !marsh && ap6 < 0.5 && (wb = bankW(fx, fy) + (hh - 0.5) * 0.12 + (noise(P.N0, x, y) - 0.5) * 0.08 + (noise(N2, y * 0.6 % WORLD, x * 0.6 % WORLD) - 0.5) * 0.14) > 0.1) {
           // V6: a natural rocky embankment, its width varying along the bank (the broad noise above): flat warm sandstone slabs
           // and big stones by the water, medium rocks, then pebbles and gravel (the V5 scree tile) thinning into the grass, with
@@ -659,6 +719,7 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
             col = [col[0] + (sc[0] - col[0]) * k, col[1] + (sc[1] - col[1]) * k, col[2] + (sc[2] - col[2]) * k];
           }
         }
+        if (V6P2 && BR6.length && !(wv > 0.5)) { const ab = abutAt(x, y); if (ab) col = [col[0] + (ab[0] - col[0]) * ab[3], col[1] + (ab[1] - col[1]) * ab[3], col[2] + (ab[2] - col[2]) * ab[3]]; }   // (Phase 2: the bridges' stone abutments)
         if (hgt && !(wv > 0.5)) {   // hills (look test): slopes toward the sun (the screen's upper left) lit, the others shaded
           const h0 = bil(hgt, fx, fy), gx = (bil(hgt, fx + 0.25, fy) - bil(hgt, fx - 0.25, fy)) / (CELL * 0.5), gy = (bil(hgt, fx, fy + 0.25) - bil(hgt, fx, fy - 0.25)) / (CELL * 0.5);
           // HILL_SHADE: how strongly (1: the first version; owner 2026-11-19: "too faint"). Lit slopes a little warmer,
@@ -865,7 +926,7 @@ const TERRAIN_TUNE = (() => {
 // (V5 Phase 2: the scree tile itself rides along (the ground workers have no other way to it); groundKey uses mapExtra(id, true),
 // which names it instead)
 const mapExtra = (id, key) => { const m = MAPS[validMap(id)], T = TERRAIN_TUNE, v5 = typeof tpackV5For === 'function' && tpackV5For(id), p2 = v5 && tpackV5P2(id), p3 = p2 && tpackV5P3(id), p4 = p3 && tpackV5P4(id), hd = typeof mapHillDraw === 'function' ? mapHillDraw(id) : 2.5;
-  return { pads: m.pads || null, smooth: !!m.smoothGrass, pack: true, ...(v5 ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
+  return { pads: m.pads || null, smooth: !!m.smoothGrass, pack: true, ...(v5 ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && TPACK_V6.shore ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
 function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeKind, hgt, mesas, extra) {
   const snow = theme === 'snow', px = groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra);
   const pack = !!(extra && extra.pack);
@@ -941,8 +1002,9 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
           const V6r = !!(extra && extra.v6);
           if (V6r && land.length) {   // (V6: no grey piles: the V5 sandstone boulders, here and there along the bank, varied, from a draw of their own; the ground carries the rest)
             const pk = r6(), [ox, oy] = land[Math.floor(r6() * land.length)], rr = r6(), rx = r6(), ry = r6(), fl = r6() < 0.5;
-            if (pk < 0.28 && !(bridges || []).some((b) => Math.hypot((cx + 0.5) * CELL - b.a.x, (cy + 0.5) * CELL - b.a.y) < b.w * 1.8 || Math.hypot((cx + 0.5) * CELL - b.b.x, (cy + 0.5) * CELL - b.b.y) < b.w * 1.8))
-              rocks.push({ kind: 'rockpic', v: Math.floor(rr * 997) % 8, sc: rr < 0.25 ? 0.5 + rr * 0.6 : 0.24 + rr * 0.2, x: (cx + 0.5 + ox * 0.5) * CELL + (rx - 0.5) * 12, y: (cy + 0.5 + oy * 0.5) * CELL + (ry - 0.5) * 12, flip: fl, b5: true });
+            const P2b = !!(extra && extra.v6p2), clu6 = P2b ? sizeNoise(cx * 2.1 + 11, cy * 2.1 + 5) : 0.5;   // (Phase 2: in clusters, none elsewhere; sizes mixed wider)
+            if ((P2b ? pk < (clu6 > 0.55 ? 0.6 : 0.06) : pk < 0.28) && !(bridges || []).some((b) => Math.hypot((cx + 0.5) * CELL - b.a.x, (cy + 0.5) * CELL - b.a.y) < b.w * 1.8 || Math.hypot((cx + 0.5) * CELL - b.b.x, (cy + 0.5) * CELL - b.b.y) < b.w * 1.8))
+              rocks.push({ kind: 'rockpic', v: Math.floor(rr * 997) % 8, sc: P2b ? (rr < 0.2 ? 0.55 + rr * 0.7 : rr < 0.6 ? 0.3 + rr * 0.2 : 0.16 + (rr - 0.6) * 0.25) : rr < 0.25 ? 0.5 + rr * 0.6 : 0.24 + rr * 0.2, x: (cx + 0.5 + ox * 0.5) * CELL + (rx - 0.5) * (P2b ? 18 : 12), y: (cy + 0.5 + oy * 0.5) * CELL + (ry - 0.5) * (P2b ? 18 : 12), flip: fl, b5: true, ...(P2b ? { b6: true } : {}) });
           }
           const put0 = put; if (V6r) put = () => { r2(); r2(); };   // (the grey piles' draws still taken, so the cliffs' rubble stays where it was)
           if (!land.length || r2() > (G2 ? 0.78 : 0.5)) { put = put0; continue; }
@@ -974,6 +1036,10 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
         }
       }
     }
+    // (V6 Phase 2: the supplied stone abutments at each bridge end, when the V6 package has them)
+    if (pack && extra && extra.v6p2 && typeof tpackV6ArtReady === 'function' && tpackV6ArtReady() && TPACK_V6.abut) (bridges || []).forEach((b, bi) => {
+      for (const [ex, ey, dx, dy] of [[b.a.x, b.a.y, b.a.x - b.b.x, b.a.y - b.b.y], [b.b.x, b.b.y, b.b.x - b.a.x, b.b.y - b.a.y]]) { const l = Math.hypot(dx, dy) || 1; rocks.push({ kind: 'rockpic', v: bi * 2 + (dx > 0 ? 0 : 1), sc: b.w / 60, x: ex + dx / l * 6, y: ey + dy / l * 6, flip: dx < 0, ab6: true }); }
+    });
     stamps.sort((a, b) => a.y - b.y);
     P_rocks = rocks;
     trees.sort((a, b) => a.y - b.y);
@@ -2542,6 +2608,13 @@ function newGround(g, legacy) {
   const baked = GK === 1 && bm && bm.key === groundKey(g) ? { dir: 'grounds/' + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : ''), patched: !!man.patched, dressed: !!bm.dressed } : null;
   const painter = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId), mapExtra(g.mapId));
   // (V5: its scree tile is in the artwork fetched only for its map: the ground made again once it is in, unless baked)
+  if (typeof tpackV6ArtFor === 'function' && tpackV6ArtFor(g.mapId) && !tpackV6ArtReady()) tpackV6Load().then(() => {
+    if (typeof G === 'undefined' || G !== g || !g.ground || g.ground.v6re) return;
+    if (!baked) { newGround(g, legacy); g.ground.v6re = true; return; }
+    // (baked ground: it was baked with the package; only the stones standing on it (boulders, abutments) made again with it)
+    const p2 = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId), mapExtra(g.mapId));
+    g.ground.rocks = p2.rocks(); g.ground.v6re = true;
+  });
   if (!baked && typeof tpackV5P2 === 'function' && tpackV5P2(g.mapId) && !tpackV5Ready()) tpackV5Load().then(() => { if (typeof G !== 'undefined' && G === g && g.ground && !g.ground.v5re) { newGround(g, legacy); g.ground.v5re = true; } });
   g.ground = makeGround(painter, legacy, baked);
   g.ground.baked = !!baked; g.ground.painter = painter;
