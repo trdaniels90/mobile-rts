@@ -1778,6 +1778,7 @@ function dressFor() {
   if (dressLook && dressLook.g === G) return dressLook;
   const n = Math.ceil(WORLD / DRESS_TILE), by = Array.from({ length: n * n }, () => []), T = G.terr, snow = snowy();
   const r = rng(groundSeed(G) ^ 0xd7e55);
+  const V8d = typeof tpackV8For === 'function' && tpackV8For(G.mapId);
   const put = (it, rad) => {
     const tx0 = Math.max(0, Math.floor((it.x - rad) / DRESS_TILE)), tx1 = Math.min(n - 1, Math.floor((it.x + rad) / DRESS_TILE));
     const ty0 = Math.max(0, Math.floor((it.y - rad) / DRESS_TILE)), ty1 = Math.min(n - 1, Math.floor((it.y + rad) / DRESS_TILE));
@@ -1799,6 +1800,7 @@ function dressFor() {
     if (road) t = v < 0.12 ? 'crack' : v < 0.2 ? 'oil' : v < 0.26 ? 'gravel' : v < 0.3 && !snow ? 'puddle' : null;
     else if (dirt) t = v < 0.08 ? 'gravel' : v < 0.13 ? 'rocks' : v < 0.17 && !snow ? 'puddle' : null;
     else t = v < 0.05 ? 'rocks' : v < 0.1 ? 'gravel' : v < 0.17 ? 'bush' : v < 0.185 && !snow ? 'puddle' : null;
+    if (t && (t === 'puddle' || t === 'oil') && V8d) t = null;   // (V8, Copper Bluffs: no dark puddle ovals or oil blotches on a dry map's tracks and grass)
     if (t) put({ t, x, y, s }, 18);
   }
   // Worn paths: a wobbly line from each start position to its two nearest ore fields, cut into short pieces.

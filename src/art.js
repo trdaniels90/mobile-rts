@@ -287,6 +287,8 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
   const SCR = extra && extra.scree && extra.scree.d ? extra.scree : null;   // (V5 Phase 2: the scree tile)
   const V6 = !!(extra && extra.v6), BR6 = (extra && extra.bridges) || [];   // (V6: shorelines and water; the bridges' ends for their aprons)
   const V6P4 = !!(extra && extra.v6p4);   // (V6 Phase 4: shore polish)
+  const V8 = !!(extra && extra.v8);   // (V8 Phase 1: grass and tracks, Copper Bluffs; tpack.js tpackV8For)
+  let trk8 = false;
   const V6P2 = !!(extra && extra.v6p2), SH6 = extra && extra.shore6 && extra.shore6.d ? extra.shore6 : null;   // (V6 Phase 2; the V6 embankment tile when supplied)
   // V6 Phase 2: a rounded stone at (x, y) on a jittered grid of S px, radius rmin-rmax, kept where hash < keep: [dx, dy, tone] or null
   const roundStone = (x, y, S, keep, rmin, rmax, k0) => {
@@ -543,7 +545,7 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
           }
         }
         const near = nearFlag[Math.min(MAP - 1, Math.max(0, Math.round(fy))) * MAP + Math.min(MAP - 1, Math.max(0, Math.round(fx)))];
-        trk = false; trkRut = 0;
+        trk = false; trkRut = 0; trk8 = false;
         const ap6 = V6 && BR6.length ? apronAt(x, y) : 0;   // (V6: a bridge's approach)
         let dv = near & 1 ? bil(dirt, fx, fy) + (hh - 0.5) * 0.3 + (sp - 0.5) * (SOFT ? 0.03 : 0.12) : 0;
         if (pack && roads && roads.length) {   // (the pack: near a track, the dirt is the track itself, about 14 px wide, along its line: not its stair-stepped cells)
@@ -557,7 +559,17 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
               const rr = Math.abs(rd - half * 0.45) / (half * 0.26);
               const rut = sm(Math.max(0, Math.min(1, 1.25 - rr + (noise(N2, x, y) - 0.5) * 0.5)));
               k = Math.max(rut * edge, edge * 0.05 * noise(N1, x * 2 % WORLD, y));   // (between them: grass, barely worn)
-              if (TU.roadPale) {   // (structural pass: the whole track one pale worn band, ragged edges, grass creeping in)
+              if (V8 && !(ap6 > 0.3)) {   // (V8: a worn earth track, not a pale band: its width changing slowly, ragged edges, grass
+                // creeping in at the edges and in tongues down the middle, four faint wheel ruts, broken here and there)
+                const h8 = half + (noise(N1, x * 0.22 % WORLD, y * 0.22 % WORLD) - 0.5) * 12;
+                const ragE = (noise(N2, x * 1.7 % WORLD, y) - 0.5) * 9 + (noise(P.N0, x, y * 1.3 % WORLD) - 0.5) * 5;
+                const e2 = sm(Math.max(0, Math.min(1, (h8 + ragE - rd) / 7)));
+                const cen = sm(Math.max(0, Math.min(1, 1 - rd / (h8 * 0.2)))) * (noise(N1, x * 1.3 % WORLD, y * 0.9 % WORLD) > 0.48 ? 0.6 : 0.18);
+                const tuft = sp > 0.9 && noise(N1, y, x) > 0.45 ? 0.45 : 0;
+                k = Math.max(0, e2 - tuft - cen) * (0.85 + 0.15 * noise(N2, y, x));
+                let ru = 0; for (const o of [0.3, 0.64]) { const rr = Math.abs(rd - h8 * o) / (h8 * 0.05 + 0.6); ru = Math.max(ru, sm(Math.max(0, Math.min(1, 1 - rr))) * (noise(N2, x * 0.8 % WORLD, y * 0.8 % WORLD) * 0.7 + 0.3)); }
+                trkRut = ru * e2; trk8 = true;
+              } else if (TU.roadPale) {   // (structural pass: the whole track one pale worn band, ragged edges, grass creeping in)
                 const ragE = (noise(N2, x * 1.7 % WORLD, y) - 0.5) * 7 + (noise(P.N0, x, y * 1.3 % WORLD) - 0.5) * 4;
                 const e2 = sm(Math.max(0, Math.min(1, (half + ragE - rd) / 6)));
                 const tuft = sp > 0.94 && noise(N1, y, x) > 0.5 ? 0.35 : 0;
@@ -570,7 +582,7 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
             else if (!TU.ruts && k < 0.6 && sp > 0.6) dv = 0.3 + k * 0.15;   // (tufts of grass along the edges)
           }
         }
-        if (pack && dv > 0.3 && !(RD && rdAt(x, y) < 18 + (TU.trackHalf - 10.5))) dv = 0.3 + (dv - 0.3) * (noise(N2, x, y) * 1.4 - 0.35) * TU.offTrack;   // (the pack, V2: dirt away from the tracks only worn patches in the grass: less brown)
+        if (pack && dv > 0.3 && !(RD && rdAt(x, y) < 18 + (TU.trackHalf - 10.5))) dv = 0.3 + (dv - 0.3) * (noise(N2, x, y) * 1.4 - 0.35) * TU.offTrack * (V8 ? 0.45 : 1);   // (V8: fewer bare patches off the tracks, as on the ramps)   // (the pack, V2: dirt away from the tracks only worn patches in the grass: less brown)
         if (ap6 > 0.02) { dv = Math.max(dv, 0.3 + 0.45 * ap6); if (ap6 > 0.3) trk = true; }   // (V6: the approach a pale worn apron joining the track to the deck)
         if (pack && pads && dv > 0) for (const [a, b, w, h] of pads) {   // (the pack: grass right up to a concrete pad, not a ring of dirt)
           if (fx > a - 2.2 && fy > b - 2.2 && fx < a + w + 1.2 && fy < b + h + 1.2 && !(RD && rdAt(x, y) < 14)) { dv = 0; break; }
@@ -579,7 +591,10 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
         if (RA2 && dv + rag > 0.3) {   // RA2 (the owner's reference picture): bare earth fading into the grass over a short, ragged band
           const k = sm(Math.min(1, (dv + rag - 0.3) / 0.1));
           let e = pickTone(EARTH, hh * 1.0 + (noise(P.N0, x, y) - 0.5) * 0.4 + (sp - 0.5) * 0.3);
-          if (trk && TU.roadPale) {   // (a pale, sun-dried track; its ruts only a shade darker)
+          if (trk8) {   // (V8: a muted earth, brown to ochre, darker in its ruts)
+            e = pickTone(EARTH, 0.62 + (noise(P.N0, x, y) - 0.5) * 0.3 + (noise(N1, x * 0.5 % WORLD, y * 0.5 % WORLD) - 0.5) * 0.22 + (sp - 0.5) * 0.18);
+            const rd2 = 1 - 0.34 * trkRut; e = [e[0] * rd2 * 0.97, e[1] * rd2 * 0.95, e[2] * rd2 * 0.9];
+          } else if (trk && TU.roadPale) {   // (a pale, sun-dried track; its ruts only a shade darker)
             e = pickTone(EARTH, 0.88 + (noise(P.N0, x, y) - 0.5) * 0.3 + (sp - 0.5) * 0.25);   // (the palest earths: the track reads pale over the grass)
             const rd2 = 1 - 0.16 * trkRut; e = [e[0] * rd2 * 1.06, e[1] * rd2 * 1.04, e[2] * rd2 * 0.95];   // (its ruts a shade darker; sun-bleached)
           }
@@ -930,7 +945,7 @@ const TERRAIN_TUNE = (() => {
 // (V5 Phase 2: the scree tile itself rides along (the ground workers have no other way to it); groundKey uses mapExtra(id, true),
 // which names it instead)
 const mapExtra = (id, key) => { const m = MAPS[validMap(id)], T = TERRAIN_TUNE, v5 = typeof tpackV5For === 'function' && tpackV5For(id), p2 = v5 && tpackV5P2(id), p3 = p2 && tpackV5P3(id), p4 = p3 && tpackV5P4(id), hd = typeof mapHillDraw === 'function' ? mapHillDraw(id) : 2.5;
-  return { pads: m.pads || null, smooth: !!m.smoothGrass, pack: true, ...(v5 ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('shore') ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}), ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('abutDecal') ? { abut6: TPACK_V6.abutDecal.length } : {}), ...(tpackV6P4(id) ? { v6p4: true } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(typeof tpackV7For === 'function' && tpackV7For(id) ? { v7: 1, ...(tpackV7P2(id) ? { v7p2: 1, ...(tpackV7P3(id) ? { v7p3: 1 } : {}) } : {}) } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
+  return { pads: m.pads || null, smooth: !!m.smoothGrass, pack: true, ...(v5 ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('shore') ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}), ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('abutDecal') ? { abut6: TPACK_V6.abutDecal.length } : {}), ...(tpackV6P4(id) ? { v6p4: true } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(typeof tpackV8For === 'function' && tpackV8For(id) ? { v8: 1 } : {}), ...(typeof tpackV7For === 'function' && tpackV7For(id) ? { v7: 1, ...(tpackV7P2(id) ? { v7p2: 1, ...(tpackV7P3(id) ? { v7p3: 1 } : {}) } : {}) } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
 // V7 low growth, painted into the ground in world pixels (seen from the camera, a round thing on the ground is a 2:1
 // ellipse, as a low shrub or tuft seen from 30 degrees up). The light is from the upper left (in the world: from -x, -y
 // turned by the view, near enough up the screen); each piece's look from its own draw q, so every tile paints it the same.

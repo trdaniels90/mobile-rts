@@ -4678,3 +4678,37 @@ V7 Phase 2 is the vegetation baseline; `?v7p3=0` puts it back (MAPS bluffs as be
   (gl.js stage 2b), so the individually drawn pieces are batched on the GPU; what is left per piece is the JS of recording
   it, which the far blocks remove. Nothing was cut in quality; a device test should come first.
 - **Measured (HD, the usual camera):** cliffs S (136, 124, 51) sd 37.9; pad (100, 101, 73); water (53, 67, 97); map-check OK.
+
+## V8 Phase 1: grass and dirt tracks (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+V7 Phase 3 is the locked vegetation baseline. MAPS bluffs `groundV8: true`; `?v8=0` puts back V7 Phase 3's ground
+(tpack.js `tpackV8For`; mapExtra `v8`, so the Copper Bluffs ground and crag bakes were made again; crag pictures identical).
+
+- **Why the grass was a carpet:** (1) the grass tile (512 px) repeated every 60 world px, so at play zoom about 7 texels
+  fell on each HD screen pixel and its blades were averaged away by the mipmaps; (2) it was blended with two turned copies
+  (0.25 and 0.22), and an average halves the blades' contrast; (3) no anisotropic filtering, though the ground is seen
+  squashed 2:1 and turned, so the mip level follows the longer axis and blurs the other; (4) the tiles themselves (grass,
+  dirt, dry grass, sand) are four-way mirror images (each differs from its mirror by 2-4 of 255): kaleidoscope tiling, which
+  shows as soon as a tile is drawn larger. Colour was not the problem: on screen our grass averaged (119, 130, 43), the
+  target's (118, 131, 34).
+- **Grass (gl.js `detail()`, uniform `uV8`):** the tile at 96 px a repeat, its two turned copies switched in patches (a
+  narrow smoothstep on a slow noise) instead of averaged, the third layer off; small clumps from the ground's position in
+  two sizes (2.6 and 5.5 px; tips +10%, tufts -20%, their density drifting); dry patches 0.22 (from 0.6), none on ramps;
+  a touch less yellow (x 0.97, 1.01, 0.86). Measured on screen: (102, 117, 32), target (104, 118, 29).
+- **Anisotropic filtering** (`EXT_texture_filter_anisotropic`, up to 8x) on the grass, dirt, dry-grass, grass-rock and sand
+  textures, on this map only; `?aniso=N` to try another level, 1 for none. The headless renders here are made with
+  `aniso=1`: the software WebGL stalls on 8x over an HD frame. A real GPU does it at almost no cost, so on a device the
+  grass will be a little crisper than these pictures.
+- **Tracks (art.js, painted; `trk8`):** not one pale band but worn earth from the middle of the earth palette, the width
+  drifting slowly (+-6 px), ragged edges, grass in tongues down the middle and in tufts at the edges, four faint wheel ruts
+  (two each side, 34% darker, broken by noise). The bridge approaches keep their approved look. In the shader (uCellT green:
+  the cells near a track, made in gl.js from G.road; no new texture) the earth is never the bright sand: half dirt, half
+  sand tile, tinted (1.06, 1.17, 0.96), with more of the painted light kept (0.55-1.16) so the ruts show. Measured:
+  (155, 127, 62), target (160, 133, 65); V7 Phase 3 (181, 145, 81).
+- **Dark ovals:** they were the ground dressing's dry-weather "puddles" (look.js `dressFor`), and its oil blotches on the
+  tracks: none on this map now (the other dressing stays).
+- **Ramps (uCellT blue: sloping cells, not by a crag):** no dry patches, a little less yellow, the lit side capped at 1.06
+  (it bleached to yellow); worn earth on them through the tracks' rule. Bare patches off the tracks 45% as strong.
+- **Locked work** measured unchanged: cliffs S (135, 124, 49) sd 38.7, pad (100, 102, 71), water (53, 67, 97). map-check OK.
+- **New textures** would take this further: `docs/v8-ground-texture-spec.md` (seamless, not mirrored, 1024 px, 8-cell
+  grass and 6-cell track repeats; in the slots used now).

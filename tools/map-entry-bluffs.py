@@ -25,6 +25,7 @@ entry = f"""  bluffs: {{
     oreFull: true,
     hillDraw: 1.8,    // drawn hills 1.8x their height (maps.js mapHillDraw; the owner's pick, 2026-11-30, V5 Phase 3)
     v6Art: true,      // the V6 shoreline and water package (tpack/v6_art.js, src/tpack.js tpackV6Load; ?v6art=0 for Phase 2)
+    groundV8: true,   // V8 grass and dirt tracks (src/tpack.js tpackV8For; ?v8=0 for V7 Phase 3's ground)
     vegArt: true,     // V7 Phase 2: the supplied vegetation pieces (pics/veg-v7.webp; src/tpack.js tpackV7P2; ?v7p2=0 for Phase 1, ?v7cat= to test kinds)
     vegV7: true,      // V7 vegetation: woods as clusters, undergrowth in the ground (src/tpack.js tpackV7For; ?v7=0 for V6 Phase 4's)
     shoreV6: true,    // V6 shorelines and water (src/tpack.js tpackV6For; ?v6=0 for before)

@@ -340,3 +340,9 @@ function tpackV7DeepGreen(c) {
   }
   g.putImageData(id, 0, 0);
 }
+
+// V8 Phase 1: grass and dirt tracks (owner, 2026-11-30; Copper Bluffs only, MAPS `groundV8`; ?v8=0 for V7 Phase 3's ground).
+// gl.js (uV8: the grass tile's repeat and blending, small clumps, the tracks' and ramps' earth, anisotropic filtering;
+// uCellT green and blue: tracks and ramps), art.js (the tracks painted), look.js (no puddle ovals). Notes: "V8 Phase 1".
+const V8_OFF = typeof location !== 'undefined' && /[?&]v8=0\b/.test(location.search);
+const tpackV8For = (id) => !!(MAPS[validMap(id)] && MAPS[validMap(id)].groundV8) && !V8_OFF;
