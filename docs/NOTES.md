@@ -4460,3 +4460,30 @@ The owner approved Phase 3 at 1.8x and asked for a finishing pass, not a redesig
   - art.js had finished painting every tile by 30 s (`ground.missing` 0);
   - a screenshot after 240 s shows none;
   - at 30-60 frames a second the same uploads take well under a second.
+
+## V6 Phase 1: shorelines and water (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+The owner approved V5 Phase 4 as the cliff baseline and locked it: cliff geometry, materials and 1.8x. V6 changes no
+cliff code. Copper Bluffs' crags were rebaked only because the ground key changed, and came out byte for byte the same.
+- **Switch:** MAPS `shoreV6: true` (src/tpack.js `tpackV6For`). `?v6=0` shows before.
+- **Existing artwork only:** the V5 scree tile, the V5 boulders, procedural slabs. No new texture slots (a uniform, `uV6`).
+- **Shore** (art.js groundPixels, extra.v6):
+  - a rocky embankment out to about 1.6 cells (`bankW`: the water field spread 5 x 5 at 0.8 cells), its width varied by
+    a broad noise along the bank;
+  - from the water out: warm tan sandstone slabs (`slabAt`, a jittered grid of 13 px slabs, each its own tan, darker
+    joints) and big stones, then the V5 scree tile (pebbles, gravel) thinning into the grass, with grass tufts through it;
+    damper toward the water. No outline;
+  - at the waterline, wet warm slabs and stones in place of the grey wet-stone line, and a sandy-green shallow (60%,
+    fading over 0.22 of the water field) deepening to slate.
+- **Bank rocks:** the grey rock piles on the banks are replaced by V5 sandstone boulders on about 28% of bank cells (big
+  0.5-0.65 at a quarter of them, else 0.24-0.44), none within 1.8 deck widths of a bridge end.
+  - From a draw of their own (r6). The grey piles' draws are still taken, so the cliff-foot rubble did not move.
+- **Water** (gl.js, uV6):
+  - desaturated 32% and lifted (1.27, 1.16, 1.18): measured HD (52, 67, 97), sat 0.47, against the target's (54, 67, 96),
+    0.44 (was (38, 60, 96), 0.62);
+  - slow, faint light ripples (6%);
+  - painted crests at 25%; look.js drawWater crests at 0.15 (was 0.3) and foam at 0.12 (was 0.3).
+- **Bridges** (the art unchanged): mapExtra carries the bridges' ends (`extra.bridges`). At each end a pale worn dirt apron
+  about the deck's width, ragged and narrowing into the track, and no bank stones on it.
+- **Unchanged:** collision, water boundaries, pathfinding, map layout and camera. map-check is OK (0 open cells and 0 ore
+  cells under drawn rock). Village's ground rebaked byte for byte the same.

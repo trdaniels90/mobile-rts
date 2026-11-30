@@ -1512,11 +1512,12 @@ function drawWater(g, x0, y0, x1, y1, shows) {
   g.save(); g.imageSmoothingEnabled = true;
   // Ripples.
   if (fresh) { c.clearRect(0, 0, tw, th); layer(W.crest, 3, t * 7, t * 2.5, 0.8); layer(W.crest, 2.2, -t * 5, t * 4, 0.55); mask(W.wm); }
-  g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.3; g.drawImage(T, 0, 0, tw, th, x0, y0, x1 - x0, y1 - y0);
+  const V6w = typeof tpackV6For === 'function' && tpackV6For(G.mapId);   // (V6: quieter crests and foam)
+  g.globalCompositeOperation = 'lighter'; g.globalAlpha = V6w ? 0.15 : 0.3; g.drawImage(T, 0, 0, tw, th, x0, y0, x1 - x0, y1 - y0);
   // Foam, swelling and ebbing.
   T = W.tmp[1]; c = T.getContext('2d');
   if (fresh) { c.clearRect(0, 0, tw, th); layer(W.foam, 1.5, Math.sin(t * 0.7) * 6, t * 3, 1); mask(W.sm); }
-  g.globalCompositeOperation = 'source-over'; g.globalAlpha = (0.45 + 0.25 * Math.sin(t * 1.3)) * (TPACK.on ? 0.3 : 1);   // (the terrain pack: rocky banks, the foam only a hint) g.drawImage(T, 0, 0, tw, th, x0, y0, x1 - x0, y1 - y0);
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = (0.45 + 0.25 * Math.sin(t * 1.3)) * (TPACK.on ? (V6w ? 0.12 : 0.3) : 1);   // (the terrain pack: rocky banks, the foam only a hint) g.drawImage(T, 0, 0, tw, th, x0, y0, x1 - x0, y1 - y0);
   g.restore();
 }
 

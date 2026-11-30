@@ -154,3 +154,10 @@ function tpackBoulder(v, sc, flip) {
   boulderCache.set(key, s);
   return s;
 }
+
+// V6 Phase 1, shorelines and water (owner, 2026-11-30; Copper Bluffs only, MAPS `shoreV6`; ?v6=0 for before): a warm rocky
+// embankment of sandstone slabs, stones, pebbles and gravel (art.js groundPixels, extra.v6), the V5 boulders on the banks
+// instead of the grey piles (art.js groundPainter), slate water (gl.js uV6), quieter crests and foam (look.js drawWater),
+// and dirt aprons where the tracks meet the bridges.
+const V6_OFF = typeof location !== 'undefined' && /[?&]v6=0\b/.test(location.search);
+const tpackV6For = (id) => !!(MAPS[validMap(id)] && MAPS[validMap(id)].shoreV6) && !V6_OFF;

@@ -1415,6 +1415,7 @@ const MAPS = {
     fields: { ore: 'ore-bluffs', gems: 'gems-pack2', N: 8, NG: 8 },   // (gems: the terrain pack V2's, tools/tpack/fields.py; its ore tested orange and thin, so the picture's own)
     oreFull: true,
     hillDraw: 1.8,    // drawn hills 1.8x their height (maps.js mapHillDraw; the owner's pick, 2026-11-30, V5 Phase 3)
+    shoreV6: true,    // V6 shorelines and water (src/tpack.js tpackV6For; ?v6=0 for before)
     cliffV5: true,    // V5 cliff geometry, Phase 1 (look.js v5Height; src/tpack.js tpackV5For; ?v5=0 for V4 alone)
     cliffTex: 'v4',   // the V4 cliff face (src/tpack.js tpackCliffFor; a test on this map only, 2026-11-29)
     smoothGrass: true,   // no rough patches in its grass (art.js groundPixels), as in the picture

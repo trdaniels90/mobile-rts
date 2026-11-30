@@ -77,7 +77,7 @@ void main() { vec2 s = (aP - uCam) / uSize * 2.0 - 1.0; gl_Position = vec4(s.x, 
 precision highp float; in vec2 vW; in vec2 vN; layout(location = 0) out vec4 o; layout(location = 1) out vec4 o1;
 uniform sampler2D uT, uD, uLow, uPatch, uPv; uniform vec2 uT0, uS0, uSS; uniform float uTile, uWorld, uLowOnly, uPatchK, uPatchS, uPvOn, uPvS, uFade, uRes;
 uniform sampler2D uWa, uWb; uniform float uWater, uWm, uWet, uRain, uTime, uSnowy;
-uniform highp sampler2DArray uDet; uniform float uDetK, uDetSnow; uniform sampler2D uGrassT, uDirtT, uRockyT, uCellT, uDryT, uGRockT, uSandT, uWaterT; uniform float uGrassK, uTimeG;
+uniform highp sampler2DArray uDet; uniform float uDetK, uDetSnow; uniform sampler2D uGrassT, uDirtT, uRockyT, uCellT, uDryT, uGRockT, uSandT, uWaterT; uniform float uGrassK, uTimeG, uV6;
 float vno(vec2 p);
 const float GRASS_GAIN = ${TERRAIN_TUNE.grassGain.toFixed(3)};   // (the grass texture's brightness, apart from the colour grade: art.js TERRAIN_TUNE)
 const float GRASS_VAR = ${TERRAIN_TUNE.grassVar.toFixed(3)};
@@ -139,7 +139,12 @@ vec3 detail(vec3 c, vec2 w) {
   if (uGrassK > 0.0 && wet > 0.01) {
     vec2 q = w / 90.0 + vec2(uTimeG * 0.006, uTimeG * 0.0025);
     vec3 t = mix(texture(uWaterT, q).rgb, texture(uWaterT, mat2(0.8, -0.6, 0.6, 0.8) * w / 133.0 - vec2(uTimeG * 0.004, 0.0)).rgb, 0.35);
-    r = mix(r, t * 1.25 * clamp(lum / 0.3, 0.8, 1.25), wet * uGrassK * smoothstep(0.08, 0.3, c.b - c.r));   // (the owner's second water tile, 2026-11-29, is already the deep navy of their map picture: lifted only a little; the first was darker, 2.1)
+    r = mix(r, t * 1.25 * clamp(lum / 0.3, 0.8, 1.25), wet * uGrassK * smoothstep(0.08, 0.3, c.b - c.r));
+    if (uV6 > 0.5) {   // (V6: the target's muted slate blue: less saturated, a touch warmer; measured (38,60,96) -> about (53,65,94))
+      vec3 sl = mix(r, vec3(dot(r, vec3(0.3, 0.59, 0.11))), 0.32) * vec3(1.27, 1.16, 1.18);
+      sl *= 1.0 + (vno(w / 23.0 + vec2(uTimeG * 0.05, uTimeG * 0.02)) - 0.5) * 0.06;   // (slow, faint ripples of light)
+      r = mix(r, sl, wet);
+    }   // (the owner's second water tile, 2026-11-29, is already the deep navy of their map picture: lifted only a little; the first was darker, 2.1)
   }
   // rocky ground round the rock outcrops (uCellT: a texel a cell, 1 on loose rock cells), its edge ragged
   if (uGrassK > 0.0) {
@@ -262,7 +267,7 @@ void main() {
     gl.useProgram(P);
     loc = {};
     for (const n of ['uCam', 'uSize', 'uT', 'uD', 'uLow', 'uPatch', 'uT0', 'uTile', 'uWorld', 'uLowOnly', 'uPatchK', 'uPatchS', 'uPv', 'uPvOn', 'uPvS', 'uFade', 'uRes', 'uS0', 'uSS',
-      'uWa', 'uWb', 'uWater', 'uWm', 'uWet', 'uRain', 'uTime', 'uSnowy', 'uDet', 'uDetK', 'uDetSnow', 'uGrassT', 'uDirtT', 'uRockyT', 'uCellT', 'uDryT', 'uGRockT', 'uSandT', 'uWaterT', 'uTimeG', 'uGrassK']) loc[n] = gl.getUniformLocation(P, n);
+      'uWa', 'uWb', 'uWater', 'uWm', 'uWet', 'uRain', 'uTime', 'uSnowy', 'uDet', 'uDetK', 'uDetSnow', 'uGrassT', 'uDirtT', 'uRockyT', 'uCellT', 'uDryT', 'uGRockT', 'uSandT', 'uWaterT', 'uTimeG', 'uGrassK', 'uV6']) loc[n] = gl.getUniformLocation(P, n);
     for (const n of ['aP', 'aD', 'aW', 'aN']) loc[n] = gl.getAttribLocation(P, n);
     gl.uniform1i(loc.uT, 0); gl.uniform1i(loc.uD, 1); gl.uniform1i(loc.uLow, 2); gl.uniform1i(loc.uPatch, 3); gl.uniform1i(loc.uPv, 4); gl.uniform1i(loc.uWa, 5); gl.uniform1i(loc.uWb, 6); gl.uniform1i(loc.uDet, 7); gl.uniform1i(loc.uGrassT, 8); gl.uniform1i(loc.uDirtT, 9); gl.uniform1i(loc.uRockyT, 10); gl.uniform1i(loc.uCellT, 11); gl.uniform1i(loc.uDryT, 12); gl.uniform1i(loc.uGRockT, 13); gl.uniform1i(loc.uSandT, 14); gl.uniform1i(loc.uWaterT, 15);
     R.buf = gl.createBuffer(); R.ibuf = gl.createBuffer();
@@ -472,6 +477,7 @@ void main() {
     gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, DET.gt);
     const themed = typeof G !== 'undefined' && G && typeof mapTheme === 'function' && (mapTheme(G.mapId) === 'snow' || mapTheme(G.mapId) === 'marsh');
     gl.uniform1f(loc.uGrassK, DET.gUp && DET.grass && !themed ? 1 : 0);
+    gl.uniform1f(loc.uV6, typeof G !== 'undefined' && G && typeof tpackV6For === 'function' && tpackV6For(G.mapId) ? 1 : 0);   // (V6: slate water)
     gl.activeTexture(gl.TEXTURE7);
     gl.uniform1f(loc.uDetK, DET.up ? DET.k : 0); gl.uniform1f(loc.uDetSnow, typeof snowy === 'function' && snowy() ? 1 : 0);
   }
