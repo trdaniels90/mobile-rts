@@ -17,7 +17,12 @@ const HDON = { 'rh-hd': '1' }, HDOFF = {};
 // 1x drawing (?hd=0: what a device with HD graphics off showed before 2026-11-29's change); "linear": HD with the single
 // smooth tap of before (?vf=linear); "hybrid": the new default. mdpr3: the phone at its native 3x (?mdpr=3).
 const N = { night: true };
-const CONFIGS = process.env.CONFIGS ? JSON.parse(process.env.CONFIGS) : [
+// `regress` (2nd argument): the Medium Tank regression set (tools/blender/reference/mtank/: fidelity_check.py --check).
+const REGRESS = [
+  ['iphone-norm', 'iphone', '', 'norm', '', {}], ['iphone-max', 'iphone', '', 3.5, '', {}],
+  ['pc1-norm', 'pc1', '', 'norm', '', {}], ['pc2-max', 'pc2', '', 3.5, '', {}], ['night-iphone-max', 'iphone', '', 3.5, '', {}, N],
+];
+const CONFIGS = process.argv[3] === 'regress' ? REGRESS : process.env.CONFIGS ? JSON.parse(process.env.CONFIGS) : [
   ['iphone-legacy-norm', 'iphone', 'hd=0', 'norm', '', {}], ['iphone-legacy-max', 'iphone', 'hd=0', 3.5, '', {}],
   ['iphone-linear-norm', 'iphone', 'vf=linear', 'norm', '', {}], ['iphone-linear-max', 'iphone', 'vf=linear', 3.5, '', {}],
   ['iphone-hybrid-norm', 'iphone', '', 'norm', '', {}],

@@ -1,4 +1,6 @@
-# Blender tank previews (approval stage)
+# Vehicle tools: previews, approval comparisons, checks
+
+The standard and the workflow these serve: `docs/vehicle-art-template.md`.
 
 Set up once per session (Blender as a Python module, outside the repo):
 
@@ -25,3 +27,18 @@ The look, light, camera, shadow and finishing live in `tools/blender/rh_vehicle.
 (docs/vehicle-art-template.md); `mtank.py` holds only the tank's model.
 
     /tmp/bvenv/bin/python tools/blender/preview/canvas_check.py <out> 4          # clipping, picture offsets, texture memory
+
+Approval (workflow steps 4-5) and checks (step 11; serve the repo over http first: `python3 -m http.server 8765 --bind 127.0.0.1`):
+
+    python3 tools/blender/preview/scale_compare.py <preview dir> . out.png [--dir 1] [--concept <png>]
+        # the new vehicle beside the approved Medium Tank at identical world scale and facing: enlarged, iPhone and PC size
+    python3 tools/blender/preview/verify_layers.py <layers> . <type> [<8-direction preview> <sheet.png>]
+        # production layers: clipping, pivots, layers put together against the whole renders, muzzle against the gun's tip
+    node tools/blender/preview/ingame.js <out> ; node tools/blender/preview/combat.js ...
+        # in play on PC and iPhone: movement, turret, firing, recoil, shadows, team colours, wrecks
+    node tools/blender/preview/fidelity.js <run> [regress] ; python3 tools/blender/preview/fidelity_check.py . <run> [--type t] [--check]
+        # in-game image quality against the vehicle's own masters (detail kept, colour difference; pair pictures);
+        # `regress` + `--check`: the Medium Tank against tools/blender/reference/mtank/ (fails on any loss)
+    vehicle_compose.py   # (module) a packed vehicle put together at a facing as the game draws it
+
+Benchmarks (`bench.js`, `clarity.js`, fidelity.js's frame times) are for milestones, not every vehicle.

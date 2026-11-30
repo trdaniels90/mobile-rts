@@ -12,8 +12,9 @@
 // game px above the turret's pivot), vehMuzzle (art.js's muzzle flash at the gun's real end) and vehShotFix (ui.js: the
 // shot leaving the drawn muzzle). The simulation is not touched: turretZ, world.js's muzzle and the server are as before.
 //
-// Sizes: a frame is made from the master pictures at the frame's own pixels per game px (art.js FRAME_RS: 2 with HD
-// graphics, else 1), made smooth from the 4x masters (not every other pixel), so nothing shimmers. Every frame's offset from its pivot is a whole game px (pack.py), so turning never jitters.
+// Sizes: a frame is made at the frame's own pixels per game px (art.js FRAME_RS, set by gl.js: 4 zoomed in, 2 at a phone's
+// usual zoom with the adaptive frame, 1 for the 2D way): at 4 the masters' own pixels, at 2 and 1 the packer's levels
+// (made once from the masters), never shrunk again here, so nothing shimmers or softens. Standard: docs/vehicle-art-template.md. Every frame's offset from its pivot is a whole game px (pack.py), so turning never jitters.
 // Team colours: the masters are in the Allies' royal blue; any other side's colours are put in through the mask, keeping
 // the shading (the blue's light and dark mapped onto the side's own ramp). Wrecks: charred from the same pictures.
 /* global hullSprite, turretSprite, barrelSprite, turretOffset, turretZ, BURNT, mkCanvas, HEADLESS, GLR, rgbInt, toView */

@@ -3982,6 +3982,13 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   30 s, adaptive 6.4-7 s, legacy (?hd=0) 4 s; detail unchanged (43% normal zoom, 97% max). ?frs=fixed for the old frame.
   Testing note: the single-file build has no viewport meta (the artifact's frame supplies the width), so opened on its own
   in an emulated phone it lays out at 980 px; prepend the meta for such tests.
+- **Standard locked (owner, 2026-11-30: "Lock the Official Vehicle Art and Rendering Standard").** Everything above is
+  consolidated in `docs/vehicle-art-template.md` (binding for every vehicle). New tools: `vehicle_compose.py` (a packed
+  vehicle put together as the game draws it; the gun's shadow from the turret's lifted point, as art.js), `scale_compare.py`
+  (a new vehicle beside the Medium Tank at identical world scale: enlarged, iPhone and PC size), `fidelity_check.py` (the
+  in-game quality measure, from the session's scratch script) with `fidelity.js <run> regress` and the reference
+  `tools/blender/reference/mtank/` (sheets hash 7735a628a584; kept: iPhone normal 42%, max 97%, PC 1x normal 82%, PC 2x max
+  120%, midnight max 42%). Open limitations are listed in the template.
 - **Build-menu picture:** `rh_vehicle.py cameo` (the whole tank at makeCameo's view, -0.55, at R 12, and its team mask),
   packed as cameo.webp / cameo_mask.webp; rhveh.js wraps cameoURL: makeCameo's backdrop at 4 x 64 x 48, the tank at 92 %
   of the width, the Allies' blue and a teammate's two colours made at loading; a sidebar already up gets it in place.
