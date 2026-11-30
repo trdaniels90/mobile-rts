@@ -4423,3 +4423,40 @@ The owner: Phase 2's formations were too smooth and vertically uniform, and Phas
     errors.
 - **Comparisons** (HD, the same camera): Phase 1, Phase 2, Phase 3 at 2.5, 2.0 and 1.8, and the target. In headless
   Chromium some HD ground tiles are still a flat grey stand-in after 110 s: a test artefact.
+
+## V5 cliff geometry, Phase 4: final polish (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+The owner approved Phase 3 at 1.8x and asked for a finishing pass, not a redesign.
+- **Elevation:** Copper Bluffs `hillDraw: 1.8` (maps.js and tools/map-entry-bluffs.py), permanent. All its ground and crags
+  (normal and HD) are rebaked at it.
+- **Switches:** `?v5p4=0` shows Phase 3 (src/tpack.js `tpackV5P4`). The other switches remain (`?v5p3=0`, `?v5p2=0`,
+  `?v5=0`, `?hilldraw=N`).
+- **Fractures** (look.js, L.v5p4):
+  - each tier's boundary is jagged by noise;
+  - a second, crossing fracture splits every tier into two parts, each at its own depth and angle (`sub`), so no block
+    stays a rectangle.
+- **Contrast:** the relief occlusion runs 0.55-1.08 (was 0.7-1) and gully mouths are 0.72, so the crevices are deeper and
+  forward faces a little brighter. No added light, so nothing is shaded twice.
+- **Colour:**
+  - warmer (r 1.12, g 1.02, b 0.8);
+  - grey-violet masses 9% (was 24%), with a grey hint on a further 15%;
+  - pale masses 14% (was 26%), more ochre;
+  - copper masses 19%;
+  - a sandstone saturation lift (1.22).
+  - Measured face: (143, 113, 61) against the target's (145-154, 114-124, 55-62).
+- **Unchanged:** the rim, clustered talus and ground transitions.
+- **Checks at 1.8:**
+  - map-check: Copper Bluffs OK, 0 open cells and 0 ore cells under drawn rock;
+  - tools/sim/teams.js: 10 game minutes, no errors;
+  - jets (server/headless.js, the server's way): world.js jetHill() = 1.8; the cruise top-up is (30 x 0.866 x 1.8), max
+    altitude 77; over plateau b the top-up shrinks as it should; the jet came back and landed (altitude 0);
+  - in the browser (a power plant on plateau b, Heavy Tanks on its ramp, a helicopter and a jet over it): the building
+    stands level on the top; the tanks tilt on the ramp (art.js vehicle tilt now reads HILL_DRAW) and sit on it; the
+    shadows are as before.
+  - Village's crags rebaked byte for byte the same, so the other maps were only restamped.
+- **The grey HD ground patches are a test artefact, not on real hardware:**
+  - the HD renderer uploads at most 6 new ground tiles a frame (gl.js), and headless SwiftShader draws about 1.2 frames a
+    second, so the last tiles in view arrive after minutes; the stand-in is flat grey till then;
+  - art.js had finished painting every tile by 30 s (`ground.missing` 0);
+  - a screenshot after 240 s shows none;
+  - at 30-60 frames a second the same uploads take well under a second.

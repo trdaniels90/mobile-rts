@@ -537,13 +537,13 @@ function cliffLookFor() {
   const v4 = typeof tpackCliffFor === 'function' && tpackCliffFor(G.mapId);   // (the map's cliff face: V4 on Copper Bluffs, src/tpack.js)
   const v5 = typeof tpackV5For === 'function' && tpackV5For(G.mapId);   // (V5 cliff geometry: Copper Bluffs, src/tpack.js)
   let v5p2 = v5 && tpackV5P2(G.mapId);   // (V5 Phase 2: its own artwork)
-  const v5p3 = v5p2 && tpackV5P3(G.mapId);   // (V5 Phase 3)
+  const v5p3 = v5p2 && tpackV5P3(G.mapId), v5p4 = v5p3 && tpackV5P4(G.mapId);   // (V5 Phase 3, 4)
   if (v5p2 && !tpackV5Ready()) {   // (the artwork not in yet: fetched now; this look made again when it is: cliffsReady waits for it)
     const g0 = G; tpackV5Load().then(() => { if (cliffLook && cliffLook.g === g0) cliffLook = null; });
     v5p2 = false;
   }
   if (v5) tpackV5Tex(v5p2);
-  cliffLook = { g: G, cells, get height() { return h || (h = cliffHeight(cells, v5 ? { p2: v5p2, p3: v5p2 && v5p3 } : null)); }, pics: new Map(), snow: mapTheme(G.mapId) === 'snow', v4, v5, v5p2, v5p3: v5p2 && v5p3, v5wait: v5 && tpackV5P2(G.mapId) && !v5p2 };
+  cliffLook = { g: G, cells, get height() { return h || (h = cliffHeight(cells, v5 ? { p2: v5p2, p3: v5p2 && v5p3 } : null)); }, pics: new Map(), snow: mapTheme(G.mapId) === 'snow', v4, v5, v5p2, v5p3: v5p2 && v5p3, v5p4: v5p2 && v5p4, v5wait: v5 && tpackV5P2(G.mapId) && !v5p2 };
   return cliffLook;
 }
 // The height of the rock at world (x, y) (worked out only when a crag is made in play, or baked).
@@ -877,7 +877,7 @@ function cliffRock3D(ctx, L, c, K, o) {
       const n1 = rockNoise(wx, wy, z * 0.4, 5) - 0.5, n2 = rockNoise(wx + 40, wy, z * 0.7, 2.2) - 0.5, n3 = rockNoise(wx, wy + 40, z * 0.4, 5) - 0.5;   // (stretched up the face: buttresses and gullies)
       const fw = TERRAIN_TUNE.cliffFoot ? Math.min(1, z / Math.max(1, o.top * CLIFF_UP * 0.4)) : 1;   // (the tune: no overhangs low down: they showed as black caves)
       let dx = Math.round((n1 * 1.6 + n2 * 0.6) * W * fw), dy = Math.round((n3 * 1.6 - n2 * 0.6) * W * fw);
-      let rvAO = 0.5;   // (Phase 3: the relief here, for the recesses' occlusion)
+      let rvAO = 0.5, rvSub = 0;   // (Phase 3: the relief here, for the recesses' occlusion)
       if (L.v5) {   // (V5: the masses carry the formations; here only a fine roughness, and the relief map when it comes)
         dx = Math.round((n1 * 0.9 + n2 * 0.35) * W * fw); dy = Math.round((n3 * 0.9 - n2 * 0.35) * W * fw);
         if (CLIFF_RELIEF) {   // (Phase 2: the relief map, white forward: the face looks up the height further in (forward) or out (a gully), along its own outward direction)
@@ -889,8 +889,13 @@ function cliffRock3D(ctx, L, c, K, o) {
             // projecting buttresses, fractured planes)
             rv = rv * 0.35 + (Math.round(rv * 3) / 3) * 0.65; rvAO = rv;
             const M = v5Mass(wx, wy), ul = ((wx - wy) - (M.sx - M.sy)) / V5_S, zr = z / TZr, hb = (k) => hash3(M.id, k, 320);
-            const tiers = 2 + Math.floor(hb(1) * 2), ti = Math.floor((zr + ul * (hb(2) - 0.5) * 0.9) * tiers), hp = (k) => hash3(M.id * 7 + ti, k, 321);
-            const plane = (hp(1) - 0.5) * 1.6 + (hp(2) - 0.5) * 1.2 * ((zr + ul * (hb(2) - 0.5) * 0.9) * tiers - ti - 0.5) + (hp(3) - 0.5) * 1.4 * ul;
+            // (Phase 4: the tier lines jagged by noise and a second, crossing fracture splitting each tier, so no block stays a rectangle)
+            const jag = L.v5p4 ? (rockNoise(wx, wy, z * 0.5, 7) - 0.5) * 0.35 : 0, zt = zr + ul * (hb(2) - 0.5) * 0.9 + jag;
+            const tiers = 2 + Math.floor(hb(1) * 2), ti = Math.floor(zt * tiers), hp = (k) => hash3(M.id * 7 + ti, k, 321);
+            const sub = L.v5p4 ? (ul * (0.8 + hp(5) * 1.6) - zr * (hp(6) - 0.5) * 3 + jag > hp(4) * 1.2 - 0.6 ? 1 : 0) : 0, hq = (k) => hash3(M.id * 13 + ti * 3 + sub, k, 322);
+            let plane = (hp(1) - 0.5) * 1.6 + (hp(2) - 0.5) * 1.2 * (zt * tiers - ti - 0.5) + (hp(3) - 0.5) * 1.4 * ul;
+            if (L.v5p4) plane += (hq(1) - 0.5) * 1.3 + (hq(2) - 0.5) * 1.1 * (ul + zr * (hq(3) - 0.5));   // (the split's two parts at their own depth and angle)
+            rvSub = sub;
             d = ((rv - 0.42) * 6 + plane * 2.4) * K * fw;
           }
           dx += Math.round(-fv.ox * d); dy += Math.round(-fv.oy * d);
@@ -951,13 +956,17 @@ function cliffRock3D(ctx, L, c, K, o) {
           const TT = TERRAIN_TUNE, lift = 1.12 * TT.cliffLift * (TT.cliffFoot ? 1 + 0.18 * Math.max(0, 1 - z / (TZ * 0.45)) : 1);   // (the tune: brighter, the foot most)
           t = [sm(0) * lift, sm(1) * lift, sm(2) * lift];
           if (L.v5p2) { const c5 = v5Sample(T, v5Face(wx, wy, TZ, z), 3), l5 = 1.12 * TT.cliffLift * 0.82, cm = (c5[0] + c5[1] + c5[2]) / 3, sp5 = L.v5p3 ? 1.15 : 1.25, cs = (k) => cm + (c5[k] - cm) * sp5 + (cm - 128) * 0.22;
-            const wr = L.v5p3 ? [1.06, 1.01, 0.86] : [1.07, 1.02, 0.8]; t = [cs(0) * l5 * wr[0], cs(1) * l5 * wr[1], cs(2) * l5 * wr[2]];
+            const wr = L.v5p4 ? [1.12, 1.02, 0.8] : L.v5p3 ? [1.06, 1.01, 0.86] : [1.07, 1.02, 0.8];   // (Phase 4: warmer: copper, ochre) t = [cs(0) * l5 * wr[0], cs(1) * l5 * wr[1], cs(2) * l5 * wr[2]];
             if (L.v5p3) {   // (Phase 3: grey-violet and pale sandstone masses among the warm ones; the recesses and gullies occluded)
               const Mq = v5Mass(wx, wy), pk = hash3(Mq.id, 9, 330), lm = (t[0] + t[1] + t[2]) / 3;
-              if (pk < 0.24) t = [lm * 1.12 + t[0] * 0.08, lm * 1.08 + t[1] * 0.06, lm * 1.14 + t[2] * 0.08];   // (grey-violet, light)
-              else if (pk > 0.74) t = [t[0] * 0.55 + 218 * 0.5, t[1] * 0.55 + 190 * 0.5, t[2] * 0.55 + 150 * 0.5];
-              const ao = (0.7 + 0.3 * Math.max(0, Math.min(1, rvAO * 1.4))) * (Mq.gully && Mq.edge < Mq.gw * 1.3 ? 0.82 : 1);
+              if (L.v5p4 ? pk < 0.09 : pk < 0.24) t = [lm * 1.12 + t[0] * 0.08, lm * 1.08 + t[1] * 0.06, lm * 1.14 + t[2] * 0.08];   // (grey-violet, light)
+              else if (L.v5p4 ? pk > 0.86 : pk > 0.74) t = L.v5p4 ? [t[0] * 0.75 + 222 * 0.3, t[1] * 0.75 + 186 * 0.3, t[2] * 0.75 + 130 * 0.3] : [t[0] * 0.55 + 218 * 0.5, t[1] * 0.55 + 190 * 0.5, t[2] * 0.55 + 150 * 0.5];
+              const ao = L.v5p4 ? (0.55 + 0.53 * Math.max(0, Math.min(1, (rvAO - 0.1) * 1.5))) * (Mq.gully && Mq.edge < Mq.gw * 1.3 ? 0.72 : 1)   // (Phase 4: deeper crevices, forward faces a little brighter)
+                : (0.7 + 0.3 * Math.max(0, Math.min(1, rvAO * 1.4))) * (Mq.gully && Mq.edge < Mq.gw * 1.3 ? 0.82 : 1);
+              if (L.v5p4 && pk >= 0.09 && pk < 0.24) t = [t[0] * 0.94 + lm * 0.08, t[1] * 0.96 + lm * 0.05, t[2] * 0.96 + lm * 0.08];   // (a hint of grey on some masses, not whole grey sections)
+              if (L.v5p4 && pk > 0.55 && pk <= 0.74) t = [t[0] * 1.08, t[1] * 0.97, t[2] * 0.82];   // (copper masses)
               t = [t[0] * ao, t[1] * ao, t[2] * ao];
+              if (L.v5p4) { const m4 = (t[0] + t[1] + t[2]) / 3; t = [m4 + (t[0] - m4) * 1.22, m4 + (t[1] - m4) * 1.22, m4 + (t[2] - m4) * 1.22]; }   // (Phase 4: richer sandstone, as the target's)
             } }   // (warmed and its own tones spread, toward the target's sandstone: a grade, no light)   // (Phase 2: the unlit band, by the face's own direction; its light is the geometry's)
           if (L.v5) {   // (V5: each mass its own shade of sandstone, pale gold to deep orange; the light is the geometry's)
             const Mc = v5Mass(wx, wy), mt = hash3(Mc.id, 9, 310), k5 = CLIFF_TEX.unlit ? 1 : 1.06, q5 = L.v5p3 ? 0.15 : L.v5p2 ? 0.35 : 1;   // (Phase 2: the band's own formation colours lead)

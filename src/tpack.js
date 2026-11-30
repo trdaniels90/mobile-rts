@@ -90,6 +90,10 @@ const tpackV5P2 = (id) => tpackV5For(id) && !V5P2_OFF;
 // a broken rim, clustered talus; ?v5p3=0 for Phase 2)
 const V5P3_OFF = typeof location !== 'undefined' && /[?&]v5p3=0\b/.test(location.search);
 const tpackV5P3 = (id) => tpackV5P2(id) && !V5P3_OFF;
+// Phase 4 (2026-11-30: final polish: warmer copper and ochre, grey-violet only as a hint, irregular fractures through the
+// blocks, deeper crevices against lit faces; ?v5p4=0 for Phase 3)
+const V5P4_OFF = typeof location !== 'undefined' && /[?&]v5p4=0\b/.test(location.search);
+const tpackV5P4 = (id) => tpackV5P3(id) && !V5P4_OFF;
 // The V5 artwork (tpack/cliff_v5.js, about 720 KB) is loaded only for a map that uses it (Phase 3): look.js cliffLookFor and
 // art.js newGround ask for it; cliffsReady holds the loading card until it is in; the ground and crags are made again then.
 const tpackV5Ready = () => typeof TPACK_CLIFF_V5 !== 'undefined';
