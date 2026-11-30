@@ -24,7 +24,7 @@ const night = args.includes('--night'), map = opt('--map', 'lakes'), query = opt
     const t0 = Date.now();
     const info = await p.evaluate(([map, night]) => {
       const sp = document.getElementById('splash'); if (sp) sp.remove();
-      if (night) { MAPS[map].daynight = true; MAPS[map].clock = 0; } else MAPS[map].daynight = false;   // (midnight; or no day and night)
+      if (night) { MAPS[map].daynight = true; MAPS[map].clock = 0; }   // (midnight; otherwise the map's own time: a battle starts by day)
       const native = Math.random; let s = 4242; Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
       newWorld('allies', 'normal', 4242, 0, false, map);
       Math.random = native;
@@ -33,25 +33,31 @@ const night = args.includes('--night'), map = opt('--map', 'lakes'), query = opt
       const mine = [], theirs = [];
       for (let k = 0; k < 4; k++) { const u = addUnit('mtank', me, x0 + (k % 2) * 26, y0 + Math.floor(k / 2) * 26); u.face = u.tface = -0.6; setGuard(u, u.x, u.y); mine.push(u); }
       for (let k = 0; k < 4; k++) { const u = addUnit('htank', en, x0 + 170 + (k % 2) * 26, y0 - 70 + Math.floor(k / 2) * 28); u.face = u.tface = Math.PI - 0.6; setGuard(u, u.x, u.y); theirs.push(u); }
-      for (const u of [...mine, ...theirs]) { u.hp = u.maxHp = u.maxHp * 3; revealCircle(u.x / CELL, u.y / CELL, 9); }   // (tougher: the fight lasts the recording)
-      commandMove(mine, x0 + 90, y0 - 30); commandMove(theirs, x0 + 80, y0 - 40);   // both drive in: hulls turn, turrets track
-      G.paused = false;
-      const c = __ps.cam, [vx, vy] = toView(x0 + 85, y0 - 20); c.x = vx - innerWidth / c.z / 2; c.y = vy - innerHeight * 0.5 / c.z;
-      window.__fight = { mine, theirs, x: x0 + 85, y: y0 - 20 };
+      for (const u of [...mine, ...theirs]) { u.hp = u.maxHp = u.maxHp * 3; revealCircle(u.x / CELL, u.y / CELL, 9); }
+      for (let i = 0; i < NCELLS; i++) G.seen[i] = 1;   // (the whole map known: no shroud)   // (tougher: the fight lasts the recording)
+      window.__go = () => { commandMove(mine, x0 + 50, y0 - 10); commandMove(theirs, x0 + 140, y0 - 60); G.paused = false; };   // both drive in to range: hulls turn, turrets track
+      G.paused = true;   // (until the new battle's ground has loaded: the Loading card)
+      const c = __ps.cam, [vx, vy] = toView(x0 + 95, y0 - 35); c.x = vx - innerWidth / c.z / 2; c.y = vy - innerHeight * 0.5 / c.z;
+      window.__fight = { mine, theirs, x: x0 + 95, y: y0 - 35 };
       window.__guns = { '-1': 0, '1': 0 };
       const seen = new Set();
       setInterval(() => { for (const u of theirs) if (u.shotAt != null && !seen.has(u.id + ':' + u.shotAt)) { seen.add(u.id + ':' + u.shotAt); window.__guns[String(u.barrel)]++; } }, 16);
       return { mine: mine.length, theirs: theirs.length, enemyPal: palFor(en.faction).key, night: nightLevel() };
     }, [map, night]);
+    await p.waitForTimeout(7000); await p.evaluate(() => window.__go());
     const shots = [];
     for (let k = 0; k < 4; k++) {
       await p.waitForTimeout(k === 0 ? 1800 : 2600);
       const f = `${out}-${name}-${k}.png`; await p.screenshot({ path: f }); shots.push(f);
     }
-    await p.evaluate(() => { const h = window.__fight.theirs[3]; if (h.alive) kill(h, window.__fight.mine[0], 'AP'); });   // (one wreck, for the close look)
+    await p.evaluate(() => { const f = window.__fight; for (const [v, by] of [[f.theirs[3], f.mine[0]], [f.mine[3], f.theirs[0]]]) if (v.alive) kill(v, by, 'AP'); });   // (a wreck of each, for the close look)   // (one wreck, for the close look)
     // A close look (zoomed in: the frame at 4 px a game px, the masters' own pixels), the fight still going.
     await p.evaluate(() => { const c = __ps.cam, f = window.__fight, z = 3.5, [vx, vy] = toView(f.x, f.y); c.z = z; c.x = vx - innerWidth / z / 2; c.y = vy - innerHeight * 0.5 / z; });
     await p.waitForTimeout(2200); await p.screenshot({ path: `${out}-${name}-close.png` });
+    // The wrecks (a Heavy and a Medium Tank), once their fires have died down: charred from the same pictures (rhveh.js BURNT,
+    // turret and guns together) and painted into the ground (art.js bakeWreck).
+    await p.evaluate(() => { const c = __ps.cam, f = window.__fight, a = f.theirs[3], b = f.mine[3], [vx, vy] = toView((a.x + b.x) / 2, (a.y + b.y) / 2); c.x = vx - innerWidth / c.z / 2; c.y = vy - innerHeight * 0.5 / c.z; });
+    await p.waitForTimeout(7000); await p.screenshot({ path: `${out}-${name}-wreck.png` });
     const stats = await p.evaluate(() => ({
       mtankShots: G.entities.filter((e) => e.type === 'mtank' && e.shotAt != null).length, htankShotsByGun: window.__guns,
       alive: G.entities.filter((e) => e.alive && (e.type === 'mtank' || e.type === 'htank')).length, wrecks: G.entities.filter((e) => !e.alive && e.type === 'htank').length,

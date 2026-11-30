@@ -3994,7 +3994,7 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   of the width, the Allies' blue and a teammate's two colours made at loading; a sidebar already up gets it in place.
   Packer frames now sit on a grid of R px (so the 2x and 1x sheets share the layout, halved and quartered).
 
-## Soviet Heavy Tank, HD pre-rendered (2026-11-30, RA2 build only, revision 2 approved and locked; eight directions awaiting approval)
+## Soviet Heavy Tank, HD pre-rendered (2026-11-30, RA2 build only: approved, produced and integrated; in the RA2 build for the owner's testing, awaiting integration approval)
 
 The second vehicle to the locked standard (`docs/vehicle-art-template.md`), workflow steps 1-5. Not in the game yet; no
 gameplay, data.js, renderer or Medium Tank change.
@@ -4073,3 +4073,28 @@ gameplay, data.js, renderer or Medium Tank change.
   integration makes a vehicle's masters native for the faction they are rendered in (a `native` side in its manifest),
   recolouring only other sides and teammates; the Medium Tank (native Allies) is unaffected. The build-menu picture
   (`cameo --hi`, with its mask) is made and checked the same way.
+- **Production and integration (owner approved the eight directions, 2026-11-30):** `htank_hd.py <layers> production`
+  (32 facings at R 4, ~50 s each; layers hull, turret, barrel (the right-hand gun, world.js `src.barrel` -1, fired first)
+  and barrel2 (the left, +1, 0.25 s later), shadows, masks, lighting maps), cameo `--hi`, packed with
+  `pack.py <layers> . htank --muzzle 18.625 2.275 --turret-off 0.75 --muzzle-side 1.5 --gun-sides -1,1 --native soviets
+  --cameo <cameo dir>` -> `vehicles/htank/` (1.16 MB; sheets 2036 x 320). Gun shadow 0.26 each (two side by side; the
+  Medium Tank's one 0.3). Everything is drawing only: data.js, the simulation, collision and the server are unchanged.
+- **Game side:** rhveh.js lists `htank`; a manifest's `native` faction (the Heavy Tank: soviets) is drawn from the masters
+  as they are (its build-menu picture too), other sides through the mask; `guns`/`vehGuns` give each gun its frame; wrecks
+  carry both guns. art.js draws each gun on its own: the gun that fired last recoils fully, a staggered pair's other gun
+  from its own shot (`recoil(u, stagger)`), an idle gun moves with its turret's small kick; the far gun first; the flash at
+  the firing gun's side (manifest `muzzle.side` 1.5). vehShotFix starts each shell at its own gun (world.js puts it 2 to
+  the side). sw.js caches the sheets. perf.js names both tanks.
+- **Checks (lightweight, step 11):** verify_layers.py: no clipping, whole-px pivots on all 32 facings, layers put together
+  match the approved whole renders at shift (0, 0) (mean colour difference 4-7 of 255), both muzzles within 0.67 game px
+  of the gun tips. In the game (`battle.js`, lakes, day and midnight, PC and iPhone, no errors): both guns fire in turn
+  (counted per gun), turrets track while the hulls turn and drive, wrecks are charred and painted into the ground like the
+  Medium Tank's (`bakeWreck`; dark, as before). `fidelity.js` with `VTYPE=htank` (now takes the vehicle and its native side):
+  frames at 4 are the masters' own pixels (difference 0); detail kept iPhone 40% / 100% zoomed, PC 79% / 120%, midnight
+  43% (the Medium Tank: 42 / 97 / 82 / 120 / 42); its reference is written (`fidelity_check.py --type htank --update`)
+  only after the owner approves. The Medium Tank: sheets' hash unchanged, `fidelity.js regress` + `--check` "matches the
+  approved reference" before and after the Heavy Tank was added. Packing (`overlap.js`): six sent to one point settle
+  28 game px apart (collision r 10) against a 26.5 px picture, the Medium Tanks 25.2 apart (r 9) against 24.5: the same
+  small overlap end to end, nothing more.
+- **Released to the RA2 build** (artifact `aeb3a10c-...`, version 1796012664-4314) for the owner's testing: index.html and
+  `vehicles/htank/*`. Screenshots and MP4s: `tools/blender/reference/htank/integration/`.

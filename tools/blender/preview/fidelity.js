@@ -10,6 +10,7 @@
 // WebGL's sampler for that one comparison), local storage].
 const { chromium, devices } = require('playwright'); const fs = require('fs'); const path = require('path');
 const out = process.argv[2]; fs.mkdirSync(out, { recursive: true });
+const VTYPE = process.env.VTYPE || 'mtank';   // (another pre-rendered vehicle: VTYPE=htank; fidelity_check.py --type the same)
 const PC1 = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }, PC2 = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 };
 const DEV = { iphone: devices['iPhone 13'], pc1: PC1, pc2: PC2 };
 const HDON = { 'rh-hd': '1' }, HDOFF = {};
@@ -68,7 +69,8 @@ const CONFIGS = process.argv[3] === 'regress' ? REGRESS : process.env.CONFIGS ? 
       }
     }, [ls, pf]);
     await p.goto('http://127.0.0.1:8765/index.html' + (query ? '?' + query : ''));
-    await p.waitForFunction(() => typeof RHVeh !== 'undefined' && RHVeh.ready('mtank'), null, { timeout: 30000 });
+    await p.waitForFunction((t) => typeof RHVeh !== 'undefined' && RHVeh.ready(t), VTYPE, { timeout: 30000 });
+    await p.evaluate((t) => { window.__vtype = t; window.__vside = RHVeh.man(t).native || 'allies'; }, VTYPE);
     if (pf) await p.evaluate(() => { const o = GLR.present; GLR.present = function (...a) { window.__presenting = true; try { return o.apply(this, a); } finally { window.__presenting = false; } }; });
     await p.evaluate(() => document.getElementById('startBtn').click()); await p.waitForTimeout(300);
     await p.evaluate(() => { const m = document.querySelector('#maps [data-map="river"]'); if (m) m.click(); document.querySelector('#maps [data-map-go]').click(); });
@@ -78,11 +80,11 @@ const CONFIGS = process.argv[3] === 'regress' ? REGRESS : process.env.CONFIGS ? 
       const startZ = __ps.cam.z;
       const native = Math.random; let s = 4242; Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
       if (opt.night) { MAPS.river.daynight = true; MAPS.river.clock = 0; }   // (midnight: dayNight().night 1)
-      newWorld('allies', 'normal', 4242, 0, false, 'river');
+      newWorld(window.__vside, 'normal', 4242, 0, false, 'river');   // (the vehicle's own side: its masters as they are)
       Math.random = native;
       const me = G.teams[G.me], base = G.entities.find((e) => e.alive && e.team === G.me && e.kind === 'bld');
       const x = base.x + 10, y = base.y + 110;
-      const t = addUnit('mtank', me, x, y); t.face = t.tface = 2.35; setGuard(t, t.x, t.y);
+      const t = addUnit(window.__vtype, me, x, y); t.face = t.tface = 2.35; setGuard(t, t.x, t.y);
       for (let i = 0; i < NCELLS; i++) { G.seen[i] = 1; }
       G.paused = true;
       const c = __ps.cam, z = zoom === 'norm' ? startZ : +zoom, [vx, vy] = toView(x, y); c.z = z;
@@ -92,13 +94,13 @@ const CONFIGS = process.argv[3] === 'regress' ? REGRESS : process.env.CONFIGS ? 
     }, [zoom, opt]);
     await p.waitForTimeout(3500);
     const m = await p.evaluate(async () => {
-      const t = __tank, pal = palFor('allies'), h = hullSprite(t, pal), tu = turretSprite(t, pal), br = barrelSprite(t, pal);
+      const t = __tank, pal = palFor(window.__vside), h = hullSprite(t, pal), tu = turretSprite(t, pal), br = barrelSprite(t, pal);
       const c = __ps.cam, [vx, vy] = toView(t.x, t.y), lift = typeof gLift === 'function' ? gLift(t.x, t.y) : 0;
       // the made frames against the masters: every pixel of the hull frame at this facing (only when the level is 4)
       let same = null;
       if (h.img._k === 4) {
-        const man = RHVeh.man('mtank'), f = man.frames.hull[Math.round(t.face / (Math.PI * 2) * 32) % 32];
-        const bmp = await createImageBitmap(await (await fetch('vehicles/mtank/color.webp?h=' + man.hash)).blob());
+        const man = RHVeh.man(window.__vtype), f = man.frames.hull[Math.round(t.face / (Math.PI * 2) * 32) % 32];
+        const bmp = await createImageBitmap(await (await fetch('vehicles/' + window.__vtype + '/color.webp?h=' + man.hash)).blob());
         const a = document.createElement('canvas'); a.width = f[2]; a.height = f[3]; const ga = a.getContext('2d'); ga.drawImage(bmp, f[0], f[1], f[2], f[3], 0, 0, f[2], f[3]);
         const A = ga.getImageData(0, 0, f[2], f[3]).data, B = h.img.getContext('2d').getImageData(0, 0, h.img.width, h.img.height).data;
         let mx = 0; for (let i = 0; i < A.length; i++) mx = Math.max(mx, Math.abs(A[i] - B[i]));
