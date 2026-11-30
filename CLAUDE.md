@@ -56,6 +56,11 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
    (artifact slug `d3b16e49-e1b0-4114-9609-965e7c8a302b`; `get_artifact` for the base version).
    `publish_files` only reads files inside the repo folder, so build to `.build/index.html`, publish,
    then `rm -rf .build` (it is not gitignored, and the Stop hook complains about untracked files).
+4a. **Diagnostics build (owner only):** after every release, also build with `--diag`
+   (`python3 scripts/build-single-file.py .build/index.html --diag`) and publish it, with any changed asset files, to the
+   private diagnostics artifact https://claude.ai/artifact/RfmVvkZZNSYD2mS5kpZxJr (slug `c7c503b1-13e1-4eb1-b2d1-688bf99a8117`),
+   so the owner can measure each update on their phone. Never share it or publish `--diag` anywhere else. Reading its data
+   and testing on a phone: `docs/diagnostics.md`.
 5. Commit, then push the branch `claude/cross-platform-game-k2d9lb`.
 5a. **Game server:** phones only use the server when its version matches theirs (otherwise they play
    phone to phone, and team games are unavailable), so deploy it with every release that goes to

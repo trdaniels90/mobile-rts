@@ -1,7 +1,7 @@
 'use strict';
 // Remote diagnostics (branch claude/diagnostics; owner, 2026-11-30: "prioritize diagnosing the iPhone freezing issues").
-// Off unless asked for: ?debug=1 or #debug=1 in the address, the diagnostics build (window.RH_BUILD.diag, see
-// scripts/build-single-file.py --diag), or the switch kept on this device (localStorage rh-diag). Off, it costs nothing:
+// Off unless asked for: the diagnostics build (window.RH_BUILD.diag, scripts/build-single-file.py --diag: the owner's private
+// artifact), or ?debug=1 in a developer's own copy (localhost or a file). Players' builds can never turn it on. Off, it costs nothing:
 // DIAG.on is false and every flag is false, so the game's few `DIAG.x` checks fall through.
 //
 // On, it keeps a diagnostic session (a random id each page load) and every SNAP_MS uploads a snapshot: frame times and
@@ -48,9 +48,13 @@ const DIAG = (() => {
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem('rh-diag') || '{}') || {}; } catch (_) {}
     const B = window.RH_BUILD || {};
-    let on = !!(B.diag || saved.on);
-    if (qs.get('debug') === '1') on = true;
-    if (qs.get('debug') === '0') on = false;
+    // Only the owner (2026-11-30: "only i should have access to the diagnostics build"): on in the diagnostics build (a private
+    // artifact, --diag) and in a developer's own copy (localhost or a file) with ?debug=1. A player's build (GitHub Pages, the
+    // Windows app, the owner's normal and RA2 artifacts) never turns it on: ?debug=1 and a stored switch are ignored there.
+    let dev = false;
+    try { dev = location.protocol === 'file:' || /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0)$/.test(location.hostname); } catch (_) {}
+    let on = !!B.diag || (dev && (!!saved.on || qs.get('debug') === '1'));
+    if (dev && qs.get('debug') === '0') on = false;
     if (!on) return OFF;
     const flags = {};
     for (const k in FLAGS) if ((saved.flags && saved.flags[k]) || qs.get(k) === '1') flags[k] = true;

@@ -3836,7 +3836,7 @@ gameplay, data.js, renderer, packer or approved-tank change; no production sheet
 
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 
-`src/diag.js`: telemetry, a worker heartbeat, isolation flags and a stress test, off unless `?debug=1`/`#debug=1`, the
-`--diag` single-file build or the device switch (`rh-diag`). Off, every `DIAG.flags.x` is false and nothing in the game
+`src/diag.js`: telemetry, a worker heartbeat, isolation flags and a stress test, on only in the owner's
+private `--diag` build, or with `?debug=1` on localhost or a file (players' builds ignore it). Off, every `DIAG.flags.x` is false and nothing in the game
 changes. The private diagnostics artifact, how to test on a phone, how to read the data, the evidence from Supabase and the
 ranked candidates: `docs/diagnostics.md`.
