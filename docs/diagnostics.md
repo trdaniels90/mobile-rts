@@ -10,7 +10,8 @@ controlled A/B tests, without lowering quality blindly or changing gameplay. Not
   with `python3 scripts/build-single-file.py .build/index.html --diag` and published with every asset folder (no `.etc`).
 - Its database (declared `db`, read and write `admin`: the owner only) receives the telemetry. Match reports to Supabase
   are off in this build (`window.RH_BUILD.diag`), so the stats page stays clean.
-- Anywhere else (GitHub Pages, a local copy): `?debug=1` (or `#debug=1`) turns diagnostics on. With no artifact database,
+- **Owner only.** Players' builds (GitHub Pages, the Windows app, the normal and RA2 artifacts) never turn diagnostics on;
+  `?debug=1` is ignored there. A developer's own copy (localhost or a file) takes `?debug=1`. With no artifact database,
   snapshots stay queued on the device; DIAG > Export copies them.
 
 ## On the iPhone
