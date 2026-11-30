@@ -5926,7 +5926,7 @@ function updateUnload(u, dt) {
   if (u.def.ferry && shoreCell(u) < 0) { u.unload = false; say(u.team, 'Move the Transport to the shore'); return; }
   if (u.def.ferry && !ferryTurn(u, dt)) { u.unloadT = 0; return; }   // the ramp to the shore first
   u.unloadT = u.def.ferry ? 0.55 : APC_DROP_GAP;
-  unloadOne(u);
+  unloadOne(u, u.unloadAi);   // (unloadAi: how the computer's units carry on once ashore, as in unloadOne; unset: they hunt)
   if (!u.cargo.length) u.unload = false;
 }
 function apcEscape(e) {
