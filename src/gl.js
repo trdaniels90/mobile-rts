@@ -67,11 +67,13 @@ const GLR = (() => {
   // framebuffers and viewports are RS times larger, and the light pass works its view position back (uRS).
   let RS = typeof HD !== 'undefined' && HD.on ? HD.FK || HD.K : 1;   // (art.js HD.FK: 4 since 2026-11-29; the ground's own HD.K stays 2)
   R.rs = RS;
-  // Adaptive frame (RA2 build, a study for developers: ?frs=auto; not the default): the frame at 2 px a view px while the
+  // Adaptive frame (RA2 build; the default since 2026-11-30, after the owner's 1 v 1 on a phone stood frozen some 20 s at the
+  // start: the fixed 4x frame, four times the screen's pixels at a phone's usual zoom, kept frames slow, so the loading card
+  // waited its full SETTLE_MAX; ?frs=fixed for the fixed frame, to compare): the frame at 2 px a view px while the
   // screen shows 2 or fewer (a phone at its usual zoom: the frame then is the screen's own size, nothing stretched or
   // shrunk on the way), at HD.FK when zoomed in further. The pictures stay the HD ones: the vehicles' 2x frames are their
   // masters made smaller once offline (pack.py), the structures' HD sheets are 2x anyway.
-  R.frs = typeof HD !== 'undefined' && HD.on && typeof location !== 'undefined' && /[?&]frs=auto\b/.test(location.search) ? 'auto' : 'fixed';
+  R.frs = typeof HD !== 'undefined' && HD.on && typeof location !== 'undefined' && !/[?&]frs=fixed\b/.test(location.search) ? 'auto' : 'fixed';
   const frsPick = () => {
     if (R.frs !== 'auto') return;
     const c = typeof document !== 'undefined' && document.getElementById('game'), z = typeof window !== 'undefined' && window.__ps && window.__ps.cam ? window.__ps.cam.z : 1;

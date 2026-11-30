@@ -3976,6 +3976,12 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   Cost: the fixed 4x frame at an iPhone's normal zoom is 1568 x 1872 (48 MB of render targets, 3 fps in emulation, against
   5.7 MB and 25 fps legacy); frs=auto makes it 784 x 936 (the screen's size: 14 MB, 9 fps) for the same detail (43%).
   Saved "off" settings: HD and HD ground stay on.
+- **Adaptive frame made the default (owner, 2026-11-30: "starting a 1v1 skirmish on mobile freezes the game", playing after
+  about 20 s).** The fixed 4x frame at a phone's start zoom (1728 x 2172 on a Pro Max) kept frames over 250 ms, so the loading
+  card waited its full SETTLE_MAX (20 s). Emulated iPhone 15 Pro Max, Start to a running 1 v 1 on A Bridge Too Far: fixed 4x
+  30 s, adaptive 6.4-7 s, legacy (?hd=0) 4 s; detail unchanged (43% normal zoom, 97% max). ?frs=fixed for the old frame.
+  Testing note: the single-file build has no viewport meta (the artifact's frame supplies the width), so opened on its own
+  in an emulated phone it lays out at 980 px; prepend the meta for such tests.
 - **Build-menu picture:** `rh_vehicle.py cameo` (the whole tank at makeCameo's view, -0.55, at R 12, and its team mask),
   packed as cameo.webp / cameo_mask.webp; rhveh.js wraps cameoURL: makeCameo's backdrop at 4 x 64 x 48, the tank at 92 %
   of the width, the Allies' blue and a teammate's two colours made at loading; a sidebar already up gets it in place.
