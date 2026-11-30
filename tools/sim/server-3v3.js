@@ -9,7 +9,7 @@ const VERSION = require(root + '/server/headless.js').load().get('VERSION');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 function player(name) {
   const ws = new WebSocket('ws://127.0.0.1:18473'), p = { ws, name, msgs: [], last: {} };
-  ws.on('message', (d) => { const m = JSON.parse(d); p.msgs.push(m.k); p.last[m.k] = m; });
+  ws.on('message', (d) => { const m = JSON.parse(d); p.msgs.push(m.k); p.last[m.k] = m; if (m.k === 'start') ws.send(JSON.stringify({ k: 'loaded' })); });   // (a real phone says so once the battle has loaded: server.js R.boot)
   p.open = new Promise((r) => ws.on('open', r));
   p.send = (m) => ws.send(JSON.stringify(m));
   return p;

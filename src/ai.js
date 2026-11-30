@@ -652,7 +652,7 @@ function aiLiftSolo(team) {
       if (!t) return;
       const d = unitDir(t, home); want = { x: t.x + d.x * off, y: t.y + d.y * off };
     }
-    if (aiLiftGo(team, plan, want, { mode: 'hunt' })) { team.assaultT = G.t + L.solo * (G.diffKey === 'hard' ? 0.75 : 1) * (0.8 + Math.random() * 0.4); return; }
+    if (aiLiftGo(team, plan, want, { mode: 'hunt' })) { team.assaultT = G.t + L.solo * (diffKeyOf(team) === 'hard' ? 0.75 : 1) * (0.8 + Math.random() * 0.4); return; }
   }
 }
 // Soldiers dropped with a wave hold where they landed (unloadOne 'wait') until the wave engages: one of its units fighting or
@@ -856,7 +856,7 @@ function aiEngRaid(team) {
 // Its waves never take these soldiers (they are not staged); its other orders bring them out like anyone's.
 const AI_GARRISON = { normal: 2, hard: 3 };
 function aiGarrison(team) {
-  const want = AI_GARRISON[G.diffKey] && Math.max(1, AI_GARRISON[G.diffKey] + (aiOf(team).garAdd || 0));
+  const want = AI_GARRISON[diffKeyOf(team)] && Math.max(1, AI_GARRISON[diffKeyOf(team)] + (aiOf(team).garAdd || 0));
   if (!want || !G.houses || !G.houses.length || G.t < 240 || G.t < (team.garT || 0)) return;
   team.garT = G.t + 15;
   const mine = unitsOf(team.id), going = new Set(mine.filter((u) => u.order.type === 'garrison').map((u) => u.order.target));
@@ -882,11 +882,11 @@ function aiGarrison(team) {
 const AI_WALL_CAP = { normal: 20, hard: 36 };
 function aiWalls(team) {
   if (team.ring && !team.ring.skip) return;   // a ring builder (aiRing) lays no short lines
-  const cap = AI_WALL_CAP[G.diffKey] && Math.round(AI_WALL_CAP[G.diffKey] * (aiOf(team).wallMul || 1));
+  const cap = AI_WALL_CAP[diffKeyOf(team)] && Math.round(AI_WALL_CAP[diffKeyOf(team)] * (aiOf(team).wallMul || 1));
   if (!cap || G.t < 300 || G.t < (team.wallT || 0)) return;
   team.wallT = G.t + 15;
   if (team.credits < 1200) return;
-  const kind = G.diffKey === 'hard' && wallAvailable(team, 'concrete') ? 'concrete' : team.faction === 'allies' ? 'sandbag' : 'wire';
+  const kind = diffKeyOf(team) === 'hard' && wallAvailable(team, 'concrete') ? 'concrete' : team.faction === 'allies' ? 'sandbag' : 'wire';
   if (!wallAvailable(team, kind)) return;
   let own = 0;
   if (G.wallN) for (let c = 0; c < NCELLS; c++) if (G.wall[c] && G.wallTeam[c] === team.id) own++;
@@ -1200,11 +1200,11 @@ function aiFleet(team, c, money, capped) {
   const yard = shipYardOf(team);
   if (!c[yard]) return;
   const fleet = unitsOf(team.id).filter((u) => u.def.naval && u.def.weapon);
-  const want = G.diffKey === 'easy' ? 2 : G.diffKey === 'hard' ? 6 : 4;
+  const dk = diffKeyOf(team), want = dk === 'easy' ? 2 : dk === 'hard' ? 6 : 4;
   // Cut off by sea: Transports to carry the army across come first (aiFerry), as many as FERRY_WANT.
   if (team.naval && team.naval.isle) {
     const lift = team.faction === 'allies' ? 'lst' : 'lcu', have = unitsOf(team.id).filter((u) => u.type === lift).length + (team.queues.naval || []).filter((i) => i.type === lift).length;
-    if (have < FERRY_WANT[G.diffKey] && money > 600 && !(team.queues.naval || []).length && available(team, lift)) startProduction(team, lift);
+    if (have < FERRY_WANT[diffKeyOf(team)] && money > 600 && !(team.queues.naval || []).length && available(team, lift)) startProduction(team, lift);
     aiFerry(team);
   }
   const foeShips = enemyUnitsOf(team.id).filter((u) => u.def.naval && !camoHidden(u, team.id)).length;
@@ -1460,7 +1460,7 @@ function aiThink(team) {
 
   // Keep the economy running.
   const refineries = c.refinery || 0, trucks = c.harv || 0;
-  const wantTrucks = refineries * 2 - (G.diffKey === 'easy' ? refineries : 0);
+  const wantTrucks = refineries * 2 - (diffKeyOf(team) === 'easy' ? refineries : 0);
   const vq = team.queues.vehicle;
   if (c.factory && trucks < wantTrucks && !vq.some((i) => i.type === 'harv') && trucks < aiOf(team).econ.trucks) startProduction(team, 'harv');
   // Normal and Hard pay for a missing Ore Truck before buying more army.
@@ -1568,7 +1568,7 @@ function aiLaunch(team, ready) {
   const A = aiOf(team), r = Math.random;
   if (!team.plan) team.plan = aiPlanWave(team);
   // No attacks until it has found the enemy base: once the first-wave timer is up, it scouts.
-  const scoutT = G.t >= Math.max(Math.min(A.firstWave, G.diff.ai.firstWave), 60);   // (a late style still scouts on the difficulty's time)
+  const scoutT = G.t >= Math.max(Math.min(A.firstWave, diffOf(team).ai.firstWave), 60);   // (a late style still scouts on the difficulty's time)
   if (!enemyBaseKnown(team.id)) { if (scoutT) aiScout(team, ready); return; }
   // Team games: one base found is not all of them. It keeps one scout out until it has found every enemy base (its
   // waves go meanwhile), so aiPickFoe has more than one enemy to share out (before, every computer stopped at the first
@@ -1680,9 +1680,9 @@ function aiStyle(team) {
 // The difficulty's computer settings with this side's personality applied (one copy per difficulty and style).
 const aiOfCache = new Map();
 function aiOf(team) {
-  const base = G.diff.ai;
+  const base = diffOf(team).ai;
   if (!base.planner || !team || !team.isAI) return base;
-  const key = G.diffKey + ':' + aiStyle(team) + (TRANSPORTS ? ':lift' : '');
+  const key = diffKeyOf(team) + ':' + aiStyle(team) + (TRANSPORTS ? ':lift' : '');
   let A = aiOfCache.get(key);
   if (!A) {
     const s = AI_STYLES[team.style];
@@ -1852,7 +1852,7 @@ function aiStrike(team) {
 function aiPincerStart(team, units, target, strike, n = 2) {
   if (team.pincer) return false;
   let spots = null;
-  if (A_PLANNER()) for (let k = n; k >= 2 && !spots; k--) spots = aiApproachSpots(team, units[0], target, k);
+  if (A_PLANNER(team)) for (let k = n; k >= 2 && !spots; k--) spots = aiApproachSpots(team, units[0], target, k);
   if (!spots || spots.length < 2) {
     const r = rallyPoint(team), base = Math.atan2(r.y - target.y, r.x - target.x);
     spots = [];
@@ -1870,7 +1870,7 @@ function aiPincerStart(team, units, target, strike, n = 2) {
   mix.forEach((u, i) => groups[i % spots.length].push(u));
   return aiGather(team, groups, spots, target, strike, units.length);
 }
-const A_PLANNER = () => !!G.diff.ai.planner;
+const A_PLANNER = (team) => !!diffOf(team).ai.planner;
 // The wave goes round to one gathering point first, then in on the target (planner waves, A.approach).
 function aiApproachStart(team, units, target, strike) {
   if (team.pincer) return false;

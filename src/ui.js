@@ -441,18 +441,14 @@
   let online = null;   // { opponent } during an online battle
   let mission = false; // a skirmish the player started or continued (not the battle behind the menu): saved as it goes
   let mapId = DEFAULT_MAP;   // the skirmish map chosen on the map screen
-  let battleMode = '1v1';    // and the battle: '1v1', '2v2' or '3v3' (BATTLES in maps.js; you and computer allies against computers)
+  let skirmishSides = null;  // and its sides, from the skirmish lobby (newWorld's sides: yours first, each computer with its difficulty)
   // A team skirmish: you (side 0) and computer allies of your side against as many of the other, the
   // alliances alternating (sides 0, 2, 4 are yours).
-  function teamSides(f, size) {
-    const foe = f === 'allies' ? 'soviets' : 'allies', sides = [];
-    for (let i = 0; i < size * 2; i++) sides.push({ faction: i % 2 ? foe : f, ally: i % 2, ai: i !== 0 });
-    return sides;
-  }
-  function startGame(seed, mode = '1v1', watch = false) {
-    const size = battleOf(mode).size;
-    if (watch) newWorld(faction, diffKey, seed, 0, false, mapId, teamSides(faction, size).map((d) => Object.assign(d, { ai: true })));
-    else if (size > 1 && !battleOf(mode).coop) newWorld(faction, diffKey, seed, 0, false, mapId, teamSides(faction, size));
+  // sides: the skirmish lobby's (null: a 1 v 1 against the computer). ?side=1 in the address: you play side 1 of a 1 v 1.
+  function startGame(seed, sides = null, watch = false) {
+    if (sides && watch) sides = sides.map((d) => Object.assign({}, d, { ai: true, diff: d.diff || 'normal' }));
+    if (sides && !watch && mySide === 1 && sides.length === 2) newWorld(faction, diffKey, seed, 1, false, mapId, [sides[1], Object.assign({}, sides[0], { ally: 1 })].map((d, i) => Object.assign(d, { ally: i })));
+    else if (sides) newWorld(faction, diffKey, seed, 0, false, mapId, sides);
     else newWorld(faction, diffKey, seed, mySide, false, mapId);
     online = null; mission = false;
     if (watch) { G.spectate = true; G.mapViewUsed = true; G.speed = 1; G.seen = new Uint8Array(NCELLS).fill(1); }
@@ -522,9 +518,9 @@
         try { localStorage.setItem('rh-coop-matches', JSON.stringify(Object.fromEntries(keep.map((k) => [k, ids[k]])))); } catch (_) {}
       }
     } else Report.start(o.faction, null, 'pvp', o.opponent);
-    hideMenu();
-    eva('Select a structure to build');
+    hideMenu();   // (the online page stays up over it, with everyone's loading bars, until the battle runs: UIBridge.ran)
   };
+  UIBridge.ran = () => { if (G && !G.spectate) eva('Select a structure to build'); };
   $('onlineBtn').addEventListener('click', () => Online.open(faction));
 
   // A mission the player starts (not the battle behind the menu): reported anonymously, see report.js.
@@ -532,7 +528,7 @@
     Net.leave();
     Report.quit();   // a mission left undecided counts as quit
     SaveGame.clear();
-    startGame(undefined, battleMode);
+    startGame(undefined, skirmishSides);
     Sound.newMatch();
     mission = true;
     Report.start(faction, diffKey);
@@ -555,7 +551,7 @@
   function startWatch() {
     Net.leave();
     if (mission) Report.quit();
-    startGame(undefined, battleMode, true);
+    startGame(undefined, skirmishSides, true);
     Sound.newMatch();
   }
   // The skirmish under way is saved when the menu opens (which it also does when the phone locks or
@@ -2424,20 +2420,21 @@ function draw() {
     b.disabled = true; b.textContent = 'Loading…';
     continueMission().finally(() => { b.disabled = false; showContinue(); });
   });
-  // Skirmish opens the map screen first; starting from there builds the battle.
-  // (the map editor, editor.js: Play opens this screen on its map, Explore goes straight in)
+  // Skirmish opens the skirmish lobby (maps.js MapSelect): its places, sides, teams and map. Start builds the battle behind
+  // it, and the lobby stays up with the bar under your name until the battle is ready (BattleBoot), then closes.
+  // (the map editor, editor.js: Play opens the lobby on its map, Explore goes straight in)
   const openSkirmish = (sel) => {
     if (sel) mapId = sel;
-    MapSelect.open(mapId, battleMode, setupEl, (id, mode, watch) => {
-      mapId = id; battleMode = mode || '1v1';
-      ui.startBtn.textContent = 'Loading…';
-      ui.startBtn.disabled = true;
+    MapSelect.open(mapId, (cfg, watch) => {
+      mapId = cfg.map; skirmishSides = cfg.sides;
+      if (!watch) { faction = cfg.sides[0].faction; diffKey = cfg.diff; if (MapSelect.faction) try { localStorage.setItem('ps-faction', MapSelect.faction); } catch (_) {} }
+      if (typeof Preload !== 'undefined') Preload.stop();
       setTimeout(() => {
         endPlace();
         if (watch === 'explore') startExplore(); else if (watch && Account.owner) startWatch(); else startMission();
-        ui.startBtn.disabled = false;
         hideMenu();
-        if (!G.spectate) eva('Select a structure to build');
+        const spectate = !!G.spectate;
+        BattleBoot.hook = { progress: (f) => MapSelect.progress(f), done() { MapSelect.close(); if (!spectate) eva('Select a structure to build'); } };
       }, 30);
     });
   };
@@ -2605,7 +2602,12 @@ function draw() {
     const rs = typeof GLR === 'object' && GLR && GLR.resident ? GLR.resident() : null;   // (gl.js stage 6: the whole ground, compressed)
     const t = now - loadFor.since, ready = SpriteSheets.ready() && G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)) && (typeof cliffsReady !== 'function' || cliffsReady()) && t > LOAD_MIN;
     const most = rs === 'building' ? RES_LOAD_MAX : LOAD_MAX;
-    if (((ready || t > most) && now - loadFor.slow > SETTLE_MS) || t > SETTLE_MAX) { loadFor.done = true; loadFor.doneAt = now; loadFor.t = { ms: Math.round(t), full: !ready, slow: loadFor.nSlow }; showLoading(false, 1); return false; }
+    const hook = BattleBoot.hook;   // (loading in a lobby: its bar, not the card)
+    if (((ready || t > most) && now - loadFor.slow > SETTLE_MS) || t > SETTLE_MAX) {
+      loadFor.done = true; loadFor.doneAt = now; loadFor.t = { ms: Math.round(t), full: !ready, slow: loadFor.nSlow };
+      if (hook) { BattleBoot.hook = null; guard('boot', () => { hook.progress(1); hook.done(); }); } else showLoading(false, 1);
+      return false;
+    }
     // The bar: 90% for what loads (sprite sheets, the ground on screen, the crags: each the share of the most it waited
     // for), the rest while the frames settle (SETTLE_MS without a late one). It never goes back.
     const F = loadFor, part = (k, left) => { F[k] = Math.max(F[k] || 0, left); return F[k] ? 1 - left / F[k] : 1; };
@@ -2613,7 +2615,8 @@ function draw() {
     if ((ready || t > most) && !F.readyAt) F.readyAt = now;
     const bar = F.readyAt ? 0.9 + 0.1 * Math.min(1, (now - Math.max(F.readyAt, F.slow)) / SETTLE_MS) : 0.9 * got;
     F.bar = Math.max(F.bar || 0, bar);
-    if (t > 120) showLoading(true, F.bar);   // (a fast device is ready before the card would even show)
+    if (hook) guard('boot', () => hook.progress(F.bar));
+    else if (t > 120) showLoading(true, F.bar);   // (a fast device is ready before the card would even show)
     return true;
   }
   function showLoading(on, frac) {

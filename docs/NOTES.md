@@ -3639,3 +3639,36 @@ dock against the shore). `nearestRefinery(u)`: the nearest of its own refineries
 used where a truck heads home to unload (`updateHarvester` 'return') and where it picks a field (`pickField`). With none it can
 reach, it waits where it is and the player is told "Ore Truck cannot reach a refinery" (every 30 s at most). A span down splits
 the banks; rebuilt, trucks cross again. Test: `node tools/sim/ore-islands.js <repo>` (Twin Isles and Rivergate City).
+
+## Skirmish lobby and loading in the lobby (2026-11-30, not released, both modes; the server must match)
+
+Owner (screenshots of Red Alert 2's skirmish and online host screens): "When you press skirmish it should take you to a lobby
+like in multiplayer and there is where all the loading is done ... it shows a progress bar under your name." Picks: the normal
+game; the bar covers everything (downloads, then the battle loading; no Loading card); online battles wait for everyone;
+side and difficulty per place, plus team (colours and starts stay automatic).
+
+- **Skirmish lobby** (maps.js `MapSelect`, `#maps.rl`, CSS "Skirmish lobby" in `style.css`): replaces the map screen and its
+  1 v 1 / 2 v 2 / 3 v 3 tabs. Six rows (Players, Side, Color, Team), as many open as the map takes (`teamMax` x 2, at most 6):
+  you first (your name and the bar), then each place Closed / Easy / Normal / Hard Computer, Allies / Soviets / Random, Team 1
+  or 2. Colour shows what newWorld will give (`???` for Random). Start is refused (with a line why) unless Team 2 has someone and
+  neither team is larger than the map takes. Quick setup buttons (`[data-mode]`, kept for tests) fill a 1 v 1, 2 v 2 or 3 v 3;
+  the map cards (`[data-map]`) sit below the rows (Choose Map scrolls there); the right column has the map's picture, its name
+  and Start Game (`[data-map-go]`), Choose Map, Explore Map, Watch AI vs AI (owner) and Back. Places are kept in
+  localStorage `rh-lobby`. Random is settled when Start is pressed.
+- **Per-side difficulty:** newWorld's `sides[i].diff` becomes `team.diffKey`; world.js `diffOf(team)` / `diffKeyOf(team)`
+  (falling back to `G.diff`) replace `G.diff` / `G.diffKey` wherever a side is known (starting money, income, build speed,
+  the AI's settings, `aiOf`'s cache key, garrison, walls, ferries, trucks). Old saves have no `diffKey`: the battle's.
+  The match report and save use the first enemy computer's difficulty (`diffKey` in ui.js).
+- **Loading in the lobby:** `BattleBoot.hook` (maps.js). While it is set, ui.js `loading` sends its bar (0..1) to
+  `hook.progress` instead of the Loading card, and calls `hook.done()` when the battle is ready. Opening the lobby starts the
+  downloads (net.js `Preload`, now with several `onStep` listeners and `stop()`; a Random side fetches both factions); the bar
+  under your name says Downloading n% / Ready. Start builds the battle behind the lobby (menu hidden, battle held by `loading`),
+  the bar says Loading n%, and the lobby closes when it is done (then "Select a structure to build").
+- **Online:** after `start`, net.js `begin` sets `boot` and `G.boot` (world.js `update`, `guestStep` and the reports skip while
+  it is set), and the hook sends `{ k: 'prog', p }` (5% steps) and `{ k: 'loaded' }`. The online page stays up (`bootView`,
+  `#online.on-boot`: opaque, no close) with a bar per player. Server (`R.boot`): nothing moves until every connected seat has
+  sent `loaded`, or `BOOT_LIMIT` (60 s, env); it sends `{ k: 'boot', prog }` as bars change and `{ k: 'run' }` to begin
+  (the start's grace, `START_GRACE`, counts from then; a phone quiet for `SILENT_START` while loading is dropped; one coming
+  back gets `run` or the bars again). Phone to phone the host waits for its own load and the guest's `loaded` (60 s at most)
+  and sends `run`. The raw WebSocket tests (`server-3v3.js`, `server-coop-*.js`) send `loaded` on `start`.
+- Continue (a saved skirmish) still loads behind the Loading card: it has no lobby.

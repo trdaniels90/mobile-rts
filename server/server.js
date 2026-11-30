@@ -17,6 +17,7 @@
 //                    { k: 'lobby', faction, map } (leader, 1 v 1: side 0's faction)
 //                    { k: 'setup', mode, map, diff } (leader) | { k: 'faction', slot, faction } | { k: 'prog', p } (lobby downloads, 0-100)
 //                    { k: 'team' } (move to the other alliance) | { k: 'go' } (leader)
+//                    (a battle loading, R.boot) { k: 'prog', p } (how far this phone has loaded it, 0-100) | { k: 'loaded' }
 //                    { k: 'mate', slot } (leader, co-op: an open place on the players' team to the computer and back)
 //                    { k: 'saves' } (leader, co-op: list saved battles) | { k: 'load', id } (leader: continue one; id null: a new battle)
 //                    { k: 'chat', text, team } | { k: 'mark', x, y } (a map ping, to the sender's team) (chat.js; passed on by relayTalk)
@@ -26,6 +27,7 @@
 //                    { k: 'lobby', faction, map, mode, diff, host, guest, slots, mine, ready }
 //                    { k: 'start', seed, faction, match, map, side, sides, mode, diff }
 //                    { k: 'saves', list } | { k: 'saved', by } (the battle was saved and the room closes) | { k: 'err', why: 'save' }
+//                    { k: 'boot', prog } (each slot's loading, 0-100, null for the computer) | { k: 'run' } (everyone has loaded: play)
 //                    's' snapshots | 'end' | 'pong' | 'away' | 'resume' | 'left' | 'bye'
 const http = require('http');
 const vm = require('vm');
@@ -44,6 +46,9 @@ const SILENT = 6000;            // ms without a word from a phone: it has droppe
 const START_GRACE = process.env.START_GRACE !== undefined ? +process.env.START_GRACE : 90, SILENT_START = 30000;   // (START_GRACE=0: tests)
 const early = (R) => !!R.battle && Date.now() - R.battle.t0 < START_GRACE * 1000;
 const WAIT_LIMIT = +process.env.WAIT_LIMIT || 120;   // seconds to wait for a dropped player
+// Loading in the lobby (owner, 2026-11-30): a new battle is held (R.boot) until every phone in it says it has loaded it
+// (net.js bootDone), with a bar per player in the lobby, or BOOT_LIMIT s have gone; then everyone is sent 'run'.
+const BOOT_LIMIT = +process.env.BOOT_LIMIT || 60;
 const IDLE_LIMIT = 30 * 60;     // a room nobody is in closes after this long (seconds)
 const MAX_ROOMS = +process.env.MAX_ROOMS || 40;
 const SPEED = +process.env.SPEED || 1;   // tests only: run battles faster than real time
@@ -338,6 +343,8 @@ function start(R) {
   NetCore.hosting = true;
   R.seats.forEach((s) => { s.side = s.slot; s.peer = NetCore.peer(s.side, !!rs); s.away = false; s.left = false; });
   R.phase = 'battle'; R.snapT = 0; R.waitSince = 0; R.held = false; R.last = Date.now();
+  R.boot = { t0: Date.now() };
+  for (const s of R.seats) { s.load = 0; s.loaded = false; }
   R.battle = { id: uuid(), at: new Date().toISOString(), t0: Date.now(), map: R.map, diff, sides, seats: R.seats.length,
     steps: 0, stepMs: 0, stepMax: 0, slow: 0, peak: 0, bytes: 0, snapMax: 0, heldMs: 0, errors: [],
     cpu: { at: process.hrtime.bigint(), use: process.cpuUsage() }, cpuMin: { at: process.hrtime.bigint(), use: process.cpuUsage() }, cpuPeak: 0 };
@@ -355,8 +362,20 @@ function start(R) {
   R.timer = setInterval(() => tick(R), Math.round(STEP * 1000 / Math.max(1, SPEED)));
   log(R.code, rs ? 'saved battle continued at ' + Math.round(R.G.t) + ' s:' : 'battle started:', R.mode, sides.map((x) => (x.ai ? 'computer' : x.name) + '/' + x.ally).join(', '), 'on', R.map);
 }
+// Each place's loading (null: the computer's, or nobody's), for the bars in the lobby.
+function sendBoot(R) {
+  const prog = R.slots.map((x, i) => { const s = R.seats.find((o) => o.slot === i && !o.left); return s ? (s.loaded ? 100 : s.load || 0) : null; });
+  for (const s of R.seats) send(s.ws, { k: 'boot', prog });
+}
+function run(R, why) {
+  const now = Date.now();
+  R.boot = null; R.last = now; R.snapT = 0;
+  if (R.battle) R.battle.t0 = now;   // (the start's grace counts from here)
+  for (const s of R.seats) { s.heard = Math.max(s.heard, now - 1000); send(s.ws, { k: 'run' }); }
+  log(R.code, 'loaded:', why);
+}
 function backToLobby(R) {
-  clearInterval(R.timer); R.timer = null;
+  clearInterval(R.timer); R.timer = null; R.boot = null;
   R.phase = 'lobby';
   R.NetCore.hosting = false;
   R.saveId = null;
@@ -401,6 +420,14 @@ function tick(R) {
   let dt = Math.min(0.25, (now - R.last) / 1000) * SPEED;
   R.last = now;
   if (R.phase !== 'battle' || !G || G.over || R.quitting) return;
+  if (R.boot) {
+    // Loading: nothing moves until every phone still here has loaded (or BOOT_LIMIT); a quiet one has until SILENT_START.
+    for (const s of R.seats) if (s.ws && now - s.heard > SILENT_START) { log(R.code, s.name, 'silent while loading: dropped'); drop(R, s); }
+    const live = R.seats.filter((s) => s.ws && !s.left);
+    if (live.every((s) => s.loaded)) run(R, 'everyone');
+    else if (now - R.boot.t0 > BOOT_LIMIT * 1000 / SPEED) run(R, 'waited ' + BOOT_LIMIT + ' s for ' + live.filter((s) => !s.loaded).map((s) => s.name).join(', '));
+    return;
+  }
   // Phones that have gone quiet have dropped.
   const grace = early(R);
   for (const s of R.seats) if (s.ws && now - s.heard > (grace ? SILENT_START : SILENT)) { log(R.code, s.name, 'silent: dropped'); drop(R, s); }
@@ -535,8 +562,10 @@ function onMessage(ws, m, st) {
         seat.ws = ws; seat.heard = Date.now(); seat.away = false;
         st.room = room; st.seat = seat;
         send(ws, { k: 'room', code: room.code, lead: room.seats[0] === seat });
-        if (room.phase === 'battle' && seat.peer) seat.peer = room.NetCore.peer(seat.side, true);   // a full snapshot starts its copy afresh
-        else sendLobby(room);
+        if (room.phase === 'battle' && seat.peer) {
+          seat.peer = room.NetCore.peer(seat.side, true);   // a full snapshot starts its copy afresh
+          if (room.boot) sendBoot(room); else send(ws, { k: 'run' });   // (its copy may have missed the start)
+        } else sendLobby(room);
         log(room.code, seat.name, 'is back');
         return;
       }
@@ -624,8 +653,13 @@ function onMessage(ws, m, st) {
   } else if (m.k === 'team' && lobby && BATTLES[R.mode].size > 1 && !BATTLES[R.mode].coop) {
     const to = freeSlot(R, R.slots[s.slot].ally === 0 ? 1 : 0);
     if (to !== undefined) { s.slot = to; sendLobby(R); }
+  } else if (m.k === 'prog' && R.boot) {
+    const p = Math.max(0, Math.min(100, Math.round(+m.p) || 0));
+    if (p !== s.load) { s.load = p; sendBoot(R); }
+  } else if (m.k === 'loaded' && R.boot) {
+    if (!s.loaded) { s.loaded = true; s.load = 100; sendBoot(R); }
   } else if (m.k === 'go' && lead) start(R);
-  else if (m.k === 'c' && R.phase === 'battle' && !R.G.hold && s.peer && !s.left) R.NetCore.applyCommand(s.side, m);
+  else if (m.k === 'c' && R.phase === 'battle' && !R.boot && !R.G.hold && s.peer && !s.left) R.NetCore.applyCommand(s.side, m);
   else if (m.k === 'away' && R.phase === 'battle') { s.away = true; if (!early(R)) { R.held = true; for (const o of R.seats) if (o !== s) send(o.ws, { k: 'away' }); } }
   else if (m.k === 'back' || m.k === 'resume') s.away = false;
   else if (m.k === 'quit' && R.phase === 'battle' && !R.G.over && !s.left) handOver(R, s, m.how === 'out' ? 'out' : 'quit');

@@ -197,7 +197,7 @@ const Report = (() => {
             tiles: p.tiles, miss: G.ground ? G.ground.missing || 0 : 0, gl: typeof GLR === 'object' && GLR && GLR.on ? 1 : 0, dp: p.dp ? partsOf(p.dp, 1) : undefined, ge: p.ge || undefined });
         }
       }
-      if (state || G.paused || G.hold || gap > 1 || document.hidden) return;   // a gap over a second is a pause
+      if (state || G.paused || G.hold || G.boot || gap > 1 || document.hidden) return;   // a gap over a second is a pause
       const i = Math.min(180, Math.floor(G.t / 60));
       const m = P.min[i] || (P.min[i] = { m: i, f: 0, ft: 0, slow: 0, long: 0, worst: 0, upd: 0, drw: 0, jumps: 0, wait: 0, units: 0 });
       m.f++; m.ft += gap; m.upd += upd; m.drw += drw;

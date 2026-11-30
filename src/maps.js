@@ -2001,53 +2001,203 @@ function mapCardsHtml(selected, cls = '', mode = null, only = false, online = fa
     `<button type="button" data-map="${id}" aria-pressed="${id === selected}"${mode && !battleFits(id, mode) ? ' disabled' : ''}>${MAPS[id].img ? `<img class="map-img" src="${MAPS[id].img}" alt="" width="224" height="224">` : ''}<span>${esc(MAPS[id].name)} <em class="map-size">up to ${most(id)}</em></span><small>${esc(MAPS[id].info)}. ${esc(MAPS[id].blurb)}</small></button>`).join('')}</div>`;
 }
 
-// The skirmish screen: MapSelect.open(selectedId, mode, setupEl, (id, mode, watch) => start the game).
-// Tabs along the top pick the battle (1 v 1, 2 v 2, 3 v 3: you and computer allies against computers) and show only
-// the maps made for it; setupEl (ui.js: the side and difficulty pickers) is put above the maps.
+// Loading a battle in a lobby (owner, 2026-11-30: "all the loading is done in the lobby ... a progress bar under your name"):
+// while BattleBoot.hook is set, ui.js `loading` reports the new battle's progress to it (hook.progress(0..1)) instead of
+// showing its Loading card, and calls hook.done() once the battle is ready (the skirmish lobby closes, online the phone
+// tells the server or the host it has loaded).
+const BattleBoot = { hook: null };
+
+// The skirmish lobby (owner, 2026-11-30, after Red Alert 2's skirmish screen): a row per place, you first, then up to five
+// computers, each with its side (Allies, Soviets or Random), difficulty (or Closed) and team; the map's picture on the right
+// with Start Game and Back. Its files download as soon as it opens (net.js Preload) and Start builds the battle behind it,
+// with the bar under your name, until it is ready to play.
+// MapSelect.open(selectedMap, onGo): onGo({ map, sides, diff }, watch) builds the battle (ui.js); sides as newWorld takes
+// them, side 0 yours. Kept for tests: #maps [data-mode] (fill the places for a 1 v 1, 2 v 2 or 3 v 3), [data-map], [data-map-go].
 const MapSelect = (() => {
-  let root = null, chosen = DEFAULT_MAP, go = null, mode = '1v1';
-  const TABS = Object.keys(BATTLES).filter((k) => BATTLES[k].skirmish);
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const SIDES = [['allies', 'Allies'], ['soviets', 'Soviets'], ['random', 'Random']];
+  const WHO = [['closed', 'Closed'], ['easy', 'Easy Computer'], ['normal', 'Normal Computer'], ['hard', 'Hard Computer']];
+  const PRESETS = ['1v1', '2v2', '3v3'];
+  const MAX = 6, KEY = 'rh-lobby';
+  let root = null, chosen = DEFAULT_MAP, go = null, busy = false;
+  // slots[0] is you: { faction }; the rest { faction, who: 'closed' | difficulty, ally }.
+  let slots = null;
+  function fresh() {
+    const s = [{ faction: 'allies', ally: 0 }];
+    for (let i = 1; i < MAX; i++) s.push({ faction: 'random', who: i === 1 ? 'normal' : 'closed', ally: i % 2 });
+    return s;
+  }
+  function loadSaved() {
+    try {
+      const o = JSON.parse(localStorage.getItem(KEY));
+      if (o && Array.isArray(o.slots) && o.slots.length === MAX) return o.slots.map((x, i) => ({
+        faction: ['allies', 'soviets', 'random'].includes(x.faction) ? x.faction : 'random',
+        who: i ? (WHO.some(([k]) => k === x.who) ? x.who : 'closed') : undefined, ally: i ? (x.ally ? 1 : 0) : 0 }));
+    } catch (_) {}
+    return null;
+  }
+  function keep() { try { localStorage.setItem(KEY, JSON.stringify({ slots })); } catch (_) {} }
+  // The largest team the map takes (battleFits: half its start positions, and its teamSize), and its places.
+  const teamMax = (id) => { const m = MAPS[validMap(id)], half = m.spawns ? m.spawns.length / 2 : 4; return ANY_BATTLE ? half : Math.min(half, m.teamSize || 1); };
+  const places = (id) => Math.min(MAX, teamMax(id) * 2);
+  const open1 = (x, i) => i === 0 || x.who !== 'closed';
+  // The places in play on this map (closed ones and those past the map's room left out), as [slot, index].
+  const inPlay = () => slots.map((x, i) => [x, i]).filter(([x, i]) => i < places(chosen) && open1(x, i));
+  function problem() {
+    const n = [0, 0];
+    for (const [x] of inPlay()) n[x.ally]++;
+    if (!n[1]) return 'Open a place on Team 2 for an enemy.';
+    const most = teamMax(chosen);
+    if (n[0] > most || n[1] > most) return `${MAPS[chosen].name} takes up to ${most} a team. Close a place or move one to the other team.`;
+    return null;
+  }
+  // Colours as newWorld gives them: a teammate of an earlier teammate's faction takes that faction's next colours.
+  function colours() {
+    const out = {}, seen = [];
+    for (const [x, i] of inPlay()) {
+      if (x.faction === 'random') { out[i] = null; continue; }
+      const n = seen.filter((o) => o.ally === x.ally && o.faction === x.faction).length;
+      seen.push(x);
+      const F = FACTIONS[x.faction];
+      out[i] = (n === 0 ? F.pal : n === 1 ? F.alt : F.alt2).main;
+    }
+    return out;
+  }
+  const sel = (name, i, list, cur, dis) => `<select data-slot="${i}" data-k="${name}" aria-label="${name}"${dis ? ' disabled' : ''}>${list.map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+  function rowHtml(x, i, col) {
+    const room = i < places(chosen), off = i > 0 && (x.who === 'closed' || !room);
+    const name = i === 0
+      ? `<div class="rl-you"><b>${esc((typeof Account !== 'undefined' && Account.name) || 'Commander')}</b><div class="on-prog rl-prog" data-prog-mine><i style="width:0%"></i><small></small></div></div>`
+      : sel('who', i, room ? WHO : [['closed', 'Closed']], room ? x.who : 'closed', busy || !room);
+    const c = off ? '' : col[i] ? `<span class="rl-col" style="background:${col[i]}"></span>` : '<span class="rl-col rl-q">???</span>';
+    return `<div class="rl-row${off ? ' rl-off' : ''}${i === 0 ? ' rl-me' : ''}">
+      <div class="rl-c rl-name">${name}</div>
+      <div class="rl-c">${off ? '' : `<span class="rl-crest" data-faction="${x.faction}"></span>${sel('faction', i, SIDES, x.faction, busy)}`}</div>
+      <div class="rl-c">${c}</div>
+      <div class="rl-c">${off ? '' : i === 0 ? '<span class="rl-fixed">Team 1</span>' : sel('ally', i, [['0', 'Team 1'], ['1', 'Team 2']], String(x.ally), busy)}</div>
+    </div>`;
+  }
   function render() {
-    if (!TABS.includes(mode)) mode = '1v1';
+    const m = MAPS[chosen], col = colours(), err = problem(), n = teamMax(chosen);
+    root.querySelector('.rl-rows').innerHTML = slots.map((x, i) => rowHtml(x, i, col)).join('');
+    root.querySelector('.rl-fill').innerHTML = '<span>Quick setup:</span>' + PRESETS.map((k) => `<button type="button" class="rl-btn rl-small" data-mode="${k}"${busy ? ' disabled' : ''}>${BATTLES[k].label}</button>`).join('');
+    root.querySelector('.rl-maps').innerHTML = mapCardsHtml(chosen, '');
+    if (busy) for (const b of root.querySelectorAll('.rl-maps button')) b.disabled = true;
+    root.querySelector('.rl-shot').innerHTML = m.img ? `<img src="${esc(m.img)}" alt="" width="224" height="224">` : '<span class="rl-noimg">?</span>';
+    root.querySelector('.rl-battle').innerHTML = `<b>Battle</b><span>${esc(m.name)} (up to ${n} v ${n})</span>`;
+    root.querySelector('.rl-msg').textContent = err || '';
+    const btns = root.querySelector('.rl-btns');
+    btns.innerHTML = `<button type="button" class="rl-btn rl-go" data-map-go${err || busy ? ' disabled' : ''}>${busy ? 'Loading…' : 'Start Game'}</button>
+      <button type="button" class="rl-btn" data-rl="maps"${busy ? ' disabled' : ''}>Choose Map</button>
+      <button type="button" class="rl-btn" data-map-explore${busy ? ' disabled' : ''}>Explore Map</button>` +
+      (typeof Account !== 'undefined' && Account.owner ? `<button type="button" class="rl-btn" data-map-watch${err || busy ? ' disabled' : ''}>Watch AI vs AI</button>` : '') +
+      `<button type="button" class="rl-btn rl-back" data-rl="back"${busy ? ' disabled' : ''}>Back</button>`;
+    want();
+    showProg();
+  }
+  // Downloads: everything a battle on this map with these sides fetches (net.js Preload), from the moment the lobby opens.
+  function want() {
+    if (busy || typeof Preload === 'undefined') return;
+    try { Preload.want({ host: { map: chosen }, slots: inPlay().map(([x]) => ({ ally: x.ally, faction: x.faction })) }); } catch (_) {}
+  }
+  // The bar under your name: the downloads, then (Start pressed) the battle loading.
+  let loadP = 0;
+  function showProg() {
+    const el = root && root.querySelector('[data-prog-mine]');
+    if (!el) return;
+    const dl = typeof Preload !== 'undefined' ? Preload.progress : null;
+    const p = busy ? Math.round(loadP * 100) : dl === null ? 0 : dl;
+    el.firstElementChild.style.width = p + '%';
+    el.querySelector('small').textContent = busy ? (p >= 100 ? 'Ready' : 'Loading ' + p + '%') : dl === null ? 'Getting ready…' : dl >= 100 ? 'Ready' : 'Downloading ' + dl + '%';
+    el.classList.toggle('on-prog-done', p >= 100);
+  }
+  // A quick setup: you and computer allies against as many computers (a map too small for it: the first that fits).
+  function preset(mode) {
+    const size = battleOf(mode).size;
     if (!battleFits(chosen, mode)) chosen = MAP_LIST.find((id) => battleFits(id, mode)) || chosen;
-    root.querySelector('.fm-tabs').innerHTML = TABS.map((k) =>
-      `<button type="button" role="tab" data-mode="${k}" aria-selected="${k === mode}" aria-current="${k === mode}">${BATTLES[k].label}</button>`).join('');
-    const n = MAP_LIST.filter((id) => battleFits(id, mode)).length;
-    root.querySelector('.map-mode').textContent = `${BATTLES[mode].skirmish}: ${n} map${n === 1 ? '' : 's'}`;
-    root.querySelector('.map-body').innerHTML = mapCardsHtml(chosen, '', mode, true);
-    root.querySelector('.map-btns').innerHTML = `<button type="button" class="mm-btn mm-go" data-map-go>Start ${BATTLES[mode].label}</button>` +
-      '<button type="button" class="pf-btn" data-map-explore>Explore this map · empty, no fog of war</button>' +
-      (typeof Account !== 'undefined' && Account.owner ? '<button type="button" class="pf-btn" data-map-watch>Watch AI vs AI · ' + battleOf(mode).label + ' (every side a computer)</button>' : '');
+    const was = slots;
+    slots = fresh();
+    slots[0].faction = was[0].faction;
+    for (let i = 1; i < MAX; i++) {
+      const s = slots[i];
+      s.ally = i % 2;
+      s.who = i < size * 2 ? (was[i].who !== 'closed' ? was[i].who : 'normal') : 'closed';
+      s.faction = was[i].faction;
+    }
+  }
+  // The battle as newWorld takes it: Random sides settled now.
+  function sides(allAI) {
+    const pick = (f) => (f === 'random' ? (Math.random() < 0.5 ? 'allies' : 'soviets') : f);
+    return inPlay().map(([x, i]) => i === 0 ? { faction: pick(x.faction), ally: 0, ai: !!allAI, diff: allAI ? 'normal' : undefined } : { faction: pick(x.faction), ally: x.ally, ai: true, diff: x.who });
   }
   function build() {
     root = document.createElement('div');
     root.id = 'maps';
+    root.className = 'rl';
     root.hidden = true;
-    root.innerHTML = `<div class="fm-book mm-book" role="dialog" aria-modal="true" aria-labelledby="mapTitle">
-      <header class="fm-top"><span class="fm-brand" id="mapTitle">Skirmish</span><div class="fm-tabs mm-tabs" role="tablist" aria-label="Battle"></div>
-        <button type="button" class="fm-close" aria-label="Close">✕</button></header>
-      <div class="fm-page mm-page"><div class="map-setup"></div><h3 class="map-mode"></h3><div class="map-body"></div></div>
-      <footer class="fm-foot map-btns"></footer>
+    root.innerHTML = `<div class="rl-screen" role="dialog" aria-modal="true" aria-labelledby="rlTitle">
+      <div class="rl-main">
+        <h2 class="rl-title" id="rlTitle">Skirmish Game</h2>
+        <div class="rl-head"><span>Players</span><span>Side</span><span>Color</span><span>Team</span></div>
+        <div class="rl-rows"></div>
+        <div class="rl-fill"></div>
+        <p class="rl-msg" role="status"></p>
+        <h3 class="rl-sub" id="rlMaps">Map</h3>
+        <div class="rl-maps"></div>
+      </div>
+      <div class="rl-side">
+        <div class="rl-panel rl-mapbox"><div class="rl-cap">Skirmish Game</div><div class="rl-shot"></div></div>
+        <div class="rl-panel rl-battle"></div>
+        <div class="rl-btns"></div>
+      </div>
     </div>`;
     document.body.appendChild(root);
+    root.addEventListener('change', (e) => {
+      const t = e.target.closest('select[data-slot]');
+      if (!t || busy) return;
+      const x = slots[+t.dataset.slot];
+      if (t.dataset.k === 'who') x.who = t.value;
+      else if (t.dataset.k === 'faction') x.faction = t.value;
+      else if (t.dataset.k === 'ally') x.ally = +t.value;
+      keep(); render();
+    });
     root.addEventListener('click', (e) => {
-      if (e.target.closest('.fm-close') || e.target === root) { close(); return; }
+      if (busy) return;
       const card = e.target.closest('[data-map]');
-      if (card) { chosen = validMap(card.dataset.map); render(); return; }
+      if (card) { chosen = validMap(card.dataset.map); render(); root.querySelector('.rl-main').scrollTop = 0; return; }
       const m = e.target.closest('[data-mode]');
-      if (m) { mode = m.dataset.mode; render(); root.querySelector('.fm-page').scrollTop = 0; return; }
-      if (e.target.closest('[data-map-go]')) { const f = go; close(); if (f) f(chosen, mode); }
-      if (e.target.closest('[data-map-explore]')) { const f = go; close(); if (f) f(chosen, mode, 'explore'); }   // (ui.js startExplore)
-      if (e.target.closest('[data-map-watch]')) { const f = go; close(); if (f) f(chosen, mode, true); }   // (owner only: ui.js startWatch)
+      if (m) { preset(m.dataset.mode); keep(); render(); return; }
+      const r = e.target.closest('[data-rl]');
+      if (r && r.dataset.rl === 'back') { close(); return; }
+      if (r && r.dataset.rl === 'maps') { root.querySelector('#rlMaps').scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+      if (e.target.closest('[data-map-go]')) start(null);
+      else if (e.target.closest('[data-map-explore]')) start('explore');
+      else if (e.target.closest('[data-map-watch]')) start(true);   // (owner only: ui.js startWatch)
     });
   }
-  function open(selected, selMode, setupEl, onGo) {
-    if (!root) build();
-    chosen = validMap(selected); mode = selMode || '1v1'; go = onGo;
-    if (setupEl) { root.querySelector('.map-setup').appendChild(setupEl); setupEl.hidden = false; }
+  function start(watch) {
+    if (busy || (watch !== 'explore' && problem()) || !go) return;
+    busy = true; loadP = 0;
+    render();
+    const ss = sides(watch === true);
+    const enemy = ss.find((x) => x.ally !== 0 && x.diff);
+    go({ map: chosen, sides: ss, diff: (enemy && enemy.diff) || 'normal' }, watch);
+  }
+  function open(selected, onGo) {
+    if (!root) { build(); if (typeof Preload !== 'undefined') Preload.onStep(() => { if (!root.hidden && !busy) showProg(); }); }
+    if (!slots) slots = loadSaved() || fresh();
+    chosen = validMap(selected); go = onGo; busy = false;
     render();
     root.hidden = false;
+    root.querySelector('.rl-main').scrollTop = 0;
   }
-  function close() { if (root) root.hidden = true; }
-  return { open, close };
+  function close() { if (root) root.hidden = true; busy = false; }
+  return {
+    open, close,
+    // While the battle loads behind the lobby (BattleBoot): 0..1.
+    progress(f) { loadP = Math.max(loadP, f); showProg(); },
+    // The side you last played (online uses it).
+    get faction() { return slots && slots[0].faction !== 'random' ? slots[0].faction : null; },
+    set faction(f) { if (slots && f) { slots[0].faction = f; keep(); } },
+  };
 })();

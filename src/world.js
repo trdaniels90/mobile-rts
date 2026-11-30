@@ -37,7 +37,7 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
   if (!sides) {
     sides = [0, 1].map((i) => (i === me ? { faction: playerFaction, ally: i, ai: false } : { faction: enemyFaction, ally: i, ai: !pvp }));
   }
-  const teams = sides.map((d, i) => Object.assign(makeTeam(i, d.faction, !!d.ai), { ally: d.ally, name: d.name || null }));
+  const teams = sides.map((d, i) => Object.assign(makeTeam(i, d.faction, !!d.ai), { ally: d.ally, name: d.name || null, diffKey: d.diff && DIFFICULTY[d.diff] ? d.diff : null }));
   // A teammate of the same faction as an earlier teammate gets the faction's alternate colours (a third, in
   // 3 v 3, the second alternate).
   teams.forEach((t, i) => {
@@ -56,7 +56,7 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
     log: { samples: [], events: [], fallen: [], waves: teams.map(() => 0), lastH: teams.map(() => 0) },   // for the debrief
     teams,
   };
-  for (const t of teams) if (t.isAI) t.credits = G.diff.credits;
+  for (const t of teams) if (t.isAI) t.credits = diffOf(t).credits;
   // Start positions: a random one for side 0, and for the enemy a random one from the other half of
   // the list (across the lakes or the river), so the two bases never start on the same side. In a
   // team game (2 v 2, 3 v 3, co-op) each alliance gets its own half, one position each, none shared.
@@ -121,6 +121,9 @@ const alliedSides = (a, b) => a === b || (!!G.teams[a] && !!G.teams[b] && G.team
 const foesOf = (side) => G.teams.filter((t) => hostile(side, t.id)).map((t) => t.id);
 const foeOf = (side) => foesOf(side)[0];
 const teamGame = () => G.teams.length > 2;
+// A side's difficulty (data.js DIFFICULTY): a skirmish lobby gives each computer its own (team.diffKey); otherwise the battle's.
+const diffKeyOf = (team) => (team && team.diffKey && DIFFICULTY[team.diffKey] ? team.diffKey : G.diffKey);
+const diffOf = (team) => DIFFICULTY[diffKeyOf(team)] || G.diff;
 
 function makeTeam(id, faction, isAI) {
   return {
@@ -2739,7 +2742,7 @@ const AI_ALLY_DELAY = 10;   // seconds an ally's base must be under attack befor
 function defendAllies(team) {
   if (!teamGame()) return;
   if (!alliesOf(team).length && unitsOf(team.id).some((u) => u.garrison)) recallAlly(team, true);   // nobody left to help
-  const helping = team.isAI ? G.diff.ai.adapt : unitsOf(team.id).some((u) => u.garrison);
+  const helping = team.isAI ? diffOf(team).ai.adapt : unitsOf(team.id).some((u) => u.garrison);
   if (!helping && !unitsOf(team.id).some((u) => u.assisting)) return;
   // A human defends the ally they picked; the computer answers any ally's call.
   const allies = team.isAI ? alliesOf(team) : [assistAlly(team)].filter(Boolean);
@@ -2857,7 +2860,7 @@ function expansionsOf(team, from) {
 // Enemy jets or helicopters over the base scramble the fighters waiting on their Airfield, on
 // either side (not the computer on Easy). Once the sky over the base is clear they fly home.
 function scramble(team) {
-  if (team.isAI && !G.diff.ai.adapt) return;
+  if (team.isAI && !diffOf(team).ai.adapt) return;
   const mine = buildingsOf(team.id);
   const intruders = enemyUnitsOf(team.id).filter((u) => u.cls === 'air' && !u.def.scripted && isAirborne(u) && mine.some((b) => distTo(u, b) < CELL * 20));
   for (const u of unitsOf(team.id)) {
@@ -2944,7 +2947,7 @@ function defendBase(team) {
   const homeHalf = (u) => !ecy || !own || dist(u, own) < dist(u, ecy);
   let army = unitsOf(team.id).filter((u) => u.def.weapon && !u.def.naval && !u.def.harvester && !u.def.scripted && !u.chute && !u.homeward && !u.manual &&
     (u.cls !== 'air' || (!airEmpty(u) && (u.as === 'landed' && u.def.fly !== 'jet' ? padReady(u) : !u.rearming) && u.order.type === 'guard' && !u.order.hold)) &&
-    (u.defending || idle(u) || (team.isAI && !G.diff.ai.planner && u.cls !== 'air' && !truckOnly && homeHalf(u))));
+    (u.defending || idle(u) || (team.isAI && !diffOf(team).ai.planner && u.cls !== 'air' && !truckOnly && homeHalf(u))));
   if (!threats.length) {
     team.raiders = []; team.defShort = 0;
     if (++team.calm < DEFEND_CALM) return;
@@ -5182,7 +5185,7 @@ function updateHarvester(u, dt) {
         u.htimer = 0;
         const amt = Math.min(80, u.load), extra = Math.min(u.bonus || 0, amt);
         u.load -= amt; u.bonus = (u.bonus || 0) - extra;
-        const gain = (amt + extra) * (team.isAI ? G.diff.income : 1);
+        const gain = (amt + extra) * (team.isAI ? diffOf(team).income : 1);
         team.credits += gain; team.stats.harvested += gain;
         if (u.load <= 0) {
           u.load = 0; u.hs = 'seek'; if (u.ref.dockU === u) u.ref.dockU = null;
@@ -6444,7 +6447,7 @@ function updateResearch(team, dt) {
   const r = team.research;
   if (!r) return;
   if (!hasBuilt(team, 'tech')) { cancelResearch(team); notify(team, 'research', 'Research cancelled', 4); return; }   // the last Tech Center is gone: money back
-  const up = UPGRADES[r.id], speed = (team.low ? 0.5 : 1) * (team.isAI ? G.diff.speed : 1);
+  const up = UPGRADES[r.id], speed = (team.low ? 0.5 : 1) * (team.isAI ? diffOf(team).speed : 1);
   const dp = Math.min(dt * speed / up.time, 1 - r.progress), cost = up.cost * dp;
   if (team.credits < cost) { r.stalled = true; notify(team, 'funds', 'Insufficient funds', 30); return; }
   r.stalled = false;
@@ -6521,7 +6524,7 @@ function activeItem(team, cat) {
   return list.find((i) => available(team, i.type)) || list[0];
 }
 function updateProduction(team, dt) {
-  const speed = (team.low ? 0.5 : 1) * (team.isAI ? G.diff.speed : 1);
+  const speed = (team.low ? 0.5 : 1) * (team.isAI ? diffOf(team).speed : 1);
   for (const cat of CATEGORIES) {
     const item = isBuildCat(cat) ? team.queues[cat] : activeItem(team, cat);
     if (!item || item.ready) continue;
@@ -6991,7 +6994,7 @@ function separate() {
 }
 
 function update(dt) {
-  if (!G || G.paused || G.hold) return;   // hold: an online battle waiting for a player
+  if (!G || G.paused || G.hold || G.boot) return;   // hold: an online battle waiting for a player; boot: one still loading on a phone (net.js)
   stepT0 = clockMs();
   G.t += dt;
   buildGrid();

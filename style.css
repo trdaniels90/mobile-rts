@@ -797,3 +797,81 @@ body.spectate #sidebar .sb-buttons, body.spectate #sidebar .sb-strips, body.spec
 .on-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .on-room-map { flex: none; width: 64px; height: 64px; object-fit: cover; background: #2a2a24; border: 1px solid rgba(90,74,42,0.6); }
 @media (max-height: 440px) { .on-room-map { width: 52px; height: 52px; } }
+
+/* ---------- Skirmish lobby (maps.js MapSelect), after Red Alert 2's skirmish screen: red frames on black ---------- */
+#maps.rl { display: block; padding: 0; background: #070404; z-index: 31; }
+.rl-screen {
+  position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 8px;
+  padding: calc(var(--safe-t) + 8px) max(8px, var(--safe-r)) calc(var(--safe-b) + 8px) max(8px, var(--safe-l));
+  background: radial-gradient(ellipse at 30% 40%, rgba(120, 10, 6, 0.45), transparent 65%),
+    repeating-linear-gradient(0deg, rgba(255, 40, 20, 0.035) 0 1px, transparent 1px 4px), #0b0605;
+  color: #ffd24a; font-family: var(--font-ui);
+}
+.rl-main { min-height: 0; overflow-y: auto; padding: 8px 10px; border: 2px solid #8c1a10; box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.8); background: rgba(12, 4, 3, 0.75); }
+.rl-title { margin: 0 0 6px; font-family: var(--font-stencil); font-weight: 400; font-size: 18px; letter-spacing: 0.06em; text-transform: uppercase; color: #ffe27a; }
+.rl-head, .rl-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) 52px minmax(0, 0.9fr); gap: 6px; align-items: start; }
+.rl-head { padding: 0 2px 4px; font-weight: bold; color: #ffe27a; font-size: 14px; }
+.rl-row { margin-bottom: 5px; }
+.rl-c { min-width: 0; display: flex; align-items: center; gap: 5px; min-height: 32px; }
+.rl-row select, .rl-you, .rl-fixed, .rl-col {
+  min-height: 32px; border: 1px solid #c22a1a; background: linear-gradient(180deg, #1c0806, #0d0403); color: #ffd24a; font: inherit; font-size: 15px;
+}
+.rl-row select { flex: 1; min-width: 0; padding: 0 6px; border-radius: 0; -webkit-appearance: none; appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, #ffb12a 50%), linear-gradient(135deg, #ffb12a 50%, transparent 50%), linear-gradient(180deg, #1c0806, #0d0403);
+  background-position: calc(100% - 13px) 13px, calc(100% - 8px) 13px, 0 0; background-size: 5px 5px, 5px 5px, 100% 100%; background-repeat: no-repeat; padding-right: 20px; }
+.rl-row select:disabled { opacity: 0.55; }
+.rl-you { flex: 1; min-width: 0; padding: 4px 6px; }
+.rl-you b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rl-fixed { display: flex; align-items: center; padding: 0 8px; flex: 1; }
+.rl-col { width: 46px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 12px; box-shadow: inset 0 0 0 3px #0d0403; }
+.rl-q { background: #0d0403; }
+.rl-crest { flex: none; width: 22px; height: 16px; border: 1px solid #000; background: linear-gradient(135deg, #5b7fb0 0 50%, #ad3128 50%); }
+.rl-crest[data-faction="allies"] { background: linear-gradient(180deg, #97b4da, #36547c); }
+.rl-crest[data-faction="soviets"] { background: linear-gradient(180deg, #dd6c5c, #781d18); }
+.rl-off .rl-c select { color: #a07a2a; }
+.rl-prog { margin-top: 4px; background: #2a0d08; border-color: #6d1a10; }
+.rl-prog i { background: #d0681e; }
+.rl-prog small { color: #fff1c4; }
+.rl-fill { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 4px; font-size: 14px; }
+.rl-msg { min-height: 1.2em; margin: 4px 0; color: #ff7a5a; font-size: 14px; }
+.rl-sub { margin: 10px 0 6px; font-family: var(--font-stencil); font-weight: 400; font-size: 16px; text-transform: uppercase; color: #ffe27a; letter-spacing: 0.05em; scroll-margin-top: 6px; }
+.rl-maps .pick.maps button { background: #160705; color: #ffd24a; border: 1px solid #6d1a10; }
+.rl-maps .pick.maps button[aria-pressed="true"] { border-color: #ffb12a; box-shadow: 0 0 0 1px #ffb12a; background: #3a0e08; }
+.rl-maps .pick.maps small { color: #d9b77a; }
+.rl-side { min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+.rl-panel { border: 2px solid #5f6266; border-color: #8a8d91 #2a2c2e #2a2c2e #8a8d91; background: #141516; padding: 6px; }
+.rl-cap { text-align: center; font-weight: bold; color: #fff; background: linear-gradient(180deg, #3a3c3f, #1d1e20); margin: -6px -6px 6px; padding: 4px; font-size: 14px; }
+.rl-shot img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; image-rendering: auto; border: 1px solid #000; }
+.rl-noimg { display: grid; place-items: center; aspect-ratio: 1; color: #777; }
+.rl-battle { color: #fff; font-size: 14px; line-height: 1.35; }
+.rl-battle b { display: block; text-align: center; }
+.rl-btns { display: flex; flex-direction: column; gap: 6px; }
+.rl-btn {
+  min-height: 40px; padding: 0 10px; font: inherit; font-weight: bold; font-size: 15px; color: #ffe9b0; cursor: pointer;
+  background: linear-gradient(180deg, #8e1d12, #4a0905); border: 2px solid; border-color: #e0503a #2a0503 #2a0503 #e0503a; border-radius: 3px;
+  text-shadow: 0 1px 0 #000;
+}
+.rl-btn:disabled { opacity: 0.5; cursor: default; }
+.rl-btn.rl-small { min-height: 32px; font-size: 14px; }
+.rl-go { background: linear-gradient(180deg, #c22a16, #6e0d06); }
+.rl-back { margin-top: auto; }
+@media (max-width: 640px) and (orientation: portrait) {
+  .rl-screen { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .rl-side { flex-direction: row; flex-wrap: wrap; }
+  .rl-mapbox { width: 110px; }
+  .rl-battle { flex: 1; }
+  .rl-btns { width: 100%; flex-direction: row; flex-wrap: wrap; }
+  .rl-btns .rl-btn { flex: 1 1 40%; }
+}
+@media (max-height: 460px) {
+  .rl-screen { grid-template-columns: minmax(0, 1fr) 190px; }
+  .rl-cap { display: none; }
+  .rl-mapbox { max-width: 96px; align-self: center; padding: 3px; }
+  .rl-side, .rl-btns { gap: 5px; }
+  .rl-battle { padding: 4px; font-size: 13px; }
+  .rl-btn { min-height: 30px; font-size: 14px; }
+  .rl-title { display: none; }
+}
+/* The online page while a battle loads behind it (net.js bootView): opaque, no close */
+#online.on-boot { background: #070404; }
+#online.on-boot .fm-close { visibility: hidden; }
