@@ -3610,7 +3610,7 @@ Owner's pick, 2026-11-30, passed on by the contributor: "I think the raider pers
   island its ships' water reaches. Rich, close to that beach and far from the enemy's start score best.
 - **The run** (`team.naval.run`, plain data, saved): `buy` (a Mobile Outpost is queued; the ordinary Outpost rule waits meanwhile,
   `isleBuy`), `ship` (it waits for an empty Transport in the convoy's loading state), `board` (the Transport leaves the convoy,
-  `ferry.run`, and goes to the convoy's loading beach; the Outpost and up to `ISLE_ESCORT` (3) idle units climb in, rocket soldiers
+  `ferry.run`, and goes to the convoy's loading beach; the Outpost and up to `isleEscort` (the Transport's carry less one: 7 with the 8-slot Transports of `friend/naval-balance`, was 3) idle units climb in, rocket soldiers
   and grenadiers first (the raider's `lift.prefer`), the escorts getting `ISLE_BOARD_WAIT` (45) s), `sail`, `drop` (they come ashore
   guarding, `unloadAi = 'guard'` read by world.js `updateUnload`; the escorts go to the field to guard it) and `land` (the Outpost
   drives to the field's near edge, from the side it landed on, `u.isle` in `aiDriveFob`, and deploys). Its refineries and gun follow

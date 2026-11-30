@@ -1360,13 +1360,15 @@ function aiFerry(team) {
 }
 // --- Outposts across the sea (Raider, Twin Isles; Normal and Hard, both modes) ------------------------------------------
 // Owner's pick (2026-11-30: "the raider personality would be a good fit"): a raider cut off by sea (team.naval.isle) ferries a
-// Mobile Outpost and up to ISLE_ESCORT escorts (rocket soldiers and grenadiers first) to an ore field on the enemy's island, sets
+// Mobile Outpost and escorts to fill the Transport (isleEscort: its carry less the Outpost's place; rocket soldiers and grenadiers first) to an ore field on the enemy's island, sets
 // the Outpost up there and mines it (its refineries and gun follow as at any Outpost: aiOutpostForRefinery, aiGuardSite).
 // One run at a time, team.naval.run (plain data): 'buy' (the Outpost is ordered), 'ship' (it waits for an empty Transport),
 // 'board' (at the convoy's loading beach; the escorts get ISLE_BOARD_WAIT s), 'sail', 'drop' (all ashore: they guard where they
 // land, unloadAi) and 'land' (the Outpost drives to its field: aiDriveFob with u.isle). From ISLE_FROM s, with money to spare and
 // fewer than ISLE_MAX Outposts over there; a failed run (Outpost or Transport lost) waits ISLE_RETRY s before the next.
-const ISLE_FROM = 420, ISLE_RETRY = 300, ISLE_MAX = 1, ISLE_ESCORT = 3, ISLE_BOARD_WAIT = 45, ISLE_SAIL_MAX = 300, ISLE_CLEAR = 14;
+// Escorts per run: as many as the Transport holds beside the Outpost (7 with carry 8; 3 until the Transports went to 8).
+const isleEscort = (ship) => Math.max(0, ship.def.carry - 1);
+const ISLE_FROM = 420, ISLE_RETRY = 300, ISLE_MAX = 1, ISLE_BOARD_WAIT = 45, ISLE_SAIL_MAX = 300, ISLE_CLEAR = 14;
 // The field for it: on another island, with ore left, clear of the enemy buildings and guns it knows of and of its own
 // refineries and Outposts, with a beach the Transports' water reaches on the same island; rich, near that beach and far from
 // the enemy's start is better.
@@ -1450,12 +1452,12 @@ function aiIsleRun(team, c) {
       return;
     }
     if (fob && fob.order.type !== 'board') commandBoard([fob], ship);
-    if (R.crew < ISLE_ESCORT) {
+    if (R.crew < isleEscort(ship)) {
       const prefer = (A.lift && A.lift.prefer) || {};
       const pool = unitsOf(team.id).filter((u) => (u.cls === 'inf' || u.cls === 'veh') && !u.def.naval && u.def.weapon && !u.def.harvester && !u.def.deploys && !u.def.engineer && !u.def.scripted &&
         u.order.type === 'guard' && u.staged && !u.order.hold && !u.defending && !u.homeGuard && !u.assisting && !u.garrison && !u.inHouse && !u.chute && !u.manual &&
         land[cellOfPos(u.x, u.y)] === home)
-        .sort((a, b) => ((prefer[b.type] || 0) - (prefer[a.type] || 0)) || dist(a, ship) - dist(b, ship)).slice(0, ISLE_ESCORT - R.crew);
+        .sort((a, b) => ((prefer[b.type] || 0) - (prefer[a.type] || 0)) || dist(a, ship) - dist(b, ship)).slice(0, isleEscort(ship) - R.crew);
       if (pool.length) { commandBoard(pool, ship); R.crew += pool.length; }
     }
     const coming = boardersOf(ship);
