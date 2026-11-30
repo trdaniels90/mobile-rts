@@ -3533,6 +3533,12 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   is not a ford: ships pass under bridges), water bodies and their sizes, and for every cell the distance to the nearest water (`near`, up to
   `NAV_NEAR` 16) and its body. `freeCell` turns to `navFree` while `MOVER` is a ship, so `findPath`, `tryMove`, `los` and `nearestFreeCell`
   all keep ships on water; a ship sent inland goes to the nearest water. Ships and land units never shove each other (`separate`).
+- **Ships keep apart by their hulls** (contributor's bug report "all naval units are colliding", branch `friend/naval-balance`, a fix,
+  both modes, the server must match): `separate` no longer pushes ship on ship by the round `r`; `shipSeparate` treats each hull as a
+  capsule along `u.face` (its `size.len`, `size.wid` plus `SHIP_GAP` 2.5) and pushes every overlapping pair of ships apart, either
+  side, along the line between the nearest points (hull lines that cross: centre to centre), at most 4 px a tick, the moving one
+  giving way less. Measured (eight ships of three kinds, headless): two groups crossing overlapped up to 13 px in 48 to 514 of
+  1350 ticks before, 0 to 2 px in 0 to 5 ticks after.
 - **Reach** (`shipReach`, `shipCanHit`): a ship only takes targets within its weapon's range of water in its own body (`acquire`), drops an
   unreachable ordered target ("Target out of reach"), and hunts (`shipHuntStep`: the nearest reachable known structure or seen unit, enemy
   ships first; nothing known: out over unexplored water). Ships are left out of the land army code (waves, base defence, ally help, wall
