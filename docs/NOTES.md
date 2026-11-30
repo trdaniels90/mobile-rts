@@ -3993,3 +3993,40 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   packed as cameo.webp / cameo_mask.webp; rhveh.js wraps cameoURL: makeCameo's backdrop at 4 x 64 x 48, the tank at 92 %
   of the width, the Allies' blue and a teammate's two colours made at loading; a sidebar already up gets it in place.
   Packer frames now sit on a grid of R px (so the 2x and 1x sheets share the layout, halved and quartered).
+
+## Soviet Heavy Tank, HD pre-rendered (2026-11-30, RA2 build only, stage 1: model and comparison view, awaiting the owner's visual approval)
+
+The second vehicle to the locked standard (`docs/vehicle-art-template.md`), workflow steps 1-5. Not in the game yet; no
+gameplay, data.js, renderer or Medium Tank change.
+- **Concept:** the owner's eight-direction sheet, `voxels/htank/approved_concept_8dir.png` (4 x 2 views; across then down
+  they are exactly the game's eight directions: down-right = facing 0 ... right = 7pi/4). The classic twin-barrel Soviet
+  Heavy Tank, not the Mammoth.
+- **Model:** `tools/blender/htank_hd.py` (`tools/blender/htank.py` is the older voxel model, kept). Own geometry: a wide,
+  heavy hull with a 31-degree glacis, long grey side armour reaching to the road wheels' tops, red front fenders curving
+  down over the tracks (the side armour's own ends), tall red rear corner blocks, red emblem plates with a gold-edged red
+  star (an image made in the script), a raised rear engine deck with two big recessed grilles, rear stowage and exhausts;
+  six road wheels with raised sprocket and idler inside a continuous track. A broad, low, angular turret (sloped walls,
+  wedge front) with red faceted cheeks, a red rear bustle, a large cupola with vision blocks, red periscope housings,
+  rear-right antenna; one heavy red mantlet carrying both guns in red sleeves. Twin guns (y +-5.6 design units = +-1.4
+  game px apart, art.js's staggered-twin flash offset is 1.6): thick root, tube, ported muzzle brake.
+- **Size (data.js, unchanged):** 22 x 16 game px (88 x 64 design units). It is 2 game px *shorter* than the Medium Tank
+  (24), so it reads heavier through width (16 against 14.8 modelled), height (deck 27 against 26.5, turret roof 39 against
+  38 design units), a turret 38 units wide against 35 and the twin guns; the Mammoth (24 x 22) stays clearly bigger.
+  Gun tips about 17 game px from the unit's centre (6 past the nose, as the concept), against data.js `size.barrel` 8 (the
+  voxel picture's): the simulation's muzzle is not changed; at integration the manifest's `--muzzle` and ui.js
+  `vehShotFix` start the shot at the real tips, as for the Medium Tank.
+- **Materials:** the standard's `pbr()` with Soviet colours put in the script (`RH.MATS[0]`, `[2]`): darker cooler
+  gunmetal armour 0.205/0.21/0.225 (roughness +0.04, wear x0.8), Soviet red 0.50/0.018/0.012 as index 2 (so the team
+  mask still comes from the material). `HT_ARMOUR`, `HT_RED` (linear RGB) for tuning.
+- **Open for production (step 9), decided with the owner:** (1) the masters are rendered in Soviet red, not the Allies'
+  royal blue: rhveh.js treats only the Allies as native, so integration either makes the vehicle's own faction native or
+  maps from red (the ramp works on lightness, any hue); (2) two gun layers with their own recoil (the rig has one gun:
+  both barrels move together for now); manifest and art.js extended for two muzzles (data.js `stagger` 0.25 s), the Medium
+  Tank's output checked unchanged (`fidelity.js regress`); (3) the cameo in Soviet colours (rhveh.js `cameoOf` is
+  Allies-only).
+- **Approval tools (new, reusable):** `tools/blender/preview/approval_sheet.py` (concept against the high-resolution render
+  per view; beside the Medium Tank's approved sheets at true world scale on baked Red Horizon ground; enlarged masters,
+  iPhone and PC gameplay size; battle screenshots) and `tools/blender/preview/scene_pair.js` (a new vehicle's renders in a
+  real battle beside the game's own Medium Tanks, PC and iPhone, served over http).
+- **Renders:** `concept` mode writes dir0_e, dir3_sw and dir1_se with shadow layers (R 4 in ~35 s; `--hi` R 12 ~3 min a
+  view). The stage-1 sheet: `tools/blender/reference/htank/stage1_comparison.png`.
