@@ -4950,7 +4950,7 @@ function foeSideField(f, team) {
 function pickField(u) {
   if (u.field && u.fieldPick) { if (fieldValue(u.field) > 0) return u.field; u.fieldPick = false; }   // the player's field: worked until bare
   if (u.field && fieldValue(u.field) >= FIELD_EMPTY) return u.field;
-  const ref = nearestOwn(u, 'refinery');
+  const ref = nearestRefinery(u);
   const walk = walkDistances(cellOfPos(ref ? dockPoint(ref).x : u.x, ref ? dockPoint(ref).y : u.y));
   const crowd = new Map();
   for (const e of G.entities) if (e.alive && e !== u && e.def.harvester && e.field) crowd.set(e.field, (crowd.get(e.field) || 0) + 1);
@@ -5006,6 +5006,51 @@ function findOre(u) {
   return best >= 0 ? best : u.fieldPick && shared >= 0 ? shared : fallback;   // the player's field: stay on it while it has ore
 }
 function dockPoint(ref) { return cellCenter(ref.exitCell); }
+// Which piece of land each cell is on (0: open water): ground joined by bridges and fords counts as one, so the two banks of a
+// destroyed span are two pieces until it is rebuilt. Worked out again when a span falls or is rebuilt (`key`), kept off G
+// (not saved or sent). An Ore Truck only takes a refinery it can drive to (nearestRefinery): on Twin Isles the nearest
+// refinery as the crow flies could be on the other island, and trucks drove to the shore facing it and stayed there.
+let LANDS = null;
+function landOf() {
+  const key = (G.spans || []).map((s) => (s.alive ? 1 : 0)).join('');
+  if (LANDS && LANDS.G === G && LANDS.n === NCELLS && LANDS.key === key) return LANDS.a;
+  const a = new Int32Array(NCELLS);
+  let id = 0;
+  for (let c0 = 0; c0 < NCELLS; c0++) {
+    if (a[c0] || G.terr[c0] === 4) continue;
+    a[c0] = ++id;
+    const q = [c0];
+    for (let i = 0; i < q.length; i++) for (let k = 0; k < 8; k++) {
+      const x = cellX(q[i]) + DIRS8[k][0], y = cellY(q[i]) + DIRS8[k][1];
+      if (!inMap(x, y)) continue;
+      const n = idx(x, y);
+      if (!a[n] && G.terr[n] !== 4) { a[n] = id; q.push(n); }
+    }
+  }
+  LANDS = { G, n: NCELLS, key, a };
+  return a;
+}
+// The piece of land a point is on; on a water cell (a truck nudged off the bank, a dock against the shore) the land next to it.
+function landAt(x, y) {
+  const L = landOf(), c = cellOfPos(Math.max(0, Math.min(WORLD - 1, x)), Math.max(0, Math.min(WORLD - 1, y)));
+  if (L[c]) return L[c];
+  const cx = cellX(c), cy = cellY(c);
+  for (let r = 1; r <= 2; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (inMap(cx + i, cy + j) && L[idx(cx + i, cy + j)]) return L[idx(cx + i, cy + j)];
+  return 0;
+}
+// The nearest of the truck's own refineries it can drive to: on its own piece of land (by its dock), null if there is none.
+function nearestRefinery(u) {
+  const here = landAt(u.x, u.y);
+  let best = null, bd = Infinity;
+  for (const e of G.entities) {
+    if (!e.alive || e.kind !== 'bld' || e.team !== u.team || e.type !== 'refinery' || e.sellT > 0) continue;
+    const p = dockPoint(e);
+    if (here && landAt(p.x, p.y) !== here) continue;   // across the water (or a span that is down)
+    const d = dist(u, e);
+    if (d < bd) { bd = d; best = e; }
+  }
+  return best;
+}
 function nearestOwn(u, type) {
   let best = null, bd = Infinity;
   for (const e of G.entities) {
@@ -5096,8 +5141,11 @@ function updateHarvester(u, dt) {
       break;
     }
     case 'return': {
-      const ref = nearestOwn(u, 'refinery');
-      if (!ref) { u.hs = 'wait'; u.htimer = 3; break; }
+      const ref = nearestRefinery(u);
+      if (!ref) {   // none it can drive to (all across the water): it waits where it is instead of driving to the shore facing one
+        if (buildingsOf(u.team).some((b) => b.type === 'refinery')) notify(team, 'noref', 'Ore Truck cannot reach a refinery', 30);
+        u.hs = 'wait'; u.htimer = 3; u.dest = null; u.path = null; break;
+      }
       const dock = dockPoint(ref);
       u.ref = ref;
       const dd = dist(u, dock);
