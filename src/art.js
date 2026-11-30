@@ -930,7 +930,42 @@ const TERRAIN_TUNE = (() => {
 // (V5 Phase 2: the scree tile itself rides along (the ground workers have no other way to it); groundKey uses mapExtra(id, true),
 // which names it instead)
 const mapExtra = (id, key) => { const m = MAPS[validMap(id)], T = TERRAIN_TUNE, v5 = typeof tpackV5For === 'function' && tpackV5For(id), p2 = v5 && tpackV5P2(id), p3 = p2 && tpackV5P3(id), p4 = p3 && tpackV5P4(id), hd = typeof mapHillDraw === 'function' ? mapHillDraw(id) : 2.5;
-  return { pads: m.pads || null, smooth: !!m.smoothGrass, pack: true, ...(v5 ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('shore') ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}), ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('abutDecal') ? { abut6: TPACK_V6.abutDecal.length } : {}), ...(tpackV6P4(id) ? { v6p4: true } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
+  return { pads: m.pads || null, smooth: !!m.smoothGrass, pack: true, ...(v5 ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('shore') ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}), ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('abutDecal') ? { abut6: TPACK_V6.abutDecal.length } : {}), ...(tpackV6P4(id) ? { v6p4: true } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(typeof tpackV7For === 'function' && tpackV7For(id) ? { v7: 1 } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
+// V7 low growth, painted into the ground in world pixels (seen from the camera, a round thing on the ground is a 2:1
+// ellipse, as a low shrub or tuft seen from 30 degrees up). The light is from the upper left (in the world: from -x, -y
+// turned by the view, near enough up the screen); each piece's look from its own draw q, so every tile paints it the same.
+function lowGrowth7(g, s) {
+  const { x, y, r, a, q } = s;
+  if (s.low === 'floor') {   // the forest floor: a soft dark, slightly olive pool
+    const gr = g.createRadialGradient(x, y, 0, x, y, r * 1.25);
+    gr.addColorStop(0, `rgba(0,52,0,${0.55 * a})`); gr.addColorStop(0.6, `rgba(0,52,0,${0.42 * a})`); gr.addColorStop(1, 'rgba(0,56,0,0)');   // (the deep green: gl.js keeps its shade, V7)
+    g.fillStyle = gr; g.fillRect(x - r * 1.3, y - r * 1.3, r * 2.6, r * 2.6); return;
+  }
+  if (s.low === 'shadow') {   // contact shadow at a tree's foot (its own painted shadow falls further off, down and right)
+    const gr = g.createRadialGradient(x + 0.6, y + 0.6, 0, x + 0.6, y + 0.6, r);
+    gr.addColorStop(0, 'rgba(0,40,0,0.6)'); gr.addColorStop(0.55, 'rgba(0,44,0,0.34)'); gr.addColorStop(1, 'rgba(0,44,0,0)');
+    g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2 + 2, r * 2 + 2); return;
+  }
+  if (s.low === 'bush') {   // a shrub: a shadow, then a few overlapping leafy clumps, dark below, lit on top left
+    const h = (k) => { const v = Math.sin((q * 9301 + k * 49297) % 233280) * 43758.5453; return v - Math.floor(v); };
+    g.fillStyle = 'rgba(0,34,0,0.45)'; g.beginPath(); g.arc(x + r * 0.5, y + r * 0.5, r * 1.15, 0, 7); g.fill();
+    const tone = h(1), base = [26 + tone * 10, 54 + tone * 16, 10 + tone * 6];   // (green over red near 2: gl.js keeps a shrub's shade, V7)
+    for (let k = 0, n = 3 + Math.floor(h(2) * 3); k < n; k++) {
+      const a2 = h(k + 3) * 6.283, d = r * 0.5 * h(k + 9), px = x + Math.cos(a2) * d, py = y + Math.sin(a2) * d, rr = r * (0.55 + h(k + 15) * 0.35);
+      g.fillStyle = `rgb(${base[0] | 0},${base[1] | 0},${base[2] | 0})`; g.beginPath(); g.arc(px, py, rr, 0, 7); g.fill();
+      g.fillStyle = `rgba(${(base[0] + 36) | 0},${(base[1] + 80) | 0},${(base[2] + 14) | 0},0.9)`; g.beginPath(); g.arc(px - rr * 0.3, py - rr * 0.3, rr * 0.55, 0, 7); g.fill();
+    }
+    return;
+  }
+  // a tuft: a few short strokes of darker and lighter grass
+  const h = (k) => { const v = Math.sin((q * 7919 + k * 104729) % 233280) * 43758.5453; return v - Math.floor(v); };
+  g.lineWidth = 0.9; g.lineCap = 'round';
+  for (let k = 0; k < 5; k++) {
+    const a2 = -2.36 + (h(k) - 0.5) * 1.4, l = r * (0.6 + h(k + 7) * 0.6), bx = x + (h(k + 11) - 0.5) * r, by = y + (h(k + 13) - 0.5) * r;
+    g.strokeStyle = k % 2 ? 'rgba(70,128,22,0.8)' : 'rgba(14,52,6,0.75)';
+    g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + Math.cos(a2) * l, by + Math.sin(a2) * l); g.stroke();
+  }
+}
 function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeKind, hgt, mesas, extra) {
   const snow = theme === 'snow', px = groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra);
   const pack = !!(extra && extra.pack);
@@ -953,9 +988,60 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
       const x1 = Math.max(Math.round(x + s.ox) + s.img.width, Math.round(x + s.sox) + s.sh.width), y1 = Math.max(Math.round(y + s.oy) + s.img.height, Math.round(y + s.soy) + s.sh.height);
       stamps.push({ s, x, y, x0, y0, x1, y1 });
     };
+    // V7 Phase 1 (Copper Bluffs, tpack.js tpackV7For): the woods as clusters. The cells that block are the same; within them a
+    // slow cluster field decides how dense each is and how big its trees: tight groups of big trees (pines in the middle,
+    // leafy trees toward the edge) with smaller ones and saplings round them, thin single small trees with undergrowth where
+    // the field is low, so a long belt reads as groups. Trees lean toward the wood's inside, leaving a ragged edge of grass
+    // inside the edge cells. Low growth (the forest floor, contact shadows, shrubs, tufts) is painted into the ground.
+    const V7 = !!(pack && !snow && extra && extra.v7 && typeof tpackV7Kinds === 'function'), r7 = rng(seed ^ 0x7e9a11c3);
+    const W7 = (x, y) => x >= 0 && y >= 0 && x < MAP && y < MAP && terr[y * MAP + x] === 2;
+    const low7 = (kind, x, y, r, a) => stamps.push({ low: kind, x, y, r, a: a == null ? 1 : a, q: r7(), x0: x - r * 1.6 - 2, y0: y - r * 1.6 - 2, x1: x + r * 1.6 + 3, y1: y + r * 1.6 + 3 });
+    // (no undergrowth on the concrete pads, the tracks or by a bridge: a cell within 1.2 cells of a track's line or a bridge end)
+    const bare7 = new Uint8Array(V7 ? MAP * MAP : 0);
+    if (V7) {
+      for (const [px, py, pw, ph] of (extra.pads || [])) for (let y = py - 1; y <= py + ph; y++) for (let x = px - 1; x <= px + pw; x++) if (x >= 0 && y >= 0 && x < MAP && y < MAP) bare7[y * MAP + x] = 1;
+      const near = (x, y, r) => { for (let yy = Math.floor((y - r) / CELL); yy <= Math.floor((y + r) / CELL); yy++) for (let xx = Math.floor((x - r) / CELL); xx <= Math.floor((x + r) / CELL); xx++) if (xx >= 0 && yy >= 0 && xx < MAP && yy < MAP) bare7[yy * MAP + xx] = 1; };
+      for (const road of roads || []) for (let i = 1; i < road.length; i++) { const a = road[i - 1], b = road[i], n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 6) || 1; for (let k = 0; k <= n; k++) near(a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n, CELL * 0.9); }
+      for (const b of bridges || []) { near(b.a.x, b.a.y, CELL * 2); near(b.b.x, b.b.y, CELL * 2); }
+    }
+    function woods7(cx, cy, x0, y0) {
+      const K7 = tpackV7Kinds(), cl = sizeNoise(cx * 1.45 + 13, cy * 1.45 + 29), fine = sizeNoise(cx * 3.1 + 5, cy * 3.1 + 71);
+      let ix = 0, iy = 0, nb = 0;   // toward the wood's inside
+      for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) if (W7(cx + ox, cy + oy)) { ix += ox; iy += oy; nb++; }
+      const edge = nb < 8, il = Math.hypot(ix, iy) || 1;
+      const core = cl > 0.56, gap = cl < 0.4 && fine < 0.6;
+      const n = core ? (nb >= 7 ? 2 + (r7() < 0.3 ? 1 : 0) : 1 + (r7() < 0.7 ? 1 : 0)) : gap ? 1 : 1 + (r7() < 0.22 ? 1 : 0);   // (about 1.35 a cell, from 1.13: within the far view's block budget)
+      const pick = (arr) => arr[Math.floor(r7() * arr.length)];
+      const spots = [];
+      for (let i = 0; i < n; i++) {
+        // the kind and size: the first tree of a cell by the field (big in the cores), the others smaller; saplings at the edges
+        const leafy = r7() < (edge ? 0.5 : 0.28) + (fine - 0.5) * 0.3;
+        let size = i === 0 ? (core ? (nb >= 7 ? 'big' : r7() < 0.5 ? 'big' : 'mid') : gap ? 'small' : r7() < 0.55 ? 'mid' : 'small') : r7() < (edge ? 0.55 : 0.3) ? 'sap' : 'small';
+        const [j, sc] = size === 'sap' ? pick(K7.sapling[leafy ? 'broadleaf' : 'pine']) : pick(K7[leafy ? 'broadleaf' : 'pine'][size]);
+        const sc2 = sc * (0.93 + r7() * 0.14);   // (no two quite alike; uniform scale only)
+        // where: spread in the cell, drawn toward the inside on an edge cell; not on top of the cell's other trees
+        let x, y, tries = 0;
+        do {
+          x = x0 + 3 + r7() * 18 + (edge ? ix / il * 4.5 : 0); y = y0 + 4 + r7() * 16 + (edge ? iy / il * 4.5 : 0); tries++;
+        } while (tries < 6 && spots.some((q) => Math.hypot(q[0] - x, (q[1] - y) * 1.4) < (size === 'sap' ? 6 : 9)));
+        x = Math.max(x0 + 1, Math.min(x0 + CELL - 1, x)); y = Math.max(y0 + 2, Math.min(y0 + CELL - 1, y));
+        spots.push([x, y]);
+        const s = tpackV7Sprite(j, Math.round(sc2 * 100) / 100, (leafy ? scenery.trees : scenery.pines)[0]);
+        trees.push({ s, burnt: (leafy ? scenery.burntTrees : scenery.burntPines)[j % 5], pine: !leafy, x, y, v7: size });
+        low7('shadow', x, y, size === 'big' ? 7 : size === 'mid' ? 6 : size === 'small' ? 5 : 3.5, 1);   // contact shadow
+      }
+      low7('floor', x0 + 12, y0 + 12, 13 + r7() * 3, core ? 1 : 0.7);   // the forest floor: darker, damper ground under the trees
+      for (let k = 0, m = (gap ? 3 : 1) + Math.floor(r7() * 2); k < m; k++) low7('bush', x0 + 3 + r7() * 18, y0 + 3 + r7() * 18, 3.2 + r7() * (gap ? 2.8 : 1.8));
+      if (edge && r7() < 0.07 && typeof ROCK_PICS !== 'undefined') rocks.push({ kind: 'rockpic', v: Math.floor(r7() * 8), sc: 0.22 + r7() * 0.18, x: x0 + 12 + ix / il * 3 + (r7() - 0.5) * 8, y: y0 + 13 + iy / il * 3 + (r7() - 0.5) * 8, flip: r7() < 0.5 });   // (a few rocks in with the trees)
+    }
     for (let cy = 0; cy < MAP; cy++) {
       for (let cx = 0; cx < MAP; cx++) {
         const t = terr[cy * MAP + cx], x0 = cx * CELL, y0 = cy * CELL;
+        if (V7 && t === 0 && !bare7[cy * MAP + cx]) {   // (V7: undergrowth on the grass by a wood and a little elsewhere: shrubs and tufts, in the ground, never blocking)
+          let nw = 0; for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (W7(cx + ox, cy + oy)) nw++;
+          if (nw && r7() < 0.55) for (let k = 0, m = 1 + Math.floor(r7() * 2); k < m; k++) low7('bush', x0 + 2 + r7() * 20, y0 + 2 + r7() * 20, 2.6 + r7() * 2.2);
+          if (r7() < (nw ? 0.7 : 0.09)) for (let k = 0, m = 2 + Math.floor(r7() * 4); k < m; k++) low7('tuft', x0 + r7() * 24, y0 + r7() * 24, 2.2 + r7() * 1.8);
+        }
         if (t === 2) {
           const n = 1 + (rs() < (pack ? 0.125 : 0.5) ? 1 : 0);   // (the pack, V2: about a quarter fewer trees in the woods; every woods cell keeps one, and the cells themselves block as before)
           for (let i = 0; i < n; i++) {
@@ -973,8 +1059,10 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
               if (cand.length) v = cand[v % cand.length];
             }
             // Trees are not painted into the ground: they sway in the wind and can burn (treesInView, drawTree).
-            trees.push({ s: set[v], burnt: (snow || pine ? scenery.burntPines : scenery.burntTrees)[v % 5], pine: snow || pine, x: x0 + 4 + rs() * 16, y: y0 + 6 + rs() * 14 });
+            const tx = x0 + 4 + rs() * 16, ty = y0 + 6 + rs() * 14;
+            if (!V7) trees.push({ s: set[v], burnt: (snow || pine ? scenery.burntPines : scenery.burntTrees)[v % 5], pine: snow || pine, x: tx, y: ty });
           }
+          if (V7) woods7(cx, cy, x0, y0);   // (V7: the cell's trees laid out again, from a draw of their own; rs's draws above kept, so the rest of the map stays put)
         } else if (t === 5 && fords && fords[cy * MAP + cx]) {
           if (rs() < 0.3) { rs(); rs(); rs(); }   // (no boulders standing in the water: owner, 2026-11-28, "remove rocks from the water, those looked bad"; the draws kept so the rest of the map's scenery stays put)
         } else if (t === 3 && cliffs && cliffs[cy * MAP + cx]) {
@@ -1044,6 +1132,7 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
     if (pack && extra && extra.v6p2 && typeof tpackV6ArtReady === 'function' && tpackV6ArtReady() && TPACK_V6.abut) (bridges || []).forEach((b, bi) => {
       for (const [ex, ey, dx, dy] of [[b.a.x, b.a.y, b.a.x - b.b.x, b.a.y - b.b.y], [b.b.x, b.b.y, b.b.x - b.a.x, b.b.y - b.a.y]]) { const l = Math.hypot(dx, dy) || 1; rocks.push({ kind: 'rockpic', v: bi * 2 + (dx > 0 ? 0 : 1), sc: b.w / 60, x: ex + dx / l * 6, y: ey + dy / l * 6, flip: dx < 0, ab6: true }); }
     });
+    if (V7 && typeof treePicImg !== 'undefined' && !treePicImg) tpackV7Refill();   // (the strip not in yet: the V7 trees filled when it is)
     stamps.sort((a, b) => a.y - b.y);
     P_rocks = rocks;
     trees.sort((a, b) => a.y - b.y);
@@ -1127,6 +1216,7 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
     for (const s of here) if (s.s) { g.globalAlpha = 0.45; g.drawImage(s.s.sh, Math.round(s.x + s.s.sox), Math.round(s.y + s.s.soy), picW(s.s.sh), picH(s.s.sh)); g.globalAlpha = 1; }
     for (const s of here) {
       if (s.s) { g.drawImage(s.s.img, Math.round(s.x + s.s.ox), Math.round(s.y + s.s.oy), picW(s.s.img), picH(s.s.img)); continue; }
+      if (s.low) { lowGrowth7(g, s); continue; }
       const x = s.x, y = s.y;
       g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x + 1, y + 1, 5, 2);
       g.fillStyle = '#1f2e15'; g.fillRect(x - 2, y - 2, 5, 3);

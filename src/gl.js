@@ -77,7 +77,7 @@ void main() { vec2 s = (aP - uCam) / uSize * 2.0 - 1.0; gl_Position = vec4(s.x, 
 precision highp float; in vec2 vW; in vec2 vN; layout(location = 0) out vec4 o; layout(location = 1) out vec4 o1;
 uniform sampler2D uT, uD, uLow, uPatch, uPv; uniform vec2 uT0, uS0, uSS; uniform float uTile, uWorld, uLowOnly, uPatchK, uPatchS, uPvOn, uPvS, uFade, uRes;
 uniform sampler2D uWa, uWb; uniform float uWater, uWm, uWet, uRain, uTime, uSnowy;
-uniform highp sampler2DArray uDet; uniform float uDetK, uDetSnow; uniform sampler2D uGrassT, uDirtT, uRockyT, uCellT, uDryT, uGRockT, uSandT, uWaterT; uniform float uGrassK, uTimeG, uV6;
+uniform highp sampler2DArray uDet; uniform float uDetK, uDetSnow; uniform sampler2D uGrassT, uDirtT, uRockyT, uCellT, uDryT, uGRockT, uSandT, uWaterT; uniform float uGrassK, uTimeG, uV6, uV7;
 float vno(vec2 p);
 const float GRASS_GAIN = ${TERRAIN_TUNE.grassGain.toFixed(3)};   // (the grass texture's brightness, apart from the colour grade: art.js TERRAIN_TUNE)
 const float GRASS_VAR = ${TERRAIN_TUNE.grassVar.toFixed(3)};
@@ -126,6 +126,10 @@ vec3 detail(vec3 c, vec2 w) {
     t *= GRASS_GAIN;   // (the grass's own brightness, apart from the grade)
     t *= 1.0 + (vno(w / 170.0) - 0.5) * GRASS_VAR * 2.0 + (vno(w / 47.0 + 5.1) - 0.5) * GRASS_VAR;
     t = mix(t, t * vec3(1.06, 1.04, 0.84), smoothstep(0.55, 0.85, vno(w / 230.0 + 2.3)) * GRASS_VAR * 3.0);
+    // (V7 Phase 1, Copper Bluffs only: low growth painted in a deep green no grass has (green over red above about 1.6;
+    // grass reaches 1.43) keeps more of its painted light and shade, so shrubs, the forest floor and contact shadows show
+    // through the grass texture: darker below, lit on top, a deeper green)
+    if (uV7 > 0.5) { float lv = smoothstep(1.45, 1.62, c.g / max(c.r, 0.02)) * (1.0 - wet); sh = mix(sh, clamp(lum / 0.40, 0.38, 1.4), lv); t *= mix(vec3(1.0), vec3(0.8, 0.97, 0.7), lv); }
     r = mix(r, t * sh, gr * uGrassK);
   }
   // bare earth and sand: a photo of a trodden path (textures/dirt-pic.webp, Poly Haven CC0) in the map picture's tan, pebbles
@@ -274,7 +278,7 @@ void main() {
     gl.useProgram(P);
     loc = {};
     for (const n of ['uCam', 'uSize', 'uT', 'uD', 'uLow', 'uPatch', 'uT0', 'uTile', 'uWorld', 'uLowOnly', 'uPatchK', 'uPatchS', 'uPv', 'uPvOn', 'uPvS', 'uFade', 'uRes', 'uS0', 'uSS',
-      'uWa', 'uWb', 'uWater', 'uWm', 'uWet', 'uRain', 'uTime', 'uSnowy', 'uDet', 'uDetK', 'uDetSnow', 'uGrassT', 'uDirtT', 'uRockyT', 'uCellT', 'uDryT', 'uGRockT', 'uSandT', 'uWaterT', 'uTimeG', 'uGrassK', 'uV6']) loc[n] = gl.getUniformLocation(P, n);
+      'uWa', 'uWb', 'uWater', 'uWm', 'uWet', 'uRain', 'uTime', 'uSnowy', 'uDet', 'uDetK', 'uDetSnow', 'uGrassT', 'uDirtT', 'uRockyT', 'uCellT', 'uDryT', 'uGRockT', 'uSandT', 'uWaterT', 'uTimeG', 'uGrassK', 'uV6', 'uV7']) loc[n] = gl.getUniformLocation(P, n);
     for (const n of ['aP', 'aD', 'aW', 'aN']) loc[n] = gl.getAttribLocation(P, n);
     gl.uniform1i(loc.uT, 0); gl.uniform1i(loc.uD, 1); gl.uniform1i(loc.uLow, 2); gl.uniform1i(loc.uPatch, 3); gl.uniform1i(loc.uPv, 4); gl.uniform1i(loc.uWa, 5); gl.uniform1i(loc.uWb, 6); gl.uniform1i(loc.uDet, 7); gl.uniform1i(loc.uGrassT, 8); gl.uniform1i(loc.uDirtT, 9); gl.uniform1i(loc.uRockyT, 10); gl.uniform1i(loc.uCellT, 11); gl.uniform1i(loc.uDryT, 12); gl.uniform1i(loc.uGRockT, 13); gl.uniform1i(loc.uSandT, 14); gl.uniform1i(loc.uWaterT, 15);
     R.buf = gl.createBuffer(); R.ibuf = gl.createBuffer();
@@ -484,6 +488,7 @@ void main() {
     gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, DET.gt);
     const themed = typeof G !== 'undefined' && G && typeof mapTheme === 'function' && (mapTheme(G.mapId) === 'snow' || mapTheme(G.mapId) === 'marsh');
     gl.uniform1f(loc.uGrassK, DET.gUp && DET.grass && !themed ? 1 : 0);
+    gl.uniform1f(loc.uV7, typeof G !== 'undefined' && G && typeof tpackV7For === 'function' && tpackV7For(G.mapId) ? 1 : 0);   // (V7: low growth kept through the grass texture)
     gl.uniform1f(loc.uV6, typeof G !== 'undefined' && G && typeof tpackV6For === 'function' && tpackV6For(G.mapId) ? (DET.w6 ? 3 : tpackV6P2(G.mapId) ? 2 : 1) : 0);   // (3: the supplied water tile, already the target's slate: not graded again)   // (V6: slate water; 2: Phase 2)
     {   // (V6 Phase 2: the supplied water tile, on a map with the V6 package, in the water texture's own slot (15); the usual one back elsewhere)
       const want = typeof G !== 'undefined' && G && typeof tpackV6ArtFor === 'function' && tpackV6ArtFor(G.mapId) && tpackV6Has('water'), we = DET.more && DET.more[3];

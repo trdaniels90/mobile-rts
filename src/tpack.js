@@ -208,3 +208,73 @@ const tpackV6Has = (k) => tpackV6ArtReady() && !!TPACK_V6[k] && V6PART({ shore: 
 // ?v6water=1 brings the supplied tile back.
 const V6P4_OFF = typeof location !== 'undefined' && /[?&]v6p4=0\b/.test(location.search);
 const tpackV6P4 = (id) => tpackV6P2(id) && !V6P4_OFF;
+
+// V7 Phase 1: vegetation and forest composition (owner, 2026-11-30; Copper Bluffs only, MAPS `vegV7`; ?v7=0 for V6 Phase 4's
+// woods). Looks only: the woods cells block exactly as before; only where the trees stand in them, their sizes and kinds
+// change (art.js groundPainter, V7), and low growth (shrubs, tufts, the forest floor, contact shadows) is painted into the
+// ground (no texture slot, no cost a frame, always under the units). Notes: "V7 Phase 1" in docs/NOTES.md.
+const V7_OFF = typeof location !== 'undefined' && /[?&]v7=0\b/.test(location.search);
+const tpackV7For = (id) => !!(MAPS[validMap(id)] && MAPS[validMap(id)].vegV7) && !V7_OFF;
+// The vegetation kinds the renderer takes (VEG_V7.kinds). Each is a list of sprite sources: today the V2 trees (TREE_PICS
+// items, at a scale), a later supplied atlas (pics/veg-v7.webp with tpack/veg-v7.json, see the notes) by name. Kinds that
+// stand (pine, spruce, broadleaf, sapling) go in the woods as trees (they sway, burn and sort with the units); low kinds
+// (bush, tuft) are painted into the ground (never in front of a unit, never in pathfinding).
+const VEG_V7 = {
+  stand: ['pine', 'spruce', 'broadleaf', 'sapling'], low: ['bush', 'tuft'],
+  // [TREE_PICS item, scale]: the V2 pines (each pine at 1, 0.82, 1.15 in the tables), the leafy trees, saplings (the
+  // small pines and leafy trees at 0.62 of their small size: smaller, never stretched)
+  kinds: null,
+};
+function tpackV7Kinds() {
+  if (VEG_V7.kinds) return VEG_V7.kinds;
+  const P = TREE_PICS.pine, T = TREE_PICS.tree, by = (list, cls, n) => list.filter((j, i) => (n === 3 ? [1, 0, 2][i % 3] : [1, 0][i % 2]) === cls);
+  return (VEG_V7.kinds = {
+    pine: { big: by(P, 2, 3).map((j) => [j, 1]), mid: by(P, 1, 3).map((j) => [j, 1]), small: by(P, 0, 3).map((j) => [j, 1]) },
+    broadleaf: { big: by(T, 1, 2).map((j) => [j, 1.08]), mid: by(T, 1, 2).map((j) => [j, 0.94]), small: by(T, 0, 2).map((j) => [j, 0.9]) },
+    sapling: { pine: by(P, 0, 3).map((j) => [j, 0.62]), broadleaf: by(T, 0, 2).map((j) => [j, 0.6]) },
+  });
+}
+// A tree sprite for V7: made from the 4x strip in one resample (the canopy's narrowing and the scale together; before it was
+// drawn twice, which softened it), the foliage graded first: a little more contrast about its own mean, lit tops lifted and
+// a light unsharp mask (the target's trees read crisp at play zoom). Kept per (item, scale); filled in when the strip comes.
+const V7_SPR = new Map();
+function tpackV7Sprite(j, sc, fallback) {
+  const key = j + ':' + sc;
+  let s = V7_SPR.get(key);
+  if (!s) { s = Object.assign({}, fallback); s.v7 = [j, sc]; V7_SPR.set(key, s); }
+  if (treePicImg && !s.v7done) tpackV7Fill(s);
+  return s;
+}
+function tpackV7Fill(s) {
+  const [j, sc] = s.v7, [x, w, h, ox, oy] = TREE_PICS.items[j], hd = typeof HD !== 'undefined' && HD.on, kt = hd ? HD.K : 1;
+  const f = TERRAIN_TUNE.canopyW > 0.85 ? TERRAIN_TUNE.canopyW : 0.86;   // (V7: canopies 86% as wide, from 80%: less squeezed)
+  const src = mkCanvas(w, h), sg = src.getContext('2d');
+  sg.drawImage(treePicImg, x, 0, w, h, 0, 0, w, h);
+  const id = sg.getImageData(0, 0, w, h), d = id.data, L = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) L[i] = (d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11);
+  // the blur for the unsharp mask (a 7 px box at 4x, about 2 px on screen at HD), over opaque texels only
+  const B = new Float32Array(w * h), N = new Float32Array(w * h), R = 3;
+  for (let y = 0; y < h; y++) for (let x2 = 0; x2 < w; x2++) {
+    let a = 0, n = 0;
+    for (let yy = Math.max(0, y - R); yy <= Math.min(h - 1, y + R); yy += 1) for (let xx = Math.max(0, x2 - R); xx <= Math.min(w - 1, x2 + R); xx += 2) { const q = yy * w + xx; if (d[q * 4 + 3] > 200) { a += L[q]; n++; } }
+    B[y * w + x2] = n ? a / n : L[y * w + x2]; N[y * w + x2] = n;
+  }
+  for (let i = 0; i < w * h; i++) {
+    const p = i * 4; if (d[p + 3] < 200) continue;   // (the painted shadow and the edges as they are)
+    const l = L[i], m = B[i], tall = 1 - Math.floor(i / w) / h;   // (tall: 1 at the crown's top, for its lit tops)
+    let t = l + (l - m) * 0.18;   // unsharp
+    t = 128 + (t - 128) * 1.08 + (t > m ? 6 * tall : 0);   // contrast, lit tops
+    const k = Math.max(0.4, Math.min(1.6, t / Math.max(8, l)));
+    for (let c = 0; c < 3; c++) d[p + c] = Math.max(0, Math.min(255, d[p + c] * k));
+  }
+  sg.putImageData(id, 0, 0);
+  const c = mkCanvas(Math.max(1, Math.round(w / 4 * kt * sc * f)), Math.max(1, Math.round(h / 4 * kt * sc))), g = c.getContext('2d');
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, w, h, 0, 0, c.width, c.height);
+  if (hd) c._k = kt;
+  Object.assign(s, { img: c, ox: ox * sc * f, oy: oy * sc, sh: mkCanvas(1, 1), sox: 0, soy: 0, pic: true, narrow: true, v7done: true });
+}
+function tpackV7Refill() {   // (the strip came after the woods were laid: every V7 sprite filled, the far view's blocks made again)
+  if (!treePicImg) { setTimeout(tpackV7Refill, 500); return; }
+  for (const s of V7_SPR.values()) if (!s.v7done) tpackV7Fill(s);
+  if (typeof treeBlocks !== 'undefined') treeBlocks = null;
+}

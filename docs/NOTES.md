@@ -4583,3 +4583,36 @@ It is kept in `maps/designs/sheets/shore-v6/`. Phase 2 is backed up in `backup/v
   mean, and its edges are feathered into the dirt by distance from the anchor. The bridge model is unchanged.
 - **Switches:** `?v6p4=0` (back to Phase 3: tile water and ungated grade, no polish); `?v6water=1`; all earlier ones stay.
   The mapExtra flag `v6p4` is in the ground key, so the Copper Bluffs bake was rebaked. map-check passes (bluffs OK).
+
+## V7 Phase 1: vegetation and forest composition (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+V6 Phase 4 is the shoreline and water baseline; cliffs (V5 Phase 4, 1.8x), shorelines, water, bridges and concrete are locked.
+MAPS bluffs `vegV7: true`; `?v7=0` puts back V6 Phase 4's woods (the ground and crag bakes carry `v7` in their key, so
+with `?v7=0` they are painted in play). Looks only: `G.terr` is untouched, so blocking, pathfinding and the map are the same
+(map-check OK).
+
+- **Decorative placement apart from blocking** (art.js groundPainter `woods7`): every woods cell still blocks and still
+  holds at least one tree, but where the trees stand, how many and how big comes from a draw of its own (r7) and a slow
+  cluster field (`sizeNoise`, about 3.4 cells across, plus a finer one). Cores (field > 0.56): 2 (sometimes 3) trees, big
+  ones in the middle; gaps (< 0.4): one small tree and more undergrowth; in between 1–2. Trees on a wood's edge lean 4.5 px
+  toward its inside, leaving a ragged rim of grass inside the edge cells. Pines in the middle, leafy trees more often at the
+  edges (about 50% there, 28% inside). Second and third trees are small or saplings (V2 small pines and leafy trees at
+  0.6x, uniform scale only); every tree gets 0.93–1.07x so none are alike. 7% of edge cells take a small rock pile.
+  rs's draws are kept, so nothing else on the map moves. Trees: 3,265 to 4,030 (+23%).
+- **Sprites** (tpack.js `tpackV7Sprite`): each made from the 4x strip in one resample (before, the canopy narrowing
+  resampled it a second time and softened it); canopies 86% as wide (from 80%); the foliage graded first: unsharp 0.18
+  (7 px box at 4x), contrast 1.08 about mid grey, lit tops +6 toward the crown's top. Filled when the strip arrives (`tpackV7Refill`).
+- **Low growth in the ground** (art.js `lowGrowth7`, stamps with `low`): forest floor pools under woods cells, a contact
+  shadow at every tree's foot, shrubs (in woods cells and on grass by a wood), grass tufts (by woods, and 9% of other grass
+  cells). None on the pads, within 0.9 cell of a track or 2 cells of a bridge end. Painted into the ground: no texture slot, no cost
+  a frame, under every unit, never in pathfinding.
+- **Why it needed the shader:** gl.js `detail()` replaces painted grass with the grass texture and keeps only 0.8–1.2 of
+  the painted light, so dark shrubs vanished. Low growth is painted in a deep green no grass has (green over red: painted
+  grass reaches 1.43 at the 99th percentile; low growth 1.6–2+). With uniform `uV7` (Copper Bluffs only) such pixels keep
+  0.38–1.4 of their light and a deeper green tint. No new texture.
+- **Measured (HD, the usual camera):** cliffs S (133, 121, 50) sd 39.5 vs (136, 124, 51) 38.4 (trees in the window);
+  pad (99, 100, 72) vs (98, 99, 72). Crag pictures byte-identical.
+- **For supplied art (Phase 2):** the asset spec is `docs/v7-vegetation-asset-spec.md`. Trees and saplings will join the
+  stand list. Supplied bushes and tufts painted into the ground would lose their colour to the grass shader (only light
+  is kept), so they need to go into the per-tile overlay the shader leaves as painted (the marks layer, uD), or the
+  shader needs a colour-keep mask. That is to be decided in Phase 2.
