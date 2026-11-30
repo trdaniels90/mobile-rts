@@ -4098,3 +4098,8 @@ gameplay, data.js, renderer or Medium Tank change.
   small overlap end to end, nothing more.
 - **Released to the RA2 build** (artifact `aeb3a10c-...`, version 1796012664-4314) for the owner's testing: index.html and
   `vehicles/htank/*`. Screenshots and MP4s: `tools/blender/reference/htank/integration/`.
+- **Approved and locked (owner, 2026-11-30)** as the Soviet vehicle reference beside the Medium Tank. Regression baseline
+  written: `tools/blender/reference/htank/` (fidelity.json with sheets 8c0c06508648; kept iPhone normal 40%, max 100%,
+  PC 1x normal 79%, PC 2x max 120%, midnight max 43%; pairs; `directions.png` from the sheets). Check:
+  `VTYPE=htank node tools/blender/preview/fidelity.js <run> regress && python3 tools/blender/preview/fidelity_check.py . <run> --type htank --check`.
+  Wreck improvements, night lighting refinements and performance work deferred to their milestones.

@@ -1,14 +1,17 @@
 # Red Horizon vehicle art and rendering standard
 
 **Status: locked (owner, 2026-11-30).** The approved Revision 7 Allied Medium Tank, with every in-game rendering fix made
-after it was integrated, is the master reference for all Red Horizon vehicles. Every future vehicle follows this document
+after it was integrated, is the master reference for all Red Horizon vehicles. **The approved Soviet Heavy Tank (owner,
+2026-11-30) is locked beside it** as the Soviet reference and the worked example of a twin-gun vehicle in its faction's
+own colours. Every future vehicle follows this document
 unless the owner explicitly approves a deviation. It is the **quality** benchmark, not a geometry template: each vehicle
 has its own design and faction identity. RA2 build only (`claude/ra2`).
 
 Where things live: the shared Blender module `tools/blender/rh_vehicle.py` (camera, light, materials, rendering, finishing,
 production layers, build-menu picture; look `R7`), one model script per vehicle (`tools/blender/mtank.py` is the worked
 example and holds only the tank's model), the packer `tools/blender/pack.py`, the game's loader `src/rhveh.js`, the checks
-and comparisons in `tools/blender/preview/` (README there), the regression reference `tools/blender/reference/mtank/`.
+and comparisons in `tools/blender/preview/` (README there), the regression references `tools/blender/reference/mtank/` and `tools/blender/reference/htank/`
+(`tools/blender/htank_hd.py` is the twin-gun, Soviet example).
 History and measurements: "Offline 3D vehicles: Blender pilot" in `docs/NOTES.md`.
 
 ## 1. Visual standard
@@ -22,8 +25,9 @@ Every vehicle matches the Medium Tank's fidelity:
 - Directional metallic edge highlights on edges turned toward the key light; no white outlines round every plate.
 - Strong silhouettes and a recognisable identity at gameplay size.
 - One lighting set-up for every vehicle (fixed below); dark, grounded contact shadows.
-- Saturated faction colour that reads at gameplay size; team colour replaced through the mask so the material's shading
-  and detail stay (the game maps the masters' blue light-to-dark onto each side's ramp).
+- Saturated faction colour that reads at gameplay size, rendered in the vehicle's own faction's source colour (Allied
+  royal blue, Soviet deep red); team colour replaced through the mask so the material's shading and detail stay (the game
+  maps the masters' light-to-dark onto each other side's ramp; see "Source colours and team colour" below).
 - Proportions consistent with infantry, buildings and the other vehicles: the game footprint and size from `data.js`,
   1 Blender unit = 1 game px, compared beside the Medium Tank at identical world scale (`scale_compare.py`).
 - Avoid: cartoonish proportions, heavy gloss, plastic-looking materials, exaggerated outlines, needless visual noise.
@@ -37,11 +41,12 @@ Every vehicle matches the Medium Tank's fidelity:
 | Light | One world-fixed set-up, every facing lit alike (table below) |
 | Layers | Hull, turret and gun(s) apart (`RH.rig`; more guns: `barrel2`...); turret turns on its own pivot; each gun recoils along itself (art.js: gun 1.3 × the kick, turret 0.3; a staggered twin's guns each on its own shot) and is drawn in front of or behind the turret by its facing, the far gun first |
 | Muzzle | `--muzzle <len> <lift>` in the manifest (game px out from the turret's pivot, up from the pictures' centre), checked against the gun's tip (`verify_layers.py`, within 1 game px); art.js `vehMuzzle` puts the flash there; ui.js `vehShotFix` starts the shot there and eases it onto the simulated path (the simulation's muzzle is not changed) |
-| Shadows | The hull's ground shadow (with the turret's and the contact shadow) and the gun's own, separate, alpha = darkness, drawn at 0.8 |
-| Team colour and light | A team-colour mask and a lighting map (gl.js normal-map encoding) per layer, same layout as the colour |
+| Twin guns | Each gun its own layer (`barrel`, `barrel2`), own pivot, own shadow, mask and lighting map; the manifest's `guns` gives each layer's side (-1 right, +1 left, as world.js `src.barrel`) and `muzzle.side` the barrels' spacing; see "Twin cannons" below |
+| Shadows | The hull's ground shadow (with the turret's and the contact shadow) and each gun's own, separate, alpha = darkness, drawn at 0.8; gun shadow strength `RH.ST['gunshadow']` (0.3; 0.26 for a twin, two side by side) |
+| Team colour and light | A team-colour mask and a lighting map (gl.js normal-map encoding) per layer, same layout as the colour; masters in the faction's source colour, named `native` in the manifest |
 | Anchors | Every frame trimmed on a one-game-px grid about its pivot (pack.py): whole-pixel offsets, no jitter as it turns; turret pictures centred `zc` (data.js `size.tz`) above the turret's pivot |
 | Padding | The canvas pads every facing so nothing clips (`canvas_check.py`, `verify_layers.py`); trimmed in the sheets, so padding costs no memory |
-| Wrecks | Charred from the same pictures (rhveh.js `BURNT`), turret and gun together |
+| Wrecks | Charred from the same pictures (rhveh.js `BURNT`), turret and every gun together (improvements deferred: see Limitations) |
 | Build menu | `rh_vehicle.py cameo` from the approved model at makeCameo's view, packed with `--cameo` |
 | Fallback | The voxel renderer draws any vehicle whose sheets are not loaded, and everything with `?veh=voxel` / Options |
 
@@ -69,7 +74,8 @@ Rules that follow (verify the current code, not earlier notes, before relying on
 - Zooming in must reveal the masters' detail (frame at 4), not enlarge 1x pixels.
 - Lighting (gl.js light pass: sun, normal maps, day and night) works on the vehicles' lighting maps as on voxel pictures.
 - Terrain and buildings keep their current HD (2x) assets and their improved drawing until they get their own upgrade.
-- Measured now (emulation): iPhone normal zoom 42%, max zoom 97%; PC 1x normal 82%; PC 2x max 120%; midnight max 42%.
+- Measured now (emulation), Medium / Heavy Tank: iPhone normal zoom 42 / 40%, max zoom 97 / 100%; PC 1x normal 82 / 79%;
+  PC 2x max 120 / 120%; midnight max 42 / 43%. A new vehicle should land within a few points of these.
   The phone's normal zoom is limited by the 2x display cap (native 3x: about 82%), not by the art.
 
 ## 4. PC and mobile
@@ -94,7 +100,7 @@ masters in the repository.
 | 8 | **Wait for directional approval** | |
 | 9 | The 32-direction production layers and sheets | `<vehicle>.py <layers> production`, `cameo`; `pack.py ... --muzzle --turret-off --cameo` |
 | 10 | Integrate (RA2 build) | add the type to `TYPES` in src/rhveh.js and its sheets to `ART` in sw.js |
-| 11 | Verify | `verify_layers.py` (clipping, pivots, layers against the whole renders, muzzle); `ingame.js` and `combat.js` (movement, turret, firing, recoil, shadows, team colours, wrecks, build menu); `fidelity.js` + `fidelity_check.py` for its image quality; `fidelity.js <run> regress` + `fidelity_check.py . <run> --check` (the Medium Tank unchanged) |
+| 11 | Verify | `verify_layers.py` (clipping, pivots, layers against the whole renders, muzzle); `ingame.js` and `combat.js` (movement, turret, firing, recoil, shadows, team colours, wrecks, build menu); `fidelity.js` + `fidelity_check.py` for its image quality; `fidelity.js <run> regress` + `fidelity_check.py . <run> --check`, and the same with `VTYPE=htank` / `--type htank` (both approved tanks unchanged) |
 | 12 | **In-game screenshots for final approval** | then release only when the owner says |
 
 Nothing unapproved is released.
@@ -107,17 +113,21 @@ the environment upgrade, final optimisation. Significant slowdowns, crashes or m
 
 ## 7. Regression reference
 
-`tools/blender/reference/mtank/`: the approved sheets' hash, the in-game quality baseline (`fidelity.json`), the in-game
+One per approved vehicle: `tools/blender/reference/mtank/` (Medium Tank, sheets 7735a628a584) and
+`tools/blender/reference/htank/` (Heavy Tank, sheets 8c0c06508648). Each holds the approved sheets' hash, the in-game quality baseline (`fidelity.json`), the in-game
 pairs (masters | game) and the eight directions put together from the sheets (`directions.png`). After any change to the
 renderer, rhveh.js, gl.js's frame or filter, or the shared Blender module, run
 `node tools/blender/preview/fidelity.js <run> regress && python3 tools/blender/preview/fidelity_check.py . <run> --check`
-(served over http; about 3 minutes). It fails if the Medium Tank's sheets changed or any configuration keeps over 5 points
+for the Medium Tank and `VTYPE=htank node tools/blender/preview/fidelity.js <run> regress && python3
+tools/blender/preview/fidelity_check.py . <run> --type htank --check` for the Heavy Tank
+(served over http; about 3 minutes each). It fails if the vehicle's sheets changed or any configuration keeps over 5 points
 less detail. `--update` rewrites the baseline: only after the owner approves the change.
 
 ## 8. Restrictions
 
 - HD vehicle work stays in the RA2 build until the owner says otherwise.
-- The approved Medium Tank artwork is not modified (its sheets' hash is checked).
+- The approved Medium Tank and Heavy Tank artwork is not modified (their sheets' hashes are checked); no further
+  cosmetic changes without the owner.
 - No change to balance, movement, collision, weapon damage or the simulation (pictures and drawing only).
 - Fallbacks stay (voxel renderer, `?hd=0`, `?frs=fixed`, `?vf=linear`).
 
@@ -133,6 +143,8 @@ less detail. `--update` rewrites the baseline: only after the owner approves the
   through the mask (`tools/blender/preview/team_check.py` shows every side).
 - **The phone's 2x display cap** limits normal-zoom detail (42% against 82% at native 3x); a decision for the
   optimisation milestone.
+- **Deferred to their milestones (owner, 2026-11-30):** wreck improvements (today charred and painted into the ground,
+  dark patches), night lighting refinements, and extensive performance optimisation. Do not start them per vehicle.
 - **Night:** the night's colour wash takes most fine detail (midnight 18% at normal zoom); readability ideas are listed in
   NOTES (local light round units), not built.
 - **8x masters** are prepared for, not made: 4x the tank's download and a full re-render; try on the Medium Tank alone
@@ -166,10 +178,12 @@ The Blender side of section 2, all in `rh_vehicle.py`.
   emblem_team=...))`.
 - **Production layers** for each facing: `hull/` (turret and gun present but unseen: their shadows and occlusion on the deck
   stay), `turret/` and `barrel/` (each alone, the rest unseen but casting; centred zc game px above the turret's pivot),
-  `hull_sh/` (hull, turret and contact shadow), `barrel_sh/` (the gun's, at 0.3), `<layer>_mask/` (team colour) and
+  `hull_sh/` (hull, turret and contact shadow), `barrel_sh/` (the gun's, at `RH.ST['gunshadow']`; each further gun its own
+  `barrel2/`, `barrel2_sh/`...), `<layer>_mask/` (team colour) and
   `<layer>_nrm/` (lighting map: red, green = the surface's direction in view space, blue = height × 3 + 1.5 game px, 1 on
   lamps). About 50 s a facing at 96 samples on this container's CPU.
 - **Pack:** `python3 tools/blender/pack.py <layers> <repo> <type> --muzzle <len> <lift> --turret-off <px> --cameo <dir>`
+  (a twin gun adds `--muzzle-side <px> --gun-sides -1,1`; a vehicle not in Allied blue adds `--native soviets`)
   → `vehicles/<type>/`: color, mask, normal (one layout), shadow (alpha = darkness), color_2 and color_1 (the 2x and 1x
   frames, Lanczos + light sharpening, made once), cameo and cameo_mask, manifest.json (frames [x, y, w, h, ox, oy];
   turret off and zc; muzzle; levels; the sheets' hash). `--check` says whether the sheets match the layers.
@@ -212,3 +226,27 @@ broad (9) ambient occlusion.
 - Everything team-coloured uses index 2, so the team-colour mask comes from the material.
 - Each faction's vehicles get their own design language (the Soviet Heavy Tank is heavy and angular, not a recoloured
   Medium Tank); the standard fixes the quality, light and camera, not the shapes.
+
+## Twin cannons (worked example: the Soviet Heavy Tank, `htank_hd.py`)
+
+- **Model:** one gun assembly per barrel, each a list of `Part`s; `RH.PARTS['barrel']` is the right-hand gun (world.js
+  fires it first: `src.barrel` -1), `RH.PARTS['barrel2']` the left (+1, 0.25 s later). Each gun gets its own empty
+  pivot under the turret, so it can slide back alone (`twin_recoil`, `HT_RECOIL=side,units` for checks).
+- **Production:** every PARTS key starting `barrel` is a gun layer (`GUNS()` in rh_vehicle.py): each rendered alone with
+  the others unseen but casting, with its own shadow, mask and lighting map; `layers.json` lists `guns`.
+- **In the game:** rhveh.js `guns(u, pal)` / `vehGuns` gives each gun's frames and side; art.js draws the far gun first
+  (by facing), kicks only the gun that fired (`recoil(u, before)`: the second gun on the follow-up shot), and puts the
+  flash at `muzzle.side` on the firing side; `vehShotFix` starts each shell at its own barrel's tip and eases it onto the
+  simulated path. The simulation (two shots, offsets, damage) is unchanged.
+- **Checks:** `verify_layers.py` (both muzzles within 1 game px of their tips), `battle.js` (shots counted per gun).
+
+## Source colours and team colour
+
+- Each vehicle's masters are rendered in its faction's source colour on palette index 2 (Allied royal blue
+  0.03/0.042/0.52; Soviet deep red 0.33/0.011/0.009, `HT_RED`), with metallic shading and wear on top.
+- The manifest's `native` (pack.py `--native`, default `allies`) names that faction: rhveh.js draws the masters as they are
+  for that faction's main colour and builds its build-menu picture from them; every other palette (teammates, the other
+  side) is mapped onto the masters' lightness ramp through the team-colour mask (deep 0, dark 0.35, main 0.7, light 1),
+  so shading and detail stay. Non-team details on the same index (the gold edge of the Soviet star) are left out of the
+  mask (`emblem_team`).
+- Check every side with `tools/blender/preview/team_check.py <picture> <mask> <out> --native <faction>`.

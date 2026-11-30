@@ -78,16 +78,19 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
 - **`docs/vehicle-art-template.md` is binding for every vehicle** unless the owner approves a deviation: visual standard,
   technical rendering standard, in-game image quality, PC/mobile philosophy, the 12-step workflow with its two approval
   waits, performance-testing rules, restrictions and open limitations. Read it before any vehicle work.
-- **The approved Revision 7 Allied Medium Tank is the master reference** (quality, not geometry). Never modify its art;
-  after any renderer, rhveh.js, gl.js frame/filter or rh_vehicle.py change run the regression check
-  (`fidelity.js <run> regress` then `fidelity_check.py . <run> --check`; reference in `tools/blender/reference/mtank/`).
+- **The approved Revision 7 Allied Medium Tank is the master reference** (quality, not geometry), **with the approved
+  Soviet Heavy Tank locked beside it** (owner, 2026-11-30: the Soviet and twin-gun reference). Never modify either's art;
+  after any renderer, rhveh.js, art.js vehicle drawing, gl.js frame/filter, pack.py or rh_vehicle.py change run both
+  regression checks (`fidelity.js <run> regress` then `fidelity_check.py . <run> --check`; for the Heavy Tank
+  `VTYPE=htank` and `--type htank`; references in `tools/blender/reference/mtank/` and `htank/`).
+- **Deferred to their milestones:** wreck improvements, night lighting refinements, extensive performance optimisation.
 - **Graphics philosophy:** HD is the only player-facing quality in the RA2 build (PC and phones; no Options switch; `?hd=0`
   developer rollback only). Full quality first, phone optimisation later from measurements; never fall back to the legacy
   1x sprites automatically. Normal zoom is the benchmark.
 - Blender scripts in `tools/blender/` (shared module `rh_vehicle.py`, one model script per vehicle); the game draws them
   with `src/rhveh.js`, the voxel renderer is the fallback (`?veh=voxel`).
-- **Converted so far: the Medium Tank only.** Do not start another vehicle (the Soviet Heavy Tank is next) until the owner
-  says so; never release unapproved assets; no full benchmarks per vehicle (milestones only).
+- **Converted so far: the Medium Tank and the Soviet Heavy Tank (both approved and locked).** In progress: the Allied Light
+  Tank (Stage 1, from the owner's concept). Do not start another vehicle until the owner says so; never release unapproved assets; no full benchmarks per vehicle (milestones only).
 
 ## Rain and water (owner's rules, 2026-11-24)
 
