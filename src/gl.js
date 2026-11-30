@@ -140,6 +140,12 @@ vec3 detail(vec3 c, vec2 w) {
       t *= 1.0 + ((smoothstep(0.58, 0.82, c1) - 0.2) * 0.1 - (smoothstep(0.6, 0.86, c2) - 0.18) * 0.2) * dens * (uV8 > 1.5 ? 0.4 : 1.0);   // (Phase 2: the tile has its own clumps)
       t *= uV8 > 1.5 ? vec3(0.99, 0.97, 1.4) : vec3(0.97, 1.01, 0.86);   // (Phase 2: the supplied grass has little blue (17 of 34 asked): a little back)
       t = mix(t, t * vec3(0.93, 0.98, 0.95), cellV8.b * 0.8);   // (the ramps: no sunny yellow)
+      if (uV8 > 2.5) {   // (Phase 3: broad, soft meadow light and shade, a few hundred px across; the darker drifts a deeper green, the
+        // lighter not yellower; about even on average)
+        float mv8 = vno(w / 430.0 + 1.3) * 0.6 + vno(w / 180.0 + 6.1) * 0.4;
+        t *= 1.0 + (mv8 - 0.5) * 0.18;
+        t = mix(t, t * vec3(0.93, 1.0, 0.9), smoothstep(0.5, 0.3, mv8) * 0.6);
+      }
     }
     t *= GRASS_GAIN;   // (the grass's own brightness, apart from the grade)
     t *= 1.0 + (vno(w / 170.0) - 0.5) * GRASS_VAR * 2.0 + (vno(w / 47.0 + 5.1) - 0.5) * GRASS_VAR;
@@ -159,13 +165,13 @@ vec3 detail(vec3 c, vec2 w) {
     if (uV8 > 0.5) {   // (V8: on the tracks (uCellT green) and ramps (blue): the earth, never the bright sand; a muted brown-ochre, and
       // more of the painted light kept, so the faint ruts and the grass creeping in show)
       float rdk = max(cellV8.g, cellV8.b);
-      vec3 dt = uV8 > 1.5 ? mix(texture(uGRockT, w / 144.0).rgb, texture(uGRockT, mat2(0.8, -0.6, 0.6, 0.8) * w / 173.0 + 0.4).rgb, smoothstep(0.44, 0.56, vno(w / 260.0 + 5.3))) * vec3(1.2, 1.31, 1.3)   // (V8 Phase 2: the supplied track earth, 6 cells a repeat)
+      vec3 dt = uV8 > 1.5 ? mix(texture(uGRockT, w / 144.0).rgb, texture(uGRockT, mat2(0.8, -0.6, 0.6, 0.8) * w / 173.0 + 0.4).rgb, smoothstep(0.44, 0.56, vno(w / 260.0 + 5.3))) * (uV8 > 2.5 ? vec3(1.3, 1.44, 1.38) : vec3(1.2, 1.31, 1.3))   // (Phase 3: toward the target's (160, 133, 65))   // (V8 Phase 2: the supplied track earth, 6 cells a repeat)
         : mix(texture(uDirtT, w / 72.0).rgb, texture(uSandT, mat2(0.8, -0.6, 0.6, 0.8) * w / 90.0 + 0.4).rgb, 0.5) * vec3(1.06, 1.17, 0.96);   // (the dirt tile alone is red-brown: half the sand's ochre in it, less blue)
       t = mix(t, dt, rdk);
       sh = mix(sh, clamp(lum / 0.5, 0.55, 1.16), rdk);
     }
     r = mix(r, t * sh, (di + sa) * uGrassK);
-    if (uV8 > 1.5) r = mix(r, texture(uDryT, w / 176.0 + 0.17).rgb * GRASS_GAIN * vec3(0.99, 0.97, 1.4) * clamp(lum / 0.42, 0.8, 1.06), cellV8.b * (1.0 - cellV8.g) * 0.6 * (di + sa) * uGrassK);   // (V8 Phase 2: bare patches on a ramp (not its track) mostly the worn grass: a grassy slope, a little worn)
+    if (uV8 > 1.5) r = mix(r, texture(uDryT, w / 176.0 + 0.17).rgb * GRASS_GAIN * vec3(0.99, 0.97, 1.4) * clamp(lum / 0.42, 0.8, 1.06), (uV8 > 2.5 ? max(cellV8.b, cellV8.a) : cellV8.b) * (1.0 - cellV8.g) * (uV8 > 2.5 ? 0.72 : 0.6) * (di + sa) * uGrassK);   // (Phase 3: also the sandy patches a few cells from a crag's foot (uCellT alpha); the foot itself, its scree and talus, as they are)   // (V8 Phase 2: bare patches on a ramp (not its track) mostly the worn grass: a grassy slope, a little worn)
   }
   // open water: the owner's water texture, drifting slowly, with the painted water's light and dark (deep, shallow) kept
   if (uGrassK > 0.0 && wet > 0.01) {
@@ -493,6 +499,11 @@ void main() {
             }
           }
         }
+        if (typeof tpackV8P3 === 'function' && tpackV8P3(G.mapId) && G.cliff) {   // (Phase 3, alpha: 2-5 cells from a crag, not next to it)
+          const dmin = new Uint8Array(NCELLS).fill(9);
+          for (let c = 0; c < NCELLS; c++) if (G.cliff[c]) { const x = c % MAP, y = (c / MAP) | 0; for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= MAP || Y >= MAP) continue; const k = Y * MAP + X, d = Math.max(Math.abs(i), Math.abs(j)); if (d < dmin[k]) dmin[k] = d; } }
+          for (let c = 0; c < NCELLS; c++) px[c * 4 + 3] = G.terr[c] < 4 && !G.cliff[c] ? (dmin[c] === 2 ? 200 : dmin[c] >= 3 && dmin[c] <= 5 ? 255 : 0) : 0;
+        }
         if (G.hgt) for (let y = 1; y < MAP - 1; y++) for (let x = 1; x < MAP - 1; x++) {
           const c = y * MAP + x; if (G.terr[c] >= 4 || G.cliff && (G.cliff[c] || G.cliff[c + 1] || G.cliff[c - 1] || G.cliff[c + MAP] || G.cliff[c - MAP])) continue;   // (not by a crag: the jump is not a ramp)
           const sl = Math.max(Math.abs(G.hgt[c + 1] - G.hgt[c - 1]), Math.abs(G.hgt[c + MAP] - G.hgt[c - MAP]));
@@ -581,7 +592,7 @@ void main() {
         });
         DET.v8on = on;
       }
-      if (DET.v8on) gl.uniform1f(loc.uV8, 2);
+      if (DET.v8on) gl.uniform1f(loc.uV8, typeof tpackV8P3 === 'function' && tpackV8P3(G.mapId) ? 3 : 2);   // (3: Phase 3's finish)
     }
     gl.activeTexture(gl.TEXTURE7);
     gl.uniform1f(loc.uDetK, DET.up ? DET.k : 0); gl.uniform1f(loc.uDetSnow, typeof snowy === 'function' && snowy() ? 1 : 0);

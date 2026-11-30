@@ -4738,3 +4738,20 @@ usual tiles. Fetched only for this map (gl.js), so other maps load nothing new.
   tracks (148, 120, 61), target (160, 133, 65), Phase 1 (155, 127, 62); cliffs S (135, 124, 47) sd 38.5, pad (99, 101, 69),
   water (53, 67, 97). No rebake: the painted ground is the same (the tiles are the shader's).
 - **Cost:** three 512 px textures in place of three (the same memory once swapped), 350 KB to download, this map only.
+
+## V8 Phase 3: ground finish (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+V8 Phase 2's three tiles and repeats kept. `?v8p3=0` for Phase 2 (tpack.js `tpackV8P3`; mapExtra `v8p3`, so the Copper Bluffs
+ground and crag bakes were made again; crag pictures identical; gl.js uV8 3).
+
+- **Meadow:** broad, soft light and shade (two noises, 430 and 180 px; +-9%), the darker drifts a deeper green (x 0.93, 1, 0.9),
+  the lighter not yellower. Grass average unchanged: (102, 118, 27). Broad variation (std of 48 px block means) 21.3 -> 22.1.
+- **Tracks (art.js, V83):** 3 px wider, the width drifting +-9 (from +-6); three ruts each side of the middle that wander
+  (+-0.3 of the half width over about 5 cells, so none run parallel and now and then two cross), one coming and going (a
+  branch) and a fourth near the middle at times; grass in tongues down the middle, in patches between the ruts (most of the
+  track's width) and along the edges; ragged edges +-12. Where a track's end meets another track (JN8), a ragged patch of
+  worn bare ground, its ruts fading out. Tint (1.3, 1.44, 1.38) in the shader: measured (158, 130, 64), target (160, 133, 65).
+- **Sandy patches by the crags:** uCellT alpha marks cells 2-5 from a crag (not next to it: the foot, its scree and talus,
+  as approved); there bare and sandy patches become mostly worn grass (0.72), as on the ramps.
+- **Locked work:** cliffs S (135, 124, 47) sd 38.6, pad (100, 102, 69), water (53, 67, 97); map-check OK. Anisotropic
+  filtering, the track and ramp masks and lazy loading as in Phase 2.

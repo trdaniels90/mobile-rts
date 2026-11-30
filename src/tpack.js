@@ -350,3 +350,7 @@ const tpackV8For = (id) => !!(MAPS[validMap(id)] && MAPS[validMap(id)].groundV8)
 // `groundV8Art`; ?v8p2=0 for Phase 1's ground on the usual tiles). gl.js swaps them in.
 const V8P2_OFF = typeof location !== 'undefined' && /[?&]v8p2=0\b/.test(location.search);
 const tpackV8P2 = (id) => tpackV8For(id) && !!MAPS[validMap(id)].groundV8Art && !V8P2_OFF;
+// V8 Phase 3: the ground's finish (owner, 2026-11-30; Copper Bluffs; ?v8p3=0 for Phase 2): broad meadow light and shade, the
+// tracks wider with wandering, branching ruts and more grass, worn junctions, the sandy patches by the crags' feet greened.
+const V8P3_OFF = typeof location !== 'undefined' && /[?&]v8p3=0\b/.test(location.search);
+const tpackV8P3 = (id) => tpackV8P2(id) && !V8P3_OFF;
