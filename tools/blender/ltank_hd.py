@@ -11,6 +11,10 @@ renderer.) Not the Medium Tank scaled down: its own hull, turret, gun and runnin
         elev_front, elev_side, elev_rear, elev_top (the camera and its light rig turned together; not a game view)
 
 Stage 1 (2026-11-30): for the owner's visual approval. Nothing here is in the game; no data.js, renderer or approved-tank change.
+Revision 1 directionally approved (owner, 2026-11-30); revision 2 (targeted, no redesign): royal-blue plates on both turret
+sides and a blue band low on its wedge front, blue strips along the glacis's outer edges, the gun 15% shorter (GLN 46 -> 39),
+a slightly darker, rougher armour and less polished gun steel (local to this script). Revision 1's renders:
+tools/blender/reference/ltank/stage1/.
 
 Design: a compact reconnaissance tank. Bradley: a boxy hull with flat, near-vertical bolted side armour, a long glacis over
 a forward engine (drive sprockets at the front), a raised engine deck with its grilles front right and the driver front
@@ -36,6 +40,13 @@ import bpy
 OLIVE = len(RH.MATS); RH.MATS.append(pbr('olive', (0.12, 0.13, 0.048), 0.0, 0.82, mottle=ST['mottle'] * 1.3, grain=ST['grain'] * 1.4,
                                            ao=ST['ao'], panel=0.1, edge=ST['edge'] * 0.25, dark=ST['dark'] * 0.6))   # canvas stowage
 LENS = len(RH.MATS); RH.MATS.append(pbr('lens', (0.02, 0.09, 0.42), 0.2, 0.08, ao=0, emit=(0.18, 0.5, 1.0)))   # blue optics (not team colour)
+# Revision 2 (owner): a slightly darker, less polished industrial finish, local to this vehicle (the shared module's MATS
+# are replaced in this script's own list only; the approved tanks render from their own scripts): armour about 17% darker and a
+# little rougher with the edge highlights kept, the gun steel less mirror-like. LT_ARMOUR (linear RGB) for tuning.
+ARMOUR_RGB = tuple(float(v) for v in os.environ.get('LT_ARMOUR', '0.32,0.312,0.39').split(','))
+RH.MATS[0] = pbr('armour_lt', ARMOUR_RGB, ST['metal'] - 0.04, ST['rough'] + 0.05, brushed=1, edge=ST['edge'] * 0.92, dark=ST['dark'], mottle=ST['mottle'] * 1.1,
+                 grain=ST['grain'], ao=ST['ao'], panel=ST['panel'] * 1.15, grad=ST['grad'], bump=ST['bump'], wear=ST['wear'] * 0.85)
+RH.MATS[GUN] = pbr('gun_lt', (0.6, 0.61, 0.65), 0.85, 0.32, edge=ST['edge'] * 0.55, mottle=ST['mottle'] * 0.6, grain=ST['grain'] * 0.6, ao=ST['ao'] * 0.65)
 
 # ---- Hull (design units: x -38.4..38.8 forward, y -26..26 with +y the tank's left, z up) -------------------------------
 H = Part('hull'); DECK = 24.0; SIDE = 22.4; BOT = 13.2; YS = 25.5           # roof, side armour's top edge, its bottom, its face
@@ -68,9 +79,12 @@ def bolts(pts, mi=0, axis='Y', r=0.42):
 H.hull([(x, y, z) for (x, y, z) in [(1.0, -2.5, DECK - 0.2), (1.0, -22.6, DECK - 0.2), (2.4, -2.5, DECK + 2.4), (2.4, -21.4, DECK + 2.4),
                                     (GX0 - 0.5, -2.5, DECK + 2.4), (GX0 - 0.5, -21.4, DECK + 2.4), (GX0 + 1.0, -2.5, DECK - 0.2), (GX0 + 1.0, -22.6, DECK - 0.2)]], 0)
 grille(Matrix.Translation((0, 0, DECK + 2.4)), 7.6, -12.0, 9.0, 14.0, -0.1)
-H.box((GL * 0.42, -12.0, 0.9), (GL * 0.62, 20.0, 1.8), 0, F=GF)              # raised intake plate on the glacis (right)
+H.box((GL * 0.42, -11.9, 0.9), (GL * 0.62, 18.2, 1.8), 0, F=GF)              # raised intake plate on the glacis (right)
 grille(GF @ Matrix.Translation((0, 0, 1.8)), GL * 0.42, -12.0, GL * 0.42, 14.0, -0.1)
-H.box((GL * 0.5, 11.5, 0.7), (GL * 0.86, 21.0, 1.4), 0, F=GF)               # the driver's side plate (left)
+H.box((GL * 0.5, 11.4, 0.7), (GL * 0.86, 19.2, 1.4), 0, F=GF)               # the driver's side plate (left)
+for s_ in (1, -1):                                                          # revision 2: royal-blue armour strips along the glacis's outer edges
+    H.box((GL * 0.5, s_ * 22.45, 1.0), (GL * 0.94, 2.5, 2.0), TEAM_IDX, F=GF)
+    for i in range(4): H.cyl((GL * 0.14 + i * GL * 0.24, s_ * 22.45, 2.05), 0.42, 0.5, TEAM_IDX, 'Z', seg=8, F=GF)
 DH = GF @ Matrix.Translation((GL * 0.22, 12.0, 1.4)) @ Matrix.Rotation(-GANG, 4, 'Y')   # (level again, on the plate)
 H.cyl((0, 0, 0.7), 3.6, 1.4, 0, 'Z', seg=24, F=DH); H.cyl((0, 0, 1.5), 2.6, 0.4, 1, 'Z', seg=24, F=DH)   # driver's hatch
 for k in range(3): H.box((-4.6, -2.4 + k * 2.4, 1.0), (1.2, 1.8, 1.6), 8, F=DH)                       # his periscopes
@@ -240,7 +254,9 @@ for s in (1, -1):
     fr = [(x, s * y, z) for (x, y) in base[2:] for z in (1.6, WALL)] + [(x, s * y, ROOF - 0.5) for (x, y) in roof[2:]]
     T.hull(fr + [out(p) for p in fr], 0)                                     # faceted cheek plates on the wedge front
     sd = [(x, s * y, z) for (x, y, z) in [(-10.5, 13.4, 1.8), (3.5, 13.4, 1.8), (-10.0, 12.0, ROOF - 0.8), (2.8, 12.0, ROOF - 0.8)]]
-    T.hull(sd + [out(p, 0.7) for p in sd], 0)                                # side applique
+    T.hull(sd + [out(p, 0.7) for p in sd], TEAM_IDX)                         # side applique: royal blue (revision 2)
+    lo_ = [(x, s * y, 1.6) for (x, y) in base[2:]] + [(bx + (rx - bx) * 0.31, s * (by + (ry - by) * 0.31), 4.0) for (bx, by), (rx, ry) in zip(base[2:], roof[2:])]
+    T.hull(lo_ + [out(p, 0.75) for p in lo_], TEAM_IDX)                      # a blue band low on the wedge front (revision 2)
     T.box((-3.5, s * 14.1, 4.0), (5.0, 0.5, 0.9), 7)                         # a vision slit
 for s in (1, -1):
     for k in range(3):
@@ -272,7 +288,7 @@ for i in range(3): T.box((-8.0 + i * 1.0, -6.0, ROOF + 0.55), (0.4, 3.4, 0.4), 1
 T.box((-3.0, 14.6, 4.6), (2.0, 2.2, 1.0), 1); T.box((1.5, 14.6, 4.6), (2.0, 2.2, 1.0), 1)
 T.hull([(x, y, z) for x in (-7.0, 5.0) for y in (15.4, 19.2) for z in (2.4, 7.0)] + [(6.0, y, z) for y in (15.8, 18.8) for z in (2.9, 6.5)], 0)
 T.box((6.3, 17.3, 4.7), (0.6, 2.4, 2.4), 1); T.box((6.6, 17.3, 4.7), (0.3, 1.8, 1.8), LENS)
-T.box((-1.0, 19.45, 4.7), (8.0, 0.5, 3.0), TEAM_IDX)
+T.box((-1.0, 19.45, 4.7), (11.0, 0.5, 4.0), TEAM_IDX)
 # Mantlet: a small faceted block at the nose, the gun's sleeve and the coaxial machine gun beside it.
 GZ = 4.4
 T.hull([(x, y, z) for (x, k) in ((11.0, 1.0), (15.2, 1.0), (16.4, 0.8)) for (y, z) in [(-4.2 * k, GZ - 2.6 * k), (4.2 * k, GZ - 2.6 * k), (4.6 * k, GZ + 2.4 * k), (-4.6 * k, GZ + 2.4 * k)]], 0)
@@ -288,7 +304,7 @@ TSX, TSY = 1.12, 1.06                                                       # (t
 turret.scale = (TSX, TSY, 1.0)
 
 # ---- Gun (design units, from its root at the sleeve; +x out along it): a thin autocannon with a modest muzzle brake -----
-GLN = 46.0
+GLN = 39.0                                                                  # (revision 2: 15% shorter)
 B = Part('barrel')
 B.cyl((3.0, 0, 0), 1.55, 6.0, GUN, 'X', seg=32)                             # root section (recoil sleeve)
 B.cyl((6.2, 0, 0), 1.75, 0.6, 1, 'X', seg=32)

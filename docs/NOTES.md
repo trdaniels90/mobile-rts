@@ -4135,3 +4135,12 @@ gameplay, data.js, renderer, packer or approved-tank change; no production sheet
 - **Open for the owner:** team colour reads less strongly than on the Medium Tank at gameplay size (blue only on the hull
   panels and the turret pod's strip, as the concept); more blue on the turret is an easy change if wanted. Production
   later needs the blue lenses counted as lamps in the lighting maps (production takes one glow material today).
+- **Revision 1 directionally approved; revision 2 (owner, 2026-11-30: targeted refinements, no redesign):** royal-blue
+  applique plates on both turret sides (the side pod's blue plate enlarged to its whole outer face) and a blue band low on
+  the turret's wedge front; blue armour strips along both outer edges of the glacis (the intake and driver's plates a little
+  narrower to make room; grilles and hatch uncovered); the gun 15% shorter (GLN 46 -> 39 design units, still thin, still
+  its own recoiling part); armour about 17% darker and a little rougher (0.32/0.312/0.39, metallic -0.04, roughness +0.05,
+  edge highlights x0.92) and less mirror-like gun steel, replaced in this script only (the approved tanks render from their
+  own scripts; shared module untouched). Measured: mean colour about 5% darker overall. Geometry, size (19.3 x 13 game
+  px), turret placement, running gear, engine, ramp, optics, olive kit and antenna unchanged. Sheets and renders:
+  `tools/blender/reference/ltank/rev2/` (`stage1_sheet.py` new modes `revisions` and `iso`; `compare` takes `--battle-note`).

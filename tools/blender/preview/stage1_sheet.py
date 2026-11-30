@@ -10,6 +10,8 @@
         Preview C: the new vehicle beside the approved vehicles at true world scale (1 Blender unit = 1 game px for all),
         on Red Horizon terrain: enlarged inspection (the 4x masters at 2x), true relative scale (the masters' own pixels),
         PC normal zoom (2 screen px a game px) and iPhone normal zoom (3); optional battle screenshots (scene_pair.js).
+    python3 tools/blender/preview/stage1_sheet.py <repo> revisions <out.png> --rev "Revision 1=<hi>:<R4>" --rev "Revision 2=..."
+        Revision against revision (close-ups, then beside the reference at iPhone and PC size); `iso`: the enlarged render alone.
     python3 tools/blender/preview/stage1_sheet.py <repo> silhouette <out.png> --game <preview dir (R 4)> [--ref mtank]
             [--views 3,0,1] [--name ...]
         Preview D: solid silhouettes of the new vehicle and the reference: at identical hull length (shape alone; and the
@@ -143,7 +145,7 @@ if mode == 'compare':
         pc, ip = battle.split(',')
         rows.append(titled(row([Image.open(pc).convert('RGB'), Image.open(ip).convert('RGB')]),
                            'In a real battle (Lakes, daytime): the game\'s own Medium Tanks (approved sheets) beside the new renders',
-                           'PC 1280 x 720 at 2x (left), iPhone 13 landscape (right); screenshots at the device\'s own pixels. Each pair: Medium Tank, then ' + NAME))
+                           'PC 1280 x 720 at 2x (left), iPhone 13 landscape (right); screenshots at the device\'s own pixels. ' + opt('--battle-note', 'Each pair: Medium Tank, then ' + NAME)))
     stack(rows, NAME + ' - Preview C: beside the approved vehicles',
           'The approved Medium Tank and Heavy Tank are drawn from their production sheets (vehicles/<type>/), not recreated. 1 Blender unit = 1 game px for all.')
 
@@ -184,3 +186,25 @@ if mode == 'silhouette':
         rows.append(titled(row(cells, 18), title, sub + '. Orange: %s; blue: %s%s' % (NAME, REFNAME.get(ref, ref), '; right: the two laid over each other on the unit\'s ground point' if same else '')))
     stack(rows, NAME + ' - Preview D: silhouette against the Medium Tank',
           'Solid silhouettes (no shading, no shadow) at 8 px a game px: does the Light Tank read as a scaled-down Medium Tank?')
+
+# ---- Revisions side by side, and the enlarged isometric alone --------------------------------------------------------
+#   stage1_sheet.py <repo> revisions <out.png> --rev "Revision 1=<hi dir>:<R4 dir>" --rev "Revision 2=..." [--ref mtank]
+#   stage1_sheet.py <repo> iso <out.png> --hi <dir> [--title ...]
+if mode == 'revisions':
+    revs = [(n, *d.split(':')) for n, d in (a[i + 1].split('=', 1) for i, v in enumerate(a) if v == '--rev')]
+    ref = opt('--ref', 'mtank'); rows = []
+    for k in (0, 3, 1, 5):
+        ims = [whole(h, k) for _, h, _ in revs]; kk = min(min(560 / i.width, 300 / i.height) for i in ims) * 0.94
+        rows.append(row([titled(fit(i, 580, 320, GRASS, kk), '%s - %s (12 px a game px)' % (n, LABELS[k]), size=13) for i, (n, _, _) in zip(ims, revs)]))
+    for spx, name in ((3, 'iPhone normal zoom (3 screen px a game px)'), (2, 'PC normal zoom (2 screen px a game px)')):
+        ims = []
+        for k in range(8):
+            s = lineup([compose(repo, ref, face=k * math.pi / 4, shadow=True)] + [whole(g, k) for _, _, g in revs], 4, 3)
+            ims.append(titled(s.resize((round(s.width * spx / 4), round(s.height * spx / 4)), Image.LANCZOS), '%d. %s' % (k + 1, LABELS[k]), size=11))
+        rows.append(titled(row(ims[:4]), 'Gameplay size, actual pixels - ' + name, 'In each: ' + ', '.join([REFNAME.get(ref, ref)] + [n for n, _, _ in revs])))
+        rows.append(row(ims[4:]))
+    stack(rows, NAME + ' - ' + ' versus '.join(n for n, _, _ in revs), 'Same camera, light and world scale; only the model script changed.')
+if mode == 'iso':
+    hi = opt('--hi'); iso = whole(hi, 0)
+    stack([titled(fit(iso, 1180, 700, GRASS), opt('--title', 'Isometric, facing down-right (the game camera, 12 px a game px)'),
+                  'Native render at 3x the 4x masters: the detail the in-game frame draws from when zoomed in')], NAME + ' - enlarged isometric render')
