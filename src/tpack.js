@@ -142,10 +142,10 @@ function tpackBoulder(v, sc, flip) {
   if (!boulderImg) return flip && typeof tpackRockFlip === 'function' ? tpackRockFlip(v, sc) : rockSprite(v, sc);
   if (typeof V9_DISP !== 'undefined' && V9_DISP) sc = tpackV9Q(sc);   // (V9: display size, sizes in steps of 0.05)
   const key = v + ':' + sc + ':' + !!flip + (typeof V9_DISP !== 'undefined' && V9_DISP ? ':d' : '');
-  let s = boulderCache.get(key);
+  let s = boulderCache.get(key + (typeof V9_P3 !== 'undefined' && V9_P3 ? ':3' : ''));
   if (s) return s;
   const [x, w, h, ox, oy] = BOULDER_V5[v % BOULDER_V5.length], K = 4;
-  if (typeof V9_DISP !== 'undefined' && V9_DISP) { s = { img: tpackDisp(boulderImg, x, w, h, sc, flip), ox: flip ? -(w / K * sc) - ox * sc : ox * sc, oy: oy * sc }; boulderCache.set(key, s); return s; }
+  if (typeof V9_DISP !== 'undefined' && V9_DISP) { s = { img: tpackDisp(boulderImg, x, w, h, sc, flip), ox: flip ? -(w / K * sc) - ox * sc : ox * sc, oy: oy * sc }; if (V9_P3) tpackV5Harmonize(s.img); boulderCache.set(key + (V9_P3 ? ':3' : ''), s); return s; }
   const c = mkCanvas(Math.max(1, Math.round(w * sc)), Math.max(1, Math.round(h * sc))), g = c.getContext('2d');
   g.imageSmoothingQuality = 'high';
   if (flip) { g.translate(c.width, 0); g.scale(-1, 1); }
@@ -376,7 +376,7 @@ const tpackV9Q = (sc) => Math.max(0.05, Math.round(sc * 20) / 20);   // (sizes i
 function tpackV9Load() {
   if (V9ART_P) return V9ART_P;
   return (V9ART_P = Promise.all([fetch('tpack/rocks-v9.json').then((r) => r.json()), fetch('pics/rocks-v9.webp').then((r) => r.blob()).then((b) => createImageBitmap(b))])
-    .then(([t, img]) => { V9ART = { t, img }; if (typeof lowVegReset === 'function') lowVegReset(); return V9ART; }).catch(() => null));
+    .then(([t, img]) => { V9ART = { t, img }; if (Object.values(V9_P3_POOL).flat(2).some((v) => Number.isInteger(v) && v > 0 && !V9_P3_KEEP.includes(t.names[v]) && !(v === 1)) && typeof console !== 'undefined') console.warn('rocks-v9: the Phase 3 pool does not match the strip'); if (typeof lowVegReset === 'function') lowVegReset(); return V9ART; }).catch(() => null));
 }
 // A picture cut from a 4x strip at its display size: one resample, HD.K (or 1) px a view px, _k set so it is drawn at its size.
 function tpackDisp(img, x, w, h, sc, flip) {
@@ -391,11 +391,50 @@ const v9Cache = new Map();
 function tpackV9Sprite(i, sc) {
   if (!V9ART) return null;
   sc = tpackV9Q(sc);
-  const key = i + ':' + sc;
+  const key = i + ':' + sc + (V9_P3 ? ':3' : '');
   let s = v9Cache.get(key);
   if (s) return s;
   const [x, w, h, ox, oy] = V9ART.t.items[i];
   s = { img: tpackDisp(V9ART.img, x, w, h, sc, false), ox: ox * sc, oy: oy * sc };
+  if (V9_P3) tpackV9Contrast(s.img);   // (Phase 3)
   v9Cache.set(key, s);
   return s;
+}
+
+// V9 Phase 3: rock composition and polish (owner, 2026-11-30; Copper Bluffs; ?v9p3=0 for Phase 2). The pieces kept after a
+// stricter look (no holes, torn or cut-off silhouettes, thin leaning slabs or spires); the large boulders: L02, and the
+// solid mediums drawn larger (1.3-1.45: their 4x source is still larger than the HD sprite, so nothing is enlarged past it);
+// a little more contrast between lit and shaded faces; the V5 sandstone boulders a little toward the V9 grey-beige.
+const V9P3_OFF = typeof location !== 'undefined' && /[?&]v9p3=0\b/.test(location.search);
+const tpackV9P3 = (id) => tpackV9For(id) && !V9P3_OFF;
+const V9_P3_KEEP = ['L02', 'M02', 'M03', 'M06', 'M07', 'F02', 'S01', 'S02', 'S03', 'S04', 'S05', 'S06', 'S07', 'S08', 'ML03', 'MM01', 'MM03'];
+let V9_P3 = false;
+// (Phase 3: the kept pieces of each kind, by their place in the strip (tpack/rocks-v9.json names, checked when it loads);
+// 'BIG' the large boulders [piece, scale])
+const V9_P3_POOL = {"BIG": [[1, 1], [6, 1.38], [7, 1.38], [9, 1.38], [10, 1.38]], "M": [6, 7, 9, 10], "F": [13], "S": [15, 16, 17, 18, 19, 20, 21, 22], "ML": [24], "MM": [25, 27]};
+const tpackV9Pool = (cat) => V9_P3_POOL[cat] || [];
+// Lit faces a little lighter, shaded ones a little darker (about the rock's own middle tone); the brightest held under 212;
+// the cast shadow and the edges as they are. Once per sprite.
+function tpackV9Contrast(c) {
+  const g = c.getContext('2d'), id = g.getImageData(0, 0, c.width, c.height), d = id.data;
+  for (let p = 0; p < d.length; p += 4) {
+    if (d[p + 3] < 220) continue;
+    const l = d[p] * 0.3 + d[p + 1] * 0.59 + d[p + 2] * 0.11;
+    if (l < 55) continue;
+    let t = 128 + (l - 128) * 1.18;
+    if (t > 196) t = 196 + (t - 196) * 0.45;
+    const k = t / l;
+    d[p] = Math.min(255, d[p] * k); d[p + 1] = Math.min(255, d[p + 1] * k); d[p + 2] = Math.min(255, d[p + 2] * k);
+  }
+  g.putImageData(id, 0, 0);
+}
+// The V5 sandstone boulders a third of the way toward the V9 grey-beige (their light and shade kept).
+function tpackV5Harmonize(c) {
+  const g = c.getContext('2d'), id = g.getImageData(0, 0, c.width, c.height), d = id.data;
+  for (let p = 0; p < d.length; p += 4) {
+    if (d[p + 3] < 8) continue;
+    const l = d[p] * 0.3 + d[p + 1] * 0.59 + d[p + 2] * 0.11, T = [l * 1.06, l * 0.98, l * 0.82];
+    for (let k = 0; k < 3; k++) d[p + k] = Math.min(255, d[p + k] + (T[k] - d[p + k]) * 0.35);
+  }
+  g.putImageData(id, 0, 0);
 }

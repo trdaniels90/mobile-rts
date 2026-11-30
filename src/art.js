@@ -974,7 +974,7 @@ const TERRAIN_TUNE = (() => {
 // (V5 Phase 2: the scree tile itself rides along (the ground workers have no other way to it); groundKey uses mapExtra(id, true),
 // which names it instead)
 const mapExtra = (id, key) => { const m = MAPS[validMap(id)], T = TERRAIN_TUNE, v5 = typeof tpackV5For === 'function' && tpackV5For(id), p2 = v5 && tpackV5P2(id), p3 = p2 && tpackV5P3(id), p4 = p3 && tpackV5P4(id), hd = typeof mapHillDraw === 'function' ? mapHillDraw(id) : 2.5;
-  return { pads: m.pads || null, smooth: !!m.smoothGrass, pack: true, ...(v5 ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('shore') ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}), ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('abutDecal') ? { abut6: TPACK_V6.abutDecal.length } : {}), ...(tpackV6P4(id) ? { v6p4: true } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(!key && typeof tpackV9For === 'function' && tpackV9For(id) ? { v9: 1 } : {}), ...(typeof tpackV8For === 'function' && tpackV8For(id) ? { v8: 1, ...(tpackV8P3(id) ? { v8p3: 1 } : {}) } : {}), ...(typeof tpackV7For === 'function' && tpackV7For(id) ? { v7: 1, ...(tpackV7P2(id) ? { v7p2: 1, ...(tpackV7P3(id) ? { v7p3: 1 } : {}) } : {}) } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
+  return { pads: m.pads || null, smooth: !!m.smoothGrass, pack: true, ...(v5 ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('shore') ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}), ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('abutDecal') ? { abut6: TPACK_V6.abutDecal.length } : {}), ...(tpackV6P4(id) ? { v6p4: true } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(!key && typeof tpackV9For === 'function' && tpackV9For(id) ? { v9: 1, ...(tpackV9P3(id) ? { v9p3: 1 } : {}) } : {}), ...(typeof tpackV8For === 'function' && tpackV8For(id) ? { v8: 1, ...(tpackV8P3(id) ? { v8p3: 1 } : {}) } : {}), ...(typeof tpackV7For === 'function' && tpackV7For(id) ? { v7: 1, ...(tpackV7P2(id) ? { v7p2: 1, ...(tpackV7P3(id) ? { v7p3: 1 } : {}) } : {}) } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
 // V7 low growth, painted into the ground in world pixels (seen from the camera, a round thing on the ground is a 2:1
 // ellipse, as a low shrub or tuft seen from 30 degrees up). The light is from the upper left (in the world: from -x, -y
 // turned by the view, near enough up the screen); each piece's look from its own draw q, so every tile paints it the same.
@@ -1083,19 +1083,32 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
     // shade under each upright rock there too (their own cast shadows are in the pictures). A kind left out keeps the old
     // pile. Draws of its own (r9); rs's kept.
     const V9 = !!(pack && upright && !snow && extra && extra.v9 && typeof tpackV9Kind === 'function'), r9 = rng(seed ^ 0x9e0c4b1), used9 = new Uint8Array(V9 ? MAP * MAP : 0);
-    if (V9) { V9_DISP = true; tpackV9Load(); }
+    const V9C = V9 && !!extra.v9p3;   // (V9 Phase 3: kept pieces only, rings of flat stones, small cliff-foot boulders flat)
+    if (V9) { V9_DISP = true; V9_P3 = V9C; tpackV9Load(); }
     const R9 = (x, y) => x >= 0 && y >= 0 && x < MAP && y < MAP && terr[y * MAP + x] === 3 && !(cliffs && cliffs[y * MAP + x]);
     const woodsNear9 = (cx, cy) => { for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const x = cx + i, y = cy + j; if (x >= 0 && y >= 0 && x < MAP && y < MAP && terr[y * MAP + x] === 2) return true; } return false; };
-    const pick9 = (cat) => { const L = tpackV9Kind(cat); return L[Math.floor(r9() * L.length) % L.length]; };
+    const pick9 = (cat) => { const L = V9C ? tpackV9Pool(cat) : tpackV9Kind(cat); return L[Math.floor(r9() * L.length) % L.length]; };
     const W9 = { L: 44, M: 27, F: 75, ML: 44, MM: 27 };   // (view px across at size 1, for the contact shade)
-    const up9 = (cat, x, y, sc) => { const q = tpackV9Q(sc); rocks.push({ kind: 'rockpic', v9: true, v: pick9(cat), sc: q, x, y }); lowList.push({ kind: 'shade', x, y, w: W9[cat] * q * 0.8 }); };
+    const up9 = (cat, x, y, sc) => {
+      let v = pick9(V9C && cat === 'L' ? 'BIG' : cat), wc = W9[cat];
+      if (Array.isArray(v)) { const [i, m] = v; v = i; sc *= m; wc = m === 1 ? W9.L : W9.M; }   // (Phase 3: a large boulder may be a solid medium drawn larger)
+      const q = tpackV9Q(sc); rocks.push({ kind: 'rockpic', v9: true, v, sc: q, x, y }); lowList.push({ kind: 'shade', x, y, w: wc * q * 0.8, c: V9C });
+    };
+    const ring9 = (cx, cy, n, d0, d1) => {   // (Phase 3: small flat stones round a rock, on open cells, at uneven angles and distances)
+      for (let k = 0; k < n; k++) {
+        const a = r9() * 6.283, d = (d0 + r9() * (d1 - d0)) * CELL, x = (cx + 0.5) * CELL + Math.cos(a) * d, y = (cy + 0.5) * CELL + Math.sin(a) * d, fs = r9();
+        const X = Math.floor(x / CELL), Y = Math.floor(y / CELL);
+        if (X < 0 || Y < 0 || X >= MAP || Y >= MAP || terr[Y * MAP + X] !== 0 || (bare7.length && bare7[Y * MAP + X])) continue;
+        flat9(x, y, 0.5 + fs * 0.4);
+      }
+    };
     const flat9 = (x, y, sc) => { if (tpackV9Cat('S')) lowList.push({ kind: 'stone', i: pick9('S'), sc: tpackV9Q(sc), x, y }); else r9(); };
     function cluster9(cx, cy, x0, y0) {
       const c = cy * MAP + cx, nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([i, j]) => R9(cx + i, cy + j)).length, moss = woodsNear9(cx, cy) && r9() < 0.6;
-      const u = r9(), right = R9(cx + 1, cy - 1) && !used9[(cy - 1) * MAP + cx + 1];
+      const u = r9(), right = V9C ? R9(cx - 1, cy + 1) && !used9[(cy + 1) * MAP + cx - 1] : R9(cx + 1, cy - 1) && !used9[(cy - 1) * MAP + cx + 1];   // (Phase 3: its partner to the left on the screen, a row on, not laid out yet; Phase 2 looked a row back, already laid out, so it never placed one)
       if (!used9[c] && right && u < 0.95 && tpackV9Cat('F')) {   // a formation over this cell and the one to its right on the screen
-        used9[c] = used9[(cy - 1) * MAP + cx + 1] = 1;
-        up9('F', (cx + 1) * CELL + (r9() - 0.5) * 3, cy * CELL + 6 + (r9() - 0.5) * 3, 0.9 + r9() * 0.1);
+        if (V9C) { used9[c] = used9[(cy + 1) * MAP + cx - 1] = 1; up9('F', cx * CELL + 1 + r9() * 1.5, (cy + 1) * CELL - 2 - r9() * 1.5, 0.9 + r9() * 0.1); }   // (its foot just inside this cell, at the corner it shares with its partner: never on an open cell)
+        else { used9[c] = used9[(cy - 1) * MAP + cx + 1] = 1; up9('F', (cx + 1) * CELL + (r9() - 0.5) * 3, cy * CELL + 6 + (r9() - 0.5) * 3, 0.9 + r9() * 0.1); }
       } else if (!used9[c]) {
         used9[c] = 1;
         const big = moss && tpackV9Cat('ML') ? 'ML' : tpackV9Cat('L') ? 'L' : null;
@@ -1103,6 +1116,7 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
         else { r9(); r9(); r9(); rocks.push({ kind: 'rockpic', v: Math.floor(r9() * 8), sc: 0.8 + r9() * 0.25, x: x0 + 12, y: y0 + 13 }); }
       }
       if (r9() < 0.45) { const med = moss && tpackV9Cat('MM') ? 'MM' : tpackV9Cat('M') ? 'M' : null; const mx = x0 + 12 + (r9() - 0.5) * 10, my = y0 + 17 + r9() * 4; if (med) up9(med, mx, my, 0.55 + r9() * 0.2); else r9(); }
+      if (V9C) { ring9(cx, cy, 2 + Math.floor(r9() * 3), 0.6, 1.15); return; }
       for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {   // small flat stones on the open cells next to it
         const x = cx + i, y = cy + j, k = r9(), fx = r9(), fy = r9(), fs = r9();
         if (x < 0 || y < 0 || x >= MAP || y >= MAP || terr[y * MAP + x] !== 0 || (bare7.length && bare7[y * MAP + x]) || k > 0.38) continue;
@@ -1153,7 +1167,7 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
       if (edge && r7() < 0.07 && typeof ROCK_PICS !== 'undefined') {   // (a few rocks in with the trees; V9: a mossy or plain medium boulder, the woods cell blocks)
         const v = Math.floor(r7() * 8), sc = 0.22 + r7() * 0.18, x = x0 + 12 + ix / il * 3 + (r7() - 0.5) * 8, y = y0 + 13 + iy / il * 3 + (r7() - 0.5) * 8, flip = r7() < 0.5;
         const med = V9 ? (tpackV9Cat('MM') ? 'MM' : tpackV9Cat('M') ? 'M' : null) : null;
-        if (med) up9(med, x, y, 0.38 + (sc - 0.22) * 0.8); else rocks.push({ kind: 'rockpic', v, sc, x, y, flip });   // (about the old stones' size: no clutter)
+        if (med) { up9(med, x, y, 0.38 + (sc - 0.22) * 0.8); if (V9C) ring9(cx - Math.sign(ix), cy - Math.sign(iy), 1 + Math.floor(r9() * 2), 0, 0.45); } else rocks.push({ kind: 'rockpic', v, sc, x, y, flip });   // (about the old stones' size: no clutter; Phase 3: a stone or two in the grass outside)
       }
     }
     for (let cy = 0; cy < MAP; cy++) {
@@ -1262,6 +1276,13 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
     });
     if (V7 && typeof treePicImg !== 'undefined' && !treePicImg) tpackV7Refill();
     if (V7A) tpackV7ArtLoad();
+    if (V9C) for (let k = rocks.length - 1; k >= 0; k--) {   // (Phase 3: the small V5 boulders standing on open ground at the crags' feet and rims laid flat,
+      // as small stone clusters under the units; the larger ones, part of the crag's foot, stay upright)
+      const b = rocks[k]; if (!b.b5 || b.sc > 0.42) continue;
+      const c = Math.floor(b.y / CELL) * MAP + Math.floor(b.x / CELL);
+      if (terr[c] > 1) continue;
+      rocks.splice(k, 1); flat9(b.x, b.y, 0.55 + b.sc);
+    }
     if (lowList.length) lowList.sort((a, b) => a.y - b.y || a.x - b.x);   // (the strip not in yet: the V7 trees filled when it is)
     stamps.sort((a, b) => a.y - b.y);
     P_rocks = rocks;
@@ -2025,7 +2046,7 @@ function lowShadowPic() {   // a soft dark ellipse, 2:1 as the ground is seen (3
   return (lowShadow = c);
 }
 function lowPiece(g, p, X, Y) {   // (X, Y: the piece's foot in g's pixels, which are view px)
-  if (p.kind === 'shade') { const sh = lowShadowPic(), sw = p.w; g.drawImage(sh, X - sw * 0.5, Y - sw * 0.22, sw, sw * 0.45); return; }   // (V9: the contact shade under an upright rock)
+  if (p.kind === 'shade') { const sh = lowShadowPic(), sw = p.w; g.drawImage(sh, X - sw * 0.5, Y - sw * 0.22, sw, sw * 0.45); if (p.c) { const s2 = sw * 0.62; g.drawImage(sh, X - s2 * 0.48, Y - s2 * 0.16, s2, s2 * 0.34); } return; }   // (Phase 3: a darker, tighter core where the rock meets the ground)   // (V9: the contact shade under an upright rock)
   if (p.kind === 'stone') { const s = tpackV9Sprite(p.i, p.sc); if (!s) return; const w = s.img.width / (s.img._k || 1), sh = lowShadowPic(); g.drawImage(sh, X - w * 0.45, Y - w * 0.16, w * 0.9, w * 0.38); g.drawImage(s.img, Math.round(X + s.ox), Math.round(Y + s.oy), w, s.img.height / (s.img._k || 1)); return; }   // (V9: a small flat stone cluster, a faint contact shade)
   if (typeof V7ART === 'undefined' || !V7ART) return;
   const s = tpackV7ArtSprite(p.i, p.sc);

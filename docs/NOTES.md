@@ -4814,3 +4814,28 @@ rocks; `?v9cat=L,M,F,S,ML,MM,R` or `window.V9_CATS` to test kinds (default all b
 - **Counts:** upright rocks 619 -> 555; upright rocks on walkable cells 246 -> 142 (all of them the locked V5 cliff-foot
   boulders); undergrowth pieces +527 (197 flat clusters, 330 shades). No texture slot; the ground and its bakes unchanged
   (restamped only). Cliffs S (135, 124, 47), pad (100, 102, 69), water (53, 67, 97): unchanged. map-check OK.
+
+## V9 Phase 3: rock composition and polish (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+V9 Phase 2 is the working rock baseline; `?v9p3=0` puts it back exactly (tpack.js `tpackV9P3`, mapExtra `v9p3` outside the
+ground key: the ground and its bakes unchanged, restamped only). The Phase 2 strip is kept; Phase 3 picks from it by name.
+
+- **Sprites, looked at again** (holes inside the outline, solidity against the convex hull, fragments, by eye at 1.5x):
+  **kept** L02, M02, M03, M06, M07, F02, S01-S08, ML03, MM01, MM03 (17). **Rejected** now: L01, L03, L06, M04 (thin leaning
+  slabs or spires; L06 also 98 hole px), L04 (a hollow arch), M01 (a leaning slab, a gap under it), M08 (cut off on its
+  right), F01 and F04 (spires, 59 and 467 hole px), ML02 and MM02 (torn). With Phase 2's six, 17 of 38 rejected. R01-R04
+  sound but not used (the V6 bank boulders kept).
+- **Large boulders** (`V9_P3_POOL.BIG`): L02 and the solid mediums drawn 1.38x (their 4x source is still larger than the HD
+  sprite, so nothing is enlarged past it). One true large boulder is thin variety: new large boulders would help.
+- **Light** (`tpackV9Contrast`, once per sprite): lit faces lighter and shaded ones darker about mid grey (x1.18), the
+  brightest eased under about 212; the cast shadow and edges as they are. **Contact shadow:** a second, darker, tighter
+  core under each upright rock.
+- **Composition:** each rocky cell's boulder gets a ring of 2-4 small flat stones (0.5-0.9) on the open cells round it, at
+  uneven angles and 0.6-1.15 cells out; the mossy stones at the woods' edges one or two flat stones in the grass outside;
+  formations now found (Phase 2's check looked at a partner already laid out, so none was ever placed): 4, on the four
+  side-by-side pairs, their foot inside a rocky cell. No cell changed.
+- **Cliff-foot boulders:** of the V5 boulders on open cells (142), those up to 0.42 of their size (61) are laid flat as
+  small stone clusters under the units; the larger ones (81), part of the crag's foot, stay upright. All V5 boulders on this
+  map a third of the way toward the V9 grey-beige (`tpackV5Harmonize`); the crags, their texture and scree untouched.
+- **Counts:** upright rocks 555 -> 493, on open cells 142 -> 81 (all V5, none V9); distinct rock sprites 88 -> 70; flat
+  stones 197 -> 526, shades 330 -> 329. Cliffs S (135, 124, 47), pad (100, 102, 69), water (53, 67, 97): unchanged.
