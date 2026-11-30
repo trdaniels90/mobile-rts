@@ -4,6 +4,12 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.11.30', date: '30 November 2026', title: 'Ore Trucks stay on their island', groups: [
+    ['Fixed', [
+      'Ore Trucks only go to a refinery they can drive to. On Twin Isles a truck could head for a refinery on the other island and sit on the shore facing it; now it uses one on its own island, and if there is none it waits and you are told "Ore Truck cannot reach a refinery". When a bridge is down, trucks on the far bank wait until it is rebuilt. (Thanks to JGFortanelli.)',
+      'Fog of war over hills no longer shows thin dark lines in a diamond pattern near the edge of the explored ground.',
+    ]],
+  ] },
   { v: '2026.11.29.4', date: '29 November 2026', title: 'Download in the lobby', groups: [
     ['New', [
       'Online lobby: each phone downloads everything the battle needs (the map\'s ground and crags, every side\'s colours) while everyone waits, with a bar under each player\'s name that turns green and says Ready. Start once every bar says Ready and the battle begins without loading in.',
