@@ -3586,6 +3586,9 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   first (`aiCreepSpot`). `aiFleet`: 2 / 4 / 6 warships by difficulty (more against an enemy fleet), Gunboats and Destroyers or Submarines;
   they wait by the yard until `NAVAL_SAIL` (3) are ready, then hunt; badly hurt ones go back. No computer Transports yet. On maps where
   its water reaches no enemy (Lakeside's starts, for example) it builds no yard.
+- **Owner's balance notes of 2026-11-30** (after a 1 v 1; both modes, branch `friend/naval-balance`, not released; the server must match):
+  Transports carry 8 (was 5); the Destroyer's missiles reach 288 px, 12 cells (was 216), and it sees 10 cells (was 7), so it spots and
+  shoots down aircraft on its own out to 240 px and to 288 with another unit spotting. naval.js boards 10 and expects 8 aboard.
 - **Online:** orders reuse `commandBoard` and `commandUnload` (netcore COMMANDS); `detT` and `spotted` are not sent. The game server must
   run this version for online play.
 - **Old saves:** a save without the naval queue gets one (`activeItem`).
