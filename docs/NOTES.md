@@ -3535,7 +3535,7 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   all keep ships on water; a ship sent inland goes to the nearest water. Ships and land units never shove each other (`separate`).
 - **Ships keep apart by their hulls** (contributor's bug report "all naval units are colliding", branch `friend/naval-balance`, a fix,
   both modes, the server must match): `separate` no longer pushes ship on ship by the round `r`; `shipSeparate` treats each hull as a
-  capsule along `u.face` (its `size.len`, `size.wid` plus `SHIP_GAP` 2.5) and pushes every overlapping pair of ships apart, either
+  capsule along `u.face` (its `size.len`, `size.wid` plus `SHIP_GAP` 6: 12 px between hulls; 2.5 still looked like a pile on screen, decks drawn over the ship behind) and pushes every overlapping pair of ships apart, either
   side, along the line between the nearest points (hull lines that cross: centre to centre), at most 4 px a tick, the moving one
   giving way less. Measured (eight ships of three kinds, headless): two groups crossing overlapped up to 13 px in 48 to 514 of
   1350 ticks before, 0 to 2 px in 0 to 5 ticks after.

@@ -6904,7 +6904,7 @@ function commandStop(units) {
 // Ships keep apart by their hulls (each a capsule along its heading: its length, its width plus SHIP_GAP), not the round
 // radius the land units use: long hulls in a crossing or a crowd overlapped by up to 14 px. Every pair of ships on the water,
 // either side; the busier, moving one gives way less (as in separate). Runs from separate.
-const SHIP_GAP = 2.5;
+const SHIP_GAP = 6;   // half the room kept between two hulls (2.5 read as a pile once the decks were drawn over each other)
 function shipSeparate(ships) {
   const near = (px, py, x1, y1, dx, dy, L) => { const t = L ? Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / L)) : 0; return [x1 + t * dx, y1 + t * dy]; };
   const hull = (u) => { const h = Math.max(0, u.def.size.len - u.def.size.wid) / 2, c = Math.cos(u.face || 0) * h, s = Math.sin(u.face || 0) * h; return { x1: u.x - c, y1: u.y - s, dx: 2 * c, dy: 2 * s, L: 4 * h * h, r: u.def.size.wid / 2 + SHIP_GAP, reach: h + u.def.size.wid / 2 + SHIP_GAP }; };
