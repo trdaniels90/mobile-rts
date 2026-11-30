@@ -2111,7 +2111,7 @@ function processPaths() {
     if (!u.alive || !u.needPath || !u.dest) { u.needPath = false; continue; }
     u.needPath = false;
     MOVER = u;
-    try { u.path = findPath(u.x, u.y, u.dest.x, u.dest.y, u.def.r); } finally { MOVER = null; }
+    try { u.path = DIAG.flags.nopath ? [{ x: u.dest.x, y: u.dest.y }] : findPath(u.x, u.y, u.dest.x, u.dest.y, u.def.r); } finally { MOVER = null; }   // (diag.js nopath: a straight line, test only)
     u.pathIdx = 0; u.pathT = G.t;
     if (!u.path || !u.path.length) u.dest = null;
     else if (u.lane && (u.order.type === 'hunt' || u.order.type === 'attack')) laneOffsetPath(u);
@@ -6996,19 +6996,30 @@ function separate() {
 function update(dt) {
   if (!G || G.paused || G.hold || G.boot) return;   // hold: an online battle waiting for a player; boot: one still loading on a phone (net.js)
   stepT0 = clockMs();
+  // diag.js (diagnostics only): each part's time in this step, added to DIAG.sim.
+  const DS = DIAG.sim; let dT = DS ? performance.now() : 0;
+  if (DS) DS._t0 = dT;
+  const lapD = DS ? (k) => { const n = performance.now(); DS[k] += n - dT; dT = n; } : null;
   G.t += dt;
   buildGrid();
+  if (DS) lapD('grid');
   for (const e of G.entities) {
     if (!e.alive) continue;
     if (e.kind === 'unit') updateUnit(e, dt); else updateBuilding(e, dt);
   }
+  if (DS) lapD('units');
   separate();
+  if (DS) lapD('sep');
   if (!G.remote) for (const t of G.teams) if (t.wipe) tickWipe(t);
   updateProjectiles(dt);
   if (G.smokes && G.smokes.length) updateSmokes(dt);
+  if (DS) lapD('proj');
+  if (DS) DS.pathN += Math.min(8, G.pathQueue.length);
   processPaths();
+  if (DS) lapD('path');
   if (!G.over) for (const team of G.teams) { updateProduction(team, dt); updateResearch(team, dt); updatePowers(team, dt); }
   if (!G.over) updateDoors();
+  if (DS) lapD('prod');
   const T = G.timers;
   if ((T.power -= dt) <= 0) { T.power = 0.5; updatePower(); }
   if ((T.shroud -= dt) <= 0) { T.shroud = 0.25; revealAround(); }
@@ -7016,16 +7027,19 @@ function update(dt) {
   // Each side thinks (aiThink) and sends out its groups (launchGroups) once a second, but the sides take turns
   // through the second instead of all in one step (in a 3 v 3 that one step stalled a phone for a tenth of a second).
   const nT = G.teams.length;
-  if ((T.ai -= dt) <= 0) { T.ai += 1 / nT; if (T.ai <= 0) T.ai = 1 / nT; T.aiI = ((T.aiI || 0) + 1) % nT; const team = G.teams[T.aiI]; if (!G.over && team && team.isAI) aiThink(team); }
-  if ((T.grp = (T.grp === undefined ? 0 : T.grp) - dt) <= 0) { T.grp += 1 / nT; if (T.grp <= 0) T.grp = 1 / nT; T.grpI = ((T.grpI || 0) + 1) % nT; if (!G.over) { launchGroups(G.teams[T.grpI]); T.brN = (T.brN || 0) + 1; if (G.wallN && Math.floor(T.brN / nT) % 4 === 0 && !G.teams[T.grpI].out) breachWalls(G.teams[T.grpI]); } }
+  if ((T.ai -= dt) <= 0) { T.ai += 1 / nT; if (T.ai <= 0) T.ai = 1 / nT; T.aiI = ((T.aiI || 0) + 1) % nT; const team = G.teams[T.aiI]; if (!G.over && team && team.isAI && !DIAG.flags.noai) aiThink(team); }
+  if ((T.grp = (T.grp === undefined ? 0 : T.grp) - dt) <= 0) { T.grp += 1 / nT; if (T.grp <= 0) T.grp = 1 / nT; T.grpI = ((T.grpI || 0) + 1) % nT; if (!G.over && !DIAG.flags.noai) { launchGroups(G.teams[T.grpI]); T.brN = (T.brN || 0) + 1; if (G.wallN && Math.floor(T.brN / nT) % 4 === 0 && !G.teams[T.grpI].out) breachWalls(G.teams[T.grpI]); } }
   if ((T.win -= dt) <= 0) { T.win = 1; if (!G.remote) updateReserves(); checkWin(); }
   if ((T.log -= dt) <= 0 && !G.over) { T.log = 15; logSample(); for (const t of G.teams) if (!t.isAI) adviseTrucks(t); }
   if (!G.over && (T.stuck = (T.stuck === undefined ? 5 : T.stuck) - dt) <= 0) { T.stuck = 5; stuckWatch(); pileWatch(); }
+  if (DS) { const n = performance.now(), a = n - dT; DS.ai += a; if (a > DS.aiMax) DS.aiMax = a; dT = n; }   // (the timers above: AI, groups, power, fog, ore, win)
   lightningStrikes(dt);
   stormStrikes(dt);
   updateEffects(dt);
+  if (DS) lapD('eff');
   sweepDead();
   rollCredits(dt);
+  if (DS) { lapD('other'); const all = performance.now() - DS._t0; DS.all += all; if (all > DS.max) DS.max = all; DS.steps++; }
 }
 // Stall recovery for the computer's ground units (both modes, every difficulty), as OpenRA's squads do: a unit that has somewhere
 // to go (a hunt, attack or move order, a defence call, a path) but has not moved 6 px in STUCK_AFTER seconds, with nothing in

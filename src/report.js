@@ -27,6 +27,7 @@ const Report = (() => {
   // so test runs never show up in the stats.
   let local = true;
   try { local = location.protocol === 'file:' || /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0)$/.test(location.hostname); } catch (_) {}
+  if (typeof window !== 'undefined' && window.RH_BUILD && window.RH_BUILD.diag) local = true;   // (the diagnostics build: its own telemetry, diag.js; kept off the stats page)
   let device = store('ps-device');
   if (!device || !UUID.test(device)) { device = uuid(); store('ps-device', device); }
 

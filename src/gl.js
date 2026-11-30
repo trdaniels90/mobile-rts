@@ -1571,6 +1571,12 @@ void main() { o = texture(uLit, vUV); }`;
     rec = null;
   };
   R.off = () => { failed = true; };
+  // diag.js (diagnostics only): what WebGL keeps for the battle: textures by kind, the bits atlases, ground tiles on the GPU.
+  R.diag = () => {
+    let texN = 0, texPx = 0, big = 0;
+    for (const t of texOf.values()) { texN++; const w = (t.w || 0) * (t.h || 0); texPx += w; if (w > big) big = w; }
+    return { texOf: texN, texOfMB: Math.round(texPx * 4 / 1048576), texOfBiggestMP: Math.round(big / 1e5) / 10, atlases: atlases.length, groundTex: S && S.tex ? S.tex.size : 0, failed: !!failed };
+  };
   R.ready = () => !failed && !R.paused && !!G && !!G.ground && !!G.ground.gl;   // (this frame will be drawn by WebGL, as far as can be told before)
   return R;
 })();

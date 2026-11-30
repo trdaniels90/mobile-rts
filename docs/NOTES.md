@@ -3718,3 +3718,161 @@ public Replays page; up to 2 spectators a room, whole map, live, joined in the l
   `all`, `run` and `boot` like the players, never holding the battle or the loading; their orders, chat and lobby messages are
   ignored; one that drops in battle can come back. Client: `G.spectate` (no controls), no chat, no match report, top bar
   "Watching A vs B"; the debrief says who won and offers Save replay. Test: `tools/sim/server-spectate.js`.
+
+## Soviet Heavy Tank, HD pre-rendered (2026-11-30, RA2 build only: approved, produced and integrated; in the RA2 build for the owner's testing, awaiting integration approval)
+
+The second vehicle to the locked standard (`docs/vehicle-art-template.md`), workflow steps 1-5. Not in the game yet; no
+gameplay, data.js, renderer or Medium Tank change.
+- **Concept:** the owner's eight-direction sheet, `voxels/htank/approved_concept_8dir.png` (4 x 2 views; across then down
+  they are exactly the game's eight directions: down-right = facing 0 ... right = 7pi/4). The classic twin-barrel Soviet
+  Heavy Tank, not the Mammoth.
+- **Model:** `tools/blender/htank_hd.py` (`tools/blender/htank.py` is the older voxel model, kept). Own geometry: a wide,
+  heavy hull with a 31-degree glacis, long grey side armour reaching to the road wheels' tops, red front fenders curving
+  down over the tracks (the side armour's own ends), tall red rear corner blocks, red emblem plates with a gold-edged red
+  star (an image made in the script), a raised rear engine deck with two big recessed grilles, rear stowage and exhausts;
+  six road wheels with raised sprocket and idler inside a continuous track. A broad, low, angular turret (sloped walls,
+  wedge front) with red faceted cheeks, a red rear bustle, a large cupola with vision blocks, red periscope housings,
+  rear-right antenna; one heavy red mantlet carrying both guns in red sleeves. Twin guns (y +-5.6 design units = +-1.4
+  game px apart, art.js's staggered-twin flash offset is 1.6): thick root, tube, ported muzzle brake.
+- **Size (data.js, unchanged):** 22 x 16 game px (88 x 64 design units). It is 2 game px *shorter* than the Medium Tank
+  (24), so it reads heavier through width (16 against 14.8 modelled), height (deck 27 against 26.5, turret roof 39 against
+  38 design units), a turret 38 units wide against 35 and the twin guns; the Mammoth (24 x 22) stays clearly bigger.
+  Gun tips about 17 game px from the unit's centre (6 past the nose, as the concept), against data.js `size.barrel` 8 (the
+  voxel picture's): the simulation's muzzle is not changed; at integration the manifest's `--muzzle` and ui.js
+  `vehShotFix` start the shot at the real tips, as for the Medium Tank.
+- **Materials:** the standard's `pbr()` with Soviet colours put in the script (`RH.MATS[0]`, `[2]`): darker cooler
+  gunmetal armour 0.205/0.21/0.225 (roughness +0.04, wear x0.8), Soviet red 0.50/0.018/0.012 as index 2 (so the team
+  mask still comes from the material). `HT_ARMOUR`, `HT_RED` (linear RGB) for tuning.
+- **Open for production (step 9), decided with the owner:** (1) the masters are rendered in Soviet red, not the Allies'
+  royal blue: rhveh.js treats only the Allies as native, so integration either makes the vehicle's own faction native or
+  maps from red (the ramp works on lightness, any hue); (2) two gun layers with their own recoil (the rig has one gun:
+  both barrels move together for now); manifest and art.js extended for two muzzles (data.js `stagger` 0.25 s), the Medium
+  Tank's output checked unchanged (`fidelity.js regress`); (3) the cameo in Soviet colours (rhveh.js `cameoOf` is
+  Allies-only).
+- **Approval tools (new, reusable):** `tools/blender/preview/approval_sheet.py` (concept against the high-resolution render
+  per view; beside the Medium Tank's approved sheets at true world scale on baked Red Horizon ground; enlarged masters,
+  iPhone and PC gameplay size; battle screenshots) and `tools/blender/preview/scene_pair.js` (a new vehicle's renders in a
+  real battle beside the game's own Medium Tanks, PC and iPhone, served over http).
+- **Renders:** `concept` mode writes dir0_e, dir3_sw and dir1_se with shadow layers (R 4 in ~35 s; `--hi` R 12 ~3 min a
+  view). The stage-1 sheet: `tools/blender/reference/htank/stage1_comparison.png`; its renders (R 12 and R 4) and battle shots in `stage1/`.
+- **Revision 2 (owner's notes on revision 1):** two separate red octagonal armoured sleeves, one per gun, with grey armour
+  and a dark divider between them (gap 4.8 design units = 1.2 game px, ~3.6 screen px on an iPhone); a less boxy hull
+  (the side armour's top a broad slope, upper hull sides leaning in, a two-stage glacis, a sloped rear plate, plates laid on
+  the slopes and a second layer on the glacis); a longer, lower turret in two sloped tiers with a wedge nose, red cheeks on
+  both tiers, applique plates; materials: gunmetal 0.14/0.145/0.16 with more tonal variation (mottle x1.4, so the
+  standard's blotching and grit scale up; plate variation 0.16), a deeper red 0.33/0.011/0.009 (measured on the renders:
+  red 184 -> 161, grey 106 -> 101 of 255; the finishing's metallic highlights keep it readable, and the dusk battle shot
+  shows it does not sink into the dark).
+- **Size, visual only (investigated):** the pre-rendered pictures are drawn at their modelled size; data.js `size.len/wid`
+  are not used to scale them (only vxl.js's imported voxel models are fitted to `size.len`). Collision and pathfinding use
+  `r` (htank 10, mtank 9); the simulation reads `size.len` only to scatter wreck pieces (world.js `vehicleDeath`, kept at
+  22). So revision 2 is modelled 106 x 64 design units, 26.5 x 16 game px with its side plates: about 8% longer and 7%
+  wider than the Medium Tank as modelled (24.5 x 15.2), with no change to data.js or any game rule. Side effects at
+  integration: neighbouring units may overlap a little more on screen (their circles are unchanged); check that the
+  selection marker and health bar still sit well over the larger picture. The Mammoth must be modelled clearly above this (data.js 24 x 22: much
+  wider).
+- **Tools:** `approval_sheet.py` now takes several revisions (`--rev "name=<hi dir>:<R4 dir>"`) and battle shots
+  (`--battle "Daytime=<pc>,<iphone>"`), in fixed-size panels; `scene_pair.js` takes several render dirs (columns after
+  the Medium Tank), `--clock` for a time of day (0.765 dusk) and crops to the tanks. Revision 2's sheet and renders:
+  `tools/blender/reference/htank/rev2_comparison.png`, `rev2/`.
+- **Revision 2 approved (owner, 2026-11-30):** geometry, proportions (26.5 x 16 game px as drawn), materials and faction
+  identity locked. Workflow step 7, the eight directions: `htank_hd.py <out> preview [--hi]`, sheet
+  `tools/blender/reference/htank/eight_directions.png` (`tools/blender/preview/eight_sheet.py`: the eight close up at one
+  scale, then each beside the Medium Tank's sheets at iPhone and PC gameplay size, then the checks below). Renders in
+  `tools/blender/reference/htank/eight/`.
+- **Checks at eight directions:** `canvas_check.py <R4 preview> 4 56`: no clipping (largest border alpha 0), smallest free
+  margin 5.8 game px (the guns' shadows facing right), so the standard 56-px canvas holds; every view is centred on the
+  unit's ground point by the camera (one model, one rig), so alignment between directions is by construction; trimmed
+  frames ~41 KB each at R 4 (the Medium Tank's order).
+- **Twin guns, prepared:** each barrel hangs from its own pivot (`TWIN` in the script: pivot, root and muzzle per barrel, in
+  design units on the turret: muzzles at x 74.5, y +-6, z 6 above the turret's base; from the unit's centre at facing 0
+  that is 19.4 game px forward, +-1.5 to the sides, 8.3 up). `HT_RECOIL=<side>,<units>` renders one barrel slid back (a
+  check; the sheet shows it). Production still needs `rh_vehicle.py` extended for two gun layers and art.js/rhveh.js for
+  two muzzles (art.js already offsets a staggered twin's flash by `u.barrel * 1.6` game px; the model's 1.5 matches), with
+  the Medium Tank's regression check.
+- **Team colour:** the mask is the material (index 2) plus the emblem (its red; not the star's gold edge): 18.6% of the
+  vehicle. `tools/blender/preview/team_check.py <picture> <mask> <out>` recolours a picture exactly as rhveh.js does,
+  for every side's colours in data.js; on the Heavy Tank's cameo all six read cleanly (lightness 33..178). One finding
+  for integration: rhveh.js uses masters as they are only for the Allies (`native`); for the Soviets it would recolour the
+  approved deep red onto the Soviets' palette ramp (#ad3128 / #dd6c5c: lighter, less deep). To keep the approved look,
+  integration makes a vehicle's masters native for the faction they are rendered in (a `native` side in its manifest),
+  recolouring only other sides and teammates; the Medium Tank (native Allies) is unaffected. The build-menu picture
+  (`cameo --hi`, with its mask) is made and checked the same way.
+- **Production and integration (owner approved the eight directions, 2026-11-30):** `htank_hd.py <layers> production`
+  (32 facings at R 4, ~50 s each; layers hull, turret, barrel (the right-hand gun, world.js `src.barrel` -1, fired first)
+  and barrel2 (the left, +1, 0.25 s later), shadows, masks, lighting maps), cameo `--hi`, packed with
+  `pack.py <layers> . htank --muzzle 18.625 2.275 --turret-off 0.75 --muzzle-side 1.5 --gun-sides -1,1 --native soviets
+  --cameo <cameo dir>` -> `vehicles/htank/` (1.16 MB; sheets 2036 x 320). Gun shadow 0.26 each (two side by side; the
+  Medium Tank's one 0.3). Everything is drawing only: data.js, the simulation, collision and the server are unchanged.
+- **Game side:** rhveh.js lists `htank`; a manifest's `native` faction (the Heavy Tank: soviets) is drawn from the masters
+  as they are (its build-menu picture too), other sides through the mask; `guns`/`vehGuns` give each gun its frame; wrecks
+  carry both guns. art.js draws each gun on its own: the gun that fired last recoils fully, a staggered pair's other gun
+  from its own shot (`recoil(u, stagger)`), an idle gun moves with its turret's small kick; the far gun first; the flash at
+  the firing gun's side (manifest `muzzle.side` 1.5). vehShotFix starts each shell at its own gun (world.js puts it 2 to
+  the side). sw.js caches the sheets. perf.js names both tanks.
+- **Checks (lightweight, step 11):** verify_layers.py: no clipping, whole-px pivots on all 32 facings, layers put together
+  match the approved whole renders at shift (0, 0) (mean colour difference 4-7 of 255), both muzzles within 0.67 game px
+  of the gun tips. In the game (`battle.js`, lakes, day and midnight, PC and iPhone, no errors): both guns fire in turn
+  (counted per gun), turrets track while the hulls turn and drive, wrecks are charred and painted into the ground like the
+  Medium Tank's (`bakeWreck`; dark, as before). `fidelity.js` with `VTYPE=htank` (now takes the vehicle and its native side):
+  frames at 4 are the masters' own pixels (difference 0); detail kept iPhone 40% / 100% zoomed, PC 79% / 120%, midnight
+  43% (the Medium Tank: 42 / 97 / 82 / 120 / 42); its reference is written (`fidelity_check.py --type htank --update`)
+  only after the owner approves. The Medium Tank: sheets' hash unchanged, `fidelity.js regress` + `--check` "matches the
+  approved reference" before and after the Heavy Tank was added. Packing (`overlap.js`): six sent to one point settle
+  28 game px apart (collision r 10) against a 26.5 px picture, the Medium Tanks 25.2 apart (r 9) against 24.5: the same
+  small overlap end to end, nothing more.
+- **Released to the RA2 build** (artifact `aeb3a10c-...`, version 1796012664-4314) for the owner's testing: index.html and
+  `vehicles/htank/*`. Screenshots and MP4s: `tools/blender/reference/htank/integration/`.
+- **Approved and locked (owner, 2026-11-30)** as the Soviet vehicle reference beside the Medium Tank. Regression baseline
+  written: `tools/blender/reference/htank/` (fidelity.json with sheets 8c0c06508648; kept iPhone normal 40%, max 100%,
+  PC 1x normal 79%, PC 2x max 120%, midnight max 43%; pairs; `directions.png` from the sheets). Check:
+  `VTYPE=htank node tools/blender/preview/fidelity.js <run> regress && python3 tools/blender/preview/fidelity_check.py . <run> --type htank --check`.
+  Wreck improvements, night lighting refinements and performance work deferred to their milestones.
+
+## Allied Light Tank, HD pre-rendered: stage 1 (2026-11-30, RA2 build only: awaiting the owner's visual approval)
+
+The third vehicle to the locked standard (`docs/vehicle-art-template.md`), workflow steps 1-5 only. Not in the game: no
+gameplay, data.js, renderer, packer or approved-tank change; no production sheets.
+- **Concept:** the owner's Bradley/Scorpion hybrid sheet, `voxels/ltank/approved_concept.jpg` (supersedes every earlier
+  Light Tank idea; the owner rejected earlier ones as "smaller Medium Tanks").
+- **Model:** `tools/blender/ltank_hd.py` (`ltank.py` is the older voxel model, kept). Own geometry, nothing from mtank.py
+  but the standard's shared module: a boxy hull with near-vertical bolted applique sides, a long 27-degree glacis over a
+  forward engine (raised engine deck and grilles front right, driver's hatch front left, louvres on the right side, drive
+  sprockets at the front), spare track links and caged headlights on the nose, tow hooks, a rear troop ramp with tail lights,
+  rear-roof stowage boxes and cargo hatch; fully exposed running gear (five road wheels, two return rollers, the track's top
+  run); a royal-blue emblem plate amidships with the winged star, blue rear and front corners; olive kit bags (new
+  material, index 13). A small angular turret set well back (pivot 9 design units behind the middle): wedge front, flat
+  roof with a tall main-sight box (two blue lenses), the commander's sight (one lens), a side sensor pod on the left wall,
+  smoke dischargers, a rear basket with an olive roll, antenna rear right. Blue optics are their own emissive material
+  (index 14), not team colour. A thin autocannon (radius 1.2 design units against the Medium Tank's 2.75) with a modest
+  two-port muzzle brake, its own part on its own pivot (recoil as the standard).
+- **Size (drawn as modelled, data.js unchanged):** 77 x 52 design units = 19.3 x 13 game px, 79% of the Medium Tank's
+  modelled length (98.5) and 85% of its width; deck 24 (26.5), turret roof 32.4 (38.3). Gun tip about 12.5 game px ahead
+  of the centre.
+- **Renders:** `ltank_hd.py <out> preview [--hi]` (8 directions), `concept` (the four approval views), and a new `elev`
+  mode: true front, side, rear and top elevations for inspection (the camera and its whole light rig turned together;
+  not game views).
+- **Approval sheets (new tool `tools/blender/preview/stage1_sheet.py`):** `model` (Preview A), `compare` (Preview C:
+  beside the approved Medium and Heavy Tanks from their own packed sheets, enlarged, true scale, PC and iPhone gameplay
+  size, plus `scene_pair.js` battle shots with `--as ltank`) and `silhouette` (Preview D: solid silhouettes against the
+  Medium Tank at identical hull length, overlaid, and at true size). Preview B is `eight_sheet.py` (new `--name`).
+  Sheets and renders: `tools/blender/reference/ltank/stage1/`.
+- **Open for the owner:** team colour reads less strongly than on the Medium Tank at gameplay size (blue only on the hull
+  panels and the turret pod's strip, as the concept); more blue on the turret is an easy change if wanted. Production
+  later needs the blue lenses counted as lamps in the lighting maps (production takes one glow material today).
+- **Revision 1 directionally approved; revision 2 (owner, 2026-11-30: targeted refinements, no redesign):** royal-blue
+  applique plates on both turret sides (the side pod's blue plate enlarged to its whole outer face) and a blue band low on
+  the turret's wedge front; blue armour strips along both outer edges of the glacis (the intake and driver's plates a little
+  narrower to make room; grilles and hatch uncovered); the gun 15% shorter (GLN 46 -> 39 design units, still thin, still
+  its own recoiling part); armour about 17% darker and a little rougher (0.32/0.312/0.39, metallic -0.04, roughness +0.05,
+  edge highlights x0.92) and less mirror-like gun steel, replaced in this script only (the approved tanks render from their
+  own scripts; shared module untouched). Measured: mean colour about 5% darker overall. Geometry, size (19.3 x 13 game
+  px), turret placement, running gear, engine, ramp, optics, olive kit and antenna unchanged. Sheets and renders:
+  `tools/blender/reference/ltank/rev2/` (`stage1_sheet.py` new modes `revisions` and `iso`; `compare` takes `--battle-note`).
+
+## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
+
+`src/diag.js`: telemetry, a worker heartbeat, isolation flags and a stress test, on only in the owner's
+private `--diag` build, or with `?debug=1` on localhost or a file (players' builds ignore it). Off, every `DIAG.flags.x` is false and nothing in the game
+changes. The private diagnostics artifact, how to test on a phone, how to read the data, the evidence from Supabase and the
+ranked candidates: `docs/diagnostics.md`.
