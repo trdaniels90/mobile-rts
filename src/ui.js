@@ -2590,6 +2590,9 @@ function draw() {
   // owner's iPhone with WebGL froze 3-4 s four times in a battle's first seconds (the graphics process, not the game's
   // code), and the battle ran on and jumped between them, with the camera catching up on a finger's moves at once.
   const RES_LOAD_MAX = 25000, LOAD_MAX = 3000, LOAD_MIN = 250, SETTLE_MS = 600, SETTLE_MAX = 20000;
+  // In a lobby (BattleBoot) the wait for smooth frames may run longer (owner's iPhone, 2026-11-30: the bar sat at 93% and the
+  // battle then froze for about 8 s after the lobby closed): better behind the lobby, with the bar still moving, than in battle.
+  const SETTLE_MAX_LOBBY = 45000;
   let loadFor = null, loadEl = null, stillKey = null;
   let splashEl = document.getElementById('splash'), splashOk = 0, splashLast = 0;
   function loading(now) {
@@ -2603,7 +2606,7 @@ function draw() {
     const t = now - loadFor.since, ready = SpriteSheets.ready() && G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)) && (typeof cliffsReady !== 'function' || cliffsReady()) && t > LOAD_MIN;
     const most = rs === 'building' ? RES_LOAD_MAX : LOAD_MAX;
     const hook = BattleBoot.hook;   // (loading in a lobby: its bar, not the card)
-    if (((ready || t > most) && now - loadFor.slow > SETTLE_MS) || t > SETTLE_MAX) {
+    if (((ready || t > most) && now - loadFor.slow > SETTLE_MS) || t > (hook ? SETTLE_MAX_LOBBY : SETTLE_MAX)) {
       loadFor.done = true; loadFor.doneAt = now; loadFor.t = { ms: Math.round(t), full: !ready, slow: loadFor.nSlow };
       if (hook) { BattleBoot.hook = null; guard('boot', () => { hook.progress(1); hook.done(); }); } else showLoading(false, 1);
       return false;
@@ -2613,7 +2616,8 @@ function draw() {
     const F = loadFor, part = (k, left) => { F[k] = Math.max(F[k] || 0, left); return F[k] ? 1 - left / F[k] : 1; };
     const got = (part('sp', SpriteSheets.pending || 0) + (rs ? GLR.resProgress() : part('gn', G.ground ? G.ground.missing : 1)) + (typeof cliffsProgress === 'function' ? cliffsProgress() : 1)) / 3;
     if ((ready || t > most) && !F.readyAt) F.readyAt = now;
-    const bar = F.readyAt ? 0.9 + 0.1 * Math.min(1, (now - Math.max(F.readyAt, F.slow)) / SETTLE_MS) : 0.9 * got;
+    // (while late frames keep coming, the bar still creeps on towards 99%, so it never looks stuck)
+    const bar = F.readyAt ? Math.max(0.9 + 0.1 * Math.min(1, (now - Math.max(F.readyAt, F.slow)) / SETTLE_MS), 0.9 + 0.09 * (1 - Math.exp(-(now - F.readyAt) / 8000))) : 0.9 * got;
     F.bar = Math.max(F.bar || 0, bar);
     if (hook) guard('boot', () => hook.progress(F.bar));
     else if (t > 120) showLoading(true, F.bar);   // (a fast device is ready before the card would even show)

@@ -3673,3 +3673,9 @@ side and difficulty per place, plus team (colours and starts stay automatic).
   back gets `run` or the bars again). Phone to phone the host waits for its own load and the guest's `loaded` (60 s at most)
   and sends `run`. The raw WebSocket tests (`server-3v3.js`, `server-coop-*.js`) send `loaded` on `start`.
 - Continue (a saved skirmish) still loads behind the Loading card: it has no lobby.
+- **iPhone freeze when the lobby closed (2026.11.30.2, then after):** owner's iPhone, Watch AI vs AI with WebGL: frozen when
+  the lobby closed (fine with `?gl=off`). Safari need not draw a canvas under an opaque page, so the lobby is now a little
+  see-through while a battle loads (`#maps.rl-busy`, `#online.on-boot`). Then: "stuck at 93 for a while" and about 8 s of
+  freeze after: the frames never came smoothly within SETTLE_MAX. In a lobby the wait may now run to `SETTLE_MAX_LOBBY`
+  (45 s), the bar creeps on towards 99% while late frames come, the lobby while loading is plain (no gradients, no map
+  list), and its bar touches the page only when the figure changes.

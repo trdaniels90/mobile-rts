@@ -2109,7 +2109,10 @@ const MapSelect = (() => {
     const el = root && root.querySelector('[data-prog-mine]');
     if (!el) return;
     const dl = typeof Preload !== 'undefined' ? Preload.progress : null;
-    const p = busy ? Math.round(loadP * 100) : dl === null ? 0 : dl;
+    const p = busy ? Math.min(Math.floor(loadP * 100), loadP >= 1 ? 100 : 99) : dl === null ? 0 : dl;
+    const key = busy + ':' + p + ':' + dl;   // (called every frame while loading: touch the page only when it changes)
+    if (el._k === key) return;
+    el._k = key;
     el.firstElementChild.style.width = p + '%';
     el.querySelector('small').textContent = busy ? (p >= 100 ? 'Ready' : 'Loading ' + p + '%') : dl === null ? 'Getting ready…' : dl >= 100 ? 'Ready' : 'Downloading ' + dl + '%';
     el.classList.toggle('on-prog-done', p >= 100);

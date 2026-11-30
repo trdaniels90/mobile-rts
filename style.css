@@ -888,7 +888,6 @@ body.spectate #sidebar .sb-buttons, body.spectate #sidebar .sb-strips, body.spec
    not draw a canvas hidden under an opaque page, so the battle's first WebGL frames all landed at once when the lobby went;
    a canvas that shows through, however faintly, is drawn all along, as it was under the old Loading card. */
 #maps.rl.rl-busy, #online.rl.on-boot { background: rgba(7, 4, 4, 0.9); }
-#maps.rl-busy .rl-screen, #online.on-boot .rl-screen {
-  background: radial-gradient(ellipse at 30% 40%, rgba(120, 10, 6, 0.45), transparent 65%),
-    repeating-linear-gradient(0deg, rgba(255, 40, 20, 0.035) 0 1px, transparent 1px 4px), rgba(11, 6, 5, 0.94);
-}
+/* (and plain: no gradients for the phone to blend over the battle every frame, nor the map list's pictures) */
+#maps.rl-busy .rl-screen, #online.on-boot .rl-screen { background: rgba(11, 6, 5, 0.94); }
+#maps.rl-busy .rl-maps, #maps.rl-busy .rl-sub { display: none; }
