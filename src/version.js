@@ -4,6 +4,13 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.11.30.5', date: '30 November 2026', title: 'Replays and spectators', groups: [
+    ['New', [
+      'Replays: every battle is recorded. After it, tap Save replay to keep it; anyone can then watch it from Replays on the main menu, with pause, up to 8x speed and a bar to jump anywhere in the battle.',
+      'Spectators: online games on the server have two Observer places. Tap Watch next to a game in the list to join as a spectator, and see the whole battle live, with no fog.',
+      'While watching a replay or spectating, a panel beside the radar shows each player\'s money and power, kills, buildings destroyed, what they are building right now and their build order (tap a player for all of it).',
+    ]],
+  ] },
   { v: '2026.11.30.4', date: '30 November 2026', title: 'A loading bar that keeps moving', groups: [
     ['Changed', [
       'The loading bar in the lobby keeps moving the whole time, gliding forward instead of sitting still and then jumping, and runs on to the end before the battle opens.',
