@@ -1708,6 +1708,11 @@ function mesaDist(m, x, y) {
   const a = f[y0 * MAP + x0], b = f[y0 * MAP + x1], c = f[y1 * MAP + x0], d = f[y1 * MAP + x1];
   return (m.top || 0) + (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty;
 }
+// The hills' drawn height (look.js HILL_DRAW: x the rules' heights; looks only) for a map: its `hillDraw`, else 2.5. Also
+// read by world.js (jets fly over the drawn hills), which runs on the game server too, so every copy agrees. ?hilldraw=N in
+// the address overrides it on that device for testing (the server keeps the map's own: test offline).
+const HILL_DRAW_URL = (() => { try { const q = /[?&]hilldraw=([0-9.]+)/.exec(location.search); return q ? +q[1] : 0; } catch (_) { return 0; } })();
+const mapHillDraw = (id) => HILL_DRAW_URL || (MAPS[validMap(id)] && MAPS[validMap(id)].hillDraw) || 2.5;
 const DEFAULT_MAP = 'bridge';
 const MAP_LIST = Object.keys(MAPS);
 const validMap = (id) => (MAPS[id] ? id : DEFAULT_MAP);

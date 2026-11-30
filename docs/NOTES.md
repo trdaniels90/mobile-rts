@@ -4369,3 +4369,57 @@ cliff_v5_rim (1960 x 120), scree_v5 (1024 x 1024) and boulder_v5_01-08. Kept in 
   - Village's ground and crags rebaked byte for byte the same, so other maps were only restamped;
   - HD crags are baked;
   - HD screenshots need about 110 s in headless Chromium for the HD ground to finish.
+
+## V5 cliff geometry, Phase 3: structural refinement (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+The owner: Phase 2's formations were too smooth and vertically uniform, and Phase 1 had more depth.
+- **Phase 2 is backed up** in `backup/v5-phase2-2026-11-30/`. `?v5p3=0` shows Phase 2 in play (painted then);
+  `?v5p2=0` shows Phase 1 and `?v5=0` V4.
+- **Visual elevation per map** (maps.js `mapHillDraw`: a map's `hillDraw`, else 2.5; `?hilldraw=N` overrides it on one
+  device for testing):
+  - look.js `HILL_DRAW` is now kept current per battle (`hillDrawSync`: in gLift, hillMax and cliffLookFor; gl.js before
+    its uHD uniform). That covers the ground mesh, units, trees, rocks, shadows and crags.
+  - art.js vehicle tilt reads HILL_DRAW (it was a copy of 2.5).
+  - world.js `jetHill()` (jets over the drawn hills; was JET_HILL 2.5) reads mapHillDraw. maps.js is loaded by the game
+    server too, so client and server agree for a map's value. The address override is client-only, so test it offline.
+  - Gameplay heights are not touched.
+  - mapExtra carries `hillDraw` when it is not 2.5, so the bakes' key changes with it.
+  - Tested at 2.0 and 1.8 by baking Copper Bluffs' HD crags at each. The committed map keeps 2.5 until the owner picks.
+- **The artwork is loaded only where needed:** tpack/cliff_v5.js is no longer in index.html (only in sw.js ART, cached in
+  the background).
+  - src/tpack.js `tpackV5Load` adds it when a map with cliffV5 starts. cliffsReady holds the loading card until it is in.
+  - cliffLookFor rebuilds once it arrives; art.js newGround repaints the ground then, unless the ground is baked.
+  - The bake tools and map-check add the script themselves.
+- **Rock over walkable cells (the 184 flagged cells):**
+  - Cause: the structure pass's solid rim filled every point within the rim's reach, open cells too: ramp cells, the
+    shelf's open slope, and the slope at the foot of each rim (its gameplay height still ramps down there).
+  - Phase 3 draws V5 rock only over blocked cliff cells (look.js cliffHeight). map-check: 0 open cells under drawn rock,
+    and the 9 ore cells under rock are gone.
+  - That walkable slope now shows as what it is: grass with a few stones, as in the target. Before, a bug painted it as
+    blocked rubble: the scree's reach field had been used for "under a rim"; now CB, the cliff cells only.
+- **Geometry** (look.js; L.v5p3):
+  - the relief in terraces (35% raw, 65% posterised to 4 levels): planar steps, not the rounded columns its smooth
+    gradients gave;
+  - each mass cut into 2-3 tiers along a diagonal fracture (slant per mass). Each tier is a plane of its own depth, lean and
+    slant: stepped ledges, fractured planes;
+  - Phase 1's mass-edge gullies come back, at 0.6, alongside the relief;
+  - masses reach 1.04-1.26 of the rim with a steeper fall (power 4-7): buttresses standing to the blocked cells' edge;
+  - talus only at the outer fifth.
+- **Colour:**
+  - the unlit band, less orange (r 1.06, g 1.01, b 0.86; tones spread 1.15);
+  - about 24% of masses grey-violet and 26% pale sandstone;
+  - occlusion from the relief (0.7-1) and darker gully mouths (0.82), as the band has no light of its own;
+  - the mass tint at 15%; renderVox's hard light as before.
+- **Rim:** the lip mostly grass (bare stone at 18%) and the rim strip in patches (noise), so no continuous brown band.
+- **Base:**
+  - talus boulders only in clusters (a slow noise over the cells, about 40% of cliff cells), 1.25-1.5x there, none
+    elsewhere;
+  - the scree in patches along the feet, not on every cliff;
+  - the blocked foot band in pale scree.
+- **Checks:**
+  - map-check on Copper Bluffs: OK, no problems (the 184 open cells under rock and the 9 ore cells are gone);
+  - Village's ground and crags rebaked byte for byte the same (Phase 3 is gated), so the other maps were only restamped;
+  - tools/sim/teams.js ran headless on Copper Bluffs (the game server's way, jetHill on maps.js) for 6 minutes with no
+    errors.
+- **Comparisons** (HD, the same camera): Phase 1, Phase 2, Phase 3 at 2.5, 2.0 and 1.8, and the target. In headless
+  Chromium some HD ground tiles are still a flat grey stand-in after 110 s: a test artefact.

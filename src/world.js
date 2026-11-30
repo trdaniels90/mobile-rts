@@ -5093,7 +5093,7 @@ const HELI_ALT = 20, JET_ALT = 30;
 // between the map's highest ground and the ground under it, so it cruises level just above the highest hill. The flight
 // code works on the plain height (u.altB, from 0 to JET_ALT); jetAbove adds the top-up after it runs (in full at JET_ALT,
 // less on the climb and descent, none landed), so everything drawn at its height follows (shots, lights, crashes, taps).
-const JET_HILL = 2.5;   // = look.js HILL_DRAW (the hills are drawn that many times as tall as G.hgt)
+const jetHill = () => (typeof mapHillDraw === 'function' ? mapHillDraw(G.mapId) : 2.5);   // = look.js HILL_DRAW (the hills are drawn that many times as tall as G.hgt; per map, maps.js)
 let hgtTopOf = null, hgtTop = 0;
 function hillTop() {
   const H = G.hgt;
@@ -5106,7 +5106,7 @@ function jetAbove(u, fly) {
   fly();
   const b = u.alt || 0, k = Math.max(0, Math.min(1, b / JET_ALT));
   u.altB = b;
-  u.alt = u.altD = b + (k > 0 ? Math.max(0, hillTop() - hgtAt(u.x, u.y, true)) * VK * JET_HILL * k : 0);
+  u.alt = u.altD = b + (k > 0 ? Math.max(0, hillTop() - hgtAt(u.x, u.y, true)) * VK * jetHill() * k : 0);
 }
 
 // Every aircraft has a home pad. New ones are based at whichever pad has the fewest aircraft,

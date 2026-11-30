@@ -23,6 +23,7 @@ const outDir = path.join(root, 'grounds'), QUALITY = 0.8;
   const p = await b.newPage();
   await p.route(/fonts|supabase|fly\.dev/, (r) => r.abort());
   await p.goto('file://' + path.resolve(root) + '/index.html'); await p.waitForTimeout(800);
+  await p.addScriptTag({ path: path.join(root, 'tpack/cliff_v5.js') });   // (the V5 artwork: fetched in play only for its map)
   // What the ground is painted with: the painting functions' source, scenery (models.js, voxel.js), and each map's key.
   const info = await p.evaluate(() => {
     const src = [rng, groundPixels, mesaTops, groundPainter, cliffCells, paintCliffs, paintRuts, fordStone, concreteBridge, groundSeed, groundKey,

@@ -85,10 +85,23 @@ const tpackV5For = (id) => !!MAPS[validMap(id)].cliffV5 && !V5_OFF;
 // Phase 2 (2026-11-30: the V5 artwork, tpack/cliff_v5.js; ?v5p2=0 for Phase 1, V4 de-lit): the unlit colour band, the
 // relief, the rim strip (CLIFF_RIM) and the scree tile (tpackScree, for art.js groundPixels).
 const V5P2_OFF = typeof location !== 'undefined' && /[?&]v5p2=0\b/.test(location.search);
-const tpackV5P2 = (id) => tpackV5For(id) && typeof TPACK_CLIFF_V5 !== 'undefined' && !V5P2_OFF;
+const tpackV5P2 = (id) => tpackV5For(id) && !V5P2_OFF;
+// Phase 3 (2026-11-30: fractured planes, stepped ledges, Phase 1's gullies with the relief, grey-violet and pale stone,
+// a broken rim, clustered talus; ?v5p3=0 for Phase 2)
+const V5P3_OFF = typeof location !== 'undefined' && /[?&]v5p3=0\b/.test(location.search);
+const tpackV5P3 = (id) => tpackV5P2(id) && !V5P3_OFF;
+// The V5 artwork (tpack/cliff_v5.js, about 720 KB) is loaded only for a map that uses it (Phase 3): look.js cliffLookFor and
+// art.js newGround ask for it; cliffsReady holds the loading card until it is in; the ground and crags are made again then.
+const tpackV5Ready = () => typeof TPACK_CLIFF_V5 !== 'undefined';
+let tpackV5P = null;
+function tpackV5Load() {
+  if (tpackV5Ready()) return Promise.resolve();
+  if (!tpackV5P) tpackV5P = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'tpack/cliff_v5.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); }).catch(() => {});
+  return tpackV5P;
+}
 const tpackDec = (b64) => { const s = atob(b64), d = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) d[i] = s.charCodeAt(i); return d; };
 let CLIFF_TEX_FLAT = null, CLIFF_RELIEF = null, CLIFF_RIM = null, CLIFF_V5D = null, SCREE_V5 = null;
-const tpackScree = () => (SCREE_V5 || (SCREE_V5 = { w: TPACK_SCREE_V5.w, h: TPACK_SCREE_V5.h, d: tpackDec(TPACK_SCREE_V5.b64) }));
+const tpackScree = () => (!tpackV5Ready() ? null : SCREE_V5 || (SCREE_V5 = { w: TPACK_SCREE_V5.w, h: TPACK_SCREE_V5.h, d: tpackDec(TPACK_SCREE_V5.b64) }));
 function tpackV5Tex(p2) {   // after tpackCliffFor: the band in CLIFF_TEX made ready for V5
   const dec = tpackDec;
   CLIFF_RELIEF = CLIFF_RIM = null;

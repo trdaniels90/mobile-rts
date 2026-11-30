@@ -159,7 +159,7 @@ function driveFx(g, u) {
   }
   const sp = Math.min(1, D.spd / 35);
   const Lh = (u.def.size && u.def.size.len ? u.def.size.len : 18) * 0.5, Wh = (u.def.size && u.def.size.wid ? u.def.size.wid : 12) * 0.5;
-  return { ta, tc, bob: 0, pitch: 0, pa: Math.max(-0.32, Math.min(0.32, Math.atan((D.tp || 0) / (VK * Lh * HILL_TILT)))), ra: Math.max(-0.26, Math.min(0.26, Math.atan((D.tr || 0) / (VK * Wh * HILL_TILT)))) };   // (pa, ra: radians, for 3D models)   // (no bob or pitch rock: owner, "the turrets shouldn't be moving up and down"; RA2's don't)
+  return { ta, tc, bob: 0, pitch: 0, pa: Math.max(-0.32, Math.min(0.32, Math.atan((D.tp || 0) / (VK * Lh * (typeof HILL_DRAW !== 'undefined' ? HILL_DRAW : HILL_TILT))))), ra: Math.max(-0.26, Math.min(0.26, Math.atan((D.tr || 0) / (VK * Wh * HILL_TILT)))) };   // (pa, ra: radians, for 3D models)   // (no bob or pitch rock: owner, "the turrets shouldn't be moving up and down"; RA2's don't)
 }
 function edgeDark(c) {
   if (!c || !c.getContext) return c;
@@ -286,6 +286,7 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
   const V5 = !!(extra && extra.v5);   // (V5 cliffs: scree under the rims and at their feet)
   const SCR = extra && extra.scree && extra.scree.d ? extra.scree : null;   // (V5 Phase 2: the scree tile)
   let CF = null;   // (V5: 1 on cliff cells, for a soft field round them)
+  let CB = null;   // (V5: 1 on cliff cells only)
   const HGT_TOP = 20;   // (V5: ground this high is a plateau's top: no scree there)
   const TU = (extra && extra.tune) || { trackHalf: 10.5, ruts: false, offTrack: 1, bank0: 0.16, bankPatchy: false, cliffFoot: false };   // (TERRAIN_TUNE)
   let trk = false, trkRut = 0;   // (this pixel is on a track: its own edge, no ragged noise; how much of a rut)
@@ -594,14 +595,17 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
             }
           }
           const cf = bil(CF, fx, fy) + (noise(N2, x, y) - 0.5) * 0.35 + (noise(N1, x * 1.9 % WORLD, y) - 0.5) * 0.2, hh0 = hgt ? bil(hgt, fx, fy) : 0;
-          const onTop = hgt && hh0 > HGT_TOP && !(bil(CF, fx, fy) > 0.55);   // (not on a plateau's top: only the low ground and the rim)
-          const under = bil(CF, fx, fy) > 0.55;   // (under a rim: blocked ground, glimpsed only in a gully's floor: shaded sandstone rubble, never open-looking ground)
-          if (cf > 0.12 && !onTop) {
-            const k = under ? 1 : sm(Math.min(1, (cf - 0.12) / 0.3));
+          if (!CB) { CB = new Float32Array(NCELLS); for (let i = 0; i < NCELLS; i++) CB[i] = cliffs[i] ? 1 : 0; }
+          const onTop = hgt && hh0 > HGT_TOP && !(CB && bil(CB, fx, fy) > 0.55);   // (not on a plateau's top: only the low ground and the rim)
+          const under = bil(CB, fx, fy) > 0.55;   // (on the cliff cells themselves; CF reaches 2.4 cells out)   // (under a rim: blocked ground, glimpsed only in a gully's floor: shaded sandstone rubble, never open-looking ground)
+          const slope3 = extra && extra.v5p3 && !under && hh0 > 7;   // (Phase 3: the walkable slope under a rim (its ground ramps up to the plateau): grass with stones, as the target, not scree)
+          if (slope3 && cf > 0.12) col = stoneOn(col, x, y, 5, 0.12, 0.95);
+          if (cf > 0.12 && !onTop && !slope3) {
+            const k = under ? 1 : sm(Math.min(1, (cf - 0.12) / 0.3)) * (extra && extra.v5p3 ? sm(Math.max(0, Math.min(1, (noise(N1, y * 0.37 % WORLD, x * 0.37 % WORLD) - 0.34) / 0.22))) : 1);   // (Phase 3: in patches along the feet, not a band along every cliff)
             let sc = pickTone(EARTH, 0.35 + (noise(P.N0, x, y) - 0.5) * 0.4 + (sp - 0.5) * 0.3);
             sc = under ? [sc[0] * 0.78, sc[1] * 0.62, sc[2] * 0.48] : [sc[0] * 0.86, sc[1] * 0.84, sc[2] * 0.82];
             if (SCR) {   // (Phase 2: the scree tile, 128 world px a repeat, its own light (stones lit from the upper left); darker under a rim)
-              const u = ((x % 128) + 128) % 128 * SCR.w / 128, v = ((y % 128) + 128) % 128 * SCR.h / 128, q = (Math.floor(v) * SCR.w + Math.floor(u)) * 3, dk = under ? 0.72 : 1;
+              const u = ((x % 128) + 128) % 128 * SCR.w / 128, v = ((y % 128) + 128) % 128 * SCR.h / 128, q = (Math.floor(v) * SCR.w + Math.floor(u)) * 3, dk = under ? (extra && extra.v5p3 ? 0.92 : 0.72) : 1;   // (Phase 3: the blocked band at the foot shows as scree in light)
               sc = [SCR.d[q] * dk, SCR.d[q + 1] * dk, SCR.d[q + 2] * dk];
             } else {
               sc = stoneOn(sc, x, y, 3.6, 0.45 + k * 0.4, 0.95);
@@ -815,8 +819,8 @@ const TERRAIN_TUNE = (() => {
 // ground values, in the ground's key, so baked pictures match only the tune they were made with)
 // (V5 Phase 2: the scree tile itself rides along (the ground workers have no other way to it); groundKey uses mapExtra(id, true),
 // which names it instead)
-const mapExtra = (id, key) => { const m = MAPS[validMap(id)], T = TERRAIN_TUNE, v5 = typeof tpackV5For === 'function' && tpackV5For(id), p2 = v5 && tpackV5P2(id);
-  return { pads: m.pads || null, smooth: !!m.smoothGrass, pack: true, ...(v5 ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5:' + TPACK_SCREE_V5.b64.length : tpackScree() } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
+const mapExtra = (id, key) => { const m = MAPS[validMap(id)], T = TERRAIN_TUNE, v5 = typeof tpackV5For === 'function' && tpackV5For(id), p2 = v5 && tpackV5P2(id), p3 = p2 && tpackV5P3(id), hd = typeof mapHillDraw === 'function' ? mapHillDraw(id) : 2.5;
+  return { pads: m.pads || null, smooth: !!m.smoothGrass, pack: true, ...(v5 ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
 function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeKind, hgt, mesas, extra) {
   const snow = theme === 'snow', px = groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra);
   const pack = !!(extra && extra.pack);
@@ -895,10 +899,13 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
         } else if (TERRAIN_TUNE.cliffRocks && t === 3 && cliffs && cliffs[c] && hgt) {   // a cliff cell: piles at its foot, on the low side
           b5 = B5;
           const low = T4.filter(([ox, oy]) => { const a = at(cx + ox, cy + oy); return a >= 0 && a <= 1 && !(cliffs[(cy + oy) * MAP + cx + ox]) && hgt[(cy + oy) * MAP + cx + ox] < hgt[c] - 3; });
-          const V5r = !!(extra && extra.v5);   // (V5: more, smaller boulders, none big enough to hide a unit)
-          if (low.length && r2() <= (V5r ? 0.6 : 0.32)) {
+          const V5r = !!(extra && extra.v5), V5c = !!(extra && extra.v5p3);   // (V5: more, smaller boulders, none big enough to hide a unit)
+          // (Phase 3: talus in clusters, not along every cliff: where a slow noise is high, bigger (1.25-1.5x) and close set;
+          // elsewhere none. The same draws of r2, so nothing else moves)
+          const clu = V5c ? sizeNoise(cx * 1.6 + 7, cy * 1.6 + 3) : 1, inC = clu > 0.56, big5 = V5c && inC ? 1.25 + 0.25 * Math.min(1, (clu - 0.56) / 0.25) : 1;
+          if (low.length && r2() <= (V5r ? (V5c ? (inC ? 0.85 : 0) : 0.6) : 0.32)) {
             const [ox, oy] = low[Math.floor(r2() * low.length)], ex = (cx + 0.5 + ox * 0.55) * CELL, ey = (cy + 0.5 + oy * 0.55) * CELL;
-            put(ex + (r2() - 0.5) * 12, ey + (r2() - 0.5) * 12, V5r ? 0.28 + r2() * 0.24 : 0.4 + r2() * 0.45);
+            put(ex + (r2() - 0.5) * 12, ey + (r2() - 0.5) * 12, V5r ? (0.28 + r2() * 0.24) * big5 : 0.4 + r2() * 0.45);
             if (r2() < (V5r ? 0.85 : 0.6)) put(ex + (r2() - 0.5) * 20, ey + (r2() - 0.5) * 20, V5r ? 0.12 + r2() * 0.12 : 0.18 + r2() * 0.14);
           }
         }
@@ -2479,6 +2486,8 @@ function newGround(g, legacy) {
   const id = validMap(g.mapId), man = GroundSheets.manifest, bm = GroundSheets.ok() && man && man.maps && man.maps[id];
   const baked = GK === 1 && bm && bm.key === groundKey(g) ? { dir: 'grounds/' + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : ''), patched: !!man.patched, dressed: !!bm.dressed } : null;
   const painter = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId), mapExtra(g.mapId));
+  // (V5: its scree tile is in the artwork fetched only for its map: the ground made again once it is in, unless baked)
+  if (!baked && typeof tpackV5P2 === 'function' && tpackV5P2(g.mapId) && !tpackV5Ready()) tpackV5Load().then(() => { if (typeof G !== 'undefined' && G === g && g.ground && !g.ground.v5re) { newGround(g, legacy); g.ground.v5re = true; } });
   g.ground = makeGround(painter, legacy, baked);
   g.ground.baked = !!baked; g.ground.painter = painter;
   // The trees, drawn live over the ground (treesInView, drawTree); an old save's ground pictures have them painted in.
