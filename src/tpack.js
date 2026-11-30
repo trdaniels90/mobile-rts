@@ -200,4 +200,11 @@ function tpackV6Sprite(kind, v, sc, flip) {
 
 // V6 Phase 3 (2026-11-30, the V6 package): each part on its own for testing (?v6shore=0, ?v6water=0, ?v6boulders=0, ?v6abut=0)
 const V6PART = (k) => !(typeof location !== 'undefined' && new RegExp('[?&]v6' + k + '=0\\b').test(location.search));
-const tpackV6Has = (k) => tpackV6ArtReady() && !!TPACK_V6[k] && V6PART({ shore: 'shore', water: 'water', boulders: 'boulders', abutDecal: 'abut' }[k]);
+const tpackV6Has = (k) => tpackV6ArtReady() && !!TPACK_V6[k] && V6PART({ shore: 'shore', water: 'water', boulders: 'boulders', abutDecal: 'abut' }[k])
+  && !(k === 'water' && !V6P4_OFF && !(typeof location !== 'undefined' && /[?&]v6water=1\b/.test(location.search)));   // (Phase 4: Phase 2's water unless ?v6water=1)
+
+// V6 Phase 4 (2026-11-30: regression fixes and shore polish; ?v6p4=0 for Phase 3). The water: Phase 2's (graded from the
+// usual tile) was smoother and closer to the target than the supplied tile at gameplay zoom, so it is the default;
+// ?v6water=1 brings the supplied tile back.
+const V6P4_OFF = typeof location !== 'undefined' && /[?&]v6p4=0\b/.test(location.search);
+const tpackV6P4 = (id) => tpackV6P2(id) && !V6P4_OFF;

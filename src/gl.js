@@ -144,13 +144,13 @@ vec3 detail(vec3 c, vec2 w) {
       t = tm + (t - tm) * 0.45 + (t3 - tm) * 0.2;
     }
     r = mix(r, t * (uV6 > 2.5 ? 1.0 : 1.25) * clamp(lum / 0.3, 0.8, 1.25), wet * uGrassK * smoothstep(0.08, 0.3, c.b - c.r));
-    if (uV6 > 2.5) r = mix(r, r * vec3(1.78, 1.37, 1.23) * (1.0 + (vno(w / 41.0 + vec2(uTimeG * 0.03, uTimeG * 0.012)) - 0.5) * 0.05 + (vno(w / 13.0 - vec2(uTimeG * 0.02, 0.0)) - 0.5) * 0.02), wet);   // (the supplied tile: calibrated so it shows on screen as its own colour (the light and the scene's grade darken and cool water: measured 30,49,78 for a 54,67,96 tile), only the soft ripples)
+    if (uV6 > 2.5) r = mix(r, r * vec3(1.78, 1.37, 1.23) * (1.0 + (vno(w / 41.0 + vec2(uTimeG * 0.03, uTimeG * 0.012)) - 0.5) * 0.05 + (vno(w / 13.0 - vec2(uTimeG * 0.02, 0.0)) - 0.5) * 0.02), wet * smoothstep(0.08, 0.3, c.b - c.r));   // (only real water: "wet" alone also took neutral grey (concrete) and the crags' cool stone, and tinted them; V6 Phase 4 fix)   // (the supplied tile: calibrated so it shows on screen as its own colour (the light and the scene's grade darken and cool water: measured 30,49,78 for a 54,67,96 tile), only the soft ripples)
     else if (uV6 > 0.5) {   // (V6: the target's muted slate blue: less saturated, a touch warmer; measured (38,60,96) -> about (53,65,94))
       vec3 sl = mix(r, vec3(dot(r, vec3(0.3, 0.59, 0.11))), 0.32) * vec3(1.27, 1.16, 1.18);
       if (uV6 > 1.5) {   // (Phase 2: softer, broader ripples; the texture itself damped where it is sampled, above)
         sl *= 1.0 + (vno(w / 41.0 + vec2(uTimeG * 0.03, uTimeG * 0.012)) - 0.5) * 0.05 + (vno(w / 13.0 - vec2(uTimeG * 0.02, 0.0)) - 0.5) * 0.02;
       } else sl *= 1.0 + (vno(w / 23.0 + vec2(uTimeG * 0.05, uTimeG * 0.02)) - 0.5) * 0.06;   // (slow, faint ripples of light)
-      r = mix(r, sl, wet);
+      r = mix(r, sl, wet * smoothstep(0.08, 0.3, c.b - c.r));   // (only real water: V6 Phase 4 fix, as above)
     }   // (the owner's second water tile, 2026-11-29, is already the deep navy of their map picture: lifted only a little; the first was darker, 2.1)
   }
   // rocky ground round the rock outcrops (uCellT: a texel a cell, 1 on loose rock cells), its edge ragged

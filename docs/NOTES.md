@@ -4562,3 +4562,24 @@ It is kept in `maps/designs/sheets/shore-v6/`. Phase 2 is backed up in `backup/v
   - cliffs rebaked byte for byte the same, normal and HD;
   - map-check OK (0 open and 0 ore cells under drawn rock);
   - Village's ground byte for byte the same.
+
+## V6 Phase 4: regression fixes and shoreline polish (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+- **Regressions in Phase 3 (brown cliffs, reddish concrete), root cause:** in gl.js `detail()` the water gate
+  `wet = smoothstep(0.0, 0.06, c.b - max(c.r, c.g)*0.8)` is also nonzero on neutral grey (concrete) and on the crags' cool
+  stone (HD crags go through the ground shader). Phase 3's supplied-tile calibration (`uV6 > 2.5`, ×(1.78, 1.37, 1.23))
+  was weighted by `wet` alone, so it warmed concrete and stone. Phase 1/2's slate grade had the same flaw, but it was milder
+  (pads (112, 107, 81)). Both are now weighted by `wet * smoothstep(0.08, 0.3, c.b - c.r)` (real water only). The baked
+  files were never wrong: the crag pictures stay byte-identical. It was the drawing that changed.
+- **Verified on HD renders** (1536×1024, same camera): south cliffs (136, 124, 51) sd 38.4, V5 P4 (136, 124, 51) 38.2;
+  concrete pad (98, 99, 72), the same as before V6.
+- **Water:** Phase 2 water (52, 67, 97), sat 0.46, is closer to the target (54, 67, 96), sat 0.44, than the supplied tile
+  (49, 64, 95), sat 0.49, and it is smoother. Phase 2 water is the default; `?v6water=1` brings back the supplied tile with
+  the Phase 3 shoreline art.
+- **Shorelines (art.js, paint only; water cells and boundaries unchanged):** the bank outline wanders (two noise octaves,
+  ±0.07 of the band); bare soil between rocks on the shore tile is blended down (`soil6`, up to 55% off the wet side); the
+  wet dark edge is kept; 60% of the bank boulders are 1.25× larger.
+- **Bridge approaches:** the abutment decal is 0.78× (a 39% smaller area), its stone joints are pulled toward the local
+  mean, and its edges are feathered into the dirt by distance from the anchor. The bridge model is unchanged.
+- **Switches:** `?v6p4=0` (back to Phase 3: tile water and ungated grade, no polish); `?v6water=1`; all earlier ones stay.
+  The mapExtra flag `v6p4` is in the ground key, so the Copper Bluffs bake was rebaked. map-check passes (bluffs OK).
