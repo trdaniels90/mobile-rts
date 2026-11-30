@@ -692,7 +692,7 @@ const Net = (() => {
     for (const id in s.e) {
       if (G.byId.has(+id)) continue;
       const d = s.e[id];
-      const x = { id: +id, kind: d.kind, type: d.type, def: d.kind === 'bld' ? BUILD_DEFS[d.type] : UNIT_DEFS[d.type], _to: {}, anim: 0 };
+      const x = { id: +id, kind: d.kind, type: d.type, def: d.kind === 'bld' ? BUILD_DEFS[d.type] : UNIT_DEFS[d.type], _to: {}, anim: 0, bornT: s.t };   // (bornT: the observer panel's build order, replay.js)
       G.entities.push(x); G.byId.set(x.id, x); fresh.add(x);
     }
     for (const id in s.e) {

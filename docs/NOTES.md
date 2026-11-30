@@ -3876,3 +3876,14 @@ gameplay, data.js, renderer, packer or approved-tank change; no production sheet
 private `--diag` build, or with `?debug=1` on localhost or a file (players' builds ignore it). Off, every `DIAG.flags.x` is false and nothing in the game
 changes. The private diagnostics artifact, how to test on a phone, how to read the data, the evidence from Supabase and the
 ranked candidates: `docs/diagnostics.md`.
+- **Observer panel (after the replays work, not released):** owner: "in the replays and while spectating i want to see the
+  players ore amount, kills, building kills and their build order and what they are currently building" (as C&C's observers).
+  replay.js `Observer`, ticked by ui.js in spectator mode (replays, online spectators, Watch AI vs AI): the sidebar's build
+  strips, arrows and buttons give way (`body.spectate`) to `#obsPanel`, a card per side: colour, side and name; credits and
+  power made/used (orange when short); kills (units) and Bldgs (structures destroyed); lost and ore mined (left out on short
+  screens); each queue's first item as its cameo with a progress bar (and how many of it are queued) plus research; the latest
+  builds with times. Tap a card for the whole build order. The build order is worked out on the watching device: a structure
+  or unit that appears (its snapshot's time, `bornT`, net.js applySnapshot; else when first seen), less what each side had
+  when the recording began (the earliest `bornT`), with runs of the same unit put together (×n). Cards are updated in place
+  and not while a finger is on the panel (a redraw under a tap lost it). The top bar's credits are hidden while spectating.
+  The replay bar stops short of the sidebar.

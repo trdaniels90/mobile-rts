@@ -335,3 +335,108 @@ const Replay = (() => {
     get kept() { return kept; },
   };
 })();
+
+// The observer panel (owner, 2026-11-30: "in the replays and while spectating i want to see the players ore amount, kills,
+// building kills and their build order and what they are currently building", as Command & Conquer's observers have):
+// in spectator mode (a replay, an online spectator, Watch AI vs AI) the sidebar under the radar holds a card per side:
+// its colour and name, credits and power, units and structures destroyed, what each of its queues is making (with how
+// far along), and its latest builds; tapping a card opens its whole build order with times. The data is the sides'
+// own (G.teams, which spectators and replays get whole: netcore.js `all`); the build order is worked out here from the
+// structures and units that appear (bornT: when a snapshot brought it, net.js; else when first seen), less what each side
+// started with.
+const Observer = (() => {
+  let el = null, g = null, seen = null, log = null, t0 = 0, open = -1, at = 0, hold = false;
+  const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const fmt = (t) => { t = Math.max(0, Math.round(t || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+  const money = (n) => '$' + Math.max(0, Math.round(n || 0)).toLocaleString('en-US');
+  const icon = (type, team) => { try { return cameoURL(type, team.faction, team.variant); } catch (_) { return ''; } };
+  const nameOf = (type) => { const d = BUILD_DEFS[type] || UNIT_DEFS[type]; return d ? d.name : type; };
+  function build() {
+    el = document.createElement('div');
+    el.id = 'obsPanel';
+    el.setAttribute('aria-label', 'Players');
+    document.getElementById('sidebar').appendChild(el);
+    // (no redrawing while a finger is on the panel, so a tap or a scroll is never lost to a card being redrawn)
+    el.addEventListener('pointerdown', () => { hold = true; });
+    for (const k of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(k, () => { setTimeout(() => { hold = false; }, 50); });
+    el.addEventListener('click', (e) => {
+      const c = e.target.closest('[data-obs]');
+      if (!c) return;
+      open = open === +c.dataset.obs ? -1 : +c.dataset.obs;
+      hold = false; draw();
+    });
+  }
+  // New structures and units since the last look, into each side's build order.
+  function note() {
+    if (g !== G) {
+      // (what each side had when the battle, or the recording, began is not part of its build order: the earliest
+      // snapshot's, even when a replay has just been run on to a later time)
+      g = G; seen = new Set(); log = G.teams.map(() => []); open = -1;
+      t0 = G.t;
+      for (const x of G.entities) if (x.bornT !== undefined && x.bornT < t0) t0 = x.bornT;
+      for (const x of G.entities) if (!(x.bornT > t0 + 0.5)) seen.add(x.id);
+    }
+    for (const x of G.entities) {
+      if (seen.has(x.id)) continue;
+      seen.add(x.id);
+      if ((x.kind !== 'unit' && x.kind !== 'bld') || !x.def || x.def.scripted || !log[x.team]) continue;
+      const L = log[x.team], last = L[L.length - 1];
+      if (last && last.type === x.type && x.kind === 'unit') last.n++;   // (a run of the same unit: one line, "x 5")
+      else L.push({ type: x.type, kind: x.kind, t: x.bornT !== undefined ? x.bornT : G.t, n: 1 });
+    }
+  }
+  // What a side is making: each queue's first item (structures, defences, infantry, vehicles, aircraft, ships) and research.
+  function making(t) {
+    const out = [], Q = t.queues || {};
+    for (const k of ['structure', 'defense', 'infantry', 'vehicle', 'heli', 'jet', 'naval']) {
+      const q = Q[k], it = Array.isArray(q) ? q[0] : q;
+      if (it && it.type) out.push({ type: it.type, p: it.ready ? 1 : Math.max(0, Math.min(1, it.progress || 0)), n: Array.isArray(q) ? q.filter((i) => i.type === it.type).length : 1, ready: !!it.ready });
+    }
+    const r = t.research;
+    if (r && r.id && typeof UPGRADES !== 'undefined' && UPGRADES[r.id]) out.push({ research: UPGRADES[r.id].name || r.id, p: Math.max(0, Math.min(1, r.progress || 0)) });
+    return out;
+  }
+  function card(t, i) {
+    const s = t.stats || {}, pw = t.power || { prod: 0, use: 0 }, low = pw.use > pw.prod;
+    const name = t.name || (t.isAI ? 'Computer' : 'Commander');
+    const now = making(t).map((m) => m.research
+      ? `<span class="ob-now ob-res" title="${esc(m.research)}">R<i style="width:${Math.round(m.p * 100)}%"></i></span>`
+      : `<span class="ob-now${m.ready ? ' ob-ready' : ''}" title="${esc(nameOf(m.type))}"><img alt="" src="${icon(m.type, t)}">${m.n > 1 ? `<b>${m.n}</b>` : ''}<i style="width:${Math.round(m.p * 100)}%"></i></span>`).join('');
+    const L = log[i] || [], full = open === i;
+    const order = (full ? L : L.slice(-4)).slice().reverse().map((b) => `<li${b.kind === 'bld' ? ' class="ob-bld"' : ''}><span>${fmt(b.t)}</span> ${esc(nameOf(b.type))}${b.n > 1 ? ' ×' + b.n : ''}</li>`).join('');
+    return `<div class="ob-name"><span class="rl-crest" data-faction="${t.faction}"></span><b>${esc(name)}</b>${t.out ? '<small>beaten</small>' : ''}</div>
+      <div class="ob-row"><span title="Credits">${money(t.credits)}</span><span class="${low ? 'ob-low' : ''}" title="Power: made / used">⚡${Math.round(pw.prod)}/${Math.round(pw.use)}</span></div>
+      <div class="ob-row"><span title="Units destroyed">Kills ${s.killed || 0}</span><span title="Structures destroyed">Bldgs ${s.bldKilled || 0}</span></div>
+      <div class="ob-row ob-small"><span title="Units and structures lost">Lost ${s.lost || 0}/${s.bldLost || 0}</span><span title="Ore and gems mined">Ore ${money(s.harvested)}</span></div>
+      ${now ? `<div class="ob-making">${now}</div>` : '<div class="ob-making ob-idle">Building nothing</div>'}
+      ${order ? `<ul class="ob-order">${order}</ul>` : ''}${!full && L.length > 4 ? `<div class="ob-more">Build order (${L.length}) ▾</div>` : full && L.length ? '<div class="ob-more">Close ▴</div>' : ''}`;
+  }
+  // Each side's card element stays; only what changed inside it is put in again.
+  function draw() {
+    if (!G || !el || hold) return;
+    if (el.children.length !== G.teams.length || el._g !== G) {
+      el._g = G;
+      el.innerHTML = G.teams.map((t, i) => `<div class="ob-card" data-obs="${i}" role="button" tabindex="0"></div>`).join('');
+    }
+    G.teams.forEach((t, i) => {
+      const c = el.children[i], html = card(t, i), full = open === i;
+      c.style.setProperty('--pc', (t.pal && t.pal.main) || '#888');
+      c.className = 'ob-card' + (t.out ? ' ob-out' : '') + (full ? ' ob-open' : '');
+      c.setAttribute('aria-expanded', String(full));
+      if (c._html !== html) { c._html = html; c.innerHTML = html; }
+    });
+  }
+  // Each frame (ui.js): shown in spectator mode with a battle under way; refreshed a few times a second.
+  function tick() {
+    const on = !!(G && G.spectate && !G.editing && G.entities.length && document.body.classList.contains('spectate'));
+    if (!on) { if (el && !el.hidden) el.hidden = true; return; }
+    if (!el) build();
+    el.hidden = false;
+    note();
+    const now = performance.now();
+    if (now - at < 400) return;
+    at = now;
+    draw();
+  }
+  return { tick };
+})();

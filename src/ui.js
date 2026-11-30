@@ -2712,6 +2712,7 @@ function draw() {
       else guard('update', () => { if (G.spectate) { stepAcc += dt * ((G.speed || 1) - 1); G.selection.length = 0; } stepAcc += dt; while (stepAcc >= STEP) { stepAcc -= STEP; Smooth.keep(); update(STEP); } });
       guard('net', () => Net.hostTick(total));
       if (Replay.recording) guard('rec', () => Replay.tick());   // (this battle's replay: replay.js)
+      if (G.spectate) guard('observer', () => Observer.tick());   // (the observer panel: replay.js)
       updMs = performance.now() - u0;
     }
     guard('beaten', beaten);
