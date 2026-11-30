@@ -3994,7 +3994,7 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   of the width, the Allies' blue and a teammate's two colours made at loading; a sidebar already up gets it in place.
   Packer frames now sit on a grid of R px (so the 2x and 1x sheets share the layout, halved and quartered).
 
-## Soviet Heavy Tank, HD pre-rendered (2026-11-30, RA2 build only, stage 1: model and comparison view, awaiting the owner's visual approval)
+## Soviet Heavy Tank, HD pre-rendered (2026-11-30, RA2 build only, revision 2 awaiting the owner's visual approval)
 
 The second vehicle to the locked standard (`docs/vehicle-art-template.md`), workflow steps 1-5. Not in the game yet; no
 gameplay, data.js, renderer or Medium Tank change.
@@ -4030,3 +4030,23 @@ gameplay, data.js, renderer or Medium Tank change.
   real battle beside the game's own Medium Tanks, PC and iPhone, served over http).
 - **Renders:** `concept` mode writes dir0_e, dir3_sw and dir1_se with shadow layers (R 4 in ~35 s; `--hi` R 12 ~3 min a
   view). The stage-1 sheet: `tools/blender/reference/htank/stage1_comparison.png`; its renders (R 12 and R 4) and battle shots in `stage1/`.
+- **Revision 2 (owner's notes on revision 1):** two separate red octagonal armoured sleeves, one per gun, with grey armour
+  and a dark divider between them (gap 4.8 design units = 1.2 game px, ~3.6 screen px on an iPhone); a less boxy hull
+  (the side armour's top a broad slope, upper hull sides leaning in, a two-stage glacis, a sloped rear plate, plates laid on
+  the slopes and a second layer on the glacis); a longer, lower turret in two sloped tiers with a wedge nose, red cheeks on
+  both tiers, applique plates; materials: gunmetal 0.14/0.145/0.16 with more tonal variation (mottle x1.4, so the
+  standard's blotching and grit scale up; plate variation 0.16), a deeper red 0.33/0.011/0.009 (measured on the renders:
+  red 184 -> 161, grey 106 -> 101 of 255; the finishing's metallic highlights keep it readable, and the dusk battle shot
+  shows it does not sink into the dark).
+- **Size, visual only (investigated):** the pre-rendered pictures are drawn at their modelled size; data.js `size.len/wid`
+  are not used to scale them (only vxl.js's imported voxel models are fitted to `size.len`). Collision and pathfinding use
+  `r` (htank 10, mtank 9); the simulation reads `size.len` only to scatter wreck pieces (world.js `vehicleDeath`, kept at
+  22). So revision 2 is modelled 106 x 64 design units, 26.5 x 16 game px with its side plates: about 8% longer and 7%
+  wider than the Medium Tank as modelled (24.5 x 15.2), with no change to data.js or any game rule. Side effects at
+  integration: neighbouring units may overlap a little more on screen (their circles are unchanged); check that the
+  selection marker and health bar still sit well over the larger picture. The Mammoth must be modelled clearly above this (data.js 24 x 22: much
+  wider).
+- **Tools:** `approval_sheet.py` now takes several revisions (`--rev "name=<hi dir>:<R4 dir>"`) and battle shots
+  (`--battle "Daytime=<pc>,<iphone>"`), in fixed-size panels; `scene_pair.js` takes several render dirs (columns after
+  the Medium Tank), `--clock` for a time of day (0.765 dusk) and crops to the tanks. Revision 2's sheet and renders:
+  `tools/blender/reference/htank/rev2_comparison.png`, `rev2/`.
