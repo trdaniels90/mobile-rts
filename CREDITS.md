@@ -132,3 +132,6 @@ The ground textures (`textures/`), trees and rocks (`pics/trees.webp`, `pics/roc
 from a prototype terrain asset pack the owner had made externally for this game (2026-11-29), cleaned up by `tools/tpack/build.py`.
 Terrain pack V2 (2026-11-29, the same source): reprocessed ground textures and cliff face, sharpened trees and rocks, and
 the gem field `pics/gems-pack2.webp` (cut by `tools/tpack/fields.py`).
+The V7 vegetation pieces (`pics/veg-v7.webp`, `tpack/veg-v7.json`; trees, saplings, bushes and grass tufts on Copper Bluffs)
+are from the Red Horizon V7 Vegetation Pack the owner had made externally for this game (ChatGPT, 2026-11-30; kept in
+`maps/designs/sheets/veg-v7/`), cleaned up by `tools/tpack/v7_art.py` (turf and halos removed, shadows made again).

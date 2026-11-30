@@ -278,3 +278,41 @@ function tpackV7Refill() {   // (the strip came after the woods were laid: every
   for (const s of V7_SPR.values()) if (!s.v7done) tpackV7Fill(s);
   if (typeof treeBlocks !== 'undefined') treeBlocks = null;
 }
+
+// V7 Phase 2: the supplied vegetation artwork (owner, 2026-11-30: Red_Horizon_V7_Vegetation_Pack, 36 pieces; built by
+// tools/tpack/v7_art.py (spruce_01 and spruce_03 left out: ragged, their shadows clipped) into pics/veg-v7.webp and tpack/veg-v7.json; Copper Bluffs only, MAPS `vegArt`; ?v7p2=0 for Phase 1).
+// Fetched only for its map. Each kind can be left out to test it alone or keep V2 where the new art is worse:
+// ?v7cat=pine,spruce,broadleaf,sapling,bush,grass (the kinds on; all by default), or window.V7_CATS (tests).
+const V7P2_OFF = typeof location !== 'undefined' && /[?&]v7p2=0\b/.test(location.search);
+const tpackV7P2 = (id) => tpackV7For(id) && !!MAPS[validMap(id)].vegArt && !V7P2_OFF;
+const V7_CATS_URL = typeof location !== 'undefined' && /[?&]v7cat=([a-z,]*)/.exec(location.search);
+// (by default every kind but the pines: tested one by one on 2026-11-30, the supplied pines came out lighter, yellower and
+// thinner than the V2 pines and the target's dark full ones, so the V2 pines stay; ?v7cat=pine,... to see them)
+const tpackV7Cat = (k) => { const L = (typeof window !== 'undefined' && window.V7_CATS) || (V7_CATS_URL ? V7_CATS_URL[1].split(',') : null); return L ? L.includes(k) : k !== 'pine'; };
+let V7ART = null, V7ART_P = null;
+function tpackV7ArtLoad() {
+  if (V7ART_P) return V7ART_P;
+  return (V7ART_P = Promise.all([fetch('tpack/veg-v7.json').then((r) => r.json()), fetch('pics/veg-v7.webp').then((r) => r.blob()).then((b) => createImageBitmap(b))])
+    .then(([t, img]) => { V7ART = { t, img }; for (const s of V7A_SPR.values()) tpackV7ArtFill(s); if (typeof treeBlocks !== 'undefined') treeBlocks = null; lowVegReset(); return V7ART; })
+    .catch(() => null));
+}
+// A sprite of piece i of the strip at sc of its size: one resample from 4x, no grade, no narrowing (the art is drawn for the
+// game's view and light). Until the strip is in, it is the fallback (a V2 tree); filled when it comes.
+const V7A_SPR = new Map();
+function tpackV7ArtSprite(i, sc, fallback) {
+  const key = i + ':' + sc;
+  let s = V7A_SPR.get(key);
+  if (!s) { s = Object.assign({}, fallback || { img: mkCanvas(1, 1), ox: 0, oy: 0 }); s.v7a = [i, sc]; V7A_SPR.set(key, s); }
+  if (V7ART && !s.v7done) tpackV7ArtFill(s);
+  return s;
+}
+function tpackV7ArtFill(s) {
+  const [i, sc] = s.v7a, [x, w, h, ox, oy] = V7ART.t.items[i], hd = typeof HD !== 'undefined' && HD.on, kt = hd ? HD.K : 1;
+  const c = mkCanvas(Math.max(1, Math.round(w / 4 * kt * sc)), Math.max(1, Math.round(h / 4 * kt * sc))), g = c.getContext('2d');
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(V7ART.img, x, 0, w, h, 0, 0, c.width, c.height);
+  if (hd) c._k = kt;
+  Object.assign(s, { img: c, ox: ox * sc, oy: oy * sc, sh: mkCanvas(1, 1), sox: 0, soy: 0, pic: true, narrow: true, v7done: true });
+}
+// The pieces of a kind (indexes into the strip), from the table when it is in, else from the build's known order.
+const V7_KIND_N = { pine: 4, spruce: 2, broadleaf: 6, sapling: 6, bush: 8, grass: 8 };
+const tpackV7Kind = (k) => { if (V7ART) return V7ART.t.kinds[k] || []; let o = 0; for (const [n, c] of Object.entries(V7_KIND_N)) { if (n === k) return Array.from({ length: c }, (_, j) => o + j); o += c; } return []; };

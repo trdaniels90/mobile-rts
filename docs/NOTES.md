@@ -4616,3 +4616,36 @@ with `?v7=0` they are painted in play). Looks only: `G.terr` is untouched, so bl
   stand list. Supplied bushes and tufts painted into the ground would lose their colour to the grass shader (only light
   is kept), so they need to go into the per-tile overlay the shader leaves as painted (the marks layer, uD), or the
   shader needs a colour-keep mask. That is to be decided in Phase 2.
+
+## V7 Phase 2: the supplied vegetation artwork (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+The Red Horizon V7 Vegetation Pack (36 RGBA pieces at 4x with a manifest of anchors; kept in `maps/designs/sheets/veg-v7/`)
+built by `python3 -I tools/tpack/v7_art.py maps/designs/sheets/veg-v7 <repo> spruce_01 spruce_03` into `pics/veg-v7.webp`
+(3349 x 198, 417 KB, lossless) and `tpack/veg-v7.json`. MAPS bluffs `vegArt: true`; fetched only for its map
+(tpack.js `tpackV7ArtLoad`). V7 Phase 1 is kept: `?v7p2=0` (its files are in `backup/v7-phase1-2026-11-30/`).
+
+- **Inspection:** every tree and sapling stood on a turf mound left from its source picture; most pieces had a pale halo
+  from the removed background; spruce_01 and spruce_03 had blocky, clipped shadows and ragged crowns. Anchors matched the
+  trunk bases.
+- **Clean-up (v7_art.py):** the turf taken off round the trunk (a band at the foot, all but the brown trunk column); edge
+  texels brighter than the solid texels beside them take their colour and fade a little; specks dropped; the supplied
+  cast shadow removed and made again from the silhouette (down and right, flattened, 0.5 at most), so no shadow is doubled
+  or clipped and the new trees cast the same kind as the V2 ones. Bushes and tufts get a soft contact ellipse in the game.
+  No sharpening, no stretching: each sprite is one resample from 4x at a uniform scale.
+- **Kinds tested one at a time** (HD, the usual camera; `?v7cat=` or `window.V7_CATS`): pines: lighter, yellower and thinner
+  than the V2 pines and the target's dark full pines: **V2 pines kept** (off by default; `?v7cat=pine,...` to see them).
+  Spruces 02 and 04: used, in stands (a slow field, about a quarter of the conifers). Broadleaf: round crowns and clean
+  trunks, better than V2's speckled leafy trees: used. Saplings, bushes, tufts: used.
+- **Placement:** Phase 1's clusters unchanged (the same draws); the art only replaces the sprite chosen. Saplings and shrubs
+  mostly on the woods' edges, tufts in the forest floor and by woods, thinned to 8,387 undergrowth pieces (3,543
+  shrubs, 4,844 tufts); trees 4,026 as in Phase 1; none on pads, tracks, by bridge ends or within 2 cells of a crag.
+- **Undergrowth layer (art.js `lowVegDraw`, G.ground.low):** not painted into the ground (the grass shader keeps only the
+  light of what is painted there, not its colour) and not in the battle-marks layer (stage 6, the baked ground on the GPU,
+  rebuilds that from G.marks only). It is drawn in the frame right after the ground and before bodies, wrecks, trees and
+  units (ui.js), in its own colours: it can never cover a unit and is not in pathfinding. Near views draw the pieces one
+  by one (crisp in HD frames); past 900 on screen it switches to cached view-plane blocks like the trees' (at 1x). No new
+  texture slot: the ground shader is untouched by it.
+- **Ground:** with Phase 2 the procedural shrubs and tufts of Phase 1 are not painted into the ground (the forest floor
+  and contact shadows still are), so the Copper Bluffs ground and crag bakes were made again (crag pictures byte-identical).
+- **Measured (HD, the usual camera):** cliffs S (135, 123, 51) sd 38.4, exactly V6 Phase 4's; pad (99, 100, 72); water
+  (53, 67, 97). map-check OK. Memory: the strip decodes to about 2.6 MB; the made sprites about 1 MB at HD.

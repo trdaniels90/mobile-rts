@@ -930,7 +930,7 @@ const TERRAIN_TUNE = (() => {
 // (V5 Phase 2: the scree tile itself rides along (the ground workers have no other way to it); groundKey uses mapExtra(id, true),
 // which names it instead)
 const mapExtra = (id, key) => { const m = MAPS[validMap(id)], T = TERRAIN_TUNE, v5 = typeof tpackV5For === 'function' && tpackV5For(id), p2 = v5 && tpackV5P2(id), p3 = p2 && tpackV5P3(id), p4 = p3 && tpackV5P4(id), hd = typeof mapHillDraw === 'function' ? mapHillDraw(id) : 2.5;
-  return { pads: m.pads || null, smooth: !!m.smoothGrass, pack: true, ...(v5 ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('shore') ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}), ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('abutDecal') ? { abut6: TPACK_V6.abutDecal.length } : {}), ...(tpackV6P4(id) ? { v6p4: true } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(typeof tpackV7For === 'function' && tpackV7For(id) ? { v7: 1 } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
+  return { pads: m.pads || null, smooth: !!m.smoothGrass, pack: true, ...(v5 ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('shore') ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}), ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('abutDecal') ? { abut6: TPACK_V6.abutDecal.length } : {}), ...(tpackV6P4(id) ? { v6p4: true } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(typeof tpackV7For === 'function' && tpackV7For(id) ? { v7: 1, ...(tpackV7P2(id) ? { v7p2: 1 } : {}) } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
 // V7 low growth, painted into the ground in world pixels (seen from the camera, a round thing on the ground is a 2:1
 // ellipse, as a low shrub or tuft seen from 30 degrees up). The light is from the upper left (in the world: from -x, -y
 // turned by the view, near enough up the screen); each piece's look from its own draw q, so every tile paints it the same.
@@ -995,7 +995,13 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
     // inside the edge cells. Low growth (the forest floor, contact shadows, shrubs, tufts) is painted into the ground.
     const V7 = !!(pack && !snow && extra && extra.v7 && typeof tpackV7Kinds === 'function'), r7 = rng(seed ^ 0x7e9a11c3);
     const W7 = (x, y) => x >= 0 && y >= 0 && x < MAP && y < MAP && terr[y * MAP + x] === 2;
-    const low7 = (kind, x, y, r, a) => stamps.push({ low: kind, x, y, r, a: a == null ? 1 : a, q: r7(), x0: x - r * 1.6 - 2, y0: y - r * 1.6 - 2, x1: x + r * 1.6 + 3, y1: y + r * 1.6 + 3 });
+    // (V7 Phase 2, tpack.js tpackV7P2: the supplied pieces. Trees and saplings take them where their kind is on; shrubs and
+    // tufts go to the undergrowth list (lowVegDraw: drawn over the ground under every unit, in their own colours) instead of
+    // being painted into the ground. Every draw of r7 is taken whichever kinds are on, so nothing moves between tests.)
+    const V7A = V7 && !!extra.v7p2, lowList = [];
+    const lowA = (kind, x, y, sc, u) => { if (!V7A) return; const wd = terr[Math.floor(y / CELL) * MAP + Math.floor(x / CELL)] === 2; if ((u * 9973) % 1 > (kind === 'bush' ? (wd ? 0.3 : 0.75) : (wd ? 0.6 : 0.25))) return;   // (thinned: shrubs mostly on the woods' edges, few hidden inside; about 8,400 pieces in all)
+      const L = tpackV7Kind(kind); if (L.length && tpackV7Cat(kind)) lowList.push({ kind, i: L[Math.floor(u * L.length) % L.length], sc: Math.round(sc * 20) / 20, x, y }); };
+    const low7 = (kind, x, y, r, a) => (V7A && (kind === 'bush' || kind === 'tuft')) ? lowA(kind === 'tuft' ? 'grass' : 'bush', x, y, kind === 'tuft' ? 0.7 + (r - 2.2) * 0.17 : 0.7 + (r - 2.6) * 0.12, r7()) : stamps.push({ low: kind, x, y, r, a: a == null ? 1 : a, q: r7(), x0: x - r * 1.6 - 2, y0: y - r * 1.6 - 2, x1: x + r * 1.6 + 3, y1: y + r * 1.6 + 3 });
     // (no undergrowth on the concrete pads, the tracks or by a bridge: a cell within 1.2 cells of a track's line or a bridge end)
     const bare7 = new Uint8Array(V7 ? MAP * MAP : 0);
     if (V7) {
@@ -1003,6 +1009,7 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
       const near = (x, y, r) => { for (let yy = Math.floor((y - r) / CELL); yy <= Math.floor((y + r) / CELL); yy++) for (let xx = Math.floor((x - r) / CELL); xx <= Math.floor((x + r) / CELL); xx++) if (xx >= 0 && yy >= 0 && xx < MAP && yy < MAP) bare7[yy * MAP + xx] = 1; };
       for (const road of roads || []) for (let i = 1; i < road.length; i++) { const a = road[i - 1], b = road[i], n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 6) || 1; for (let k = 0; k <= n; k++) near(a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n, CELL * 0.9); }
       for (const b of bridges || []) { near(b.a.x, b.a.y, CELL * 2); near(b.b.x, b.b.y, CELL * 2); }
+      if (extra.v7p2 && cliffs) for (let c = 0; c < MAP * MAP; c++) if (cliffs[c]) near((c % MAP + 0.5) * CELL, (Math.floor(c / MAP) + 0.5) * CELL, CELL * 2);   // (Phase 2: none by the crags, where the raised ground can hide the ground behind)
     }
     function woods7(cx, cy, x0, y0) {
       const K7 = tpackV7Kinds(), cl = sizeNoise(cx * 1.45 + 13, cy * 1.45 + 29), fine = sizeNoise(cx * 3.1 + 5, cy * 3.1 + 71);
@@ -1011,7 +1018,8 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
       const edge = nb < 8, il = Math.hypot(ix, iy) || 1;
       const core = cl > 0.56, gap = cl < 0.4 && fine < 0.6;
       const n = core ? (nb >= 7 ? 2 + (r7() < 0.3 ? 1 : 0) : 1 + (r7() < 0.7 ? 1 : 0)) : gap ? 1 : 1 + (r7() < 0.22 ? 1 : 0);   // (about 1.35 a cell, from 1.13: within the far view's block budget)
-      const pick = (arr) => arr[Math.floor(r7() * arr.length)];
+      let pu = 0; const pick = (arr) => arr[Math.floor((pu = r7()) * arr.length)];
+      const spruce = sizeNoise(cx * 0.8 + 41, cy * 0.8 + 3) > 0.6;   // (about a quarter of the conifers: the V2 pines' dark green leads, as in the target)   // (V7 Phase 2: conifers in stands of one kind, pine or spruce)
       const spots = [];
       for (let i = 0; i < n; i++) {
         // the kind and size: the first tree of a cell by the field (big in the cores), the others smaller; saplings at the edges
@@ -1026,12 +1034,18 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
         } while (tries < 6 && spots.some((q) => Math.hypot(q[0] - x, (q[1] - y) * 1.4) < (size === 'sap' ? 6 : 9)));
         x = Math.max(x0 + 1, Math.min(x0 + CELL - 1, x)); y = Math.max(y0 + 2, Math.min(y0 + CELL - 1, y));
         spots.push([x, y]);
-        const s = tpackV7Sprite(j, Math.round(sc2 * 100) / 100, (leafy ? scenery.trees : scenery.pines)[0]);
+        let s = tpackV7Sprite(j, Math.round(sc2 * 100) / 100, (leafy ? scenery.trees : scenery.pines)[0]);
+        if (V7A) {   // the supplied piece of its kind, at its size class (uniform scale; the art is drawn at the size of a middle tree)
+          const kind = size === 'sap' ? 'sapling' : leafy ? 'broadleaf' : spruce ? 'spruce' : 'pine';
+          let L = tpackV7Kind(kind); if (kind === 'sapling') L = leafy ? L.slice(2) : L.slice(0, 2);   // (saplings 1-2 are conifers, 3-6 leafy)
+          if (L.length && tpackV7Cat(kind)) s = tpackV7ArtSprite(L[Math.floor(pu * L.length) % L.length], Math.round({ big: 1.12, mid: 1, small: 0.86, sap: 0.9 }[size] * (sc2 / sc) * 50) / 50, s);
+        }
         trees.push({ s, burnt: (leafy ? scenery.burntTrees : scenery.burntPines)[j % 5], pine: !leafy, x, y, v7: size });
         low7('shadow', x, y, size === 'big' ? 7 : size === 'mid' ? 6 : size === 'small' ? 5 : 3.5, 1);   // contact shadow
       }
       low7('floor', x0 + 12, y0 + 12, 13 + r7() * 3, core ? 1 : 0.7);   // the forest floor: darker, damper ground under the trees
       for (let k = 0, m = (gap ? 3 : 1) + Math.floor(r7() * 2); k < m; k++) low7('bush', x0 + 3 + r7() * 18, y0 + 3 + r7() * 18, 3.2 + r7() * (gap ? 2.8 : 1.8));
+      if (V7A) for (let k = 0, m = 1 + Math.floor(r7() * 2); k < m; k++) { const u = r7(); lowA('grass', x0 + 3 + r7() * 18, y0 + 3 + r7() * 18, 0.65 + r7() * 0.3, u); }   // (tufts in the forest floor)
       if (edge && r7() < 0.07 && typeof ROCK_PICS !== 'undefined') rocks.push({ kind: 'rockpic', v: Math.floor(r7() * 8), sc: 0.22 + r7() * 0.18, x: x0 + 12 + ix / il * 3 + (r7() - 0.5) * 8, y: y0 + 13 + iy / il * 3 + (r7() - 0.5) * 8, flip: r7() < 0.5 });   // (a few rocks in with the trees)
     }
     for (let cy = 0; cy < MAP; cy++) {
@@ -1132,7 +1146,8 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
     if (pack && extra && extra.v6p2 && typeof tpackV6ArtReady === 'function' && tpackV6ArtReady() && TPACK_V6.abut) (bridges || []).forEach((b, bi) => {
       for (const [ex, ey, dx, dy] of [[b.a.x, b.a.y, b.a.x - b.b.x, b.a.y - b.b.y], [b.b.x, b.b.y, b.b.x - b.a.x, b.b.y - b.a.y]]) { const l = Math.hypot(dx, dy) || 1; rocks.push({ kind: 'rockpic', v: bi * 2 + (dx > 0 ? 0 : 1), sc: b.w / 60, x: ex + dx / l * 6, y: ey + dy / l * 6, flip: dx < 0, ab6: true }); }
     });
-    if (V7 && typeof treePicImg !== 'undefined' && !treePicImg) tpackV7Refill();   // (the strip not in yet: the V7 trees filled when it is)
+    if (V7 && typeof treePicImg !== 'undefined' && !treePicImg) tpackV7Refill();
+    if (V7A) { lowList.sort((a, b) => a.y - b.y || a.x - b.x); tpackV7ArtLoad(); }   // (the strip not in yet: the V7 trees filled when it is)
     stamps.sort((a, b) => a.y - b.y);
     P_rocks = rocks;
     trees.sort((a, b) => a.y - b.y);
@@ -1196,7 +1211,7 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
         abutPics.push({ c: cv, x: x0, y: y0 });
       }
     }
-    P = { bridges: bridgePics.concat(abutPics), stamps, trees };
+    P = { bridges: bridgePics.concat(abutPics), stamps, trees, low: lowList };
   }
   // Bridges and scenery over that part of the ground, already in g at (ox, oy).
   // K (HD ground): g holds K pixels per world pixel (ox, oy, w, h stay in world pixels).
@@ -1231,7 +1246,7 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
     g.putImageData(img, ox * K, oy * K);
     decorate(g, X0, Y0, w, h, ox, oy, K);
   }
-  return { paint, decorate, rocks: () => { if (!P) prepare(); return P_rocks; }, trees: () => { if (!P) prepare(); return P.trees; }, stamps: () => { if (!P) prepare(); return P.stamps; }, args: [terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra] };
+  return { paint, decorate, rocks: () => { if (!P) prepare(); return P_rocks; }, trees: () => { if (!P) prepare(); return P.trees; }, low: () => { if (!P) prepare(); return P.low; }, stamps: () => { if (!P) prepare(); return P.stamps; }, args: [terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra] };
 }
 // Wheel ruts along the roads, worked out pixel by pixel (not stroked on the canvas, whose smoothing differs with
 // where a picture's edge falls) so they run on unbroken across the ground's tiles. Each rut darkens or lightens a
@@ -1878,6 +1893,73 @@ function isoTreeBlocks(g, list, rim, vx, vy, VW, VH) {
   treeShadows(g, rest);
   dropTreeBlocks(Math.max(24, shown * 2));
   return rest;
+}
+// V7 Phase 2 undergrowth (G.ground.low: shrubs and tufts, art.js groundPainter lowA; Copper Bluffs only): drawn after the
+// ground and before anything that stands (trees, units, wrecks are drawn over it), in the pieces' own colours (not through
+// the ground shader, which keeps only the light of what is painted into the grass), with a soft contact shadow under each
+// shrub. Never in the units' list, so it can not hide one; never in pathfinding. Near: one by one (crisp in HD frames);
+// far (more than LOW_FAR_N on screen): from cached blocks of the view plane, like the trees' (TREE_BLOCK px, at 1x).
+const LOW_FAR_N = 900, LOW_NEAR_N = 700;
+let lowBlk = null, lowFar = false, lowShadow = null;
+function lowVegReset() { lowBlk = null; }
+function lowShadowPic() {   // a soft dark ellipse, 2:1 as the ground is seen (32 x 16 view px at 1, drawn smaller)
+  if (lowShadow) return lowShadow;
+  const c = mkCanvas(64, 32), g = c.getContext('2d'), gr = g.createRadialGradient(32, 16, 0, 32, 16, 30);
+  gr.addColorStop(0, 'rgba(10,16,4,0.55)'); gr.addColorStop(0.6, 'rgba(10,16,4,0.3)'); gr.addColorStop(1, 'rgba(10,16,4,0)');
+  g.setTransform(1, 0, 0, 0.5, 0, 8); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return (lowShadow = c);
+}
+function lowPiece(g, p, X, Y) {   // (X, Y: the piece's foot in g's pixels, which are view px)
+  const s = tpackV7ArtSprite(p.i, p.sc);
+  if (!s.v7done) return;
+  const w = s.img.width / (s.img._k || 1);
+  if (p.kind === 'bush') { const sh = lowShadowPic(), sw = w * 0.95; g.drawImage(sh, X - sw * 0.42, Y - sw * 0.2, sw, sw * 0.5); }
+  g.drawImage(s.img, Math.round(X + s.ox), Math.round(Y + s.oy), w, s.img.height / (s.img._k || 1));
+}
+function lowVegDraw(g, x0, y0, x1, y1, keep, vx, vy, VW, VH) {
+  const L = G.ground && G.ground.low;
+  if (!L || !L.length || typeof V7ART === 'undefined' || !V7ART) return;
+  let lo = 0, hi = L.length; while (lo < hi) { const m = (lo + hi) >> 1; if (L[m].y < y0) lo = m + 1; else hi = m; }
+  const tf = g.getTransform(), raw = g._rawDraw || CanvasRenderingContext2D.prototype.drawImage, list = [];
+  for (let i = lo; i < L.length && L[i].y < y1; i++) { const p = L[i]; if (p.x >= x0 && p.x <= x1 && keep(p.x, p.y)) list.push(p); }
+  lowFar = lowFar ? list.length > LOW_NEAR_N : list.length > LOW_FAR_N;
+  const drawOne = (p) => { const X = tf.a * p.x + tf.c * p.y + tf.e, Y = tf.b * p.x + tf.d * p.y + tf.f - gLift(p.x, p.y); lowPiece({ drawImage: (img, ...a) => raw.call(g, img, ...a) }, p, X, Y); };
+  if (!lowFar) {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    for (const p of list) drawOne(p);
+    g.setTransform(tf); return;
+  }
+  if (!lowBlk || lowBlk.low !== L) {
+    const map = new Map();
+    for (const p of L) { const k = liftKey(p.x, p.y); let b = map.get(k); if (!b) map.set(k, b = { idx: [], c: null, used: 0 }); b.idx.push(p); }
+    lowBlk = { low: L, map };
+  }
+  const now = performance.now(), t0 = now, ready = new Set(), order = [];
+  const bx0 = Math.floor((vx - TREE_BLOCK_PAD) / TREE_BLOCK), bx1 = Math.floor((vx + VW + TREE_BLOCK_PAD) / TREE_BLOCK);
+  const by0 = Math.floor((vy - TREE_BLOCK_PAD) / TREE_BLOCK), by1 = Math.floor((vy + VH + TREE_BLOCK_PAD * 3) / TREE_BLOCK);
+  let built = 0;
+  for (let by = by0; by <= by1; by++) for (let bx = bx0; bx <= bx1; bx++) {
+    const key = by * 65536 + bx + 32768, b = lowBlk.map.get(key);
+    if (!b) continue;
+    if (!b.c) {
+      if (built >= TREE_BLOCK_BUILD && performance.now() - t0 > TREE_BLOCK_MS) continue;   // not made yet: its pieces one by one this frame
+      built++;
+      const S = TREE_BLOCK + 2 * TREE_BLOCK_PAD, ox = bx * TREE_BLOCK - TREE_BLOCK_PAD, oy = by * TREE_BLOCK - TREE_BLOCK_PAD;
+      b.c = mkCanvas(S, S);
+      const c = b.c.getContext('2d'); c.imageSmoothingEnabled = true;
+      for (const p of b.idx) { const [X, Y] = toView(p.x, p.y); lowPiece(c, p, X - ox, Y - oy - gLift(p.x, p.y, true)); }
+      b.c._ver = 1;
+    }
+    b.used = now; ready.add(key); order.push(b, bx, by);
+  }
+  g.setTransform(1, 0, 0, 1, -vx, -vy);
+  for (let k = 0; k < order.length; k += 3) raw.call(g, order[k].c, order[k + 1] * TREE_BLOCK - TREE_BLOCK_PAD, order[k + 2] * TREE_BLOCK - TREE_BLOCK_PAD);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  for (const p of list) if (!ready.has(liftKey(p.x, p.y))) drawOne(p);
+  g.setTransform(tf);
+  const made = []; for (const b of lowBlk.map.values()) if (b.c) { if (now - b.used > TREE_BLOCK_KEEP) b.c = null; else made.push(b); }
+  const most = Math.max(24, (bx1 - bx0 + 1) * (by1 - by0 + 1) * 2);
+  if (made.length > most) { made.sort((a, b) => a.used - b.used); for (let i = 0; i < made.length - most; i++) made[i].c = null; }
 }
 // Tree shadows on raised ground (look.js hills), where the trees themselves are drawn one by one: the shadows of standing
 // and burnt trees drawn once into blocks of the view plane and kept, like isoTreeBlocks's blocks (owner's co-op 24a2bd9e,
@@ -2751,6 +2833,8 @@ function newGround(g, legacy) {
   // The trees, drawn live over the ground (treesInView, drawTree); an old save's ground pictures have them painted in.
   g.ground.trees = legacy || (typeof HEADLESS !== 'undefined' && HEADLESS) ? [] : painter.trees();
   g.ground.rocks = legacy || (typeof HEADLESS !== 'undefined' && HEADLESS) || !painter.rocks ? [] : painter.rocks();
+  g.ground.low = legacy || (typeof HEADLESS !== 'undefined' && HEADLESS) || !painter.low ? [] : painter.low() || [];   // (V7 Phase 2: the undergrowth, lowVegDraw)
+  if (typeof lowVegReset === 'function') lowVegReset();
   const G0 = G; G = g;   // (add reads G.marks)
   try { for (let i = 0; i < g.marks.length; i++) g.ground.add(i); } finally { G = G0; }
 }
