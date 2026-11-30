@@ -4029,4 +4029,4 @@ gameplay, data.js, renderer or Medium Tank change.
   iPhone and PC gameplay size; battle screenshots) and `tools/blender/preview/scene_pair.js` (a new vehicle's renders in a
   real battle beside the game's own Medium Tanks, PC and iPhone, served over http).
 - **Renders:** `concept` mode writes dir0_e, dir3_sw and dir1_se with shadow layers (R 4 in ~35 s; `--hi` R 12 ~3 min a
-  view). The stage-1 sheet: `tools/blender/reference/htank/stage1_comparison.png`.
+  view). The stage-1 sheet: `tools/blender/reference/htank/stage1_comparison.png`; its renders (R 12 and R 4) and battle shots in `stage1/`.
