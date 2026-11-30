@@ -1416,6 +1416,7 @@ const MAPS = {
     oreFull: true,
     hillDraw: 1.8,    // drawn hills 1.8x their height (maps.js mapHillDraw; the owner's pick, 2026-11-30, V5 Phase 3)
     v6Art: true,      // the V6 shoreline and water package (tpack/v6_art.js, src/tpack.js tpackV6Load; ?v6art=0 for Phase 2)
+    rockV9: true,     // V9 rocks (pics/rocks-v9.webp; src/tpack.js tpackV9For; ?v9=0 for V8 Phase 3's rocks, ?v9cat= to test kinds)
     groundV8Art: true,   // V8 Phase 2: the supplied grass, worn grass and track earth (textures/v8/; ?v8p2=0 for Phase 1)
     groundV8: true,   // V8 grass and dirt tracks (src/tpack.js tpackV8For; ?v8=0 for V7 Phase 3's ground)
     vegArt: true,     // V7 Phase 2: the supplied vegetation pieces (pics/veg-v7.webp; src/tpack.js tpackV7P2; ?v7p2=0 for Phase 1, ?v7cat= to test kinds)

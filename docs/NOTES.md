@@ -4782,3 +4782,35 @@ V8 Phase 3 is the locked ground baseline. No rock code or art was changed in thi
   clusters, drawn in the V7 undergrowth pass (under every unit); each sprite made once at its display size (HD.K px a view
   px, one resample), sizes rounded to steps of 0.05 so they share canvases; a soft contact shadow from the undergrowth pass;
   the new strip fetched only for this map. No texture slot is involved (sprites are not ground textures).
+
+## V9 Phase 2: the V9 rocks (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+The Red Horizon V9 Rock Asset Pack (38 pieces at 4x, concept-sheet extractions; kept in `maps/designs/sheets/rocks-v9/`),
+built by `python3 -I tools/tpack/v9_art.py maps/designs/sheets/rocks-v9 <repo> R05 R06 M05 F03 L05 ML01` into
+`pics/rocks-v9.webp` (4006 x 152, 399 KB) and `tpack/rocks-v9.json`. MAPS bluffs `rockV9: true`; `?v9=0` for V8 Phase 3's
+rocks; `?v9cat=L,M,F,S,ML,MM,R` or `window.V9_CATS` to test kinds (default all but R). Fetched only for this map.
+
+- **Inspection:** colour and light right (warm grey-beige, broad faces, light from the upper left, one soft shadow down and
+  right), anchors at the front contact (three moved 5-11 px to the measured contact: L04, F01, F03). Faults from the
+  extraction: detached shards of neighbouring rocks (L03, M05, M08, F02, F04, ML01, ML03, R05, 100-1,500 px each), thin
+  ragged fringes on many right edges, holes (R06); highlights a little over the spec (99.5th percentile 208-232).
+- **Clean-up:** the solid body opened (fringes under about 6 px at 4x go, broad faces stay), only the main mass kept, the
+  shadow kept where it is dark and not the rock's own fringe, highlights over 215 eased. **Rejected** (worse than they
+  should be after cleaning): R05 (broken arch), R06 (hole), M05 (fragmented), F03 (stray piece), L05 and ML01 (fringes).
+  32 kept: L 5, M 7, F 3, S 8, ML 2, MM 3, R 4.
+- **Kinds tested one at a time** (HD, same camera): L, M, ML and MM clearly better than the old piles; S subtle, under the
+  units; F only where two rocky cells sit side by side on the screen (4 such pairs), so the formation's footprint stays on
+  blocked cells; R acceptable but grey where the approved V6 bank boulders are warm like the target's banks: **R kept off**
+  (the V6 boulders stay).
+- **Placement (art.js `cluster9`, draws of its own):** upright V9 rocks only on blocked cells: on each rocky cell a
+  formation (over a side-by-side pair) or a large boulder (0.76-0.84 on a lone cell so it stays on it, 0.92-1 in an outcrop),
+  mossy near woods; a medium one beside it at times; the woods' edge stones now mossy or plain medium boulders at about the
+  old stones' size; small flat clusters on the walkable cells next to an outcrop and in place of the old piles on open
+  ground (drawn with the undergrowth, under every unit, with a faint contact shade); a soft contact shade under each
+  upright rock in the undergrowth pass (their own cast shadow is in the picture; no second one).
+- **Sprites at display size:** V9 rocks, and on this map the V5 and V6 boulders too, are made once at their display size
+  (HD.K px a view px, one resample: `tpackDisp`), sizes in steps of 0.05 (`tpackV9Q`), instead of 4x canvases shrunk by
+  the GPU without mipmaps. Distinct rock sprites 619 -> 158.
+- **Counts:** upright rocks 619 -> 555; upright rocks on walkable cells 246 -> 142 (all of them the locked V5 cliff-foot
+  boulders); undergrowth pieces +527 (197 flat clusters, 330 shades). No texture slot; the ground and its bakes unchanged
+  (restamped only). Cliffs S (135, 124, 47), pad (100, 102, 69), water (53, 67, 97): unchanged. map-check OK.

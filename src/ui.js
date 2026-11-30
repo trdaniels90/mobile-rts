@@ -941,7 +941,7 @@ function draw() {
       else if (e.kind === 'house') { drawHouse(v, e); lap('bld'); }
       else if (e.kind === 'fall') { drawFall(v, e.fx); lap('bld'); }
       else if (e.kind === 'prop') { drawProp(v, e); lap('misc'); }
-      else if (e.kind === 'rockpic') { blit(v, e.b6 && typeof tpackV6Sprite === 'function' && tpackV6Sprite('boulders', e.v, e.sc, e.flip) || e.ab6 && typeof tpackV6Sprite === 'function' && tpackV6Sprite('abut', e.v, e.sc, e.flip) || (e.b5 && typeof tpackBoulder === 'function' ? tpackBoulder(e.v, e.sc, e.flip) : e.flip && typeof tpackRockFlip === 'function' ? tpackRockFlip(e.v, e.sc) : rockSprite(e.v, e.sc)), e.x, e.y, false); lap('misc'); }
+      else if (e.kind === 'rockpic') { blit(v, e.v9 && typeof tpackV9Sprite === 'function' && tpackV9Sprite(e.v, e.sc) || e.b6 && typeof tpackV9Cat === 'function' && tpackV9For(G.mapId) && tpackV9Cat('R') && tpackV9Sprite(tpackV9Kind('R')[e.v % 4], Math.min(0.8, e.sc * 1.6)) || e.b6 && typeof tpackV6Sprite === 'function' && tpackV6Sprite('boulders', e.v, e.sc, e.flip) || e.ab6 && typeof tpackV6Sprite === 'function' && tpackV6Sprite('abut', e.v, e.sc, e.flip) || (e.b5 && typeof tpackBoulder === 'function' ? tpackBoulder(e.v, e.sc, e.flip) : e.flip && typeof tpackRockFlip === 'function' ? tpackRockFlip(e.v, e.sc) : rockSprite(e.v, e.sc)), e.x, e.y, false); lap('misc'); }
       else if (e.kind === 'folk') { drawFolk(v, e.v); lap('misc'); }
       else if (e.kind === 'hen') { drawHen(v, e.v); lap('misc'); }
       else if (e.kind === 'wall') { drawWallIso(v, e); lap('bld'); }

@@ -1,0 +1,463 @@
+{
+  "version": "V9 candidate 1",
+  "scale": 4,
+  "anchor_convention": "approximate center of front contact; verify visually",
+  "sprites": [
+    {
+      "file": "rocks/L01.png",
+      "category": "L",
+      "width": 200,
+      "height": 168,
+      "anchor": [
+        87,
+        155
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/L02.png",
+      "category": "L",
+      "width": 200,
+      "height": 168,
+      "anchor": [
+        90,
+        136
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/L03.png",
+      "category": "L",
+      "width": 200,
+      "height": 168,
+      "anchor": [
+        87,
+        155
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/L04.png",
+      "category": "L",
+      "width": 200,
+      "height": 168,
+      "anchor": [
+        90,
+        141
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/L05.png",
+      "category": "L",
+      "width": 200,
+      "height": 168,
+      "anchor": [
+        90,
+        146
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/L06.png",
+      "category": "L",
+      "width": 200,
+      "height": 168,
+      "anchor": [
+        82,
+        155
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/M01.png",
+      "category": "M",
+      "width": 128,
+      "height": 104,
+      "anchor": [
+        57,
+        83
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/M02.png",
+      "category": "M",
+      "width": 128,
+      "height": 104,
+      "anchor": [
+        57,
+        82
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/M03.png",
+      "category": "M",
+      "width": 128,
+      "height": 104,
+      "anchor": [
+        57,
+        84
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/M04.png",
+      "category": "M",
+      "width": 128,
+      "height": 104,
+      "anchor": [
+        56,
+        91
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/M05.png",
+      "category": "M",
+      "width": 128,
+      "height": 104,
+      "anchor": [
+        57,
+        82
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/M06.png",
+      "category": "M",
+      "width": 128,
+      "height": 104,
+      "anchor": [
+        57,
+        87
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/M07.png",
+      "category": "M",
+      "width": 128,
+      "height": 104,
+      "anchor": [
+        57,
+        86
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/M08.png",
+      "category": "M",
+      "width": 128,
+      "height": 104,
+      "anchor": [
+        57,
+        86
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/F01.png",
+      "category": "F",
+      "width": 320,
+      "height": 200,
+      "anchor": [
+        143,
+        165
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/F02.png",
+      "category": "F",
+      "width": 320,
+      "height": 200,
+      "anchor": [
+        143,
+        161
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/F03.png",
+      "category": "F",
+      "width": 320,
+      "height": 200,
+      "anchor": [
+        143,
+        167
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/F04.png",
+      "category": "F",
+      "width": 320,
+      "height": 200,
+      "anchor": [
+        143,
+        164
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/S01.png",
+      "category": "S",
+      "width": 96,
+      "height": 56,
+      "anchor": [
+        48,
+        40
+      ],
+      "cast_shadow": false,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/S02.png",
+      "category": "S",
+      "width": 96,
+      "height": 56,
+      "anchor": [
+        48,
+        43
+      ],
+      "cast_shadow": false,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/S03.png",
+      "category": "S",
+      "width": 96,
+      "height": 56,
+      "anchor": [
+        48,
+        43
+      ],
+      "cast_shadow": false,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/S04.png",
+      "category": "S",
+      "width": 96,
+      "height": 56,
+      "anchor": [
+        47,
+        43
+      ],
+      "cast_shadow": false,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/S05.png",
+      "category": "S",
+      "width": 96,
+      "height": 56,
+      "anchor": [
+        48,
+        40
+      ],
+      "cast_shadow": false,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/S06.png",
+      "category": "S",
+      "width": 96,
+      "height": 56,
+      "anchor": [
+        48,
+        43
+      ],
+      "cast_shadow": false,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/S07.png",
+      "category": "S",
+      "width": 96,
+      "height": 56,
+      "anchor": [
+        48,
+        41
+      ],
+      "cast_shadow": false,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/S08.png",
+      "category": "S",
+      "width": 96,
+      "height": 56,
+      "anchor": [
+        48,
+        42
+      ],
+      "cast_shadow": false,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/ML01.png",
+      "category": "ML",
+      "width": 200,
+      "height": 168,
+      "anchor": [
+        90,
+        141
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/ML02.png",
+      "category": "ML",
+      "width": 200,
+      "height": 168,
+      "anchor": [
+        90,
+        141
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/ML03.png",
+      "category": "ML",
+      "width": 200,
+      "height": 168,
+      "anchor": [
+        90,
+        145
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/MM01.png",
+      "category": "MM",
+      "width": 128,
+      "height": 104,
+      "anchor": [
+        57,
+        85
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/MM02.png",
+      "category": "MM",
+      "width": 128,
+      "height": 104,
+      "anchor": [
+        57,
+        82
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/MM03.png",
+      "category": "MM",
+      "width": 128,
+      "height": 104,
+      "anchor": [
+        57,
+        87
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/R01.png",
+      "category": "R",
+      "width": 128,
+      "height": 96,
+      "anchor": [
+        58,
+        83
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/R02.png",
+      "category": "R",
+      "width": 128,
+      "height": 96,
+      "anchor": [
+        58,
+        78
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/R03.png",
+      "category": "R",
+      "width": 128,
+      "height": 96,
+      "anchor": [
+        58,
+        80
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/R04.png",
+      "category": "R",
+      "width": 128,
+      "height": 96,
+      "anchor": [
+        54,
+        83
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/R05.png",
+      "category": "R",
+      "width": 128,
+      "height": 96,
+      "anchor": [
+        58,
+        78
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    },
+    {
+      "file": "rocks/R06.png",
+      "category": "R",
+      "width": 128,
+      "height": 96,
+      "anchor": [
+        58,
+        81
+      ],
+      "cast_shadow": true,
+      "artwork": "generated sheet extraction; resampled"
+    }
+  ]
+}

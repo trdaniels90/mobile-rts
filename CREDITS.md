@@ -138,3 +138,6 @@ are from the Red Horizon V7 Vegetation Pack the owner had made externally for th
 The V8 ground tiles (`textures/v8/grass.webp`, `road.webp`, `worn.webp`; Copper Bluffs) are from the V8 Ground Asset Pack the
 owner had made externally for this game (ChatGPT, 2026-11-30; kept in `maps/designs/sheets/ground-v8/`), their wrap seams
 repaired by `tools/tpack/v8_art.py`.
+The V9 rocks (`pics/rocks-v9.webp`, `tpack/rocks-v9.json`; Copper Bluffs) are from the Red Horizon V9 Rock Asset Pack the owner
+had made externally for this game (ChatGPT, 2026-11-30; kept in `maps/designs/sheets/rocks-v9/`), cleaned up by
+`tools/tpack/v9_art.py` (detached shards and thin fringes removed, highlights eased).

@@ -140,10 +140,12 @@ const boulderCache = new Map();
 if (typeof PIC_ON !== 'undefined' && PIC_ON) fetch('pics/boulders-v5.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error('boulders')))).then((b) => createImageBitmap(b)).then((im) => { boulderImg = im; }).catch(() => {});
 function tpackBoulder(v, sc, flip) {
   if (!boulderImg) return flip && typeof tpackRockFlip === 'function' ? tpackRockFlip(v, sc) : rockSprite(v, sc);
-  const key = v + ':' + sc + ':' + !!flip;
+  if (typeof V9_DISP !== 'undefined' && V9_DISP) sc = tpackV9Q(sc);   // (V9: display size, sizes in steps of 0.05)
+  const key = v + ':' + sc + ':' + !!flip + (typeof V9_DISP !== 'undefined' && V9_DISP ? ':d' : '');
   let s = boulderCache.get(key);
   if (s) return s;
   const [x, w, h, ox, oy] = BOULDER_V5[v % BOULDER_V5.length], K = 4;
+  if (typeof V9_DISP !== 'undefined' && V9_DISP) { s = { img: tpackDisp(boulderImg, x, w, h, sc, flip), ox: flip ? -(w / K * sc) - ox * sc : ox * sc, oy: oy * sc }; boulderCache.set(key, s); return s; }
   const c = mkCanvas(Math.max(1, Math.round(w * sc)), Math.max(1, Math.round(h * sc))), g = c.getContext('2d');
   g.imageSmoothingQuality = 'high';
   if (flip) { g.translate(c.width, 0); g.scale(-1, 1); }
@@ -186,9 +188,11 @@ const v6Cache = new Map();
 function tpackV6Sprite(kind, v, sc, flip) {
   const im = v6Pics[kind], list = tpackV6ArtReady() && TPACK_V6[kind];
   if (!im || !list) return null;
-  const key = kind + v + ':' + sc + ':' + !!flip;
+  if (typeof V9_DISP !== 'undefined' && V9_DISP) sc = tpackV9Q(sc);   // (V9: display size, sizes in steps of 0.05)
+  const key = kind + v + ':' + sc + ':' + !!flip + (typeof V9_DISP !== 'undefined' && V9_DISP ? ':d' : '');
   let s = v6Cache.get(key);
   if (s) return s;
+  if (typeof V9_DISP !== 'undefined' && V9_DISP) { const [x, w, h, ox, oy] = list[v % list.length]; s = { img: tpackDisp(im, x, w, h, sc, flip), ox: flip ? -(w / 4 * sc) - ox * sc : ox * sc, oy: oy * sc }; v6Cache.set(key, s); return s; }
   const [x, w, h, ox, oy] = list[v % list.length], K = 4, c = mkCanvas(Math.max(1, Math.round(w * sc)), Math.max(1, Math.round(h * sc))), g = c.getContext('2d');
   g.imageSmoothingQuality = 'high';
   if (flip) { g.translate(c.width, 0); g.scale(-1, 1); }
@@ -354,3 +358,44 @@ const tpackV8P2 = (id) => tpackV8For(id) && !!MAPS[validMap(id)].groundV8Art && 
 // tracks wider with wandering, branching ruts and more grass, worn junctions, the sandy patches by the crags' feet greened.
 const V8P3_OFF = typeof location !== 'undefined' && /[?&]v8p3=0\b/.test(location.search);
 const tpackV8P3 = (id) => tpackV8P2(id) && !V8P3_OFF;
+
+// V9 Phase 2: rocks (owner, 2026-11-30: Red_Horizon_V9_Rock_Asset_Pack, built by tools/tpack/v9_art.py into pics/rocks-v9.webp
+// and tpack/rocks-v9.json; Copper Bluffs only, MAPS `rockV9`; ?v9=0 for V8 Phase 3's rocks). Fetched only for its map. Kinds:
+// L large, M medium, F formations, S small flat clusters, ML / MM mossy large / medium, R riverbank; each can be left out to
+// test it alone: ?v9cat=L,M,... or window.V9_CATS (by default all but R: see the notes). Rock sprites on this map are made
+// at their display size (HD.K px a view px, one resample from the 4x strip) with sizes in steps of 0.05, not kept at 4x and
+// shrunk by the GPU as they are drawn (no mipmaps there: speckle).
+const V9_OFF = typeof location !== 'undefined' && /[?&]v9=0\b/.test(location.search);
+const tpackV9For = (id) => !!(MAPS[validMap(id)] && MAPS[validMap(id)].rockV9) && !V9_OFF;
+const V9_CATS_URL = typeof location !== 'undefined' && /[?&]v9cat=([A-Za-z,]*)/.exec(location.search);
+const tpackV9Cat = (k) => { const L = (typeof window !== 'undefined' && window.V9_CATS) || (V9_CATS_URL ? V9_CATS_URL[1].split(',') : null); return L ? L.includes(k) : k !== 'R'; };
+const V9_CAT_N = { L: 5, M: 7, F: 3, S: 8, ML: 2, MM: 3, R: 4 };   // (the built strip's order, until its table is in)
+const tpackV9Kind = (k) => { if (V9ART) return V9ART.t.cats[k] || []; let o = 0; for (const [n, c] of Object.entries(V9_CAT_N)) { if (n === k) return Array.from({ length: c }, (_, j) => o + j); o += c; } return []; };
+let V9ART = null, V9ART_P = null, V9_DISP = false;
+const tpackV9Q = (sc) => Math.max(0.05, Math.round(sc * 20) / 20);   // (sizes in steps of 0.05: rocks share sprites)
+function tpackV9Load() {
+  if (V9ART_P) return V9ART_P;
+  return (V9ART_P = Promise.all([fetch('tpack/rocks-v9.json').then((r) => r.json()), fetch('pics/rocks-v9.webp').then((r) => r.blob()).then((b) => createImageBitmap(b))])
+    .then(([t, img]) => { V9ART = { t, img }; if (typeof lowVegReset === 'function') lowVegReset(); return V9ART; }).catch(() => null));
+}
+// A picture cut from a 4x strip at its display size: one resample, HD.K (or 1) px a view px, _k set so it is drawn at its size.
+function tpackDisp(img, x, w, h, sc, flip) {
+  const kt = typeof HD !== 'undefined' && HD.on ? HD.K : 1, c = mkCanvas(Math.max(1, Math.round(w / 4 * sc * kt)), Math.max(1, Math.round(h / 4 * sc * kt))), g = c.getContext('2d');
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  if (flip) { g.translate(c.width, 0); g.scale(-1, 1); }
+  g.drawImage(img, x, 0, w, h, 0, 0, c.width, c.height);
+  c._k = kt;
+  return c;
+}
+const v9Cache = new Map();
+function tpackV9Sprite(i, sc) {
+  if (!V9ART) return null;
+  sc = tpackV9Q(sc);
+  const key = i + ':' + sc;
+  let s = v9Cache.get(key);
+  if (s) return s;
+  const [x, w, h, ox, oy] = V9ART.t.items[i];
+  s = { img: tpackDisp(V9ART.img, x, w, h, sc, false), ox: ox * sc, oy: oy * sc };
+  v9Cache.set(key, s);
+  return s;
+}
