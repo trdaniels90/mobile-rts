@@ -4,6 +4,11 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.11.30.4', date: '30 November 2026', title: 'A loading bar that keeps moving', groups: [
+    ['Changed', [
+      'The loading bar in the lobby keeps moving the whole time, gliding forward instead of sitting still and then jumping, and runs on to the end before the battle opens.',
+    ]],
+  ] },
   { v: '2026.11.30.3', date: '30 November 2026', title: 'Smoother battle starts', groups: [
     ['Fixed', [
       'The stutter at the start of a battle now happens behind the lobby instead of in the battle: the lobby waits a little longer until your phone runs smoothly, and the bar keeps moving instead of stopping at 93%.',
