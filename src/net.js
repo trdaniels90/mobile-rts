@@ -853,13 +853,13 @@ const Preload = (() => {
 const Online = (() => {
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const SIDE = { allies: 'Allies', soviets: 'Soviets' };
-  let root = null, body = null, faction = 'allies', noteMsg = null;
+  let root = null, body = null, rlEl = null, faction = 'allies', noteMsg = null;
   // The server browser: what the server last said (null: not asked yet; 'off': it cannot be reached), refreshed every few seconds.
   let rooms = null, browseT = 0, asking = false;
   const BROWSE_EVERY = 4000;
   // This phone's own bar moves at once (the others' come with the server's lobby messages).
   Preload.onStep((p) => {
-    const el = body && body.querySelector('[data-prog-mine]');
+    const el = root && root.querySelector('[data-prog-mine]');
     if (!el) return;
     el.firstElementChild.style.width = p + '%';
     el.querySelector('small').textContent = p >= 100 ? 'Ready' : 'Downloading ' + p + '%';
@@ -873,12 +873,22 @@ const Online = (() => {
       <header class="fm-top"><span class="fm-brand">Online</span><div class="fm-tabs"></div>
         <button type="button" class="fm-close" aria-label="Close">✕</button></header>
       <div class="fm-page"><h2 id="onTitle">Play online</h2><div class="on-body"></div></div>
-    </div>`;
+    </div><div class="rl-screen on-rl" role="dialog" aria-modal="true" aria-label="Online lobby" hidden></div>`;
     document.body.appendChild(root);
     body = root.querySelector('.on-body');
+    rlEl = root.querySelector('.on-rl');
+    // The lobby's pickers (the RA2 rows): a side, a team, the 1 v 1 sides.
+    root.addEventListener('change', (e) => {
+      const t = e.target.closest('select[data-on-sel]');
+      if (!t || Net.booting) return;
+      const k = t.dataset.onSel;
+      if (k === 'faction') Net.setFaction(+t.dataset.slot, t.value);
+      else if (k === 'swap') Net.swapSides();
+      else if (k === 'team') Net.switchTeam();
+    });
     root.addEventListener('click', (e) => {
       if (Net.booting) return;   // (a battle loading: the page stays until it runs)
-      if (e.target.closest('.fm-close') || e.target === root) { close(); return; }
+      if (e.target.closest('.fm-close') || (e.target === root && !rlOn)) { close(); return; }
       const m = e.target.closest('[data-map]');
       if (m) { Net.setMap(m.dataset.map); return; }
       const b = e.target.closest('[data-on]');
@@ -911,9 +921,10 @@ const Online = (() => {
   function render() {
     if (!root || root.hidden) return;
     root.classList.toggle('on-boot', Net.booting);
-    if (Net.role && Net.booting) { bootView(Net.lobby, Net.boot); return; }   // the battle loading: everyone's bars
+    if (Net.role && Net.booting) { showRl(true); bootView(Net.lobby, Net.boot); return; }   // the battle loading: everyone's bars
     if (Net.role) { close(); return; }   // the battle has started
     const L = Net.lobby;
+    showRl(!!(L && !L.failed && L.connected && (L.via === 'server' ? L.slots : L.guest)));
     if (!L || L.failed) {
       const fallback = rooms === 'off' || (rooms && rooms.version !== VERSION);
       body.innerHTML = `${L && L.failed ? `<p class="on-error" role="alert">${esc(L.failed)}</p>` : ''}${noteMsg ? `<p class="lb-intro" role="status"><b>${esc(noteMsg)}</b></p>` : ''}
@@ -940,18 +951,61 @@ const Online = (() => {
         <div class="on-btns"><button type="button" class="pf-btn" data-on="cancel">Cancel</button></div>`;
       return;
     }
+    // Phone to phone: host and guest, the host's side picked (the guest gets the other), the map, Start.
     const hostF = (L.host && L.host.faction) || 'allies', guestF = hostF === 'allies' ? 'soviets' : 'allies';
-    const row = (who, name, f) => `<tr><th>${who}</th><td>${esc(name || '…')}</td><td class="on-side" data-faction="${f}">${SIDE[f]}</td></tr>`;
-    const me = L.me === 'host';
-    body.innerHTML = `<p class="lb-intro">Connected. ${me ? 'Pick sides, then start the battle.' : 'The host picks sides and starts the battle.'}</p>
-      <table class="on-lobby"><tbody>
-        ${row(me ? 'You' : 'Host', L.host && L.host.name, hostF)}
-        ${row(me ? 'Friend' : 'You', L.guest && L.guest.name, guestF)}
-      </tbody></table>
-      ${me ? mapCardsHtml(validMap(L.host && L.host.map), '', null, false, true) : `<p class="lb-intro">Map: <b>${esc(MAPS[validMap(L.host && L.host.map)].name)}</b></p>`}
-      <div class="on-btns">${me ? '<button type="button" class="pf-btn" data-on="swap">Swap sides</button><button type="button" class="pf-btn on-go" data-on="start">Start battle</button>' : '<p class="pf-small">Waiting for the host…</p>'}
-        <button type="button" class="pf-btn" data-on="cancel">Leave</button></div>`;
+    const me = L.me === 'host', map = validMap(L.host && L.host.map);
+    const sideSel = (f) => `<select data-on-sel="swap" aria-label="Side">${Object.keys(SIDE).map((k) => `<option value="${k}"${k === f ? ' selected' : ''}>${SIDE[k]}</option>`).join('')}</select>`;
+    const rows = [
+      rlRow({ name: esc((L.host && L.host.name) || '…') + (me ? ' (you)' : ''), you: me, bar: me ? mineBar() : '', faction: hostF, side: me ? sideSel(hostF) : null, colour: FACTIONS[hostF].pal.main, team: 'Side 1' }),
+      rlRow({ name: esc((L.guest && L.guest.name) || '…') + (me ? '' : ' (you)'), you: !me, bar: me ? '' : mineBar(), faction: guestF, colour: FACTIONS[guestF].pal.main, team: 'Side 2' }),
+    ].join('');
+    rlScreen({ title: me ? 'Host Screen' : 'Battle', intro: me ? 'Connected. Pick your side and the map, then start the battle.' : 'Connected. The host picks sides and starts the battle.',
+      rows, after: me ? `<h3 class="rl-sub">Map</h3>${mapCardsHtml(map, '', null, false, true)}` : '', map, label: '1 v 1',
+      btns: (me ? '<button type="button" class="rl-btn rl-go" data-on="start">Start Game</button>' : '<p class="rl-wait">Waiting for the host…</p>') +
+        '<button type="button" class="rl-btn rl-back" data-on="cancel">Leave</button>' });
   }
+  // The online lobby in Red Alert 2's layout, like the skirmish lobby (maps.js MapSelect; CSS "Skirmish lobby"):
+  // a row per place (Players, Side, Color, Team) on the left, the map's picture, the battle and the buttons on the right.
+  let rlOn = false;
+  function showRl(on) {
+    rlOn = on;
+    root.classList.toggle('rl', on);
+    rlEl.hidden = !on;
+    root.querySelector('.fm-book').hidden = on;
+  }
+  function rlScreen(o) {
+    const m = MAPS[validMap(o.map)];
+    rlEl.innerHTML = `<div class="rl-main">
+        <h2 class="rl-title">${esc(o.title)}</h2>
+        ${o.intro ? `<p class="rl-intro">${o.intro}</p>` : ''}
+        <div class="rl-head"><span>Players</span><span>Side</span><span>Color</span><span>Team</span></div>
+        <div class="rl-rows">${o.rows}</div>${o.before || ''}${o.after || ''}
+      </div>
+      <div class="rl-side">
+        <div class="rl-panel rl-mapbox"><div class="rl-cap">${esc(o.title)}</div><div class="rl-shot">${m.img ? `<img src="${esc(m.img)}" alt="" width="224" height="224">` : '<span class="rl-noimg">?</span>'}</div></div>
+        <div class="rl-panel rl-battle"><b>Battle</b><span>${esc(m.name)}${o.label ? ' (' + esc(o.label) + ')' : ''}</span></div>
+        <div class="rl-btns">${o.btns || ''}</div>
+      </div>`;
+  }
+  // o: { name (html), extra (html), you, bar (html), faction, side (html: a picker, or null for the name), colour, team (html or text), off }
+  function rlRow(o) {
+    const side = o.faction ? `<span class="rl-crest" data-faction="${o.faction}"></span>${o.side || `<span class="rl-fixed">${SIDE[o.faction] || ''}</span>`}` : '';
+    const team = /^</.test(o.team || '') ? o.team : `<span class="rl-fixed">${esc(o.team || '')}</span>`;
+    return `<div class="rl-row${o.you ? ' rl-me' : ''}${o.off ? ' rl-off' : ''}">
+      <div class="rl-c rl-name"><div class="rl-you"><b>${o.name}</b>${o.extra || ''}${o.bar || ''}</div></div>
+      <div class="rl-c">${side}</div>
+      <div class="rl-c">${o.colour ? `<span class="rl-col" style="background:${o.colour}"></span>` : ''}</div>
+      <div class="rl-c">${team}</div>
+    </div>`;
+  }
+  // The bars: this phone's downloads (Preload), and a progress figure (0-100) under another name.
+  const progBar = (p, word, mine) => `<div class="on-prog rl-prog${p >= 100 ? ' on-prog-done' : ''}"${mine ? ' data-prog-mine' : ''}><i style="width:${p}%"></i><small>${p >= 100 ? 'Ready' : word + ' ' + p + '%'}</small></div>`;
+  const mineBar = () => Preload.progress === null ? '' : progBar(Preload.progress, 'Downloading', true);
+  // Each slot's colours as newWorld gives them (a teammate of an earlier teammate's faction takes the next).
+  const slotColours = (slots) => slots.map((x, i) => {
+    const n = slots.slice(0, i).filter((o) => o.ally === x.ally && o.faction === x.faction).length, F = FACTIONS[x.faction];
+    return F ? (n === 0 ? F.pal : n === 1 ? F.alt : F.alt2).main : null;
+  });
   function roomsHtml() {
     if (rooms === null) return '<p class="pf-small">Looking for games…</p>';
     if (rooms === 'off') return '<p class="pf-small">The game server cannot be reached right now. You can still play a friend phone to phone: one of you hosts and gets a 4-letter code, the other joins with it below.</p>';
@@ -985,59 +1039,61 @@ const Online = (() => {
   function serverLobby(L) {
     const lead = L.me === 'host', mode = L.mode || '1v1', R = L.resumeOf;
     const need = L.slots.filter((x) => !x.ai).length, have = L.slots.filter((x) => !x.ai && x.name).length;
-    const pick = (list, cur, act, can) => `<div class="on-modes">${list.map(([k, l]) => `<button type="button" class="pf-btn${k === cur ? ' on-go' : ''}"${can ? ` data-on="${act}" data-v="${k}"` : ' disabled'} aria-pressed="${k === cur}">${l}</button>`).join('')}</div>`;
+    const pick = (label, list, cur, act, can) => `<div class="rl-fill"><span>${label}</span>${list.map(([k, l]) => `<button type="button" class="rl-btn rl-small${k === cur ? ' rl-on' : ''}"${can ? ` data-on="${act}" data-v="${k}"` : ' disabled'} aria-pressed="${k === cur}">${l}</button>`).join('')}</div>`;
     const B = battleOf(mode);
-    const slot = (x, i) => {
+    const mineAlly = L.slots[L.mine] && L.slots[L.mine].ally;
+    const canMove = B.size > 1 && !B.coop && L.slots.some((x, i) => x.ally !== mineAlly && !x.ai && !x.name);
+    const cols = slotColours(L.slots);
+    const teamName = (a) => (mode === '1v1' ? 'Side ' : 'Team ') + (a + 1);
+    const rows = L.slots.map((x, i) => {
       const you = i === L.mine, canFlip = !R && (you || (lead && x.ai));
-      const had = x.had ? ` <small>(${esc(x.had)}'s)</small>` : '';
-      const who = (x.ai ? (x.mate ? 'Computer teammate' : 'Computer') : x.name ? esc(x.name) + (you ? ' (you)' : '') : '<i>open</i>') + (x.had && x.had !== x.name ? had : '');
+      const had = x.had && x.had !== x.name ? ` <small>(${esc(x.had)}'s)</small>` : '';
+      const who = (x.ai ? (x.mate ? 'Computer teammate' : 'Computer') : x.name ? esc(x.name) + (you ? ' (you)' : '') : '<i>Open</i>') + had;
       // Co-op: the leader can give an open place on the players' team to a computer teammate, and take it back
       // (a saved battle: any place whose player is not here).
       const mate = lead && B.coop && (i > 0 || R) && x.ally === 0 && !x.name && (x.mate || !x.ai)
-        ? ` <button type="button" class="pf-btn" data-on="mate" data-slot="${i}">${x.mate ? 'Open for a friend' : 'Add computer'}</button>` : '';
+        ? ` <button type="button" class="rl-btn rl-small" data-on="mate" data-slot="${i}">${x.mate ? 'Open for a friend' : 'Add computer'}</button>` : '';
       const pg = x.ai || !x.name ? null : you && Preload.progress !== null ? Preload.progress : x.prog;
-      const bar = pg === null || pg === undefined ? '' : `<div class="on-prog${pg >= 100 ? ' on-prog-done' : ''}"${you ? ' data-prog-mine' : ''}><i style="width:${pg}%"></i><small>${pg >= 100 ? 'Ready' : 'Downloading ' + pg + '%'}</small></div>`;
-      return `<tr${you ? ' class="on-you"' : ''}><td>${who}${mate}${bar}</td><td class="on-side" data-faction="${x.faction}">${canFlip ? `<button type="button" class="pf-btn" data-on="faction" data-slot="${i}" data-v="${x.faction === 'allies' ? 'soviets' : 'allies'}">${SIDE[x.faction]}</button>` : SIDE[x.faction]}</td></tr>`;
-    };
-    const team = (a) => `<table class="on-lobby"><caption>${mode === '1v1' ? (a === 0 ? 'Side 1' : 'Side 2') : 'Team ' + (a + 1)}</caption><tbody>${L.slots.map((x, i) => (x.ally === a ? slot(x, i) : '')).join('')}</tbody></table>`;
-    const mineAlly = L.slots[L.mine] && L.slots[L.mine].ally;
+      const bar = pg === null || pg === undefined ? '' : progBar(pg, 'Downloading', you);
+      const side = canFlip ? `<select data-on-sel="faction" data-slot="${i}" aria-label="Side">${Object.keys(SIDE).map((k) => `<option value="${k}"${k === x.faction ? ' selected' : ''}>${SIDE[k]}</option>`).join('')}</select>` : null;
+      const team = you && canMove ? `<select data-on-sel="team" aria-label="Team">${[0, 1].map((a) => `<option value="${a}"${a === x.ally ? ' selected' : ''}>${teamName(a)}</option>`).join('')}</select>` : teamName(x.ally);
+      return rlRow({ name: who, extra: mate, you, bar, faction: x.faction, side, colour: cols[i], team, off: !x.ai && !x.name });
+    }).join('');
     const map = validMap(L.host && L.host.map);
-    const canMove = B.size > 1 && !B.coop && L.slots.some((x, i) => x.ally !== mineAlly && !x.ai && !x.name);
-    body.innerHTML = `<p class="lb-intro">${have < need ? `Your game is listed under Open games for anyone to join (${have} of ${need} players here).` : L.slots.some((x, i) => !x.ai && x.name && ((i === L.mine && Preload.progress !== null ? Preload.progress : x.prog) || 0) < 100) ? 'Everyone is here. Wait until every bar says Ready: whoever is still downloading would have to finish during the battle.' : lead ? 'Everyone is here and ready. Start the battle.' : 'Everyone is here and ready. The leader starts the battle.'}</p>
-      ${L.saveErr ? `<p class="on-error" role="alert">${esc(L.saveErr)}</p>` : ''}
-      ${R ? `<p class="lb-intro"><b>Continuing a saved battle</b> (${Math.floor((R.t || 0) / 60)} min in). Everyone takes their own place again; ${lead ? 'give the place of anyone who is not here to the computer, then start.' : 'the leader starts it.'}</p>
-        ${lead ? '<div class="on-btns"><button type="button" class="pf-btn" data-on="unload">New battle instead</button></div>' : ''}` : ''}
-      ${pick(modes(), mode, 'mode', lead && !R)}
-      ${B.coop ? pick(DIFFS, L.diff || 'normal', 'diff', lead && !R) : ''}
-      ${lead && !R && Object.values(BATTLES).some((x) => x.coop) ? savesHtml(L) : ''}
-      <div class="on-teams">${team(0)}${team(1)}</div>
-      ${canMove ? '<div class="on-btns"><button type="button" class="pf-btn" data-on="team">Switch team</button></div>' : ''}
-      ${lead && !R ? mapCardsHtml(map, '', mode, false, true) : `<p class="lb-intro">Map: <b>${esc(MAPS[map].name)}</b></p>`}
-      <div class="on-btns">${lead ? `<button type="button" class="pf-btn on-go" data-on="start"${L.ready ? '' : ' disabled'}>${R ? 'Continue battle' : 'Start battle'}</button>` : '<p class="pf-small">Waiting for the leader…</p>'}
-        <button type="button" class="pf-btn" data-on="cancel">Leave</button></div>`;
+    const intro = have < need ? `Your game is listed under Open games for anyone to join (${have} of ${need} players here).` : L.slots.some((x, i) => !x.ai && x.name && ((i === L.mine && Preload.progress !== null ? Preload.progress : x.prog) || 0) < 100) ? 'Everyone is here. Wait until every bar says Ready: whoever is still downloading would have to finish during the battle.' : lead ? 'Everyone is here and ready. Start the battle.' : 'Everyone is here and ready. The leader starts the battle.';
+    const before = (L.saveErr ? `<p class="rl-msg" role="alert">${esc(L.saveErr)}</p>` : '') +
+      (R ? `<p class="rl-intro"><b>Continuing a saved battle</b> (${Math.floor((R.t || 0) / 60)} min in). Everyone takes their own place again; ${lead ? 'give the place of anyone who is not here to the computer, then start.' : 'the leader starts it.'}</p>
+        ${lead ? '<div class="rl-fill"><button type="button" class="rl-btn rl-small" data-on="unload">New battle instead</button></div>' : ''}` : '') +
+      pick('Battle:', modes(), mode, 'mode', lead && !R) + (B.coop ? pick('Difficulty:', DIFFS, L.diff || 'normal', 'diff', lead && !R) : '') +
+      (lead && !R && Object.values(BATTLES).some((x) => x.coop) ? savesHtml(L) : '');
+    rlScreen({ title: lead ? 'Host Screen' : 'Battle', intro, before, rows, map, label: B.online,
+      after: lead && !R ? `<h3 class="rl-sub">Map</h3>${mapCardsHtml(map, '', mode, false, true)}` : '',
+      btns: (lead ? `<button type="button" class="rl-btn rl-go" data-on="start"${L.ready ? '' : ' disabled'}>${R ? 'Continue Battle' : 'Start Game'}</button>` : '<p class="rl-wait">Waiting for the leader…</p>') +
+        '<button type="button" class="rl-btn rl-back" data-on="cancel">Leave</button>' });
   }
   // A battle loading (Net.boot): a row per place with its loading bar, until everyone is ready (the server or host sends 'run').
   function bootView(L, B) {
-    const bar = (p, you) => `<div class="on-prog${p >= 100 ? ' on-prog-done' : ''}"${you ? ' data-boot-mine' : ''}><i style="width:${p}%"></i><small>${p >= 100 ? 'Ready' : 'Loading ' + p + '%'}</small></div>`;
     let rows;
     if (L && L.slots) {
+      const cols = slotColours(L.slots), mode = L.mode || '1v1';
       rows = L.slots.map((x, i) => {
         const you = i === Net.side, p = you ? B.mine : B.prog && B.prog[i] !== null && B.prog[i] !== undefined ? B.prog[i] : null;
         const who = x.ai ? (x.mate ? 'Computer teammate' : 'Computer') : esc(x.name || 'Commander') + (you ? ' (you)' : '');
-        return `<tr${you ? ' class="on-you"' : ''}><td>${who}${x.ai || p === null ? '' : bar(p, you)}</td><td class="on-side" data-faction="${x.faction}">${SIDE[x.faction] || ''}</td></tr>`;
+        return rlRow({ name: who, you, bar: x.ai || p === null ? '' : progBar(p, 'Loading', false), faction: x.faction, colour: cols[i], team: (mode === '1v1' ? 'Side ' : 'Team ') + (x.ally + 1) });
       }).join('');
     } else {
-      const me = L && L.me === 'host', other = L && (me ? L.guest : L.host);
-      rows = `<tr class="on-you"><td>You${bar(B.mine, true)}</td></tr><tr><td>${esc((other && other.name) || 'Friend')}${bar(B.peerDone ? 100 : B.peer, false)}</td></tr>`;
+      const me = L && L.me === 'host', other = L && (me ? L.guest : L.host), hostF = (L && L.host && L.host.faction) || 'allies', guestF = hostF === 'allies' ? 'soviets' : 'allies';
+      const mine = rlRow({ name: 'You', you: true, bar: progBar(B.mine, 'Loading', false), faction: me ? hostF : guestF, colour: FACTIONS[me ? hostF : guestF].pal.main, team: me ? 'Side 1' : 'Side 2' });
+      const theirs = rlRow({ name: esc((other && other.name) || 'Friend'), bar: progBar(B.peerDone ? 100 : B.peer, 'Loading', false), faction: me ? guestF : hostF, colour: FACTIONS[me ? guestF : hostF].pal.main, team: me ? 'Side 2' : 'Side 1' });
+      rows = me ? mine + theirs : theirs + mine;
     }
-    const map = MAPS[validMap(L && L.host && L.host.map)];
-    body.innerHTML = `<p class="lb-intro"><b>Loading the battle${map ? ' on ' + esc(map.name) : ''}.</b> It begins when every bar says Ready.</p>
-      <table class="on-lobby"><tbody>${rows}</tbody></table>`;
+    rlScreen({ title: 'Loading', intro: '<b>Loading the battle.</b> It begins when every bar says Ready.', rows, map: L && L.host && L.host.map,
+      label: L && L.mode ? battleOf(L.mode).online : '', btns: '<p class="rl-wait">Loading…</p>' });
   }
   // Saved co-op battles this room's players were in: a button, then the list to pick from.
   const ago = (t) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60000)); return m < 60 ? m + ' min ago' : m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
   function savesHtml(L) {
-    if (!Array.isArray(L.saves)) return `<div class="on-btns"><button type="button" class="pf-btn" data-on="saves"${L.saves === 'wait' ? ' disabled' : ''}>${L.saves === 'wait' ? 'Looking…' : 'Saved co-op battles'}</button></div>`;
+    if (!Array.isArray(L.saves)) return `<div class="on-btns"><button type="button" class="rl-btn rl-small" data-on="saves"${L.saves === 'wait' ? ' disabled' : ''}>${L.saves === 'wait' ? 'Looking…' : 'Saved co-op battles'}</button></div>`;
     if (!L.saves.length) return `<p class="pf-small">${L.savesFailed ? 'Could not reach the saved battles. Try again later.' : 'No saved co-op battles with the players in this room.'}</p>`;
     const row = (x) => {
       const names = (x.players || []).filter((p) => !p.ai).map((p) => esc(p.name || 'Commander')).join(', ');

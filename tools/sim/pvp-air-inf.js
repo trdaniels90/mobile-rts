@@ -27,7 +27,7 @@ const { chromium, devices } = require('playwright');
   await A.waitForSelector('[data-on=start]', { timeout: 30000 });
   await B.waitForFunction(() => Net.lobby && Net.lobby.host && Net.lobby.host.name, null, { timeout: 10000 });
   const connectMs = Date.now() - t0;
-  await A.tap('[data-on=swap]'); await A.waitForTimeout(300);
+  await A.selectOption('[data-on-sel=swap]', await A.evaluate(() => Net.lobby.host.faction === 'allies' ? 'soviets' : 'allies')); await A.waitForTimeout(300);
 
   await A.tap('[data-on=start]');
   await B.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0, null, { timeout: 10000 });

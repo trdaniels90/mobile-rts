@@ -875,3 +875,12 @@ body.spectate #sidebar .sb-buttons, body.spectate #sidebar .sb-strips, body.spec
 /* The online page while a battle loads behind it (net.js bootView): opaque, no close */
 #online.on-boot { background: #070404; }
 #online.on-boot .fm-close { visibility: hidden; }
+/* The online lobby in the same layout (net.js rlScreen) */
+#online.rl { display: block; padding: 0; background: #070404; }
+#online .rl-sub, #online .rl-title { font-family: var(--font-stencil); font-weight: 400; color: #ffe27a; }
+.rl-intro { margin: 0 0 8px; font-size: 14px; color: #ffd24a; line-height: 1.35; }
+.rl-wait { margin: 4px 0; text-align: center; color: #ffe9b0; font-size: 14px; }
+.rl-btn.rl-on { color: #fff3cf; background: linear-gradient(180deg, #a2731a, #5f3e09); border-color: #ffcf5a #3a2504 #3a2504 #ffcf5a; }
+.rl-btn.rl-on:disabled { opacity: 0.9; }
+.rl-you .rl-btn { margin-top: 4px; }
+#online .on-saves { color: #ffd24a; }

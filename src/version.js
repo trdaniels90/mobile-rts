@@ -4,6 +4,14 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.11.30.1', date: '30 November 2026', title: 'A skirmish lobby, loading in the lobby', groups: [
+    ['New', [
+      'Skirmish opens a lobby: a row for you and five more places, each Closed or an Easy, Normal or Hard computer, with its side (Allies, Soviets or Random), colour and team. Pick the map below the rows or with Choose Map; Quick setup fills a 1 v 1, 2 v 2 or 3 v 3.',
+      'Every computer plays at its own difficulty, so you can face a Hard computer alongside an Easy one.',
+      'All the loading happens in the lobby: the map downloads as soon as the lobby opens, and after Start the bar under your name fills while the battle is made ready. The battle opens when it is ready, with no loading screen.',
+      'Online: the lobby has the same new look. After Start it stays up with a loading bar for every player, and the battle begins once everyone has loaded (a minute at most), so nobody starts behind.',
+    ]],
+  ] },
   { v: '2026.11.30', date: '30 November 2026', title: 'Ore Trucks stay on their island', groups: [
     ['Fixed', [
       'Ore Trucks only go to a refinery they can drive to. On Twin Isles a truck could head for a refinery on the other island and sit on the shore facing it; now it uses one on its own island, and if there is none it waits and you are told "Ore Truck cannot reach a refinery". When a bridge is down, trucks on the far bank wait until it is rebuilt. (Thanks to JGFortanelli.)',
