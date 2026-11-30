@@ -532,8 +532,9 @@ function cliffLookFor() {
   let h = null;
   const v4 = typeof tpackCliffFor === 'function' && tpackCliffFor(G.mapId);   // (the map's cliff face: V4 on Copper Bluffs, src/tpack.js)
   const v5 = typeof tpackV5For === 'function' && tpackV5For(G.mapId);   // (V5 cliff geometry: Copper Bluffs, src/tpack.js)
-  if (v5) tpackV5Tex();
-  cliffLook = { g: G, cells, get height() { return h || (h = cliffHeight(cells, v5)); }, pics: new Map(), snow: mapTheme(G.mapId) === 'snow', v4, v5 };
+  const v5p2 = v5 && tpackV5P2(G.mapId);   // (V5 Phase 2: its own artwork)
+  if (v5) tpackV5Tex(v5p2);
+  cliffLook = { g: G, cells, get height() { return h || (h = cliffHeight(cells, v5 ? { p2: v5p2 } : null)); }, pics: new Map(), snow: mapTheme(G.mapId) === 'snow', v4, v5, v5p2 };
   return cliffLook;
 }
 // The height of the rock at world (x, y) (worked out only when a crag is made in play, or baked).
@@ -587,7 +588,7 @@ function cliffHeight(cells, v5) {
       let e = 1; for (const m of mesas) e = Math.min(e, Math.max(0, (mesaDist(m, x / CELL, y / CELL) - (m.top || 0)) / (m.r + 0.15 - (m.top || 0))));
       if (e <= 0.02) return 0;   // (on the plateau's top itself: no rock (the crags' cells include top cells beside the rim: they were a flat band))
       const foot = (hgtAt(x, y, true) - G.hgt[cc]) * HILL_DRAW, tAbs = T - foot;   // (relative to the cell's middle; the rock's height over the ground here)
-      if (v5) return v5Height(x, y, e, T, foot);
+      if (v5) return v5Height(x, y, e, T, foot, v5.p2);
       return Math.max(foot + 1, T - tAbs * Math.min(1, Math.pow(e, 2.4) * 1.05));   // (tall across the rim, falling at its outer edge: no holes)
     }
     if (bare.size) { const c = Math.floor(y / CELL) * MAP + Math.floor(x / CELL); if (bare.has(c)) q = Math.max(q, 0.12 * (1 - Math.hypot(x / CELL - (c % MAP + 0.5), y / CELL - ((c / MAP | 0) + 0.5)) / 0.75)); }
@@ -771,7 +772,36 @@ function v5Mass(x, y) {
 }
 // The rock's height at world (x, y), relative to the crag's cell middle (cliffHeight's units): e 0 at the rim's inner edge
 // to 1 at its outer edge, T the plateau's top, foot the ground here.
-function v5Height(x, y, e, T, foot) {
+// Phase 2: where on the face (x, y, z) lies, for the band and relief. The face's outward direction from the plateau's own
+// smooth field (mesaDist), and two lookups along the face (u = x - y and x + y) weighted by how the face turns, so a face
+// in either diagonal direction is mapped along its length (one coordinate alone stretched faces turned the other way).
+function v5Face(x, y, TZ, z) {
+  let gx = 0.7071, gy = 0.7071;
+  const ms = MAPS[validMap(G.mapId)].mesas || [];
+  if (ms.length) {
+    const d = (a, b) => { let v = 1e9; for (const m of ms) v = Math.min(v, mesaDist(m, a / CELL, b / CELL)); return v; };
+    const ex = d(x + 6, y) - d(x - 6, y), ey = d(x, y + 6) - d(x, y - 6), l = Math.hypot(ex, ey);
+    if (l > 1e-4) { gx = ex / l; gy = ey / l; }
+  }
+  const a = (gx + gy) * 0.7071, b = (gx - gy) * 0.7071, wa = a * a, wb = b * b;
+  return { ox: gx, oy: gy, u1: (x - y) / (TZ * 4.9), u2: (x + y) / (TZ * 4.9), wa: wa / (wa + wb), v: Math.max(0, Math.min(1, 1 - z / TZ)) };
+}
+function v5Sample(T, f, ch) {   // a band (w x h, ch bytes a texel) at the face f, bilinear, its two lookups blended
+  const at = (u) => {
+    const U = ((u % 1) + 1) % 1 * (T.w - 1), V = f.v * (T.h - 1), i = Math.floor(U), j = Math.floor(V), a = U - i, b = V - j, i1 = (i + 1) % T.w, j1 = Math.min(T.h - 1, j + 1), C = T.ch || ch;
+    const out = [];
+    for (let k = 0; k < ch; k++) out.push((T.d[(j * T.w + i) * C + k] * (1 - a) + T.d[(j * T.w + i1) * C + k] * a) * (1 - b) + (T.d[(j1 * T.w + i) * C + k] * (1 - a) + T.d[(j1 * T.w + i1) * C + k] * a) * b);
+    return out;
+  };
+  const p = at(f.u1), q = f.wa > 0.98 ? p : at(f.u2);
+  return p.map((v, k) => v * f.wa + q[k] * (1 - f.wa));
+}
+function v5RimAt(x, y) {   // the rim strip laid on the rock's tops, world-fixed: 96 world px a strip's height, 4.9 x that along
+  const R = CLIFF_RIM, u = ((((x - y) / 470) % 1) + 1) % 1 * (R.w - 1), v = ((((x + y) / 96) % 1) + 1) % 1 * (R.h - 1);
+  const i = Math.floor(u), j = Math.floor(v), q = (j * R.w + i) * 3;
+  return [R.d[q], R.d[q + 1], R.d[q + 2]];
+}
+function v5Height(x, y, e, T, foot, p2) {
   const M = v5Mass(x, y), hm = (k) => hash3(M.id, k, 303), S = (a, b, t) => { const q = Math.max(0, Math.min(1, (t - a) / (b - a))); return q * q * (3 - 2 * q); };
   const tAbs = T - foot;
   // its top: at the rim's inner edge the plateau's, then down to its own level (to 30% under: the rim broken), tilted a little
@@ -785,7 +815,7 @@ function v5Height(x, y, e, T, foot) {
   const ee = e / Math.max(0.45, 0.78 + hm(2) * 0.3 + ob), fall = Math.min(1, Math.pow(ee, 2.6 + hm(5) * 2));
   let H = foot + (top - foot) * (1 - fall);
   // a gully between two masses: cut back into the face below the rim's inner part (so it never opens a way up)
-  if (M.gully && M.edge < M.gw) H -= (H - foot - V5_FILL - 2) * (1 - M.edge / M.gw) * 0.8 * S(0.2, 0.45, e);
+  if (M.gully && M.edge < M.gw && !p2) H -= (H - foot - V5_FILL - 2) * (1 - M.edge / M.gw) * 0.8 * S(0.2, 0.45, e);   // (Phase 2: the relief map carves the gullies)
   // talus: rubble heaped at the foot, rough
   const tn = hash3(Math.floor(x / 6), Math.floor(y / 6), 306), tal = foot + (tn > 0.3 ? 2 + 6 * tn : 0) * S(0.6, 0.95, e) * (1 - S(1.0, 1.2, e));   // (heaps, broken: not a band)
   return Math.max(H, tal, foot + V5_FILL);
@@ -838,10 +868,10 @@ function cliffRock3D(ctx, L, c, K, o) {
       let dx = Math.round((n1 * 1.6 + n2 * 0.6) * W * fw), dy = Math.round((n3 * 1.6 - n2 * 0.6) * W * fw);
       if (L.v5) {   // (V5: the masses carry the formations; here only a fine roughness, and the relief map when it comes)
         dx = Math.round((n1 * 0.9 + n2 * 0.35) * W * fw); dy = Math.round((n3 * 0.9 - n2 * 0.35) * W * fw);
-        if (CLIFF_RELIEF) {
-          const RL = CLIFF_RELIEF, TZr = Math.max(4, o.top * CLIFF_UP), ur = ((((wx - wy) / (TZr * 4.9)) % 1) + 1) % 1 * (RL.w - 1), vr = Math.max(0, Math.min(1, 1 - z / TZr)) * (RL.h - 1);
-          const rv = RL.d[(Math.round(vr) * RL.w + Math.round(ur)) * 3] / 255, d = (rv - 0.5) * -2.4 * W * fw;   // (white stands forward: looks up the height further in)
-          dx += Math.round(d * 0.7071); dy += Math.round(d * 0.7071);
+        if (CLIFF_RELIEF) {   // (Phase 2: the relief map, white forward: the face looks up the height further in (forward) or out (a gully), along its own outward direction)
+          const RL = CLIFF_RELIEF, TZr = Math.max(4, o.top * CLIFF_UP), fv = v5Face(wx, wy, TZr, z);
+          const rv = v5Sample(RL, fv, 1)[0] / 255, d = (rv - 0.42) * 7.5 * K * fw;
+          dx += Math.round(-fv.ox * d); dy += Math.round(-fv.oy * d);
         }
       } else if (TERRAIN_TUNE.cliffFacets) {
         // (structural pass: broad angular blocks. Along the face (u = wx - wy) the rock is cut into blocks 6-15 px wide, and up
@@ -868,6 +898,7 @@ function cliffRock3D(ctx, L, c, K, o) {
         if (lipD < 1.2 && st > 0.8) t = [t[0] * 1.15, t[1] * 1.12, t[2] * 1.05];
       } else if (L.v5 && !L.snow && lipD < 1 / K + 0.01 && flat && z < o.top * CLIFF_UP - 3) {   // (V5: a lowered mass's top: bare stone, a little grass)
         const n = hash3(X, Y, 308); t = rockNoise(wx, wy, 0, 4) > 0.48 ? [128 + n * 22, 136 + n * 20, 48 + n * 10] : [196 + n * 26, 160 + n * 22, 112 + n * 18];   // (patches of grass and of pale stone)
+        if (CLIFF_RIM) { const r5 = v5RimAt(wx, wy); t = [r5[0] * 1.08, r5[1] * 1.08, r5[2] * 1.08]; }   // (Phase 2: the rim strip: broken stone and grass, its own light kept: the top faces up, renderVox lights it little)
       } else if (lipD < 1 / K + 0.01 && flat) {   // the top: the field's grass (a mesa: the ground's own colour), or snow
         if (o.gcol && o.tAbs) { const q = ((Y - cellY0) * CELL * K + X - cellX0) * 4; t = [o.gcol[q], o.gcol[q + 1], o.gcol[q + 2]];
           if (TERRAIN_TUNE.cliffRim) {   // (structural pass: the top as the plateau's grass looks in play (the painted ground is darker than its textured one), with bare stone breaking through near the edge)
@@ -879,6 +910,7 @@ function cliffRock3D(ctx, L, c, K, o) {
       } else if (lipD < 0.6 + hash3(X >> 1, Y >> 1, 63) * 0.9 && o.top * CLIFF_UP - z < 1.8) {   // grass (or snow) hanging over the rim
         const n = hash3(X, Y, Z); t = L.snow ? [216 + n * 20, 222 + n * 20, 232 + n * 16] : [72 + n * 20, 90 + n * 22, 34 + n * 12];
         if (!L.snow && TERRAIN_TUNE.cliffRim) t = hash3(X >> 1, Y >> 1, 99) > 0.4 ? [178 + n * 30, 158 + n * 26, 118 + n * 20] : [100 + n * 22, 114 + n * 22, 40 + n * 10];   // (structural pass: bare, sunlit stone at the lip, a little grass)
+        if (L.v5p2 && CLIFF_RIM) { const r5 = v5RimAt(wx, wy); t = [r5[0] * 1.05, r5[1] * 1.05, r5[2] * 1.05]; }   // (Phase 2: the rim strip at the lip)
       } else {
         // sandstone: strata by height, streaks down the face, a stain here and there, darker toward the foot
         let v = 3.7 + (rockNoise(wx, wy, z, 1.4) - 0.5) * 1.6 + Math.sin(z * 1.7 + rockNoise(wx, wy, 0, 6) * 5) * 0.5 + (hash3(X >> 1, Y >> 1, 67) - 0.5) * 0.6;
@@ -895,9 +927,10 @@ function cliffRock3D(ctx, L, c, K, o) {
           const sm = (k) => (px(ui, vi, k) * (1 - ua) + px(u1, vi, k) * ua) * (1 - va) + (px(ui, v1, k) * (1 - ua) + px(u1, v1, k) * ua) * va;
           const TT = TERRAIN_TUNE, lift = 1.12 * TT.cliffLift * (TT.cliffFoot ? 1 + 0.18 * Math.max(0, 1 - z / (TZ * 0.45)) : 1);   // (the tune: brighter, the foot most)
           t = [sm(0) * lift, sm(1) * lift, sm(2) * lift];
+          if (L.v5p2) { const c5 = v5Sample(T, v5Face(wx, wy, TZ, z), 3), l5 = 1.12 * TT.cliffLift * 0.82, cm = (c5[0] + c5[1] + c5[2]) / 3, cs = (k) => cm + (c5[k] - cm) * 1.25 + (cm - 128) * 0.22; t = [cs(0) * l5 * 1.07, cs(1) * l5 * 1.02, cs(2) * l5 * 0.8]; }   // (warmed and its own tones spread, toward the target's sandstone: a grade, no light)   // (Phase 2: the unlit band, by the face's own direction; its light is the geometry's)
           if (L.v5) {   // (V5: each mass its own shade of sandstone, pale gold to deep orange; the light is the geometry's)
-            const Mc = v5Mass(wx, wy), mt = hash3(Mc.id, 9, 310), k5 = CLIFF_TEX.unlit ? 1 : 1.06;
-            t = [t[0] * (0.92 + mt * 0.16) * k5, t[1] * (0.9 + mt * 0.18) * k5, t[2] * (0.86 + (1 - mt) * 0.2) * k5];
+            const Mc = v5Mass(wx, wy), mt = hash3(Mc.id, 9, 310), k5 = CLIFF_TEX.unlit ? 1 : 1.06, q5 = L.v5p2 ? 0.35 : 1;   // (Phase 2: the band's own formation colours lead)
+            t = [t[0] * (1 + (mt * 0.16 - 0.08) * q5) * k5, t[1] * (1 + (mt * 0.18 - 0.1) * q5) * k5, t[2] * (1 + ((1 - mt) * 0.2 - 0.14) * q5) * k5];
           } else if (TT.cliffFacets) {   // (structural pass: each block a plane of its own light, the streaks softened toward its mean tone)
             const bI = Math.floor((wx - wy + (rockNoise(wx, wy, z * 0.2, 9) - 0.5) * 6) / 15), tI = Math.floor(z / (TZ * 0.42));
             // (V4's face has its light and shade painted in: its blocks lit more gently and its colours kept, so nothing is darkened twice)

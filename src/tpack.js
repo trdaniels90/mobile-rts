@@ -82,11 +82,24 @@ function tpackCliffFor(id) {
 // comes: look.js cliffRock3D sets the face in or out by it.
 const V5_OFF = typeof location !== 'undefined' && /[?&]v5=0\b/.test(location.search);
 const tpackV5For = (id) => !!MAPS[validMap(id)].cliffV5 && !V5_OFF;
-let CLIFF_TEX_FLAT = null, CLIFF_RELIEF = null;
-function tpackV5Tex() {   // after tpackCliffFor: the band in CLIFF_TEX made ready for V5
-  const dec = (b64) => { const s = atob(b64), d = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) d[i] = s.charCodeAt(i); return d; };
-  if (typeof TPACK_CLIFF_V5 !== 'undefined') Object.assign(CLIFF_TEX, { w: TPACK_CLIFF_V5.w, h: TPACK_CLIFF_V5.h, d: dec(TPACK_CLIFF_V5.b64), unlit: true });
-  else {
+// Phase 2 (2026-11-30: the V5 artwork, tpack/cliff_v5.js; ?v5p2=0 for Phase 1, V4 de-lit): the unlit colour band, the
+// relief, the rim strip (CLIFF_RIM) and the scree tile (tpackScree, for art.js groundPixels).
+const V5P2_OFF = typeof location !== 'undefined' && /[?&]v5p2=0\b/.test(location.search);
+const tpackV5P2 = (id) => tpackV5For(id) && typeof TPACK_CLIFF_V5 !== 'undefined' && !V5P2_OFF;
+const tpackDec = (b64) => { const s = atob(b64), d = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) d[i] = s.charCodeAt(i); return d; };
+let CLIFF_TEX_FLAT = null, CLIFF_RELIEF = null, CLIFF_RIM = null, CLIFF_V5D = null, SCREE_V5 = null;
+const tpackScree = () => (SCREE_V5 || (SCREE_V5 = { w: TPACK_SCREE_V5.w, h: TPACK_SCREE_V5.h, d: tpackDec(TPACK_SCREE_V5.b64) }));
+function tpackV5Tex(p2) {   // after tpackCliffFor: the band in CLIFF_TEX made ready for V5
+  const dec = tpackDec;
+  CLIFF_RELIEF = CLIFF_RIM = null;
+  if (p2) {
+    if (!CLIFF_V5D) CLIFF_V5D = { col: dec(TPACK_CLIFF_V5.b64), rel: dec(TPACK_RELIEF_V5.b64), rim: dec(TPACK_RIM_V5.b64) };
+    Object.assign(CLIFF_TEX, { w: TPACK_CLIFF_V5.w, h: TPACK_CLIFF_V5.h, d: CLIFF_V5D.col, unlit: true });
+    CLIFF_RELIEF = { w: TPACK_RELIEF_V5.w, h: TPACK_RELIEF_V5.h, ch: TPACK_RELIEF_V5.ch || 3, d: CLIFF_V5D.rel };
+    CLIFF_RIM = { w: TPACK_RIM_V5.w, h: TPACK_RIM_V5.h, d: CLIFF_V5D.rim };
+    return;
+  }
+  {   // (Phase 1: V4, de-lit)
     const T = CLIFF_TEX;
     if (!CLIFF_TEX_FLAT || CLIFF_TEX_FLAT.src !== T.d) {
       const w = T.w, h = T.h, d = T.d, out = new Uint8Array(d.length), R = 6;
@@ -99,5 +112,28 @@ function tpackV5Tex() {   // after tpackCliffFor: the band in CLIFF_TEX made rea
     }
     Object.assign(CLIFF_TEX, { d: CLIFF_TEX_FLAT.d, unlit: false });
   }
-  CLIFF_RELIEF = typeof TPACK_RELIEF_V5 !== 'undefined' ? { w: TPACK_RELIEF_V5.w, h: TPACK_RELIEF_V5.h, d: dec(TPACK_RELIEF_V5.b64) } : null;
+}
+
+// The V5 boulders (pics/boulders-v5.webp, tools/tpack/v5_phase2.py; [x, w, h, ox, oy] from the front foot, screen px, 4 px a
+// screen px): on Copper Bluffs with Phase 2, at the cliffs' feet and on their rims (art.js groundPainter, ui.js draws
+// rockpic items with b5 through this). Until the picture is in, the rock piles stand there instead.
+const BOULDER_V5 = [[0, 245, 145, -21.45, -29.98], [247, 227, 103, -22.22, -21.45], [476, 229, 145, -18.35, -29.72], [707, 234, 131, -20.93, -27.13], [943, 248, 131, -23.26, -27.13], [1193, 232, 131, -25.58, -27.13], [1427, 232, 103, -24.03, -21.19], [1661, 237, 146, -23.26, -29.98]];
+let boulderImg = null;
+const boulderCache = new Map();
+if (typeof PIC_ON !== 'undefined' && PIC_ON) fetch('pics/boulders-v5.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error('boulders')))).then((b) => createImageBitmap(b)).then((im) => { boulderImg = im; }).catch(() => {});
+function tpackBoulder(v, sc, flip) {
+  if (!boulderImg) return flip && typeof tpackRockFlip === 'function' ? tpackRockFlip(v, sc) : rockSprite(v, sc);
+  const key = v + ':' + sc + ':' + !!flip;
+  let s = boulderCache.get(key);
+  if (s) return s;
+  const [x, w, h, ox, oy] = BOULDER_V5[v % BOULDER_V5.length], K = 4;
+  const c = mkCanvas(Math.max(1, Math.round(w * sc)), Math.max(1, Math.round(h * sc))), g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  if (flip) { g.translate(c.width, 0); g.scale(-1, 1); }
+  g.drawImage(boulderImg, x, 0, w, h, 0, 0, c.width, c.height);
+  c._k = K;
+  s = flip ? { img: c, ox: -(ox * sc + w / K * sc) + 0, oy: oy * sc } : { img: c, ox: ox * sc, oy: oy * sc };
+  if (flip) s.ox = -(w / K * sc) - ox * sc;
+  boulderCache.set(key, s);
+  return s;
 }

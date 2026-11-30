@@ -4332,3 +4332,40 @@ The owner approved Phase 1: structural cliff geometry on Copper Bluffs only, wit
   - Village's crags rebaked byte for byte the same (V5 is gated), so other maps' bakes were only restamped.
   - HD: the crags are baked at HD. In a slow headless browser HD ground tiles are still being painted for a minute or two
     (a flat grey stand-in), so wait about 100 s before an HD screenshot.
+
+## V5 cliff geometry, Phase 2: the V5 artwork (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+The owner's V5_cliff_assets: cliff_v5_color (1960 x 400, unlit), cliff_v5_relief (1960 x 400, L, white forward),
+cliff_v5_rim (1960 x 120), scree_v5 (1024 x 1024) and boulder_v5_01-08. Kept in `maps/designs/sheets/cliff-v5/`.
+- **Phase 1 is backed up** in `backup/v5-phase1-2026-11-30/` (Copper Bluffs' bakes and src/tpack.js). `?v5p2=0` shows
+  Phase 1 in play (painted then, as its key differs from the baked one), and `?v5=0` V4.
+- **Inspected before baking:**
+  - colour and relief: seamless (0.0 difference across the wrap); the colour band has no painted light;
+  - rim and scree: seamless; their stones are lit from the upper left, as everything is;
+  - boulders: clean alpha. Slivers off the source sheet (4 and 8) and stray specks (3 and 7) were removed: only each
+    boulder's largest piece is kept.
+- **Build:** `tools/tpack/v5_phase2.py <folder> <repo>` writes:
+  - `tpack/cliff_v5.js` (about 720 KB, in index.html and sw.js): the colour band 588 x 120, relief 588 x 120 (1 byte a
+    texel), rim 588 x 36 and scree 256 x 256. A script, because the crags and ground are made in the bake from file://.
+  - `pics/boulders-v5.webp` and `tpack/boulders-v5.json`: widest 46 screen px, foot anchors, a soft shadow added down and
+    right (they had none; their own light is kept).
+- **Renderer** (look.js; all under cliffLook.v5p2):
+  - `v5Face`: the face's outward direction from the plateau's smooth field (mesaDist), and two lookups along the face
+    (x - y and x + y) weighted by how it turns. One coordinate alone stretched faces turned the other way.
+  - The relief carves the face along that direction, at up to about 4 world px (white forward, black a gully). The Phase 1
+    mass-edge gullies are off, so the relief makes the gullies. The masses still give the broken rim.
+  - The colour band is used unlit, as the geometry's hard light shades it, with a grade, no light: warmed (r 1.07, b 0.8)
+    and its own tones spread 1.25x. Measured face: (153, 110, 54) against the target's (156, 123, 56). The mass tint is
+    at 35%.
+  - Rim strip: on the lowered masses' tops and the lip, world-fixed.
+- **Ground** (art.js):
+  - the scree tile (128 world px a repeat) in a ragged band reaching 2.4 cells from the cliff cells, on the low ground and
+    the rim, never on a plateau's top (G.hgt over 20), darker under the rim;
+  - the tile rides in `mapExtra` (`extra.scree`); groundKey names it (`mapExtra(id, true)`) rather than hashing it.
+- **Boulders:** the cliff-foot and rim piles on Copper Bluffs use the V5 boulders (rockpic `b5`, src/tpack.js
+  `tpackBoulder`, flipped at random): 161 of them. Other rocks are unchanged.
+- **Checks:**
+  - map-check is the same as Phase 1 (rules unchanged; 184 open cells under drawn rock, the 9 ore cells from before);
+  - Village's ground and crags rebaked byte for byte the same, so other maps were only restamped;
+  - HD crags are baked;
+  - HD screenshots need about 110 s in headless Chromium for the HD ground to finish.

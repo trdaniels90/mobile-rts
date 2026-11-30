@@ -1,0 +1,86 @@
+{
+  "cliff_v5_relief.png": {
+    "size": [
+      1960,
+      400
+    ],
+    "mode": "L"
+  },
+  "boulder_v5_06.png": {
+    "size": [
+      183,
+      137
+    ],
+    "mode": "RGBA"
+  },
+  "boulder_v5_03.png": {
+    "size": [
+      183,
+      137
+    ],
+    "mode": "RGBA"
+  },
+  "boulder_v5_05.png": {
+    "size": [
+      183,
+      137
+    ],
+    "mode": "RGBA"
+  },
+  "cliff_v5_rim.png": {
+    "size": [
+      1960,
+      120
+    ],
+    "mode": "RGB"
+  },
+  "boulder_v5_04.png": {
+    "size": [
+      183,
+      137
+    ],
+    "mode": "RGBA"
+  },
+  "boulder_v5_02.png": {
+    "size": [
+      183,
+      137
+    ],
+    "mode": "RGBA"
+  },
+  "boulder_v5_07.png": {
+    "size": [
+      183,
+      137
+    ],
+    "mode": "RGBA"
+  },
+  "boulder_v5_08.png": {
+    "size": [
+      183,
+      137
+    ],
+    "mode": "RGBA"
+  },
+  "cliff_v5_color.png": {
+    "size": [
+      1960,
+      400
+    ],
+    "mode": "RGB"
+  },
+  "boulder_v5_01.png": {
+    "size": [
+      183,
+      137
+    ],
+    "mode": "RGBA"
+  },
+  "scree_v5.png": {
+    "size": [
+      1024,
+      1024
+    ],
+    "mode": "RGB"
+  }
+}
