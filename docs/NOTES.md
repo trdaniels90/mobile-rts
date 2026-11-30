@@ -3533,6 +3533,10 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   is not a ford: ships pass under bridges), water bodies and their sizes, and for every cell the distance to the nearest water (`near`, up to
   `NAV_NEAR` 16) and its body. `freeCell` turns to `navFree` while `MOVER` is a ship, so `findPath`, `tryMove`, `los` and `nearestFreeCell`
   all keep ships on water; a ship sent inland goes to the nearest water. Ships and land units never shove each other (`separate`).
+- **No structures on bridge decks or fords** (a bug found recording a Transport landing a Mobile Outpost on Twin Lakes, branch
+  `friend/naval-balance`, a fix, both modes, the server must match): `deploySpot` and `canPlace` (land structures) refuse cells with
+  `G.terr` 5. Before, a Mobile Outpost unpacked onto a bridge deck from 59 of 60 deck cells tried; now it picks clear ground beside
+  the bridge within 3 cells (21 of 60), else "Cannot deploy here".
 - **Ships keep apart by their hulls** (contributor's bug report "all naval units are colliding", branch `friend/naval-balance`, a fix,
   both modes, the server must match): `separate` no longer pushes ship on ship by the round `r`; `shipSeparate` treats each hull as a
   capsule along `u.face` (its `size.len`, `size.wid` plus `SHIP_GAP` 6: 12 px between hulls; 2.5 still looked like a pile on screen, decks drawn over the ship behind) and pushes every overlapping pair of ships apart, either

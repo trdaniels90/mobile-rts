@@ -4321,7 +4321,7 @@ function deploySpot(u) {
     let ok = true;
     for (let y = cy; y < cy + d.h && ok; y++) for (let x = cx; x < cx + d.w && ok; x++) {
       const c = idx(x, y);
-      if (G.block[c] || G.bld[c] || G.ore[c] > 0 || G.resv[c]) ok = false;
+      if (G.block[c] || G.bld[c] || G.ore[c] > 0 || G.resv[c] || G.terr[c] === 5) ok = false;   // (never on a bridge deck or a ford)
     }
     for (const e of G.entities) if (ok && e !== u && e.alive && e.kind === 'unit' && !isAirborne(e) && e.x > cx * CELL - 2 && e.x < (cx + d.w) * CELL + 2 && e.y > cy * CELL - 2 && e.y < (cy + d.h) * CELL + 2) ok = false;
     if (ok) return { cx, cy };
@@ -6298,7 +6298,7 @@ function canPlace(team, type, cx, cy, gap) {
     if (navExit({ cx, cy, w: d.w, h: d.h }) < 0) return false;
   } else for (let y = cy; y < cy + d.h; y++) for (let x = cx; x < cx + d.w; x++) {
     const c = idx(x, y);
-    if (G.block[c] || G.bld[c] || G.ore[c] > 0 || G.resv[c] || G.wall[c]) return false;
+    if (G.block[c] || G.bld[c] || G.ore[c] > 0 || G.resv[c] || G.wall[c] || G.terr[c] === 5) return false;   // (not on a bridge deck or a ford: a Mobile Outpost unpacked onto one, blocking the crossing)
   }
   if (d.exit) { const c = idx(cx + Math.floor(d.w / 2), cy + d.h); if (G.block[c] || G.bld[c]) return false; }
   const x0 = cx * CELL, y0 = cy * CELL, x1 = (cx + d.w) * CELL, y1 = (cy + d.h) * CELL;
