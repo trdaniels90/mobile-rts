@@ -1368,6 +1368,17 @@ function aiFerry(team) {
 // fewer than ISLE_MAX Outposts over there; a failed run (Outpost or Transport lost) waits ISLE_RETRY s before the next.
 // Escorts per run: as many as the Transport holds beside the Outpost (7 with carry 8; 3 until the Transports went to 8).
 const isleEscort = (ship) => Math.max(0, ship.def.carry - 1);
+// Gathering at the loading beach: escorts within ISLE_GATHER_R cells of the spot by the ship count as there; an enemy that can fight,
+// seen within ISLE_THREAT cells of the ship or the spot, stops the boarding; ISLE_LOAD_MAX s for those climbing in.
+const ISLE_GATHER_R = 3.5, ISLE_THREAT = 9, ISLE_LOAD_MAX = 15;
+function isleThreat(team, ship, spot) {
+  const sees = spottedBy(team.id), r = CELL * ISLE_THREAT;
+  for (const p of [ship, spot]) for (const bk of nearBuckets(p.x, p.y, r)) for (const e of bk) {
+    if (!e.alive || e.kind !== 'unit' || e.team === undefined || !hostile(e.team, team.id) || !e.def.weapon || e.def.scripted || camoHidden(e, team.id) || !sees(e)) continue;
+    if (Math.hypot(e.x - p.x, e.y - p.y) < r) return true;
+  }
+  return false;
+}
 const ISLE_FROM = 420, ISLE_RETRY = 300, ISLE_MAX = 1, ISLE_BOARD_WAIT = 45, ISLE_SAIL_MAX = 300, ISLE_CLEAR = 14;
 // The field for it: on another island, with ore left, clear of the enemy buildings and guns it knows of and of its own
 // refineries and Outposts, with a beach the Transports' water reaches on the same island; rich, near that beach and far from
@@ -1451,21 +1462,53 @@ function aiIsleRun(team, c) {
       R.boardT = G.t;   // (the escorts' wait starts once it is at the beach)
       return;
     }
-    if (fob && fob.order.type !== 'board') commandBoard([fob], ship);
-    if (R.crew < isleEscort(ship)) {
+    // Gather, then board (contributor's ask: nobody waits helpless in the hold): the Outpost and its escorts come to the beach
+    // beside the ship and stand guard there, able to shoot back, and climb in together once all are there (or the wait runs
+    // out). An enemy at the beach (isleThreat) stops the boarding; anyone already aboard comes back out to fight.
+    if (!R.beachT) R.beachT = G.t;
+    if (!R.gx) { const sc = shoreCell(ship), gp = sc >= 0 ? cellCenter(sc) : { x: ship.x, y: ship.y }; R.gx = gp.x; R.gy = gp.y; }
+    const gather = { x: R.gx, y: R.gy }, here = (u) => Math.hypot(u.x - gather.x, u.y - gather.y) < CELL * ISLE_GATHER_R;
+    R.crewList = (R.crewList || []).filter((u) => u.alive && !u.defending && !u.assisting && !u.garrison && !u.inHouse);
+    if (R.crewList.length < isleEscort(ship) && !R.loading) {
       const prefer = (A.lift && A.lift.prefer) || {};
       const pool = unitsOf(team.id).filter((u) => (u.cls === 'inf' || u.cls === 'veh') && !u.def.naval && u.def.weapon && !u.def.harvester && !u.def.deploys && !u.def.engineer && !u.def.scripted &&
         u.order.type === 'guard' && u.staged && !u.order.hold && !u.defending && !u.homeGuard && !u.assisting && !u.garrison && !u.inHouse && !u.chute && !u.manual &&
-        land[cellOfPos(u.x, u.y)] === home)
-        .sort((a, b) => ((prefer[b.type] || 0) - (prefer[a.type] || 0)) || dist(a, ship) - dist(b, ship)).slice(0, isleEscort(ship) - R.crew);
-      if (pool.length) { commandBoard(pool, ship); R.crew += pool.length; }
+        land[cellOfPos(u.x, u.y)] === home && !R.crewList.includes(u))
+        .sort((a, b) => ((prefer[b.type] || 0) - (prefer[a.type] || 0)) || dist(a, ship) - dist(b, ship)).slice(0, isleEscort(ship) - R.crewList.length);
+      R.crewList.push(...pool);
+    }
+    R.crew = R.crewList.length;
+    const threat = isleThreat(team, ship, gather);
+    if (threat) {
+      if ((ship.cargo || []).length && !ship.unload) { ship.unloadAi = 'guard'; commandUnload([ship]); }
+      R.loading = false;
+      for (const u of boardersOf(ship)) setGuard(u, u.x, u.y);
+    }
+    // Everyone not aboard or climbing in waits by the ship on guard (not staged: the waves leave them be).
+    const party = fob ? [fob, ...R.crewList] : R.crewList;
+    for (const u of party) {
+      if (u.order.type === 'board' && !threat) continue;
+      if (u.staged || u.order.type !== 'guard' || Math.hypot(u.order.x - gather.x, u.order.y - gather.y) > CELL * 2.5) {
+        const a = Math.random() * Math.PI * 2, d = CELL * (0.5 + Math.random() * 1.5), x = gather.x + Math.cos(a) * d, y = gather.y + Math.sin(a) * d;
+        setGuard(u, x, y); u.staged = false; if (!here(u)) goTo(u, x, y);
+      }
+    }
+    if (!threat && !R.loading && fob && here(fob) && (R.crewList.every(here) || G.t - R.boardT > ISLE_BOARD_WAIT)) {
+      const go = R.crewList.filter(here);
+      for (const u of R.crewList) if (!here(u)) { setGuard(u, u.x, u.y); u.staged = true; }   // (still on the way: they stay behind)
+      R.crewList = go; R.crew = go.length;
+      commandBoard([fob, ...go], ship); R.loading = true; R.loadT = G.t;
     }
     const coming = boardersOf(ship);
-    if (aboard && (!coming.length || G.t - R.boardT > ISLE_BOARD_WAIT)) {
-      for (const u of coming) { setGuard(u, u.x, u.y); u.staged = true; }   // (any still on the way stay behind)
+    if (!threat && R.loading && aboard && (!coming.length || G.t - R.loadT > ISLE_LOAD_MAX)) {
+      for (const u of coming) { setGuard(u, u.x, u.y); u.staged = true; }   // (any not in yet stay behind)
+      ship.unloadAi = null;
       R.st = 'sail'; R.sailT = G.t; f.st = 'go';
       setGuard(ship, R.land.x, R.land.y); goTo(ship, R.land.x, R.land.y);
-    } else if (!aboard && G.t - R.boardT > ISLE_BOARD_WAIT * 3) fail('could not board');
+    } else if (!aboard && G.t - R.beachT > ISLE_BOARD_WAIT * 4) {
+      for (const u of R.crewList) if (u.alive) { setGuard(u, u.x, u.y); u.staged = true; }
+      fail('could not board');
+    }
     return;
   }
   if (R.st === 'sail') {
