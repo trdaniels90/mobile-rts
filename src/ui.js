@@ -2606,19 +2606,33 @@ function draw() {
     const t = now - loadFor.since, ready = SpriteSheets.ready() && G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)) && (typeof cliffsReady !== 'function' || cliffsReady()) && t > LOAD_MIN;
     const most = rs === 'building' ? RES_LOAD_MAX : LOAD_MAX;
     const hook = BattleBoot.hook;   // (loading in a lobby: its bar, not the card)
-    if (((ready || t > most) && now - loadFor.slow > SETTLE_MS) || t > (hook ? SETTLE_MAX_LOBBY : SETTLE_MAX)) {
+    const F = loadFor;
+    if (F.finishing || ((ready || t > most) && now - loadFor.slow > SETTLE_MS) || t > (hook ? SETTLE_MAX_LOBBY : SETTLE_MAX)) {
+      // In a lobby the bar first runs on to the end (well under a second) rather than jumping there.
+      if (hook && (F.bar || 0) < 0.97 && t < SETTLE_MAX_LOBBY + 2000) {
+        const dt = Math.min(0.1, (now - (F.drawn || now)) / 1000); F.drawn = now;
+        F.finishing = true; F.bar = Math.min(1, (F.bar || 0) + (1 - (F.bar || 0)) * Math.min(1, dt * 3) + 0.01);
+        guard('boot', () => hook.progress(F.bar));
+        return true;
+      }
       loadFor.done = true; loadFor.doneAt = now; loadFor.t = { ms: Math.round(t), full: !ready, slow: loadFor.nSlow };
       if (hook) { BattleBoot.hook = null; guard('boot', () => { hook.progress(1); hook.done(); }); } else showLoading(false, 1);
       return false;
     }
     // The bar: 90% for what loads (sprite sheets, the ground on screen, the crags: each the share of the most it waited
     // for), the rest while the frames settle (SETTLE_MS without a late one). It never goes back.
-    const F = loadFor, part = (k, left) => { F[k] = Math.max(F[k] || 0, left); return F[k] ? 1 - left / F[k] : 1; };
+    const part = (k, left) => { F[k] = Math.max(F[k] || 0, left); return F[k] ? 1 - left / F[k] : 1; };
     const got = (part('sp', SpriteSheets.pending || 0) + (rs ? GLR.resProgress() : part('gn', G.ground ? G.ground.missing : 1)) + (typeof cliffsProgress === 'function' ? cliffsProgress() : 1)) / 3;
     if ((ready || t > most) && !F.readyAt) F.readyAt = now;
     // (while late frames keep coming, the bar still creeps on towards 99%, so it never looks stuck)
     const bar = F.readyAt ? Math.max(0.9 + 0.1 * Math.min(1, (now - Math.max(F.readyAt, F.slow)) / SETTLE_MS), 0.9 + 0.09 * (1 - Math.exp(-(now - F.readyAt) / 8000))) : 0.9 * got;
-    F.bar = Math.max(F.bar || 0, bar);
+    // What is shown moves all the time (owner, 2026-11-30: the bar "hung out in the 40s then jumped to the 90s"; the
+    // compressed ground reports in big steps): it glides towards what has loaded (a couple of seconds to catch up a jump, at most 12% of the gap a frame), and
+    // creeps on by itself meanwhile (slower the further it gets, never past 88% before everything has loaded).
+    F.real = Math.max(F.real || 0, bar);
+    const dt = Math.min(0.1, (now - (F.drawn || now)) / 1000); F.drawn = now;
+    const creep = (F.readyAt ? 0.99 : 0.88) * (1 - Math.exp(-t / 12000));
+    F.bar = Math.min(F.real >= 0.9 ? 0.995 : 0.88, Math.max(F.bar || 0, creep, (F.bar || 0) + (F.real - (F.bar || 0)) * Math.min(1, dt * 1.2)));
     if (hook) guard('boot', () => hook.progress(F.bar));
     else if (t > 120) showLoading(true, F.bar);   // (a fast device is ready before the card would even show)
     return true;

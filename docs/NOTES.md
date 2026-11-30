@@ -3679,3 +3679,7 @@ side and difficulty per place, plus team (colours and starts stay automatic).
   freeze after: the frames never came smoothly within SETTLE_MAX. In a lobby the wait may now run to `SETTLE_MAX_LOBBY`
   (45 s), the bar creeps on towards 99% while late frames come, the lobby while loading is plain (no gradients, no map
   list), and its bar touches the page only when the figure changes.
+- **A bar that keeps moving (after 2026.11.30.3):** owner: the bar "hung out in the 40s then jumped to the 90s". ui.js
+  `loading` now shows `F.bar`, which glides towards what has loaded (`F.real`, at most 12% of the gap a frame), creeps
+  on by itself (towards 88% before everything has loaded, 99% while the frames settle) and, in a lobby, runs on to 100%
+  in about a second before the lobby closes (`F.finishing`) instead of jumping there.
