@@ -4144,8 +4144,7 @@ gameplay, data.js, renderer, packer or approved-tank change; no production sheet
   own scripts; shared module untouched). Measured: mean colour about 5% darker overall. Geometry, size (19.3 x 13 game
   px), turret placement, running gear, engine, ramp, optics, olive kit and antenna unchanged. Sheets and renders:
   `tools/blender/reference/ltank/rev2/` (`stage1_sheet.py` new modes `revisions` and `iso`; `compare` takes `--battle-note`).
-- **Revision 2 approved as the production model (owner, 2026-11-30); produced and integrated in the RA2 build** (gameplay
-  integration awaiting the owner's review; then its regression baseline, `fidelity_check.py --type ltank --update`).
+- **Revision 2 approved as the production model (owner, 2026-11-30); produced and integrated in the RA2 build.**
   - **Production:** `ltank_hd.py <layers> production` (32 facings at R 4, about 35 s each: 19 min with the cameo), layers
     hull, turret, barrel, shadows, masks, lighting maps; `cameo --hi`. Packed with `pack.py <layers> . ltank --muzzle 15.1 2.2
     --turret-off -2.25 --cameo <dir>` -> `vehicles/ltank/` (794 KB; sheets 2032 x 188, shadows 2032 x 144; hash
@@ -4179,3 +4178,15 @@ gameplay, data.js, renderer, packer or approved-tank change; no production sheet
   - **Wrecks:** charred and painted into the ground exactly as the other two tanks' (dark patches; wreck improvements are
     deferred to their milestone).
   - Sheets: `tools/blender/reference/ltank/production/` (directions, team, turret, wreck, in-game shots and MP4s, fidelity pairs).
+- **Gameplay integration approved and locked (owner, 2026-11-30); integration checkpoint commit `56d79e9`.**
+  - **Regression baseline:** `tools/blender/reference/ltank/` (fidelity.json with sheets c19927018331; kept iPhone normal
+    41%, max 97%, PC 1x normal 83%, PC 2x max 122%, midnight max 41%; pairs; `directions.png` from the sheets). Check:
+    `VTYPE=ltank node tools/blender/preview/fidelity.js <run> regress && python3 tools/blender/preview/fidelity_check.py . <run> --type ltank --check`.
+  - **Released to the RA2 build** (artifact `aeb3a10c-...`, version 1796072882-6766, game version 2026.11.29.4 unchanged as
+    for the RA2 build's earlier vehicle releases): index.html and `vehicles/ltank/*`; every deployed vehicle file and the
+    page checked byte for byte against the repository (the Medium and Heavy Tank files unchanged). The artifact runs framed,
+    so it registers no service worker; sw.js's `ART` list carries the Light Tank's sheets for the hosted builds. The normal
+    build, `main`, the test build, the Windows app and the server untouched.
+  - **Graphical roadmap (owner, 2026-11-30; not now):** recognisable destroyed-vehicle wrecks, native HD fire and explosions,
+    better smoke and debris, more natural craters and ground damage, night light on vehicle optics, better environmental
+    lighting and contrast (`docs/vehicle-art-template.md`, Limitations).

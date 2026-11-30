@@ -79,19 +79,21 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
   technical rendering standard, in-game image quality, PC/mobile philosophy, the 12-step workflow with its two approval
   waits, performance-testing rules, restrictions and open limitations. Read it before any vehicle work.
 - **The approved Revision 7 Allied Medium Tank is the master reference** (quality, not geometry), **with the approved
-  Soviet Heavy Tank locked beside it** (owner, 2026-11-30: the Soviet and twin-gun reference). Never modify either's art;
+  Soviet Heavy Tank and Allied Light Tank Revision 2 locked beside it** (owner, 2026-11-30: the Soviet and twin-gun
+  reference; the rear-offset turret and local-materials reference, integration checkpoint `56d79e9`). Never modify their art;
   after any renderer, rhveh.js, art.js vehicle drawing, gl.js frame/filter, pack.py or rh_vehicle.py change run both
-  regression checks (`fidelity.js <run> regress` then `fidelity_check.py . <run> --check`; for the Heavy Tank
-  `VTYPE=htank` and `--type htank`; references in `tools/blender/reference/mtank/` and `htank/`).
-- **Deferred to their milestones:** wreck improvements, night lighting refinements, extensive performance optimisation.
+  regression checks (`fidelity.js <run> regress` then `fidelity_check.py . <run> --check`; for the Heavy and Light Tanks
+  `VTYPE=htank` / `ltank` and `--type htank` / `ltank`; references in `tools/blender/reference/mtank/`, `htank/`, `ltank/`).
+- **Deferred to their milestones:** wreck improvements, night lighting refinements, extensive performance optimisation; the
+  graphical roadmap in `docs/vehicle-art-template.md` (Limitations): recognisable wrecks, HD fire and explosions, smoke and
+  debris, natural craters and ground damage, night light on vehicle optics, environmental lighting and contrast.
 - **Graphics philosophy:** HD is the only player-facing quality in the RA2 build (PC and phones; no Options switch; `?hd=0`
   developer rollback only). Full quality first, phone optimisation later from measurements; never fall back to the legacy
   1x sprites automatically. Normal zoom is the benchmark.
 - Blender scripts in `tools/blender/` (shared module `rh_vehicle.py`, one model script per vehicle); the game draws them
   with `src/rhveh.js`, the voxel renderer is the fallback (`?veh=voxel`).
-- **Converted so far: the Medium Tank and the Soviet Heavy Tank (both approved and locked).** The Allied Light Tank:
-  Revision 2 approved as the production model (owner, 2026-11-30; `tools/blender/ltank_hd.py`), produced and integrated in the
-  RA2 build, its gameplay integration awaiting the owner's review (then its regression baseline; not the Mammoth before). Do not start another vehicle until the owner says so; never release unapproved assets; no full benchmarks per vehicle (milestones only).
+- **Converted so far: the Medium Tank, the Soviet Heavy Tank and the Allied Light Tank (all approved, locked and in the
+  RA2 build).** Next: the Soviet Mammoth Tank, only after the owner approves its concept art. Do not start another vehicle until the owner says so; never release unapproved assets; no full benchmarks per vehicle (milestones only).
 
 ## Rain and water (owner's rules, 2026-11-24)
 

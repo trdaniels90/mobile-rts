@@ -3,7 +3,8 @@
 **Status: locked (owner, 2026-11-30).** The approved Revision 7 Allied Medium Tank, with every in-game rendering fix made
 after it was integrated, is the master reference for all Red Horizon vehicles. **The approved Soviet Heavy Tank (owner,
 2026-11-30) is locked beside it** as the Soviet reference and the worked example of a twin-gun vehicle in its faction's
-own colours. Every future vehicle follows this document
+own colours. **The approved Allied Light Tank Revision 2 (owner, 2026-11-30; integration checkpoint commit `56d79e9`) is
+locked as the third reference**: a turret well behind the middle and vehicle-local materials. Every future vehicle follows this document
 unless the owner explicitly approves a deviation. It is the **quality** benchmark, not a geometry template: each vehicle
 has its own design and faction identity. RA2 build only (`claude/ra2`).
 
@@ -101,7 +102,7 @@ masters in the repository.
 | 8 | **Wait for directional approval** | |
 | 9 | The 32-direction production layers and sheets | `<vehicle>.py <layers> production`, `cameo`; `pack.py ... --muzzle --turret-off --cameo` |
 | 10 | Integrate (RA2 build) | add the type to `TYPES` in src/rhveh.js and its sheets to `ART` in sw.js |
-| 11 | Verify | `verify_layers.py` (clipping, pivots, layers against the whole renders, muzzle); `production_sheet.py` (directions, team colours, turret on the hull); `battle.js`, `overlap.js`, `ingame.js` and `combat.js` (movement, turret, firing, recoil, shadows, team colours, wrecks, build menu); `fidelity.js` + `fidelity_check.py` for its image quality; `fidelity.js <run> regress` + `fidelity_check.py . <run> --check`, and the same with `VTYPE=htank` / `--type htank` (both approved tanks unchanged) |
+| 11 | Verify (and, after the owner's approval, write the vehicle's regression baseline: `fidelity.js <run> regress`, `fidelity_check.py . <run> --type <t> --update`) | `verify_layers.py` (clipping, pivots, layers against the whole renders, muzzle); `production_sheet.py` (directions, team colours, turret on the hull); `battle.js`, `overlap.js`, `ingame.js` and `combat.js` (movement, turret, firing, recoil, shadows, team colours, wrecks, build menu); `fidelity.js` + `fidelity_check.py` for its image quality; `fidelity.js <run> regress` + `fidelity_check.py . <run> --check`, and the same with `VTYPE=htank` / `--type htank` (both approved tanks unchanged) |
 | 12 | **In-game screenshots for final approval** | then release only when the owner says |
 
 Nothing unapproved is released.
@@ -114,14 +115,15 @@ the environment upgrade, final optimisation. Significant slowdowns, crashes or m
 
 ## 7. Regression reference
 
-One per approved vehicle: `tools/blender/reference/mtank/` (Medium Tank, sheets 7735a628a584) and
-`tools/blender/reference/htank/` (Heavy Tank, sheets 8c0c06508648). Each holds the approved sheets' hash, the in-game quality baseline (`fidelity.json`), the in-game
+One per approved vehicle: `tools/blender/reference/mtank/` (Medium Tank, sheets 7735a628a584),
+`tools/blender/reference/htank/` (Heavy Tank, sheets 8c0c06508648) and `tools/blender/reference/ltank/` (Light Tank, sheets
+c19927018331). Each holds the approved sheets' hash, the in-game quality baseline (`fidelity.json`), the in-game
 pairs (masters | game) and the eight directions put together from the sheets (`directions.png`). After any change to the
 renderer, rhveh.js, gl.js's frame or filter, or the shared Blender module, run
 `node tools/blender/preview/fidelity.js <run> regress && python3 tools/blender/preview/fidelity_check.py . <run> --check`
 for the Medium Tank and `VTYPE=htank node tools/blender/preview/fidelity.js <run> regress && python3
-tools/blender/preview/fidelity_check.py . <run> --type htank --check` for the Heavy Tank
-(served over http; about 3 minutes each). It fails if the vehicle's sheets changed or any configuration keeps over 5 points
+tools/blender/preview/fidelity_check.py . <run> --type htank --check` for the Heavy Tank, and the same with `VTYPE=ltank`
+/ `--type ltank` for the Light Tank (served over http; about 3 minutes each). It fails if the vehicle's sheets changed or any configuration keeps over 5 points
 less detail. `--update` rewrites the baseline: only after the owner approves the change.
 
 ## 8. Restrictions
@@ -146,6 +148,10 @@ less detail. `--update` rewrites the baseline: only after the owner approves the
   optimisation milestone.
 - **Deferred to their milestones (owner, 2026-11-30):** wreck improvements (today charred and painted into the ground,
   dark patches), night lighting refinements, and extensive performance optimisation. Do not start them per vehicle.
+  The graphical improvement roadmap (owner, 2026-11-30, at the Light Tank's integration; not to be built until the owner
+  says): detailed, recognisable destroyed-vehicle wrecks; native HD fire and explosion effects; better smoke and debris;
+  more natural explosion craters and ground damage; night-time illumination for vehicle optical sensors (the Light Tank's
+  blue optics: production lights only one glow material today); better environmental lighting and contrast.
 - **Night:** the night's colour wash takes most fine detail (midnight 18% at normal zoom); readability ideas are listed in
   NOTES (local light round units), not built.
 - **8x masters** are prepared for, not made: 4x the tank's download and a full re-render; try on the Medium Tank alone
@@ -254,8 +260,8 @@ broad (9) ambient occlusion.
 
 ## Turret off the middle and vehicle-local materials (worked example: the Allied Light Tank, `ltank_hd.py`)
 
-Approved Revision 2 (owner, 2026-11-30) is the production model; integrated in the RA2 build, its gameplay integration
-under the owner's review (its regression baseline is written after that).
+Approved Revision 2 (owner, 2026-11-30) is the production model; its gameplay integration approved (owner, 2026-11-30;
+checkpoint commit `56d79e9`), released to the RA2 build, regression baseline in `tools/blender/reference/ltank/`.
 - **Turret well behind the middle:** `RH.rig(..., turret_at=(-9.0, 0, DECK + 0.4))` and `pack.py --turret-off -2.25` (its x
   in game px). The production layers centre the turret on its own pivot, and art.js moves it `turret.off` along the hull's
   facing, so no drawing change is needed for any offset; check with `production_sheet.py <type> turret` (the turret at 8 x 4
