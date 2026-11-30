@@ -3595,6 +3595,30 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
 - Test: `node tools/sim/naval.js <repo> [map] [minutes]` (PASS on Twin Lakes, A Bridge Too Far and Lakeside); `apc.js` and a 20-minute
   computer 1 v 1 on A Bridge Too Far (`teams.js`) still run clean.
 
+## The raider's Outposts across the sea (contributor's change, branch `friend/ai-island-outposts`, not released; Normal and Hard, both modes; the server must match)
+
+Owner's pick, 2026-11-30, passed on by the contributor: "I think the raider personality would be a good fit". Mode: both.
+
+- **Why:** on Twin Isles every ore field across the strait is nearer the enemy's start, so the usual Outpost rule
+  (`aiRemoteField`: fields nearer home than the foe) never sends one over. Only the raider (`AI_STYLES` `isle: true`) now does.
+- **When** (`aiIsleRun`, called from `aiFleet` with the ferries, only when cut off by sea: `team.naval.isle`): from
+  `ISLE_FROM` (420 s), with a War Factory and a Transport, over the Outpost's cost plus 1000 credits, not defending, no Mobile Outpost
+  out or queued, and fewer than `ISLE_MAX` (1) of its Outposts on another island. Looked for at most every 30 s. A failed run
+  (Outpost or Transport lost, could not board, no way there in `ISLE_SAIL_MAX` s) waits `ISLE_RETRY` (300 s).
+- **Where** (`aiIsleField`): an ore field on another island with 800+ ore, `ISLE_CLEAR` (14) cells plus its radius from the enemy
+  buildings it knows of, out of reach of known guns (plus 6 cells), not by its own refineries or Outposts, and with a beach on that
+  island its ships' water reaches. Rich, close to that beach and far from the enemy's start score best.
+- **The run** (`team.naval.run`, plain data, saved): `buy` (a Mobile Outpost is queued; the ordinary Outpost rule waits meanwhile,
+  `isleBuy`), `ship` (it waits for an empty Transport in the convoy's loading state), `board` (the Transport leaves the convoy,
+  `ferry.run`, and goes to the convoy's loading beach; the Outpost and up to `ISLE_ESCORT` (3) idle units climb in, rocket soldiers
+  and grenadiers first (the raider's `lift.prefer`), the escorts getting `ISLE_BOARD_WAIT` (45) s), `sail`, `drop` (they come ashore
+  guarding, `unloadAi = 'guard'` read by world.js `updateUnload`; the escorts go to the field to guard it) and `land` (the Outpost
+  drives to the field's near edge, from the side it landed on, `u.isle` in `aiDriveFob`, and deploys). Its refineries and gun follow
+  as at any Outpost. The Transport then rejoins the convoy. The scout boat (`aiScout`) never takes a Transport on a run.
+- **Test:** `tools/sim/isle-outpost.js` (a raider against a turtle on Twin Isles). 5 of 5 seeds (Normal 2, 4, 11; Hard 3, 9) set up
+  the Outpost and a refinery on the enemy island, 10 to 15 minutes in. The turtle never tries. A turtle that finds the Outpost
+  can still destroy it.
+
 ## Map "Twin Isles", a naval map (contributor's change by JGFortanelli, branch `friend/naval-and-maps`, not released; the server must match)
 
 - **Layout** (`tools/make-isles-map.py`, 144 cells, 2 v 2 or 1 v 1): two islands, west and east, across a strait (about 12 cells at
