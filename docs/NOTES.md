@@ -4144,3 +4144,10 @@ gameplay, data.js, renderer, packer or approved-tank change; no production sheet
   own scripts; shared module untouched). Measured: mean colour about 5% darker overall. Geometry, size (19.3 x 13 game
   px), turret placement, running gear, engine, ramp, optics, olive kit and antenna unchanged. Sheets and renders:
   `tools/blender/reference/ltank/rev2/` (`stage1_sheet.py` new modes `revisions` and `iso`; `compare` takes `--battle-note`).
+
+## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
+
+`src/diag.js`: telemetry, a worker heartbeat, isolation flags and a stress test, off unless `?debug=1`/`#debug=1`, the
+`--diag` single-file build or the device switch (`rh-diag`). Off, every `DIAG.flags.x` is false and nothing in the game
+changes. The private diagnostics artifact, how to test on a phone, how to read the data, the evidence from Supabase and the
+ranked candidates: `docs/diagnostics.md`.
