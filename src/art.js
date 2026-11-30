@@ -124,13 +124,51 @@ function uprightCtx(g) {
 // rounded on the map first (here) and again on the screen (uprightCtx), and a tank's hull and turret, each rounded twice on
 // their own, slipped a pixel against each other as it drove (the turret seemed loose, the tank to jolt; at zoom 2 two screen
 // pixels). on: the spot another picture was drawn at (what blit returns), so this one keeps a whole-pixel offset from it.
+// Unit outlines (2026-11-30, looks only, both modes; owner: units blended into the ground): a thin edge round every
+// unit's picture, so it stands out from grass, dirt and shadow. outlineOf(s, col) makes it once per sprite and colour
+// (the picture's silhouette grown by one world pixel to the sides, up and down, filled with col); blit draws it between
+// the shadow and the picture while blitOutline holds a colour (drawUnitBody sets it: OUTLINE.mode 'dark' or 'team',
+// the team's light colour). ?outline=0 in the address turns it off, ?outline=dark / team picks the kind, to compare.
+const OUTLINE = (() => {
+  const m = typeof location !== 'undefined' && /[?&]outline=(\w+)/.exec(location.search);
+  return { on: !(m && m[1] === '0'), mode: m && /^(dark|team)$/.test(m[1]) ? m[1] : 'dark', dark: 'rgba(8,10,6,0.6)', teamA: 0.75 };
+})();
+const outlineMemo = new WeakMap();
+let blitOutline = null;
+function outlineOf(s, col) {
+  const img = s && s.img;
+  if (!img || !img.width || typeof document === 'undefined') return null;
+  let per = outlineMemo.get(img);
+  if (!per) outlineMemo.set(img, per = new Map());
+  let o = per.get(col);
+  if (o !== undefined) return o;
+  const k = img._k || 1, d = Math.max(1, Math.round(k)), w = img.width, h = img.height;
+  const c = mkCanvas(w + 2 * d, h + 2 * d), x = c.getContext('2d');
+  for (const [ax, ay] of [[0, d], [2 * d, d], [d, 0], [d, 2 * d]]) x.drawImage(img, ax, ay);
+  x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height);
+  if (k > 1) c._k = k;
+  o = { img: c, ox: s.ox - d / k, oy: s.oy - d / k };
+  if (img._ox !== undefined) { c._ox = img._ox - d / k; c._oy = img._oy - d / k; }
+  per.set(col, o);
+  return o;
+}
+function unitOutlineCol(u) {
+  if (!OUTLINE.on) return null;
+  if (OUTLINE.mode === 'team') {
+    const t = G.teams[u.team], c = t && t.pal && t.pal.light;
+    if (c) { const n = parseInt(c.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${OUTLINE.teamA})`; }
+  }
+  return OUTLINE.dark;
+}
 function blit(g, s, x, y, shadow, on) {
   if (DIAG.flags.noshadow) shadow = false;   // (diag.js isolation: no cast shadows)
+  const ol = blitOutline ? outlineOf(s, blitOutline) : null;
   if (g.upright && g._upright) {
     const m = g.getTransform(), X = m.a * x + m.c * y + m.e, Y = m.b * x + m.d * y + m.f;
     const R = frameRound, px = on ? on[0] + R(X - on[2]) : R(X), py = on ? on[1] + R(Y - on[3]) : R(Y);
     g.upright = false; g.setTransform(1, 0, 0, 1, 0, 0);
     if (shadow !== false && s.sh) { g.globalAlpha = 0.45; g.drawImage(s.sh, px + R(s.sox), py + R(s.soy)); g.globalAlpha = 1; }
+    if (ol) g.drawImage(ol.img, px + R(ol.ox), py + R(ol.oy));
     g.drawImage(s.img, px + R(s.ox), py + R(s.oy));
     g.setTransform(m); g.upright = true;
     return [px, py, X, Y];
@@ -140,6 +178,7 @@ function blit(g, s, x, y, shadow, on) {
     g.drawImage(s.sh, Math.round(x + s.sox), Math.round(y + s.soy));
     g.globalAlpha = 1;
   }
+  if (ol) g.drawImage(ol.img, Math.round(x + ol.ox), Math.round(y + ol.oy));
   g.drawImage(s.img, Math.round(x + s.ox), Math.round(y + s.oy));
 }
 
@@ -2396,6 +2435,10 @@ function drawBoarding(g, fx) {
   try { drawUnitBody(g, u, G.t); } finally { g.globalAlpha = a; }
 }
 function drawUnitBody(g, u, t) {
+  blitOutline = unitOutlineCol(u);
+  try { drawUnitBody1(g, u, t); } finally { blitOutline = null; }
+}
+function drawUnitBody1(g, u, t) {
   drawVar = G.teams[u.team].variant | 0;
   const pal = palFor(u.faction);
   if (u.cls === 'inf') {
