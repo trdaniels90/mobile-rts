@@ -862,6 +862,8 @@ recorder usage at the top of record.js).
 
 ## Crossroads Village: day and night, rain (after 2026.11.16, both modes)
 
+- **Superseded (owner, 2026-11-30):** Crossroads Village is a dry day map now; see "No weather, day maps only".
+
 - `daynight: true` in `MAPS.village`. **Looks only:** `dayNight(t)` (art.js) gives `night` and `warm` (dusk/dawn) from the battle
   clock, a `DAY_LEN` (720 s, owner: "a little faster" than 900) day starting at `DAY_START` (0.3, morning): dusk about 5 min in, about 5 min of night, then dawn.
   Every phone has the same hour. `drawNight` (from ui.js `draw`, before the weather) multiplies an amber tint at dusk and
@@ -3914,3 +3916,20 @@ choosing. The dark outline (first try) did too little for soldiers; the team-col
   snow, dusk). In a 700-unit 3 v 3 (software WebGL, so relative only): draw calls the same for every kind; Enhanced and
   Competitive within 0-6% of Classic's frame time, ellipses +5-10% and +1 quad a unit, B about +1-7% plus ~120 outline
   pictures. There is no desert map; Berlin's death strip at noon and Snowbound stood in for bare and bright ground.
+
+## No weather, day maps only (2026-11-30, not released, looks only, both modes)
+
+- Owner: "all rain and snow effects need to be removed along with storms. if a map has a day and night cycle attached to it it
+  needs to be removed and be a day map only. night maps only exist if the map was designed with that from the start and its like
+  that now."
+- maps.js: `weather` taken off Three Crossings, Snowbound, Lakes, Crossroads Village, Frost and Heron Fen (and Heron Fen's
+  `lightning: false`); `daynight` taken off Crossroads Village, City, Frost and Berlin, so `dayNight` gives 0 there at every hour
+  and they are lit as the other day maps (drawLook's mood, no drawNight, lamps faint by day). Their blurbs no longer promise rain,
+  snow, storms or night.
+- Kept: Heron Fen's `daynight` + `clock: 0` (always night; it was made for a fixed hour, early morning, then midnight at the
+  owner's word) and its mist; the winter maps' snowy ground (`theme: 'snow'`); the weather, storm and night drawing code and
+  world.js `NO_WEATHER` / `G.clearSky` (already in force since 2026-11-29) for a later return.
+- Editor: the "Rain" and "Day turns to night" choices are gone; CustomMaps drops `weather`, `daynight` and `clock` from maps saved
+  before, so they load dry and by day.
+- Checked in a browser: every former cycle map has night 0 at every hour of an hour-long clock, Heron Fen 1; `G.weather` null and
+  `stormLevel` 0 on all of them.

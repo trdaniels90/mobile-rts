@@ -3,9 +3,11 @@
 // To add a map: give it an entry here, then make `genMap` (world.js) lay it out when `G.mapId` is its id.
 // `teamSize` says which battles it is made for (BATTLES, battleFits): 2 for 2 v 2 and co-op, 3 for 3 v 3 too.
 // A map with `rows` is a fixed layout (`genLayoutMap`); make one from a picture with tools/map-from-image.py.
-// Owner's rules (2026-11-24): rain (`weather: { kind: 'rain', ... }`) only on the maps the owner names. Any map with rain
-// always gets the whole rain look: puddles and rivulets (look.js lookPuddles) and runoff from buildings (lookRunoff), never
-// gated per map. Every map's open water moves (look.js drawWater: waves and surf), except icy winter water and the fen's still pools.
+// Owner's rules (2026-11-30): no weather on any map (no `weather`: no rain, falling snow, lightning or storms) and no
+// day/night cycle: every map is a day map, except one made from the start for a fixed hour, which keeps it (Heron Fen:
+// `daynight` with a fixed `clock`, always night). Winter maps keep their snowy ground (`theme: 'snow'`). Should rain come
+// back (2026-11-24 rules): only on the maps the owner names, always with the whole rain look (look.js lookPuddles,
+// lookRunoff). Every map's open water moves (look.js drawWater: waves and surf), except icy winter water and the fen's still pools.
 
 const MAPS = {
   bridge: {
@@ -18,8 +20,7 @@ const MAPS = {
   river: {
     name: 'Three Crossings',
     img: 'maps/river.png',
-    blurb: 'A winding river splits west from east. A bridge crosses it in the middle, and shallow fords in the far north and the south. Creeks and cliffs make chokepoints. Ore lies on both banks, with gems beside every base and out by the crossings. Some battles are fought in the rain.',
-    weather: { kind: 'rain', chance: 0.5 },   // rolled per battle (rollWeather in art.js); looks only
+    blurb: 'A winding river splits west from east. A bridge crosses it in the middle, and shallow fords in the far north and the south. Creeks and cliffs make chokepoints. Ore lies on both banks, with gems beside every base and out by the crossings.',
     info: '144 × 144 cells · 8 start positions · made for 2 v 2',
     // Built for 2 v 2 (not playable as teams yet): the west bank (start positions 0-3) against the east (4-7).
     // A 1 v 1 starts one player on each bank. Not mirrored, so the banks differ a little.
@@ -183,11 +184,10 @@ const MAPS = {
   snowbound: {
     name: 'Snowbound',
     img: 'maps/snowbound.png',
-    blurb: 'A big winter map for big battles. The north fights the south across the snow: a long lake with three bridges and a line of creeks lie between them, old roads wind through the middle, and lakes sit in the corners. Ore and gems lie all over. Snow falls in some battles.',
+    blurb: 'A big winter map for big battles. The north fights the south across the snow: a long lake with three bridges and a line of creeks lie between them, old roads wind through the middle, and lakes sit in the corners. Ore and gems lie all over.',
     info: '210 × 210 cells · 8 start positions · made for 3 v 3',
     theme: 'snow',   // painted as winter (paintTerrain, the minimap, map pictures, base pads, camouflage)
     bridge: 'concrete',   // concrete bridges (art.js concreteDeck) instead of timber
-    weather: { kind: 'snow', chance: 0.5 },   // rolled per battle (rollWeather in art.js); looks only
     size: 210,   // cells a side (setMapSize); the 126-cell design at 5/3 (168 until 2026.11.12)
     // The north (start positions 0-3) against the south (4-7), each alliance on its own half (newWorld): a 1 v 1
     // starts one player on each. The lake's bridges and the eastern creeks lie between them. Nearly symmetric by a
@@ -421,11 +421,10 @@ const MAPS = {
   lakes: {
     name: 'Lakeside',
     img: 'maps/lakes.png',
-    blurb: 'A big island of lakes for 3 v 3. The north fights the south round the lakes in the middle: four bridges cross them, and narrow land joins the flanks. Every base has ore of its own, with gems behind each and out by the lakes. North of the middle, a plateau ringed by cliffs looks down over a big ore field: one ramp up its back. Some battles are fought in a thunderstorm.',
+    blurb: 'A big island of lakes for 3 v 3. The north fights the south round the lakes in the middle: four bridges cross them, and narrow land joins the flanks. Every base has ore of its own, with gems behind each and out by the lakes. North of the middle, a plateau ringed by cliffs looks down over a big ore field: one ramp up its back.',
     info: '192 × 192 cells · 6 start positions · made for 3 v 3',
     bridge: 'concrete',   // concrete bridges (art.js concreteDeck)
     bridgeW: 4,   // its traced bridges (6 to 10 cells wide) trimmed to 4 across (world.js genLayoutMap; owner, 2026-11-24)
-    weather: { kind: 'rain', chance: 0.5 },   // rolled per battle (rollWeather in art.js); looks only. Rain brings lightning (drawWeather)
     size: 192,   // cells a side: the design at twice its size (96 design cells, so each is 2 x 2 game cells; 96 until 2026.11.14.5, which ran out of ore)
     // The north (start positions 0-2) against the south (3-5); the design's two middle starts were removed (owner's call). Nearly symmetric by a half turn, so each start has a
     // twin on the other side. (The tool lists starts west first; they are reordered here.)
@@ -795,7 +794,7 @@ const MAPS = {
   village: {
     name: 'Crossroads Village',
     img: 'maps/village.png',
-    blurb: 'Open farmland with a village where the roads meet. West fights east for the streets, the square and the gem fields at its gates. The houses are different every battle, block the way like any building and fall to the fighting round them. Day turns to night, and some battles are fought in the rain.',
+    blurb: 'Open farmland with a village where the roads meet. West fights east for the streets, the square and the gem fields at its gates. The houses are different every battle, block the way like any building and fall to the fighting round them.',
     info: '144 × 144 cells · 4 start positions · made for 2 v 2',
     // West (start positions 0-1) against east (2-3); a 1 v 1 starts one player on each side (newWorld).
     teams: [[0, 1], [2, 3]],
@@ -804,8 +803,6 @@ const MAPS = {
     // its own village. Neutral; hurt by blasts near them and by an ordered attack (ATTACK GROUND), down to rubble.
     startHill: true,   // every base on a broad hilltop (world.js makeHeights)
     village: true,
-    weather: { kind: 'rain', chance: 0.5 },   // as Lakeside: rain in half the battles, with lightning (art.js drawWeather, world.js lightningStrikes)
-    daynight: true,   // day and night come round (art.js dayNight; looks only)
     // A fixed layout, made by python3 tools/make-village-map.py (mirrored both ways, so the four starts are alike).
     square: [64,64,79,79],
     lamps: [[51.85,53.5],[53.5,51.85],[51.85,65.5],[65.5,51.85],[51.85,77.5],[77.5,51.85],[51.85,89.5],[89.5,51.85],[59.85,53.5],[53.5,59.85],[59.85,65.5],[65.5,59.85],[59.85,77.5],[77.5,59.85],[59.85,89.5],[89.5,59.85],[73.85,53.5],[53.5,73.85],[73.85,89.5],[89.5,73.85],[93.85,53.5],[53.5,93.85],[93.85,65.5],[65.5,93.85],[93.85,77.5],[77.5,93.85],[93.85,89.5],[89.5,93.85],[85.85,53.5],[53.5,85.85],[85.85,65.5],[65.5,85.85],[85.85,77.5],[77.5,85.85],[85.85,89.5],[89.5,85.85],[64.4,64.4],[79.6,64.4],[64.4,79.6],[79.6,79.6]],
@@ -962,7 +959,7 @@ const MAPS = {
   city: {
     name: 'Rivergate City',
     img: 'maps/city.png',
-    blurb: 'A city split by a river. West fights east through the streets, and the only ways across are three concrete bridges: a boulevard in the north, the main avenue in the middle and a boulevard in the south. The buildings are different every battle, block the streets like any building and fall to the fighting round them. Plazas by the main bridge, parks to hide in, and ore out in the suburbs. Day turns to night under the street lamps.',
+    blurb: 'A city split by a river. West fights east through the streets, and the only ways across are three concrete bridges: a boulevard in the north, the main avenue in the middle and a boulevard in the south. The buildings are different every battle, block the streets like any building and fall to the fighting round them. Plazas by the main bridge, parks to hide in, and ore out in the suburbs.',
     info: '144 × 144 cells · 4 start positions · made for 2 v 2',
     // West (start positions 0-1) against east (2-3); a 1 v 1 starts one player on each side (newWorld).
     teams: [[0, 1], [2, 3]],
@@ -972,7 +969,6 @@ const MAPS = {
     // The city's buildings (world.js genVillage): rolled from the battle's seed on the blocks in `lots`, so every battle has
     // its own city; a fountain and a church by each plaza in `squares`. Neutral; they block, burn and fall like Crossroads Village's.
     village: true,
-    daynight: true,   // day and night come round (art.js dayNight; looks only)
     flats: [[34, 12, 109, 131, 8]],   // the city on level ground (world.js makeHeights), so the bridges lie level with their banks
     // A fixed layout, made by python3 tools/make-city-map.py (mirrored both ways, so the four starts are alike).
     squares: [[51,60,62,68],[81,60,92,68],[51,75,62,83],[81,75,92,83]],
@@ -1130,11 +1126,9 @@ const MAPS = {
   frost: {
     name: 'Frostlight Valley',
     img: 'maps/frost.png',
-    blurb: 'A big snowbound valley for 3 v 3. Three bases in the west face three in the east along three roads, north, middle and south, each through a snowed-in village, with two hamlets on the roads between. Rocky hills squeeze the middle road into a pass and frozen lakes lie between the routes. Day turns to night, the village lamps and windows light the roads, and some battles are fought in falling snow.',
+    blurb: 'A big snowbound valley for 3 v 3. Three bases in the west face three in the east along three roads, north, middle and south, each through a snowed-in village, with two hamlets on the roads between. Rocky hills squeeze the middle road into a pass and frozen lakes lie between the routes.',
     info: '216 × 216 cells · 6 start positions · made for 3 v 3',
     theme: 'snow',   // painted as winter; the village roofs carry snow (models.js snowCover)
-    weather: { kind: 'snow', chance: 0.6 },
-    daynight: true,   // day and night come round (art.js dayNight; looks only)
     size: 216,
     // The west (start positions 0-2) against the east (3-5); a 1 v 1 starts one player on each side (newWorld). The
     // layout is the same for both alliances, turned half round the middle, so each west start has an east twin.
@@ -1371,7 +1365,7 @@ const MAPS = {
   marsh: {
     name: 'Heron Fen',
     img: 'maps/marsh.png',
-    blurb: 'Four bases on high plateaus ringed by cliffs, each with two ramps down into a misty fen: one to your ally, one toward the middle. A deep channel splits west from east, and the only way across is the little fishing village on its island in the middle. Wade the shallows, skirt the pools and reed beds, or take the mud causeways. Always night, always fog in the low ground, and now and then rain.',
+    blurb: 'Four bases on high plateaus ringed by cliffs, each with two ramps down into a misty fen: one to your ally, one toward the middle. A deep channel splits west from east, and the only way across is the little fishing village on its island in the middle. Wade the shallows, skirt the pools and reed beds, or take the mud causeways. Always night, always fog in the low ground.',
     info: '160 × 160 cells · 4 start positions · made for 2 v 2',
     size: 160,
     // West (start positions 0-1) against east (2-3); a 1 v 1 starts one player on each side (newWorld).
@@ -1383,11 +1377,9 @@ const MAPS = {
     marsh: true,       // fords ('f') are the fen's shallows, kept wherever they are (genLayoutMap), painted murky (art.js groundPixels)
     theme: 'marsh',
     village: true,     // the fishing village (world.js genVillage), with rowboats by the jetties and nets drying (boats, racks)
-    weather: { kind: 'rain', chance: 0.15 },   // now and then rain (art.js rollWeather)
-    lightning: false,  // a soft rain: no lightning (art.js lightningAt) and no storms (world.js stormLevel)
-    daynight: true,    // lit as a time of day (art.js dayNight) ...
+    daynight: true,    // lit as a time of day (art.js dayNight) ... (the one map made for a fixed hour: kept, owner 2026-11-30)
     clock: 0,          // ... always night: the clock stands still at midnight (owner: the early morning was not dark enough)
-    mist: 0.65,        // fog in the low ground all battle long (look.js lookFogLevel), in rain too
+    mist: 0.65,        // fog in the low ground all battle long (look.js lookFogLevel)
     // A fixed layout, made by python3 tools/make-marsh-map.py (mirrored both ways, so the four starts are alike).
     square: [75,75,84,84],
     lamps: [[68.1,70.5],[90.9,70.5],[68.1,88.5],[90.9,88.5],[70.5,68.1],[88.5,68.1],[70.5,90.9],[88.5,90.9],[74.6,74.6],[84.4,74.6],[74.6,84.4],[84.4,84.4],[77.3,70.0],[81.7,70.0],[77.3,89.0],[81.7,89.0],[70.0,77.3],[89.0,77.3],[70.0,81.7],[89.0,81.7],[64.5,70.6],[94.5,70.6],[64.5,88.4],[94.5,88.4],[70.6,64.5],[88.4,64.5],[70.6,94.5],[88.4,94.5]],
@@ -1562,7 +1554,7 @@ const MAPS = {
   berlin: {
     name: 'Berlin',
     img: 'maps/berlin.png',
-    blurb: 'A divided city for 3 v 3 or 2 v 2. The Wall runs north to south through the middle, with a bare death strip either side, floodlights and four checkpoints. The Spree winds through the centre with two bridges on each side of the Wall. Fight through the districts, the Tiergarten and the old airfield. Day and night come round.',
+    blurb: 'A divided city for 3 v 3 or 2 v 2. The Wall runs north to south through the middle, with a bare death strip either side, floodlights and four checkpoints. The Spree winds through the centre with two bridges on each side of the Wall. Fight through the districts, the Tiergarten and the old airfield.',
     info: '200 × 200 cells · 6 start positions · made for 3 v 3',
     size: 200,
     // The west of the city (start positions 0-2) against the east (3-5); a 1 v 1 starts one player on each side (newWorld).
@@ -1570,7 +1562,6 @@ const MAPS = {
     teams: [[0, 1, 2], [3, 4, 5]],
     teamSize: 3,
     bridge: 'concrete',   // concrete bridges (art.js concreteBridge)
-    daynight: true,       // day and night come round (art.js dayNight; looks only)
     // Six districts (world.js genVillage): houses rolled from the battle's seed on the plots in `lots`, a fountain and a
     // church by each square in `squares`. Neutral; they block, burn and fall like Crossroads Village's.
     village: true,
@@ -1952,7 +1943,8 @@ const CustomMaps = (() => {
   const KEY = 'rh-custom-maps';
   const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (_) { return {}; } };
   const write = (all) => { try { localStorage.setItem(KEY, JSON.stringify(all)); return true; } catch (_) { return false; } };
-  const add = (id, m) => { MAPS[id] = Object.assign(m, { custom: true }); if (!MAP_LIST.includes(id)) MAP_LIST.push(id); };
+  // (no weather and no day/night cycle on any map, owner 2026-11-30: a map saved with either loads without it)
+  const add = (id, m) => { delete m.weather; delete m.daynight; delete m.clock; MAPS[id] = Object.assign(m, { custom: true }); if (!MAP_LIST.includes(id)) MAP_LIST.push(id); };
   for (const [id, m] of Object.entries(read())) if (m && m.rows && m.spawns) add(id, m);
   return {
     list: () => Object.keys(read()),

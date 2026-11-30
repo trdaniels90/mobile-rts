@@ -2,14 +2,14 @@ const { chromium } = require('playwright');
 // Unit visibility comparison (art.js UNITVIS, docs/NOTES.md "Unit visibility"): one seeded battle per scene, paused, then
 // the same frame drawn with each variant, at a computer's zoom and a phone's, and its cost measured.
 //   node tools/look/unit-vis.js <url of the game> <out dir> <scene> [hd]
-// scenes: day (Crossroads Village at noon), dusk (Twin Lakes, its own dim light), night (Crossroads Village at midnight), bare (Berlin's death strip by day), base (soldiers
+// scenes: day (Crossroads Village), dusk (Twin Lakes, its own dim light), night (Heron Fen, the night map), bare (Berlin's death strip), base (soldiers
 // round a base, Bridge, 3 minutes), mixed (Three Crossings, 8 minutes), army (3 v 3 on Lakes, 12 minutes), snow (Snowbound).
 // Writes <out>/<scene>-<hd|sd>-<desk|phone>-<variant>.png and <out>/<scene>-<hd|sd>.json (frame times, calls, quads, memory).
 const SCENES = {
-  day: { map: 'village', min: 8, fight: true, clock: 0.5 },
+  day: { map: 'village', min: 8, fight: true },
   dusk: { map: 'twinlakes', min: 8, fight: true },
-  night: { map: 'village', min: 8, fight: true, clock: 0.0 },
-  bare: { map: 'berlin', min: 9, fight: true, clock: 0.5 },
+  night: { map: 'marsh', min: 8, fight: true, mode: '2v2' },
+  bare: { map: 'berlin', min: 9, fight: true },
   base: { map: 'bridge', min: 3.5, base: true },
   mixed: { map: 'river', min: 8, fight: true },
   army: { map: 'lakes', min: 12, fight: true, mode: '3v3' },
