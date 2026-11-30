@@ -4144,3 +4144,38 @@ gameplay, data.js, renderer, packer or approved-tank change; no production sheet
   own scripts; shared module untouched). Measured: mean colour about 5% darker overall. Geometry, size (19.3 x 13 game
   px), turret placement, running gear, engine, ramp, optics, olive kit and antenna unchanged. Sheets and renders:
   `tools/blender/reference/ltank/rev2/` (`stage1_sheet.py` new modes `revisions` and `iso`; `compare` takes `--battle-note`).
+- **Revision 2 approved as the production model (owner, 2026-11-30); produced and integrated in the RA2 build** (gameplay
+  integration awaiting the owner's review; then its regression baseline, `fidelity_check.py --type ltank --update`).
+  - **Production:** `ltank_hd.py <layers> production` (32 facings at R 4, about 35 s each: 19 min with the cameo), layers
+    hull, turret, barrel, shadows, masks, lighting maps; `cameo --hi`. Packed with `pack.py <layers> . ltank --muzzle 15.1 2.2
+    --turret-off -2.25 --cameo <dir>` -> `vehicles/ltank/` (794 KB; sheets 2032 x 188, shadows 2032 x 144; hash
+    c19927018331). Masters in the Allies' royal blue (native Allies, as the Medium Tank). The turret's pivot is 9 design units
+    behind the hull's middle: manifest `turret.off` -2.25 game px (the Medium Tank -1.0, the Heavy Tank +0.75), which art.js
+    already applies along the hull's facing, so no drawing change was needed. Muzzle: 15.1 game px out from the turret's pivot
+    (the gun's root at 21.17 design units on the scaled turret + 39.25 of barrel), 2.2 above the turret pictures' centre (gun
+    7.2 game px up, zc 5).
+  - **Game side:** rhveh.js `TYPES` adds `ltank`; sw.js caches its sheets; perf.js names it. data.js, the simulation,
+    collision (r 8), weapon, cost, build time and the server are unchanged. The blue optics are their own emissive material
+    (not team colour, not lamps in the lighting map: production takes one glow material, the warm lamps).
+  - **Checks (step 11):** verify_layers.py: no clipping, whole-px pivots on all 32 facings, layers put together match the
+    approved whole renders at shift (0, 0) (mean colour difference 6-10 of 255), muzzle within 0.40 game px of the gun's tip
+    (mean 0.24). `production_sheet.py` (new: `directions`, `team`, `turret`): the turret turning on the hull at 8 x 4
+    combinations sits on its pivot at every one; every side's colours replace the blue cleanly (blue pixels left outside the
+    mask: 3 of 3579, 0 of 3597, 5 of 23865 on the cameo: edge pixels; the Medium Tank measures 2, 1, 0), the optics stay blue.
+    `battle.js --mine ltank --theirs htank` and `--mine mtank,ltank --theirs ltank` (new options; the Light Tank also in the
+    enemy's red), PC and iPhone, no errors: every Light Tank fires, turrets track while the hulls turn and drive, recoil,
+    flashes at the muzzle, wrecks charred and painted into the ground like the other two tanks'. `overlap.js --types
+    ltank,mtank --faction allies` (new options): six Light Tanks settle 22.4 game px apart (r 8) against a 19.3 px picture
+    (no overlap on screen), all six selected with markers and health bars over the picture; the Allies' build-menu picture is
+    the new one. `fidelity.js` (VTYPE=ltank): frames at 4 are the masters' own pixels (difference 0); detail kept iPhone
+    normal 41% / max 97%, PC 1x normal 83%, PC 2x max 122% (the Medium Tank 42 / 97 / 82 / 120, the Heavy Tank 40 / 100 /
+    79 / 120). Both approved tanks: sheets' hashes unchanged.
+  - **fidelity.js harness fix:** it pauses the battle to measure, and ui.js only takes its Loading card down on a running
+    frame; with a third vehicle building frames at the start the card was sometimes still up and stayed over the capture
+    (the Heavy Tank's check failed with a dimmed picture, a different configuration each run). It now hides the card before
+    measuring. The game itself is unchanged (a running battle takes the card down as before).
+  - **Loading (headless, PC):** the Light Tank's sheets load and their frames are made in about 0.7 s, alongside the other
+    two (Medium 0.5 s, Heavy 0.85 s, in parallel); the three tanks' frames 21.3 MB in memory, their files 2.9 MB.
+  - **Wrecks:** charred and painted into the ground exactly as the other two tanks' (dark patches; wreck improvements are
+    deferred to their milestone).
+  - Sheets: `tools/blender/reference/ltank/production/` (directions, team, turret, wreck, in-game shots and MP4s, fidelity pairs).

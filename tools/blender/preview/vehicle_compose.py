@@ -20,12 +20,15 @@ def manifest(repo, typ):
     return json.load(open(os.path.join(repo, 'vehicles', typ, 'manifest.json')))
 
 
-def compose(repo, typ, face=0.0, tface=None, shadow=False, shadow_alpha=0.8):
+def compose(repo, typ, face=0.0, tface=None, shadow=False, shadow_alpha=0.8, sheet='color'):
     """Facing face (game radians) of the hull, tface of the turret (default: the hull's). Returns an RGBA picture at the
-    masters' R, cropped to what shows; .info['centre'] is the unit's ground point in it and .info['R'] the scale."""
+    masters' R, cropped to what shows; .info['centre'] is the unit's ground point in it and .info['R'] the scale.
+    sheet: 'color' (default), or 'mask' / 'normal' (the same layout) for the team-colour mask or the lighting map."""
     man = manifest(repo, typ); R, N = man['R'], man['facings']
     d = os.path.join(repo, 'vehicles', typ)
-    col = Image.open(os.path.join(d, man['sheets']['color'])).convert('RGBA')
+    col = Image.open(os.path.join(d, man['sheets'][sheet])).convert('RGBA')
+    if sheet != 'color':   # (mask and lighting map have no alpha of their own: each pixel shows where the colour does)
+        col.putalpha(Image.open(os.path.join(d, man['sheets']['color'])).convert('RGBA').getchannel('A'))
     shs = Image.open(os.path.join(d, man['sheets']['shadow'])).convert('RGBA') if shadow else None
     idx = lambda a: round(a / (2 * math.pi) * N) % N
     i, j = idx(face), idx(face if tface is None else tface)

@@ -11,7 +11,8 @@ Where things live: the shared Blender module `tools/blender/rh_vehicle.py` (came
 production layers, build-menu picture; look `R7`), one model script per vehicle (`tools/blender/mtank.py` is the worked
 example and holds only the tank's model), the packer `tools/blender/pack.py`, the game's loader `src/rhveh.js`, the checks
 and comparisons in `tools/blender/preview/` (README there), the regression references `tools/blender/reference/mtank/` and `tools/blender/reference/htank/`
-(`tools/blender/htank_hd.py` is the twin-gun, Soviet example).
+(`tools/blender/htank_hd.py` is the twin-gun, Soviet example; `tools/blender/ltank_hd.py`, the Allied Light Tank's approved
+Revision 2 production model, the example of a turret well behind the hull's middle and of vehicle-local materials).
 History and measurements: "Offline 3D vehicles: Blender pilot" in `docs/NOTES.md`.
 
 ## 1. Visual standard
@@ -100,7 +101,7 @@ masters in the repository.
 | 8 | **Wait for directional approval** | |
 | 9 | The 32-direction production layers and sheets | `<vehicle>.py <layers> production`, `cameo`; `pack.py ... --muzzle --turret-off --cameo` |
 | 10 | Integrate (RA2 build) | add the type to `TYPES` in src/rhveh.js and its sheets to `ART` in sw.js |
-| 11 | Verify | `verify_layers.py` (clipping, pivots, layers against the whole renders, muzzle); `ingame.js` and `combat.js` (movement, turret, firing, recoil, shadows, team colours, wrecks, build menu); `fidelity.js` + `fidelity_check.py` for its image quality; `fidelity.js <run> regress` + `fidelity_check.py . <run> --check`, and the same with `VTYPE=htank` / `--type htank` (both approved tanks unchanged) |
+| 11 | Verify | `verify_layers.py` (clipping, pivots, layers against the whole renders, muzzle); `production_sheet.py` (directions, team colours, turret on the hull); `battle.js`, `overlap.js`, `ingame.js` and `combat.js` (movement, turret, firing, recoil, shadows, team colours, wrecks, build menu); `fidelity.js` + `fidelity_check.py` for its image quality; `fidelity.js <run> regress` + `fidelity_check.py . <run> --check`, and the same with `VTYPE=htank` / `--type htank` (both approved tanks unchanged) |
 | 12 | **In-game screenshots for final approval** | then release only when the owner says |
 
 Nothing unapproved is released.
@@ -250,3 +251,19 @@ broad (9) ambient occlusion.
   so shading and detail stay. Non-team details on the same index (the gold edge of the Soviet star) are left out of the
   mask (`emblem_team`).
 - Check every side with `tools/blender/preview/team_check.py <picture> <mask> <out> --native <faction>`.
+
+## Turret off the middle and vehicle-local materials (worked example: the Allied Light Tank, `ltank_hd.py`)
+
+Approved Revision 2 (owner, 2026-11-30) is the production model; integrated in the RA2 build, its gameplay integration
+under the owner's review (its regression baseline is written after that).
+- **Turret well behind the middle:** `RH.rig(..., turret_at=(-9.0, 0, DECK + 0.4))` and `pack.py --turret-off -2.25` (its x
+  in game px). The production layers centre the turret on its own pivot, and art.js moves it `turret.off` along the hull's
+  facing, so no drawing change is needed for any offset; check with `production_sheet.py <type> turret` (the turret at 8 x 4
+  hull and turret facings) and `verify_layers.py`.
+- **A turret object scaled in the script** (`turret.scale`): put the gun's pivot in the scaled frame (`gun_at` x the scale)
+  and work the muzzle out from it (`--muzzle` = (gun pivot x + barrel length) / 4, lift = gun height in game px - zc).
+- **Vehicle-local materials:** a vehicle may replace entries of `RH.MATS` in its own script (the Light Tank: a darker,
+  rougher armour and less polished gun steel; the Heavy Tank: Soviet armour and red) or append its own (the Light Tank's
+  olive canvas, index 13, and blue optics, 14). Never edit the shared module's palette for one vehicle. Fixed colours that are
+  not team colour (the blue optics) stay out of index 2, so the mask leaves them alone (`production_sheet.py <type> team`
+  reports any blue left outside the mask).

@@ -39,6 +39,13 @@ Approval (workflow steps 4-5) and checks (step 11; serve the repo over http firs
     node tools/blender/preview/fidelity.js <run> [regress] ; python3 tools/blender/preview/fidelity_check.py . <run> [--type t] [--check]
         # in-game image quality against the vehicle's own masters (detail kept, colour difference; pair pictures);
         # `regress` + `--check`: the Medium Tank against tools/blender/reference/mtank/ (fails on any loss)
-    vehicle_compose.py   # (module) a packed vehicle put together at a facing as the game draws it
+    vehicle_compose.py   # (module) a packed vehicle put together at a facing as the game draws it (sheet='mask' for its mask)
+    python3 tools/blender/preview/production_sheet.py . <type> directions|team|turret <out.png>
+        # production previews from the packed sheets: eight directions beside the approved tanks (PC, iPhone); every side's
+        # colours through the mask (and any blue left outside it); the turret turning on the hull (pivot alignment)
+    node tools/blender/preview/battle.js <out> --mine ltank --theirs htank ; node tools/blender/preview/overlap.js <out> --types ltank,mtank --faction allies
+        # any vehicle types in a fight (PC and iPhone, MP4s, wrecks) and in a group (packing, selection, build-menu picture)
+    python3 tools/blender/preview/stage1_sheet.py . model|compare|silhouette|revisions|iso <out.png> ...
+        # stage-1 approval sheets for a new vehicle (see its docstring)
 
 Benchmarks (`bench.js`, `clarity.js`, fidelity.js's frame times) are for milestones, not every vehicle.

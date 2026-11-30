@@ -89,8 +89,9 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
   1x sprites automatically. Normal zoom is the benchmark.
 - Blender scripts in `tools/blender/` (shared module `rh_vehicle.py`, one model script per vehicle); the game draws them
   with `src/rhveh.js`, the voxel renderer is the fallback (`?veh=voxel`).
-- **Converted so far: the Medium Tank and the Soviet Heavy Tank (both approved and locked).** In progress: the Allied Light
-  Tank (Stage 1, from the owner's concept). Do not start another vehicle until the owner says so; never release unapproved assets; no full benchmarks per vehicle (milestones only).
+- **Converted so far: the Medium Tank and the Soviet Heavy Tank (both approved and locked).** The Allied Light Tank:
+  Revision 2 approved as the production model (owner, 2026-11-30; `tools/blender/ltank_hd.py`), produced and integrated in the
+  RA2 build, its gameplay integration awaiting the owner's review (then its regression baseline; not the Mammoth before). Do not start another vehicle until the owner says so; never release unapproved assets; no full benchmarks per vehicle (milestones only).
 
 ## Rain and water (owner's rules, 2026-11-24)
 

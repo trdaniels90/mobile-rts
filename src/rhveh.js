@@ -23,7 +23,7 @@
 /* global hullSprite, turretSprite, barrelSprite, turretOffset, turretZ, BURNT, mkCanvas, HEADLESS, GLR, rgbInt, toView */
 
 const RHVeh = (() => {
-  const TYPES = ['mtank', 'htank'];   // (the Heavy Tank: twin guns, masters in Soviet red; docs/NOTES.md)
+  const TYPES = ['mtank', 'htank', 'ltank'];   // (the Heavy Tank: twin guns, masters in Soviet red; the Light Tank: turret well behind the middle; docs/NOTES.md)
   const q = typeof location !== 'undefined' ? location.search : '';
   let pref = 'sprite';
   try { if (typeof localStorage !== 'undefined' && localStorage.getItem('rh-veh') === 'voxel') pref = 'voxel'; } catch (_) {}

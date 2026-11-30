@@ -77,6 +77,9 @@ const CONFIGS = process.argv[3] === 'regress' ? REGRESS : process.env.CONFIGS ? 
     await p.waitForFunction(() => typeof G !== 'undefined' && G && G.t > 1, null, { timeout: 120000 });
     const info = await p.evaluate(([zoom, opt]) => {
       const sp = document.getElementById('splash'); if (sp) sp.remove();
+      // (the battle is paused below for the measurement, and ui.js only takes its Loading card down on a running frame: a card
+      // up at this moment would stay over the picture; with more vehicle types building frames at the start it sometimes is)
+      const dp = document.getElementById('deploying'); if (dp) dp.style.display = 'none';
       const startZ = __ps.cam.z;
       const native = Math.random; let s = 4242; Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
       if (opt.night) { MAPS.river.daynight = true; MAPS.river.clock = 0; }   // (midnight: dayNight().night 1)
