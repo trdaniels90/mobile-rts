@@ -4,6 +4,11 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.11.30.3', date: '30 November 2026', title: 'Smoother battle starts', groups: [
+    ['Fixed', [
+      'The stutter at the start of a battle now happens behind the lobby instead of in the battle: the lobby waits a little longer until your phone runs smoothly, and the bar keeps moving instead of stopping at 93%.',
+    ]],
+  ] },
   { v: '2026.11.30.2', date: '30 November 2026', title: 'Lobby loading fix for iPhone', groups: [
     ['Fixed', [
       'iPhone: a battle could freeze (clock stopped, map would not move) just as the lobby closed. While the bar fills, the battle now gets ready behind the lobby the way it did under the old loading screen.',
