@@ -4755,3 +4755,30 @@ ground and crag bakes were made again; crag pictures identical; gl.js uV8 3).
   as approved); there bare and sandy patches become mostly worn grass (0.72), as on the ramps.
 - **Locked work:** cliffs S (135, 124, 47) sd 38.6, pad (100, 102, 69), water (53, 67, 97); map-check OK. Anisotropic
   filtering, the track and ramp masks and lazy loading as in Phase 2.
+
+## V9 Phase 1: rocks and environmental details, findings (Copper Bluffs; branch claude/ra2-models, 2026-11-30; report only)
+
+V8 Phase 3 is the locked ground baseline. No rock code or art was changed in this phase: findings and the artwork spec
+(`docs/v9-rock-asset-spec.md`) for the owner first.
+
+- **Three rock sets on Copper Bluffs:** `pics/rocks.webp` (terrain pack V2: 6 piles, each about ten small cube-like stones
+  with near-white tops; strip 959 x 175 at 4x, the widest 61 view px) on rocky cells and beside them, drawn at 0.22-1.04 of
+  their size; the V5 boulders (`pics/boulders-v5.webp`, 8 brown sandstone boulders, each on a grass base from its source)
+  at the crags' feet and rims; the V6 bank boulders (`pics/boulders-v6.webp`, 10, orange) on the banks, loaded with the V6
+  package. Counts (without the V6 package): 619 rocks: 394 V2 piles, 225 V5 boulders.
+- **Why they look fragmented and noisy:** the V2 piles are many small stones with bright tops, so shrunk to 0.2-0.5 they turn
+  to speckle; and every rock sprite (`rockSprite`, `tpackBoulder`, `tpackV6Sprite`) is kept at the strip's 4x resolution
+  (`_k = 4`) and shrunk by the GPU as it is drawn (2x in HD frames, 4x otherwise) from atlas pages with no mipmaps, which
+  aliases. Trees, by contrast, are made at the frame's own size (HD.K). The rock caches are also keyed by an unrounded
+  scale, so nearly every rock has its own little canvas (hundreds).
+- **Walkability:** 246 of the rocks stand on walkable cells (104 V2 piles beside rocky cells, 142 V5 boulders at cliff feet
+  and rims, up to 0.86 of a 60 px boulder). They are upright and sorted with the units, so they can cover part of a unit
+  behind them and make open ground look blocked.
+- **What the renderer can do without gameplay changes:** larger boulders and clusters, yes: rock pieces are upright sprites
+  of any size (pictures up to 400 px share the atlas pages; larger get their own texture), placed by art.js groundPainter
+  only for looks; blocking comes from the cells (rocky cells, `t === 3`, 100 on this map, plus crags and water). Plan for
+  Phase 2, once art arrives: big boulders and formations only on blocked cells, composed into clusters (one large, two or
+  three medium, small stones round them) with trees and bushes beside them; on walkable ground only the small flat
+  clusters, drawn in the V7 undergrowth pass (under every unit); each sprite made once at its display size (HD.K px a view
+  px, one resample), sizes rounded to steps of 0.05 so they share canvases; a soft contact shadow from the undergrowth pass;
+  the new strip fetched only for this map. No texture slot is involved (sprites are not ground textures).
