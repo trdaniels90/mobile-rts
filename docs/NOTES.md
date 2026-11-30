@@ -3618,3 +3618,13 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
 - Tested headless (computer against computer): a Normal 1 v 1 for 22 minutes (one side landed up to 12 units at once and destroyed 6
   structures; the other lost its Transports to the first side's warships), and a Hard 2 v 2 (all four built yards and Transports by
   minute 9; two had landed 12 and 9 units).
+
+## Ore Trucks only use a refinery they can drive to (contributor's fix by JGFortanelli, branch `friend/ore-trucks-island`, both modes; the server must match)
+
+On Twin Isles a truck took the nearest refinery as the crow flies, which could be on the other island, and drove to the shore
+facing it and stayed there. world.js `landOf` labels each piece of land (ground joined by bridges and fords; open water 0), worked
+out again when a bridge span falls or is rebuilt and kept off G; `landAt` reads it (land next to a water cell, for a truck or
+dock against the shore). `nearestRefinery(u)`: the nearest of its own refineries whose dock is on the truck's own piece of land,
+used where a truck heads home to unload (`updateHarvester` 'return') and where it picks a field (`pickField`). With none it can
+reach, it waits where it is and the player is told "Ore Truck cannot reach a refinery" (every 30 s at most). A span down splits
+the banks; rebuilt, trucks cross again. Test: `node tools/sim/ore-islands.js <repo>` (Twin Isles and Rivergate City).
