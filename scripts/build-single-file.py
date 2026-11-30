@@ -1,14 +1,27 @@
 #!/usr/bin/env python3
 """Bundle the game into one self-contained HTML file (CSS and JS inlined).
 
-Usage: python3 scripts/build-single-file.py [output.html]
+Usage: python3 scripts/build-single-file.py [output.html] [--diag]
 Useful for hosts that serve a single page, such as a Claude artifact.
+--diag: the diagnostics build (src/diag.js always on; no match reports to Supabase).
+Every build carries window.RH_BUILD: the git commit and branch it was made from, and when.
 """
 import pathlib
 import re
 import sys
+import subprocess
+import datetime
 
 root = pathlib.Path(__file__).resolve().parent.parent
+args = [a for a in sys.argv[1:] if not a.startswith('--')]
+diag = '--diag' in sys.argv
+def git(*a):
+    try: return subprocess.run(['git', *a], cwd=root, capture_output=True, text=True).stdout.strip()
+    except Exception: return ''
+dirty = bool(git('status', '--porcelain', '--', 'src', 'index.html', 'style.css'))
+build = {'commit': git('rev-parse', '--short', 'HEAD') + ('+dirty' if dirty else ''), 'branch': git('rev-parse', '--abbrev-ref', 'HEAD'),
+         'built': datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%MZ'), 'diag': diag}
+import json
 html = (root / 'index.html').read_text()
 body = re.search(r'<!-- BEGIN BODY -->(.*)<!-- END BODY -->', html, re.S).group(1)
 fonts = re.search(r'<link rel="stylesheet" href="(https://fonts[^"]+)">', html).group(1)
@@ -26,11 +39,12 @@ out = f'''<title>Red Horizon</title>
 {css}
 </style>
 {body.strip()}
+<script>window.RH_BUILD = {json.dumps(build)};</script>
 <script>
 {js}
 </script>
 '''
-dest = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else root / 'dist' / 'red-horizon.html'
+dest = pathlib.Path(args[0]) if args else root / 'dist' / 'red-horizon.html'
 dest.parent.mkdir(parents=True, exist_ok=True)
 dest.write_text(out)
 print(f'Wrote {dest} ({len(out) // 1024} KB)')

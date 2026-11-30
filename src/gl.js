@@ -1637,6 +1637,12 @@ void main() {
     const sc = SC ? SC.w * SC.h * 12 : 0, lb = LB ? LB.w * LB.h * 4 * LB.b.length : 0, lit = LIT ? LIT.w * LIT.h * 4 : 0, scr = cv ? cv.width * cv.height * 4 : 0;
     return { scene: sc, light: lb, lit, screen: scr, total: sc + lb + lit + scr, frame: SC ? [SC.w, SC.h] : null };
   };
+  // diag.js (diagnostics only): what WebGL keeps for the battle: textures by kind, the bits atlases, ground tiles on the GPU.
+  R.diag = () => {
+    let texN = 0, texPx = 0, big = 0;
+    for (const t of texOf.values()) { texN++; const w = (t.w || 0) * (t.h || 0); texPx += w; if (w > big) big = w; }
+    return { texOf: texN, texOfMB: Math.round(texPx * 4 / 1048576), texOfBiggestMP: Math.round(big / 1e5) / 10, atlases: atlases.length, groundTex: S && S.tex ? S.tex.size : 0, failed: !!failed };
+  };
   R.ready = () => !failed && !R.paused && !!G && !!G.ground && !!G.ground.gl;   // (this frame will be drawn by WebGL, as far as can be told before)
   return R;
 })();
