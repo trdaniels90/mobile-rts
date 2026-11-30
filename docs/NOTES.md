@@ -4527,3 +4527,38 @@ same in normal and HD.
     rebake, compare.
 - **Checks:** map-check OK (0 open cells and 0 ore cells under drawn rock). Village's ground rebaked byte for byte the
   same.
+
+## V6 Phase 3: the V6 shoreline package (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+The owner's Red_Horizon_V6_Shoreline_Pack:
+- shoreline_embankment and water_tile (1024 x 1024 RGB, seamless; the water's mean is exactly 54, 67, 96);
+- ten shoreline boulders (180 x 140 RGBA, 4x), and an atlas of them;
+- two bridge abutments (200 x 160 RGBA).
+
+It is kept in `maps/designs/sheets/shore-v6/`. Phase 2 is backed up in `backup/v6-phase2-2026-11-30/`.
+- **Build:** staged under the names tools/tpack/v6_art.py matches: shore, water, boulder_01-10 (the singles, not the
+  atlas), abut_01 (left) and abut_02 (right). The script's `shore*` would have taken the boulders too. Output:
+  `tpack/v6_art.js` (1.5 MB, lazy, Copper Bluffs `v6Art: true`, in sw.js ART) and `pics/boulders-v6.webp`.
+- **Each part on its own** (`?v6shore=0`, `?v6water=0`, `?v6boulders=0`, `?v6abut=0`; src/tpack.js `tpackV6Has`), each
+  compared in HD. All four kept:
+  - **embankment:** natural mixed sandstone, rounded stones, gravel and a little grass, in place of Phase 2's procedural
+    stones. The wet edge at the water is kept (procedural);
+  - **water:** in the water slot on this map. The renderer darkens and cools water (the tile showed as 30, 49, 78), so it
+    is calibrated once (x 1.78, 1.37, 1.23) to show as its own colour, with no further grade: measured HD (49, 64, 95),
+    sat 0.49, against the target's (54, 67, 96). The Phase 2 damping is not applied to it. Phase 2's water was
+    (53, 67, 97); either is within a few levels of the target;
+  - **boulders:** the bank boulders (113), clustered and sized as Phase 2. One soft engine shadow is added (the script);
+    the pictures keep their own contact shading;
+  - **abutments:** flat ground pieces painted into the ground (not standing sprites, which would be drawn over units),
+    through the inverse of the view (art.js groundPainter `abutPics`, with the bridges in decorate):
+    - anchored at the middle of the stone edge that faces the deck, half a cell beyond its end;
+    - sized so that edge spans the deck's width as seen (x 1.15);
+    - baked with the ground. Phase 2's cobbled pads are off when they are present.
+- **Loading:**
+  - the crags' bake waits for the package, as the ground's key includes it. Without the wait, the first check missed and
+    the crags were made in play;
+  - with baked ground, only the standing stones are remade when the package arrives; unbaked (HD) ground is repainted.
+- **Checks:**
+  - cliffs rebaked byte for byte the same, normal and HD;
+  - map-check OK (0 open and 0 ore cells under drawn rock);
+  - Village's ground byte for byte the same.

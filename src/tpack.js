@@ -197,3 +197,7 @@ function tpackV6Sprite(kind, v, sc, flip) {
   v6Cache.set(key, s);
   return s;
 }
+
+// V6 Phase 3 (2026-11-30, the V6 package): each part on its own for testing (?v6shore=0, ?v6water=0, ?v6boulders=0, ?v6abut=0)
+const V6PART = (k) => !(typeof location !== 'undefined' && new RegExp('[?&]v6' + k + '=0\\b').test(location.search));
+const tpackV6Has = (k) => tpackV6ArtReady() && !!TPACK_V6[k] && V6PART({ shore: 'shore', water: 'water', boulders: 'boulders', abutDecal: 'abut' }[k]);

@@ -500,6 +500,7 @@ const CliffSheets = (() => {
 })();
 function cliffBakeStart(L) {
   if (L.bake !== undefined || !CliffSheets.settled) return;
+  if (G && typeof tpackV6ArtFor === 'function' && tpackV6ArtFor(G.mapId) && !tpackV6ArtReady()) { tpackV6Load(); return; }   // (the V6 package is in the ground's key: wait for it)
   const man = CliffSheets.manifest, id = validMap(G.mapId), m = man && man.maps && man.maps[id];
   if (!m || m.key !== groundKey(G)) { L.bake = null; return; }
   const dir = CliffSheets.dir + id + '/', q = '?k=' + m.key + '.' + man.code, B = L.bake = { ready: false, failed: false, n: 0, of: m.files || 1 };

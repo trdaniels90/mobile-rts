@@ -47,6 +47,16 @@ def strip(files, name, widest):
     S_.save(os.path.join(repo, 'pics', name + '-v6.webp'), lossless=True, method=6)
     return items
 if pick('boulder*.png'): out['boulders'] = strip(pick('boulder*.png'), 'boulders', 46)
-if pick('abut*.png'): out['abut'] = strip(pick('abut*.png'), 'abut', 50)
+# abutments: flat ground pieces, painted into the ground (art.js groundPainter, abutDecal), not standing sprites: each as
+# RGBA (4 px a screen px, cropped) with its anchor, the middle of its stone edge facing the deck (left piece: its right edge;
+# right piece: its left edge). abut_01 is the west (left) piece, abut_02 the east.
+dec = []
+for i, f in enumerate(pick('abut*.png')):
+    im = Image.open(f).convert('RGBA'); im = im.crop(im.getbbox()); a = np.asarray(im); al = a[..., 3] > 128
+    cols = np.nonzero(al.any(0))[0]; edge = cols.max() if i == 0 else cols.min()
+    band = al[:, max(0, edge - 6):edge + 1].any(1) if i == 0 else al[:, edge:edge + 7].any(1)
+    ys = np.nonzero(band)[0]
+    dec.append({'w': im.width, 'h': im.height, 'ax': int(edge), 'ay': int((ys.min() + ys.max()) / 2), 'span': int(ys.max() - ys.min()), 'b64': b64(a)})
+if dec: out['abutDecal'] = dec
 open(os.path.join(repo, 'tpack', 'v6_art.js'), 'w').write("'use strict';\n// The V6 shoreline and water package (tools/tpack/v6_art.py).\nconst TPACK_V6 = " + json.dumps(out) + ";\n")
 print({k: (len(v) if isinstance(v, list) else v['w']) for k, v in out.items()})

@@ -719,7 +719,7 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra
             col = [col[0] + (sc[0] - col[0]) * k, col[1] + (sc[1] - col[1]) * k, col[2] + (sc[2] - col[2]) * k];
           }
         }
-        if (V6P2 && BR6.length && !(wv > 0.5)) { const ab = abutAt(x, y); if (ab) col = [col[0] + (ab[0] - col[0]) * ab[3], col[1] + (ab[1] - col[1]) * ab[3], col[2] + (ab[2] - col[2]) * ab[3]]; }   // (Phase 2: the bridges' stone abutments)
+        if (V6P2 && BR6.length && !(wv > 0.5) && !(extra && extra.abut6)) { const ab = abutAt(x, y); if (ab) col = [col[0] + (ab[0] - col[0]) * ab[3], col[1] + (ab[1] - col[1]) * ab[3], col[2] + (ab[2] - col[2]) * ab[3]]; }   // (Phase 2: the bridges' stone abutments)
         if (hgt && !(wv > 0.5)) {   // hills (look test): slopes toward the sun (the screen's upper left) lit, the others shaded
           const h0 = bil(hgt, fx, fy), gx = (bil(hgt, fx + 0.25, fy) - bil(hgt, fx - 0.25, fy)) / (CELL * 0.5), gy = (bil(hgt, fx, fy + 0.25) - bil(hgt, fx, fy - 0.25)) / (CELL * 0.5);
           // HILL_SHADE: how strongly (1: the first version; owner 2026-11-19: "too faint"). Lit slopes a little warmer,
@@ -926,7 +926,7 @@ const TERRAIN_TUNE = (() => {
 // (V5 Phase 2: the scree tile itself rides along (the ground workers have no other way to it); groundKey uses mapExtra(id, true),
 // which names it instead)
 const mapExtra = (id, key) => { const m = MAPS[validMap(id)], T = TERRAIN_TUNE, v5 = typeof tpackV5For === 'function' && tpackV5For(id), p2 = v5 && tpackV5P2(id), p3 = p2 && tpackV5P3(id), p4 = p3 && tpackV5P4(id), hd = typeof mapHillDraw === 'function' ? mapHillDraw(id) : 2.5;
-  return { pads: m.pads || null, smooth: !!m.smoothGrass, pack: true, ...(v5 ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && TPACK_V6.shore ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
+  return { pads: m.pads || null, smooth: !!m.smoothGrass, pack: true, ...(v5 ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('shore') ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}), ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('abutDecal') ? { abut6: TPACK_V6.abutDecal.length } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
 function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeKind, hgt, mesas, extra) {
   const snow = theme === 'snow', px = groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra);
   const pack = !!(extra && extra.pack);
@@ -1004,7 +1004,7 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
             const pk = r6(), [ox, oy] = land[Math.floor(r6() * land.length)], rr = r6(), rx = r6(), ry = r6(), fl = r6() < 0.5;
             const P2b = !!(extra && extra.v6p2), clu6 = P2b ? sizeNoise(cx * 2.1 + 11, cy * 2.1 + 5) : 0.5;   // (Phase 2: in clusters, none elsewhere; sizes mixed wider)
             if ((P2b ? pk < (clu6 > 0.55 ? 0.6 : 0.06) : pk < 0.28) && !(bridges || []).some((b) => Math.hypot((cx + 0.5) * CELL - b.a.x, (cy + 0.5) * CELL - b.a.y) < b.w * 1.8 || Math.hypot((cx + 0.5) * CELL - b.b.x, (cy + 0.5) * CELL - b.b.y) < b.w * 1.8))
-              rocks.push({ kind: 'rockpic', v: Math.floor(rr * 997) % 8, sc: P2b ? (rr < 0.2 ? 0.55 + rr * 0.7 : rr < 0.6 ? 0.3 + rr * 0.2 : 0.16 + (rr - 0.6) * 0.25) : rr < 0.25 ? 0.5 + rr * 0.6 : 0.24 + rr * 0.2, x: (cx + 0.5 + ox * 0.5) * CELL + (rx - 0.5) * (P2b ? 18 : 12), y: (cy + 0.5 + oy * 0.5) * CELL + (ry - 0.5) * (P2b ? 18 : 12), flip: fl, b5: true, ...(P2b ? { b6: true } : {}) });
+              rocks.push({ kind: 'rockpic', v: Math.floor(rr * 997) % 8, sc: P2b ? (rr < 0.2 ? 0.55 + rr * 0.7 : rr < 0.6 ? 0.3 + rr * 0.2 : 0.16 + (rr - 0.6) * 0.25) : rr < 0.25 ? 0.5 + rr * 0.6 : 0.24 + rr * 0.2, x: (cx + 0.5 + ox * 0.5) * CELL + (rx - 0.5) * (P2b ? 18 : 12), y: (cy + 0.5 + oy * 0.5) * CELL + (ry - 0.5) * (P2b ? 18 : 12), flip: fl, b5: true, ...(P2b && typeof tpackV6Has === 'function' && tpackV6Has('boulders') ? { b6: true } : {}) });
           }
           const put0 = put; if (V6r) put = () => { r2(); r2(); };   // (the grey piles' draws still taken, so the cliffs' rubble stays where it was)
           if (!land.length || r2() > (G2 ? 0.78 : 0.5)) { put = put0; continue; }
@@ -1067,7 +1067,32 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
       }
       return { c, x: x0, y: y0 };
     });
-    P = { bridges: bridgePics, stamps, trees };
+    // (V6 Phase 3: the supplied stone abutments, flat on the ground at each straight bridge's ends: each drawn into a world-space
+    // picture through the inverse of the view (toView), so it lies in the ground and is baked with it, under units and the deck)
+    const abutPics = [];
+    if (pack && extra && extra.abut6 && typeof TPACK_V6 !== 'undefined' && TPACK_V6.abutDecal) for (const b of bridges || []) {
+      const dx = b.b.x - b.a.x, dy = b.b.y - b.a.y, L = Math.hypot(dx, dy) || 1;
+      if (Math.abs(dy) > 0.5 && Math.abs(dx) > 0.5) continue;   // (straight bridges only, as the deck picture)
+      for (const [end, D] of [[b.a, TPACK_V6.abutDecal[0]], [b.b, TPACK_V6.abutDecal[1] || TPACK_V6.abutDecal[0]]]) {
+        const out = end === b.a ? -1 : 1, ex = end.x + dx / L * out * CELL * 0.5, ey = end.y + dy / L * out * CELL * 0.5;   // (past the deck's approach slab)
+        const src = mkCanvas(D.w, D.h), sg = src.getContext('2d'), id = sg.createImageData(D.w, D.h), raw = atob(D.b64);
+        for (let i = 0; i < raw.length; i++) id.data[i] = raw.charCodeAt(i);
+        sg.putImageData(id, 0, 0);
+        // view px per image px: the stone edge spans the deck's width as seen (a world segment W across the deck, in view)
+        const [vx, vy] = toView(dy / L * b.w, -dx / L * b.w), k = Math.hypot(vx, vy) * 1.15 / D.span;
+        // image px -> view (about the anchor) -> world: the inverse of toView: [c, s/F; -s, c/F]
+        const c = VIEW.c, s = VIEW.s, F = VIEW.F, M = [c * k, -s * k, s / F * k, c / F * k];
+        const corners = [[0, 0], [D.w, 0], [0, D.h], [D.w, D.h]].map(([u, v]) => [ex + M[0] * (u - D.ax) + M[2] * (v - D.ay), ey + M[1] * (u - D.ax) + M[3] * (v - D.ay)]);
+        const x0 = Math.floor(Math.min(...corners.map((q) => q[0]))) - 1, y0 = Math.floor(Math.min(...corners.map((q) => q[1]))) - 1;
+        const x1 = Math.ceil(Math.max(...corners.map((q) => q[0]))) + 1, y1 = Math.ceil(Math.max(...corners.map((q) => q[1]))) + 1;
+        const cv = mkCanvas((x1 - x0) * GK, (y1 - y0) * GK), g = cv.getContext('2d');
+        g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+        g.setTransform(M[0] * GK, M[1] * GK, M[2] * GK, M[3] * GK, (ex - x0 - M[0] * D.ax - M[2] * D.ay) * GK, (ey - y0 - M[1] * D.ax - M[3] * D.ay) * GK);
+        g.drawImage(src, 0, 0);
+        abutPics.push({ c: cv, x: x0, y: y0 });
+      }
+    }
+    P = { bridges: bridgePics.concat(abutPics), stamps, trees };
   }
   // Bridges and scenery over that part of the ground, already in g at (ox, oy).
   // K (HD ground): g holds K pixels per world pixel (ox, oy, w, h stay in world pixels).
