@@ -128,10 +128,12 @@ function uprightCtx(g) {
 // unit's picture, so it stands out from grass, dirt and shadow. outlineOf(s, col) makes it once per sprite and colour
 // (the picture's silhouette grown by one world pixel to the sides, up and down, filled with col); blit draws it between
 // the shadow and the picture while blitOutline holds a colour (drawUnitBody sets it: OUTLINE.mode 'dark' or 'team',
-// the team's light colour). ?outline=0 in the address turns it off, ?outline=dark / team picks the kind, to compare.
+// the team's light colour). Off unless ?outline=dark or ?outline=team is in the address (owner, 2026-11-30: the dark one
+// did too little for soldiers and the team one changed the look too much; kept as variant B of the comparison below,
+// and for the 2D way's Competitive, which has no shader to draw an edge with).
 const OUTLINE = (() => {
   const m = typeof location !== 'undefined' && /[?&]outline=(\w+)/.exec(location.search);
-  return { on: !(m && m[1] === '0'), mode: m && /^(dark|team)$/.test(m[1]) ? m[1] : 'dark', dark: 'rgba(8,10,6,0.6)', teamA: 0.75 };
+  return { on: !!(m && /^(dark|team)$/.test(m[1])), mode: m && /^(dark|team)$/.test(m[1]) ? m[1] : 'team', dark: 'rgba(8,10,6,0.6)', teamA: 0.75 };
 })();
 const outlineMemo = new WeakMap();
 let blitOutline = null;
@@ -149,16 +151,64 @@ function outlineOf(s, col) {
   if (k > 1) c._k = k;
   o = { img: c, ox: s.ox - d / k, oy: s.oy - d / k };
   if (img._ox !== undefined) { c._ox = img._ox - d / k; c._oy = img._oy - d / k; }
-  per.set(col, o);
+  per.set(col, o); OUTLINE.made = (OUTLINE.made || 0) + 1;
   return o;
 }
-function unitOutlineCol(u) {
-  if (!OUTLINE.on) return null;
-  if (OUTLINE.mode === 'team') {
+function unitOutlineCol(u, force) {
+  if (!OUTLINE.on && !force) return null;
+  if ((force || OUTLINE.mode) === 'team') {
     const t = G.teams[u.team], c = t && t.pal && t.pal.light;
     if (c) { const n = parseInt(c.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${OUTLINE.teamA})`; }
   }
   return OUTLINE.dark;
+}
+// Unit visibility (2026-11-30, looks only, both modes, NOT RELEASED: the owner is comparing the kinds; docs/NOTES.md
+// "Unit visibility"). Three settings kept in rh-unitvis (?unitvis=classic / enhanced / competitive in the address wins):
+//   classic: as before. enhanced: units lifted (dark and middle tones up, highlights kept), their team colour brighter
+//   and more saturated, a floor under them at night, and a faint team-colour edge. competitive: the same with a strong edge.
+// All of it is done in gl.js's picture shader on the unit's own quad (GLR.ufx marks the pictures blit draws for a unit;
+// the shader gets the team's index, the rest are uniforms set once a frame): no extra quads, textures or work per sprite.
+// P.ell (variant E, a test only) adds a small team-colour ellipse on the ground under each unit: one more quad a unit, from
+// one picture per team colour. The 2D way (?gl=off, no WebGL2) has no shader: Classic, plus B's outline for Competitive.
+// Units are only ever touched while drawUnitBody draws them, so what is not drawn (fog, cloaked or submerged enemies,
+// what a remote side does not see) gets nothing either.
+const UNITVIS = (() => {
+  const PRESETS = {
+    classic: { lum: 1, sat: 0, tlum: 0, night: 0, edge: 0, ell: 0 },
+    enhanced: { lum: 1.25, sat: 0.45, tlum: 0.15, night: 0.5, edge: 0.3, ell: 0 },
+    competitive: { lum: 1.25, sat: 0.45, tlum: 0.15, night: 0.5, edge: 0.85, ell: 0 },
+  };
+  // (until the owner approves it, the setting counts only with ?unitvis= in the address: ?unitvis=1 for the one kept on
+  // this device, or a kind by name; without it every copy draws Classic)
+  let mode = 'classic';
+  const m = typeof location !== 'undefined' && /[?&]unitvis=(\w+)/.exec(location.search);
+  if (m) try { const v = typeof localStorage !== 'undefined' && localStorage.getItem('rh-unitvis'); if (PRESETS[v]) mode = v; } catch (_) {}
+  if (m && PRESETS[m[1]]) mode = m[1];
+  const U = { PRESETS, mode, P: Object.assign({}, PRESETS[mode]), test: !!m,
+    set(k) { if (!PRESETS[k]) return; U.mode = k; U.P = Object.assign({}, PRESETS[k]); try { localStorage.setItem('rh-unitvis', k); } catch (_) {} },
+    // (per team and edge on/off, made once: no objects made per unit per frame)
+    fx: [],
+    fxFor(team, edge) { const i = team * 2 + (edge ? 1 : 0); return U.fx[i] || (U.fx[i] = { team, edge: edge ? 1 : 0 }); },
+  };
+  return U;
+})();
+let blitFx = null, blitEll = null;   // (blitEll: the unit whose ground ellipse blit draws, over its shadow and under it)   // (drawUnitBody: what blit marks the unit's own pictures with, for gl.js)
+const ellPics = new Map();   // team colour and size -> its ground ellipse (variant E); a few colours x a few sizes, made once
+function unitEllipse(g, u) {
+  if (u.cls === 'air' || u.chute > 0 || (u.def.sub && !u.exposed)) return;
+  const t = G.teams[u.team], col = t && t.pal ? t.pal.light : '#ffffff';
+  const r = Math.max(4, Math.round((u.cls === 'inf' ? 7 : u.def.r + 4) * UNITVIS.P.ell)), key = col + '|' + r;
+  let P = ellPics.get(key);
+  if (!P) {   // at 2 px a world px (a circle on the ground: the view's own transform lays it flat)
+    const Q = 2, n = (r + 1) * 2 * Q, c = mkCanvas(n, n), x = c.getContext('2d'), m = n / 2;
+    x.fillStyle = col; x.globalAlpha = 0.28; x.beginPath(); x.arc(m, m, r * Q, 0, 7); x.fill();
+    x.globalAlpha = 0.9; x.strokeStyle = col; x.lineWidth = Q * 1.5; x.beginPath(); x.arc(m, m, r * Q - Q * 0.75, 0, 7); x.stroke();
+    ellPics.set(key, P = c);
+  }
+  const h = r + 1, up = g.upright, sm = g.imageSmoothingEnabled;
+  g.upright = false; g.imageSmoothingEnabled = false;   // (flat on the ground; unsmoothed so it joins the units' run of quads)
+  g.drawImage(P, u.x - h, u.y - h, h * 2, h * 2);
+  g.upright = up; g.imageSmoothingEnabled = sm;
 }
 function blit(g, s, x, y, shadow, on) {
   if (DIAG.flags.noshadow) shadow = false;   // (diag.js isolation: no cast shadows)
@@ -168,8 +218,9 @@ function blit(g, s, x, y, shadow, on) {
     const R = frameRound, px = on ? on[0] + R(X - on[2]) : R(X), py = on ? on[1] + R(Y - on[3]) : R(Y);
     g.upright = false; g.setTransform(1, 0, 0, 1, 0, 0);
     if (shadow !== false && s.sh) { g.globalAlpha = 0.45; g.drawImage(s.sh, px + R(s.sox), py + R(s.soy)); g.globalAlpha = 1; }
+    if (blitEll) { g.setTransform(m); unitEllipse(g, blitEll); blitEll = null; g.setTransform(1, 0, 0, 1, 0, 0); g.upright = false; }
     if (ol) g.drawImage(ol.img, px + R(ol.ox), py + R(ol.oy));
-    g.drawImage(s.img, px + R(s.ox), py + R(s.oy));
+    if (blitFx) { GLR.ufx = blitFx; g.drawImage(s.img, px + R(s.ox), py + R(s.oy)); GLR.ufx = null; } else g.drawImage(s.img, px + R(s.ox), py + R(s.oy));
     g.setTransform(m); g.upright = true;
     return [px, py, X, Y];
   }
@@ -178,8 +229,9 @@ function blit(g, s, x, y, shadow, on) {
     g.drawImage(s.sh, Math.round(x + s.sox), Math.round(y + s.soy));
     g.globalAlpha = 1;
   }
+  if (blitEll) { unitEllipse(g, blitEll); blitEll = null; }
   if (ol) g.drawImage(ol.img, Math.round(x + ol.ox), Math.round(y + ol.oy));
-  g.drawImage(s.img, Math.round(x + s.ox), Math.round(y + s.oy));
+  if (blitFx) { GLR.ufx = blitFx; g.drawImage(s.img, Math.round(x + s.ox), Math.round(y + s.oy)); GLR.ufx = null; } else g.drawImage(s.img, Math.round(x + s.ox), Math.round(y + s.oy));
 }
 
 // ---------------------------------------------------------------------------
@@ -2435,8 +2487,11 @@ function drawBoarding(g, fx) {
   try { drawUnitBody(g, u, G.t); } finally { g.globalAlpha = a; }
 }
 function drawUnitBody(g, u, t) {
-  blitOutline = unitOutlineCol(u);
-  try { drawUnitBody1(g, u, t); } finally { blitOutline = null; }
+  const P = UNITVIS.P, glOn = typeof GLR !== 'undefined' && GLR.on && !GLR.paused, gl = glOn && GLR.ufxOk;
+  blitOutline = unitOutlineCol(u) || (!glOn && P.edge > 0.5 ? unitOutlineCol({ team: u.team }, 'team') : null);
+  blitFx = gl && (P.lum !== 1 || P.sat || P.tlum || P.night || P.edge) ? UNITVIS.fxFor(u.team, P.edge > 0 && !(u.def.sub && !u.exposed)) : null;
+  blitEll = P.ell ? u : null;   // (blit draws it with the unit's first picture, the body)
+  try { drawUnitBody1(g, u, t); } finally { blitOutline = null; blitFx = null; blitEll = null; }
 }
 function drawUnitBody1(g, u, t) {
   drawVar = G.teams[u.team].variant | 0;
@@ -2555,7 +2610,9 @@ function drawUnitBody1(g, u, t) {
   if (ts) {
     const z = turretZ(u.def) * VK, off = u.def.draw === 'jeep' ? -3 : u.def.draw === 'apc' ? 0 : ship ? u.def.size.fwd || 0 : -1;
     const [lx, ly] = liftPt(u.x, u.y, z), tx = lx + Math.cos(u.face) * off - Math.cos(u.tface) * kick, ty = ly + Math.sin(u.face) * off - Math.sin(u.tface) * kick * 0.6;
-    blit(g, ts, tx, ty, false, hullAt);   // (a whole-pixel offset from the hull: the turret stays put on it as the tank moves)
+    const fx0 = blitFx; if (fx0) blitFx = UNITVIS.fxFor(u.team, false);   // (no edge round the turret: it would be drawn over the hull)
+    blit(g, ts, tx, ty, false, hullAt);
+    blitFx = fx0;   // (a whole-pixel offset from the hull: the turret stays put on it as the tank moves)
     if (u.fireT > 0) {
       const len = u.def.size.tur ? u.def.size.tur + u.def.size.barrel : 8;
       const side = u.def.weapon && u.def.weapon.stagger && u.barrel ? u.barrel * 1.6 : 0;   // a staggered twin gun: at the barrel that fired

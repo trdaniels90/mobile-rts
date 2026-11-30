@@ -3887,3 +3887,30 @@ ranked candidates: `docs/diagnostics.md`.
   when the recording began (the earliest `bornT`), with runs of the same unit put together (×n). Cards are updated in place
   and not while a finger is on the panel (a redraw under a tap lost it). The top bar's credits are hidden while spectating.
   The replay bar stops short of the sidebar.
+
+## Unit visibility (2026-11-30, NOT RELEASED, looks only, both modes; awaiting the owner's pick)
+
+The owner asked for units that stand out from the ground without losing the Red Alert look, and for a comparison before
+choosing. The dark outline (first try) did too little for soldiers; the team-colour outline (`?outline=team`, art.js
+`OUTLINE`, kept as variant B) changed the look too much. Both are now off unless asked for in the address.
+
+- **Settings** (art.js `UNITVIS`): `classic` (as before), `enhanced` (units lifted, team colour stronger, a floor at night,
+  a faint team-colour edge), `competitive` (the same with a strong edge). Until approved they count only with `?unitvis=`
+  in the address (`?unitvis=enhanced`, or `?unitvis=1` for the one kept in `rh-unitvis`); then Options shows a "Unit
+  visibility" button. Without it every copy draws Classic.
+- **How** (gl.js picture shader, `FS2`): blit marks a unit's own pictures (`GLR.ufx`, set by `drawUnitBody`), and the quad
+  carries the team's index in its colour (red below 0 = a unit). The shader lifts darks and middles (`p*k/(1+(k-1)p)`:
+  whites stay white), raises saturation and brightness only where a pixel's hue is the team's, and draws the edge where a
+  transparent texel touches a solid one; edged quads are one texel bigger all round, so the atlas now keeps pictures 2 px
+  apart and clears the ring round each one it places (`clearRing`). The turret gets no edge (it would line the hull). Night:
+  the lift is raised so a unit keeps at least `P.night` of its daytime brightness under the darkness (at most 2.2x).
+  Uniforms are set once a frame (`unitUniforms`). No extra quads, draw calls or textures; nothing worked out per sprite.
+- **Ground ellipses** (variant E, `P.ell`, a test only): a team-colour ring on the ground under each unit, drawn by blit
+  between the shadow and the unit; one picture per team colour and size; one more quad a unit, in the same run.
+- **The 2D way** (`?gl=off`): no shader, so Enhanced draws as Classic and Competitive uses B's outline pictures.
+- **Rules kept:** only units `drawUnitBody` draws are touched (ui.js `visibleToPlayer` already left out fog, camouflage and
+  units in houses); submerged submarines get no edge or ellipse.
+- **Comparison and cost:** `tools/look/unit-vis.js <url> <out> <scene> [hd]` (scenes day, night, bare, base, mixed, army,
+  snow, dusk). In a 700-unit 3 v 3 (software WebGL, so relative only): draw calls the same for every kind; Enhanced and
+  Competitive within 0-6% of Classic's frame time, ellipses +5-10% and +1 quad a unit, B about +1-7% plus ~120 outline
+  pictures. There is no desert map; Berlin's death strip at noon and Snowbound stood in for bare and bright ground.

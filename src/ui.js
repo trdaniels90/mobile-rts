@@ -2370,6 +2370,12 @@ function draw() {
     if (!G || G.over) { location.reload(); return; }
     syncMenuChoices();
   });
+  // Unit visibility (art.js UNITVIS; not released: shown only with ?unitvis= in the address while the owner compares).
+  $('unitVisBtn').addEventListener('click', () => {
+    const order = ['classic', 'enhanced', 'competitive'];
+    UNITVIS.set(order[(order.indexOf(UNITVIS.mode) + 1) % order.length]);
+    syncMenuChoices();
+  });
   // HD ground (art.js HD.ground, GK): the ground painted at twice the detail with HD on; on by default on a computer, off on a
   // phone (rh-hd-ground '1' / '0'). Chosen at launch, as HD graphics.
   $('hdGroundBtn').addEventListener('click', () => {
@@ -2394,6 +2400,10 @@ function draw() {
     $('hdGroundStatus').textContent = HD.groundPref !== HD.ground && HD.on ? 'Takes effect the next time the game opens.'
       : HD.groundPref ? (HD.phone ? 'Sharper ground. Test: uses four times the memory for the ground; if the game reloads in a battle, turn it off.' : 'The ground at twice the detail.')
       : 'The ground at the classic detail (less memory).';
+    { const u = $('unitVisBtn'), us = $('unitVisStatus'), M = UNITVIS.mode;
+      u.hidden = us.hidden = !UNITVIS.test;
+      u.textContent = 'Unit visibility: ' + M[0].toUpperCase() + M.slice(1);
+      us.textContent = M === 'classic' ? 'Units as they have always looked.' : M === 'enhanced' ? 'Units lit a little brighter, stronger team colours and a faint edge.' : 'Brighter units with a clear team-colour edge.'; }
     const b = $('hdBtn'), gl2 = typeof WebGL2RenderingContext !== 'undefined';
     b.setAttribute('aria-pressed', String(HD.pref));
     b.textContent = 'HD graphics: ' + (HD.pref ? 'on' : 'off');
