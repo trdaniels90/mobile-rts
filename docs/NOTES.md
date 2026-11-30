@@ -3649,12 +3649,13 @@ side and difficulty per place, plus team (colours and starts stay automatic).
 
 - **Skirmish lobby** (maps.js `MapSelect`, `#maps.rl`, CSS "Skirmish lobby" in `style.css`): replaces the map screen and its
   1 v 1 / 2 v 2 / 3 v 3 tabs. Six rows (Players, Side, Color, Team), as many open as the map takes (`teamMax` x 2, at most 6):
-  you first (your name and the bar), then each place Closed / Easy / Normal / Hard Computer, Allies / Soviets / Random, Team 1
-  or 2. Colour shows what newWorld will give (`???` for Random). Start is refused (with a line why) unless Team 2 has someone and
+  you first (your name and the bar), then each place Closed / Easy / Normal / Hard Computer and Team 1
+  or 2. Only your side is picked (Allies or Soviets; no Random, owner 2026-11-30: "i want the ai to always start on the opposite
+  side"): computers on your team play your faction, Team 2 the other (`factionOf`). Colour shows what newWorld will give. Start is refused (with a line why) unless Team 2 has someone and
   neither team is larger than the map takes. Quick setup buttons (`[data-mode]`, kept for tests) fill a 1 v 1, 2 v 2 or 3 v 3;
   the map cards (`[data-map]`) sit below the rows (Choose Map scrolls there); the right column has the map's picture, its name
   and Start Game (`[data-map-go]`), Choose Map, Explore Map, Watch AI vs AI (owner) and Back. Places are kept in
-  localStorage `rh-lobby`. Random is settled when Start is pressed.
+  localStorage `rh-lobby`.
 - **Per-side difficulty:** newWorld's `sides[i].diff` becomes `team.diffKey`; world.js `diffOf(team)` / `diffKeyOf(team)`
   (falling back to `G.diff`) replace `G.diff` / `G.diffKey` wherever a side is known (starting money, income, build speed,
   the AI's settings, `aiOf`'s cache key, garrison, walls, ferries, trucks). Old saves have no `diffKey`: the battle's.

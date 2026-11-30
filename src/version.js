@@ -6,7 +6,7 @@
 const RELEASES = [
   { v: '2026.11.30.1', date: '30 November 2026', title: 'A skirmish lobby, loading in the lobby', groups: [
     ['New', [
-      'Skirmish opens a lobby: a row for you and five more places, each Closed or an Easy, Normal or Hard computer, with its side (Allies, Soviets or Random), colour and team. Pick the map below the rows or with Choose Map; Quick setup fills a 1 v 1, 2 v 2 or 3 v 3.',
+      'Skirmish opens a lobby: a row for you and five more places, each Closed or an Easy, Normal or Hard computer on your team or the enemy\'s. Computers on the enemy team always play the other side from yours. Pick the map below the rows or with Choose Map; Quick setup fills a 1 v 1, 2 v 2 or 3 v 3.',
       'Every computer plays at its own difficulty, so you can face a Hard computer alongside an Easy one.',
       'All the loading happens in the lobby: the map downloads as soon as the lobby opens, and after Start the bar under your name fills while the battle is made ready. The battle opens when it is ready, with no loading screen.',
       'Online: the lobby has the same new look. After Start it stays up with a loading bar for every player, and the battle begins once everyone has loaded (a minute at most), so nobody starts behind.',
