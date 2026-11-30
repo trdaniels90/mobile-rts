@@ -4649,3 +4649,32 @@ built by `python3 -I tools/tpack/v7_art.py maps/designs/sheets/veg-v7 <repo> spr
   and contact shadows still are), so the Copper Bluffs ground and crag bakes were made again (crag pictures byte-identical).
 - **Measured (HD, the usual camera):** cliffs S (135, 123, 51) sd 38.4, exactly V6 Phase 4's; pad (99, 100, 72); water
   (53, 67, 97). map-check OK. Memory: the strip decodes to about 2.6 MB; the made sprites about 1 MB at HD.
+
+## V7 Phase 3: forest composition and vegetation polish (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+V7 Phase 2 is the vegetation baseline; `?v7p3=0` puts it back (MAPS bluffs as before; tpack.js `tpackV7P3`, mapExtra `v7p3`).
+
+- **Species mix** (`TPACK_V7_MIX`, of the trees that are not saplings): 65% V2 pines, 20% V7 spruces 02/04, 15% V7
+  broadleaf, in zones: two slow fields (about 1.3 cells a step) cut at the woods cells' own quantiles, so each species
+  stands in groups; a stray broadleaf in conifer zones (3%) and conifer in broadleaf zones (12%). Measured: 63.8% pines,
+  20.2% spruces, 16.0% broadleaf (Phase 2 was 32 / 17 / 50, which made its woods light and leafy).
+- **Groups:** at most 2 trees a cell (3 before in cores), crowns kept at least 11 px apart (9 before); edge cells hold no
+  big trees and their second tree is always a sapling. Every woods cell still holds a tree; the cells block as before.
+  Trees 3,925 (Phase 2 4,026), of them 1,016 saplings.
+- **Contact shadows** (ground, `shadow3`): a tight dark core at the trunk and a soft pool under the crown, in the deep green
+  the shader keeps (V7 Phase 1). The sprites' own cast shadows are unchanged (no second long shadow).
+- **Conifer green** (tpack.js `tpackV7DeepGreen`, V2 pines and V7 spruces only): less red and blue, saturation 1.15 about
+  each texel's light, 0.9-0.98 darker (lit texels less), trunks and painted shadows untouched; made once per sprite. No
+  sharpening, no stretching. Broadleaf as supplied, so its brighter tops stand out against the pines.
+- **Undergrowth:** only on the woods' edges and by rock outcrops (none scattered on open grass), thin inside the woods
+  (shrubs 6%, tufts 10% kept there). 7,708 pieces (3,649 shrubs, 4,059 tufts), from Phase 2's 8,387.
+- **Cost, measured apart** (the shot camera, zoom 0.88, HD sprites, each draw function timed 40 times on a 2D canvas in
+  headless Chromium: relative, not a device figure; the headless WebGL is software, about 4 s a frame, so its per-part frame
+  times are noise): undergrowth 0.8 ms (Phase 2 1.0) with 3,968 pieces in view, from cached blocks (more than 900 in view);
+  trees 102 ms (Phase 2 104) for 2,127 in view, drawn one by one (96 vs 128 ms without the far blocks). The trees cost
+  about a hundred times the undergrowth. ui.js now times the undergrowth as its own part (`low` in drawParts, the match
+  report's frame stats), so real devices will show it.
+- **Batching:** the WebGL renderer already packs pictures up to 400 px into shared atlas pages and draws them in batched runs
+  (gl.js stage 2b), so the individually drawn pieces are batched on the GPU; what is left per piece is the JS of recording
+  it, which the far blocks remove. Nothing was cut in quality; a device test should come first.
+- **Measured (HD, the usual camera):** cliffs S (136, 124, 51) sd 37.9; pad (100, 101, 73); water (53, 67, 97); map-check OK.

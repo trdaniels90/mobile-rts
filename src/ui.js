@@ -860,7 +860,8 @@ function draw() {
     for (const s of G.spans || []) if (!s.alive && s.x > ox - 400 && s.x < ox + bw + 400 && s.y > oy - 400 && s.y < oy + bh + 400) { const p = spanRuin(s); v.drawImage(p.c, p.x, p.y); }
     const x0 = ox - 80, y0 = oy - 80, x1 = ox + bw + 80, y1 = oy + bh + 80;
     const inView = (e) => e.x > x0 && e.x < x1 && e.y > y0 && e.y < y1 && onScr(e.x, e.y);
-    if (typeof lowVegDraw === 'function') lowVegDraw(v, ox - 20, oy - 4, ox + bw + 20, oy + bh + 40, (x, y) => onScr(x, y, 30, 20, 40), vx, vy, VW, VH);   // V7 undergrowth (art.js): over the ground, under bodies, wrecks, trees and units
+    lap('gnd'); if (typeof lowVegDraw === 'function') lowVegDraw(v, ox - 20, oy - 4, ox + bw + 20, oy + bh + 40, (x, y) => onScr(x, y, 30, 20, 40), vx, vy, VW, VH);   // V7 undergrowth (art.js): over the ground, under bodies, wrecks, trees and units
+    lap('low');   // (V7: its own part of the frame's time, art.js drawParts)
     for (const fx of G.effects) if ((fx.type === 'husk' || fx.type === 'corpse') && fx.t >= 0 && onScr(fx.x, fx.y)) { if (glRec) GLR.listDepth(viewDepth(fx.x, fx.y) + 10 + craterSink(fx.x, fx.y)); onHill(v, fx.x, fx.y, () => drawEffect(v, fx)); }
     if (glRec) GLR.listDepth(null);
     const treeShows = (x, y) => onScr(x, y, 60, 30, 90);

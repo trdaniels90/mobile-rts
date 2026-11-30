@@ -239,9 +239,9 @@ function tpackV7Kinds() {
 // a light unsharp mask (the target's trees read crisp at play zoom). Kept per (item, scale); filled in when the strip comes.
 const V7_SPR = new Map();
 function tpackV7Sprite(j, sc, fallback) {
-  const key = j + ':' + sc;
+  const deep = V7_DEEP && TREE_PICS.pine.includes(j), key = j + ':' + sc + (deep ? ':d' : '');
   let s = V7_SPR.get(key);
-  if (!s) { s = Object.assign({}, fallback); s.v7 = [j, sc]; V7_SPR.set(key, s); }
+  if (!s) { s = Object.assign({}, fallback); s.v7 = [j, sc]; s.deep = deep; V7_SPR.set(key, s); }
   if (treePicImg && !s.v7done) tpackV7Fill(s);
   return s;
 }
@@ -271,6 +271,7 @@ function tpackV7Fill(s) {
   const c = mkCanvas(Math.max(1, Math.round(w / 4 * kt * sc * f)), Math.max(1, Math.round(h / 4 * kt * sc))), g = c.getContext('2d');
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, w, h, 0, 0, c.width, c.height);
   if (hd) c._k = kt;
+  if (s.deep) tpackV7DeepGreen(c);
   Object.assign(s, { img: c, ox: ox * sc * f, oy: oy * sc, sh: mkCanvas(1, 1), sox: 0, soy: 0, pic: true, narrow: true, v7done: true });
 }
 function tpackV7Refill() {   // (the strip came after the woods were laid: every V7 sprite filled, the far view's blocks made again)
@@ -300,9 +301,9 @@ function tpackV7ArtLoad() {
 // game's view and light). Until the strip is in, it is the fallback (a V2 tree); filled when it comes.
 const V7A_SPR = new Map();
 function tpackV7ArtSprite(i, sc, fallback) {
-  const key = i + ':' + sc;
+  const deep = V7_DEEP && tpackV7Kind('spruce').includes(i), key = i + ':' + sc + (deep ? ':d' : '');
   let s = V7A_SPR.get(key);
-  if (!s) { s = Object.assign({}, fallback || { img: mkCanvas(1, 1), ox: 0, oy: 0 }); s.v7a = [i, sc]; V7A_SPR.set(key, s); }
+  if (!s) { s = Object.assign({}, fallback || { img: mkCanvas(1, 1), ox: 0, oy: 0 }); s.v7a = [i, sc]; s.deep = deep; V7A_SPR.set(key, s); }
   if (V7ART && !s.v7done) tpackV7ArtFill(s);
   return s;
 }
@@ -311,8 +312,31 @@ function tpackV7ArtFill(s) {
   const c = mkCanvas(Math.max(1, Math.round(w / 4 * kt * sc)), Math.max(1, Math.round(h / 4 * kt * sc))), g = c.getContext('2d');
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(V7ART.img, x, 0, w, h, 0, 0, c.width, c.height);
   if (hd) c._k = kt;
+  if (s.deep) tpackV7DeepGreen(c);
   Object.assign(s, { img: c, ox: ox * sc, oy: oy * sc, sh: mkCanvas(1, 1), sox: 0, soy: 0, pic: true, narrow: true, v7done: true });
 }
 // The pieces of a kind (indexes into the strip), from the table when it is in, else from the build's known order.
 const V7_KIND_N = { pine: 4, spruce: 2, broadleaf: 6, sapling: 6, bush: 8, grass: 8 };
 const tpackV7Kind = (k) => { if (V7ART) return V7ART.t.kinds[k] || []; let o = 0; for (const [n, c] of Object.entries(V7_KIND_N)) { if (n === k) return Array.from({ length: c }, (_, j) => o + j); o += c; } return []; };
+
+// V7 Phase 3: forest composition and polish (owner, 2026-11-30; Copper Bluffs; ?v7p3=0 for Phase 2). The mix asked for (of
+// the trees that are not saplings: V2 pines, V7 spruces 02 and 04, V7 broadleaf), and the conifers' deeper green.
+const V7P3_OFF = typeof location !== 'undefined' && /[?&]v7p3=0\b/.test(location.search);
+const tpackV7P3 = (id) => tpackV7P2(id) && !V7P3_OFF;
+const TPACK_V7_MIX = { pine: 0.65, spruce: 0.2, broadleaf: 0.15 };
+let V7_DEEP = false;
+function tpackV7Deep(on) { V7_DEEP = !!on; }
+// A deeper, richer conifer green: less red and blue, a little more saturation about each texel's own light, a touch darker;
+// lit texels keep more of their light so the needles still catch it. Applied to the sprite's pixels once when it is made.
+function tpackV7DeepGreen(c) {
+  const g = c.getContext('2d'), id = g.getImageData(0, 0, c.width, c.height), d = id.data;
+  for (let p = 0; p < d.length; p += 4) {
+    if (d[p + 3] < 8) continue;
+    const r = d[p], gg = d[p + 1], b = d[p + 2], l = r * 0.3 + gg * 0.59 + b * 0.11;
+    if (gg < r * 0.9 || l < 6) continue;   // (trunks and the painted shadow as they are)
+    const lit = Math.min(1, Math.max(0, (l - 70) / 90)), k = 0.9 + 0.08 * lit;
+    const R = l + (r * 0.8 - l) * 1.15, G2 = l + (gg * 0.97 - l) * 1.15, B = l + (b * 0.82 - l) * 1.15;
+    d[p] = Math.max(0, Math.min(255, R * k)); d[p + 1] = Math.max(0, Math.min(255, G2 * k)); d[p + 2] = Math.max(0, Math.min(255, B * k));
+  }
+  g.putImageData(id, 0, 0);
+}

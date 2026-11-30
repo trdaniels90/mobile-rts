@@ -4,7 +4,7 @@
 
 // The last frame's drawing time by part (ms) and how many trees, units and effects it drew: set by ui.js draw, read by
 // the match report (report.js noteFrame) for each minute's average and its slowest drawing frame.
-const drawParts = { gnd: 0, tsh: 0, crag: 0, list: 0, tree: 0, bld: 0, unit: 0, misc: 0, edge: 0, fx: 0, air: 0, gpu: 0, bars: 0, blit: 0, night: 0, wthr: 0, nTree: 0, nUnit: 0, nFx: 0 };
+const drawParts = { gnd: 0, low: 0, tsh: 0, crag: 0, list: 0, tree: 0, bld: 0, unit: 0, misc: 0, edge: 0, fx: 0, air: 0, gpu: 0, bars: 0, blit: 0, night: 0, wthr: 0, nTree: 0, nUnit: 0, nFx: 0 };
 function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 function rng(seed) {
   let s = seed >>> 0 || 1;
@@ -930,7 +930,7 @@ const TERRAIN_TUNE = (() => {
 // (V5 Phase 2: the scree tile itself rides along (the ground workers have no other way to it); groundKey uses mapExtra(id, true),
 // which names it instead)
 const mapExtra = (id, key) => { const m = MAPS[validMap(id)], T = TERRAIN_TUNE, v5 = typeof tpackV5For === 'function' && tpackV5For(id), p2 = v5 && tpackV5P2(id), p3 = p2 && tpackV5P3(id), p4 = p3 && tpackV5P4(id), hd = typeof mapHillDraw === 'function' ? mapHillDraw(id) : 2.5;
-  return { pads: m.pads || null, smooth: !!m.smoothGrass, pack: true, ...(v5 ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('shore') ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}), ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('abutDecal') ? { abut6: TPACK_V6.abutDecal.length } : {}), ...(tpackV6P4(id) ? { v6p4: true } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(typeof tpackV7For === 'function' && tpackV7For(id) ? { v7: 1, ...(tpackV7P2(id) ? { v7p2: 1 } : {}) } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
+  return { pads: m.pads || null, smooth: !!m.smoothGrass, pack: true, ...(v5 ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('shore') ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}), ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('abutDecal') ? { abut6: TPACK_V6.abutDecal.length } : {}), ...(tpackV6P4(id) ? { v6p4: true } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(typeof tpackV7For === 'function' && tpackV7For(id) ? { v7: 1, ...(tpackV7P2(id) ? { v7p2: 1, ...(tpackV7P3(id) ? { v7p3: 1 } : {}) } : {}) } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
 // V7 low growth, painted into the ground in world pixels (seen from the camera, a round thing on the ground is a 2:1
 // ellipse, as a low shrub or tuft seen from 30 degrees up). The light is from the upper left (in the world: from -x, -y
 // turned by the view, near enough up the screen); each piece's look from its own draw q, so every tile paints it the same.
@@ -945,6 +945,14 @@ function lowGrowth7(g, s) {
     const gr = g.createRadialGradient(x + 0.6, y + 0.6, 0, x + 0.6, y + 0.6, r);
     gr.addColorStop(0, 'rgba(0,40,0,0.6)'); gr.addColorStop(0.55, 'rgba(0,44,0,0.34)'); gr.addColorStop(1, 'rgba(0,44,0,0)');
     g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2 + 2, r * 2 + 2); return;
+  }
+  if (s.low === 'shadow3') {   // (Phase 3) contact shadow in two parts: a tight dark core at the trunk, a soft wider pool under the crown
+    const gr = g.createRadialGradient(x + 0.4, y + 0.3, 0, x + 0.4, y + 0.3, r * 1.25);
+    gr.addColorStop(0, 'rgba(0,44,0,0.42)'); gr.addColorStop(0.6, 'rgba(0,46,0,0.26)'); gr.addColorStop(1, 'rgba(0,46,0,0)');
+    g.fillStyle = gr; g.fillRect(x - r * 1.3, y - r * 1.3, r * 2.6 + 2, r * 2.6 + 2);
+    const c2 = g.createRadialGradient(x, y, 0, x, y, 2.6);
+    c2.addColorStop(0, 'rgba(0,30,0,0.75)'); c2.addColorStop(1, 'rgba(0,34,0,0)');
+    g.fillStyle = c2; g.fillRect(x - 3, y - 3, 6, 6); return;
   }
   if (s.low === 'bush') {   // a shrub: a shadow, then a few overlapping leafy clumps, dark below, lit on top left
     const h = (k) => { const v = Math.sin((q * 9301 + k * 49297) % 233280) * 43758.5453; return v - Math.floor(v); };
@@ -999,7 +1007,20 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
     // tufts go to the undergrowth list (lowVegDraw: drawn over the ground under every unit, in their own colours) instead of
     // being painted into the ground. Every draw of r7 is taken whichever kinds are on, so nothing moves between tests.)
     const V7A = V7 && !!extra.v7p2, lowList = [];
-    const lowA = (kind, x, y, sc, u) => { if (!V7A) return; const wd = terr[Math.floor(y / CELL) * MAP + Math.floor(x / CELL)] === 2; if ((u * 9973) % 1 > (kind === 'bush' ? (wd ? 0.3 : 0.75) : (wd ? 0.6 : 0.25))) return;   // (thinned: shrubs mostly on the woods' edges, few hidden inside; about 8,400 pieces in all)
+    // (V7 Phase 3, tpack.js tpackV7P3: the woods' make-up. Species in zones of a slow field each, cut at the woods cells'
+    // own quantiles so about 65% V2 pines, 20% spruces, 15% broadleaf; compact groups with room between crowns; small
+    // trees and saplings on the edges; a two-part contact shadow; conifers a deeper green (tpack.js); undergrowth on the
+    // woods' edges and by the rock outcrops, none scattered over open grass, thin inside the woods)
+    const V7C = V7A && !!extra.v7p3;
+    let keep7 = null, zoneB = 2, zoneS = 2;
+    if (V7C) {
+      const fb = [], fs = [];
+      for (let c = 0; c < MAP * MAP; c++) if (terr[c] === 2) { const x = c % MAP, y = Math.floor(c / MAP); fb.push(sizeNoise(x * 0.75 + 87, y * 0.75 + 19)); fs.push(sizeNoise(x * 0.7 + 41, y * 0.7 + 3)); }
+      fb.sort((a, b) => a - b); fs.sort((a, b) => a - b);
+      zoneB = fb[Math.floor(fb.length * (1 - TPACK_V7_MIX.broadleaf))] || 2; zoneS = fs[Math.floor(fs.length * (1 - TPACK_V7_MIX.spruce / (1 - TPACK_V7_MIX.broadleaf)))] || 2;
+      tpackV7Deep(true);
+    }
+    const lowA = (kind, x, y, sc, u) => { if (!V7A) return; const wd = terr[Math.floor(y / CELL) * MAP + Math.floor(x / CELL)] === 2; if ((u * 9973) % 1 > (keep7 !== null ? keep7 : kind === 'bush' ? (wd ? 0.3 : 0.75) : (wd ? 0.6 : 0.25))) return;   // (thinned: shrubs mostly on the woods' edges, few hidden inside; about 8,400 pieces in all)
       const L = tpackV7Kind(kind); if (L.length && tpackV7Cat(kind)) lowList.push({ kind, i: L[Math.floor(u * L.length) % L.length], sc: Math.round(sc * 20) / 20, x, y }); };
     const low7 = (kind, x, y, r, a) => (V7A && (kind === 'bush' || kind === 'tuft')) ? lowA(kind === 'tuft' ? 'grass' : 'bush', x, y, kind === 'tuft' ? 0.7 + (r - 2.2) * 0.17 : 0.7 + (r - 2.6) * 0.12, r7()) : stamps.push({ low: kind, x, y, r, a: a == null ? 1 : a, q: r7(), x0: x - r * 1.6 - 2, y0: y - r * 1.6 - 2, x1: x + r * 1.6 + 3, y1: y + r * 1.6 + 3 });
     // (no undergrowth on the concrete pads, the tracks or by a bridge: a cell within 1.2 cells of a track's line or a bridge end)
@@ -1017,35 +1038,41 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
       for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) if (W7(cx + ox, cy + oy)) { ix += ox; iy += oy; nb++; }
       const edge = nb < 8, il = Math.hypot(ix, iy) || 1;
       const core = cl > 0.56, gap = cl < 0.4 && fine < 0.6;
-      const n = core ? (nb >= 7 ? 2 + (r7() < 0.3 ? 1 : 0) : 1 + (r7() < 0.7 ? 1 : 0)) : gap ? 1 : 1 + (r7() < 0.22 ? 1 : 0);   // (about 1.35 a cell, from 1.13: within the far view's block budget)
+      let n = core ? (nb >= 7 ? 2 + (r7() < 0.3 ? 1 : 0) : 1 + (r7() < 0.7 ? 1 : 0)) : gap ? 1 : 1 + (r7() < 0.22 ? 1 : 0);
+      if (V7C) n = Math.min(n, core && nb >= 7 ? 2 : edge ? 2 : 1 + (fine > 0.62 ? 1 : 0));   // (Phase 3: compact groups, room between the crowns)
+      const zone = V7C ? (sizeNoise(cx * 0.75 + 87, cy * 0.75 + 19) >= zoneB ? 'b' : sizeNoise(cx * 0.7 + 41, cy * 0.7 + 3) >= zoneS ? 's' : 'p') : null;   // (about 1.35 a cell, from 1.13: within the far view's block budget)
       let pu = 0; const pick = (arr) => arr[Math.floor((pu = r7()) * arr.length)];
       const spruce = sizeNoise(cx * 0.8 + 41, cy * 0.8 + 3) > 0.6;   // (about a quarter of the conifers: the V2 pines' dark green leads, as in the target)   // (V7 Phase 2: conifers in stands of one kind, pine or spruce)
       const spots = [];
       for (let i = 0; i < n; i++) {
         // the kind and size: the first tree of a cell by the field (big in the cores), the others smaller; saplings at the edges
-        const leafy = r7() < (edge ? 0.5 : 0.28) + (fine - 0.5) * 0.3;
+        const lu = r7(), leafy = V7C ? (zone === 'b' ? lu > 0.12 : lu < 0.03) : lu < (edge ? 0.5 : 0.28) + (fine - 0.5) * 0.3;   // (Phase 3: by zone, a stray now and then)
         let size = i === 0 ? (core ? (nb >= 7 ? 'big' : r7() < 0.5 ? 'big' : 'mid') : gap ? 'small' : r7() < 0.55 ? 'mid' : 'small') : r7() < (edge ? 0.55 : 0.3) ? 'sap' : 'small';
+        if (V7C && edge) size = i === 0 ? (size === 'big' ? 'mid' : size) : 'sap';   // (Phase 3: the edges small: no big trees, the others saplings)
         const [j, sc] = size === 'sap' ? pick(K7.sapling[leafy ? 'broadleaf' : 'pine']) : pick(K7[leafy ? 'broadleaf' : 'pine'][size]);
         const sc2 = sc * (0.93 + r7() * 0.14);   // (no two quite alike; uniform scale only)
         // where: spread in the cell, drawn toward the inside on an edge cell; not on top of the cell's other trees
         let x, y, tries = 0;
         do {
           x = x0 + 3 + r7() * 18 + (edge ? ix / il * 4.5 : 0); y = y0 + 4 + r7() * 16 + (edge ? iy / il * 4.5 : 0); tries++;
-        } while (tries < 6 && spots.some((q) => Math.hypot(q[0] - x, (q[1] - y) * 1.4) < (size === 'sap' ? 6 : 9)));
+        } while (tries < 6 && spots.some((q) => Math.hypot(q[0] - x, (q[1] - y) * 1.4) < (size === 'sap' ? 6 : V7C ? 11 : 9)));
         x = Math.max(x0 + 1, Math.min(x0 + CELL - 1, x)); y = Math.max(y0 + 2, Math.min(y0 + CELL - 1, y));
         spots.push([x, y]);
         let s = tpackV7Sprite(j, Math.round(sc2 * 100) / 100, (leafy ? scenery.trees : scenery.pines)[0]);
         if (V7A) {   // the supplied piece of its kind, at its size class (uniform scale; the art is drawn at the size of a middle tree)
-          const kind = size === 'sap' ? 'sapling' : leafy ? 'broadleaf' : spruce ? 'spruce' : 'pine';
+          const kind = size === 'sap' ? 'sapling' : leafy ? 'broadleaf' : (V7C ? zone === 's' : spruce) ? 'spruce' : 'pine';
           let L = tpackV7Kind(kind); if (kind === 'sapling') L = leafy ? L.slice(2) : L.slice(0, 2);   // (saplings 1-2 are conifers, 3-6 leafy)
           if (L.length && tpackV7Cat(kind)) s = tpackV7ArtSprite(L[Math.floor(pu * L.length) % L.length], Math.round({ big: 1.12, mid: 1, small: 0.86, sap: 0.9 }[size] * (sc2 / sc) * 50) / 50, s);
         }
         trees.push({ s, burnt: (leafy ? scenery.burntTrees : scenery.burntPines)[j % 5], pine: !leafy, x, y, v7: size });
-        low7('shadow', x, y, size === 'big' ? 7 : size === 'mid' ? 6 : size === 'small' ? 5 : 3.5, 1);   // contact shadow
+        low7(V7C ? 'shadow3' : 'shadow', x, y, size === 'big' ? 7 : size === 'mid' ? 6 : size === 'small' ? 5 : 3.5, 1);   // contact shadow
       }
       low7('floor', x0 + 12, y0 + 12, 13 + r7() * 3, core ? 1 : 0.7);   // the forest floor: darker, damper ground under the trees
+      keep7 = V7C ? (edge ? 0.38 : 0.06) : null;
       for (let k = 0, m = (gap ? 3 : 1) + Math.floor(r7() * 2); k < m; k++) low7('bush', x0 + 3 + r7() * 18, y0 + 3 + r7() * 18, 3.2 + r7() * (gap ? 2.8 : 1.8));
+      keep7 = V7C ? (edge ? 0.55 : 0.1) : null;
       if (V7A) for (let k = 0, m = 1 + Math.floor(r7() * 2); k < m; k++) { const u = r7(); lowA('grass', x0 + 3 + r7() * 18, y0 + 3 + r7() * 18, 0.65 + r7() * 0.3, u); }   // (tufts in the forest floor)
+      keep7 = null;
       if (edge && r7() < 0.07 && typeof ROCK_PICS !== 'undefined') rocks.push({ kind: 'rockpic', v: Math.floor(r7() * 8), sc: 0.22 + r7() * 0.18, x: x0 + 12 + ix / il * 3 + (r7() - 0.5) * 8, y: y0 + 13 + iy / il * 3 + (r7() - 0.5) * 8, flip: r7() < 0.5 });   // (a few rocks in with the trees)
     }
     for (let cy = 0; cy < MAP; cy++) {
@@ -1053,8 +1080,12 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
         const t = terr[cy * MAP + cx], x0 = cx * CELL, y0 = cy * CELL;
         if (V7 && t === 0 && !bare7[cy * MAP + cx]) {   // (V7: undergrowth on the grass by a wood and a little elsewhere: shrubs and tufts, in the ground, never blocking)
           let nw = 0; for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (W7(cx + ox, cy + oy)) nw++;
-          if (nw && r7() < 0.55) for (let k = 0, m = 1 + Math.floor(r7() * 2); k < m; k++) low7('bush', x0 + 2 + r7() * 20, y0 + 2 + r7() * 20, 2.6 + r7() * 2.2);
-          if (r7() < (nw ? 0.7 : 0.09)) for (let k = 0, m = 2 + Math.floor(r7() * 4); k < m; k++) low7('tuft', x0 + r7() * 24, y0 + r7() * 24, 2.2 + r7() * 1.8);
+          let nr = 0; if (V7C) for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const xx = cx + ox, yy = cy + oy; if (xx >= 0 && yy >= 0 && xx < MAP && yy < MAP && terr[yy * MAP + xx] === 3 && !(cliffs && cliffs[yy * MAP + xx])) nr++; }   // (Phase 3: by a rock outcrop)
+          keep7 = V7C ? (nw ? 0.6 : nr ? 0.5 : 0) : null;
+          if ((nw || nr) && r7() < 0.55) for (let k = 0, m = 1 + Math.floor(r7() * 2); k < m; k++) low7('bush', x0 + 2 + r7() * 20, y0 + 2 + r7() * 20, 2.6 + r7() * 2.2);
+          keep7 = V7C ? (nw ? 0.22 : nr ? 0.35 : 0) : null;
+          if (r7() < (nw || nr ? 0.7 : 0.09)) for (let k = 0, m = 2 + Math.floor(r7() * 4); k < m; k++) low7('tuft', x0 + r7() * 24, y0 + r7() * 24, 2.2 + r7() * 1.8);
+          keep7 = null;
         }
         if (t === 2) {
           const n = 1 + (rs() < (pack ? 0.125 : 0.5) ? 1 : 0);   // (the pack, V2: about a quarter fewer trees in the woods; every woods cell keeps one, and the cells themselves block as before)
