@@ -294,6 +294,10 @@ TWIN = []
 for g, y in zip(guns, (GY, -GY)):
     e = bpy.data.objects.new('gunpivot%+d' % int(y), None); sc.collection.objects.link(e); e.parent = RH.broot
     g.parent = e; TWIN.append(dict(pivot=e, y=y, root=(36.2, y, GZ), muzzle=(36.2 + GL_ + 0.3, y, GZ)))
+# Two gun layers for production (the shared module renders every PARTS key starting 'barrel' as its own layer): 'barrel' is
+# the right-hand gun (world.js: src.barrel -1, the first shot of a pair), 'barrel2' the left (+1, the follow-up 0.25 s later).
+RH.PARTS['barrel'] = [guns[1]]; RH.PARTS['barrel2'] = [guns[0]]
+RH.ST['gunshadow'] = 0.26   # (two guns' shadows side by side: a little lighter each than the Medium Tank's one, 0.3)
 def twin_recoil(side, k):
     """Slide one barrel (side +1: the tank's left, -1: its right) back k design units along itself (checks only)."""
     for t in TWIN: t['pivot'].location = (-k if (t['y'] > 0) == (side > 0) else 0.0, 0, 0)

@@ -1,7 +1,8 @@
 'use strict';
 // Pre-rendered vehicles (looks only, both modes): the Red Horizon vehicle art standard (docs/vehicle-art-template.md).
 // Vehicles modelled in Blender and rendered offline (tools/blender/: rh_vehicle.py, a vehicle's script, pack.py) into
-// vehicles/<type>/: 32 facings each of hull, turret and gun, their ground shadows, a team-colour mask and a lighting map
+// vehicles/<type>/: 32 facings each of hull, turret and gun (or guns: the Heavy Tank's two, manifest `guns`), their ground
+// shadows, a team-colour mask and a lighting map
 // (gl.js normal map), at R pixels a game px (4). The voxel renderer stays: any vehicle not listed here, or while its sheets
 // load, or with ?veh=voxel (localStorage rh-veh 'voxel'), or where pictures cannot be fetched (a page opened from a file,
 // the server), is drawn as before.
@@ -15,12 +16,14 @@
 // Sizes: a frame is made at the frame's own pixels per game px (art.js FRAME_RS, set by gl.js: 4 zoomed in, 2 at a phone's
 // usual zoom with the adaptive frame, 1 for the 2D way): at 4 the masters' own pixels, at 2 and 1 the packer's levels
 // (made once from the masters), never shrunk again here, so nothing shimmers or softens. Standard: docs/vehicle-art-template.md. Every frame's offset from its pivot is a whole game px (pack.py), so turning never jitters.
-// Team colours: the masters are in the Allies' royal blue; any other side's colours are put in through the mask, keeping
-// the shading (the blue's light and dark mapped onto the side's own ramp). Wrecks: charred from the same pictures.
+// Team colours: the masters are in their own faction's colours (manifest `native`: the Medium Tank the Allies' royal blue,
+// the Heavy Tank the Soviets' red), used as they are for that faction's main colours; any other side's colours are put in
+// through the mask, keeping the shading (the masters' light and dark mapped onto the side's own ramp). Wrecks: charred
+// from the same pictures.
 /* global hullSprite, turretSprite, barrelSprite, turretOffset, turretZ, BURNT, mkCanvas, HEADLESS, GLR, rgbInt, toView */
 
 const RHVeh = (() => {
-  const TYPES = ['mtank'];
+  const TYPES = ['mtank', 'htank'];
   const q = typeof location !== 'undefined' ? location.search : '';
   let pref = 'sprite';
   try { if (typeof localStorage !== 'undefined' && localStorage.getItem('rh-veh') === 'voxel') pref = 'voxel'; } catch (_) {}
@@ -51,11 +54,12 @@ const RHVeh = (() => {
     const v = { type, man, blobs, bmp: null, decoding: null, sets: new Set(), want: new Map(), pals: new Map(), ramp: null };
     await decode(v);
     const levels = typeof HD !== 'undefined' && HD.on ? [...new Set([Math.min(HD.FK || 2, man.R), ...(typeof GLR !== 'undefined' && GLR.frs === 'auto' ? [2] : []), 1])] : [1];   // (?frs=auto: 2 as well)   // (the HD frame's size, and 1 for the 2D way)
-    for (const k of levels) { buildSet(v, palFor('allies'), k); buildSet(v, BURNT, k); }
-    if (v.bmp.cameo) {   // the build-menu picture, in the Allies' colours and a teammate's two (drawVar 1, 2)
+    const nat = man.native || 'allies';
+    for (const k of levels) { buildSet(v, palFor(nat), k); buildSet(v, BURNT, k); }
+    if (v.bmp.cameo) {   // the build-menu picture, in its faction's colours and a teammate's two (drawVar 1, 2)
       v.cameos = new Map();
       const keep = typeof drawVar !== 'undefined' ? drawVar : 0;
-      try { for (const dv of [0, 1, 2]) { drawVar = dv; v.cameos.set('allies' + dv, cameoPic(v, palFor('allies'))); } } finally { drawVar = keep; }
+      try { for (const dv of [0, 1, 2]) { drawVar = dv; v.cameos.set(nat + dv, cameoPic(v, palFor(nat))); } } finally { drawVar = keep; }
     }
     release(v);
     V[type] = v;
@@ -115,18 +119,20 @@ const RHVeh = (() => {
     g.drawImage(m, 0, 0, m.width * k / v.man.R, m.height * k / v.man.R); return g.getImageData(0, 0, W, H);
   }
   function pixels(bmp) { const c = mkCanvas(bmp.width, bmp.height), g = c.getContext('2d'); g.drawImage(bmp, 0, 0); return g.getImageData(0, 0, bmp.width, bmp.height); }
-  const native = (pal) => pal.key === 'allies' || /^alliesc/.test(pal.key);
-  const palKey = (pal) => (pal === BURNT ? '#burnt' : native(pal) ? '#native' : pal.key);
+  // A side drawn from the masters as they are: the faction they are rendered in (its main colours and their campaign keys).
+  const native = (v, pal) => { const n = v.man.native || 'allies'; return pal.key === n || pal.key.startsWith(n + 'c'); };
+  const palKey = (v, pal) => (pal === BURNT ? '#burnt' : native(v, pal) ? '#native' : pal.key);
+  const gunsOf = (v) => (v.man.guns ? v.man.guns.map((g) => g.layer) : ['barrel']);
   // The colour sheet for a side, while the masters are open: as they are (the Allies), the side's colours put in, or charred.
   function sheetFor(v, pal, k) {
-    const lv = filter === 'sheet' && k < v.man.R && v.bmp['color_' + k], key = palKey(pal) + (lv ? '@' + k : '');
+    const lv = filter === 'sheet' && k < v.man.R && v.bmp['color_' + k], key = palKey(v, pal) + (lv ? '@' + k : '');
     let s = v.pals.get(key);
     if (s) return s;
     const src = lv || v.bmp.color;
-    if (palKey(pal) === '#native') s = src;
+    if (palKey(v, pal) === '#native') s = src;
     else {
       const W = src.width, H = src.height, out = mkCanvas(W, H), g = out.getContext('2d'), id = pixels(src), d = id.data;
-      if (palKey(pal) === '#burnt') {
+      if (palKey(v, pal) === '#burnt') {
         for (let i = 0; i < d.length; i += 4) {   // soot: dark, with a little warmth left in the lights
           const l = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114, k = 0.32;
           d[i] = Math.min(255, l * k + 10); d[i + 1] = Math.min(255, l * k * 0.92 + 8); d[i + 2] = Math.min(255, l * k * 0.85 + 6);
@@ -152,7 +158,7 @@ const RHVeh = (() => {
     grd.addColorStop(0, '#26313b'); grd.addColorStop(0.5, '#46525c'); grd.addColorStop(0.52, '#4c5530'); grd.addColorStop(1, '#262c16');
     g.fillStyle = grd; g.fillRect(0, 0, W, H);
     const src = v.bmp.cameo, pc = mkCanvas(src.width, src.height), pg = pc.getContext('2d'); pg.drawImage(src, 0, 0);
-    if (!native(pal)) {
+    if (!native(v, pal)) {
       const id = pg.getImageData(0, 0, pc.width, pc.height), d = id.data, m = pixels(v.bmp.cameo_mask).data, hist = new Uint32Array(256);
       let n = 0;
       for (let i = 0; i < d.length; i += 4) if (m[i] > 200 && d[i + 3] > 200) { hist[Math.round(d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114)]++; n++; }
@@ -171,8 +177,9 @@ const RHVeh = (() => {
   }
   function cameoOf(type, faction, variant) {
     const v = V[type];
-    if (pref !== 'sprite' || !v || !v.cameos || faction !== 'allies') return null;
-    return v.cameos.get('allies' + (variant | 0)) || null;
+    const nat = v && (v.man.native || 'allies');
+    if (pref !== 'sprite' || !v || !v.cameos || faction !== nat) return null;
+    return v.cameos.get(nat + (variant | 0)) || null;
   }
   // (the frame's pixels per game px: art.js FRAME_RS, 2 while WebGL draws an HD frame, else 1; the view is drawn at zoom 1
   // and the frame scaled to the screen, so more is never seen)
@@ -189,23 +196,24 @@ const RHVeh = (() => {
   const cache = new Map();
   // One set: every facing of every part for a side's colours at k pixels a game px (the masters must be open).
   function buildSet(v, pal, k) {
-    const sk = palKey(pal) + pal.key + '@' + k + filter;
+    const sk = palKey(v, pal) + pal.key + '@' + k + filter;
     if (v.sets.has(sk)) return;
     const M = v.man.R, sheet = sheetFor(v, pal, k), fr = v.man.frames, n = v.man.facings, burnt = pal === BURNT, put = (key, s) => {
       for (const c of [s.img, s.img._nrm, s.sh, s.gsh]) if (c) R.bytes += c.width * c.height * 4;
       cache.set(key, s); R.frames++;
     };
     for (let i = 0; i < n; i++) {
-      for (const part of burnt ? ['hull', 'turret+barrel'] : ['hull', 'turret', 'barrel']) {
+      for (const part of burnt ? ['hull', 'turret+barrel'] : ['hull', 'turret', ...gunsOf(v)]) {
         let s;
-        if (part === 'turret+barrel') {   // a wreck's turret, its gun on
-          const a = fr.turret[i], b = fr.barrel[i], x0 = Math.min(a[4], b[4]), y0 = Math.min(a[5], b[5]);
-          const x1 = Math.max(a[4] + a[2] / M, b[4] + b[2] / M), y1 = Math.max(a[5] + a[3] / M, b[5] + b[3] / M);
+        if (part === 'turret+barrel') {   // a wreck's turret, its gun (or guns) on
+          const a = fr.turret[i], bs = gunsOf(v).map((gk) => fr[gk][i]), all = [a, ...bs];
+          const x0 = Math.min(...all.map((f) => f[4])), y0 = Math.min(...all.map((f) => f[5]));
+          const x1 = Math.max(...all.map((f) => f[4] + f[2] / M)), y1 = Math.max(...all.map((f) => f[5] + f[3] / M));
           const c = mkCanvas(Math.round((x1 - x0) * k), Math.round((y1 - y0) * k)), g = c.getContext('2d');
           g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
           const ang = i * Math.PI * 2 / n, front = toView(Math.cos(ang), Math.sin(ang))[1] > 0;
           const sk2 = sheet.width === v.man.size[0] ? 1 : k / M;   // (a smaller sheet: its frames at k already)
-          for (const f of front ? [a, b] : [b, a]) g.drawImage(sheet, f[0] * sk2, f[1] * sk2, f[2] * sk2, f[3] * sk2, (f[4] - x0) * k, (f[5] - y0) * k, f[2] * k / M, f[3] * k / M);
+          for (const f of front ? [a, ...bs] : [...bs, a]) g.drawImage(sheet, f[0] * sk2, f[1] * sk2, f[2] * sk2, f[3] * sk2, (f[4] - x0) * k, (f[5] - y0) * k, f[2] * k / M, f[3] * k / M);
           c._k = k; c._ox = x0; c._oy = y0;
           s = { img: c, ox: x0, oy: y0 };
         } else {
@@ -216,7 +224,7 @@ const RHVeh = (() => {
           if (sf && !burnt) {
             const sh = cut(v.bmp.shadow, sf, k, k < M, M);
             sh._shade = true; sh._a = 0.8;   // (alpha in the picture is the shadow's darkness: art.js blit draws it at 0.8)
-            if (part === 'barrel') { s.gsh = sh; s.gsox = sf[4]; s.gsoy = sf[5]; }   // (the gun's: drawn under the hull by art.js)
+            if (part.startsWith('barrel')) { s.gsh = sh; s.gsox = sf[4]; s.gsoy = sf[5]; }   // (a gun's: drawn under the hull by art.js)
             else { s.sh = sh; s.sox = sf[4]; s.soy = sf[5]; }
           }
         }
@@ -224,11 +232,11 @@ const RHVeh = (() => {
       }
     }
     v.sets.add(sk); R.sets++;
-    if (sheet !== v.bmp.color && !Object.values(v.bmp).includes(sheet)) v.pals.delete(palKey(pal) + (sheet.width === v.man.size[0] ? '' : '@' + k));   // (a recoloured sheet is not kept)
+    if (sheet !== v.bmp.color && !Object.values(v.bmp).includes(sheet)) v.pals.delete(palKey(v, pal) + (sheet.width === v.man.size[0] ? '' : '@' + k));   // (a recoloured sheet is not kept)
   }
-  // part: 'hull' | 'turret' | 'barrel' | 'turret+barrel'; i: facing. null: not made yet (the caller draws the voxel one).
+  // part: 'hull' | 'turret' | 'barrel' (| 'barrel2'...) | 'turret+barrel'; i: facing. null: not made yet (the caller draws the voxel one).
   function frame(d, part, i, pal) {
-    const v = V[d.type], k = Math.min(level(), v.man.R), sk = palKey(pal) + pal.key + '@' + k + filter, key = d.type + part + i + '|' + sk;
+    const v = V[d.type], k = Math.min(level(), v.man.R), sk = palKey(v, pal) + pal.key + '@' + k + filter, key = d.type + part + i + '|' + sk;
     const s = cache.get(key);
     if (s) return s;
     if (v.sets.has(sk)) return null;
@@ -246,6 +254,14 @@ const RHVeh = (() => {
     hull: (u, pal) => frame(u.def, 'hull', idx(V[u.def.type], u.face), pal),
     turret: (u, pal) => frame(u.def, pal === BURNT ? 'turret+barrel' : 'turret', idx(V[u.def.type], tf(u)), pal),
     barrel: (u, pal) => (pal === BURNT ? null : frame(u.def, 'barrel', idx(V[u.def.type], tf(u)), pal)),
+    // A vehicle with more than one gun layer: [{ s: its frame, side: world.js's src.barrel for it }], or null (one gun, or
+    // a gun not made yet: then the caller draws the one gun as usual).
+    guns: (u, pal) => {
+      const v = V[u.def.type]; if (pal === BURNT || !v.man.guns) return null;
+      const out = [];
+      for (const g of v.man.guns) { const s = frame(u.def, g.layer, idx(v, tf(u)), pal); if (!s) return null; out.push({ s, side: g.side }); }
+      return out;
+    },
     man: (t) => V[t] && V[t].man,
     cameo: cameoOf,
     // (perf.js, tests) what is held: decoded masters, frames, the fetched files
@@ -294,7 +310,9 @@ function vehShotFix(p, gx, gy) {
     f = null;
     if (u && u.def && u.def.size && RHVeh.active(u.def) && p.kind !== 'fireball' && p.h0 !== undefined) {
       const m = RHVeh.man(u.def.type), s = u.def.size, simLen = s.tur ? s.tur + s.barrel : 8, d = m.muzzle.len - simLen, t = u.tface !== undefined ? u.tface : u.face;
-      f = [Math.cos(u.face) * m.turret.off + Math.cos(t) * d, Math.sin(u.face) * m.turret.off + Math.sin(t) * d, (m.turret.zc + m.muzzle.lift - turretZ(u.def) - 1.5) * VK];
+      // A staggered twin (world.js: the shot leaves src.barrel x 2 game px to the side): from the drawn gun's own side.
+      const sd = m.muzzle.side && u.def.weapon && u.def.weapon.stagger && u.barrel ? (m.muzzle.side - 2) * u.barrel : 0;
+      f = [Math.cos(u.face) * m.turret.off + Math.cos(t) * d + Math.sin(t) * sd, Math.sin(u.face) * m.turret.off + Math.sin(t) * d - Math.cos(t) * sd, (m.turret.zc + m.muzzle.lift - turretZ(u.def) - 1.5) * VK];
     }
     vehShotOff.set(p, f);
   }
@@ -303,5 +321,9 @@ function vehShotFix(p, gx, gy) {
   return w > 0 ? [f[0] * w, f[1] * w, f[2] * w] : null;
 }
 // art.js: the muzzle flash at the gun's real end: { len: game px out from the turret's pivot, lift: game px above the
-// turret pictures' centre }, or null (the usual from data.js).
+// turret pictures' centre, side: (twin guns) game px from the turret's middle line to each gun }, or null (the usual from
+// data.js).
 function vehMuzzle(u) { return RHVeh.active(u.def) ? RHVeh.man(u.def.type).muzzle : null; }
+// art.js: a pre-rendered vehicle's gun layers when it has more than one (the Heavy Tank's twin): [{ s, side }], each
+// recoiling on its own; null otherwise.
+function vehGuns(u, pal) { return RHVeh.active(u.def) ? RHVeh.guns(u, pal) : null; }

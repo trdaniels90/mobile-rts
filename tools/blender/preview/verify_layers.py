@@ -18,8 +18,10 @@ E = math.radians(33.4); c45 = math.cos(math.pi / 4)
 proj = lambda x, y, z=0.0: ((x - y) * c45, (x + y) * c45 * math.sin(E) - z * math.cos(E))   # game px -> screen px
 L = lambda lay, i: Image.open(os.path.join(src, lay, '%02d.png' % i)).convert('RGBA')
 bad = []
+GUNS = meta.get('guns', ['barrel'])   # (the Heavy Tank: barrel, barrel2)
+SIDES = {g['layer']: g['side'] for g in man.get('guns', [])} or {'barrel': 0}
 # clipping
-for lay in ('hull', 'turret', 'barrel', 'hull_sh', 'barrel_sh'):
+for lay in ['hull', 'turret', 'hull_sh'] + GUNS + [g + '_sh' for g in GUNS]:
     for i in range(N):
         a = L(lay, i).getchannel('A'); px = a.load(); W, H = a.size
         if max([px[x, 0] for x in range(W)] + [px[x, H - 1] for x in range(W)] + [px[0, y] for y in range(H)] + [px[W - 1, y] for y in range(H)]):
@@ -37,21 +39,24 @@ def assemble(i):
     sx, sy = proj(off * math.cos(a), off * math.sin(a), zc)
     out = Image.new('RGBA', (S, S))
     out.alpha_composite(L('hull', i))
-    t = Image.new('RGBA', (S, S)); bx = Image.new('RGBA', (S, S))
-    t.paste(L('turret', i), (round(sx * R), round(sy * R))); bx.paste(L('barrel', i), (round(sx * R), round(sy * R)))
+    t = Image.new('RGBA', (S, S)); t.paste(L('turret', i), (round(sx * R), round(sy * R)))
+    bxs = []
+    for gk in sorted(GUNS, key=lambda gk: proj(math.sin(a) * SIDES.get(gk, 0), -math.cos(a) * SIDES.get(gk, 0))[1]):   # (far gun first)
+        bx = Image.new('RGBA', (S, S)); bx.paste(L(gk, i), (round(sx * R), round(sy * R))); bxs.append(bx)
     front = proj(math.cos(a), math.sin(a))[1] > 0
-    for im in ([t, bx] if front else [bx, t]): out.alpha_composite(im)
+    for im in ([t] + bxs if front else bxs + [t]): out.alpha_composite(im)
     return out, (sx, sy)
 
 # muzzle: the farthest gun pixel along the gun's screen direction, against the manifest's point
 mz = []
-for i in range(N):
+for gk, i in [(gk, i) for gk in GUNS for i in range(N)]:
     a = i * 2 * math.pi / N; off, zc = man['turret']['off'], man['turret']['zc']
     sx, sy = proj(off * math.cos(a), off * math.sin(a), zc)
     dx, dy = proj(math.cos(a), math.sin(a)); dl = math.hypot(dx, dy); dx, dy = dx / dl, dy / dl
     ln, lift = man['muzzle']['len'], man['muzzle']['lift']
-    mx, my = proj(off * math.cos(a) + ln * math.cos(a), off * math.sin(a) + ln * math.sin(a), zc + lift)
-    b = L('barrel', i).getchannel('A'); px = b.load(); best = None
+    sd = man['muzzle'].get('side', 0) * SIDES.get(gk, 0)   # (twin guns: each gun's own line)
+    mx, my = proj(off * math.cos(a) + ln * math.cos(a) + sd * math.sin(a), off * math.sin(a) + ln * math.sin(a) - sd * math.cos(a), zc + lift)
+    b = L(gk, i).getchannel('A'); px = b.load(); best = None
     for y in range(S):
         for x in range(S):
             if px[x, y] > 128:
@@ -60,8 +65,8 @@ for i in range(N):
     # the tip's distance from the manifest's muzzle along the gun (0: exact; the pictures' turret is at sx, sy)
     tipx, tipy = best[1] + sx, best[2] + sy
     mz.append(math.hypot(tipx - mx, tipy - my))
-    if os.environ.get("VERBOSE"): print("facing", i, "tip", round(tipx, 2), round(tipy, 2), "manifest", round(mx, 2), round(my, 2))
-print('muzzle: tip within %.2f game px of the manifest point (mean %.2f) over %d facings' % (max(mz), sum(mz) / len(mz), N))
+    if os.environ.get("VERBOSE"): print(gk, "facing", i, "tip", round(tipx, 2), round(tipy, 2), "manifest", round(mx, 2), round(my, 2))
+print('muzzle: tip within %.2f game px of the manifest point (mean %.2f) over %d facings x %d guns' % (max(mz), sum(mz) / len(mz), N, len(GUNS)))
 
 if prev:
     names = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne']; rows = []

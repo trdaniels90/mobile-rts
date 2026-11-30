@@ -2513,6 +2513,9 @@ function drawUnitBody(g, u, t) {
   // recoils along itself while the turret barely moves; it is drawn before the turret when it points away from the camera,
   // after it otherwise. A pre-rendered gun brings its own ground shadow (gsh), drawn first, under the hull.
   const bs = ts && typeof barrelSprite === 'function' ? barrelSprite(u, pal) : null, tk = bs ? kick * 0.3 : kick, bk = kick * 1.3;
+  // A pre-rendered vehicle with two guns (rhveh.js vehGuns: the Heavy Tank): each gun its own picture, recoiling on its own
+  // (the one that fired last fully; with a staggered pair the other from its own shot, w.stagger earlier), the far one first.
+  const gs = bs && typeof vehGuns === 'function' ? vehGuns(u, pal) : null;
   let tx = 0, ty = 0, bx = 0, by = 0, front = false;
   if (ts) {
     let off = u.def.draw === 'jeep' ? -3 : u.def.draw === 'apc' ? 0 : ship ? u.def.size.fwd || 0 : -1;
@@ -2520,17 +2523,26 @@ function drawUnitBody(g, u, t) {
     const vz = typeof vehTurretZ === 'function' ? vehTurretZ(u) : null, z = (vz !== null ? vz : turretZ(u.def)) * VK, [lx, ly] = liftPt(u.x, u.y, z);   // (rhveh.js: drawing only)
     tx = lx + Math.cos(u.face) * off - Math.cos(u.tface) * tk; ty = ly + Math.sin(u.face) * off - Math.sin(u.tface) * tk * 0.6;
     bx = tx - Math.cos(u.tface) * (bk - tk); by = ty - Math.sin(u.tface) * (bk - tk) * 0.6; front = bs && toView(Math.cos(u.tface), Math.sin(u.tface))[1] > 0;
-    if (bs && bs.gsh) blit(g, { img: bs.gsh, ox: bs.gsox, oy: bs.gsoy, sh: null }, tx, ty, false);   // (the gun's shadow: where the turret stands, not kicked back)
+    if (gs) { for (const gn of gs) if (gn.s.gsh) blit(g, { img: gn.s.gsh, ox: gn.s.gsox, oy: gn.s.gsoy, sh: null }, tx, ty, false); }
+    else if (bs && bs.gsh) blit(g, { img: bs.gsh, ox: bs.gsox, oy: bs.gsoy, sh: null }, tx, ty, false);   // (the gun's shadow: where the turret stands, not kicked back)
   }
+  const drawGuns = () => {   // (twin guns: each at its own kick, the far one first)
+    const c = Math.cos(u.tface), s = Math.sin(u.tface), st = (u.def.weapon && u.def.weapon.stagger) || 0, kf = rk ? kick / rk : 2;
+    const order = gs.slice().sort((a, b) => toView(s * a.side, -c * a.side)[1] - toView(s * b.side, -c * b.side)[1]);
+    for (const gn of order) {
+      const r = !u.barrel || gn.side === u.barrel ? rk : u.barrel === 1 && st ? recoil(u, st) : 0, k = Math.max(tk, r * kf * 1.3);   // (an idle gun moves with its turret)
+      blit(g, gn.s, tx - c * (k - tk), ty - s * (k - tk) * 0.6, false, hullAt);
+    }
+  };
   const hullAt = blit(g, hullSprite(u, pal), u.x, u.y, ship && u.def.sub && !u.exposed ? false : undefined);
   if (ts) {
-    if (bs && !front) blit(g, bs, bx, by, false, hullAt);
+    if (bs && !front) { if (gs) drawGuns(); else blit(g, bs, bx, by, false, hullAt); }
     blit(g, ts, tx, ty, false, hullAt);   // (a whole-pixel offset from the hull: the turret stays put on it as the tank moves)
-    if (front) blit(g, bs, bx, by, false, hullAt);
+    if (front) { if (gs) drawGuns(); else blit(g, bs, bx, by, false, hullAt); }
     if (u.fireT > 0) {
       const mz = typeof vehMuzzle === 'function' ? vehMuzzle(u) : null;   // (rhveh.js: a pre-rendered gun's real end)
       const len = mz ? mz.len : u.def.size.tur ? u.def.size.tur + u.def.size.barrel : 8;
-      const side = u.def.weapon && u.def.weapon.stagger && u.barrel ? u.barrel * 1.6 : 0;   // a staggered twin gun: at the barrel that fired
+      const side = u.def.weapon && u.def.weapon.stagger && u.barrel ? u.barrel * (mz && mz.side ? mz.side : 1.6) : 0;   // a staggered twin gun: at the barrel that fired
       const fx = tx + Math.cos(u.tface) * len + Math.sin(u.tface) * side, fy = ty + Math.sin(u.tface) * len - Math.cos(u.tface) * side;
       if (mz) { const [mx, my] = liftPt(fx, fy, mz.lift * VK); flash(g, mx, my, 2); }   // (lifted to the gun's height above the turret's centre)
       else flash(g, fx, fy - 1.5, u.def.draw === 'jeep' || u.def.draw === 'apc' ? 1 : 2);
@@ -3149,8 +3161,8 @@ function shadeHex(hex, k) {
 
 // A gun's recoil, 0 to 1 (shotAt, set in world.js fireWeapon): it kicks back at once, holds a
 // moment, then eases home, slowing as it settles, within 0.3 s.
-function recoil(e) {
-  const k = G.t - (e.shotAt == null ? -9 : e.shotAt);
+function recoil(e, before = 0) {   // (before: for a shot that many seconds before the last, a staggered twin's other gun)
+  const k = G.t - (e.shotAt == null ? -9 : e.shotAt) + before;
   if (k < 0 || k >= 0.3) return 0;
   return k < 0.04 ? 1 : (1 - (k - 0.04) / 0.26) ** 2;
 }

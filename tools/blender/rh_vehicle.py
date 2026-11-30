@@ -318,27 +318,31 @@ def finish(path, w, h):
     if ST['contrast'] != 1: rgb = ImageEnhance.Contrast(rgb).enhance(ST['contrast'])
     rgb.putalpha(a); rgb.save(path)
 
-def render(path, w, h, layers=('hull', 'turret', 'barrel'), shadow=False):
+GUNS = lambda: [k for k in PARTS if k.startswith('barrel')]   # the gun layers: 'barrel', and 'barrel2'... on a vehicle with more guns
+def render(path, w, h, layers=None, shadow=False):
     """One picture of w x h: the visible parts (rendered at SS times and finished), or (shadow) only their cast shadow on
     the ground."""
+    if layers is None: layers = tuple(PARTS)   # (every part: hull, turret and every gun)
     for k, objs in PARTS.items():
         for o in objs: o.hide_render = k not in layers; o.visible_camera = not shadow
     if shadow and shadow != 'cast':
         # The shadow layer: the cast shadow (the scene's sun) at 0.6 and a compact, darker contact shadow under the hull
         # and tracks (a sun straight down, the barrel left out, softened a little) at full strength; alpha = darkness.
-        render(path, w, h, tuple(l for l in layers if l != 'barrel'), shadow='cast')   # (hull and turret)
+        render(path, w, h, tuple(l for l in layers if not l.startswith('barrel')), shadow='cast')   # (hull and turret)
         castA = Image.open(path).getchannel('A')
-        if 'barrel' in layers and ST['gunshadow'] < 1:   # the gun's shadow on its own, lighter: a compact, grounded shadow
-            render(path, w, h, ('barrel',), shadow='cast'); gunA = Image.open(path).getchannel('A')
+        gl = tuple(l for l in layers if l.startswith('barrel'))
+        if gl and ST['gunshadow'] < 1:   # the guns' shadow on its own, lighter: a compact, grounded shadow
+            render(path, w, h, gl, shadow='cast'); gunA = Image.open(path).getchannel('A')
             castA = ImageChops.lighter(castA, Image.eval(gunA, lambda v: int(v * ST['gunshadow'] / ST['cast'])))
-        elif 'barrel' in layers:
+        elif gl:
             render(path, w, h, layers, shadow='cast'); castA = Image.open(path).getchannel('A')
         for k, objs in PARTS.items():
-            for o in objs: o.hide_render = k not in layers or k == 'barrel'   # (the contact shadow leaves the gun out)
+            for o in objs: o.hide_render = k not in layers or k.startswith('barrel')   # (the contact shadow leaves the guns out)
         SHADOW_SUN.hide_render = True; CONTACT_SUN.hide_render = False
         sc.render.filepath = path; bpy.ops.render.render(write_still=True)
         CONTACT_SUN.hide_render = True
-        for o in PARTS['barrel']: o.hide_render = 'barrel' not in layers
+        for k in GUNS():
+            for o in PARTS[k]: o.hide_render = k not in layers
         con = Image.open(path).getchannel('A')
         con = con.filter(ImageFilter.MaxFilter(2 * round(ST['contact'][0] * R) + 1))     # (reaching a little past the tracks)
         con = ImageChops.offset(con, round(0.35 * R), round(0.2 * R)).filter(ImageFilter.GaussianBlur(ST['contact'][1] * R))   # (a little toward the cast side)
@@ -448,7 +452,8 @@ def production(n=32, zc=0.0, team_index=2, glow_index=6, emblem_team=None):
     """zc: the height (game px) above the turret's pivot that art.js places turret pictures at (the unit's turretZ).
     team_index: the palette index of the team colour; emblem_team(material) -> the emblem's mask material, if any."""
     import json
-    for d in ('hull', 'hull_sh', 'turret', 'barrel', 'barrel_sh', 'hull_mask', 'turret_mask', 'barrel_mask', 'hull_nrm', 'turret_nrm', 'barrel_nrm'):
+    guns = GUNS(); others = lambda *seen: tuple(k for k in PARTS if k not in seen)
+    for d in ['hull', 'hull_sh', 'turret', 'hull_mask', 'turret_mask', 'hull_nrm', 'turret_nrm'] + [g + x for g in guns for x in ('', '_sh', '_mask', '_nrm')]:
         os.makedirs(os.path.join(OUT, d), exist_ok=True)
     white = _emit('mask1', (1, 1, 1)); black = _emit('mask0', (0, 0, 0)); nrm = _normal_mat()
     lamp = _emit('nrmlamp', (0.5, 0.5, 1 / 255))
@@ -470,14 +475,15 @@ def production(n=32, zc=0.0, team_index=2, glow_index=6, emblem_team=None):
         catcher.hide_render = True; SHADOW_SUN.hide_render = True; CONTACT_SUN.hide_render = True
         for L in LIGHTS: L.hide_render = False
         bg.inputs['Strength'].default_value = WORLD
-        _camat((0, 0, 0)); _vis(('hull',), ('turret', 'barrel')); _shot(f('hull'))
-        _camat(tc); _vis(('turret',), ('hull', 'barrel')); _shot(f('turret'))
-        _vis(('barrel',), ('hull', 'turret')); _shot(f('barrel'))
+        _camat((0, 0, 0)); _vis(('hull',), others('hull')); _shot(f('hull'))
+        _camat(tc); _vis(('turret',), others('turret')); _shot(f('turret'))
+        for gk in guns: _vis((gk,), others(gk)); _shot(f(gk))
         # shadows (alpha = darkness)
         _camat((0, 0, 0)); render(f('hull_sh'), S, S, layers=('hull', 'turret'), shadow=True)
-        _camat(tc); render(f('barrel_sh'), S, S, layers=('barrel',), shadow='cast')
-        A = Image.open(f('barrel_sh')).getchannel('A'); A = Image.eval(A, lambda v: int(v * ST['gunshadow'])).point(lambda v: 0 if v < 8 else v)
-        o = Image.new('RGBA', (S, S), (0, 0, 0, 0)); o.putalpha(A); o.save(f('barrel_sh'))
+        for gk in guns:
+            _camat(tc); render(f(gk + '_sh'), S, S, layers=(gk,), shadow='cast')
+            A = Image.open(f(gk + '_sh')).getchannel('A'); A = Image.eval(A, lambda v: int(v * ST['gunshadow'])).point(lambda v: 0 if v < 8 else v)
+            o = Image.new('RGBA', (S, S), (0, 0, 0, 0)); o.putalpha(A); o.save(f(gk + '_sh'))
         for o2 in sum(PARTS.values(), []): o2.visible_camera = True
         catcher.hide_render = True; SHADOW_SUN.hide_render = True
         # masks and lighting maps (emission only: no lights, no world)
@@ -487,18 +493,18 @@ def production(n=32, zc=0.0, team_index=2, glow_index=6, emblem_team=None):
         sc.view_settings.view_transform = 'Raw' if 'Raw' in [t.identifier for t in type(sc.view_settings).bl_rna.properties['view_transform'].enum_items] else 'Standard'
         sc.cycles.use_denoising = False
         sc.cycles.samples = 16; restore = _swap_mats(mask_of)
-        for lay, cen, seen, cast in (('hull', (0, 0, 0), ('hull',), ('turret', 'barrel')), ('turret', tc, ('turret',), ('hull', 'barrel')), ('barrel', tc, ('barrel',), ('hull', 'turret'))):
+        for lay, cen, seen, cast in [('hull', (0, 0, 0), ('hull',), others('hull')), ('turret', tc, ('turret',), others('turret'))] + [(gk, tc, (gk,), others(gk)) for gk in guns]:
             _camat(cen); _vis(seen, cast); _plain(f(lay + '_mask'), S, S, SS)
         restore()
         sc.cycles.samples = 1; sc.cycles.filter_width = 0.01   # (one sample at each pixel's middle: directions are not averaged)
         restore = _swap_mats(lambda m: lamp if m is glow else nrm)
-        for lay, cen, seen, cast in (('hull', (0, 0, 0), ('hull',), ()), ('turret', tc, ('turret',), ()), ('barrel', tc, ('barrel',), ())):
+        for lay, cen, seen, cast in [('hull', (0, 0, 0), ('hull',), ()), ('turret', tc, ('turret',), ())] + [(gk, tc, (gk,), ()) for gk in guns]:
             _camat(cen); _vis(seen, cast); _plain(f(lay + '_nrm'), S, S, 1)
         restore()
         sc.view_settings.view_transform, sc.cycles.samples, sc.cycles.use_denoising, sc.cycles.filter_width = keep
         _camat((0, 0, 0))
         print('facing', i, 'done', flush=True)
-    json.dump({'n': n, 'R': R, 'S': S, 'zc': zc, 'style': STYLE_NAME, 'turret_xy': [0, 0]}, open(os.path.join(OUT, 'layers.json'), 'w'))
+    json.dump({'n': n, 'R': R, 'S': S, 'zc': zc, 'style': STYLE_NAME, 'turret_xy': [0, 0], 'guns': guns}, open(os.path.join(OUT, 'layers.json'), 'w'))
 
 def cameo(face=-0.55, team_index=2, emblem_team=None):
     """The build-menu picture (art.js makeCameo's view: facing -0.55, the turret with the hull): the whole vehicle, no ground
@@ -507,7 +513,7 @@ def cameo(face=-0.55, team_index=2, emblem_team=None):
     catcher.hide_render = True; SHADOW_SUN.hide_render = True; CONTACT_SUN.hide_render = True
     for L in LIGHTS: L.hide_render = False
     bg.inputs['Strength'].default_value = WORLD
-    _camat((0, 0, 0)); _vis(('hull', 'turret', 'barrel'), ()); _shot(os.path.join(OUT, 'cameo.png'))
+    _camat((0, 0, 0)); _vis(tuple(PARTS), ()); _shot(os.path.join(OUT, 'cameo.png'))
     for L in LIGHTS: L.hide_render = True
     bg.inputs['Strength'].default_value = 0.0
     keep = (sc.cycles.samples, sc.cycles.use_denoising); sc.cycles.samples = 16; sc.cycles.use_denoising = False

@@ -1,10 +1,14 @@
 """Pack a vehicle's production layers (rh_vehicle.py production mode) into the game's sheets: vehicles/<type>/.
-  python3 tools/blender/pack.py <layers dir> <repo> <type> --muzzle <len> <lift> --turret-off <px> [--cameo <dir> [--cameo-w <px>]] [--check]
+  python3 tools/blender/pack.py <layers dir> <repo> <type> --muzzle <len> <lift> --turret-off <px> [--cameo <dir> [--cameo-w <px>]]
+      [--muzzle-side <px> --gun-sides <s,s,...>] [--native <faction>] [--check]
 Every frame is trimmed to what it shows, on a grid of R pixels (one game px) about the picture's centre, so its offset from
 its pivot is a whole number of game px at every size the game makes of it (no jitter as it turns). Colour, team mask and
 lighting map share one layout (color.webp, mask.webp, normal.webp); the ground shadows have their own (shadow.webp, alpha
 = darkness). manifest.json: R, facings, frames {hull, turret, barrel: [x, y, w, h, ox, oy] in sheet px and game px},
 shadows {hull, barrel}, turret {off, zc}, muzzle {len, lift}, and the hash of the sheets (the game asks for them with it).
+More guns (the layers' 'guns': barrel, barrel2...): frames and shadows for each, and guns [{layer, side}] (--gun-sides: world.js's
+src.barrel of each, -1 or 1), muzzle.side (--muzzle-side: game px from the turret's middle line to each gun's).
+--native: the faction whose colours the masters are rendered in (rhveh.js uses them as they are for it; default the Allies).
 --check: exit 1 if the sheets in the repo differ from what these layers make (bytes compared through the hash)."""
 import sys, os, json, hashlib, io
 from PIL import Image
@@ -14,6 +18,7 @@ opt = lambda k, n=1: [float(v) for v in args[args.index(k) + 1: args.index(k) + 
 CHECK = '--check' in args
 meta = json.load(open(os.path.join(src, 'layers.json')))
 N, R, S, ZC = meta['n'], meta['R'], meta['S'], meta['zc']
+GUNS = meta.get('guns', ['barrel'])
 C = S // 2
 SHEET = 2048
 
@@ -37,7 +42,7 @@ class Shelf:
 L = lambda lay, i: Image.open(os.path.join(src, lay, '%02d.png' % i)).convert('RGBA')
 frames, shadows, items, sitems = {}, {}, [], []
 pk, spk = Shelf(), Shelf()
-for lay in ('hull', 'turret', 'barrel'):
+for lay in ['hull', 'turret'] + GUNS:
     frames[lay] = []
     for i in range(N):
         col, msk, nrm = L(lay, i), L(lay + '_mask', i), L(lay + '_nrm', i)
@@ -45,7 +50,7 @@ for lay in ('hull', 'turret', 'barrel'):
         w, h = x1 - x0, y1 - y0; at = pk.put(w, h)
         items.append((at, (x0, y0, x1, y1), col, msk, nrm))
         frames[lay].append([at[0], at[1], w, h, (x0 - C) // R, (y0 - C) // R])
-for lay in ('hull_sh', 'barrel_sh'):
+for lay in ['hull_sh'] + [g + '_sh' for g in GUNS]:
     shadows[lay[:-3]] = []
     for i in range(N):
         sh = L(lay, i); x0, y0, x1, y1 = trim([sh]); w, h = x1 - x0, y1 - y0; at = spk.put(w, h)
@@ -95,6 +100,11 @@ mz = opt('--muzzle', 2) or [0, 0]; toff = (opt('--turret-off') or [0])[0]
 man = {'type': typ, 'R': R, 'facings': N, 'hash': h, 'style': meta.get('style'), 'sheets': {k.split('.')[0]: k for k in files}, 'levels': [2, 1],
        'size': [W, H], 'shadowSize': [spk.W, spk.H], 'turret': {'off': toff, 'zc': ZC}, 'muzzle': {'len': mz[0], 'lift': mz[1]},
        'frames': frames, 'shadows': shadows}
+if len(GUNS) > 1:
+    sides = [int(v) for v in args[args.index('--gun-sides') + 1].split(',')]
+    man['guns'] = [{'layer': g, 'side': sd} for g, sd in zip(GUNS, sides)]
+    man['muzzle']['side'] = (opt('--muzzle-side') or [0])[0]
+if '--native' in args: man['native'] = args[args.index('--native') + 1]
 out = os.path.join(repo, 'vehicles', typ)
 if CHECK:
     old = json.load(open(os.path.join(out, 'manifest.json'))) if os.path.exists(os.path.join(out, 'manifest.json')) else {}

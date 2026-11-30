@@ -35,7 +35,7 @@ Every vehicle matches the Medium Tank's fidelity:
 | Masters | Native 4x HD (R 4 px a game px), 32 facings (game radians i·2π/32, voxel.js `facingIndex`) |
 | Camera | The game's 33.4° orthographic camera, world turned 45° (fixed: never per vehicle) |
 | Light | One world-fixed set-up, every facing lit alike (table below) |
-| Layers | Hull, turret and gun apart (`RH.rig`); turret turns on its own pivot; gun recoils along itself (art.js: gun 1.3 × the kick, turret 0.3) and is drawn in front of or behind the turret by its facing |
+| Layers | Hull, turret and gun(s) apart (`RH.rig`; more guns: `barrel2`...); turret turns on its own pivot; each gun recoils along itself (art.js: gun 1.3 × the kick, turret 0.3; a staggered twin's guns each on its own shot) and is drawn in front of or behind the turret by its facing, the far gun first |
 | Muzzle | `--muzzle <len> <lift>` in the manifest (game px out from the turret's pivot, up from the pictures' centre), checked against the gun's tip (`verify_layers.py`, within 1 game px); art.js `vehMuzzle` puts the flash there; ui.js `vehShotFix` starts the shot there and eases it onto the simulated path (the simulation's muzzle is not changed) |
 | Shadows | The hull's ground shadow (with the turret's and the contact shadow) and the gun's own, separate, alpha = darkness, drawn at 0.8 |
 | Team colour and light | A team-colour mask and a lighting map (gl.js normal-map encoding) per layer, same layout as the colour |
@@ -123,14 +123,14 @@ less detail. `--update` rewrites the baseline: only after the owner approves the
 
 ## Limitations (open)
 
-- **One turret, one gun:** the manifest, rhveh.js and art.js handle hull + turret + one gun, one muzzle. A vehicle with
-  two guns, a second turret or other moving parts needs the manifest and art.js extended (extra layers with their own
-  pivots and muzzles) before its production; do that with that vehicle, keeping the Medium Tank's output identical
-  (regression check).
-- **Build-menu picture for the Allies only:** rhveh.js `cameoOf` returns the new picture for the Allies' colours only; the
-  first Soviet vehicle needs its cameo made in Soviet colours (cameoPic already recolours through the mask).
-- **Team colour is rendered in the Allies' royal blue** (index 2) for every vehicle and mapped onto other sides' ramps;
-  check a Soviet vehicle's red reads as strongly as the Allied blue before approval.
+- **One turret; one or more guns:** since the Heavy Tank, every PARTS key starting `barrel` is its own gun layer
+  (`barrel`, `barrel2`: rh_vehicle.py production, pack.py, the manifest's `guns` [{layer, side}] and `muzzle.side`,
+  rhveh.js `guns`/`vehGuns`, art.js drawing each gun and its recoil on its own). A second turret or other moving parts
+  still need the same kind of extension.
+- **Team colour in the faction's own colours:** a vehicle's masters are rendered in its faction's colour (index 2: the
+  Medium Tank royal blue, the Heavy Tank Soviet red) and named in the manifest (`native`, pack.py `--native`); rhveh.js
+  uses them as they are for that faction's main colours and its build-menu picture, and maps other sides' ramps onto them
+  through the mask (`tools/blender/preview/team_check.py` shows every side).
 - **The phone's 2x display cap** limits normal-zoom detail (42% against 82% at native 3x); a decision for the
   optimisation milestone.
 - **Night:** the night's colour wash takes most fine detail (midnight 18% at normal zoom); readability ideas are listed in
