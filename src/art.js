@@ -4196,6 +4196,8 @@ function mapFieldSprite(mf, gem, lv, cx, cy) {
 function drawOre(g, cx, cy, amount, gem) {
   const lv = amount >= 190 ? 3 : amount >= 120 ? 2 : amount >= 60 ? 1 : 0;   // untouched fields (up to 375) look the same as full ones
   const mf = MAPS[validMap(G.mapId)].fields;
+  const v10 = typeof tpackV10For === 'function' && tpackV10For(G.mapId) && tpackV10Cell(gem, lv, cx, cy);   // (V10: the cell's own pieces; no enlargement or second set)
+  if (v10) { const up = g.upright; g.upright = true; blit(g, v10, cx * CELL, cy * CELL); g.upright = up; return; }
   const fp = mf ? mapFieldSprite(mf, gem, lv, cx, cy) : typeof fieldSprite === 'function' && fieldSprite(gem, lv, cx, cy);   // (the owner's painted fields: models.js FIELD_PICS)
   if (fp) { const up = g.upright; g.upright = true; blit(g, fp, cx * CELL, cy * CELL); g.upright = up; return; }
   blit(g, (gem ? scenery.gem : scenery.ore)[lv][(cx * 7 + cy * 13) & 3], cx * CELL, cy * CELL);

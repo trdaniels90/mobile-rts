@@ -144,3 +144,6 @@ had made externally for this game (ChatGPT, 2026-11-30; kept in `maps/designs/sh
 The V9 final replacement rocks (`pics/rocks-v9f.webp`, `tpack/rocks-v9f.json`; Copper Bluffs) are from the Red Horizon V9 Final
 Rock Pack the owner had made externally for this game (ChatGPT, 2026-12-01; kept in `maps/designs/sheets/rocks-v9-final/`),
 lightly repaired by `tools/tpack/v9f_art.py`.
+The V10 gold nuggets and gems (`pics/res-v10.webp`, `tpack/res-v10.json`; Copper Bluffs) are from the Red Horizon V10 Resource
+Asset Pack the owner had made externally for this game (2026-12-01; original procedural mesh renders, kept in
+`maps/designs/sheets/res-v10/`), packed by `tools/tpack/v10_art.py`.

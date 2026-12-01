@@ -4894,3 +4894,35 @@ V9 Phase 4 is the locked rock baseline. No resource code or art changed; the art
 - **Recommendation:** individual mineral sprites, not complete field atlases. Field pictures repeat, cannot keep crystal
   positions across four separately painted stages, and do not fit the cell diamonds exactly (today's had to be cut and
   warped).
+
+## V10 Phase 2: gold ore and gems from single pieces (Copper Bluffs only; branch claude/ra2-models, 2026-12-01, not released; awaiting approval)
+
+V9 Phase 4 is the locked rock baseline. MAPS bluffs `resV10: true`; `?v10=0` gives V9 Phase 4's field pictures. The V10
+Resource Asset Pack (33 procedural mesh renders at 4x; kept in `maps/designs/sheets/res-v10/`) is packed unchanged by
+`python3 -I tools/tpack/v10_art.py maps/designs/sheets/res-v10 <repo>` into `pics/res-v10.webp` (1314 × 44, 31 KB) and
+`tpack/res-v10.json` (cluster gem counts set by eye: red 3, blue 2, green 3, yellow 2, violet 3). Fetched the first time a
+Copper Bluffs ore cell is drawn.
+
+- **Inspection** (olive and magenta, 3×): all 33 single solid pieces, no holes, clean edges, lit from the upper left,
+  anchors on the lowest opaque row. All kept. Yellow gems are close to gold in colour, but they appear only in gem fields,
+  mixed with the other four colours.
+- **Composition** (tpack.js `tpackV10Layout`, `tpackV10Cell`; art.js `drawOre` uses it first; mapExtra, ground and bakes
+  untouched): each cell's own arrangement from a hash of its place, so there is no shared 8 × 8 pattern and no oreScale or
+  second set for it.
+  - Gold: 2 large, 4 medium and 4–6 small, 10–12 nuggets, mean 10.9.
+  - Gems: a cluster, 2 large and 2–3 medium, 6–8 gems, mean 7.1.
+  - Placed in the cell's diamond, each clear of the others by most of its width (14 tries, else the clearest), drawn back
+    to front.
+  - Pieces drawn at 0.78 (gold) and 0.82 (gems) of the spec's size: at full size they covered the cell and hid the grass.
+  - The gold lifted brighter and yellower once at load (green × 1.15, lit texels most): on screen (205, 180, 59), target
+    (193, 176, 51). Its cover is 31% of the field against the target's 19%, because of the 10–12 count asked for.
+  - Each piece sits on a soft engine shadow (down and right); none is in the art.
+- **Depletion:** fixed ranks from a shuffle; stages 3, 2, 1 and 0 (drawOre's 190 / 120 / 60 thresholds) keep the first
+  100%, 80%, 55% and 30% (gold mean 10.9, 8.9, 6.2 and 3.2), and an empty cell is not drawn. Checked on every cell: each stage
+  is a subset of the next, layouts are the same when made again, and a field taken to stage 0 and regrown to full renders
+  pixel-identical to the start (0 differing pixels).
+- **Cost:** a tile (HD: 96 × 100, 37.5 KB; 1×: 48 × 50, 9.4 KB) takes about 0.1 ms to make (headless), at most 6 ms of making
+  a frame (the old picture stands in meanwhile), only for the stage a cell is at. LRU cache bounded at 24 MB on a computer
+  (GROUND_ROOMY) and 8 MB on a phone (about 210 HD or 850 1× tiles). Drawing is one tile a cell, as before. No texture slot.
+- **Locked work:** cliffs S (137, 123, 48), pad (100, 102, 69); the water mean moved to (56, 67, 102) only because blue gems
+  fall in the water measure. map-check OK; ore amounts, harvesting, regrowth, the economy and trucks untouched.
