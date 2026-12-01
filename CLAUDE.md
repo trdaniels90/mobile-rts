@@ -82,14 +82,21 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
 ## Pre-rendered vehicles: the locked standard (owner, 2026-11-30)
 
 - **`docs/vehicle-art-template.md` is binding for every vehicle** unless the owner approves a deviation: visual standard,
-  technical rendering standard, in-game image quality, PC/mobile philosophy, the 12-step workflow with its two approval
-  waits, performance-testing rules, restrictions and open limitations. Read it before any vehicle work.
+  technical rendering standard, in-game image quality, PC/mobile philosophy, the four-gate workflow (section 5),
+  performance-testing rules, restrictions and open limitations. Read it before any vehicle work.
+- **Streamlined workflow (owner, 2026-12-01): full quality, lean reviews.** Gates: 1 concept assessment (no modelling), 2 model,
+  3 eight directions, 4 production and integration; stop for the owner's approval after each. Reuse renders, render only what a
+  change touches, one gameplay comparison per review, no repeated browser emulation, clay, chassis comparisons or dimension
+  audits for minor revisions unless a geometry problem needs them. Never lower the art or production standard to save time.
 - **The approved Revision 7 Allied Medium Tank is the master reference** (quality, not geometry), **with the approved
   Soviet Heavy Tank and Allied Light Tank Revision 2 locked beside it** (owner, 2026-11-30: the Soviet and twin-gun
-  reference; the rear-offset turret and local-materials reference, integration checkpoint `56d79e9`). Never modify their art;
+  reference; the rear-offset turret and local-materials reference, integration checkpoint `56d79e9`), **and the Soviet
+  Mammoth Tank Revision 2** (owner, 2026-12-01, `a5ae3f4`: twin guns fired together, missile pods). Never modify their art;
   after any renderer, rhveh.js, art.js vehicle drawing, gl.js frame/filter, pack.py or rh_vehicle.py change run both
   regression checks (`fidelity.js <run> regress` then `fidelity_check.py . <run> --check`; for the Heavy and Light Tanks
-  `VTYPE=htank` / `ltank` and `--type htank` / `ltank`; references in `tools/blender/reference/mtank/`, `htank/`, `ltank/`).
+  `VTYPE=htank` / `ltank` / `mammoth` and `--type htank` / `ltank` / `mammoth`; references in `tools/blender/reference/mtank/`,
+  `htank/`, `ltank/`, `mammoth/`), and for every vehicle with more than one gun layer `node tools/blender/preview/twin_guns.js`
+  (each gun's frame at all 32 facings: standard validation for multi-cannon vehicles, owner 2026-12-01).
 - **Deferred to their milestones:** wreck improvements, night lighting refinements, extensive performance optimisation; the
   graphical roadmap in `docs/vehicle-art-template.md` (Limitations): recognisable wrecks, HD fire and explosions, smoke and
   debris, natural craters and ground damage, night light on vehicle optics, environmental lighting and contrast.
@@ -98,12 +105,12 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
   1x sprites automatically. Normal zoom is the benchmark.
 - Blender scripts in `tools/blender/` (shared module `rh_vehicle.py`, one model script per vehicle); the game draws them
   with `src/rhveh.js`, the voxel renderer is the fallback (`?veh=voxel`).
-- **Converted so far: the Medium Tank, the Soviet Heavy Tank and the Allied Light Tank (all approved, locked and in the
-  RA2 build).** In progress: the Soviet Mammoth Tank (concept Revision 2 approved with corrections, 2026-11-30; Gate 2 model
-  `tools/blender/mammoth_hd.py` Revision 2 approved (320d61c; Revision 1 kept as `MM_REV=1`); Gate 3 approved (c4bdbdd); Gate 4
-  produced and integrated in the RA2 build (`vehicles/mammoth/`), awaiting the owner's approval; not released) and the Allied
-  Ranger (Gate 1 concept Option B approved, 2026-12-01; Gate 2 initial model `tools/blender/ranger_hd.py` awaiting the owner's
-  approval; no eight-direction approval, production or integration before it). Do not start another vehicle until the owner says so; never release unapproved assets; no full benchmarks per vehicle (milestones only).
+- **Converted so far: the Medium Tank, the Soviet Heavy Tank, the Allied Light Tank and the Soviet Mammoth Tank (all
+  approved, locked and in the RA2 build; the Mammoth's final commit `a5ae3f4`, model `tools/blender/mammoth_hd.py` Revision 2).**
+  In progress: the Allied Ranger (Gate 1 concept Option B approved and development authorised, 2026-12-01; Gate 2 initial
+  model `tools/blender/ranger_hd.py` awaiting the owner's approval; no eight-direction approval, production or integration
+  before it). Do not start another vehicle until the owner says so; never release unapproved assets; no full benchmarks per
+  vehicle (milestones only).
 
 ## Rain and water (owner's rules, 2026-11-24)
 

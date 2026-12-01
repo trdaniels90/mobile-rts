@@ -4,7 +4,9 @@
 after it was integrated, is the master reference for all Red Horizon vehicles. **The approved Soviet Heavy Tank (owner,
 2026-11-30) is locked beside it** as the Soviet reference and the worked example of a twin-gun vehicle in its faction's
 own colours. **The approved Allied Light Tank Revision 2 (owner, 2026-11-30; integration checkpoint commit `56d79e9`) is
-locked as the third reference**: a turret well behind the middle and vehicle-local materials. Every future vehicle follows this document
+locked as the third reference**: a turret well behind the middle and vehicle-local materials. **The approved Soviet Mammoth
+Tank Revision 2 (owner, 2026-12-01; final commit `a5ae3f4`) is locked as the fourth**: separate track sponsons, twin
+cannons fired together with independent recoil, turret-mounted missile pods. Every future vehicle follows this document
 unless the owner explicitly approves a deviation. It is the **quality** benchmark, not a geometry template: each vehicle
 has its own design and faction identity. RA2 build only (`claude/ra2`).
 
@@ -13,7 +15,8 @@ production layers, build-menu picture; look `R7`), one model script per vehicle 
 example and holds only the tank's model), the packer `tools/blender/pack.py`, the game's loader `src/rhveh.js`, the checks
 and comparisons in `tools/blender/preview/` (README there), the regression references `tools/blender/reference/mtank/` and `tools/blender/reference/htank/`
 (`tools/blender/htank_hd.py` is the twin-gun, Soviet example; `tools/blender/ltank_hd.py`, the Allied Light Tank's approved
-Revision 2 production model, the example of a turret well behind the hull's middle and of vehicle-local materials).
+Revision 2 production model, the example of a turret well behind the hull's middle and of vehicle-local materials;
+`tools/blender/mammoth_hd.py`, the Mammoth's, the example of guns fired together, missile pods and per-change revision switches).
 History and measurements: "Offline 3D vehicles: Blender pilot" in `docs/NOTES.md`.
 
 ## 1. Visual standard
@@ -88,24 +91,37 @@ culling, sprite batching, texture memory, shadow quality, particle density, envi
 the game never swaps in the legacy 1x sprites by itself. Keep every vehicle's model script, master renders and packed
 masters in the repository.
 
-## 5. Production workflow (every new vehicle)
+## 5. Production workflow (every new vehicle): four approval gates, lean reviews (owner, 2026-12-01)
 
-| Step | What | How |
+Quality is never reduced: the model, the native 4x masters, the 32 facings and every production check stay as the standard
+says. What is kept small is the **review overhead**: renders and tests made only to be looked at. Settled on the Mammoth.
+
+| Gate | What is delivered | Tools |
 |---|---|---|
-| 1 | Review the approved concept | the concept image in the vehicle's folder; its exact view and size |
-| 2 | Build the model to this standard | a `tools/blender/<vehicle>.py` like mtank.py: `from rh_vehicle import *`, `Part`s in design units, palette indices below, `RH.rig(...)`, `RH.run(...)` |
-| 3 | One high-resolution comparison-angle render | `<vehicle>.py <out> concept --hi` |
-| 4 | Compare with the concept and the Medium Tank at identical world scale | `compare.py` (concept view), `scale_compare.py <preview> . out.png --concept <png>` |
-| 5 | Show it enlarged and at gameplay size | `scale_compare.py` (enlarged, iPhone normal zoom, PC) and `scene.js` (in a battle) |
-| 6 | **Wait for visual approval** | |
-| 7 | Eight directional previews | `<vehicle>.py <out> preview`, `sheet8.py` |
-| 8 | **Wait for directional approval** | |
-| 9 | The 32-direction production layers and sheets | `<vehicle>.py <layers> production`, `cameo`; `pack.py ... --muzzle --turret-off --cameo` |
-| 10 | Integrate (RA2 build) | add the type to `TYPES` in src/rhveh.js and its sheets to `ART` in sw.js |
-| 11 | Verify (and, after the owner's approval, write the vehicle's regression baseline: `fidelity.js <run> regress`, `fidelity_check.py . <run> --type <t> --update`) | `verify_layers.py` (clipping, pivots, layers against the whole renders, muzzle); `production_sheet.py` (directions, team colours, turret on the hull); `battle.js`, `overlap.js`, `ingame.js` and `combat.js` (movement, turret, firing, recoil, shadows, team colours, wrecks, build menu); `fidelity.js` + `fidelity_check.py` for its image quality; `fidelity.js <run> regress` + `fidelity_check.py . <run> --check`, and the same with `VTYPE=htank` / `--type htank` (both approved tanks unchanged) |
-| 12 | **In-game screenshots for final approval** | then release only when the owner says |
+| **1. Concept** | A written assessment of the owner's concept art: what to keep and change, sizes worked out from the approved vehicles' measured sizes (drawn length against collision `r`; concept boards' printed numbers are illustrative), technical concerns (layers, recoil, extra weapons). A sheet of the concept beside the approved vehicles' real sheets. No modelling. | `vehicle_compose.py` (approved vehicles from their packed sheets) |
+| **2. Model** | The Blender model (`tools/blender/<vehicle>.py`, own geometry, the shared module) and one set of previews: front and rear three-quarter (game camera, R 12), true elevations, the chassis alone against its nearest relative when the architecture must differ, clay and layers apart once, gameplay size against the approved vehicles, a short self-assessment. | `<vehicle>.py <out> concept --hi`, `parts_render.py` (elevations, clay, parts alone, any script run unchanged), `gate2_sheet.py`, `scene_pair.js` |
+| ... revisions | Only the views the change affects, Revision N against N-1 at identical settings (reuse every unchanged render). Keep the previous revision buildable (an env switch per change, e.g. `MM_REV=1`, `MM_REV2=turret,pods`). Usually: front and rear three-quarter, profile, one gameplay comparison. | `revision_sheet.py` or one small sheet |
+| **3. Eight directions** | The eight directions at R 4 (reuse those already rendered), one gameplay-scale sheet against the nearest approved vehicle (PC and iPhone normal zoom), and a layering check (hull, turret, guns stacked in art.js's order against the whole render). | `parts_render.py` (missing directions only), `gate3_sheet.py --layers` |
+| **4. Production and integration** | 32 facings (`production`), cameo, `pack.py`; integration (rhveh.js `TYPES`, sw.js `ART`, perf.js; drawing-only code for new behaviour); one 32-facing sheet with the cameo, one team-colour sheet, one in-game sheet (with MP4s), notes. | see the checks below |
 
-Nothing unapproved is released.
+Gate 4 checks (all of them, every vehicle): `verify_layers.py` (clipping, pivots, layers against the whole renders,
+muzzle); `production_sheet.py <type> team` (every side's colours, nothing outside the mask); `facings_sheet.py` (all 32
+facings from the packed sheets); `battle.js` (PC and iPhone, no errors, firing, wrecks); **`twin_guns.js` for every vehicle
+with more than one gun layer** (each gun's in-game frame against its packed frame, 32 facings x 3 turret angles x 2 colours);
+the approved vehicles' regression checks (section 7) after any change to shared drawing or tools. After the owner's final
+approval: the vehicle's regression baseline (`fidelity.js <run> regress`, `fidelity_check.py . <run> --type <t> --update`,
+the pairs and a `directions.png` from the sheets).
+
+Rules that keep reviews lean:
+- Reuse renders; render only what a change touches, at the standard's settings (R 4 previews, R 12 close-ups, 96 samples;
+  64 for inspection renders such as elevations and clay).
+- No repeated browser emulation, chassis comparisons, clay renders or dimension audits for minor revisions unless a
+  specific geometry problem needs them; one gameplay comparison per review.
+- Long renders run in the background in one batch; check a low-sample render first (`MT_SAMPLES=16..24`).
+- Measured screen scales (scene_pair.js prints them): PC 1440 x 900 at 1x, normal zoom 3 screen px a game px (furthest out
+  2); iPhone 13, normal 1.5 CSS px = 4.5 device px a game px on a canvas of 3 px a game px (furthest out 0.75 CSS px). Use
+  `--steady` so the emulated phone keeps its real canvas.
+- Each gate ends with a stop for the owner's approval; nothing unapproved is released.
 
 ## 6. Performance testing
 
@@ -116,21 +132,23 @@ the environment upgrade, final optimisation. Significant slowdowns, crashes or m
 ## 7. Regression reference
 
 One per approved vehicle: `tools/blender/reference/mtank/` (Medium Tank, sheets 7735a628a584),
-`tools/blender/reference/htank/` (Heavy Tank, sheets 8c0c06508648) and `tools/blender/reference/ltank/` (Light Tank, sheets
-c19927018331). Each holds the approved sheets' hash, the in-game quality baseline (`fidelity.json`), the in-game
+`tools/blender/reference/htank/` (Heavy Tank, sheets 8c0c06508648), `tools/blender/reference/ltank/` (Light Tank, sheets
+c19927018331) and `tools/blender/reference/mammoth/` (Mammoth, sheets 9bd5f735ccb4). Each holds the approved sheets' hash, the in-game quality baseline (`fidelity.json`), the in-game
 pairs (masters | game) and the eight directions put together from the sheets (`directions.png`). After any change to the
 renderer, rhveh.js, gl.js's frame or filter, or the shared Blender module, run
 `node tools/blender/preview/fidelity.js <run> regress && python3 tools/blender/preview/fidelity_check.py . <run> --check`
 for the Medium Tank and `VTYPE=htank node tools/blender/preview/fidelity.js <run> regress && python3
 tools/blender/preview/fidelity_check.py . <run> --type htank --check` for the Heavy Tank, and the same with `VTYPE=ltank`
-/ `--type ltank` for the Light Tank (served over http; about 3 minutes each). It fails if the vehicle's sheets changed or any configuration keeps over 5 points
+/ `--type ltank` for the Light Tank and `VTYPE=mammoth` / `--type mammoth` for the Mammoth (served over http; about 3
+minutes each), and `node tools/blender/preview/twin_guns.js` for the twin-gun vehicles (every gun frame at every facing: the
+fidelity checks look at one facing only). It fails if the vehicle's sheets changed or any configuration keeps over 5 points
 less detail. `--update` rewrites the baseline: only after the owner approves the change.
 
 ## 8. Restrictions
 
 - HD vehicle work stays in the RA2 build until the owner says otherwise.
-- The approved Medium Tank and Heavy Tank artwork is not modified (their sheets' hashes are checked); no further
-  cosmetic changes without the owner.
+- The approved Medium, Heavy, Light and Mammoth Tank artwork is not modified (their sheets' hashes are checked); no
+  further cosmetic changes without the owner.
 - No change to balance, movement, collision, weapon damage or the simulation (pictures and drawing only).
 - Fallbacks stay (voxel renderer, `?hd=0`, `?frs=fixed`, `?vf=linear`).
 
@@ -156,7 +174,7 @@ less detail. `--update` rewrites the baseline: only after the owner approves the
   NOTES (local light round units), not built.
 - **8x masters** are prepared for, not made: 4x the tank's download and a full re-render; try on the Medium Tank alone
   first (`?hdk=8`).
-- Production is slow on this container's CPU (about 50 s a facing: 30 min a vehicle) and Blender needs a one-time
+- Production is slow on this container's CPU (about 50 s a facing: 30 min a vehicle; the Mammoth, two guns on a 64 px canvas, ~90 s: 50 min) and Blender needs a one-time
   venv per session.
 
 ## Fixed settings (do not change per vehicle)
@@ -273,3 +291,26 @@ checkpoint commit `56d79e9`), released to the RA2 build, regression baseline in 
   olive canvas, index 13, and blue optics, 14). Never edit the shared module's palette for one vehicle. Fixed colours that are
   not team colour (the blue optics) stay out of index 2, so the mask leaves them alone (`production_sheet.py <type> team`
   reports any blue left outside the mask).
+
+## Twin guns fired together and missile pods (worked example: the Soviet Mammoth Tank, `mammoth_hd.py`)
+
+- **Twin guns fired together** (data.js `twin` without `stagger`; world.js launches the pair 2 game px either side, the left
+  shell 0.1 s after the right): two gun layers as the Heavy Tank (`barrel` right, `barrel2` left, `--gun-sides -1,1`); art.js
+  recoils the left gun 0.1 s after the right and flashes each in turn; vehShotFix starts each shell at its own gun (by the sign
+  of the shell's offset across the gun line).
+- **A second weapon fired from somewhere else** (the Mammoth's rockets, data.js `weapon2`, leave world.js's one muzzle):
+  drawing only. rhveh.js `VEH_PODS` holds the launch faces (game px forward of the turret's pivot, to the side, above the
+  turret pictures' centre); `vehPodShot(u)` reads what the unit fired from its own projectiles launched in the last 0.3 s
+  (host and online copy alike); art.js then kicks no gun and flashes at the pod; vehShotFix starts each rocket at a pod, the
+  pods in turn. No world.js, snapshot or server change.
+- **Pods and mantlets in the turret layer:** keep pod fronts behind the mantlets so the gun layers (in front of the turret when
+  they point toward the camera) never cover a pod wrongly; check with `gate3_sheet.py --layers`.
+- **Revisions kept buildable:** `MM_REV=1` builds Revision 1 exactly (geometry hash checked), `MM_REV2=<list>` any subset of
+  Revision 2's four changes.
+- **Two cannon bugs found at its production (2026-12-01), both fixed:** (1) rhveh.js frame keys were type + part + facing
+  with no separator, so `barrel` facing 20-29 and `barrel2` facing 0-9 shared keys and the left gun drew a wrong frame
+  (pointing away) at turret facings 0-9; this had affected the Heavy Tank since its integration. Keys are now type + part +
+  `#` + facing; `twin_guns.js` checks every gun frame. (2) The preview tool `vehicle_compose.py` drew only `barrel`, so every
+  sheet built from a twin-gun vehicle's packed sheets showed one gun; it now draws every gun layer, far one first, with
+  their shadows. The packed sheets were never wrong.
+
