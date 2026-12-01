@@ -904,25 +904,26 @@ body.spectate #sidebar .sb-buttons, body.spectate #sidebar .sb-strips, body.spec
 .rp-list li > div > small { display: block; opacity: 0.8; margin-top: 2px; }
 .rp-status { min-height: 1.2em; }
 
-/* Play online and Replays in the Skirmish lobby's look (2026-12-01, owner: the parchment pages "no longer fit the style of
-   our main menus"): the whole screen, red frame on black, gold text, red plates. The Field Manual, What's New, Leaderboard
-   and Profile keep the parchment book. Scoped to the book only: the online lobby itself (.on-rl) is already this look. */
-#online:not(.rl), #replays { padding: 0; background: #070404; }
-#online .fm-book, #replays .fm-book { width: 100%; height: 100%; border: 0; box-shadow: none; gap: 8px;
+/* Play online, Replays, Leaderboard and Profile in the Skirmish lobby's look (2026-12-01, owner: the parchment pages "no
+   longer fit the style of our main menus"; then "make the leaderboard and profile screens match too"): the whole screen,
+   red frame on black, gold text, red plates. The Field Manual and What's New keep the parchment book. Scoped to the book
+   only: the online lobby itself (.on-rl) is already this look. */
+#online:not(.rl), #replays, #board, #profile { padding: 0; background: #070404; }
+:is(#online, #replays, #board, #profile) .fm-book { width: 100%; height: 100%; border: 0; box-shadow: none; gap: 8px;
   padding: calc(var(--safe-t) + 8px) max(8px, var(--safe-r)) calc(var(--safe-b) + 8px) max(8px, var(--safe-l));
   background: radial-gradient(ellipse at 30% 40%, rgba(120, 10, 6, 0.45), transparent 65%),
     repeating-linear-gradient(0deg, rgba(255, 40, 20, 0.035) 0 1px, transparent 1px 4px), #0b0605; }
-#online .fm-top, #replays .fm-top { padding: 4px 4px 4px 10px; border: 2px solid; border-color: #8a8d91 #2a2c2e #2a2c2e #8a8d91; background: linear-gradient(180deg, #3a3c3f, #1d1e20); }
-#online .fm-brand, #replays .fm-brand { font-size: 18px; color: #ffe27a; }
-#online .fm-close, #replays .fm-close { min-width: 40px; min-height: 34px; color: #ffe9b0; background: linear-gradient(180deg, #8e1d12, #4a0905);
+:is(#online, #replays, #board, #profile) .fm-top { padding: 4px 4px 4px 10px; border: 2px solid; border-color: #8a8d91 #2a2c2e #2a2c2e #8a8d91; background: linear-gradient(180deg, #3a3c3f, #1d1e20); }
+:is(#online, #replays, #board, #profile) .fm-brand { font-size: 18px; color: #ffe27a; }
+:is(#online, #replays, #board, #profile) .fm-close { min-width: 40px; min-height: 34px; color: #ffe9b0; background: linear-gradient(180deg, #8e1d12, #4a0905);
   border-color: #e0503a #2a0503 #2a0503 #e0503a; border-radius: 3px; }
-#online .fm-page, #replays .fm-page { padding: 10px 14px 16px; color: #ffd24a; font-family: var(--font-ui); -webkit-user-select: none; user-select: none;
+:is(#online, #replays, #board, #profile) .fm-page { padding: 10px 14px 16px; color: #ffd24a; font-family: var(--font-ui); -webkit-user-select: none; user-select: none;
   border: 2px solid #8c1a10; background: rgba(12, 4, 3, 0.75); box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.8); }
-#online .fm-page h2, #replays .fm-page h2 { font-size: clamp(20px, 4vw, 26px); letter-spacing: 0.06em; color: #ffe27a; border-bottom: 2px solid #8c1a10; }
-#online .fm-page h3, #replays .fm-page h3 { font-family: var(--font-stencil); font-weight: 400; font-size: 17px; letter-spacing: 0.05em; text-transform: uppercase; color: #ffe27a; }
-#online .lb-intro, #replays .lb-intro { font-style: normal; color: #ffd24a; }
-#online .pf-small, #replays .rp-status { color: #d9b77a; }
-#online .pf-btn, #replays .pf-btn, #online .pf-row button { height: auto; min-height: 40px; padding: 0 14px; font-family: var(--font-ui); font-weight: bold; font-size: 15px;
+:is(#online, #replays, #board, #profile) .fm-page h2 { font-size: clamp(20px, 4vw, 26px); letter-spacing: 0.06em; color: #ffe27a; border-bottom: 2px solid #8c1a10; }
+:is(#online, #replays, #board, #profile) .fm-page h3 { font-family: var(--font-stencil); font-weight: 400; font-size: 17px; letter-spacing: 0.05em; text-transform: uppercase; color: #ffe27a; }
+:is(#online, #replays, #board, #profile) .lb-intro { font-style: normal; color: #ffd24a; }
+:is(#online, #replays, #board, #profile) .pf-small, #replays .rp-status { color: #d9b77a; }
+:is(#online, #replays, #board, #profile) .pf-btn, :is(#online, #replays, #board, #profile) .pf-row button { height: auto; min-height: 40px; padding: 0 14px; font-family: var(--font-ui); font-weight: bold; font-size: 15px;
   text-transform: none; color: #ffe9b0; text-shadow: 0 1px 0 #000; border-radius: 3px;
   background: linear-gradient(180deg, #8e1d12, #4a0905); border: 2px solid; border-color: #e0503a #2a0503 #2a0503 #e0503a; }
 #online .pf-btn.on-go, #replays .pf-btn.on-go { background: linear-gradient(180deg, #c22a16, #6e0d06); }
@@ -936,11 +937,28 @@ body.spectate #sidebar .sb-buttons, body.spectate #sidebar .sb-strips, body.spec
 #online .on-count { color: #ffe27a; }
 #online .on-code { color: #ffb12a; text-shadow: 0 0 12px rgba(255, 120, 40, 0.4); }
 #online .on-error { color: #ff7a5a; border-color: #c22a1a; background: rgba(60, 8, 4, 0.6); }
-#online .pf-form label { color: #ffe27a; }
-#online .pf-row input { color: #ffd24a; background: linear-gradient(180deg, #1c0806, #0d0403); border: 1px solid #c22a1a; }
-#online .pf-row input:focus { border-color: #ffb12a; }
-#online .pf-row input::placeholder { color: #8a6a2a; }
-#online .pf-msg { color: #ff7a5a; }
+:is(#online, #replays, #board, #profile) .pf-form label { color: #ffe27a; }
+:is(#online, #replays, #board, #profile) .pf-row input { color: #ffd24a; background: linear-gradient(180deg, #1c0806, #0d0403); border: 1px solid #c22a1a; }
+:is(#online, #replays, #board, #profile) .pf-row input:focus { border-color: #ffb12a; }
+:is(#online, #replays, #board, #profile) .pf-row input::placeholder { color: #8a6a2a; }
+:is(#online, #replays, #board, #profile) .pf-msg { color: #ff7a5a; }
+/* (the Leaderboard: battle tabs, a table per difficulty; the Profile: the service record's boxes, sign in and out) */
+:is(#online, #replays, #board, #profile) .fm-tabs button { min-height: 34px; padding: 0 12px; font-family: var(--font-ui); font-weight: bold; font-size: 14px; color: #ffd24a;
+  background: linear-gradient(180deg, #2a0d08, #140504); border-color: #6d1a10; border-radius: 3px; }
+:is(#online, #replays, #board, #profile) .fm-tabs button[aria-current="true"] { color: #fff3cf; background: linear-gradient(180deg, #c22a16, #6e0d06); border-color: #ffb12a; }
+:is(#online, #replays, #board, #profile) .fm-page h4 { color: #ffb12a; letter-spacing: 0.05em; }
+:is(#online, #replays, #board, #profile) .lb-note, :is(#online, #replays, #board, #profile) .pf-since, :is(#online, #replays, #board, #profile) .pf-when, :is(#online, #replays, #board, #profile) .pf-k { color: #d9b77a; }
+:is(#online, #replays, #board, #profile) .lb-retry { color: #ffe9b0; background: linear-gradient(180deg, #8e1d12, #4a0905); border: 2px solid; border-color: #e0503a #2a0503 #2a0503 #e0503a; border-radius: 3px; }
+:is(#online, #replays, #board, #profile) .fm-table th, :is(#online, #replays, #board, #profile) .fm-table td { border-color: #4a120b; }
+:is(#online, #replays, #board, #profile) .fm-table th { color: #ffe27a; background: #2a0d08; }
+:is(#online, #replays, #board, #profile) .fm-table td { background: rgba(22, 7, 5, 0.85); }
+:is(#online, #replays, #board, #profile) .fm-table td:first-child { color: #ffb12a; }
+:is(#online, #replays, #board, #profile) .lb-table tr.lb-me td { color: #fff3cf; background: #5a1a0c; }
+:is(#online, #replays, #board, #profile) .pf-name, :is(#online, #replays, #board, #profile) .pf-v { color: #ffe9b0; }
+:is(#online, #replays, #board, #profile) .pf-stat { background: #160705; border-color: #6d1a10; }
+:is(#online, #replays, #board, #profile) .pf-actions { border-top-color: #6d1a10; }
+:is(#online, #replays, #board, #profile) .pf-link { color: #ffb12a; }
+:is(#online, #replays, #board, #profile) .pf-btn.pf-danger { background: linear-gradient(180deg, #4a0905, #240302); border-color: #a4473a #1a0302 #1a0302 #a4473a; }
 #rpBar { position: fixed; left: calc(var(--safe-l) + 8px); right: calc(var(--sbw) + var(--safe-r) + 8px); bottom: calc(var(--safe-b) + 8px); z-index: 25; display: flex; align-items: center; gap: 8px;
   max-width: 760px; margin: 0 auto; padding: 6px 8px; background: rgba(12, 6, 5, 0.88); border: 2px solid #8c1a10; color: #ffd24a; font-family: var(--font-ui); font-size: 14px; }
 #rpBar[hidden] { display: none; }
