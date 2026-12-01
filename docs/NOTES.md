@@ -5117,3 +5117,15 @@ Review: `docs/v11-bridge-r4-gate2c-review.md`. Texture specification: `docs/v11-
 - **Concrete:** per-block tones (`cell_rand`), aggregate and pits, localized grime, under-cap drips, pointiness edge wear.
 - **Output:** the renders are in `maps/designs/sheets/bridge-v11-rev4c-blender/`.
 - **Render time:** a full render with review images now takes about 73 minutes at 128 samples.
+
+## V11 bridge revision 4, Gate 3: integrated on Copper Bluffs (2026-12-01; awaiting final approval)
+
+Report: `docs/v11-bridge-r4-gate3-report.md`. Reusable standard: `docs/v11-hd-bridge-standard.md`.
+- **Art:** `pics/bridge-v11r4-{x,y}.webp` and `tpack/bridge-v11r4.json`, packed from `maps/designs/sheets/bridge-v11-rev4c-blender/`.
+- **Switches:** tpack.js `V11B_NAME` is `bridge-v11r4` by default; `?v11bridge4=0` gives revision 3. `V11B_SHADOW_FIRST` covers
+  r3 and r4.
+- **END variants:** `end-p36`, `end-p60` and `end-p84`, rendered by `bridge-v11r4.py <dir> 128 ends`, in
+  `pics/bridge-v11r4-{x,y}-ends.webp`.
+  - The packer puts modules named `end-p*` in that separate sheet (`sheet: 'ends'` in the JSON).
+  - The loader fetches it only when a bridge's length needs one: phase `(36 + 24(n − 2)) mod 96` not 12.
+- **Guard:** only bridges with w 81.6 use the modular bridge.

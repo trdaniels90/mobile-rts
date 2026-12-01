@@ -901,6 +901,456 @@
    "module": "end",
    "layer": "railnear",
    "length_world": 36
+  },
+  {
+   "file": "bridge-x-end-p36-supports.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    124,
+    80
+   ],
+   "run": "x",
+   "module": "end-p36",
+   "layer": "supports",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-x-end-p36-shadow.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    124,
+    80
+   ],
+   "run": "x",
+   "module": "end-p36",
+   "layer": "shadow",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-x-end-p36-deck.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    124,
+    80
+   ],
+   "run": "x",
+   "module": "end-p36",
+   "layer": "deck",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-x-end-p36-railfar.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    124,
+    80
+   ],
+   "run": "x",
+   "module": "end-p36",
+   "layer": "railfar",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-x-end-p36-railnear.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    124,
+    80
+   ],
+   "run": "x",
+   "module": "end-p36",
+   "layer": "railnear",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-x-end-p60-supports.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    124,
+    80
+   ],
+   "run": "x",
+   "module": "end-p60",
+   "layer": "supports",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-x-end-p60-shadow.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    124,
+    80
+   ],
+   "run": "x",
+   "module": "end-p60",
+   "layer": "shadow",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-x-end-p60-deck.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    124,
+    80
+   ],
+   "run": "x",
+   "module": "end-p60",
+   "layer": "deck",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-x-end-p60-railfar.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    124,
+    80
+   ],
+   "run": "x",
+   "module": "end-p60",
+   "layer": "railfar",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-x-end-p60-railnear.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    124,
+    80
+   ],
+   "run": "x",
+   "module": "end-p60",
+   "layer": "railnear",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-x-end-p84-supports.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    124,
+    80
+   ],
+   "run": "x",
+   "module": "end-p84",
+   "layer": "supports",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-x-end-p84-shadow.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    124,
+    80
+   ],
+   "run": "x",
+   "module": "end-p84",
+   "layer": "shadow",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-x-end-p84-deck.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    124,
+    80
+   ],
+   "run": "x",
+   "module": "end-p84",
+   "layer": "deck",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-x-end-p84-railfar.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    124,
+    80
+   ],
+   "run": "x",
+   "module": "end-p84",
+   "layer": "railfar",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-x-end-p84-railnear.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    124,
+    80
+   ],
+   "run": "x",
+   "module": "end-p84",
+   "layer": "railnear",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-y-end-p36-supports.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    226,
+    80
+   ],
+   "run": "y",
+   "module": "end-p36",
+   "layer": "supports",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-y-end-p36-shadow.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    226,
+    80
+   ],
+   "run": "y",
+   "module": "end-p36",
+   "layer": "shadow",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-y-end-p36-deck.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    226,
+    80
+   ],
+   "run": "y",
+   "module": "end-p36",
+   "layer": "deck",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-y-end-p36-railfar.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    226,
+    80
+   ],
+   "run": "y",
+   "module": "end-p36",
+   "layer": "railfar",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-y-end-p36-railnear.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    226,
+    80
+   ],
+   "run": "y",
+   "module": "end-p36",
+   "layer": "railnear",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-y-end-p60-supports.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    226,
+    80
+   ],
+   "run": "y",
+   "module": "end-p60",
+   "layer": "supports",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-y-end-p60-shadow.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    226,
+    80
+   ],
+   "run": "y",
+   "module": "end-p60",
+   "layer": "shadow",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-y-end-p60-deck.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    226,
+    80
+   ],
+   "run": "y",
+   "module": "end-p60",
+   "layer": "deck",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-y-end-p60-railfar.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    226,
+    80
+   ],
+   "run": "y",
+   "module": "end-p60",
+   "layer": "railfar",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-y-end-p60-railnear.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    226,
+    80
+   ],
+   "run": "y",
+   "module": "end-p60",
+   "layer": "railnear",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-y-end-p84-supports.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    226,
+    80
+   ],
+   "run": "y",
+   "module": "end-p84",
+   "layer": "supports",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-y-end-p84-shadow.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    226,
+    80
+   ],
+   "run": "y",
+   "module": "end-p84",
+   "layer": "shadow",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-y-end-p84-deck.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    226,
+    80
+   ],
+   "run": "y",
+   "module": "end-p84",
+   "layer": "deck",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-y-end-p84-railfar.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    226,
+    80
+   ],
+   "run": "y",
+   "module": "end-p84",
+   "layer": "railfar",
+   "length_world": 36
+  },
+  {
+   "file": "bridge-y-end-p84-railnear.png",
+   "canvas": [
+    350,
+    240
+   ],
+   "origin": [
+    226,
+    80
+   ],
+   "run": "y",
+   "module": "end-p84",
+   "layer": "railnear",
+   "length_world": 36
   }
  ],
  "sequence": [
@@ -917,6 +1367,12 @@
  "source": "tools/blender/bridge-v11r4.py",
  "water_height_world": -8.0,
  "parapet_height_world": 5.2,
+ "end_variants": {
+  "end": 12,
+  "end-p36": 36,
+  "end-p60": 60,
+  "end-p84": 84
+ },
  "camera_check_mid1_corners": {
   "x": [
    [

@@ -16,6 +16,7 @@ from mathutils import Vector, Matrix
 OUT = sys.argv[1] if len(sys.argv) > 1 else 'out'
 SAMPLES = int(sys.argv[2]) if len(sys.argv) > 2 else 192
 REVIEW = len(sys.argv) > 3 and sys.argv[3] == 'review'
+ENDS_ONLY = len(sys.argv) > 3 and sys.argv[3] == 'ends'   # (Gate 3: only the END variants, added to an existing output's manifest)
 os.makedirs(OUT, exist_ok=True)
 
 K = 4                      # delivery px per view px
@@ -504,41 +505,68 @@ catcher_col = bpy.data.collections.new('catcher'); sc.collection.children.link(c
 manifest = {'revision': 4, 'delivery_scale': 4, 'files': [], 'sequence': SEQ, 'source': 'tools/blender/bridge-v11r4.py',
             'water_height_world': WATER, 'parapet_height_world': PAR_H}
 checks = {}
+def render_module(run, parts, seq_u, idx, name, L):
+    """One module's five layers, at its place in the built bridge (idx), saved as bridge-<run>-<name>-<layer>.png."""
+    mu0 = seq_u[idx][1]
+    cw, ch, ox, oy = CANVAS[run]['mid' if name.startswith('mid') else ('end' if name.startswith('end') else name)]
+    gx, gy = (mu0, 0.0) if run == 'x' else (0.0, mu0)
+    aim(co, D, (gx, -gy, 0.0), cw, ch, ox, oy)
+    if name == 'mid1':   # check the camera against the spec's corner table
+        pts = [(mu0, -HW), (mu0, HW), (mu0 + 24, -HW), (mu0 + 24, HW)]
+        got = [project(co, ((p[0], -p[1], 0) if run == 'x' else (p[1], -p[0], 0))) for p in pts]
+        checks[run] = [[round(a, 1), round(b, 1)] for a, b in got]
+    for layer in LAYERS:
+        cp = None
+        if layer == 'shadow':
+            e1 = seq_u[idx][2]   # (no overlap: two shadows over one strip would double)
+            cp = box('catch', run, mu0, e1, -HW - 10, HW + 8, WATER - 0.05, WATER, shadow_catcher_mat(), catcher_col)   # (only where shadow falls: a band reaching past the canvas would be cut at its edges)
+            cp.is_shadow_catcher = True; cp.visible_camera = True
+            set_vis(parts, lambda i, l: False)
+        else:
+            set_vis(parts, lambda i, l, idx=idx, layer=layer: i == idx and l == layer)
+            for o, i, l in parts:   # (other modules' parts of this layer are left out: coplanar with this one's overlap, they
+                if i != idx and l == layer: o.hide_render = True   # darkened its joins through shadow and bounce rays)
+        fn = 'bridge-%s-%s-%s.png' % (run, name, layer)
+        sc.render.filepath = os.path.join(OUT, fn)
+        bpy.ops.render.render(write_still=True)
+        if cp:
+            bpy.data.objects.remove(cp, do_unlink=True)
+            # the shadow's darkness capped as the spec asks (55%), the sky's own occlusion under the deck included
+            from PIL import Image
+            im = Image.open(sc.render.filepath); r, g, b, a = im.split()
+            a = a.point(lambda x: int(x * 0.58)); Image.merge('RGBA', (r, g, b, a)).save(sc.render.filepath)
+        manifest['files'].append({'file': fn, 'canvas': [cw, ch], 'origin': [ox, oy], 'run': run, 'module': name, 'layer': layer, 'length_world': L})
+
+def clear(parts):
+    for o, _, _ in parts: bpy.data.objects.remove(o, do_unlink=True)
+    for c in build.cutters: bpy.data.objects.remove(c, do_unlink=True)
+
+def seq_for(n):   # the game's sequence for a bridge n cells long (tpack.js tpackV11BridgeSeq)
+    return ['start'] + [('midp' if i % 2 else 'mid') + str(((i >> 1) % 2) + 1) for i in range(n - 2)] + ['end']
+
+if ENDS_ONLY:
+    # Gate 3: END variants. The materials repeat every 96 units, so an END joins its neighbour exactly only where it starts
+    # at the same place in that repeat as where it was rendered (u 204, phase 12: bridges of 9, 13, 17 ... cells). For the
+    # other lengths the END is rendered again, from the same model, at the other three phases: end-p36 (6, 10 ... cells),
+    # end-p60 (3, 7 ...), end-p84 (4, 8 ...). Nothing else changes.
+    old = json.load(open(os.path.join(OUT, 'manifest.json')))
+    manifest['files'] = [f for f in old['files'] if not f['module'].startswith('end-p')]
+    for run in ('x', 'y'):
+        for phase, n in ((36, 6), (60, 3), (84, 4)):
+            SEQ = seq_for(n); TOTAL = 24.0 * n + 24.0
+            parts, seq_u = build(run)
+            render_module(run, parts, seq_u, len(SEQ) - 1, 'end-p%d' % phase, 36)
+            clear(parts)
+    manifest['sequence'] = old['sequence']; manifest['end_variants'] = {'end': 12, 'end-p36': 36, 'end-p60': 60, 'end-p84': 84}
+    manifest['camera_check_mid1_corners'] = old.get('camera_check_mid1_corners')
+    json.dump(manifest, open(os.path.join(OUT, 'manifest.json'), 'w'), indent=1)
+    print('done ends'); sys.exit(0)
+
 for run in ('x', 'y'):
     parts, seq_u = build(run)
-    # the shadow catcher: a plane at the water level under each module only (so each module's shadow layer holds the
-    # shadow that falls on its own stretch, cast by the whole bridge)
     for name, u0, L in MODS:
         idx = SEQ.index(name) if name != 'end' else len(SEQ) - 1
-        mu0 = seq_u[idx][1]
-        cw, ch, ox, oy = CANVAS[run]['mid' if name.startswith('mid') else name]
-        gx, gy = (mu0, 0.0) if run == 'x' else (0.0, mu0)
-        aim(co, D, (gx, -gy, 0.0), cw, ch, ox, oy)
-        if name == 'mid1':   # check the camera against the spec's corner table
-            pts = [(mu0, -HW), (mu0, HW), (mu0 + 24, -HW), (mu0 + 24, HW)]
-            got = [project(co, ((p[0], -p[1], 0) if run == 'x' else (p[1], -p[0], 0))) for p in pts]
-            checks[run] = [[round(a, 1), round(b, 1)] for a, b in got]
-        for layer in LAYERS:
-            cp = None
-            if layer == 'shadow':
-                e1 = seq_u[idx][2]   # (no overlap: two shadows over one strip would double)
-                cp = box('catch', run, mu0, e1, -HW - 10, HW + 8, WATER - 0.05, WATER, shadow_catcher_mat(), catcher_col)   # (only where shadow falls: a band reaching past the canvas would be cut at its edges)
-                cp.is_shadow_catcher = True; cp.visible_camera = True
-                set_vis(parts, lambda i, l: False)
-            else:
-                set_vis(parts, lambda i, l, idx=idx, layer=layer: i == idx and l == layer)
-                for o, i, l in parts:   # (other modules' parts of this layer are left out: coplanar with this one's overlap, they
-                    if i != idx and l == layer: o.hide_render = True   # darkened its joins through shadow and bounce rays)
-            fn = 'bridge-%s-%s-%s.png' % (run, name, layer)
-            sc.render.filepath = os.path.join(OUT, fn)
-            bpy.ops.render.render(write_still=True)
-            if cp:
-                bpy.data.objects.remove(cp, do_unlink=True)
-                # the shadow's darkness capped as the spec asks (55%), the sky's own occlusion under the deck included
-                from PIL import Image
-                im = Image.open(sc.render.filepath); r, g, b, a = im.split()
-                a = a.point(lambda x: int(x * 0.58)); Image.merge('RGBA', (r, g, b, a)).save(sc.render.filepath)
-            manifest['files'].append({'file': fn, 'canvas': [cw, ch], 'origin': [ox, oy], 'run': run, 'module': name, 'layer': layer, 'length_world': L})
+        render_module(run, parts, seq_u, idx, name, L)
     if REVIEW:
         for o, _, _ in parts: bpy.data.objects.remove(o, do_unlink=True)
         for c in build.cutters: bpy.data.objects.remove(c, do_unlink=True)

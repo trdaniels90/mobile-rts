@@ -695,14 +695,24 @@ let V11B = null, V11B_P = null, V11B_FAIL = false;
 // V11 Phase 4C: revision 3 (bridge-v11r3: taller parapets, deeper fascia, lit piers, continuous asphalt); ?v11bridge3=0 for
 // Phase 4B (revision 2) exactly.
 const V11B_Q = typeof location !== 'undefined' ? location.search : '';
-const V11B_NAME = /[?&]v11bridge2=0\b/.test(V11B_Q) ? 'bridge-v11' : /[?&]v11bridge3=0\b/.test(V11B_Q) ? 'bridge-v11r2' : 'bridge-v11r3';
+// V11 bridge revision 4, Gate 3 (owner, 2026-12-01): the approved Blender model (Gate 2C; tools/blender/bridge-v11r4.py,
+// maps/designs/sheets/bridge-v11-rev4c-blender/, packed as bridge-v11r4) is the bridge; ?v11bridge4=0 gives revision 3.
+const V11B_NAME = /[?&]v11bridge2=0\b/.test(V11B_Q) ? 'bridge-v11' : /[?&]v11bridge3=0\b/.test(V11B_Q) ? 'bridge-v11r2'
+  : /[?&]v11bridge4=0\b/.test(V11B_Q) ? 'bridge-v11r3' : 'bridge-v11r4';
+const V11B_SHADOW_FIRST = V11B_NAME === 'bridge-v11r3' || V11B_NAME === 'bridge-v11r4';   // (the shadow under the supports: it darkens the water, not the piers)
 const v11bCache = new WeakMap();
 function tpackV11BridgeLoad(g) {   // (g: the battle's world, for which runs its bridges need: one sheet each, about 4 MB decoded)
   if (V11B_P) return V11B_P;
   const sheet = (r) => fetch('pics/' + V11B_NAME + '-' + r + '.webp').then((x) => (x.ok ? x.blob() : Promise.reject(new Error('bridge-v11')))).then((b) => createImageBitmap(b));
   const W0 = g || (typeof G !== 'undefined' && G) || {}, runs = [...new Set((W0.bridges || []).map((b) => (Math.abs(b.a.y - b.b.y) < 0.5 ? 'x' : 'y')))];
   return (V11B_P = fetch('tpack/' + V11B_NAME + '.json').then((r) => r.json())
-    .then((t) => Promise.all(runs.map((r) => sheet(r).then((im) => [r, im]))).then((l) => { V11B = { t, img: Object.fromEntries(l) }; return V11B; }))
+    .then((t) => {
+      // (revision 4: a run's END variants are in a sheet of their own, fetched only if a bridge on this map needs one)
+      const endsFor = new Set((W0.bridges || []).filter((b) => { const ax = Math.abs(b.a.y - b.b.y) < 0.5, n = Math.round((ax ? Math.abs(b.b.x - b.a.x) : Math.abs(b.b.y - b.a.y)) / CELL), ph = (36 + CELL * (n - 2)) % 96, R = t.runs[ax ? 'x' : 'y'];
+        return ph !== 12 && R && R['end-p' + ph]; }).map((b) => (Math.abs(b.a.y - b.b.y) < 0.5 ? 'x' : 'y')));
+      return Promise.all([...runs.map((r) => sheet(r).then((im) => ['m', r, im])), ...[...endsFor].map((r) => sheet(r + '-ends').then((im) => ['e', r, im]))])
+        .then((l) => { V11B = { t, img: {}, imgEnds: {} }; for (const [k, r, im] of l) (k === 'm' ? V11B.img : V11B.imgEnds)[r] = im; return V11B; });
+    })
     .catch(() => { V11B_FAIL = true; return null; }));
 }
 const tpackV11BridgeReady = () => !(typeof G !== 'undefined' && G && tpackV11BridgeFor(G.mapId)) || !!V11B || V11B_FAIL;
@@ -721,11 +731,17 @@ function tpackV11Bridge(b) {
   const alongX = Math.abs(b.a.y - b.b.y) < 0.5, alongY = Math.abs(b.a.x - b.b.x) < 0.5, run = alongX ? 'x' : 'y';
   const L = alongX ? Math.abs(b.b.x - b.a.x) : Math.abs(b.b.y - b.a.y), n = Math.round(L / CELL), T = V11B.t, R = T.runs[run], img = V11B.img[run];
   sp = null;
-  if ((alongX || alongY) && img && R && n >= 2 && Math.abs(n * CELL - L) < 0.5) {
+  // (supported: straight bridges of whole cells, 2 or more, three cells wide (w 81.6, the artwork's width); others keep the
+  // old picture)
+  if ((alongX || alongY) && img && R && n >= 2 && Math.abs(n * CELL - L) < 0.5 && Math.abs(b.w - 81.6) < 1) {
     const a0 = alongX ? (b.a.x < b.b.x ? b.a : b.b) : (b.a.y < b.b.y ? b.a : b.b), E = CELL * 0.5, W = 81.6;
     const at = alongX ? { x: a0.x - E, y: a0.y } : { x: a0.x, y: a0.y - E };   // (the START module's origin: the outer end of its slab)
     const S = 1 / T.scale, K = 2, wv = (u, v) => (alongX ? toView(u, v) : toView(v, u));   // (view px from `at`, zoom 1)
     const seq = tpackV11BridgeSeq(n), mods = [];
+    // (revision 4: its materials repeat every 4 cells, and its END was rendered for one place in that repeat; for other lengths
+    // the END rendered at the matching place, end-p36 / end-p60 / end-p84, so its join is exact too)
+    const ph = (36 + CELL * (n - 2)) % 96;
+    if (ph !== 12 && R['end-p' + ph] && V11B.imgEnds && V11B.imgEnds[run]) seq[seq.length - 1] = 'end-p' + ph;
     let u = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const m of seq) {
       const info = R[m], [X, Y] = wv(u, 0);
@@ -739,13 +755,13 @@ function tpackV11Bridge(b) {
       for (const L2 of lays) for (const q of mods) {
         const pt = q.info.parts[L2]; if (!pt) continue;
         const [sx, sy, w, h, dx, dy] = pt;
-        g.drawImage(img, sx, sy, w, h, (q.x0 + dx * S - minX) * K, (q.y0 + dy * S - minY) * K, w * S * K, h * S * K);
+        g.drawImage(q.info.sheet === 'ends' ? V11B.imgEnds[run] : img, sx, sy, w, h, (q.x0 + dx * S - minX) * K, (q.y0 + dy * S - minY) * K, w * S * K, h * S * K);
       }
       c._k = K; return c;
     };
     // (revision 3: the shadow under the supports, so it darkens the water and not the piers' lit faces; it covers them all at
     // about 44%)
-    const under = layer(V11B_NAME === 'bridge-v11r3' ? ['shadow', 'supports', 'deck', 'railfar'] : ['supports', 'shadow', 'deck', 'railfar']), near = layer(['railnear']);
+    const under = layer(V11B_SHADOW_FIRST ? ['shadow', 'supports', 'deck', 'railfar'] : ['supports', 'shadow', 'deck', 'railfar']), near = layer(['railnear']);
     // The near parapet in strips 6 world px long, cut on the screen's columns along the near edge (v = +W/2 - 1).
     const strips = [], STEP = 6, total = u;
     const colAt = (uu) => (wv(uu, W / 2 - 1)[0] - minX) * K;
