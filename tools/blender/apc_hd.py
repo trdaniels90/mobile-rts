@@ -295,5 +295,31 @@ def emblem_mask(m):   # the star's blue background is team colour, its white sta
 
 CONCEPT = [('dir0_e', (0.0, 0.0)), ('dir6_n', (6 * math.pi / 4, 6 * math.pi / 4)), ('dir4_w', (math.pi, math.pi)),
            ('dir5_nw', (5 * math.pi / 4, 5 * math.pi / 4)), ('dir3_sw', (3 * math.pi / 4, 3 * math.pi / 4)), ('dir1_se', (math.pi / 4, math.pi / 4))]
-# (zc: the troop roof plus the mount's base, a placeholder for production, Gate 4)
-RH.run(CONCEPT if RH.MODE == 'concept' else [], prod=dict(n=32, zc=9.5, team_index=TEAM_IDX, glow_index=6, emblem_team=emblem_mask))
+# Production (Gate 4): zc 10 game px, the height the mount's pictures are centred at (the roof 8.95 and the mount's middle);
+# the gun's axis 10.525 (pack.py --muzzle 4.37 0.525: the tip 17.48 units out from the pivot); the pivot 0.5 ahead (--turret-off 0.5).
+RH.run(CONCEPT if RH.MODE == 'concept' else [], prod=dict(n=32, zc=10.0, team_index=TEAM_IDX, glow_index=6, emblem_team=emblem_mask))
+
+# ---- Mask edges (as the Ranger's, Gate 4): after production and cameo (and alone as `<layers> maskfix`), each layer's mask grows
+# one pixel into strongly blue, opaque pixels next to it that it left out (the finished, sharpened colour pictures spread a
+# panel's blue a little past the unfinished mask), so every side's colours cover the whole panel. White and non-blue never.
+def fix_masks(out):
+    import numpy as np
+    from PIL import Image
+    added = 0
+    pairs = [(os.path.join(out, lay, f), os.path.join(out, lay + '_mask', f)) for lay in ('hull', 'turret', 'barrel')
+             if os.path.isdir(os.path.join(out, lay)) for f in sorted(os.listdir(os.path.join(out, lay)))]
+    if os.path.exists(os.path.join(out, 'cameo.png')): pairs.append((os.path.join(out, 'cameo.png'), os.path.join(out, 'cameo_mask.png')))
+    for cp, mp in pairs:
+        c = np.asarray(Image.open(cp).convert('RGBA')).astype(int)
+        m = np.asarray(Image.open(mp).convert('L')).astype(int)
+        blue = (c[..., 2] > c[..., 0] + 40) & (c[..., 2] > c[..., 1] + 30) & (c[..., 3] > 100)
+        near = np.zeros_like(m)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1): near = np.maximum(near, np.roll(np.roll(m, dy, 0), dx, 1))
+        grow = blue & (m < 200) & (near > 128)
+        if grow.any():
+            mi = Image.open(mp); a_ = np.asarray(mi.convert('RGBA')).copy(); a_[grow, :3] = 255
+            if mi.mode == 'RGBA': a_[grow, 3] = np.maximum(a_[grow, 3], c[grow, 3])
+            Image.fromarray(a_, 'RGBA').convert(mi.mode).save(mp); added += int(grow.sum())
+    print('mask edges: %d px added' % added)
+if RH.MODE in ('production', 'cameo', 'maskfix'): fix_masks(RH.OUT)

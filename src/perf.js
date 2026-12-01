@@ -41,7 +41,7 @@ const PerfHUD = (() => {
     if (mem.length) lines.push(mem.join('   '));
     if (typeof RHVeh !== 'undefined') {
       const m = RHVeh.memory();
-      lines.push(`Medium, Heavy, Light, Mammoth Tank, Ranger: ${RHVeh.pref === 'voxel' ? 'voxel' : ['mtank', 'htank', 'ltank', 'mammoth', 'ranger'].map((t) => (RHVeh.ready(t) ? 'pre-rendered' : 'loading')).join(', ')}   frames ${MB(m.frames)} MB, files ${MB(m.files)} MB, open sheets ${MB(m.masters)} MB`);
+      lines.push(`Medium, Heavy, Light, Mammoth Tank, Ranger, APC: ${RHVeh.pref === 'voxel' ? 'voxel' : ['mtank', 'htank', 'ltank', 'mammoth', 'ranger', 'apc'].map((t) => (RHVeh.ready(t) ? 'pre-rendered' : 'loading')).join(', ')}   frames ${MB(m.frames)} MB, files ${MB(m.files)} MB, open sheets ${MB(m.masters)} MB`);
     }
     box.textContent = lines.join('\n');
     t0 = t; n = sum = worst = 0;
