@@ -5084,3 +5084,14 @@ Report: `docs/v11-phase4c-report.md`.
   - X and Y lighting match.
   - The east pier is hidden by the approved pine on the south bank in front of it.
   - The dashes are regular, and the asphalt has less wear than the target's.
+
+## V11 bridge revision 4, Gate 2: the Blender model (Copper Bluffs; branch claude/ra2-models, 2026-12-01; review only, not integrated)
+
+Review: `docs/v11-bridge-r4-blender-review.md`.
+- **The script:** `tools/blender/bridge-v11r4.py` builds the bridge in Blender (pip `bpy`, headless, Cycles CPU) and renders
+  the 60 module PNGs with the spec's canvases and origins. They are in `maps/designs/sheets/bridge-v11-rev4-blender/`.
+- **Seamless materials:** world space, periodic every 96 units (the 4-module repeat).
+- **Per-layer renders:** only that layer's parts are visible to the camera. Other modules' parts of the same layer are left out
+  (coplanar overlaps darkened the joins). The shadow is a per-module shadow catcher at the water line (z −8), with alpha × 0.58.
+- **Status:** the game still uses revision 3. Integrating would mean `pack-bridge-v11.py <out> <repo> bridge-v11r4`, plus
+  tpack.js `V11B_NAME` and the shadow-first order for r4.
