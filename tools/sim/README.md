@@ -26,6 +26,7 @@ Supabase.
 | `team-beaten.js` | A beaten side in a team game: the defeat card, Keep watching and Debrief, in a 2 v 2 skirmish and online co-op |
 | `server-spectate.js` | Spectators and replays on the server (raw WebSocket): two spectators in a 1 v 1, a third refused, a late spectator joining mid-battle, whole-map snapshots, orders ignored, the replay kept once when asked (REPLAY_STORE=mem) and its contents. Needs `npm install` in `server/` |
 | `spectate-late-ui.js` | A spectator joining an online battle already under way, in a browser page (server in process): the "in battle" row, Watch, the whole battle in step with the server, players never held (`<repo> [shot.png]`). Needs `npm install` in `server/` |
+| `server-rating.js` | Online 1 v 1 ratings: a finished 1 v 1 on the server sends `rate_1v1` once with winner and loser ids; co-op sends none (fetch caught, no database). Needs `npm install` in `server/` |
 | `server-3v3.js` | Raw WebSocket players on the server: 3 v AI refused on a 2 v 2 map; with `ANY_BATTLE=1`, 3 v AI and 3 v 3 start with six sides. Needs `npm install` in `server/` |
 | `ground-tiles.js` | The ground in tiles: every kind of mark in a staged battle, live vs repainted tiles and tile sizes pixel for pixel, save and continue, an old save's scars. `<repo> [maps] [old checkout]` |
 | `give-credits.js` | Giving credits to an ally: the rule headless, the GIVE card in a 2 v 2 skirmish, online co-op through the server and forged orders |

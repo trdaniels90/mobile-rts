@@ -179,6 +179,16 @@ function reportBattle(R, how, winner) {
     winner: done && winner !== undefined && winner !== null ? winner : null, how: done ? how : null,
     errors: B.errors.length ? B.errors : null, perf: done ? perf : null });
 }
+// An online 1 v 1 that ended (a win, a surrender, or a player who left and did not come back): both players' ratings move
+// (supabase/record.sql rate_1v1, which rates it only when both are signed in, and once). Not a battle closed unfinished.
+function rate1v1(R, winner) {
+  const B = R.battle, G = R.G;
+  if (!B || R.mode !== '1v1' || !G || (winner !== 0 && winner !== 1)) return;
+  const seatOf = (won) => R.seats.find((s) => G.teams[s.side] && !B.sides[s.side].ai && (G.teams[s.side].ally === winner) === won);
+  const w = seatOf(true), l = seatOf(false);
+  if (!w || !l || w === l) return;
+  rpc('rate_1v1', { id: B.id, win: w.pids || [], lose: l.pids || [] });
+}
 function noteError(R, where, e) {
   log(R.code, where, 'error', e && e.stack);
   const B = R.battle;
@@ -226,6 +236,7 @@ function makeRoom(code) {
     recEnd(R);
     log(code, 'battle over, winner alliance', R.G.over.winner, R.G.over.how || '', 'at', Math.round(R.G.t), 's');
     reportBattle(R, R.G.over.how || 'win', R.G.over.winner);
+    rate1v1(R, R.G.over.winner);
     if (R.saveId) { Saves.drop(R.saveId); R.saveId = null; }   // a battle that is over cannot be continued
     R.battle = null;
     setTimeout(() => backToLobby(R), 0);
@@ -428,7 +439,7 @@ function recStart(R, seed, sides) {
   const gz = zlib.createGzip(), chunks = [];
   gz.on('data', (c) => chunks.push(c));
   gz.on('error', () => {});
-  R.rec = { P, gz, chunks, size: 0, t0: R.G.t, meta: { mode: R.mode, map: R.map, players: sides.map(({ name, faction, ally, ai, diff }) => ({ name: ai ? null : name, faction, ally, ai, diff })) } };
+  R.rec = { P, gz, chunks, size: 0, t0: R.G.t, meta: { mode: R.mode, map: R.map, battle: R.match || null, players: sides.map(({ name, faction, ally, ai, diff }) => ({ name: ai ? null : name, faction, ally, ai, diff })) } };
   recLine(R, JSON.stringify({ k: 'rh-replay', v: VERSION, mode: R.mode, map: R.map, seed, sides, t0: Math.round(R.G.t * 100) / 100 }));
 }
 function recLine(R, txt) {

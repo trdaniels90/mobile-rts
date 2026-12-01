@@ -3062,6 +3062,25 @@ have maps filtered by tabs on the top 1v1 2v2 and 3v3".
 - Owner, 2026-12-01: "make the ra2 colors test in options on by default". look.js `LOOK_STYLE` is `ra2` unless the phone
   has `rh-style` = `ts` (a player who picked Tiberian Sun in Options keeps it); `?style=ts` still works.
 
+## Profile: rating, results by battle, favourites, medals, recent battles (2026-12-01, not released, both modes; the server must match)
+
+- Owner, 2026-12-01: picked win rate by mode, recent battles (with Watch for a kept replay), favourites, medals, and a rating
+  for online 1 v 1 (the leaderboard gets an Online 1 v 1 tab).
+- Database (`supabase/record.sql`, applied 2026-12-01): `my_record()` reads the player's own `matches` (old ones too) into one
+  jsonb: `modes` (kind: skirmish / coop / 1v1 / 2v2 / 3v3 from the number of sides, with won, lost, left), `recent` (last 20,
+  each with its replay: `replays.battle`, new, matched to `stats.battle` or the match id), `fav` (side, map, most-used unit: the
+  most common type in the debrief's `fallen` and `alive` lists, which hold this phone's units that died or made kills),
+  `facts` (the numbers the medals use) and `rating`. `rate_1v1(token, p)`: the server only; Elo from 1000, K 32; once per
+  battle (`rated_battles`); only when both players are signed in with a commander name (their pids include the account id).
+  `rating_board()` for the tab. Tested in rolled-back transactions.
+- Server (server.js `rate1v1`, from `onOver`): a 1 v 1 that ends (win, surrender, a player who left) sends `rate_1v1` with each
+  player's pids. Its kept replays carry `battle` (R.match); phone replays carry the online match or `Report.matchId`.
+- Profile (profile.js `renderMore`, `MEDALS`): Rating, Results (won / lost / left / win %), Favourites, Medals (16, original
+  names; worked out on the phone from `facts`, with a bar toward the next), Recent battles (Watch opens `Replay.watch`).
+  Leaderboard (report.js `MODES` 'rated'). Only replays kept from this release on are linked to their battles.
+- Opponent names in the recent list are as the `matches` row keeps them, at most 20 letters.
+- Tests: `tools/sim/server-rating.js` (the server sends one rating for a 1 v 1, none for co-op).
+
 ## Explore a map: empty, no fog of war (2026-11-24, not released, menus only)
 
 - Owner, 2026-11-24: "give me a option in the game to load into a empty map with no fog of war and view each map that way".

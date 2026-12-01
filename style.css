@@ -959,6 +959,41 @@ body.spectate #sidebar .sb-buttons, body.spectate #sidebar .sb-strips, body.spec
 :is(#online, #replays, #board, #profile) .pf-actions { border-top-color: #6d1a10; }
 :is(#online, #replays, #board, #profile) .pf-link { color: #ffb12a; }
 :is(#online, #replays, #board, #profile) .pf-btn.pf-danger { background: linear-gradient(180deg, #4a0905, #240302); border-color: #a4473a #1a0302 #1a0302 #a4473a; }
+/* The profile's record (profile.js renderMore): rating, results, favourites, medals, recent battles */
+#profile .pf-h { margin: 18px 0 6px; padding-bottom: 3px; font-family: var(--font-stencil); font-weight: 400; font-size: 17px; letter-spacing: 0.05em;
+  text-transform: uppercase; color: #ffe27a; border-bottom: 1px solid #6d1a10; }
+#profile .pf-h small { margin-left: 6px; font-family: var(--font-ui); font-size: 13px; letter-spacing: 0; text-transform: none; color: #d9b77a; }
+#profile .pf-rating { display: inline-flex; flex-direction: column; padding: 8px 14px; background: #160705; border: 1px solid #c22a1a; }
+#profile .pf-big { font-family: var(--font-stencil); font-size: 40px; line-height: 1.05; color: #ffe9b0; text-shadow: 0 0 14px rgba(255, 120, 40, 0.35); }
+#profile .pf-table td:not(:first-child), #profile .pf-table th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+#profile .pf-table td:first-child { white-space: normal; }
+#profile .pf-table th, #profile .pf-table td { padding: 5px 7px; }
+@media (max-width: 480px) { #profile .pf-table { font-size: 13px; } #profile .pf-table th, #profile .pf-table td { padding: 4px 5px; } }
+#profile .pf-word { font-family: var(--font-ui); font-size: clamp(17px, 4.5vw, 21px); }
+#profile .pf-medals { list-style: none; margin: 4px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 6px; }
+#profile .pf-medal { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; background: #120605; border: 1px solid #3a0f09; }
+#profile .pf-medal > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#profile .pf-medal b { color: #a08a60; }
+#profile .pf-medal small { color: #8a7650; font-size: 12.5px; line-height: 1.25; }
+#profile .pf-badge { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-size: 17px;
+  color: #4a3a2a; background: #1e0c08; border: 2px solid #3a2a1e; }
+#profile .pf-medal.got { background: #2a0d08; border-color: #c08a2e; }
+#profile .pf-medal.got b { color: #ffe9b0; }
+#profile .pf-medal.got small { color: #d9b77a; }
+#profile .pf-medal.got .pf-badge { color: #5a3a04; background: radial-gradient(circle at 35% 30%, #fff1b0, #e9b93a 55%, #a2731a); border-color: #ffe27a;
+  box-shadow: 0 0 10px rgba(233, 185, 58, 0.45); }
+#profile .pf-bar { position: relative; display: block; height: 13px; margin-top: 4px; background: #1c0806; border: 1px solid #4a120b; }
+#profile .pf-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #8e3a12; }
+#profile .pf-bar em { position: relative; display: block; padding-left: 4px; font-style: normal; font-size: 10px; line-height: 11px; color: #ffe9b0; }
+#profile .pf-recent { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+#profile .pf-recent li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; background: #160705; border: 1px solid #6d1a10; }
+#profile .pf-recent li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#profile .pf-recent b { color: #ffe9b0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#profile .pf-recent small { color: #d9b77a; }
+#profile .pf-res { flex: none; width: 3.6em; padding: 2px 0; text-align: center; font-family: var(--font-stencil); font-size: 13px; text-transform: uppercase; border: 1px solid; }
+#profile .pf-res.pf-win { color: #1b1405; background: #e9b93a; border-color: #ffe27a; }
+#profile .pf-res.pf-loss { color: #ffd2c8; background: #6e0d06; border-color: #c22a1a; }
+#profile .pf-res.pf-quit { color: #d9b77a; background: #2a1a10; border-color: #5a3a24; }
 #rpBar { position: fixed; left: calc(var(--safe-l) + 8px); right: calc(var(--sbw) + var(--safe-r) + 8px); bottom: calc(var(--safe-b) + 8px); z-index: 25; display: flex; align-items: center; gap: 8px;
   max-width: 760px; margin: 0 auto; padding: 6px 8px; background: rgba(12, 6, 5, 0.88); border: 2px solid #8c1a10; color: #ffd24a; font-family: var(--font-ui); font-size: 14px; }
 #rpBar[hidden] { display: none; }

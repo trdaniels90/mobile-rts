@@ -86,7 +86,8 @@ const Replay = (() => {
     rec = null;
     if (r.own && !Net.role) NetCore.hosting = false;
     const meta = { mode: r.info.mode, map: r.info.map, players: r.info.sides.map(({ name, faction, ally, ai, diff }) => ({ name, faction, ally, ai, diff })),
-      duration_s: Math.round((G.over ? G.over.t : G.t) - r.t0), winner: G.over ? G.over.winner : null };
+      duration_s: Math.round((G.over ? G.over.t : G.t) - r.t0), winner: G.over ? G.over.winner : null,
+      battle: (Net.role && Net.lobby && Net.lobby.match) || Report.matchId || null };   // (the match it belongs to: the profile's recent battles)
     const g = r.g;
     const p = r.w.close().then(() => r.done).then(() => { if (kept && kept.g === g) Object.assign(kept, { blob: new Blob(r.chunks, { type: 'application/octet-stream' }), meta, pending: null }); }).catch(() => {});
     kept = { pending: p, g };
