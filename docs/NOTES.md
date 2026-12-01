@@ -4447,7 +4447,7 @@ game px, body, wheels, cab and windows, bed, spare, antenna, grille, bumper and 
   Ranger in future physical-device performance and stability testing).
 - No further Ranger artwork revisions. Not released (the RA2 build keeps its last published version until the owner says).
 
-## Allied APC, HD pre-rendered (2026-12-01, RA2 build only: Gate 1 approved; Gate 2 awaiting the owner's approval)
+## Allied APC, HD pre-rendered (2026-12-01, RA2 build only: Gate 1 approved; Gate 2 Revision 2 awaiting the owner's approval)
 
 The sixth vehicle to the locked standard (`docs/vehicle-art-template.md`), Gate 1 of the four gates. Owner (2026-12-01): use the
 "Allied Tracked APC" board (`voxels/apc/gate1_concept.webp`) as the Gate 1 art reference, fitted to the Allied APC's existing
@@ -4514,6 +4514,19 @@ Blender. The Soviet `btr` is a separate type and out of scope.
   The gun reads as a short dark stub from the sides; end-on (facing down or up) the shield hides it and the lit edge is lost
   against the grey roof at 3 px a game px. Options for the owner: lower the roof; add length (`APC_GUN`) or a lighter
   barrel; a small blue panel on the ramp so the rear facing carries team colour.
+
+### APC Gate 2 Revision 2 (2026-12-01, owner: one revision from 1ce011b; awaiting approval before Gate 3)
+
+- **Change:** a small royal-blue panel (the masked Allied blue, `TEAM_IDX`, painted 0.15 proud) with a star on the closed rear
+  ramp's upper part, on the vehicle's left (upper left from behind), 4.0 x 2.0 game px, clear of the troop door and inside the
+  seam; the ramp handle moved below it. Roof height (8.9), gun length, glacis and side markings unchanged. `APC_REV=1` rebuilds
+  the 1ce011b model (its R 4 picture facing up matched pixel for pixel).
+- **Measured** (blue share of the picture at 3 px a game px): straight rear 0% -> 3.2%; rear three-quarters 4.4-4.5% -> 6.0-6.1%.
+  The seam, frame and door outline stay visible round it at R 12 and at normal zoom.
+- **Sheet:** `tools/blender/reference/apc/gate2/rev2/before_after.png` (straight rear and both rear three-quarters: R 12 at the
+  game camera, normal gameplay scale 1:1, iPhone device pixels, x4 nearest, an iPhone 13 battle screenshot with the Medium
+  Tank; `scene_pair.js ... --as apc --refs mtank --dirs 5,6,4`, no page errors); tool `preview/apc_rev2_sheet.py`; renders in
+  `rev2/renders/` (R 12 rear views, all eight R 4 directions).
 
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 
