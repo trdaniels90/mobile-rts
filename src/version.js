@@ -4,6 +4,49 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.01.4', date: '1 December 2026', title: 'Service record: ratings, medals and more', groups: [
+    ['New', [
+      'Online 1 v 1 rating: play an online 1 v 1 with both players signed in and you get a rating, starting at 1,000. A win takes points from the loser (more for beating a stronger player). Surrendering or leaving counts as a loss. The Leaderboard has a new Online 1 v 1 tab.',
+      'Your Profile now shows your results for each kind of battle with your win rate, your last 20 battles (with Watch when a replay of it was saved), your favourite side, map and unit, and 16 medals to earn, with progress toward each. Your earlier battles count too.',
+    ]],
+    ['Changed', [
+      'The Leaderboard and Profile have the same red-and-black look as the rest of the menus.',
+    ]],
+  ] },
+  { v: '2026.12.01.3', date: '1 December 2026', title: 'Watch battles already under way', groups: [
+    ['New', [
+      'Spectators can join an online battle that has already started. Battles under way show in Open games as "in battle" with a Watch button: tap it to watch live from that moment, with the whole map and the observer panel. The players are never paused.',
+    ]],
+    ['Changed', [
+      'The Red Alert 2 colours are now on by default. If you had picked Tiberian Sun in Options, you keep it; you can switch any time in Options.',
+    ]],
+  ] },
+  { v: '2026.12.01.2', date: '1 December 2026', title: 'New look for Online and Replays', groups: [
+    ['Changed', [
+      'Play online and Replays have the same red-and-black look as the Skirmish screen, in place of the old paper page.',
+      'Replays are about half the size, so long battles save more reliably, and units still move smoothly when you watch them.',
+      'If a replay is too large to keep, Save replay now says so instead of blaming the connection.',
+    ]],
+  ] },
+  { v: '2026.12.01.1', date: '1 December 2026', title: 'Unit visibility', groups: [
+    ['New', [
+      'Units are easier to see. A new Unit visibility setting in Options: Enhanced (the new default) lights units a little brighter, keeps them visible at night, makes soldiers a little larger and team colours stronger, with a faint team-colour edge. Competitive adds a clear team-colour edge round every unit. Classic is the original look.',
+      'The setting is kept on each device and changes at once, mid-battle too. Soldiers are only drawn larger: their size in the battle, ranges and movement are unchanged, and tapping them finds them where they are drawn.',
+      'Enhanced and Competitive need WebGL 2 graphics. Where a device draws the classic way, Options says so and units look Classic.',
+    ]],
+  ] },
+  { v: '2026.12.01', date: '1 December 2026', title: 'Bigger Transports, sharper Destroyers, clear skies', groups: [
+    ['Changed', [
+      'Transports (Allied and Soviet) carry 8 instead of 5.',
+      'Destroyer missiles reach farther (12 cells, was 9), so it shoots down aircraft from farther out, and it sees 10 cells instead of 7.',
+      'No weather on any map, and every map but Heron Fen is a day map: Village, City, Frost and Berlin are in daylight now. Heron Fen stays the one night map. The map editor no longer offers rain or day and night.',
+      'Computer: on Twin Isles a Raider computer (Normal and Hard) ferries a Mobile Outpost across to your island with a full Transport of escorts. They gather on the beach and board together, and come back out to fight if you attack the landing.',
+    ]],
+    ['Fixed', [
+      'Ships no longer slide into each other when fleets cross or bunch up.',
+      'Nothing can be built or unpacked on a bridge or a ford, so a Mobile Outpost can no longer block a crossing. It uses clear ground beside the bridge instead, or says "Cannot deploy here". (Naval changes and the island run: thanks to JGFortanelli.)',
+    ]],
+  ] },
   { v: '2026.11.30.5', date: '30 November 2026', title: 'Replays and spectators', groups: [
     ['New', [
       'Replays: every battle is recorded. After it, tap Save replay to keep it; anyone can then watch it from Replays on the main menu, with pause, up to 8x speed and a bar to jump anywhere in the battle.',

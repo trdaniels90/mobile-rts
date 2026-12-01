@@ -1,11 +1,11 @@
 -- Replays (2026-11-30): every battle is recorded; one the player keeps (Save replay in the debrief) is uploaded to the
 -- public storage bucket `replays` as <id>.rhr (gzipped lines of JSON, src/replay.js) and listed in `replays`, which
 -- anyone can read (the Replays page). Uploads go through the public key: the bucket only takes <uuid>.rhr files of up to
--- 25 MB, never replaces one, and replay_add only lists a file that is there.
+-- 50 MB (the free plan's most; was 25 MB until 2026-12-01, when a 31 MB 3 v 3 replay was refused), never replaces one, and replay_add only lists a file that is there.
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('replays', 'replays', true, 26214400, array['application/octet-stream'])
-on conflict (id) do update set public = true, file_size_limit = 26214400, allowed_mime_types = array['application/octet-stream'];
+values ('replays', 'replays', true, 52428800, array['application/octet-stream'])
+on conflict (id) do update set public = true, file_size_limit = 52428800, allowed_mime_types = array['application/octet-stream'];
 
 drop policy if exists replays_upload on storage.objects;
 create policy replays_upload on storage.objects for insert to anon, authenticated

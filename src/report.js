@@ -346,6 +346,10 @@ const Report = (() => {
   function board(mode) {
     return post('rpc/get_leaderboard', { p_mode: mode || 'skirmish', p_limit: 5 }, true).then((v) => (Array.isArray(v) ? v : null));
   }
+  // The online 1 v 1 ratings, best first (supabase/record.sql rating_board), or null when offline.
+  function ratings() {
+    return post('rpc/rating_board', { p_limit: 20 }, true).then((v) => (Array.isArray(v) ? v : null));
+  }
   // Signed in: link this phone's matches that belong to nobody yet to the account (see claim_device).
   function claim() { return local ? Promise.resolve(null) : post('rpc/claim_device', { p_device: device }, true); }
   // The name for the leaderboard: the commander name of a signed-in player, else the last one typed here.
@@ -389,14 +393,15 @@ const Report = (() => {
       post('rpc/match_crash', { p_id: last.id, p_device: device, p_crash: { ...last, desktop: d || undefined, glNow: typeof GLR === 'object' && GLR ? { on: GLR.on, crashed: !!GLR.crashed } : null } });
     });
   } catch (_) {}
-  return { crumb, start, resume, park, end, quit, get device() { return device; }, oops, noteFrame, get errors() { return errs; }, submitName, board, claim, score, teamStats, get name() { return name(); }, get matchId() { return match && match.id; } };
+  return { crumb, start, resume, park, end, quit, get device() { return device; }, oops, noteFrame, get errors() { return errs; }, submitName, board, ratings, claim, score, teamStats, get name() { return name(); }, get matchId() { return match && match.id; } };
 })();
 
 // The leaderboard page, on the same paper as What's New, and the name box in the debrief.
 const Leaderboard = (() => {
   // One tab per kind of match (a PvP board can slot in here later).
   const MODES = [{ key: 'skirmish', label: 'Vs computer', intro: 'The five best scores against the computer at each difficulty, hardest first. A win scores 10 points a kill, 50 a building destroyed and 1 per 100 ore, plus a speed bonus of up to 5,000 that shrinks the longer the battle runs, times 1.5 on Hard and 0.5 on Easy. Each commander\'s best score at each difficulty counts.' },
-    { key: 'pve', label: 'Co-op', team: true, intro: 'Online co-op, two players against two computers: the five best teams at each difficulty, hardest first. The team scores together, the same way as against the computer (10 a kill, 50 a building, 1 per 100 ore, the speed bonus, times the difficulty). Either teammate can enter a name after a win, and both names appear. Each team\'s best score at each difficulty counts.' }];
+    { key: 'pve', label: 'Co-op', team: true, intro: 'Online co-op, two players against two computers: the five best teams at each difficulty, hardest first. The team scores together, the same way as against the computer (10 a kill, 50 a building, 1 per 100 ore, the speed bonus, times the difficulty). Either teammate can enter a name after a win, and both names appear. Each team\'s best score at each difficulty counts.' },
+    { key: 'rated', label: 'Online 1 v 1', rated: true, intro: 'Ratings from online 1 v 1 battles between signed-in players (sign in under Profile). Everyone starts at 1,000; a win takes points from the loser, more for beating a higher-rated player, fewer for beating a lower one. Surrendering or leaving counts as a loss.' }];
   const DIFF = { hard: 'Hard', normal: 'Normal', easy: 'Easy' }, SIDE = { allies: 'Allies', soviets: 'Soviets' };
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
@@ -426,6 +431,17 @@ const Leaderboard = (() => {
     for (const b of root.querySelectorAll('[data-mode]')) b.setAttribute('aria-current', String(b.dataset.mode === mode));
     root.querySelector('.lb-intro').textContent = m.intro;
     body.innerHTML = '<p class="lb-note">Loading the leaderboard…</p>';
+    if (m.rated) {
+      const me = (typeof Account !== 'undefined' && Account.name ? Account.name : '').toLowerCase();
+      Report.ratings().then((rows) => {
+        if (n !== req) return;
+        if (!rows) { body.innerHTML = '<p class="lb-note">The leaderboard needs a connection. <button type="button" class="lb-retry">Try again</button></p>'; return; }
+        if (!rows.length) { body.innerHTML = '<p class="lb-note">No ratings yet. Sign in under Profile, then play an online 1 v 1 against another signed-in player to be the first.</p>'; return; }
+        body.innerHTML = `<div class="lb-scroll"><table class="fm-table lb-table"><thead><tr><th>#</th><th>Commander</th><th>Rating</th><th>Won</th><th>Lost</th></tr></thead><tbody>${rows.map((r) =>
+          `<tr${me && String(r.name).toLowerCase() === me ? ' class="lb-me"' : ''}><td>${Number(r.rank)}</td><td>${esc(r.name)}</td><td class="lb-score">${Number(r.rating).toLocaleString('en-US')}</td><td>${Number(r.wins)}</td><td>${Number(r.losses)}</td></tr>`).join('')}</tbody></table></div>`;
+      });
+      return;
+    }
     Report.board(mode).then((rows) => {
       if (n !== req) return;
       if (!rows) { body.innerHTML = '<p class="lb-note">The leaderboard needs a connection. <button type="button" class="lb-retry">Try again</button></p>'; return; }
