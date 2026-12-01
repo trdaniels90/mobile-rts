@@ -181,11 +181,10 @@ const UNITVIS = (() => {
     enhanced: { lum: 1.25, sat: 1.05, tlum: 0.35, night: 0.5, edge: 0.3, ell: 0, inf: 1.15 },
     competitive: { lum: 1.25, sat: 1.05, tlum: 0.35, night: 0.5, edge: 0.85, ell: 0, inf: 1.15 },
   };
-  // OFFER: the Options setting shown in players' builds. false until the owner approves the release (then true); the
-  // diagnostics build and ?unitvis= in the address show it regardless. DEFAULT: what a device that never chose draws; the
-  // owner wants Enhanced once phone and multiplayer testing passes (then 'enhanced'). Rolling back: OFFER false draws
-  // Classic everywhere, whatever a device saved.
-  const OFFER = false, DEFAULT = 'classic';
+  // OFFER: the Options setting shown in players' builds (the diagnostics build and ?unitvis= in the address show it
+  // regardless). DEFAULT: what a device that never chose draws. Rolling back: OFFER false draws Classic everywhere,
+  // whatever a device saved; DEFAULT 'classic' starts new devices on Classic. (docs/unit-visibility-release.md)
+  const OFFER = true, DEFAULT = 'enhanced';   // (owner, 2026-12-01: released, Enhanced the default)
   const m = typeof location !== 'undefined' && /[?&]unitvis=(\w+)/.exec(location.search);
   const diag = typeof window !== 'undefined' && window.RH_BUILD && window.RH_BUILD.diag;
   const offered = !!(OFFER || diag || m);

@@ -4,6 +4,13 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.01.1', date: '1 December 2026', title: 'Unit visibility', groups: [
+    ['New', [
+      'Units are easier to see. A new Unit visibility setting in Options: Enhanced (the new default) lights units a little brighter, keeps them visible at night, makes soldiers a little larger and team colours stronger, with a faint team-colour edge. Competitive adds a clear team-colour edge round every unit. Classic is the original look.',
+      'The setting is kept on each device and changes at once, mid-battle too. Soldiers are only drawn larger: their size in the battle, ranges and movement are unchanged, and tapping them finds them where they are drawn.',
+      'Enhanced and Competitive need WebGL 2 graphics. Where a device draws the classic way, Options says so and units look Classic.',
+    ]],
+  ] },
   { v: '2026.12.01', date: '1 December 2026', title: 'Bigger Transports, sharper Destroyers, clear skies', groups: [
     ['Changed', [
       'Transports (Allied and Soviet) carry 8 instead of 5.',

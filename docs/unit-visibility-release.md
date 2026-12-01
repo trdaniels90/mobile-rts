@@ -1,7 +1,7 @@
 # Unit visibility: release readiness and rollback (2026-12-01)
 
 Normal game only (not RA2). Looks and input only: no simulation, network or server code changed (files: `src/art.js`,
-`src/gl.js`, `src/ui.js`, `src/diag.js`, `index.html`). Not released; the private diagnostics build carries it.
+`src/gl.js`, `src/ui.js`, `src/diag.js`, `index.html`). Released in 2026.12.01.1 (owner, 2026-12-01): `OFFER = true`, `DEFAULT = 'enhanced'`.
 
 ## State on `claude/cross-platform-game-k2d9lb`
 
