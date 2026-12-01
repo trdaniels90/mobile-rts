@@ -4120,3 +4120,8 @@ vehicle). The host alone adds the credits (`!G.remote`); a guest's credits arriv
   with a fade on the right edge while some are out of sight (`.more`, `selMore`). About 46 px tall, was about 115 in portrait.
 - **Announcer, portrait:** `min(17px, 4.6vw)`, so "Select a structure to build" is one line even on a 320 px screen; a
   long message wraps to a second small line rather than being cut.
+- **Selection panel in the console (portrait, touch; owner's pick):** while something is selected `body.sel-on` (ui.js
+  `updateSelbar`) hides the squad row and `#selbar` sits exactly over it (fixed, `bottom: safe-b + 169px`: the console's
+  padding 5, the build strips 78 + 3 + 78, the gap 5; folded `safe-b + 5px`), 40 px tall with 32 px buttons; nothing covers
+  the battlefield. Deselecting brings the squad row back. The announcer moves up to `--ts + 26px`.
+- **Landscape, touch: a compact panel** (36 px): the count and health bar on one line, 28 px buttons, 11 px text.

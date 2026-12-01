@@ -2323,11 +2323,13 @@ function draw() {
   }
 
   // Context buttons for the current selection.
-  let selSig = '', sellArmed = null;
+  let selSig = '', sellArmed = null, selOn = false;
   function updateSelbar() {
     const sel = G.selection.filter((e) => e.alive);
-    if (!sel.length) { ui.selbar.hidden = true; selSig = ''; return; }
+    // body.sel-on: portrait touch screens show the panel in the console, in place of the squad row (style.css).
+    if (!sel.length) { ui.selbar.hidden = true; selSig = ''; if (selOn) { selOn = false; document.body.classList.remove('sel-on'); } return; }
     ui.selbar.hidden = false;
+    if (!selOn) { selOn = true; document.body.classList.add('sel-on'); selMore(); }
     const one = sel.length === 1 ? sel[0] : null;
     ui.selName.textContent = one ? (one.def.name + (one.def.carry ? ` · ${(one.cargo || []).length}/${one.def.carry} aboard` : '') + (one.rank ? ' · ' + VET.names[one.rank] : '') + (hostile(one.team, G.me) ? ' · enemy' : one.team !== G.me ? ' · ally' : '')) : `${sel.length} units`;
     const hp = one ? one.hp / one.maxHp : sel.reduce((s, e) => s + e.hp / e.maxHp, 0) / sel.length;
