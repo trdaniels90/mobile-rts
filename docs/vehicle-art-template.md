@@ -6,7 +6,9 @@ after it was integrated, is the master reference for all Red Horizon vehicles. *
 own colours. **The approved Allied Light Tank Revision 2 (owner, 2026-11-30; integration checkpoint commit `56d79e9`) is
 locked as the third reference**: a turret well behind the middle and vehicle-local materials. **The approved Soviet Mammoth
 Tank Revision 2 (owner, 2026-12-01; final commit `a5ae3f4`) is locked as the fourth**: separate track sponsons, twin
-cannons fired together with independent recoil, turret-mounted missile pods. Every future vehicle follows this document
+cannons fired together with independent recoil, turret-mounted missile pods. **The approved Allied Ranger Revision 2, armour
+B (owner, 2026-12-01; accepted production commit `02d1432`) is locked as the fifth**: a wheeled vehicle, a roof weapon mount
+with a recoiling machine gun, tracers from the drawn gun. Every future vehicle follows this document
 unless the owner explicitly approves a deviation. It is the **quality** benchmark, not a geometry template: each vehicle
 has its own design and faction identity. RA2 build only (`claude/ra2`).
 
@@ -16,7 +18,9 @@ example and holds only the tank's model), the packer `tools/blender/pack.py`, th
 and comparisons in `tools/blender/preview/` (README there), the regression references `tools/blender/reference/mtank/` and `tools/blender/reference/htank/`
 (`tools/blender/htank_hd.py` is the twin-gun, Soviet example; `tools/blender/ltank_hd.py`, the Allied Light Tank's approved
 Revision 2 production model, the example of a turret well behind the hull's middle and of vehicle-local materials;
-`tools/blender/mammoth_hd.py`, the Mammoth's, the example of guns fired together, missile pods and per-change revision switches).
+`tools/blender/mammoth_hd.py`, the Mammoth's, the example of guns fired together, missile pods and per-change revision switches;
+`tools/blender/ranger_hd.py`, the Ranger's, the example of a wheeled vehicle, a machine gun on a roof mount, material variants
+and a local mask-edge fix).
 History and measurements: "Offline 3D vehicles: Blender pilot" in `docs/NOTES.md`.
 
 ## 1. Visual standard
@@ -133,13 +137,15 @@ the environment upgrade, final optimisation. Significant slowdowns, crashes or m
 
 One per approved vehicle: `tools/blender/reference/mtank/` (Medium Tank, sheets 7735a628a584),
 `tools/blender/reference/htank/` (Heavy Tank, sheets 8c0c06508648), `tools/blender/reference/ltank/` (Light Tank, sheets
-c19927018331) and `tools/blender/reference/mammoth/` (Mammoth, sheets 9bd5f735ccb4). Each holds the approved sheets' hash, the in-game quality baseline (`fidelity.json`), the in-game
+c19927018331), `tools/blender/reference/mammoth/` (Mammoth, sheets 9bd5f735ccb4) and `tools/blender/reference/ranger/`
+(Ranger, sheets 71d3881faac7). Each holds the approved sheets' hash, the in-game quality baseline (`fidelity.json`), the in-game
 pairs (masters | game) and the eight directions put together from the sheets (`directions.png`). After any change to the
 renderer, rhveh.js, gl.js's frame or filter, or the shared Blender module, run
 `node tools/blender/preview/fidelity.js <run> regress && python3 tools/blender/preview/fidelity_check.py . <run> --check`
 for the Medium Tank and `VTYPE=htank node tools/blender/preview/fidelity.js <run> regress && python3
 tools/blender/preview/fidelity_check.py . <run> --type htank --check` for the Heavy Tank, and the same with `VTYPE=ltank`
-/ `--type ltank` for the Light Tank and `VTYPE=mammoth` / `--type mammoth` for the Mammoth (served over http; about 3
+/ `--type ltank` for the Light Tank, `VTYPE=mammoth` / `--type mammoth` for the Mammoth and `VTYPE=ranger` / `--type ranger`
+for the Ranger (served over http; about 3
 minutes each), and `node tools/blender/preview/twin_guns.js` for the twin-gun vehicles (every gun frame at every facing: the
 fidelity checks look at one facing only). It fails if the vehicle's sheets changed or any configuration keeps over 5 points
 less detail. `--update` rewrites the baseline: only after the owner approves the change.
@@ -147,7 +153,7 @@ less detail. `--update` rewrites the baseline: only after the owner approves the
 ## 8. Restrictions
 
 - HD vehicle work stays in the RA2 build until the owner says otherwise.
-- The approved Medium, Heavy, Light and Mammoth Tank artwork is not modified (their sheets' hashes are checked); no
+- The approved Medium, Heavy, Light and Mammoth Tank and Ranger artwork is not modified (their sheets' hashes are checked); no
   further cosmetic changes without the owner.
 - No change to balance, movement, collision, weapon damage or the simulation (pictures and drawing only).
 - Fallbacks stay (voxel renderer, `?hd=0`, `?frs=fixed`, `?vf=linear`).
@@ -170,6 +176,14 @@ less detail. `--update` rewrites the baseline: only after the owner approves the
   says): detailed, recognisable destroyed-vehicle wrecks; native HD fire and explosion effects; better smoke and debris;
   more natural explosion craters and ground damage; night-time illumination for vehicle optical sensors (the Light Tank's
   blue optics: production lights only one glow material today); better environmental lighting and contrast.
+- **Wrecks are hard to see in play (outstanding, owner 2026-12-01, at the Ranger's acceptance):** the shared pipeline (rhveh.js
+  `BURNT` from the same pictures, then painted into the ground under smoke) keeps a vehicle's shape in the charred sprite, but
+  in play it reads as a dark patch; for the Ranger its four wheels and cab are lost. Accepted for now for every vehicle; to be
+  solved by a future shared vehicle destruction and wreck overhaul, never per vehicle (do not change the shared wreck system
+  in a vehicle's close-out).
+- **Physical iPhones unverified (owner, 2026-12-01):** every vehicle's performance and stability so far was measured in
+  emulation only (Playwright, software WebGL); include all the pre-rendered vehicles (the Ranger included) in the next
+  physical-device performance and stability testing.
 - **Night:** the night's colour wash takes most fine detail (midnight 18% at normal zoom); readability ideas are listed in
   NOTES (local light round units), not built.
 - **8x masters** are prepared for, not made: 4x the tank's download and a full re-render; try on the Medium Tank alone
@@ -313,4 +327,20 @@ checkpoint commit `56d79e9`), released to the RA2 build, regression baseline in 
   `#` + facing; `twin_guns.js` checks every gun frame. (2) The preview tool `vehicle_compose.py` drew only `barrel`, so every
   sheet built from a twin-gun vehicle's packed sheets showed one gun; it now draws every gun layer, far one first, with
   their shadows. The packed sheets were never wrong.
+
+## A machine gun on a roof mount (worked example: the Allied Ranger, `ranger_hd.py`)
+
+- **Layers:** `turret` is the weapon mount (ring, pintle, cradle, shield, ammunition can) on its own pivot; `barrel` the
+  machine gun on its trunnion, recoiling along itself. A wheeled vehicle needs nothing else: the wheels are part of the hull.
+- **Recoil and flash** (art.js, drawing only): a pre-rendered gun firing bullets (data.js `proj: 'bullet'`) kicks 0.6 game px a
+  round on the shells' recoil curve (tanks 1.6-2), with the jeep's small flash at the gun tip (manifest `muzzle`).
+- **Tracers** (rhveh.js `vehTracerFrom`, drawing only): bullets are instant tracer effects from world.js's muzzle (data.js: 8
+  game px out); for a pre-rendered unit with a bullet weapon art.js draws the tracer from the gun's drawn end. The shooter is
+  found once by its simulated muzzle and the answer kept on the effect; an online copy whose unit has moved keeps the old
+  start. No world.js, snapshot or server change. Checked with `ranger_check.js fire` (every tracer against the manifest tip).
+- **Material variants and revisions kept buildable:** `RG_REV=1` (Revision 1, geometry hash checked), `RG_MAT=A|B|C` (armour
+  variants; B approved). Materials are replaced in the script's own list (local), never in rh_vehicle.py.
+- **Mask edges** (local `fix_masks`, after production and cameo): the finished colour pictures put a few blue pixels just
+  outside the team-colour mask at panel edges; each mask is grown one pixel into strongly blue pixels next to it. Check every
+  facing in every side's colours at every frame size with `team_check32.py`.
 

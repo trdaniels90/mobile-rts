@@ -4335,7 +4335,7 @@ subset of the four changes (default all: `turret,pods,sponson,rear`), so each ca
 - Not released (the RA2 build keeps its last published version until the owner says). Next vehicle: the Allied Ranger, once
   the owner provides its concept art and authorisation.
 
-## Allied Ranger, HD pre-rendered: Gate 2 initial model (2026-12-01, RA2 build only: awaiting the owner's model approval)
+## Allied Ranger, HD pre-rendered (2026-12-01, RA2 build only: approved, produced, integrated and locked; development complete; not released)
 
 The fifth vehicle to the locked standard (`docs/vehicle-art-template.md`), Gate 2 of the four gates. Not in the game: no data.js,
 simulation, renderer, packer, rh_vehicle.py or approved-vehicle change; no production sheets, wreck or build-menu picture.
@@ -4394,7 +4394,7 @@ game px, body, wheels, cab and windows, bed, spare, antenna, grille, bumper and 
   to the tanks. The darker gun reads less on dark ground at the furthest zoom than Revision 1's bright barrel (its mass is
   kept, its sparkle is not). Lit by a structure's lamp (concrete pad), every variant brightens alike.
 
-### Ranger Gate 4: production and integration (2026-12-01, RA2 build; awaiting the owner's final acceptance, not released)
+### Ranger Gate 4: production and integration (2026-12-01, RA2 build; accepted, see below; not released)
 
 - **Approved (owner):** Gate 2 Revision 2, armour variant B, as the final design (the defaults `RG_REV=2`, `RG_MAT=B`; Revision 1
   and variants A and C stay buildable). Production model geometry hash b4db1f4fd519 = the approved review (e7f1d52).
@@ -4424,6 +4424,26 @@ game px, body, wheels, cab and windows, bed, spare, antenna, grille, bumper and 
   like the approved tanks'. A Ranger-specific wreck would change that shared pipeline; wreck work is a roadmap milestone.
 - Sheets: `tools/blender/reference/ranger/production/` (A inventory, B 32 facings, C layers, D team colours, E cameo and wreck,
   F gameplay and directions, G zoom, H battle, I validation; `ingame/` MP4s, report.json). New sheet tool `preview/ranger_gate4_sheet.py`.
+
+### Ranger accepted and locked: development complete (owner, 2026-12-01)
+
+- **Final acceptance:** Revision 2, armour B, is the final Allied Ranger HD artwork. Accepted production reference: commit
+  `02d1432` (sheets hash 71d3881faac7; model `tools/blender/ranger_hd.py`, geometry hash b4db1f4fd519; defaults `RG_REV=2`,
+  `RG_MAT=B`; Revision 1 and variants A and C kept buildable as development references). Locked: model, geometry,
+  dimensions, materials, the 32-facing 4x package (body, weapon mount, recoiling machine gun, shadows, masks, lighting maps,
+  2x and 1x levels), the build-menu picture and the gameplay integration (rhveh.js, art.js recoil/flash/tracers).
+- **Package:** `vehicles/ranger/` 526 KB on disk (colour 2044 x 192, mask, lighting map, shadow 2052 x 96, color_2, color_1,
+  cameo and its mask, manifest); decoded 5.2 MB only while frames are made; the Ranger's frames about 4.5 MB of the 38.3 MB the
+  five vehicles hold (by sheet area). Dimensions 18.0 x 10.9 game px (body 14.9); mount pivot -2.25, zc 7; muzzle 6.1 out,
+  1.27 up (gun tip 3.85 ahead of the centre). Validation: `tools/blender/reference/ranger/production/I_validation.png`.
+- **Regression reference:** `tools/blender/reference/ranger/` (fidelity.json, the pairs, directions.png from the sheets: new
+  tool `preview/directions_ref.py`). Check: `VTYPE=ranger node tools/blender/preview/fidelity.js <run> regress &&
+  python3 tools/blender/preview/fidelity_check.py . <run> --type ranger --check`.
+- **Accepted limitations (owner):** the four windscreen-reflection blue pixels outside the mask (facing 12, full size only);
+  the wreck as the shared pipeline makes it (poor visibility in play: an outstanding issue for a future shared destruction and
+  wreck overhaul; the shared wreck system was not changed); physical iPhone performance unverified (emulation only: include the
+  Ranger in future physical-device performance and stability testing).
+- No further Ranger artwork revisions. Not released (the RA2 build keeps its last published version until the owner says).
 
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 

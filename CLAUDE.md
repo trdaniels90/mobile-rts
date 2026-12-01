@@ -91,12 +91,17 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
 - **The approved Revision 7 Allied Medium Tank is the master reference** (quality, not geometry), **with the approved
   Soviet Heavy Tank and Allied Light Tank Revision 2 locked beside it** (owner, 2026-11-30: the Soviet and twin-gun
   reference; the rear-offset turret and local-materials reference, integration checkpoint `56d79e9`), **and the Soviet
-  Mammoth Tank Revision 2** (owner, 2026-12-01, `a5ae3f4`: twin guns fired together, missile pods). Never modify their art;
+  Mammoth Tank Revision 2** (owner, 2026-12-01, `a5ae3f4`: twin guns fired together, missile pods), **and the Allied Ranger
+Revision 2 armour B** (owner, 2026-12-01, accepted production commit `02d1432`: wheeled, roof machine gun, tracers from the
+drawn gun). Never modify their art;
   after any renderer, rhveh.js, art.js vehicle drawing, gl.js frame/filter, pack.py or rh_vehicle.py change run both
   regression checks (`fidelity.js <run> regress` then `fidelity_check.py . <run> --check`; for the Heavy and Light Tanks
-  `VTYPE=htank` / `ltank` / `mammoth` and `--type htank` / `ltank` / `mammoth`; references in `tools/blender/reference/mtank/`,
-  `htank/`, `ltank/`, `mammoth/`), and for every vehicle with more than one gun layer `node tools/blender/preview/twin_guns.js`
+  `VTYPE=htank` / `ltank` / `mammoth` / `ranger` and `--type htank` / `ltank` / `mammoth` / `ranger`; references in
+  `tools/blender/reference/mtank/`, `htank/`, `ltank/`, `mammoth/`, `ranger/`), and for every vehicle with more than one gun layer `node tools/blender/preview/twin_guns.js`
   (each gun's frame at all 32 facings: standard validation for multi-cannon vehicles, owner 2026-12-01).
+- **Outstanding (owner, 2026-12-01):** wrecks read as dark patches in play (the Ranger's wheels and cab are lost): accepted for
+  now, for a future shared destruction and wreck overhaul (never per vehicle). Physical iPhone performance is unverified for
+  every pre-rendered vehicle (emulation only so far): include them all in the next physical-device testing.
 - **Deferred to their milestones:** wreck improvements, night lighting refinements, extensive performance optimisation; the
   graphical roadmap in `docs/vehicle-art-template.md` (Limitations): recognisable wrecks, HD fire and explosions, smoke and
   debris, natural craters and ground damage, night light on vehicle optics, environmental lighting and contrast.
@@ -105,11 +110,11 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
   1x sprites automatically. Normal zoom is the benchmark.
 - Blender scripts in `tools/blender/` (shared module `rh_vehicle.py`, one model script per vehicle); the game draws them
   with `src/rhveh.js`, the voxel renderer is the fallback (`?veh=voxel`).
-- **Converted so far: the Medium Tank, the Soviet Heavy Tank, the Allied Light Tank and the Soviet Mammoth Tank (all
-  approved, locked and in the RA2 build; the Mammoth's final commit `a5ae3f4`, model `tools/blender/mammoth_hd.py` Revision 2).**
-  In progress: the Allied Ranger (Gate 2 Revision 2 armour B approved as the final design, 2026-12-01; Gate 4 produced and
-  integrated in the RA2 build (`vehicles/ranger/`, model `tools/blender/ranger_hd.py`), awaiting the owner's final acceptance;
-  not released). Do not start another vehicle until the owner says so; never release unapproved assets; no full benchmarks per
+- **Converted so far: the Medium Tank, the Soviet Heavy Tank, the Allied Light Tank, the Soviet Mammoth Tank and the Allied
+  Ranger (all approved, locked and in the RA2 build; the Mammoth's final commit `a5ae3f4`, model `tools/blender/mammoth_hd.py`
+  Revision 2; the Ranger's accepted production commit `02d1432`, model `tools/blender/ranger_hd.py` Revision 2 armour B,
+  development complete 2026-12-01).** None in progress; not released to the RA2 build's artifact until the owner says.
+  Do not start another vehicle until the owner says so; never release unapproved assets; no full benchmarks per
   vehicle (milestones only).
 
 ## Rain and water (owner's rules, 2026-11-24)

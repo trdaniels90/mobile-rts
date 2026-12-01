@@ -65,4 +65,14 @@ Approval (workflow steps 4-5) and checks (step 11; serve the repo over http firs
         # normal canvas), rows placed from the base (--lift: a map's hills raise the units on screen; Village at noon: --lift 46);
         # prints each device's measured scale and the base's position
 
+    python3 tools/blender/preview/team_check32.py <repo> <type> [<out.png>]
+        # every facing in all six sides' colours at 4, 2 and 1 px a game px (rhveh.js's recolour): blue left outside the mask,
+        # masked pixels that are not team colour; contact sheet (made for the Ranger, works for any packed vehicle)
+    python3 tools/blender/preview/directions_ref.py <repo> <type>
+        # the regression reference's directions.png: the eight directions from the packed sheets
+    node tools/blender/preview/ranger_check.js <out> [lineup] [fire] [wreck] [perf]
+        # the Ranger in the RA2 build: line-ups beside the Light and Medium Tanks at normal and furthest zoom (PC, emulated
+        # iPhone), tracers against the gun tip, wreck, pre-rendered against ?veh=voxel frame times
+    ranger_gate2_sheet.py, ranger_rev2_sheet.py, ranger_gate4_sheet.py   # the Ranger's review sheets (see their docstrings)
+
 Benchmarks (`bench.js`, `clarity.js`, fidelity.js's frame times) are for milestones, not every vehicle.
