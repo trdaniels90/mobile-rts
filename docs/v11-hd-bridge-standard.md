@@ -1,5 +1,21 @@
 # Red Horizon HD modular bridge standard (V11 revision 4)
 
+**Status: locked (owner, 2026-12-01). V11 bridge graphical development is complete:**
+- Revision 4 is the official Red Horizon HD modular road bridge.
+- No further bridge artwork revisions.
+- Dedicated material textures are deferred to the future shared environmental material library.
+- Physical iPhone testing is pending.
+
+## Known limitations (recorded at acceptance)
+
+- **Diagonal bridges** (Lakeside, the generated map): not supported. They keep the procedural concrete or timber bridges.
+  Supporting them would need a 45° module set, a new canvas table and a render.
+- **Other widths:** only three-cell-wide bridges (w 81.6). Other widths keep the old picture. A new width needs new
+  geometry, canvases and a render.
+- **Destructible spans** (maps with `breakable`): not supported. The damaged, broken-end, pier-stub and rubble pieces (the
+  production spec's pack B) have not been made. Do not set `bridgeV11` on a breakable map.
+- **Device performance:** measured only in emulation. Physical iPhone and iPad testing is pending.
+
 The approved bridge (owner, 2026-12-01: revision 4, Gate 2C artwork, integrated at Gate 3) is the standard road bridge for HD
 maps. A new map uses it by setting one flag. No new model, render or artwork is needed unless a genuinely different bridge
 type is wanted (see the end of this document).
