@@ -4926,3 +4926,24 @@ Copper Bluffs ore cell is drawn.
   (GROUND_ROOMY) and 8 MB on a phone (about 210 HD or 850 1× tiles). Drawing is one tile a cell, as before. No texture slot.
 - **Locked work:** cliffs S (137, 123, 48), pad (100, 102, 69); the water mean moved to (56, 67, 102) only because blue gems
   fall in the water measure. map-check OK; ore amounts, harvesting, regrowth, the economy and trucks untouched.
+
+## V10 Phase 3: resource polish (Copper Bluffs only; branch claude/ra2-models, 2026-12-01, not released; awaiting approval)
+
+V10 Phase 2 is the baseline; `?v10p3=0` gives it back (tpack.js `V10_P3`; its layouts and tiles are keyed apart).
+`?v10gem=N` tries another gem size (% of Phase 2's). The same 33 pieces; no new art needed.
+
+- **Gold:** 7–9 nuggets a full cell (1–2 large, 2–3 medium, 3–4 small; mean 7.66), each drawn at 0.78–1.18 of Phase 2's
+  size (mean 0.98). Colour remapped once at load by each texel's own light along a ramp: deep ochre (96, 62, 10), ochre
+  (168, 118, 18), gold (226, 188, 38), bright (246, 224, 72), pale-gold peak (252, 242, 140), replacing Phase 2's even lift.
+- **Gems:** 0.85 of Phase 2's size (0.80 tested: sparse); per-gem size 0.92–1.08; saturation 0.85 and facet contrast 1.35
+  once at load. Count kept: 6–8 a full cell (mean 7.1).
+- **Stages:** gold 7.66, 6.14, 4.14 and 2.14 nuggets (100 / 80 / 55 / 30%); gems 7.1, 5.9, 4.0 and 2.7. Nested at every
+  cell; a field taken to stage 0 and regrown renders identical to the start.
+- **Cache on phones and tablets** (simulated: the map's fields scrolled across twice at the touch minimum zoom 0.75, HD, the
+  phone budget of 8 MB): a phone (844 × 390) sees at most 105 ore cells; 122 tiles made again over the two scrolls, the worst
+  frame 6.6 ms. A tablet (1366 × 1024) sees all 335 at once, more than 8 MB holds: with plain LRU every frame made tiles
+  again (13,950 rebuilds). Now a tile drawn this frame is never let go, and the budget grows to 1.25× the most tiles one
+  frame has drawn lately (`v10Peak`): 0 rebuilds, peak 12.3 MB (every cell's tile at one stage).
+- **Measured** (HD, the usual camera; the same gold mask on all three): gold cover 23.7% (Phase 2 33.1%, target 19.8%); gold
+  mean (197, 167, 62), lit (233, 217, 88), shade (164, 119, 49); target (192, 176, 50), (244, 227, 83), (156, 137, 23). Cliffs
+  S (134, 125, 48), pad (100, 102, 69). map-check OK.

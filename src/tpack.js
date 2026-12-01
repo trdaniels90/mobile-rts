@@ -467,15 +467,16 @@ const V10_KEEP = [0.3, 0.55, 0.8, 1], V10_MS = 6;
 // (pieces drawn at these sizes of the spec's: at full size 11 nuggets or 7 gems covered the cell and hid its grass; the
 // target's fields show grass between them)
 const V10_SC = { gold: 0.78, gem: 0.82 };
-const V10_BUDGET = (typeof GROUND_ROOMY !== 'undefined' && GROUND_ROOMY ? 24 : 8) * 1048576;   // (bytes of tiles kept: a computer, a phone)
+let V10_BUDGET = (typeof GROUND_ROOMY !== 'undefined' && GROUND_ROOMY ? 24 : 8) * 1048576;   // (bytes of tiles kept: a computer, a phone)
 const V10_TILE = { ox: -24, oy: -18, w: 48, h: 50 };   // (view px from the cell's north corner: the diamond and room above and to the sides)
 let V10ART = null, V10ART_P = null, v10Frame = { t: 0, ms: 0 };
 const v10Cache = new Map(), v10Lay = new Map();
-let v10Bytes = 0;
+let v10Bytes = 0, v10Peak = 0;   // (v10Peak: the most tiles one frame has drawn lately)
 function tpackV10Load() {
   if (V10ART_P) return V10ART_P;
   return (V10ART_P = Promise.all([fetch('tpack/res-v10.json').then((r) => r.json()), fetch('pics/res-v10.webp').then((r) => r.blob()).then((b) => createImageBitmap(b))])
     .then(([t, img]) => {
+      if (V10_P3) { V10ART = { t, img: tpackV10P3Strip(t, img) }; return V10ART; }
       // the gold a little brighter and yellower (it drew a dull orange mustard, (205, 162, 52), against the target's
       // (215, 196, 62) on screen): green lifted most, lit texels most; once, on a copy of the strip
       const c = mkCanvas(img.width, img.height), g = c.getContext('2d'); g.drawImage(img, 0, 0);
@@ -489,24 +490,51 @@ function tpackV10Load() {
       g.putImageData(id, 0, 0);
       V10ART = { t, img: c }; return V10ART; }).catch(() => null));
 }
+// V10 Phase 3 (owner, 2026-12-01; ?v10p3=0 for Phase 2): gold 7-9 nuggets a cell, more varied in size, its colour remapped
+// by light (lit faces pale gold, shaded ones a deeper ochre) rather than lifted evenly; gems a little less saturated, more
+// contrast between lit and shaded facets, drawn smaller (V10_GEM3: 0.85 of Phase 2's, tested against 0.8).
+const V10_P3 = !(typeof location !== 'undefined' && /[?&]v10p3=0\b/.test(location.search));
+let V10_GEM3 = typeof location !== 'undefined' && /[?&]v10gem=(\d+)/.exec(location.search) ? +/[?&]v10gem=(\d+)/.exec(location.search)[1] / 100 : 0.85;
+function tpackV10P3Strip(t, img) {
+  const c = mkCanvas(img.width, img.height), g = c.getContext('2d'); g.drawImage(img, 0, 0);
+  const id = g.getImageData(0, 0, img.width, img.height), d = id.data, W = img.width;
+  const goldCol = new Uint8Array(W), gemCol = new Uint8Array(W);
+  for (const i of [...t.cats.gold_large, ...t.cats.gold_medium, ...t.cats.gold_small]) goldCol.fill(1, t.items[i][0], t.items[i][0] + t.items[i][1]);
+  for (const i of [...t.cats.gem_large, ...t.cats.gem_medium, ...t.cats.gem_cluster]) gemCol.fill(1, t.items[i][0], t.items[i][0] + t.items[i][1]);
+  // gold: by its own light (0 shade .. 1 lit) along deep ochre -> ochre -> gold -> pale gold
+  const G = [[0, [96, 62, 10]], [0.32, [168, 118, 18]], [0.6, [226, 188, 38]], [0.82, [246, 224, 72]], [1, [252, 242, 140]]];   // (yellow gold, deep ochre shade, pale-gold peaks; the target's lit nuggets (245, 228, 84))
+  const ramp = (u) => { for (let k = 1; k < G.length; k++) if (u <= G[k][0]) { const [a, A] = G[k - 1], [b, B] = G[k], f = (u - a) / (b - a); return [A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f, A[2] + (B[2] - A[2]) * f]; } return G[G.length - 1][1]; };
+  for (let p = 0; p < d.length; p += 4) {
+    if (!d[p + 3]) continue;
+    const x = (p >> 2) % W, l = d[p] * 0.3 + d[p + 1] * 0.59 + d[p + 2] * 0.11;
+    if (goldCol[x]) { const u = Math.max(0, Math.min(1, (l - 95) / 105)), q = ramp(u); d[p] = q[0]; d[p + 1] = q[1]; d[p + 2] = q[2]; }
+    else if (gemCol[x]) {   // saturation 0.85 about the texel's grey, then contrast 1.35 about the gem's middle tone
+      for (let k = 0; k < 3; k++) { let v = l + (d[p + k] - l) * 0.85; v = 118 + (v - 118) * 1.35 + (l - 118) * 0.1; d[p + k] = Math.max(0, Math.min(255, v)); }
+    }
+  }
+  g.putImageData(id, 0, 0);
+  return c;
+}
 function v10Hash(a, b, c) { let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c, 1442695041); h = Math.imul(h ^ (h >>> 13), 1274126177); return (h ^ (h >>> 16)) >>> 0; }
 // A cell's pieces: [piece, x, y (view px from its north corner), rank], ranks 0..n-1 (removed from the highest first).
 function tpackV10Layout(gem, cx, cy) {
-  const key = (gem ? 'g' : 'o') + cx + ',' + cy;
+  const key = (gem ? 'g' : 'o') + cx + ',' + cy + (V10_P3 ? ':3:' + V10_GEM3 : '');
   let L = v10Lay.get(key);
   if (L) return L;
   const T = V10ART.t, r = rng(v10Hash(cx, cy, gem ? 77 : 31)), pick = (cat) => T.cats[cat][Math.floor(r() * T.cats[cat].length)];
-  const want = gem ? ['gem_cluster', 'gem_large', 'gem_large', 'gem_medium', 'gem_medium', ...(r() < 0.5 ? ['gem_medium'] : [])]
+  const want = V10_P3 && !gem ? ['gold_large', ...(r() < 0.5 ? ['gold_large'] : ['gold_medium']), 'gold_medium', 'gold_medium', ...(r() < 0.35 ? ['gold_medium'] : []), 'gold_small', 'gold_small', 'gold_small', ...(r() < 0.3 ? ['gold_small'] : [])]   // (Phase 3: 7-9 nuggets)
+    : gem ? ['gem_cluster', 'gem_large', 'gem_large', 'gem_medium', 'gem_medium', ...(r() < 0.5 ? ['gem_medium'] : [])]
     : ['gold_large', 'gold_large', 'gold_medium', 'gold_medium', 'gold_medium', 'gold_medium', 'gold_small', 'gold_small', 'gold_small', 'gold_small', ...(r() < 0.6 ? ['gold_small'] : []), ...(r() < 0.3 ? ['gold_small'] : [])];
   const VC = VIEW.c, VS = VIEW.s, VF = VIEW.F, out = [];
   for (const cat of want) {   // large first, so they find room; each kept clear of the others by most of their width
-    const i = pick(cat), w = T.items[i][1] / 4 * (gem ? V10_SC.gem : V10_SC.gold);
+    const vs = V10_P3 ? (gem ? V10_GEM3 * (0.92 + r() * 0.16) : 0.78 + r() * 0.4) : 1;   // (Phase 3: more size variation, the mean about kept (0.98))
+    const i = pick(cat), w = T.items[i][1] / 4 * (gem ? V10_SC.gem : V10_SC.gold) * vs;
     let best = null, bd = -Infinity;
     for (let k = 0; k < 14; k++) {
       const dx = 3 + r() * 18, dy = 3 + r() * 18, x = dx * VC - dy * VS, y = (dx * VS + dy * VC) * VF;
       let d = 1e9; for (const p of out) d = Math.min(d, Math.hypot(p[1] - x, (p[2] - y) * 1.6) - (p[4] + w) * 0.42);
-      if (d > 0) { best = [i, x, y, 0, w]; break; }
-      if (d > bd) { bd = d; best = [i, x, y, 0, w]; }
+      if (d > 0) { best = [i, x, y, 0, w, vs]; break; }
+      if (d > bd) { bd = d; best = [i, x, y, 0, w, vs]; }
     }
     out.push(best);
   }
@@ -521,11 +549,11 @@ const tpackV10Kept = (n, lv) => Math.max(1, Math.round(n * V10_KEEP[lv]));
 let v10Shadow = null;
 function tpackV10Cell(gem, lv, cx, cy) {
   if (!V10ART) { tpackV10Load(); return null; }
-  const key = (gem ? 'g' : 'o') + cx + ',' + cy + ':' + lv;
+  const key = (gem ? 'g' : 'o') + cx + ',' + cy + ':' + lv + (V10_P3 ? ':3:' + V10_GEM3 : '');
   let s = v10Cache.get(key);
-  if (s) { v10Cache.delete(key); v10Cache.set(key, s); return s; }   // (most recently used last)
   const now = performance.now();
-  if (Math.abs(now - v10Frame.t) > 12) v10Frame = { t: now, ms: 0 };
+  if (Math.abs(now - v10Frame.t) > 12) { v10Peak = Math.max(v10Peak * 0.999, v10Frame.n || 0); v10Frame = { t: now, ms: 0, id: (v10Frame.id || 0) + 1, n: 0 }; }
+  if (s) { v10Cache.delete(key); v10Cache.set(key, s); if (s.used !== v10Frame.id) v10Frame.n++; s.used = v10Frame.id; return s; }   // (most recently used last)
   if (v10Frame.ms > V10_MS) return null;
   const t0 = performance.now(), T = V10ART.t, L = tpackV10Layout(gem, cx, cy), keep = tpackV10Kept(L.length, lv);
   const kt = typeof HD !== 'undefined' && HD.on ? HD.K : 1, c = mkCanvas(V10_TILE.w * kt, V10_TILE.h * kt), g = c.getContext('2d');
@@ -533,11 +561,14 @@ function tpackV10Cell(gem, lv, cx, cy) {
   if (!v10Shadow) { v10Shadow = mkCanvas(32, 16); const sg = v10Shadow.getContext('2d'), gr = sg.createRadialGradient(16, 8, 0, 16, 8, 15); gr.addColorStop(0, 'rgba(14,16,4,0.5)'); gr.addColorStop(0.6, 'rgba(14,16,4,0.26)'); gr.addColorStop(1, 'rgba(14,16,4,0)'); sg.setTransform(1, 0, 0, 0.5, 0, 4); sg.fillStyle = gr; sg.fillRect(0, 0, 32, 32); }
   for (const [i, x, y, rank, w] of L) if (rank < keep) g.drawImage(v10Shadow, x - w * 0.42 + w * 0.12, y - w * 0.16 + w * 0.06, w * 0.95, w * 0.42);   // (shadows first, a touch down and right)
   const sc = gem ? V10_SC.gem : V10_SC.gold;
-  for (const [i, x, y, rank] of L) if (rank < keep) { const [sx, w, h, ox, oy] = T.items[i]; g.drawImage(V10ART.img, sx, 0, w, h, x + ox * sc, y + oy * sc, w / 4 * sc, h / 4 * sc); }
+  for (const [i, x, y, rank, , vs] of L) if (rank < keep) { const [sx, w, h, ox, oy] = T.items[i], k = sc * (vs || 1); g.drawImage(V10ART.img, sx, 0, w, h, x + ox * k, y + oy * k, w / 4 * k, h / 4 * k); }
   c._k = kt;
   s = { img: c, ox: V10_TILE.ox, oy: V10_TILE.oy, pic: true };
-  v10Cache.set(key, s); v10Bytes += c.width * c.height * 4;
-  for (const [k, v] of v10Cache) { if (v10Bytes <= V10_BUDGET) break; v10Cache.delete(k); v10Bytes -= v.img.width * v.img.height * 4; }
+  s.used = v10Frame.id; v10Frame.n++; v10Cache.set(key, s); v10Bytes += c.width * c.height * 4;
+  const budget = Math.max(V10_BUDGET, v10Peak * 1.25 * c.width * c.height * 4);   // (never less than the tiles a frame shows, with room: no rebuilding while scrolling a wide view)
+  // (the least recently used let go past the budget, but never a tile drawn this frame: a tablet zoomed out sees every ore cell
+  // of the map at once, more than a phone's budget holds, and letting those go made them again every frame)
+  for (const [k, v] of v10Cache) { if (v10Bytes <= budget) break; if (v.used === v10Frame.id) continue; v10Cache.delete(k); v10Bytes -= v.img.width * v.img.height * 4; }
   v10Frame.ms += performance.now() - t0;
   return s;
 }
