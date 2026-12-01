@@ -3933,3 +3933,10 @@ choosing. The dark outline (first try) did too little for soldiers; the team-col
   before, so they load dry and by day.
 - Checked in a browser: every former cycle map has night 0 at every hour of an hour-long clock, Heron Fen 1; `G.weather` null and
   `stormLevel` 0 on all of them.
+
+## Kill bounty (2026-12-01, not released, owner's pick for both modes; the server must match)
+
+Like OpenRA's GivesBounty: the side that destroys an enemy unit or structure gets back 10% of its cost (`KILL_BOUNTY` in
+world.js, paid in `kill` next to the kill stats). Only hostile kills pay; a sold building, a side's own losses and a
+defeated side's wipe have no attacker and pay nothing. Passengers lost with a transport or APC pay nothing (only the
+vehicle). The host alone adds the credits (`!G.remote`); a guest's credits arrive in a snapshot. No on-screen "+$" yet.

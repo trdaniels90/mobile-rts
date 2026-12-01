@@ -4052,6 +4052,7 @@ function structureFalls() {
   fallLog.push(now);
   return fallLog.length;
 }
+const KILL_BOUNTY = 0.1;   // share of a destroyed unit's or building's cost paid to the side that destroyed it
 function kill(e, attacker, wh, from) {
   if (e.inHouse) leaveHouse(e);   // (falls in the doorway)
   e.alive = false;
@@ -4071,6 +4072,9 @@ function kill(e, attacker, wh, from) {
   if (attacker && hostile(attacker.team, e.team)) {
     const st = G.teams[attacker.team].stats;
     if (e.kind === 'unit') st.killed++; else st.bldKilled++;
+    // Kill bounty (OpenRA's GivesBounty, owner 2026-12-01, both modes): the killer's side gets back a share of what it destroyed.
+    // A sold building never comes here (no attacker). The host alone pays; a guest's credits arrive in a snapshot.
+    if (!G.remote && e.def.cost) G.teams[attacker.team].credits += Math.floor(e.def.cost * KILL_BOUNTY);
     if (attacker.kind === 'unit') { attacker.kills = (attacker.kills || 0) + 1; attacker.killWorth = (attacker.killWorth || 0) + (e.def.cost || 0); promote(attacker); }
   }
   if (e.kind === 'unit' && e.def.deploys === 'cy' && team.isAI && typeof aiLog === 'function') aiLog(team, 'mcv lost', { why: aiMcvJob(e) });   // (ai.js: a computer's base moves)
