@@ -682,7 +682,7 @@ body.touch #sidebar { grid-template-rows: auto auto auto minmax(0, 1fr) auto; gr
 /* Portrait: the sidebar becomes a console along the bottom with two horizontal build strips. */
 @media (orientation: portrait) {
   :root { --cam-h: auto; --cons-h: 176px; }
-  body.touch { --cons-h: 268px; }   /* the command and squad rows on top of the console */
+  body.touch { --cons-h: 259px; }   /* the command and squad rows on top of the console */
   .credits { width: auto; min-width: 120px; }
   #sidebar {
     top: auto; left: 0; right: 0; bottom: 0; width: auto;
@@ -693,7 +693,9 @@ body.touch #sidebar { grid-template-rows: auto auto auto minmax(0, 1fr) auto; gr
     grid-template-rows: auto minmax(0, 1fr);
     grid-template-areas: "radar strips" "buttons strips";
   }
-  body.touch #sidebar { grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "buttons buttons" "squad squad" "radar strips"; }
+  /* The radar column as wide as the two build strips are tall (78 + 3 + 78 px), so the square screen fills its housing
+     (with AUTO and SELECT moved up, a 124 px column left an empty strip of housing under it). */
+  body.touch #sidebar { grid-template-columns: 159px minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "buttons buttons" "squad squad" "radar strips"; }
   body.touch .sb-buttons { flex-wrap: nowrap; align-self: stretch; }
   body.touch .sb-buttons .icon { flex: 1 1 0; flex-direction: row; gap: 6px; min-height: 40px; }
   body.touch .sb-buttons .icon small, body.touch #returnBtn small, body.touch #boxBtn small, body.touch #giveBtn small { font-size: 11px; letter-spacing: 0.04em; }
@@ -723,7 +725,8 @@ body.touch #sidebar { grid-template-rows: auto auto auto minmax(0, 1fr) auto; gr
   .icon small { font-size: 9px; letter-spacing: 0.02em; }
 }
 @media (orientation: portrait) and (max-width: 360px) {
-  #sidebar { grid-template-columns: 104px minmax(0, 1fr); }
+  #sidebar, body.touch #sidebar { grid-template-columns: 104px minmax(0, 1fr); }
+  body.touch .sb-radar { align-self: center; }   /* (too narrow for the full-height radar: a smaller one, centred) */
 }
 /* Narrow portrait phones: the command row's icons above their labels, so RETURN and SELECT fit. */
 @media (orientation: portrait) and (max-width: 400px) {
