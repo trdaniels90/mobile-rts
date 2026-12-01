@@ -5052,3 +5052,19 @@ The report is `docs/v11-phase4a-report.md`; the spec the pack was made from is `
   - The shadow offset was reduced by the pack (10 right, 4 down).
   - The look is procedural and flat at play zoom, with dim piers and longitudinal lines on the deck; see the report for
     revision notes.
+
+## V11 Phase 4B: bridge artwork revision 2 (Copper Bluffs; branch claude/ra2-models, 2026-12-01, not released; awaiting approval)
+
+Report: `docs/v11-phase4b-report.md`.
+- **Art:** the pack is in `maps/designs/sheets/bridge-v11-rev2/` (it came with no manifest; revision 1's is copied there,
+  since the canvases are identical). It is packed to `pics/bridge-v11r2-{x,y}.webp` and `tpack/bridge-v11r2.json` by
+  `tools/pics/pack-bridge-v11.py <dir> <repo> bridge-v11r2`.
+- **Switch:** tpack.js `V11B_NAME` loads revision 2 unless `?v11bridge2=0` (revision 1, Phase 4A exactly).
+- **Occlusion:** under revision 2 the near-parapet strips sort a cell past their far end (`kd`), so a unit hard against the
+  parapet is drawn before every strip its picture reaches.
+- **Findings:**
+  - Revision 2's alpha is identical to revision 1's, and its shadows are byte-identical: it is a repaint only.
+  - Deck seams of 11–17 levels at the joins, and a tile grid.
+  - Y-run lighting is still about 20 levels brighter than X-run.
+  - Piers and parapet height are unchanged.
+  - The report lists what revision 3 needs.

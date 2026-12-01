@@ -150,3 +150,5 @@ Asset Pack the owner had made externally for this game (2026-12-01; original pro
 The V11 modular HD bridge (`pics/bridge-v11-x.webp`, `pics/bridge-v11-y.webp`, `tpack/bridge-v11.json`; Copper Bluffs) is from
 the Red Horizon V11 HD Bridge Pack the owner had made externally for this game (ChatGPT, 2026-12-01; original orthographic geometry with
 procedural weathering, kept in `maps/designs/sheets/bridge-v11/`), packed by `tools/pics/pack-bridge-v11.py`.
+Its revision 2 (`pics/bridge-v11r2-x.webp`, `pics/bridge-v11r2-y.webp`, `tpack/bridge-v11r2.json`) is from the owner's Red Horizon V11 HD
+Bridge Pack Rev2 (ChatGPT, 2026-12-01; kept in `maps/designs/sheets/bridge-v11-rev2/`), packed the same way.

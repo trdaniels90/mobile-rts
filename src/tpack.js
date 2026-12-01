@@ -690,12 +690,15 @@ function tpackV11Tone(c, conifer) {
 const V11B_OFF = typeof location !== 'undefined' && /[?&]v11bridge=0\b/.test(location.search);
 const tpackV11BridgeFor = (id) => !!(MAPS[validMap(id)] && MAPS[validMap(id)].bridgeV11) && !V11B_OFF;
 let V11B = null, V11B_P = null, V11B_FAIL = false;
+// V11 Phase 4B (owner, 2026-12-01): the pack's revision 2 (same geometry and canvases; new materials), bridge-v11r2;
+// ?v11bridge2=0 for revision 1 (Phase 4A) exactly.
+const V11B_NAME = typeof location !== 'undefined' && /[?&]v11bridge2=0\b/.test(location.search) ? 'bridge-v11' : 'bridge-v11r2';
 const v11bCache = new WeakMap();
 function tpackV11BridgeLoad(g) {   // (g: the battle's world, for which runs its bridges need: one sheet each, about 4 MB decoded)
   if (V11B_P) return V11B_P;
-  const sheet = (r) => fetch('pics/bridge-v11-' + r + '.webp').then((x) => (x.ok ? x.blob() : Promise.reject(new Error('bridge-v11')))).then((b) => createImageBitmap(b));
+  const sheet = (r) => fetch('pics/' + V11B_NAME + '-' + r + '.webp').then((x) => (x.ok ? x.blob() : Promise.reject(new Error('bridge-v11')))).then((b) => createImageBitmap(b));
   const W0 = g || (typeof G !== 'undefined' && G) || {}, runs = [...new Set((W0.bridges || []).map((b) => (Math.abs(b.a.y - b.b.y) < 0.5 ? 'x' : 'y')))];
-  return (V11B_P = fetch('tpack/bridge-v11.json').then((r) => r.json())
+  return (V11B_P = fetch('tpack/' + V11B_NAME + '.json').then((r) => r.json())
     .then((t) => Promise.all(runs.map((r) => sheet(r).then((im) => [r, im]))).then((l) => { V11B = { t, img: Object.fromEntries(l) }; return V11B; }))
     .catch(() => { V11B_FAIL = true; return null; }));
 }
@@ -748,7 +751,11 @@ function tpackV11Bridge(b) {
       if (s1 >= total) { if (alongX) c1 = cw; else c0 = 0; }
       if (c1 <= c0) continue;
       const c = mkCanvas(c1 - c0, ch); c.getContext('2d').drawImage(near, c0, 0, c1 - c0, ch, 0, 0, c1 - c0, ch); c._k = K;
-      const [kx, ky] = alongX ? [at.x + s1, at.y + W / 2] : [at.x + W / 2, at.y + s1];   // (its place in the list: the near edge at its far end)
+      // (its place in the list: the near edge a cell past its far end, so a unit standing against the parapet, whose picture
+      // reaches over the strips beside it, is drawn before them too; V11 Phase 4B: at its own far end a tank hard against
+      // the parapet was drawn over the strips to its left)
+      const kd = V11B_NAME === 'bridge-v11' ? 0 : CELL;   // (?v11bridge2=0: Phase 4A's place exactly)
+      const [kx, ky] = alongX ? [at.x + s1 + kd, at.y + W / 2] : [at.x + W / 2, at.y + s1 + kd];
       strips.push({ kind: 'brail', x: kx, y: ky, sp: { img: c, ox: minX + c0 / K, oy: minY }, at });
     }
     sp = { under: { img: under, ox: minX, oy: minY }, strips, at, seq };
