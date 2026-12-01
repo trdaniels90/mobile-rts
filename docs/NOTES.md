@@ -4191,7 +4191,11 @@ gameplay, data.js, renderer, packer or approved-tank change; no production sheet
     better smoke and debris, more natural craters and ground damage, night light on vehicle optics, better environmental
     lighting and contrast (`docs/vehicle-art-template.md`, Limitations).
 
-## Soviet Mammoth Tank, HD pre-rendered: Gate 2 initial model (2026-12-01, RA2 build only: awaiting the owner's model approval)
+## Soviet Mammoth Tank, HD pre-rendered (2026-11-30 to 2026-12-01, RA2 build only: approved, produced, integrated and locked; final commit a5ae3f4)
+
+(The entries below follow the gates in order: concept, Gate 2 model and Revision 2, Gate 3, Gate 4 and its twin-gun check, the close.)
+
+### Gate 2 initial model
 
 The fourth vehicle to the locked standard (`docs/vehicle-art-template.md`), under the owner's four approval gates (1 concept,
 2 initial model, 3 eight directions, 4 production and integration). Not in the game: no data.js, simulation, renderer,
@@ -4315,6 +4319,21 @@ subset of the four changes (default all: `turret,pods,sponson,rear`), so each ca
 - Before and after: `tools/blender/reference/mammoth/production/twin_guns_before_after.png`; facings32.png and team.png
   rebuilt with the fixed tool (the sheets themselves unchanged). The Heavy Tank's `reference/htank/directions.png` was made
   with the old tool and shows one gun; it is a picture only (its regression check compares the sheets' hash), left as it is.
+
+### Mammoth approved and locked (owner, 2026-12-01)
+
+- **Gate 4 approved:** commit a5ae3f4 is the completed production and integration state; Revision 2 (320d61c geometry, c4bdbdd
+  previews) the approved model. Both cannon corrections approved: the rhveh.js frame key (restores the Heavy Tank's approved
+  appearance; no gameplay change) and the preview tool's twin guns (vehicle_compose.py). `twin_guns.js` is standard validation
+  for every vehicle with more than one gun layer.
+- **Regression baseline written:** `tools/blender/reference/mammoth/` (fidelity.json with sheets 9bd5f735ccb4; kept iPhone
+  normal 42%, max 102%, PC 1x normal 83%, PC 2x max 123%, midnight max 45%; pairs; `directions.png` from the sheets). Check:
+  `VTYPE=mammoth node tools/blender/preview/fidelity.js <run> regress && python3 tools/blender/preview/fidelity_check.py . <run> --type mammoth --check`.
+- **Heavy Tank reference picture:** `tools/blender/reference/htank/directions.png` rebuilt with the corrected tool from its
+  unchanged sheets (it showed one gun); its production assets and baseline untouched.
+- **Workflow:** the owner's streamlined gates and lean reviews are in `docs/vehicle-art-template.md` section 5 and CLAUDE.md.
+- Not released (the RA2 build keeps its last published version until the owner says). Next vehicle: the Allied Ranger, once
+  the owner provides its concept art and authorisation.
 
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 
