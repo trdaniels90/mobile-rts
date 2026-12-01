@@ -36,7 +36,7 @@ Nothing has been released, deployed or merged. Review images are in `reviews/v11
 - Each block is distinct: 12 long, with a 0.6 joint over a dark backing, so the joints read as deep recesses.
 - A plinth course at the foot and a lighter cap, each 0.25 to 0.3 proud on the road side only. The outside stays on the
   footprint (81.6 wide).
-- The roadway between the parapets narrows from 76.8 to 76.2 at the plinth and 76.2 under the caps. Units keep to the bridge's
+- The roadway between the parapets narrows from 76.8 to 76.3 at the plinth and 76.2 under the caps. Units keep to the bridge's
   cells (±36 from the centre line), so they stay at least 2 units clear of the walls.
 - Edge damage: two small notches knocked out of each cap's top edges and one in a block's vertical corner (Boolean cuts).
   They are placed by a deterministic random repeating with the 96-unit module cycle, so joins stay exact.
