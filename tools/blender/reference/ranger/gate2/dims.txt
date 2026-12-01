@@ -1,0 +1,6 @@
+Overall (front bumper to spare wheel x tyre hubs): 18.0 x 10.9 game px (design 80 x 48 units at RG_SCALE 0.9; 1 unit = 0.225 game px)
+Body (nose to tail, flare to flare): 14.9 x 10.5 game px; body sides 8.8 apart; data.js size len 15 x wid 10, collision r 7 (unchanged)
+Heights: hood 4.6-4.9, cab roof 6.7, cargo bed wall 5.4, gun line 8.3, top of the gun mount 9.3, antenna tip 11.7 game px
+Wheels: tyre radius 2.35 (with tread), width 1.7; wheelbase 9.2; track (tyre centres) 8.6 game px
+Weapon mount pivot 2.25 game px behind the centre (voxel jeep: 3); gun trunnion 0.7 ahead of the pivot; muzzle 4.2 ahead of the centre
+Approved tanks, measured the same way (hull, game px): Light Tank R2 20.3 x 15.4 (deck 6.0), Medium Tank R7 24.8 x 15.5 (deck 6.6)

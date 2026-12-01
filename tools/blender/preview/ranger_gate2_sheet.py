@@ -84,8 +84,7 @@ dims = open(P('dims.txt')).read().strip().split('\n') if os.path.exists(P('dims.
 
 # ---- A: model geometry ----------------------------------------------------------------------------------------------
 hi_e, hi_n = load(P('hi', 'dir0_e.png')), load(P('hi', 'dir6_n.png'))
-top = on_ground([hi_e, hi_n], 12, gap=8)
-rA = [labels(top, top.info['xs'], ['front three-quarter (game camera, facing down-right)', 'rear three-quarter (game camera, facing up-right)'])]
+rA = [row([titled(on_ground([x], 12, pad=3), t) for x, t in ((hi_e, 'Front three-quarter (game camera, facing down-right)'), (hi_n, 'Rear three-quarter (game camera, facing up-right)'))])]
 el = [load(P('insp', n + '.png'), shadow=False) for n in ('elev_front', 'elev_rear', 'elev_side', 'elev_top')]
 rA.append(row([titled(panel(rgba_on(i, PANEL), 330, 300), t) for i, t in zip(el, ('Front', 'Rear', 'Side (left)', 'Top (front to the right)'))]))
 cl = [load(P('insp', n + '.png'), shadow=False) for n in ('clay_e', 'clay_n', 'clay_side', 'clay_front')]
@@ -152,18 +151,18 @@ stack(rC, NAME + ' - Gate 2: C. vehicle comparison', 'The approved tanks are not
 
 # ---- D: preliminary materials -------------------------------------------------------------------------------------
 raw_e = Image.open(P('hi', 'dir0_e.png')).convert('RGBA'); raw_n = Image.open(P('hi', 'dir6_n.png')).convert('RGBA')
-raw_mount = Image.open(P('insp', 'mount_e.png')).convert('RGBA'); W = raw_e.width
-def crop(im, box, k=2.0):
-    x0, y0, x1, y1 = [round(v * im.width) for v in box]; c = rgba_on(im.crop((x0, y0, x1, y1)), (96, 108, 58))
+raw_mount = Image.open(P('insp', 'mount_e.png')).convert('RGBA')
+def crop(im, box=None, pad=10):
+    """A close-up (box in the R 12 render's pixels; None: everything that shows), enlarged to fill its panel."""
+    if box is None: bb = im.getbbox(); box = (bb[0] - pad, bb[1] - pad, bb[2] + pad, bb[3] + pad)
+    c = rgba_on(im.crop(box), (96, 108, 58)); k = min(410 / c.width, 320 / c.height)
     return c.resize((round(c.width * k), round(c.height * k)), Image.LANCZOS)
-bb = raw_e.getbbox(); bw, bh = (bb[2] - bb[0]) / W, (bb[3] - bb[1]) / W; bx, by = bb[0] / W, bb[1] / W
-def rel(u0, v0, u1, v1): return (bx + u0 * bw, by + v0 * bh, bx + u1 * bw, by + v1 * bh)
-mats = [(crop(raw_e, rel(0.48, 0.25, 0.98, 0.62)), 'Olive-drab armour, hood team plate, star', 'metallic paint 0.48, roughness 0.48; plate variation, grit, mottling, edge wear'),
-        (crop(raw_e, rel(0.0, 0.42, 0.42, 1.0)), 'Door team plate, tyres, flares', 'royal blue (team colour, index 2); matte rubber 0.78 with chunky tread'),
-        (crop(raw_e, rel(0.12, 0.08, 0.62, 0.48)), 'Recessed windows, cab, gun ring', 'dark tinted glass 0.16 roughness set 0.9 units behind proud frames'),
-        (crop(raw_mount, (0.35, 0.3, 0.75, 0.62), 2.2), 'Machine gun and mount', 'parkerized receiver and mount, steel barrel, olive shield and ammo box'),
-        (crop(raw_n, (0.3, 0.38, 0.7, 0.74), 2.0), 'Rear: spare wheel, tail lights, bed', 'amber tail lights (red is reserved for team colour), canvas roll'),
-        (crop(raw_e, rel(0.55, 0.55, 0.85, 0.85), 3.2), 'Weathering (close)', 'the tanks\' industrial finish: grit, blotching, bare-steel chips on upper edges')]
+mats = [(crop(raw_e, (330, 240, 465, 335)), 'Olive-drab armour, hood team plate, star', 'metallic paint 0.48, roughness 0.48; plate variation, grit, mottling, edge wear'),
+        (crop(raw_e, (225, 262, 350, 390)), 'Door team plate, tyres, flares', 'royal blue (team colour, index 2); matte rubber 0.78 with chunky tread'),
+        (crop(raw_e, (250, 228, 370, 318)), 'Recessed windows, cab, gun ring', 'dark tinted glass 0.16 roughness set 0.9 units behind proud frames'),
+        (crop(raw_mount), 'Machine gun and weapon mount', 'parkerized receiver and mount, steel barrel, olive shield and ammo box'),
+        (crop(raw_n), 'Rear three-quarter: spare wheel, tail lights, bed', 'amber tail lights (red is reserved for team colour), canvas roll, crate'),
+        (crop(raw_e, (388, 290, 455, 360)), 'Weathering (close)', 'the tanks\' industrial finish: grit, blotching, bare-steel chips on upper edges')]
 cells = [titled(panel(m, 420, 330, (96, 108, 58)), t, s, 14) for m, t, s in mats]
 rD = [row(cells[:3]), row(cells[3:])]
 sw = [('Olive drab (armour)', (0.135, 0.142, 0.062)), ('Team blue', (0.03, 0.042, 0.52)), ('Tyre rubber', (0.032, 0.032, 0.034)),
