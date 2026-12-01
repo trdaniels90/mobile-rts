@@ -101,7 +101,9 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
 - **Converted so far: the Medium Tank, the Soviet Heavy Tank and the Allied Light Tank (all approved, locked and in the
   RA2 build).** In progress: the Soviet Mammoth Tank (concept Revision 2 approved with corrections, 2026-11-30; Gate 2 model
   `tools/blender/mammoth_hd.py` Revision 2 approved (320d61c; Revision 1 kept as `MM_REV=1`); Gate 3 approved (c4bdbdd); Gate 4
-  produced and integrated in the RA2 build (`vehicles/mammoth/`), awaiting the owner's approval; not released). Do not start another vehicle until the owner says so; never release unapproved assets; no full benchmarks per vehicle (milestones only).
+  produced and integrated in the RA2 build (`vehicles/mammoth/`), awaiting the owner's approval; not released) and the Allied
+  Ranger (Gate 1 concept Option B approved, 2026-12-01; Gate 2 initial model `tools/blender/ranger_hd.py` awaiting the owner's
+  approval; no eight-direction approval, production or integration before it). Do not start another vehicle until the owner says so; never release unapproved assets; no full benchmarks per vehicle (milestones only).
 
 ## Rain and water (owner's rules, 2026-11-24)
 

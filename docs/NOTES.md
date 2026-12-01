@@ -4316,6 +4316,38 @@ subset of the four changes (default all: `turret,pods,sponson,rear`), so each ca
   rebuilt with the fixed tool (the sheets themselves unchanged). The Heavy Tank's `reference/htank/directions.png` was made
   with the old tool and shows one gun; it is a picture only (its regression check compares the sheets' hash), left as it is.
 
+## Allied Ranger, HD pre-rendered: Gate 2 initial model (2026-12-01, RA2 build only: awaiting the owner's model approval)
+
+The fifth vehicle to the locked standard (`docs/vehicle-art-template.md`), Gate 2 of the four gates. Not in the game: no data.js,
+simulation, renderer, packer, rh_vehicle.py or approved-vehicle change; no production sheets, wreck or build-menu picture.
+- **Gate 1 (owner, 2026-12-01):** concept Option B, "Armored Ranger" (`voxels/ranger/gate1_concept_optionB.webp`; visual
+  guidance only, nothing taken from it). Direction: compact Humvee-inspired reconnaissance car, four clear off-road tyres, an
+  angular lightly armoured cab, an independently turning roof machine gun, reinforced bumper and military grille, rear spare,
+  dark recessed windows, olive-drab metallic body, team-colour panels on the hood and doors, a restrained star; fast and light,
+  never an APC, MRAP or small tank.
+- **Model:** `tools/blender/ranger_hd.py` (`ranger.py` is the older voxel model, kept). Own geometry, the shared module only.
+  One armoured band over the wheels (hood and rear deck), doors down to the sill between the wheels, squared fender flares (each
+  one closed mesh, so no seams) over dark wells, a short four-door cab with the glass set 0.9 units behind proud pillars, sill
+  and header rails (recessed windows), a leaning two-pane windscreen; an open cargo bed behind the cab (low walls, canvas roll,
+  crate, the whip antenna on its rear left corner): a stepped cab-and-bed outline instead of a box, so it does not read as an
+  APC. Front: a vertical-slot grille in an armour frame, square lamp housings with cross guards, a heavy bumper with a brush
+  guard and shackles. Rear: tailgate, amber tail lights (red is team colour), the spare on a carrier, rear bumper. Tyres:
+  radius 9.6 units, 28 alternating tread blocks that break the outline, beadlock rims, bright hubs.
+- **Layers:** hull (body, wheels, the ring's fixed collar, the decals); `turret` = the weapon mount (turning ring, pintle,
+  cradle, a low olive shield with wings, ammunition box and feed, case bag) on its own pivot 10 units (2.25 game px) behind the
+  middle; `barrel` = the machine gun on its trunnion (receiver, feed cover, spade grips, a heavy barrel with cooling rings and a
+  flash hider, drawn thicker than life: radius 1.75 units), so it can recoil as the standard's gun. Production `zc` 7 (the
+  voxel jeep's turretZ) is a placeholder for Gate 4.
+- **Size:** designed in proportion, then the whole car drawn at `RG_SCALE` 0.9 (1 unit = 0.225 game px; the Light Tank's
+  turret uses a local scale the same way): 18.0 x 10.9 game px overall, body 14.9 long (data.js len 15, r 7: drawn length
+  against r 2.6; Light 2.4, Medium 2.7), cab roof 6.7, gun line 8.3 game px. Smaller than the Light Tank (20.3 x 15.4).
+- **Local materials (this script only):** olive drab (0.135/0.142/0.062 linear, metallic 0.48, roughness 0.48, the armour
+  pipeline's variation, edges and wear), matte tyre rubber, dark tinted glass (roughness 0.16), parkerized steel for the mount,
+  receiver and bumpers, a less polished gun steel, canvas, amber tail lamps. Team colour: the standard's royal blue (index 2):
+  the hood plate and one plate across both doors each side, each with the white star (no wings), masked as the tanks'.
+- **Sheets:** `tools/blender/reference/ranger/gate2/` (A model geometry, B directional readability, C comparison with the Light
+  Tank R2 and Medium Tank R7, D materials; `renders/` the pictures behind them). Tool: `tools/blender/preview/ranger_gate2_sheet.py`.
+
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 
 `src/diag.js`: telemetry, a worker heartbeat, isolation flags and a stress test, on only in the owner's
