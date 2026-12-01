@@ -855,9 +855,13 @@ function draw() {
       }
     }
     // Painted bridges over the painted ones (models.js bridgeSprite; not a span that is down).
+    // (V11 Phase 4A, Copper Bluffs: the modular bridge, tpack.js tpackV11Bridge: `under` here, its near parapet's strips into the list)
+    const v11Rails = [], v11B = typeof tpackV11BridgeFor === 'function' && tpackV11BridgeFor(G.mapId);
     if (typeof bridgeSprite === 'function') (G.bridges || []).forEach((b, bi) => {
       if ((G.spans || []).some((s) => s.bi === bi && !s.alive)) return;
-      const sp = bridgeSprite(b); if (!sp) return;
+      const b11 = v11B ? tpackV11Bridge(b) : null;
+      const sp = b11 ? b11.under : bridgeSprite(b); if (!sp) return;
+      if (b11) { sp.at = b11.at; for (const r of b11.strips) v11Rails.push(r); }
       if (sp.at.x > ox + bw + 400 || sp.at.y > oy + bh + 400 || Math.max(b.a.x, b.b.x) < ox - 400 || Math.max(b.a.y, b.b.y) < oy - 400) return;
       if (glRec) GLR.listDepth(Math.max(viewDepth(b.a.x, b.a.y), viewDepth(b.b.x, b.b.y)) + b.w);   // (its nearest end: never hidden by the bank)
       { const up = v.upright; v.upright = true; blit(v, sp, sp.at.x, sp.at.y, false); v.upright = up; }   // (a picture that stands upright, as the list's are)
@@ -896,6 +900,7 @@ function draw() {
     for (const w of wallsHere) ground.push(w);
     for (const h of G.houses || []) if (h.alive && houseSeen(h) && h.x > x0 - 60 && h.x < x1 + 60 && h.y > y0 - 60 && h.y < y1 + 120) ground.push(h);
     for (const p of G.props || []) if (inView(p) && G.seen[cellOfPos(p.x, p.y)]) ground.push(p);
+    for (const r of v11Rails) ground.push(r);   // (V11 Phase 4A: the bridge's near parapet, in strips)
     // Structures coming down (world.js fallDown), sorted in as the structure was.
     for (const fx of G.effects) if (fx.type === 'fall' && fx.t >= 0 && inView(fx) && G.seen[cellOfPos(fx.x, fx.y)]) ground.push({ kind: 'fall', fx, cx: fx.cx, cy: fx.cy, w: fx.w, h: fx.h, x: fx.x, y: fx.y });
     lap('list');
@@ -983,6 +988,10 @@ function draw() {
     const toList = () => { if (scr) { lv.setTransform(WM); lv.upright = scrUp; scr = false; } };
     for (const e of ground) {
       if (occs) { while (oi < occs.length && occs[oi].key - 6 <= e._key) reHill(occs[oi++]); drawn.push(drawnBox(e)); }
+      if (e.kind === 'brail') {   // (V11 Phase 4A: a strip of the bridge's near parapet, at the bridge's depth: the bank never cuts it)
+        toList(); if (glList) GLR.listDepth(e._key + 60);
+        const up = lv.upright; lv.upright = true; blit(lv, e.sp, e.at.x, e.at.y, false); lv.upright = up; continue;
+      }
       if (glList) GLR.listDepth(e._key + (big(e) ? 2 : e.kind === 'tree' ? treeDM : e.kind === 'cliff' ? 16 : 10 + craterSink(...hillAt(e))));
       if (fastCliff && e.kind === 'cliff') {
         if (!scr) { scrUp = lv.upright; lv.upright = false; lv.setTransform(1, 0, 0, 1, 0, 0); scr = true; }
@@ -2604,7 +2613,7 @@ function draw() {
     if (now - loadFor.at > 250 && !document.hidden) { loadFor.slow = now; loadFor.nSlow++; }
     loadFor.at = now;
     const rs = typeof GLR === 'object' && GLR && GLR.resident ? GLR.resident() : null;   // (gl.js stage 6: the whole ground, compressed)
-    const t = now - loadFor.since, ready = SpriteSheets.ready() && G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)) && (typeof cliffsReady !== 'function' || cliffsReady()) && (typeof tpackV10Ready !== 'function' || tpackV10Ready()) && t > LOAD_MIN;
+    const t = now - loadFor.since, ready = SpriteSheets.ready() && G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)) && (typeof cliffsReady !== 'function' || cliffsReady()) && (typeof tpackV10Ready !== 'function' || tpackV10Ready()) && (typeof tpackV11BridgeReady !== 'function' || tpackV11BridgeReady()) && t > LOAD_MIN;
     const most = rs === 'building' ? RES_LOAD_MAX : LOAD_MAX;
     if (((ready || t > most) && now - loadFor.slow > SETTLE_MS) || t > SETTLE_MAX) { loadFor.done = true; loadFor.doneAt = now; loadFor.t = { ms: Math.round(t), full: !ready, slow: loadFor.nSlow }; showLoading(false, 1); return false; }
     // The bar: 90% for what loads (sprite sheets, the ground on screen, the crags: each the share of the most it waited

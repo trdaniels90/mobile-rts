@@ -147,3 +147,6 @@ lightly repaired by `tools/tpack/v9f_art.py`.
 The V10 gold nuggets and gems (`pics/res-v10.webp`, `tpack/res-v10.json`; Copper Bluffs) are from the Red Horizon V10 Resource
 Asset Pack the owner had made externally for this game (2026-12-01; original procedural mesh renders, kept in
 `maps/designs/sheets/res-v10/`), packed by `tools/tpack/v10_art.py`.
+The V11 modular HD bridge (`pics/bridge-v11-x.webp`, `pics/bridge-v11-y.webp`, `tpack/bridge-v11.json`; Copper Bluffs) is from
+the Red Horizon V11 HD Bridge Pack the owner had made externally for this game (ChatGPT, 2026-12-01; original orthographic geometry with
+procedural weathering, kept in `maps/designs/sheets/bridge-v11/`), packed by `tools/pics/pack-bridge-v11.py`.

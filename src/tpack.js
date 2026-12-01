@@ -678,3 +678,82 @@ function tpackV11Tone(c, conifer) {
   }
   g.putImageData(id, 0, 0);
 }
+
+// V11 Phase 4A: the modular HD bridge (owner, 2026-12-01; the owner's ChatGPT pack Red_Horizon_V11_HD_Bridge_Pack, credited
+// in CREDITS.md; docs/v11-bridge-production-spec.md). Copper Bluffs only, MAPS `bridgeV11`; ?v11bridge=0 for the old picture.
+// tools/pics/pack-bridge-v11.py packs the modules' layers, each cut to its visible box, into pics/bridge-v11-{x,y}.webp (4x zoom
+// 1; about 4 MB decoded each) and tpack/bridge-v11.json (each module's canvas, origin and length, and its layers' parts).
+// A straight bridge of whole cells is put together once
+// (START, MID / MID-P alternating, END) at 2 px a view pixel: `under` (supports, shadow, deck, far parapet: drawn where the old
+// picture was, under the units) and the near parapet cut into strips 6 world px long, each sorted into the drawing list at
+// the near edge's depth (ui.js), so units on the deck pass behind it and units in front of it stay in front.
+const V11B_OFF = typeof location !== 'undefined' && /[?&]v11bridge=0\b/.test(location.search);
+const tpackV11BridgeFor = (id) => !!(MAPS[validMap(id)] && MAPS[validMap(id)].bridgeV11) && !V11B_OFF;
+let V11B = null, V11B_P = null, V11B_FAIL = false;
+const v11bCache = new WeakMap();
+function tpackV11BridgeLoad(g) {   // (g: the battle's world, for which runs its bridges need: one sheet each, about 4 MB decoded)
+  if (V11B_P) return V11B_P;
+  const sheet = (r) => fetch('pics/bridge-v11-' + r + '.webp').then((x) => (x.ok ? x.blob() : Promise.reject(new Error('bridge-v11')))).then((b) => createImageBitmap(b));
+  const W0 = g || (typeof G !== 'undefined' && G) || {}, runs = [...new Set((W0.bridges || []).map((b) => (Math.abs(b.a.y - b.b.y) < 0.5 ? 'x' : 'y')))];
+  return (V11B_P = fetch('tpack/bridge-v11.json').then((r) => r.json())
+    .then((t) => Promise.all(runs.map((r) => sheet(r).then((im) => [r, im]))).then((l) => { V11B = { t, img: Object.fromEntries(l) }; return V11B; }))
+    .catch(() => { V11B_FAIL = true; return null; }));
+}
+const tpackV11BridgeReady = () => !(typeof G !== 'undefined' && G && tpackV11BridgeFor(G.mapId)) || !!V11B || V11B_FAIL;
+// The modules of a bridge n cells long: START, n - 2 middles (MID, MID-P alternating; variants 1, 1, 2, 2, ...), END.
+function tpackV11BridgeSeq(n) {
+  const s = ['start'];
+  for (let i = 0; i < n - 2; i++) s.push((i % 2 ? 'midp' : 'mid') + (((i >> 1) % 2) + 1));
+  return s.concat('end');
+}
+const v11bStats = { built: 0, bytes: 0, ms: 0 };
+function tpackV11Bridge(b) {
+  if (!V11B) { if (!V11B_FAIL) tpackV11BridgeLoad(G); return null; }
+  let sp = v11bCache.get(b);
+  if (sp !== undefined) return sp;
+  const t0 = performance.now();
+  const alongX = Math.abs(b.a.y - b.b.y) < 0.5, alongY = Math.abs(b.a.x - b.b.x) < 0.5, run = alongX ? 'x' : 'y';
+  const L = alongX ? Math.abs(b.b.x - b.a.x) : Math.abs(b.b.y - b.a.y), n = Math.round(L / CELL), T = V11B.t, R = T.runs[run], img = V11B.img[run];
+  sp = null;
+  if ((alongX || alongY) && img && R && n >= 2 && Math.abs(n * CELL - L) < 0.5) {
+    const a0 = alongX ? (b.a.x < b.b.x ? b.a : b.b) : (b.a.y < b.b.y ? b.a : b.b), E = CELL * 0.5, W = 81.6;
+    const at = alongX ? { x: a0.x - E, y: a0.y } : { x: a0.x, y: a0.y - E };   // (the START module's origin: the outer end of its slab)
+    const S = 1 / T.scale, K = 2, wv = (u, v) => (alongX ? toView(u, v) : toView(v, u));   // (view px from `at`, zoom 1)
+    const seq = tpackV11BridgeSeq(n), mods = [];
+    let u = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const m of seq) {
+      const info = R[m], [X, Y] = wv(u, 0);
+      const x0 = X - info.ox * S, y0 = Y - info.oy * S;
+      mods.push({ m, info, x0, y0 }); minX = Math.min(minX, x0); minY = Math.min(minY, y0); maxX = Math.max(maxX, x0 + info.w * S); maxY = Math.max(maxY, y0 + info.h * S);
+      u += info.len;
+    }
+    const cw = Math.ceil((maxX - minX) * K), ch = Math.ceil((maxY - minY) * K);
+    const layer = (lays) => {
+      const c = mkCanvas(cw, ch), g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+      for (const L2 of lays) for (const q of mods) {
+        const pt = q.info.parts[L2]; if (!pt) continue;
+        const [sx, sy, w, h, dx, dy] = pt;
+        g.drawImage(img, sx, sy, w, h, (q.x0 + dx * S - minX) * K, (q.y0 + dy * S - minY) * K, w * S * K, h * S * K);
+      }
+      c._k = K; return c;
+    };
+    const under = layer(['supports', 'shadow', 'deck', 'railfar']), near = layer(['railnear']);
+    // The near parapet in strips 6 world px long, cut on the screen's columns along the near edge (v = +W/2 - 1).
+    const strips = [], STEP = 6, total = u;
+    const colAt = (uu) => (wv(uu, W / 2 - 1)[0] - minX) * K;
+    for (let s0 = 0; s0 < total; s0 += STEP) {
+      const s1 = Math.min(total, s0 + STEP);
+      let c0 = Math.round(Math.min(colAt(s0), colAt(s1))), c1 = Math.round(Math.max(colAt(s0), colAt(s1)));
+      if (s0 === 0) { if (alongX) c0 = 0; else c1 = cw; }   // (the first and last strips take the parapets' end blocks to the canvas edge)
+      if (s1 >= total) { if (alongX) c1 = cw; else c0 = 0; }
+      if (c1 <= c0) continue;
+      const c = mkCanvas(c1 - c0, ch); c.getContext('2d').drawImage(near, c0, 0, c1 - c0, ch, 0, 0, c1 - c0, ch); c._k = K;
+      const [kx, ky] = alongX ? [at.x + s1, at.y + W / 2] : [at.x + W / 2, at.y + s1];   // (its place in the list: the near edge at its far end)
+      strips.push({ kind: 'brail', x: kx, y: ky, sp: { img: c, ox: minX + c0 / K, oy: minY }, at });
+    }
+    sp = { under: { img: under, ox: minX, oy: minY }, strips, at, seq };
+    v11bStats.built++; v11bStats.bytes += (cw * ch * 4) * 2; v11bStats.ms += performance.now() - t0;
+  }
+  v11bCache.set(b, sp);
+  return sp;
+}

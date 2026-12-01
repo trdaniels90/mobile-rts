@@ -26,6 +26,7 @@ entry = f"""  bluffs: {{
     hillDraw: 1.8,    // drawn hills 1.8x their height (maps.js mapHillDraw; the owner's pick, 2026-11-30, V5 Phase 3)
     v6Art: true,      // the V6 shoreline and water package (tpack/v6_art.js, src/tpack.js tpackV6Load; ?v6art=0 for Phase 2)
     hdV11: true,      // V11 HD rendering: a frame of the screen's own size, mipmapped sprite sampling (src/gl.js; ?v11p2=0 for before)
+    bridgeV11: true,  // V11 Phase 4A: the modular HD bridge (tpack.js tpackV11Bridge; ?v11bridge=0 for the old picture)
     resV10: true,     // V10 gold ore and gems from single pieces (pics/res-v10.webp; src/tpack.js tpackV10For; ?v10=0 for the field pictures)
     rockV9: true,     // V9 rocks (pics/rocks-v9.webp; src/tpack.js tpackV9For; ?v9=0 for V8 Phase 3's rocks, ?v9cat= to test kinds)
     groundV8Art: true,   // V8 Phase 2: the supplied grass, worn grass and track earth (textures/v8/; ?v8p2=0 for Phase 1)

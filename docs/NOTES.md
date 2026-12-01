@@ -5022,3 +5022,33 @@ Village is unchanged.
   - Published with the asset folders in two calls: sprites-hd alone, since all together is close to 64 MB.
 - **18 MB generic ore and gem pictures:** fetched by models.js at page load. The proposal is to fetch them at battle start for
   maps that use them (needs the sprite rebake; see the report).
+
+## V11 Phase 4A: the modular HD bridge (Copper Bluffs; branch claude/ra2-models, 2026-12-01, not released; awaiting approval)
+
+The report is `docs/v11-phase4a-report.md`; the spec the pack was made from is `docs/v11-bridge-production-spec.md`.
+- Switches: MAPS bluffs `bridgeV11`, `tpackV11BridgeFor(id)`; `?v11bridge=0` gives Phase 3's bridge exactly.
+- **Assets:**
+  - The owner's pack is in `maps/designs/sheets/bridge-v11/`.
+  - `tools/pics/pack-bridge-v11.py <pack dir> <repo>` packs it into `pics/bridge-v11-{x,y}.webp` (each layer cut to its box,
+    shelf-packed) and `tpack/bridge-v11.json`.
+  - The JSON holds, per run and module: canvas `w, h`, origin `ox, oy` and `len` (all at 4×), and `parts[layer]` =
+    [sheet x, y, w, h, x and y in the canvas].
+- **Assembly** (tpack.js `tpackV11Bridge(b)`, cached in a WeakMap by bridge):
+  - Straight bridges of whole cells only; the sequence comes from `tpackV11BridgeSeq(n)`.
+  - The START origin is half a cell outside the bridge's low end.
+  - It is drawn at K = 2 into `under` (supports, shadow, deck, railfar) and the near rail, which is cut into 6-world-unit
+    strips by screen column along the near edge (v = W/2 − 1).
+  - Each strip is `{ kind: 'brail', x, y }` at the near edge's far end.
+  - The sheet loads in `newGround` (`tpackV11BridgeLoad(g)`, only the runs the map's bridges need), and the Loading card waits
+    (`tpackV11BridgeReady`).
+- **Drawing** (ui.js):
+  - `under` takes the place of `bridgeSprite`.
+  - The strips go into `ground` and are drawn in the list (WebGL depth `_key + 60`).
+  - The old picture, the baked concrete bridge and the V6 abutment decals are off for this map (art.js, mapExtra `v11bridge`,
+    in the ground's key but not the crags').
+- **Pack notes:**
+  - Canvases, origins and joins are exact.
+  - Y-run parapets are about 15% brighter than X-run (lighting mismatch).
+  - The shadow offset was reduced by the pack (10 right, 4 down).
+  - The look is procedural and flat at play zoom, with dim piers and longitudinal lines on the deck; see the report for
+    revision notes.
