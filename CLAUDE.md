@@ -158,6 +158,11 @@ ChatGPT reviews the work straight from GitHub. At every graphical development ch
 - Use lossless PNG, with each image labelled.
 - In comparisons, include the original target (`reviews/references/`) and the previous revision when there is one.
 - Tell the owner the branch, the commit SHA and the review folder.
+- Also give each checkpoint folder a `review-preview/` subfolder of optimized single comparison images, each under 700 KB, for
+  reviewers whose GitHub access cannot fetch large images. Use high-quality JPEG or WebP for opaque screenshots and PNG for
+  transparent assets. Keep the full-resolution originals separately in the folder. Cover at least: previous revision against
+  this one against the target or concept, both orientations, normal and maximum gameplay zoom, material close-ups, units, and
+  seam checks.
 - Keep the approval gates, backups and rollback switches. Never merge, release or deploy without the owner's explicit
   approval.
 

@@ -109,119 +109,195 @@ def mix_col(nt, fac, a, b):
 
 def clamp01(nt, x): return math_node(nt, 'MINIMUM', math_node(nt, 'MAXIMUM', x, 0.0), 1.0)
 
-def concrete_mat(name, axis_u, base, dark, stain=0.55, scale=0.06, joints=0.0, base_grime=0.0, waterline=0.0):
-    """Aged concrete, a warm-neutral grey (Gate 2B): broad irregular blotches (not fine speckle, which vanishes when the
-    sprite is shrunk), vertical water stains, grime in the block joints (joints > 0: blocks every 12 units along the
-    bridge) and along the base of a face (base_grime: the parapets' foot on the deck), dark damp at the water line (piers),
-    and restrained moss in the damp, recessed places."""
+def vor4(nt, vec, w, scale, feature='F1', rand=1.0):
+    n = nt.nodes.new('ShaderNodeTexVoronoi'); n.voronoi_dimensions = '4D'; n.feature = feature
+    n.inputs['Scale'].default_value = scale; n.inputs['Randomness'].default_value = rand
+    nt.links.new(vec, n.inputs['Vector']); nt.links.new(w, n.inputs['W'])
+    return n
+
+def cell_rand(nt, a, b):
+    """A random 0..1 for an integer cell (a, b): per-block tones, patch picks."""
+    wn = nt.nodes.new('ShaderNodeTexWhiteNoise'); wn.noise_dimensions = '2D'
+    cc = nt.nodes.new('ShaderNodeCombineXYZ'); nt.links.new(a, cc.inputs[0])
+    if isinstance(b, (int, float)): cc.inputs[1].default_value = b
+    else: nt.links.new(b, cc.inputs[1])
+    nt.links.new(cc.outputs[0], wn.inputs['Vector'])
+    return wn.outputs['Value']
+
+def smooth(nt, x, lo, hi):   # 0 below lo, 1 above hi, linear between
+    return clamp01(nt, math_node(nt, 'DIVIDE', math_node(nt, 'SUBTRACT', x, lo), hi - lo))
+
+def concrete_mat(name, axis_u, base, dark, stain=0.55, scale=0.06, joints=0.0, base_grime=0.0, waterline=0.0, under_cap=0.0):
+    """Aged concrete, warm-neutral grey (Gate 2C): a cast surface rather than a smooth one. Layers, broad to fine:
+    each block its own tone (joints > 0: blocks every 12 units along the bridge, seeded per block and side); irregular
+    discoloration in two hues (warm dirt, cool damp); vertical water stains, darker and denser under the cap's drip edge
+    (under_cap > 0) and on the piers; localized grime where water and dirt sit (joints, the foot of a face, under the cap,
+    the water line), each broken up by noise rather than an even band; exposed aggregate and small pits (bump and colour);
+    worn, slightly lighter edges where the surface turns (Cycles pointiness on the bevels). Moss only in damp corners."""
     m, nt, b = nodes_mat(name)
     vec, z, u, v = periodic_coords(nt, axis_u)
-    big = noise4(nt, vec, math_node(nt, 'MULTIPLY', z, 0.12), scale, 4, 0.55)
-    mid = noise4(nt, vec, math_node(nt, 'ADD', math_node(nt, 'MULTIPLY', z, 0.3), 3.0), scale * 3, 4, 0.5)
-    c = ramp(nt, big, [(0.28, srgb(*dark)), (0.58, srgb(*base)), (0.8, srgb(base[0] + 10, base[1] + 10, base[2] + 9))])
-    c = mix_col(nt, clamp01(nt, math_node(nt, 'MULTIPLY', math_node(nt, 'SUBTRACT', mid, 0.52), 1.6)), c, srgb(dark[0] - 8, dark[1] - 8, dark[2] - 8))
-    fine = noise4(nt, vec, math_node(nt, 'MULTIPLY', z, 1.1), scale * 10, 5, 0.6)
-    c = mix_col(nt, math_node(nt, 'MULTIPLY', math_node(nt, 'SUBTRACT', fine, 0.5), 0.25), c, srgb(80, 78, 74))
-    # vertical water stains: fast across the face, slow down it; strongest under the top edge, fading downward
-    streak = noise4(nt, vec, math_node(nt, 'ADD', math_node(nt, 'MULTIPLY', z, 0.012), 7.0), scale * 7, 2, 0.3)
-    st = clamp01(nt, math_node(nt, 'MULTIPLY', math_node(nt, 'SUBTRACT', streak, 0.55), 5.0))
-    c = mix_col(nt, math_node(nt, 'MULTIPLY', st, stain), c, srgb(66, 65, 60))
+    zz = lambda k, o=0.0: math_node(nt, 'ADD', math_node(nt, 'MULTIPLY', z, k), o)
+    # block tone: about +-7% per block
+    tone = None
+    if joints:
+        um = math_node(nt, 'MODULO', math_node(nt, 'ADD', u, 960.0), 96.0)
+        bid = math_node(nt, 'FLOOR', math_node(nt, 'DIVIDE', um, 12.0))
+        side = math_node(nt, 'GREATER_THAN', v, 0.0)
+        tone = cell_rand(nt, bid, side)
+    big = noise4(nt, vec, zz(0.1), scale, 3, 0.5)
+    c = ramp(nt, big, [(0.25, srgb(*dark)), (0.55, srgb(*base)), (0.78, srgb(base[0] + 9, base[1] + 9, base[2] + 8))])
+    if tone is not None:
+        # (darker blocks toward one end of the range, a few lighter ones)
+        c = mix_col(nt, math_node(nt, 'MULTIPLY', math_node(nt, 'ABSOLUTE', math_node(nt, 'SUBTRACT', tone, 0.5)), 0.9), c,
+                    srgb(dark[0] - 6, dark[1] - 6, dark[2] - 6))
+        c = mix_col(nt, math_node(nt, 'MULTIPLY', math_node(nt, 'GREATER_THAN', tone, 0.72), 0.35), c, srgb(base[0] + 14, base[1] + 13, base[2] + 11))
+    # discoloration: warm dirt and cool damp, irregular, mid scale
+    d1 = noise4(nt, vec, zz(0.25, 3.0), scale * 3.2, 4, 0.55)
+    d2 = noise4(nt, vec, zz(0.25, 31.0), scale * 2.4, 4, 0.55)
+    c = mix_col(nt, math_node(nt, 'MULTIPLY', smooth(nt, d1, 0.56, 0.72), 0.45), c, srgb(104, 92, 74))
+    c = mix_col(nt, math_node(nt, 'MULTIPLY', smooth(nt, d2, 0.58, 0.74), 0.4), c, srgb(80, 84, 84))
+    # cast surface: exposed aggregate (small lighter and darker stones) and pits
+    ag = vor4(nt, vec, zz(1.0, 41.0), scale * 22)
+    agc = ag.outputs['Color']
+    sep = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(agc, sep.inputs[0])
+    stone = sep.outputs[0]
+    c = mix_col(nt, math_node(nt, 'MULTIPLY', math_node(nt, 'GREATER_THAN', stone, 0.82), 0.22), c, srgb(base[0] + 22, base[1] + 21, base[2] + 18))
+    c = mix_col(nt, math_node(nt, 'MULTIPLY', math_node(nt, 'LESS_THAN', stone, 0.12), 0.2), c, srgb(dark[0] - 14, dark[1] - 14, dark[2] - 14))
+    pit = vor4(nt, vec, zz(1.0, 53.0), scale * 14)
+    pits = math_node(nt, 'MULTIPLY', math_node(nt, 'LESS_THAN', pit.outputs['Distance'], 0.11),
+                     math_node(nt, 'GREATER_THAN', noise4(nt, vec, zz(0.3, 57.0), scale * 5, 2, 0.5), 0.5))
+    c = mix_col(nt, math_node(nt, 'MULTIPLY', pits, 0.6), c, srgb(52, 50, 46))
+    # vertical water stains (fast across the face, slow down it)
+    streak = noise4(nt, vec, zz(0.012, 7.0), scale * 7, 2, 0.3)
+    st = smooth(nt, streak, 0.56, 0.68)
+    if under_cap:   # denser under the cap's drip edge, fading over 2.5 units down the face
+        dz = clamp01(nt, math_node(nt, 'SUBTRACT', 1.0, math_node(nt, 'DIVIDE', math_node(nt, 'SUBTRACT', PAR_H - 0.9, z), 2.5)))
+        st = math_node(nt, 'MAXIMUM', st, math_node(nt, 'MULTIPLY', smooth(nt, streak, 0.42, 0.6), math_node(nt, 'MULTIPLY', dz, under_cap)))
+    c = mix_col(nt, math_node(nt, 'MULTIPLY', st, stain), c, srgb(62, 60, 55))
+    # localized grime, broken up
+    blot = noise4(nt, vec, zz(0.2, 61.0), scale * 6, 3, 0.55)
     recess = None
     if joints:
         mu = math_node(nt, 'MODULO', math_node(nt, 'ADD', u, 1200.0), 12.0)
         jd = math_node(nt, 'MINIMUM', mu, math_node(nt, 'SUBTRACT', 12.0, mu))
-        jg = clamp01(nt, math_node(nt, 'SUBTRACT', 1.0, math_node(nt, 'DIVIDE', jd, 1.1)))
-        c = mix_col(nt, math_node(nt, 'MULTIPLY', jg, joints), c, srgb(48, 47, 43))
+        jg = math_node(nt, 'MULTIPLY', clamp01(nt, math_node(nt, 'SUBTRACT', 1.0, math_node(nt, 'DIVIDE', jd, 1.3))), smooth(nt, blot, 0.3, 0.6))
+        c = mix_col(nt, math_node(nt, 'MULTIPLY', jg, joints), c, srgb(44, 42, 37))
         recess = jg
     if base_grime:
-        bg = clamp01(nt, math_node(nt, 'SUBTRACT', 1.0, math_node(nt, 'DIVIDE', z, 1.4)))
-        c = mix_col(nt, math_node(nt, 'MULTIPLY', bg, base_grime), c, srgb(58, 55, 48))
+        bg = math_node(nt, 'MULTIPLY', clamp01(nt, math_node(nt, 'SUBTRACT', 1.0, math_node(nt, 'DIVIDE', z, 1.6))), smooth(nt, blot, 0.25, 0.55))
+        c = mix_col(nt, math_node(nt, 'MULTIPLY', bg, base_grime), c, srgb(70, 60, 44))
         recess = bg if recess is None else math_node(nt, 'MAXIMUM', recess, bg)
     if waterline:
-        wl = clamp01(nt, math_node(nt, 'SUBTRACT', 1.0, math_node(nt, 'DIVIDE', math_node(nt, 'SUBTRACT', z, WATER), 2.6)))
-        c = mix_col(nt, math_node(nt, 'MULTIPLY', wl, waterline), c, srgb(50, 55, 46))
-        recess = wl if recess is None else math_node(nt, 'MAXIMUM', recess, wl)
-    # grime low on faces under the deck
+        h = math_node(nt, 'SUBTRACT', z, WATER)
+        wet = clamp01(nt, math_node(nt, 'SUBTRACT', 1.0, math_node(nt, 'DIVIDE', h, 3.2)))
+        wet = math_node(nt, 'MULTIPLY', wet, math_node(nt, 'ADD', 0.6, math_node(nt, 'MULTIPLY', blot, 0.5)))
+        c = mix_col(nt, math_node(nt, 'MULTIPLY', clamp01(nt, wet), waterline), c, srgb(46, 50, 42))
+        algae = math_node(nt, 'MULTIPLY', clamp01(nt, math_node(nt, 'SUBTRACT', 1.0, math_node(nt, 'DIVIDE', h, 1.2))), smooth(nt, blot, 0.35, 0.55))
+        c = mix_col(nt, math_node(nt, 'MULTIPLY', algae, 0.6), c, srgb(58, 70, 44))
+        recess = wet if recess is None else math_node(nt, 'MAXIMUM', recess, wet)
     low = clamp01(nt, math_node(nt, 'DIVIDE', math_node(nt, 'SUBTRACT', -0.5, z), 10.0))
-    c = mix_col(nt, math_node(nt, 'MULTIPLY', low, 0.4), c, srgb(62, 64, 58))
-    # moss: only in damp, recessed places (joints, bases, the water line) and sparse there
-    moss = noise4(nt, vec, math_node(nt, 'ADD', math_node(nt, 'MULTIPLY', z, 0.2), 13.0), scale * 4, 3, 0.5)
-    mm = clamp01(nt, math_node(nt, 'MULTIPLY', math_node(nt, 'SUBTRACT', moss, 0.5), 4.0))
-    if recess is not None: mm = math_node(nt, 'MULTIPLY', mm, recess)
-    else: mm = math_node(nt, 'MULTIPLY', mm, 0.25)
-    c = mix_col(nt, math_node(nt, 'MULTIPLY', mm, 0.55), c, srgb(84, 94, 62))
+    c = mix_col(nt, math_node(nt, 'MULTIPLY', math_node(nt, 'MULTIPLY', low, 0.45), smooth(nt, blot, 0.2, 0.6)), c, srgb(60, 62, 56))
+    moss = noise4(nt, vec, zz(0.2, 13.0), scale * 4, 3, 0.5)
+    mm = smooth(nt, moss, 0.55, 0.7)
+    mm = math_node(nt, 'MULTIPLY', mm, recess) if recess is not None else math_node(nt, 'MULTIPLY', mm, 0.15)
+    c = mix_col(nt, math_node(nt, 'MULTIPLY', mm, 0.5), c, srgb(82, 92, 60))
+    # worn edges: where the bevels turn, a little lighter, chipped darker in places
+    geo = nt.nodes.new('ShaderNodeNewGeometry')
+    edge = smooth(nt, geo.outputs['Pointiness'], 0.53, 0.6)
+    c = mix_col(nt, math_node(nt, 'MULTIPLY', edge, 0.3), c, srgb(base[0] + 26, base[1] + 25, base[2] + 22))
+    c = mix_col(nt, math_node(nt, 'MULTIPLY', math_node(nt, 'MULTIPLY', edge, smooth(nt, d2, 0.62, 0.7)), 0.5), c, srgb(70, 67, 61))
     nt.links.new(c, b.inputs['Base Color'])
-    b.inputs['Roughness'].default_value = 0.9
-    bump = nt.nodes.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.3
-    nt.links.new(math_node(nt, 'ADD', math_node(nt, 'MULTIPLY', mid, 0.6), math_node(nt, 'MULTIPLY', fine, 0.4)), bump.inputs['Height'])
-    nt.links.new(bump.outputs[0], b.inputs['Normal'])
+    b.inputs['Roughness'].default_value = 0.92
+    bump = nt.nodes.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.45; bump.inputs['Distance'].default_value = 0.15
+    h = math_node(nt, 'ADD', math_node(nt, 'MULTIPLY', ag.outputs['Distance'], 0.6), math_node(nt, 'MULTIPLY', pits, -0.8))
+    nt.links.new(h, bump.inputs['Height']); nt.links.new(bump.outputs[0], b.inputs['Normal'])
     return m
 
 def asphalt_mat(axis_u):
-    """Weathered dark asphalt (Gate 2B): broad tonal variation, worn lighter wheel paths broken up by wear, rectangular
-    repaired patches, irregular cracks, dirt along the parapet bases; the faded broken centre line (12 on, 12 off).
-    Broad, readable detail first: it is seen shrunk to a quarter at gameplay zoom."""
+    """Weathered asphalt (Gate 2C): an aggregate surface instead of cloudy shading. Layers: binder with stones of several
+    sizes (Voronoi cells, each its own tone); restrained mid-scale variation (ravelled lighter areas, darker oil and tar
+    along the wheel paths); thin, warped, broken cracks with fine side branches; repaired areas with ragged, warped
+    outlines and their own finer, darker mix; ochre road dust near the entrances and along the parapet bases; the faded
+    broken centre line. Detail is weighted toward what survives a shrink to gameplay zoom: tonal areas and dark lines."""
     m, nt, b = nodes_mat('asphalt_' + axis_u)
     vec, z, u, v = periodic_coords(nt, axis_u)
     w0 = math_node(nt, 'MULTIPLY', z, 0.0)
-    broad = noise4(nt, vec, w0, 0.07, 3, 0.5)
-    c = ramp(nt, broad, [(0.3, srgb(38, 39, 40)), (0.5, srgb(54, 55, 56)), (0.72, srgb(74, 74, 73))])
-    grain = noise4(nt, vec, math_node(nt, 'ADD', w0, 2.0), 1.2, 4, 0.6)
-    c = mix_col(nt, math_node(nt, 'MULTIPLY', math_node(nt, 'SUBTRACT', grain, 0.5), 0.35), c, srgb(30, 31, 32))
     av = math_node(nt, 'ABSOLUTE', v)
+    W = lambda k: math_node(nt, 'ADD', w0, k)
+    # binder and aggregate: stones about 0.35 and 0.9 units across
+    a1 = vor4(nt, vec, W(1.0), 2.6); a2 = vor4(nt, vec, W(2.0), 1.1)
+    s1 = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(a1.outputs['Color'], s1.inputs[0])
+    s2 = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(a2.outputs['Color'], s2.inputs[0])
+    st = math_node(nt, 'ADD', math_node(nt, 'MULTIPLY', s1.outputs[0], 0.6), math_node(nt, 'MULTIPLY', s2.outputs[0], 0.4))
+    c = ramp(nt, st, [(0.15, srgb(40, 41, 42)), (0.55, srgb(55, 56, 57)), (0.9, srgb(74, 74, 72))])
+    binder = math_node(nt, 'LESS_THAN', a1.outputs['Distance'], 0.12)
+    c = mix_col(nt, math_node(nt, 'MULTIPLY', binder, 0.5), c, srgb(30, 31, 32))
+    # mid-scale variation, restrained: ravelled (lighter, greyer) areas and darker oil and tar
+    mv = noise4(nt, vec, W(5.0), 0.16, 3, 0.5)
+    c = mix_col(nt, math_node(nt, 'MULTIPLY', smooth(nt, mv, 0.55, 0.75), 0.35), c, srgb(88, 87, 84))
+    c = mix_col(nt, math_node(nt, 'MULTIPLY', smooth(nt, mv, 0.42, 0.25), 0.3), c, srgb(34, 34, 35))
     def band(c0, wdt):
         d = math_node(nt, 'ABSOLUTE', math_node(nt, 'SUBTRACT', av, c0))
         return clamp01(nt, math_node(nt, 'SUBTRACT', 1.0, math_node(nt, 'DIVIDE', d, wdt)))
-    wear = noise4(nt, vec, math_node(nt, 'ADD', w0, 17.0), 0.25, 3, 0.5)
-    wheel = math_node(nt, 'MULTIPLY', math_node(nt, 'ADD', band(9.5, 4.5), band(27, 4.5)), clamp01(nt, math_node(nt, 'MULTIPLY', math_node(nt, 'SUBTRACT', wear, 0.3), 1.6)))
-    c = mix_col(nt, math_node(nt, 'MULTIPLY', clamp01(nt, wheel), 0.42), c, srgb(108, 106, 100))
-    # repaired patches: rectangles on a 16 x 12 grid, about 1 cell in 9, inset by a random amount, a little darker and smoother
-    # with a sealed dark rim
+    wear = noise4(nt, vec, W(17.0), 0.3, 3, 0.5)
+    wheel = math_node(nt, 'MULTIPLY', math_node(nt, 'ADD', band(9.5, 4.5), band(27, 4.5)), smooth(nt, wear, 0.3, 0.7))
+    c = mix_col(nt, math_node(nt, 'MULTIPLY', clamp01(nt, wheel), 0.32), c, srgb(98, 96, 90))
+    oil = math_node(nt, 'MULTIPLY', math_node(nt, 'ADD', band(18.5, 3.0), band(0.0, 0.1)), smooth(nt, noise4(nt, vec, W(19.0), 0.35, 3, 0.5), 0.55, 0.7))
+    c = mix_col(nt, math_node(nt, 'MULTIPLY', clamp01(nt, oil), 0.45), c, srgb(28, 28, 30))
+    # repaired areas: on a 16 x 12 grid, about 1 cell in 9, outlines warped and ragged, finer darker mix inside
     um = math_node(nt, 'MODULO', math_node(nt, 'ADD', u, 960.0), 96.0)
-    cu = math_node(nt, 'FLOOR', math_node(nt, 'DIVIDE', um, 16.0)); cv = math_node(nt, 'FLOOR', math_node(nt, 'DIVIDE', math_node(nt, 'ADD', v, 60.0), 12.0))
-    wn = nt.nodes.new('ShaderNodeTexWhiteNoise'); wn.noise_dimensions = '2D'
-    cc = nt.nodes.new('ShaderNodeCombineXYZ'); nt.links.new(cu, cc.inputs[0]); nt.links.new(cv, cc.inputs[1]); nt.links.new(cc.outputs[0], wn.inputs['Vector'])
-    pick = math_node(nt, 'GREATER_THAN', wn.outputs['Value'], 0.89)
-    fu = math_node(nt, 'DIVIDE', math_node(nt, 'MODULO', um, 16.0), 16.0); fv = math_node(nt, 'DIVIDE', math_node(nt, 'MODULO', math_node(nt, 'ADD', v, 60.0), 12.0), 12.0)
-    inr = math_node(nt, 'MULTIPLY', math_node(nt, 'MULTIPLY', math_node(nt, 'GREATER_THAN', fu, 0.12), math_node(nt, 'LESS_THAN', fu, 0.9)),
-                    math_node(nt, 'MULTIPLY', math_node(nt, 'GREATER_THAN', fv, 0.15), math_node(nt, 'LESS_THAN', fv, 0.85)))
-    rim = math_node(nt, 'MULTIPLY', math_node(nt, 'MULTIPLY', math_node(nt, 'GREATER_THAN', fu, 0.08), math_node(nt, 'LESS_THAN', fu, 0.94)),
-                    math_node(nt, 'MULTIPLY', math_node(nt, 'GREATER_THAN', fv, 0.1), math_node(nt, 'LESS_THAN', fv, 0.9)))
+    pw = noise4(nt, vec, W(27.0), 0.5, 3, 0.6)
+    pw2 = noise4(nt, vec, W(29.0), 0.5, 3, 0.6)
+    uu = math_node(nt, 'ADD', um, math_node(nt, 'MULTIPLY', math_node(nt, 'SUBTRACT', pw, 0.5), 5.0))
+    vv = math_node(nt, 'ADD', math_node(nt, 'ADD', v, 60.0), math_node(nt, 'MULTIPLY', math_node(nt, 'SUBTRACT', pw2, 0.5), 4.0))
+    cu = math_node(nt, 'FLOOR', math_node(nt, 'DIVIDE', uu, 16.0)); cv = math_node(nt, 'FLOOR', math_node(nt, 'DIVIDE', vv, 12.0))
+    r = cell_rand(nt, cu, cv); r2 = cell_rand(nt, math_node(nt, 'ADD', cu, 37.0), cv)
+    pick = math_node(nt, 'GREATER_THAN', r, 0.89)
+    fu = math_node(nt, 'DIVIDE', math_node(nt, 'MODULO', uu, 16.0), 16.0); fv = math_node(nt, 'DIVIDE', math_node(nt, 'MODULO', vv, 12.0), 12.0)
+    insu = math_node(nt, 'ADD', 0.08, math_node(nt, 'MULTIPLY', r2, 0.2))   # (random inset: patches of different sizes)
+    inr = math_node(nt, 'MULTIPLY', math_node(nt, 'MULTIPLY', math_node(nt, 'GREATER_THAN', fu, insu), math_node(nt, 'LESS_THAN', fu, math_node(nt, 'SUBTRACT', 1.0, insu))),
+                    math_node(nt, 'MULTIPLY', math_node(nt, 'GREATER_THAN', fv, 0.14), math_node(nt, 'LESS_THAN', fv, 0.86)))
     road = math_node(nt, 'LESS_THAN', av, HW - PAR_T - 2.0)
     patch = math_node(nt, 'MULTIPLY', math_node(nt, 'MULTIPLY', pick, inr), road)
-    prim = math_node(nt, 'MULTIPLY', math_node(nt, 'MULTIPLY', pick, math_node(nt, 'SUBTRACT', rim, inr)), road)
-    c = mix_col(nt, math_node(nt, 'MULTIPLY', prim, 0.6), c, srgb(30, 30, 30))
-    c = mix_col(nt, math_node(nt, 'MULTIPLY', patch, 0.6), c, srgb(42, 43, 45))
-    # cracks: warped Voronoi edges, irregular, in about half the deck
-    vor = nt.nodes.new('ShaderNodeTexVoronoi'); vor.voronoi_dimensions = '4D'; vor.feature = 'DISTANCE_TO_EDGE'
-    vor.inputs['Scale'].default_value = 0.14
-    warp = nt.nodes.new('ShaderNodeVectorMath'); warp.operation = 'ADD'
-    wn2 = nt.nodes.new('ShaderNodeTexNoise'); wn2.noise_dimensions = '4D'; wn2.inputs['Scale'].default_value = 0.45
-    nt.links.new(vec, wn2.inputs['Vector']); nt.links.new(math_node(nt, 'ADD', w0, 9.0), wn2.inputs['W'])
-    sw = nt.nodes.new('ShaderNodeVectorMath'); sw.operation = 'SCALE'; sw.inputs['Scale'].default_value = 3.5
-    nt.links.new(wn2.outputs['Color'], sw.inputs[0])
-    nt.links.new(vec, warp.inputs[0]); nt.links.new(sw.outputs[0], warp.inputs[1])
-    nt.links.new(warp.outputs[0], vor.inputs['Vector']); nt.links.new(math_node(nt, 'ADD', w0, 3.0), vor.inputs['W'])
-    crack = math_node(nt, 'LESS_THAN', vor.outputs['Distance'], 0.02)
-    cmask = math_node(nt, 'GREATER_THAN', noise4(nt, vec, math_node(nt, 'ADD', w0, 11.0), 0.08, 2, 0.5), 0.56)
-    crack = math_node(nt, 'MULTIPLY', math_node(nt, 'MULTIPLY', crack, cmask), math_node(nt, 'SUBTRACT', 1.0, patch))
-    c = mix_col(nt, math_node(nt, 'MULTIPLY', crack, 0.72), c, srgb(24, 24, 24))
-    # dirt and grime along the parapet bases (the outer 4 units of the roadway)
-    curb = clamp01(nt, math_node(nt, 'DIVIDE', math_node(nt, 'SUBTRACT', av, HW - PAR_T - 4.0), 4.0))
-    dn = noise4(nt, vec, math_node(nt, 'ADD', w0, 23.0), 0.4, 3, 0.5)
-    c = mix_col(nt, math_node(nt, 'MULTIPLY', curb, math_node(nt, 'ADD', 0.35, math_node(nt, 'MULTIPLY', dn, 0.4))), c, srgb(74, 66, 52))
-    # centre line: faded broken dashes
+    pm = ramp(nt, s1.outputs[0], [(0.2, srgb(30, 31, 32)), (0.8, srgb(44, 45, 46))])
+    c = mix_col(nt, math_node(nt, 'MULTIPLY', patch, 0.9), c, pm)
+    # cracks: thin, warped, broken into lengths, with fainter side branches
+    def cracks(scale, wk, thick, keep, warpk):
+        vo = nt.nodes.new('ShaderNodeTexVoronoi'); vo.voronoi_dimensions = '4D'; vo.feature = 'DISTANCE_TO_EDGE'
+        vo.inputs['Scale'].default_value = scale
+        wn2 = nt.nodes.new('ShaderNodeTexNoise'); wn2.noise_dimensions = '4D'; wn2.inputs['Scale'].default_value = 0.6
+        wn2.inputs['Detail'].default_value = 6.0
+        nt.links.new(vec, wn2.inputs['Vector']); nt.links.new(W(wk + 1.0), wn2.inputs['W'])
+        sw = nt.nodes.new('ShaderNodeVectorMath'); sw.operation = 'SCALE'; sw.inputs['Scale'].default_value = warpk
+        nt.links.new(wn2.outputs['Color'], sw.inputs[0])
+        wp = nt.nodes.new('ShaderNodeVectorMath'); wp.operation = 'ADD'
+        nt.links.new(vec, wp.inputs[0]); nt.links.new(sw.outputs[0], wp.inputs[1])
+        nt.links.new(wp.outputs[0], vo.inputs['Vector']); nt.links.new(W(wk), vo.inputs['W'])
+        line = smooth(nt, vo.outputs['Distance'], thick, thick * 0.35)   # (1 in the crack's core, soft edge)
+        brk = smooth(nt, noise4(nt, vec, W(wk + 2.0), 0.9, 2, 0.5), 0.34, 0.46)   # (broken into lengths)
+        area = math_node(nt, 'GREATER_THAN', noise4(nt, vec, W(wk + 3.0), 0.08, 2, 0.5), keep)
+        return math_node(nt, 'MULTIPLY', math_node(nt, 'MULTIPLY', line, brk), area)
+    ck = math_node(nt, 'MAXIMUM', cracks(0.14, 3.0, 0.022, 0.46, 4.0), math_node(nt, 'MULTIPLY', cracks(0.42, 43.0, 0.016, 0.5, 2.0), 0.7))
+    ck = math_node(nt, 'MULTIPLY', ck, math_node(nt, 'SUBTRACT', 1.0, patch))
+    c = mix_col(nt, math_node(nt, 'MULTIPLY', ck, 0.85), c, srgb(20, 20, 20))
+    # ochre road dust: near the entrances and along the parapet bases, patchy
+    dust = noise4(nt, vec, W(23.0), 0.35, 4, 0.55)
+    curb = clamp01(nt, math_node(nt, 'DIVIDE', math_node(nt, 'SUBTRACT', av, HW - PAR_T - 5.0), 5.0))
+    ends = math_node(nt, 'MAXIMUM', smooth(nt, u, 40.0, 12.0), smooth(nt, u, TOTAL - 40.0, TOTAL - 12.0))
+    dm = math_node(nt, 'MULTIPLY', math_node(nt, 'MAXIMUM', math_node(nt, 'MULTIPLY', curb, 0.75), math_node(nt, 'MULTIPLY', ends, 0.6)), smooth(nt, dust, 0.35, 0.65))
+    c = mix_col(nt, math_node(nt, 'MULTIPLY', dm, 0.55), c, srgb(138, 116, 80))
+    # centre line: faded broken dashes (unchanged)
     on = math_node(nt, 'LESS_THAN', math_node(nt, 'MODULO', math_node(nt, 'ADD', u, 1000.0), 24.0), 12.0)
     line = math_node(nt, 'MULTIPLY', on, math_node(nt, 'LESS_THAN', av, 0.65))
     inside = math_node(nt, 'MULTIPLY', math_node(nt, 'GREATER_THAN', u, 14.0), math_node(nt, 'LESS_THAN', u, TOTAL - 14.0))
-    lw = math_node(nt, 'GREATER_THAN', noise4(nt, vec, math_node(nt, 'ADD', w0, 5.0), 0.9, 4, 0.6), 0.38)
+    lw = math_node(nt, 'GREATER_THAN', noise4(nt, vec, W(5.5), 0.9, 4, 0.6), 0.38)
     line = math_node(nt, 'MULTIPLY', math_node(nt, 'MULTIPLY', line, inside), math_node(nt, 'MULTIPLY', lw, 0.7))
     c = mix_col(nt, line, c, srgb(170, 144, 66))
     nt.links.new(c, b.inputs['Base Color'])
-    b.inputs['Roughness'].default_value = 0.93
-    bump = nt.nodes.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.4
-    nt.links.new(math_node(nt, 'SUBTRACT', math_node(nt, 'MULTIPLY', grain, 0.5), math_node(nt, 'ADD', crack, math_node(nt, 'MULTIPLY', patch, -0.2))), bump.inputs['Height'])
-    nt.links.new(bump.outputs[0], b.inputs['Normal'])
+    b.inputs['Roughness'].default_value = 0.94
+    bump = nt.nodes.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.5; bump.inputs['Distance'].default_value = 0.12
+    hgt = math_node(nt, 'SUBTRACT', math_node(nt, 'MULTIPLY', math_node(nt, 'SUBTRACT', 1.0, binder), 0.6), ck)
+    nt.links.new(hgt, bump.inputs['Height']); nt.links.new(bump.outputs[0], b.inputs['Normal'])
     return m
 
 def slab_mat(axis_u, outer_lo, outer_hi):
@@ -282,11 +358,11 @@ def build(run, overlap=True):
     root = bpy.data.collections.new('bridge_' + run); sc.collection.children.link(root)
     M = {k: concrete_mat('conc_%s_%s' % (run, k), run, **kw) for k, kw in {
         # (Gate 2B: darker, aged warm-neutral greys; the caps clearly lighter than the faces; the ledge darker than the fascia)
-        'par': dict(base=(118, 115, 108), dark=(80, 78, 72), stain=0.6, joints=0.85, base_grime=0.75),
+        'par': dict(base=(118, 115, 108), dark=(80, 78, 72), stain=0.6, joints=0.85, base_grime=0.75, under_cap=0.8),
         'cap': dict(base=(150, 146, 137), dark=(108, 105, 98), stain=0.25, joints=0.6),
         'beam': dict(base=(112, 109, 102), dark=(76, 74, 69), stain=0.7),
         'ledge': dict(base=(84, 82, 77), dark=(56, 55, 51), stain=0.5),
-        'pier': dict(base=(116, 113, 106), dark=(78, 76, 70), stain=0.75, waterline=0.8),
+        'pier': dict(base=(120, 117, 110), dark=(74, 72, 66), stain=0.8, waterline=0.9),
         'abut': dict(base=(118, 114, 106), dark=(82, 79, 73), stain=0.6, waterline=0.6),
         'joint': dict(base=(44, 43, 40), dark=(32, 31, 29), stain=0.0)}.items()}
     asp = asphalt_mat(run)

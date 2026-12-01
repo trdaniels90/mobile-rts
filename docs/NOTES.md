@@ -5108,3 +5108,12 @@ Review: `docs/v11-bridge-r4-gate2b-review.md`; images in `reviews/v11/bridge-rev
   - A darker, deeper-set ledge, and a lower fill light.
 - **Outputs:** the PNGs are in `maps/designs/sheets/bridge-v11-rev4b-blender/`.
 - **Preview:** engine previews come from a scratch copy that reads `?v11bridgeart=<name>` (not in the repository).
+
+## V11 bridge revision 4, Gate 2C: final material refinement (2026-12-01; review only, not integrated)
+
+Review: `docs/v11-bridge-r4-gate2c-review.md`. Texture specification: `docs/v11-bridge-material-texture-spec.md`.
+- **Script:** `tools/blender/bridge-v11r4.py` is now Gate 2C (materials only; Gate 2B kept as `bridge-v11r4-gate2b.py`).
+- **Asphalt:** Voronoi aggregate, warped and broken thin cracks, warped irregular patches, ochre dust.
+- **Concrete:** per-block tones (`cell_rand`), aggregate and pits, localized grime, under-cap drips, pointiness edge wear.
+- **Output:** the renders are in `maps/designs/sheets/bridge-v11-rev4c-blender/`.
+- **Render time:** a full render with review images now takes about 73 minutes at 128 samples.
