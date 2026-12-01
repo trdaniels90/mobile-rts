@@ -4860,3 +4860,37 @@ outside the ground key). Pieces numbered 1000 + their place in that strip.
   their pair of rocky cells.
 - **Counts:** upright rocks 493, on open cells 81 (both unchanged); distinct rock sprites 70 -> 73. Cliffs S (135, 125, 48),
   pad (100, 102, 69), water (53, 67, 97); map-check OK.
+
+## V10 Phase 1: gold ore and gems, findings (Copper Bluffs; branch claude/ra2-models, 2026-12-01; report only)
+
+V9 Phase 4 is the locked rock baseline. No resource code or art changed; the artwork spec is `docs/v10-resource-asset-spec.md`.
+
+- **Sources:** Copper Bluffs uses MAPS `fields: { ore: 'ore-bluffs', gems: 'gems-pack2', N: 8, NG: 8 }`. `pics/ore-bluffs.webp`
+  is cut from the owner's map picture (`tools/pics/map-fields.py`, picked out by colour at about 30 picture px a cell), and
+  `pics/gems-pack2.webp` comes from terrain pack V2 (`tools/tpack/fields.py`). Both strips are 8064 × 528 RGBA: 8 × 8 = 64 cell
+  tiles × 4 stages, each tile 126 × 132 at K = 3 (42 × 44 view px: the cell's diamond plus 16 px of headroom). Other maps
+  use `pics/ore.webp` and `pics/gems.webp` (6 × 6 tiles, models.js `FIELD_PICS`).
+- **Display:** one tile per ore cell, upright, sorted by depth with the scenery (ui.js `drawOre`, art.js `mapFieldSprite`),
+  drawn every frame. 42 × 44 view px is 84 × 88 screen px at HD zoom 1 and about 294 × 308 at the maximum zoom (3.5, HD).
+  The tune (`TERRAIN_TUNE` oreScale 1.2, oreDouble) draws the gold 1.2× larger, plus a second shifted set over it.
+- **Why the gold reads as particles:** the source holds about 30 px per cell, against 68 screen px per cell across at HD
+  zoom 1. So the nuggets are upscaled about 2.3× (the tune adds 1.2×), then drawn from 3× canvases that the GPU shrinks from
+  atlas pages without mipmaps (the same speckle the rocks had before V9). The double set doubles the count. Measured on screen:
+  ours and the target both read as about 3 × 3 px gold blobs; the target's are cleaner and higher-contrast. Our gems are
+  flat 3 × 3 px coloured dots plus white specks.
+- **Repetition:** a cell shows the tile of its place in an N × N block (cx % 8, cy % 8), so every field shares one 8 × 8
+  pattern, aligned to the map grid.
+- **Depletion:** stage by amount (drawOre): 3 at 190 or more, 2 at 120, 1 at 60, 0 below. A field starts at 375 a cell
+  (ORE_START 1.5 × ORE_MAX 250), so every cell starts at stage 3. The four stages are made offline by
+  `tools/pics/cut-field.py`: crystals removed from the same picture (CLEAR=1: they just go), so their positions are kept.
+  Copper Bluffs: 181 ore cells and 154 gem cells in 7 fields.
+- **What the renderer can do (looks only; harvesting, regrowth, thresholds and trucks untouched):** compose individual
+  pieces into per-cell tiles at load. Each cell gets a deterministic arrangement from a hash of (cx, cy) plus the field, so
+  there is no shared grid pattern, and each piece gets a fixed rank: stage k keeps the pieces ranked under 30%, 55%, 80% or
+  100%. Pieces keep their places while mined and come back in order as ore regrows. Tiles are made at display size (HD.K px a
+  view px, as V9's rocks), only for the stage each cell is at, in an LRU cache. Memory at HD is about 30 KB a tile: 335 cells
+  at once is about 10 MB worst case, capped by the LRU to about 4–6 MB on phones (a quarter at 1×). The download is a single
+  small strip (about 100–200 KB). No texture slot, fetched only for this map, with a rollback switch.
+- **Recommendation:** individual mineral sprites, not complete field atlases. Field pictures repeat, cannot keep crystal
+  positions across four separately painted stages, and do not fit the cell diamonds exactly (today's had to be cut and
+  warped).
