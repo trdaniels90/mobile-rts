@@ -16,6 +16,7 @@ named for what it shows. Reports are in `docs/`. Nothing here is loaded by the g
 | V11 Phase 4B: bridge revision 2 | `v11/phase4b-bridge-rev2/` | f1e31dd | `docs/v11-phase4b-report.md` |
 | V11 Phase 4C: bridge revision 3 | `v11/phase4c-bridge-rev3/` | 41959a5 | `docs/v11-phase4c-report.md` |
 | Bridge revision 4, Gate 2: Blender model (not integrated) | `v11/bridge-rev4-gate2-blender/` | bc1a893 (images added in the commit after it) | `docs/v11-bridge-r4-blender-review.md` |
+| Bridge revision 4, Gate 2B: material and geometry polish (not integrated) | `v11/bridge-rev4-gate2b-polish/` | see the folder's README and the commit that adds it | `docs/v11-bridge-r4-gate2b-review.md` |
 
 How the images were made:
 - Headless Chromium with software WebGL, desktop 1536 × 1024 at DPR 1 unless the image says otherwise, HD on.

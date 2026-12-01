@@ -5095,3 +5095,16 @@ Review: `docs/v11-bridge-r4-blender-review.md`.
   (coplanar overlaps darkened the joins). The shadow is a per-module shadow catcher at the water line (z −8), with alpha × 0.58.
 - **Status:** the game still uses revision 3. Integrating would mean `pack-bridge-v11.py <out> <repo> bridge-v11r4`, plus
   tpack.js `V11B_NAME` and the shadow-first order for r4.
+
+## V11 bridge revision 4, Gate 2B: material and geometry polish (2026-12-01; review only, not integrated)
+
+Review: `docs/v11-bridge-r4-gate2b-review.md`; images in `reviews/v11/bridge-rev4-gate2b-polish/`.
+- `tools/blender/bridge-v11r4.py` is now Gate 2B; Gate 2's script is kept as `tools/blender/bridge-v11r4-gate2.py`.
+- **Changes:**
+  - Warm-neutral concrete with stains, joint grime, moss and water-line damp (`concrete_mat` options: joints, base_grime,
+    waterline).
+  - Parapet blocks over a dark backing, with plinth, caps and Boolean chips placed by `rnd()`, periodic every 96.
+  - Asphalt with patches on a 16 × 12 grid and stronger cracks.
+  - A darker, deeper-set ledge, and a lower fill light.
+- **Outputs:** the PNGs are in `maps/designs/sheets/bridge-v11-rev4b-blender/`.
+- **Preview:** engine previews come from a scratch copy that reads `?v11bridgeart=<name>` (not in the repository).
