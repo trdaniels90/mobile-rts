@@ -4,6 +4,14 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.01.3', date: '1 December 2026', title: 'Watch battles already under way', groups: [
+    ['New', [
+      'Spectators can join an online battle that has already started. Battles under way show in Open games as "in battle" with a Watch button: tap it to watch live from that moment, with the whole map and the observer panel. The players are never paused.',
+    ]],
+    ['Changed', [
+      'The Red Alert 2 colours are now on by default. If you had picked Tiberian Sun in Options, you keep it; you can switch any time in Options.',
+    ]],
+  ] },
   { v: '2026.12.01.2', date: '1 December 2026', title: 'New look for Online and Replays', groups: [
     ['Changed', [
       'Play online and Replays have the same red-and-black look as the Skirmish screen, in place of the old paper page.',
