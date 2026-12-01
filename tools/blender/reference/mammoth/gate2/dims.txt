@@ -1,0 +1,7 @@
+Whole vehicle (guns forward): 37.8 long (x -15.75 .. +22.09) x 22.5 wide x 13.5 high (antenna tip; pod tops 12.65, turret roof 11.0).
+Hull: 31.6 x 22.5 (approved 31 x 22; the main armour is 125 x 88 design units = 31.2 x 22, the raised plates on the sponsons' faces add ~0.25 a side).
+Sponsons: 26 design units wide (6.5), deck 30 (7.5). Channels: 5 wide (1.25; approved ~1: widened for the top view), floor 6.5 high. Central hull: 26 wide (6.5), deck 25 (6.25).
+Turret: 56 wide at its foot, 46 at the roof (14 / 11.5); roof 44 above the ground (11.0); pivot 2 design units behind the hull's middle (turret offset -0.5), its foot at 30.8.
+Pods: 28 x 20 x 15.2 design units (7 x 5 x 3.8), tops 49.8 (12.45; 50.6 with the hatch plate); fronts at x +10 on the turret, the mantlets' faces at +33 (23 behind).
+Cannons: y +-10 (+-2.5), radius 4.0 tube / 4.5 root / 4.6 evacuator and brake; 54 long; axis 37.8 above the ground (9.45); tips 22.1 ahead of the unit's centre.
+Canvas: 64 game px (smallest free margin 9.8 game px at the four approval views, no clipping). Collision r 12 and every data.js value unchanged.

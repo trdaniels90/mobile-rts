@@ -2,7 +2,11 @@
 // own terrain, PC and iPhone. The Medium Tanks are drawn by the game (their packed sheets, rhveh.js); the new vehicle's whole
 // pictures (R 4, with their shadow layers) stand in for the unit `--as` (test harness only: hullSprite wrapped in the page).
 //   node tools/blender/preview/scene_pair.js <http base of the repo> <render dir[,dir...]> <out prefix> [--as htank] [--dirs 0,1,3]
-//        [--map lakes] [--clock 0.74] [--zoom-pc z] [--zoom-iphone z]
+//        [--map lakes] [--clock 0.74] [--zoom-pc z] [--zoom-iphone z] [--refs mtank] [--spacing 26] [--pc pc2|pc1]
+// --refs: the game-drawn vehicles first in each row (their packed sheets; Soviet types on the Soviet side, in its own red);
+// --spacing: game px between them along the row; --y0: the rows' distance below the base (default 100); --pc pc1: a 1440 x 900 screen at 1x (default pc2: 1280 x 720 at 2x).
+// --steady: steady 60 fps frame times (the canvas at the device's normal resolution, not lowered by autoRes).
+// Prints each device's measured scale: CSS px a game px (the camera's zoom), the canvas's px a CSS px and the device's.
 // <render dir>: dir<i>_<name>.png and _shadow.png for the listed directions (the vehicle script's concept or preview mode);
 // several (e.g. two revisions) stand in a row after the Medium Tank. --clock: a time of day (0.5 noon, 0.74 dusk; the map's
 // day and night turned on); without it, no day and night. Writes <out>-pc.png and <out>-iphone.png, cropped to the tanks.
@@ -12,11 +16,15 @@ const zoomFor = (n) => opt('--zoom-' + n, null);
 const as = opt('--as', 'htank'), dirs = opt('--dirs', '0,1,3').split(',').map(Number), map = opt('--map', 'lakes');
 const names = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'];
 const clock = opt('--clock', null);
+const refs = opt('--refs', 'mtank').split(','), spacing = +opt('--spacing', 26), pcDev = opt('--pc', 'pc2');
 const pics = dir.split(',').map((d) => dirs.map((i) => [i, ...['', '_shadow'].map((s) => 'data:image/png;base64,' + fs.readFileSync(path.join(d, `dir${i}_${names[i]}${s}.png`)).toString('base64'))]));
 (async () => {
   const b = await chromium.launch();
-  for (const [name, ctxOpts] of [['pc', { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 }], ['iphone', { ...devices['iPhone 13 landscape'] }]]) {
+  for (const [name, ctxOpts] of [['pc', pcDev === 'pc1' ? { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 } : { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 }], ['iphone', { ...devices['iPhone 13 landscape'] }]]) {
     const ctx = await b.newContext(ctxOpts), p = await ctx.newPage(), errs = [];
+    // --steady: frame times as a steady 60 fps (the emulator's slow software frames would make ui.js autoRes lower the
+    // canvas to 1.5 px a CSS px, which a real iPhone 13 does not do at the start of a battle). Drawing only.
+    if (args.includes('--steady')) await p.addInitScript(() => { const raf = window.requestAnimationFrame.bind(window); let t = performance.now(); window.requestAnimationFrame = (cb) => raf(() => { t += 16.7; cb(t); }); });
     p.on('pageerror', (e) => errs.push(String(e)));
     await p.goto(base + '/index.html');
     await p.waitForFunction(() => typeof RHVeh !== 'undefined' && RHVeh.ready('mtank'), null, { timeout: 30000 });
@@ -40,18 +48,21 @@ const pics = dir.split(',').map((d) => dirs.map((i) => [i, ...['', '_shadow'].ma
     await p.evaluate(() => document.getElementById('startBtn').click()); await p.waitForTimeout(300);
     await p.evaluate((map) => { const m = document.querySelector(`#maps [data-map="${map}"]`); if (m) m.click(); document.querySelector('#maps [data-map-go]').click(); }, map);
     await p.waitForFunction(() => typeof G !== 'undefined' && G && G.t > 1, null, { timeout: 120000 });
-    const clip = await p.evaluate(([as, dirs, map, zoom, clock, nsets]) => {
+    const clip = await p.evaluate(([as, dirs, map, zoom, clock, nsets, refs, spacing, y0off]) => {
       const sp = document.getElementById('splash'); if (sp) sp.remove();
+      const dp = document.getElementById('deploying'); if (dp) dp.style.display = 'none';   // (as fidelity.js: a paused battle never takes its Loading card down)
       const native = Math.random; let s = 4242; Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
       if (clock !== null) { MAPS[map].daynight = true; MAPS[map].clock = +clock; } else MAPS[map].daynight = false;
       newWorld('allies', 'normal', 4242, 0, false, map);
       Math.random = native;
       const me = G.teams[G.me], base = G.entities.find((e) => e.alive && e.team === G.me && e.kind === 'bld');
-      const x0 = base.x - 40, y0 = base.y + 100;
+      const x0 = base.x - 40, y0 = base.y + y0off;
       const us = [];
-      dirs.forEach((f, k) => {   // each direction: the Medium Tank, then each set of renders beside it (one row each)
-        for (let j = -1; j < nsets; j++) {
-          const u = addUnit(j < 0 ? 'mtank' : as, me, x0 + (j + 1) * 26 + k * 31, y0 + k * 31 - (j + 1) * 26); u.face = u.tface = f * Math.PI / 4; setGuard(u, u.x, u.y);
+      const foe = G.teams.find((t) => t.id !== G.me && t.faction === 'soviets'), sovT = (t) => UNIT_DEFS[t] && UNIT_DEFS[t].factions && UNIT_DEFS[t].factions[0] === 'soviets';
+      dirs.forEach((f, k) => {   // each direction: the reference vehicles (default the Medium Tank), then each set of renders beside it (one row each)
+        for (let j = -refs.length; j < nsets; j++) {
+          const t = j < 0 ? refs[j + refs.length] : as, i = j + refs.length, d = spacing / 26 * 31;
+          const u = addUnit(t, sovT(t) && foe ? foe : me, x0 + i * spacing + k * d, y0 + k * d - i * spacing); u.face = u.tface = f * Math.PI / 4; setGuard(u, u.x, u.y);
           if (j >= 0) u._set = j;
           us.push(u);
         }
@@ -65,11 +76,12 @@ const pics = dir.split(',').map((d) => dirs.map((i) => [i, ...['', '_shadow'].ma
       const sc = us.map((u) => { const [x, y] = toView(u.x, u.y); return [(x - c.x) * z, (y - c.y) * z]; });
       const X0 = Math.min(...sc.map((q) => q[0])) - 18 * z, X1 = Math.max(...sc.map((q) => q[0])) + 18 * z;
       const Y0 = Math.min(...sc.map((q) => q[1])) - 16 * z, Y1 = Math.max(...sc.map((q) => q[1])) + 24 * z;
+      const cv = document.querySelector('canvas'); window.__scale = { cssPerGamePx: z, canvasPerCss: cv ? cv.width / cv.clientWidth : null, devicePixelRatio };
       return { x: Math.max(0, X0), y: Math.max(0, Y0), width: Math.min(innerWidth, X1) - Math.max(0, X0), height: Math.min(innerHeight, Y1) - Math.max(0, Y0) };
-    }, [as, dirs, map, zoomFor(name), clock, pics.length]);
+    }, [as, dirs, map, zoomFor(name), clock, pics.length, refs, spacing, +opt('--y0', 100)]);
     await p.waitForTimeout(3500);
     await p.screenshot({ path: `${out}-${name}.png`, clip });
-    console.log(name, errs.length ? errs : 'no errors');
+    console.log(name, errs.length ? errs : 'no errors', JSON.stringify(await p.evaluate(() => window.__scale)));
     await ctx.close();
   }
   await b.close();

@@ -4191,6 +4191,46 @@ gameplay, data.js, renderer, packer or approved-tank change; no production sheet
     better smoke and debris, more natural craters and ground damage, night light on vehicle optics, better environmental
     lighting and contrast (`docs/vehicle-art-template.md`, Limitations).
 
+## Soviet Mammoth Tank, HD pre-rendered: Gate 2 initial model (2026-12-01, RA2 build only: awaiting the owner's model approval)
+
+The fourth vehicle to the locked standard (`docs/vehicle-art-template.md`), under the owner's four approval gates (1 concept,
+2 initial model, 3 eight directions, 4 production and integration). Not in the game: no data.js, simulation, renderer,
+packer, rh_vehicle.py or approved-vehicle change; no production sheets.
+- **Gate 1 (owner, 2026-11-30):** Concept Revision 2 approved with the corrections from the assessment: separate track sponsons
+  round a lower, narrower central hull (the voxel Mammoth's architecture, `models.js mammothHull`), no Heavy Tank-style
+  continuous skirt; a single broad flat turret with integral pods on its flanks, pod fronts behind two separate mantlets;
+  the Heavy Tank's exact Soviet materials; dark warheads with bright tips and amber rear lights (red means team colour only).
+  The concept boards' printed sizes are illustrative: the dimensions below come from the approved vehicles' measured sizes
+  (drawn length against collision r: Light 2.4, Medium 2.7, Heavy 2.65; Mammoth r 12 gives ~31).
+- **Model:** `tools/blender/mammoth_hd.py` (own geometry; only the shared module and the Heavy Tank's star drawing reused).
+  Measured (game px): hull 31.6 x 22.5 with its raised plates (main armour 125 x 88 design units = 31.2 x 22); sponsons 6.5
+  wide, deck 30 units; channels 5 units (1.25 px: widened from the approved ~1 so they read from above), floor 6.5 high;
+  central hull 26 wide, deck 25; turret 56 wide at its foot (roof 44 units), pivot 0.5 px behind the middle, on a collar
+  bridging the channels; pods 7 x 5 x 3.8 px (tops 49.8 units) with a red outer plate and the star; cannons +-2.5 px, radius
+  4-4.6 units, tips 22.1 px ahead of the unit's centre; six double road wheels a side, sprocket and idler exposed below the
+  housings, which are three separate armour blocks a side (stepped-in gaps between). Red share of the picture 10-16% (Heavy
+  13-14%). Canvas 64 game px (`MT_CANVAS` default in the script; smallest free margin 9.8 px, no clipping).
+- **Layers prepared:** hull, turret (pods and star plates included: they turn with it) and two gun objects on their own pivots
+  (`barrel` the right gun, `barrel2` the left, as the Heavy Tank); `MM_RECOIL=<side>,<units>` slides one back (a check). The
+  production `zc` (4.0 = data.js tz) and the star's team mask are placeholders for Gate 4.
+- **Tools (new, reusable):** `tools/blender/preview/parts_render.py` runs any vehicle script unchanged and renders chosen
+  parts with the standard camera and light, or true elevations, or clay (the Heavy Tank's chassis-only views came from it
+  without touching `htank_hd.py`); `gate2_sheet.py` builds sheets A-E; `scene_pair.js` gained `--refs`, `--spacing`, `--pc pc1`,
+  `--steady`, `--y0` and prints each device's measured scale (it also hides the Loading card, as fidelity.js).
+- **Measured screen scales (scene_pair.js):** PC 1440 x 900 at 1x: normal zoom 3 screen px a game px, furthest out 2.
+  iPhone 13 landscape: normal 1.5 CSS px a game px = 4.5 device px, drawn on a canvas of 2 px a CSS px (3 canvas px a game
+  px); furthest out 0.75 CSS px (2.25 device px). In emulation the phone's autoRes drops the canvas to 1.5 px a CSS px
+  (software WebGL is slow); `--steady` keeps the real phone's 2. (The Gate 1 assessment sheets' "iPhone normal zoom, 2 px a
+  game px" was wrong: it is 3 canvas px.)
+- **Sheets and renders:** `tools/blender/reference/mammoth/gate2/` (A main previews, B chassis only against the Heavy Tank,
+  C the four tanks at one scale and Mammoth against Heavy at equal size, D battle shots at both zooms with native-pixel crops,
+  E clay, layers apart, independent cannons, pods, dimensions; `renders/` holds every picture they are made from).
+- **Open (self-assessment for the owner):** in the true profile the sponson housing still reads as a long armoured band
+  over the wheels (the three blocks' gaps are small at game size); the turret roof is a large plain area; the chassis-only
+  view shows the collar as a flat dark disc (never seen in play). Gate 4 items unchanged (second gun's recoil 0.1 s later,
+  rockets from alternating pods, no cannon kick on rocket launches, muzzle positions), reviewed separately before any
+  world.js or online-snapshot change.
+
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 
 `src/diag.js`: telemetry, a worker heartbeat, isolation flags and a stress test, on only in the owner's

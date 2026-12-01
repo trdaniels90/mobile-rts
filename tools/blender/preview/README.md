@@ -47,5 +47,14 @@ Approval (workflow steps 4-5) and checks (step 11; serve the repo over http firs
         # any vehicle types in a fight (PC and iPhone, MP4s, wrecks) and in a group (packing, selection, build-menu picture)
     python3 tools/blender/preview/stage1_sheet.py . model|compare|silhouette|revisions|iso <out.png> ...
         # stage-1 approval sheets for a new vehicle (see its docstring)
+    /tmp/bvenv/bin/python -I tools/blender/preview/parts_render.py <vehicle script> <out> [--hi] [--canvas N] name:facing:parts:camera[:clay][:shadow] ...
+        # inspection renders of any vehicle script, run unchanged: elevations (front/rear/side/top), clay, chassis only (parts hull),
+        # turret or guns alone - e.g. an approved vehicle's chassis for a comparison without touching its source (see its docstring)
+    python3 tools/blender/preview/gate2_sheet.py . <in dir> <out dir>
+        # Gate 2 (initial model) sheets A-E: main previews, chassis only against the Heavy Tank, the four tanks at one scale,
+        # gameplay readability (battle shots and native-pixel crops), geometry inspection (made for the Mammoth)
+    scene_pair.js ... --refs ltank,mtank,htank --spacing 36 --pc pc1 --steady --y0 150
+        # several game-drawn references (Soviet ones in their own red), a 1x PC, steady frame times (the emulated iPhone keeps its
+        # normal canvas), rows further from the base; prints each device's measured scale
 
 Benchmarks (`bench.js`, `clarity.js`, fidelity.js's frame times) are for milestones, not every vehicle.
