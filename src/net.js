@@ -1061,10 +1061,12 @@ const Online = (() => {
     if (!rooms.rooms.length) return '<p class="pf-small">No open games right now. Host one, and it shows up here for everyone else.</p>';
     return `<ul class="on-rooms">${rooms.rooms.map((r) => {
       const map = MAPS[validMap(r.map)] ? MAPS[validMap(r.map)].name : r.map, B = BATTLES[r.mode];
-      const what = [(B && B.online) || r.mode, map, B && B.coop ? DIFF_NAME[r.diff] || '' : '', r.resume ? 'saved battle' : ''].filter(Boolean).join(' · ');
+      const live = typeof r.battle === 'number';   // a battle under way (server.js openRooms): Watch only
+      const what = [(B && B.online) || r.mode, map, B && B.coop ? DIFF_NAME[r.diff] || '' : '', r.resume ? 'saved battle' : '',
+        live ? 'in battle ' + Math.floor(r.battle / 60) + ':' + String(r.battle % 60).padStart(2, '0') : ''].filter(Boolean).join(' · ');
       const img = MAPS[validMap(r.map)] && MAPS[validMap(r.map)].img;
-      return `<li>${img ? `<img class="on-room-map" src="${esc(img)}" alt="${esc(map)}" width="64" height="64" loading="lazy">` : '<span class="on-room-map"></span>'}<div><b>${esc(r.name || 'Commander')}</b><small>${esc(what)}</small></div><span class="on-count">${r.players} / ${r.max}</span>
-        ${r.players < r.max ? `<button type="button" class="pf-btn on-go" data-on="joinroom" data-v="${esc(r.code)}">Join</button>` : ''}${(r.spec || 0) < (r.specMax || 0) ? `<button type="button" class="pf-btn" data-on="specroom" data-v="${esc(r.code)}">Watch</button>` : ''}</li>`;
+      return `<li>${img ? `<img class="on-room-map" src="${esc(img)}" alt="${esc(map)}" width="64" height="64" loading="lazy">` : '<span class="on-room-map"></span>'}<div><b>${esc(r.name || 'Commander')}</b><small>${esc(what)}</small></div><span class="on-count">${live ? r.players + ' playing' : r.players + ' / ' + r.max}</span>
+        ${!live && r.players < r.max ? `<button type="button" class="pf-btn on-go" data-on="joinroom" data-v="${esc(r.code)}">Join</button>` : ''}${(r.spec || 0) < (r.specMax || 0) ? `<button type="button" class="pf-btn" data-on="specroom" data-v="${esc(r.code)}">Watch</button>` : ''}</li>`;
     }).join('')}</ul>`;
   }
   const DIFF_NAME = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };

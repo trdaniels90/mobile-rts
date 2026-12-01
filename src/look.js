@@ -414,7 +414,9 @@ const RA2_MOOD = {
 let LOOK_STYLE = (() => {
   const q = typeof location !== 'undefined' ? (location.search.match(/[?&]style=(ra2|ts)\b/) || [])[1] : null;
   if (q) return q;
-  try { return localStorage.getItem('rh-style') === 'ra2' ? 'ra2' : 'ts'; } catch (_) { return 'ts'; }
+  // On by default (owner, 2026-12-01: "make the ra2 colors test in options on by default"): only a phone where the player
+  // picked Tiberian Sun keeps it.
+  try { return localStorage.getItem('rh-style') === 'ts' ? 'ts' : 'ra2'; } catch (_) { return 'ra2'; }
 })();
 // The night (art.js drawNight, gl.js uNightC / the warm pass) per style: the shade's colour and strength where nothing is lit,
 // and how strong lamps, windows and fires glow. RA2: moonlit blue, lighter, so the ground and units stay readable, and the

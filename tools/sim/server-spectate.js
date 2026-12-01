@@ -53,12 +53,29 @@ function player(name) {
   await wait(15000);   // (60 s of battle at SPEED 4)
   const enemyOfA = (id) => { const e = R.G.byId.get(id); return e && e.team === 1; };
   check(S1.snaps > 20 && [...S1.ents].some(enemyOfA) && [...S1.ents].some((id) => { const e = R.G.byId.get(id); return e && e.team === 0; }), `spectator sees both sides (${S1.snaps} snapshots, ${S1.ents.size} entities)`);
+  // A spectator coming in late: the room is listed (Watch only) once a place is free, and they get the start, the marks,
+  // then (after saying loaded) 'run' and a full snapshot of the whole map.
+  let open = (await (await fetch('http://127.0.0.1:18474/rooms')).json()).rooms.find((r) => r.code === code);
+  check(!open, 'a battle with both spectator places taken is not listed');
+  S2.send({ k: 'bye' }); await wait(300);
+  open = (await (await fetch('http://127.0.0.1:18474/rooms')).json()).rooms.find((r) => r.code === code);
+  check(open && open.battle > 30 && open.players === 2 && open.spec === 1, `a battle under way with a free place is listed to watch: ${JSON.stringify(open)}`);
+  const S4 = player('S4'); await S4.open;
+  S4.send({ k: 'join', code, name: 'S4', v: VERSION, gid: 'gs4', spec: true }); await wait(1500);
+  check(S4.last.start && S4.last.start.spec === true && S4.last.start.map === 'bridge' && S4.last.start.seed === A.last.start.seed, 'the late spectator gets the start');
+  check(S4.last.marks && Array.isArray(S4.last.marks.list), `and the marks of battle so far (${S4.last.marks && S4.last.marks.list.length})`);
+  check(S4.msgs.includes('run') && S4.msgs.indexOf('run') > S4.msgs.indexOf('start'), 'and runs once loaded');
+  check(S4.last.s && S4.snaps > 0 && [...S4.ents].some(enemyOfA) && [...S4.ents].some((id) => { const e = R.G.byId.get(id); return e && e.team === 0; }), `and sees the whole battle (${S4.snaps} snapshots, ${S4.ents.size} entities)`);
+  check(S4.msgs.find((k, i) => k === 's' && i > S4.msgs.indexOf('run')) !== undefined, 'snapshots keep coming');
+  const S5 = player('S5'); await S5.open; S5.send({ k: 'join', code, name: 'S5', v: VERSION, gid: 'gs5', spec: true }); await wait(300);
+  check(S5.last.err && S5.last.err.why === 'full', 'a third spectator in battle is refused');
+  check(R.held === false && !A.last.away, 'the players were never held');
   const before = R.G.teams[0].queues ? JSON.stringify(R.G.teams[0].queues) : '';
   S1.send({ k: 'c', f: 'startProduction', a: [{ $t: 0 }, 'rifle'] }); await wait(500);
   check(JSON.stringify(R.G.teams[0].queues) === before, 'a spectator\'s orders are ignored');
   R.run("endBattle(0, 'win')");
   await wait(1000);
-  check(S1.last.end && S2.last.end && A.last.end, 'spectators and players get the end');
+  check(S1.last.end && S4.last.end && A.last.end, 'spectators and players get the end');
   B.send({ k: 'savereplay' }); S1.send({ k: 'savereplay' });
   await wait(1500);
   check(B.last.replay && B.last.replay.ok && S1.last.replay && S1.last.replay.ok, 'keeping the replay: both asked, both told it is kept');
@@ -74,9 +91,9 @@ function player(name) {
   }
   await wait(300);
   check(R.phase === 'lobby' && R.specs.length === 2, 'back in the lobby, the spectators still there');
-  S2.send({ k: 'bye' }); await wait(300);
+  S4.send({ k: 'bye' }); await wait(300);
   check(R.specs.length === 1 && A.last.lobby.specs.join() === 'S1', 'a spectator leaving frees the place');
-  for (const p of [A, B, S1, S2, S3]) try { p.ws.close(); } catch (_) {}
+  for (const p of [A, B, S1, S2, S3, S4, S5]) try { p.ws.close(); } catch (_) {}
   await wait(200);
   console.log(fails.length ? fails.length + ' failed' : 'all passed');
   server.close(); process.exit(fails.length ? 1 : 0);

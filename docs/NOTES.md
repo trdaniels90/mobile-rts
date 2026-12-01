@@ -3042,6 +3042,24 @@ have maps filtered by tabs on the top 1v1 2v2 and 3v3".
   brighter), dark red rows for open games and replays, the phone-to-phone code box dark. No markup or ids changed.
 - The Field Manual, What's New, Leaderboard and Profile (the olive buttons on the menu) keep the parchment.
 
+## Spectators can join a battle already under way (2026-12-01, not released, online only; the server must match)
+
+- Owner, 2026-12-01: "can someone join a match thats already in progress to spectate"; then "yes build it, live with no delay".
+- Server (server.js): `openRooms` also lists a battle under way while an Observer place is free (`battle`: its time in
+  seconds; `players` = those still in). Watch (`join` with `spec`) in battle is let in (`specLate`): the start kept from the
+  battle's start (`R.specStart`), the marks of battle so far (`G.keepMarks`, now kept in every online battle, not only
+  co-op), and the phone loads on its own; when it says `loaded`, a full snapshot (`specPeer(R, true)`) and `run`. While the
+  players are still loading, a late spectator loads with them. Nobody waits for a spectator; still `SPEC_MAX` 2. A spectator
+  that drops while still loading frees its place; one watching keeps it to come back, as before.
+- Client (net.js `roomsHtml`): such a battle shows "in battle m:ss", "2 playing" and Watch only (no Join).
+- Not shown to a late spectator: sounds and effects from before they came in. Tests: `tools/sim/server-spectate.js` (raw
+  sockets, a late spectator), `tools/sim/spectate-late-ui.js` (a browser page finds the battle and watches).
+
+## Red Alert 2 colours on by default (2026-12-01, not released, looks only, both modes)
+
+- Owner, 2026-12-01: "make the ra2 colors test in options on by default". look.js `LOOK_STYLE` is `ra2` unless the phone
+  has `rh-style` = `ts` (a player who picked Tiberian Sun in Options keeps it); `?style=ts` still works.
+
 ## Explore a map: empty, no fog of war (2026-11-24, not released, menus only)
 
 - Owner, 2026-11-24: "give me a option in the game to load into a empty map with no fog of war and view each map that way".
