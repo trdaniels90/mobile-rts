@@ -38,15 +38,17 @@ const GLR = (() => {
   // V11 Phase 2: ?diag=1 opens it too, with more for testing on a phone or tablet (R.diag(): the frame's resolution and the memory
   // of its framebuffers, atlas pages, own textures, ground tiles and the resource tiles; frame-time spikes; texture uploads;
   // lost WebGL contexts), also kept in window.RH_DIAG for a test script.
-  const DIAG = /[?&]diag=1\b/.test(q);
+  const DIAG = /[?&]diag=1\b/.test(q) || (typeof location !== 'undefined' && /diag/.test(location.hash)) || (typeof window !== 'undefined' && !!window.RH_DIAG_BUILD);   // (RH_DIAG_BUILD: set only by a private diagnostic build's page)   // (#diag: a claude.ai artifact passes only the address's #name)
+  R.resChanges = 0;
   R.ctxLost = 0;
-  const spk = { iv: [], last: 0, s50: 0, s100: 0, s250: 0, max: 0 };
+  const spk = { iv: [], all: [], last: 0, s50: 0, s100: 0, s250: 0, max: 0, t0: 0, n: 0 };
+  R.resetStats = () => { Object.assign(spk, { iv: [], all: [], last: 0, s50: 0, s100: 0, s250: 0, max: 0, t0: 0, n: 0 }); R.resChanges = 0; R.ctxLost = 0; if (R.up) for (const k in R.up) R.up[k] = 0; };
   if (/[?&]gl=stats\b/.test(q) || DIAG || /[?&]glstats\b/.test(q) || (typeof location !== 'undefined' && /glstats/.test(location.hash)) || (typeof GL_STATS !== 'undefined' && GL_STATS)) {
     const T = ['gnd', 'tsh', 'crag', 'list', 'tree', 'bld', 'unit', 'misc', 'edge', 'fx', 'air', 'gpu', 'bars', 'blit', 'night', 'wthr'];
     let box = null, n = 0, ms = 0, worst = 0, t0 = performance.now();
     const tick = () => {
       requestAnimationFrame(tick);
-      { const t = performance.now(); if (spk.last) { const d = t - spk.last; spk.iv.push(d); if (spk.iv.length > 240) spk.iv.shift(); if (d > 50) spk.s50++; if (d > 100) spk.s100++; if (d > 250) spk.s250++; spk.max = Math.max(spk.max, d); } spk.last = t; }
+      { const t = performance.now(); if (document.hidden) spk.last = 0; else if (spk.last) { const d = t - spk.last; spk.iv.push(d); if (spk.iv.length > 240) spk.iv.shift(); spk.all.push(d); if (spk.all.length > 20000) spk.all.shift(); spk.n++; if (!spk.t0) spk.t0 = spk.last; if (d > 50) spk.s50++; if (d > 100) spk.s100++; if (d > 250) spk.s250++; spk.max = Math.max(spk.max, d); } spk.last = t; }
       if (typeof drawParts !== 'object' || typeof document === 'undefined') return;
       let d = 0; for (const k of T) d += drawParts[k] || 0;
       n++; ms += d; worst = Math.max(worst, d);
@@ -62,6 +64,31 @@ const GLR = (() => {
           b.addEventListener('click', (e) => { e.stopPropagation(); R.paused = !R.paused; });
           w.appendChild(b);
         }
+        if (DIAG) {   // (V11: live controls for testing on a device; the renderer's only: the Phase 3 colour and lighting are the address's ?v11p3)
+          w.style.flexDirection = 'column'; w.style.alignItems = 'center'; w.style.maxWidth = '96vw';
+          const panel = document.createElement('div'); panel.style.cssText = 'display:none;flex-direction:column;gap:3px;align-items:stretch';
+          const tg = document.createElement('button'); tg.textContent = 'test controls'; tg.style.cssText = 'pointer-events:auto;font:12px monospace;min-height:28px;padding:0 10px;color:#fff;background:#345;border:1px solid #8ab;border-radius:4px';
+          tg.addEventListener('click', (e) => { e.stopPropagation(); panel.style.display = panel.style.display === 'none' ? 'flex' : 'none'; });
+          w.appendChild(tg); w.appendChild(panel);
+          const row = (label, opts, get, set) => {
+            const r = document.createElement('div'); r.style.cssText = 'display:flex;gap:4px;align-items:center;flex-wrap:wrap;pointer-events:auto;font:11px monospace;color:#cfe;background:rgba(0,0,0,0.55);padding:2px 4px';
+            r.appendChild(Object.assign(document.createElement('span'), { textContent: label }));
+            const bs = opts.map(([t, v]) => { const b = document.createElement('button'); b.textContent = t; b.style.cssText = 'font:12px monospace;min-height:30px;padding:0 9px;color:#fff;background:#345;border:1px solid #8ab;border-radius:4px';
+              b.addEventListener('click', (e) => { e.stopPropagation(); set(v); paint(); }); r.appendChild(b); return [b, v]; });
+            const paint = () => { for (const [b, v] of bs) b.style.background = String(get()) === String(v) ? '#2a7' : '#345'; };
+            paint(); setInterval(paint, 1000); panel.appendChild(r);
+          };
+          row('renderer', [['V10', 'v10'], ['V11', 'v11'], ['V11 old cap', 'cap']], () => (R.v11force === false ? 'v10' : R.v11cap ? 'cap' : 'v11'),
+            (v) => { R.v11force = v === 'v10' ? false : null; R.v11cap = v === 'cap' ? 2 : 0; });
+          row('resolution', [['auto', 'auto'], ['DPR 1', 1], ['DPR 1.5', 1.5], ['DPR 2', 2]], () => (window.RH_DPR || 'auto'),
+            (v) => { window.RH_DPR = v === 'auto' ? null : v; if (window.__rhLayout) window.__rhLayout(); });
+          row('', [['HD ' + (typeof HD !== 'undefined' && HD.on ? 'on: turn off' : 'off: turn on') + ' (reloads)', 'hd'], ['reset stats', 'reset'], ['copy stats', 'copy']], () => '',
+            (v) => {
+              if (v === 'hd') { ls('rh-hd', typeof HD !== 'undefined' && HD.on ? '0' : '1'); location.reload(); }
+              if (v === 'reset') R.resetStats();
+              if (v === 'copy') { const t = JSON.stringify(R.diag(), null, 1); if (navigator.clipboard) navigator.clipboard.writeText(t).catch(() => prompt('Stats', t)); else prompt('Stats', t); }
+            });
+        }
         document.body.appendChild(w);
       }
       box.textContent = `${(n * 1000 / (now - t0)).toFixed(0)} fps  draw ${(ms / n).toFixed(1)} ms (worst ${worst.toFixed(1)})\n${R.on && R.lit ? `WebGL ${R.quads || 0} quads ${R.calls || 0} calls` : '2D way'}`
@@ -70,11 +97,15 @@ const GLR = (() => {
     };
     requestAnimationFrame(tick);
   }
-  R.spikes = () => { const a = spk.iv.slice().sort((x, y) => x - y); return { p50: +(a[a.length >> 1] || 0).toFixed(1), p95: +(a[Math.floor(a.length * 0.95)] || 0).toFixed(1), max: +spk.max.toFixed(0), over50: spk.s50, over100: spk.s100, over250: spk.s250 }; };
+  // (frame gaps since the page opened or the last Reset: the average frames a second, the median, p95, p99 and worst gap; recent:
+  // the last 240 frames)
+  R.spikes = () => { const a = spk.all.slice().sort((x, y) => x - y), r = spk.iv.slice().sort((x, y) => x - y), at = (A, f) => +(A[Math.min(A.length - 1, Math.floor(A.length * f))] || 0).toFixed(1);
+    return { fps: spk.n && spk.last > spk.t0 ? +(spk.n * 1000 / (spk.last - spk.t0)).toFixed(1) : 0, frames: spk.n, p50: at(a, 0.5), p95: at(a, 0.95), p99: at(a, 0.99), max: +spk.max.toFixed(0), recentP95: at(r, 0.95), over50: spk.s50, over100: spk.s100, over250: spk.s250 }; };
   function diagText(d) {
     return `frame ${d.frame.w}x${d.frame.h} @${d.frame.rs} (DPR ${d.frame.dpr}, zoom ${d.frame.zoom}) ${d.frame.v11 ? 'V11 ' + d.frame.filter + (d.frame.oneToOne ? ' 1:1' : '') : 'classic'}\n`
       + `MB fb ${d.mem.framebuffers} atlas ${d.mem.atlas} own ${d.mem.own} ground ${d.mem.ground} res ${d.mem.resources} (${d.res.tier ? 'tier ' + d.res.tier : 'full'})\n`
-      + `frames p95 ${d.spikes.p95} max ${d.spikes.max} ms, >50 ${d.spikes.over50} >100 ${d.spikes.over100} >250 ${d.spikes.over250}  uploads ${d.up.atlas}/${d.up.own}/${d.up.ground}  lost ${d.ctxLost}`
+      + `avg ${d.spikes.fps} fps  p95 ${d.spikes.p95} p99 ${d.spikes.p99} max ${d.spikes.max} ms  >50 ${d.spikes.over50} >100 ${d.spikes.over100} >250 ${d.spikes.over250}\n`
+      + `uploads ${d.up.atlas}/${d.up.own}/${d.up.ground}  allocs fb ${d.up.fb} tex ${d.up.created} res tiles ${d.mem.resTiles || 0} (made ${d.mem.resBuilt || 0}, evicted ${d.mem.resEvicted || 0})  res changes ${d.resChanges}  lost ${d.ctxLost}  renderer ${d.renderer}  DPR mode ${d.dprMode}`
       + (d.heapMB ? `  heap ${d.heapMB} MB` : '');
   }
   if (!R.on) return R;
@@ -94,7 +125,7 @@ const GLR = (() => {
   R.v11filter = V11F ? V11F[1] : 'mip';
   R.screenK = 0;
   R.v11 = false;   // (this frame: the screen-sized frame and its sampling in use)
-  R.up = { atlas: 0, own: 0, mips: 0, ground: 0, created: 0 };   // (texture uploads and creations, for the diagnostics)
+  R.up = { atlas: 0, own: 0, mips: 0, ground: 0, created: 0, fb: 0 };   // (texture uploads and creations, for the diagnostics)
   R.v11force = null;   // (tests: false draws this map as before, without reloading)
   const v11Want = () => !V11_OFF && R.v11force !== false && RS0 > 1 && typeof G !== 'undefined' && G && typeof MAPS !== 'undefined' && !!(MAPS[validMap(G.mapId)] || {}).hdV11;
   const fpx = (v) => Math.max(1, Math.round(v * RS));   // (frame px from view px)
@@ -106,7 +137,7 @@ void main() { vec2 s = (aP - uCam) / uSize * 2.0 - 1.0; gl_Position = vec4(s.x, 
 precision highp float; in vec2 vW; in vec2 vN; layout(location = 0) out vec4 o; layout(location = 1) out vec4 o1;
 uniform sampler2D uT, uD, uLow, uPatch, uPv; uniform vec2 uT0, uS0, uSS; uniform float uTile, uWorld, uLowOnly, uPatchK, uPatchS, uPvOn, uPvS, uFade, uRes;
 uniform sampler2D uWa, uWb; uniform float uWater, uWm, uWet, uRain, uTime, uSnowy;
-uniform highp sampler2DArray uDet; uniform float uDetK, uDetSnow; uniform sampler2D uGrassT, uDirtT, uRockyT, uCellT, uDryT, uGRockT, uSandT, uWaterT; uniform float uGrassK, uTimeG, uV6, uV7, uV8;
+uniform highp sampler2DArray uDet; uniform float uDetK, uDetSnow; uniform sampler2D uGrassT, uDirtT, uRockyT, uCellT, uDryT, uGRockT, uSandT, uWaterT; uniform float uGrassK, uTimeG, uV6, uV7, uV8, uV11;
 float vno(vec2 p);
 const float GRASS_GAIN = ${TERRAIN_TUNE.grassGain.toFixed(3)};   // (the grass texture's brightness, apart from the colour grade: art.js TERRAIN_TUNE)
 const float GRASS_VAR = ${TERRAIN_TUNE.grassVar.toFixed(3)};
@@ -177,6 +208,13 @@ vec3 detail(vec3 c, vec2 w) {
       }
     }
     t *= GRASS_GAIN;   // (the grass's own brightness, apart from the grade)
+    if (uV11 > 0.5) {   // (V11 Phase 3, Copper Bluffs: the grass a warm olive, not lime: a little less saturated, green down and red up;
+      // richer midtones (a gentle curve about the grass's middle) and more of the painted shade kept (sh below), so the baked shade
+      // under woods, rocks and crag feet reads as depth)
+      float lt = dot(t, vec3(0.3, 0.59, 0.11));
+      t = mix(vec3(lt), t, 0.88) * vec3(1.045, 0.955, 1.02);
+      t = 0.36 + (t - 0.36) * 1.1;
+    }
     t *= 1.0 + (vno(w / 170.0) - 0.5) * GRASS_VAR * 2.0 + (vno(w / 47.0 + 5.1) - 0.5) * GRASS_VAR;
     t = mix(t, t * vec3(1.06, 1.04, 0.84), smoothstep(0.55, 0.85, vno(w / 230.0 + 2.3)) * GRASS_VAR * 3.0);
     // (V7 Phase 1, Copper Bluffs only: low growth painted in a deep green no grass has (green over red above about 1.6;
@@ -184,6 +222,7 @@ vec3 detail(vec3 c, vec2 w) {
     // through the grass texture: darker below, lit on top, a deeper green)
     if (uV7 > 0.5) { float lv = smoothstep(1.45, 1.62, c.g / max(c.r, 0.02)) * (1.0 - wet); sh = mix(sh, clamp(lum / 0.40, 0.38, 1.4), lv); t *= mix(vec3(1.0), vec3(0.8, 0.97, 0.7), lv); }
     if (uV8 > 0.5) sh = min(sh, mix(1.2, 1.06, cellV8.b));   // (V8: the lit side of a ramp not bleached)
+    if (uV11 > 0.5) sh = min(sh, clamp(lum / 0.40, 0.66, 1.2));   // (V11 Phase 3: darker painted shade comes through)
     r = mix(r, t * sh, gr * uGrassK);
   }
   // bare earth and sand: a photo of a trodden path (textures/dirt-pic.webp, Poly Haven CC0) in the map picture's tan, pebbles
@@ -341,7 +380,7 @@ void main() {
     gl.useProgram(P);
     loc = {};
     for (const n of ['uCam', 'uSize', 'uT', 'uD', 'uLow', 'uPatch', 'uT0', 'uTile', 'uWorld', 'uLowOnly', 'uPatchK', 'uPatchS', 'uPv', 'uPvOn', 'uPvS', 'uFade', 'uRes', 'uS0', 'uSS',
-      'uWa', 'uWb', 'uWater', 'uWm', 'uWet', 'uRain', 'uTime', 'uSnowy', 'uDet', 'uDetK', 'uDetSnow', 'uGrassT', 'uDirtT', 'uRockyT', 'uCellT', 'uDryT', 'uGRockT', 'uSandT', 'uWaterT', 'uTimeG', 'uGrassK', 'uV6', 'uV7', 'uV8']) loc[n] = gl.getUniformLocation(P, n);
+      'uWa', 'uWb', 'uWater', 'uWm', 'uWet', 'uRain', 'uTime', 'uSnowy', 'uDet', 'uDetK', 'uDetSnow', 'uGrassT', 'uDirtT', 'uRockyT', 'uCellT', 'uDryT', 'uGRockT', 'uSandT', 'uWaterT', 'uTimeG', 'uGrassK', 'uV6', 'uV7', 'uV8', 'uV11']) loc[n] = gl.getUniformLocation(P, n);
     for (const n of ['aP', 'aD', 'aW', 'aN']) loc[n] = gl.getAttribLocation(P, n);
     gl.uniform1i(loc.uT, 0); gl.uniform1i(loc.uD, 1); gl.uniform1i(loc.uLow, 2); gl.uniform1i(loc.uPatch, 3); gl.uniform1i(loc.uPv, 4); gl.uniform1i(loc.uWa, 5); gl.uniform1i(loc.uWb, 6); gl.uniform1i(loc.uDet, 7); gl.uniform1i(loc.uGrassT, 8); gl.uniform1i(loc.uDirtT, 9); gl.uniform1i(loc.uRockyT, 10); gl.uniform1i(loc.uCellT, 11); gl.uniform1i(loc.uDryT, 12); gl.uniform1i(loc.uGRockT, 13); gl.uniform1i(loc.uSandT, 14); gl.uniform1i(loc.uWaterT, 15);
     R.buf = gl.createBuffer(); R.ibuf = gl.createBuffer();
@@ -589,6 +628,7 @@ void main() {
         gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, DET.gt);
       }
     }
+    gl.uniform1f(loc.uV11, typeof G !== 'undefined' && G && typeof tpackV11P3 === 'function' && tpackV11P3(G.mapId) ? 1 : 0);   // (V11 Phase 3: the grass's grade)
     gl.uniform1f(loc.uV7, typeof G !== 'undefined' && G && typeof tpackV7For === 'function' && tpackV7For(G.mapId) ? 1 : 0);   // (V7: low growth kept through the grass texture)
     gl.uniform1f(loc.uV6, typeof G !== 'undefined' && G && typeof tpackV6For === 'function' && tpackV6For(G.mapId) ? (DET.w6 ? 3 : tpackV6P2(G.mapId) ? 2 : 1) : 0);   // (3: the supplied water tile, already the target's slate: not graded again)   // (V6: slate water; 2: Phase 2)
     {   // (V6 Phase 2: the supplied water tile, on a map with the V6 package, in the water texture's own slot (15); the usual one back elsewhere)
@@ -1739,7 +1779,7 @@ void main() { o = vec4(vC, 1.0); o1 = vec4(0.0, 0.0, 0.0, 1.0); }`;
       const mk = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
         for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; };
-      SC = { w, h, c: mk(), n: mk(), d: gl.createRenderbuffer(), f: gl.createFramebuffer() };
+      SC = { w, h, c: mk(), n: mk(), d: gl.createRenderbuffer(), f: gl.createFramebuffer() }; R.up.fb++;
       gl.bindRenderbuffer(gl.RENDERBUFFER, SC.d); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
       gl.bindFramebuffer(gl.FRAMEBUFFER, SC.f);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, SC.c, 0);
@@ -1751,7 +1791,7 @@ void main() { o = vec4(vC, 1.0); o1 = vec4(0.0, 0.0, 0.0, 1.0); }`;
   function lightBufs(w, h) {
     if (LB && LB.w === w && LB.h === h) return LB;
     if (LB) for (const b of LB.b) { gl.deleteTexture(b.t); gl.deleteFramebuffer(b.f); }
-    LB = { w, h, b: [0, 1, 2, 3].map(() => {
+    R.up.fb++; LB = { w, h, b: [0, 1, 2, 3].map(() => {
       const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
       for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);   // (stretched up smoothly, as in 2D)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -1945,7 +1985,7 @@ void main() {
       for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
-      LIT = { w, h, t, f };
+      LIT = { w, h, t, f }; R.up.fb++;
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, LIT.f);
   }
@@ -2079,8 +2119,10 @@ void main() { o = texture(uLit, vUV); }`;
     const res = typeof tpackV10Diag === 'function' ? tpackV10Diag() : { MB: 0, tier: 0 };
     const d = {
       frame: { w: SC ? SC.w : 0, h: SC ? SC.h : 0, canvas: cv ? [cv.width, cv.height] : null, rs: +RS.toFixed(2), dpr: R.dprNow || 1, zoom: R.zoomNow ? +R.zoomNow.toFixed(2) : null, v11: R.v11, filter: R.v11filter, oneToOne: !!R.present11 },
-      mem: { framebuffers: MB(fb), atlas: MB(atlasB), atlasPages: pages, atlasLevels: ATL_LV, own: MB(own), ownTextures: texOf.size, ground: MB(gnd), groundTiles: S ? S.tex.size : 0, resources: res.MB },
-      res, spikes: R.spikes(), up: Object.assign({}, R.up), ctxLost: R.ctxLost, calls: R.calls || 0, quads: R.quads || 0,
+      mem: { framebuffers: MB(fb), atlas: MB(atlasB), atlasPages: pages, atlasLevels: ATL_LV, own: MB(own), ownTextures: texOf.size, ground: MB(gnd), groundTiles: S ? S.tex.size : 0, resources: res.MB, resTiles: res.tiles, resBuilt: res.built, resEvicted: res.evicted },
+      res, spikes: R.spikes(), up: Object.assign({}, R.up), ctxLost: R.ctxLost, calls: R.calls || 0, quads: R.quads || 0, resChanges: R.resChanges,
+      renderer: (R.v11force === false ? 'V10' : R.v11cap ? 'V11 cap ' + R.v11cap : 'V11') + (R.v11 ? '' : ' (classic frame)'), dprMode: (typeof window !== 'undefined' && window.RH_DPR) || 'auto', hd: typeof HD !== 'undefined' && HD.on,
+      ua: typeof navigator !== 'undefined' ? navigator.userAgent : '', screen: typeof screen !== 'undefined' ? [screen.width, screen.height, typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1] : null,
       heapMB: typeof performance !== 'undefined' && performance.memory ? MB(performance.memory.usedJSHeapSize) : null,
     };
     if (typeof window !== 'undefined') window.RH_DIAG = d;

@@ -31,7 +31,7 @@ const outDir = path.join(root, HDK > 1 ? 'cliffs-hd' : 'cliffs'), SHEET = HDK > 
     const src = [cliffLookFor, typeof cragFringe === 'function' ? cragFringe : () => 0, ...(typeof v5Height === 'function' ? [v5Mass, v5Height, tpackV5Tex, v5Face, v5Sample, v5RimAt, () => (typeof TPACK_CLIFF_V5 !== 'undefined' ? TPACK_CLIFF_V5.b64.length + TPACK_CLIFF_V5.b64.slice(0, 200) + TPACK_RELIEF_V5.b64.slice(0, 200) + TPACK_RIM_V5.b64.slice(0, 200) : 0)] : []), cliffHeight, cliffPts, cliffPic, mesaShade, paintCliffs, cliffRock3D, typeof CLIFF_TEX !== 'undefined' ? () => CLIFF_TEX.d.length + ':' + CLIFF_TEX.d.slice(0, 64).join(',') : () => 0, cliffCells, groundPixels, hash3, toView, viewDepth, groundSeed, groundKey, mkCanvas].map(String).join('\n')
       + JSON.stringify([VIEW, VK, CLIFF_UP, CLIFF_TOP, CLIFF_SL, CLIFF_SDX, CLIFF_SDY, CELL]);
     const maps = {};
-    for (const id of Object.keys(MAPS)) if (MAPS[id].rows) { newWorld('allies', 'hard', 1, 0, false, id); if (G.cliff && G.cliff.some((v) => v)) maps[id] = { key: groundKey(G) }; }
+    for (const id of Object.keys(MAPS)) if (MAPS[id].rows) { newWorld('allies', 'hard', 1, 0, false, id); if (G.cliff && G.cliff.some((v) => v)) maps[id] = { key: groundKey(G, true) }; }
     return { src, maps };
   });
   const code = crypto.createHash('sha1').update(info.src).update(String(QUALITY) + SHEET + BLOCK + (HDK > 1 ? 'k' + HDK : '')).digest('hex').slice(0, 16);

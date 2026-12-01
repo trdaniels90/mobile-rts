@@ -911,11 +911,11 @@ const GroundSheets = (() => {
 // Fixed maps paint the same ground every game (so it can be baked); generated maps vary it with the battle's seed.
 function groundSeed(g) { return MAPS[validMap(g.mapId)].rows ? 0x2b1d5eed : g.seed; }
 // A hash of everything the ground of battle g is painted from (the baked pictures are only used when it matches).
-function groundKey(g) {
+function groundKey(g, crag) {   // (crag: the crags' key, without what only the flat ground uses (V11 Phase 3's shade))
   let h = 0x811c9dc5 | 0;
   const num = (v) => { h = Math.imul(h ^ (v | 0), 16777619); };
   const str = (t) => { for (let i = 0; i < t.length; i++) num(t.charCodeAt(i)); };
-  str(JSON.stringify(['live-trees', validMap(g.mapId), MAP, CELL, GROUND_TILE, GROUND_SHEET, groundSeed(g), mapTheme(g.mapId), MAPS[validMap(g.mapId)].bridge || '', g.bridges || []].concat([mapExtra(g.mapId, true)])));   // (pads, smooth grass: only maps with them)
+  str(JSON.stringify(['live-trees', validMap(g.mapId), MAP, CELL, GROUND_TILE, GROUND_SHEET, groundSeed(g), mapTheme(g.mapId), MAPS[validMap(g.mapId)].bridge || '', g.bridges || []].concat([mapExtra(g.mapId, true, crag)])));   // (pads, smooth grass: only maps with them)
   for (const a of [g.terr, g.road, g.cliff, g.ford]) { num(a ? a.length : -1); if (a) for (let i = 0; i < a.length; i++) num(a[i]); }
   if (g.hgt) for (let i = 0; i < g.hgt.length; i++) num(Math.round(g.hgt[i] * 16));   // (the hills: look test)
   if (g.hgt && typeof HILL_SHADE !== 'undefined' && HILL_SHADE !== 1) num(Math.round(HILL_SHADE * 100));   // (their shading's strength)
@@ -973,8 +973,8 @@ const TERRAIN_TUNE = (() => {
 // ground values, in the ground's key, so baked pictures match only the tune they were made with)
 // (V5 Phase 2: the scree tile itself rides along (the ground workers have no other way to it); groundKey uses mapExtra(id, true),
 // which names it instead)
-const mapExtra = (id, key) => { const m = MAPS[validMap(id)], T = TERRAIN_TUNE, v5 = typeof tpackV5For === 'function' && tpackV5For(id), p2 = v5 && tpackV5P2(id), p3 = p2 && tpackV5P3(id), p4 = p3 && tpackV5P4(id), hd = typeof mapHillDraw === 'function' ? mapHillDraw(id) : 2.5;
-  return { pads: m.pads || null, smooth: !!m.smoothGrass, pack: true, ...(v5 ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('shore') ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}), ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('abutDecal') ? { abut6: TPACK_V6.abutDecal.length } : {}), ...(tpackV6P4(id) ? { v6p4: true } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(!key && typeof tpackV9For === 'function' && tpackV9For(id) ? { v9: 1, ...(tpackV9P3(id) ? { v9p3: 1, ...(tpackV9P4(id) ? { v9p4: 1 } : {}) } : {}) } : {}), ...(typeof tpackV8For === 'function' && tpackV8For(id) ? { v8: 1, ...(tpackV8P3(id) ? { v8p3: 1 } : {}) } : {}), ...(typeof tpackV7For === 'function' && tpackV7For(id) ? { v7: 1, ...(tpackV7P2(id) ? { v7p2: 1, ...(tpackV7P3(id) ? { v7p3: 1 } : {}) } : {}) } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
+const mapExtra = (id, key, crag) => { const m = MAPS[validMap(id)], T = TERRAIN_TUNE, v5 = typeof tpackV5For === 'function' && tpackV5For(id), p2 = v5 && tpackV5P2(id), p3 = p2 && tpackV5P3(id), p4 = p3 && tpackV5P4(id), hd = typeof mapHillDraw === 'function' ? mapHillDraw(id) : 2.5;
+  return { pads: m.pads || null, smooth: !!m.smoothGrass, pack: true, ...(v5 ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('shore') ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}), ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('abutDecal') ? { abut6: TPACK_V6.abutDecal.length } : {}), ...(tpackV6P4(id) ? { v6p4: true } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(!crag && typeof tpackV11P3 === 'function' && tpackV11P3(id) ? { v11p3: 1 } : {}), ...(!key && typeof tpackV9For === 'function' && tpackV9For(id) ? { v9: 1, ...(tpackV9P3(id) ? { v9p3: 1, ...(tpackV9P4(id) ? { v9p4: 1 } : {}) } : {}) } : {}), ...(typeof tpackV8For === 'function' && tpackV8For(id) ? { v8: 1, ...(tpackV8P3(id) ? { v8p3: 1 } : {}) } : {}), ...(typeof tpackV7For === 'function' && tpackV7For(id) ? { v7: 1, ...(tpackV7P2(id) ? { v7p2: 1, ...(tpackV7P3(id) ? { v7p3: 1 } : {}) } : {}) } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
 // V7 low growth, painted into the ground in world pixels (seen from the camera, a round thing on the ground is a 2:1
 // ellipse, as a low shrub or tuft seen from 30 degrees up). The light is from the upper left (in the world: from -x, -y
 // turned by the view, near enough up the screen); each piece's look from its own draw q, so every tile paints it the same.
@@ -1046,6 +1046,7 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
     // the field is low, so a long belt reads as groups. Trees lean toward the wood's inside, leaving a ragged edge of grass
     // inside the edge cells. Low growth (the forest floor, contact shadows, shrubs, tufts) is painted into the ground.
     const V7 = !!(pack && !snow && extra && extra.v7 && typeof tpackV7Kinds === 'function'), r7 = rng(seed ^ 0x7e9a11c3);
+    if (typeof V11_TONE !== 'undefined') V11_TONE = !!(extra && extra.v11p3);   // (V11 Phase 3: the trees' tone for this map)
     const W7 = (x, y) => x >= 0 && y >= 0 && x < MAP && y < MAP && terr[y * MAP + x] === 2;
     // (V7 Phase 2, tpack.js tpackV7P2: the supplied pieces. Trees and saplings take them where their kind is on; shrubs and
     // tufts go to the undergrowth list (lowVegDraw: drawn over the ground under every unit, in their own colours) instead of
@@ -1286,6 +1287,33 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
     }
     if (lowList.length) lowList.sort((a, b) => a.y - b.y || a.x - b.x);   // (the strip not in yet: the V7 trees filled when it is)
     stamps.sort((a, b) => a.y - b.y);
+    // V11 Phase 3 (tpack.js tpackV11P3; mapExtra v11p3): the static shade baked into the ground (P.shade, applied in decorate:
+    // the strongest at each pixel, never piled up) and the bridge's own room (no rock drawn over its deck, rails or ends)
+    const V11S = !!(extra && extra.v11p3), shade = [];
+    if (V11S) {
+      // (rocks by the bridges: a rock whose picture would reach over a deck is made smaller and moved to the far side of its
+      // cell, or laid flat as stones if even that would; the cell, and so what blocks, is as it was)
+      for (const b of bridges || []) {
+        const dx = b.b.x - b.a.x, dy = b.b.y - b.a.y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, hw = b.w / 2;
+        const near = (x, y, sc) => { const u = (x - b.a.x) * ux + (y - b.a.y) * uy, v = (x - b.a.x) * -uy + (y - b.a.y) * ux; return u > -CELL * 1.3 && u < L + CELL * 1.3 && Math.abs(v) < hw + 10 + 38 * sc; };
+        for (let k = rocks.length - 1; k >= 0; k--) {
+          const r = rocks[k]; if (r.ab6 || !near(r.x, r.y, r.sc || 0.5)) continue;
+          const v = (r.x - b.a.x) * -uy + (r.y - b.a.y) * ux, sgn = v >= 0 ? 1 : -1, cx = (Math.floor(r.x / CELL) + 0.5) * CELL, cy = (Math.floor(r.y / CELL) + 0.5) * CELL;
+          const x2 = cx - uy * sgn * 9, y2 = cy + ux * sgn * 9, sc2 = Math.min(r.sc || 0.5, 0.42);
+          if (!near(x2, y2, sc2)) { r.x = x2; r.y = y2; r.sc = sc2; continue; }
+          rocks.splice(k, 1); if (typeof tpackV9Pool === 'function' && V9) lowList.push({ kind: 'stone', i: tpackV9Pool('S')[0], sc: 0.8, x: x2, y: y2 });
+        }
+      }
+      const sz = { big: 1.2, mid: 1, small: 0.85, sap: 0.55 };
+      for (const t of trees) { const k = sz[t.v7] || 0.9; shade.push([t.x + 8 * k, t.y + 2 * k, 13 * k, 6 * k, 0.58], [t.x + 0.5, t.y, 4.5 * k, 3.5 * k, 0.7]); }   // (a longer, softer cast shadow down and right of the tree's own, and its foot)
+      for (const r of rocks) if (!r.ab6) { const k = (r.sc || 0.5) * (r.v9 ? 1.3 : 1); shade.push([r.x + 4 * k, r.y + 1.5 * k, 17 * k, 9 * k, 0.55]); }   // (a rock's ground)
+      const T8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]];
+      for (let cy = 1; cy < MAP - 1; cy++) for (let cx = 1; cx < MAP - 1; cx++) {
+        const c = cy * MAP + cx, t = terr[c];
+        if (t === 2) { let nb = 0; for (const [i, j] of T8) if (terr[(cy + j) * MAP + cx + i] === 2) nb++; if (nb >= 5) shade.push([(cx + 0.5) * CELL, (cy + 0.5) * CELL, 19, 19, Math.min(0.5, 0.28 + (nb - 5) * 0.07)]); }   // (the woods' interior)
+        else if (t <= 1 && cliffs && hgt) { for (const [i, j] of T8) { const d = c + j * MAP + i; if (cliffs[d] && hgt[d] > hgt[c] + 3) { shade.push([(cx + 0.5 + i * 0.35) * CELL, (cy + 0.5 + j * 0.35) * CELL, 17, 17, 0.42]); break; } } }   // (a crag's foot, the low side)
+      }
+    }
     P_rocks = rocks;
     trees.sort((a, b) => a.y - b.y);
     // Bridges over the lakes (timber: stone abutments, plank deck, rails on posts; or concrete). Each is drawn once into its own
@@ -1348,7 +1376,7 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
         abutPics.push({ c: cv, x: x0, y: y0 });
       }
     }
-    P = { bridges: bridgePics.concat(abutPics), stamps, trees, low: lowList };
+    P = { bridges: bridgePics.concat(abutPics), stamps, trees, low: lowList, shade };
   }
   // Bridges and scenery over that part of the ground, already in g at (ox, oy).
   // K (HD ground): g holds K pixels per world pixel (ox, oy, w, h stay in world pixels).
@@ -1376,6 +1404,30 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
       g.fillStyle = snow ? '#ffffff' : '#46632a'; g.fillRect(x - 1, y - 3, 1, 1);
     }
     g.restore();
+    if (P.shade && P.shade.length) shadeTile(g, X0, Y0, w, h, ox, oy, K);
+  }
+  // V11 Phase 3: the baked shade in this part of the ground: each pixel takes the strongest shade reaching it (a soft
+  // ellipse, [x, y, rx, ry, strength] in world px), so overlapping shadows never pile up; darker and a touch greener (the grass
+  // shader keeps more of a deep green's light and shade: gl.js), never on water.
+  function shadeTile(g, X0, Y0, w, h, ox, oy, K) {
+    const list = P.shade.filter((e) => e[0] + e[2] > X0 && e[0] - e[2] < X0 + w && e[1] + e[3] > Y0 && e[1] - e[3] < Y0 + h);
+    if (!list.length) return;
+    const W = Math.round(w * K), H = Math.round(h * K), S = new Float32Array(W * H);
+    for (const [ex, ey, rx, ry, a] of list) {
+      const px0 = Math.max(0, Math.floor((ex - rx - X0) * K)), px1 = Math.min(W - 1, Math.ceil((ex + rx - X0) * K)), py0 = Math.max(0, Math.floor((ey - ry - Y0) * K)), py1 = Math.min(H - 1, Math.ceil((ey + ry - Y0) * K));
+      for (let py = py0; py <= py1; py++) { const fy = ((py + 0.5) / K + Y0 - ey) / ry; for (let px = px0; px <= px1; px++) {
+        const fx = ((px + 0.5) / K + X0 - ex) / rx, d = fx * fx + fy * fy; if (d >= 1) continue;
+        const f = 1 - d, v = a * f * f * (3 - 2 * f); if (v > S[py * W + px]) S[py * W + px] = v;
+      } }
+    }
+    const img = g.getImageData(Math.round(ox * K), Math.round(oy * K), W, H), D = img.data;
+    for (let i = 0, p = 0; i < S.length; i++, p += 4) {
+      const t = S[i]; if (t < 0.01) continue;
+      const r = D[p], gg = D[p + 1], b = D[p + 2]; if (b > r && b > gg - 10) continue;   // (water)
+      if (Math.abs(r - gg) < 14 && Math.abs(gg - b) < 22) continue;   // (grey: the bridge's deck and the concrete pads, as approved)
+      D[p] = r * (1 - 0.62 * t); D[p + 1] = gg * (1 - 0.45 * t); D[p + 2] = b * (1 - 0.55 * t);
+    }
+    g.putImageData(img, Math.round(ox * K), Math.round(oy * K));
   }
   function paint(g, X0, Y0, w, h, ox = 0, oy = 0, K = 1) {
     const img = g.createImageData(w * K, h * K);
@@ -1961,9 +2013,10 @@ let treeBlocks = null, treeFar = false;   // { trees, rim, map: key -> { idx: [[
 function treeKey(x, y) { const [X, Y] = toView(x, y); return Math.floor(Y / TREE_BLOCK) * 65536 + Math.floor(X / TREE_BLOCK) + 32768; }
 // The shadows of a list of trees (from treesInView / rimInView), the living tree's fading as it burns.
 function treeShadows(g, list) {
+  const A = typeof V11_TONE !== 'undefined' && V11_TONE ? 0.6 : 0.45;   // (V11 Phase 3, Copper Bluffs: darker cast shadows)
   for (const { tr, p } of list) onHill(g, tr.x, tr.y, () => {   // (on the raised ground: look.js)
-    if (p < 1) { g.globalAlpha = 0.45 * (1 - p); g.drawImage(tr.s.sh, Math.round(tr.x + tr.s.sox), Math.round(tr.y + tr.s.soy)); }
-    if (p > 0) { g.globalAlpha = 0.45 * p; g.drawImage(tr.burnt.sh, Math.round(tr.x + tr.burnt.sox), Math.round(tr.y + tr.burnt.soy)); }
+    if (p < 1) { g.globalAlpha = A * (1 - p); g.drawImage(tr.s.sh, Math.round(tr.x + tr.s.sox), Math.round(tr.y + tr.s.soy)); }
+    if (p > 0) { g.globalAlpha = A * p; g.drawImage(tr.burnt.sh, Math.round(tr.x + tr.burnt.sox), Math.round(tr.y + tr.burnt.soy)); }
   });
   g.globalAlpha = 1;
 }

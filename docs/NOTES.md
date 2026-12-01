@@ -4986,3 +4986,39 @@ The full report is `docs/v11-phase2-report.md`; real-device steps are in `docs/v
 - **Finding:** phones and tablets used to draw full resolution only at zoom 1; zoomed in (the starting zoom 2 included) the
   frame was half resolution or less, stretched. V11 draws full resolution at every zoom: sharper, up to 4× the GPU fill at
   zoom 2, about 12× at 3.5, with framebuffer memory never above the zoom-1 figure. Needs a real-device test.
+
+## V11 Phase 3: lighting, colour and depth (Copper Bluffs; branch claude/ra2-models, 2026-12-01, not released; awaiting approval)
+
+The full report is `docs/v11-phase3-report.md`; the bridge artwork audit is `docs/v11-bridge-audit.md`. `tpackV11P3(id)`: MAPS
+`hdV11` and not `?v11p3=0`. Checked: `?v11p3=0` is pixel-identical to Phase 2 (`backup/v11-phase2-2026-12-01/`), and Crossroads
+Village is unchanged.
+
+- **Grass grade:** gl.js ground shader `uV11`: grass detail −12% saturation, toward olive, +10% contrast. The painted shade may
+  come through to 0.66.
+- **Trees:** tpack.js `tpackV11Tone`, once per sprite (keys get `:t`; `V11_TONE` is set by the ground painter for the map in
+  play). Conifers darker and warmer, broadleaf lighter; trunks and dark pixels are left.
+  - art.js `treeShadows` alpha 0.6 (else 0.45).
+- **Baked shade:** art.js `P.shade`, `[x, y, rx, ry, strength]` ellipses in world px, applied in `decorate` by `shadeTile`.
+  - Each pixel takes the strongest ellipse, so shadows never pile up.
+  - It skips water and grey.
+  - It covers trees (cast and contact), upright rocks, woods interiors (5 or more woods neighbours) and crag feet (low side).
+  - It is in the ground's key (mapExtra `v11p3`) but not the crags' (`groundKey(g, true)`, look.js and bake-cliffs.js).
+- **Tree depth margin** (ui.js `treeDM`): 32 on this map, 14 elsewhere. It fixed the straight-line shadow seam.
+- **Bridge exclusion** (art.js, after the rock layout): a rock within the deck's length ± 1.3 cells and its half-width + 10 +
+  38 × scale is moved to its cell's far side (scale ≤ 0.42), or swapped for a flat V9 stone. Drawing only; blocking unchanged.
+- **Diagnostics** (gl.js, with `?diag=1`, `#diag` or `window.RH_DIAG_BUILD`):
+  - A "test controls" panel:
+    - renderer V10 / V11 / V11 old cap (`R.v11force`, `R.v11cap`)
+    - resolution auto / DPR 1 / 1.5 / 2 (`window.RH_DPR`; ui.js `layout` and `autoRes` obey it; `window.__rhLayout`)
+    - HD toggle, reset stats (`R.resetStats`), copy stats
+  - `R.spikes()` gives fps, p50, p95, p99, max and gaps since the last reset.
+  - The box also shows `R.up.fb` (framebuffer allocations), created textures, resource tiles and `R.resChanges`.
+- **Private diagnostic build:** https://claude.ai/artifact/3w7u5hzQxEPGJynv1XtnNc (slug
+  `17c0b121-39c1-4004-b9ef-3d04e33d23d1`; not the owner's build).
+  - Built with `scripts/build-single-file.py`, then 3 changes to the page:
+    - `<!DOCTYPE html><meta charset="utf-8">` at the top
+    - the title prefixed "[PRIVATE V11 DIAGNOSTIC]"
+    - a first script setting `window.RH_DIAG_BUILD = 1` and `rh-hd` to `'1'` if unset
+  - Published with the asset folders in two calls: sprites-hd alone, since all together is close to 64 MB.
+- **18 MB generic ore and gem pictures:** fetched by models.js at page load. The proposal is to fetch them at battle start for
+  maps that use them (needs the sprite rebake; see the report).

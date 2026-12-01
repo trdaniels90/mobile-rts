@@ -58,3 +58,21 @@ For each device (iPhone, iPad), in both the new and `v11p2=0` builds:
 
 Screenshots of the diagnostics box at each step are enough. If the device runs hot or the battery drains fast, say so:
 the frame now follows the screen, so a zoomed-in iPad draws more pixels than before (see the report).
+
+## V11 Phase 3: the private diagnostic build
+
+Open https://claude.ai/artifact/3w7u5hzQxEPGJynv1XtnNc on the iPhone (private to the owner). HD is on and the diagnostics box is
+always shown. Start a skirmish on Copper Bluffs, then tap **test controls** under the box.
+
+For each of these, tap **reset stats**, play or pan for 60 s, then tap **copy stats** and paste the JSON into a note:
+
+1. renderer **V11**, resolution **auto**
+2. **V11**, **DPR 2**
+3. **V11**, **DPR 1.5**
+4. **V11**, **DPR 1**
+5. **V11 old cap**, **auto**
+6. **V10**, **auto**
+
+Each JSON holds the average fps, p95, p99 and worst frame time, the gaps over 50, 100 and 250 ms, the frame size, memory by
+kind, framebuffer and texture allocations, resource tiles, texture uploads, lost contexts and resolution changes. Note whether
+the page ever reloaded by itself (iOS memory pressure) and how warm the phone got.

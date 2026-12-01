@@ -120,11 +120,14 @@
   // ---------------------------------------------------------------------------
   // Layout & camera
   // ---------------------------------------------------------------------------
+  window.__rhLayout = () => layout();   // (gl.js diagnostics: a fixed resolution takes effect at once)
   function layout() {
     // Phones and tablets (a touch screen) draw at most 2 pixels a CSS pixel: an iPhone's 3 is 2.25 x the pixels for an
     // edge hard to see at arm's length, and the phone ran hot (owner, 2026-11-20). Desktops keep up to 3.
     const touch = touchScr = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-    DPR = Math.min(window.devicePixelRatio || 1, (touch ? DPR_STEPS : PC_STEPS)[dprStep]);   // (autoRes below may lower it)
+    const prevDPR = DPR;
+    DPR = window.RH_DPR ? Math.min(window.devicePixelRatio || 1, window.RH_DPR) : Math.min(window.devicePixelRatio || 1, (touch ? DPR_STEPS : PC_STEPS)[dprStep]);   // (autoRes below may lower it; RH_DPR: the diagnostics' fixed resolution, gl.js)
+    if (prevDPR && prevDPR !== DPR && typeof GLR === 'object' && GLR) GLR.resChanges = (GLR.resChanges || 0) + 1;
     ZDPR = Math.min(window.devicePixelRatio || 1, (touch ? DPR_STEPS : PC_STEPS)[0]);   // (the zoom's steps: not moved by autoRes)
     const r = ui.sidebar.getBoundingClientRect(), top = Math.round(ui.topstrip.getBoundingClientRect().bottom);
     const portrait = window.innerHeight > window.innerWidth;
@@ -161,7 +164,7 @@
   const DPR_STEPS = [2, 1.5, 1], PC_STEPS = [3, 1.25, 1], AUTO_WIN = 3000, SLOW_MS = 45, PC_SLOW_MS = 25, AUTO_SLOW = 0.25, AUTO_OK = 0.03, AUTO_UP = 20000;
   let touchScr = false, dprStep = 0, autoG = null, autoT0 = 0, autoN = 0, autoSlow = 0, autoGood = 0, autoUpAt = -1e9, upWait = AUTO_UP, autoPrev = 0;
   function autoRes(now, running) {
-    if (FIXRES) return;   // (?fixres=1: the drawing resolution held at its top step, for measuring; V11 Phase 2)
+    if (FIXRES || window.RH_DPR) return;   // (?fixres=1: the drawing resolution held at its top step, for measuring; V11 Phase 2; RH_DPR: fixed by the diagnostics)
     const gap = now - autoPrev; autoPrev = now;
     if (G !== autoG) { autoG = G; upWait = AUTO_UP; autoGood = 0; autoT0 = 0; if (dprStep) { dprStep = 0; layout(); } }
     if (!running || document.hidden || gap > 1000) { autoT0 = 0; return; }
@@ -971,13 +974,16 @@ function draw() {
     // gl.js (stage 2): with the ground in WebGL, the list's pictures become WebGL quads (in this order, each tested against
     // the ground's depth at its base, so a hill hides what stands behind it: no reHill), the rest drawn on a layer above.
     const glList = glRec, lv = v;
+    // (a tree's depth margin: room below its foot for its painted shadow, which the ground just in front cut off along a straight
+    // line (the shadow seam); V11 Phase 3, Copper Bluffs: 32, else 14 as before)
+    const treeDM = typeof tpackV11P3 === 'function' && tpackV11P3(G.mapId) ? 32 : 14;
     // Crags with WebGL: a run of them in the list is drawn in screen px from one transform change (look.js drawCliffAt).
     const fastCliff = glList && !occs, WM = fastCliff ? lv.getTransform() : null;
     let scr = false, scrUp = false;
     const toList = () => { if (scr) { lv.setTransform(WM); lv.upright = scrUp; scr = false; } };
     for (const e of ground) {
       if (occs) { while (oi < occs.length && occs[oi].key - 6 <= e._key) reHill(occs[oi++]); drawn.push(drawnBox(e)); }
-      if (glList) GLR.listDepth(e._key + (big(e) ? 2 : e.kind === 'tree' ? 14 : e.kind === 'cliff' ? 16 : 10 + craterSink(...hillAt(e))));
+      if (glList) GLR.listDepth(e._key + (big(e) ? 2 : e.kind === 'tree' ? treeDM : e.kind === 'cliff' ? 16 : 10 + craterSink(...hillAt(e))));
       if (fastCliff && e.kind === 'cliff') {
         if (!scr) { scrUp = lv.upright; lv.upright = false; lv.setTransform(1, 0, 0, 1, 0, 0); scr = true; }
         drawCliffAt(lv, e, WM); lap('bld'); continue;

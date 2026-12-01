@@ -502,7 +502,7 @@ function cliffBakeStart(L) {
   if (L.bake !== undefined || !CliffSheets.settled) return;
   if (G && typeof tpackV6ArtFor === 'function' && tpackV6ArtFor(G.mapId) && !tpackV6ArtReady()) { tpackV6Load(); return; }   // (the V6 package is in the ground's key: wait for it)
   const man = CliffSheets.manifest, id = validMap(G.mapId), m = man && man.maps && man.maps[id];
-  if (!m || m.key !== groundKey(G)) { L.bake = null; return; }
+  if (!m || m.key !== groundKey(G, true)) { L.bake = null; return; }
   const dir = CliffSheets.dir + id + '/', q = '?k=' + m.key + '.' + man.code, B = L.bake = { ready: false, failed: false, n: 0, of: m.files || 1 };
   const get = (f) => fetch(dir + f + q).then((r) => { if (!r.ok) throw new Error(f + ' ' + r.status); return r; });
   get('index.json').then((r) => r.json()).then((ix) => Promise.all(Array.from({ length: ix.sheets }, (_, i) => get(i + '.webp').then((r) => r.blob()).then((b) => createImageBitmap(b)).then((bmp) => { B.n++; return bmp; })))

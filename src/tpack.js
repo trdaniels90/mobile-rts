@@ -243,9 +243,9 @@ function tpackV7Kinds() {
 // a light unsharp mask (the target's trees read crisp at play zoom). Kept per (item, scale); filled in when the strip comes.
 const V7_SPR = new Map();
 function tpackV7Sprite(j, sc, fallback) {
-  const deep = V7_DEEP && TREE_PICS.pine.includes(j), key = j + ':' + sc + (deep ? ':d' : '');
+  const deep = V7_DEEP && TREE_PICS.pine.includes(j), key = j + ':' + sc + (deep ? ':d' : '') + (V11_TONE ? ':t' : '');
   let s = V7_SPR.get(key);
-  if (!s) { s = Object.assign({}, fallback); s.v7 = [j, sc]; s.deep = deep; V7_SPR.set(key, s); }
+  if (!s) { s = Object.assign({}, fallback); s.v7 = [j, sc]; s.deep = deep; s.tone = V11_TONE ? (TREE_PICS.pine.includes(j) ? 2 : 1) : 0; V7_SPR.set(key, s); }
   if (treePicImg && !s.v7done) tpackV7Fill(s);
   return s;
 }
@@ -276,6 +276,7 @@ function tpackV7Fill(s) {
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, w, h, 0, 0, c.width, c.height);
   if (hd) c._k = kt;
   if (s.deep) tpackV7DeepGreen(c);
+  if (s.tone) tpackV11Tone(c, s.tone === 2);   // (V11 Phase 3)
   Object.assign(s, { img: c, ox: ox * sc * f, oy: oy * sc, sh: mkCanvas(1, 1), sox: 0, soy: 0, pic: true, narrow: true, v7done: true });
 }
 function tpackV7Refill() {   // (the strip came after the woods were laid: every V7 sprite filled, the far view's blocks made again)
@@ -305,9 +306,9 @@ function tpackV7ArtLoad() {
 // game's view and light). Until the strip is in, it is the fallback (a V2 tree); filled when it comes.
 const V7A_SPR = new Map();
 function tpackV7ArtSprite(i, sc, fallback) {
-  const deep = V7_DEEP && tpackV7Kind('spruce').includes(i), key = i + ':' + sc + (deep ? ':d' : '');
+  const deep = V7_DEEP && tpackV7Kind('spruce').includes(i), key = i + ':' + sc + (deep ? ':d' : '') + (V11_TONE ? ':t' : '');
   let s = V7A_SPR.get(key);
-  if (!s) { s = Object.assign({}, fallback || { img: mkCanvas(1, 1), ox: 0, oy: 0 }); s.v7a = [i, sc]; s.deep = deep; V7A_SPR.set(key, s); }
+  if (!s) { s = Object.assign({}, fallback || { img: mkCanvas(1, 1), ox: 0, oy: 0 }); s.v7a = [i, sc]; s.deep = deep; s.tone = V11_TONE ? (tpackV7Kind('spruce').includes(i) || tpackV7Kind('pine').includes(i) ? 2 : tpackV7Kind('broadleaf').includes(i) || tpackV7Kind('sapling').includes(i) ? 1 : 0) : 0; V7A_SPR.set(key, s); }
   if (V7ART && !s.v7done) tpackV7ArtFill(s);
   return s;
 }
@@ -317,6 +318,7 @@ function tpackV7ArtFill(s) {
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(V7ART.img, x, 0, w, h, 0, 0, c.width, c.height);
   if (hd) c._k = kt;
   if (s.deep) tpackV7DeepGreen(c);
+  if (s.tone) tpackV11Tone(c, s.tone === 2);   // (V11 Phase 3)
   Object.assign(s, { img: c, ox: ox * sc, oy: oy * sc, sh: mkCanvas(1, 1), sox: 0, soy: 0, pic: true, narrow: true, v7done: true });
 }
 // The pieces of a kind (indexes into the strip), from the table when it is in, else from the build's known order.
@@ -655,3 +657,24 @@ function tpackV10Prebuild(g) {
 }
 const tpackV10Ready = () => !V10_V11 || typeof G === 'undefined' || !G || typeof tpackV10For !== 'function' || !tpackV10For(G.mapId) || !!(v10Pre && v10Pre.g === G && v10Pre.done);
 const tpackV10Diag = () => ({ tiles: v10Cache.size, MB: +(v10Bytes / 1048576).toFixed(2), peakMB: +v10Stats.peakMB.toFixed(2), ceilMB: V10_CEIL / 1048576, tier: v10Tier, built: v10Stats.built, standIns: v10Stats.stand, sharedStandIns: v10Stats.generic, evicted: v10Stats.evicted, visiblePeak: Math.round(v10Peak) });
+
+// V11 Phase 3: lighting, colour and depth (owner, 2026-12-01; Copper Bluffs, MAPS `hdV11`; ?v11p3=0 for Phase 2's; independent of
+// the renderer's ?v11p2). Environment only: the grass graded in the ground shader (gl.js uV11), the conifers and broadleaf
+// toned once per sprite (below), the static shade baked into the ground (art.js shadeTile); units, buildings, team colours,
+// the interface and the light pass are not touched.
+const V11P3_OFF = typeof location !== 'undefined' && /[?&]v11p3=0\b/.test(location.search);
+const tpackV11P3 = (id) => !!(MAPS[validMap(id)] && MAPS[validMap(id)].hdV11) && !V11P3_OFF;
+let V11_TONE = false;   // (set by art.js groundPainter for the map in play: the trees' tone)
+// Conifers a deeper, richer olive (less lime: green down a little, red up a little), the lit needles kept; broadleaf a lighter
+// olive, staying brighter than the conifers. Applied to a sprite's pixels once (trunks and painted shadows left).
+function tpackV11Tone(c, conifer) {
+  const g = c.getContext('2d'), id = g.getImageData(0, 0, c.width, c.height), d = id.data;
+  for (let p = 0; p < d.length; p += 4) {
+    if (d[p + 3] < 8) continue;
+    const r = d[p], gg = d[p + 1], b = d[p + 2], l = r * 0.3 + gg * 0.59 + b * 0.11;
+    if (gg < r * 0.95 || l < 10) continue;
+    const lit = Math.min(1, Math.max(0, (l - 80) / 100)), k = conifer ? 0.88 + 0.1 * lit : 0.96 + 0.06 * lit;
+    d[p] = Math.min(255, r * (conifer ? 1.08 : 1.05) * k); d[p + 1] = Math.min(255, gg * (conifer ? 0.95 : 0.97) * k); d[p + 2] = Math.min(255, b * (conifer ? 0.98 : 0.95) * k);
+  }
+  g.putImageData(id, 0, 0);
+}
