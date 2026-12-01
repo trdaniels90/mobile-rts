@@ -3933,3 +3933,21 @@ choosing. The dark outline (first try) did too little for soldiers; the team-col
   before, so they load dry and by day.
 - Checked in a browser: every former cycle map has night 0 at every hour of an hour-long clock, Heron Fen 1; `G.weather` null and
   `stormLevel` 0 on all of them.
+- **Round 2 (2026-12-01, owner: D is Enhanced, Competitive the strong edge; test infantry size and stronger team colour):**
+  - *Infantry size* (`P.inf`, rh-unitvis-inf; `?infsize=1.15`): soldiers' pictures are marked (`s.inf`, a wrapper round models.js
+    `infSprite` in art.js, so the baked sprites' hash is untouched) and blit draws them `P.inf` larger round their feet (the
+    anchor), with their shadow; the muzzle flash moves with the gun. Drawing only: radius, selection, ranges, spacing, paths and
+    the network are untouched. gl.js samples those quads with sharp bilinear (flag 2: crisp texels, a one-pixel blend between
+    them; 4 texel fetches on soldiers' pixels only); a dying soldier's picture (no team work) gets flag 6.
+  - *Team colour strength:* tested sat/tlum 0.45/0.15 (D), 0.75/0.25, 1.05/0.35 on six colours, snow and night: the strongest is
+    richer without glow; not yet the preset.
+  - *Atlas bleed:* `?gl=ringprobe` packs pictures 5 px apart, paints magenta 3 texels out (`probed=2`: 2, the positive control),
+    and draws units black, coloured by which read hit it (red own, green sharp, blue edge). `tools/look/unit-vis2.js <url> <out>
+    army probe [hd]`: 7 zooms x 2 sub-pixel offsets x 4 variants x SD/HD = 112 frames: 0 pixels after the fix (an edge read from a
+    pixel centre on the grown quad's edge reached 3 texels: the grown texture range is now 1/32 texel short); the control: 70,692.
+    `vUV` is highp in the picture shader (mediump, 16-bit on iPhones, cannot address 2048 texels exactly).
+  - *Diagnostics build:* DIAG panel > Unit visibility: Classic / Enhanced / Competitive, infantry 100-120%, team colour strength,
+    switched live; a snapshot closes the window at each switch; snapshots carry `unitVis`, `frames.p99`, `render.glCache.atlPages`
+    and `atlEmptied`. The Options button shows there too.
+  - *Cost* (3 v 3, phone screen, software WebGL): every variant within about 3% of Classic; draw calls the same; F6 +1 quad a
+    soldier; one atlas page, nothing evicted, no context loss.

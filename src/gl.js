@@ -737,21 +737,36 @@ void main() { ivec2 p = ivec2(gl_FragCoord.xy); vec4 b = texelFetch(uB, p + uOff
 in vec2 aP; in vec2 aUV; in float aD; in float aA; in vec3 aC; uniform vec2 uSize; out vec2 vUV; out float vA; out vec3 vC;
 void main() { vec2 s = aP / uSize * 2.0 - 1.0; gl_Position = vec4(s.x, -s.y, aD, 1.0); vUV = aUV; vA = aA; vC = aC; }`;
   const FS2 = `#version 300 es
-precision mediump float; in vec2 vUV; in float vA; in vec3 vC; layout(location = 0) out vec4 o; layout(location = 1) out vec4 o1;
+precision mediump float; in highp vec2 vUV; in float vA; in vec3 vC; layout(location = 0) out vec4 o; layout(location = 1) out vec4 o1;
 uniform sampler2D uTex, uNrm; uniform float uShowN, uHasN, uOver;
-uniform vec4 uU; uniform float uUEdge; uniform vec3 uTeamC[8];
+uniform vec4 uU; uniform float uUEdge, uProbe; uniform vec3 uTeamC[8];
+bool mag(vec4 t) { return t.a > 0.99 && t.r > 0.99 && t.g < 0.01 && t.b > 0.99; }   // (?gl=ringprobe's stand-in neighbour)
+// (vUV highp: an atlas is 2048 texels a side, past what mediump, 16-bit on iPhones, can address exactly)
 void main() {
   vec4 c = texture(uTex, vUV), nn = texture(uNrm, vUV);
+  highp vec2 tsz = vec2(textureSize(uTex, 0)), tx = vUV * tsz, fw = fwidth(tx);   // (outside any branch: derivatives)
   bool has = uHasN > 0.5 && nn.a > 0.5;   // (alpha 0 in the normal atlas: no normal map there)
   if (uShowN > 0.5) { vec3 n = has ? nn.rgb : vec3(0.25); c = vec4(n * c.a, c.a); }   // (?gl=normals: the normal maps)
   vec3 k = vC;
-  if (vC.r < 0.0) {   // a unit's own picture (art.js UNITVIS): vC.g its team's index, vC.b 1 for an edge
+  if (vC.r < 0.0) {   // a unit's own picture (art.js UNITVIS): vC.g its team's index, vC.b flags: 1 edge, 2 sharp, 4 no colour work
     k = vec3(1.0);
+    int fl = int(vC.b + 0.5);
     vec3 tc = uTeamC[int(vC.g + 0.5)];
-    if (c.a < 0.02) {   // outside it: the edge, where a pixel beside is solid (the quad is one texel bigger all round)
-      if (vC.b > 0.5 && uUEdge > 0.0) {
-        vec2 t = 1.0 / vec2(textureSize(uTex, 0));
-        float n = max(max(texture(uTex, vUV + vec2(t.x, 0.0)).a, texture(uTex, vUV - vec2(t.x, 0.0)).a), max(texture(uTex, vUV + vec2(0.0, t.y)).a, texture(uTex, vUV - vec2(0.0, t.y)).a));
+    bool leak = mag(c), leakS = false, leakE = false;
+    if ((fl & 2) != 0) {   // drawn larger (a soldier at P.inf): sharp bilinear, crisp texels with a one-pixel blend between them
+      highp vec2 sc = max(vec2(1.0), 1.0 / max(fw, vec2(1e-4))), p = tx - 0.5, f = clamp((fract(p) - 0.5) * sc + 0.5, 0.0, 1.0);
+      ivec2 i0 = ivec2(floor(p));
+      vec4 t0 = texelFetch(uTex, i0, 0), t1 = texelFetch(uTex, i0 + ivec2(1, 0), 0), t2 = texelFetch(uTex, i0 + ivec2(0, 1), 0), t3 = texelFetch(uTex, i0 + ivec2(1, 1), 0);
+      leakS = mag(t0) || mag(t1) || mag(t2) || mag(t3);
+      c = mix(mix(t0, t1, f.x), mix(t2, t3, f.x), f.y);
+    }
+    if ((fl & 4) != 0) {}
+    else if (c.a < 0.02) {   // outside it: the edge, where a pixel beside is solid (the quad is one texel bigger all round)
+      if ((fl & 1) != 0 && uUEdge > 0.0) {
+        vec2 t = 1.0 / tsz;
+        vec4 e0 = texture(uTex, vUV + vec2(t.x, 0.0)), e1 = texture(uTex, vUV - vec2(t.x, 0.0)), e2 = texture(uTex, vUV + vec2(0.0, t.y)), e3 = texture(uTex, vUV - vec2(0.0, t.y));
+        leakE = mag(e0) || mag(e1) || mag(e2) || mag(e3);
+        float n = max(max(e0.a, e1.a), max(e2.a, e3.a));
         float e = step(0.5, n) * uUEdge; c = vec4(tc * e, e); has = false;
       }
     } else {   // uU: x lift (1: none), y team colour's saturation, z team colour's brightness
@@ -761,6 +776,7 @@ void main() {
       p = clamp(p, 0.0, 1.0); p = p * uU.x / (1.0 + (uU.x - 1.0) * p);   // (darks and middles up by about uU.x, whites stay white: the detail kept)
       c.rgb = p * c.a;
     }
+    if (uProbe > 0.5) { o = leak || leakS || leakE ? vec4(leak ? 1.0 : 0.0, leakS ? 1.0 : 0.0, leakE ? 1.0 : 0.0, 1.0) : vec4(0.0, 0.0, 0.0, c.a); o1 = vec4(0.0); return; }   // (?gl=ringprobe: red, green, blue = the own, sharp or edge reads hit the stand-in)
   }
   o = vec4(c.rgb * k, c.a) * vA;   // (vC: a solid rectangle's colour on the white pixel; 1 for pictures)
   // Stage 4: the normals' layer (premultiplied like the colour; rgb 0: no normal, lit flat). Only pictures laid over
@@ -772,7 +788,7 @@ void main() {
     const mk = (t, src) => { const h = gl.createShader(t); gl.shaderSource(h, src); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); return h; };
     P2 = gl.createProgram(); gl.attachShader(P2, mk(gl.VERTEX_SHADER, VS2)); gl.attachShader(P2, mk(gl.FRAGMENT_SHADER, FS2)); gl.linkProgram(P2);
     if (!gl.getProgramParameter(P2, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P2));
-    loc2 = {}; for (const n of ['uSize', 'uTex', 'uNrm', 'uShowN', 'uHasN', 'uOver', 'uU', 'uUEdge', 'uTeamC']) loc2[n] = gl.getUniformLocation(P2, n); for (const n of ['aP', 'aUV', 'aD', 'aA', 'aC']) loc2[n] = gl.getAttribLocation(P2, n);
+    loc2 = {}; for (const n of ['uSize', 'uTex', 'uNrm', 'uShowN', 'uHasN', 'uOver', 'uU', 'uUEdge', 'uTeamC', 'uProbe']) loc2[n] = gl.getUniformLocation(P2, n); for (const n of ['aP', 'aUV', 'aD', 'aA', 'aC']) loc2[n] = gl.getAttribLocation(P2, n);
     vbuf2 = gl.createBuffer();
     layer = mkCanvas(64, 64); lctx = uprightCtx(layer.getContext('2d'));
   }
@@ -818,16 +834,38 @@ void main() {
       emptyAtlas(atl[a]);
     }
     const A = atl[a], sh = A.sh;
-    if (sh.x + w > ATL - 2) { sh.y += sh.h + 2; sh.x = 0; sh.h = 0; }   // (ATL - 2: the last column keeps a white pixel, for coloured shapes in the same run)
+    if (sh.x + w > ATL - 2) { sh.y += sh.h + GAP; sh.x = 0; sh.h = 0; }   // (ATL - 2: the last column keeps a white pixel, for coloured shapes in the same run)
     e = { a, gen: A.gen, x: sh.x, y: sh.y, w, h, n: false };
-    sh.x += w + 2; sh.h = Math.max(sh.h, h);   // (2 px apart: a unit's edge reads one texel past its own)
+    sh.x += w + GAP; sh.h = Math.max(sh.h, h);   // (2 px apart: a unit's edge reads one texel past its own)
     gl.bindTexture(gl.TEXTURE_2D, A.t);
     clearRing(e.x, e.y, w, h);   // (the gap round it emptied: a page used again keeps old pixels there, and units' edges read it)
+    if (RING_PROBE && R.probeOn) probeRing(e.x, e.y, w, h);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, gl.RGBA, gl.UNSIGNED_BYTE, img);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     A.used = S.frame; place.set(img, e);
     return e;
+  }
+  // ?gl=ringprobe (a test only, tools/look/unit-vis.js probe): pictures 5 px apart, and solid magenta painted 3 texels out
+  // from each, just past the clear ring, standing in for a neighbour. Sampling that stays in the ring draws a frame the
+  // same as without it; any texel read from past it shows.
+  const RING_PROBE = /[?&]gl=ringprobe\b/.test(q), GAP = RING_PROBE ? 5 : 2;
+  let mag = null;
+  R.probeOn = RING_PROBE;
+  // (the test turns the magenta on and off on one paused frame: every page wiped and emptied, so the same pictures are
+  // placed again at the same spots, with or without it)
+  R.probeSet = (on) => {
+    R.probeOn = !!on;
+    if (!atl) return;
+    const z = new Uint8Array(ATL * 64 * 4);
+    for (const A of atl) { gl.bindTexture(gl.TEXTURE_2D, A.t); for (let y = 0; y < ATL; y += 64) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, ATL - 1, 64, gl.RGBA, gl.UNSIGNED_BYTE, z); emptyAtlas(A); }
+  };
+  const PD = /[?&]probed=2\b/.test(q) ? 2 : 3;   // (probed=2: the positive control, magenta inside the ring: it must show)
+  function probeRing(x, y, w, h) {
+    if (!mag) { mag = new Uint8Array((ATL + 8) * 4); for (let i = 0; i < mag.length; i += 4) { mag[i] = 255; mag[i + 1] = 0; mag[i + 2] = 255; mag[i + 3] = 255; } }
+    const x0 = Math.max(0, x - PD), x1 = Math.min(ATL - 1, x + w + PD);
+    for (const yy of [y - PD, y + h + PD - 1]) if (yy >= 0 && yy < ATL) gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, yy, x1 - x0, 1, gl.RGBA, gl.UNSIGNED_BYTE, mag);
+    for (const xx of [x - PD, x + w + PD - 1]) if (xx >= 0 && xx < ATL - 1) { const y0 = Math.max(0, y - PD), y1 = Math.min(ATL, y + h + PD); gl.texSubImage2D(gl.TEXTURE_2D, 0, xx, y0, 1, y1 - y0, gl.RGBA, gl.UNSIGNED_BYTE, mag); }
   }
   let zeros = null;   // (transparent pixels for two rows of PIC_MAX + 4, made once)
   function clearRing(x, y, w, h) {   // the two texels all round a picture just placed (a unit's edge reads them)
@@ -838,7 +876,7 @@ void main() {
     row(y - 2); row(y + h); col(x - 2); col(x + w);
   }
   function emptyAtlas(A) { A.gen++; A.sh = { x: 0, y: 0, h: 0 }; A.born = R.frames; R.atlEmptied = (R.atlEmptied || 0) + 1; }
-  function fits(A, w, h) { const sh = A.sh; return (sh.x + w <= ATL - 2 && sh.y + Math.max(sh.h, h) <= ATL) || (sh.y + sh.h + 2 + h <= ATL && w <= ATL - 2); }
+  function fits(A, w, h) { const sh = A.sh; return (sh.x + w <= ATL - 2 && sh.y + Math.max(sh.h, h) <= ATL) || (sh.y + sh.h + GAP + h <= ATL && w <= ATL - 2); }
   function newAtlas() {
     const mk = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, ATL, ATL);
       for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
@@ -1210,12 +1248,15 @@ void main() {
         r.tex = atl[e.a].t; r.ntex = atl[e.a].n;
         r.u0 = (e.x + r.u0 * iw) / ATL; r.u1 = (e.x + r.u1 * iw) / ATL; r.v0 = (e.y + r.v0 * ih) / ATL; r.v1 = (e.y + r.v1 * ih) / ATL;
         const Q = r.q;
-        if (r.x && r.x.edge && Q[1] === Q[3] && Q[0] === Q[4] && r.u1 > r.u0) {   // a unit's edge: one texel more all round (atlasFor keeps that ring clear)
+        if (r.x && (r.x.edge & 1) && Q[1] === Q[3] && Q[0] === Q[4] && r.u1 > r.u0) {   // a unit's edge: one texel more all round (atlasFor keeps that ring clear)
           const dx = (Q[2] - Q[0]) / ((r.u1 - r.u0) * ATL), dy = (Q[5] - Q[1]) / ((r.v1 - r.v0) * ATL);
           r.q = [Q[0] - dx, Q[1] - dy, Q[2] + dx, Q[3] - dy, Q[4] - dx, Q[5] + dy, Q[6] + dx, Q[7] + dy];
-          r.u0 -= 1 / ATL; r.u1 += 1 / ATL; r.v0 -= 1 / ATL; r.v1 += 1 / ATL;
+          // (the texture range grows by 1/32 texel less than the quad, so a pixel centre lying exactly on the quad's edge still
+          // reads inside the clear ring: ?gl=ringprobe found one 3 texels out, HD at zoom 1, before this)
+          const G1 = (1 - 1 / 32) / ATL;
+          r.u0 -= G1; r.u1 += G1; r.v0 -= G1; r.v1 += G1;
         }
-      } else { r.tex = spriteTex(r.img); if (r.x && r.x.edge) r.x = UFX_NOEDGE[r.x.team] || (UFX_NOEDGE[r.x.team] = { team: r.x.team, edge: 0 }); }   // (a texture of its own: nothing clear round it)
+      } else { r.tex = spriteTex(r.img); if (r.x && (r.x.edge & 1)) { const f = r.x.edge & 6, i = r.x.team * 8 + f; r.x = UFX_NOEDGE[i] || (UFX_NOEDGE[i] = { team: r.x.team, edge: f }); } }   // (a texture of its own: nothing clear round it)
     }
     if (useDepth) unitUniforms();
     const calls = drawQuads(rec, true);
@@ -1234,7 +1275,7 @@ void main() {
       const n = dayNight(G.t).night, A = n > 0 && typeof nightStyle === 'function' ? nightStyle().a * n : 0;
       if (A > 0) lift = Math.max(lift, Math.min(2.2, P.night / Math.max(0.05, 1 - A)));
     }
-    gl.uniform4f(loc2.uU, lift, P.sat, P.tlum, 0); gl.uniform1f(loc2.uUEdge, P.edge);
+    gl.uniform4f(loc2.uU, lift, P.sat, P.tlum, 0); gl.uniform1f(loc2.uUEdge, P.edge); gl.uniform1f(loc2.uProbe, RING_PROBE ? 1 : 0);
     if (G && G.teams) for (let i = 0; i < 8; i++) { const t = G.teams[i], c = t && t.pal ? t.pal.light : '#ffffff', v = parseInt(c.slice(1), 16); teamC[i * 3] = (v >> 16) / 255; teamC[i * 3 + 1] = ((v >> 8) & 255) / 255; teamC[i * 3 + 2] = (v & 255) / 255; }
     gl.uniform3fv(loc2.uTeamC, teamC);
   }

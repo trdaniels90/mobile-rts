@@ -315,7 +315,7 @@ const DIAG = (() => {
         const gap = t - lastRaf;
         F.n++; F.sum += gap; if (gap > F.max) F.max = gap;
         if (gap > 33.4) F.o33++; if (gap > 50) F.o50++; if (gap > 100) F.o100++; if (gap > 250) F.o250++; if (gap > 1000) F.o1000++;
-        if (F.hist.length < 400) F.hist.push(Math.round(gap));
+        if (F.hist.length < 1200) F.hist.push(Math.round(gap));   // (a 10 s window at 120 fps; p99 needs them all)
         if (gap > 250) {
           const tk = ticksIn(lastRaf + 150, t - 50), want = Math.min(63, Math.floor((gap - 200) / 100));
           const s = { ms: Math.round(t), gap: Math.round(gap), gt: gt(), phase: curPhase, last: lastFrameInfo, at: new Date().toISOString().slice(11, 19),
@@ -455,6 +455,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
       const pm = performance.memory;
       const fr = F.n ? { frames: F.n, fps: r1(F.n / Math.max(0.001, F.sum / 1000)), meanMs: r1(F.sum / F.n), maxMs: Math.round(F.max), over33: F.o33, over50: F.o50, over100: F.o100, over250: F.o250, over1000: F.o1000,
         p95: (() => { const h = F.hist.slice().sort((a, b) => a - b); return h.length ? h[Math.floor(h.length * 0.95)] : null; })(),
+        p99: (() => { const h = F.hist.slice().sort((a, b) => a - b); return h.length ? h[Math.min(h.length - 1, Math.floor(h.length * 0.99))] : null; })(),
         game: F.gn ? { frames: F.gn, updMs: r1(F.upd / F.gn), updMax: Math.round(F.updMax), drawMs: r1(F.drw / F.gn), drawMax: Math.round(F.drwMax), otherMs: r1(F.oth / F.gn), otherMax: Math.round(F.othMax) } : null } : null;
       const sim = SIM.steps ? { steps: SIM.steps, ms: r1(SIM.all / SIM.steps), max: Math.round(SIM.max), grid: r1(SIM.grid / SIM.steps), units: r1(SIM.units / SIM.steps), collide: r1(SIM.sep / SIM.steps), proj: r1(SIM.proj / SIM.steps),
         path: r1(SIM.path / SIM.steps), pathsFound: SIM.pathN, prod: r1(SIM.prod / SIM.steps), ai: r1(SIM.ai / SIM.steps), aiMax: Math.round(SIM.aiMax), effects: r1(SIM.eff / SIM.steps), other: r1(SIM.other / SIM.steps) } : null;
@@ -462,6 +463,8 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
       const s = {
         sid, seq: seq++, reason, ms: Math.round(t), wall: Date.now(), iso: new Date().toISOString(), span: r1(span), vis: document.hidden ? 'hidden' : 'visible', phase: curPhase, stress: stressStage,
         frames: fr, stalls, workerStalls: wkMsg, sim, game: counts(), render: renderInfo(), audio: audioInfo(),
+        // unit visibility (art.js UNITVIS) in force over this window: the panel takes a snapshot at each switch
+        unitVis: typeof UNITVIS === 'object' ? { mode: UNITVIS.mode, inf: UNITVIS.P.inf, lum: UNITVIS.P.lum, sat: UNITVIS.P.sat, tlum: UNITVIS.P.tlum, edge: UNITVIS.P.edge, ell: UNITVIS.P.ell } : null,
         mem: {
           measured: pm ? { heapMB: MB(pm.usedJSHeapSize), totalMB: MB(pm.totalJSHeapSize), limitMB: MB(pm.jsHeapSizeLimit) } : 'not exposed by this browser',
           estimated: { canvas: cv, canvasMade: M.cvMade - prevM.cvMade, canvasMadeTotal: M.cvMade, canvasCollected: M.cvFreed, getContextNull: M.cvNull, imgMade: M.imgMade - prevM.imgMade, imgCollected: M.imgFreed,
@@ -588,6 +591,16 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         for (const [k, [label, what, kind]] of Object.entries(D.info)) if (kind === g) h += `<label style="display:block;margin:3px 0"><input type="checkbox" data-f="${k}" ${fl[k] ? 'checked' : ''}> ${label} <small style="color:#aaa">${what}</small></label>`;
       }
       h += '<p><button data-a="apply">Apply flags and reload</button> <button data-a="clear">Clear flags</button></p>';
+      if (typeof UNITVIS === 'object') {   // live, mid-battle: no reload (a snapshot closes the window before each switch)
+        const on = (b) => (b ? ' style="outline:2px solid #ff0"' : '');
+        h += `<p style="margin:8px 0 4px"><b>Unit visibility</b> <small>(switches at once; each switch starts a new measuring window)</small></p><p>`;
+        for (const m of ['classic', 'enhanced', 'competitive']) h += `<button data-uv="${m}"${on(UNITVIS.mode === m)}>${m[0].toUpperCase() + m.slice(1)}</button> `;
+        h += '<br><small>Infantry size</small><br>';
+        for (const k of [1, 1.1, 1.15, 1.2]) h += `<button data-inf="${k}"${on(UNITVIS.P.inf === k)}>${Math.round(k * 100)}%</button> `;
+        h += '<br><small>Team colour strength (Enhanced and Competitive)</small><br>';
+        for (const [k, sat, tl] of [['as set', 0.45, 0.15], ['stronger', 0.75, 0.25], ['strongest', 1.05, 0.35]]) h += `<button data-tc="${sat},${tl}"${on(UNITVIS.P.sat === sat)}>${k}</button> `;
+        h += '</p>';
+      }
       h += '<p><b>Stress test</b><br><small>AI against AI on Copper Bluffs (if this device has it, else the map named), units added every 45 s: 10, 20, 40, 60, 80, 100 a side. Leave it running about 5 minutes.</small><br><button data-a="stress">Start stress test</button></p>';
       h += '<p><button data-a="flush">Upload now</button> <button data-a="hud">HUD on/off</button> <button data-a="export">Export (copy)</button> <button data-a="close">Close</button></p>';
       h += '<p><button data-a="off">Turn diagnostics off on this device</button></p>';
@@ -599,6 +612,15 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
       e.stopPropagation();
       const cb = e.target.closest('[data-f]');
       if (cb) { fl[cb.dataset.f] = cb.checked; if (cb.checked && cb.dataset.f === 'fps30') fl.fps60 = false; if (cb.checked && cb.dataset.f === 'fps60') fl.fps30 = false; return; }
+      const uv = e.target.closest('[data-uv],[data-inf],[data-tc]');
+      if (uv && typeof UNITVIS === 'object') {
+        D.flush();   // (the window so far, in the old setting)
+        if (uv.dataset.uv) UNITVIS.set(uv.dataset.uv);
+        else if (uv.dataset.inf) UNITVIS.setInf(+uv.dataset.inf);
+        else if (UNITVIS.mode !== 'classic') { const [a, b] = uv.dataset.tc.split(',').map(Number); UNITVIS.P.sat = a; UNITVIS.P.tlum = b; }   // (this battle only)
+        D.event('unitvis', UNITVIS.mode + ' inf ' + UNITVIS.P.inf);
+        draw(); return;
+      }
       const a = e.target.closest('[data-a]'); if (!a) return;
       const k = a.dataset.a;
       if (k === 'apply' || k === 'clear') { const f = k === 'clear' ? {} : Object.fromEntries(Object.entries(fl).filter(([, v]) => v)); D.setFlags(f); D.event('flags-set', Object.keys(f).join(',')); D.flush(); setTimeout(() => { location.hash = ''; location.reload(); }, 600); }
@@ -624,6 +646,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         if (s && s.game) lines.push(`units ${s.game.units} proj ${s.game.proj} fx ${s.game.fx} pathQ ${s.game.pathQ}`);
         lines.push(`est GPU tex ${(m.texBytes / 1048576).toFixed(0)} MB rb ${(m.rbBytes / 1048576).toFixed(0)} MB  canvas ${s ? s.mem.estimated.canvas.MB : '?'} MB`);
         if (DiagStress.note && DiagStress.running) lines.push(DiagStress.note);
+        if (typeof UNITVIS === 'object') lines.push(`units look ${UNITVIS.mode} inf ${Math.round(UNITVIS.P.inf * 100)}%  calls ${typeof GLR === 'object' ? GLR.calls : '?'}`);
         lines.push(`up ${st.sent} q ${st.queue}${st.flags.length ? '  flags ' + st.flags.join(',') : ''}`);
         hud.textContent = lines.join('\n');
       }
