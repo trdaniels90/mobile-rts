@@ -375,8 +375,9 @@ let V9ART = null, V9ART_P = null, V9_DISP = false;
 const tpackV9Q = (sc) => Math.max(0.05, Math.round(sc * 20) / 20);   // (sizes in steps of 0.05: rocks share sprites)
 function tpackV9Load() {
   if (V9ART_P) return V9ART_P;
-  return (V9ART_P = Promise.all([fetch('tpack/rocks-v9.json').then((r) => r.json()), fetch('pics/rocks-v9.webp').then((r) => r.blob()).then((b) => createImageBitmap(b))])
-    .then(([t, img]) => { V9ART = { t, img }; if (Object.values(V9_P3_POOL).flat(2).some((v) => Number.isInteger(v) && v > 0 && !V9_P3_KEEP.includes(t.names[v]) && !(v === 1)) && typeof console !== 'undefined') console.warn('rocks-v9: the Phase 3 pool does not match the strip'); if (typeof lowVegReset === 'function') lowVegReset(); return V9ART; }).catch(() => null));
+  const pic = (f) => fetch(f).then((r) => r.blob()).then((b) => createImageBitmap(b)), js = (f) => fetch(f).then((r) => r.json());
+  return (V9ART_P = Promise.all([js('tpack/rocks-v9.json'), pic('pics/rocks-v9.webp'), V9_P4 ? js('tpack/rocks-v9f.json') : null, V9_P4 ? pic('pics/rocks-v9f.webp') : null])
+    .then(([t, img, tf, imgf]) => { V9ART = { t, img, tf, imgf }; if (Object.values(V9_P3_POOL).flat(2).some((v) => Number.isInteger(v) && v > 0 && !V9_P3_KEEP.includes(t.names[v]) && !(v === 1)) && typeof console !== 'undefined') console.warn('rocks-v9: the Phase 3 pool does not match the strip'); if (typeof lowVegReset === 'function') lowVegReset(); return V9ART; }).catch(() => null));
 }
 // A picture cut from a 4x strip at its display size: one resample, HD.K (or 1) px a view px, _k set so it is drawn at its size.
 function tpackDisp(img, x, w, h, sc, flip) {
@@ -394,8 +395,10 @@ function tpackV9Sprite(i, sc) {
   const key = i + ':' + sc + (V9_P3 ? ':3' : '');
   let s = v9Cache.get(key);
   if (s) return s;
-  const [x, w, h, ox, oy] = V9ART.t.items[i];
-  s = { img: tpackDisp(V9ART.img, x, w, h, sc, false), ox: ox * sc, oy: oy * sc };
+  const F = i >= 1000;   // (V9 Phase 4: the replacement pieces, numbered from 1000)
+  if (F && !V9ART.tf) return null;
+  const [x, w, h, ox, oy] = F ? V9ART.tf.items[i - 1000] : V9ART.t.items[i];
+  s = { img: tpackDisp(F ? V9ART.imgf : V9ART.img, x, w, h, sc, false), ox: ox * sc, oy: oy * sc };
   if (V9_P3) tpackV9Contrast(s.img);   // (Phase 3)
   v9Cache.set(key, s);
   return s;
@@ -412,7 +415,7 @@ let V9_P3 = false;
 // (Phase 3: the kept pieces of each kind, by their place in the strip (tpack/rocks-v9.json names, checked when it loads);
 // 'BIG' the large boulders [piece, scale])
 const V9_P3_POOL = {"BIG": [[1, 1], [6, 1.38], [7, 1.38], [9, 1.38], [10, 1.38]], "M": [6, 7, 9, 10], "F": [13], "S": [15, 16, 17, 18, 19, 20, 21, 22], "ML": [24], "MM": [25, 27]};
-const tpackV9Pool = (cat) => V9_P3_POOL[cat] || [];
+const tpackV9Pool = (cat) => (V9_P4 && V9_P4_POOL[cat]) || V9_P3_POOL[cat] || [];
 // Lit faces a little lighter, shaded ones a little darker (about the rock's own middle tone); the brightest held under 212;
 // the cast shadow and the edges as they are. Once per sprite.
 function tpackV9Contrast(c) {
@@ -438,3 +441,12 @@ function tpackV5Harmonize(c) {
   }
   g.putImageData(id, 0, 0);
 }
+
+// V9 Phase 4: the final replacement rocks (owner, 2026-12-01: Red_Horizon_V9_Final_Rock_Pack, built by tools/tpack/v9f_art.py
+// into pics/rocks-v9f.webp and tpack/rocks-v9f.json; R08 rejected; ?v9p4=0 for Phase 3). Pieces numbered 1000 + their place in
+// that strip: L07, L08, L09, R07 (rounded, inland), ML04, F05, F06, F07. The large boulders are now L02 and the four new ones
+// (the solid mediums go back to being mediums); the mossy large ML03 and ML04; the formations F02 and the three new.
+const V9P4_OFF = typeof location !== 'undefined' && /[?&]v9p4=0\b/.test(location.search);
+const tpackV9P4 = (id) => tpackV9P3(id) && !V9P4_OFF;
+let V9_P4 = false;
+const V9_P4_POOL = { BIG: [[1, 1], [1000, 1], [1001, 1], [1002, 1], [1003, 1]], ML: [24, 1004], F: [13, 1005, 1006, 1007] };

@@ -4839,3 +4839,24 @@ ground key: the ground and its bakes unchanged, restamped only). The Phase 2 str
   map a third of the way toward the V9 grey-beige (`tpackV5Harmonize`); the crags, their texture and scree untouched.
 - **Counts:** upright rocks 555 -> 493, on open cells 142 -> 81 (all V5, none V9); distinct rock sprites 88 -> 70; flat
   stones 197 -> 526, shades 330 -> 329. Cliffs S (135, 124, 47), pad (100, 102, 69), water (53, 67, 97): unchanged.
+
+## V9 Phase 4: the final replacement rocks (Copper Bluffs only; branch claude/ra2-models, 2026-12-01, not released; awaiting approval)
+
+V9 Phase 3 backed up in `backup/v9-phase3-2026-12-01/`; `?v9p4=0` gives Phase 3 exactly, `?v9p3=0` Phase 2. The Red Horizon
+V9 Final Rock Pack (9 pieces at 4x; kept in `maps/designs/sheets/rocks-v9-final/`), built by
+`python3 -I tools/tpack/v9f_art.py maps/designs/sheets/rocks-v9-final <repo> R08` into `pics/rocks-v9f.webp` (1853 x 165,
+253 KB) and `tpack/rocks-v9f.json`, fetched with the V9 strip only for this map (tpack.js `tpackV9P4`, mapExtra `v9p4`
+outside the ground key). Pieces numbered 1000 + their place in that strip.
+
+- **Inspection** (each alone, on olive and on magenta, at 4x and at play size): all solid, rounded-angular boulders
+  (solidity 0.90-0.99 against their convex hull), no halo on magenta, the only canvas-edge contact the faint cast shadow at
+  the bottom (alpha under 200, no rock clipped). Holes: R08 a notch through its top-right edge (27 px): **rejected**. L08,
+  F05, F06 a stray see-through texel or two inside: filled from their neighbours. Anchors within 2-3 px of the measured
+  contact, F05's 8 px low: moved. **Kept: L07, L08, L09, R07, ML04, F05, F06, F07.**
+- **Pools** (`V9_P4_POOL`): large boulders L02, L07, L08, L09, R07 (R07, the rounded inland one, at 0.92); the solid mediums
+  back to being mediums only (Phase 3 drew them 1.38x as stand-in large ones); mossy large ML03, ML04; formations F02, F05,
+  F06, F07. Medium, small and mossy-medium pieces, the V6 bank boulders, placement, rings of flat stones, contact shades,
+  display-size sprites and 0.05 steps as in Phase 3. Each new formation tested alone on the four formation spots: all fit
+  their pair of rocky cells.
+- **Counts:** upright rocks 493, on open cells 81 (both unchanged); distinct rock sprites 70 -> 73. Cliffs S (135, 125, 48),
+  pad (100, 102, 69), water (53, 67, 97); map-check OK.

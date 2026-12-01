@@ -141,3 +141,6 @@ repaired by `tools/tpack/v8_art.py`.
 The V9 rocks (`pics/rocks-v9.webp`, `tpack/rocks-v9.json`; Copper Bluffs) are from the Red Horizon V9 Rock Asset Pack the owner
 had made externally for this game (ChatGPT, 2026-11-30; kept in `maps/designs/sheets/rocks-v9/`), cleaned up by
 `tools/tpack/v9_art.py` (detached shards and thin fringes removed, highlights eased).
+The V9 final replacement rocks (`pics/rocks-v9f.webp`, `tpack/rocks-v9f.json`; Copper Bluffs) are from the Red Horizon V9 Final
+Rock Pack the owner had made externally for this game (ChatGPT, 2026-12-01; kept in `maps/designs/sheets/rocks-v9-final/`),
+lightly repaired by `tools/tpack/v9f_art.py`.
