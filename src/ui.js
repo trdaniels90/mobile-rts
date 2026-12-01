@@ -148,7 +148,7 @@
     // Resizing a canvas wipes it: in a busy battle the automatic resolution (below) steps down and the radar went black until
     // its next redraw (most of a second on a struggling phone). Only resize when the size changes, and keep the picture.
     const rw = Math.max(1, Math.round(rr.width * DPR)), rh = Math.max(1, Math.round(rr.height * DPR));
-    if (rw !== radar.width || rh !== radar.height) {
+    if (rr.width >= 2 && (rw !== radar.width || rh !== radar.height)) {   // (not while folded away: setFold)
       let old = null;
       if (radar.width > 1 && radar.height > 1) { old = mkCanvas(radar.width, radar.height); old.getContext('2d').drawImage(radar, 0, 0); }
       radar.width = rw; radar.height = rh;
@@ -1916,6 +1916,23 @@ function draw() {
     updateSelbar(); updateSquads();   // the command panel and the highlight at once, not at the next HUD tick
   });
 
+  // Fold the build console (portrait, touch screens): the radar and build strips slide away, leaving the command and
+  // squad rows, for more battlefield. Kept on the device; a structure ready to place opens it again.
+  const foldBtn = document.getElementById('foldBtn');
+  function setFold(on, boot) {
+    on = !!on;
+    document.body.classList.toggle('fold', on);
+    foldBtn.setAttribute('aria-expanded', String(!on));
+    foldBtn.setAttribute('aria-label', on ? 'Show the build console' : 'Hide the build console');
+    foldBtn.firstElementChild.textContent = on ? '▴' : '▾';
+    if (boot) return;   // (at startup: the first layout() comes later)
+    try { localStorage.setItem('rh-fold', on ? '1' : '0'); } catch (_) {}
+    layout();
+  }
+  foldBtn.addEventListener('click', () => { setFold(!document.body.classList.contains('fold')); Sound.play('click'); });
+  try { if (localStorage.getItem('rh-fold') === '1') setFold(true, true); } catch (_) {}
+  let buildReadyWas = false;
+
   ui.boxBtn.addEventListener('click', () => {
     boxMode = !boxMode;
     ui.boxBtn.setAttribute('aria-pressed', String(boxMode));
@@ -2262,6 +2279,7 @@ function draw() {
       const types = stripTypes(team, side), sig = types.join();
       if (sig !== cameoSig[side]) { cameoSig[side] = sig; rebuildStrip(team, side, types); }
     }
+    let buildReady = false;
     for (const [type, el] of cameoEls) {
       let p = 0, st = '', count = 0, dim = false;
       const cat = type.startsWith('as:') ? 'assault' : type.startsWith('pw:') ? 'power' : type.startsWith('wl:') ? 'wall' : catOf(type);
@@ -2278,7 +2296,7 @@ function draw() {
         st = G.place && G.place.wall === type.slice(3) ? 'READY' : '';
       } else if (isBuildCat(cat)) {
         const sq = team.queues[cat];
-        if (sq && sq.type === type) { p = sq.progress; if (sq.ready) warmBuild(type, team.faction); st = sq.ready ? 'READY' : sq.stalled || !available(team, type) ? 'ON HOLD' : ''; }
+        if (sq && sq.type === type) { p = sq.progress; if (sq.ready) { warmBuild(type, team.faction); buildReady = true; } st = sq.ready ? 'READY' : sq.stalled || !available(team, type) ? 'ON HOLD' : ''; }
         else if (sq) dim = true;
       } else {
         const list = team.queues[cat];
@@ -2297,6 +2315,9 @@ function draw() {
       const ct = count > 1 ? String(count) : '';
       if (el.ct.textContent !== ct) el.ct.textContent = ct;
     }
+    // A structure ready to place opens a folded console, once (it can be folded again while it waits).
+    if (buildReady && !buildReadyWas && document.body.classList.contains('fold')) setFold(false);
+    buildReadyWas = buildReady;
     updateSelbar();
     updateSquads();
   }
@@ -2339,7 +2360,11 @@ function draw() {
       selSig = sig;
       ui.selBtns.innerHTML = btns.map(([a, l]) => `<button type="button" data-act="${a}"${a === 'repair' && bld && bld.repairing ? ' aria-pressed="true"' : ''}>${l}</button>`).join('');
     }
+    selMore();
   }
+  // The fade on the selection buttons' right edge (touch screens), while some are scrolled out of sight.
+  function selMore() { const b = ui.selBtns; b.classList.toggle('more', b.scrollLeft + b.clientWidth < b.scrollWidth - 2); }
+  ui.selBtns.addEventListener('scroll', selMore, { passive: true });
   ui.selBtns.addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');
     if (!b || !G) return;

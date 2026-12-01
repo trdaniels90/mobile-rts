@@ -56,6 +56,8 @@
 </div>
 
 <aside id="sidebar" data-faction="allies">
+  <!-- Portrait on touch screens: folds the radar and build strips away for more battlefield (ui.js setFold). -->
+  <button id="foldBtn" class="sb-fold touch-only" type="button" aria-expanded="true" aria-label="Hide the build console" title="Hide or show the build console"><span>▾</span></button>
   <div class="sb-radar"><canvas id="radar" aria-label="Radar"></canvas></div>
   <div class="sb-buttons">
     <button id="autoBtn" class="icon auto" type="button" aria-pressed="false" title="Attack: Auto attack sends every idle unit to attack, then new ground units set out in groups of 10 and aircraft go straight away (when off, everything guards the base); Attack move sends every ground unit once to a spot you tap, fighting on the way"><span>⚔︎</span><small>AUTO</small></button>

@@ -4107,3 +4107,16 @@ vehicle). The host alone adds the credits (`!G.remote`); a guest's credits arriv
   Portrait radar (after 2026.12.01.5): the radar column is 159 px, the height of the two build strips, so the square
   screen fills its steel housing (at 124 px an empty strip of housing showed under it once AUTO and SELECT moved up);
   screens 360 px wide or less keep 104 px with the radar centred. The desktop sidebar is unchanged. RETURN's ↩ and AUTO's ⚔ carry U+FE0E so iPhones draw them as text, not emoji.
+
+## More battlefield on phones (2026-12-01, not released, looks only, both modes)
+
+- **Fold the console** (portrait, touch screens): a tab on the console's top right edge (`#foldBtn`, ui.js `setFold`) hides
+  the radar and build strips (`body.fold`, `--cons-h` 95 px), leaving the command and squad rows: on an iPhone 13 the
+  battlefield goes from 383 to 547 px tall. Kept on the device (`rh-fold`). A structure becoming ready to place opens it
+  once (`buildReady` in `updateSidebar`); it can be folded again while the structure waits. `layout()` skips resizing the
+  radar canvas while it has no size, so it comes back sharp. Not in landscape, not while spectating.
+- **Landscape, touch:** no ▲▼ arrows under the build strips (they scroll with a swipe; ~26 px more for the icons).
+- **Selection panel, touch:** one line (`#selbar` nowrap): the count and health, then the buttons scrolling sideways,
+  with a fade on the right edge while some are out of sight (`.more`, `selMore`). About 46 px tall, was about 115 in portrait.
+- **Announcer, portrait:** `min(17px, 4.6vw)`, so "Select a structure to build" is one line even on a 320 px screen; a
+  long message wraps to a second small line rather than being cut.

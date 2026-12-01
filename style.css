@@ -117,7 +117,18 @@ body.touch #menuBtn::after { content: ''; position: absolute; left: -6px; right:
 body.touch .sb-buttons { flex-wrap: wrap; }
 body.touch .sb-buttons .icon { flex: 1 1 30%; min-height: 36px; }
 body.touch #returnBtn small, body.touch #boxBtn small, body.touch #giveBtn small { font-size: 9px; }
-body.touch #sidebar { grid-template-rows: auto auto auto minmax(0, 1fr) auto; grid-template-areas: "radar" "buttons" "squad" "strips" "arrows"; }
+body.touch #sidebar { grid-template-rows: auto auto auto minmax(0, 1fr); grid-template-areas: "radar" "buttons" "squad" "strips"; }
+body.touch .sb-arrows { display: none; }   /* (touch: the build strips scroll with a swipe; the arrows are for a mouse) */
+.sb-fold { display: none; }
+/* Touch screens: the selection panel on one line (count and health, then buttons that scroll sideways), so it covers
+   as little of the battlefield as it can. */
+body.touch #selbar { flex-wrap: nowrap; max-width: calc(var(--gw) - 16px - var(--safe-l)); }
+body.touch .sel-info { flex: none; max-width: 110px; }
+body.touch #selName { font-size: 13px; }
+body.touch #selBtns { flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
+body.touch #selBtns.more { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); }   /* (more buttons off to the right) */
+body.touch #selBtns::-webkit-scrollbar { display: none; }
+body.touch #selBtns button { flex: none; touch-action: pan-x; }
 .icon[aria-pressed="true"] { color: #fff; background: linear-gradient(180deg, var(--accent), #262829); }
 .icon[aria-pressed="true"] small { color: #fff; }
 
@@ -683,6 +694,20 @@ body.touch #sidebar { grid-template-rows: auto auto auto minmax(0, 1fr) auto; gr
 @media (orientation: portrait) {
   :root { --cam-h: auto; --cons-h: 176px; }
   body.touch { --cons-h: 259px; }   /* the command and squad rows on top of the console */
+  body.touch.fold { --cons-h: 95px; }   /* folded: only the command and squad rows */
+  body.touch.fold #sidebar { grid-template-rows: auto auto; grid-template-areas: "buttons buttons" "squad squad"; }
+  body.touch.fold #sidebar .sb-radar, body.touch.fold #sidebar .sb-strips { display: none; }
+  /* The fold handle: a tab on the console's top edge, at the right. */
+  body.touch .sb-fold {
+    display: flex; align-items: center; justify-content: center; position: absolute; z-index: 1;
+    top: -24px; right: calc(var(--safe-r) + 8px); width: 64px; height: 24px; padding: 0;
+    color: #d4d6cc; font-size: 16px; line-height: 1; border-bottom: 0; border-radius: 8px 8px 0 0;
+    background: linear-gradient(180deg, #55585a, var(--metal)); border: 2px solid; border-color: var(--metal-hi) var(--metal-lo) transparent var(--metal-hi);
+  }
+  body.touch .sb-fold::after { content: ''; position: absolute; left: -8px; right: -8px; top: -12px; bottom: 0; }   /* (a bigger area to tap) */
+  body.spectate .sb-fold { display: none !important; }
+  /* The announcer on one smaller line, so it covers less of the battlefield. */
+  #eva { font-size: min(17px, 4.6vw); letter-spacing: 0.03em; }   /* (one line for most messages; a long one wraps, small) */
   .credits { width: auto; min-width: 120px; }
   #sidebar {
     top: auto; left: 0; right: 0; bottom: 0; width: auto;
