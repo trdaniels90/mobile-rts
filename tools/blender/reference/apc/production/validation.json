@@ -1,0 +1,22 @@
+{
+ "lines": [
+  "Packing (pack.py --muzzle 4.37 0.525 --turret-off 0.5): 32 facings at R 4, 96 frames + 64 shadows, 736 KB, sheets hash b79ca6e43d00; zc 10",
+  "Mask edges (fix_masks, as the Ranger): 1308 px added in the layers, 112 in the cameo",
+  "verify_layers.py: no clipping; every pivot a whole game px; layers put together against the approved Revision 2 renders: best match at shift (0, 0) at all 8",
+  "  directions, mean colour difference 1.0-1.8 / 255 (the Ranger 3.5-5.5); muzzle: the gun tip within 0.38 game px of the manifest point (mean 0.20), 32 facings",
+  "team_check32.py: blue outside the mask 0 / 0 / 0 px at 4, 2 and 1 px a game px (the Ranger 4 / 0 / 0); masked but not blue 123 / 11 / 3 px (the side panels",
+  "  edge-on at the rear facings: thin slivers, recoloured correctly); production_sheet.py team: 0 px blue outside the mask at two facings and the build-menu picture",
+  "apc_check.js fire (8 APCs, one each direction, PC): 48 APC tracers, 48 from the drawn gun tip, max 0 px off, height 8.79 = expected 8.79; recoil 0.6 game px;",
+  "  every APC fired (6, 5, 7, 7, 5, 7, 7, 5 rounds); 38 other tracers were the target riflemen's, not counted; no errors",
+  "apc_check.js lineup (Village at noon, beside the Ranger, Light and Medium Tanks): PC normal and furthest zoom, emulated iPhone normal and furthest: no errors",
+  "apc_check.js wreck: two APCs and a Light Tank destroyed, the fires out: no errors (wrecks as the shared pipeline makes them)",
+  "battle.js --mine apc --theirs htank: PC and emulated iPhone, APCs fired, APC and Heavy Tank wrecks, no errors; MP4s r-pc.mp4, r-iphone.mp4",
+  "overlap.js --types apc,ltank: 6 APCs packed at closest 20.6 game px (r 9; Light Tanks 22.2, r 8); build-menu pictures load (Allies 117 KB each); no errors",
+  "fidelity.js VTYPE=apc: kept iPhone normal 41%%, iPhone max 97%%, PC 1x normal 80%% (the Ranger 46 / 98 / 84); frames at the masters' pixels",
+  "Regression (the five approved vehicles, after the rhveh.js TYPES change): Medium, Heavy, Light, Mammoth, Ranger all \"match the approved reference\"",
+  "Frame times (apc_check.js perf, 12 APCs driving and firing; emulated, software WebGL, indicative only): PC 196 ms mean (voxel 182), iPhone 74 ms (voxel 149);",
+  "  RHVeh frames 43.5 MB with all six vehicles' types loaded; no errors",
+  "Game side: drawing only (rhveh.js TYPES + apc, sw.js ART, perf.js label). No data.js, world.js, snapshot or server change; the Soviet btr stays voxel.",
+  "Not checked: a physical iPhone (emulation only, as every pre-rendered vehicle so far)"
+ ]
+}

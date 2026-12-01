@@ -86,11 +86,11 @@ def frm(sheet, f, shadow=False):
     return c
 rows = []
 hdr = ['body (hull)', 'weapon mount', 'machine gun', 'body shadow', 'gun shadow', 'put together']
-cells = [titled(row([titled(Image.new('RGB', (150, 1), BG), h, size=12) for h in hdr], 8), 'Each row a direction (facing index of 32); layers at R 4 x1.5', size=13)]
+cells = [titled(row([titled(Image.new('RGB', (150, 1), BG), h, size=12) for h in hdr], 8), 'Each row a direction (facing index of 32); layers at R 4 x1.5 (mount, gun and gun shadow x4)', size=13)]
 for k in range(8):
     i = k * 4; parts = [frm(col, man['frames']['hull'][i]), frm(col, man['frames']['turret'][i]), frm(col, man['frames']['barrel'][i]),
                         frm(shd, man['shadows']['hull'][i], True), frm(shd, man['shadows']['barrel'][i], True), compose(repo, TYP, face=i * 2 * math.pi / N, shadow=True)]
-    cs = [cell(p, 150, 150, (200, 200, 196) if j in (3, 4) else GRASS if j == 5 else PANEL, 1.5) for j, p in enumerate(parts)]
+    cs = [cell(p, 150, 150, (200, 200, 196) if j in (3, 4) else GRASS if j == 5 else PANEL, 4.0 if j in (1, 2, 4) else 1.5) for j, p in enumerate(parts)]   # (the small mount, gun and gun shadow at x4)
     cells.append(titled(row(cs, 8), 'facing %d (%s)' % (i, LAB[k]), size=12))
 rows.append(row([cells[0]]))
 for c in cells[1:]: rows.append(c)
@@ -130,23 +130,23 @@ def crop(path, box=None, k=1.0):
     return im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS) if k != 1 else im
 ld, bd = opt('--lineup-dir'), opt('--battle-dir')
 if ld:
-    rows = [titled(crop(os.path.join(ld, 'lineup-pc-normal.png'), (520, 300, 1040, 520)), 'PC 1440 x 900 at 1x, normal zoom (3 px a game px): device pixels',
+    rows = [titled(crop(os.path.join(ld, 'lineup-pc-normal.png'), (520, 290, 1080, 520)), 'PC 1440 x 900 at 1x, normal zoom (3 px a game px): device pixels',
                    'Columns: Ranger, Light Tank R2, Medium Tank R7, APC; rows facing down-right, left, up-right. Village at noon; every vehicle drawn by the game.'),
-            titled(crop(os.path.join(ld, 'lineup-iphone-normal.png'), (900, 330, 1750, 820), 0.8), 'Emulated iPhone 13 landscape, normal zoom (4.5 device px a game px), shown at 0.8')]
+            titled(crop(os.path.join(ld, 'lineup-iphone-normal.png'), (820, 290, 1680, 650), 0.8), 'Emulated iPhone 13 landscape, normal zoom (4.5 device px a game px), shown at 0.8')]
     stack(rows, NAME + ' - Gate 4: F. beside the approved Allied tanks', 'In the RA2 build: the APC from its packed sheets, the approved vehicles from theirs. Emulated iPhone, not a physical one.', 'F_gameplay.png')
     rows = [row([titled(crop(os.path.join(ld, 'lineup-pc-normal.png'), (0, 0, 1265, 900), 0.5), 'PC normal zoom (3 px a game px), shown at half size'),
                  titled(crop(os.path.join(ld, 'lineup-pc-min.png'), (0, 0, 1265, 900), 0.5), 'PC furthest out (2 px a game px), shown at half size')]),
             row([titled(crop(os.path.join(ld, 'lineup-iphone-normal.png'), None, 0.3), 'Emulated iPhone 13, normal zoom, shown at 0.3'),
                  titled(crop(os.path.join(ld, 'lineup-iphone-min.png'), None, 0.3), 'Emulated iPhone 13, furthest out (0.75 CSS px a game px), shown at 0.3')]),
-            row([titled(crop(os.path.join(ld, 'lineup-pc-min.png'), (560, 330, 900, 520), 2.0), 'PC furthest out, enlarged x2 (nearest pixels kept by Lanczos)'),
-                 titled(crop(os.path.join(ld, 'lineup-iphone-min.png'), (1000, 440, 1360, 620), 2.0), 'iPhone furthest out, enlarged x2')])]
+            row([titled(crop(os.path.join(ld, 'lineup-pc-min.png'), (580, 340, 960, 510), 2.0), 'PC furthest out, enlarged x2 (nearest pixels kept by Lanczos)'),
+                 titled(crop(os.path.join(ld, 'lineup-iphone-min.png'), (960, 410, 1400, 620), 2.0), 'iPhone furthest out, enlarged x2')])]
     stack(rows, NAME + ' - Gate 4: G. normal and furthest zoom', 'The same line-up as F at both zoom limits.', 'G_zoom.png')
 if bd:
     rows = [row([titled(crop(os.path.join(bd, 'r-pc-1.png'), None, 0.6), 'PC: four APCs drive in against four Heavy Tanks (shown at 0.6)'),
                  titled(crop(os.path.join(bd, 'r-pc-close.png'), None, 0.6), 'PC close: guns turning on the targets, tracers from the gun tips')]),
             row([titled(crop(os.path.join(bd, 'r-iphone-1.png'), None, 0.4), 'Emulated iPhone 13 (shown at 0.4)'), titled(crop(os.path.join(bd, 'r-iphone-close.png'), None, 0.4), 'Emulated iPhone 13, close')])]
     fs = os.path.join(ld or '', 'fire-1.png')
-    if ld and os.path.exists(fs): rows.append(titled(crop(fs, (440, 280, 1240, 760)), 'Eight APCs each firing in its own direction (apc_check.js fire): each tracer leaves its drawn gun tip'))
+    if ld and os.path.exists(fs): rows.append(titled(crop(fs, (420, 260, 1260, 800)), 'Eight APCs each firing in its own direction (apc_check.js fire): each tracer leaves its drawn gun tip'))
     stack(rows, NAME + ' - Gate 4: H. APCs moving and engaging', 'MP4s of the battle on PC and iPhone beside this sheet. Emulated devices (software WebGL).', 'H_battle.png')
 
 # ---- I: validation -------------------------------------------------------------------------------------------------------------

@@ -4447,7 +4447,7 @@ game px, body, wheels, cab and windows, bed, spare, antenna, grille, bumper and 
   Ranger in future physical-device performance and stability testing).
 - No further Ranger artwork revisions. Not released (the RA2 build keeps its last published version until the owner says).
 
-## Allied APC, HD pre-rendered (2026-12-01, RA2 build only: Gate 2 Revision 2 approved; Gate 3 awaiting the owner's approval)
+## Allied APC, HD pre-rendered (2026-12-01, RA2 build only: Gate 3 approved; Gate 4 awaiting the owner's final approval; not released)
 
 The sixth vehicle to the locked standard (`docs/vehicle-art-template.md`), Gate 1 of the four gates. Owner (2026-12-01): use the
 "Allied Tracked APC" board (`voxels/apc/gate1_concept.webp`) as the Gate 1 art reference, fitted to the Allied APC's existing
@@ -4549,6 +4549,33 @@ Blender. The Soviet `btr` is a separate type and out of scope.
   the other parts present, unseen and casting), so the check measures draw order, not missing shadows. `gate3_sheet.py` now takes
   several reference vehicles (`--ref ranger,ltank,mtank`) and `--script`, `--battle-note`, `--layers-note` captions (the
   Mammoth's sheets rebuild as before). Renders: `gate3/renders/layers/` (after), `layers_before_fix/`, `battle/`.
+
+### APC Gate 4: production and integration (2026-12-01, owner: Gate 3 approved at 7a80c24; awaiting final approval; not released)
+
+- **Production:** `apc_hd.py <layers> production` (32 facings at R 4, 20 min) and `cameo --hi`, the approved Revision 2 model
+  with the Gate 3 layering fix. New local step `fix_masks` (as the Ranger's): 1308 px added in the layers, 112 in the cameo.
+  Packed: `pack.py <layers> . apc --muzzle 4.37 0.525 --turret-off 0.5 --cameo <dir>` -> `vehicles/apc/` (736 KB; sheets
+  2040 x 208, shadows 2044 x 132; hash b79ca6e43d00). Turret layer = the weapon mount with the receiver (pivot 0.5 game px
+  ahead of the middle, zc 10: its pictures' centre above the ground); barrel layer = the gun from the shield's face (muzzle 4.37
+  out from the pivot, 0.525 above zc: the gun tip 4.87 ahead of the centre at 10.5 game px).
+- **Game side (drawing only; no data.js, world.js, snapshot or server change):** rhveh.js `TYPES` adds `apc` (the Allied APC;
+  the Soviet `btr` keeps its voxel model); recoil 0.6 game px, the small flash at the gun tip and tracers from the drawn gun come
+  from the shared code the Ranger added (art.js, rhveh.js vehTracerFrom); the cameo and the wreck from the sheets as for every
+  pre-rendered vehicle; cargo pips unchanged. sw.js caches the sheets; perf.js names it.
+- **Checks:** verify_layers.py (no clipping, whole-px pivots, layers against the approved Revision 2 renders at shift (0, 0), mean
+  1.0-1.8 / 255; muzzle within 0.38 px); team_check32.py (blue outside the mask 0 / 0 / 0 px at 4, 2, 1 px a game px);
+  production_sheet.py team (0 px); new `preview/apc_check.js` (a copy of ranger_check.js: line-ups beside the Ranger, Light and
+  Medium Tanks at normal and furthest zoom on PC and emulated iPhone; 8 APCs firing: 48 of 48 APC tracers from the drawn gun tip,
+  0 px off, at the expected height; it now matches shooters by height too, so a target rifleman standing beside another APC's
+  gun is not counted; wrecks; 12 APCs moving and firing with frame times, pre-rendered against ?veh=voxel); battle.js
+  (`--mine apc --theirs htank`: PC and iPhone, APCs fired, APC and Heavy Tank wrecks, no errors, MP4s); overlap.js (`--types
+  apc,ltank --faction allies`: 20.6 px apart, r 9); fidelity.js VTYPE=apc (kept iPhone normal 41%, max 97%, PC 1x normal 80%);
+  the five approved vehicles' regression checks all match their references.
+- **Wreck:** the shared pipeline (rhveh.js BURNT from the same pictures, painted into the ground under the smoke): in play a dark
+  patch, as the approved vehicles' (the owner's outstanding shared wreck item; not changed per vehicle).
+- Sheets: `tools/blender/reference/apc/production/` (A inventory, B 32 facings, C layers, D team colours (32 facings x 6 colours;
+  two facings and the cameo), E cameo and wreck, F directions and gameplay, G zoom, H battle, I validation; verify_layers.png;
+  `ingame/` MP4s, report.json, the cited screenshots). Sheet tool `preview/apc_gate4_sheet.py` (a copy of ranger_gate4_sheet.py).
 
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 

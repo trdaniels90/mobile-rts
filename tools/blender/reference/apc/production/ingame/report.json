@@ -1,0 +1,87 @@
+{
+ "lineup-pc": "no errors",
+ "lineup-iphone": "no errors",
+ "fire": {
+  "gameSecs": 1.700000000000002,
+  "apcTracers": 48,
+  "otherTracers": 38,
+  "fromGun": 48,
+  "maxOffFromTip": 0,
+  "heightPx": 8.786773760847355,
+  "expectedHeight": 8.786773760847355,
+  "misses": [],
+  "muzzle": {
+   "len": 4.37,
+   "lift": 0.525
+  },
+  "turret": {
+   "off": 0.5,
+   "zc": 10
+  },
+  "kickAtShot": 0.6,
+  "firedBy": [
+   6,
+   5,
+   7,
+   7,
+   5,
+   7,
+   7,
+   5
+  ],
+  "errors": "no errors"
+ },
+ "wreck": "no errors",
+ "perf-pc": {
+  "frames": 31,
+  "meanMs": 196.2,
+  "p95Ms": 266.7,
+  "shots": 24,
+  "memoryMB": {
+   "masters": 0,
+   "frames": 43.51,
+   "files": 5.92,
+   "sets": 0
+  },
+  "errors": "no errors"
+ },
+ "perf-pc-voxel": {
+  "frames": 33,
+  "meanMs": 182.2,
+  "p95Ms": 216.7,
+  "shots": 48,
+  "memoryMB": {
+   "masters": 0,
+   "frames": 0,
+   "files": 0,
+   "sets": 0
+  },
+  "errors": "no errors"
+ },
+ "perf-iphone": {
+  "frames": 82,
+  "meanMs": 73.7,
+  "p95Ms": 150.1,
+  "shots": 165,
+  "memoryMB": {
+   "masters": 0,
+   "frames": 43.51,
+   "files": 5.92,
+   "sets": 0
+  },
+  "errors": "no errors"
+ },
+ "perf-iphone-voxel": {
+  "frames": 41,
+  "meanMs": 149.1,
+  "p95Ms": 216.7,
+  "shots": 47,
+  "memoryMB": {
+   "masters": 0,
+   "frames": 0,
+   "files": 0,
+   "sets": 0
+  },
+  "errors": "no errors"
+ }
+}

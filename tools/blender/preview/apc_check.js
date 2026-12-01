@@ -76,8 +76,9 @@ const hold = (p) => p.evaluate(() => { const c = __ps.cam, k = window.__cam; c.x
       vehTracerFrom = function (f) {
         const first = f._vt === undefined, v = orig(f);
         if (first) {
-          const u = window.__rg.find((r) => { const s = muzzle(r); return Math.abs(s.x - f.x) < 1.5 && Math.abs(s.y - f.y) < 1.5; });
-          if (!v || !u) window.__tr.push(null);
+          const u = window.__rg.find((r) => { const s = muzzle(r); return Math.abs(s.x - f.x) < 1.5 && Math.abs(s.y - f.y) < 1.5 && Math.abs((s.h || 0) - (f.h0 || 0)) < 0.5; });   // (height too, as vehTracerFrom: a target rifleman can stand beside another APC's gun)
+          if (!u) window.__tr.push({ other: true });   // (another shooter's tracer, e.g. a target rifleman's: not an APC's)
+          else if (!v) { window.__tr.push(null); (window.__miss = window.__miss || []).push({ fx: [f.x, f.y, f.h0, f.kind, f.t], mz: muzzle(u), alive: u.alive, active: RHVeh.active(u.def), t: G.t }); }
           else window.__tr.push({ d: Math.hypot(v[0] - (u.x + Math.cos(u.face) * m.turret.off + Math.cos(u.tface) * m.muzzle.len), v[1] - (u.y + Math.sin(u.face) * m.turret.off + Math.sin(u.tface) * m.muzzle.len)), h: v[2] });
         }
         return v;
@@ -87,9 +88,9 @@ const hold = (p) => p.evaluate(() => { const c = __ps.cam, k = window.__cam; c.x
     await p.waitForTimeout(4000); await hold(p);
     for (let k = 0; k < 3; k++) { await p.waitForTimeout(450); await p.screenshot({ path: `${out}/fire-${k}.png` }); }
     report.fire = await p.evaluate(() => {
-      const t = window.__tr, ok = t.filter(Boolean), m = RHVeh.man('apc');
-      return { gameSecs: G.t, tracers: t.length, fromGun: ok.length, maxOffFromTip: Math.max(...ok.map((v) => v.d)), heightPx: ok[0] && ok[0].h, expectedHeight: (m.turret.zc + m.muzzle.lift) * VK,
-        muzzle: m.muzzle, turret: m.turret, kickAtShot: 0.6 * recoil({ shotAt: G.t }), firedBy: window.__rg.map((u) => u.shots || 0) };
+      const t = window.__tr.filter((v) => !(v && v.other)), ok = t.filter(Boolean), m = RHVeh.man('apc');
+      return { gameSecs: G.t, apcTracers: t.length, otherTracers: window.__tr.length - t.length, fromGun: ok.length, maxOffFromTip: Math.max(...ok.map((v) => v.d)), heightPx: ok[0] && ok[0].h, expectedHeight: (m.turret.zc + m.muzzle.lift) * VK,
+        misses: window.__miss || [], muzzle: m.muzzle, turret: m.turret, kickAtShot: 0.6 * recoil({ shotAt: G.t }), firedBy: window.__rg.map((u) => u.shots || 0) };
     });
     report.fire.errors = errs.length ? errs : 'no errors';
     await ctx.close();
