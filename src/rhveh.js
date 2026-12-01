@@ -23,7 +23,7 @@
 /* global hullSprite, turretSprite, barrelSprite, turretOffset, turretZ, BURNT, mkCanvas, HEADLESS, GLR, rgbInt, toView */
 
 const RHVeh = (() => {
-  const TYPES = ['mtank', 'htank', 'ltank', 'mammoth'];   // (the Heavy Tank: twin guns, masters in Soviet red; the Light Tank: turret well behind the middle; the Mammoth: twin guns fired together, missile pods; docs/NOTES.md)
+  const TYPES = ['mtank', 'htank', 'ltank', 'mammoth', 'ranger'];   // (the Heavy Tank: twin guns, masters in Soviet red; the Light Tank: turret well behind the middle; the Mammoth: twin guns fired together, missile pods; the Ranger: a machine gun on a roof mount, its tracers from the drawn gun (vehTracerFrom); docs/NOTES.md)
   const q = typeof location !== 'undefined' ? location.search : '';
   let pref = 'sprite';
   try { if (typeof localStorage !== 'undefined' && localStorage.getItem('rh-veh') === 'voxel') pref = 'voxel'; } catch (_) {}
@@ -326,6 +326,25 @@ function vehShotFix(p, gx, gy) {
   if (!f) return null;
   const w = Math.max(0, 1 - Math.hypot(gx - p.x0, gy - (p.y0 + p.h0)) / 30);
   return w > 0 ? [f[0] * w, f[1] * w, f[2] * w] : null;
+}
+// art.js: a bullet's tracer (world.js: an effect from the simulation's muzzle, data.js's 8 game px out and turretZ + 1.5 up)
+// drawn from a pre-rendered machine gun's drawn end instead. Drawing only: the shooter is found once, by its simulated muzzle
+// (the tracer's start), among the pre-rendered units with a bullet weapon, and the answer kept on the effect ([ground x,
+// ground y, height] in world px, or null: drawn as before, e.g. an online copy whose unit has moved on since the shot).
+function vehTracerFrom(fx) {
+  if (fx._vt !== undefined) return fx._vt;
+  fx._vt = null;
+  if (typeof muzzle !== 'function' || typeof G === 'undefined' || !G) return null;
+  for (const u of G.entities) {
+    if (u.kind !== 'unit' || !u.alive || !u.def || !u.def.weapon || u.def.weapon.proj !== 'bullet' || !RHVeh.active(u.def)) continue;
+    const s = muzzle(u);
+    if (Math.abs(s.x - fx.x) > 1.5 || Math.abs(s.y - fx.y) > 1.5 || Math.abs((s.h || 0) - (fx.h0 || 0)) > 0.5) continue;
+    const m = RHVeh.man(u.def.type), t = u.tface !== undefined ? u.tface : u.face;
+    fx._vt = [u.x + Math.cos(u.face) * m.turret.off + Math.cos(t) * m.muzzle.len, u.y + Math.sin(u.face) * m.turret.off + Math.sin(t) * m.muzzle.len,
+      (m.turret.zc + m.muzzle.lift) * VK];
+    break;
+  }
+  return fx._vt;
 }
 // art.js: the muzzle flash at the gun's real end: { len: game px out from the turret's pivot, lift: game px above the
 // turret pictures' centre, side: (twin guns) game px from the turret's middle line to each gun }, or null (the usual from

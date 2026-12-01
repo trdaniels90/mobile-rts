@@ -2507,8 +2507,10 @@ function drawUnitBody(g, u, t) {
   // A tank gun firing kicks the turret back along the barrel (recoil); the hull stays put.
   // (rhveh.js vehPodShot: a pre-rendered vehicle with missile pods, the Mammoth: a rocket alone kicks no gun; null otherwise)
   const pod = typeof vehPodShot === 'function' ? vehPodShot(u) : null;
-  const rk = u.def.weapon && u.def.weapon.proj === 'shell' && !isAirborne(u) && !(pod && pod.only) ? recoil(u) : 0;
-  const kick = rk * (u.type === 'mammoth' || u.type === 'htank' ? 2 : 1.6);
+  // (a pre-rendered machine gun, the Ranger's, rhveh.js: each round kicks its gun back a little along itself, 0.6 game px)
+  const mg = u.def.weapon && u.def.weapon.proj === 'bullet' && typeof vehMuzzle === 'function' && !isAirborne(u) && !!vehMuzzle(u);
+  const rk = u.def.weapon && (u.def.weapon.proj === 'shell' || mg) && !isAirborne(u) && !(pod && pod.only) ? recoil(u) : 0;
+  const kick = rk * (u.type === 'mammoth' || u.type === 'htank' ? 2 : mg ? 0.6 : 1.6);
   const ship = u.def.draw === 'ship', a0 = g.globalAlpha;
   if (ship) {
     if (u.moving) shipWake(g, u, t);
@@ -2560,7 +2562,7 @@ function drawUnitBody(g, u, t) {
       const len = mz ? mz.len : u.def.size.tur ? u.def.size.tur + u.def.size.barrel : 8;
       const side = u.def.weapon && u.def.weapon.stagger && u.barrel ? u.barrel * (mz && mz.side ? mz.side : 1.6) : twinTogether && mz && mz.side ? -mz.side : 0;   // a staggered twin gun: at the barrel that fired (a pair fired together: the right gun first)
       const fx = tx + Math.cos(u.tface) * len + Math.sin(u.tface) * side, fy = ty + Math.sin(u.tface) * len - Math.cos(u.tface) * side;
-      if (mz) { const [mx, my] = liftPt(fx, fy, mz.lift * VK); flash(g, mx, my, 2); }   // (lifted to the gun's height above the turret's centre)
+      if (mz) { const [mx, my] = liftPt(fx, fy, mz.lift * VK); flash(g, mx, my, u.def.draw === 'jeep' || u.def.draw === 'apc' ? 1 : 2); }   // (lifted to the gun's height above the turret's centre; a machine gun's smaller flash)
       else flash(g, fx, fy - 1.5, u.def.draw === 'jeep' || u.def.draw === 'apc' ? 1 : 2);
     }
   }
@@ -3582,7 +3584,9 @@ function drawEffect(g, fx) {
       g.globalAlpha = 1 - k;
       g.strokeStyle = '#ffe48a'; g.lineWidth = 1;
       // Each end at its height (world.js: the gun's h0, the target's h2, folded into y), straight up the screen.
-      const [ax, ay] = liftPt(fx.x, fx.y + (fx.h0 || 0), fx.h0 || 0), [bx, by] = liftPt(fx.x2, fx.y2 + (fx.h2 || 0), fx.h2 || 0);
+      // (a pre-rendered machine gun's tracer from its drawn end: rhveh.js vehTracerFrom, drawing only)
+      const vt = typeof vehTracerFrom === 'function' ? vehTracerFrom(fx) : null;
+      const [ax, ay] = vt ? liftPt(vt[0], vt[1], vt[2]) : liftPt(fx.x, fx.y + (fx.h0 || 0), fx.h0 || 0), [bx, by] = liftPt(fx.x2, fx.y2 + (fx.h2 || 0), fx.h2 || 0);
       g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
       g.fillStyle = '#fffbe0'; g.fillRect(Math.round(bx - 1), Math.round(by - 1), 2, 2);
       g.globalAlpha = 1;
