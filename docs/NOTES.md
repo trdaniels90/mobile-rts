@@ -4947,3 +4947,13 @@ V10 Phase 2 is the baseline; `?v10p3=0` gives it back (tpack.js `V10_P3`; its la
 - **Measured** (HD, the usual camera; the same gold mask on all three): gold cover 23.7% (Phase 2 33.1%, target 19.8%); gold
   mean (197, 167, 62), lit (233, 217, 88), shade (164, 119, 49); target (192, 176, 50), (244, 227, 83), (156, 137, 23). Cliffs
   S (134, 125, 48), pad (100, 102, 69). map-check OK.
+
+## V11 Phase 1: terrain cohesion audit (Copper Bluffs; branch claude/ra2-models, 2026-12-01; report only)
+
+V10 Phase 3 is locked. No code or art changed. The full report is `docs/v11-phase1-audit.md`. In brief:
+- The map is greener, brighter and shallower in its darks than the target.
+- The HD frame is sized to the view rather than the screen and is shown with bilinear filtering; sprites are point-sampled.
+  Together these cause aliasing and wasted pixels.
+- Copper Bluffs still decodes the 32 MB of old field strips that V10 replaced.
+- Proposed order: screen-resolution frame and sprite filtering; drop the old field strips; grade; shadows and grounding;
+  shorelines; pads; composition; a V10 cache ceiling.
