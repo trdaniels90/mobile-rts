@@ -525,9 +525,30 @@ const Net = (() => {
     if (G) G.boot = false;
   }
   // A replay's snapshot (replay.js): applied as a guest's is. quiet: no sounds or effects (skipping ahead), marks kept.
-  function replayApply(s, quiet) {
+  // linear: units take the snapshot's place at once (replayLerp then moves them on to the next one), not eased toward it.
+  function replayApply(s, quiet, linear) {
     if (quiet) { s = Object.assign({}, s); delete s.fx; if (s.ev) s.ev = s.ev.filter((v) => v[0] === 'd'); }
-    applySnapshot(s);
+    noGlide = !!linear;
+    try { applySnapshot(s); } finally { noGlide = false; }
+  }
+  // A replay knows the next snapshot: each unit it moves goes in a straight line from where it is now (time t0) to its
+  // place there (time next.t), in guestStep. (Replays are recorded 2 a second: eased like an online copy they would
+  // stop and go.) A jump of more than 6 cells is left to the next snapshot (it appears there).
+  function replayLerp(t0, next) {
+    if (!next.e || !(next.t > t0)) return;
+    for (const id in next.e) {
+      const x = G.byId.get(+id), d = next.e[id];
+      if (!x || x.kind !== 'unit') continue;
+      let L = null;
+      for (const k of LERP) {
+        if (!(k in d)) continue;
+        const v = unpack(d[k]);
+        if (typeof v !== 'number' || typeof x[k] !== 'number') continue;
+        if ((k === 'x' || k === 'y') && Math.abs(v - x[k]) > CELL * 6) continue;
+        (L || (L = {}))[k] = [x[k], v];
+      }
+      x._lin = L; x._lt0 = t0; x._lt1 = next.t; if (L && x._to) for (const k in L) delete x._to[k];
+    }
   }
   // Ask the game server to keep the battle just played as a replay (the debrief's Save replay); false: not on the server.
   function saveReplay() { if (!onServer()) return false; send({ k: 'savereplay' }); return true; }
@@ -684,6 +705,7 @@ const Net = (() => {
   const applyCommand = (m) => NetCore.applyCommand(peerSide(), m);
 
   const LERP = ['x', 'y', 'alt', 'face', 'tface'];
+  let noGlide = false;   // (replayApply with linear)
   function applySnapshot(s) {
     G.t = s.t;
     if (s.full) { clearCopy(); resyncs++; }
@@ -696,7 +718,8 @@ const Net = (() => {
       G.entities.push(x); G.byId.set(x.id, x); fresh.add(x);
     }
     for (const id in s.e) {
-      const d = s.e[id], x = G.byId.get(+id), glide = x.kind === 'unit' && !fresh.has(x);
+      const d = s.e[id], x = G.byId.get(+id), glide = !noGlide && x.kind === 'unit' && !fresh.has(x);
+      if (noGlide) x._lin = null;   // (a replay: this snapshot's place, then replayLerp)
       for (const k in d) {
         const v = unpack(d[k]);
         // A new shot: the muzzle flash, timed here (fireT itself is not sent: a 0.1 s flash often
@@ -787,6 +810,12 @@ const Net = (() => {
     G.t += dt;
     const k = 1 - Math.exp(-dt * 14);
     for (const x of G.entities) {
+      if (x._lin) {   // a replay: straight from one snapshot's place to the next (replayLerp)
+        const L = x._lin, f = Math.max(0, Math.min(1, (G.t - x._lt0) / (x._lt1 - x._lt0))), ox = x.x, oy = x.y;
+        for (const c in L) { const [a, b] = L[c]; x[c] = c === 'face' || c === 'tface' ? a + angDiff(b, a) * f : a + (b - a) * f; }
+        const moved = Math.hypot(x.x - ox, x.y - oy);
+        if (moved < CELL) x.anim += moved;
+      }
       const to = x._to;
       if (!to) continue;
       const ox = x.x, oy = x.y;
@@ -810,7 +839,7 @@ const Net = (() => {
     host, join, browse, leave, swapSides, setMap, setMode, setDiff, setFaction, switchTeam, setMate, startBattle, listSaves, loadSave, saveAndLeave, get canSave() { return canSave(); }, surrender, watch, rematch, talk, hostTick, guestStep, hookHost, netStats,
     get role() { return role; }, get lobby() { return lobby; }, get waiting() { return !!wait; },
     get booting() { return !!boot; }, get boot() { return boot; }, get side() { return side; },
-    replayApply, saveReplay, clearCopy,
+    replayApply, replayLerp, saveReplay, clearCopy,
     // For tests: drop the connection without a word, and a shorter wait.
     test: { drop() { const L = link; if (L) { try { L.pc.close(); } catch (_) {} } lost(); }, waitLimit(s) { WAIT_LIMIT = s; }, get resyncs() { return resyncs; } },
     onChange(f) { listener = f; },

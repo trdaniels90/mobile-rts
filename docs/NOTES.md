@@ -3751,6 +3751,13 @@ public Replays page; up to 2 spectators a room, whole map, live, joined in the l
   then `replay_add` lists it in `public.replays` (it checks the file is there). Online on the server: the phone sends
   `{ k: 'savereplay' }`, the server uploads once however many ask and answers `{ k: 'replay', ok }`. `REPLAY_STORE=mem` keeps
   them in memory (tests). Setup: `supabase/replays.sql`. Needs CompressionStream (iOS 16.4+), else nothing is recorded.
+- **2 snapshots a second (2026-12-01, not released):** a 31 MB Berlin 3 v 3 was refused by storage (25 MB then; 50 MB now, the
+  free plan's most). Skirmish `SNAP` 0.5, a phone host and the server `every` 5. Playback (replay.js `step`, `LINEAR`) puts
+  units at each snapshot's place at once (net.js `replayApply` linear) and moves them in a straight line to the next one's
+  (`replayLerp`, `x._lin`, in `guestStep`): eased as an online copy they would stop and go at 2 a second. A jump over 6
+  cells waits for the next snapshot. Measured (`tools/look/replay-compare.js`, one battle recorded both ways at once): after
+  the first whole snapshot, 1.56-2.14x smaller. Save replay now says "too large" (over 50 MB, checked before sending and
+  from the storage's answer) rather than blaming the connection.
 - **Replays page** (main menu, replay.js `open`): the newest 25 rows (`More` for the next), players by team with sides,
   battle, map, length, winner, age, views (`replay_played`), and the version when it differs. **Watch** downloads, unzips
   (DecompressionStream), indexes the lines and plays: ui.js `UIBridge.replayStart` makes the battle from the header as an

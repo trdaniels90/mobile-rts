@@ -13,7 +13,10 @@
 // supabase/replays.sql. Needs CompressionStream (iPhone: iOS 16.4 and later); without it nothing is recorded.
 const Replay = (() => {
   const CAN = typeof CompressionStream === 'function' && typeof DecompressionStream === 'function';
-  const SNAP = 0.2;   // seconds of battle between a skirmish's snapshots
+  // Seconds of battle between a skirmish's snapshots: 2 a second (owner, 2026-12-01: a 3 v 3 at 5 a second came to 31 MB and
+  // was refused; at 2 it is about 2.5x smaller). Playback moves units in a straight line from one snapshot to the next
+  // (net.js replayLerp), so they still move smoothly.
+  const SNAP = 0.5;
   const URL0 = SUPABASE.url, KEY = SUPABASE.key;
   const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const fmt = (t) => { t = Math.max(0, Math.round(t || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
@@ -37,7 +40,7 @@ const Replay = (() => {
       const done = (async () => { try { for (;;) { const r = await rd.read(); if (r.done) break; chunks.push(r.value); } } catch (_) {} })();
       const P = NetCore.peer(G.me >= 0 ? G.me : 0, true);   // (resync: every ore cell, so a battle continued from a save starts right)
       P.watch = true; P.all = true;
-      if (!own) P.every = 2;
+      if (!own) P.every = 5;   // (a phone hosting sends 10 a second: every fifth, 2 a second)
       const info = { mode, map: G.mapId, seed: G.seed, sides: sidesNow() };
       rec = { P, w, chunks, done, enc: new TextEncoder(), g: G, own, next: G.t, t0: G.t, info, buf: [], size: 0 };
       NetCore.hook();
@@ -92,14 +95,16 @@ const Replay = (() => {
   // A battle the game server runs: it records it, and keeps it if a player asks (net.js saveReplay).
   function online() { stop(); kept = { online: true, g: G }; }
 
+  const MAX_BYTES = 50 * 1048576;   // the storage bucket's limit (supabase/replays.sql)
   // Upload: the file to storage, then its row (replay_add).
   async function upload(blob, meta) {
     const id = uuid();
     const auth = typeof Account !== 'undefined' && Account.token ? Account.token() : null;
     const h = { apikey: KEY };
     if (auth) h.Authorization = 'Bearer ' + auth;
+    if (blob.size > MAX_BYTES) throw new Error('too large');
     const r = await fetch(URL0 + 'storage/v1/object/replays/' + id + '.rhr', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/octet-stream' }, h), body: blob });
-    if (!r.ok) throw new Error('upload ' + r.status);
+    if (!r.ok) { const t = await r.text().catch(() => ''); throw new Error(/maximum allowed size|EntityTooLarge|too large/i.test(t) || r.status === 413 ? 'too large' : 'upload ' + r.status); }
     const device = typeof Report !== 'undefined' ? Report.device : null;
     const a = await fetch(URL0 + 'rest/v1/rpc/replay_add', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h),
       body: JSON.stringify({ p: Object.assign({ id, version: VERSION, device_id: device }, meta) }) });
@@ -130,7 +135,12 @@ const Replay = (() => {
         kept.saved = true; done();
       } catch (e) {
         b.disabled = false; b.textContent = 'Save replay';
-        msg.textContent = 'Could not save the replay. Check the connection and try again.';
+        const m = String((e && e.message) || '');
+        msg.textContent = m === 'too large' ? 'This replay is too large to keep (over 50 MB).'
+          : e instanceof TypeError ? 'Could not save the replay. Check the connection and try again.'
+          : m === 'server' ? 'The game server did not keep the replay. Try again in a moment.'
+          : m === 'nothing' ? 'Nothing was recorded for this battle.'
+          : 'Could not save the replay (' + m + '). Try again in a moment.';
       }
     });
     return el;
@@ -245,7 +255,7 @@ const Replay = (() => {
       Net.replayApply(s, true);
       play.i++;
     }
-    for (const x of G.entities) if (x._to) { Object.assign(x, x._to); x._to = {}; }
+    for (const x of G.entities) { x._lin = null; if (x._to) { Object.assign(x, x._to); x._to = {}; } }
     play.clock = t; G.t = t;
   }
   // Each frame while a replay plays (ui.js, instead of the battle's own step).
@@ -254,17 +264,21 @@ const Replay = (() => {
     if (play.g !== G) { stopPlay(); return; }
     if (!play.paused && !play.over) {
       play.clock += dt * play.speed;
+      let last = null;
       while (play.i < play.n) {
         const s = play.at(play.i);
         if (!s || s.t > play.clock) break;
-        Net.replayApply(s, play.speed > 4);
-        play.i++;
+        Net.replayApply(s, play.speed > 4, LINEAR);
+        play.i++; last = s;
       }
+      // Each unit moves from where this snapshot put it to where the next one has it, over the time between them.
+      if (last && LINEAR && play.i < play.n) { const nx = play.at(play.i); if (nx && typeof nx.t === 'number') Net.replayLerp(last.t, nx); }
       Net.guestStep(dt * play.speed);
       if (play.i >= play.n && play.clock >= play.tEnd) { play.over = true; play.clock = play.tEnd; }
     }
     syncBar();
   }
+  let LINEAR = true;   // (false: the online easing, as replays played before 2026.12.01.2: tools/look/replay-compare.js)
   function stopPlay() { play = null; showBar(false); }
   function leave() { stopPlay(); UIBridge.replayLeave(); }
   function seek(t) {   // t: seconds from the start
@@ -333,6 +347,7 @@ const Replay = (() => {
     // the game server's answer to Save replay (net.js)
     answered(ok) { if (onlineAnswer) onlineAnswer(!!ok); },
     get kept() { return kept; },
+    set linear(v) { LINEAR = !!v; },
   };
 })();
 

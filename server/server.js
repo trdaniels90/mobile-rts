@@ -55,7 +55,7 @@ const BOOT_LIMIT = +process.env.BOOT_LIMIT || 60;
 // up to SPEC_MAX a room (R.specs), joined in the lobby (the server browser's Watch); in battle they get the whole map live
 // (a peer with `all`), command nothing, and never hold the battle.
 const SPEC_MAX = 2;
-// Replays (src/replay.js): every battle is recorded here (R.rec, the whole map 5 times a second, gzipped as it goes); the last
+// Replays (src/replay.js): every battle is recorded here (R.rec, the whole map 2 times a second, gzipped as it goes); the last
 // one is kept for REPLAY_KEEP minutes (R.lastRec) in case a player asks to keep it (savereplay), then uploaded to Supabase
 // storage and listed (supabase/replays.sql). REPLAY_STORE=mem (tests): kept in memory instead.
 const REPLAY_KEEP = 15;
@@ -413,7 +413,7 @@ function backToLobby(R) {
 // Replays: the recording (R.rec), the last battle's (R.lastRec), and keeping it.
 function recStart(R, seed, sides) {
   recDrop(R);
-  const P = R.NetCore.peer(0, true); P.watch = true; P.all = true; P.every = 2;
+  const P = R.NetCore.peer(0, true); P.watch = true; P.all = true; P.every = 5;   // (2 snapshots a second: replay.js SNAP)
   const gz = zlib.createGzip(), chunks = [];
   gz.on('data', (c) => chunks.push(c));
   gz.on('error', () => {});
