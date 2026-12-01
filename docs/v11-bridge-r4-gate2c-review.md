@@ -78,7 +78,7 @@ Concrete now reads as a cast surface:
 **On the joins:**
 - The aggregate makes neighbouring pixels differ more, so both numbers rose; the joins stay within the texture's own range.
 - The materials are still periodic in world space, so no seam shows in the native 4× engine shot
-  (`17-seams-native-4x` here: the file name has a number that depends on the list).
+  (`19-seams-native-4x`).
 
 **On memory:** the phone's own-texture figure is the same picture set, sampled in a different session order (the count of
 textures held at that moment differs, 8 against 3). Quads and draw calls are identical. Nothing in the game's drawing changed.
