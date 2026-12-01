@@ -4125,3 +4125,6 @@ vehicle). The host alone adds the credits (`!G.remote`); a guest's credits arriv
   padding 5, the build strips 78 + 3 + 78, the gap 5; folded `safe-b + 5px`), 40 px tall with 32 px buttons; nothing covers
   the battlefield. Deselecting brings the squad row back. The announcer moves up to `--ts + 26px`.
 - **Landscape, touch: a compact panel** (36 px): the count and health bar on one line, 28 px buttons, 11 px text.
+- **Landscape, touch: flush on top** (owner, 2026-12-01): `#selbar` and `#placebar` sit against the top strip
+  (`top: var(--ts)`, no top border; the selection panel against the left edge too), both 34 px, at z-index 8 so the
+  Options tab's larger touch area (it reaches below the strip) does not take their taps. The announcer moves to `--ts + 44px`.
