@@ -2,7 +2,10 @@
 vehicle script's preview views, dir<k>_<name>.png with _shadow.png), no browser. Made for the Soviet Mammoth Tank.
 
   python3 tools/blender/preview/gate3_sheet.py <repo> <R4 dir> <out dir> [--ref htank] [--name "Soviet Mammoth Tank"]
-      [--battle "<label>=<png>;<label>=<png>..."] [--layers <dir>]
+      [--battle "<label>=<png>;<label>=<png>..."] [--layers <dir>] [--script <model script>] [--battle-note <text>]
+  --ref takes several types, comma-separated (e.g. ranger,ltank,mtank): each direction then shows them all, then the vehicle.
+  --script, --battle-note and --layers-note only change the sheets' captions (defaults: the Mammoth's). Layer renders made as
+  production makes them (every other part present, unseen, casting): tools/blender/preview/prod_layers_render.py.
   Writes eight_directions.png (the eight close up at 8 px a game px on Red Horizon terrain, then all eight at the masters' own
   pixels) and gameplay_scale.png (each direction beside the approved reference vehicle from its packed sheets, at PC normal zoom
   and iPhone normal zoom as measured at Gate 2: PC 1440 x 900 at 1x, 3 screen px a game px; iPhone 13, a canvas of 3 px a game
@@ -18,7 +21,11 @@ from vehicle_compose import compose, projection
 
 a = sys.argv[1:]; repo, IN, OUT = a[0], a[1], a[2]
 opt = lambda k, d=None: a[a.index(k) + 1] if k in a else d
-REF = opt('--ref', 'htank'); NAME = opt('--name', 'Soviet Mammoth Tank'); REFN = {'htank': 'Soviet Heavy Tank R2', 'mtank': 'Allied Medium Tank R7'}.get(REF, REF)
+REFS = opt('--ref', 'htank').split(','); NAME = opt('--name', 'Soviet Mammoth Tank')
+RN = {'htank': 'Soviet Heavy Tank R2', 'mtank': 'Allied Medium Tank R7', 'ltank': 'Allied Light Tank R2', 'ranger': 'Allied Ranger', 'mammoth': 'Soviet Mammoth Tank'}
+REFN = ', '.join(RN.get(r, r) for r in REFS); REF = REFS[0]
+SCRIPT = opt('--script', 'tools/blender/mammoth_hd.py')
+BNOTE = opt('--battle-note', 'Real in-game screenshot (Gate 2 Revision 2, the final geometry): Heavy Tank, Mammoth Revision 1, Mammoth Revision 2; device pixels, unscaled')
 os.makedirs(OUT, exist_ok=True)
 BG, FG, DIM = (22, 23, 26), (236, 236, 236), (165, 165, 170)
 F = lambda n: ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', n)
@@ -90,11 +97,11 @@ if LD:
         worst.append((n, k))
         o = B.copy(); mag = Image.new('RGBA', w.size, (255, 0, 255, 255)); o.paste(mag, (0, 0), m)
         bb = w.getbbox(); o = o.crop(bb); chk.append(titled(o.resize((o.width * 2, o.height * 2), Image.NEAREST), '%s: guns %s the turret; %d px differ' % (LABELS[k], 'in front of' if front else 'behind', n), size=12))
-    rows.append(titled(row(chk[:4]), 'Layering check: hull, turret (with pods and mantlets) and both guns rendered alone and stacked in art.js\'s order, against the whole render',
-                       'Magenta: pixels differing by more than 48 of 255 (lower-sample check renders; a stacked layer has no other part\'s shadow or occlusion on it)'))
+    rows.append(titled(row(chk[:4]), 'Layering check: hull, turret and gun layers rendered alone and stacked in art.js\'s order, against the whole render',
+                       opt('--layers-note', 'Magenta: pixels differing by more than 48 of 255 (lower-sample check renders; a stacked layer has no other part\'s shadow or occlusion on it)')))
     rows.append(row(chk[4:]))
     print('layer check (px differing, direction):', worst)
-stack(rows, NAME + ' - Gate 3: eight directions (Revision 2)', 'The approved camera (33.4 degrees, 45-degree turn), light and finishing; R 4 renders with shadows (tools/blender/mammoth_hd.py).',
+stack(rows, NAME + ' - Gate 3: eight directions (Revision 2)', 'The approved camera (33.4 degrees, 45-degree turn), light and finishing; R 4 renders with shadows (%s).' % SCRIPT,
       os.path.join(OUT, 'eight_directions.png'))
 
 # ---- 2. gameplay scale against the reference -------------------------------------------------------------------------------------
@@ -102,15 +109,15 @@ rows = []
 for spx, name, up in ((3, 'PC normal zoom: 1440 x 900 at 1x, 3 screen px a game px', 1.0), (3, 'iPhone 13 normal zoom: canvas 3 px a game px, shown at the device\'s 4.5 px', 1.5)):
     cs = []
     for k in range(8):
-        r = compose(repo, REF, face=k * math.pi / 4, shadow=True); m = ims[k]
-        pair = [scaled(r, spx / 4), scaled(m, spx / 4)]; g = on_ground(pair, spx)
+        m = ims[k]
+        pair = [scaled(compose(repo, r_, face=k * math.pi / 4, shadow=True), spx / 4) for r_ in REFS] + [scaled(m, spx / 4)]; g = on_ground(pair, spx)
         if up != 1: g = g.resize((round(g.width * up), round(g.height * up)), Image.BILINEAR)
         cs.append(titled(g, '%d. %s' % (k + 1, LABELS[k]), size=12))
-    rows.append(titled(row(cs[:4], 10), name, 'In each: %s (its approved sheets), then the %s. Scaled from the 4x masters (Lanczos): an approximation of the game\'s frame, actual size' % (REFN, NAME)))
+    rows.append(titled(row(cs[:4], 10), name, 'In each: %s (approved sheets), then the %s. Scaled from the 4x masters (Lanczos): an approximation of the game\'s frame, actual size' % (REFN, NAME)))
     rows.append(row(cs[4:], 10))
 bt = opt('--battle')
 if bt:
     for p_ in bt.split(';'):
         lab, f = p_.split('=', 1); im = Image.open(f).convert('RGB')
-        rows.append(titled(im, lab, 'Real in-game screenshot (Gate 2 Revision 2, the final geometry): Heavy Tank, Mammoth Revision 1, Mammoth Revision 2; device pixels, unscaled'))
+        rows.append(titled(im, lab, BNOTE))
 stack(rows, NAME + ' - Gate 3: gameplay scale against the approved ' + REFN, 'PC and iPhone normal zoom at the scales measured at Gate 2.', os.path.join(OUT, 'gameplay_scale.png'))

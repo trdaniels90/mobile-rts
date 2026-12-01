@@ -4447,7 +4447,7 @@ game px, body, wheels, cab and windows, bed, spare, antenna, grille, bumper and 
   Ranger in future physical-device performance and stability testing).
 - No further Ranger artwork revisions. Not released (the RA2 build keeps its last published version until the owner says).
 
-## Allied APC, HD pre-rendered (2026-12-01, RA2 build only: Gate 1 approved; Gate 2 Revision 2 awaiting the owner's approval)
+## Allied APC, HD pre-rendered (2026-12-01, RA2 build only: Gate 2 Revision 2 approved; Gate 3 awaiting the owner's approval)
 
 The sixth vehicle to the locked standard (`docs/vehicle-art-template.md`), Gate 1 of the four gates. Owner (2026-12-01): use the
 "Allied Tracked APC" board (`voxels/apc/gate1_concept.webp`) as the Gate 1 art reference, fitted to the Allied APC's existing
@@ -4527,6 +4527,28 @@ Blender. The Soviet `btr` is a separate type and out of scope.
   game camera, normal gameplay scale 1:1, iPhone device pixels, x4 nearest, an iPhone 13 battle screenshot with the Medium
   Tank; `scene_pair.js ... --as apc --refs mtank --dirs 5,6,4`, no page errors); tool `preview/apc_rev2_sheet.py`; renders in
   `rev2/renders/` (R 12 rear views, all eight R 4 directions).
+
+### APC Gate 3: eight directions (2026-12-01, owner: Gate 2 Revision 2 approved at 5b6a67b; awaiting approval before production)
+
+- **Eight directions:** the approved Revision 2 R 4 renders reused (`gate2/rev2/renders/r4/`), no new renders. Sheets in
+  `tools/blender/reference/apc/gate3/`: `eight_directions.png` (close up at 8 px a game px, at the masters' own pixels, the
+  layering check) and `gameplay_scale.png` (each direction beside the Ranger, Light Tank R2 and Medium Tank R7 from their packed
+  sheets at PC and iPhone normal zoom; real battle screenshots of all eight directions on PC 1440 x 900 and iPhone 13,
+  `scene_pair.js --as apc --refs ranger,ltank,mtank --dirs 0,1,2,3` and `4,5,6,7`, no page errors).
+- **Layering fix found by the check:** stacked in art.js's order (hull, then the gun over the mount when it points toward the
+  camera, else under it), the gun layer's receiver, top cover and spade grips, which sit behind the shield inside the mount, were
+  painted over the shield's top whenever the gun pointed toward the camera (10-30 px a direction at R 4: a dark blob on the
+  mount). They are now a separate object on the mount (`receiver`, in the `turret` layer) in the same place with the same bevel;
+  the gun layer (barrel support, barrel, lit strip, flash hider, sight) starts at the shield's face and still recoils. The whole
+  vehicle is unchanged: 96-sample renders against the approved Revision 2 differ by 0.3-0.4 of 255 on average (noise; 0 and 3
+  pixels over 24). The model's look and geometry are as approved.
+- **Layering check, after the fix:** 3-10 px differ a direction (over 48 of 255), all a thin ring where the mount's turning ring
+  meets the roof collar: the soft edge of a layer rendered alone (every turret has it). Before the fix 10-33 px (production-style
+  layers) and 28-51 px (layers rendered without the other parts, which also lose their shadows on the roof).
+- **New tool:** `tools/blender/preview/prod_layers_render.py` renders h/t/g/a layers as production does (each layer seen alone,
+  the other parts present, unseen and casting), so the check measures draw order, not missing shadows. `gate3_sheet.py` now takes
+  several reference vehicles (`--ref ranger,ltank,mtank`) and `--script`, `--battle-note`, `--layers-note` captions (the
+  Mammoth's sheets rebuild as before). Renders: `gate3/renders/layers/` (after), `layers_before_fix/`, `battle/`.
 
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 

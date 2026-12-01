@@ -261,10 +261,18 @@ turret = T.finish(0.3)
 # ---- Machine gun (the 'barrel' layer, from its trunnion; +x out along it): short and heavy, drawn thicker than life ------
 # Barrel radius 1.4 units (0.7 game px across, the owner's start); a lighter steel strip along its top: the lit upper edge.
 GLEN = float(os.environ.get('APC_GUN', 15.0))                               # the barrel's tip (x); Gate 2: short
+# Gate 3 layering (2026-12-01): the receiver, top cover and spade grips sit behind the shield, inside the mount. art.js draws
+# the whole gun layer over the mount when the gun points toward the camera, so in the gun layer they were painted over the
+# shield's top (10-30 px a direction at R 4). They are now their own object on the mount ('turret' layer), in exactly the same
+# place and with the gun's bevel, so the whole vehicle renders as before; the gun layer starts at the shield's face.
+GA = (2.4, 0.0, 6.3)                                                        # the gun's trunnion on the mount
+RC = Part('receiver')                                                       # (in the mount's frame: gun coordinates + GA)
+gpt = lambda x, y, z: (x + GA[0], y + GA[1], z + GA[2])
+RC.hull([gpt(x, y, z) for x in (-6.0, 3.2) for y in (-1.7, 1.7) for z in (-1.6, 1.6)], PARK)   # receiver
+RC.hull([gpt(x, y, z) for x in (-5.4, 2.6) for y in (-1.4, 1.4) for z in (1.6, 2.2)], PARK)    # top cover
+for y in (-1.2, 1.2): RC.box(gpt(-7.0, y, 0.2), (1.4, 0.6, 2.4), PARK)      # spade grips
+receiver = RC.finish(0.18)
 B = Part('barrel')
-B.hull([(x, y, z) for x in (-6.0, 3.2) for y in (-1.7, 1.7) for z in (-1.6, 1.6)], PARK)   # receiver
-B.hull([(x, y, z) for x in (-5.4, 2.6) for y in (-1.4, 1.4) for z in (1.6, 2.2)], PARK)    # top cover
-for y in (-1.2, 1.2): B.box((-7.0, y, 0.2), (1.4, 0.6, 2.4), PARK)          # spade grips
 B.hull([(x, y, z) for x in (3.2, 4.6) for y in (-1.5, 1.5) for z in (-1.3, 1.4)], PARK)    # barrel support
 B.cyl(((4.6 + GLEN - 1.6) / 2, 0, 0), 1.4, GLEN - 1.6 - 4.6, GMET, 'X', seg=24)            # the heavy barrel
 B.box(((4.6 + GLEN - 1.6) / 2, 0, 1.25), (GLEN - 1.6 - 4.6, 1.0, 0.35), GLIT)              # its lit top edge
@@ -274,8 +282,7 @@ B.box((GLEN - 2.4, 0, 1.75), (0.5, 0.45, 1.0), PARK)                        # fr
 barrel = B.finish(0.18)
 
 # ---- Assembly ---------------------------------------------------------------------------------------------------------
-GA = (2.4, 0.0, 6.3)                                                        # the gun's trunnion on the mount
-RH.rig([hull] + EMBLEMS, [turret], [barrel], turret_at=PIV, gun_at=GA)
+RH.rig([hull] + EMBLEMS, [turret, receiver], [barrel], turret_at=PIV, gun_at=GA)
 def emblem_mask(m):   # the star's blue background is team colour, its white star is not (as the tanks)
     if m is not em: return None
     if not hasattr(emblem_mask, 'mat'):
