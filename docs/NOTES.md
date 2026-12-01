@@ -3040,7 +3040,10 @@ have maps filtered by tabs on the top 1v1 2v2 and 3v3".
   lobby (`.rl-screen`). CSS only (style.css, after `.rp-status`), scoped to `#online` and `#replays`: the book fills the screen
   on the lobby's backdrop, a metal title bar, a red-framed page, gold text, red plates for every button (`.pf-btn`, `.on-go`
   brighter), dark red rows for open games and replays, the phone-to-phone code box dark. No markup or ids changed.
-- The Field Manual and What's New keep the parchment. Leaderboard and Profile followed the same day (owner: "make the
+- The Field Manual and What's New followed later that day (owner: "make the field manual and whats new screens match too"):
+  `#manual` and `#news` are in the shared `:is(...)` rules, plus `:is(#manual, #news)` rules for the cover, contents, unit and
+  structure cards, stat lists, tables, the Prev / Next footer and the releases. No parchment page is left on the menu.
+- Leaderboard and Profile followed the same day (owner: "make the
   leaderboard and profile screens match too"): the shared rules are `:is(#online, #replays, #board, #profile)`, plus the
   battle tabs, the score tables (your row picked out), the service record's boxes, Sign out and Delete account.
 

@@ -297,7 +297,7 @@ const Manual = (() => {
   return { open, close, get pages() { return PAGES.length; } };
 })();
 
-// What's New: every release, newest first, on the same paper as the Field Manual.
+// What's New: every release, newest first, in the same frame as the Field Manual.
 const News = (() => {
   let root = null;
   const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
