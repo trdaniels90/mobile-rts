@@ -4,6 +4,15 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.01.4', date: '1 December 2026', title: 'Service record: ratings, medals and more', groups: [
+    ['New', [
+      'Online 1 v 1 rating: play an online 1 v 1 with both players signed in and you get a rating, starting at 1,000. A win takes points from the loser (more for beating a stronger player). Surrendering or leaving counts as a loss. The Leaderboard has a new Online 1 v 1 tab.',
+      'Your Profile now shows your results for each kind of battle with your win rate, your last 20 battles (with Watch when a replay of it was saved), your favourite side, map and unit, and 16 medals to earn, with progress toward each. Your earlier battles count too.',
+    ]],
+    ['Changed', [
+      'The Leaderboard and Profile have the same red-and-black look as the rest of the menus.',
+    ]],
+  ] },
   { v: '2026.12.01.3', date: '1 December 2026', title: 'Watch battles already under way', groups: [
     ['New', [
       'Spectators can join an online battle that has already started. Battles under way show in Open games as "in battle" with a Watch button: tap it to watch live from that moment, with the whole map and the observer panel. The players are never paused.',
