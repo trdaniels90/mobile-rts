@@ -4595,6 +4595,40 @@ Blender. The Soviet `btr` is a separate type and out of scope.
 - No further APC artwork revisions. Not released: the RA2 build keeps its last published version until the owner asks for the
   RA2 release.
 
+## Soviet Wheeled APC (`btr`), HD pre-rendered (2026-12-01, RA2 build only: Gate 2, awaiting the owner's approval; not in the game)
+
+### btr Gate 2: initial model (owner: concept C "Scalloped Flanks" chosen at Gate 1, `voxels/btr/gate1_board.webp`)
+
+- **Brief (owner):** an original low, long eight-wheeled carrier on data.js's `btr` (len 25, wid 13, r 9, tz 10, carry 5; all
+  gameplay unchanged); keep C's inset roof, shallow faceted bow and four distinct open wheel arches a side; dark metallic armour,
+  deep-red shoulder panels widened from the concept to read at phone size with the arches clear; a compact roof mount with one
+  short heavy machine gun; visibly lower and longer than the locked Allied APC (c73b941); main roof about 7-8, mount top about
+  9.3-9.9 game px; wheels in the hull layer, mount and recoiling gun apart; the drawn muzzle recorded.
+- **Model:** `tools/blender/btr_hd.py` (own geometry, the shared module only; materials local: the Heavy Tank's and Mammoth's
+  Soviet armour and red, matte tyres, duller hubs, parkerized steel, gunmetal with a lit top strip, amber rear lights). Layers:
+  hull (body, eight wheels, the mount's collar), `turret` = the faceted mount on its pivot 1 game px ahead of the centre (with
+  the fixed mantlet), `barrel` = the gun from the mantlet's face (the APC's Gate 3 layering lesson). `BT_GUN` sets the tip.
+  Wheels at +-2.9 and +-8.4 game px (world.js VEH_DEATH throws the btr's wheels from +-3, +-8). Dimensions:
+  `tools/blender/reference/btr/gate2/renders/dims.txt`.
+- **Muzzle (for Gate 4):** tip 4.65 game px ahead of the mount's pivot (5.65 ahead of the centre), axis 8.6 above the ground:
+  `pack.py --muzzle 4.65 <8.6 - zc> --turret-off 1`; production sets zc (placeholder 8.6 in the script).
+- **Sheets:** `tools/blender/reference/btr/gate2/` A model (front and rear three-quarter R 12, elevations, clay, layers,
+  dimensions), B comparison (chassis alone against the APC's, run from `apc_hd.py` unchanged by parts_render.py: side and game
+  camera, silhouettes overlaid; one world scale with the APC and Heavy Tank from their packed sheets; PC and iPhone normal zoom;
+  battle screenshots `scene_pair.js --as btr --refs apc,htank --dirs 0,3,6 --pc pc1 --steady --spacing 30 --y0 150 --x0 -90`,
+  no page errors), C checks (wheel separation, red share, silhouette numbers). Tool `tools/blender/preview/btr_gate2_sheet.py`;
+  `renders/` holds every picture behind them.
+- **Measured:** hull 24.9 x 12.8, roof 7.5, mount top 9.53 game px (APC: 22.0 x 13.8, roof 8.9, shield top 11.3). At the game
+  camera against the APC: picture height -10 to -13% at the three-quarters, -20% in profile; width +15% in profile; area -11 to
+  -22%. Red share at 3 px a game px 10-14% by facing (Heavy Tank 16% red, APC 7% blue).
+- **Self-assessment:** wheels: four separate tyres a side with an armour bridge between each pair read at PC and iPhone normal
+  zoom from the sides and three-quarters (tyre gaps about 5-6 screen px at 3 px a game px); end-on they are hidden by the bow,
+  and at the iPhone's furthest zoom they merge into a dark row. Red: the panels, folded over the fender edge, read from every
+  facing, including straight ahead and behind, at about the Heavy Tank's share. Silhouette: plainly lower and longer than the APC
+  (a flat wedge against its tall box); the bow's chamfered corners catch the key light as bright facets, as on the concept.
+  Open points for the owner: no emblem (the concept has none; a red star could go on the glacis); the mount is compact and its
+  gun a short stub at gameplay size, as asked.
+
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 
 `src/diag.js`: telemetry, a worker heartbeat, isolation flags and a stress test, on only in the owner's

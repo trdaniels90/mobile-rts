@@ -1,0 +1,13 @@
+tools/blender/apc_hd.py:221: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  em = bpy.data.materials.new('emblem_apc'); em.use_nodes = True; nt = em.node_tree
+01:00.517  render           | Saved: 'tools/blender/reference/btr/gate2/renders/apc_chassis/chassis_side.png'
+02:06.518  render           | Saved: 'tools/blender/reference/btr/gate2/renders/apc_chassis/chassis_e.png'
+02:48.933  render           | Saved: 'tools/blender/reference/btr/gate2/renders/apc_chassis/chassis_front.png'
+03:52.998  render           | Saved: 'tools/blender/reference/btr/gate2/renders/apc_chassis/elev_side.png'
+04:38.566  render           | Saved: 'tools/blender/reference/btr/gate2/renders/apc_chassis/elev_front.png'
+rendered none R7 at R = 12 into tools/blender/reference/btr/gate2/renders/apc_chassis
+rendered chassis_side
+rendered chassis_e
+rendered chassis_front
+rendered elev_side
+rendered elev_front

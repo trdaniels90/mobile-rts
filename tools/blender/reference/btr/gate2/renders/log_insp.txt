@@ -1,2 +1,32 @@
 00:40.380  render           | Saved: 'tools/blender/reference/btr/gate2/renders/insp/elev_front.png'
 01:26.288  render           | Saved: 'tools/blender/reference/btr/gate2/renders/insp/elev_rear.png'
+02:43.426  render           | Saved: 'tools/blender/reference/btr/gate2/renders/insp/elev_side.png'
+04:03.222  render           | Saved: 'tools/blender/reference/btr/gate2/renders/insp/elev_top.png'
+04:48.945  render           | Saved: 'tools/blender/reference/btr/gate2/renders/insp/clay_e.png'
+05:32.379  render           | Saved: 'tools/blender/reference/btr/gate2/renders/insp/clay_n.png'
+06:27.339  render           | Saved: 'tools/blender/reference/btr/gate2/renders/insp/clay_side.png'
+06:55.110  render           | Saved: 'tools/blender/reference/btr/gate2/renders/insp/clay_front.png'
+07:51.551  render           | Saved: 'tools/blender/reference/btr/gate2/renders/insp/hull_e.png'
+08:06.192  render           | Saved: 'tools/blender/reference/btr/gate2/renders/insp/turret_e.png'
+08:19.996  render           | Saved: 'tools/blender/reference/btr/gate2/renders/insp/barrel_e.png'
+08:34.675  render           | Saved: 'tools/blender/reference/btr/gate2/renders/insp/mount_e.png'
+09:38.394  render           | Saved: 'tools/blender/reference/btr/gate2/renders/insp/chassis_side.png'
+10:36.147  render           | Saved: 'tools/blender/reference/btr/gate2/renders/insp/chassis_e.png'
+11:08.052  render           | Saved: 'tools/blender/reference/btr/gate2/renders/insp/chassis_front.png'
+rendered none R7 at R = 12 into tools/blender/reference/btr/gate2/renders/insp
+muzzle: 4.650 game px ahead of the pivot, axis 8.600 game px high
+rendered elev_front
+rendered elev_rear
+rendered elev_side
+rendered elev_top
+rendered clay_e
+rendered clay_n
+rendered clay_side
+rendered clay_front
+rendered hull_e
+rendered turret_e
+rendered barrel_e
+rendered mount_e
+rendered chassis_side
+rendered chassis_e
+rendered chassis_front
