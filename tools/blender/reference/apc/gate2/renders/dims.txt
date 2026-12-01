@@ -1,0 +1,10 @@
+Hull: 22.0 x 13.8 game px (design 88 x 55.2 units, 4 a game px); tracks' outer faces 13.5 apart; stowage boxes stand 0.55 out each side (15.0 over them)
+Overall with towing points and lamps: 22.3 long. data.js len 22 x wid 14, collision r 9 (drawn length against r 2.44): unchanged
+Heights: troop roof 8.9 (the board's height, kept for this preview), sponsons' underside 4.2, gun axis 10.5, top of the shield 11.3 game px
+Nose: glacis 52 degrees from horizontal, from the roof's front edge (3.6 behind the nose) to 4.9 above the ground; trim vane over it
+Running gear: five road wheels a side (radius 1.3), drive sprocket front, idler rear, track 2.5 wide, no return rollers
+Weapon mount: pivot 0.5 ahead of the centre; mount 2.8 wide x 2.4 high over the roof; gun trunnion 0.6 ahead of the pivot
+Machine gun: barrel 0.7 across (flash hider 0.85) with a lit top edge; 3.0 exposed ahead of the shield; muzzle 4.85 ahead of the centre
+Blue panels: each side 7.5 x 3.15 game px with a 2.5 star; glacis 4.5 wide x 2.1 along the slope with a 2.25 star
+Rear ramp: full width 11.2 x 4.1 game px in a raised frame (1.6 units proud), a 0.5 game px dark seam round it, a troop door outlined in it
+Approved vehicles (game px, measured as before): Ranger 18.0 x 10.9 (cab roof 6.7); Light Tank R2 20.3 x 15.4 (deck 6.0); Medium Tank R7 24.8 x 15.5 (deck 6.6)

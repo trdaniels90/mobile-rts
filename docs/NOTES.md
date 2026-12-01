@@ -4447,7 +4447,7 @@ game px, body, wheels, cab and windows, bed, spare, antenna, grille, bumper and 
   Ranger in future physical-device performance and stability testing).
 - No further Ranger artwork revisions. Not released (the RA2 build keeps its last published version until the owner says).
 
-## Allied APC, HD pre-rendered: Gate 1 concept (2026-12-01, RA2 build only: awaiting the owner's approval; no modelling)
+## Allied APC, HD pre-rendered (2026-12-01, RA2 build only: Gate 1 approved; Gate 2 awaiting the owner's approval)
 
 The sixth vehicle to the locked standard (`docs/vehicle-art-template.md`), Gate 1 of the four gates. Owner (2026-12-01): use the
 "Allied Tracked APC" board (`voxels/apc/gate1_concept.webp`) as the Gate 1 art reference, fitted to the Allied APC's existing
@@ -4487,6 +4487,33 @@ Blender. The Soviet `btr` is a separate type and out of scope.
 - **Technical:** layers as the Ranger's: hull (tracks, wheels, the station's fixed collar), `turret` = the weapon station on its
   own pivot, `barrel` = the gun (recoil); one gun, so no twin-gun check. The rear door stays shut (no animation planned).
   Production `zc` and the muzzle set at Gate 4.
+
+### APC Gate 2: initial model (2026-12-01, owner: Gate 1 approved, "proceed to Gate 2"; awaiting approval)
+
+- **Brief (owner):** an original model around the 22 x 14 hull keeping the sloped nose, exposed tracks, continuous flat troop
+  roof, full-width closed rear ramp and a compact shielded machine-gun mount; the Ranger's approved grey-green Variant B; a
+  royal-blue panel each side of the troop compartment and a smaller one on the glacis; the board's 8.9 game px roof kept for
+  this preview (judge its bulk before lowering); a short gun, barrel about 0.7 game px with a lit upper edge, separate mount
+  and recoiling gun layers as the Ranger's; a clear seam and frame on the ramp.
+- **Model:** `tools/blender/apc_hd.py` (own geometry, the shared module only; materials local: Variant B armour #777E76 a shade
+  darker, the Ranger's painted team blue, parkerized steel, dark gunmetal, a lighter steel strip along the barrel's top,
+  amber rear lights). Layers: hull (with the emblems and the mount's fixed collar), `turret` = the mount on its pivot 0.5 game px
+  ahead of the centre, `barrel` = the gun on its trunnion. `APC_GUN` (default 15 units) sets the barrel's tip for a longer try.
+  Production `zc` 9.5 is a placeholder for Gate 4. Dimensions: `tools/blender/reference/apc/gate2/renders/dims.txt`.
+- **Sheets:** `tools/blender/reference/apc/gate2/` A model (front and rear three-quarter at R 12, elevations, clay, layers,
+  dimensions), B comparison with the Ranger, Light Tank and Medium Tank (packed sheets; x2, PC and iPhone normal zoom 1:1,
+  iPhone device pixels, x3 inspection, silhouettes, battle screenshots PC 1440 x 900 and iPhone 13, `scene_pair.js --as apc
+  --refs ranger,ltank,mtank --dirs 0,3,6 --pc pc1 --steady --spacing 30 --y0 150 --x0 -90`, no page errors), C checks (blue,
+  gun, ramp, bulk). Tool `tools/blender/preview/apc_gate2_sheet.py`; `renders/` holds every picture behind them.
+- **Measured:** blue share of the picture at normal zoom 7-8% from the sides and three-quarters, 4% facing down (the glacis
+  panel), 0% facing up (no blue at the rear); Ranger 11%, Light Tank 9%, Medium Tank 18% (facing down-right). Picture area at
+  the game camera: the APC 92-101% of the Medium Tank's at every facing, 127-140% of the Light Tank's.
+- **Self-assessment:** the troop box reads at once as a carrier (no turret mass, no long gun, the ramp and door from behind);
+  the blue panels read at normal zoom on PC and iPhone from every facing but straight behind. The bulk equals the Medium
+  Tank's at the game camera (the 8.9 roof and a full-length box): lowering the roof to about 8 would take roughly 5-8% off.
+  The gun reads as a short dark stub from the sides; end-on (facing down or up) the shield hides it and the lit edge is lost
+  against the grey roof at 3 px a game px. Options for the owner: lower the roof; add length (`APC_GUN`) or a lighter
+  barrel; a small blue panel on the ramp so the rear facing carries team colour.
 
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 

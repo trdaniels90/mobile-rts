@@ -74,7 +74,8 @@ def stack(rows, title, sub, path, gap=18):
     for r in rows: s.paste(r, (20, y)); y += r.height + gap
     s.save(path); print('wrote', path, s.size)
 def panel(im, w, h, bg=PANEL):
-    c = Image.new('RGB', (w, h), bg); im2 = im.copy(); im2.thumbnail((w - 8, h - 8), Image.LANCZOS)
+    c = Image.new('RGB', (w, h), bg); k = min((w - 8) / im.width, (h - 8) / im.height)   # (small layers enlarged to fill)
+    im2 = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
     c.paste(im2.convert('RGB'), ((w - im2.width) // 2, (h - im2.height) // 2), im2 if im2.mode == 'RGBA' else None); return c
 def rgba_on(im, bg):
     c = Image.new('RGBA', im.size, bg + (255,)); c.alpha_composite(im); return c
@@ -101,7 +102,7 @@ cl = [load(P('insp', n + '.png'), shadow=False) for n in ('clay_e', 'clay_n', 'c
 rA.append(row([titled(panel(rgba_on(i, (58, 60, 66)), 360, 300, (58, 60, 66)), t) for i, t in zip(cl, ('Clay: front 3/4', 'Clay: rear 3/4', 'Clay: side', 'Clay: front'))]))
 pa = [load(P('insp', n + '.png'), shadow=False) for n in ('hull_e', 'turret_e', 'barrel_e', 'mount_e')]
 rA.append(row([titled(panel(rgba_on(i, PANEL), w, 300), t) for i, w, t in zip(pa, (470, 300, 300, 330),
-               ('Layer "hull" (chassis, tracks, roof, the mount\'s fixed collar)', 'Layer "turret": the weapon mount', 'Layer "barrel": the gun (recoils)', 'Mount + gun together'))]))
+               ('Layer "hull" (chassis, tracks, roof, the mount\'s fixed collar)', 'Layer "turret": the weapon mount (enlarged)', 'Layer "barrel": the gun, recoils (enlarged)', 'Mount + gun together (enlarged)'))]))
 if dims:
     t = Image.new('RGB', (1300, 22 * len(dims) + 12), BG); d = ImageDraw.Draw(t)
     for k, line in enumerate(dims): d.text((6, 6 + 22 * k), line, fill=FG, font=F(14))
