@@ -89,7 +89,7 @@ rows = []
 for view, lab in (('dir0_e', 'front three-quarter'), ('dir6_n', 'rear three-quarter')):
     ims = [scaled(load(os.path.join(d, 'hi', view + '.png')), 0.62) for _, d in VARS]
     g = on_ground(ims, 12 * 0.62, gap=4)
-    rows.append(titled(labels(g, g.info['xs'], [n for n, _ in VARS]), 'R 12, ' + lab + ' (identical camera, light and scale)'))
+    rows.append(titled(labels(g, g.info['xs'], ['Revision 1', 'Rev 2 A olive', 'Rev 2 B grey-green', 'Rev 2 C grey'], 12), 'R 12, ' + lab + ' (identical camera, light and scale)'))
 means = ['%s: armour as rendered ~ #%02X%02X%02X' % ((n,) + armour_mean(os.path.join(d, 'r4', 'dir0_e.png'))) for n, d in VARS]
 for spx, nm in ((3, 'Gameplay size, PC and iPhone normal zoom (3 px a game px), 1:1'),):
     ims = []
@@ -115,7 +115,7 @@ rows = cells
 g4 = [scaled(load(os.path.join(d, 'r4', 'dir0_e.png'), shadow=False), 1) for _, d in (VARS[0], VARS[2])]
 crops = []
 for im, lab in zip(g4, ('Revision 1', 'Revision 2')):
-    w, h = im.size; c = rgba_on(im.crop((int(w * 0.25), 0, int(w * 0.75), int(h * 0.45))), (96, 108, 58)); crops.append(titled(c.resize((c.width * 5, c.height * 5), Image.NEAREST), lab + ': the R 4 master, own pixels x5', size=13))
+    w, h = im.size; c = rgba_on(im.crop((int(w * 0.28), int(h * 0.2), int(w * 0.8), int(h * 0.56))), (96, 108, 58)); crops.append(titled(c.resize((c.width * 5, c.height * 5), Image.NEAREST), lab + ': the R 4 master, own pixels x5', size=13))
 rows.append(row(crops))
 stack(rows, NAME + ' - Gate 2 Revision 2: B. machine gun', 'Mount and gun layers alone (parts_render.py, R 12). Barrel radius 1.75 -> 1.5 units (-14%); mount footprint, pivot and gun height unchanged; still its own recoiling layer.', 'B_gun.png')
 

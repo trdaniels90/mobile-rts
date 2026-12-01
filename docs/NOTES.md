@@ -4367,6 +4367,33 @@ simulation, renderer, packer, rh_vehicle.py or approved-vehicle change; no produ
 - **Sheets:** `tools/blender/reference/ranger/gate2/` (A model geometry, B directional readability, C comparison with the Light
   Tank R2 and Medium Tank R7, D materials; `renders/` the pictures behind them). Tool: `tools/blender/preview/ranger_gate2_sheet.py`.
 
+### Ranger Gate 2 Revision 2 (2026-12-01, owner: Revision 1's geometry, silhouette, size and identity approved; one targeted pass)
+
+Revision 1 is kept: `RG_REV=1` rebuilds it exactly (geometry hash 385305e5bb84, checked). Geometry and size locked: 18.0 x 10.9
+game px, body, wheels, cab and windows, bed, spare, antenna, grille, bumper and the mount's position unchanged.
+- **Armour variants** (`RG_MAT`, all three with the other Revision 2 changes): A the Revision 1 olive drab (control); B
+  desaturated military grey-green from sRGB #777E76 (linear 0.168/0.19/0.163, a shade darker; metallic 0.42, roughness 0.52),
+  the preferred direction; C Allied grey (0.255/0.255/0.295, metallic 0.52, roughness 0.5: toward the approved tanks, duller).
+  Measured mean armour as rendered (R 4, facing down-right): Rev 1 #686A5B, A #656657, B #676B65, C #6B6B6F.
+- **Edges:** key-facing highlights x0.7 on the armour, team colour, parkerized steel and rims (rims and hubs duller steel,
+  0.4 grey), seams x0.8, the hammered relief x0.85: fewer bright sparkles on window frames, flares, hood edges and bumper.
+- **Team colour painted in:** the hood and door panels are a skin 0.15 units proud of the body (no chamfer, no bolts), the
+  stars just above it; same places and sizes. Checked for all six multiplayer colours through a rendered mask (new `mask`
+  mode, as production renders masks): blue left outside the mask 0, 5 (edge pixels) and 0 px at three facings.
+- **Machine gun:** a flat-sided rectangular receiver with recessed side plates, a top cover and latch, a charging handle, a
+  feed tray; a perforated barrel jacket; the barrel radius 1.75 -> 1.5 units (-14%) in dark gunmetal (no bright steel, no
+  rings); a smaller flash hider. The ammunition can is larger and defined (bracket, ridged lid, latch, handle, a rib) with a
+  brass belt to the feed tray. Mount footprint, pivot, gun height and layer separation unchanged; the gun is still its own
+  recoiling layer (muzzle 3.85 game px ahead of the centre against 4.2).
+- **Sheets:** `tools/blender/reference/ranger/gate2/rev2/` (A variants, B gun, C eight directions of B, D beside the Light and
+  Medium Tanks, E gameplay size PC and iPhone at normal and furthest zoom, F terrain: grass and a dirt road, dirt ground and the
+  concrete pad on Village at noon, Lakeside's dark ground, G native pixels, T team colours); tool `preview/ranger_rev2_sheet.py`.
+  Village placements for scene_pair.js: grass and road `--y0 -60 --x0 70`, dirt `--y0 70 --x0 40`, concrete pad `--y0 45 --x0 -15`
+  (top row; the lower row stands on dirt).
+- **Self-assessment:** B reads as a military grey-green, apart from both the grass and the Allied tanks' silver; C is closest
+  to the tanks. The darker gun reads less on dark ground at the furthest zoom than Revision 1's bright barrel (its mass is
+  kept, its sparkle is not). Lit by a structure's lamp (concrete pad), every variant brightens alike.
+
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 
 `src/diag.js`: telemetry, a worker heartbeat, isolation flags and a stress test, on only in the owner's
