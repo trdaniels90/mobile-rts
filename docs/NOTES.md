@@ -5068,3 +5068,19 @@ Report: `docs/v11-phase4b-report.md`.
   - Y-run lighting is still about 20 levels brighter than X-run.
   - Piers and parapet height are unchanged.
   - The report lists what revision 3 needs.
+
+## V11 Phase 4C: bridge revision 3 (Copper Bluffs; branch claude/ra2-models, 2026-12-01, not released; awaiting approval)
+
+Report: `docs/v11-phase4c-report.md`.
+- **Art:** the pack is in `maps/designs/sheets/bridge-v11-rev3/`. Its manifest is in a new schema, so `manifest-v1schema.json`
+  holds the translation, and `tools/pics/pack-bridge-v11.py` prefers it. Packed to `pics/bridge-v11r3-*.webp` and
+  `tpack/bridge-v11r3.json`.
+- **Switches** (tpack.js `V11B_NAME`): revision 3 by default; `?v11bridge3=0` gives revision 2 (Phase 4B exactly);
+  `?v11bridge2=0` gives revision 1 (Phase 4A); `?v11bridge=0` gives the old bridge.
+- **Drawing:** under revision 3, `under` draws the shadow before the supports, so the piers' lit faces are not darkened. The
+  near-parapet strips sort a cell past their far end, as in 4B.
+- **Findings:**
+  - Join steps are 2.2–3.8 levels (X-run), below the asphalt's own variation.
+  - X and Y lighting match.
+  - The east pier is hidden by the approved pine on the south bank in front of it.
+  - The dashes are regular, and the asphalt has less wear than the target's.

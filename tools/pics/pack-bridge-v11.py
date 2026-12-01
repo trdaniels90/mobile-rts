@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pack the V11 HD bridge modules (Red_Horizon_V11_HD_Bridge_Pack, the owner's ChatGPT artwork, 2026-12-01) into one lossless
 WebP sheet per run and a JSON index: python3 tools/pics/pack-bridge-v11.py <unzipped pack dir> <repo> [name].
-Revision 2 (2026-12-01, no manifest of its own: revision 1's, same canvases): name bridge-v11r2.
+Revision 2 (2026-12-01, no manifest of its own: revision 1's, same canvases): name bridge-v11r2. Revision 3: bridge-v11r3.
 Each module layer is cut to its visible box and shelf-packed into a sheet 1024 wide. tpack/bridge-v11.json: per run, each
 module's canvas size, origin and length (delivery scale 4x zoom 1), and each layer's part: [x, y, w, h in the sheet, its
 x, y in the module's canvas]."""
@@ -9,7 +9,8 @@ import json, sys, os
 from PIL import Image
 src, repo = sys.argv[1], sys.argv[2]
 name = sys.argv[3] if len(sys.argv) > 3 else 'bridge-v11'   # (output name: bridge-v11 for revision 1, bridge-v11r2 for revision 2)
-man = json.load(open(os.path.join(src, 'manifest.json')))
+mp = os.path.join(src, 'manifest-v1schema.json')   # (revision 3's own manifest has another schema; this is it translated)
+man = json.load(open(mp if os.path.exists(mp) else os.path.join(src, 'manifest.json')))
 MODS = ['start', 'mid1', 'mid2', 'midp1', 'midp2', 'end']; LAYS = ['supports', 'shadow', 'deck', 'railfar', 'railnear']
 out = {'scale': 4, 'mods': MODS, 'layers': LAYS, 'sequence': man['sequence'], 'runs': {}}
 SW = 1024   # (sheet width: pieces cut to their visible box and shelf-packed, so the decoded sheet stays small)

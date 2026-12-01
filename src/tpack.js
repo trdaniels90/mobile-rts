@@ -692,7 +692,10 @@ const tpackV11BridgeFor = (id) => !!(MAPS[validMap(id)] && MAPS[validMap(id)].br
 let V11B = null, V11B_P = null, V11B_FAIL = false;
 // V11 Phase 4B (owner, 2026-12-01): the pack's revision 2 (same geometry and canvases; new materials), bridge-v11r2;
 // ?v11bridge2=0 for revision 1 (Phase 4A) exactly.
-const V11B_NAME = typeof location !== 'undefined' && /[?&]v11bridge2=0\b/.test(location.search) ? 'bridge-v11' : 'bridge-v11r2';
+// V11 Phase 4C: revision 3 (bridge-v11r3: taller parapets, deeper fascia, lit piers, continuous asphalt); ?v11bridge3=0 for
+// Phase 4B (revision 2) exactly.
+const V11B_Q = typeof location !== 'undefined' ? location.search : '';
+const V11B_NAME = /[?&]v11bridge2=0\b/.test(V11B_Q) ? 'bridge-v11' : /[?&]v11bridge3=0\b/.test(V11B_Q) ? 'bridge-v11r2' : 'bridge-v11r3';
 const v11bCache = new WeakMap();
 function tpackV11BridgeLoad(g) {   // (g: the battle's world, for which runs its bridges need: one sheet each, about 4 MB decoded)
   if (V11B_P) return V11B_P;
@@ -740,7 +743,9 @@ function tpackV11Bridge(b) {
       }
       c._k = K; return c;
     };
-    const under = layer(['supports', 'shadow', 'deck', 'railfar']), near = layer(['railnear']);
+    // (revision 3: the shadow under the supports, so it darkens the water and not the piers' lit faces; it covers them all at
+    // about 44%)
+    const under = layer(V11B_NAME === 'bridge-v11r3' ? ['shadow', 'supports', 'deck', 'railfar'] : ['supports', 'shadow', 'deck', 'railfar']), near = layer(['railnear']);
     // The near parapet in strips 6 world px long, cut on the screen's columns along the near edge (v = +W/2 - 1).
     const strips = [], STEP = 6, total = u;
     const colAt = (uu) => (wv(uu, W / 2 - 1)[0] - minX) * K;
