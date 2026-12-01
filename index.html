@@ -64,6 +64,12 @@
     <button id="returnBtn" class="icon" type="button" hidden title="Return: bring every unit and aircraft out attacking or helping an ally home again"><span>↩</span><small>RETURN</small></button>
     <button id="boxBtn" class="icon touch-only" type="button" aria-pressed="false" title="Drag to select units"><span>⬚</span><small>SELECT</small></button>
   </div>
+  <!-- One-tap squads (touch screens): every unit of yours in the class, across the map (ui.js squadUnits). -->
+  <div id="squadBar" class="sb-squad touch-only" role="group" aria-label="Select squad">
+    <button type="button" class="icon squad" data-squad="inf" aria-pressed="false" disabled title="Select all your infantry"><small>INFANTRY</small><b>×0</b></button>
+    <button type="button" class="icon squad" data-squad="veh" aria-pressed="false" disabled title="Select all your combat vehicles"><small>VEHICLES</small><b>×0</b></button>
+    <button type="button" class="icon squad" data-squad="air" aria-pressed="false" disabled title="Select all your aircraft"><small>AIRCRAFT</small><b>×0</b></button>
+  </div>
   <div class="sb-strips">
     <div id="powerBar" class="power" title="Power"><i></i><b></b></div>
     <div id="stripL" class="strip" aria-label="Structures"></div>

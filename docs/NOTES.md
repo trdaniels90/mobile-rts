@@ -3933,3 +3933,19 @@ choosing. The dark outline (first try) did too little for soldiers; the team-col
   before, so they load dry and by day.
 - Checked in a browser: every former cycle map has night 0 at every hour of an hour-long clock, Heron Fen 1; `G.weather` null and
   `stormLevel` 0 on all of them.
+
+## One-tap squads (2026-12-01, not released, touch screens, both modes)
+
+- `#squadBar` in the sidebar (index.html), touch screens only (`touch-only`): INFANTRY, VEHICLES and AIRCRAFT with live
+  counts. Portrait: a full-width row on top of the bottom console (`--cons-h` 176 px grows to 222 px with `body.touch`, and
+  `layout()` reads the sidebar's top, so the battlefield shrinks to fit; chat buttons follow `--cons-h`). Landscape: a row
+  under AUTO and SELECT (`grid-area: squad`, only under `body.touch`, so the desktop sidebar is unchanged). Hidden while
+  spectating.
+- A tap replaces the selection with every unit of `G.me` in the class across the map (`squadOf` in ui.js) and redraws the
+  selection bar at once; the camera stays put. Local selection only: orders go out through the usual tap and selection-bar
+  path, so online needs nothing new. Infantry: all except garrisons (`inHouse`) and paratroopers still falling. Vehicles:
+  armed ground vehicles, not Ore Trucks, Outposts, MCVs or ships. Aircraft: not scripted planes (spy plane, air strikes)
+  or jets flying off to reserve (`leaving`).
+- `updateSquads` runs with the HUD (every 0.1 s): empty classes are disabled, and a button is pressed while the selection
+  is exactly that class. Tested with a Playwright script on iPhone 13 portrait and landscape (counts, off-screen units,
+  losses and new units, an order to the group, the highlight clearing after a battlefield tap).

@@ -105,6 +105,14 @@ body.touch #menuBtn::after { content: ''; position: absolute; left: -6px; right:
 .icon[hidden] { display: none; }
 .sb-buttons .icon small { font-size: 9px; letter-spacing: 0; }
 #returnBtn small, #boxBtn small, #giveBtn small { font-size: 7px; }
+/* One-tap squads (touch screens only): under AUTO and SELECT in landscape, a row above the console in portrait. */
+.sb-squad { grid-area: squad; display: flex; gap: 3px; min-width: 0; }
+.icon.squad { min-height: 40px; gap: 2px; }
+.icon.squad small { font-size: 7px; letter-spacing: 0; }
+.icon.squad b { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.icon.squad:disabled { opacity: 0.45; cursor: default; }
+.icon.squad:disabled:active { border-color: var(--metal-hi) var(--metal-lo) var(--metal-lo) var(--metal-hi); }
+body.touch #sidebar { grid-template-rows: auto auto auto minmax(0, 1fr) auto; grid-template-areas: "radar" "buttons" "squad" "strips" "arrows"; }
 .icon[aria-pressed="true"] { color: #fff; background: linear-gradient(180deg, var(--accent), #262829); }
 .icon[aria-pressed="true"] small { color: #fff; }
 
@@ -661,23 +669,29 @@ body.touch #menuBtn::after { content: ''; position: absolute; left: -6px; right:
   .sb-radar { width: 70%; justify-self: center; }
   .icon { min-height: 30px; }
   .icon span { font-size: 15px; }
+  .icon.squad { min-height: 36px; }
   .sb-arrows button { min-height: 22px; }
   #selbar, #placebar { top: calc(var(--ts) + 36px); }
 }
 
 /* Portrait: the sidebar becomes a console along the bottom with two horizontal build strips. */
 @media (orientation: portrait) {
-  :root { --cam-h: auto; }
+  :root { --cam-h: auto; --cons-h: 176px; }
+  body.touch { --cons-h: 222px; }   /* the squad row on top of the console */
   .credits { width: auto; min-width: 120px; }
   #sidebar {
     top: auto; left: 0; right: 0; bottom: 0; width: auto;
-    height: calc(176px + var(--safe-b));
+    height: calc(var(--cons-h) + var(--safe-b));
     border: 0; border-top: 2px solid var(--metal-hi);
     padding: 5px calc(var(--safe-r) + 5px) calc(var(--safe-b) + 5px) calc(var(--safe-l) + 5px);
     grid-template-columns: 124px minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     grid-template-areas: "radar strips" "buttons strips";
   }
+  body.touch #sidebar { grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "squad squad" "radar strips" "buttons strips"; }
+  .icon.squad { flex-direction: row; gap: 6px; min-height: 40px; }
+  .icon.squad small { font-size: 11px; letter-spacing: 0.04em; }
+  .icon.squad b { font-size: 15px; }
   .sb-buttons { align-self: end; }
   .sb-strips { grid-template-columns: 10px minmax(0, 1fr); grid-template-rows: 78px 78px; align-content: start; }
   .power { grid-row: 1 / 3; }
@@ -757,6 +771,7 @@ body.touch #menuBtn::after { content: ''; position: absolute; left: -6px; right:
 
 /* Watch AI vs AI (owner's map tool, ui.js startWatch): only the radar stays in the sidebar. */
 body.spectate #sidebar .sb-buttons, body.spectate #sidebar .sb-strips, body.spectate #sidebar .sb-arrows { visibility: hidden; }
+body.spectate #sidebar .sb-squad { display: none; }
 
 /* Chat and map pings in online battles (src/chat.js). Bottom left of the battlefield, clear of the sidebar. */
 #talk[hidden], #chatBox[hidden], #talkBtns [hidden], .talk-new[hidden] { display: none; }
@@ -780,8 +795,8 @@ body.spectate #sidebar .sb-buttons, body.spectate #sidebar .sb-strips, body.spec
 .cb-quick { display: flex; flex-wrap: wrap; gap: 4px; }
 .cb-quick button { min-height: 32px; font-size: 12px; font-weight: 600; }
 @media (orientation: portrait) {
-  #talkBtns { bottom: calc(176px + var(--safe-b) + 8px); }
-  #chatLog { bottom: calc(176px + var(--safe-b) + 60px); width: calc(100vw - var(--safe-l) - var(--safe-r) - 16px); }
+  #talkBtns { bottom: calc(var(--cons-h) + var(--safe-b) + 8px); }
+  #chatLog { bottom: calc(var(--cons-h) + var(--safe-b) + 60px); width: calc(100vw - var(--safe-l) - var(--safe-r) - 16px); }
   #chatBox { width: calc(100vw - var(--safe-l) - var(--safe-r) - 16px); }
 }
 
@@ -921,6 +936,7 @@ body.spectate #sidebar .sb-buttons, body.spectate #sidebar .sb-strips, body.spec
 #obsPanel[hidden] { display: none; }
 body.spectate #sidebar .sb-strips, body.spectate #sidebar .sb-arrows, body.spectate #sidebar .sb-buttons { display: none; }
 body.spectate #sidebar { grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "radar" "strips"; }
+body.spectate.touch { --cons-h: 176px; }   /* (portrait: no squad row over the console) */
 body.spectate #credits { visibility: hidden; }   /* (one side's money: the cards show every side's) */
 @media (max-height: 500px) { #obsPanel .ob-row.ob-small { display: none; } .ob-card { padding-top: 3px; padding-bottom: 3px; } .ob-order li:nth-child(n+3) { display: none; } .ob-open .ob-order li { display: list-item; } }
 .ob-card { position: relative; padding: 4px 5px 4px 8px; background: #141516; border: 1px solid #2c2e30; color: #d4d6cc; font-size: 11px; line-height: 1.3; cursor: pointer; }

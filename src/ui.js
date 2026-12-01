@@ -1864,6 +1864,46 @@ function draw() {
   radar.addEventListener('pointerup', () => { radarDrag = false; });
   radar.addEventListener('pointercancel', () => { radarDrag = false; });
 
+  // One-tap squads (touch screens, #squadBar): every unit of yours in the class, wherever it is on the map. Local
+  // selection only: orders then go through tap / the selection bar as usual (online: the normal command path).
+  // inf: all infantry; veh: combat ground vehicles (no Ore Trucks, Outposts, MCVs or ships); air: aircraft you
+  // command (no scripted planes such as the spy plane or air strikes, no jets flying off to reserve).
+  const SQUADS = ['inf', 'veh', 'air'];
+  const squadOf = (u) => {
+    if (u.def.scripted || u.inHouse || u.chute) return null;   // (garrisons are picked from their house, paratroopers once down)
+    if (u.cls === 'inf') return 'inf';
+    if (u.cls === 'veh') return !u.def.naval && !u.def.harvester && !u.def.deploys && (u.def.weapon || u.def.weapon2) ? 'veh' : null;
+    if (u.cls === 'air') return u.leaving ? null : 'air';
+    return null;
+  };
+  const touchUi = () => document.body.classList.contains('touch');
+  const squadUnits = (k) => unitsOf(G.me).filter((u) => squadOf(u) === k);
+  const squadEls = new Map([...document.querySelectorAll('#squadBar [data-squad]')].map((b) => [b.dataset.squad, { b, n: b.querySelector('b'), was: '' }]));
+  function updateSquads() {
+    if (!G || !touchUi()) return;
+    const lists = { inf: [], veh: [], air: [] };
+    if (!G.spectate && G.teams[G.me] && !G.teams[G.me].out) for (const u of unitsOf(G.me)) { const k = squadOf(u); if (k) lists[k].push(u); }
+    const sel = G.selection.filter((e) => e.alive);
+    for (const k of SQUADS) {
+      const l = lists[k], el = squadEls.get(k);
+      const on = l.length > 0 && sel.length === l.length && sel.every((e) => squadOf(e) === k && e.team === G.me);
+      const sig = l.length + (on ? '*' : '');
+      if (sig === el.was) continue;
+      el.was = sig; el.n.textContent = '×' + l.length;
+      el.b.disabled = !l.length; el.b.setAttribute('aria-pressed', String(on));
+    }
+  }
+  document.getElementById('squadBar').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-squad]');
+    if (!b || !G || G.over || G.spectate || G.place) return;
+    const list = squadUnits(b.dataset.squad);
+    if (!list.length) return;
+    aimSpan = null; setAimMove(false);   // (a pending attack-ground or attack-move tap is for the old selection)
+    select(list);
+    Sound.play('click');
+    updateSelbar(); updateSquads();   // the command panel and the highlight at once, not at the next HUD tick
+  });
+
   ui.boxBtn.addEventListener('click', () => {
     boxMode = !boxMode;
     ui.boxBtn.setAttribute('aria-pressed', String(boxMode));
@@ -2246,6 +2286,7 @@ function draw() {
       if (el.ct.textContent !== ct) el.ct.textContent = ct;
     }
     updateSelbar();
+    updateSquads();
   }
 
   // Context buttons for the current selection.
