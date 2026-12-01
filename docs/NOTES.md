@@ -3747,7 +3747,7 @@ public Replays page; up to 2 spectators a room, whole map, live, joined in the l
   `hostTick` with `Replay.peer`, every 2), and the game server for its battles (server.js `recStart`/`recLine`/`recEnd`,
   zlib; the last battle kept 15 min in `R.lastRec`). Not recorded: Explore, Watch AI vs AI, the editor.
 - **Keeping one:** the debrief's Save replay (replay.js `saveBox`, only for that battle's recording). Skirmish and phone host:
-  the file goes to Supabase storage, public bucket `replays` as `<uuid>.rhr` (insert-only, 25 MB, octet-stream, public key),
+  the file goes to Supabase storage, public bucket `replays` as `<uuid>.rhr` (insert-only, 50 MB (was 25: a 31 MB Berlin 3 v 3 replay was refused, 2026-12-01), octet-stream, public key),
   then `replay_add` lists it in `public.replays` (it checks the file is there). Online on the server: the phone sends
   `{ k: 'savereplay' }`, the server uploads once however many ask and answers `{ k: 'replay', ok }`. `REPLAY_STORE=mem` keeps
   them in memory (tests). Setup: `supabase/replays.sql`. Needs CompressionStream (iOS 16.4+), else nothing is recorded.
