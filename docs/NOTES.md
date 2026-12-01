@@ -4268,6 +4268,38 @@ subset of the four changes (default all: `turret,pods,sponson,rear`), so each ca
   the turret's and guns' shadows and occlusion on the deck, which a part rendered alone lacks and production keeps (its hull
   layer has the turret and guns present but unseen). No gun drawn over a pod or mantlet, or hidden wrongly, in any direction.
 
+### Mammoth Gate 4: production and integration (2026-12-01, RA2 build; awaiting the owner's approval, not released)
+
+- **Gate 3 approved (owner):** commit c4bdbdd is the Mammoth's approved geometry and preview state.
+- **Production:** `mammoth_hd.py <layers> production` (32 facings at R 4, ~90 s each: hull, turret with the pods, `barrel`
+  the right gun and `barrel2` the left, shadows, masks, lighting maps) and `cameo --hi`; geometry hash identical to c4bdbdd.
+  The only script change: the star's team mask (its red is team colour, the gold edge not; the Heavy Tank's), replacing the
+  Gate 2 placeholder. Packed: `pack.py <layers> . mammoth --muzzle 22.55 5.45 --turret-off -0.5 --muzzle-side 2.5 --gun-sides
+  -1,1 --native soviets --cameo <dir>` -> `vehicles/mammoth/` (1.8 MB; sheets 2036 x 496; hash 9bd5f735ccb4). zc 4.0 (data.js tz).
+- **Checks:** verify_layers.py: clipping and pivots fine on all 32 facings; layers put together match the whole renders at
+  shift (0, 0) at the eight directions (mean colour difference 6-12 of 255); muzzle: the farthest gun pixel within 1.21 game
+  px of the manifest point (mean 0.81): the blocky muzzle brake's corners stand 1.15 px off the gun's line (the line's length
+  is from the geometry). Team colours: every side's colours through the mask, 0 red pixels left outside it (two facings and
+  the cameo). battle.js (Medium Tanks against Mammoths, PC and iPhone): no errors, every Mammoth fires, wrecks charred and
+  painted in. The approved tanks: `fidelity.js regress` + `fidelity_check.py --check` match their references (mtank, htank,
+  ltank), sheets unchanged.
+- **Game side (drawing only; no data.js, world.js, snapshot or server change):** rhveh.js `TYPES` adds `mammoth`; `VEH_PODS`
+  (the pods' launch faces: 3.25 game px forward of the turret's pivot, +-8.5 to the sides, 6.55 above the turret pictures'
+  centre); `vehPodShot(u)`: from the unit's own projectiles launched in the last 0.3 s (a host and an online copy both hold
+  them) whether a rocket and no shell was fired; art.js: then no cannon or turret kick and the flash at the pod; a twin fired
+  together (data.js `twin` without `stagger`) recoils the left gun 0.1 s after the right (world.js launches the second shell
+  0.1 s later) with each gun's flash in turn; vehShotFix: each shell from its own drawn gun (by the sign of its offset across
+  the gun line), each rocket from a pod's launch face, the pods in turn (by the unit's shot count). sw.js caches the sheets;
+  perf.js names it.
+- **Bug found and fixed (affects the approved Heavy Tank's drawing, not its art):** rhveh.js keyed frames type + part +
+  facing with no separator, so `barrel` facing 20-29 and `barrel2` facing 0-9 were one key: the second gun drew the first
+  gun's frame for facings 20-29 (pointing away) at facings 0-9. The Heavy Tank in the RA2 build has shown this since its
+  integration (its left gun, facing down-right through down-left). Key now type + part + '#' + facing; both tanks' guns now
+  come from their own frames (checked against the manifests). The Heavy Tank's fidelity check uses facing 12, so it never saw it.
+- **Harness:** battle.js hides the Loading card before its shots (as fidelity.js; one run's PC shots were all under it).
+- Previews: `tools/blender/reference/mammoth/production/` (facings32.png with the cameo, team.png, gameplay.png, ingame/ with
+  MP4s and the recoil, rocket and wreck frames); tools: `tools/blender/preview/facings_sheet.py`.
+
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 
 `src/diag.js`: telemetry, a worker heartbeat, isolation flags and a stress test, on only in the owner's

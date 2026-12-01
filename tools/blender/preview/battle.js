@@ -27,6 +27,7 @@ const mineT = opt('--mine', 'mtank').split(','), theirT = opt('--theirs', 'htank
     const t0 = Date.now();
     const info = await p.evaluate(([map, night, mineT, theirT]) => {
       const sp = document.getElementById('splash'); if (sp) sp.remove();
+      const dp = document.getElementById('deploying'); if (dp) dp.style.display = 'none';   // (as fidelity.js: a card still up at this moment can stay over the shots)
       if (night) { MAPS[map].daynight = true; MAPS[map].clock = 0; }   // (midnight; otherwise the map's own time: a battle starts by day)
       const native = Math.random; let s = 4242; Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
       newWorld('allies', 'normal', 4242, 0, false, map);

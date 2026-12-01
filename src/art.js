@@ -2505,7 +2505,9 @@ function drawUnitBody(g, u, t) {
     return;
   }
   // A tank gun firing kicks the turret back along the barrel (recoil); the hull stays put.
-  const rk = u.def.weapon && u.def.weapon.proj === 'shell' && !isAirborne(u) ? recoil(u) : 0;
+  // (rhveh.js vehPodShot: a pre-rendered vehicle with missile pods, the Mammoth: a rocket alone kicks no gun; null otherwise)
+  const pod = typeof vehPodShot === 'function' ? vehPodShot(u) : null;
+  const rk = u.def.weapon && u.def.weapon.proj === 'shell' && !isAirborne(u) && !(pod && pod.only) ? recoil(u) : 0;
   const kick = rk * (u.type === 'mammoth' || u.type === 'htank' ? 2 : 1.6);
   const ship = u.def.draw === 'ship', a0 = g.globalAlpha;
   if (ship) {
@@ -2534,7 +2536,8 @@ function drawUnitBody(g, u, t) {
     const c = Math.cos(u.tface), s = Math.sin(u.tface), st = (u.def.weapon && u.def.weapon.stagger) || 0, kf = rk ? kick / rk : 2;
     const order = gs.slice().sort((a, b) => toView(s * a.side, -c * a.side)[1] - toView(s * b.side, -c * b.side)[1]);
     for (const gn of order) {
-      const r = !u.barrel || gn.side === u.barrel ? rk : u.barrel === 1 && st ? recoil(u, st) : 0, k = Math.max(tk, r * kf * 1.3);   // (an idle gun moves with its turret)
+      // (a twin fired together, the Mammoth: the left gun, side 1, 0.1 s after the right, as world.js launches its shell)
+      const r = u.def.weapon.twin && !st ? (gn.side === 1 ? (rk && recoil(u, -0.1)) : rk) : !u.barrel || gn.side === u.barrel ? rk : u.barrel === 1 && st ? recoil(u, st) : 0, k = Math.max(tk, r * kf * 1.3);   // (an idle gun moves with its turret)
       blit(g, gn.s, tx - c * (k - tk), ty - s * (k - tk) * 0.6, false, hullAt);
     }
   };
@@ -2543,10 +2546,19 @@ function drawUnitBody(g, u, t) {
     if (bs && !front) { if (gs) drawGuns(); else blit(g, bs, bx, by, false, hullAt); }
     blit(g, ts, tx, ty, false, hullAt);   // (a whole-pixel offset from the hull: the turret stays put on it as the tank moves)
     if (front) { if (gs) drawGuns(); else blit(g, bs, bx, by, false, hullAt); }
-    if (u.fireT > 0) {
+    const twinTogether = pod && u.def.weapon && u.def.weapon.twin && !u.def.weapon.stagger, sinceShot = G.t - (u.shotAt == null ? -9 : u.shotAt);
+    if (pod && pod.rocket && u.fireT > 0) {   // a rocket: the flash at its missile pod's launch face
+      const ps = pod.rocket * pod.pod.side, fx = tx + Math.cos(u.tface) * pod.pod.len + Math.sin(u.tface) * ps, fy = ty + Math.sin(u.tface) * pod.pod.len - Math.cos(u.tface) * ps;
+      const [mx, my] = liftPt(fx, fy, pod.pod.lift * VK); flash(g, mx, my, 2);
+    }
+    if (twinTogether && !pod.only && sinceShot >= 0.1 && sinceShot < 0.2) {   // the left gun's flash, 0.1 s after the right's
+      const mz = vehMuzzle(u), fx = tx + Math.cos(u.tface) * mz.len + Math.sin(u.tface) * mz.side, fy = ty + Math.sin(u.tface) * mz.len - Math.cos(u.tface) * mz.side;
+      const [mx, my] = liftPt(fx, fy, mz.lift * VK); flash(g, mx, my, 2);
+    }
+    if (u.fireT > 0 && !(pod && pod.only)) {
       const mz = typeof vehMuzzle === 'function' ? vehMuzzle(u) : null;   // (rhveh.js: a pre-rendered gun's real end)
       const len = mz ? mz.len : u.def.size.tur ? u.def.size.tur + u.def.size.barrel : 8;
-      const side = u.def.weapon && u.def.weapon.stagger && u.barrel ? u.barrel * (mz && mz.side ? mz.side : 1.6) : 0;   // a staggered twin gun: at the barrel that fired
+      const side = u.def.weapon && u.def.weapon.stagger && u.barrel ? u.barrel * (mz && mz.side ? mz.side : 1.6) : twinTogether && mz && mz.side ? -mz.side : 0;   // a staggered twin gun: at the barrel that fired (a pair fired together: the right gun first)
       const fx = tx + Math.cos(u.tface) * len + Math.sin(u.tface) * side, fy = ty + Math.sin(u.tface) * len - Math.cos(u.tface) * side;
       if (mz) { const [mx, my] = liftPt(fx, fy, mz.lift * VK); flash(g, mx, my, 2); }   // (lifted to the gun's height above the turret's centre)
       else flash(g, fx, fy - 1.5, u.def.draw === 'jeep' || u.def.draw === 'apc' ? 1 : 2);

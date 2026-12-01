@@ -23,7 +23,7 @@
 /* global hullSprite, turretSprite, barrelSprite, turretOffset, turretZ, BURNT, mkCanvas, HEADLESS, GLR, rgbInt, toView */
 
 const RHVeh = (() => {
-  const TYPES = ['mtank', 'htank', 'ltank'];   // (the Heavy Tank: twin guns, masters in Soviet red; the Light Tank: turret well behind the middle; docs/NOTES.md)
+  const TYPES = ['mtank', 'htank', 'ltank', 'mammoth'];   // (the Heavy Tank: twin guns, masters in Soviet red; the Light Tank: turret well behind the middle; the Mammoth: twin guns fired together, missile pods; docs/NOTES.md)
   const q = typeof location !== 'undefined' ? location.search : '';
   let pref = 'sprite';
   try { if (typeof localStorage !== 'undefined' && localStorage.getItem('rh-veh') === 'voxel') pref = 'voxel'; } catch (_) {}
@@ -228,7 +228,7 @@ const RHVeh = (() => {
             else { s.sh = sh; s.sox = sf[4]; s.soy = sf[5]; }
           }
         }
-        put(v.type + part + i + '|' + sk, s);
+        put(v.type + part + '#' + i + '|' + sk, s);   // ('#': 'barrel' facing 20 and 'barrel2' facing 0 were one key)
       }
     }
     v.sets.add(sk); R.sets++;
@@ -236,7 +236,7 @@ const RHVeh = (() => {
   }
   // part: 'hull' | 'turret' | 'barrel' (| 'barrel2'...) | 'turret+barrel'; i: facing. null: not made yet (the caller draws the voxel one).
   function frame(d, part, i, pal) {
-    const v = V[d.type], k = Math.min(level(), v.man.R), sk = palKey(v, pal) + pal.key + '@' + k + filter, key = d.type + part + i + '|' + sk;
+    const v = V[d.type], k = Math.min(level(), v.man.R), sk = palKey(v, pal) + pal.key + '@' + k + filter, key = d.type + part + '#' + i + '|' + sk;
     const s = cache.get(key);
     if (s) return s;
     if (v.sets.has(sk)) return null;
@@ -311,8 +311,15 @@ function vehShotFix(p, gx, gy) {
     if (u && u.def && u.def.size && RHVeh.active(u.def) && p.kind !== 'fireball' && p.h0 !== undefined) {
       const m = RHVeh.man(u.def.type), s = u.def.size, simLen = s.tur ? s.tur + s.barrel : 8, d = m.muzzle.len - simLen, t = u.tface !== undefined ? u.tface : u.face;
       // A staggered twin (world.js: the shot leaves src.barrel x 2 game px to the side): from the drawn gun's own side.
-      const sd = m.muzzle.side && u.def.weapon && u.def.weapon.stagger && u.barrel ? (m.muzzle.side - 2) * u.barrel : 0;
-      f = [Math.cos(u.face) * m.turret.off + Math.cos(t) * d + Math.sin(t) * sd, Math.sin(u.face) * m.turret.off + Math.sin(t) * d - Math.cos(t) * sd, (m.turret.zc + m.muzzle.lift - turretZ(u.def) - 1.5) * VK];
+      let sd = m.muzzle.side && u.def.weapon && u.def.weapon.stagger && u.barrel ? (m.muzzle.side - 2) * u.barrel : 0;
+      // Twin guns fired together (the Mammoth; world.js: the pair 2 game px either side, the left 0.1 s later): from the gun on
+      // the shell's own side (the sign of its offset across the gun line).
+      if (m.muzzle.side && u.def.weapon && u.def.weapon.twin && !u.def.weapon.stagger && p.kind === 'shell') sd = (m.muzzle.side - 2) * (Math.sin(t) * (p.x - p.x0) - Math.cos(t) * (p.y - p.y0) < 0 ? -1 : 1);
+      const pod = p.kind === 'rocket' && VEH_PODS[u.type];   // (a rocket: from a missile pod's launch face, the pods in turn)
+      if (pod) {
+        const dl = pod.len - simLen, ps = podSideOf(p) * pod.side;
+        f = [Math.cos(u.face) * m.turret.off + Math.cos(t) * dl + Math.sin(t) * ps, Math.sin(u.face) * m.turret.off + Math.sin(t) * dl - Math.cos(t) * ps, (m.turret.zc + pod.lift - turretZ(u.def) - 1.5) * VK];
+      } else f = [Math.cos(u.face) * m.turret.off + Math.cos(t) * d + Math.sin(t) * sd, Math.sin(u.face) * m.turret.off + Math.sin(t) * d - Math.cos(t) * sd, (m.turret.zc + m.muzzle.lift - turretZ(u.def) - 1.5) * VK];
     }
     vehShotOff.set(p, f);
   }
@@ -324,6 +331,34 @@ function vehShotFix(p, gx, gy) {
 // turret pictures' centre, side: (twin guns) game px from the turret's middle line to each gun }, or null (the usual from
 // data.js).
 function vehMuzzle(u) { return RHVeh.active(u.def) ? RHVeh.man(u.def.type).muzzle : null; }
+// The Mammoth's missile pods, drawing only (the simulation's rockets, data.js weapon2, leave from world.js's muzzle as before):
+// where they are on the pre-rendered turret, { len: game px forward of the turret's pivot to the pods' launch faces, side: to
+// each pod's middle, lift: above the turret pictures' centre } (tools/blender/mammoth_hd.py: faces at x 13, y +-34, z 42.2
+// design units; zc 4).
+const VEH_PODS = { mammoth: { len: 3.25, side: 8.5, lift: 6.55 } };
+// Which pod a rocket leaves from: the two take turns by the unit's shot count when the rocket is first drawn (kept per rocket;
+// an online copy works it out again from its own count).
+const vehPodSide = new WeakMap();
+const podSideOf = (p) => { let s = vehPodSide.get(p); if (s === undefined) { s = ((p.from.shots | 0) % 2) ? 1 : -1; vehPodSide.set(p, s); } return s; };
+// art.js: what a pre-rendered vehicle with pods last fired, from its own projectiles still near where they left (launched in
+// the last 0.3 s: the recoil's time), on a host and on an online copy alike (both hold the projectiles): null for any other
+// vehicle; else { rocket: the pod side of a fresh rocket or 0, only: a rocket and no fresh shell (no cannon kick or flash) }.
+const vehFreshMemo = { t: -1, g: null, m: new Map() };
+function vehPodShot(u) {
+  if (!VEH_PODS[u.type] || !RHVeh.active(u.def)) return null;
+  const M = vehFreshMemo;
+  if (M.t !== G.t || M.g !== G) {
+    M.t = G.t; M.g = G; M.m.clear();
+    for (const p of G.projectiles) {
+      const f = p.from; if (!f || !VEH_PODS[f.type] || p.x0 === undefined) continue;
+      if (Math.hypot(p.x - p.x0, p.y - p.y0) > (p.speed || 400) * 0.3 + 3) continue;
+      let r = M.m.get(f); if (!r) M.m.set(f, (r = { rocket: 0, shell: false }));
+      if (p.kind === 'rocket') r.rocket = podSideOf(p); else r.shell = true;
+    }
+  }
+  const r = M.m.get(u);
+  return r ? { rocket: r.rocket, only: !!r.rocket && !r.shell, pod: VEH_PODS[u.type] } : { rocket: 0, only: false, pod: VEH_PODS[u.type] };
+}
 // art.js: a pre-rendered vehicle's gun layers when it has more than one (the Heavy Tank's twin): [{ s, side }], each
 // recoiling on its own; null otherwise.
 function vehGuns(u, pal) { return RHVeh.active(u.def) ? RHVeh.guns(u, pal) : null; }

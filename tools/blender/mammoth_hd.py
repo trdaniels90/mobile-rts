@@ -375,7 +375,20 @@ RH.ST['gunshadow'] = 0.26
 if os.environ.get('MM_RECOIL'):   # a check: MM_RECOIL=<side +1 left / -1 right>,<design units> slides one gun back
     sd, k = (float(v) for v in os.environ['MM_RECOIL'].split(','))
     for t in TWIN: t['pivot'].location = (-k if (t['y'] > 0) == (sd > 0) else 0.0, 0, 0)
-def emblem_mask(m):   # (production, later: the star's red is team colour, its gold edge is not; see htank_hd.py)
-    return None
+# Team colour: index 2 and the star's red are team colour; the star's gold edge is not (as the Heavy Tank, htank_hd.py).
+def emblem_image_mask():
+    w, h = EMB.size; px = list(EMB.pixels); out = [0.0] * (w * h * 4)
+    for i in range(0, len(px), 4):
+        gold = px[i + 3] > 0.5 and px[i + 1] > 0.3
+        v = 0.0 if gold else 1.0; out[i:i + 4] = [v, v, v, 1.0]
+    im = bpy.data.images.new('emblem_mm_mask', w, h, alpha=True); im.pixels = out; return im
+def emblem_mask(m):
+    if m is not em: return None
+    if not hasattr(emblem_mask, 'mat'):
+        mm = bpy.data.materials.new('emblem_mm_maskmat'); mm.use_nodes = True; nt_ = mm.node_tree; N_ = nt_.nodes; N_.remove(N_['Principled BSDF'])
+        tx = N_.new('ShaderNodeTexImage'); tx.image = emblem_image_mask(); tx.interpolation = 'Linear'
+        e_ = N_.new('ShaderNodeEmission'); nt_.links.new(tx.outputs['Color'], e_.inputs['Color']); nt_.links.new(e_.outputs[0], N_['Material Output'].inputs['Surface'])
+        emblem_mask.mat = mm
+    return emblem_mask.mat
 RH.run([('dir0_e', 0.0), ('dir5_nw', 5 * math.pi / 4), ('dir3_sw', 3 * math.pi / 4), ('dir1_se', math.pi / 4)] if RH.MODE == 'concept' else [],
        prod=dict(n=32, zc=4.0, team_index=TEAM_IDX, glow_index=6, emblem_team=emblem_mask))
