@@ -4300,6 +4300,22 @@ subset of the four changes (default all: `turret,pods,sponson,rear`), so each ca
 - Previews: `tools/blender/reference/mammoth/production/` (facings32.png with the cameo, team.png, gameplay.png, ingame/ with
   MP4s and the recoil, rocket and wreck frames); tools: `tools/blender/preview/facings_sheet.py`.
 
+### Mammoth Gate 4: twin-gun bug check (2026-12-01, owner: the production sheets showed one gun in several directions)
+
+- **Root cause, two bugs:** (1) the preview tool `vehicle_compose.py` (used by facings_sheet.py, production_sheet.py and
+  every sheet built from packed vehicles) drew only the layer `barrel`: a twin-gun vehicle's previews showed only its right gun
+  (and that gun's shadow) at every facing; the packed sheets were complete. Fixed: every gun layer in the manifest's `guns`,
+  the far one first as art.js, each with its shadow. (2) The game's frame-cache collision (rhveh.js, fixed in 3dd8b18): the
+  left gun drew the right gun's facing 20-29 frame at turret facings 0-9; it affected the Heavy Tank since its integration.
+  The owner approved the key fix (it restores the approved appearance; no gameplay change).
+- **Regression check (new, lightweight):** `tools/blender/preview/twin_guns.js` (served over http): both twin-gun vehicles,
+  32 hull facings x the turret at 0, 8 and 19 facings away, native and another side's colours: each gun's frame against its own
+  packed frame (offset exactly, size at scale): 768 frames, all correct; with the old key it reports the 120 wrong ones
+  (30 per vehicle and colours). With an out prefix it also screenshots both vehicles at the eight directions.
+- Before and after: `tools/blender/reference/mammoth/production/twin_guns_before_after.png`; facings32.png and team.png
+  rebuilt with the fixed tool (the sheets themselves unchanged). The Heavy Tank's `reference/htank/directions.png` was made
+  with the old tool and shows one gun; it is a picture only (its regression check compares the sheets' hash), left as it is.
+
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 
 `src/diag.js`: telemetry, a worker heartbeat, isolation flags and a stress test, on only in the owner's

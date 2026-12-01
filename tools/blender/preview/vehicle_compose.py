@@ -37,8 +37,13 @@ def compose(repo, typ, face=0.0, tface=None, shadow=False, shadow_alpha=0.8, she
     crop = lambda sheet, f: sheet.crop((f[0], f[1], f[0] + f[2], f[1] + f[3]))
     a = i * 2 * math.pi / N; t = j * 2 * math.pi / N; off, zc = man['turret']['off'], man['turret']['zc']
     sx, sy = projection(off * math.cos(a), off * math.sin(a), zc)   # the turret's place: lifted zc, moved along the hull
+    # Every gun layer (a twin-gun vehicle's manifest `guns`: barrel and barrel2), the far one first as art.js drawGuns sorts
+    # them (by the screen depth of each gun's side offset); one gun: 'barrel'. (Before 2026-12-01 only 'barrel' was drawn,
+    # so a twin-gun vehicle's previews showed one gun.)
+    gs = man.get('guns') or [{'layer': 'barrel', 'side': 0}]
+    gun_layers = [g['layer'] for g in sorted(gs, key=lambda g: projection(math.sin(t) * g['side'], -math.cos(t) * g['side'])[1])]
     if shadow:   # (the hull's shadow from the unit, the gun's from where the turret stands, as art.js draws them)
-        for part, k, dx, dy in (('hull', i, 0, 0), ('barrel', j, round(sx * R), round(sy * R))):
+        for part, k, dx, dy in [('hull', i, 0, 0)] + [(g, j, round(sx * R), round(sy * R)) for g in gun_layers]:
             fr = man['shadows'].get(part)
             if not fr: continue
             f = fr[k]; al = crop(shs, f).getchannel('A').point(lambda v: int(v * shadow_alpha))
@@ -46,7 +51,7 @@ def compose(repo, typ, face=0.0, tface=None, shadow=False, shadow_alpha=0.8, she
             out.alpha_composite(s, (C + f[4] * R + dx, C + f[5] * R + dy))
     fh = man['frames']['hull'][i]; out.alpha_composite(crop(col, fh), (C + fh[4] * R, C + fh[5] * R))
     front = projection(math.cos(t), math.sin(t))[1] > 0
-    for part in (['turret', 'barrel'] if front else ['barrel', 'turret']):
+    for part in (['turret'] + gun_layers if front else gun_layers + ['turret']):
         if part not in man['frames']: continue
         f = man['frames'][part][j]
         out.alpha_composite(crop(col, f), (C + f[4] * R + round(sx * R), C + f[5] * R + round(sy * R)))

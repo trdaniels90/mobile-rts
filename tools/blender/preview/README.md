@@ -53,6 +53,9 @@ Approval (workflow steps 4-5) and checks (step 11; serve the repo over http firs
     python3 tools/blender/preview/gate2_sheet.py . <in dir> <out dir>
         # Gate 2 (initial model) sheets A-E: main previews, chassis only against the Heavy Tank, the four tanks at one scale,
         # gameplay readability (battle shots and native-pixel crops), geometry inspection (made for the Mammoth)
+    node tools/blender/preview/twin_guns.js [<out prefix>]
+        # twin-gun vehicles (Heavy Tank, Mammoth): every gun frame the game draws against its packed frame, 32 facings x 3 turret
+        # angles, two colours (regression for the 2026-12-01 frame-key fix); with a prefix, both at the eight directions in a battle
     python3 tools/blender/preview/gate3_sheet.py . <R4 dir> <out dir> --layers <dir> --battle "<label>=<png>;..."
         # Gate 3 (lightweight): eight directions, a layering check, gameplay scale against the Heavy Tank (see its docstring)
     python3 tools/blender/preview/revision_sheet.py . <rev A dir> <rev B dir> <out dir> --battle <dir> --team <txt>
