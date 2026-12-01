@@ -503,7 +503,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         if (dirtySession && sessionDoc) { dirtySession = false; sessionDoc.updated = new Date().toISOString(); sessionDoc.snaps = seq; await put('sessions/' + sid, sessionDoc); }
         while (queue.length) {
           const s = queue[0];
-          try { await put(s.kind === 'pm' ? 'postmortems/' + s.data.sid : 'snaps/' + s.sid + '-' + String(s.seq).padStart(5, '0'), s.kind === 'pm' ? s.data : s); sent++; queue.shift(); }
+          try { await put(s.kind === 'glitch' ? 'glitches/' + s.doc.id : s.kind === 'pm' ? 'postmortems/' + s.data.sid : 'snaps/' + s.sid + '-' + String(s.seq).padStart(5, '0'), s.kind === 'glitch' ? s.doc : s.kind === 'pm' ? s.data : s); sent++; queue.shift(); }
           catch (e) { failed++; event('upload-failed', String(e).slice(0, 120)); if (String(e).includes('arge') || failed % 5 === 0) queue.shift(); break; }
         }
       } catch (e) { err('diag-upload', e); }
@@ -518,6 +518,25 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
       } catch (e) { err('diag-snap', e); }
     }
     D.flush = () => flush(true);
+    // Glitch report (DIAG > Report glitch): gl.js R.capture (the frame, every atlas page, evictions, each picture drawn
+    // checked against its atlas copy, the houses in view), with the last snapshot, to glitches/<sid>-<n>; the pictures
+    // in pieces of 200 KB to glitchimg/<sid>-<n>-<name>-<i> (a document has a size limit).
+    let glitchN = 0;
+    D.glitch = async (note) => {
+      if (typeof GLR !== 'object' || !GLR.capture || !GLR.on) throw new Error('needs WebGL drawing');
+      const cap = await GLR.capture(), id = sid + '-' + (++glitchN), imgs = [];
+      const send = async (name, url) => { const parts = Math.ceil(url.length / 200000); for (let i = 0; i < parts; i++) await put('glitchimg/' + id + '-' + name + '-' + i, { id, name, i, parts, data: url.slice(i * 200000, (i + 1) * 200000) }); imgs.push({ name, parts }); };
+      flush(true);
+      const doc = { id, sid, at: new Date().toISOString(), note: note || null, gt: typeof G !== 'undefined' && G ? Math.round(G.t) : null, battle, unitVis: typeof UNITVIS === 'object' ? { mode: UNITVIS.mode, inf: UNITVIS.P.inf } : null,
+        cam: typeof __ps === 'object' ? { x: Math.round(__ps.cam.x), y: Math.round(__ps.cam.y), z: __ps.cam.z } : null, frame: { w: cap.frame.w, h: cap.frame.h }, pages: cap.pages.map((p) => ({ page: p.page, gen: p.gen, rows: p.rows })),
+        evictions: cap.log, picturesChecked: cap.checked, mismatches: cap.mismatches, houses: cap.houses, glCache: GLR.diag ? GLR.diag() : null, last: last ? { seq: last.seq, frames: last.frames, game: last.game } : null, images: imgs };
+      if (!db) { queue.push({ kind: 'glitch', doc }); saveQ(); return { id, queued: true, mismatches: cap.mismatches.length, checked: cap.checked }; }
+      await send('frame', cap.frame.jpeg);
+      for (const p of cap.pages) await send('page' + p.page, p.jpeg);
+      await put('glitches/' + id, doc);
+      event('glitch', id + ': ' + cap.mismatches.length + ' of ' + cap.checked + ' pictures wrong in the atlas');
+      return { id, mismatches: cap.mismatches.length, checked: cap.checked, houses: cap.houses.length };
+    };
     setInterval(() => { if (!document.hidden) flush(false); }, SNAP_MS);
     // Alive mark, every second: what the next launch reads if this page dies.
     const alive = (bye) => { try { localStorage.setItem('rh-diag-alive', JSON.stringify({ sid, at: Date.now(), hidden: document.hidden, bye: !!bye, gt: gt(), phase: curPhase, stress: stressStage, lastFrameAgoMs: Math.round(now() - lastFrameAt), lastFrame: lastFrameInfo, battle, est: last ? last.mem.estimated.totalMB : null, units: last && last.game ? last.game.units : null })); } catch (_) {} };
@@ -590,6 +609,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         h += `<div style="margin:6px 0 2px;color:#f99">${gr[g]}</div>`;
         for (const [k, [label, what, kind]] of Object.entries(D.info)) if (kind === g) h += `<label style="display:block;margin:3px 0"><input type="checkbox" data-f="${k}" ${fl[k] ? 'checked' : ''}> ${label} <small style="color:#aaa">${what}</small></label>`;
       }
+      h += '<p><b>Seen something drawn wrong?</b><br><small>Keep it on screen, then tap: the screen, the picture atlases and a check of every picture are sent.</small><br><button data-a="glitch" style="background:#a33">Report glitch</button></p>';
       h += '<p><button data-a="apply">Apply flags and reload</button> <button data-a="clear">Clear flags</button></p>';
       if (typeof UNITVIS === 'object') {   // live, mid-battle: no reload (a snapshot closes the window before each switch)
         const on = (b) => (b ? ' style="outline:2px solid #ff0"' : '');
@@ -628,6 +648,11 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
       const k = a.dataset.a;
       if (k === 'apply' || k === 'clear') { const f = k === 'clear' ? {} : Object.fromEntries(Object.entries(fl).filter(([, v]) => v)); D.setFlags(f); D.event('flags-set', Object.keys(f).join(',')); D.flush(); setTimeout(() => { location.hash = ''; location.reload(); }, 600); }
       else if (k === 'stress') { box.hidden = true; DiagStress.start(); }
+      else if (k === 'glitch') {
+        box.hidden = true;   // (the panel off the screen before the frame is captured)
+        say('Capturing...');
+        setTimeout(() => D.glitch().then((r) => { box.hidden = false; say(r.queued ? 'Saved on this device (no connection): sent later.' : `Sent (${r.id}): ${r.checked} pictures checked, ${r.mismatches} wrong in the atlas, ${r.houses} houses in view.`); }).catch((e) => { box.hidden = false; say('Report failed: ' + ((e && e.message) || e)); }), 50);
+      }
       else if (k === 'flush') { D.flush(); setTimeout(draw, 1500); }
       else if (k === 'hud') { hudOn = !hudOn; try { localStorage.setItem('rh-diag-hud', hudOn ? '1' : '0'); } catch (_) {} }
       else if (k === 'export') { const t = D.export(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => say('Copied ' + Math.round(t.length / 1024) + ' KB')).catch(() => { const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'width:100%;height:200px'; box.append(ta); ta.select(); }); }

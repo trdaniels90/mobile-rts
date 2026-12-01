@@ -3001,12 +3001,17 @@ function drawFall(g, fx) {
 }
 // A village house (world.js genVillage; models.js houseModel): neutral, so no side colours. Damaged copies as for any
 // structure; a fallen house is only rubble in the ground.
+// (the diagnostics build's glitch report: each house's picture as last drawn, kept apart from the house, which is saved)
+const housePic = new WeakMap();
+function housePics() { const out = []; for (const h of (G && G.houses) || []) { const p = housePic.get(h); if (p && p.t > (G.t - 2)) out.push({ id: h.id, type: h.type, n: h.n, team: h.team, stage: dmgStage(h), hp: Math.round(h.hp), img: p.img }); } return out; }
 function drawHouse(g, h) {
   drawVar = 0;
   const type = houseStructure(h.type), stage = dmgStage(h), s = structureSprite(type, 'allies');
   if (stage >= 2) pieceSet(type, 'allies', undefined, false, 2);   // (made ahead: drawFall; a house falls from stage 2)
   const fort = h.n ? fortSprite(type, stage) : null;   // held: sandbags and wire (models.js fortifyModel)
-  blit(g, fort || (stage ? damagedSprite(type, 'allies', stage) : s), h.cx * CELL, h.cy * CELL);
+  const pic = fort || (stage ? damagedSprite(type, 'allies', stage) : s);
+  if (pic && pic.img) housePic.set(h, { img: pic.img, t: G.t });
+  blit(g, pic, h.cx * CELL, h.cy * CELL);
   if (type.startsWith('hv:fountain') && stage < 2) fountainWater(g, h);
   // Held by a side: its flag on the roof, and for your own side's houses (and allies') a pip per soldier inside.
   if (h.n && G.teams[h.team]) {

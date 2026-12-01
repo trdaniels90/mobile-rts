@@ -875,7 +875,74 @@ void main() {
     const col = (xx) => { const a = Math.max(0, xx), b = Math.min(ATL - 1, xx + 2); if (b > a) for (let yy = y0; yy < y1; yy += PIC_MAX + 4) { const n = Math.min(PIC_MAX + 4, y1 - yy); gl.texSubImage2D(gl.TEXTURE_2D, 0, a, yy, b - a, n, gl.RGBA, gl.UNSIGNED_BYTE, zeros); } };
     row(y - 2); row(y + h); col(x - 2); col(x + w);
   }
-  function emptyAtlas(A) { A.gen++; A.sh = { x: 0, y: 0, h: 0 }; A.born = R.frames; R.atlEmptied = (R.atlEmptied || 0) + 1; }
+  // Glitch report (diagnostics build: DIAG > Report glitch). R.capture() resolves after the next whole frame with: the frame
+  // as drawn (read back from the canvas), every atlas page (the rows in use), the eviction log, and a check of every
+  // picture that frame drew from an atlas: its copy there against the picture itself (alpha at a grid of points), so a
+  // picture shown from a spot another picture has since taken is named. Nothing is gathered until it is asked for.
+  let capWant = null, capImgs = null, capReady = null;
+  if (/[?&]gl=test\b/.test(q)) R.testScribble = (img) => {   // (tests only: blank a picture's atlas copy, as an overwrite would; the report must name it)
+    const e = place.get(img); if (!e || !atl[e.a]) return false;
+    gl.bindTexture(gl.TEXTURE_2D, atl[e.a].t); gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, e.w, e.h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(e.w * e.h * 4)); return true;
+  };
+  R.capture = () => new Promise((resolve, reject) => { capWant = { resolve, reject }; capImgs = null; capReady = null; });
+  const toJpeg = (px, w, h, flip, q) => {
+    const c = mkCanvas(w, h), x = c.getContext('2d'), d = x.createImageData(w, h);
+    if (flip) for (let y = 0; y < h; y++) d.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); else d.data.set(px);
+    x.putImageData(d, 0, 0); return c.toDataURL('image/jpeg', q);
+  };
+  function capture(imgs) {
+    const out = { frame: null, pages: [], log: R.atlLog.slice(), checked: 0, mismatches: [], houses: [] };
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, fp = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, fp);
+    for (let i = 3; i < fp.length; i += 4) fp[i] = 255;
+    out.frame = { w: W, h: H, jpeg: toJpeg(fp, W, H, true, 0.85) };
+    const fb = gl.createFramebuffer(), pix = [];
+    for (let a = 0; a < (atl ? atl.length : 0); a++) {
+      const A = atl[a], rows = Math.min(ATL, A.sh.y + A.sh.h + 2);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, A.t, 0);
+      const px = new Uint8Array(ATL * rows * 4); gl.readPixels(0, 0, ATL, rows, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      pix[a] = { px, rows };
+      const show = new Uint8Array(px.length);   // (shown over a grey check, so empty and black can be told apart)
+      for (let i = 0; i < px.length; i += 4) { const al = px[i + 3], bg = (((i >> 2) % ATL >> 3) + (Math.floor((i >> 2) / ATL) >> 3)) & 1 ? 70 : 110; show[i] = px[i] + bg * (255 - al) / 255; show[i + 1] = px[i + 1] + bg * (255 - al) / 255; show[i + 2] = px[i + 2] + bg * (255 - al) / 255; show[i + 3] = 255; }
+      out.pages.push({ page: a, gen: A.gen, rows, jpeg: toJpeg(show, ATL, rows, false, 0.8) });
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb);
+    const sc = mkCanvas(8, 8), sx = sc.getContext('2d', { willReadFrequently: true });
+    const check = (img, label) => {
+      const e = place.get(img);
+      if (!e) return { where: 'own texture or not drawn' };
+      const A = atl[e.a], live = A && A.gen === e.gen, P = pix[e.a];
+      if (!live) return { where: 'page ' + e.a + ' (evicted since)', stale: true };
+      if (!P || e.y + e.h > P.rows) return { where: 'page ' + e.a };
+      if (sc.width < img.width || sc.height < img.height) { sc.width = Math.max(sc.width, img.width); sc.height = Math.max(sc.height, img.height); }
+      sx.clearRect(0, 0, img.width, img.height); sx.drawImage(img, 0, 0);
+      const src = sx.getImageData(0, 0, img.width, img.height).data;
+      let n = 0, bad = 0;
+      for (let gy = 0; gy < 6; gy++) for (let gx = 0; gx < 6; gx++) {
+        const x = Math.min(img.width - 1, Math.floor((gx + 0.5) * img.width / 6)), y = Math.min(img.height - 1, Math.floor((gy + 0.5) * img.height / 6));
+        const a1 = src[(y * img.width + x) * 4 + 3], a2 = P.px[((e.y + y) * ATL + e.x + x) * 4 + 3];
+        n++; if (Math.abs(a1 - a2) > 40) bad++;
+      }
+      out.checked++;
+      const r = { where: 'page ' + e.a + ' at ' + e.x + ',' + e.y + ' (' + e.w + 'x' + e.h + ')', badPoints: bad + '/' + n };
+      if (bad > n * 0.2) out.mismatches.length < 40 && out.mismatches.push(Object.assign({ label, key: (img._vox && (img._vox.mkey || null)) || null }, r));
+      return r;
+    };
+    let k = 0;
+    for (const img of imgs) { if (k++ > 2500) break; try { check(img, null); } catch (_) {} }
+    if (typeof housePics === 'function') for (const h of housePics()) { try { out.houses.push(Object.assign({ id: h.id, type: h.type, held: h.n, team: h.team, stage: h.stage, hp: h.hp, size: h.img.width + 'x' + h.img.height }, check(h.img, 'house ' + h.id))); } catch (_) {} }
+    return out;
+  }
+  // (every page emptied, for the diagnostics build's glitch report: when, which page, how full it was)
+  R.atlLog = [];
+  function emptyAtlas(A) {
+    R.atlLog.push({ frame: R.frames, gt: typeof G !== 'undefined' && G ? Math.round(G.t * 10) / 10 : null, page: atl ? atl.indexOf(A) : -1, gen: A.gen, rowsUsed: A.sh.y + A.sh.h, wipe: !!atlWipe });
+    if (R.atlLog.length > 60) R.atlLog.shift();
+    if (typeof DIAG !== 'undefined' && DIAG.event) DIAG.event('atlas-evict', 'page ' + (atl ? atl.indexOf(A) : -1) + ' at ' + (typeof G !== 'undefined' && G ? Math.round(G.t) : '?') + ' s');
+    emptyAtlas0(A);
+  }
+  function emptyAtlas0(A) { A.gen++; A.sh = { x: 0, y: 0, h: 0 }; A.born = R.frames; R.atlEmptied = (R.atlEmptied || 0) + 1; }
   function fits(A, w, h) { const sh = A.sh; return (sh.x + w <= ATL - 2 && sh.y + Math.max(sh.h, h) <= ATL) || (sh.y + sh.h + GAP + h <= ATL && w <= ATL - 2); }
   function newAtlas() {
     const mk = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, ATL, ATL);
@@ -1244,6 +1311,7 @@ void main() {
       if (r.atlas !== undefined) { r.tex = atlases[r.atlas].t; continue; }
       if (r.col) { if (!R.white) { R.white = texFrom(null); gl.bindTexture(gl.TEXTURE_2D, R.white); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255])); } r.tex = R.white; continue; }
       const e = atlasFor(r.img);
+      if (capImgs && e) capImgs.add(r.img);
       if (e) {
         withNormal(r.img, e);
         const iw = r.img.width, ih = r.img.height;
@@ -1583,6 +1651,7 @@ void main() { o = texture(uLit, vUV); }`;
       gl.bindBuffer(gl.ARRAY_BUFFER, R.unit); gl.enableVertexAttribArray(loc4.aQ); gl.vertexAttribPointer(loc4.aQ, 2, gl.FLOAT, false, 8, 0);
       gl.drawArrays(gl.TRIANGLES, 0, 6); R.calls++;
       gl.bindSampler(0, null); sync('wPres');
+      if (capReady && capWant) { const w = capWant, imgs = capReady; capWant = null; capReady = null; try { w.resolve(capture(imgs)); } catch (err) { w.reject(err); } }
       try { gpuEnd(); } catch (_) {}
       if (!live) note('drawing ' + cv.width + 'x' + cv.height);
       R.markLive();
@@ -1661,6 +1730,8 @@ void main() { o = texture(uLit, vUV); }`;
         sync('wOver');
       }
       R.lit = true;   // (ui.js clears the view for the HUD bits and calls present)
+      if (capWant && capImgs) { capReady = capImgs; capImgs = null; }   // (captured once present has put the frame on the canvas)
+      else if (capWant && !capReady) capImgs = new Set();   // (the next frame's pictures are gathered, then it is captured)
       R.ms = { rec: t1 - t0, light: t2 - t1, over: performance.now() - t2 };   // (CPU time of each part; the GPU's runs after)
     } catch (err) { failed = true; console.warn('WebGL list off:', err); note('list off: ' + (err && err.message)); }
     rec = null;
