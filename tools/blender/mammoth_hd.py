@@ -2,6 +2,11 @@
 (docs/vehicle-art-template.md) from the approved Concept Revision 2 with the owner's Gate 1 corrections (2026-11-30).
 The shared module tools/blender/rh_vehicle.py holds the camera, light, materials, finishing and production; this file holds
 only the tank's model and its local materials. Gate 2 (initial model): not approved, not produced, not in the game.
+Gate 2 Revision 2 (owner, 2026-12-01: one targeted refinement pass, no redesign) is the default; MM_REV=1 builds Revision 1
+(commit e39cdce) exactly, and MM_REV2=<list> keeps only some of the four changes: turret (a chamfered shoulder, a raised
+central roof section with the cupola set into it, guard blocks and a brow round the mantlets), pods (chamfered upper edges, a
+proud rim round a recessed launch face, a thicker red plate, a heavier mount, rear hatches), sponson (wider, deeper gaps,
+chamfered block ends and lower edges) and rear (a red block on the turret's rear face).
 
   /tmp/bvenv/bin/python -I tools/blender/mammoth_hd.py <out> concept [--hi]   the approval views: dir0_e (front three-quarter,
         "facing down-right"), dir5_nw (rear three-quarter), dir3_sw (the profile) and dir1_se ("facing down")
@@ -34,6 +39,10 @@ RH.MATS[2] = pbr('team_mm', RED_RGB, 0.38, 0.36, edge=ST['edge'] * 0.85, dark=ST
 AMBER = len(RH.MATS); RH.MATS.append(pbr('amber', (0.9, 0.42, 0.04), 0.0, 0.3, ao=0, emit=(0.95, 0.4, 0.03)))   # rear lights (not team colour)
 TEAM_RGB = RED_RGB
 DK, BLK, GLASS, BRIGHT = 1, 7, 8, 9
+# Revisions (Gate 2): MM_REV=1 builds Revision 1 exactly (the baseline, commit e39cdce); Revision 2 (default) is Revision 1 with
+# the owner's targeted refinements, each on its own switch so any one can be left out: MM_REV2=turret,pods,sponson,rear (all, the
+# default) or any subset, e.g. MM_REV2=turret,pods.
+REV2 = set() if os.environ.get('MM_REV') == '1' else set(v for v in os.environ.get('MM_REV2', 'turret,pods,sponson,rear').split(',') if v)
 
 # ---- Hull: two sponsons, a central hull, running gear (x forward, +y the tank's left, z up) -----------------------------
 H = Part('hull')
@@ -50,23 +59,37 @@ def run_(stations, mi, s, **k):
 
 # The housing: a grey middle (with gaps that break the side into three armour blocks: no continuous skirt) and red ends,
 # the front a heavy prow sloping down ahead of the idler, the back a shorter sloped block.
-BLOCKS = [(-48.0, -17.5), (-14.5, 15.5), (18.5, 49.0)]
+BLOCKS = [(-48.0, -17.5), (-14.5, 15.5), (18.5, 49.0)] if 'sponson' not in REV2 else [(-48.0, -19.5), (-12.5, 12.5), (19.5, 49.0)]
+def xsec2(x, zb, zt, y0=SPI, y1=YO, ch=CH, lc=2.4):
+    """Revision 2's armour block section: as xsec, with the lower outer edge chamfered too (a stepped lower edge)."""
+    return [(x, y0, zb), (x, y1 - lc, zb), (x, y1, zb + lc), (x, y1, zt - ch), (x, y1 - ch * 1.2, zt), (x, y0, zt)]
+def block2(x0, x1, s):
+    """An armour block with chamfered ends (each end's section drawn in), so the blocks read apart as separate pieces."""
+    e = 3.0; inset = dict(y1=YO - 2.6, ch=CH - 0.6, lc=1.6)
+    st = [(x0, SBOT + 2.0, SDECK - 1.4, inset), (x0 + e, SBOT, SDECK, {}), (x1 - e, SBOT, SDECK, {}), (x1, SBOT + 2.0, SDECK - 1.4, inset)]
+    for a, b in zip(st, st[1:]):
+        H.hull([(x, s * y, z) for (x, y, z) in xsec2(*a[:3], **a[3]) + xsec2(*b[:3], **b[3])], 0)
 PROW = [(49.0, SBOT, SDECK), (53.5, SBOT, SDECK - 1.0), (57.5, SBOT + 0.3, SDECK - 3.5), (60.5, SBOT + 1.0, SDECK - 7.0), (62.5, SBOT + 2.0, SDECK - 10.5)]
 STERN = [(-48.0, SBOT, SDECK), (-53.0, SBOT, SDECK - 1.0), (-57.5, SBOT + 0.5, SDECK - 4.0), (-60.5, SBOT + 1.5, SDECK - 8.0)]
 for s in (1, -1):
     for x0, x1 in BLOCKS:
-        run_([(x0, SBOT, SDECK), (x1, SBOT, SDECK)], 0, s)
+        if 'sponson' in REV2: block2(x0, x1, s)
+        else: run_([(x0, SBOT, SDECK), (x1, SBOT, SDECK)], 0, s)
     for x0, x1 in zip([b[1] for b in BLOCKS], [b[0] for b in BLOCKS[1:]]):   # the gaps: stepped in, darker, lower
-        run_([(x0 - 0.5, SBOT + 1.5, SDECK - 0.8), (x1 + 0.5, SBOT + 1.5, SDECK - 0.8)], DK, s, y1=YO - 4.5, ch=1.5)
+        if 'sponson' in REV2:   # (Revision 2: wider and deeper, their top well below the deck: a clear break in the profile)
+            run_([(x0 - 1.0, SBOT + 0.5, SDECK - 3.0), (x1 + 1.0, SBOT + 0.5, SDECK - 3.0)], DK, s, y1=YO - 7.0, ch=1.2)
+        else: run_([(x0 - 0.5, SBOT + 1.5, SDECK - 0.8), (x1 + 0.5, SBOT + 1.5, SDECK - 0.8)], DK, s, y1=YO - 4.5, ch=1.5)
     run_(PROW, TEAM_IDX, s)
     run_(STERN, TEAM_IDX, s)
     # Raised armour on each block's face and on its chamfer; a stowage box and a hatch plate on the sponson's deck.
     SL = math.atan2(CH, CH * 1.2)
+    r2 = 'sponson' in REV2; trim = 7.0 if r2 else 3.0
     for x0, x1 in BLOCKS:
-        H.box(((x0 + x1) / 2, s * (YO + 0.55), (SBOT + SDECK - CH) / 2 + 0.3), (x1 - x0 - 3.0, 1.1, SDECK - CH - SBOT - 3.2), 0)
+        H.box(((x0 + x1) / 2, s * (YO + 0.55), (SBOT + SDECK - CH) / 2 + (1.1 if r2 else 0.3)), (x1 - x0 - trim, 1.1, SDECK - CH - SBOT - (4.4 if r2 else 3.2)), 0)
         SF = Matrix.Translation(((x0 + x1) / 2, s * (YO - CH * 0.6), SDECK - CH / 2)) @ Matrix.Rotation(s * -SL, 4, 'X')
-        H.box((0, 0, 0.5), (x1 - x0 - 2.5, 2.8, 0.9), 0, F=SF)
-    H.box((2.0, s * 30.5, SDECK + 0.6), (32.0, 16.0, 1.2), 0)                              # long deck plate
+        H.box((0, 0, 0.5), (x1 - x0 - (trim - 0.5), 2.8, 0.9), 0, F=SF)
+    if r2: H.box((0.0, s * 30.5, SDECK + 0.6), (19.0, 16.0, 1.2), 0)                         # deck plate (on the middle block only)
+    else: H.box((2.0, s * 30.5, SDECK + 0.6), (32.0, 16.0, 1.2), 0)                        # long deck plate
     H.box((-36.0, s * 30.5, SDECK + 1.6), (14.0, 12.0, 3.2), 0)                            # stowage box
     for i in range(3): H.box((-40.0 + i * 4.0, s * 30.5, SDECK + 3.3), (0.6, 10.5, 0.4), DK)   # its straps
     H.box((36.0, s * 30.5, SDECK + 0.5), (8.0, 11.0, 1.0), 0); H.cyl((36.0, s * 30.5, SDECK + 1.1), 2.0, 0.4, DK, 'Z', seg=16)   # a hatch
@@ -211,32 +234,64 @@ T = Part('turret'); ROOF = 44.0 - TZ                        # 13.2: the roof at 
 base = [(-25.0, 22.0), (-22.0, 28.0), (13.0, 28.0), (23.0, 20.0), (27.0, 13.0)]
 foot = [(x * 0.97, y - 1.2) for (x, y) in base]
 roof = [(-22.5, 18.0), (-19.5, 23.0), (9.0, 23.0), (18.0, 16.5), (21.5, 10.5)]
-T.hull([(x, s * y, z) for s in (1, -1) for (ring_, z) in ((foot, 0), (base, 1.6), (base, 3.6), (roof, ROOF)) for (x, y) in ring_], 0)
+TUR2 = 'turret' in REV2
+SHZ = ROOF - 2.4                                            # (Revision 2: a steeper wall up to a shoulder, then a chamfer in to the roof)
+shoulder = [(b[0] + (r[0] - b[0]) * 0.45, b[1] + (r[1] - b[1]) * 0.45) for b, r in zip(base, roof)]
+rings = ((foot, 0), (base, 1.6), (base, 3.6), (shoulder, SHZ), (roof, ROOF)) if TUR2 else ((foot, 0), (base, 1.6), (base, 3.6), (roof, ROOF))
+T.hull([(x, s * y, z) for s in (1, -1) for (ring_, z) in rings for (x, y) in ring_], 0)
 def out(p, k=0.7):
     x, y, z = p; d = math.hypot(x, y); return (x + x / d * k, y + y / d * k, z)
 lerp = lambda a, b, t: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
 for s in (1, -1):
     # Red cheek armour on the sloped front corners, full height.
     ck = [(x, s * y, z) for (x, y) in base[2:] for z in (1.8, 3.6)] + [(x, s * y, ROOF - 0.4) for (x, y) in roof[2:]]
+    if TUR2: ck += [(x, s * y, SHZ) for (x, y) in shoulder[2:]]
     T.hull(ck + [out(p, 0.8) for p in ck], TEAM_IDX)
     # The pod shelf: an armoured ledge growing out of the turret's lower wall that the pod sits on (part of the turret).
-    T.hull([(x, s * y, z) for (x, y, z) in [(-21.0, 22.0, 0.4), (9.0, 22.0, 0.4), (-21.0, 37.0, 1.6), (9.0, 37.0, 1.6),
-                                             (-21.0, 22.0, 4.2), (9.0, 22.0, 4.2), (-20.0, 37.0, 4.2), (8.0, 37.0, 4.2)]], 0)
-    T.box((-6.0, s * 37.4, 2.6), (24.0, 0.9, 2.0), DK)
+    if 'pods' in REV2:   # Revision 2: a heavier mount: the ledge out under the pod's outer edge, two gussets on its face
+        T.hull([(x, s * y, z) for (x, y, z) in [(-21.0, 22.0, 0.2), (9.0, 22.0, 0.2), (-21.0, 40.5, 1.2), (9.0, 40.5, 1.2),
+                                                 (-21.0, 22.0, 4.2), (9.0, 22.0, 4.2), (-20.5, 41.5, 3.0), (8.5, 41.5, 3.0), (-20.5, 41.5, 4.2), (8.5, 41.5, 4.2)]], 0)
+        for gx in (-14.0, 3.0): T.hull([(x, s * y, z) for x in (gx - 1.6, gx + 1.6) for (y, z) in [(40.5, 1.0), (42.6, 2.2), (42.6, 4.0), (40.5, 4.0)]], 0)
+        T.box((-6.0, s * 41.7, 2.0), (12.0, 0.6, 1.2), DK)
+    else:
+        T.hull([(x, s * y, z) for (x, y, z) in [(-21.0, 22.0, 0.4), (9.0, 22.0, 0.4), (-21.0, 37.0, 1.6), (9.0, 37.0, 1.6),
+                                                 (-21.0, 22.0, 4.2), (9.0, 22.0, 4.2), (-20.0, 37.0, 4.2), (8.0, 37.0, 4.2)]], 0)
+        T.box((-6.0, s * 37.4, 2.6), (24.0, 0.9, 2.0), DK)
 # Roof: a raised plate, a low commander's cupola, a loader's hatch, a vent, one short antenna.
-T.box((-4.0, 0, ROOF + 0.35), (26.0, 24.0, 0.7), 0)
-T.cyl((-9.0, 7.5, ROOF + 0.9), 6.0, 1.8, 0, 'Z', seg=36); T.cyl((-9.0, 7.5, ROOF + 1.9), 4.6, 0.5, DK, 'Z', seg=36)
-T.cyl((-9.0, 7.5, ROOF + 2.25), 4.2, 0.6, 0, 'Z', seg=36)
-for k in range(5):
-    a = k * 2 * math.pi / 5 + 0.3
-    T.box((-9.0 + 5.8 * math.cos(a), 7.5 + 5.8 * math.sin(a), ROOF + 1.2), (1.1, 1.5, 1.0), GLASS, rz=a)
-T.cyl((-9.0, -8.0, ROOF + 0.6), 3.2, 1.0, 0, 'Z', seg=28); T.cyl((-9.0, -8.0, ROOF + 1.15), 2.2, 0.3, DK, 'Z', seg=24)
-T.box((5.0, 0, ROOF + 0.9), (6.0, 8.0, 1.2), 0)
-for i in range(4): T.box((3.0 + i * 1.4, 0, ROOF + 1.6), (0.5, 6.8, 0.4), DK)
+if TUR2:
+    # Revision 2: a shallow raised central armour section (2 design units, chamfered all round) with the cupola set into its
+    # rear-left corner (lower and integrated), the loader's hatch and the vent on it.
+    RS = 2.0
+    rlo = [(-19.0, 10.5), (-16.5, 13.4), (6.0, 13.4), (12.5, 8.2), (14.5, 4.5)]
+    rhi = [(-17.4, 9.0), (-15.2, 11.6), (5.0, 11.6), (10.6, 7.0), (12.4, 3.6)]
+    T.hull([(x, s * y, z) for s in (1, -1) for (ring_, z) in ((rlo, ROOF - 0.3), (rlo, ROOF + 0.6), (rhi, ROOF + RS)) for (x, y) in ring_], 0)
+    CX, CY, CZ = -8.5, 5.2, ROOF + RS
+    T.cyl((CX, CY, CZ + 0.2), 5.6, 1.2, 0, 'Z', seg=36); T.cyl((CX, CY, CZ + 0.85), 4.4, 0.4, DK, 'Z', seg=36)
+    T.cyl((CX, CY, CZ + 1.15), 4.0, 0.5, 0, 'Z', seg=36)
+    for k in range(5):
+        a = k * 2 * math.pi / 5 + 0.3
+        T.box((CX + 5.3 * math.cos(a), CY + 5.3 * math.sin(a), CZ + 0.45), (1.0, 1.4, 0.8), GLASS, rz=a)
+    T.cyl((-8.5, -6.0, CZ + 0.3), 3.0, 0.7, 0, 'Z', seg=28); T.cyl((-8.5, -6.0, CZ + 0.7), 2.0, 0.25, DK, 'Z', seg=24)
+    T.box((4.0, 0, CZ + 0.3), (5.0, 7.0, 0.7), 0)
+    for i in range(4): T.box((2.2 + i * 1.2, 0, CZ + 0.75), (0.45, 6.0, 0.3), DK)
+else:
+    T.box((-4.0, 0, ROOF + 0.35), (26.0, 24.0, 0.7), 0)
+    T.cyl((-9.0, 7.5, ROOF + 0.9), 6.0, 1.8, 0, 'Z', seg=36); T.cyl((-9.0, 7.5, ROOF + 1.9), 4.6, 0.5, DK, 'Z', seg=36)
+    T.cyl((-9.0, 7.5, ROOF + 2.25), 4.2, 0.6, 0, 'Z', seg=36)
+    for k in range(5):
+        a = k * 2 * math.pi / 5 + 0.3
+        T.box((-9.0 + 5.8 * math.cos(a), 7.5 + 5.8 * math.sin(a), ROOF + 1.2), (1.1, 1.5, 1.0), GLASS, rz=a)
+    T.cyl((-9.0, -8.0, ROOF + 0.6), 3.2, 1.0, 0, 'Z', seg=28); T.cyl((-9.0, -8.0, ROOF + 1.15), 2.2, 0.3, DK, 'Z', seg=24)
+    T.box((5.0, 0, ROOF + 0.9), (6.0, 8.0, 1.2), 0)
+    for i in range(4): T.box((3.0 + i * 1.4, 0, ROOF + 1.6), (0.5, 6.8, 0.4), DK)
 T.box((-20.0, -12.5, ROOF + 0.9), (3.0, 3.0, 1.8), DK); T.cyl((-20.0, -12.5, ROOF + 5.0), 0.45, 7.0, BRIGHT, 'Z', seg=8)   # short antenna
 # The rear bustle: a stowage box across the back.
-T.box((-26.2, 0, 6.0), (3.0, 26.0, 6.4), 0)
-for yc in (-8.0, 0.0, 8.0): T.box((-27.9, yc, 6.0), (0.4, 5.6, 1.0), DK)
+if 'rear' in REV2:   # Revision 2: one red armour block on the rear face (the turret's team colour from behind), deeper and taller
+    T.hull([(x, y, z) for y in (-14.0, 14.0) for (x, z) in [(-24.0, 1.4), (-28.2, 1.4), (-28.2, 8.6), (-27.0, 10.4), (-24.0, 10.4)]], TEAM_IDX)
+    for yc in (-8.0, 8.0): T.box((-28.5, yc, 5.4), (0.6, 4.4, 1.0), DK)
+else:
+    T.box((-26.2, 0, 6.0), (3.0, 26.0, 6.4), 0)
+    for yc in (-8.0, 0.0, 8.0): T.box((-27.9, yc, 6.0), (0.4, 5.6, 1.0), DK)
 # Two separate mantlets, one per gun, a dark slot between them; each gun leaves its own mantlet's front face.
 GY, GZ, MX = 10.0, 7.0, 33.0                                    # the guns' y, their height on the turret, the mantlets' face
 T.box((27.6, 0, 6.6), (2.6, 8.0, 9.6), BLK)
@@ -245,24 +300,54 @@ for s in (1, -1):
     T.box((MX - 3.5, s * GY, 12.8), (5.0, 9.0, 0.8), 0)                         # a cap strap
     T.cyl((MX + 1.4, s * GY, GZ), 5.4, 2.8, 0, 'X', seg=36)                      # the sleeve ring
     T.cyl((MX + 2.9, s * GY, GZ), 4.6, 0.4, DK, 'X', seg=36)
+    if TUR2:   # Revision 2: a heavy guard block flanking each mantlet's outer side, its front and top chamfered
+        T.hull([(x, s * y, z) for y in (GY + 5.6, GY + 9.2) for (x, z) in [(22.0, 0.6), (30.0, 0.6), (31.6, 2.4), (31.6, 9.6), (29.4, 12.4), (22.0, 12.6)]], 0)
+if TUR2:   # ... and a brow across the top of both mantlets, chamfered down at the front
+    T.hull([(x, y, z) for y in (-(GY + 9.2), GY + 9.2) for (x, z) in [(22.0, 12.2), (29.2, 12.2), (31.0, 12.8), (29.6, 14.0), (22.0, 14.0)]], 0)
 # The missile pods (integral: built into the turret part, on the shelves): grey armoured boxes, a red outer armour plate with
 # the star, a front face of six tubes with dark steel warheads and bright tips. Fronts at x 10: well behind the mantlets.
 PX0, PX1, PY0, PY1, PZ0, PZ1 = -18.0, 10.0, 24.0, 44.0, 3.8, 19.0
+POD2 = 'pods' in REV2
+PC = 3.6                                                     # (Revision 2: the housing's heavy upper chamfers)
 for s in (1, -1):
-    T.hull([(x, s * y, z) for (x, y, z) in [(PX0, PY0, PZ0), (PX1, PY0, PZ0), (PX0, PY1, PZ0), (PX1, PY1, PZ0),
-                                             (PX0, PY0, PZ1 - 1.6), (PX1, PY0, PZ1 - 1.6), (PX0 + 1.5, PY0 + 1.6, PZ1), (PX1 - 1.5, PY0 + 1.6, PZ1),
-                                             (PX0 + 1.5, PY1 - 1.6, PZ1), (PX1 - 1.5, PY1 - 1.6, PZ1), (PX0, PY1, PZ1 - 1.6), (PX1, PY1, PZ1 - 1.6)]], 0)
-    T.box(((PX0 + PX1) / 2 - 1.0, s * (PY1 + 0.5), (PZ0 + PZ1) / 2), (PX1 - PX0 - 5.0, 1.0, PZ1 - PZ0 - 4.0), TEAM_IDX)   # red outer plate
-    T.box(((PX0 + PX1) / 2 - 1.0, s * ((PY0 + PY1) / 2), PZ1 + 0.4), (PX1 - PX0 - 8.0, PY1 - PY0 - 8.0, 0.8), 0)        # top hatch plate
-    T.box((PX0 - 0.5, s * ((PY0 + PY1) / 2), (PZ0 + PZ1) / 2), (1.0, PY1 - PY0 - 5.0, PZ1 - PZ0 - 5.0), DK)            # rear access panel
-    T.box((PX1 + 0.4, s * ((PY0 + PY1) / 2), (PZ0 + PZ1) / 2), (0.8, PY1 - PY0 - 1.4, PZ1 - PZ0 - 1.4), 0)              # front frame
+    if POD2:
+        # Revision 2: an armoured launcher, not a box: both upper edges and the back's top edge heavily chamfered, a thick
+        # armoured rim standing proud round a recessed launch face, a thicker red outer plate, access hatches at the back.
+        T.hull([(x, s * y, z) for (x, y, z) in [(PX0, PY0, PZ0), (PX1, PY0, PZ0), (PX0, PY1, PZ0), (PX1, PY1, PZ0),
+                                                 (PX0, PY0, PZ1 - PC), (PX1, PY0, PZ1 - PC), (PX0, PY1, PZ1 - PC), (PX1, PY1, PZ1 - PC),
+                                                 (PX0 + 2.0, PY0 + PC, PZ1), (PX1, PY0 + PC, PZ1), (PX0 + 2.0, PY1 - PC, PZ1), (PX1, PY1 - PC, PZ1)]], 0)
+        T.hull([(x, s * y, z) for (x, y, z) in [(PX0 + 1.5, PY1 - 0.2, PZ0 + 0.5), (PX1 - 2.0, PY1 - 0.2, PZ0 + 0.5), (PX0 + 1.5, PY1 - 0.2, PZ1 - PC - 0.3), (PX1 - 2.0, PY1 - 0.2, PZ1 - PC - 0.3),
+                                                 (PX0 + 2.2, PY1 + 1.5, PZ0 + 1.0), (PX1 - 2.7, PY1 + 1.5, PZ0 + 1.0), (PX0 + 2.2, PY1 + 1.5, PZ1 - PC - 0.8), (PX1 - 2.7, PY1 + 1.5, PZ1 - PC - 0.8)]], TEAM_IDX)   # (face 23.1 x 9.8: Revision 1's 23 x 11.2 as far as the chamfer allows)   # thick red outer plate
+        T.box(((PX0 + PX1) / 2, s * ((PY0 + PY1) / 2), PZ1 + 0.3), (PX1 - PX0 - 10.0, PY1 - PY0 - 2 * PC - 2.0, 0.6), 0)      # top hatch plate
+        # The rim: standing 3 units proud of the face, following the chamfered outline.
+        RX = PX1 + 1.5; RL = 3.0
+        T.box((RX, s * ((PY0 + PY1) / 2), PZ0 + 0.8), (RL, PY1 - PY0, 1.6), 0)                                              # bottom
+        for yy in (PY0 + 1.0, PY1 - 1.0): T.box((RX, s * yy, (PZ0 + PZ1 - PC) / 2), (RL, 2.0, PZ1 - PC - PZ0), 0)            # sides
+        T.box((RX, s * ((PY0 + PY1) / 2), PZ1 - 1.0), (RL, PY1 - PY0 - 2 * PC, 2.0), 0)                                     # top
+        for (yy, a) in ((PY0 + PC / 2, -1), (PY1 - PC / 2, 1)):                                                               # the chamfer corners
+            T.box((RX, s * (yy - a * 0.7), PZ1 - PC / 2 - 0.7), (RL, 2.0, PC * 1.414 + 0.6), 0, rx=s * a * math.pi / 4)
+        T.box((PX1 + 0.2, s * ((PY0 + PY1) / 2), (PZ0 + PZ1) / 2), (0.4, PY1 - PY0 - 2.0, PZ1 - PZ0 - 2.0), DK)                # the recessed face
+        for yy in (PY0 + 6.0, PY1 - 6.0):                                                                                     # rear access hatches
+            T.box((PX0 - 0.45, s * yy, (PZ0 + PZ1 - PC) / 2), (0.9, 7.0, PZ1 - PC - PZ0 - 3.0), 0)
+            T.box((PX0 - 1.0, s * yy, PZ1 - PC - 1.6), (0.6, 5.0, 0.8), DK)                                                    # hinge bar
+        TX0 = PX1 + 0.4
+    else:
+        T.hull([(x, s * y, z) for (x, y, z) in [(PX0, PY0, PZ0), (PX1, PY0, PZ0), (PX0, PY1, PZ0), (PX1, PY1, PZ0),
+                                                 (PX0, PY0, PZ1 - 1.6), (PX1, PY0, PZ1 - 1.6), (PX0 + 1.5, PY0 + 1.6, PZ1), (PX1 - 1.5, PY0 + 1.6, PZ1),
+                                                 (PX0 + 1.5, PY1 - 1.6, PZ1), (PX1 - 1.5, PY1 - 1.6, PZ1), (PX0, PY1, PZ1 - 1.6), (PX1, PY1, PZ1 - 1.6)]], 0)
+        T.box(((PX0 + PX1) / 2 - 1.0, s * (PY1 + 0.5), (PZ0 + PZ1) / 2), (PX1 - PX0 - 5.0, 1.0, PZ1 - PZ0 - 4.0), TEAM_IDX)   # red outer plate
+        T.box(((PX0 + PX1) / 2 - 1.0, s * ((PY0 + PY1) / 2), PZ1 + 0.4), (PX1 - PX0 - 8.0, PY1 - PY0 - 8.0, 0.8), 0)        # top hatch plate
+        T.box((PX0 - 0.5, s * ((PY0 + PY1) / 2), (PZ0 + PZ1) / 2), (1.0, PY1 - PY0 - 5.0, PZ1 - PZ0 - 5.0), DK)            # rear access panel
+        T.box((PX1 + 0.4, s * ((PY0 + PY1) / 2), (PZ0 + PZ1) / 2), (0.8, PY1 - PY0 - 1.4, PZ1 - PZ0 - 1.4), 0)              # front frame
+        TX0 = PX1
     for yy in (28.8, 34.0, 39.2):
-        for zz in (8.0, 14.6):
-            T.cyl((PX1 + 0.5, s * yy, zz), 2.35, 1.4, BLK, 'X', seg=24)                                  # the tube's mouth
-            T.cyl((PX1 + 0.9, s * yy, zz), 1.75, 1.2, DK, 'X', seg=24)                                    # dark steel warhead
-            T.cyl((PX1 + 2.0, s * yy, zz), 1.75, 1.2, BRIGHT, 'X', seg=24, r2=0.35)                        # bright neutral tip
+        for zz in ((7.6, 13.8) if POD2 else (8.0, 14.6)):
+            T.cyl((TX0 + 0.5, s * yy, zz), 2.35, 1.4, BLK, 'X', seg=24)                                  # the tube's mouth
+            T.cyl((TX0 + 0.9, s * yy, zz), 1.75, 1.2, DK, 'X', seg=24)                                    # dark steel warhead
+            T.cyl((TX0 + 2.0, s * yy, zz), 1.75, 1.2, BRIGHT, 'X', seg=24, r2=0.35)                        # bright neutral tip
 turret = T.finish(0.6)
-EMBLEMS_T = [emblem('star_pod%d' % s, (-5.0, s * (PY1 + 1.06), (PZ0 + PZ1) / 2), (math.pi / 2, 0, math.pi if s > 0 else 0), 9.6) for s in (1, -1)]
+EMBLEMS_T = [emblem('star_pod%d' % s, (-4.25, s * (PY1 + 1.56), (PZ0 + PZ1 - PC) / 2 + 0.3), (math.pi / 2, 0, math.pi if s > 0 else 0), 9.4) if POD2 else
+             emblem('star_pod%d' % s, (-5.0, s * (PY1 + 1.06), (PZ0 + PZ1) / 2), (math.pi / 2, 0, math.pi if s > 0 else 0), 9.6) for s in (1, -1)]
 
 # ---- Two independent cannons (design units from their root at the mantlet; +x along the gun) ---------------------------
 GL_ = 54.0                                                     # root to muzzle: the tips 88 units (22 game px) ahead at facing 0

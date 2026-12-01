@@ -53,8 +53,11 @@ Approval (workflow steps 4-5) and checks (step 11; serve the repo over http firs
     python3 tools/blender/preview/gate2_sheet.py . <in dir> <out dir>
         # Gate 2 (initial model) sheets A-E: main previews, chassis only against the Heavy Tank, the four tanks at one scale,
         # gameplay readability (battle shots and native-pixel crops), geometry inspection (made for the Mammoth)
-    scene_pair.js ... --refs ltank,mtank,htank --spacing 36 --pc pc1 --steady --y0 150
+    python3 tools/blender/preview/revision_sheet.py . <rev A dir> <rev B dir> <out dir> --battle <dir> --team <txt>
+        # revision against revision (Gate 2 refinements): the six views, turret, chassis, clay, against the approved tanks, gameplay
+    scene_pair.js ... --refs ltank,mtank,htank --spacing 36 --pc pc1 --steady --y0 150 [--x0 -40] [--lift 46] [--map village --clock 0.5]
         # several game-drawn references (Soviet ones in their own red), a 1x PC, steady frame times (the emulated iPhone keeps its
-        # normal canvas), rows further from the base; prints each device's measured scale
+        # normal canvas), rows placed from the base (--lift: a map's hills raise the units on screen; Village at noon: --lift 46);
+        # prints each device's measured scale and the base's position
 
 Benchmarks (`bench.js`, `clarity.js`, fidelity.js's frame times) are for milestones, not every vehicle.

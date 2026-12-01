@@ -4,7 +4,8 @@
 //   node tools/blender/preview/scene_pair.js <http base of the repo> <render dir[,dir...]> <out prefix> [--as htank] [--dirs 0,1,3]
 //        [--map lakes] [--clock 0.74] [--zoom-pc z] [--zoom-iphone z] [--refs mtank] [--spacing 26] [--pc pc2|pc1]
 // --refs: the game-drawn vehicles first in each row (their packed sheets; Soviet types on the Soviet side, in its own red);
-// --spacing: game px between them along the row; --y0: the rows' distance below the base (default 100); --pc pc1: a 1440 x 900 screen at 1x (default pc2: 1280 x 720 at 2x).
+// --spacing: game px between them along the row; --y0, --x0: the rows' place from the base (default 100 below, 40 left); --lift: game px the
+// ground there is raised on screen (hills: the units are drawn that much higher than their ground position); --pc pc1: a 1440 x 900 screen at 1x (default pc2: 1280 x 720 at 2x).
 // --steady: steady 60 fps frame times (the canvas at the device's normal resolution, not lowered by autoRes).
 // Prints each device's measured scale: CSS px a game px (the camera's zoom), the canvas's px a CSS px and the device's.
 // <render dir>: dir<i>_<name>.png and _shadow.png for the listed directions (the vehicle script's concept or preview mode);
@@ -48,7 +49,7 @@ const pics = dir.split(',').map((d) => dirs.map((i) => [i, ...['', '_shadow'].ma
     await p.evaluate(() => document.getElementById('startBtn').click()); await p.waitForTimeout(300);
     await p.evaluate((map) => { const m = document.querySelector(`#maps [data-map="${map}"]`); if (m) m.click(); document.querySelector('#maps [data-map-go]').click(); }, map);
     await p.waitForFunction(() => typeof G !== 'undefined' && G && G.t > 1, null, { timeout: 120000 });
-    const clip = await p.evaluate(([as, dirs, map, zoom, clock, nsets, refs, spacing, y0off]) => {
+    const clip = await p.evaluate(([as, dirs, map, zoom, clock, nsets, refs, spacing, y0off, x0off, lift]) => {
       const sp = document.getElementById('splash'); if (sp) sp.remove();
       const dp = document.getElementById('deploying'); if (dp) dp.style.display = 'none';   // (as fidelity.js: a paused battle never takes its Loading card down)
       const native = Math.random; let s = 4242; Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
@@ -56,7 +57,7 @@ const pics = dir.split(',').map((d) => dirs.map((i) => [i, ...['', '_shadow'].ma
       newWorld('allies', 'normal', 4242, 0, false, map);
       Math.random = native;
       const me = G.teams[G.me], base = G.entities.find((e) => e.alive && e.team === G.me && e.kind === 'bld');
-      const x0 = base.x - 40, y0 = base.y + y0off;
+      const x0 = base.x + x0off, y0 = base.y + y0off;
       const us = [];
       const foe = G.teams.find((t) => t.id !== G.me && t.faction === 'soviets'), sovT = (t) => UNIT_DEFS[t] && UNIT_DEFS[t].factions && UNIT_DEFS[t].factions[0] === 'soviets';
       dirs.forEach((f, k) => {   // each direction: the reference vehicles (default the Medium Tank), then each set of renders beside it (one row each)
@@ -72,14 +73,16 @@ const pics = dir.split(',').map((d) => dirs.map((i) => [i, ...['', '_shadow'].ma
       G.paused = true;
       const c = __ps.cam, z = zoom ? +zoom : c.z, vs = us.map((u) => toView(u.x, u.y)); c.z = z;
       const vx = (Math.min(...vs.map((v) => v[0])) + Math.max(...vs.map((v) => v[0]))) / 2, vy = (Math.min(...vs.map((v) => v[1])) + Math.max(...vs.map((v) => v[1]))) / 2 + 2;
-      c.x = vx - innerWidth / z / 2; c.y = vy - innerHeight * 0.5 / z;
-      const sc = us.map((u) => { const [x, y] = toView(u.x, u.y); return [(x - c.x) * z, (y - c.y) * z]; });
+      c.x = vx - innerWidth / z / 2; c.y = vy - lift - innerHeight * 0.5 / z;
+      window.__camSet = { x: c.x, y: c.y, z };   // (re-applied before the screenshot: the battle's start may re-centre the camera on the base)
+      const sc = us.map((u) => { const [x, y] = toView(u.x, u.y); return [(x - c.x) * z, (y - lift - c.y) * z]; });
       const X0 = Math.min(...sc.map((q) => q[0])) - 18 * z, X1 = Math.max(...sc.map((q) => q[0])) + 18 * z;
       const Y0 = Math.min(...sc.map((q) => q[1])) - 16 * z, Y1 = Math.max(...sc.map((q) => q[1])) + 24 * z;
-      const cv = document.querySelector('canvas'); window.__scale = { cssPerGamePx: z, canvasPerCss: cv ? cv.width / cv.clientWidth : null, devicePixelRatio };
+      const cv = document.querySelector('canvas'); window.__scale = { cssPerGamePx: z, canvasPerCss: cv ? cv.width / cv.clientWidth : null, devicePixelRatio, base: [Math.round(base.x), Math.round(base.y)], world: WORLD };
       return { x: Math.max(0, X0), y: Math.max(0, Y0), width: Math.min(innerWidth, X1) - Math.max(0, X0), height: Math.min(innerHeight, Y1) - Math.max(0, Y0) };
-    }, [as, dirs, map, zoomFor(name), clock, pics.length, refs, spacing, +opt('--y0', 100)]);
+    }, [as, dirs, map, zoomFor(name), clock, pics.length, refs, spacing, +opt('--y0', 100), +opt('--x0', -40), +opt('--lift', 0)]);
     await p.waitForTimeout(3500);
+    await p.evaluate(() => { const c = __ps.cam, k = window.__camSet; c.x = k.x; c.y = k.y; c.z = k.z; }); await p.waitForTimeout(600);
     await p.screenshot({ path: `${out}-${name}.png`, clip });
     console.log(name, errs.length ? errs : 'no errors', JSON.stringify(await p.evaluate(() => window.__scale)));
     await ctx.close();

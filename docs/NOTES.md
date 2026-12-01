@@ -4231,6 +4231,30 @@ packer, rh_vehicle.py or approved-vehicle change; no production sheets.
   rockets from alternating pods, no cannon kick on rocket launches, muzzle positions), reviewed separately before any
   world.js or online-snapshot change.
 
+### Mammoth Gate 2 Revision 2 (2026-12-01, owner: one targeted refinement pass; awaiting approval)
+
+Revision 1 is kept: `MM_REV=1` rebuilds it exactly (geometry hash checked against commit e39cdce); `MM_REV2=<list>` keeps any
+subset of the four changes (default all: `turret,pods,sponson,rear`), so each can be reverted alone.
+- **turret:** the wall rises steeply to a shoulder 2.4 units below the roof, then a chamfer in to it (the roof unchanged at 44);
+  a raised central armour section 2 units high, chamfered all round, with the cupola set lower into its rear-left corner, the
+  loader's hatch and vent on it (cupola top 46.6 against 46.55: height unchanged); a guard block flanking each mantlet's outer
+  side and a brow across both mantlets, chamfered at the front (the mantlets, sleeves and guns unchanged).
+- **pods:** both upper edges and the back's top edge chamfered 3.6 units; a rim 3 units proud round a recessed launch face
+  (the six tubes and dark warheads with bright tips inside it, rows 0.4 and 0.8 lower); a thicker red outer plate (1.7, chamfered; face
+  23.1 x 9.8 against 23 x 11.2, star 9.4 against 9.6: as large as the chamfer allows); the mounting ledge carried out under the
+  pod's outer edge with two gussets; two rear access hatches with hinge bars. Fronts still 20 units behind the mantlets' faces.
+- **sponson:** the three blocks shortened at their ends (gaps 7 units against 3), each block's ends and lower outer edge
+  chamfered, the gap fillers 7 units in from the face (4.5) and 3 below the deck; the deck plate on the middle block only.
+- **rear:** one red armour block on the turret's rear face (28 x 4.2 x 9 units, chamfered top), replacing the grey stowage box.
+- **Measured:** hull, guns, heights unchanged; the turret 0.12 game px wider each side (pod plates) and 0.17 px longer at the
+  back. Red share (R 4): facing down-right 12.1 -> 11.3% (the mantlet guards hide part of the red cheeks), down 16.4 -> 15.1,
+  profile 9.9 -> 9.4, from behind 10.7 -> 13.5, rear three-quarter 9.0 -> 10.8.
+- **Bright daytime battle:** Village at noon (`scene_pair.js --map village --clock 0.5 --lift 46`; Village's ground stands on a
+  hill, so the units are drawn 46 game px above their ground position: `--lift`). Three Crossings was darker than Lakeside.
+- Review reduced by the owner (2026-12-01: review overhead, not quality): one sheet,
+  `tools/blender/reference/mammoth/gate2/rev2/rev1_vs_rev2.png` (front and rear three-quarter, side profile, gameplay scale
+  against the Heavy Tank); renders in `rev2/renders/`. `revision_sheet.py` (the full comparison set) is kept for when it is wanted.
+
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 
 `src/diag.js`: telemetry, a worker heartbeat, isolation flags and a stress test, on only in the owner's
