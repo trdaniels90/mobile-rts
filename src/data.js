@@ -264,14 +264,14 @@ const UNIT_DEFS = {
   // --- Ships (naval units, `naval`: cls 'veh' that moves on open water only; world.js navCells). Built at the Naval Yard (Allies) or
   // Submarine Pen (Soviets), which stand in the water. OpenRA's Red Alert numbers (cost, health, armour, speed at the same scale as the
   // vehicles), weapons fitted to this game's warheads. `detect`: spots a submerged Submarine within SUB_DETECT (world.js).
-  // Transports (`ferry`, unarmed): carry up to `carry` ground units, soldiers or vehicles; they board from the shore beside it and
+  // Transports (`ferry`, unarmed; 8 aboard since the owner's notes of 2026-11-30, both modes, was 5): carry up to `carry` ground units, soldiers or vehicles; they board from the shore beside it and
   // UNLOAD HERE puts them ashore (world.js unloadOne). One type per side, as for the APCs (wrecks are drawn from the type alone).
   lst: {
-    name: 'Transport', cls: 'veh', naval: true, cat: 'naval', producer: 'navyard', factions: ['allies'], draw: 'ship', ferry: true, carry: 5,
+    name: 'Transport', cls: 'veh', naval: true, cat: 'naval', producer: 'navyard', factions: ['allies'], draw: 'ship', ferry: true, carry: 8,
     cost: 700, hp: 350, armor: 'heavy', speed: 66, turn: 1.6, sight: 6, r: 13, size: { len: 34, wid: 14, tz: 6 },
   },
   lcu: {
-    name: 'Transport', cls: 'veh', naval: true, cat: 'naval', producer: 'subpen', factions: ['soviets'], draw: 'ship', ferry: true, carry: 5,
+    name: 'Transport', cls: 'veh', naval: true, cat: 'naval', producer: 'subpen', factions: ['soviets'], draw: 'ship', ferry: true, carry: 8,
     cost: 700, hp: 350, armor: 'heavy', speed: 66, turn: 1.6, sight: 6, r: 13, size: { len: 34, wid: 14, tz: 6 },
   },
   // Gunboat (Allies): a fast patrol boat with a deck gun, and depth charges for submarines.
@@ -282,10 +282,11 @@ const UNIT_DEFS = {
     weapon2: { dmg: 80, rof: 3, range: 96, wh: 'DC', proj: 'depth', subOnly: true },
   },
   // Destroyer (Allies): slower and tougher, with a long-reaching missile launcher that also fires at aircraft, and depth charges.
+  // Owner's notes of 2026-11-30 (both modes): missiles 216 -> 288 px and sight 7 -> 10, so it sees and shoots down aircraft farther out.
   destroyer: {
     name: 'Destroyer', cls: 'veh', naval: true, cat: 'naval', producer: 'navyard', factions: ['allies'], draw: 'ship', detect: true,
-    cost: 1000, hp: 400, armor: 'heavy', speed: 50, turn: 1.8, sight: 7, r: 13, size: { len: 40, wid: 12, tur: 4, barrel: 4, tz: 9, fwd: 9 },
-    weapon: { dmg: 30, rof: 2, range: 216, wh: 'HE', proj: 'rocket', air: true, burst: 2, gap: 0.25, sound: 'redeye' },
+    cost: 1000, hp: 400, armor: 'heavy', speed: 50, turn: 1.8, sight: 10, r: 13, size: { len: 40, wid: 12, tur: 4, barrel: 4, tz: 9, fwd: 9 },
+    weapon: { dmg: 30, rof: 2, range: 288, wh: 'HE', proj: 'rocket', air: true, burst: 2, gap: 0.25, sound: 'redeye' },   // 288 (12 cells; 216 until the owner's notes of 2026-11-30, both modes)
     weapon2: { dmg: 80, rof: 3, range: 120, wh: 'DC', proj: 'depth', subOnly: true },
   },
   // Submarine (Soviets): runs submerged, unseen and only hit by depth charges, until it fires (it surfaces for SUB_REVEAL s) or an

@@ -4328,7 +4328,7 @@ function deploySpot(u) {
     let ok = true;
     for (let y = cy; y < cy + d.h && ok; y++) for (let x = cx; x < cx + d.w && ok; x++) {
       const c = idx(x, y);
-      if (G.block[c] || G.bld[c] || G.ore[c] > 0 || G.resv[c]) ok = false;
+      if (G.block[c] || G.bld[c] || G.ore[c] > 0 || G.resv[c] || G.terr[c] === 5) ok = false;   // (never on a bridge deck or a ford)
     }
     for (const e of G.entities) if (ok && e !== u && e.alive && e.kind === 'unit' && !isAirborne(e) && e.x > cx * CELL - 2 && e.x < (cx + d.w) * CELL + 2 && e.y > cy * CELL - 2 && e.y < (cy + d.h) * CELL + 2) ok = false;
     if (ok) return { cx, cy };
@@ -5981,7 +5981,7 @@ function updateUnload(u, dt) {
   if (u.def.ferry && shoreCell(u) < 0) { u.unload = false; say(u.team, 'Move the Transport to the shore'); return; }
   if (u.def.ferry && !ferryTurn(u, dt)) { u.unloadT = 0; return; }   // the ramp to the shore first
   u.unloadT = u.def.ferry ? 0.55 : APC_DROP_GAP;
-  unloadOne(u);
+  unloadOne(u, u.unloadAi);   // (unloadAi: how the computer's units carry on once ashore, as in unloadOne; unset: they hunt)
   if (!u.cargo.length) u.unload = false;
 }
 function apcEscape(e) {
@@ -6353,7 +6353,7 @@ function canPlace(team, type, cx, cy, gap) {
     if (navExit({ cx, cy, w: d.w, h: d.h }) < 0) return false;
   } else for (let y = cy; y < cy + d.h; y++) for (let x = cx; x < cx + d.w; x++) {
     const c = idx(x, y);
-    if (G.block[c] || G.bld[c] || G.ore[c] > 0 || G.resv[c] || G.wall[c]) return false;
+    if (G.block[c] || G.bld[c] || G.ore[c] > 0 || G.resv[c] || G.wall[c] || G.terr[c] === 5) return false;   // (not on a bridge deck or a ford: a Mobile Outpost unpacked onto one, blocking the crossing)
   }
   if (d.exit) { const c = idx(cx + Math.floor(d.w / 2), cy + d.h); if (G.block[c] || G.bld[c]) return false; }
   const x0 = cx * CELL, y0 = cy * CELL, x1 = (cx + d.w) * CELL, y1 = (cy + d.h) * CELL;
@@ -6956,13 +6956,47 @@ function commandStop(units) {
 // ---------------------------------------------------------------------------
 // Main update
 // ---------------------------------------------------------------------------
+// Ships keep apart by their hulls (each a capsule along its heading: its length, its width plus SHIP_GAP), not the round
+// radius the land units use: long hulls in a crossing or a crowd overlapped by up to 14 px. Every pair of ships on the water,
+// either side; the busier, moving one gives way less (as in separate). Runs from separate.
+const SHIP_GAP = 6;   // half the room kept between two hulls (2.5 read as a pile once the decks were drawn over each other)
+function shipSeparate(ships) {
+  const near = (px, py, x1, y1, dx, dy, L) => { const t = L ? Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / L)) : 0; return [x1 + t * dx, y1 + t * dy]; };
+  const hull = (u) => { const h = Math.max(0, u.def.size.len - u.def.size.wid) / 2, c = Math.cos(u.face || 0) * h, s = Math.sin(u.face || 0) * h; return { x1: u.x - c, y1: u.y - s, dx: 2 * c, dy: 2 * s, L: 4 * h * h, r: u.def.size.wid / 2 + SHIP_GAP, reach: h + u.def.size.wid / 2 + SHIP_GAP }; };
+  const H = ships.map(hull);
+  for (let i = 0; i < ships.length; i++) for (let j = i + 1; j < ships.length; j++) {
+    const a = ships[i], o = ships[j], A = H[i], B = H[j];
+    if (Math.abs(o.x - a.x) > A.reach + B.reach || Math.abs(o.y - a.y) > A.reach + B.reach) continue;
+    // the closest points of the two hull lines (the nearer of the four end-to-line distances: exact unless the lines cross)
+    let best = null;
+    for (const [px, py, S, other] of [[A.x1, A.y1, B, 0], [A.x1 + A.dx, A.y1 + A.dy, B, 0], [B.x1, B.y1, A, 1], [B.x1 + B.dx, B.y1 + B.dy, A, 1]]) {
+      const q = near(px, py, S.x1, S.y1, S.dx, S.dy, S.L), d = Math.hypot(px - q[0], py - q[1]);
+      if (!best || d < best.d) best = other ? { d, ax: q[0], ay: q[1], ox: px, oy: py } : { d, ax: px, ay: py, ox: q[0], oy: q[1] };
+    }
+    // hull lines that cross: the four end distances say nothing, so they are as deep in each other as can be
+    const cr = (ux, uy, vx, vy) => ux * vy - uy * vx, den = cr(A.dx, A.dy, B.dx, B.dy);
+    if (Math.abs(den) > 1e-6) {
+      const ex = B.x1 - A.x1, ey = B.y1 - A.y1, t = cr(ex, ey, B.dx, B.dy) / den, u2 = cr(ex, ey, A.dx, A.dy) / den;
+      if (t > 0 && t < 1 && u2 > 0 && u2 < 1) best = { d: 0, ax: a.x, ay: a.y, ox: o.x, oy: o.y };
+    }
+    const rr = A.r + B.r;
+    if (best.d >= rr) continue;
+    let nx = best.ox - best.ax, ny = best.oy - best.ay;
+    if (best.d < 0.01) { nx = o.x - a.x; ny = o.y - a.y; if (Math.hypot(nx, ny) < 0.01) { nx = Math.random() - 0.5; ny = Math.random() - 0.5; } }
+    const n = Math.hypot(nx, ny); nx /= n; ny /= n;
+    const push = Math.min(4, (rr - best.d) * 0.5);
+    const wa = a.moving ? 0.5 : 1, wo = o.moving ? 0.5 : 1, ws = wa + wo;
+    tryMove(a, -nx * push * 2 * wa / ws, -ny * push * 2 * wa / ws); tryMove(o, nx * push * 2 * wo / ws, ny * push * 2 * wo / ws);
+  }
+}
 function separate() {
   const buckets = new Map();
-  const list = [];
+  const list = [], ships = [];
   for (const e of G.entities) {
     if (!e.alive || e.kind !== 'unit' || (e.cls === 'air' && e.def.fly === 'jet') || e.inHouse) continue;
     const air = isAirborne(e);
     if (e.cls === 'air' && !air) continue;
+    if (e.def.naval) ships.push(e);
     const key = (air ? 100000 : 0) + Math.floor(e.x / 32) * 200 + Math.floor(e.y / 32);
     let b = buckets.get(key);
     if (!b) { b = []; buckets.set(key, b); }
@@ -6974,7 +7008,7 @@ function separate() {
       const b = buckets.get(base + (bx + ox) * 200 + by + oy);
       if (!b) continue;
       for (const o of b) {
-        if (o.id <= a.id || (!air && !!a.def.naval !== !!o.def.naval)) continue;   // (a ship and a land unit never shove each other: a shore, a bridge over it)
+        if (o.id <= a.id || (!air && (a.def.naval || o.def.naval))) continue;   // (a ship and a land unit never shove each other: a shore, a bridge over it; ship on ship: shipSeparate)
         // Ground units keep a little more than their own size apart (they used to overlap by 15%,
         // and a fight became one ball), allies more than strangers.
         // A unit squeezing past (followPath) is not pushed by its allies, and does not push them: the friend in its way is moved aside instead.
@@ -6995,6 +7029,7 @@ function separate() {
       }
     }
   }
+  if (ships.length > 1) shipSeparate(ships);
 }
 
 function update(dt) {

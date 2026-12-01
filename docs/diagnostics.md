@@ -81,9 +81,22 @@ A **snapshot** every 10 s (`snaps/<sid>-<seq>`), and at once on a stall over 2 s
 A **postmortem** (`postmortems/<sid>`) when the next launch finds the last session died: the worker's IndexedDB record and
 the main thread's last alive mark (`rh-diag-alive`, written every second).
 
+## Glitch report (DIAG > Report glitch, 2026-12-01)
+
+For something drawn wrong (owner, 2026-12-01: a garrisoned house in Berlin turned into a black slab, then vanished, around 13
+minutes into a 3 v 3, soon after the phone's atlas emptied a page). Keep it on screen and tap. gl.js `R.capture` waits for the
+next whole frame and returns: the frame as drawn (JPEG, read back after `present`), every picture atlas page (the rows in
+use, over a grey check so empty and black differ), `R.atlLog` (every page emptied: frame, game time, page, how full), and a
+check of every picture that frame drew from an atlas: its copy there against the picture itself (alpha at 36 points; over
+20% wrong is a mismatch) plus the houses in view (art.js `housePics`). Uploaded as `glitches/<sid>-<n>` (with the last
+snapshot's frames and game counts) and the pictures in 200 KB pieces as `glitchimg/<id>-<frame|page0|page1>-<i>` (data URL
+pieces in order). Each page emptied is also an `atlas-evict` event in the snapshots. Without a connection the report (not the
+pictures) waits in the queue. Tested: a clean frame, 116 pictures, 0 wrong; one house's atlas copy blanked (`?gl=test`,
+`GLR.testScribble`): named, 29 of 36 points wrong. The capture costs about 0.1 s once.
+
 ## Retrieving (for Claude)
 
-Artifact database tools with slug `c7c503b1-13e1-4eb1-b2d1-688bf99a8117`:
+Artifact database tools with slug `c7c503b1-13e1-4eb1-b2d1-688bf99a8117`: `db_list` `glitches` for reports (pictures: `db_query` `glitchimg` where `id == <id>`, join `data` by `name` and `i`);
 `db_list` `sessions`; `db_query` `snaps` where `sid == <sid>` ordered by `seq`; `db_list` `postmortems`.
 The older match reports are in Supabase `matches` (`stats.frames.fz` freeze rows, `stats.crash` black boxes).
 

@@ -630,7 +630,7 @@
   }
   // Veterancy: one gold chevron per rank at the unit's lower right; an elite unit wears a star.
   function drawRank(g, e) {
-    const r = e.cls === 'inf' ? Math.round(e.def.r * INF_SCALE) : e.def.r, [ux, uy] = unitSpot(e), x = Math.round(ux + r - 1), y0 = Math.round(uy + (e.cls === 'inf' ? -2 : r - 2));
+    const r = e.cls === 'inf' ? Math.round(e.def.r * INF_SCALE * UNITVIS.infK()) : e.def.r, [ux, uy] = unitSpot(e), x = Math.round(ux + r - 1), y0 = Math.round(uy + (e.cls === 'inf' ? -2 : r - 2));
     if (e.rank >= VET.at.length) {
       g.fillStyle = '#000'; g.fillRect(x - 3, y0 - 3, 7, 7);
       g.fillStyle = '#ffd65a'; g.fillRect(x - 2, y0, 5, 1); g.fillRect(x, y0 - 2, 1, 5); g.fillRect(x - 1, y0 - 1, 3, 3);
@@ -1129,7 +1129,7 @@ function draw() {
         if (held || G.t - h.hitT < 3 || aimSpan) drawHealth(v, h, (bx[0] + bx[2]) / 2, bx[1] - 6, Math.min(40, h.w * 14));
       }
       // Selection brackets and health bars.
-      const selSet = new Set(G.selection);   // (a big selection: includes() for every thing in view added up)
+      const selSet = new Set(G.selection), visK = UNITVIS.infK();   // (a big selection: includes() for every thing in view added up; visK: soldiers' drawn size)
       // (one pass over the things: the research, capture and PRIMARY bars below are picked out here and drawn after, in
       // the same order as before, when each had a pass of its own)
       const rs = G.teams[G.me].research, techs = [], caps = [], prims = [];
@@ -1150,7 +1150,7 @@ function draw() {
           if (sel && e.team === G.me && e.rally && e.exitCell !== undefined) { toWorld(); drawRally(v, e, e.rally); onView(); }
           drawHealth(v, e, (bx[0] + bx[2]) / 2, bx[1] - 6, Math.min(48, e.w * CELL - 8));
         } else {
-          const inf = e.cls === 'inf', r = inf ? Math.round(e.def.r * INF_SCALE) + 2 : e.def.r + 2, [xx, yy] = unitSpot(e, inf ? 8 * INF_SCALE : 3);
+          const inf = e.cls === 'inf', ik = inf ? visK : 1, r = inf ? Math.round(e.def.r * INF_SCALE * ik) + 2 : e.def.r + 2, [xx, yy] = unitSpot(e, inf ? 8 * INF_SCALE * ik : 3);   // (brackets round what is drawn)
           if (sel) brackets(v, xx - r, yy - r - (inf ? 3 : 0), xx + r, yy + r + (inf ? 2 : 0));
           drawHealth(v, e, xx, yy - r - (inf ? 7 : 5), Math.max(10, r * 2));
         }
@@ -1442,7 +1442,7 @@ function draw() {
   // A unit on the view plane, raised by its height and h more.
   const unitSpot = (e, h) => toView(...liftPt(e.x, e.y, (e.alt || 0) + (h || 0) + (e.cls === 'air' ? gLift(e.x, e.y) : standLift(e.x, e.y, e.def && e.def.naval))));   // (on a ramp: look.js)
   function pick(wx, wy, slop) {
-    const [X, Y] = toView(...hillPt(wx, wy));   // (the tap's spot: s2w gives the point on the raised ground)
+    const [X, Y] = toView(...hillPt(wx, wy)), infK = UNITVIS.infK();   // (the tap's spot: s2w gives the point on the raised ground)
     let best = null, bd = Infinity;
     for (const e of G.entities) {
       if (!e.alive || !visibleToPlayer(e) || (e.def && e.def.scripted)) continue;
@@ -1452,8 +1452,9 @@ function draw() {
         const dx = Math.max(bx0 - X, 0, X - bx1), dy = Math.max(by0 - Y, 0, Y - by1);
         d = Math.hypot(dx, dy); rank = d + 4;
       } else {
-        const [ex, ey] = unitSpot(e, e.cls === 'inf' ? 3 : 0);
-        d = rank = Math.max(0, Math.hypot(X - ex, Y - ey) - e.def.r);
+        // (soldiers drawn larger, art.js UNITVIS: the tap finds them where they are seen; input only, nothing in the battle changes)
+        const ik = e.cls === 'inf' ? infK : 1, [ex, ey] = unitSpot(e, e.cls === 'inf' ? 3 * ik : 0);
+        d = rank = Math.max(0, Math.hypot(X - ex, Y - ey) - e.def.r * ik);
       }
       if (d <= slop && rank < bd) { bd = rank; best = e; }
     }
@@ -2370,7 +2371,8 @@ function draw() {
     if (!G || G.over) { location.reload(); return; }
     syncMenuChoices();
   });
-  // Unit visibility (art.js UNITVIS; not released: shown only with ?unitvis= in the address while the owner compares).
+  // Unit visibility (art.js UNITVIS): Classic, Enhanced, Competitive; kept on this device, in force at once. Shown when
+  // UNITVIS.offered (OFFER in art.js, the diagnostics build or ?unitvis= in the address).
   $('unitVisBtn').addEventListener('click', () => {
     const order = ['classic', 'enhanced', 'competitive'];
     UNITVIS.set(order[(order.indexOf(UNITVIS.mode) + 1) % order.length]);
@@ -2400,10 +2402,13 @@ function draw() {
     $('hdGroundStatus').textContent = HD.groundPref !== HD.ground && HD.on ? 'Takes effect the next time the game opens.'
       : HD.groundPref ? (HD.phone ? 'Sharper ground. Test: uses four times the memory for the ground; if the game reloads in a battle, turn it off.' : 'The ground at twice the detail.')
       : 'The ground at the classic detail (less memory).';
-    { const u = $('unitVisBtn'), us = $('unitVisStatus'), M = UNITVIS.mode;
-      u.hidden = us.hidden = !UNITVIS.test;
-      u.textContent = 'Unit visibility: ' + M[0].toUpperCase() + M.slice(1);
-      us.textContent = M === 'classic' ? 'Units as they have always looked.' : M === 'enhanced' ? 'Units lit a little brighter, stronger team colours and a faint edge.' : 'Brighter units with a clear team-colour edge.'; }
+    { const u = $('unitVisBtn'), us = $('unitVisStatus'), M = UNITVIS.mode, ok = UNITVIS.supported();
+      u.hidden = us.hidden = !UNITVIS.offered;
+      u.textContent = 'Unit visibility: ' + (M === 'classic' ? 'Classic' : M === 'enhanced' ? 'Enhanced (Recommended)' : 'Competitive') + (M !== 'classic' && !ok ? ' (unavailable)' : '');
+      us.textContent = M === 'classic' ? 'Units as they have always looked.'
+        : !ok ? 'Not available with these graphics: it needs WebGL 2, which this device is not using, so units are drawn Classic.'
+        : M === 'enhanced' ? 'Units lit a little brighter, soldiers a little larger, stronger team colours and a faint team-colour edge.'
+        : 'As Enhanced, with a clear team-colour edge round every unit.'; }
     const b = $('hdBtn'), gl2 = typeof WebGL2RenderingContext !== 'undefined';
     b.setAttribute('aria-pressed', String(HD.pref));
     b.textContent = 'HD graphics: ' + (HD.pref ? 'on' : 'off');
@@ -2834,7 +2839,7 @@ function draw() {
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
   const diagStart = (map, seed) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { diagStart, get G() { return G; }, update, cam, startGame, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout };
+  window.__ps = { diagStart, get G() { return G; }, update, cam, startGame, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have
