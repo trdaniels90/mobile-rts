@@ -3996,3 +3996,21 @@ choosing. The dark outline (first try) did too little for soldiers; the team-col
     and `atlEmptied`. The Options button shows there too.
   - *Cost* (3 v 3, phone screen, software WebGL): every variant within about 3% of Classic; draw calls the same; F6 +1 quad a
     soldier; one atlas page, nothing evicted, no context loss.
+- **Final (2026-12-01, owner approved the settings; release waits for the owner's word):**
+  - *Presets* (art.js `UNITVIS.PRESETS`): Classic as ever; Enhanced = lift 1.25, night floor 0.5, soldiers 1.15, team colour
+    TC2 (sat 1.05, tlum 0.35), edge 0.3; Competitive the same with edge 0.85. Vehicles and structures keep their size. Ground
+    rings (`ell`) only in the DIAG panel.
+  - *Option* (index.html `unitVisBtn`, ui.js): "Unit visibility: Classic / Enhanced (Recommended) / Competitive", kept in
+    `rh-unitvis`, in force at once (every frame reads `UNITVIS.P`). `OFFER` in art.js shows it in players' builds (false
+    until the owner approves the release); `DEFAULT` is what a device that never chose draws ('classic' until phone and
+    multiplayer testing pass, then 'enhanced'). The diagnostics build and `?unitvis=` show it regardless.
+  - *Where the shader is missing* (the 2D way: `?gl=off`, no WebGL 2, WebGL given up): `UNITVIS.supported()` is false, units
+    are drawn Classic and Options says "(unavailable)" with why. The old outline pictures (B) are never a fallback (only
+    `?outline=` in the address).
+  - *Taps and markers follow the drawn size:* ui.js `pick` (the tap area: spot and radius x `UNITVIS.infK()`), the selection
+    brackets, health bars and rank badges; drag-box selection uses the feet as before. Input only: nothing in the battle.
+    Test: a tap on a lone soldier's drawn head selects him as often as in Classic (6 of 7 standard, 2 of 5 HD; the misses are
+    rocket soldiers' raised launchers, as in Classic); the control (Enhanced drawn, Classic tap area): 0 of 7.
+  - *Validation tools:* `tools/look/unit-vis-validate.js <url> <out> [hd] [gl=off]` (each kind and its Options text, taps,
+    fog and a submerged submarine via `GLR.ufxTeams`, an APC boarding and unloading, a camera sweep, 300 switches with
+    memory and caches before and after) and `tools/look/unit-vis-memtrend.js <url> <kind> [hd]` (a running 3 v 3, every 30 s).

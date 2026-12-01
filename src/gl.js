@@ -1236,7 +1236,9 @@ void main() {
     nrmSpend = 0;
     // Where each quad's picture is: an atlas (with its normal map), a texture of its own, or this frame's bits.
     let prev = null;
+    if (useDepth) R.ufxTeams = [0, 0, 0, 0, 0, 0, 0, 0];   // (units' own pictures drawn this frame, by team: tests)
     for (const r of rec) {
+      if (r.x && useDepth && !(r.x.edge & 4)) R.ufxTeams[r.x.team & 7]++;
       if (r.col && prev && whiteAt.has(prev.tex) && !prev.s) { const w2 = whiteAt.get(prev.tex); r.tex = prev.tex; r.ntex = prev.ntex; r.u0 = r.u1 = w2[0]; r.v0 = r.v1 = w2[1]; prev = r; continue; }
       prev = r;
       if (r.atlas !== undefined) { r.tex = atlases[r.atlas].t; continue; }

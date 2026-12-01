@@ -594,11 +594,13 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
       if (typeof UNITVIS === 'object') {   // live, mid-battle: no reload (a snapshot closes the window before each switch)
         const on = (b) => (b ? ' style="outline:2px solid #ff0"' : '');
         h += `<p style="margin:8px 0 4px"><b>Unit visibility</b> <small>(switches at once; each switch starts a new measuring window)</small></p><p>`;
+        if (!UNITVIS.supported()) h += '<small style="color:#f99">Enhanced and Competitive are unavailable with these graphics (no WebGL 2 drawing): units are drawn Classic.</small><br>';
         for (const m of ['classic', 'enhanced', 'competitive']) h += `<button data-uv="${m}"${on(UNITVIS.mode === m)}>${m[0].toUpperCase() + m.slice(1)}</button> `;
-        h += '<br><small>Infantry size</small><br>';
+        h += '<br><small>Experiments, this battle only (the approved kinds: 115%, TC2, no rings)</small><br>';
         for (const k of [1, 1.1, 1.15, 1.2]) h += `<button data-inf="${k}"${on(UNITVIS.P.inf === k)}>${Math.round(k * 100)}%</button> `;
-        h += '<br><small>Team colour strength (Enhanced and Competitive)</small><br>';
-        for (const [k, sat, tl] of [['as set', 0.45, 0.15], ['stronger', 0.75, 0.25], ['strongest', 1.05, 0.35]]) h += `<button data-tc="${sat},${tl}"${on(UNITVIS.P.sat === sat)}>${k}</button> `;
+        h += '<br>';
+        for (const [k, sat, tl] of [['D colour', 0.45, 0.15], ['TC1', 0.75, 0.25], ['TC2', 1.05, 0.35]]) h += `<button data-tc="${sat},${tl}"${on(UNITVIS.P.sat === sat)}>${k}</button> `;
+        h += `<button data-ell="1"${on(UNITVIS.P.ell > 0)}>Ground rings</button>`;
         h += '</p>';
       }
       h += '<p><b>Stress test</b><br><small>AI against AI on Copper Bluffs (if this device has it, else the map named), units added every 45 s: 10, 20, 40, 60, 80, 100 a side. Leave it running about 5 minutes.</small><br><button data-a="stress">Start stress test</button></p>';
@@ -612,11 +614,12 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
       e.stopPropagation();
       const cb = e.target.closest('[data-f]');
       if (cb) { fl[cb.dataset.f] = cb.checked; if (cb.checked && cb.dataset.f === 'fps30') fl.fps60 = false; if (cb.checked && cb.dataset.f === 'fps60') fl.fps30 = false; return; }
-      const uv = e.target.closest('[data-uv],[data-inf],[data-tc]');
+      const uv = e.target.closest('[data-uv],[data-inf],[data-tc],[data-ell]');
       if (uv && typeof UNITVIS === 'object') {
         D.flush();   // (the window so far, in the old setting)
         if (uv.dataset.uv) UNITVIS.set(uv.dataset.uv);
         else if (uv.dataset.inf) UNITVIS.setInf(+uv.dataset.inf);
+        else if (uv.dataset.ell) UNITVIS.P.ell = UNITVIS.P.ell > 0 ? 0 : 0.7;
         else if (UNITVIS.mode !== 'classic') { const [a, b] = uv.dataset.tc.split(',').map(Number); UNITVIS.P.sat = a; UNITVIS.P.tlum = b; }   // (this battle only)
         D.event('unitvis', UNITVIS.mode + ' inf ' + UNITVIS.P.inf);
         draw(); return;

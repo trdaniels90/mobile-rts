@@ -173,28 +173,36 @@ function unitOutlineCol(u, force) {
 // Units are only ever touched while drawUnitBody draws them, so what is not drawn (fog, cloaked or submerged enemies,
 // what a remote side does not see) gets nothing either.
 const UNITVIS = (() => {
+  // The owner's approved settings (2026-12-01): Enhanced = lighting +25%, the night floor, soldiers at 115%, team colour
+  // TC2 (saturation +105%, brightness +35% on the team's own colour) and a faint edge; Competitive the same with a strong
+  // edge. Vehicles and structures keep their size. ell (ground rings) stays a diagnostics-only experiment.
   const PRESETS = {
     classic: { lum: 1, sat: 0, tlum: 0, night: 0, edge: 0, ell: 0, inf: 1 },
-    enhanced: { lum: 1.25, sat: 0.45, tlum: 0.15, night: 0.5, edge: 0.3, ell: 0, inf: 1 },
-    competitive: { lum: 1.25, sat: 0.45, tlum: 0.15, night: 0.5, edge: 0.85, ell: 0, inf: 1 },
+    enhanced: { lum: 1.25, sat: 1.05, tlum: 0.35, night: 0.5, edge: 0.3, ell: 0, inf: 1.15 },
+    competitive: { lum: 1.25, sat: 1.05, tlum: 0.35, night: 0.5, edge: 0.85, ell: 0, inf: 1.15 },
   };
-  // (until the owner approves it, the setting counts only with ?unitvis= in the address: ?unitvis=1 for the one kept on
-  // this device, or a kind by name; without it every copy draws Classic)
-  let mode = 'classic';
+  // OFFER: the Options setting shown in players' builds. false until the owner approves the release (then true); the
+  // diagnostics build and ?unitvis= in the address show it regardless. DEFAULT: what a device that never chose draws; the
+  // owner wants Enhanced once phone and multiplayer testing passes (then 'enhanced'). Rolling back: OFFER false draws
+  // Classic everywhere, whatever a device saved.
+  const OFFER = false, DEFAULT = 'classic';
   const m = typeof location !== 'undefined' && /[?&]unitvis=(\w+)/.exec(location.search);
-  if (m) try { const v = typeof localStorage !== 'undefined' && localStorage.getItem('rh-unitvis'); if (PRESETS[v]) mode = v; } catch (_) {}
-  if (m && PRESETS[m[1]]) mode = m[1];
   const diag = typeof window !== 'undefined' && window.RH_BUILD && window.RH_BUILD.diag;
-  if (diag && !m) try { const v = localStorage.getItem('rh-unitvis'); if (PRESETS[v]) mode = v; } catch (_) {}
-  // Infantry size (P.inf, 2026-12-01 test, visual only): kept apart from the kind, in rh-unitvis-inf (diagnostics build,
-  // or ?unitvis= in the address), so each experiment is undone on its own.
-  let inf = 1;
-  if (m || diag) try { const k = +localStorage.getItem('rh-unitvis-inf'); if (k >= 1 && k <= 1.3) inf = k; } catch (_) {}
-  const mi = typeof location !== 'undefined' && /[?&]infsize=([\d.]+)/.exec(location.search);
-  if (mi && +mi[1] >= 1 && +mi[1] <= 1.3) inf = +mi[1];
-  const U = { PRESETS, mode, P: Object.assign({}, PRESETS[mode], { inf }), test: !!(m || diag),
-    setInf(k) { U.P.inf = k; try { localStorage.setItem('rh-unitvis-inf', String(k)); } catch (_) {} },
-    set(k) { if (!PRESETS[k]) return; U.mode = k; U.P = Object.assign({}, PRESETS[k], { inf: U.P.inf }); try { localStorage.setItem('rh-unitvis', k); } catch (_) {} },
+  const offered = !!(OFFER || diag || m);
+  let mode = offered ? DEFAULT : 'classic';
+  if (offered) try { const v = typeof localStorage !== 'undefined' && localStorage.getItem('rh-unitvis'); if (PRESETS[v]) mode = v; } catch (_) {}
+  if (m && PRESETS[m[1]]) mode = m[1];
+  const mi = typeof location !== 'undefined' && /[?&]infsize=([\d.]+)/.exec(location.search);   // (tests: one size for every kind)
+  const U = { PRESETS, mode, offered, test: offered, P: Object.assign({}, PRESETS[mode], mi && +mi[1] >= 1 && +mi[1] <= 1.3 ? { inf: +mi[1] } : {}),
+    // Saved on this device and in force at once: every frame reads P (nothing to rebuild, nothing kept per setting).
+    set(k) { if (!PRESETS[k]) return; U.mode = k; U.P = Object.assign({}, PRESETS[k]); try { localStorage.setItem('rh-unitvis', k); } catch (_) {} },
+    // (diagnostics experiments, this battle only: infantry size, team colour strength, ground rings)
+    setInf(k) { U.P.inf = k; },
+    // Enhanced and Competitive need the WebGL picture shader; the 2D way (?gl=off, no WebGL 2, or WebGL given up) draws
+    // Classic, and Options says so rather than showing the chosen kind as if it were in force.
+    supported() { return typeof GLR !== 'undefined' && !!GLR.on && !GLR.paused && !(GLR.ready && G && G.ground && !GLR.ready()); },
+    // The soldiers' drawn size now (1 when the kind is not in force): selection, taps, brackets and badges follow it.
+    infK() { return U.P.inf !== 1 && U.supported() ? U.P.inf : 1; },
     // (per team and edge on/off, made once: no objects made per unit per frame)
     fx: [],
     // (flags for gl.js: 1 an edge, 2 sharp sampling for a picture drawn larger, 4 no colour work: a dying soldier's picture)
@@ -206,7 +214,7 @@ const UNITVIS = (() => {
 // Soldiers' pictures are marked (s.inf) so blit can draw them P.inf larger wherever they are drawn: alive, dying, on a
 // parachute, a pilot, boarding (models.js is not changed: the baked sprites' check hashes it).
 if (typeof infSprite === 'function') { const orig = infSprite; infSprite = function (u, pal, frame) { const s = orig(u, pal, frame); if (s) s.inf = true; return s; }; }
-let blitFx = null, blitEll = null;   // (blitEll: the unit whose ground ellipse blit draws, over its shadow and under it)   // (drawUnitBody: what blit marks the unit's own pictures with, for gl.js)
+let blitFx = null, blitEll = null, infK = 1;   // (blitEll: the unit whose ground ellipse blit draws, over its shadow and under it)   // (drawUnitBody: what blit marks the unit's own pictures with, for gl.js)
 const ellPics = new Map();   // team colour and size -> its ground ellipse (variant E); a few colours x a few sizes, made once
 function unitEllipse(g, u) {
   if (u.cls === 'air' || u.chute > 0 || (u.def.sub && !u.exposed)) return;
@@ -231,7 +239,7 @@ function blit(g, s, x, y, shadow, on) {
     const m = g.getTransform(), X = m.a * x + m.c * y + m.e, Y = m.b * x + m.d * y + m.f;
     const R = frameRound, px = on ? on[0] + R(X - on[2]) : R(X), py = on ? on[1] + R(Y - on[3]) : R(Y);
     g.upright = false; g.setTransform(1, 0, 0, 1, 0, 0);
-    const k = s.inf ? UNITVIS.P.inf : 1;
+    const k = s.inf && typeof GLR !== 'undefined' && GLR.ufxOk ? UNITVIS.P.inf : 1;
     if (k !== 1) {   // a soldier drawn larger round his feet (the anchor); unsmoothed, sharp-sampled by gl.js (look only)
       const sm = g.imageSmoothingEnabled; g.imageSmoothingEnabled = false;
       if (shadow !== false && s.sh) { g.globalAlpha = 0.45; g.drawImage(s.sh, px + R(s.sox * k), py + R(s.soy * k), picW(s.sh) * k, picH(s.sh) * k); g.globalAlpha = 1; }
@@ -257,8 +265,6 @@ function blit(g, s, x, y, shadow, on) {
     g.globalAlpha = 1;
   }
   if (blitEll) { unitEllipse(g, blitEll); blitEll = null; }
-  const k = s.inf ? UNITVIS.P.inf : 1;
-  if (k !== 1) { const sm = g.imageSmoothingEnabled; g.imageSmoothingEnabled = false; if (ol) g.drawImage(ol.img, Math.round(x + ol.ox * k), Math.round(y + ol.oy * k), picW(ol.img) * k, picH(ol.img) * k); g.drawImage(s.img, Math.round(x + s.ox * k), Math.round(y + s.oy * k), picW(s.img) * k, picH(s.img) * k); g.imageSmoothingEnabled = sm; return; }
   if (ol) g.drawImage(ol.img, Math.round(x + ol.ox), Math.round(y + ol.oy));
   if (blitFx) { GLR.ufx = blitFx; g.drawImage(s.img, Math.round(x + s.ox), Math.round(y + s.oy)); GLR.ufx = null; } else g.drawImage(s.img, Math.round(x + s.ox), Math.round(y + s.oy));
 }
@@ -2517,10 +2523,11 @@ function drawBoarding(g, fx) {
 }
 function drawUnitBody(g, u, t) {
   const P = UNITVIS.P, glOn = typeof GLR !== 'undefined' && GLR.on && !GLR.paused, gl = glOn && GLR.ufxOk;
-  blitOutline = unitOutlineCol(u) || (!glOn && P.edge > 0.5 ? unitOutlineCol({ team: u.team }, 'team') : null);
+  blitOutline = unitOutlineCol(u);   // (B, the old outline pictures: only with ?outline= in the address; never a fallback)
+  infK = gl ? P.inf : 1;
   blitFx = gl && (P.lum !== 1 || P.sat || P.tlum || P.night || P.edge) ? UNITVIS.fxFor(u.team, P.edge > 0 && !(u.def.sub && !u.exposed)) : null;
   if (gl && !blitFx && P.inf !== 1 && u.cls === 'inf') blitFx = UNITVIS.fxFor(u.team, false);   // (sharp sampling only: blit adds it)
-  blitEll = P.ell ? u : null;   // (blit draws it with the unit's first picture, the body)
+  blitEll = P.ell && gl ? u : null;   // (blit draws it with the unit's first picture, the body)
   try { drawUnitBody1(g, u, t); } finally { blitOutline = null; blitFx = null; blitEll = null; }
 }
 function drawUnitBody1(g, u, t) {
@@ -2532,7 +2539,7 @@ function drawUnitBody1(g, u, t) {
       const st = u.setup || 0, frame = st >= 1 ? 5 : st > 0 ? 4 : u.moving ? WALK[Math.floor(u.anim / 2.5) % 4] : 0;
       const rk = u.fireT > 0 && st >= 1 ? 0.6 : 0;
       blit(g, infSprite(u, pal, frame), u.x - Math.cos(u.face) * rk, u.y - Math.sin(u.face) * rk - (frame === 12 || frame === 13 ? 1 : 0));
-      if (u.fireT > 0 && st >= 1) { const r = (u.faction === 'soviets' ? 21 : 19) * INF_SCALE * UNITVIS.P.inf; flash(g, ...liftPt(u.x + Math.cos(u.face) * r, u.y + Math.sin(u.face) * r, 8 * INF_SCALE), 1); }
+      if (u.fireT > 0 && st >= 1) { const r = (u.faction === 'soviets' ? 21 : 19) * INF_SCALE * infK; flash(g, ...liftPt(u.x + Math.cos(u.face) * r, u.y + Math.sin(u.face) * r, 8 * INF_SCALE), 1); }
       return;
     }
     // As in Red Alert: a four-pose walk, the weapon brought up to the shoulder to shoot (and held
@@ -2554,7 +2561,7 @@ function drawUnitBody1(g, u, t) {
     // The kick of the shot, and the bob of the walk as one foot passes the other.
     const rk = u.fireT > 0 && (frame === 7 || frame === 5 || (frame === 0 && u.type === 'rocket')) ? Math.min(1, u.fireT / 0.1) * 1.5 * INF_SCALE : 0;
     blit(g, infSprite(u, pal, frame), u.x - Math.cos(u.face) * rk, u.y - Math.sin(u.face) * rk - (frame === 12 || frame === 13 ? 1 : 0));
-    const ik = INF_SCALE * UNITVIS.P.inf;   // (the muzzle where the larger picture's gun is)
+    const ik = INF_SCALE * infK;   // (the muzzle where the larger picture's gun is)
     const mh = (frame === 11 ? 20 : frame === 7 ? 13 : stance === 'prone' ? 2 : stance === 'crouch' ? 6 : 11) * ik, mr = (frame === 7 && u.type === 'sniper' ? 18 : frame === 11 || frame === 7 ? 13 : stance === 'prone' ? 12 : 10) * ik;
     if (u.fireT > 0 && u.type !== 'flamer') flash(g, ...liftPt(u.x + Math.cos(u.face) * mr, u.y + Math.sin(u.face) * mr, mh), 1);
     return;
