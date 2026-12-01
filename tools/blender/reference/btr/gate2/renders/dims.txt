@@ -1,0 +1,9 @@
+Hull: 24.9 x 12.8 game px (design 99.5 x 51.2 units, 4 a game px); overall with towing points and wheel hubs 25.5 x 13.2. data.js len 25 x wid 13, r 9 (drawn length against r 2.78), tz 10, carry 5: unchanged
+Heights: belly 1.4, arch tops 4.1, fender line 4.75, shoulder ledge 6.0, main roof 7.5 (fittings to 7.8), gun axis 8.6, top of the mount 9.53 game px
+Inset roof: the troop deck 7.8 wide on the 12.8 hull, a 1.1-1.2 game px ledge each side, 1.5 above the ledge; its rear slopes to the engine deck's edge
+Bow: upper glacis 24 degrees from horizontal, from the roof's front edge (6.5 behind the nose) to 5.25 above the ground; nose narrowed in plan to 6.5 wide; lower plate swept back
+Wheels: eight, radius 1.85, 1.35 wide, axles at +-2.9 and +-8.4 game px; tyre gaps 1.8 / 2.05 / 1.8; arches 3.9 wide at the top, 4.9 at the bridges' foot (1.75 above the ground)
+Red: shoulder panels 15.75 long, about 2.0 across (0.35 down the band, 1.68 up the slope), 0.3 above the arch tops; bow strips 3.75 x 1.0 on the glacis's edges
+Mount: pivot 1.0 ahead of the centre; ring 3.3 across, body 2.9 across leaning in; gun 0.68 across (flash hider 0.83), 3.06 exposed ahead of the mantlet
+Muzzle (recorded for Gate 4): tip 4.65 ahead of the mount's pivot (5.65 ahead of the centre), axis 8.6 above the ground: pack.py --muzzle 4.65 <8.6 - zc> --turret-off 1
+Allied APC (locked, c73b941): hull 22.0 x 13.8, troop roof 8.9, top of its shield 11.3. The btr: 2.9 longer, 1.0 narrower, roof 1.4 lower, mount top 1.8 lower
