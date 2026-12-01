@@ -4436,8 +4436,10 @@ game px, body, wheels, cab and windows, bed, spare, antenna, grille, bumper and 
   cameo and its mask, manifest); decoded 5.2 MB only while frames are made; the Ranger's frames about 4.5 MB of the 38.3 MB the
   five vehicles hold (by sheet area). Dimensions 18.0 x 10.9 game px (body 14.9); mount pivot -2.25, zc 7; muzzle 6.1 out,
   1.27 up (gun tip 3.85 ahead of the centre). Validation: `tools/blender/reference/ranger/production/I_validation.png`.
-- **Regression reference:** `tools/blender/reference/ranger/` (fidelity.json, the pairs, directions.png from the sheets: new
-  tool `preview/directions_ref.py`). Check: `VTYPE=ranger node tools/blender/preview/fidelity.js <run> regress &&
+- **Regression reference:** `tools/blender/reference/ranger/` (fidelity.json with sheets 71d3881faac7; kept iPhone normal 46%,
+  max 98%, PC 1x normal 84%, PC 2x max 122%, midnight max 42%; the pairs; directions.png from the sheets: new tool
+  `preview/directions_ref.py`). Final checks at close-out: all five vehicles 'match the approved reference'; twin_guns.js every
+  gun frame correct. Check: `VTYPE=ranger node tools/blender/preview/fidelity.js <run> regress &&
   python3 tools/blender/preview/fidelity_check.py . <run> --type ranger --check`.
 - **Accepted limitations (owner):** the four windscreen-reflection blue pixels outside the mask (facing 12, full size only);
   the wreck as the shared pipeline makes it (poor visibility in play: an outstanding issue for a future shared destruction and
