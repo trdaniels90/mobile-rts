@@ -3033,6 +3033,15 @@ have maps filtered by tabs on the top 1v1 2v2 and 3v3".
   `<id>.webp` and `<id>_small.webp`. About 2 s a tile. `viewer.html` is the page: a card per map, full-screen pinch zoom;
   it reads `maps.json` (`[{ id, name, info, small, full }]`) beside it. Published to the owner as an artifact (see the session).
 
+## Play online and Replays in the Skirmish lobby's look (2026-12-01, not released, looks and menus only, both modes)
+
+- Owner, 2026-12-01 (screenshots of both pages): "i dont like these screens, they no longer fit the style of our main menus".
+- The pages kept the parchment Field Manual book while Skirmish, beside them on the main menu, had moved to the red-on-black
+  lobby (`.rl-screen`). CSS only (style.css, after `.rp-status`), scoped to `#online` and `#replays`: the book fills the screen
+  on the lobby's backdrop, a metal title bar, a red-framed page, gold text, red plates for every button (`.pf-btn`, `.on-go`
+  brighter), dark red rows for open games and replays, the phone-to-phone code box dark. No markup or ids changed.
+- The Field Manual, What's New, Leaderboard and Profile (the olive buttons on the menu) keep the parchment.
+
 ## Explore a map: empty, no fog of war (2026-11-24, not released, menus only)
 
 - Owner, 2026-11-24: "give me a option in the game to load into a empty map with no fog of war and view each map that way".
