@@ -4255,6 +4255,19 @@ subset of the four changes (default all: `turret,pods,sponson,rear`), so each ca
   `tools/blender/reference/mammoth/gate2/rev2/rev1_vs_rev2.png` (front and rear three-quarter, side profile, gameplay scale
   against the Heavy Tank); renders in `rev2/renders/`. `revision_sheet.py` (the full comparison set) is kept for when it is wanted.
 
+### Mammoth Gate 2 approved, Gate 3 eight directions (2026-12-01)
+
+- **Gate 2 approved (owner):** Revision 2, commit 320d61c, with all four refinements; no further geometry or material changes.
+- **Gate 3 (lightweight, owner):** the eight directions at R 4 (the native 4x masters' scale, 96 samples, standard light and
+  finishing; five reused from Gate 2, three new), `tools/blender/reference/mammoth/gate3/` (`renders/`):
+  `eight_directions.png` (close up at 8 px a game px, at the masters' own pixels, and a layering check) and
+  `gameplay_scale.png` (each direction beside the Heavy Tank's approved sheets at PC and iPhone normal zoom, scaled from the
+  masters, plus Gate 2's real battle shots). Tool: `tools/blender/preview/gate3_sheet.py`.
+- **Layering check:** hull, turret (pods, mantlets) and both guns rendered alone and stacked in art.js's order (guns in front
+  of the turret when they point toward the camera) against the whole render, all eight directions: the only differences are
+  the turret's and guns' shadows and occlusion on the deck, which a part rendered alone lacks and production keeps (its hull
+  layer has the turret and guns present but unseen). No gun drawn over a pod or mantlet, or hidden wrongly, in any direction.
+
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 
 `src/diag.js`: telemetry, a worker heartbeat, isolation flags and a stress test, on only in the owner's

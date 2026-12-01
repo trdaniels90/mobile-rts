@@ -100,8 +100,8 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
   with `src/rhveh.js`, the voxel renderer is the fallback (`?veh=voxel`).
 - **Converted so far: the Medium Tank, the Soviet Heavy Tank and the Allied Light Tank (all approved, locked and in the
   RA2 build).** In progress: the Soviet Mammoth Tank (concept Revision 2 approved with corrections, 2026-11-30; Gate 2 model
-  `tools/blender/mammoth_hd.py`: Revision 2 awaiting the owner's approval, Revision 1 kept as `MM_REV=1`; no eight directions,
-  production or integration before it). Do not start another vehicle until the owner says so; never release unapproved assets; no full benchmarks per vehicle (milestones only).
+  `tools/blender/mammoth_hd.py` Revision 2 approved (320d61c; Revision 1 kept as `MM_REV=1`); Gate 3 eight directions awaiting
+  approval; no production or integration before Gate 4). Do not start another vehicle until the owner says so; never release unapproved assets; no full benchmarks per vehicle (milestones only).
 
 ## Rain and water (owner's rules, 2026-11-24)
 
