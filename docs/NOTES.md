@@ -3535,6 +3535,16 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   is not a ford: ships pass under bridges), water bodies and their sizes, and for every cell the distance to the nearest water (`near`, up to
   `NAV_NEAR` 16) and its body. `freeCell` turns to `navFree` while `MOVER` is a ship, so `findPath`, `tryMove`, `los` and `nearestFreeCell`
   all keep ships on water; a ship sent inland goes to the nearest water. Ships and land units never shove each other (`separate`).
+- **No structures on bridge decks or fords** (a bug found recording a Transport landing a Mobile Outpost on Twin Lakes, branch
+  `friend/naval-balance`, a fix, both modes, the server must match): `deploySpot` and `canPlace` (land structures) refuse cells with
+  `G.terr` 5. Before, a Mobile Outpost unpacked onto a bridge deck from 59 of 60 deck cells tried; now it picks clear ground beside
+  the bridge within 3 cells (21 of 60), else "Cannot deploy here".
+- **Ships keep apart by their hulls** (contributor's bug report "all naval units are colliding", branch `friend/naval-balance`, a fix,
+  both modes, the server must match): `separate` no longer pushes ship on ship by the round `r`; `shipSeparate` treats each hull as a
+  capsule along `u.face` (its `size.len`, `size.wid` plus `SHIP_GAP` 6: 12 px between hulls; 2.5 still looked like a pile on screen, decks drawn over the ship behind) and pushes every overlapping pair of ships apart, either
+  side, along the line between the nearest points (hull lines that cross: centre to centre), at most 4 px a tick, the moving one
+  giving way less. Measured (eight ships of three kinds, headless): two groups crossing overlapped up to 13 px in 48 to 514 of
+  1350 ticks before, 0 to 2 px in 0 to 5 ticks after.
 - **Reach** (`shipReach`, `shipCanHit`): a ship only takes targets within its weapon's range of water in its own body (`acquire`), drops an
   unreachable ordered target ("Target out of reach"), and hunts (`shipHuntStep`: the nearest reachable known structure or seen unit, enemy
   ships first; nothing known: out over unexplored water). Ships are left out of the land army code (waves, base defence, ally help, wall
@@ -3588,11 +3598,46 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   first (`aiCreepSpot`). `aiFleet`: 2 / 4 / 6 warships by difficulty (more against an enemy fleet), Gunboats and Destroyers or Submarines;
   they wait by the yard until `NAVAL_SAIL` (3) are ready, then hunt; badly hurt ones go back. No computer Transports yet. On maps where
   its water reaches no enemy (Lakeside's starts, for example) it builds no yard.
+- **Owner's balance notes of 2026-11-30** (after a 1 v 1; both modes, branch `friend/naval-balance`, not released; the server must match):
+  Transports carry 8 (was 5); the Destroyer's missiles reach 288 px, 12 cells (was 216), and it sees 10 cells (was 7), so it spots and
+  shoots down aircraft on its own out to 240 px and to 288 with another unit spotting. naval.js boards 10 and expects 8 aboard.
 - **Online:** orders reuse `commandBoard` and `commandUnload` (netcore COMMANDS); `detT` and `spotted` are not sent. The game server must
   run this version for online play.
 - **Old saves:** a save without the naval queue gets one (`activeItem`).
 - Test: `node tools/sim/naval.js <repo> [map] [minutes]` (PASS on Twin Lakes, A Bridge Too Far and Lakeside); `apc.js` and a 20-minute
   computer 1 v 1 on A Bridge Too Far (`teams.js`) still run clean.
+
+## The raider's Outposts across the sea (contributor's change, branch `friend/ai-island-outposts`, not released; Normal and Hard, both modes; the server must match)
+
+Owner's pick, 2026-11-30, passed on by the contributor: "I think the raider personality would be a good fit". Mode: both.
+
+- **Why:** on Twin Isles every ore field across the strait is nearer the enemy's start, so the usual Outpost rule
+  (`aiRemoteField`: fields nearer home than the foe) never sends one over. Only the raider (`AI_STYLES` `isle: true`) now does.
+- **When** (`aiIsleRun`, called from `aiFleet` with the ferries, only when cut off by sea: `team.naval.isle`): from
+  `ISLE_FROM` (420 s), with a War Factory and a Transport, over the Outpost's cost plus 1000 credits, not defending, no Mobile Outpost
+  out or queued, and fewer than `ISLE_MAX` (1) of its Outposts on another island. Looked for at most every 30 s. A failed run
+  (Outpost or Transport lost, could not board, no way there in `ISLE_SAIL_MAX` s) waits `ISLE_RETRY` (300 s).
+- **Where** (`aiIsleField`): an ore field on another island with 800+ ore, `ISLE_CLEAR` (14) cells plus its radius from the enemy
+  buildings it knows of, out of reach of known guns (plus 6 cells), not by its own refineries or Outposts, and with a beach on that
+  island its ships' water reaches. Rich, close to that beach and far from the enemy's start score best.
+- **The run** (`team.naval.run`, plain data, saved): `buy` (a Mobile Outpost is queued; the ordinary Outpost rule waits meanwhile,
+  `isleBuy`), `ship` (it waits for an empty Transport in the convoy's loading state), `board` (the Transport leaves the convoy,
+  `ferry.run`, and goes to the convoy's loading beach; the Outpost and up to `isleEscort` (the Transport's carry less one: 7 with the 8-slot Transports of `friend/naval-balance`, was 3) idle units climb in, rocket soldiers
+  and grenadiers first (the raider's `lift.prefer`), the escorts getting `ISLE_BOARD_WAIT` (45) s), `sail`, `drop` (they come ashore
+  guarding, `unloadAi = 'guard'` read by world.js `updateUnload`; the escorts go to the field to guard it) and `land` (the Outpost
+  drives to the field's near edge, from the side it landed on, `u.isle` in `aiDriveFob`, and deploys). Its refineries and gun follow
+  as at any Outpost. The Transport then rejoins the convoy. The scout boat (`aiScout`) never takes a Transport on a run.
+- **Gather, then board** (contributor's ask, branch `friend/naval-balance`, both modes; needs the owner's OK): at the beach the Outpost
+  and its escorts (`R.crewList`) stand guard by the ship's shore cell (`R.gx`, `R.gy`), unstaged so the waves leave them be, and able
+  to shoot. All within `ISLE_GATHER_R` (3.5) cells (or `ISLE_BOARD_WAIT` passed, the Outpost there): they board together, `ISLE_LOAD_MAX`
+  (15) s to get in. A seen enemy with a weapon within `ISLE_THREAT` (9) cells of the ship or the spot (`isleThreat`) stops the boarding,
+  and anyone aboard is unloaded (`unloadAi = 'guard'`) to fight; it carries on once the beach is clear. No Outpost aboard after
+  4 x `ISLE_BOARD_WAIT` at the beach: the run fails (the usual `ISLE_RETRY` wait). Test: `isle-outpost.js <repo> 30 hard 7 ambush`
+  (three Heavy Tanks at the beach as they climb in: all out again in 4 s, no sailing with them there; that run was called off
+  in the fight and the next one set the Outpost up).
+- **Test:** `tools/sim/isle-outpost.js` (a raider against a turtle on Twin Isles). 5 of 5 seeds (Normal 2, 4, 11; Hard 3, 9) set up
+  the Outpost and a refinery on the enemy island, 10 to 15 minutes in. The turtle never tries. A turtle that finds the Outpost
+  can still destroy it.
 
 ## Map "Twin Isles", a naval map (contributor's change by JGFortanelli, branch `friend/naval-and-maps`, not released; the server must match)
 

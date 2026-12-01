@@ -4,6 +4,18 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.01', date: '1 December 2026', title: 'Bigger Transports, sharper Destroyers, clear skies', groups: [
+    ['Changed', [
+      'Transports (Allied and Soviet) carry 8 instead of 5.',
+      'Destroyer missiles reach farther (12 cells, was 9), so it shoots down aircraft from farther out, and it sees 10 cells instead of 7.',
+      'No weather on any map, and every map but Heron Fen is a day map: Village, City, Frost and Berlin are in daylight now. Heron Fen stays the one night map. The map editor no longer offers rain or day and night.',
+      'Computer: on Twin Isles a Raider computer (Normal and Hard) ferries a Mobile Outpost across to your island with a full Transport of escorts. They gather on the beach and board together, and come back out to fight if you attack the landing.',
+    ]],
+    ['Fixed', [
+      'Ships no longer slide into each other when fleets cross or bunch up.',
+      'Nothing can be built or unpacked on a bridge or a ford, so a Mobile Outpost can no longer block a crossing. It uses clear ground beside the bridge instead, or says "Cannot deploy here". (Naval changes and the island run: thanks to JGFortanelli.)',
+    ]],
+  ] },
   { v: '2026.11.30.5', date: '30 November 2026', title: 'Replays and spectators', groups: [
     ['New', [
       'Replays: every battle is recorded. After it, tap Save replay to keep it; anyone can then watch it from Replays on the main menu, with pause, up to 8x speed and a bar to jump anywhere in the battle.',
