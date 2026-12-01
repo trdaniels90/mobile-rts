@@ -107,9 +107,9 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
   with `src/rhveh.js`, the voxel renderer is the fallback (`?veh=voxel`).
 - **Converted so far: the Medium Tank, the Soviet Heavy Tank, the Allied Light Tank and the Soviet Mammoth Tank (all
   approved, locked and in the RA2 build; the Mammoth's final commit `a5ae3f4`, model `tools/blender/mammoth_hd.py` Revision 2).**
-  In progress: the Allied Ranger (Gate 1 concept Option B approved and development authorised, 2026-12-01; Gate 2 initial
-  model `tools/blender/ranger_hd.py` awaiting the owner's approval; no eight-direction approval, production or integration
-  before it). Do not start another vehicle until the owner says so; never release unapproved assets; no full benchmarks per
+  In progress: the Allied Ranger (Gate 2 Revision 2 armour B approved as the final design, 2026-12-01; Gate 4 produced and
+  integrated in the RA2 build (`vehicles/ranger/`, model `tools/blender/ranger_hd.py`), awaiting the owner's final acceptance;
+  not released). Do not start another vehicle until the owner says so; never release unapproved assets; no full benchmarks per
   vehicle (milestones only).
 
 ## Rain and water (owner's rules, 2026-11-24)

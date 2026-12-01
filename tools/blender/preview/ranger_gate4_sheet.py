@@ -108,7 +108,7 @@ def backdrop(im):   # rhveh.js cameoPic: makeCameo's backdrop at 4 x 64 x 48, th
     g.alpha_composite(v, ((W - v.width) // 2, (H - v.height) // 2 + 6)); return g
 cameo_shot = opt('--cameo-shot')
 rows = [row([titled(backdrop(cam), 'Build-menu picture (from the model, R 12, makeCameo\'s view)', size=13)] +
-            ([titled(Image.open(cameo_shot), 'In the game\'s build menu (Allies)', size=13)] if cameo_shot and os.path.exists(cameo_shot) else []))]
+            ([titled(Image.open(cameo_shot), 'The game\'s own build-menu pictures (overlap.js): Soviet main, teammate (the voxel jeep: the Soviets cannot build it), Allies main, teammate', size=13)] if cameo_shot and os.path.exists(cameo_shot) else []))]
 wr = []
 for t in (TYP, 'ltank'):
     for f in (0.6, 2.4):
@@ -121,6 +121,32 @@ rows.append(titled(row(small), 'The same at gameplay size (3 px a game px): Rang
 ws = opt('--wreck-shot')
 if ws and os.path.exists(ws): rows.append(titled(Image.open(ws), 'In play (PC, close zoom): two Ranger wrecks and a Light Tank wreck after the fires, a live Ranger for comparison'))
 stack(rows, NAME + ' - Gate 4: E. build-menu picture and wreck', 'Both from the approved model\'s production renders; nothing drawn by hand.', 'E_cameo_wreck.png')
+
+# ---- F, G, H: in-game screenshots (ranger_check.js lineup / fire, battle.js) ----------------------------------------------
+def crop(path, box=None, k=1.0):
+    im = Image.open(path).convert('RGB')
+    if box: im = im.crop(box)
+    return im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS) if k != 1 else im
+ld, bd = opt('--lineup-dir'), opt('--battle-dir')
+if ld:
+    rows = [titled(crop(os.path.join(ld, 'lineup-pc-normal.png'), (520, 300, 1040, 520)), 'PC 1440 x 900 at 1x, normal zoom (3 px a game px): device pixels',
+                   'Columns: Light Tank R2, Medium Tank R7, Ranger, Ranger; rows facing down-right, left, up-right. Village at noon; every vehicle drawn by the game.'),
+            titled(crop(os.path.join(ld, 'lineup-iphone-normal.png'), (900, 330, 1750, 820), 0.8), 'Emulated iPhone 13 landscape, normal zoom (4.5 device px a game px), shown at 0.8')]
+    stack(rows, NAME + ' - Gate 4: F. beside the approved Allied tanks', 'In the RA2 build: the Ranger from its packed sheets, the Light and Medium Tanks from theirs. Emulated iPhone, not a physical one.', 'F_gameplay.png')
+    rows = [row([titled(crop(os.path.join(ld, 'lineup-pc-normal.png'), (0, 0, 1265, 900), 0.5), 'PC normal zoom (3 px a game px), shown at half size'),
+                 titled(crop(os.path.join(ld, 'lineup-pc-min.png'), (0, 0, 1265, 900), 0.5), 'PC furthest out (2 px a game px), shown at half size')]),
+            row([titled(crop(os.path.join(ld, 'lineup-iphone-normal.png'), None, 0.3), 'Emulated iPhone 13, normal zoom, shown at 0.3'),
+                 titled(crop(os.path.join(ld, 'lineup-iphone-min.png'), None, 0.3), 'Emulated iPhone 13, furthest out (0.75 CSS px a game px), shown at 0.3')]),
+            row([titled(crop(os.path.join(ld, 'lineup-pc-min.png'), (560, 330, 900, 520), 2.0), 'PC furthest out, enlarged x2 (nearest pixels kept by Lanczos)'),
+                 titled(crop(os.path.join(ld, 'lineup-iphone-min.png'), (1000, 440, 1360, 620), 2.0), 'iPhone furthest out, enlarged x2')])]
+    stack(rows, NAME + ' - Gate 4: G. normal and furthest zoom', 'The same line-up as F at both zoom limits.', 'G_zoom.png')
+if bd:
+    rows = [row([titled(crop(os.path.join(bd, 'r-pc-1.png'), None, 0.6), 'PC: four Rangers drive in against four Heavy Tanks (shown at 0.6)'),
+                 titled(crop(os.path.join(bd, 'r-pc-close.png'), None, 0.6), 'PC close: guns turning on the targets, tracers from the gun tips')]),
+            row([titled(crop(os.path.join(bd, 'r-iphone-1.png'), None, 0.4), 'Emulated iPhone 13 (shown at 0.4)'), titled(crop(os.path.join(bd, 'r-iphone-close.png'), None, 0.4), 'Emulated iPhone 13, close')])]
+    fs = os.path.join(ld or '', 'fire-1.png')
+    if ld and os.path.exists(fs): rows.append(titled(crop(fs, (440, 280, 1240, 760)), 'Eight Rangers each firing in its own direction (ranger_check.js fire): each tracer leaves its drawn gun tip'))
+    stack(rows, NAME + ' - Gate 4: H. Rangers moving and engaging', 'MP4s of the battle on PC and iPhone beside this sheet. Emulated devices (software WebGL).', 'H_battle.png')
 
 # ---- I: validation -------------------------------------------------------------------------------------------------------------
 vj = opt('--validation')

@@ -4394,6 +4394,37 @@ game px, body, wheels, cab and windows, bed, spare, antenna, grille, bumper and 
   to the tanks. The darker gun reads less on dark ground at the furthest zoom than Revision 1's bright barrel (its mass is
   kept, its sparkle is not). Lit by a structure's lamp (concrete pad), every variant brightens alike.
 
+### Ranger Gate 4: production and integration (2026-12-01, RA2 build; awaiting the owner's final acceptance, not released)
+
+- **Approved (owner):** Gate 2 Revision 2, armour variant B, as the final design (the defaults `RG_REV=2`, `RG_MAT=B`; Revision 1
+  and variants A and C stay buildable). Production model geometry hash b4db1f4fd519 = the approved review (e7f1d52).
+- **Production:** `ranger_hd.py <layers> production` (32 facings at R 4, about 55 s each) and `cameo --hi`. New local step
+  `fix_masks` (after production and cameo, or `<layers> maskfix`): each team-colour mask grows one pixel into strongly blue
+  pixels next to it that it left out (the review's edge leakage; 777 px in the layers, 63 in the cameo). Packed:
+  `pack.py <layers> . ranger --muzzle 6.1 1.27 --turret-off -2.25 --cameo <dir>` -> `vehicles/ranger/` (526 KB, the smallest
+  vehicle; sheets 2044 x 192, shadows 2052 x 96; hash 71d3881faac7). Turret layer = the weapon mount (pivot 2.25 game px behind
+  the middle, zc 7 = the voxel jeep's turretZ); barrel layer = the machine gun (muzzle 6.1 out from the pivot = 3.85 ahead of
+  the centre, 1.27 above the mount pictures' centre).
+- **Game side (drawing only; no data.js, world.js, snapshot or server change):** rhveh.js `TYPES` adds `ranger`;
+  `vehTracerFrom(fx)`: bullets are tracer effects from world.js's muzzle (8 game px out); for a pre-rendered unit with a bullet
+  weapon the tracer is drawn from its gun's drawn end (the shooter found once by its simulated muzzle among such units, kept on
+  the effect; a guest whose unit has moved since keeps the old start). art.js: a pre-rendered machine gun recoils 0.6 game px a
+  round on the shell recoil curve (tanks 1.6-2), the jeep's small flash at the gun tip; the tracer asks vehTracerFrom. sw.js
+  caches the sheets; perf.js names it. overlap.js hides the Loading card before its group shot (harness).
+- **Checks:** verify_layers.py (no clipping, whole-px pivots, layers against the approved renders at shift (0, 0), mean 3.5-5.5;
+  muzzle within 0.39 px); new `preview/team_check32.py` (32 facings x 6 colours at 4, 2 and 1 px a game px: blue outside the
+  mask 4 / 0 / 0 px, a windscreen reflection of the hood at facing 12; the Light Tank 93 / 4 / 0); new `preview/ranger_check.js`
+  (line-ups beside the Light and Medium Tanks at normal and furthest zoom, PC and emulated iPhone; 8 Rangers firing: 64 of 64
+  tracers from the gun tip exactly; wreck; 12 Rangers moving and firing, pre-rendered against ?veh=voxel); battle.js
+  (`--mine ranger --theirs htank`); overlap.js (`--types ranger,ltank --faction allies`: 19.6 px apart, r 7); fidelity.js
+  VTYPE=ranger (frames at 4 = the masters; kept iPhone normal 46%, max 98%, PC 1x normal 84%); the four approved vehicles'
+  regression checks match their references. Draw calls and quads the same as the Medium Tank's in the same scene.
+- **Wreck (deviation for the owner):** the established pipeline (rhveh.js BURNT from the same pictures, then painted into the
+  ground under smoke) keeps the four wheels and cab in the charred sprite, but in play the smoke and the bake leave a dark patch,
+  like the approved tanks'. A Ranger-specific wreck would change that shared pipeline; wreck work is a roadmap milestone.
+- Sheets: `tools/blender/reference/ranger/production/` (A inventory, B 32 facings, C layers, D team colours, E cameo and wreck,
+  F gameplay and directions, G zoom, H battle, I validation; `ingame/` MP4s, report.json). New sheet tool `preview/ranger_gate4_sheet.py`.
+
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 
 `src/diag.js`: telemetry, a worker heartbeat, isolation flags and a stress test, on only in the owner's

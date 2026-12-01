@@ -45,7 +45,7 @@ const hold = (p) => p.evaluate(() => { const c = __ps.cam, k = window.__cam; c.x
     const { ctx, p, errs } = await battle(b, opts, 'village', '', { steady: dev === 'iphone' });
     await setup(p, 'village', 0.5);
     const cen = await p.evaluate(() => {
-      const B = window.__b, x0 = B.x - 60, y0 = B.y - 70, us = [];
+      const B = window.__b, x0 = B.x + 10, y0 = B.y - 120, us = [];
       [0, 3, 6].forEach((f, k) => ['ltank', 'mtank', 'ranger', 'ranger'].forEach((t, i) => {
         const u = addUnit(t, B.me, x0 + i * 30 + k * 26, y0 + k * 26 - i * 30); u.face = u.tface = f * Math.PI / 4; setGuard(u, u.x, u.y); us.push(u);
       }));

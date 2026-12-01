@@ -39,6 +39,7 @@ const types = opt('--types', 'htank,mtank').split(','), faction = opt('--faction
     o.selected = G.selection.length;
     return o;
   }, types);
+  await p.evaluate(() => { const dp = document.getElementById('deploying'); if (dp) dp.style.display = 'none'; });   // (as fidelity.js and battle.js: a paused battle's Loading card can stay over the shot)
   await p.screenshot({ path: process.argv[2] + '-groups.png' });
   const cams = await p.evaluate((t0) => ['soviets', 'allies'].map((f) => [0, 1].map((v) => RHVeh.cameo(t0, f, v) || cameoURL(t0, f, v))).flat(), types[0]);
   require('fs').writeFileSync(process.argv[2] + '-cameos.html', cams.map((u) => `<img src="${u}" style="width:256px;margin:4px">`).join(''));
