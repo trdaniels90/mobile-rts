@@ -4447,6 +4447,47 @@ game px, body, wheels, cab and windows, bed, spare, antenna, grille, bumper and 
   Ranger in future physical-device performance and stability testing).
 - No further Ranger artwork revisions. Not released (the RA2 build keeps its last published version until the owner says).
 
+## Allied APC, HD pre-rendered: Gate 1 concept (2026-12-01, RA2 build only: awaiting the owner's approval; no modelling)
+
+The sixth vehicle to the locked standard (`docs/vehicle-art-template.md`), Gate 1 of the four gates. Owner (2026-12-01): use the
+"Allied Tracked APC" board (`voxels/apc/gate1_concept.webp`) as the Gate 1 art reference, fitted to the Allied APC's existing
+data.js hull (`apc`: len 22, wid 14, r 9); compare at one world scale with the approved Ranger, Light Tank and Medium Tank from
+their packed sheets; check that the troop compartment and the short roof gun read at PC and iPhone normal zoom; stop before
+Blender. The Soviet `btr` is a separate type and out of scope.
+- **Sheet:** `tools/blender/reference/apc/gate1/gate1_sheet.png` (profile and three-quarter rows, enlarged, at 3 px a game px:
+  PC 1440 x 900 and iPhone 13 at normal zoom, and at 2: PC furthest out; the board's rear view) and the board's views cut out
+  (`cut_*.png`). Tool: `tools/blender/preview/apc_gate1_sheet.py <repo> <board> <out dir>` (cut-out, measurements, sheet).
+  Two fits, both labelled: the board's side elevation scaled to 22 game px long, beside the approved vehicles facing
+  screen-left (1 screen px a game px along the length); the front three-quarter scaled to the width a 22 x 14 hull takes at
+  facing pi/2 (its camera is lower than the game's 33.4 degrees, so it reads flatter and longer than the model will). Beside
+  each, a plain block of the APC's envelope at the game camera.
+- **Measured from the board at 22 long** (30.4 board px a game px): hull 8.9 game px from the track bottom to the roof; the
+  weapon station 2.1 above the roof (top 11.0 = data.js tz 11), 2.8 wide, centred 10.0 behind the front (just ahead of the
+  middle); barrel 2.5 exposed, 0.43 thick with its flash hider (the tube about 0.3). Drawn length against r: 22 / 9 = 2.44
+  (Light 2.4, Ranger 2.6, Medium 2.7): no data.js change.
+- **Keep:** the box hull (sloped glacis with the trim vane, flat roof, vertical sides, square rear), five road wheels a side,
+  front sprocket and rear idler with exposed track, the side stowage boxes, the round commander's hatch, a cargo hatch, the
+  caged headlights, the rear door with its frame and handles, amber rear lights (red is team colour), the small shielded roof
+  weapon station (the owner's board; the data.js comment's "gunner at an M2 in the hatch" is superseded).
+- **Readability (the sheet's 3 px rows):** the troop box reads at once as a tall flat-roofed carrier, clearly not a tank (no
+  turret, no long gun); the rear door shows only from rear facings. The roof gun is a 7-screen-px stub one pixel thick: it
+  reads as a bump, not a gun. The board's olive is the darkest, lowest-contrast vehicle on grass, and its one team-colour patch
+  (a rear corner) is a few pixels: the side is unreadable at gameplay size.
+- **Recommended changes (for the owner's decision):**
+  1. *Gun:* keep it short but draw it larger than life, as the Ranger's: about 4 game px exposed and 0.7 thick (the Ranger's
+     0.68), the station 3 wide with its shield, dark gunmetal with a lit top edge; muzzle about 5.5 game px ahead of the pivot.
+  2. *Team colour:* a panel on each side of the troop compartment and one on the glacis (or roof rear), each with the star,
+     painted in as the Ranger's (masked; all six colours checked at Gate 4), instead of the single corner patch.
+  3. *Armour:* the Ranger's approved grey-green B (#777E76) so the Allied light vehicles match and it lifts off the grass
+     (the board's olive kept only as its weathering); or the tanks' Allied grey if the owner prefers.
+  4. *Height:* lower the hull from 8.9 to about 8 game px (roof mount top about 10): at the game camera the 22 x 14 x 8.9 block
+     is visibly bulkier than the Medium Tank; 8 keeps the box character.
+  5. *Troop compartment cues:* a deep seam and lit frame round the rear door, the rear roof cargo hatch large and outlined, a
+     row of vision blocks, the rest of the roof plain so the box reads.
+- **Technical:** layers as the Ranger's: hull (tracks, wheels, the station's fixed collar), `turret` = the weapon station on its
+  own pivot, `barrel` = the gun (recoil); one gun, so no twin-gun check. The rear door stays shut (no animation planned).
+  Production `zc` and the muzzle set at Gate 4.
+
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 
 `src/diag.js`: telemetry, a worker heartbeat, isolation flags and a stress test, on only in the owner's

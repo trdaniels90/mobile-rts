@@ -74,5 +74,6 @@ Approval (workflow steps 4-5) and checks (step 11; serve the repo over http firs
         # the Ranger in the RA2 build: line-ups beside the Light and Medium Tanks at normal and furthest zoom (PC, emulated
         # iPhone), tracers against the gun tip, wreck, pre-rendered against ?veh=voxel frame times
     ranger_gate2_sheet.py, ranger_rev2_sheet.py, ranger_gate4_sheet.py   # the Ranger's review sheets (see their docstrings)
+    apc_gate1_sheet.py <repo> <board> <out dir>   # the APC's Gate 1 sheet: the concept board fitted to 22 x 14 beside the approved vehicles
 
 Benchmarks (`bench.js`, `clarity.js`, fidelity.js's frame times) are for milestones, not every vehicle.
