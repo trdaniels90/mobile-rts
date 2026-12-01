@@ -4128,3 +4128,4 @@ vehicle). The host alone adds the credits (`!G.remote`); a guest's credits arriv
 - **Landscape, touch: flush on top** (owner, 2026-12-01): `#selbar` and `#placebar` sit against the top strip
   (`top: var(--ts)`, no top border; the selection panel against the left edge too), both 34 px, at z-index 8 so the
   Options tab's larger touch area (it reaches below the strip) does not take their taps. The announcer moves to `--ts + 44px`.
+- **Announcer on touch screens: 14 px** (owner, 2026-12-01: "way smaller"), both orientations; one line for most messages.

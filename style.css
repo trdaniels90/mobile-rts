@@ -140,7 +140,7 @@ body.touch #selBtns button { flex: none; touch-action: pan-x; }
   body.touch #placebar { top: var(--ts); z-index: 8; border-top: 0; padding: 2px 2px 2px 8px; }   /* (placing, guard, rally: flush too) */
   body.touch #placebar button { min-height: 28px; font-size: 11px; padding: 0 8px; }
   body.touch #placeText { font-size: 13px; }
-  body.touch #eva { top: calc(var(--ts) + 44px); }   /* (below the panel) */
+  body.touch #eva { top: calc(var(--ts) + 40px); font-size: 14px; letter-spacing: 0.03em; padding: 0 8px; }   /* (below the panel; small, owner 2026-12-01) */
   body.touch .sel-info { flex-direction: row; align-items: center; gap: 6px; max-width: 150px; padding: 0; }
   body.touch #selName { font-size: 12px; }
   body.touch .sel-info .bar { width: 44px; flex: none; }
@@ -739,6 +739,7 @@ body.touch #selBtns button { flex: none; touch-action: pan-x; }
   body.touch #eva { top: calc(var(--ts) + 26px); }   /* (no panel up there now; clear of the Options tab's touch area) */
   /* The announcer on one smaller line, so it covers less of the battlefield. */
   #eva { font-size: min(17px, 4.6vw); letter-spacing: 0.03em; }   /* (one line for most messages; a long one wraps, small) */
+  body.touch #eva { font-size: 14px; }
   .credits { width: auto; min-width: 120px; }
   #sidebar {
     top: auto; left: 0; right: 0; bottom: 0; width: auto;

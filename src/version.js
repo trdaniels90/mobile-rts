@@ -4,6 +4,19 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.01.6', date: '1 December 2026', title: 'More battlefield on phones', groups: [
+    ['New', [
+      'Portrait: a tab on the right of the bottom console folds the radar and build icons away for a much bigger battlefield; your command and squad buttons stay. Tap it again to bring them back. It opens by itself when a structure is ready to place, and your phone remembers how you left it.',
+    ]],
+    ['Changed', [
+      'Portrait: the buttons for selected units (Attack, Guard, Stop...) now appear in the console in place of the squad row, so nothing covers the battlefield. Deselect to get the squad buttons back.',
+      'Landscape: the buttons for selected units are a slim bar against the top of the screen, as is the bar for placing structures, guarding and rally points.',
+      'The selection buttons fit on one line and scroll sideways when there are more.',
+      'The radar is bigger in portrait and fills its frame.',
+      'The announcer text is much smaller on phones and tablets.',
+      'Landscape: the arrows under the build icons are gone on touch screens (swipe to scroll), leaving more room for the icons.',
+    ]],
+  ] },
   { v: '2026.12.01.5', date: '1 December 2026', title: 'Kill bounty and one-tap squads', groups: [
     ['New', [
       'Kill bounty: destroying an enemy unit or structure gives you 10% of its cost in credits, shown as "+$" rising from where it was destroyed. In skirmish and online.',
