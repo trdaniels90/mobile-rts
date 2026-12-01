@@ -1,0 +1,23 @@
+# Review files
+
+Full-resolution, lossless PNG review images for each graphical development checkpoint. Each is labelled in the image and
+named for what it shows. Reports are in `docs/`. Nothing here is loaded by the game.
+
+- `references/`
+  - `copper-bluffs-target.png`: the original Copper Bluffs target reference.
+  - `bridge-rev4-concept-gate1.png`: the approved bridge revision 4 concept (Gate 1).
+- `v11/<checkpoint>/`: one folder per checkpoint, with a `README.md` giving its branch, commit, report, rollback switch and
+  file list.
+
+| Checkpoint | Folder | Commit (branch `claude/ra2-models`) | Report |
+|---|---|---|---|
+| V11 Phase 3: lighting, colour and depth | `v11/phase3-lighting/` | 470e228 | `docs/v11-phase3-report.md` |
+| V11 Phase 4A: modular bridge, revision 1 | `v11/phase4a-bridge-rev1/` | 0698edf | `docs/v11-phase4a-report.md` |
+| V11 Phase 4B: bridge revision 2 | `v11/phase4b-bridge-rev2/` | f1e31dd | `docs/v11-phase4b-report.md` |
+| V11 Phase 4C: bridge revision 3 | `v11/phase4c-bridge-rev3/` | 41959a5 | `docs/v11-phase4c-report.md` |
+| Bridge revision 4, Gate 2: Blender model (not integrated) | `v11/bridge-rev4-gate2-blender/` | bc1a893 (images added in the commit after it) | `docs/v11-bridge-r4-blender-review.md` |
+
+How the images were made:
+- Headless Chromium with software WebGL, desktop 1536 × 1024 at DPR 1 unless the image says otherwise, HD on.
+- Copper Bluffs, with the same camera, time, units and random seed across revisions.
+- "Native 4×" means zoom 2 at DPR 2, the bridge artwork's delivery scale.

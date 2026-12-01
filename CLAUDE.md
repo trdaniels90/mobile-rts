@@ -148,6 +148,19 @@ Electron app built and released by CI from `main` (release step 6a). Details: "W
 - **Owner's stats page:** a dashboard artifact, https://claude.ai/artifact/M6HpucTzaWMnQvx5g59BH9.
   Its queries live in the artifact's datasets.
 
+## Graphical review checkpoints (owner's rule, 2026-12-01)
+
+ChatGPT reviews the work straight from GitHub. At every graphical development checkpoint:
+- Commit and push the work to its development branch.
+- Save the full-resolution review images, comparisons, gameplay screenshots and the report in the repository under `reviews/`
+  (one folder per checkpoint with a `README.md`; index in `reviews/README.md`). Never leave required images only in the
+  scratchpad.
+- Use lossless PNG, with each image labelled.
+- In comparisons, include the original target (`reviews/references/`) and the previous revision when there is one.
+- Tell the owner the branch, the commit SHA and the review folder.
+- Keep the approval gates, backups and rollback switches. Never merge, release or deploy without the owner's explicit
+  approval.
+
 ## Testing
 
 `tools/sim/` holds headless test scripts, run as `node tools/sim/<script> <repo path> ...`. Each script is described in
