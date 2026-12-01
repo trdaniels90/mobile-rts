@@ -22,6 +22,10 @@ recoiling layer, as the Ranger's). Armour: the Ranger's approved grey-green, Var
 each side of the troop compartment and a smaller one on the glacis, each with the Allies' white star, painted in (masked as
 the tanks').
 
+Revision 2 (owner, 2026-12-01: one Gate 2 revision): a small royal-blue panel (4 x 2 game px, the masked Allied blue, a
+star) on the closed rear ramp's upper part so the rear facing carries team colour; the ramp handle moved below it. Roof
+height, gun, front and side markings unchanged. APC_REV=1 rebuilds the Gate 2 model of commit 1ce011b.
+
 Size (design units, 4 a game px): hull 88 x 55.2 (22 x 13.8 game px; tracks' outer faces 54 apart, the hull's sides 55.2),
 troop roof 35.6 (8.9 game px, the board's height, kept for this preview as the owner asked), top of the gun shield 45.1
 (11.3). data.js (len 22, wid 14, r 9: drawn length against r 2.44) and the simulation are unchanged. The mount's pivot is
@@ -134,7 +138,13 @@ for (y0, y1, z0, z1) in [(DOOR[0], DOOR[1], DOOR[3], DOOR[3] + 0.5), (DOOR[0], D
                          (DOOR[0] - 0.5, DOOR[0], DOOR[2], DOOR[3]), (DOOR[1], DOOR[1] + 0.5, DOOR[2], DOOR[3])]:
     H.box((XR - 1.05, (y0 + y1) / 2, (z0 + z1) / 2), (0.2, y1 - y0, z1 - z0), 7)   # its seam
 H.box((XR - 1.3, DOOR[1] - 2.2, (DOOR[2] + DOOR[3]) / 2), (0.6, 1.0, 3.0), PARK)   # door handle
-H.box((XR - 1.3, 10.0, RZ1 - 3.0), (0.6, 5.0, 0.8), PARK)                   # ramp handle
+REV = int(os.environ.get('APC_REV', 2))                                     # (APC_REV=1: the Gate 2 model of commit 1ce011b)
+RPANEL = (1.4, 17.4, RZ1 - 9.4, RZ1 - 1.4)                                  # Revision 2: the ramp's blue panel (y range, z range)
+if REV >= 2:   # a small painted panel on the ramp's upper part, on the vehicle's left (seen from behind: upper left), clear of the door and the seam
+    H.hull([(x, y, z) for x in (XR - 1.05, XR - 0.9) for y in RPANEL[:2] for z in RPANEL[2:]], TEAM_IDX)
+    H.box((XR - 1.3, 10.0, RZ0 + 3.2), (0.6, 5.0, 0.8), PARK)               # ramp handle (moved below the panel)
+else:
+    H.box((XR - 1.3, 10.0, RZ1 - 3.0), (0.6, 5.0, 0.8), PARK)               # ramp handle
 for s in (1, -1):
     H.box((XR - 1.0, s * (RY + 2.3), ROOF - 6.0), (0.8, 2.0, 3.0), PARK)
     H.box((XR - 1.45, s * (RY + 2.3), ROOF - 5.4), (0.3, 1.5, 1.4), TAIL); H.box((XR - 1.45, s * (RY + 2.3), ROOF - 7.0), (0.3, 1.5, 0.8), 6)
@@ -221,6 +231,7 @@ def decal(name, size, loc, rot):
     p = bpy.context.active_object; p.name = name; p.scale = (size, size, 1); p.location = loc; p.rotation_mode = 'ZYX'; p.rotation_euler = rot
     p.data.materials.append(em); EMBLEMS.append(p)
 decal('emblem_glacis', 9.0, gp((PANEL_G[0] + PANEL_G[1]) / 2, 0.0, 1.97), (0, GA_, math.pi / 2))
+if REV >= 2: decal('emblem_ramp', 6.4, (XR - 1.12, (RPANEL[0] + RPANEL[1]) / 2, (RPANEL[2] + RPANEL[3]) / 2), (0, -math.pi / 2, -math.pi / 2))
 for s in (1, -1): decal('emblem_side%d' % s, 10.0, ((PANEL_S[0] + PANEL_S[1]) / 2, s * (YH + 0.27), (PANEL_S[2] + PANEL_S[3]) / 2), (math.pi / 2, 0, math.pi if s > 0 else 0))
 
 # ---- Weapon mount (the 'turret' layer, about its pivot; +x forward): turns on the roof collar on its own -----------------
