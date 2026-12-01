@@ -4078,4 +4078,9 @@ choosing. The dark outline (first try) did too little for soldiers; the team-col
 Like OpenRA's GivesBounty: the side that destroys an enemy unit or structure gets back 10% of its cost (`KILL_BOUNTY` in
 world.js, paid in `kill` next to the kill stats). Only hostile kills pay; a sold building, a side's own losses and a
 defeated side's wipe have no attacker and pay nothing. Passengers lost with a transport or APC pay nothing (only the
-vehicle). The host alone adds the credits (`!G.remote`); a guest's credits arrive in a snapshot. No on-screen "+$" yet.
+vehicle). The host alone adds the credits (`!G.remote`); a guest's credits arrive in a snapshot.
+- **"+$n" floating text** (owner 2026-12-01): green, rising and fading over 1.6 s where the kill was, drawn upright in ui.js
+  `hud` (after the PRIMARY labels, so the shroud covers one in unexplored ground). Only the side that earned it sees it:
+  world.js `bountyText` adds to `CASH_FX` (kept off `G`: not saved, not in snapshots) when it is `G.me`, else calls
+  `hooks.cashFor`, which netcore.js relays as a `'c'` event to that side's player only (not spectators or replays); net.js
+  `playEvent` shows it.

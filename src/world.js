@@ -15,7 +15,7 @@ function angDiff(a, b) { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; wh
 function turnToward(cur, target, step) { const d = angDiff(target, cur); return Math.abs(d) <= step ? target : cur + Math.sign(d) * step; }
 
 // evaFor(side, msg): the announcer for a human side this device does not show (the PvP guest).
-let hooks = { eva() {}, evaFor() {}, gameOver() {}, sfx() {}, shake() {}, nearView() { return true; } };
+let hooks = { eva() {}, evaFor() {}, cashFor() {}, gameOver() {}, sfx() {}, shake() {}, nearView() { return true; } };
 
 // ---------------------------------------------------------------------------
 // New game
@@ -4052,6 +4052,14 @@ function structureFalls() {
   fallLog.push(now);
   return fallLog.length;
 }
+// "+$n" floating up from where a bounty was earned, for the side that earned it only (ui.js hud draws CASH_FX). Kept off G:
+// looks only, never saved; a PvP guest or a server player gets it as an event (netcore.js 'c', net.js playEvent).
+const CASH_FX = [];
+function cashFx(x, y, n) { CASH_FX.push({ x, y, n, t0: G.t }); if (CASH_FX.length > 40) CASH_FX.shift(); }
+function bountyText(side, x, y, n) {
+  if (side === G.me) cashFx(x, y, n);
+  else if (!G.teams[side].isAI) hooks.cashFor(side, x, y, n);
+}
 const KILL_BOUNTY = 0.1;   // share of a destroyed unit's or building's cost paid to the side that destroyed it
 function kill(e, attacker, wh, from) {
   if (e.inHouse) leaveHouse(e);   // (falls in the doorway)
@@ -4074,7 +4082,7 @@ function kill(e, attacker, wh, from) {
     if (e.kind === 'unit') st.killed++; else st.bldKilled++;
     // Kill bounty (OpenRA's GivesBounty, owner 2026-12-01, both modes): the killer's side gets back a share of what it destroyed.
     // A sold building never comes here (no attacker). The host alone pays; a guest's credits arrive in a snapshot.
-    if (!G.remote && e.def.cost) G.teams[attacker.team].credits += Math.floor(e.def.cost * KILL_BOUNTY);
+    if (!G.remote && e.def.cost) { const n = Math.floor(e.def.cost * KILL_BOUNTY); G.teams[attacker.team].credits += n; if (n > 0) bountyText(attacker.team, e.x, e.y, n); }
     if (attacker.kind === 'unit') { attacker.kills = (attacker.kills || 0) + 1; attacker.killWorth = (attacker.killWorth || 0) + (e.def.cost || 0); promote(attacker); }
   }
   if (e.kind === 'unit' && e.def.deploys === 'cy' && team.isAI && typeof aiLog === 'function') aiLog(team, 'mcv lost', { why: aiMcvJob(e) });   // (ai.js: a computer's base moves)

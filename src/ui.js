@@ -1176,6 +1176,17 @@ function draw() {
         v.fillStyle = 'rgba(0,0,0,0.65)'; v.fillRect(tx - 18, ty - 4.5, 36, 9);
         v.fillStyle = '#f2d24a'; v.fillText('PRIMARY', tx, ty + 0.5);
       }
+      // Kill bounties (world.js bountyText): "+$n" in green, rising and fading over 1.6 s, upright on screen.
+      for (const c of CASH_FX) {
+        const a = G.t - c.t0;
+        if (a < 0 || a > 1.6) continue;
+        const [tx, ty] = toView(...hillPt(c.x, c.y));
+        v.font = 'bold 10px monospace'; v.textAlign = 'center'; v.textBaseline = 'middle';
+        v.globalAlpha = a < 1 ? 1 : 1.6 - a > 0 ? (1.6 - a) / 0.6 : 0;
+        v.fillStyle = '#000'; v.fillText('+$' + c.n, tx + 1, ty - 16 - a * 14 + 1);
+        v.fillStyle = '#7dff6a'; v.fillText('+$' + c.n, tx, ty - 16 - a * 14);
+        v.globalAlpha = 1;
+      }
 
       // Shroud: black where the player has never looked, softened at the edges.
       if (G.shroudDirty) {

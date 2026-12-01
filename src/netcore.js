@@ -108,8 +108,8 @@ const NetCore = (() => {
     const near = fx.filter((f) => typeof f.x !== 'number' || seen(f.x, f.y));
     if (near.length) s.fx = near.map(pack);
     // Sounds and shakes where seen; announcer lines for this player only.
-    const mine = ev.filter((v) => (v[0] === 's' ? seen(v[2], v[3]) : v[0] === 'k' ? seen(v[1], v[2]) : v[0] === 'e' ? !P.all && v[2] === P.side : true));   // (no announcer for a spectator or replay)
-    if (mine.length) s.ev = mine.map((v) => (v[0] === 'e' ? ['e', v[1]] : v));
+    const mine = ev.filter((v) => (v[0] === 's' ? seen(v[2], v[3]) : v[0] === 'k' ? seen(v[1], v[2]) : v[0] === 'e' ? !P.all && v[2] === P.side : v[0] === 'c' ? !P.all && v[4] === P.side : true));   // (no announcer for a spectator or replay)
+    if (mine.length) s.ev = mine.map((v) => (v[0] === 'e' ? ['e', v[1]] : v[0] === 'c' ? ['c', v[1], v[2], v[3]] : v));
     // Their own side (and allies) whenever it changes; the others now and then.
     for (let i = 0; i < G.teams.length; i++) {
       if (!P.all && !friendly(i, P.side) && P.snapN % 20 && !G.over && s.full !== true) continue;
@@ -205,10 +205,11 @@ const NetCore = (() => {
   function hook() {
     if (hooked) return;
     hooked = true;
-    const sfx = hooks.sfx, shake = hooks.shake, over = hooks.gameOver, evaFor = hooks.evaFor;
+    const sfx = hooks.sfx, shake = hooks.shake, over = hooks.gameOver, evaFor = hooks.evaFor, cashFor = hooks.cashFor;
     hooks.sfx = (n, x, y) => { queueEv(['s', n, Math.round(x), Math.round(y)]); sfx(n, x, y); };
     hooks.shake = (x, y, a) => { queueEv(['k', Math.round(x), Math.round(y), round(a)]); shake(x, y, a); };
     hooks.evaFor = (side, msg) => { if (hosting && events.length < 400) events.push(['e', msg, side]); evaFor(side, msg); };
+    hooks.cashFor = (side, x, y, n) => { if (hosting && events.length < 400) events.push(['c', Math.round(x), Math.round(y), n, side]); cashFor(side, x, y, n); };
     hooks.gameOver = (won) => { if (hosting && onOver) onOver(); over(won); };
   }
   const endMsg = () => ({ k: 'end', over: { winner: G.over.winner, t: G.over.t, how: G.over.how }, log: pack(G.log) });
