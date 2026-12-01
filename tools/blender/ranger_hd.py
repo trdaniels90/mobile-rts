@@ -383,6 +383,32 @@ CONCEPT = [('dir0_e', (0.0, 0.0)), ('dir6_n', (6 * math.pi / 4, 6 * math.pi / 4)
 # (zc is the voxel jeep's turretZ, 7 game px: a placeholder for production, Gate 4)
 RH.run(CONCEPT if RH.MODE == 'concept' else [], prod=dict(n=32, zc=7.0, team_index=TEAM_IDX, glow_index=6, emblem_team=emblem_mask))
 
+# ---- Mask edges (Gate 4): the Revision 2 review found a few blue pixels just outside the team-colour mask at panel edges
+# (the colour pictures are finished, sharpened and supersampled; the masks are not). After production (and alone as
+# `<layers> maskfix`), each layer's mask is grown by one pixel into strongly blue, opaque pixels next to it that it left
+# out, so every side's colours cover the whole panel. The stars' white and everything that is not blue are never added.
+def fix_masks(out):
+    import numpy as np
+    from PIL import Image
+    added = 0
+    pairs = [(os.path.join(out, lay, f), os.path.join(out, lay + '_mask', f)) for lay in ('hull', 'turret', 'barrel')
+             if os.path.isdir(os.path.join(out, lay)) for f in sorted(os.listdir(os.path.join(out, lay)))]
+    if os.path.exists(os.path.join(out, 'cameo.png')): pairs.append((os.path.join(out, 'cameo.png'), os.path.join(out, 'cameo_mask.png')))
+    for cp, mp in pairs:
+        c = np.asarray(Image.open(cp).convert('RGBA')).astype(int)
+        m = np.asarray(Image.open(mp).convert('L')).astype(int)
+        blue = (c[..., 2] > c[..., 0] + 40) & (c[..., 2] > c[..., 1] + 30) & (c[..., 3] > 100)
+        near = np.zeros_like(m)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1): near = np.maximum(near, np.roll(np.roll(m, dy, 0), dx, 1))
+        grow = blue & (m < 200) & (near > 128)
+        if grow.any():   # (the mask picture's own mode and alpha kept: only its colour set to white there)
+            mi = Image.open(mp); a_ = np.asarray(mi.convert('RGBA')).copy(); a_[grow, :3] = 255
+            if mi.mode == 'RGBA': a_[grow, 3] = np.maximum(a_[grow, 3], c[grow, 3])
+            Image.fromarray(a_, 'RGBA').convert(mi.mode).save(mp); added += int(grow.sum())
+    print('mask edges: %d px added' % added)
+if RH.MODE in ('production', 'cameo', 'maskfix'): fix_masks(RH.OUT)
+
 # ---- Team-colour masks for review (Gate 2 Revision 2: every side's colours checked before production) ------------------
 # `<out> mask`: for the eight directions, dir<i>_<name>_mask.png (white where team colour shows, the stars' white excluded),
 # rendered as production renders its masks (emission only, the same camera), to recolour the R 4 pictures as rhveh.js does.
