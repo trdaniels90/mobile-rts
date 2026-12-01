@@ -4,6 +4,13 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.01.2', date: '1 December 2026', title: 'New look for Online and Replays', groups: [
+    ['Changed', [
+      'Play online and Replays have the same red-and-black look as the Skirmish screen, in place of the old paper page.',
+      'Replays are about half the size, so long battles save more reliably, and units still move smoothly when you watch them.',
+      'If a replay is too large to keep, Save replay now says so instead of blaming the connection.',
+    ]],
+  ] },
   { v: '2026.12.01.1', date: '1 December 2026', title: 'Unit visibility', groups: [
     ['New', [
       'Units are easier to see. A new Unit visibility setting in Options: Enhanced (the new default) lights units a little brighter, keeps them visible at night, makes soldiers a little larger and team colours stronger, with a faint team-colour edge. Competitive adds a clear team-colour edge round every unit. Classic is the original look.',
