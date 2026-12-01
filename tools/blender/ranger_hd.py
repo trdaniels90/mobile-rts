@@ -48,6 +48,29 @@ CANVAS = len(RH.MATS); RH.MATS.append(pbr('canvas_rg', (0.095, 0.085, 0.05), 0.0
 PARK = len(RH.MATS); RH.MATS.append(pbr('parkerized', (0.055, 0.058, 0.062), 0.7, 0.5, edge=ST['edge'] * 0.6, grain=ST['grain'], ao=ST['ao']))   # the gun's receiver, mount
 TAIL = len(RH.MATS); RH.MATS.append(pbr('tail', (0.5, 0.2, 0.03), 0.0, 0.3, ao=0, emit=(0.9, 0.35, 0.05)))   # amber tail lights (red is team colour)
 
+# ---- Revision 2 (owner, 2026-12-01: one targeted pass, geometry and size locked). RG_REV=1 rebuilds Revision 1 exactly
+# (geometry hash 385305e5bb84). RG_MAT picks the armour: A the Revision 1 olive drab (control), B desaturated military
+# grey-green (from sRGB #777E76, the preferred direction), C Allied grey metallic (toward the approved tanks, restrained).
+# Revision 2 also: edge highlights about 30% lower on the armour, team colour, steel parts and rims (seams a little softer);
+# team colour painted flush into the bodywork (no raised plates); a heavy machine gun with a rectangular receiver, a
+# perforated barrel jacket, a barrel 14% slimmer in dark gunmetal, and a defined ammunition can with its belt.
+REV = int(os.environ.get('RG_REV', 2)); REV2 = REV >= 2
+RG_MAT = os.environ.get('RG_MAT', 'B').upper()
+if REV2:
+    EK = 0.7                                                                # edge highlights x0.7 (owner: 25-35% lower)
+    ARM = {'A': (RG_OLIVE, ST['metal'] - 0.14, ST['rough'] + 0.06),
+           'B': ((0.168, 0.19, 0.163), ST['metal'] - 0.2, ST['rough'] + 0.1),      # #777E76 (linear 0.184/0.209/0.181), a shade darker
+           'C': ((0.255, 0.255, 0.295), ST['metal'] - 0.1, ST['rough'] + 0.08)}[RG_MAT]
+    RH.MATS[0] = pbr('armour_rg2' + RG_MAT, ARM[0], ARM[1], ARM[2], brushed=1, edge=ST['edge'] * 0.9 * EK, dark=ST['dark'] * 0.8,
+                     mottle=ST['mottle'] * 1.0, grain=ST['grain'] * 0.9, ao=ST['ao'], panel=ST['panel'], grad=ST['grad'], bump=ST['bump'] * 0.85, wear=ST['wear'] * 0.85)
+    RH.MATS[TEAM_IDX] = pbr('team_rg2', TEAM_RGB, 0.3, 0.4, edge=ST['edge'] * 0.8 * EK, dark=ST['dark'] * 0.8, mottle=ST['mottle'] * 0.6,
+                            grain=ST['grain'] * 0.6, ao=ST['ao'], panel=0.04, grad=ST['grad'] * 0.7, wear=ST['wear'] * 0.7)   # painted: a little less metallic
+    RH.MATS[9] = pbr('rim_rg2', (0.4, 0.41, 0.42), 0.75, 0.36, edge=ST['edge'] * EK, ao=ST['ao'] * 0.7, grain=ST['grain'])   # rims, hubs: duller steel
+    RH.MATS[PARK] = pbr('parkerized2', (0.05, 0.052, 0.056), 0.65, 0.52, edge=ST['edge'] * 0.6 * EK, grain=ST['grain'], ao=ST['ao'])
+    GMET = len(RH.MATS); RH.MATS.append(pbr('gunmetal_rg2', (0.085, 0.09, 0.096), 0.7, 0.42, edge=ST['edge'] * 0.45, grain=ST['grain'] * 0.6, ao=ST['ao'] * 0.8))   # the barrel
+    AMMO = len(RH.MATS); RH.MATS.append(pbr('ammo_rg2', (0.075, 0.085, 0.04), 0.35, 0.58, edge=ST['edge'] * 0.6, mottle=ST['mottle'], grain=ST['grain'], ao=ST['ao'], dark=ST['dark'] * 0.6))   # olive ammo can
+    BRASS = len(RH.MATS); RH.MATS.append(pbr('brass_rg2', (0.36, 0.25, 0.08), 0.85, 0.42, ao=ST['ao'] * 0.6))   # the belt's cartridges
+
 # ---- Body (design units: x -37..37 forward, y -23.3..23.3 with +y the car's left, z up) -------------------------------
 H = Part('hull')
 YB = 19.5                       # the body's side face
@@ -93,8 +116,11 @@ for s in (1, -1):
     for xc in (WX, -WX): flare(xc, s)
 
 # Hood: a raised central panel (team colour, the star on it), a low ridge either side, louvres by the windscreen.
-H.hull([(x, y, z) for (x, z0) in ((13.5, hz(13.5)), (30.8, hz(30.8))) for y in (-10.5, 10.5) for z in (z0 - 0.2, z0 + 0.9)]
-       + [(x, y, hz(x) + 1.5) for x in (14.4, 30.0) for y in (-9.6, 9.6)], TEAM_IDX)
+if REV2:   # painted into the hood: a skin 0.15 proud of it, no chamfer, no plate edge
+    H.hull([(x, y, z) for (x, z0) in ((13.4, hz(13.4)), (31.4, hz(31.4))) for y in (-11.0, 11.0) for z in (z0 - 0.2, z0 + 0.15)], TEAM_IDX)
+else:
+    H.hull([(x, y, z) for (x, z0) in ((13.5, hz(13.5)), (30.8, hz(30.8))) for y in (-10.5, 10.5) for z in (z0 - 0.2, z0 + 0.9)]
+           + [(x, y, hz(x) + 1.5) for x in (14.4, 30.0) for y in (-9.6, 9.6)], TEAM_IDX)
 for s in (1, -1):
     H.hull([(x, s * y, z) for (x, y, z) in [(13.0, 12.2, hz(13.0)), (13.0, 14.6, hz(13.0)), (32.0, 12.2, hz(32.0)), (32.0, 14.6, hz(32.0)),
                                             (13.0, 12.6, hz(13.0) + 0.9), (13.0, 14.2, hz(13.0) + 0.9), (32.0, 12.6, hz(32.0) + 0.9), (32.0, 14.2, hz(32.0) + 0.9)]], 0)
@@ -176,9 +202,12 @@ for k in range(5):
 # hinges and handles; the plates stand proud of the door skin with a chamfer.
 for s in (1, -1):
     yo = s * (YB + 0.35)
-    H.hull([(x, s * y, z) for x in (-11.0, 10.2) for (y, z) in [(YB - 0.1, 11.2), (YB - 0.1, 19.6), (YB + 0.7, 11.8), (YB + 0.7, 19.0)]], TEAM_IDX)
-    for x in (-10.0, 9.2):
-        for z in (12.4, 18.4): H.cyl((x, s * (YB + 0.85), z), 0.38, 0.5, TEAM_IDX, 'Y', seg=8)
+    if REV2:   # painted across both doors, flush with the skin (0.15 proud), no bolts
+        H.hull([(x, s * y, z) for x in (-11.0, 10.2) for (y, z) in [(YB - 0.1, 11.0), (YB - 0.1, 19.4), (YB + 0.15, 11.0), (YB + 0.15, 19.4)]], TEAM_IDX)
+    else:
+        H.hull([(x, s * y, z) for x in (-11.0, 10.2) for (y, z) in [(YB - 0.1, 11.2), (YB - 0.1, 19.6), (YB + 0.7, 11.8), (YB + 0.7, 19.0)]], TEAM_IDX)
+        for x in (-10.0, 9.2):
+            for z in (12.4, 18.4): H.cyl((x, s * (YB + 0.85), z), 0.38, 0.5, TEAM_IDX, 'Y', seg=8)
     for x in (8.6, -3.2): H.box((x - 2.4, s * (YB + 0.95), 17.6), (2.2, 0.5, 0.6), PARK)   # door handles
     H.box((XR + 1.8, yo, 15.0), (2.4, 0.9, 6.0), 7)                         # rear quarter vent
     for i in range(3): H.box((XR + 1.8, s * (YB + 0.75), 13.0 + i * 2.0), (2.2, 0.5, 0.5), 0)
@@ -250,8 +279,9 @@ def decal(name, size, loc, rot):
     p = bpy.context.active_object; p.name = name; p.scale = (size, size, 1); p.location = loc; p.rotation_mode = 'ZYX'; p.rotation_euler = rot
     p.data.materials.append(em); EMBLEMS.append(p)
 HA = math.atan2(HOOD0 - HOOD1, XF - 12.0)
-decal('emblem_hood', 11.0, (22.2, 0, hz(22.2) + 1.62), (0, HA, math.pi / 2))
-for s in (1, -1): decal('emblem_door%d' % s, 7.4, (-0.4, s * (YB + 0.75), 15.4), (math.pi / 2, 0, math.pi if s > 0 else 0))
+DZ, DY = (0.26, 0.26) if REV2 else (1.62, 0.75)                             # (the stars just above the paint)
+decal('emblem_hood', 11.0, (22.2, 0, hz(22.2) + DZ), (0, HA, math.pi / 2))
+for s in (1, -1): decal('emblem_door%d' % s, 7.4, (-0.4, s * (YB + DY), 15.4), (math.pi / 2, 0, math.pi if s > 0 else 0))
 
 # ---- Weapon mount (the 'turret' layer, about its pivot; +x forward): turns on the roof ring on its own -----------------
 # A rotating ring with a pintle post, a cradle, a low angled shield (olive armour, the shield reads at game size and shows
@@ -281,26 +311,56 @@ for s in (1, -1):
 T.box((SX - 0.9, 0, 6.9), (1.6, 3.4, 4.0), 7)                               # (the gun's slot, dark)
 T.hull([(x, y, z) for x in (SX - 3.0, SX + 0.4) for y in (-1.9, 1.9) for z in (5.2, 8.6)], PARK)   # the slot's mantlet collar
 # Ammunition box (left, olive canvas-green steel) with its feed chute to the gun; a bag for spent cases (right).
-T.box((0.6, 4.6, 5.6), (5.2, 3.0, 4.0), 0); T.box((0.6, 4.6, 7.7), (5.4, 3.2, 0.4), PARK)
-T.box((0.6, 6.15, 5.6), (1.2, 0.2, 1.0), 9)
-T.hull([(x, y, z) for x in (0.4, 2.8) for (y, z) in [(3.1, 7.0), (3.1, 7.8), (1.2, 7.4), (1.2, 8.0)]], PARK)
+if REV2:   # a defined ammunition can on a bracket: flat sides, a ridged lid with a latch and a carry handle, the belt feeding the gun
+    T.box((0.6, 4.9, 3.6), (4.6, 2.6, 0.6), PARK)                           # bracket
+    T.box((0.6, 4.9, 6.0), (6.2, 3.4, 4.4), AMMO)                           # the can
+    T.box((0.6, 4.9, 8.35), (6.5, 3.7, 0.5), AMMO); T.box((0.6, 4.9, 8.7), (5.6, 2.6, 0.25), PARK)   # lid and its ridge
+    T.box((3.75, 4.9, 7.5), (0.4, 1.4, 1.2), PARK)                          # latch
+    T.box((0.6, 4.9, 9.05), (2.6, 0.4, 0.35), PARK)                         # carry handle
+    T.box((0.6, 6.65, 6.0), (4.8, 0.15, 3.2), PARK)                         # (a pressed rib on its outer side)
+    for k in range(5):                                                       # the belt: cartridges from the lid to the feed tray
+        t = k / 4; T.cyl((1.2 + 0.4 * t, 3.4 - 2.0 * t, 8.75 - 0.6 * t), 0.32, 1.6, BRASS, 'X', seg=8)
+else:
+    T.box((0.6, 4.6, 5.6), (5.2, 3.0, 4.0), 0); T.box((0.6, 4.6, 7.7), (5.4, 3.2, 0.4), PARK)
+    T.box((0.6, 6.15, 5.6), (1.2, 0.2, 1.0), 9)
+    T.hull([(x, y, z) for x in (0.4, 2.8) for (y, z) in [(3.1, 7.0), (3.1, 7.8), (1.2, 7.4), (1.2, 8.0)]], PARK)
 T.cyl((0.8, -3.4, 4.6), 1.6, 3.6, CANVAS, 'Z', seg=14, r2=1.3)
 turret = T.finish(0.3)
 
 # ---- Machine gun (the 'barrel' layer, from its trunnion; +x out along it): a heavy MG, drawn thicker than life -------
 B = Part('barrel')
-B.hull([(x, y, z) for x in (-7.0, 4.6) for y in (-1.8, 1.8) for z in (-1.6, 1.8)], PARK)   # receiver
-B.hull([(x, y, z) for x in (-6.0, 3.2) for y in (-1.5, 1.5) for z in (1.8, 2.6)], PARK)    # feed cover
-B.box((-1.0, 0, 2.8), (1.2, 3.0, 0.4), 9)                                   # its latch
-B.cyl((5.0, 0, 0.1), 2.2, 2.4, PARK, 'X', seg=24)                           # barrel support / trunnion block
-B.cyl((14.0, 0, 0.1), 1.75, 17.0, GUN, 'X', seg=24)                         # the heavy barrel (exaggerated)
-for x in (8.0, 10.8, 13.6): B.cyl((x, 0, 0.1), 1.95, 0.8, PARK, 'X', seg=24)   # cooling rings
-B.cyl((23.6, 0, 0.1), 2.25, 3.6, PARK, 'X', seg=24)                         # flash hider
-B.cyl((25.45, 0, 0.1), 1.25, 0.2, 7, 'X', seg=16)                            # the bore
-for y in (-1.2, 1.2): B.box((-8.3, y, 0.2), (1.6, 0.7, 2.6), PARK)          # spade grips
-B.box((-7.6, 0, -0.5), (0.6, 2.6, 0.6), PARK)
-B.hull([(x, y, z) for x in (1.0, 2.6) for y in (-0.5, 0.5) for z in (2.3, 3.6)], PARK)    # rear sight
-B.box((21.2, 0, 2.1), (0.6, 0.6, 1.4), PARK)                                # front sight
+if REV2:   # a heavy machine gun: a long rectangular receiver, a perforated barrel jacket, a slim dark barrel, a small flash hider
+    B.hull([(x, y, z) for x in (-7.4, 4.2) for y in (-1.85, 1.85) for z in (-1.7, 1.7)], PARK)          # receiver: a flat-sided box
+    B.hull([(x, y, z) for x in (-6.6, 3.6) for y in (-1.55, 1.55) for z in (1.7, 2.35)], PARK)          # top cover
+    B.box((3.4, 0, 2.55), (0.9, 2.0, 0.4), PARK)                                                         # its front latch
+    for y in (-1.95, 1.95): B.box((-1.6, y, 0.0), (7.6, 0.12, 2.4), 1)                                   # recessed side plates
+    B.box((-3.0, -2.25, 0.6), (2.4, 0.5, 0.7), PARK); B.cyl((-4.3, -2.25, 0.6), 0.45, 0.9, PARK, 'Y', seg=10)   # charging handle (right)
+    B.box((1.6, 1.95, 1.0), (2.4, 0.3, 0.9), PARK)                                                       # feed tray (left, where the belt enters)
+    B.hull([(x, y, z) for x in (4.2, 5.6) for y in (-1.5, 1.5) for z in (-1.3, 1.4)], PARK)              # barrel support block
+    B.cyl((8.4, 0, 0.05), 1.85, 5.6, GMET, 'X', seg=24)                                                  # perforated barrel jacket
+    for k in range(4):
+        for a_ in (0.0, math.pi / 2, math.pi, 3 * math.pi / 2):
+            B.box((6.4 + k * 1.3, 1.78 * math.cos(a_), 0.05 + 1.78 * math.sin(a_)), (0.7, 0.5, 0.5), 7, rx=a_)
+    B.cyl((16.3, 0, 0.05), 1.5, 10.6, GMET, 'X', seg=24)                                                 # the barrel (radius 1.75 -> 1.5)
+    B.cyl((22.6, 0, 0.05), 1.85, 2.4, PARK, 'X', seg=20, r2=1.6)                                         # flash hider
+    B.cyl((23.85, 0, 0.05), 1.0, 0.15, 7, 'X', seg=14)                                                   # the bore
+    for y in (-1.2, 1.2): B.box((-8.6, y, 0.2), (1.6, 0.7, 2.6), PARK)                                   # spade grips
+    B.box((-7.9, 0, -0.5), (0.6, 2.6, 0.6), PARK)
+    B.hull([(x, y, z) for x in (0.4, 2.0) for y in (-0.5, 0.5) for z in (2.35, 3.5)], PARK)              # rear sight
+    B.box((20.6, 0, 1.75), (0.6, 0.5, 1.3), PARK)                                                        # front sight
+else:
+    B.hull([(x, y, z) for x in (-7.0, 4.6) for y in (-1.8, 1.8) for z in (-1.6, 1.8)], PARK)   # receiver
+    B.hull([(x, y, z) for x in (-6.0, 3.2) for y in (-1.5, 1.5) for z in (1.8, 2.6)], PARK)    # feed cover
+    B.box((-1.0, 0, 2.8), (1.2, 3.0, 0.4), 9)                                   # its latch
+    B.cyl((5.0, 0, 0.1), 2.2, 2.4, PARK, 'X', seg=24)                           # barrel support / trunnion block
+    B.cyl((14.0, 0, 0.1), 1.75, 17.0, GUN, 'X', seg=24)                         # the heavy barrel (exaggerated)
+    for x in (8.0, 10.8, 13.6): B.cyl((x, 0, 0.1), 1.95, 0.8, PARK, 'X', seg=24)   # cooling rings
+    B.cyl((23.6, 0, 0.1), 2.25, 3.6, PARK, 'X', seg=24)                         # flash hider
+    B.cyl((25.45, 0, 0.1), 1.25, 0.2, 7, 'X', seg=16)                            # the bore
+    for y in (-1.2, 1.2): B.box((-8.3, y, 0.2), (1.6, 0.7, 2.6), PARK)          # spade grips
+    B.box((-7.6, 0, -0.5), (0.6, 2.6, 0.6), PARK)
+    B.hull([(x, y, z) for x in (1.0, 2.6) for y in (-0.5, 0.5) for z in (2.3, 3.6)], PARK)    # rear sight
+    B.box((21.2, 0, 2.1), (0.6, 0.6, 1.4), PARK)                                # front sight
 barrel = B.finish(0.18)
 
 # ---- Assembly ---------------------------------------------------------------------------------------------------------
@@ -322,3 +382,19 @@ CONCEPT = [('dir0_e', (0.0, 0.0)), ('dir6_n', (6 * math.pi / 4, 6 * math.pi / 4)
            ('dir1_se', (math.pi / 4, math.pi / 4))]
 # (zc is the voxel jeep's turretZ, 7 game px: a placeholder for production, Gate 4)
 RH.run(CONCEPT if RH.MODE == 'concept' else [], prod=dict(n=32, zc=7.0, team_index=TEAM_IDX, glow_index=6, emblem_team=emblem_mask))
+
+# ---- Team-colour masks for review (Gate 2 Revision 2: every side's colours checked before production) ------------------
+# `<out> mask`: for the eight directions, dir<i>_<name>_mask.png (white where team colour shows, the stars' white excluded),
+# rendered as production renders its masks (emission only, the same camera), to recolour the R 4 pictures as rhveh.js does.
+if RH.MODE == 'mask':
+    white = RH._emit('rgmask1', (1, 1, 1)); black = RH._emit('rgmask0', (0, 0, 0)); team = RH.MATS[TEAM_IDX]
+    for L in RH.LIGHTS: L.hide_render = True
+    RH.bg.inputs['Strength'].default_value = 0.0; RH.catcher.hide_render = True; RH.SHADOW_SUN.hide_render = True
+    RH.sc.cycles.samples = 16; RH.sc.cycles.use_denoising = False
+    restore = RH._swap_mats(lambda m: white if m is team else (emblem_mask(m) or black))
+    only = os.environ.get('MT_ONLY')
+    for nm, a in RH.DIRS8:
+        if only and nm not in only.split(','): continue
+        RH.pose(a); bpy.context.view_layer.update(); RH._vis(tuple(RH.PARTS), ())
+        RH._plain(os.path.join(RH.OUT, nm + '_mask.png'), RH.S, RH.S, RH.SS)
+    restore(); print('rendered masks into', RH.OUT)
