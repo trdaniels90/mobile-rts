@@ -4447,7 +4447,7 @@ game px, body, wheels, cab and windows, bed, spare, antenna, grille, bumper and 
   Ranger in future physical-device performance and stability testing).
 - No further Ranger artwork revisions. Not released (the RA2 build keeps its last published version until the owner says).
 
-## Allied APC, HD pre-rendered (2026-12-01, RA2 build only: Gate 3 approved; Gate 4 awaiting the owner's final approval; not released)
+## Allied APC, HD pre-rendered (2026-12-01, RA2 build only: approved, produced, integrated and locked; development complete; not released)
 
 The sixth vehicle to the locked standard (`docs/vehicle-art-template.md`), Gate 1 of the four gates. Owner (2026-12-01): use the
 "Allied Tracked APC" board (`voxels/apc/gate1_concept.webp`) as the Gate 1 art reference, fitted to the Allied APC's existing
@@ -4550,7 +4550,7 @@ Blender. The Soviet `btr` is a separate type and out of scope.
   several reference vehicles (`--ref ranger,ltank,mtank`) and `--script`, `--battle-note`, `--layers-note` captions (the
   Mammoth's sheets rebuild as before). Renders: `gate3/renders/layers/` (after), `layers_before_fix/`, `battle/`.
 
-### APC Gate 4: production and integration (2026-12-01, owner: Gate 3 approved at 7a80c24; awaiting final approval; not released)
+### APC Gate 4: production and integration (2026-12-01, owner: Gate 3 approved at 7a80c24; approved at 4031023, see below; not released)
 
 - **Production:** `apc_hd.py <layers> production` (32 facings at R 4, 20 min) and `cameo --hi`, the approved Revision 2 model
   with the Gate 3 layering fix. New local step `fix_masks` (as the Ranger's): 1308 px added in the layers, 112 in the cameo.
@@ -4576,6 +4576,24 @@ Blender. The Soviet `btr` is a separate type and out of scope.
 - Sheets: `tools/blender/reference/apc/production/` (A inventory, B 32 facings, C layers, D team colours (32 facings x 6 colours;
   two facings and the cameo), E cameo and wreck, F directions and gameplay, G zoom, H battle, I validation; verify_layers.png;
   `ingame/` MP4s, report.json, the cited screenshots). Sheet tool `preview/apc_gate4_sheet.py` (a copy of ranger_gate4_sheet.py).
+
+### APC approved and locked: development complete (owner, 2026-12-01)
+
+- **Final approval:** Gate 4 at `4031023`. The Allied APC's HD artwork and gameplay settings are locked as submitted: model
+  `tools/blender/apc_hd.py` (Gate 2 Revision 2, `APC_REV=2`, the default; the Gate 3 layering fix: the receiver in the mount
+  layer), dimensions (hull 22.0 x 13.8, troop roof 8.9 game px), materials (Ranger Variant B armour, painted royal blue on both
+  sides, the glacis and the rear ramp), the 32-facing 4x package `vehicles/apc/` (sheets hash b79ca6e43d00; 736 KB; mount pivot
+  +0.5, zc 10; muzzle 4.37 out, 0.525 up), the build-menu picture and the integration (rhveh.js `TYPES`; shared recoil 0.6, flash
+  and tracers). data.js unchanged (len 22, wid 14, r 9, weapon, carry 5). The Soviet `btr` stays voxel.
+- **Regression reference:** `tools/blender/reference/apc/` (fidelity.json with sheets b79ca6e43d00: kept iPhone normal 41%,
+  max 97%, PC 1x normal 80%, PC 2x max 121%, midnight max 40%; the pairs; directions.png from the sheets). Check:
+  `VTYPE=apc node tools/blender/preview/fidelity.js <run> regress && python3 tools/blender/preview/fidelity_check.py . <run>
+  --type apc --check` (written and checked at close-out: "matches the approved reference"). Added to `docs/vehicle-art-template.md`
+  section 7 and to the CLAUDE.md regression list.
+- **Carried forward (owner):** the APC joins the next physical-iPhone stability test (emulation only so far); its wreck
+  readability (a dark patch in play, as every pre-rendered vehicle's) stays on the shared vehicle wreck task, not per vehicle.
+- No further APC artwork revisions. Not released: the RA2 build keeps its last published version until the owner asks for the
+  RA2 release.
 
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 

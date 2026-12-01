@@ -20,7 +20,8 @@ and comparisons in `tools/blender/preview/` (README there), the regression refer
 Revision 2 production model, the example of a turret well behind the hull's middle and of vehicle-local materials;
 `tools/blender/mammoth_hd.py`, the Mammoth's, the example of guns fired together, missile pods and per-change revision switches;
 `tools/blender/ranger_hd.py`, the Ranger's, the example of a wheeled vehicle, a machine gun on a roof mount, material variants
-and a local mask-edge fix).
+and a local mask-edge fix; `tools/blender/apc_hd.py`, the Allied APC's, the example of a tracked box hull with a shielded roof
+machine gun whose receiver belongs to the mount layer).
 History and measurements: "Offline 3D vehicles: Blender pilot" in `docs/NOTES.md`.
 
 ## 1. Visual standard
@@ -137,15 +138,15 @@ the environment upgrade, final optimisation. Significant slowdowns, crashes or m
 
 One per approved vehicle: `tools/blender/reference/mtank/` (Medium Tank, sheets 7735a628a584),
 `tools/blender/reference/htank/` (Heavy Tank, sheets 8c0c06508648), `tools/blender/reference/ltank/` (Light Tank, sheets
-c19927018331), `tools/blender/reference/mammoth/` (Mammoth, sheets 9bd5f735ccb4) and `tools/blender/reference/ranger/`
-(Ranger, sheets 71d3881faac7). Each holds the approved sheets' hash, the in-game quality baseline (`fidelity.json`), the in-game
+c19927018331), `tools/blender/reference/mammoth/` (Mammoth, sheets 9bd5f735ccb4), `tools/blender/reference/ranger/`
+(Ranger, sheets 71d3881faac7) and `tools/blender/reference/apc/` (Allied APC, sheets b79ca6e43d00). Each holds the approved sheets' hash, the in-game quality baseline (`fidelity.json`), the in-game
 pairs (masters | game) and the eight directions put together from the sheets (`directions.png`). After any change to the
 renderer, rhveh.js, gl.js's frame or filter, or the shared Blender module, run
 `node tools/blender/preview/fidelity.js <run> regress && python3 tools/blender/preview/fidelity_check.py . <run> --check`
 for the Medium Tank and `VTYPE=htank node tools/blender/preview/fidelity.js <run> regress && python3
 tools/blender/preview/fidelity_check.py . <run> --type htank --check` for the Heavy Tank, and the same with `VTYPE=ltank`
-/ `--type ltank` for the Light Tank, `VTYPE=mammoth` / `--type mammoth` for the Mammoth and `VTYPE=ranger` / `--type ranger`
-for the Ranger (served over http; about 3
+/ `--type ltank` for the Light Tank, `VTYPE=mammoth` / `--type mammoth` for the Mammoth, `VTYPE=ranger` / `--type ranger`
+for the Ranger and `VTYPE=apc` / `--type apc` for the Allied APC (served over http; about 3
 minutes each), and `node tools/blender/preview/twin_guns.js` for the twin-gun vehicles (every gun frame at every facing: the
 fidelity checks look at one facing only). It fails if the vehicle's sheets changed or any configuration keeps over 5 points
 less detail. `--update` rewrites the baseline: only after the owner approves the change.
@@ -343,4 +344,9 @@ checkpoint commit `56d79e9`), released to the RA2 build, regression baseline in 
 - **Mask edges** (local `fix_masks`, after production and cameo): the finished colour pictures put a few blue pixels just
   outside the team-colour mask at panel edges; each mask is grown one pixel into strongly blue pixels next to it. Check every
   facing in every side's colours at every frame size with `team_check32.py`.
+- **Parts behind a shield belong to the mount layer** (the Allied APC, Gate 3): art.js draws the whole gun layer over the mount
+  when the gun points toward the camera, so a receiver or grips that sit behind the shield must be their own object in the
+  `turret` layer (same place, the gun's bevel), and the gun layer starts at the shield's face. Check with
+  `prod_layers_render.py` + `gate3_sheet.py --layers` (layers rendered as production does, so draw order is measured, not
+  missing shadows).
 
