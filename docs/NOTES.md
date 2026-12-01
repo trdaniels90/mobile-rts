@@ -4100,3 +4100,8 @@ vehicle). The host alone adds the credits (`!G.remote`); a guest's credits arriv
 - `updateSquads` runs with the HUD (every 0.1 s): empty classes are disabled, and a button is pressed while the selection
   is exactly that class. Tested with a Playwright script on iPhone 13 portrait and landscape (counts, off-screen units,
   losses and new units, an order to the group, the highlight clearing after a battlefield tap).
+- **Command buttons on touch screens (owner, 2026-12-01):** in a team game AUTO, ALLY, GIVE, RETURN and SELECT were 18-25 px
+  wide. Portrait: they now have their own full-width row on top of the console, above the squad row (`--cons-h` 268 px;
+  73 px each on an iPhone 13, 59 px on an SE; icon above label up to 400 px wide). Landscape: they wrap in the sidebar,
+  AUTO, ALLY, GIVE on top and RETURN, SELECT below (44 and 68 px, 36 px tall); in a 1 v 1 AUTO and SELECT share one row.
+  The desktop sidebar is unchanged. RETURN's ↩ and AUTO's ⚔ carry U+FE0E so iPhones draw them as text, not emoji.
