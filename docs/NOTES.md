@@ -4957,3 +4957,32 @@ V10 Phase 3 is locked. No code or art changed. The full report is `docs/v11-phas
 - Copper Bluffs still decodes the 32 MB of old field strips that V10 replaced.
 - Proposed order: screen-resolution frame and sprite filtering; drop the old field strips; grade; shadows and grounding;
   shorelines; pads; composition; a V10 cache ceiling.
+
+## V11 Phase 2: HD rendering foundation and memory (Copper Bluffs; branch claude/ra2-models, 2026-12-01, not released; awaiting approval)
+
+The full report is `docs/v11-phase2-report.md`; real-device steps are in `docs/v11-device-testing.md`. MAPS bluffs
+`hdV11: true` (with HD on). `?v11p2=0` gives V10 Phase 3 exactly (checked pixel-identical); other maps are unchanged
+(Crossroads Village pixel-identical). V10 Phase 3's gl.js, art.js, ui.js and tpack.js are in `backup/v10-phase3-2026-12-01/`.
+
+- **Frame (gl.js):** `RS` is set each frame to `GLR.screenK` (ui.js: zoom × DPR) instead of HD.K.
+  - The scene, depth, normals and lit framebuffers are `fpx(VW)` × `fpx(VH)`, the drawing buffer's size.
+  - `R.present` puts the frame on the screen 1:1 with no filtering (`R.present11`).
+  - `rnd` and art.js `frameRound` snap to frame pixels at any scale.
+  - `?v11cap=N` caps RS (measuring); `GLR.v11force = false` turns V11 off at run time (tests).
+- **Sampling (gl.js):**
+  - `atlLayout`: atlas pages padded 2 px with edge extrusion (`padLevels`), 2 mip levels for colour that each sprite writes
+    for itself (boxes aligned to whole multiples of 2), normals 1 level; a layout change empties the pages (`atlEpoch`).
+  - Own textures (`spriteTex`) get full mipmaps.
+  - `drawQuads` picks each run's sampler (`R.mipS` where `mipTex` has the texture, else linear), for the normals' unit too.
+  - `?v11filter=nearest|linear|mip`.
+- **Resources (tpack.js `tpackV10Cell11`, `tpackV10Prebuild`, `tpackV10Ready`, `tpackV10NewFrame`; art.js; ui.js):**
+  - The old ore-bluffs and gems-pack2 strips are not loaded on this map (−32.4 MB decoded).
+  - The tiles are made while the Loading card shows.
+  - Stand-ins come from the same cell's other stage, or a shared tile of its kind, never the old pictures.
+  - Hard ceiling `V10_CEIL` (16 MB on phones and tablets, 32 MB on computers); tiers 2× → 1× → 0.5× when the visible tiles
+    would not fit; a tile drawn this frame is never evicted; ui.js marks frames.
+- **Diagnostics:** `?diag=1` (the `?gl=stats` box with more) and `RH_DIAG` / `GLR.diag()`: frame size and scale, memory by
+  kind, resource tier, frame-gap spikes, uploads, lost contexts. `?fixres=1` holds the resolution (ui.js autoRes off).
+- **Finding:** phones and tablets used to draw full resolution only at zoom 1; zoomed in (the starting zoom 2 included) the
+  frame was half resolution or less, stretched. V11 draws full resolution at every zoom: sharper, up to 4× the GPU fill at
+  zoom 2, about 12× at 3.5, with framebuffer memory never above the zoom-1 figure. Needs a real-device test.

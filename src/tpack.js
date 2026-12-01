@@ -548,6 +548,7 @@ function tpackV10Layout(gem, cx, cy) {
 const tpackV10Kept = (n, lv) => Math.max(1, Math.round(n * V10_KEEP[lv]));
 let v10Shadow = null;
 function tpackV10Cell(gem, lv, cx, cy) {
+  if (V10_V11) return tpackV10Cell11(gem, lv, cx, cy);
   if (!V10ART) { tpackV10Load(); return null; }
   const key = (gem ? 'g' : 'o') + cx + ',' + cy + ':' + lv + (V10_P3 ? ':3:' + V10_GEM3 : '');
   let s = v10Cache.get(key);
@@ -572,3 +573,85 @@ function tpackV10Cell(gem, lv, cx, cy) {
   v10Frame.ms += performance.now() - t0;
   return s;
 }
+
+// V11 Phase 2 (2026-12-01; ?v11p2=0 for V10 Phase 3's cache): the resource tiles with a hard memory ceiling (V10_CEIL: 16 MB on a
+// phone or tablet, 32 MB on a computer), made at a lower resolution when the tiles a frame shows would not fit at full HD (1x,
+// then 0.5x: only when zoomed far out over large fields, where a tile is a few screen px), so the cache never has to let go of
+// a tile still on screen. A tile not made yet stands in with the same cell's tile at another stage or resolution, never the old
+// field pictures (no longer loaded on this map: art.js); the battle's tiles are made while the Loading card shows
+// (tpackV10Prebuild, tpackV10Ready). Placement, depletion and regrowth as before.
+const V10_V11 = !(typeof location !== 'undefined' && /[?&]v11p2=0\b/.test(location.search));
+let V10_CEIL = (typeof GROUND_ROOMY !== 'undefined' && GROUND_ROOMY ? 32 : 16) * 1048576;
+let v10Tier = 0, v10Pre = null, v10Stats = { built: 0, stand: 0, generic: 0, evicted: 0, peakMB: 0 }, v10Marked = false;
+const v10Generic = new Map();   // (one shared tile a kind, stage and resolution: what a cell shows until its own is made)
+// ui.js calls this at the start of each frame (a frame is not "12 ms since the last tile": making many tiles takes longer than that)
+function tpackV10NewFrame() {
+  v10Marked = true;
+  v10Peak = Math.max(v10Peak * 0.995, v10Frame.n || 0); v10Frame = { t: performance.now(), ms: 0, id: (v10Frame.id || 0) + 1, n: 0 };
+  const K = typeof HD !== 'undefined' && HD.on ? HD.K : 1, fit = (kt) => v10Peak * 1.15 * v10TileBytes(kt) <= V10_CEIL;
+  v10Tier = fit(K) ? 0 : K > 1 && fit(1) ? 1 : 2;
+}
+const v10KT = () => { const K = typeof HD !== 'undefined' && HD.on ? HD.K : 1; return [K, 1, 0.5].filter((k) => k <= K)[Math.min(v10Tier, K > 1 ? 2 : 1)]; };
+const v10TileBytes = (kt) => Math.round(V10_TILE.w * kt) * Math.round(V10_TILE.h * kt) * 4;
+function v10Make(gem, lv, cx, cy, kt) {
+  const T = V10ART.t, L = tpackV10Layout(gem, cx, cy), keep = tpackV10Kept(L.length, lv);
+  const c = mkCanvas(Math.max(1, Math.round(V10_TILE.w * kt)), Math.max(1, Math.round(V10_TILE.h * kt))), g = c.getContext('2d');
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.scale(c.width / V10_TILE.w, c.height / V10_TILE.h); g.translate(-V10_TILE.ox, -V10_TILE.oy);
+  if (!v10Shadow) { v10Shadow = mkCanvas(32, 16); const sg = v10Shadow.getContext('2d'), gr = sg.createRadialGradient(16, 8, 0, 16, 8, 15); gr.addColorStop(0, 'rgba(14,16,4,0.5)'); gr.addColorStop(0.6, 'rgba(14,16,4,0.26)'); gr.addColorStop(1, 'rgba(14,16,4,0)'); sg.setTransform(1, 0, 0, 0.5, 0, 4); sg.fillStyle = gr; sg.fillRect(0, 0, 32, 32); }
+  for (const [i, x, y, rank, w] of L) if (rank < keep) g.drawImage(v10Shadow, x - w * 0.42 + w * 0.12, y - w * 0.16 + w * 0.06, w * 0.95, w * 0.42);
+  const sc = gem ? V10_SC.gem : V10_SC.gold;
+  for (const [i, x, y, rank, , vs] of L) if (rank < keep) { const [sx, w, h, ox, oy] = T.items[i], k = sc * (vs || 1); g.drawImage(V10ART.img, sx, 0, w, h, x + ox * k, y + oy * k, w / 4 * k, h / 4 * k); }
+  c._k = c.width / V10_TILE.w;
+  v10Stats.built++;
+  return { img: c, ox: V10_TILE.ox, oy: V10_TILE.oy, pic: true, used: -1 };
+}
+function v10Put(key, s) {
+  v10Cache.set(key, s); v10Bytes += s.img.width * s.img.height * 4;
+  for (const [k, v] of v10Cache) {   // (past the ceiling the least recently used go, never a tile on screen this frame: the tier keeps those within it)
+    if (v10Bytes <= V10_CEIL) break;
+    if (v.used === v10Frame.id) continue;
+    v10Cache.delete(k); v10Bytes -= v.img.width * v.img.height * 4; v10Stats.evicted++;
+  }
+  v10Stats.peakMB = Math.max(v10Stats.peakMB, v10Bytes / 1048576);
+}
+function tpackV10Cell11(gem, lv, cx, cy) {
+  if (!V10ART) { tpackV10Load(); return null; }
+  if (!v10Marked && Math.abs(performance.now() - v10Frame.t) > 12) tpackV10NewFrame();   // (no draw loop marking frames: a test)
+  const kt = v10KT(), base = (gem ? 'g' : 'o') + cx + ',' + cy + ':', key = base + lv + ':' + kt;
+  let s = v10Cache.get(key);
+  if (s) { v10Cache.delete(key); v10Cache.set(key, s); if (s.used !== v10Frame.id) v10Frame.n++; s.used = v10Frame.id; return s; }
+  if (v10Frame.ms > V10_MS) {   // over this frame's making time: the same cell at another stage or resolution stands in, else a shared tile of its kind
+    v10Frame.n++;   // (it is still wanted: counted, so the tier knows)
+    for (const l of [lv, lv + 1, lv - 1, lv + 2, lv - 2, lv + 3, lv - 3]) for (const k2 of [kt, 2, 1, 0.5]) { const o = v10Cache.get(base + l + ':' + k2); if (o) { v10Stats.stand++; o.used = v10Frame.id; return o; } }
+    const gk = (gem ? 'g' : 'o') + lv + ':' + kt;
+    let gt = v10Generic.get(gk); if (!gt) v10Generic.set(gk, gt = v10Make(gem, lv, 7 + lv, 11, kt));
+    v10Stats.generic++;
+    return gt;
+  }
+  const t0 = performance.now();
+  s = v10Make(gem, lv, cx, cy, kt); s.used = v10Frame.id; v10Frame.n++;
+  v10Put(key, s);
+  v10Frame.ms += performance.now() - t0;
+  return s;
+}
+// The battle's resource tiles made before it shows (art.js newGround starts it; ui.js's Loading card waits for tpackV10Ready):
+// a few ms at a time, every ore cell at its stage, up to the ceiling.
+function tpackV10Prebuild(g) {
+  if (!V10_V11 || !g || typeof tpackV10For !== 'function' || !tpackV10For(g.mapId)) return;
+  v10Pre = { g, done: false }; v10Generic.clear();
+  const run = () => {
+    if (v10Pre.g !== g) return;
+    if (!V10ART) { tpackV10Load().then(() => setTimeout(run, 0)); return; }
+    if (!v10Pre.cells) { v10Pre.cells = []; for (let c = 0; c < g.ore.length; c++) if (g.ore[c] > 0) v10Pre.cells.push(c); v10Pre.i = 0; }
+    const t0 = performance.now(), kt = v10KT();
+    while (v10Pre.i < v10Pre.cells.length && performance.now() - t0 < 8) {
+      const c = v10Pre.cells[v10Pre.i++], o = g.ore[c], lv = o >= 190 ? 3 : o >= 120 ? 2 : o >= 60 ? 1 : 0, gem = !!g.gem[c], cx = c % MAP, cy = Math.floor(c / MAP), key = (gem ? 'g' : 'o') + cx + ',' + cy + ':' + lv + ':' + kt;
+      if (v10Bytes + v10TileBytes(kt) > V10_CEIL * 0.8) { v10Pre.i = v10Pre.cells.length; break; }
+      if (!v10Cache.has(key)) v10Put(key, v10Make(gem, lv, cx, cy, kt));
+    }
+    if (v10Pre.i < v10Pre.cells.length) setTimeout(run, 0); else v10Pre.done = true;
+  };
+  run();
+}
+const tpackV10Ready = () => !V10_V11 || typeof G === 'undefined' || !G || typeof tpackV10For !== 'function' || !tpackV10For(G.mapId) || !!(v10Pre && v10Pre.g === G && v10Pre.done);
+const tpackV10Diag = () => ({ tiles: v10Cache.size, MB: +(v10Bytes / 1048576).toFixed(2), peakMB: +v10Stats.peakMB.toFixed(2), ceilMB: V10_CEIL / 1048576, tier: v10Tier, built: v10Stats.built, standIns: v10Stats.stand, sharedStandIns: v10Stats.generic, evicted: v10Stats.evicted, visiblePeak: Math.round(v10Peak) });

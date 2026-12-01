@@ -157,9 +157,11 @@
   // Computers too (owner, 2026-11-21: "it lags at full screen zooming out 3v3"; a 2560 x 1370 screen at 1.5x is 7.9 million
   // pixels a frame): PC_STEPS from the screen's own (at most 3) to 1.25 and 1, slow being frames over PC_SLOW_MS apart
   // (under about 40 a second: a computer is expected to run at 60 or more).
+  const FIXRES = /[?&]fixres=1\b/.test(location.search);
   const DPR_STEPS = [2, 1.5, 1], PC_STEPS = [3, 1.25, 1], AUTO_WIN = 3000, SLOW_MS = 45, PC_SLOW_MS = 25, AUTO_SLOW = 0.25, AUTO_OK = 0.03, AUTO_UP = 20000;
   let touchScr = false, dprStep = 0, autoG = null, autoT0 = 0, autoN = 0, autoSlow = 0, autoGood = 0, autoUpAt = -1e9, upWait = AUTO_UP, autoPrev = 0;
   function autoRes(now, running) {
+    if (FIXRES) return;   // (?fixres=1: the drawing resolution held at its top step, for measuring; V11 Phase 2)
     const gap = now - autoPrev; autoPrev = now;
     if (G !== autoG) { autoG = G; upWait = AUTO_UP; autoGood = 0; autoT0 = 0; if (dprStep) { dprStep = 0; layout(); } }
     if (!running || document.hidden || gap > 1000) { autoT0 = 0; return; }
@@ -764,6 +766,8 @@ function draw() {
     // chunks that hide ground behind them (occ) are kept to be drawn again over the units and trees behind them.
     const warp = hillWarp(v, vx, vy);
     let ores = null, occs = null, drawCh = null;
+    if (typeof tpackV10NewFrame === 'function' && typeof V10_V11 !== 'undefined' && V10_V11) tpackV10NewFrame();   // (V11: the resource tiles' frame)
+    GLR.screenK = z * DPR; GLR.zoomNow = z; GLR.dprNow = DPR;   // (gl.js V11: the screen's pixels a view pixel, for a frame of the screen's own size)
     const glGround = GLR.ground(v, vx, vy, VW, VH, sx, sy, sw, sh);   // gl.js: the ground drawn by WebGL (stage 1), or false
     if (glGround) {
       // gl.js: from here to the end of the list, what is drawn into the view is recorded into WebGL (over its ground, in
@@ -2594,7 +2598,7 @@ function draw() {
     if (now - loadFor.at > 250 && !document.hidden) { loadFor.slow = now; loadFor.nSlow++; }
     loadFor.at = now;
     const rs = typeof GLR === 'object' && GLR && GLR.resident ? GLR.resident() : null;   // (gl.js stage 6: the whole ground, compressed)
-    const t = now - loadFor.since, ready = SpriteSheets.ready() && G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)) && (typeof cliffsReady !== 'function' || cliffsReady()) && t > LOAD_MIN;
+    const t = now - loadFor.since, ready = SpriteSheets.ready() && G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)) && (typeof cliffsReady !== 'function' || cliffsReady()) && (typeof tpackV10Ready !== 'function' || tpackV10Ready()) && t > LOAD_MIN;
     const most = rs === 'building' ? RES_LOAD_MAX : LOAD_MAX;
     if (((ready || t > most) && now - loadFor.slow > SETTLE_MS) || t > SETTLE_MAX) { loadFor.done = true; loadFor.doneAt = now; loadFor.t = { ms: Math.round(t), full: !ready, slow: loadFor.nSlow }; showLoading(false, 1); return false; }
     // The bar: 90% for what loads (sprite sheets, the ground on screen, the crags: each the share of the most it waited

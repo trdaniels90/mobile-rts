@@ -38,7 +38,7 @@ const HD = (() => {
 const GK = HD.ground ? HD.K : 1, HD_FINE = 0.3;
 // The frame's pixels per view pixel: 1, or HD.K while WebGL draws an HD frame (gl.js sets it; the 2D way keeps 1).
 let FRAME_RS = 1;
-const frameRound = (v) => (FRAME_RS > 1 ? Math.round(v * FRAME_RS) / FRAME_RS : Math.round(v));
+const frameRound = (v) => (FRAME_RS !== 1 ? Math.round(v * FRAME_RS) / FRAME_RS : Math.round(v));   // (gl.js V11: any frame scale)
 // drawImage's arguments for a picture of _k pixels per world pixel, so it covers its world size: (x, y) gets the size,
 // a source rectangle (given in world pixels, as for any sprite) is scaled to the picture's own.
 function hdArgs(img, a) {
@@ -2973,6 +2973,7 @@ function newGround(g, legacy) {
   // The trees, drawn live over the ground (treesInView, drawTree); an old save's ground pictures have them painted in.
   g.ground.trees = legacy || (typeof HEADLESS !== 'undefined' && HEADLESS) ? [] : painter.trees();
   g.ground.rocks = legacy || (typeof HEADLESS !== 'undefined' && HEADLESS) || !painter.rocks ? [] : painter.rocks();
+  if (typeof tpackV10Prebuild === 'function') tpackV10Prebuild(g);   // (V11: the resource tiles made while the Loading card shows)
   g.ground.low = legacy || (typeof HEADLESS !== 'undefined' && HEADLESS) || !painter.low ? [] : painter.low() || [];   // (V7 Phase 2: the undergrowth, lowVegDraw)
   if (typeof lowVegReset === 'function') lowVegReset();
   const G0 = G; G = g;   // (add reads G.marks)
@@ -4171,7 +4172,7 @@ function mapFieldLoad(k) {
   mapFieldImg[k] = null;
   if (typeof PIC_ON !== 'undefined' && PIC_ON) fetch('pics/' + k + '.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error(k)))).then((b) => createImageBitmap(b)).then((im) => { mapFieldImg[k] = im; }).catch(() => {});
 }
-for (const M of Object.values(MAPS)) if (M.fields) { mapFieldLoad(M.fields.ore); mapFieldLoad(M.fields.gems); }   // (fetched as the page loads)
+for (const M of Object.values(MAPS)) if (M.fields && !(M.resV10 && !(typeof location !== 'undefined' && /[?&](v10|v11p2)=0\b/.test(location.search)))) { mapFieldLoad(M.fields.ore); mapFieldLoad(M.fields.gems); }   // (fetched as the page loads; not for a map whose ore is drawn from the V10 pieces (32 MB of pictures it never shows: V11 Phase 2); ?v10=0 or ?v11p2=0 fetch them as before)
 function mapFieldSprite(mf, gem, lv, cx, cy) {
   const k = gem ? mf.gems : mf.ore;
   mapFieldLoad(k);
@@ -4198,6 +4199,7 @@ function drawOre(g, cx, cy, amount, gem) {
   const mf = MAPS[validMap(G.mapId)].fields;
   const v10 = typeof tpackV10For === 'function' && tpackV10For(G.mapId) && tpackV10Cell(gem, lv, cx, cy);   // (V10: the cell's own pieces; no enlargement or second set)
   if (v10) { const up = g.upright; g.upright = true; blit(g, v10, cx * CELL, cy * CELL); g.upright = up; return; }
+  if (typeof V10_V11 !== 'undefined' && V10_V11 && typeof tpackV10For === 'function' && tpackV10For(G.mapId)) return;   // (V11: never the old field pictures here: the pieces are on their way; the Loading card waits for them)
   const fp = mf ? mapFieldSprite(mf, gem, lv, cx, cy) : typeof fieldSprite === 'function' && fieldSprite(gem, lv, cx, cy);   // (the owner's painted fields: models.js FIELD_PICS)
   if (fp) { const up = g.upright; g.upright = true; blit(g, fp, cx * CELL, cy * CELL); g.upright = up; return; }
   blit(g, (gem ? scenery.gem : scenery.ore)[lv][(cx * 7 + cy * 13) & 3], cx * CELL, cy * CELL);

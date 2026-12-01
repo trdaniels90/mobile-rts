@@ -35,11 +35,18 @@ const GLR = (() => {
   // drawParts, summed), which way the frame was drawn, and WebGL's quads and draw calls, twice a second in a corner.
   // (#glstats too: a claude.ai artifact passes only the address's #name to the page. A button switches the same battle
   // between WebGL and the 2D way, GLR.paused, to compare on one phone.)
-  if (/[?&]gl=stats\b/.test(q) || /[?&]glstats\b/.test(q) || (typeof location !== 'undefined' && /glstats/.test(location.hash)) || (typeof GL_STATS !== 'undefined' && GL_STATS)) {
+  // V11 Phase 2: ?diag=1 opens it too, with more for testing on a phone or tablet (R.diag(): the frame's resolution and the memory
+  // of its framebuffers, atlas pages, own textures, ground tiles and the resource tiles; frame-time spikes; texture uploads;
+  // lost WebGL contexts), also kept in window.RH_DIAG for a test script.
+  const DIAG = /[?&]diag=1\b/.test(q);
+  R.ctxLost = 0;
+  const spk = { iv: [], last: 0, s50: 0, s100: 0, s250: 0, max: 0 };
+  if (/[?&]gl=stats\b/.test(q) || DIAG || /[?&]glstats\b/.test(q) || (typeof location !== 'undefined' && /glstats/.test(location.hash)) || (typeof GL_STATS !== 'undefined' && GL_STATS)) {
     const T = ['gnd', 'tsh', 'crag', 'list', 'tree', 'bld', 'unit', 'misc', 'edge', 'fx', 'air', 'gpu', 'bars', 'blit', 'night', 'wthr'];
     let box = null, n = 0, ms = 0, worst = 0, t0 = performance.now();
     const tick = () => {
       requestAnimationFrame(tick);
+      { const t = performance.now(); if (spk.last) { const d = t - spk.last; spk.iv.push(d); if (spk.iv.length > 240) spk.iv.shift(); if (d > 50) spk.s50++; if (d > 100) spk.s100++; if (d > 250) spk.s250++; spk.max = Math.max(spk.max, d); } spk.last = t; }
       if (typeof drawParts !== 'object' || typeof document === 'undefined') return;
       let d = 0; for (const k of T) d += drawParts[k] || 0;
       n++; ms += d; worst = Math.max(worst, d);
@@ -57,18 +64,40 @@ const GLR = (() => {
         }
         document.body.appendChild(w);
       }
-      box.textContent = `${(n * 1000 / (now - t0)).toFixed(0)} fps  draw ${(ms / n).toFixed(1)} ms (worst ${worst.toFixed(1)})\n${R.on && R.lit ? `WebGL ${R.quads || 0} quads ${R.calls || 0} calls` : '2D way'}`;
+      box.textContent = `${(n * 1000 / (now - t0)).toFixed(0)} fps  draw ${(ms / n).toFixed(1)} ms (worst ${worst.toFixed(1)})\n${R.on && R.lit ? `WebGL ${R.quads || 0} quads ${R.calls || 0} calls` : '2D way'}`
+        + (DIAG && R.diag ? '\n' + diagText(R.diag()) : '');
       n = 0; ms = 0; worst = 0; t0 = now;
     };
     requestAnimationFrame(tick);
+  }
+  R.spikes = () => { const a = spk.iv.slice().sort((x, y) => x - y); return { p50: +(a[a.length >> 1] || 0).toFixed(1), p95: +(a[Math.floor(a.length * 0.95)] || 0).toFixed(1), max: +spk.max.toFixed(0), over50: spk.s50, over100: spk.s100, over250: spk.s250 }; };
+  function diagText(d) {
+    return `frame ${d.frame.w}x${d.frame.h} @${d.frame.rs} (DPR ${d.frame.dpr}, zoom ${d.frame.zoom}) ${d.frame.v11 ? 'V11 ' + d.frame.filter + (d.frame.oneToOne ? ' 1:1' : '') : 'classic'}\n`
+      + `MB fb ${d.mem.framebuffers} atlas ${d.mem.atlas} own ${d.mem.own} ground ${d.mem.ground} res ${d.mem.resources} (${d.res.tier ? 'tier ' + d.res.tier : 'full'})\n`
+      + `frames p95 ${d.spikes.p95} max ${d.spikes.max} ms, >50 ${d.spikes.over50} >100 ${d.spikes.over100} >250 ${d.spikes.over250}  uploads ${d.up.atlas}/${d.up.own}/${d.up.ground}  lost ${d.ctxLost}`
+      + (d.heapMB ? `  heap ${d.heapMB} MB` : '');
   }
   if (!R.on) return R;
   const GL_STEP = 16, TEX_MAX = 140;
   // HD graphics (art.js HD): the frame (the scene, its depth and normals, the lit frame) is RS times the view's size, so the
   // HD sprites' pixels show. Everything is still placed in view pixels (uSize stays the view's size): only the
   // framebuffers and viewports are RS times larger, and the light pass works its view position back (uRS).
-  const RS = typeof HD !== 'undefined' && HD.on ? HD.K : 1;
+  const RS0 = typeof HD !== 'undefined' && HD.on ? HD.K : 1;
+  let RS = RS0;
   R.rs = RS;
+  // V11 Phase 2 (owner, 2026-12-01; Copper Bluffs, MAPS `hdV11`, with HD on; ?v11p2=0 for the frame as before): the frame is
+  // the drawing buffer's own size, RS = the screen's pixels a view pixel (zoom x devicePixelRatio, as ui.js sets R.screenK),
+  // not HD.K: it no longer grows as the camera zooms out, and is put on the screen 1:1. The pictures are sampled from atlas
+  // pages padded and extruded by ATL_PAD px, with mipmaps (R.v11filter 'mip'; 'linear' or 'nearest' to compare, ?v11filter=).
+  const V11_OFF = /[?&]v11p2=0\b/.test(q), V11F = /[?&]v11filter=(nearest|linear|mip)\b/.exec(q), V11CAP = /[?&]v11cap=([\d.]+)/.exec(q);
+  R.v11cap = V11CAP ? +V11CAP[1] : 0;   // (?v11cap=2, for measuring on a device: the frame no finer than 2 px a view px when zoomed in, as before; 0: none)
+  R.v11filter = V11F ? V11F[1] : 'mip';
+  R.screenK = 0;
+  R.v11 = false;   // (this frame: the screen-sized frame and its sampling in use)
+  R.up = { atlas: 0, own: 0, mips: 0, ground: 0, created: 0 };   // (texture uploads and creations, for the diagnostics)
+  R.v11force = null;   // (tests: false draws this map as before, without reloading)
+  const v11Want = () => !V11_OFF && R.v11force !== false && RS0 > 1 && typeof G !== 'undefined' && G && typeof MAPS !== 'undefined' && !!(MAPS[validMap(G.mapId)] || {}).hdV11;
+  const fpx = (v) => Math.max(1, Math.round(v * RS));   // (frame px from view px)
   let FW = 1, FH = 1, cv = null, gl = null, P = null, loc = null, failed = false;
   const VS = `#version 300 es
 in vec2 aP; in float aD; in vec2 aW; in vec2 aN; uniform vec2 uCam, uSize; out vec2 vW; out vec2 vN;
@@ -305,7 +334,7 @@ void main() {
     } catch (_) {}
     try { const ext = gl.getExtension('WEBGL_debug_renderer_info'); R.gpu = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)).slice(0, 160); } catch (_) {}
     cv.addEventListener('webglcontextrestored', () => note('context restored'));
-    cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); failed = true; unlive(); note('context lost'); });   // (handled: the 2D way carries on)
+    cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); failed = true; R.ctxLost++; unlive(); note('context lost'); });   // (handled: the 2D way carries on)
     const mk = (t, s) => { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); return h; };
     P = gl.createProgram(); gl.attachShader(P, mk(gl.VERTEX_SHADER, VS)); gl.attachShader(P, mk(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(P);
     if (!gl.getProgramParameter(P, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P));
@@ -379,9 +408,10 @@ void main() {
         gl.deleteTexture(old[1].g); if (old[1].d) gl.deleteTexture(old[1].d); S.tex.delete(old[0]);
       }
       e = { g: texFrom(t.g), d: t.d ? texFrom(t.d) : null, born: 0 };
+      R.up.ground++; R.up.created++;
       S.tex.set(k, e);
     } else {
-      gl.bindTexture(gl.TEXTURE_2D, e.g); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, t.g);
+      gl.bindTexture(gl.TEXTURE_2D, e.g); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, t.g); R.up.ground++;
       if (t.d) { if (!e.d) e.d = texFrom(t.d); else { gl.bindTexture(gl.TEXTURE_2D, e.d); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, t.d); } }
     }
     e.t = t; e.ver = t.ver; e.used = S.frame;
@@ -603,6 +633,8 @@ void main() {
     R.lit = false; R.waterOn = false;   // (set again by listEnd when this frame's light pass ran; by waterBind when the water is drawn)
     if (typeof FRAME_RS !== 'undefined') FRAME_RS = 1;   // (the 2D way, unless WebGL draws this frame)
     if (failed || R.paused || !G || !G.ground || !G.ground.gl) return false;   // (paused: tools draw a frame the 2D way to compare)
+    R.v11 = v11Want() && R.screenK > 0;
+    RS = R.v11 ? Math.max(0.25, Math.min(R.v11cap || 8, R.screenK)) : RS0; R.rs = RS;
     try {
       if (!gl && !init()) return false;
       try { gpuBegin(); } catch (_) { tq = false; }
@@ -617,12 +649,12 @@ void main() {
       try { resTick(A); } catch (err) { resOff(S.res, 'tick: ' + (err && err.message)); }
       const R6 = S.res && S.res.state === 'ready' ? S.res : null;
       FW = VW; FH = VH;   // (the frame's size: the view's)
-      sceneFb(VW * RS, VH * RS);   // (stage 4: into the scene's framebuffer, colour and normals; the light pass draws it into the canvas)
+      sceneFb(fpx(VW), fpx(VH));   // (stage 4: into the scene's framebuffer, colour and normals; the light pass draws it into the canvas)
       if (typeof FRAME_RS !== 'undefined') FRAME_RS = RS;
-      gl.viewport(0, 0, VW * RS, VH * RS); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.viewport(0, 0, fpx(VW), fpx(VH)); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.BLEND);
       gl.useProgram(P);
-      if (RS > 1) { const ls = linSampler(); gl.bindSampler(0, ls); gl.bindSampler(1, ls); }   // (HD: the ground's tiles sampled smoothly, not in blocks; unbound after R.ground)
+      if (RS > 1 || R.v11) { const ls = linSampler(); gl.bindSampler(0, ls); gl.bindSampler(1, ls); }   // (HD: the ground's tiles sampled smoothly, not in blocks; unbound after R.ground; V11: at any scale)
       gl.uniform2f(loc.uCam, vx, vy); gl.uniform2f(loc.uSize, VW, VH); gl.uniform1f(loc.uTile, A.T); gl.uniform1f(loc.uWorld, WORLD);
       waterBind(); detBind();
       // The stand-in (a pixel a cell) for tiles not painted yet; the look's soft patches.
@@ -1064,7 +1096,9 @@ void main() {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    if (R.v11 && R.v11filter === 'mip') { gl.generateMipmap(gl.TEXTURE_2D); mipTex.add(t); R.up.mips++; } else mipTex.delete(t);   // (V11: its levels too)
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    R.up.own++; if (!e) R.up.created++;
     texOf.set(img, { t, w, h, ver: img._ver, used: performance.now() });   // (_ver: a picture that changes, drawn again into its texture when it has)
     return t;
   }
@@ -1077,14 +1111,54 @@ void main() {
   const ATL = 2048, ATL_N = typeof GROUND_ROOMY !== 'undefined' && !GROUND_ROOMY ? 2 : 3, PIC_MAX = 400, NRM_MS = 3, TEX_IDLE = 10000;   // (phones: 2 pages, 33.5 MB less: owner, 2026-11-21)
   const SHOW_N = /[?&]gl=normals\b/.test(q);
   let atl = null, nrmSpend = 0, atlWipe = false;
+  // V11 Phase 2: the pages' layout. Padded (ATL_PAD px, the picture's edge carried out into it, so smooth sampling never takes
+  // a neighbour's colour), with ATL_LV mip levels each picture writes for itself (its padded box on whole multiples of 4, so
+  // its level 1 and 2 boxes are exact: no page-wide mipmap pass when a picture is added). R.v11 off: 1 px apart, one level,
+  // as before. A change of layout empties the pages (atlEpoch: a picture's old spot no longer counts).
+  let ATL_PAD = 1, ATL_LV = 1, atlEpoch = 0;
+  const mipTex = new WeakSet();   // (textures with their mip levels filled)
+  const padCv = [null, null, null];
+  function atlLayout() {
+    const f = R.v11 ? R.v11filter : 'nearest', pad = f === 'nearest' ? 1 : 2, lv = f === 'mip' ? 2 : 1;   // (2 levels: the most a picture is shrunk is about 2.3x (HD pictures at a frame scale of 0.88); padding 2 keeps level 1 clean)
+    if (pad === ATL_PAD && lv === ATL_LV) return;
+    if (atl) for (const A of atl) if (A) { gl.deleteTexture(A.t); gl.deleteTexture(A.n); }
+    atl = null; ATL_PAD = pad; ATL_LV = lv; atlEpoch++;
+  }
+  // The picture in a padded box (level 0) and its smaller levels, each made from the one before (canvas smoothing 'high').
+  function padLevels(img) {
+    const P = ATL_PAD, w = img.width, h = img.height, A = (1 << ATL_LV) - 1, W = (w + 2 * P + A) & ~A, H = (h + 2 * P + A) & ~A, out = [];
+    const c = padCv[0] || (padCv[0] = document.createElement('canvas')); c.width = W; c.height = H;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+    g.drawImage(img, P, P);
+    g.drawImage(img, 0, 0, 1, h, 0, P, P, h); g.drawImage(img, w - 1, 0, 1, h, P + w, P, W - P - w, h);
+    g.drawImage(img, 0, 0, w, 1, P, 0, w, P); g.drawImage(img, 0, h - 1, w, 1, P, P + h, w, H - P - h);
+    g.drawImage(img, 0, 0, 1, 1, 0, 0, P, P); g.drawImage(img, w - 1, 0, 1, 1, P + w, 0, W - P - w, P);
+    g.drawImage(img, 0, h - 1, 1, 1, 0, P + h, P, H - P - h); g.drawImage(img, w - 1, h - 1, 1, 1, P + w, P + h, W - P - w, H - P - h);
+    out.push(c);
+    for (let l = 1; l < ATL_LV; l++) {
+      const prev = out[l - 1], d = padCv[l] || (padCv[l] = document.createElement('canvas'));
+      d.width = Math.max(1, prev.width >> 1); d.height = Math.max(1, prev.height >> 1);
+      const dg = d.getContext('2d'); dg.imageSmoothingEnabled = true; dg.imageSmoothingQuality = 'high'; dg.drawImage(prev, 0, 0, d.width, d.height);
+      out.push(d);
+    }
+    return out;
+  }
+  function atlUpload(t, x, y, img, one) {   // (x, y: the picture's own top left; its padded box starts ATL_PAD before; one: level 0 only, the normal maps)
+    gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    if (ATL_PAD === 1) gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    else { const L = padLevels(img); L.forEach((c, l) => { if (!l || !one) gl.texSubImage2D(gl.TEXTURE_2D, l, (x - ATL_PAD) >> l, (y - ATL_PAD) >> l, gl.RGBA, gl.UNSIGNED_BYTE, c); }); }
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    R.up.atlas++;
+  }
   const whiteAt = new WeakMap();   // texture -> the uv of its white pixel (atlases): coloured shapes drawn from it join the pictures' runs
   const place = new WeakMap();
   function atlasFor(img) {
     if (img.width > PIC_MAX || img.height > PIC_MAX || img._own) return null;   // (_own: changes often or is stretched smooth: a texture of its own)
+    atlLayout();
     if (!atl) atl = [];
     let e = place.get(img);
-    if (e && atl[e.a] && atl[e.a].gen === e.gen && e.w === img.width && e.h === img.height) { atl[e.a].used = S.frame; return e; }
-    const w = img.width, h = img.height;
+    if (e && e.ep === atlEpoch && atl[e.a] && atl[e.a].gen === e.gen && e.w === img.width && e.h === img.height) { atl[e.a].used = S.frame; return e; }
+    const P = ATL_PAD, AL = (1 << ATL_LV) - 1, w = P === 1 ? img.width : (img.width + 2 * P + AL) & ~AL, h = P === 1 ? img.height : (img.height + 2 * P + AL) & ~AL;   // (padded: the whole box, on whole multiples of 2 ^ (levels - 1))
     let a = atl.findIndex((A) => A && fits(A, w, h));
     if (a < 0 && atl.length < ATL_N) { a = atl.length; atl.push(newAtlas()); }
     if (a < 0) {   // all full: empty the one drawn least lately (its pictures go in again as they are drawn)
@@ -1096,22 +1170,26 @@ void main() {
       emptyAtlas(atl[a]);
     }
     const A = atl[a], sh = A.sh;
-    if (sh.x + w > ATL - 2) { sh.y += sh.h + 1; sh.x = 0; sh.h = 0; }   // (ATL - 2: the last column keeps a white pixel, for coloured shapes in the same run)
-    e = { a, gen: A.gen, x: sh.x, y: sh.y, w, h, n: false };
-    sh.x += w + 1; sh.h = Math.max(sh.h, h);
-    gl.bindTexture(gl.TEXTURE_2D, A.t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, gl.RGBA, gl.UNSIGNED_BYTE, img);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    if (P === 1) {
+      if (sh.x + w > ATL - 2) { sh.y += sh.h + 1; sh.x = 0; sh.h = 0; }   // (ATL - 2: the last column keeps a white pixel, for coloured shapes in the same run)
+      e = { a, gen: A.gen, ep: atlEpoch, x: sh.x, y: sh.y, w, h, n: false };
+      sh.x += w + 1; sh.h = Math.max(sh.h, h);
+    } else {   // (V11: the padded box on whole multiples of the levels' step; the picture inside it)
+      if (sh.x + w > ATL - 4) { sh.y += sh.h; sh.x = 0; sh.h = 0; }
+      e = { a, gen: A.gen, ep: atlEpoch, x: sh.x + P, y: sh.y + P, w: img.width, h: img.height, n: false };
+      sh.x += w; sh.h = Math.max(sh.h, h);
+    }
+    atlUpload(A.t, e.x, e.y, img);
     A.used = S.frame; place.set(img, e);
     return e;
   }
   function emptyAtlas(A) { A.gen++; A.sh = { x: 0, y: 0, h: 0 }; A.born = R.frames; R.atlEmptied = (R.atlEmptied || 0) + 1; }
-  function fits(A, w, h) { const sh = A.sh; return (sh.x + w <= ATL - 2 && sh.y + Math.max(sh.h, h) <= ATL) || (sh.y + sh.h + 1 + h <= ATL && w <= ATL - 2); }
+  function fits(A, w, h) { const sh = A.sh, m = ATL_PAD === 1 ? 2 : 4; return (sh.x + w <= ATL - m && sh.y + Math.max(sh.h, h) <= ATL) || (sh.y + sh.h + 1 + h <= ATL && w <= ATL - m); }
   function newAtlas() {
-    const mk = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, ATL, ATL);
+    const mk = (nrm) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); const lv = nrm ? 1 : ATL_LV; gl.texStorage2D(gl.TEXTURE_2D, lv, gl.RGBA8, ATL, ATL); if (lv > 1) mipTex.add(t); R.up.created++;   // (the normal maps: one level, sampled smoothly)
       for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; };
-    const A = { t: mk(), n: mk(), gen: 0, used: 0, born: R.frames, sh: { x: 0, y: 0, h: 0 } };
+    const A = { t: mk(), n: mk(true), gen: 0, used: 0, born: R.frames, sh: { x: 0, y: 0, h: 0 } };
     gl.bindTexture(gl.TEXTURE_2D, A.t); gl.texSubImage2D(gl.TEXTURE_2D, 0, ATL - 1, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));   // (the white pixel)
     whiteAt.set(A.t, [(ATL - 0.5) / ATL, 0.5 / ATL]);
     return A;
@@ -1162,7 +1240,8 @@ void main() {
     nrmSpend += performance.now() - t0;
     e.n = true;
     if (!c) { e.none = true; if (img._vox) R.nrmMismatch = (R.nrmMismatch || 0) + 1; else if (!img._shade) R.nrmNone = (R.nrmNone || 0) + 1; return; }   // (counts: a model's picture that did not line up; a picture not from a model)
-    gl.bindTexture(gl.TEXTURE_2D, atl[e.a].n); gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    if (ATL_PAD === 1) { gl.bindTexture(gl.TEXTURE_2D, atl[e.a].n); gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, gl.RGBA, gl.UNSIGNED_BYTE, c); }
+    else atlUpload(atl[e.a].n, e.x, e.y, c, true);   // (V11: padded, at the colour's spot)
     R.normals = (R.normals || 0) + 1;
   }
   // Which picture each sprite came from (models.js sprite, wrapped here: models.js and voxel.js are not changed, as the
@@ -1193,7 +1272,7 @@ void main() {
   let mCache = null;
   const curM = () => mCache || (mCache = lctx.getTransform());
   const tp = (x, y) => { const m = curM(); return [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]; };
-  const rnd = RS > 1 ? (v) => Math.round(v * RS) / RS : Math.round;   // (a picture's spot: whole pixels of the frame)
+  const rnd = (v) => (RS !== 1 ? Math.round(v * RS) / RS : Math.round(v));   // (a picture's spot: whole pixels of the frame)
   const scl = () => { const m = curM(); return Math.hypot(m.a, m.b) + Math.hypot(m.c, m.d); };
   // (stage 3) The blend the bits are drawn with: when it changes between two WebGL does, what is on the layer is cut out
   // first and drawn with its own (a glow drawn 'lighter' adds, as in 2D); other blends act on the layer as it is.
@@ -1537,7 +1616,7 @@ void main() { o = vec4(vC, 1.0); o1 = vec4(0.0, 0.0, 0.0, 1.0); }`;
     if (!useDepth) gl.disable(gl.DEPTH_TEST);
   }
   function drawRec(useDepth) {
-    gl.useProgram(P2); gl.viewport(0, 0, FW * RS, FH * RS);
+    gl.useProgram(P2); gl.viewport(0, 0, fpx(FW), fpx(FH));
     if (useDepth) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); } else gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false); gl.enable(gl.BLEND);
     gl.uniform2f(loc2.uSize, FW, FH); gl.uniform1i(loc2.uTex, 0); gl.activeTexture(gl.TEXTURE0);
@@ -1614,12 +1693,18 @@ void main() { o = vec4(vC, 1.0); o1 = vec4(0.0, 0.0, 0.0, 1.0); }`;
     let start = 0, calls = 0;
     // Each piece of state set only when it changes from the run before (a few hundred runs a frame in a big battle; most
     // of them differ only in the texture).
-    let cS = -1, cB = -2, cO = -1, cN, cHN = -1, cT;
+    let cS = -1, cB = -2, cO = -1, cN, cHN = -1, cT, cS1 = -1;
+    // (the sampler of a run: as before, smooth only where the picture is stretched with smoothing on; V11: 'linear' smooth for
+    // every picture, 'mip' smooth from the mip levels where the texture has them (atlas pages, own textures), else smooth)
+    const V11S = R.v11 && R.v11filter !== 'nearest';
+    if (V11S && R.v11filter === 'mip' && !R.mipS) { R.mipS = gl.createSampler(); gl.samplerParameteri(R.mipS, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.samplerParameteri(R.mipS, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.samplerParameteri(R.mipS, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.samplerParameteri(R.mipS, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
+    const sampOf = (t, smooth) => (!V11S ? (smooth ? R.linS : null) : R.v11filter === 'mip' && mipTex.has(t) ? R.mipS : R.linS);
     for (let i = 1; i <= list.length; i++) {   // runs of the same texture and blend in one call
       const a = list[start], r = list[i];
       if (r && r.tex === a.tex && r.b === a.b && r.ntex === a.ntex && (r.s | 0) === (a.s | 0)) continue;
       const s1 = a.s ? 1 : 0, ov = a.b === 0 && normals ? 1 : 0, nt = (normals && a.ntex) || R.none, hn = normals && a.ntex ? 1 : 0;
-      if (s1 !== cS) { gl.bindSampler(0, s1 ? R.linS : null); cS = s1; }
+      const sp = sampOf(a.tex, s1); if (sp !== cS) { gl.bindSampler(0, sp); cS = sp; }
+      if (V11S) { const sp1 = sampOf(nt, 1); if (sp1 !== cS1) { gl.bindSampler(1, sp1); cS1 = sp1; } }
       if (a.b >= 0 && a.b !== cB) { gl.blendFunc(BF[a.b][0], BF[a.b][1]); cB = a.b; }   // (-1: the blend set by the caller)
       if (ov !== cO) { gl.uniform1f(loc2.uOver, ov); cO = ov; }
       if (nt !== cN) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nt); gl.activeTexture(gl.TEXTURE0); cN = nt; }
@@ -1628,7 +1713,7 @@ void main() { o = vec4(vC, 1.0); o1 = vec4(0.0, 0.0, 0.0, 1.0); }`;
       gl.drawArrays(gl.TRIANGLES, start * 6, (i - start) * 6); calls++;
       start = i;
     }
-    gl.bindSampler(0, null);
+    gl.bindSampler(0, null); if (V11S) gl.bindSampler(1, null);
     return calls;
   }
   // ---- Stage 4: the light pass -------------------------------------------------------------------------------------
@@ -1823,12 +1908,12 @@ void main() {
     to(3, 0, 0, 0, 0); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
     splat(dayL.filter((l) => l[4][0] === 'p').map(([x, y, r, a, col, f]) => [Lp[col], x - r, y - r * f, r * 2, r * 2 * f, a * POOL_DAY]), L, hw, hh, sc);
     // The scene, lit, into the canvas.
-    litFb(W * RS, H * RS); gl.viewport(0, 0, W * RS, H * RS); gl.disable(gl.BLEND);
+    litFb(fpx(W), fpx(H)); gl.viewport(0, 0, fpx(W), fpx(H)); gl.disable(gl.BLEND);
     gl.useProgram(P3);
     const bind = (u, t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(loc3[u], i); };
     if (look && !cloudT && typeof cloudShadowPic === 'function') cloudT = texFrom(cloudShadowPic(), true);
     bind('uScene', SC.c, 0); bind('uNrm', SC.n, 1); bind('uSh', B.b[0].t, 2); bind('uGlow', B.b[1].t, 3); bind('uWarm', B.b[2].t, 4); bind('uPool', B.b[3].t, 5); bind('uCloud', cloudT || R.none, 6);
-    gl.uniform2f(loc3.uSize, W * RS, H * RS); gl.uniform1f(loc3.uRS, RS); gl.uniform2f(loc3.uHalf, hw, hh);
+    gl.uniform2f(loc3.uSize, fpx(W), fpx(H)); gl.uniform1f(loc3.uRS, RS); gl.uniform2f(loc3.uHalf, hw, hh);
     gl.uniform2f(loc3.uOrg, L ? L.vx : 0, L ? L.vy : 0); gl.uniform2f(loc3.uCam, L ? L.cam[0] : 0, L ? L.cam[1] : 0); gl.uniform2f(loc3.uScr, L ? L.sw : W, L ? L.sh : H);
     gl.uniform1f(loc3.uLook, look ? 1 : 0); gl.uniform1f(loc3.uT, G ? G.t : 0); gl.uniform1f(loc3.uNrmK, L && !R.lite ? R.nrmK : 0);
     const SUN = L && dnMap && R.sun ? sunNow(G.t) : null;
@@ -1891,7 +1976,10 @@ void main() { o = texture(uLit, vUV); }`;
       gl.useProgram(P4);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, LIT.t); gl.uniform1i(loc4.uLit, 0);
       if (!R.linS) { R.linS = gl.createSampler(); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.samplerParameteri(R.linS, k, gl.LINEAR); gl.samplerParameteri(R.linS, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.samplerParameteri(R.linS, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
-      gl.bindSampler(0, smooth || RS > 1 ? R.linS : null);   // (HD: the frame is finer than the view; always smooth)
+      const one = R.v11 && Math.abs(w - LIT.w) <= 1 && Math.abs(h - LIT.h) <= 1;   // (V11: the frame is the screen's size: 1:1, no filtering)
+      if (one) { w = LIT.w; h = LIT.h; }
+      gl.bindSampler(0, !one && (smooth || RS > 1) ? R.linS : null);   // (HD: the frame is finer than the view; always smooth)
+      R.present11 = one;
       gl.uniform4f(loc4.uRect, x, y, w, h); gl.uniform2f(loc4.uScreen, cv.width, cv.height);
       gl.bindBuffer(gl.ARRAY_BUFFER, R.unit); gl.enableVertexAttribArray(loc4.aQ); gl.vertexAttribPointer(loc4.aQ, 2, gl.FLOAT, false, 8, 0);
       gl.drawArrays(gl.TRIANGLES, 0, 6); R.calls++;
@@ -1963,7 +2051,7 @@ void main() { o = texture(uLit, vUV); }`;
       sync(null);
       const t0 = performance.now();
       flush(); sync('wFlush');
-      sceneFb(FW * RS, FH * RS); drawRec(true); sync('wScene');
+      sceneFb(fpx(FW), fpx(FH)); drawRec(true); sync('wScene');
       const t1 = performance.now();
       lightPass(L || null); sync('wLight');
       const t2 = performance.now();
@@ -1980,5 +2068,24 @@ void main() { o = texture(uLit, vUV); }`;
   };
   R.off = () => { failed = true; };
   R.ready = () => !failed && !R.paused && !!G && !!G.ground && !!G.ground.gl;   // (this frame will be drawn by WebGL, as far as can be told before)
+  // V11 Phase 2 diagnostics (R.diag, ?diag=1): sizes from the objects themselves; memory is what the textures hold (RGBA8 4
+  // bytes a pixel, mip levels a third more), not a measure of the browser's own use (it cannot be read).
+  R.diag = () => {
+    const MB = (b) => +(b / 1048576).toFixed(1), mipK = (lv) => [1, 1, 1.25, 1.3125][lv] || 1.333;
+    const fb = (SC ? SC.w * SC.h * 12 : 0) + (LIT ? LIT.w * LIT.h * 4 : 0) + (LB ? LB.w * LB.h * 16 : 0);
+    const pages = atl ? atl.filter(Boolean).length : 0, atlasB = pages * ATL * ATL * 4 * (mipK(ATL_LV) + 1);   // (colour with its levels, normals one level)
+    let own = 0; for (const e of texOf.values()) own += e.w * e.h * 4 * (mipTex.has(e.t) ? 1.333 : 1);
+    let gnd = 0; if (S && G && G.ground && G.ground.gl) { const T = G.ground.gl.T * (G.ground.K || 1); for (const e of S.tex.values()) gnd += T * T * 4 * (e.d ? 2 : 1); }
+    const res = typeof tpackV10Diag === 'function' ? tpackV10Diag() : { MB: 0, tier: 0 };
+    const d = {
+      frame: { w: SC ? SC.w : 0, h: SC ? SC.h : 0, canvas: cv ? [cv.width, cv.height] : null, rs: +RS.toFixed(2), dpr: R.dprNow || 1, zoom: R.zoomNow ? +R.zoomNow.toFixed(2) : null, v11: R.v11, filter: R.v11filter, oneToOne: !!R.present11 },
+      mem: { framebuffers: MB(fb), atlas: MB(atlasB), atlasPages: pages, atlasLevels: ATL_LV, own: MB(own), ownTextures: texOf.size, ground: MB(gnd), groundTiles: S ? S.tex.size : 0, resources: res.MB },
+      res, spikes: R.spikes(), up: Object.assign({}, R.up), ctxLost: R.ctxLost, calls: R.calls || 0, quads: R.quads || 0,
+      heapMB: typeof performance !== 'undefined' && performance.memory ? MB(performance.memory.usedJSHeapSize) : null,
+    };
+    if (typeof window !== 'undefined') window.RH_DIAG = d;
+    return d;
+  };
   return R;
 })();
+
