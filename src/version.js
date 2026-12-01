@@ -4,6 +4,17 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.01.5', date: '1 December 2026', title: 'Kill bounty and one-tap squads', groups: [
+    ['New', [
+      'Kill bounty: destroying an enemy unit or structure gives you 10% of its cost in credits, shown as "+$" rising from where it was destroyed. In skirmish and online.',
+      'One-tap squads on phones and tablets: INFANTRY, VEHICLES and AIRCRAFT buttons show how many you have and select all of them anywhere on the map in one tap, ready for an order. VEHICLES leaves out Ore Trucks, Outposts and Construction Yards. A button lights up while that whole group is selected.',
+    ]],
+    ['Changed', [
+      'On phones and tablets AUTO, ALLY, GIVE, RETURN and SELECT are much bigger: their own row along the bottom in portrait, two rows in the sidebar in landscape.',
+      'The RETURN button no longer shows as an emoji on iPhones.',
+      'The Field Manual and What\'s New have the same red-and-black look as the rest of the menus.',
+    ]],
+  ] },
   { v: '2026.12.01.4', date: '1 December 2026', title: 'Service record: ratings, medals and more', groups: [
     ['New', [
       'Online 1 v 1 rating: play an online 1 v 1 with both players signed in and you get a rating, starting at 1,000. A win takes points from the loser (more for beating a stronger player). Surrendering or leaving counts as a loss. The Leaderboard has a new Online 1 v 1 tab.',
