@@ -1,0 +1,2 @@
+00:40.380  render           | Saved: 'tools/blender/reference/btr/gate2/renders/insp/elev_front.png'
+01:26.288  render           | Saved: 'tools/blender/reference/btr/gate2/renders/insp/elev_rear.png'
