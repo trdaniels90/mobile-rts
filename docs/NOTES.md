@@ -3722,6 +3722,17 @@ Owner's pick, 2026-11-30, passed on by the contributor: "I think the raider pers
   structures; the other lost its Transports to the first side's warships), and a Hard 2 v 2 (all four built yards and Transports by
   minute 9; two had landed 12 and 9 units).
 
+## A big navy on Hard, Twin Isles (contributor's change by JGFortanelli, branch `friend/isles-hard-navy`, not released; single player skirmish; awaiting the owner's OK)
+
+- Only when the map is Twin Isles (`G.mapId === 'isles'`), the computer is on Hard and it is cut off by sea (`team.naval.isle`):
+  `bigNavy(team)` in ai.js. Every other map and difficulty is unchanged.
+- **Two yards** (`BIG_NAVY_YARDS`): once the first Naval Yard or Submarine Pen stands, a second goes up (doubled yards build faster, `BOOSTED`).
+- **A fleet of `BIG_NAVY_WANT` 14 warships** (plus up to 3 more against enemy ships), not held back by the land army's cap; Allies pick
+  Destroyers 75% of the time. Transports still come first (the queue must be empty for a warship, as before).
+- **Sails `BIG_NAVY_SAIL` 6 at a time** (3 when enemy ships are seen) instead of 3 (or 1).
+- Measured headless (computer v computer, Hard, Twin Isles, 20 to 25 min): before, at most 7 warships and one yard; after, two yards
+  each and peaks of 9 to 15 warships. `isle-outpost.js` still passes.
+
 ## Fog of war over raised ground: no grid lines (2026-11-29, looks only, both modes)
 
 - **Seen (owner):** thin dark diagonal lines in a diamond grid near the edge of the explored ground. On maps with raised

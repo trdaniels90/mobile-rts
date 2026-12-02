@@ -1170,9 +1170,14 @@ function aiNaval(team) {
   team.naval = { ok: best >= 0, water: best, body, creep: 0, creeping: false, spotT: -99, spot: null, isle };
   return team.naval;
 }
+// Hard on Twin Isles (contributor's change, branch `friend/isles-hard-navy`, single player): a big, strong navy. A second yard
+// (doubled yards build faster), a fleet of BIG_NAVY_WANT warships, mostly Destroyers for the Allies, sailing out BIG_NAVY_SAIL
+// at a time.
+const BIG_NAVY_YARDS = 2, BIG_NAVY_WANT = 14, BIG_NAVY_SAIL = 6;
+const bigNavy = (team) => G.mapId === 'isles' && diffKeyOf(team) === 'hard' && !!(team.naval && team.naval.isle);
 function aiNavalNext(team, n, take, slot) {
-  const yard = shipYardOf(team), P = aiNaval(team);
-  if (!P.ok || slot !== 'structure' || n(yard) >= 1 || n('factory') < 1 || n('refinery') < 2 || !available(team, yard)) return null;
+  const yard = shipYardOf(team), P = aiNaval(team), yards = bigNavy(team) && n(yard) >= 1 && n('factory') >= 1 ? BIG_NAVY_YARDS : 1;
+  if (!P.ok || slot !== 'structure' || n(yard) >= yards || n('factory') < 1 || n('refinery') < 2 || !available(team, yard)) return null;
   if (aiWaterSpot(team, yard)) return take(yard);
   if (P.creep < NAVAL_CREEP && available(team, 'power') && team.credits > 800) { P.creeping = true; return take('power'); }
   return null;
@@ -1209,7 +1214,7 @@ function aiFleet(team, c, money, capped) {
   const yard = shipYardOf(team);
   if (!c[yard]) return;
   const fleet = unitsOf(team.id).filter((u) => u.def.naval && u.def.weapon);
-  const dk = diffKeyOf(team), want = dk === 'easy' ? 2 : dk === 'hard' ? 6 : 4;
+  const dk = diffKeyOf(team), big = bigNavy(team), want = big ? BIG_NAVY_WANT : dk === 'easy' ? 2 : dk === 'hard' ? 6 : 4;
   // Cut off by sea: Transports to carry the army across come first (aiFerry), as many as FERRY_WANT.
   if (team.naval && team.naval.isle) {
     const lift = team.faction === 'allies' ? 'lst' : 'lcu', have = unitsOf(team.id).filter((u) => u.type === lift).length + (team.queues.naval || []).filter((i) => i.type === lift).length;
@@ -1218,13 +1223,14 @@ function aiFleet(team, c, money, capped) {
     aiFerry(team);
   }
   const foeShips = enemyUnitsOf(team.id).filter((u) => u.def.naval && !camoHidden(u, team.id)).length;
-  if (!capped && money > 700 && !(team.queues.naval || []).length && fleet.length < want + Math.min(3, foeShips)) {
-    const pick = team.faction === 'soviets' ? 'sub' : Math.random() < (foeShips ? 0.6 : 0.4) ? 'destroyer' : 'gunboat';
+  // (The big navy is not held back by the land army's cap: on Twin Isles the sea is the battlefield.)
+  if ((!capped || big) && money > 700 && !(team.queues.naval || []).length && fleet.length < want + Math.min(3, foeShips)) {
+    const pick = team.faction === 'soviets' ? 'sub' : Math.random() < (big ? 0.75 : foeShips ? 0.6 : 0.4) ? 'destroyer' : 'gunboat';
     if (available(team, pick)) startProduction(team, pick);
   }
   const home = buildingsOf(team.id).find((b) => b.type === yard);
   const waiting = fleet.filter((u) => u.order.type === 'guard' && !u.manual);
-  if (waiting.length >= NAVAL_SAIL || (foeShips && waiting.length)) for (const u of waiting) setHunt(u);
+  if (waiting.length >= (big ? BIG_NAVY_SAIL : NAVAL_SAIL) || (foeShips && waiting.length >= (big ? 3 : 1))) for (const u of waiting) setHunt(u);
   for (const u of fleet) if (u.order.type === 'hunt' && u.hp < u.maxHp * 0.3 && home) {   // badly hurt: back to the yard
     const s = waterSpot(home.x, home.y, 5, shipBody(u)); if (s) { setGuard(u, s.x, s.y); goTo(u, s.x, s.y); }
   }
