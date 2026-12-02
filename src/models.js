@@ -6690,9 +6690,17 @@ function rockSprite(v, sc) {
 const BRIDGE_PIC = { L: [79, 252], F: [393, 94], R: [1661, 613] };
 let bridgePicImg = null;
 const bridgePicCache = new WeakMap();
-if (PIC_ON) fetch('pics/bridge.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error('bridge')))).then((b) => createImageBitmap(b)).then((im) => { bridgePicImg = im; }).catch(() => {});
+// (V12 Phase 1: the generic pictures below (bridge, ore, gems; 6 + 18 MB decoded) are fetched when first wanted, not at
+// page load: a battle asks for the ones its map uses while its Loading card shows (art.js genericPicsFor), and a map that
+// uses none (Copper Bluffs: its own fields and the V11 bridge) never loads them. genericPicLoad: once per picture.)
+const genericPicP = {};
+function genericPicLoad(k) {
+  if (!PIC_ON || genericPicP[k]) return genericPicP[k] || Promise.resolve(null);
+  return (genericPicP[k] = fetch('pics/' + k + '.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error(k)))).then((b) => createImageBitmap(b))
+    .then((im) => { if (k === 'bridge') bridgePicImg = im; else fieldPicImg[k] = im; return im; }).catch(() => null));
+}
 function bridgeSprite(b) {
-  if (!bridgePicImg) return null;
+  if (!bridgePicImg) { genericPicLoad('bridge'); return null; }
   const alongX = Math.abs(b.a.y - b.b.y) < 0.5, alongY = Math.abs(b.a.x - b.b.x) < 0.5;
   if (!alongX && !alongY) return null;
   let sp = bridgePicCache.get(b);
@@ -6728,10 +6736,10 @@ const FIELD_PICS = { N: 6, NG: 6, K: 3,   // (the owner's picture of loose gems 
     // (8 x 8 cells a picture: the crystals half the size of 4 x 4; owner: "ore / gems need to be smaller")
   TW: 126, TH: 132, OX: -20.971, OY: -16 }, fieldPicImg = {};
 const fieldPicCache = new Map();
-if (PIC_ON) for (const k of ['ore', 'gems']) fetch('pics/' + k + '.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error(k)))).then((b) => createImageBitmap(b)).then((im) => { fieldPicImg[k] = im; }).catch(() => {});
 function fieldSprite(gem, lv, cx, cy) {
   const k = gem ? 'gems' : 'ore', im = fieldPicImg[k];
-  if (!im || (typeof snowy === 'function' && snowy())) return null;
+  if (!im) { if (!(typeof snowy === 'function' && snowy())) genericPicLoad(k); return null; }
+  if (typeof snowy === 'function' && snowy()) return null;
   const F = FIELD_PICS, N = gem ? F.NG : F.N, i = cx % N, j = cy % N, key = k + lv + ':' + i + ':' + j;
   let s = fieldPicCache.get(key);
   if (s) return s;

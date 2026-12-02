@@ -5136,3 +5136,23 @@ Revision 4 is locked as the official HD modular road bridge (`docs/v11-hd-bridge
 diagonal bridges, other widths, destructible spans). No more bridge artwork revisions. Material textures are deferred to the
 shared environmental material library (`docs/v11-bridge-material-texture-spec.md`). iPhone testing is pending. Pre-release
 steps (sprite rebake, offline cache, branch integration): `docs/v11-prerelease-checklist.md`.
+
+## V12 Phase 1: technical consolidation (branch claude/ra2-models, 2026-12-02; no visual change; awaiting approval)
+
+Report: `docs/v12-phase1-report.md`. Branch assessment: `docs/v12-branch-integration-assessment.md` (camera 30° here against 33.4°
+on `ra2` and `main`; two vehicle systems; strategy).
+- **Generic pictures** (`pics/ore.webp`, `gems.webp`, `bridge.webp`):
+  - models.js `genericPicLoad(k)` fetches each once (fieldSprite and bridgeSprite call it if not loaded).
+  - art.js `genericPicsFor(G)`, called by ui.js `loading()` when a battle's Loading card starts (not for the paused menu
+    world), asks for the ones the map draws. `genericPicsReady()` holds the card.
+  - With the V11 bridge, ui.js never calls `bridgeSprite` while the V11 sheet loads.
+  - Copper Bluffs loads none (−24.2 MB decoded).
+- **Ground bake:** its code fingerprint hashes models.js. A loader-only change is a `--restamp`, not a rebake.
+- **Atlas:** capped at `ATL_N` pages (2 on phones and tablets, 3 on computers) with LRU page emptying.
+  - Emulate phones with Playwright device profiles and `navigator.deviceMemory` removed, or the game takes them for
+    computers.
+  - Diagnostics: `atlasMax`, `atlEmptied`, `atlFull`, `ownEvicted`, `gpuMB`, `load` (`GLR.loadInfo`, set by ui.js when the
+    Loading card ends), `sessionMin` and `statsMin`.
+- **sw.js:** `ART` gains Copper Bluffs' artwork, the HD manifests and main sheets, and the generic pictures (moved from
+  `FILES`). Tested offline locally; not deployed.
+- **Private diagnostic build:** republished to the same artifact (slug `17c0b121-…`), title "[PRIVATE V12 DIAGNOSTIC]".

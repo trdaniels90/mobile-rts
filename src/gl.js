@@ -42,7 +42,7 @@ const GLR = (() => {
   R.resChanges = 0;
   R.ctxLost = 0;
   const spk = { iv: [], all: [], last: 0, s50: 0, s100: 0, s250: 0, max: 0, t0: 0, n: 0 };
-  R.resetStats = () => { Object.assign(spk, { iv: [], all: [], last: 0, s50: 0, s100: 0, s250: 0, max: 0, t0: 0, n: 0 }); R.resChanges = 0; R.ctxLost = 0; if (R.up) for (const k in R.up) R.up[k] = 0; };
+  R.resetStats = () => { Object.assign(spk, { iv: [], all: [], last: 0, s50: 0, s100: 0, s250: 0, max: 0, t0: 0, n: 0 }); R.resChanges = 0; R.ctxLost = 0; R.atlEmptied = 0; R.atlFull = 0; R.ownEvicted = 0; R.statsT0 = performance.now(); if (R.up) for (const k in R.up) R.up[k] = 0; };
   if (/[?&]gl=stats\b/.test(q) || DIAG || /[?&]glstats\b/.test(q) || (typeof location !== 'undefined' && /glstats/.test(location.hash)) || (typeof GL_STATS !== 'undefined' && GL_STATS)) {
     const T = ['gnd', 'tsh', 'crag', 'list', 'tree', 'bld', 'unit', 'misc', 'edge', 'fx', 'air', 'gpu', 'bars', 'blit', 'night', 'wthr'];
     let box = null, n = 0, ms = 0, worst = 0, t0 = performance.now();
@@ -106,7 +106,9 @@ const GLR = (() => {
       + `MB fb ${d.mem.framebuffers} atlas ${d.mem.atlas} own ${d.mem.own} ground ${d.mem.ground} res ${d.mem.resources} (${d.res.tier ? 'tier ' + d.res.tier : 'full'})\n`
       + `avg ${d.spikes.fps} fps  p95 ${d.spikes.p95} p99 ${d.spikes.p99} max ${d.spikes.max} ms  >50 ${d.spikes.over50} >100 ${d.spikes.over100} >250 ${d.spikes.over250}\n`
       + `uploads ${d.up.atlas}/${d.up.own}/${d.up.ground}  allocs fb ${d.up.fb} tex ${d.up.created} res tiles ${d.mem.resTiles || 0} (made ${d.mem.resBuilt || 0}, evicted ${d.mem.resEvicted || 0})  res changes ${d.resChanges}  lost ${d.ctxLost}  renderer ${d.renderer}  DPR mode ${d.dprMode}`
-      + (d.heapMB ? `  heap ${d.heapMB} MB` : '');
+      + (d.heapMB ? `  heap ${d.heapMB} MB` : '') + '\n'
+      + `atlas pages ${d.mem.atlasPages}/${d.atlasMax}  emptied ${d.atlEmptied} full ${d.atlFull}  own textures ${d.mem.ownTextures} (evicted ${d.ownEvicted})  est. GPU ${d.gpuMB} MB\n`
+      + `load ${d.load ? (d.load.ms / 1000).toFixed(1) + ' s' + (d.load.full ? '' : ' (timed out)') : '-'}  session ${d.sessionMin} min  since reset ${d.statsMin} min  map ${d.map}`;
   }
   if (!R.on) return R;
   const GL_STEP = 16, TEX_MAX = 140;
@@ -683,7 +685,7 @@ void main() {
       // makes again tree blocks, crags and the like to save memory; their textures were kept for ever (a phone's 3 v 3
       // battle ran out of memory after some 17 minutes, 2026-11-21). One drawn again later is simply uploaded again.
       const tNow = performance.now();
-      if (R.frames % 60 === 0) for (const [img, e] of texOf) if (tNow - e.used > TEX_IDLE) { gl.deleteTexture(e.t); texOf.delete(img); }
+      if (R.frames % 60 === 0) for (const [img, e] of texOf) if (tNow - e.used > TEX_IDLE) { gl.deleteTexture(e.t); texOf.delete(img); R.ownEvicted = (R.ownEvicted || 0) + 1; }
       if (atlWipe && atl && atl.length) { atlWipe = false; let a = 0; for (let i = 1; i < atl.length; i++) if (atl[i].born < atl[a].born) a = i; emptyAtlas(atl[a]); }
       const A = G.ground.gl;
       try { resTick(A); } catch (err) { resOff(S.res, 'tick: ' + (err && err.message)); }
@@ -2124,6 +2126,13 @@ void main() { o = texture(uLit, vUV); }`;
       renderer: (R.v11force === false ? 'V10' : R.v11cap ? 'V11 cap ' + R.v11cap : 'V11') + (R.v11 ? '' : ' (classic frame)'), dprMode: (typeof window !== 'undefined' && window.RH_DPR) || 'auto', hd: typeof HD !== 'undefined' && HD.on,
       ua: typeof navigator !== 'undefined' ? navigator.userAgent : '', screen: typeof screen !== 'undefined' ? [screen.width, screen.height, typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1] : null,
       heapMB: typeof performance !== 'undefined' && performance.memory ? MB(performance.memory.usedJSHeapSize) : null,
+      // (V12 Phase 1: atlas page limit for this device, page emptyings (a page cleared to make room: its pictures upload again
+      // when next drawn), frames with every page in use, own textures let go when idle, the GPU memory these add up to, the
+      // battle's loading time and how long the page and the stats have been running)
+      atlasMax: ATL_N, atlEmptied: R.atlEmptied || 0, atlFull: R.atlFull || 0, ownEvicted: R.ownEvicted || 0, roomy: typeof GROUND_ROOMY !== 'undefined' ? GROUND_ROOMY : null,
+      gpuMB: +(MB(fb) + MB(atlasB) + MB(own) + MB(gnd) + (res.MB || 0)).toFixed(1),
+      load: R.loadInfo || null, map: typeof G !== 'undefined' && G ? G.mapId : null,
+      sessionMin: +(performance.now() / 60000).toFixed(1), statsMin: +((performance.now() - (R.statsT0 || 0)) / 60000).toFixed(1),
     };
     if (typeof window !== 'undefined') window.RH_DIAG = d;
     return d;

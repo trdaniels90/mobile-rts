@@ -860,7 +860,9 @@ function draw() {
     if (typeof bridgeSprite === 'function') (G.bridges || []).forEach((b, bi) => {
       if ((G.spans || []).some((s) => s.bi === bi && !s.alive)) return;
       const b11 = v11B ? tpackV11Bridge(b) : null;
-      const sp = b11 ? b11.under : bridgeSprite(b); if (!sp) return;
+      // (V12 Phase 1: with the V11 bridge, never the generic picture while its sheet loads (that fetched 6 MB for nothing);
+      // only if the sheet failed to load)
+      const sp = b11 ? b11.under : v11B && !(typeof V11B_FAIL !== 'undefined' && V11B_FAIL) ? null : bridgeSprite(b); if (!sp) return;
       if (b11) { sp.at = b11.at; for (const r of b11.strips) v11Rails.push(r); }
       if (sp.at.x > ox + bw + 400 || sp.at.y > oy + bh + 400 || Math.max(b.a.x, b.b.x) < ox - 400 || Math.max(b.a.y, b.b.y) < oy - 400) return;
       if (glRec) GLR.listDepth(Math.max(viewDepth(b.a.x, b.a.y), viewDepth(b.b.x, b.b.y)) + b.w);   // (its nearest end: never hidden by the bank)
@@ -2607,15 +2609,15 @@ function draw() {
   let splashEl = document.getElementById('splash'), splashOk = 0, splashLast = 0;
   function loading(now) {
     if (!G || G.paused || G.over || G.editing) return false;
-    if (!loadFor || loadFor.g !== G) loadFor = { g: G, since: now, done: false, at: now, slow: -1e9, nSlow: 0 };
+    if (!loadFor || loadFor.g !== G) { loadFor = { g: G, since: now, done: false, at: now, slow: -1e9, nSlow: 0 }; if (typeof genericPicsFor === 'function') genericPicsFor(G); }   // (V12 Phase 1: the generic pictures this battle's map draws)
     if (typeof GLR === 'object' && GLR) GLR.probe = !loadFor.done || now - loadFor.doneAt < 5000;   // (gl.js sync: where a freeze is)
     if (loadFor.done) return false;
     if (now - loadFor.at > 250 && !document.hidden) { loadFor.slow = now; loadFor.nSlow++; }
     loadFor.at = now;
     const rs = typeof GLR === 'object' && GLR && GLR.resident ? GLR.resident() : null;   // (gl.js stage 6: the whole ground, compressed)
-    const t = now - loadFor.since, ready = SpriteSheets.ready() && G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)) && (typeof cliffsReady !== 'function' || cliffsReady()) && (typeof tpackV10Ready !== 'function' || tpackV10Ready()) && (typeof tpackV11BridgeReady !== 'function' || tpackV11BridgeReady()) && t > LOAD_MIN;
+    const t = now - loadFor.since, ready = SpriteSheets.ready() && G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)) && (typeof cliffsReady !== 'function' || cliffsReady()) && (typeof tpackV10Ready !== 'function' || tpackV10Ready()) && (typeof tpackV11BridgeReady !== 'function' || tpackV11BridgeReady()) && (typeof genericPicsReady !== 'function' || genericPicsReady()) && t > LOAD_MIN;
     const most = rs === 'building' ? RES_LOAD_MAX : LOAD_MAX;
-    if (((ready || t > most) && now - loadFor.slow > SETTLE_MS) || t > SETTLE_MAX) { loadFor.done = true; loadFor.doneAt = now; loadFor.t = { ms: Math.round(t), full: !ready, slow: loadFor.nSlow }; showLoading(false, 1); return false; }
+    if (((ready || t > most) && now - loadFor.slow > SETTLE_MS) || t > SETTLE_MAX) { loadFor.done = true; loadFor.doneAt = now; loadFor.t = { ms: Math.round(t), full: !ready, slow: loadFor.nSlow }; if (typeof GLR === 'object' && GLR) GLR.loadInfo = { ms: Math.round(t), full: !ready, at: now, map: G.mapId }; showLoading(false, 1); return false; }
     // The bar: 90% for what loads (sprite sheets, the ground on screen, the crags: each the share of the most it waited
     // for), the rest while the frames settle (SETTLE_MS without a late one). It never goes back.
     const F = loadFor, part = (k, left) => { F[k] = Math.max(F[k] || 0, left); return F[k] ? 1 - left / F[k] : 1; };

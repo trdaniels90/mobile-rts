@@ -76,3 +76,21 @@ For each of these, tap **reset stats**, play or pan for 60 s, then tap **copy st
 Each JSON holds the average fps, p95, p99 and worst frame time, the gaps over 50, 100 and 250 ms, the frame size, memory by
 kind, framebuffer and texture allocations, resource tiles, texture uploads, lost contexts and resolution changes. Note whether
 the page ever reloaded by itself (iOS memory pressure) and how warm the phone got.
+
+## V12 Phase 1: the rebuilt diagnostic build
+
+The same link (https://claude.ai/artifact/3w7u5hzQxEPGJynv1XtnNc), rebuilt from the V12 Phase 1 code on 2026-12-02. Its panel
+adds:
+- atlas pages and this device's cap (2 expected on an iPhone and iPad)
+- pages emptied (each re-uploads what is drawn next), frames with every page busy, own textures let go
+- the estimated GPU memory
+- the battle's loading time, how long the page and the stats have run
+
+**What to do on each device:**
+1. Note the `load` figure after the battle starts.
+2. Tap **reset stats**.
+3. Pan across Copper Bluffs for 2 minutes at zoom 1, 2 and the maximum.
+4. Tap **copy stats**.
+5. Leave it running for 10 minutes and copy again, noting heat and whether the page ever reloaded by itself.
+
+**What to look out for:** a rising `emptied` count with long stalls (over 100 ms) points to atlas churn.

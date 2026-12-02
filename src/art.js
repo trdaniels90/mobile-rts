@@ -4248,6 +4248,26 @@ function mapFieldSprite(mf, gem, lv, cx, cy) {
   mapFieldCache.set(key, s);
   return s;
 }
+// V12 Phase 1: which of models.js's generic pictures a battle's map draws, fetched when the battle starts loading (ui.js
+// loading(): not for the paused world behind the start menu), not at page load: the ore and gem
+// fields unless the map has its own (MAPS `fields`) or V10's pieces, or snow covers them; the bridge picture on straight
+// bridges unless the map has the V11 bridge. genericPicsReady: the Loading card waits for them (a failed fetch counts as done).
+let genericPicsWait = null;
+function genericPicsFor(g) {
+  genericPicsWait = null;
+  if (typeof genericPicLoad !== 'function' || (typeof HEADLESS !== 'undefined' && HEADLESS) || !g) return;
+  const id = validMap(g.mapId), M = MAPS[id], want = [];
+  const anyOre = g.ore && g.ore.some((v) => v), anyGem = g.gem && g.gem.some((v) => v);
+  const ownFields = !!M.fields || (typeof tpackV10For === 'function' && tpackV10For(id));
+  if (!ownFields && mapTheme(id) !== 'snow') { if (anyOre) want.push('ore'); if (anyGem) want.push('gems'); }
+  const straight = (g.bridges || []).some((b) => Math.abs(b.a.x - b.b.x) < 0.5 || Math.abs(b.a.y - b.b.y) < 0.5);
+  if (straight && !(typeof tpackV11BridgeFor === 'function' && tpackV11BridgeFor(id))) want.push('bridge');
+  if (!want.length) return;
+  let left = want.length; genericPicsWait = { left };
+  const w = genericPicsWait;
+  for (const k of want) genericPicLoad(k).then(() => { w.left--; });
+}
+const genericPicsReady = () => !genericPicsWait || genericPicsWait.left <= 0;
 function drawOre(g, cx, cy, amount, gem) {
   const lv = amount >= 190 ? 3 : amount >= 120 ? 2 : amount >= 60 ? 1 : 0;   // untouched fields (up to 375) look the same as full ones
   const mf = MAPS[validMap(G.mapId)].fields;

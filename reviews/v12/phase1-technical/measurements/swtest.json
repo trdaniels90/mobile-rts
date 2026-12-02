@@ -1,0 +1,27 @@
+{
+ "cache": {
+  "keys": [
+   "red-horizon-2026.11.26.5"
+  ],
+  "r": {
+   "pics/veg-v7.webp": true,
+   "pics/rocks-v9f.webp": true,
+   "pics/res-v10.webp": true,
+   "pics/bridge-v11r4-x.webp": true,
+   "tpack/bridge-v11r4.json": true,
+   "textures/v8/grass.webp": true,
+   "pics/ore.webp": true,
+   "pics/bridge.webp": true
+  }
+ },
+ "onlineBattle": true,
+ "offlineBattle": true,
+ "offlineState": {
+  "bridge": true,
+  "res": 326,
+  "missing": 16,
+  "version": "2026.11.26.5"
+ },
+ "failedOffline": [],
+ "errs": []
+}

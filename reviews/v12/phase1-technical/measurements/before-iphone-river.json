@@ -1,0 +1,234 @@
+{
+ "dev": "iphone",
+ "map": "river",
+ "url": "http://127.0.0.1:8766/index.html?style=ra2&hd=1&diag=1",
+ "loadWall": 2188,
+ "wallMs": 67056,
+ "atMenu": [
+  "/pics/ore.webp",
+  "/pics/gems.webp",
+  "/pics/bridge.webp"
+ ],
+ "genericFetched": [
+  "/pics/ore.webp",
+  "/pics/gems.webp",
+  "/pics/bridge.webp"
+ ],
+ "bytes": 28610369,
+ "files": 54,
+ "diag": {
+  "pages": 2,
+  "atlasMB": 64,
+  "uploads": {
+   "atlas": 2704,
+   "own": 650,
+   "mips": 0,
+   "ground": 0,
+   "created": 112,
+   "fb": 6
+  },
+  "own": 7.9,
+  "ownTex": 6,
+  "fb": 1,
+  "ground": 0,
+  "res": 0,
+  "spikes": {
+   "fps": 26.6,
+   "frames": 1580,
+   "p50": 23.2,
+   "p95": 208.5,
+   "p99": 276.2,
+   "max": 493,
+   "recentP95": 28.8,
+   "over50": 369,
+   "over100": 80,
+   "over250": 43
+  },
+  "lost": 0,
+  "frame": {
+   "w": 346,
+   "h": 188,
+   "canvas": [
+    598,
+    322
+   ],
+   "rs": 2,
+   "dpr": 1,
+   "zoom": 3.5,
+   "v11": false,
+   "filter": "mip",
+   "oneToOne": false
+  }
+ },
+ "per": [
+  [
+   1,
+   1,
+   null,
+   337,
+   14,
+   null
+  ],
+  [
+   1,
+   2,
+   null,
+   495,
+   14,
+   null
+  ],
+  [
+   1,
+   2,
+   null,
+   808,
+   14,
+   null
+  ],
+  [
+   1,
+   2,
+   null,
+   1072,
+   29,
+   null
+  ],
+  [
+   1,
+   2,
+   null,
+   1261,
+   24,
+   null
+  ],
+  [
+   1,
+   2,
+   null,
+   1645,
+   103,
+   null
+  ],
+  [
+   1,
+   2,
+   null,
+   1711,
+   103,
+   null
+  ],
+  [
+   2,
+   2,
+   null,
+   1813,
+   86,
+   null
+  ],
+  [
+   2,
+   2,
+   null,
+   1905,
+   87,
+   null
+  ],
+  [
+   2,
+   2,
+   null,
+   2119,
+   10,
+   null
+  ],
+  [
+   2,
+   2,
+   null,
+   2251,
+   10,
+   null
+  ],
+  [
+   2,
+   2,
+   null,
+   2307,
+   10,
+   null
+  ],
+  [
+   2,
+   2,
+   null,
+   2495,
+   11,
+   null
+  ],
+  [
+   2,
+   2,
+   null,
+   2552,
+   10,
+   null
+  ],
+  [
+   3.5,
+   2,
+   null,
+   2627,
+   10,
+   null
+  ],
+  [
+   3.5,
+   2,
+   null,
+   2703,
+   11,
+   null
+  ],
+  [
+   3.5,
+   2,
+   null,
+   2704,
+   7,
+   null
+  ],
+  [
+   3.5,
+   2,
+   null,
+   2704,
+   7,
+   null
+  ],
+  [
+   3.5,
+   2,
+   null,
+   2704,
+   5,
+   null
+  ],
+  [
+   3.5,
+   2,
+   null,
+   2704,
+   8,
+   null
+  ],
+  [
+   3.5,
+   2,
+   null,
+   2704,
+   7,
+   null
+  ]
+ ],
+ "errs": []
+}
