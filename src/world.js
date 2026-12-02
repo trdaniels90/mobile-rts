@@ -1076,7 +1076,7 @@ function updateEngineer(u, dt) {
     const need = captureTime(t);
     if (need) {
       if (t.capU && t.capU !== u.id && G.byId.get(t.capU) && G.byId.get(t.capU).alive && G.byId.get(t.capU).order.target === t) return;   // (one at a time; the next takes over if he falls)
-      if (t.capU !== u.id) { t.capU = u.id; t.capture = 0; notify(teamOf(t), 'capture', 'Construction Yard under capture', 8); }
+      if (t.capU !== u.id) { t.capU = u.id; t.capture = 0; }
       u.dest = null; u.path = null;
       t.capture = Math.min(1, (t.capture || 0) + dt / need);
       if (t.capture < 1) return;
@@ -4793,7 +4793,7 @@ function updateUnit(u, dt) {
     }
   }
   if (o.type === 'move') {
-    if (followPath(u, dt) && !u.needPath && !(u.homeward && recoverPilot(u)) && !u.homeward) setGuard(u);
+    if (followPath(u, dt) && !u.needPath && !(u.homeward && recoverPilot(u)) && !u.homeward) { const drop = o.drop; setGuard(u); if (drop) commandUnload([u]); }   // (drop: UNLOAD AT, commandUnloadAt)
   } else if (u.target) {
     engage(u, u.target, dt);
   } else if (u.waitLeader > G.t) {
@@ -5653,7 +5653,6 @@ function updateAir(u, dt) {
   // early; aircraft already on one keep to it.
   if (!u.retreat && !u.defending && u.hp < u.maxHp * 0.35 && (u.order.type === 'hunt' || u.order.type === 'guard') && padFor(u)) {
     u.retreat = true;
-    notify(G.teams[u.team], 'retreat', 'Aircraft returning for repairs', 10);
   }
   if (u.retreat && !padFor(u)) u.retreat = false;   // pad lost on the way: fight on
   // Out of ammo, retreating, or told to wait on the pad: head home and land.
@@ -6051,6 +6050,37 @@ function commandUnload(units) {
     if (!u || !u.alive || u.kind !== 'unit' || !(u.def.apc || u.def.ferry) || !(u.cargo && u.cargo.length)) continue;
     setGuard(u, u.x, u.y); u.target = null; u.unload = true; u.unloadT = 0;
   }
+}
+// UNLOAD AT (the selection bar, then a tap): loaded naval Transports sail to the beach nearest the tapped spot and land their
+// troops there. Each gets its own water cell against the shore (2 cells apart), in its own body of water, within FERRY_DROP_R
+// cells of the tap; the order is a move with `drop` set, and arriving turns it into commandUnload. False: no beach in reach.
+const FERRY_DROP_R = 10;
+function commandUnloadAt(units, x, y) {
+  const ships = units.filter((u) => u && u.alive && u.kind === 'unit' && u.def.ferry && (u.cargo || []).length);
+  if (!ships.length) return false;
+  const N = navCells(), cx = Math.floor(x / CELL), cy = Math.floor(y / CELL), taken = [];
+  let any = false;
+  for (const u of ships.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))) {
+    const body = shipBody(u);
+    let best = null, bd = Infinity;
+    for (let j = -FERRY_DROP_R; j <= FERRY_DROP_R; j++) for (let i = -FERRY_DROP_R; i <= FERRY_DROP_R; i++) {
+      const X = cx + i, Y = cy + j, d = Math.hypot(i, j);
+      if (d >= bd || d > FERRY_DROP_R || !inMap(X, Y)) continue;
+      const c = idx(X, Y);
+      if (!N.cells[c] || G.terr[c] !== 4 || (body && N.body[c] !== body) || taken.some((t) => Math.hypot(t.X - X, t.Y - Y) < 2)) continue;
+      let shore = false;
+      for (let k = 0; k < 8 && !shore; k++) { const a = X + DIRS8[k][0], b = Y + DIRS8[k][1]; if (inMap(a, b) && passableAt((a + 0.5) * CELL, (b + 0.5) * CELL)) shore = true; }
+      if (shore) { bd = d; best = { X, Y }; }
+    }
+    if (!best) continue;
+    taken.push(best); any = true;
+    const p = cellCenter(idx(best.X, best.Y));
+    u.target = null; u.staged = false; u.defending = false; u.homeward = false; u.unload = false; takeOver(u, 'move');
+    u.order = { type: 'move', x: p.x, y: p.y, drop: true };
+    goTo(u, p.x, p.y);
+  }
+  if (!any) say(ships[0].team, 'No beach there');
+  return any;
 }
 function updateUnload(u, dt) {
   if (!u.cargo || !u.cargo.length || u.order.type !== 'guard') { u.unload = false; return; }
@@ -6838,15 +6868,6 @@ function logSample() {
     trucks: G.teams.map((t) => unitsOf(t.id).filter((u) => u.def.harvester).length) });
   L.lastT = G.t;
 }
-// The announcer's nudge to grow the economy: fewer than two Ore Trucks per refinery, a War Factory
-// to build one, none on the way and the money for it. The computer keeps two per refinery.
-function adviseTrucks(team) {
-  if (G.t < 120 || G.over || !available(team, 'harv')) return;
-  const refs = buildingsOf(team.id).filter((b) => b.type === 'refinery').length;
-  const trucks = unitsOf(team.id).filter((u) => u.def.harvester).length;
-  if (!refs || trucks >= refs * 2 || team.queues.vehicle.some((i) => i.type === 'harv') || team.credits < UNIT_DEFS.harv.cost) return;
-  notify(team, 'trucks', 'More ore trucks needed', 90);
-}
 // more: extra fields. ai: 1 marks a computer's base moves (ai.js aiLog): in the match report only, not drawn in the debrief.
 function logEvent(team, kind, more) { G.log.events.push(Object.assign({ t: Math.round(G.t), team, kind }, more)); }
 function logWave(team, big) {
@@ -7164,7 +7185,7 @@ function update(dt) {
   if ((T.ai -= dt) <= 0) { T.ai += 1 / nT; if (T.ai <= 0) T.ai = 1 / nT; T.aiI = ((T.aiI || 0) + 1) % nT; const team = G.teams[T.aiI]; if (!G.over && team && team.isAI && !DIAG.flags.noai) aiThink(team); }
   if ((T.grp = (T.grp === undefined ? 0 : T.grp) - dt) <= 0) { T.grp += 1 / nT; if (T.grp <= 0) T.grp = 1 / nT; T.grpI = ((T.grpI || 0) + 1) % nT; if (!G.over && !DIAG.flags.noai) { launchGroups(G.teams[T.grpI]); T.brN = (T.brN || 0) + 1; if (G.wallN && Math.floor(T.brN / nT) % 4 === 0 && !G.teams[T.grpI].out) breachWalls(G.teams[T.grpI]); } }
   if ((T.win -= dt) <= 0) { T.win = 1; if (!G.remote) updateReserves(); checkWin(); }
-  if ((T.log -= dt) <= 0 && !G.over) { T.log = 15; logSample(); for (const t of G.teams) if (!t.isAI) adviseTrucks(t); }
+  if ((T.log -= dt) <= 0 && !G.over) { T.log = 15; logSample(); }
   if (!G.over && (T.stuck = (T.stuck === undefined ? 5 : T.stuck) - dt) <= 0) { T.stuck = 5; stuckWatch(); pileWatch(); }
   if (DS) { const n = performance.now(), a = n - dT; DS.ai += a; if (a > DS.aiMax) DS.aiMax = a; dT = n; }   // (the timers above: AI, groups, power, fog, ore, win)
   lightningStrikes(dt);
@@ -7456,7 +7477,20 @@ function updateEffects(dt) {
   updateSamPits(dt);
   for (let i = n0; i < G.effects.length; i++) G.effects[i].sent = true;
   G.inFx = false;
+  capFx('smoke', FX_CAP.smoke);
+  capFx('fire', FX_CAP.fire);
   G.effects = G.effects.filter((fx) => fx.t < fx.life);
+}
+// Caps on smoke puffs and flames alive at once over the whole map (owner, 2026-12-02, both modes: the co-op on Twin Lakes
+// fell to 10 fps on a PC with 1,788 effects in view while burning bases and woods piled them up). Over a cap, the puffs
+// nearest their end (the faintest) end now; new ones keep coming, so fires and plumes thin out rather than stop. Looks only.
+const FX_CAP = { smoke: 400, fire: 150 };
+function capFx(type, cap) {
+  let n = 0;
+  for (const fx of G.effects) if (fx.type === type) n++;
+  if (n <= cap) return;
+  const list = G.effects.filter((fx) => fx.type === type).sort((a, b) => b.t / b.life - a.t / a.life);
+  for (let i = 0; i < n - cap; i++) list[i].t = list[i].life;   // (dropped by the filter after)
 }
 // Power plant smoke, out of each stack (plantStacks in models.js). The Allied coal chimneys send up a
 // steady dark plume that rises, slows, spreads, drifts with the wind and thins away; the Soviet

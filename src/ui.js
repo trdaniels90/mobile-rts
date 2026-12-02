@@ -44,15 +44,10 @@
   // ---------------------------------------------------------------------------
   // EVA messages
   // ---------------------------------------------------------------------------
-  let evaTimer = null;
   function eva(msg) {
     Sound.say(msg);
     if (/complete|ready/i.test(msg)) Sound.play('ready');
-    ui.eva.textContent = msg;
-    ui.eva.hidden = false;
-    ui.eva.classList.remove('show'); void ui.eva.offsetWidth; ui.eva.classList.add('show');
-    clearTimeout(evaTimer);
-    evaTimer = setTimeout(() => { ui.eva.hidden = true; }, 2400);
+    // No text on screen (owner, 2026-12-02): the announcer is heard only. The #eva line stays hidden.
   }
   // Lines the player can trigger over and over by tapping: at most once every few seconds.
   const calmUntil = {};
@@ -85,7 +80,7 @@
         // board, scored as a team; three-player co-op has none yet)
         extra: box,
         // same side and difficulty; online, back to the lobby page
-        onRematch: vs ? () => { Net.rematch(); startGame(); showMenu('start'); Online.open(faction); } : G.spectate ? () => { endPlace(); startWatch(); hideMenu(); } : () => { endPlace(); startMission(); hideMenu(); eva('Select a structure to build'); },
+        onRematch: vs ? () => { Net.rematch(); startGame(); showMenu('start'); Online.open(faction); } : G.spectate ? () => { endPlace(); startWatch(); hideMenu(); } : () => { endPlace(); startMission(); hideMenu(); },
         onNew: () => { if (vs) { Net.leave(); startGame(); } showMenu('start'); },
       });
       Sound.say(won ? 'Mission accomplished' : 'Mission failed');
@@ -505,6 +500,8 @@
   // A co-op battle saved and closed (by anyone in it): no result; back to the menu, on the online page that says how to continue.
   UIBridge.lookAt = (x, y) => { if (G) centerOn(x, y); };   // chat.js: a ping's line in the chat log
   UIBridge.eva = (msg) => evaCalm(msg, 3);
+  // Was a note in the announcer's text line (gl.js: the HD frame stepped down); that line is gone (owner, 2026-12-02).
+  UIBridge.tip = () => {};
   UIBridge.saved = (by) => {
     Report.park();
     endPlace();
@@ -562,7 +559,7 @@
     hideMenu();
   };
   UIBridge.replayLeave = () => { endPlace(); startGame(); showMenu('start'); };
-  UIBridge.ran = () => { if (G && !G.spectate) eva('Select a structure to build'); };
+  UIBridge.ran = () => {};
   $('onlineBtn').addEventListener('click', () => Online.open(faction));
 
   // A mission the player starts (not the battle behind the menu): reported anonymously, see report.js.
@@ -1001,8 +998,8 @@ function draw() {
     // Each on the raised ground (look.js onHill): a structure or house at the middle of its footprint.
     const hillAt = (e) => (big(e) ? [(e.cx + e.w / 2) * CELL, (e.cy + e.h / 2) * CELL] : [posOf(e).x, posOf(e).y]);
     const drawOne = (e, v) => {   // (v: the view canvas, or gl.js's recorder while WebGL draws the list)
-      if (e.kind === 'bld') { if (!e.def.camo) drawFoundation(v, e); drawStructure(v, e, G.t); lookAlive(v, e); lap('bld'); }   // (lookAlive: lookfx.js, living structures)
-      else if (e.kind === 'house') { drawHouse(v, e); lap('bld'); }
+      if (e.kind === 'bld') { if (!e.def.camo) drawFoundation(v, e); drawStructure(v, e, G.t); lookAlive(v, e); lap('bld'); DP.nBld++; }   // (lookAlive: lookfx.js, living structures)
+      else if (e.kind === 'house') { drawHouse(v, e); lap('bld'); DP.nBld++; }
       else if (e.kind === 'fall') { drawFall(v, e.fx); lap('bld'); }
       else if (e.kind === 'prop') { drawProp(v, e); lap('misc'); }
       else if (e.kind === 'rockpic') { blit(v, e.v9 && typeof tpackV9Sprite === 'function' && tpackV9Sprite(e.v, e.sc) || e.b6 && typeof tpackV9Cat === 'function' && tpackV9For(G.mapId) && tpackV9Cat('R') && tpackV9Sprite(tpackV9Kind('R')[e.v % 4], Math.min(0.8, e.sc * 1.6)) || e.b6 && typeof tpackV6Sprite === 'function' && tpackV6Sprite('boulders', e.v, e.sc, e.flip) || e.ab6 && typeof tpackV6Sprite === 'function' && tpackV6Sprite('abut', e.v, e.sc, e.flip) || (e.b5 && typeof tpackBoulder === 'function' ? tpackBoulder(e.v, e.sc, e.flip) : e.flip && typeof tpackRockFlip === 'function' ? tpackRockFlip(e.v, e.sc) : rockSprite(e.v, e.sc)), e.x, e.y, false); lap('misc'); }
@@ -1139,7 +1136,7 @@ function draw() {
       }
     }
     for (const fx of DIAG.flags.nofx ? [] : G.effects) {   // (diag.js nofx: effects not drawn)
-      if (!(fx.t >= 0 && fx.type !== 'husk' && fx.type !== 'corpse' && fx.type !== 'fall' && fx.x > x0 && fx.x < x1 && fx.y > y0 && fx.y < y1 && fxShows(fx))) continue;
+      if (!(fx.t >= 0 && fx.type !== 'husk' && fx.type !== 'corpse' && fx.type !== 'fall' && fx.type !== 'ordAtk' && fx.x > x0 && fx.x < x1 && fx.y > y0 && fx.y < y1 && fxShows(fx))) continue;
       DP.nFx++;
       // Up in the air (rising smoke and flames, world.js updateEffects): drawn that high straight up the screen; and on the
       // raised ground (look.js gLift; a tracer's or bolt's far end by the ground there).
@@ -1172,6 +1169,15 @@ function draw() {
         const held = h.n && G.selection.some((u) => u.inHouse === h), bx = bldBox(h);
         if (held) brackets(v, ...bx);
         if (held || G.t - h.hitT < 3 || aimSpan) drawHealth(v, h, (bx[0] + bx[2]) / 2, bx[1] - 6, Math.min(40, h.w * 14));
+      }
+      // Attack confirmations (PC test build): over the units, with the selection brackets, so the target's sprite never hides them.
+      for (const fx of G.effects) {
+        if (fx.type !== 'ordAtk' || !(fx.t >= 0) || fx.x < x0 || fx.x > x1 || fx.y < y0 || fx.y > y1) continue;
+        v.setTransform(VIEW.c, VIEW.s * VIEW.F, -VIEW.s, VIEW.c * VIEW.F, -vx, -vy);
+        const gx = fx.x, gy = fx.y, L = gLift(gx, gy);
+        if (L) [fx.x, fx.y] = liftPt(gx, gy, L);
+        try { drawEffect(v, fx); } finally { fx.x = gx; fx.y = gy; }
+        onView();
       }
       // Selection brackets and health bars.
       const selSet = new Set(G.selection), visK = UNITVIS.infK();   // (a big selection: includes() for every thing in view added up; visK: soldiers' drawn size)
@@ -1522,34 +1528,60 @@ function draw() {
   // The building of this type that new units come out of (as spawnUnit picks it).
   const activeProducer = (b) => { const l = producersOfType(b); return l.find((e) => e.primary) || l[l.length - 1]; };
   function marker(x, y, color) { G.effects.push({ type: 'ring', x, y, color, t: 0, life: 0.5 }); }
+  // PC test build (PC_PROTO: build-single-file.py --pctest, or ?pcproto=1): prototypes for review, off in every other build.
+  // Order confirmations: a move shows chevrons closing on the spot (art.js 'ordMove'), an attack red brackets closing on the
+  // target ('ordAtk'); elsewhere the usual ring (marker).
+  const PC_PROTO = !!(window.RH_BUILD && RH_BUILD.pctest) || /[?&]pcproto=1/.test(location.search);
+  function confirmMark(kind, x, y, target) {
+    if (!PC_PROTO) return marker(x, y, kind === 'move' ? '#3ed04a' : '#ff4a3a');
+    if (kind === 'move') G.effects.push({ type: 'ordMove', x, y, t: 0, life: 0.5 });
+    else G.effects.push({ type: 'ordAtk', x, y, r: target && target.def ? Math.max(11, target.kind === 'bld' ? target.w * CELL * 0.5 : (target.def.r || 6) + 5) : 10, t: 0, life: 0.8 });
+  }
 
   let lastTap = null;
   // Attack ground (the ATTACK GROUND button): aimSpan holds the units waiting for the next tap, which orders them to
   // fire at that spot, or at the bridge span there (world.js commandAttackGround).
   let aimSpan = null, spanSig = '', wallArmed = null, aimMove = false;
+  let aimDrop = null;   // UNLOAD AT: the loaded naval Transports waiting for the tap that says where to land them
   function setAimMove(on) { aimMove = !!on; ui.autoBtn.classList.toggle('amove', aimMove); }
   const WALL_SELL_GAP = 600;   // ms: a second tap on your own wall sooner than this is part of a double tap, not a confirmation
-  function tap(sx, sy, shift, alt) {
-    if (!G || G.over) return;
+  // A click on the battlefield, in two parts (PC controls, 2026-12-02): resolveTap decides what the click would do and changes
+  // nothing ({ cur, run }: cur is the cursor that order shows, run carries it out), so the mouse pointer's cursor (hoverCursor)
+  // comes from the very same decision as the click. cur: 'arrow' (select or nothing), 'move', 'harvest' (Ore Trucks to ore),
+  // 'attack', 'attackGround' (aimed at a spot or a wall), 'invalid' (refused). Outside the PC test build harvest shows the
+  // move cursor and attackGround the attack one.
+  function tap(sx, sy, shift, alt) { resolveTap(sx, sy, shift, alt).run(); }
+  const NOOP = () => {};
+  function resolveTap(sx, sy, shift, alt) {
+    if (!G || G.over) return { cur: 'arrow', run: NOOP };
     const w = s2w(sx, sy);
-    if (Chat.armed || (alt && Chat.canPing)) { Chat.ping(w.x, w.y); return; }   // a map ping for allies (chat.js)
-    if (G.place) { placeTap(w); return; }
+    if (Chat.armed || (alt && Chat.canPing)) return { cur: 'arrow', run: () => Chat.ping(w.x, w.y) };   // a map ping for allies (chat.js)
+    if (G.place) return { cur: 'arrow', run: () => placeTap(w) };
     if (aimMove) {   // Attack move (picked under the AUTO button): this tap is the spot; one trip, then it is off again
-      setAimMove(false);
       const units = G.entities.filter((e) => e.kind === 'unit' && e.team === G.me && canAttackMove(e));
-      if (!units.length) { evaCalm('No units to send', 3); return; }
-      commandAttackMove(units, w.x, w.y);
-      marker(w.x, w.y, '#ff4a3a'); Sound.ack(units[0].cls === 'inf' ? 'attack' : units[0].cls);
-      eva('Attack move');
-      return;
+      if (!units.length) return { cur: 'invalid', run: () => { setAimMove(false); evaCalm('No units to send', 3); } };
+      return { cur: 'attack', run: () => {
+        setAimMove(false);
+        commandAttackMove(units, w.x, w.y);
+        confirmMark('attack', w.x, w.y); Sound.ack(units[0].cls === 'inf' ? 'attack' : units[0].cls);
+        eva('Attack move');
+      } };
     }
-    if (aimSpan) {
-      const units = aimSpan.filter((u) => u.alive), hit = pick(w.x, w.y, (isTouch ? 16 : 6) / cam.z);
-      aimSpan = null;
-      if (units.length && !(hit && hit.team !== undefined && hostile(hit.team, G.me))) {   // (an enemy under the tap: the usual attack order below)
-        commandAttackGround(units, w.x, w.y);
-        marker(w.x, w.y, '#ff4a3a'); Sound.ack(units[0].cls === 'inf' ? 'attack' : units[0].cls);
-        return;
+    if (aimDrop) {   // UNLOAD AT: this tap is where the Transports land their troops (world.js commandUnloadAt)
+      const ships = aimDrop.filter((u) => u.alive && (u.cargo || []).length);
+      return { cur: ships.length ? 'move' : 'arrow', run: () => {
+        aimDrop = null;
+        if (!ships.length) return;
+        if (commandUnloadAt(ships, w.x, w.y) !== false) { confirmMark('move', w.x, w.y); Sound.ack('veh'); }
+      } };
+    }
+    // Attack ground: the waiting units are let go by any click (an enemy under it gets the usual attack order below).
+    const aimed = aimSpan;
+    const act = (cur, fn) => ({ cur, run: () => { if (aimed) aimSpan = null; if (fn) fn(); } });
+    if (aimed) {
+      const units = aimed.filter((u) => u.alive), hit = pick(w.x, w.y, (isTouch ? 16 : 6) / cam.z);
+      if (units.length && !(hit && hit.team !== undefined && hostile(hit.team, G.me))) {
+        return act('attackGround', () => { commandAttackGround(units, w.x, w.y); confirmMark('attack', w.x, w.y); Sound.ack(units[0].cls === 'inf' ? 'attack' : units[0].cls); });
       }
     }
     // Engineers: tap a destroyed bridge span to rebuild it, a damaged structure of your side or an ally's to repair it, or an
@@ -1559,10 +1591,13 @@ function draw() {
       const down = spanAt(w.x, w.y), bld = pick(w.x, w.y, (isTouch ? 16 : 6) / cam.z);
       const job = down && !down.alive ? down : bld && bld.kind === 'bld' && engineerJob(engs[0], bld) ? bld : null;
       if (job) {
-        commandEngineer(engs, job);
-        const rest = ownUnits().filter((u) => !u.def.engineer && u.def.weapon);
-        if (job.kind === 'bld' && hostile(job.team, G.me) && rest.length) commandAttack(rest, job);
-        marker(job.x, job.y, hostile(job.team, G.me) ? '#ffd23e' : '#3ed04a'); Sound.ack('inf'); return;
+        const foe = job.kind === 'bld' && hostile(job.team, G.me);
+        return act(foe ? 'attack' : 'move', () => {
+          commandEngineer(engs, job);
+          const rest = ownUnits().filter((u) => !u.def.engineer && u.def.weapon);
+          if (foe && rest.length) commandAttack(rest, job);
+          marker(job.x, job.y, hostile(job.team, G.me) ? '#ffd23e' : '#3ed04a'); Sound.ack('inf');
+        });
       }
     }
     const slop = (isTouch ? 16 : 6) / cam.z;
@@ -1571,7 +1606,7 @@ function draw() {
     // Your own transport under the tap with infantry selected: they board it (it comes down beside them).
     if (e && e.kind === 'unit' && e.alive && e.team === G.me && (e.def.lift || e.def.apc || e.def.ferry)) {
       const inf = mine.filter((u) => u !== e && boards(u, e));   // (a naval Transport takes vehicles too)
-      if (inf.length) { commandBoard(inf, e); marker(e.x, e.y, '#3ed04a'); Sound.ack('inf'); return; }
+      if (inf.length) return act('move', () => { commandBoard(inf, e); marker(e.x, e.y, '#3ed04a'); Sound.ack('inf'); });
     }
     // A village house under the tap: infantry selected go in (if it is free or yours); your own garrison is selected
     // with nothing else to do; an enemy's is attacked.
@@ -1579,67 +1614,108 @@ function draw() {
     if (hh && houseSeen(hh)) {
       const inf = mine.filter((u) => canGarrison(u) && u.inHouse !== hh);
       if (inf.length && (!hh.n || hh.team === G.me)) {
-        if (houseOpen(hh, G.me)) { commandGarrison(inf, hh); marker(hh.x, hh.y, '#3ed04a'); Sound.ack('inf'); } else evaCalm('Building full', 3);
-        return;
+        if (houseOpen(hh, G.me)) return act('move', () => { commandGarrison(inf, hh); marker(hh.x, hh.y, '#3ed04a'); Sound.ack('inf'); });
+        return act('invalid', () => evaCalm('Building full', 3));
       }
-      if (hh.n && hh.team === G.me) { select(garrisonOf(hh)); Sound.play('click'); return; }
+      if (hh.n && hh.team === G.me) return act('arrow', () => { select(garrisonOf(hh)); Sound.play('click'); });
       const able = mine.filter((u) => !u.def.harvester && canTarget(u, hh));
-      if (hh.n && hostile(hh.team, G.me) && able.length) { commandAttack(able, hh); marker(hh.x, hh.y, '#ff4a3a'); Sound.ack(able[0].cls === 'inf' ? 'attack' : able[0].cls); return; }
+      if (hh.n && hostile(hh.team, G.me) && able.length) return act('attack', () => { commandAttack(able, hh); marker(hh.x, hh.y, '#ff4a3a'); Sound.ack(able[0].cls === 'inf' ? 'attack' : able[0].cls); });
     }
     // A wall or gate under the tap (and nothing else): an enemy's is attacked by the selected fighters; your own,
     // with nothing selected, is taken down on a second tap for half its price.
     const wc = cellOfPos(Math.max(0, Math.min(WORLD - 1, w.x)), Math.max(0, Math.min(WORLD - 1, w.y)));
     if (!e && G.wallN && G.wall[wc] && G.seen[wc]) {
-      const wd = WALL_BY_ID[G.wall[wc]], now = performance.now();
+      const wd = WALL_BY_ID[G.wall[wc]];
       if (hostile(G.wallTeam[wc], G.me) || G.wallTeam[wc] === WALL_NEUTRAL) {   // (the map's own wall belongs to nobody)
         const able = mine.filter((u) => !u.def.harvester && (u.def.weapon || u.cls === 'air'));
-        if (able.length) { commandAttackGround(able, w.x, w.y); marker((cellX(wc) + 0.5) * CELL, (cellY(wc) + 0.5) * CELL, '#ff4a3a'); Sound.ack(able[0].cls === 'inf' ? 'attack' : able[0].cls); return; }
+        if (able.length) return act('attackGround', () => { commandAttackGround(able, w.x, w.y); confirmMark('attack', (cellX(wc) + 0.5) * CELL, (cellY(wc) + 0.5) * CELL); Sound.ack(able[0].cls === 'inf' ? 'attack' : able[0].cls); });
       } else if (G.wallTeam[wc] === G.me && !mine.length) {
-        if (wallArmed && wallArmed.c === wc && now - wallArmed.t < WALL_SELL_GAP) return;   // a double tap or double click never sells: the second tap must be on its own
-        if (wallArmed && wallArmed.c === wc && now - wallArmed.t < 5000) { wallArmed = null; sellWall(G.teams[G.me], cellX(wc), cellY(wc)); Sound.play('click'); }
-        else { wallArmed = { c: wc, t: now }; evaCalm(`Tap again to take down this ${wd.gate ? 'Gate' : 'piece'} for $${Math.floor(wd.cost / 2)}`, 5); }
-        return;
+        return act('arrow', () => {
+          const now = performance.now();
+          if (wallArmed && wallArmed.c === wc && now - wallArmed.t < WALL_SELL_GAP) return;   // a double tap or double click never sells: the second tap must be on its own
+          if (wallArmed && wallArmed.c === wc && now - wallArmed.t < 5000) { wallArmed = null; sellWall(G.teams[G.me], cellX(wc), cellY(wc)); Sound.play('click'); }
+          else { wallArmed = { c: wc, t: now }; evaCalm(`Tap again to take down this ${wd.gate ? 'Gate' : 'piece'} for $${Math.floor(wd.cost / 2)}`, 5); }
+        });
       }
     }
     if (e && e.team === G.me) {
       if (e.kind === 'bld' && e.type === 'refinery' && mine.length && mine.every((u) => u.def.harvester)) {
-        for (const u of mine) { u.hs = 'return'; u.dest = null; }
-        marker(e.x, e.y, '#3ed04a');
-        return;
+        return act('move', () => { for (const u of mine) { u.hs = 'return'; u.dest = null; } marker(e.x, e.y, '#3ed04a'); });
       }
       // Damaged vehicles selected and your own Service Depot tapped: off for repairs.
       const fix = e.kind === 'bld' && e.def.depot ? mine.filter((u) => canService(u) && u.hp < u.maxHp) : [];
-      if (fix.length) { commandRepair(fix, e); marker(e.x, e.y, '#3ed04a'); Sound.ack('veh'); return; }
-      const now = performance.now();
-      const dbl = lastTap && now - lastTap.t < 350 && lastTap.type === e.type;
-      lastTap = { t: now, type: e.type };
-      if (dbl && e.kind === 'bld' && canRally(e) && producersOfType(e).length > 1) {
-        setPrimary(e); select([e]); eva('Primary building set'); Sound.ack('veh'); return;
-      }
-      if (dbl && e.kind === 'unit') {
-        const vx = cam.x, vy = cam.y, vw = W / cam.z, vh = H / cam.z;
-        select(unitsOf(G.me).filter((u) => { const [x, y] = toView(...hillPt(u.x, u.y)); return u.type === e.type && !u.chute && x > vx && x < vx + vw && y > vy && y < vy + vh; }));
-        return;
-      }
-      if (shift && e.kind === 'unit') {
-        const i = G.selection.indexOf(e);
-        if (i >= 0) G.selection.splice(i, 1); else select(mine.concat(e));
-        return;
-      }
-      select([e]);
-      return;
+      if (fix.length) return act('move', () => { commandRepair(fix, e); marker(e.x, e.y, '#3ed04a'); Sound.ack('veh'); });
+      return act('arrow', () => {
+        const now = performance.now();
+        const dbl = lastTap && now - lastTap.t < 350 && lastTap.type === e.type;
+        lastTap = { t: now, type: e.type };
+        if (dbl && e.kind === 'bld' && canRally(e) && producersOfType(e).length > 1) {
+          setPrimary(e); select([e]); eva('Primary building set'); Sound.ack('veh'); return;
+        }
+        if (dbl && e.kind === 'unit') {
+          const vx = cam.x, vy = cam.y, vw = W / cam.z, vh = H / cam.z;
+          select(unitsOf(G.me).filter((u) => { const [x, y] = toView(...hillPt(u.x, u.y)); return u.type === e.type && !u.chute && x > vx && x < vx + vw && y > vy && y < vy + vh; }));
+          return;
+        }
+        if (shift && e.kind === 'unit') {
+          const i = G.selection.indexOf(e);
+          if (i >= 0) G.selection.splice(i, 1); else select(mine.concat(e));
+          return;
+        }
+        select([e]);
+      });
     }
     if (mine.length) {
       if (e && e.team !== undefined && hostile(e.team, G.me)) {
         const able = mine.filter((u) => canTarget(u, e));
-        if (able.length) { commandAttack(able, e); marker(e.x, e.y - (e.alt || 0), '#ff4a3a'); Sound.ack(able[0].cls === 'inf' ? 'attack' : able[0].cls); return; }
+        if (able.length) return act('attack', () => { commandAttack(able, e); confirmMark('attack', e.x, e.y - (e.alt || 0), e); Sound.ack(able[0].cls === 'inf' ? 'attack' : able[0].cls); });
       }
-      commandMove(mine, w.x, w.y);
-      Sound.ack(mine[0].cls);
-      marker(w.x, w.y, '#3ed04a');
-      return;
+      // Ore Trucks alone, over ore you can see: they go to harvest that field (world.js commandMove).
+      const oc = cellOfPos(Math.max(0, Math.min(WORLD - 1, w.x)), Math.max(0, Math.min(WORLD - 1, w.y)));
+      const harvest = mine.every((u) => u.def.harvester) && G.ore[oc] > 0 && G.seen[oc];
+      return act(harvest ? 'harvest' : 'move', () => { commandMove(mine, w.x, w.y); Sound.ack(mine[0].cls); confirmMark('move', w.x, w.y); });
     }
-    select(e ? [e] : []);
+    return act('arrow', () => select(e ? [e] : []));
+  }
+
+  // The battlefield cursors (PC controls, mouse only): four originals drawn here, made into 1x and 2x pictures at launch.
+  // Hot spots: the arrow's tip, the others' middle. Touch never sees them (hoverCursor only follows a mouse).
+  const CURSOR_SVG = (() => {
+    const O = '#0a0c07';
+    const arrow = `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4ebc4"/><stop offset="0.55" stop-color="#c9b77a"/><stop offset="1" stop-color="#7e6d3c"/></linearGradient></defs><path d="M2 2 L2 25 L8 19.5 L12.5 29 L17.5 26.8 L13 17.5 L21 17.5 Z" fill="url(#g)" stroke="${O}" stroke-width="2"/><path d="M4 6 L4 20 L7.6 16.6" fill="none" stroke="#fffbe6" stroke-width="1.2" opacity="0.9"/><path d="M9.5 18.6 L13.6 27.4" stroke="#5a4c26" stroke-width="1"/>`;
+    const mv = '<path d="M10 6 L16 9 L22 6"/><path d="M10 26 L16 23 L22 26"/><path d="M3 12.5 L8 16 L3 19.5"/><path d="M29 12.5 L24 16 L29 19.5"/>';
+    const move = `<g stroke-linecap="square"><g stroke="${O}" stroke-width="5" fill="none">${mv}</g><g stroke="#56e85e" stroke-width="2.4" fill="none">${mv}</g><path d="M16 12.5 L23 16 L16 19.5 L9 16 Z" fill="none" stroke="${O}" stroke-width="4"/><path d="M16 12.5 L23 16 L16 19.5 L9 16 Z" fill="#1f6a25" fill-opacity="0.55" stroke="#b8ffb0" stroke-width="1.6"/><rect x="15" y="15" width="2" height="2" fill="#eaffe6"/></g>`;
+    const arcs = '<path d="M8.2 11 A9.5 9.5 0 0 1 11 8.2"/><path d="M21 8.2 A9.5 9.5 0 0 1 23.8 11"/><path d="M23.8 21 A9.5 9.5 0 0 1 21 23.8"/><path d="M11 23.8 A9.5 9.5 0 0 1 8.2 21"/>';
+    const attack = `<g fill="none"><g stroke="${O}" stroke-width="5">${arcs}<path d="M16 1 V10 M16 22 V31 M1 16 H10 M22 16 H31"/></g><g stroke="#ff3a2a" stroke-width="2.4">${arcs}<path d="M16 2 V10 M16 22 V30 M2 16 H10 M22 16 H30"/></g><path d="M16 3 V7 M3 16 H7" stroke="#ffd0b8" stroke-width="1"/></g><rect x="14" y="14" width="4" height="4" fill="${O}"/><rect x="15" y="15" width="2" height="2" fill="#ffe14a"/>`;
+    const invalid = `<circle cx="16" cy="16" r="10.5" fill="${O}" fill-opacity="0.25" stroke="${O}" stroke-width="7"/><path d="M9 9 L23 23" stroke="${O}" stroke-width="7"/><circle cx="16" cy="16" r="10.5" fill="none" stroke="#c9c7bb" stroke-width="3.4"/><path d="M9.6 9.6 L22.4 22.4" stroke="#e0412e" stroke-width="3.4"/><path d="M8.3 12 A9 9 0 0 1 12 8.3" fill="none" stroke="#fffdf0" stroke-width="1"/>`;
+    // (PC test build) harvest: a gold ground cell with ore crystals and a scoop arrow down into it; attack ground: a red
+    // ground diamond with corner brackets and a cross on the spot.
+    const harvest = `<path d="M16 15 L28 21 L16 27 L4 21 Z" fill="#3a2a06" fill-opacity="0.6" stroke="${O}" stroke-width="4"/><path d="M16 15 L28 21 L16 27 L4 21 Z" fill="#6b4c0c" fill-opacity="0.55" stroke="#ffcf3a" stroke-width="1.8"/><path d="M11 21 l2 -3 l2 3 l-2 2 Z M17 22 l2 -3 l2 3 l-2 2 Z M14 24 l2 -2 l2 2 l-2 1.5 Z" fill="#7df0d0" stroke="${O}" stroke-width="0.8"/><path d="M16 2 V12 M11 8 L16 13 L21 8" fill="none" stroke="${O}" stroke-width="5" stroke-linecap="square"/><path d="M16 3 V12 M11.5 8 L16 12.5 L20.5 8" fill="none" stroke="#ffe27a" stroke-width="2.4" stroke-linecap="square"/>`;
+    const gd = '<path d="M9 9.5 L5 16 L9 22.5 M23 9.5 L27 16 L23 22.5 M12.5 7.5 L16 5.5 L19.5 7.5 M12.5 24.5 L16 26.5 L19.5 24.5"/>';
+    const attackGround = `<g fill="none" stroke-linecap="square"><g stroke="${O}" stroke-width="5">${gd}<path d="M12 12 L20 20 M20 12 L12 20"/></g><g stroke="#ff3a2a" stroke-width="2.4">${gd}</g><path d="M12 12 L20 20 M20 12 L12 20" stroke="#ffb020" stroke-width="2.4"/></g><path d="M2 16 H5 M27 16 H30" stroke="#ff3a2a" stroke-width="1.5"/>`;
+    return { arrow: [arrow, 2, 2], move: [move, 16, 16], attack: [attack, 16, 16], invalid: [invalid, 16, 16], harvest: [harvest, 16, 21], attackGround: [attackGround, 16, 16] };
+  })();
+  const cursorCss = {};   // name: the CSS cursor value, once its pictures are made
+  if (!isTouch) for (const [name, [body, hx, hy]] of Object.entries(CURSOR_SVG)) {
+    const img = new Image();
+    img.onload = () => {
+      const url = (k) => { const c = document.createElement('canvas'); c.width = c.height = 32 * k; c.getContext('2d').drawImage(img, 0, 0, 32 * k, 32 * k); return c.toDataURL('image/png'); };
+      const one = url(1), two = url(2), probe = document.createElement('div');
+      probe.style.cursor = `-webkit-image-set(url(${one}) 1x, url(${two}) 2x) ${hx} ${hy}, default`;
+      cursorCss[name] = probe.style.cursor ? probe.style.cursor : `url(${one}) ${hx} ${hy}, default`;
+    };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${body}</svg>`);
+  }
+  // The mouse over the battlefield: each frame the cursor shows what a click there would do now (units move under a still
+  // mouse). Not while a button is held (a box or a pan), placing (the ghost shows it) or with the menu up.
+  const hover = { in: false, x: 0, y: 0, shift: false, alt: false };
+  let cursorNow = '';
+  function hoverCursor() {
+    let cur = 'arrow';
+    if (hover.in && !gesture && G && ui.menu.hidden) cur = resolveTap(hover.x, hover.y, hover.shift, hover.alt).cur;
+    if (!PC_PROTO) cur = cur === 'harvest' ? 'move' : cur === 'attackGround' ? 'attack' : cur;
+    const css = cursorCss[cur] || '';
+    if (css !== cursorNow) { cursorNow = css; canvas.style.cursor = css; }
   }
 
   function boxSelect(sx0, sy0, sx1, sy1, add) {
@@ -1814,6 +1890,9 @@ function draw() {
   const pointers = new Map();
   let gesture = null, longPress = null;
   const keys = new Set();
+  const PAN_SPEED = { slow: 700, normal: 875, fast: 1050 };
+  let panPref = 'normal';
+  try { const v = localStorage.getItem('rh-pan-speed'); if (PAN_SPEED[v]) panPref = v; } catch (_) {}
   const local = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 
   // A finger whose lift the page never hears about (an alert or notification, a swipe from the
@@ -1849,6 +1928,7 @@ function draw() {
   });
   canvas.addEventListener('pointermove', (e) => {
     const p = local(e);
+    if (e.pointerType === 'mouse') { hover.in = true; hover.x = p.x; hover.y = p.y; hover.shift = e.shiftKey; hover.alt = e.altKey; }
     if (e.pointerType === 'mouse' && G && G.place) ghostAt(s2w(p.x, p.y));
     const prev = pointers.get(e.pointerId);
     if (!prev || !gesture) return;
@@ -1883,6 +1963,7 @@ function draw() {
     else if (!g.moved) tap(g.sx, g.sy, g.shift, g.alt);
   }
   canvas.addEventListener('pointerup', (e) => endPointer(e, false));
+  canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hover.in = false; });
   canvas.addEventListener('pointercancel', (e) => endPointer(e, true));
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -1901,7 +1982,33 @@ function draw() {
     if (k === 'Escape') { if (Chat.armed) Chat.disarm(); else if (G.place) endPlace(); else select([]); }
     if (k === 'h') { const cy = G.entities.find((b) => b.team === G.me && b.type === 'cy') || buildingsOf(G.me)[0]; if (cy) centerOn(cy.x, cy.y); }
     if (k === 'p' || k === ' ') { e.preventDefault(); togglePause(); }
+    if (PC_PROTO && k === 'F6') { e.preventDefault(); const o = ['slow', 'normal', 'fast']; panPref = o[(o.indexOf(panPref) + 1) % 3]; try { localStorage.setItem('rh-pan-speed', panPref); } catch (_) {} }
+    if (PC_PROTO && k === 'F9') { e.preventDefault(); testFight(); }
   });
+  // PC test build only: F9 starts a busy fight at the middle of the screen (two armies of 20, both sides attack-moving
+  // through each other), to try the scroll speeds and markers under load. A readout shows the speed, zoom and frame rate.
+  function testFight() {
+    if (!G || G.over || Net.role) return;
+    const c = s2w(W / 2, H / 2), foe = G.teams.find((t) => t.id !== G.me && hostile(t.id, G.me));
+    if (!foe) return;
+    const army = (team, sx) => {
+      const out = [], kinds = team.faction === 'soviet' ? ['htank', 'htank', 'v2rl', 'rifle', 'rifle', 'flamer', 'rocket'] : ['mtank', 'mtank', 'arty', 'rifle', 'rifle', 'grenadier', 'rocket'];
+      for (let i = 0; i < 20; i++) out.push(addUnit(kinds[i % kinds.length], team, c.x + sx * (70 + (i % 4) * 14), c.y - 60 + Math.floor(i / 4) * 26));
+      return out;
+    };
+    const a = army(G.teams[G.me], -1), b = army(foe, 1);
+    commandAttackMove(a, c.x + 160, c.y); commandAttackMove(b, c.x - 160, c.y);
+    eva('Test fight');
+  }
+  let probeEl = null, probeT = 0, probeN = 0;
+  function pcProbe(now) {
+    if (!PC_PROTO || isTouch) return;
+    if (!probeEl) { probeEl = document.createElement('div'); probeEl.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:50;pointer-events:none;font:12px/1.3 monospace;color:#ffe9b0;background:rgba(0,0,0,0.6);padding:3px 6px;border-radius:3px'; document.body.append(probeEl); }
+    probeN++;
+    if (now - probeT < 500) return;
+    probeEl.textContent = `PC test · Scroll ${panPref} (${PAN_SPEED[panPref]} px/s, F6) · zoom ${cam.z.toFixed(2)} · ${Math.round(probeN * 1000 / (now - probeT))} fps · F9 test fight`;
+    probeT = now; probeN = 0;
+  }
   window.addEventListener('keyup', (e) => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
   window.addEventListener('blur', () => keys.clear());
 
@@ -1955,7 +2062,7 @@ function draw() {
     if (!b || !G || G.over || G.spectate || G.place) return;
     const list = squadUnits(b.dataset.squad);
     if (!list.length) return;
-    aimSpan = null; setAimMove(false);   // (a pending attack-ground or attack-move tap is for the old selection)
+    aimSpan = null; aimDrop = null; setAimMove(false);   // (a pending attack-ground or attack-move tap is for the old selection)
     select(list);
     Sound.play('click');
     updateSelbar(); updateSquads();   // the command panel and the highlight at once, not at the next HUD tick
@@ -2390,6 +2497,7 @@ function draw() {
     if (own.some((e) => e.kind === 'unit')) btns.push(['stop', 'STOP']);
     if (own.some((e) => e.inHouse)) btns.push(['exit', 'EXIT']);
     if (own.some((e) => e.kind === 'unit' && e.def.carry && (e.cargo || []).length)) btns.push(['unload', 'UNLOAD HERE']);
+    if (own.some((e) => e.kind === 'unit' && e.def.ferry && (e.cargo || []).length)) btns.push(['dropat', 'UNLOAD AT']);
     if (own.some((e) => canService(e) && e.hp < e.maxHp) && hasBuilt(G.teams[G.me], 'depot')) btns.push(['svc', 'REPAIR']);
     if (bld) {
       if (canRally(bld)) {
@@ -2434,6 +2542,7 @@ function draw() {
       if (apcs.length) commandUnload(apcs);
       Sound.ack(apcs.length ? 'veh' : 'air');
     }
+    else if (act === 'dropat') { aimDrop = own.filter((x) => x.kind === 'unit' && x.def.ferry && (x.cargo || []).length); evaCalm('Tap where to unload', 5); }
     else if (act === 'span') { aimSpan = own.filter((u) => u.kind === 'unit' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.cls === 'air')); evaCalm('Tap the ground to attack', 5); }
     else if (act === 'guard') beginGuard(own.filter((u) => u.kind === 'unit' && !u.def.harvester));
     else if (act === 'stop') commandStop(own.filter((u) => u.kind === 'unit'));
@@ -2484,6 +2593,13 @@ function draw() {
     Sound.init();
     const key = b.dataset.audio;
     Sound.setOption(key, !Sound.settings[key]);
+    syncMenuChoices();
+  });
+  // Scroll speed (computers, mouse-only): keyboard panning in screen pixels a second; Slow is the speed before 2026-12-02.
+  $('panBtn').addEventListener('click', () => {
+    const order = ['slow', 'normal', 'fast'];
+    panPref = order[(order.indexOf(panPref) + 1) % 3];
+    try { localStorage.setItem('rh-pan-speed', panPref); } catch (_) {}
     syncMenuChoices();
   });
   $('fpsBtn').addEventListener('click', () => { full60 = !full60; try { localStorage.setItem('rh-full60', full60 ? '1' : ''); } catch (_) {} syncMenuChoices(); });
@@ -2609,6 +2725,7 @@ function draw() {
     for (const b of ui.menu.querySelectorAll('[data-audio]')) b.setAttribute('aria-pressed', String(!!Sound.settings[b.dataset.audio]));
     $('trackName').textContent = '· ' + Sound.music.name;
     $('audioStatus').textContent = 'Sound: ' + Sound.status();
+    $('panBtn').textContent = 'Scroll speed: ' + panPref[0].toUpperCase() + panPref.slice(1);
     syncFps(); syncHd(); syncStyle(); syncVox(); syncVeh(); syncPerf();
     for (const b of setupEl.querySelectorAll('[data-faction]')) b.setAttribute('aria-pressed', String(b.dataset.faction === faction));
     for (const b of setupEl.querySelectorAll('[data-diff]')) b.setAttribute('aria-pressed', String(b.dataset.diff === diffKey));
@@ -2649,7 +2766,7 @@ function draw() {
         if (watch === 'explore') startExplore(); else if (watch && (Account.owner || DIAG.on)) startWatch(); else startMission();   // (Watch: the owner, or the diagnostics build without signing in)
         hideMenu();
         const spectate = !!G.spectate;
-        BattleBoot.hook = { progress: (f) => MapSelect.progress(f), done() { MapSelect.close(); if (!spectate) eva('Select a structure to build'); } };
+        BattleBoot.hook = { progress: (f) => MapSelect.progress(f), done() { MapSelect.close(); } };
       }, 30);
     });
   };
@@ -2871,17 +2988,19 @@ function draw() {
   }
   function frame(now) {
     spriteMs = 0; spriteN = 0;   // (models.js: sprites made in this frame, for the match report)
-    let dt = Math.min(0.05, (now - last) / 1000);
+    const realDt = (now - last) / 1000;
+    let dt = Math.min(0.05, realDt);
     last = now;
     shakeAmp *= Math.exp(-dt * 6);
     const held = guard('loading', () => loading(now)) === true && !Net.role;
     guard('autoRes', () => autoRes(now, !!(G && !G.paused && !held && !G.over)));
     if (G && !G.paused && !held) {
-      const k = 700 * dt / cam.z;
-      if (keys.has('ArrowLeft') || keys.has('a')) cam.x -= k;
-      if (keys.has('ArrowRight') || keys.has('d')) cam.x += k;
-      if (keys.has('ArrowUp') || keys.has('w')) cam.y -= k;
-      if (keys.has('ArrowDown') || keys.has('s')) cam.y += k;
+      // Keyboard panning (PC controls, 2026-12-02): a steady speed on the screen (PAN_SPEED, screen pixels a second) at
+      // every zoom, the same on a diagonal, and by the real time between frames, not the battle's step (capped at 0.05 s),
+      // so a slow frame in a big battle no longer slows the camera. (Capped at 0.25 s: no leap after a stall.)
+      const px = (keys.has('ArrowRight') || keys.has('d') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('a') ? 1 : 0);
+      const py = (keys.has('ArrowDown') || keys.has('s') ? 1 : 0) - (keys.has('ArrowUp') || keys.has('w') ? 1 : 0);
+      if (px || py) { const k = PAN_SPEED[panPref] * Math.min(0.25, realDt) / Math.hypot(px, py) / cam.z; cam.x += px * k; cam.y += py * k; }
       clampCam();
       const total = dt;
       // Each part of a frame is guarded: an error is recorded with the match (Report.oops) and the
@@ -2921,6 +3040,8 @@ function draw() {
       guard('radar', () => drawRadar(1 / 60));
     }
     guard('chat', Chat.tick);
+    if (!isTouch) guard('cursor', hoverCursor);
+    if (PC_PROTO) guard('probe', () => pcProbe(now));
     guard('cameos', warmCameos);
     if (G && !G.paused) guard('sprites', () => warmSprites(2, ...Object.values(s2w(W / 2, H / 2))));
     if (G) {   // how smoothly this device runs the battle (Report: stats.frames); paused and loading frames too (freezes)
@@ -3004,7 +3125,7 @@ function draw() {
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
   const diagStart = (map, seed) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { diagStart, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
+  window.__ps = { diagStart, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have

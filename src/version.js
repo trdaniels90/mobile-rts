@@ -4,6 +4,31 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.02.4', date: '2 December 2026', title: 'Transports land troops where you tap', groups: [
+    ['New', [
+      'Naval Transports: a loaded Transport has an UNLOAD AT button. Tap a spot on the map and it sails to the nearest beach and lands its troops there.',
+      'On computers, the mouse pointer shows what a click will do: move, attack or not possible.',
+      'On computers, Options has a Scroll speed setting (Slow, Normal, Fast) for panning with the keyboard.',
+    ]],
+    ['Changed', [
+      'The announcer is voice only: the green text line at the top of the screen is gone.',
+      'Four announcer lines removed: "More ore trucks needed", "Select a structure to build", "Construction Yard under capture" and "Aircraft returning for repairs".',
+      'Keyboard panning keeps the same speed when the battle runs slowly, and on diagonals.',
+    ]],
+  ] },
+  { v: '2026.12.02.3', date: '2 December 2026', title: 'Steadier on older computers', groups: [
+    ['Fixed', [
+      'After a graphics hiccup (the screen flashing white), structures could go invisible for the rest of the battle. They now stay.',
+    ]],
+    ['Changed', [
+      'With HD graphics on, a computer whose graphics cannot keep up now lowers the picture by itself mid-battle, with a short note, so the battle stays smooth. The next battle starts in full HD again.',
+    ]],
+  ] },
+  { v: '2026.12.02.2', date: '2 December 2026', title: 'Smoother late battles', groups: [
+    ['Changed', [
+      'Burning bases, wrecks and woods no longer pile up endless smoke. Late in big battles the smoke and flames thin out a little, so the game stays much smoother.',
+    ]],
+  ] },
   { v: '2026.12.02.1', date: '2 December 2026', title: 'Steadier big battles on phones', groups: [
     ['Changed', [
       'Phones and tablets with HD graphics on now use the standard unit and building pictures in battles with more than two sides (2 v 2, 3 v 3, 3 v AI). HD pictures for six colours took too much memory and froze iPhones for long stretches while loading. A 1 v 1 keeps HD.',

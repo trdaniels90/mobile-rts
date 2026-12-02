@@ -116,7 +116,7 @@ const GLR = (() => {
   // HD sprites' pixels show. Everything is still placed in view pixels (uSize stays the view's size): only the
   // framebuffers and viewports are RS times larger, and the light pass works its view position back (uRS).
   let RS = typeof HD !== 'undefined' && HD.on ? HD.FK || HD.K : 1;   // (art.js HD.FK: 4 since 2026-11-29; the ground's own HD.K stays 2)
-  R.rs = RS;
+  R.rs = RS; R.rsDown = null;   // (main 2026-12-02: rsDown, the frame stepped down for the rest of a battle when the GPU cannot keep up: frameTick)
   // Adaptive frame (RA2 build; the default since 2026-11-30, after the owner's 1 v 1 on a phone stood frozen some 20 s at the
   // start: the fixed 4x frame, four times the screen's pixels at a phone's usual zoom, kept frames slow, so the loading card
   // waited its full SETTLE_MAX; ?frs=fixed for the fixed frame, to compare): the frame at 2 px a view px while the
@@ -694,6 +694,7 @@ void main() {
       if (!gl && !init()) return false;
       try { gpuBegin(); } catch (_) { tq = false; }
       state(); S.frame++; R.frames++;
+      if (rsG !== G) { rsG = G; RS = R.rs = RS0; R.rsDown = null; fSlow = 0; }   // (a new battle starts at the frame HD asked for)
       // Pictures with a texture of their own (spriteTex) let it go once not drawn for TEX_IDLE ms. The game drops and
       // makes again tree blocks, crags and the like to save memory; their textures were kept for ever (a phone's 3 v 3
       // battle ran out of memory after some 17 minutes, 2026-11-21). One drawn again later is simply uploaded again.
@@ -704,6 +705,7 @@ void main() {
       try { resTick(A); } catch (err) { resOff(S.res, 'tick: ' + (err && err.message)); }
       const R6 = S.res && S.res.state === 'ready' ? S.res : null;
       if (!R.v11) frsPick();   // (the RA2 build's adaptive frame; a V11 map's frame is already the screen's size)
+      if (R.rsDown && RS > 1) R.rs = RS = 1;   // (main: stepped down for this battle; V12 Phase 2: over the adaptive and V11 frames too)
       FW = VW; FH = VH;   // (the frame's size: the view's)
       sceneFb(fpx(VW), fpx(VH));   // (stage 4: into the scene's framebuffer, colour and normals; the light pass draws it into the canvas)
       if (typeof FRAME_RS !== 'undefined') FRAME_RS = RS;
@@ -800,7 +802,7 @@ void main() {
       return true;   // (kept in the GL canvas: listBegin records what is drawn over it, listEnd puts the frame into v once)
     } catch (err) { failed = true; console.warn('WebGL ground off:', err); note('ground off: ' + (err && err.message)); return false; }
   };
-  if (RS > 1) {   // (HD: the ground's smooth sampler let go, so the pictures drawn next on those units keep their own)
+  if (RS0 > 1) {   // (HD: the ground's smooth sampler let go, so the pictures drawn next on those units keep their own)
     const ground0 = R.ground;
     R.ground = (...a) => { const r = ground0(...a); if (gl && R.linS) { try { gl.bindSampler(0, null); gl.bindSampler(1, null); } catch (_) {} } return r; };
   }
@@ -2315,10 +2317,29 @@ void main() {
     R.lite = !R.lite; liteSince = now;
     if (R.lite) { R.liteN++; liteOut = now - liteLeft < 60000 ? Math.min(240, liteOut * 2) : LITE_OUT; } else liteLeft = now;
   }
+  // The HD frame steps down when the GPU cannot keep up (owner, 2026-12-02: older work PCs with no graphics card of their
+  // own fell to 10-17 fps late in co-op battles with HD on, the GPU at 25-40 ms a frame, against 6-10 ms on the same kind of
+  // PC with HD off). With the light already lighter (R.lite), frames still averaging over FR_SLOW ms and, where the browser
+  // times the GPU, the GPU over FR_GPU ms, for FR_IN s: RS goes to 1 (a quarter of the pixels) for the rest of the battle.
+  // The HD pictures stay (drawn at 1x, still smooth); the next battle starts at HD's frame again. Phones have no GPU timer
+  // and run at 30 fps: FR_SLOW_NT (under about 22 fps) for them. Not in a battle's first FR_START s. ?gl=full: never.
+  const FR_SLOW = 30, FR_SLOW_NT = 45, FR_GPU = 18, FR_IN = 10, FR_START = 20;
+  let rsG = null, fSlow = 0, gpuEma = 0;
+  function frameTick(now) {
+    if (RS === 1 || liteQ) return;
+    if (R.gpuMs != null) gpuEma += (R.gpuMs - gpuEma) * 0.05;
+    if (!G || G.t < FR_START || G.paused) { fSlow = now; return; }   // (loading and the first seconds run slow anyway)
+    const slow = R.lite && (R.gpuMs != null ? liteEma > FR_SLOW && gpuEma > FR_GPU : liteEma > FR_SLOW_NT);
+    if (!slow) { fSlow = now; return; }
+    if (!fSlow) fSlow = now;
+    if (now - fSlow < FR_IN * 1000) return;
+    RS = R.rs = 1; R.rsDown = { t: G ? Math.round(G.t) : 0, gpu: +gpuEma.toFixed(1), ms: +liteEma.toFixed(1) };
+    try { if (typeof UIBridge === 'object' && UIBridge.tip) UIBridge.tip('Graphics lowered to keep the battle smooth'); } catch (_) {}
+  }
   R.listEnd = (v, L) => {
     if (!rec) return;
     try {
-      liteTick(performance.now());
+      liteTick(performance.now()); frameTick(performance.now());
       R.calls = 0; R.quads = 0; R.bitRows = 0; R.ufxOk = false;
       sync(null);
       const t0 = performance.now();

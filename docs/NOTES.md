@@ -1780,7 +1780,7 @@ frame-time maths everywhere, so it is not deterministic.
 - **Engineers capture** (owner's picks, both modes; the server must match): `engineerJob` takes a finished enemy structure (not a hidden Pillbox), any kind,
   Construction Yards included; `updateEngineer` calls `captureBuilding(b, team)` at once and the Engineer is used up. **A Construction Yard takes `CAPTURE_CY`
   (8 s, owner's pick)**: `b.capture` (0 to 1, synced) and `b.capU` (netcore `SKIP`); reset when the Engineer dies, leaves or is sent elsewhere (`updateBuilding`),
-  one Engineer at a time, "Construction Yard under capture" for the owner, a flashing yellow bar over it (ui.js). The structure keeps its health, takes the
+  one Engineer at a time, a flashing yellow bar over it (ui.js). The structure keeps its health, takes the
   new owner's side and faction (so its look and colours; faction-only types such as the Tesla Coil draw fine in either), and lets go of the old owner's rally,
   primary, docking trucks, based aircraft and a vehicle at its door; the old side counts a building lost (and loses its upgrades with its last Tech Center),
   the new one `stats.captured`. UI: Engineers selected + tap an enemy structure (the rest of the selection attacks it).
@@ -3839,6 +3839,11 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
 - **Transports** (`ferry`, carry 5): take any ground unit, vehicles too (`canFerry`). Selected units + tap your Transport: they walk to the
   shore by it and board (within `FERRY_BOARD_R`, or settled within 4.5 cells); a Transport out of their reach comes in to them. UNLOAD HERE
   puts them on land within `FERRY_SHORE` (3) cells, refused out at sea ("Move the Transport to the shore"). Sunk with units aboard: all lost.
+- **UNLOAD AT** (owner's request, 2026-12-02, not released): a selection-bar button beside UNLOAD HERE for loaded Transports; the next
+  tap on the map (ui.js `aimDrop`) calls world.js `commandUnloadAt` (netcore `COMMANDS`, so it works online; the server must match):
+  each Transport gets its own water cell against the shore, in its own water, within `FERRY_DROP_R` (10) cells of the tap and 2 cells
+  from the others, and a move order with `drop` set; arriving turns it into `commandUnload`. No beach in reach: "No beach there".
+  Any other order cancels it. Tested in `tools/sim/naval.js` (`unloadAt*`).
 - **Loading and landing look like it (looks, and a little timing):** a Transport comes right in to the beach (the computer's to water
   against it: ai.js `beachSpot`) and turns its bow ramp to the land (`ferryTurn`) while troops come aboard or before it unloads.
   Troops walk to the ramp (`bowRamp`) and board within `FERRY_BOARD_R` (1.2 cells) of it, or settled within 4.5 cells (a crowd),
@@ -4327,7 +4332,7 @@ side and difficulty per place, plus team (colours and starts stay automatic).
   `hook.progress` instead of the Loading card, and calls `hook.done()` when the battle is ready. Opening the lobby starts the
   downloads (net.js `Preload`, now with several `onStep` listeners and `stop()`; a Random side fetches both factions); the bar
   under your name says Downloading n% / Ready. Start builds the battle behind the lobby (menu hidden, battle held by `loading`),
-  the bar says Loading n%, and the lobby closes when it is done (then "Select a structure to build").
+  the bar says Loading n%, and the lobby closes when it is done.
 - **Online:** after `start`, net.js `begin` sets `boot` and `G.boot` (world.js `update`, `guestStep` and the reports skip while
   it is set), and the hook sends `{ k: 'prog', p }` (5% steps) and `{ k: 'loaded' }`. The online page stays up (`bootView`,
   `#online.on-boot`: opaque, no close) with a bar per player. Server (`R.boot`): nothing moves until every connected seat has
@@ -6845,3 +6850,94 @@ environmental assets and battlefield coverage together against RA2 gameplay refe
 decides visual scales and zoom. Switches already in place for it: `?unitdraw=`, `?infscale=`, and the terrain branch's start
 view (25 cells across, at most 1.5x: in history, `claude/ra2-models` ui.js). Footprints, collision, pathfinding and balance
 stay as they are unless the owner decides otherwise.
+## Caps on smoke and flames (2026-12-02, after 2026.12.02.1, not released, owner's pick for both modes, looks only)
+
+The owner's co-op on Twin Lakes (2026.12.02.1, two PCs, 2 v 2 AI) fell from 44 to 10 fps over 23 minutes while the
+simulation stayed near 2 ms a frame: 1,788 effects in view at the end (`frames.minutes[].dp.nFx`), drawing up to 55 ms and
+the GPU 36 ms with HD on. Smoke made almost all of it: burning bases, wrecks and woods (world.js `treeFires`,
+`structureDamageFx`, `smoulder`) keep puffing long after the fighting.
+
+- world.js `FX_CAP` (smoke 400, fire 150) and `capFx`, run at the end of `updateEffects` on every copy (single player, the
+  host, the server and online guests, which run their own effects). Over a cap, the puffs nearest their end (the faintest)
+  end now; new ones keep coming, so plumes get shorter and fires thinner rather than stopping. Nothing in the battle
+  changes and nothing is sent differently.
+- Measured headless (`G.me = 0` so tree fires make flames and smoke; a 2 v 2 of computers on Twin Lakes, 18 minutes):
+  smoke and flames alive at once peaked at 1,480-2,160 a minute from minute 10 before, 400-456 after.
+
+## HD frame steps down on slow graphics; graphics chip and draw calls in reports (2026-12-02, after 2026.12.02.2, not released, owner's pick, both modes, looks and reporting only)
+
+Owner: the co-op PCs are "older work computers with no dedicated graphics card". Their Berlin co-op (2026.12.02.2, 41 min):
+the HD PC's GPU rose from 13 to 25-40 ms a frame (10-17 fps late); the same kind of PC with HD off stayed at 6-10 ms.
+- **Step-down** (gl.js `frameTick`, after `liteTick` in `listEnd`): `RS` (the HD frame's scale) is no longer fixed. With the
+  lighter light already on (`R.lite`), frames averaging over `FR_SLOW` 30 ms and the GPU (where the browser times it) over
+  `FR_GPU` 18 ms for `FR_IN` 10 s, not in a battle's first `FR_START` 20 s nor paused: `RS = R.rs = 1` for the rest of that
+  battle (a quarter of the pixels; HD pictures stay, drawn at 1x). No GPU timer (phones, at 30 fps): `FR_SLOW_NT` 45 ms. A new
+  battle (`G` changed) starts at `RS0` again. `R.rsDown` = { t, gpu, ms } when it happened; `UIBridge.tip` (ui.js: the
+  announcer's line, not spoken, 4 s) says "Graphics lowered to keep the battle smooth". `?gl=full`: never. Framebuffers already
+  follow the size asked each frame; `rnd` reads `RS` each call. Headless (1600 x 900, ?hd=1, 50 ms added a frame): stepped down
+  10 s after the 20 s mark, the note shown, drawn correctly at 1x, back to 2 in the next battle; no errors.
+- **Reports** (report.js): `frames.gpu` (the graphics chip's name, gl.js `R.gpu`), `frames.rsDown`; each minute's `gq` adds
+  `calls` and `quads` (WebGL draw calls and pictures a frame) and `rs` (average frame scale); `dp.nBld` structures and houses
+  drawn a frame (ui.js `drawOne`).
+- **What grows in a long battle:** headless 2 v 2 of computers on Berlin, 36 min: the game's own lists stay flat (smoke held at
+  `FX_CAP`, `G.craters` at 400, the marks painted into the ground). What grows is the computers' bases: 8 structures at the
+  start, 237 at 30 min (32 refineries, 39 advanced power plants, 23 Tesla coils...), with WebGL draw calls per frame at a base
+  up from 9-23 to 31-57 and structure drawing at the busiest base 0.3 -> 9-10 ms. On Berlin the 178 houses' chimneys and the
+  plants keep smoke at its cap from minute 4 (plumes a little shorter all game).
+
+## Structures invisible after a graphics driver reset (2026-12-02, after 2026.12.02.2, not released, bug fix, both modes, looks only)
+
+York's skirmish on Snowbound (2026.12.02.2, a PC without a graphics card of its own, HD off): about 12 minutes in the screen
+flashed white and every structure went invisible, units still shown; they quit and reloaded (the match row: freezes of 2.2,
+0.8 and 1.6 s at 714-715 s with 24 ground tiles missing, then the reloaded battle's first frame at 746 s, `st: load`).
+- Cause: with HD off, lookstructs.js refuses the baked structure pictures, so structures (and anything else not in the baked
+  sheets) are rendered by voxel.js `renderVox` into ordinary canvases, which Chrome keeps on the GPU; a driver reset (the
+  white flash) wipes them, and the game, then drawing the 2D way after the lost WebGL context, drew blank structures. Units
+  come from the baked sheets as ImageBitmaps, which kept their pixels.
+- Fix: art.js wraps `renderVox`, swapping `mkCanvas` while it runs for one whose canvases have `willReadFrequently` (kept in ordinary memory, never wiped).
+  Done this way because the baked sheets hash voxel.js and the crags hash mkCanvas's text; same pixels, the bakes still `--check`
+  up to date. Checked in a browser: a structure's picture and shadow are CPU canvases, other canvases unchanged, no errors.
+  A real driver reset cannot be staged headless (a lost WebGL context alone drew structures in both versions).
+
+## PC controls, Phase 1: steady keyboard panning and battlefield cursors (2026-12-02, not released, computers only, both modes, input only)
+
+Owner asked for a Phase 1 of PC (mouse and keyboard) controls; picks: both modes, no panning while paused, W A S D stays panning.
+- **Audit (before):** ui.js `frame()` panned `700 * dt / cam.z` a frame with the battle's `dt` (capped at 0.05 s), so below
+  20 fps the camera slowed (measured in headless Chromium: 175 to 1006 screen px for the same one-second hold, slowest
+  zoomed out and with the CPU slowed), and a diagonal was 1.41x faster.
+- **Now:** the pan uses the real time between frames (capped at 0.25 s), the direction normalised, in screen pixels a second
+  (`PAN_SPEED`: Slow 700, the old speed; Normal 875, the default; Fast 1050), the same at every zoom. Options "Scroll speed"
+  (mouse-only, `localStorage` `rh-pan-speed`). Still only while the battle runs (not paused, not loading).
+- **Cursors:** `tap()` is now `resolveTap(sx, sy, shift, alt)` (decides, changes nothing: `{ cur, run }`) and `run()`; every
+  side effect (attack-ground aiming let go, double-click tracking, the wall sale) is in `run`. `hoverCursor()` runs each frame
+  for a mouse over the battlefield (not while a button is held, nor under the menu) and sets `canvas.style.cursor` from the
+  same `resolveTap`, so the cursor is the click's own order. `cur`: arrow (select, nothing, ping, placing), move (move, board,
+  garrison, Service Depot, Ore Truck return, Engineer repair or bridge), attack (attack, attack move or ground aiming, enemy
+  wall or house, Engineer capture), invalid (only where a click is refused already: attack move with no units, a full house).
+  Four original 32 px drawings (`CURSOR_SVG`), made into 1x and 2x PNGs at launch (`-webkit-image-set`, else 1x). Not built on
+  touch screens; touch input and all click bindings unchanged. Test: `tools/sim/pc-controls.js`.
+
+## PC controls, pass 2: test build, harvest and attack-ground cursors, order markers (2026-12-02, not released, computers only, both modes, input and looks only)
+
+Owner: a playable test build to compare Slow / Normal / Fast at different zooms and in a busy fight (W A S D stays the
+default); mock-ups of harvest and attack-ground cursors from the order resolver; brief move and attack confirmations; what a
+jump-to-last-alert key would take; middle-mouse drag, radar drag and wheel zoom in the help.
+- **The PC test build:** `python3 scripts/build-single-file.py .build/index.html --pctest` (`RH_BUILD.pctest`), or
+  `?pcproto=1` on a local copy. ui.js `PC_PROTO` turns on, in that build only: the two new cursors, the order markers, F6
+  (cycle Scroll speed), F9 (a test fight at the middle of the screen: 20 a side, attack-moving through each other) and a
+  readout (speed, zoom, fps). Published to its own private artifact, never to the owner's build, main or `claude/ra2`.
+  The artifact: https://claude.ai/artifact/TsUDM4i4Fr7q9XtKfKpWfU (slug `d999906e-2be1-41a9-b981-aaa69d39aa03`), with
+  every asset folder but the phones' `.etc` ground (a PC test).
+- **resolveTap** now also returns `harvest` (only Ore Trucks selected, over ore you can see: commandMove sends them to that
+  field) and `attackGround` (attack-ground aiming, an enemy or neutral wall). Outside the test build they show the move and
+  attack cursors. Cursor art: harvest, a gold ground cell with ore and a scoop arrow (hot spot on the cell); attack ground, a
+  red ground diamond with an amber cross.
+- **Order markers** (art.js `ordMove`, `ordAtk`; ui.js `confirmMark`): a move, green chevrons closing on the spot round a
+  small cell (0.5 s); an attack (unit, attack move, attack ground), red brackets closing on the target then two blinks
+  (0.8 s), drawn with the selection brackets so the target's sprite never covers them. Elsewhere the old ring (`marker`).
+- **Help:** Field Manual controls: Scroll (keys, Scroll speed, middle-mouse drag, radar click or drag), Zoom (wheel toward
+  the pointer), Home (H), Cursor.
+- **Jump to last alert (not built):** `notify()` (world.js) keeps no place, and "Our base is under attack" / "Ore Truck under
+  attack" reach an online guest as text only (hooks.evaFor). Needed: the spot kept on the team when `notify` fires
+  (`team.alerts`, last 5, plain data so saves keep it), sent with the guest's message, and a key in ui.js keydown
+  (`centerOn`); a second press steps back through older alerts. H (home), P / Space (pause), W A S D, Esc are taken.

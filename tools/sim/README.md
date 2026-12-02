@@ -59,6 +59,7 @@ Supabase.
 | `ai-starved.js` | Headless: a computer with no ore near its refineries buys a Mobile Outpost first and holds army production until it is out |
 | `ai-timing.js` | Headless 1 v 1 of two computers: when each side sends waves, how many squads retreat or turn home. `<repo> [games] [minutes] [difficulty] [map]` |
 | `ally-defend.js` | Headless 3 v 3: Defend ally goes to the picked ally, switches, answers raiders at its base and just outside. `<repo> [map]` |
+| `pc-controls.js` | Browser (Playwright): W A S D pans move the view 875 screen px a second (within 15%) at zoom 2 and 4, straight and diagonal, at full speed and with the CPU slowed 6x; the battlefield cursor over ground and an enemy, with and without a unit selected, matches `resolveTap`'s prediction and the click gives that order. Ends PASS or FAIL |
 | `attack-move.js` | Headless: Attack move (AUTO picker): every armed ground unit goes to the spot, kills what it meets on the way, then holds it; Auto Attack stays off; armed aircraft go too; Mobile SAMs keep behind the tanks on an Attack move and an Auto Attack |
 | `manual-override.js` | Headless: a direct order (move, guard, attack) takes a unit out of Auto Attack and base defence until Stop |
 | `ore-econ.js` | Headless team game of computers: ore left on the map and each side's income every 5 minutes. `<repo> [sides 4\|6] [minutes] [map] [seed]` |

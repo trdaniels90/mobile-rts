@@ -4,8 +4,22 @@
 
 // The last frame's drawing time by part (ms) and how many trees, units and effects it drew: set by ui.js draw, read by
 // the match report (report.js noteFrame) for each minute's average and its slowest drawing frame.
-const drawParts = { gnd: 0, low: 0, tsh: 0, crag: 0, list: 0, tree: 0, bld: 0, unit: 0, misc: 0, edge: 0, fx: 0, air: 0, gpu: 0, bars: 0, blit: 0, night: 0, wthr: 0, nTree: 0, nUnit: 0, nFx: 0 };
+const drawParts = { gnd: 0, low: 0, tsh: 0, crag: 0, list: 0, tree: 0, bld: 0, unit: 0, misc: 0, edge: 0, fx: 0, air: 0, gpu: 0, bars: 0, blit: 0, night: 0, wthr: 0, nTree: 0, nUnit: 0, nFx: 0, nBld: 0 };
 function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+// Rendered pictures (voxel.js renderVox) are kept in ordinary memory, not on the graphics chip (willReadFrequently, chosen at
+// a canvas's first getContext): a graphics driver reset wipes the canvases Chrome keeps on the GPU (owner, 2026-12-02: York's
+// PC without a graphics card of its own flashed white mid-battle and every structure went invisible, the units not; with HD
+// off the structures are rendered here, lookstructs.js, while units come from the baked sheets' ImageBitmaps). Wrapped here
+// rather than changed in voxel.js or mkCanvas, whose text the baked sheets' and crags' hashes cover; the pixels are the same.
+if (typeof renderVox === 'function') {
+  const renderVox0 = renderVox, mk0 = mkCanvas;
+  const mkCpu = (w, h) => { const c = mk0(w, h); c.getContext('2d', { willReadFrequently: true }); return c; };
+  let depth = 0;
+  renderVox = function (...a) {
+    if (!depth++) mkCanvas = mkCpu;   // (voxel.js downsample makes its canvases with mkCanvas)
+    try { return renderVox0.apply(this, a); } finally { if (!--depth) mkCanvas = mk0; }
+  };
+}
 function rng(seed) {
   let s = seed >>> 0 || 1;
   return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
@@ -5020,6 +5034,41 @@ function drawEffect(g, fx) {
       const r = rng((fx.x * 7 + fx.y) | 0);
       for (let i = 0; i < 6; i++) { const ph = (k * 3 + r()) % 1; g.fillRect(Math.round(fx.x + (r() - 0.5) * 18), Math.round(fx.y + (r() - 0.5) * 8 - ph * 2), 1, 1); }
       g.globalAlpha = a;
+      break;
+    }
+    // Order confirmations (PC test build, ui.js confirmMark), drawn on the ground (the world's own transform: squares lie
+    // flat as diamonds): a move, four chevrons closing on the spot round a small cell; an attack, red brackets closing on
+    // the target, then two blinks.
+    case 'ordMove': {
+      const a = k < 0.6 ? 1 : (1 - k) / 0.4, d = 6 + 16 * Math.pow(1 - Math.min(1, k * 1.6), 2), c = 5;
+      const path = () => {
+        g.beginPath();
+        for (const [ux, uy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const px = fx.x + ux * d, py = fx.y + uy * d, vx2 = -uy, vy2 = ux;
+          g.moveTo(px + ux * c + vx2 * c, py + uy * c + vy2 * c); g.lineTo(px, py); g.lineTo(px + ux * c - vx2 * c, py + uy * c - vy2 * c);
+        }
+        g.rect(fx.x - 3, fx.y - 3, 6, 6);
+      };
+      g.globalAlpha = a; path(); g.lineJoin = 'miter';
+      g.strokeStyle = 'rgba(8,14,6,0.9)'; g.lineWidth = 3.6; g.stroke();
+      g.strokeStyle = '#5cf064'; g.lineWidth = 1.8; g.stroke();
+      g.globalAlpha = 1;
+      break;
+    }
+    case 'ordAtk': {
+      if (k > 0.55 && Math.floor(k * 11) % 2) break;   // (the blinks)
+      const r = fx.r * (1 + 0.9 * Math.pow(1 - Math.min(1, k * 2.2), 2)), b = Math.max(4, fx.r * 0.5);
+      g.globalAlpha = k < 0.8 ? 1 : (1 - k) / 0.2;
+      g.beginPath();
+      for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const cx = fx.x + sx * r, cy = fx.y + sy * r;
+        g.moveTo(cx - sx * b, cy); g.lineTo(cx, cy); g.lineTo(cx, cy - sy * b);
+      }
+      g.moveTo(fx.x - 2.5, fx.y); g.lineTo(fx.x + 2.5, fx.y); g.moveTo(fx.x, fx.y - 2.5); g.lineTo(fx.x, fx.y + 2.5);
+      g.lineJoin = 'miter';
+      g.strokeStyle = 'rgba(14,4,2,0.9)'; g.lineWidth = 3.6; g.stroke();
+      g.strokeStyle = '#ff4030'; g.lineWidth = 1.8; g.stroke();
+      g.globalAlpha = 1;
       break;
     }
     case 'ring': {
