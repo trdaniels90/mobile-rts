@@ -6953,6 +6953,16 @@ normal merges. The three source branches are unchanged. Report: `docs/v12-phase1
   (`bake-etc.js`: a ground rebake drops it), crags and HD crags. Copper Bluffs' ground and crags are byte-identical to the
   approved V11 bakes.
 
+## V12 Phase 2: unified RA2 development integration (2026-12-02; awaiting approval)
+
+On `claude/ra2-terrain-integration`; report `docs/v12-phase2-integration-report.md`. The 30-degree camera is locked as the RA2
+standard. Since Phase 1C:
+- `main` 2026.12.02.4 and `claude/ra2` 4621358 merged in. `main`'s GPU step-down (`R.rsDown`) also caps the adaptive and V11
+  frames once it triggers.
+- The Soviet APC was re-rendered at 30 degrees.
+- Slope riding (`?vtilt=1`) shears each layer's corners in WebGL too, about the hull's spot.
+- `GLR.diag` carries both the renderer panel's figures and `main`'s (`GLR.diagCache`).
+
 ## V13: battlefield scale and camera zoom (required phase; not started)
 
 Owner, 2026-12-02: building sizes, unit sizes and the zoomed-out battlefield coverage do not yet resemble Red Alert 2. The

@@ -23,6 +23,7 @@ named for what it shows. Reports are in `docs/`. Nothing here is loaded by the g
 | V12 Phase 1: technical consolidation (no visual change) | `v12/phase1-technical/` | see the folder's README and the commit that adds it | `docs/v12-phase1-report.md` |
 | V12 Phase 1B: camera standardization (30°) and integration preparation | `v12/phase1b-camera/` (previews in `review-preview/`) | see the folder's README and the commit that adds it | `docs/v12-camera-standard-report.md`, `docs/v12-integration-plan.md` |
 | V12 Phase 1C: the unified RA2 development build (branch `claude/ra2-terrain-integration`) | `v12/phase1c-integration/` (previews in `review-preview/`) | see the folder's README and the commit that adds it | `docs/v12-phase1c-integration-report.md` |
+| V12 Phase 2: unified RA2 development integration (branch `claude/ra2-terrain-integration`) | `v12/phase2-integration/` (previews in `review-preview/`) | see the folder's README and the commit that adds it | `docs/v12-phase2-integration-report.md` |
 
 How the images were made:
 - Headless Chromium with software WebGL, desktop 1536 × 1024 at DPR 1 unless the image says otherwise, HD on.

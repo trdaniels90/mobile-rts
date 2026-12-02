@@ -1,0 +1,11 @@
+bridge {"st":{"map":"bridge","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
+river {"st":{"map":"river","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
+snowbound {"st":{"map":"snowbound","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
+lakes {"st":{"map":"lakes","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
+twinlakes {"st":{"map":"twinlakes","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
+village {"st":{"map":"village","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
+city {"st":{"map":"city","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
+frost {"st":{"map":"frost","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
+marsh {"st":{"map":"marsh","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
+berlin {"st":{"map":"berlin","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
+isles {"st":{"map":"isles","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}

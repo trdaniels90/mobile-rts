@@ -1,0 +1,12 @@
+v11p2=0 {"st":{"map":"bluffs","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
+v11p3=0 {"st":{"map":"bluffs","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
+v11bridge=0 {"st":{"map":"bluffs","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
+v11bridge2=0 {"st":{"map":"bluffs","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
+v11bridge3=0 {"st":{"map":"bluffs","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
+v11bridge4=0 {"st":{"map":"bluffs","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
+v10=0 {"st":{"map":"bluffs","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
+v9=0 {"st":{"map":"bluffs","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
+v8=0 {"st":{"map":"bluffs","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
+v7=0 {"st":{"map":"bluffs","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
+v6=0 {"st":{"map":"bluffs","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
+v5=0 {"st":{"map":"bluffs","t":8,"ents":9,"elev":30,"rhveh":true,"hd":true},"errs":[]}
