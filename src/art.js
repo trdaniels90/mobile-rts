@@ -457,15 +457,13 @@ const SpriteSheets = (() => {
     if (hdWant) { const m = await getMan('sprites-hd/'); if (m && m.k > 1) { dir = 'sprites-hd/'; ndir = 'normals-hd/'; return (man = m); } }
     return (man = await getMan('sprites/'));
   })());
-  // HD sprites or the ordinary ones from now on; at a switch every baked picture of the other kind is let go and the sheets
-  // asked for again (need). Pictures made in play (canvases) stay; they are trimmed as usual.
+  // HD sprites or the ordinary ones from now on; at a switch every picture is let go (baked or made in play: the two kinds
+  // share keys, and the HD sprite() below makes pictures at HD.K only while hdWant) and the sheets asked for again (need).
   function setHd(on) {
     on = !!(on && HD.on);
     if (on === hdWant) return;
     hdWant = on; gen++; manP = null; nmanP = null; man = null; loaded.clear();
-    const baked = (x) => x && x.img && typeof ImageBitmap !== 'undefined' && x.img instanceof ImageBitmap;
-    for (const [k, x] of spriteCache2) if (baked(x)) spriteCache2.delete(k);
-    for (const [k, x] of spriteAny) if (baked(x)) spriteAny.delete(k);
+    spriteCache2.clear(); spriteAny.clear();
   }
   async function load(name) {
     const g0 = gen;
@@ -538,16 +536,18 @@ const SpriteSheets = (() => {
     }
     return out;
   }
-  return { need, urls, setHd, get hd() { return hdWant && dir === 'sprites-hd/'; }, ready: () => pending === 0, get pending() { return pending; }, loaded: () => [...loaded], get manifest() { return man; }, get dir() { return dir; } };
+  return { need, urls, setHd, get hdWant() { return hdWant; }, get hd() { return hdWant && dir === 'sprites-hd/'; }, ready: () => pending === 0, get pending() { return pending; }, loaded: () => [...loaded], get manifest() { return man; }, get dir() { return dir; } };
 })();
 SpriteSheets.need(['allies0', 'soviets0', 'burnt']);   // the main colours, in the background from the start
 // HD: a sprite not in the baked sheets (a damaged structure, a turret head, a structure going up) is rendered here at HD.K
 // pixels per world pixel, with soft edges (not crisp) and a soft shadow; its offsets stay in world pixels. Not for what
-// is painted into the ground (FLAT_PASS), which is at one pixel per world pixel.
+// is painted into the ground (FLAT_PASS), which is at one pixel per world pixel. Nor in a battle using the ordinary
+// sprites (SpriteSheets.hdWant false: phones in battles of more than two sides; owner, 2026-12-02: some 70 MB of pictures
+// made in play at 2x in a 3 v 3 watched on an iPhone).
 if (HD.on && typeof sprite === 'function') {
   const orig = sprite, K = HD.K;
   sprite = function (mkey, build, angle, fkey, opts) {
-    if (FLAT_PASS) return orig(mkey, build, angle, fkey, opts);
+    if (FLAT_PASS || !SpriteSheets.hdWant) return orig(mkey, build, angle, fkey, opts);
     const o = Object.assign({}, opts), div = o.fit ? K : (o.scale || 1) * K;
     o.scale = (o.scale || 1) * K; o.fit = true; o.crisp = false;
     const s = orig(mkey, build, angle, fkey, o);

@@ -4,6 +4,12 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.02.1', date: '2 December 2026', title: 'Steadier big battles on phones', groups: [
+    ['Changed', [
+      'Phones and tablets with HD graphics on now use the standard unit and building pictures in battles with more than two sides (2 v 2, 3 v 3, 3 v AI). HD pictures for six colours took too much memory and froze iPhones for long stretches while loading. A 1 v 1 keeps HD.',
+      'Changing HD graphics or HD ground during a battle now offers Restart now. A skirmish is saved first, so Continue picks it up; in an online battle it waits until the battle ends.',
+    ]],
+  ] },
   { v: '2026.12.02', date: '2 December 2026', title: 'Continuing a saved co-op battle no longer crashes', groups: [
     ['Fixed', [
       'Continuing a saved co-op battle (2 v AI, 3 v AI) could crash phones again and again: the burnt-out wrecks kept with the save were saved wrong. New saves keep them properly, and battles saved before this update load safely (a few of their old wrecks are left out).',

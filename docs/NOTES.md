@@ -4160,6 +4160,10 @@ vehicle). The host alone adds the credits (`!G.remote`); a guest's credits arriv
   other kind. `newGround` sets it per battle: phones and tablets (`!GROUND_ROOMY`) with more than two sides get the ordinary
   sprites even with HD on; a 1 v 1 gets HD again. The frame stays HD (sprites drawn crisp at 2x), as do pictures made in play.
   net.js `Preload.want` sets it for the lobby, so phones download the sheets the battle will use. `SpriteSheets.hd`: in use.
+- Also pictures made in play: the HD `sprite()` wrapper makes them at HD.K only while `SpriteSheets.hdWant` (an iPhone 3 v 3
+  watched at 4x held 70 MB of them at 2x). A switch now clears `spriteCache2` and `spriteAny` whole (both kinds share keys).
+  On the owner's iPhone (diagnostics, HD on): before, five main-thread stalls of 17-29 s while the HD sheets loaded; after,
+  loading as with HD off, 40-45 fps for 15 game minutes at 4x, killed at 750 units (est. 311 MB). Released in 2026.12.02.1.
 - report.js `settings()`: `stats.settings` and the black box's `set`: `hd`, `hdSprites`, `hdGround`, `gl`, `vis` (unit
   visibility), `fps` (30/60), `roomy`. Query: `select id, stats->'settings', stats->'crash'->'set' from matches ...`.
 - Checked (headless, HD on): phone 3 v 3 15,728 ordinary pictures and no HD; back to two sides, HD again; desktop 3 v 3 HD.
