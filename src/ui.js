@@ -590,7 +590,7 @@
   // The skirmish under way is saved when the menu opens (which it also does when the phone locks or
   // switches apps) and every two minutes; Continue on the menu picks it up again.
   function autosave() {
-    if (mission && G && !G.over && !Net.role) SaveGame.save({ faction, diffKey, cam: { x: cam.x, y: cam.y, z: cam.z, view: VIEW.rot }, match: Report.matchId }).then(showContinue);
+    if (mission && G && !G.over && !Net.role) return SaveGame.save({ faction, diffKey, cam: { x: cam.x, y: cam.y, z: cam.z, view: VIEW.rot }, match: Report.matchId }).then(showContinue);
   }
   setInterval(() => { if (G && !G.paused) autosave(); }, 120 * 1000);
   function showContinue() {
@@ -2465,6 +2465,13 @@ function draw() {
     if (HD.pref && (!G || G.over)) { location.reload(); return; }
     syncMenuChoices();
   });
+  // A changed HD choice in a battle (owner, 2026-12-02: "Takes effect the next time the game opens" was missed): Restart now.
+  // A skirmish is saved first (Continue picks it up); watching the computers just restarts; online it waits for the battle's end.
+  $('hdRestart').addEventListener('click', () => {
+    if (Net.role && G && !G.over) return;
+    const b = $('hdRestart'); b.disabled = true; b.textContent = 'Restarting…';
+    Promise.resolve(autosave()).catch(() => {}).then(() => location.reload());
+  });
   // Colours (look.js LOOK_STYLE): the Tiberian Sun mood or the Red Alert 2 test (bright, saturated daylight). Changes at once.
   $('styleBtn').addEventListener('click', () => { setLookStyle(LOOK_STYLE === 'ra2' ? 'ts' : 'ra2'); syncMenuChoices(); });
   function syncStyle() {
@@ -2474,6 +2481,10 @@ function draw() {
     $('styleStatus').textContent = ra2 ? 'Bright, saturated midday light in the spirit of Red Alert 2. A test, still being tuned.' : 'Muted colours, a low sun and drifting cloud shadows.';
   }
   function syncHd() {
+    { const r = $('hdRestart'), want = HD.pref !== HD.on || (HD.on && HD.groundPref !== HD.ground), online = !!(Net.role && G && !G.over);
+      r.hidden = !want || (typeof WebGL2RenderingContext === 'undefined');
+      r.disabled = online;
+      r.textContent = online ? 'Restart after this battle to use it' : mission && G && !G.over && !G.spectate ? 'Restart now (your battle is saved: Continue)' : 'Restart now'; }
     const g = $('hdGroundBtn');
     g.hidden = $('hdGroundStatus').hidden = !HD.pref;
     g.setAttribute('aria-pressed', String(HD.groundPref));
@@ -2560,7 +2571,7 @@ function draw() {
       if (typeof Preload !== 'undefined') Preload.stop();
       setTimeout(() => {
         endPlace();
-        if (watch === 'explore') startExplore(); else if (watch && (Account.owner || DIAG.on)) startWatch();   // (the diagnostics build, owner-only, without signing in) else startMission();
+        if (watch === 'explore') startExplore(); else if (watch && (Account.owner || DIAG.on)) startWatch(); else startMission();   // (Watch: the owner, or the diagnostics build without signing in)
         hideMenu();
         const spectate = !!G.spectate;
         BattleBoot.hook = { progress: (f) => MapSelect.progress(f), done() { MapSelect.close(); if (!spectate) eva('Select a structure to build'); } };
@@ -2918,7 +2929,7 @@ function draw() {
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
   const diagStart = (map, seed) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { diagStart, get G() { return G; }, update, cam, startGame, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
+  window.__ps = { diagStart, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have
