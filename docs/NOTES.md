@@ -4806,7 +4806,7 @@ Blender. The Soviet `btr` is a separate type and out of scope.
   trucks mining, driving loaded, docking and unloading at a Refinery, the ore look switching on and off). The wreck is left for
   the shared wreck pass (not per vehicle). No further Allied Ore Truck art revisions.
 
-## Soviet tracked Ore Truck (`harv` for the Soviets), Gate 1 concept assessment (2026-12-02, RA2 build only; awaiting the owner's approval; no modelling)
+## Soviet tracked Ore Truck (`harv` for the Soviets), Gate 1 concept assessment (2026-12-02, RA2 build only; approved by the owner 2026-12-02)
 
 - **Concept:** the owner's pick, `tools/blender/reference/harv/soviet/gate1/concept_soviet.png` (visual guidance only). It draws six
   big tyres; the owner's brief asks for a tracked truck with wide tracks, so the proposal puts wide tracks under the concept's
@@ -4834,3 +4834,21 @@ Blender. The Soviet `btr` is a separate type and out of scope.
 private `--diag` build, or with `?debug=1` on localhost or a file (players' builds ignore it). Off, every `DIAG.flags.x` is false and nothing in the game
 changes. The private diagnostics artifact, how to test on a phone, how to read the data, the evidence from Supabase and the
 ranked candidates: `docs/diagnostics.md`.
+
+## Soviet tracked Ore Truck, Gate 2 model (2026-12-02, RA2 build only; awaiting the owner's approval; no sprite production)
+
+- **Owner's brief:** cab, cutter drum, exposed elevator and flared hopper from the picked wheeled illustration; continuous
+  tracks and the 24 x 14.8 game px envelope from the Gate 1 sheet; tracks readable at iPhone zoom; uneven ore with the rim
+  visible; empty and loaded beside the finished Allied truck at PC and iPhone scale, including the Refinery angle. No separate
+  tracked render was attached, so the wheeled illustration plus the Gate 1 layout were the references.
+- **Model:** `tools/blender/harv_sov_hd.py` (concept mode only; `HV_LOAD=1` adds the heap as a separate `heap` part for the
+  later overlay layer, as the Allied truck). Measured: x -11.97..+12.05, y +-7.45, z 0.1..10.05; the shared data.js `harv`
+  (24 x 15, r 10) is unchanged. Six road wheels, a raised rear sprocket and front idler with both track curves left bare (skirts
+  only over the middle), a spiked cutter drum between red cheeks with lamps, a low faceted cab left of the middle so the open
+  intake trough on the right shows, an exposed cleated elevator up to the hopper, flared hopper walls with gold stars (not
+  team colour), Soviet red on the team index. Heap: 260 rocks, crown 9.96, below the lip on every wall.
+- **Sheets:** `tools/blender/reference/harv/soviet/gate2/` A_model (R 12 close-ups), B_gameplay (beside the btr and the Allied
+  truck from their packed sheets, PC 3 px, iPhone 1.5x, furthest out, Refinery pose), C_geometry (elevations, plan, clay,
+  measurements). Built by `tools/blender/preview/harv_sov_gate2_sheet.py`.
+- **Next on approval:** Gate 3 (32 directions, production renders and the heap overlay), still only the Soviet side;
+  `ONLY.harv` in rhveh.js becomes both factions only at Gate 4.
