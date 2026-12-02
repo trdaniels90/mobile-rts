@@ -4249,6 +4249,8 @@ jump-to-last-alert key would take; middle-mouse drag, radar drag and wheel zoom 
   `?pcproto=1` on a local copy. ui.js `PC_PROTO` turns on, in that build only: the two new cursors, the order markers, F6
   (cycle Scroll speed), F9 (a test fight at the middle of the screen: 20 a side, attack-moving through each other) and a
   readout (speed, zoom, fps). Published to its own private artifact, never to the owner's build, main or `claude/ra2`.
+  The artifact: https://claude.ai/artifact/TsUDM4i4Fr7q9XtKfKpWfU (slug `d999906e-2be1-41a9-b981-aaa69d39aa03`), with
+  every asset folder but the phones' `.etc` ground (a PC test).
 - **resolveTap** now also returns `harvest` (only Ore Trucks selected, over ore you can see: commandMove sends them to that
   field) and `attackGround` (attack-ground aiming, an enemy or neutral wall). Outside the test build they show the move and
   attack cursors. Cursor art: harvest, a gold ground cell with ore and a scoop arrow (hot spot on the cell); attack ground, a
