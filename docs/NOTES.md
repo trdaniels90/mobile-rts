@@ -4738,6 +4738,26 @@ Blender. The Soviet `btr` is a separate type and out of scope.
   now); the docked pose (face -pi/2) puts the drum against the Refinery and the hopper toward the camera; headlights move to
   the model's lamps (art.js navLights, only on Heron Fen's fixed night); wreck from BURNT; VEH_DEATH.harv wheel points.
 
+## Allied Ore Truck (`harv`), Gate 2 model (2026-12-02, RA2 build only; awaiting the owner's approval; no production)
+
+- **Model:** `tools/blender/harv_hd.py <out> concept [--hi]` (rh_vehicle.py; `HV_LOAD=1` for the loaded look). Measured 24.0 x
+  14.9 x 10.25 game px (x -12.00..+12.03, y +-7.47); data.js `harv` unchanged (24 x 15, r 10, capacity 1000). Six wheels (axles
+  +4.6 / -3.6 / -8.6, tyres 5.8), front drum (axis +9.85, 2.2 up, 10 flights with teeth, open yellow arm on the left, intake
+  housing on the right, hazard-striped hood), cab x 2.0..7.4 (roof 7.8, lamp bar 8.5, emissive headlights at x 7.55, 3.9 out,
+  5.9 up: art.js navLights still says 8, 5, 6 and moves at integration), conveyor on the right side from the intake over the
+  front wheel to a head housing (10.25, the highest point) and a spout over the hopper's front wall; open hopper x -11.75..1.2,
+  rim 8.8, grey lip 9.1, team-blue walls with silver stripes, yellow-black rear bumper, ladder, amber tail lamps.
+- **Loaded heap:** its own part (`RH.PARTS['heap']`, parented to the hull root) so production can make it an overlay layer
+  over one shared truck sheet: a fill under ~240 rocks (seeded), crown 10.2 a little behind the middle, below the lip along every
+  wall so the rim stays visible.
+- **Review sheets:** `tools/blender/reference/harv/gate2/` (`A_model.png` close-ups empty/loaded incl. the unloading pose,
+  `B_gameplay.png` beside the locked Ranger, btr and Medium Tank: enlarged, PC normal, iPhone 13 normal, PC furthest out,
+  `C_geometry.png` elevations, plan, clay, the heap alone, sizes; plus R 12 renders), built by
+  `tools/blender/preview/harv_gate2_sheet.py <repo> <in dir> <out dir>` from R 12 and R 4 concept renders and parts_render.py.
+- **Known at Gate 2:** the conveyor is on the right, so it reads in the right profile and the facings that show the right side
+  (about half), and is hidden behind the cab when the truck faces down-left; the heap's colour is the ore's gold (gems would be a
+  later variant).
+
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 
 `src/diag.js`: telemetry, a worker heartbeat, isolation flags and a stress test, on only in the owner's
