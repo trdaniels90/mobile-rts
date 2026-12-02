@@ -4186,7 +4186,7 @@ function kill(e, attacker, wh, from) {
       G.effects.push({ type: 'expl', x: e.x, y: e.y - 4, size: 16, t: 0, life: 0.8, seed, debris: true });
       scorch(G.tctx, e.x, e.y, 12, seed);
       craterAt(e.x + Math.cos(e.face) * 6, e.y + Math.sin(e.face) * 6, 5);
-      bakeWreck(G.dctx, e.x, e.y, e.def, e.face, e.tface, cook);
+      bakeWreck(G.dctx, e.x, e.y, e.def, e.face, e.tface, cook, undefined, e.faction);   // (faction: drawing only, art.js)
       let bailed = false;
       if (cook) cookOff(e, seed);
       else if (!G.remote && Math.random() < CREW_SURVIVES) bailed = !!crewBailOut(e);   // no cook-off: the crew may get out

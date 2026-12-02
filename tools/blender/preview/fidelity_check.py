@@ -21,7 +21,8 @@ args = sys.argv[1:]
 repo, run = args[0], args[1]
 opt = lambda k, d=None: args[args.index(k) + 1] if k in args else d
 typ = opt('--type', 'mtank'); face = float(opt('--face', 2.35))
-ref = compose(repo, typ, face=face)
+LOAD = '--load' in args   # (the Ore Truck loaded, fidelity.js VLOAD=1000: its own baseline, fidelity-loaded.json)
+ref = compose(repo, typ, face=face, load=LOAD)
 R = ref.info['R']
 rows = {r['id']: r for r in json.load(open(os.path.join(run, 'rows.json')))}
 lum = lambda a: a[..., 0] * 0.299 + a[..., 1] * 0.587 + a[..., 2] * 0.114
@@ -59,10 +60,10 @@ refdir = os.path.join(repo, 'tools', 'blender', 'reference', typ)
 man = manifest(repo, typ)
 if '--update' in args:
     os.makedirs(refdir, exist_ok=True)
-    json.dump({'sheets_hash': man['hash'], 'face': face, 'configs': res}, open(os.path.join(refdir, 'fidelity.json'), 'w'), indent=1)
+    json.dump({'sheets_hash': man['hash'], 'face': face, 'configs': res}, open(os.path.join(refdir, 'fidelity-loaded.json' if LOAD else 'fidelity.json'), 'w'), indent=1)
     print('reference written:', refdir)
 if '--check' in args:
-    want = json.load(open(os.path.join(refdir, 'fidelity.json'))); bad = []
+    want = json.load(open(os.path.join(refdir, 'fidelity-loaded.json' if LOAD else 'fidelity.json'))); bad = []
     if man['hash'] != want['sheets_hash']: bad.append('sheets changed: %s, approved %s' % (man['hash'], want['sheets_hash']))
     for id_, w in want['configs'].items():
         g = res.get(id_)

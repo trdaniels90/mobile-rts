@@ -96,16 +96,20 @@ Revision 2 armour B** (owner, 2026-12-01, accepted production commit `02d1432`: 
 drawn gun), **and the Allied APC Gate 2 Revision 2** (owner, 2026-12-01, approved production commit `4031023`, sheets
 b79ca6e43d00: tracked troop carrier, shielded roof machine gun, the receiver in the mount layer), **and the Soviet Wheeled APC
 (`btr`) concept C Scalloped Flanks** (owner, 2026-12-02, approved production commit `e1ddb10`, sheets 8c34b55ec4a9: eight wheels
-in open arches, Soviet red, faceted roof mount, gun layer from the mantlet). Never modify their art;
+in open arches, Soviet red, faceted roof mount, gun layer from the mantlet), **and the Allied Ore Truck (`harv`)** (owner,
+2026-12-02, approved production commit `23306f1`, sheets c89fd00bfdf5: six wheels, front drum, side conveyor, open hopper; one
+hull sheet with the ore as an overlay layer over 30% load; Allied trucks only, the Soviets keep the voxel truck). Never modify their art;
   after any renderer, rhveh.js, art.js vehicle drawing, gl.js frame/filter, pack.py or rh_vehicle.py change run both
   regression checks (`fidelity.js <run> regress` then `fidelity_check.py . <run> --check`; for the Heavy and Light Tanks
-  `VTYPE=htank` / `ltank` / `mammoth` / `ranger` / `apc` / `btr` and `--type htank` / `ltank` / `mammoth` / `ranger` / `apc` / `btr`; references in
-  `tools/blender/reference/mtank/`, `htank/`, `ltank/`, `mammoth/`, `ranger/`, `apc/`, `btr/`), and for every vehicle with more than one gun layer `node tools/blender/preview/twin_guns.js`
+  `VTYPE=htank` / `ltank` / `mammoth` / `ranger` / `apc` / `btr` / `harv` and `--type htank` / `ltank` / `mammoth` / `ranger` / `apc` / `btr` / `harv`,
+  and the loaded Ore Truck `VTYPE=harv VLOAD=1000` with `--type harv --load`; references in
+  `tools/blender/reference/mtank/`, `htank/`, `ltank/`, `mammoth/`, `ranger/`, `apc/`, `btr/`, `harv/`), and for every vehicle with more than one gun layer `node tools/blender/preview/twin_guns.js`
   (each gun's frame at all 32 facings: standard validation for multi-cannon vehicles, owner 2026-12-01).
 - **Outstanding (owner, 2026-12-01):** wrecks read as dark patches in play (the Ranger's wheels and cab are lost; the APC's
   the same): accepted for now, for a future shared destruction and wreck overhaul (never per vehicle). Physical iPhone
   performance and stability are unverified for every pre-rendered vehicle (emulation only so far): include them all, the APC
-  and the btr too, in the next physical-iPhone stability test.
+  and the btr too, in the next physical-iPhone stability test, with a full Ore Truck harvest and unload cycle (owner, 2026-12-02:
+  Allied trucks mining, driving loaded, docking and unloading at a Refinery, the ore look switching on and off).
 - **Deferred to their milestones:** wreck improvements, night lighting refinements, extensive performance optimisation; the
   graphical roadmap in `docs/vehicle-art-template.md` (Limitations): recognisable wrecks, HD fire and explosions, smoke and
   debris, natural craters and ground damage, night light on vehicle optics, environmental lighting and contrast.
@@ -115,13 +119,15 @@ in open arches, Soviet red, faceted roof mount, gun layer from the mantlet). Nev
 - Blender scripts in `tools/blender/` (shared module `rh_vehicle.py`, one model script per vehicle); the game draws them
   with `src/rhveh.js`, the voxel renderer is the fallback (`?veh=voxel`).
 - **Converted so far: the Medium Tank, the Soviet Heavy Tank, the Allied Light Tank, the Soviet Mammoth Tank, the Allied
-  Ranger, the Allied APC and the Soviet Wheeled APC `btr` (all approved, locked and in the RA2 build; the Mammoth's final commit `a5ae3f4`, model
+  Ranger, the Allied APC, the Soviet Wheeled APC `btr` and the Allied Ore Truck `harv` (all approved, locked and in the RA2 build; the Mammoth's final commit `a5ae3f4`, model
   `tools/blender/mammoth_hd.py` Revision 2; the Ranger's accepted production commit `02d1432`, model `tools/blender/ranger_hd.py`
   Revision 2 armour B; the APC's approved production commit `4031023`, model `tools/blender/apc_hd.py` Gate 2 Revision 2 with the
   Gate 3 layering fix, development complete 2026-12-01; the btr's approved production commit `e1ddb10`, model `tools/blender/btr_hd.py`,
-  development complete 2026-12-02, the voxel btr kept as the fallback).** None in progress; not released to the
+  development complete 2026-12-02, the voxel btr kept as the fallback; the Ore Truck's approved production commit `23306f1`, model
+  `tools/blender/harv_hd.py`, development complete 2026-12-02, its wreck left for the shared wreck pass, the Soviet tracked truck
+  still to come).** None in progress; not released to the
   RA2 build's artifact until the owner says (owner, 2026-12-01: hold the APC's publication until the RA2 release is asked for; the
-  btr likewise).
+  btr and the Ore Truck likewise).
   Do not start another vehicle until the owner says so; never release unapproved assets; no full benchmarks per
   vehicle (milestones only).
 

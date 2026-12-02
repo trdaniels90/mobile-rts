@@ -11,7 +11,7 @@ const CACHE = 'red-horizon-' + VERSION;
 // its baked ground and crag sheets are kept as a battle loads them, like other maps'. The generic ore, gem and bridge
 // pictures (models.js, fetched only by the maps that draw them) are kept in the background too, not on install. With HD
 // (the HD look's default): the HD sheets' manifests and main colours, as the ordinary sheets'.
-const ART = ['vehicles/btr/color.webp', 'vehicles/btr/manifest.json', 'vehicles/btr/mask.webp', 'vehicles/btr/normal.webp', 'vehicles/btr/shadow.webp', 'grounds/manifest.json', 'cliffs/manifest.json', 'grounds/river/preview.webp',
+const ART = ['grounds/manifest.json', 'cliffs/manifest.json', 'grounds/river/preview.webp',
   'grounds/snowbound/preview.webp', 'grounds/lakes/preview.webp', 'grounds/twinlakes/preview.webp',
   'grounds/village/preview.webp', 'grounds/city/preview.webp', 'grounds/frost/preview.webp', 'grounds/marsh/preview.webp',
   'grounds/berlin/preview.webp', 'grounds/isles/preview.webp', 'vehicles/mtank/manifest.json', 'vehicles/mtank/color.webp',
@@ -22,15 +22,17 @@ const ART = ['vehicles/btr/color.webp', 'vehicles/btr/manifest.json', 'vehicles/
   'vehicles/mammoth/mask.webp', 'vehicles/mammoth/normal.webp', 'vehicles/mammoth/shadow.webp',
   'vehicles/ranger/manifest.json', 'vehicles/ranger/color.webp', 'vehicles/ranger/mask.webp', 'vehicles/ranger/normal.webp',
   'vehicles/ranger/shadow.webp', 'vehicles/apc/manifest.json', 'vehicles/apc/color.webp', 'vehicles/apc/mask.webp',
-  'vehicles/apc/normal.webp', 'vehicles/apc/shadow.webp', 'sprites/manifest.json', 'sprites/allies0.webp',
-  'sprites/soviets0.webp', 'sprites/burnt.webp', 'normals/manifest.json', 'normals/allies0.webp', 'normals/soviets0.webp',
-  'normals/burnt.webp', 'pics/veg-v7.webp', 'tpack/veg-v7.json', 'pics/rocks-v9.webp', 'tpack/rocks-v9.json',
-  'pics/rocks-v9f.webp', 'tpack/rocks-v9f.json', 'pics/res-v10.webp', 'tpack/res-v10.json', 'pics/bridge-v11r4-x.webp',
-  'tpack/bridge-v11r4.json', 'textures/v8/grass.webp', 'textures/v8/road.webp', 'textures/v8/worn.webp',
-  'grounds/bluffs/preview.webp', 'sprites-hd/manifest.json', 'normals-hd/manifest.json', 'cliffs-hd/manifest.json',
-  'sprites-hd/allies0.webp', 'sprites-hd/soviets0.webp', 'sprites-hd/burnt.webp', 'normals-hd/allies0.webp',
-  'normals-hd/soviets0.webp', 'normals-hd/burnt.webp', 'pics/ore.webp', 'pics/gems.webp', 'pics/bridge.webp',
-  'tpack/cliff_v5.js', 'tpack/v6_art.js', 'pics/boulders-v6.webp'];
+  'vehicles/apc/normal.webp', 'vehicles/apc/shadow.webp', 'vehicles/btr/manifest.json', 'vehicles/btr/color.webp',
+  'vehicles/btr/mask.webp', 'vehicles/btr/normal.webp', 'vehicles/btr/shadow.webp', 'vehicles/harv/manifest.json',
+  'vehicles/harv/color.webp', 'vehicles/harv/mask.webp', 'vehicles/harv/normal.webp', 'vehicles/harv/shadow.webp',
+  'sprites/manifest.json', 'sprites/allies0.webp', 'sprites/soviets0.webp', 'sprites/burnt.webp', 'normals/manifest.json',
+  'normals/allies0.webp', 'normals/soviets0.webp', 'normals/burnt.webp', 'pics/veg-v7.webp', 'tpack/veg-v7.json',
+  'pics/rocks-v9.webp', 'tpack/rocks-v9.json', 'pics/rocks-v9f.webp', 'tpack/rocks-v9f.json', 'pics/res-v10.webp',
+  'tpack/res-v10.json', 'pics/bridge-v11r4-x.webp', 'tpack/bridge-v11r4.json', 'textures/v8/grass.webp',
+  'textures/v8/road.webp', 'textures/v8/worn.webp', 'grounds/bluffs/preview.webp', 'sprites-hd/manifest.json',
+  'normals-hd/manifest.json', 'cliffs-hd/manifest.json', 'sprites-hd/allies0.webp', 'sprites-hd/soviets0.webp',
+  'sprites-hd/burnt.webp', 'normals-hd/allies0.webp', 'normals-hd/soviets0.webp', 'normals-hd/burnt.webp', 'pics/ore.webp',
+  'pics/gems.webp', 'pics/bridge.webp', 'tpack/cliff_v5.js', 'tpack/v6_art.js', 'pics/boulders-v6.webp'];
 const TRACKS = [];   // the soundtrack was removed (2026-11-25)
 const FILES = ['./', 'index.html', 'style.css', 'src/diag.js', 'src/version.js', 'src/data.js', 'src/maps.js',
   'src/voxel.js', 'src/models.js', 'src/art.js', 'src/look.js', 'src/lookfx.js', 'src/gl.js', 'src/lookstorm.js',
