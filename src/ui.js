@@ -1506,6 +1506,7 @@ function draw() {
   // Attack ground (the ATTACK GROUND button): aimSpan holds the units waiting for the next tap, which orders them to
   // fire at that spot, or at the bridge span there (world.js commandAttackGround).
   let aimSpan = null, spanSig = '', wallArmed = null, aimMove = false;
+  let aimDrop = null;   // UNLOAD AT: the loaded naval Transports waiting for the tap that says where to land them
   function setAimMove(on) { aimMove = !!on; ui.autoBtn.classList.toggle('amove', aimMove); }
   const WALL_SELL_GAP = 600;   // ms: a second tap on your own wall sooner than this is part of a double tap, not a confirmation
   // A click on the battlefield, in two parts (PC controls, 2026-12-02): resolveTap decides what the click would do and changes
@@ -1528,6 +1529,14 @@ function draw() {
         commandAttackMove(units, w.x, w.y);
         confirmMark('attack', w.x, w.y); Sound.ack(units[0].cls === 'inf' ? 'attack' : units[0].cls);
         eva('Attack move');
+      } };
+    }
+    if (aimDrop) {   // UNLOAD AT: this tap is where the Transports land their troops (world.js commandUnloadAt)
+      const ships = aimDrop.filter((u) => u.alive && (u.cargo || []).length);
+      return { cur: ships.length ? 'move' : 'arrow', run: () => {
+        aimDrop = null;
+        if (!ships.length) return;
+        if (commandUnloadAt(ships, w.x, w.y) !== false) { marker(w.x, w.y, '#3ed04a'); Sound.ack('veh'); }
       } };
     }
     // Attack ground: the waiting units are let go by any click (an enemy under it gets the usual attack order below).
@@ -2017,7 +2026,7 @@ function draw() {
     if (!b || !G || G.over || G.spectate || G.place) return;
     const list = squadUnits(b.dataset.squad);
     if (!list.length) return;
-    aimSpan = null; setAimMove(false);   // (a pending attack-ground or attack-move tap is for the old selection)
+    aimSpan = null; aimDrop = null; setAimMove(false);   // (a pending attack-ground or attack-move tap is for the old selection)
     select(list);
     Sound.play('click');
     updateSelbar(); updateSquads();   // the command panel and the highlight at once, not at the next HUD tick
@@ -2452,6 +2461,7 @@ function draw() {
     if (own.some((e) => e.kind === 'unit')) btns.push(['stop', 'STOP']);
     if (own.some((e) => e.inHouse)) btns.push(['exit', 'EXIT']);
     if (own.some((e) => e.kind === 'unit' && e.def.carry && (e.cargo || []).length)) btns.push(['unload', 'UNLOAD HERE']);
+    if (own.some((e) => e.kind === 'unit' && e.def.ferry && (e.cargo || []).length)) btns.push(['dropat', 'UNLOAD AT']);
     if (own.some((e) => canService(e) && e.hp < e.maxHp) && hasBuilt(G.teams[G.me], 'depot')) btns.push(['svc', 'REPAIR']);
     if (bld) {
       if (canRally(bld)) {
@@ -2496,6 +2506,7 @@ function draw() {
       if (apcs.length) commandUnload(apcs);
       Sound.ack(apcs.length ? 'veh' : 'air');
     }
+    else if (act === 'dropat') { aimDrop = own.filter((x) => x.kind === 'unit' && x.def.ferry && (x.cargo || []).length); evaCalm('Tap where to unload', 5); }
     else if (act === 'span') { aimSpan = own.filter((u) => u.kind === 'unit' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.cls === 'air')); evaCalm('Tap the ground to attack', 5); }
     else if (act === 'guard') beginGuard(own.filter((u) => u.kind === 'unit' && !u.def.harvester));
     else if (act === 'stop') commandStop(own.filter((u) => u.kind === 'unit'));
