@@ -47,12 +47,12 @@ an empty state for it.
 
 - **GitHub Pages (today):** serves `main`, so the site appears at https://trdaniels90.github.io/mobile-rts/community/ once
   this folder reaches `main`. Nothing to configure.
-- **Cloudflare Pages:** the repository has no Cloudflare setup yet (no `wrangler.toml`, no Pages project). To add one: in the
-  Cloudflare dashboard, Workers & Pages > Create > Pages > Connect to Git, pick `trdaniels90/mobile-rts`, production branch
-  `main`, framework preset None, build command empty, output directory `/`. Every pull request then gets a preview URL
-  (`<hash>.<project>.pages.dev`) posted on the PR. The game is at `/` and the community site at `/community/`.
-  The Supabase project allows any origin for its REST API, so no CORS change is needed. A custom domain changes the origin:
-  see Sign-in above.
+- **Cloudflare Pages:** the Pages project `red-horizon` is connected to this repository in the Cloudflare dashboard (Git
+  integration, so there are no Cloudflare files in the repo). It builds every branch with no build step and posts a preview
+  on each PR, for example `https://<branch>.red-horizon-6fk.pages.dev/` (game) and `.../community/` (this site). It drops
+  `.html` from addresses with a redirect (`/community/windows.html` goes to `/community/windows`); relative links work either way.
+  The Supabase REST API allows any origin, so no CORS change is needed. Each host is its own origin, so a player signed in
+  on GitHub Pages is not signed in on Cloudflare (see Sign-in above).
 - The game's service worker (`sw.js`) covers the whole site but only caches what is fetched (network first), so community
   pages are never served stale and the game's offline cache does not grow.
 

@@ -4299,5 +4299,6 @@ player to their other devices **automatically**; the newer copy of a slot wins.
   profiles. Shared `community/assets/site.js` and `site.css`; no build step, not in `sw.js` `FILES` or the desktop app.
 - Reuses the game's sign-in from `localStorage` (`ps-auth`), so it must stay on the game's origin.
 - Public profiles and the bug board need `supabase/community.sql` (NOT applied; owner's OK first). Until then those parts show
-  an empty state. Player screenshots in the gallery are not built. Everything else, hosting (no Cloudflare setup exists; the test
-  build is GitHub Pages) and how to test: `community/README.md`.
+  an empty state. Player screenshots in the gallery are not built. Hosting: GitHub Pages (`main`) and the Cloudflare Pages project `red-horizon`
+  (connected in the Cloudflare dashboard, previews on every PR at `<branch>.red-horizon-6fk.pages.dev`). More, and how to test:
+  `community/README.md`.
