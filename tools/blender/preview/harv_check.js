@@ -51,7 +51,7 @@ const REF = `(function (team, x, y) {
   for (let r = 0; r < 14; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     const cx = Math.floor(x / CELL) + dx, cy = Math.floor(y / CELL) + dy;
     if (!ok(cx, cy)) continue;
-    const b = addBuilding('refinery', team, cx, cy); b.built = 1; return { b, d: dockPoint(b) };
+    const b = addBuilding('refinery', team, cx, cy); b.buildT = 1; return { b, d: dockPoint(b) };
   }
   return null;
 })`;
@@ -85,8 +85,8 @@ const REF = `(function (team, x, y) {
   if (want('lineup')) for (const [dev, opts, zs] of [['pc', PC, [3, 2]], ['iphone', IPH, [1.5, 0.75]]]) report['lineup-' + dev] = await lineup(dev, opts, zs, 0.5, 'lineup');
   if (want('night')) report['night-pc'] = await lineup('pc', PC, [3], 0, 'night');
   if (want('dock')) for (const [dev, opts, z] of [['pc', PC, 3], ['iphone', IPH, 1.5]]) {
-    const { ctx, p, errs } = await battle(b, opts, 'lakes', { steady: dev === 'iphone' });
-    await setup(p, 'lakes', null);
+    const { ctx, p, errs } = await battle(b, opts, 'village', { steady: dev === 'iphone' });
+    await setup(p, 'village', 0.5);
     const c = await p.evaluate((REF) => {
       const B = window.__b, mk = eval(REF), A = mk(B.me, B.x + 150, B.y + 40), S = mk(B.en, B.x + 250, B.y + 40);
       window.__h = []; window.__refs = [A, S].map((r) => r && r.b.id);
@@ -112,23 +112,24 @@ const REF = `(function (team, x, y) {
   }
   if (want('video')) for (const [dev, opts, z, vs] of [['pc', PC, 3, { width: 1280, height: 800 }], ['iphone', IPH, 1.5, { width: 844, height: 390 }]]) {
     const vdir = `${out}/video-${dev}`; fs.rmSync(vdir, { recursive: true, force: true });
-    const { ctx, p, errs } = await battle(b, { ...opts, recordVideo: { dir: vdir, size: vs } }, 'lakes');
-    await setup(p, 'lakes', null);
+    const { ctx, p, errs } = await battle(b, { ...opts, recordVideo: { dir: vdir, size: vs } }, 'village');
+    await setup(p, 'village', 0.5);
+    const tStart = Date.now();
     const c = await p.evaluate((REF) => {
       const B = window.__b, A = eval(REF)(B.me, B.x + 150, B.y + 40);
-      const u = addUnit('harv', B.me, A.d.x - 70, A.d.y + 60); u.face = -0.6; u.load = 1000; u.hs = 'return';
+      const u = addUnit('harv', B.me, A.d.x - 45, A.d.y + 40); u.face = -0.7; u.load = 1000; u.hs = 'return';
       window.__h = [u]; window.__seen = []; G.paused = false;
-      setInterval(() => { const s = hullSprite(u, palFor(u.faction)); window.__seen.push([+G.t.toFixed(1), u.hs, Math.round(u.load), s && s.img ? s.img.width + 'x' + s.img.height : '?']); }, 250);
+      window.__tick = setInterval(() => { const s = hullSprite(u, palFor(u.faction)); window.__seen.push([+G.t.toFixed(1), u.hs, Math.round(u.load), s && s.img ? s.img.width + 'x' + s.img.height : '?']); }, 250);
       return [A.d.x - 30, A.d.y];
     }, REF);
     await look(p, c[0], c[1], z, 25);
     const t0 = await p.evaluate(() => G.t);
-    await p.waitForFunction((t0) => G.t > t0 + 9 || (window.__h[0].hs === 'seek' && G.t > t0 + 3) , t0, { timeout: 240000 }).catch(() => {});
+    await p.waitForFunction((t0) => G.t > t0 + 9 || (window.__h[0].hs === 'seek' && G.t > t0 + 3), t0, { timeout: 400000, polling: 500 }).catch(() => {});
     await p.waitForTimeout(2500);
     report['video-' + dev] = { trace: await p.evaluate(() => { const s = window.__seen; return s.filter((v, i) => i === 0 || v[1] !== s[i - 1][1] || v[3] !== s[i - 1][3]); }), errors: errs.length ? errs : 'no errors' };
     await ctx.close();
     const webm = fs.readdirSync(vdir).find((f) => f.endsWith('.webm'));
-    if (webm) { execSync(`ffmpeg -y -loglevel error -i ${path.join(vdir, webm)} -c:v libx264 -pix_fmt yuv420p -crf 23 -movflags +faststart ${out}/dock-${dev}.mp4`); fs.rmSync(vdir, { recursive: true, force: true }); }
+    if (webm) { execSync(`ffmpeg -y -loglevel error -sseof -${Math.ceil((Date.now() - tStart) / 1000) + 1} -i ${path.join(vdir, webm)} -c:v libx264 -pix_fmt yuv420p -crf 23 -movflags +faststart ${out}/dock-${dev}.mp4`); fs.rmSync(vdir, { recursive: true, force: true }); }
   }
   if (want('wreck')) {
     const { ctx, p, errs } = await battle(b, PC, 'lakes');

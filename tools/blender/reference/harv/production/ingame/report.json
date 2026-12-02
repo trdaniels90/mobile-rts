@@ -1,0 +1,364 @@
+{
+ "lineup-pc": {
+  "pictures": [
+   {
+    "faction": "allies",
+    "load": 0,
+    "face": 0,
+    "pic": "hd"
+   },
+   {
+    "faction": "allies",
+    "load": 1000,
+    "face": 0,
+    "pic": "hd+ore"
+   },
+   {
+    "faction": "soviets",
+    "load": 1000,
+    "face": 0,
+    "pic": "voxel"
+   },
+   {
+    "faction": "allies",
+    "load": 0,
+    "face": 2.36,
+    "pic": "hd"
+   },
+   {
+    "faction": "allies",
+    "load": 1000,
+    "face": 2.36,
+    "pic": "hd+ore"
+   },
+   {
+    "faction": "soviets",
+    "load": 1000,
+    "face": 2.36,
+    "pic": "voxel"
+   },
+   {
+    "faction": "allies",
+    "load": 0,
+    "face": 4.71,
+    "pic": "hd"
+   },
+   {
+    "faction": "allies",
+    "load": 1000,
+    "face": 4.71,
+    "pic": "hd+ore"
+   },
+   {
+    "faction": "soviets",
+    "load": 1000,
+    "face": 4.71,
+    "pic": "voxel"
+   }
+  ],
+  "memoryMB": {
+   "masters": 0,
+   "frames": 58.92,
+   "files": 7.65,
+   "sets": 0
+  },
+  "cameo": {
+   "allies": true,
+   "soviets": "voxel (kept)"
+  },
+  "errors": "no errors"
+ },
+ "lineup-iphone": {
+  "pictures": [
+   {
+    "faction": "allies",
+    "load": 0,
+    "face": 0,
+    "pic": "hd"
+   },
+   {
+    "faction": "allies",
+    "load": 1000,
+    "face": 0,
+    "pic": "hd+ore"
+   },
+   {
+    "faction": "soviets",
+    "load": 1000,
+    "face": 0,
+    "pic": "voxel"
+   },
+   {
+    "faction": "allies",
+    "load": 0,
+    "face": 2.36,
+    "pic": "hd"
+   },
+   {
+    "faction": "allies",
+    "load": 1000,
+    "face": 2.36,
+    "pic": "hd+ore"
+   },
+   {
+    "faction": "soviets",
+    "load": 1000,
+    "face": 2.36,
+    "pic": "voxel"
+   },
+   {
+    "faction": "allies",
+    "load": 0,
+    "face": 4.71,
+    "pic": "hd"
+   },
+   {
+    "faction": "allies",
+    "load": 1000,
+    "face": 4.71,
+    "pic": "hd+ore"
+   },
+   {
+    "faction": "soviets",
+    "load": 1000,
+    "face": 4.71,
+    "pic": "voxel"
+   }
+  ],
+  "memoryMB": {
+   "masters": 0,
+   "frames": 58.92,
+   "files": 7.65,
+   "sets": 0
+  },
+  "errors": "no errors"
+ },
+ "night-pc": {
+  "pictures": [
+   {
+    "faction": "allies",
+    "load": 0,
+    "face": 0,
+    "pic": "hd"
+   },
+   {
+    "faction": "allies",
+    "load": 1000,
+    "face": 0,
+    "pic": "hd+ore"
+   },
+   {
+    "faction": "soviets",
+    "load": 1000,
+    "face": 0,
+    "pic": "voxel"
+   },
+   {
+    "faction": "allies",
+    "load": 0,
+    "face": 2.36,
+    "pic": "hd"
+   },
+   {
+    "faction": "allies",
+    "load": 1000,
+    "face": 2.36,
+    "pic": "hd+ore"
+   },
+   {
+    "faction": "soviets",
+    "load": 1000,
+    "face": 2.36,
+    "pic": "voxel"
+   },
+   {
+    "faction": "allies",
+    "load": 0,
+    "face": 4.71,
+    "pic": "hd"
+   },
+   {
+    "faction": "allies",
+    "load": 1000,
+    "face": 4.71,
+    "pic": "hd+ore"
+   },
+   {
+    "faction": "soviets",
+    "load": 1000,
+    "face": 4.71,
+    "pic": "voxel"
+   }
+  ],
+  "memoryMB": {
+   "masters": 0,
+   "frames": 58.92,
+   "files": 7.65,
+   "sets": 0
+  },
+  "errors": "no errors"
+ },
+ "dock-pc-loaded": [
+  {
+   "faction": "allies",
+   "load": 1000,
+   "face": -1.57,
+   "pic": "hd+ore"
+  },
+  {
+   "faction": "soviets",
+   "load": 1000,
+   "face": -1.57,
+   "pic": "voxel"
+  }
+ ],
+ "dock-pc-emptied": [
+  {
+   "faction": "allies",
+   "load": 200,
+   "face": -1.57,
+   "pic": "hd"
+  },
+  {
+   "faction": "soviets",
+   "load": 200,
+   "face": -1.57,
+   "pic": "voxel"
+  }
+ ],
+ "dock-pc": "no errors",
+ "dock-iphone-loaded": [
+  {
+   "faction": "allies",
+   "load": 1000,
+   "face": -1.57,
+   "pic": "hd+ore"
+  },
+  {
+   "faction": "soviets",
+   "load": 1000,
+   "face": -1.57,
+   "pic": "voxel"
+  }
+ ],
+ "dock-iphone-emptied": [
+  {
+   "faction": "allies",
+   "load": 200,
+   "face": -1.57,
+   "pic": "hd"
+  },
+  {
+   "faction": "soviets",
+   "load": 200,
+   "face": -1.57,
+   "pic": "voxel"
+  }
+ ],
+ "dock-iphone": "no errors",
+ "video-pc": {
+  "trace": [
+   [
+    0,
+    "return",
+    1000,
+    "104x72"
+   ],
+   [
+    1.6,
+    "unload",
+    1000,
+    "104x72"
+   ],
+   [
+    1.7,
+    "unload",
+    920,
+    "112x76"
+   ],
+   [
+    1.8,
+    "unload",
+    840,
+    "120x80"
+   ],
+   [
+    1.9,
+    "unload",
+    760,
+    "116x76"
+   ],
+   [
+    2.9,
+    "seek",
+    0,
+    "116x76"
+   ],
+   [
+    3,
+    "seek",
+    0,
+    "112x80"
+   ],
+   [
+    3.1,
+    "seek",
+    0,
+    "88x76"
+   ],
+   [
+    3.2,
+    "seek",
+    0,
+    "72x68"
+   ],
+   [
+    3.3,
+    "seek",
+    0,
+    "96x76"
+   ],
+   [
+    3.4,
+    "seek",
+    0,
+    "108x80"
+   ],
+   [
+    3.5,
+    "seek",
+    0,
+    "120x80"
+   ]
+  ],
+  "errors": "no errors"
+ },
+ "video-iphone": {
+  "trace": [
+   [
+    8.1,
+    "seek",
+    0,
+    "52x38"
+   ]
+  ],
+  "errors": "no errors"
+ },
+ "wreck": {
+  "marks": [
+   {
+    "type": "harv",
+    "faction": "allies"
+   },
+   {
+    "type": "harv",
+    "faction": "allies"
+   },
+   {
+    "type": "harv",
+    "faction": "soviets"
+   }
+  ],
+  "errors": "no errors"
+ }
+}

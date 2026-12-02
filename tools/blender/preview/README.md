@@ -81,6 +81,8 @@ Approval (workflow steps 4-5) and checks (step 11; serve the repo over http firs
     btr_check.js <out> [lineup] [fire] [wreck] [perf] ; btr_gate4_sheet.py <repo> <out dir> ...   # the btr's Gate 4 checks and sheets
     harv_gate1_sheet.py <repo> <concept board> <out dir>   # the Allied Ore Truck's Gate 1 sheet: proposed envelope (2D, no model) beside the locked Ranger, btr, Medium Tank; PC and iPhone normal zoom
     harv_capture.js <out> ; harv_gate1_ref.py <repo> <capture dir> <out.png>   # the Ore Truck's Gate 1 reference (current voxel truck beside the locked Ranger and btr)
+    harv_gate2_sheet.py <repo> <in dir> <out dir>   # the Ore Truck's Gate 2 sheets A-C (model close-ups, gameplay scale, geometry)
+    harv_check.js <out> [lineup] [dock] [video] [wreck] [night] ; harv_gate4_sheet.py <repo> <out> <layers> <gate2 r4_l> <ingame> [<team log>]   # the Ore Truck's Gate 4 checks and sheets A-D
     prod_layers_render.py <script> <out> [--dirs ..]   # h/t/g/a layer renders made as production makes them, for gate3_sheet.py --layers
     apc_rev2_sheet.py <repo> <rev 1> <rev 2> <out.png> [--battle <png>]   # the APC's Revision 2 before-and-after sheet (rear views)
 

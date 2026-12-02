@@ -4758,6 +4758,40 @@ Blender. The Soviet `btr` is a separate type and out of scope.
   (about half), and is hidden behind the cab when the truck faces down-left; the heap's colour is the ore's gold (gems would be a
   later variant).
 
+## Allied Ore Truck (`harv`), Gate 4 production and integration (2026-12-02, RA2 build only; awaiting the owner's final approval; not released)
+
+- **Sheets:** `vehicles/harv/` (1.1 MB, hash c89fd00bfdf5, native allies): one hull sheet from the empty truck (32 facings,
+  `harv_hd.py <layers> production`) and the ore as an overlay layer (`HV_LOAD=1 harv_hd.py <layers> overlay`: the heap rendered
+  with the hull present as a holdout, so the hopper's walls and lip cut it exactly where they stand in front; lit and shadowed by
+  the truck; no shadow layer of its own), packed beside the hull in the same colour/mask/lighting-map layout (manifest
+  `overlays: ['heap']`). No turret or gun layers. Cameo: the loaded truck (as the voxel truck's). The Ranger's mask-edge step
+  (`fix_masks`) after production and cameo.
+- **pack.py:** layers.json `overlays` packed as hull-fixed frames; a turret or gun layer empty at every facing is left out
+  (both additive: the seven approved vehicles' sheets unchanged, their hashes checked by the regressions).
+- **rhveh.js:** `harv` in TYPES; `ONLY = { harv: 'allies' }` with `activeFor(u)` in the hull, turret and gun wrappers: the
+  Soviets' trucks (and any unit or wreck without a faction) keep the voxel truck until the tracked Soviet truck is ready.
+  `hull(u)` picks the 'hull+heap' frame (the hull frame with the overlay drawn on, one canvas per facing and set, lighting
+  maps composed alike, the hull's shadow) when `u.load > capacity x 0.3`, as models.js's voxel truck; no turret frames: turret
+  and gun answer null. Build-menu picture for the Allies only (cameoOf already checks the faction).
+- **Drawing-only changes elsewhere:** art.js `bakeWreck(..., seed, faction)`: an optional last argument (world.js passes
+  `e.faction` with the seed slot left undefined; markArgs fills a null or missing seed, since the online relay turns undefined
+  into null), so a Soviet truck's wreck stays voxel; older saves and marks without it draw the voxel wreck. art.js navLights:
+  the pre-rendered truck's headlights at its lamps (x 7.55, 3.9 out, 5.9 up), the voxel truck's as before (8, 5, 6). sw.js
+  ART and perf.js list `harv`. No data.js, simulation, AI, docking or server change; `harv` gameplay, load (capacity 1000,
+  the 30% look switch) and unloading unchanged. VEH_DEATH.harv debris points left as they are (world.js; looks only).
+- **Checks** (`tools/blender/reference/harv/production/`, sheets A-E, `ingame/` with two MP4s): clipping 0 px; pivots all
+  on the grid; hull + ore from the sheets against Gate 2's whole loaded renders at six facings: shift (0, 0), mean difference
+  3.4-5.2 / 255 (6.4-8.1 in the hopper: the finishing's edge along the rim); team colours (team_check32.py): 516 / 205 / 7
+  px blue outside the mask at 4 / 2 / 1 px a game px, 486 of the 516 the shared silver armour's pale lilac edge highlights
+  (the drum hood's front edge; not team paint), the rest dull glass and sky reflections; in game (`harv_check.js`: PC
+  1440 x 900 and an emulated iPhone 13, Village at noon): no errors anywhere; Allied trucks 'hd' empty and 'hd+ore' loaded,
+  Soviet trucks voxel; docked at a Refinery (facing up-right) loaded with the ore and at 20% without; a full drive-in, dock,
+  unload (1000 to 0 in about a second, the ore gone at 30%) and drive-off on video; wrecks keep their faction (marks);
+  midnight headlights on the cab. Frames for all eight pre-rendered types 58.9 MB, files 7.65 MB. The seven approved
+  vehicles' fidelity regressions match and every twin-gun frame is correct after the rhveh.js and pack.py changes.
+- **Open:** wrecks read as dark patches (the shared wreck overhaul, as for every vehicle); physical-iPhone performance unverified
+  (emulation only): add the Ore Truck to the next physical-iPhone stability test.
+
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 
 `src/diag.js`: telemetry, a worker heartbeat, isolation flags and a stress test, on only in the owner's

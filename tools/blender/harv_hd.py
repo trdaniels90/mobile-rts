@@ -12,8 +12,10 @@ only the truck's model and its local materials.
   HV_LOAD=1 python3 -I tools/blender/harv_hd.py <layers> overlay     the ore overlay's 32 facings into the same dir (heap/)
   HV_LOAD=1 python3 -I tools/blender/harv_hd.py <dir> cameo --hi     the build-menu picture (loaded)
 
-Gate 2 (2026-12-02): the initial model for the owner's review, Allied only. Not in the game: no data.js, simulation,
-renderer, packer, shared-module or approved-vehicle change; no production sheets.
+Gate 2 (2026-12-02): the model, approved by the owner. Gate 4 (2026-12-02): production (the empty truck: one hull sheet), the
+ore overlay (`overlay`: the heap with the hull as a holdout) and the cameo (loaded), packed into vehicles/harv/; drawn by
+rhveh.js for the Allies' trucks only (the Soviets keep the voxel truck until their tracked truck). data.js and the simulation
+are unchanged.
 
 Design (owner's Gate 2 brief): a self-contained six-wheeled mining machine. The ore path reads front to back: a full-width
 gathering drum (spiral flights with teeth) between an open yellow arm on the left and the conveyor's intake housing on the
