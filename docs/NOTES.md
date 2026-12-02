@@ -4693,6 +4693,30 @@ Blender. The Soviet `btr` is a separate type and out of scope.
 - No further btr artwork revisions. Not released: the RA2 build keeps its last published version until the owner asks for the
   RA2 release.
 
+## Ore Truck (`harv`), HD pre-rendered: Gate 1 reference (2026-12-02, RA2 build only; concept art and the Gate 1 review by the owner with ChatGPT; no modelling)
+
+- **Sheet:** `tools/blender/reference/harv/gate1/reference.png`: the locked Ranger (sheets 71d3881faac7) and Soviet Wheeled APC
+  (sheets 8c34b55ec4a9) from their packed sheets beside the current voxel Ore Truck, empty and full, at one world scale (8 px a
+  game px; PC normal zoom), the load threshold, the eight directions full, and the facts below. Tools:
+  `tools/blender/preview/harv_capture.js <out>` (the voxel truck's pictures from the game, kept in `gate1/voxel/`) and
+  `tools/blender/preview/harv_gate1_ref.py <repo> <capture dir> <out.png>`. For other same-scale work use `vehicle_compose.py`
+  on `vehicles/ranger/` and `vehicles/btr/` (never the locked sources).
+- **data.js `harv`:** both factions, cost 1400, hp 600, heavy, speed 42, turn 3, sight 4, r 10, size len 24 x wid 15,
+  `harvester`, capacity 1000, no weapon. Drawn length against r: 2.4 (Light Tank 2.4, btr 2.78).
+- **Current drawing (models.js `harvModel`, voxel):** 24 long, 14 wide over the tyres, two axles at x +-6.5 with tyres of radius
+  3.4, armoured cab x 1..8 (roof 12-13), hood and grille ahead, a domed ore bin over the rear deck (to 14) with a loading hatch;
+  team colour on the cab, hood and mudguards; hazard stripes front and rear.
+- **Load states:** two looks only. `hullSprite` draws `harvModel(pal, full)` with full = load over 30% of capacity (300): 0-300
+  empty (an open hatch), over 300 a heap of ore in the hatch. No partial state, no gem look. Both looks are warmed in advance
+  (art.js warm-up). `load` reaches online copies (not on netcore's skip list), so a guest sees the same look.
+- **Behaviour to keep:** mining (60 a 0.3 s, ochre dust puffs at the truck; `u.anim` is not drawn); unloading at the Refinery dock
+  (80 a 0.1 s, the truck turned to face -pi/2: up-right on screen); headlights at the cab's front corners (art.js navLights: x 8,
+  5 out, 6 up; nightLights pools 17 and 30 ahead), fading as it faces up the screen; VEH_DEATH.harv (wheels thrown from (+-6, +-6),
+  a crewman from (6, -2) at 7); look.js treats it as a "big" vehicle for tyre ruts; wreck, cameo and the voxel fallback.
+- **Technical notes for later gates:** no turret or gun layers; the empty and full looks need two hull sets (a manifest and rhveh.js
+  extension: one look per vehicle today); the lamps must sit where navLights puts them, or those positions move with the model;
+  both factions build it, so the masters' native colour is a choice (the other side's colour through the mask).
+
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 
 `src/diag.js`: telemetry, a worker heartbeat, isolation flags and a stress test, on only in the owner's
