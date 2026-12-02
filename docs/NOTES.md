@@ -4202,3 +4202,17 @@ the HD PC's GPU rose from 13 to 25-40 ms a frame (10-17 fps late); the same kind
   start, 237 at 30 min (32 refineries, 39 advanced power plants, 23 Tesla coils...), with WebGL draw calls per frame at a base
   up from 9-23 to 31-57 and structure drawing at the busiest base 0.3 -> 9-10 ms. On Berlin the 178 houses' chimneys and the
   plants keep smoke at its cap from minute 4 (plumes a little shorter all game).
+
+## Structures invisible after a graphics driver reset (2026-12-02, after 2026.12.02.2, not released, bug fix, both modes, looks only)
+
+York's skirmish on Snowbound (2026.12.02.2, a PC without a graphics card of its own, HD off): about 12 minutes in the screen
+flashed white and every structure went invisible, units still shown; they quit and reloaded (the match row: freezes of 2.2,
+0.8 and 1.6 s at 714-715 s with 24 ground tiles missing, then the reloaded battle's first frame at 746 s, `st: load`).
+- Cause: with HD off, lookstructs.js refuses the baked structure pictures, so structures (and anything else not in the baked
+  sheets) are rendered by voxel.js `renderVox` into ordinary canvases, which Chrome keeps on the GPU; a driver reset (the
+  white flash) wipes them, and the game, then drawing the 2D way after the lost WebGL context, drew blank structures. Units
+  come from the baked sheets as ImageBitmaps, which kept their pixels.
+- Fix: art.js wraps `renderVox` so `mkCanvas` gives its canvases `willReadFrequently` (kept in ordinary memory, never wiped).
+  Wrapped from art.js because the baked sheets' hash covers voxel.js's whole text; same pixels, the bakes still `--check`
+  up to date. Checked in a browser: a structure's picture and shadow are CPU canvases, other canvases unchanged, no errors.
+  A real driver reset cannot be staged headless (a lost WebGL context alone drew structures in both versions).

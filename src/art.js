@@ -5,7 +5,17 @@
 // The last frame's drawing time by part (ms) and how many trees, units and effects it drew: set by ui.js draw, read by
 // the match report (report.js noteFrame) for each minute's average and its slowest drawing frame.
 const drawParts = { gnd: 0, tsh: 0, crag: 0, list: 0, tree: 0, bld: 0, unit: 0, misc: 0, edge: 0, fx: 0, air: 0, gpu: 0, bars: 0, blit: 0, night: 0, wthr: 0, nTree: 0, nUnit: 0, nFx: 0, nBld: 0 };
-function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; if (cpuCanvas) c.getContext('2d', { willReadFrequently: true }); return c; }
+// Rendered pictures (voxel.js renderVox) are kept in ordinary memory, not on the graphics chip (willReadFrequently, chosen at
+// a canvas's first getContext): a graphics driver reset wipes the canvases Chrome keeps on the GPU (owner, 2026-12-02: York's
+// PC without a graphics card of its own flashed white mid-battle and every structure went invisible, the units not; with HD
+// off the structures are rendered here, lookstructs.js, while units come from the baked sheets' ImageBitmaps). Wrapped here
+// rather than changed in voxel.js, whose text the baked sheets' hash covers; the pixels are the same.
+let cpuCanvas = 0;
+if (typeof renderVox === 'function') {
+  const renderVox0 = renderVox;
+  renderVox = function (...a) { cpuCanvas++; try { return renderVox0.apply(this, a); } finally { cpuCanvas--; } };
+}
 function rng(seed) {
   let s = seed >>> 0 || 1;
   return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
