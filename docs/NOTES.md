@@ -4629,6 +4629,24 @@ Blender. The Soviet `btr` is a separate type and out of scope.
   Open points for the owner: no emblem (the concept has none; a red star could go on the glacis); the mount is compact and its
   gun a short stub at gameplay size, as asked.
 
+### btr Gate 3: eight directions (2026-12-02, owner: Gate 2 approved at dc653b1; awaiting approval before production)
+
+- **Eight directions:** the approved Gate 2 R 4 renders reused (`gate2/renders/r4/`; btr_hd.py unchanged since dc653b1), no
+  new renders. Sheets in `tools/blender/reference/btr/gate3/`: `eight_directions.png` (close up at 8 px a game px, at the masters'
+  own pixels, the layering check) and `gameplay_scale.png` (each direction beside the locked Allied APC from its packed sheets at
+  PC and iPhone normal zoom; battle screenshots of all eight directions on PC 1440 x 900 and iPhone 13, `scene_pair.js --as btr
+  --refs apc --dirs 0,1,2,3` and `4,5,6,7 --pc pc1 --steady --spacing 30 --y0 150 --x0 -90`, no page errors).
+- **Layering check** (`prod_layers_render.py` at 64 samples, `gate3_sheet.py --layers`): 7-15 px differ a direction (over 48 of
+  255; mean 0.9-1.3 of 255 over the vehicle), all in the mount's picture: a thin arc where the mount's turning ring meets the
+  roof collar (the soft edge of a layer rendered alone, as every turret's; the APC's 3-10 px), and facing down 3 px where the
+  gun's sleeve meets the mantlet. No gun pixels painted over the mount or mount over the gun, toward or away from the camera:
+  no geometry change.
+- **Readability:** the near-side wheels separate from the sides and the three-quarters (left, right, down-left, down-right,
+  up-left, up-right) at PC and iPhone normal zoom; facing straight down or up the bow and rear hide them. The red shoulders read
+  from all eight directions at both sizes (from ahead and behind as two long strips down the flanks plus the bow strips).
+- `gate3_sheet.py`: captions for `apc` and `btr` in its reference names; `--title-note` for the sheet's title (default the
+  Mammoth's " (Revision 2)", so its sheets rebuild as before).
+
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 
 `src/diag.js`: telemetry, a worker heartbeat, isolation flags and a stress test, on only in the owner's

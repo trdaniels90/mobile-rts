@@ -101,7 +101,7 @@ if LD:
                        opt('--layers-note', 'Magenta: pixels differing by more than 48 of 255 (lower-sample check renders; a stacked layer has no other part\'s shadow or occlusion on it)')))
     rows.append(row(chk[4:]))
     print('layer check (px differing, direction):', worst)
-stack(rows, NAME + ' - Gate 3: eight directions (Revision 2)', 'The approved camera (33.4 degrees, 45-degree turn), light and finishing; R 4 renders with shadows (%s).' % SCRIPT,
+stack(rows, NAME + ' - Gate 3: eight directions' + opt('--title-note', ' (Revision 2)'), 'The approved camera (33.4 degrees, 45-degree turn), light and finishing; R 4 renders with shadows (%s).' % SCRIPT,
       os.path.join(OUT, 'eight_directions.png'))
 
 # ---- 2. gameplay scale against the reference -------------------------------------------------------------------------------------
