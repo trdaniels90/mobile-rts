@@ -85,7 +85,9 @@ function aiNextStructure(team, c, slot = 'structure') {
     if (n('barracks') < 2 && available(team, 'barracks')) { const r = take('barracks'); if (r) return r; }
   }
   // Then a gun at each Outpost (and on Hard each outlying refinery), and more defences while rich.
-  if (available(team, defense) && aiGuardSite(team) && n(defense) < capMain) { const r = take(defense); if (r) return r; }
+  // (The big navy's Outposts get their guns on top of the base's: BIG_OUTPOST_GUNS each.)
+  const outGuns = bigNavy(team) ? buildingsOf(team.id).filter((b) => b.type === 'outpost').length * BIG_OUTPOST_GUNS : 0;
+  if (available(team, defense) && aiGuardSite(team) && n(defense) < capMain + outGuns) { const r = take(defense); if (r) return r; }
   if (team.credits > (A.defRich || 1500)) {   // a turtle tops its guns up from less money (defRich)
     const t = n(defense) / Math.max(1, capMain) <= n(antiInf) / Math.max(1, capInf) ? defense : antiInf;
     const other = t === defense ? antiInf : defense, cap = (x) => (x === defense ? capMain : capInf);
@@ -138,7 +140,7 @@ function aiGuardSite(team) {
   const guns = mine.filter((b) => b.def.defense && !b.def.antiAir);
   // Outposts get guns up to A.outpostGuns; outlying refineries (Hard) one each.
   return mine.find((b) => A.guard.includes(b.type) && b.buildT >= 1 && (b.type !== 'refinery' || (cy && dist(b, cy) > CELL * 14)) &&
-    guns.filter((d) => dist(d, b) < CELL * 6).length < (b.type === 'outpost' ? A.outpostGuns || 1 : 1)) || null;
+    guns.filter((d) => dist(d, b) < CELL * 6).length < (b.type === 'outpost' ? (bigNavy(team) ? BIG_OUTPOST_GUNS : A.outpostGuns || 1) : 1)) || null;
 }
 
 // Little ore left within reach of its refineries (and Outposts): under STARVED credits' worth (not counting gems)
@@ -438,7 +440,11 @@ function aiBase2Next(team, b2, c) {
   return null;
 }
 function aiFindSpot(team, type, at) {
-  if (BUILD_DEFS[type].water) return aiWaterSpot(team, type);
+  if (BUILD_DEFS[type].water) {   // (the big navy's yard for an Outpost goes by it: aiOutpostYard)
+    const P = team.naval, oy = P && P.yardAt && aiOutpostYard(team);
+    if (oy && oy.o.id === P.yardAt) return oy.spot;
+    return aiWaterSpot(team, type);
+  }
   const creep = !at && team.naval && team.naval.creeping && !BUILD_DEFS[type].defense && type !== 'refinery' ? aiCreepSpot(team, type) : null;
   if (creep) { team.naval.creeping = false; team.naval.creep++; return creep; }
   const cy = aiMainYard(team) || G.entities.find((e) => e.alive && e.team === team.id && e.type === 'cy');
@@ -1171,13 +1177,43 @@ function aiNaval(team) {
   return team.naval;
 }
 // Hard on Twin Isles (contributor's change, branch `friend/isles-hard-navy`, single player): a big, strong navy. A second yard
-// (doubled yards build faster), a fleet of BIG_NAVY_WANT warships, mostly Destroyers for the Allies, sailing out BIG_NAVY_SAIL
-// at a time.
-const BIG_NAVY_YARDS = 2, BIG_NAVY_WANT = 14, BIG_NAVY_SAIL = 6;
+// at home (doubled yards build faster), a fleet of BIG_NAVY_WANT warships, mostly Destroyers for the Allies, sailing out
+// BIG_NAVY_SAIL at a time; bigger convoys (BIG_FERRY Transports, a longer wait to fill them). Each Outpost it sets up gets
+// BIG_OUTPOST_GUNS guns and a yard of its own in the water beside it (aiOutpostYard), so its fleet keeps growing from there.
+const BIG_NAVY_YARDS = 2, BIG_NAVY_WANT = 14, BIG_NAVY_SAIL = 6, BIG_FERRY = 5, BIG_FERRY_MIN = 6, BIG_FERRY_WAIT = 150;
+const BIG_OUTPOST_GUNS = 4, BIG_OUTPOST_YARD_R = 16;
 const bigNavy = (team) => G.mapId === 'isles' && diffKeyOf(team) === 'hard' && !!(team.naval && team.naval.isle);
+// An Outpost (set up) with no yard of its own within BIG_OUTPOST_YARD_R cells, and a spot for one in reach of the buildings
+// there: { o, spot }, or null. (Looked for at most every 4 s: kept in team.naval.oYard.)
+function aiOutpostYard(team) {
+  const P = team.naval, yard = shipYardOf(team);
+  if (G.t - (P.oYardT || -99) < 4) return P.oYard && P.oYard.o.alive && canPlace(team, yard, P.oYard.spot.cx, P.oYard.spot.cy, 1) ? P.oYard : null;
+  P.oYardT = G.t; P.oYard = null;
+  const mine = buildingsOf(team.id), N = navCells();
+  for (const o of mine) {
+    if (o.type !== 'outpost' || o.buildT < 1 || mine.some((b) => b.type === yard && dist(b, o) < CELL * BIG_OUTPOST_YARD_R)) continue;
+    let best = null, bd = Infinity;
+    for (const b of mine) {
+      if (dist(b, o) > CELL * 12) continue;
+      for (let y = b.cy - BUILD_RANGE - 3; y <= b.cy + b.h + BUILD_RANGE; y++) for (let x = b.cx - BUILD_RANGE - 3; x <= b.cx + b.w + BUILD_RANGE; x++) {
+        if (!inMap(x, y) || !N.body[idx(x, y)] || N.sizes[N.body[idx(x, y)]] < NAVAL_BODY) continue;
+        const d = Math.hypot(x + 1.5 - o.cx, y + 1.5 - o.cy);
+        if (d < bd && canPlace(team, yard, x, y, 1)) { bd = d; best = { cx: x, cy: y }; }
+      }
+    }
+    if (best) { P.oYard = { o, spot: best }; break; }
+  }
+  return P.oYard;
+}
 function aiNavalNext(team, n, take, slot) {
-  const yard = shipYardOf(team), P = aiNaval(team), yards = bigNavy(team) && n(yard) >= 1 && n('factory') >= 1 ? BIG_NAVY_YARDS : 1;
-  if (!P.ok || slot !== 'structure' || n(yard) >= yards || n('factory') < 1 || n('refinery') < 2 || !available(team, yard)) return null;
+  const yard = shipYardOf(team), P = aiNaval(team), big = bigNavy(team);
+  if (!P.ok || slot !== 'structure' || n('factory') < 1 || n('refinery') < 2 || !available(team, yard)) return null;
+  // The big navy: a yard by each Outpost first, once the home yard stands (P.yardAt tells aiFindSpot where it goes).
+  if (big && n(yard) >= 1 && team.credits > 1500) { const oy = aiOutpostYard(team); if (oy) { P.yardAt = oy.o.id; return take(yard); } }
+  const home = buildingsOf(team.id).filter((b) => b.type === yard && !buildingsOf(team.id).some((o) => o.type === 'outpost' && dist(o, b) < CELL * BIG_OUTPOST_YARD_R)).length;
+  const queued = n(yard) - buildingsOf(team.id).filter((b) => b.type === yard).length;
+  if (home + queued >= (big && n(yard) >= 1 ? BIG_NAVY_YARDS : 1)) return null;
+  P.yardAt = null;
   if (aiWaterSpot(team, yard)) return take(yard);
   if (P.creep < NAVAL_CREEP && available(team, 'power') && team.credits > 800) { P.creeping = true; return take('power'); }
   return null;
@@ -1218,7 +1254,7 @@ function aiFleet(team, c, money, capped) {
   // Cut off by sea: Transports to carry the army across come first (aiFerry), as many as FERRY_WANT.
   if (team.naval && team.naval.isle) {
     const lift = team.faction === 'allies' ? 'lst' : 'lcu', have = unitsOf(team.id).filter((u) => u.type === lift).length + (team.queues.naval || []).filter((i) => i.type === lift).length;
-    if (have < FERRY_WANT[diffKeyOf(team)] && money > 600 && !(team.queues.naval || []).length && available(team, lift)) startProduction(team, lift);
+    if (have < (big ? BIG_FERRY : FERRY_WANT[diffKeyOf(team)]) && money > 600 && !(team.queues.naval || []).length && available(team, lift)) startProduction(team, lift);
     aiIsleRun(team, c);
     aiFerry(team);
   }
@@ -1347,7 +1383,7 @@ function aiFerry(team) {
   const allFull = loading.every((t) => cargo(t) >= t.def.carry);
   if (!P.fullT && loading.some((t) => cargo(t) >= t.def.carry)) P.fullT = G.t;
   const allThere = loading.every((t) => t.ferry.spot && Math.hypot(t.x - t.ferry.spot.x, t.y - t.ferry.spot.y) < CELL * 4);
-  const waited = P.fullT && G.t - P.fullT > FERRY_WAIT && allThere && loading.every((t) => cargo(t) >= FERRY_MIN);
+  const big = bigNavy(team), waited = P.fullT && G.t - P.fullT > (big ? BIG_FERRY_WAIT : FERRY_WAIT) && allThere && loading.every((t) => cargo(t) >= (big ? BIG_FERRY_MIN : FERRY_MIN));
   // A scouting party (no enemy base found yet) does not wait for full loads: the first Transport with it aboard goes alone.
   if (!enemyBaseKnown(team.id) && !allFull && !waited) {
     const go = loading.find((t) => cargo(t) >= SCOUT_PARTY && !G.entities.some((e) => e.alive && e.order && e.order.type === 'board' && e.order.target === t));

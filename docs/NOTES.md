@@ -3732,6 +3732,12 @@ Owner's pick, 2026-11-30, passed on by the contributor: "I think the raider pers
 - **Sails `BIG_NAVY_SAIL` 6 at a time** (3 when enemy ships are seen) instead of 3 (or 1).
 - Measured headless (computer v computer, Hard, Twin Isles, 20 to 25 min): before, at most 7 warships and one yard; after, two yards
   each and peaks of 9 to 15 warships. `isle-outpost.js` still passes.
+- **Bigger waves across:** `BIG_FERRY` 5 Transports (Hard was 3), and a convoy that is not full waits `BIG_FERRY_WAIT` 150 s (was 90)
+  with at least `BIG_FERRY_MIN` 6 aboard each (was 3). Measured: up to 40 units aboard one convoy (5 full Transports).
+- **Outposts dig in and build ships:** every Outpost wants `BIG_OUTPOST_GUNS` 4 guns (Hard was 2), counted on top of the base's own
+  gun cap; and once the home yard stands, each Outpost with no yard within `BIG_OUTPOST_YARD_R` 16 cells gets one in the water in
+  reach of the buildings there (`aiOutpostYard`; `team.naval.yardAt` tells `aiFindSpot` where it goes). Yards by Outposts do not
+  count toward the two at home. Measured (raider v turtle, 15 min): Outposts with 4 to 5 guns, yards beside those by the sea.
 
 ## Fog of war over raised ground: no grid lines (2026-11-29, looks only, both modes)
 
