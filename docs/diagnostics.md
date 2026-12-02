@@ -148,3 +148,11 @@ With `1x ground`: canvases 36 MB, textures 59 MB.
 c6df5b4 vs f2fcc7f (normal build, lobby fix); 4e59dab vs b6c06c4 (RA2 vehicles in); afcab77 vs parent (4x frame); 132a541
 vs afcab77 (HD forced and HD ground on phones); 927fc0e vs parent (adaptive frame); 67b2d00 vs parent (compressed ground).
 Most are reproduced without a checkout by the flags above (`hdground0`, `hd0`, `hdk2`, `frsfixed`, `vehvoxel`).
+
+## HD sprites in a 3 v 3 on the owner's iPhone (2026-12-02, session 4c1d4fb1)
+
+Watch AI vs AI, Lakes, 3 v 3, HD on, HD ground off, the build before `SpriteSheets.setHd`. The main thread was BLOCKED for
+17.5, 26, 4.8, 21 and 29 s in the first two minutes, one stall per HD colour sheet decoded and cut (`sheetsPending` 6 -> 2,
+`bitmaps.MB` 32 -> 207, the game's own frame work about 5 ms); game time reached 5 s. The HD-off run (921d1565) held every
+picture in 103 MB and ran 24 game minutes until Report glitch (then 80 MB at once) got it killed. So on an iPhone a team
+battle with HD sprites is not playable: the standard-sprites switch for phones is the fix ("after" published the same day).
