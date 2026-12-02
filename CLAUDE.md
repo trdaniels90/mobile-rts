@@ -94,16 +94,18 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
   Mammoth Tank Revision 2** (owner, 2026-12-01, `a5ae3f4`: twin guns fired together, missile pods), **and the Allied Ranger
 Revision 2 armour B** (owner, 2026-12-01, accepted production commit `02d1432`: wheeled, roof machine gun, tracers from the
 drawn gun), **and the Allied APC Gate 2 Revision 2** (owner, 2026-12-01, approved production commit `4031023`, sheets
-b79ca6e43d00: tracked troop carrier, shielded roof machine gun, the receiver in the mount layer). Never modify their art;
+b79ca6e43d00: tracked troop carrier, shielded roof machine gun, the receiver in the mount layer), **and the Soviet Wheeled APC
+(`btr`) concept C Scalloped Flanks** (owner, 2026-12-02, approved production commit `e1ddb10`, sheets 8c34b55ec4a9: eight wheels
+in open arches, Soviet red, faceted roof mount, gun layer from the mantlet). Never modify their art;
   after any renderer, rhveh.js, art.js vehicle drawing, gl.js frame/filter, pack.py or rh_vehicle.py change run both
   regression checks (`fidelity.js <run> regress` then `fidelity_check.py . <run> --check`; for the Heavy and Light Tanks
-  `VTYPE=htank` / `ltank` / `mammoth` / `ranger` / `apc` and `--type htank` / `ltank` / `mammoth` / `ranger` / `apc`; references in
-  `tools/blender/reference/mtank/`, `htank/`, `ltank/`, `mammoth/`, `ranger/`, `apc/`), and for every vehicle with more than one gun layer `node tools/blender/preview/twin_guns.js`
+  `VTYPE=htank` / `ltank` / `mammoth` / `ranger` / `apc` / `btr` and `--type htank` / `ltank` / `mammoth` / `ranger` / `apc` / `btr`; references in
+  `tools/blender/reference/mtank/`, `htank/`, `ltank/`, `mammoth/`, `ranger/`, `apc/`, `btr/`), and for every vehicle with more than one gun layer `node tools/blender/preview/twin_guns.js`
   (each gun's frame at all 32 facings: standard validation for multi-cannon vehicles, owner 2026-12-01).
 - **Outstanding (owner, 2026-12-01):** wrecks read as dark patches in play (the Ranger's wheels and cab are lost; the APC's
   the same): accepted for now, for a future shared destruction and wreck overhaul (never per vehicle). Physical iPhone
   performance and stability are unverified for every pre-rendered vehicle (emulation only so far): include them all, the APC
-  too, in the next physical-iPhone stability test.
+  and the btr too, in the next physical-iPhone stability test.
 - **Deferred to their milestones:** wreck improvements, night lighting refinements, extensive performance optimisation; the
   graphical roadmap in `docs/vehicle-art-template.md` (Limitations): recognisable wrecks, HD fire and explosions, smoke and
   debris, natural craters and ground damage, night light on vehicle optics, environmental lighting and contrast.
@@ -113,11 +115,13 @@ b79ca6e43d00: tracked troop carrier, shielded roof machine gun, the receiver in 
 - Blender scripts in `tools/blender/` (shared module `rh_vehicle.py`, one model script per vehicle); the game draws them
   with `src/rhveh.js`, the voxel renderer is the fallback (`?veh=voxel`).
 - **Converted so far: the Medium Tank, the Soviet Heavy Tank, the Allied Light Tank, the Soviet Mammoth Tank, the Allied
-  Ranger and the Allied APC (all approved, locked and in the RA2 build; the Mammoth's final commit `a5ae3f4`, model
+  Ranger, the Allied APC and the Soviet Wheeled APC `btr` (all approved, locked and in the RA2 build; the Mammoth's final commit `a5ae3f4`, model
   `tools/blender/mammoth_hd.py` Revision 2; the Ranger's accepted production commit `02d1432`, model `tools/blender/ranger_hd.py`
   Revision 2 armour B; the APC's approved production commit `4031023`, model `tools/blender/apc_hd.py` Gate 2 Revision 2 with the
-  Gate 3 layering fix, development complete 2026-12-01; the Soviet `btr` stays voxel).** None in progress; not released to the
-  RA2 build's artifact until the owner says (owner, 2026-12-01: hold the APC's publication until the RA2 release is asked for).
+  Gate 3 layering fix, development complete 2026-12-01; the btr's approved production commit `e1ddb10`, model `tools/blender/btr_hd.py`,
+  development complete 2026-12-02, the voxel btr kept as the fallback).** None in progress; not released to the
+  RA2 build's artifact until the owner says (owner, 2026-12-01: hold the APC's publication until the RA2 release is asked for; the
+  btr likewise).
   Do not start another vehicle until the owner says so; never release unapproved assets; no full benchmarks per
   vehicle (milestones only).
 

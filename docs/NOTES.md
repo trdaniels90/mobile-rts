@@ -4595,7 +4595,7 @@ Blender. The Soviet `btr` is a separate type and out of scope.
 - No further APC artwork revisions. Not released: the RA2 build keeps its last published version until the owner asks for the
   RA2 release.
 
-## Soviet Wheeled APC (`btr`), HD pre-rendered (2026-12-01, RA2 build only: Gate 2, awaiting the owner's approval; not in the game)
+## Soviet Wheeled APC (`btr`), HD pre-rendered (2026-12-01 to 2026-12-02, RA2 build only: approved, produced, integrated and locked; development complete; not released)
 
 ### btr Gate 2: initial model (owner: concept C "Scalloped Flanks" chosen at Gate 1, `voxels/btr/gate1_board.webp`)
 
@@ -4672,6 +4672,26 @@ Blender. The Soviet `btr` is a separate type and out of scope.
   verify_layers.png; `ingame/` MP4s, report.json, screenshots). Sheet tool `preview/btr_gate4_sheet.py` (a copy of apc_gate4_sheet.py).
 - After the owner's final approval: the regression baseline (`VTYPE=btr fidelity.js <run> regress`, `fidelity_check.py --type btr
   --update`, pairs, `directions_ref.py . btr`), the template's and CLAUDE.md's lists.
+
+### btr approved and locked: development complete (owner, 2026-12-02)
+
+- **Final approval:** Gate 4 at `e1ddb10`. The btr's HD artwork and gameplay settings are locked as submitted: model
+  `tools/blender/btr_hd.py` (concept C Scalloped Flanks; Gate 2 dc653b1, Gate 3 aac49c9), dimensions (hull 24.9 x 12.8, main roof
+  7.5, mount top 9.53 game px), materials (the Heavy Tank's Soviet armour and red; shoulder panels folded over the fender edge, bow
+  strips), the 32-facing 4x package `vehicles/btr/` (native soviets; sheets hash 8c34b55ec4a9, checked at lock: `pack.py --check`
+  "sheets current"; 670 KB; mount pivot +1.0, zc 8.6; muzzle 4.65 out, lift 0.0: gun axis 8.6), the build-menu picture and the
+  integration (rhveh.js `TYPES`; shared recoil 0.6, flash and tracers). data.js unchanged (len 25, wid 13, tz 10, r 9, weapon,
+  speed, carry 5); the voxel btr stays the fallback (`?veh=voxel`, sheets not loaded).
+- **Regression reference:** `tools/blender/reference/btr/` (fidelity.json with sheets 8c34b55ec4a9: kept iPhone normal 39%, max
+  94%, PC 1x normal 81%, PC 2x max 114%, midnight max 40%; the five pairs; directions.png from the sheets). Written from one
+  regress run (`fidelity_check.py --type btr --update`) and verified with a second, independent run: "matches the approved
+  reference" (identical figures). Check: `VTYPE=btr node tools/blender/preview/fidelity.js <run> regress && python3
+  tools/blender/preview/fidelity_check.py . <run> --type btr --check`. Added to `docs/vehicle-art-template.md` section 7 and the
+  CLAUDE.md regression list.
+- **Carried forward (owner):** the btr joins the next physical-iPhone performance and stability test (emulation only so far); its
+  wreck readability (a dark patch in play, as every pre-rendered vehicle's) stays on the shared wreck task, not per vehicle.
+- No further btr artwork revisions. Not released: the RA2 build keeps its last published version until the owner asks for the
+  RA2 release.
 
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 
