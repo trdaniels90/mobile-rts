@@ -2999,6 +2999,8 @@ function draw() {
   let loadFor = null, loadEl = null, stillKey = null;
   let splashEl = document.getElementById('splash'), splashOk = 0, splashLast = 0;
   function loading(now) {
+    // (V12 Phase 2B, diagnostics only: the phase each frame belongs to, so gl.js counts stalls during loading apart from play)
+    if (typeof GLR === 'object' && GLR) GLR.phase = !G || G.editing ? 'menu' : G.over ? 'over' : G.paused ? 'paused' : !loadFor || loadFor.g !== G || !loadFor.done ? 'loading' : 'battle';
     if (!G || G.paused || G.over || G.editing) return false;
     if (!loadFor || loadFor.g !== G) { loadFor = { g: G, since: now, done: false, at: now, slow: -1e9, nSlow: 0 }; if (typeof genericPicsFor === 'function') genericPicsFor(G); }   // (V12 Phase 1: the generic pictures this battle's map draws)
     if (typeof GLR === 'object' && GLR) GLR.probe = !loadFor.done || now - loadFor.doneAt < 5000;   // (gl.js sync: where a freeze is)

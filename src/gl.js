@@ -41,14 +41,14 @@ const GLR = (() => {
   const GLDIAG = /[?&]diag=1\b/.test(q) || (typeof location !== 'undefined' && /diag/.test(location.hash)) || (typeof window !== 'undefined' && (!!window.RH_DIAG_BUILD || !!(window.RH_BUILD && window.RH_BUILD.diag)));   // (RH_DIAG_BUILD: set only by a private diagnostic build's page)   // (#diag: a claude.ai artifact passes only the address's #name)
   R.resChanges = 0;
   R.ctxLost = 0;
-  const spk = { iv: [], all: [], last: 0, s50: 0, s100: 0, s250: 0, max: 0, t0: 0, n: 0 };
-  R.resetStats = () => { Object.assign(spk, { iv: [], all: [], last: 0, s50: 0, s100: 0, s250: 0, max: 0, t0: 0, n: 0 }); R.resChanges = 0; R.ctxLost = 0; R.atlEmptied = 0; R.atlFull = 0; R.ownEvicted = 0; R.statsT0 = performance.now(); if (R.up) for (const k in R.up) R.up[k] = 0; };
+  const spk = { iv: [], all: [], last: 0, s50: 0, s100: 0, s250: 0, max: 0, t0: 0, n: 0, ph: {}, worst: [] };
+  R.resetStats = () => { Object.assign(spk, { iv: [], all: [], last: 0, s50: 0, s100: 0, s250: 0, max: 0, t0: 0, n: 0, ph: {}, worst: [] }); R.resChanges = 0; R.ctxLost = 0; R.atlEmptied = 0; R.atlFull = 0; R.ownEvicted = 0; R.statsT0 = performance.now(); if (R.up) for (const k in R.up) R.up[k] = 0; };
   if (/[?&]gl=stats\b/.test(q) || GLDIAG || /[?&]glstats\b/.test(q) || (typeof location !== 'undefined' && /glstats/.test(location.hash)) || (typeof GL_STATS !== 'undefined' && GL_STATS)) {
     const T = ['gnd', 'tsh', 'crag', 'list', 'tree', 'bld', 'unit', 'misc', 'edge', 'fx', 'air', 'gpu', 'bars', 'blit', 'night', 'wthr'];
     let box = null, n = 0, ms = 0, worst = 0, t0 = performance.now();
     const tick = () => {
       requestAnimationFrame(tick);
-      { const t = performance.now(); if (document.hidden) spk.last = 0; else if (spk.last) { const d = t - spk.last; spk.iv.push(d); if (spk.iv.length > 240) spk.iv.shift(); spk.all.push(d); if (spk.all.length > 20000) spk.all.shift(); spk.n++; if (!spk.t0) spk.t0 = spk.last; if (d > 50) spk.s50++; if (d > 100) spk.s100++; if (d > 250) spk.s250++; spk.max = Math.max(spk.max, d); } spk.last = t; }
+      { const t = performance.now(); if (document.hidden) spk.last = 0; else if (spk.last) { const d = t - spk.last; spk.iv.push(d); if (spk.iv.length > 240) spk.iv.shift(); spk.all.push(d); if (spk.all.length > 20000) spk.all.shift(); spk.n++; if (!spk.t0) spk.t0 = spk.last; if (d > 50) spk.s50++; if (d > 100) spk.s100++; if (d > 250) spk.s250++; spk.max = Math.max(spk.max, d); if (d > 50) stallNote(d); } spk.last = t; }
       if (typeof drawParts !== 'object' || typeof document === 'undefined') return;
       let d = 0; for (const k of T) d += drawParts[k] || 0;
       n++; ms += d; worst = Math.max(worst, d);
@@ -99,12 +99,25 @@ const GLR = (() => {
   }
   // (frame gaps since the page opened or the last Reset: the average frames a second, the median, p95, p99 and worst gap; recent:
   // the last 240 frames)
+  // V12 Phase 2B (diagnostics only): stalls over 50 / 100 / 250 ms counted by phase (menu, loading, battle, paused, over:
+  // ui.js GLR.phase), and the 12 worst kept with their phase, game time, map and minute of the session, so a device test can
+  // tell a stall while loading from one in play.
+  function stallNote(d) {
+    const p = R.phase || 'menu', b = spk.ph[p] || (spk.ph[p] = [0, 0, 0]);
+    b[0]++; if (d > 100) b[1]++; if (d > 250) b[2]++;
+    const w = spk.worst;
+    if (w.length < 12 || d > w[w.length - 1].ms) {
+      w.push({ ms: Math.round(d), phase: p, gameT: typeof G !== 'undefined' && G ? Math.round(G.t) : null, map: typeof G !== 'undefined' && G ? G.mapId : null, min: +(performance.now() / 60000).toFixed(2) });
+      w.sort((x, y) => y.ms - x.ms); if (w.length > 12) w.length = 12;
+    }
+  }
   R.spikes = () => { const a = spk.all.slice().sort((x, y) => x - y), r = spk.iv.slice().sort((x, y) => x - y), at = (A, f) => +(A[Math.min(A.length - 1, Math.floor(A.length * f))] || 0).toFixed(1);
-    return { fps: spk.n && spk.last > spk.t0 ? +(spk.n * 1000 / (spk.last - spk.t0)).toFixed(1) : 0, frames: spk.n, p50: at(a, 0.5), p95: at(a, 0.95), p99: at(a, 0.99), max: +spk.max.toFixed(0), recentP95: at(r, 0.95), over50: spk.s50, over100: spk.s100, over250: spk.s250 }; };
+    return { fps: spk.n && spk.last > spk.t0 ? +(spk.n * 1000 / (spk.last - spk.t0)).toFixed(1) : 0, frames: spk.n, p50: at(a, 0.5), p95: at(a, 0.95), p99: at(a, 0.99), max: +spk.max.toFixed(0), recentP95: at(r, 0.95), over50: spk.s50, over100: spk.s100, over250: spk.s250, byPhase: JSON.parse(JSON.stringify(spk.ph)), worst: spk.worst.slice() }; };
   function diagText(d) {
     return `frame ${d.frame.w}x${d.frame.h} @${d.frame.rs} (DPR ${d.frame.dpr}, zoom ${d.frame.zoom}) ${d.frame.v11 ? 'V11 ' + d.frame.filter + (d.frame.oneToOne ? ' 1:1' : '') : 'classic'}\n`
       + `MB fb ${d.mem.framebuffers} atlas ${d.mem.atlas} own ${d.mem.own} ground ${d.mem.ground} res ${d.mem.resources} (${d.res.tier ? 'tier ' + d.res.tier : 'full'})\n`
       + `avg ${d.spikes.fps} fps  p95 ${d.spikes.p95} p99 ${d.spikes.p99} max ${d.spikes.max} ms  >50 ${d.spikes.over50} >100 ${d.spikes.over100} >250 ${d.spikes.over250}\n`
+      + `stalls >50/>100/>250 by phase: ${Object.entries(d.spikes.byPhase || {}).map(([k, v]) => k + ' ' + v.join('/')).join(', ') || 'none'}; worst ${(d.spikes.worst || []).slice(0, 3).map((w) => w.ms + ' ms ' + w.phase + (w.gameT != null ? ' t' + w.gameT : '')).join(', ') || '-'}\n`
       + `uploads ${d.up.atlas}/${d.up.own}/${d.up.ground}  allocs fb ${d.up.fb} tex ${d.up.created} res tiles ${d.mem.resTiles || 0} (made ${d.mem.resBuilt || 0}, evicted ${d.mem.resEvicted || 0})  res changes ${d.resChanges}  lost ${d.ctxLost}  renderer ${d.renderer}  DPR mode ${d.dprMode}`
       + (d.heapMB ? `  heap ${d.heapMB} MB` : '') + '\n'
       + `atlas pages ${d.mem.atlasPages}/${d.atlasMax}  emptied ${d.atlEmptied} full ${d.atlFull}  own textures ${d.mem.ownTextures} (evicted ${d.ownEvicted})  est. GPU ${d.gpuMB} MB\n`
