@@ -3919,6 +3919,41 @@ function drawEffect(g, fx) {
       g.globalAlpha = a;
       break;
     }
+    // Order confirmations (PC test build, ui.js confirmMark), drawn on the ground (the world's own transform: squares lie
+    // flat as diamonds): a move, four chevrons closing on the spot round a small cell; an attack, red brackets closing on
+    // the target, then two blinks.
+    case 'ordMove': {
+      const a = k < 0.6 ? 1 : (1 - k) / 0.4, d = 6 + 16 * Math.pow(1 - Math.min(1, k * 1.6), 2), c = 5;
+      const path = () => {
+        g.beginPath();
+        for (const [ux, uy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const px = fx.x + ux * d, py = fx.y + uy * d, vx2 = -uy, vy2 = ux;
+          g.moveTo(px + ux * c + vx2 * c, py + uy * c + vy2 * c); g.lineTo(px, py); g.lineTo(px + ux * c - vx2 * c, py + uy * c - vy2 * c);
+        }
+        g.rect(fx.x - 3, fx.y - 3, 6, 6);
+      };
+      g.globalAlpha = a; path(); g.lineJoin = 'miter';
+      g.strokeStyle = 'rgba(8,14,6,0.9)'; g.lineWidth = 3.6; g.stroke();
+      g.strokeStyle = '#5cf064'; g.lineWidth = 1.8; g.stroke();
+      g.globalAlpha = 1;
+      break;
+    }
+    case 'ordAtk': {
+      if (k > 0.55 && Math.floor(k * 11) % 2) break;   // (the blinks)
+      const r = fx.r * (1 + 0.9 * Math.pow(1 - Math.min(1, k * 2.2), 2)), b = Math.max(4, fx.r * 0.5);
+      g.globalAlpha = k < 0.8 ? 1 : (1 - k) / 0.2;
+      g.beginPath();
+      for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const cx = fx.x + sx * r, cy = fx.y + sy * r;
+        g.moveTo(cx - sx * b, cy); g.lineTo(cx, cy); g.lineTo(cx, cy - sy * b);
+      }
+      g.moveTo(fx.x - 2.5, fx.y); g.lineTo(fx.x + 2.5, fx.y); g.moveTo(fx.x, fx.y - 2.5); g.lineTo(fx.x, fx.y + 2.5);
+      g.lineJoin = 'miter';
+      g.strokeStyle = 'rgba(14,4,2,0.9)'; g.lineWidth = 3.6; g.stroke();
+      g.strokeStyle = '#ff4030'; g.lineWidth = 1.8; g.stroke();
+      g.globalAlpha = 1;
+      break;
+    }
     case 'ring': {
       g.globalAlpha = 1 - k;
       g.strokeStyle = fx.color; g.lineWidth = 1;

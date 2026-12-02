@@ -1100,7 +1100,7 @@ function draw() {
       }
     }
     for (const fx of DIAG.flags.nofx ? [] : G.effects) {   // (diag.js nofx: effects not drawn)
-      if (!(fx.t >= 0 && fx.type !== 'husk' && fx.type !== 'corpse' && fx.type !== 'fall' && fx.x > x0 && fx.x < x1 && fx.y > y0 && fx.y < y1 && fxShows(fx))) continue;
+      if (!(fx.t >= 0 && fx.type !== 'husk' && fx.type !== 'corpse' && fx.type !== 'fall' && fx.type !== 'ordAtk' && fx.x > x0 && fx.x < x1 && fx.y > y0 && fx.y < y1 && fxShows(fx))) continue;
       DP.nFx++;
       // Up in the air (rising smoke and flames, world.js updateEffects): drawn that high straight up the screen; and on the
       // raised ground (look.js gLift; a tracer's or bolt's far end by the ground there).
@@ -1133,6 +1133,15 @@ function draw() {
         const held = h.n && G.selection.some((u) => u.inHouse === h), bx = bldBox(h);
         if (held) brackets(v, ...bx);
         if (held || G.t - h.hitT < 3 || aimSpan) drawHealth(v, h, (bx[0] + bx[2]) / 2, bx[1] - 6, Math.min(40, h.w * 14));
+      }
+      // Attack confirmations (PC test build): over the units, with the selection brackets, so the target's sprite never hides them.
+      for (const fx of G.effects) {
+        if (fx.type !== 'ordAtk' || !(fx.t >= 0) || fx.x < x0 || fx.x > x1 || fx.y < y0 || fx.y > y1) continue;
+        v.setTransform(VIEW.c, VIEW.s * VIEW.F, -VIEW.s, VIEW.c * VIEW.F, -vx, -vy);
+        const gx = fx.x, gy = fx.y, L = gLift(gx, gy);
+        if (L) [fx.x, fx.y] = liftPt(gx, gy, L);
+        try { drawEffect(v, fx); } finally { fx.x = gx; fx.y = gy; }
+        onView();
       }
       // Selection brackets and health bars.
       const selSet = new Set(G.selection), visK = UNITVIS.infK();   // (a big selection: includes() for every thing in view added up; visK: soldiers' drawn size)
@@ -1483,6 +1492,15 @@ function draw() {
   // The building of this type that new units come out of (as spawnUnit picks it).
   const activeProducer = (b) => { const l = producersOfType(b); return l.find((e) => e.primary) || l[l.length - 1]; };
   function marker(x, y, color) { G.effects.push({ type: 'ring', x, y, color, t: 0, life: 0.5 }); }
+  // PC test build (PC_PROTO: build-single-file.py --pctest, or ?pcproto=1): prototypes for review, off in every other build.
+  // Order confirmations: a move shows chevrons closing on the spot (art.js 'ordMove'), an attack red brackets closing on the
+  // target ('ordAtk'); elsewhere the usual ring (marker).
+  const PC_PROTO = !!(window.RH_BUILD && RH_BUILD.pctest) || /[?&]pcproto=1/.test(location.search);
+  function confirmMark(kind, x, y, target) {
+    if (!PC_PROTO) return marker(x, y, kind === 'move' ? '#3ed04a' : '#ff4a3a');
+    if (kind === 'move') G.effects.push({ type: 'ordMove', x, y, t: 0, life: 0.5 });
+    else G.effects.push({ type: 'ordAtk', x, y, r: target && target.def ? Math.max(11, target.kind === 'bld' ? target.w * CELL * 0.5 : (target.def.r || 6) + 5) : 10, t: 0, life: 0.8 });
+  }
 
   let lastTap = null;
   // Attack ground (the ATTACK GROUND button): aimSpan holds the units waiting for the next tap, which orders them to
@@ -1492,7 +1510,9 @@ function draw() {
   const WALL_SELL_GAP = 600;   // ms: a second tap on your own wall sooner than this is part of a double tap, not a confirmation
   // A click on the battlefield, in two parts (PC controls, 2026-12-02): resolveTap decides what the click would do and changes
   // nothing ({ cur, run }: cur is the cursor that order shows, run carries it out), so the mouse pointer's cursor (hoverCursor)
-  // comes from the very same decision as the click. cur: 'arrow' (select or nothing), 'move', 'attack', 'invalid' (refused).
+  // comes from the very same decision as the click. cur: 'arrow' (select or nothing), 'move', 'harvest' (Ore Trucks to ore),
+  // 'attack', 'attackGround' (aimed at a spot or a wall), 'invalid' (refused). Outside the PC test build harvest shows the
+  // move cursor and attackGround the attack one.
   function tap(sx, sy, shift, alt) { resolveTap(sx, sy, shift, alt).run(); }
   const NOOP = () => {};
   function resolveTap(sx, sy, shift, alt) {
@@ -1506,7 +1526,7 @@ function draw() {
       return { cur: 'attack', run: () => {
         setAimMove(false);
         commandAttackMove(units, w.x, w.y);
-        marker(w.x, w.y, '#ff4a3a'); Sound.ack(units[0].cls === 'inf' ? 'attack' : units[0].cls);
+        confirmMark('attack', w.x, w.y); Sound.ack(units[0].cls === 'inf' ? 'attack' : units[0].cls);
         eva('Attack move');
       } };
     }
@@ -1516,7 +1536,7 @@ function draw() {
     if (aimed) {
       const units = aimed.filter((u) => u.alive), hit = pick(w.x, w.y, (isTouch ? 16 : 6) / cam.z);
       if (units.length && !(hit && hit.team !== undefined && hostile(hit.team, G.me))) {
-        return act('attack', () => { commandAttackGround(units, w.x, w.y); marker(w.x, w.y, '#ff4a3a'); Sound.ack(units[0].cls === 'inf' ? 'attack' : units[0].cls); });
+        return act('attackGround', () => { commandAttackGround(units, w.x, w.y); confirmMark('attack', w.x, w.y); Sound.ack(units[0].cls === 'inf' ? 'attack' : units[0].cls); });
       }
     }
     // Engineers: tap a destroyed bridge span to rebuild it, a damaged structure of your side or an ally's to repair it, or an
@@ -1563,7 +1583,7 @@ function draw() {
       const wd = WALL_BY_ID[G.wall[wc]];
       if (hostile(G.wallTeam[wc], G.me) || G.wallTeam[wc] === WALL_NEUTRAL) {   // (the map's own wall belongs to nobody)
         const able = mine.filter((u) => !u.def.harvester && (u.def.weapon || u.cls === 'air'));
-        if (able.length) return act('attack', () => { commandAttackGround(able, w.x, w.y); marker((cellX(wc) + 0.5) * CELL, (cellY(wc) + 0.5) * CELL, '#ff4a3a'); Sound.ack(able[0].cls === 'inf' ? 'attack' : able[0].cls); });
+        if (able.length) return act('attackGround', () => { commandAttackGround(able, w.x, w.y); confirmMark('attack', (cellX(wc) + 0.5) * CELL, (cellY(wc) + 0.5) * CELL); Sound.ack(able[0].cls === 'inf' ? 'attack' : able[0].cls); });
       } else if (G.wallTeam[wc] === G.me && !mine.length) {
         return act('arrow', () => {
           const now = performance.now();
@@ -1603,9 +1623,12 @@ function draw() {
     if (mine.length) {
       if (e && e.team !== undefined && hostile(e.team, G.me)) {
         const able = mine.filter((u) => canTarget(u, e));
-        if (able.length) return act('attack', () => { commandAttack(able, e); marker(e.x, e.y - (e.alt || 0), '#ff4a3a'); Sound.ack(able[0].cls === 'inf' ? 'attack' : able[0].cls); });
+        if (able.length) return act('attack', () => { commandAttack(able, e); confirmMark('attack', e.x, e.y - (e.alt || 0), e); Sound.ack(able[0].cls === 'inf' ? 'attack' : able[0].cls); });
       }
-      return act('move', () => { commandMove(mine, w.x, w.y); Sound.ack(mine[0].cls); marker(w.x, w.y, '#3ed04a'); });
+      // Ore Trucks alone, over ore you can see: they go to harvest that field (world.js commandMove).
+      const oc = cellOfPos(Math.max(0, Math.min(WORLD - 1, w.x)), Math.max(0, Math.min(WORLD - 1, w.y)));
+      const harvest = mine.every((u) => u.def.harvester) && G.ore[oc] > 0 && G.seen[oc];
+      return act(harvest ? 'harvest' : 'move', () => { commandMove(mine, w.x, w.y); Sound.ack(mine[0].cls); confirmMark('move', w.x, w.y); });
     }
     return act('arrow', () => select(e ? [e] : []));
   }
@@ -1620,7 +1643,12 @@ function draw() {
     const arcs = '<path d="M8.2 11 A9.5 9.5 0 0 1 11 8.2"/><path d="M21 8.2 A9.5 9.5 0 0 1 23.8 11"/><path d="M23.8 21 A9.5 9.5 0 0 1 21 23.8"/><path d="M11 23.8 A9.5 9.5 0 0 1 8.2 21"/>';
     const attack = `<g fill="none"><g stroke="${O}" stroke-width="5">${arcs}<path d="M16 1 V10 M16 22 V31 M1 16 H10 M22 16 H31"/></g><g stroke="#ff3a2a" stroke-width="2.4">${arcs}<path d="M16 2 V10 M16 22 V30 M2 16 H10 M22 16 H30"/></g><path d="M16 3 V7 M3 16 H7" stroke="#ffd0b8" stroke-width="1"/></g><rect x="14" y="14" width="4" height="4" fill="${O}"/><rect x="15" y="15" width="2" height="2" fill="#ffe14a"/>`;
     const invalid = `<circle cx="16" cy="16" r="10.5" fill="${O}" fill-opacity="0.25" stroke="${O}" stroke-width="7"/><path d="M9 9 L23 23" stroke="${O}" stroke-width="7"/><circle cx="16" cy="16" r="10.5" fill="none" stroke="#c9c7bb" stroke-width="3.4"/><path d="M9.6 9.6 L22.4 22.4" stroke="#e0412e" stroke-width="3.4"/><path d="M8.3 12 A9 9 0 0 1 12 8.3" fill="none" stroke="#fffdf0" stroke-width="1"/>`;
-    return { arrow: [arrow, 2, 2], move: [move, 16, 16], attack: [attack, 16, 16], invalid: [invalid, 16, 16] };
+    // (PC test build) harvest: a gold ground cell with ore crystals and a scoop arrow down into it; attack ground: a red
+    // ground diamond with corner brackets and a cross on the spot.
+    const harvest = `<path d="M16 15 L28 21 L16 27 L4 21 Z" fill="#3a2a06" fill-opacity="0.6" stroke="${O}" stroke-width="4"/><path d="M16 15 L28 21 L16 27 L4 21 Z" fill="#6b4c0c" fill-opacity="0.55" stroke="#ffcf3a" stroke-width="1.8"/><path d="M11 21 l2 -3 l2 3 l-2 2 Z M17 22 l2 -3 l2 3 l-2 2 Z M14 24 l2 -2 l2 2 l-2 1.5 Z" fill="#7df0d0" stroke="${O}" stroke-width="0.8"/><path d="M16 2 V12 M11 8 L16 13 L21 8" fill="none" stroke="${O}" stroke-width="5" stroke-linecap="square"/><path d="M16 3 V12 M11.5 8 L16 12.5 L20.5 8" fill="none" stroke="#ffe27a" stroke-width="2.4" stroke-linecap="square"/>`;
+    const gd = '<path d="M9 9.5 L5 16 L9 22.5 M23 9.5 L27 16 L23 22.5 M12.5 7.5 L16 5.5 L19.5 7.5 M12.5 24.5 L16 26.5 L19.5 24.5"/>';
+    const attackGround = `<g fill="none" stroke-linecap="square"><g stroke="${O}" stroke-width="5">${gd}<path d="M12 12 L20 20 M20 12 L12 20"/></g><g stroke="#ff3a2a" stroke-width="2.4">${gd}</g><path d="M12 12 L20 20 M20 12 L12 20" stroke="#ffb020" stroke-width="2.4"/></g><path d="M2 16 H5 M27 16 H30" stroke="#ff3a2a" stroke-width="1.5"/>`;
+    return { arrow: [arrow, 2, 2], move: [move, 16, 16], attack: [attack, 16, 16], invalid: [invalid, 16, 16], harvest: [harvest, 16, 21], attackGround: [attackGround, 16, 16] };
   })();
   const cursorCss = {};   // name: the CSS cursor value, once its pictures are made
   if (!isTouch) for (const [name, [body, hx, hy]] of Object.entries(CURSOR_SVG)) {
@@ -1640,6 +1668,7 @@ function draw() {
   function hoverCursor() {
     let cur = 'arrow';
     if (hover.in && !gesture && G && ui.menu.hidden) cur = resolveTap(hover.x, hover.y, hover.shift, hover.alt).cur;
+    if (!PC_PROTO) cur = cur === 'harvest' ? 'move' : cur === 'attackGround' ? 'attack' : cur;
     const css = cursorCss[cur] || '';
     if (css !== cursorNow) { cursorNow = css; canvas.style.cursor = css; }
   }
@@ -1908,7 +1937,33 @@ function draw() {
     if (k === 'Escape') { if (Chat.armed) Chat.disarm(); else if (G.place) endPlace(); else select([]); }
     if (k === 'h') { const cy = G.entities.find((b) => b.team === G.me && b.type === 'cy') || buildingsOf(G.me)[0]; if (cy) centerOn(cy.x, cy.y); }
     if (k === 'p' || k === ' ') { e.preventDefault(); togglePause(); }
+    if (PC_PROTO && k === 'F6') { e.preventDefault(); const o = ['slow', 'normal', 'fast']; panPref = o[(o.indexOf(panPref) + 1) % 3]; try { localStorage.setItem('rh-pan-speed', panPref); } catch (_) {} }
+    if (PC_PROTO && k === 'F9') { e.preventDefault(); testFight(); }
   });
+  // PC test build only: F9 starts a busy fight at the middle of the screen (two armies of 20, both sides attack-moving
+  // through each other), to try the scroll speeds and markers under load. A readout shows the speed, zoom and frame rate.
+  function testFight() {
+    if (!G || G.over || Net.role) return;
+    const c = s2w(W / 2, H / 2), foe = G.teams.find((t) => t.id !== G.me && hostile(t.id, G.me));
+    if (!foe) return;
+    const army = (team, sx) => {
+      const out = [], kinds = team.faction === 'soviet' ? ['htank', 'htank', 'v2rl', 'rifle', 'rifle', 'flamer', 'rocket'] : ['mtank', 'mtank', 'arty', 'rifle', 'rifle', 'grenadier', 'rocket'];
+      for (let i = 0; i < 20; i++) out.push(addUnit(kinds[i % kinds.length], team, c.x + sx * (70 + (i % 4) * 14), c.y - 60 + Math.floor(i / 4) * 26));
+      return out;
+    };
+    const a = army(G.teams[G.me], -1), b = army(foe, 1);
+    commandAttackMove(a, c.x + 160, c.y); commandAttackMove(b, c.x - 160, c.y);
+    eva('Test fight');
+  }
+  let probeEl = null, probeT = 0, probeN = 0;
+  function pcProbe(now) {
+    if (!PC_PROTO || isTouch) return;
+    if (!probeEl) { probeEl = document.createElement('div'); probeEl.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:50;pointer-events:none;font:12px/1.3 monospace;color:#ffe9b0;background:rgba(0,0,0,0.6);padding:3px 6px;border-radius:3px'; document.body.append(probeEl); }
+    probeN++;
+    if (now - probeT < 500) return;
+    probeEl.textContent = `PC test · Scroll ${panPref} (${PAN_SPEED[panPref]} px/s, F6) · zoom ${cam.z.toFixed(2)} · ${Math.round(probeN * 1000 / (now - probeT))} fps · F9 test fight`;
+    probeT = now; probeN = 0;
+  }
   window.addEventListener('keyup', (e) => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
   window.addEventListener('blur', () => keys.clear());
 
@@ -2909,6 +2964,7 @@ function draw() {
     }
     guard('chat', Chat.tick);
     if (!isTouch) guard('cursor', hoverCursor);
+    if (PC_PROTO) guard('probe', () => pcProbe(now));
     guard('cameos', warmCameos);
     if (G && !G.paused) guard('sprites', () => warmSprites(2, ...Object.values(s2w(W / 2, H / 2))));
     if (G) {   // how smoothly this device runs the battle (Report: stats.frames); paused and loading frames too (freezes)

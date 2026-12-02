@@ -4234,3 +4234,26 @@ Owner asked for a Phase 1 of PC (mouse and keyboard) controls; picks: both modes
   wall or house, Engineer capture), invalid (only where a click is refused already: attack move with no units, a full house).
   Four original 32 px drawings (`CURSOR_SVG`), made into 1x and 2x PNGs at launch (`-webkit-image-set`, else 1x). Not built on
   touch screens; touch input and all click bindings unchanged. Test: `tools/sim/pc-controls.js`.
+
+## PC controls, pass 2: test build, harvest and attack-ground cursors, order markers (2026-12-02, not released, computers only, both modes, input and looks only)
+
+Owner: a playable test build to compare Slow / Normal / Fast at different zooms and in a busy fight (W A S D stays the
+default); mock-ups of harvest and attack-ground cursors from the order resolver; brief move and attack confirmations; what a
+jump-to-last-alert key would take; middle-mouse drag, radar drag and wheel zoom in the help.
+- **The PC test build:** `python3 scripts/build-single-file.py .build/index.html --pctest` (`RH_BUILD.pctest`), or
+  `?pcproto=1` on a local copy. ui.js `PC_PROTO` turns on, in that build only: the two new cursors, the order markers, F6
+  (cycle Scroll speed), F9 (a test fight at the middle of the screen: 20 a side, attack-moving through each other) and a
+  readout (speed, zoom, fps). Published to its own private artifact, never to the owner's build, main or `claude/ra2`.
+- **resolveTap** now also returns `harvest` (only Ore Trucks selected, over ore you can see: commandMove sends them to that
+  field) and `attackGround` (attack-ground aiming, an enemy or neutral wall). Outside the test build they show the move and
+  attack cursors. Cursor art: harvest, a gold ground cell with ore and a scoop arrow (hot spot on the cell); attack ground, a
+  red ground diamond with an amber cross.
+- **Order markers** (art.js `ordMove`, `ordAtk`; ui.js `confirmMark`): a move, green chevrons closing on the spot round a
+  small cell (0.5 s); an attack (unit, attack move, attack ground), red brackets closing on the target then two blinks
+  (0.8 s), drawn with the selection brackets so the target's sprite never covers them. Elsewhere the old ring (`marker`).
+- **Help:** Field Manual controls: Scroll (keys, Scroll speed, middle-mouse drag, radar click or drag), Zoom (wheel toward
+  the pointer), Home (H), Cursor.
+- **Jump to last alert (not built):** `notify()` (world.js) keeps no place, and "Our base is under attack" / "Ore Truck under
+  attack" reach an online guest as text only (hooks.evaFor). Needed: the spot kept on the team when `notify` fires
+  (`team.alerts`, last 5, plain data so saves keep it), sent with the guest's message, and a key in ui.js keydown
+  (`centerOn`); a second press steps back through older alerts. H (home), P / Space (pause), W A S D, Esc are taken.
