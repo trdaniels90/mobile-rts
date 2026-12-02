@@ -2085,7 +2085,7 @@ const MapSelect = (() => {
     btns.innerHTML = `<button type="button" class="rl-btn rl-go" data-map-go${err || busy ? ' disabled' : ''}>${busy ? 'Loading…' : 'Start Game'}</button>
       <button type="button" class="rl-btn" data-rl="maps"${busy ? ' disabled' : ''}>Choose Map</button>
       <button type="button" class="rl-btn" data-map-explore${busy ? ' disabled' : ''}>Explore Map</button>` +
-      (typeof Account !== 'undefined' && Account.owner ? `<button type="button" class="rl-btn" data-map-watch${err || busy ? ' disabled' : ''}>Watch AI vs AI</button>` : '') +
+      ((typeof Account !== 'undefined' && Account.owner) || (typeof DIAG !== 'undefined' && DIAG.on) ? `<button type="button" class="rl-btn" data-map-watch${err || busy ? ' disabled' : ''}>Watch AI vs AI</button>` : '') +
       `<button type="button" class="rl-btn rl-back" data-rl="back"${busy ? ' disabled' : ''}>Back</button>`;
     want();
     showProg();

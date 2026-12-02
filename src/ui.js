@@ -2560,7 +2560,7 @@ function draw() {
       if (typeof Preload !== 'undefined') Preload.stop();
       setTimeout(() => {
         endPlace();
-        if (watch === 'explore') startExplore(); else if (watch && Account.owner) startWatch(); else startMission();
+        if (watch === 'explore') startExplore(); else if (watch && (Account.owner || DIAG.on)) startWatch();   // (the diagnostics build, owner-only, without signing in) else startMission();
         hideMenu();
         const spectate = !!G.spectate;
         BattleBoot.hook = { progress: (f) => MapSelect.progress(f), done() { MapSelect.close(); if (!spectate) eva('Select a structure to build'); } };
