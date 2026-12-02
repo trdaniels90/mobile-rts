@@ -816,9 +816,11 @@ function standOnGround(tg, x, y, R, fn) {
   tg.restore();
 }
 // A burnt-out wreck painted into the ground, so it stays for the rest of the battle: the burning hull as it stood (drawHusk).
-// seed: the char pattern (given by the marks list, so a tile painted again shows the same wreck).
-function bakeWreck(tg, x, y, def, face, tface, noTurret, seed = (Math.random() * 1e6) | 0) {
-  const fake = { def, face, tface, load: 0 };
+// seed: the char pattern (given by the marks list, so a tile painted again shows the same wreck). faction (optional, drawing
+// only): the side's faction, for vehicles pre-rendered for one faction only (rhveh.js ONLY: the Allied Ore Truck); without it
+// (older saves and marks) such a wreck is drawn the voxel way.
+function bakeWreck(tg, x, y, def, face, tface, noTurret, seed = (Math.random() * 1e6) | 0, faction) {
+  const fake = { def, face, tface, load: 0, faction };
   const hs = hullSprite(fake, BURNT), ts = !noTurret && turretSprite(fake, BURNT);
   standOnGround(tg, x, y, 48, (g) => {
     if (hs.sh) { g.globalAlpha = 0.45; g.drawImage(hs.sh, Math.round(x + hs.sox), Math.round(y + hs.soy)); g.globalAlpha = 1; }
@@ -1430,9 +1432,11 @@ function navLights(g, vx, vy, k, t, night, near, vis) {
   const pts = [];
   for (const u of G.entities) {
     if (!u.alive || (vis && !vis(u))) continue;
-    if (u.def.harvester) {   // ore trucks' headlights, at the cab's front corners (harvModel: cab front x 8, lamps 5 out, 6 up)
+    if (u.def.harvester) {   // ore trucks' headlights, at the cab's front corners (harvModel: cab front x 8, lamps 5 out, 6 up;
+      // the pre-rendered Allied truck's lamps, rhveh.js / tools/blender/harv_hd.py: x 7.55, 3.9 out, 5.9 up)
       const c = Math.cos(u.face), s = Math.sin(u.face), a = Math.max(0, Math.min(1, 1 + s * 1.6));   // (fades out as it turns away up the screen: the cab hides them)
-      for (const l of [-5, 5]) { const [x, y] = toView(...liftPt(u.x + c * 8 - s * l, u.y + s * 8 + c * l, 6 * VK + gLift(u.x, u.y))); if (near(x, y, 20)) pts.push([x, y, '255,244,210', a, 3.2]); }
+      const hd = typeof RHVeh !== 'undefined' && RHVeh.activeFor(u), fx = hd ? 7.55 : 8, lx = hd ? 3.9 : 5, lz = hd ? 5.9 : 6;
+      for (const l of [-lx, lx]) { const [x, y] = toView(...liftPt(u.x + c * fx - s * l, u.y + s * fx + c * l, lz * VK + gLift(u.x, u.y))); if (near(x, y, 20)) pts.push([x, y, '255,244,210', a, 3.2]); }
       continue;
     }
     if (u.cls !== 'air') continue;
@@ -1607,7 +1611,7 @@ const markBox = (n, a) => {
 // What a mark keeps of its arguments: copies of the effects it draws (they go on changing or are thrown away),
 // and a wreck's char pattern.
 function markArgs(n, a) {
-  if (n === 'bakeWreck') { a = a.slice(); while (a.length < 6) a.push(undefined); if (a[6] === undefined) a[6] = (Math.random() * 1e6) | 0; return a; }
+  if (n === 'bakeWreck') { a = a.slice(); while (a.length < 6) a.push(undefined); if (a[6] == null) a[6] = (Math.random() * 1e6) | 0; return a; }
   if (n === 'bakeTurret') { const f = a[0]; return [{ x: f.x, y: f.y, rot: f.rot, def: f.def, tface: f.tface, seed: f.seed }]; }
   if (n === 'bakeRagdoll') {
     const f = a[0];

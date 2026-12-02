@@ -8,6 +8,9 @@ only the truck's model and its local materials.
         Refinery unloading pose), dir5_nw (rear 3/4), dir3_sw (profile, left), dir7_ne (profile, the conveyor side), each with its shadow
   python3 -I tools/blender/harv_hd.py <out> preview [--hi]    the 8 directions
   HV_LOAD=1: the loaded look (the ore heap in the hopper). (Elevations, clay, parts: tools/blender/preview/parts_render.py.)
+  python3 -I tools/blender/harv_hd.py <layers> production            Gate 4: the empty truck's 32 facings (the shared hull sheet)
+  HV_LOAD=1 python3 -I tools/blender/harv_hd.py <layers> overlay     the ore overlay's 32 facings into the same dir (heap/)
+  HV_LOAD=1 python3 -I tools/blender/harv_hd.py <dir> cameo --hi     the build-menu picture (loaded)
 
 Gate 2 (2026-12-02): the initial model for the owner's review, Allied only. Not in the game: no data.js, simulation,
 renderer, packer, shared-module or approved-vehicle change; no production sheets.
@@ -208,4 +211,50 @@ if LOADED:
 RH.rig(objs, [], [], turret_at=(0, 0, 0), gun_at=(0, 0, 0))
 if LOADED: heap.parent = RH.hroot; RH.PARTS['heap'] = [heap]   # (its own layer: parts_render.py can show it alone)
 CONCEPT = [('dir2_s', math.pi / 2), ('dir0_e', 0.0), ('dir6_n', 6 * math.pi / 4), ('dir5_nw', 5 * math.pi / 4), ('dir3_sw', 3 * math.pi / 4), ('dir7_ne', 7 * math.pi / 4)]
-RH.run(CONCEPT if RH.MODE == 'concept' else [], prod=None)
+PROD = dict(n=32, zc=0.0, team_index=TEAM_IDX, glow_index=LAMPW)
+if RH.MODE == 'production' and LOADED: raise SystemExit('production is the empty truck (the shared hull sheet); the ore is the overlay mode')
+RH.run(CONCEPT if RH.MODE == 'concept' else [], prod=PROD)
+
+
+# ---- Gate 4: the ore overlay (HV_LOAD=1 ... overlay), into the same layers dir as the production ----------------------------
+# heap/NN.png: the ore alone at each of the 32 facings, lit as in the whole truck (the hull present, casting and occluding,
+# but a holdout: the hopper's walls and lip cut the heap where they stand in front of it, leaving alpha 0), so the game can
+# lay it over the one shared hull frame; heap_nrm/ its lighting map (the hull a holdout there too); heap_mask/ empty (no team
+# colour in the ore). No shadow layer: the heap stands at most 1.1 game px over the rim, inside the hull's own shadow.
+def overlay(n=32):
+    import json
+    out = RH.OUT; S = RH.S
+    for d in ('heap', 'heap_mask', 'heap_nrm'): os.makedirs(os.path.join(out, d), exist_ok=True)
+    hulls, heaps = RH.PARTS['hull'], RH.PARTS['heap']
+    nrm = RH._normal_mat(); lamp = RH._emit('nrmlamp', (0.5, 0.5, 1 / 255)); glow = RH.MATS[LAMPW]
+    only = os.environ.get('MT_ONLY_FACINGS'); todo = [int(v) for v in only.split(',')] if only else range(n)
+    for o in hulls: o.hide_render = False; o.visible_camera = True; o.is_holdout = True
+    for o in heaps: o.hide_render = False; o.visible_camera = True; o.is_holdout = False
+    for k in ('turret', 'barrel'):
+        for o in RH.PARTS.get(k, []): o.hide_render = True
+    for i in todo:
+        RH.pose(i * 2 * math.pi / n); bpy.context.view_layer.update()
+        f = lambda d: os.path.join(out, d, '%02d.png' % i)
+        RH.catcher.hide_render = True; RH.SHADOW_SUN.hide_render = True; RH.CONTACT_SUN.hide_render = True
+        for L in RH.LIGHTS: L.hide_render = False
+        RH.bg.inputs['Strength'].default_value = RH.WORLD
+        RH._camat((0, 0, 0)); RH._shot(f('heap'))
+        for L in RH.LIGHTS: L.hide_render = True
+        RH.bg.inputs['Strength'].default_value = 0.0
+        sc = bpy.context.scene
+        keep = (sc.view_settings.view_transform, sc.cycles.samples, sc.cycles.use_denoising, sc.cycles.filter_width)
+        sc.view_settings.view_transform = 'Raw' if 'Raw' in [t.identifier for t in type(sc.view_settings).bl_rna.properties['view_transform'].enum_items] else 'Standard'
+        sc.cycles.use_denoising = False; sc.cycles.samples = 1; sc.cycles.filter_width = 0.01
+        restore = RH._swap_mats(lambda m: lamp if m is glow else nrm)
+        RH._plain(f('heap_nrm'), S, S, 1); restore()
+        sc.view_settings.view_transform, sc.cycles.samples, sc.cycles.use_denoising, sc.cycles.filter_width = keep
+        a = Image.open(f('heap')).getchannel('A'); m = Image.new('RGBA', (S, S), (0, 0, 0, 0)); m.putalpha(a); m.save(f('heap_mask'))
+        print('heap facing', i, 'done', flush=True)
+    lp = os.path.join(out, 'layers.json')
+    if os.path.exists(lp):
+        meta = json.load(open(lp)); meta['overlays'] = ['heap']; json.dump(meta, open(lp, 'w'))
+
+if RH.MODE == 'overlay':
+    if not LOADED: raise SystemExit('overlay needs HV_LOAD=1')
+    from PIL import Image
+    overlay()

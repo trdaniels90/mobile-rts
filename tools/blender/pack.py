@@ -9,6 +9,8 @@ shadows {hull, barrel}, turret {off, zc}, muzzle {len, lift}, and the hash of th
 More guns (the layers' 'guns': barrel, barrel2...): frames and shadows for each, and guns [{layer, side}] (--gun-sides: world.js's
 src.barrel of each, -1 or 1), muzzle.side (--muzzle-side: game px from the turret's middle line to each gun's).
 --native: the faction whose colours the masters are rendered in (rhveh.js uses them as they are for it; default the Allies).
+layers.json 'overlays' (e.g. the Ore Truck's 'heap'): hull-fixed layers packed beside the hull (frames only); a turret or gun
+layer empty at every facing is left out (a vehicle without them).
 --check: exit 1 if the sheets in the repo differ from what these layers make (bytes compared through the hash)."""
 import sys, os, json, hashlib, io
 from PIL import Image
@@ -42,7 +44,14 @@ class Shelf:
 L = lambda lay, i: Image.open(os.path.join(src, lay, '%02d.png' % i)).convert('RGBA')
 frames, shadows, items, sitems = {}, {}, [], []
 pk, spk = Shelf(), Shelf()
-for lay in ['hull', 'turret'] + GUNS:
+# A vehicle without a turret or gun (the Ore Truck): those layers come out empty at every facing and are left out of the
+# sheets and the manifest (rhveh.js then draws the hull alone). Overlays (layers.json 'overlays', the Ore Truck's ore 'heap'):
+# extra hull-fixed layers in the same layout (colour, mask, lighting map; no shadow), centred as the hull.
+OVER = meta.get('overlays', [])
+blank = lambda lay: lay != 'hull' and all(L(lay, i).getchannel('A').getbbox() is None for i in range(N))
+LAYS = [l for l in ['hull', 'turret'] + GUNS if not blank(l)] + OVER
+GUNS = [g for g in GUNS if g in LAYS]
+for lay in LAYS:
     frames[lay] = []
     for i in range(N):
         col, msk, nrm = L(lay, i), L(lay + '_mask', i), L(lay + '_nrm', i)
@@ -100,6 +109,7 @@ mz = opt('--muzzle', 2) or [0, 0]; toff = (opt('--turret-off') or [0])[0]
 man = {'type': typ, 'R': R, 'facings': N, 'hash': h, 'style': meta.get('style'), 'sheets': {k.split('.')[0]: k for k in files}, 'levels': [2, 1],
        'size': [W, H], 'shadowSize': [spk.W, spk.H], 'turret': {'off': toff, 'zc': ZC}, 'muzzle': {'len': mz[0], 'lift': mz[1]},
        'frames': frames, 'shadows': shadows}
+if OVER: man['overlays'] = OVER
 if len(GUNS) > 1:
     sides = [int(v) for v in args[args.index('--gun-sides') + 1].split(',')]
     man['guns'] = [{'layer': g, 'side': sd} for g, sd in zip(GUNS, sides)]

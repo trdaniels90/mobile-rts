@@ -20,10 +20,11 @@ def manifest(repo, typ):
     return json.load(open(os.path.join(repo, 'vehicles', typ, 'manifest.json')))
 
 
-def compose(repo, typ, face=0.0, tface=None, shadow=False, shadow_alpha=0.8, sheet='color'):
+def compose(repo, typ, face=0.0, tface=None, shadow=False, shadow_alpha=0.8, sheet='color', load=False):
     """Facing face (game radians) of the hull, tface of the turret (default: the hull's). Returns an RGBA picture at the
     masters' R, cropped to what shows; .info['centre'] is the unit's ground point in it and .info['R'] the scale.
-    sheet: 'color' (default), or 'mask' / 'normal' (the same layout) for the team-colour mask or the lighting map."""
+    sheet: 'color' (default), or 'mask' / 'normal' (the same layout) for the team-colour mask or the lighting map.
+    load: lay the manifest's overlays (the Ore Truck's ore, 'heap') over the hull, as rhveh.js does over 30% of capacity."""
     man = manifest(repo, typ); R, N = man['R'], man['facings']
     d = os.path.join(repo, 'vehicles', typ)
     col = Image.open(os.path.join(d, man['sheets'][sheet])).convert('RGBA')
@@ -50,6 +51,8 @@ def compose(repo, typ, face=0.0, tface=None, shadow=False, shadow_alpha=0.8, she
             s = Image.new('RGBA', al.size, (0, 0, 0, 0)); s.putalpha(al)
             out.alpha_composite(s, (C + f[4] * R + dx, C + f[5] * R + dy))
     fh = man['frames']['hull'][i]; out.alpha_composite(crop(col, fh), (C + fh[4] * R, C + fh[5] * R))
+    for ov in (man.get('overlays', []) if load else []):
+        fo = man['frames'][ov][i]; out.alpha_composite(crop(col, fo), (C + fo[4] * R, C + fo[5] * R))
     front = projection(math.cos(t), math.sin(t))[1] > 0
     for part in (['turret'] + gun_layers if front else gun_layers + ['turret']):
         if part not in man['frames']: continue
