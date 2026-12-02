@@ -13,19 +13,36 @@
 <body data-page="gallery">
 <main id="main">
 <div class="wrap">
-  <div class="page-head"><h1>Gallery</h1><p>The battlefields of Red Horizon. Tap a picture to see it larger.</p></div>
+  <div class="page-head"><h1>Gallery</h1><p>Real battles from Red Horizon, screenshots from players, and every battlefield. Tap a picture to see it larger.</p></div>
+  <h2>Battles</h2>
+  <div class="shots" id="battles"></div>
+  <h2>From the players</h2>
+  <div id="share"></div>
+  <div id="players" class="loading">Loading…</div>
   <h2>Battlefields</h2>
   <div class="shots" id="maps"></div>
-  <h2>From the game</h2>
-  <div class="shots" id="game"></div>
-  <h2>Player screenshots</h2>
-  <div id="community"></div>
 </div>
 <div class="lightbox" id="lb" role="dialog" aria-modal="true" aria-label="Picture"><button type="button" aria-label="Close">✕</button><img alt=""><p></p></div>
 </main>
 <script>
-(() => {
-  // Real images from the repository: the map previews the game's map screen uses (maps/*.png) and the game's own art.
+(async () => {
+  const $ = (id) => document.getElementById(id);
+  // Real battles: two computers fighting, photographed in the game (2026-12-02), in shots/.
+  const BATTLES = [
+    ['berlin-paradrop', 'Berlin', 'An Allied column meets a Soviet paradrop.'],
+    ['berlin-tesla-tanks', 'Berlin', 'Tesla Tanks break through the wall.'],
+    ['lakeside-jets', 'Lakeside', 'Allied jets over the Soviet base.'],
+    ['twin-isles-landing', 'Twin Isles', 'A landing on the beach.'],
+    ['bridge-gunboats', 'A Bridge Too Far', 'Gunboats along the shore.'],
+    ['village-beach', 'Crossroads Village', 'Battle on the beach.'],
+    ['rivergate-bridge', 'Rivergate City', 'Storming the bridge.'],
+    ['rivergate-airfield', 'Rivergate City', 'Paratroopers on the airfield.'],
+    ['frostlight-base', 'Frostlight Valley', 'The Soviet base under attack.'],
+    ['frostlight-village', 'Frostlight Valley', 'Fighting through the village.'],
+    ['heron-fen-night', 'Heron Fen', 'A night battle on the plateau.'],
+    ['snowbound-base', 'Snowbound', 'A Soviet base in the snow.'],
+  ];
+  // The battlefields: the map previews the game's map screen uses (maps/*.png).
   const MAPS = [
     ['berlin', 'Berlin', 'A divided city, street by street.'],
     ['lakes', 'Lakeside', 'High ground over the north ore field, bridges between the lakes.'],
@@ -39,17 +56,84 @@
     ['river', 'Three Crossings', 'Three ways over the river.'],
     ['bridge', 'A Bridge Too Far', 'One bridge, two armies.'],
   ];
-  const GAME = [['../images/loading.jpg', 'Loading screen', 'The game\'s loading art.'], ['../upgrade-card.png', 'Upgrade card', 'Shown when a new version is ready.']];
-  const fig = (src, t, d, cls) => `<figure class="shot ${cls || ''}" tabindex="0" data-src="${src}" data-cap="${RH.esc(t + ': ' + d)}">
-      <img src="${src}" alt="${RH.esc(t)}" loading="lazy"><figcaption><b>${RH.esc(t)}</b>${RH.esc(d)}</figcaption></figure>`;
-  document.getElementById('maps').innerHTML = MAPS.map(([id, t, d]) => fig('../maps/' + id + '.png', t, d)).join('');
-  document.getElementById('game').innerHTML = GAME.map(([s, t, d]) => fig(s, t, d, 'wide')).join('');
-  document.getElementById('community').innerHTML = RH.empty('Player screenshots are not connected yet',
-    '<p>Players will be able to share battle screenshots here once the <code>gallery</code> storage bucket and the ' +
-    '<code>gallery_shots</code> table described in <code>community/README.md</code> are set up.</p>');
-  const lb = document.getElementById('lb'), img = lb.querySelector('img'), cap = lb.querySelector('p');
+  const fig = (src, t, d, cls, extra) => `<figure class="shot ${cls || ''}" tabindex="0" data-src="${RH.esc(src)}" data-cap="${RH.esc(t + (d ? ': ' + d : ''))}">
+      <img src="${RH.esc(src)}" alt="${RH.esc(t)}" loading="lazy"><figcaption><b>${RH.esc(t)}</b>${RH.esc(d)}${extra || ''}</figcaption></figure>`;
+  $('battles').innerHTML = BATTLES.map(([f, t, d]) => fig('shots/' + f + '.jpg', t, d, 'wide')).join('');
+  $('maps').innerHTML = MAPS.map(([id, t, d]) => fig('../maps/' + id + '.png', t, d)).join('');
+
+  // Player screenshots: supabase/community.sql (gallery_shots, bucket gallery). Each waits for the owner's approval; the
+  // sender sees theirs marked "Waiting for approval", and the owner gets Approve and Reject buttons.
+  const s = await RH.session(), name = RH.myName();
+  let owner = false;
+  if (s) try { owner = !!(await RH.rpc('is_owner', {}, s.access)); } catch (_) {}
+  async function load() {
+    const box = $('players');
+    try {
+      const rows = await RH.rpc('list_gallery_shots', { p_limit: 120 }, s && s.access);
+      box.className = rows.length ? 'shots' : '';
+      box.innerHTML = rows.length ? rows.map((r) => {
+        const waiting = r.status === 'pending';
+        const tools = waiting && owner ? `<span class="acts"><button class="btn small" data-review="approved" data-id="${r.id}">Approve</button> <button class="btn small ghost" data-review="rejected" data-id="${r.id}">Reject</button></span>`
+          : r.mine ? `<span class="acts"><button class="btn small ghost" data-del="${r.id}">Remove</button></span>` : '';
+        return fig(r.url, r.caption || (r.map || 'Screenshot'), `${r.author}${r.map && r.caption ? ' · ' + r.map : ''} · ${RH.when(r.created_at)}`, 'wide' + (waiting ? ' waiting' : ''),
+          (waiting ? '<span class="tag changed" style="display:inline-block;margin-top:6px">Waiting for approval</span>' : '') + tools);
+      }).join('') : RH.empty('No player screenshots yet', '<p>Be the first: share a screenshot of your best battle.</p>');
+    } catch (e) {
+      box.className = '';
+      box.innerHTML = e instanceof RH.Missing ? RH.empty('Player screenshots are not connected yet') : RH.empty('Screenshots could not be loaded', '<p>Check your connection.</p>');
+    }
+  }
+  $('players').addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    e.stopPropagation(); b.disabled = true;
+    const sess = await RH.session();
+    try {
+      if (b.dataset.review) await RH.rpc('review_gallery_shot', { p_id: +b.dataset.id, p_status: b.dataset.review }, sess.access);
+      else if (b.dataset.del && confirm('Remove this screenshot from the gallery?')) await RH.rpc('delete_my_gallery_shot', { p_id: +b.dataset.del }, sess.access);
+    } catch (err) { alert('Could not save: ' + err.message); }
+    load();
+  }, true);
+
+  // The share form.
+  const share = $('share');
+  if (!s) share.innerHTML = `<p class="note">Share your own battles: open <a href="../">the game</a>, tap <b>Profile</b> on the main menu and sign in with your email, then come back here. Every screenshot is checked before it shows.</p>`;
+  else if (!name) share.innerHTML = '<p class="note">Choose a commander name in the game\'s Profile first; your screenshots carry it.</p>';
+  else {
+    share.innerHTML = `<form class="card" id="shareForm" style="margin-bottom:16px">
+      <h3>Share a screenshot</h3>
+      <p class="small">Take a screenshot during a battle (on iPhone: side button and volume up), then pick it here. ${owner ? 'Yours show at once.' : 'It shows once it has been checked.'} Up to 5 a day.</p>
+      <label for="sf">Screenshot</label><input id="sf" type="file" accept="image/*" required>
+      <div class="thumbs" id="sthumb"></div>
+      <label for="sc">Caption</label><input id="sc" maxlength="120" placeholder="e.g. Holding the bridge on Hard">
+      <label for="sm">Map</label><select id="sm"><option value="">(none)</option>${MAPS.map(([, t]) => `<option>${RH.esc(t)}</option>`).join('')}<option>A map I made</option></select>
+      <p><button class="btn" id="ssend">Share</button> <span class="small" id="smsg"></span></p></form>`;
+    let shot = null, busy = null;
+    $('sf').addEventListener('change', () => {
+      const f = $('sf').files[0]; shot = null; $('sthumb').innerHTML = ''; if (!f) return;
+      $('smsg').textContent = 'Preparing…';
+      busy = RH.shrink(f).then((b) => { shot = b; $('sthumb').innerHTML = `<img src="${URL.createObjectURL(b)}" alt="">`; $('smsg').textContent = 'Ready (' + Math.round(b.size / 1024) + ' KB).'; },
+        (e) => { $('smsg').textContent = e.message; });
+    });
+    $('shareForm').addEventListener('submit', async (e) => {
+      e.preventDefault(); const btn = $('ssend'), msg = $('smsg'); btn.disabled = true;
+      try {
+        if (busy) await busy; if (!shot) throw new Error('Pick a screenshot first.');
+        msg.textContent = 'Sending…';
+        const sess = await RH.session(); if (!sess) throw new Error('Your sign-in ran out; sign in again in the game.');
+        const url = await RH.upload('gallery', `${sess.uid}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`, shot, sess.access);
+        const r = await RH.rpc('submit_gallery_shot', { p_url: url, p_caption: $('sc').value, p_map: $('sm').value || null }, sess.access);
+        if (r !== 'ok') throw new Error(r === 'too many' ? 'That is 5 today; share more tomorrow.' : r === 'no name' ? 'Choose a commander name in the game first.' : String(r));
+        $('shareForm').reset(); $('sthumb').innerHTML = ''; shot = null; busy = null;
+        msg.textContent = owner ? 'Shared.' : 'Thanks! It shows here once it has been checked.'; load();
+      } catch (err) { msg.textContent = err instanceof RH.Missing ? 'Sharing is not connected yet.' : err.message; }
+      btn.disabled = false;
+    });
+  }
+  load();
+
+  const lb = $('lb'), img = lb.querySelector('img'), cap = lb.querySelector('p');
   const open = (f) => { img.src = f.dataset.src; cap.textContent = f.dataset.cap; lb.classList.add('open'); lb.querySelector('button').focus(); };
-  document.addEventListener('click', (e) => { const f = e.target.closest('.shot'); if (f) open(f); });
+  document.addEventListener('click', (e) => { if (e.target.closest('button')) return; const f = e.target.closest('.shot'); if (f) open(f); });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') lb.classList.remove('open');
     if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('shot')) open(e.target);

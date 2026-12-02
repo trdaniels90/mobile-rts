@@ -4302,6 +4302,9 @@ player to their other devices **automatically**; the newer copy of a slot wins.
   asks for no personal information); players can hide theirs on their community player page. Player screenshots in the gallery are not built. Hosting: GitHub Pages (`main`) and the Cloudflare Pages project `red-horizon`
   (connected in the Cloudflare dashboard, previews on every PR at `<branch>.red-horizon-6fk.pages.dev`). More, and how to test:
   `community/README.md`.
+- **Gallery** (2026-12-02): 12 battle screenshots in `community/shots/` (owner picked them; real computer battles, sidebar cropped),
+  and player screenshots: shared from the gallery page, approved by the owner on the same page (`gallery_shots`, bucket `gallery`,
+  `supabase/community.sql`). How both work: `community/README.md`.
 - **Community site button** (main menu, under Credits, 2026-12-02): opens `community/` beside the game on GitHub Pages and
   Cloudflare Pages, else (the Windows and Mac apps, the claude.ai artifact) https://trdaniels90.github.io/mobile-rts/community/;
   always a new tab or the system browser, so a battle is never left. `communityBtn` in ui.js.

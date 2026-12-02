@@ -80,27 +80,7 @@
   if (!name) { $('who').innerHTML = 'Choose a commander name in the game\'s Profile first; reports carry it.'; return; }
   $('who').textContent = 'Reporting as ' + name + '.'; $('form').hidden = false;
 
-  // Screenshots are shrunk here before upload (longest side 1600 px, JPEG, about 400 KB at most) so the Supabase storage
-  // and the data served stay small. The bucket refuses anything over 1 MB (supabase/community.sql).
-  const MAX_SIDE = 1600, TARGET = 400 * 1024, LIMIT = 1024 * 1024;
-  async function shrink(file) {
-    const img = await createImageBitmap(file);
-    let scale = Math.min(1, MAX_SIDE / Math.max(img.width, img.height)), blob = null;
-    for (let tries = 0; tries < 6; tries++) {
-      const c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round(img.width * scale)); c.height = Math.max(1, Math.round(img.height * scale));
-      const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-      for (const q of [0.82, 0.7, 0.6]) {
-        blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', q));
-        if (blob && blob.size <= TARGET) break;
-      }
-      if (blob && blob.size <= TARGET) break;
-      scale *= 0.8;
-    }
-    img.close && img.close();
-    if (!blob || blob.size > LIMIT) throw new Error('Could not make ' + file.name + ' small enough.');
-    return blob;
-  }
+  const shrink = RH.shrink;   // (site.js: about 400 KB JPEG, the bucket takes at most 1 MB)
   const kb = (n) => Math.round(n / 1024) + ' KB';
   let files = [], busy = null;
   $('f').addEventListener('change', () => {

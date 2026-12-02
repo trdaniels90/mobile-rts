@@ -89,6 +89,28 @@ const RH = (() => {
     return SB_URL + 'storage/v1/object/public/' + bucket + '/' + path;
   }
 
+  // Screenshots are shrunk on the page before upload (longest side 1600 px, JPEG, about 400 KB at most) so the Supabase
+  // storage and the data served stay small. The buckets refuse anything over 1 MB (supabase/community.sql). Bug board, gallery.
+  const MAX_SIDE = 1600, TARGET = 400 * 1024, LIMIT = 1024 * 1024;
+  async function shrink(file) {
+    const img = await createImageBitmap(file);
+    let scale = Math.min(1, MAX_SIDE / Math.max(img.width, img.height)), blob = null;
+    for (let tries = 0; tries < 6; tries++) {
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * scale)); c.height = Math.max(1, Math.round(img.height * scale));
+      const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      for (const q of [0.82, 0.7, 0.6]) {
+        blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', q));
+        if (blob && blob.size <= TARGET) break;
+      }
+      if (blob && blob.size <= TARGET) break;
+      scale *= 0.8;
+    }
+    img.close && img.close();
+    if (!blob || blob.size > LIMIT) throw new Error('Could not make ' + file.name + ' small enough.');
+    return blob;
+  }
+
   // ---- GitHub Releases (made by the desktop workflow) ----
   let relCache = null;
   function releases() {
@@ -117,5 +139,5 @@ const RH = (() => {
   function empty(title, html) { return `<div class="empty"><strong>${esc(title)}</strong>${html || ''}</div>`; }
 
   document.addEventListener('DOMContentLoaded', chrome);
-  return { SB_URL, REPO, GAME, esc, $, rpc, Missing, session, myName, upload, releases, newestAsset, gameVersion, mb, when, mins, cap, empty };
+  return { SB_URL, REPO, GAME, esc, $, rpc, Missing, session, myName, upload, shrink, releases, newestAsset, gameVersion, mb, when, mins, cap, empty };
 })();

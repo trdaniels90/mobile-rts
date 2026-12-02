@@ -84,3 +84,4 @@ textarea{min-height:110px;resize:vertical}
 .stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px}.stat b{display:block;font:26px Georgia,serif}.stat span{color:var(--dim);font-size:13px}
 footer{border-top:1px solid var(--line);margin-top:56px;padding:22px 0 40px;color:var(--dim);font-size:14px}
 footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
+.shot.waiting{border-color:var(--gold)}.shot .acts{display:block;margin-top:8px}

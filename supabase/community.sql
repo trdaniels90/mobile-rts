@@ -131,3 +131,92 @@ on conflict (id) do update set public = excluded.public, file_size_limit = exclu
 drop policy if exists "bug screenshots: own folder" on storage.objects;
 create policy "bug screenshots: own folder" on storage.objects for insert to authenticated
   with check (bucket_id = 'bug-screenshots' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- ---------- Player screenshots in the gallery (owner, 2026-12-02) ----------
+-- A signed-in player with a commander name sends a screenshot (shrunk on the page to about 400 KB JPEG, at most 1 MB here)
+-- with a caption, at most 5 a day. It waits for the owner: only approved shots are listed. The owner approves or rejects on
+-- the gallery page (signed in as the owner, OWNER_UID in src/profile.js); the owner's own shots are approved at once.
+create table if not exists public.gallery_shots (
+  id         bigint generated always as identity primary key,
+  user_id    uuid references auth.users (id) on delete cascade,
+  author     text not null check (char_length(author) between 1 and 20),
+  caption    text not null default '' check (char_length(caption) <= 120),
+  map        text check (char_length(map) <= 40),
+  url        text not null check (char_length(url) <= 300),
+  status     text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  created_at timestamptz not null default now()
+);
+create index if not exists gallery_shots_status_idx on public.gallery_shots (status, created_at desc);
+create index if not exists gallery_shots_user_idx on public.gallery_shots (user_id, created_at);
+alter table public.gallery_shots enable row level security;
+revoke all on public.gallery_shots from anon, authenticated;
+
+create or replace function public.is_owner() returns boolean language sql stable set search_path = '' as $$
+  select auth.uid() = '1e98a3b6-40a2-45f9-a682-e4a506220989'::uuid;
+$$;
+
+-- Approved shots for everyone; the signed-in player also sees their own that wait (mine = true); the owner sees all that wait.
+create or replace function public.list_gallery_shots(p_limit integer default 60)
+returns table (id bigint, author text, caption text, map text, url text, status text, created_at timestamptz, mine boolean)
+language sql stable security definer set search_path = '' as $$
+  select g.id, g.author, g.caption, g.map, g.url, g.status, g.created_at, g.user_id = auth.uid()
+  from public.gallery_shots g
+  where g.status = 'approved' or (g.status = 'pending' and (g.user_id = auth.uid() or public.is_owner()))
+  order by (g.status = 'pending') desc, g.created_at desc
+  limit least(greatest(coalesce(p_limit, 60), 1), 200);
+$$;
+
+-- Returns 'ok', 'signed out', 'no name', 'too many', 'invalid' or 'bad screenshot'.
+create or replace function public.submit_gallery_shot(p_url text, p_caption text, p_map text default null)
+returns text language plpgsql security definer set search_path = '' as $$
+declare
+  nm text;
+  prefix text := 'https://yorrgemlhoxbxvyvzcwe.supabase.co/storage/v1/object/public/gallery/' || auth.uid()::text || '/';
+begin
+  if auth.uid() is null then return 'signed out'; end if;
+  select name into nm from public.profiles where id = auth.uid();
+  if nm is null then return 'no name'; end if;
+  if not public.is_owner() and (select count(*) from public.gallery_shots where user_id = auth.uid() and created_at > now() - interval '1 day') >= 5 then return 'too many'; end if;
+  if char_length(btrim(coalesce(p_caption, ''))) > 120 or char_length(coalesce(p_map, '')) > 40 then return 'invalid'; end if;
+  if p_url is null or left(p_url, char_length(prefix)) <> prefix or p_url ~ '\.\.' or char_length(p_url) > 300 then return 'bad screenshot'; end if;
+  insert into public.gallery_shots (user_id, author, caption, map, url, status)
+  values (auth.uid(), nm, btrim(coalesce(p_caption, '')), nullif(btrim(coalesce(p_map, '')), ''), p_url, case when public.is_owner() then 'approved' else 'pending' end);
+  return 'ok';
+end;
+$$;
+
+-- The owner approves or rejects; a player may take down their own. Returns true when something changed.
+create or replace function public.review_gallery_shot(p_id bigint, p_status text)
+returns boolean language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_owner() or p_status not in ('approved', 'rejected', 'pending') then return false; end if;
+  update public.gallery_shots set status = p_status where id = p_id;
+  return found;
+end;
+$$;
+create or replace function public.delete_my_gallery_shot(p_id bigint)
+returns boolean language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then return false; end if;
+  delete from public.gallery_shots where id = p_id and user_id = auth.uid();
+  return found;
+end;
+$$;
+
+revoke all on function public.is_owner() from public;
+revoke all on function public.list_gallery_shots(integer) from public;
+revoke all on function public.submit_gallery_shot(text, text, text) from public;
+revoke all on function public.review_gallery_shot(bigint, text) from public;
+revoke all on function public.delete_my_gallery_shot(bigint) from public;
+grant execute on function public.is_owner() to anon, authenticated;
+grant execute on function public.list_gallery_shots(integer) to anon, authenticated;
+grant execute on function public.submit_gallery_shot(text, text, text) to authenticated;
+grant execute on function public.review_gallery_shot(bigint, text) to authenticated;
+grant execute on function public.delete_my_gallery_shot(bigint) to authenticated;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('gallery', 'gallery', true, 1048576, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = excluded.public, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+drop policy if exists "gallery: own folder" on storage.objects;
+create policy "gallery: own folder" on storage.objects for insert to authenticated
+  with check (bucket_id = 'gallery' and (storage.foldername(name))[1] = auth.uid()::text);
