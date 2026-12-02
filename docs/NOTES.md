@@ -6802,3 +6802,46 @@ Camera report: `docs/v12-camera-standard-report.md`. Integration plan: `docs/v12
   - It re-renders every HD vehicle at 30° and rebakes everything once.
 - **Evidence on `main`** (`docs/diagnostics.md`, 2026-12-02): decoding HD sprite sheets blocked an iPhone's main thread for
   5–29 s in a 3 v 3. That is relevant to the freezing, and not a resolution of it.
+
+## V12 Phase 1C: the unified RA2 development build (branch claude/ra2-terrain-integration, 2026-12-02; awaiting approval)
+
+The temporary integration branch: `claude/ra2` (vehicles) + `main` (the released game) + `claude/ra2-models` (terrain), by
+normal merges. The three source branches are unchanged. Report: `docs/v12-phase1c-integration-report.md`; review images
+`reviews/v12/phase1c-integration/`.
+
+- **Starting tips:**
+
+  | Branch | SHA |
+  |---|---|
+  | `main` = `claude/cross-platform-game-k2d9lb` | `b1e037f5e4` |
+  | `claude/ra2` | `aac49c9b73`, then `4096f861f4` merged in (btr Gate 4 work in progress) |
+  | `claude/ra2-models` | `995350d232` |
+
+- **Camera:** 30 degrees (voxel.js), the approved standard. Vehicle Blender template `rh_vehicle.py` `ELEV` defaults to 30
+  (`MT_ELEV` to compare); the inspection rigs (`ltank_hd.py` elevations, `preview/parts_render.py`), `verify_layers.py` and
+  `vehicle_compose.py` follow it.
+- **Vehicles:** `claude/ra2`'s pre-rendered HD system. The terrain branch's voxel vehicles (`src/vox3d.js`) stay in the tree
+  but are not loaded (index.html, sw.js). No contact shadow (the sheets carry their own), no bob or pitch. Slope tilt
+  (art.js `driveFx` shear) only with `?vtilt=1`.
+- **Today's dimensions kept until V13** (each a switch for comparing, none permanent):
+  - `UNIT_DRAW` 1 (`?unitdraw=1.25`: the terrain branch's units drawn 1.25x)
+  - `INF_SCALE` 0.65 (`?infscale=0.85`; the sprite bake uses the default)
+  - the released start zoom (18 cells across, up to 2.5x) and zoom limits
+- **The released game's rules kept** (both modes; the game server runs them): War Factory 3 x 2; the terrain branch's map
+  outcrops only with `?outcrops=1`, its factory exit point and doorway clearing only with `?exit=2` (local skirmish only:
+  online they would disagree with the server).
+- **HD sprite bake fix:** `tools/bake-sprites.js` and `bake-normals.js` load the page with `?hd=0`. With HD on by default
+  (2026-11-29) the live HD wrapper (art.js) scaled every model a second time on top of `tools/hd-vox.js`: a fresh bake
+  made soldiers twice their size. `claude/ra2`'s sheets dated from before, so it never showed there.
+- **Rebaked at 30 degrees:** sprites, HD sprites, normals, every map's ground, the phones' compressed ground
+  (`bake-etc.js`: a ground rebake drops it), crags and HD crags. Copper Bluffs' ground and crags are byte-identical to the
+  approved V11 bakes.
+
+## V13: battlefield scale and camera zoom (required phase; not started)
+
+Owner, 2026-12-02: building sizes, unit sizes and the zoomed-out battlefield coverage do not yet resemble Red Alert 2. The
+30-degree camera approval is not an approval of today's proportions. V13 compares buildings, vehicles, infantry,
+environmental assets and battlefield coverage together against RA2 gameplay references, in the unified build, and then
+decides visual scales and zoom. Switches already in place for it: `?unitdraw=`, `?infscale=`, and the terrain branch's start
+view (25 cells across, at most 1.5x: in history, `claude/ra2-models` ui.js). Footprints, collision, pathfinding and balance
+stay as they are unless the owner decides otherwise.
