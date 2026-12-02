@@ -108,14 +108,16 @@ const Account = (() => {
     });
   }
   function deleteAccount() {
-    return rpc('delete_my_account').then((r) => { if (r.ok && r.data === true) { forget(); return 'ok'; } return why(r); });
+    // The saves kept in the account (save.js) go first: the account's files would outlive it.
+    const wipe = typeof SaveGame === 'object' ? SaveGame.wipeCloud().catch(() => {}) : Promise.resolve();
+    return wipe.then(() => rpc('delete_my_account')).then((r) => { if (r.ok && r.data === true) { forget(); return 'ok'; } return why(r); });
   }
 
   // Back in the app signed in: refresh the session, and link any matches played here signed out.
   if (session) ready().then((t) => { if (t) { Report.claim(); profile(); } });
 
   return {
-    token, sendCode, verify, signOut, profile, record, setName, deleteAccount,
+    token, ready, sendCode, verify, signOut, profile, record, setName, deleteAccount,
     get signedIn() { return !!session; }, get uid() { return session ? session.uid || '' : ''; }, get owner() { return !!session && session.uid === OWNER_UID; }, get email() { return session ? session.email : ''; }, get name() { return session ? name : ''; },
     onChange(f) { listeners.push(f); },
   };

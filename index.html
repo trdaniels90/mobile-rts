@@ -101,6 +101,7 @@
     <nav class="mm-col card" data-panel="main" aria-label="Main menu">
       <button id="resumeBtn" class="mm-btn mm-go" type="button" hidden>Resume</button>
       <button id="continueBtn" class="mm-btn mm-go continue-btn" type="button" hidden>Continue</button>
+      <button id="savesBtn" class="mm-btn" type="button">Saved games</button>
       <button id="startBtn" class="mm-btn" type="button">Skirmish</button>
       <button id="onlineBtn" class="mm-btn" type="button">Play online</button>
       <button id="replaysBtn" class="mm-btn" type="button">Replays</button>
@@ -183,6 +184,12 @@
       <button class="mm-btn mm-small mm-back" type="button" data-view="main">Back</button>
     </section>
   </div>
+    <section class="mm-col mm-panel card" data-panel="saves" aria-label="Saved games">
+      <h2 class="mm-ptitle">Saved games</h2>
+      <p id="savesNote" class="audio-status" role="status"></p>
+      <ul id="savesList" class="sv-list"></ul>
+      <button class="mm-btn mm-small mm-back" type="button" data-view="main">Back</button>
+    </section>
   <!-- Moved into the skirmish screen (MapSelect) by ui.js: the side and the computer's difficulty. -->
   <div id="skirmishSetup" hidden>
     <div class="pick sides" role="group" aria-label="Side">

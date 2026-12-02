@@ -1,7 +1,9 @@
 'use strict';
-// Save and continue a skirmish. One slot per device: the most recent skirmish, saved on its own
-// (when the menu opens, when the phone locks or switches apps, and every couple of minutes) and
-// cleared when that game ends. Kept in IndexedDB, which has room for it.
+// Save and continue a skirmish. Each device keeps an autosave (the skirmish under way, saved on its own when the menu
+// opens, when the phone locks or switches apps, and every couple of minutes, and cleared when that game ends) and three
+// save slots the player writes from the menu (Saved games), kept until overwritten or deleted. Kept in IndexedDB, which
+// has room for them. Signed in, every save is also kept in the player's account (Supabase: the private bucket `saves`
+// and the table `saves`, supabase/saves.sql), so it can be continued on any device: the newer copy of each slot wins.
 //
 // The whole of G is saved as a graph: every object once, with references between them kept
 // ({ $r: n }), so a unit's target is the same unit again after loading. Unit and structure stats
@@ -105,25 +107,143 @@ const SaveGame = (() => {
   const put = (k, v) => tx('readwrite', (s) => s.put(v, k));
   const get = (k) => tx('readonly', (s) => s.get(k));
 
+  // The slots: the autosave and three the player writes. The autosave keeps the key it always had.
+  const SLOTS = ['auto', '1', '2', '3'];
+  const lkey = (slot) => (!slot || slot === 'auto' ? KEY : 'slot' + slot);
   let pictures = null;   // a picture save under way
-  // view: { faction, diffKey, cam, match } from the sidebar, the camera and the match report.
-  function save(view) {
+  // view: { faction, diffKey, cam, match } from the sidebar, the camera and the match report. slot: 'auto' or '1' to '3'.
+  function save(view, slot = 'auto') {
     try {
       if (!G || G.over) return Promise.resolve(null);
+      if (!SLOTS.includes(slot)) slot = 'auto';
+      if (!G.saveId) G.saveId = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);   // this battle, in every slot and device
       const t0 = performance.now();
       const state = freeze(G);
-      const meta = { at: Date.now(), t: G.t, faction: view.faction, foe: G.teams[foeOf(G.me)].faction, diffKey: view.diffKey, version: VERSION, map: G.mapId, size: MAP, hbase: 1, match: view.match || null };
-      const done = put(KEY, { meta, state, cam: view.cam, ms: Math.round(performance.now() - t0) }).then(() => put(KEY + '-meta', meta));
+      const meta = { at: Date.now(), t: G.t, faction: view.faction, foe: G.teams[foeOf(G.me)].faction, diffKey: view.diffKey, version: VERSION, map: G.mapId, size: MAP, hbase: 1, match: view.match || null,
+        slot, gid: G.saveId, device: Report.device || '', uid: Account.uid || '' };
+      const rec = { meta, state, cam: view.cam, ms: Math.round(performance.now() - t0) };
+      const k = lkey(slot);
+      const done = put(k, rec).then(() => put(k + '-meta', meta)).then((r) => { push(slot, rec); return r; });
       // An old save's ground pictures stay while the game it was continued as needs them; otherwise they go.
-      if (!G.legacyGround && !pictures) pictures = tx('readwrite', (s) => s.delete(KEY + '-pictures')).then(() => { pictures = null; });
+      if (slot === 'auto' && !G.legacyGround && !pictures) pictures = tx('readwrite', (s) => s.delete(KEY + '-pictures')).then(() => { pictures = null; });
       return done;
     } catch (_) { return Promise.resolve(null); }
   }
-  // The saved game's summary, for the menu, or null.
+  // The autosave's summary, for the menu, or null.
   // A save made on a different map size (before 2026.10.31.2: 112 cells) cannot be continued. Saves before
   // maps had their own sizes do not name their map; they were all 144 cells.
-  const fits = (m) => m && m.hbase && m.size === mapSize(m.map);
+  const fits = (m) => !!(m && m.hbase && m.size === mapSize(m.map));
   const info = () => get(KEY + '-meta').then((m) => (fits(m) ? m : null));
+
+  // ---------------------------------------------------------------------------
+  // The account's copies. Each is gzipped text: a line of JSON { meta, cam }, then the saved state. Needs
+  // CompressionStream (iPhone: iOS 16.4 and later); without it saves stay on the device.
+  const CANZ = typeof CompressionStream === 'function' && typeof DecompressionStream === 'function';
+  const URL0 = typeof SUPABASE === 'object' ? SUPABASE.url : '';
+  let cloudCache = null;   // { at, rows: { slot: meta } }: the account's list, kept a little while
+  const jwtSub = (t) => { try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub || ''; } catch (_) { return ''; } };
+  async function auth() {
+    if (!CANZ || !Account.signedIn) return null;
+    const t = await Account.ready();
+    if (!t) return null;
+    const uid = Account.uid || jwtSub(t);
+    return uid ? { uid, h: { apikey: SUPABASE.key, Authorization: 'Bearer ' + t } } : null;
+  }
+  const fileUrl = (a, slot) => URL0 + 'storage/v1/object/saves/' + a.uid + '/' + slot + '.rhs';
+  async function setRow(a, slot, meta) {
+    const r = await fetch(URL0 + 'rest/v1/saves?on_conflict=user_id,slot', { method: 'POST',
+      headers: Object.assign({ 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, a.h),
+      body: JSON.stringify({ slot, meta, updated_at: new Date().toISOString() }) });
+    if (r.ok && cloudCache) cloudCache.rows[slot] = meta;
+    return r.ok;
+  }
+  async function upload(slot, rec) {
+    try {
+      const a = await auth();
+      if (!a) return false;
+      const blob = await new Response(new Blob([JSON.stringify({ meta: rec.meta, cam: rec.cam }) + '\n' + rec.state]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+      const r = await fetch(fileUrl(a, slot), { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/octet-stream', 'x-upsert': 'true' }, a.h), body: blob });
+      if (!r.ok) return false;
+      return await setRow(a, slot, Object.assign({}, rec.meta, { bytes: blob.size }));
+    } catch (_) { return false; }
+  }
+  // One upload a slot at a time; a newer save waiting replaces an older one waiting.
+  const queue = {}, sent = {};   // sent: the newest save time sent up a slot from here this session
+  function push(slot, rec) {
+    if (!CANZ || !Account.signedIn) return Promise.resolve(false);
+    sent[slot] = Math.max(sent[slot] || 0, rec.meta.at || 0);
+    const q = queue[slot] || (queue[slot] = { run: null, next: null });
+    q.next = rec;
+    if (!q.run) q.run = (async () => { let ok = false; while (q.next) { const r = q.next; q.next = null; ok = await upload(slot, r); } q.run = null; return ok; })();
+    return q.run;
+  }
+  // The account's list ({ slot: meta }), or null (signed out, offline).
+  async function cloudList(fresh) {
+    if (!fresh && cloudCache && Date.now() - cloudCache.at < 20000) return cloudCache.rows;
+    try {
+      const a = await auth();
+      if (!a) return null;
+      const r = await fetch(URL0 + 'rest/v1/saves?select=slot,meta', { headers: a.h });
+      if (!r.ok) return null;
+      const rows = {};
+      for (const x of await r.json()) if (x && SLOTS.includes(x.slot) && x.meta) rows[x.slot] = x.meta;
+      cloudCache = { at: Date.now(), rows };
+      return rows;
+    } catch (_) { return null; }
+  }
+  async function download(slot) {
+    try {
+      const a = await auth();
+      if (!a) return null;
+      const r = await fetch(URL0 + 'storage/v1/object/authenticated/saves/' + a.uid + '/' + slot + '.rhs', { headers: a.h });
+      if (!r.ok || !r.body) return null;
+      const text = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text();
+      const nl = text.indexOf('\n'), head = JSON.parse(text.slice(0, nl));
+      return { meta: head.meta, cam: head.cam, state: text.slice(nl + 1) };
+    } catch (_) { return null; }
+  }
+  // A save gone from the account (deleted, or its battle over): the row stays as { gone, gid, at }, so another device's
+  // older copy of the same battle goes too; the file is deleted. gid: only if the account's copy is of that battle.
+  async function cloudGone(slot, gid) {
+    try {
+      const a = await auth();
+      if (!a) return;
+      const rows = await cloudList(true);
+      const c = rows && rows[slot];
+      if (!c || c.gone || (gid && c.gid !== gid)) return;
+      await setRow(a, slot, { gone: true, gid: c.gid || '', at: Date.now() });
+      await fetch(fileUrl(a, slot), { method: 'DELETE', headers: a.h });
+    } catch (_) {}
+  }
+  // Account deletion (profile.js): every file goes.
+  async function wipeCloud() {
+    const a = await auth();
+    if (!a) return;
+    await Promise.all(SLOTS.map((s) => fetch(fileUrl(a, s), { method: 'DELETE', headers: a.h }).catch(() => {})));
+    cloudCache = null;
+  }
+  const localClear = (slot) => Promise.all([tx('readwrite', (s) => s.delete(lkey(slot))), tx('readwrite', (s) => s.delete(lkey(slot) + '-meta'))]);
+
+  // The Saved games list: for each slot, the newer of this device's copy and the account's, or null.
+  // [{ slot, meta, where: 'device' | 'account' }]. A copy kept here that the account lacks or has older (saved offline)
+  // goes up to the account.
+  async function list() {
+    const out = [], cloud = await cloudList();
+    for (const slot of SLOTS) {
+      let l = await get(lkey(slot) + '-meta');
+      if (!fits(l)) l = null;
+      const c = cloud && cloud[slot];
+      if (c && c.gone && l && l.gid && l.gid === c.gid && l.at <= c.at) { await localClear(slot); l = null; }
+      const cl = c && !c.gone && fits(c) ? c : null;
+      if (cl && (!l || cl.at > l.at)) out.push({ slot, meta: cl, where: 'account' });
+      else if (l) {
+        out.push({ slot, meta: l, where: 'device' });
+        if (cloud && l.uid && l.uid === Account.uid && (!c || c.at < l.at) && !((sent[slot] || 0) >= l.at)) get(lkey(slot)).then((rec) => { if (rec) push(slot, rec); });
+      } else out.push({ slot, meta: null, where: null });
+    }
+    return out;
+  }
+
   // A saved battle's state made a world again (not yet G, no ground): the parts that are not saved, and
   // fixes for saves from older versions. size: the map's size when it was saved.
   function revive(state, size) {
@@ -150,10 +270,16 @@ const SaveGame = (() => {
     G = g;
     return g;
   }
-  // Puts the saved game in G; resolves to { faction, diffKey, cam } or null.
-  async function load() {
+  // Puts a saved game in G; resolves to { faction, diffKey, cam, match, meta } or null. from: 'account' to fetch the
+  // account's copy first (it is then kept on this device too).
+  async function load(slot = 'auto', from) {
     try {
-      const rec = await get(KEY);
+      let rec = null;
+      if (from === 'account') {
+        rec = await download(slot);
+        if (rec && fits(rec.meta)) { await put(lkey(slot), rec); await put(lkey(slot) + '-meta', rec.meta); }
+      }
+      if (!rec) rec = await get(lkey(slot));
       if (!rec || !fits(rec.meta)) return null;
       const g = revive(rec.state, rec.meta.size);
       // The ground, painted again with its marks of battle (G.marks). A save from before there were marks kept the
@@ -171,11 +297,22 @@ const SaveGame = (() => {
       }
       newGround(g, legacy);
       g.weather = null; g.clearSky = true;   // (no weather in any battle, owner 2026-11-29: a game saved with rain continues dry)
+      if (!g.saveId && rec.meta.gid) g.saveId = rec.meta.gid;
       G = g;
-      return { faction: rec.meta.faction, diffKey: rec.meta.diffKey, cam: rec.cam, match: rec.meta.match };
+      return { faction: rec.meta.faction, diffKey: rec.meta.diffKey, cam: rec.cam, match: rec.meta.match, meta: rec.meta };
     } catch (_) { return null; }
   }
-  const clear = () => Promise.all([tx('readwrite', (s) => s.delete(KEY)), tx('readwrite', (s) => s.delete(KEY + '-meta')), tx('readwrite', (s) => s.delete(KEY + '-pictures'))]);
+  // The autosave cleared (the battle won, lost, quit, or a new one started): here, and in the account if it holds this battle.
+  function clear() {
+    const gid = G && G.saveId;
+    if (gid) cloudGone('auto', gid);
+    return Promise.all([localClear('auto'), tx('readwrite', (s) => s.delete(KEY + '-pictures'))]);
+  }
+  // A slot deleted from the Saved games list: here and in the account.
+  function remove(slot) {
+    if (slot === 'auto') return Promise.all([localClear('auto'), tx('readwrite', (s) => s.delete(KEY + '-pictures')), cloudGone('auto')]);
+    return Promise.all([localClear(slot), cloudGone(slot)]);
+  }
 
-  return { save, load, info, clear, freeze, thaw, adopt };
+  return { save, load, info, list, clear, remove, wipeCloud, freeze, thaw, adopt, get synced() { return CANZ && Account.signedIn; }, get canSync() { return CANZ; } };
 })();
