@@ -4216,3 +4216,21 @@ flashed white and every structure went invisible, units still shown; they quit a
   Done this way because the baked sheets hash voxel.js and the crags hash mkCanvas's text; same pixels, the bakes still `--check`
   up to date. Checked in a browser: a structure's picture and shadow are CPU canvases, other canvases unchanged, no errors.
   A real driver reset cannot be staged headless (a lost WebGL context alone drew structures in both versions).
+
+## PC controls, Phase 1: steady keyboard panning and battlefield cursors (2026-12-02, not released, computers only, both modes, input only)
+
+Owner asked for a Phase 1 of PC (mouse and keyboard) controls; picks: both modes, no panning while paused, W A S D stays panning.
+- **Audit (before):** ui.js `frame()` panned `700 * dt / cam.z` a frame with the battle's `dt` (capped at 0.05 s), so below
+  20 fps the camera slowed (measured in headless Chromium: 175 to 1006 screen px for the same one-second hold, slowest
+  zoomed out and with the CPU slowed), and a diagonal was 1.41x faster.
+- **Now:** the pan uses the real time between frames (capped at 0.25 s), the direction normalised, in screen pixels a second
+  (`PAN_SPEED`: Slow 700, the old speed; Normal 875, the default; Fast 1050), the same at every zoom. Options "Scroll speed"
+  (mouse-only, `localStorage` `rh-pan-speed`). Still only while the battle runs (not paused, not loading).
+- **Cursors:** `tap()` is now `resolveTap(sx, sy, shift, alt)` (decides, changes nothing: `{ cur, run }`) and `run()`; every
+  side effect (attack-ground aiming let go, double-click tracking, the wall sale) is in `run`. `hoverCursor()` runs each frame
+  for a mouse over the battlefield (not while a button is held, nor under the menu) and sets `canvas.style.cursor` from the
+  same `resolveTap`, so the cursor is the click's own order. `cur`: arrow (select, nothing, ping, placing), move (move, board,
+  garrison, Service Depot, Ore Truck return, Engineer repair or bridge), attack (attack, attack move or ground aiming, enemy
+  wall or house, Engineer capture), invalid (only where a click is refused already: attack move with no units, a full house).
+  Four original 32 px drawings (`CURSOR_SVG`), made into 1x and 2x PNGs at launch (`-webkit-image-set`, else 1x). Not built on
+  touch screens; touch input and all click bindings unchanged. Test: `tools/sim/pc-controls.js`.

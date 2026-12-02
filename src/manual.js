@@ -173,7 +173,7 @@ const Manual = (() => {
         <tr><td>Rally point</td><td colspan="2">Select a Barracks or War Factory, tap RALLY, then tap the map: its new units go there (NO RALLY clears it). Without one, new units wait beside the base that made them, so an Outpost's units stay at the Outpost</td></tr>
         <tr><td>Primary building</td><td>Double-tap a Barracks or War Factory, or select it and tap PRIMARY</td><td>Double click, or PRIMARY</td></tr>
         <tr><td>Cancel production</td><td>Hold the icon</td><td>Right click the icon</td></tr>
-        <tr><td>Scroll and zoom</td><td>Drag, pinch, or tap the radar</td><td>Arrow keys or WASD, mouse wheel, click the radar</td></tr>
+        <tr><td>Scroll and zoom</td><td>Drag, pinch, or tap the radar</td><td>Arrow keys or WASD (speed in Options), mouse wheel, click the radar</td></tr>
         <tr><td>Pause</td><td>The Options tab</td><td>P or Space</td></tr>
         <tr><td>Quit a mission</td><td colspan="2">Pause, then tap Quit mission twice</td></tr>
       </table>
