@@ -1578,7 +1578,7 @@ frame-time maths everywhere, so it is not deterministic.
 - **Engineers capture** (owner's picks, both modes; the server must match): `engineerJob` takes a finished enemy structure (not a hidden Pillbox), any kind,
   Construction Yards included; `updateEngineer` calls `captureBuilding(b, team)` at once and the Engineer is used up. **A Construction Yard takes `CAPTURE_CY`
   (8 s, owner's pick)**: `b.capture` (0 to 1, synced) and `b.capU` (netcore `SKIP`); reset when the Engineer dies, leaves or is sent elsewhere (`updateBuilding`),
-  one Engineer at a time, "Construction Yard under capture" for the owner, a flashing yellow bar over it (ui.js). The structure keeps its health, takes the
+  one Engineer at a time, a flashing yellow bar over it (ui.js). The structure keeps its health, takes the
   new owner's side and faction (so its look and colours; faction-only types such as the Tesla Coil draw fine in either), and lets go of the old owner's rally,
   primary, docking trucks, based aircraft and a vehicle at its door; the old side counts a building lost (and loses its upgrades with its last Tech Center),
   the new one `stats.captured`. UI: Engineers selected + tap an enemy structure (the rest of the selection attacks it).
@@ -3767,7 +3767,7 @@ side and difficulty per place, plus team (colours and starts stay automatic).
   `hook.progress` instead of the Loading card, and calls `hook.done()` when the battle is ready. Opening the lobby starts the
   downloads (net.js `Preload`, now with several `onStep` listeners and `stop()`; a Random side fetches both factions); the bar
   under your name says Downloading n% / Ready. Start builds the battle behind the lobby (menu hidden, battle held by `loading`),
-  the bar says Loading n%, and the lobby closes when it is done (then "Select a structure to build").
+  the bar says Loading n%, and the lobby closes when it is done.
 - **Online:** after `start`, net.js `begin` sets `boot` and `G.boot` (world.js `update`, `guestStep` and the reports skip while
   it is set), and the hook sends `{ k: 'prog', p }` (5% steps) and `{ k: 'loaded' }`. The online page stays up (`bootView`,
   `#online.on-boot`: opaque, no close) with a bar per player. Server (`R.boot`): nothing moves until every connected seat has

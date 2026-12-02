@@ -1006,7 +1006,7 @@ function updateEngineer(u, dt) {
     const need = captureTime(t);
     if (need) {
       if (t.capU && t.capU !== u.id && G.byId.get(t.capU) && G.byId.get(t.capU).alive && G.byId.get(t.capU).order.target === t) return;   // (one at a time; the next takes over if he falls)
-      if (t.capU !== u.id) { t.capU = u.id; t.capture = 0; notify(teamOf(t), 'capture', 'Construction Yard under capture', 8); }
+      if (t.capU !== u.id) { t.capU = u.id; t.capture = 0; }
       u.dest = null; u.path = null;
       t.capture = Math.min(1, (t.capture || 0) + dt / need);
       if (t.capture < 1) return;
@@ -5583,7 +5583,6 @@ function updateAir(u, dt) {
   // early; aircraft already on one keep to it.
   if (!u.retreat && !u.defending && u.hp < u.maxHp * 0.35 && (u.order.type === 'hunt' || u.order.type === 'guard') && padFor(u)) {
     u.retreat = true;
-    notify(G.teams[u.team], 'retreat', 'Aircraft returning for repairs', 10);
   }
   if (u.retreat && !padFor(u)) u.retreat = false;   // pad lost on the way: fight on
   // Out of ammo, retreating, or told to wait on the pad: head home and land.
@@ -6782,15 +6781,6 @@ function logSample() {
     trucks: G.teams.map((t) => unitsOf(t.id).filter((u) => u.def.harvester).length) });
   L.lastT = G.t;
 }
-// The announcer's nudge to grow the economy: fewer than two Ore Trucks per refinery, a War Factory
-// to build one, none on the way and the money for it. The computer keeps two per refinery.
-function adviseTrucks(team) {
-  if (G.t < 120 || G.over || !available(team, 'harv')) return;
-  const refs = buildingsOf(team.id).filter((b) => b.type === 'refinery').length;
-  const trucks = unitsOf(team.id).filter((u) => u.def.harvester).length;
-  if (!refs || trucks >= refs * 2 || team.queues.vehicle.some((i) => i.type === 'harv') || team.credits < UNIT_DEFS.harv.cost) return;
-  notify(team, 'trucks', 'More ore trucks needed', 90);
-}
 // more: extra fields. ai: 1 marks a computer's base moves (ai.js aiLog): in the match report only, not drawn in the debrief.
 function logEvent(team, kind, more) { G.log.events.push(Object.assign({ t: Math.round(G.t), team, kind }, more)); }
 function logWave(team, big) {
@@ -7108,7 +7098,7 @@ function update(dt) {
   if ((T.ai -= dt) <= 0) { T.ai += 1 / nT; if (T.ai <= 0) T.ai = 1 / nT; T.aiI = ((T.aiI || 0) + 1) % nT; const team = G.teams[T.aiI]; if (!G.over && team && team.isAI && !DIAG.flags.noai) aiThink(team); }
   if ((T.grp = (T.grp === undefined ? 0 : T.grp) - dt) <= 0) { T.grp += 1 / nT; if (T.grp <= 0) T.grp = 1 / nT; T.grpI = ((T.grpI || 0) + 1) % nT; if (!G.over && !DIAG.flags.noai) { launchGroups(G.teams[T.grpI]); T.brN = (T.brN || 0) + 1; if (G.wallN && Math.floor(T.brN / nT) % 4 === 0 && !G.teams[T.grpI].out) breachWalls(G.teams[T.grpI]); } }
   if ((T.win -= dt) <= 0) { T.win = 1; if (!G.remote) updateReserves(); checkWin(); }
-  if ((T.log -= dt) <= 0 && !G.over) { T.log = 15; logSample(); for (const t of G.teams) if (!t.isAI) adviseTrucks(t); }
+  if ((T.log -= dt) <= 0 && !G.over) { T.log = 15; logSample(); }
   if (!G.over && (T.stuck = (T.stuck === undefined ? 5 : T.stuck) - dt) <= 0) { T.stuck = 5; stuckWatch(); pileWatch(); }
   if (DS) { const n = performance.now(), a = n - dT; DS.ai += a; if (a > DS.aiMax) DS.aiMax = a; dT = n; }   // (the timers above: AI, groups, power, fog, ore, win)
   lightningStrikes(dt);

@@ -80,7 +80,7 @@
         // board, scored as a team; three-player co-op has none yet)
         extra: box,
         // same side and difficulty; online, back to the lobby page
-        onRematch: vs ? () => { Net.rematch(); startGame(); showMenu('start'); Online.open(faction); } : G.spectate ? () => { endPlace(); startWatch(); hideMenu(); } : () => { endPlace(); startMission(); hideMenu(); eva('Select a structure to build'); },
+        onRematch: vs ? () => { Net.rematch(); startGame(); showMenu('start'); Online.open(faction); } : G.spectate ? () => { endPlace(); startWatch(); hideMenu(); } : () => { endPlace(); startMission(); hideMenu(); },
         onNew: () => { if (vs) { Net.leave(); startGame(); } showMenu('start'); },
       });
       Sound.say(won ? 'Mission accomplished' : 'Mission failed');
@@ -549,7 +549,7 @@
     hideMenu();
   };
   UIBridge.replayLeave = () => { endPlace(); startGame(); showMenu('start'); };
-  UIBridge.ran = () => { if (G && !G.spectate) eva('Select a structure to build'); };
+  UIBridge.ran = () => {};
   $('onlineBtn').addEventListener('click', () => Online.open(faction));
 
   // A mission the player starts (not the battle behind the menu): reported anonymously, see report.js.
@@ -2691,7 +2691,7 @@ function draw() {
         if (watch === 'explore') startExplore(); else if (watch && (Account.owner || DIAG.on)) startWatch(); else startMission();   // (Watch: the owner, or the diagnostics build without signing in)
         hideMenu();
         const spectate = !!G.spectate;
-        BattleBoot.hook = { progress: (f) => MapSelect.progress(f), done() { MapSelect.close(); if (!spectate) eva('Select a structure to build'); } };
+        BattleBoot.hook = { progress: (f) => MapSelect.progress(f), done() { MapSelect.close(); } };
       }, 30);
     });
   };
