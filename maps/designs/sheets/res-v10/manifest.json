@@ -1,0 +1,637 @@
+{
+  "version": "V10 Phase 2 candidate",
+  "scale": 4,
+  "camera_elevation_deg": 30,
+  "map_rotation_deg": 45,
+  "alpha": "straight RGBA",
+  "anchor_origin": "top-left pixel coordinates",
+  "assets": [
+    {
+      "id": "gold_large_01",
+      "file": "sprites/gold_large_01.png",
+      "category": "gold_large",
+      "color": "gold",
+      "width": 48,
+      "height": 40,
+      "anchor": [
+        24,
+        33
+      ],
+      "opaque_bounds": [
+        6,
+        6,
+        41,
+        33
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gold_large_02",
+      "file": "sprites/gold_large_02.png",
+      "category": "gold_large",
+      "color": "gold",
+      "width": 48,
+      "height": 40,
+      "anchor": [
+        26,
+        34
+      ],
+      "opaque_bounds": [
+        5,
+        5,
+        42,
+        34
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gold_large_03",
+      "file": "sprites/gold_large_03.png",
+      "category": "gold_large",
+      "color": "gold",
+      "width": 48,
+      "height": 40,
+      "anchor": [
+        24,
+        35
+      ],
+      "opaque_bounds": [
+        4,
+        4,
+        43,
+        35
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gold_large_04",
+      "file": "sprites/gold_large_04.png",
+      "category": "gold_large",
+      "color": "gold",
+      "width": 48,
+      "height": 40,
+      "anchor": [
+        24,
+        33
+      ],
+      "opaque_bounds": [
+        6,
+        6,
+        41,
+        33
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gold_large_05",
+      "file": "sprites/gold_large_05.png",
+      "category": "gold_large",
+      "color": "gold",
+      "width": 48,
+      "height": 40,
+      "anchor": [
+        22,
+        34
+      ],
+      "opaque_bounds": [
+        5,
+        5,
+        42,
+        34
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gold_large_06",
+      "file": "sprites/gold_large_06.png",
+      "category": "gold_large",
+      "color": "gold",
+      "width": 48,
+      "height": 40,
+      "anchor": [
+        24,
+        35
+      ],
+      "opaque_bounds": [
+        4,
+        4,
+        43,
+        35
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gold_medium_01",
+      "file": "sprites/gold_medium_01.png",
+      "category": "gold_medium",
+      "color": "gold",
+      "width": 36,
+      "height": 32,
+      "anchor": [
+        17,
+        25
+      ],
+      "opaque_bounds": [
+        6,
+        7,
+        29,
+        25
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gold_medium_02",
+      "file": "sprites/gold_medium_02.png",
+      "category": "gold_medium",
+      "color": "gold",
+      "width": 36,
+      "height": 32,
+      "anchor": [
+        18,
+        26
+      ],
+      "opaque_bounds": [
+        5,
+        6,
+        30,
+        26
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gold_medium_03",
+      "file": "sprites/gold_medium_03.png",
+      "category": "gold_medium",
+      "color": "gold",
+      "width": 36,
+      "height": 32,
+      "anchor": [
+        18,
+        27
+      ],
+      "opaque_bounds": [
+        4,
+        5,
+        31,
+        27
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gold_medium_04",
+      "file": "sprites/gold_medium_04.png",
+      "category": "gold_medium",
+      "color": "gold",
+      "width": 36,
+      "height": 32,
+      "anchor": [
+        16,
+        25
+      ],
+      "opaque_bounds": [
+        6,
+        6,
+        29,
+        25
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gold_medium_05",
+      "file": "sprites/gold_medium_05.png",
+      "category": "gold_medium",
+      "color": "gold",
+      "width": 36,
+      "height": 32,
+      "anchor": [
+        16,
+        26
+      ],
+      "opaque_bounds": [
+        5,
+        6,
+        30,
+        26
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gold_medium_06",
+      "file": "sprites/gold_medium_06.png",
+      "category": "gold_medium",
+      "color": "gold",
+      "width": 36,
+      "height": 32,
+      "anchor": [
+        16,
+        27
+      ],
+      "opaque_bounds": [
+        4,
+        5,
+        31,
+        27
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gold_small_01",
+      "file": "sprites/gold_small_01.png",
+      "category": "gold_small",
+      "color": "gold",
+      "width": 24,
+      "height": 20,
+      "anchor": [
+        12,
+        14
+      ],
+      "opaque_bounds": [
+        5,
+        5,
+        18,
+        14
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gold_small_02",
+      "file": "sprites/gold_small_02.png",
+      "category": "gold_small",
+      "color": "gold",
+      "width": 24,
+      "height": 20,
+      "anchor": [
+        12,
+        15
+      ],
+      "opaque_bounds": [
+        4,
+        4,
+        19,
+        15
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gold_small_03",
+      "file": "sprites/gold_small_03.png",
+      "category": "gold_small",
+      "color": "gold",
+      "width": 24,
+      "height": 20,
+      "anchor": [
+        12,
+        15
+      ],
+      "opaque_bounds": [
+        4,
+        4,
+        19,
+        15
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gold_small_04",
+      "file": "sprites/gold_small_04.png",
+      "category": "gold_small",
+      "color": "gold",
+      "width": 24,
+      "height": 20,
+      "anchor": [
+        12,
+        14
+      ],
+      "opaque_bounds": [
+        5,
+        5,
+        18,
+        14
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gold_small_05",
+      "file": "sprites/gold_small_05.png",
+      "category": "gold_small",
+      "color": "gold",
+      "width": 24,
+      "height": 20,
+      "anchor": [
+        12,
+        15
+      ],
+      "opaque_bounds": [
+        4,
+        4,
+        19,
+        15
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gold_small_06",
+      "file": "sprites/gold_small_06.png",
+      "category": "gold_small",
+      "color": "gold",
+      "width": 24,
+      "height": 20,
+      "anchor": [
+        12,
+        15
+      ],
+      "opaque_bounds": [
+        4,
+        4,
+        19,
+        15
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gem_red_large",
+      "file": "sprites/gem_red_large.png",
+      "category": "gem_large",
+      "color": "red",
+      "width": 40,
+      "height": 44,
+      "anchor": [
+        17,
+        38
+      ],
+      "opaque_bounds": [
+        5,
+        5,
+        34,
+        38
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gem_red_medium",
+      "file": "sprites/gem_red_medium.png",
+      "category": "gem_medium",
+      "color": "red",
+      "width": 32,
+      "height": 34,
+      "anchor": [
+        17,
+        29
+      ],
+      "opaque_bounds": [
+        5,
+        5,
+        26,
+        29
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gem_red_cluster",
+      "file": "sprites/gem_red_cluster.png",
+      "category": "gem_cluster",
+      "color": "red",
+      "width": 48,
+      "height": 40,
+      "anchor": [
+        23,
+        34
+      ],
+      "opaque_bounds": [
+        5,
+        4,
+        42,
+        34
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gem_blue_large",
+      "file": "sprites/gem_blue_large.png",
+      "category": "gem_large",
+      "color": "blue",
+      "width": 40,
+      "height": 44,
+      "anchor": [
+        20,
+        38
+      ],
+      "opaque_bounds": [
+        5,
+        5,
+        34,
+        38
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gem_blue_medium",
+      "file": "sprites/gem_blue_medium.png",
+      "category": "gem_medium",
+      "color": "blue",
+      "width": 32,
+      "height": 34,
+      "anchor": [
+        16,
+        29
+      ],
+      "opaque_bounds": [
+        5,
+        4,
+        26,
+        29
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gem_blue_cluster",
+      "file": "sprites/gem_blue_cluster.png",
+      "category": "gem_cluster",
+      "color": "blue",
+      "width": 48,
+      "height": 40,
+      "anchor": [
+        14,
+        34
+      ],
+      "opaque_bounds": [
+        5,
+        4,
+        35,
+        34
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gem_green_large",
+      "file": "sprites/gem_green_large.png",
+      "category": "gem_large",
+      "color": "green",
+      "width": 40,
+      "height": 44,
+      "anchor": [
+        18,
+        38
+      ],
+      "opaque_bounds": [
+        5,
+        5,
+        34,
+        38
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gem_green_medium",
+      "file": "sprites/gem_green_medium.png",
+      "category": "gem_medium",
+      "color": "green",
+      "width": 32,
+      "height": 34,
+      "anchor": [
+        17,
+        29
+      ],
+      "opaque_bounds": [
+        5,
+        5,
+        26,
+        29
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gem_green_cluster",
+      "file": "sprites/gem_green_cluster.png",
+      "category": "gem_cluster",
+      "color": "green",
+      "width": 48,
+      "height": 40,
+      "anchor": [
+        24,
+        34
+      ],
+      "opaque_bounds": [
+        5,
+        4,
+        42,
+        34
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gem_yellow_large",
+      "file": "sprites/gem_yellow_large.png",
+      "category": "gem_large",
+      "color": "yellow",
+      "width": 40,
+      "height": 44,
+      "anchor": [
+        18,
+        38
+      ],
+      "opaque_bounds": [
+        5,
+        5,
+        34,
+        38
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gem_yellow_medium",
+      "file": "sprites/gem_yellow_medium.png",
+      "category": "gem_medium",
+      "color": "yellow",
+      "width": 32,
+      "height": 34,
+      "anchor": [
+        16,
+        29
+      ],
+      "opaque_bounds": [
+        5,
+        5,
+        26,
+        29
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gem_yellow_cluster",
+      "file": "sprites/gem_yellow_cluster.png",
+      "category": "gem_cluster",
+      "color": "yellow",
+      "width": 48,
+      "height": 40,
+      "anchor": [
+        13,
+        34
+      ],
+      "opaque_bounds": [
+        5,
+        4,
+        35,
+        34
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gem_violet_large",
+      "file": "sprites/gem_violet_large.png",
+      "category": "gem_large",
+      "color": "violet",
+      "width": 40,
+      "height": 44,
+      "anchor": [
+        22,
+        38
+      ],
+      "opaque_bounds": [
+        5,
+        5,
+        34,
+        38
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gem_violet_medium",
+      "file": "sprites/gem_violet_medium.png",
+      "category": "gem_medium",
+      "color": "violet",
+      "width": 32,
+      "height": 34,
+      "anchor": [
+        14,
+        29
+      ],
+      "opaque_bounds": [
+        5,
+        5,
+        26,
+        29
+      ],
+      "shadow": "none"
+    },
+    {
+      "id": "gem_violet_cluster",
+      "file": "sprites/gem_violet_cluster.png",
+      "category": "gem_cluster",
+      "color": "violet",
+      "width": 48,
+      "height": 40,
+      "anchor": [
+        24,
+        34
+      ],
+      "opaque_bounds": [
+        5,
+        4,
+        42,
+        34
+      ],
+      "shadow": "none"
+    }
+  ]
+}

@@ -8,7 +8,7 @@
 // VIEW.F of its depth and a unit of height rises VK pixels. Everything that turns world positions into screen positions
 // goes through toView / fromView / liftPt, so another angle (a "no turn" option, rot 0) is a matter of these numbers
 // (and a set of sprites baked for it).
-const VIEW = { rot: Math.PI / 4, elev: 33.4 * Math.PI / 180 };
+const VIEW = { rot: Math.PI / 4, elev: 30 * Math.PI / 180 };   // (RA2's 2:1 isometric: a cell twice as wide as it is tall; owner, 2026-11-28. Was 33.4)
 VIEW.F = Math.sin(VIEW.elev); VIEW.c = Math.cos(VIEW.rot); VIEW.s = Math.sin(VIEW.rot);
 const VK = Math.cos(VIEW.elev);   // screen pixels a voxel rises per unit of height
 const VIEW_VK = VK;
@@ -28,7 +28,7 @@ const SUPER = 2;                   // supersampling for soft, anti-aliased edges
 const LIGHT = (() => { const v = [-0.62, 0.22, 0.75], l = Math.hypot(...v); return v.map((x) => x / l); })();
 const HALF = (() => { const v = [LIGHT[0], LIGHT[1] + 0.6, LIGHT[2] + 0.8], l = Math.hypot(...v); return v.map((x) => x / l); })();
 const SHADOW_DX = -LIGHT[0] / LIGHT[2], SHADOW_DY = -LIGHT[1] / LIGHT[2];
-const M_MATTE = 0, M_METAL = 1, M_GLASS = 2, M_GLOW = 3, M_ROUGH = 4;
+const M_MATTE = 0, M_METAL = 1, M_GLASS = 2, M_GLOW = 3, M_ROUGH = 4, M_GHOST = 9;   // M_GHOST: counts as solid for light and shade, never drawn (look.js 3D crags: the neighbours' rock)
 
 function rgbInt(c) { return typeof c === 'number' ? c : parseInt(c.slice(1), 16); }
 function hash3(x, y, z) {
@@ -51,6 +51,12 @@ class VModel {
   }
   set(x, y, z, c, m) { const i = this.idx(x, y, z); if (i >= 0) { this.col[i] = c === null ? -1 : rgbInt(c); this.mat[i] = m || 0; } }
   get(x, y, z) { const i = this.idx(x, y, z); return i < 0 ? -1 : this.col[i]; }
+  // A small voxel by its own grid position (models made with fineModel: the fine kit's vfill / vpaint use it)
+  fi(X, Y, Z) {
+    X -= this.x0; Y -= this.y0;
+    if (X < 0 || Y < 0 || Z < 0 || X >= this.w || Y >= this.h || Z >= this.d) return -1;
+    return (Z * this.h + Y) * this.w + X;
+  }
   box(x0, y0, z0, x1, y1, z1, c, m) {
     c = c === null ? -1 : rgbInt(c);
     for (let z = Math.floor(z0); z < z1; z++) for (let y = Math.floor(y0); y < y1; y++) for (let x = Math.floor(x0); x < x1; x++) {
@@ -113,7 +119,7 @@ function surfaceOf(m) {
   const filled = (x, y, z) => z < 0 || (x >= 0 && y >= 0 && x < w && y < h && z < d && m.col[(z * h + y) * w + x] >= 0);
   for (let z = 0; z < d; z++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = (z * h + y) * w + x;
-    if (m.col[i] < 0) continue;
+    if (m.col[i] < 0 || m.mat[i] === M_GHOST) continue;
     if (filled(x + 1, y, z) && filled(x - 1, y, z) && filled(x, y + 1, z) && filled(x, y - 1, z) && filled(x, y, z + 1)) continue;
     let ax = 0, ay = 0, az = 0, occ = 0;
     for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
@@ -178,7 +184,7 @@ function renderVox(m, angle, opts) {
     let lum, spec = 0;
     if (mt === M_GLOW) lum = 1.15;
     else {
-      lum = (0.5 + 0.68 * dif) * s.ao[i];
+      lum = (m.hard ? 0.36 + 0.9 * dif : 0.5 + 0.68 * dif) * s.ao[i];   // (m.hard: RA2 buildings, deeper shade and brighter lit faces, the same on average)
       const nh = Math.max(0, nxr * HALF[0] + nyr * HALF[1] + nzr * HALF[2]);
       if (mt === M_METAL) spec = Math.pow(nh, 14) * 0.4;
       else if (mt === M_GLASS) { spec = Math.pow(nh, 22) * 0.9; lum *= 0.85; }
@@ -197,7 +203,7 @@ function renderVox(m, angle, opts) {
       for (let xx = Math.max(0, x0); xx < Math.min(BW, x1); xx++) buf[row + xx] = pix;
     }
   }
-  const img = downsample(buf, BW, BH, W, H, false, opts.crisp);
+  const img = downsample(buf, BW, BH, W, H, false, opts.crisp, opts.noEdge);
   const fit = opts.fit ? scale : 1;   // fit: offsets in the scaled picture's pixels (a smaller sprite at the same spot)
   const out = { img, ox: minX * fit, oy: minY * fit };
   img._ox = out.ox; img._oy = out.oy;   // (the sprite's origin: art.js uprightCtx stands it at the projected spot)
@@ -219,7 +225,7 @@ function renderVox(m, angle, opts) {
 }
 
 // `crisp` keeps hard pixel edges (for tiny sprites such as infantry) instead of soft coverage.
-function downsample(buf, BW, BH, W, H, shadow, crisp) {
+function downsample(buf, BW, BH, W, H, shadow, crisp, noEdge) {
   const c = mkCanvas(W, H), g = c.getContext('2d'), img = g.createImageData(W, H), d = img.data;
   const SS = SUPER * SUPER;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -242,7 +248,7 @@ function downsample(buf, BW, BH, W, H, shadow, crisp) {
     }
     d[o] = r / a; d[o + 1] = gg / a; d[o + 2] = b / a; d[o + 3] = Math.round(a / SS * 255);
   }
-  if (!shadow) {
+  if (!shadow && !noEdge) {   // (noEdge: look.js 3D crags, whose cells meet edge to edge)
     const k = crisp ? 0.42 : 0.62;
     // Darken the silhouette edge for the crisp outline of pre-rendered sprites.
     const alpha = new Uint8Array(W * H);

@@ -1,0 +1,114 @@
+{
+  "pack": "V9 Phase 4",
+  "assets": [
+    {
+      "file": "L07.png",
+      "category": "large angular",
+      "width": 200,
+      "height": 168,
+      "anchor": [
+        94,
+        156
+      ],
+      "cast_shadow": "reconstructed",
+      "contact_shadow": false
+    },
+    {
+      "file": "L08.png",
+      "category": "large angular",
+      "width": 200,
+      "height": 168,
+      "anchor": [
+        94,
+        156
+      ],
+      "cast_shadow": "reconstructed",
+      "contact_shadow": false
+    },
+    {
+      "file": "L09.png",
+      "category": "large angular",
+      "width": 200,
+      "height": 168,
+      "anchor": [
+        94,
+        156
+      ],
+      "cast_shadow": "reconstructed",
+      "contact_shadow": false
+    },
+    {
+      "file": "R07.png",
+      "category": "rounded inland",
+      "width": 200,
+      "height": 168,
+      "anchor": [
+        94,
+        156
+      ],
+      "cast_shadow": "reconstructed",
+      "contact_shadow": false
+    },
+    {
+      "file": "R08.png",
+      "category": "rounded inland",
+      "width": 200,
+      "height": 168,
+      "anchor": [
+        94,
+        156
+      ],
+      "cast_shadow": "reconstructed",
+      "contact_shadow": false
+    },
+    {
+      "file": "ML04.png",
+      "category": "mossy large",
+      "width": 200,
+      "height": 168,
+      "anchor": [
+        94,
+        156
+      ],
+      "cast_shadow": "reconstructed",
+      "contact_shadow": false
+    },
+    {
+      "file": "F05.png",
+      "category": "formation",
+      "width": 320,
+      "height": 200,
+      "anchor": [
+        154,
+        188
+      ],
+      "cast_shadow": "reconstructed",
+      "contact_shadow": false
+    },
+    {
+      "file": "F06.png",
+      "category": "formation",
+      "width": 320,
+      "height": 200,
+      "anchor": [
+        154,
+        188
+      ],
+      "cast_shadow": "reconstructed",
+      "contact_shadow": false
+    },
+    {
+      "file": "F07.png",
+      "category": "formation",
+      "width": 320,
+      "height": 200,
+      "anchor": [
+        154,
+        188
+      ],
+      "cast_shadow": "reconstructed",
+      "contact_shadow": false
+    }
+  ],
+  "note": "Concept-sheet extraction, reconstructed cast shadows, estimated anchors; verify before integration. Rounded rocks are inland, not riverbank replacements."
+}

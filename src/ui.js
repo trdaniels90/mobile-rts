@@ -129,11 +129,14 @@
   // ---------------------------------------------------------------------------
   // Layout & camera
   // ---------------------------------------------------------------------------
+  window.__rhLayout = () => layout();   // (gl.js diagnostics: a fixed resolution takes effect at once)
   function layout() {
     // Phones and tablets (a touch screen) draw at most 2 pixels a CSS pixel: an iPhone's 3 is 2.25 x the pixels for an
     // edge hard to see at arm's length, and the phone ran hot (owner, 2026-11-20). Desktops keep up to 3.
     const touch = touchScr = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-    DPR = Math.min(window.devicePixelRatio || 1, (touch ? touchSteps() : PC_STEPS)[Math.max(dprStep, resFloor())]);   // (autoRes below may lower it)
+    const prevDPR = DPR;
+    DPR = window.RH_DPR ? Math.min(window.devicePixelRatio || 1, window.RH_DPR) : Math.min(window.devicePixelRatio || 1, (touch ? touchSteps() : PC_STEPS)[Math.max(dprStep, resFloor())]);   // (autoRes below may lower it; RH_DPR: the diagnostic build's fixed DPR)
+    if (prevDPR && prevDPR !== DPR && typeof GLR === 'object' && GLR) GLR.resChanges = (GLR.resChanges || 0) + 1;
     ZDPR = Math.min(window.devicePixelRatio || 1, (touch ? DPR_STEPS : PC_STEPS)[0]);   // (the zoom's steps: not moved by autoRes)
     if (DIAG.flags.dpr1) DPR = Math.min(DPR, 1); else if (DIAG.flags.dpr15) DPR = Math.min(DPR, 1.5);   // (diag.js isolation flags: the screen buffer only)
     const r = ui.sidebar.getBoundingClientRect(), top = Math.round(ui.topstrip.getBoundingClientRect().bottom);
@@ -180,9 +183,11 @@
   // ?mdpr=3 (developers only, RA2 build: comparing): a phone draws at its native 3 pixels a CSS pixel, then 2, 1.5 and 1 as
   // the automatic resolution steps down. The zoom's steps (ZDPR) stay on 2, so the camera is unchanged.
   const MDPR3 = typeof location !== 'undefined' && /[?&]mdpr=3\b/.test(location.search), touchSteps = () => (MDPR3 ? [3, 2, 1.5, 1] : DPR_STEPS);
+  const FIXRES = /[?&]fixres=1\b/.test(location.search);
   const DPR_STEPS = [2, 1.5, 1], PC_STEPS = [3, 1.25, 1], AUTO_WIN = 3000, SLOW_MS = 45, PC_SLOW_MS = 25, AUTO_SLOW = 0.25, AUTO_OK = 0.03, AUTO_UP = 20000;
   let touchScr = false, dprStep = 0, autoG = null, autoT0 = 0, autoN = 0, autoSlow = 0, autoGood = 0, autoUpAt = -1e9, upWait = AUTO_UP, autoPrev = 0;
   function autoRes(now, running) {
+    if (FIXRES || window.RH_DPR) return;   // (?fixres=1: the drawing resolution held at its top step, for measuring; V11 Phase 2; RH_DPR: fixed by the diagnostics)
     const gap = now - autoPrev; autoPrev = now;
     if (G !== autoG) { autoG = G; upWait = AUTO_UP; autoGood = 0; autoT0 = 0; const f = resFloor(); if (dprStep !== f) { dprStep = f; layout(); } }
     if (!running || document.hidden || gap > 1000) { autoT0 = 0; return; }
@@ -489,7 +494,9 @@
     layout();
     if (resumed) return;
     const cy = G.entities.find((e) => e.team === G.me && e.type === 'cy') || { x: (G.teams[G.me].start.cx + 0.5) * CELL, y: (G.teams[G.me].start.cy + 0.5) * CELL };   // (the map explorer: no base, its start)
-    cam.z = Math.max(1, Math.min(2.5, Math.round((W / (CELL * 18)) * 4) / 4));
+    // The start view: about as much battlefield as RA2 shows (some 25 cells across; units the size they are there), not
+    // closer than 1.5x on a wide screen (was 18 cells, up to 2.5x: double RA2's scale on a phone held sideways).
+    cam.z = snapZ(Math.max(1, Math.min(1.5, Math.round((W / (CELL * 25)) * 4) / 4)));
     centerOn(cy.x + 40, cy.y - 30);
   }
 
@@ -805,6 +812,8 @@ function draw() {
     // chunks that hide ground behind them (occ) are kept to be drawn again over the units and trees behind them.
     const warp = hillWarp(v, vx, vy);
     let ores = null, occs = null, drawCh = null;
+    if (typeof tpackV10NewFrame === 'function' && typeof V10_V11 !== 'undefined' && V10_V11) tpackV10NewFrame();   // (V11: the resource tiles' frame)
+    GLR.screenK = z * DPR; GLR.zoomNow = z; GLR.dprNow = DPR;   // (gl.js V11: the screen's pixels a view pixel, for a frame of the screen's own size)
     const glGround = GLR.ground(v, vx, vy, VW, VH, sx, sy, sw, sh);   // gl.js: the ground drawn by WebGL (stage 1), or false
     if (glGround) {
       // gl.js: from here to the end of the list, what is drawn into the view is recorded into WebGL (over its ground, in
@@ -888,13 +897,31 @@ function draw() {
         wallsHere.push({ kind: 'wall', c, cx, cy, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, id, mask, gm, open, col: tm ? tm.pal.main : '#888', hurt: G.wallHp[c] < d.hp / 2 });
       }
     }
+    // Painted bridges over the painted ones (models.js bridgeSprite; not a span that is down).
+    // (V11 Phase 4A, Copper Bluffs: the modular bridge, tpack.js tpackV11Bridge: `under` here, its near parapet's strips into the list)
+    const v11Rails = [], v11B = typeof tpackV11BridgeFor === 'function' && tpackV11BridgeFor(G.mapId);
+    if (typeof bridgeSprite === 'function') (G.bridges || []).forEach((b, bi) => {
+      if ((G.spans || []).some((s) => s.bi === bi && !s.alive)) return;
+      const b11 = v11B ? tpackV11Bridge(b) : null;
+      // (V12 Phase 1: with the V11 bridge, never the generic picture while its sheet loads (that fetched 6 MB for nothing);
+      // only if the sheet failed to load)
+      const sp = b11 ? b11.under : v11B && !(typeof V11B_FAIL !== 'undefined' && V11B_FAIL) ? null : bridgeSprite(b); if (!sp) return;
+      if (b11) { sp.at = b11.at; for (const r of b11.strips) v11Rails.push(r); }
+      if (sp.at.x > ox + bw + 400 || sp.at.y > oy + bh + 400 || Math.max(b.a.x, b.b.x) < ox - 400 || Math.max(b.a.y, b.b.y) < oy - 400) return;
+      if (glRec) GLR.listDepth(Math.max(viewDepth(b.a.x, b.a.y), viewDepth(b.b.x, b.b.y)) + b.w);   // (its nearest end: never hidden by the bank)
+      { const up = v.upright; v.upright = true; blit(v, sp, sp.at.x, sp.at.y, false); v.upright = up; }   // (a picture that stands upright, as the list's are)
+      if (glRec) GLR.listDepth(null);
+    });
     // Destroyed bridge spans: water and broken ends over the painted bridge (art.js spanRuin).
     for (const s of G.spans || []) if (!s.alive && s.x > ox - 400 && s.x < ox + bw + 400 && s.y > oy - 400 && s.y < oy + bh + 400) { const p = spanRuin(s); v.drawImage(p.c, p.x, p.y); }
     const x0 = ox - 80, y0 = oy - 80, x1 = ox + bw + 80, y1 = oy + bh + 80;
     const inView = (e) => e.x > x0 && e.x < x1 && e.y > y0 && e.y < y1 && onScr(e.x, e.y);
+    lap('gnd'); if (typeof lowVegDraw === 'function') lowVegDraw(v, ox - 20, oy - 4, ox + bw + 20, oy + bh + 40, (x, y) => onScr(x, y, 30, 20, 40), vx, vy, VW, VH);   // V7 undergrowth (art.js): over the ground, under bodies, wrecks, trees and units
+    lap('low');   // (V7: its own part of the frame's time, art.js drawParts)
     for (const fx of G.effects) if ((fx.type === 'husk' || fx.type === 'corpse') && fx.t >= 0 && onScr(fx.x, fx.y)) { if (glRec) GLR.listDepth(viewDepth(fx.x, fx.y) + 10 + craterSink(fx.x, fx.y)); onHill(v, fx.x, fx.y, () => drawEffect(v, fx)); }
     if (glRec) GLR.listDepth(null);
     const treeShows = (x, y) => onScr(x, y, 60, 30, 90);
+    if (glRec && typeof groundProps === 'function') groundProps(v, x0, y0, x1, y1, (x, y) => onScr(x, y, 12, 12, 12), cam.z);   // grass, shrubs and stones in 3D (vox3d.js)
     lap('gnd');   // the ground, ore, walls' list, wrecks and bodies
     let trees = DIAG.flags.noveg ? [] : treesInView(v, ox - 20, oy - 4, ox + bw + 20, oy + bh + 40, treeShows, true);   // (diag.js noveg: none drawn)   // swaying in the wind, burning (art.js): sorted in with the units below
     if (past && !DIAG.flags.noveg) for (const t of rimInView(v, ox - 20, oy - 4, ox + bw + 20, oy + bh + 40, treeShows, true)) trees.push(t);   // the woods past the map's edge
@@ -916,9 +943,11 @@ function draw() {
     }
     // Village houses on explored ground (world.js genVillage), sorted in with everything else.
     for (const t of trees) ground.push(t);
+    for (const r of (G.ground && G.ground.rocks) || []) if (inView(r) && G.seen[cellOfPos(r.x, r.y)]) ground.push(r);   // painted rock piles (models.js ROCK_PICS)
     for (const w of wallsHere) ground.push(w);
     for (const h of G.houses || []) if (h.alive && houseSeen(h) && h.x > x0 - 60 && h.x < x1 + 60 && h.y > y0 - 60 && h.y < y1 + 120) ground.push(h);
     for (const p of G.props || []) if (inView(p) && G.seen[cellOfPos(p.x, p.y)]) ground.push(p);
+    for (const r of v11Rails) ground.push(r);   // (V11 Phase 4A: the bridge's near parapet, in strips)
     // Structures coming down (world.js fallDown), sorted in as the structure was.
     for (const fx of G.effects) if (fx.type === 'fall' && fx.t >= 0 && inView(fx) && G.seen[cellOfPos(fx.x, fx.y)]) ground.push({ kind: 'fall', fx, cx: fx.cx, cy: fx.cy, w: fx.w, h: fx.h, x: fx.x, y: fx.y });
     lap('list');
@@ -976,6 +1005,7 @@ function draw() {
       else if (e.kind === 'house') { drawHouse(v, e); lap('bld'); }
       else if (e.kind === 'fall') { drawFall(v, e.fx); lap('bld'); }
       else if (e.kind === 'prop') { drawProp(v, e); lap('misc'); }
+      else if (e.kind === 'rockpic') { blit(v, e.v9 && typeof tpackV9Sprite === 'function' && tpackV9Sprite(e.v, e.sc) || e.b6 && typeof tpackV9Cat === 'function' && tpackV9For(G.mapId) && tpackV9Cat('R') && tpackV9Sprite(tpackV9Kind('R')[e.v % 4], Math.min(0.8, e.sc * 1.6)) || e.b6 && typeof tpackV6Sprite === 'function' && tpackV6Sprite('boulders', e.v, e.sc, e.flip) || e.ab6 && typeof tpackV6Sprite === 'function' && tpackV6Sprite('abut', e.v, e.sc, e.flip) || (e.b5 && typeof tpackBoulder === 'function' ? tpackBoulder(e.v, e.sc, e.flip) : e.flip && typeof tpackRockFlip === 'function' ? tpackRockFlip(e.v, e.sc) : rockSprite(e.v, e.sc)), e.x, e.y, false); lap('misc'); }
       else if (e.kind === 'folk') { drawFolk(v, e.v); lap('misc'); }
       else if (e.kind === 'hen') { drawHen(v, e.v); lap('misc'); }
       else if (e.kind === 'wall') { drawWallIso(v, e); lap('bld'); }
@@ -1001,13 +1031,20 @@ function draw() {
     // gl.js (stage 2): with the ground in WebGL, the list's pictures become WebGL quads (in this order, each tested against
     // the ground's depth at its base, so a hill hides what stands behind it: no reHill), the rest drawn on a layer above.
     const glList = glRec, lv = v;
+    // (a tree's depth margin: room below its foot for its painted shadow, which the ground just in front cut off along a straight
+    // line (the shadow seam); V11 Phase 3, Copper Bluffs: 32, else 14 as before)
+    const treeDM = typeof tpackV11P3 === 'function' && tpackV11P3(G.mapId) ? 32 : 14;
     // Crags with WebGL: a run of them in the list is drawn in screen px from one transform change (look.js drawCliffAt).
     const fastCliff = glList && !occs, WM = fastCliff ? lv.getTransform() : null;
     let scr = false, scrUp = false;
     const toList = () => { if (scr) { lv.setTransform(WM); lv.upright = scrUp; scr = false; } };
     for (const e of ground) {
       if (occs) { while (oi < occs.length && occs[oi].key - 6 <= e._key) reHill(occs[oi++]); drawn.push(drawnBox(e)); }
-      if (glList) GLR.listDepth(e._key + (big(e) ? 2 : e.kind === 'tree' ? 14 : e.kind === 'cliff' ? 16 : e.kind === 'unit' && e.def.naval ? 10 + e.def.size.len : 10 + craterSink(...hillAt(e))));   // (a ship reaches its length toward the camera from its middle: tested against the water that far in front, its near end was cut off)
+      if (e.kind === 'brail') {   // (V11 Phase 4A: a strip of the bridge's near parapet, at the bridge's depth: the bank never cuts it)
+        toList(); if (glList) GLR.listDepth(e._key + 60);
+        const up = lv.upright; lv.upright = true; blit(lv, e.sp, e.at.x, e.at.y, false); lv.upright = up; continue;
+      }
+      if (glList) GLR.listDepth(e._key + (big(e) ? 2 : e.kind === 'tree' ? treeDM : e.kind === 'cliff' ? 16 : e.kind === 'unit' && e.def.naval ? 10 + e.def.size.len : 10 + craterSink(...hillAt(e))));   // (a ship reaches its length toward the camera from its middle: tested against the water that far in front, its near end was cut off)
       if (fastCliff && e.kind === 'cliff') {
         if (!scr) { scrUp = lv.upright; lv.upright = false; lv.setTransform(1, 0, 0, 1, 0, 0); scr = true; }
         drawCliffAt(lv, e, WM); lap('bld'); continue;
@@ -2775,13 +2812,13 @@ function draw() {
   let splashEl = document.getElementById('splash'), splashOk = 0, splashLast = 0;
   function loading(now) {
     if (!G || G.paused || G.over || G.editing) return false;
-    if (!loadFor || loadFor.g !== G) loadFor = { g: G, since: now, done: false, at: now, slow: -1e9, nSlow: 0 };
+    if (!loadFor || loadFor.g !== G) { loadFor = { g: G, since: now, done: false, at: now, slow: -1e9, nSlow: 0 }; if (typeof genericPicsFor === 'function') genericPicsFor(G); }   // (V12 Phase 1: the generic pictures this battle's map draws)
     if (typeof GLR === 'object' && GLR) GLR.probe = !loadFor.done || now - loadFor.doneAt < 5000;   // (gl.js sync: where a freeze is)
     if (loadFor.done) return false;
     if (now - loadFor.at > 250 && !document.hidden) { loadFor.slow = now; loadFor.nSlow++; }
     loadFor.at = now;
     const rs = typeof GLR === 'object' && GLR && GLR.resident ? GLR.resident() : null;   // (gl.js stage 6: the whole ground, compressed)
-    const t = now - loadFor.since, ready = SpriteSheets.ready() && G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)) && (typeof cliffsReady !== 'function' || cliffsReady()) && t > LOAD_MIN;
+    const t = now - loadFor.since, ready = SpriteSheets.ready() && G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)) && (typeof cliffsReady !== 'function' || cliffsReady()) && (typeof tpackV10Ready !== 'function' || tpackV10Ready()) && (typeof tpackV11BridgeReady !== 'function' || tpackV11BridgeReady()) && (typeof genericPicsReady !== 'function' || genericPicsReady()) && t > LOAD_MIN;
     const most = rs === 'building' ? RES_LOAD_MAX : LOAD_MAX;
     const hook = BattleBoot.hook;   // (loading in a lobby: its bar, not the card)
     const F = loadFor;
@@ -2793,7 +2830,7 @@ function draw() {
         guard('boot', () => hook.progress(F.bar));
         return true;
       }
-      loadFor.done = true; loadFor.doneAt = now; loadFor.t = { ms: Math.round(t), full: !ready, slow: loadFor.nSlow };
+      loadFor.done = true; loadFor.doneAt = now; loadFor.t = { ms: Math.round(t), full: !ready, slow: loadFor.nSlow }; if (typeof GLR === 'object' && GLR) GLR.loadInfo = { ms: Math.round(t), full: !ready, at: now, map: G.mapId };
       if (hook) { BattleBoot.hook = null; guard('boot', () => { hook.progress(1); hook.done(); }); } else showLoading(false, 1);
       return false;
     }

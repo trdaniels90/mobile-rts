@@ -84,6 +84,7 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
   ensureWalls();
   genMap(seed);
   G.hgt = makeHeights(G.mapId);   // hills: the height of the ground (Tiberian Sun look test, with high-ground rules)
+  addOutcrops();   // rock outcrops and groves in the open grass (owner, 2026-11-28: like their ChatGPT map; both modes)
   // The ground, painted in tiles as it is looked at, and the marks of battle (art.js makeGround): G.tctx is
   // the ground's layer, G.dctx the layer of bodies and wrecks above it, so later craters and scorch marks
   // never paint over them.
@@ -212,12 +213,13 @@ function makeHeights(mapId) {
   const flats = MAPS[validMap(mapId)].flats || [];   // [x0, y0, x1, y1, ease]: level boxes (cells)
   for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) {
     const c = y * MAP + x;
-    let v = raw(x + 0.5, y + 0.5);
+    let v = MAPS[validMap(mapId)].flat ? 0 : raw(x + 0.5, y + 0.5);   // (`flat`: level low ground, Copper Bluffs)
     if (pl) {
       v *= pl.low;
       for (const p of sp) { const d = Math.hypot(x - p.cx, y - p.cy); v = Math.max(v, HG_MAX * (1 - S(Math.max(0, Math.min(1, (d - pl.r) / pl.ease))))); }
     } else for (const [fx, fy, fh] of flat) { const d = Math.hypot(x + 0.5 - fx, y + 0.5 - fy); if (d < BASE_FLAT + BASE_EASE) { const k = S(Math.max(0, Math.min(1, (d - BASE_FLAT) / BASE_EASE))); v = fh + (v - fh) * k; } }
     for (const m of mesas) {   // a map's `mesas`: high ground ringed by cliff, with a ramp (Lakeside)
+      if (m.mask) continue;   // (traced ones below, after the shores)
       const dx = x + 0.5 - m.x, dy = y + 0.5 - m.y, d = Math.hypot(dx, dy);
       const T = HG_MAX * (m.h || 1);   // the top's height
       v *= S(Math.max(0, Math.min(1, (d - m.r) / 6)));   // the low ground round its foot level, so its walls are as tall all round
@@ -231,6 +233,18 @@ function makeHeights(mapId) {
       v *= S(Math.min(1, out / ease));
     }
     v *= S(Math.min(1, (wd[c] === 255 ? 6 : wd[c]) / 5));   // down to the water's edge
+    // Plateaus of any shape (`mask`, maps.js mesaField; Copper Bluffs): flat at the top's height on it, down under the rim
+    // (its rock, out to r cells), and each ramp sloping from the edge over its length. After the shores: their cliffs can
+    // stand right over a river.
+    for (const m of mesas) {
+      if (!m.mask) continue;
+      const T = HG_MAX * (m.h || 1), d = mesaField(m)[c];
+      v = Math.max(v, T * (1 - S(Math.max(0, Math.min(1, d / m.r)))));
+      for (const [rx, ry, dx, dy, w, len] of m.ramps || []) {
+        const ux = x + 0.5 - rx, uy = y + 0.5 - ry, along = ux * dx + uy * dy, across = Math.abs(-ux * dy + uy * dx);
+        if (along > -1) v = Math.max(v, T * (1 - S(Math.max(0, Math.min(1, along / len)))) * (1 - S(Math.max(0, Math.min(1, (across - w) / 2)))));
+      }
+    }
     h[c] = G.terr[c] >= 4 ? 0 : v;
   }
   return h;
@@ -289,6 +303,51 @@ function fillCraters(cx, cy, w, h) {
   if (typeof lookDug === 'function') lookDug((cx + w / 2) * CELL, (cy + h / 2) * CELL, (Math.max(w, h) / 2 + 2) * CELL);
 }
 
+// Rock outcrops and groves (branch claude/ra2-models; owner, 2026-11-28: "yes" to giving the maps the rock piles and
+// woods of their ChatGPT map, both modes). After the layout, clusters of rock (terrain 3, drawn as painted rock piles:
+// art.js makeGround) and of forest (terrain 2) are put in the open grass, the same on every battle of a map (from its
+// name: host, guests and the game server agree). A cluster goes only where it and a ring of OUT_RING cells round it are
+// all free grass: away from every start position (OUT_BASE cells), ore and gems, roads and dirt, water, bridges, cliffs,
+// hills' cliffs, villages and the map's edge. With that free ring round it a cluster is an island in open ground: it can
+// never close a gap or cut a place off, so every route on the map stays open. ?outcrops=0 (or OUTCROPS = false) for none.
+const OUT_RING = 1, OUT_BASE = 11, OUT_SLOPE = 14, OUTCROPS = typeof location === 'undefined' || !/[?&]outcrops=0\b/.test(location.search);
+function addOutcrops() {
+  if (!OUTCROPS || !G.mapId || (MAPS[G.mapId] && MAPS[G.mapId].outcrops === false)) return;
+  let h = 7; for (let i = 0; i < G.mapId.length; i++) h = Math.imul(h ^ G.mapId.charCodeAt(i), 16777619);
+  const r = rng((h >>> 0) ^ 0x6a09e667), T = G.terr, B = G.block;
+  const near = new Uint8Array(NCELLS);   // cells too near something to take a cluster
+  const mark = (cx, cy, d) => { for (let y = cy - d; y <= cy + d; y++) for (let x = cx - d; x <= cx + d; x++) if (inMap(x, y)) near[idx(x, y)] = 1; };
+  for (let c = 0; c < NCELLS; c++) {
+    const x = cellX(c), y = cellY(c);
+    if (x < 3 || y < 3 || x > MAP - 4 || y > MAP - 4) near[c] = 1;
+    if (T[c] !== 0 || B[c] || G.bld[c] || (G.ore && G.ore[c]) || (G.gem && G.gem[c]) || (G.cliff && G.cliff[c]) || (G.wall && G.wall[c])) mark(x, y, T[c] === 1 ? OUT_RING + 1 : (G.ore && G.ore[c]) || (G.gem && G.gem[c]) ? 2 : OUT_RING);
+  }
+  for (const s of G.spawns || []) for (let y = s.cy - OUT_BASE; y <= s.cy + OUT_BASE; y++) for (let x = s.cx - OUT_BASE; x <= s.cx + OUT_BASE; x++) if (inMap(x, y) && Math.hypot(x - s.cx, y - s.cy) <= OUT_BASE) near[idx(x, y)] = 1;
+  for (const hs of G.houses || []) mark(hs.cx + (hs.w >> 1), hs.cy + (hs.h >> 1), Math.max(hs.w, hs.h) + 2);
+  for (const b of G.bridges || []) { const ax = Math.floor(b.a.x / CELL), ay = Math.floor(b.a.y / CELL), bx = Math.floor(b.b.x / CELL), by = Math.floor(b.b.y / CELL); for (let k = 0; k <= 8; k++) mark(Math.round(ax + (bx - ax) * k / 8), Math.round(ay + (by - ay) * k / 8), 4); }
+  if (G.hgt) for (let c = 0; c < NCELLS; c++) { const x = cellX(c), y = cellY(c); if (x > 0 && y > 0 && x < MAP - 1 && y < MAP - 1 && Math.max(Math.abs(G.hgt[c + 1] - G.hgt[c - 1]), Math.abs(G.hgt[c + MAP] - G.hgt[c - MAP])) > OUT_SLOPE) near[c] = 1; }   // (not on steep slopes or ramps)
+  let free = 0; for (let c = 0; c < NCELLS; c++) if (!near[c]) free++;
+  const want = { rock: Math.round(free / 260), wood: Math.round(free / 300) };
+  for (const kind of ['rock', 'wood']) {   // (rock first: its clusters are fewer and want the most room)
+    let placed = 0;
+    for (let tries = 0; tries < want[kind] * 400 && placed < want[kind]; tries++) {
+      const c0 = Math.floor(r() * NCELLS), cx = cellX(c0), cy = cellY(c0);
+      if (near[c0]) continue;
+      // a blob: a few overlapping discs
+      const R = kind === 'rock' ? 1.1 + r() * 1.3 : 1.6 + r() * 1.8, cells = new Set(), discs = 2 + Math.floor(r() * 3);
+      for (let d = 0; d < discs; d++) {
+        const dx = (r() - 0.5) * R * 1.6, dy = (r() - 0.5) * R * 1.6, rr = R * (0.6 + r() * 0.5);
+        for (let y = Math.floor(cy + dy - rr); y <= Math.ceil(cy + dy + rr); y++) for (let x = Math.floor(cx + dx - rr); x <= Math.ceil(cx + dx + rr); x++) if (inMap(x, y) && Math.hypot(x + 0.5 - cx - dx, y + 0.5 - cy - dy) <= rr) cells.add(idx(x, y));
+      }
+      let ok = cells.size >= (kind === 'rock' ? 2 : 4);
+      for (const c of cells) { if (!ok) break; const x = cellX(c), y = cellY(c); for (let yy = y - OUT_RING; yy <= y + OUT_RING && ok; yy++) for (let xx = x - OUT_RING; xx <= x + OUT_RING; xx++) if (!inMap(xx, yy) || near[idx(xx, yy)]) { ok = false; break; } }
+      if (!ok) continue;
+      for (const c of cells) { T[c] = kind === 'rock' ? 3 : 2; B[c] = 1; }
+      for (const c of cells) mark(cellX(c), cellY(c), OUT_RING + 2);   // (the next cluster keeps its distance: open lanes between them)
+      placed++;
+    }
+  }
+}
 function genMap(seed) {
   G.spans = [];   // bridge spans that can be destroyed (genLayoutMap, maps with `breakable`)
   G.houses = []; G.props = []; G.birds = null; G.folk = null; G.hens = null;   // village houses, props and pigeons (genVillage, maps with `village`)
@@ -515,7 +574,7 @@ function genMap(seed) {
 function genLayoutMap(m) {
   G.cliff = new Uint8Array(NCELLS);   // rock painted as cliff ridges (art.js paintCliffs), not loose boulders
   G.ford = new Uint8Array(NCELLS);    // shallow water units can cross: walkable like a bridge, painted as a creek bed
-  const T = G.terr, code = { '.': 0, ',': 1, 'T': 2, '#': 3, '~': 4, '=': 5, 'f': 5, 'o': 0, 'W': 1 }, oreAt = [];
+  const T = G.terr, code = { '.': 0, ',': 1, 'T': 2, '#': 3, 'r': 3, '~': 4, '=': 5, 'f': 5, 'o': 0, 'W': 1 }, oreAt = [];
   m.rows.forEach((row, y) => {
     let x = 0;
     for (const [, n, ch] of row.matchAll(/(\d*)(\D)/g)) for (let k = +(n || 1); k-- > 0; x++) {
@@ -556,7 +615,7 @@ function genLayoutMap(m) {
   }
   // Ground cleared for each start position's Construction Yard.
   for (const s of G.spawns) for (let y = s.cy - 3; y <= s.cy + 3; y++) for (let x = s.cx - 3; x <= s.cx + 3; x++) {
-    if (inMap(x, y) && Math.hypot(x - s.cx, y - s.cy) < 3.2 && T[idx(x, y)] <= 3) T[idx(x, y)] = 1;
+    if (inMap(x, y) && Math.hypot(x - s.cx, y - s.cy) < 3.2 && T[idx(x, y)] <= 3) T[idx(x, y)] = (m.pads || []).some(([a, b, w, h]) => x >= a && y >= b && x < a + w && y < b + h) ? 0 : 1;   // (on a concrete pad: its own ground)
   }
   for (let i = 0; i < NCELLS; i++) G.block[i] = T[i] >= 2 && T[i] <= 4 ? 1 : 0;
   // Ore: each patch of touching ore cells is a field, richest at its middle.
@@ -572,7 +631,7 @@ function genLayoutMap(m) {
     }
     const cx = cells.reduce((a, c) => a + cellX(c), 0) / cells.length, cy = cells.reduce((a, c) => a + cellY(c), 0) / cells.length;
     const far = Math.max(...cells.map((c) => Math.hypot(cellX(c) - cx, cellY(c) - cy))) + 1;
-    for (const c of cells) G.ore[c] = Math.round(Math.min(ORE_MAX * ORE_START, (60 + (1 - Math.hypot(cellX(c) - cx, cellY(c) - cy) / far) * 190) * ORE_START) * G.oreRich);
+    for (const c of cells) G.ore[c] = Math.round(Math.min(ORE_MAX * ORE_START, (60 + (m.oreFull ? 1 : 1 - Math.hypot(cellX(c) - cx, cellY(c) - cy) / far) * 190) * ORE_START) * G.oreRich);   // (`oreFull`: rich to the edge, Copper Bluffs' picture)
     G.oreFields.push({ cx, cy, r: Math.sqrt(cells.length / Math.PI) * 1.15, rich: 1, gem: false });
   }
   // Extra ore fields placed in code (MAPS ore: [x, y, radius]), on open ground only, like any traced field.
@@ -589,13 +648,22 @@ function genLayoutMap(m) {
     for (let y = Math.floor(gy - gr); y <= gy + gr; y++) for (let x = Math.floor(gx - gr); x <= gx + gr; x++) {
       const d = Math.hypot(x - gx, y - gy), c = inMap(x, y) && idx(x, y);
       if (c === false || d > gr || T[c] > 1 || G.ore[c]) continue;
-      G.ore[c] = Math.round(Math.min(ORE_MAX * ORE_START, (60 + (1 - d / gr) * 190) * ORE_START) * G.oreRich);
+      G.ore[c] = Math.round(Math.min(ORE_MAX * ORE_START, (60 + (m.oreFull ? 1 : 1 - d / gr) * 190) * ORE_START) * G.oreRich);
       G.gem[c] = 1;
     }
     G.oreFields.push({ cx: gx, cy: gy, r: gr, rich: 1, gem: true });
   }
   // Bridges: each run of bridge cells is drawn as one timber bridge along its long side.
   G.road = []; G.bridges = [];
+  // A map's tracks (MAPS `roads`, cells; Copper Bluffs): wheel ruts along each (art.js paintRuts), points every quarter cell.
+  for (const t of m.roads || []) {
+    const line = [];
+    for (let i = 0; i < t.length - 1; i++) {
+      const [ax, ay] = t[i], [bx, by] = t[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) * 4));
+      for (let k = 0; k < n + (i === t.length - 2 ? 1 : 0); k++) line.push({ x: (ax + (bx - ax) * k / n) * CELL, y: (ay + (by - ay) * k / n) * CELL });
+    }
+    G.road.push(line);
+  }
   const seenB = new Uint8Array(NCELLS);
   for (let c0 = 0; c0 < NCELLS; c0++) {
     if (T[c0] !== 5 || G.ford[c0] || seenB[c0]) continue;
@@ -5354,7 +5422,7 @@ const HELI_ALT = 20, JET_ALT = 30;
 // between the map's highest ground and the ground under it, so it cruises level just above the highest hill. The flight
 // code works on the plain height (u.altB, from 0 to JET_ALT); jetAbove adds the top-up after it runs (in full at JET_ALT,
 // less on the climb and descent, none landed), so everything drawn at its height follows (shots, lights, crashes, taps).
-const JET_HILL = 2.5;   // = look.js HILL_DRAW (the hills are drawn that many times as tall as G.hgt)
+const jetHill = () => (typeof mapHillDraw === 'function' ? mapHillDraw(G.mapId) : 2.5);   // = look.js HILL_DRAW (the hills are drawn that many times as tall as G.hgt; per map, maps.js)
 let hgtTopOf = null, hgtTop = 0;
 function hillTop() {
   const H = G.hgt;
@@ -5367,7 +5435,7 @@ function jetAbove(u, fly) {
   fly();
   const b = u.alt || 0, k = Math.max(0, Math.min(1, b / JET_ALT));
   u.altB = b;
-  u.alt = u.altD = b + (k > 0 ? Math.max(0, hillTop() - hgtAt(u.x, u.y, true)) * VK * JET_HILL * k : 0);
+  u.alt = u.altD = b + (k > 0 ? Math.max(0, hillTop() - hgtAt(u.x, u.y, true)) * VK * jetHill() * k : 0);
 }
 
 // Every aircraft has a home pad. New ones are based at whichever pad has the fewest aircraft,
@@ -6618,11 +6686,12 @@ function spawnUnit(team, type, from) {
   } else {
     let c = p.exitCell;
     if (c === undefined || !freeCell(c)) c = nearestFreeCell(idx(p.cx + Math.floor(p.w / 2), p.cy + p.h), 6);
+    clearExit(p);   // idle units parked in the doorway step aside, so the new one is not boxed in
     const pos = cellCenter(c);
     u = addUnit(type, team, pos.x + (Math.random() - 0.5) * 6, pos.y + (Math.random() - 0.5) * 4);
     u.face = u.tface = Math.PI / 2;
     if (p.type === 'factory' && from) {   // rolls out of the open door (art.js drawUnit)
-      u.outT = G.t; u.outX = p.cx * CELL + 36; u.outY = p.cy * CELL + 40;
+      u.outT = G.t; u.outX = p.cx * CELL + p.w * CELL / 2; u.outY = (p.cy + p.h) * CELL - 14;   // (from just inside the garage, in front of the middle)
     }
   }
   if (d.harvester) return u;
@@ -6636,6 +6705,20 @@ function spawnUnit(team, type, from) {
   return u;
 }
 
+// Idle ground units standing on a building's exit or right beside it are sent a few cells further out (owner, 2026-11-29:
+// "prevent newly produced units from getting stuck at building exits"). Only units with nothing to do: not moving, no
+// target, not harvesting, not in a garrison; any side's (an ally's tank parked in the door blocks it as much).
+function clearExit(p) {
+  if (p.exitCell === undefined) return;
+  const ex = (cellX(p.exitCell) + 0.5) * CELL, ey = (cellY(p.exitCell) + 0.5) * CELL;
+  for (const u of G.entities) {
+    if (!u.alive || u.kind !== 'unit' || u.cls === 'air' || u.moving || u.target || u.dest || u.def.harvester || u.inHouse || Math.hypot(u.x - ex, u.y - ey) > CELL * 1.3) continue;
+    const a = Math.atan2(u.y - ey, u.x - ex) || Math.PI / 2, d = CELL * (2.2 + Math.random());
+    let c = cellOfPos(ex + Math.cos(a) * d, ey + Math.abs(Math.sin(a)) * d);
+    if (!freeCell(c) || G.resv[c]) c = nearestFreeCell(c, 4);
+    if (c !== undefined && c >= 0) goTo(u, (cellX(c) + 0.5) * CELL, (cellY(c) + 0.5) * CELL);
+  }
+}
 // A free spot near a rally point, so units sent there do not all stand on one cell.
 function rallySpot(r) {
   const a = Math.random() * Math.PI * 2, d = Math.random() * 1.8 * CELL;
@@ -7383,7 +7466,7 @@ function plantSmoke(dt) {
     const sov = b.faction === 'soviets', big = b.type === 'apower', ref = b.type === 'refinery';
     // kind of plume: Allied power plants a dark coal plume (old look), Soviet power plants white steam from the
     // cooling towers, Soviet refineries grey smoke from the chimneys, Allied refineries a faint vapour from the roof vents
-    const style = ref ? (sov ? 'grey' : 'vapour') : (sov ? 'steam' : 'coal');
+    const style = ref ? (sov ? 'grey' : 'vapour') : (sov ? 'steam' : 'vapour');   // (the Allies' plants are clean: a faint vapour from the vent, lookstructs.js power_allies)
     if ((b.plumeT = (b.plumeT || 0) - dt) > 0) continue;
     b.plumeT = style === 'coal' ? 0.14 + Math.random() * 0.05 : style === 'steam' ? 0.16 + Math.random() * 0.06 : style === 'grey' ? 0.22 + Math.random() * 0.06 : 0.4 + Math.random() * 0.2;
     for (const [tx, ty, h] of plantStacks(b.type, b.faction)) {

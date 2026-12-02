@@ -6,6 +6,7 @@
 // Not part of the game: the game loads the finished pictures (sprites-hd/).
 /* global VModel, renderVox, rgbInt, stampModel, tsWeather, topOf, hash3, softShadow, M_GLOW, M_GLASS, M_METAL */
 function installHdVox(D, K) {
+  if (typeof TRACK_ANIM !== 'undefined') TRACK_ANIM = true;   // (the HD bake bakes the tread frames: models.js)
   const Base = VModel;
   class HdModel extends Base {
     constructor(x0, y0, x1, y1, d) {
@@ -127,6 +128,7 @@ function installHdVox(D, K) {
     const o = Object.assign({}, opts), scale = o.scale || 1, div = o.fit ? K : scale * K;
     o.scale = scale * K / m.vd; o.fit = true; o.crisp = false;
     const out = render0(m, angle, o);
+    if (typeof edgeDark === 'function') edgeDark(out.img);   // RA2's dark edges (art.js)
     out.ox /= div; out.oy /= div; out.img._ox = out.ox; out.img._oy = out.oy; out.img._k = K;
     if (out.sh) {
       const sh = softShadow(out.sh, K);

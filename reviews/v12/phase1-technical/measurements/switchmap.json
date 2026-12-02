@@ -1,0 +1,120 @@
+{
+ "log": [
+  [
+   "menu"
+  ],
+  [
+   "bluffs",
+   {
+    "map": "bluffs",
+    "straight": [
+     true
+    ],
+    "genericLoaded": {
+     "ore": false,
+     "gems": false,
+     "bridge": false
+    },
+    "load": {
+     "ms": 20799,
+     "full": true,
+     "at": 23355,
+     "map": "bluffs"
+    },
+    "bridges": 1,
+    "bridgeDrawn": [
+     true
+    ],
+    "oreCells": 339
+   }
+  ],
+  [
+   "river",
+   {
+    "map": "river",
+    "straight": [
+     true
+    ],
+    "genericLoaded": {
+     "ore": true,
+     "gems": true,
+     "bridge": true
+    },
+    "load": {
+     "ms": 20083,
+     "full": false,
+     "at": 57187,
+     "map": "river"
+    },
+    "bridges": 1,
+    "bridgeDrawn": [
+     true
+    ],
+    "oreCells": 2282
+   }
+  ],
+  [
+   "reloaded"
+  ],
+  [
+   "continued",
+   {
+    "map": "river",
+    "straight": [
+     true
+    ],
+    "genericLoaded": {
+     "ore": true,
+     "gems": true,
+     "bridge": true
+    },
+    "load": {
+     "ms": 20183,
+     "full": false,
+     "at": 23689.8,
+     "map": "river"
+    },
+    "bridges": 1,
+    "bridgeDrawn": [
+     true
+    ],
+    "oreCells": 2284
+   }
+  ]
+ ],
+ "fetched": [
+  [
+   1,
+   "/tpack/bridge-v11r4.json"
+  ],
+  [
+   1,
+   "/pics/bridge-v11r4-x.webp"
+  ],
+  [
+   2,
+   "/pics/ore.webp"
+  ],
+  [
+   2,
+   "/pics/gems.webp"
+  ],
+  [
+   2,
+   "/pics/bridge.webp"
+  ],
+  [
+   4,
+   "/pics/ore.webp"
+  ],
+  [
+   4,
+   "/pics/gems.webp"
+  ],
+  [
+   4,
+   "/pics/bridge.webp"
+  ]
+ ],
+ "errs": []
+}

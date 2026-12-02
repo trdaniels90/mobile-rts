@@ -1,0 +1,32 @@
+Integrate the V8 Ground Asset Pack on Copper Bluffs only, with no release.
+
+Context:
+- V5 cliffs/elevation, V6 shoreline/water, and V7 vegetation are already approved.
+- V8 Phase 1 established the renderer/shader-side improvements: larger grass repeat, patch-switched grass variation instead of averaging layers, anisotropic filtering for ground textures on this map, improved worn-earth roads, a road mask in a spare texture channel, puddles/oil blotches disabled on this map, and ramp/slope masking to reduce yellowing and dry patches.
+- This task is only to wire in the new ground textures from the supplied pack. Do not change cliffs, water, trees, ore, gems, pads, bridges, collision, pathfinding, or camera.
+
+Assets in this pack:
+1. grass_v8.png        main grass texture
+2. road_earth_v8.png   road/dirt base texture
+3. worn_grass_v8.png   optional ramp / road-edge transition texture
+
+Goals:
+- Keep the current V8 Phase 1 renderer logic.
+- Replace the existing source textures with these new textures using existing texture slots only; do not increase the slot count.
+- The grass should read sharper and more natural at gameplay zoom, with visible clump variation and no mirrored / kaleidoscope repetition.
+- The road earth should stay procedural in feel: no baked ruts, no baked grass intrusion, no giant stones.
+- Use worn_grass_v8.png for ramps and road-edge transition areas if that path already exists in the renderer; otherwise wire it into the most appropriate existing worn-grass / transition slot.
+
+Requirements:
+- Copper Bluffs only.
+- Commit and push to claude/ra2-models, not released.
+- Preserve collision, pathfinding, map layout, bridge art, water, cliffs, tree placement, and concrete pads.
+- Rebake only what is necessary.
+- Report before/after comparison images at gameplay zoom and close-up.
+- Confirm whether the existing road mask and anisotropic filtering remain enabled.
+- Call out any remaining gaps versus the target, especially road breakup and grass variation.
+
+Deliverables:
+- Updated Copper Bluffs implementation using these textures.
+- Comparison images.
+- Short summary of visual changes, performance impact if measurable, and any remaining differences from the target.

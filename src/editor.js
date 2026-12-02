@@ -50,7 +50,7 @@ const MapEditor = (() => {
     const half = m.spawns.length / 2;
     Object.assign(s, { id: id || null, name: m.name || 'My map', desc: m.custom ? m.blurb || '' : '', theme: m.theme || '', weather: !!m.weather, daynight: !!m.daynight, bridge: m.bridge || 'timber',
       gems: (m.gems || []).map((a) => a.slice()), spawns: m.spawns.map(([x, y], i) => [x, y, i < half ? 0 : 1]), lots: (m.lots || []).map((a) => a.slice()),
-      houses: (m.houses || []).map((a) => a.slice()), squares: villageSquares(m).map((a) => a.slice()), lamps: (m.lamps || []).map((a) => a.slice()), mesas: (m.mesas || []).map((a) => JSON.parse(JSON.stringify(a))) });
+      houses: (m.houses || []).map((a) => a.slice()), squares: villageSquares(m).map((a) => a.slice()), lamps: (m.lamps || []).map((a) => a.slice()), mesas: (m.mesas || []).filter((a) => !a.mask).map((a) => JSON.parse(JSON.stringify(a))) });   // (traced plateaus, `mask`, are not kept: the editor's are round)
     // Whatever else the map sets that the editor does not show (a copied map's bridge width, fog, plateaus, light...) is kept.
     const MINE = ['name', 'blurb', 'info', 'img', 'custom', 'rows', 'spawns', 'gems', 'lots', 'houses', 'squares', 'square', 'lamps', 'mesas', 'theme', 'weather', 'daynight', 'bridge', 'size', 'teamSize', 'teams', 'village'];
     s.extra = {}; for (const k of Object.keys(m)) if (!MINE.includes(k)) s.extra[k] = JSON.parse(JSON.stringify(m[k]));

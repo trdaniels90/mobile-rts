@@ -14,6 +14,8 @@ const { chromium } = require('playwright');
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.route(/fonts|supabase|fly\.dev/, (r) => r.abort());
   await p.goto('file://' + root + '/index.html'); await p.waitForTimeout(800);
+  await p.addScriptTag({ path: root + '/tpack/cliff_v5.js' });
+  if (require('fs').existsSync(root + '/tpack/v6_art.js')) await p.addScriptTag({ path: root + '/tpack/v6_art.js' });   // (the V5 artwork, fetched in play only for its map)
   const out = await p.evaluate((seeds) => {
     const res = [];
     for (const id of Object.keys(MAPS)) for (let si = 0; si < (MAPS[id].rows ? 1 : seeds); si++) {

@@ -1,0 +1,21 @@
+{
+  "version": "4.0-test",
+  "scope": "cliff face only",
+  "assets": [
+    {
+      "file": "cliff_v4.png",
+      "width": 1960,
+      "height": 400,
+      "repeat": "horizontal",
+      "repeat_world": "4.9 times cliff height"
+    },
+    {
+      "file": "cliff_v4_legacy.png",
+      "width": 336,
+      "height": 96,
+      "purpose": "existing loader dimensions"
+    }
+  ],
+  "source": "new generated artwork cropped from concept sheet; resampled, seam blended",
+  "engine_tested": false
+}

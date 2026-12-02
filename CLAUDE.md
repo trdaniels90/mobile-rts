@@ -54,7 +54,7 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
    rebake; see "WebGL renderer" in `docs/NOTES.md`).
 3. Build the single file: `python3 scripts/build-single-file.py <out.html>`. Load it in headless
    Playwright and start a game to check it runs without errors.
-4. **Owner's build:** publish `<out.html>` (and, when they changed, the files in `sprites/` as `sprites/<name>`, in `sprites-hd/` and `normals-hd/` the same way and in `grounds/` as `grounds/<path>` (not the `.etc` files: the artifact cannot serve that type, so there a phone compresses the ground itself), and in `cliffs/` and `cliffs-hd/` as `cliffs/<path>` and `cliffs-hd/<path>`, and in `normals/` as `normals/<name>`, and the pre-rendered vehicles' sheets in `vehicles/` as `vehicles/<type>/<name>`) to the artifact URL above with the Artifact tool
+4. **Owner's build:** publish `<out.html>` (and, when they changed, the files in `sprites/` as `sprites/<name>`, in `sprites-hd/` and `normals-hd/` the same way and in `grounds/` as `grounds/<path>` (not the `.etc` files: the artifact cannot serve that type, so there a phone compresses the ground itself), and in `cliffs/` and `cliffs-hd/` as `cliffs/<path>` and `cliffs-hd/<path>`, and in `normals/` as `normals/<name>`, the pre-rendered vehicles' sheets in `vehicles/` as `vehicles/<type>/<name>`, and `textures/ground-detail.webp` as itself) to the artifact URL above with the Artifact tool
    (artifact slug `d3b16e49-e1b0-4114-9609-965e7c8a302b`; `get_artifact` for the base version).
    `publish_files` only reads files inside the repo folder, so build to `.build/index.html`, publish,
    then `rm -rf .build` (it is not gitignored, and the Stop hook complains about untracked files).
@@ -209,6 +209,24 @@ Electron app built and released by CI from `main` (release step 6a). Details: "W
   Confirm signup templates both carry `{{ .Token }}`.
 - **Owner's stats page:** a dashboard artifact, https://claude.ai/artifact/M6HpucTzaWMnQvx5g59BH9.
   Its queries live in the artifact's datasets.
+
+## Graphical review checkpoints (owner's rule, 2026-12-01)
+
+ChatGPT reviews the work straight from GitHub. At every graphical development checkpoint:
+- Commit and push the work to its development branch.
+- Save the full-resolution review images, comparisons, gameplay screenshots and the report in the repository under `reviews/`
+  (one folder per checkpoint with a `README.md`; index in `reviews/README.md`). Never leave required images only in the
+  scratchpad.
+- Use lossless PNG, with each image labelled.
+- In comparisons, include the original target (`reviews/references/`) and the previous revision when there is one.
+- Tell the owner the branch, the commit SHA and the review folder.
+- Also give each checkpoint folder a `review-preview/` subfolder of optimized single comparison images, each under 700 KB, for
+  reviewers whose GitHub access cannot fetch large images. Use high-quality JPEG or WebP for opaque screenshots and PNG for
+  transparent assets. Keep the full-resolution originals separately in the folder. Cover at least: previous revision against
+  this one against the target or concept, both orientations, normal and maximum gameplay zoom, material close-ups, units, and
+  seam checks.
+- Keep the approval gates, backups and rollback switches. Never merge, release or deploy without the owner's explicit
+  approval.
 
 ## Testing
 

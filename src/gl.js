@@ -1,4 +1,6 @@
 'use strict';
+// The ground textures' address (the terrain pack's textures are textures/ itself since 2026-11-29).
+const texUrl = (f) => 'textures/' + f + '.webp';
 // The WebGL renderer (branch claude/webgl; plan: plans/webgl-renderer.md). Drawing only: rules, saves and online play do not
 // change. ?gl=off (or no WebGL2, or a lost context) draws everything the 2D way as before.
 // Stage 1: the ground. The tiles makeGround paints (art.js, G.ground.gl) are textures, laid on a mesh over the world grid
@@ -33,11 +35,20 @@ const GLR = (() => {
   // drawParts, summed), which way the frame was drawn, and WebGL's quads and draw calls, twice a second in a corner.
   // (#glstats too: a claude.ai artifact passes only the address's #name to the page. A button switches the same battle
   // between WebGL and the 2D way, GLR.paused, to compare on one phone.)
-  if (/[?&]gl=stats\b/.test(q) || /[?&]glstats\b/.test(q) || (typeof location !== 'undefined' && /glstats/.test(location.hash)) || (typeof GL_STATS !== 'undefined' && GL_STATS)) {
+  // V11 Phase 2: ?diag=1 opens it too, with more for testing on a phone or tablet (R.diag(): the frame's resolution and the memory
+  // of its framebuffers, atlas pages, own textures, ground tiles and the resource tiles; frame-time spikes; texture uploads;
+  // lost WebGL contexts), also kept in window.RH_DIAG for a test script.
+  const GLDIAG = /[?&]diag=1\b/.test(q) || (typeof location !== 'undefined' && /diag/.test(location.hash)) || (typeof window !== 'undefined' && (!!window.RH_DIAG_BUILD || !!(window.RH_BUILD && window.RH_BUILD.diag)));   // (RH_DIAG_BUILD: set only by a private diagnostic build's page)   // (#diag: a claude.ai artifact passes only the address's #name)
+  R.resChanges = 0;
+  R.ctxLost = 0;
+  const spk = { iv: [], all: [], last: 0, s50: 0, s100: 0, s250: 0, max: 0, t0: 0, n: 0 };
+  R.resetStats = () => { Object.assign(spk, { iv: [], all: [], last: 0, s50: 0, s100: 0, s250: 0, max: 0, t0: 0, n: 0 }); R.resChanges = 0; R.ctxLost = 0; R.atlEmptied = 0; R.atlFull = 0; R.ownEvicted = 0; R.statsT0 = performance.now(); if (R.up) for (const k in R.up) R.up[k] = 0; };
+  if (/[?&]gl=stats\b/.test(q) || GLDIAG || /[?&]glstats\b/.test(q) || (typeof location !== 'undefined' && /glstats/.test(location.hash)) || (typeof GL_STATS !== 'undefined' && GL_STATS)) {
     const T = ['gnd', 'tsh', 'crag', 'list', 'tree', 'bld', 'unit', 'misc', 'edge', 'fx', 'air', 'gpu', 'bars', 'blit', 'night', 'wthr'];
     let box = null, n = 0, ms = 0, worst = 0, t0 = performance.now();
     const tick = () => {
       requestAnimationFrame(tick);
+      { const t = performance.now(); if (document.hidden) spk.last = 0; else if (spk.last) { const d = t - spk.last; spk.iv.push(d); if (spk.iv.length > 240) spk.iv.shift(); spk.all.push(d); if (spk.all.length > 20000) spk.all.shift(); spk.n++; if (!spk.t0) spk.t0 = spk.last; if (d > 50) spk.s50++; if (d > 100) spk.s100++; if (d > 250) spk.s250++; spk.max = Math.max(spk.max, d); } spk.last = t; }
       if (typeof drawParts !== 'object' || typeof document === 'undefined') return;
       let d = 0; for (const k of T) d += drawParts[k] || 0;
       n++; ms += d; worst = Math.max(worst, d);
@@ -53,12 +64,51 @@ const GLR = (() => {
           b.addEventListener('click', (e) => { e.stopPropagation(); R.paused = !R.paused; });
           w.appendChild(b);
         }
+        if (GLDIAG) {   // (V11: live controls for testing on a device; the renderer's only: the Phase 3 colour and lighting are the address's ?v11p3)
+          w.style.flexDirection = 'column'; w.style.alignItems = 'center'; w.style.maxWidth = '96vw';
+          const panel = document.createElement('div'); panel.style.cssText = 'display:none;flex-direction:column;gap:3px;align-items:stretch';
+          const tg = document.createElement('button'); tg.textContent = 'test controls'; tg.style.cssText = 'pointer-events:auto;font:12px monospace;min-height:28px;padding:0 10px;color:#fff;background:#345;border:1px solid #8ab;border-radius:4px';
+          tg.addEventListener('click', (e) => { e.stopPropagation(); panel.style.display = panel.style.display === 'none' ? 'flex' : 'none'; });
+          w.appendChild(tg); w.appendChild(panel);
+          const row = (label, opts, get, set) => {
+            const r = document.createElement('div'); r.style.cssText = 'display:flex;gap:4px;align-items:center;flex-wrap:wrap;pointer-events:auto;font:11px monospace;color:#cfe;background:rgba(0,0,0,0.55);padding:2px 4px';
+            r.appendChild(Object.assign(document.createElement('span'), { textContent: label }));
+            const bs = opts.map(([t, v]) => { const b = document.createElement('button'); b.textContent = t; b.style.cssText = 'font:12px monospace;min-height:30px;padding:0 9px;color:#fff;background:#345;border:1px solid #8ab;border-radius:4px';
+              b.addEventListener('click', (e) => { e.stopPropagation(); set(v); paint(); }); r.appendChild(b); return [b, v]; });
+            const paint = () => { for (const [b, v] of bs) b.style.background = String(get()) === String(v) ? '#2a7' : '#345'; };
+            paint(); setInterval(paint, 1000); panel.appendChild(r);
+          };
+          row('renderer', [['V10', 'v10'], ['V11', 'v11'], ['V11 old cap', 'cap']], () => (R.v11force === false ? 'v10' : R.v11cap ? 'cap' : 'v11'),
+            (v) => { R.v11force = v === 'v10' ? false : null; R.v11cap = v === 'cap' ? 2 : 0; });
+          row('resolution', [['auto', 'auto'], ['DPR 1', 1], ['DPR 1.5', 1.5], ['DPR 2', 2]], () => (window.RH_DPR || 'auto'),
+            (v) => { window.RH_DPR = v === 'auto' ? null : v; if (window.__rhLayout) window.__rhLayout(); });
+          row('', [['HD ' + (typeof HD !== 'undefined' && HD.on ? 'on: turn off' : 'off: turn on') + ' (reloads)', 'hd'], ['reset stats', 'reset'], ['copy stats', 'copy']], () => '',
+            (v) => {
+              if (v === 'hd') { ls('rh-hd', typeof HD !== 'undefined' && HD.on ? '0' : '1'); location.reload(); }
+              if (v === 'reset') R.resetStats();
+              if (v === 'copy') { const t = JSON.stringify(R.diag(), null, 1); if (navigator.clipboard) navigator.clipboard.writeText(t).catch(() => prompt('Stats', t)); else prompt('Stats', t); }
+            });
+        }
         document.body.appendChild(w);
       }
-      box.textContent = `${(n * 1000 / (now - t0)).toFixed(0)} fps  draw ${(ms / n).toFixed(1)} ms (worst ${worst.toFixed(1)})\n${R.on && R.lit ? `WebGL ${R.quads || 0} quads ${R.calls || 0} calls` : '2D way'}`;
+      box.textContent = `${(n * 1000 / (now - t0)).toFixed(0)} fps  draw ${(ms / n).toFixed(1)} ms (worst ${worst.toFixed(1)})\n${R.on && R.lit ? `WebGL ${R.quads || 0} quads ${R.calls || 0} calls` : '2D way'}`
+        + (GLDIAG && R.diag ? '\n' + diagText(R.diag()) : '');
       n = 0; ms = 0; worst = 0; t0 = now;
     };
     requestAnimationFrame(tick);
+  }
+  // (frame gaps since the page opened or the last Reset: the average frames a second, the median, p95, p99 and worst gap; recent:
+  // the last 240 frames)
+  R.spikes = () => { const a = spk.all.slice().sort((x, y) => x - y), r = spk.iv.slice().sort((x, y) => x - y), at = (A, f) => +(A[Math.min(A.length - 1, Math.floor(A.length * f))] || 0).toFixed(1);
+    return { fps: spk.n && spk.last > spk.t0 ? +(spk.n * 1000 / (spk.last - spk.t0)).toFixed(1) : 0, frames: spk.n, p50: at(a, 0.5), p95: at(a, 0.95), p99: at(a, 0.99), max: +spk.max.toFixed(0), recentP95: at(r, 0.95), over50: spk.s50, over100: spk.s100, over250: spk.s250 }; };
+  function diagText(d) {
+    return `frame ${d.frame.w}x${d.frame.h} @${d.frame.rs} (DPR ${d.frame.dpr}, zoom ${d.frame.zoom}) ${d.frame.v11 ? 'V11 ' + d.frame.filter + (d.frame.oneToOne ? ' 1:1' : '') : 'classic'}\n`
+      + `MB fb ${d.mem.framebuffers} atlas ${d.mem.atlas} own ${d.mem.own} ground ${d.mem.ground} res ${d.mem.resources} (${d.res.tier ? 'tier ' + d.res.tier : 'full'})\n`
+      + `avg ${d.spikes.fps} fps  p95 ${d.spikes.p95} p99 ${d.spikes.p99} max ${d.spikes.max} ms  >50 ${d.spikes.over50} >100 ${d.spikes.over100} >250 ${d.spikes.over250}\n`
+      + `uploads ${d.up.atlas}/${d.up.own}/${d.up.ground}  allocs fb ${d.up.fb} tex ${d.up.created} res tiles ${d.mem.resTiles || 0} (made ${d.mem.resBuilt || 0}, evicted ${d.mem.resEvicted || 0})  res changes ${d.resChanges}  lost ${d.ctxLost}  renderer ${d.renderer}  DPR mode ${d.dprMode}`
+      + (d.heapMB ? `  heap ${d.heapMB} MB` : '') + '\n'
+      + `atlas pages ${d.mem.atlasPages}/${d.atlasMax}  emptied ${d.atlEmptied} full ${d.atlFull}  own textures ${d.mem.ownTextures} (evicted ${d.ownEvicted})  est. GPU ${d.gpuMB} MB\n`
+      + `load ${d.load ? (d.load.ms / 1000).toFixed(1) + ' s' + (d.load.full ? '' : ' (timed out)') : '-'}  session ${d.sessionMin} min  since reset ${d.statsMin} min  map ${d.map}`;
   }
   if (!R.on) return R;
   const GL_STEP = 16, TEX_MAX = 140;
@@ -80,6 +130,20 @@ const GLR = (() => {
     const k = c && c.style.width ? z * c.width / parseFloat(c.style.width) : 4;
     R.rs = RS = k <= 2.001 ? 2 : HD.FK;
   };
+  const RS0 = typeof HD !== 'undefined' && HD.on ? HD.K : 1;   // (V11: HD on; the frame itself follows RS)
+  // V11 Phase 2 (owner, 2026-12-01; Copper Bluffs, MAPS `hdV11`, with HD on; ?v11p2=0 for the frame as before): the frame is
+  // the drawing buffer's own size, RS = the screen's pixels a view pixel (zoom x devicePixelRatio, as ui.js sets R.screenK),
+  // not HD.K: it no longer grows as the camera zooms out, and is put on the screen 1:1. The pictures are sampled from atlas
+  // pages padded and extruded by ATL_PAD px, with mipmaps (R.v11filter 'mip'; 'linear' or 'nearest' to compare, ?v11filter=).
+  const V11_OFF = /[?&]v11p2=0\b/.test(q), V11F = /[?&]v11filter=(nearest|linear|mip)\b/.exec(q), V11CAP = /[?&]v11cap=([\d.]+)/.exec(q);
+  R.v11cap = V11CAP ? +V11CAP[1] : 0;   // (?v11cap=2, for measuring on a device: the frame no finer than 2 px a view px when zoomed in, as before; 0: none)
+  R.v11filter = V11F ? V11F[1] : 'mip';
+  R.screenK = 0;
+  R.v11 = false;   // (this frame: the screen-sized frame and its sampling in use)
+  R.up = { atlas: 0, own: 0, mips: 0, ground: 0, created: 0, fb: 0 };   // (texture uploads and creations, for the diagnostics)
+  R.v11force = null;   // (tests: false draws this map as before, without reloading)
+  const v11Want = () => !V11_OFF && R.v11force !== false && RS0 > 1 && typeof G !== 'undefined' && G && typeof MAPS !== 'undefined' && !!(MAPS[validMap(G.mapId)] || {}).hdV11;
+  const fpx = (v) => Math.max(1, Math.round(v * RS));   // (frame px from view px)
   let FW = 1, FH = 1, cv = null, gl = null, P = null, loc = null, failed = false;
   const VS = `#version 300 es
 in vec2 aP; in float aD; in vec2 aW; in vec2 aN; uniform vec2 uCam, uSize; out vec2 vW; out vec2 vN;
@@ -88,6 +152,135 @@ void main() { vec2 s = (aP - uCam) / uSize * 2.0 - 1.0; gl_Position = vec4(s.x, 
 precision highp float; in vec2 vW; in vec2 vN; layout(location = 0) out vec4 o; layout(location = 1) out vec4 o1;
 uniform sampler2D uT, uD, uLow, uPatch, uPv; uniform vec2 uT0, uS0, uSS; uniform float uTile, uWorld, uLowOnly, uPatchK, uPatchS, uPvOn, uPvS, uFade, uRes;
 uniform sampler2D uWa, uWb; uniform float uWater, uWm, uWet, uRain, uTime, uSnowy;
+uniform highp sampler2DArray uDet; uniform float uDetK, uDetSnow; uniform sampler2D uGrassT, uDirtT, uRockyT, uCellT, uDryT, uGRockT, uSandT, uWaterT; uniform float uGrassK, uTimeG, uV6, uV7, uV8, uV11;
+float vno(vec2 p);
+const float GRASS_GAIN = ${TERRAIN_TUNE.grassGain.toFixed(3)};   // (the grass texture's brightness, apart from the colour grade: art.js TERRAIN_TUNE)
+const float GRASS_VAR = ${TERRAIN_TUNE.grassVar.toFixed(3)};
+const float GRASS_DETAIL = ${TERRAIN_TUNE.grassDetail.toFixed(3)};   // (structural pass: small tufts and patches, and a third layer against the repeat)   // (slow, irregular light and yellower drifts in it, never brown)
+// Photo detail (textures/ground-detail.webp, CC0 photos from Poly Haven, each layer's colour averaging mid grey): the
+// painted ground multiplied by the photo of what it looks like it is (grass, earth, sand, snow, picked by its colour),
+// at two scales turned against each other so the repeat does not show.
+vec3 detail(vec3 c, vec2 w) {
+  if (uDetK <= 0.0 && uGrassK <= 0.0) return c;
+  vec4 cellV8 = uV8 > 0.5 ? texture(uCellT, w / uWorld) : vec4(0.0);   // (V8: green, tracks; blue, ramps)
+  float lum = dot(c, vec3(0.3, 0.59, 0.11)), sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+  float sn = max(smoothstep(0.5, 0.7, lum) * (1.0 - smoothstep(0.07, 0.16, sat)), uDetSnow * smoothstep(0.35, 0.55, lum));
+  float gr = smoothstep(-0.03, 0.03, c.g - c.r) * (1.0 - sn), sa = smoothstep(0.42, 0.58, lum) * (1.0 - sn) * (1.0 - gr);
+  float di = max(0.0, 1.0 - sn - gr - sa);
+  // (concrete: a grey with next to no colour, Copper Bluffs' pads, is left as painted, not taken for earth or grass)
+  float co = (1.0 - smoothstep(0.05, 0.09, sat)) * (1.0 - sn);   // (V2: wide enough for the pads' weathered grey)
+  gr *= 1.0 - co; sa *= 1.0 - co; di *= 1.0 - co;
+  // (not water: its blue, deep in the painted colour, read as grass and the pond came out as a meadow)
+  float wet = smoothstep(0.0, 0.06, c.b - max(c.r, c.g) * 0.8);
+  gr *= 1.0 - wet; sa *= 1.0 - wet; di *= 1.0 - wet; sn *= 1.0 - wet;
+  vec2 a = w / 72.0, b = mat2(0.8, -0.6, 0.6, 0.8) * w / 181.0 + 0.37;
+  vec3 d = vec3(0.0);
+  if (gr > 0.01) d += gr * mix(texture(uDet, vec3(a, 0.0)).rgb, texture(uDet, vec3(b, 0.0)).rgb, 0.4);
+  if (di > 0.01) d += di * mix(texture(uDet, vec3(a, 1.0)).rgb, texture(uDet, vec3(b, 1.0)).rgb, 0.4);
+  if (sa > 0.01) d += sa * mix(texture(uDet, vec3(a, 2.0)).rgb, texture(uDet, vec3(b, 2.0)).rgb, 0.4);
+  if (sn > 0.01) d += sn * mix(texture(uDet, vec3(a, 3.0)).rgb, texture(uDet, vec3(b, 3.0)).rgb, 0.4);
+  d += vec3(0.502) * max(0.0, 1.0 - sn - gr - sa - di);   // (water and anything else none of the four: left as painted)
+  d = mix(vec3(dot(d, vec3(0.333))), d, 0.5);   // (mostly its light and shade: the painted colour stays the map's)
+  vec3 r = c * mix(vec3(1.0), d * 1.992, uDetK);
+  // The owner's painted grass (textures/grass-pic.webp, from their own reference picture): it takes the place of the painted
+  // grass, with the painted ground's light and shade (hills, worn edges, patches) kept on it.
+  if (uGrassK > 0.0 && gr > 0.01) {
+    vec3 t = mix(texture(uGrassT, w / 60.0).rgb, texture(uGrassT, mat2(0.8, -0.6, 0.6, 0.8) * w / 137.0 + 0.31).rgb, 0.25);   // (the owner's grass tile, 2026-11-29)
+    // (V8 Phase 1, Copper Bluffs: the tile larger on the ground (96 px a repeat, not 60: at play zoom a 60 px repeat put ~7
+    // texels on each screen pixel, so its blades were averaged into a carpet), and its two turned copies switched between
+    // in patches instead of averaged (an average halves the blades' contrast))
+    if (uV8 > 1.5) t = mix(texture(uGrassT, w / 192.0).rgb, texture(uGrassT, mat2(0.8, -0.6, 0.6, 0.8) * w / 233.0 + 0.31).rgb, smoothstep(0.44, 0.56, vno(w / 300.0 + 2.9)));   // (V8 Phase 2: the supplied tile, 8 cells a repeat as drawn for)
+    else if (uV8 > 0.5) t = mix(texture(uGrassT, w / 96.0).rgb, texture(uGrassT, mat2(0.8, -0.6, 0.6, 0.8) * w / 121.0 + 0.31).rgb, smoothstep(0.44, 0.56, vno(w / 150.0 + 2.9)));
+    float sh = clamp(lum / 0.40, 0.8, 1.2);   // (narrow: the reference picture's grass is even)
+    // the owner's map picture (2026-11-28): a clear green, not olive (its grass averages (87, 100, 25)), in broad patches of
+    // lighter yellow-green meadow and deeper green, a few hundred px across
+    float mv = vno(w / 190.0) * 0.6 + vno(w / 75.0 + 7.3) * 0.4;
+    // (the owner's textures, 2026-11-29: green grass, dry grass in broad patches through it, and here and there grass with stones)
+    vec3 dry = texture(uDryT, w / 64.0 + 0.17).rgb, gro = texture(uGRockT, w / 70.0 + 0.41).rgb;
+    if (uV8 < 1.5) t = mix(t, dry, smoothstep(0.6, 0.82, mv) * (uV8 > 0.5 ? 0.22 * (1.0 - cellV8.b) : 0.6));   // (V2: dry patches fewer and fainter: less brown; V8: fainter still, none on the ramps)
+    if (uV8 > 1.5) {   // (V8 Phase 2: the dry-grass slot holds the worn grass: on the ramps, beside the tracks (uCellT green, the grass
+      // pixels there) and in a few soft patches; the stony-grass slot holds the track earth, so no stony patches here)
+      vec3 worn = texture(uDryT, w / 176.0 + 0.17).rgb;
+      t = mix(t, worn, clamp(max(max(cellV8.b * 0.38, cellV8.g * 0.45), smoothstep(0.66, 0.86, mv) * 0.25), 0.0, 0.5));
+    } else
+    t = mix(t, gro, smoothstep(0.74, 0.86, vno(w / 260.0 + 3.7) * 0.7 + vno(w / 90.0 + 1.9) * 0.3));
+    if (GRASS_DETAIL > 0.0 && uV8 < 0.5) {   // (a third, turned layer of the tile breaks its 60 px repeat; small, zero-mean tufts, darker clumps and sunlit blades)
+      t = mix(t, texture(uGrassT, mat2(-0.47, 0.88, -0.88, -0.47) * w / 97.0 + 0.53).rgb, 0.22 * GRASS_DETAIL);
+      float tf = vno(w / 7.0 + 1.7), cl = vno(w / 19.0 + 4.2);
+      t *= 1.0 + ((tf - 0.5) * 0.16 + (smoothstep(0.62, 0.8, cl) - 0.18) * -0.18 + (smoothstep(0.7, 0.85, vno(w / 4.0)) - 0.15) * 0.12) * GRASS_DETAIL;
+    }
+    if (uV8 > 0.5) {   // (V8: small clumps a few pixels across on screen: darker tufts and sunlit tips, in two sizes, from the ground's own
+      // position (no texture), with a slow change in how dense they are; and a touch richer green, less yellow)
+      float c1 = vno(w / 2.6 + 0.7), c2 = vno(w / 5.5 + 4.1), dens = 0.6 + 0.4 * vno(w / 64.0 + 8.3);
+      t *= 1.0 + ((smoothstep(0.58, 0.82, c1) - 0.2) * 0.1 - (smoothstep(0.6, 0.86, c2) - 0.18) * 0.2) * dens * (uV8 > 1.5 ? 0.4 : 1.0);   // (Phase 2: the tile has its own clumps)
+      t *= uV8 > 1.5 ? vec3(0.99, 0.97, 1.4) : vec3(0.97, 1.01, 0.86);   // (Phase 2: the supplied grass has little blue (17 of 34 asked): a little back)
+      t = mix(t, t * vec3(0.93, 0.98, 0.95), cellV8.b * 0.8);   // (the ramps: no sunny yellow)
+      if (uV8 > 2.5) {   // (Phase 3: broad, soft meadow light and shade, a few hundred px across; the darker drifts a deeper green, the
+        // lighter not yellower; about even on average)
+        float mv8 = vno(w / 430.0 + 1.3) * 0.6 + vno(w / 180.0 + 6.1) * 0.4;
+        t *= 1.0 + (mv8 - 0.5) * 0.18;
+        t = mix(t, t * vec3(0.93, 1.0, 0.9), smoothstep(0.5, 0.3, mv8) * 0.6);
+      }
+    }
+    t *= GRASS_GAIN;   // (the grass's own brightness, apart from the grade)
+    if (uV11 > 0.5) {   // (V11 Phase 3, Copper Bluffs: the grass a warm olive, not lime: a little less saturated, green down and red up;
+      // richer midtones (a gentle curve about the grass's middle) and more of the painted shade kept (sh below), so the baked shade
+      // under woods, rocks and crag feet reads as depth)
+      float lt = dot(t, vec3(0.3, 0.59, 0.11));
+      t = mix(vec3(lt), t, 0.88) * vec3(1.045, 0.955, 1.02);
+      t = 0.36 + (t - 0.36) * 1.1;
+    }
+    t *= 1.0 + (vno(w / 170.0) - 0.5) * GRASS_VAR * 2.0 + (vno(w / 47.0 + 5.1) - 0.5) * GRASS_VAR;
+    t = mix(t, t * vec3(1.06, 1.04, 0.84), smoothstep(0.55, 0.85, vno(w / 230.0 + 2.3)) * GRASS_VAR * 3.0);
+    // (V7 Phase 1, Copper Bluffs only: low growth painted in a deep green no grass has (green over red above about 1.6;
+    // grass reaches 1.43) keeps more of its painted light and shade, so shrubs, the forest floor and contact shadows show
+    // through the grass texture: darker below, lit on top, a deeper green)
+    if (uV7 > 0.5) { float lv = smoothstep(1.45, 1.62, c.g / max(c.r, 0.02)) * (1.0 - wet); sh = mix(sh, clamp(lum / 0.40, 0.38, 1.4), lv); t *= mix(vec3(1.0), vec3(0.8, 0.97, 0.7), lv); }
+    if (uV8 > 0.5) sh = min(sh, mix(1.2, 1.06, cellV8.b));   // (V8: the lit side of a ramp not bleached)
+    if (uV11 > 0.5) sh = min(sh, clamp(lum / 0.40, 0.66, 1.2));   // (V11 Phase 3: darker painted shade comes through)
+    r = mix(r, t * sh, gr * uGrassK);
+  }
+  // bare earth and sand: a photo of a trodden path (textures/dirt-pic.webp, Poly Haven CC0) in the map picture's tan, pebbles
+  // and a few tufts in it, instead of the painted earth's smooth colour
+  if (uGrassK > 0.0 && di + sa > 0.01) {
+    vec3 t = mix(texture(uDirtT, w / 64.0).rgb, texture(uSandT, w / 64.0 + 0.29).rgb, sa / max(di + sa, 1e-3));   // (the owner's dirt and sand, 2026-11-29)
+    float sh = clamp(lum / 0.50, 0.75, 1.25);
+    if (uV8 > 0.5) {   // (V8: on the tracks (uCellT green) and ramps (blue): the earth, never the bright sand; a muted brown-ochre, and
+      // more of the painted light kept, so the faint ruts and the grass creeping in show)
+      float rdk = max(cellV8.g, cellV8.b);
+      vec3 dt = uV8 > 1.5 ? mix(texture(uGRockT, w / 144.0).rgb, texture(uGRockT, mat2(0.8, -0.6, 0.6, 0.8) * w / 173.0 + 0.4).rgb, smoothstep(0.44, 0.56, vno(w / 260.0 + 5.3))) * (uV8 > 2.5 ? vec3(1.3, 1.44, 1.38) : vec3(1.2, 1.31, 1.3))   // (Phase 3: toward the target's (160, 133, 65))   // (V8 Phase 2: the supplied track earth, 6 cells a repeat)
+        : mix(texture(uDirtT, w / 72.0).rgb, texture(uSandT, mat2(0.8, -0.6, 0.6, 0.8) * w / 90.0 + 0.4).rgb, 0.5) * vec3(1.06, 1.17, 0.96);   // (the dirt tile alone is red-brown: half the sand's ochre in it, less blue)
+      t = mix(t, dt, rdk);
+      sh = mix(sh, clamp(lum / 0.5, 0.55, 1.16), rdk);
+    }
+    r = mix(r, t * sh, (di + sa) * uGrassK);
+    if (uV8 > 1.5) r = mix(r, texture(uDryT, w / 176.0 + 0.17).rgb * GRASS_GAIN * vec3(0.99, 0.97, 1.4) * clamp(lum / 0.42, 0.8, 1.06), (uV8 > 2.5 ? max(cellV8.b, cellV8.a) : cellV8.b) * (1.0 - cellV8.g) * (uV8 > 2.5 ? 0.72 : 0.6) * (di + sa) * uGrassK);   // (Phase 3: also the sandy patches a few cells from a crag's foot (uCellT alpha); the foot itself, its scree and talus, as they are)   // (V8 Phase 2: bare patches on a ramp (not its track) mostly the worn grass: a grassy slope, a little worn)
+  }
+  // open water: the owner's water texture, drifting slowly, with the painted water's light and dark (deep, shallow) kept
+  if (uGrassK > 0.0 && wet > 0.01) {
+    vec2 q = w / 90.0 + vec2(uTimeG * 0.006, uTimeG * 0.0025);
+    vec3 t = mix(texture(uWaterT, q).rgb, texture(uWaterT, mat2(0.8, -0.6, 0.6, 0.8) * w / 133.0 - vec2(uTimeG * 0.004, 0.0)).rgb, 0.35);
+    if (uV6 > 1.5 && uV6 < 2.5) {   // (V6 Phase 2: the repeat and drift damped toward the texture's own mean (its smallest mip), with a third, still, turned layer at another scale, so no repeat lines up)
+      vec3 tm = textureLod(uWaterT, w / 90.0, 9.0).rgb, t3 = texture(uWaterT, mat2(0.6, 0.8, -0.8, 0.6) * w / 211.0 + 0.17).rgb;
+      t = tm + (t - tm) * 0.45 + (t3 - tm) * 0.2;
+    }
+    r = mix(r, t * (uV6 > 2.5 ? 1.0 : 1.25) * clamp(lum / 0.3, 0.8, 1.25), wet * uGrassK * smoothstep(0.08, 0.3, c.b - c.r));
+    if (uV6 > 2.5) r = mix(r, r * vec3(1.78, 1.37, 1.23) * (1.0 + (vno(w / 41.0 + vec2(uTimeG * 0.03, uTimeG * 0.012)) - 0.5) * 0.05 + (vno(w / 13.0 - vec2(uTimeG * 0.02, 0.0)) - 0.5) * 0.02), wet * smoothstep(0.08, 0.3, c.b - c.r));   // (only real water: "wet" alone also took neutral grey (concrete) and the crags' cool stone, and tinted them; V6 Phase 4 fix)   // (the supplied tile: calibrated so it shows on screen as its own colour (the light and the scene's grade darken and cool water: measured 30,49,78 for a 54,67,96 tile), only the soft ripples)
+    else if (uV6 > 0.5) {   // (V6: the target's muted slate blue: less saturated, a touch warmer; measured (38,60,96) -> about (53,65,94))
+      vec3 sl = mix(r, vec3(dot(r, vec3(0.3, 0.59, 0.11))), 0.32) * vec3(1.27, 1.16, 1.18);
+      if (uV6 > 1.5) {   // (Phase 2: softer, broader ripples; the texture itself damped where it is sampled, above)
+        sl *= 1.0 + (vno(w / 41.0 + vec2(uTimeG * 0.03, uTimeG * 0.012)) - 0.5) * 0.05 + (vno(w / 13.0 - vec2(uTimeG * 0.02, 0.0)) - 0.5) * 0.02;
+      } else sl *= 1.0 + (vno(w / 23.0 + vec2(uTimeG * 0.05, uTimeG * 0.02)) - 0.5) * 0.06;   // (slow, faint ripples of light)
+      r = mix(r, sl, wet * smoothstep(0.08, 0.3, c.b - c.r));   // (only real water: V6 Phase 4 fix, as above)
+    }   // (the owner's second water tile, 2026-11-29, is already the deep navy of their map picture: lifted only a little; the first was darker, 2.1)
+  }
+  // rocky ground round the rock outcrops (uCellT: a texel a cell, 1 on loose rock cells), its edge ragged
+  if (uGrassK > 0.0) {
+    float rk = smoothstep(0.3, 0.6, texture(uCellT, w / uWorld).r + (vno(w / 9.0) - 0.5) * 0.35 + (vno(w / 3.5) - 0.5) * 0.12) * (1.0 - wet);
+    if (rk > 0.01) r = mix(r, texture(uRockyT, w / 52.0).rgb * clamp(lum / 0.42, 0.8, 1.2), rk * uGrassK);
+  }
+  return r;
+}
 // (a hash with no sin(): sin of large numbers loses precision on GPUs and the noise turned to speckle far into the map)
 float hsh(vec2 p) { vec3 q = fract(vec3(mod(p, 4096.0).xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vno(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
@@ -152,7 +345,7 @@ void main() {
   vec2 uv = (vW - uT0) / uTile;
   if (uRes > 0.5) {   // (stage 6: the compressed sheet, uT, with the tile's overlay of marks, uD, premultiplied)
     vec3 b = texture(uT, (vW - uS0) / uSS).rgb; vec4 v = texture(uD, uv);
-    vec3 g = b * (1.0 - v.a) + v.rgb; if (uWater > 0.5) g = water(g, vW);
+    vec3 g = detail(b, vW) * (1.0 - v.a) + v.rgb; if (uWater > 0.5) g = water(g, vW);
     o = vec4(g, 1.0); o1 = vec4(vN * 0.5 + 0.5, 0.0, 1.0); return;
   }
   // The stand-in for a tile not uploaded yet: the blurred preview where it is done, else a pixel a cell; a tile just in
@@ -162,6 +355,7 @@ void main() {
   vec4 d = texture(uD, uv); c.rgb = mix(c.rgb, d.rgb, d.a * (1.0 - uLowOnly));
   if (uLowOnly < 0.5 && uFade < 1.0) c.rgb = mix(lo.rgb, c.rgb, uFade);
   if (uPatchK > 0.0) { vec4 p = texture(uPatch, vW / uPatchS); vec3 s = vec3(sl(c.r, p.r), sl(c.g, p.g), sl(c.b, p.b)); c.rgb = mix(c.rgb, s, p.a * uPatchK); }
+  c.rgb = mix(c.rgb, detail(c.rgb, vW), 1.0 - d.a * (1.0 - uLowOnly));   // (not under the marks of battle)
   if (uWater > 0.5 && uLowOnly < 0.5) c.rgb = water(c.rgb, vW);
   o = vec4(c.rgb, 1.0); o1 = vec4(vN * 0.5 + 0.5, 0.0, 1.0);   // (o1: the normals' layer; the ground's from the hills (stage 5): flat ground (0, 0) is lit as 2D)
 }`;
@@ -194,16 +388,16 @@ void main() {
     } catch (_) {}
     try { const ext = gl.getExtension('WEBGL_debug_renderer_info'); R.gpu = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)).slice(0, 160); } catch (_) {}
     cv.addEventListener('webglcontextrestored', () => note('context restored'));
-    cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); failed = true; unlive(); note('context lost'); });   // (handled: the 2D way carries on)
+    cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); failed = true; R.ctxLost++; unlive(); note('context lost'); });   // (handled: the 2D way carries on)
     const mk = (t, s) => { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); return h; };
     P = gl.createProgram(); gl.attachShader(P, mk(gl.VERTEX_SHADER, VS)); gl.attachShader(P, mk(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(P);
     if (!gl.getProgramParameter(P, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P));
     gl.useProgram(P);
     loc = {};
     for (const n of ['uCam', 'uSize', 'uT', 'uD', 'uLow', 'uPatch', 'uT0', 'uTile', 'uWorld', 'uLowOnly', 'uPatchK', 'uPatchS', 'uPv', 'uPvOn', 'uPvS', 'uFade', 'uRes', 'uS0', 'uSS',
-      'uWa', 'uWb', 'uWater', 'uWm', 'uWet', 'uRain', 'uTime', 'uSnowy']) loc[n] = gl.getUniformLocation(P, n);
+      'uWa', 'uWb', 'uWater', 'uWm', 'uWet', 'uRain', 'uTime', 'uSnowy', 'uDet', 'uDetK', 'uDetSnow', 'uGrassT', 'uDirtT', 'uRockyT', 'uCellT', 'uDryT', 'uGRockT', 'uSandT', 'uWaterT', 'uTimeG', 'uGrassK', 'uV6', 'uV7', 'uV8', 'uV11']) loc[n] = gl.getUniformLocation(P, n);
     for (const n of ['aP', 'aD', 'aW', 'aN']) loc[n] = gl.getAttribLocation(P, n);
-    gl.uniform1i(loc.uT, 0); gl.uniform1i(loc.uD, 1); gl.uniform1i(loc.uLow, 2); gl.uniform1i(loc.uPatch, 3); gl.uniform1i(loc.uPv, 4); gl.uniform1i(loc.uWa, 5); gl.uniform1i(loc.uWb, 6);
+    gl.uniform1i(loc.uT, 0); gl.uniform1i(loc.uD, 1); gl.uniform1i(loc.uLow, 2); gl.uniform1i(loc.uPatch, 3); gl.uniform1i(loc.uPv, 4); gl.uniform1i(loc.uWa, 5); gl.uniform1i(loc.uWb, 6); gl.uniform1i(loc.uDet, 7); gl.uniform1i(loc.uGrassT, 8); gl.uniform1i(loc.uDirtT, 9); gl.uniform1i(loc.uRockyT, 10); gl.uniform1i(loc.uCellT, 11); gl.uniform1i(loc.uDryT, 12); gl.uniform1i(loc.uGRockT, 13); gl.uniform1i(loc.uSandT, 14); gl.uniform1i(loc.uWaterT, 15);
     R.buf = gl.createBuffer(); R.ibuf = gl.createBuffer();
     R.none = texFrom(null);
     return true;
@@ -268,9 +462,10 @@ void main() {
         gl.deleteTexture(old[1].g); if (old[1].d) gl.deleteTexture(old[1].d); S.tex.delete(old[0]);
       }
       e = { g: texFrom(t.g), d: t.d ? texFrom(t.d) : null, born: 0 };
+      R.up.ground++; R.up.created++;
       S.tex.set(k, e);
     } else {
-      gl.bindTexture(gl.TEXTURE_2D, e.g); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, t.g);
+      gl.bindTexture(gl.TEXTURE_2D, e.g); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, t.g); R.up.ground++;
       if (t.d) { if (!e.d) e.d = texFrom(t.d); else { gl.bindTexture(gl.TEXTURE_2D, e.d); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, t.d); } }
     }
     e.t = t; e.ver = t.ver; e.used = S.frame;
@@ -310,12 +505,191 @@ void main() {
     gl.uniform1f(loc.uWm, Math.max(0, Math.min(1, (G.t - WT.at) / F.dt)));
     gl.uniform1f(loc.uWet, S.wet); gl.uniform1f(loc.uRain, S.L); gl.uniform1f(loc.uTime, G.t % 1000); gl.uniform1f(loc.uSnowy, 0);
   }
+  // The hills' hollows and crests in the light pass (uHollow: strength, 0 off; uHollowR: how far apart, view px). ?hollow=k
+  const HOLLOW = { k: +(new URLSearchParams(location.search).get('hollow') || 0),   // (off: the owner's reference picture, 2026-11-28; ?hollow=3.5 to see it)
+    r: +(new URLSearchParams(location.search).get('hollowr') || 16) };
+  // The photo detail (FS detail()): four 256 px layers stacked in one picture, loaded once, mipmapped and repeating;
+  // strength 0 until it is in (and with ?det=0).
+  const DET = R.det = { k: +(new URLSearchParams(location.search).get('det') || 0.75), grass: !/[?&]grass=0\b/.test(location.search) };
+  function detBind() {
+    if (!DET.t) {
+      DET.t = gl.createTexture(); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, DET.t);
+      gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA, 1, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 255]));
+      if (DET.k > 0 && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function')   // (fetched like the baked files: not from file://, where it would taint the canvas)
+        fetch('textures/ground-detail.webp').then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) DET.img = im; }).catch(() => {});
+    }
+    if (DET.img && !DET.up) {
+      DET.up = true; gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, DET.t);
+      try { gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA, DET.img.width, DET.img.width, DET.img.height / DET.img.width, 0, gl.RGBA, gl.UNSIGNED_BYTE, DET.img); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); }
+      catch (err) { DET.k = 0; note('detail off: ' + (err && err.message)); }
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    }
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, DET.t);
+    // the owner's painted grass (detail() above): not on winter or fen maps; ?grass=0 for the painted ground's own
+    if (!DET.gt) {
+      DET.gt = gl.createTexture(); gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, DET.gt);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 64, 255]));
+      if (DET.grass && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function')
+        fetch(texUrl('grass-pic')).then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) DET.gImg = im; }).catch(() => {});
+      DET.dt = gl.createTexture(); gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, DET.dt);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([157, 130, 63, 255]));
+      if (DET.grass && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function')
+        fetch(texUrl('dirt-pic')).then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) DET.dImg = im; }).catch(() => {});
+    }
+    if (DET.dImg && !DET.dUp) {
+      DET.dUp = true; gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, DET.dt);
+      try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, DET.dImg); gl.generateMipmap(gl.TEXTURE_2D); } catch (_) {}
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);   // (the owner's seamless dirt, 2026-11-29)
+    }
+    gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, DET.dt);
+    // the owner's rocky ground (textures/rocky-pic.webp) and the map of loose rock cells it goes on
+    if (!DET.rt) {
+      DET.rt = gl.createTexture(); gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, DET.rt);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([113, 99, 65, 255]));
+      if (DET.grass && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function')
+        fetch(texUrl('rocky-pic')).then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) DET.rImg = im; }).catch(() => {});
+    }
+    if (DET.rImg && !DET.rUp) {
+      DET.rUp = true; gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, DET.rt);
+      try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, DET.rImg); gl.generateMipmap(gl.TEXTURE_2D); } catch (_) {}
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    }
+    gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, DET.rt);
+    const ck = G && G.terr ? G.mapId + ':' + NCELLS + ':' + G.terr.length + ':' + (typeof tpackV8For === 'function' && tpackV8For(G.mapId)) : '';
+    if (DET.ck !== ck) {
+      DET.ck = ck; if (!DET.ct) DET.ct = gl.createTexture();
+      const px = new Uint8Array(NCELLS * 4);
+      if (G && G.terr) for (let c = 0; c < NCELLS; c++) if (G.terr[c] === 3 && !(G.cliff && G.cliff[c])) {   // (the cell, and a skirt of rubble round it on open ground)
+        const x = c % MAP, y = (c / MAP) | 0;
+        for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+          const X = x + i, Y = y + j, k = Y * MAP + X; if (X < 0 || Y < 0 || X >= MAP || Y >= MAP || G.terr[k] >= 4) continue;
+          const v = i || j ? (Math.max(Math.abs(i), Math.abs(j)) === 1 ? 170 : 0) : 255;   // (V2: a narrower rubble skirt: less brown) if (v > px[k * 4]) { px[k * 4] = v; px[k * 4 + 3] = 255; }
+        }
+      }
+      gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, DET.ct);
+      if (G && G.terr && typeof tpackV8For === 'function' && tpackV8For(G.mapId)) {   // (V8: green, the cells a track runs through and their
+        // neighbours (fading); blue, the ramps: sloping cells that are not crags. Unused channels, so no new texture)
+        for (const line of G.road || []) for (let i = 1; i < line.length; i++) {
+          const a = line[i - 1], b = line[i], n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 6) || 1;
+          for (let k = 0; k <= n; k++) {
+            const x = (a.x + (b.x - a.x) * k / n) / CELL, y = (a.y + (b.y - a.y) * k / n) / CELL;
+            for (let j = -2; j <= 2; j++) for (let i2 = -2; i2 <= 2; i2++) {
+              const X = Math.floor(x) + i2, Y = Math.floor(y) + j; if (X < 0 || Y < 0 || X >= MAP || Y >= MAP) continue;
+              const d = Math.hypot(X + 0.5 - x, Y + 0.5 - y), v = Math.round(255 * Math.max(0, Math.min(1, (1.9 - d) / 1.1)));
+              const q = (Y * MAP + X) * 4; if (v > px[q + 1]) { px[q + 1] = v; px[q + 3] = 255; }
+            }
+          }
+        }
+        if (typeof tpackV8P3 === 'function' && tpackV8P3(G.mapId) && G.cliff) {   // (Phase 3, alpha: 2-5 cells from a crag, not next to it)
+          const dmin = new Uint8Array(NCELLS).fill(9);
+          for (let c = 0; c < NCELLS; c++) if (G.cliff[c]) { const x = c % MAP, y = (c / MAP) | 0; for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= MAP || Y >= MAP) continue; const k = Y * MAP + X, d = Math.max(Math.abs(i), Math.abs(j)); if (d < dmin[k]) dmin[k] = d; } }
+          for (let c = 0; c < NCELLS; c++) px[c * 4 + 3] = G.terr[c] < 4 && !G.cliff[c] ? (dmin[c] === 2 ? 200 : dmin[c] >= 3 && dmin[c] <= 5 ? 255 : 0) : 0;
+        }
+        if (G.hgt) for (let y = 1; y < MAP - 1; y++) for (let x = 1; x < MAP - 1; x++) {
+          const c = y * MAP + x; if (G.terr[c] >= 4 || G.cliff && (G.cliff[c] || G.cliff[c + 1] || G.cliff[c - 1] || G.cliff[c + MAP] || G.cliff[c - MAP])) continue;   // (not by a crag: the jump is not a ramp)
+          const sl = Math.max(Math.abs(G.hgt[c + 1] - G.hgt[c - 1]), Math.abs(G.hgt[c + MAP] - G.hgt[c - MAP]));
+          const v = Math.round(255 * Math.max(0, Math.min(1, (sl - 1.5) / 4))); if (v) { px[c * 4 + 2] = v; px[c * 4 + 3] = 255; }
+        }
+      }
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, MAP, MAP, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+    gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, DET.ct);
+    // more of the owner's ground textures (2026-11-29): dry grass, grass with stones, sand, water; each seamless, repeating
+    if (!DET.more) {
+      DET.more = [['drygrass-pic', 12, [150, 140, 60]], ['grassrock-pic', 13, [110, 110, 50]], ['sand-pic', 14, [180, 130, 70]], ['water-pic', 15, [20, 50, 80]]].map(([f, u, c0]) => {
+        const e = { u, t: gl.createTexture(), img: null, up: false };
+        gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, e.t);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([...c0, 255]));
+        if (DET.grass && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function')
+          fetch(texUrl(f)).then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) e.img = im; }).catch(() => {});
+        return e;
+      });
+    }
+    for (const e of DET.more) {
+      gl.activeTexture(gl.TEXTURE0 + e.u); gl.bindTexture(gl.TEXTURE_2D, e.t);
+      if (e.img && !e.up) {
+        e.up = true;
+        try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, e.img); gl.generateMipmap(gl.TEXTURE_2D); } catch (_) {}
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      }
+    }
+    gl.uniform1f(loc.uTimeG, G ? G.t % 10000 : 0);
+    if (DET.gImg && !DET.gUp) {
+      DET.gUp = true; gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, DET.gt);
+      try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, DET.gImg); gl.generateMipmap(gl.TEXTURE_2D); }
+      catch (err) { DET.grass = false; note('grass off: ' + (err && err.message)); }
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    }
+    gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, DET.gt);
+    const themed = typeof G !== 'undefined' && G && typeof mapTheme === 'function' && (mapTheme(G.mapId) === 'snow' || mapTheme(G.mapId) === 'marsh');
+    gl.uniform1f(loc.uGrassK, DET.gUp && DET.grass && !themed ? 1 : 0);
+    {   // (V8 Phase 1, Copper Bluffs: the grass and earth textures filtered anisotropically: the ground is seen squashed 2:1 and
+      // turned, so a plain mipmap blurs it across)
+      const v8 = typeof G !== 'undefined' && G && typeof tpackV8For === 'function' && tpackV8For(G.mapId);
+      gl.uniform1f(loc.uV8, v8 ? 1 : 0);
+      const AN = DET.anExt === undefined ? (DET.anExt = gl.getExtension('EXT_texture_filter_anisotropic')) : DET.anExt;
+      const anQ = /[?&]aniso=(\d+)/.exec(location.search), want = v8 && AN ? Math.max(1, Math.min(anQ ? +anQ[1] : 8, gl.getParameter(AN.MAX_TEXTURE_MAX_ANISOTROPY_EXT))) : 1;   // (?aniso=N to try another level; 1 for none)
+      const ver = want + ':' + (DET.more ? DET.more.filter((e) => e.up).length : 0) + ':' + !!DET.gUp + ':' + !!DET.dUp;
+      if (AN && DET.anVer !== ver) {
+        DET.anVer = ver;
+        for (const [u, t] of [[8, DET.gt], [9, DET.dt], ...(DET.more || []).filter((e) => e.u !== 15).map((e) => [e.u, e.t])]) if (t) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); gl.texParameterf(gl.TEXTURE_2D, AN.TEXTURE_MAX_ANISOTROPY_EXT, want); }
+        gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, DET.gt);
+      }
+    }
+    gl.uniform1f(loc.uV11, typeof G !== 'undefined' && G && typeof tpackV11P3 === 'function' && tpackV11P3(G.mapId) ? 1 : 0);   // (V11 Phase 3: the grass's grade)
+    gl.uniform1f(loc.uV7, typeof G !== 'undefined' && G && typeof tpackV7For === 'function' && tpackV7For(G.mapId) ? 1 : 0);   // (V7: low growth kept through the grass texture)
+    gl.uniform1f(loc.uV6, typeof G !== 'undefined' && G && typeof tpackV6For === 'function' && tpackV6For(G.mapId) ? (DET.w6 ? 3 : tpackV6P2(G.mapId) ? 2 : 1) : 0);   // (3: the supplied water tile, already the target's slate: not graded again)   // (V6: slate water; 2: Phase 2)
+    {   // (V6 Phase 2: the supplied water tile, on a map with the V6 package, in the water texture's own slot (15); the usual one back elsewhere)
+      const want = typeof G !== 'undefined' && G && typeof tpackV6ArtFor === 'function' && tpackV6ArtFor(G.mapId) && tpackV6Has('water'), we = DET.more && DET.more[3];
+      if (we && !!want !== !!DET.w6) {
+        gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, we.t);
+        try {
+          if (want) { const W6 = TPACK_V6.water; gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, W6.w, W6.h, 0, gl.RGB, gl.UNSIGNED_BYTE, tpackDec(W6.b64)); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); }
+          else if (we.img) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, we.img);
+          gl.generateMipmap(gl.TEXTURE_2D);
+        } catch (_) {}
+        DET.w6 = !!want;
+      }
+    }
+    {   // (V8 Phase 2: the supplied ground tiles on Copper Bluffs, in slots that are there already: the grass in the grass slot (8),
+      // the worn grass in the dry-grass slot (12), the track earth in the stony-grass slot (13). The dirt slot (9) is left as it
+      // is, as every bare earth on the map (the shores too) is drawn with it. Fetched only for the map; the usual ones put back
+      // elsewhere. uV8 2 once they are in.)
+      const want = typeof G !== 'undefined' && G && typeof tpackV8P2 === 'function' && tpackV8P2(G.mapId);
+      if (want && !DET.v8img && !DET.v8load && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function') {
+        DET.v8load = true;
+        Promise.all(['grass', 'worn', 'road'].map((f) => fetch('textures/v8/' + f + '.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error(f)))).then((b) => createImageBitmap(b))))
+          .then((ims) => { DET.v8img = ims; }).catch(() => {});
+      }
+      const on = !!(want && DET.v8img), olds = [DET.gImg, DET.more && DET.more[0].img, DET.more && DET.more[1].img];
+      if (on !== !!DET.v8on && DET.gUp && DET.more && (on || olds.every(Boolean))) {
+        const T = [[8, DET.gt], [12, DET.more[0].t], [13, DET.more[1].t]];
+        T.forEach(([u, t], i) => {
+          gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t);
+          try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, on ? DET.v8img[i] : olds[i]); gl.generateMipmap(gl.TEXTURE_2D); } catch (_) {}
+        });
+        DET.v8on = on;
+      }
+      if (DET.v8on) gl.uniform1f(loc.uV8, typeof tpackV8P3 === 'function' && tpackV8P3(G.mapId) ? 3 : 2);   // (3: Phase 3's finish)
+    }
+    gl.activeTexture(gl.TEXTURE7);
+    gl.uniform1f(loc.uDetK, DET.up ? DET.k : 0); gl.uniform1f(loc.uDetSnow, typeof snowy === 'function' && snowy() ? 1 : 0);
+  }
   // Draws the ground of world box (sx, sy, sw, sh) into the 2D view canvas v (VW x VH, top left (vx, vy) on the view
   // plane). False when WebGL cannot: the caller draws it the 2D way.
   R.ground = (v, vx, vy, VW, VH, sx, sy, sw, sh) => {
     R.lit = false; R.waterOn = false;   // (set again by listEnd when this frame's light pass ran; by waterBind when the water is drawn)
     if (typeof FRAME_RS !== 'undefined') FRAME_RS = 1;   // (the 2D way, unless WebGL draws this frame)
     if (failed || R.paused || !G || !G.ground || !G.ground.gl) return false;   // (paused: tools draw a frame the 2D way to compare)
+    R.v11 = v11Want() && R.screenK > 0;
+    RS = R.v11 ? Math.max(0.25, Math.min(R.v11cap || 8, R.screenK)) : (typeof HD !== 'undefined' && HD.on ? HD.FK || HD.K : 1); R.rs = RS;   // (V11 maps: the screen's own scale; others: the RA2 build's frame, HD.FK, and its adaptive pick below)
     try {
       if (!gl && !init()) return false;
       try { gpuBegin(); } catch (_) { tq = false; }
@@ -324,21 +698,21 @@ void main() {
       // makes again tree blocks, crags and the like to save memory; their textures were kept for ever (a phone's 3 v 3
       // battle ran out of memory after some 17 minutes, 2026-11-21). One drawn again later is simply uploaded again.
       const tNow = performance.now();
-      if (R.frames % 60 === 0) for (const [img, e] of texOf) if (tNow - e.used > TEX_IDLE) { gl.deleteTexture(e.t); texOf.delete(img); }
+      if (R.frames % 60 === 0) for (const [img, e] of texOf) if (tNow - e.used > TEX_IDLE) { gl.deleteTexture(e.t); texOf.delete(img); R.ownEvicted = (R.ownEvicted || 0) + 1; }
       if (atlWipe && atl && atl.length) { atlWipe = false; let a = 0; for (let i = 1; i < atl.length; i++) if (atl[i].born < atl[a].born) a = i; emptyAtlas(atl[a]); }
       const A = G.ground.gl;
       try { resTick(A); } catch (err) { resOff(S.res, 'tick: ' + (err && err.message)); }
       const R6 = S.res && S.res.state === 'ready' ? S.res : null;
-      frsPick();
+      if (!R.v11) frsPick();   // (the RA2 build's adaptive frame; a V11 map's frame is already the screen's size)
       FW = VW; FH = VH;   // (the frame's size: the view's)
-      sceneFb(VW * RS, VH * RS);   // (stage 4: into the scene's framebuffer, colour and normals; the light pass draws it into the canvas)
+      sceneFb(fpx(VW), fpx(VH));   // (stage 4: into the scene's framebuffer, colour and normals; the light pass draws it into the canvas)
       if (typeof FRAME_RS !== 'undefined') FRAME_RS = RS;
-      gl.viewport(0, 0, VW * RS, VH * RS); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.viewport(0, 0, fpx(VW), fpx(VH)); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.BLEND);
       gl.useProgram(P);
-      if (RS > 1) { const ls = linSampler(); gl.bindSampler(0, ls); gl.bindSampler(1, ls); }   // (HD: the ground's tiles sampled smoothly, not in blocks; unbound after R.ground)
+      if (RS > 1 || R.v11) { const ls = linSampler(); gl.bindSampler(0, ls); gl.bindSampler(1, ls); }   // (HD: the ground's tiles sampled smoothly, not in blocks; unbound after R.ground; V11: at any scale)
       gl.uniform2f(loc.uCam, vx, vy); gl.uniform2f(loc.uSize, VW, VH); gl.uniform1f(loc.uTile, A.T); gl.uniform1f(loc.uWorld, WORLD);
-      waterBind();
+      waterBind(); detBind();
       // The stand-in (a pixel a cell) for tiles not painted yet; the look's soft patches.
       const low = A.low();
       if (S.lowSrc !== low) { if (S.low) gl.deleteTexture(S.low); S.low = texFrom(low); S.lowSrc = low; gl.bindTexture(gl.TEXTURE_2D, S.low); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); }
@@ -816,7 +1190,9 @@ void main() {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    if (R.v11 && R.v11filter === 'mip') { gl.generateMipmap(gl.TEXTURE_2D); mipTex.add(t); R.up.mips++; } else mipTex.delete(t);   // (V11: its levels too)
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    R.up.own++; if (!e) R.up.created++;
     texOf.set(img, { t, w, h, ver: img._ver, used: performance.now() });   // (_ver: a picture that changes, drawn again into its texture when it has)
     return t;
   }
@@ -829,14 +1205,54 @@ void main() {
   const ATL = 2048, ATL_N = typeof GROUND_ROOMY !== 'undefined' && !GROUND_ROOMY ? 2 : 3, PIC_MAX = 400, NRM_MS = 3, TEX_IDLE = 10000;   // (phones: 2 pages, 33.5 MB less: owner, 2026-11-21)
   const SHOW_N = /[?&]gl=normals\b/.test(q);
   let atl = null, nrmSpend = 0, atlWipe = false;
+  // V11 Phase 2: the pages' layout. Padded (ATL_PAD px, the picture's edge carried out into it, so smooth sampling never takes
+  // a neighbour's colour), with ATL_LV mip levels each picture writes for itself (its padded box on whole multiples of 4, so
+  // its level 1 and 2 boxes are exact: no page-wide mipmap pass when a picture is added). R.v11 off: 1 px apart, one level,
+  // as before. A change of layout empties the pages (atlEpoch: a picture's old spot no longer counts).
+  let ATL_PAD = 1, ATL_LV = 1, atlEpoch = 0;
+  const mipTex = new WeakSet();   // (textures with their mip levels filled)
+  const padCv = [null, null, null];
+  function atlLayout() {
+    const f = R.v11 ? R.v11filter : 'nearest', pad = f === 'nearest' ? 1 : 2, lv = f === 'mip' ? 2 : 1;   // (2 levels: the most a picture is shrunk is about 2.3x (HD pictures at a frame scale of 0.88); padding 2 keeps level 1 clean)
+    if (pad === ATL_PAD && lv === ATL_LV) return;
+    if (atl) for (const A of atl) if (A) { gl.deleteTexture(A.t); gl.deleteTexture(A.n); }
+    atl = null; ATL_PAD = pad; ATL_LV = lv; atlEpoch++;
+  }
+  // The picture in a padded box (level 0) and its smaller levels, each made from the one before (canvas smoothing 'high').
+  function padLevels(img) {
+    const P = ATL_PAD, w = img.width, h = img.height, A = (1 << ATL_LV) - 1, W = (w + 2 * P + A) & ~A, H = (h + 2 * P + A) & ~A, out = [];
+    const c = padCv[0] || (padCv[0] = document.createElement('canvas')); c.width = W; c.height = H;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+    g.drawImage(img, P, P);
+    g.drawImage(img, 0, 0, 1, h, 0, P, P, h); g.drawImage(img, w - 1, 0, 1, h, P + w, P, W - P - w, h);
+    g.drawImage(img, 0, 0, w, 1, P, 0, w, P); g.drawImage(img, 0, h - 1, w, 1, P, P + h, w, H - P - h);
+    g.drawImage(img, 0, 0, 1, 1, 0, 0, P, P); g.drawImage(img, w - 1, 0, 1, 1, P + w, 0, W - P - w, P);
+    g.drawImage(img, 0, h - 1, 1, 1, 0, P + h, P, H - P - h); g.drawImage(img, w - 1, h - 1, 1, 1, P + w, P + h, W - P - w, H - P - h);
+    out.push(c);
+    for (let l = 1; l < ATL_LV; l++) {
+      const prev = out[l - 1], d = padCv[l] || (padCv[l] = document.createElement('canvas'));
+      d.width = Math.max(1, prev.width >> 1); d.height = Math.max(1, prev.height >> 1);
+      const dg = d.getContext('2d'); dg.imageSmoothingEnabled = true; dg.imageSmoothingQuality = 'high'; dg.drawImage(prev, 0, 0, d.width, d.height);
+      out.push(d);
+    }
+    return out;
+  }
+  function atlUpload(t, x, y, img, one) {   // (x, y: the picture's own top left; its padded box starts ATL_PAD before; one: level 0 only, the normal maps)
+    gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    if (ATL_PAD === 1) gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    else { const L = padLevels(img); L.forEach((c, l) => { if (!l || !one) gl.texSubImage2D(gl.TEXTURE_2D, l, (x - ATL_PAD) >> l, (y - ATL_PAD) >> l, gl.RGBA, gl.UNSIGNED_BYTE, c); }); }
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    R.up.atlas++;
+  }
   const whiteAt = new WeakMap();   // texture -> the uv of its white pixel (atlases): coloured shapes drawn from it join the pictures' runs
   const place = new WeakMap();
   function atlasFor(img) {
     if (img.width > PIC_MAX || img.height > PIC_MAX || img._own) return null;   // (_own: changes often or is stretched smooth: a texture of its own)
+    atlLayout();
     if (!atl) atl = [];
     let e = place.get(img);
-    if (e && atl[e.a] && atl[e.a].gen === e.gen && e.w === img.width && e.h === img.height) { atl[e.a].used = S.frame; return e; }
-    const w = img.width, h = img.height;
+    if (e && e.ep === atlEpoch && atl[e.a] && atl[e.a].gen === e.gen && e.w === img.width && e.h === img.height) { atl[e.a].used = S.frame; return e; }
+    const P = ATL_PAD, AL = (1 << ATL_LV) - 1, w = P === 1 ? img.width : (img.width + 2 * P + AL) & ~AL, h = P === 1 ? img.height : (img.height + 2 * P + AL) & ~AL;   // (padded: the whole box, on whole multiples of 2 ^ (levels - 1))
     let a = atl.findIndex((A) => A && fits(A, w, h));
     if (a < 0 && atl.length < ATL_N) { a = atl.length; atl.push(newAtlas()); }
     if (a < 0) {   // all full: empty the one drawn least lately (its pictures go in again as they are drawn)
@@ -848,15 +1264,19 @@ void main() {
       emptyAtlas(atl[a]);
     }
     const A = atl[a], sh = A.sh;
-    if (sh.x + w > ATL - 2) { sh.y += sh.h + GAP; sh.x = 0; sh.h = 0; }   // (ATL - 2: the last column keeps a white pixel, for coloured shapes in the same run)
-    e = { a, gen: A.gen, x: sh.x, y: sh.y, w, h, n: false };
-    sh.x += w + GAP; sh.h = Math.max(sh.h, h);   // (2 px apart: a unit's edge reads one texel past its own)
-    gl.bindTexture(gl.TEXTURE_2D, A.t);
-    clearRing(e.x, e.y, w, h);   // (the gap round it emptied: a page used again keeps old pixels there, and units' edges read it)
-    if (RING_PROBE && R.probeOn) probeRing(e.x, e.y, w, h);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, gl.RGBA, gl.UNSIGNED_BYTE, img);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    if (P === 1) {   // (classic layout: 2 px apart with the ring round each picture cleared, main's unit-visibility rule)
+      if (sh.x + w > ATL - 2) { sh.y += sh.h + GAP; sh.x = 0; sh.h = 0; }   // (ATL - 2: the last column keeps a white pixel, for coloured shapes in the same run)
+      e = { a, gen: A.gen, ep: atlEpoch, x: sh.x, y: sh.y, w, h, n: false };
+      sh.x += w + GAP; sh.h = Math.max(sh.h, h);   // (2 px apart: a unit's edge reads one texel past its own)
+      gl.bindTexture(gl.TEXTURE_2D, A.t);
+      clearRing(e.x, e.y, w, h);   // (the gap round it emptied: a page used again keeps old pixels there, and units' edges read it)
+      if (RING_PROBE && R.probeOn) probeRing(e.x, e.y, w, h);
+    } else {   // (V11: the padded box on whole multiples of the levels' step, its edge carried out into the padding; the picture inside it)
+      if (sh.x + w > ATL - 4) { sh.y += sh.h; sh.x = 0; sh.h = 0; }
+      e = { a, gen: A.gen, ep: atlEpoch, x: sh.x + P, y: sh.y + P, w: img.width, h: img.height, n: false };
+      sh.x += w; sh.h = Math.max(sh.h, h);
+    }
+    atlUpload(A.t, e.x, e.y, img);
     A.used = S.frame; place.set(img, e);
     return e;
   }
@@ -972,12 +1392,12 @@ void main() {
     emptyAtlas0(A);
   }
   function emptyAtlas0(A) { A.gen++; A.sh = { x: 0, y: 0, h: 0 }; A.born = R.frames; R.atlEmptied = (R.atlEmptied || 0) + 1; }
-  function fits(A, w, h) { const sh = A.sh; return (sh.x + w <= ATL - 2 && sh.y + Math.max(sh.h, h) <= ATL) || (sh.y + sh.h + GAP + h <= ATL && w <= ATL - 2); }
+  function fits(A, w, h) { const sh = A.sh, m = ATL_PAD === 1 ? 2 : 4, g = ATL_PAD === 1 ? GAP : 0; return (sh.x + w <= ATL - m && sh.y + Math.max(sh.h, h) <= ATL) || (sh.y + sh.h + g + h <= ATL && w <= ATL - m); }
   function newAtlas() {
-    const mk = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, ATL, ATL);
+    const mk = (nrm) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); const lv = nrm ? 1 : ATL_LV; gl.texStorage2D(gl.TEXTURE_2D, lv, gl.RGBA8, ATL, ATL); if (lv > 1) mipTex.add(t); R.up.created++;   // (the normal maps: one level, sampled smoothly)
       for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; };
-    const A = { t: mk(), n: mk(), gen: 0, used: 0, born: R.frames, sh: { x: 0, y: 0, h: 0 } };
+    const A = { t: mk(), n: mk(true), gen: 0, used: 0, born: R.frames, sh: { x: 0, y: 0, h: 0 } };
     gl.bindTexture(gl.TEXTURE_2D, A.t); gl.texSubImage2D(gl.TEXTURE_2D, 0, ATL - 1, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));   // (the white pixel)
     whiteAt.set(A.t, [(ATL - 0.5) / ATL, 0.5 / ATL]);
     return A;
@@ -1028,7 +1448,8 @@ void main() {
     nrmSpend += performance.now() - t0;
     e.n = true;
     if (!c) { e.none = true; if (img._vox) R.nrmMismatch = (R.nrmMismatch || 0) + 1; else if (!img._shade) R.nrmNone = (R.nrmNone || 0) + 1; return; }   // (counts: a model's picture that did not line up; a picture not from a model)
-    gl.bindTexture(gl.TEXTURE_2D, atl[e.a].n); gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    if (ATL_PAD === 1) { gl.bindTexture(gl.TEXTURE_2D, atl[e.a].n); gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, gl.RGBA, gl.UNSIGNED_BYTE, c); }
+    else atlUpload(atl[e.a].n, e.x, e.y, c, true);   // (V11: padded, at the colour's spot)
     R.normals = (R.normals || 0) + 1;
   }
   // Which picture each sprite came from (models.js sprite, wrapped here: models.js and voxel.js are not changed, as the
@@ -1059,7 +1480,7 @@ void main() {
   let mCache = null;
   const curM = () => mCache || (mCache = lctx.getTransform());
   const tp = (x, y) => { const m = curM(); return [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]; };
-  const rnd = (v) => (RS > 1 ? Math.round(v * RS) / RS : Math.round(v));   // (a picture's spot: whole pixels of the frame)
+  const rnd = (v) => (RS !== 1 ? Math.round(v * RS) / RS : Math.round(v));   // (a picture's spot: whole pixels of the frame)
   const scl = () => { const m = curM(); return Math.hypot(m.a, m.b) + Math.hypot(m.c, m.d); };
   // (stage 3) The blend the bits are drawn with: when it changes between two WebGL does, what is on the layer is cut out
   // first and drawn with its own (a glow drawn 'lighter' adds, as in 2D); other blends act on the layer as it is.
@@ -1187,6 +1608,8 @@ void main() {
     // What a drawing call covers on the layer (screen px), so it can be cut out.
     const lw = () => (lctx.lineWidth || 1) * scl() / 2 + 2;
     const hooks = {
+      // A vehicle drawn as a 3D model (vox3d.js): recorded in order with the pictures, drawn by voxPass in drawRec.
+      vox: (o) => { flush(); const m = curM(); rec.push({ vox: o, M: [m.a, m.b, m.c, m.d, m.e, m.f], d: depth }); R.voxN = (R.voxN || 0) + 1; return true; },
       beginPath() { pathBox = null; segs = []; segOk = true; last = null; subs = []; curved = false; shut = false; lctx.beginPath(); },
       closePath() { const P = subs[subs.length - 1]; if (P && last && P.length >= 4) { segs.push(last[0], last[1], P[0], P[1]); last = [P[0], P[1]]; } else segOk = false; lctx.closePath(); },
       moveTo(x, y) { const [X, Y] = tp(x, y); pathBox = grow(pathBox, X, Y, 0); last = [X, Y]; subs.push([X, Y]); shut = false; lctx.moveTo(x, y); },
@@ -1316,8 +1739,93 @@ void main() {
   R.listDepth = (d) => { if (!rec) return; flush(); depth = d === null ? -1 : 1 - 2 * (d + 64) / (2 * WORLD + 128); };
   // Draws the recorded quads (into the bound framebuffer: the scene's, tested against the ground's depth; or the canvas,
   // without depth, for what goes over the light pass).
+  // ---- 3D vehicles (vox3d.js) -------------------------------------------------------------------------------------
+  // Each surface voxel a lit square point: placed by the part's turn and offset (a turret), the hull's tilt (pitch: nose up,
+  // roll: right side up), its heading, the ground's lift, the view; lit as voxel.js renderVox lights a voxel (0.5 + 0.68 x
+  // the sun, ambient occlusion, metal and glass highlights, glow), in the light's frame (turned by the view's rotation); its
+  // depth that of the ground point under it, a little toward the camera for its height, so hills in front hide it and its own
+  // nearer voxels hide its farther ones.
+  const VSV = `#version 300 es
+in vec3 aPos; in vec3 aNrm; in vec4 aCol;
+uniform vec2 uSize; uniform vec4 uM; uniform vec2 uMt; uniform vec2 uUp; uniform float uVK, uLift, uPt, uWorld;
+uniform vec2 uPos, uYaw, uTilt, uRot; uniform vec4 uPart; uniform vec3 uLight, uHalf; uniform float uOut, uOutW;
+out vec3 vC;
+vec3 tiltV(vec3 p) {
+  float cp = cos(uTilt.x), sp = sin(uTilt.x), cr = cos(uTilt.y), sr = sin(uTilt.y);
+  p = vec3(p.x * cp - p.z * sp, p.y, p.x * sp + p.z * cp);
+  return vec3(p.x, p.y * cr - p.z * sr, p.y * sr + p.z * cr);
+}
+void main() {
+  float cw = cos(uPart.w), sw = sin(uPart.w);
+  vec3 p = vec3(aPos.x * cw - aPos.y * sw, aPos.x * sw + aPos.y * cw, aPos.z) + uPart.xyz;
+  vec3 n = vec3(aNrm.x * cw - aNrm.y * sw, aNrm.x * sw + aNrm.y * cw, aNrm.z);
+  p = tiltV(p); n = tiltV(n);
+  vec2 d = vec2(p.x * uYaw.x - p.y * uYaw.y, p.x * uYaw.y + p.y * uYaw.x);
+  vec2 nw = vec2(n.x * uYaw.x - n.y * uYaw.y, n.x * uYaw.y + n.y * uYaw.x);
+  vec2 W = uPos + d + uUp * (p.z * uVK + uLift);
+  vec2 L = vec2(uM.x * W.x + uM.z * W.y + uMt.x, uM.y * W.x + uM.w * W.y + uMt.y);
+  vec2 s = L / uSize * 2.0 - 1.0;
+  float vd = (uPos.x + d.x) * uRot.y + (uPos.y + d.y) * uRot.x + p.z * 0.6;
+  gl_Position = vec4(s.x, -s.y, 1.0 - 2.0 * (vd + 64.0) / (2.0 * uWorld + 128.0), 1.0);
+  gl_PointSize = uPt;
+  vec3 nl = vec3(nw.x * uRot.x - nw.y * uRot.y, nw.x * uRot.y + nw.y * uRot.x, n.z);
+  float mt = floor(aCol.a + 0.001), ao = (aCol.a - mt) * 10.0;
+  float dif = max(0.0, dot(nl, uLight)), nh = max(0.0, dot(nl, uHalf)), lum = (0.5 + 0.68 * dif) * ao, spec = 0.0;
+  if (mt > 2.5 && mt < 3.5) { lum = 1.15; }
+  else if (mt > 0.5 && mt < 1.5) spec = pow(nh, 14.0) * 0.4;
+  else if (mt > 1.5 && mt < 2.5) { spec = pow(nh, 22.0) * 0.9; lum *= 0.85; }
+  else if (mt < 0.5) spec = pow(nh, 8.0) * 0.06;
+  vC = min(vec3(1.0), aCol.rgb * lum + spec);
+  // The outline pass (RA2's dark edges): the same points a little bigger, dark, a little farther back, drawn first; the
+  // model drawn over them leaves only a thin dark rim round its outline.
+  if (uOut > 0.5) { gl_PointSize = uPt + uOutW; gl_Position.z += 0.0015; vC = vec3(0.07, 0.06, 0.05); }
+}`;
+  const FSV = `#version 300 es
+precision mediump float; in vec3 vC; layout(location = 0) out vec4 o; layout(location = 1) out vec4 o1;
+void main() { o = vec4(vC, 1.0); o1 = vec4(0.0, 0.0, 0.0, 1.0); }`;
+  let P3v = null, loc3v = null;
+  function voxPass(r, useDepth) {
+    const o = r.vox;
+    if (!P3v) {
+      const mk = (t, src) => { const h = gl.createShader(t); gl.shaderSource(h, src); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); return h; };
+      P3v = gl.createProgram(); gl.attachShader(P3v, mk(gl.VERTEX_SHADER, VSV)); gl.attachShader(P3v, mk(gl.FRAGMENT_SHADER, FSV)); gl.linkProgram(P3v);
+      if (!gl.getProgramParameter(P3v, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P3v));
+      loc3v = {}; for (const n of ['uSize', 'uM', 'uMt', 'uUp', 'uVK', 'uLift', 'uPt', 'uWorld', 'uPos', 'uYaw', 'uTilt', 'uRot', 'uPart', 'uLight', 'uHalf', 'uOut', 'uOutW']) loc3v[n] = gl.getUniformLocation(P3v, n);
+      for (const n of ['aPos', 'aNrm', 'aCol']) loc3v[n] = gl.getAttribLocation(P3v, n);
+    }
+    gl.useProgram(P3v);
+    if (useDepth) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); }
+    gl.depthMask(true); gl.disable(gl.BLEND);
+    const M = r.M, up = fromView(0, -1), sc = Math.max(Math.hypot(M[0], M[1]), Math.hypot(M[2], M[3]), Math.hypot(M[0] * up[0] + M[2] * up[1], M[1] * up[0] + M[3] * up[1]) * VK);
+    gl.uniform2f(loc3v.uSize, FW, FH); gl.uniform4f(loc3v.uM, M[0], M[1], M[2], M[3]); gl.uniform2f(loc3v.uMt, M[4], M[5]);
+    gl.uniform2f(loc3v.uUp, up[0], up[1]); gl.uniform1f(loc3v.uVK, VK); gl.uniform1f(loc3v.uLift, o.lift || 0); gl.uniform1f(loc3v.uWorld, WORLD);
+    gl.uniform2f(loc3v.uPos, o.x, o.y); gl.uniform2f(loc3v.uYaw, Math.cos(o.face), Math.sin(o.face)); gl.uniform2f(loc3v.uTilt, o.pitch || 0, o.roll || 0);
+    gl.uniform2f(loc3v.uRot, VIEW.c, VIEW.s); gl.uniform3f(loc3v.uLight, LIGHT[0], LIGHT[1], LIGHT[2]); gl.uniform3f(loc3v.uHalf, HALF[0], HALF[1], HALF[2]);
+    gl.uniform1f(loc3v.uOutW, 2 * RS);
+    for (let pass = o.noOutline ? 1 : 0; pass < 2; pass++) for (const part of o.parts) {
+      const S = part.s;
+      if (!S.gl) {   // (uploaded once per model)
+        S.gl = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, S.gl);
+        const f = new Float32Array(S.n * 10);
+        for (let i = 0; i < S.n; i++) { f.set(S.pos.subarray(i * 3, i * 3 + 3), i * 10); f.set(S.nrm.subarray(i * 3, i * 3 + 3), i * 10 + 3); f.set(S.col.subarray(i * 4, i * 4 + 4), i * 10 + 6); }
+        gl.bufferData(gl.ARRAY_BUFFER, f, gl.STATIC_DRAW);
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, S.gl);
+      gl.enableVertexAttribArray(loc3v.aPos); gl.vertexAttribPointer(loc3v.aPos, 3, gl.FLOAT, false, 40, 0);
+      gl.enableVertexAttribArray(loc3v.aNrm); gl.vertexAttribPointer(loc3v.aNrm, 3, gl.FLOAT, false, 40, 12);
+      gl.enableVertexAttribArray(loc3v.aCol); gl.vertexAttribPointer(loc3v.aCol, 4, gl.FLOAT, false, 40, 24);
+      gl.uniform4f(loc3v.uPart, part.x || 0, part.y || 0, part.z || 0, part.yaw || 0); if (part.lift !== undefined) gl.uniform1f(loc3v.uLift, (o.lift || 0) + part.lift);
+      gl.uniform1f(loc3v.uPt, Math.max(1.5, sc * RS / S.D * 1.9));   // (big enough to close the gaps between voxels seen at an angle)
+      gl.uniform1f(loc3v.uOut, pass ? 0 : 1);
+      gl.drawArrays(gl.POINTS, 0, S.n);
+      R.voxPts = (R.voxPts || 0) + S.n;
+    }
+    for (const n of ['aPos', 'aNrm', 'aCol']) gl.disableVertexAttribArray(loc3v[n]);
+    gl.depthMask(false); gl.enable(gl.BLEND);
+    if (!useDepth) gl.disable(gl.DEPTH_TEST);
+  }
   function drawRec(useDepth) {
-    gl.useProgram(P2); gl.viewport(0, 0, FW * RS, FH * RS);
+    gl.useProgram(P2); gl.viewport(0, 0, fpx(FW), fpx(FH));
     if (useDepth) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); } else gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false); gl.enable(gl.BLEND);
     gl.uniform2f(loc2.uSize, FW, FH); gl.uniform1i(loc2.uTex, 0); gl.activeTexture(gl.TEXTURE0);
@@ -1410,12 +1918,18 @@ void main() {
     let start = 0, calls = 0;
     // Each piece of state set only when it changes from the run before (a few hundred runs a frame in a big battle; most
     // of them differ only in the texture).
-    let cS = -1, cB = -2, cO = -1, cN, cHN = -1, cT;
+    let cS = -1, cB = -2, cO = -1, cN, cHN = -1, cT, cS1 = -1;
+    // (the sampler of a run: as before, smooth only where the picture is stretched with smoothing on; V11: 'linear' smooth for
+    // every picture, 'mip' smooth from the mip levels where the texture has them (atlas pages, own textures), else smooth)
+    const V11S = R.v11 && R.v11filter !== 'nearest';
+    if (V11S && R.v11filter === 'mip' && !R.mipS) { R.mipS = gl.createSampler(); gl.samplerParameteri(R.mipS, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.samplerParameteri(R.mipS, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.samplerParameteri(R.mipS, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.samplerParameteri(R.mipS, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
+    const sampOf = (t, smooth) => (!V11S ? (smooth ? R.linS : null) : R.v11filter === 'mip' && mipTex.has(t) ? R.mipS : R.linS);
     for (let i = 1; i <= list.length; i++) {   // runs of the same texture and blend in one call
       const a = list[start], r = list[i];
       if (r && r.tex === a.tex && r.b === a.b && r.ntex === a.ntex && (r.s | 0) === (a.s | 0)) continue;
       const s1 = a.s ? 1 : 0, ov = a.b === 0 && normals ? 1 : 0, nt = (normals && a.ntex) || R.none, hn = normals && a.ntex ? 1 : 0;
-      if (s1 !== cS) { gl.bindSampler(0, s1 ? R.linS : null); cS = s1; }
+      const sp = sampOf(a.tex, s1); if (sp !== cS) { gl.bindSampler(0, sp); cS = sp; }
+      if (V11S) { const sp1 = sampOf(nt, 1); if (sp1 !== cS1) { gl.bindSampler(1, sp1); cS1 = sp1; } }
       if (a.b >= 0 && a.b !== cB) { gl.blendFunc(BF[a.b][0], BF[a.b][1]); cB = a.b; }   // (-1: the blend set by the caller)
       if (ov !== cO) { gl.uniform1f(loc2.uOver, ov); cO = ov; }
       if (nt !== cN) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nt); gl.activeTexture(gl.TEXTURE0); cN = nt; }
@@ -1424,7 +1938,7 @@ void main() {
       gl.drawArrays(gl.TRIANGLES, start * 6, (i - start) * 6); calls++;
       start = i;
     }
-    gl.bindSampler(0, null);
+    gl.bindSampler(0, null); if (V11S) gl.bindSampler(1, null);
     return calls;
   }
   // ---- Stage 4: the light pass -------------------------------------------------------------------------------------
@@ -1451,7 +1965,7 @@ void main() {
       const mk = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
         for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; };
-      SC = { w, h, c: mk(), n: mk(), d: gl.createRenderbuffer(), f: gl.createFramebuffer() };
+      SC = { w, h, c: mk(), n: mk(), d: gl.createRenderbuffer(), f: gl.createFramebuffer() }; R.up.fb++;
       gl.bindRenderbuffer(gl.RENDERBUFFER, SC.d); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
       gl.bindFramebuffer(gl.FRAMEBUFFER, SC.f);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, SC.c, 0);
@@ -1463,7 +1977,7 @@ void main() {
   function lightBufs(w, h) {
     if (LB && LB.w === w && LB.h === h) return LB;
     if (LB) for (const b of LB.b) { gl.deleteTexture(b.t); gl.deleteFramebuffer(b.f); }
-    LB = { w, h, b: [0, 1, 2, 3].map(() => {
+    R.up.fb++; LB = { w, h, b: [0, 1, 2, 3].map(() => {
       const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
       for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);   // (stretched up smoothly, as in 2D)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -1479,7 +1993,7 @@ precision highp float; out vec4 o;
 uniform sampler2D uScene, uNrm, uSh, uGlow, uWarm, uPool, uCloud;
 uniform vec2 uSize, uOrg, uCam, uScr, uHalf;
 uniform float uLook, uSat, uGlowK, uCloudK, uWarmK, uNight, uT, uNrmK;
-uniform float uSunK, uSunSt, uGroundSt, uHD, uHS, uAmb, uRS; uniform vec3 uBakeL, uSunL, uSunC; uniform vec2 uRot, uSunG;
+uniform float uSunK, uSunSt, uGroundSt, uHD, uHS, uAmb, uRS, uHollow, uHollowR; uniform vec3 uBakeL, uSunL, uSunC; uniform vec2 uRot, uSunG;
 uniform vec3 uGrade; uniform vec4 uNightC; uniform vec4 uSun, uShade, uHaze, uTint, uVig;
 uniform vec2 uNightSpr;   // (the night study: ?nightspr, ?nightmul)
 float sl(float b, float s) { float d = b <= 0.25 ? ((16.0 * b - 12.0) * b + 4.0) * b : sqrt(b); return s <= 0.5 ? b - (1.0 - 2.0 * s) * b * (1.0 - b) : b + (2.0 * s - 1.0) * (d - b); }
@@ -1496,6 +2010,18 @@ void main() {
       float lo = -0.45 - 0.12 * (uHS - 1.0), hi = 0.4 + 0.1 * (uHS - 1.0);
       float l0 = clamp(dot(gr, vec2(0.937, -0.351)) * 4.2 * uHS, lo, hi), l1 = clamp(dot(gr, uSunG) * 4.2 * uHS * uGroundSt, lo, hi);
       c *= (1.0 + l1 * (l1 > 0.0 ? uSunC : vec3(1.0))) / (1.0 + l0);
+      // The hills' shape (RA2 look): how the slope bends here, from the ground's normals a little way off on each side.
+      // Hollows, valley floors and the feet of slopes (the normals turning toward each other) in a soft shade, as the sky
+      // reaches less of them; crests and ridges (turning apart) a touch brighter. Only between ground pixels.
+      if (uHollow > 0.0) {
+        vec2 e = uHollowR * uRS / uSize;
+        vec4 a = texture(uNrm, uv + vec2(e.x, 0.0)), b = texture(uNrm, uv - vec2(e.x, 0.0)), u2 = texture(uNrm, uv + vec2(0.0, e.y)), d2 = texture(uNrm, uv - vec2(0.0, e.y));
+        if (a.a > 0.5 && b.a > 0.5 && u2.a > 0.5 && d2.a > 0.5 && a.b + b.b + u2.b + d2.b < 0.002) {
+          float nx = (a.r / a.a - b.r / b.a) * 2.0, ny = (d2.g / d2.a - u2.g / u2.a) * 2.0;   // (y: toward the camera, down the screen)
+          float dv = nx + ny;
+          c *= 1.0 + clamp(dv * uHollow, -0.3, 0.1) * (dv < 0.0 ? 1.0 : 0.6);
+        }
+      }
     } else if (bz > 1.5 / 255.0) {   // a voxel picture: voxel.js renderVox's light (0.5 + 0.68 x the sun on it), new over old
       c *= (uAmb + 0.68 * uSunSt * max(0.0, dot(sn, uSunL)) * uSunC) / (0.5 + 0.68 * max(0.0, dot(sn, uBakeL)));
     }
@@ -1551,7 +2077,7 @@ void main() {
     P3 = gl.createProgram(); gl.attachShader(P3, mk(gl.VERTEX_SHADER, VS3)); gl.attachShader(P3, mk(gl.FRAGMENT_SHADER, FS3)); gl.linkProgram(P3);
     if (!gl.getProgramParameter(P3, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P3));
     loc3 = { aQ: gl.getAttribLocation(P3, 'aQ') };
-    for (const n of ['uScene', 'uNrm', 'uSh', 'uGlow', 'uWarm', 'uPool', 'uCloud', 'uSize', 'uRS', 'uOrg', 'uCam', 'uScr', 'uHalf', 'uLook', 'uSat', 'uGlowK', 'uCloudK', 'uWarmK', 'uNight', 'uT', 'uNrmK', 'uGrade', 'uSun', 'uShade', 'uHaze', 'uTint', 'uVig', 'uSunK', 'uSunSt', 'uGroundSt', 'uHD', 'uHS', 'uBakeL', 'uSunL', 'uRot', 'uSunG', 'uAmb', 'uSunC', 'uNightC']) loc3[n] = gl.getUniformLocation(P3, n);
+    for (const n of ['uScene', 'uNrm', 'uSh', 'uGlow', 'uWarm', 'uPool', 'uCloud', 'uSize', 'uRS', 'uOrg', 'uCam', 'uScr', 'uHalf', 'uLook', 'uSat', 'uGlowK', 'uCloudK', 'uWarmK', 'uNight', 'uT', 'uNrmK', 'uGrade', 'uSun', 'uShade', 'uHaze', 'uTint', 'uVig', 'uSunK', 'uSunSt', 'uGroundSt', 'uHD', 'uHS', 'uBakeL', 'uSunL', 'uRot', 'uSunG', 'uAmb', 'uSunC', 'uNightC', 'uHollow', 'uHollowR']) loc3[n] = gl.getUniformLocation(P3, n);
     tri = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, tri); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   }
   // Soft pictures (lights) into a light buffer: [picture, view x, view y, w, h, alpha]; the blend set by the caller.
@@ -1617,12 +2143,12 @@ void main() {
     to(3, 0, 0, 0, 0); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
     splat(dayL.filter((l) => l[4][0] === 'p').map(([x, y, r, a, col, f]) => [Lp[col], x - r, y - r * f, r * 2, r * 2 * f, a * POOL_DAY]), L, hw, hh, sc);
     // The scene, lit, into the canvas.
-    litFb(W * RS, H * RS); gl.viewport(0, 0, W * RS, H * RS); gl.disable(gl.BLEND);
+    litFb(fpx(W), fpx(H)); gl.viewport(0, 0, fpx(W), fpx(H)); gl.disable(gl.BLEND);
     gl.useProgram(P3);
     const bind = (u, t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(loc3[u], i); };
     if (look && !cloudT && typeof cloudShadowPic === 'function') cloudT = texFrom(cloudShadowPic(), true);
     bind('uScene', SC.c, 0); bind('uNrm', SC.n, 1); bind('uSh', B.b[0].t, 2); bind('uGlow', B.b[1].t, 3); bind('uWarm', B.b[2].t, 4); bind('uPool', B.b[3].t, 5); bind('uCloud', cloudT || R.none, 6);
-    gl.uniform2f(loc3.uSize, W * RS, H * RS); gl.uniform1f(loc3.uRS, RS); gl.uniform2f(loc3.uHalf, hw, hh);
+    gl.uniform2f(loc3.uSize, fpx(W), fpx(H)); gl.uniform1f(loc3.uRS, RS); gl.uniform2f(loc3.uHalf, hw, hh);
     gl.uniform2f(loc3.uOrg, L ? L.vx : 0, L ? L.vy : 0); gl.uniform2f(loc3.uCam, L ? L.cam[0] : 0, L ? L.cam[1] : 0); gl.uniform2f(loc3.uScr, L ? L.sw : W, L ? L.sh : H);
     gl.uniform1f(loc3.uLook, look ? 1 : 0); gl.uniform1f(loc3.uT, G ? G.t : 0); gl.uniform1f(loc3.uNrmK, L && !R.lite ? R.nrmK : 0);
     const SUN = L && dnMap && R.sun ? sunNow(G.t) : null;
@@ -1630,7 +2156,7 @@ void main() {
     if (SUN) {
       gl.uniform1f(loc3.uSunSt, SUN.st); gl.uniform1f(loc3.uGroundSt, SUN.gst); gl.uniform3f(loc3.uBakeL, ...LIGHT); gl.uniform3f(loc3.uSunL, ...SUN.l);
       gl.uniform2f(loc3.uSunG, ...SUN.g); gl.uniform2f(loc3.uRot, VIEW.c, VIEW.s); gl.uniform1f(loc3.uAmb, SUN.amb); gl.uniform3f(loc3.uSunC, ...SUN.col);
-      gl.uniform1f(loc3.uHD, typeof HILL_DRAW !== 'undefined' ? HILL_DRAW : 1); gl.uniform1f(loc3.uHS, typeof HILL_SHADE !== 'undefined' ? HILL_SHADE : 1);
+      if (typeof hillDrawSync === 'function') hillDrawSync(); gl.uniform1f(loc3.uHD, typeof HILL_DRAW !== 'undefined' ? HILL_DRAW : 1); gl.uniform1f(loc3.uHollow, HOLLOW.k); gl.uniform1f(loc3.uHollowR, HOLLOW.r); gl.uniform1f(loc3.uHS, typeof HILL_SHADE !== 'undefined' ? HILL_SHADE : 1);
     }
     gl.uniform1f(loc3.uWarmK, L && DN.warm > 0.01 ? 0.32 * DN.warm : 0); gl.uniform1f(loc3.uNight, nightOn ? DN.night : 0);
     { const NS = nightStyle(); gl.uniform4f(loc3.uNightC, NS.c[0] / 255, NS.c[1] / 255, NS.c[2] / 255, NS.a); if (!('uNightSpr' in loc3)) loc3.uNightSpr = gl.getUniformLocation(P3, 'uNightSpr'); gl.uniform2f(loc3.uNightSpr, R.nightSpr, R.nightMul); }
@@ -1654,7 +2180,7 @@ void main() {
       for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
-      LIT = { w, h, t, f };
+      LIT = { w, h, t, f }; R.up.fb++;
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, LIT.f);
   }
@@ -1719,7 +2245,10 @@ void main() {
       gl.useProgram(P4);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, LIT.t); gl.uniform1i(loc4.uLit, 0);
       if (!R.linS) { R.linS = gl.createSampler(); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.samplerParameteri(R.linS, k, gl.LINEAR); gl.samplerParameteri(R.linS, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.samplerParameteri(R.linS, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
-      gl.bindSampler(0, smooth || RS > 1 ? R.linS : null);   // (HD: the frame is finer than the view; always smooth)
+      const one = R.v11 && Math.abs(w - LIT.w) <= 1 && Math.abs(h - LIT.h) <= 1;   // (V11: the frame is the screen's size: 1:1, no filtering)
+      if (one) { w = LIT.w; h = LIT.h; }
+      gl.bindSampler(0, !one && (smooth || RS > 1) ? R.linS : null);   // (HD: the frame is finer than the view; always smooth)
+      R.present11 = one;
       gl.uniform4f(loc4.uRect, x, y, w, h); gl.uniform2f(loc4.uScreen, cv.width, cv.height);
       gl.uniform2f(loc4.uTS, LIT.w, LIT.h); gl.uniform1f(loc4.uK, w / LIT.w); gl.uniform1f(loc4.uSharp, R.vfs);
       gl.uniform1f(loc4.uMode, RS > 1 ? (R.vf === 'hybrid' ? 1 : R.vf === 'nearest' ? 2 : 0) : 0);
@@ -1794,7 +2323,7 @@ void main() {
       sync(null);
       const t0 = performance.now();
       flush(); sync('wFlush');
-      sceneFb(FW * RS, FH * RS); drawRec(true); sync('wScene');
+      sceneFb(fpx(FW), fpx(FH)); drawRec(true); sync('wScene');
       const t1 = performance.now();
       lightPass(L || null); sync('wLight');
       const t2 = performance.now();
@@ -1825,5 +2354,33 @@ void main() {
     return { texOf: texN, texOfMB: Math.round(texPx * 4 / 1048576), texOfBiggestMP: Math.round(big / 1e5) / 10, atlases: atlases.length, atlPages: atl ? atl.length : 0, atlEmptied: R.atlEmptied || 0, groundTex: S && S.tex ? S.tex.size : 0, failed: !!failed };
   };
   R.ready = () => !failed && !R.paused && !!G && !!G.ground && !!G.ground.gl;   // (this frame will be drawn by WebGL, as far as can be told before)
+  // V11 Phase 2 diagnostics (R.diag, ?diag=1): sizes from the objects themselves; memory is what the textures hold (RGBA8 4
+  // bytes a pixel, mip levels a third more), not a measure of the browser's own use (it cannot be read).
+  R.diag = () => {
+    const MB = (b) => +(b / 1048576).toFixed(1), mipK = (lv) => [1, 1, 1.25, 1.3125][lv] || 1.333;
+    const fb = (SC ? SC.w * SC.h * 12 : 0) + (LIT ? LIT.w * LIT.h * 4 : 0) + (LB ? LB.w * LB.h * 16 : 0);
+    const pages = atl ? atl.filter(Boolean).length : 0, atlasB = pages * ATL * ATL * 4 * (mipK(ATL_LV) + 1);   // (colour with its levels, normals one level)
+    let own = 0; for (const e of texOf.values()) own += e.w * e.h * 4 * (mipTex.has(e.t) ? 1.333 : 1);
+    let gnd = 0; if (S && G && G.ground && G.ground.gl) { const T = G.ground.gl.T * (G.ground.K || 1); for (const e of S.tex.values()) gnd += T * T * 4 * (e.d ? 2 : 1); }
+    const res = typeof tpackV10Diag === 'function' ? tpackV10Diag() : { MB: 0, tier: 0 };
+    const d = {
+      frame: { w: SC ? SC.w : 0, h: SC ? SC.h : 0, canvas: cv ? [cv.width, cv.height] : null, rs: +RS.toFixed(2), dpr: R.dprNow || 1, zoom: R.zoomNow ? +R.zoomNow.toFixed(2) : null, v11: R.v11, filter: R.v11filter, oneToOne: !!R.present11 },
+      mem: { framebuffers: MB(fb), atlas: MB(atlasB), atlasPages: pages, atlasLevels: ATL_LV, own: MB(own), ownTextures: texOf.size, ground: MB(gnd), groundTiles: S ? S.tex.size : 0, resources: res.MB, resTiles: res.tiles, resBuilt: res.built, resEvicted: res.evicted },
+      res, spikes: R.spikes(), up: Object.assign({}, R.up), ctxLost: R.ctxLost, calls: R.calls || 0, quads: R.quads || 0, resChanges: R.resChanges,
+      renderer: (R.v11force === false ? 'V10' : R.v11cap ? 'V11 cap ' + R.v11cap : 'V11') + (R.v11 ? '' : ' (classic frame)'), dprMode: (typeof window !== 'undefined' && window.RH_DPR) || 'auto', hd: typeof HD !== 'undefined' && HD.on,
+      ua: typeof navigator !== 'undefined' ? navigator.userAgent : '', screen: typeof screen !== 'undefined' ? [screen.width, screen.height, typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1] : null,
+      heapMB: typeof performance !== 'undefined' && performance.memory ? MB(performance.memory.usedJSHeapSize) : null,
+      // (V12 Phase 1: atlas page limit for this device, page emptyings (a page cleared to make room: its pictures upload again
+      // when next drawn), frames with every page in use, own textures let go when idle, the GPU memory these add up to, the
+      // battle's loading time and how long the page and the stats have been running)
+      atlasMax: ATL_N, atlEmptied: R.atlEmptied || 0, atlFull: R.atlFull || 0, ownEvicted: R.ownEvicted || 0, roomy: typeof GROUND_ROOMY !== 'undefined' ? GROUND_ROOMY : null,
+      gpuMB: +(MB(fb) + MB(atlasB) + MB(own) + MB(gnd) + (res.MB || 0)).toFixed(1),
+      load: R.loadInfo || null, map: typeof G !== 'undefined' && G ? G.mapId : null,
+      sessionMin: +(performance.now() / 60000).toFixed(1), statsMin: +((performance.now() - (R.statsT0 || 0)) / 60000).toFixed(1),
+    };
+    if (typeof window !== 'undefined') window.RH_DIAG = d;
+    return d;
+  };
   return R;
 })();
+

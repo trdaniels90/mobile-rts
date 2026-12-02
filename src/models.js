@@ -21,9 +21,307 @@ function palFor(faction) {
 }
 
 const modelCache = new Map();
+// Moving treads and tyres (owner, 2026-11-28: "I want all tires and tank treads to move"; HD only): a ground vehicle's hull is
+// drawn in TRACK_PHASES frames, its track links and tyre tread shifted a third of a link each (hull keys ending '~p1', '~p2';
+// TRACK_PHASE is set while such a model is built, and the link patterns read it). hullSprite picks the frame from how far the
+// vehicle has gone along its heading, so the treads roll while it drives and stand still when it stops.
+var TRACK_ANIM = false, TRACK_PHASE = 0;
+const TRACK_PHASES = 3, TRACK_DRAWS = new Set(['tank', 'jeep', 'apc', 'fob', 'mcv', 'arty', 'v2', 'harv']);
 function model(key, build) {
   let m = modelCache.get(key);
-  if (!m) { m = build(); modelCache.set(key, m); }
+  if (!m) {
+    const tp = /~p([12])(~flat)?$/.exec(key);
+    TRACK_PHASE = tp ? +tp[1] : 0;
+    try {
+    m = build();
+    const sType = m && key[0] === 'S' && !key.includes('~') ? structType(key) : null;
+    if ((sType && !HEADS[sType] && !STRUCT_FLAT.has(sType)) || (m && key.startsWith('FD'))) structTall(m);   // buildings taller (RA2): not those carrying a turning head, nor the decks aircraft and vehicles stand on; the War Factory's door with its hall
+    if (m && !m.ra2 && !key.endsWith('~flat') && /^[TJQFMRWVtqm]/.test(key) && /soviets/.test(key)) ra2SovietVehicle(m);   // RA2 khaki with red flank bands
+    if (m && m.vd && !m.ra2 && !key.endsWith('~flat')) {
+      if (!m.dressed && /^[TJQFMRWV]/.test(key)) dressHull(m);   // ground vehicles' hulls (hullSprite keys)
+      if (!m.dressed && /^[tqm]/.test(key)) dressTurret(m);      // their turrets
+      if (!m.dressed && key[0] === 'S' && !key.startsWith('Shv') && !key.includes('~')) dressStructure(m, key);   // structures
+      ra2Auto(m);
+    }
+    if (sType && m.vd) ra2Building(m, key, sType);
+    } finally { TRACK_PHASE = 0; }
+    modelCache.set(key, m);
+  }
+  return m;
+}
+// RA2 dressing for any ground vehicle (HD models, branch claude/ra2-models): the hull is scanned for its real front, back,
+// sides and deck, and small parts are fitted onto those surfaces: guarded headlights and tow hooks on the front, tail
+// lights and an engine grille at the back, rows of rivets along the sides, stowage boxes on the rear deck. A turret gets
+// periscopes round its roof. Hand-detailed models set m.dressed (or m.ra2) and are left alone.
+function vScan(m) {
+  const D = m.vd, W = m.w, H = m.h, Dd = m.d, col = m.col;
+  const f = (X, Y, Z) => X >= 0 && Y >= 0 && Z >= 0 && X < W && Y < H && Z < Dd && col[(Z * H + Y) * W + X] >= 0;
+  let x0 = W, x1 = -1, y0 = H, y1 = -1, z1 = -1;
+  for (let Z = 0; Z < Dd; Z++) for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) if (col[(Z * H + Y) * W + X] >= 0) {
+    if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; if (Z > z1) z1 = Z;
+  }
+  const wx = (X) => (X + m.x0) / D, wy = (Y) => (Y + m.y0) / D, wz = (Z) => Z / D;
+  return { D, f, x0, x1, y0, y1, z1, wx, wy, wz, ok: x1 >= 0,
+    front: (Y, Z) => { for (let X = W - 1; X >= 0; X--) if (f(X, Y, Z)) return X; return -1; },
+    back: (Y, Z) => { for (let X = 0; X < W; X++) if (f(X, Y, Z)) return X; return -1; },
+    left: (X, Z) => { for (let Y = 0; Y < H; Y++) if (f(X, Y, Z)) return Y; return -1; },
+    right: (X, Z) => { for (let Y = H - 1; Y >= 0; Y--) if (f(X, Y, Z)) return Y; return -1; },
+    top: (X, Y) => { for (let Z = Dd - 1; Z >= 0; Z--) if (f(X, Y, Z)) return Z; return -1; } };
+}
+function dressHull(m) {
+  const S = vScan(m);
+  if (!S.ok) return;
+  const { D, x0, x1, y0, y1, z1, wx, wy, wz } = S, ht = z1 + 1, Yat = (k) => Math.round(y0 + (y1 - y0) * k), steel = '#5d6264', dark = '#151513';
+  for (const k of [0.2, 0.8]) {
+    const Y = Yat(k), Zl = Math.round(ht * 0.55), Xf = S.front(Y, Zl), Xb = S.back(Y, Zl);
+    if (Xf >= 0) {
+      const fx = wx(Xf + 1), ly = wy(Y) + 0.5 / D, lz = wz(Zl);
+      vcyl(m, 'x', fx - 0.2, fx + 0.45, ly, lz, 0.48, steel, M_METAL);
+      vcyl(m, 'x', fx + 0.45, fx + 0.6, ly, lz, 0.36, '#fff2c4', M_GLOW);
+    }
+    if (Xb >= 0) { const bx = wx(Xb); vfill(m, bx - 0.25, wy(Y) - 0.4, wz(Zl) - 0.25, bx + 0.05, wy(Y) + 0.6, wz(Zl) + 0.25, '#ff3a28', M_GLOW); }
+    const Zh = Math.round(ht * 0.22), Xh = S.front(Yat(k < 0.5 ? 0.36 : 0.64), Zh);
+    if (Xh >= 0) { const hx = wx(Xh + 1), hy = wy(Yat(k < 0.5 ? 0.36 : 0.64)); vfill(m, hx - 0.1, hy - 0.3, wz(Zh) - 0.3, hx + 0.7, hy + 0.5, wz(Zh) + 0.3, dark, M_METAL); }
+  }
+  {   // the engine grille, on the back face
+    const Zg = Math.round(ht * 0.5), Y = Yat(0.5), Xb = S.back(Y, Zg);
+    if (Xb >= 0) { const bx = wx(Xb), w = (y1 - y0) / D * 0.18; vpaint(m, bx - 0.1, wy(Y) - w, wz(Zg) - 1.2, bx + 0.4, wy(Y) + w, wz(Zg) + 0.8, (x, y, z) => (((z + 20) % 0.5) < 0.2 ? dark : undefined), true); }
+  }
+  const Zr = Math.round(ht * 0.62);   // rivets along both sides
+  for (let X = x0 + D; X < x1 - D; X += Math.round(1.3 * D)) {
+    for (const side of [0, 1]) {
+      const Y = side ? S.right(X, Zr) : S.left(X, Zr);
+      if (Y < 0) continue;
+      const y = side ? wy(Y + 1) : wy(Y);
+      vfill(m, wx(X) - 0.18, y - 0.18, wz(Zr) - 0.18, wx(X) + 0.18, y + 0.18, wz(Zr) + 0.18, '#9a9a92', M_METAL);
+    }
+  }
+  for (const k of [0.25, 0.75]) {   // stowage on the rear deck
+    const X = Math.round(x0 + (x1 - x0) * 0.14), Y = Yat(k), Zt = S.top(X, Y);
+    if (Zt < 0 || Zt < ht * 0.5) continue;
+    const x = wx(X), y = wy(Y), z = wz(Zt + 1);
+    vfill(m, x - 1, y - 0.6, z, x + 1, y + 0.6, z + 0.6, '#4f5634', M_MATTE);
+    vfill(m, x - 1, y - 0.6, z + 0.45, x + 1, y + 0.6, z + 0.6, '#3b4027', M_MATTE);
+  }
+}
+function dressTurret(m) {
+  const S = vScan(m);
+  if (!S.ok) return;
+  const { D, x0, y0, y1, wx, wy, wz } = S, cx = Math.round(x0 + (S.x1 - x0) * 0.25), cy = Math.round((y0 + y1) / 2), r = (y1 - y0) / D * 0.28;
+  for (let a = 0; a < 4; a++) {   // periscopes round the roof, toward the back
+    const x = wx(cx) + Math.cos(a * 1.57 + 0.4) * r, y = wy(cy) + Math.sin(a * 1.57 + 0.4) * r;
+    const Zt = S.top(Math.round((x * D) - m.x0), Math.round((y * D) - m.y0));
+    if (Zt < 0) continue;
+    vfill(m, x - 0.3, y - 0.3, wz(Zt + 1), x + 0.3, y + 0.3, wz(Zt + 1) + 0.45, '#22262a', M_METAL);
+    vfill(m, x + 0.15, y - 0.25, wz(Zt + 1) + 0.05, x + 0.32, y + 0.25, wz(Zt + 1) + 0.38, '#29404c', M_GLASS);
+  }
+}
+// RA2 dressing for any structure (HD models, branch claude/ra2-models; from the owner's RA2 base shots): the model is
+// scanned for its pad, walls, roofs and windows, and fitted with a hazard-striped pad edge, framed and barred windows with a
+// lit top row, rooftop clutter (vents and AC units with grilles) on each wide flat roof, railings where a roof edge drops
+// away, and a thin team-colour trim under the main roof's edge. Hand-detailed models set m.dressed or m.ra2.
+function dressStructure(m, key) {
+  const S = vScan(m);
+  if (!S.ok) return;
+  if (key && key.includes('allies')) {   // RA2's Allies build in bright silver-white: greys lifted, a touch of blue
+    const col0 = m.col;
+    for (let i = 0; i < col0.length; i++) {
+      const c = col0[i]; if (c < 0 || m.mat[i] === M_GLOW || m.mat[i] === M_GLASS || m.mat[i] === M_GHOST) continue;
+      const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      if (mx - mn > 28 || mx < 60) continue;
+      const k = 0.38;
+      col0[i] = (Math.round(r + (226 - r) * k) << 16) | (Math.round(g + (230 - g) * k) << 8) | Math.round(b + (238 - b) * k);
+    }
+  }
+  if (key && key.includes('soviets')) {   // RA2's Soviets: light warm concrete, a red brick base course, strong red trim
+    const col0 = m.col, Wm = m.w, Hm = m.h, Dm = m.d, D0 = m.vd;
+    const at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= Wm || y >= Hm || z >= Dm ? -1 : col0[(z * Hm + y) * Wm + x]);
+    for (let z = 0; z < Dm; z++) for (let y = 0; y < Hm; y++) for (let x = 0; x < Wm; x++) {
+      const i = (z * Hm + y) * Wm + x, c = col0[i];
+      if (c < 0 || m.mat[i] === M_GLOW || m.mat[i] === M_GLASS || m.mat[i] === M_GHOST) continue;
+      let r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      if (r > 120 && r > g * 1.6 && r > b * 1.6) { r = Math.min(255, r * 1.12); g *= 0.8; b *= 0.8; col0[i] = (r << 16) | (g << 8) | b; continue; }   // red: richer
+      if (mx - mn > 30 || mx < 40) continue;
+      const wz0 = z / D0, side = at(x + 1, y, z) < 0 || at(x, y + 1, z) < 0 || at(x - 1, y, z) < 0 || at(x, y - 1, z) < 0;
+      if (side && wz0 >= 2 && wz0 < 6) {   // brick base course on the walls
+        const wx0 = (x + m.x0) / D0, wy0 = (y + m.y0) / D0, row = Math.floor(wz0 / 0.5), u = (wx0 + wy0 + (row % 2) * 0.5) % 1;
+        const mort = (wz0 % 0.5) < 0.13 || u < 0.12, n = hash3(Math.floor(wx0 + wy0 + (row % 2) * 0.5), row, 4);
+        col0[i] = mort ? 0xa69c8a : (Math.round(134 + n * 26) << 16) | (Math.round(58 + n * 14) << 8) | Math.round(42 + n * 10);
+        continue;
+      }
+      const k = 0.42;   // concrete: lighter and warmer
+      col0[i] = (Math.round(r + (206 - r) * k) << 16) | (Math.round(g + (198 - g) * k) << 8) | Math.round(b + (184 - b) * k);
+    }
+  }
+  const { D, x0, x1, y0, y1, z1, wx, wy, wz } = S, W = m.w, col = m.col, mat = m.mat;
+  const top = (X, Y) => S.top(X, Y), steelD = '#3d4244', steel = '#666c6e', steelL = '#9aa0a2', haz = '#c9a227', blk = '#1c1c1a';
+  // the pad: its own top (z within a voxel or two of the ground), a hazard band along its two edges the camera sees
+  const padZ = (() => { let n = 0, s0 = 0; for (let X = x0; X <= x1; X += D) { const Z = top(X, y1); if (Z >= 0 && Z < 3 * D) { n++; s0 += Z; } } return n ? Math.round(s0 / n) : -1; })();
+  if (padZ >= 0) {
+    const zt = wz(padZ + 1);
+    vpaint(m, wx(x0), wy(y1) - 0.9, zt - 0.3, wx(x1 + 1), wy(y1 + 1), zt + 0.05, (x, y, z) => (((x + y) % 1.2) < 0.6 ? haz : blk), true);
+    vpaint(m, wx(x1) - 0.9, wy(y0), zt - 0.3, wx(x1 + 1), wy(y1 + 1), zt + 0.05, (x, y, z) => (((x + y) % 1.2) < 0.6 ? haz : blk), true);
+  }
+  // windows: frames and bars on the glass, the top row lit
+  vpaint(m, wx(x0), wy(y0), 0, wx(x1 + 1), wy(y1 + 1), wz(z1 + 1), (x, y, z, c, mt, i) => {
+    if (mt !== M_GLASS) return;
+    const above = i + W * m.h < col.length ? col[i + W * m.h] : -1, amat = i + W * m.h < col.length ? mat[i + W * m.h] : 0;
+    if (above >= 0 && amat !== M_GLASS) return mixHex('#' + (c >>> 0).toString(16).padStart(6, '0'), '#ffffff', 0.35);   // the top row catches the light
+    const u = (x + y) % 1.5;
+    if (u < 0.25 || (z % 2) < 0.25) return steelD;
+  }, true);
+  // roofs: the highest flat areas; clutter on them, railings where they drop
+  const flats = [];
+  for (let Y = y0 + 2 * D; Y < y1 - 2 * D; Y += 3 * D) for (let X = x0 + 2 * D; X < x1 - 2 * D; X += 3 * D) {
+    const Z = top(X, Y); if (Z < 6 * D) continue;
+    if (Math.abs(top(X + 2 * D, Y) - Z) <= 1 && Math.abs(top(X - 2 * D, Y) - Z) <= 1 && Math.abs(top(X, Y + 2 * D) - Z) <= 1 && Math.abs(top(X, Y - 2 * D) - Z) <= 1) flats.push([X, Y, Z]);
+  }
+  let n = 0;
+  for (const [X, Y, Z] of flats) {
+    if (hash3(X, Y, Z) > 0.18 || n > 5) continue;
+    n++;
+    const x = wx(X), y = wy(Y), z = wz(Z + 1), big = hash3(X, Y, 3) > 0.5;
+    if (big) {   // an AC unit: a box with a round fan grille
+      vfill(m, x - 1.4, y - 1, z, x + 1.4, y + 1, z + 1.2, steel, M_METAL);
+      vcyl(m, 'z', z + 1.2, z + 1.35, x - 0.5, y, 0.7, blk, M_METAL);
+      vpaint(m, x - 1.4, y - 1, z, x + 1.4, y + 1, z + 1.2, (xx, yy, zz) => (((zz + 10) % 0.4) < 0.15 && zz < z + 1.1 ? steelD : undefined), true);
+    } else {   // a vent stack with a cap
+      vcyl(m, 'z', z, z + 1.6, x, y, 0.45, steelL, M_METAL);
+      vcyl(m, 'z', z + 1.6, z + 1.9, x, y, 0.7, steelD, M_METAL);
+    }
+  }
+  // railings along roof edges that drop more than 3 px, on the main roof's level
+  const roofZ = flats.length ? flats.reduce((a, f) => Math.max(a, f[2]), 0) : -1;
+  if (roofZ > 0) for (let Y = y0; Y <= y1; Y += D) for (let X = x0; X <= x1; X += D) {
+    const Z = top(X, Y); if (Math.abs(Z - roofZ) > 1) continue;
+    const drop = Math.min(top(X + D, Y), top(X, Y + D));
+    if (drop >= 0 && Z - drop < 3 * D && drop >= 0) continue;
+    if (top(X + D, Y) >= Z - 1 && top(X, Y + D) >= Z - 1) continue;
+    const x = wx(X) + 0.5, y = wy(Y) + 0.5, z = wz(Z + 1);
+    vfill(m, x - 0.15, y - 0.15, z + 0.7, x + 0.15, y + 0.15, z + 0.85, steelL, M_METAL);
+    if (((X + Y) / D) % 3 === 0) vfill(m, x - 0.1, y - 0.1, z, x + 0.1, y + 0.1, z + 0.85, steelL, M_METAL);
+  }
+}
+// RA2 buildings (owner, 2026-11-28, from RA2 screenshots: "A, B, C and make them bigger"; looks only, footprints unchanged).
+// structType: the STRUCTURES type a structure sprite key is for. structTall: the model stretched to STRUCT_TALL its height
+// above its pad (the bottom 2 px kept).
+const STRUCT_TALL = 1.3, STRUCT_FLAT = new Set(['helipad', 'airfield', 'depot']);
+// A height in a building model as built (model voxels) to where it is once stretched: for the anchors drawn on top of the
+// picture (crane, hook, dish, banners, flags, smoke points).
+const tallZ = (z, type) => (z <= 2 || (type && STRUCT_FLAT.has(type)) ? z : 2 + (z - 2) * STRUCT_TALL);
+function structType(key) {
+  let best = null;
+  for (const t in STRUCTURES) if (key.startsWith('S' + t) && /^(allies|soviets)/.test(key.slice(1 + t.length)) && (!best || t.length > best.length)) best = t;
+  return best;
+}
+function structTall(m) {
+  const D = m.vd || 1, A = m.w * m.h, d0 = m.d, P = 2 * D, k = STRUCT_TALL, d1 = P + Math.ceil((d0 - P) * k) + 2 * D;
+  const col = new Int32Array(A * d1).fill(-1), mat = new Uint8Array(A * d1);
+  for (let Z = 0; Z < d1; Z++) {
+    const z = Z < P ? Z : P + Math.floor((Z - P) / k);
+    if (z >= d0) break;
+    col.set(m.col.subarray(z * A, (z + 1) * A), Z * A); mat.set(m.mat.subarray(z * A, (z + 1) * A), Z * A);
+  }
+  m.col = col; m.mat = mat; m.d = d1; m.surf = null;
+  return m;
+}
+// The RA2 building pass, after the model is built and dressed (every structure at HD detail, hand-built ones too):
+// A, colour and contrast: pale concrete and grey steel taken darker (the Allies' silver kept bright), the side's red or blue
+// richer; renderVox lights it harder (m.hard), and art.js edgeDark gives every HD picture a dark rim.
+// (No added stacks or masts: owner, 2026-11-28, "Why are you adding smoke stacks to everything?" Each building keeps
+// its own design.)
+// C, lights: some windows lit warm, amber lamps on the main roof's corners.
+function ra2Building(m, key, type) {
+  const S = vScan(m);
+  if (!S.ok) return;
+  const sov = key.includes('soviets'), col = m.col, mat = m.mat;
+  m.hard = sov;   // (harder light for the heavy Soviet blocks; the Allies' white stays bright on its shaded faces)
+  for (let i = 0; i < col.length; i++) {
+    const c = col[i]; if (c < 0 || mat[i] === M_GLOW || mat[i] === M_GLASS || mat[i] === M_GHOST) continue;
+    let r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (r > 110 && r > g * 1.5 && r > b * 1.5) { r = Math.min(255, r * 1.08); g *= 0.78; b *= 0.78; }                      // the side's red, richer
+    else if (b > 100 && b > r * 1.25 && b > g * 1.1) { b = Math.min(255, b * 1.08); r *= 0.85; g *= 0.92; }                 // the Allies' blue
+    else if (mx - mn < 34 && mx > 70) {                                                                             // concrete and steel
+      if (!sov) continue;   // (the Allies stay bright and clean: owner, 2026-11-28, "they gotta look distinct")
+      const k = 0.38, t = [104, 104, 96];   // Soviets: dark, a little green-grey, industrial
+      r += (t[0] - r) * k; g += (t[1] - g) * k; b += (t[2] - b) * k;
+    } else continue;
+    col[i] = (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b);
+  }
+  const { D, x0, x1, y0, y1, wx, wy, wz } = S, top = (X, Y) => S.top(X, Y);
+  // lit windows: whole panes (1.5 px squares on the wall) by a hash, about a third of them
+  vpaint(m, wx(x0), wy(y0), 0, wx(x1 + 1), wy(y1 + 1), m.d / D, (x, y, z, c, mt, i) => {
+    if (mt !== M_GLASS) return;
+    // (only windows in a wall: wall above the glass within 4 px; skylights and glass roofs, open sky above, stay dark)
+    let j = i, A = m.w * m.h, wall = false;
+    for (let k = 0; k < 4 * D && j + A < col.length; k++) { j += A; if (col[j] < 0) break; if (mat[j] !== M_GLASS && mat[j] !== M_GLOW) { wall = true; break; } }
+    if (!wall) return;
+    if (hash3(Math.floor((x + y) / 1.5), Math.floor(z / 1.5), 17) < 0.16) { mat[i] = M_GLOW; return hash3(Math.floor(x), Math.floor(y), Math.floor(z)) < 0.5 ? '#d8a050' : '#c8903e'; }
+  }, true);
+  // the roofs: every 2 px, its height; the highest, and another well away from it
+  let hi = null, h0 = 0;
+  const pts = [];
+  for (let Y = y0 + D; Y <= y1 - D; Y += 2 * D) for (let X = x0 + D; X <= x1 - D; X += 2 * D) {
+    const Z = top(X, Y); if (Z < 4 * D) continue;
+    const R = 3 * D, flat = Math.abs(top(X + R, Y) - Z) <= 1 && Math.abs(top(X - R, Y) - Z) <= 1 && Math.abs(top(X, Y + R) - Z) <= 1 && Math.abs(top(X, Y - R) - Z) <= 1 && Math.abs(top(X + R, Y + R) - Z) <= 1 && Math.abs(top(X - R, Y - R) - Z) <= 1;   // (a roof, 6 px across at least: not a tower's or a chimney's top)
+    if (!flat) continue;
+    pts.push([X, Y, Z]);
+    if (Z > h0) { h0 = Z; hi = [X, Y, Z]; }
+  }
+  const lampA = '#ffc04a';
+  // amber lamps on the corners of the main roof (where it drops away)
+  if (hi) {
+    const lv = pts.filter((p) => Math.abs(p[2] - h0) <= D);
+    const pick = (f) => lv.reduce((a, p) => (!a || f(p) > f(a) ? p : a), null);
+    for (const p of [pick((p) => p[0] + p[1]), pick((p) => -p[0] - p[1]), pick((p) => p[0] - p[1]), pick((p) => p[1] - p[0])]) {
+      if (!p) continue;
+      const x = wx(p[0]), y = wy(p[1]), z = wz(p[2] + 1);
+      vfill(m, x - 0.3, y - 0.3, z, x + 0.3, y + 0.3, z + 0.5, lampA, M_GLOW);
+    }
+  }
+  m.surf = null;
+}
+// The RA2 detail pass (branch claude/ra2-models): every model built at HD detail (tools/hd-vox.js, the HD bake) that was
+// not hand-detailed (m.ra2) gets fine panel seams and rivets on its metal, pour lines and grain on concrete and rough
+// surfaces, then vweather (dust low down, lit top edges, streaks). Spacing grows with the model (units 5 px, structures 8).
+// Classic (one voxel per pixel) models are left alone: the detail is finer than their voxels.
+const RA2_TRACK = new Set(['#2a2925', '#3b3a34', '#1c1a17', '#2a2a26', '#1c2033', '#1f1d1a'].map(rgbInt));   // (tracks and tyres; '#1c2033' the Grizzly's)
+function ra2Auto(m) {
+  const D = m.vd, W = m.w, H = m.h, Dd = m.d, col = m.col, mat = m.mat;
+  const big = W / D > 40 || H / D > 40, sp = big ? 8 : 5, spz = big ? 5 : 3.5, t = 0.26;
+  const at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= Dd ? -1 : col[(z * H + y) * W + x]);
+  const mul = (c, k) => (Math.min(255, Math.round(((c >> 16) & 255) * k)) << 16) | (Math.min(255, Math.round(((c >> 8) & 255) * k)) << 8) | Math.min(255, Math.round((c & 255) * k));
+  const near = (v, s) => { const r = ((v % s) + s) % s; return r < t || s - r < t * 0.01; };
+  for (let z = 0; z < Dd; z++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (z * H + y) * W + x, c = col[i], mt = mat[i];
+    if (c < 0 || mt === M_GLOW || mt === M_GLASS) continue;
+    const top = at(x, y, z + 1) < 0, sx = at(x + 1, y, z) < 0 || at(x - 1, y, z) < 0, sy = at(x, y + 1, z) < 0 || at(x, y - 1, z) < 0;
+    if (!top && !sx && !sy) continue;
+    const wx = (x + m.x0 + 0.5) / D, wy = (y + m.y0 + 0.5) / D, wz = (z + 0.5) / D;
+    const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255, grey = Math.max(r, g, b) - Math.min(r, g, b) < 26;
+    let k = 1;
+    if (RA2_TRACK.has(c)) {   // tracks and tyres: links across them, every 0.75 px
+      const u = ((wx + 40 + TRACK_PHASE * 0.5) % 1.5 + 1.5) % 1.5;
+      col[i] = mul(c, u < 0.5 ? 1.9 : u < 0.9 ? 0.55 : 1.1);   // (links 1.5 px: they read at normal zoom)   // (strong: the links read as they roll)
+      continue;
+    }
+    if (mt === M_METAL) {
+      const seam = top ? near(wx, sp) || near(wy, sp) : sx ? near(wy, sp) || near(wz, spz) : near(wx, sp) || near(wz, spz);
+      if (seam) k = 0.8;
+      else {
+        const rv = top ? (near(wx - 0.5, sp) || near(wx + 0.5, sp)) && near(wy, 1.25) : sx ? near(wz - 0.5, spz) && near(wy, 1.25) : near(wz - 0.5, spz) && near(wx, 1.25);
+        if (rv) k = 1.16;
+      }
+    } else if (mt === M_ROUGH || (mt === M_MATTE && grey)) {
+      if (!top && near(wz, big ? 6 : 4)) k = 0.86;                                   // pour lines
+      const n = hash3(x + m.x0, y + m.y0, z);
+      k *= n > 0.9 ? 1.1 : n < 0.08 ? 0.88 : 1;
+    }
+    if (k !== 1) col[i] = mul(c, k);
+  }
+  vweather(m, big ? 4 : 2.2, m.ra2Sov ? 0.3 : 0.6);   // (RA2 vehicles: clean, little wear)
   return m;
 }
 const spriteCache2 = new Map();
@@ -68,6 +366,98 @@ function shadeInt(hex, k) {
   const c = rgbInt(hex), r = Math.min(255, ((c >> 16) & 255) * k), g = Math.min(255, ((c >> 8) & 255) * k), b = Math.min(255, (c & 255) * k);
   return (r << 16) | (g << 8) | b;
 }
+// ---- The fine kit (Red Alert 2 detail, 2026-11-28) ------------------------------------------------------------------
+// Shapes placed in world pixels with fractions (to a quarter pixel), for detail finer than a design voxel: rivets, panel
+// seams, grilles, hatches, track links. On a model built at HD detail (tools/hd-vox.js: m.vd small voxels per world
+// pixel) every small voxel whose centre is inside is filled, so the detail shows in HD graphics; on an ordinary model
+// (one voxel per world pixel) the same call fills the voxels whose centres are inside, so the shapes keep their size and
+// the finest detail drops out. test(x, y, z) (world units, the small voxel's centre) cuts any shape out of the box.
+function vfill(m, x0, y0, z0, x1, y1, z1, c, mt, test) {
+  const D = m.vd || 1, col = c === null ? -1 : rgbInt(c);
+  const X0 = Math.floor(x0 * D), Y0 = Math.floor(y0 * D), Z0 = Math.max(0, Math.floor(z0 * D)), X1 = Math.ceil(x1 * D), Y1 = Math.ceil(y1 * D), Z1 = Math.ceil(z1 * D);
+  for (let Z = Z0; Z < Z1; Z++) {
+    const cz = (Z + 0.5) / D;
+    if (cz < z0 || cz >= z1) continue;
+    for (let Y = Y0; Y < Y1; Y++) {
+      const cy = (Y + 0.5) / D;
+      if (cy < y0 || cy >= y1) continue;
+      for (let X = X0; X < X1; X++) {
+        const cx = (X + 0.5) / D;
+        if (cx < x0 || cx >= x1 || (test && !test(cx, cy, cz))) continue;
+        const i = m.vd ? m.fi(X, Y, Z) : m.idx(X, Y, Z);
+        if (i >= 0) { m.col[i] = col; m.mat[i] = mt || 0; }
+      }
+    }
+  }
+}
+// Repaint what is already there in a box: fn(x, y, z, colour, material, i) (world units) returns a colour, or nothing to
+// keep it; with `skin` only the voxels on the surface (an empty neighbour).
+function vpaint(m, x0, y0, z0, x1, y1, z1, fn, skin) {
+  const D = m.vd || 1, W = m.w, H = m.h, Dd = m.d;
+  const ox = m.x0, oy = m.y0;   // (in small voxels on an HD model, in voxels on an ordinary one)
+  const X0 = Math.max(0, Math.floor(x0 * D) - ox), Y0 = Math.max(0, Math.floor(y0 * D) - oy), Z0 = Math.max(0, Math.floor(z0 * D));
+  const X1 = Math.min(W, Math.ceil(x1 * D) - ox), Y1 = Math.min(H, Math.ceil(y1 * D) - oy), Z1 = Math.min(Dd, Math.ceil(z1 * D));
+  const at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= Dd ? -1 : m.col[(z * H + y) * W + x]);
+  for (let z = Z0; z < Z1; z++) for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) {
+    const i = (z * H + y) * W + x, c = m.col[i];
+    if (c < 0) continue;
+    if (skin && at(x + 1, y, z) >= 0 && at(x - 1, y, z) >= 0 && at(x, y + 1, z) >= 0 && at(x, y - 1, z) >= 0 && at(x, y, z + 1) >= 0) continue;
+    const v = fn((x + ox + 0.5) / D, (y + oy + 0.5) / D, (z + 0.5) / D, c, m.mat[i], i);
+    if (v !== undefined && v !== null) m.col[i] = rgbInt(v);
+  }
+}
+// A cylinder along x, y or z (axis 'x' | 'y' | 'z') from a to b, centre (u, v) across it, radius r.
+function vcyl(m, axis, a, b, u, v, r, c, mt) {
+  if (axis === 'x') vfill(m, a, u - r, v - r, b, u + r, v + r, c, mt, (x, y, z) => (y - u) ** 2 + (z - v) ** 2 <= r * r);
+  else if (axis === 'y') vfill(m, u - r, a, v - r, u + r, b, v + r, c, mt, (x, y, z) => (x - u) ** 2 + (z - v) ** 2 <= r * r);
+  else vfill(m, u - r, v - r, a, u + r, v + r, b, c, mt, (x, y) => (x - u) ** 2 + (y - v) ** 2 <= r * r);
+}
+// A prism from polygon `lo` at z0 to polygon `hi` at z1 (same number of corners, blended between): sloped armour, a
+// faceted turret. Corners as [x, y], in order round the outline.
+function vprism(m, lo, hi, z0, z1, c, mt) {
+  const xs = lo.concat(hi).map((p) => p[0]), ys = lo.concat(hi).map((p) => p[1]);
+  vfill(m, Math.min(...xs), Math.min(...ys), z0, Math.max(...xs), Math.max(...ys), z1, c, mt, (x, y, z) => {
+    const t = (z - z0) / (z1 - z0); let inside = false;
+    for (let i = 0, j = lo.length - 1; i < lo.length; j = i++) {
+      const xi = lo[i][0] + (hi[i][0] - lo[i][0]) * t, yi = lo[i][1] + (hi[i][1] - lo[i][1]) * t;
+      const xj = lo[j][0] + (hi[j][0] - lo[j][0]) * t, yj = lo[j][1] + (hi[j][1] - lo[j][1]) * t;
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  });
+}
+// Weathering on the fine grid: a soft dirt rising from the ground, paint worn pale on exposed top edges, grime in the
+// corners, a fine mottle; glow and glass untouched. dirt: how high (world px) the dust reaches; k: strength 0-1.
+function vweather(m, dirt, k, dustCol) {
+  const D = m.vd || 1, W = m.w, H = m.h, Dd = m.d, col = m.col, mat = m.mat, dust = rgbInt(dustCol || '#6b5a44');
+  const at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= Dd ? -1 : col[(z * H + y) * W + x]);
+  const out = new Int32Array(col);
+  const mix = (c, d, f) => { const ch = (s) => Math.round(((c >> s) & 255) * (1 - f) + ((d >> s) & 255) * f); return (ch(16) << 16) | (ch(8) << 8) | ch(0); };
+  for (let z = 0; z < Dd; z++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (z * H + y) * W + x, c = col[i];
+    if (c < 0 || mat[i] === M_GLOW || mat[i] === M_GLASS) continue;
+    const up = at(x, y, z + 1) < 0, open = (at(x + 1, y, z) < 0) + (at(x - 1, y, z) < 0) + (at(x, y + 1, z) < 0) + (at(x, y - 1, z) < 0);
+    if (!up && !open) continue;
+    let r = c, h = z / D;
+    const n = hash3(x + m.x0, y + m.y0, z), n2 = hash3(Math.floor((x + m.x0) / 3), Math.floor((y + m.y0) / 3), Math.floor(z / 3) + 77);
+    if (h < dirt) r = mix(r, dust, k * 0.55 * (1 - h / dirt) * (0.6 + 0.4 * n2));                // dust and mud low down
+    if (up && open) r = mix(r, 0xffffff, k * 0.12);                                                // top edges catch the light (clean, as RA2)
+    if (!up && open && at(x, y, z + 1) >= 0 && n2 > 0.72) r = mix(r, 0x000000, k * 0.14);       // rain streaks under ledges
+    const f = 1 + (n - 0.5) * 0.035 * k;
+    out[i] = mix(r, f > 1 ? 0xffffff : 0, Math.abs(f - 1));
+  }
+  col.set(out);
+  return m;
+}
+// Rows of rivets or bolts along a line (world px), every `step`, as tiny bumps of colour c on the surface.
+function vrivets(m, x0, y0, z0, x1, y1, z1, step, c, r) {
+  const L = Math.hypot(x1 - x0, y1 - y0, z1 - z0), n = Math.max(1, Math.floor(L / step)); r = r || 0.3;
+  for (let i = 0; i <= n; i++) {
+    const t = n ? i / n : 0, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, z = z0 + (z1 - z0) * t;
+    vfill(m, x - r, y - r, z - r, x + r, y + r, z + r, c, M_METAL);
+  }
+}
+
 function hazardV(m, x0, y0, z0, x1, y1, z1) {
   m.box(x0, y0, z0, x1, y1, z1, C.yellow, M_MATTE);
   m.paint(x0, y0, z0, x1, y1, z1, (x, y, z) => ((x + y + z) >> 1) % 2 ? C.black : undefined);
@@ -85,138 +475,270 @@ function sandbagsV(m, x0, y0, x1, y1, h) {
 // tracks barely showing, a wide low turret with two dark hatches, a white aerial at the rear right and
 // two thick black guns side by side.
 const HEAVY_RED = { key: 'soviets', main: '#c9170d', light: '#f0604a', dark: '#8c0d08', deep: '#2b0604' };
-// BLENDER:htank begin
-function heavyHull(pal, s) {
-  const P = pal.key === 'soviets' ? HEAVY_RED : pal;
-  const m = new VModel(-15, -10, 14, 11, 8);
-  m.box(-13, -8, 0, 9, -6, 2, '#1c1a17', M_ROUGH);
-  m.box(-13, 6, 0, 9, 8, 2, '#1c1a17', M_ROUGH);
-  m.box(-14, -8, 2, 10, 8, 4, P.main, M_METAL);
-  m.box(10, -7, 2, 11, 7, 4, P.main, M_METAL);
-  m.box(-14, -8, 4, 10, -7, 5, P.main, M_METAL);
-  m.box(-14, -7, 4, 10, -6, 5, P.light, M_METAL);
-  m.box(-14, -6, 4, 8, 6, 5, P.main, M_METAL);
-  m.box(8, -6, 4, 10, 7, 5, P.light, M_METAL);
-  m.box(-14, 6, 4, 8, 7, 5, P.light, M_METAL);
-  m.box(-14, 7, 4, 10, 8, 5, P.main, M_METAL);
-  m.box(-13, -6, 5, 9, 6, 6, P.light, M_METAL);
-  m.box(-13, -3, 6, -10, 3, 7, P.dark, M_METAL);
+// Soviet Heavy Tank at Red Alert 2 detail (2026-11-28, owner: "try to get exactly to Red Alert 2's detail"): the owner's
+// design kept (long low red hull, faceted shield turret wide at the back, two big dark oval hatches, twin short thick
+// guns, white aerial with a red tip at the rear right; tools/blender/htank.py was the earlier voxel version, now replaced
+// here by hand) and built with the fine kit (vfill and friends) so HD graphics shows it at a quarter pixel: track links,
+// road wheels, sprocket and idler, fenders with tool boxes and a tow cable, a sloped glacis with headlights, spare track
+// links and a driver's vision block, an engine grille, exhausts and fuel drums at the rear, panel seams and rivets; on the
+// turret a cast mantlet, guns with fume extractors and slotted muzzle brakes, ringed hatches with periscopes, smoke
+// dischargers, a searchlight, a stowage rack, grab rails and a white star. Same boxes as before (hull x -15..14, y -10..11;
+// turret pivot 0, 0 sitting at z 6; muzzles at x 14).
+const HT = { rub: '#1d1b18', link: '#2e2c28', linkH: '#4a463e', wheel: '#3d3c35', tyre: '#1a1917', hub: '#6a675d', gun: '#24211d', gunD: '#141210',
+  steel: '#5d6264', steelL: '#868b8a', olive: '#4f5634', oliveD: '#3b4027', hatch: '#151110', glass: '#29404c', white: '#ece9df', tip: '#c01810' };
+// RA2's Soviet vehicle colours on any Soviet vehicle (branch claude/ra2-models; owner: "Do the rest"): the side's colours become
+// the matching khaki tones, and a band of red is laid along the flanks (the side faces between 35% and 75% of the height the
+// colour covered), as on the hand-made Heavy Tank and Mammoth. Every team colour of the Soviets (all three team variants) and
+// HEAVY_RED count. Hand-made models (m.ra2) are left alone.
+let SOV_TEAM = null;
+function ra2SovietVehicle(m) {
+  if (!SOV_TEAM) {
+    SOV_TEAM = new Map();
+    const f = FACTIONS.soviets, pals = [f.pal, f.alt, f.alt2, HEAVY_RED].filter(Boolean);
+    for (const p of pals) for (const k of ['main', 'light', 'dark', 'deep']) if (p[k]) SOV_TEAM.set(rgbInt(p[k]), { k, red: rgbInt(p.main) });
+  }
+  const W = m.w, H = m.h, Dd = m.d, col = m.col, D = m.vd || 1, was = new Uint8Array(col.length), redAt = new Int32Array(col.length);
+  let z0 = Dd, z1 = -1;
+  for (let i = 0; i < col.length; i++) {
+    const t = col[i] >= 0 && m.mat[i] !== M_GLOW && m.mat[i] !== M_GLASS ? SOV_TEAM.get(col[i]) : null;
+    if (!t) continue;
+    was[i] = 1; redAt[i] = t.red; col[i] = rgbInt(KHAKI[t.k]);
+    const z = Math.floor(i / (W * H)); if (z < z0) z0 = z; if (z > z1) z1 = z;
+  }
+  if (z1 < 0) return m;
+  const lo = z0 + (z1 - z0 + 1) * 0.35, hi = z0 + (z1 - z0 + 1) * 0.75;
+  const at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= Dd ? -1 : col[(z * H + y) * W + x]);
+  for (let z = Math.floor(lo); z < Math.ceil(hi) && z < Dd; z++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (z * H + y) * W + x;
+    if (!was[i] || z < lo || z >= hi) continue;
+    if (at(x, y - 1, z) < 0 || at(x, y + 1, z) < 0 || at(x - 1, y, z) < 0 || at(x + 1, y, z) < 0) col[i] = redAt[i];
+  }
+  m.surf = null; m.ra2Sov = true;
   return m;
+}
+// Stretch a model up: every voxel at height z0 and above moves up by dz (world px), the layer at z0 extruded to fill the gap.
+// (The RA2 look's taller hulls without rebuilding them.)
+function vStretch(m, z0, dz) {
+  const D = m.vd || 1, Z0 = Math.round(z0 * D), DZ = Math.round(dz * D), A = m.w * m.h;
+  for (let Z = m.d - 1; Z >= Z0 + DZ; Z--) { m.col.copyWithin(Z * A, (Z - DZ) * A, (Z - DZ + 1) * A); m.mat.copyWithin(Z * A, (Z - DZ) * A, (Z - DZ + 1) * A); }
+  for (let Z = Z0 + 1; Z < Z0 + DZ && Z < m.d; Z++) { m.col.copyWithin(Z * A, Z0 * A, (Z0 + 1) * A); m.mat.copyWithin(Z * A, Z0 * A, (Z0 + 1) * A); }
+  m.surf = null;
+  return m;
+}
+// The RA2 vehicle look (owner's reference shots, 2026-11-28): a khaki body with the side's colour only on its panels, bold
+// clean shading and little fine wear (so the forms read at about 40 px, as in Red Alert 2).
+const KHAKI = { main: '#a59a76', light: '#cbc19b', dark: '#7a7158', deep: '#4c4636' };
+function heavyHull(pal, s) {
+  const P = pal.key === 'soviets' ? HEAVY_RED : pal, B = pal.key === 'soviets' ? KHAKI : pal;
+  const m = new VModel(-15, -10, 14, 11, 10);
+  const dk = mixHex(B.main, '#000000', 0.42), seam = mixHex(B.main, '#000000', 0.25), rivet = mixHex(B.main, B.light, 0.5);
+  // tracks: a rubber-and-steel loop with rounded ends, links all round, road wheels, sprocket (rear) and idler (front)
+  for (const sd of [-1, 1]) {
+    const y0 = sd < 0 ? -8.75 : 5.75, y1 = y0 + 3, yo = sd < 0 ? y0 : y1;
+    const end = (x, z) => (x < -12.5 ? (x + 12.5) ** 2 + (z - 1.5) ** 2 <= 2.3 : x > 9.5 ? (x - 9.5) ** 2 + (z - 1.5) ** 2 <= 2.3 : true);
+    vfill(m, -14, y0, 0, 11, y1, 3, HT.rub, M_ROUGH, (x, y, z) => end(x, z));
+    vpaint(m, -14, y0, 0, 11, y1, 3, (x, y, z) => { const u = ((x + 20 + TRACK_PHASE * 0.5) % 1.5 + 1.5) % 1.5; return u < 0.5 ? '#6a655a' : u < 0.9 ? '#141310' : undefined; }, true);
+    vfill(m, -12.4, sd < 0 ? y0 - 0.2 : y1 - 0.3, 0.75, 9.4, sd < 0 ? y0 + 0.3 : y1 + 0.2, 2.25, HT.tyre, M_ROUGH);   // the gap between the runs, dark
+    for (let i = 0; i < 6; i++) {
+      const x = -10.3 + i * 3.65;
+      vcyl(m, 'y', yo - 0.45, yo + 0.45, x, 1.5, 1.2, HT.tyre, M_ROUGH);
+      vcyl(m, 'y', yo - 0.55, yo + 0.55, x, 1.5, 0.95, HT.wheel, M_METAL);
+      vcyl(m, 'y', yo - 0.65, yo + 0.65, x, 1.5, 0.38, HT.hub, M_METAL);
+    }
+    for (const [x, r] of [[-12.6, 1.4], [9.6, 1.25]]) {
+      vcyl(m, 'y', yo - 0.6, yo + 0.6, x, 1.5, r, HT.wheel, M_METAL);
+      vfill(m, x - r - 0.3, yo - 0.5, 1.5 - r - 0.3, x + r + 0.3, yo + 0.5, 1.5 + r + 0.3, HT.steel, M_METAL, (px, py, pz) => {
+        const a = Math.atan2(pz - 1.5, px - x), d = Math.hypot(px - x, pz - 1.5);
+        return d > r - 0.1 && d < r + 0.3 && (((a / (Math.PI / 6)) % 1) + 1) % 1 < 0.45;   // sprocket teeth
+      });
+      vcyl(m, 'y', yo - 0.7, yo + 0.7, x, 1.5, 0.4, HT.hub, M_METAL);
+    }
+  }
+  // the belly between the tracks, and the hull: long and low, a sloped glacis at the front, a short slope at the back
+  vfill(m, -13.5, -5.75, 0.6, 10, 5.75, 3, dk, M_METAL);
+  vfill(m, -14.2, -8.4, 3, 11.4, 8.4, 5.3, B.main, M_METAL, (x, y, z) => z <= 5.3 - Math.max(0, x - 7.6) * 0.82 && z <= 5.3 - Math.max(0, -13.4 - x) * 1.6);
+  vfill(m, 9.6, -5.75, 2, 11.2, 5.75, 3, B.main, M_METAL, (x, y, z) => z <= 3.6 - (x - 9.6) * 0.5);   // the lower nose
+  // fenders over the tracks, a lip at the front
+  for (const sd of [-1, 1]) {
+    const f0 = sd < 0 ? -9 : 8.4 - 0.4, f1 = sd < 0 ? -8.4 + 0.4 : 9;
+    vfill(m, -14.4, Math.min(f0, f1), 3, 11.2, Math.max(f0, f1), 3.35, P.main, M_METAL);   // red track guards
+    vfill(m, 10.4, Math.min(f0, f1), 2.3, 11.5, Math.max(f0, f1), 3.35, P.main, M_METAL, (x, y, z) => z >= 3.35 - (x - 10.4) * 0.95);
+  }
+  // the deck the turret sits on: pale, its front sloping down into the glacis
+  vfill(m, -13, -6.3, 5.3, 8.6, 6.3, 6, B.light, M_METAL, (x, y, z) => z <= 6 - Math.max(0, x - 7.2) * 0.9);
+  // panel seams and rivet rows
+  vpaint(m, -15, -10, 3, 12, 11, 6, (x, y, z) => {
+    const ax = Math.abs(x - -7.5) < 0.13 || Math.abs(x - 1.2) < 0.13 || Math.abs(x - 7.6) < 0.13;
+    const sideSeam = Math.abs(y) > 8.1 && Math.abs(z - 4.1) < 0.13;
+    if ((ax && z > 3.4) || sideSeam) return seam;
+  }, true);
+  for (const sd of [-1, 1]) {
+    vrivets(m, -13.6, sd * 8.45, 4.75, 7.2, sd * 8.45, 4.75, 1.3, rivet, 0.22);
+    vrivets(m, -12.6, sd * 6.35, 5.85, 7, sd * 6.35, 5.85, 1.4, rivet, 0.2);
+  }
+  // the glacis: headlights with guards, a driver's vision block, spare track links, tow hooks
+  for (const sd of [-1, 1]) {
+    vcyl(m, 'x', 8.7, 9.7, sd * 6.2, 4.7, 0.62, HT.steel, M_METAL);
+    vcyl(m, 'x', 9.7, 9.95, sd * 6.2, 4.7, 0.48, '#fff2c4', M_GLOW);
+    vfill(m, 9.2, sd * 6.2 - 0.85, 5.25, 10.1, sd * 6.2 + 0.85, 5.45, HT.steel, M_METAL);
+    vfill(m, 10.9, sd * 4 - 0.45, 2.2, 11.9, sd * 4 + 0.45, 2.9, HT.gunD, M_METAL, (x, y, z) => !(x > 11.2 && z < 2.6 && Math.abs(y - sd * 4) < 0.2));
+  }
+  vfill(m, 8.2, -3.9, 5.2, 9.1, -1.6, 5.75, HT.gunD, M_METAL);
+  vfill(m, 8.95, -3.7, 5.25, 9.25, -1.8, 5.6, HT.glass, M_GLASS);
+  vpaint(m, 7.9, 0.6, 3.2, 11.6, 5.2, 6, (x, y, z) => (((x + 20) % 0.9) < 0.3 ? HT.linkH : HT.link), true);
+  // fender stowage: tool boxes, a jack block, a tow cable along the right fender
+  vfill(m, -12.6, -8.85, 3.35, -8.2, -6.9, 4.5, HT.olive, M_MATTE);
+  vfill(m, -12.6, -8.85, 4.3, -8.2, -6.9, 4.5, HT.oliveD, M_MATTE);
+  for (const x of [-11.6, -9.2]) vfill(m, x, -8.95, 3.7, x + 0.4, -8.75, 4.1, HT.steelL, M_METAL);
+  vfill(m, 3, -8.8, 3.35, 5.6, -7, 4.2, '#5a4430', M_ROUGH);
+  vcyl(m, 'x', -11, 6.8, 7.55, 3.62, 0.24, '#2a2a28', M_METAL);
+  for (const x of [-11.2, 6.8]) vcyl(m, 'y', 7.1, 8, x, 3.62, 0.38, '#2a2a28', M_METAL);
+  // the engine deck: a grille, a raised hatch, exhausts and two fuel drums across the back
+  vfill(m, -12.8, -4.6, 6, -8.4, 4.6, 6.35, HT.steel, M_METAL);
+  vpaint(m, -12.8, -4.6, 6, -8.4, 4.6, 6.4, (x, y, z) => (((x + 20) % 0.55) < 0.25 && Math.abs(y) < 4.3 ? HT.gunD : undefined), true);
+  vfill(m, -7.9, -2.6, 6, -5.2, 2.6, 6.45, P.main, M_METAL);   // a red engine hatch
+  vrivets(m, -7.7, -2.4, 6.45, -5.4, -2.4, 6.45, 0.8, rivet, 0.18); vrivets(m, -7.7, 2.4, 6.45, -5.4, 2.4, 6.45, 0.8, rivet, 0.18);
+  for (const sd of [-1, 1]) {
+    vfill(m, -14.6, sd * 6.6 - 0.9, 3.7, -13.6, sd * 6.6 + 0.9, 5, HT.gun, M_METAL);
+    vfill(m, -14.75, sd * 6.6 - 0.55, 4, -14.5, sd * 6.6 + 0.55, 4.7, '#0b0a09', M_MATTE);
+    vcyl(m, 'y', sd < 0 ? -5.4 : 1.4, sd < 0 ? -1.4 : 5.4, -14.25, 5.9, 0.92, HT.olive, M_METAL);
+    for (const yb of sd < 0 ? [-4.5, -2.3] : [2.3, 4.5]) vcyl(m, 'y', yb - 0.15, yb + 0.15, -14.25, 5.9, 0.98, HT.oliveD, M_METAL);
+  }
+  m.ra2 = true;
+  // red panels on the hull's flanks
+  for (const sd of [-1, 1]) vpaint(m, -11, sd < 0 ? -8.6 : 7.6, 3.5, 5, sd < 0 ? -7.6 : 8.6, 5, () => P.main, true);
+  vStretch(m, 4.2, 1.6);   // taller, chunkier, as RA2's tanks (owner: "make the hull taller")
+  return vweather(m, 1.6, 0.35, '#6b5a44');
 }
 function heavyTurret(pal, s) {
-  const P = pal.key === 'soviets' ? HEAVY_RED : pal;
-  const m = new VModel(-9, -9, 21, 9, 9);
-  m.box(-7, -8, 0, 0, 8, 1, P.main, M_METAL);
-  m.box(-9, -7, 0, -7, 7, 1, P.main, M_METAL);
-  m.box(0, -7, 0, 2, 7, 1, P.main, M_METAL);
-  m.box(2, -6, 0, 4, 6, 1, P.main, M_METAL);
-  m.box(4, -5, 0, 5, -4, 1, P.main, M_METAL);
-  m.box(4, -4, 0, 14, -2, 3, '#16120f', M_METAL);
-  m.box(4, -2, 0, 7, -1, 4, '#16120f', M_METAL);
-  m.box(12, -2, 0, 14, -1, 3, '#16120f', M_METAL);
-  m.box(4, -1, 0, 5, 1, 4, P.main, M_METAL);
-  m.box(4, 1, 0, 7, 4, 4, '#16120f', M_METAL);
-  m.box(12, 1, 0, 14, 4, 3, '#16120f', M_METAL);
-  m.box(7, 2, 0, 12, 4, 3, '#16120f', M_METAL);
-  m.box(4, 4, 0, 5, 5, 1, P.main, M_METAL);
-  m.box(-8, -7, 1, 1, 7, 3, P.main, M_METAL);
-  m.box(-9, -6, 1, -8, 6, 2, P.main, M_METAL);
-  m.box(1, -6, 1, 3, 6, 2, P.main, M_METAL);
-  m.box(3, -5, 1, 4, 5, 3, P.main, M_METAL);
-  m.box(4, -5, 1, 7, -4, 3, '#16120f', M_METAL);
-  m.box(12, -5, 1, 14, -4, 2, '#16120f', M_METAL);
-  m.box(7, -2, 1, 12, -1, 3, '#16120f', M_METAL);
-  m.box(7, 1, 1, 12, 2, 3, '#16120f', M_METAL);
-  m.box(4, 4, 1, 7, 5, 3, '#16120f', M_METAL);
-  m.box(12, 4, 1, 14, 5, 2, '#16120f', M_METAL);
-  m.box(1, -6, 2, 2, 6, 4, P.main, M_METAL);
-  m.box(2, -5, 2, 3, 5, 4, P.main, M_METAL);
-  m.box(-7, -7, 3, 0, -6, 4, P.main, M_METAL);
-  m.box(-8, -6, 3, -4, -2, 4, P.main, M_METAL);
-  m.box(-4, -6, 3, -2, -1, 4, '#120403', M_MATTE);
-  m.box(-2, -6, 3, 1, -5, 4, P.main, M_METAL);
-  m.box(-2, -5, 3, -1, -1, 4, '#120403', M_MATTE);
-  m.box(-1, -5, 3, 1, 6, 4, P.main, M_METAL);
-  m.box(3, -4, 3, 4, 4, 4, P.main, M_METAL);
-  m.box(4, -4, 3, 7, -2, 4, '#16120f', M_METAL);
-  m.box(12, -4, 3, 14, -2, 4, '#16120f', M_METAL);
-  m.box(-8, -2, 3, -6, 1, 5, P.light, M_METAL);
-  m.box(-6, -2, 3, -4, 7, 4, P.main, M_METAL);
-  m.box(-4, -1, 3, -1, 1, 4, P.main, M_METAL);
-  m.box(-8, 1, 3, -6, 6, 4, P.main, M_METAL);
-  m.box(-4, 1, 3, -1, 5, 4, '#120403', M_MATTE);
-  m.box(12, 2, 3, 14, 4, 4, '#16120f', M_METAL);
-  m.box(-4, 5, 3, -2, 6, 4, '#120403', M_MATTE);
-  m.box(-2, 5, 3, -1, 7, 4, P.main, M_METAL);
-  m.box(-7, 6, 3, -6, 7, 4, P.main, M_METAL);
-  m.box(-4, 6, 3, -2, 7, 4, P.main, M_METAL);
-  m.box(-1, 6, 3, 0, 7, 4, P.main, M_METAL);
-  m.box(-3, -5, 4, -2, -2, 5, '#120403', M_MATTE);
-  m.box(-4, -4, 4, -3, -3, 5, '#120403', M_MATTE);
-  m.box(-3, 2, 4, -2, 5, 5, '#120403', M_MATTE);
-  m.box(-4, 3, 4, -3, 4, 5, '#120403', M_MATTE);
-  m.box(-7, 4, 4, -5, 5, 8, '#f2f0e8', M_MATTE);
-  m.box(-7, 4, 8, -5, 5, 9, '#c01810', M_MATTE);
-  return m;
+  const P = pal.key === 'soviets' ? HEAVY_RED : pal, B = pal.key === 'soviets' ? KHAKI : pal;
+  const m = new VModel(-9, -9, 21, 9, 10);
+  const seam = mixHex(B.main, '#000000', 0.25), rivet = mixHex(B.main, B.light, 0.5);
+  const BASE = [[-9.0, -6.9], [-9.0, 6.9], [-6.5, 8.0], [-0.5, 8.0], [3.4, 5.8], [5.6, 4.3], [5.6, -4.3], [3.4, -5.8], [-0.5, -8.0], [-6.5, -8.0]];
+  const TOP = [[-8.0, -5.7], [-8.0, 5.7], [-6.0, 6.7], [-0.5, 6.7], [2.8, 4.7], [4.6, 3.4], [4.6, -3.4], [2.8, -4.7], [-0.5, -6.7], [-6.0, -6.7]];
+  vcyl(m, 'z', 0, 0.5, 0, 0, 6.3, mixHex(P.main, '#000000', 0.5), M_METAL);                      // the turret ring
+  vprism(m, BASE, TOP, 0.3, 3.8, B.main, M_METAL);                                               // the shield: wide at the back, sloped sides
+  vpaint(m, -9, -9, 0, 6, 9, 4, (x, y, z) => (Math.abs(z - 1.6) < 0.12 && x < 3 ? seam : undefined), true);   // the weld line round it
+  for (const sd of [-1, 1]) vrivets(m, -7.6, sd * 5.9, 3.85, -0.8, sd * 6.5, 3.85, 1.2, rivet, 0.2);
+  // the mantlet and the twin guns: thick, with fume extractors and slotted muzzle brakes
+  vfill(m, 3.6, -4.6, 0.5, 6.4, 4.6, 3.3, B.dark, M_METAL, (x, y, z) => (x - 3.6) * 0.55 + Math.abs(z - 1.9) * 0.6 < 2);
+  for (const sd of [-1, 1]) {
+    const y = sd * 2.6;
+    vcyl(m, 'x', 5.6, 7.6, y, 1.8, 1.65, HT.gun, M_METAL);
+    vcyl(m, 'x', 7.6, 12.2, y, 1.8, 1.3, HT.gun, M_METAL);
+    vcyl(m, 'x', 9.1, 10.7, y, 1.8, 1.55, HT.gun, M_METAL);
+    vpaint(m, 9.1, y - 1.5, 0, 10.7, y + 1.5, 4, (x) => (x < 9.3 || x > 10.5 ? HT.gunD : undefined), true);
+    vcyl(m, 'x', 12.2, 14, y, 1.8, 1.6, HT.gun, M_METAL);
+    vfill(m, 12.5, y - 1.6, 0, 13.7, y + 1.6, 4, null, 0, (x, yy, z) => Math.abs(yy - y) > 0.7 && ((x - 12.5) % 0.6) > 0.3 && Math.abs(z - 1.8) < 0.5);   // brake slots
+    vcyl(m, 'x', 13.6, 14, y, 1.8, 0.62, '#050404', M_MATTE);
+  }
+  for (const sd of [-1, 1]) for (const z of [1, 2.6]) vrivets(m, 6.35, sd * 4.1, z, 6.35, sd * 1.2, z, 1.4, rivet, 0.2);
+  // two big oval hatches, ringed, hinged, with periscopes in front
+  for (const sd of [-1, 1]) {
+    const y = sd * 3.3;
+    vfill(m, -5.1, y - 2.5, 3.4, -0.1, y + 2.5, 4.7, HT.steel, M_METAL, (x, yy, z) => ((x + 2.6) / 2.45) ** 2 + ((yy - y) / 2.25) ** 2 + ((z - 3.4) / 1) ** 2 <= 1);
+    vfill(m, -4.7, y - 2.1, 3.4, -0.5, y + 2.1, 4.8, HT.hatch, M_METAL, (x, yy, z) => ((x + 2.6) / 2.05) ** 2 + ((yy - y) / 1.85) ** 2 + ((z - 3.5) / 1.25) ** 2 <= 1);
+    vfill(m, -4.9, y - 0.5, 4.1, -4.3, y + 0.5, 4.55, HT.steelL, M_METAL);                     // hinge
+    vfill(m, -2, y - 0.6, 4.65, -1.6, y + 0.6, 4.85, HT.steelL, M_METAL);                      // handle
+    vfill(m, 0.2, y - 0.9, 3.7, 0.9, y + 0.9, 4.3, HT.gunD, M_METAL);
+    vfill(m, 0.85, y - 0.75, 3.8, 1.05, y + 0.75, 4.2, HT.glass, M_GLASS);
+  }
+  // smoke dischargers either side at the front, a searchlight on the left
+  for (const sd of [-1, 1]) for (let k = 0; k < 3; k++) vcyl(m, 'x', 2.2, 3.5, sd * (4.6 + k * 0.62), 2.9, 0.27, HT.gunD, M_METAL);
+  vcyl(m, 'x', 2.6, 4.2, -5.3, 4.2, 0.62, HT.steel, M_METAL);
+  vcyl(m, 'x', 4.2, 4.4, -5.3, 4.2, 0.5, '#fff6d8', M_GLOW);
+  vfill(m, 2.9, -5.5, 3.6, 3.5, -5.1, 4.2, HT.steel, M_METAL);
+  // the stowage rack round the back, a rolled tarpaulin in it
+  vfill(m, -9.9, -5.6, 1.4, -8.8, 5.6, 3.6, HT.steel, M_METAL, (x, y, z) => x > -9.1 || z < 1.6 || z > 3.4 || Math.abs(y) > 5.4 || ((y + 20) % 1.4) < 0.3);
+  vcyl(m, 'y', -5, 5, -8.4, 2.9, 0.8, HT.olive, M_ROUGH);
+  vpaint(m, -9.3, -5, 2, -7.5, 5, 3.8, (x, y) => (Math.abs(Math.abs(y) - 2.6) < 0.2 ? HT.oliveD : undefined), true);
+  // grab rails on the flanks, a ventilator dome, the white aerial with its red tip
+  for (const sd of [-1, 1]) {
+    vfill(m, -6, sd * 7.35 - 0.15, 2.4, -1.2, sd * 7.35 + 0.15, 2.7, HT.steelL, M_METAL);
+    for (const x of [-6, -1.5]) vfill(m, x, Math.min(sd * 7, sd * 7.4), 2.4, x + 0.3, Math.max(sd * 7, sd * 7.4), 2.7, HT.steelL, M_METAL);
+  }
+  vcyl(m, 'z', 3.8, 4.5, -6.6, 0, 0.85, HT.steel, M_METAL);
+  vpaint(m, -7.5, -1, 4.2, -5.7, 1, 4.6, (x) => ((x + 20) % 0.5 < 0.2 ? HT.gunD : undefined), true);
+  vcyl(m, 'z', 3.7, 4.3, -6, 4.75, 0.6, HT.steel, M_METAL);
+  vcyl(m, 'z', 4.3, 8.7, -6, 4.75, 0.34, HT.white, M_MATTE);
+  vcyl(m, 'z', 8.7, 9.6, -6, 4.75, 0.38, HT.tip, M_MATTE);
+  m.ra2 = true;
+  // red panels on the turret's flanks and back (RA2's team colour), over the shield's lower half
+  vpaint(m, -10, -9, 0.3, 4, 9, 2.4, (x, y, z) => (Math.abs(y) > 5.2 || x < -7.6 ? P.main : undefined), true);
+  return vweather(m, 0, 0.3);
 }
-// BLENDER:htank end
-// Soviet Mammoth Tank, copied from the reference: two big rounded red track pods either side of a
-// central hull with orange panels, a turret with a round grey emblem hatch, dark missile boxes at its
-// sides, two white aerials at the rear and a pair of slim grey guns.
+// Soviet Mammoth Tank in the RA2 vehicle look (branch claude/ra2-models; owner: "Now do the mammoth tank"; our own design): two
+// massive track pods with armoured skirts, road wheels under them and red panels along their tops, a khaki central hull with a
+// sloped glacis, headlights and a grille; a big khaki turret with a sloped front, red flank panels, a missile pod on each side
+// (four red-tipped tubes), a commander's cupola, twin long guns with fume extractors and muzzle brakes, two aerials. Built with
+// the fine kit, bold clean shading, little wear; the hull stretched up like the Heavy Tank's. Same boxes as before.
 const MAMMOTH_ORANGE = '#cf5a1a', MAMMOTH_GREY = '#3b3e3c';
 function mammothHull(pal, s) {
-  const P = pal.key === 'soviets' ? HEAVY_RED : pal;
+  const P = pal.key === 'soviets' ? HEAVY_RED : pal, B = pal.key === 'soviets' ? KHAKI : pal;
   const hl = Math.floor(s.len / 2), hw = Math.floor(s.wid / 2), pw = 7;
-  const m = new VModel(-hl - 2, -hw - 2, hl + 3, hw + 3, 9);
-  for (const side of [-1, 1]) {
-    const y0 = side < 0 ? -hw : hw - pw, y1 = y0 + pw, out = side < 0 ? -hw : hw - 1, inn = side < 0 ? y1 - 1 : y0;
-    m.box(-hl + 1, y0, 0, hl - 1, y1, 2, '#1f0f0c', M_ROUGH);                       // dark underside
-    m.box(-hl, y0, 1, hl, y1, 6, P.main, M_METAL);                                   // chunky track pod
-    for (const [x0, x1] of [[-hl, -hl + 1], [hl - 1, hl]]) {                          // well rounded ends
-      m.clear(x0, y0, 1, x1, y1, 2); m.clear(x0, y0, 4, x1, y1, 6);
-    }
-    for (const [x0, x1] of [[-hl + 1, -hl + 2], [hl - 2, hl - 1]]) m.clear(x0, y0, 5, x1, y1, 6);
-    m.clear(-hl, out, 5, hl, out + 1, 6); m.clear(-hl, out, 1, hl, out + 1, 2);       // rounded outer edges
-    m.box(hl - 5, y0 + 1, 5, hl - 2, y1 - 1, 6, P.light, M_METAL);                    // lit front
-    m.box(-hl + 2, inn, 5, hl - 2, inn + 1, 6, P.light, M_METAL);                     // lit inner shoulder
-    m.paint(-hl, out, 2, hl, out + 1, 5, (x) => ((x + hl) % 5 === 0) ? P.dark : undefined);                // track blocks
-    m.paint(-hl, y0, 2, hl, y1, 6, (x, y, z, c) => (hash3(x, y, z) > 0.92 && c === rgbInt(P.main)) ? P.dark : undefined);
+  const m = new VModel(-hl - 2, -hw - 2, hl + 3, hw + 3, 11);
+  const rub = '#1f1d1a', wheel = '#3d3c35', hub = '#6a675d';
+  for (const sd of [-1, 1]) {
+    const y0 = sd < 0 ? -hw : hw - pw, y1 = y0 + pw, yo = sd < 0 ? y0 : y1;
+    // the track run, rounded at both ends, links, road wheels showing under the skirt
+    vfill(m, -hl, y0 + 0.5, 0, hl, y1 - 0.5, 2.6, rub, M_ROUGH, (x, y, z) => { const e = Math.max(0, Math.abs(x) - (hl - 1.6)); return e * e + (z - 1.3) ** 2 < 2.2 || Math.abs(x) <= hl - 1.6; });
+    vpaint(m, -hl, y0, 0, hl, y1, 2.6, (x) => { const u = (x + 40 + TRACK_PHASE * 0.5) % 1.5; return u < 0.5 ? '#6a655a' : u < 0.9 ? '#141310' : undefined; }, true);
+    for (let x = -hl + 2.2; x < hl - 1.5; x += 3.2) { vcyl(m, 'y', yo - 0.4, yo + 0.4, x, 1.3, 1.1, wheel, M_METAL); vcyl(m, 'y', yo - 0.5, yo + 0.5, x, 1.3, 0.4, hub, M_METAL); }
+    // the armoured pod over it: skirts sloping in, a flat top, red panel along the top, the front corner chamfered
+    vfill(m, -hl - 0.3, y0, 2, hl + 0.3, y1, 5.4, B.main, M_METAL, (x, y, z) => {
+      const inset = (z - 2) * 0.25, ch = Math.max(0, x - (hl - 2.2)) + Math.max(0, -(hl - 1.4) - x);
+      return (sd < 0 ? y > y0 + inset : y < y1 - inset) && z < 5.4 - ch * 0.9;
+    });
+    vpaint(m, -hl - 0.4, y0 - 0.1, 4.2, hl + 0.4, y1 + 0.1, 5.5, (x, y, z) => (z > 4.6 ? P.main : undefined), true);
+    vpaint(m, -hl - 0.4, y0 - 0.1, 2, hl + 0.4, y1 + 0.1, 4.6, (x, y, z) => (((x + 40) % 4.6) < 0.2 ? B.dark : undefined), true);
+    vrivets(m, -hl + 1, sd < 0 ? y0 + 0.75 : y1 - 0.75, 3.1, hl - 1, sd < 0 ? y0 + 0.75 : y1 - 0.75, 3.1, 1.6, B.light, 0.18);
   }
-  m.box(-hl + 1, -hw + pw, 1, hl - 1, hw - pw, 4, P.main, M_METAL);                  // lower central hull between the pods
-  m.box(-hl + 1, -hw + pw, 1, hl - 1, -hw + pw + 1, 4, P.deep, M_METAL); m.box(-hl + 1, hw - pw - 1, 1, hl - 1, hw - pw, 4, P.deep, M_METAL);   // dark gaps beside the pods
-  m.box(hl - 6, -3, 1, hl - 1, 3, 4, MAMMOTH_ORANGE, M_METAL);                        // bright orange front plate
-  m.box(hl - 6, -3, 3, hl - 1, 3, 4, '#e8832e', M_METAL);
-  for (const y of [-2, 1]) m.box(hl - 6, y, 1, hl - 1, y + 1, 3, P.dark);            // seams
-  m.box(-hl + 1, -3, 3, -hl + 6, 3, 4, MAMMOTH_ORANGE, M_METAL);                     // rear grille
-  for (let x = -hl + 2; x < -hl + 6; x += 2) m.box(x, -3, 3, x + 1, 3, 4, P.dark);
-  return m;
+  // the central hull between the pods: khaki, a sloped glacis with a red band, headlights, a grille and a hatch at the back
+  vfill(m, -hl + 1, -hw + pw - 0.2, 1, hl - 0.5, hw - pw + 0.2, 5, B.main, M_METAL, (x, y, z) => z < 5 - Math.max(0, x - (hl - 4)) * 0.9);
+  vfill(m, -hl + 1, -hw + pw - 0.2, 5, hl - 3, hw - pw + 0.2, 5.6, B.light, M_METAL);
+  vpaint(m, hl - 4, -hw + pw - 0.3, 2.4, hl, hw - pw + 0.3, 3.4, () => P.main, true);
+  for (const sd of [-1, 1]) { vcyl(m, 'x', hl - 1.2, hl - 0.2, sd * 2.6, 3.6, 0.5, '#5d6264', M_METAL); vcyl(m, 'x', hl - 0.2, hl, sd * 2.6, 3.6, 0.38, '#fff2c4', M_GLOW); }
+  vpaint(m, -hl + 0.5, -3, 2, -hl + 1.5, 3, 4.6, (x, y, z) => ((z % 0.55) < 0.22 ? '#151513' : undefined), true);
+  vfill(m, -hl + 2, -2.2, 5.6, -hl + 5, 2.2, 6, P.main, M_METAL);
+  vStretch(m, 3.2, 1.4);
+  m.ra2 = true; m.dressed = true;
+  return vweather(m, 1.6, 0.35, '#6b5a44');
 }
 function mammothTurret(pal, s) {
-  const P = pal.key === 'soviets' ? HEAVY_RED : pal;
+  const P = pal.key === 'soviets' ? HEAVY_RED : pal, B = pal.key === 'soviets' ? KHAKI : pal;
   const r = 7, w = 6, bl = s.barrel, reach = s.tur + bl;
-  const m = new VModel(-r - 4, -11, reach + 4, 11, 12);
-  m.box(-r, -w, 0, r, w, 4, P.main, M_METAL);                                        // big turret box
-  m.box(-r + 1, -w + 1, 4, r - 1, w - 1, 5, P.main, M_METAL);                        // roof
-  for (const [x0, x1] of [[r - 1, r], [-r, -r + 1]]) { m.clear(x0, -w, 0, x1, -w + 1, 4); m.clear(x0, w - 1, 0, x1, w, 4); }
-  m.box(r - 2, -w + 1, 0, r, w - 1, 4, P.light, M_METAL);                            // pale front face
-  m.box(-r, -w, 3, r, -w + 1, 4, P.light, M_METAL); m.box(-r, w - 1, 3, r, w, 4, P.light, M_METAL);
-  for (const sx of [-1, 1]) {                                                        // dark missile boxes at the sides
-    const y0 = sx < 0 ? -w - 2 : w, y1 = y0 + 2;
-    m.box(-3, y0, 0, 3, y1, 6, MAMMOTH_GREY, M_METAL);
-    m.box(-3, y0, 5, 3, y1, 6, '#555957', M_METAL);
+  const m = new VModel(-r - 4, -11, reach + 4, 11, 13);
+  const gun = '#2a2b2a', gunD = '#161716';
+  // the turret: a big box with a sloped front and sloped sides, a flat roof
+  vfill(m, -r, -w, 0, r + 1, w, 4.6, B.main, M_METAL, (x, y, z) => Math.abs(y) < w - z * 0.25 && x < r + 1 - Math.max(0, z - 1) * 0.7);
+  vfill(m, -r - 0.6, -w + 0.6, 0.4, -r + 0.2, w - 0.6, 3.6, B.dark, M_METAL);                                   // the bustle's back plate
+  vpaint(m, -r - 1, -w - 0.5, 0, r + 2, w + 0.5, 2.6, (x, y, z) => (Math.abs(y) > w - 1.2 ? P.main : undefined), true);   // red flank panels
+  vpaint(m, -r - 1, -w, 4.2, r + 2, w, 4.8, (x, y) => ((((x + 40) % 4) < 0.18) ? B.dark : undefined), true);
+  // missile pods on both sides: four tubes each, red tips
+  for (const sd of [-1, 1]) {
+    const yc = sd * (w + 1.6);
+    vfill(m, -3.6, yc - 1.7, 0.6, 3.4, yc + 1.7, 4.4, '#55594f', M_METAL);
+    vfill(m, -3.6, yc - 1.75, 4.2, 3.4, yc + 1.75, 4.5, '#3f433b', M_METAL);
+    for (const [dy, dz] of [[-0.8, 1.6], [0.8, 1.6], [-0.8, 3.3], [0.8, 3.3]]) { vcyl(m, 'x', 3.4, 3.9, yc + dy, dz, 0.62, '#1a1a18', M_METAL); vcyl(m, 'x', 3.6, 3.95, yc + dy, dz, 0.42, '#d12a1c', M_MATTE); }
   }
-  for (const y of [-4.2, 4.2]) m.box(r - 3, y - 0.5, 5, r - 1, y + 0.5, 6, P.light, M_METAL);   // pale studs
-  m.cylZ(0, 0, 4, 5, 3.4, '#9a9d9b', M_METAL);                                      // flat silver emblem hatch, set into the roof
-  m.cylZ(0, 0, 4, 5, 2.4, '#b4b7b5', M_METAL); m.cylZ(0, 0, 4, 5, 1.3, '#7d807e', M_METAL);
-  for (const y of [-4.4, 4.4]) {                                                     // two tall white aerials, red tipped
-    m.line(-r + 1, y, 5, -r + 1, y, 11, '#ecebe3'); m.set(-r + 1, y, 11, '#d12a1c'); m.set(-r + 1, y, 10, '#d12a1c');
+  // the commander's cupola with periscopes, a hatch
+  vcyl(m, 'z', 4.6, 5.8, -2.5, -2.4, 1.8, B.light, M_METAL);
+  for (let a = 0; a < 6; a++) vfill(m, -2.5 + Math.cos(a) * 1.6 - 0.25, -2.4 + Math.sin(a) * 1.6 - 0.25, 5.2, -2.5 + Math.cos(a) * 1.6 + 0.25, -2.4 + Math.sin(a) * 1.6 + 0.25, 5.7, '#29404c', M_GLASS);
+  vcyl(m, 'z', 4.6, 5.1, -2.2, 2.8, 1.4, B.dark, M_METAL);
+  // twin long guns: a mantlet, thick bases, fume extractors, slotted muzzle brakes
+  vfill(m, r - 0.4, -5, 0.6, r + 2, 5, 3.8, B.dark, M_METAL);
+  for (const y of [-3.4, 3.4]) {
+    vcyl(m, 'x', r + 1, r + 4, y, 2.2, 1.5, gun, M_METAL);
+    vcyl(m, 'x', r + 4, reach, y, 2.2, 1.0, gun, M_METAL);
+    vcyl(m, 'x', r + 8, r + 10, y, 2.2, 1.35, gun, M_METAL);
+    vcyl(m, 'x', reach - 2.2, reach, y, 2.2, 1.4, gunD, M_METAL);
+    vfill(m, reach - 1.9, y - 1.5, 0, reach - 0.4, y + 1.5, 4, null, 0, (x, yy, z) => Math.abs(yy - y) > 0.65 && ((x - (reach - 1.9)) % 0.6) > 0.3 && Math.abs(z - 2.2) < 0.5);
+    vcyl(m, 'x', reach - 0.4, reach, y, 2.2, 0.55, '#050404', M_MATTE);
   }
-  for (const y of [-3.8, 3.8]) {                                                     // grey guns on thick bases, well apart
-    m.cylX(r - 1, r + 4, y, 2.5, 1.9, '#2f3231', M_METAL);
-    m.cylX(r + 3, reach, y, 2.5, 1.2, MAMMOTH_GREY, M_METAL);
-    m.cylX(reach - 3, reach, y, 2.5, 1.55, '#25272a', M_METAL);
-  }
-  return m;
+  // two aerials at the back, red tipped
+  for (const y of [-4.2, 4.2]) { vcyl(m, 'z', 4.6, 11, -r + 1, y, 0.2, '#ecebe3', M_MATTE); vcyl(m, 'z', 10.2, 11.2, -r + 1, y, 0.26, '#d12a1c', M_MATTE); }
+  m.ra2 = true; m.dressed = true;
+  return vweather(m, 0, 0.3);
 }
 // Allied Medium Tank, copied from the reference: a long low pale-silver hull with striped skirt panels,
 // dark track ends, a small blue-lilac turret with two round dark hatches, one thin black gun and a
@@ -243,6 +765,21 @@ function grizzlyHull(pal, s) {
   m.box(hl - 1, -hw + sk, 2, hl, hw - sk, 4, P.dark, M_METAL);
   for (let x = -hl + 2; x < -hl + 7; x += 2) m.box(x, -2, 5, x + 1, 2, 6, P.dark, M_METAL);   // rear engine vents
   m.paint(-hl, -hw, 2, hl, hw, 6, (x, y, z, c) => (hash3(x, y, z) > 0.95 && c === rgbInt(P.main)) ? P.dark : undefined);
+  if (m.vd) {   // RA2 detail (HD): skirt bolts, road wheels peeping under the skirts, headlights, tow hooks, a grille and stowage
+    const rv = mixHex(P.main, P.light, 0.6);
+    for (const sd of [-1, 1]) {
+      const yo = sd < 0 ? -hw : hw;
+      vrivets(m, -hl + 0.8, yo, 4.4, hl - 0.8, yo, 4.4, 1.2, rv, 0.2);
+      for (let x = -hl + 2.2; x < hl - 1; x += 3.4) vcyl(m, 'y', yo - 0.3, yo + 0.3, x, 1.05, 0.9, '#3d3c35', M_METAL);
+      vfill(m, hl - 0.4, sd * 4.6 - 0.6, 3.6, hl + 0.3, sd * 4.6 + 0.6, 4.4, '#c9cdd4', M_METAL);
+      vfill(m, hl + 0.2, sd * 4.6 - 0.45, 3.7, hl + 0.4, sd * 4.6 + 0.45, 4.3, '#fff2c4', M_GLOW);
+      vfill(m, hl, sd * 2.6 - 0.4, 1.6, hl + 0.9, sd * 2.6 + 0.4, 2.3, '#14172a', M_METAL);
+      vfill(m, -hl + 1.5, sd * 4.1 - 0.9, 5, -hl + 4.5, sd * 4.1 + 0.9, 5.6, '#4f5634', M_MATTE);   // stowage boxes
+    }
+    vpaint(m, -hl - 0.5, -2.2, 3, -hl + 0.5, 2.2, 5, (x, y, z) => (((z + 10) % 0.5) < 0.2 ? '#14172a' : undefined), true);   // rear grille
+    vcyl(m, 'x', 4, 9, 0, 5.3, 0.35, '#5d6264', M_METAL);   // a tow cable on the deck
+    m.dressed = true;
+  }
   return m;
 }
 function grizzlyTurret(pal, s) {
@@ -257,6 +794,24 @@ function grizzlyTurret(pal, s) {
   m.cylX(r + f, reach, 0, 2, 1.0, '#16182a', M_METAL);                              // thin black gun
   m.cylX(reach - 2, reach, 0, 2, 1.3, '#16182a', M_METAL);
   m.line(-r - rb + 1 + f, w - 1, 4, -r - rb + 1 + f, w - 1, 9, '#1c2033');                      // aerial, rear right
+  if (m.vd) {   // RA2 detail (HD): a commander's cupola with periscopes, hatch rims, smoke dischargers, a fume extractor and
+    // muzzle brake on the gun, mantlet bolts, a stowage bin at the back, an Allied star on each side
+    const rv = mixHex(P.turret, P.turretHi, 0.6);
+    for (const y of [-3.2, 3.2]) vfill(m, -4.3 + f, y - 2.3, 4.6, 0.3 + f, y + 2.3, 5.25, '#5b6178', M_METAL, (x, yy) => { const d = Math.hypot(x - (-2 + f), yy - y); return d > 1.7 && d < 2.3; });
+    vcyl(m, 'z', 5, 5.9, -2 + f, -3.2, 1.3, P.turretHi, M_METAL);
+    for (let a = 0; a < 6; a++) { const x = -2 + f + Math.cos(a) * 1.25, y = -3.2 + Math.sin(a) * 1.25; vfill(m, x - 0.25, y - 0.25, 5.6, x + 0.25, y + 0.25, 6.1, '#29404c', M_GLASS); }
+    for (const sd of [-1, 1]) for (let k = 0; k < 3; k++) vcyl(m, 'x', r - 1.2 + f, r + 0.2 + f, sd * (w - 0.6 - k * 0.6), 3.4, 0.26, '#14172a', M_METAL);
+    vcyl(m, 'x', r + f + 4.5, r + f + 6.5, 0, 2, 1.3, '#16182a', M_METAL);
+    vpaint(m, reach - 2, -1.5, 0.5, reach, 1.5, 3.5, (x) => ((x % 0.6) < 0.25 ? '#2c3048' : undefined), true);
+    for (const z of [0.8, 3.2]) vrivets(m, r + 1 + f, -2.4, z, r + 1 + f, 2.4, z, 1.2, rv, 0.2);
+    vfill(m, -r - rb - 1.4 + f, -w + 1.2, 1, -r - rb + f, w - 1.2, 3.6, '#4f5634', M_MATTE);
+    vpaint(m, -r - rb - 1.5 + f, -w, 1, -r - rb + f, w, 3.7, (x, y) => (((y + 20) % 2) < 0.25 ? '#3b4027' : undefined), true);
+    for (const sd of [-1, 1]) vpaint(m, -4 + f, sd < 0 ? -w - 0.5 : w - 1, 0.3, 2 + f, sd < 0 ? -w + 1 : w + 0.5, 3.8, (x, y, z) => {
+      const dx = x - (-1 + f), dz = z - 2, rr = Math.hypot(dx, dz), a = Math.atan2(dz, dx * sd) - Math.PI / 2, k = Math.abs(((a / (Math.PI * 2 / 5)) % 1 + 1) % 1 - 0.5) * 2;
+      return rr < 1.2 * (0.4 + 0.6 * k * k) ? '#eef0f4' : rr < 1.55 && rr > 1.3 ? '#eef0f4' : undefined;
+    }, true);
+    m.dressed = true;
+  }
   return m;
 }
 // BLENDER:ltank begin
@@ -448,57 +1003,88 @@ function tdTurret(pal, s) {
 // window, a round radar dish on a mast in the middle and two box launchers of two canisters each, raised on arms either side.
 // Missiles leave from the launchers' front ends (muzzle: tur + barrel).
 const GOPHER = { box: '#4c5638', boxHi: '#5d6845', boxD: '#353c27' };
-function msamHull(pal, s) {
-  const hl = Math.floor(s.len / 2), hw = Math.floor(s.wid / 2), tw = 3;
-  const m = new VModel(-hl - 2, -hw - 2, hl + 3, hw + 3, 9);
-  for (const side of [-1, 1]) {                                                       // tracks and six big road wheels a side
-    const y0 = side < 0 ? -hw : hw - tw, y1 = y0 + tw, outer = side < 0 ? -hw : hw - 1;
-    m.box(-hl, y0, 0, hl, y1, 3, C.track, M_ROUGH);
-    m.clear(-hl, y0, 0, -hl + 1, y1, 1); m.clear(hl - 1, y0, 0, hl, y1, 1);
-    for (let x = -hl; x < hl; x += 2) m.box(x, y0, 2, x + 1, y1, 3, C.trackHi, M_ROUGH);
-    for (let i = 0; i < 6; i++) { const x = -hl + 2.5 + i * (2 * hl - 5) / 5; m.cylY(outer - 0.2, outer + 1.2, x, 1.4, 1.5, C.wheel, M_METAL); }
+// ---- RA2 hand-built vehicle kit (branch claude/ra2-models; owner: "rebuild the vehicles by hand") -------------------------
+// A tracked chassis: track runs with rounded ends and moving links (TRACK_PHASE), road wheels, armoured skirts sloping in with a
+// red band along their tops, a khaki hull with a sloped glacis, headlights, tow hooks, a rear grille, panel lines; then the hull
+// is stretched up a little, as RA2's. L, W: length and width (world px); h: the hull's height. Returns the deck's height.
+function ra2Tracked(m, L, W, h, P, B) {
+  const hl = L / 2, hw = W / 2, tw = Math.max(2.6, W * 0.2), rub = '#1f1d1a', wheel = '#3d3c35', hub = '#6a675d';
+  for (const sd of [-1, 1]) {
+    const y0 = sd < 0 ? -hw : hw - tw, y1 = y0 + tw, yo = sd < 0 ? y0 : y1;
+    vfill(m, -hl, y0 + 0.3, 0, hl, y1 - 0.3, 2.4, rub, M_ROUGH, (x, y, z) => { const e = Math.max(0, Math.abs(x) - (hl - 1.4)); return e * e + (z - 1.2) ** 2 < 1.8 || Math.abs(x) <= hl - 1.4; });
+    vpaint(m, -hl, y0, 0, hl, y1, 2.4, (x) => { const u = (x + 40 + TRACK_PHASE * 0.5) % 1.5; return u < 0.5 ? '#6a655a' : u < 0.9 ? '#141310' : undefined; }, true);
+    for (let x = -hl + 2; x < hl - 1.4; x += 2.9) { vcyl(m, 'y', yo - 0.35, yo + 0.35, x, 1.2, 1, wheel, M_METAL); vcyl(m, 'y', yo - 0.45, yo + 0.45, x, 1.2, 0.35, hub, M_METAL); }
+    vfill(m, -hl - 0.2, y0, 2, hl + 0.2, y1, h * 0.72, B.main, M_METAL, (x, y, z) => (sd < 0 ? y > y0 + (z - 2) * 0.22 : y < y1 - (z - 2) * 0.22) && z < h * 0.72 - Math.max(0, x - (hl - 1.6)) * 0.9);
+    vpaint(m, -hl - 0.3, y0 - 0.1, h * 0.72 - 0.9, hl + 0.3, y1 + 0.1, h * 0.72 + 0.1, () => P.main, true);
+    vpaint(m, -hl - 0.3, y0 - 0.1, 2, hl + 0.3, y1 + 0.1, h * 0.72 - 0.9, (x) => ((((x + 40) % 4.4) < 0.2) ? B.dark : undefined), true);
   }
-  m.box(-hl, -hw + 1, 3, hl - 2, hw - 1, 5, pal.dark, M_METAL);                       // the flat box hull, wider than the tracks
-  m.box(-hl, -hw, 5, hl - 3, hw, 6, pal.main, M_METAL);                               // deck, overhanging the tracks
-  m.box(hl - 3, -hw + 1, 3, hl - 1, hw - 1, 5.5, pal.main, M_METAL);                  // sloped nose
-  m.box(hl - 1, -hw + 2, 2, hl, hw - 2, 4, pal.dark, M_METAL);
-  m.box(hl - 7, -hw + 1, 6, hl - 3, hw - 1, 7, pal.light, M_METAL);                   // cab roof, front
-  for (const y of [-hw + 2, hw - 4]) m.box(hl - 4, y, 6, hl - 3, y + 2, 7, C.glass, M_GLASS);   // two vision blocks
-  for (const y of [-hw + 2, hw - 4]) m.cylZ(hl - 6, y + 1, 7, 7.6, 1, pal.deep, M_MATTE);       // round cab hatches
-  for (const y of [-hw + 1, hw - 3]) m.box(-hl + 1, y, 6, -hl + 6, y + 2, 7, pal.light, M_METAL); // rear cargo hatches
-  m.box(-hl - 1, -hw + 2, 3, -hl, hw - 2, 5, pal.dark, M_METAL);                      // rear doors
-  m.box(-hl + 1, hw - 1, 6, -hl + 6, hw, 8, GOPHER.box, M_METAL);                     // stowage box at the back
-  for (const y of [-hw + 1, hw - 2]) m.box(hl - 2, y, 5, hl - 1, y + 1, 6, C.glow, M_GLASS);   // headlights
-  m.paint(-hl, -hw, 3, hl, hw, 8, (x, y, z, c) => (hash3(x, y, z) > 0.93 && c === rgbInt(pal.main)) ? pal.dark : undefined);
-  return m;
+  vfill(m, -hl + 0.8, -hw + tw - 0.3, 1, hl - 0.2, hw - tw + 0.3, h, B.main, M_METAL, (x, y, z) => z < h - Math.max(0, x - (hl - 3.6)) * 0.95 && z < h - Math.max(0, -(hl - 1.2) - x) * 1.5);
+  vfill(m, -hl + 1.4, -hw + tw - 0.2, h, hl - 3, hw - tw + 0.2, h + 0.5, B.light, M_METAL);
+  vpaint(m, hl - 3.6, -hw + tw - 0.4, 2.2, hl, hw - tw + 0.4, h * 0.55, () => P.main, true);
+  for (const sd of [-1, 1]) {
+    vcyl(m, 'x', hl - 1, hl - 0.1, sd * (hw - tw - 0.9), h * 0.62, 0.45, '#5d6264', M_METAL); vcyl(m, 'x', hl - 0.1, hl + 0.1, sd * (hw - tw - 0.9), h * 0.62, 0.34, '#fff2c4', M_GLOW);
+    vfill(m, hl - 0.4, sd * 1.6 - 0.35, 1.4, hl + 0.5, sd * 1.6 + 0.35, 2, '#1a1a18', M_METAL);
+  }
+  vpaint(m, -hl + 0.4, -hw + tw, 2, -hl + 1.3, hw - tw, h - 0.4, (x, y, z) => ((z % 0.55) < 0.22 ? '#151513' : undefined), true);
+  vfill(m, -hl + 1.6, -1.6, h + 0.5, -hl + 4, 1.6, h + 0.9, P.main, M_METAL);
+  return h + 0.5;
+}
+// A wheeled chassis: n axles of big tyres with moving tread (TRACK_PHASE) and hubs, mudguards, a khaki hull boat (sloped bow,
+// sides angled in), a red band along its sides, lights. Returns the hull's top height.
+function ra2Wheeled(m, X0, X1, W, h, axles, P, B) {
+  const hw = W / 2, tyre = '#1d1c1a', hub = '#8a8a80';
+  for (const x of axles) for (const sd of [-1, 1]) {
+    const yo = sd * (hw - 0.9);
+    vcyl(m, 'y', yo - 0.9, yo + 0.9, x, 2.3, 2.3, tyre, M_ROUGH);
+    vpaint(m, x - 2.4, yo - 1, 0, x + 2.4, yo + 1, 4.7, (xx, yy, z) => { const a = Math.atan2(z - 2.3, xx - x) + TRACK_PHASE * Math.PI / 6; return Math.hypot(xx - x, z - 2.3) > 1.7 && ((a + 7) % (Math.PI / 6)) < 0.18 ? '#3a3834' : undefined; }, true);
+    vcyl(m, 'y', sd < 0 ? yo - 1 : yo + 0.6, sd < 0 ? yo - 0.6 : yo + 1, x, 2.3, 1.1, hub, M_METAL);
+    vfill(m, x - 2.8, sd < 0 ? -hw - 0.2 : hw - 1.8, 4.5, x + 2.8, sd < 0 ? -hw + 1.8 : hw + 0.2, 5.1, B.dark, M_METAL);
+  }
+  vfill(m, X0, -hw + 0.6, 2.4, X1, hw - 0.6, h, B.main, M_METAL, (x, y, z) => {
+    let w = hw - 0.6; if (z < 4.4) w -= (4.4 - z) * 0.6; if (z > h - 2) w -= (z - (h - 2)) * 0.9;
+    const nose = x - (X1 - 4); if (nose > 0) { w -= nose * 0.3; if (z > h - nose * 0.6 || z < 2.4 + nose * 0.7) return false; }
+    return Math.abs(y) < w;
+  });
+  vpaint(m, X0 - 0.2, -hw, h * 0.5, X1 + 0.2, hw, h * 0.66, (x, y, z) => (Math.abs(y) > hw - 2.6 ? P.main : undefined), true);
+  vpaint(m, X0 - 0.2, -hw, 2.4, X1 + 0.2, hw, h + 0.2, (x) => ((((x + 40) % 4.2) < 0.18) ? B.dark : undefined), true);
+  for (const sd of [-1, 1]) { vcyl(m, 'x', X1 - 1.4, X1 - 0.6, sd * (hw - 2.2), 5.6, 0.4, '#5d6264', M_METAL); vcyl(m, 'x', X1 - 0.6, X1 - 0.4, sd * (hw - 2.2), 5.6, 0.3, '#fff2c4', M_GLOW); }
+  return h;
+}
+const sovB = (pal) => (pal.key === 'soviets' ? KHAKI : pal), sovP = (pal) => (pal.key === 'soviets' ? HEAVY_RED : pal);
+// Tesla Tank, hand-built: the tracked chassis and a turret of an armoured drum under a steel dome wound with copper bands, a
+// glowing cap at its crown where the bolt leaves (world.js TESLA_TOP 10 above the turret's base), insulators, an aerial.
+function teslaHull(pal, s) {
+  const m = new VModel(-s.len / 2 - 2, -s.wid / 2 - 2, s.len / 2 + 3, s.wid / 2 + 2, 10);
+  ra2Tracked(m, s.len, s.wid, 5, sovP(pal), sovB(pal));
+  vStretch(m, 3, 1);
+  m.ra2 = true; m.dressed = true;
+  return vweather(m, 1.6, 0.35, '#6b5a44');
+}
+// Mobile SAM, hand-built: the tracked chassis with a raised equipment box at the back, and a launcher turret: a turntable with a
+// box of four missiles (red-tipped) on a cradle and a folding radar dish.
+function msamHull(pal, s) {
+  const P = sovP(pal), B = sovB(pal), m = new VModel(-s.len / 2 - 2, -s.wid / 2 - 2, s.len / 2 + 3, s.wid / 2 + 2, 11);
+  const top = ra2Tracked(m, s.len, s.wid, 5, P, B);
+  vfill(m, -s.len / 2 + 1.5, -3.2, top, -3, 3.2, top + 2.2, B.main, M_METAL);
+  vpaint(m, -s.len / 2 + 1.4, -3.3, top, -2.9, 3.3, top + 2.3, (x, y, z) => (((x + 40) % 1.2) < 0.3 && z < top + 1.8 ? B.dark : z > top + 2 ? B.light : undefined), true);
+  vStretch(m, 3, 1);
+  m.ra2 = true; m.dressed = true;
+  return vweather(m, 1.6, 0.35, '#6b5a44');
 }
 function samTurret(pal, s) {
-  const m = new VModel(-9, -11, 14, 11, 18);
-  m.cylZ(0, 0, 0, 1, 3.5, pal.dark, M_METAL);                                         // turntable ring
-  m.box(-3, -2.5, 1, 3, 2.5, 6, pal.main, M_METAL);                                   // operator's housing
-  m.box(-2, -2, 6, 2, 2, 7, pal.light, M_METAL);
-  m.box(3, -1.8, 2.5, 3.6, 1.8, 5, C.glass, M_GLASS);                                 // its front window
-  m.box(-0.5, -0.6, 7, 0.5, 0.6, 12, '#3a3e36', M_METAL);                             // radar mast
-  for (let y = -3; y <= 3; y += 0.5) for (let z = -3; z <= 3; z += 0.5)               // the round dish, facing forward
-    if (y * y + z * z <= 9.2) m.set(0.8 + (y * y + z * z) * 0.06, y, 13 + z, Math.hypot(y, z) > 2.4 ? '#3f4639' : '#56604a', M_METAL);
-  m.set(1.6, 0, 13, '#22261e', M_METAL);                                              // feed horn
-  const up = 0.32, cx = Math.cos(up), cz = Math.sin(up);
-  for (const side of [-1, 1]) {
-    const yc = side * 7.2;
-    m.line(-1, side * 2.5, 5, -1, yc - side * 1.5, 9, '#3a3e36', M_METAL);          // the arm out to the launcher
-    m.line(-1, side * 2.5, 4, -1, yc - side * 1.5, 8, '#3a3e36', M_METAL);
-    for (let t = 0; t <= 14; t += 0.2) {                                              // two canisters side by side, nose up
-      const x = -6 + t * cx, z = 8 + t * cz;
-      for (let w = -1.8; w <= 1.8; w += 0.3) for (let h = 0; h <= 1.6; h += 0.3) {
-        const edge = t < 0.5 || t > 13.5;
-        m.set(x - h * cz, yc + w, z + h * cx, edge ? GOPHER.boxD : Math.abs(w) < 0.2 ? GOPHER.boxD : h > 1.1 ? GOPHER.boxHi : GOPHER.box, M_METAL);
-      }
-    }
-    for (const w of [-1, 1]) m.set(-6 + 14 * cx + 0.6, yc + w, 8 + 14 * cz + 0.8, '#1a1c16', M_MATTE);   // the canister mouths
-  }
-  return m;
+  const P = sovP(pal), B = sovB(pal), m = new VModel(-7, -7, 12, 7, 10);
+  vcyl(m, 'z', 0, 1.2, 0, 0, 3.6, B.dark, M_METAL);
+  vfill(m, -2, -2.6, 1.2, 2, 2.6, 3.4, B.main, M_METAL);
+  vfill(m, -1, -3.4, 2.4, 1, 3.4, 3.2, '#4a4e50', M_METAL);
+  for (let t = 0; t <= 1; t += 0.02) { const x = -3 + t * 13, z = 3.4 + t * 4; vfill(m, x - 0.5, -3.1, z - 0.4, x + 0.5, 3.1, z + 2.6, B.main, M_METAL); }   // the missile box, raised forward
+  vpaint(m, -4, -3.3, 3, 11, 3.3, 10, (x, y, z) => (Math.abs(y) > 2.9 ? P.main : undefined), true);
+  for (const [dy, dz] of [[-1.5, 0.7], [1.5, 0.7], [-1.5, 2], [1.5, 2]]) { const x = 10, z = 7.4 + dz; vcyl(m, 'x', x - 0.2, x + 0.6, dy, z, 0.55, '#1a1a18', M_METAL); vcyl(m, 'x', x + 0.4, x + 0.8, dy, z, 0.4, '#d12a1c', M_MATTE); }
+  vfill(m, -5.6, -2, 2, -3.6, 2, 6.2, '#7d8284', M_METAL, (x, y, z) => (x + 4.6) ** 2 * 0.4 + y * y / 4 + (z - 4.1) ** 2 / 4.4 < 1 && x < -4.2);   // radar dish
+  m.ra2 = true; m.dressed = true;
+  return vweather(m, 0, 0.3);
 }
 function tankHull(pal, s) {
+  if (s.tesla) return teslaHull(pal, s);
   if (s.td) return tdHull(pal, s);
   if (s.sam) return msamHull(pal, s);
   if (s.light) return lightTankHull(pal);
@@ -528,17 +1114,18 @@ function tankHull(pal, s) {
 // The Tesla Tank's turret: a low armoured drum under a big steel dome wound with copper bands, a glowing cap at its crown that
 // the bolt leaves from (world.js muzzle: TESLA_TOP), and blue insulators either side.
 function teslaTurret(pal, s) {
-  const r = s.tur, R = r + 1.6, m = new VModel(-R - 2, -R - 2, R + 4, R + 2, 13);
-  const steel = '#60666b', copper = '#b9763e';
-  m.ellipsoid(0, 0, 2, R, R, 7.2, steel, M_METAL);                              // the dome
-  m.paint(-R - 1, -R - 1, 3, R + 1, R + 1, 10, (x, y, z) => (z === 4 ? copper : z === 7 ? '#3a3e42' : undefined));   // a copper band and a seam
-  m.cylZ(0, 0, 0, 3, R + 0.4, pal.main, M_METAL);                            // drum
-  m.cylZ(0, 0, 2, 3, R + 0.4, pal.dark, M_METAL);
-  m.box(R - 1, -2, 0, R + 2, 2, 2, pal.dark, M_METAL);                         // mantlet
-  m.ellipsoid(0, 0, 9.6, 1.8, 1.8, 1.3, '#a6dcff', M_GLOW);                       // glowing cap
-  for (const y of [-R - 0.5, R - 0.5]) { m.box(-2, y, 2, -1, y + 1, 5, '#3f78b4', M_METAL); m.set(-2, y, 5, '#cfe9ff', M_GLOW); }   // insulators
-  m.line(-R + 1, R - 2, 3, -R + 1, R - 2, 7, C.black);                         // aerial
-  return m;
+  const P = sovP(pal), B = sovB(pal), r = s.tur, R = r + 1.6, m = new VModel(-R - 2, -R - 2, R + 4, R + 2, 13);
+  vcyl(m, 'z', 0, 3, 0, 0, R + 0.3, B.main, M_METAL);                                           // the armoured drum
+  vpaint(m, -R - 1, -R - 1, 0, R + 1, R + 1, 3, (x, y, z) => (z < 1.4 ? P.main : (((Math.atan2(y, x) + 7) * 8 / Math.PI) % 1) < 0.12 ? B.dark : undefined), true);
+  vfill(m, R - 1, -2, 0, R + 2.4, 2, 2.2, B.dark, M_METAL);                                      // the mantlet
+  vfill(m, -R, -R, 3, R, R, 9.8, '#5f666b', M_METAL, (x, y, z) => x * x + y * y + ((z - 2.6) * 1.15) ** 2 < (R - 0.3) ** 2);   // the dome
+  vpaint(m, -R, -R, 3, R, R, 9.8, (x, y, z) => (Math.abs(((z - 3) % 1.6)) < 0.55 && z < 8.6 ? '#c27c40' : undefined), true);   // copper windings
+  vfill(m, -1.9, -1.9, 8.6, 1.9, 1.9, 10.8, '#a6dcff', M_GLOW, (x, y, z) => x * x + y * y + ((z - 9.6) * 1.2) ** 2 < 3.2);
+  vfill(m, -1.1, -1.1, 9, 1.1, 1.1, 10.6, '#effaff', M_GLOW, (x, y, z) => x * x + y * y + ((z - 9.7) * 1.3) ** 2 < 1.1);
+  for (const sd of [-1, 1]) { vcyl(m, 'z', 2, 5.6, -1.5, sd * (R + 0.2), 0.45, '#3f78b4', M_METAL); vfill(m, -1.9, sd * (R + 0.2) - 0.4, 5.6, -1.1, sd * (R + 0.2) + 0.4, 6.2, '#cfe9ff', M_GLOW); }
+  vcyl(m, 'z', 3, 8, -R + 1, R - 2, 0.2, '#1a1a18', M_METAL);
+  m.ra2 = true; m.dressed = true;
+  return vweather(m, 0, 0.3);
 }
 function tankTurret(pal, s) {
   if (s.tesla) return teslaTurret(pal, s);
@@ -689,30 +1276,23 @@ function apcTurret(pal, frame) {
 }
 // Soviet APC: an eight-wheeled boat-hulled carrier with a pointed bow, sides sloping in above and below, side doors between
 // the second and third axles; the small conical turret with its heavy MG is btrTurret.
+// BTR, hand-built: the wheeled chassis (four axles), side doors with handles, driver's vision blocks, roof hatches, a trim vane at
+// the bow, a water-jet at the stern, an aerial; khaki with a red band (the RA2 look).
 function btrHull(pal) {
-  const X0 = -15.5, X1 = 9.5, hw = 6.5, m = new VModel(X0 - 2, -hw - 2, X1 + 3, hw + 2, 12);
-  for (const x of [-11.5, -7, 0, 4.5]) for (const y0 of [-hw, hw - 2]) {
-    m.cylY(y0, y0 + 2, x, 2.7, 2.7, C.track, M_ROUGH);
-    m.cylY(y0 < 0 ? y0 : y0 + 1, y0 < 0 ? y0 + 1 : y0 + 2, x, 2.7, 1.35, C.wheel, M_METAL);
+  const P = sovP(pal), B = sovB(pal), X0 = -15.5, X1 = 9.5, hw = 6.5, m = new VModel(X0 - 2, -hw - 2, X1 + 3, hw + 2, 13);
+  const top = ra2Wheeled(m, X0, X1, 13, 10, [-11.5, -7, 0, 4.5], P, B);
+  for (const sd of [-1, 1]) {
+    const y = sd < 0 ? -hw + 0.9 : hw - 0.9;
+    vfill(m, -5.6, y - 0.4, 4, -2.4, y + 0.4, 8.4, B.dark, M_METAL);
+    vfill(m, -3.2, sd < 0 ? y - 0.6 : y + 0.3, 6, -2.7, sd < 0 ? y - 0.3 : y + 0.6, 6.4, '#9aa0a2', M_METAL);
   }
-  solidV(m, X0, -hw, 2.5, X1, hw, 10, (x, y, z) => {
-    const nose = x - 2;
-    let w = hw - 1;
-    if (z < 5) w -= (5 - z) * 0.7;
-    if (z > 7.5) w -= (z - 7.5) * 1.1;
-    if (nose > 0) w -= nose * 0.35;
-    if (Math.abs(y) > w) return false;
-    if (nose > 0 && z > 10 - nose * 0.55) return false;
-    if (nose > 0 && z < 2.5 + nose * 0.75) return false;
-    return x > X0 + (z > 8 ? 1 : 0);
-  }, pal.main, M_METAL);
-  for (const s of [-1, 1]) m.box(-5.5, s < 0 ? -hw + 0.6 : hw - 1.6, 4, -2.5, s < 0 ? -hw + 1.6 : hw - 0.6, 8, pal.dark, M_METAL);   // side doors
-  m.box(4, -3, 9, 6, 3, 9.6, C.glass, M_GLASS);                                    // driver's ports
-  m.box(-12, -3, 9.5, -8, -1, 10.2, pal.dark, M_METAL); m.box(-12, 1, 9.5, -8, 3, 10.2, pal.dark, M_METAL);   // roof hatches
-  m.box(X0 + 0.5, -1, 3, X0 + 1.5, 1, 5, '#3a3a36', M_METAL);                     // water-jet
-  m.line(-9, hw - 2, 10, -9, hw - 2, 14, C.black);
-  m.box(7, -hw + 2, 6, 8, -hw + 3, 7, C.glow, M_GLASS); m.box(7, hw - 3, 6, 8, hw - 2, 7, C.glow, M_GLASS);
-  return m;
+  vfill(m, 3.6, -3, 9.4, 6.4, 3, 10, '#22262a', M_METAL); vfill(m, 4, -2.6, 9.5, 6.2, 2.6, 9.9, '#29404c', M_GLASS);
+  for (const y of [-2, 2]) vcyl(m, 'z', 9.6, 10.4, -10, y, 1.3, B.dark, M_METAL);
+  vfill(m, X1 - 0.6, -4, 3, X1 + 0.6, 4, 3.6, B.dark, M_METAL);
+  vfill(m, X0 - 0.2, -1, 3, X0 + 1, 1, 5, '#3a3a36', M_METAL);
+  vcyl(m, 'z', 10, 14.5, -9, hw - 2, 0.18, '#1a1a18', M_METAL);
+  m.ra2 = true; m.dressed = true;
+  return vweather(m, 1.6, 0.35, '#6b5a44');
 }
 function btrTurret(pal, frame) {
   const m = new VModel(-4, -4, 12, 4, 5), k = frame === 1 ? -1 : 0;
@@ -880,24 +1460,24 @@ function fobModel(pal) {
 }
 // Mobile Construction Yard: a long six-wheeled carrier with the yard folded on its back: a crane
 // laid flat along the bed, a stack of wall panels and the control cabin.
+// MCV, hand-built (branch claude/ra2-models): the wheeled chassis (four axles) carrying the folded yard as a ribbed container with
+// red bands and hazard-striped ends, an armoured cab with a windscreen and roof lights, the yellow crane folded along the roof.
 function mcvModel(pal) {
-  const hl = 16, hw = 9;
-  const m = new VModel(-hl - 2, -hw - 2, hl + 3, hw + 3, 20);
-  for (const x of [-12, -6, 0, 10]) for (const [y0, y1] of [[-hw, -hw + 3], [hw - 3, hw]]) m.cylY(y0, y1, x, 2.6, 2.6, C.track, M_ROUGH);
-  m.box(-hl, -hw + 1, 2, hl, hw - 1, 4, C.metal, M_METAL);              // chassis
-  m.box(8, -hw, 4, hl, hw, 12, pal.main, M_METAL);                      // cab
-  m.box(hl - 1, -hw + 1, 8, hl, hw - 1, 11, C.glass, M_GLASS);
-  m.box(8, -hw, 11, hl, hw, 12, pal.dark, M_METAL);
-  m.box(hl - 1, -hw + 1, 5, hl, -hw + 2, 6, C.glow, M_GLASS); m.box(hl - 1, hw - 2, 5, hl, hw - 1, 6, C.glow, M_GLASS);
-  m.box(-hl, -hw, 4, 7, hw, 13, C.wall, M_MATTE);                       // the yard, folded into a container
-  m.paint(-hl, -hw, 4, 7, hw, 13, (x, y, z) => (x % 5 === 0 && z < 12) ? C.wallD : undefined);
-  m.box(-hl, -hw, 13, 7, hw, 14, pal.main, M_METAL);                    // roof in the side's colour
-  m.paint(-hl, -hw, 13, 7, hw, 14, (x, y) => (y === -hw || y === hw - 1) ? pal.dark : undefined);
-  hazardV(m, -hl, -hw, 4, -hl + 1, hw, 6);                              // tail stripes
-  m.box(2, -2, 14, 6, 2, 17, C.yellow, M_METAL);                        // crane turret and boom, laid along the roof
-  m.box(-hl + 2, -1, 15, 2, 1, 16, C.yellow, M_METAL);
-  m.box(-hl + 2, -1, 14, -hl + 3, 1, 15, C.black);
-  return m;
+  const P = sovP(pal), B = sovB(pal), hl = 16, hw = 9, m = new VModel(-hl - 2, -hw - 2, hl + 3, hw + 3, 21);
+  ra2Wheeled(m, -hl, hl, 18, 5, [-12, -6, 0, 10], P, B);
+  vfill(m, 7.6, -hw + 0.4, 5, hl, hw - 0.4, 12.4, B.main, M_METAL, (x, y, z) => z < 12.4 - Math.max(0, x - (hl - 2)) * 1.1);   // cab
+  vfill(m, hl - 2.2, -hw + 1.4, 8, hl - 0.2, hw - 1.4, 10.8, '#2a3a46', M_GLASS, (x, y, z) => x > hl - 0.4 - (z - 8) * 1.1 - 0.7);
+  vpaint(m, 7.5, -hw + 0.3, 5, hl + 0.1, hw - 0.3, 7, () => P.main, true);
+  for (const y of [-4, 4]) vfill(m, 10, y - 0.6, 12.4, 11.4, y + 0.6, 13, '#ff8a2a', M_GLOW);
+  vfill(m, -hl, -hw + 0.2, 5, 7.2, hw - 0.2, 14, '#c9c3b3', M_METAL);                                                     // the container
+  vpaint(m, -hl - 0.1, -hw, 5, 7.3, hw, 14.1, (x, y, z) => (z > 13.7 ? (Math.abs(y) > hw - 1.4 ? P.main : B.light) : z > 12.6 ? P.main : z < 6.2 ? B.dark : ((x + 40) % 1.4) < 0.3 ? '#a9a393' : undefined), true);
+  vpaint(m, -hl - 0.2, -hw, 5, -hl + 0.6, hw, 9, (x, y, z) => (((y + z) % 1.6) < 0.8 ? TSC.hazard : TSC.black), true);
+  vfill(m, 1.6, -2, 14, 6, 2, 17, '#d0a426', M_METAL);                                                                     // crane turret and boom
+  vfill(m, -hl + 2, -0.8, 15, 2, 0.8, 16.2, '#d0a426', M_METAL);
+  vpaint(m, -hl + 2, -0.9, 15, 2, 0.9, 16.3, (x) => (((x + 40) % 2) < 0.4 ? '#8a6a14' : undefined), true);
+  vfill(m, -hl + 2, -0.6, 13.6, -hl + 3, 0.6, 15, '#1a1a18', M_METAL);
+  m.ra2 = true; m.dressed = true;
+  return vweather(m, 1.6, 0.35, '#6b5a44');
 }
 // Ore Truck: an armoured four-wheeler with big knobbly tyres, a boxy cab behind a short hood, and a domed
 // ore bin on the bed that is filled with ore when the truck carries a load. Same footprint as before.
@@ -941,6 +1521,26 @@ function harvModel(pal, loaded) {
   // Tail lights and rear stripes
   m.box(-hl, -hw + 1, 4, -hl + 1, hw - 1, 6, pal.dark, M_METAL);
   hazardV(m, -hl, -hw + 1, 3, -hl + 1, hw - 1, 4);
+  if (m.vd) {   // RA2 detail (HD): wheel hubs with bolts, a slatted grille, window frames, mirrors, beacons on the cab, an
+    // exhaust stack, handrails and a ladder, ribs and rivets on the ore bin, tail lights
+    for (const x of [-6.5, 6.5]) for (const yo of [-hw - 0.05, hw + 0.05]) {
+      vcyl(m, 'y', yo - 0.25, yo + 0.25, x, 3.4, 1.1, '#8a8a80', M_METAL);
+      for (let a = 0; a < 5; a++) vcyl(m, 'y', yo - 0.35, yo + 0.35, x + Math.cos(a * 1.257) * 0.75, 3.4 + Math.sin(a * 1.257) * 0.75, 0.15, '#3b3a34', M_METAL);
+    }
+    vpaint(m, hl - 1.2, -hw + 1, 4, hl + 0.1, hw - 1, 8, (x, y, z) => (((y + 20) % 0.6) < 0.25 ? '#151513' : '#6a6c66'), true);
+    for (const sd of [-1, 1]) {
+      vfill(m, 7.6, sd * (hw + 0.2) - 0.25, 10.5, 8.6, sd * (hw + 0.2) + 0.25, 11.6, '#2a2c2e', M_METAL);       // mirrors
+      vfill(m, 2.5, sd * 4.5 - 0.4, 13, 3.3, sd * 4.5 + 0.4, 13.6, '#ff9a2a', M_GLOW);                          // beacons
+      vfill(m, -hl + 0.6, sd * 5.2 - 0.5, 4.6, -hl + 1.1 - 1, sd * 5.2 + 0.5, 5.4, '#ff3a28', M_GLOW);          // tail lights
+      vfill(m, -11, sd * (hw - 0.4) - 0.15, 8.6, 0.5, sd * (hw - 0.4) + 0.15, 8.9, '#c9c9c0', M_METAL);         // handrails
+    }
+    vpaint(m, 1, -hw - 0.1, 5, 8.1, hw + 0.1, 12, (x, y, z, c, mt) => (mt === M_GLASS && (Math.abs(z - 9.5) < 0.12 || Math.abs(x - 4) < 0.12) ? '#2a2c2e' : undefined), true);
+    vcyl(m, 'z', 6, 14.5, 0.5, -hw + 1.2, 0.45, '#3a3a36', M_METAL);
+    vcyl(m, 'z', 14.2, 14.6, 0.5, -hw + 1.2, 0.55, '#151513', M_METAL);
+    for (let z = 5.5; z < 10; z += 0.9) vfill(m, 0.6, hw - 0.4, z, 1.2, hw + 0.2, z + 0.2, '#c9c9c0', M_METAL);   // ladder rungs
+    vpaint(m, -12.5, -hw, 7, 1.5, hw, 14, (x, y, z, c, mt) => (mt === M_METAL && Math.abs(((x + 20) % 2.5) - 1.25) < 0.15 ? '#4d4f49' : undefined), true);
+    m.dressed = true;
+  }
   return m;
 }
 
@@ -1308,13 +1908,17 @@ function artyModel(pal) {
 // The V2 launcher: a truck with the rocket on an erector rail. up 0 to 1: lying flat on the bed (driving) to raised for
 // firing (V2_RAISE radians), pivoting on the rail's rear end; V2_STEPS + 1 looks (hullSprite rounds u.setup).
 const V2_RAISE = 0.85, V2_STEPS = 3;
+// V2 launcher, hand-built (branch claude/ra2-models): the wheeled chassis (three axles) as a low khaki bed with a red band, an
+// armoured cab with a windscreen, visors and a roof light; the rail, ram and rocket as before (they raise: V2_RAISE).
 function v2Model(pal, loaded, up = 0) {
-  const m = new VModel(-14, -8, 14, 8, 26);
-  for (const x of [-8, -3, 7]) for (const y of [-5, 4]) m.cylY(y, y + 1.6, x, 2.4, 2.4, C.track);          // wheels
-  m.box(-11, -4, 2, 11, 4, 4, pal.dark, M_METAL);                                 // chassis
-  m.box(5, -4, 4, 11, 4, 9, pal.main, M_METAL);                                   // cab
-  m.box(9, -3, 7, 11, 3, 9, C.glass, M_GLASS);
-  m.box(-11, -4, 4, 4, 4, 6, pal.main, M_METAL);                                  // bed
+  const P = sovP(pal), B = sovB(pal), m = new VModel(-14, -8, 14, 8, 26);
+  ra2Wheeled(m, -11.5, 11.2, 12, 5.6, [-8, -3, 7], P, B);
+  vfill(m, 4.6, -4.6, 5.6, 11, 4.6, 10, B.main, M_METAL, (x, y, z) => z < 10 - Math.max(0, x - 9) * 1.3 && Math.abs(y) < 4.6 - Math.max(0, z - 8.6) * 0.6);   // cab
+  vfill(m, 9, -3.6, 7.4, 10.7, 3.6, 9.4, '#2a3a46', M_GLASS, (x, y, z) => x > 10.6 - (z - 7.4) * 0.6 - 0.6);
+  vfill(m, 9, -3.8, 9.3, 10.6, 3.8, 9.6, B.dark, M_METAL);
+  vpaint(m, 4.5, -4.7, 5.6, 11.1, 4.7, 7.2, () => P.main, true);
+  vfill(m, 6.4, -0.6, 10, 7.6, 0.6, 10.6, '#ff8a2a', M_GLOW);
+  vfill(m, -11, -4, 5.6, 4.4, 4, 6.4, B.light, M_METAL);                                                             // the bed
   const RAIL = '#3d3f38', th = up * V2_RAISE, cx = Math.cos(th), cz = Math.sin(th), px = -11, pz = 6.4, L = 15.5;
   const at = (s, off) => [px + s * cx - off * cz, pz + s * cz + off * cx];         // along the rail s, off above it
   m.box(-12, -2, 4, -10, 2, 7, RAIL, M_METAL);                                    // the pivot bracket at the rear
@@ -1334,7 +1938,8 @@ function v2Model(pal, loaded, up = 0) {
       m.line(x0, y, z0, x1, y, z1, '#5a6238', M_METAL);
     }
   }
-  return m;
+  m.ra2 = true; m.dressed = true;
+  return vweather(m, 1.6, 0.35, '#6b5a44');
 }
 
 // Four-engined propeller plane: the paratrooper transport, or (darker, glazed nose) the bomber.
@@ -2063,10 +2668,11 @@ function coalHeap(m, cx, cy, r, h) {
   m.paintTop(cx - r, cy - r, cx + r, cy + r, (x, y) => (hash3(x, y, 8) > 0.82 ? '#45423d' : hash3(x, y, 9) > 0.9 ? '#5c5953' : undefined));
 }
 // Where each power plant's smoke comes out: [x, y, height] from its corner, by faction.
-function plantStacks(type, faction) {
-  if (type === 'refinery') return faction === 'soviets' ? [[54, 12, 51], [66, 14, 43]] : [[56, 10, 50], [67, 19, 45]];
+function plantStacks(type, faction) { return plantStacks0(type, faction).map(([x, y, z]) => [x, y, tallZ(z, type)]); }
+function plantStacks0(type, faction) {
+  if (type === 'refinery') return faction === 'soviets' ? [[54, 12, 51], [66, 14, 43]] : [[52, 12, 36.5], [64, 22, 29.5]];   // (Allies: the silos' heads, lookstructs.js refinery_allies)
   if (faction === 'soviets') return type === 'power' ? [[14, 14, 39]] : [[16, 18, 39], [46, 18, 39]];
-  return type === 'power' ? [[38, 12, 43], [9, 10, 31]] : [[15, 9, 50], [35, 9, 50]];
+  return type === 'power' ? [[43, 9, 20.5]] : [[66, 35, 24.5]];   // (the Allies' vent stacks: power_allies, apower_allies)
 }
 
 const STRUCTURES = {
@@ -3328,6 +3934,25 @@ function towerJib(m, px, py, pz, soviet) {
   else { m.box(px - 38, py - 1.5, pz, px + 1, py + 1.5, pz + 3, C.yellow, M_METAL); m.box(px - 2, py - 2.5, pz + 2, px + 2, py + 2.5, pz + 4, '#5d5e58', M_METAL); }
 }
 
+// The Allied yard's slewing crane (owner's reference, 2026-11-28): a blue turntable with a small cab, a lattice boom
+// rising out along -x to its tip 22 out and 13 up, a pulley there (the hook hangs from it: CRANE_HOOK[3], art.js).
+function alliedJib(m, px, py, pz) {
+  const blue = '#2f5fc0', blueD = '#20408a', steel = '#8d959b', dark = '#2b3034';
+  vcyl(m, 'z', pz, pz + 1.6, px, py, 3.4, blue, M_METAL);
+  vcyl(m, 'z', pz + 1.6, pz + 2, px, py, 3.6, blueD, M_METAL);
+  vfill(m, px - 1, py - 2.6, pz + 2, px + 3.2, py + 0.6, pz + 5, '#c9c7c0', M_MATTE);
+  vfill(m, px - 1.1, py - 2.7, pz + 3.4, px - 0.9, py + 0.7, pz + 4.6, '#30506a', M_GLASS);
+  vfill(m, px + 1, py - 1.6, pz + 2, px + 4.4, py + 1.6, pz + 3.4, steel, M_METAL);   // counterweight
+  const tip = [px - 22, pz + 13];
+  for (const sy of [-1, 1]) {
+    m.line(px - 1, py + sy * 1.2, pz + 2.5, tip[0], py + sy * 0.5, tip[1], blue, M_METAL);
+    m.line(px - 1, py + sy * 1.2, pz + 4.2, tip[0], py + sy * 0.5, tip[1] + 0.8, blue, M_METAL);
+  }
+  for (let k = 1; k < 9; k++) { const t = k / 9, x = px - 1 + (tip[0] - px + 1) * t, z = pz + 2.5 + (tip[1] - pz - 2.5) * t; m.line(x, py - 1, z, x, py + 1, z + 1.4, steel, M_METAL); }
+  vcyl(m, 'y', py - 1.1, py + 1.1, tip[0], tip[1], 1.1, blueD, M_METAL);
+  vcyl(m, 'y', py - 1.2, py + 1.2, tip[0], tip[1], 0.4, dark, M_METAL);
+  m.line(px + 0.5, py, pz + 5, tip[0], py, tip[1] + 1, dark, M_METAL);   // the luffing cable
+}
 // An RBMK reactor block: pale panels in horizontal bands, its roof, and the raised reactor hall on top.
 function reactorV(m, x0, y0, x1, y1, h, pal) {
   const band = (a0, b0, z0, a1, b1, z1) => {
@@ -5323,18 +5948,83 @@ const HEAD_TIPS = { aagun: [9.5, 2, 10] };
 const SPINNERS = {
   dome: { soviets: [(pal) => { const m = new VModel(-20, -14, 40, 18, 16); radarDish(m, 0, 0, 0); return m; }, 22, 28, 18] },
   cy: {   // the tower crane's jib; art.js craneState swings it and hangs the hook (CRANE_HOOK)
-    allies: [(pal) => { const m = new VModel(-40, -4, 6, 4, 6); towerJib(m, 0, 0, 0, false); return m; }, 66, 9.5, 42],
+    allies: [(pal) => { const m = new VModel(-26, -5, 6, 5, 16); alliedJib(m, 0, 0, 0); return m; }, 60, 17, 17],   // (on the crane block, lookstructs.js cy_allies)
     soviets: [(pal) => { const m = new VModel(-40, -4, 6, 4, 6); towerJib(m, 0, 0, 0, true); return m; }, 64, 3.5, 43],
   },
 };
-// The crane's hook: [distance out along the jib, hook height at rest, lowest over the yard's own roof] in model voxels.
-const CRANE_HOOK = { allies: [34, 20, 29], soviets: [28, 24, 28] };
+// The crane's hook: [distance out along the jib, hook height at rest, lowest over the yard's own roof, the tip's height
+// above the pivot] in model voxels.
+const CRANE_HOOK = { allies: [22, 20, 21, 13], soviets: [28, 24, 28, 0] };   // ([3]: the jib's tip above the pivot, where the cable starts)
 function spinnerSprite(type, faction, angle, stage) {
   const pal = palFor(faction), h = SPINNERS[type][faction], key = 'P' + type + pal.key;
   if (stage) return facingSprite(key + 'd' + stage, () => scorchModel(model(key, () => h[0](pal)), stage, type), angle, FACINGS, { shadow: false });
   return facingSprite(key, () => h[0](pal), angle, FACINGS, { shadow: false });
 }
+// Painted structures (pilot; owner, 2026-11-28: "Can we not use the art and grass style that's exactly like the one in my
+// picture?"): a structure drawn from a picture instead of its voxel model. The owner's own picture (made with ChatGPT,
+// credited in CREDITS.md) cut out of its background along the plot's slab by tools/pics/cut.py, warped onto our plot and view
+// (the picture looks down at about 26 degrees, ours 30: a vertical stretch of 1.14), K view px a world px, its shadow on the grass kept as
+// semi-transparent dark; pics/<type>_<faction>_mask.webp marks the side's blue, recoloured for other sides (luminance kept).
+// Damaged: soot and scorch painted over it at the voxel model's damage spots. Its moving parts are painted in, so the
+// voxel ones (crane, flag) are not drawn over it. Loaded over http(s)/app only, like the baked sheets; ?pics=0 for the
+// voxel models.
+const PIC_STRUCTS = { cy: { allies: { ox: -51.915, oy: -31.646, k: 4 } },
+  // (the owner's Barracks and War Factory, 2026-11-29: kept in their own proportions, scaled to the plot's width, the slab's
+  // front corner on the plot's; drawn from a slightly turned camera, so not stretched onto the grid)
+  barracks: { allies: { ox: -33.941, oy: -14.168, k: 4 } }, factory: { allies: { ox: -50.912, oy: -18.016, k: 4 } } };   // (tools/pics/cut.py prints these)
+const PIC_ON = typeof location !== 'undefined' && !/[?&]pics=0\b/.test(location.search) && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function';
+const picLoaded = new Map(), picSprites = new Map();
+if (PIC_ON) for (const type in PIC_STRUCTS) for (const faction in PIC_STRUCTS[type]) {
+  const P = PIC_STRUCTS[type][faction], get = (f) => fetch('pics/' + f + '.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error(f)))).then((b) => createImageBitmap(b));
+  Promise.all([get(type + '_' + faction), get(type + '_' + faction + '_mask')]).then(([img, mask]) => {
+    const c = mkCanvas(img.width, img.height); c.getContext('2d').drawImage(img, 0, 0);
+    const mc = mkCanvas(mask.width, mask.height), mg = mc.getContext('2d'); mg.drawImage(mask, 0, 0);
+    picLoaded.set(type + ':' + faction, { ...P, img: c, mask: mg.getImageData(0, 0, mask.width, mask.height).data });
+  }).catch(() => {});
+}
+function picStruct(type, faction) { return picLoaded.get(type + ':' + faction) || null; }
+// The picture for a side (pal): the side's blue recoloured to pal.main unless it is the picture's own side; stage 1-3 damaged.
+// Painted structures and civilian buildings are drawn PIC_GROW times their plot's size, about the plot's front corner
+// (owner, 2026-11-29: "buildings need to be bigger"); the plot (cells, collision) is unchanged.
+const PIC_GROW = 1.3;
+function picSprite(P, pal, faction, stage) {
+  const key = (P.type || '') + ':' + P.img.width + ':' + pal.key + ':' + (stage || 0) + ':' + faction;
+  let s = picSprites.get(key);
+  if (s) return s;
+  const c = mkCanvas(P.img.width, P.img.height), g = c.getContext('2d');
+  g.drawImage(P.img, 0, 0);
+  if (pal.key !== faction) {   // another side's colour where the mask says
+    const im = g.getImageData(0, 0, c.width, c.height), d = im.data, t = rgbInt(pal.main), tr = (t >> 16) & 255, tg = (t >> 8) & 255, tb = t & 255, tl = (tr * 0.3 + tg * 0.59 + tb * 0.11) || 1;
+    for (let i = 0; i < d.length; i += 4) {
+      const k = P.mask[i] / 255; if (k <= 0) continue;
+      const l = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / tl * 1.15;
+      d[i] += (Math.min(255, tr * l) - d[i]) * k; d[i + 1] += (Math.min(255, tg * l) - d[i + 1]) * k; d[i + 2] += (Math.min(255, tb * l) - d[i + 2]) * k;
+    }
+    g.putImageData(im, 0, 0);
+  }
+  if (stage) {   // soot and scorch round the voxel model's damage spots (models.js damageSpots), more each stage
+    g.globalCompositeOperation = 'source-atop';
+    for (const sp of damageSpots(P.type || 'cy', faction)) {
+      if (sp.s > stage) continue;
+      const [vx, vy] = toView(sp.x, sp.y), X = (vx - P.ox) * P.k, Y = (vy - sp.z * VK - P.oy) * P.k, R = (sp.r * 2.2 + 4) * P.k;
+      const gr = g.createRadialGradient(X, Y, 0, X, Y, R);
+      gr.addColorStop(0, 'rgba(12,10,8,0.85)'); gr.addColorStop(0.45, 'rgba(30,24,18,0.55)'); gr.addColorStop(1, 'rgba(30,24,18,0)');
+      g.fillStyle = gr; g.fillRect(X - R, Y - R, R * 2, R * 2);
+    }
+    g.fillStyle = 'rgba(20,16,12,' + (0.12 * stage) + ')'; g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'source-over';
+  }
+  const d = BUILD_DEFS[P.type || 'cy'] || { w: 3, h: 3 }, [fx, fy] = toView(d.w * CELL, d.h * CELL);   // (the plot's front corner)
+  c._k = P.k / PIC_GROW;
+  s = { img: c, ox: fx + (P.ox - fx) * PIC_GROW, oy: fy + (P.oy - fy) * PIC_GROW, pic: true };
+  picSprites.set(key, s);
+  return s;
+}
 function structureSprite(type, faction, camo) {
+  const cv = PIC_ON && typeof type === 'string' && type.startsWith('hv:') ? civSprite(type, 0) : null;
+  if (cv) return cv;
+  const P = camo == null && PIC_ON ? picStruct(type, faction) : null;
+  if (P) return picSprite({ ...P, type }, palFor(faction), faction, 0);
   const pal = camoPal(faction, camo);
   return sprite('S' + type + pal.key, () => STRUCTURES[type](pal, faction), 0, 0);
 }
@@ -5375,7 +6065,7 @@ function dmgStage(b) { const f = b.hp / b.maxHp; return f < DMG_AT[2] ? 3 : f < 
 function strSeed(s) { let h = 7; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
 function copyModel(m) {
   const c = Object.create(VModel.prototype);
-  Object.assign(c, { x0: m.x0, y0: m.y0, w: m.w, h: m.h, d: m.d, col: new Int32Array(m.col), mat: new Uint8Array(m.mat) });
+  Object.assign(c, { x0: m.x0, y0: m.y0, w: m.w, h: m.h, d: m.d, hard: m.hard, col: new Int32Array(m.col), mat: new Uint8Array(m.mat) });
   return c;
 }
 function topOf(m) {
@@ -5738,6 +6428,10 @@ function scorchModel(base, stage, type) {
 // type of building never stalls a frame: until it is ready, the next lighter stage is drawn.
 const dmgQueue = [];
 function damagedSprite(type, faction, stage, camo) {
+  const cv = PIC_ON && typeof type === 'string' && type.startsWith('hv:') ? civSprite(type, stage) : null;
+  if (cv) return cv;
+  const P = camo == null && PIC_ON ? picStruct(type, faction) : null;
+  if (P) return picSprite({ ...P, type }, palFor(faction), faction, stage);
   const pal = camoPal(faction, camo), k = 'S' + type + pal.key + 'd' + stage + '|0';
   const s = spriteCache2.get(k);
   if (s) return s;
@@ -5963,29 +6657,68 @@ function turretZ(d) { return d.size && d.size.tz !== undefined ? d.size.tz : TUR
 
 // Scenery: trees, boulders, ore, all rendered once.
 // snow: a pine with snow lying on the edge of each tier of boughs and on its tip.
-function treeModel(seed, pine, snow) {
+// Trees at Red Alert 2 detail (branch claude/ra2-models): built with the fine kit, so HD shows leaf clusters a quarter
+// pixel fine. Broadleaf: a trunk with a root flare and a few limbs, a canopy of 3-5 masses, each a dark core under dozens
+// of small leaf clusters, lighter toward the top and the sun (upper left), a few bright highlights. Pine: tiers of drooping,
+// ragged boughs narrowing to a point, lighter tips, snow lying on each tier on winter maps. Same box and heights as before.
+const LEAF = ['#1f3816', '#29491b', '#355c21', '#436f28', '#548330', '#6a9a3a'], PINE = ['#152a1c', '#1c3622', '#25442a', '#305233', '#3d623c'];
+// A model of D small voxels per world pixel, made in the game itself (not the HD bake): only the fine kit draws into it.
+// renderFine draws it at K pixels per world pixel, as the HD bake does (tools/hd-vox.js). For scenery the sheets lack.
+function fineModel(x0, y0, x1, y1, d, D) {
+  const m = new VModel(Math.floor(x0) * D, Math.floor(y0) * D, Math.ceil(x1) * D, Math.ceil(y1) * D, Math.ceil(d) * D);
+  m.vd = D;
+  return m;
+}
+function renderFine(m, K) {
+  const out = renderVox(m, 0, { scale: K / m.vd, fit: true, crisp: false });
+  if (typeof edgeDark === 'function') edgeDark(out.img);
+  out.ox /= K; out.oy /= K; out.img._ox = out.ox; out.img._oy = out.oy; out.img._k = K;
+  if (out.sh) {
+    const sh = softShadow(out.sh, K);
+    out.sox = out.sox / K - sh._pad / K; out.soy = out.soy / K - sh._pad / K;
+    sh._ox = out.sox; sh._oy = out.soy; sh._k = K; sh._shade = true; out.sh = sh;
+  }
+  return out;
+}
+function treeModel(seed, pine, snow, D) {
   const r = rng(seed);
-  const m = new VModel(-12, -12, 12, 12, 30);
+  const m = D ? fineModel(-12, -12, 12, 12, 30, D) : new VModel(-12, -12, 12, 12, 30);
+  const ball = (cx, cy, cz, rad, c) => vfill(m, cx - rad, cy - rad, cz - rad, cx + rad, cy + rad, cz + rad, c, M_ROUGH, (x, y, z) => (x - cx) ** 2 + (y - cy) ** 2 + ((z - cz) * 1.15) ** 2 <= rad * rad);
   if (pine) {
-    m.cylZ(0, 0, 0, 5, 1.2, C.bark, M_ROUGH);
-    const top = 20 + Math.floor(r() * 7);
-    for (let z = 3; z < top; z++) {
-      const rad = (top - z) * 0.36 + (z % 4 === 0 ? 0.8 : 0);
-      for (let y = -9; y <= 9; y++) for (let x = -9; x <= 9; x++) {
-        const d = Math.hypot(x + 0.5, y + 0.5);
-        if (!(d <= rad && (d < rad - 1 || r() < 0.6))) continue;
-        const white = snow && ((z % 4 === 0 && d > rad - 2.2) || z >= top - 2 || (z % 4 === 1 && d > rad - 1.2 && r() < 0.5) || r() < 0.08);
-        m.set(x, y, z, white ? C.snow[Math.floor(r() * 2)] : C.pine[Math.floor(r() * 3)], M_ROUGH);
-      }
+    vcyl(m, 'z', 0, 6, 0, 0, 1.0, C.bark, M_ROUGH);
+    vcyl(m, 'z', 0, 0.8, 0, 0, 1.5, C.bark, M_ROUGH);
+    const top = 20 + Math.floor(r() * 7), tiers = 6 + Math.floor(r() * 2);
+    for (let k = 0; k < tiers; k++) {
+      const f = k / tiers, z0 = 3 + f * (top - 5), R = (1 - f) * 8 + 1.6, hgt = 3.4 - f * 1.2, ph = r() * 6.3;
+      vfill(m, -R - 0.5, -R - 0.5, z0, R + 0.5, R + 0.5, z0 + hgt, PINE[1], M_ROUGH, (x, y, z) => {
+        const d = Math.hypot(x, y), a = Math.atan2(y, x), rag = 0.75 + 0.25 * Math.sin(a * 7 + ph) + 0.12 * Math.sin(a * 13 + ph * 2);
+        return d <= R * rag * (1 - (z - z0) / hgt * 0.75) + 0.4 && z - z0 >= Math.max(0, (d / R) * 1.4 - 0.4);   // drooping underside
+      });
+      vpaint(m, -R - 1, -R - 1, z0, R + 1, R + 1, z0 + hgt, (x, y, z) => {
+        const d = Math.hypot(x, y) / R, lit = (-x - y) / (R * 2.8) + (z - z0) / hgt * 0.4 + (hash3(Math.floor(x * 4), Math.floor(y * 4), Math.floor(z * 4)) - 0.5) * 0.5;
+        if (snow && (z - z0) / hgt > 0.55 - d * 0.2 && hash3(Math.floor(x * 3), Math.floor(y * 3), k) > 0.25) return C.snow[(lit > 0.1) | 0];
+        return PINE[Math.max(0, Math.min(4, Math.round(1.6 + lit * 3 + d * 0.8)))];
+      }, true);
     }
+    vfill(m, -0.6, -0.6, top - 1, 0.6, 0.6, top + 0.6, snow ? C.snow[1] : PINE[3], M_ROUGH);
   } else {
-    m.cylZ(0, 0, 0, 9, 1.4, C.bark, M_ROUGH);
-    const blobs = 3 + Math.floor(r() * 3);
-    for (let i = 0; i < blobs; i++) {
-      const cx = (r() - 0.5) * 7, cy = (r() - 0.5) * 7, cz = 12 + r() * 6, rad = 4.5 + r() * 3;
-      for (let z = Math.floor(cz - rad); z < cz + rad; z++) for (let y = Math.floor(cy - rad); y < cy + rad; y++) for (let x = Math.floor(cx - rad); x < cx + rad; x++) {
-        const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy, (z + 0.5 - cz) * 1.2);
-        if (d < rad && (d < rad - 1.2 || r() < 0.55)) m.set(x, y, z, C.leaf[Math.max(0, Math.min(3, Math.floor(r() * 3 + (z - cz) / rad * 1.5 + 0.5)))], M_ROUGH);
+    vcyl(m, 'z', 0, 11, 0, 0, 1.15, C.bark, M_ROUGH);
+    vcyl(m, 'z', 0, 1, 0, 0, 1.7, C.bark, M_ROUGH);
+    vpaint(m, -2, -2, 0, 2, 2, 11, (x, y, z) => (hash3(Math.floor(x * 4), Math.floor(y * 4), Math.floor(z * 2)) > 0.7 ? '#3a2818' : (x + y < -0.6 ? '#5c4630' : undefined)), true);
+    const blobs = 3 + Math.floor(r() * 3), mass = [];
+    for (let i = 0; i < blobs; i++) mass.push([(r() - 0.5) * 7, (r() - 0.5) * 7, 12 + r() * 6, 4.5 + r() * 3]);
+    for (const [cx, cy, cz] of mass) {   // limbs from the trunk up into each mass
+      const n = 8;
+      for (let j = 0; j <= n; j++) { const t = j / n; vfill(m, cx * t - 0.5, cy * t - 0.5, 8 + (cz - 10) * t, cx * t + 0.5, cy * t + 0.5, 8.9 + (cz - 10) * t, C.bark, M_ROUGH); }
+    }
+    for (const [cx, cy, cz, rad] of mass) ball(cx, cy, cz, rad * 0.72, LEAF[0]);
+    for (const [cx, cy, cz, rad] of mass) {
+      const n = Math.round(rad * rad * 2.2);
+      for (let j = 0; j < n; j++) {
+        const u = r() * 2 - 1, a = r() * Math.PI * 2, s2 = Math.sqrt(1 - u * u), d = rad * (0.7 + r() * 0.3);
+        const x = cx + Math.cos(a) * s2 * d, y = cy + Math.sin(a) * s2 * d, z = cz + u * d * 0.85;
+        const lit = (z - cz) / rad * 1.3 + (-(x - cx) - (y - cy)) / rad * 0.6 + (r() - 0.5) * 0.8;
+        ball(x, y, z, 1.1 + r() * 0.9, LEAF[Math.max(0, Math.min(5, Math.round(2.3 + lit * 1.4)))]);
       }
     }
   }
@@ -6076,16 +6809,191 @@ function gemModel(level, variant) {
   return m;
 }
 const scenery = { trees: [], pines: [], snowPines: [], burntTrees: [], burntPines: [], rocks: [], ore: [], gem: [] };
+// Painted trees (owner's tree sheet, ChatGPT, 2026-11-28; credited in CREDITS.md): cut out by tools/pics/cut-sheet.py into
+// pics/trees.webp (one strip at 4 px a view px: [x, w, h, ox, oy] each, ox / oy from the foot in view px), each with its
+// shadow painted in. They take the place of the voxel trees and pines (not the snowy pines, nor the burnt ones) in their
+// sprite objects, so every tree already placed changes too; they sway and burn as before. ?pics=0 for the voxel trees.
+const TREE_PICS = { items: [[0, 160, 213, -13.48, -44.0], [162, 172, 183, -14.89, -36.04], [336, 156, 180, -13.76, -35.95], [494, 119, 138, -11.61, -27.52], [615, 119, 169, -10.58, -35.39], [736, 131, 203, -17.04, -39.41], [869, 155, 161, -12.26, -31.46], [1026, 177, 167, -15.73, -34.08], [1205, 149, 169, -13.39, -33.51], [1356, 161, 142, -14.14, -26.31], [1519, 149, 209, -13.67, -45.87], [1670, 79, 144, -10.67, -29.11]], tree: [1, 3, 5, 7, 9], pine: [0, 2, 4, 6, 8, 10, 11] };
+let treePicImg = null;
+if (PIC_ON) fetch('pics/trees.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error('trees')))).then((b) => createImageBitmap(b)).then((im) => { treePicImg = im; applyTreePics(); }).catch(() => {});
+function treePicSprite(j) {
+  const [x, w, h, ox, oy] = TREE_PICS.items[j], hd = typeof HD !== 'undefined' && HD.on, kt = hd ? HD.K : 1;
+  const c = mkCanvas(Math.max(1, Math.round(w / 4 * kt)), Math.max(1, Math.round(h / 4 * kt))), g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high'; g.drawImage(treePicImg, x, 0, w, h, 0, 0, c.width, c.height);
+  if (hd) c._k = kt;
+  const sh = mkCanvas(1, 1);
+  return { img: c, ox, oy, sh, sox: 0, soy: 0, pic: true };
+}
+function applyTreePics() {
+  if (!treePicImg || !scenery.trees.length || scenery.trees[0].pic) return;
+  scenery.trees.forEach((s, i) => Object.assign(s, treePicSprite(TREE_PICS.tree[i % TREE_PICS.tree.length])));
+  scenery.pines.forEach((s, i) => Object.assign(s, treePicSprite(TREE_PICS.pine[i % TREE_PICS.pine.length])));
+  if (typeof treeBlocks !== 'undefined') treeBlocks = null;   // (art.js: the far view's cached blocks drawn again)
+}
+// Painted rock piles (owner's rock sheet, ChatGPT, 2026-11-28; credited in CREDITS.md): pics/rocks.webp cut by
+// tools/pics/cut-sheet.py like the trees ([x, w, h, ox, oy] from the pile's front foot, view px, 4 px a view px). They stand
+// upright in the list with the units (art.js makeGround: rocky cells, shores, fords; not on winter maps), at sc of their
+// size, centred on their spot (their foot is in front of it). Until the picture is in, the voxel rock stands there instead.
+const ROCK_PICS = { items: [[0, 252, 174, -19.64, -29.24], [254, 255, 163, -22.58, -26.29], [511, 246, 186, -20.62, -32.62], [759, 164, 161, -30.0, -26.29], [925, 264, 193, -26.84, -33.27], [1191, 243, 158, -14.51, -25.85], [1436, 241, 191, -17.13, -34.04], [1679, 169, 168, -28.42, -27.49]] };
+let rockPicImg = null;
+const rockPicCache = new Map();
+if (PIC_ON) fetch('pics/rocks.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error('rocks')))).then((b) => createImageBitmap(b)).then((im) => { rockPicImg = im; }).catch(() => {});
+function rockSprite(v, sc) {
+  const key = v + ':' + sc + ':' + !!rockPicImg;
+  let s = rockPicCache.get(key);
+  if (s) return s;
+  if (!rockPicImg) {
+    if (!scenery.rocksUp) scenery.rocksUp = [0, 1, 2, 3, 4].map((i) => renderVox(rockModel(i * 53 + 7), 0));
+    return scenery.rocksUp[v % 5];
+  }
+  const [x, w, h, ox, oy] = ROCK_PICS.items[v % ROCK_PICS.items.length], K = 4;
+  const c = mkCanvas(Math.max(1, Math.round(w * sc)), Math.max(1, Math.round(h * sc))), g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high'; g.drawImage(rockPicImg, x, 0, w, h, 0, 0, c.width, c.height);
+  c._k = K;
+  const objW = w / K / 1.6;   // (the box holds the pile and its shadow to the right)
+  s = { img: c, ox: ox * sc, oy: (oy + objW * 0.25) * sc };
+  rockPicCache.set(key, s);
+  return s;
+}
+// Painted bridges (the owner's bridge picture, ChatGPT, 2026-11-29; credited in CREDITS.md): pics/bridge.webp, one whole
+// bridge running along x with its approach slabs. Three corners of its deck in the picture (BRIDGE_PIC: the left corner,
+// the far-left one, the right one: world (0, +W/2), (0, -W/2), (L, -W/2)) fix an affine map, so the picture is stretched
+// to each straight bridge's length (plus half a cell at each end for the slabs) and width; one along y is mirrored (the
+// view is symmetric). Diagonal bridges (Lakeside, the generated map) keep their painted ones.
+const BRIDGE_PIC = { L: [79, 252], F: [393, 94], R: [1661, 613] };
+let bridgePicImg = null;
+const bridgePicCache = new WeakMap();
+// (V12 Phase 1: the generic pictures below (bridge, ore, gems; 6 + 18 MB decoded) are fetched when first wanted, not at
+// page load: a battle asks for the ones its map uses while its Loading card shows (art.js genericPicsFor), and a map that
+// uses none (Copper Bluffs: its own fields and the V11 bridge) never loads them. genericPicLoad: once per picture.)
+const genericPicP = {};
+function genericPicLoad(k) {
+  if (!PIC_ON || genericPicP[k]) return genericPicP[k] || Promise.resolve(null);
+  return (genericPicP[k] = fetch('pics/' + k + '.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error(k)))).then((b) => createImageBitmap(b))
+    .then((im) => { if (k === 'bridge') bridgePicImg = im; else fieldPicImg[k] = im; return im; }).catch(() => null));
+}
+function bridgeSprite(b) {
+  if (!bridgePicImg) { genericPicLoad('bridge'); return null; }
+  const alongX = Math.abs(b.a.y - b.b.y) < 0.5, alongY = Math.abs(b.a.x - b.b.x) < 0.5;
+  if (!alongX && !alongY) return null;
+  let sp = bridgePicCache.get(b);
+  if (sp !== undefined) return sp;
+  const E = CELL * 0.5, Lb = (alongX ? Math.abs(b.b.x - b.a.x) : Math.abs(b.b.y - b.a.y)) + 2 * E, W = b.w, K = 2;
+  // the picture's corners -> view points (the bridge's frame: x along it from its start - E, y across)
+  const P = BRIDGE_PIC, V = [toView(-E, W / 2), toView(-E, -W / 2), toView(Lb - E, -W / 2)];
+  // solve a*px + c*py + e = vx, b*px + d*py + f = vy from the three pairs
+  const [p1, p2, p3] = [P.L, P.F, P.R], det = p1[0] * (p2[1] - p3[1]) - p1[1] * (p2[0] - p3[0]) + (p2[0] * p3[1] - p3[0] * p2[1]);
+  const solve = (v1, v2, v3) => [
+    (v1 * (p2[1] - p3[1]) - p1[1] * (v2 - v3) + (v2 * p3[1] - v3 * p2[1])) / det,
+    (p1[0] * (v2 - v3) - v1 * (p2[0] - p3[0]) + (p2[0] * v3 - p3[0] * v2)) / det,
+    (p1[0] * (p2[1] * v3 - p3[1] * v2) - p1[1] * (p2[0] * v3 - p3[0] * v2) + v1 * (p2[0] * p3[1] - p3[0] * p2[1])) / det];
+  const [ma, mc, me] = solve(V[0][0], V[1][0], V[2][0]), [mb, md, mf] = solve(V[0][1], V[1][1], V[2][1]);
+  const iw = bridgePicImg.width, ih = bridgePicImg.height, cs = [[0, 0], [iw, 0], [0, ih], [iw, ih]].map(([x, y]) => [ma * x + mc * y + me, mb * x + md * y + mf]);
+  const minX = Math.min(...cs.map((q) => q[0])), maxX = Math.max(...cs.map((q) => q[0])), minY = Math.min(...cs.map((q) => q[1])), maxY = Math.max(...cs.map((q) => q[1]));
+  const c = mkCanvas(Math.ceil((maxX - minX) * K), Math.ceil((maxY - minY) * K)), g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  if (alongY) { g.translate(c.width, 0); g.scale(-1, 1); }   // (along y: the x picture mirrored)
+  g.transform(K, 0, 0, K, -minX * K, -minY * K); g.transform(ma, mb, mc, md, me, mf);
+  g.drawImage(bridgePicImg, 0, 0);
+  c._k = K;
+  const a0 = alongX ? (b.a.x < b.b.x ? b.a : b.b) : (b.a.y < b.b.y ? b.a : b.b);
+  sp = { img: c, ox: alongY ? -maxX : minX, oy: minY, at: a0 };
+  bridgePicCache.set(b, sp);
+  return sp;
+}
+// Painted ore and gems (the owner's field pictures, ChatGPT, 2026-11-29; credited in CREDITS.md): pics/ore.webp and
+// pics/gems.webp cut by tools/pics/cut-field.py, each 4 x 4 cells of the picture's field at 4 levels (a field mined down
+// shows fewer crystals). A cell draws the tile of its place in a 4 x 4 block (cx & 3, cy & 3), so neighbours join up as in
+// the picture; its own ground (its diamond) and the crystals rising over the cells behind it.
+const FIELD_PICS = { N: 6, NG: 6, K: 3,   // (the owner's picture of loose gems and gold nuggets on grass, 2026-11-29: each field cut 6 x 6 cells)
+    // (8 x 8 cells a picture: the crystals half the size of 4 x 4; owner: "ore / gems need to be smaller")
+  TW: 126, TH: 132, OX: -20.971, OY: -16 }, fieldPicImg = {};
+const fieldPicCache = new Map();
+function fieldSprite(gem, lv, cx, cy) {
+  const k = gem ? 'gems' : 'ore', im = fieldPicImg[k];
+  if (!im) { if (!(typeof snowy === 'function' && snowy())) genericPicLoad(k); return null; }
+  if (typeof snowy === 'function' && snowy()) return null;
+  const F = FIELD_PICS, N = gem ? F.NG : F.N, i = cx % N, j = cy % N, key = k + lv + ':' + i + ':' + j;
+  let s = fieldPicCache.get(key);
+  if (s) return s;
+  const c = mkCanvas(F.TW, F.TH); c.getContext('2d').drawImage(im, (j * N + i) * F.TW, lv * F.TH, F.TW, F.TH, 0, 0, F.TW, F.TH);
+  c._k = F.K;
+  s = { img: c, ox: F.OX, oy: F.OY, pic: true };
+  fieldPicCache.set(key, s);
+  return s;
+}
+// Painted civilian buildings (the owner's two sheets, ChatGPT, 2026-11-29; credited in CREDITS.md; one picture with a real
+// company's logo was left out): pics/civilian.webp, each [x, w, h, Lx, Ly, Bx, By, Rx, Ry]: its place in the strip and its
+// plot's left, bottom and right corners. A village house draws one of them (picked from its type, the same every time) on the
+// largest square that fits its plot, in the middle (the rest is yard): the church the church, the others the town's
+// buildings, and on plots 3 cells across or more an office tower half the time. Damaged: soot, more each stage; stage 3 the
+// ruin. Not the fountain, not on winter maps (the houses there are snowed on), and not while held (sandbags: the voxel house).
+const CIV_PICS = { items: [[0, 384, 341, 7.0, 226.8, 193.5, 320.0, 380.0, 226.8], [386, 384, 341, 20.0, 249.8, 194.5, 337.0, 369.0, 249.8], [772, 384, 341, 27.0, 232.8, 203.5, 321.0, 380.0, 232.8], [1158, 384, 341, 26.0, 239.5, 201.0, 327.0, 376.0, 239.5], [1544, 384, 341, 23.0, 229.1, 201.5, 318.4, 380.0, 229.1], [1930, 384, 341, 64.0, 247.1, 199.0, 314.6, 334.0, 247.1], [2316, 384, 341, 3.0, 217.2, 180.5, 306.0, 358.0, 217.2], [2702, 384, 342, 8.0, 227.0, 194.0, 320.0, 380.0, 227.0], [3088, 384, 342, 31.0, 213.8, 205.5, 301.0, 380.0, 213.8], [3474, 384, 342, 26.0, 215.2, 195.5, 300.0, 365.0, 215.2], [3860, 384, 342, 11.0, 205.0, 187.0, 293.0, 363.0, 205.0], [4246, 384, 512, 17.0, 361.2, 198.5, 452.0, 380.0, 361.2], [4632, 384, 512, 3.0, 346.8, 191.5, 441.0, 380.0, 346.8], [5018, 384, 512, 27.0, 361.8, 203.5, 450.0, 380.0, 361.8], [5404, 384, 512, 3.0, 375.8, 189.5, 469.0, 376.0, 375.8], [5790, 384, 512, 3.0, 382.8, 191.5, 477.0, 380.0, 382.8], [6176, 384, 512, 3.0, 374.8, 191.5, 469.0, 380.0, 374.8], [6562, 384, 512, 3.0, 353.6, 191.5, 447.8, 380.0, 353.6], [6948, 384, 512, 3.0, 374.2, 186.5, 466.0, 370.0, 374.2], [7334, 307, 245, 26.0, 171.0, 164.0, 240.0, 302.0, 171.0], [7643, 307, 245, 32.0, 161.1, 167.0, 228.6, 302.0, 161.1], [7952, 307, 245, 19.0, 169.2, 160.5, 240.0, 302.0, 169.2], [8261, 307, 245, 24.0, 160.0, 162.0, 229.0, 300.0, 160.0], [8570, 308, 245, 4.0, 145.0, 146.0, 216.0, 288.0, 145.0], [8880, 307, 225, 21.0, 137.8, 161.5, 208.0, 302.0, 137.8], [9189, 307, 225, 13.0, 141.8, 157.5, 214.0, 302.0, 141.8], [9498, 307, 225, 16.0, 147.5, 159.0, 219.0, 302.0, 147.5], [9807, 307, 225, 4.0, 139.5, 153.0, 214.0, 302.0, 139.5], [10116, 308, 225, 19.0, 133.2, 160.5, 204.0, 302.0, 133.2], [10426, 256, 275, 13.0, 188.5, 132.0, 248.0, 251.0, 188.5], [10684, 256, 275, 44.0, 200.2, 147.5, 252.0, 251.0, 200.2], [10942, 256, 275, 54.0, 219.8, 152.5, 269.0, 251.0, 219.8], [11200, 256, 275, 40.0, 217.2, 145.5, 270.0, 251.0, 217.2], [11458, 256, 275, 42.0, 206.8, 146.5, 259.0, 251.0, 206.8], [11716, 256, 275, 40.0, 218.2, 143.5, 270.0, 247.0, 218.2], [11974, 307, 279, 26.0, 183.8, 164.0, 252.8, 302.0, 183.8], [12283, 307, 279, 64.0, 195.5, 183.0, 255.0, 302.0, 195.5], [12592, 307, 279, 87.0, 186.8, 187.5, 237.0, 288.0, 186.8], [12901, 307, 279, 8.0, 173.8, 146.5, 243.0, 285.0, 173.8], [13210, 308, 279, 26.0, 195.2, 153.5, 259.0, 281.0, 195.2]],
+  // (weighted pools, by plot size: small plots mostly homes, shops and the gas station; big plots towers, civic buildings and
+  // the rare landmarks: stadiums, the power station, the cooling towers, the radio station)
+  small: [19, 19, 19, 20, 20, 20, 1, 1, 0, 22, 23, 7, 6, 4, 38],
+  big: [24, 25, 26, 27, 0, 1, 7, 6, 35, 39, 9, 8, 28, 36, 5],
+  churches: [3, 21], ruin: 10, towers: [11, 12, 13, 14, 15, 16, 17, 18, 29, 30, 31, 32, 33, 34] };
+let civPicImg = null;
+const civPicCache = new Map();
+if (PIC_ON) fetch('pics/civilian.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error('civilian')))).then((b) => createImageBitmap(b)).then((im) => { civPicImg = im; }).catch(() => {});
+function civSprite(type, stage) {
+  if (!civPicImg || !type.startsWith('hv:') || type.startsWith('hv:fountain') || (typeof snowy === 'function' && snowy())) return null;
+  const key = type + '|' + (stage || 0);
+  let sp = civPicCache.get(key);
+  if (sp) return sp;
+  const [, kind, ws, hs] = type.split(':'), w = +ws, h = +hs, hsh = strSeed(type);
+  let j;
+  if (stage >= 3) j = CIV_PICS.ruin;
+  else if (kind.startsWith('church')) j = CIV_PICS.churches[(hsh >>> 5) % 2];
+  else if (Math.min(w, h) >= 3 && hsh % 2) j = CIV_PICS.towers[(hsh >>> 3) % CIV_PICS.towers.length];
+  else { const pool = Math.min(w, h) >= 3 || w * h >= 8 ? CIV_PICS.big : CIV_PICS.small; j = pool[(Math.imul(hsh, 2654435761) >>> 0) % pool.length]; }
+  const [x, pw, ph, Lx, Ly, Bx, By, Rx, Ry] = CIV_PICS.items[j];
+  const S = Math.min(w, h) * CELL, x0 = (w * CELL - S) / 2, y0 = (h * CELL - S) / 2, K = 3;
+  const Vf = toView(x0 + S, y0 + S), gr = (q) => [Vf[0] + (q[0] - Vf[0]) * PIC_GROW, Vf[1] + (q[1] - Vf[1]) * PIC_GROW];   // (PIC_GROW about the plot's front corner)
+  const V = [gr(toView(x0, y0 + S)), Vf, gr(toView(x0 + S, y0))], P = [[Lx, Ly], [Bx, By], [Rx, Ry]];
+  const det = P[0][0] * (P[1][1] - P[2][1]) - P[0][1] * (P[1][0] - P[2][0]) + (P[1][0] * P[2][1] - P[2][0] * P[1][1]);
+  const solve = (v1, v2, v3) => [
+    (v1 * (P[1][1] - P[2][1]) - P[0][1] * (v2 - v3) + (v2 * P[2][1] - v3 * P[1][1])) / det,
+    (P[0][0] * (v2 - v3) - v1 * (P[1][0] - P[2][0]) + (P[1][0] * v3 - P[2][0] * v2)) / det,
+    (P[0][0] * (P[1][1] * v3 - P[2][1] * v2) - P[0][1] * (P[1][0] * v3 - P[2][0] * v2) + v1 * (P[1][0] * P[2][1] - P[2][0] * P[1][1])) / det];
+  const [ma, mc, me] = solve(V[0][0], V[1][0], V[2][0]), [mb, md, mf] = solve(V[0][1], V[1][1], V[2][1]);
+  const cs = [[0, 0], [pw, 0], [0, ph], [pw, ph]].map(([u, v]) => [ma * u + mc * v + me, mb * u + md * v + mf]);
+  const minX = Math.min(...cs.map((q) => q[0])), maxX = Math.max(...cs.map((q) => q[0])), minY = Math.min(...cs.map((q) => q[1])), maxY = Math.max(...cs.map((q) => q[1]));
+  const c = mkCanvas(Math.ceil((maxX - minX) * K), Math.ceil((maxY - minY) * K)), g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.setTransform(K * ma, K * mb, K * mc, K * md, K * (me - minX), K * (mf - minY));
+  g.drawImage(civPicImg, x, 0, pw, ph, 0, 0, pw, ph);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (stage && stage < 3) {   // soot and scorch, more each stage
+    const r = rng(hsh + stage * 7);
+    g.globalCompositeOperation = 'source-atop';
+    for (let n = 0; n < 3 + stage * 3; n++) {
+      const X = c.width * (0.25 + r() * 0.5), Y = c.height * (0.15 + r() * 0.6), R = c.width * (0.06 + r() * 0.08);
+      const gr = g.createRadialGradient(X, Y, 0, X, Y, R); gr.addColorStop(0, 'rgba(12,10,8,0.8)'); gr.addColorStop(1, 'rgba(12,10,8,0)');
+      g.fillStyle = gr; g.fillRect(X - R, Y - R, R * 2, R * 2);
+    }
+    g.fillStyle = 'rgba(20,16,12,' + 0.12 * stage + ')'; g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'source-over';
+  }
+  c._k = K;
+  sp = { img: c, ox: minX, oy: minY, pic: true };
+  civPicCache.set(key, sp);
+  return sp;
+}
 function buildScenery() {
   if (scenery.trees.length) return;
-  for (let i = 0; i < 6; i++) scenery.trees.push(renderVox(treeModel(i * 97 + 3, false), 0));
-  for (let i = 0; i < 5; i++) scenery.pines.push(renderVox(treeModel(i * 71 + 11, true), 0));
-  for (let i = 0; i < 6; i++) scenery.snowPines.push(renderVox(treeModel(i * 71 + 11, true, true), 0));
+  // (HD graphics: the trees built at 4x detail and drawn at HD.K pixels per world pixel, as the baked sprites are)
+  const hd = typeof HD !== 'undefined' && HD.on && typeof softShadow === 'function', tree = (sd, pine, snow) => (hd ? renderFine(treeModel(sd, pine, snow, 4), HD.K) : renderVox(treeModel(sd, pine, snow), 0));
+  for (let i = 0; i < 6; i++) scenery.trees.push(tree(i * 97 + 3, false));
+  for (let i = 0; i < 5; i++) scenery.pines.push(tree(i * 71 + 11, true));
+  for (let i = 0; i < 6; i++) scenery.snowPines.push(tree(i * 71 + 11, true, true));
   for (let i = 0; i < 5; i++) scenery.burntTrees.push(renderVox(burntTreeModel(i * 97 + 3, false), 0));
   for (let i = 0; i < 5; i++) scenery.burntPines.push(renderVox(burntTreeModel(i * 71 + 11, true), 0));
   for (let i = 0; i < 5; i++) scenery.rocks.push(renderVox(rockModel(i * 53 + 7), 0, { flat: true }));   // (painted into the ground)
   for (let lv = 0; lv < 4; lv++) { scenery.ore[lv] = []; for (let v = 0; v < 4; v++) scenery.ore[lv].push(renderVox(oreModel(lv, v), 0)); }
   for (let lv = 0; lv < 4; lv++) { scenery.gem[lv] = []; for (let v = 0; v < 4; v++) scenery.gem[lv].push(renderVox(gemModel(lv, v), 0)); }
+  applyTreePics();
 }
 
 // ---------------------------------------------------------------------------
@@ -6180,7 +7088,55 @@ function houseModel(type) {
   }
   m.ridge = ridge;
   FORT_INFO.set(type, { W, H, door: dx, wins, box: [bx0, by0, bx1, by1], flag: { x: Math.round(mx), y: Math.round(my), z: top + ridge } });
+  if (m.vd) houseDetail(m, { roofCol, thatch, slate: roofCol[0] === '#4e535c', walls, wallCol, top, alongX, hip, mx, my, bx0, by0, bx1, by1, wins, dx, frame, glass });
   return m;
+}
+// Village houses at Red Alert 2 detail (branch claude/ra2-models; HD models only, the detail is finer than a voxel):
+// roofs in courses of tiles (staggered, each tile its own shade, a shadow line under each course), slate smaller and
+// greyer, thatch in strands; fine brick with mortar, coursed stone, plaster with a damp base; windows with sills, lintels
+// and glazing bars; a panelled door with a brass knob; gutters under the eaves; then light weathering.
+function houseDetail(m, o) {
+  const roof = new Set([rgbInt(o.roofCol[0]), rgbInt(o.roofCol[1]), shadeInt(o.roofCol[0], 1.1)]), wall = rgbInt(o.wallCol);
+  const tone = (c, k) => shadeInt('#' + (c >>> 0).toString(16).padStart(6, '0'), k);
+  vpaint(m, o.bx0 - 2, o.by0 - 2, o.top - 1, o.bx1 + 2, o.by1 + 2, 64, (x, y, z, c) => {
+    if (!roof.has(c)) return;
+    const across = o.alongX ? y - o.my : x - o.mx, along = o.alongX ? x : y, d = Math.abs(across);
+    if (o.thatch) { const st = hash3(Math.floor(along * 3), Math.floor(d * 1.2), 3); return tone(c, 0.82 + st * 0.3 - (d % 2 < 0.3 ? 0.12 : 0)); }
+    const cw = o.slate ? 1 : 1.5, tw = o.slate ? 1.25 : 1.6, row = Math.floor(d / cw), u = (along + (row % 2) * tw / 2) / tw;
+    if (d % cw < 0.26) return tone(c, 0.62);                                                    // the shadow under each course
+    if (u % 1 < 0.14) return tone(c, 0.78);                                                     // the gap between tiles
+    return tone(c, 0.9 + hash3(Math.floor(u), row, 11) * 0.22 + (d % cw) / cw * 0.08);
+  }, true);
+  vpaint(m, o.bx0, o.by0, 0, o.bx1, o.by1, o.top + 30, (x, y, z, c) => {
+    if (c !== wall && !(o.walls === 'stone' && c === rgbInt('#9c968a'))) return;
+    const a = Math.abs(y - (o.by1 - 0.5)) < 0.6 || Math.abs(y - (o.by0 + 0.5)) < 0.6 ? x : y;
+    if (o.walls === 'brick') { const row = Math.floor(z / 0.5), u = (a + (row % 2) * 0.5) % 1; return (z % 0.5 < 0.13 || u < 0.13) ? '#a89c88' : tone(c, 0.9 + hash3(Math.floor(a + (row % 2) * 0.5), row, 4) * 0.2); }
+    if (o.walls === 'stone') { const row = Math.floor(z / 1.25), u = (a + hash3(row, 0, 8) * 3) % 2.5; return (z % 1.25 < 0.2 || u < 0.2) ? '#6d685e' : tone(c, 0.86 + hash3(Math.floor((a + hash3(row, 0, 8) * 3) / 2.5), row, 6) * 0.26); }
+    const n = hash3(Math.floor(x * 2), Math.floor(y * 2), Math.floor(z * 2));
+    return tone(c, (z < 3.5 ? 0.86 + z * 0.03 : 1) * (0.96 + n * 0.07));                    // plaster, damp at the foot
+  }, true);
+  for (const w of o.wins) {
+    const s = w.face === 's';
+    if (s) {
+      vfill(m, w.x - 0.3, w.y - 0.2, w.z - 0.4, w.x + 4.3, w.y + 0.45, w.z, '#d9d4c6', M_MATTE);            // sill
+      vfill(m, w.x - 0.2, w.y - 0.2, w.z + 5, w.x + 4.2, w.y + 0.3, w.z + 5.5, '#8a8274', M_ROUGH);         // lintel
+      vfill(m, w.x + 1.875, w.y - 1, w.z + 1, w.x + 2.125, w.y + 0.05, w.z + 4, o.frame, M_MATTE);
+      vfill(m, w.x + 1, w.y - 1, w.z + 2.4, w.x + 3, w.y + 0.05, w.z + 2.6, o.frame, M_MATTE);
+    } else {
+      vfill(m, w.x - 0.2, w.y - 0.3, w.z - 0.4, w.x + 0.45, w.y + 4.3, w.z, '#d9d4c6', M_MATTE);
+      vfill(m, w.x - 0.2, w.y - 0.2, w.z + 5, w.x + 0.3, w.y + 4.2, w.z + 5.5, '#8a8274', M_ROUGH);
+      vfill(m, w.x - 1, w.y + 1.875, w.z + 1, w.x + 0.05, w.y + 2.125, w.z + 4, o.frame, M_MATTE);
+      vfill(m, w.x - 1, w.y + 1, w.z + 2.4, w.x + 0.05, w.y + 3, w.z + 2.6, o.frame, M_MATTE);
+    }
+  }
+  vpaint(m, o.dx + 1, o.by1 - 1, 2, o.dx + 4, o.by1 + 0.1, 9, (x, y, z, c) => (Math.abs(x - (o.dx + 2.5)) < 0.13 || Math.abs(z - 5.5) < 0.13 ? tone(c, 0.7) : undefined), true);
+  vfill(m, o.dx + 3.2, o.by1, 5, o.dx + 3.6, o.by1 + 0.3, 5.4, '#c9a443', M_METAL);
+  if (!o.hip) for (const sd of [0, 1]) {   // gutters under the eaves on the long sides
+    if (o.alongX) vcyl(m, 'x', o.bx0 - 1, o.bx1 + 1, sd ? o.by1 + 0.6 : o.by0 - 0.6, o.top + 0.2, 0.3, '#4a4a48', M_METAL);
+    else vcyl(m, 'y', o.by0 - 1, o.by1 + 1, sd ? o.bx1 + 0.6 : o.bx0 - 0.6, o.top + 0.2, 0.3, '#4a4a48', M_METAL);
+  }
+  m.ra2 = true;
+  vweather(m, 2.5, 0.45, '#6f6250');
 }
 // Snow lying on a model: the top of every column of voxels from height z0 up (roofs, chimneys, fence rails, bushes)
 // turns white, a shade bluer under the ridge's lee. For the winter maps' houses (type ending ':s').

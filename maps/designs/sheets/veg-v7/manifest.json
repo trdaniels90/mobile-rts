@@ -1,0 +1,440 @@
+{
+  "version": "7.0-prototype",
+  "count": 36,
+  "assets": [
+    {
+      "file": "pine_01.png",
+      "kind": "pine",
+      "width": 130,
+      "height": 220,
+      "anchor": [
+        49,
+        209
+      ],
+      "scale": 4,
+      "cast_shadow": true
+    },
+    {
+      "file": "pine_02.png",
+      "kind": "pine",
+      "width": 130,
+      "height": 220,
+      "anchor": [
+        51,
+        209
+      ],
+      "scale": 4,
+      "cast_shadow": true
+    },
+    {
+      "file": "pine_03.png",
+      "kind": "pine",
+      "width": 130,
+      "height": 220,
+      "anchor": [
+        54,
+        209
+      ],
+      "scale": 4,
+      "cast_shadow": true
+    },
+    {
+      "file": "pine_04.png",
+      "kind": "pine",
+      "width": 130,
+      "height": 220,
+      "anchor": [
+        47,
+        211
+      ],
+      "scale": 4,
+      "cast_shadow": true
+    },
+    {
+      "file": "spruce_01.png",
+      "kind": "spruce",
+      "width": 130,
+      "height": 220,
+      "anchor": [
+        56,
+        210
+      ],
+      "scale": 4,
+      "cast_shadow": true
+    },
+    {
+      "file": "spruce_02.png",
+      "kind": "spruce",
+      "width": 130,
+      "height": 220,
+      "anchor": [
+        58,
+        209
+      ],
+      "scale": 4,
+      "cast_shadow": true
+    },
+    {
+      "file": "spruce_03.png",
+      "kind": "spruce",
+      "width": 130,
+      "height": 220,
+      "anchor": [
+        51,
+        210
+      ],
+      "scale": 4,
+      "cast_shadow": true
+    },
+    {
+      "file": "spruce_04.png",
+      "kind": "spruce",
+      "width": 130,
+      "height": 220,
+      "anchor": [
+        54,
+        210
+      ],
+      "scale": 4,
+      "cast_shadow": true
+    },
+    {
+      "file": "broadleaf_01.png",
+      "kind": "broadleaf",
+      "width": 180,
+      "height": 185,
+      "anchor": [
+        84,
+        173
+      ],
+      "scale": 4,
+      "cast_shadow": true
+    },
+    {
+      "file": "broadleaf_02.png",
+      "kind": "broadleaf",
+      "width": 180,
+      "height": 185,
+      "anchor": [
+        84,
+        173
+      ],
+      "scale": 4,
+      "cast_shadow": true
+    },
+    {
+      "file": "broadleaf_03.png",
+      "kind": "broadleaf",
+      "width": 180,
+      "height": 185,
+      "anchor": [
+        82,
+        174
+      ],
+      "scale": 4,
+      "cast_shadow": true
+    },
+    {
+      "file": "broadleaf_04.png",
+      "kind": "broadleaf",
+      "width": 136,
+      "height": 185,
+      "anchor": [
+        61,
+        176
+      ],
+      "scale": 4,
+      "cast_shadow": true
+    },
+    {
+      "file": "broadleaf_05.png",
+      "kind": "broadleaf",
+      "width": 136,
+      "height": 185,
+      "anchor": [
+        66,
+        175
+      ],
+      "scale": 4,
+      "cast_shadow": true
+    },
+    {
+      "file": "broadleaf_06.png",
+      "kind": "broadleaf",
+      "width": 136,
+      "height": 185,
+      "anchor": [
+        55,
+        176
+      ],
+      "scale": 4,
+      "cast_shadow": true
+    },
+    {
+      "file": "sapling_01.png",
+      "kind": "sapling",
+      "width": 60,
+      "height": 100,
+      "anchor": [
+        23,
+        94
+      ],
+      "scale": 4,
+      "cast_shadow": true
+    },
+    {
+      "file": "sapling_02.png",
+      "kind": "sapling",
+      "width": 60,
+      "height": 100,
+      "anchor": [
+        23,
+        95
+      ],
+      "scale": 4,
+      "cast_shadow": true
+    },
+    {
+      "file": "sapling_03.png",
+      "kind": "sapling",
+      "width": 60,
+      "height": 100,
+      "anchor": [
+        23,
+        96
+      ],
+      "scale": 4,
+      "cast_shadow": true
+    },
+    {
+      "file": "sapling_04.png",
+      "kind": "sapling",
+      "width": 60,
+      "height": 100,
+      "anchor": [
+        25,
+        95
+      ],
+      "scale": 4,
+      "cast_shadow": true
+    },
+    {
+      "file": "sapling_05.png",
+      "kind": "sapling",
+      "width": 60,
+      "height": 100,
+      "anchor": [
+        26,
+        94
+      ],
+      "scale": 4,
+      "cast_shadow": true
+    },
+    {
+      "file": "sapling_06.png",
+      "kind": "sapling",
+      "width": 60,
+      "height": 100,
+      "anchor": [
+        25,
+        94
+      ],
+      "scale": 4,
+      "cast_shadow": true
+    },
+    {
+      "file": "bush_01.png",
+      "kind": "bush",
+      "width": 90,
+      "height": 56,
+      "anchor": [
+        44,
+        50
+      ],
+      "scale": 4,
+      "cast_shadow": false
+    },
+    {
+      "file": "bush_02.png",
+      "kind": "bush",
+      "width": 90,
+      "height": 56,
+      "anchor": [
+        41,
+        51
+      ],
+      "scale": 4,
+      "cast_shadow": false
+    },
+    {
+      "file": "bush_03.png",
+      "kind": "bush",
+      "width": 90,
+      "height": 56,
+      "anchor": [
+        43,
+        50
+      ],
+      "scale": 4,
+      "cast_shadow": false
+    },
+    {
+      "file": "bush_04.png",
+      "kind": "bush",
+      "width": 90,
+      "height": 56,
+      "anchor": [
+        43,
+        50
+      ],
+      "scale": 4,
+      "cast_shadow": false
+    },
+    {
+      "file": "bush_05.png",
+      "kind": "bush",
+      "width": 90,
+      "height": 56,
+      "anchor": [
+        43,
+        50
+      ],
+      "scale": 4,
+      "cast_shadow": false
+    },
+    {
+      "file": "bush_06.png",
+      "kind": "bush",
+      "width": 90,
+      "height": 56,
+      "anchor": [
+        44,
+        50
+      ],
+      "scale": 4,
+      "cast_shadow": false
+    },
+    {
+      "file": "bush_07.png",
+      "kind": "bush",
+      "width": 90,
+      "height": 56,
+      "anchor": [
+        44,
+        50
+      ],
+      "scale": 4,
+      "cast_shadow": false
+    },
+    {
+      "file": "bush_08.png",
+      "kind": "bush",
+      "width": 90,
+      "height": 56,
+      "anchor": [
+        46,
+        50
+      ],
+      "scale": 4,
+      "cast_shadow": false
+    },
+    {
+      "file": "grass_01.png",
+      "kind": "grass",
+      "width": 48,
+      "height": 32,
+      "anchor": [
+        26,
+        27
+      ],
+      "scale": 4,
+      "cast_shadow": false
+    },
+    {
+      "file": "grass_02.png",
+      "kind": "grass",
+      "width": 48,
+      "height": 32,
+      "anchor": [
+        26,
+        28
+      ],
+      "scale": 4,
+      "cast_shadow": false
+    },
+    {
+      "file": "grass_03.png",
+      "kind": "grass",
+      "width": 48,
+      "height": 32,
+      "anchor": [
+        25,
+        28
+      ],
+      "scale": 4,
+      "cast_shadow": false
+    },
+    {
+      "file": "grass_04.png",
+      "kind": "grass",
+      "width": 48,
+      "height": 32,
+      "anchor": [
+        24,
+        28
+      ],
+      "scale": 4,
+      "cast_shadow": false
+    },
+    {
+      "file": "grass_05.png",
+      "kind": "grass",
+      "width": 48,
+      "height": 32,
+      "anchor": [
+        24,
+        27
+      ],
+      "scale": 4,
+      "cast_shadow": false
+    },
+    {
+      "file": "grass_06.png",
+      "kind": "grass",
+      "width": 48,
+      "height": 32,
+      "anchor": [
+        24,
+        28
+      ],
+      "scale": 4,
+      "cast_shadow": false
+    },
+    {
+      "file": "grass_07.png",
+      "kind": "grass",
+      "width": 48,
+      "height": 32,
+      "anchor": [
+        25,
+        27
+      ],
+      "scale": 4,
+      "cast_shadow": false
+    },
+    {
+      "file": "grass_08.png",
+      "kind": "grass",
+      "width": 48,
+      "height": 32,
+      "anchor": [
+        26,
+        27
+      ],
+      "scale": 4,
+      "cast_shadow": false
+    }
+  ],
+  "anchor_origin": "top-left",
+  "notes": "Estimated anchors; inspect before integration. Extracted generated sheet, not native 3D renders."
+}

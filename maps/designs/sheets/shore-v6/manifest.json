@@ -1,0 +1,280 @@
+{
+  "version": "V6 artwork prototype",
+  "textures": [
+    {
+      "file": "shoreline_embankment.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "mean_rgb": [
+        154.00809574127197,
+        102.7418155670166,
+        44.84558296203613
+      ],
+      "wrap": "both axes; edge crossfade"
+    },
+    {
+      "file": "water_tile.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "mean_rgb": [
+        54.00020408630371,
+        67.0,
+        96.00053405761719
+      ],
+      "wrap": "both axes; edge crossfade"
+    }
+  ],
+  "sprites": [
+    {
+      "file": "shoreline_boulder_01.png",
+      "size": [
+        180,
+        140
+      ],
+      "anchor_px": [
+        90,
+        135
+      ],
+      "scale": 4,
+      "shadow": "engine supplied; source may retain contact shading",
+      "source_crop": [
+        25,
+        607,
+        187,
+        709
+      ]
+    },
+    {
+      "file": "shoreline_boulder_02.png",
+      "size": [
+        180,
+        140
+      ],
+      "anchor_px": [
+        90,
+        135
+      ],
+      "scale": 4,
+      "shadow": "engine supplied; source may retain contact shading",
+      "source_crop": [
+        187,
+        607,
+        350,
+        709
+      ]
+    },
+    {
+      "file": "shoreline_boulder_03.png",
+      "size": [
+        180,
+        140
+      ],
+      "anchor_px": [
+        90,
+        135
+      ],
+      "scale": 4,
+      "shadow": "engine supplied; source may retain contact shading",
+      "source_crop": [
+        350,
+        607,
+        487,
+        709
+      ]
+    },
+    {
+      "file": "shoreline_boulder_04.png",
+      "size": [
+        180,
+        140
+      ],
+      "anchor_px": [
+        90,
+        135
+      ],
+      "scale": 4,
+      "shadow": "engine supplied; source may retain contact shading",
+      "source_crop": [
+        487,
+        607,
+        640,
+        709
+      ]
+    },
+    {
+      "file": "shoreline_boulder_05.png",
+      "size": [
+        180,
+        140
+      ],
+      "anchor_px": [
+        90,
+        135
+      ],
+      "scale": 4,
+      "shadow": "engine supplied; source may retain contact shading",
+      "source_crop": [
+        640,
+        607,
+        798,
+        709
+      ]
+    },
+    {
+      "file": "shoreline_boulder_06.png",
+      "size": [
+        180,
+        140
+      ],
+      "anchor_px": [
+        90,
+        135
+      ],
+      "scale": 4,
+      "shadow": "engine supplied; source may retain contact shading",
+      "source_crop": [
+        798,
+        607,
+        944,
+        709
+      ]
+    },
+    {
+      "file": "shoreline_boulder_07.png",
+      "size": [
+        180,
+        140
+      ],
+      "anchor_px": [
+        90,
+        135
+      ],
+      "scale": 4,
+      "shadow": "engine supplied; source may retain contact shading",
+      "source_crop": [
+        944,
+        607,
+        1091,
+        709
+      ]
+    },
+    {
+      "file": "shoreline_boulder_08.png",
+      "size": [
+        180,
+        140
+      ],
+      "anchor_px": [
+        90,
+        135
+      ],
+      "scale": 4,
+      "shadow": "engine supplied; source may retain contact shading",
+      "source_crop": [
+        1091,
+        607,
+        1236,
+        709
+      ]
+    },
+    {
+      "file": "shoreline_boulder_09.png",
+      "size": [
+        180,
+        140
+      ],
+      "anchor_px": [
+        90,
+        135
+      ],
+      "scale": 4,
+      "shadow": "engine supplied; source may retain contact shading",
+      "source_crop": [
+        1236,
+        607,
+        1366,
+        709
+      ]
+    },
+    {
+      "file": "shoreline_boulder_10.png",
+      "size": [
+        180,
+        140
+      ],
+      "anchor_px": [
+        90,
+        135
+      ],
+      "scale": 4,
+      "shadow": "engine supplied; source may retain contact shading",
+      "source_crop": [
+        1366,
+        607,
+        1510,
+        709
+      ]
+    },
+    {
+      "file": "bridge_abutment_left.png",
+      "size": [
+        200,
+        160
+      ],
+      "anchor_px": [
+        100,
+        155
+      ],
+      "scale": 4,
+      "shadow": "engine supplied; source may retain contact shading",
+      "source_crop": [
+        46,
+        751,
+        433,
+        972
+      ]
+    },
+    {
+      "file": "bridge_abutment_right.png",
+      "size": [
+        200,
+        160
+      ],
+      "anchor_px": [
+        100,
+        155
+      ],
+      "scale": 4,
+      "shadow": "engine supplied; source may retain contact shading",
+      "source_crop": [
+        550,
+        751,
+        921,
+        972
+      ]
+    }
+  ],
+  "atlas": {
+    "file": "shoreline_boulders.png",
+    "cell": [
+      180,
+      140
+    ],
+    "count": 10,
+    "duplicate_of_individual_sprites": true
+  },
+  "limitations": [
+    "Artwork extracted from a newly generated sheet; native crop resolution below export size.",
+    "Shoreline tile contains some grass; test with existing grass mask.",
+    "Transparency derived from black background, not native alpha; inspect fringes and anchors.",
+    "Abutment orientation and deck fit unverified; optional.",
+    "Seam boundaries match exactly but visual repetition may remain.",
+    "No engine testing performed."
+  ]
+}

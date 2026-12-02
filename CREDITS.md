@@ -109,3 +109,66 @@ The Red Alert 2 style vehicle shading (`src/vxl.js`) is original code: its light
 made for this game, not taken from any game's files. The VXL/HVA reader and writer (`tools/voxel-formats.js`) follow
 the community's public descriptions of the file layout (ModEnc, OpenRA's `VxlReader` and `HvaReader`); no Westwood or
 EA models, palettes or normal tables are included.
+## Ground textures
+
+`textures/ground-detail.webp` (the fine grain on the ground in the WebGL renderer) is made from four CC0 photo
+textures from Poly Haven (https://polyhaven.com, public domain): Rocky Terrain 02 (grass), Brown Mud Dry (earth),
+Coast Sand 01 (sand) and Snow 02 (snow). They were shrunk, filtered to their fine detail and recoloured to grey.
+
+The Allied Construction Yard is a hand-built voxel model (`src/lookstructs.js` `cy_allies`). Its layout follows a reference
+picture the owner made with ChatGPT: a fenced concrete compound with an arched hangar bearing a star roundel, a control
+tower with a glass cab, fuel tanks and a slewing crane. The picture itself is not used in the game.
+The pilot painted Construction Yard (`pics/cy_allies.webp`) and the painted grass (`textures/grass-pic.webp`) are cut
+directly from that same picture of the owner's (ChatGPT, 2026-11-28): the yard cut out and warped onto the game's view,
+and a patch of its grass made into a seamless tile.
+The ground textures `textures/grass-pic.webp`, `textures/dirt-pic.webp` and `textures/rocky-pic.webp` are cut from a sheet of
+three textures the owner made with ChatGPT (2026-11-29). They replace the earlier grass cut from the Construction Yard
+picture and a Poly Haven photo used for the dirt.
+The painted trees (`pics/trees.webp`) are cut from a tree sheet the owner made with ChatGPT (2026-11-28).
+The painted rock piles (`pics/rocks.webp`) are cut from a rock sheet the owner made with ChatGPT (2026-11-28).
+The cliff faces (`src/cliffpic.js`) are painted with the rock band cut from a cliff picture the owner made with ChatGPT
+(2026-11-29).
+From the owner's ChatGPT pictures (2026-11-29) also: the bridge (`pics/bridge.webp`), the ore and gem fields
+(`pics/ore.webp`, `pics/gems.webp`, cut into cells by `tools/pics/cut-field.py`), and the ground textures
+`textures/grass-pic.webp` (replaced), `drygrass-pic`, `grassrock-pic`, `dirt-pic` (replaced), `sand-pic` and `water-pic`.
+The painted civilian buildings (`pics/civilian.webp`) are cut from two sheets the owner made with ChatGPT (2026-11-29). One
+picture on the first sheet showed a real restaurant chain's logo and was left out.
+The map Copper Bluffs is traced (`tools/map-from-picture.py`) from a map picture the owner made with ChatGPT
+(2026-11-29, `maps/designs/bluffs.png`); the picture itself is not drawn in the game.
+The Allied Barracks and War Factory (`pics/barracks_allies.webp`, `pics/factory_allies.webp`) are the owner's own pictures
+(ChatGPT, 2026-11-29), cut from their backgrounds; the factory's painted smoke was removed.
+The owner's second set of ChatGPT pictures (2026-11-29, kept in `maps/designs/sheets/`): the grass and water tiles
+(`textures/grass-pic.webp`, `textures/water-pic.webp`, replacing the earlier ones), the tree and rock sheet (`pics/trees.webp`,
+`pics/rocks.webp`, replacing the earlier ones) and the cliff sheet, whose long wall's face is the cliff texture in
+`src/cliffpic.js`. Their track tile and shore sheet are kept there, not used yet.
+The ground textures (`textures/`), trees and rocks (`pics/trees.webp`, `pics/rocks.webp`) and the cliff face (`tpack/cliff.js`) are
+from a prototype terrain asset pack the owner had made externally for this game (2026-11-29), cleaned up by `tools/tpack/build.py`.
+Terrain pack V2 (2026-11-29, the same source): reprocessed ground textures and cliff face, sharpened trees and rocks, and
+the gem field `pics/gems-pack2.webp` (cut by `tools/tpack/fields.py`).
+The V7 vegetation pieces (`pics/veg-v7.webp`, `tpack/veg-v7.json`; trees, saplings, bushes and grass tufts on Copper Bluffs)
+are from the Red Horizon V7 Vegetation Pack the owner had made externally for this game (ChatGPT, 2026-11-30; kept in
+`maps/designs/sheets/veg-v7/`), cleaned up by `tools/tpack/v7_art.py` (turf and halos removed, shadows made again).
+The V8 ground tiles (`textures/v8/grass.webp`, `road.webp`, `worn.webp`; Copper Bluffs) are from the V8 Ground Asset Pack the
+owner had made externally for this game (ChatGPT, 2026-11-30; kept in `maps/designs/sheets/ground-v8/`), their wrap seams
+repaired by `tools/tpack/v8_art.py`.
+The V9 rocks (`pics/rocks-v9.webp`, `tpack/rocks-v9.json`; Copper Bluffs) are from the Red Horizon V9 Rock Asset Pack the owner
+had made externally for this game (ChatGPT, 2026-11-30; kept in `maps/designs/sheets/rocks-v9/`), cleaned up by
+`tools/tpack/v9_art.py` (detached shards and thin fringes removed, highlights eased).
+The V9 final replacement rocks (`pics/rocks-v9f.webp`, `tpack/rocks-v9f.json`; Copper Bluffs) are from the Red Horizon V9 Final
+Rock Pack the owner had made externally for this game (ChatGPT, 2026-12-01; kept in `maps/designs/sheets/rocks-v9-final/`),
+lightly repaired by `tools/tpack/v9f_art.py`.
+The V10 gold nuggets and gems (`pics/res-v10.webp`, `tpack/res-v10.json`; Copper Bluffs) are from the Red Horizon V10 Resource
+Asset Pack the owner had made externally for this game (2026-12-01; original procedural mesh renders, kept in
+`maps/designs/sheets/res-v10/`), packed by `tools/tpack/v10_art.py`.
+The V11 modular HD bridge (`pics/bridge-v11-x.webp`, `pics/bridge-v11-y.webp`, `tpack/bridge-v11.json`; Copper Bluffs) is from
+the Red Horizon V11 HD Bridge Pack the owner had made externally for this game (ChatGPT, 2026-12-01; original orthographic geometry with
+procedural weathering, kept in `maps/designs/sheets/bridge-v11/`), packed by `tools/pics/pack-bridge-v11.py`.
+Its revision 2 (`pics/bridge-v11r2-x.webp`, `pics/bridge-v11r2-y.webp`, `tpack/bridge-v11r2.json`) is from the owner's Red Horizon V11 HD
+Bridge Pack Rev2 (ChatGPT, 2026-12-01; kept in `maps/designs/sheets/bridge-v11-rev2/`), packed the same way.
+Its revision 3 (`pics/bridge-v11r3-x.webp`, `pics/bridge-v11r3-y.webp`, `tpack/bridge-v11r3.json`) is from the owner's Red Horizon V11
+Bridge Revision 3 pack (ChatGPT, 2026-12-01; procedural, generated by its `generate_bridge.py`; kept in
+`maps/designs/sheets/bridge-v11-rev3/`), packed the same way.
+Its revision 4 (`pics/bridge-v11r4-x.webp`, `pics/bridge-v11r4-y.webp`, `tpack/bridge-v11r4.json`; Copper Bluffs), the approved
+Gate 2C bridge, is original work for this game: a 3D model built and rendered in Blender by `tools/blender/bridge-v11r4.py` (procedural
+geometry and materials, no outside textures or models) from the owner's approved revision 4 concept; renders kept in
+`maps/designs/sheets/bridge-v11-rev4c-blender/`.

@@ -24,6 +24,208 @@ Moved out of `CLAUDE.md` (2026-11-19) so sessions do not load them all. Read the
 - **Next steps proposed to the owner:** a 30 degree camera (`VIEW.elev`, true 2:1 diamonds) with units scaled up and a full rebake;
   a higher, glossier voxel light; RA2-proportioned models; an urban theatre; a metallic sidebar per side.
 
+## RA2 detail across the game (branch claude/ra2-models only, 2026-11-28, looks only, both modes)
+
+- **Owner:** "get everything in this game to red alert 2 fidelity" (units, buildings, ground, trees, civilian buildings). Kept on
+  `claude/ra2-models` until all of it is done (owner's rule).
+- **Automatic pass** (models.js `ra2Auto`, from `model()`): every HD model (the HD bake) not hand-detailed (`m.ra2`) gets panel
+  seams and rivets on metal, pour lines and grain on concrete and rough surfaces, links on tracks and tyres (`RA2_TRACK` colours),
+  then `vweather`. Classic models untouched.
+- **Trees** (`treeModel`, fine kit): leaf clusters over dark cores, lit toward the top and the sun; pines in ragged drooping tiers.
+  The trees are not in the sprite sheets, so with HD on `buildScenery` builds them at 4x (`fineModel`, VModel `fi`) and draws them
+  at HD.K (`renderFine`, as the bake's hd-vox). Costs a moment at the first battle.
+- **Village houses** (`houseDetail`, HD models only): tile courses, slate, thatch strands, fine brick, coursed stone, damp plaster,
+  sills, lintels, glazing bars, a panelled door, gutters.
+- **Hand-detailed so far:** Heavy Tank, Soviet War Factory, Grizzly (skirt bolts, wheels under the skirts, lights, stowage, cupola,
+  smoke dischargers, muzzle brake, stars), Ore Truck (hubs, grille, mirrors, beacons, exhaust, rails, ladder, bin ribs).
+- **From the owner's reference shots (six RA2 screenshots, 2026-11-28):** dark sprite edges (art.js `edgeDark`: the HD bake, HD
+  sprites made in play, `renderFine` trees), flatter yellow-green grass, deep blue water, soldiers at `INF_SCALE` 0.85 (owner:
+  "yes make soldiers bigger"; was 0.65; muzzles and aim heights follow, so the server must run the same version), crags (look.js
+  `cliffPic`): warm grey-brown rock, vertical streaks, cracks, mineral stains, ledges that catch the light with snow (winter) or moss
+  on them; faces kept off the palest tones so stepped plateaus stay readable. Every ground vehicle dressed by scanning its hull
+  (`dressHull` / `dressTurret`: lights, hooks, grille, rivets, stowage, periscopes).
+- **Second set of references (2026-11-28):** temperate crags are orange sandstone (`ROCK` in cliffPic) with deep vertical grooves
+  (lit ridges, shadowed gullies); winter crags stay grey-brown with snowy ledges. Snow ground has grass showing through in ragged
+  patches (art.js groundPixels, snow). Noted for later: RA2 asphalt roads (double yellow line, edge lines, kerbs, pavements), modern
+  city buildings (office blocks with window grids and rooftop units, brownstones, planters) for an urban map.
+- **Crags like RA2's plateaus (owner's third set of references, 2026-11-28: "I don't want all the hills to look like this. But I
+  want the maps that do have areas that are supposed to be cliffs to look like this"; gameplay changes would be for both modes):**
+  look.js cliffPic: the top only at the crag's real top (was every column's top, which streaked sloping faces green), the field's
+  own green on it, a ragged grassy rim hanging over the edge (`lip`, at most 12% of the crag's height) with a dark line of shade
+  under it, bare faces (no moss: pale sandstone ledges; snow stays on winter ledges), scree at the foot. Rolling hills unchanged.
+  Not done: ramps up onto crags (gameplay; Lakeside's mesa already has one), the mesa's own rim drawing.
+- **"Their cliffs and ground textures just look more real" (owner, 2026-11-28):** grass is now natural olive (`GRASSN`, blended
+  smoothly between tones, not picked from a few: the banding looked artificial) with noise at four scales, dry yellow-tan patches,
+  dark clumps and specks of bare earth; crag rock is blended smoothly too and has big forms (buttresses and bulges lit on their sun
+  side), and crag tops the same olive.
+- **3D rock (owner: "Do proper 3D rock", 2026-11-28):** look.js `cliffRock3D` (`CLIFF_3D`): each crag cell is a voxel model (K small
+  voxels per world px) built from the crag's smoothed height field over the cell and a margin, every voxel's column height looked up
+  through a 3D noise warp stretched up the face (`rockNoise`: buttresses, gullies, bulges, overhangs; flat tops stay put), coloured
+  as sandstone strata with streaks and stains (snow on upward-facing rock on winter maps), grass on top with a ragged lip, scree at
+  the foot; rendered by renderVox (its sun, normals, ambient occlusion). The margin's rock is `M_GHOST` (voxel.js: solid for light
+  and shade, never drawn) and each cell overlaps its neighbours 3 px, drawn without the sprite outline (`noEdge`), so cells meet
+  without seams. Also fixed: `big` (a ridge's height factor) blended between cell middles (it stepped at cell edges). cliffPic
+  keeps its old column drawing for the shadow only. Cost: ~4 ms a cell, ~21 ms in HD (baked for fixed maps; in play at most one
+  past the frame's time).
+- **Every structure dressed (models.js `dressStructure`, HD models; from the owner's RA2 base shots):** hazard bands on the pad's
+  two camera-side edges, framed and barred windows with a lit top row, rooftop clutter (AC units with fan grilles, vent stacks)
+  on wide flat roofs, railings where the main roof drops away; Allied structures' greys lifted toward RA2's silver-white.
+  Village houses (`Shv`) excluded. Hand-detailed ones (m.dressed / m.ra2) skipped.
+- **Soviet structures (owner: "Do it", 2026-11-28):** `dressStructure` gives every Soviet structure light warm concrete (greys
+  lifted toward 206, 198, 184), a red brick base course with mortar on its walls 2 to 6 px up, and richer red trim.
+- **Soviet Barracks redesigned (owner, 2026-11-28):** after several tries (a pitched-roof hall, "looks more like a house"; a
+  blockhouse; two attempts from reference shots, the last "still looks terrible"), the owner asked for our own design.
+  lookstructs.js `barracks_soviets` is a military academy in a monumental style: symmetrical, light concrete, flat roofs behind
+  parapets with red bands; a stepped tower over the entrance crowned by a gold standing star, red banners down its front; two-storey
+  wings with pilasters and window bands (some lit); a taller rear block with a mast and beacon; a recessed portal up four steps (the
+  door at the old place, x 19-29, y 42-44, z 1-10) under a lintel with a red plate, lamp posts. Banner rods (bannersV).
+  Owner: "Needs a hammer and sickle": a gold hammer and sickle (`hammerSickle`, drawn from shapes, our own) on a big red panel
+  framed in gold on the tower's front (the tower raised to 28 so the panel sits above the banner rod at z 16), and smaller ones on
+  the lintel's plate and the banners; the gold star stays on top. Owner: "It looks more pixelated than the others": its large flat,
+  high-contrast faces (white cornices, big lit windows) showed the voxel steps where the others' texture hides them; now its concrete
+  has grain and stains, softer cornices, fewer and dimmer lit windows, stronger weathering (vweather 0.85).
+- **Soviet Construction Yard (owner: "Keep going with the RA2 upgrade", 2026-11-28; our own design):** lookstructs.js `cy_soviets`
+  in the barracks' monumental style, sharing its parts (`sovKit`: colours, hammer and sickle, star, concrete blocks with red bands
+  and parapets, window rows with pilasters): a long two-storey hall, a workshop annex at the back right, a tall stepped command
+  tower at the back left with a red panel bearing a gold hammer and sickle and a gold star on top, the great gate (x 22-50, y 50-54,
+  z 3-14) under a lintel with a red plate and hammer and sickle, hazard jambs, gate lamps, pipework, floodlights, the apron's hazard
+  bars. Kept: the lattice crane (pivot (64, 3.5) at 43; SPINNERS, CRANE_HOOK), banner rods (bannersV 'cy'), footprint.
+- **Soviet Power Plant and Advanced Power Plant (owner: "keep going with the RA2 upgrade"; our own designs, same style):**
+  lookstructs.js `power_soviets` / `apower_soviets` (they replace the Blender models of models.js in the look): hyperbolic concrete
+  cooling towers (`sovCooling`: red and white bands at the top, rain streaks, struts) whose open tops are the smoke points
+  (models.js plantStacks soviets: power (14, 14) at 39; apower (16, 18) and (46, 18) at 39), turbine halls and a control block
+  (sovKit), red panels with a gold hammer and sickle, a gold star over the advanced plant's raised central block, transformer
+  yards (`sovTransformers`: fence, finned transformers, insulators), pipes, masts with beacons.
+- **Soviet Ore Refinery (our own design, same style):** lookstructs.js `refinery_soviets`: a processing hall (sovKit) with a red
+  hammer-and-sickle panel, the truck bay in front of its middle (hazard pad, a hopper on legs, a conveyor into the hall), two
+  red-and-white banded stacks whose tops are the smoke points (plantStacks soviets refinery: (54, 12) at 51, (66, 14) at 43), round
+  ore silos with conical tops and a gantry, a glinting ore heap, a gas flare at the old flare's spot (5, 6, up to 56), banner rods.
+- **Soviet Radar Dome, Outpost, Service Depot, Airfield (owner: "Do the rest of the Soviet buildings"; our own designs, same
+  style):** lookstructs.js `dome_soviets` (command block with a hammer-and-sickle panel, the dish's pedestal at (22, 28) up to 18:
+  SPINNERS dome, banded lattice mast), `outpost_soviets` (command post ringed with sandbags, panel, mast, the flag pole at
+  (38, 10)), `depot_soviets` (repair hall, the door to the pad at x 24-48 y 38-40 up to 15, red gantry crane, parts store, fuel
+  tank, booth), `airfield_soviets` (apron and the four parking stands left open: world.js AIRFIELD_SPOTS; a control tower with a
+  glazed cab, panel and beacon, a ribbed concrete shelter with a red band and a gold star).
+- **The rest of the Soviets (owner: "Do the rest of the Soviets"):** `tech_soviets` (models.js SOVIET.tech plus a red pediment with a
+  gold hammer and sickle over the portico, red bands on the towers, beacons), `helipad_soviets` (the four pads as before; a central
+  control post with a glazed cab, panel and mast), `tesla_soviets` (concrete plinth with red bands and a plaque, insulated legs, a
+  steel column wound with copper rings and three discs, the glowing sphere at the bolt's point: world.js (12, 35) at 50; on the
+  footprint's back cell, owner: "why does it have a box behind it" / "come up with your own design": a capacitor bank, three
+  glowing blue cores in open steel cages on a red-banded cradle, capped with insulators, heavy cables arcing into the coil's plinth),
+  `ftur_soviets` (redone at the owner's request: a round armoured concrete tower with a flared, hazard-banded base, firing slits,
+  red bands and a riveted collar under the head's ring: HEADS ftur (12, 13) at 25; two pressurised fuel tanks on legs behind it,
+  their fuel lines spiralling up the tower; ladder, plaque, gauge cabinet), `sam_soviets` (sunken revetment round the launcher at HEADS sam (24, 12) at 3, red-banded walls,
+  sandbags, a radar mast, a reload rack, a small bunker). Every Soviet structure is now redesigned. Owner: "The defenses don't need the hammer and sickle": the Tesla Coil, Flame
+  Tower and SAM Site carry none (their plaques removed; the SAM keeps a small red-banded ammunition bunker).
+- **RA2 vehicle look (owner's reference shots of two RA2 Soviet tanks, 2026-11-28: "This is the type of graphical fidelity I'm
+  expecting for the vehicles"):** chunky, readable at ~40 px, bold clean shading, a khaki body with the side's colour only on
+  panels, little fine wear. The Heavy Tank is the sample: `KHAKI` body (models.js), red track guards, hull-flank panels, engine
+  hatch and turret skirt, the white flank stars removed, weathering cut (vweather 0.9 to 0.35 / 0.8 to 0.3). Note: the all-red
+  Heavy Tank was the owner's earlier pick (HEAVY_RED); this replaces it on claude/ra2-models only. Then (owner: "Do 1 [a taller
+  hull]. It also looks blurry"): the hull stretched up 1.6 px (models.js `vStretch`: everything from z 4.2 up moves up, that layer
+  extruded), its turret raised to match (data.js htank `tz` 6 to 7.6: muzzles and shot heights follow, so the server must match);
+  every HD picture is sharpened (art.js `sharpenPic`, an unsharp mask over opaque pixels, amount 0.7, run by edgeDark: the HD
+  bake, HD sprites made in play, trees).
+- **Mammoth Tank in the RA2 look (owner: "Now do the mammoth tank"; our own design):** models.js `mammothHull` / `mammothTurret`
+  rebuilt with the fine kit: track pods with armoured skirts (sloping in), road wheels under them, red tops, panel joints and bolts;
+  a khaki central hull with a red glacis band, headlights, a grille and a red rear hatch, stretched up (vStretch 3.2, 1.4); a big
+  khaki turret with a sloped front, red flank panels, four-tube missile pods with red tips on both sides, a cupola with periscopes,
+  twin long guns (fume extractors, slotted muzzle brakes), two red-tipped aerials. data.js mammoth `tz` 4 to 5.4 (the server must
+  match). Same boxes.
+- **The rest of the Soviet vehicles (owner: "Do the rest"):** models.js `ra2SovietVehicle`, from `model()` for every Soviet vehicle
+  hull and turret (keys T J Q F M R W V t q m with 'soviets'; classic and HD): every Soviet team colour (all three team variants and
+  HEAVY_RED) turns to the matching `KHAKI` tone, and a band of red is laid on the side faces between 35% and 75% of the height the
+  colour covered. Hand-made models (`m.ra2`: Heavy Tank, Mammoth) are left alone. ra2Auto's weathering is 0.3 on these (was 0.6).
+  Tesla Tank, V2 Rocket Launcher, BTR, Mobile SAM, MCV, Ore Truck.
+- **Moving treads and tyres (owner: "I want all tires and tank treads to move"; HD only, looks only):** models.js `TRACK_ANIM`,
+  `TRACK_PHASE`, `TRACK_PHASES` (3), `TRACK_DRAWS`: every ground vehicle's hull is drawn in three frames, its track links and tyre
+  tread (ra2Auto's `RA2_TRACK` colours, now with the Grizzly's '#1c2033' and stronger light and dark links; the Heavy Tank's and
+  Mammoth's own link patterns) shifted a third of a link each (hull keys '~p1', '~p2'; model() sets TRACK_PHASE from the key while
+  it builds). hullSprite picks the frame from the distance along the heading (1.2 px a frame), so they roll while driving and stop
+  when it stops; the extra frames share frame 0's shadow (not baked twice). The HD bake bakes them (tools/bake-sprites.js;
+  hd-vox.js turns TRACK_ANIM on); art.js turns it on with HD. Classic sprites: one frame, as before.
+- **Vehicles rebuilt by hand (owner: "And rebuild the vehicles by hand"):** models.js kit `ra2Tracked` (track runs with moving links,
+  road wheels, armoured skirts sloping in with a red top band, a khaki hull with a sloped glacis and red band, headlights, tow
+  hooks, a rear grille, a red hatch) and `ra2Wheeled` (big tyres with moving tread and hubs, mudguards, a khaki hull boat with a sloped
+  bow and a red side band, lights); `sovB` / `sovP` (KHAKI and HEAVY_RED for the Soviets, the palette otherwise). Rebuilt: Tesla
+  Tank (`teslaHull`; `teslaTurret`: armoured drum with a red skirt, a steel dome wound with copper, the glowing cap where the bolt
+  leaves, insulators, aerial), Mobile SAM (`msamHull` with an equipment box; `samTurret`: turntable, raised four-missile box with red
+  tips, radar dish), BTR (`btrHull`: four axles, doors, vision blocks, hatches, trim vane, water-jet; its turret as before), V2
+  (`v2Model`: wheeled chassis, armoured cab; its rail, ram and rocket as before), MCV (`mcvModel`: four axles, a ribbed container with
+  red bands and hazard ends, a cab, the yellow crane; Allied MCVs in their palette). Earlier: Heavy Tank, Mammoth, Ore Truck.
+- **Vehicles that drive, not slide (owner: "it looks like tanks and vehicles just slide around ... They need to look like they
+  actually drive"; looks only):** art.js `driveFx` (per vehicle, in a WeakMap, not saved): smoothed speed and distance driven; a
+  suspension bob (two sine waves on the distance, up to ~0.6 view px, growing with speed) applied to the hull and turret; pitch
+  from acceleration (the turret rocks forward on braking, back when pulling away); dust puffs from behind the running gear on open
+  ground (not water, fords, bridges or roads; white on snow), rising and fading over 1.1 s, drawn under the vehicle. Track links and
+  tyre tread are 1.5 px now (were 0.75: too fine to read at normal zoom), the tread frame advancing every 1.5 px driven.
+  Then (owner: "still look like they're floating"): the bob moved the cast shadow with the hull, lifting it off the ground. Now the
+  cast shadow stays at the vehicle's own spot (drawn twice: darker, as RA2's) and only the hull and turret ride the suspension, the
+  bob is a third of what it was, and a soft dark contact shadow lies under each vehicle (`contactPic`: an oval drawn through the
+  view's own transform for each facing and size, blitted like a sprite with `_shade` so the WebGL renderer draws it; an ellipse
+  drawn on the ground canvas was dropped by gl.js). tools/bake-sprites.js frees each sheet's pictures and models before the next
+  (with the tread frames one page ran out of memory: a crashed bake once committed a broken HD set, restored in 3fbad46).
+- **Riding the terrain (owner: "They need to ride the terrain like they have actual physics"; looks only):** driveFx reads the
+  raised ground's lift (look.js gLift, view px) under the nose, tail and both sides; the slope it wants (half the nose-tail and
+  side-side differences) plus small jolts on rough ground at speed is reached through a damped spring (K 90, C 11: it overshoots a
+  little and settles), per vehicle. blit shears the hull and turret together about the hull's spot (`g._tilt` {a, c}: y' = y +
+  a (x - x0) + c (y - y0), solved from the nose and right-side screen vectors so those points rise or sink by the tilt; clamped to
+  0.6); the cast and contact shadows stay flat. Measured on Crossroads Village's steepest slope: nose down to 9 view px below the
+  tail going downhill. Then (owner: "Remove the dust smoke and the turrets shouldn't be moving up and down and all over the place
+  when going down slopes"): dust off; no suspension bob and no braking or acceleration rock (the turret rides rigidly on the hull);
+  the slope spring critically damped (K 40, C 2 sqrt K: eases onto the slope, no swing), no jolts, the shear capped at 0.25.
+- **Vehicles as real 3D models (owner: "Draw all vehicles as real 3D models"; looks only, both modes; WebGL only, ?vox3d=0 for the
+  pictures):** src/vox3d.js builds each ground vehicle's hull and turret at `VOX3D.D` (2) small voxels per world px with a copy of
+  the HD bake's model class (swapped in only while building; dressed by models.js model() as the HD sheets are), keeps only its
+  surface (voxel.js surfaceOf: position, smooth normal, ambient occlusion, colour, material). models.js `vehParts(u, pal)` gives the
+  hull and turret keys and builders. art.js drawUnit, when drawing through the WebGL recorder (`g.vox`), records the vehicle (its
+  spot, heading, slope pitch and roll from driveFx: the ground's lift divided by `HILL_TILT` 2.5, as the hills are drawn 2.5x their
+  height, capped at 0.32 / 0.26 rad; the turret's turn, height turretZ, offset and recoil) instead of blitting pictures; the cast
+  and contact shadows and muzzle flash as before. gl.js `voxPass` (in drawRec, in order with the pictures) splats each surface voxel
+  as a square point lit as renderVox lights it (sun in the view-turned frame, AO, metal and glass highlights, glow), its depth that
+  of the ground point under it plus a little for its height, depth-written so the model hides itself correctly and hills in front
+  hide it; points 1.9x a voxel's size (no gaps). About 200,000 points a frame with ~37 vehicles in view (desktop, swiftshader: fine);
+  not yet measured on a phone. Not yet: tread animation on the 3D models (they use frame 0), the dark sprite outline.
+- **Bake sizes (3D rock):** cliffs/ 24 to 44 MB, cliffs-hd/ 75 to 148 MB (fetched per map; HD only when HD is on).
+- **Still to do:** every other unit (vehicles, aircraft, infantry) and structure by hand, snow and fen ground, crags.
+
+## Red Alert 2 ground (branch claude/ra2-models only, 2026-11-28, looks only, both modes)
+
+- **Owner:** "do the ground terrain next, look up red alert 2 ground textures for reference, get to that exact detail". Studied
+  how RA2's temperate tiles read (60 x 30 tiles; green, rough, sand and pavement LAT transitions); nothing copied.
+- **art.js `groundPixels`, temperate maps only (`RA2`: not snow, not fen):** brighter, saturated `GRASS` (6 tones) in clumps (`N0`,
+  a 5 px noise) with light tufts, the blade tile kept; rough patches (`ROUGH`, from slow noise) with pebbles; a few yellow and
+  white flowers; warm tan `EARTH` with stones; a dry, trodden rim where grass gives way to dirt; paler `SANDS`, brighter `WATER`.
+  `pebble` / `stoneOn`: stones lit from the upper left with a dark rim and a shadow below-right (inside groundPixels, so the
+  workers have them). look.js `concreteDecal`: the worn ground round structures is warm tan with stones (fen maps as before).
+- Rebaked: `grounds/`, `cliffs/`, `cliffs-hd/` (their checks hash art.js).
+
+## Red Alert 2 detail: the fine kit, Heavy Tank and Soviet War Factory (after 2026.11.26.5, not released, looks only, both modes)
+
+- **Owner (2026-11-28):** "do the heavy tank and war factory, looks only. try to get exactly to red alert 2's detail" (a sample; the
+  rest follows if the owner likes it). Original designs only; the owner's own designs kept (silhouettes, colours, anchors).
+- **Why ours looked plainer:** RA2 builds about 43 voxels per cell and paints detail in; our models were boxes on the 24-per-cell
+  design grid, and HD graphics (tools/hd-vox.js, 4x) only rounded the curves. The detail has to be designed finer than a voxel.
+- **The fine kit (models.js, after shadeInt):** `vfill` (a box in world px with fractions, cut by `test(x, y, z)`), `vpaint` (repaint,
+  `skin` = surface only), `vcyl`, `vprism` (a polygon blended to another: sloped armour, faceted turrets), `vrivets`, `vweather`
+  (dust low down, lit top edges, streaks, a faint mottle). On an HD model (`m.vd` small voxels per world px) it fills the small voxels
+  (a quarter pixel), on an ordinary one the whole voxels whose centres are inside: same shapes, the finest detail drops out (classic
+  sprites look much as before). Works with every VModel method, so a model can mix the two.
+- **Heavy Tank (`heavyHull` / `heavyTurret`, models.js; replaces the BLENDER:htank block, so tools/blender/htank.py is out of date):**
+  track links, six road wheels a side, toothed sprocket and idler, fenders with tool boxes, a jack block and a tow cable, sloped
+  glacis with guarded headlights, vision block, spare links and tow hooks, engine grille, exhausts, fuel drums, panel seams and rivet
+  rows; turret: the same shield outline, a cast mantlet, thicker twin guns with fume extractors and slotted muzzle brakes, ringed
+  hatches with hinges and periscopes, smoke dischargers, searchlight, stowage rack with tarpaulin, grab rails, vent dome, the white
+  aerial with its red tip, a white star on each flank. Same boxes and anchors (muzzles x 14, `tz` 6).
+- **Soviet War Factory (lookstructs.js `factory_soviets`):** brick base course, precast panels with joints, pilasters with caps, the band
+  with a white pinstripe, steel-framed windows (a few panes lit), corrugated vault with trusses, rust, glazed ridge, catwalk, turbine
+  vents, a round star window in the east gable, ladder, the door in an I-beam frame with fine hazard stripes, rivets, beacons, lamps
+  and a star plate, stacks with bands and ladder rungs, a pipe run with valves, a transformer, chevrons on the apron. Anchors kept:
+  door x 20-52 / y 44-46 / z 1-16 (factoryDoor), banners (bannersV), stacks (60, 8) and (66, 8), footprint.
+- **Previews:** `node tools/look/model-preview.js <repo> <out.png> <type> [faction] [hd 1/0] [scale]` (env `PICK` facings for units).
+- **Limits:** the detail shows with HD graphics on (2 px per world px; a tank about 50 px across, as big as RA2's). Classic keeps
+  the 1 px sprites. RA2's own art is crisper (hand-finished 8-bit pixels); ours is soft-edged. Sheets rebaked (classic, HD, normals).
+
 ## Tiberian Sun look (WORK IN PROGRESS, prototype off by default; looks only, both modes)
 
 **Goal (owner, 2026-11-19):** bring the game's look closer to Tiberian Sun's (original work only, nothing copied). A prototype in
@@ -5032,3 +5234,1571 @@ vehicle). The host alone adds the credits (`!G.remote`); a guest's credits arriv
 - report.js `settings()`: `stats.settings` and the black box's `set`: `hd`, `hdSprites`, `hdGround`, `gl`, `vis` (unit
   visibility), `fps` (30/60), `roomy`. Query: `select id, stats->'settings', stats->'crash'->'set' from matches ...`.
 - Checked (headless, HD on): phone 3 v 3 15,728 ordinary pictures and no HD; back to two sides, HD again; desktop 3 v 3 HD.
+
+## RA2 ground: photo detail, hill hollows, 3D grass and stones (branch claude/ra2-models, 2026-11-28, not released, both modes, looks only)
+
+The owner asked for three things for the ground: real photo textures, better hill lighting, and standing ground detail. All
+three are WebGL only. `?gl=off` draws the ground as before.
+
+- **Photo detail** (gl.js ground FS `detail()`, `detBind`, texture unit 7). `textures/ground-detail.webp` is a 256 x 1024
+  strip of four layers, loaded as a 2D texture array: grass (Poly Haven Rocky Terrain 02), earth (Brown Mud Dry), sand
+  (Coast Sand 01) and snow (Snow 02). All are CC0 and credited in CREDITS.md. Each layer is high-passed (Gaussian 20 px
+  removed, so the painted ground keeps its own large patches), averages mid grey per channel, and its contrast is set to
+  a standard deviation of about 33 / 42 / 34 / 20.
+  - The painted ground is multiplied by it: `c * mix(1, d * 2, k)`, with k = 0.75 (`?det=` to change, `?det=0` off).
+    The colour is kept mostly to its light and shade.
+  - The layer is picked per pixel by the painted colour: green for grass, bright and grey for snow (all bright ground on
+    winter maps), bright for sand, otherwise earth.
+  - It is sampled at two scales turned against each other (72 and 181 world px) so the repeat does not show.
+  - It is not drawn under the marks of battle (the overlay's alpha), but it is applied in the stage 6 sheets too.
+  - It is fetched only over http(s)/app, like the baked files: from file:// the picture would taint the canvas. It
+    stays off (k 0) until loaded. Tests must use a local http server.
+  - The file is in sw.js FILES. The owner's build must publish it as `textures/ground-detail.webp`.
+- **Hill hollows** (gl.js light pass, the ground branch, `HOLLOW`). The bend of the slope is read from the ground's
+  normals 16 view px away on each side (the divergence of the normal). Hollows, valley floors and hill feet get up to 30%
+  shade; crests up to 6% light. Strength is 3.5 (`?hollow=`, 0 off) and the distance is `?hollowr=`. Only between
+  ground pixels, and only when the sun pass runs (uSunK). The baked hill shading (HILL_SHADE) is unchanged, so this
+  needs no rebake.
+- **3D grass, shrubs and stones** (vox3d.js `groundProps`, `propModel`). These are small voxel models at VOX3D.D:
+  - grass tufts: 4 variants of 9 to 14 bent blades, dark at the root and light at the tip;
+  - shrubs: 3 variants of lumps;
+  - stones: 3 variants, half sunk.
+  - On winter maps the tufts are dry, the shrubs and stones carry snow.
+  - They are scattered by a hash of the cell, so they are the same every frame and every battle: on 45% of grass and
+    rough cells (terrain 0 and 1), 1 to 3 per cell; rough ground has more stones. None on ore, structures, walls,
+    blocked or unseen cells.
+  - They are sent to gl.js as one `g.vox` record per frame. Each part carries its own `lift` (gl.js voxPass sets uLift
+    per part), so they sit on the hills and are depth-tested with the vehicles.
+  - There are at most `PROP_MAX` (1400), and none below zoom 0.9. `?props=0` turns them off.
+  - Called from ui.js right after the husks and bodies.
+
+## RA2 side by side: warm ground, ragged edges, bigger outlined units (branch claude/ra2-models, 2026-11-28, not released, both modes, looks only)
+
+The owner compared a RA2 screenshot with ours and asked for these changes ("Do 2, 3 and 4"). The start view went first
+(ui.js: about 25 cells across, at most 1.5x; it was 18 cells, up to 2.5x).
+
+- **Colour** (art.js `groundPixels`, RA2 temperate):
+  - grass (`GRASSN`) moved from cool olive to warm yellow-green, [46,66,16] to [146,152,54];
+  - dry patches toward gold;
+  - rough ground more yellow;
+  - earth and sand (`EARTH`) to golden ochre, [140,104,52] to [208,168,96].
+- **Hard, ragged edges:**
+  - The dirt's edge (`dv`) is jittered by noise at two scales (`rag`) and cut hard at 0.36, not faded. There is a worn,
+    darker rim on each side (grass x 0.84; the sand's first 0.025 x 0.86).
+  - Open grass has clumps of smooth sand where three scales of noise sum past 0.675 (`pa`). Their edge is darker, and
+    the grass in a band just outside them is a little darker.
+- **Bigger units** (art.js `UNIT_DRAW` 1.25): `drawUnitBody` scales the whole unit about its ground point: its picture
+  or 3D model, shadow and flashes. Its footprint, weapons and hit boxes are unchanged.
+- **Dark outlines on the 3D models** (gl.js voxPass):
+  - Each model is drawn twice. First pass (`uOut`): the points 2 x RS px bigger, near black, pushed back 0.0015 in depth.
+    Second pass: the model as before, which leaves a one-pixel dark rim round its outline.
+  - The ground props skip it (`noOutline`).
+- **Testing:** these need the ground rebaked. To test before a rebake, block `grounds/` and `cliffs/` so the ground is
+  painted live (scratch side.js, `NOBAKE`).
+
+## RA2 buildings: taller, darker, harder lit, outlined, lit windows (branch claude/ra2-models, 2026-11-28, not released, both modes, looks only)
+
+The owner asked for "A, B, C and make them bigger" after comparing RA2 screenshots. The code is in models.js:
+`structType`, `structTall`, `ra2Building`, called from `model()` for structure keys.
+
+- **Bigger:** `structTall` stretches every building model to `STRUCT_TALL` (1.3) times its height above its 2 px pad,
+  before it is dressed. Buildings with a turning head (`HEADS`: turret, ftur, aagun, sam) are left as they are, so the
+  head stays on top. Footprints are unchanged.
+- **A, colour and contrast:**
+  - Every HD building (the hand-built Soviet ones too): pale concrete and grey steel go darker (Soviets 30% toward
+    [118,112,104]; Allies only 12% toward [150,154,160], keeping their silver); the side's red and blue get richer.
+  - renderVox lights `m.hard` models harder: 0.36 + 0.9 x the sun, against 0.5 + 0.68 (the same on average).
+  - art.js `edgeDark` gives every HD picture a two-ring dark outline: x 0.4, then x 0.72.
+- **B:** the automatic stacks and masts on every roof were tried and removed the same day. Owner: "Why are you adding
+  smoke stacks to everything? The cooling tower already had a stack. Stop it." Each building keeps its own design. Any
+  further skyline work is by hand, per building, and only if asked.
+- **C, lights:** about 16% of window panes in walls glow warm amber (M_GLOW; only glass with wall above it within 4 px, so skylights such as the Allied War Factory's sawtooth roof stay dark), and amber lamps sit on the main roof's four
+  corners.
+- **Rebake:** this needs the sprites, the HD sprites and the normals rebaked, along with the ground and crags from the
+  previous section.
+
+## Allied buildings, their own set (branch claude/ra2-models, 2026-11-28, not released, both modes, looks only)
+
+The owner asked: "Do 3 and redesign every building. They gotta look distinct."
+
+- **Point 3, the Allied darkening, undone** (models.js `ra2Building`). Only the Soviets are darkened, 38% toward
+  [104,104,96], and only they get the harder lighting (`m.hard`).
+- **Every Allied structure redesigned** in lookstructs.js: `alKit` and the `Object.assign(TS_MODELS, {...})` block after
+  the Soviet set. The earlier `*_allies` entries above it are overridden.
+  - Materials, after the owner's reference picture: weathered light concrete (`vweather` 3, 0.5) and strong blue
+    (pal.main) on metal: trim, frames, cabinets.
+  - Shapes: rounded panel walls, blue-grey roofs with a pale cornice, ribbon windows of blue glass, domes, silos,
+    dishes, masts, star roundels, crates, signs and low walls.
+  - The places the game uses are kept: flag poles (FLAG_SPOTS), the factory door (x 20-52, y 44-46, z 1-16),
+    HELIBASE_SPOTS pads, AIRFIELD_SPOTS stands, HEADS mounts (turret z 6, aagun z 1).
+  - New vapour points: plantStacks allies power [43,9,20.5], apower [66,35,24.5], refinery on the silo heads. The
+    Allied plants give vapour, not coal smoke (world.js plantSmoke).
+- **Construction Yard** after the owner's ChatGPT reference (credited in CREDITS.md):
+  - arched hangar with a star roundel and an open door under a hazard header;
+  - control tower with a slanted glass cab, dish, antennas, and a flag (FLAG_SPOTS cy allies [17,35,40]);
+  - fuel tanks, crane block, office, asphalt yard with yellow lines, walls, crates and signs.
+  - The crane is a blue slewing crane (models.js `alliedJib`): SPINNERS.cy allies pivot (60,17) at 17;
+    CRANE_HOOK allies [22,20,21,13]. The 4th value, new, is the tip's height above the pivot, where art.js hangs the
+    cable from.
+- **Heights after the 1.3x stretch:** `tallZ(z, type)` maps a model height to its stretched height for everything drawn
+  on top of a building: crane and hook, the Soviet dish, banners, flags and smoke points. `STRUCT_FLAT` (helipad,
+  airfield, depot) is not stretched, because aircraft and vehicles stand on their decks. The War Factory's door model
+  (`FD` keys) is stretched with its hall.
+
+## Painted pictures pilot: the owner's Construction Yard and grass (branch claude/ra2-models, 2026-11-28, not released, looks only)
+
+The owner asked: "Can we not use the art and grass style that's exactly like the one in my picture?" This pilot uses
+their ChatGPT picture of an Allied Construction Yard directly.
+
+- **The yard** (`pics/cy_allies.webp`, plus `_mask.webp` for the side's blue), made by scratch scripts:
+  - Cut out of the picture: the non-grass region joined to the slab, holes filled, nothing below the slab's two front
+    edges.
+  - Slab corners found in the picture: left (25,723), bottom (697,1007), right (1342,713).
+  - Warped by the affine map that puts those corners on our plot's (world (0,72), (72,72), (72,0) through `toView`).
+    The picture looks down at about 26 degrees and ours at 33.4, so this is a vertical stretch of 1.25.
+  - Stored at K = 4 px per view px.
+  - Its cast shadow on the grass is kept as semi-transparent black: grass darker than the local grass average, right
+    of x 760, below y 470.
+- **In the game** (models.js `PIC_STRUCTS`, `picSprite`):
+  - `structureSprite` and `damagedSprite` return the picture when it is loaded (http(s)/app only; `?pics=0` for the
+    voxel model).
+  - Other sides: the mask's blue is recoloured to pal.main, keeping luminance. The painted flag (red, white and blue)
+    stays as painted.
+  - Damage stages: soot gradients at the voxel model's `damageSpots`, plus a darkening of 12% a stage.
+  - The voxel crane (SPINNERS) and the animated flag are not drawn over it.
+  - A new picture needs: an entry in `PIC_STRUCTS` with ox, oy, k from its warp; files in `pics/`; sw.js FILES; the
+    owner's build publish list.
+- **The grass** (`textures/grass-pic.webp`, gl.js `detail()`, `uGrassT` on unit 8):
+  - Made from a clean patch of the picture's grass (600-1080, 20-230), un-squashed by 1/0.439 and made seamless by an
+    offset cross-fade.
+  - Where the painted ground reads as grass, it replaces it, keeping the painted light and shade (`lum / 0.40`,
+    clamped 0.65-1.35).
+  - Sampled at 26 world px (the picture's grain) mixed with a turned 61 px layer.
+  - Not on snow or fen maps. `?grass=0` turns it off. WebGL only.
+
+## RA2's camera angle and the reference picture's ground (branch claude/ra2-models, 2026-11-28, not released, both modes, looks only)
+
+The owner asked for "option 2" (switch to RA2's angle) and said "the ground in my chat gpt picture is the closest to RA2".
+
+- **Camera** (voxel.js `VIEW.elev`): now 30 degrees, RA2's 2:1 isometric (a cell twice as wide as tall); it was 33.4.
+  Everything derives from `VIEW.F` and `VK`. Every bake must be redone after this.
+- **Painted structures:** `tools/pics/cut.py <picture> <repo> <type> <faction> <w> <h> [seed_x seed_y]` cuts a
+  structure picture out and warps it onto the 30-degree view. It writes `pics/<type>_<faction>.webp` and `_mask.webp`
+  and prints the corners, the picture's own angle and the `PIC_STRUCTS` entry. The owner's yard picture is at about 26
+  degrees, so it is now stretched 1.14 vertically.
+- **Ground, following the picture:**
+  - art.js `groundPixels` (RA2): no sand clumps, no dry patches, rarer rough ground. Dirt is soft light brown, `EARTH`
+    [118,94,54] to [192,162,104], centred on the picture's (159,129,74), fading into the grass over a short ragged band
+    with no dark rims.
+  - gl.js: the picture's grass tile replaces the painted grass, shaded only within 0.8-1.2, with its turned second layer
+    at 20%.
+  - Hollows are off (`?hollow=3.5` to see them). The 3D grass, shrubs and stones are off (`?props=1` to see them).
+- **Light:**
+  - look.js `RA2_BASE`: no colour boost (sat 0), a neutral grade [255,255,252], almost no sun glow at the top of the
+    screen (0.06) or shade at the bottom (0.03).
+  - `HILL_SHADE` is 1.3 (it was the owner's 2.2 of 2026-11-19), because RA2's ground is lit almost flat.
+
+## The owner's ChatGPT map picture: greener grass, photo earth (branch claude/ra2-models, 2026-11-28, not released, looks only)
+
+The owner sent a ChatGPT map picture ("everything looks... how close it is to RA2... do whatever you can"). Its grass
+averages (87,100,25): green, not olive. Its dirt (157,130,61) already matched ours.
+
+- **Grass** (gl.js `detail()`): the grass tile is tinted (0.8, 0.92, 0.58) toward that green. It is varied in broad
+  patches of lighter yellow-green and deeper green, using noise at 190 and 75 world px.
+- **Earth and sand:** replaced by `textures/dirt-pic.webp` (Poly Haven CC0 "Grass Path 2", recoloured to the picture's
+  tan; texture unit 9), sampled at 44 world px with a turned layer at 97.
+- **Fix:** water and puddles are excluded from all four ground types (`wet`, the blue in the painted colour) and left as
+  painted. Before this, the pond read as grass, and once excluded it was multiplied by zero (black).
+- **Still different from the picture:**
+  - trees (ours are round voxel trees; the picture's are realistic pines and broadleaf in dense clumps);
+  - the map layouts (the village map is mostly wide dirt; the picture has narrow two-track roads);
+  - the village houses;
+  - rocks.
+- **Painted trees** (2026-11-28, the owner's ChatGPT tree sheet; models.js `TREE_PICS`, `applyTreePics`):
+  - `tools/pics/cut-sheet.py <sheet> <out.webp> <ref px> <view px> [K]` cuts each object off a sheet's plain grey
+    background, with its shadow kept as see-through black. It puts each object's foot at the bottom of its trunk or
+    base and packs them into one strip at K px a view px.
+  - The trees were cut with ref 470 (the tallest pine's sheet px) to 44 view px.
+  - Order: pines 0, 2, 4, 6, 8, 10, 11; leafy 1, 3, 5, 7, 9.
+  - They are assigned into the existing voxel tree and pine sprite objects (`Object.assign`), so trees already placed
+    change too. They sway and burn as before. Snowy pines and burnt trees stay voxel.
+  - Their shadow is painted in; the separate shadow is a blank pixel.
+  - The pictures are resampled to `HD.K` (trees are drawn raw, 1:1 on the view canvas).
+- **Painted rock piles** (2026-11-28, the owner's ChatGPT rock sheet; models.js `ROCK_PICS`, `rockSprite`):
+  - Cut with `tools/pics/cut-sheet.py` at ref 330 to 36 view px. The cutter now also finds grey rock on the grey sheet
+    by its texture (local deviation over 0.035), groups pieces within 6 px, and trims a 2 px rim.
+  - The ground is painted flat in world space and turned afterwards, so the piles cannot be painted into it. They stand
+    upright in the list instead (art.js makeGround `rocks`, `G.ground.rocks`; ui.js kind `rockpic`, drawn with `blit`),
+    centred on their spot.
+  - Sizes: rocky cells 0.8-1.05; shores 0.32-0.47; fords 0.35.
+  - Winter maps keep the painted voxel rocks.
+  - Until the picture loads, an upright voxel rock stands in.
+  - The baked ground no longer has rocks painted in, so it must be rebaked.
+  - Our maps have almost no free rock cells: their rock is cliffs. The piles show mostly in fords and on shores until
+    the maps get rock outcrops.
+
+## Rock outcrops and groves on every map (branch claude/ra2-models, 2026-11-28, not released, BOTH modes: gameplay)
+
+Asked "Both" when choosing the mode; owner: "1 yes but also remove rocks from the water, those looked bad".
+
+- **No rocks in the water:** fords get no boulders (art.js makeGround). The random draws are kept, so the rest of the
+  scenery stays where it was.
+- **Outcrops and groves** (world.js `addOutcrops`, called in newWorld after `makeHeights`):
+  - Clusters of rock (terrain 3, blocked, drawn as the painted rock piles) and forest (terrain 2) go on open grass. The
+    same layout is used on every battle of a map: seeded from the map's name, so host, guests and server agree.
+  - Rock first: about one cluster per 260 free cells. Then woods: one per 300. Rock blobs have a radius of 1.1-2.4
+    cells; woods 1.6-3.4.
+  - A cluster needs itself plus a 1-cell ring to be free grass. That rules out:
+    - 11 cells round every start;
+    - 2 cells round ore and gems;
+    - 2 cells round dirt and roads;
+    - houses, bridges, cliffs, walls, the map's 3-cell edge, and slopes steeper than 14 (`OUT_SLOPE`).
+  - Clusters keep 3 cells apart, so open lanes run between them.
+  - Up to 400 tries a cluster.
+  - Result, rock cells a map: bridge 114, river 195, snowbound 482, lakes 375, twinlakes 103, village 147, frost 460,
+    marsh 120.
+  - `?outcrops=0` (or `OUTCROPS = false`) turns them off.
+- **Checked:**
+  - `tools/sim/map-check.js` passes on every map (starts reach each other, all ore reachable).
+  - `tools/sim/teams.js river 1v1`, 2 games of 12 minutes: the computer builds, expands and attacks as before.
+- Not yet: narrower roads.
+
+## The owner's ground textures (branch claude/ra2-models, 2026-11-29, not released, looks only)
+
+The owner made a ChatGPT sheet of three ground textures: grass, rutted dirt and rocky ground. It was cropped into thirds.
+
+- **Grass:** `textures/grass-pic.webp`, made seamless with an offset cross-fade. Sampled at 60 world px, with a turned
+  layer at 137. The earlier green tint is dropped (the texture's own colour), but the broad light and deep patches
+  stay.
+- **Dirt:** `textures/dirt-pic.webp`, the raw crop. It is not cross-faded, because that ghosted the ruts into rings.
+  It tiles with MIRRORED_REPEAT, so the ruts run on across the joins, at 150 world px in one layer.
+- **Rocky ground:** `textures/rocky-pic.webp`, on texture unit 10. It goes on the loose rock cells (the outcrops) with
+  a skirt of rubble round them:
+  - `uCellT` (unit 11) is a texel a cell: 255 on the cell, 200 within 1 cell, 110 within 2, never on water. It is
+    rebuilt when the map changes and sampled smoothly.
+  - Its edge is made ragged with noise at 9 and 3.5 world px.
+  - Sampled at 52 world px.
+
+## The owner's cliff face on the 3D crags (branch claude/ra2-models, 2026-11-29, not released, looks only)
+
+- **The texture** (`src/cliffpic.js`, `CLIFF_TEX`, loaded before look.js; in index.html and sw.js):
+  - The rock band (rows 216-574) of the owner's ChatGPT cliff strip, resized to 384 x 96. The last 48 columns are
+    cross-faded into the first so it repeats left to right, leaving 336 x 96.
+  - Stored as base64 RGB bytes, because the crags are built in JS from voxels, both in play and in the bake (file://,
+    where a fetched picture is not allowed).
+- **On the crags** (look.js `cliffRock3D`, sandstone branch, not on winter maps):
+  - Each face voxel takes the texture's colour, sampled smoothly and brightened 1.12x because renderVox lights it
+    again.
+  - Along the face: u = (wx - wy), repeating every 4.9 x the crag's height (the band's aspect). Down the face:
+    v = 1 - z / height.
+  - Grass tops use the owner's grass colour [100,116,26].
+- **Bake check:** tools/bake-cliffs.js now hashes `cliffRock3D` and the texture, so a change to either stales the crag
+  bake (it didn't before).
+
+## The owner's bridge, ore, gems and more ground textures (branch claude/ra2-models, 2026-11-29, not released, looks only)
+
+- **Bridge** (models.js `BRIDGE_PIC`, `bridgeSprite`; drawn in ui.js before the list, upright):
+  - The owner's whole-bridge picture (`pics/bridge.webp`), stretched by an affine map from three of its deck corners
+    (L, F, R picture px) onto each straight bridge's deck, with half a cell more at each end for the approach slabs.
+  - Bridges along y use it mirrored. Diagonal bridges keep the painted ones.
+  - A span that has been destroyed is not drawn (its ruin shows).
+  - Short, wide bridges (Twin Lakes) come out squashed and their posts lean.
+  - The bridge sheet the owner sent first (pieces) was replaced by this picture before release.
+- **Ore and gems** (`tools/pics/cut-field.py`; models.js `FIELD_PICS`, `fieldSprite`; art.js drawOre):
+  - Each field picture is mapped onto 4 x 4 cells and cut into cell tiles at the 30-degree view. Each tile is the
+    cell's own ground diamond plus the crystals rising above it.
+  - There are 4 levels: crystals are removed at random as a cell is mined (0.3 / 0.55 / 0.8 / 1 kept). The removed
+    ones are painted over with the blurred ground round them.
+  - A cell draws tile (cx & 3, cy & 3), so blocks of 4 x 4 join up as in the picture.
+  - Not on winter maps.
+- **More ground textures** (gl.js `detail()`, units 12-15, `DET.more`; all seamless at 512 px):
+  - Grass is the green grass. Dry grass covers broad noise patches (190 and 75 px). Grass with stones goes in sparse
+    patches (260 and 90 px).
+  - Dirt and sand: the dirt and sand textures, weighted by the painted ground's `di` / `sa`, at 64 px.
+  - Water: the water texture drifting slowly (uTimeG), lifted 2.1x, wherever the painted colour is water.
+  - Bug fixed: the loader had been inside the once-a-map block, so the textures never uploaded.
+- **Texture units:** 16 are now in use in the ground shader (0-15), which is the WebGL2 minimum (iPhones have 16).
+  There is no room for more; the next texture needs an atlas or a texture array.
+
+## Painted civilian buildings (branch claude/ra2-models, 2026-11-29, not released, looks only)
+
+The owner made two ChatGPT sheets: a 4 x 3 town sheet and 4 x 2 office towers. The town sheet's McDonald's picture was
+left out (a real brand), which leaves 19 pictures.
+
+- **The strip:** `pics/civilian.webp`. Each picture was cut from its grid cell: the town sheet by texture, against a
+  blurred background; the towers by colour distance from the grass. The towers' cast shadows on the grass became
+  see-through black.
+- **Plots:** the corners are in models.js `CIV_PICS.items` (also `tools/pics/civilian-plots.json`). Each plot spans its
+  picture's width: L and R at the extreme columns with 18 or more solid px. B is in the middle, at the 60th percentile of
+  the lowest pixels there. The slope is 1:2.
+- **In the game** (models.js `civSprite`, through `structureSprite` and `damagedSprite` for `hv:` types):
+  - Each building is drawn on the largest square that fits its house plot, centred, by an affine map from the
+    picture's plot corners.
+  - Which picture: church → the church. Plots 3 or more cells across get an office tower half the time. The rest come
+    from a weighted town pool: offices and flats common; the water tower, stadium and radio station rare. The pick is
+    made from the type's hash, so it is the same in every game.
+  - Damage: stages 1-2 add soot; stage 3 shows the ruin picture.
+  - Not used for: the fountain, winter maps, or while held (fortSprite is skipped on a painted building, and the flag
+    still shows).
+  - The voxel house still provides hit boxes, garrison positions and the falling pieces.
+- **Third sheet** (2026-11-29): 21 more pictures (5 + 5 + 6 + 5 in rows; the third row cut into six columns) appended
+  to the strip, indices 19-39.
+  - Picks are now by plot size: `CIV_PICS.small` (2-cell plots: mostly the two homes, plus flats, the office, the
+    second gas station, the diner, stores, the water tower and the substation) and `CIV_PICS.big` (market, hospital,
+    bank, courthouse, factory, radio mast, stadiums, cooling towers).
+  - There are 14 towers for big plots, half the time.
+  - The church picks one of the two churches.
+  - Washing lines are not drawn by painted buildings.
+
+## Copper Bluffs: a map traced from the owner's picture (branch claude/ra2-models, 2026-11-29, not released, both modes)
+
+The owner sent a ChatGPT map picture (RA2 style) and asked: "can you now make this map? Get it to a 1 to 1 detail".
+
+- **The picture:** `maps/designs/bluffs.png` (1536 x 1024). It shows a river with one steel bridge, two ore plateaus ringed by
+  orange cliffs, a shelf over the river with gems on it, a gem field in the south-west, three concrete pads, dirt tracks,
+  woods and rock piles.
+- **Scale:** 30 picture px for one cell's diamond across, judged from the pads and the trees. The map is 120 x 120 cells.
+  Its diamond holds the whole picture, centred. Past the picture's edges, cells take its edge band, mirrored as a triangle
+  wave (300 px at the sides, 150 at the top and bottom). Ore, gems, pads and cliff faces are not copied there. The river runs
+  on to the left and right corners.
+- **The tracer** (`tools/map-from-picture.py <repo> [--debug out.png]`, then `tools/map-entry-bluffs.py <repo> out.json` writes
+  the MAPS entry):
+  - Water, woods, rock piles (`r`) and dirt are read from the picture's colours, about 13 samples per cell.
+  - Dirt patches under 12 cells are dropped (they were sunlit grass).
+  - Ore is read on the plateaus. Fields under 10 cells are dropped.
+  - Everything else comes from its SPEC: the plateaus' outlines as seen, the ramps, the pads, the gems, the bridge's ends,
+    the start positions and the tracks (picture px).
+  - `--debug` draws the layout at the picture's view under the picture, plus `-whole.png`, the whole map's diamond.
+- **Plateaus of any shape** (maps.js `mesaField`, `mesaDist`):
+  - Each mesa with `mask` has its top where the map's `high` rows hold that letter. A cell is on the top where its ground
+    point, 50 px up the screen, lies inside the outline as seen (the face covers the low cells behind it). Its contents are
+    read 57 px up, as a top at h 1 is drawn 57 picture px high.
+  - The tracer puts a rim of cliff (`#`) 1.6 cells wide round each top. It leaves out the ramps, and the shelf's open west
+    side (a slope).
+  - `mesaField`: how far each cell lies outside the top. `mesaDist` gives the distance every mesa rule used (top `0`, rim `r`
+    1.6), so look.js crags (topOf, tAbs) and art.js `flush` work unchanged. mesaTops passes the field (`f`) to the ground
+    workers.
+  - Heights (world.js makeHeights): the traced mesas come after the shores, so their cliffs can stand over the river. Each
+    `ramps` entry [x, y, dx, dy, half width, length] slopes down from the edge.
+  - A: the north-west ore plateau, ramp east toward the north base. B: the south-east one, ramp west where the picture's
+    track climbs. C: the shelf, open to the west over 52 cells.
+  - The editor does not copy traced mesas (it only has round ones).
+- **New map keys:**
+  - `flat`: no rolling hills.
+  - `outcrops: false`: no rock piles or groves added.
+  - `roadLamps: false`: no street lamps along the tracks.
+  - `roads`: tracks in cells. world.js genLayoutMap makes G.road from them (wheel ruts).
+  - `pads`: concrete pads [x, y, w, h] (art.js `paintPads` in groundPixels, a 9th argument; groundKey includes them only on
+    maps that have them, so the other maps' baked ground stays valid). Slabs of half a cell, each its own grey, with joints,
+    cracks, stains, moss and a dusty rim. A start position on a pad keeps grass under it, not cleared dirt.
+  - Layout `r`: a rock pile (terrain 3, not a cliff).
+- **WebGL:** gl.js `detail()` now leaves near-colourless grey (saturation under 0.025 to 0.05) as painted. Before, the pads
+  came out as the owner's dirt texture.
+- **Bakes:** the crag code changed (`mesaDist`), so every map's crags were rebaked, and the ground and HD sheets for the new
+  map. Until a map's crags are baked they are made in play very slowly (59 of 1211 after 70 s in headless).
+- **Its own ore and gem fields** (owner: "The fields need to match the image"):
+  - `tools/pics/map-fields.py <repo>` cuts them from the map picture itself. The gold is picked out by colour from the
+    north-west plateau's field: an 8 x 8 cell diamond at (300, 122). The gems are everything that is not the grass or its
+    shadow, in the shelf's field: 7 x 7 at (1300, 165).
+  - It writes `pics/ore-bluffs.webp` and `pics/gems-bluffs.webp`, in cut-field.py's tiles, via two new options there:
+    `CORNERS` (the diamond, instead of the picture's bounds) and `DIL=0`.
+  - `DIL=0`: in a dense field the crystals touch, so the pieces are split where cell borders cross them, and each part is
+    drawn by its own cell. Joined, nearly the whole field had gone to one cell.
+  - MAPS `fields: { ore, gems, N, NG }`. art.js `mapFieldSprite` uses models.js FIELD_PICS' tile geometry. It lives in
+    art.js, not models.js, because the sprite bake hashes models.js. The pictures load as the page loads; when they were
+    loaded only once a cell needed them, most cells drew nothing.
+  - `oreFull`: every ore and gem cell starts full (world.js genLayoutMap), so the fields are dense to their edges as in the
+    picture. More ore than a graded field.
+  - `smoothGrass`: no rough patches in the grass (art.js groundPixels, through `mapExtra`, which replaced `mapPads`). A
+    rough patch had shown as a brown blotch in the south-east field.
+- **Rebaking one map:** `tools/bake-ground.js` and `tools/bake-cliffs.js` take `--only <ids>`. They rebake those maps and
+  keep the others' sheets and manifest entries. Use it when a change leaves the other maps' pictures as they were.
+- **Picking it:** 1 v 1 (`teamSize` 1). The north base has the north-west plateau's ore and the shelf's gems; the south base
+  has the south-east plateau's ore and the south-west gems. The starts are on the end pads, (34, 34) and (79, 82).
+
+## The owner's Allied Barracks and War Factory; War Factory 3 x 3 (branch claude/ra2-models, 2026-11-29, not released, BOTH modes)
+
+The owner asked for their two pictures as the Allied Barracks (2 x 2) and War Factory (3 x 3). Asked for the size,
+they picked "3x3 for both sides, both modes".
+
+- **Gameplay** (data.js): the `factory` is now 3 x 3 (was 3 x 2), for both sides.
+  - Its exit cell follows: the middle column, one row in front.
+  - The roll-out starts at the new front (world.js spawnUnit `outX/outY` from `p.w`, `p.h`).
+  - The voxel factories still stand on the back two rows, with the front row a concrete apron.
+  - The game server must be redeployed with the release (sizes must match).
+  - Saves from before keep their 3 x 2 factories.
+- **Exits:** world.js `clearExit(p)` runs whenever a ground unit is made. Idle ground units (not moving, no target or
+  destination, not harvesters, not in a house) within 1.3 cells of the exit are sent 2-3 cells further out.
+- **The pictures** (models.js `PIC_STRUCTS` barracks / factory allies; `pics/*_allies.webp` and `_mask.webp`):
+  - The barracks came with a transparent background. The factory was cut from its dark, glowing background:
+    low-detail dark pixels flooded from the edges, plus the soft grey smoke above the stacks.
+  - Both are drawn from a slightly turned camera (left edge slope 0.35, right 0.5), so they are not stretched onto the
+    grid. They keep their own proportions, are scaled to the plot's width (the slab's left and right corners on the
+    plot's), and the slab's front corner sits at the plot's front.
+  - Footprints and collision are the game's cells as before; the picture is only drawn.
+  - With a picture, the voxel factory door, the flag (FLAG_SPOTS) and the lookfx living lights are not drawn.
+- **Checked:**
+  - The `allied2` scratch test: 4 soldiers and 4 tanks made from the new buildings all come out and spread, with no
+    errors.
+  - `tools/sim/teams.js river 1v1`: the computer builds 3 x 3 factories on both sides and plays normally.
+
+## Bigger painted buildings, smaller ore and gems (branch claude/ra2-models, 2026-11-29, not released, looks only)
+
+The owner: "Buildings need to be bigger and ore / gems need to be smaller."
+
+- **Buildings:** `PIC_GROW` (models.js, 1.3) draws every painted structure (`picSprite`) and civilian building
+  (`civSprite`) 1.3 times its plot's size. It grows about the plot's front corner, so the building stands where it did
+  and rises higher and wider. Plots, collision and exits are unchanged.
+- **Ore and gems:** the field pictures are re-cut at 8 x 8 cells (`FIELD_PICS` N 8, K 3; `tools/pics/cut-field.py
+  <pic> <out> 8 3`), so the crystals are half their first size. A cell draws tile (cx % 8, cy % 8).
+- **Civilian picks:** the pick now also mixes in the house's position (art.js drawHouse passes
+  `type@cx,cy` to `civSprite`). Neighbouring houses often share a type string and had come out as rows of the same
+  building. The water tower is out of the small pool.
+- **Gems, the owner's loose-gem picture** (2026-11-29): round red, blue, green and violet stones scattered on grass.
+  - Cut out against a 31 px median of the grass: a difference over 0.28 and not grass-coloured. Holes are filled,
+    blobs of 15-3000 px kept, and the edge softened.
+  - Cut into 6 x 6 cells (`FIELD_PICS.NG`) by `CLEAR=1 tools/pics/cut-field.py <pic> <out> 6 3`. CLEAR means the
+    picture has no ground of its own: every opaque blob is a gem, and a mined one simply goes.
+  - Our ground shows between the stones.
+- **Ore and gems from one picture** (2026-11-29): the owner's picture of a gem field and a gold field side by side on grass.
+  - Each field was cropped and cut out against a 31 px grass median. Blobs were kept by colour: gold (mostly yellow,
+    bright) for the ore; red, blue, violet or green and bright for the gems. That drops strays such as the other
+    field's pieces, soil specks and a bush.
+  - Both are cut 6 x 6 (`FIELD_PICS` N and NG both 6) with `CLEAR=1`.
+  - In CLEAR mode each crystal is drawn by one cell only: the cell under its lowest point (`owner`). Before, crystals
+    near a cell edge were in two neighbouring tiles. On a hill those cells sit at different heights, so the copies
+    doubled up into vertical streaks.
+
+## The owner's second texture set (branch claude/ra2-models, 2026-11-29, not released, looks only, every map)
+
+The owner sent six pictures ("updated texture files"). They are kept in `maps/designs/sheets/`: cliffs2, track, grass2,
+trees2, shores and water2.
+
+- **Grass and water:** `textures/grass-pic.webp` and `water-pic.webp`, cross-faded to tile and resized to 512. The new
+  water is already the map picture's navy, so gl.js lifts it 1.25x, not 2.1x.
+- **Trees and rocks:** `pics/trees.webp` (15 trees: oaks, leafy trees, pines and pairs; pines are 3, 4, 5, 6, 12 and 14)
+  and `pics/rocks.webp` (6 piles).
+  - The sheet's checkerboard was flattened to grey first, since the cutter took it for texture. Each tree row was cut on its
+    own (cut-sheet.py: trees ref 290 to 44 view px, rocks 270 to 38).
+  - Light fringe left by the background was cleared (alpha 0 where bright and grey).
+  - Their tables are set in art.js over models.js TREE_PICS and ROCK_PICS, so the sprite bake stays valid.
+  - The bushes, grass tufts and flowers on the sheet are not used yet.
+- **Cliff face:** `src/cliffpic.js` is now the face of the cliff sheet's long wall (top row, x 380-684). Each column from the
+  face's top to its foot was unrolled into a 96-row band, made seamless over 48 px and toned 0.9. All crags were rebaked.
+- **Copper Bluffs' tracks:** now one cell wide (the tracer marks cells within 0.3 of the track, not 0.6).
+- **Not used yet:** the track tile and the shore sheet (corner and edge pieces of rocky banks; they would need the shores
+  drawn as tiles).
+
+## Terrain pack (the standard look; branch claude/ra2-models, 2026-11-29, not released, looks only, both modes)
+
+**Made the standard the same day** (owner: "I don't want the terrain pack to be an option. It should be the standard going
+forward"). There is no switch any more.
+- Its textures, trees and rocks were copied over the game's own (`textures/`, `pics/trees.webp`, `pics/rocks.webp`). The
+  earlier files are in `backup/assets-2026-11-29/`.
+- `TPACK.on` is always true. It stays only to mark the pack's changes in look.js and art.js.
+- src/tpack.js sets the tables and the cliff face at load.
+- The ground is baked again (`mapExtra` always carries `pack`), and every map's crags were rebaked with the new face.
+- `cliffs-pack/`, the `--pack` bake option and the Settings button were removed.
+
+What follows describes the experimental version first built. The switch, the separate `tpack/` pictures and the pack crag
+folders it mentions are gone.
+
+
+The owner had a terrain asset pack made externally to our spec (the "Red Horizon terrain prototype" zip, kept unpacked
+outside the repo). They asked for it as a reversible, experimental upgrade, aiming at the bottom half of their comparison
+image: the Copper Bluffs map picture.
+
+- **The switch** (look.js `TPACK`): Settings > Graphics, "Terrain pack" (kept in localStorage `rh-tpack`; the page reloads
+  to switch). `?tpack=1` or `?tpack=0` in the address wins. Off by default. Off, nothing changes: every change checks
+  `TPACK.on`.
+- **Backup:** `backup/assets-2026-11-29/` holds copies of textures/, the tree, rock, ore, gem and bridge pictures and
+  src/cliffpic.js. The pack never overwrites them: its files are in `tpack/` and are loaded instead of them.
+- **Building it:** `python3 -I tools/tpack/build.py <pack folder> <repo>` writes `tpack/`. After a rebuild, copy
+  `tpack/defs.json` into `src/tpack.js` `TPACK_DEFS`.
+- **Ground textures:** the seven pack textures, 1024 -> 512 (`tpack/textures/`, the same names), loaded by gl.js `texUrl`.
+  - They are world-aligned and top-down as delivered, so the projection is not applied twice.
+  - The repeats are kept (60, 64, 70, 64, 64, 52 and 90 px), and so are the 16 texture slots.
+  - The grass is lifted 1.15x, because it was darker than the target.
+  - The pack's textures are mirrored crops, and the mirror symmetry can show.
+- **Trees and rocks** (`tpack/trees.webp`, `rocks.webp`; tables in src/tpack.js, set over models.js TREE_PICS and ROCK_PICS):
+  - Cleaned up: holes left by the dark-background extraction filled with a shadow colour, specks dropped, the trees toned
+    darker and less yellow (x 0.70 / 0.86 / 0.86).
+  - A shadow painted down and to the right (the light comes from the upper left).
+  - Scaled so the tallest pine is 44 screen px and the widest pile 52. Anchors at the foot.
+  - Pines are 0-4 and 7; leafy trees are 5, 6 and 8.
+  - The two bushes are not used (there is no ground-scatter slot).
+  - models.js loads its own pictures too, so `tpackEnforce` puts the pack's back each second.
+- **Cliff face** (`tpack/cliff.js`, 470 x 96, swapped into CLIFF_TEX by `tpackCliff`): Copper Bluffs' crags were baked with it
+  (`tools/bake-cliffs.js --pack --only bluffs`, into `cliffs-pack/` and `cliffs-pack-hd/`). look.js cliffBakeStart uses them
+  with the pack on. Other maps keep the game's face and crags.
+- **Not used:** the bridge (a small bridge in a mostly empty canvas) and the ore and gem tiles (each a whole field squeezed
+  into one cell's tile). The game's own are kept.
+- **Ground painting with the pack** (art.js groundPixels `extra.pack`; with the pack on, the ground is painted in play and
+  the baked ground is not used; the crags' bake key, `mapExtra(id, true)`, leaves the pack out, so baked crags stay valid):
+  - **Rocky banks:** in place of the white surf line, wet dark stones at the water's edge. A bank about a cell wide of damp
+    earth and stones (`bankAt`: the water field spread a cell) takes the place of the sand. The foam is at 0.3 (water still
+    moves).
+  - **Tracks:** along their lines (G.road), about 14 px wide with a ragged edge, not their stair-stepped dirt cells. Dirt
+    cells within 52 px of a track are grass. The distance to the track comes from a 4 px grid (`roadDist`).
+- **Colour** (look.js `TPACK_MOOD`): less colour boost (sat at least 0.03), a grade a touch below white and warmer
+  (x 0.98 / 0.98 / 0.94), a little more shade.
+- **Bake tools:** `--restamp` records a changed code fingerprint without rebaking. It is for changes that leave every picture
+  as it was, as these do with the pack off.
+  - The crag bake hashes the source text of the function that reads CLIFF_TEX, not its pixels. A new cliff face therefore
+    does not show as stale, so rebake the crags by hand after one.
+- **Not changed:** gameplay, pathfinding, the camera and the map layout.
+
+## Terrain pack V2 (branch claude/ra2-models, 2026-11-29, not released, looks only, both modes)
+
+The owner's V2 pack (red_horizon_v2.zip, with CLAUDE_README.txt and manifest.json). Per its readme, V2 is an incremental
+prototype, not a native-resolution rebuild:
+- the ground and cliff are reprocessed V1;
+- trees and rocks are sharpened V1, and trees 12-15 are colour variants of the pines;
+- the ore and gem fields are new, procedural, at four depletion stages;
+- the bridge is the rejected V1 picture, for reference only, so ours is kept.
+
+The target is the bottom half of the owner's comparison image (the Copper Bluffs map picture). V1 is backed up in
+`backup/assets-v1-2026-11-29/`.
+
+- **Build:** `python3 -I tools/tpack/build.py <V2 folder> <repo>` now writes straight to `textures/`, `pics/trees.webp`,
+  `pics/rocks.webp` and `tpack/`. Copy `tpack/defs.json` into src/tpack.js.
+- **Grass:**
+  - The texture is graded a little toward the target (85% own colour, 15% grey, blue +14).
+  - gl.js `GRASS_GAIN` (1.3) brightens only the grass, apart from the look grade.
+  - TPACK_MOOD now darkens less (grade 1 / 1 / 0.97, shade +0.02).
+  - Measured, with the grass picked out by colour: the game (104, 115, 38) against the target (111, 122, 32).
+- **Less brown:**
+  - The dry-grass and stony-grass patches in the shader are fewer and fainter.
+  - The rubble skirt round rock cells is one cell, not two.
+  - look.js `patchPicMake`: no warm "dry" soft-light patches, and less light and dark. They browned the grass and turned the
+    pads tan.
+  - Dirt away from tracks is only worn patches.
+  - No worn paths (dressFor) on maps with their own `roads`.
+  - Grass runs right up to the concrete pads.
+- **Trees:** 13 (9 pines including the variants, 3 leafy, 1 narrow). The pines are toned a deep cool green (0.58 / 0.76 /
+  0.70), the others as V1. Shadows are longer and darker, down and right (dx 0.72, alpha 0.55).
+  - Woods: a second tree in a cell 12.5% of the time, not 50% (about 25% fewer trees). Every woods cell keeps its tree, and
+    the cells block as before.
+  - Pines are picked 65% of the time, not 40%.
+- **Tracks:** half width 10.5 world px, not 6.5 (about 60% wider), fading into the grass over 8 px.
+- **Banks:** denser stones (keep 0.62-0.95) and a continuous wet-stone edge at the waterline.
+- **Concrete pads:** a neutral grey, square 16 px slabs in a grid, less moss and dust.
+  - gl.js `co` leaves greys under saturation 0.05-0.09 as painted. Before, the pads took the dirt texture.
+- **Ore and gems** (`tools/tpack/fields.py`: each stage's picture cut with cut-field.py, CLEAR, DIL=0, CORNERS 408,48 /
+  816,252 / 0,252, N 8):
+  - Tested on Copper Bluffs at all four stages (a field split into four bands).
+  - The V2 gems are vivid and dense, closer to the target than before: `pics/gems-pack2.webp` (NG 8) on Copper Bluffs.
+  - The V2 ore reads as thin orange flakes, so Copper Bluffs keeps the gold cut from its own picture. Other maps keep their
+    fields.
+- **Bridge:** kept.
+- **Rebaked:** every map's ground and crags, normal and HD.
+
+## Vegetation V3 tested, V2 trees kept (branch claude/ra2-models, 2026-11-29, not released, looks only, both modes)
+
+The owner's V3 vegetation pack: 15 trees drawn for the game (8 conifers, 7 deciduous), straight RGBA at 4x, with their
+shadows painted in and trunk-foot anchors in manifest.json.
+- The pack is kept in `maps/designs/sheets/vegetation-v3/`. The V2 vegetation was backed up in
+  `backup/vegetation-v2-2026-11-29/`.
+- `tools/tpack/trees_v3.py <V3 folder> <repo>` packs it as delivered: the manifest's anchors at 4x, no shadow added (it has its
+  own), each conifer at three sizes and each deciduous tree at two.
+- **Verdict:** at gameplay scale (Copper Bluffs, zoom 1, with 3x crops beside V2 and the target), V3 was worse:
+  - its conifers are smooth, flat-shaded cones and its deciduous trees pale blobs on stick trunks;
+  - its shadows hardly show;
+  - V2's textured, lit trees are closer to the target.
+  So the V2 trees stay, as the owner asked.
+- **Kept from the V3 work, on the V2 trees:**
+  - `tools/tpack/tree_sizes.py <strip> <defs.json> <repo>`: each V2 pine at 0.82, 1 and 1.15 of its size, each leafy tree at
+    0.85 and 1 (anchored at the same foot), so the woods are not one even canopy. 30 pines and 6 leafy trees.
+  - src/tpack.js `tpackScenery` (called by art.js groundPainter after buildScenery) gives every tree in the tables a sprite of
+    its own. models.js only makes 6 leafy and 5 pine sprites.
+  - Conifers 70% of placements (was 65%).
+- Wooded cells, blocking and pathfinding are unchanged.
+- Trees are not part of the baked ground: a Copper Bluffs rebake came out identical, so the ground manifest was only
+  restamped.
+
+## Terrain tune: composition and lighting (branch claude/ra2-models, 2026-11-29, not released, looks only, both modes)
+
+The owner asked for the V2 vegetation and current assets to be kept (no V3), and for the composition, lighting and terrain
+rendering to be worked toward the target picture. No new artwork.
+
+- **One place:** every value is in art.js `TERRAIN_TUNE`. `?tune=0` in the address puts back the look before it:
+  - its ground values are in `mapExtra` (and so in the ground's key), so with `?tune=0` the baked ground and crags do not
+    match and are painted in play;
+  - git has the rest.
+- **Forests:**
+  - canopies 80% as wide (src/tpack.js `tpackNarrow`);
+  - sizes by a slow noise about 3.5 cells across (art.js groundPainter `sizeNoise`): groups of big trees, middle ones,
+    smaller ones between them; smaller inside a wood; the second tree in a cell always small;
+  - 70% conifers;
+  - every woods cell keeps its tree, and the cells block as before. The same draws of the random sequence, so nothing else
+    moves.
+- **Grass:**
+  - `grassGain` 1.38 (+6% over 1.3);
+  - `grassVar`: slow light and dark drifts and yellower patches in the shader, never brown;
+  - TPACK_MOOD: no shade toward the screen's bottom (`moodShade` false).
+  - The RA2 mood had no vignette already. What read as dark edges was mostly woods and that shade.
+- **Cliffs** (look.js cliffRock3D, CLIFF_SA):
+  - the face 25% brighter, the foot a further 18%;
+  - warm orange and tan pushed into its lit parts;
+  - no overhang warp low down (`cliffFoot`);
+  - the cast shadow at 60%.
+  - Under a plateau's rim the steep ground faces away from the light and was shaded nearly black, along with the painted
+    rock ridge beneath the crags. Both showed between the crag columns as black caves. Now that slope near cliffs is only
+    lightly shaded, and a plateau rim paints no ridge (`flush`).
+- **Rocks** (art.js groundPainter; a random draw of their own, so nothing else moves). The existing rock piles (pics/rocks.webp):
+  - on half the bank's water cells: one at the land side (30% big at 0.55-0.9, else 0.3-0.48) with 1-3 small stones
+    (0.16-0.28);
+  - on a third of the cliff cells with a lower open neighbour: a pile at the foot (0.4-0.85), often with a stone;
+  - each turned either way at random (`flip`; src/tpack.js `tpackRockFlip`, used by ui.js).
+  - Rims are left out: rock piles are not lifted onto raised ground.
+- **Banks:** the earthy band starts later (0.26, not 0.16) and is broken by noise, so it is no brown outline. Wet stones
+  stay at the waterline.
+- **Tracks:**
+  - half width 16 world px;
+  - two ruts at 45% of it (each about a quarter of it wide), barely-worn grass between them and along the shoulders, the
+    edge fading over 8 px;
+  - the rut lines (paintRuts) spread to the ruts and at 60% strength.
+  - Dirt away from tracks (the plateau ramps) is 45% as strong (`offTrack`).
+- **Gold** (art.js mapFieldSprite, maps with their own fields): each cell's crystals drawn 1.2x about the cell's middle,
+  with a second set (another tile of the field) shifted under them. The ore in the cell is unchanged: looks only.
+
+## Terrain structure pass (branch claude/ra2-models, 2026-11-29, not released, looks only, both modes)
+
+The owner asked for structural changes on top of the tune, not more colour: cliff geometry, roads, shorelines and grass
+detail. The trees are kept as they are (V2, no V3).
+
+- **Switch:** TERRAIN_TUNE's structural values. `?struct=0` leaves them out (and `?tune=0` leaves out both passes).
+- **Cliffs** (look.js):
+  - **The flat band on top was not the rim.** cliffLookFor's crag cells include plateau-top cells beside the rim, and filling
+    the rim solid gave them full-height flat tops. That band, with a cell grid, was what read as a "dark green upper rim".
+    On the plateau's top, `cliffHeight` now gives no rock.
+  - `cliffSolid`, an escarpment: within a plateau's rim (`mesaDist` < r + 0.15) the rock is solid. It stands at the
+    plateau's level at the inner edge and falls as e^2.4 across the rim to the foot, never below the ground. There are no
+    grass gaps between columns and no flat shelf.
+  - `cliffFacets`: the face is cut along its length into blocks about 15 px wide (uneven) and up into 2-3 tiers. Each
+    block is set in or out (depth +-1.7), leans (tilt +-1.2) and takes its own light (0.74-1.24). Its stretch of the face
+    band is its own, and the streaks are pulled 30% toward a warm orange-tan.
+  - `cliffRim`: the lip is bare sunlit stone with some grass, and any top showing is the plateau's grass tone.
+  - `cragFringe`: renderVox's anti-aliased edge left part-transparent pixels black, a dark line wherever two crags
+    overlap. Those pixels now take their opaque neighbours' colour. Added to the crag bake's hash.
+  - `mesaShade`: no crag shadow on ground within 10 units of the rock's height. They had shaded the plateau top crag by
+    crag, the overlaps doubling into a grid.
+  - Collision, heights and pathfinding are unchanged: only the crag pictures and the shadows changed.
+- **Rim rocks** (`rimRocks`, art.js groundPainter): rock piles on 22% of rim cells, on the high side. Rock piles were
+  already raised with the ground (ui.js onHill), so no new elevation code was needed.
+- **Roads** (`roadPale`, art.js groundPixels):
+  - same half width (16);
+  - the whole track one pale worn band (the palest earths, sun-bleached), its edge ragged by noise, grass tufts creeping
+    in, ruts only 16% darker;
+  - paintRuts' lines are not drawn.
+- **Shorelines** (`shoreGravel`):
+  - the bank is one continuous embankment of grey-brown stones and gravel (two layers of stoneOn), darker toward the
+    water, its edge ragged into the grass;
+  - rock piles on 78% of bank cells (was 50%), big ones rarer and at most 0.65, 2-4 small stones (0.1-0.22) each.
+- **Grass** (`grassDetail`, gl.js): a third layer of the tile (turned, at 97 px) against the repeat, and small zero-mean
+  tufts, clumps and sunlit blades. The average is kept: (110, 120, 40) measured, as before.
+
+## V4 cliff face, a test on Copper Bluffs (branch claude/ra2-models, 2026-11-29, not released, looks only; awaiting the owner's approval)
+
+The owner's Red_Horizon_V4_Cliff_Pack: cliff_v4.png (1960 x 400), cliff_v4_legacy.png (336 x 96) and a preview. The pack is
+kept in `maps/designs/sheets/cliff-v4/`. The face in use before is backed up in `backup/cliff-pre-v4-2026-11-29/`.
+
+- **Built from cliff_v4.png, not the legacy file** (`tools/tpack/cliff_v4.py`, to `tpack/cliff_v4.js`, 588 x 96: the face's
+  4.9 x height repeat; the loader takes any size):
+  - rows 300 and below left out: grass and weeds at the foot;
+  - columns 900-1060 left out: a smeared, streaky strip; the cut cross-faded over 40 px.
+- **Copper Bluffs only:** MAPS `cliffTex: 'v4'`. src/tpack.js `tpackCliffFor`, called by look.js cliffLookFor each battle and
+  in the bake, puts V4 or the pack's face into CLIFF_TEX. `?cliffv4=0` for the pack's face there too.
+- **No double darkening:** V4 has its light and shade painted in. With it (cliffLook.v4) the structure pass lights its blocks
+  0.9-1.1 (not 0.74-1.24) and pulls the colours 8% toward warm (not 30%).
+  - The per-block offset into the band is off, so its formations run whole. With it on, they broke into 15 px streaks.
+- **Unchanged:** the structural renderer (escarpment, blocks, rim, fringe fix, shadows), heights, collision and pathfinding.
+- **Bakes:** only Copper Bluffs' crags were rebaked, normal and HD. Other maps' crag pictures are byte for byte the same
+  (the change applies only with V4). The ground was only restamped, as its pictures are unchanged.
+- **To apply V4 everywhere** (when approved):
+  - set the default face to V4 (`cliffTex` on every map, or make it the pack's face in src/tpack.js);
+  - rebake all crags, normal and HD.
+  - The crag bake's code hash only sees the default face's first bytes, so rebake by hand.
+
+## V5 cliff geometry, Phase 1 (Copper Bluffs only; branch claude/ra2-models, 2026-11-29, not released, looks only; awaiting approval)
+
+The owner approved Phase 1: structural cliff geometry on Copper Bluffs only, with V4 as a temporary colour source.
+- **Switch:** MAPS `cliffV5: true` on Copper Bluffs (src/tpack.js `tpackV5For`). `?v5=0` gives V4 as it was.
+- **Kept as they were:** HILL_DRAW 2.5, the layout, gameplay heights, blocking, pathfinding, aircraft and camera.
+- **Separate from gameplay:** only the crag pictures (look.js cliffHeight / cliffRock3D) and the ground paint changed. The
+  rules never read either.
+- **Masses** (look.js `v5Mass`, `v5Height`):
+  - the rim's rock is built of the cells of a jittered grid 44 world px apart (Voronoi), so each mass is 30-80 px across,
+    with straight edges, running across neighbouring cells;
+  - each mass has its own top: from the plateau's level at the rim's inner edge down to 70-100% of it, a broken rim;
+  - each has its own reach (0.78-1.08 of the rim) and steepness, a small tilt and an oblique turn (up to about 25 degrees),
+    so the faces meet at angles;
+  - at about 38% of the boundaries between masses, a gully 5-10 px wide is cut back by up to 80%. It is never cut at the
+    rim's inner edge, so it opens no way up;
+  - the rock stands at least V5_FILL (3) over the blocked rim everywhere, so no grassy slope shows that might look
+    walkable;
+  - talus: broken heaps 2-8 high at the foot.
+- **Colour:**
+  - V4 with its painted light and shade mostly taken out (`CLIFF_TEX_FLAT`: each texel pulled 58% toward its blurred
+    neighbourhood), so the geometry's light is not laid on painted light;
+  - each mass its own shade, from pale gold to deep orange;
+  - talus and gully floors in sandstone rubble;
+  - a lowered mass's top in patches of grass and pale stone.
+- **Light:** renderVox's `hard` light (the RA2 buildings'): brighter lit planes and deeper turned-away ones, the same on
+  average. voxel.js is unchanged, so no sprite rebake.
+- **Ground** (art.js groundPixels, `extra.v5`):
+  - scree and fallen stones about the cliffs' feet on the low ground (soft field round the cliff cells);
+  - under the rim, where a gully shows the blocked ground, shaded sandstone rubble.
+  - Rock piles at cliff feet: more (60%) and smaller (0.28-0.52, stones 0.12-0.24), none big enough to hide a unit.
+- **Ready for the V5 art** (src/tpack.js `tpackV5Tex`):
+  - `TPACK_CLIFF_V5` (the unlit band, base64 RGB, any size) is used as it is when present;
+  - `TPACK_RELIEF_V5` (greyscale, the band's size): look.js cliffRock3D sets the face in or out by it, white forward.
+  - Put each in a tpack/ script, loaded in index.html and sw.js.
+- **Checks:**
+  - tools/sim/map-check: unchanged rules. "Open cells mostly under drawn rock" is 184 (V4: 192; mostly the shelf's top,
+    from before). The 9 ore cells under rock are from before.
+  - Village's crags rebaked byte for byte the same (V5 is gated), so other maps' bakes were only restamped.
+  - HD: the crags are baked at HD. In a slow headless browser HD ground tiles are still being painted for a minute or two
+    (a flat grey stand-in), so wait about 100 s before an HD screenshot.
+
+## V5 cliff geometry, Phase 2: the V5 artwork (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+The owner's V5_cliff_assets: cliff_v5_color (1960 x 400, unlit), cliff_v5_relief (1960 x 400, L, white forward),
+cliff_v5_rim (1960 x 120), scree_v5 (1024 x 1024) and boulder_v5_01-08. Kept in `maps/designs/sheets/cliff-v5/`.
+- **Phase 1 is backed up** in `backup/v5-phase1-2026-11-30/` (Copper Bluffs' bakes and src/tpack.js). `?v5p2=0` shows
+  Phase 1 in play (painted then, as its key differs from the baked one), and `?v5=0` V4.
+- **Inspected before baking:**
+  - colour and relief: seamless (0.0 difference across the wrap); the colour band has no painted light;
+  - rim and scree: seamless; their stones are lit from the upper left, as everything is;
+  - boulders: clean alpha. Slivers off the source sheet (4 and 8) and stray specks (3 and 7) were removed: only each
+    boulder's largest piece is kept.
+- **Build:** `tools/tpack/v5_phase2.py <folder> <repo>` writes:
+  - `tpack/cliff_v5.js` (about 720 KB, in index.html and sw.js): the colour band 588 x 120, relief 588 x 120 (1 byte a
+    texel), rim 588 x 36 and scree 256 x 256. A script, because the crags and ground are made in the bake from file://.
+  - `pics/boulders-v5.webp` and `tpack/boulders-v5.json`: widest 46 screen px, foot anchors, a soft shadow added down and
+    right (they had none; their own light is kept).
+- **Renderer** (look.js; all under cliffLook.v5p2):
+  - `v5Face`: the face's outward direction from the plateau's smooth field (mesaDist), and two lookups along the face
+    (x - y and x + y) weighted by how it turns. One coordinate alone stretched faces turned the other way.
+  - The relief carves the face along that direction, at up to about 4 world px (white forward, black a gully). The Phase 1
+    mass-edge gullies are off, so the relief makes the gullies. The masses still give the broken rim.
+  - The colour band is used unlit, as the geometry's hard light shades it, with a grade, no light: warmed (r 1.07, b 0.8)
+    and its own tones spread 1.25x. Measured face: (153, 110, 54) against the target's (156, 123, 56). The mass tint is
+    at 35%.
+  - Rim strip: on the lowered masses' tops and the lip, world-fixed.
+- **Ground** (art.js):
+  - the scree tile (128 world px a repeat) in a ragged band reaching 2.4 cells from the cliff cells, on the low ground and
+    the rim, never on a plateau's top (G.hgt over 20), darker under the rim;
+  - the tile rides in `mapExtra` (`extra.scree`); groundKey names it (`mapExtra(id, true)`) rather than hashing it.
+- **Boulders:** the cliff-foot and rim piles on Copper Bluffs use the V5 boulders (rockpic `b5`, src/tpack.js
+  `tpackBoulder`, flipped at random): 161 of them. Other rocks are unchanged.
+- **Checks:**
+  - map-check is the same as Phase 1 (rules unchanged; 184 open cells under drawn rock, the 9 ore cells from before);
+  - Village's ground and crags rebaked byte for byte the same, so other maps were only restamped;
+  - HD crags are baked;
+  - HD screenshots need about 110 s in headless Chromium for the HD ground to finish.
+
+## V5 cliff geometry, Phase 3: structural refinement (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+The owner: Phase 2's formations were too smooth and vertically uniform, and Phase 1 had more depth.
+- **Phase 2 is backed up** in `backup/v5-phase2-2026-11-30/`. `?v5p3=0` shows Phase 2 in play (painted then);
+  `?v5p2=0` shows Phase 1 and `?v5=0` V4.
+- **Visual elevation per map** (maps.js `mapHillDraw`: a map's `hillDraw`, else 2.5; `?hilldraw=N` overrides it on one
+  device for testing):
+  - look.js `HILL_DRAW` is now kept current per battle (`hillDrawSync`: in gLift, hillMax and cliffLookFor; gl.js before
+    its uHD uniform). That covers the ground mesh, units, trees, rocks, shadows and crags.
+  - art.js vehicle tilt reads HILL_DRAW (it was a copy of 2.5).
+  - world.js `jetHill()` (jets over the drawn hills; was JET_HILL 2.5) reads mapHillDraw. maps.js is loaded by the game
+    server too, so client and server agree for a map's value. The address override is client-only, so test it offline.
+  - Gameplay heights are not touched.
+  - mapExtra carries `hillDraw` when it is not 2.5, so the bakes' key changes with it.
+  - Tested at 2.0 and 1.8 by baking Copper Bluffs' HD crags at each. The committed map keeps 2.5 until the owner picks.
+- **The artwork is loaded only where needed:** tpack/cliff_v5.js is no longer in index.html (only in sw.js ART, cached in
+  the background).
+  - src/tpack.js `tpackV5Load` adds it when a map with cliffV5 starts. cliffsReady holds the loading card until it is in.
+  - cliffLookFor rebuilds once it arrives; art.js newGround repaints the ground then, unless the ground is baked.
+  - The bake tools and map-check add the script themselves.
+- **Rock over walkable cells (the 184 flagged cells):**
+  - Cause: the structure pass's solid rim filled every point within the rim's reach, open cells too: ramp cells, the
+    shelf's open slope, and the slope at the foot of each rim (its gameplay height still ramps down there).
+  - Phase 3 draws V5 rock only over blocked cliff cells (look.js cliffHeight). map-check: 0 open cells under drawn rock,
+    and the 9 ore cells under rock are gone.
+  - That walkable slope now shows as what it is: grass with a few stones, as in the target. Before, a bug painted it as
+    blocked rubble: the scree's reach field had been used for "under a rim"; now CB, the cliff cells only.
+- **Geometry** (look.js; L.v5p3):
+  - the relief in terraces (35% raw, 65% posterised to 4 levels): planar steps, not the rounded columns its smooth
+    gradients gave;
+  - each mass cut into 2-3 tiers along a diagonal fracture (slant per mass). Each tier is a plane of its own depth, lean and
+    slant: stepped ledges, fractured planes;
+  - Phase 1's mass-edge gullies come back, at 0.6, alongside the relief;
+  - masses reach 1.04-1.26 of the rim with a steeper fall (power 4-7): buttresses standing to the blocked cells' edge;
+  - talus only at the outer fifth.
+- **Colour:**
+  - the unlit band, less orange (r 1.06, g 1.01, b 0.86; tones spread 1.15);
+  - about 24% of masses grey-violet and 26% pale sandstone;
+  - occlusion from the relief (0.7-1) and darker gully mouths (0.82), as the band has no light of its own;
+  - the mass tint at 15%; renderVox's hard light as before.
+- **Rim:** the lip mostly grass (bare stone at 18%) and the rim strip in patches (noise), so no continuous brown band.
+- **Base:**
+  - talus boulders only in clusters (a slow noise over the cells, about 40% of cliff cells), 1.25-1.5x there, none
+    elsewhere;
+  - the scree in patches along the feet, not on every cliff;
+  - the blocked foot band in pale scree.
+- **Checks:**
+  - map-check on Copper Bluffs: OK, no problems (the 184 open cells under rock and the 9 ore cells are gone);
+  - Village's ground and crags rebaked byte for byte the same (Phase 3 is gated), so the other maps were only restamped;
+  - tools/sim/teams.js ran headless on Copper Bluffs (the game server's way, jetHill on maps.js) for 6 minutes with no
+    errors.
+- **Comparisons** (HD, the same camera): Phase 1, Phase 2, Phase 3 at 2.5, 2.0 and 1.8, and the target. In headless
+  Chromium some HD ground tiles are still a flat grey stand-in after 110 s: a test artefact.
+
+## V5 cliff geometry, Phase 4: final polish (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+The owner approved Phase 3 at 1.8x and asked for a finishing pass, not a redesign.
+- **Elevation:** Copper Bluffs `hillDraw: 1.8` (maps.js and tools/map-entry-bluffs.py), permanent. All its ground and crags
+  (normal and HD) are rebaked at it.
+- **Switches:** `?v5p4=0` shows Phase 3 (src/tpack.js `tpackV5P4`). The other switches remain (`?v5p3=0`, `?v5p2=0`,
+  `?v5=0`, `?hilldraw=N`).
+- **Fractures** (look.js, L.v5p4):
+  - each tier's boundary is jagged by noise;
+  - a second, crossing fracture splits every tier into two parts, each at its own depth and angle (`sub`), so no block
+    stays a rectangle.
+- **Contrast:** the relief occlusion runs 0.55-1.08 (was 0.7-1) and gully mouths are 0.72, so the crevices are deeper and
+  forward faces a little brighter. No added light, so nothing is shaded twice.
+- **Colour:**
+  - warmer (r 1.12, g 1.02, b 0.8);
+  - grey-violet masses 9% (was 24%), with a grey hint on a further 15%;
+  - pale masses 14% (was 26%), more ochre;
+  - copper masses 19%;
+  - a sandstone saturation lift (1.22).
+  - Measured face: (143, 113, 61) against the target's (145-154, 114-124, 55-62).
+- **Unchanged:** the rim, clustered talus and ground transitions.
+- **Checks at 1.8:**
+  - map-check: Copper Bluffs OK, 0 open cells and 0 ore cells under drawn rock;
+  - tools/sim/teams.js: 10 game minutes, no errors;
+  - jets (server/headless.js, the server's way): world.js jetHill() = 1.8; the cruise top-up is (30 x 0.866 x 1.8), max
+    altitude 77; over plateau b the top-up shrinks as it should; the jet came back and landed (altitude 0);
+  - in the browser (a power plant on plateau b, Heavy Tanks on its ramp, a helicopter and a jet over it): the building
+    stands level on the top; the tanks tilt on the ramp (art.js vehicle tilt now reads HILL_DRAW) and sit on it; the
+    shadows are as before.
+  - Village's crags rebaked byte for byte the same, so the other maps were only restamped.
+- **The grey HD ground patches are a test artefact, not on real hardware:**
+  - the HD renderer uploads at most 6 new ground tiles a frame (gl.js), and headless SwiftShader draws about 1.2 frames a
+    second, so the last tiles in view arrive after minutes; the stand-in is flat grey till then;
+  - art.js had finished painting every tile by 30 s (`ground.missing` 0);
+  - a screenshot after 240 s shows none;
+  - at 30-60 frames a second the same uploads take well under a second.
+
+## V6 Phase 1: shorelines and water (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+The owner approved V5 Phase 4 as the cliff baseline and locked it: cliff geometry, materials and 1.8x. V6 changes no
+cliff code. Copper Bluffs' crags were rebaked only because the ground key changed, and came out byte for byte the same.
+- **Switch:** MAPS `shoreV6: true` (src/tpack.js `tpackV6For`). `?v6=0` shows before.
+- **Existing artwork only:** the V5 scree tile, the V5 boulders, procedural slabs. No new texture slots (a uniform, `uV6`).
+- **Shore** (art.js groundPixels, extra.v6):
+  - a rocky embankment out to about 1.6 cells (`bankW`: the water field spread 5 x 5 at 0.8 cells), its width varied by
+    a broad noise along the bank;
+  - from the water out: warm tan sandstone slabs (`slabAt`, a jittered grid of 13 px slabs, each its own tan, darker
+    joints) and big stones, then the V5 scree tile (pebbles, gravel) thinning into the grass, with grass tufts through it;
+    damper toward the water. No outline;
+  - at the waterline, wet warm slabs and stones in place of the grey wet-stone line, and a sandy-green shallow (60%,
+    fading over 0.22 of the water field) deepening to slate.
+- **Bank rocks:** the grey rock piles on the banks are replaced by V5 sandstone boulders on about 28% of bank cells (big
+  0.5-0.65 at a quarter of them, else 0.24-0.44), none within 1.8 deck widths of a bridge end.
+  - From a draw of their own (r6). The grey piles' draws are still taken, so the cliff-foot rubble did not move.
+- **Water** (gl.js, uV6):
+  - desaturated 32% and lifted (1.27, 1.16, 1.18): measured HD (52, 67, 97), sat 0.47, against the target's (54, 67, 96),
+    0.44 (was (38, 60, 96), 0.62);
+  - slow, faint light ripples (6%);
+  - painted crests at 25%; look.js drawWater crests at 0.15 (was 0.3) and foam at 0.12 (was 0.3).
+- **Bridges** (the art unchanged): mapExtra carries the bridges' ends (`extra.bridges`). At each end a pale worn dirt apron
+  about the deck's width, ragged and narrowing into the track, and no bank stones on it.
+- **Unchanged:** collision, water boundaries, pathfinding, map layout and camera. map-check is OK (0 open cells and 0 ore
+  cells under drawn rock). Village's ground rebaked byte for byte the same.
+
+## V6 Phase 2: shoreline and water refinement (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+V6 Phase 1 is approved as the baseline. No cliff code changed. The crags were rebaked for the key alone, byte for byte the
+same in normal and HD.
+- **Switch:** `?v6p2=0` shows Phase 1 (src/tpack.js `tpackV6P2`); `?v6=0` shows before V6.
+- **Shore** (art.js groundPixels, extra.v6p2; existing art):
+  - an irregular warm orange-ochre embankment out to about 1.6 cells;
+  - big rounded stones (`roundStone`, 13 px grid, radius 3.5-7.5) in clusters, a few flat slabs (stretched, ochre),
+    medium stones, gravel (the V5 scree tile, warmed) and bare warm soil between;
+  - stones lit from the upper left (`ochre`: mostly orange-ochre, now and then grey-brown);
+  - grass pushing in in irregular tongues (noise), less toward the water; damp toward the water;
+  - a dark, wet edge just at the water (wv to 0.575): wet ochre stones half under water, dark soil, a glint now and then,
+    a film of water over the outer part.
+- **Bank boulders:** the V5 boulders in clusters (a slow noise: 60% of bank cells inside one, 6% outside), sizes mixed
+  wider (0.16-0.69), spacing looser; their own draw (r6), so the cliffs' rubble is unmoved.
+- **Water** (gl.js uV6 = 2):
+  - the texture's repeat and drift damped to 45% about its own mean (its smallest mip), with a third, still, turned
+    layer at 211 px at 20%, so no repeat lines up;
+  - softer, broader ripples (5% at 41 px, 2% at 13 px, slow);
+  - the colour as Phase 1: measured HD (53, 67, 97), sat 0.46.
+- **Abutments** (`abutAt`): pale dressed stone blocks at each bridge end, broad at the deck (about 0.85 of its width
+  along, 0.7 across), narrowing and breaking up into the worn track, the outer blocks fading. The bridge model is unchanged.
+- **Ready for the V6 package** (not supplied yet; until then the above is used):
+  - `tools/tpack/v6_art.py <folder> <repo>` builds `tpack/v6_art.js` (`TPACK_V6`: shore 256 x 256 and water 512 x 512 as
+    RGB base64, boulder and abutment tables) and `pics/boulders-v6.webp` and `pics/abut-v6.webp` (cut to the largest
+    piece, foot anchors, a soft shadow added).
+  - Loaded only for a map with `v6Art: true` (src/tpack.js `tpackV6Load`; cliffsReady waits; `?v6art=0` leaves it out).
+  - Used:
+    - the shore tile for the embankment (160 world px a repeat);
+    - the water tile uploaded into the water slot (15) on that map only, the usual one put back elsewhere (no new slot);
+    - the boulders for the bank stones (rockpic `b6`);
+    - the abutments at each bridge end (`ab6`).
+  - With baked ground, only the standing stones are remade once it arrives. The bake tools and map-check add the script
+    when it exists.
+  - Tested end to end with a stand-in package built from existing art (then removed): loaded, used, no errors.
+  - To finish: set `v6Art: true` on Copper Bluffs (src/maps.js, tools/map-entry-bluffs.py), add the files to sw.js ART,
+    rebake, compare.
+- **Checks:** map-check OK (0 open cells and 0 ore cells under drawn rock). Village's ground rebaked byte for byte the
+  same.
+
+## V6 Phase 3: the V6 shoreline package (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+The owner's Red_Horizon_V6_Shoreline_Pack:
+- shoreline_embankment and water_tile (1024 x 1024 RGB, seamless; the water's mean is exactly 54, 67, 96);
+- ten shoreline boulders (180 x 140 RGBA, 4x), and an atlas of them;
+- two bridge abutments (200 x 160 RGBA).
+
+It is kept in `maps/designs/sheets/shore-v6/`. Phase 2 is backed up in `backup/v6-phase2-2026-11-30/`.
+- **Build:** staged under the names tools/tpack/v6_art.py matches: shore, water, boulder_01-10 (the singles, not the
+  atlas), abut_01 (left) and abut_02 (right). The script's `shore*` would have taken the boulders too. Output:
+  `tpack/v6_art.js` (1.5 MB, lazy, Copper Bluffs `v6Art: true`, in sw.js ART) and `pics/boulders-v6.webp`.
+- **Each part on its own** (`?v6shore=0`, `?v6water=0`, `?v6boulders=0`, `?v6abut=0`; src/tpack.js `tpackV6Has`), each
+  compared in HD. All four kept:
+  - **embankment:** natural mixed sandstone, rounded stones, gravel and a little grass, in place of Phase 2's procedural
+    stones. The wet edge at the water is kept (procedural);
+  - **water:** in the water slot on this map. The renderer darkens and cools water (the tile showed as 30, 49, 78), so it
+    is calibrated once (x 1.78, 1.37, 1.23) to show as its own colour, with no further grade: measured HD (49, 64, 95),
+    sat 0.49, against the target's (54, 67, 96). The Phase 2 damping is not applied to it. Phase 2's water was
+    (53, 67, 97); either is within a few levels of the target;
+  - **boulders:** the bank boulders (113), clustered and sized as Phase 2. One soft engine shadow is added (the script);
+    the pictures keep their own contact shading;
+  - **abutments:** flat ground pieces painted into the ground (not standing sprites, which would be drawn over units),
+    through the inverse of the view (art.js groundPainter `abutPics`, with the bridges in decorate):
+    - anchored at the middle of the stone edge that faces the deck, half a cell beyond its end;
+    - sized so that edge spans the deck's width as seen (x 1.15);
+    - baked with the ground. Phase 2's cobbled pads are off when they are present.
+- **Loading:**
+  - the crags' bake waits for the package, as the ground's key includes it. Without the wait, the first check missed and
+    the crags were made in play;
+  - with baked ground, only the standing stones are remade when the package arrives; unbaked (HD) ground is repainted.
+- **Checks:**
+  - cliffs rebaked byte for byte the same, normal and HD;
+  - map-check OK (0 open and 0 ore cells under drawn rock);
+  - Village's ground byte for byte the same.
+
+## V6 Phase 4: regression fixes and shoreline polish (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+- **Regressions in Phase 3 (brown cliffs, reddish concrete), root cause:** in gl.js `detail()` the water gate
+  `wet = smoothstep(0.0, 0.06, c.b - max(c.r, c.g)*0.8)` is also nonzero on neutral grey (concrete) and on the crags' cool
+  stone (HD crags go through the ground shader). Phase 3's supplied-tile calibration (`uV6 > 2.5`, ×(1.78, 1.37, 1.23))
+  was weighted by `wet` alone, so it warmed concrete and stone. Phase 1/2's slate grade had the same flaw, but it was milder
+  (pads (112, 107, 81)). Both are now weighted by `wet * smoothstep(0.08, 0.3, c.b - c.r)` (real water only). The baked
+  files were never wrong: the crag pictures stay byte-identical. It was the drawing that changed.
+- **Verified on HD renders** (1536×1024, same camera): south cliffs (136, 124, 51) sd 38.4, V5 P4 (136, 124, 51) 38.2;
+  concrete pad (98, 99, 72), the same as before V6.
+- **Water:** Phase 2 water (52, 67, 97), sat 0.46, is closer to the target (54, 67, 96), sat 0.44, than the supplied tile
+  (49, 64, 95), sat 0.49, and it is smoother. Phase 2 water is the default; `?v6water=1` brings back the supplied tile with
+  the Phase 3 shoreline art.
+- **Shorelines (art.js, paint only; water cells and boundaries unchanged):** the bank outline wanders (two noise octaves,
+  ±0.07 of the band); bare soil between rocks on the shore tile is blended down (`soil6`, up to 55% off the wet side); the
+  wet dark edge is kept; 60% of the bank boulders are 1.25× larger.
+- **Bridge approaches:** the abutment decal is 0.78× (a 39% smaller area), its stone joints are pulled toward the local
+  mean, and its edges are feathered into the dirt by distance from the anchor. The bridge model is unchanged.
+- **Switches:** `?v6p4=0` (back to Phase 3: tile water and ungated grade, no polish); `?v6water=1`; all earlier ones stay.
+  The mapExtra flag `v6p4` is in the ground key, so the Copper Bluffs bake was rebaked. map-check passes (bluffs OK).
+
+## V7 Phase 1: vegetation and forest composition (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+V6 Phase 4 is the shoreline and water baseline; cliffs (V5 Phase 4, 1.8x), shorelines, water, bridges and concrete are locked.
+MAPS bluffs `vegV7: true`; `?v7=0` puts back V6 Phase 4's woods (the ground and crag bakes carry `v7` in their key, so
+with `?v7=0` they are painted in play). Looks only: `G.terr` is untouched, so blocking, pathfinding and the map are the same
+(map-check OK).
+
+- **Decorative placement apart from blocking** (art.js groundPainter `woods7`): every woods cell still blocks and still
+  holds at least one tree, but where the trees stand, how many and how big comes from a draw of its own (r7) and a slow
+  cluster field (`sizeNoise`, about 3.4 cells across, plus a finer one). Cores (field > 0.56): 2 (sometimes 3) trees, big
+  ones in the middle; gaps (< 0.4): one small tree and more undergrowth; in between 1–2. Trees on a wood's edge lean 4.5 px
+  toward its inside, leaving a ragged rim of grass inside the edge cells. Pines in the middle, leafy trees more often at the
+  edges (about 50% there, 28% inside). Second and third trees are small or saplings (V2 small pines and leafy trees at
+  0.6x, uniform scale only); every tree gets 0.93–1.07x so none are alike. 7% of edge cells take a small rock pile.
+  rs's draws are kept, so nothing else on the map moves. Trees: 3,265 to 4,030 (+23%).
+- **Sprites** (tpack.js `tpackV7Sprite`): each made from the 4x strip in one resample (before, the canopy narrowing
+  resampled it a second time and softened it); canopies 86% as wide (from 80%); the foliage graded first: unsharp 0.18
+  (7 px box at 4x), contrast 1.08 about mid grey, lit tops +6 toward the crown's top. Filled when the strip arrives (`tpackV7Refill`).
+- **Low growth in the ground** (art.js `lowGrowth7`, stamps with `low`): forest floor pools under woods cells, a contact
+  shadow at every tree's foot, shrubs (in woods cells and on grass by a wood), grass tufts (by woods, and 9% of other grass
+  cells). None on the pads, within 0.9 cell of a track or 2 cells of a bridge end. Painted into the ground: no texture slot, no cost
+  a frame, under every unit, never in pathfinding.
+- **Why it needed the shader:** gl.js `detail()` replaces painted grass with the grass texture and keeps only 0.8–1.2 of
+  the painted light, so dark shrubs vanished. Low growth is painted in a deep green no grass has (green over red: painted
+  grass reaches 1.43 at the 99th percentile; low growth 1.6–2+). With uniform `uV7` (Copper Bluffs only) such pixels keep
+  0.38–1.4 of their light and a deeper green tint. No new texture.
+- **Measured (HD, the usual camera):** cliffs S (133, 121, 50) sd 39.5 vs (136, 124, 51) 38.4 (trees in the window);
+  pad (99, 100, 72) vs (98, 99, 72). Crag pictures byte-identical.
+- **For supplied art (Phase 2):** the asset spec is `docs/v7-vegetation-asset-spec.md`. Trees and saplings will join the
+  stand list. Supplied bushes and tufts painted into the ground would lose their colour to the grass shader (only light
+  is kept), so they need to go into the per-tile overlay the shader leaves as painted (the marks layer, uD), or the
+  shader needs a colour-keep mask. That is to be decided in Phase 2.
+
+## V7 Phase 2: the supplied vegetation artwork (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+The Red Horizon V7 Vegetation Pack (36 RGBA pieces at 4x with a manifest of anchors; kept in `maps/designs/sheets/veg-v7/`)
+built by `python3 -I tools/tpack/v7_art.py maps/designs/sheets/veg-v7 <repo> spruce_01 spruce_03` into `pics/veg-v7.webp`
+(3349 x 198, 417 KB, lossless) and `tpack/veg-v7.json`. MAPS bluffs `vegArt: true`; fetched only for its map
+(tpack.js `tpackV7ArtLoad`). V7 Phase 1 is kept: `?v7p2=0` (its files are in `backup/v7-phase1-2026-11-30/`).
+
+- **Inspection:** every tree and sapling stood on a turf mound left from its source picture; most pieces had a pale halo
+  from the removed background; spruce_01 and spruce_03 had blocky, clipped shadows and ragged crowns. Anchors matched the
+  trunk bases.
+- **Clean-up (v7_art.py):** the turf taken off round the trunk (a band at the foot, all but the brown trunk column); edge
+  texels brighter than the solid texels beside them take their colour and fade a little; specks dropped; the supplied
+  cast shadow removed and made again from the silhouette (down and right, flattened, 0.5 at most), so no shadow is doubled
+  or clipped and the new trees cast the same kind as the V2 ones. Bushes and tufts get a soft contact ellipse in the game.
+  No sharpening, no stretching: each sprite is one resample from 4x at a uniform scale.
+- **Kinds tested one at a time** (HD, the usual camera; `?v7cat=` or `window.V7_CATS`): pines: lighter, yellower and thinner
+  than the V2 pines and the target's dark full pines: **V2 pines kept** (off by default; `?v7cat=pine,...` to see them).
+  Spruces 02 and 04: used, in stands (a slow field, about a quarter of the conifers). Broadleaf: round crowns and clean
+  trunks, better than V2's speckled leafy trees: used. Saplings, bushes, tufts: used.
+- **Placement:** Phase 1's clusters unchanged (the same draws); the art only replaces the sprite chosen. Saplings and shrubs
+  mostly on the woods' edges, tufts in the forest floor and by woods, thinned to 8,387 undergrowth pieces (3,543
+  shrubs, 4,844 tufts); trees 4,026 as in Phase 1; none on pads, tracks, by bridge ends or within 2 cells of a crag.
+- **Undergrowth layer (art.js `lowVegDraw`, G.ground.low):** not painted into the ground (the grass shader keeps only the
+  light of what is painted there, not its colour) and not in the battle-marks layer (stage 6, the baked ground on the GPU,
+  rebuilds that from G.marks only). It is drawn in the frame right after the ground and before bodies, wrecks, trees and
+  units (ui.js), in its own colours: it can never cover a unit and is not in pathfinding. Near views draw the pieces one
+  by one (crisp in HD frames); past 900 on screen it switches to cached view-plane blocks like the trees' (at 1x). No new
+  texture slot: the ground shader is untouched by it.
+- **Ground:** with Phase 2 the procedural shrubs and tufts of Phase 1 are not painted into the ground (the forest floor
+  and contact shadows still are), so the Copper Bluffs ground and crag bakes were made again (crag pictures byte-identical).
+- **Measured (HD, the usual camera):** cliffs S (135, 123, 51) sd 38.4, exactly V6 Phase 4's; pad (99, 100, 72); water
+  (53, 67, 97). map-check OK. Memory: the strip decodes to about 2.6 MB; the made sprites about 1 MB at HD.
+
+## V7 Phase 3: forest composition and vegetation polish (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+V7 Phase 2 is the vegetation baseline; `?v7p3=0` puts it back (MAPS bluffs as before; tpack.js `tpackV7P3`, mapExtra `v7p3`).
+
+- **Species mix** (`TPACK_V7_MIX`, of the trees that are not saplings): 65% V2 pines, 20% V7 spruces 02/04, 15% V7
+  broadleaf, in zones: two slow fields (about 1.3 cells a step) cut at the woods cells' own quantiles, so each species
+  stands in groups; a stray broadleaf in conifer zones (3%) and conifer in broadleaf zones (12%). Measured: 63.8% pines,
+  20.2% spruces, 16.0% broadleaf (Phase 2 was 32 / 17 / 50, which made its woods light and leafy).
+- **Groups:** at most 2 trees a cell (3 before in cores), crowns kept at least 11 px apart (9 before); edge cells hold no
+  big trees and their second tree is always a sapling. Every woods cell still holds a tree; the cells block as before.
+  Trees 3,925 (Phase 2 4,026), of them 1,016 saplings.
+- **Contact shadows** (ground, `shadow3`): a tight dark core at the trunk and a soft pool under the crown, in the deep green
+  the shader keeps (V7 Phase 1). The sprites' own cast shadows are unchanged (no second long shadow).
+- **Conifer green** (tpack.js `tpackV7DeepGreen`, V2 pines and V7 spruces only): less red and blue, saturation 1.15 about
+  each texel's light, 0.9-0.98 darker (lit texels less), trunks and painted shadows untouched; made once per sprite. No
+  sharpening, no stretching. Broadleaf as supplied, so its brighter tops stand out against the pines.
+- **Undergrowth:** only on the woods' edges and by rock outcrops (none scattered on open grass), thin inside the woods
+  (shrubs 6%, tufts 10% kept there). 7,708 pieces (3,649 shrubs, 4,059 tufts), from Phase 2's 8,387.
+- **Cost, measured apart** (the shot camera, zoom 0.88, HD sprites, each draw function timed 40 times on a 2D canvas in
+  headless Chromium: relative, not a device figure; the headless WebGL is software, about 4 s a frame, so its per-part frame
+  times are noise): undergrowth 0.8 ms (Phase 2 1.0) with 3,968 pieces in view, from cached blocks (more than 900 in view);
+  trees 102 ms (Phase 2 104) for 2,127 in view, drawn one by one (96 vs 128 ms without the far blocks). The trees cost
+  about a hundred times the undergrowth. ui.js now times the undergrowth as its own part (`low` in drawParts, the match
+  report's frame stats), so real devices will show it.
+- **Batching:** the WebGL renderer already packs pictures up to 400 px into shared atlas pages and draws them in batched runs
+  (gl.js stage 2b), so the individually drawn pieces are batched on the GPU; what is left per piece is the JS of recording
+  it, which the far blocks remove. Nothing was cut in quality; a device test should come first.
+- **Measured (HD, the usual camera):** cliffs S (136, 124, 51) sd 37.9; pad (100, 101, 73); water (53, 67, 97); map-check OK.
+
+## V8 Phase 1: grass and dirt tracks (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+V7 Phase 3 is the locked vegetation baseline. MAPS bluffs `groundV8: true`; `?v8=0` puts back V7 Phase 3's ground
+(tpack.js `tpackV8For`; mapExtra `v8`, so the Copper Bluffs ground and crag bakes were made again; crag pictures identical).
+
+- **Why the grass was a carpet:** (1) the grass tile (512 px) repeated every 60 world px, so at play zoom about 7 texels
+  fell on each HD screen pixel and its blades were averaged away by the mipmaps; (2) it was blended with two turned copies
+  (0.25 and 0.22), and an average halves the blades' contrast; (3) no anisotropic filtering, though the ground is seen
+  squashed 2:1 and turned, so the mip level follows the longer axis and blurs the other; (4) the tiles themselves (grass,
+  dirt, dry grass, sand) are four-way mirror images (each differs from its mirror by 2-4 of 255): kaleidoscope tiling, which
+  shows as soon as a tile is drawn larger. Colour was not the problem: on screen our grass averaged (119, 130, 43), the
+  target's (118, 131, 34).
+- **Grass (gl.js `detail()`, uniform `uV8`):** the tile at 96 px a repeat, its two turned copies switched in patches (a
+  narrow smoothstep on a slow noise) instead of averaged, the third layer off; small clumps from the ground's position in
+  two sizes (2.6 and 5.5 px; tips +10%, tufts -20%, their density drifting); dry patches 0.22 (from 0.6), none on ramps;
+  a touch less yellow (x 0.97, 1.01, 0.86). Measured on screen: (102, 117, 32), target (104, 118, 29).
+- **Anisotropic filtering** (`EXT_texture_filter_anisotropic`, up to 8x) on the grass, dirt, dry-grass, grass-rock and sand
+  textures, on this map only; `?aniso=N` to try another level, 1 for none. The headless renders here are made with
+  `aniso=1`: the software WebGL stalls on 8x over an HD frame. A real GPU does it at almost no cost, so on a device the
+  grass will be a little crisper than these pictures.
+- **Tracks (art.js, painted; `trk8`):** not one pale band but worn earth from the middle of the earth palette, the width
+  drifting slowly (+-6 px), ragged edges, grass in tongues down the middle and in tufts at the edges, four faint wheel ruts
+  (two each side, 34% darker, broken by noise). The bridge approaches keep their approved look. In the shader (uCellT green:
+  the cells near a track, made in gl.js from G.road; no new texture) the earth is never the bright sand: half dirt, half
+  sand tile, tinted (1.06, 1.17, 0.96), with more of the painted light kept (0.55-1.16) so the ruts show. Measured:
+  (155, 127, 62), target (160, 133, 65); V7 Phase 3 (181, 145, 81).
+- **Dark ovals:** they were the ground dressing's dry-weather "puddles" (look.js `dressFor`), and its oil blotches on the
+  tracks: none on this map now (the other dressing stays).
+- **Ramps (uCellT blue: sloping cells, not by a crag):** no dry patches, a little less yellow, the lit side capped at 1.06
+  (it bleached to yellow); worn earth on them through the tracks' rule. Bare patches off the tracks 45% as strong.
+- **Locked work** measured unchanged: cliffs S (135, 124, 49) sd 38.7, pad (100, 102, 71), water (53, 67, 97). map-check OK.
+- **New textures** would take this further: `docs/v8-ground-texture-spec.md` (seamless, not mirrored, 1024 px, 8-cell
+  grass and 6-cell track repeats; in the slots used now).
+
+## V8 Phase 2: the supplied ground tiles (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+The V8 Ground Asset Pack (grass_v8, road_earth_v8, worn_grass_v8: 1024 x 1024; kept in `maps/designs/sheets/ground-v8/`),
+built by `python3 -I tools/tpack/v8_art.py maps/designs/sheets/ground-v8 <repo>` into `textures/v8/grass.webp`,
+`road.webp`, `worn.webp` (512 x 512, 82-135 KB each). MAPS bluffs `groundV8Art: true`; `?v8p2=0` keeps Phase 1's ground on the
+usual tiles. Fetched only for this map (gl.js), so other maps load nothing new.
+
+- **Inspection:** none is mirror-tiled (each differs from its mirror by 9-22 of 255; the old tiles by 2-4). Each had a faint
+  light line where it wraps (the step across the edge 1.4-1.9x the step between texels inside): the build replaces the
+  outer 3 px each side with a blend across the wrap (after: 2.1-3.9 against 4.7-9.5 inside, no line). Means: grass
+  (104, 117, 17) (blue half of the 34 asked), track earth (143, 106, 54), worn grass (123, 129, 21).
+- **Slots (none added):** the grass in the grass slot (8); the worn grass in the dry-grass slot (12); the track earth in the
+  stony-grass slot (13). The dirt slot (9) is not touched: it textures every bare earth on the map, the approved shores
+  included. Swapped in by gl.js when the map is Copper Bluffs and put back elsewhere; uniform `uV8` 2 once they are in.
+- **Shader (uV8 2):** the grass at 192 px a repeat (8 cells, as drawn for), its turned copy switched in patches; the
+  procedural clumps at 40% (the tile has its own); blue x1.4 (the tile has little). The stony patches off (their slot holds
+  the earth). Worn grass on the ramps (0.38), beside the tracks (0.45 of the track mask) and in a few soft patches (0.25);
+  bare patches on a ramp's sides mostly worn grass (0.6). The tracks: the supplied earth at 144 px (6 cells), its turned
+  copy switched in patches, tinted (1.2, 1.31, 1.3); Phase 1's painted ruts, edges and width as they were.
+- **Still on:** the track mask (uCellT green), the ramp mask (blue), anisotropic filtering (now also on the swapped tiles,
+  as it is set on the texture objects), no puddle ovals.
+- **Measured** (HD, the usual camera, `aniso=1`): grass (102, 117, 27), target (104, 118, 29), Phase 1 (102, 117, 32);
+  tracks (148, 120, 61), target (160, 133, 65), Phase 1 (155, 127, 62); cliffs S (135, 124, 47) sd 38.5, pad (99, 101, 69),
+  water (53, 67, 97). No rebake: the painted ground is the same (the tiles are the shader's).
+- **Cost:** three 512 px textures in place of three (the same memory once swapped), 350 KB to download, this map only.
+
+## V8 Phase 3: ground finish (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+V8 Phase 2's three tiles and repeats kept. `?v8p3=0` for Phase 2 (tpack.js `tpackV8P3`; mapExtra `v8p3`, so the Copper Bluffs
+ground and crag bakes were made again; crag pictures identical; gl.js uV8 3).
+
+- **Meadow:** broad, soft light and shade (two noises, 430 and 180 px; +-9%), the darker drifts a deeper green (x 0.93, 1, 0.9),
+  the lighter not yellower. Grass average unchanged: (102, 118, 27). Broad variation (std of 48 px block means) 21.3 -> 22.1.
+- **Tracks (art.js, V83):** 3 px wider, the width drifting +-9 (from +-6); three ruts each side of the middle that wander
+  (+-0.3 of the half width over about 5 cells, so none run parallel and now and then two cross), one coming and going (a
+  branch) and a fourth near the middle at times; grass in tongues down the middle, in patches between the ruts (most of the
+  track's width) and along the edges; ragged edges +-12. Where a track's end meets another track (JN8), a ragged patch of
+  worn bare ground, its ruts fading out. Tint (1.3, 1.44, 1.38) in the shader: measured (158, 130, 64), target (160, 133, 65).
+- **Sandy patches by the crags:** uCellT alpha marks cells 2-5 from a crag (not next to it: the foot, its scree and talus,
+  as approved); there bare and sandy patches become mostly worn grass (0.72), as on the ramps.
+- **Locked work:** cliffs S (135, 124, 47) sd 38.6, pad (100, 102, 69), water (53, 67, 97); map-check OK. Anisotropic
+  filtering, the track and ramp masks and lazy loading as in Phase 2.
+
+## V9 Phase 1: rocks and environmental details, findings (Copper Bluffs; branch claude/ra2-models, 2026-11-30; report only)
+
+V8 Phase 3 is the locked ground baseline. No rock code or art was changed in this phase: findings and the artwork spec
+(`docs/v9-rock-asset-spec.md`) for the owner first.
+
+- **Three rock sets on Copper Bluffs:** `pics/rocks.webp` (terrain pack V2: 6 piles, each about ten small cube-like stones
+  with near-white tops; strip 959 x 175 at 4x, the widest 61 view px) on rocky cells and beside them, drawn at 0.22-1.04 of
+  their size; the V5 boulders (`pics/boulders-v5.webp`, 8 brown sandstone boulders, each on a grass base from its source)
+  at the crags' feet and rims; the V6 bank boulders (`pics/boulders-v6.webp`, 10, orange) on the banks, loaded with the V6
+  package. Counts (without the V6 package): 619 rocks: 394 V2 piles, 225 V5 boulders.
+- **Why they look fragmented and noisy:** the V2 piles are many small stones with bright tops, so shrunk to 0.2-0.5 they turn
+  to speckle; and every rock sprite (`rockSprite`, `tpackBoulder`, `tpackV6Sprite`) is kept at the strip's 4x resolution
+  (`_k = 4`) and shrunk by the GPU as it is drawn (2x in HD frames, 4x otherwise) from atlas pages with no mipmaps, which
+  aliases. Trees, by contrast, are made at the frame's own size (HD.K). The rock caches are also keyed by an unrounded
+  scale, so nearly every rock has its own little canvas (hundreds).
+- **Walkability:** 246 of the rocks stand on walkable cells (104 V2 piles beside rocky cells, 142 V5 boulders at cliff feet
+  and rims, up to 0.86 of a 60 px boulder). They are upright and sorted with the units, so they can cover part of a unit
+  behind them and make open ground look blocked.
+- **What the renderer can do without gameplay changes:** larger boulders and clusters, yes: rock pieces are upright sprites
+  of any size (pictures up to 400 px share the atlas pages; larger get their own texture), placed by art.js groundPainter
+  only for looks; blocking comes from the cells (rocky cells, `t === 3`, 100 on this map, plus crags and water). Plan for
+  Phase 2, once art arrives: big boulders and formations only on blocked cells, composed into clusters (one large, two or
+  three medium, small stones round them) with trees and bushes beside them; on walkable ground only the small flat
+  clusters, drawn in the V7 undergrowth pass (under every unit); each sprite made once at its display size (HD.K px a view
+  px, one resample), sizes rounded to steps of 0.05 so they share canvases; a soft contact shadow from the undergrowth pass;
+  the new strip fetched only for this map. No texture slot is involved (sprites are not ground textures).
+
+## V9 Phase 2: the V9 rocks (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+The Red Horizon V9 Rock Asset Pack (38 pieces at 4x, concept-sheet extractions; kept in `maps/designs/sheets/rocks-v9/`),
+built by `python3 -I tools/tpack/v9_art.py maps/designs/sheets/rocks-v9 <repo> R05 R06 M05 F03 L05 ML01` into
+`pics/rocks-v9.webp` (4006 x 152, 399 KB) and `tpack/rocks-v9.json`. MAPS bluffs `rockV9: true`; `?v9=0` for V8 Phase 3's
+rocks; `?v9cat=L,M,F,S,ML,MM,R` or `window.V9_CATS` to test kinds (default all but R). Fetched only for this map.
+
+- **Inspection:** colour and light right (warm grey-beige, broad faces, light from the upper left, one soft shadow down and
+  right), anchors at the front contact (three moved 5-11 px to the measured contact: L04, F01, F03). Faults from the
+  extraction: detached shards of neighbouring rocks (L03, M05, M08, F02, F04, ML01, ML03, R05, 100-1,500 px each), thin
+  ragged fringes on many right edges, holes (R06); highlights a little over the spec (99.5th percentile 208-232).
+- **Clean-up:** the solid body opened (fringes under about 6 px at 4x go, broad faces stay), only the main mass kept, the
+  shadow kept where it is dark and not the rock's own fringe, highlights over 215 eased. **Rejected** (worse than they
+  should be after cleaning): R05 (broken arch), R06 (hole), M05 (fragmented), F03 (stray piece), L05 and ML01 (fringes).
+  32 kept: L 5, M 7, F 3, S 8, ML 2, MM 3, R 4.
+- **Kinds tested one at a time** (HD, same camera): L, M, ML and MM clearly better than the old piles; S subtle, under the
+  units; F only where two rocky cells sit side by side on the screen (4 such pairs), so the formation's footprint stays on
+  blocked cells; R acceptable but grey where the approved V6 bank boulders are warm like the target's banks: **R kept off**
+  (the V6 boulders stay).
+- **Placement (art.js `cluster9`, draws of its own):** upright V9 rocks only on blocked cells: on each rocky cell a
+  formation (over a side-by-side pair) or a large boulder (0.76-0.84 on a lone cell so it stays on it, 0.92-1 in an outcrop),
+  mossy near woods; a medium one beside it at times; the woods' edge stones now mossy or plain medium boulders at about the
+  old stones' size; small flat clusters on the walkable cells next to an outcrop and in place of the old piles on open
+  ground (drawn with the undergrowth, under every unit, with a faint contact shade); a soft contact shade under each
+  upright rock in the undergrowth pass (their own cast shadow is in the picture; no second one).
+- **Sprites at display size:** V9 rocks, and on this map the V5 and V6 boulders too, are made once at their display size
+  (HD.K px a view px, one resample: `tpackDisp`), sizes in steps of 0.05 (`tpackV9Q`), instead of 4x canvases shrunk by
+  the GPU without mipmaps. Distinct rock sprites 619 -> 158.
+- **Counts:** upright rocks 619 -> 555; upright rocks on walkable cells 246 -> 142 (all of them the locked V5 cliff-foot
+  boulders); undergrowth pieces +527 (197 flat clusters, 330 shades). No texture slot; the ground and its bakes unchanged
+  (restamped only). Cliffs S (135, 124, 47), pad (100, 102, 69), water (53, 67, 97): unchanged. map-check OK.
+
+## V9 Phase 3: rock composition and polish (Copper Bluffs only; branch claude/ra2-models, 2026-11-30, not released; awaiting approval)
+
+V9 Phase 2 is the working rock baseline; `?v9p3=0` puts it back exactly (tpack.js `tpackV9P3`, mapExtra `v9p3` outside the
+ground key: the ground and its bakes unchanged, restamped only). The Phase 2 strip is kept; Phase 3 picks from it by name.
+
+- **Sprites, looked at again** (holes inside the outline, solidity against the convex hull, fragments, by eye at 1.5x):
+  **kept** L02, M02, M03, M06, M07, F02, S01-S08, ML03, MM01, MM03 (17). **Rejected** now: L01, L03, L06, M04 (thin leaning
+  slabs or spires; L06 also 98 hole px), L04 (a hollow arch), M01 (a leaning slab, a gap under it), M08 (cut off on its
+  right), F01 and F04 (spires, 59 and 467 hole px), ML02 and MM02 (torn). With Phase 2's six, 17 of 38 rejected. R01-R04
+  sound but not used (the V6 bank boulders kept).
+- **Large boulders** (`V9_P3_POOL.BIG`): L02 and the solid mediums drawn 1.38x (their 4x source is still larger than the HD
+  sprite, so nothing is enlarged past it). One true large boulder is thin variety: new large boulders would help.
+- **Light** (`tpackV9Contrast`, once per sprite): lit faces lighter and shaded ones darker about mid grey (x1.18), the
+  brightest eased under about 212; the cast shadow and edges as they are. **Contact shadow:** a second, darker, tighter
+  core under each upright rock.
+- **Composition:** each rocky cell's boulder gets a ring of 2-4 small flat stones (0.5-0.9) on the open cells round it, at
+  uneven angles and 0.6-1.15 cells out; the mossy stones at the woods' edges one or two flat stones in the grass outside;
+  formations now found (Phase 2's check looked at a partner already laid out, so none was ever placed): 4, on the four
+  side-by-side pairs, their foot inside a rocky cell. No cell changed.
+- **Cliff-foot boulders:** of the V5 boulders on open cells (142), those up to 0.42 of their size (61) are laid flat as
+  small stone clusters under the units; the larger ones (81), part of the crag's foot, stay upright. All V5 boulders on this
+  map a third of the way toward the V9 grey-beige (`tpackV5Harmonize`); the crags, their texture and scree untouched.
+- **Counts:** upright rocks 555 -> 493, on open cells 142 -> 81 (all V5, none V9); distinct rock sprites 88 -> 70; flat
+  stones 197 -> 526, shades 330 -> 329. Cliffs S (135, 124, 47), pad (100, 102, 69), water (53, 67, 97): unchanged.
+
+## V9 Phase 4: the final replacement rocks (Copper Bluffs only; branch claude/ra2-models, 2026-12-01, not released; awaiting approval)
+
+V9 Phase 3 backed up in `backup/v9-phase3-2026-12-01/`; `?v9p4=0` gives Phase 3 exactly, `?v9p3=0` Phase 2. The Red Horizon
+V9 Final Rock Pack (9 pieces at 4x; kept in `maps/designs/sheets/rocks-v9-final/`), built by
+`python3 -I tools/tpack/v9f_art.py maps/designs/sheets/rocks-v9-final <repo> R08` into `pics/rocks-v9f.webp` (1853 x 165,
+253 KB) and `tpack/rocks-v9f.json`, fetched with the V9 strip only for this map (tpack.js `tpackV9P4`, mapExtra `v9p4`
+outside the ground key). Pieces numbered 1000 + their place in that strip.
+
+- **Inspection** (each alone, on olive and on magenta, at 4x and at play size): all solid, rounded-angular boulders
+  (solidity 0.90-0.99 against their convex hull), no halo on magenta, the only canvas-edge contact the faint cast shadow at
+  the bottom (alpha under 200, no rock clipped). Holes: R08 a notch through its top-right edge (27 px): **rejected**. L08,
+  F05, F06 a stray see-through texel or two inside: filled from their neighbours. Anchors within 2-3 px of the measured
+  contact, F05's 8 px low: moved. **Kept: L07, L08, L09, R07, ML04, F05, F06, F07.**
+- **Pools** (`V9_P4_POOL`): large boulders L02, L07, L08, L09, R07 (R07, the rounded inland one, at 0.92); the solid mediums
+  back to being mediums only (Phase 3 drew them 1.38x as stand-in large ones); mossy large ML03, ML04; formations F02, F05,
+  F06, F07. Medium, small and mossy-medium pieces, the V6 bank boulders, placement, rings of flat stones, contact shades,
+  display-size sprites and 0.05 steps as in Phase 3. Each new formation tested alone on the four formation spots: all fit
+  their pair of rocky cells.
+- **Counts:** upright rocks 493, on open cells 81 (both unchanged); distinct rock sprites 70 -> 73. Cliffs S (135, 125, 48),
+  pad (100, 102, 69), water (53, 67, 97); map-check OK.
+
+## V10 Phase 1: gold ore and gems, findings (Copper Bluffs; branch claude/ra2-models, 2026-12-01; report only)
+
+V9 Phase 4 is the locked rock baseline. No resource code or art changed; the artwork spec is `docs/v10-resource-asset-spec.md`.
+
+- **Sources:** Copper Bluffs uses MAPS `fields: { ore: 'ore-bluffs', gems: 'gems-pack2', N: 8, NG: 8 }`. `pics/ore-bluffs.webp`
+  is cut from the owner's map picture (`tools/pics/map-fields.py`, picked out by colour at about 30 picture px a cell), and
+  `pics/gems-pack2.webp` comes from terrain pack V2 (`tools/tpack/fields.py`). Both strips are 8064 × 528 RGBA: 8 × 8 = 64 cell
+  tiles × 4 stages, each tile 126 × 132 at K = 3 (42 × 44 view px: the cell's diamond plus 16 px of headroom). Other maps
+  use `pics/ore.webp` and `pics/gems.webp` (6 × 6 tiles, models.js `FIELD_PICS`).
+- **Display:** one tile per ore cell, upright, sorted by depth with the scenery (ui.js `drawOre`, art.js `mapFieldSprite`),
+  drawn every frame. 42 × 44 view px is 84 × 88 screen px at HD zoom 1 and about 294 × 308 at the maximum zoom (3.5, HD).
+  The tune (`TERRAIN_TUNE` oreScale 1.2, oreDouble) draws the gold 1.2× larger, plus a second shifted set over it.
+- **Why the gold reads as particles:** the source holds about 30 px per cell, against 68 screen px per cell across at HD
+  zoom 1. So the nuggets are upscaled about 2.3× (the tune adds 1.2×), then drawn from 3× canvases that the GPU shrinks from
+  atlas pages without mipmaps (the same speckle the rocks had before V9). The double set doubles the count. Measured on screen:
+  ours and the target both read as about 3 × 3 px gold blobs; the target's are cleaner and higher-contrast. Our gems are
+  flat 3 × 3 px coloured dots plus white specks.
+- **Repetition:** a cell shows the tile of its place in an N × N block (cx % 8, cy % 8), so every field shares one 8 × 8
+  pattern, aligned to the map grid.
+- **Depletion:** stage by amount (drawOre): 3 at 190 or more, 2 at 120, 1 at 60, 0 below. A field starts at 375 a cell
+  (ORE_START 1.5 × ORE_MAX 250), so every cell starts at stage 3. The four stages are made offline by
+  `tools/pics/cut-field.py`: crystals removed from the same picture (CLEAR=1: they just go), so their positions are kept.
+  Copper Bluffs: 181 ore cells and 154 gem cells in 7 fields.
+- **What the renderer can do (looks only; harvesting, regrowth, thresholds and trucks untouched):** compose individual
+  pieces into per-cell tiles at load. Each cell gets a deterministic arrangement from a hash of (cx, cy) plus the field, so
+  there is no shared grid pattern, and each piece gets a fixed rank: stage k keeps the pieces ranked under 30%, 55%, 80% or
+  100%. Pieces keep their places while mined and come back in order as ore regrows. Tiles are made at display size (HD.K px a
+  view px, as V9's rocks), only for the stage each cell is at, in an LRU cache. Memory at HD is about 30 KB a tile: 335 cells
+  at once is about 10 MB worst case, capped by the LRU to about 4–6 MB on phones (a quarter at 1×). The download is a single
+  small strip (about 100–200 KB). No texture slot, fetched only for this map, with a rollback switch.
+- **Recommendation:** individual mineral sprites, not complete field atlases. Field pictures repeat, cannot keep crystal
+  positions across four separately painted stages, and do not fit the cell diamonds exactly (today's had to be cut and
+  warped).
+
+## V10 Phase 2: gold ore and gems from single pieces (Copper Bluffs only; branch claude/ra2-models, 2026-12-01, not released; awaiting approval)
+
+V9 Phase 4 is the locked rock baseline. MAPS bluffs `resV10: true`; `?v10=0` gives V9 Phase 4's field pictures. The V10
+Resource Asset Pack (33 procedural mesh renders at 4x; kept in `maps/designs/sheets/res-v10/`) is packed unchanged by
+`python3 -I tools/tpack/v10_art.py maps/designs/sheets/res-v10 <repo>` into `pics/res-v10.webp` (1314 × 44, 31 KB) and
+`tpack/res-v10.json` (cluster gem counts set by eye: red 3, blue 2, green 3, yellow 2, violet 3). Fetched the first time a
+Copper Bluffs ore cell is drawn.
+
+- **Inspection** (olive and magenta, 3×): all 33 single solid pieces, no holes, clean edges, lit from the upper left,
+  anchors on the lowest opaque row. All kept. Yellow gems are close to gold in colour, but they appear only in gem fields,
+  mixed with the other four colours.
+- **Composition** (tpack.js `tpackV10Layout`, `tpackV10Cell`; art.js `drawOre` uses it first; mapExtra, ground and bakes
+  untouched): each cell's own arrangement from a hash of its place, so there is no shared 8 × 8 pattern and no oreScale or
+  second set for it.
+  - Gold: 2 large, 4 medium and 4–6 small, 10–12 nuggets, mean 10.9.
+  - Gems: a cluster, 2 large and 2–3 medium, 6–8 gems, mean 7.1.
+  - Placed in the cell's diamond, each clear of the others by most of its width (14 tries, else the clearest), drawn back
+    to front.
+  - Pieces drawn at 0.78 (gold) and 0.82 (gems) of the spec's size: at full size they covered the cell and hid the grass.
+  - The gold lifted brighter and yellower once at load (green × 1.15, lit texels most): on screen (205, 180, 59), target
+    (193, 176, 51). Its cover is 31% of the field against the target's 19%, because of the 10–12 count asked for.
+  - Each piece sits on a soft engine shadow (down and right); none is in the art.
+- **Depletion:** fixed ranks from a shuffle; stages 3, 2, 1 and 0 (drawOre's 190 / 120 / 60 thresholds) keep the first
+  100%, 80%, 55% and 30% (gold mean 10.9, 8.9, 6.2 and 3.2), and an empty cell is not drawn. Checked on every cell: each stage
+  is a subset of the next, layouts are the same when made again, and a field taken to stage 0 and regrown to full renders
+  pixel-identical to the start (0 differing pixels).
+- **Cost:** a tile (HD: 96 × 100, 37.5 KB; 1×: 48 × 50, 9.4 KB) takes about 0.1 ms to make (headless), at most 6 ms of making
+  a frame (the old picture stands in meanwhile), only for the stage a cell is at. LRU cache bounded at 24 MB on a computer
+  (GROUND_ROOMY) and 8 MB on a phone (about 210 HD or 850 1× tiles). Drawing is one tile a cell, as before. No texture slot.
+- **Locked work:** cliffs S (137, 123, 48), pad (100, 102, 69); the water mean moved to (56, 67, 102) only because blue gems
+  fall in the water measure. map-check OK; ore amounts, harvesting, regrowth, the economy and trucks untouched.
+
+## V10 Phase 3: resource polish (Copper Bluffs only; branch claude/ra2-models, 2026-12-01, not released; awaiting approval)
+
+V10 Phase 2 is the baseline; `?v10p3=0` gives it back (tpack.js `V10_P3`; its layouts and tiles are keyed apart).
+`?v10gem=N` tries another gem size (% of Phase 2's). The same 33 pieces; no new art needed.
+
+- **Gold:** 7–9 nuggets a full cell (1–2 large, 2–3 medium, 3–4 small; mean 7.66), each drawn at 0.78–1.18 of Phase 2's
+  size (mean 0.98). Colour remapped once at load by each texel's own light along a ramp: deep ochre (96, 62, 10), ochre
+  (168, 118, 18), gold (226, 188, 38), bright (246, 224, 72), pale-gold peak (252, 242, 140), replacing Phase 2's even lift.
+- **Gems:** 0.85 of Phase 2's size (0.80 tested: sparse); per-gem size 0.92–1.08; saturation 0.85 and facet contrast 1.35
+  once at load. Count kept: 6–8 a full cell (mean 7.1).
+- **Stages:** gold 7.66, 6.14, 4.14 and 2.14 nuggets (100 / 80 / 55 / 30%); gems 7.1, 5.9, 4.0 and 2.7. Nested at every
+  cell; a field taken to stage 0 and regrown renders identical to the start.
+- **Cache on phones and tablets** (simulated: the map's fields scrolled across twice at the touch minimum zoom 0.75, HD, the
+  phone budget of 8 MB): a phone (844 × 390) sees at most 105 ore cells; 122 tiles made again over the two scrolls, the worst
+  frame 6.6 ms. A tablet (1366 × 1024) sees all 335 at once, more than 8 MB holds: with plain LRU every frame made tiles
+  again (13,950 rebuilds). Now a tile drawn this frame is never let go, and the budget grows to 1.25× the most tiles one
+  frame has drawn lately (`v10Peak`): 0 rebuilds, peak 12.3 MB (every cell's tile at one stage).
+- **Measured** (HD, the usual camera; the same gold mask on all three): gold cover 23.7% (Phase 2 33.1%, target 19.8%); gold
+  mean (197, 167, 62), lit (233, 217, 88), shade (164, 119, 49); target (192, 176, 50), (244, 227, 83), (156, 137, 23). Cliffs
+  S (134, 125, 48), pad (100, 102, 69). map-check OK.
+
+## V11 Phase 1: terrain cohesion audit (Copper Bluffs; branch claude/ra2-models, 2026-12-01; report only)
+
+V10 Phase 3 is locked. No code or art changed. The full report is `docs/v11-phase1-audit.md`. In brief:
+- The map is greener, brighter and shallower in its darks than the target.
+- The HD frame is sized to the view rather than the screen and is shown with bilinear filtering; sprites are point-sampled.
+  Together these cause aliasing and wasted pixels.
+- Copper Bluffs still decodes the 32 MB of old field strips that V10 replaced.
+- Proposed order: screen-resolution frame and sprite filtering; drop the old field strips; grade; shadows and grounding;
+  shorelines; pads; composition; a V10 cache ceiling.
+
+## V11 Phase 2: HD rendering foundation and memory (Copper Bluffs; branch claude/ra2-models, 2026-12-01, not released; awaiting approval)
+
+The full report is `docs/v11-phase2-report.md`; real-device steps are in `docs/v11-device-testing.md`. MAPS bluffs
+`hdV11: true` (with HD on). `?v11p2=0` gives V10 Phase 3 exactly (checked pixel-identical); other maps are unchanged
+(Crossroads Village pixel-identical). V10 Phase 3's gl.js, art.js, ui.js and tpack.js are in `backup/v10-phase3-2026-12-01/`.
+
+- **Frame (gl.js):** `RS` is set each frame to `GLR.screenK` (ui.js: zoom × DPR) instead of HD.K.
+  - The scene, depth, normals and lit framebuffers are `fpx(VW)` × `fpx(VH)`, the drawing buffer's size.
+  - `R.present` puts the frame on the screen 1:1 with no filtering (`R.present11`).
+  - `rnd` and art.js `frameRound` snap to frame pixels at any scale.
+  - `?v11cap=N` caps RS (measuring); `GLR.v11force = false` turns V11 off at run time (tests).
+- **Sampling (gl.js):**
+  - `atlLayout`: atlas pages padded 2 px with edge extrusion (`padLevels`), 2 mip levels for colour that each sprite writes
+    for itself (boxes aligned to whole multiples of 2), normals 1 level; a layout change empties the pages (`atlEpoch`).
+  - Own textures (`spriteTex`) get full mipmaps.
+  - `drawQuads` picks each run's sampler (`R.mipS` where `mipTex` has the texture, else linear), for the normals' unit too.
+  - `?v11filter=nearest|linear|mip`.
+- **Resources (tpack.js `tpackV10Cell11`, `tpackV10Prebuild`, `tpackV10Ready`, `tpackV10NewFrame`; art.js; ui.js):**
+  - The old ore-bluffs and gems-pack2 strips are not loaded on this map (−32.4 MB decoded).
+  - The tiles are made while the Loading card shows.
+  - Stand-ins come from the same cell's other stage, or a shared tile of its kind, never the old pictures.
+  - Hard ceiling `V10_CEIL` (16 MB on phones and tablets, 32 MB on computers); tiers 2× → 1× → 0.5× when the visible tiles
+    would not fit; a tile drawn this frame is never evicted; ui.js marks frames.
+- **Diagnostics:** `?diag=1` (the `?gl=stats` box with more) and `RH_DIAG` / `GLR.diag()`: frame size and scale, memory by
+  kind, resource tier, frame-gap spikes, uploads, lost contexts. `?fixres=1` holds the resolution (ui.js autoRes off).
+- **Finding:** phones and tablets used to draw full resolution only at zoom 1; zoomed in (the starting zoom 2 included) the
+  frame was half resolution or less, stretched. V11 draws full resolution at every zoom: sharper, up to 4× the GPU fill at
+  zoom 2, about 12× at 3.5, with framebuffer memory never above the zoom-1 figure. Needs a real-device test.
+
+## V11 Phase 3: lighting, colour and depth (Copper Bluffs; branch claude/ra2-models, 2026-12-01, not released; awaiting approval)
+
+The full report is `docs/v11-phase3-report.md`; the bridge artwork audit is `docs/v11-bridge-audit.md`. `tpackV11P3(id)`: MAPS
+`hdV11` and not `?v11p3=0`. Checked: `?v11p3=0` is pixel-identical to Phase 2 (`backup/v11-phase2-2026-12-01/`), and Crossroads
+Village is unchanged.
+
+- **Grass grade:** gl.js ground shader `uV11`: grass detail −12% saturation, toward olive, +10% contrast. The painted shade may
+  come through to 0.66.
+- **Trees:** tpack.js `tpackV11Tone`, once per sprite (keys get `:t`; `V11_TONE` is set by the ground painter for the map in
+  play). Conifers darker and warmer, broadleaf lighter; trunks and dark pixels are left.
+  - art.js `treeShadows` alpha 0.6 (else 0.45).
+- **Baked shade:** art.js `P.shade`, `[x, y, rx, ry, strength]` ellipses in world px, applied in `decorate` by `shadeTile`.
+  - Each pixel takes the strongest ellipse, so shadows never pile up.
+  - It skips water and grey.
+  - It covers trees (cast and contact), upright rocks, woods interiors (5 or more woods neighbours) and crag feet (low side).
+  - It is in the ground's key (mapExtra `v11p3`) but not the crags' (`groundKey(g, true)`, look.js and bake-cliffs.js).
+- **Tree depth margin** (ui.js `treeDM`): 32 on this map, 14 elsewhere. It fixed the straight-line shadow seam.
+- **Bridge exclusion** (art.js, after the rock layout): a rock within the deck's length ± 1.3 cells and its half-width + 10 +
+  38 × scale is moved to its cell's far side (scale ≤ 0.42), or swapped for a flat V9 stone. Drawing only; blocking unchanged.
+- **Diagnostics** (gl.js, with `?diag=1`, `#diag` or `window.RH_DIAG_BUILD`):
+  - A "test controls" panel:
+    - renderer V10 / V11 / V11 old cap (`R.v11force`, `R.v11cap`)
+    - resolution auto / DPR 1 / 1.5 / 2 (`window.RH_DPR`; ui.js `layout` and `autoRes` obey it; `window.__rhLayout`)
+    - HD toggle, reset stats (`R.resetStats`), copy stats
+  - `R.spikes()` gives fps, p50, p95, p99, max and gaps since the last reset.
+  - The box also shows `R.up.fb` (framebuffer allocations), created textures, resource tiles and `R.resChanges`.
+- **Private diagnostic build:** https://claude.ai/artifact/3w7u5hzQxEPGJynv1XtnNc (slug
+  `17c0b121-39c1-4004-b9ef-3d04e33d23d1`; not the owner's build).
+  - Built with `scripts/build-single-file.py`, then 3 changes to the page:
+    - `<!DOCTYPE html><meta charset="utf-8">` at the top
+    - the title prefixed "[PRIVATE V11 DIAGNOSTIC]"
+    - a first script setting `window.RH_DIAG_BUILD = 1` and `rh-hd` to `'1'` if unset
+  - Published with the asset folders in two calls: sprites-hd alone, since all together is close to 64 MB.
+- **18 MB generic ore and gem pictures:** fetched by models.js at page load. The proposal is to fetch them at battle start for
+  maps that use them (needs the sprite rebake; see the report).
+
+## V11 Phase 4A: the modular HD bridge (Copper Bluffs; branch claude/ra2-models, 2026-12-01, not released; awaiting approval)
+
+The report is `docs/v11-phase4a-report.md`; the spec the pack was made from is `docs/v11-bridge-production-spec.md`.
+- Switches: MAPS bluffs `bridgeV11`, `tpackV11BridgeFor(id)`; `?v11bridge=0` gives Phase 3's bridge exactly.
+- **Assets:**
+  - The owner's pack is in `maps/designs/sheets/bridge-v11/`.
+  - `tools/pics/pack-bridge-v11.py <pack dir> <repo>` packs it into `pics/bridge-v11-{x,y}.webp` (each layer cut to its box,
+    shelf-packed) and `tpack/bridge-v11.json`.
+  - The JSON holds, per run and module: canvas `w, h`, origin `ox, oy` and `len` (all at 4×), and `parts[layer]` =
+    [sheet x, y, w, h, x and y in the canvas].
+- **Assembly** (tpack.js `tpackV11Bridge(b)`, cached in a WeakMap by bridge):
+  - Straight bridges of whole cells only; the sequence comes from `tpackV11BridgeSeq(n)`.
+  - The START origin is half a cell outside the bridge's low end.
+  - It is drawn at K = 2 into `under` (supports, shadow, deck, railfar) and the near rail, which is cut into 6-world-unit
+    strips by screen column along the near edge (v = W/2 − 1).
+  - Each strip is `{ kind: 'brail', x, y }` at the near edge's far end.
+  - The sheet loads in `newGround` (`tpackV11BridgeLoad(g)`, only the runs the map's bridges need), and the Loading card waits
+    (`tpackV11BridgeReady`).
+- **Drawing** (ui.js):
+  - `under` takes the place of `bridgeSprite`.
+  - The strips go into `ground` and are drawn in the list (WebGL depth `_key + 60`).
+  - The old picture, the baked concrete bridge and the V6 abutment decals are off for this map (art.js, mapExtra `v11bridge`,
+    in the ground's key but not the crags').
+- **Pack notes:**
+  - Canvases, origins and joins are exact.
+  - Y-run parapets are about 15% brighter than X-run (lighting mismatch).
+  - The shadow offset was reduced by the pack (10 right, 4 down).
+  - The look is procedural and flat at play zoom, with dim piers and longitudinal lines on the deck; see the report for
+    revision notes.
+
+## V11 Phase 4B: bridge artwork revision 2 (Copper Bluffs; branch claude/ra2-models, 2026-12-01, not released; awaiting approval)
+
+Report: `docs/v11-phase4b-report.md`.
+- **Art:** the pack is in `maps/designs/sheets/bridge-v11-rev2/` (it came with no manifest; revision 1's is copied there,
+  since the canvases are identical). It is packed to `pics/bridge-v11r2-{x,y}.webp` and `tpack/bridge-v11r2.json` by
+  `tools/pics/pack-bridge-v11.py <dir> <repo> bridge-v11r2`.
+- **Switch:** tpack.js `V11B_NAME` loads revision 2 unless `?v11bridge2=0` (revision 1, Phase 4A exactly).
+- **Occlusion:** under revision 2 the near-parapet strips sort a cell past their far end (`kd`), so a unit hard against the
+  parapet is drawn before every strip its picture reaches.
+- **Findings:**
+  - Revision 2's alpha is identical to revision 1's, and its shadows are byte-identical: it is a repaint only.
+  - Deck seams of 11–17 levels at the joins, and a tile grid.
+  - Y-run lighting is still about 20 levels brighter than X-run.
+  - Piers and parapet height are unchanged.
+  - The report lists what revision 3 needs.
+
+## V11 Phase 4C: bridge revision 3 (Copper Bluffs; branch claude/ra2-models, 2026-12-01, not released; awaiting approval)
+
+Report: `docs/v11-phase4c-report.md`.
+- **Art:** the pack is in `maps/designs/sheets/bridge-v11-rev3/`. Its manifest is in a new schema, so `manifest-v1schema.json`
+  holds the translation, and `tools/pics/pack-bridge-v11.py` prefers it. Packed to `pics/bridge-v11r3-*.webp` and
+  `tpack/bridge-v11r3.json`.
+- **Switches** (tpack.js `V11B_NAME`): revision 3 by default; `?v11bridge3=0` gives revision 2 (Phase 4B exactly);
+  `?v11bridge2=0` gives revision 1 (Phase 4A); `?v11bridge=0` gives the old bridge.
+- **Drawing:** under revision 3, `under` draws the shadow before the supports, so the piers' lit faces are not darkened. The
+  near-parapet strips sort a cell past their far end, as in 4B.
+- **Findings:**
+  - Join steps are 2.2–3.8 levels (X-run), below the asphalt's own variation.
+  - X and Y lighting match.
+  - The east pier is hidden by the approved pine on the south bank in front of it.
+  - The dashes are regular, and the asphalt has less wear than the target's.
+
+## V11 bridge revision 4, Gate 2: the Blender model (Copper Bluffs; branch claude/ra2-models, 2026-12-01; review only, not integrated)
+
+Review: `docs/v11-bridge-r4-blender-review.md`.
+- **The script:** `tools/blender/bridge-v11r4.py` builds the bridge in Blender (pip `bpy`, headless, Cycles CPU) and renders
+  the 60 module PNGs with the spec's canvases and origins. They are in `maps/designs/sheets/bridge-v11-rev4-blender/`.
+- **Seamless materials:** world space, periodic every 96 units (the 4-module repeat).
+- **Per-layer renders:** only that layer's parts are visible to the camera. Other modules' parts of the same layer are left out
+  (coplanar overlaps darkened the joins). The shadow is a per-module shadow catcher at the water line (z −8), with alpha × 0.58.
+- **Status:** the game still uses revision 3. Integrating would mean `pack-bridge-v11.py <out> <repo> bridge-v11r4`, plus
+  tpack.js `V11B_NAME` and the shadow-first order for r4.
+
+## V11 bridge revision 4, Gate 2B: material and geometry polish (2026-12-01; review only, not integrated)
+
+Review: `docs/v11-bridge-r4-gate2b-review.md`; images in `reviews/v11/bridge-rev4-gate2b-polish/`.
+- `tools/blender/bridge-v11r4.py` is now Gate 2B; Gate 2's script is kept as `tools/blender/bridge-v11r4-gate2.py`.
+- **Changes:**
+  - Warm-neutral concrete with stains, joint grime, moss and water-line damp (`concrete_mat` options: joints, base_grime,
+    waterline).
+  - Parapet blocks over a dark backing, with plinth, caps and Boolean chips placed by `rnd()`, periodic every 96.
+  - Asphalt with patches on a 16 × 12 grid and stronger cracks.
+  - A darker, deeper-set ledge, and a lower fill light.
+- **Outputs:** the PNGs are in `maps/designs/sheets/bridge-v11-rev4b-blender/`.
+- **Preview:** engine previews come from a scratch copy that reads `?v11bridgeart=<name>` (not in the repository).
+
+## V11 bridge revision 4, Gate 2C: final material refinement (2026-12-01; review only, not integrated)
+
+Review: `docs/v11-bridge-r4-gate2c-review.md`. Texture specification: `docs/v11-bridge-material-texture-spec.md`.
+- **Script:** `tools/blender/bridge-v11r4.py` is now Gate 2C (materials only; Gate 2B kept as `bridge-v11r4-gate2b.py`).
+- **Asphalt:** Voronoi aggregate, warped and broken thin cracks, warped irregular patches, ochre dust.
+- **Concrete:** per-block tones (`cell_rand`), aggregate and pits, localized grime, under-cap drips, pointiness edge wear.
+- **Output:** the renders are in `maps/designs/sheets/bridge-v11-rev4c-blender/`.
+- **Render time:** a full render with review images now takes about 73 minutes at 128 samples.
+
+## V11 bridge revision 4, Gate 3: integrated on Copper Bluffs (2026-12-01; awaiting final approval)
+
+Report: `docs/v11-bridge-r4-gate3-report.md`. Reusable standard: `docs/v11-hd-bridge-standard.md`.
+- **Art:** `pics/bridge-v11r4-{x,y}.webp` and `tpack/bridge-v11r4.json`, packed from `maps/designs/sheets/bridge-v11-rev4c-blender/`.
+- **Switches:** tpack.js `V11B_NAME` is `bridge-v11r4` by default; `?v11bridge4=0` gives revision 3. `V11B_SHADOW_FIRST` covers
+  r3 and r4.
+- **END variants:** `end-p36`, `end-p60` and `end-p84`, rendered by `bridge-v11r4.py <dir> 128 ends`, in
+  `pics/bridge-v11r4-{x,y}-ends.webp`.
+  - The packer puts modules named `end-p*` in that separate sheet (`sheet: 'ends'` in the JSON).
+  - The loader fetches it only when a bridge's length needs one: phase `(36 + 24(n − 2)) mod 96` not 12.
+- **Guard:** only bridges with w 81.6 use the modular bridge.
+
+## V11 bridge: development complete (owner, 2026-12-01)
+
+Revision 4 is locked as the official HD modular road bridge (`docs/v11-hd-bridge-standard.md`, which also lists the limitations:
+diagonal bridges, other widths, destructible spans). No more bridge artwork revisions. Material textures are deferred to the
+shared environmental material library (`docs/v11-bridge-material-texture-spec.md`). iPhone testing is pending. Pre-release
+steps (sprite rebake, offline cache, branch integration): `docs/v11-prerelease-checklist.md`.
+
+## V12 Phase 1: technical consolidation (branch claude/ra2-models, 2026-12-02; no visual change; awaiting approval)
+
+Report: `docs/v12-phase1-report.md`. Branch assessment: `docs/v12-branch-integration-assessment.md` (camera 30° here against 33.4°
+on `ra2` and `main`; two vehicle systems; strategy).
+- **Generic pictures** (`pics/ore.webp`, `gems.webp`, `bridge.webp`):
+  - models.js `genericPicLoad(k)` fetches each once (fieldSprite and bridgeSprite call it if not loaded).
+  - art.js `genericPicsFor(G)`, called by ui.js `loading()` when a battle's Loading card starts (not for the paused menu
+    world), asks for the ones the map draws. `genericPicsReady()` holds the card.
+  - With the V11 bridge, ui.js never calls `bridgeSprite` while the V11 sheet loads.
+  - Copper Bluffs loads none (−24.2 MB decoded).
+- **Ground bake:** its code fingerprint hashes models.js. A loader-only change is a `--restamp`, not a rebake.
+- **Atlas:** capped at `ATL_N` pages (2 on phones and tablets, 3 on computers) with LRU page emptying.
+  - Emulate phones with Playwright device profiles and `navigator.deviceMemory` removed, or the game takes them for
+    computers.
+  - Diagnostics: `atlasMax`, `atlEmptied`, `atlFull`, `ownEvicted`, `gpuMB`, `load` (`GLR.loadInfo`, set by ui.js when the
+    Loading card ends), `sessionMin` and `statsMin`.
+- **sw.js:** `ART` gains Copper Bluffs' artwork, the HD manifests and main sheets, and the generic pictures (moved from
+  `FILES`). Tested offline locally; not deployed.
+- **Private diagnostic build:** republished to the same artifact (slug `17c0b121-…`), title "[PRIVATE V12 DIAGNOSTIC]".
+
+## V12 Phase 1B: camera standard and integration preparation (2026-12-02; reports only, awaiting approval)
+
+Camera report: `docs/v12-camera-standard-report.md`. Integration plan: `docs/v12-integration-plan.md`.
+- **Owner's standard:** 30° elevation, 45° rotation, true 2:1 orthographic.
+- **Vehicles:** `claude/ra2`'s pre-rendered HD vehicles are authoritative; this branch's voxel vehicles are not carried into
+  integration.
+- **The comparison:**
+  - Medium Tank Revision 7 and Heavy Tank Revision 2 were re-rendered by `ra2`'s own scripts with `MT_ELEV=30`
+    (`rh_vehicle.py`), in a detached local copy.
+  - The 33.4° re-render matches the approved references to a mean of 0.02 / 255.
+  - At 30°: same width, 2–4% less height on screen, no clipping, manifests' muzzles on the gun tips (world units).
+- **Integration:** a temporary `claude/ra2-terrain-integration` from `ra2`. It merges `main` first (`ra2` is 75 behind), then
+  this branch, by normal merges.
+  - It keeps both diagnostics systems, the mobile resolution floor and `main`'s standard pictures in phone team battles.
+  - It re-renders every HD vehicle at 30° and rebakes everything once.
+- **Evidence on `main`** (`docs/diagnostics.md`, 2026-12-02): decoding HD sprite sheets blocked an iPhone's main thread for
+  5–29 s in a 3 v 3. That is relevant to the freezing, and not a resolution of it.

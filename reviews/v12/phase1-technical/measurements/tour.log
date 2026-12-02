@@ -1,0 +1,67 @@
+{"dev":"iphone","map":"bluffs","side":"before","loadWall":5471,"generic":["/pics/bridge.webp","/pics/ore.webp","/pics/gems.webp"],"MB":27.9,"pages":"2/undefined","upl":1628,"p95":426,"over100":179,"errs":0}
+{"dev":"iphone","map":"bluffs","side":"after","loadWall":5395,"load":20366,"generic":["/pics/bridge.webp"],"MB":27.7,"pages":"2/2","emptied":1,"upl":1566,"gpu":89.9,"p95":427.3,"over100":195,"errs":0}
+{"dev":"ipad","map":"bluffs","side":"before","loadWall":6033,"generic":["/pics/bridge.webp","/pics/ore.webp","/pics/gems.webp"],"MB":27.9,"pages":"2/undefined","upl":4081,"p95":2230.7,"over100":68,"errs":0}
+{"dev":"ipad","map":"bluffs","side":"after","loadWall":5842,"load":21249,"generic":[],"MB":26.9,"pages":"2/2","emptied":7,"upl":4347,"gpu":139.9,"p95":2191.5,"over100":69,"errs":0}
+node:internal/process/promises:394
+    triggerUncaughtException(err, true /* fromPromise */);
+    ^
+
+elementHandle.click: Timeout 30000ms exceeded.
+Call log:
+[2m  - attempting click action[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is visible, enabled and stable[22m
+[2m      - scrolling into view if needed[22m
+[2m      - done scrolling[22m
+[2m      - <button>test controls</button> from <div>…</div> subtree intercepts pointer events[22m
+[2m    - retrying click action[22m
+[2m    - waiting 20ms[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is visible, enabled and stable[22m
+[2m      - scrolling into view if needed[22m
+[2m      - done scrolling[22m
+[2m      - <button>test controls</button> from <div>…</div> subtree intercepts pointer events[22m
+[2m    - retrying click action[22m
+[2m      - waiting 100ms[22m
+[2m    56 × waiting for element to be visible, enabled and stable[22m
+[2m       - element is visible, enabled and stable[22m
+[2m       - scrolling into view if needed[22m
+[2m       - done scrolling[22m
+[2m       - <button>test controls</button> from <div>…</div> subtree intercepts pointer events[22m
+[2m     - retrying click action[22m
+[2m       - waiting 500ms[22m
+
+    at /tmp/claude-0/-home-user-mobile-rts/f487018e-9a4a-53c4-b733-9806463498ae/scratchpad/memtour.js:19:130 {
+  log: [
+    '  - attempting click action',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is visible, enabled and stable',
+    '      - scrolling into view if needed',
+    '      - done scrolling',
+    '      - <button>test controls</button> from <div>…</div> subtree intercepts pointer events',
+    '    - retrying click action',
+    '    - waiting 20ms',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is visible, enabled and stable',
+    '      - scrolling into view if needed',
+    '      - done scrolling',
+    '      - <button>test controls</button> from <div>…</div> subtree intercepts pointer events',
+    '    - retrying click action',
+    '      - waiting 100ms',
+    '    56 × waiting for element to be visible, enabled and stable',
+    '       - element is visible, enabled and stable',
+    '       - scrolling into view if needed',
+    '       - done scrolling',
+    '       - <button>test controls</button> from <div>…</div> subtree intercepts pointer events',
+    '     - retrying click action',
+    '       - waiting 500ms'
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v22.23.5
+{"dev":"desktop","map":"bluffs","side":"after","loadWall":6454,"load":20499,"generic":[],"MB":25.8,"pages":"3/3","emptied":1,"upl":2166,"gpu":289.1,"p95":1195.7,"over100":99,"errs":0}
+{"dev":"iphone","map":"river","side":"after","loadWall":2244,"load":15933,"generic":["/pics/ore.webp","/pics/gems.webp","/pics/bridge.webp"],"MB":28.6,"pages":"2/2","emptied":4,"upl":2614,"gpu":72.9,"p95":212.2,"over100":81,"errs":0}
+{"dev":"iphone","map":"river","side":"before","loadWall":2188,"generic":["/pics/ore.webp","/pics/gems.webp","/pics/bridge.webp"],"MB":28.6,"pages":"2/undefined","upl":2704,"p95":208.5,"over100":80,"errs":0}
+{"dev":"iphone","map":"village","side":"after","loadWall":2351,"load":3133,"generic":["/pics/ore.webp","/pics/gems.webp"],"MB":19.7,"pages":"2/2","emptied":5,"upl":1744,"gpu":92.8,"p95":110.7,"over100":85,"errs":0}
+{"dev":"iphone","map":"village","side":"before","loadWall":2461,"generic":["/pics/ore.webp","/pics/gems.webp","/pics/bridge.webp"],"MB":20.6,"pages":"2/undefined","upl":1768,"p95":101.1,"over100":80,"errs":0}
