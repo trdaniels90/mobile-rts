@@ -495,6 +495,12 @@
   // A co-op battle saved and closed (by anyone in it): no result; back to the menu, on the online page that says how to continue.
   UIBridge.lookAt = (x, y) => { if (G) centerOn(x, y); };   // chat.js: a ping's line in the chat log
   UIBridge.eva = (msg) => evaCalm(msg, 3);
+  // A note in the announcer's line, not spoken (gl.js: the HD frame stepped down).
+  UIBridge.tip = (msg) => {
+    ui.eva.textContent = msg; ui.eva.hidden = false;
+    ui.eva.classList.remove('show'); void ui.eva.offsetWidth; ui.eva.classList.add('show');
+    clearTimeout(evaTimer); evaTimer = setTimeout(() => { ui.eva.hidden = true; }, 4000);
+  };
   UIBridge.saved = (by) => {
     Report.park();
     endPlace();
@@ -969,8 +975,8 @@ function draw() {
     // Each on the raised ground (look.js onHill): a structure or house at the middle of its footprint.
     const hillAt = (e) => (big(e) ? [(e.cx + e.w / 2) * CELL, (e.cy + e.h / 2) * CELL] : [posOf(e).x, posOf(e).y]);
     const drawOne = (e, v) => {   // (v: the view canvas, or gl.js's recorder while WebGL draws the list)
-      if (e.kind === 'bld') { if (!e.def.camo) drawFoundation(v, e); drawStructure(v, e, G.t); lookAlive(v, e); lap('bld'); }   // (lookAlive: lookfx.js, living structures)
-      else if (e.kind === 'house') { drawHouse(v, e); lap('bld'); }
+      if (e.kind === 'bld') { if (!e.def.camo) drawFoundation(v, e); drawStructure(v, e, G.t); lookAlive(v, e); lap('bld'); DP.nBld++; }   // (lookAlive: lookfx.js, living structures)
+      else if (e.kind === 'house') { drawHouse(v, e); lap('bld'); DP.nBld++; }
       else if (e.kind === 'fall') { drawFall(v, e.fx); lap('bld'); }
       else if (e.kind === 'prop') { drawProp(v, e); lap('misc'); }
       else if (e.kind === 'folk') { drawFolk(v, e.v); lap('misc'); }

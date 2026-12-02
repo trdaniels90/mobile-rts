@@ -242,7 +242,8 @@ const Report = (() => {
       // WebGL's parts (gl.js listEnd, CPU ms: rec the frame handed over, light the light pass, over what goes over it), the
       // GPU's own time where the browser has a timer (gl.js R.gpuMs), and the light layer's scale (gl.js lightScale).
       if (typeof GLR === 'object' && GLR && GLR.lit && GLR.ms) {
-        const q = m.q || (m.q = { n: 0, rec: 0, light: 0, over: 0, wr: 0, wl: 0, wv: 0, gn: 0, gpu: 0, wg: 0, ls: 0 });
+        const q = m.q || (m.q = { n: 0, rec: 0, light: 0, over: 0, wr: 0, wl: 0, wv: 0, gn: 0, gpu: 0, wg: 0, ls: 0, calls: 0, quads: 0, rs: 0 });
+        q.calls += GLR.calls || 0; q.quads += GLR.quads || 0; q.rs += GLR.rs || 1;   // (WebGL draw calls and pictures a frame; the frame's scale, gl.js frameTick)
         q.n++; q.rec += GLR.ms.rec; q.light += GLR.ms.light; q.over += GLR.ms.over; q.ls += GLR.lightScale || 1;
         q.wr = Math.max(q.wr, GLR.ms.rec); q.wl = Math.max(q.wl, GLR.ms.light); q.wv = Math.max(q.wv, GLR.ms.over);
         if (GLR.gpuMs != null) { q.gn++; q.gpu += GLR.gpuMs; q.wg = Math.max(q.wg, GLR.gpuMs); }
@@ -275,6 +276,8 @@ const Report = (() => {
     let sc = {};
     try { sc = { cores: navigator.hardwareConcurrency || null, w: innerWidth, h: innerHeight, dpr: devicePixelRatio || 1 }; } catch (_) {}
     try { if (typeof GLR === 'object' && GLR && GLR.liteN) sc.liteN = GLR.liteN; } catch (_) {}   // (times gl.js went to its lighter light)
+    try { if (typeof GLR === 'object' && GLR && GLR.gpu) sc.gpu = GLR.gpu; } catch (_) {}   // (the graphics chip's name, as the browser gives it)
+    try { if (typeof GLR === 'object' && GLR && GLR.rsDown) sc.rsDown = GLR.rsDown; } catch (_) {}   // (gl.js frameTick: when the HD frame stepped down)
     try { sc.gl = typeof GLR === 'object' && GLR && GLR.on ? 1 : 0; if (GLR.crashed || GLR.crashedAt()) sc.glCrash = GLR.crashedAt() || 1; } catch (_) {}
     if (G.perf.load) sc.load = G.perf.load;
     if (G.perf.fzN) { sc.fzN = G.perf.fzN; sc.fzMs = G.perf.fzMs; sc.fz = G.perf.fz; }
@@ -285,6 +288,7 @@ const Report = (() => {
       res: m.res, z: m.z, dp: partsOf(m.dp, m.f), dw: m.dw ? { ...partsOf(m.dw, 1), t: m.dw.t } : null,
       gq: m.q && m.q.n ? { rec: +(m.q.rec / m.q.n).toFixed(1), light: +(m.q.light / m.q.n).toFixed(1), over: +(m.q.over / m.q.n).toFixed(1),
         wr: Math.round(m.q.wr), wl: Math.round(m.q.wl), wv: Math.round(m.q.wv), ls: +(m.q.ls / m.q.n).toFixed(2),
+        calls: Math.round(m.q.calls / m.q.n), quads: Math.round(m.q.quads / m.q.n), rs: +(m.q.rs / m.q.n).toFixed(2),
         gpu: m.q.gn ? +(m.q.gpu / m.q.gn).toFixed(1) : null, wg: m.q.gn ? Math.round(m.q.wg) : null } : undefined })) };
   }
   function end(won) {

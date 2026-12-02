@@ -4181,3 +4181,24 @@ the GPU 36 ms with HD on. Smoke made almost all of it: burning bases, wrecks and
   changes and nothing is sent differently.
 - Measured headless (`G.me = 0` so tree fires make flames and smoke; a 2 v 2 of computers on Twin Lakes, 18 minutes):
   smoke and flames alive at once peaked at 1,480-2,160 a minute from minute 10 before, 400-456 after.
+
+## HD frame steps down on slow graphics; graphics chip and draw calls in reports (2026-12-02, after 2026.12.02.2, not released, owner's pick, both modes, looks and reporting only)
+
+Owner: the co-op PCs are "older work computers with no dedicated graphics card". Their Berlin co-op (2026.12.02.2, 41 min):
+the HD PC's GPU rose from 13 to 25-40 ms a frame (10-17 fps late); the same kind of PC with HD off stayed at 6-10 ms.
+- **Step-down** (gl.js `frameTick`, after `liteTick` in `listEnd`): `RS` (the HD frame's scale) is no longer fixed. With the
+  lighter light already on (`R.lite`), frames averaging over `FR_SLOW` 30 ms and the GPU (where the browser times it) over
+  `FR_GPU` 18 ms for `FR_IN` 10 s, not in a battle's first `FR_START` 20 s nor paused: `RS = R.rs = 1` for the rest of that
+  battle (a quarter of the pixels; HD pictures stay, drawn at 1x). No GPU timer (phones, at 30 fps): `FR_SLOW_NT` 45 ms. A new
+  battle (`G` changed) starts at `RS0` again. `R.rsDown` = { t, gpu, ms } when it happened; `UIBridge.tip` (ui.js: the
+  announcer's line, not spoken, 4 s) says "Graphics lowered to keep the battle smooth". `?gl=full`: never. Framebuffers already
+  follow the size asked each frame; `rnd` reads `RS` each call. Headless (1600 x 900, ?hd=1, 50 ms added a frame): stepped down
+  10 s after the 20 s mark, the note shown, drawn correctly at 1x, back to 2 in the next battle; no errors.
+- **Reports** (report.js): `frames.gpu` (the graphics chip's name, gl.js `R.gpu`), `frames.rsDown`; each minute's `gq` adds
+  `calls` and `quads` (WebGL draw calls and pictures a frame) and `rs` (average frame scale); `dp.nBld` structures and houses
+  drawn a frame (ui.js `drawOne`).
+- **What grows in a long battle:** headless 2 v 2 of computers on Berlin, 36 min: the game's own lists stay flat (smoke held at
+  `FX_CAP`, `G.craters` at 400, the marks painted into the ground). What grows is the computers' bases: 8 structures at the
+  start, 237 at 30 min (32 refineries, 39 advanced power plants, 23 Tesla coils...), with WebGL draw calls per frame at a base
+  up from 9-23 to 31-57 and structure drawing at the busiest base 0.3 -> 9-10 ms. On Berlin the 178 houses' chimneys and the
+  plants keep smoke at its cap from minute 4 (plumes a little shorter all game).
