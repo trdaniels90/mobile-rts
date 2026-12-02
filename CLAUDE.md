@@ -180,6 +180,11 @@ track: "Soundtrack" in `docs/NOTES.md`.
 
 ## Work in progress
 
+- **Unified RA2 build (V12 Phase 1C, 2026-12-02; awaiting the owner's approval):** `claude/ra2-terrain-integration` joins
+  `main`, `claude/ra2` (vehicles) and `claude/ra2-models` (Copper Bluffs terrain) at the 30-degree camera. Until approved:
+  vehicle work stays on `claude/ra2` and is merged in (never rebased); `claude/ra2` takes this branch only with approval.
+  Released gameplay, zoom and unit sizes are kept (switches for V13: `?unitdraw=`, `?infscale=`). Report:
+  `docs/v12-phase1c-integration-report.md`; notes: "V12 Phase 1C" and "V13" in `docs/NOTES.md`.
 - **Tiberian Sun look and the WebGL renderer** (hills with rules, lighting, storms, heavier structures, craters, WebGL2
   drawing with `?gl=off` for the 2D way) were developed on `claude/ts-look` and `claude/webgl`, and merged into the main
   game on 2026-11-20 (owner: "Merge it to the main build"). Work on them here, on `claude/cross-platform-game-k2d9lb`.

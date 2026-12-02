@@ -1,0 +1,943 @@
+{
+ "info": {
+  "rect": [
+   0,
+   22,
+   1360,
+   1002
+  ],
+  "zDefault": 3,
+  "bases": [
+   [
+    852,
+    984,
+    "allies"
+   ],
+   [
+    1884,
+    2136,
+    "soviets"
+   ]
+  ],
+  "touch": false,
+  "elev": 30,
+  "rhveh": "mtank:true htank:true ltank:true mammoth:true ranger:true apc:true",
+  "hd": true,
+  "dpr": 1
+ },
+ "errs": [
+  "Failed to load resource: the server responded with a status of 404 (File not found)"
+ ],
+ "shots": {
+  "allies-base-min": {
+   "frame": {
+    "w": 1365,
+    "h": 1008,
+    "canvas": [
+     1360,
+     1002
+    ],
+    "rs": 2.5,
+    "dpr": 1,
+    "zoom": 2.5,
+    "v11": true,
+    "filter": "mip",
+    "oneToOne": true
+   },
+   "mem": {
+    "framebuffers": 21.8,
+    "atlas": 36,
+    "atlasPages": 1,
+    "atlasLevels": 2,
+    "own": 23.9,
+    "ownTextures": 15,
+    "ground": 49,
+    "groundTiles": 49,
+    "resources": 12.27,
+    "resTiles": 335,
+    "resBuilt": 335,
+    "resEvicted": 0
+   },
+   "res": {
+    "tiles": 335,
+    "MB": 12.27,
+    "peakMB": 12.27,
+    "ceilMB": 32,
+    "tier": 0,
+    "built": 335,
+    "standIns": 0,
+    "sharedStandIns": 0,
+    "evicted": 0,
+    "visiblePeak": 0
+   },
+   "spikes": {
+    "fps": 0,
+    "frames": 0,
+    "p50": 0,
+    "p95": 0,
+    "p99": 0,
+    "max": 0,
+    "recentP95": 0,
+    "over50": 0,
+    "over100": 0,
+    "over250": 0
+   },
+   "up": {
+    "atlas": 610,
+    "own": 22,
+    "mips": 22,
+    "ground": 53,
+    "created": 73,
+    "fb": 6
+   },
+   "ctxLost": 0,
+   "calls": 59,
+   "quads": 1382,
+   "resChanges": 0,
+   "renderer": "V11",
+   "dprMode": "auto",
+   "hd": true,
+   "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.36 Safari/537.36",
+   "screen": [
+    1536,
+    1024,
+    1
+   ],
+   "heapMB": 132.6,
+   "atlasMax": 3,
+   "atlEmptied": 0,
+   "atlFull": 0,
+   "ownEvicted": 7,
+   "roomy": true,
+   "gpuMB": 143,
+   "load": {
+    "ms": 45232,
+    "full": false,
+    "at": 49200.1,
+    "map": "bluffs"
+   },
+   "map": "bluffs",
+   "sessionMin": 1.5,
+   "statsMin": 1.5
+  },
+  "allies-base-default": {
+   "frame": {
+    "w": 1368,
+    "h": 1008,
+    "canvas": [
+     1360,
+     1002
+    ],
+    "rs": 3,
+    "dpr": 1,
+    "zoom": 3,
+    "v11": true,
+    "filter": "mip",
+    "oneToOne": true
+   },
+   "mem": {
+    "framebuffers": 21.6,
+    "atlas": 36,
+    "atlasPages": 1,
+    "atlasLevels": 2,
+    "own": 23.9,
+    "ownTextures": 15,
+    "ground": 63,
+    "groundTiles": 63,
+    "resources": 12.27,
+    "resTiles": 335,
+    "resBuilt": 335,
+    "resEvicted": 0
+   },
+   "res": {
+    "tiles": 335,
+    "MB": 12.27,
+    "peakMB": 12.27,
+    "ceilMB": 32,
+    "tier": 0,
+    "built": 335,
+    "standIns": 0,
+    "sharedStandIns": 0,
+    "evicted": 0,
+    "visiblePeak": 0
+   },
+   "spikes": {
+    "fps": 0,
+    "frames": 0,
+    "p50": 0,
+    "p95": 0,
+    "p99": 0,
+    "max": 0,
+    "recentP95": 0,
+    "over50": 0,
+    "over100": 0,
+    "over250": 0
+   },
+   "up": {
+    "atlas": 730,
+    "own": 22,
+    "mips": 22,
+    "ground": 67,
+    "created": 87,
+    "fb": 9
+   },
+   "ctxLost": 0,
+   "calls": 47,
+   "quads": 1129,
+   "resChanges": 0,
+   "renderer": "V11",
+   "dprMode": "auto",
+   "hd": true,
+   "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.36 Safari/537.36",
+   "screen": [
+    1536,
+    1024,
+    1
+   ],
+   "heapMB": 132.6,
+   "atlasMax": 3,
+   "atlEmptied": 0,
+   "atlFull": 0,
+   "ownEvicted": 7,
+   "roomy": true,
+   "gpuMB": 156.8,
+   "load": {
+    "ms": 45232,
+    "full": false,
+    "at": 49200.1,
+    "map": "bluffs"
+   },
+   "map": "bluffs",
+   "sessionMin": 1.7,
+   "statsMin": 1.7
+  },
+  "allies-base-max": {
+   "frame": {
+    "w": 1369,
+    "h": 1012,
+    "canvas": [
+     1360,
+     1002
+    ],
+    "rs": 3.5,
+    "dpr": 1,
+    "zoom": 3.5,
+    "v11": true,
+    "filter": "mip",
+    "oneToOne": true
+   },
+   "mem": {
+    "framebuffers": 21.6,
+    "atlas": 36,
+    "atlasPages": 1,
+    "atlasLevels": 2,
+    "own": 23.9,
+    "ownTextures": 15,
+    "ground": 76,
+    "groundTiles": 76,
+    "resources": 12.27,
+    "resTiles": 335,
+    "resBuilt": 335,
+    "resEvicted": 0
+   },
+   "res": {
+    "tiles": 335,
+    "MB": 12.27,
+    "peakMB": 12.27,
+    "ceilMB": 32,
+    "tier": 0,
+    "built": 335,
+    "standIns": 0,
+    "sharedStandIns": 0,
+    "evicted": 0,
+    "visiblePeak": 0
+   },
+   "spikes": {
+    "fps": 0,
+    "frames": 0,
+    "p50": 0,
+    "p95": 0,
+    "p99": 0,
+    "max": 0,
+    "recentP95": 0,
+    "over50": 0,
+    "over100": 0,
+    "over250": 0
+   },
+   "up": {
+    "atlas": 730,
+    "own": 22,
+    "mips": 22,
+    "ground": 80,
+    "created": 100,
+    "fb": 12
+   },
+   "ctxLost": 0,
+   "calls": 47,
+   "quads": 920,
+   "resChanges": 0,
+   "renderer": "V11",
+   "dprMode": "auto",
+   "hd": true,
+   "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.36 Safari/537.36",
+   "screen": [
+    1536,
+    1024,
+    1
+   ],
+   "heapMB": 132.6,
+   "atlasMax": 3,
+   "atlEmptied": 0,
+   "atlFull": 0,
+   "ownEvicted": 7,
+   "roomy": true,
+   "gpuMB": 169.8,
+   "load": {
+    "ms": 45232,
+    "full": false,
+    "at": 49200.1,
+    "map": "bluffs"
+   },
+   "map": "bluffs",
+   "sessionMin": 1.8,
+   "statsMin": 1.8
+  },
+  "soviets-base-min": {
+   "frame": {
+    "w": 1365,
+    "h": 1008,
+    "canvas": [
+     1360,
+     1002
+    ],
+    "rs": 2.5,
+    "dpr": 1,
+    "zoom": 2.5,
+    "v11": true,
+    "filter": "mip",
+    "oneToOne": true
+   },
+   "mem": {
+    "framebuffers": 21.8,
+    "atlas": 72,
+    "atlasPages": 2,
+    "atlasLevels": 2,
+    "own": 23.7,
+    "ownTextures": 13,
+    "ground": 87,
+    "groundTiles": 87,
+    "resources": 12.27,
+    "resTiles": 335,
+    "resBuilt": 335,
+    "resEvicted": 0
+   },
+   "res": {
+    "tiles": 335,
+    "MB": 12.27,
+    "peakMB": 12.27,
+    "ceilMB": 32,
+    "tier": 0,
+    "built": 335,
+    "standIns": 0,
+    "sharedStandIns": 0,
+    "evicted": 0,
+    "visiblePeak": 0
+   },
+   "spikes": {
+    "fps": 0,
+    "frames": 0,
+    "p50": 0,
+    "p95": 0,
+    "p99": 0,
+    "max": 0,
+    "recentP95": 0,
+    "over50": 0,
+    "over100": 0,
+    "over250": 0
+   },
+   "up": {
+    "atlas": 919,
+    "own": 26,
+    "mips": 26,
+    "ground": 91,
+    "created": 117,
+    "fb": 15
+   },
+   "ctxLost": 0,
+   "calls": 188,
+   "quads": 1781,
+   "resChanges": 0,
+   "renderer": "V11",
+   "dprMode": "auto",
+   "hd": true,
+   "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.36 Safari/537.36",
+   "screen": [
+    1536,
+    1024,
+    1
+   ],
+   "heapMB": 132.6,
+   "atlasMax": 3,
+   "atlEmptied": 0,
+   "atlFull": 0,
+   "ownEvicted": 13,
+   "roomy": true,
+   "gpuMB": 216.8,
+   "load": {
+    "ms": 45232,
+    "full": false,
+    "at": 49200.1,
+    "map": "bluffs"
+   },
+   "map": "bluffs",
+   "sessionMin": 1.9,
+   "statsMin": 1.9
+  },
+  "soviets-base-default": {
+   "frame": {
+    "w": 1368,
+    "h": 1008,
+    "canvas": [
+     1360,
+     1002
+    ],
+    "rs": 3,
+    "dpr": 1,
+    "zoom": 3,
+    "v11": true,
+    "filter": "mip",
+    "oneToOne": true
+   },
+   "mem": {
+    "framebuffers": 21.6,
+    "atlas": 72,
+    "atlasPages": 2,
+    "atlasLevels": 2,
+    "own": 23.7,
+    "ownTextures": 13,
+    "ground": 107,
+    "groundTiles": 107,
+    "resources": 12.27,
+    "resTiles": 335,
+    "resBuilt": 335,
+    "resEvicted": 0
+   },
+   "res": {
+    "tiles": 335,
+    "MB": 12.27,
+    "peakMB": 12.27,
+    "ceilMB": 32,
+    "tier": 0,
+    "built": 335,
+    "standIns": 0,
+    "sharedStandIns": 0,
+    "evicted": 0,
+    "visiblePeak": 0
+   },
+   "spikes": {
+    "fps": 0,
+    "frames": 0,
+    "p50": 0,
+    "p95": 0,
+    "p99": 0,
+    "max": 0,
+    "recentP95": 0,
+    "over50": 0,
+    "over100": 0,
+    "over250": 0
+   },
+   "up": {
+    "atlas": 919,
+    "own": 26,
+    "mips": 26,
+    "ground": 111,
+    "created": 137,
+    "fb": 18
+   },
+   "ctxLost": 0,
+   "calls": 156,
+   "quads": 1354,
+   "resChanges": 0,
+   "renderer": "V11",
+   "dprMode": "auto",
+   "hd": true,
+   "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.36 Safari/537.36",
+   "screen": [
+    1536,
+    1024,
+    1
+   ],
+   "heapMB": 132.6,
+   "atlasMax": 3,
+   "atlEmptied": 0,
+   "atlFull": 0,
+   "ownEvicted": 13,
+   "roomy": true,
+   "gpuMB": 236.6,
+   "load": {
+    "ms": 45232,
+    "full": false,
+    "at": 49200.1,
+    "map": "bluffs"
+   },
+   "map": "bluffs",
+   "sessionMin": 2.1,
+   "statsMin": 2.1
+  },
+  "soviets-base-max": {
+   "frame": {
+    "w": 1369,
+    "h": 1012,
+    "canvas": [
+     1360,
+     1002
+    ],
+    "rs": 3.5,
+    "dpr": 1,
+    "zoom": 3.5,
+    "v11": true,
+    "filter": "mip",
+    "oneToOne": true
+   },
+   "mem": {
+    "framebuffers": 21.6,
+    "atlas": 72,
+    "atlasPages": 2,
+    "atlasLevels": 2,
+    "own": 23.7,
+    "ownTextures": 13,
+    "ground": 124,
+    "groundTiles": 124,
+    "resources": 12.27,
+    "resTiles": 335,
+    "resBuilt": 335,
+    "resEvicted": 0
+   },
+   "res": {
+    "tiles": 335,
+    "MB": 12.27,
+    "peakMB": 12.27,
+    "ceilMB": 32,
+    "tier": 0,
+    "built": 335,
+    "standIns": 0,
+    "sharedStandIns": 0,
+    "evicted": 0,
+    "visiblePeak": 0
+   },
+   "spikes": {
+    "fps": 0,
+    "frames": 0,
+    "p50": 0,
+    "p95": 0,
+    "p99": 0,
+    "max": 0,
+    "recentP95": 0,
+    "over50": 0,
+    "over100": 0,
+    "over250": 0
+   },
+   "up": {
+    "atlas": 919,
+    "own": 26,
+    "mips": 26,
+    "ground": 128,
+    "created": 154,
+    "fb": 21
+   },
+   "ctxLost": 0,
+   "calls": 129,
+   "quads": 1109,
+   "resChanges": 0,
+   "renderer": "V11",
+   "dprMode": "auto",
+   "hd": true,
+   "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.36 Safari/537.36",
+   "screen": [
+    1536,
+    1024,
+    1
+   ],
+   "heapMB": 132.6,
+   "atlasMax": 3,
+   "atlEmptied": 0,
+   "atlFull": 0,
+   "ownEvicted": 13,
+   "roomy": true,
+   "gpuMB": 253.6,
+   "load": {
+    "ms": 45232,
+    "full": false,
+    "at": 49200.1,
+    "map": "bluffs"
+   },
+   "map": "bluffs",
+   "sessionMin": 2.2,
+   "statsMin": 2.2
+  },
+  "bridge-default": {
+   "frame": {
+    "w": 1368,
+    "h": 1008,
+    "canvas": [
+     1360,
+     1002
+    ],
+    "rs": 3,
+    "dpr": 1,
+    "zoom": 3,
+    "v11": true,
+    "filter": "mip",
+    "oneToOne": true
+   },
+   "mem": {
+    "framebuffers": 21.6,
+    "atlas": 72,
+    "atlasPages": 2,
+    "atlasLevels": 2,
+    "own": 24.2,
+    "ownTextures": 14,
+    "ground": 140,
+    "groundTiles": 140,
+    "resources": 12.27,
+    "resTiles": 335,
+    "resBuilt": 335,
+    "resEvicted": 0
+   },
+   "res": {
+    "tiles": 335,
+    "MB": 12.27,
+    "peakMB": 12.27,
+    "ceilMB": 32,
+    "tier": 0,
+    "built": 335,
+    "standIns": 0,
+    "sharedStandIns": 0,
+    "evicted": 0,
+    "visiblePeak": 0
+   },
+   "spikes": {
+    "fps": 0,
+    "frames": 0,
+    "p50": 0,
+    "p95": 0,
+    "p99": 0,
+    "max": 0,
+    "recentP95": 0,
+    "over50": 0,
+    "over100": 0,
+    "over250": 0
+   },
+   "up": {
+    "atlas": 1016,
+    "own": 27,
+    "mips": 27,
+    "ground": 144,
+    "created": 171,
+    "fb": 24
+   },
+   "ctxLost": 0,
+   "calls": 176,
+   "quads": 1000,
+   "resChanges": 0,
+   "renderer": "V11",
+   "dprMode": "auto",
+   "hd": true,
+   "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.36 Safari/537.36",
+   "screen": [
+    1536,
+    1024,
+    1
+   ],
+   "heapMB": 132.6,
+   "atlasMax": 3,
+   "atlEmptied": 0,
+   "atlFull": 0,
+   "ownEvicted": 13,
+   "roomy": true,
+   "gpuMB": 270.1,
+   "load": {
+    "ms": 45232,
+    "full": false,
+    "at": 49200.1,
+    "map": "bluffs"
+   },
+   "map": "bluffs",
+   "sessionMin": 2.3,
+   "statsMin": 2.3
+  },
+  "fight-min": {
+   "frame": {
+    "w": 1365,
+    "h": 1008,
+    "canvas": [
+     1360,
+     1002
+    ],
+    "rs": 2.5,
+    "dpr": 1,
+    "zoom": 2.5,
+    "v11": true,
+    "filter": "mip",
+    "oneToOne": true
+   },
+   "mem": {
+    "framebuffers": 21.8,
+    "atlas": 72,
+    "atlasPages": 2,
+    "atlasLevels": 2,
+    "own": 11.8,
+    "ownTextures": 8,
+    "ground": 148,
+    "groundTiles": 144,
+    "resources": 12.27,
+    "resTiles": 335,
+    "resBuilt": 335,
+    "resEvicted": 0
+   },
+   "res": {
+    "tiles": 335,
+    "MB": 12.27,
+    "peakMB": 12.27,
+    "ceilMB": 32,
+    "tier": 0,
+    "built": 335,
+    "standIns": 0,
+    "sharedStandIns": 0,
+    "evicted": 0,
+    "visiblePeak": 0
+   },
+   "spikes": {
+    "fps": 0,
+    "frames": 0,
+    "p50": 0,
+    "p95": 0,
+    "p99": 0,
+    "max": 0,
+    "recentP95": 0,
+    "over50": 0,
+    "over100": 0,
+    "over250": 0
+   },
+   "up": {
+    "atlas": 1282,
+    "own": 41,
+    "mips": 41,
+    "ground": 154,
+    "created": 178,
+    "fb": 27
+   },
+   "ctxLost": 0,
+   "calls": 156,
+   "quads": 3025,
+   "resChanges": 0,
+   "renderer": "V11",
+   "dprMode": "auto",
+   "hd": true,
+   "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.36 Safari/537.36",
+   "screen": [
+    1536,
+    1024,
+    1
+   ],
+   "heapMB": 132.6,
+   "atlasMax": 3,
+   "atlEmptied": 0,
+   "atlFull": 0,
+   "ownEvicted": 22,
+   "roomy": true,
+   "gpuMB": 265.9,
+   "load": {
+    "ms": 45232,
+    "full": false,
+    "at": 49200.1,
+    "map": "bluffs"
+   },
+   "map": "bluffs",
+   "sessionMin": 2.6,
+   "statsMin": 2.6
+  },
+  "fight-default": {
+   "frame": {
+    "w": 1368,
+    "h": 1008,
+    "canvas": [
+     1360,
+     1002
+    ],
+    "rs": 3,
+    "dpr": 1,
+    "zoom": 3,
+    "v11": true,
+    "filter": "mip",
+    "oneToOne": true
+   },
+   "mem": {
+    "framebuffers": 21.6,
+    "atlas": 72,
+    "atlasPages": 2,
+    "atlasLevels": 2,
+    "own": 11.6,
+    "ownTextures": 8,
+    "ground": 148,
+    "groundTiles": 144,
+    "resources": 12.27,
+    "resTiles": 335,
+    "resBuilt": 335,
+    "resEvicted": 0
+   },
+   "res": {
+    "tiles": 335,
+    "MB": 12.27,
+    "peakMB": 12.27,
+    "ceilMB": 32,
+    "tier": 0,
+    "built": 335,
+    "standIns": 0,
+    "sharedStandIns": 0,
+    "evicted": 0,
+    "visiblePeak": 0
+   },
+   "spikes": {
+    "fps": 0,
+    "frames": 0,
+    "p50": 0,
+    "p95": 0,
+    "p99": 0,
+    "max": 0,
+    "recentP95": 0,
+    "over50": 0,
+    "over100": 0,
+    "over250": 0
+   },
+   "up": {
+    "atlas": 1282,
+    "own": 42,
+    "mips": 42,
+    "ground": 154,
+    "created": 178,
+    "fb": 30
+   },
+   "ctxLost": 0,
+   "calls": 112,
+   "quads": 2661,
+   "resChanges": 0,
+   "renderer": "V11",
+   "dprMode": "auto",
+   "hd": true,
+   "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.36 Safari/537.36",
+   "screen": [
+    1536,
+    1024,
+    1
+   ],
+   "heapMB": 132.6,
+   "atlasMax": 3,
+   "atlEmptied": 0,
+   "atlFull": 0,
+   "ownEvicted": 22,
+   "roomy": true,
+   "gpuMB": 265.5,
+   "load": {
+    "ms": 45232,
+    "full": false,
+    "at": 49200.1,
+    "map": "bluffs"
+   },
+   "map": "bluffs",
+   "sessionMin": 2.7,
+   "statsMin": 2.7
+  },
+  "fight-max": {
+   "frame": {
+    "w": 1369,
+    "h": 1012,
+    "canvas": [
+     1360,
+     1002
+    ],
+    "rs": 3.5,
+    "dpr": 1,
+    "zoom": 3.5,
+    "v11": true,
+    "filter": "mip",
+    "oneToOne": true
+   },
+   "mem": {
+    "framebuffers": 21.6,
+    "atlas": 72,
+    "atlasPages": 2,
+    "atlasLevels": 2,
+    "own": 11.6,
+    "ownTextures": 8,
+    "ground": 148,
+    "groundTiles": 144,
+    "resources": 12.27,
+    "resTiles": 335,
+    "resBuilt": 335,
+    "resEvicted": 0
+   },
+   "res": {
+    "tiles": 335,
+    "MB": 12.27,
+    "peakMB": 12.27,
+    "ceilMB": 32,
+    "tier": 0,
+    "built": 335,
+    "standIns": 0,
+    "sharedStandIns": 0,
+    "evicted": 0,
+    "visiblePeak": 0
+   },
+   "spikes": {
+    "fps": 0,
+    "frames": 0,
+    "p50": 0,
+    "p95": 0,
+    "p99": 0,
+    "max": 0,
+    "recentP95": 0,
+    "over50": 0,
+    "over100": 0,
+    "over250": 0
+   },
+   "up": {
+    "atlas": 1282,
+    "own": 42,
+    "mips": 42,
+    "ground": 154,
+    "created": 178,
+    "fb": 33
+   },
+   "ctxLost": 0,
+   "calls": 82,
+   "quads": 2495,
+   "resChanges": 0,
+   "renderer": "V11",
+   "dprMode": "auto",
+   "hd": true,
+   "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.36 Safari/537.36",
+   "screen": [
+    1536,
+    1024,
+    1
+   ],
+   "heapMB": 132.6,
+   "atlasMax": 3,
+   "atlEmptied": 0,
+   "atlFull": 0,
+   "ownEvicted": 22,
+   "roomy": true,
+   "gpuMB": 265.5,
+   "load": {
+    "ms": 45232,
+    "full": false,
+    "at": 49200.1,
+    "map": "bluffs"
+   },
+   "map": "bluffs",
+   "sessionMin": 2.8,
+   "statsMin": 2.8
+  }
+ }
+}
