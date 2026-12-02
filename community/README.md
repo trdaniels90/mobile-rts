@@ -26,7 +26,7 @@ says so instead of failing. The script:
   `set_profile_public`, `public_profile(name)` and `list_public_profiles`. Shared: name, join date, totals. Never email or device ids.
 - creates `bug_reports` (read through `list_bug_reports`, written only through `submit_bug_report`: signed in, with a commander
   name, at most 10 a day, up to 4 screenshots that must sit in the sender's own folder of the bucket).
-- creates the public storage bucket `bug-screenshots` (images only, 5 MB each) with an insert policy for the uploader's own folder.
+- creates the public storage bucket `bug-screenshots` (images only, 1 MB each; the bug board shrinks screenshots to about 400 KB JPEG before upload) with an insert policy for the uploader's own folder.
 - The owner triages in the Supabase dashboard: `update public.bug_reports set status = 'fixed', reply = '...' where id = ...`.
 
 Tested against a local Postgres 16 with stubbed `auth` and `storage` schemas before it was applied.

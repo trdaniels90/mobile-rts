@@ -121,10 +121,11 @@ revoke all on function public.submit_bug_report(text, text, text, text, text[]) 
 grant execute on function public.list_bug_reports(text, integer) to anon, authenticated;
 grant execute on function public.submit_bug_report(text, text, text, text, text[]) to authenticated;
 
--- Screenshots: a public bucket (anyone can view a report's pictures), images only, 5 MB each. A signed-in player may only
+-- Screenshots: a public bucket (anyone can view a report's pictures), images only, 1 MB each (the bug board shrinks them
+-- to about 400 KB JPEG before upload; owner, 2026-12-02, to keep storage on the Free plan small). A signed-in player may only
 -- upload into the folder named after their own user id, and may not overwrite or delete.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('bug-screenshots', 'bug-screenshots', true, 5242880, array['image/png', 'image/jpeg', 'image/webp'])
+values ('bug-screenshots', 'bug-screenshots', true, 1048576, array['image/png', 'image/jpeg', 'image/webp'])
 on conflict (id) do update set public = excluded.public, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
 
 drop policy if exists "bug screenshots: own folder" on storage.objects;
