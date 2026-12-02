@@ -1536,7 +1536,7 @@ function draw() {
       return { cur: ships.length ? 'move' : 'arrow', run: () => {
         aimDrop = null;
         if (!ships.length) return;
-        if (commandUnloadAt(ships, w.x, w.y) !== false) { marker(w.x, w.y, '#3ed04a'); Sound.ack('veh'); }
+        if (commandUnloadAt(ships, w.x, w.y) !== false) { confirmMark('move', w.x, w.y); Sound.ack('veh'); }
       } };
     }
     // Attack ground: the waiting units are let go by any click (an enemy under it gets the usual attack order below).
