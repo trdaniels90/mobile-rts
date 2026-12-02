@@ -4,6 +4,11 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.02', date: '2 December 2026', title: 'Continuing a saved co-op battle no longer crashes', groups: [
+    ['Fixed', [
+      'Continuing a saved co-op battle (2 v AI, 3 v AI) could crash phones again and again: the burnt-out wrecks kept with the save were saved wrong. New saves keep them properly, and battles saved before this update load safely (a few of their old wrecks are left out).',
+    ]],
+  ] },
   { v: '2026.12.01.6', date: '1 December 2026', title: 'More battlefield on phones', groups: [
     ['New', [
       'Portrait: a tab on the right of the bottom console folds the radar and build icons away for a much bigger battlefield; your command and squad buttons stay. Tap it again to bring them back. It opens by itself when a structure is ready to place, and your phone remembers how you left it.',
