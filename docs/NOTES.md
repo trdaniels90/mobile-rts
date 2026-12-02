@@ -7033,6 +7033,22 @@ standard. Since Phase 1C:
 - Slope riding (`?vtilt=1`) shears each layer's corners in WebGL too, about the hull's spot.
 - `GLR.diag` carries both the renderer panel's figures and `main`'s (`GLR.diagCache`).
 
+## V12 Phase 2B: final integration validation (2026-12-02; awaiting approval)
+
+Report `docs/v12-phase2b-validation-report.md`.
+- **Merged:** `main` 2026.12.02.6 and `claude/ra2` 5aac025.
+- **Ore Truck:** the Allied Ore Truck re-rendered at 30 degrees (production, `HV_LOAD=1 ... overlay`, `HV_LOAD=1 ... cameo --hi`;
+  `pack.py <layers> . harv --muzzle 0 0 --turret-off 0 --cameo <dir>`).
+- **Fidelity baselines:** at 30 degrees for all eight vehicles (`tools/blender/reference/<type>/fidelity.json`, the Ore
+  Truck's loaded one too), each checked by a second run.
+- **Diagnostics:** stalls counted by phase (`GLR.phase`, set by ui.js `loading`; `spikes.byPhase`, `spikes.worst`).
+- **V13 assessment switches**, looks only, 1 by default: `?v13veh=`, `?v13inf=`, `?v13trackA=`, `?v13trackW=` (`window.V13` at run
+  time). A unit's picture scale (`blitVK`) now really enlarges its pictures in WebGL, not only their anchors.
+- **Findings:**
+  - Mobile GPU memory: +35 MB, the HD ground on phones (RA2 build rule).
+  - Start-up in emulation: the loading card's 45 s settle cap with software frames.
+  - Lakes: ore hidden by the taller crags.
+
 ## V13: battlefield scale and camera zoom (required phase; not started)
 
 Owner, 2026-12-02: building sizes, unit sizes and the zoomed-out battlefield coverage do not yet resemble Red Alert 2. The
