@@ -1595,6 +1595,13 @@ void main() {
         const ax = sprite ? dx - img._ox - sx : dx + w / 2, ay = sprite ? dy - img._oy - sy : dy + h / 2;
         const X = rnd(m.a * ax + m.c * ay + m.e + dx - ax), Y = rnd(m.b * ax + m.d * ay + m.f + dy - ay);
         q = [X, Y, X + w, Y, X, Y + h, X + w, Y + h];
+        // (V12 Phase 2, slope riding ?vtilt=1: art.js blit draws a vehicle's layers through one vertical shear about the hull's
+        // spot, y' = b x + d y + f with x kept. The canvas shears each picture; here the four corners are sheared the same
+        // way, so hull, turret and gun stay together instead of each only moving by the shear at its own anchor.)
+        if (sprite && lctx.upright === false && m.a === 1 && m.c === 0 && m.e === 0 && (m.b !== 0 || m.d !== 1)) {
+          const sy = (x, y) => m.b * x + m.d * y + m.f;
+          q = [dx, sy(dx, dy), dx + w, sy(dx + w, dy), dx, sy(dx, dy + h), dx + w, sy(dx + w, dy + h)];
+        }
       }
       const op = lctx.globalCompositeOperation, b = BLENDS[op];
       if (b === undefined) {   // a blend WebGL is not asked to do: drawn on the layer, cut out in order like the other bits

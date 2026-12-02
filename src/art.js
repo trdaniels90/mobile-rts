@@ -3682,7 +3682,6 @@ function drawUnitBody0(g, u, t) {
   // (?vtilt=1, V12 Phase 1C: slope riding from the terrain branch's driveFx, as a screen shear of the hull, turret and gun
   // pictures together; off by default. No bob, pitch, dust or contact shadow: the HD sheets carry their own contact shadow.)
   const DR = VEH_TILT && u.def.draw !== 'ship' ? driveFx(g, u) : null;
-  if (DR && (DR.ta || DR.tc)) g._tilt = { a: DR.ta, c: DR.tc };
   const ship = u.def.draw === 'ship', a0 = g.globalAlpha;
   if (ship) {
     if (u.moving) shipWake(g, u, t);
@@ -3715,6 +3714,7 @@ function drawUnitBody0(g, u, t) {
       blit(g, gn.s, tx - c * (k - tk), ty - s * (k - tk) * 0.6, false, hullAt);
     }
   };
+  if (DR && (DR.ta || DR.tc)) g._tilt = { a: DR.ta, c: DR.tc };   // (from the hull on: its spot is the shear's pivot; the guns' ground shadows above stay flat)
   const hullAt = blit(g, hullSprite(u, pal), u.x, u.y, ship && u.def.sub && !u.exposed ? false : undefined);
   if (ts) {
     if (bs && !front) { if (gs) drawGuns(); else blit(g, bs, bx, by, false, hullAt); }
