@@ -13,9 +13,11 @@ const RH = (() => {
   const GAME = '../';   // the browser game, one level up (GitHub Pages: /mobile-rts/, Cloudflare Pages: /)
 
   const PAGES = [
-    ['index.html', 'Home'], ['gallery.html', 'Gallery'], ['updates.html', 'Updates'],
-    ['windows.html', 'Windows'], ['mac.html', 'macOS'], ['bugs.html', 'Bug board'],
-    ['leaderboard.html', 'Leaderboard'], ['players.html', 'Players'],
+    // Links have no .html: Cloudflare Pages redirects foo.html to foo, and the game's service worker (sw.js) used to turn
+    // that redirect into "page cannot be reached". GitHub Pages and Cloudflare both serve foo as foo.html.
+    ['./', 'Home', 'index'], ['gallery', 'Gallery'], ['updates', 'Updates'],
+    ['windows', 'Windows'], ['mac', 'macOS'], ['bugs', 'Bug board'],
+    ['leaderboard', 'Leaderboard'], ['players', 'Players'],
   ];
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -23,11 +25,11 @@ const RH = (() => {
 
   function chrome() {
     const here = document.body.dataset.page;
-    const nav = PAGES.map(([href, label]) =>
-      `<a href="${href}"${href.startsWith(here + '.') ? ' aria-current="page"' : ''}>${label}</a>`).join('');
+    const nav = PAGES.map(([href, label, id]) =>
+      `<a href="${href}"${(id || href) === here ? ' aria-current="page"' : ''}>${label}</a>`).join('');
     document.body.insertAdjacentHTML('afterbegin', `<a class="skip" href="#main">Skip to content</a>
       <header class="top"><div class="wrap">
-        <a class="brand" href="index.html"><img src="../icons/icon-192.png" alt="">Red Horizon</a>
+        <a class="brand" href="./"><img src="../icons/icon-192.png" alt="">Red Horizon</a>
         <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
         <nav class="nav" id="nav" aria-label="Community">${nav}</nav>
         <a class="btn small play" href="${GAME}">Play in your browser</a>

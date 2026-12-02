@@ -20,10 +20,17 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  // The community website (community/) is not part of the game: left to the browser, never cached here.
+  if (url.pathname.includes('/community/') || /\/community$/.test(url.pathname)) return;
   e.respondWith(
     fetch(e.request.url, { cache: 'no-cache' })   // revalidate: GitHub Pages lets browsers keep files for 10 minutes
-      .then((res) => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); } return res; })
+      .then((res) => {
+        // A page load the server redirected (Cloudflare Pages sends foo.html on to foo) cannot be answered with the
+        // redirected response ("page cannot be reached"): send the browser to the new address instead.
+        if (res.redirected && e.request.mode === 'navigate') return Response.redirect(res.url, 302);
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); } return res; })
       .catch(() => caches.match(e.request).then((hit) => hit || caches.match(e.request, { ignoreSearch: true })))   // (sheets are asked for with their bake's hash: ?h=)
   );
 });

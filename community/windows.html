@@ -38,7 +38,7 @@
     box.innerHTML = `<span class="tag new">Latest</span><div class="big">Version ${RH.esc(RH.gameVersion(rel.tag_name))}</div>
       <p>Released ${RH.when(rel.published_at)} · ${RH.mb(asset.size)}</p>
       <p style="margin:16px 0"><a class="btn" href="${RH.esc(asset.browser_download_url)}">Download .exe installer</a></p>
-      <p class="small"><a href="updates.html">What's new in this version</a></p>`;
+      <p class="small"><a href="updates">What's new in this version</a></p>`;
     const rest = withAsset.slice(1, 8);
     older.className = 'table-wrap';
     older.innerHTML = rest.length ? `<table><thead><tr><th>Version</th><th>Released</th><th class="num">Size</th><th></th></tr></thead><tbody>

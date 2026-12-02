@@ -25,7 +25,7 @@
 <script>
 (() => {
   const board = document.getElementById('board'), tabs = document.getElementById('mode');
-  const prof = (n) => n.split(' & ').map((x) => `<a href="player.html?name=${encodeURIComponent(x)}">${RH.esc(x)}</a>`).join(' &amp; ');
+  const prof = (n) => n.split(' & ').map((x) => `<a href="player?name=${encodeURIComponent(x)}">${RH.esc(x)}</a>`).join(' &amp; ');
   async function load(mode) {
     board.className = 'loading'; board.textContent = 'Loading the leaderboard…';
     try {

@@ -314,6 +314,7 @@ body.touch #selBtns button { flex: none; touch-action: pan-x; }
 .mm-btn[aria-pressed="true"] { color: var(--amber); }
 .mm-sub { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .mm-sub .mm-btn { height: auto; padding-left: 22px; padding-right: 6px; font-size: clamp(13px, 3.4vw, 15px); white-space: nowrap; line-height: 1.05; }
+.mm-sub .mm-wide { grid-column: 1 / -1; }
 .mm-sub .mm-btn::before { left: 8px; width: 7px; height: 7px; margin-top: -4px; }
 .mm-rule { height: 2px; margin: 4px 2px; background: linear-gradient(90deg, transparent, #e0432f, transparent); opacity: 0.6; }
 .mm-ptitle { margin: 0 0 2px; font-family: var(--font-stencil); font-weight: 400; font-size: 22px; text-transform: uppercase; color: var(--amber); letter-spacing: 0.06em; }

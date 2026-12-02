@@ -3143,6 +3143,16 @@ function draw() {
   $('newsBtn').addEventListener('click', openNews);
   showNews();
   $('boardBtn').addEventListener('click', () => Leaderboard.open());
+  // The community website (community/): beside the game where the game is served from the web (GitHub Pages, Cloudflare
+  // Pages), else the public copy (the Windows and Mac apps, the claude.ai artifact). Opens in a new tab or the system
+  // browser (desktop/main.js), so a battle in progress is not left.
+  $('communityBtn').addEventListener('click', () => {
+    const hosted = /^https?:$/.test(location.protocol) && /(\.github\.io|\.pages\.dev|^localhost|^127\.)/.test(location.hostname);
+    const a = document.createElement('a');
+    a.href = hosted ? new URL('community/', location.href).href : 'https://trdaniels90.github.io/mobile-rts/community/';
+    a.target = '_blank'; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove();
+  });
   $('replaysBtn').addEventListener('click', () => Replay.open());
   // The Profile button carries the commander's name once signed in.
   const profileLabel = () => { $('profileBtn').textContent = Account.name || 'Profile'; };

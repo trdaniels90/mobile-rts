@@ -25,8 +25,8 @@
 <script>
 (async () => {
   document.getElementById('find').addEventListener('submit', (e) => { e.preventDefault();
-    const n = document.getElementById('q').value.trim(); if (n) location.href = 'player.html?name=' + encodeURIComponent(n); });
-  const card = (n, sub) => `<a class="card link" href="player.html?name=${encodeURIComponent(n)}"><h3>${RH.esc(n)}</h3><p class="small">${sub}</p></a>`;
+    const n = document.getElementById('q').value.trim(); if (n) location.href = 'player?name=' + encodeURIComponent(n); });
+  const card = (n, sub) => `<a class="card link" href="player?name=${encodeURIComponent(n)}"><h3>${RH.esc(n)}</h3><p class="small">${sub}</p></a>`;
   const pub = document.getElementById('public');
   try {
     const rows = await RH.rpc('list_public_profiles', { p_limit: 60 });

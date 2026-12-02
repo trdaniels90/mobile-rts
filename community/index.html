@@ -21,8 +21,8 @@
       in your browser or on your desktop. Play the computer, team up online, or take on another commander.</p>
     <div class="acts">
       <a class="btn" href="../">Play in your browser</a>
-      <a class="btn ghost" href="windows.html">Windows app</a>
-      <a class="btn ghost" href="mac.html">macOS app</a>
+      <a class="btn ghost" href="windows">Windows app</a>
+      <a class="btn ghost" href="mac">macOS app</a>
     </div>
   </div>
 </section>
@@ -31,12 +31,12 @@
   <div id="latest" class="loading">Loading the latest update…</div>
   <h2>Around the community</h2>
   <div class="grid">
-    <a class="card link" href="gallery.html"><h3>Gallery</h3><p>Every battlefield, from Berlin to Heron Fen.</p></a>
-    <a class="card link" href="updates.html"><h3>Game updates</h3><p>Every release and what changed, newest first.</p></a>
-    <a class="card link" href="leaderboard.html"><h3>Leaderboard</h3><p>The best wins against the computer, by difficulty.</p></a>
-    <a class="card link" href="players.html"><h3>Players</h3><p>Commanders and their records.</p></a>
-    <a class="card link" href="bugs.html"><h3>Tester bug board</h3><p>Found a bug? Report it with a screenshot.</p></a>
-    <a class="card link" href="windows.html"><h3>Downloads</h3><p>Windows and macOS apps that update themselves.</p></a>
+    <a class="card link" href="gallery"><h3>Gallery</h3><p>Every battlefield, from Berlin to Heron Fen.</p></a>
+    <a class="card link" href="updates"><h3>Game updates</h3><p>Every release and what changed, newest first.</p></a>
+    <a class="card link" href="leaderboard"><h3>Leaderboard</h3><p>The best wins against the computer, by difficulty.</p></a>
+    <a class="card link" href="players"><h3>Players</h3><p>Commanders and their records.</p></a>
+    <a class="card link" href="bugs"><h3>Tester bug board</h3><p>Found a bug? Report it with a screenshot.</p></a>
+    <a class="card link" href="windows"><h3>Downloads</h3><p>Windows and macOS apps that update themselves.</p></a>
   </div>
 </div>
 </main>
@@ -49,7 +49,7 @@
   const first = r.groups.map(([, items]) => items).flat().slice(0, 3);
   el.className = 'card';
   el.innerHTML = `<h3>${RH.esc(r.title)}</h3><p class="small">Version ${RH.esc(r.v)} · ${RH.esc(r.date)}</p>
-    <ul>${first.map((t) => `<li>${RH.esc(t)}</li>`).join('')}</ul><a href="updates.html">All updates</a>`;
+    <ul>${first.map((t) => `<li>${RH.esc(t)}</li>`).join('')}</ul><a href="updates">All updates</a>`;
 })();
 </script>
 </body>

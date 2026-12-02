@@ -56,7 +56,14 @@ an empty state for it.
 - The game's service worker (`sw.js`) covers the whole site but only caches what is fetched (network first), so community
   pages are never served stale and the game's offline cache does not grow.
 
+## Links without .html, and the game's service worker
+
+Pages link to each other without `.html` (`gallery`, `player?name=...`): Cloudflare Pages redirects `gallery.html` to
+`gallery`, and the game's service worker (`sw.js`, which covers the whole site) used to answer that redirect with an error
+page ("page cannot be reached"). GitHub Pages and Cloudflare both serve `gallery` as `gallery.html`. Since 2026-12-02 `sw.js`
+also leaves `community/` alone and follows redirected page loads.
+
 ## Testing
 
-Serve the repository root (`python3 -m http.server 8000`) and open http://localhost:8000/community/. Every page must load
-with no console errors, and every not-connected part must show its empty state rather than an error.
+`python3 -m http.server` does not serve `gallery` as `gallery.html`; use a server that does (Cloudflare-like clean URLs), then
+open `/community/`. Every page must load with no console errors, also after the game at `/` has installed its service worker.
