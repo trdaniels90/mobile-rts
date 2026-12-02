@@ -56,13 +56,21 @@
 </div>
 
 <aside id="sidebar" data-faction="allies">
+  <!-- Portrait on touch screens: folds the radar and build strips away for more battlefield (ui.js setFold). -->
+  <button id="foldBtn" class="sb-fold touch-only" type="button" aria-expanded="true" aria-label="Hide the build console" title="Hide or show the build console"><span>▾</span></button>
   <div class="sb-radar"><canvas id="radar" aria-label="Radar"></canvas></div>
   <div class="sb-buttons">
-    <button id="autoBtn" class="icon auto" type="button" aria-pressed="false" title="Attack: Auto attack sends every idle unit to attack, then new ground units set out in groups of 10 and aircraft go straight away (when off, everything guards the base); Attack move sends every ground unit once to a spot you tap, fighting on the way"><span>⚔</span><small>AUTO</small></button>
+    <button id="autoBtn" class="icon auto" type="button" aria-pressed="false" title="Attack: Auto attack sends every idle unit to attack, then new ground units set out in groups of 10 and aircraft go straight away (when off, everything guards the base); Attack move sends every ground unit once to a spot you tap, fighting on the way"><span>⚔︎</span><small>AUTO</small></button>
     <button id="allyBtn" class="icon" type="button" aria-pressed="false" hidden title="Help ally: sends every idle ground unit to guard an ally's base, and new ones follow; press again to bring them home"><span>⛨</span><small>ALLY</small></button>
     <button id="giveBtn" class="icon" type="button" hidden title="Give credits to an ally"><span>⇪</span><small>GIVE</small></button>
-    <button id="returnBtn" class="icon" type="button" hidden title="Return: bring every unit and aircraft out attacking or helping an ally home again"><span>↩</span><small>RETURN</small></button>
+    <button id="returnBtn" class="icon" type="button" hidden title="Return: bring every unit and aircraft out attacking or helping an ally home again"><span>↩︎</span><small>RETURN</small></button>
     <button id="boxBtn" class="icon touch-only" type="button" aria-pressed="false" title="Drag to select units"><span>⬚</span><small>SELECT</small></button>
+  </div>
+  <!-- One-tap squads (touch screens): every unit of yours in the class, across the map (ui.js squadUnits). -->
+  <div id="squadBar" class="sb-squad touch-only" role="group" aria-label="Select squad">
+    <button type="button" class="icon squad" data-squad="inf" aria-pressed="false" disabled title="Select all your infantry"><small>INFANTRY</small><b>×0</b></button>
+    <button type="button" class="icon squad" data-squad="veh" aria-pressed="false" disabled title="Select all your combat vehicles"><small>VEHICLES</small><b>×0</b></button>
+    <button type="button" class="icon squad" data-squad="air" aria-pressed="false" disabled title="Select all your aircraft"><small>AIRCRAFT</small><b>×0</b></button>
   </div>
   <div class="sb-strips">
     <div id="powerBar" class="power" title="Power"><i></i><b></b></div>
@@ -95,6 +103,7 @@
       <button id="continueBtn" class="mm-btn mm-go continue-btn" type="button" hidden>Continue</button>
       <button id="startBtn" class="mm-btn" type="button">Skirmish</button>
       <button id="onlineBtn" class="mm-btn" type="button">Play online</button>
+      <button id="replaysBtn" class="mm-btn" type="button">Replays</button>
       <button id="editorBtn" class="mm-btn" type="button">Map Editor</button>
       <button id="saveQuitBtn" class="mm-btn mm-red" type="button" hidden>Save and leave</button>
       <button id="quitBtn" class="mm-btn mm-red" type="button" hidden>Quit mission</button>
@@ -124,6 +133,13 @@
         <p id="audioStatus" class="audio-status">Sound: waiting for a tap</p>
       </div>
       <div class="audio" role="group" aria-label="Graphics">
+        <button type="button" id="hdBtn" class="track" aria-pressed="false">HD graphics: off</button>
+        <p id="hdStatus" class="audio-status"></p>
+        <button type="button" id="hdGroundBtn" class="track" aria-pressed="false">HD ground: off</button>
+        <p id="hdGroundStatus" class="audio-status"></p>
+        <button type="button" id="hdRestart" class="track" hidden>Restart now</button>
+        <button type="button" id="unitVisBtn" class="track" hidden>Unit visibility: Classic</button>
+        <p id="unitVisStatus" class="audio-status" hidden></p>
         <button type="button" id="fullBtn" class="track" aria-pressed="false" hidden>Full screen: off</button>
         <p id="fullStatus" class="audio-status" hidden>F11 also switches it.</p>
         <button type="button" id="styleBtn" class="track" aria-pressed="false">Colours: Tiberian Sun</button>
@@ -214,6 +230,7 @@
 <script src="src/netcore.js"></script>
 <script src="src/net.js"></script>
 <script src="src/chat.js"></script>
+<script src="src/replay.js"></script>
 <script src="src/save.js"></script>
 <script src="src/editor.js"></script>
 <script src="src/ui.js"></script>

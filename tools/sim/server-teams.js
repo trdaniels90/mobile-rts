@@ -39,7 +39,7 @@ const { chromium, devices } = require('playwright');
     await P[3].evaluate(() => Net.setFaction(Net.lobby.mine, 'allies'));
     await P[0].waitForTimeout(400);
     out.lobby2v2 = await P[0].evaluate(() => ({ mode: Net.lobby.mode, ready: Net.lobby.ready, slots: Net.lobby.slots.map((x) => `${x.name}/${x.ally}/${x.faction[0]}`) }));
-    out.lobbyText = await P[2].evaluate(() => document.querySelector('.on-teams').innerText.replace(/\s+/g, ' '));
+    out.lobbyText = await P[2].evaluate(() => document.querySelector('.rl-rows').innerText.replace(/\s+/g, ' '));
     await P[0].tap('[data-on=start]');
     for (const p of P) await p.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0, null, { timeout: 15000 });
     const R = room(code), S = R.G;

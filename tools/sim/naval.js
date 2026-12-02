@@ -73,13 +73,13 @@ const out = {};
     const lst = addUnit('lst', me, yard.x, (yard.cy + yard.h) * CELL + CELL); { const s = waterSpot(yard.x, yard.y, 5, shipBody(gb)); lst.x = s.x; lst.y = s.y; }
     setGuard(lst, lst.x, lst.y);
     const shore = nearestFreeCell(cellOfPos(lst.x, lst.y), 8), sc = cellCenter(shore);
-    const crew = [addUnit('mtank', me, sc.x, sc.y), addUnit('ltank', me, sc.x + 8, sc.y), addUnit('rifle', me, sc.x, sc.y + 8), addUnit('rifle', me, sc.x + 6, sc.y + 6), addUnit('rifle', me, sc.x - 6, sc.y - 6), addUnit('rifle', me, sc.x - 8, sc.y)];
+    const crew = [addUnit('mtank', me, sc.x, sc.y), addUnit('ltank', me, sc.x + 8, sc.y), addUnit('rifle', me, sc.x, sc.y + 8), addUnit('rifle', me, sc.x + 6, sc.y + 6), addUnit('rifle', me, sc.x - 6, sc.y - 6), addUnit('rifle', me, sc.x - 8, sc.y), addUnit('rifle', me, sc.x + 8, sc.y + 8), addUnit('rifle', me, sc.x - 8, sc.y + 8), addUnit('rifle', me, sc.x + 8, sc.y - 8), addUnit('rifle', me, sc.x - 8, sc.y - 8)];
     for (const u of crew) setGuard(u, u.x, u.y);
     commandBoard(crew, lst); step(30);
     r.ferryAboard = (lst.cargo || []).length; r.ferryVehicles = (lst.cargo || []).filter((c) => UNIT_DEFS[c.type].cls === 'veh').length; r.ferryLeftOut = crew.filter((u) => u.alive).length; r.leftWhy = crew.filter((u) => u.alive).map((u) => [u.type, u.order.type, Math.round(Math.hypot(u.x - lst.x, u.y - lst.y)), !!u.dest, u.needPath]);
     // Out in the middle: unload refused (no shore); then to a far shore and unload there.
     let mid = null, md = -1; for (let c = 0; c < NCELLS; c++) if (N.body[c] === big && G.terr[c] === 4) { let open = 0; const x = cellX(c), y = cellY(c); for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (inMap(x + i, y + j) && G.terr[idx(x + i, y + j)] === 4) open++; if (open === 49 && Math.hypot(x - cellX(shore), y - cellY(shore)) < 30) { mid = cellCenter(c); break; } }
-    if (mid) { lst.x = mid.x; lst.y = mid.y; setGuard(lst, mid.x, mid.y); commandUnload([lst]); step(2); r.unloadAtSeaRefused = lst.cargo.length === 5; }
+    if (mid) { lst.x = mid.x; lst.y = mid.y; setGuard(lst, mid.x, mid.y); commandUnload([lst]); step(2); r.unloadAtSeaRefused = lst.cargo.length === UNIT_DEFS.lst.carry; }
     let dock = null, dd0 = 0;   // a far point of the lake right by the shore
     for (let c = 0; c < NCELLS; c++) { if (N.body[c] !== big || G.terr[c] !== 4) continue; const x = cellX(c), y = cellY(c); let land = false; for (const [dx, dy] of DIRS8) if (inMap(x + dx, y + dy) && passableAt((x + dx + 0.5) * CELL, (y + dy + 0.5) * CELL)) land = true;
       const p = cellCenter(c), d = Math.hypot(p.x - lst.x, p.y - lst.y); if (land && d > dd0 && d < CELL * 40) { dd0 = d; dock = p; } }
@@ -141,7 +141,7 @@ console.log(JSON.stringify(out, null, 1));
 const want = ['yardAfterPower', 'placeWater', 'placeLandRefused', 'yardPlaced', 'queue', 'built', 'inlandStaysWet', 'subHiddenFar', 'rifleCannotHitSub', 'torpedoNaval', 'subSpotted', 'subSunk',
   'cannotReachFoeYard', 'unloadAtSeaRefused', 'landedOnLand', 'forgedRefused', 'sunkWithCargo', 'yardGone'];
 const bad = want.filter((k) => out[k] !== true);
-if (out.dryCells || out.ferryDry || out.ferryAboard !== 5 || out.ferryVehicles !== 2 || out.ferryUnloaded !== 5 || out.yardNeeds.some(Boolean)) bad.push('ferry/dry/needs');
+if (out.dryCells || out.ferryDry || out.ferryAboard !== 8 || out.ferryVehicles !== 2 || out.ferryUnloaded !== 8 || out.yardNeeds.some(Boolean)) bad.push('ferry/dry/needs');
 if (typeof out.underBridge === 'object' && (!out.underBridge.crossed || out.underBridge.hitPier || !out.underBridge.piers)) bad.push('underBridge');
 if (out.ai.err || (out.ai.plans.some((p) => p && p.ok) && (!out.ai.everSeen.yards || !out.ai.everSeen.ships))) bad.push('ai');   // (on a map where its water reaches no enemy the computer builds no yard)
 console.log(bad.length ? 'FAIL ' + bad.join(', ') : 'PASS');

@@ -751,13 +751,48 @@ void main() { ivec2 p = ivec2(gl_FragCoord.xy); vec4 b = texelFetch(uB, p + uOff
 in vec2 aP; in vec2 aUV; in float aD; in float aA; in vec3 aC; uniform vec2 uSize; out vec2 vUV; out float vA; out vec3 vC;
 void main() { vec2 s = aP / uSize * 2.0 - 1.0; gl_Position = vec4(s.x, -s.y, aD, 1.0); vUV = aUV; vA = aA; vC = aC; }`;
   const FS2 = `#version 300 es
-precision mediump float; in vec2 vUV; in float vA; in vec3 vC; layout(location = 0) out vec4 o; layout(location = 1) out vec4 o1;
+precision mediump float; in highp vec2 vUV; in float vA; in vec3 vC; layout(location = 0) out vec4 o; layout(location = 1) out vec4 o1;
 uniform sampler2D uTex, uNrm; uniform float uShowN, uHasN, uOver;
+uniform vec4 uU; uniform float uUEdge, uProbe; uniform vec3 uTeamC[8];
+bool mag(vec4 t) { return t.a > 0.99 && t.r > 0.99 && t.g < 0.01 && t.b > 0.99; }   // (?gl=ringprobe's stand-in neighbour)
+// (vUV highp: an atlas is 2048 texels a side, past what mediump, 16-bit on iPhones, can address exactly)
 void main() {
   vec4 c = texture(uTex, vUV), nn = texture(uNrm, vUV);
+  highp vec2 tsz = vec2(textureSize(uTex, 0)), tx = vUV * tsz, fw = fwidth(tx);   // (outside any branch: derivatives)
   bool has = uHasN > 0.5 && nn.a > 0.5;   // (alpha 0 in the normal atlas: no normal map there)
   if (uShowN > 0.5) { vec3 n = has ? nn.rgb : vec3(0.25); c = vec4(n * c.a, c.a); }   // (?gl=normals: the normal maps)
-  o = vec4(c.rgb * vC, c.a) * vA;   // (vC: a solid rectangle's colour on the white pixel; 1 for pictures)
+  vec3 k = vC;
+  if (vC.r < 0.0) {   // a unit's own picture (art.js UNITVIS): vC.g its team's index, vC.b flags: 1 edge, 2 sharp, 4 no colour work
+    k = vec3(1.0);
+    int fl = int(vC.b + 0.5);
+    vec3 tc = uTeamC[int(vC.g + 0.5)];
+    bool leak = mag(c), leakS = false, leakE = false;
+    if ((fl & 2) != 0) {   // drawn larger (a soldier at P.inf): sharp bilinear, crisp texels with a one-pixel blend between them
+      highp vec2 sc = max(vec2(1.0), 1.0 / max(fw, vec2(1e-4))), p = tx - 0.5, f = clamp((fract(p) - 0.5) * sc + 0.5, 0.0, 1.0);
+      ivec2 i0 = ivec2(floor(p));
+      vec4 t0 = texelFetch(uTex, i0, 0), t1 = texelFetch(uTex, i0 + ivec2(1, 0), 0), t2 = texelFetch(uTex, i0 + ivec2(0, 1), 0), t3 = texelFetch(uTex, i0 + ivec2(1, 1), 0);
+      leakS = mag(t0) || mag(t1) || mag(t2) || mag(t3);
+      c = mix(mix(t0, t1, f.x), mix(t2, t3, f.x), f.y);
+    }
+    if ((fl & 4) != 0) {}
+    else if (c.a < 0.02) {   // outside it: the edge, where a pixel beside is solid (the quad is one texel bigger all round)
+      if ((fl & 1) != 0 && uUEdge > 0.0) {
+        vec2 t = 1.0 / tsz;
+        vec4 e0 = texture(uTex, vUV + vec2(t.x, 0.0)), e1 = texture(uTex, vUV - vec2(t.x, 0.0)), e2 = texture(uTex, vUV + vec2(0.0, t.y)), e3 = texture(uTex, vUV - vec2(0.0, t.y));
+        leakE = mag(e0) || mag(e1) || mag(e2) || mag(e3);
+        float n = max(max(e0.a, e1.a), max(e2.a, e3.a));
+        float e = step(0.5, n) * uUEdge; c = vec4(tc * e, e); has = false;
+      }
+    } else {   // uU: x lift (1: none), y team colour's saturation, z team colour's brightness
+      vec3 p = c.rgb / c.a; float l = dot(p, vec3(0.299, 0.587, 0.114)); vec3 ch = p - l, th = tc - dot(tc, vec3(0.299, 0.587, 0.114));
+      float w = smoothstep(0.6, 0.92, dot(ch, th) / max(1e-4, length(ch) * length(th))) * smoothstep(0.025, 0.1, length(ch));   // (how much this pixel is the team's colour)
+      p = l + ch * (1.0 + uU.y * w); p *= 1.0 + uU.z * w;
+      p = clamp(p, 0.0, 1.0); p = p * uU.x / (1.0 + (uU.x - 1.0) * p);   // (darks and middles up by about uU.x, whites stay white: the detail kept)
+      c.rgb = p * c.a;
+    }
+    if (uProbe > 0.5) { o = leak || leakS || leakE ? vec4(leak ? 1.0 : 0.0, leakS ? 1.0 : 0.0, leakE ? 1.0 : 0.0, 1.0) : vec4(0.0, 0.0, 0.0, c.a); o1 = vec4(0.0); return; }   // (?gl=ringprobe: red, green, blue = the own, sharp or edge reads hit the stand-in)
+  }
+  o = vec4(c.rgb * k, c.a) * vA;   // (vC: a solid rectangle's colour on the white pixel; 1 for pictures)
   // Stage 4: the normals' layer (premultiplied like the colour; rgb 0: no normal, lit flat). Only pictures laid over
   // what is under them write it; added, multiplied and screened ones leave it as it is.
   o1 = uOver > 0.5 ? vec4(has ? nn.rgb : vec3(0.0), 1.0) * (c.a * vA) : vec4(0.0);
@@ -767,7 +802,7 @@ void main() {
     const mk = (t, src) => { const h = gl.createShader(t); gl.shaderSource(h, src); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); return h; };
     P2 = gl.createProgram(); gl.attachShader(P2, mk(gl.VERTEX_SHADER, VS2)); gl.attachShader(P2, mk(gl.FRAGMENT_SHADER, FS2)); gl.linkProgram(P2);
     if (!gl.getProgramParameter(P2, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P2));
-    loc2 = {}; for (const n of ['uSize', 'uTex', 'uNrm', 'uShowN', 'uHasN', 'uOver']) loc2[n] = gl.getUniformLocation(P2, n); for (const n of ['aP', 'aUV', 'aD', 'aA', 'aC']) loc2[n] = gl.getAttribLocation(P2, n);
+    loc2 = {}; for (const n of ['uSize', 'uTex', 'uNrm', 'uShowN', 'uHasN', 'uOver', 'uU', 'uUEdge', 'uTeamC', 'uProbe']) loc2[n] = gl.getUniformLocation(P2, n); for (const n of ['aP', 'aUV', 'aD', 'aA', 'aC']) loc2[n] = gl.getAttribLocation(P2, n);
     vbuf2 = gl.createBuffer();
     layer = mkCanvas(64, 64); lctx = uprightCtx(layer.getContext('2d'));
   }
@@ -813,17 +848,131 @@ void main() {
       emptyAtlas(atl[a]);
     }
     const A = atl[a], sh = A.sh;
-    if (sh.x + w > ATL - 2) { sh.y += sh.h + 1; sh.x = 0; sh.h = 0; }   // (ATL - 2: the last column keeps a white pixel, for coloured shapes in the same run)
+    if (sh.x + w > ATL - 2) { sh.y += sh.h + GAP; sh.x = 0; sh.h = 0; }   // (ATL - 2: the last column keeps a white pixel, for coloured shapes in the same run)
     e = { a, gen: A.gen, x: sh.x, y: sh.y, w, h, n: false };
-    sh.x += w + 1; sh.h = Math.max(sh.h, h);
-    gl.bindTexture(gl.TEXTURE_2D, A.t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    sh.x += w + GAP; sh.h = Math.max(sh.h, h);   // (2 px apart: a unit's edge reads one texel past its own)
+    gl.bindTexture(gl.TEXTURE_2D, A.t);
+    clearRing(e.x, e.y, w, h);   // (the gap round it emptied: a page used again keeps old pixels there, and units' edges read it)
+    if (RING_PROBE && R.probeOn) probeRing(e.x, e.y, w, h);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, gl.RGBA, gl.UNSIGNED_BYTE, img);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     A.used = S.frame; place.set(img, e);
     return e;
   }
-  function emptyAtlas(A) { A.gen++; A.sh = { x: 0, y: 0, h: 0 }; A.born = R.frames; R.atlEmptied = (R.atlEmptied || 0) + 1; }
-  function fits(A, w, h) { const sh = A.sh; return (sh.x + w <= ATL - 2 && sh.y + Math.max(sh.h, h) <= ATL) || (sh.y + sh.h + 1 + h <= ATL && w <= ATL - 2); }
+  // ?gl=ringprobe (a test only, tools/look/unit-vis.js probe): pictures 5 px apart, and solid magenta painted 3 texels out
+  // from each, just past the clear ring, standing in for a neighbour. Sampling that stays in the ring draws a frame the
+  // same as without it; any texel read from past it shows.
+  const RING_PROBE = /[?&]gl=ringprobe\b/.test(q), GAP = RING_PROBE ? 5 : 2;
+  let mag = null;
+  R.probeOn = RING_PROBE;
+  // (the test turns the magenta on and off on one paused frame: every page wiped and emptied, so the same pictures are
+  // placed again at the same spots, with or without it)
+  R.probeSet = (on) => {
+    R.probeOn = !!on;
+    if (!atl) return;
+    const z = new Uint8Array(ATL * 64 * 4);
+    for (const A of atl) { gl.bindTexture(gl.TEXTURE_2D, A.t); for (let y = 0; y < ATL; y += 64) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, ATL - 1, 64, gl.RGBA, gl.UNSIGNED_BYTE, z); emptyAtlas(A); }
+  };
+  const PD = /[?&]probed=2\b/.test(q) ? 2 : 3;   // (probed=2: the positive control, magenta inside the ring: it must show)
+  function probeRing(x, y, w, h) {
+    if (!mag) { mag = new Uint8Array((ATL + 8) * 4); for (let i = 0; i < mag.length; i += 4) { mag[i] = 255; mag[i + 1] = 0; mag[i + 2] = 255; mag[i + 3] = 255; } }
+    const x0 = Math.max(0, x - PD), x1 = Math.min(ATL - 1, x + w + PD);
+    for (const yy of [y - PD, y + h + PD - 1]) if (yy >= 0 && yy < ATL) gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, yy, x1 - x0, 1, gl.RGBA, gl.UNSIGNED_BYTE, mag);
+    for (const xx of [x - PD, x + w + PD - 1]) if (xx >= 0 && xx < ATL - 1) { const y0 = Math.max(0, y - PD), y1 = Math.min(ATL, y + h + PD); gl.texSubImage2D(gl.TEXTURE_2D, 0, xx, y0, 1, y1 - y0, gl.RGBA, gl.UNSIGNED_BYTE, mag); }
+  }
+  let zeros = null;   // (transparent pixels for two rows of PIC_MAX + 4, made once)
+  function clearRing(x, y, w, h) {   // the two texels all round a picture just placed (a unit's edge reads them)
+    if (!zeros) zeros = new Uint8Array((PIC_MAX + 4) * 2 * 4);
+    const x0 = Math.max(0, x - 2), x1 = Math.min(ATL - 1, x + w + 2), y0 = Math.max(0, y - 2), y1 = Math.min(ATL, y + h + 2);
+    const row = (yy) => { const a = Math.max(0, yy), b = Math.min(ATL, yy + 2); if (b > a) gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, a, x1 - x0, b - a, gl.RGBA, gl.UNSIGNED_BYTE, zeros); };
+    const col = (xx) => { const a = Math.max(0, xx), b = Math.min(ATL - 1, xx + 2); if (b > a) for (let yy = y0; yy < y1; yy += PIC_MAX + 4) { const n = Math.min(PIC_MAX + 4, y1 - yy); gl.texSubImage2D(gl.TEXTURE_2D, 0, a, yy, b - a, n, gl.RGBA, gl.UNSIGNED_BYTE, zeros); } };
+    row(y - 2); row(y + h); col(x - 2); col(x + w);
+  }
+  // Glitch report (diagnostics build: DIAG > Report glitch). R.capture() resolves after the next whole frame with: the frame
+  // as drawn (read back from the canvas), every atlas page (the rows in use), the eviction log, and a check of every
+  // picture that frame drew from an atlas: its copy there against the picture itself (alpha at a grid of points), so a
+  // picture shown from a spot another picture has since taken is named. Nothing is gathered until it is asked for.
+  let capWant = null, capImgs = null, capReady = null;
+  if (/[?&]gl=test\b/.test(q)) R.testScribble = (img) => {   // (tests only: blank a picture's atlas copy, as an overwrite would; the report must name it)
+    const e = place.get(img); if (!e || !atl[e.a]) return false;
+    gl.bindTexture(gl.TEXTURE_2D, atl[e.a].t); gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, e.w, e.h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(e.w * e.h * 4)); return true;
+  };
+  R.capture = () => new Promise((resolve, reject) => { capWant = { resolve, reject }; capImgs = null; capReady = null; });
+  // (2026-12-02: made light for phones. The first version read both 2048 px pages whole, kept a display copy of each and made
+  // a canvas and an image of that size for its JPEG, some 80 MB at once: on the owner's iPhone, already at its limit in a 3 v 3,
+  // tapping Report glitch got the page killed. Now nothing over a few MB is held: the frame halved when big, each page read
+  // 64 rows at a time into one buffer and kept as a quarter-size preview, and each picture checked by reading its own rectangle.)
+  const jpegOf = (w, h, fill, q) => { const c = mkCanvas(w, h), x = c.getContext('2d'), d = x.createImageData(w, h); fill(d.data); x.putImageData(d, 0, 0); const u = c.toDataURL('image/jpeg', q); c.width = c.height = 1; return u; };
+  const PV = 4, STRIP = 64;
+  function capture(imgs) {
+    const out = { frame: null, pages: [], log: R.atlLog.slice(), checked: 0, mismatches: [], houses: [] };
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, st = W > 800 ? 2 : 1, fw = Math.floor(W / st), fh = Math.floor(H / st);
+    let fp = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, fp);
+    out.frame = { w: W, h: H, jpeg: jpegOf(fw, fh, (d) => { for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) { const i = ((H - 1 - y * st) * W + x * st) * 4, o = (y * fw + x) * 4; d[o] = fp[i]; d[o + 1] = fp[i + 1]; d[o + 2] = fp[i + 2]; d[o + 3] = 255; } }, 0.8) };
+    fp = null;
+    const fb = gl.createFramebuffer(), buf = new Uint8Array(ATL * STRIP * 4);
+    for (let a = 0; a < (atl ? atl.length : 0); a++) {   // each page as a quarter-size preview, over a grey check so empty and black differ
+      const A = atl[a], rows = Math.min(ATL, A.sh.y + A.sh.h + 2), pw = ATL / PV, ph = Math.max(1, Math.ceil(rows / PV));
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, A.t, 0);
+      const jpeg = jpegOf(pw, ph, (d) => {
+        for (let y0 = 0; y0 < rows; y0 += STRIP) {
+          const n = Math.min(STRIP, rows - y0);
+          gl.readPixels(0, y0, ATL, n, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+          for (let yy = (PV - (y0 % PV)) % PV; yy < n; yy += PV) {
+            const oy = (y0 + yy) / PV; if (oy >= ph) break;
+            for (let ox = 0; ox < pw; ox++) {
+              const i = (yy * ATL + ox * PV) * 4, al = buf[i + 3], bg = ((ox >> 1) + (oy >> 1)) & 1 ? 70 : 110, o = (oy * pw + ox) * 4, k = (255 - al) / 255;
+              d[o] = buf[i] + bg * k; d[o + 1] = buf[i + 1] + bg * k; d[o + 2] = buf[i + 2] + bg * k; d[o + 3] = 255;
+            }
+          }
+        }
+      }, 0.75);
+      out.pages.push({ page: a, gen: A.gen, rows, scale: 1 / PV, jpeg });
+    }
+    const sc = mkCanvas(8, 8), sx = sc.getContext('2d', { willReadFrequently: true });
+    let rect = new Uint8Array(4), boundPage = -1;
+    const check = (img, label) => {
+      const e = place.get(img);
+      if (!e) return { where: 'own texture or not drawn' };
+      const A = atl[e.a], live = A && A.gen === e.gen;
+      if (!live) return { where: 'page ' + e.a + ' (evicted since)', stale: true };
+      if (boundPage !== e.a) { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, A.t, 0); boundPage = e.a; }
+      if (rect.length < e.w * e.h * 4) rect = new Uint8Array(e.w * e.h * 4);
+      gl.readPixels(e.x, e.y, e.w, e.h, gl.RGBA, gl.UNSIGNED_BYTE, rect);   // (this picture's spot only: rows in the order they were put in)
+      if (sc.width < img.width || sc.height < img.height) { sc.width = Math.max(sc.width, img.width); sc.height = Math.max(sc.height, img.height); }
+      sx.clearRect(0, 0, img.width, img.height); sx.drawImage(img, 0, 0);
+      const src = sx.getImageData(0, 0, img.width, img.height).data;
+      let n = 0, bad = 0;
+      for (let gy = 0; gy < 6; gy++) for (let gx = 0; gx < 6; gx++) {
+        const x = Math.min(img.width - 1, Math.floor((gx + 0.5) * img.width / 6)), y = Math.min(img.height - 1, Math.floor((gy + 0.5) * img.height / 6));
+        const a1 = src[(y * img.width + x) * 4 + 3], a2 = rect[(y * e.w + x) * 4 + 3];
+        n++; if (Math.abs(a1 - a2) > 40) bad++;
+      }
+      out.checked++;
+      const r = { where: 'page ' + e.a + ' at ' + e.x + ',' + e.y + ' (' + e.w + 'x' + e.h + ')', badPoints: bad + '/' + n };
+      if (bad > n * 0.2) out.mismatches.length < 40 && out.mismatches.push(Object.assign({ label, key: (img._vox && (img._vox.mkey || null)) || null }, r));
+      return r;
+    };
+    let k = 0;
+    for (const img of imgs) { if (k++ > 2500) break; try { check(img, null); } catch (_) {} }
+    if (typeof housePics === 'function') for (const h of housePics()) { try { out.houses.push(Object.assign({ id: h.id, type: h.type, held: h.n, team: h.team, stage: h.stage, hp: h.hp, size: h.img.width + 'x' + h.img.height }, check(h.img, 'house ' + h.id))); } catch (_) {} }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb);
+    sc.width = sc.height = 1;
+    return out;
+  }
+  // (every page emptied, for the diagnostics build's glitch report: when, which page, how full it was)
+  R.atlLog = [];
+  function emptyAtlas(A) {
+    R.atlLog.push({ frame: R.frames, gt: typeof G !== 'undefined' && G ? Math.round(G.t * 10) / 10 : null, page: atl ? atl.indexOf(A) : -1, gen: A.gen, rowsUsed: A.sh.y + A.sh.h, wipe: !!atlWipe });
+    if (R.atlLog.length > 60) R.atlLog.shift();
+    if (typeof DIAG !== 'undefined' && DIAG.event) DIAG.event('atlas-evict', 'page ' + (atl ? atl.indexOf(A) : -1) + ' at ' + (typeof G !== 'undefined' && G ? Math.round(G.t) : '?') + ' s');
+    emptyAtlas0(A);
+  }
+  function emptyAtlas0(A) { A.gen++; A.sh = { x: 0, y: 0, h: 0 }; A.born = R.frames; R.atlEmptied = (R.atlEmptied || 0) + 1; }
+  function fits(A, w, h) { const sh = A.sh; return (sh.x + w <= ATL - 2 && sh.y + Math.max(sh.h, h) <= ATL) || (sh.y + sh.h + GAP + h <= ATL && w <= ATL - 2); }
   function newAtlas() {
     const mk = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, ATL, ATL);
       for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
@@ -1003,6 +1152,7 @@ void main() {
     lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.clearRect(0, 0, layer.width, layer.height);
     if (over) { lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.upright = false; } else { lctx.setTransform(v.getTransform()); lctx.upright = v.upright; }   // (over: screen px of the canvas) lctx.imageSmoothingEnabled = false; lctx.globalAlpha = 1; lctx.globalCompositeOperation = 'source-over';
     lctx.fillStyle = '#000'; lctx.strokeStyle = '#000'; lctx.lineWidth = 1;
+    R.ufxOk = !over; R.ufx = null;   // (art.js marks units' pictures only while the list is recorded here)
     rec = []; dirty = null; dirtyOp = 'source-over'; pathBox = null; shelf = null; depth = -1; if (!over) { R.bits = 0; softN = 0; }
     for (const a of atlases) a.used = false;
     const draw = (img, ...a) => {
@@ -1030,7 +1180,7 @@ void main() {
         return;
       }
       flush();
-      rec.push({ img, q, u0: sx / IW, v0: sy / IH, u1: (sx + sw) / IW, v1: (sy + sh) / IH, a: lctx.globalAlpha, b, d: depth, s: lctx.imageSmoothingEnabled && (Math.abs(w) !== sw || Math.abs(h) !== sh) ? 1 : 0 });   // (s: stretched with smoothing on, as the haze past the edge: sampled smooth)
+      rec.push({ img, x: R.ufx, q, u0: sx / IW, v0: sy / IH, u1: (sx + sw) / IW, v1: (sy + sh) / IH, a: lctx.globalAlpha, b, d: depth, s: lctx.imageSmoothingEnabled && (Math.abs(w) !== sw || Math.abs(h) !== sh) ? 1 : 0 });   // (s: stretched with smoothing on, as the haze past the edge: sampled smooth)
     };
     // The canvas's own drawImage (trees, with their sway's shear): through the transform as it is, no upright anchor.
     const rawDraw = function (img, ...a) { const up = lctx.upright, ox = img._ox; lctx.upright = false; if (ox !== undefined) img._ox = undefined; try { draw(img, ...a); } finally { lctx.upright = up; if (ox !== undefined) img._ox = ox; } };
@@ -1182,23 +1332,51 @@ void main() {
     nrmSpend = 0;
     // Where each quad's picture is: an atlas (with its normal map), a texture of its own, or this frame's bits.
     let prev = null;
+    if (useDepth) R.ufxTeams = [0, 0, 0, 0, 0, 0, 0, 0];   // (units' own pictures drawn this frame, by team: tests)
     for (const r of rec) {
+      if (r.x && useDepth && !(r.x.edge & 4)) R.ufxTeams[r.x.team & 7]++;
       if (r.col && prev && whiteAt.has(prev.tex) && !prev.s) { const w2 = whiteAt.get(prev.tex); r.tex = prev.tex; r.ntex = prev.ntex; r.u0 = r.u1 = w2[0]; r.v0 = r.v1 = w2[1]; prev = r; continue; }
       prev = r;
       if (r.atlas !== undefined) { r.tex = atlases[r.atlas].t; continue; }
       if (r.col) { if (!R.white) { R.white = texFrom(null); gl.bindTexture(gl.TEXTURE_2D, R.white); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255])); } r.tex = R.white; continue; }
       const e = atlasFor(r.img);
+      if (capImgs && e) capImgs.add(r.img);
       if (e) {
         withNormal(r.img, e);
         const iw = r.img.width, ih = r.img.height;
         r.tex = atl[e.a].t; r.ntex = atl[e.a].n;
         r.u0 = (e.x + r.u0 * iw) / ATL; r.u1 = (e.x + r.u1 * iw) / ATL; r.v0 = (e.y + r.v0 * ih) / ATL; r.v1 = (e.y + r.v1 * ih) / ATL;
-      } else r.tex = spriteTex(r.img);
+        const Q = r.q;
+        if (r.x && (r.x.edge & 1) && Q[1] === Q[3] && Q[0] === Q[4] && r.u1 > r.u0) {   // a unit's edge: one texel more all round (atlasFor keeps that ring clear)
+          const dx = (Q[2] - Q[0]) / ((r.u1 - r.u0) * ATL), dy = (Q[5] - Q[1]) / ((r.v1 - r.v0) * ATL);
+          r.q = [Q[0] - dx, Q[1] - dy, Q[2] + dx, Q[3] - dy, Q[4] - dx, Q[5] + dy, Q[6] + dx, Q[7] + dy];
+          // (the texture range grows by 1/32 texel less than the quad, so a pixel centre lying exactly on the quad's edge still
+          // reads inside the clear ring: ?gl=ringprobe found one 3 texels out, HD at zoom 1, before this)
+          const G1 = (1 - 1 / 32) / ATL;
+          r.u0 -= G1; r.u1 += G1; r.v0 -= G1; r.v1 += G1;
+        }
+      } else { r.tex = spriteTex(r.img); if (r.x && (r.x.edge & 1)) { const f = r.x.edge & 6, i = r.x.team * 8 + f; r.x = UFX_NOEDGE[i] || (UFX_NOEDGE[i] = { team: r.x.team, edge: f }); } }   // (a texture of its own: nothing clear round it)
     }
+    if (useDepth) unitUniforms();
     const calls = drawQuads(rec, true);
     gl.bindSampler(0, null);
     R.calls += calls; R.quads += rec.length;
     gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
+  }
+  // Unit visibility (art.js UNITVIS): set once a frame. Night: the lift is raised so that where no light falls, what the
+  // night's darkness leaves of a unit is at least P.night of its daytime brightness (at most 2.2x).
+  const UFX_NOEDGE = [], teamC = new Float32Array(24);
+  function unitUniforms() {
+    const P = typeof UNITVIS !== 'undefined' ? UNITVIS.P : null;
+    if (!P) return;
+    let lift = P.lum;
+    if (P.night > 0 && typeof dayNight === 'function' && G) {
+      const n = dayNight(G.t).night, A = n > 0 && typeof nightStyle === 'function' ? nightStyle().a * n : 0;
+      if (A > 0) lift = Math.max(lift, Math.min(2.2, P.night / Math.max(0.05, 1 - A)));
+    }
+    gl.uniform4f(loc2.uU, lift, P.sat, P.tlum, 0); gl.uniform1f(loc2.uUEdge, P.edge); gl.uniform1f(loc2.uProbe, RING_PROBE ? 1 : 0);
+    if (G && G.teams) for (let i = 0; i < 8; i++) { const t = G.teams[i], c = t && t.pal ? t.pal.light : '#ffffff', v = parseInt(c.slice(1), 16); teamC[i * 3] = (v >> 16) / 255; teamC[i * 3 + 1] = ((v >> 8) & 255) / 255; teamC[i * 3 + 2] = (v & 255) / 255; }
+    gl.uniform3fv(loc2.uTeamC, teamC);
   }
   // Quads ({ q, u0..v1, d, a, b, tex, ntex, s }) in runs of the same texture, blend and sampling; P2 in use. Returns the calls.
   const VQ = 54;   // floats a quad: 6 corners of position, uv, depth, alpha, colour
@@ -1209,7 +1387,7 @@ void main() {
     const f = qbuf;
     let o = 0;
     for (let j = 0, n = list.length; j < n; j++) {   // (written out in full: a closure per quad cost a good part of this loop)
-      const r = list[j], Q = r.q, d = r.d, a = r.a, C = r.col, cr = C ? C[0] : 1, cg = C ? C[1] : 1, cb = C ? C[2] : 1;
+      const r = list[j], Q = r.q, d = r.d, a = r.a, C = r.col, X = r.x, cr = C ? C[0] : X ? -1 : 1, cg = C ? C[1] : X ? Math.min(7, X.team) : 1, cb = C ? C[2] : X ? X.edge : 1;
       const u0 = r.u0, v0 = r.v0, u1 = r.u1, v1 = r.v1;
       f[o] = Q[0]; f[o + 1] = Q[1]; f[o + 2] = u0; f[o + 3] = v0; f[o + 4] = d; f[o + 5] = a; f[o + 6] = cr; f[o + 7] = cg; f[o + 8] = cb;
       f[o + 9] = Q[2]; f[o + 10] = Q[3]; f[o + 11] = u1; f[o + 12] = v0; f[o + 13] = d; f[o + 14] = a; f[o + 15] = cr; f[o + 16] = cg; f[o + 17] = cb;
@@ -1548,6 +1726,7 @@ void main() {
       gl.bindBuffer(gl.ARRAY_BUFFER, R.unit); gl.enableVertexAttribArray(loc4.aQ); gl.vertexAttribPointer(loc4.aQ, 2, gl.FLOAT, false, 8, 0);
       gl.drawArrays(gl.TRIANGLES, 0, 6); R.calls++;
       gl.bindSampler(0, null); sync('wPres');
+      if (capReady && capWant) { const w = capWant, imgs = capReady; capWant = null; capReady = null; try { w.resolve(capture(imgs)); } catch (err) { w.reject(err); } }
       try { gpuEnd(); } catch (_) {}
       if (!live) note('drawing ' + cv.width + 'x' + cv.height);
       R.markLive();
@@ -1611,7 +1790,7 @@ void main() {
     if (!rec) return;
     try {
       liteTick(performance.now());
-      R.calls = 0; R.quads = 0; R.bitRows = 0;
+      R.calls = 0; R.quads = 0; R.bitRows = 0; R.ufxOk = false;
       sync(null);
       const t0 = performance.now();
       flush(); sync('wFlush');
@@ -1626,6 +1805,8 @@ void main() {
         sync('wOver');
       }
       R.lit = true;   // (ui.js clears the view for the HUD bits and calls present)
+      if (capWant && capImgs) { capReady = capImgs; capImgs = null; }   // (captured once present has put the frame on the canvas)
+      else if (capWant && !capReady) capImgs = new Set();   // (the next frame's pictures are gathered, then it is captured)
       R.ms = { rec: t1 - t0, light: t2 - t1, over: performance.now() - t2 };   // (CPU time of each part; the GPU's runs after)
     } catch (err) { failed = true; console.warn('WebGL list off:', err); note('list off: ' + (err && err.message)); }
     rec = null;
@@ -1641,7 +1822,7 @@ void main() {
   R.diag = () => {
     let texN = 0, texPx = 0, big = 0;
     for (const t of texOf.values()) { texN++; const w = (t.w || 0) * (t.h || 0); texPx += w; if (w > big) big = w; }
-    return { texOf: texN, texOfMB: Math.round(texPx * 4 / 1048576), texOfBiggestMP: Math.round(big / 1e5) / 10, atlases: atlases.length, groundTex: S && S.tex ? S.tex.size : 0, failed: !!failed };
+    return { texOf: texN, texOfMB: Math.round(texPx * 4 / 1048576), texOfBiggestMP: Math.round(big / 1e5) / 10, atlases: atlases.length, atlPages: atl ? atl.length : 0, atlEmptied: R.atlEmptied || 0, groundTex: S && S.tex ? S.tex.size : 0, failed: !!failed };
   };
   R.ready = () => !failed && !R.paused && !!G && !!G.ground && !!G.ground.gl;   // (this frame will be drawn by WebGL, as far as can be told before)
   return R;

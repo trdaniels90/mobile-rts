@@ -76,8 +76,7 @@ const MapEditor = (() => {
       spawns: A.concat(B).map(([x, y]) => [x, y]), gems: s.gems.map((a) => a.slice()), rows: rowsOf(s),
     };
     if (s.theme) m.theme = s.theme;
-    if (s.weather) m.weather = { kind: s.theme === 'snow' ? 'snow' : 'rain', chance: 0.5 };
-    if (s.daynight) m.daynight = true;
+    // (no weather or day/night cycle: owner, 2026-11-30, every map is a dry day map)
     if (s.bridge === 'concrete') m.bridge = 'concrete';
     if (s.mesas.length) m.mesas = s.mesas.map((a) => Object.assign({}, a));
     if (village) { m.village = true; m.lots = s.lots.map((a) => a.slice()); m.houses = s.houses.map((a) => a.slice()); if (s.squares.length) m.squares = s.squares.map((a) => a.slice()); }
@@ -508,8 +507,6 @@ const MapEditor = (() => {
       <label>Name <input type="text" data-set="name" maxlength="40" value="${esc(S.name)}"></label>
       <label>Description <input type="text" data-set="desc" maxlength="200" value="${esc(S.desc)}"></label>
       <label>Look <select data-set="theme"><option value="">Summer</option><option value="snow"${S.theme === 'snow' ? ' selected' : ''}>Winter (snow)</option><option value="marsh"${S.theme === 'marsh' ? ' selected' : ''}>Fen (marsh)</option></select></label>
-      <label><input type="checkbox" data-set="weather"${S.weather ? ' checked' : ''}> Rain (snow in winter) in about half the battles</label>
-      <label><input type="checkbox" data-set="daynight"${S.daynight ? ' checked' : ''}> Day turns to night</label>
       <label>Bridges <select data-set="bridge"><option value="timber">Timber</option><option value="concrete"${S.bridge === 'concrete' ? ' selected' : ''}>Concrete</option></select></label>
       <p><small>Size: ${S.size} × ${S.size} cells (pick the size when starting a new map). Team A's starts fight team B's; with 2 a team the map offers 2 v 2, with 3, 3 v 3.</small></p>
       <h4>Check the map</h4><div data-check></div>
@@ -558,7 +555,7 @@ const MapEditor = (() => {
     const f = (k) => root.querySelector(`[data-set="${k}"]`);
     if (!f('name')) return;
     S.name = f('name').value.trim() || 'My map'; S.desc = f('desc').value.trim(); S.theme = f('theme').value;
-    S.weather = f('weather').checked; S.daynight = f('daynight').checked; S.bridge = f('bridge').value;
+    S.bridge = f('bridge').value;
     title(); keepDraft();
   }
   function load(s) {

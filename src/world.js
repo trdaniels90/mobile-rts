@@ -15,7 +15,7 @@ function angDiff(a, b) { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; wh
 function turnToward(cur, target, step) { const d = angDiff(target, cur); return Math.abs(d) <= step ? target : cur + Math.sign(d) * step; }
 
 // evaFor(side, msg): the announcer for a human side this device does not show (the PvP guest).
-let hooks = { eva() {}, evaFor() {}, gameOver() {}, sfx() {}, shake() {}, nearView() { return true; } };
+let hooks = { eva() {}, evaFor() {}, cashFor() {}, gameOver() {}, sfx() {}, shake() {}, nearView() { return true; } };
 
 // ---------------------------------------------------------------------------
 // New game
@@ -37,7 +37,7 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
   if (!sides) {
     sides = [0, 1].map((i) => (i === me ? { faction: playerFaction, ally: i, ai: false } : { faction: enemyFaction, ally: i, ai: !pvp }));
   }
-  const teams = sides.map((d, i) => Object.assign(makeTeam(i, d.faction, !!d.ai), { ally: d.ally, name: d.name || null }));
+  const teams = sides.map((d, i) => Object.assign(makeTeam(i, d.faction, !!d.ai), { ally: d.ally, name: d.name || null, diffKey: d.diff && DIFFICULTY[d.diff] ? d.diff : null }));
   // A teammate of the same faction as an earlier teammate gets the faction's alternate colours (a third, in
   // 3 v 3, the second alternate).
   teams.forEach((t, i) => {
@@ -56,7 +56,7 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
     log: { samples: [], events: [], fallen: [], waves: teams.map(() => 0), lastH: teams.map(() => 0) },   // for the debrief
     teams,
   };
-  for (const t of teams) if (t.isAI) t.credits = G.diff.credits;
+  for (const t of teams) if (t.isAI) t.credits = diffOf(t).credits;
   // Start positions: a random one for side 0, and for the enemy a random one from the other half of
   // the list (across the lakes or the river), so the two bases never start on the same side. In a
   // team game (2 v 2, 3 v 3, co-op) each alliance gets its own half, one position each, none shared.
@@ -121,6 +121,9 @@ const alliedSides = (a, b) => a === b || (!!G.teams[a] && !!G.teams[b] && G.team
 const foesOf = (side) => G.teams.filter((t) => hostile(side, t.id)).map((t) => t.id);
 const foeOf = (side) => foesOf(side)[0];
 const teamGame = () => G.teams.length > 2;
+// A side's difficulty (data.js DIFFICULTY): a skirmish lobby gives each computer its own (team.diffKey); otherwise the battle's.
+const diffKeyOf = (team) => (team && team.diffKey && DIFFICULTY[team.diffKey] ? team.diffKey : G.diffKey);
+const diffOf = (team) => DIFFICULTY[diffKeyOf(team)] || G.diff;
 
 function makeTeam(id, faction, isAI) {
   return {
@@ -2739,7 +2742,7 @@ const AI_ALLY_DELAY = 10;   // seconds an ally's base must be under attack befor
 function defendAllies(team) {
   if (!teamGame()) return;
   if (!alliesOf(team).length && unitsOf(team.id).some((u) => u.garrison)) recallAlly(team, true);   // nobody left to help
-  const helping = team.isAI ? G.diff.ai.adapt : unitsOf(team.id).some((u) => u.garrison);
+  const helping = team.isAI ? diffOf(team).ai.adapt : unitsOf(team.id).some((u) => u.garrison);
   if (!helping && !unitsOf(team.id).some((u) => u.assisting)) return;
   // A human defends the ally they picked; the computer answers any ally's call.
   const allies = team.isAI ? alliesOf(team) : [assistAlly(team)].filter(Boolean);
@@ -2857,7 +2860,7 @@ function expansionsOf(team, from) {
 // Enemy jets or helicopters over the base scramble the fighters waiting on their Airfield, on
 // either side (not the computer on Easy). Once the sky over the base is clear they fly home.
 function scramble(team) {
-  if (team.isAI && !G.diff.ai.adapt) return;
+  if (team.isAI && !diffOf(team).ai.adapt) return;
   const mine = buildingsOf(team.id);
   const intruders = enemyUnitsOf(team.id).filter((u) => u.cls === 'air' && !u.def.scripted && isAirborne(u) && mine.some((b) => distTo(u, b) < CELL * 20));
   for (const u of unitsOf(team.id)) {
@@ -2944,7 +2947,7 @@ function defendBase(team) {
   const homeHalf = (u) => !ecy || !own || dist(u, own) < dist(u, ecy);
   let army = unitsOf(team.id).filter((u) => u.def.weapon && !u.def.naval && !u.def.harvester && !u.def.scripted && !u.chute && !u.homeward && !u.manual &&
     (u.cls !== 'air' || (!airEmpty(u) && (u.as === 'landed' && u.def.fly !== 'jet' ? padReady(u) : !u.rearming) && u.order.type === 'guard' && !u.order.hold)) &&
-    (u.defending || idle(u) || (team.isAI && !G.diff.ai.planner && u.cls !== 'air' && !truckOnly && homeHalf(u))));
+    (u.defending || idle(u) || (team.isAI && !diffOf(team).ai.planner && u.cls !== 'air' && !truckOnly && homeHalf(u))));
   if (!threats.length) {
     team.raiders = []; team.defShort = 0;
     if (++team.calm < DEFEND_CALM) return;
@@ -4049,6 +4052,15 @@ function structureFalls() {
   fallLog.push(now);
   return fallLog.length;
 }
+// "+$n" floating up from where a bounty was earned, for the side that earned it only (ui.js hud draws CASH_FX). Kept off G:
+// looks only, never saved; a PvP guest or a server player gets it as an event (netcore.js 'c', net.js playEvent).
+const CASH_FX = [];
+function cashFx(x, y, n) { CASH_FX.push({ x, y, n, t0: G.t }); if (CASH_FX.length > 40) CASH_FX.shift(); }
+function bountyText(side, x, y, n) {
+  if (side === G.me) cashFx(x, y, n);
+  else if (!G.teams[side].isAI) hooks.cashFor(side, x, y, n);
+}
+const KILL_BOUNTY = 0.1;   // share of a destroyed unit's or building's cost paid to the side that destroyed it
 function kill(e, attacker, wh, from) {
   if (e.inHouse) leaveHouse(e);   // (falls in the doorway)
   e.alive = false;
@@ -4068,6 +4080,9 @@ function kill(e, attacker, wh, from) {
   if (attacker && hostile(attacker.team, e.team)) {
     const st = G.teams[attacker.team].stats;
     if (e.kind === 'unit') st.killed++; else st.bldKilled++;
+    // Kill bounty (OpenRA's GivesBounty, owner 2026-12-01, both modes): the killer's side gets back a share of what it destroyed.
+    // A sold building never comes here (no attacker). The host alone pays; a guest's credits arrive in a snapshot.
+    if (!G.remote && e.def.cost) { const n = Math.floor(e.def.cost * KILL_BOUNTY); G.teams[attacker.team].credits += n; if (n > 0) bountyText(attacker.team, e.x, e.y, n); }
     if (attacker.kind === 'unit') { attacker.kills = (attacker.kills || 0) + 1; attacker.killWorth = (attacker.killWorth || 0) + (e.def.cost || 0); promote(attacker); }
   }
   if (e.kind === 'unit' && e.def.deploys === 'cy' && team.isAI && typeof aiLog === 'function') aiLog(team, 'mcv lost', { why: aiMcvJob(e) });   // (ai.js: a computer's base moves)
@@ -4321,7 +4336,7 @@ function deploySpot(u) {
     let ok = true;
     for (let y = cy; y < cy + d.h && ok; y++) for (let x = cx; x < cx + d.w && ok; x++) {
       const c = idx(x, y);
-      if (G.block[c] || G.bld[c] || G.ore[c] > 0 || G.resv[c]) ok = false;
+      if (G.block[c] || G.bld[c] || G.ore[c] > 0 || G.resv[c] || G.terr[c] === 5) ok = false;   // (never on a bridge deck or a ford)
     }
     for (const e of G.entities) if (ok && e !== u && e.alive && e.kind === 'unit' && !isAirborne(e) && e.x > cx * CELL - 2 && e.x < (cx + d.w) * CELL + 2 && e.y > cy * CELL - 2 && e.y < (cy + d.h) * CELL + 2) ok = false;
     if (ok) return { cx, cy };
@@ -4950,7 +4965,7 @@ function foeSideField(f, team) {
 function pickField(u) {
   if (u.field && u.fieldPick) { if (fieldValue(u.field) > 0) return u.field; u.fieldPick = false; }   // the player's field: worked until bare
   if (u.field && fieldValue(u.field) >= FIELD_EMPTY) return u.field;
-  const ref = nearestOwn(u, 'refinery');
+  const ref = nearestRefinery(u);
   const walk = walkDistances(cellOfPos(ref ? dockPoint(ref).x : u.x, ref ? dockPoint(ref).y : u.y));
   const crowd = new Map();
   for (const e of G.entities) if (e.alive && e !== u && e.def.harvester && e.field) crowd.set(e.field, (crowd.get(e.field) || 0) + 1);
@@ -5006,6 +5021,51 @@ function findOre(u) {
   return best >= 0 ? best : u.fieldPick && shared >= 0 ? shared : fallback;   // the player's field: stay on it while it has ore
 }
 function dockPoint(ref) { return cellCenter(ref.exitCell); }
+// Which piece of land each cell is on (0: open water): ground joined by bridges and fords counts as one, so the two banks of a
+// destroyed span are two pieces until it is rebuilt. Worked out again when a span falls or is rebuilt (`key`), kept off G
+// (not saved or sent). An Ore Truck only takes a refinery it can drive to (nearestRefinery): on Twin Isles the nearest
+// refinery as the crow flies could be on the other island, and trucks drove to the shore facing it and stayed there.
+let LANDS = null;
+function landOf() {
+  const key = (G.spans || []).map((s) => (s.alive ? 1 : 0)).join('');
+  if (LANDS && LANDS.G === G && LANDS.n === NCELLS && LANDS.key === key) return LANDS.a;
+  const a = new Int32Array(NCELLS);
+  let id = 0;
+  for (let c0 = 0; c0 < NCELLS; c0++) {
+    if (a[c0] || G.terr[c0] === 4) continue;
+    a[c0] = ++id;
+    const q = [c0];
+    for (let i = 0; i < q.length; i++) for (let k = 0; k < 8; k++) {
+      const x = cellX(q[i]) + DIRS8[k][0], y = cellY(q[i]) + DIRS8[k][1];
+      if (!inMap(x, y)) continue;
+      const n = idx(x, y);
+      if (!a[n] && G.terr[n] !== 4) { a[n] = id; q.push(n); }
+    }
+  }
+  LANDS = { G, n: NCELLS, key, a };
+  return a;
+}
+// The piece of land a point is on; on a water cell (a truck nudged off the bank, a dock against the shore) the land next to it.
+function landAt(x, y) {
+  const L = landOf(), c = cellOfPos(Math.max(0, Math.min(WORLD - 1, x)), Math.max(0, Math.min(WORLD - 1, y)));
+  if (L[c]) return L[c];
+  const cx = cellX(c), cy = cellY(c);
+  for (let r = 1; r <= 2; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (inMap(cx + i, cy + j) && L[idx(cx + i, cy + j)]) return L[idx(cx + i, cy + j)];
+  return 0;
+}
+// The nearest of the truck's own refineries it can drive to: on its own piece of land (by its dock), null if there is none.
+function nearestRefinery(u) {
+  const here = landAt(u.x, u.y);
+  let best = null, bd = Infinity;
+  for (const e of G.entities) {
+    if (!e.alive || e.kind !== 'bld' || e.team !== u.team || e.type !== 'refinery' || e.sellT > 0) continue;
+    const p = dockPoint(e);
+    if (here && landAt(p.x, p.y) !== here) continue;   // across the water (or a span that is down)
+    const d = dist(u, e);
+    if (d < bd) { bd = d; best = e; }
+  }
+  return best;
+}
 function nearestOwn(u, type) {
   let best = null, bd = Infinity;
   for (const e of G.entities) {
@@ -5096,8 +5156,11 @@ function updateHarvester(u, dt) {
       break;
     }
     case 'return': {
-      const ref = nearestOwn(u, 'refinery');
-      if (!ref) { u.hs = 'wait'; u.htimer = 3; break; }
+      const ref = nearestRefinery(u);
+      if (!ref) {   // none it can drive to (all across the water): it waits where it is instead of driving to the shore facing one
+        if (buildingsOf(u.team).some((b) => b.type === 'refinery')) notify(team, 'noref', 'Ore Truck cannot reach a refinery', 30);
+        u.hs = 'wait'; u.htimer = 3; u.dest = null; u.path = null; break;
+      }
       const dock = dockPoint(ref);
       u.ref = ref;
       const dd = dist(u, dock);
@@ -5134,7 +5197,7 @@ function updateHarvester(u, dt) {
         u.htimer = 0;
         const amt = Math.min(80, u.load), extra = Math.min(u.bonus || 0, amt);
         u.load -= amt; u.bonus = (u.bonus || 0) - extra;
-        const gain = (amt + extra) * (team.isAI ? G.diff.income : 1);
+        const gain = (amt + extra) * (team.isAI ? diffOf(team).income : 1);
         team.credits += gain; team.stats.harvested += gain;
         if (u.load <= 0) {
           u.load = 0; u.hs = 'seek'; if (u.ref.dockU === u) u.ref.dockU = null;
@@ -5926,7 +5989,7 @@ function updateUnload(u, dt) {
   if (u.def.ferry && shoreCell(u) < 0) { u.unload = false; say(u.team, 'Move the Transport to the shore'); return; }
   if (u.def.ferry && !ferryTurn(u, dt)) { u.unloadT = 0; return; }   // the ramp to the shore first
   u.unloadT = u.def.ferry ? 0.55 : APC_DROP_GAP;
-  unloadOne(u);
+  unloadOne(u, u.unloadAi);   // (unloadAi: how the computer's units carry on once ashore, as in unloadOne; unset: they hunt)
   if (!u.cargo.length) u.unload = false;
 }
 function apcEscape(e) {
@@ -6298,7 +6361,7 @@ function canPlace(team, type, cx, cy, gap) {
     if (navExit({ cx, cy, w: d.w, h: d.h }) < 0) return false;
   } else for (let y = cy; y < cy + d.h; y++) for (let x = cx; x < cx + d.w; x++) {
     const c = idx(x, y);
-    if (G.block[c] || G.bld[c] || G.ore[c] > 0 || G.resv[c] || G.wall[c]) return false;
+    if (G.block[c] || G.bld[c] || G.ore[c] > 0 || G.resv[c] || G.wall[c] || G.terr[c] === 5) return false;   // (not on a bridge deck or a ford: a Mobile Outpost unpacked onto one, blocking the crossing)
   }
   if (d.exit) { const c = idx(cx + Math.floor(d.w / 2), cy + d.h); if (G.block[c] || G.bld[c]) return false; }
   const x0 = cx * CELL, y0 = cy * CELL, x1 = (cx + d.w) * CELL, y1 = (cy + d.h) * CELL;
@@ -6396,7 +6459,7 @@ function updateResearch(team, dt) {
   const r = team.research;
   if (!r) return;
   if (!hasBuilt(team, 'tech')) { cancelResearch(team); notify(team, 'research', 'Research cancelled', 4); return; }   // the last Tech Center is gone: money back
-  const up = UPGRADES[r.id], speed = (team.low ? 0.5 : 1) * (team.isAI ? G.diff.speed : 1);
+  const up = UPGRADES[r.id], speed = (team.low ? 0.5 : 1) * (team.isAI ? diffOf(team).speed : 1);
   const dp = Math.min(dt * speed / up.time, 1 - r.progress), cost = up.cost * dp;
   if (team.credits < cost) { r.stalled = true; notify(team, 'funds', 'Insufficient funds', 30); return; }
   r.stalled = false;
@@ -6473,7 +6536,7 @@ function activeItem(team, cat) {
   return list.find((i) => available(team, i.type)) || list[0];
 }
 function updateProduction(team, dt) {
-  const speed = (team.low ? 0.5 : 1) * (team.isAI ? G.diff.speed : 1);
+  const speed = (team.low ? 0.5 : 1) * (team.isAI ? diffOf(team).speed : 1);
   for (const cat of CATEGORIES) {
     const item = isBuildCat(cat) ? team.queues[cat] : activeItem(team, cat);
     if (!item || item.ready) continue;
@@ -6901,13 +6964,47 @@ function commandStop(units) {
 // ---------------------------------------------------------------------------
 // Main update
 // ---------------------------------------------------------------------------
+// Ships keep apart by their hulls (each a capsule along its heading: its length, its width plus SHIP_GAP), not the round
+// radius the land units use: long hulls in a crossing or a crowd overlapped by up to 14 px. Every pair of ships on the water,
+// either side; the busier, moving one gives way less (as in separate). Runs from separate.
+const SHIP_GAP = 6;   // half the room kept between two hulls (2.5 read as a pile once the decks were drawn over each other)
+function shipSeparate(ships) {
+  const near = (px, py, x1, y1, dx, dy, L) => { const t = L ? Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / L)) : 0; return [x1 + t * dx, y1 + t * dy]; };
+  const hull = (u) => { const h = Math.max(0, u.def.size.len - u.def.size.wid) / 2, c = Math.cos(u.face || 0) * h, s = Math.sin(u.face || 0) * h; return { x1: u.x - c, y1: u.y - s, dx: 2 * c, dy: 2 * s, L: 4 * h * h, r: u.def.size.wid / 2 + SHIP_GAP, reach: h + u.def.size.wid / 2 + SHIP_GAP }; };
+  const H = ships.map(hull);
+  for (let i = 0; i < ships.length; i++) for (let j = i + 1; j < ships.length; j++) {
+    const a = ships[i], o = ships[j], A = H[i], B = H[j];
+    if (Math.abs(o.x - a.x) > A.reach + B.reach || Math.abs(o.y - a.y) > A.reach + B.reach) continue;
+    // the closest points of the two hull lines (the nearer of the four end-to-line distances: exact unless the lines cross)
+    let best = null;
+    for (const [px, py, S, other] of [[A.x1, A.y1, B, 0], [A.x1 + A.dx, A.y1 + A.dy, B, 0], [B.x1, B.y1, A, 1], [B.x1 + B.dx, B.y1 + B.dy, A, 1]]) {
+      const q = near(px, py, S.x1, S.y1, S.dx, S.dy, S.L), d = Math.hypot(px - q[0], py - q[1]);
+      if (!best || d < best.d) best = other ? { d, ax: q[0], ay: q[1], ox: px, oy: py } : { d, ax: px, ay: py, ox: q[0], oy: q[1] };
+    }
+    // hull lines that cross: the four end distances say nothing, so they are as deep in each other as can be
+    const cr = (ux, uy, vx, vy) => ux * vy - uy * vx, den = cr(A.dx, A.dy, B.dx, B.dy);
+    if (Math.abs(den) > 1e-6) {
+      const ex = B.x1 - A.x1, ey = B.y1 - A.y1, t = cr(ex, ey, B.dx, B.dy) / den, u2 = cr(ex, ey, A.dx, A.dy) / den;
+      if (t > 0 && t < 1 && u2 > 0 && u2 < 1) best = { d: 0, ax: a.x, ay: a.y, ox: o.x, oy: o.y };
+    }
+    const rr = A.r + B.r;
+    if (best.d >= rr) continue;
+    let nx = best.ox - best.ax, ny = best.oy - best.ay;
+    if (best.d < 0.01) { nx = o.x - a.x; ny = o.y - a.y; if (Math.hypot(nx, ny) < 0.01) { nx = Math.random() - 0.5; ny = Math.random() - 0.5; } }
+    const n = Math.hypot(nx, ny); nx /= n; ny /= n;
+    const push = Math.min(4, (rr - best.d) * 0.5);
+    const wa = a.moving ? 0.5 : 1, wo = o.moving ? 0.5 : 1, ws = wa + wo;
+    tryMove(a, -nx * push * 2 * wa / ws, -ny * push * 2 * wa / ws); tryMove(o, nx * push * 2 * wo / ws, ny * push * 2 * wo / ws);
+  }
+}
 function separate() {
   const buckets = new Map();
-  const list = [];
+  const list = [], ships = [];
   for (const e of G.entities) {
     if (!e.alive || e.kind !== 'unit' || (e.cls === 'air' && e.def.fly === 'jet') || e.inHouse) continue;
     const air = isAirborne(e);
     if (e.cls === 'air' && !air) continue;
+    if (e.def.naval) ships.push(e);
     const key = (air ? 100000 : 0) + Math.floor(e.x / 32) * 200 + Math.floor(e.y / 32);
     let b = buckets.get(key);
     if (!b) { b = []; buckets.set(key, b); }
@@ -6919,7 +7016,7 @@ function separate() {
       const b = buckets.get(base + (bx + ox) * 200 + by + oy);
       if (!b) continue;
       for (const o of b) {
-        if (o.id <= a.id || (!air && !!a.def.naval !== !!o.def.naval)) continue;   // (a ship and a land unit never shove each other: a shore, a bridge over it)
+        if (o.id <= a.id || (!air && (a.def.naval || o.def.naval))) continue;   // (a ship and a land unit never shove each other: a shore, a bridge over it; ship on ship: shipSeparate)
         // Ground units keep a little more than their own size apart (they used to overlap by 15%,
         // and a fight became one ball), allies more than strangers.
         // A unit squeezing past (followPath) is not pushed by its allies, and does not push them: the friend in its way is moved aside instead.
@@ -6940,10 +7037,11 @@ function separate() {
       }
     }
   }
+  if (ships.length > 1) shipSeparate(ships);
 }
 
 function update(dt) {
-  if (!G || G.paused || G.hold) return;   // hold: an online battle waiting for a player
+  if (!G || G.paused || G.hold || G.boot) return;   // hold: an online battle waiting for a player; boot: one still loading on a phone (net.js)
   stepT0 = clockMs();
   // diag.js (diagnostics only): each part's time in this step, added to DIAG.sim.
   const DS = DIAG.sim; let dT = DS ? performance.now() : 0;

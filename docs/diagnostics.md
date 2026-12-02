@@ -81,9 +81,26 @@ A **snapshot** every 10 s (`snaps/<sid>-<seq>`), and at once on a stall over 2 s
 A **postmortem** (`postmortems/<sid>`) when the next launch finds the last session died: the worker's IndexedDB record and
 the main thread's last alive mark (`rh-diag-alive`, written every second).
 
+## Glitch report (DIAG > Report glitch, 2026-12-01)
+
+For something drawn wrong (owner, 2026-12-01: a garrisoned house in Berlin turned into a black slab, then vanished, around 13
+minutes into a 3 v 3, soon after the phone's atlas emptied a page). Keep it on screen and tap. gl.js `R.capture` waits for the
+next whole frame and returns: the frame as drawn (JPEG, read back after `present`), every picture atlas page (the rows in
+use, over a grey check so empty and black differ), `R.atlLog` (every page emptied: frame, game time, page, how full), and a
+check of every picture that frame drew from an atlas: its copy there against the picture itself (alpha at 36 points; over
+20% wrong is a mismatch) plus the houses in view (art.js `housePics`). Uploaded as `glitches/<sid>-<n>` (with the last
+snapshot's frames and game counts) and the pictures in 200 KB pieces as `glitchimg/<id>-<frame|page0|page1>-<i>` (data URL
+pieces in order). Each page emptied is also an `atlas-evict` event in the snapshots. Without a connection the report (not the
+pictures) waits in the queue. Tested: a clean frame, 116 pictures, 0 wrong; one house's atlas copy blanked (`?gl=test`,
+`GLR.testScribble`): named, 29 of 36 points wrong. The capture costs about 0.1 s once.
+- **Made light (2026-12-02):** the first version held some 80 MB at once (both pages read whole, display copies, page-size
+  canvases for the JPEGs) and got the owner's iPhone killed in a 3 v 3. Now: the frame halved when over 800 px, each page read
+  64 rows at a time into one 0.5 MB buffer and sent as a quarter-size preview (`scale`), each picture checked by reading its
+  own rectangle. Headless: 0.28 s, 67 checked, 0 wrong; 5 copies blanked, 4 named (the fifth not on screen).
+
 ## Retrieving (for Claude)
 
-Artifact database tools with slug `c7c503b1-13e1-4eb1-b2d1-688bf99a8117`:
+Artifact database tools with slug `c7c503b1-13e1-4eb1-b2d1-688bf99a8117`: `db_list` `glitches` for reports (pictures: `db_query` `glitchimg` where `id == <id>`, join `data` by `name` and `i`);
 `db_list` `sessions`; `db_query` `snaps` where `sid == <sid>` ordered by `seq`; `db_list` `postmortems`.
 The older match reports are in Supabase `matches` (`stats.frames.fz` freeze rows, `stats.crash` black boxes).
 
@@ -131,3 +148,11 @@ With `1x ground`: canvases 36 MB, textures 59 MB.
 c6df5b4 vs f2fcc7f (normal build, lobby fix); 4e59dab vs b6c06c4 (RA2 vehicles in); afcab77 vs parent (4x frame); 132a541
 vs afcab77 (HD forced and HD ground on phones); 927fc0e vs parent (adaptive frame); 67b2d00 vs parent (compressed ground).
 Most are reproduced without a checkout by the flags above (`hdground0`, `hd0`, `hdk2`, `frsfixed`, `vehvoxel`).
+
+## HD sprites in a 3 v 3 on the owner's iPhone (2026-12-02, session 4c1d4fb1)
+
+Watch AI vs AI, Lakes, 3 v 3, HD on, HD ground off, the build before `SpriteSheets.setHd`. The main thread was BLOCKED for
+17.5, 26, 4.8, 21 and 29 s in the first two minutes, one stall per HD colour sheet decoded and cut (`sheetsPending` 6 -> 2,
+`bitmaps.MB` 32 -> 207, the game's own frame work about 5 ms); game time reached 5 s. The HD-off run (921d1565) held every
+picture in 103 MB and ran 24 game minutes until Report glitch (then 80 MB at once) got it killed. So on an iPhone a team
+battle with HD sprites is not playable: the standard-sprites switch for phones is the fix ("after" published the same day).

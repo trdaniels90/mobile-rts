@@ -4,6 +4,120 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.02.1', date: '2 December 2026', title: 'Steadier big battles on phones', groups: [
+    ['Changed', [
+      'Phones and tablets with HD graphics on now use the standard unit and building pictures in battles with more than two sides (2 v 2, 3 v 3, 3 v AI). HD pictures for six colours took too much memory and froze iPhones for long stretches while loading. A 1 v 1 keeps HD.',
+      'Changing HD graphics or HD ground during a battle now offers Restart now. A skirmish is saved first, so Continue picks it up; in an online battle it waits until the battle ends.',
+    ]],
+  ] },
+  { v: '2026.12.02', date: '2 December 2026', title: 'Continuing a saved co-op battle no longer crashes', groups: [
+    ['Fixed', [
+      'Continuing a saved co-op battle (2 v AI, 3 v AI) could crash phones again and again: the burnt-out wrecks kept with the save were saved wrong. New saves keep them properly, and battles saved before this update load safely (a few of their old wrecks are left out).',
+    ]],
+  ] },
+  { v: '2026.12.01.6', date: '1 December 2026', title: 'More battlefield on phones', groups: [
+    ['New', [
+      'Portrait: a tab on the right of the bottom console folds the radar and build icons away for a much bigger battlefield; your command and squad buttons stay. Tap it again to bring them back. It opens by itself when a structure is ready to place, and your phone remembers how you left it.',
+    ]],
+    ['Changed', [
+      'Portrait: the buttons for selected units (Attack, Guard, Stop...) now appear in the console in place of the squad row, so nothing covers the battlefield. Deselect to get the squad buttons back.',
+      'Landscape: the buttons for selected units are a slim bar against the top of the screen, as is the bar for placing structures, guarding and rally points.',
+      'The selection buttons fit on one line and scroll sideways when there are more.',
+      'The radar is bigger in portrait and fills its frame.',
+      'The announcer text is much smaller on phones and tablets.',
+      'Landscape: the arrows under the build icons are gone on touch screens (swipe to scroll), leaving more room for the icons.',
+    ]],
+  ] },
+  { v: '2026.12.01.5', date: '1 December 2026', title: 'Kill bounty and one-tap squads', groups: [
+    ['New', [
+      'Kill bounty: destroying an enemy unit or structure gives you 10% of its cost in credits, shown as "+$" rising from where it was destroyed. In skirmish and online.',
+      'One-tap squads on phones and tablets: INFANTRY, VEHICLES and AIRCRAFT buttons show how many you have and select all of them anywhere on the map in one tap, ready for an order. VEHICLES leaves out Ore Trucks, Outposts and Construction Yards. A button lights up while that whole group is selected.',
+    ]],
+    ['Changed', [
+      'On phones and tablets AUTO, ALLY, GIVE, RETURN and SELECT are much bigger: their own row along the bottom in portrait, two rows in the sidebar in landscape.',
+      'The RETURN button no longer shows as an emoji on iPhones.',
+      'The Field Manual and What\'s New have the same red-and-black look as the rest of the menus.',
+    ]],
+  ] },
+  { v: '2026.12.01.4', date: '1 December 2026', title: 'Service record: ratings, medals and more', groups: [
+    ['New', [
+      'Online 1 v 1 rating: play an online 1 v 1 with both players signed in and you get a rating, starting at 1,000. A win takes points from the loser (more for beating a stronger player). Surrendering or leaving counts as a loss. The Leaderboard has a new Online 1 v 1 tab.',
+      'Your Profile now shows your results for each kind of battle with your win rate, your last 20 battles (with Watch when a replay of it was saved), your favourite side, map and unit, and 16 medals to earn, with progress toward each. Your earlier battles count too.',
+    ]],
+    ['Changed', [
+      'The Leaderboard and Profile have the same red-and-black look as the rest of the menus.',
+    ]],
+  ] },
+  { v: '2026.12.01.3', date: '1 December 2026', title: 'Watch battles already under way', groups: [
+    ['New', [
+      'Spectators can join an online battle that has already started. Battles under way show in Open games as "in battle" with a Watch button: tap it to watch live from that moment, with the whole map and the observer panel. The players are never paused.',
+    ]],
+    ['Changed', [
+      'The Red Alert 2 colours are now on by default. If you had picked Tiberian Sun in Options, you keep it; you can switch any time in Options.',
+    ]],
+  ] },
+  { v: '2026.12.01.2', date: '1 December 2026', title: 'New look for Online and Replays', groups: [
+    ['Changed', [
+      'Play online and Replays have the same red-and-black look as the Skirmish screen, in place of the old paper page.',
+      'Replays are about half the size, so long battles save more reliably, and units still move smoothly when you watch them.',
+      'If a replay is too large to keep, Save replay now says so instead of blaming the connection.',
+    ]],
+  ] },
+  { v: '2026.12.01.1', date: '1 December 2026', title: 'Unit visibility', groups: [
+    ['New', [
+      'Units are easier to see. A new Unit visibility setting in Options: Enhanced (the new default) lights units a little brighter, keeps them visible at night, makes soldiers a little larger and team colours stronger, with a faint team-colour edge. Competitive adds a clear team-colour edge round every unit. Classic is the original look.',
+      'The setting is kept on each device and changes at once, mid-battle too. Soldiers are only drawn larger: their size in the battle, ranges and movement are unchanged, and tapping them finds them where they are drawn.',
+      'Enhanced and Competitive need WebGL 2 graphics. Where a device draws the classic way, Options says so and units look Classic.',
+    ]],
+  ] },
+  { v: '2026.12.01', date: '1 December 2026', title: 'Bigger Transports, sharper Destroyers, clear skies', groups: [
+    ['Changed', [
+      'Transports (Allied and Soviet) carry 8 instead of 5.',
+      'Destroyer missiles reach farther (12 cells, was 9), so it shoots down aircraft from farther out, and it sees 10 cells instead of 7.',
+      'No weather on any map, and every map but Heron Fen is a day map: Village, City, Frost and Berlin are in daylight now. Heron Fen stays the one night map. The map editor no longer offers rain or day and night.',
+      'Computer: on Twin Isles a Raider computer (Normal and Hard) ferries a Mobile Outpost across to your island with a full Transport of escorts. They gather on the beach and board together, and come back out to fight if you attack the landing.',
+    ]],
+    ['Fixed', [
+      'Ships no longer slide into each other when fleets cross or bunch up.',
+      'Nothing can be built or unpacked on a bridge or a ford, so a Mobile Outpost can no longer block a crossing. It uses clear ground beside the bridge instead, or says "Cannot deploy here". (Naval changes and the island run: thanks to JGFortanelli.)',
+    ]],
+  ] },
+  { v: '2026.11.30.5', date: '30 November 2026', title: 'Replays and spectators', groups: [
+    ['New', [
+      'Replays: every battle is recorded. After it, tap Save replay to keep it; anyone can then watch it from Replays on the main menu, with pause, up to 8x speed and a bar to jump anywhere in the battle.',
+      'Spectators: online games on the server have two Observer places. Tap Watch next to a game in the list to join as a spectator, and see the whole battle live, with no fog.',
+      'While watching a replay or spectating, a panel beside the radar shows each player\'s money and power, kills, buildings destroyed, what they are building right now and their build order (tap a player for all of it).',
+    ]],
+  ] },
+  { v: '2026.11.30.4', date: '30 November 2026', title: 'A loading bar that keeps moving', groups: [
+    ['Changed', [
+      'The loading bar in the lobby keeps moving the whole time, gliding forward instead of sitting still and then jumping, and runs on to the end before the battle opens.',
+    ]],
+  ] },
+  { v: '2026.11.30.3', date: '30 November 2026', title: 'Smoother battle starts', groups: [
+    ['Fixed', [
+      'The stutter at the start of a battle now happens behind the lobby instead of in the battle: the lobby waits a little longer until your phone runs smoothly, and the bar keeps moving instead of stopping at 93%.',
+    ]],
+  ] },
+  { v: '2026.11.30.2', date: '30 November 2026', title: 'Lobby loading fix for iPhone', groups: [
+    ['Fixed', [
+      'iPhone: a battle could freeze (clock stopped, map would not move) just as the lobby closed. While the bar fills, the battle now gets ready behind the lobby the way it did under the old loading screen.',
+    ]],
+  ] },
+  { v: '2026.11.30.1', date: '30 November 2026', title: 'A skirmish lobby, loading in the lobby', groups: [
+    ['New', [
+      'Skirmish opens a lobby: a row for you and five more places, each Closed or an Easy, Normal or Hard computer on your team or the enemy\'s. Computers on the enemy team always play the other side from yours. Pick the map below the rows or with Choose Map; Quick setup fills a 1 v 1, 2 v 2 or 3 v 3.',
+      'Every computer plays at its own difficulty, so you can face a Hard computer alongside an Easy one.',
+      'All the loading happens in the lobby: the map downloads as soon as the lobby opens, and after Start the bar under your name fills while the battle is made ready. The battle opens when it is ready, with no loading screen.',
+      'Online: the lobby has the same new look. After Start it stays up with a loading bar for every player, and the battle begins once everyone has loaded (a minute at most), so nobody starts behind.',
+    ]],
+  ] },
+  { v: '2026.11.30', date: '30 November 2026', title: 'Ore Trucks stay on their island', groups: [
+    ['Fixed', [
+      'Ore Trucks only go to a refinery they can drive to. On Twin Isles a truck could head for a refinery on the other island and sit on the shore facing it; now it uses one on its own island, and if there is none it waits and you are told "Ore Truck cannot reach a refinery". When a bridge is down, trucks on the far bank wait until it is rebuilt. (Thanks to JGFortanelli.)',
+      'Fog of war over hills no longer shows thin dark lines in a diamond pattern near the edge of the explored ground.',
+    ]],
+  ] },
   { v: '2026.11.29.4', date: '29 November 2026', title: 'Download in the lobby', groups: [
     ['New', [
       'Online lobby: each phone downloads everything the battle needs (the map\'s ground and crags, every side\'s colours) while everyone waits, with a bar under each player\'s name that turns green and says Ready. Start once every bar says Ready and the battle begins without loading in.',

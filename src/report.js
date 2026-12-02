@@ -132,6 +132,7 @@ const Report = (() => {
     try { const b = typeof Net !== 'undefined' && Net.lobby && Net.role && Net.lobby.match; if (b) out.battle = String(b).slice(0, 64); } catch (_) {}
     try { const n = typeof Net !== 'undefined' && Net.netStats(); if (n) out.net = n; } catch (_) {}
     try { const f = frameStats(); if (f) out.frames = f; } catch (_) {}
+    try { out.settings = settings(); } catch (_) {}
     return fit(out);
   }
   // The database refuses stats over 100,000 bytes as it stores them (jsonb text puts a space after every ':' and
@@ -198,7 +199,7 @@ const Report = (() => {
             tiles: p.tiles, miss: G.ground ? G.ground.missing || 0 : 0, gl: typeof GLR === 'object' && GLR && GLR.on ? 1 : 0, dp: p.dp ? partsOf(p.dp, 1) : undefined, ge: p.ge || undefined });
         }
       }
-      if (state || G.paused || G.hold || gap > 1 || document.hidden) return;   // a gap over a second is a pause
+      if (state || G.paused || G.hold || G.boot || gap > 1 || document.hidden) return;   // a gap over a second is a pause
       const i = Math.min(180, Math.floor(G.t / 60));
       const m = P.min[i] || (P.min[i] = { m: i, f: 0, ft: 0, slow: 0, long: 0, worst: 0, upd: 0, drw: 0, jumps: 0, wait: 0, units: 0 });
       m.f++; m.ft += gap; m.upd += upd; m.drw += drw;
@@ -346,6 +347,10 @@ const Report = (() => {
   function board(mode) {
     return post('rpc/get_leaderboard', { p_mode: mode || 'skirmish', p_limit: 5 }, true).then((v) => (Array.isArray(v) ? v : null));
   }
+  // The online 1 v 1 ratings, best first (supabase/record.sql rating_board), or null when offline.
+  function ratings() {
+    return post('rpc/rating_board', { p_limit: 20 }, true).then((v) => (Array.isArray(v) ? v : null));
+  }
   // Signed in: link this phone's matches that belong to nobody yet to the account (see claim_device).
   function claim() { return local ? Promise.resolve(null) : post('rpc/claim_device', { p_device: device }, true); }
   // The name for the leaderboard: the commander name of a signed-in player, else the last one typed here.
@@ -355,6 +360,16 @@ const Report = (() => {
   // second with open: true, set false when the page is hidden or closed. Found open at launch, the page died: it is sent
   // to the match's row (rpc/match_crash, stats.crash) with the Windows app's own crash log (desktop/main.js), if any.
   let crumbs = [], crumbAt = 0;
+  // The device's drawing settings, in the match's stats and its black box (owner, 2026-12-02: to know what each tester ran).
+  // hd: HD chosen; hdSprites: HD sprites this battle (phones: not in battles of more than two sides); hdGround; gl: WebGL on;
+  // vis: unit visibility; fps: 60 or 30; roomy: the game took the device for a computer (more memory kept).
+  function settings() {
+    const ls = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+    return { hd: typeof HD === 'object' ? !!HD.on : null, hdSprites: typeof SpriteSheets === 'object' ? !!SpriteSheets.hd : null,
+      hdGround: typeof HD === 'object' ? !!HD.ground : null, gl: typeof GLR === 'object' && GLR ? !!GLR.on : null,
+      vis: typeof UNITVIS === 'object' ? UNITVIS.mode : null, fps: ls('rh-full60') === '1' ? 60 : 30,
+      roomy: typeof GROUND_ROOMY !== 'undefined' ? !!GROUND_ROOMY : null };
+  }
   function crumb(what) {
     try {
       crumbs.push([G ? Math.round(G.t * 10) / 10 : null, String(what).slice(0, 120)]);
@@ -369,7 +384,7 @@ const Report = (() => {
       let mem = null; try { mem = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null; } catch (_) {}
       const c = { id: match.id, v: typeof VERSION === 'string' ? VERSION : null, at: Date.now(), open: open && !document.hidden, t: G ? Math.round(G.t) : null,
         gl: g.on ? 1 : 0, lit: g.lit ? 1 : 0, glFrames: g.frames || 0, gpu: g.gpu || null, glq: g.quads || 0, glc: g.calls || 0, glms: g.ms || null,
-        w: innerWidth, h: innerHeight, dpr: devicePixelRatio || 1, mem, ents: G ? G.entities.length : null, ev: crumbs };
+        w: innerWidth, h: innerHeight, dpr: devicePixelRatio || 1, mem, ents: G ? G.entities.length : null, ev: crumbs, set: settings() };
       store('rh-crumb', JSON.stringify(c));
     } catch (_) {}
   }
@@ -389,14 +404,15 @@ const Report = (() => {
       post('rpc/match_crash', { p_id: last.id, p_device: device, p_crash: { ...last, desktop: d || undefined, glNow: typeof GLR === 'object' && GLR ? { on: GLR.on, crashed: !!GLR.crashed } : null } });
     });
   } catch (_) {}
-  return { crumb, start, resume, park, end, quit, get device() { return device; }, oops, noteFrame, get errors() { return errs; }, submitName, board, claim, score, teamStats, get name() { return name(); }, get matchId() { return match && match.id; } };
+  return { crumb, start, resume, park, end, quit, get device() { return device; }, oops, noteFrame, get errors() { return errs; }, submitName, board, ratings, claim, score, teamStats, get name() { return name(); }, get matchId() { return match && match.id; } };
 })();
 
 // The leaderboard page, on the same paper as What's New, and the name box in the debrief.
 const Leaderboard = (() => {
   // One tab per kind of match (a PvP board can slot in here later).
   const MODES = [{ key: 'skirmish', label: 'Vs computer', intro: 'The five best scores against the computer at each difficulty, hardest first. A win scores 10 points a kill, 50 a building destroyed and 1 per 100 ore, plus a speed bonus of up to 5,000 that shrinks the longer the battle runs, times 1.5 on Hard and 0.5 on Easy. Each commander\'s best score at each difficulty counts.' },
-    { key: 'pve', label: 'Co-op', team: true, intro: 'Online co-op, two players against two computers: the five best teams at each difficulty, hardest first. The team scores together, the same way as against the computer (10 a kill, 50 a building, 1 per 100 ore, the speed bonus, times the difficulty). Either teammate can enter a name after a win, and both names appear. Each team\'s best score at each difficulty counts.' }];
+    { key: 'pve', label: 'Co-op', team: true, intro: 'Online co-op, two players against two computers: the five best teams at each difficulty, hardest first. The team scores together, the same way as against the computer (10 a kill, 50 a building, 1 per 100 ore, the speed bonus, times the difficulty). Either teammate can enter a name after a win, and both names appear. Each team\'s best score at each difficulty counts.' },
+    { key: 'rated', label: 'Online 1 v 1', rated: true, intro: 'Ratings from online 1 v 1 battles between signed-in players (sign in under Profile). Everyone starts at 1,000; a win takes points from the loser, more for beating a higher-rated player, fewer for beating a lower one. Surrendering or leaving counts as a loss.' }];
   const DIFF = { hard: 'Hard', normal: 'Normal', easy: 'Easy' }, SIDE = { allies: 'Allies', soviets: 'Soviets' };
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
@@ -426,6 +442,17 @@ const Leaderboard = (() => {
     for (const b of root.querySelectorAll('[data-mode]')) b.setAttribute('aria-current', String(b.dataset.mode === mode));
     root.querySelector('.lb-intro').textContent = m.intro;
     body.innerHTML = '<p class="lb-note">Loading the leaderboard…</p>';
+    if (m.rated) {
+      const me = (typeof Account !== 'undefined' && Account.name ? Account.name : '').toLowerCase();
+      Report.ratings().then((rows) => {
+        if (n !== req) return;
+        if (!rows) { body.innerHTML = '<p class="lb-note">The leaderboard needs a connection. <button type="button" class="lb-retry">Try again</button></p>'; return; }
+        if (!rows.length) { body.innerHTML = '<p class="lb-note">No ratings yet. Sign in under Profile, then play an online 1 v 1 against another signed-in player to be the first.</p>'; return; }
+        body.innerHTML = `<div class="lb-scroll"><table class="fm-table lb-table"><thead><tr><th>#</th><th>Commander</th><th>Rating</th><th>Won</th><th>Lost</th></tr></thead><tbody>${rows.map((r) =>
+          `<tr${me && String(r.name).toLowerCase() === me ? ' class="lb-me"' : ''}><td>${Number(r.rank)}</td><td>${esc(r.name)}</td><td class="lb-score">${Number(r.rating).toLocaleString('en-US')}</td><td>${Number(r.wins)}</td><td>${Number(r.losses)}</td></tr>`).join('')}</tbody></table></div>`;
+      });
+      return;
+    }
     Report.board(mode).then((rows) => {
       if (n !== req) return;
       if (!rows) { body.innerHTML = '<p class="lb-note">The leaderboard needs a connection. <button type="button" class="lb-retry">Try again</button></p>'; return; }

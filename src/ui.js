@@ -64,17 +64,26 @@
   }
   hooks.eva = eva;
   hooks.gameOver = (won) => {
+    const rp = Replay.finish();   // (the recording, kept for Save replay)
     Report.end(won);
     if (mission) { SaveGame.clear(); mission = false; }
     const vs = online, how = G.over.how;
     const ending = how === 'quit' ? (won ? ' · they surrendered' : ' · you surrendered') : how === 'left' ? (won ? ' · they left' : ' · you left') : how === 'out' ? ' · your side was beaten' : '';
-    setTimeout(() => {
+    setTimeout(async () => {
       G.paused = true;
+      await rp;
+      const extra = [];
+      const board = won && !G.mapViewUsed && (vs ? vs.coop === 'board' : !teamGame()) ? Leaderboard.nameBox(Report.score(vs ? Report.teamStats() : G.teams[G.me].stats, G.over.t, vs ? vs.diff : diffKey)) : null;
+      if (board) extra.push(board);
+      const keep = Replay.saveBox();
+      if (keep) extra.push(keep);
+      const box = extra.length ? document.createElement('div') : null;
+      if (box) box.append(...extra);
       Debrief.open(won, {
-        difficulty: vs ? 'Online vs ' + vs.opponent + ending : G.spectate ? 'AI vs AI · ' + FACTIONS[G.teams.find((t) => t.ally === G.over.winner).faction].name + ' won' : DIFFICULTY[diffKey].label,
+        difficulty: vs && vs.spec ? 'Watched online · ' + G.teams.filter((t) => t.ally === G.over.winner).map((t) => t.name || (t.isAI ? 'Computer' : 'Commander')).join(' & ') + ' won' : vs ? 'Online vs ' + vs.opponent + ending : G.spectate ? 'AI vs AI · ' + FACTIONS[G.teams.find((t) => t.ally === G.over.winner).faction].name + ' won' : DIFFICULTY[diffKey].label,
         // a win against the computer goes on the leaderboard: a 1 v 1 skirmish, or two-player online co-op (its own
         // board, scored as a team; three-player co-op has none yet)
-        extra: won && !G.mapViewUsed && (vs ? vs.coop === 'board' : !teamGame()) ? Leaderboard.nameBox(Report.score(vs ? Report.teamStats() : G.teams[G.me].stats, G.over.t, vs ? vs.diff : diffKey)) : null,
+        extra: box,
         // same side and difficulty; online, back to the lobby page
         onRematch: vs ? () => { Net.rematch(); startGame(); showMenu('start'); Online.open(faction); } : G.spectate ? () => { endPlace(); startWatch(); hideMenu(); } : () => { endPlace(); startMission(); hideMenu(); eva('Select a structure to build'); },
         onNew: () => { if (vs) { Net.leave(); startGame(); } showMenu('start'); },
@@ -139,7 +148,7 @@
     // Resizing a canvas wipes it: in a busy battle the automatic resolution (below) steps down and the radar went black until
     // its next redraw (most of a second on a struggling phone). Only resize when the size changes, and keep the picture.
     const rw = Math.max(1, Math.round(rr.width * DPR)), rh = Math.max(1, Math.round(rr.height * DPR));
-    if (rw !== radar.width || rh !== radar.height) {
+    if (rr.width >= 2 && (rw !== radar.width || rh !== radar.height)) {   // (not while folded away: setFold)
       let old = null;
       if (radar.width > 1 && radar.height > 1) { old = mkCanvas(radar.width, radar.height); old.getContext('2d').drawImage(radar, 0, 0); }
       radar.width = rw; radar.height = rh;
@@ -445,18 +454,14 @@
   let online = null;   // { opponent } during an online battle
   let mission = false; // a skirmish the player started or continued (not the battle behind the menu): saved as it goes
   let mapId = DEFAULT_MAP;   // the skirmish map chosen on the map screen
-  let battleMode = '1v1';    // and the battle: '1v1', '2v2' or '3v3' (BATTLES in maps.js; you and computer allies against computers)
+  let skirmishSides = null;  // and its sides, from the skirmish lobby (newWorld's sides: yours first, each computer with its difficulty)
   // A team skirmish: you (side 0) and computer allies of your side against as many of the other, the
   // alliances alternating (sides 0, 2, 4 are yours).
-  function teamSides(f, size) {
-    const foe = f === 'allies' ? 'soviets' : 'allies', sides = [];
-    for (let i = 0; i < size * 2; i++) sides.push({ faction: i % 2 ? foe : f, ally: i % 2, ai: i !== 0 });
-    return sides;
-  }
-  function startGame(seed, mode = '1v1', watch = false) {
-    const size = battleOf(mode).size;
-    if (watch) newWorld(faction, diffKey, seed, 0, false, mapId, teamSides(faction, size).map((d) => Object.assign(d, { ai: true })));
-    else if (size > 1 && !battleOf(mode).coop) newWorld(faction, diffKey, seed, 0, false, mapId, teamSides(faction, size));
+  // sides: the skirmish lobby's (null: a 1 v 1 against the computer). ?side=1 in the address: you play side 1 of a 1 v 1.
+  function startGame(seed, sides = null, watch = false) {
+    if (sides && watch) sides = sides.map((d) => Object.assign({}, d, { ai: true, diff: d.diff || 'normal' }));
+    if (sides && !watch && mySide === 1 && sides.length === 2) newWorld(faction, diffKey, seed, 1, false, mapId, [sides[1], Object.assign({}, sides[0], { ally: 1 })].map((d, i) => Object.assign(d, { ally: i })));
+    else if (sides) newWorld(faction, diffKey, seed, 0, false, mapId, sides);
     else newWorld(faction, diffKey, seed, mySide, false, mapId);
     online = null; mission = false;
     if (watch) { G.spectate = true; G.mapViewUsed = true; G.speed = 1; G.seen = new Uint8Array(NCELLS).fill(1); }
@@ -507,16 +512,19 @@
     endPlace();
     Net.hookHost();
     newWorld(o.faction, o.diff || 'normal', o.seed, o.me, true, o.map, o.sides);
+    // A spectator (net.js begin, spec): the whole map, no controls, nothing reported.
+    if (o.spec) { G.spectate = true; G.mapViewUsed = true; G.seen = new Uint8Array(NCELLS).fill(1); for (const f of G.fog) f.fill(1); }
     // A co-op with a computer teammate (sides[i].mate) is unranked: the board is for players only.
     const mates = (o.sides || []).some((x) => x.mate);
     const coop = !battleOf(o.mode).coop ? null : o.mode === 'coop' && !mates ? 'board' : 'unranked';
-    online = { opponent: o.opponent, coop, diff: o.diff || 'normal' };
+    online = { opponent: o.opponent, coop, diff: o.diff || 'normal', spec: !!o.spec };
     Sound.newMatch();
     afterNewWorld(o.faction);
     // Co-op against the computer is 'pve', with its difficulty; the rest 'pvp'.
     // In co-op the match row's opponent column holds the teammate's name, for the co-op leaderboard.
     // (3 v AI is reported as 'pve' too, with stats.size 3, but has no leaderboard of its own yet: see Report.stats)
-    if (coop) {
+    if (o.spec) { /* (a spectator's battle is not theirs: no match report) */ }
+    else if (coop) {
       // A saved co-op battle continued: this phone carries on its own match row from before, if it played it.
       const ids = coopMatches(), mine = o.resume !== undefined && o.save ? ids[o.save] : null;
       if (mine) Report.resume(mine, o.faction, o.diff || 'normal', 'pve', o.partner || 'Commander');
@@ -527,9 +535,27 @@
         try { localStorage.setItem('rh-coop-matches', JSON.stringify(Object.fromEntries(keep.map((k) => [k, ids[k]])))); } catch (_) {}
       }
     } else Report.start(o.faction, null, 'pvp', o.opponent);
-    hideMenu();
-    eva('Select a structure to build');
+    hideMenu();   // (the online page stays up over it, with everyone's loading bars, until the battle runs: UIBridge.ran)
   };
+  // A replay (replay.js): the battle made from its header, as an online guest's copy is, seen whole; and leaving it.
+  UIBridge.replayStart = (h) => {
+    Net.leave();
+    if (mission) { Report.quit(); mission = false; }
+    Debrief.close();
+    endPlace();
+    const sides = (h.sides || []).map((x) => ({ faction: x.faction === 'soviets' ? 'soviets' : 'allies', ally: x.ally ? 1 : 0, ai: false, name: x.name || (x.ai ? 'Computer' : null) }));
+    newWorld(sides[0] ? sides[0].faction : 'allies', 'normal', h.seed, 0, true, h.map, sides.length >= 2 ? sides : null);
+    online = null;
+    G.remote = true; Net.clearCopy();
+    G.spectate = true; G.mapViewUsed = true; G.weather = null; G.clearSky = true;
+    G.seen = new Uint8Array(NCELLS).fill(1); for (const f of G.fog) f.fill(1);
+    Sound.newMatch();
+    afterNewWorld(G.teams[0].faction);
+    const st = G.teams[0].start; cam.z = 1; centerOn((st.cx + 0.5) * CELL, (st.cy + 0.5) * CELL); clampCam();   // (the first side's base)
+    hideMenu();
+  };
+  UIBridge.replayLeave = () => { endPlace(); startGame(); showMenu('start'); };
+  UIBridge.ran = () => { if (G && !G.spectate) eva('Select a structure to build'); };
   $('onlineBtn').addEventListener('click', () => Online.open(faction));
 
   // A mission the player starts (not the battle behind the menu): reported anonymously, see report.js.
@@ -537,9 +563,10 @@
     Net.leave();
     Report.quit();   // a mission left undecided counts as quit
     SaveGame.clear();
-    startGame(undefined, battleMode);
+    startGame(undefined, skirmishSides);
     Sound.newMatch();
     mission = true;
+    Replay.start('skirmish');   // every battle is recorded; the debrief offers to keep it
     Report.start(faction, diffKey);
   }
   // Watch AI vs AI (the owner's tool for tuning maps, 2026-11-21): every side a computer, the whole map shown, the
@@ -560,13 +587,13 @@
   function startWatch() {
     Net.leave();
     if (mission) Report.quit();
-    startGame(undefined, battleMode, true);
+    startGame(undefined, skirmishSides, true);
     Sound.newMatch();
   }
   // The skirmish under way is saved when the menu opens (which it also does when the phone locks or
   // switches apps) and every two minutes; Continue on the menu picks it up again.
   function autosave() {
-    if (mission && G && !G.over && !Net.role) SaveGame.save({ faction, diffKey, cam: { x: cam.x, y: cam.y, z: cam.z, view: VIEW.rot }, match: Report.matchId }).then(showContinue);
+    if (mission && G && !G.over && !Net.role) return SaveGame.save({ faction, diffKey, cam: { x: cam.x, y: cam.y, z: cam.z, view: VIEW.rot }, match: Report.matchId }).then(showContinue);
   }
   setInterval(() => { if (G && !G.paused) autosave(); }, 120 * 1000);
   function showContinue() {
@@ -590,6 +617,7 @@
     if (r.cam && r.cam.view === VIEW.rot) { cam.x = r.cam.x; cam.y = r.cam.y; cam.z = r.cam.z; clampCam(); }
     else if (r.cam) { cam.z = r.cam.z; centerOn(r.cam.x + W / r.cam.z / 2, r.cam.y + H / r.cam.z / 2); }   // (saved before the iso view: world coordinates)
     Report.resume(r.match, faction, diffKey);   // the same match as before it was saved
+    Replay.start('skirmish');   // (the rest of the battle, from where it was saved)
     hideMenu();
   }
 
@@ -605,7 +633,7 @@
   }
   // Veterancy: one gold chevron per rank at the unit's lower right; an elite unit wears a star.
   function drawRank(g, e) {
-    const r = e.cls === 'inf' ? Math.round(e.def.r * INF_SCALE) : e.def.r, [ux, uy] = unitSpot(e), x = Math.round(ux + r - 1), y0 = Math.round(uy + (e.cls === 'inf' ? -2 : r - 2));
+    const r = e.cls === 'inf' ? Math.round(e.def.r * INF_SCALE * UNITVIS.infK()) : e.def.r, [ux, uy] = unitSpot(e), x = Math.round(ux + r - 1), y0 = Math.round(uy + (e.cls === 'inf' ? -2 : r - 2));
     if (e.rank >= VET.at.length) {
       g.fillStyle = '#000'; g.fillRect(x - 3, y0 - 3, 7, 7);
       g.fillStyle = '#ffd65a'; g.fillRect(x - 2, y0, 5, 1); g.fillRect(x, y0 - 2, 1, 5); g.fillRect(x - 1, y0 - 1, 3, 3);
@@ -1109,7 +1137,7 @@ function draw() {
         if (held || G.t - h.hitT < 3 || aimSpan) drawHealth(v, h, (bx[0] + bx[2]) / 2, bx[1] - 6, Math.min(40, h.w * 14));
       }
       // Selection brackets and health bars.
-      const selSet = new Set(G.selection);   // (a big selection: includes() for every thing in view added up)
+      const selSet = new Set(G.selection), visK = UNITVIS.infK();   // (a big selection: includes() for every thing in view added up; visK: soldiers' drawn size)
       // (one pass over the things: the research, capture and PRIMARY bars below are picked out here and drawn after, in
       // the same order as before, when each had a pass of its own)
       const rs = G.teams[G.me].research, techs = [], caps = [], prims = [];
@@ -1130,7 +1158,7 @@ function draw() {
           if (sel && e.team === G.me && e.rally && e.exitCell !== undefined) { toWorld(); drawRally(v, e, e.rally); onView(); }
           drawHealth(v, e, (bx[0] + bx[2]) / 2, bx[1] - 6, Math.min(48, e.w * CELL - 8));
         } else {
-          const inf = e.cls === 'inf', r = inf ? Math.round(e.def.r * INF_SCALE) + 2 : e.def.r + 2, [xx, yy] = unitSpot(e, inf ? 8 * INF_SCALE : 3);
+          const inf = e.cls === 'inf', ik = inf ? visK : 1, r = inf ? Math.round(e.def.r * INF_SCALE * ik) + 2 : e.def.r + 2, [xx, yy] = unitSpot(e, inf ? 8 * INF_SCALE * ik : 3);   // (brackets round what is drawn)
           if (sel) brackets(v, xx - r, yy - r - (inf ? 3 : 0), xx + r, yy + r + (inf ? 2 : 0));
           drawHealth(v, e, xx, yy - r - (inf ? 7 : 5), Math.max(10, r * 2));
         }
@@ -1155,6 +1183,17 @@ function draw() {
         v.font = 'bold 7px monospace'; v.textAlign = 'center'; v.textBaseline = 'middle';
         v.fillStyle = 'rgba(0,0,0,0.65)'; v.fillRect(tx - 18, ty - 4.5, 36, 9);
         v.fillStyle = '#f2d24a'; v.fillText('PRIMARY', tx, ty + 0.5);
+      }
+      // Kill bounties (world.js bountyText): "+$n" in green, rising and fading over 1.6 s, upright on screen.
+      for (const c of CASH_FX) {
+        const a = G.t - c.t0;
+        if (a < 0 || a > 1.6) continue;
+        const [tx, ty] = toView(...hillPt(c.x, c.y));
+        v.font = 'bold 10px monospace'; v.textAlign = 'center'; v.textBaseline = 'middle';
+        v.globalAlpha = a < 1 ? 1 : 1.6 - a > 0 ? (1.6 - a) / 0.6 : 0;
+        v.fillStyle = '#000'; v.fillText('+$' + c.n, tx + 1, ty - 16 - a * 14 + 1);
+        v.fillStyle = '#7dff6a'; v.fillText('+$' + c.n, tx, ty - 16 - a * 14);
+        v.globalAlpha = 1;
       }
 
       // Shroud: black where the player has never looked, softened at the edges.
@@ -1422,7 +1461,7 @@ function draw() {
   // A unit on the view plane, raised by its height and h more.
   const unitSpot = (e, h) => toView(...liftPt(e.x, e.y, (e.alt || 0) + (h || 0) + (e.cls === 'air' ? gLift(e.x, e.y) : standLift(e.x, e.y, e.def && e.def.naval))));   // (on a ramp: look.js)
   function pick(wx, wy, slop) {
-    const [X, Y] = toView(...hillPt(wx, wy));   // (the tap's spot: s2w gives the point on the raised ground)
+    const [X, Y] = toView(...hillPt(wx, wy)), infK = UNITVIS.infK();   // (the tap's spot: s2w gives the point on the raised ground)
     let best = null, bd = Infinity;
     for (const e of G.entities) {
       if (!e.alive || !visibleToPlayer(e) || (e.def && e.def.scripted)) continue;
@@ -1432,8 +1471,9 @@ function draw() {
         const dx = Math.max(bx0 - X, 0, X - bx1), dy = Math.max(by0 - Y, 0, Y - by1);
         d = Math.hypot(dx, dy); rank = d + 4;
       } else {
-        const [ex, ey] = unitSpot(e, e.cls === 'inf' ? 3 : 0);
-        d = rank = Math.max(0, Math.hypot(X - ex, Y - ey) - e.def.r);
+        // (soldiers drawn larger, art.js UNITVIS: the tap finds them where they are seen; input only, nothing in the battle changes)
+        const ik = e.cls === 'inf' ? infK : 1, [ex, ey] = unitSpot(e, e.cls === 'inf' ? 3 * ik : 0);
+        d = rank = Math.max(0, Math.hypot(X - ex, Y - ey) - e.def.r * ik);
       }
       if (d <= slop && rank < bd) { bd = rank; best = e; }
     }
@@ -1844,6 +1884,63 @@ function draw() {
   radar.addEventListener('pointerup', () => { radarDrag = false; });
   radar.addEventListener('pointercancel', () => { radarDrag = false; });
 
+  // One-tap squads (touch screens, #squadBar): every unit of yours in the class, wherever it is on the map. Local
+  // selection only: orders then go through tap / the selection bar as usual (online: the normal command path).
+  // inf: all infantry; veh: combat ground vehicles (no Ore Trucks, Outposts, MCVs or ships); air: aircraft you
+  // command (no scripted planes such as the spy plane or air strikes, no jets flying off to reserve).
+  const SQUADS = ['inf', 'veh', 'air'];
+  const squadOf = (u) => {
+    if (u.def.scripted || u.inHouse || u.chute) return null;   // (garrisons are picked from their house, paratroopers once down)
+    if (u.cls === 'inf') return 'inf';
+    if (u.cls === 'veh') return !u.def.naval && !u.def.harvester && !u.def.deploys && (u.def.weapon || u.def.weapon2) ? 'veh' : null;
+    if (u.cls === 'air') return u.leaving ? null : 'air';
+    return null;
+  };
+  const touchUi = () => document.body.classList.contains('touch');
+  const squadUnits = (k) => unitsOf(G.me).filter((u) => squadOf(u) === k);
+  const squadEls = new Map([...document.querySelectorAll('#squadBar [data-squad]')].map((b) => [b.dataset.squad, { b, n: b.querySelector('b'), was: '' }]));
+  function updateSquads() {
+    if (!G || !touchUi()) return;
+    const lists = { inf: [], veh: [], air: [] };
+    if (!G.spectate && G.teams[G.me] && !G.teams[G.me].out) for (const u of unitsOf(G.me)) { const k = squadOf(u); if (k) lists[k].push(u); }
+    const sel = G.selection.filter((e) => e.alive);
+    for (const k of SQUADS) {
+      const l = lists[k], el = squadEls.get(k);
+      const on = l.length > 0 && sel.length === l.length && sel.every((e) => squadOf(e) === k && e.team === G.me);
+      const sig = l.length + (on ? '*' : '');
+      if (sig === el.was) continue;
+      el.was = sig; el.n.textContent = '×' + l.length;
+      el.b.disabled = !l.length; el.b.setAttribute('aria-pressed', String(on));
+    }
+  }
+  document.getElementById('squadBar').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-squad]');
+    if (!b || !G || G.over || G.spectate || G.place) return;
+    const list = squadUnits(b.dataset.squad);
+    if (!list.length) return;
+    aimSpan = null; setAimMove(false);   // (a pending attack-ground or attack-move tap is for the old selection)
+    select(list);
+    Sound.play('click');
+    updateSelbar(); updateSquads();   // the command panel and the highlight at once, not at the next HUD tick
+  });
+
+  // Fold the build console (portrait, touch screens): the radar and build strips slide away, leaving the command and
+  // squad rows, for more battlefield. Kept on the device; a structure ready to place opens it again.
+  const foldBtn = document.getElementById('foldBtn');
+  function setFold(on, boot) {
+    on = !!on;
+    document.body.classList.toggle('fold', on);
+    foldBtn.setAttribute('aria-expanded', String(!on));
+    foldBtn.setAttribute('aria-label', on ? 'Show the build console' : 'Hide the build console');
+    foldBtn.firstElementChild.textContent = on ? '▴' : '▾';
+    if (boot) return;   // (at startup: the first layout() comes later)
+    try { localStorage.setItem('rh-fold', on ? '1' : '0'); } catch (_) {}
+    layout();
+  }
+  foldBtn.addEventListener('click', () => { setFold(!document.body.classList.contains('fold')); Sound.play('click'); });
+  try { if (localStorage.getItem('rh-fold') === '1') setFold(true, true); } catch (_) {}
+  let buildReadyWas = false;
+
   ui.boxBtn.addEventListener('click', () => {
     boxMode = !boxMode;
     ui.boxBtn.setAttribute('aria-pressed', String(boxMode));
@@ -2190,6 +2287,7 @@ function draw() {
       const types = stripTypes(team, side), sig = types.join();
       if (sig !== cameoSig[side]) { cameoSig[side] = sig; rebuildStrip(team, side, types); }
     }
+    let buildReady = false;
     for (const [type, el] of cameoEls) {
       let p = 0, st = '', count = 0, dim = false;
       const cat = type.startsWith('as:') ? 'assault' : type.startsWith('pw:') ? 'power' : type.startsWith('wl:') ? 'wall' : catOf(type);
@@ -2206,7 +2304,7 @@ function draw() {
         st = G.place && G.place.wall === type.slice(3) ? 'READY' : '';
       } else if (isBuildCat(cat)) {
         const sq = team.queues[cat];
-        if (sq && sq.type === type) { p = sq.progress; if (sq.ready) warmBuild(type, team.faction); st = sq.ready ? 'READY' : sq.stalled || !available(team, type) ? 'ON HOLD' : ''; }
+        if (sq && sq.type === type) { p = sq.progress; if (sq.ready) { warmBuild(type, team.faction); buildReady = true; } st = sq.ready ? 'READY' : sq.stalled || !available(team, type) ? 'ON HOLD' : ''; }
         else if (sq) dim = true;
       } else {
         const list = team.queues[cat];
@@ -2225,15 +2323,21 @@ function draw() {
       const ct = count > 1 ? String(count) : '';
       if (el.ct.textContent !== ct) el.ct.textContent = ct;
     }
+    // A structure ready to place opens a folded console, once (it can be folded again while it waits).
+    if (buildReady && !buildReadyWas && document.body.classList.contains('fold')) setFold(false);
+    buildReadyWas = buildReady;
     updateSelbar();
+    updateSquads();
   }
 
   // Context buttons for the current selection.
-  let selSig = '', sellArmed = null;
+  let selSig = '', sellArmed = null, selOn = false;
   function updateSelbar() {
     const sel = G.selection.filter((e) => e.alive);
-    if (!sel.length) { ui.selbar.hidden = true; selSig = ''; return; }
+    // body.sel-on: portrait touch screens show the panel in the console, in place of the squad row (style.css).
+    if (!sel.length) { ui.selbar.hidden = true; selSig = ''; if (selOn) { selOn = false; document.body.classList.remove('sel-on'); } return; }
     ui.selbar.hidden = false;
+    if (!selOn) { selOn = true; document.body.classList.add('sel-on'); selMore(); }
     const one = sel.length === 1 ? sel[0] : null;
     ui.selName.textContent = one ? (one.def.name + (one.def.carry ? ` · ${(one.cargo || []).length}/${one.def.carry} aboard` : '') + (one.rank ? ' · ' + VET.names[one.rank] : '') + (hostile(one.team, G.me) ? ' · enemy' : one.team !== G.me ? ' · ally' : '')) : `${sel.length} units`;
     const hp = one ? one.hp / one.maxHp : sel.reduce((s, e) => s + e.hp / e.maxHp, 0) / sel.length;
@@ -2266,7 +2370,11 @@ function draw() {
       selSig = sig;
       ui.selBtns.innerHTML = btns.map(([a, l]) => `<button type="button" data-act="${a}"${a === 'repair' && bld && bld.repairing ? ' aria-pressed="true"' : ''}>${l}</button>`).join('');
     }
+    selMore();
   }
+  // The fade on the selection buttons' right edge (touch screens), while some are scrolled out of sight.
+  function selMore() { const b = ui.selBtns; b.classList.toggle('more', b.scrollLeft + b.clientWidth < b.scrollWidth - 2); }
+  ui.selBtns.addEventListener('scroll', selMore, { passive: true });
   ui.selBtns.addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');
     if (!b || !G) return;
@@ -2321,6 +2429,7 @@ function draw() {
     ui.resumeBtn.hidden = mode !== 'pause';
     ui.quitBtn.hidden = mode !== 'pause';
     $('editorBtn').hidden = mode === 'pause';   // (testing a map from the editor would end the battle)
+    $('replaysBtn').hidden = mode === 'pause';
     $('saveQuitBtn').hidden = mode !== 'pause' || !Net.canSave;
     syncMapView(mode);
     disarmQuit();
@@ -2342,6 +2451,36 @@ function draw() {
   });
   $('fpsBtn').addEventListener('click', () => { full60 = !full60; try { localStorage.setItem('rh-full60', full60 ? '1' : ''); } catch (_) {} syncMenuChoices(); });
   // HD graphics (art.js HD): the only mode in the RA2 build (owner, 2026-11-29), so no switch in Options (?hd=0: legacy, developers).
+  // HD graphics (art.js HD): kept in rh-hd, used from the next launch (the sheets and the frame's size are chosen at load).
+  // From the start menu, with no battle running, the game reloads at once.
+  $('hdBtn').addEventListener('click', () => {
+    HD.pref = !HD.pref;
+    try { localStorage.setItem('rh-hd', HD.pref ? '1' : ''); } catch (_) {}
+    if (!G || G.over) { location.reload(); return; }
+    syncMenuChoices();
+  });
+  // Unit visibility (art.js UNITVIS): Classic, Enhanced, Competitive; kept on this device, in force at once. Shown when
+  // UNITVIS.offered (OFFER in art.js, the diagnostics build or ?unitvis= in the address).
+  $('unitVisBtn').addEventListener('click', () => {
+    const order = ['classic', 'enhanced', 'competitive'];
+    UNITVIS.set(order[(order.indexOf(UNITVIS.mode) + 1) % order.length]);
+    syncMenuChoices();
+  });
+  // HD ground (art.js HD.ground, GK): the ground painted at twice the detail with HD on; on by default on a computer, off on a
+  // phone (rh-hd-ground '1' / '0'). Chosen at launch, as HD graphics.
+  $('hdGroundBtn').addEventListener('click', () => {
+    HD.groundPref = !HD.groundPref;
+    try { localStorage.setItem('rh-hd-ground', HD.groundPref ? '1' : '0'); } catch (_) {}
+    if (HD.pref && (!G || G.over)) { location.reload(); return; }
+    syncMenuChoices();
+  });
+  // A changed HD choice in a battle (owner, 2026-12-02: "Takes effect the next time the game opens" was missed): Restart now.
+  // A skirmish is saved first (Continue picks it up); watching the computers just restarts; online it waits for the battle's end.
+  $('hdRestart').addEventListener('click', () => {
+    if (Net.role && G && !G.over) return;
+    const b = $('hdRestart'); b.disabled = true; b.textContent = 'Restarting…';
+    Promise.resolve(autosave()).catch(() => {}).then(() => location.reload());
+  });
   // Colours (look.js LOOK_STYLE): the Tiberian Sun mood or the Red Alert 2 test (bright, saturated daylight). Changes at once.
   $('styleBtn').addEventListener('click', () => { setLookStyle(LOOK_STYLE === 'ra2' ? 'ts' : 'ra2'); syncMenuChoices(); });
   function syncStyle() {
@@ -2376,6 +2515,35 @@ function draw() {
     b.textContent = 'Performance overlay: ' + (PerfHUD.on ? 'on' : 'off');
     $('perfStatus').textContent = 'Frame rate, frame time, units on screen, draw calls and memory, for testing.';
   }
+  function syncHd() {
+    { const r = $('hdRestart'), want = HD.pref !== HD.on || (HD.on && HD.groundPref !== HD.ground), online = !!(Net.role && G && !G.over);
+      r.hidden = !want || (typeof WebGL2RenderingContext === 'undefined');
+      r.disabled = online;
+      r.textContent = online ? 'Restart after this battle to use it' : mission && G && !G.over && !G.spectate ? 'Restart now (your battle is saved: Continue)' : 'Restart now'; }
+    const g = $('hdGroundBtn');
+    g.hidden = $('hdGroundStatus').hidden = !HD.pref;
+    g.setAttribute('aria-pressed', String(HD.groundPref));
+    g.textContent = 'HD ground: ' + (HD.groundPref ? 'on' : 'off');
+    $('hdGroundStatus').textContent = HD.groundPref !== HD.ground && HD.on ? 'Takes effect the next time the game opens.'
+      : HD.groundPref ? (HD.phone ? 'Sharper ground. Test: uses four times the memory for the ground; if the game reloads in a battle, turn it off.' : 'The ground at twice the detail.')
+      : 'The ground at the classic detail (less memory).';
+    { const u = $('unitVisBtn'), us = $('unitVisStatus'), M = UNITVIS.mode, ok = UNITVIS.supported();
+      u.hidden = us.hidden = !UNITVIS.offered;
+      u.textContent = 'Unit visibility: ' + (M === 'classic' ? 'Classic' : M === 'enhanced' ? 'Enhanced (Recommended)' : 'Competitive') + (M !== 'classic' && !ok ? ' (unavailable)' : '');
+      us.textContent = M === 'classic' ? 'Units as they have always looked.'
+        : !ok ? 'Not available with these graphics: it needs WebGL 2, which this device is not using, so units are drawn Classic.'
+        : M === 'enhanced' ? 'Units lit a little brighter, soldiers a little larger, stronger team colours and a faint team-colour edge.'
+        : 'As Enhanced, with a clear team-colour edge round every unit.'; }
+    const b = $('hdBtn'), gl2 = typeof WebGL2RenderingContext !== 'undefined';
+    b.setAttribute('aria-pressed', String(HD.pref));
+    b.textContent = 'HD graphics: ' + (HD.pref ? 'on' : 'off');
+    $('hdStatus').textContent = !gl2 ? 'Needs WebGL 2, which this device does not have.'
+      : HD.pref !== HD.on ? 'Takes effect the next time the game opens.'
+      : HD.on ? 'Sharp, smooth units and buildings. Uses more graphics power and memory.' : 'Classic pixel look.';
+    // (the unified RA2 build: HD is the only player-facing mode, so its two switches stay hidden; main's Restart now and unit
+    // visibility are kept)
+    for (const id of ['hdBtn', 'hdStatus', 'hdGroundBtn', 'hdGroundStatus']) $(id).hidden = true;
+  }
   // Full screen (the PC and Mac app only: preload.js rhDesktop.fullScreen; an older app without it shows no button). The app
   // remembers it and opens that way; F11 switches it too, and the button follows.
   if (window.rhDesktop && rhDesktop.fullScreen) {
@@ -2404,7 +2572,7 @@ function draw() {
     for (const b of ui.menu.querySelectorAll('[data-audio]')) b.setAttribute('aria-pressed', String(!!Sound.settings[b.dataset.audio]));
     $('trackName').textContent = '· ' + Sound.music.name;
     $('audioStatus').textContent = 'Sound: ' + Sound.status();
-    syncFps(); syncStyle(); syncVox(); syncVeh(); syncPerf();
+    syncFps(); syncHd(); syncStyle(); syncVox(); syncVeh(); syncPerf();
     for (const b of setupEl.querySelectorAll('[data-faction]')) b.setAttribute('aria-pressed', String(b.dataset.faction === faction));
     for (const b of setupEl.querySelectorAll('[data-diff]')) b.setAttribute('aria-pressed', String(b.dataset.diff === diffKey));
     ui.menu.dataset.faction = faction;
@@ -2430,20 +2598,21 @@ function draw() {
     b.disabled = true; b.textContent = 'Loading…';
     continueMission().finally(() => { b.disabled = false; showContinue(); });
   });
-  // Skirmish opens the map screen first; starting from there builds the battle.
-  // (the map editor, editor.js: Play opens this screen on its map, Explore goes straight in)
+  // Skirmish opens the skirmish lobby (maps.js MapSelect): its places, sides, teams and map. Start builds the battle behind
+  // it, and the lobby stays up with the bar under your name until the battle is ready (BattleBoot), then closes.
+  // (the map editor, editor.js: Play opens the lobby on its map, Explore goes straight in)
   const openSkirmish = (sel) => {
     if (sel) mapId = sel;
-    MapSelect.open(mapId, battleMode, setupEl, (id, mode, watch) => {
-      mapId = id; battleMode = mode || '1v1';
-      ui.startBtn.textContent = 'Loading…';
-      ui.startBtn.disabled = true;
+    MapSelect.open(mapId, (cfg, watch) => {
+      mapId = cfg.map; skirmishSides = cfg.sides;
+      if (!watch) { faction = cfg.sides[0].faction; diffKey = cfg.diff; if (MapSelect.faction) try { localStorage.setItem('ps-faction', MapSelect.faction); } catch (_) {} }
+      if (typeof Preload !== 'undefined') Preload.stop();
       setTimeout(() => {
         endPlace();
-        if (watch === 'explore') startExplore(); else if (watch && Account.owner) startWatch(); else startMission();
-        ui.startBtn.disabled = false;
+        if (watch === 'explore') startExplore(); else if (watch && (Account.owner || DIAG.on)) startWatch(); else startMission();   // (Watch: the owner, or the diagnostics build without signing in)
         hideMenu();
-        if (!G.spectate) eva('Select a structure to build');
+        const spectate = !!G.spectate;
+        BattleBoot.hook = { progress: (f) => MapSelect.progress(f), done() { MapSelect.close(); if (!spectate) eva('Select a structure to build'); } };
       }, 30);
     });
   };
@@ -2599,6 +2768,9 @@ function draw() {
   // owner's iPhone with WebGL froze 3-4 s four times in a battle's first seconds (the graphics process, not the game's
   // code), and the battle ran on and jumped between them, with the camera catching up on a finger's moves at once.
   const RES_LOAD_MAX = 25000, LOAD_MAX = 3000, LOAD_MIN = 250, SETTLE_MS = 600, SETTLE_MAX = 20000;
+  // In a lobby (BattleBoot) the wait for smooth frames may run longer (owner's iPhone, 2026-11-30: the bar sat at 93% and the
+  // battle then froze for about 8 s after the lobby closed): better behind the lobby, with the bar still moving, than in battle.
+  const SETTLE_MAX_LOBBY = 45000;
   let loadFor = null, loadEl = null, stillKey = null;
   let splashEl = document.getElementById('splash'), splashOk = 0, splashLast = 0;
   function loading(now) {
@@ -2611,15 +2783,36 @@ function draw() {
     const rs = typeof GLR === 'object' && GLR && GLR.resident ? GLR.resident() : null;   // (gl.js stage 6: the whole ground, compressed)
     const t = now - loadFor.since, ready = SpriteSheets.ready() && G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)) && (typeof cliffsReady !== 'function' || cliffsReady()) && t > LOAD_MIN;
     const most = rs === 'building' ? RES_LOAD_MAX : LOAD_MAX;
-    if (((ready || t > most) && now - loadFor.slow > SETTLE_MS) || t > SETTLE_MAX) { loadFor.done = true; loadFor.doneAt = now; loadFor.t = { ms: Math.round(t), full: !ready, slow: loadFor.nSlow }; showLoading(false, 1); return false; }
+    const hook = BattleBoot.hook;   // (loading in a lobby: its bar, not the card)
+    const F = loadFor;
+    if (F.finishing || ((ready || t > most) && now - loadFor.slow > SETTLE_MS) || t > (hook ? SETTLE_MAX_LOBBY : SETTLE_MAX)) {
+      // In a lobby the bar first runs on to the end (well under a second) rather than jumping there.
+      if (hook && (F.bar || 0) < 0.97 && t < SETTLE_MAX_LOBBY + 2000) {
+        const dt = Math.min(0.1, (now - (F.drawn || now)) / 1000); F.drawn = now;
+        F.finishing = true; F.bar = Math.min(1, (F.bar || 0) + (1 - (F.bar || 0)) * Math.min(1, dt * 3) + 0.01);
+        guard('boot', () => hook.progress(F.bar));
+        return true;
+      }
+      loadFor.done = true; loadFor.doneAt = now; loadFor.t = { ms: Math.round(t), full: !ready, slow: loadFor.nSlow };
+      if (hook) { BattleBoot.hook = null; guard('boot', () => { hook.progress(1); hook.done(); }); } else showLoading(false, 1);
+      return false;
+    }
     // The bar: 90% for what loads (sprite sheets, the ground on screen, the crags: each the share of the most it waited
     // for), the rest while the frames settle (SETTLE_MS without a late one). It never goes back.
-    const F = loadFor, part = (k, left) => { F[k] = Math.max(F[k] || 0, left); return F[k] ? 1 - left / F[k] : 1; };
+    const part = (k, left) => { F[k] = Math.max(F[k] || 0, left); return F[k] ? 1 - left / F[k] : 1; };
     const got = (part('sp', SpriteSheets.pending || 0) + (rs ? GLR.resProgress() : part('gn', G.ground ? G.ground.missing : 1)) + (typeof cliffsProgress === 'function' ? cliffsProgress() : 1)) / 3;
     if ((ready || t > most) && !F.readyAt) F.readyAt = now;
-    const bar = F.readyAt ? 0.9 + 0.1 * Math.min(1, (now - Math.max(F.readyAt, F.slow)) / SETTLE_MS) : 0.9 * got;
-    F.bar = Math.max(F.bar || 0, bar);
-    if (t > 120) showLoading(true, F.bar);   // (a fast device is ready before the card would even show)
+    // (while late frames keep coming, the bar still creeps on towards 99%, so it never looks stuck)
+    const bar = F.readyAt ? Math.max(0.9 + 0.1 * Math.min(1, (now - Math.max(F.readyAt, F.slow)) / SETTLE_MS), 0.9 + 0.09 * (1 - Math.exp(-(now - F.readyAt) / 8000))) : 0.9 * got;
+    // What is shown moves all the time (owner, 2026-11-30: the bar "hung out in the 40s then jumped to the 90s"; the
+    // compressed ground reports in big steps): it glides towards what has loaded (a couple of seconds to catch up a jump, at most 12% of the gap a frame), and
+    // creeps on by itself meanwhile (slower the further it gets, never past 88% before everything has loaded).
+    F.real = Math.max(F.real || 0, bar);
+    const dt = Math.min(0.1, (now - (F.drawn || now)) / 1000); F.drawn = now;
+    const creep = (F.readyAt ? 0.99 : 0.88) * (1 - Math.exp(-t / 12000));
+    F.bar = Math.min(F.real >= 0.9 ? 0.995 : 0.88, Math.max(F.bar || 0, creep, (F.bar || 0) + (F.real - (F.bar || 0)) * Math.min(1, dt * 1.2)));
+    if (hook) guard('boot', () => hook.progress(F.bar));
+    else if (t > 120) showLoading(true, F.bar);   // (a fast device is ready before the card would even show)
     return true;
   }
   function showLoading(on, frac) {
@@ -2657,9 +2850,12 @@ function draw() {
       // Each part of a frame is guarded: an error is recorded with the match (Report.oops) and the
       // game carries on, instead of the loop stopping and the battle freezing on both phones.
       const u0 = performance.now();
-      if (Net.role === 'guest') guard('guest', () => Net.guestStep(dt));
+      if (Replay.playing) guard('replay', () => Replay.step(dt));   // (a replay: its snapshots against its own clock)
+      else if (Net.role === 'guest') guard('guest', () => Net.guestStep(dt));
       else guard('update', () => { if (G.spectate) { stepAcc += dt * ((G.speed || 1) - 1); G.selection.length = 0; } stepAcc += dt; while (stepAcc >= STEP) { stepAcc -= STEP; Smooth.keep(); update(STEP); } });
       guard('net', () => Net.hostTick(total));
+      if (Replay.recording) guard('rec', () => Replay.tick());   // (this battle's replay: replay.js)
+      if (G.spectate) guard('observer', () => Observer.tick());   // (the observer panel: replay.js)
       updMs = performance.now() - u0;
     }
     guard('beaten', beaten);
@@ -2770,8 +2966,8 @@ function draw() {
     if (b) centerOn(b.x, b.y);
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
-  const diagStart = (map, seed) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, '1v1', true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { diagStart, get G() { return G; }, update, cam, startGame, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout };
+  const diagStart = (map, seed) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
+  window.__ps = { diagStart, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have
@@ -2793,6 +2989,7 @@ function draw() {
   $('newsBtn').addEventListener('click', openNews);
   showNews();
   $('boardBtn').addEventListener('click', () => Leaderboard.open());
+  $('replaysBtn').addEventListener('click', () => Replay.open());
   // The Profile button carries the commander's name once signed in.
   const profileLabel = () => { $('profileBtn').textContent = Account.name || 'Profile'; };
   $('profileBtn').addEventListener('click', () => Profile.open());

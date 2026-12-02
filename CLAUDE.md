@@ -123,7 +123,12 @@ b79ca6e43d00: tracked troop carrier, shielded roof machine gun, the receiver in 
 
 ## Rain and water (owner's rules, 2026-11-24)
 
-- **No weather in any battle** (owner, 2026-11-29: "Remove weather from single player too"; online went on 2026-11-28): no rain, snow or storms anywhere (world.js `newWorld` sets `G.weather = null` and `G.clearSky`; `NO_WEATHER` stops `stormLevel`; save.js clears both from an old save). The maps' `weather` and the drawing code stay for a later return; the rules below apply if the owner brings rain back.
+- **No weather and no day/night cycle on any map** (owner, 2026-11-30): no map has `weather` (rain, falling snow, lightning,
+  storms) or a day/night cycle; Village, City, Frost and Berlin are day maps now, and the editor no longer offers either. The one
+  night map is Heron Fen (`marsh`: `daynight` with a fixed `clock: 0`), made for a fixed hour from the start; a new night map only
+  if the owner designs it that way. Winter maps keep their snowy ground. Details: "No weather, day maps only" in `docs/NOTES.md`.
+
+- **No weather in any battle** (owner, 2026-11-29: "Remove weather from single player too"; online went on 2026-11-28): no rain, snow or storms anywhere (world.js `newWorld` sets `G.weather = null` and `G.clearSky`; `NO_WEATHER` stops `stormLevel`; save.js clears both from an old save). The drawing code stays for a later return (the maps' `weather` went on 2026-11-30); the rules below apply if the owner brings rain back.
 - **Rain only where the owner says.** Never add `weather: { kind: 'rain' }` to a map on your own; ask.
 - **A map with rain always gets the full rain look:** puddles and rivulets (look.js `lookPuddles`) and runoff from buildings
   (`lookRunoff`). Never gate these per map; a new rain effect goes on every rainy map.
@@ -146,6 +151,7 @@ b79ca6e43d00: tracked troop carrier, shielded roof machine gun, the receiver in 
 | `src/report.js` | Match reporting to Supabase and the leaderboard |
 | `src/profile.js` | Accounts (email plus a 6-digit code), commander names and the service record |
 | `src/editor.js` | The map editor (main menu): paint a fixed-layout map, place starts, gems, plateaus, village houses and plots; maps kept on the device (`CustomMaps` in maps.js), skirmish only |
+| `src/replay.js` | Replays: recording a battle (whole-map snapshots, gzipped), Save replay (Supabase storage bucket `replays` and table `replays`), the Replays page and playing one back |
 | `src/save.js` | Save and continue a skirmish: one slot in IndexedDB, the whole of `G` as a graph (references kept, data.js tables by name), the marks of battle in `G.marks` |
 | `src/netcore.js` | The host's snapshot engine (per remote player: only what their side sees), event and decal relays, carrying out remote orders. Used by a hosting phone and by the server |
 | `src/net.js` | Online play: the game server first, else room codes over Supabase Realtime and WebRTC; the guest's copy and orders; the online page and lobby |

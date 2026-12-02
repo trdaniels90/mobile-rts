@@ -25,6 +25,9 @@ Supabase.
 | `server-teams.js` | Four pages play a 2 v 2 through the server (own side, shared sight, a surrender handed to the computer, the right winners), then two pages play co-op |
 | `teams.js` | Headless (no browser): the computer plays every side of a 2 v 2 (`<repo> <games> <minutes> <map> [1v1]`), with CPU time per game minute |
 | `team-beaten.js` | A beaten side in a team game: the defeat card, Keep watching and Debrief, in a 2 v 2 skirmish and online co-op |
+| `server-spectate.js` | Spectators and replays on the server (raw WebSocket): two spectators in a 1 v 1, a third refused, a late spectator joining mid-battle, whole-map snapshots, orders ignored, the replay kept once when asked (REPLAY_STORE=mem) and its contents. Needs `npm install` in `server/` |
+| `spectate-late-ui.js` | A spectator joining an online battle already under way, in a browser page (server in process): the "in battle" row, Watch, the whole battle in step with the server, players never held (`<repo> [shot.png]`). Needs `npm install` in `server/` |
+| `server-rating.js` | Online 1 v 1 ratings: a finished 1 v 1 on the server sends `rate_1v1` once with winner and loser ids; co-op sends none (fetch caught, no database). Needs `npm install` in `server/` |
 | `server-3v3.js` | Raw WebSocket players on the server: 3 v AI refused on a 2 v 2 map; with `ANY_BATTLE=1`, 3 v AI and 3 v 3 start with six sides. Needs `npm install` in `server/` |
 | `ground-tiles.js` | The ground in tiles: every kind of mark in a staged battle, live vs repainted tiles and tile sizes pixel for pixel, save and continue, an old save's scars. `<repo> [maps] [old checkout]` |
 | `give-credits.js` | Giving credits to an ally: the rule headless, the GIVE card in a 2 v 2 skirmish, online co-op through the server and forged orders |
@@ -40,6 +43,7 @@ Supabase.
 | `rally.js` | Headless: units from an Outpost Barracks stay there, PRIMARY picks the Barracks, a rally point gathers new units, fallback when the primary is lost |
 | `village.js` | Headless: Crossroads Village houses: seeded layout, blocking, blast and ordered damage, collapse, online snapshot, a computer 2 v 2 |
 | `naval.js` | Headless: ships (`<repo> [map] [minutes]`, default Twin Lakes): yards only in open water and after a Power Plant, ships stay on the water, a Gunboat spots and sinks a submerged Submarine, torpedo and depth-charge targets, out-of-reach targets, the Transport carrying 2 tanks and 3 soldiers ashore (refused at sea), a forged order, sunk with cargo, a Destroyer under a bridge through an opening between its piers; then a computer 1 v 1 that builds yards and fleets. Ends PASS or FAIL |
+| `isle-outpost.js` | Headless: the raider's Outposts across the sea (`<repo> [minutes] [difficulty] [seed]`, default 30, hard, 7): on Twin Isles a raider ferries a Mobile Outpost and escorts to the enemy's island, sets it up and builds a refinery beside it; a turtle never does. Prints each step; ends PASS or FAIL |
 | `mg-team.js` | Headless: the MG Team sets up before firing, packs before moving, is dug in once set up, and a staged fight against riflemen |
 | `tesla-tank.js` | Headless: the Tesla Tank's upgrade, bolt, damage, and no shots at aircraft |
 | `tank-destroyer.js` | Headless: the Tank Destroyer needs a Tech Center, turns its hull to aim, out-ranges a tank, little to infantry, no shots at aircraft, a duel with a Heavy Tank |
@@ -63,6 +67,7 @@ Supabase.
 | `evac.js` | Headless 2 v 2: a computer about to be beaten (forced) sends an MCV to its ally's base and unpacks it there. `<repo> [diff] [map] [seed]` |
 | `stuck.js` | Finds computer units sitting still with an order, and Ore Trucks not mining or unloading. `<repo> [minutes] [map] [1v1\|2v2] [seed]` |
 | `truck-queue.js` | Headless: 8 full trucks sent to one refinery queue at the dock; how long until all are unloaded. `<repo> [trucks]` |
+| `ore-islands.js` | Headless: Ore Trucks only use a refinery they can drive to: on Twin Isles a full truck by the strait unloads at home though a refinery across the water is nearer as the crow flies, waits (and says so) with only that one, a truck on the far island uses the refinery there; on Rivergate City a truck crosses a bridge to its only refinery, waits once every span is down, crosses again when one is rebuilt. Ends PASS or FAIL |
 | `wipe-out.js` | A defeated side in a team game loses everything it has left |
 | `editor.js` | The map editor end to end (`<repo> [out dir]`, about 30 s): paints a map through the pointer handlers, checks and saves it, plays it from the skirmish screen, reloads, explores it; prints what the battle built (houses, ore fields, plateau height) and any page errors |
 | `map-check.js` | Every map's ground, no battle played (`<repo> [seeds for the generated map]`, about a minute): starts reach each other (also with breakable bridges down, and not only through one-cell gaps), every ore and gem cell open and reachable, the nearest field to each start, unreachable pockets, and the drawn cliffs (look.js crags) against the blocked cells |

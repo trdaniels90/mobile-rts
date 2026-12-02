@@ -27,8 +27,9 @@ const { chromium, devices } = require('playwright');
   out.listed = await B.evaluate(() => [...document.querySelectorAll(".on-rooms li")].map((l) => l.innerText.replace(/\s+/g, " ")));   // the server browser
   await B.tap(`[data-on=joinroom][data-v="${code}"]`, { timeout: 15000 });
   await A.waitForSelector('[data-on=start]', { timeout: 15000 });
-  await A.tap('[data-on=faction][data-slot="0"]'); await A.waitForTimeout(300);
-  out.lobbyB = await B.evaluate(() => document.querySelector('.on-teams').innerText.replace(/\s+/g, ' '));
+  await A.selectOption('[data-on-sel=faction][data-slot="0"]', await A.evaluate(() => Net.lobby.slots[0].faction === 'allies' ? 'soviets' : 'allies')); await A.waitForTimeout(300);
+  out.lobbyB = await B.evaluate(() => document.querySelector('.rl-rows').innerText.replace(/\s+/g, ' '));
+  await A.screenshot({ path: process.env.SHOT_DIR ? process.env.SHOT_DIR + '/online-lobby.png' : '/dev/null' }).catch(() => {});
   await A.tap('[data-on=start]');
   await A.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0, null, { timeout: 10000 }).catch(async () => { console.log('A stuck', await A.evaluate(() => [Net.role, G && G.entities.length, JSON.stringify(Net.lobby)]), A.errs, B.errs); process.exit(1); });
   await B.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0, null, { timeout: 10000 });

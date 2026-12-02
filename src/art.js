@@ -128,14 +128,137 @@ function uprightCtx(g) {
 // rounded on the map first (here) and again on the screen (uprightCtx), and a tank's hull and turret, each rounded twice on
 // their own, slipped a pixel against each other as it drove (the turret seemed loose, the tank to jolt; at zoom 2 two screen
 // pixels). on: the spot another picture was drawn at (what blit returns), so this one keeps a whole-pixel offset from it.
+// Unit outlines (2026-11-30, looks only, both modes; owner: units blended into the ground): a thin edge round every
+// unit's picture, so it stands out from grass, dirt and shadow. outlineOf(s, col) makes it once per sprite and colour
+// (the picture's silhouette grown by one world pixel to the sides, up and down, filled with col); blit draws it between
+// the shadow and the picture while blitOutline holds a colour (drawUnitBody sets it: OUTLINE.mode 'dark' or 'team',
+// the team's light colour). Off unless ?outline=dark or ?outline=team is in the address (owner, 2026-11-30: the dark one
+// did too little for soldiers and the team one changed the look too much; kept as variant B of the comparison below,
+// and for the 2D way's Competitive, which has no shader to draw an edge with).
+const OUTLINE = (() => {
+  const m = typeof location !== 'undefined' && /[?&]outline=(\w+)/.exec(location.search);
+  return { on: !!(m && /^(dark|team)$/.test(m[1])), mode: m && /^(dark|team)$/.test(m[1]) ? m[1] : 'team', dark: 'rgba(8,10,6,0.6)', teamA: 0.75 };
+})();
+const outlineMemo = new WeakMap();
+let blitOutline = null;
+function outlineOf(s, col) {
+  const img = s && s.img;
+  if (!img || !img.width || typeof document === 'undefined') return null;
+  let per = outlineMemo.get(img);
+  if (!per) outlineMemo.set(img, per = new Map());
+  let o = per.get(col);
+  if (o !== undefined) return o;
+  const k = img._k || 1, d = Math.max(1, Math.round(k)), w = img.width, h = img.height;
+  const c = mkCanvas(w + 2 * d, h + 2 * d), x = c.getContext('2d');
+  for (const [ax, ay] of [[0, d], [2 * d, d], [d, 0], [d, 2 * d]]) x.drawImage(img, ax, ay);
+  x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height);
+  if (k > 1) c._k = k;
+  o = { img: c, ox: s.ox - d / k, oy: s.oy - d / k };
+  if (img._ox !== undefined) { c._ox = img._ox - d / k; c._oy = img._oy - d / k; }
+  per.set(col, o); OUTLINE.made = (OUTLINE.made || 0) + 1;
+  return o;
+}
+function unitOutlineCol(u, force) {
+  if (!OUTLINE.on && !force) return null;
+  if ((force || OUTLINE.mode) === 'team') {
+    const t = G.teams[u.team], c = t && t.pal && t.pal.light;
+    if (c) { const n = parseInt(c.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${OUTLINE.teamA})`; }
+  }
+  return OUTLINE.dark;
+}
+// Unit visibility (2026-11-30, looks only, both modes, NOT RELEASED: the owner is comparing the kinds; docs/NOTES.md
+// "Unit visibility"). Three settings kept in rh-unitvis (?unitvis=classic / enhanced / competitive in the address wins):
+//   classic: as before. enhanced: units lifted (dark and middle tones up, highlights kept), their team colour brighter
+//   and more saturated, a floor under them at night, and a faint team-colour edge. competitive: the same with a strong edge.
+// All of it is done in gl.js's picture shader on the unit's own quad (GLR.ufx marks the pictures blit draws for a unit;
+// the shader gets the team's index, the rest are uniforms set once a frame): no extra quads, textures or work per sprite.
+// P.ell (variant E, a test only) adds a small team-colour ellipse on the ground under each unit: one more quad a unit, from
+// one picture per team colour. The 2D way (?gl=off, no WebGL2) has no shader: Classic, plus B's outline for Competitive.
+// Units are only ever touched while drawUnitBody draws them, so what is not drawn (fog, cloaked or submerged enemies,
+// what a remote side does not see) gets nothing either.
+const UNITVIS = (() => {
+  // The owner's approved settings (2026-12-01): Enhanced = lighting +25%, the night floor, soldiers at 115%, team colour
+  // TC2 (saturation +105%, brightness +35% on the team's own colour) and a faint edge; Competitive the same with a strong
+  // edge. Vehicles and structures keep their size. ell (ground rings) stays a diagnostics-only experiment.
+  const PRESETS = {
+    classic: { lum: 1, sat: 0, tlum: 0, night: 0, edge: 0, ell: 0, inf: 1 },
+    enhanced: { lum: 1.25, sat: 1.05, tlum: 0.35, night: 0.5, edge: 0.3, ell: 0, inf: 1.15 },
+    competitive: { lum: 1.25, sat: 1.05, tlum: 0.35, night: 0.5, edge: 0.85, ell: 0, inf: 1.15 },
+  };
+  // OFFER: the Options setting shown in players' builds (the diagnostics build and ?unitvis= in the address show it
+  // regardless). DEFAULT: what a device that never chose draws. Rolling back: OFFER false draws Classic everywhere,
+  // whatever a device saved; DEFAULT 'classic' starts new devices on Classic. (docs/unit-visibility-release.md)
+  const OFFER = true, DEFAULT = 'enhanced';   // (owner, 2026-12-01: released, Enhanced the default)
+  const m = typeof location !== 'undefined' && /[?&]unitvis=(\w+)/.exec(location.search);
+  const diag = typeof window !== 'undefined' && window.RH_BUILD && window.RH_BUILD.diag;
+  const offered = !!(OFFER || diag || m);
+  let mode = offered ? DEFAULT : 'classic';
+  if (offered) try { const v = typeof localStorage !== 'undefined' && localStorage.getItem('rh-unitvis'); if (PRESETS[v]) mode = v; } catch (_) {}
+  if (m && PRESETS[m[1]]) mode = m[1];
+  const mi = typeof location !== 'undefined' && /[?&]infsize=([\d.]+)/.exec(location.search);   // (tests: one size for every kind)
+  const U = { PRESETS, mode, offered, test: offered, P: Object.assign({}, PRESETS[mode], mi && +mi[1] >= 1 && +mi[1] <= 1.3 ? { inf: +mi[1] } : {}),
+    // Saved on this device and in force at once: every frame reads P (nothing to rebuild, nothing kept per setting).
+    set(k) { if (!PRESETS[k]) return; U.mode = k; U.P = Object.assign({}, PRESETS[k]); try { localStorage.setItem('rh-unitvis', k); } catch (_) {} },
+    // (diagnostics experiments, this battle only: infantry size, team colour strength, ground rings)
+    setInf(k) { U.P.inf = k; },
+    // Enhanced and Competitive need the WebGL picture shader; the 2D way (?gl=off, no WebGL 2, or WebGL given up) draws
+    // Classic, and Options says so rather than showing the chosen kind as if it were in force.
+    supported() { return typeof GLR !== 'undefined' && !!GLR.on && !GLR.paused && !(GLR.ready && G && G.ground && !GLR.ready()); },
+    // The soldiers' drawn size now (1 when the kind is not in force): selection, taps, brackets and badges follow it.
+    infK() { return U.P.inf !== 1 && U.supported() ? U.P.inf : 1; },
+    // (per team and edge on/off, made once: no objects made per unit per frame)
+    fx: [],
+    // (flags for gl.js: 1 an edge, 2 sharp sampling for a picture drawn larger, 4 no colour work: a dying soldier's picture)
+    fxFor(team, edge, sharp) { const f = (edge ? 1 : 0) | (sharp ? 2 : 0), i = team * 8 + f; return U.fx[i] || (U.fx[i] = { team, edge: f }); },
+    plainSharp: { team: 0, edge: 6 },
+  };
+  return U;
+})();
+// Soldiers' pictures are marked (s.inf) so blit can draw them P.inf larger wherever they are drawn: alive, dying, on a
+// parachute, a pilot, boarding (models.js is not changed: the baked sprites' check hashes it).
+if (typeof infSprite === 'function') { const orig = infSprite; infSprite = function (u, pal, frame) { const s = orig(u, pal, frame); if (s) s.inf = true; return s; }; }
+let blitFx = null, blitEll = null, infK = 1;   // (blitEll: the unit whose ground ellipse blit draws, over its shadow and under it)   // (drawUnitBody: what blit marks the unit's own pictures with, for gl.js)
+const ellPics = new Map();   // team colour and size -> its ground ellipse (variant E); a few colours x a few sizes, made once
+function unitEllipse(g, u) {
+  if (u.cls === 'air' || u.chute > 0 || (u.def.sub && !u.exposed)) return;
+  const t = G.teams[u.team], col = t && t.pal ? t.pal.light : '#ffffff';
+  const r = Math.max(4, Math.round((u.cls === 'inf' ? 7 : u.def.r + 4) * UNITVIS.P.ell)), key = col + '|' + r;
+  let P = ellPics.get(key);
+  if (!P) {   // at 2 px a world px (a circle on the ground: the view's own transform lays it flat)
+    const Q = 2, n = (r + 1) * 2 * Q, c = mkCanvas(n, n), x = c.getContext('2d'), m = n / 2;
+    x.fillStyle = col; x.globalAlpha = 0.28; x.beginPath(); x.arc(m, m, r * Q, 0, 7); x.fill();
+    x.globalAlpha = 0.9; x.strokeStyle = col; x.lineWidth = Q * 1.5; x.beginPath(); x.arc(m, m, r * Q - Q * 0.75, 0, 7); x.stroke();
+    ellPics.set(key, P = c);
+  }
+  const h = r + 1, up = g.upright, sm = g.imageSmoothingEnabled;
+  g.upright = false; g.imageSmoothingEnabled = false;   // (flat on the ground; unsmoothed so it joins the units' run of quads)
+  g.drawImage(P, u.x - h, u.y - h, h * 2, h * 2);
+  g.upright = up; g.imageSmoothingEnabled = sm;
+}
 function blit(g, s, x, y, shadow, on) {
   if (DIAG.flags.noshadow) shadow = false;   // (diag.js isolation: no cast shadows)
+  const ol = blitOutline ? outlineOf(s, blitOutline) : null;
   if (g.upright && g._upright) {
     const m = g.getTransform(), X = m.a * x + m.c * y + m.e, Y = m.b * x + m.d * y + m.f;
     const R = frameRound, px = on ? on[0] + R(X - on[2]) : R(X), py = on ? on[1] + R(Y - on[3]) : R(Y);
     g.upright = false; g.setTransform(1, 0, 0, 1, 0, 0);
-    if (shadow !== false && s.sh) { g.globalAlpha = s.sh._a || 0.45; g.drawImage(s.sh, px + R(s.sox), py + R(s.soy)); g.globalAlpha = 1; }   // (_a: a shadow whose alpha is its darkness, rhveh.js)
-    g.drawImage(s.img, px + R(s.ox), py + R(s.oy));
+    const k = s.inf && typeof GLR !== 'undefined' && GLR.ufxOk ? UNITVIS.P.inf : 1;
+    if (k !== 1) {   // a soldier drawn larger round his feet (the anchor); unsmoothed, sharp-sampled by gl.js (look only)
+      const sm = g.imageSmoothingEnabled; g.imageSmoothingEnabled = false;
+      if (shadow !== false && s.sh) { g.globalAlpha = s.sh._a || 0.45; g.drawImage(s.sh, px + R(s.sox * k), py + R(s.soy * k), picW(s.sh) * k, picH(s.sh) * k); g.globalAlpha = 1; }
+      if (blitEll) { g.setTransform(m); unitEllipse(g, blitEll); blitEll = null; g.setTransform(1, 0, 0, 1, 0, 0); g.upright = false; }
+      if (ol) g.drawImage(ol.img, px + R(ol.ox * k), py + R(ol.oy * k), picW(ol.img) * k, picH(ol.img) * k);
+      if (typeof GLR !== 'undefined' && GLR.ufxOk) GLR.ufx = blitFx ? UNITVIS.fxFor(blitFx.team, blitFx.edge & 1, true) : UNITVIS.plainSharp;
+      g.drawImage(s.img, px + R(s.ox * k), py + R(s.oy * k), picW(s.img) * k, picH(s.img) * k);
+      if (typeof GLR !== 'undefined') GLR.ufx = null;
+      g.imageSmoothingEnabled = sm;
+      g.setTransform(m); g.upright = true;
+      return [px, py, X, Y];
+    }
+    if (shadow !== false && s.sh) { g.globalAlpha = s.sh._a || 0.45; g.drawImage(s.sh, px + R(s.sox), py + R(s.soy)); g.globalAlpha = 1; }
+    if (blitEll) { g.setTransform(m); unitEllipse(g, blitEll); blitEll = null; g.setTransform(1, 0, 0, 1, 0, 0); g.upright = false; }
+    if (ol) g.drawImage(ol.img, px + R(ol.ox), py + R(ol.oy));
+    if (blitFx) { GLR.ufx = blitFx; g.drawImage(s.img, px + R(s.ox), py + R(s.oy)); GLR.ufx = null; } else g.drawImage(s.img, px + R(s.ox), py + R(s.oy));
     g.setTransform(m); g.upright = true;
     return [px, py, X, Y];
   }
@@ -144,7 +267,9 @@ function blit(g, s, x, y, shadow, on) {
     g.drawImage(s.sh, Math.round(x + s.sox), Math.round(y + s.soy));
     g.globalAlpha = 1;
   }
-  g.drawImage(s.img, Math.round(x + s.ox), Math.round(y + s.oy));
+  if (blitEll) { unitEllipse(g, blitEll); blitEll = null; }
+  if (ol) g.drawImage(ol.img, Math.round(x + ol.ox), Math.round(y + ol.oy));
+  if (blitFx) { GLR.ufx = blitFx; g.drawImage(s.img, Math.round(x + s.ox), Math.round(y + s.oy)); GLR.ufx = null; } else g.drawImage(s.img, Math.round(x + s.ox), Math.round(y + s.oy));
 }
 
 // ---------------------------------------------------------------------------
@@ -325,14 +450,29 @@ const SpriteSheets = (() => {
   // after 2026.11.21.3 moved 456 sprites in allies0, a phone drew its own units from the wrong spots: invisible).
   // HD (HD.on): sprites-hd/ and normals-hd/, the same layout with pictures of man.k pixels per world pixel; if they are
   // not there (an older copy of the files), the ordinary ones.
-  let dir = 'sprites/', ndir = 'normals/';
+  // hdWant: HD sprites for this battle (setHd). Phones and tablets play battles of more than two sides with the ordinary
+  // sprites even with HD on (owner, 2026-12-02: a 3 v AI's six colours are some 300 MB of HD pictures and normal maps, against
+  // 75 MB; the phones' picture atlas emptied seven times as often, and garbled pictures came before the crashes). gen: bumped
+  // at a switch, so a sheet still being cut for the other kind stops and keeps nothing.
+  let dir = 'sprites/', ndir = 'normals/', hdWant = HD.on, gen = 0;
   const getMan = (d) => fetch(d + 'manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const manifest = () => manP || (manP = (async () => {
-    if (HD.on) { const m = await getMan('sprites-hd/'); if (m && m.k > 1) { dir = 'sprites-hd/'; ndir = 'normals-hd/'; return (man = m); } }
+    dir = 'sprites/'; ndir = 'normals/';
+    if (hdWant) { const m = await getMan('sprites-hd/'); if (m && m.k > 1) { dir = 'sprites-hd/'; ndir = 'normals-hd/'; return (man = m); } }
     return (man = await getMan('sprites/'));
   })());
+  // HD sprites or the ordinary ones from now on; at a switch every picture is let go (baked or made in play: the two kinds
+  // share keys, and the HD sprite() below makes pictures at HD.K only while hdWant) and the sheets asked for again (need).
+  function setHd(on) {
+    on = !!(on && HD.on);
+    if (on === hdWant) return;
+    hdWant = on; gen++; manP = null; nmanP = null; man = null; loaded.clear();
+    spriteCache2.clear(); spriteAny.clear();
+  }
   async function load(name) {
+    const g0 = gen;
     const m = await manifest();
+    if (gen !== g0) return;
     const sh = m && m.sheets.find((x) => x.file.split('.')[0] === name);
     if (!sh) return;
     const K = m.k || 1;
@@ -353,7 +493,7 @@ const SpriteSheets = (() => {
     // where this begins) each slice gets a few milliseconds and the menu answers between them; a battle's Loading card
     // takes bigger slices.
     const one = async (e) => {
-      if (spriteCache2.has(e[0])) return;
+      if (gen !== g0 || spriteCache2.has(e[0])) return;
       // (all three cuts asked for at once: what they cost on this thread falls inside the slice that asked)
       const pi = cut(e[1], e[2], e[3], e[4]), pn = nbmp ? createImageBitmap(nbmp, e[1], e[2], e[3], e[4]) : null, ps = e.length > 7 ? cut(e[7], e[8], e[9], e[10]) : null;
       const s = { img: await pi, ox: e[5], oy: e[6] };
@@ -361,12 +501,12 @@ const SpriteSheets = (() => {
       if (K > 1) s.img._k = K;
       if (pn) s.img._nrm = await pn;
       if (ps) { s.sh = await ps; s.sox = e[11]; s.soy = e[12]; s.sh._ox = e[11]; s.sh._oy = e[12]; if (K > 1) s.sh._k = K; }
-      if (spriteCache2.has(e[0])) return;
+      if (gen !== g0 || spriteCache2.has(e[0])) return;
       spriteCache2.set(e[0], s);
       const mk = e[0].slice(0, e[0].lastIndexOf('|'));
       if (!spriteAny.has(mk)) spriteAny.set(mk, s);
     };
-    for (let i = 0; i < sh.sprites.length;) {
+    for (let i = 0; i < sh.sprites.length && gen === g0;) {
       const rush = typeof G !== 'undefined' && G && !G.paused, t0 = performance.now(), batch = [];
       while (i < sh.sprites.length && batch.length < 64 && (batch.length < 4 || performance.now() - t0 < (rush ? 24 : 5))) batch.push(one(sh.sprites[i++]));
       await Promise.all(batch);
@@ -400,16 +540,18 @@ const SpriteSheets = (() => {
     }
     return out;
   }
-  return { need, urls, ready: () => pending === 0, get pending() { return pending; }, loaded: () => [...loaded], get manifest() { return man; }, get dir() { return dir; } };
+  return { need, urls, setHd, get hdWant() { return hdWant; }, get hd() { return hdWant && dir === 'sprites-hd/'; }, ready: () => pending === 0, get pending() { return pending; }, loaded: () => [...loaded], get manifest() { return man; }, get dir() { return dir; } };
 })();
 SpriteSheets.need(['allies0', 'soviets0', 'burnt']);   // the main colours, in the background from the start
 // HD: a sprite not in the baked sheets (a damaged structure, a turret head, a structure going up) is rendered here at HD.K
 // pixels per world pixel, with soft edges (not crisp) and a soft shadow; its offsets stay in world pixels. Not for what
-// is painted into the ground (FLAT_PASS), which is at one pixel per world pixel.
+// is painted into the ground (FLAT_PASS), which is at one pixel per world pixel. Nor in a battle using the ordinary
+// sprites (SpriteSheets.hdWant false: phones in battles of more than two sides; owner, 2026-12-02: some 70 MB of pictures
+// made in play at 2x in a 3 v 3 watched on an iPhone).
 if (HD.on && typeof sprite === 'function') {
   const orig = sprite, K = HD.K;
   sprite = function (mkey, build, angle, fkey, opts) {
-    if (FLAT_PASS) return orig(mkey, build, angle, fkey, opts);
+    if (FLAT_PASS || !SpriteSheets.hdWant) return orig(mkey, build, angle, fkey, opts);
     const o = Object.assign({}, opts), div = o.fit ? K : (o.scale || 1) * K;
     o.scale = (o.scale || 1) * K; o.fit = true; o.crisp = false;
     const s = orig(mkey, build, angle, fkey, o);
@@ -818,6 +960,7 @@ function standOnGround(tg, x, y, R, fn) {
 // A burnt-out wreck painted into the ground, so it stays for the rest of the battle: the burning hull as it stood (drawHusk).
 // seed: the char pattern (given by the marks list, so a tile painted again shows the same wreck).
 function bakeWreck(tg, x, y, def, face, tface, noTurret, seed = (Math.random() * 1e6) | 0) {
+  if (!def) return;   // (a wreck kept by a co-op save from before 2026-12-02 lost its unit: save.js plain)
   const fake = { def, face, tface, load: 0 };
   const hs = hullSprite(fake, BURNT), ts = !noTurret && turretSprite(fake, BURNT);
   standOnGround(tg, x, y, 48, (g) => {
@@ -2075,6 +2218,8 @@ function makeGround(painter, legacy, baked) {
 // The two layers marks are drawn on (G.tctx, G.dctx), and a new battle's ground.
 const GROUND_LAYER = { layer: 't' }, DECAL_LAYER = { layer: 'd' };
 function newGround(g, legacy) {
+  // (phones and tablets: a battle of more than two sides with the ordinary sprites, SpriteSheets.setHd)
+  SpriteSheets.setHd(!(typeof GROUND_ROOMY !== 'undefined' && !GROUND_ROOMY && g.teams.length > 2));
   SpriteSheets.need(['burnt'].concat(g.teams.map((t) => t.faction + (t.variant | 0))));   // this battle's colours, baked (models.js)
   g.marks = g.marks || [];
   g.tctx = GROUND_LAYER; g.dctx = DECAL_LAYER;
@@ -2401,6 +2546,15 @@ function drawBoarding(g, fx) {
   try { drawUnitBody(g, u, G.t); } finally { g.globalAlpha = a; }
 }
 function drawUnitBody(g, u, t) {
+  const P = UNITVIS.P, glOn = typeof GLR !== 'undefined' && GLR.on && !GLR.paused, gl = glOn && GLR.ufxOk;
+  blitOutline = unitOutlineCol(u);   // (B, the old outline pictures: only with ?outline= in the address; never a fallback)
+  infK = gl ? P.inf : 1;
+  blitFx = gl && (P.lum !== 1 || P.sat || P.tlum || P.night || P.edge) ? UNITVIS.fxFor(u.team, P.edge > 0 && !(u.def.sub && !u.exposed)) : null;
+  if (gl && !blitFx && P.inf !== 1 && u.cls === 'inf') blitFx = UNITVIS.fxFor(u.team, false);   // (sharp sampling only: blit adds it)
+  blitEll = P.ell && gl ? u : null;   // (blit draws it with the unit's first picture, the body)
+  try { drawUnitBody1(g, u, t); } finally { blitOutline = null; blitFx = null; blitEll = null; }
+}
+function drawUnitBody1(g, u, t) {
   drawVar = G.teams[u.team].variant | 0;
   const pal = palFor(u.faction);
   if (u.cls === 'inf') {
@@ -2409,7 +2563,7 @@ function drawUnitBody(g, u, t) {
       const st = u.setup || 0, frame = st >= 1 ? 5 : st > 0 ? 4 : u.moving ? WALK[Math.floor(u.anim / 2.5) % 4] : 0;
       const rk = u.fireT > 0 && st >= 1 ? 0.6 : 0;
       blit(g, infSprite(u, pal, frame), u.x - Math.cos(u.face) * rk, u.y - Math.sin(u.face) * rk - (frame === 12 || frame === 13 ? 1 : 0));
-      if (u.fireT > 0 && st >= 1) { const r = (u.faction === 'soviets' ? 21 : 19) * INF_SCALE; flash(g, ...liftPt(u.x + Math.cos(u.face) * r, u.y + Math.sin(u.face) * r, 8 * INF_SCALE), 1); }
+      if (u.fireT > 0 && st >= 1) { const r = (u.faction === 'soviets' ? 21 : 19) * INF_SCALE * infK; flash(g, ...liftPt(u.x + Math.cos(u.face) * r, u.y + Math.sin(u.face) * r, 8 * INF_SCALE), 1); }
       return;
     }
     // As in Red Alert: a four-pose walk, the weapon brought up to the shoulder to shoot (and held
@@ -2431,7 +2585,8 @@ function drawUnitBody(g, u, t) {
     // The kick of the shot, and the bob of the walk as one foot passes the other.
     const rk = u.fireT > 0 && (frame === 7 || frame === 5 || (frame === 0 && u.type === 'rocket')) ? Math.min(1, u.fireT / 0.1) * 1.5 * INF_SCALE : 0;
     blit(g, infSprite(u, pal, frame), u.x - Math.cos(u.face) * rk, u.y - Math.sin(u.face) * rk - (frame === 12 || frame === 13 ? 1 : 0));
-    const mh = (frame === 11 ? 20 : frame === 7 ? 13 : stance === 'prone' ? 2 : stance === 'crouch' ? 6 : 11) * INF_SCALE, mr = (frame === 7 && u.type === 'sniper' ? 18 : frame === 11 || frame === 7 ? 13 : stance === 'prone' ? 12 : 10) * INF_SCALE;
+    const ik = INF_SCALE * infK;   // (the muzzle where the larger picture's gun is)
+    const mh = (frame === 11 ? 20 : frame === 7 ? 13 : stance === 'prone' ? 2 : stance === 'crouch' ? 6 : 11) * ik, mr = (frame === 7 && u.type === 'sniper' ? 18 : frame === 11 || frame === 7 ? 13 : stance === 'prone' ? 12 : 10) * ik;
     if (u.fireT > 0 && u.type !== 'flamer') flash(g, ...liftPt(u.x + Math.cos(u.face) * mr, u.y + Math.sin(u.face) * mr, mh), 1);
     return;
   }
@@ -2546,7 +2701,9 @@ function drawUnitBody(g, u, t) {
   const hullAt = blit(g, hullSprite(u, pal), u.x, u.y, ship && u.def.sub && !u.exposed ? false : undefined);
   if (ts) {
     if (bs && !front) { if (gs) drawGuns(); else blit(g, bs, bx, by, false, hullAt); }
+    const fx0 = blitFx; if (fx0) blitFx = UNITVIS.fxFor(u.team, false);   // (main: no edge round the turret: it would be drawn over the hull)
     blit(g, ts, tx, ty, false, hullAt);   // (a whole-pixel offset from the hull: the turret stays put on it as the tank moves)
+    blitFx = fx0;
     if (front) { if (gs) drawGuns(); else blit(g, bs, bx, by, false, hullAt); }
     const twinTogether = pod && u.def.weapon && u.def.weapon.twin && !u.def.weapon.stagger, sinceShot = G.t - (u.shotAt == null ? -9 : u.shotAt);
     if (pod && pod.rocket && u.fireT > 0) {   // a rocket: the flash at its missile pod's launch face
@@ -2910,12 +3067,17 @@ function drawFall(g, fx) {
 }
 // A village house (world.js genVillage; models.js houseModel): neutral, so no side colours. Damaged copies as for any
 // structure; a fallen house is only rubble in the ground.
+// (the diagnostics build's glitch report: each house's picture as last drawn, kept apart from the house, which is saved)
+const housePic = new WeakMap();
+function housePics() { const out = []; for (const h of (G && G.houses) || []) { const p = housePic.get(h); if (p && p.t > (G.t - 2)) out.push({ id: h.id, type: h.type, n: h.n, team: h.team, stage: dmgStage(h), hp: Math.round(h.hp), img: p.img }); } return out; }
 function drawHouse(g, h) {
   drawVar = 0;
   const type = houseStructure(h.type), stage = dmgStage(h), s = structureSprite(type, 'allies');
   if (stage >= 2) pieceSet(type, 'allies', undefined, false, 2);   // (made ahead: drawFall; a house falls from stage 2)
   const fort = h.n ? fortSprite(type, stage) : null;   // held: sandbags and wire (models.js fortifyModel)
-  blit(g, fort || (stage ? damagedSprite(type, 'allies', stage) : s), h.cx * CELL, h.cy * CELL);
+  const pic = fort || (stage ? damagedSprite(type, 'allies', stage) : s);
+  if (pic && pic.img) housePic.set(h, { img: pic.img, t: G.t });
+  blit(g, pic, h.cx * CELL, h.cy * CELL);
   if (type.startsWith('hv:fountain') && stage < 2) fountainWater(g, h);
   // Held by a side: its flag on the roof, and for your own side's houses (and allies') a pip per soldier inside.
   if (h.n && G.teams[h.team]) {

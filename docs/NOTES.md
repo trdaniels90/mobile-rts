@@ -862,6 +862,8 @@ recorder usage at the top of record.js).
 
 ## Crossroads Village: day and night, rain (after 2026.11.16, both modes)
 
+- **Superseded (owner, 2026-11-30):** Crossroads Village is a dry day map now; see "No weather, day maps only".
+
 - `daynight: true` in `MAPS.village`. **Looks only:** `dayNight(t)` (art.js) gives `night` and `warm` (dusk/dawn) from the battle
   clock, a `DAY_LEN` (720 s, owner: "a little faster" than 900) day starting at `DAY_START` (0.3, morning): dusk about 5 min in, about 5 min of night, then dawn.
   Every phone has the same hour. `drawNight` (from ui.js `draw`, before the weather) multiplies an amber tint at dusk and
@@ -3058,6 +3060,57 @@ have maps filtered by tabs on the top 1v1 2v2 and 3v3".
   `<id>.webp` and `<id>_small.webp`. About 2 s a tile. `viewer.html` is the page: a card per map, full-screen pinch zoom;
   it reads `maps.json` (`[{ id, name, info, small, full }]`) beside it. Published to the owner as an artifact (see the session).
 
+## Play online and Replays in the Skirmish lobby's look (2026-12-01, not released, looks and menus only, both modes)
+
+- Owner, 2026-12-01 (screenshots of both pages): "i dont like these screens, they no longer fit the style of our main menus".
+- The pages kept the parchment Field Manual book while Skirmish, beside them on the main menu, had moved to the red-on-black
+  lobby (`.rl-screen`). CSS only (style.css, after `.rp-status`), scoped to `#online` and `#replays`: the book fills the screen
+  on the lobby's backdrop, a metal title bar, a red-framed page, gold text, red plates for every button (`.pf-btn`, `.on-go`
+  brighter), dark red rows for open games and replays, the phone-to-phone code box dark. No markup or ids changed.
+- The Field Manual and What's New followed later that day (owner: "make the field manual and whats new screens match too"):
+  `#manual` and `#news` are in the shared `:is(...)` rules, plus `:is(#manual, #news)` rules for the cover, contents, unit and
+  structure cards, stat lists, tables, the Prev / Next footer and the releases. No parchment page is left on the menu.
+- Leaderboard and Profile followed the same day (owner: "make the
+  leaderboard and profile screens match too"): the shared rules are `:is(#online, #replays, #board, #profile)`, plus the
+  battle tabs, the score tables (your row picked out), the service record's boxes, Sign out and Delete account.
+
+## Spectators can join a battle already under way (2026-12-01, not released, online only; the server must match)
+
+- Owner, 2026-12-01: "can someone join a match thats already in progress to spectate"; then "yes build it, live with no delay".
+- Server (server.js): `openRooms` also lists a battle under way while an Observer place is free (`battle`: its time in
+  seconds; `players` = those still in). Watch (`join` with `spec`) in battle is let in (`specLate`): the start kept from the
+  battle's start (`R.specStart`), the marks of battle so far (`G.keepMarks`, now kept in every online battle, not only
+  co-op), and the phone loads on its own; when it says `loaded`, a full snapshot (`specPeer(R, true)`) and `run`. While the
+  players are still loading, a late spectator loads with them. Nobody waits for a spectator; still `SPEC_MAX` 2. A spectator
+  that drops while still loading frees its place; one watching keeps it to come back, as before.
+- Client (net.js `roomsHtml`): such a battle shows "in battle m:ss", "2 playing" and Watch only (no Join).
+- Not shown to a late spectator: sounds and effects from before they came in. Tests: `tools/sim/server-spectate.js` (raw
+  sockets, a late spectator), `tools/sim/spectate-late-ui.js` (a browser page finds the battle and watches).
+
+## Red Alert 2 colours on by default (2026-12-01, not released, looks only, both modes)
+
+- Owner, 2026-12-01: "make the ra2 colors test in options on by default". look.js `LOOK_STYLE` is `ra2` unless the phone
+  has `rh-style` = `ts` (a player who picked Tiberian Sun in Options keeps it); `?style=ts` still works.
+
+## Profile: rating, results by battle, favourites, medals, recent battles (2026-12-01, not released, both modes; the server must match)
+
+- Owner, 2026-12-01: picked win rate by mode, recent battles (with Watch for a kept replay), favourites, medals, and a rating
+  for online 1 v 1 (the leaderboard gets an Online 1 v 1 tab).
+- Database (`supabase/record.sql`, applied 2026-12-01): `my_record()` reads the player's own `matches` (old ones too) into one
+  jsonb: `modes` (kind: skirmish / coop / 1v1 / 2v2 / 3v3 from the number of sides, with won, lost, left), `recent` (last 20,
+  each with its replay: `replays.battle`, new, matched to `stats.battle` or the match id), `fav` (side, map, most-used unit: the
+  most common type in the debrief's `fallen` and `alive` lists, which hold this phone's units that died or made kills),
+  `facts` (the numbers the medals use) and `rating`. `rate_1v1(token, p)`: the server only; Elo from 1000, K 32; once per
+  battle (`rated_battles`); only when both players are signed in with a commander name (their pids include the account id).
+  `rating_board()` for the tab. Tested in rolled-back transactions.
+- Server (server.js `rate1v1`, from `onOver`): a 1 v 1 that ends (win, surrender, a player who left) sends `rate_1v1` with each
+  player's pids. Its kept replays carry `battle` (R.match); phone replays carry the online match or `Report.matchId`.
+- Profile (profile.js `renderMore`, `MEDALS`): Rating, Results (won / lost / left / win %), Favourites, Medals (16, original
+  names; worked out on the phone from `facts`, with a bar toward the next), Recent battles (Watch opens `Replay.watch`).
+  Leaderboard (report.js `MODES` 'rated'). Only replays kept from this release on are linked to their battles.
+- Opponent names in the recent list are as the `matches` row keeps them, at most 20 letters.
+- Tests: `tools/sim/server-rating.js` (the server sends one rating for a 1 v 1, none for co-op).
+
 ## Explore a map: empty, no fog of war (2026-11-24, not released, menus only)
 
 - Owner, 2026-11-24: "give me a option in the game to load into a empty map with no fog of war and view each map that way".
@@ -3560,6 +3613,16 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   is not a ford: ships pass under bridges), water bodies and their sizes, and for every cell the distance to the nearest water (`near`, up to
   `NAV_NEAR` 16) and its body. `freeCell` turns to `navFree` while `MOVER` is a ship, so `findPath`, `tryMove`, `los` and `nearestFreeCell`
   all keep ships on water; a ship sent inland goes to the nearest water. Ships and land units never shove each other (`separate`).
+- **No structures on bridge decks or fords** (a bug found recording a Transport landing a Mobile Outpost on Twin Lakes, branch
+  `friend/naval-balance`, a fix, both modes, the server must match): `deploySpot` and `canPlace` (land structures) refuse cells with
+  `G.terr` 5. Before, a Mobile Outpost unpacked onto a bridge deck from 59 of 60 deck cells tried; now it picks clear ground beside
+  the bridge within 3 cells (21 of 60), else "Cannot deploy here".
+- **Ships keep apart by their hulls** (contributor's bug report "all naval units are colliding", branch `friend/naval-balance`, a fix,
+  both modes, the server must match): `separate` no longer pushes ship on ship by the round `r`; `shipSeparate` treats each hull as a
+  capsule along `u.face` (its `size.len`, `size.wid` plus `SHIP_GAP` 6: 12 px between hulls; 2.5 still looked like a pile on screen, decks drawn over the ship behind) and pushes every overlapping pair of ships apart, either
+  side, along the line between the nearest points (hull lines that cross: centre to centre), at most 4 px a tick, the moving one
+  giving way less. Measured (eight ships of three kinds, headless): two groups crossing overlapped up to 13 px in 48 to 514 of
+  1350 ticks before, 0 to 2 px in 0 to 5 ticks after.
 - **Reach** (`shipReach`, `shipCanHit`): a ship only takes targets within its weapon's range of water in its own body (`acquire`), drops an
   unreachable ordered target ("Target out of reach"), and hunts (`shipHuntStep`: the nearest reachable known structure or seen unit, enemy
   ships first; nothing known: out over unexplored water). Ships are left out of the land army code (waves, base defence, ally help, wall
@@ -3613,11 +3676,46 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   first (`aiCreepSpot`). `aiFleet`: 2 / 4 / 6 warships by difficulty (more against an enemy fleet), Gunboats and Destroyers or Submarines;
   they wait by the yard until `NAVAL_SAIL` (3) are ready, then hunt; badly hurt ones go back. No computer Transports yet. On maps where
   its water reaches no enemy (Lakeside's starts, for example) it builds no yard.
+- **Owner's balance notes of 2026-11-30** (after a 1 v 1; both modes, branch `friend/naval-balance`, not released; the server must match):
+  Transports carry 8 (was 5); the Destroyer's missiles reach 288 px, 12 cells (was 216), and it sees 10 cells (was 7), so it spots and
+  shoots down aircraft on its own out to 240 px and to 288 with another unit spotting. naval.js boards 10 and expects 8 aboard.
 - **Online:** orders reuse `commandBoard` and `commandUnload` (netcore COMMANDS); `detT` and `spotted` are not sent. The game server must
   run this version for online play.
 - **Old saves:** a save without the naval queue gets one (`activeItem`).
 - Test: `node tools/sim/naval.js <repo> [map] [minutes]` (PASS on Twin Lakes, A Bridge Too Far and Lakeside); `apc.js` and a 20-minute
   computer 1 v 1 on A Bridge Too Far (`teams.js`) still run clean.
+
+## The raider's Outposts across the sea (contributor's change, branch `friend/ai-island-outposts`, not released; Normal and Hard, both modes; the server must match)
+
+Owner's pick, 2026-11-30, passed on by the contributor: "I think the raider personality would be a good fit". Mode: both.
+
+- **Why:** on Twin Isles every ore field across the strait is nearer the enemy's start, so the usual Outpost rule
+  (`aiRemoteField`: fields nearer home than the foe) never sends one over. Only the raider (`AI_STYLES` `isle: true`) now does.
+- **When** (`aiIsleRun`, called from `aiFleet` with the ferries, only when cut off by sea: `team.naval.isle`): from
+  `ISLE_FROM` (420 s), with a War Factory and a Transport, over the Outpost's cost plus 1000 credits, not defending, no Mobile Outpost
+  out or queued, and fewer than `ISLE_MAX` (1) of its Outposts on another island. Looked for at most every 30 s. A failed run
+  (Outpost or Transport lost, could not board, no way there in `ISLE_SAIL_MAX` s) waits `ISLE_RETRY` (300 s).
+- **Where** (`aiIsleField`): an ore field on another island with 800+ ore, `ISLE_CLEAR` (14) cells plus its radius from the enemy
+  buildings it knows of, out of reach of known guns (plus 6 cells), not by its own refineries or Outposts, and with a beach on that
+  island its ships' water reaches. Rich, close to that beach and far from the enemy's start score best.
+- **The run** (`team.naval.run`, plain data, saved): `buy` (a Mobile Outpost is queued; the ordinary Outpost rule waits meanwhile,
+  `isleBuy`), `ship` (it waits for an empty Transport in the convoy's loading state), `board` (the Transport leaves the convoy,
+  `ferry.run`, and goes to the convoy's loading beach; the Outpost and up to `isleEscort` (the Transport's carry less one: 7 with the 8-slot Transports of `friend/naval-balance`, was 3) idle units climb in, rocket soldiers
+  and grenadiers first (the raider's `lift.prefer`), the escorts getting `ISLE_BOARD_WAIT` (45) s), `sail`, `drop` (they come ashore
+  guarding, `unloadAi = 'guard'` read by world.js `updateUnload`; the escorts go to the field to guard it) and `land` (the Outpost
+  drives to the field's near edge, from the side it landed on, `u.isle` in `aiDriveFob`, and deploys). Its refineries and gun follow
+  as at any Outpost. The Transport then rejoins the convoy. The scout boat (`aiScout`) never takes a Transport on a run.
+- **Gather, then board** (contributor's ask, branch `friend/naval-balance`, both modes; needs the owner's OK): at the beach the Outpost
+  and its escorts (`R.crewList`) stand guard by the ship's shore cell (`R.gx`, `R.gy`), unstaged so the waves leave them be, and able
+  to shoot. All within `ISLE_GATHER_R` (3.5) cells (or `ISLE_BOARD_WAIT` passed, the Outpost there): they board together, `ISLE_LOAD_MAX`
+  (15) s to get in. A seen enemy with a weapon within `ISLE_THREAT` (9) cells of the ship or the spot (`isleThreat`) stops the boarding,
+  and anyone aboard is unloaded (`unloadAi = 'guard'`) to fight; it carries on once the beach is clear. No Outpost aboard after
+  4 x `ISLE_BOARD_WAIT` at the beach: the run fails (the usual `ISLE_RETRY` wait). Test: `isle-outpost.js <repo> 30 hard 7 ambush`
+  (three Heavy Tanks at the beach as they climb in: all out again in 4 s, no sailing with them there; that run was called off
+  in the fight and the next one set the Outpost up).
+- **Test:** `tools/sim/isle-outpost.js` (a raider against a turtle on Twin Isles). 5 of 5 seeds (Normal 2, 4, 11; Hard 3, 9) set up
+  the Outpost and a refinery on the enemy island, 10 to 15 minutes in. The turtle never tries. A turtle that finds the Outpost
+  can still destroy it.
 
 ## Map "Twin Isles", a naval map (contributor's change by JGFortanelli, branch `friend/naval-and-maps`, not released; the server must match)
 
@@ -3993,6 +4091,101 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   packed as cameo.webp / cameo_mask.webp; rhveh.js wraps cameoURL: makeCameo's backdrop at 4 x 64 x 48, the tank at 92 %
   of the width, the Allies' blue and a teammate's two colours made at loading; a sidebar already up gets it in place.
   Packer frames now sit on a grid of R px (so the 2x and 1x sheets share the layout, halved and quartered).
+## Ore Trucks only use a refinery they can drive to (contributor's fix by JGFortanelli, branch `friend/ore-trucks-island`, both modes; the server must match)
+
+On Twin Isles a truck took the nearest refinery as the crow flies, which could be on the other island, and drove to the shore
+facing it and stayed there. world.js `landOf` labels each piece of land (ground joined by bridges and fords; open water 0), worked
+out again when a bridge span falls or is rebuilt and kept off G; `landAt` reads it (land next to a water cell, for a truck or
+dock against the shore). `nearestRefinery(u)`: the nearest of its own refineries whose dock is on the truck's own piece of land,
+used where a truck heads home to unload (`updateHarvester` 'return') and where it picks a field (`pickField`). With none it can
+reach, it waits where it is and the player is told "Ore Truck cannot reach a refinery" (every 30 s at most). A span down splits
+the banks; rebuilt, trucks cross again. Test: `node tools/sim/ore-islands.js <repo>` (Twin Isles and Rivergate City).
+
+## Skirmish lobby and loading in the lobby (2026-11-30, not released, both modes; the server must match)
+
+Owner (screenshots of Red Alert 2's skirmish and online host screens): "When you press skirmish it should take you to a lobby
+like in multiplayer and there is where all the loading is done ... it shows a progress bar under your name." Picks: the normal
+game; the bar covers everything (downloads, then the battle loading; no Loading card); online battles wait for everyone;
+side and difficulty per place, plus team (colours and starts stay automatic).
+
+- **Skirmish lobby** (maps.js `MapSelect`, `#maps.rl`, CSS "Skirmish lobby" in `style.css`): replaces the map screen and its
+  1 v 1 / 2 v 2 / 3 v 3 tabs. Six rows (Players, Side, Color, Team), as many open as the map takes (`teamMax` x 2, at most 6):
+  you first (your name and the bar), then each place Closed / Easy / Normal / Hard Computer and Team 1
+  or 2. Only your side is picked (Allies or Soviets; no Random, owner 2026-11-30: "i want the ai to always start on the opposite
+  side"): computers on your team play your faction, Team 2 the other (`factionOf`). Colour shows what newWorld will give. Start is refused (with a line why) unless Team 2 has someone and
+  neither team is larger than the map takes. Quick setup buttons (`[data-mode]`, kept for tests) fill a 1 v 1, 2 v 2 or 3 v 3;
+  the map cards (`[data-map]`) sit below the rows (Choose Map scrolls there); the right column has the map's picture, its name
+  and Start Game (`[data-map-go]`), Choose Map, Explore Map, Watch AI vs AI (owner) and Back. Places are kept in
+  localStorage `rh-lobby`.
+- **Per-side difficulty:** newWorld's `sides[i].diff` becomes `team.diffKey`; world.js `diffOf(team)` / `diffKeyOf(team)`
+  (falling back to `G.diff`) replace `G.diff` / `G.diffKey` wherever a side is known (starting money, income, build speed,
+  the AI's settings, `aiOf`'s cache key, garrison, walls, ferries, trucks). Old saves have no `diffKey`: the battle's.
+  The match report and save use the first enemy computer's difficulty (`diffKey` in ui.js).
+- **Loading in the lobby:** `BattleBoot.hook` (maps.js). While it is set, ui.js `loading` sends its bar (0..1) to
+  `hook.progress` instead of the Loading card, and calls `hook.done()` when the battle is ready. Opening the lobby starts the
+  downloads (net.js `Preload`, now with several `onStep` listeners and `stop()`; a Random side fetches both factions); the bar
+  under your name says Downloading n% / Ready. Start builds the battle behind the lobby (menu hidden, battle held by `loading`),
+  the bar says Loading n%, and the lobby closes when it is done (then "Select a structure to build").
+- **Online:** after `start`, net.js `begin` sets `boot` and `G.boot` (world.js `update`, `guestStep` and the reports skip while
+  it is set), and the hook sends `{ k: 'prog', p }` (5% steps) and `{ k: 'loaded' }`. The online page stays up (`bootView`,
+  `#online.on-boot`: opaque, no close) with a bar per player. Server (`R.boot`): nothing moves until every connected seat has
+  sent `loaded`, or `BOOT_LIMIT` (60 s, env); it sends `{ k: 'boot', prog }` as bars change and `{ k: 'run' }` to begin
+  (the start's grace, `START_GRACE`, counts from then; a phone quiet for `SILENT_START` while loading is dropped; one coming
+  back gets `run` or the bars again). Phone to phone the host waits for its own load and the guest's `loaded` (60 s at most)
+  and sends `run`. The raw WebSocket tests (`server-3v3.js`, `server-coop-*.js`) send `loaded` on `start`.
+- Continue (a saved skirmish) still loads behind the Loading card: it has no lobby.
+- **iPhone freeze when the lobby closed (2026.11.30.2, then after):** owner's iPhone, Watch AI vs AI with WebGL: frozen when
+  the lobby closed (fine with `?gl=off`). Safari need not draw a canvas under an opaque page, so the lobby is now a little
+  see-through while a battle loads (`#maps.rl-busy`, `#online.on-boot`). Then: "stuck at 93 for a while" and about 8 s of
+  freeze after: the frames never came smoothly within SETTLE_MAX. In a lobby the wait may now run to `SETTLE_MAX_LOBBY`
+  (45 s), the bar creeps on towards 99% while late frames come, the lobby while loading is plain (no gradients, no map
+  list), and its bar touches the page only when the figure changes.
+- **A bar that keeps moving (after 2026.11.30.3):** owner: the bar "hung out in the 40s then jumped to the 90s". ui.js
+  `loading` now shows `F.bar`, which glides towards what has loaded (`F.real`, at most 12% of the gap a frame), creeps
+  on by itself (towards 88% before everything has loaded, 99% while the frames settle) and, in a lobby, runs on to 100%
+  in about a second before the lobby closes (`F.finishing`) instead of jumping there.
+
+## Replays and spectators (2026-11-30, not released, both modes; the server must match)
+
+Owner: "save and store replays that me or anyone can watch" and "a spectator slot for when players do online pvp game so someone
+can watch in real time". Picks: the normal game; every battle recorded, kept from the debrief (Save replay) or dropped; a
+public Replays page; up to 2 spectators a room, whole map, live, joined in the lobby.
+
+- **One mechanism:** a NetCore peer with `all` (netcore.js: every entity, every side's news as it changes, no announcer) and
+  `watch` (the whole map). Spectators get it live; a replay is its snapshots saved. `every: n` peers get a snapshot every nth
+  round, with the sounds and effects of the rounds between kept for them (`fxq`, `evq`).
+- **Format (.rhr):** gzipped lines of JSON: header `{ k: 'rh-replay', v, mode, map, seed, sides, t0 }`, snapshots, then
+  `{ k: 'end', over }`. 5 snapshots a second. Measured: a 3 min skirmish 95 KB; 15 min AI 1 v 1 about 1 MB; 3 v 3 several MB.
+- **Who records:** a skirmish in the browser (replay.js `start`/`tick`/`finish`, CompressionStream as it goes, so only the
+  compressed bytes stay in memory; a continued save records from where it was), a phone hosting phone to phone (net.js
+  `hostTick` with `Replay.peer`, every 2), and the game server for its battles (server.js `recStart`/`recLine`/`recEnd`,
+  zlib; the last battle kept 15 min in `R.lastRec`). Not recorded: Explore, Watch AI vs AI, the editor.
+- **Keeping one:** the debrief's Save replay (replay.js `saveBox`, only for that battle's recording). Skirmish and phone host:
+  the file goes to Supabase storage, public bucket `replays` as `<uuid>.rhr` (insert-only, 50 MB (was 25: a 31 MB Berlin 3 v 3 replay was refused, 2026-12-01), octet-stream, public key),
+  then `replay_add` lists it in `public.replays` (it checks the file is there). Online on the server: the phone sends
+  `{ k: 'savereplay' }`, the server uploads once however many ask and answers `{ k: 'replay', ok }`. `REPLAY_STORE=mem` keeps
+  them in memory (tests). Setup: `supabase/replays.sql`. Needs CompressionStream (iOS 16.4+), else nothing is recorded.
+- **2 snapshots a second (2026-12-01, not released):** a 31 MB Berlin 3 v 3 was refused by storage (25 MB then; 50 MB now, the
+  free plan's most). Skirmish `SNAP` 0.5, a phone host and the server `every` 5. Playback (replay.js `step`, `LINEAR`) puts
+  units at each snapshot's place at once (net.js `replayApply` linear) and moves them in a straight line to the next one's
+  (`replayLerp`, `x._lin`, in `guestStep`): eased as an online copy they would stop and go at 2 a second. A jump over 6
+  cells waits for the next snapshot. Measured (`tools/look/replay-compare.js`, one battle recorded both ways at once): after
+  the first whole snapshot, 1.56-2.14x smaller. Save replay now says "too large" (over 50 MB, checked before sending and
+  from the storage's answer) rather than blaming the connection.
+- **Replays page** (main menu, replay.js `open`): the newest 25 rows (`More` for the next), players by team with sides,
+  battle, map, length, winner, age, views (`replay_played`), and the version when it differs. **Watch** downloads, unzips
+  (DecompressionStream), indexes the lines and plays: ui.js `UIBridge.replayStart` makes the battle from the header as an
+  online guest's copy (seed, map, sides, `G.remote`, `Net.clearCopy`), seen whole, and each frame `Replay.step` (instead of
+  the battle's step) applies the snapshots due by its clock (net.js `replayApply`) and glides (`Net.guestStep`). Bar along the
+  bottom (`#rpBar`): pause/play, 1x/2x/4x/8x (above 4x without sounds and effects), a slider to seek (forward: applied quietly
+  then snapped; back: the battle made again and run on quietly), the time, who played, Leave. A replay from another version
+  may not play back exactly (the map comes from its seed).
+- **Spectators** (server.js `R.specs`, `SPEC_MAX` 2): the server browser lists a room while a spectator place is free (even
+  with every player place taken), with Watch (`{ k: 'join', code, spec: true }`); only in the lobby. The lobby shows Observer
+  rows and Open Observer places; a spectator sees the lobby read-only. In battle: `start` with `spec: true`, a peer with
+  `all`, `run` and `boot` like the players, never holding the battle or the loading; their orders, chat and lobby messages are
+  ignored; one that drops in battle can come back. Client: `G.spectate` (no controls), no chat, no match report, top bar
+  "Watching A vs B"; the debrief says who won and offers Save replay. Test: `tools/sim/server-spectate.js`.
 
 ## Soviet Heavy Tank, HD pre-rendered (2026-11-30, RA2 build only: approved, produced and integrated; in the RA2 build for the owner's testing, awaiting integration approval)
 
@@ -4653,3 +4846,189 @@ Blender. The Soviet `btr` is a separate type and out of scope.
 private `--diag` build, or with `?debug=1` on localhost or a file (players' builds ignore it). Off, every `DIAG.flags.x` is false and nothing in the game
 changes. The private diagnostics artifact, how to test on a phone, how to read the data, the evidence from Supabase and the
 ranked candidates: `docs/diagnostics.md`.
+- **Observer panel (after the replays work, not released):** owner: "in the replays and while spectating i want to see the
+  players ore amount, kills, building kills and their build order and what they are currently building" (as C&C's observers).
+  replay.js `Observer`, ticked by ui.js in spectator mode (replays, online spectators, Watch AI vs AI): the sidebar's build
+  strips, arrows and buttons give way (`body.spectate`) to `#obsPanel`, a card per side: colour, side and name; credits and
+  power made/used (orange when short); kills (units) and Bldgs (structures destroyed); lost and ore mined (left out on short
+  screens); each queue's first item as its cameo with a progress bar (and how many of it are queued) plus research; the latest
+  builds with times. Tap a card for the whole build order. The build order is worked out on the watching device: a structure
+  or unit that appears (its snapshot's time, `bornT`, net.js applySnapshot; else when first seen), less what each side had
+  when the recording began (the earliest `bornT`), with runs of the same unit put together (×n). Cards are updated in place
+  and not while a finger is on the panel (a redraw under a tap lost it). The top bar's credits are hidden while spectating.
+  The replay bar stops short of the sidebar.
+
+## Unit visibility (2026-11-30, NOT RELEASED, looks only, both modes; awaiting the owner's pick)
+
+The owner asked for units that stand out from the ground without losing the Red Alert look, and for a comparison before
+choosing. The dark outline (first try) did too little for soldiers; the team-colour outline (`?outline=team`, art.js
+`OUTLINE`, kept as variant B) changed the look too much. Both are now off unless asked for in the address.
+
+- **Settings** (art.js `UNITVIS`): `classic` (as before), `enhanced` (units lifted, team colour stronger, a floor at night,
+  a faint team-colour edge), `competitive` (the same with a strong edge). Until approved they count only with `?unitvis=`
+  in the address (`?unitvis=enhanced`, or `?unitvis=1` for the one kept in `rh-unitvis`); then Options shows a "Unit
+  visibility" button. Without it every copy draws Classic.
+- **How** (gl.js picture shader, `FS2`): blit marks a unit's own pictures (`GLR.ufx`, set by `drawUnitBody`), and the quad
+  carries the team's index in its colour (red below 0 = a unit). The shader lifts darks and middles (`p*k/(1+(k-1)p)`:
+  whites stay white), raises saturation and brightness only where a pixel's hue is the team's, and draws the edge where a
+  transparent texel touches a solid one; edged quads are one texel bigger all round, so the atlas now keeps pictures 2 px
+  apart and clears the ring round each one it places (`clearRing`). The turret gets no edge (it would line the hull). Night:
+  the lift is raised so a unit keeps at least `P.night` of its daytime brightness under the darkness (at most 2.2x).
+  Uniforms are set once a frame (`unitUniforms`). No extra quads, draw calls or textures; nothing worked out per sprite.
+- **Ground ellipses** (variant E, `P.ell`, a test only): a team-colour ring on the ground under each unit, drawn by blit
+  between the shadow and the unit; one picture per team colour and size; one more quad a unit, in the same run.
+- **The 2D way** (`?gl=off`): no shader, so Enhanced draws as Classic and Competitive uses B's outline pictures.
+- **Rules kept:** only units `drawUnitBody` draws are touched (ui.js `visibleToPlayer` already left out fog, camouflage and
+  units in houses); submerged submarines get no edge or ellipse.
+- **Comparison and cost:** `tools/look/unit-vis.js <url> <out> <scene> [hd]` (scenes day, night, bare, base, mixed, army,
+  snow, dusk). In a 700-unit 3 v 3 (software WebGL, so relative only): draw calls the same for every kind; Enhanced and
+  Competitive within 0-6% of Classic's frame time, ellipses +5-10% and +1 quad a unit, B about +1-7% plus ~120 outline
+  pictures. There is no desert map; Berlin's death strip at noon and Snowbound stood in for bare and bright ground.
+
+## No weather, day maps only (2026-11-30, not released, looks only, both modes)
+
+- Owner: "all rain and snow effects need to be removed along with storms. if a map has a day and night cycle attached to it it
+  needs to be removed and be a day map only. night maps only exist if the map was designed with that from the start and its like
+  that now."
+- maps.js: `weather` taken off Three Crossings, Snowbound, Lakes, Crossroads Village, Frost and Heron Fen (and Heron Fen's
+  `lightning: false`); `daynight` taken off Crossroads Village, City, Frost and Berlin, so `dayNight` gives 0 there at every hour
+  and they are lit as the other day maps (drawLook's mood, no drawNight, lamps faint by day). Their blurbs no longer promise rain,
+  snow, storms or night.
+- Kept: Heron Fen's `daynight` + `clock: 0` (always night; it was made for a fixed hour, early morning, then midnight at the
+  owner's word) and its mist; the winter maps' snowy ground (`theme: 'snow'`); the weather, storm and night drawing code and
+  world.js `NO_WEATHER` / `G.clearSky` (already in force since 2026-11-29) for a later return.
+- Editor: the "Rain" and "Day turns to night" choices are gone; CustomMaps drops `weather`, `daynight` and `clock` from maps saved
+  before, so they load dry and by day.
+- Checked in a browser: every former cycle map has night 0 at every hour of an hour-long clock, Heron Fen 1; `G.weather` null and
+  `stormLevel` 0 on all of them.
+- **Round 2 (2026-12-01, owner: D is Enhanced, Competitive the strong edge; test infantry size and stronger team colour):**
+  - *Infantry size* (`P.inf`, rh-unitvis-inf; `?infsize=1.15`): soldiers' pictures are marked (`s.inf`, a wrapper round models.js
+    `infSprite` in art.js, so the baked sprites' hash is untouched) and blit draws them `P.inf` larger round their feet (the
+    anchor), with their shadow; the muzzle flash moves with the gun. Drawing only: radius, selection, ranges, spacing, paths and
+    the network are untouched. gl.js samples those quads with sharp bilinear (flag 2: crisp texels, a one-pixel blend between
+    them; 4 texel fetches on soldiers' pixels only); a dying soldier's picture (no team work) gets flag 6.
+  - *Team colour strength:* tested sat/tlum 0.45/0.15 (D), 0.75/0.25, 1.05/0.35 on six colours, snow and night: the strongest is
+    richer without glow; not yet the preset.
+  - *Atlas bleed:* `?gl=ringprobe` packs pictures 5 px apart, paints magenta 3 texels out (`probed=2`: 2, the positive control),
+    and draws units black, coloured by which read hit it (red own, green sharp, blue edge). `tools/look/unit-vis2.js <url> <out>
+    army probe [hd]`: 7 zooms x 2 sub-pixel offsets x 4 variants x SD/HD = 112 frames: 0 pixels after the fix (an edge read from a
+    pixel centre on the grown quad's edge reached 3 texels: the grown texture range is now 1/32 texel short); the control: 70,692.
+    `vUV` is highp in the picture shader (mediump, 16-bit on iPhones, cannot address 2048 texels exactly).
+  - *Diagnostics build:* DIAG panel > Unit visibility: Classic / Enhanced / Competitive, infantry 100-120%, team colour strength,
+    switched live; a snapshot closes the window at each switch; snapshots carry `unitVis`, `frames.p99`, `render.glCache.atlPages`
+    and `atlEmptied`. The Options button shows there too.
+  - *Cost* (3 v 3, phone screen, software WebGL): every variant within about 3% of Classic; draw calls the same; F6 +1 quad a
+    soldier; one atlas page, nothing evicted, no context loss.
+- **Final (2026-12-01, owner approved the settings; release waits for the owner's word):**
+  - *Presets* (art.js `UNITVIS.PRESETS`): Classic as ever; Enhanced = lift 1.25, night floor 0.5, soldiers 1.15, team colour
+    TC2 (sat 1.05, tlum 0.35), edge 0.3; Competitive the same with edge 0.85. Vehicles and structures keep their size. Ground
+    rings (`ell`) only in the DIAG panel.
+  - *Option* (index.html `unitVisBtn`, ui.js): "Unit visibility: Classic / Enhanced (Recommended) / Competitive", kept in
+    `rh-unitvis`, in force at once (every frame reads `UNITVIS.P`). `OFFER` in art.js shows it in players' builds (false
+    until the owner approves the release); `DEFAULT` is what a device that never chose draws ('classic' until phone and
+    multiplayer testing pass, then 'enhanced'). The diagnostics build and `?unitvis=` show it regardless.
+  - *Where the shader is missing* (the 2D way: `?gl=off`, no WebGL 2, WebGL given up): `UNITVIS.supported()` is false, units
+    are drawn Classic and Options says "(unavailable)" with why. The old outline pictures (B) are never a fallback (only
+    `?outline=` in the address).
+  - *Taps and markers follow the drawn size:* ui.js `pick` (the tap area: spot and radius x `UNITVIS.infK()`), the selection
+    brackets, health bars and rank badges; drag-box selection uses the feet as before. Input only: nothing in the battle.
+    Test: a tap on a lone soldier's drawn head selects him as often as in Classic (6 of 7 standard, 2 of 5 HD; the misses are
+    rocket soldiers' raised launchers, as in Classic); the control (Enhanced drawn, Classic tap area): 0 of 7.
+  - *Validation tools:* `tools/look/unit-vis-validate.js <url> <out> [hd] [gl=off]` (each kind and its Options text, taps,
+    fog and a submerged submarine via `GLR.ufxTeams`, an APC boarding and unloading, a camera sweep, 300 switches with
+    memory and caches before and after) and `tools/look/unit-vis-memtrend.js <url> <kind> [hd]` (a running 3 v 3, every 30 s).
+
+## Kill bounty (2026-12-01, not released, owner's pick for both modes; the server must match)
+
+Like OpenRA's GivesBounty: the side that destroys an enemy unit or structure gets back 10% of its cost (`KILL_BOUNTY` in
+world.js, paid in `kill` next to the kill stats). Only hostile kills pay; a sold building, a side's own losses and a
+defeated side's wipe have no attacker and pay nothing. Passengers lost with a transport or APC pay nothing (only the
+vehicle). The host alone adds the credits (`!G.remote`); a guest's credits arrive in a snapshot.
+- **"+$n" floating text** (owner 2026-12-01): green, rising and fading over 1.6 s where the kill was, drawn upright in ui.js
+  `hud` (after the PRIMARY labels, so the shroud covers one in unexplored ground). Only the side that earned it sees it:
+  world.js `bountyText` adds to `CASH_FX` (kept off `G`: not saved, not in snapshots) when it is `G.me`, else calls
+  `hooks.cashFor`, which netcore.js relays as a `'c'` event to that side's player only (not spectators or replays); net.js
+  `playEvent` shows it.
+
+## One-tap squads (2026-12-01, not released, touch screens, both modes)
+
+- `#squadBar` in the sidebar (index.html), touch screens only (`touch-only`): INFANTRY, VEHICLES and AIRCRAFT with live
+  counts. Portrait: a full-width row on top of the bottom console (`--cons-h` 176 px grows to 222 px with `body.touch`, and
+  `layout()` reads the sidebar's top, so the battlefield shrinks to fit; chat buttons follow `--cons-h`). Landscape: a row
+  under AUTO and SELECT (`grid-area: squad`, only under `body.touch`, so the desktop sidebar is unchanged). Hidden while
+  spectating.
+- A tap replaces the selection with every unit of `G.me` in the class across the map (`squadOf` in ui.js) and redraws the
+  selection bar at once; the camera stays put. Local selection only: orders go out through the usual tap and selection-bar
+  path, so online needs nothing new. Infantry: all except garrisons (`inHouse`) and paratroopers still falling. Vehicles:
+  armed ground vehicles, not Ore Trucks, Outposts, MCVs or ships. Aircraft: not scripted planes (spy plane, air strikes)
+  or jets flying off to reserve (`leaving`).
+- `updateSquads` runs with the HUD (every 0.1 s): empty classes are disabled, and a button is pressed while the selection
+  is exactly that class. Tested with a Playwright script on iPhone 13 portrait and landscape (counts, off-screen units,
+  losses and new units, an order to the group, the highlight clearing after a battlefield tap).
+- **Command buttons on touch screens (owner, 2026-12-01):** in a team game AUTO, ALLY, GIVE, RETURN and SELECT were 18-25 px
+  wide. Portrait: they now have their own full-width row on top of the console, above the squad row (`--cons-h` 259 px;
+  73 px each on an iPhone 13, 59 px on an SE; icon above label up to 400 px wide). Landscape: they wrap in the sidebar,
+  AUTO, ALLY, GIVE on top and RETURN, SELECT below (44 and 68 px, 36 px tall); in a 1 v 1 AUTO and SELECT share one row.
+  Portrait radar (after 2026.12.01.5): the radar column is 159 px, the height of the two build strips, so the square
+  screen fills its steel housing (at 124 px an empty strip of housing showed under it once AUTO and SELECT moved up);
+  screens 360 px wide or less keep 104 px with the radar centred. The desktop sidebar is unchanged. RETURN's ↩ and AUTO's ⚔ carry U+FE0E so iPhones draw them as text, not emoji.
+
+## More battlefield on phones (2026-12-01, not released, looks only, both modes)
+
+- **Fold the console** (portrait, touch screens): a tab on the console's top right edge (`#foldBtn`, ui.js `setFold`) hides
+  the radar and build strips (`body.fold`, `--cons-h` 95 px), leaving the command and squad rows: on an iPhone 13 the
+  battlefield goes from 383 to 547 px tall. Kept on the device (`rh-fold`). A structure becoming ready to place opens it
+  once (`buildReady` in `updateSidebar`); it can be folded again while the structure waits. `layout()` skips resizing the
+  radar canvas while it has no size, so it comes back sharp. Not in landscape, not while spectating.
+- **Landscape, touch:** no ▲▼ arrows under the build strips (they scroll with a swipe; ~26 px more for the icons).
+- **Selection panel, touch:** one line (`#selbar` nowrap): the count and health, then the buttons scrolling sideways,
+  with a fade on the right edge while some are out of sight (`.more`, `selMore`). About 46 px tall, was about 115 in portrait.
+- **Announcer, portrait:** `min(17px, 4.6vw)`, so "Select a structure to build" is one line even on a 320 px screen; a
+  long message wraps to a second small line rather than being cut.
+- **Selection panel in the console (portrait, touch; owner's pick):** while something is selected `body.sel-on` (ui.js
+  `updateSelbar`) hides the squad row and `#selbar` sits exactly over it (fixed, `bottom: safe-b + 169px`: the console's
+  padding 5, the build strips 78 + 3 + 78, the gap 5; folded `safe-b + 5px`), 40 px tall with 32 px buttons; nothing covers
+  the battlefield. Deselecting brings the squad row back. The announcer moves up to `--ts + 26px`.
+- **Landscape, touch: a compact panel** (36 px): the count and health bar on one line, 28 px buttons, 11 px text.
+- **Landscape, touch: flush on top** (owner, 2026-12-01): `#selbar` and `#placebar` sit against the top strip
+  (`top: var(--ts)`, no top border; the selection panel against the left edge too), both 34 px, at z-index 8 so the
+  Options tab's larger touch area (it reaches below the strip) does not take their taps. The announcer moves to `--ts + 44px`.
+- **Announcer on touch screens: 14 px** (owner, 2026-12-01: "way smaller"), both orientations; one line for most messages.
+
+## Co-op crash loop after continuing a saved 3 v AI (2026-12-02, not released, online co-op; the server must be redeployed)
+
+- Owner: a 3 v AI on Lakes (2026.12.01.6), all on iPhones, "crashed a bunch and we had to reload the save constantly".
+- Evidence (matches 929c0253, bc76f8a1, 40b2c1c5, 9e340aaa; coop save 4ff74bd1): every phone's black box (`stats.crash`) after
+  "resume pve" reads `gl resident off: tick: null is not an object (evaluating 'd.type')`, then the same error in draw
+  (805 and 1187 times), and the page died while open with WebGL drawing (iOS ending it, most likely for memory).
+- Cause: server/headless.js hands the vm context Node's own `JSON`, so netcore.js `pack()` on the server makes objects with
+  the other realm's `Object.prototype`; save.js `freeze` took them for canvases and saved them as null. Every wreck in
+  `G.keepMarks` (`{ $d: [...] }` unit) came back null after a save, the phones got them in `marks` on continuing, and drawing
+  them threw in models.js `hullSprite`. That threw inside gl.js `resStart`, which turned the resident (compressed) ground
+  off, so the ground went back to tile canvases and textures (the memory the phone work of 2026-11-21 took away), and the
+  phones were killed; continuing the save brought the same marks back each time.
+- Fix: save.js `plain` (a plain object from any realm); art.js `bakeWreck` skips a wreck with no unit (the saves already
+  made keep their null wrecks; their debris is still drawn). Check: a packed wreck survives `freeze`/`thaw` (null before);
+  `tools/sim/server-coop-save.js` passes.
+- Not known: why the first crash came, about 20 minutes into the fresh battle (no error reported before it; the black box
+  of that session was overwritten by the later ones). 500+ units in a 3 v 3 at DPR 3 is near the phones' memory limit.
+
+## Standard sprites in team battles on phones; drawing settings in reports (2026-12-02, not released, looks and memory only, both modes)
+
+- Owner picked "standard sprites in big battles on phones" and "settings in the match report" after the 3 v AI crashes.
+- Why: a 3 v 3 loads six colour sheets, each cut into ImageBitmaps kept for the battle, plus their normal maps with WebGL:
+  from the manifests about 150 MB of HD pictures (300 MB with normals) against 37 MB (75 MB). In the headless phone 3 v 3
+  (2 atlas pages) HD emptied a page 84 times in 8 game minutes and was full and in use 1,267 times; ordinary sprites 12 and 20.
+  No picture was ever wrong in either (atlas check, 22,538 pictures), so the garbling on iPhones points at memory.
+- art.js `SpriteSheets.setHd(on)`: HD sprites or the ordinary ones from now on; a switch lets go of every baked picture
+  (ImageBitmaps in `spriteCache2`, `spriteAny`) and asks for the sheets again; `gen` stops a sheet still being cut for the
+  other kind. `newGround` sets it per battle: phones and tablets (`!GROUND_ROOMY`) with more than two sides get the ordinary
+  sprites even with HD on; a 1 v 1 gets HD again. The frame stays HD (sprites drawn crisp at 2x), as do pictures made in play.
+  net.js `Preload.want` sets it for the lobby, so phones download the sheets the battle will use. `SpriteSheets.hd`: in use.
+- Also pictures made in play: the HD `sprite()` wrapper makes them at HD.K only while `SpriteSheets.hdWant` (an iPhone 3 v 3
+  watched at 4x held 70 MB of them at 2x). A switch now clears `spriteCache2` and `spriteAny` whole (both kinds share keys).
+  On the owner's iPhone (diagnostics, HD on): before, five main-thread stalls of 17-29 s while the HD sheets loaded; after,
+  loading as with HD off, 40-45 fps for 15 game minutes at 4x, killed at 750 units (est. 311 MB). Released in 2026.12.02.1.
+- report.js `settings()`: `stats.settings` and the black box's `set`: `hd`, `hdSprites`, `hdGround`, `gl`, `vis` (unit
+  visibility), `fps` (30/60), `roomy`. Query: `select id, stats->'settings', stats->'crash'->'set' from matches ...`.
+- Checked (headless, HD on): phone 3 v 3 15,728 ordinary pictures and no HD; back to two sides, HD again; desktop 3 v 3 HD.

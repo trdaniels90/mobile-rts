@@ -18,7 +18,7 @@ const Chat = (() => {
   // Who this battle lets us talk to: { on, team (a team game), mates (other players on our side) }.
   function info() {
     const lb = typeof Net !== 'undefined' && Net.role && Net.lobby;
-    if (!lb || !G || !lb.connected) return { on: false, team: false, mates: 0 };
+    if (!lb || !G || !lb.connected || lb.spec) return { on: false, team: false, mates: 0 };   // (a spectator: no chat)
     const t = lb.team, mine = t && t.sides[G.me] ? t.sides[G.me].ally : null;
     const mates = t ? t.sides.filter((x, i) => i !== G.me && !x.ai && x.ally === mine).length : 0;
     return { on: true, team: !!t, mates };

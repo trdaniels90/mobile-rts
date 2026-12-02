@@ -94,6 +94,11 @@ const Account = (() => {
       return p || null;
     });
   }
+  // The rest of the service record (supabase/record.sql my_record): results by kind of battle, recent battles, favourites,
+  // the numbers behind the medals, the 1 v 1 rating. Null when it cannot be read.
+  function record() {
+    return rpc('my_record').then((r) => (r.ok && r.data && typeof r.data === 'object' ? r.data : null));
+  }
   // Resolves 'ok', 'taken', 'invalid', 'offline' or 'failed'.
   function setName(n) {
     return rpc('set_profile_name', { p_name: n }).then((r) => {
@@ -110,7 +115,7 @@ const Account = (() => {
   if (session) ready().then((t) => { if (t) { Report.claim(); profile(); } });
 
   return {
-    token, sendCode, verify, signOut, profile, setName, deleteAccount,
+    token, sendCode, verify, signOut, profile, record, setName, deleteAccount,
     get signedIn() { return !!session; }, get uid() { return session ? session.uid || '' : ''; }, get owner() { return !!session && session.uid === OWNER_UID; }, get email() { return session ? session.email : ''; }, get name() { return session ? name : ''; },
     onChange(f) { listeners.push(f); },
   };
@@ -241,11 +246,85 @@ const Profile = (() => {
         <div class="pf-stat"><span class="pf-k">Most ore in one game</span><span class="pf-v">${p.best_ore == null ? '—' : '$' + num(p.best_ore)}</span>${p.best_ore_at ? `<span class="pf-when">${esc(day(p.best_ore_at))}</span>` : ''}</div>
       </div>
       <p class="pf-small">${num(p.matches)} ${Number(p.matches) === 1 ? 'mission' : 'missions'}: ${num(p.wins)} won, ${num(p.losses)} lost.</p>`;
+    const more = document.createElement('div');
+    more.className = 'pf-more';
+    more.innerHTML = '<p class="lb-note">Loading your battles…</p>';
+    body.appendChild(more);
+    const my = n;
+    Account.record().then((r) => { if (my === n) renderMore(more, r); });
     const rename = document.createElement('p');
     rename.className = 'pf-links';
     rename.innerHTML = '<button type="button" class="pf-link">Change name</button>';
     rename.querySelector('button').addEventListener('click', () => { body.innerHTML = ''; renderName(p); });
     body.append(rename, signOutRow(true));
+  }
+  // ---- The rest of the record (2026-12-01, owner): rating, results by battle, favourites, medals, recent battles ----
+  const KIND = { skirmish: 'Vs computer', '1v1': 'Online 1 v 1', '2v2': 'Online 2 v 2', '3v3': 'Online 3 v 3', coop: 'Online co-op' };
+  const DIFF = { easy: 'Easy', normal: 'Normal', hard: 'Hard' }, SIDE = { allies: 'Allies', soviets: 'Soviets' };
+  const kindName = (k, d) => (KIND[k] || k) + (d && DIFF[d] ? ' (' + DIFF[d] + ')' : '');
+  const mapName = (id) => { try { const m = id && validMap(id) === id && MAPS[id]; return m ? m.name : id || ''; } catch (_) { return id || ''; } };
+  const clock = (s) => (s == null ? '' : Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0'));
+  const ago = (t) => { const s = Math.max(0, (Date.now() - Date.parse(t)) / 1000); return s < 3600 ? Math.max(1, Math.round(s / 60)) + ' min ago' : s < 172800 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' days ago'; };
+  // Medals: worked out here from the record's numbers (f: facts, r: the rating or null). Original names and art.
+  // need: the target, have: how far (for the bar); got: earned.
+  const MEDALS = [
+    { k: 'first', name: 'First Victory', what: 'Win a battle.', have: (f) => f.wins, need: 1 },
+    { k: 'veteran', name: 'Veteran', what: 'Fight 25 battles.', have: (f) => f.battles, need: 25 },
+    { k: 'guard', name: 'Old Guard', what: 'Fight 100 battles.', have: (f) => f.battles, need: 100 },
+    { k: 'hard', name: 'Iron Will', what: 'Beat the Hard computer.', have: (f) => f.hard_wins, need: 1 },
+    { k: 'duel', name: 'Duelist', what: 'Win an online battle against other players.', have: (f) => f.online_wins, need: 1 },
+    { k: 'coop', name: 'Comrades', what: 'Win an online co-op battle.', have: (f) => f.coop_wins, need: 1 },
+    { k: 'flags', name: 'Two Flags', what: 'Win as the Allies and as the Soviets.', have: (f) => (f.allies_wins > 0) + (f.soviets_wins > 0), need: 2 },
+    { k: 'k100', name: 'Marksman', what: '100 kills in all.', have: (f) => f.kills, need: 100 },
+    { k: 'k1000', name: 'Iron Fist', what: '1,000 kills in all.', have: (f) => f.kills, need: 1000 },
+    { k: 'k10000', name: 'Legend', what: '10,000 kills in all.', have: (f) => f.kills, need: 10000 },
+    { k: 'blitz', name: 'Lightning War', what: 'Win a battle in under 10 minutes.', have: (f) => (f.fastest_win != null && f.fastest_win < 600 ? 1 : 0), need: 1 },
+    { k: 'ore', name: 'Ore Baron', what: 'Gather $50,000 of ore in one battle.', have: (f) => f.best_ore || 0, need: 50000 },
+    { k: 'roll', name: 'On a Roll', what: 'Win 5 battles in a row.', have: (f) => f.best_streak, need: 5 },
+    { k: 'clean', name: 'Untouched', what: 'Win without losing a single building.', have: (f) => f.clean_wins, need: 1 },
+    { k: 'maps', name: 'Cartographer', what: 'Win on 5 different maps.', have: (f) => f.maps_won, need: 5 },
+    { k: 'rated', name: 'Contender', what: 'Reach a rating of 1,100 in online 1 v 1.', have: (f, r) => (r ? r.best : 0), need: 1100, base: 1000 },
+  ];
+  function renderMore(el, r) {
+    if (!r) { el.innerHTML = '<p class="lb-note">Your battles could not be loaded. Close the profile and open it again to try once more.</p>'; return; }
+    const f = r.facts || {}, R = r.rating;
+    const rating = R
+      ? `<div class="pf-rating"><span class="pf-k">Online 1 v 1 rating</span><span class="pf-big">${num(R.rating)}</span>
+          <span class="pf-since">#${num(R.rank)} · ${num(R.wins)} won, ${num(R.losses)} lost · best ${num(R.best)}</span></div>`
+      : `<p class="pf-small">Online 1 v 1 rating: none yet. Win or lose an online 1 v 1 with both players signed in, and you get one (everyone starts at 1,000).</p>`;
+    const rows = (r.modes || []).filter((m) => m.wins + m.losses + m.left > 0).map((m) => {
+      const n = m.wins + m.losses;
+      return `<tr><td>${esc(kindName(m.kind, m.diff))}</td><td>${num(m.wins)}</td><td>${num(m.losses)}</td><td>${num(m.left)}</td><td>${n ? Math.round(100 * m.wins / n) + '%' : '—'}</td></tr>`;
+    }).join('');
+    const results = rows ? `<div class="lb-scroll"><table class="fm-table pf-table"><thead><tr><th>Battle</th><th>Won</th><th>Lost</th><th>Left</th><th>Win %</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="pf-small">Win rate counts battles won or lost; battles you surrendered or left are under Left.</p>` : '<p class="pf-small">No finished battles yet.</p>';
+    const F = r.fav || {}, fav = (k, v, sub) => `<div class="pf-stat"><span class="pf-k">${k}</span><span class="pf-v pf-word">${v ? esc(v) : '—'}</span>${sub ? `<span class="pf-when">${esc(sub)}</span>` : ''}</div>`;
+    const times = (x) => (x ? num(x.n) + (x.n === 1 ? ' battle' : ' battles') : '');
+    const favs = `<div class="pf-stats">${fav('Side', F.side && SIDE[F.side.v], times(F.side))}${fav('Map', F.map && mapName(F.map.v), times(F.map))}${fav('Most-used unit', F.unit && (F.unit.name || F.unit.v), F.unit ? num(F.unit.n) + ' in your battles' : '')}</div>`;
+    const got = MEDALS.filter((m) => m.have(f, R) >= m.need).length;
+    const medals = `<ul class="pf-medals">${MEDALS.map((m) => {
+      const have = Math.max(0, m.have(f, R) || 0), done = have >= m.need, base = m.base || 0;
+      const pct = done ? 100 : Math.max(0, Math.min(99, Math.floor(100 * (have - base) / (m.need - base))));
+      return `<li class="pf-medal${done ? ' got' : ''}"><span class="pf-badge" aria-hidden="true">★</span><div><b>${esc(m.name)}</b><small>${esc(m.what)}</small>
+        ${done ? '' : m.need > 1 ? `<span class="pf-bar" role="img" aria-label="${num(have)} of ${num(m.need)}"><i style="width:${pct}%"></i><em>${num(have)} / ${num(m.need)}</em></span>` : ''}</div></li>`;
+    }).join('')}</ul>`;
+    const RES = { win: 'Won', loss: 'Lost', quit: 'Left' };
+    const recent = (r.recent || []).length ? `<ul class="pf-recent">${r.recent.map((b) => {
+      const vs = b.kind === 'skirmish' ? 'the computer' : b.opponent ? b.opponent : '';
+      const line = [kindName(b.kind, b.kind === 'skirmish' || b.kind === 'coop' ? b.diff : null), mapName(b.map)].filter(Boolean).join(' · ');
+      const sub = [SIDE[b.side], vs ? (b.kind === 'coop' ? 'with ' : 'vs ') + vs : '', clock(b.duration_s), b.kills != null ? num(b.kills) + ' kills' : '', ago(b.at)].filter(Boolean).join(' · ');
+      return `<li><span class="pf-res pf-${esc(b.result)}">${RES[b.result] || ''}</span><div><b>${esc(line)}</b><small>${esc(sub)}</small></div>
+        ${b.replay ? `<button type="button" class="pf-btn on-go" data-replay="${esc(b.replay)}">Watch</button>` : ''}</li>`;
+    }).join('')}</ul><p class="pf-small">Watch appears for battles whose replay was saved.</p>` : '<p class="pf-small">No battles yet.</p>';
+    el.innerHTML = `<h3 class="pf-h">Rating</h3>${rating}<h3 class="pf-h">Results</h3>${results}<h3 class="pf-h">Favourites</h3>${favs}
+      <h3 class="pf-h">Medals <small>${got} of ${MEDALS.length}</small></h3>${medals}<h3 class="pf-h">Recent battles</h3>${recent}`;
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-replay]');
+      if (!b) return;
+      b.disabled = true; b.textContent = 'Loading…';
+      close();
+      Replay.watch({ id: b.dataset.replay });
+    });
   }
   function signOutRow(withDelete) {
     const row = document.createElement('div');

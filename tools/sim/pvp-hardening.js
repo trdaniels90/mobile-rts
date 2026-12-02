@@ -59,7 +59,7 @@ const { chromium, devices } = require('playwright');
   // 4. Rematch: both back in the lobby, still connected; the host starts again.
   await A.tap('.db-rematch'); await B.tap('.db-rematch');
   await A.waitForSelector('[data-on=start]', { timeout: 5000 });
-  out.lobbyAgain = await B.evaluate(() => !!document.querySelector('.on-lobby'));
+  out.lobbyAgain = await B.evaluate(() => !!document.querySelector('.rl-rows'));
   await start();
   await A.waitForTimeout(2000);
   out.rematch = [await state(A), await state(B)];

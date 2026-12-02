@@ -211,19 +211,28 @@ function aiDriveStalled(u) {
 }
 // Drive a Mobile Outpost to just short of the field (on the home side) and deploy it there; on
 // Normal and Hard right at the field's edge, so the refinery that follows sits on the ore.
+// An Outpost ferried across the sea (u.isle: aiIsleRun) heads for its field from the side it landed on, a little further
+// round each time it could not deploy.
 function aiDriveFob(team, u) {
+  if (u.isleWait) return;   // (waiting for a Transport, or aboard: aiIsleRun has it)
   if (!u.aiGoal) {
-    const f = aiRemoteField(team);
+    const f = u.isle || aiRemoteField(team);
     if (!f) return;
-    const a = Math.atan2(team.start.cy - f.cy, team.start.cx - f.cx), back = f.r + (aiOf(team).expand ? 1.5 : 3);
+    const from = u.isle ? { cx: f.land.x / CELL, cy: f.land.y / CELL } : team.start;
+    const a = Math.atan2(from.cy - f.cy, from.cx - f.cx) + (u.isle ? (Math.random() - 0.5) * 0.6 * (u.isleTry = (u.isleTry || 0) + 1) : 0), back = f.r + (aiOf(team).expand ? 1.5 : 3);
     u.aiGoal = { x: (f.cx + 0.5 + Math.cos(a) * back) * CELL, y: (f.cy + 0.5 + Math.sin(a) * back) * CELL };
     commandMove([u], u.aiGoal.x, u.aiGoal.y);
     return;
   }
   const d = Math.hypot(u.x - u.aiGoal.x, u.y - u.aiGoal.y);
-  if (u.order.type !== 'guard' && aiDriveStalled(u)) { if (!deployFob(u)) { u.aiGoal = null; commandStop([u]); } return; }
-  if (d < CELL * 2.5 || (u.order.type === 'guard' && d < CELL * 6)) { if (!deployFob(u)) u.aiGoal = null; }
+  if (u.order.type !== 'guard' && aiDriveStalled(u)) { if (!aiFobDeploy(team, u)) { u.aiGoal = null; commandStop([u]); } return; }
+  if (d < CELL * 2.5 || (u.order.type === 'guard' && d < CELL * 6)) { if (!aiFobDeploy(team, u)) u.aiGoal = null; }
   else if (u.order.type === 'guard') commandMove([u], u.aiGoal.x, u.aiGoal.y);
+}
+function aiFobDeploy(team, u) {
+  const b = deployFob(u), R = team.naval && team.naval.run;
+  if (b && u.isle && R) { R.done = true; aiLog(team, 'base set up', { why: 'outpost across the sea', at: [b.cx, b.cy] }); }
+  return b;
 }
 
 // The match report's record of a computer's base moves (owner, 2026-11-22: "no one really built a expansion base or a new
@@ -652,7 +661,7 @@ function aiLiftSolo(team) {
       if (!t) return;
       const d = unitDir(t, home); want = { x: t.x + d.x * off, y: t.y + d.y * off };
     }
-    if (aiLiftGo(team, plan, want, { mode: 'hunt' })) { team.assaultT = G.t + L.solo * (G.diffKey === 'hard' ? 0.75 : 1) * (0.8 + Math.random() * 0.4); return; }
+    if (aiLiftGo(team, plan, want, { mode: 'hunt' })) { team.assaultT = G.t + L.solo * (diffKeyOf(team) === 'hard' ? 0.75 : 1) * (0.8 + Math.random() * 0.4); return; }
   }
 }
 // Soldiers dropped with a wave hold where they landed (unloadOne 'wait') until the wave engages: one of its units fighting or
@@ -856,7 +865,7 @@ function aiEngRaid(team) {
 // Its waves never take these soldiers (they are not staged); its other orders bring them out like anyone's.
 const AI_GARRISON = { normal: 2, hard: 3 };
 function aiGarrison(team) {
-  const want = AI_GARRISON[G.diffKey] && Math.max(1, AI_GARRISON[G.diffKey] + (aiOf(team).garAdd || 0));
+  const want = AI_GARRISON[diffKeyOf(team)] && Math.max(1, AI_GARRISON[diffKeyOf(team)] + (aiOf(team).garAdd || 0));
   if (!want || !G.houses || !G.houses.length || G.t < 240 || G.t < (team.garT || 0)) return;
   team.garT = G.t + 15;
   const mine = unitsOf(team.id), going = new Set(mine.filter((u) => u.order.type === 'garrison').map((u) => u.order.target));
@@ -882,11 +891,11 @@ function aiGarrison(team) {
 const AI_WALL_CAP = { normal: 20, hard: 36 };
 function aiWalls(team) {
   if (team.ring && !team.ring.skip) return;   // a ring builder (aiRing) lays no short lines
-  const cap = AI_WALL_CAP[G.diffKey] && Math.round(AI_WALL_CAP[G.diffKey] * (aiOf(team).wallMul || 1));
+  const cap = AI_WALL_CAP[diffKeyOf(team)] && Math.round(AI_WALL_CAP[diffKeyOf(team)] * (aiOf(team).wallMul || 1));
   if (!cap || G.t < 300 || G.t < (team.wallT || 0)) return;
   team.wallT = G.t + 15;
   if (team.credits < 1200) return;
-  const kind = G.diffKey === 'hard' && wallAvailable(team, 'concrete') ? 'concrete' : team.faction === 'allies' ? 'sandbag' : 'wire';
+  const kind = diffKeyOf(team) === 'hard' && wallAvailable(team, 'concrete') ? 'concrete' : team.faction === 'allies' ? 'sandbag' : 'wire';
   if (!wallAvailable(team, kind)) return;
   let own = 0;
   if (G.wallN) for (let c = 0; c < NCELLS; c++) if (G.wall[c] && G.wallTeam[c] === team.id) own++;
@@ -1200,11 +1209,12 @@ function aiFleet(team, c, money, capped) {
   const yard = shipYardOf(team);
   if (!c[yard]) return;
   const fleet = unitsOf(team.id).filter((u) => u.def.naval && u.def.weapon);
-  const want = G.diffKey === 'easy' ? 2 : G.diffKey === 'hard' ? 6 : 4;
+  const dk = diffKeyOf(team), want = dk === 'easy' ? 2 : dk === 'hard' ? 6 : 4;
   // Cut off by sea: Transports to carry the army across come first (aiFerry), as many as FERRY_WANT.
   if (team.naval && team.naval.isle) {
     const lift = team.faction === 'allies' ? 'lst' : 'lcu', have = unitsOf(team.id).filter((u) => u.type === lift).length + (team.queues.naval || []).filter((i) => i.type === lift).length;
-    if (have < FERRY_WANT[G.diffKey] && money > 600 && !(team.queues.naval || []).length && available(team, lift)) startProduction(team, lift);
+    if (have < FERRY_WANT[diffKeyOf(team)] && money > 600 && !(team.queues.naval || []).length && available(team, lift)) startProduction(team, lift);
+    aiIsleRun(team, c);
     aiFerry(team);
   }
   const foeShips = enemyUnitsOf(team.id).filter((u) => u.def.naval && !camoHidden(u, team.id)).length;
@@ -1289,6 +1299,7 @@ function aiFerry(team) {
     const f = t.ferry || (t.ferry = { st: 'load', since: G.t });
     const n = (t.cargo || []).length, near = (p, r) => Math.hypot(t.x - p.x, t.y - p.y) < CELL * r;
     if (f.st === 'home') f.st = 'load';   // (older saves)
+    if (f.run) continue;   // (carrying an Outpost: aiIsleRun)
     if (f.scout) { if (t.order.type === 'move') continue; f.scout = false; f.spot = null; }   // (sent along the enemy coast to look: aiScout)
     if (f.st === 'load') {
       // Its own spot against the beach by `up` (chosen once a trip), where it stands still while they come aboard.
@@ -1324,7 +1335,7 @@ function aiFerry(team) {
     }
   }
   // The convoy: every Transport loading is full (or the wait is over), then they all sail together.
-  const loading = lifts.filter((t) => t.ferry && t.ferry.st === 'load' && !t.ferry.scout);
+  const loading = lifts.filter((t) => t.ferry && t.ferry.st === 'load' && !t.ferry.scout && !t.ferry.run);
   if (!loading.length) return;
   const P = team.naval, cargo = (t) => (t.cargo || []).length;
   const allFull = loading.every((t) => cargo(t) >= t.def.carry);
@@ -1346,6 +1357,190 @@ function aiFerry(team) {
     t.ferry.st = 'go'; t.ferry.to = { x: w.x, y: w.y }; t.ferry.spot = null;
     setGuard(t, w.x, w.y); goTo(t, w.x, w.y);
   });
+}
+// --- Outposts across the sea (Raider, Twin Isles; Normal and Hard, both modes) ------------------------------------------
+// Owner's pick (2026-11-30: "the raider personality would be a good fit"): a raider cut off by sea (team.naval.isle) ferries a
+// Mobile Outpost and escorts to fill the Transport (isleEscort: its carry less the Outpost's place; rocket soldiers and grenadiers first) to an ore field on the enemy's island, sets
+// the Outpost up there and mines it (its refineries and gun follow as at any Outpost: aiOutpostForRefinery, aiGuardSite).
+// One run at a time, team.naval.run (plain data): 'buy' (the Outpost is ordered), 'ship' (it waits for an empty Transport),
+// 'board' (at the convoy's loading beach; the escorts get ISLE_BOARD_WAIT s), 'sail', 'drop' (all ashore: they guard where they
+// land, unloadAi) and 'land' (the Outpost drives to its field: aiDriveFob with u.isle). From ISLE_FROM s, with money to spare and
+// fewer than ISLE_MAX Outposts over there; a failed run (Outpost or Transport lost) waits ISLE_RETRY s before the next.
+// Escorts per run: as many as the Transport holds beside the Outpost (7 with carry 8; 3 until the Transports went to 8).
+const isleEscort = (ship) => Math.max(0, ship.def.carry - 1);
+// Gathering at the loading beach: escorts within ISLE_GATHER_R cells of the spot by the ship count as there; an enemy that can fight,
+// seen within ISLE_THREAT cells of the ship or the spot, stops the boarding; ISLE_LOAD_MAX s for those climbing in.
+const ISLE_GATHER_R = 3.5, ISLE_THREAT = 9, ISLE_LOAD_MAX = 15;
+function isleThreat(team, ship, spot) {
+  const sees = spottedBy(team.id), r = CELL * ISLE_THREAT;
+  for (const p of [ship, spot]) for (const bk of nearBuckets(p.x, p.y, r)) for (const e of bk) {
+    if (!e.alive || e.kind !== 'unit' || e.team === undefined || !hostile(e.team, team.id) || !e.def.weapon || e.def.scripted || camoHidden(e, team.id) || !sees(e)) continue;
+    if (Math.hypot(e.x - p.x, e.y - p.y) < r) return true;
+  }
+  return false;
+}
+const ISLE_FROM = 420, ISLE_RETRY = 300, ISLE_MAX = 1, ISLE_BOARD_WAIT = 45, ISLE_SAIL_MAX = 300, ISLE_CLEAR = 14;
+// The field for it: on another island, with ore left, clear of the enemy buildings and guns it knows of and of its own
+// refineries and Outposts, with a beach the Transports' water reaches on the same island; rich, near that beach and far from
+// the enemy's start is better.
+function aiIsleField(team) {
+  const P = team.naval, land = aiLandmass(), home = land[idx(team.start.cx, team.start.cy)];
+  const theirs = enemyBuildingsOf(team.id).filter((b) => targetable(team.id, b)), guns = theirs.filter((b) => b.def.weapon && !b.def.antiAir);
+  const mine = buildingsOf(team.id).filter((b) => b.type === 'refinery' || b.type === 'outpost');
+  const foes = G.teams.filter((t) => hostile(team.id, t.id) && t.start);
+  let best = null, bs = -Infinity;
+  for (const f of G.oreFields) {
+    const fx = Math.round(f.cx), fy = Math.round(f.cy);
+    if (!inMap(fx, fy)) continue;
+    const isle = land[idx(fx, fy)];
+    if (!isle || isle === home) continue;
+    let ore = 0;
+    for (let y = Math.floor(f.cy - f.r); y <= f.cy + f.r; y++) for (let x = Math.floor(f.cx - f.r); x <= f.cx + f.r; x++) if (inMap(x, y)) ore += G.ore[idx(x, y)];
+    if (ore < 800) continue;
+    if (theirs.some((b) => Math.hypot(b.cx - f.cx, b.cy - f.cy) < ISLE_CLEAR + f.r)) continue;
+    if (guns.some((b) => Math.hypot(b.cx - f.cx, b.cy - f.cy) < b.def.weapon.range / CELL + f.r + 6)) continue;
+    if (mine.some((b) => Math.hypot(b.cx - f.cx, b.cy - f.cy) < f.r + 8)) continue;
+    const L = beachSpot((f.cx + 0.5) * CELL, (f.cy + 0.5) * CELL, Math.ceil(f.r) + 10, P.body || 0);
+    if (!L) continue;
+    const lx = Math.floor(L.x / CELL), ly = Math.floor(L.y / CELL);
+    let same = false;
+    for (let k = 0; k < 4 && !same; k++) { const x = lx + DIRS8[k][0], y = ly + DIRS8[k][1]; if (inMap(x, y) && land[idx(x, y)] === isle) same = true; }
+    if (!same) continue;
+    const foe = Math.min(60, ...foes.filter((t) => land[idx(t.start.cx, t.start.cy)] === isle).map((t) => Math.hypot(t.start.cx - f.cx, t.start.cy - f.cy)));
+    const sc = ore / 1000 - Math.hypot(lx - f.cx, ly - f.cy) * 0.15 + foe * 0.05 + Math.random() * 0.3;
+    if (sc > bs) { bs = sc; best = { cx: f.cx, cy: f.cy, r: f.r, land: { x: L.x, y: L.y } }; }
+  }
+  return best;
+}
+function aiIsleRun(team, c) {
+  const A = aiOf(team), P = team.naval;
+  if (!A.isle || !A.planner || !P || !P.isle) return;
+  const land = aiLandmass(), home = land[idx(team.start.cx, team.start.cy)];
+  const lifts = unitsOf(team.id).filter((u) => u.def.ferry);
+  const R = P.run;
+  const free = (t) => { if (t && t.alive && t.ferry) { t.ferry.run = false; t.ferry.st = 'load'; t.ferry.spot = null; t.ferry.to = null; } if (t) t.unloadAi = null; };
+  const fail = (why) => {
+    free(R.ship);
+    if (R.fob && R.fob.alive) R.fob.isleWait = false;   // (still at home: it goes the usual way, aiDriveFob)
+    P.run = null; P.isleT = G.t + ISLE_RETRY;
+    aiLog(team, 'mcv lost', { why: 'outpost across the sea: ' + why });
+  };
+  if (!R) {
+    if (G.t < ISLE_FROM || G.t < (P.isleT || 0) || !lifts.length || !c.factory || !available(team, 'fob') || team.defending) return;
+    if (team.credits < UNIT_DEFS.fob.cost + 1000 || unitsOf(team.id).some((u) => u.type === 'fob') || team.queues.vehicle.some((i) => i.type === 'fob')) return;
+    const outs = buildingsOf(team.id).filter((b) => b.type === 'outpost');
+    if (outs.filter((b) => land[idx(b.cx, b.cy)] !== home).length >= ISLE_MAX) return;
+    P.isleT = G.t + 30;   // (looked for at most every 30 s)
+    const f = aiIsleField(team);
+    if (!f) return;
+    startProduction(team, 'fob');
+    P.run = { st: 'buy', t: G.t, cx: f.cx, cy: f.cy, r: f.r, land: f.land, fob: null, ship: null, boardT: 0, sailT: 0, dropT: 0, crew: 0, done: false };
+    aiLog(team, 'mcv ordered', { why: 'outpost across the sea', at: [Math.round(f.cx), Math.round(f.cy)] });
+    return;
+  }
+  const ship = R.ship && R.ship.alive ? R.ship : null, near = (p, r) => Math.hypot(ship.x - p.x, ship.y - p.y) < CELL * r;
+  if (R.st === 'buy') {
+    const u = unitsOf(team.id).find((e) => e.type === 'fob' && !e.isle);
+    if (u) { R.fob = u; u.isleWait = true; u.aiGoal = null; commandStop([u]); R.st = 'ship'; }
+    else if (team.queues.vehicle.some((i) => i.type === 'fob')) R.qT = G.t;
+    else if (G.t - (R.qT || R.t) > 20) fail('not built');   // (a finished one takes a moment to come out of the factory)
+    return;
+  }
+  if (R.st === 'ship' || R.st === 'board') {
+    const fob = R.fob && R.fob.alive ? R.fob : null, aboard = !!ship && (ship.cargo || []).some((r) => r.type === 'fob');
+    if (!fob && !aboard) return fail(R.st === 'board' && !ship ? 'transport lost' : 'outpost lost');
+    if (R.st === 'ship') {
+      const t = lifts.find((u) => u.ferry && u.ferry.st === 'load' && !u.ferry.scout && !(u.cargo || []).length && !boardersOf(u).length);
+      if (t) { t.ferry.run = true; t.ferry.spot = null; R.ship = t; R.st = 'board'; R.boardT = G.t; }
+      return;
+    }
+    if (!ship) return fail('transport lost');
+    const f = ship.ferry, S = aiStrait(team);
+    if (!f.spot) { const up = S ? cellCenter(S.up) : { x: ship.x, y: ship.y }; f.spot = beachSpot(up.x, up.y, 3, shipBody(ship)) || up; }
+    if (!(near(f.spot, 1.5) || (!ship.dest && !ship.needPath && near(f.spot, 4)))) {
+      if (!ship.dest && !ship.needPath) { setGuard(ship, f.spot.x, f.spot.y); goTo(ship, f.spot.x, f.spot.y); }
+      R.boardT = G.t;   // (the escorts' wait starts once it is at the beach)
+      return;
+    }
+    // Gather, then board (contributor's ask: nobody waits helpless in the hold): the Outpost and its escorts come to the beach
+    // beside the ship and stand guard there, able to shoot back, and climb in together once all are there (or the wait runs
+    // out). An enemy at the beach (isleThreat) stops the boarding; anyone already aboard comes back out to fight.
+    if (!R.beachT) R.beachT = G.t;
+    if (!R.gx) { const sc = shoreCell(ship), gp = sc >= 0 ? cellCenter(sc) : { x: ship.x, y: ship.y }; R.gx = gp.x; R.gy = gp.y; }
+    const gather = { x: R.gx, y: R.gy }, here = (u) => Math.hypot(u.x - gather.x, u.y - gather.y) < CELL * ISLE_GATHER_R;
+    R.crewList = (R.crewList || []).filter((u) => u.alive && !u.defending && !u.assisting && !u.garrison && !u.inHouse);
+    if (R.crewList.length < isleEscort(ship) && !R.loading) {
+      const prefer = (A.lift && A.lift.prefer) || {};
+      const pool = unitsOf(team.id).filter((u) => (u.cls === 'inf' || u.cls === 'veh') && !u.def.naval && u.def.weapon && !u.def.harvester && !u.def.deploys && !u.def.engineer && !u.def.scripted &&
+        u.order.type === 'guard' && u.staged && !u.order.hold && !u.defending && !u.homeGuard && !u.assisting && !u.garrison && !u.inHouse && !u.chute && !u.manual &&
+        land[cellOfPos(u.x, u.y)] === home && !R.crewList.includes(u))
+        .sort((a, b) => ((prefer[b.type] || 0) - (prefer[a.type] || 0)) || dist(a, ship) - dist(b, ship)).slice(0, isleEscort(ship) - R.crewList.length);
+      R.crewList.push(...pool);
+    }
+    R.crew = R.crewList.length;
+    const threat = isleThreat(team, ship, gather);
+    if (threat) {
+      if ((ship.cargo || []).length && !ship.unload) { ship.unloadAi = 'guard'; commandUnload([ship]); }
+      R.loading = false;
+      for (const u of boardersOf(ship)) setGuard(u, u.x, u.y);
+    }
+    // Everyone not aboard or climbing in waits by the ship on guard (not staged: the waves leave them be).
+    const party = fob ? [fob, ...R.crewList] : R.crewList;
+    for (const u of party) {
+      if (u.order.type === 'board' && !threat) continue;
+      if (u.staged || u.order.type !== 'guard' || Math.hypot(u.order.x - gather.x, u.order.y - gather.y) > CELL * 2.5) {
+        const a = Math.random() * Math.PI * 2, d = CELL * (0.5 + Math.random() * 1.5), x = gather.x + Math.cos(a) * d, y = gather.y + Math.sin(a) * d;
+        setGuard(u, x, y); u.staged = false; if (!here(u)) goTo(u, x, y);
+      }
+    }
+    if (!threat && !R.loading && fob && here(fob) && (R.crewList.every(here) || G.t - R.boardT > ISLE_BOARD_WAIT)) {
+      const go = R.crewList.filter(here);
+      for (const u of R.crewList) if (!here(u)) { setGuard(u, u.x, u.y); u.staged = true; }   // (still on the way: they stay behind)
+      R.crewList = go; R.crew = go.length;
+      commandBoard([fob, ...go], ship); R.loading = true; R.loadT = G.t;
+    }
+    const coming = boardersOf(ship);
+    if (!threat && R.loading && aboard && (!coming.length || G.t - R.loadT > ISLE_LOAD_MAX)) {
+      for (const u of coming) { setGuard(u, u.x, u.y); u.staged = true; }   // (any not in yet stay behind)
+      ship.unloadAi = null;
+      R.st = 'sail'; R.sailT = G.t; f.st = 'go';
+      setGuard(ship, R.land.x, R.land.y); goTo(ship, R.land.x, R.land.y);
+    } else if (!aboard && G.t - R.beachT > ISLE_BOARD_WAIT * 4) {
+      for (const u of R.crewList) if (u.alive) { setGuard(u, u.x, u.y); u.staged = true; }
+      fail('could not board');
+    }
+    return;
+  }
+  if (R.st === 'sail') {
+    if (!ship) return fail('transport lost');
+    if (near(R.land, 2.5) || (!ship.dest && !ship.needPath && near(R.land, 6))) { ship.unloadAi = 'guard'; commandUnload([ship]); R.st = 'drop'; R.dropT = G.t; }
+    else if (G.t - R.sailT > ISLE_SAIL_MAX) fail('no way there');
+    else if (!ship.dest && !ship.needPath) goTo(ship, R.land.x, R.land.y);
+    return;
+  }
+  if (R.st === 'drop') {
+    // Each one ashore: the Outpost heads for its field, the escorts go along to guard it.
+    const fx = (R.cx + 0.5) * CELL, fy = (R.cy + 0.5) * CELL;
+    for (const u of unitsOf(team.id)) {
+      if (u.def.naval || u.isleDone || !(u.outT >= R.dropT)) continue;
+      u.isleDone = true;
+      if (u.type === 'fob') { R.fob = u; u.isle = { cx: R.cx, cy: R.cy, r: R.r, land: R.land }; u.aiGoal = null; }   // (aiDriveFob may have sent it home first)
+      else { const a = Math.random() * Math.PI * 2, x = fx + Math.cos(a) * CELL * 3, y = fy + Math.sin(a) * CELL * 3; setGuard(u, x, y); u.staged = false; goTo(u, x, y); }
+    }
+    if (!ship || !(ship.cargo || []).length) {
+      free(ship);
+      if (!(R.fob && R.fob.alive && R.fob.isle)) return fail('outpost lost');
+      R.st = 'land';
+      return;
+    }
+    if (shoreCell(ship) < 0) { if (!ship.dest && !ship.needPath) { setGuard(ship, R.land.x, R.land.y); goTo(ship, R.land.x, R.land.y); } }
+    else if (!ship.unload) commandUnload([ship]);
+    return;
+  }
+  if (R.st === 'land') {
+    if (R.done) { P.run = null; P.isleT = G.t + 60; return; }
+    if (!(R.fob && R.fob.alive)) fail('outpost lost');
+  }
 }
 function aiThink(team) {
   aiBridges(team);
@@ -1436,7 +1631,8 @@ function aiThink(team) {
   // whatever money there is, and army production waits for it (unless the base is under attack).
   const starved = aiStarved(team);
   const fobOn = fobs.length > 0 || team.queues.vehicle.some((i) => i.type === 'fob');
-  if (c.factory && !fobOn && (c.outpost || 0) < (starved ? 3 : 2) && (c.refinery || 0) >= 1 && team.credits > (starved ? 250 : 1200) && aiRemoteField(team)) {
+  const isleBuy = team.naval && team.naval.run && team.naval.run.st === 'buy';   // (that Outpost is for across the sea: aiIsleRun)
+  if (c.factory && !fobOn && !isleBuy && (c.outpost || 0) < (starved ? 3 : 2) && (c.refinery || 0) >= 1 && team.credits > (starved ? 250 : 1200) && aiRemoteField(team)) {
     startProduction(team, 'fob');
     if (starved) { const q = team.queues.vehicle, i = q.findIndex((x) => x.type === 'fob'); if (i > 0) q.unshift(q.splice(i, 1)[0]); }
   }
@@ -1460,7 +1656,7 @@ function aiThink(team) {
 
   // Keep the economy running.
   const refineries = c.refinery || 0, trucks = c.harv || 0;
-  const wantTrucks = refineries * 2 - (G.diffKey === 'easy' ? refineries : 0);
+  const wantTrucks = refineries * 2 - (diffKeyOf(team) === 'easy' ? refineries : 0);
   const vq = team.queues.vehicle;
   if (c.factory && trucks < wantTrucks && !vq.some((i) => i.type === 'harv') && trucks < aiOf(team).econ.trucks) startProduction(team, 'harv');
   // Normal and Hard pay for a missing Ore Truck before buying more army.
@@ -1568,7 +1764,7 @@ function aiLaunch(team, ready) {
   const A = aiOf(team), r = Math.random;
   if (!team.plan) team.plan = aiPlanWave(team);
   // No attacks until it has found the enemy base: once the first-wave timer is up, it scouts.
-  const scoutT = G.t >= Math.max(Math.min(A.firstWave, G.diff.ai.firstWave), 60);   // (a late style still scouts on the difficulty's time)
+  const scoutT = G.t >= Math.max(Math.min(A.firstWave, diffOf(team).ai.firstWave), 60);   // (a late style still scouts on the difficulty's time)
   if (!enemyBaseKnown(team.id)) { if (scoutT) aiScout(team, ready); return; }
   // Team games: one base found is not all of them. It keeps one scout out until it has found every enemy base (its
   // waves go meanwhile), so aiPickFoe has more than one enemy to share out (before, every computer stopped at the first
@@ -1648,7 +1844,7 @@ function aiGap(team) {
 //   with every unit gathered, its home reserve too, if that is at least pushMin; allyReach / allyDelay / allyNeed: how far (cells) it
 //   sends idle units to an ally's base under attack, how soon (s) and how much (times the raiders' worth) (defendAllies in world.js);
 //   splitAt / split3: wave sizes that split into 3 or 2 squads and the chance of 3; eco: the raider's taste for
-//   refineries, power and Outposts in aiWaveTarget.
+//   refineries, power and Outposts in aiWaveTarget; isle: ferries Mobile Outposts to ore on the enemy's island (aiIsleRun).
 //   lift: how it uses transport helicopters (aiAirAssault): from (share of firstWave before it builds one), n (how many it keeps),
 //   min (fewest soldiers flown), prefer (kinds it loads first), pair ('behind' / 'flank': a drop timed to land with each ground
 //   wave, behind the target or on its flank; stallOnly: only with a wave its stall rule sent), solo (seconds between drops of
@@ -1660,7 +1856,7 @@ const AI_STYLES = {
     lift: { from: 0.4, n: 1, min: 4, prefer: { rifle: 3 }, pair: 'behind', solo: 100 } },
   turtle: { firstWave: 90, hold: 0.75, full: 0.85, gapMul: 1.2, armyMul: 1.3, defAdd: 8, aaAdd: 4, defRich: 800, guns2: 5, ring2: true, stallAfter: 240, stallMin: 18, pushEvery: 480, pushMin: 12, allyReach: 120, allyDelay: 4, allyNeed: 2.5, gunsAdd: 1, wallMul: 1.6, garAdd: 1, splitAt: [30, 18],
     lift: { from: 0.8, n: 1, min: 8, pair: 'flank', stallOnly: true, defend: true } },
-  raider: { hold: 0.4, airGap: 0.6, splitAt: [12, 8], split3: 0.75, eco: true,
+  raider: { hold: 0.4, airGap: 0.6, splitAt: [12, 8], split3: 0.75, eco: true, isle: true,
     lift: { from: 0.5, n: 2, min: 6, prefer: { rocket: 2, grenadier: 2 }, solo: 90, eco: true, aaWide: 1.25 } },
 };
 const AI_STYLE_KEYS = Object.keys(AI_STYLES);
@@ -1680,9 +1876,9 @@ function aiStyle(team) {
 // The difficulty's computer settings with this side's personality applied (one copy per difficulty and style).
 const aiOfCache = new Map();
 function aiOf(team) {
-  const base = G.diff.ai;
+  const base = diffOf(team).ai;
   if (!base.planner || !team || !team.isAI) return base;
-  const key = G.diffKey + ':' + aiStyle(team) + (TRANSPORTS ? ':lift' : '');
+  const key = diffKeyOf(team) + ':' + aiStyle(team) + (TRANSPORTS ? ':lift' : '');
   let A = aiOfCache.get(key);
   if (!A) {
     const s = AI_STYLES[team.style];
@@ -1803,7 +1999,7 @@ function aiScout(team, ready, more) {
   const runner = pool.filter((u) => !u.def.harvester && !u.def.naval && walks(u)).sort((a, b) => b.def.speed - a.def.speed)[0];
   const isle = there && team.start && there !== L[idx(team.start.cx, team.start.cy)];
   if (isle) team.scoutParty = G.t;
-  const boat = isle && !heli && !(kept && (kept.cls === 'air' || kept.def.naval)) ? unitsOf(team.id).filter((u) => u.def.naval && !u.def.sub && u.order.type === 'guard' && !(u.cargo && u.cargo.length) && !(u.def.ferry && G.entities.some((e) => e.alive && e.order && e.order.type === 'board' && e.order.target === u)))
+  const boat = isle && !heli && !(kept && (kept.cls === 'air' || kept.def.naval)) ? unitsOf(team.id).filter((u) => u.def.naval && !u.def.sub && u.order.type === 'guard' && !(u.cargo && u.cargo.length) && !(u.ferry && u.ferry.run) && !(u.def.ferry && G.entities.some((e) => e.alive && e.order && e.order.type === 'board' && e.order.target === u)))
     .sort((a, b) => (!!a.def.ferry - !!b.def.ferry) || b.def.speed - a.def.speed)[0] : null;
   if (boat) { if (boat.ferry) boat.ferry.scout = true; commandMove([boat], x, y); s.u = boat; return; }
   // Something faster than the scout (a helicopter, or a vehicle over half as fast again) takes over.
@@ -1852,7 +2048,7 @@ function aiStrike(team) {
 function aiPincerStart(team, units, target, strike, n = 2) {
   if (team.pincer) return false;
   let spots = null;
-  if (A_PLANNER()) for (let k = n; k >= 2 && !spots; k--) spots = aiApproachSpots(team, units[0], target, k);
+  if (A_PLANNER(team)) for (let k = n; k >= 2 && !spots; k--) spots = aiApproachSpots(team, units[0], target, k);
   if (!spots || spots.length < 2) {
     const r = rallyPoint(team), base = Math.atan2(r.y - target.y, r.x - target.x);
     spots = [];
@@ -1870,7 +2066,7 @@ function aiPincerStart(team, units, target, strike, n = 2) {
   mix.forEach((u, i) => groups[i % spots.length].push(u));
   return aiGather(team, groups, spots, target, strike, units.length);
 }
-const A_PLANNER = () => !!G.diff.ai.planner;
+const A_PLANNER = (team) => !!diffOf(team).ai.planner;
 // The wave goes round to one gathering point first, then in on the target (planner waves, A.approach).
 function aiApproachStart(team, units, target, strike) {
   if (team.pincer) return false;

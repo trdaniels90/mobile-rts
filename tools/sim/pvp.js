@@ -29,7 +29,7 @@ const { chromium, devices } = require('playwright');
   await B.waitForFunction(() => Net.lobby && Net.lobby.host && Net.lobby.host.name, null, { timeout: 10000 });
   const connectMs = Date.now() - t0;
   await A.tap('[data-on=swap]'); await A.waitForTimeout(300);
-  const lobbyB = await B.evaluate(() => document.querySelector('.on-lobby').innerText.replace(/\s+/g, ' '));
+  const lobbyB = await B.evaluate(() => document.querySelector('.rl-rows').innerText.replace(/\s+/g, ' '));
   await A.tap('[data-on=start]');
   await B.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0, null, { timeout: 10000 });
   const hashTerr = () => { let h = 0; for (let i = 0; i < G.terr.length; i++) h = (h * 31 + G.terr[i]) | 0; return h; };

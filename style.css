@@ -105,6 +105,48 @@ body.touch #menuBtn::after { content: ''; position: absolute; left: -6px; right:
 .icon[hidden] { display: none; }
 .sb-buttons .icon small { font-size: 9px; letter-spacing: 0; }
 #returnBtn small, #boxBtn small, #giveBtn small { font-size: 7px; }
+/* One-tap squads (touch screens only): under AUTO and SELECT in landscape, a row above the console in portrait. */
+.sb-squad { grid-area: squad; display: flex; gap: 3px; min-width: 0; }
+.icon.squad { min-height: 40px; gap: 2px; }
+.icon.squad small { font-size: 7px; letter-spacing: 0; }
+.icon.squad b { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.icon.squad:disabled { opacity: 0.45; cursor: default; }
+.icon.squad:disabled:active { border-color: var(--metal-hi) var(--metal-lo) var(--metal-lo) var(--metal-hi); }
+/* Touch screens: the command buttons wrap (AUTO, ALLY, GIVE on top, RETURN and SELECT below in team games) so each is
+   big enough to tap; in a 1 v 1 AUTO and SELECT share one row. */
+body.touch .sb-buttons { flex-wrap: wrap; }
+body.touch .sb-buttons .icon { flex: 1 1 30%; min-height: 36px; }
+body.touch #returnBtn small, body.touch #boxBtn small, body.touch #giveBtn small { font-size: 9px; }
+body.touch #sidebar { grid-template-rows: auto auto auto minmax(0, 1fr); grid-template-areas: "radar" "buttons" "squad" "strips"; }
+body.touch .sb-arrows { display: none; }   /* (touch: the build strips scroll with a swipe; the arrows are for a mouse) */
+.sb-fold { display: none; }
+/* Touch screens: the selection panel on one line (count and health, then buttons that scroll sideways), so it covers
+   as little of the battlefield as it can. */
+body.touch #selbar { flex-wrap: nowrap; max-width: calc(var(--gw) - 16px - var(--safe-l)); }
+body.touch .sel-info { flex: none; max-width: 110px; }
+body.touch #selName { font-size: 13px; }
+body.touch #selBtns { flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
+body.touch #selBtns.more { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); }   /* (more buttons off to the right) */
+body.touch #selBtns::-webkit-scrollbar { display: none; }
+body.touch #selBtns button { flex: none; touch-action: pan-x; }
+/* Landscape, touch: a compact panel (about 36 px): the count and health on one small line, shorter buttons. */
+@media (orientation: landscape) {
+  /* Flush against the top strip and the left edge (owner, 2026-12-01). Above the top strip's layer, so the Options tab's
+     larger touch area (which reaches below the strip) does not take taps meant for these buttons. */
+  body.touch #selbar {
+    top: var(--ts); left: 0; padding: 2px 2px 2px calc(var(--safe-l) + 6px); gap: 4px; z-index: 8;
+    border-top: 0; border-left: 0; max-width: var(--gw);
+  }
+  body.touch #placebar { top: var(--ts); z-index: 8; border-top: 0; padding: 2px 2px 2px 8px; }   /* (placing, guard, rally: flush too) */
+  body.touch #placebar button { min-height: 28px; font-size: 11px; padding: 0 8px; }
+  body.touch #placeText { font-size: 13px; }
+  body.touch #eva { top: calc(var(--ts) + 40px); font-size: 14px; letter-spacing: 0.03em; padding: 0 8px; }   /* (below the panel; small, owner 2026-12-01) */
+  body.touch .sel-info { flex-direction: row; align-items: center; gap: 6px; max-width: 150px; padding: 0; }
+  body.touch #selName { font-size: 12px; }
+  body.touch .sel-info .bar { width: 44px; flex: none; }
+  body.touch #selBtns { gap: 3px; }
+  body.touch #selBtns button { min-height: 28px; min-width: 36px; padding: 0 7px; font-size: 11px; }
+}
 .icon[aria-pressed="true"] { color: #fff; background: linear-gradient(180deg, var(--accent), #262829); }
 .icon[aria-pressed="true"] small { color: #fff; }
 
@@ -661,23 +703,62 @@ body.touch #menuBtn::after { content: ''; position: absolute; left: -6px; right:
   .sb-radar { width: 70%; justify-self: center; }
   .icon { min-height: 30px; }
   .icon span { font-size: 15px; }
+  .icon.squad { min-height: 36px; }
   .sb-arrows button { min-height: 22px; }
   #selbar, #placebar { top: calc(var(--ts) + 36px); }
 }
 
 /* Portrait: the sidebar becomes a console along the bottom with two horizontal build strips. */
 @media (orientation: portrait) {
-  :root { --cam-h: auto; }
+  :root { --cam-h: auto; --cons-h: 176px; }
+  body.touch { --cons-h: 259px; }   /* the command and squad rows on top of the console */
+  body.touch.fold { --cons-h: 95px; }   /* folded: only the command and squad rows */
+  body.touch.fold #sidebar { grid-template-rows: auto auto; grid-template-areas: "buttons buttons" "squad squad"; }
+  body.touch.fold #sidebar .sb-radar, body.touch.fold #sidebar .sb-strips { display: none; }
+  /* The fold handle: a tab on the console's top edge, at the right. */
+  body.touch .sb-fold {
+    display: flex; align-items: center; justify-content: center; position: absolute; z-index: 1;
+    top: -24px; right: calc(var(--safe-r) + 8px); width: 64px; height: 24px; padding: 0;
+    color: #d4d6cc; font-size: 16px; line-height: 1; border-bottom: 0; border-radius: 8px 8px 0 0;
+    background: linear-gradient(180deg, #55585a, var(--metal)); border: 2px solid; border-color: var(--metal-hi) var(--metal-lo) transparent var(--metal-hi);
+  }
+  body.touch .sb-fold::after { content: ''; position: absolute; left: -8px; right: -8px; top: -12px; bottom: 0; }   /* (a bigger area to tap) */
+  body.spectate .sb-fold { display: none !important; }
+  /* The selection panel in the console (touch screens): over the squad row, which hides while something is selected,
+     so nothing covers the battlefield. The squad row's bottom edge: the console's bottom padding (5), the build strips
+     (78 + 3 + 78) and the gap (5); folded, only the padding. */
+  body.touch #selbar {
+    top: auto; left: calc(var(--safe-l) + 8px); right: calc(var(--safe-r) + 5px); bottom: calc(var(--safe-b) + 169px);
+    max-width: none; height: 40px; padding: 2px 2px 2px 4px; gap: 4px;
+  }
+  body.touch.fold #selbar { bottom: calc(var(--safe-b) + 5px); }
+  body.touch.sel-on #squadBar { visibility: hidden; }
+  body.touch #selBtns button { min-height: 32px; padding: 0 9px; font-size: 12px; }
+  body.touch .sel-info { max-width: 92px; padding: 0 2px; }
+  body.touch .sel-info .bar { width: 70px; }
+  body.touch #eva { top: calc(var(--ts) + 26px); }   /* (no panel up there now; clear of the Options tab's touch area) */
+  /* The announcer on one smaller line, so it covers less of the battlefield. */
+  #eva { font-size: min(17px, 4.6vw); letter-spacing: 0.03em; }   /* (one line for most messages; a long one wraps, small) */
+  body.touch #eva { font-size: 14px; }
   .credits { width: auto; min-width: 120px; }
   #sidebar {
     top: auto; left: 0; right: 0; bottom: 0; width: auto;
-    height: calc(176px + var(--safe-b));
+    height: calc(var(--cons-h) + var(--safe-b));
     border: 0; border-top: 2px solid var(--metal-hi);
     padding: 5px calc(var(--safe-r) + 5px) calc(var(--safe-b) + 5px) calc(var(--safe-l) + 5px);
     grid-template-columns: 124px minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     grid-template-areas: "radar strips" "buttons strips";
   }
+  /* The radar column as wide as the two build strips are tall (78 + 3 + 78 px), so the square screen fills its housing
+     (with AUTO and SELECT moved up, a 124 px column left an empty strip of housing under it). */
+  body.touch #sidebar { grid-template-columns: 159px minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "buttons buttons" "squad squad" "radar strips"; }
+  body.touch .sb-buttons { flex-wrap: nowrap; align-self: stretch; }
+  body.touch .sb-buttons .icon { flex: 1 1 0; flex-direction: row; gap: 6px; min-height: 40px; }
+  body.touch .sb-buttons .icon small, body.touch #returnBtn small, body.touch #boxBtn small, body.touch #giveBtn small { font-size: 11px; letter-spacing: 0.04em; }
+  .icon.squad { flex-direction: row; gap: 6px; min-height: 40px; }
+  .icon.squad small { font-size: 11px; letter-spacing: 0.04em; }
+  .icon.squad b { font-size: 15px; }
   .sb-buttons { align-self: end; }
   .sb-strips { grid-template-columns: 10px minmax(0, 1fr); grid-template-rows: 78px 78px; align-content: start; }
   .power { grid-row: 1 / 3; }
@@ -701,7 +782,13 @@ body.touch #menuBtn::after { content: ''; position: absolute; left: -6px; right:
   .icon small { font-size: 9px; letter-spacing: 0.02em; }
 }
 @media (orientation: portrait) and (max-width: 360px) {
-  #sidebar { grid-template-columns: 104px minmax(0, 1fr); }
+  #sidebar, body.touch #sidebar { grid-template-columns: 104px minmax(0, 1fr); }
+  body.touch .sb-radar { align-self: center; }   /* (too narrow for the full-height radar: a smaller one, centred) */
+}
+/* Narrow portrait phones: the command row's icons above their labels, so RETURN and SELECT fit. */
+@media (orientation: portrait) and (max-width: 400px) {
+  body.touch .sb-buttons .icon { flex-direction: column; gap: 2px; }
+  body.touch .sb-buttons .icon small, body.touch #returnBtn small, body.touch #boxBtn small, body.touch #giveBtn small { font-size: 10px; letter-spacing: 0.02em; }
 }
 @media (prefers-reduced-motion: reduce) {
   #eva.show, .cameo.ready .st, .power[data-state="low"] i { animation: none; }
@@ -757,6 +844,7 @@ body.touch #menuBtn::after { content: ''; position: absolute; left: -6px; right:
 
 /* Watch AI vs AI (owner's map tool, ui.js startWatch): only the radar stays in the sidebar. */
 body.spectate #sidebar .sb-buttons, body.spectate #sidebar .sb-strips, body.spectate #sidebar .sb-arrows { visibility: hidden; }
+body.spectate #sidebar .sb-squad { display: none; }
 
 /* Chat and map pings in online battles (src/chat.js). Bottom left of the battlefield, clear of the sidebar. */
 #talk[hidden], #chatBox[hidden], #talkBtns [hidden], .talk-new[hidden] { display: none; }
@@ -780,8 +868,8 @@ body.spectate #sidebar .sb-buttons, body.spectate #sidebar .sb-strips, body.spec
 .cb-quick { display: flex; flex-wrap: wrap; gap: 4px; }
 .cb-quick button { min-height: 32px; font-size: 12px; font-weight: 600; }
 @media (orientation: portrait) {
-  #talkBtns { bottom: calc(176px + var(--safe-b) + 8px); }
-  #chatLog { bottom: calc(176px + var(--safe-b) + 60px); width: calc(100vw - var(--safe-l) - var(--safe-r) - 16px); }
+  #talkBtns { bottom: calc(var(--cons-h) + var(--safe-b) + 8px); }
+  #chatLog { bottom: calc(var(--cons-h) + var(--safe-b) + 60px); width: calc(100vw - var(--safe-l) - var(--safe-r) - 16px); }
   #chatBox { width: calc(100vw - var(--safe-l) - var(--safe-r) - 16px); }
 }
 
@@ -797,3 +885,275 @@ body.spectate #sidebar .sb-buttons, body.spectate #sidebar .sb-strips, body.spec
 .on-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .on-room-map { flex: none; width: 64px; height: 64px; object-fit: cover; background: #2a2a24; border: 1px solid rgba(90,74,42,0.6); }
 @media (max-height: 440px) { .on-room-map { width: 52px; height: 52px; } }
+
+/* ---------- Skirmish lobby (maps.js MapSelect), after Red Alert 2's skirmish screen: red frames on black ---------- */
+#maps.rl { display: block; padding: 0; background: #070404; z-index: 31; }
+.rl-screen {
+  position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 8px;
+  padding: calc(var(--safe-t) + 8px) max(8px, var(--safe-r)) calc(var(--safe-b) + 8px) max(8px, var(--safe-l));
+  background: radial-gradient(ellipse at 30% 40%, rgba(120, 10, 6, 0.45), transparent 65%),
+    repeating-linear-gradient(0deg, rgba(255, 40, 20, 0.035) 0 1px, transparent 1px 4px), #0b0605;
+  color: #ffd24a; font-family: var(--font-ui);
+}
+.rl-main { min-height: 0; overflow-y: auto; padding: 8px 10px; border: 2px solid #8c1a10; box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.8); background: rgba(12, 4, 3, 0.75); }
+.rl-title { margin: 0 0 6px; font-family: var(--font-stencil); font-weight: 400; font-size: 18px; letter-spacing: 0.06em; text-transform: uppercase; color: #ffe27a; }
+.rl-head, .rl-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) 52px minmax(0, 0.9fr); gap: 6px; align-items: start; }
+.rl-head { padding: 0 2px 4px; font-weight: bold; color: #ffe27a; font-size: 14px; }
+.rl-row { margin-bottom: 5px; }
+.rl-c { min-width: 0; display: flex; align-items: center; gap: 5px; min-height: 32px; }
+.rl-row select, .rl-you, .rl-fixed, .rl-col {
+  min-height: 32px; border: 1px solid #c22a1a; background: linear-gradient(180deg, #1c0806, #0d0403); color: #ffd24a; font: inherit; font-size: 15px;
+}
+.rl-row select { flex: 1; min-width: 0; padding: 0 6px; border-radius: 0; -webkit-appearance: none; appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, #ffb12a 50%), linear-gradient(135deg, #ffb12a 50%, transparent 50%), linear-gradient(180deg, #1c0806, #0d0403);
+  background-position: calc(100% - 13px) 13px, calc(100% - 8px) 13px, 0 0; background-size: 5px 5px, 5px 5px, 100% 100%; background-repeat: no-repeat; padding-right: 20px; }
+.rl-row select:disabled { opacity: 0.55; }
+.rl-you { flex: 1; min-width: 0; padding: 4px 6px; }
+.rl-you b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rl-fixed { display: flex; align-items: center; padding: 0 8px; flex: 1; }
+.rl-col { width: 46px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 12px; box-shadow: inset 0 0 0 3px #0d0403; }
+.rl-q { background: #0d0403; }
+.rl-crest { flex: none; width: 22px; height: 16px; border: 1px solid #000; background: linear-gradient(135deg, #5b7fb0 0 50%, #ad3128 50%); }
+.rl-crest[data-faction="allies"] { background: linear-gradient(180deg, #97b4da, #36547c); }
+.rl-crest[data-faction="soviets"] { background: linear-gradient(180deg, #dd6c5c, #781d18); }
+.rl-off .rl-c select { color: #a07a2a; }
+.rl-prog { margin-top: 4px; background: #2a0d08; border-color: #6d1a10; }
+.rl-prog i { background: #d0681e; }
+.rl-prog small { color: #fff1c4; }
+.rl-fill { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 4px; font-size: 14px; }
+.rl-msg { min-height: 1.2em; margin: 4px 0; color: #ff7a5a; font-size: 14px; }
+.rl-sub { margin: 10px 0 6px; font-family: var(--font-stencil); font-weight: 400; font-size: 16px; text-transform: uppercase; color: #ffe27a; letter-spacing: 0.05em; scroll-margin-top: 6px; }
+.rl-maps .pick.maps button { background: #160705; color: #ffd24a; border: 1px solid #6d1a10; }
+.rl-maps .pick.maps button[aria-pressed="true"] { border-color: #ffb12a; box-shadow: 0 0 0 1px #ffb12a; background: #3a0e08; }
+.rl-maps .pick.maps small { color: #d9b77a; }
+.rl-side { min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+.rl-panel { border: 2px solid #5f6266; border-color: #8a8d91 #2a2c2e #2a2c2e #8a8d91; background: #141516; padding: 6px; }
+.rl-cap { text-align: center; font-weight: bold; color: #fff; background: linear-gradient(180deg, #3a3c3f, #1d1e20); margin: -6px -6px 6px; padding: 4px; font-size: 14px; }
+.rl-shot img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; image-rendering: auto; border: 1px solid #000; }
+.rl-noimg { display: grid; place-items: center; aspect-ratio: 1; color: #777; }
+.rl-battle { color: #fff; font-size: 14px; line-height: 1.35; }
+.rl-battle b { display: block; text-align: center; }
+.rl-btns { display: flex; flex-direction: column; gap: 6px; }
+.rl-btn {
+  min-height: 40px; padding: 0 10px; font: inherit; font-weight: bold; font-size: 15px; color: #ffe9b0; cursor: pointer;
+  background: linear-gradient(180deg, #8e1d12, #4a0905); border: 2px solid; border-color: #e0503a #2a0503 #2a0503 #e0503a; border-radius: 3px;
+  text-shadow: 0 1px 0 #000;
+}
+.rl-btn:disabled { opacity: 0.5; cursor: default; }
+.rl-btn.rl-small { min-height: 32px; font-size: 14px; }
+.rl-go { background: linear-gradient(180deg, #c22a16, #6e0d06); }
+.rl-back { margin-top: auto; }
+@media (max-width: 640px) and (orientation: portrait) {
+  .rl-screen { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .rl-side { flex-direction: row; flex-wrap: wrap; }
+  .rl-mapbox { width: 110px; }
+  .rl-battle { flex: 1; }
+  .rl-btns { width: 100%; flex-direction: row; flex-wrap: wrap; }
+  .rl-btns .rl-btn { flex: 1 1 40%; }
+}
+@media (max-height: 460px) {
+  .rl-screen { grid-template-columns: minmax(0, 1fr) 190px; }
+  .rl-cap { display: none; }
+  .rl-mapbox { max-width: 96px; align-self: center; padding: 3px; }
+  .rl-side, .rl-btns { gap: 5px; }
+  .rl-battle { padding: 4px; font-size: 13px; }
+  .rl-btn { min-height: 30px; font-size: 14px; }
+  .rl-title { display: none; }
+}
+/* The online page while a battle loads behind it (net.js bootView): no close */
+#online.on-boot .fm-close { visibility: hidden; }
+/* The online lobby in the same layout (net.js rlScreen) */
+#online.rl { display: block; padding: 0; background: #070404; }
+#online .rl-sub, #online .rl-title { font-family: var(--font-stencil); font-weight: 400; color: #ffe27a; }
+.rl-intro { margin: 0 0 8px; font-size: 14px; color: #ffd24a; line-height: 1.35; }
+.rl-wait { margin: 4px 0; text-align: center; color: #ffe9b0; font-size: 14px; }
+.rl-btn.rl-on { color: #fff3cf; background: linear-gradient(180deg, #a2731a, #5f3e09); border-color: #ffcf5a #3a2504 #3a2504 #ffcf5a; }
+.rl-btn.rl-on:disabled { opacity: 0.9; }
+.rl-you .rl-btn { margin-top: 4px; }
+#online .on-saves { color: #ffd24a; }
+/* While a battle loads behind a lobby (skirmish: #maps.rl-busy; online: #online.on-boot), the lobby is not quite opaque
+   (owner's iPhone, 2026-11-30: Watch AI vs AI froze when the lobby closed with WebGL on, fine with ?gl=off). Safari need
+   not draw a canvas hidden under an opaque page, so the battle's first WebGL frames all landed at once when the lobby went;
+   a canvas that shows through, however faintly, is drawn all along, as it was under the old Loading card. */
+#maps.rl.rl-busy, #online.rl.on-boot { background: rgba(7, 4, 4, 0.9); }
+/* (and plain: no gradients for the phone to blend over the battle every frame, nor the map list's pictures) */
+#maps.rl-busy .rl-screen, #online.on-boot .rl-screen { background: rgba(11, 6, 5, 0.94); }
+#maps.rl-busy .rl-maps, #maps.rl-busy .rl-sub { display: none; }
+
+/* ---------- Replays (replay.js): the page, the bar while one plays, Save replay in the debrief ---------- */
+#replays { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; grid-template-columns: minmax(0, 1fr);
+  padding: calc(var(--safe-t) + 10px) max(10px, var(--safe-r)) calc(var(--safe-b) + 10px) max(10px, var(--safe-l)); background: rgba(0,0,0,0.78); }
+.rp-list { list-style: none; padding: 0; margin: 6px 0; }
+.rp-list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(0,0,0,0.15); }
+.rp-list li > div { flex: 1; min-width: 0; }
+.rp-list li b { display: block; font-size: 15px; line-height: 1.3; }
+.rp-list li b small { font-weight: normal; opacity: 0.75; }
+.rp-list li b i { font-weight: normal; opacity: 0.7; padding: 0 3px; }
+.rp-list li > div > small { display: block; opacity: 0.8; margin-top: 2px; }
+.rp-status { min-height: 1.2em; }
+
+/* Every menu page in the Skirmish lobby's look (2026-12-01, owner: the parchment pages "no longer fit the style of our main
+   menus"; then the Leaderboard and Profile, then the Field Manual and What's New): the whole screen, red frame on black,
+   gold text, red plates. Scoped to the book only: the online lobby itself (.on-rl) is already this look. */
+#online:not(.rl), #replays, #board, #profile, #manual, #news { padding: 0; background: #070404; }
+:is(#online, #replays, #board, #profile, #manual, #news) .fm-book { width: 100%; height: 100%; border: 0; box-shadow: none; gap: 8px;
+  padding: calc(var(--safe-t) + 8px) max(8px, var(--safe-r)) calc(var(--safe-b) + 8px) max(8px, var(--safe-l));
+  background: radial-gradient(ellipse at 30% 40%, rgba(120, 10, 6, 0.45), transparent 65%),
+    repeating-linear-gradient(0deg, rgba(255, 40, 20, 0.035) 0 1px, transparent 1px 4px), #0b0605; }
+:is(#online, #replays, #board, #profile, #manual, #news) .fm-top { padding: 4px 4px 4px 10px; border: 2px solid; border-color: #8a8d91 #2a2c2e #2a2c2e #8a8d91; background: linear-gradient(180deg, #3a3c3f, #1d1e20); }
+:is(#online, #replays, #board, #profile, #manual, #news) .fm-brand { font-size: 18px; color: #ffe27a; }
+:is(#online, #replays, #board, #profile, #manual, #news) .fm-close { min-width: 40px; min-height: 34px; color: #ffe9b0; background: linear-gradient(180deg, #8e1d12, #4a0905);
+  border-color: #e0503a #2a0503 #2a0503 #e0503a; border-radius: 3px; }
+:is(#online, #replays, #board, #profile, #manual, #news) .fm-page { padding: 10px 14px 16px; color: #ffd24a; font-family: var(--font-ui); -webkit-user-select: none; user-select: none;
+  border: 2px solid #8c1a10; background: rgba(12, 4, 3, 0.75); box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.8); }
+:is(#online, #replays, #board, #profile, #manual, #news) .fm-page h2 { font-size: clamp(20px, 4vw, 26px); letter-spacing: 0.06em; color: #ffe27a; border-bottom: 2px solid #8c1a10; }
+:is(#online, #replays, #board, #profile, #manual, #news) .fm-page h3 { font-family: var(--font-stencil); font-weight: 400; font-size: 17px; letter-spacing: 0.05em; text-transform: uppercase; color: #ffe27a; }
+:is(#online, #replays, #board, #profile, #manual, #news) .lb-intro { font-style: normal; color: #ffd24a; }
+:is(#online, #replays, #board, #profile, #manual, #news) .pf-small, #replays .rp-status { color: #d9b77a; }
+:is(#online, #replays, #board, #profile, #manual, #news) .pf-btn, :is(#online, #replays, #board, #profile, #manual, #news) .pf-row button { height: auto; min-height: 40px; padding: 0 14px; font-family: var(--font-ui); font-weight: bold; font-size: 15px;
+  text-transform: none; color: #ffe9b0; text-shadow: 0 1px 0 #000; border-radius: 3px;
+  background: linear-gradient(180deg, #8e1d12, #4a0905); border: 2px solid; border-color: #e0503a #2a0503 #2a0503 #e0503a; }
+#online .pf-btn.on-go, #replays .pf-btn.on-go { background: linear-gradient(180deg, #c22a16, #6e0d06); }
+#online .on-btns > .on-go { min-width: 12em; min-height: 46px; font-size: 17px; }
+#online .pf-btn:disabled { opacity: 0.5; }
+#online .on-rooms li, #replays .rp-list li { padding: 6px 8px; background: #160705; border: 1px solid #6d1a10; }
+#replays .rp-list { display: flex; flex-direction: column; gap: 6px; }
+#online .on-rooms li b, #replays .rp-list li b { color: #ffe9b0; }
+#online .on-rooms li small, #replays .rp-list li small { color: #d9b77a; opacity: 1; }
+#online .on-room-map, #replays .on-room-map { background: #0d0403; border: 1px solid #000; }
+#online .on-count { color: #ffe27a; }
+#online .on-code { color: #ffb12a; text-shadow: 0 0 12px rgba(255, 120, 40, 0.4); }
+#online .on-error { color: #ff7a5a; border-color: #c22a1a; background: rgba(60, 8, 4, 0.6); }
+:is(#online, #replays, #board, #profile, #manual, #news) .pf-form label { color: #ffe27a; }
+:is(#online, #replays, #board, #profile, #manual, #news) .pf-row input { color: #ffd24a; background: linear-gradient(180deg, #1c0806, #0d0403); border: 1px solid #c22a1a; }
+:is(#online, #replays, #board, #profile, #manual, #news) .pf-row input:focus { border-color: #ffb12a; }
+:is(#online, #replays, #board, #profile, #manual, #news) .pf-row input::placeholder { color: #8a6a2a; }
+:is(#online, #replays, #board, #profile, #manual, #news) .pf-msg { color: #ff7a5a; }
+/* (the Leaderboard: battle tabs, a table per difficulty; the Profile: the service record's boxes, sign in and out) */
+:is(#online, #replays, #board, #profile, #manual, #news) .fm-tabs button { min-height: 34px; padding: 0 12px; font-family: var(--font-ui); font-weight: bold; font-size: 14px; color: #ffd24a;
+  background: linear-gradient(180deg, #2a0d08, #140504); border-color: #6d1a10; border-radius: 3px; }
+:is(#online, #replays, #board, #profile, #manual, #news) .fm-tabs button[aria-current="true"] { color: #fff3cf; background: linear-gradient(180deg, #c22a16, #6e0d06); border-color: #ffb12a; }
+:is(#online, #replays, #board, #profile, #manual, #news) .fm-page h4 { color: #ffb12a; letter-spacing: 0.05em; }
+:is(#online, #replays, #board, #profile, #manual, #news) .lb-note, :is(#online, #replays, #board, #profile, #manual, #news) .pf-since, :is(#online, #replays, #board, #profile, #manual, #news) .pf-when, :is(#online, #replays, #board, #profile, #manual, #news) .pf-k { color: #d9b77a; }
+:is(#online, #replays, #board, #profile, #manual, #news) .lb-retry { color: #ffe9b0; background: linear-gradient(180deg, #8e1d12, #4a0905); border: 2px solid; border-color: #e0503a #2a0503 #2a0503 #e0503a; border-radius: 3px; }
+:is(#online, #replays, #board, #profile, #manual, #news) .fm-table th, :is(#online, #replays, #board, #profile, #manual, #news) .fm-table td { border-color: #4a120b; }
+:is(#online, #replays, #board, #profile, #manual, #news) .fm-table th { color: #ffe27a; background: #2a0d08; }
+:is(#online, #replays, #board, #profile, #manual, #news) .fm-table td { background: rgba(22, 7, 5, 0.85); }
+:is(#online, #replays, #board, #profile, #manual, #news) .fm-table td:first-child { color: #ffb12a; }
+:is(#online, #replays, #board, #profile, #manual, #news) .lb-table tr.lb-me td { color: #fff3cf; background: #5a1a0c; }
+:is(#online, #replays, #board, #profile, #manual, #news) .pf-name, :is(#online, #replays, #board, #profile, #manual, #news) .pf-v { color: #ffe9b0; }
+:is(#online, #replays, #board, #profile, #manual, #news) .pf-stat { background: #160705; border-color: #6d1a10; }
+:is(#online, #replays, #board, #profile, #manual, #news) .pf-actions { border-top-color: #6d1a10; }
+:is(#online, #replays, #board, #profile, #manual, #news) .pf-link { color: #ffb12a; }
+:is(#online, #replays, #board, #profile, #manual, #news) .pf-btn.pf-danger { background: linear-gradient(180deg, #4a0905, #240302); border-color: #a4473a #1a0302 #1a0302 #a4473a; }
+/* (the Field Manual: cover, contents, unit and structure cards, tables, the page footer; What's New: the releases) */
+:is(#manual, #news) .fm-page { line-height: 1.45; }
+:is(#manual, #news) .fm-page h4 { color: #ffb12a; }
+:is(#manual, #news) .fm-page b, :is(#manual, #news) .fm-page strong { color: #ffe9b0; }
+:is(#manual, #news) .fm-page a { color: #ffb12a; }
+:is(#manual, #news) .fm-foot { border: 2px solid; border-color: #8a8d91 #2a2c2e #2a2c2e #8a8d91; background: linear-gradient(180deg, #3a3c3f, #1d1e20); }
+:is(#manual, #news) .fm-foot button { min-height: 34px; color: #ffe9b0; background: linear-gradient(180deg, #8e1d12, #4a0905); border-color: #e0503a #2a0503 #2a0503 #e0503a; border-radius: 3px; }
+:is(#manual, #news) .fm-num { color: #ffe27a; }
+:is(#manual, #news) .fm-sub { color: #d9b77a; }
+:is(#manual, #news) .fm-cover h2 { color: #ffe27a; text-shadow: 0 0 18px rgba(224, 67, 47, 0.45); }
+:is(#manual, #news) .fm-stamp { color: #ff5a3a; border-color: #ff5a3a; }
+:is(#manual, #news) .fm-toc li { border-bottom-color: #4a120b; }
+:is(#manual, #news) .fm-toc li::before, :is(#manual, #news) .fm-toc span { color: #d9b77a; }
+:is(#manual, #news) .fm-toc button { color: #ffe9b0; }
+:is(#manual, #news) .fm-toc button:hover, :is(#manual, #news) .fm-toc button:focus-visible { color: #ffb12a; }
+:is(#manual, #news) .fm-entry { background: #160705; border-color: #6d1a10; box-shadow: none; }
+:is(#manual, #news) .fm-head h3 { color: #ffe9b0; }
+:is(#manual, #news) .fm-pic { border-color: #000; box-shadow: 0 0 0 1px #6d1a10; }
+:is(#manual, #news) .fm-stats dt { color: #ffb12a; }
+:is(#manual, #news) .fm-stats dd { color: #ffe9b0; }
+:is(#manual, #news) .fm-vs b { color: #ffb12a; }
+:is(#manual, #news) .fm-table th, :is(#manual, #news) .fm-table td { border-color: #4a120b; }
+:is(#manual, #news) .fm-table th { color: #ffe27a; background: #2a0d08; }
+:is(#manual, #news) .fm-table td { background: rgba(22, 7, 5, 0.85); }
+:is(#manual, #news) .fm-table td:first-child { color: #ffb12a; }
+:is(#manual, #news) .fm-end { color: #d9b77a; }
+#news .fm-release { padding: 8px 12px 4px; background: #160705; border: 1px solid #6d1a10; }
+#news .fm-release h3 { color: #ffe9b0; }
+#news .fm-release .fm-when { color: #d9b77a; }
+#news .fm-release .fm-when b { color: #1b1405; background: #e9b93a; padding: 0 5px; }
+/* The profile's record (profile.js renderMore): rating, results, favourites, medals, recent battles */
+#profile .pf-h { margin: 18px 0 6px; padding-bottom: 3px; font-family: var(--font-stencil); font-weight: 400; font-size: 17px; letter-spacing: 0.05em;
+  text-transform: uppercase; color: #ffe27a; border-bottom: 1px solid #6d1a10; }
+#profile .pf-h small { margin-left: 6px; font-family: var(--font-ui); font-size: 13px; letter-spacing: 0; text-transform: none; color: #d9b77a; }
+#profile .pf-rating { display: inline-flex; flex-direction: column; padding: 8px 14px; background: #160705; border: 1px solid #c22a1a; }
+#profile .pf-big { font-family: var(--font-stencil); font-size: 40px; line-height: 1.05; color: #ffe9b0; text-shadow: 0 0 14px rgba(255, 120, 40, 0.35); }
+#profile .pf-table td:not(:first-child), #profile .pf-table th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+#profile .pf-table td:first-child { white-space: normal; }
+#profile .pf-table th, #profile .pf-table td { padding: 5px 7px; }
+@media (max-width: 480px) { #profile .pf-table { font-size: 13px; } #profile .pf-table th, #profile .pf-table td { padding: 4px 5px; } }
+#profile .pf-word { font-family: var(--font-ui); font-size: clamp(17px, 4.5vw, 21px); }
+#profile .pf-medals { list-style: none; margin: 4px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 6px; }
+#profile .pf-medal { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; background: #120605; border: 1px solid #3a0f09; }
+#profile .pf-medal > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#profile .pf-medal b { color: #a08a60; }
+#profile .pf-medal small { color: #8a7650; font-size: 12.5px; line-height: 1.25; }
+#profile .pf-badge { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-size: 17px;
+  color: #4a3a2a; background: #1e0c08; border: 2px solid #3a2a1e; }
+#profile .pf-medal.got { background: #2a0d08; border-color: #c08a2e; }
+#profile .pf-medal.got b { color: #ffe9b0; }
+#profile .pf-medal.got small { color: #d9b77a; }
+#profile .pf-medal.got .pf-badge { color: #5a3a04; background: radial-gradient(circle at 35% 30%, #fff1b0, #e9b93a 55%, #a2731a); border-color: #ffe27a;
+  box-shadow: 0 0 10px rgba(233, 185, 58, 0.45); }
+#profile .pf-bar { position: relative; display: block; height: 13px; margin-top: 4px; background: #1c0806; border: 1px solid #4a120b; }
+#profile .pf-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #8e3a12; }
+#profile .pf-bar em { position: relative; display: block; padding-left: 4px; font-style: normal; font-size: 10px; line-height: 11px; color: #ffe9b0; }
+#profile .pf-recent { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+#profile .pf-recent li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; background: #160705; border: 1px solid #6d1a10; }
+#profile .pf-recent li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#profile .pf-recent b { color: #ffe9b0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#profile .pf-recent small { color: #d9b77a; }
+#profile .pf-res { flex: none; width: 3.6em; padding: 2px 0; text-align: center; font-family: var(--font-stencil); font-size: 13px; text-transform: uppercase; border: 1px solid; }
+#profile .pf-res.pf-win { color: #1b1405; background: #e9b93a; border-color: #ffe27a; }
+#profile .pf-res.pf-loss { color: #ffd2c8; background: #6e0d06; border-color: #c22a1a; }
+#profile .pf-res.pf-quit { color: #d9b77a; background: #2a1a10; border-color: #5a3a24; }
+#rpBar { position: fixed; left: calc(var(--safe-l) + 8px); right: calc(var(--sbw) + var(--safe-r) + 8px); bottom: calc(var(--safe-b) + 8px); z-index: 25; display: flex; align-items: center; gap: 8px;
+  max-width: 760px; margin: 0 auto; padding: 6px 8px; background: rgba(12, 6, 5, 0.88); border: 2px solid #8c1a10; color: #ffd24a; font-family: var(--font-ui); font-size: 14px; }
+#rpBar[hidden] { display: none; }
+#rpBar button { min-width: 40px; min-height: 34px; padding: 0 8px; font: inherit; font-weight: bold; color: #ffe9b0; background: linear-gradient(180deg, #8e1d12, #4a0905);
+  border: 2px solid; border-color: #e0503a #2a0503 #2a0503 #e0503a; border-radius: 3px; cursor: pointer; }
+#rpBar input[type=range] { flex: 1; min-width: 60px; accent-color: #d0681e; }
+#rpBar .rp-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#rpBar .rp-who { max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; opacity: 0.85; }
+#rpBar .rp-who small { opacity: 0.7; }
+@media (max-width: 560px) { #rpBar .rp-who { display: none; } }
+.rp-save { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.rp-save .rp-msg { font-size: 13px; }
+
+/* ---------- The observer panel (replay.js Observer): in spectator mode, the sidebar under the radar ---------- */
+#obsPanel { grid-area: strips; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; -webkit-overflow-scrolling: touch; }
+#obsPanel[hidden] { display: none; }
+body.spectate #sidebar .sb-strips, body.spectate #sidebar .sb-arrows, body.spectate #sidebar .sb-buttons { display: none; }
+body.spectate #sidebar { grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "radar" "strips"; }
+body.spectate.touch { --cons-h: 176px; }   /* (portrait: no command or squad rows over the console) */
+body.spectate #credits { visibility: hidden; }   /* (one side's money: the cards show every side's) */
+@media (max-height: 500px) { #obsPanel .ob-row.ob-small { display: none; } .ob-card { padding-top: 3px; padding-bottom: 3px; } .ob-order li:nth-child(n+3) { display: none; } .ob-open .ob-order li { display: list-item; } }
+.ob-card { position: relative; padding: 4px 5px 4px 8px; background: #141516; border: 1px solid #2c2e30; color: #d4d6cc; font-size: 11px; line-height: 1.3; cursor: pointer; }
+.ob-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--pc); }
+.ob-card.ob-out { opacity: 0.5; }
+.ob-name { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #fff; }
+.ob-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-name small { color: #e07a5a; }
+.ob-name .rl-crest { width: 14px; height: 10px; }
+.ob-row { display: flex; justify-content: space-between; gap: 4px; font-variant-numeric: tabular-nums; }
+.ob-row span:first-child { color: #ffd24a; }
+.ob-small { color: #a9ac9f; font-size: 10px; }
+.ob-small span:first-child { color: #a9ac9f; }
+.ob-low { color: #ff7a5a; }
+.ob-making { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 3px; }
+.ob-idle { color: #777; font-size: 10px; }
+.ob-now { position: relative; width: 30px; height: 24px; background: #000; border: 1px solid #444; overflow: hidden; display: grid; place-items: center; font-weight: bold; color: #9fd4ff; }
+.ob-now img { width: 100%; height: 100%; object-fit: cover; }
+.ob-now b { position: absolute; right: 1px; top: 0; font-size: 9px; color: #fff; text-shadow: 0 0 2px #000; }
+.ob-now i { position: absolute; left: 0; bottom: 0; height: 3px; background: #59e05a; }
+.ob-now.ob-ready { border-color: #59e05a; }
+.ob-order { list-style: none; margin: 3px 0 0; padding: 0; font-size: 10px; color: #c8c9c0; }
+.ob-order li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ob-order li span { color: #888; font-variant-numeric: tabular-nums; }
+.ob-order li.ob-bld { color: #fff; }
+.ob-more { margin-top: 2px; font-size: 10px; color: #ffb12a; }
+.ob-open .ob-order { max-height: none; }

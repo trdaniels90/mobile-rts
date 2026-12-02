@@ -315,7 +315,7 @@ const DIAG = (() => {
         const gap = t - lastRaf;
         F.n++; F.sum += gap; if (gap > F.max) F.max = gap;
         if (gap > 33.4) F.o33++; if (gap > 50) F.o50++; if (gap > 100) F.o100++; if (gap > 250) F.o250++; if (gap > 1000) F.o1000++;
-        if (F.hist.length < 400) F.hist.push(Math.round(gap));
+        if (F.hist.length < 1200) F.hist.push(Math.round(gap));   // (a 10 s window at 120 fps; p99 needs them all)
         if (gap > 250) {
           const tk = ticksIn(lastRaf + 150, t - 50), want = Math.min(63, Math.floor((gap - 200) / 100));
           const s = { ms: Math.round(t), gap: Math.round(gap), gt: gt(), phase: curPhase, last: lastFrameInfo, at: new Date().toISOString().slice(11, 19),
@@ -455,6 +455,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
       const pm = performance.memory;
       const fr = F.n ? { frames: F.n, fps: r1(F.n / Math.max(0.001, F.sum / 1000)), meanMs: r1(F.sum / F.n), maxMs: Math.round(F.max), over33: F.o33, over50: F.o50, over100: F.o100, over250: F.o250, over1000: F.o1000,
         p95: (() => { const h = F.hist.slice().sort((a, b) => a - b); return h.length ? h[Math.floor(h.length * 0.95)] : null; })(),
+        p99: (() => { const h = F.hist.slice().sort((a, b) => a - b); return h.length ? h[Math.min(h.length - 1, Math.floor(h.length * 0.99))] : null; })(),
         game: F.gn ? { frames: F.gn, updMs: r1(F.upd / F.gn), updMax: Math.round(F.updMax), drawMs: r1(F.drw / F.gn), drawMax: Math.round(F.drwMax), otherMs: r1(F.oth / F.gn), otherMax: Math.round(F.othMax) } : null } : null;
       const sim = SIM.steps ? { steps: SIM.steps, ms: r1(SIM.all / SIM.steps), max: Math.round(SIM.max), grid: r1(SIM.grid / SIM.steps), units: r1(SIM.units / SIM.steps), collide: r1(SIM.sep / SIM.steps), proj: r1(SIM.proj / SIM.steps),
         path: r1(SIM.path / SIM.steps), pathsFound: SIM.pathN, prod: r1(SIM.prod / SIM.steps), ai: r1(SIM.ai / SIM.steps), aiMax: Math.round(SIM.aiMax), effects: r1(SIM.eff / SIM.steps), other: r1(SIM.other / SIM.steps) } : null;
@@ -462,6 +463,8 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
       const s = {
         sid, seq: seq++, reason, ms: Math.round(t), wall: Date.now(), iso: new Date().toISOString(), span: r1(span), vis: document.hidden ? 'hidden' : 'visible', phase: curPhase, stress: stressStage,
         frames: fr, stalls, workerStalls: wkMsg, sim, game: counts(), render: renderInfo(), audio: audioInfo(),
+        // unit visibility (art.js UNITVIS) in force over this window: the panel takes a snapshot at each switch
+        unitVis: typeof UNITVIS === 'object' ? { mode: UNITVIS.mode, inf: UNITVIS.P.inf, lum: UNITVIS.P.lum, sat: UNITVIS.P.sat, tlum: UNITVIS.P.tlum, edge: UNITVIS.P.edge, ell: UNITVIS.P.ell } : null,
         mem: {
           measured: pm ? { heapMB: MB(pm.usedJSHeapSize), totalMB: MB(pm.totalJSHeapSize), limitMB: MB(pm.jsHeapSizeLimit) } : 'not exposed by this browser',
           estimated: { canvas: cv, canvasMade: M.cvMade - prevM.cvMade, canvasMadeTotal: M.cvMade, canvasCollected: M.cvFreed, getContextNull: M.cvNull, imgMade: M.imgMade - prevM.imgMade, imgCollected: M.imgFreed,
@@ -500,7 +503,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         if (dirtySession && sessionDoc) { dirtySession = false; sessionDoc.updated = new Date().toISOString(); sessionDoc.snaps = seq; await put('sessions/' + sid, sessionDoc); }
         while (queue.length) {
           const s = queue[0];
-          try { await put(s.kind === 'pm' ? 'postmortems/' + s.data.sid : 'snaps/' + s.sid + '-' + String(s.seq).padStart(5, '0'), s.kind === 'pm' ? s.data : s); sent++; queue.shift(); }
+          try { await put(s.kind === 'glitch' ? 'glitches/' + s.doc.id : s.kind === 'pm' ? 'postmortems/' + s.data.sid : 'snaps/' + s.sid + '-' + String(s.seq).padStart(5, '0'), s.kind === 'glitch' ? s.doc : s.kind === 'pm' ? s.data : s); sent++; queue.shift(); }
           catch (e) { failed++; event('upload-failed', String(e).slice(0, 120)); if (String(e).includes('arge') || failed % 5 === 0) queue.shift(); break; }
         }
       } catch (e) { err('diag-upload', e); }
@@ -515,6 +518,25 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
       } catch (e) { err('diag-snap', e); }
     }
     D.flush = () => flush(true);
+    // Glitch report (DIAG > Report glitch): gl.js R.capture (the frame, every atlas page, evictions, each picture drawn
+    // checked against its atlas copy, the houses in view), with the last snapshot, to glitches/<sid>-<n>; the pictures
+    // in pieces of 200 KB to glitchimg/<sid>-<n>-<name>-<i> (a document has a size limit).
+    let glitchN = 0;
+    D.glitch = async (note) => {
+      if (typeof GLR !== 'object' || !GLR.capture || !GLR.on) throw new Error('needs WebGL drawing');
+      const cap = await GLR.capture(), id = sid + '-' + (++glitchN), imgs = [];
+      const send = async (name, url) => { const parts = Math.ceil(url.length / 200000); for (let i = 0; i < parts; i++) await put('glitchimg/' + id + '-' + name + '-' + i, { id, name, i, parts, data: url.slice(i * 200000, (i + 1) * 200000) }); imgs.push({ name, parts }); };
+      flush(true);
+      const doc = { id, sid, at: new Date().toISOString(), note: note || null, gt: typeof G !== 'undefined' && G ? Math.round(G.t) : null, battle, unitVis: typeof UNITVIS === 'object' ? { mode: UNITVIS.mode, inf: UNITVIS.P.inf } : null,
+        cam: typeof __ps === 'object' ? { x: Math.round(__ps.cam.x), y: Math.round(__ps.cam.y), z: __ps.cam.z } : null, frame: { w: cap.frame.w, h: cap.frame.h }, pages: cap.pages.map((p) => ({ page: p.page, gen: p.gen, rows: p.rows })),
+        evictions: cap.log, picturesChecked: cap.checked, mismatches: cap.mismatches, houses: cap.houses, glCache: GLR.diag ? GLR.diag() : null, last: last ? { seq: last.seq, frames: last.frames, game: last.game } : null, images: imgs };
+      if (!db) { queue.push({ kind: 'glitch', doc }); saveQ(); return { id, queued: true, mismatches: cap.mismatches.length, checked: cap.checked }; }
+      await send('frame', cap.frame.jpeg);
+      for (const p of cap.pages) await send('page' + p.page, p.jpeg);
+      await put('glitches/' + id, doc);
+      event('glitch', id + ': ' + cap.mismatches.length + ' of ' + cap.checked + ' pictures wrong in the atlas');
+      return { id, mismatches: cap.mismatches.length, checked: cap.checked, houses: cap.houses.length };
+    };
     setInterval(() => { if (!document.hidden) flush(false); }, SNAP_MS);
     // Alive mark, every second: what the next launch reads if this page dies.
     const alive = (bye) => { try { localStorage.setItem('rh-diag-alive', JSON.stringify({ sid, at: Date.now(), hidden: document.hidden, bye: !!bye, gt: gt(), phase: curPhase, stress: stressStage, lastFrameAgoMs: Math.round(now() - lastFrameAt), lastFrame: lastFrameInfo, battle, est: last ? last.mem.estimated.totalMB : null, units: last && last.game ? last.game.units : null })); } catch (_) {} };
@@ -587,7 +609,20 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         h += `<div style="margin:6px 0 2px;color:#f99">${gr[g]}</div>`;
         for (const [k, [label, what, kind]] of Object.entries(D.info)) if (kind === g) h += `<label style="display:block;margin:3px 0"><input type="checkbox" data-f="${k}" ${fl[k] ? 'checked' : ''}> ${label} <small style="color:#aaa">${what}</small></label>`;
       }
+      h += '<p><b>Seen something drawn wrong?</b><br><small>Keep it on screen, then tap: the screen, the picture atlases and a check of every picture are sent.</small><br><button data-a="glitch" style="background:#a33">Report glitch</button></p>';
       h += '<p><button data-a="apply">Apply flags and reload</button> <button data-a="clear">Clear flags</button></p>';
+      if (typeof UNITVIS === 'object') {   // live, mid-battle: no reload (a snapshot closes the window before each switch)
+        const on = (b) => (b ? ' style="outline:2px solid #ff0"' : '');
+        h += `<p style="margin:8px 0 4px"><b>Unit visibility</b> <small>(switches at once; each switch starts a new measuring window)</small></p><p>`;
+        if (!UNITVIS.supported()) h += '<small style="color:#f99">Enhanced and Competitive are unavailable with these graphics (no WebGL 2 drawing): units are drawn Classic.</small><br>';
+        for (const m of ['classic', 'enhanced', 'competitive']) h += `<button data-uv="${m}"${on(UNITVIS.mode === m)}>${m[0].toUpperCase() + m.slice(1)}</button> `;
+        h += '<br><small>Experiments, this battle only (the approved kinds: 115%, TC2, no rings)</small><br>';
+        for (const k of [1, 1.1, 1.15, 1.2]) h += `<button data-inf="${k}"${on(UNITVIS.P.inf === k)}>${Math.round(k * 100)}%</button> `;
+        h += '<br>';
+        for (const [k, sat, tl] of [['D colour', 0.45, 0.15], ['TC1', 0.75, 0.25], ['TC2', 1.05, 0.35]]) h += `<button data-tc="${sat},${tl}"${on(UNITVIS.P.sat === sat)}>${k}</button> `;
+        h += `<button data-ell="1"${on(UNITVIS.P.ell > 0)}>Ground rings</button>`;
+        h += '</p>';
+      }
       h += '<p><b>Stress test</b><br><small>AI against AI on Copper Bluffs (if this device has it, else the map named), units added every 45 s: 10, 20, 40, 60, 80, 100 a side. Leave it running about 5 minutes.</small><br><button data-a="stress">Start stress test</button></p>';
       h += '<p><button data-a="flush">Upload now</button> <button data-a="hud">HUD on/off</button> <button data-a="export">Export (copy)</button> <button data-a="close">Close</button></p>';
       h += '<p><button data-a="off">Turn diagnostics off on this device</button></p>';
@@ -599,10 +634,25 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
       e.stopPropagation();
       const cb = e.target.closest('[data-f]');
       if (cb) { fl[cb.dataset.f] = cb.checked; if (cb.checked && cb.dataset.f === 'fps30') fl.fps60 = false; if (cb.checked && cb.dataset.f === 'fps60') fl.fps30 = false; return; }
+      const uv = e.target.closest('[data-uv],[data-inf],[data-tc],[data-ell]');
+      if (uv && typeof UNITVIS === 'object') {
+        D.flush();   // (the window so far, in the old setting)
+        if (uv.dataset.uv) UNITVIS.set(uv.dataset.uv);
+        else if (uv.dataset.inf) UNITVIS.setInf(+uv.dataset.inf);
+        else if (uv.dataset.ell) UNITVIS.P.ell = UNITVIS.P.ell > 0 ? 0 : 0.7;
+        else if (UNITVIS.mode !== 'classic') { const [a, b] = uv.dataset.tc.split(',').map(Number); UNITVIS.P.sat = a; UNITVIS.P.tlum = b; }   // (this battle only)
+        D.event('unitvis', UNITVIS.mode + ' inf ' + UNITVIS.P.inf);
+        draw(); return;
+      }
       const a = e.target.closest('[data-a]'); if (!a) return;
       const k = a.dataset.a;
       if (k === 'apply' || k === 'clear') { const f = k === 'clear' ? {} : Object.fromEntries(Object.entries(fl).filter(([, v]) => v)); D.setFlags(f); D.event('flags-set', Object.keys(f).join(',')); D.flush(); setTimeout(() => { location.hash = ''; location.reload(); }, 600); }
       else if (k === 'stress') { box.hidden = true; DiagStress.start(); }
+      else if (k === 'glitch') {
+        box.hidden = true;   // (the panel off the screen before the frame is captured)
+        say('Capturing...');
+        setTimeout(() => D.glitch().then((r) => { box.hidden = false; say(r.queued ? 'Saved on this device (no connection): sent later.' : `Sent (${r.id}): ${r.checked} pictures checked, ${r.mismatches} wrong in the atlas, ${r.houses} houses in view.`); }).catch((e) => { box.hidden = false; say('Report failed: ' + ((e && e.message) || e)); }), 50);
+      }
       else if (k === 'flush') { D.flush(); setTimeout(draw, 1500); }
       else if (k === 'hud') { hudOn = !hudOn; try { localStorage.setItem('rh-diag-hud', hudOn ? '1' : '0'); } catch (_) {} }
       else if (k === 'export') { const t = D.export(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => say('Copied ' + Math.round(t.length / 1024) + ' KB')).catch(() => { const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'width:100%;height:200px'; box.append(ta); ta.select(); }); }
@@ -624,6 +674,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         if (s && s.game) lines.push(`units ${s.game.units} proj ${s.game.proj} fx ${s.game.fx} pathQ ${s.game.pathQ}`);
         lines.push(`est GPU tex ${(m.texBytes / 1048576).toFixed(0)} MB rb ${(m.rbBytes / 1048576).toFixed(0)} MB  canvas ${s ? s.mem.estimated.canvas.MB : '?'} MB`);
         if (DiagStress.note && DiagStress.running) lines.push(DiagStress.note);
+        if (typeof UNITVIS === 'object') lines.push(`units look ${UNITVIS.mode} inf ${Math.round(UNITVIS.P.inf * 100)}%  calls ${typeof GLR === 'object' ? GLR.calls : '?'}`);
         lines.push(`up ${st.sent} q ${st.queue}${st.flags.length ? '  flags ' + st.flags.join(',') : ''}`);
         hud.textContent = lines.join('\n');
       }
