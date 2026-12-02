@@ -109,7 +109,7 @@ def backdrop(im):   # rhveh.js cameoPic: makeCameo's backdrop at 4 x 64 x 48, th
     g.alpha_composite(v, ((W - v.width) // 2, (H - v.height) // 2 + 6)); return g
 cameo_shot = opt('--cameo-shot')
 rows = [row([titled(backdrop(cam), 'Build-menu picture (from the model, R 12, makeCameo\'s view)', size=13)] +
-            ([titled(Image.open(cameo_shot), 'The game\'s own build-menu pictures (overlap.js): the Soviets\' main and teammate colours', size=13)] if cameo_shot and os.path.exists(cameo_shot) else []))]
+            ([titled(Image.open(cameo_shot), 'The game\'s build menu (overlap.js): Soviet main and teammate from the model; the Allies\' colours (they cannot build it) keep the voxel picture', size=13)] if cameo_shot and os.path.exists(cameo_shot) else []))]
 wr = []
 for t in (TYP, 'htank'):
     for f in (0.6, 2.4):

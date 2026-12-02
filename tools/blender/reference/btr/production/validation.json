@@ -1,0 +1,18 @@
+{
+ "lines": [
+  "Production: btr_hd.py production (32 facings at R 4, about 20 min) and cameo --hi, the approved model (Gate 2 dc653b1, Gate 3 aac49c9); geometry and materials unchanged",
+  "  mask-edge step (red, amber lamps excepted): 596 px added in the layers, 41 in the cameo",
+  "Packed: pack.py <layers> . btr --muzzle 4.65 0.0 --turret-off 1.0 --cameo <dir> --native soviets -> vehicles/btr/ (670 KB; sheets 2036 x 188, shadows 2032 x 140; hash 8c34b55ec4a9); --check: sheets current",
+  "Registration: mount pivot 1.0 game px ahead of the centre, zc 8.6 (the mount's middle and the gun's axis); muzzle 4.65 out from the pivot, lift 0.0 (axis 8.6 + 0.0 = 8.6 above the ground)",
+  "verify_layers.py: clipping and pivots fine at all 32 facings; layers against the approved Gate 2 R 4 renders at shift (0, 0), mean 1.2-1.7 / 255; muzzle within 0.30 game px of the gun tip (mean 0.19)",
+  "team_check32.py (Soviet-native: red): red outside the mask 0 / 0 / 0 px at 4, 2, 1 px a game px; masked but not red 205 / 24 / 0 px (1.3% of the masked area: the panels' own lit bevels and deepest shade)",
+  "production_sheet.py team: 0 px red outside the mask (facing down-right, left, the build-menu picture)",
+  "btr_check.js (PC 1440 x 900 and emulated iPhone 13): line-ups at normal and furthest zoom, no errors; fire: 93 of 93 btr tracers from the drawn gun tip, 0 px off, at the expected height (7.18 px = (zc + lift) x VK), kick 0.6; wreck no errors",
+  "battle.js --mine apc --theirs btr (PC and iPhone, MP4s): both sides fired, Allied APC and btr wrecks, no errors",
+  "overlap.js --types btr,htank --faction soviets: closest 20.4 px apart (r 9), build-menu picture in Soviet main and teammate colours from the model, no errors",
+  "Frame times (emulated, software WebGL; noisy, 2x run to run, the Allied APC's runs swing the other way): PC 179 ms pre-rendered / 204 voxel; iPhone 142 / 72; frames 48.3 MB for all pre-rendered vehicles",
+  "fidelity.js VTYPE=btr (detail kept): iPhone normal 39%, max 94%; PC 1x normal 81%; PC 2x max 114%; midnight max 40%. PC 2x max is 6-9 points under the approved vehicles (120-123%), still over 100%: every master detail shown, less sharpening gain",
+  "Regressions (rhveh.js TYPES changed): Medium, Heavy, Light, Mammoth, Ranger and Allied APC all 'matches the approved reference'; twin_guns.js every gun frame correct",
+  "Game side, drawing only: rhveh.js TYPES + btr, sw.js ART, perf.js label; no data.js, world.js, snapshot or server change; ?veh=voxel and missing sheets fall back to the voxel btr (perf runs)"
+ ]
+}

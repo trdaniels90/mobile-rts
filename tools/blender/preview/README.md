@@ -78,6 +78,7 @@ Approval (workflow steps 4-5) and checks (step 11; serve the repo over http firs
     apc_gate2_sheet.py <repo> <in dir> <out dir>  # the APC's Gate 2 sheets A-C (see its docstring)
     apc_check.js <out> [lineup] [fire] [wreck] [perf] ; apc_gate4_sheet.py <repo> <out dir> ...   # the APC's Gate 4 checks and sheets
     btr_gate2_sheet.py <repo> <in dir> <out dir>  # the Soviet btr's Gate 2 sheets A-C, against the locked Allied APC (see its docstring)
+    btr_check.js <out> [lineup] [fire] [wreck] [perf] ; btr_gate4_sheet.py <repo> <out dir> ...   # the btr's Gate 4 checks and sheets
     prod_layers_render.py <script> <out> [--dirs ..]   # h/t/g/a layer renders made as production makes them, for gate3_sheet.py --layers
     apc_rev2_sheet.py <repo> <rev 1> <rev 2> <out.png> [--battle <png>]   # the APC's Revision 2 before-and-after sheet (rear views)
 

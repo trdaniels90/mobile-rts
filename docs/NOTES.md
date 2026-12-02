@@ -4647,6 +4647,32 @@ Blender. The Soviet `btr` is a separate type and out of scope.
 - `gate3_sheet.py`: captions for `apc` and `btr` in its reference names; `--title-note` for the sheet's title (default the
   Mammoth's " (Revision 2)", so its sheets rebuild as before).
 
+### btr Gate 4: production and integration (2026-12-02, owner: Gate 3 approved at aac49c9; awaiting the owner's final approval; not released)
+
+- **Production:** `btr_hd.py <layers> production` (32 facings at R 4, about 20 min) and `cameo --hi`, the approved model unchanged.
+  New local `fix_masks` for red (the APC's step with a red test, amber lamps excepted): 596 px added in the layers, 41 in the cameo.
+  Packed: `pack.py <layers> . btr --muzzle 4.65 0.0 --turret-off 1.0 --cameo <dir> --native soviets` -> `vehicles/btr/` (670 KB;
+  sheets 2036 x 188, shadows 2032 x 140; hash 8c34b55ec4a9). zc 8.6 = the mount's middle and the gun's axis, so the muzzle lift
+  is 0.0 (axis 8.6 above the ground, as recorded at Gate 2); the gun tip 5.65 ahead of the centre.
+- **Game side (drawing only; no data.js, world.js, snapshot or server change):** rhveh.js `TYPES` adds `btr`; sw.js caches its
+  sheets; perf.js names it. Recoil 0.6, the machine gun's small flash at the tip and tracers from the drawn gun come from the shared
+  code (art.js `draw === 'apc'`, rhveh.js vehTracerFrom), the masters drawn as they are for the Soviets' main colour and its build-menu
+  picture (manifest `native`), other sides through the mask. The voxel btr stays the fallback (`?veh=voxel`, sheets not loaded).
+- **Checks:** verify_layers.py (no clipping, whole-px pivots, layers against the approved R 4 renders at (0, 0), mean 1.2-1.7 / 255;
+  muzzle within 0.30 px); team_check32.py and production_sheet.py team, now reading red for a Soviet-native vehicle (0 / 0 / 0 px
+  red outside the mask; 205 / 24 / 0 masked px not red: the panels' lit bevels and deepest shade); new `preview/btr_check.js` (a copy
+  of apc_check.js, the btrs on the Soviet side): line-ups beside the Allied APC, Heavy and Medium Tanks, 93 of 93 tracers from the
+  drawn tip (0 px off, at the expected height), wrecks, frame times (emulated, noisy); battle.js `--mine apc --theirs btr` (MP4s);
+  overlap.js `--types btr,htank --faction soviets` (20.4 px apart, r 9; the build-menu picture in Soviet main and teammate colours,
+  the Allies' colours, which cannot build it, keep the voxel picture as for the Heavy Tank); fidelity.js VTYPE=btr (kept iPhone
+  normal 39%, max 94%, PC 1x normal 81%, PC 2x max 114%, midnight max 40%: PC 2x max 6-9 points under the approved vehicles, still
+  over 100%); the six approved vehicles' regressions all match their references, twin_guns.js all correct.
+- Sheets: `tools/blender/reference/btr/production/` (A inventory, B 32 facings with the cameo, C layers, D team colours (32 facings
+  x 6 colours; two facings and the cameo), E cameo and wreck, F in play beside the APC, G zoom, H battle, I validation;
+  verify_layers.png; `ingame/` MP4s, report.json, screenshots). Sheet tool `preview/btr_gate4_sheet.py` (a copy of apc_gate4_sheet.py).
+- After the owner's final approval: the regression baseline (`VTYPE=btr fidelity.js <run> regress`, `fidelity_check.py --type btr
+  --update`, pairs, `directions_ref.py . btr`), the template's and CLAUDE.md's lists.
+
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 
 `src/diag.js`: telemetry, a worker heartbeat, isolation flags and a stress test, on only in the owner's
