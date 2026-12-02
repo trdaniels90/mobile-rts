@@ -1,0 +1,3 @@
+pc {"mine":4,"theirs":4,"enemyPal":"soviets","night":0,"firedMine":{"apc":4},"firedTheirs":{"btr":4},"theirShotsByGun":{"1":0,"-1":0,"undefined":null},"alive":6,"wrecks":["apc","btr"],"frames":3552,"rs":4,"z":4,"secs":32} no errors
+iphone {"mine":4,"theirs":4,"enemyPal":"soviets","night":0,"firedMine":{"apc":3},"firedTheirs":{"btr":4},"theirShotsByGun":{"1":0,"-1":0,"undefined":null},"alive":6,"wrecks":["apc","btr"],"frames":3552,"rs":4,"z":3.5,"secs":33} no errors
+CHECKSDONE
