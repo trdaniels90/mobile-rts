@@ -7369,7 +7369,20 @@ function updateEffects(dt) {
   updateSamPits(dt);
   for (let i = n0; i < G.effects.length; i++) G.effects[i].sent = true;
   G.inFx = false;
+  capFx('smoke', FX_CAP.smoke);
+  capFx('fire', FX_CAP.fire);
   G.effects = G.effects.filter((fx) => fx.t < fx.life);
+}
+// Caps on smoke puffs and flames alive at once over the whole map (owner, 2026-12-02, both modes: the co-op on Twin Lakes
+// fell to 10 fps on a PC with 1,788 effects in view while burning bases and woods piled them up). Over a cap, the puffs
+// nearest their end (the faintest) end now; new ones keep coming, so fires and plumes thin out rather than stop. Looks only.
+const FX_CAP = { smoke: 400, fire: 150 };
+function capFx(type, cap) {
+  let n = 0;
+  for (const fx of G.effects) if (fx.type === type) n++;
+  if (n <= cap) return;
+  const list = G.effects.filter((fx) => fx.type === type).sort((a, b) => b.t / b.life - a.t / a.life);
+  for (let i = 0; i < n - cap; i++) list[i].t = list[i].life;   // (dropped by the filter after)
 }
 // Power plant smoke, out of each stack (plantStacks in models.js). The Allied coal chimneys send up a
 // steady dark plume that rises, slows, spreads, drifts with the wind and thins away; the Soviet

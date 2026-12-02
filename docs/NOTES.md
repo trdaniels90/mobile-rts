@@ -4167,3 +4167,17 @@ vehicle). The host alone adds the credits (`!G.remote`); a guest's credits arriv
 - report.js `settings()`: `stats.settings` and the black box's `set`: `hd`, `hdSprites`, `hdGround`, `gl`, `vis` (unit
   visibility), `fps` (30/60), `roomy`. Query: `select id, stats->'settings', stats->'crash'->'set' from matches ...`.
 - Checked (headless, HD on): phone 3 v 3 15,728 ordinary pictures and no HD; back to two sides, HD again; desktop 3 v 3 HD.
+
+## Caps on smoke and flames (2026-12-02, after 2026.12.02.1, not released, owner's pick for both modes, looks only)
+
+The owner's co-op on Twin Lakes (2026.12.02.1, two PCs, 2 v 2 AI) fell from 44 to 10 fps over 23 minutes while the
+simulation stayed near 2 ms a frame: 1,788 effects in view at the end (`frames.minutes[].dp.nFx`), drawing up to 55 ms and
+the GPU 36 ms with HD on. Smoke made almost all of it: burning bases, wrecks and woods (world.js `treeFires`,
+`structureDamageFx`, `smoulder`) keep puffing long after the fighting.
+
+- world.js `FX_CAP` (smoke 400, fire 150) and `capFx`, run at the end of `updateEffects` on every copy (single player, the
+  host, the server and online guests, which run their own effects). Over a cap, the puffs nearest their end (the faintest)
+  end now; new ones keep coming, so plumes get shorter and fires thinner rather than stopping. Nothing in the battle
+  changes and nothing is sent differently.
+- Measured headless (`G.me = 0` so tree fires make flames and smoke; a 2 v 2 of computers on Twin Lakes, 18 minutes):
+  smoke and flames alive at once peaked at 1,480-2,160 a minute from minute 10 before, 400-456 after.
