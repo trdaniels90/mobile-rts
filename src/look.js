@@ -1326,10 +1326,11 @@ function lookGround(g, x0, y0, x1, y1, shows) {
     if (x < x0 - 10 || x > x1 + 10 || y < y0 - 10 || y > y1 + 10) continue;
     bands[Math.min(B - 1, Math.max(0, Math.floor((1 - (G.t - tr[4]) / TRACK_LIFE) * B)))].push(tr);
   }
-  g.save(); g.lineWidth = 2.2; g.lineCap = 'butt';
+  const tA = typeof V13 === 'object' ? V13.trackA : 1, tW = typeof V13 === 'object' ? V13.trackW : 1;   // (V13 assessment switches; 1 by default)
+  g.save(); g.lineWidth = 2.2 * tW; g.lineCap = 'butt';
   for (let b = 0; b < B; b++) {
     if (!bands[b].length) continue;
-    g.strokeStyle = snow ? `rgba(60,70,92,${(0.18 + b * 0.12).toFixed(2)})` : `rgba(22,17,10,${(0.2 + b * 0.13).toFixed(2)})`;
+    g.strokeStyle = snow ? `rgba(60,70,92,${((0.18 + b * 0.12) * tA).toFixed(3)})` : `rgba(22,17,10,${((0.2 + b * 0.13) * tA).toFixed(3)})`;
     const L = bands[b];
     for (let i = 0; i < L.length; i += 1500) {   // (stroked 1,500 at a time: gl.js makes lines of up to 4,000 segments a stroke)
     g.beginPath();

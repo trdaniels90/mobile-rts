@@ -344,7 +344,7 @@ const UNITVIS = (() => {
 // Soldiers' pictures are marked (s.inf) so blit can draw them P.inf larger wherever they are drawn: alive, dying, on a
 // parachute, a pilot, boarding (models.js is not changed: the baked sprites' check hashes it).
 if (typeof infSprite === 'function') { const orig = infSprite; infSprite = function (u, pal, frame) { const s = orig(u, pal, frame); if (s) s.inf = true; return s; }; }
-let blitFx = null, blitEll = null, infK = 1;   // (blitEll: the unit whose ground ellipse blit draws, over its shadow and under it)   // (drawUnitBody: what blit marks the unit's own pictures with, for gl.js)
+let blitFx = null, blitEll = null, infK = 1, blitVK = 1;   // (blitVK: the unit's own picture scale, ?unitdraw= and the V13 switches: drawUnitBody1)   // (blitEll: the unit whose ground ellipse blit draws, over its shadow and under it)   // (drawUnitBody: what blit marks the unit's own pictures with, for gl.js)
 const ellPics = new Map();   // team colour and size -> its ground ellipse (variant E); a few colours x a few sizes, made once
 function unitEllipse(g, u) {
   if (u.cls === 'air' || u.chute > 0 || (u.def.sub && !u.exposed)) return;
@@ -369,13 +369,15 @@ function blit(g, s, x, y, shadow, on) {
     const m = g.getTransform(), X = m.a * x + m.c * y + m.e, Y = m.b * x + m.d * y + m.f;
     const R = frameRound, px = on ? on[0] + R(X - on[2]) : R(X), py = on ? on[1] + R(Y - on[3]) : R(Y);
     g.upright = false; g.setTransform(1, 0, 0, 1, 0, 0);
-    const k = s.inf && typeof GLR !== 'undefined' && GLR.ufxOk ? UNITVIS.P.inf : 1;
-    if (k !== 1) {   // a soldier drawn larger round his feet (the anchor); unsmoothed, sharp-sampled by gl.js (look only)
-      const sm = g.imageSmoothingEnabled; g.imageSmoothingEnabled = false;
+    const inf = s.inf && typeof GLR !== 'undefined' && GLR.ufxOk, k = (inf ? UNITVIS.P.inf * V13.inf : 1) * blitVK;
+    if (k !== 1) {   // a soldier drawn larger round his feet (the anchor), unsmoothed and sharp-sampled by gl.js; or a unit's pictures at its own scale (blitVK; looks only)
+      const sm = g.imageSmoothingEnabled; if (inf) g.imageSmoothingEnabled = false;
       if (shadow !== false && s.sh) { g.globalAlpha = s.sh._a || 0.45; g.drawImage(s.sh, px + R(s.sox * k), py + R(s.soy * k), picW(s.sh) * k, picH(s.sh) * k); g.globalAlpha = 1; }
       if (blitEll) { g.setTransform(m); unitEllipse(g, blitEll); blitEll = null; g.setTransform(1, 0, 0, 1, 0, 0); g.upright = false; }
       if (ol) g.drawImage(ol.img, px + R(ol.ox * k), py + R(ol.oy * k), picW(ol.img) * k, picH(ol.img) * k);
-      if (typeof GLR !== 'undefined' && GLR.ufxOk) GLR.ufx = blitFx ? UNITVIS.fxFor(blitFx.team, blitFx.edge & 1, true) : UNITVIS.plainSharp;
+      const T = g._tilt;   // (slope riding, as below)
+      if (T) { if (T.x0 === undefined) { T.x0 = px; T.y0 = py; } g.setTransform(1, T.a, 0, 1 + T.c, 0, -T.a * T.x0 - T.c * T.y0); }
+      if (typeof GLR !== 'undefined' && GLR.ufxOk) GLR.ufx = inf ? (blitFx ? UNITVIS.fxFor(blitFx.team, blitFx.edge & 1, true) : UNITVIS.plainSharp) : blitFx;
       g.drawImage(s.img, px + R(s.ox * k), py + R(s.oy * k), picW(s.img) * k, picH(s.img) * k);
       if (typeof GLR !== 'undefined') GLR.ufx = null;
       g.imageSmoothingEnabled = sm;
@@ -3556,20 +3558,30 @@ function drawBoarding(g, fx) {
 // the terrain branch's look) until V13 (battlefield scale and camera zoom) decides; footprints are never changed by it.
 const UNIT_DRAW = (typeof location !== 'undefined' && +((location.search.match(/[?&]unitdraw=([\d.]+)/) || [])[1])) || 1;
 const VEH_TILT = typeof location !== 'undefined' && /[?&]vtilt=1\b/.test(location.search);
+// V13 assessment switches (2026-12-02, looks only, all 1 by default: nothing changes unless the address asks; for identical-
+// camera comparisons a test may change them at run time): vehicles drawn v13veh times their size (about the spot they stand
+// on), soldiers v13inf times their present drawn size, tread marks at v13trackA of their opacity and v13trackW of their width.
+// Footprints, collision and the simulation never see them.
+const V13 = (() => { const q = typeof location !== 'undefined' ? location.search : '', n = (k) => { const m = new RegExp('[?&]' + k + '=([\\d.]+)').exec(q); return m ? +m[1] : 1; };
+  return { veh: n('v13veh'), inf: n('v13inf'), trackA: n('v13trackA'), trackW: n('v13trackW') }; })();
+if (typeof window !== 'undefined') window.V13 = V13;
 function drawUnitBody(g, u, t) {
   const P = UNITVIS.P, glOn = typeof GLR !== 'undefined' && GLR.on && !GLR.paused, gl = glOn && GLR.ufxOk;
   blitOutline = unitOutlineCol(u);   // (B, the old outline pictures: only with ?outline= in the address; never a fallback)
-  infK = gl ? P.inf : 1;
+  infK = gl ? P.inf * V13.inf : 1;
   blitFx = gl && (P.lum !== 1 || P.sat || P.tlum || P.night || P.edge) ? UNITVIS.fxFor(u.team, P.edge > 0 && !(u.def.sub && !u.exposed)) : null;
-  if (gl && !blitFx && P.inf !== 1 && u.cls === 'inf') blitFx = UNITVIS.fxFor(u.team, false);   // (sharp sampling only: blit adds it)
+  if (gl && !blitFx && P.inf * V13.inf !== 1 && u.cls === 'inf') blitFx = UNITVIS.fxFor(u.team, false);   // (sharp sampling only: blit adds it)
   blitEll = P.ell && gl ? u : null;   // (blit draws it with the unit's first picture, the body)
   try { drawUnitBody1(g, u, t); } finally { blitOutline = null; blitFx = null; blitEll = null; }
 }
 function drawUnitBody1(g, u, t) {
-  if (UNIT_DRAW === 1) return drawUnitBody0(g, u, t);
+  const K = UNIT_DRAW * (u.cls === 'veh' && !(u.def && u.def.naval) ? V13.veh : 1);
+  if (K === 1) return drawUnitBody0(g, u, t);
+  // (the spots the pictures hang on scale about the unit's own spot through the transform; the pictures themselves through
+  // blitVK, since an upright picture is drawn at its own size whatever the transform: gl.js and the canvas alike)
   const m = g.getTransform();
-  g.translate(u.x, u.y); g.scale(UNIT_DRAW, UNIT_DRAW); g.translate(-u.x, -u.y);
-  try { return drawUnitBody0(g, u, t); } finally { g.setTransform(m); }
+  g.translate(u.x, u.y); g.scale(K, K); g.translate(-u.x, -u.y); blitVK = K;
+  try { return drawUnitBody0(g, u, t); } finally { g.setTransform(m); blitVK = 1; }
 }
 function drawUnitBody0(g, u, t) {
   drawVar = G.teams[u.team].variant | 0;
