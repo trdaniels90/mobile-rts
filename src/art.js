@@ -938,6 +938,7 @@ function standOnGround(tg, x, y, R, fn) {
 // A burnt-out wreck painted into the ground, so it stays for the rest of the battle: the burning hull as it stood (drawHusk).
 // seed: the char pattern (given by the marks list, so a tile painted again shows the same wreck).
 function bakeWreck(tg, x, y, def, face, tface, noTurret, seed = (Math.random() * 1e6) | 0) {
+  if (!def) return;   // (a wreck kept by a co-op save from before 2026-12-02 lost its unit: save.js plain)
   const fake = { def, face, tface, load: 0 };
   const hs = hullSprite(fake, BURNT), ts = !noTurret && turretSprite(fake, BURNT);
   standOnGround(tg, x, y, 48, (g) => {

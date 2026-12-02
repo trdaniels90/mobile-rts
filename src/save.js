@@ -34,13 +34,18 @@ const SaveGame = (() => {
     return new TYPED[type](u.buffer);
   }
 
+  // A plain object, from this realm or another: the game server (server/headless.js) runs the game in a vm context but hands
+  // it Node's own JSON, so what netcore.js pack() makes there has the other realm's Object.prototype. Before 2026-12-02 those
+  // were saved as null: every kept wreck mark of a saved co-op battle (G.keepMarks) lost its unit, and phones continuing it
+  // failed drawing them (models.js hullSprite: d.type), which also turned off the resident ground.
+  const plain = (v) => { const p = Object.getPrototypeOf(v); return p === Object.prototype || p === null || (Object.getPrototypeOf(p) === null && typeof p.constructor === 'function' && p.constructor.name === 'Object'); };
   function freeze(root) {
     const ids = new Map(), nodes = [];
     const enc = (v) => {
       if (v === null || typeof v !== 'object') return typeof v === 'number' && !Number.isFinite(v) ? { $n: String(v) } : v;
       if (STATIC.has(v)) return { $s: STATIC.get(v) };
       if (ArrayBuffer.isView(v)) return TYPED[v.constructor.name] ? { $a: v.constructor.name, d: b64(v) } : null;
-      if (Object.getPrototypeOf(v) !== Object.prototype && !Array.isArray(v)) return null;   // canvases, maps and the like
+      if (!Array.isArray(v) && !plain(v)) return null;   // canvases, maps and the like
       let id = ids.get(v);
       if (id !== undefined) return { $r: id };
       ids.set(v, (id = nodes.length));

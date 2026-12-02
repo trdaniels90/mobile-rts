@@ -4129,3 +4129,21 @@ vehicle). The host alone adds the credits (`!G.remote`); a guest's credits arriv
   (`top: var(--ts)`, no top border; the selection panel against the left edge too), both 34 px, at z-index 8 so the
   Options tab's larger touch area (it reaches below the strip) does not take their taps. The announcer moves to `--ts + 44px`.
 - **Announcer on touch screens: 14 px** (owner, 2026-12-01: "way smaller"), both orientations; one line for most messages.
+
+## Co-op crash loop after continuing a saved 3 v AI (2026-12-02, not released, online co-op; the server must be redeployed)
+
+- Owner: a 3 v AI on Lakes (2026.12.01.6), all on iPhones, "crashed a bunch and we had to reload the save constantly".
+- Evidence (matches 929c0253, bc76f8a1, 40b2c1c5, 9e340aaa; coop save 4ff74bd1): every phone's black box (`stats.crash`) after
+  "resume pve" reads `gl resident off: tick: null is not an object (evaluating 'd.type')`, then the same error in draw
+  (805 and 1187 times), and the page died while open with WebGL drawing (iOS ending it, most likely for memory).
+- Cause: server/headless.js hands the vm context Node's own `JSON`, so netcore.js `pack()` on the server makes objects with
+  the other realm's `Object.prototype`; save.js `freeze` took them for canvases and saved them as null. Every wreck in
+  `G.keepMarks` (`{ $d: [...] }` unit) came back null after a save, the phones got them in `marks` on continuing, and drawing
+  them threw in models.js `hullSprite`. That threw inside gl.js `resStart`, which turned the resident (compressed) ground
+  off, so the ground went back to tile canvases and textures (the memory the phone work of 2026-11-21 took away), and the
+  phones were killed; continuing the save brought the same marks back each time.
+- Fix: save.js `plain` (a plain object from any realm); art.js `bakeWreck` skips a wreck with no unit (the saves already
+  made keep their null wrecks; their debris is still drawn). Check: a packed wreck survives `freeze`/`thaw` (null before);
+  `tools/sim/server-coop-save.js` passes.
+- Not known: why the first crash came, about 20 minutes into the fresh battle (no error reported before it; the black box
+  of that session was overwritten by the later ones). 500+ units in a 3 v 3 at DPR 3 is near the phones' memory limit.
