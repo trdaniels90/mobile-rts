@@ -4,6 +4,14 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.02.3', date: '2 December 2026', title: 'Steadier on older computers', groups: [
+    ['Fixed', [
+      'After a graphics hiccup (the screen flashing white), structures could go invisible for the rest of the battle. They now stay.',
+    ]],
+    ['Changed', [
+      'With HD graphics on, a computer whose graphics cannot keep up now lowers the picture by itself mid-battle, with a short note, so the battle stays smooth. The next battle starts in full HD again.',
+    ]],
+  ] },
   { v: '2026.12.02.2', date: '2 December 2026', title: 'Smoother late battles', groups: [
     ['Changed', [
       'Burning bases, wrecks and woods no longer pile up endless smoke. Late in big battles the smoke and flames thin out a little, so the game stays much smoother.',
