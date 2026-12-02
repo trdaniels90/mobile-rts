@@ -41,7 +41,11 @@ def recolour(col, mk, stops, lo, hi):   # rhveh.js sheetFor
     a = (mk / 255.0) * (col[..., 3] > 0); o = col.astype(float).copy()
     for ch in range(3): o[..., ch] = col[..., ch] + (c[..., ch] - col[..., ch]) * a
     return o
-blue = lambda c: (c[..., 2] > c[..., 0] + 60) & (c[..., 2] > c[..., 1] + 45) & (c[..., 3] > 200)
+SOV = man.get('native', 'allies') == 'soviets'   # (masters in Soviet red, the btr: the team colour looked for is red, amber lamps excepted)
+TC = 'red' if SOV else 'blue'
+if SOV: blue = lambda c: (c[..., 0] > c[..., 1] + 60) & (c[..., 0] > c[..., 2] + 45) & (c[..., 1] < c[..., 2] + 25) & (c[..., 3] > 200)
+else: blue = lambda c: (c[..., 2] > c[..., 0] + 60) & (c[..., 2] > c[..., 1] + 45) & (c[..., 3] > 200)
+loose = (lambda c: (c[..., 0] > c[..., 1] + 20) & (c[..., 0] > c[..., 2] + 12)) if SOV else (lambda c: (c[..., 2] > c[..., 0] + 20) & (c[..., 2] > c[..., 1] + 12))
 col4 = np.asarray(Image.open(os.path.join(D, man['sheets']['color'])).convert('RGBA')).astype(int)
 mk4i = Image.open(os.path.join(D, man['sheets']['mask'])).convert('L'); mk4 = np.asarray(mk4i).astype(int)
 lo, hi = ramp(col4, mk4)
@@ -60,10 +64,10 @@ for k in [R] + list(man.get('levels', [])):
             s = int((blue(c) & (m < 60)).sum()); stray += s
             if s > worst[0]: worst = (s, '%s %d' % (part, i))
             # recoloured but not team colour: mask over 128 on clearly non-blue pixels (grey, black, white stars excluded by the mask)
-            nb = (c[..., 3] > 200) & ~((c[..., 2] > c[..., 0] + 20) & (c[..., 2] > c[..., 1] + 12)) & (m > 128)
+            nb = (c[..., 3] > 200) & ~loose(c) & (m > 128)
             wrong += int(nb.sum())
     report[k] = (stray, wrong, worst)
-    print('level %d (%d px a game px): blue outside the mask %d px (worst %s: %d); masked but not blue %d px' % (k, k, stray, worst[1], worst[0], wrong))
+    print('level %d (%d px a game px): %s outside the mask %d px (worst %s: %d); masked but not %s %d px' % (k, k, TC, stray, worst[1], worst[0], TC, wrong))
 if outp:
     F = lambda n: ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', n)
     FB = lambda n: ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', n)
@@ -85,5 +89,5 @@ if outp:
     for i in range(N): d.text((150 + i * cw + cw // 2 - 6, 50), str(i), fill=(165, 165, 170), font=F(11))
     y = 70 + len(PALS) * ch + 12
     for k, (st, wr, wo) in report.items():
-        d.text((10, y), 'Frames at %d px a game px: blue outside the mask %d px%s; masked but not blue %d px' % (k, st, ' (worst %s: %d)' % (wo[1], wo[0]) if wo[0] else '', wr), fill=(236, 236, 236), font=F(13)); y += 22
+        d.text((10, y), 'Frames at %d px a game px: %s outside the mask %d px%s; masked but not %s %d px' % (k, TC, st, ' (worst %s: %d)' % (wo[1], wo[0]) if wo[0] else '', TC, wr), fill=(236, 236, 236), font=F(13)); y += 22
     s.save(outp); print('wrote', outp, s.size)

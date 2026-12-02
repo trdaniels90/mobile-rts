@@ -219,6 +219,33 @@ MUZZLE = ((GA[0] + GLEN) / 4, (PIV[2] + GA[2]) / 4)                         # (g
 RH.rig([hull], [turret], [barrel], turret_at=PIV, gun_at=GA)
 CONCEPT = [('dir0_e', (0.0, 0.0)), ('dir6_n', (6 * math.pi / 4, 6 * math.pi / 4)), ('dir4_w', (math.pi, math.pi)),
            ('dir5_nw', (5 * math.pi / 4, 5 * math.pi / 4)), ('dir3_sw', (3 * math.pi / 4, 3 * math.pi / 4)), ('dir1_se', (math.pi / 4, math.pi / 4))]
-# Production (Gate 4, after approval): zc is set there (data.js tz 10 is the voxel's; the mount's middle is about 8.6).
+# Production (Gate 4): zc 8.6 game px, the height the mount's pictures are centred at (the mount's middle, 7.55-9.53) and the
+# gun's axis (30.2 + 4.2 units), so pack.py --muzzle 4.65 0.0 (the tip 18.6 units out from the pivot) --turret-off 1.0.
 RH.run(CONCEPT if RH.MODE == 'concept' else [], prod=dict(n=32, zc=8.6, team_index=TEAM_IDX, glow_index=6))
+
+# ---- Mask edges (the Ranger's and Allied APC's step, for red): after production and cameo (and alone as `<layers> maskfix`),
+# each layer's mask grows one pixel into strongly red, opaque pixels next to it that it left out (the finished, sharpened
+# colour pictures spread a panel's red a little past the unfinished mask), so every side's colours cover the whole panel.
+# Amber lamps (orange: green well above blue) and everything not red are never taken.
+def fix_masks(out):
+    import numpy as np
+    from PIL import Image
+    added = 0
+    pairs = [(os.path.join(out, lay, f), os.path.join(out, lay + '_mask', f)) for lay in ('hull', 'turret', 'barrel')
+             if os.path.isdir(os.path.join(out, lay)) for f in sorted(os.listdir(os.path.join(out, lay)))]
+    if os.path.exists(os.path.join(out, 'cameo.png')): pairs.append((os.path.join(out, 'cameo.png'), os.path.join(out, 'cameo_mask.png')))
+    for cp, mp in pairs:
+        c = np.asarray(Image.open(cp).convert('RGBA')).astype(int)
+        m = np.asarray(Image.open(mp).convert('L')).astype(int)
+        red = (c[..., 0] > c[..., 1] + 50) & (c[..., 0] > c[..., 2] + 40) & (c[..., 1] < c[..., 2] + 25) & (c[..., 3] > 100)
+        near = np.zeros_like(m)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1): near = np.maximum(near, np.roll(np.roll(m, dy, 0), dx, 1))
+        grow = red & (m < 200) & (near > 128)
+        if grow.any():
+            mi = Image.open(mp); a_ = np.asarray(mi.convert('RGBA')).copy(); a_[grow, :3] = 255
+            if mi.mode == 'RGBA': a_[grow, 3] = np.maximum(a_[grow, 3], c[grow, 3])
+            Image.fromarray(a_, 'RGBA').convert(mi.mode).save(mp); added += int(grow.sum())
+    print('mask edges: %d px added' % added)
+if RH.MODE in ('production', 'cameo', 'maskfix'): fix_masks(RH.OUT)
 if RH.MODE in ('concept', 'preview', 'none'): print('muzzle: %.3f game px ahead of the pivot, axis %.3f game px high' % MUZZLE)

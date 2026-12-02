@@ -11,7 +11,7 @@ const CACHE = 'red-horizon-' + VERSION;
 // its baked ground and crag sheets are kept as a battle loads them, like other maps'. The generic ore, gem and bridge
 // pictures (models.js, fetched only by the maps that draw them) are kept in the background too, not on install. With HD
 // (the HD look's default): the HD sheets' manifests and main colours, as the ordinary sheets'.
-const ART = ['grounds/manifest.json', 'cliffs/manifest.json', 'grounds/river/preview.webp',
+const ART = ['vehicles/btr/color.webp', 'vehicles/btr/manifest.json', 'vehicles/btr/mask.webp', 'vehicles/btr/normal.webp', 'vehicles/btr/shadow.webp', 'grounds/manifest.json', 'cliffs/manifest.json', 'grounds/river/preview.webp',
   'grounds/snowbound/preview.webp', 'grounds/lakes/preview.webp', 'grounds/twinlakes/preview.webp',
   'grounds/village/preview.webp', 'grounds/city/preview.webp', 'grounds/frost/preview.webp', 'grounds/marsh/preview.webp',
   'grounds/berlin/preview.webp', 'grounds/isles/preview.webp', 'vehicles/mtank/manifest.json', 'vehicles/mtank/color.webp',

@@ -104,12 +104,14 @@ if mode == 'team':
         return Image.fromarray(o.clip(0, 255).astype('uint8'))
     def stray_blue(pic, mk):   # strongly blue, opaque pixels outside the mask (the cyan-blue optics are told apart by their green)
         im = np.asarray(pic).astype(int); m = np.asarray(mk)
-        blue = (im[..., 2] > im[..., 0] + 60) & (im[..., 2] > im[..., 1] + 45) & (im[..., 3] > 200) & (m < 60)
+        if native == 'soviets':   # (masters in Soviet red, the btr: red left outside the mask, amber lamps excepted)
+            blue = (im[..., 0] > im[..., 1] + 60) & (im[..., 0] > im[..., 2] + 45) & (im[..., 1] < im[..., 2] + 25) & (im[..., 3] > 200) & (m < 60)
+        else: blue = (im[..., 2] > im[..., 0] + 60) & (im[..., 2] > im[..., 1] + 45) & (im[..., 3] > 200) & (m < 60)
         return int(blue.sum()), int((im[..., 3] > 200).sum())
     sets = [('%s (%s)' % (LABELS[int(f)], 'hull and turret'), pair(int(f) * math.pi / 4)) for f in opt('--faces', '0,3').split(',')] + [('build-menu picture', cameo())]
     rows = []; report = []
     for title, (pic, mk) in sets:
-        n, tot = stray_blue(pic, mk); report.append('%s: %d of %d px blue outside the mask' % (title, n, tot))
+        n, tot = stray_blue(pic, mk); report.append('%s: %d of %d px %s outside the mask' % (title, n, tot, 'red' if native == 'soviets' else 'blue'))
         k = 3 if title != 'build-menu picture' else 1
         tiles = []
         for name, side, key, stops in PALS:
