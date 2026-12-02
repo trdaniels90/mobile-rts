@@ -254,6 +254,31 @@ def overlay(n=32):
     if os.path.exists(lp):
         meta = json.load(open(lp)); meta['overlays'] = ['heap']; json.dump(meta, open(lp, 'w'))
 
+# ---- Mask edges (the Ranger's and Allied APC's step, Gate 4): after production and cameo (and alone as `<layers> maskfix`),
+# each mask grows one pixel into strongly blue, opaque pixels next to it that it left out (the finished, sharpened colour
+# pictures spread a panel's blue a little past the unfinished mask), so every side's colours cover the whole panel.
+def fix_masks(out):
+    import numpy as np
+    from PIL import Image
+    added = 0
+    pairs = [(os.path.join(out, lay, f), os.path.join(out, lay + '_mask', f)) for lay in ('hull',)
+             if os.path.isdir(os.path.join(out, lay)) for f in sorted(os.listdir(os.path.join(out, lay)))]
+    if os.path.exists(os.path.join(out, 'cameo.png')): pairs.append((os.path.join(out, 'cameo.png'), os.path.join(out, 'cameo_mask.png')))
+    for cp, mp in pairs:
+        c = np.asarray(Image.open(cp).convert('RGBA')).astype(int)
+        m = np.asarray(Image.open(mp).convert('L')).astype(int)
+        blue = (c[..., 2] > c[..., 0] + 40) & (c[..., 2] > c[..., 1] + 30) & (c[..., 3] > 100)
+        near = np.zeros_like(m)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1): near = np.maximum(near, np.roll(np.roll(m, dy, 0), dx, 1))
+        grow = blue & (m < 200) & (near > 128)
+        if grow.any():
+            mi = Image.open(mp); a_ = np.asarray(mi.convert('RGBA')).copy(); a_[grow, :3] = 255
+            if mi.mode == 'RGBA': a_[grow, 3] = np.maximum(a_[grow, 3], c[grow, 3])
+            Image.fromarray(a_, 'RGBA').convert(mi.mode).save(mp); added += int(grow.sum())
+    print('mask edges: %d px added' % added)
+if RH.MODE in ('production', 'cameo', 'maskfix'): fix_masks(RH.OUT)
+
 if RH.MODE == 'overlay':
     if not LOADED: raise SystemExit('overlay needs HV_LOAD=1')
     from PIL import Image
