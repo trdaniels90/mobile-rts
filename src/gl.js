@@ -885,43 +885,56 @@ void main() {
     gl.bindTexture(gl.TEXTURE_2D, atl[e.a].t); gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, e.w, e.h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(e.w * e.h * 4)); return true;
   };
   R.capture = () => new Promise((resolve, reject) => { capWant = { resolve, reject }; capImgs = null; capReady = null; });
-  const toJpeg = (px, w, h, flip, q) => {
-    const c = mkCanvas(w, h), x = c.getContext('2d'), d = x.createImageData(w, h);
-    if (flip) for (let y = 0; y < h; y++) d.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); else d.data.set(px);
-    x.putImageData(d, 0, 0); return c.toDataURL('image/jpeg', q);
-  };
+  // (2026-12-02: made light for phones. The first version read both 2048 px pages whole, kept a display copy of each and made
+  // a canvas and an image of that size for its JPEG, some 80 MB at once: on the owner's iPhone, already at its limit in a 3 v 3,
+  // tapping Report glitch got the page killed. Now nothing over a few MB is held: the frame halved when big, each page read
+  // 64 rows at a time into one buffer and kept as a quarter-size preview, and each picture checked by reading its own rectangle.)
+  const jpegOf = (w, h, fill, q) => { const c = mkCanvas(w, h), x = c.getContext('2d'), d = x.createImageData(w, h); fill(d.data); x.putImageData(d, 0, 0); const u = c.toDataURL('image/jpeg', q); c.width = c.height = 1; return u; };
+  const PV = 4, STRIP = 64;
   function capture(imgs) {
     const out = { frame: null, pages: [], log: R.atlLog.slice(), checked: 0, mismatches: [], houses: [] };
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, fp = new Uint8Array(W * H * 4);
+    const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, st = W > 800 ? 2 : 1, fw = Math.floor(W / st), fh = Math.floor(H / st);
+    let fp = new Uint8Array(W * H * 4);
     gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, fp);
-    for (let i = 3; i < fp.length; i += 4) fp[i] = 255;
-    out.frame = { w: W, h: H, jpeg: toJpeg(fp, W, H, true, 0.85) };
-    const fb = gl.createFramebuffer(), pix = [];
-    for (let a = 0; a < (atl ? atl.length : 0); a++) {
-      const A = atl[a], rows = Math.min(ATL, A.sh.y + A.sh.h + 2);
+    out.frame = { w: W, h: H, jpeg: jpegOf(fw, fh, (d) => { for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) { const i = ((H - 1 - y * st) * W + x * st) * 4, o = (y * fw + x) * 4; d[o] = fp[i]; d[o + 1] = fp[i + 1]; d[o + 2] = fp[i + 2]; d[o + 3] = 255; } }, 0.8) };
+    fp = null;
+    const fb = gl.createFramebuffer(), buf = new Uint8Array(ATL * STRIP * 4);
+    for (let a = 0; a < (atl ? atl.length : 0); a++) {   // each page as a quarter-size preview, over a grey check so empty and black differ
+      const A = atl[a], rows = Math.min(ATL, A.sh.y + A.sh.h + 2), pw = ATL / PV, ph = Math.max(1, Math.ceil(rows / PV));
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, A.t, 0);
-      const px = new Uint8Array(ATL * rows * 4); gl.readPixels(0, 0, ATL, rows, gl.RGBA, gl.UNSIGNED_BYTE, px);
-      pix[a] = { px, rows };
-      const show = new Uint8Array(px.length);   // (shown over a grey check, so empty and black can be told apart)
-      for (let i = 0; i < px.length; i += 4) { const al = px[i + 3], bg = (((i >> 2) % ATL >> 3) + (Math.floor((i >> 2) / ATL) >> 3)) & 1 ? 70 : 110; show[i] = px[i] + bg * (255 - al) / 255; show[i + 1] = px[i + 1] + bg * (255 - al) / 255; show[i + 2] = px[i + 2] + bg * (255 - al) / 255; show[i + 3] = 255; }
-      out.pages.push({ page: a, gen: A.gen, rows, jpeg: toJpeg(show, ATL, rows, false, 0.8) });
+      const jpeg = jpegOf(pw, ph, (d) => {
+        for (let y0 = 0; y0 < rows; y0 += STRIP) {
+          const n = Math.min(STRIP, rows - y0);
+          gl.readPixels(0, y0, ATL, n, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+          for (let yy = (PV - (y0 % PV)) % PV; yy < n; yy += PV) {
+            const oy = (y0 + yy) / PV; if (oy >= ph) break;
+            for (let ox = 0; ox < pw; ox++) {
+              const i = (yy * ATL + ox * PV) * 4, al = buf[i + 3], bg = ((ox >> 1) + (oy >> 1)) & 1 ? 70 : 110, o = (oy * pw + ox) * 4, k = (255 - al) / 255;
+              d[o] = buf[i] + bg * k; d[o + 1] = buf[i + 1] + bg * k; d[o + 2] = buf[i + 2] + bg * k; d[o + 3] = 255;
+            }
+          }
+        }
+      }, 0.75);
+      out.pages.push({ page: a, gen: A.gen, rows, scale: 1 / PV, jpeg });
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb);
     const sc = mkCanvas(8, 8), sx = sc.getContext('2d', { willReadFrequently: true });
+    let rect = new Uint8Array(4), boundPage = -1;
     const check = (img, label) => {
       const e = place.get(img);
       if (!e) return { where: 'own texture or not drawn' };
-      const A = atl[e.a], live = A && A.gen === e.gen, P = pix[e.a];
+      const A = atl[e.a], live = A && A.gen === e.gen;
       if (!live) return { where: 'page ' + e.a + ' (evicted since)', stale: true };
-      if (!P || e.y + e.h > P.rows) return { where: 'page ' + e.a };
+      if (boundPage !== e.a) { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, A.t, 0); boundPage = e.a; }
+      if (rect.length < e.w * e.h * 4) rect = new Uint8Array(e.w * e.h * 4);
+      gl.readPixels(e.x, e.y, e.w, e.h, gl.RGBA, gl.UNSIGNED_BYTE, rect);   // (this picture's spot only: rows in the order they were put in)
       if (sc.width < img.width || sc.height < img.height) { sc.width = Math.max(sc.width, img.width); sc.height = Math.max(sc.height, img.height); }
       sx.clearRect(0, 0, img.width, img.height); sx.drawImage(img, 0, 0);
       const src = sx.getImageData(0, 0, img.width, img.height).data;
       let n = 0, bad = 0;
       for (let gy = 0; gy < 6; gy++) for (let gx = 0; gx < 6; gx++) {
         const x = Math.min(img.width - 1, Math.floor((gx + 0.5) * img.width / 6)), y = Math.min(img.height - 1, Math.floor((gy + 0.5) * img.height / 6));
-        const a1 = src[(y * img.width + x) * 4 + 3], a2 = P.px[((e.y + y) * ATL + e.x + x) * 4 + 3];
+        const a1 = src[(y * img.width + x) * 4 + 3], a2 = rect[(y * e.w + x) * 4 + 3];
         n++; if (Math.abs(a1 - a2) > 40) bad++;
       }
       out.checked++;
@@ -932,6 +945,8 @@ void main() {
     let k = 0;
     for (const img of imgs) { if (k++ > 2500) break; try { check(img, null); } catch (_) {} }
     if (typeof housePics === 'function') for (const h of housePics()) { try { out.houses.push(Object.assign({ id: h.id, type: h.type, held: h.n, team: h.team, stage: h.stage, hp: h.hp, size: h.img.width + 'x' + h.img.height }, check(h.img, 'house ' + h.id))); } catch (_) {} }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb);
+    sc.width = sc.height = 1;
     return out;
   }
   // (every page emptied, for the diagnostics build's glitch report: when, which page, how full it was)

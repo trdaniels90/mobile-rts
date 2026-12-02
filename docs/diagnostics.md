@@ -93,6 +93,10 @@ snapshot's frames and game counts) and the pictures in 200 KB pieces as `glitchi
 pieces in order). Each page emptied is also an `atlas-evict` event in the snapshots. Without a connection the report (not the
 pictures) waits in the queue. Tested: a clean frame, 116 pictures, 0 wrong; one house's atlas copy blanked (`?gl=test`,
 `GLR.testScribble`): named, 29 of 36 points wrong. The capture costs about 0.1 s once.
+- **Made light (2026-12-02):** the first version held some 80 MB at once (both pages read whole, display copies, page-size
+  canvases for the JPEGs) and got the owner's iPhone killed in a 3 v 3. Now: the frame halved when over 800 px, each page read
+  64 rows at a time into one 0.5 MB buffer and sent as a quarter-size preview (`scale`), each picture checked by reading its
+  own rectangle. Headless: 0.28 s, 67 checked, 0 wrong; 5 copies blanked, 4 named (the fifth not on screen).
 
 ## Retrieving (for Claude)
 
