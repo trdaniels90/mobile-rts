@@ -4212,7 +4212,7 @@ flashed white and every structure went invisible, units still shown; they quit a
   sheets) are rendered by voxel.js `renderVox` into ordinary canvases, which Chrome keeps on the GPU; a driver reset (the
   white flash) wipes them, and the game, then drawing the 2D way after the lost WebGL context, drew blank structures. Units
   come from the baked sheets as ImageBitmaps, which kept their pixels.
-- Fix: art.js wraps `renderVox` so `mkCanvas` gives its canvases `willReadFrequently` (kept in ordinary memory, never wiped).
-  Wrapped from art.js because the baked sheets' hash covers voxel.js's whole text; same pixels, the bakes still `--check`
+- Fix: art.js wraps `renderVox`, swapping `mkCanvas` while it runs for one whose canvases have `willReadFrequently` (kept in ordinary memory, never wiped).
+  Done this way because the baked sheets hash voxel.js and the crags hash mkCanvas's text; same pixels, the bakes still `--check`
   up to date. Checked in a browser: a structure's picture and shadow are CPU canvases, other canvases unchanged, no errors.
   A real driver reset cannot be staged headless (a lost WebGL context alone drew structures in both versions).
