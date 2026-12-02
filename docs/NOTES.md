@@ -3610,6 +3610,11 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
 - **Transports** (`ferry`, carry 5): take any ground unit, vehicles too (`canFerry`). Selected units + tap your Transport: they walk to the
   shore by it and board (within `FERRY_BOARD_R`, or settled within 4.5 cells); a Transport out of their reach comes in to them. UNLOAD HERE
   puts them on land within `FERRY_SHORE` (3) cells, refused out at sea ("Move the Transport to the shore"). Sunk with units aboard: all lost.
+- **UNLOAD AT** (owner's request, 2026-12-02, not released): a selection-bar button beside UNLOAD HERE for loaded Transports; the next
+  tap on the map (ui.js `aimDrop`) calls world.js `commandUnloadAt` (netcore `COMMANDS`, so it works online; the server must match):
+  each Transport gets its own water cell against the shore, in its own water, within `FERRY_DROP_R` (10) cells of the tap and 2 cells
+  from the others, and a move order with `drop` set; arriving turns it into `commandUnload`. No beach in reach: "No beach there".
+  Any other order cancels it. Tested in `tools/sim/naval.js` (`unloadAt*`).
 - **Loading and landing look like it (looks, and a little timing):** a Transport comes right in to the beach (the computer's to water
   against it: ai.js `beachSpot`) and turns its bow ramp to the land (`ferryTurn`) while troops come aboard or before it unloads.
   Troops walk to the ramp (`bowRamp`) and board within `FERRY_BOARD_R` (1.2 cells) of it, or settled within 4.5 cells (a crowd),

@@ -88,6 +88,17 @@ const out = {};
     commandUnload([lst]); step(6);
     const landed = unitsOf(0).filter((u) => !u.def.naval).slice(n0);
     r.ferryUnloaded = landed.length; r.landedOnLand = landed.every((u) => G.terr[cellOfPos(u.x, u.y)] !== 4 && passableAt(u.x, u.y)); r.ferryDry = dry;
+    // UNLOAD AT (an online order, through applyCommand): loaded again, sent back to the boarding shore by a tap on the land there,
+    // it sails to the beach nearest that tap and lands them there; a tap far inland is refused.
+    lst.cargo = [0, 1, 2].map(() => ({ type: 'rifle', hp: 50, rank: 0, kills: 0, kw: 0, born: 0 }));
+    const n1 = unitsOf(0).filter((u) => !u.def.naval).length;
+    r.unloadAtInlandRefused = commandUnloadAt([lst], cy0.x, cy0.y) === false || Math.hypot(lst.order.x - cy0.x, lst.order.y - cy0.y) < CELL * 11;
+    NetCore.applyCommand(0, { f: 'commandUnloadAt', a: [[{ $e: lst.id }], sc.x, sc.y] });
+    r.unloadAtOrder = lst.order.type === 'move' && !!lst.order.drop;
+    step(60);
+    const dropped = unitsOf(0).filter((u) => !u.def.naval).slice(n1);
+    r.unloadAtLanded = dropped.length; r.unloadAtNear = dropped.every((u) => Math.hypot(u.x - sc.x, u.y - sc.y) < CELL * 12 && G.terr[cellOfPos(u.x, u.y)] !== 4);
+    r.unloadAtWhy = [lst.order.type, !!lst.unload, (lst.cargo || []).length, Math.round(Math.hypot(lst.x - sc.x, lst.y - sc.y) / CELL)];
     // A forged order from side 1 for side 0's Transport is refused.
     lst.cargo = [{ type: 'rifle', hp: 50, rank: 0, kills: 0, kw: 0, born: 0 }];
     NetCore.applyCommand(1, { f: 'commandUnload', a: [[{ $e: lst.id }]] }); step(1);
@@ -139,9 +150,9 @@ const out = {};
 }
 console.log(JSON.stringify(out, null, 1));
 const want = ['yardAfterPower', 'placeWater', 'placeLandRefused', 'yardPlaced', 'queue', 'built', 'inlandStaysWet', 'subHiddenFar', 'rifleCannotHitSub', 'torpedoNaval', 'subSpotted', 'subSunk',
-  'cannotReachFoeYard', 'unloadAtSeaRefused', 'landedOnLand', 'forgedRefused', 'sunkWithCargo', 'yardGone'];
+  'cannotReachFoeYard', 'unloadAtSeaRefused', 'landedOnLand', 'unloadAtInlandRefused', 'unloadAtOrder', 'unloadAtNear', 'forgedRefused', 'sunkWithCargo', 'yardGone'];
 const bad = want.filter((k) => out[k] !== true);
-if (out.dryCells || out.ferryDry || out.ferryAboard !== 8 || out.ferryVehicles !== 2 || out.ferryUnloaded !== 8 || out.yardNeeds.some(Boolean)) bad.push('ferry/dry/needs');
+if (out.dryCells || out.ferryDry || out.ferryAboard !== 8 || out.ferryVehicles !== 2 || out.ferryUnloaded !== 8 || out.unloadAtLanded !== 3 || out.yardNeeds.some(Boolean)) bad.push('ferry/dry/needs');
 if (typeof out.underBridge === 'object' && (!out.underBridge.crossed || out.underBridge.hitPier || !out.underBridge.piers)) bad.push('underBridge');
 if (out.ai.err || (out.ai.plans.some((p) => p && p.ok) && (!out.ai.everSeen.yards || !out.ai.everSeen.ships))) bad.push('ai');   // (on a map where its water reaches no enemy the computer builds no yard)
 console.log(bad.length ? 'FAIL ' + bad.join(', ') : 'PASS');

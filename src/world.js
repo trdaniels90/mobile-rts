@@ -4723,7 +4723,7 @@ function updateUnit(u, dt) {
     }
   }
   if (o.type === 'move') {
-    if (followPath(u, dt) && !u.needPath && !(u.homeward && recoverPilot(u)) && !u.homeward) setGuard(u);
+    if (followPath(u, dt) && !u.needPath && !(u.homeward && recoverPilot(u)) && !u.homeward) { const drop = o.drop; setGuard(u); if (drop) commandUnload([u]); }   // (drop: UNLOAD AT, commandUnloadAt)
   } else if (u.target) {
     engage(u, u.target, dt);
   } else if (u.waitLeader > G.t) {
@@ -5981,6 +5981,37 @@ function commandUnload(units) {
     if (!u || !u.alive || u.kind !== 'unit' || !(u.def.apc || u.def.ferry) || !(u.cargo && u.cargo.length)) continue;
     setGuard(u, u.x, u.y); u.target = null; u.unload = true; u.unloadT = 0;
   }
+}
+// UNLOAD AT (the selection bar, then a tap): loaded naval Transports sail to the beach nearest the tapped spot and land their
+// troops there. Each gets its own water cell against the shore (2 cells apart), in its own body of water, within FERRY_DROP_R
+// cells of the tap; the order is a move with `drop` set, and arriving turns it into commandUnload. False: no beach in reach.
+const FERRY_DROP_R = 10;
+function commandUnloadAt(units, x, y) {
+  const ships = units.filter((u) => u && u.alive && u.kind === 'unit' && u.def.ferry && (u.cargo || []).length);
+  if (!ships.length) return false;
+  const N = navCells(), cx = Math.floor(x / CELL), cy = Math.floor(y / CELL), taken = [];
+  let any = false;
+  for (const u of ships.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))) {
+    const body = shipBody(u);
+    let best = null, bd = Infinity;
+    for (let j = -FERRY_DROP_R; j <= FERRY_DROP_R; j++) for (let i = -FERRY_DROP_R; i <= FERRY_DROP_R; i++) {
+      const X = cx + i, Y = cy + j, d = Math.hypot(i, j);
+      if (d >= bd || d > FERRY_DROP_R || !inMap(X, Y)) continue;
+      const c = idx(X, Y);
+      if (!N.cells[c] || G.terr[c] !== 4 || (body && N.body[c] !== body) || taken.some((t) => Math.hypot(t.X - X, t.Y - Y) < 2)) continue;
+      let shore = false;
+      for (let k = 0; k < 8 && !shore; k++) { const a = X + DIRS8[k][0], b = Y + DIRS8[k][1]; if (inMap(a, b) && passableAt((a + 0.5) * CELL, (b + 0.5) * CELL)) shore = true; }
+      if (shore) { bd = d; best = { X, Y }; }
+    }
+    if (!best) continue;
+    taken.push(best); any = true;
+    const p = cellCenter(idx(best.X, best.Y));
+    u.target = null; u.staged = false; u.defending = false; u.homeward = false; u.unload = false; takeOver(u, 'move');
+    u.order = { type: 'move', x: p.x, y: p.y, drop: true };
+    goTo(u, p.x, p.y);
+  }
+  if (!any) say(ships[0].team, 'No beach there');
+  return any;
 }
 function updateUnload(u, dt) {
   if (!u.cargo || !u.cargo.length || u.order.type !== 'guard') { u.unload = false; return; }
