@@ -23,7 +23,7 @@
 /* global hullSprite, turretSprite, barrelSprite, turretOffset, turretZ, BURNT, mkCanvas, HEADLESS, GLR, rgbInt, toView */
 
 const RHVeh = (() => {
-  const TYPES = ['mtank', 'htank', 'ltank', 'mammoth', 'ranger', 'apc'];   // (the Heavy Tank: twin guns, masters in Soviet red; the Light Tank: turret well behind the middle; the Mammoth: twin guns fired together, missile pods; the Ranger: a machine gun on a roof mount, its tracers from the drawn gun (vehTracerFrom); the Allied APC: the same on a shielded roof mount, the Soviet btr stays voxel; docs/NOTES.md)
+  const TYPES = ['mtank', 'htank', 'ltank', 'mammoth', 'ranger', 'apc', 'btr'];   // (the Heavy Tank: twin guns, masters in Soviet red; the Light Tank: turret well behind the middle; the Mammoth: twin guns fired together, missile pods; the Ranger: a machine gun on a roof mount, its tracers from the drawn gun (vehTracerFrom); the Allied APC: the same on a shielded roof mount; the Soviet btr: eight wheels, a faceted roof mount, masters in Soviet red; docs/NOTES.md)
   const q = typeof location !== 'undefined' ? location.search : '';
   let pref = 'sprite';
   try { if (typeof localStorage !== 'undefined' && localStorage.getItem('rh-veh') === 'voxel') pref = 'voxel'; } catch (_) {}
