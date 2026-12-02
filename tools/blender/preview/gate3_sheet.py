@@ -22,7 +22,7 @@ from vehicle_compose import compose, projection
 a = sys.argv[1:]; repo, IN, OUT = a[0], a[1], a[2]
 opt = lambda k, d=None: a[a.index(k) + 1] if k in a else d
 REFS = opt('--ref', 'htank').split(','); NAME = opt('--name', 'Soviet Mammoth Tank')
-RN = {'htank': 'Soviet Heavy Tank R2', 'mtank': 'Allied Medium Tank R7', 'ltank': 'Allied Light Tank R2', 'ranger': 'Allied Ranger', 'mammoth': 'Soviet Mammoth Tank'}
+RN = {'htank': 'Soviet Heavy Tank R2', 'mtank': 'Allied Medium Tank R7', 'ltank': 'Allied Light Tank R2', 'ranger': 'Allied Ranger', 'mammoth': 'Soviet Mammoth Tank', 'apc': 'Allied Tracked APC (locked)', 'btr': 'Soviet Wheeled APC'}
 REFN = ', '.join(RN.get(r, r) for r in REFS); REF = REFS[0]
 SCRIPT = opt('--script', 'tools/blender/mammoth_hd.py')
 BNOTE = opt('--battle-note', 'Real in-game screenshot (Gate 2 Revision 2, the final geometry): Heavy Tank, Mammoth Revision 1, Mammoth Revision 2; device pixels, unscaled')
