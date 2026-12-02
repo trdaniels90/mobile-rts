@@ -3,7 +3,8 @@ owner's approval of the Allied Medium Tank (revision 7, 2026-11-29). A vehicle s
 model from Parts with the palette below, calls rig() with its hull / turret / gun parts and run() for the pictures.
 See docs/vehicle-art-template.md for the settings and how to make a new vehicle.
 
-  The camera: the game's (voxel.js VIEW), orthographic, the world turned 45 degrees and seen from 33.4 degrees up; 1
+  The camera: the game's (voxel.js VIEW), orthographic, the world turned 45 degrees and seen from 30 degrees up (true 2:1;
+  33.4 until V12 Phase 1C); 1
   Blender unit = 1 game px; models are designed in design units under a root scaled DU (0.25: 4 design units a game px).
   Facing a (game radians, 0 east, clockwise on screen) is a rotation of -a about Blender z; picture centre = the unit's
   ground position. R pixels per game px (4: the HD sprite; --hi 12 for close-ups); rendered at SS x and finished.
@@ -26,7 +27,7 @@ HI = '--hi' in sys.argv
 R = 12 if HI else 4                       # rendered pixels per game pixel (4: the game's HD detail for this model)
 SS = 2                                    # supersampling before the downsample and sharpen
 os.makedirs(OUT, exist_ok=True)
-ELEV = math.radians(ENV_ELEV) if (ENV_ELEV := float(os.environ.get('MT_ELEV', 33.4))) else 0   # MT_ELEV: diagnosis only; the game is 33.4
+ELEV = math.radians(ENV_ELEV) if (ENV_ELEV := float(os.environ.get('MT_ELEV', 30))) else 0   # the game's camera: 30 degrees (V12 Phase 1C, owner-approved standard; was 33.4); MT_ELEV: diagnosis only
 DU = 0.25                                 # game px per design unit
 ENV = lambda k, d: float(os.environ.get(k, d))   # (look tuning from outside)
 STYLE_NAME = os.environ.get('MT_STYLE', 'R7')   # R7: the approved Red Horizon vehicle look; earlier ones kept for reference
