@@ -494,9 +494,9 @@
     layout();
     if (resumed) return;
     const cy = G.entities.find((e) => e.team === G.me && e.type === 'cy') || { x: (G.teams[G.me].start.cx + 0.5) * CELL, y: (G.teams[G.me].start.cy + 0.5) * CELL };   // (the map explorer: no base, its start)
-    // The start view: about as much battlefield as RA2 shows (some 25 cells across; units the size they are there), not
-    // closer than 1.5x on a wide screen (was 18 cells, up to 2.5x: double RA2's scale on a phone held sideways).
-    cam.z = snapZ(Math.max(1, Math.min(1.5, Math.round((W / (CELL * 25)) * 4) / 4)));
+    // The start view: the released game's (18 cells across, up to 2.5x). V12 Phase 1C keeps it; the terrain branch's RA2-like
+    // start view (25 cells, at most 1.5x; 2026-11-28) waits for V13 (battlefield scale and camera zoom).
+    cam.z = Math.max(1, Math.min(2.5, Math.round((W / (CELL * 18)) * 4) / 4));
     centerOn(cy.x + 40, cy.y - 30);
   }
 

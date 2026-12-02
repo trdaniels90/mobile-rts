@@ -73,7 +73,10 @@ const SPOT = { name: 'Ground', armor: 'bld', r: 0 };
 const SPAN = { name: 'Bridge', hp: 6000, armor: 'bld', r: 20 };
 // A village house (maps with `village`; world.js genVillage): neutral, hurt by blasts near it and by an ordered attack.
 const HOUSE = { name: 'House', armor: 'bld', r: 20 };
-const INF_SCALE = 0.85;   // soldiers are drawn at this share of their voxel models' size (owner's pick: 0.65 after a Red Alert comparison, 0.85 on 2026-11-28 to match RA2 (branch claude/ra2-models)): sprites, muzzles, aim heights, bodies. Looks only
+// Soldiers are drawn at this share of their voxel models' size (owner's pick after a Red Alert comparison): sprites, muzzles, aim
+// heights, bodies. Looks only. 0.65 as in the released game (V12 Phase 1C keeps today's dimensions until V13, battlefield scale);
+// the terrain branch's 0.85 (2026-11-28, to match RA2) with ?infscale=0.85 for comparing. Rebake the sprites after changing it.
+const INF_SCALE = (typeof location !== 'undefined' && +((location.search.match(/[?&]infscale=([\d.]+)/) || [])[1])) || 0.65;
 const BUILD_UP = 2.5;   // seconds a structure takes to go up once placed (world.js updateBuilding; art.js drawBuildUp); both modes, the server must match
 const WARHEADS = {
   SA:    { inf: 1.0, light: 0.55, heavy: 0.25, bld: 0.3, air: 0.6 },   // small arms
@@ -189,7 +192,7 @@ const UNIT_DEFS = {
   },
   htank: {
     name: 'Heavy Tank', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['soviets'], draw: 'tank',
-    cost: 1150, hp: 550, armor: 'heavy', speed: 38, turn: 2.5, sight: 5, r: 10, size: { len: 22, wid: 16, tur: 6, barrel: 8, twin: true, heavy: true, tz: 7.6 },
+    cost: 1150, hp: 550, armor: 'heavy', speed: 38, turn: 2.5, sight: 5, r: 10, size: { len: 22, wid: 16, tur: 6, barrel: 8, twin: true, heavy: true, tz: 6 },
     weapon: { dmg: 30, rof: 1.7, range: 114, wh: 'AP', proj: 'shell', twin: true, stagger: 0.25, sound: 'cannonTwin' },   // stagger: the second barrel fires this much later
   },
   // Tesla Tank (Soviets, after the Tech Center upgrade `teslatank`): a mobile Tesla Coil, after OpenRA's Red Alert TTNK (cost, health,
@@ -215,7 +218,7 @@ const UNIT_DEFS = {
   },
   mammoth: {
     name: 'Mammoth Tank', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['tech'], factions: ['soviets'], draw: 'tank',
-    cost: 2000, hp: 950, armor: 'heavy', speed: 25, turn: 2, sight: 6, r: 12, size: { len: 24, wid: 22, tur: 7.5, barrel: 14, twin: true, pods: true, mammoth: true, tz: 5.4 },
+    cost: 2000, hp: 950, armor: 'heavy', speed: 25, turn: 2, sight: 6, r: 12, size: { len: 24, wid: 22, tur: 7.5, barrel: 14, twin: true, pods: true, mammoth: true, tz: 4 },
     weapon: { dmg: 45, rof: 1.9, range: 118, wh: 'AP', proj: 'shell', twin: true, sound: 'cannonMammoth' },
     weapon2: { dmg: 35, rof: 2.6, range: 140, wh: 'HE', proj: 'rocket', air: true },
   },
@@ -371,7 +374,7 @@ const BUILD_DEFS = {
   outpost:  { name: 'Outpost', w: 2, h: 2, hp: 600, power: 0, cost: 1000, req: [], factions: [], sight: 6, buildRadius: 8 },
   refinery: { name: 'Ore Refinery', w: 3, h: 2, hp: 900,  power: -40, cost: 2000, req: ['power'],    factions: ['allies', 'soviets'], exit: true },
   barracks: { name: 'Barracks',     w: 2, h: 2, hp: 500,  power: -20, cost: 300,  req: ['power'],    factions: ['allies', 'soviets'], exit: true },
-  factory:  { name: 'War Factory',  w: 3, h: 3, hp: 1000, power: -30, cost: 2000, req: ['refinery'], factions: ['allies', 'soviets'], exit: true },
+  factory:  { name: 'War Factory',  w: 3, h: 2, hp: 1000, power: -30, cost: 2000, req: ['refinery'], factions: ['allies', 'soviets'], exit: true },
   // Four landing pads in one base (the type stays 'helipad' so the computer and saves keep working).
   helipad:  { name: 'Helicopter Base', w: 4, h: 4, hp: 800, power: -20, cost: 3000, req: ['factory'], factions: ['allies', 'soviets'] },
   // Repairs ground vehicles one at a time on its pad, the open cell in front of it, for credits.

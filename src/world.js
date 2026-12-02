@@ -309,8 +309,10 @@ function fillCraters(cx, cy, w, h) {
 // name: host, guests and the game server agree). A cluster goes only where it and a ring of OUT_RING cells round it are
 // all free grass: away from every start position (OUT_BASE cells), ore and gems, roads and dirt, water, bridges, cliffs,
 // hills' cliffs, villages and the map's edge. With that free ring round it a cluster is an island in open ground: it can
-// never close a gap or cut a place off, so every route on the map stays open. ?outcrops=0 (or OUTCROPS = false) for none.
-const OUT_RING = 1, OUT_BASE = 11, OUT_SLOPE = 14, OUTCROPS = typeof location === 'undefined' || !/[?&]outcrops=0\b/.test(location.search);
+// never close a gap or cut a place off, so every route on the map stays open.
+// V12 Phase 1C: off unless the address asks (?outcrops=1, a local skirmish only): the integration keeps the released game's
+// maps, pathing and online rules (the game server runs the released rules), pending the owner's decision.
+const OUT_RING = 1, OUT_BASE = 11, OUT_SLOPE = 14, OUTCROPS = typeof location !== 'undefined' && /[?&]outcrops=1\b/.test(location.search);
 function addOutcrops() {
   if (!OUTCROPS || !G.mapId || (MAPS[G.mapId] && MAPS[G.mapId].outcrops === false)) return;
   let h = 7; for (let i = 0; i < G.mapId.length; i++) h = Math.imul(h ^ G.mapId.charCodeAt(i), 16777619);
@@ -6686,12 +6688,12 @@ function spawnUnit(team, type, from) {
   } else {
     let c = p.exitCell;
     if (c === undefined || !freeCell(c)) c = nearestFreeCell(idx(p.cx + Math.floor(p.w / 2), p.cy + p.h), 6);
-    clearExit(p);   // idle units parked in the doorway step aside, so the new one is not boxed in
+    if (EXIT_V2) clearExit(p);   // idle units parked in the doorway step aside, so the new one is not boxed in (?exit=2 only, V12 1C)
     const pos = cellCenter(c);
     u = addUnit(type, team, pos.x + (Math.random() - 0.5) * 6, pos.y + (Math.random() - 0.5) * 4);
     u.face = u.tface = Math.PI / 2;
     if (p.type === 'factory' && from) {   // rolls out of the open door (art.js drawUnit)
-      u.outT = G.t; u.outX = p.cx * CELL + p.w * CELL / 2; u.outY = (p.cy + p.h) * CELL - 14;   // (from just inside the garage, in front of the middle)
+      u.outT = G.t; if (EXIT_V2) { u.outX = p.cx * CELL + p.w * CELL / 2; u.outY = (p.cy + p.h) * CELL - 14; } else { u.outX = p.cx * CELL + 36; u.outY = p.cy * CELL + 40; }   // (?exit=2: from just inside the garage, in front of the middle; terrain branch, 2026-11-29)
     }
   }
   if (d.harvester) return u;
@@ -6708,6 +6710,8 @@ function spawnUnit(team, type, from) {
 // Idle ground units standing on a building's exit or right beside it are sent a few cells further out (owner, 2026-11-29:
 // "prevent newly produced units from getting stuck at building exits"). Only units with nothing to do: not moving, no
 // target, not harvesting, not in a garrison; any side's (an ally's tank parked in the door blocks it as much).
+// V12 Phase 1C: with the terrain branch's exit point, only with ?exit=2 (a local skirmish): the released game's rules otherwise.
+const EXIT_V2 = typeof location !== 'undefined' && /[?&]exit=2\b/.test(location.search);
 function clearExit(p) {
   if (p.exitCell === undefined) return;
   const ex = (cellX(p.exitCell) + 0.5) * CELL, ey = (cellY(p.exitCell) + 0.5) * CELL;

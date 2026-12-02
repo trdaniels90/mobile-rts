@@ -18,7 +18,9 @@ const outDir = path.join(root, 'normals');
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const p = await b.newPage();
   await p.route(/fonts|supabase|fly\.dev/, (r) => r.abort());
-  await p.goto('file://' + path.resolve(root) + '/index.html'); await p.waitForTimeout(800);
+  // (?hd=0: HD is on by default since 2026-11-29, and its live-picture wrapper (art.js) would scale the models a second time on
+  // top of the bake's own K (tools/hd-vox.js): soldiers came out twice their size. The bake sets its own scale.)
+  await p.goto('file://' + path.resolve(root) + '/index.html?hd=0'); await p.waitForTimeout(800);
   const src = await p.evaluate(() => GLR.nrmPic ? GLR.nrmPic.toString() : '');
   if (!src) { console.log('gl.js nrmPic not found'); await b.close(); process.exit(1); }
   const hash = crypto.createHash('sha1').update(sm.hash).update(src).digest('hex').slice(0, 16);

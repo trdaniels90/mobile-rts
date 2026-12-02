@@ -19,7 +19,9 @@ const outDir = path.join(root, HDB ? 'sprites-hd' : 'sprites'), nrmDir = path.jo
   const b = await chromium.launch();
   const p = await b.newPage();
   await p.route(/fonts|supabase|fly\.dev/, (r) => r.abort());
-  await p.goto('file://' + path.resolve(root) + '/index.html'); await p.waitForTimeout(800);
+  // (?hd=0: HD is on by default since 2026-11-29, and its live-picture wrapper (art.js) would scale the models a second time on
+  // top of the bake's own K (tools/hd-vox.js): soldiers came out twice their size. The bake sets its own scale.)
+  await p.goto('file://' + path.resolve(root) + '/index.html?hd=0'); await p.waitForTimeout(800);
   const colours = await p.evaluate(() => JSON.stringify([FACTIONS, BURNT]));
   const hh = crypto.createHash('sha1').update(fs.readFileSync(path.join(root, 'src/models.js'))).update(fs.readFileSync(path.join(root, 'src/voxel.js'))).update(colours);
   // Imported vehicle models (src/voxmodels.js, drawn through src/vxl.js) are baked like the rest once there are any.
