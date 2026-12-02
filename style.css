@@ -287,7 +287,15 @@ body.touch #selBtns button { flex: none; touch-action: pan-x; }
 /* The button column: a metal panel, one bevelled plate per command, a red light that comes on beside the one touched. */
 .mm-col { width: 100%; padding: 12px; border: 2px solid; display: flex; flex-direction: column; gap: 7px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75), inset 0 0 0 1px rgba(0, 0, 0, 0.6); }
 #menu .mm-col { background: linear-gradient(180deg, #2c2e30, #1c1d1f 60%, #141516); border-color: #5c5f62 #0c0d0e #0c0d0e #5c5f62; }
-#menu:not([data-view="main"]) [data-panel="main"], #menu:not([data-view="options"]) [data-panel="options"], #menu:not([data-view="info"]) [data-panel="info"] { display: none; }
+#menu:not([data-view="main"]) [data-panel="main"], #menu:not([data-view="options"]) [data-panel="options"], #menu:not([data-view="info"]) [data-panel="info"], #menu:not([data-view="saves"]) [data-panel="saves"] { display: none; }
+/* Saved games: the autosave and three slots, each with its buttons. */
+.sv-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sv-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; background: rgba(0, 0, 0, 0.35); border: 1px solid #4a4d50; }
+.sv-list li > div:first-child { flex: 1 1 180px; min-width: 0; color: #e9e3cf; }
+.sv-list b { display: block; font-family: var(--font-stencil); font-weight: 400; letter-spacing: 0.05em; text-transform: uppercase; }
+.sv-list small { display: block; margin-top: 2px; font-size: 13px; opacity: 0.8; }
+.sv-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.sv-btns .pf-btn { min-height: 38px; }
 .mm-btn {
   position: relative; min-height: 50px; padding: 6px 14px 6px 30px; text-align: left;
   font-family: var(--font-stencil); font-size: clamp(17px, 4.4vw, 22px); letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap;
@@ -306,6 +314,7 @@ body.touch #selBtns button { flex: none; touch-action: pan-x; }
 .mm-btn[aria-pressed="true"] { color: var(--amber); }
 .mm-sub { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .mm-sub .mm-btn { height: auto; padding-left: 22px; padding-right: 6px; font-size: clamp(13px, 3.4vw, 15px); white-space: nowrap; line-height: 1.05; }
+.mm-sub .mm-wide { grid-column: 1 / -1; }
 .mm-sub .mm-btn::before { left: 8px; width: 7px; height: 7px; margin-top: -4px; }
 .mm-rule { height: 2px; margin: 4px 2px; background: linear-gradient(90deg, transparent, #e0432f, transparent); opacity: 0.6; }
 .mm-ptitle { margin: 0 0 2px; font-family: var(--font-stencil); font-weight: 400; font-size: 22px; text-transform: uppercase; color: var(--amber); letter-spacing: 0.06em; }

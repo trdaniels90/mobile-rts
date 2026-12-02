@@ -1,0 +1,121 @@
+'use strict';
+// Red Horizon community site: shared header, footer and data helpers. Plain JavaScript, no build step.
+// Data sources (see community/README.md):
+//   - Game updates: ../src/version.js (RELEASES), the same notes as What's New in the game.
+//   - Downloads: GitHub Releases of trdaniels90/mobile-rts, made by .github/workflows/desktop.yml.
+//   - Leaderboard: Supabase rpc get_leaderboard (supabase/schema.sql), the same one the game shows.
+//   - Public profiles and the bug board: Supabase functions in supabase/community.sql. Until they are applied the
+//     pages say so instead of failing.
+const RH = (() => {
+  const SB_URL = 'https://yorrgemlhoxbxvyvzcwe.supabase.co/';
+  const SB_KEY = 'sb_publishable_FkCzdcgsEyqNy_UwmajBiQ_kp8V2Vi6';   // the game's public key (src/report.js)
+  const REPO = 'trdaniels90/mobile-rts';
+  const GAME = '../';   // the browser game, one level up (GitHub Pages: /mobile-rts/, Cloudflare Pages: /)
+
+  const PAGES = [
+    // Links have no .html: Cloudflare Pages redirects foo.html to foo, and the game's service worker (sw.js) used to turn
+    // that redirect into "page cannot be reached". GitHub Pages and Cloudflare both serve foo as foo.html.
+    ['./', 'Home', 'index'], ['gallery', 'Gallery'], ['updates', 'Updates'],
+    ['windows', 'Windows'], ['mac', 'macOS'], ['bugs', 'Bug board'],
+    ['leaderboard', 'Leaderboard'], ['players', 'Players'],
+  ];
+
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const $ = (sel, root) => (root || document).querySelector(sel);
+
+  function chrome() {
+    const here = document.body.dataset.page;
+    const nav = PAGES.map(([href, label, id]) =>
+      `<a href="${href}"${(id || href) === here ? ' aria-current="page"' : ''}>${label}</a>`).join('');
+    document.body.insertAdjacentHTML('afterbegin', `<a class="skip" href="#main">Skip to content</a>
+      <header class="top"><div class="wrap">
+        <a class="brand" href="./"><img src="../icons/icon-192.png" alt="">Red Horizon</a>
+        <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+        <nav class="nav" id="nav" aria-label="Community">${nav}</nav>
+        <a class="btn small play" href="${GAME}">Play in your browser</a>
+      </div></header>`);
+    document.body.insertAdjacentHTML('beforeend', `<footer><div class="wrap">
+        <span>Red Horizon is a fan-made real-time strategy game. All art, sound and music are original (see
+        <a href="https://github.com/${REPO}/blob/main/CREDITS.md">credits</a>).</span>
+        <span><a href="${GAME}">Play</a> · <a href="https://github.com/${REPO}">Source</a></span>
+      </div></footer>`);
+    const btn = $('.menu-btn'), navEl = $('#nav');
+    btn.addEventListener('click', () => { const o = navEl.classList.toggle('open'); btn.setAttribute('aria-expanded', o); });
+  }
+
+  // ---- Supabase ----
+  // A function that is not in the database yet answers 404 (PGRST202): callers show an empty state for that.
+  class Missing extends Error {}
+  async function rpc(name, args, token) {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 9000);
+    try {
+      const r = await fetch(SB_URL + 'rest/v1/rpc/' + name, {
+        method: 'POST', signal: ctl.signal,
+        headers: { apikey: SB_KEY, Authorization: 'Bearer ' + (token || SB_KEY), 'Content-Type': 'application/json' },
+        body: JSON.stringify(args || {}),
+      });
+      const body = await r.json().catch(() => null);
+      if (r.status === 404 || (body && body.code === 'PGRST202')) throw new Missing(name);
+      if (!r.ok) throw new Error((body && (body.message || body.msg)) || 'HTTP ' + r.status);
+      return body;
+    } finally { clearTimeout(t); }
+  }
+
+  // The game's sign-in (src/profile.js keeps it in localStorage as 'ps-auth'; same origin as the game). Refreshed here
+  // the same way the game does it, and written back in the game's format so both stay signed in.
+  async function session() {
+    let s; try { s = JSON.parse(localStorage.getItem('ps-auth') || 'null'); } catch (_) { s = null; }
+    if (!s || !s.access) return null;
+    if (s.exp && s.exp - Date.now() > 60000) return s;
+    try {
+      const r = await fetch(SB_URL + 'auth/v1/token?grant_type=refresh_token', {
+        method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: s.refresh }),
+      });
+      if (!r.ok) return null;
+      const d = await r.json();
+      s = { ...s, access: d.access_token, refresh: d.refresh_token, exp: Date.now() + (d.expires_in || 3600) * 1000 };
+      localStorage.setItem('ps-auth', JSON.stringify(s));
+      return s;
+    } catch (_) { return null; }
+  }
+  const myName = () => { try { return JSON.parse(localStorage.getItem('ps-profile-name') || 'null') || ''; } catch (_) { return ''; } };
+
+  async function upload(bucket, path, file, token) {
+    const r = await fetch(SB_URL + 'storage/v1/object/' + bucket + '/' + path, {
+      method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + token, 'Content-Type': file.type || 'image/png', 'x-upsert': 'false' }, body: file,
+    });
+    if (r.status === 404 || r.status === 400) { const b = await r.json().catch(() => ({})); if (/bucket/i.test(b.message || b.error || '')) throw new Missing(bucket); throw new Error(b.message || 'Upload failed'); }
+    if (!r.ok) throw new Error('Upload failed (' + r.status + ')');
+    return SB_URL + 'storage/v1/object/public/' + bucket + '/' + path;
+  }
+
+  // ---- GitHub Releases (made by the desktop workflow) ----
+  let relCache = null;
+  function releases() {
+    if (!relCache) relCache = fetch('https://api.github.com/repos/' + REPO + '/releases?per_page=30', { headers: { Accept: 'application/vnd.github+json' } })
+      .then((r) => { if (!r.ok) throw new Error('GitHub ' + r.status); return r.json(); })
+      .then((list) => list.filter((x) => !x.draft && !x.prerelease));
+    return relCache;
+  }
+  // The newest release that carries an asset matching the test, with that asset.
+  async function newestAsset(test) {
+    for (const rel of await releases()) { const a = rel.assets.find((x) => test(x.name)); if (a) return { rel, asset: a }; }
+    return null;
+  }
+  // 'v2026.1202.5' -> '2026.12.02.5' (the app version is YEAR.MMDD.N because semver cannot hold the game's dates).
+  function gameVersion(tag) {
+    const m = /^v?(\d{4})\.(\d{1,2})(\d{2})\.(\d+)$/.exec(tag || '');
+    if (!m) return (tag || '').replace(/^v/, '');
+    return `${m[1]}.${m[2].padStart(2, '0')}.${m[3]}${m[4] !== '0' ? '.' + m[4] : ''}`;
+  }
+
+  const mb = (n) => (n / 1048576).toFixed(0) + ' MB';
+  const when = (d) => new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+  const mins = (s) => s == null ? '–' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const cap = (s) => s ? s[0].toUpperCase() + s.slice(1) : '';
+
+  function empty(title, html) { return `<div class="empty"><strong>${esc(title)}</strong>${html || ''}</div>`; }
+
+  document.addEventListener('DOMContentLoaded', chrome);
+  return { SB_URL, REPO, GAME, esc, $, rpc, Missing, session, myName, upload, releases, newestAsset, gameVersion, mb, when, mins, cap, empty };
+})();

@@ -4,6 +4,22 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.02.6', date: '2 December 2026', title: 'The community site', groups: [
+    ['New', [
+      'Community site on the main menu: the Red Horizon website, with game updates, a gallery of every battlefield, the leaderboard, player profiles, Windows and Mac downloads and a bug board for testers. It opens in a new tab, so a battle is never left.',
+      'Player profiles are public on the site: your commander name, battles, wins and play time (never your email). Hide yours from your page on the site if you prefer.',
+      'Bug board: sign in with Profile in the game, then report a bug on the site with up to four screenshots.',
+    ]],
+    ['Fixed', [
+      'Pages of the community site could say "page cannot be reached" after you had played the game in the same browser.',
+    ]],
+  ] },
+  { v: '2026.12.02.5', date: '2 December 2026', title: 'Save slots, and saves on every device', groups: [
+    ['New', [
+      'Three save slots: in a skirmish, open the menu and tap Save or load to save the battle into Slot 1, 2 or 3. Load or delete any save there, or from Saved games on the main menu. The autosave and Continue work as before.',
+      'Signed in to your profile, your saves are kept in your account too: start a skirmish on your phone and continue it on a computer, or the other way round. Each slot shows the newest copy.',
+    ]],
+  ] },
   { v: '2026.12.02.4', date: '2 December 2026', title: 'Transports land troops where you tap', groups: [
     ['New', [
       'Naval Transports: a loaded Transport has an UNLOAD AT button. Tap a spot on the map and it sails to the nearest beach and lands its troops there.',

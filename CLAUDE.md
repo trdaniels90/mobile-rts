@@ -169,7 +169,8 @@ in open arches, Soviet red, faceted roof mount, gun layer from the mantlet). Nev
   `targetable`).
 
 - **Saved games:** a skirmish autosaves when the menu opens (also on phone lock), and every 2
-  minutes; Continue on the menu loads it, and a win, loss or quit clears it. Anything new kept in
+  minutes; Continue on the menu loads it, and a win, loss or quit clears it. There are also three save slots (Saved games
+  in the menu), and signed in, every save is kept in the account too (any device): "Saved games" in `docs/NOTES.md`. Anything new kept in
   `G` is saved automatically if it is plain data, a typed array or a reference to an entity or a
   data.js table. Canvases, Maps and functions are not: rebuild them in `SaveGame.load`.
 

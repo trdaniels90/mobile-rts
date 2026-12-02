@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gallery · Red Horizon community</title>
+<meta name="description" content="Screenshots and battlefields from Red Horizon.">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="icon" href="../icons/icon.svg">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js"></script>
+</head>
+<body data-page="gallery">
+<main id="main">
+<div class="wrap">
+  <div class="page-head"><h1>Gallery</h1><p>The battlefields of Red Horizon. Tap a picture to see it larger.</p></div>
+  <h2>Battlefields</h2>
+  <div class="shots" id="maps"></div>
+  <h2>From the game</h2>
+  <div class="shots" id="game"></div>
+  <h2>Player screenshots</h2>
+  <div id="community"></div>
+</div>
+<div class="lightbox" id="lb" role="dialog" aria-modal="true" aria-label="Picture"><button type="button" aria-label="Close">✕</button><img alt=""><p></p></div>
+</main>
+<script>
+(() => {
+  // Real images from the repository: the map previews the game's map screen uses (maps/*.png) and the game's own art.
+  const MAPS = [
+    ['berlin', 'Berlin', 'A divided city, street by street.'],
+    ['lakes', 'Lakeside', 'High ground over the north ore field, bridges between the lakes.'],
+    ['snowbound', 'Snowbound', 'A winter battlefield with frozen water.'],
+    ['frost', 'Frostlight Valley', 'A long valley in the snow.'],
+    ['marsh', 'Heron Fen', 'A 2 v 2 on plateaus over a misty fen, the one night map.'],
+    ['village', 'Crossroads Village', 'Houses, hedges and a crossroads worth holding.'],
+    ['city', 'Rivergate City', 'A river city with bridges.'],
+    ['isles', 'Twin Isles', 'A naval map: two islands and open water.'],
+    ['twinlakes', 'Twin Lakes', 'Two lakes and the ground between them.'],
+    ['river', 'Three Crossings', 'Three ways over the river.'],
+    ['bridge', 'A Bridge Too Far', 'One bridge, two armies.'],
+  ];
+  const GAME = [['../images/loading.jpg', 'Loading screen', 'The game\'s loading art.'], ['../upgrade-card.png', 'Upgrade card', 'Shown when a new version is ready.']];
+  const fig = (src, t, d, cls) => `<figure class="shot ${cls || ''}" tabindex="0" data-src="${src}" data-cap="${RH.esc(t + ': ' + d)}">
+      <img src="${src}" alt="${RH.esc(t)}" loading="lazy"><figcaption><b>${RH.esc(t)}</b>${RH.esc(d)}</figcaption></figure>`;
+  document.getElementById('maps').innerHTML = MAPS.map(([id, t, d]) => fig('../maps/' + id + '.png', t, d)).join('');
+  document.getElementById('game').innerHTML = GAME.map(([s, t, d]) => fig(s, t, d, 'wide')).join('');
+  document.getElementById('community').innerHTML = RH.empty('Player screenshots are not connected yet',
+    '<p>Players will be able to share battle screenshots here once the <code>gallery</code> storage bucket and the ' +
+    '<code>gallery_shots</code> table described in <code>community/README.md</code> are set up.</p>');
+  const lb = document.getElementById('lb'), img = lb.querySelector('img'), cap = lb.querySelector('p');
+  const open = (f) => { img.src = f.dataset.src; cap.textContent = f.dataset.cap; lb.classList.add('open'); lb.querySelector('button').focus(); };
+  document.addEventListener('click', (e) => { const f = e.target.closest('.shot'); if (f) open(f); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') lb.classList.remove('open');
+    if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('shot')) open(e.target);
+  });
+  lb.addEventListener('click', (e) => { if (e.target !== img) lb.classList.remove('open'); });
+})();
+</script>
+</body>
+</html>

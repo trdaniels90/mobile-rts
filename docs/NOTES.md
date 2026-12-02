@@ -7062,3 +7062,47 @@ jump-to-last-alert key would take; middle-mouse drag, radar drag and wheel zoom 
   attack" reach an online guest as text only (hooks.evaFor). Needed: the spot kept on the team when `notify` fires
   (`team.alerts`, last 5, plain data so saves keep it), sent with the guest's message, and a key in ui.js keydown
   (`centerOn`); a second press steps back through older alerts. H (home), P / Space (pause), W A S D, Esc are taken.
+
+## Saved games: three slots and saves in the account (2026-12-02, not released, single player skirmish only)
+
+Owner's picks (2026-12-02): keep the autosave and add **manual slots** (three), and when signed in every save follows the
+player to their other devices **automatically**; the newer copy of a slot wins.
+
+- **Slots:** `auto` (the autosave, IndexedDB key `skirmish` as before) and `1` to `3` (keys `slot1`..`slot3`), each with a
+  `-meta` summary. `SaveGame.save(view, slot)`. Meta now also carries `slot`, `gid` (the battle: `G.saveId`, made at its first
+  save and kept in G, so a slot and the autosave of the same battle share it), `device` (`Report.device`) and `uid`.
+- **Menu:** "Saved games" on the main menu, "Save or load" in a skirmish's pause menu (hidden online and when watching):
+  the menu page `data-panel="saves"` (index.html), drawn by `renderSaves` in ui.js. Save here / Save over (slots only, pause
+  menu only), Load, Delete. Overwriting, deleting and loading over a battle under way take a second tap. Continue still picks
+  up the autosave, from the account if that copy is newer ("from your account").
+- **Account copies (supabase/saves.sql, applied 2026-12-02):** the private bucket `saves`, file `<user id>/<slot>.rhs`
+  (gzip of a line of JSON `{ meta, cam }` then the frozen G; a 3 minute battle is about 80 KB), and the table `saves`
+  (`user_id, slot, meta`), both readable and writable only by their owner. Every local save is uploaded after it is written
+  (one upload a slot at a time, the newest waiting replaces an older one). `SaveGame.list()` merges the device's and the
+  account's copies, newer wins, and sends up a device copy the account lacks or has older (a save made offline, signed in as
+  the same account). Needs CompressionStream (iOS 16.4+); without it saves stay on the device.
+- **Gone:** a finished battle (win, loss, quit, new skirmish: `SaveGame.clear`) tombstones the account's autosave only if it
+  holds that battle (`gid`); Delete tombstones the slot. The row stays as `{ gone, gid, at }` and the file is deleted, so
+  another device holding an older copy of that battle drops it at its next list. Deleting the account deletes the files first
+  (profile.js `deleteAccount` calls `SaveGame.wipeCloud`); the rows go with the user (cascade).
+- **Match reports:** `match_end` only takes the device that started the match, and a slot may hold a battle already finished,
+  so only the autosave continued on the device that made it carries on its match (`Report.resume`); any other load starts a
+  new match.
+- Test: `tools/sim/cloud-saves.js` (two devices, fake Supabase); `save-load.js` still covers the local save itself.
+
+## Community site (`community/`, 2026-12-02, branch `claude/community-site`, draft PR, not released)
+
+- Static pages at `/community/` beside the game (which stays at `/`): home, gallery, game updates (from `RELEASES`), Windows and
+  macOS downloads (GitHub Releases API), tester bug board with screenshots, leaderboard (`get_leaderboard`), players and public
+  profiles. Shared `community/assets/site.js` and `site.css`; no build step, not in `sw.js` `FILES` or the desktop app.
+- Reuses the game's sign-in from `localStorage` (`ps-auth`), so it must stay on the game's origin.
+- Public profiles and the bug board: `supabase/community.sql`, applied 2026-12-02. Profiles are public by default (owner: the game
+  asks for no personal information); players can hide theirs on their community player page. Player screenshots in the gallery are not built. Hosting: GitHub Pages (`main`) and the Cloudflare Pages project `red-horizon`
+  (connected in the Cloudflare dashboard, previews on every PR at `<branch>.red-horizon-6fk.pages.dev`). More, and how to test:
+  `community/README.md`.
+- **Community site button** (main menu, under Credits, 2026-12-02): opens `community/` beside the game on GitHub Pages and
+  Cloudflare Pages, else (the Windows and Mac apps, the claude.ai artifact) https://trdaniels90.github.io/mobile-rts/community/;
+  always a new tab or the system browser, so a battle is never left. `communityBtn` in ui.js.
+- **"Page cannot be reached" on Cloudflare** (fixed 2026-12-02): Cloudflare redirects `x.html` to `x`, and sw.js answered page
+  loads with the redirected response, which browsers refuse. Links now have no `.html`, sw.js skips `community/`, and a
+  redirected page load gets a real redirect (`Response.redirect`).

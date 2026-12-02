@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tester bug board · Red Horizon community</title>
+<meta name="description" content="Report Red Horizon bugs with screenshots.">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="icon" href="../icons/icon.svg">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js"></script>
+</head>
+<body data-page="bugs">
+<main id="main">
+<div class="wrap">
+  <div class="page-head"><h1>Tester bug board</h1><p>Found something wrong? Tell us what happened, on which device and version, and add a
+    screenshot if you can. Reports are public so testers can see what is already known.</p></div>
+  <div id="connect"></div>
+  <div class="dl" style="margin-top:18px">
+    <section><div class="tabs" role="tablist" id="status">
+      <button type="button" role="tab" data-s="" aria-selected="true">All</button>
+      <button type="button" role="tab" data-s="open" aria-selected="false">Open</button>
+      <button type="button" role="tab" data-s="confirmed" aria-selected="false">Confirmed</button>
+      <button type="button" role="tab" data-s="fixed" aria-selected="false">Fixed</button></div>
+      <div id="list" class="loading">Loading reports…</div></section>
+    <section class="card" id="formCard">
+      <h3>Report a bug</h3>
+      <div id="who" class="small muted">Checking sign-in…</div>
+      <form id="form" hidden>
+        <label for="t">What went wrong (short)</label><input id="t" required maxlength="120" placeholder="e.g. Ore Truck stuck on the bridge in Lakeside">
+        <label for="d">Details: what you did, what you expected, what happened</label><textarea id="d" required maxlength="4000"></textarea>
+        <label for="p">Device</label><select id="p"><option>iPhone</option><option>iPad</option><option>Android</option><option>Web (computer)</option><option>Windows app</option><option>macOS app</option></select>
+        <label for="v">Game version</label><input id="v" maxlength="32">
+        <label for="f">Screenshots (up to 4; made smaller before sending)</label><input id="f" type="file" accept="image/*" multiple>
+        <div class="thumbs" id="thumbs"></div>
+        <p><button class="btn" id="send">Send report</button> <span id="msg" class="small"></span></p>
+      </form>
+    </section>
+  </div>
+</div>
+<div class="lightbox" id="lb" role="dialog" aria-modal="true" aria-label="Screenshot"><button type="button" aria-label="Close">✕</button><img alt=""><p></p></div>
+</main>
+<script src="../src/version.js"></script>
+<script>
+(async () => {
+  const $ = (id) => document.getElementById(id);
+  let connected = true, status = '';
+  $('v').value = typeof VERSION !== 'undefined' ? VERSION : '';
+  const notConnected = () => RH.empty('The bug board is not connected yet',
+    '<p>It needs the <code>bug_reports</code> table, its functions and the <code>bug-screenshots</code> storage bucket from ' +
+    '<code>supabase/community.sql</code>. Until then, report bugs to the developer the usual way.</p>');
+
+  async function load() {
+    const list = $('list');
+    list.className = 'loading'; list.textContent = 'Loading reports…';
+    try {
+      const rows = await RH.rpc('list_bug_reports', { p_status: status || null, p_limit: 100 });
+      list.className = '';
+      list.innerHTML = rows.length ? rows.map((r) => `<article class="card bug" style="margin-bottom:10px">
+          <span class="status ${RH.esc(r.status)}">${RH.esc(RH.cap(r.status))}</span>
+          <div><h3>${RH.esc(r.title)}</h3><p class="small">${RH.esc(r.author)} · ${RH.esc(r.platform)} · ${RH.esc(r.version || '?')} · ${RH.when(r.created_at)}</p>
+          <p style="white-space:pre-wrap;color:var(--text)">${RH.esc(r.body)}</p>
+          ${(r.shots || []).length ? `<div class="thumbs">${r.shots.map((u) => `<img src="${RH.esc(u)}" alt="Screenshot" loading="lazy" class="zoom" tabindex="0">`).join('')}</div>` : ''}
+          ${r.reply ? `<p class="note" style="margin-top:8px">Developer: ${RH.esc(r.reply)}</p>` : ''}</div></article>`).join('')
+        : RH.empty(status ? 'No ' + status + ' reports' : 'No reports yet', '<p>Nothing reported so far. Good news, or nobody has looked hard enough.</p>');
+    } catch (e) {
+      list.className = '';
+      if (e instanceof RH.Missing) { connected = false; list.innerHTML = notConnected(); $('formCard').hidden = true; $('formCard').parentElement.style.gridTemplateColumns = '1fr'; }
+      else list.innerHTML = RH.empty('Reports could not be loaded', '<p>Check your connection.</p>');
+    }
+  }
+  $('status').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return;
+    status = b.dataset.s; $('status').querySelectorAll('button').forEach((x) => x.setAttribute('aria-selected', x === b)); load(); });
+  await load();
+  if (!connected) return;
+
+  // Sending needs the game's sign-in and a commander name (Profile on the game's main menu).
+  const s = await RH.session(), name = RH.myName();
+  if (!s) { $('who').innerHTML = 'Sign in to send a report: open <a href="../">the game</a>, tap <b>Profile</b> on the main menu and sign in with your email. Then come back here.'; return; }
+  if (!name) { $('who').innerHTML = 'Choose a commander name in the game\'s Profile first; reports carry it.'; return; }
+  $('who').textContent = 'Reporting as ' + name + '.'; $('form').hidden = false;
+
+  // Screenshots are shrunk here before upload (longest side 1600 px, JPEG, about 400 KB at most) so the Supabase storage
+  // and the data served stay small. The bucket refuses anything over 1 MB (supabase/community.sql).
+  const MAX_SIDE = 1600, TARGET = 400 * 1024, LIMIT = 1024 * 1024;
+  async function shrink(file) {
+    const img = await createImageBitmap(file);
+    let scale = Math.min(1, MAX_SIDE / Math.max(img.width, img.height)), blob = null;
+    for (let tries = 0; tries < 6; tries++) {
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * scale)); c.height = Math.max(1, Math.round(img.height * scale));
+      const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      for (const q of [0.82, 0.7, 0.6]) {
+        blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', q));
+        if (blob && blob.size <= TARGET) break;
+      }
+      if (blob && blob.size <= TARGET) break;
+      scale *= 0.8;
+    }
+    img.close && img.close();
+    if (!blob || blob.size > LIMIT) throw new Error('Could not make ' + file.name + ' small enough.');
+    return blob;
+  }
+  const kb = (n) => Math.round(n / 1024) + ' KB';
+  let files = [], busy = null;
+  $('f').addEventListener('change', () => {
+    const picked = [...$('f').files].filter((f) => /^image\//.test(f.type) && f.size <= 40 * 1048576).slice(0, 4);
+    $('msg').textContent = picked.length ? 'Preparing screenshots…' : '';
+    busy = Promise.all(picked.map((f) => shrink(f).then((b) => ({ name: f.name, blob: b, from: f.size }), (e) => ({ name: f.name, err: e.message }))))
+      .then((list) => {
+        files = list.filter((x) => x.blob);
+        $('thumbs').innerHTML = files.map((x) => `<img src="${URL.createObjectURL(x.blob)}" alt="${RH.esc(x.name)}" title="${kb(x.from)} → ${kb(x.blob.size)}">`).join('');
+        const bad = list.filter((x) => x.err).map((x) => x.err);
+        const extra = $('f').files.length > picked.length ? ' Only images, at most 4.' : '';
+        $('msg').textContent = (files.length ? files.length + ' screenshot' + (files.length > 1 ? 's' : '') + ' ready (' + kb(files.reduce((a, x) => a + x.blob.size, 0)) + ').' : '') + (bad.length ? ' ' + bad.join(' ') : '') + extra;
+      });
+  });
+  $('form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('send'), msg = $('msg'); btn.disabled = true; msg.textContent = 'Sending…';
+    try {
+      if (busy) await busy;
+      const sess = await RH.session(); if (!sess) throw new Error('Your sign-in ran out; sign in again in the game.');
+      const shots = [];
+      for (const f of files) {
+        shots.push(await RH.upload('bug-screenshots', `${sess.uid}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`, f.blob, sess.access));
+      }
+      const r = await RH.rpc('submit_bug_report', { p_title: $('t').value, p_body: $('d').value, p_platform: $('p').value, p_version: $('v').value, p_shots: shots }, sess.access);
+      if (r !== 'ok') throw new Error(r === 'no name' ? 'Choose a commander name in the game first.' : r === 'too many' ? 'You have sent a lot of reports today; try again tomorrow.' : String(r));
+      $('form').reset(); $('thumbs').innerHTML = ''; files = []; busy = null; $('v').value = typeof VERSION !== 'undefined' ? VERSION : '';
+      msg.textContent = 'Thanks! Your report is on the board.'; status = ''; load();
+    } catch (err) { msg.textContent = err instanceof RH.Missing ? 'Screenshot storage is not connected yet.' : err.message; }
+    btn.disabled = false;
+  });
+})();
+(() => {
+  const lb = document.getElementById('lb'), img = lb.querySelector('img');
+  document.addEventListener('click', (e) => { if (e.target.classList.contains('zoom')) { img.src = e.target.src; lb.classList.add('open'); } else if (lb.contains(e.target) && e.target !== img) lb.classList.remove('open'); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') lb.classList.remove('open'); });
+})();
+</script>
+</body>
+</html>

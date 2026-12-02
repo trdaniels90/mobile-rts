@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>macOS download · Red Horizon community</title>
+<meta name="description" content="Download Red Horizon for macOS.">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="icon" href="../icons/icon.svg">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js"></script>
+</head>
+<body data-page="mac">
+<main id="main">
+<div class="wrap">
+  <div class="page-head"><h1>Red Horizon for macOS</h1><p>The full game as a desktop app. It checks for updates by itself, so
+    you only download it once.</p></div>
+  <div class="dl">
+    <div class="card" id="dl"><p class="loading">Finding the newest macOS build…</p></div>
+    <div class="card"><h3>Installing</h3><ol class="steps"><li>Open the <b>.dmg</b> and drag Red Horizon to Applications.</li><li>The app is not signed by Apple yet, so the first time: <b>right-click</b> (or Control-click) Red Horizon in Applications and choose <b>Open</b>, then Open again. After that it opens normally.</li><li>If macOS still refuses: System Settings &gt; Privacy &amp; Security, then <b>Open Anyway</b>.</li><li>The app updates its game files itself every 30 minutes and offers a restart.</li></ol></div>
+  </div>
+  <p class="note">One app for Apple Silicon and Intel Macs. A .zip of the same app is on each <a href="https://github.com/trdaniels90/mobile-rts/releases">release</a> if you prefer it. A Mac build may arrive a little after the Windows build of the same version.</p>
+  <h2>Earlier versions</h2>
+  <div id="older" class="loading">Loading…</div>
+  <p class="small muted">Downloads come from the game's <a href="https://github.com/trdaniels90/mobile-rts/releases">GitHub Releases</a>,
+    built automatically for each new version. Prefer not to install anything? <a href="../">Play in your browser</a>.</p>
+</div>
+</main>
+<script>
+(async () => {
+  const box = document.getElementById('dl'), older = document.getElementById('older');
+  const test = (n) => /-mac\.dmg$/.test(n);
+  try {
+    const rels = await RH.releases();
+    const withAsset = rels.map((rel) => ({ rel, asset: rel.assets.find((a) => test(a.name)) })).filter((x) => x.asset);
+    if (!withAsset.length) { box.innerHTML = RH.empty('No macOS build yet', '<p>The next release will carry one.</p>'); older.innerHTML = ''; return; }
+    const { rel, asset } = withAsset[0];
+    box.innerHTML = `<span class="tag new">Latest</span><div class="big">Version ${RH.esc(RH.gameVersion(rel.tag_name))}</div>
+      <p>Released ${RH.when(rel.published_at)} · ${RH.mb(asset.size)}</p>
+      <p style="margin:16px 0"><a class="btn" href="${RH.esc(asset.browser_download_url)}">Download .dmg</a></p>
+      <p class="small"><a href="updates">What's new in this version</a></p>`;
+    const rest = withAsset.slice(1, 8);
+    older.className = 'table-wrap';
+    older.innerHTML = rest.length ? `<table><thead><tr><th>Version</th><th>Released</th><th class="num">Size</th><th></th></tr></thead><tbody>
+      ${rest.map(({ rel, asset }) => `<tr><td>${RH.esc(RH.gameVersion(rel.tag_name))}</td><td>${RH.when(rel.published_at)}</td>
+        <td class="num">${RH.mb(asset.size)}</td><td><a href="${RH.esc(asset.browser_download_url)}">Download</a></td></tr>`).join('')}</tbody></table>`
+      : '<p class="muted" style="padding:12px">No earlier builds.</p>';
+  } catch (e) {
+    box.innerHTML = RH.empty('Could not reach GitHub', `<p>Get the newest build from <a href="https://github.com/trdaniels90/mobile-rts/releases/latest">GitHub Releases</a>.</p>`);
+    older.innerHTML = '';
+  }
+})();
+</script>
+</body>
+</html>

@@ -595,34 +595,44 @@
     Sound.newMatch();
   }
   // The skirmish under way is saved when the menu opens (which it also does when the phone locks or
-  // switches apps) and every two minutes; Continue on the menu picks it up again.
+  // switches apps) and every two minutes; Continue on the menu picks it up again. Saved games (the menu) also writes it to
+  // one of three slots, and lists every save, this device's and (signed in) the account's: save.js.
+  const saveView = () => ({ faction, diffKey, cam: { x: cam.x, y: cam.y, z: cam.z, view: VIEW.rot }, match: Report.matchId });
   function autosave() {
-    if (mission && G && !G.over && !Net.role) return SaveGame.save({ faction, diffKey, cam: { x: cam.x, y: cam.y, z: cam.z, view: VIEW.rot }, match: Report.matchId }).then(showContinue);
+    if (mission && G && !G.over && !Net.role) return SaveGame.save(saveView()).then(showContinue);
   }
   setInterval(() => { if (G && !G.paused) autosave(); }, 120 * 1000);
+  const sideName = (f) => (f === 'allies' ? 'Allies' : 'Soviets');
+  const saveLine = (m) => `${sideName(m.faction)} vs ${sideName(m.foe)} · ${DIFFICULTY[m.diffKey] ? DIFFICULTY[m.diffKey].label : ''} · ${fmt(m.t)}`;
+  let autoEntry = null;   // the autosave Continue picks up: { slot, meta, where }
   function showContinue() {
-    SaveGame.info().then((m) => {
-      const b = $('continueBtn');
-      b.hidden = !m || !ui.menu.dataset.mode || ui.menu.dataset.mode !== 'start';
-      if (!m) return;
-      const side = (f) => (f === 'allies' ? 'Allies' : 'Soviets');
-      b.innerHTML = `Continue<small>${side(m.faction)} vs ${side(m.foe)} · ${DIFFICULTY[m.diffKey] ? DIFFICULTY[m.diffKey].label : ''} · ${fmt(m.t)}</small>`;
-    });
+    const b = $('continueBtn');
+    const show = (e) => {
+      autoEntry = e && e.meta ? e : null;
+      b.hidden = !autoEntry || !ui.menu.dataset.mode || ui.menu.dataset.mode !== 'start';
+      if (autoEntry) b.innerHTML = `Continue<small>${saveLine(autoEntry.meta)}${autoEntry.where === 'account' ? ' · from your account' : ''}</small>`;
+    };
+    SaveGame.info().then((m) => { if (!autoEntry || !m) show(m ? { slot: 'auto', meta: m, where: 'device' } : null); })
+      .then(() => SaveGame.list()).then((l) => show(l.find((e) => e.slot === 'auto')));
   }
-  async function continueMission() {
+  async function continueMission(slot = 'auto', from = 'device') {
     Net.leave();
     Report.quit();
     endPlace();
-    const r = await SaveGame.load();
-    if (!r) { $('continueBtn').hidden = true; eva('No saved game'); return; }
+    const r = await SaveGame.load(slot, from);
+    if (!r) { if (slot === 'auto') $('continueBtn').hidden = true; eva('No saved game'); return false; }
     faction = FACTIONS[r.faction] ? r.faction : faction; diffKey = DIFFICULTY[r.diffKey] ? r.diffKey : diffKey;
     online = null; mission = true;
     afterNewWorld(faction, true);
     if (r.cam && r.cam.view === VIEW.rot) { cam.x = r.cam.x; cam.y = r.cam.y; cam.z = r.cam.z; clampCam(); }
     else if (r.cam) { cam.z = r.cam.z; centerOn(r.cam.x + W / r.cam.z / 2, r.cam.y + H / r.cam.z / 2); }   // (saved before the iso view: world coordinates)
-    Report.resume(r.match, faction, diffKey);   // the same match as before it was saved
+    // The same match as before it was saved: only the autosave, continued on the device that played it (match_end only
+    // takes the device that started the match, and a slot may hold a battle already finished). Otherwise a new match.
+    const own = slot === 'auto' && (!r.meta.device || r.meta.device === Report.device);
+    Report.resume(own ? r.match : null, faction, diffKey);
     Replay.start('skirmish');   // (the rest of the battle, from where it was saved)
     hideMenu();
+    return true;
   }
 
   // ---------------------------------------------------------------------------
@@ -2577,6 +2587,8 @@ function draw() {
     $('editorBtn').hidden = mode === 'pause';   // (testing a map from the editor would end the battle)
     $('replaysBtn').hidden = mode === 'pause';
     $('saveQuitBtn').hidden = mode !== 'pause' || !Net.canSave;
+    $('savesBtn').hidden = mode === 'pause' && (!mission || !!Net.role || !G || !!G.spectate);
+    $('savesBtn').textContent = mode === 'pause' ? 'Save or load' : 'Saved games';
     syncMapView(mode);
     disarmQuit();
     if (G && !Net.role) G.paused = true;   // (an online battle runs on: the other player is still in it)
@@ -2750,7 +2762,66 @@ function draw() {
   $('continueBtn').addEventListener('click', () => {
     const b = $('continueBtn');
     b.disabled = true; b.textContent = 'Loading…';
-    continueMission().finally(() => { b.disabled = false; showContinue(); });
+    continueMission('auto', autoEntry ? autoEntry.where : 'device').finally(() => { b.disabled = false; showContinue(); });
+  });
+  // Saved games (the menu's own page): the autosave and three slots. In a skirmish (the pause menu) a slot takes the battle
+  // under way; any save can be loaded. Overwriting, loading over a battle and deleting take a second tap.
+  const svList = $('savesList'), svNote = $('savesNote');
+  let svArmed = null, svBusy = false;
+  const ago = (t) => { const s = Math.max(0, (Date.now() - t) / 1000); return s < 90 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 129600 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' days ago'; };
+  const canSaveHere = () => ui.menu.dataset.mode === 'pause' && mission && G && !G.over && !Net.role;
+  function svStatus(t) {
+    svNote.textContent = t || (SaveGame.synced ? 'Signed in: your saves are kept in your account too, so you can continue them on any device where you sign in.'
+      : SaveGame.canSync ? 'Saves are kept on this device. Sign in (Profile) to continue them on your other devices.' : 'Saves are kept on this device (this browser cannot keep them in your account).');
+  }
+  async function renderSaves(note) {
+    svArmed = null;
+    svStatus(note || 'Looking…');
+    const l = await SaveGame.list();
+    const here = canSaveHere();
+    svList.innerHTML = l.map((e) => {
+      const m = e.meta, name = e.slot === 'auto' ? 'Autosave' : 'Slot ' + e.slot;
+      const map = m && MAPS[validMap(m.map)];
+      const bits = m ? [saveLine(m), map ? map.name : '', 'saved ' + ago(m.at), e.where === 'account' ? 'from your account' : SaveGame.synced && m.uid === Account.uid ? 'here and in your account' : 'on this device'].filter(Boolean).join(' · ') : 'Empty';
+      return `<li data-slot="${e.slot}" data-where="${e.where || ''}"><div><b>${name}</b><small>${esc(bits)}</small></div><div class="sv-btns">`
+        + (here && e.slot !== 'auto' ? `<button type="button" class="pf-btn" data-sv="save">${m ? 'Save over' : 'Save here'}</button>` : '')
+        + (m ? `<button type="button" class="pf-btn on-go" data-sv="load">Load</button><button type="button" class="pf-btn" data-sv="del">Delete</button>` : '')
+        + '</div></li>';
+    }).join('');
+    svStatus(note);
+  }
+  $('savesBtn').addEventListener('click', () => { menuView('saves'); renderSaves(); });
+  svList.addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('[data-sv]'), li = btn && btn.closest('li');
+    if (!btn || svBusy) return;
+    const act = btn.dataset.sv, slot = li.dataset.slot, filled = !!li.querySelector('[data-sv="load"]');
+    const needsSecond = act === 'del' || (act === 'save' && filled) || (act === 'load' && canSaveHere());
+    if (needsSecond && svArmed !== btn) {
+      if (svArmed) svArmed.textContent = svArmed.dataset.was;
+      svArmed = btn; btn.dataset.was = btn.textContent;
+      btn.textContent = act === 'del' ? 'Tap again to delete' : act === 'save' ? 'Tap again to overwrite' : 'Tap again: this battle ends';
+      setTimeout(() => { if (svArmed === btn) { btn.textContent = btn.dataset.was; svArmed = null; } }, 3000);
+      return;
+    }
+    svBusy = true;
+    try {
+      if (act === 'save') {
+        if (!canSaveHere()) return;
+        svStatus('Saving…');
+        await SaveGame.save(saveView(), slot);
+        eva('Game saved');
+        await renderSaves(SaveGame.synced ? 'Saved to slot ' + slot + '. It goes up to your account in the background.' : 'Saved to slot ' + slot + '.');
+      } else if (act === 'load') {
+        svStatus(li.dataset.where === 'account' ? 'Fetching it from your account…' : 'Loading…');
+        const ok = await continueMission(slot, li.dataset.where === 'account' ? 'account' : 'device');
+        if (!ok) await renderSaves('That save could not be loaded. Check the connection and try again.');
+        else menuView('main');
+      } else if (act === 'del') {
+        await SaveGame.remove(slot);
+        await renderSaves();
+        showContinue();
+      }
+    } finally { svBusy = false; }
   });
   // Skirmish opens the skirmish lobby (maps.js MapSelect): its places, sides, teams and map. Start builds the battle behind
   // it, and the lobby stays up with the bar under your name until the battle is ready (BattleBoot), then closes.
@@ -3147,6 +3218,16 @@ function draw() {
   $('newsBtn').addEventListener('click', openNews);
   showNews();
   $('boardBtn').addEventListener('click', () => Leaderboard.open());
+  // The community website (community/): beside the game where the game is served from the web (GitHub Pages, Cloudflare
+  // Pages), else the public copy (the Windows and Mac apps, the claude.ai artifact). Opens in a new tab or the system
+  // browser (desktop/main.js), so a battle in progress is not left.
+  $('communityBtn').addEventListener('click', () => {
+    const hosted = /^https?:$/.test(location.protocol) && /(\.github\.io|\.pages\.dev|^localhost|^127\.)/.test(location.hostname);
+    const a = document.createElement('a');
+    a.href = hosted ? new URL('community/', location.href).href : 'https://trdaniels90.github.io/mobile-rts/community/';
+    a.target = '_blank'; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove();
+  });
   $('replaysBtn').addEventListener('click', () => Replay.open());
   // The Profile button carries the commander's name once signed in.
   const profileLabel = () => { $('profileBtn').textContent = Account.name || 'Profile'; };

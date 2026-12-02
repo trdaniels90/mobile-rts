@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Windows download · Red Horizon community</title>
+<meta name="description" content="Download Red Horizon for Windows.">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="icon" href="../icons/icon.svg">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js"></script>
+</head>
+<body data-page="windows">
+<main id="main">
+<div class="wrap">
+  <div class="page-head"><h1>Red Horizon for Windows</h1><p>The full game as a desktop app. It checks for updates by itself, so
+    you only download it once.</p></div>
+  <div class="dl">
+    <div class="card" id="dl"><p class="loading">Finding the newest Windows build…</p></div>
+    <div class="card"><h3>Installing</h3><ol class="steps"><li>Run <b>RedHorizon-Setup.exe</b>.</li><li>Windows SmartScreen may say it protected your PC, because the installer is not code-signed yet: choose <b>More info</b>, then <b>Run anyway</b>.</li><li>Red Horizon opens when the install finishes, and checks for a new version every 30 minutes, offering a restart when one is ready.</li><li>Full screen: Settings &gt; Graphics, or F11.</li></ol></div>
+  </div>
+  <p class="note">Windows 10 or 11, 64-bit. Your browser game and the app share the same online servers, so you can play against phones and the web.</p>
+  <h2>Earlier versions</h2>
+  <div id="older" class="loading">Loading…</div>
+  <p class="small muted">Downloads come from the game's <a href="https://github.com/trdaniels90/mobile-rts/releases">GitHub Releases</a>,
+    built automatically for each new version. Prefer not to install anything? <a href="../">Play in your browser</a>.</p>
+</div>
+</main>
+<script>
+(async () => {
+  const box = document.getElementById('dl'), older = document.getElementById('older');
+  const test = (n) => /^RedHorizon-Setup-.*\.exe$/.test(n);
+  try {
+    const rels = await RH.releases();
+    const withAsset = rels.map((rel) => ({ rel, asset: rel.assets.find((a) => test(a.name)) })).filter((x) => x.asset);
+    if (!withAsset.length) { box.innerHTML = RH.empty('No Windows build yet', '<p>The next release will carry one.</p>'); older.innerHTML = ''; return; }
+    const { rel, asset } = withAsset[0];
+    box.innerHTML = `<span class="tag new">Latest</span><div class="big">Version ${RH.esc(RH.gameVersion(rel.tag_name))}</div>
+      <p>Released ${RH.when(rel.published_at)} · ${RH.mb(asset.size)}</p>
+      <p style="margin:16px 0"><a class="btn" href="${RH.esc(asset.browser_download_url)}">Download .exe installer</a></p>
+      <p class="small"><a href="updates">What's new in this version</a></p>`;
+    const rest = withAsset.slice(1, 8);
+    older.className = 'table-wrap';
+    older.innerHTML = rest.length ? `<table><thead><tr><th>Version</th><th>Released</th><th class="num">Size</th><th></th></tr></thead><tbody>
+      ${rest.map(({ rel, asset }) => `<tr><td>${RH.esc(RH.gameVersion(rel.tag_name))}</td><td>${RH.when(rel.published_at)}</td>
+        <td class="num">${RH.mb(asset.size)}</td><td><a href="${RH.esc(asset.browser_download_url)}">Download</a></td></tr>`).join('')}</tbody></table>`
+      : '<p class="muted" style="padding:12px">No earlier builds.</p>';
+  } catch (e) {
+    box.innerHTML = RH.empty('Could not reach GitHub', `<p>Get the newest build from <a href="https://github.com/trdaniels90/mobile-rts/releases/latest">GitHub Releases</a>.</p>`);
+    older.innerHTML = '';
+  }
+})();
+</script>
+</body>
+</html>

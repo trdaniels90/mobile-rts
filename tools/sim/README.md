@@ -17,6 +17,7 @@ Supabase.
 | `vxl-test.js` | RA2-style vehicles and imported models (`src/vxl.js`): VXL export and import round trip, every vehicle rendered classic and RA2 (timed), an imported model in place, a battle with `?vox=ra2`. `<repo> [sheet.png]` also writes a classic/RA2 comparison sheet and a battle screenshot |
 | `save-load.js` | Plays a while, saves, reloads the page, continues and checks the battle is identical and carries on |
 | `save-match.js` | A skirmish saved and continued twice stays one match on the stats page (fake Supabase, game served from a fake website so it reports) |
+| `cloud-saves.js` | Saved games in the account: a phone autosaves and saves to slot 2, a computer on the same account lists both and continues slot 2 at the same moment, winning clears the autosave everywhere, deleting a slot deletes it in the account (fake Supabase, about 1 min) |
 | `jet-defense.js` | MiGs defending a Soviet base against a raid with anti-air (`<repo> <seeds>`). Counts MiG losses and raiders killed; logs each MiG's state every 10 s |
 | `aa-missiles.js` | A Rocket Soldier's missile against a MiG flying away or landing: how far it chases, and whether it hits |
 | `infantry-spread.js` | How bunched a marching infantry wave is (most units inside one V2 blast). `<repo> <runs>` |
