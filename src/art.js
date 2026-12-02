@@ -3407,8 +3407,11 @@ function deckAt(B, t) {
   return B.top * e * e * (3 - 2 * e);
 }
 // The deck's height under a world point (0 off every bridge, and on a span that is down): what land units on it are lifted by.
+// V12 Phase 1C: a map with the V11 modular HD bridge (Copper Bluffs, tpack.js) draws its own flat deck; the released game's raised
+// deck (drawBridges) and the lift of units on it stand aside there, unless that bridge is off (?v11bridge=0) or failed to load.
+const v11BridgeOwns = () => typeof tpackV11BridgeFor === 'function' && !!G && tpackV11BridgeFor(G.mapId) && !(typeof V11B_FAIL !== 'undefined' && V11B_FAIL);
 function deckLift(x, y) {
-  if (!G || !G.bridges || !G.bridges.length) return 0;
+  if (!G || !G.bridges || !G.bridges.length || v11BridgeOwns()) return 0;
   const c = cellOfPos(Math.max(0, Math.min(WORLD - 1, x)), Math.max(0, Math.min(WORLD - 1, y)));
   if (G.terr[c] !== 5 || (G.ford && G.ford[c])) return 0;
   let best = 0;
@@ -3424,7 +3427,7 @@ function deckLift(x, y) {
 // after the ground and the ships under bridges, before everything else.
 const BRIDGE_SLICE = 4;
 function drawBridges(g, x0, y0, x1, y1) {
-  if (!G || !G.bridges || !G.bridges.length) return;
+  if (!G || !G.bridges || !G.bridges.length || v11BridgeOwns()) return;
   const LV = fromView(0, -1), up = g.upright;
   g.upright = false;
   const quad = (pts, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.closePath(); g.fill(); };
