@@ -4147,3 +4147,19 @@ vehicle). The host alone adds the credits (`!G.remote`); a guest's credits arriv
   `tools/sim/server-coop-save.js` passes.
 - Not known: why the first crash came, about 20 minutes into the fresh battle (no error reported before it; the black box
   of that session was overwritten by the later ones). 500+ units in a 3 v 3 at DPR 3 is near the phones' memory limit.
+
+## Standard sprites in team battles on phones; drawing settings in reports (2026-12-02, not released, looks and memory only, both modes)
+
+- Owner picked "standard sprites in big battles on phones" and "settings in the match report" after the 3 v AI crashes.
+- Why: a 3 v 3 loads six colour sheets, each cut into ImageBitmaps kept for the battle, plus their normal maps with WebGL:
+  from the manifests about 150 MB of HD pictures (300 MB with normals) against 37 MB (75 MB). In the headless phone 3 v 3
+  (2 atlas pages) HD emptied a page 84 times in 8 game minutes and was full and in use 1,267 times; ordinary sprites 12 and 20.
+  No picture was ever wrong in either (atlas check, 22,538 pictures), so the garbling on iPhones points at memory.
+- art.js `SpriteSheets.setHd(on)`: HD sprites or the ordinary ones from now on; a switch lets go of every baked picture
+  (ImageBitmaps in `spriteCache2`, `spriteAny`) and asks for the sheets again; `gen` stops a sheet still being cut for the
+  other kind. `newGround` sets it per battle: phones and tablets (`!GROUND_ROOMY`) with more than two sides get the ordinary
+  sprites even with HD on; a 1 v 1 gets HD again. The frame stays HD (sprites drawn crisp at 2x), as do pictures made in play.
+  net.js `Preload.want` sets it for the lobby, so phones download the sheets the battle will use. `SpriteSheets.hd`: in use.
+- report.js `settings()`: `stats.settings` and the black box's `set`: `hd`, `hdSprites`, `hdGround`, `gl`, `vis` (unit
+  visibility), `fps` (30/60), `roomy`. Query: `select id, stats->'settings', stats->'crash'->'set' from matches ...`.
+- Checked (headless, HD on): phone 3 v 3 15,728 ordinary pictures and no HD; back to two sides, HD again; desktop 3 v 3 HD.

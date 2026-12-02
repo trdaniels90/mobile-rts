@@ -132,6 +132,7 @@ const Report = (() => {
     try { const b = typeof Net !== 'undefined' && Net.lobby && Net.role && Net.lobby.match; if (b) out.battle = String(b).slice(0, 64); } catch (_) {}
     try { const n = typeof Net !== 'undefined' && Net.netStats(); if (n) out.net = n; } catch (_) {}
     try { const f = frameStats(); if (f) out.frames = f; } catch (_) {}
+    try { out.settings = settings(); } catch (_) {}
     return fit(out);
   }
   // The database refuses stats over 100,000 bytes as it stores them (jsonb text puts a space after every ':' and
@@ -359,6 +360,16 @@ const Report = (() => {
   // second with open: true, set false when the page is hidden or closed. Found open at launch, the page died: it is sent
   // to the match's row (rpc/match_crash, stats.crash) with the Windows app's own crash log (desktop/main.js), if any.
   let crumbs = [], crumbAt = 0;
+  // The device's drawing settings, in the match's stats and its black box (owner, 2026-12-02: to know what each tester ran).
+  // hd: HD chosen; hdSprites: HD sprites this battle (phones: not in battles of more than two sides); hdGround; gl: WebGL on;
+  // vis: unit visibility; fps: 60 or 30; roomy: the game took the device for a computer (more memory kept).
+  function settings() {
+    const ls = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+    return { hd: typeof HD === 'object' ? !!HD.on : null, hdSprites: typeof SpriteSheets === 'object' ? !!SpriteSheets.hd : null,
+      hdGround: typeof HD === 'object' ? !!HD.ground : null, gl: typeof GLR === 'object' && GLR ? !!GLR.on : null,
+      vis: typeof UNITVIS === 'object' ? UNITVIS.mode : null, fps: ls('rh-full60') === '1' ? 60 : 30,
+      roomy: typeof GROUND_ROOMY !== 'undefined' ? !!GROUND_ROOMY : null };
+  }
   function crumb(what) {
     try {
       crumbs.push([G ? Math.round(G.t * 10) / 10 : null, String(what).slice(0, 120)]);
@@ -373,7 +384,7 @@ const Report = (() => {
       let mem = null; try { mem = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null; } catch (_) {}
       const c = { id: match.id, v: typeof VERSION === 'string' ? VERSION : null, at: Date.now(), open: open && !document.hidden, t: G ? Math.round(G.t) : null,
         gl: g.on ? 1 : 0, lit: g.lit ? 1 : 0, glFrames: g.frames || 0, gpu: g.gpu || null, glq: g.quads || 0, glc: g.calls || 0, glms: g.ms || null,
-        w: innerWidth, h: innerHeight, dpr: devicePixelRatio || 1, mem, ents: G ? G.entities.length : null, ev: crumbs };
+        w: innerWidth, h: innerHeight, dpr: devicePixelRatio || 1, mem, ents: G ? G.entities.length : null, ev: crumbs, set: settings() };
       store('rh-crumb', JSON.stringify(c));
     } catch (_) {}
   }

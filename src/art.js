@@ -446,14 +446,31 @@ const SpriteSheets = (() => {
   // after 2026.11.21.3 moved 456 sprites in allies0, a phone drew its own units from the wrong spots: invisible).
   // HD (HD.on): sprites-hd/ and normals-hd/, the same layout with pictures of man.k pixels per world pixel; if they are
   // not there (an older copy of the files), the ordinary ones.
-  let dir = 'sprites/', ndir = 'normals/';
+  // hdWant: HD sprites for this battle (setHd). Phones and tablets play battles of more than two sides with the ordinary
+  // sprites even with HD on (owner, 2026-12-02: a 3 v AI's six colours are some 300 MB of HD pictures and normal maps, against
+  // 75 MB; the phones' picture atlas emptied seven times as often, and garbled pictures came before the crashes). gen: bumped
+  // at a switch, so a sheet still being cut for the other kind stops and keeps nothing.
+  let dir = 'sprites/', ndir = 'normals/', hdWant = HD.on, gen = 0;
   const getMan = (d) => fetch(d + 'manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const manifest = () => manP || (manP = (async () => {
-    if (HD.on) { const m = await getMan('sprites-hd/'); if (m && m.k > 1) { dir = 'sprites-hd/'; ndir = 'normals-hd/'; return (man = m); } }
+    dir = 'sprites/'; ndir = 'normals/';
+    if (hdWant) { const m = await getMan('sprites-hd/'); if (m && m.k > 1) { dir = 'sprites-hd/'; ndir = 'normals-hd/'; return (man = m); } }
     return (man = await getMan('sprites/'));
   })());
+  // HD sprites or the ordinary ones from now on; at a switch every baked picture of the other kind is let go and the sheets
+  // asked for again (need). Pictures made in play (canvases) stay; they are trimmed as usual.
+  function setHd(on) {
+    on = !!(on && HD.on);
+    if (on === hdWant) return;
+    hdWant = on; gen++; manP = null; nmanP = null; man = null; loaded.clear();
+    const baked = (x) => x && x.img && typeof ImageBitmap !== 'undefined' && x.img instanceof ImageBitmap;
+    for (const [k, x] of spriteCache2) if (baked(x)) spriteCache2.delete(k);
+    for (const [k, x] of spriteAny) if (baked(x)) spriteAny.delete(k);
+  }
   async function load(name) {
+    const g0 = gen;
     const m = await manifest();
+    if (gen !== g0) return;
     const sh = m && m.sheets.find((x) => x.file.split('.')[0] === name);
     if (!sh) return;
     const K = m.k || 1;
@@ -474,7 +491,7 @@ const SpriteSheets = (() => {
     // where this begins) each slice gets a few milliseconds and the menu answers between them; a battle's Loading card
     // takes bigger slices.
     const one = async (e) => {
-      if (spriteCache2.has(e[0])) return;
+      if (gen !== g0 || spriteCache2.has(e[0])) return;
       // (all three cuts asked for at once: what they cost on this thread falls inside the slice that asked)
       const pi = cut(e[1], e[2], e[3], e[4]), pn = nbmp ? createImageBitmap(nbmp, e[1], e[2], e[3], e[4]) : null, ps = e.length > 7 ? cut(e[7], e[8], e[9], e[10]) : null;
       const s = { img: await pi, ox: e[5], oy: e[6] };
@@ -482,12 +499,12 @@ const SpriteSheets = (() => {
       if (K > 1) s.img._k = K;
       if (pn) s.img._nrm = await pn;
       if (ps) { s.sh = await ps; s.sox = e[11]; s.soy = e[12]; s.sh._ox = e[11]; s.sh._oy = e[12]; if (K > 1) s.sh._k = K; }
-      if (spriteCache2.has(e[0])) return;
+      if (gen !== g0 || spriteCache2.has(e[0])) return;
       spriteCache2.set(e[0], s);
       const mk = e[0].slice(0, e[0].lastIndexOf('|'));
       if (!spriteAny.has(mk)) spriteAny.set(mk, s);
     };
-    for (let i = 0; i < sh.sprites.length;) {
+    for (let i = 0; i < sh.sprites.length && gen === g0;) {
       const rush = typeof G !== 'undefined' && G && !G.paused, t0 = performance.now(), batch = [];
       while (i < sh.sprites.length && batch.length < 64 && (batch.length < 4 || performance.now() - t0 < (rush ? 24 : 5))) batch.push(one(sh.sprites[i++]));
       await Promise.all(batch);
@@ -521,7 +538,7 @@ const SpriteSheets = (() => {
     }
     return out;
   }
-  return { need, urls, ready: () => pending === 0, get pending() { return pending; }, loaded: () => [...loaded], get manifest() { return man; }, get dir() { return dir; } };
+  return { need, urls, setHd, get hd() { return hdWant && dir === 'sprites-hd/'; }, ready: () => pending === 0, get pending() { return pending; }, loaded: () => [...loaded], get manifest() { return man; }, get dir() { return dir; } };
 })();
 SpriteSheets.need(['allies0', 'soviets0', 'burnt']);   // the main colours, in the background from the start
 // HD: a sprite not in the baked sheets (a damaged structure, a turret head, a structure going up) is rendered here at HD.K
@@ -2196,6 +2213,8 @@ function makeGround(painter, legacy, baked) {
 // The two layers marks are drawn on (G.tctx, G.dctx), and a new battle's ground.
 const GROUND_LAYER = { layer: 't' }, DECAL_LAYER = { layer: 'd' };
 function newGround(g, legacy) {
+  // (phones and tablets: a battle of more than two sides with the ordinary sprites, SpriteSheets.setHd)
+  SpriteSheets.setHd(!(typeof GROUND_ROOMY !== 'undefined' && !GROUND_ROOMY && g.teams.length > 2));
   SpriteSheets.need(['burnt'].concat(g.teams.map((t) => t.faction + (t.variant | 0))));   // this battle's colours, baked (models.js)
   g.marks = g.marks || [];
   g.tctx = GROUND_LAYER; g.dctx = DECAL_LAYER;

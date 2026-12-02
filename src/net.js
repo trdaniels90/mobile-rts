@@ -878,6 +878,8 @@ const Preload = (() => {
     const J = job = { key, done: 0, total: 0 };
     let list = [];
     try {
+      // (phones and tablets: a battle of more than two sides uses the ordinary sprites, art.js newGround; fetch those)
+      if (L.slots) SpriteSheets.setHd(!(typeof GROUND_ROOMY !== 'undefined' && !GROUND_ROOMY && L.slots.length > 2));
       list = GroundSheets.urls(map).concat(typeof CliffSheets !== 'undefined' ? CliffSheets.urls(map) : [], await SpriteSheets.urls(names(L)));
     } catch (_) {}
     if (job !== J) return;
