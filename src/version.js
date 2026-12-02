@@ -4,6 +4,11 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.02.2', date: '2 December 2026', title: 'Smoother late battles', groups: [
+    ['Changed', [
+      'Burning bases, wrecks and woods no longer pile up endless smoke. Late in big battles the smoke and flames thin out a little, so the game stays much smoother.',
+    ]],
+  ] },
   { v: '2026.12.02.1', date: '2 December 2026', title: 'Steadier big battles on phones', groups: [
     ['Changed', [
       'Phones and tablets with HD graphics on now use the standard unit and building pictures in battles with more than two sides (2 v 2, 3 v 3, 3 v AI). HD pictures for six colours took too much memory and froze iPhones for long stretches while loading. A 1 v 1 keeps HD.',
