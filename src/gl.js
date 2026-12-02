@@ -2376,7 +2376,8 @@ void main() {
     return { scene: sc, light: lb, lit, screen: scr, total: sc + lb + lit + scr, frame: SC ? [SC.w, SC.h] : null };
   };
   // diag.js (diagnostics only): what WebGL keeps for the battle: textures by kind, the bits atlases, ground tiles on the GPU.
-  R.diag = () => {
+  // (V12 Phase 2: main's figures, merged into R.diag below with the renderer panel's, so diag.js snapshots carry both)
+  R.diagCache = () => {
     let texN = 0, texPx = 0, big = 0;
     for (const t of texOf.values()) { texN++; const w = (t.w || 0) * (t.h || 0); texPx += w; if (w > big) big = w; }
     return { texOf: texN, texOfMB: Math.round(texPx * 4 / 1048576), texOfBiggestMP: Math.round(big / 1e5) / 10, atlases: atlases.length, atlPages: atl ? atl.length : 0, atlEmptied: R.atlEmptied || 0, groundTex: S && S.tex ? S.tex.size : 0, failed: !!failed };
@@ -2406,6 +2407,7 @@ void main() {
       load: R.loadInfo || null, map: typeof G !== 'undefined' && G ? G.mapId : null,
       sessionMin: +(performance.now() / 60000).toFixed(1), statsMin: +((performance.now() - (R.statsT0 || 0)) / 60000).toFixed(1),
     };
+    try { Object.assign(d, R.diagCache()); } catch (_) {}   // (main's: texOf, texOfMB, texOfBiggestMP, atlases, atlPages, groundTex, failed)
     if (typeof window !== 'undefined') window.RH_DIAG = d;
     return d;
   };
