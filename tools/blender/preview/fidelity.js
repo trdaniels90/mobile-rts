@@ -11,6 +11,7 @@
 const { chromium, devices } = require('playwright'); const fs = require('fs'); const path = require('path');
 const out = process.argv[2]; fs.mkdirSync(out, { recursive: true });
 const VTYPE = process.env.VTYPE || 'mtank';   // (another pre-rendered vehicle: VTYPE=htank; fidelity_check.py --type the same)
+const VLOAD = +(process.env.VLOAD || 0);   // (the Ore Truck loaded: VLOAD=1000, its ore overlay on; fidelity_check.py --load)
 const PC1 = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }, PC2 = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 };
 const DEV = { iphone: devices['iPhone 13'], pc1: PC1, pc2: PC2 };
 const HDON = { 'rh-hd': '1' }, HDOFF = {};
@@ -70,7 +71,7 @@ const CONFIGS = process.argv[3] === 'regress' ? REGRESS : process.env.CONFIGS ? 
     }, [ls, pf]);
     await p.goto('http://127.0.0.1:8765/index.html' + (query ? '?' + query : ''));
     await p.waitForFunction((t) => typeof RHVeh !== 'undefined' && RHVeh.ready(t), VTYPE, { timeout: 30000 });
-    await p.evaluate((t) => { window.__vtype = t; window.__vside = RHVeh.man(t).native || 'allies'; }, VTYPE);
+    await p.evaluate(([t, l]) => { window.__vtype = t; window.__vload = l; window.__vside = RHVeh.man(t).native || 'allies'; }, [VTYPE, VLOAD]);
     if (pf) await p.evaluate(() => { const o = GLR.present; GLR.present = function (...a) { window.__presenting = true; try { return o.apply(this, a); } finally { window.__presenting = false; } }; });
     await p.evaluate(() => document.getElementById('startBtn').click()); await p.waitForTimeout(300);
     await p.evaluate(() => { const m = document.querySelector('#maps [data-map="river"]'); if (m) m.click(); document.querySelector('#maps [data-map-go]').click(); });
@@ -88,6 +89,7 @@ const CONFIGS = process.argv[3] === 'regress' ? REGRESS : process.env.CONFIGS ? 
       const me = G.teams[G.me], base = G.entities.find((e) => e.alive && e.team === G.me && e.kind === 'bld');
       const x = base.x + 10, y = base.y + 110;
       const t = addUnit(window.__vtype, me, x, y); t.face = t.tface = 2.35; setGuard(t, t.x, t.y);
+      if (t.def.harvester) { t.load = window.__vload; t.hs = 'wait'; t.htimer = 1e9; }   // (an Ore Truck: parked, empty or loaded)
       for (let i = 0; i < NCELLS; i++) { G.seen[i] = 1; }
       G.paused = true;
       const c = __ps.cam, z = zoom === 'norm' ? startZ : +zoom, [vx, vy] = toView(x, y); c.z = z;
@@ -112,7 +114,7 @@ const CONFIGS = process.argv[3] === 'regress' ? REGRESS : process.env.CONFIGS ? 
       const cv = document.getElementById('game');
       return {
         night: nightLevel(), hd: HD.on, hdGround: HD.ground, hdPref: HD.pref, FK: HD.FK, frameRS: FRAME_RS, glLit: !!GLR.lit, glRS: GLR.rs,
-        level: h.img._k, hullPx: [h.img.width, h.img.height], turretPx: [tu.img.width, tu.img.height], barrelPx: br ? [br.img.width, br.img.height] : null,
+        level: h.img._k, hullPx: [h.img.width, h.img.height], turretPx: tu ? [tu.img.width, tu.img.height] : null, barrelPx: br ? [br.img.width, br.img.height] : null,
         canvasDPR: cv.width / parseFloat(cv.style.width), deviceDPR: devicePixelRatio, z: c.z,
         screenPxPerGamePx: c.z * devicePixelRatio, canvasPxPerFramePx: c.z * (cv.width / parseFloat(cv.style.width)) / FRAME_RS,
         cssX: (vx - c.x) * c.z, cssY: (vy - lift - c.y) * c.z + parseFloat(getComputedStyle(cv).top || 0),

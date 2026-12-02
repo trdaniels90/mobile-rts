@@ -23,7 +23,9 @@ Revision 2 production model, the example of a turret well behind the hull's midd
 and a local mask-edge fix; `tools/blender/apc_hd.py`, the Allied APC's, the example of a tracked box hull with a shielded roof
 machine gun whose receiver belongs to the mount layer; `tools/blender/btr_hd.py`, the Soviet Wheeled APC's (approved and locked,
 owner 2026-12-02, Gate 4 at `e1ddb10`), the example of eight wheels in open arches, a Soviet-red machine-gun carrier whose gun
-layer starts at the mantlet, and a red mask-edge step).
+layer starts at the mantlet, and a red mask-edge step; `tools/blender/harv_hd.py`, the Allied Ore Truck's (approved and locked,
+owner 2026-12-02, Gate 4 at `23306f1`), the example of a vehicle without a turret, a load look as an overlay layer rendered with
+the hull as a holdout (pack.py `overlays`, rhveh.js 'hull+heap'), and art for one faction only (rhveh.js `ONLY`)).
 History and measurements: "Offline 3D vehicles: Blender pilot" in `docs/NOTES.md`.
 
 ## 1. Visual standard
@@ -142,14 +144,16 @@ One per approved vehicle: `tools/blender/reference/mtank/` (Medium Tank, sheets 
 `tools/blender/reference/htank/` (Heavy Tank, sheets 8c0c06508648), `tools/blender/reference/ltank/` (Light Tank, sheets
 c19927018331), `tools/blender/reference/mammoth/` (Mammoth, sheets 9bd5f735ccb4), `tools/blender/reference/ranger/`
 (Ranger, sheets 71d3881faac7), `tools/blender/reference/apc/` (Allied APC, sheets b79ca6e43d00) and `tools/blender/reference/btr/`
-(Soviet Wheeled APC, sheets 8c34b55ec4a9). Each holds the approved sheets' hash, the in-game quality baseline (`fidelity.json`), the in-game
+(Soviet Wheeled APC, sheets 8c34b55ec4a9) and `tools/blender/reference/harv/` (Allied Ore Truck, sheets c89fd00bfdf5: `fidelity.json`
+empty and `fidelity-loaded.json` loaded). Each holds the approved sheets' hash, the in-game quality baseline (`fidelity.json`), the in-game
 pairs (masters | game) and the eight directions put together from the sheets (`directions.png`). After any change to the
 renderer, rhveh.js, gl.js's frame or filter, or the shared Blender module, run
 `node tools/blender/preview/fidelity.js <run> regress && python3 tools/blender/preview/fidelity_check.py . <run> --check`
 for the Medium Tank and `VTYPE=htank node tools/blender/preview/fidelity.js <run> regress && python3
 tools/blender/preview/fidelity_check.py . <run> --type htank --check` for the Heavy Tank, and the same with `VTYPE=ltank`
 / `--type ltank` for the Light Tank, `VTYPE=mammoth` / `--type mammoth` for the Mammoth, `VTYPE=ranger` / `--type ranger`
-for the Ranger, `VTYPE=apc` / `--type apc` for the Allied APC and `VTYPE=btr` / `--type btr` for the Soviet Wheeled APC (served over http; about 3
+for the Ranger, `VTYPE=apc` / `--type apc` for the Allied APC `VTYPE=btr` / `--type btr` for the Soviet Wheeled APC, and `VTYPE=harv` / `--type harv` and `VTYPE=harv VLOAD=1000` /
+`--type harv --load` for the Ore Truck empty and loaded (served over http; about 3
 minutes each), and `node tools/blender/preview/twin_guns.js` for the twin-gun vehicles (every gun frame at every facing: the
 fidelity checks look at one facing only). It fails if the vehicle's sheets changed or any configuration keeps over 5 points
 less detail. `--update` rewrites the baseline: only after the owner approves the change.
@@ -157,7 +161,7 @@ less detail. `--update` rewrites the baseline: only after the owner approves the
 ## 8. Restrictions
 
 - HD vehicle work stays in the RA2 build until the owner says otherwise.
-- The approved Medium, Heavy, Light and Mammoth Tank, Ranger, Allied APC and Soviet Wheeled APC artwork is not modified (their sheets' hashes are checked); no
+- The approved Medium, Heavy, Light and Mammoth Tank, Ranger, Allied APC, Soviet Wheeled APC and Allied Ore Truck artwork is not modified (their sheets' hashes are checked); no
   further cosmetic changes without the owner.
 - No change to balance, movement, collision, weapon damage or the simulation (pictures and drawing only).
 - Fallbacks stay (voxel renderer, `?hd=0`, `?frs=fixed`, `?vf=linear`).
@@ -187,7 +191,7 @@ less detail. `--update` rewrites the baseline: only after the owner approves the
   in a vehicle's close-out).
 - **Physical iPhones unverified (owner, 2026-12-01):** every vehicle's performance and stability so far was measured in
   emulation only (Playwright, software WebGL); include all the pre-rendered vehicles (the Ranger included) in the next
-  physical-device performance and stability testing.
+  physical-device performance and stability testing, with a full Ore Truck harvest and unload cycle (owner, 2026-12-02).
 - **Night:** the night's colour wash takes most fine detail (midnight 18% at normal zoom); readability ideas are listed in
   NOTES (local light round units), not built.
 - **8x masters** are prepared for, not made: 4x the tank's download and a full re-render; try on the Medium Tank alone
