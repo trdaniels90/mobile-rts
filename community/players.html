@@ -13,10 +13,10 @@
 <body data-page="players">
 <main id="main">
 <div class="wrap">
-  <div class="page-head"><h1>Players</h1><p>Commanders who have made the leaderboard, and those who share their service record.</p></div>
+  <div class="page-head"><h1>Players</h1><p>Commanders who have made the leaderboard, and everyone with a public service record.</p></div>
   <label for="q">Find a commander</label>
   <form id="find" style="display:flex;gap:8px;max-width:480px"><input id="q" placeholder="Commander name" autocomplete="off" maxlength="20"><button class="btn">Open</button></form>
-  <h2>Shared profiles</h2>
+  <h2>Commanders</h2>
   <div id="public" class="loading">Loading…</div>
   <h2>On the leaderboard</h2>
   <div id="board" class="loading">Loading…</div>
@@ -32,7 +32,7 @@
     const rows = await RH.rpc('list_public_profiles', { p_limit: 60 });
     pub.className = rows.length ? 'grid' : '';
     pub.innerHTML = rows.length ? rows.map((r) => card(r.name, `${r.wins} wins · ${r.matches} battles`)).join('')
-      : RH.empty('No shared profiles yet', '<p>Signed-in players can share their service record from their own player page.</p>');
+      : RH.empty('No profiles yet', '<p>Players who make a profile in the game appear here.</p>');
   } catch (e) {
     pub.className = '';
     pub.innerHTML = e instanceof RH.Missing

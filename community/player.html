@@ -34,7 +34,7 @@
     const rows = await RH.rpc('public_profile', { p_name: name });
     const p = rows && rows[0];
     rec.className = '';
-    if (!p) rec.innerHTML = RH.empty('This record is private', '<p>' + RH.esc(name) + ' has not shared a service record, or there is no commander by that name.</p>');
+    if (!p) rec.innerHTML = RH.empty('This record is private', '<p>' + RH.esc(name) + ' has hidden their service record, or there is no commander by that name.</p>');
     else {
       $('sub').textContent = 'Commander since ' + RH.when(p.joined);
       const h = Math.floor((p.play_s || 0) / 3600), m = Math.round(((p.play_s || 0) % 3600) / 60);
@@ -47,7 +47,7 @@
   } catch (e) {
     rec.className = '';
     rec.innerHTML = e instanceof RH.Missing
-      ? RH.empty('Public profiles are not connected yet', '<p>Service records are private in the game today. They show here once <code>supabase/community.sql</code> is applied and the player chooses to share theirs.</p>')
+      ? RH.empty('Public profiles are not connected yet', '<p>Service records are private in the game today. They show here once <code>supabase/community.sql</code> is applied.</p>')
       : RH.empty('The record could not be reached', '<p>Check your connection.</p>');
   }
 
@@ -55,8 +55,8 @@
   const s = await RH.session();
   if (s && RH.myName().toLowerCase() === name.toLowerCase()) {
     const box = $('mine');
-    box.innerHTML = `<div class="card"><h3>This is you</h3><p>Choose whether anyone can see your service record here. Your email is never shown.</p>
-      <p><button class="btn small" data-v="true">Share my record</button> <button class="btn small ghost" data-v="false">Keep it private</button> <span class="small muted" id="shareMsg"></span></p></div>`;
+    box.innerHTML = `<div class="card"><h3>This is you</h3><p>Your service record is public unless you hide it. Only your commander name and totals show; your email never does.</p>
+      <p><button class="btn small" data-v="true">Show my record</button> <button class="btn small ghost" data-v="false">Hide my record</button> <span class="small muted" id="shareMsg"></span></p></div>`;
     box.addEventListener('click', async (e) => { const b = e.target.closest('button'); if (!b) return;
       const msg = $('shareMsg');
       try { await RH.rpc('set_profile_public', { p_public: b.dataset.v === 'true' }, s.access); msg.textContent = 'Saved.'; setTimeout(() => location.reload(), 600); }

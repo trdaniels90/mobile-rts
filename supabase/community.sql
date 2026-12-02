@@ -1,9 +1,9 @@
 -- Red Horizon community site (community/): public player profiles and the tester bug board.
--- NOT APPLIED YET. Run after schema.sql and profiles.sql, in the Supabase SQL editor. Safe to run again.
--- Until it runs, the site's Players, player and Bug board pages show an empty state that says so.
+-- Applied to the project on 2026-12-02. Run after schema.sql and profiles.sql, in the Supabase SQL editor. Safe to run again.
 --
--- Public profiles: profiles stay private unless the player chooses to share theirs (profiles.public, off by default),
--- from their own page on the community site. Shared: commander name, join date and the same totals as my_profile().
+-- Public profiles (owner, 2026-12-02: on by default, since the game asks for no personal information): every profile is
+-- public (profiles.public, default true, existing profiles included) unless the player opts out from their own page on the
+-- community site. This replaces profiles.sql's "nobody can read anyone else's profile" for the fields below. Shared: commander name, join date and the same totals as my_profile().
 -- Never the email, the device id or single matches.
 --
 -- Bug board: any signed-in player with a commander name can post a report (at most 10 a day) with up to 4 screenshots,
@@ -11,7 +11,8 @@
 -- owner changes status or replies (dashboard or SQL: update public.bug_reports set status = 'fixed', reply = '...').
 
 -- ---------- Public profiles ----------
-alter table public.profiles add column if not exists public boolean not null default false;
+alter table public.profiles add column if not exists public boolean not null default true;
+alter table public.profiles alter column public set default true;
 
 create or replace function public.set_profile_public(p_public boolean)
 returns boolean language plpgsql security definer set search_path = '' as $$

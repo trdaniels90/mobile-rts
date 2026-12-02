@@ -4298,7 +4298,7 @@ player to their other devices **automatically**; the newer copy of a slot wins.
   macOS downloads (GitHub Releases API), tester bug board with screenshots, leaderboard (`get_leaderboard`), players and public
   profiles. Shared `community/assets/site.js` and `site.css`; no build step, not in `sw.js` `FILES` or the desktop app.
 - Reuses the game's sign-in from `localStorage` (`ps-auth`), so it must stay on the game's origin.
-- Public profiles and the bug board need `supabase/community.sql` (NOT applied; owner's OK first). Until then those parts show
-  an empty state. Player screenshots in the gallery are not built. Hosting: GitHub Pages (`main`) and the Cloudflare Pages project `red-horizon`
+- Public profiles and the bug board: `supabase/community.sql`, applied 2026-12-02. Profiles are public by default (owner: the game
+  asks for no personal information); players can hide theirs on their community player page. Player screenshots in the gallery are not built. Hosting: GitHub Pages (`main`) and the Cloudflare Pages project `red-horizon`
   (connected in the Cloudflare dashboard, previews on every PR at `<branch>.red-horizon-6fk.pages.dev`). More, and how to test:
   `community/README.md`.

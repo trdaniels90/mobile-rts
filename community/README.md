@@ -11,25 +11,25 @@ Every link is relative, so the same files work on GitHub Pages, Cloudflare Pages
 | `updates.html` | Every release note, filter by month | `RELEASES` in `../src/version.js` (the game's What's New) | Yes |
 | `windows.html`, `mac.html` | Newest installer, earlier versions, install steps | GitHub Releases API (made by `.github/workflows/desktop.yml`) | Yes |
 | `leaderboard.html` | Skirmish and online co-op boards | Supabase `get_leaderboard` (`supabase/schema.sql`), as in the game | Yes |
-| `players.html`, `player.html?name=` | Commanders on the board; shared service records | `get_leaderboard`; `list_public_profiles`, `public_profile` | Partly |
-| `bugs.html` | Tester bug board with screenshots | `list_bug_reports`, `submit_bug_report`, bucket `bug-screenshots` | No |
+| `players.html`, `player.html?name=` | Commanders on the board; shared service records | `get_leaderboard`; `list_public_profiles`, `public_profile` | Yes |
+| `bugs.html` | Tester bug board with screenshots | `list_bug_reports`, `submit_bug_report`, bucket `bug-screenshots` | Yes |
 
 Shared code: `assets/site.js` (header, footer, Supabase and GitHub helpers) and `assets/site.css`.
 
 ## What still needs connecting
 
 ### Public profiles and the bug board: `supabase/community.sql`
-Not applied yet (it changes the live Supabase project, so it waits for the owner's OK). Until it runs, those parts of the
-pages show an empty state that says so. The pages detect a missing function (`PGRST202`) and switch on by themselves once it
-exists. The script:
-- adds `profiles.public` (off by default: profiles stay private unless the player shares theirs from their own player page),
+Applied to the live project on 2026-12-02. If a function is ever missing (`PGRST202`) the pages show an empty state that
+says so instead of failing. The script:
+- adds `profiles.public` (on by default, owner 2026-12-02, since the game asks for no personal information; a player can hide
+  theirs from their own player page),
   `set_profile_public`, `public_profile(name)` and `list_public_profiles`. Shared: name, join date, totals. Never email or device ids.
 - creates `bug_reports` (read through `list_bug_reports`, written only through `submit_bug_report`: signed in, with a commander
   name, at most 10 a day, up to 4 screenshots that must sit in the sender's own folder of the bucket).
 - creates the public storage bucket `bug-screenshots` (images only, 5 MB each) with an insert policy for the uploader's own folder.
 - The owner triages in the Supabase dashboard: `update public.bug_reports set status = 'fixed', reply = '...' where id = ...`.
 
-Tested against a local Postgres 16 with stubbed `auth` and `storage` schemas; not yet run on the real project.
+Tested against a local Postgres 16 with stubbed `auth` and `storage` schemas before it was applied.
 
 ### Sign-in
 No new sign-in. The site reuses the game's own (src/profile.js keeps it in `localStorage` as `ps-auth` and
