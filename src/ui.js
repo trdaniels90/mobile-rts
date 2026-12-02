@@ -44,15 +44,10 @@
   // ---------------------------------------------------------------------------
   // EVA messages
   // ---------------------------------------------------------------------------
-  let evaTimer = null;
   function eva(msg) {
     Sound.say(msg);
     if (/complete|ready/i.test(msg)) Sound.play('ready');
-    ui.eva.textContent = msg;
-    ui.eva.hidden = false;
-    ui.eva.classList.remove('show'); void ui.eva.offsetWidth; ui.eva.classList.add('show');
-    clearTimeout(evaTimer);
-    evaTimer = setTimeout(() => { ui.eva.hidden = true; }, 2400);
+    // No text on screen (owner, 2026-12-02): the announcer is heard only. The #eva line stays hidden.
   }
   // Lines the player can trigger over and over by tapping: at most once every few seconds.
   const calmUntil = {};
@@ -495,12 +490,8 @@
   // A co-op battle saved and closed (by anyone in it): no result; back to the menu, on the online page that says how to continue.
   UIBridge.lookAt = (x, y) => { if (G) centerOn(x, y); };   // chat.js: a ping's line in the chat log
   UIBridge.eva = (msg) => evaCalm(msg, 3);
-  // A note in the announcer's line, not spoken (gl.js: the HD frame stepped down).
-  UIBridge.tip = (msg) => {
-    ui.eva.textContent = msg; ui.eva.hidden = false;
-    ui.eva.classList.remove('show'); void ui.eva.offsetWidth; ui.eva.classList.add('show');
-    clearTimeout(evaTimer); evaTimer = setTimeout(() => { ui.eva.hidden = true; }, 4000);
-  };
+  // Was a note in the announcer's text line (gl.js: the HD frame stepped down); that line is gone (owner, 2026-12-02).
+  UIBridge.tip = () => {};
   UIBridge.saved = (by) => {
     Report.park();
     endPlace();
