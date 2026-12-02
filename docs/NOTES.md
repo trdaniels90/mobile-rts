@@ -5156,3 +5156,21 @@ on `ra2` and `main`; two vehicle systems; strategy).
 - **sw.js:** `ART` gains Copper Bluffs' artwork, the HD manifests and main sheets, and the generic pictures (moved from
   `FILES`). Tested offline locally; not deployed.
 - **Private diagnostic build:** republished to the same artifact (slug `17c0b121-…`), title "[PRIVATE V12 DIAGNOSTIC]".
+
+## V12 Phase 1B: camera standard and integration preparation (2026-12-02; reports only, awaiting approval)
+
+Camera report: `docs/v12-camera-standard-report.md`. Integration plan: `docs/v12-integration-plan.md`.
+- **Owner's standard:** 30° elevation, 45° rotation, true 2:1 orthographic.
+- **Vehicles:** `claude/ra2`'s pre-rendered HD vehicles are authoritative; this branch's voxel vehicles are not carried into
+  integration.
+- **The comparison:**
+  - Medium Tank Revision 7 and Heavy Tank Revision 2 were re-rendered by `ra2`'s own scripts with `MT_ELEV=30`
+    (`rh_vehicle.py`), in a detached local copy.
+  - The 33.4° re-render matches the approved references to a mean of 0.02 / 255.
+  - At 30°: same width, 2–4% less height on screen, no clipping, manifests' muzzles on the gun tips (world units).
+- **Integration:** a temporary `claude/ra2-terrain-integration` from `ra2`. It merges `main` first (`ra2` is 75 behind), then
+  this branch, by normal merges.
+  - It keeps both diagnostics systems, the mobile resolution floor and `main`'s standard pictures in phone team battles.
+  - It re-renders every HD vehicle at 30° and rebakes everything once.
+- **Evidence on `main`** (`docs/diagnostics.md`, 2026-12-02): decoding HD sprite sheets blocked an iPhone's main thread for
+  5–29 s in a 3 v 3. That is relevant to the freezing, and not a resolution of it.
