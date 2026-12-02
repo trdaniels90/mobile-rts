@@ -21,7 +21,9 @@ Revision 2 production model, the example of a turret well behind the hull's midd
 `tools/blender/mammoth_hd.py`, the Mammoth's, the example of guns fired together, missile pods and per-change revision switches;
 `tools/blender/ranger_hd.py`, the Ranger's, the example of a wheeled vehicle, a machine gun on a roof mount, material variants
 and a local mask-edge fix; `tools/blender/apc_hd.py`, the Allied APC's, the example of a tracked box hull with a shielded roof
-machine gun whose receiver belongs to the mount layer).
+machine gun whose receiver belongs to the mount layer; `tools/blender/btr_hd.py`, the Soviet Wheeled APC's (approved and locked,
+owner 2026-12-02, Gate 4 at `e1ddb10`), the example of eight wheels in open arches, a Soviet-red machine-gun carrier whose gun
+layer starts at the mantlet, and a red mask-edge step).
 History and measurements: "Offline 3D vehicles: Blender pilot" in `docs/NOTES.md`.
 
 ## 1. Visual standard
@@ -139,14 +141,15 @@ the environment upgrade, final optimisation. Significant slowdowns, crashes or m
 One per approved vehicle: `tools/blender/reference/mtank/` (Medium Tank, sheets 7735a628a584),
 `tools/blender/reference/htank/` (Heavy Tank, sheets 8c0c06508648), `tools/blender/reference/ltank/` (Light Tank, sheets
 c19927018331), `tools/blender/reference/mammoth/` (Mammoth, sheets 9bd5f735ccb4), `tools/blender/reference/ranger/`
-(Ranger, sheets 71d3881faac7) and `tools/blender/reference/apc/` (Allied APC, sheets b79ca6e43d00). Each holds the approved sheets' hash, the in-game quality baseline (`fidelity.json`), the in-game
+(Ranger, sheets 71d3881faac7), `tools/blender/reference/apc/` (Allied APC, sheets b79ca6e43d00) and `tools/blender/reference/btr/`
+(Soviet Wheeled APC, sheets 8c34b55ec4a9). Each holds the approved sheets' hash, the in-game quality baseline (`fidelity.json`), the in-game
 pairs (masters | game) and the eight directions put together from the sheets (`directions.png`). After any change to the
 renderer, rhveh.js, gl.js's frame or filter, or the shared Blender module, run
 `node tools/blender/preview/fidelity.js <run> regress && python3 tools/blender/preview/fidelity_check.py . <run> --check`
 for the Medium Tank and `VTYPE=htank node tools/blender/preview/fidelity.js <run> regress && python3
 tools/blender/preview/fidelity_check.py . <run> --type htank --check` for the Heavy Tank, and the same with `VTYPE=ltank`
 / `--type ltank` for the Light Tank, `VTYPE=mammoth` / `--type mammoth` for the Mammoth, `VTYPE=ranger` / `--type ranger`
-for the Ranger and `VTYPE=apc` / `--type apc` for the Allied APC (served over http; about 3
+for the Ranger, `VTYPE=apc` / `--type apc` for the Allied APC and `VTYPE=btr` / `--type btr` for the Soviet Wheeled APC (served over http; about 3
 minutes each), and `node tools/blender/preview/twin_guns.js` for the twin-gun vehicles (every gun frame at every facing: the
 fidelity checks look at one facing only). It fails if the vehicle's sheets changed or any configuration keeps over 5 points
 less detail. `--update` rewrites the baseline: only after the owner approves the change.
@@ -154,7 +157,7 @@ less detail. `--update` rewrites the baseline: only after the owner approves the
 ## 8. Restrictions
 
 - HD vehicle work stays in the RA2 build until the owner says otherwise.
-- The approved Medium, Heavy, Light and Mammoth Tank and Ranger artwork is not modified (their sheets' hashes are checked); no
+- The approved Medium, Heavy, Light and Mammoth Tank, Ranger, Allied APC and Soviet Wheeled APC artwork is not modified (their sheets' hashes are checked); no
   further cosmetic changes without the owner.
 - No change to balance, movement, collision, weapon damage or the simulation (pictures and drawing only).
 - Fallbacks stay (voxel renderer, `?hd=0`, `?frs=fixed`, `?vf=linear`).

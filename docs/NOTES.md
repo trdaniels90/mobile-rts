@@ -4995,7 +4995,7 @@ Blender. The Soviet `btr` is a separate type and out of scope.
 - No further APC artwork revisions. Not released: the RA2 build keeps its last published version until the owner asks for the
   RA2 release.
 
-## Soviet Wheeled APC (`btr`), HD pre-rendered (2026-12-01, RA2 build only: Gate 2, awaiting the owner's approval; not in the game)
+## Soviet Wheeled APC (`btr`), HD pre-rendered (2026-12-01 to 2026-12-02, RA2 build only: approved, produced, integrated and locked; development complete; not released)
 
 ### btr Gate 2: initial model (owner: concept C "Scalloped Flanks" chosen at Gate 1, `voxels/btr/gate1_board.webp`)
 
@@ -5046,6 +5046,117 @@ Blender. The Soviet `btr` is a separate type and out of scope.
   from all eight directions at both sizes (from ahead and behind as two long strips down the flanks plus the bow strips).
 - `gate3_sheet.py`: captions for `apc` and `btr` in its reference names; `--title-note` for the sheet's title (default the
   Mammoth's " (Revision 2)", so its sheets rebuild as before).
+
+### btr Gate 4: production and integration (2026-12-02, owner: Gate 3 approved at aac49c9; awaiting the owner's final approval; not released)
+
+- **Production:** `btr_hd.py <layers> production` (32 facings at R 4, about 20 min) and `cameo --hi`, the approved model unchanged.
+  New local `fix_masks` for red (the APC's step with a red test, amber lamps excepted): 596 px added in the layers, 41 in the cameo.
+  Packed: `pack.py <layers> . btr --muzzle 4.65 0.0 --turret-off 1.0 --cameo <dir> --native soviets` -> `vehicles/btr/` (670 KB;
+  sheets 2036 x 188, shadows 2032 x 140; hash 8c34b55ec4a9). zc 8.6 = the mount's middle and the gun's axis, so the muzzle lift
+  is 0.0 (axis 8.6 above the ground, as recorded at Gate 2); the gun tip 5.65 ahead of the centre.
+- **Game side (drawing only; no data.js, world.js, snapshot or server change):** rhveh.js `TYPES` adds `btr`; sw.js caches its
+  sheets; perf.js names it. Recoil 0.6, the machine gun's small flash at the tip and tracers from the drawn gun come from the shared
+  code (art.js `draw === 'apc'`, rhveh.js vehTracerFrom), the masters drawn as they are for the Soviets' main colour and its build-menu
+  picture (manifest `native`), other sides through the mask. The voxel btr stays the fallback (`?veh=voxel`, sheets not loaded).
+- **Checks:** verify_layers.py (no clipping, whole-px pivots, layers against the approved R 4 renders at (0, 0), mean 1.2-1.7 / 255;
+  muzzle within 0.30 px); team_check32.py and production_sheet.py team, now reading red for a Soviet-native vehicle (0 / 0 / 0 px
+  red outside the mask; 205 / 24 / 0 masked px not red: the panels' lit bevels and deepest shade); new `preview/btr_check.js` (a copy
+  of apc_check.js, the btrs on the Soviet side): line-ups beside the Allied APC, Heavy and Medium Tanks, 93 of 93 tracers from the
+  drawn tip (0 px off, at the expected height), wrecks, frame times (emulated, noisy); battle.js `--mine apc --theirs btr` (MP4s);
+  overlap.js `--types btr,htank --faction soviets` (20.4 px apart, r 9; the build-menu picture in Soviet main and teammate colours,
+  the Allies' colours, which cannot build it, keep the voxel picture as for the Heavy Tank); fidelity.js VTYPE=btr (kept iPhone
+  normal 39%, max 94%, PC 1x normal 81%, PC 2x max 114%, midnight max 40%: PC 2x max 6-9 points under the approved vehicles, still
+  over 100%); the six approved vehicles' regressions all match their references, twin_guns.js all correct.
+- Sheets: `tools/blender/reference/btr/production/` (A inventory, B 32 facings with the cameo, C layers, D team colours (32 facings
+  x 6 colours; two facings and the cameo), E cameo and wreck, F in play beside the APC, G zoom, H battle, I validation;
+  verify_layers.png; `ingame/` MP4s, report.json, screenshots). Sheet tool `preview/btr_gate4_sheet.py` (a copy of apc_gate4_sheet.py).
+- After the owner's final approval: the regression baseline (`VTYPE=btr fidelity.js <run> regress`, `fidelity_check.py --type btr
+  --update`, pairs, `directions_ref.py . btr`), the template's and CLAUDE.md's lists.
+
+### btr approved and locked: development complete (owner, 2026-12-02)
+
+- **Final approval:** Gate 4 at `e1ddb10`. The btr's HD artwork and gameplay settings are locked as submitted: model
+  `tools/blender/btr_hd.py` (concept C Scalloped Flanks; Gate 2 dc653b1, Gate 3 aac49c9), dimensions (hull 24.9 x 12.8, main roof
+  7.5, mount top 9.53 game px), materials (the Heavy Tank's Soviet armour and red; shoulder panels folded over the fender edge, bow
+  strips), the 32-facing 4x package `vehicles/btr/` (native soviets; sheets hash 8c34b55ec4a9, checked at lock: `pack.py --check`
+  "sheets current"; 670 KB; mount pivot +1.0, zc 8.6; muzzle 4.65 out, lift 0.0: gun axis 8.6), the build-menu picture and the
+  integration (rhveh.js `TYPES`; shared recoil 0.6, flash and tracers). data.js unchanged (len 25, wid 13, tz 10, r 9, weapon,
+  speed, carry 5); the voxel btr stays the fallback (`?veh=voxel`, sheets not loaded).
+- **Regression reference:** `tools/blender/reference/btr/` (fidelity.json with sheets 8c34b55ec4a9: kept iPhone normal 39%, max
+  94%, PC 1x normal 81%, PC 2x max 114%, midnight max 40%; the five pairs; directions.png from the sheets). Written from one
+  regress run (`fidelity_check.py --type btr --update`) and verified with a second, independent run: "matches the approved
+  reference" (identical figures). Check: `VTYPE=btr node tools/blender/preview/fidelity.js <run> regress && python3
+  tools/blender/preview/fidelity_check.py . <run> --type btr --check`. Added to `docs/vehicle-art-template.md` section 7 and the
+  CLAUDE.md regression list.
+- **Carried forward (owner):** the btr joins the next physical-iPhone performance and stability test (emulation only so far); its
+  wreck readability (a dark patch in play, as every pre-rendered vehicle's) stays on the shared wreck task, not per vehicle.
+- No further btr artwork revisions. Not released: the RA2 build keeps its last published version until the owner asks for the
+  RA2 release.
+
+## Ore Truck (`harv`), HD pre-rendered: Gate 1 reference (2026-12-02, RA2 build only; concept art and the Gate 1 review by the owner with ChatGPT; no modelling)
+
+- **Sheet:** `tools/blender/reference/harv/gate1/reference.png`: the locked Ranger (sheets 71d3881faac7) and Soviet Wheeled APC
+  (sheets 8c34b55ec4a9) from their packed sheets beside the current voxel Ore Truck, empty and full, at one world scale (8 px a
+  game px; PC normal zoom), the load threshold, the eight directions full, and the facts below. Tools:
+  `tools/blender/preview/harv_capture.js <out>` (the voxel truck's pictures from the game, kept in `gate1/voxel/`) and
+  `tools/blender/preview/harv_gate1_ref.py <repo> <capture dir> <out.png>`. For other same-scale work use `vehicle_compose.py`
+  on `vehicles/ranger/` and `vehicles/btr/` (never the locked sources).
+- **data.js `harv`:** both factions, cost 1400, hp 600, heavy, speed 42, turn 3, sight 4, r 10, size len 24 x wid 15,
+  `harvester`, capacity 1000, no weapon. Drawn length against r: 2.4 (Light Tank 2.4, btr 2.78).
+- **Current drawing (models.js `harvModel`, voxel):** 24 long, 14 wide over the tyres, two axles at x +-6.5 with tyres of radius
+  3.4, armoured cab x 1..8 (roof 12-13), hood and grille ahead, a domed ore bin over the rear deck (to 14) with a loading hatch;
+  team colour on the cab, hood and mudguards; hazard stripes front and rear.
+- **Load states:** two looks only. `hullSprite` draws `harvModel(pal, full)` with full = load over 30% of capacity (300): 0-300
+  empty (an open hatch), over 300 a heap of ore in the hatch. No partial state, no gem look. Both looks are warmed in advance
+  (art.js warm-up). `load` reaches online copies (not on netcore's skip list), so a guest sees the same look.
+- **Behaviour to keep:** mining (60 a 0.3 s, ochre dust puffs at the truck; `u.anim` is not drawn); unloading at the Refinery dock
+  (80 a 0.1 s, the truck turned to face -pi/2: up-right on screen); headlights at the cab's front corners (art.js navLights: x 8,
+  5 out, 6 up; nightLights pools 17 and 30 ahead), fading as it faces up the screen; VEH_DEATH.harv (wheels thrown from (+-6, +-6),
+  a crewman from (6, -2) at 7); look.js treats it as a "big" vehicle for tyre ruts; wreck, cameo and the voxel fallback.
+- **Technical notes for later gates:** no turret or gun layers; the empty and full looks need two hull sets (a manifest and rhveh.js
+  extension: one look per vehicle today); the lamps must sit where navLights puts them, or those positions move with the model;
+  both factions build it, so the masters' native colour is a choice (the other side's colour through the mask).
+
+## Allied Ore Truck (`harv`), Gate 1 concept assessment (2026-12-02, RA2 build only; awaiting the owner's approval; no modelling)
+
+- **Sheet:** `tools/blender/reference/harv/gate1/gate1_sheet.png` (`tools/blender/preview/harv_gate1_sheet.py <repo>
+  tools/blender/reference/harv/gate1/concept_allied.png <out>`): the owner's concept board, then the proposed sizes as a flat 2D
+  envelope at the game camera (not a model), empty and loaded, beside the locked Ranger, btr and Medium Tank from their packed
+  sheets and the current voxel truck: enlarged (8 px a game px) at three facings (incl. the unloading pose), PC normal zoom
+  (3), iPhone 13 normal zoom (3 px canvas shown at 4.5 device px), PC furthest out (2).
+- **Concept:** Allied only, six wheels, front gathering drum between yellow guards, enclosed conveyor, open rear hopper. Its
+  top view is about 24 x 11 game px if 24 long (its "15" arrow is illustrative); the proposal uses the full 15.
+- **Proposed sizes (game px):** 24.0 long, drum teeth at +12.0, rear bumper -12.0; 14.8 wide; drum axis +9.7, 2.25 up, 4.5
+  across the teeth, 12.4 wide; 3 axles +4.6 / -3.6 / -8.6, tyres 5.8; cab x 2.0..7.4, 10 wide, roof 7.8 (lamp bar 8.8);
+  headlights at the cab front, 4.0-4.8 out, 5.6-6.4 up; conveyor on the right side, drum housing up to the hopper lip (9.0);
+  hopper x -11.8..1.2, 14 wide, floor 4.2, rim 8.8, front wall 9.3; heap crown 9.9. Tallest of the common vehicles by ~1.
+- **Concerns for Gate 2+:** load looks need a second hull set (manifest `looks`, rhveh.js picks by `u.load > 0.3 capacity`,
+  as models.js); only the hopper's contents differ, so the plan is a shared truck sheet plus a small "heap" overlay layer (a few
+  % of the hull's pixels) rather than two full sheets; faction art needs a per-faction choice in rhveh.js (`TYPES` entry by
+  type + faction, e.g. `harv` -> `vehicles/harv_allies/`, later `harv_soviets/`), a Soviet player meanwhile drawing the Allied
+  masters in red through the mask or the voxel; drum as its own layer is possible later (rotation needs frames per angle; not
+  now); the docked pose (face -pi/2) puts the drum against the Refinery and the hopper toward the camera; headlights move to
+  the model's lamps (art.js navLights, only on Heron Fen's fixed night); wreck from BURNT; VEH_DEATH.harv wheel points.
+
+## Allied Ore Truck (`harv`), Gate 2 model (2026-12-02, RA2 build only; awaiting the owner's approval; no production)
+
+- **Model:** `tools/blender/harv_hd.py <out> concept [--hi]` (rh_vehicle.py; `HV_LOAD=1` for the loaded look). Measured 24.0 x
+  14.9 x 10.25 game px (x -12.00..+12.03, y +-7.47); data.js `harv` unchanged (24 x 15, r 10, capacity 1000). Six wheels (axles
+  +4.6 / -3.6 / -8.6, tyres 5.8), front drum (axis +9.85, 2.2 up, 10 flights with teeth, open yellow arm on the left, intake
+  housing on the right, hazard-striped hood), cab x 2.0..7.4 (roof 7.8, lamp bar 8.5, emissive headlights at x 7.55, 3.9 out,
+  5.9 up: art.js navLights still says 8, 5, 6 and moves at integration), conveyor on the right side from the intake over the
+  front wheel to a head housing (10.25, the highest point) and a spout over the hopper's front wall; open hopper x -11.75..1.2,
+  rim 8.8, grey lip 9.1, team-blue walls with silver stripes, yellow-black rear bumper, ladder, amber tail lamps.
+- **Loaded heap:** its own part (`RH.PARTS['heap']`, parented to the hull root) so production can make it an overlay layer
+  over one shared truck sheet: a fill under ~240 rocks (seeded), crown 10.2 a little behind the middle, below the lip along every
+  wall so the rim stays visible.
+- **Review sheets:** `tools/blender/reference/harv/gate2/` (`A_model.png` close-ups empty/loaded incl. the unloading pose,
+  `B_gameplay.png` beside the locked Ranger, btr and Medium Tank: enlarged, PC normal, iPhone 13 normal, PC furthest out,
+  `C_geometry.png` elevations, plan, clay, the heap alone, sizes; plus R 12 renders), built by
+  `tools/blender/preview/harv_gate2_sheet.py <repo> <in dir> <out dir>` from R 12 and R 4 concept renders and parts_render.py.
+- **Known at Gate 2:** the conveyor is on the right, so it reads in the right profile and the facings that show the right side
+  (about half), and is hidden behind the cab when the truck faces down-left; the heap's colour is the ore's gold (gems would be a
+  later variant).
 
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 

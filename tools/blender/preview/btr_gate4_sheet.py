@@ -109,7 +109,7 @@ def backdrop(im):   # rhveh.js cameoPic: makeCameo's backdrop at 4 x 64 x 48, th
     g.alpha_composite(v, ((W - v.width) // 2, (H - v.height) // 2 + 6)); return g
 cameo_shot = opt('--cameo-shot')
 rows = [row([titled(backdrop(cam), 'Build-menu picture (from the model, R 12, makeCameo\'s view)', size=13)] +
-            ([titled(Image.open(cameo_shot), 'The game\'s own build-menu pictures (overlap.js): the Soviets\' main and teammate colours', size=13)] if cameo_shot and os.path.exists(cameo_shot) else []))]
+            ([titled(Image.open(cameo_shot), 'The game\'s build menu (overlap.js): Soviet main and teammate from the model; the Allies\' colours (they cannot build it) keep the voxel picture', size=13)] if cameo_shot and os.path.exists(cameo_shot) else []))]
 wr = []
 for t in (TYP, 'htank'):
     for f in (0.6, 2.4):
@@ -133,7 +133,7 @@ if ld:
     rows = [titled(crop(os.path.join(ld, 'lineup-pc-normal.png'), (520, 290, 1080, 520)), 'PC 1440 x 900 at 1x, normal zoom (3 px a game px): device pixels',
                    'Columns: Allied APC (locked), Heavy Tank, Medium Tank R7, btr (Soviet side, its own red); rows facing down-right, left, up-right. Village at noon; every vehicle drawn by the game.'),
             titled(crop(os.path.join(ld, 'lineup-iphone-normal.png'), (820, 290, 1680, 650), 0.8), 'Emulated iPhone 13 landscape, normal zoom (4.5 device px a game px), shown at 0.8')]
-    stack(rows, NAME + ' - Gate 4: F. beside the locked Allied APC and the approved tanks', 'In the RA2 build: the btr from its packed sheets, the approved vehicles from theirs. Emulated iPhone, not a physical one.', 'F_gameplay.png')
+    stack(rows, NAME + ' - Gate 4: F. in play, beside the locked APC', 'In the RA2 build: the btr from its packed sheets, the approved vehicles from theirs. Emulated iPhone, not a physical one.', 'F_gameplay.png')
     rows = [row([titled(crop(os.path.join(ld, 'lineup-pc-normal.png'), (0, 0, 1265, 900), 0.5), 'PC normal zoom (3 px a game px), shown at half size'),
                  titled(crop(os.path.join(ld, 'lineup-pc-min.png'), (0, 0, 1265, 900), 0.5), 'PC furthest out (2 px a game px), shown at half size')]),
             row([titled(crop(os.path.join(ld, 'lineup-iphone-normal.png'), None, 0.3), 'Emulated iPhone 13, normal zoom, shown at 0.3'),
