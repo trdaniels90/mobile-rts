@@ -6,7 +6,7 @@ with the standard's camera, light and finishing (tools/blender/rh_vehicle.py).
     VIEW = name:facing:parts:camera[:clay][:shadow]
       facing  game direction index of 8 (0 east = "facing down-right", 1 down, 3 left (profile), 5 up-left (rear 3/4))
       parts   'all', or '+'-joined layer names: hull, turret, barrel (and barrel2 ... on a twin-gun vehicle), 'guns' = every gun
-      camera  game (the 33.4-degree game camera), or front, rear, side, top (true elevations: the camera and its whole light rig
+      camera  game (the game camera, 30 degrees since V12 Phase 1C), or front, rear, side, top (true elevations: the camera and its whole light rig
               turned together, as ltank_hd.py elev; not game views; facing is then ignored)
       clay    untextured: every material replaced by one plain grey
       shadow  also the view's shadow layer (<name>_shadow.png; game camera only)
@@ -30,7 +30,7 @@ from mathutils import Vector, Quaternion
 
 piv = bpy.data.objects.new('inspectpivot', None); RH.sc.collection.objects.link(piv); piv.rotation_mode = 'QUATERNION'
 for o in [RH.cam] + RH.LIGHTS: o.parent = piv
-RIGHT = Vector((1, 1, 0)).normalized(); E0 = math.radians(33.4)
+RIGHT = Vector((1, 1, 0)).normalized(); E0 = RH.ELEV   # (the template camera's elevation: 30 degrees since V12 Phase 1C)
 def tilt(elev):   # turn the camera and its light rig about the camera's right axis so the camera looks down at `elev`
     if elev is None: piv.rotation_quaternion = Quaternion(); return
     for sgn in (1, -1):

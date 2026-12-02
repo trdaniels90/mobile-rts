@@ -8,7 +8,7 @@ front of or behind the turret by its facing), at the masters' R pixels a game px
 import json, math, os
 from PIL import Image
 
-E = math.radians(33.4); C45 = math.cos(math.pi / 4)   # the game's camera (voxel.js VIEW): 45 degrees round, 33.4 up
+E = math.radians(float(os.environ.get("MT_ELEV", 30))); C45 = math.cos(math.pi / 4)   # the game's camera (voxel.js VIEW): 45 degrees round, 30 up (V12 Phase 1C; was 33.4; MT_ELEV to compare)
 
 
 def projection(x, y, z=0.0):

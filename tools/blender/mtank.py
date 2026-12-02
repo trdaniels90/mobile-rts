@@ -8,7 +8,7 @@ Needs `pip install bpy pillow` (Blender 5.x as a Python module); Cycles on the C
 
 Scale: one Blender unit = one game (world) pixel. The model is designed in "design units" (the hull 96 long) under a root
 scaled 0.25, so the hull is 24 game px long, the Medium Tank's size in data.js.
-Camera: the game's (voxel.js VIEW): orthographic, the world turned 45 degrees and seen from 33.4 degrees up; a world point
+Camera: the game's (voxel.js VIEW): orthographic, the world turned 45 degrees and seen from 30 degrees up (V12 Phase 1C; was 33.4); a world point
 (x, y, z) shows at (x c - y s, (x s + y c) sin(33.4) - z cos(33.4)). Game y runs south (down the screen); Blender y = -game y.
 Facing a (game radians, 0 east, clockwise on screen) is a rotation of -a about Blender z. The picture's centre is the
 unit's ground position.

@@ -337,7 +337,7 @@ RH.run(CONCEPT if RH.MODE == 'concept' else [], prod=dict(n=32, zc=5.0, team_ind
 if RH.MODE == 'elev':
     piv = bpy.data.objects.new('elevpivot', None); RH.sc.collection.objects.link(piv); piv.rotation_mode = 'QUATERNION'
     for o in [RH.cam] + RH.LIGHTS: o.parent = piv
-    right = Vector((1, 1, 0)).normalized(); E0 = math.radians(33.4)
+    right = Vector((1, 1, 0)).normalized(); E0 = RH.ELEV   # (the template camera's elevation: 30 degrees since V12 Phase 1C)
     def tilt(elev):   # turn the rig about the camera's right axis so the camera looks down at `elev`
         for sgn in (1, -1):
             q = Quaternion(right, sgn * (elev - E0)); look = q @ RH.cam.location.normalized()

@@ -14,7 +14,7 @@ prev = sys.argv[4] if len(sys.argv) > 4 else None; outp = sys.argv[5] if len(sys
 man = json.load(open(os.path.join(repo, 'vehicles', typ, 'manifest.json')))
 meta = json.load(open(os.path.join(src, 'layers.json')))
 N, R, S = man['facings'], man['R'], meta['S']; C = S // 2
-E = math.radians(33.4); c45 = math.cos(math.pi / 4)
+E = math.radians(float(os.environ.get("MT_ELEV", 30))); c45 = math.cos(math.pi / 4)   # (the game camera: 30 degrees since V12 Phase 1C; was 33.4)
 proj = lambda x, y, z=0.0: ((x - y) * c45, (x + y) * c45 * math.sin(E) - z * math.cos(E))   # game px -> screen px
 L = lambda lay, i: Image.open(os.path.join(src, lay, '%02d.png' % i)).convert('RGBA')
 bad = []
