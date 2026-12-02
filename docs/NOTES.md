@@ -4717,6 +4717,27 @@ Blender. The Soviet `btr` is a separate type and out of scope.
   extension: one look per vehicle today); the lamps must sit where navLights puts them, or those positions move with the model;
   both factions build it, so the masters' native colour is a choice (the other side's colour through the mask).
 
+## Allied Ore Truck (`harv`), Gate 1 concept assessment (2026-12-02, RA2 build only; awaiting the owner's approval; no modelling)
+
+- **Sheet:** `tools/blender/reference/harv/gate1/gate1_sheet.png` (`tools/blender/preview/harv_gate1_sheet.py <repo>
+  tools/blender/reference/harv/gate1/concept_allied.png <out>`): the owner's concept board, then the proposed sizes as a flat 2D
+  envelope at the game camera (not a model), empty and loaded, beside the locked Ranger, btr and Medium Tank from their packed
+  sheets and the current voxel truck: enlarged (8 px a game px) at three facings (incl. the unloading pose), PC normal zoom
+  (3), iPhone 13 normal zoom (3 px canvas shown at 4.5 device px), PC furthest out (2).
+- **Concept:** Allied only, six wheels, front gathering drum between yellow guards, enclosed conveyor, open rear hopper. Its
+  top view is about 24 x 11 game px if 24 long (its "15" arrow is illustrative); the proposal uses the full 15.
+- **Proposed sizes (game px):** 24.0 long, drum teeth at +12.0, rear bumper -12.0; 14.8 wide; drum axis +9.7, 2.25 up, 4.5
+  across the teeth, 12.4 wide; 3 axles +4.6 / -3.6 / -8.6, tyres 5.8; cab x 2.0..7.4, 10 wide, roof 7.8 (lamp bar 8.8);
+  headlights at the cab front, 4.0-4.8 out, 5.6-6.4 up; conveyor on the right side, drum housing up to the hopper lip (9.0);
+  hopper x -11.8..1.2, 14 wide, floor 4.2, rim 8.8, front wall 9.3; heap crown 9.9. Tallest of the common vehicles by ~1.
+- **Concerns for Gate 2+:** load looks need a second hull set (manifest `looks`, rhveh.js picks by `u.load > 0.3 capacity`,
+  as models.js); only the hopper's contents differ, so the plan is a shared truck sheet plus a small "heap" overlay layer (a few
+  % of the hull's pixels) rather than two full sheets; faction art needs a per-faction choice in rhveh.js (`TYPES` entry by
+  type + faction, e.g. `harv` -> `vehicles/harv_allies/`, later `harv_soviets/`), a Soviet player meanwhile drawing the Allied
+  masters in red through the mask or the voxel; drum as its own layer is possible later (rotation needs frames per angle; not
+  now); the docked pose (face -pi/2) puts the drum against the Refinery and the hopper toward the camera; headlights move to
+  the model's lamps (art.js navLights, only on Heron Fen's fixed night); wreck from BURNT; VEH_DEATH.harv wheel points.
+
 ## Remote diagnostics for iPhone freezes (branch `claude/diagnostics`, 2026-11-30, not released, diagnostics only)
 
 `src/diag.js`: telemetry, a worker heartbeat, isolation flags and a stress test, on only in the owner's
