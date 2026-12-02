@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Players · Red Horizon community</title>
+<meta name="description" content="Red Horizon commanders.">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="icon" href="../icons/icon.svg">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js"></script>
+</head>
+<body data-page="players">
+<main id="main">
+<div class="wrap">
+  <div class="page-head"><h1>Players</h1><p>Commanders who have made the leaderboard, and everyone with a public service record.</p></div>
+  <label for="q">Find a commander</label>
+  <form id="find" style="display:flex;gap:8px;max-width:480px"><input id="q" placeholder="Commander name" autocomplete="off" maxlength="20"><button class="btn">Open</button></form>
+  <h2>Commanders</h2>
+  <div id="public" class="loading">Loading…</div>
+  <h2>On the leaderboard</h2>
+  <div id="board" class="loading">Loading…</div>
+</div>
+</main>
+<script>
+(async () => {
+  document.getElementById('find').addEventListener('submit', (e) => { e.preventDefault();
+    const n = document.getElementById('q').value.trim(); if (n) location.href = 'player.html?name=' + encodeURIComponent(n); });
+  const card = (n, sub) => `<a class="card link" href="player.html?name=${encodeURIComponent(n)}"><h3>${RH.esc(n)}</h3><p class="small">${sub}</p></a>`;
+  const pub = document.getElementById('public');
+  try {
+    const rows = await RH.rpc('list_public_profiles', { p_limit: 60 });
+    pub.className = rows.length ? 'grid' : '';
+    pub.innerHTML = rows.length ? rows.map((r) => card(r.name, `${r.wins} wins · ${r.matches} battles`)).join('')
+      : RH.empty('No profiles yet', '<p>Players who make a profile in the game appear here.</p>');
+  } catch (e) {
+    pub.className = '';
+    pub.innerHTML = e instanceof RH.Missing
+      ? RH.empty('Public profiles are not connected yet', '<p>Profiles are private in the game today. Shared profiles appear here once <code>supabase/community.sql</code> (public profiles part) is applied; players then choose to share theirs.</p>')
+      : RH.empty('Profiles could not be reached', '<p>Check your connection.</p>');
+  }
+  const board = document.getElementById('board');
+  try {
+    const [a, b] = await Promise.all([RH.rpc('get_leaderboard', { p_mode: 'skirmish', p_limit: 5 }), RH.rpc('get_leaderboard', { p_mode: 'pve', p_limit: 5 }).catch(() => [])]);
+    const best = new Map();
+    for (const r of [...a, ...b]) for (const n of r.player_name.split(' & ')) {
+      const k = n.toLowerCase(), cur = best.get(k);
+      if (!cur || r.score > cur.score) best.set(k, { name: n, score: r.score, diff: r.difficulty, places: (cur ? cur.places : 0) + 1 });
+      else cur.places++;
+    }
+    const list = [...best.values()].sort((x, y) => y.score - x.score);
+    board.className = list.length ? 'grid' : '';
+    board.innerHTML = list.length ? list.map((p) => card(p.name, `Best ${Number(p.score).toLocaleString()} (${RH.cap(p.diff)}) · ${p.places} place${p.places > 1 ? 's' : ''}`)).join('')
+      : RH.empty('Nobody on the leaderboard yet');
+  } catch (e) { board.className = ''; board.innerHTML = RH.empty('The leaderboard could not be reached'); }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Player · Red Horizon community</title>
+<meta name="description" content="A Red Horizon commander's record.">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="icon" href="../icons/icon.svg">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js"></script>
+</head>
+<body data-page="player">
+<main id="main">
+<div class="wrap">
+  <div class="page-head"><p><a href="players.html">← Players</a></p><h1 id="name">Commander</h1><p id="sub"></p></div>
+  <div id="mine"></div>
+  <h2>Service record</h2>
+  <div id="record" class="loading">Loading…</div>
+  <h2>Leaderboard places</h2>
+  <div id="places" class="loading">Loading…</div>
+</div>
+</main>
+<script>
+(async () => {
+  const name = (new URLSearchParams(location.search).get('name') || '').trim().slice(0, 40);
+  const $ = (id) => document.getElementById(id);
+  if (!name) { $('name').textContent = 'No commander chosen'; $('record').innerHTML = ''; $('places').innerHTML = ''; return; }
+  $('name').textContent = name; document.title = name + ' · Red Horizon community';
+
+  // The service record: only for players who chose to share it (supabase/community.sql, public_profile).
+  const rec = $('record');
+  try {
+    const rows = await RH.rpc('public_profile', { p_name: name });
+    const p = rows && rows[0];
+    rec.className = '';
+    if (!p) rec.innerHTML = RH.empty('This record is private', '<p>' + RH.esc(name) + ' has hidden their service record, or there is no commander by that name.</p>');
+    else {
+      $('sub').textContent = 'Commander since ' + RH.when(p.joined);
+      const h = Math.floor((p.play_s || 0) / 3600), m = Math.round(((p.play_s || 0) % 3600) / 60);
+      const rate = p.wins + p.losses ? Math.round(100 * p.wins / (p.wins + p.losses)) + '%' : '–';
+      rec.innerHTML = `<div class="stats">${[[p.matches, 'Battles'], [p.wins, 'Wins'], [p.losses, 'Losses'], [rate, 'Win rate'],
+        [Number(p.kills || 0).toLocaleString(), 'Enemies destroyed'], [h + 'h ' + m + 'm', 'Play time'],
+        [p.best_ore != null ? Number(p.best_ore).toLocaleString() : '–', 'Most ore in one battle']]
+        .map(([v, l]) => `<div class="stat"><b>${RH.esc(v)}</b><span>${l}</span></div>`).join('')}</div>`;
+    }
+  } catch (e) {
+    rec.className = '';
+    rec.innerHTML = e instanceof RH.Missing
+      ? RH.empty('Public profiles are not connected yet', '<p>Service records are private in the game today. They show here once <code>supabase/community.sql</code> is applied.</p>')
+      : RH.empty('The record could not be reached', '<p>Check your connection.</p>');
+  }
+
+  // Your own page: share or hide the record.
+  const s = await RH.session();
+  if (s && RH.myName().toLowerCase() === name.toLowerCase()) {
+    const box = $('mine');
+    box.innerHTML = `<div class="card"><h3>This is you</h3><p>Your service record is public unless you hide it. Only your commander name and totals show; your email never does.</p>
+      <p><button class="btn small" data-v="true">Show my record</button> <button class="btn small ghost" data-v="false">Hide my record</button> <span class="small muted" id="shareMsg"></span></p></div>`;
+    box.addEventListener('click', async (e) => { const b = e.target.closest('button'); if (!b) return;
+      const msg = $('shareMsg');
+      try { await RH.rpc('set_profile_public', { p_public: b.dataset.v === 'true' }, s.access); msg.textContent = 'Saved.'; setTimeout(() => location.reload(), 600); }
+      catch (err) { msg.textContent = err instanceof RH.Missing ? 'Sharing is not connected yet.' : 'Could not save: ' + err.message; } });
+  }
+
+  // Leaderboard places: from the public leaderboard, always available.
+  const pl = $('places');
+  try {
+    const key = name.toLowerCase();
+    const [a, b] = await Promise.all([RH.rpc('get_leaderboard', { p_mode: 'skirmish', p_limit: 5 }), RH.rpc('get_leaderboard', { p_mode: 'pve', p_limit: 5 }).catch(() => [])]);
+    const mine = [...a.map((r) => ({ ...r, mode: 'Skirmish' })), ...b.map((r) => ({ ...r, mode: 'Online co-op' }))]
+      .filter((r) => r.player_name.split(' & ').some((n) => n.toLowerCase() === key));
+    pl.className = mine.length ? 'table-wrap' : '';
+    pl.innerHTML = mine.length ? `<table><thead><tr><th>Mode</th><th>Difficulty</th><th>Place</th><th>Side</th><th class="num">Time</th><th class="num">Score</th><th>Date</th></tr></thead><tbody>
+      ${mine.map((r) => `<tr><td>${r.mode}</td><td>${RH.cap(r.difficulty)}</td><td>#${r.rank}</td><td>${RH.esc(RH.cap(r.side))}</td><td class="num">${RH.mins(r.duration_s)}</td>
+        <td class="num">${Number(r.score).toLocaleString()}</td><td>${RH.when(r.ended_at)}</td></tr>`).join('')}</tbody></table>`
+      : RH.empty('No leaderboard places', '<p>' + RH.esc(name) + ' is not in the top five at any difficulty right now.</p>');
+  } catch (e) { pl.className = ''; pl.innerHTML = RH.empty('The leaderboard could not be reached'); }
+})();
+</script>
+</body>
+</html>

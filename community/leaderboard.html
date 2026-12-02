@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Leaderboard · Red Horizon community</title>
+<meta name="description" content="The best Red Horizon wins against the computer.">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="icon" href="../icons/icon.svg">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js"></script>
+</head>
+<body data-page="leaderboard">
+<main id="main">
+<div class="wrap">
+  <div class="page-head"><h1>Leaderboard</h1><p>The five best scores at each difficulty, each commander's best only. The same board as in the
+    game. Score: 10 a kill, 50 a building destroyed, 1 per 100 ore, a bonus for a fast win, times the difficulty.</p></div>
+  <div class="tabs" role="tablist" id="mode">
+    <button type="button" role="tab" data-m="skirmish" aria-selected="true">Skirmish</button>
+    <button type="button" role="tab" data-m="pve" aria-selected="false">Online co-op</button>
+  </div>
+  <div id="board" class="loading">Loading the leaderboard…</div>
+</div>
+</main>
+<script>
+(() => {
+  const board = document.getElementById('board'), tabs = document.getElementById('mode');
+  const prof = (n) => n.split(' & ').map((x) => `<a href="player.html?name=${encodeURIComponent(x)}">${RH.esc(x)}</a>`).join(' &amp; ');
+  async function load(mode) {
+    board.className = 'loading'; board.textContent = 'Loading the leaderboard…';
+    try {
+      const rows = await RH.rpc('get_leaderboard', { p_mode: mode, p_limit: 5 });
+      board.className = '';
+      if (!rows.length) { board.innerHTML = RH.empty('No wins on the board yet', '<p>Win a battle and give your name in the debrief to be the first.</p>'); return; }
+      const by = {}; rows.forEach((r) => (by[r.difficulty] = by[r.difficulty] || []).push(r));
+      board.innerHTML = ['hard', 'normal', 'easy'].filter((d) => by[d]).map((d) => `<h2>${RH.cap(d)}</h2><div class="table-wrap"><table>
+        <thead><tr><th>#</th><th>Commander</th><th>Side</th><th class="num">Time</th><th class="num">Score</th><th>Date</th></tr></thead><tbody>
+        ${by[d].map((r) => `<tr><td class="${r.rank == 1 ? 'rank1' : ''}">${r.rank}</td><td>${prof(r.player_name)}</td><td>${RH.esc(RH.cap(r.side))}</td>
+          <td class="num">${RH.mins(r.duration_s)}</td><td class="num">${Number(r.score).toLocaleString()}</td><td>${RH.when(r.ended_at)}</td></tr>`).join('')}
+        </tbody></table></div>`).join('');
+    } catch (e) {
+      board.className = '';
+      board.innerHTML = RH.empty('The leaderboard could not be reached', '<p>Check your connection and try again.</p>');
+    }
+  }
+  tabs.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return;
+    tabs.querySelectorAll('button').forEach((x) => x.setAttribute('aria-selected', x === b)); load(b.dataset.m); });
+  load('skirmish');
+})();
+</script>
+</body>
+</html>

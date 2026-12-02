@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Game updates · Red Horizon community</title>
+<meta name="description" content="Every Red Horizon release and what changed.">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="icon" href="../icons/icon.svg">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js"></script>
+</head>
+<body data-page="updates">
+<main id="main">
+<div class="wrap">
+  <div class="page-head"><h1>Game updates</h1><p>The same notes as What's New in the game, newest first. The browser game,
+    the Windows app and the macOS app all update to each new version.</p></div>
+  <div class="tabs" role="tablist" id="filter"></div>
+  <div id="list" class="loading">Loading…</div>
+  <p><button class="btn ghost" type="button" id="more" hidden>Show older updates</button></p>
+</div>
+</main>
+<script src="../src/version.js"></script>
+<script>
+(() => {
+  const list = document.getElementById('list'), more = document.getElementById('more'), filter = document.getElementById('filter');
+  if (typeof RELEASES === 'undefined') { list.innerHTML = RH.empty('Updates could not be loaded'); return; }
+  const months = [...new Set(RELEASES.map((r) => r.date.replace(/^\d+\s+/, '')))];
+  let month = 'all', shown = 20;
+  filter.innerHTML = ['all', ...months].map((m) => `<button type="button" role="tab" data-m="${RH.esc(m)}" aria-selected="${m === 'all'}">${m === 'all' ? 'All' : RH.esc(m)}</button>`).join('');
+  filter.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return;
+    month = b.dataset.m; shown = 20; filter.querySelectorAll('button').forEach((x) => x.setAttribute('aria-selected', x === b)); draw(); });
+  more.addEventListener('click', () => { shown += 30; draw(); });
+  function draw() {
+    const rows = RELEASES.filter((r) => month === 'all' || r.date.endsWith(month));
+    list.className = '';
+    list.innerHTML = rows.slice(0, shown).map((r) => `<article class="release" id="v${RH.esc(r.v)}">
+      <h3>${RH.esc(r.title)}</h3><div class="meta">Version ${RH.esc(r.v)} · ${RH.esc(r.date)}</div>
+      ${r.groups.map(([g, items]) => `<span class="tag ${RH.esc(g.toLowerCase())}">${RH.esc(g)}</span>
+        <ul>${items.map((t) => `<li>${RH.esc(t)}</li>`).join('')}</ul>`).join('')}</article>`).join('');
+    more.hidden = rows.length <= shown;
+  }
+  draw();
+})();
+</script>
+</body>
+</html>
