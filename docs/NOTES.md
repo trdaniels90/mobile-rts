@@ -4291,3 +4291,13 @@ player to their other devices **automatically**; the newer copy of a slot wins.
   so only the autosave continued on the device that made it carries on its match (`Report.resume`); any other load starts a
   new match.
 - Test: `tools/sim/cloud-saves.js` (two devices, fake Supabase); `save-load.js` still covers the local save itself.
+
+## Community site (`community/`, 2026-12-02, branch `claude/community-site`, draft PR, not released)
+
+- Static pages at `/community/` beside the game (which stays at `/`): home, gallery, game updates (from `RELEASES`), Windows and
+  macOS downloads (GitHub Releases API), tester bug board with screenshots, leaderboard (`get_leaderboard`), players and public
+  profiles. Shared `community/assets/site.js` and `site.css`; no build step, not in `sw.js` `FILES` or the desktop app.
+- Reuses the game's sign-in from `localStorage` (`ps-auth`), so it must stay on the game's origin.
+- Public profiles and the bug board need `supabase/community.sql` (NOT applied; owner's OK first). Until then those parts show
+  an empty state. Player screenshots in the gallery are not built. Everything else, hosting (no Cloudflare setup exists; the test
+  build is GitHub Pages) and how to test: `community/README.md`.

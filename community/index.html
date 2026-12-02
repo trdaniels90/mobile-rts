@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Home · Red Horizon community</title>
+<meta name="description" content="Red Horizon: a free real-time strategy game for iPhone, the web, Windows and macOS. Community hub.">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="icon" href="../icons/icon.svg">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js"></script>
+</head>
+<body data-page="index">
+<main id="main">
+<section class="hero">
+  <img class="bg" src="../images/loading.jpg" alt="">
+  <div class="wrap">
+    <span class="tag new">Community</span>
+    <h1>Red Horizon</h1>
+    <p class="lead">A free real-time strategy game: Allies against Soviets, bases, ore and tank columns, on your phone,
+      in your browser or on your desktop. Play the computer, team up online, or take on another commander.</p>
+    <div class="acts">
+      <a class="btn" href="../">Play in your browser</a>
+      <a class="btn ghost" href="windows.html">Windows app</a>
+      <a class="btn ghost" href="mac.html">macOS app</a>
+    </div>
+  </div>
+</section>
+<div class="wrap">
+  <h2>Latest update</h2>
+  <div id="latest" class="loading">Loading the latest update…</div>
+  <h2>Around the community</h2>
+  <div class="grid">
+    <a class="card link" href="gallery.html"><h3>Gallery</h3><p>Every battlefield, from Berlin to Heron Fen.</p></a>
+    <a class="card link" href="updates.html"><h3>Game updates</h3><p>Every release and what changed, newest first.</p></a>
+    <a class="card link" href="leaderboard.html"><h3>Leaderboard</h3><p>The best wins against the computer, by difficulty.</p></a>
+    <a class="card link" href="players.html"><h3>Players</h3><p>Commanders and their records.</p></a>
+    <a class="card link" href="bugs.html"><h3>Tester bug board</h3><p>Found a bug? Report it with a screenshot.</p></a>
+    <a class="card link" href="windows.html"><h3>Downloads</h3><p>Windows and macOS apps that update themselves.</p></a>
+  </div>
+</div>
+</main>
+<script src="../src/version.js"></script>
+<script>
+(() => {
+  const el = document.getElementById('latest');
+  if (typeof RELEASES === 'undefined' || !RELEASES.length) { el.innerHTML = RH.empty('No updates to show', '<p>The release notes could not be loaded.</p>'); return; }
+  const r = RELEASES[0];
+  const first = r.groups.map(([, items]) => items).flat().slice(0, 3);
+  el.className = 'card';
+  el.innerHTML = `<h3>${RH.esc(r.title)}</h3><p class="small">Version ${RH.esc(r.v)} · ${RH.esc(r.date)}</p>
+    <ul>${first.map((t) => `<li>${RH.esc(t)}</li>`).join('')}</ul><a href="updates.html">All updates</a>`;
+})();
+</script>
+</body>
+</html>
