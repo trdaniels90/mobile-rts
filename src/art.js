@@ -36,6 +36,7 @@ const HD = (() => {
   try { pref = typeof localStorage !== 'undefined' && localStorage.getItem('rh-hd') === '1'; } catch (_) {}
   if (/[?&]hd=1\b/.test(q)) pref = true;
   if (/[?&]hd=0\b/.test(q)) pref = false;
+  if (typeof location !== 'undefined' && /[?&#]motiontest\b/.test(location.search + location.hash)) pref = false;   // (the motion test: the same 1x art on every link)
   const gl2 = typeof WebGL2RenderingContext !== 'undefined' && !/[?&]gl=off\b/.test(q) && !(typeof HEADLESS !== 'undefined' && HEADLESS);
   // HD ground (owner, 2026-11-25: full 2x ground, computers first, phones behind a switch to try): the ground's tiles
   // painted at HD.K pixels per world pixel. On by default on a computer, off on a phone or tablet (memory: four times
@@ -53,6 +54,11 @@ const GK = HD.ground ? HD.K : 1, HD_FINE = 0.3;
 // The frame's pixels per view pixel: 1, or HD.K while WebGL draws an HD frame (gl.js sets it; the 2D way keeps 1).
 let FRAME_RS = 1;
 const frameRound = (v) => (FRAME_RS > 1 ? Math.round(v * FRAME_RS) / FRAME_RS : Math.round(v));
+// FRAME_ART: the scale the art's own detail is drawn for (HD's half-pixel limbs, plates and wheels). The same as FRAME_RS,
+// except in the motion test (gl.js ?motionrs=N), where the frame is finer only so sprites can sit between view pixels and
+// the art stays as at 1x.
+let FRAME_ART = 1;
+const artRound = (v) => (FRAME_ART > 1 ? Math.round(v * FRAME_ART) / FRAME_ART : Math.round(v));
 // drawImage's arguments for a picture of _k pixels per world pixel, so it covers its world size: (x, y) gets the size,
 // a source rectangle (given in world pixels, as for any sprite) is scaled to the picture's own.
 function hdArgs(img, a) {
@@ -1020,7 +1026,7 @@ function drawRagBody(g, fx) {
   const pants = burnt ? BURNT.deep : cssOf(K.pants), skin = burnt ? '#3a2e26' : K.skin;
   const head = fx.unitType === 'pilot' ? '#cfcab8' : fx.unitType === 'technician' ? '#4a3a2a' : fx.unitType === 'grenadier' ? '#5d6236' : cssOf(K.helm);
   const L = (i) => liftPt(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]), X = (i) => L(i)[0], Y = (i) => L(i)[1], Zk = (i) => P[i * 3 + 2] * 4 + P[i * 3 + 1];
-  const parts = [], hd = FRAME_RS > 1, ol = hd ? 0.5 : 1;   // (HD: a half-pixel outline, as the HD soldiers' sprites have)
+  const parts = [], hd = FRAME_ART > 1, ol = hd ? 0.5 : 1;   // (HD: a half-pixel outline, as the HD soldiers' sprites have)
   const seg = (i, j, w, col) => parts.push({ k: (Zk(i) + Zk(j)) / 2, f: (dark) => pxLine(g, X(i), Y(i), X(j), Y(j), dark ? w + ol : w, dark ? '#16120e' : col) });
   seg(2, 7, 1, pants); seg(7, 9, 1, pants); seg(2, 8, 1, pants); seg(8, 10, 1, pants);   // (thin: soldiers are drawn at INF_SCALE)
   seg(1, 2, 2, tunic); seg(3, 4, 2, tunic); seg(3, 5, 1, sleeve); seg(4, 6, 1, sleeve);
@@ -1072,10 +1078,10 @@ function drawPool(g, fx, k) {
 // In an HD frame (FRAME_RS 2) it steps and sits on the frame's half pixels, so a slanted limb is smooth, not stair-stepped.
 function pxLine(g, x0, y0, x1, y1, w, col) {
   g.fillStyle = col;
-  const rs = FRAME_RS, n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * rs));
+  const rs = FRAME_ART, n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * rs));
   for (let k = 0; k <= n; k++) {
     const x = x0 + (x1 - x0) * k / n, y = y0 + (y1 - y0) * k / n;
-    g.fillRect(frameRound(x - w / 2), frameRound(y - w / 2), w, w);
+    g.fillRect(artRound(x - w / 2), artRound(y - w / 2), w, w);
   }
 }
 // A settled ragdoll painted into the ground for good: a dark stain, then the body a shade dimmer.
@@ -3859,7 +3865,7 @@ function drawEffect(g, fx) {
       if (fx.alt > 0.5) { g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(Math.round(fx.x + shx - fx.w / 2), Math.round(fx.y + shy), Math.ceil(fx.w), 1); }
       g.save(); g.translate(...liftPt(fx.x, fx.y, fx.alt)); g.rotate(fx.rot); g.scale(1, 0.6 + 0.4 * Math.abs(Math.cos(fx.rot * 1.7)));
       g.fillStyle = fx.color; g.fillRect(-fx.w / 2, -fx.h / 2, fx.w, fx.h);
-      if (FRAME_RS > 1 && fx.w >= 2 && fx.h >= 1.5) {   // HD: a lit edge and a shaded edge, so a plate reads as metal with thickness
+      if (FRAME_ART > 1 && fx.w >= 2 && fx.h >= 1.5) {   // HD: a lit edge and a shaded edge, so a plate reads as metal with thickness
         g.fillStyle = 'rgba(255,255,255,0.28)'; g.fillRect(-fx.w / 2, -fx.h / 2, fx.w, 0.5);
         g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(-fx.w / 2, fx.h / 2 - 0.5, fx.w, 0.5);
       }
@@ -3877,7 +3883,7 @@ function drawEffect(g, fx) {
       const ch = Math.cos(fx.hd), sh = Math.sin(fx.hd), cl = Math.cos(fx.lean), sl = Math.sin(fx.lean);
       const ax = -sh * cl, ay = ch * cl, az = sl;                       // the axle
       const ux = ch, uy = sh, vx = -az * uy, vy = az * ux, vz = ax * uy - ay * ux;   // two directions in the wheel's face
-      const hd = FRAME_RS > 1, NP = hd ? 28 : 12;   // (HD: rounder, with a tyre wall and five bolts round the hub)
+      const hd = FRAME_ART > 1, NP = hd ? 28 : 12;   // (HD: rounder, with a tyre wall and five bolts round the hub)
       const disc = (rr, col, rot) => {
         g.fillStyle = col; g.beginPath();
         for (let i = 0; i < NP; i++) {

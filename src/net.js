@@ -710,8 +710,10 @@ const Net = (() => {
   // (fast just after it, slow before the next: 0.5x to 1.8x the real speed ten times a second), a unit goes in a straight
   // line from where it is drawn to the new place over GLIDE_LIN seconds (a little over the 0.1 s between snapshots), so
   // a steady drive is drawn at a steady speed. Looks only: the copy is still put right by every snapshot.
-  const GLIDE_Q = typeof location !== 'undefined' && /[?&#]glide=lin(\d*)\b/.exec(location.search + location.hash);
-  const GLIDE_LIN = GLIDE_Q ? (+GLIDE_Q[1] || 120) / 1000 : 0;
+  // (#glide=ease: off, but with the switch shown in online battles, ui.js glideBtn; Net.glide reads and sets it live.)
+  const GLIDE_Q = typeof location !== 'undefined' && /[?&#]glide[=-]lin(\d*)\b/.exec(location.search + location.hash);   // (#glide-lin: an artifact's plain #name)
+  const GLIDE_MS = GLIDE_Q && +GLIDE_Q[1] ? +GLIDE_Q[1] : 120;
+  let GLIDE_LIN = GLIDE_Q ? GLIDE_MS / 1000 : 0;
   let noGlide = false;   // (replayApply with linear)
   let obsBuilt = null;   // (the 'built' message: given to G with the next whole snapshot, so the observer panel counts nothing twice)
   function applySnapshot(s) {
@@ -849,6 +851,7 @@ const Net = (() => {
   }
 
   return {
+    get glide() { return GLIDE_LIN > 0; }, set glide(on) { GLIDE_LIN = on ? GLIDE_MS / 1000 : 0; if (G) for (const x of G.entities) x._from = null; }, glideMs: GLIDE_MS,
     host, join, browse, leave, swapSides, setMap, setMode, setDiff, setFaction, switchTeam, setMate, startBattle, listSaves, loadSave, saveAndLeave, get canSave() { return canSave(); }, surrender, watch, rematch, talk, hostTick, guestStep, hookHost, netStats,
     get role() { return role; }, get lobby() { return lobby; }, get waiting() { return !!wait; },
     get booting() { return !!boot; }, get boot() { return boot; }, get side() { return side; },

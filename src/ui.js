@@ -2853,7 +2853,7 @@ function draw() {
   // (rAF time and gap), its update and draw ms, how many 1/30 s steps it ran and how far between steps it was drawn
   // (Smooth), and where the camera and one unit ended up on the screen in device pixels, rounded as they are drawn
   // (art.js frameRound for sprites, the view's blit for the camera). window.__motion: rows, track(unit), clear().
-  const MOTION = /[?&#]motion\b/.test(location.search + location.hash) ? { rows: [], steps: 0, u: null } : null;
+  const MOTION = /[?&#]motion(test)?\b/.test(location.search + location.hash) ? { rows: [], steps: 0, u: null } : null;
   if (MOTION) window.__motion = { get rows() { return MOTION.rows; }, track(u) { MOTION.u = u; }, clear() { MOTION.rows = []; } };
   function motionRow(now, realDt, drawMs) {
     if (!G || G.paused || MOTION.rows.length >= 30000) return;
@@ -2861,7 +2861,8 @@ function draw() {
     const offX = Math.round(-(cam.x - vx) * k), offY = Math.round(-(cam.y - vy) * k);
     // The camera: where the view plane's origin is on the screen (device px), as the blit puts it.
     const r = { t: now, gap: realDt * 1000, upd: updMs, drw: drawMs, steps: MOTION.steps, a: stepAcc / STEP, z, dpr: DPR, rs: FRAME_RS,
-      camX: -vx * k + offX, camY: -vy * k + offY, camRawX: -cam.x * k, camRawY: -cam.y * k };
+      camX: -vx * k + offX, camY: -vy * k + offY, camRawX: -cam.x * k, camRawY: -cam.y * k,
+      gpu: typeof GLR === 'object' && GLR ? GLR.gpuMs : null, frs: typeof GLR === 'object' && GLR && GLR.lit ? GLR.rs : 1, lite: !!(typeof GLR === 'object' && GLR && GLR.lite) };
     const u = MOTION.u;
     if (u && u.alive) {   // (read while Smooth still holds the in-between values: called before Smooth.restore)
       const X = u.x * VIEW.c - u.y * VIEW.s, Y = (u.x * VIEW.s + u.y * VIEW.c) * VIEW.F;
@@ -2870,6 +2871,158 @@ function draw() {
       r.face = facingIndex(u.face, FACINGS); r.anim = u.cls === 'inf' ? Math.floor(u.anim / 2.5) % 4 : 0;
     }
     MOTION.rows.push(r);
+  }
+  // The motion test (#motiontest, with #motiontest&motionrs=2 or 3 for the finer frame, gl.js): a fixed skirmish (Bridge, seed 7,
+  // no computer players, the whole map shown, HD off so every link has the same 1x art, the game's own zoom for the window),
+  // run on by 21 s of game time at once (so the frame's step-down, gl.js frameTick, may act), then two timed parts:
+  //   tank:  one tank drives east, then turns south, the camera still (7 s)
+  //   fight: 30 against 30 in the middle while W A S D pan back and forth through it, straight and diagonal (16 s)
+  // Then a card with each part's frame gaps (median, p95, p99, worst), GPU ms where the browser times it, draw and update ms,
+  // whether the frame scale, the screen's pixel ratio or the light dropped, and for the tank how often it was drawn where it
+  // already was. Copy results puts the card's text on the clipboard. The battle can be played on afterwards.
+  const MT = MOTION && /[?&#]motiontest\b/.test(location.search + location.hash) ? { st: 'start', t0: 0, parts: {}, el: null } : null;
+  const MT_TANK = 7, MT_FIGHT = 16;
+  // Simulated online view (#motiontest-netsim): this skirmish is drawn the way an online player's copy draws the battle
+  // (net.js guestStep): every unit's place, heading and turret taken from the battle only 10 times a second (as the server's
+  // snapshots), and in between either eased toward it (the game now) or glided to it in a straight line over 120 ms (net.js
+  // glide-lin), switched live by its button. No network: the drawing alone, to judge orders and sudden stops either way.
+  // Smooth (the in-between of steps) is off here, as for a real online copy. Looks only: the true values are put back after drawing.
+  const NETSIM = /[?&#]motiontest-netsim\b/.test(location.search + location.hash) ? { lin: false, at: 0, last: 0, m: new WeakMap(), back: [] } : null;
+  const NS_F = ['x', 'y', 'face', 'tface'];
+  function netsimApply(now) {
+    const N = NETSIM, dt = Math.min(0.1, N.last ? (now - N.last) / 1000 : 0); N.last = now;
+    const snap = now - N.at >= 100; if (snap) N.at = now - Math.min(100, now - N.at - 100);
+    const k = 1 - Math.exp(-dt * 14);
+    N.back.length = 0;
+    for (const o of G.entities) {
+      if (o.kind !== 'unit' || !o.alive) continue;
+      let s = N.m.get(o);
+      if (!s) { s = { d: NS_F.map((f) => o[f]), to: NS_F.map((f) => o[f]), from: NS_F.map((f) => o[f]), tg: now }; N.m.set(o, s); }
+      if (snap) { for (let i = 0; i < 4; i++) { s.from[i] = s.d[i]; s.to[i] = o[NS_F[i]]; } s.tg = now; }
+      const lf = Math.min(1, (now - s.tg) / 120);
+      for (let i = 0; i < 4; i++) {
+        const v = s.to[i], ang = i >= 2;
+        if (typeof v !== 'number' || typeof s.d[i] !== 'number') continue;
+        if (!ang && Math.abs(v - s.d[i]) > CELL * 6) s.d[i] = v;
+        else if (N.lin) s.d[i] = ang ? s.from[i] + angDiff(v, s.from[i]) * lf : s.from[i] + (v - s.from[i]) * lf;
+        else s.d[i] = ang ? s.d[i] + angDiff(v, s.d[i]) * k : s.d[i] + (v - s.d[i]) * k;
+      }
+      N.back.push(o, o.x, o.y, o.face, o.tface);
+      o.x = s.d[0]; o.y = s.d[1]; if (typeof s.d[2] === 'number') o.face = s.d[2]; if (typeof s.d[3] === 'number') o.tface = s.d[3];
+    }
+  }
+  function netsimRestore() { const b = NETSIM.back; for (let i = 0; i < b.length; i += 5) { const o = b[i]; o.x = b[i + 1]; o.y = b[i + 2]; o.face = b[i + 3]; o.tface = b[i + 4]; } b.length = 0; }
+  if (NETSIM) {
+    const nb = document.createElement('button');
+    nb.style.cssText = 'position:fixed;right:8px;top:calc(var(--ts, 0px) + 46px);z-index:120;font:13px monospace;padding:8px 12px;min-height:40px;color:#fff;background:#345;border:1px solid #8ab;border-radius:4px';
+    const sync = () => { nb.textContent = 'Simulated online glide: ' + (NETSIM.lin ? 'steady 120 ms (test)' : 'ease (current game)'); };
+    for (const ev of ['pointerdown', 'touchstart', 'mousedown']) nb.addEventListener(ev, (e) => e.stopPropagation());
+    nb.addEventListener('click', (e) => { e.stopPropagation(); NETSIM.lin = !NETSIM.lin; sync(); });
+    sync(); document.body.append(nb);
+  }
+  // The online glide switch (#glide=lin starts it on, #glide=ease off; net.js GLIDE_LIN): a button in online battles that
+  // switches how other units' moves are drawn between snapshots, live, to judge orders and sudden stops either way.
+  if (/[?&#]glide[=-]/.test(location.search + location.hash)) {
+    const gb = document.createElement('button'); gb.hidden = true;
+    gb.style.cssText = 'position:fixed;right:8px;top:calc(var(--ts, 0px) + 46px);z-index:120;font:12px monospace;padding:5px 10px;color:#fff;background:#345;border:1px solid #8ab;border-radius:4px';
+    const sync = () => { gb.textContent = 'Online glide: ' + (Net.glide ? `steady (${Net.glideMs} ms)` : 'ease (current)'); gb.hidden = !(G && Net.role && !G.over); };
+    for (const ev of ['pointerdown', 'touchstart', 'mousedown']) gb.addEventListener(ev, (e) => e.stopPropagation());
+    gb.addEventListener('click', (e) => { e.stopPropagation(); Net.glide = !Net.glide; sync(); });
+    document.body.append(gb); setInterval(sync, 500);
+  }
+  const MT_PANS = [[1, 1.8, 'd'], [2.6, 3.4, 'a'], [4.2, 5, 'wd'], [5.8, 6.6, 'sa'], [8, 8.8, 'd'], [9.6, 10.4, 'a'], [11.2, 12, 'sd'], [12.8, 13.6, 'wa']];
+  function mtLabel() { const n = typeof GLR === 'object' && GLR && GLR.rsq; return (n ? n + 'x frame' : 'Baseline (1x frame)') + (NETSIM ? ` · simulated online, glide ${NETSIM.lin ? 'steady' : 'ease'}` : ''); }
+  function mtNote(txt) {
+    if (!MT.el) {
+      MT.el = document.createElement('div');
+      MT.el.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:120;font:12px/1.35 monospace;color:#e8f0ff;background:rgba(0,0,0,0.78);padding:6px 9px;border:1px solid #567;border-radius:4px;white-space:pre;max-width:96vw;overflow:auto;max-height:90vh';
+      for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel']) MT.el.addEventListener(ev, (e) => e.stopPropagation());
+      document.body.append(MT.el);
+    }
+    MT.el.textContent = txt;
+  }
+  const mtPc = (a, q) => { if (!a.length) return null; const b = [...a].sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(q * b.length))]; };
+  const mtF = (v) => (v == null ? 'n/a' : v.toFixed(1));
+  function mtPart(name, rows, rs0, dpr0, lite0) {
+    const R = rows.slice(3), gaps = R.map((r) => r.gap), gpu = R.map((r) => r.gpu).filter((v) => typeof v === 'number');
+    const o = { frames: R.length, fps: R.length / Math.max(0.001, gaps.reduce((a, b) => a + b, 0) / 1000),
+      gap: [0.5, 0.95, 0.99].map((q) => mtPc(gaps, q)), worst: Math.max(...gaps), over25: gaps.filter((g) => g > 25).length, over33: gaps.filter((g) => g > 33.4).length,
+      gpu: gpu.length ? [mtPc(gpu, 0.5), mtPc(gpu, 0.95)] : null, drw: mtPc(R.map((r) => r.drw), 0.95), upd: mtPc(R.map((r) => r.upd), 0.95),
+      rs: [rs0, typeof GLR === 'object' && GLR && GLR.lit ? GLR.rs : 1], dpr: [dpr0, DPR], lite: [lite0, typeof GLR === 'object' && GLR ? GLR.liteN || 0 : 0], rsDown: typeof GLR === 'object' && GLR ? GLR.rsDown : null };
+    // How evenly the tracked unit is drawn (device px, as in tools/sim/motion-stats.js): frames it should have moved but was drawn where it was.
+    let n = 0, rep = 0, err = 0;
+    for (let i = 1; i < R.length; i++) {
+      const a = R[i - 1], b = R[i]; if (a.uX == null || b.uX == null) continue;
+      const ideal = Math.hypot(b.uRawX - a.uRawX - (b.camRawX - a.camRawX), b.uRawY - a.uRawY - (b.camRawY - a.camRawY)), drawn = Math.hypot(b.uX - a.uX - (b.camX - a.camX), b.uY - a.uY - (b.camY - a.camY));
+      if (ideal < 0.05) continue; n++; if (drawn === 0) rep++; err += (drawn - ideal) ** 2;
+    }
+    if (n) { o.unitRepeat = 100 * rep / n; o.unitErr = Math.sqrt(err / n); o.grid = R[0].z * R[0].dpr / R[0].rs; }
+    MT.parts[name] = o;
+  }
+  function mtText(done) {
+    const L = [`Red Horizon motion test · ${mtLabel()} · ${VERSION}`, `${navigator.userAgent.replace(/^Mozilla\/5.0 /, '').slice(0, 110)}`,
+      `screen ${screen.width}x${screen.height} · window ${W}x${H} · devicePixelRatio ${window.devicePixelRatio} (drawn at ${DPR}) · zoom ${cam.z} · map ${G ? G.mapId : '?'} · GPU ${typeof GLR === 'object' && GLR && GLR.gpu ? GLR.gpu.slice(0, 70) : '?'}`];
+    for (const [k, o] of Object.entries(MT.parts)) {
+      L.push('', `${k === 'tank' ? 'Single tank, camera still' : 'Busy fight, W A S D pans'} (${o.frames} frames, ${o.fps.toFixed(0)} fps average)`);
+      L.push(`  frame gap ms  median ${mtF(o.gap[0])}  p95 ${mtF(o.gap[1])}  p99 ${mtF(o.gap[2])}  worst ${mtF(o.worst)}  (over 25 ms: ${o.over25}, over 33: ${o.over33})`);
+      L.push(`  GPU ms        ${o.gpu ? `median ${mtF(o.gpu[0])}  p95 ${mtF(o.gpu[1])}` : 'n/a (this browser does not time the GPU)'}   draw CPU p95 ${mtF(o.drw)}  update p95 ${mtF(o.upd)}`);
+      L.push(`  render scale  frame ${o.rs[0]}x -> ${o.rs[1]}x${o.rsDown ? ` (stepped down at game ${o.rsDown.t} s, GPU ${o.rsDown.gpu} ms)` : ''} · pixel ratio ${o.dpr[0]} -> ${o.dpr[1]} · lighter light ${o.lite[1] > o.lite[0] ? 'switched on' : 'no'}` + (o.rs[1] < o.rs[0] || o.dpr[1] < o.dpr[0] ? '  << DROPPED' : '  (no drop)'));
+      if (o.unitRepeat != null) L.push(`  unit motion   drawn still on ${o.unitRepeat.toFixed(0)}% of frames it moved · error ${o.unitErr.toFixed(2)} px · grid ${o.grid.toFixed(2)} device px`);
+    }
+    if (done) L.push('', 'Done: play on, Copy results, or Run again. Links: #motiontest (1x), #motiontest-2x, #motiontest-3x, #motiontest-netsim');
+    return L.join('\n');
+  }
+  function mtDone() {
+    for (const k of 'wasd') keys.delete(k);
+    MT.st = 'done'; mtNote(mtText(true));
+    const bar = document.createElement('div'); bar.style.cssText = 'margin-top:6px;display:flex;gap:6px;white-space:normal';
+    const btn = (t, f) => { const b = document.createElement('button'); b.textContent = t; b.style.cssText = 'font:12px monospace;padding:4px 10px;color:#fff;background:#345;border:1px solid #8ab;border-radius:4px'; b.addEventListener('click', (e) => { e.stopPropagation(); f(b); }); bar.append(b); };
+    btn('Copy results', (b) => { const t = mtText(false); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { b.textContent = 'Copied'; }).catch(() => { const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'width:100%;height:160px'; MT.el.append(ta); ta.select(); }); });
+    btn('Run again', () => location.reload());
+    btn('Hide', () => { MT.el.hidden = true; });
+    MT.el.append(bar);
+  }
+  function mtTick(now) {
+    if (MT.st === 'done') return;
+    if (MT.st === 'start') {   // once the start menu is up: the fixed battle
+      if (!G || ui.menu.hidden) return;
+      mapId = 'bridge'; startGame(7); hideMenu();
+      for (const t of G.teams) { t.isAI = false; t.auto = false; }
+      MT.st = 'load'; mtNote(`Motion test · ${mtLabel()} · loading…`);
+      return;
+    }
+    if (MT.st === 'load') {
+      if (!loadFor || loadFor.g !== G || !loadFor.done) return;
+      for (let i = 0; G.t < 21 && i < 900; i++) update(STEP);   // (21 s of game time at once: no army, no computer players)
+      G.fog[G.me].fill(1); G.seen = G.fog[G.me]; G.shroudDirty = true; radarWas = null;
+      for (const e of G.entities) if (e.kind === 'unit' && Math.hypot(e.x - WORLD / 2, e.y - WORLD / 2) < CELL * 30) { e.alive = false; e.hp = 0; }
+      centerOn(WORLD / 2, WORLD / 2);
+      const team = G.teams[G.me], u = addUnit(team.faction === 'soviets' ? 'htank' : 'mtank', team, WORLD / 2 - CELL * 4, WORLD / 2);
+      u.face = 0; commandMove([u], WORLD / 2 + CELL * 4, WORLD / 2); MT.u = u; MOTION.u = u; MOTION.rows = [];
+      MT.st = 'tank'; MT.t0 = now; MT.turned = false; MT.rs0 = typeof GLR === 'object' && GLR && GLR.lit ? GLR.rs : 1; MT.dpr0 = DPR; MT.lite0 = typeof GLR === 'object' && GLR ? GLR.liteN || 0 : 0;
+      return;
+    }
+    const s = (now - MT.t0) / 1000;
+    if (MT.st === 'tank') {
+      if (s > 3.5 && !MT.turned) { MT.turned = true; if (MT.u.alive) commandMove([MT.u], MT.u.x, MT.u.y + CELL * 5); }
+      if (s < MT_TANK) { mtNote(`Motion test · ${mtLabel()} · single tank, camera still · ${Math.ceil(MT_TANK - s)} s`); return; }
+      mtPart('tank', MOTION.rows, MT.rs0, MT.dpr0, MT.lite0);
+      const me = G.teams[G.me], foe = G.teams.find((t) => t.id !== G.me && hostile(t.id, G.me)), c = { x: WORLD / 2, y: WORLD / 2 };
+      const army = (team, sx) => { const out = [], kinds = team.faction === 'soviets' ? ['htank', 'htank', 'v2rl', 'rifle', 'rifle', 'flamer', 'rocket'] : ['mtank', 'mtank', 'arty', 'rifle', 'rifle', 'grenadier', 'rocket'];
+        for (let i = 0; i < 30; i++) out.push(addUnit(kinds[i % kinds.length], team, c.x + sx * (80 + (i % 5) * 14), c.y - 80 + Math.floor(i / 5) * 26)); return out; };
+      const a = army(me, -1), b = foe ? army(foe, 1) : [];
+      commandAttackMove(a, c.x + 170, c.y); if (b.length) commandAttackMove(b, c.x - 170, c.y);
+      MOTION.u = a[1]; MOTION.rows = [];
+      MT.st = 'fight'; MT.t0 = now; MT.rs0 = typeof GLR === 'object' && GLR && GLR.lit ? GLR.rs : 1; MT.dpr0 = DPR; MT.lite0 = typeof GLR === 'object' && GLR ? GLR.liteN || 0 : 0;
+      return;
+    }
+    if (MT.st === 'fight') {
+      const pan = MT_PANS.find((p) => s >= p[0] && s < p[1]);
+      for (const k of 'wasd') { if (pan && pan[2].includes(k)) keys.add(k); else keys.delete(k); }
+      if (s < MT_FIGHT) { mtNote(`Motion test · ${mtLabel()} · busy fight, panning · ${Math.ceil(MT_FIGHT - s)} s`); return; }
+      mtPart('fight', MOTION.rows, MT.rs0, MT.dpr0, MT.lite0);
+      mtDone();
+    }
   }
   // The battle is simulated in fixed steps of 1/30 s, as on the game server and in the tests, whatever the screen's
   // rate. Before, every frame ran a step: a 120 Hz screen ran four times the work for the same battle (a 3 v 3 with
@@ -3012,6 +3165,7 @@ function draw() {
     last = now;
     shakeAmp *= Math.exp(-dt * 6);
     const held = guard('loading', () => loading(now)) === true && !Net.role;
+    if (MT) guard('mtest', () => mtTick(now));
     guard('autoRes', () => autoRes(now, !!(G && !G.paused && !held && !G.over)));
     if (G && !G.paused && !held) {
       // Keyboard panning (PC controls, 2026-12-02): a steady speed on the screen (PAN_SPEED, screen pixels a second) at
@@ -3044,7 +3198,7 @@ function draw() {
     const offstage = !!(G && !ui.menu.hidden && ui.menu.dataset.mode === 'start');
     const still = offstage || !!(G && G.paused && !Net.role && !ui.menu.hidden), key = still && !offstage ? `${W}x${H}x${DPR}:${cam.x},${cam.y},${cam.z}` : null;
     if (offstage || (still && stillKey === key)) { /* (the last frame stays on the screen, or none under the start menu) */ }
-    else try { if (G && Net.role !== 'guest' && !G.paused) guard('smooth', () => Smooth.apply(stepAcc / STEP)); guard('draw', draw); if (MOTION) guard('motion', () => motionRow(now, realDt, performance.now() - d0)); } finally { Smooth.restore(); }
+    else try { if (G && Net.role !== 'guest' && !G.paused) guard('smooth', () => (NETSIM ? netsimApply(now) : Smooth.apply(stepAcc / STEP))); guard('draw', draw); if (MOTION) guard('motion', () => motionRow(now, realDt, performance.now() - d0)); } finally { Smooth.restore(); if (NETSIM) netsimRestore(); }
     stillKey = key;
     // The loading screen (index.html) goes once the start menu answers: the battle behind it drawn, then 20 frames in a
     // row that came on time, so the first taps are not lost to the startup work.

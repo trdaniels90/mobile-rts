@@ -4396,6 +4396,20 @@ Investigation of "motion feels less smooth than RA2 though the FPS looks fine"; 
 - `?glide=lin` / `glide=lin150` (net.js `GLIDE_LIN`): an online guest moves units in a straight line to each snapshot over
   120 ms (or the number given) instead of easing toward it. A/B only.
 - Tests: `tools/sim/motion.js`, `motion-online.js`, `motion-stats.js` (README).
+- **Preview links** (a private claude.ai artifact; only a plain `#name` reaches the page there): `#motiontest` (1x), `#motiontest-2x`,
+  `#motiontest-3x` (same as `?motionrs=N`), `#motiontest-netsim` (simulated online drawing), `#glide-lin` / `#glide-ease` (the live
+  switch in real online battles). `#motiontest` (ui.js `MT`, `mtTick`) starts a fixed battle (Bridge, seed 7, no computer players,
+  whole map shown, the game's own zoom for the window), runs it on to 21 s of game time at once (so gl.js `frameTick` may step the
+  frame down), then 7 s of one tank driving and turning with the camera still and 16 s of a 30 v 30 fight with scripted W A S D
+  pans, and shows a card: frame gaps (median, p95, p99, worst), GPU ms where the browser times it, draw and update p95, the frame
+  scale, pixel ratio and lighter light before and after (DROPPED if either scale fell), and for the tracked unit the share of
+  frames it was drawn still while it moved. Copy results / Run again.
+- **Same art on every link:** `#motiontest` forces HD off (art.js `HD`). With `?motionrs` the art's own detail is still drawn for 1x
+  (art.js `FRAME_ART`, `artRound`: HD limbs, plates, wheels), the ground and the frame are not smoothed, and the ground shader reads
+  each view pixel's middle (gl.js `uQ`), so only where things sit (and the light, a little finer) differs. Checked: a still scene
+  differs from 1x by about 1 level in 255 on average.
+- **Simulated online** (ui.js `NETSIM`): instead of Smooth, every unit's x, y, face and turret are taken from the battle 10 times a
+  second and drawn eased (as `guestStep` now) or glided over 120 ms, live switch; true values put back after drawing.
 - Found: the camera and frame delivery are even; units are drawn on a grid of zoom x DPR / frame scale device px (3 px at the
   default PC zoom 3, DPR 1, HD off), so a driving tank is drawn in the same place on 33% of frames at 60 Hz (71% at 144 Hz);
   online, the guest's ease makes units run 0.5x to 1.8x their speed in a 10 Hz pulse.
