@@ -4384,3 +4384,18 @@ then 5; 0 before) and 58 -> 38 fps: a graphics driver reset that lost the WebGL 
   was 2 px tall. Now in portrait the console is "radar strips" side by side, 230 px tall (`--cons-h`). On short landscape
   screens (max-height 500 px) the ore stays and only the losses are left out. Checked with Watch AI vs AI
   (`__ps.diagStart`) on iPhone 13 portrait and landscape.
+
+## Motion smoothness probe and A/B flags (2026-12-03, not released, diagnostics only, both modes)
+
+Investigation of "motion feels less smooth than RA2 though the FPS looks fine"; the full write-up is `plans/motion-smoothness.md`.
+- `?motion` (ui.js `MOTION`, `motionRow`): one row per game frame in `window.__motion.rows`: rAF time and gap, update and draw ms,
+  steps run and Smooth's fraction, the camera's and a tracked unit's drawn screen position in device px (rounded as drawn:
+  `frameRound` for sprites, the blit's rounding for the camera) and unrounded. Off: one `if` a frame.
+- `?motionrs=N` (gl.js `RSQ`, 1-4): the WebGL frame N times the view's size, so sprites sit on a grid N times finer. A/B only;
+  costs N² frame pixels.
+- `?glide=lin` / `glide=lin150` (net.js `GLIDE_LIN`): an online guest moves units in a straight line to each snapshot over
+  120 ms (or the number given) instead of easing toward it. A/B only.
+- Tests: `tools/sim/motion.js`, `motion-online.js`, `motion-stats.js` (README).
+- Found: the camera and frame delivery are even; units are drawn on a grid of zoom x DPR / frame scale device px (3 px at the
+  default PC zoom 3, DPR 1, HD off), so a driving tank is drawn in the same place on 33% of frames at 60 Hz (71% at 144 Hz);
+  online, the guest's ease makes units run 0.5x to 1.8x their speed in a 10 Hz pulse.

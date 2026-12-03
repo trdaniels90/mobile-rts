@@ -2849,6 +2849,28 @@ function draw() {
   // ---------------------------------------------------------------------------
   let last = performance.now(), updMs = 0;
   const camWas = { x: 0, y: 0 };
+  // Motion probe (?motion or #motion in the address; diagnostics only, off otherwise): one row a game frame of when it came
+  // (rAF time and gap), its update and draw ms, how many 1/30 s steps it ran and how far between steps it was drawn
+  // (Smooth), and where the camera and one unit ended up on the screen in device pixels, rounded as they are drawn
+  // (art.js frameRound for sprites, the view's blit for the camera). window.__motion: rows, track(unit), clear().
+  const MOTION = /[?&#]motion\b/.test(location.search + location.hash) ? { rows: [], steps: 0, u: null } : null;
+  if (MOTION) window.__motion = { get rows() { return MOTION.rows; }, track(u) { MOTION.u = u; }, clear() { MOTION.rows = []; } };
+  function motionRow(now, realDt, drawMs) {
+    if (!G || G.paused || MOTION.rows.length >= 30000) return;
+    const z = cam.z, k = z * DPR, vx = Math.floor(cam.x), vy = Math.floor(cam.y);
+    const offX = Math.round(-(cam.x - vx) * k), offY = Math.round(-(cam.y - vy) * k);
+    // The camera: where the view plane's origin is on the screen (device px), as the blit puts it.
+    const r = { t: now, gap: realDt * 1000, upd: updMs, drw: drawMs, steps: MOTION.steps, a: stepAcc / STEP, z, dpr: DPR, rs: FRAME_RS,
+      camX: -vx * k + offX, camY: -vy * k + offY, camRawX: -cam.x * k, camRawY: -cam.y * k };
+    const u = MOTION.u;
+    if (u && u.alive) {   // (read while Smooth still holds the in-between values: called before Smooth.restore)
+      const X = u.x * VIEW.c - u.y * VIEW.s, Y = (u.x * VIEW.s + u.y * VIEW.c) * VIEW.F;
+      r.uX = (frameRound(X) - vx) * k + offX; r.uY = (frameRound(Y) - vy) * k + offY;
+      r.uRawX = (X - cam.x) * k; r.uRawY = (Y - cam.y) * k;
+      r.face = facingIndex(u.face, FACINGS); r.anim = u.cls === 'inf' ? Math.floor(u.anim / 2.5) % 4 : 0;
+    }
+    MOTION.rows.push(r);
+  }
   // The battle is simulated in fixed steps of 1/30 s, as on the game server and in the tests, whatever the screen's
   // rate. Before, every frame ran a step: a 120 Hz screen ran four times the work for the same battle (a 3 v 3 with
   // 700 units: 577 ms of CPU per game second instead of 184), and big fights stuttered. Between steps, what moves is
@@ -3005,7 +3027,7 @@ function draw() {
       const u0 = performance.now();
       if (Replay.playing) guard('replay', () => Replay.step(dt));   // (a replay: its snapshots against its own clock)
       else if (Net.role === 'guest') guard('guest', () => Net.guestStep(dt));
-      else guard('update', () => { if (G.spectate) { stepAcc += dt * ((G.speed || 1) - 1); G.selection.length = 0; } stepAcc += dt; while (stepAcc >= STEP) { stepAcc -= STEP; Smooth.keep(); update(STEP); } });
+      else guard('update', () => { if (G.spectate) { stepAcc += dt * ((G.speed || 1) - 1); G.selection.length = 0; } stepAcc += dt; if (MOTION) MOTION.steps = 0; while (stepAcc >= STEP) { stepAcc -= STEP; Smooth.keep(); update(STEP); if (MOTION) MOTION.steps++; } });
       guard('net', () => Net.hostTick(total));
       if (Replay.recording) guard('rec', () => Replay.tick());   // (this battle's replay: replay.js)
       if (G.spectate) guard('observer', () => Observer.tick());   // (the observer panel: replay.js)
@@ -3022,7 +3044,7 @@ function draw() {
     const offstage = !!(G && !ui.menu.hidden && ui.menu.dataset.mode === 'start');
     const still = offstage || !!(G && G.paused && !Net.role && !ui.menu.hidden), key = still && !offstage ? `${W}x${H}x${DPR}:${cam.x},${cam.y},${cam.z}` : null;
     if (offstage || (still && stillKey === key)) { /* (the last frame stays on the screen, or none under the start menu) */ }
-    else try { if (G && Net.role !== 'guest' && !G.paused) guard('smooth', () => Smooth.apply(stepAcc / STEP)); guard('draw', draw); } finally { Smooth.restore(); }
+    else try { if (G && Net.role !== 'guest' && !G.paused) guard('smooth', () => Smooth.apply(stepAcc / STEP)); guard('draw', draw); if (MOTION) guard('motion', () => motionRow(now, realDt, performance.now() - d0)); } finally { Smooth.restore(); }
     stillKey = key;
     // The loading screen (index.html) goes once the start menu answers: the battle behind it drawn, then 20 frames in a
     // row that came on time, so the first taps are not lost to the startup work.

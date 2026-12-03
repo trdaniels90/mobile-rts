@@ -76,7 +76,10 @@ const GLR = (() => {
   // HD sprites' pixels show. Everything is still placed in view pixels (uSize stays the view's size): only the
   // framebuffers and viewports are RS times larger, and the light pass works its view position back (uRS).
   // RS0 is the scale HD asked for; RS drops to 1 for the rest of a battle when the GPU cannot keep up (frameTick below).
-  const RS0 = typeof HD !== 'undefined' && HD.on ? HD.K : 1;
+  // ?motionrs=N (motion test only, ui.js MOTION): the frame N times the view's size whatever HD says, so sprites are placed
+  // on a grid N times finer (A/B for unit motion at high zoom; the art is the same, only where it sits).
+  const RSQ = typeof location !== 'undefined' && /[?&#]motionrs=([1-4])\b/.exec(location.search + location.hash);
+  const RS0 = RSQ ? +RSQ[1] : typeof HD !== 'undefined' && HD.on ? HD.K : 1;
   let RS = RS0;
   R.rs = RS; R.rsDown = null;
   let FW = 1, FH = 1, cv = null, gl = null, P = null, loc = null, failed = false;

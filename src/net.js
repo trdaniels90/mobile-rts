@@ -706,6 +706,12 @@ const Net = (() => {
   const applyCommand = (m) => NetCore.applyCommand(peerSide(), m);
 
   const LERP = ['x', 'y', 'alt', 'face', 'tface'];
+  // A/B for motion tests (?glide=lin, or ?glide=lin150 for 150 ms; off otherwise): instead of easing toward each snapshot
+  // (fast just after it, slow before the next: 0.5x to 1.8x the real speed ten times a second), a unit goes in a straight
+  // line from where it is drawn to the new place over GLIDE_LIN seconds (a little over the 0.1 s between snapshots), so
+  // a steady drive is drawn at a steady speed. Looks only: the copy is still put right by every snapshot.
+  const GLIDE_Q = typeof location !== 'undefined' && /[?&#]glide=lin(\d*)\b/.exec(location.search + location.hash);
+  const GLIDE_LIN = GLIDE_Q ? (+GLIDE_Q[1] || 120) / 1000 : 0;
   let noGlide = false;   // (replayApply with linear)
   let obsBuilt = null;   // (the 'built' message: given to G with the next whole snapshot, so the observer panel counts nothing twice)
   function applySnapshot(s) {
@@ -723,12 +729,13 @@ const Net = (() => {
     for (const id in s.e) {
       const d = s.e[id], x = G.byId.get(+id), glide = !noGlide && x.kind === 'unit' && !fresh.has(x);
       if (noGlide) x._lin = null;   // (a replay: this snapshot's place, then replayLerp)
+      if (GLIDE_LIN && glide) { const F = x._from || (x._from = {}); for (const f in x._to) F[f] = x[f]; x._tg = G.t; }
       for (const k in d) {
         const v = unpack(d[k]);
         // A new shot: the muzzle flash, timed here (fireT itself is not sent: a 0.1 s flash often
         // ended between two snapshots and was never seen).
         if (k === 'shots' && v !== x.shots && !fresh.has(x)) { x.fireT = x.type === 'grenadier' ? 0.35 : 0.1; x.shotAt = G.t; }
-        if (glide && LERP.includes(k) && typeof v === 'number' && typeof x[k] === 'number') x._to[k] = v;
+        if (glide && LERP.includes(k) && typeof v === 'number' && typeof x[k] === 'number') { x._to[k] = v; if (GLIDE_LIN) x._from[k] = x[k]; }
         else x[k] = v;
       }
     }
@@ -824,8 +831,10 @@ const Net = (() => {
       if (!to) continue;
       const ox = x.x, oy = x.y;
       if (x.hs === 'mine') x.anim += dt * 6;
+      const lf = GLIDE_LIN && x._from ? Math.min(1, (G.t - x._tg) / GLIDE_LIN) : -1;
       for (const f in to) {
         const v = to[f];
+        if (lf >= 0 && f in x._from) { const a = x._from[f]; x[f] = f === 'face' || f === 'tface' ? a + angDiff(v, a) * lf : Math.abs(v - a) > CELL * 6 ? v : a + (v - a) * lf; continue; }
         if (f === 'face' || f === 'tface') x[f] += angDiff(v, x[f]) * k;
         else x[f] = Math.abs(v - x[f]) > CELL * 6 ? v : x[f] + (v - x[f]) * k;
       }
