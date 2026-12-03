@@ -4594,3 +4594,23 @@ panel on the development branch stayed out).
   Supabase); there a replay is base64 text (`<id>.b64.txt`), as an artifact serves no `.rhr`. Published with every asset folder but
   the phones' `.etc` ground. The preview (private, owner only): https://claude.ai/artifact/EfiS2FWnFbd7iCjhQsZRvA (slug
   `6eae994e-4e0a-45cf-8e05-f519bccaaaeb`), with the Village 2v2 (05eec9cc) and the 48-minute Berlin replay (f8dd1880).
+
+## Late-game stutter fixes (2026.12.03.3, both modes; the server must match)
+
+From the motion and late-game profiling on the development branch (details there: "Motion smoothness probe and A/B flags",
+pass 2). Only these fixes are in this release; the motion experiments, the desktop 2x default, the map edge and the sprite
+test are not.
+- **Sealed pockets (world.js `pocketOf`, `pocketExit`, `POCKET_MAX` 48):** a goal in a small sealed pocket (a free cell shut in
+  by buildings or walls) the unit is not in: findPath heads for the nearest free cell within 12 that is not in another sealed
+  pocket the unit is not in (up to 8 tries; if all are sealed, the full search as before). A computer unit guarding such a
+  cell searched its whole region (12,500 cells, 20-45 ms) each time it asked. Done before the dead-end memo, so the memo's
+  keys are the goal searched for. A candidate in a big region may still be across water: only the search can tell.
+- **Dead-end memo (`pathMemo.fail`):** a search that got no nearer than its start is remembered for that cell
+  (`PATH_FAIL_T` 3 s) and answered with no route without searching; a fresh failure renews an expired memo, unless it would
+  overwrite another unit's fresh memo that leads somewhere. Once a way opens, the first search after the memo ends finds it.
+- **Server (server.js `DMG_SPOTS`):** models.js `damageSpots` (where a structure's damage holes go) builds the structure's
+  model, 40-105 ms a type on the server, and every room has its own scripts, so each battle paid it as types appeared: a
+  stall of the server's whole loop. Worked out once at start (about 1 s) and copied into each room.
+- Measured (node, 9-minute hard AI battle plus 60 units fighting, 287 units, 1,440 steps): step p99 31 -> 14-15 ms,
+  searches over 8 ms 33-46 -> 0-2. Test: `tools/sim/path-pockets.js`.
+
