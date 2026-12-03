@@ -10,8 +10,13 @@ light, materials, finishing and production; this file holds only the truck's mod
   HV_LOAD=1: the loaded look (the heap in the hopper and ore riding the elevator's belt). (Elevations, clay, parts:
   tools/blender/preview/parts_render.py.)
 
-Gate 2 (2026-12-02): the model for the owner's review. Not in the game: no data.js, simulation, renderer or approved-vehicle
-change; no production sheets.
+  python3 -I tools/blender/harv_sov_hd.py <layers> production            Gate 3: the empty truck's 32 facings (one hull sheet)
+  HV_LOAD=1 python3 -I tools/blender/harv_sov_hd.py <layers> overlay     the ore overlay's 32 facings into the same dir (heap/)
+  HV_LOAD=1 python3 -I tools/blender/harv_sov_hd.py <layers> loadref     the whole loaded truck's 32 facings (the overlay check)
+  HV_LOAD=1 python3 -I tools/blender/harv_sov_hd.py <dir> cameo --hi     the build-menu picture (loaded)
+
+Gate 2 (2026-12-02): the model, approved by the owner at ad0e9a8. Gate 3 (2026-12-03): production (the empty truck: one hull
+sheet), the ore overlay and the cameo, the Allied truck's steps; packed for review only (not in vehicles/, not in the game).
 
 Design (owner's Gate 2 brief): a heavy Soviet mining machine on two wide continuous tracks whose front and rear curves are open
 (sprocket and idler bare, short skirts only over the middle of the top run) so the tracks read at phone zoom; a full-width spiked
@@ -264,4 +269,85 @@ if LOADED:
 RH.rig(objs, [], [], turret_at=(0, 0, 0), gun_at=(0, 0, 0))
 if LOADED: heap.parent = RH.hroot; RH.PARTS['heap'] = [heap]
 CONCEPT = [('dir2_s', math.pi / 2), ('dir0_e', 0.0), ('dir6_n', 6 * math.pi / 4), ('dir5_nw', 5 * math.pi / 4), ('dir3_sw', 3 * math.pi / 4), ('dir7_ne', 7 * math.pi / 4)]
-RH.run(CONCEPT if RH.MODE == 'concept' else [], prod=None)
+PROD = dict(n=32, zc=0.0, team_index=TEAM_IDX, glow_index=LAMPW)
+if RH.MODE == 'production' and LOADED: raise SystemExit('production is the empty truck (the shared hull sheet); the ore is the overlay mode')
+RH.run(CONCEPT if RH.MODE == 'concept' else [], prod=PROD)
+
+
+# ---- Gate 3: the ore overlay (HV_LOAD=1 ... overlay), into the same layers dir as the production (the Allied truck's step) ----
+# heap/NN.png: the ore alone at each of the 32 facings, lit as in the whole truck (the hull present, casting and occluding, but
+# a holdout: the hopper's walls and lip and the elevator's rails cut the ore where they stand in front of it, leaving alpha 0),
+# laid by the game over the one shared hull frame; heap_nrm/ its lighting map; heap_mask/ empty (no team colour in the ore).
+# No shadow layer: the heap stands about 1.2 game px over the rim, inside the hull's own shadow.
+def overlay(n=32):
+    import json
+    out = RH.OUT; S = RH.S
+    for d in ('heap', 'heap_mask', 'heap_nrm'): os.makedirs(os.path.join(out, d), exist_ok=True)
+    hulls, heaps = RH.PARTS['hull'], RH.PARTS['heap']
+    nrm = RH._normal_mat(); lamp = RH._emit('nrmlamp', (0.5, 0.5, 1 / 255)); glow = RH.MATS[LAMPW]
+    only = os.environ.get('MT_ONLY_FACINGS'); todo = [int(v) for v in only.split(',')] if only else range(n)
+    for o in hulls: o.hide_render = False; o.visible_camera = True; o.is_holdout = True
+    for o in heaps: o.hide_render = False; o.visible_camera = True; o.is_holdout = False
+    for i in todo:
+        RH.pose(i * 2 * math.pi / n); bpy.context.view_layer.update()
+        f = lambda d: os.path.join(out, d, '%02d.png' % i)
+        RH.catcher.hide_render = True; RH.SHADOW_SUN.hide_render = True; RH.CONTACT_SUN.hide_render = True
+        for L in RH.LIGHTS: L.hide_render = False
+        RH.bg.inputs['Strength'].default_value = RH.WORLD
+        RH._camat((0, 0, 0)); RH._shot(f('heap'))
+        for L in RH.LIGHTS: L.hide_render = True
+        RH.bg.inputs['Strength'].default_value = 0.0
+        sc = bpy.context.scene
+        keep = (sc.view_settings.view_transform, sc.cycles.samples, sc.cycles.use_denoising, sc.cycles.filter_width)
+        sc.view_settings.view_transform = 'Raw' if 'Raw' in [t.identifier for t in type(sc.view_settings).bl_rna.properties['view_transform'].enum_items] else 'Standard'
+        sc.cycles.use_denoising = False; sc.cycles.samples = 1; sc.cycles.filter_width = 0.01
+        restore = RH._swap_mats(lambda m: lamp if m is glow else nrm)
+        RH._plain(f('heap_nrm'), S, S, 1); restore()
+        sc.view_settings.view_transform, sc.cycles.samples, sc.cycles.use_denoising, sc.cycles.filter_width = keep
+        a = Image.open(f('heap')).getchannel('A'); m = Image.new('RGBA', (S, S), (0, 0, 0, 0)); m.putalpha(a); m.save(f('heap_mask'))
+        print('heap facing', i, 'done', flush=True)
+    lp = os.path.join(out, 'layers.json')
+    if os.path.exists(lp):
+        meta = json.load(open(lp)); meta['overlays'] = ['heap']; json.dump(meta, open(lp, 'w'))
+
+# ---- The overlay check's reference (HV_LOAD=1 ... loadref): the whole loaded truck at the 32 facings, rendered in one piece
+# exactly as the hull layer (loadref/NN.png), so hull + overlay can be compared with it frame by frame. Review only, not packed.
+def loadref(n=32):
+    out = os.path.join(RH.OUT, 'loadref'); os.makedirs(out, exist_ok=True)
+    only = os.environ.get('MT_ONLY_FACINGS'); todo = [int(v) for v in only.split(',')] if only else range(n)
+    for i in todo:
+        RH.pose(i * 2 * math.pi / n); bpy.context.view_layer.update()
+        RH.catcher.hide_render = True; RH.SHADOW_SUN.hide_render = True; RH.CONTACT_SUN.hide_render = True
+        for L in RH.LIGHTS: L.hide_render = False
+        RH.bg.inputs['Strength'].default_value = RH.WORLD
+        RH._camat((0, 0, 0)); RH._vis(tuple(RH.PARTS), ()); RH._shot(os.path.join(out, '%02d.png' % i))
+        print('loadref facing', i, 'done', flush=True)
+
+# ---- Mask edges (the btr's step): after production and cameo (and alone as `<layers> maskfix`), each mask grows one pixel into
+# strongly red, opaque pixels next to it that it left out, so every side's colours cover the whole panel.
+def fix_masks(out):
+    import numpy as np
+    from PIL import Image
+    added = 0
+    pairs = [(os.path.join(out, lay, f), os.path.join(out, lay + '_mask', f)) for lay in ('hull',)
+             if os.path.isdir(os.path.join(out, lay)) for f in sorted(os.listdir(os.path.join(out, lay)))]
+    if os.path.exists(os.path.join(out, 'cameo.png')): pairs.append((os.path.join(out, 'cameo.png'), os.path.join(out, 'cameo_mask.png')))
+    for cp, mp in pairs:
+        c = np.asarray(Image.open(cp).convert('RGBA')).astype(int)
+        m = np.asarray(Image.open(mp).convert('L')).astype(int)
+        red = (c[..., 0] > c[..., 1] + 50) & (c[..., 0] > c[..., 2] + 40) & (c[..., 1] < c[..., 2] + 25) & (c[..., 3] > 100)
+        near = np.zeros_like(m)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1): near = np.maximum(near, np.roll(np.roll(m, dy, 0), dx, 1))
+        grow = red & (m < 200) & (near > 128)
+        if grow.any():
+            mi = Image.open(mp); a_ = np.asarray(mi.convert('RGBA')).copy(); a_[grow, :3] = 255
+            if mi.mode == 'RGBA': a_[grow, 3] = np.maximum(a_[grow, 3], c[grow, 3])
+            Image.fromarray(a_, 'RGBA').convert(mi.mode).save(mp); added += int(grow.sum())
+    print('mask edges: %d px added' % added)
+if RH.MODE in ('production', 'cameo', 'maskfix'): fix_masks(RH.OUT)
+
+if RH.MODE in ('overlay', 'loadref'):
+    if not LOADED: raise SystemExit(RH.MODE + ' needs HV_LOAD=1')
+    from PIL import Image
+    overlay() if RH.MODE == 'overlay' else loadref()
