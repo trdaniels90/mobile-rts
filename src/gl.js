@@ -172,6 +172,8 @@ void main() {
   // same ground as the 1x one and only where sprites sit changes)
   vec2 W = vW;
   if (uQ > 1.0) { vec2 fc = gl_FragCoord.xy, d = (floor(fc / uQ) + 0.5) * uQ - fc; W = vW + dFdx(vW) * d.x + dFdy(vW) * d.y; }
+  // (never past the map's last pixel: the tiles are painted with sand beyond it, which showed as a dotted line along the edge)
+  W = clamp(W, vec2(0.5), vec2(uWorld - 0.5));
   vec2 uv = (W - uT0) / uTile;
   if (uRes > 0.5) {   // (stage 6: the compressed sheet, uT, with the tile's overlay of marks, uD, premultiplied)
     vec3 b = texture(uT, (W - uS0) / uSS).rgb; vec4 v = texture(uD, uv);
@@ -255,6 +257,85 @@ void main() {
     return S;
   }
   // The mesh of one tile: (X, Y) on the view plane lifted by the raised ground, depth, world (x, y); and its triangles.
+  // Depth of a point of the view plane's ground (and of the pictures, listDepth): -1 near the camera to 1 far. DPAD world px
+  // of room on each side, so the land drawn past the map's edge (edgeGhosts, ui.js) fits in front of the far plane.
+  const DPAD = 384;
+  const gDepth = (x, y) => 1 - 2 * (x * VIEW.s + y * VIEW.c + DPAD) / (2 * WORLD + 2 * DPAD);
+  R.depthFar = -DPAD;   // (listDepth of this: the far plane, behind all the ground)
+  // The land past the map's edge (owner, 2026-12-03: the edge should look like the landscape carries on, not a fence of
+  // trees): the ground's own tiles mirrored across each edge and corner, EDGE_STRIP world px deep, so grass, sand, roads
+  // and water run on past the edge and a river meeting it continues (reflected). Only the picture: the map, pathing and
+  // the camera are unchanged. The raised ground eases to flat on the way out. Each piece covers the part of one tile
+  // it mirrors (the shader reads that tile at the mirrored spot, aW); meshes made once a battle.
+  const EDGE_STRIP = 8 * 24;
+  R.edgeStrip = EDGE_STRIP;
+  function edgeGhosts(A) {
+    if (S.ghostFor === G && S.ghosts) return S.ghosts;
+    if (S.ghosts) for (const g of S.ghosts) { gl.deleteBuffer(g.vb); gl.deleteBuffer(g.ib); }
+    const out = [], W = WORLD, Dw = Math.min(EDGE_STRIP, W);
+    const mir = (v, m) => (m < 0 ? -v : m > 0 ? 2 * W - v : v);
+    const lift = (x, y) => (typeof gLift === 'function' ? gLift(x, y, true) : 0);
+    for (const mx of [-1, 0, 1]) for (const my of [-1, 0, 1]) {
+      if (!mx && !my) continue;
+      const xr = mx < 0 ? [0, Dw] : mx > 0 ? [W - Dw, W] : [0, W], yr = my < 0 ? [0, Dw] : my > 0 ? [W - Dw, W] : [0, W];
+      for (let k = 0; k < A.n * A.n; k++) {   // (every tile it touches: A.tilesIn gives only the ones on screen)
+        const [tx, ty] = A.at(k), a = Math.max(xr[0], tx), b = Math.min(xr[1], tx + A.T, W), c = Math.max(yr[0], ty), d = Math.min(yr[1], ty + A.T, W);
+        if (b <= a || d <= c) continue;
+        const N = Math.max(1, Math.ceil((b - a) / GL_STEP)), M = Math.max(1, Math.ceil((d - c) / GL_STEP)), v = new Float32Array((N + 1) * (M + 1) * 7);
+        let o = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (let j = 0; j <= M; j++) for (let i = 0; i <= N; i++) {
+          const x = a + (b - a) * i / N, y = c + (d - c) * j / M, gx = mir(x, mx), gy = mir(y, my);
+          const out2 = Math.hypot(Math.max(0, -gx, gx - W), Math.max(0, -gy, gy - W)), t = Math.min(1, out2 / Dw), f = 1 - t * t * (3 - 2 * t);
+          const [X, Y] = toView(gx, gy), L = lift(x, y) * f;
+          v[o++] = X; v[o++] = Y - L; v[o++] = gDepth(gx, gy); v[o++] = x; v[o++] = y; v[o++] = 0; v[o++] = 0;
+          x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y - L); y1 = Math.max(y1, Y);
+        }
+        const ix = new Uint16Array(N * M * 6); o = 0;
+        for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) { const p = j * (N + 1) + i, q = p + 1, r = p + N + 1, w = r + 1; ix[o++] = p; ix[o++] = q; ix[o++] = r; ix[o++] = q; ix[o++] = w; ix[o++] = r; }
+        const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
+        const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW);
+        out.push({ k, vb, ib, n: ix.length, box: [x0, y0, x1, y1] });
+      }
+    }
+    S.ghostFor = G; S.ghosts = out;
+    return out;
+  }
+  // Draws the pieces of edgeGhosts that show (P in use, its uniforms set by R.ground): each tile bound as R.ground binds it.
+  function drawGhosts(A, R6, vx, vy, VW, VH, now) {
+    if (typeof EDGE_GHOSTS !== 'undefined' && !EDGE_GHOSTS) return;
+    R.ghostDrawn = 0;
+    if (!edgeShows(vx, vy, VW, VH)) return;
+    for (const g of edgeGhosts(A)) {
+      const [a, b, c, d] = g.box;
+      if (c < vx - 8 || a > vx + VW + 8 || d < vy - 8 || b > vy + VH + 8) continue;
+      const k = g.k;
+      if (R6) {
+        const [x0, y0] = A.at(k), i = Math.floor(y0 / R6.SH) * R6.per + Math.floor(x0 / R6.SH), dm = R6.dims[i], ov = R6.over.get(k);
+        gl.uniform2f(loc.uT0, x0, y0); gl.uniform2f(loc.uS0, dm[0], dm[1]); gl.uniform2f(loc.uSS, dm[2], dm[3]);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, R6.sheets[i]);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, ov ? ov.t : R.none);
+      } else {
+        const t = A.tile(k), [x0, y0] = A.at(k);
+        let e = S.tex.get(k);
+        if (t && (!e || e.ver !== t.ver)) e = upload(k, t, A);
+        gl.uniform2f(loc.uT0, x0, y0); gl.uniform1f(loc.uLowOnly, e ? 0 : 1); gl.uniform1f(loc.uFade, 1);
+        gl.uniform1f(loc.uPvOn, S.pv && S.pvShown && S.pvShown[k] ? 1 : 0);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, e ? e.g : R.none);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, e && e.d ? e.d : R.none);
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, g.vb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.ib);
+      gl.vertexAttribPointer(loc.aP, 2, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(loc.aD, 1, gl.FLOAT, false, 28, 8); gl.vertexAttribPointer(loc.aW, 2, gl.FLOAT, false, 28, 12); gl.vertexAttribPointer(loc.aN, 2, gl.FLOAT, false, 28, 20);
+      gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_SHORT, 0); R.ghostDrawn++;
+    }
+  }
+  // Whether the view (view-plane box) reaches past the map's edge: its corners against the map's diamond on the view plane.
+  function edgeShows(vx, vy, VW, VH) {
+    for (const [X, Y] of [[vx, vy], [vx + VW, vy], [vx, vy + VH], [vx + VW, vy + VH]]) {
+      const [x, y] = typeof fromView === 'function' ? fromView(X, Y) : [0, 0];
+      if (x < 0 || y < 0 || x > WORLD || y > WORLD) return true;
+    }
+    return false;
+  }
   function meshOf(k, A) {
     let m = S.mesh.get(k);
     if (m) return m;
@@ -263,7 +344,7 @@ void main() {
     let o = 0;
     for (let j = 0; j <= M; j++) for (let i = 0; i <= N; i++) {
       const x = Math.min(x0 + i * GL_STEP, WORLD, x0 + T), y = Math.min(y0 + j * GL_STEP, WORLD, y0 + T), L = typeof gLift === 'function' ? gLift(x, y, true) : 0, [X, Y] = toView(x, y);
-      v[o++] = X; v[o++] = Y - L; v[o++] = 1 - 2 * (x * VIEW.s + y * VIEW.c + 64) / (D + 128); v[o++] = x; v[o++] = y;
+      v[o++] = X; v[o++] = Y - L; v[o++] = gDepth(x, y); v[o++] = x; v[o++] = y;
       // (stage 5) The surface's direction from the drawn height (view px up; world units of height: / VK), turned with the
       // view as the pictures' normal maps are (x right, y toward the camera): x and y kept, the shader works out z.
       const hx = (lift(x + E, y) - lift(x - E, y)) / (2 * E * VK), hy = (lift(x, y + E) - lift(x, y - E)) / (2 * E * VK), nl = Math.hypot(hx, hy, 1);
@@ -401,6 +482,7 @@ void main() {
           gl.vertexAttribPointer(loc.aP, 2, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(loc.aD, 1, gl.FLOAT, false, 28, 8); gl.vertexAttribPointer(loc.aW, 2, gl.FLOAT, false, 28, 12); gl.vertexAttribPointer(loc.aN, 2, gl.FLOAT, false, 28, 20);
           gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0);
         }
+        drawGhosts(A, R6, vx, vy, VW, VH, now);   // the land past the map's edge
         return true;
       }
       let up = 0;
@@ -429,6 +511,7 @@ void main() {
         gl.vertexAttribPointer(loc.aP, 2, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(loc.aD, 1, gl.FLOAT, false, 28, 8); gl.vertexAttribPointer(loc.aW, 2, gl.FLOAT, false, 28, 12); gl.vertexAttribPointer(loc.aN, 2, gl.FLOAT, false, 28, 20);
         gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0);
       }
+      drawGhosts(A, null, vx, vy, VW, VH, now);   // the land past the map's edge
       // Tiles painted just off screen are uploaded ahead (with what is left of this frame's few), so scrolling finds them
       // on the GPU instead of fading them in at the edge.
       if (up < 6) {
@@ -1347,7 +1430,7 @@ void main() {
   };
   // The depth of what follows: a viewDepth (tested against the ground), or null: drawn over the ground wherever it is
   // (marks on the ground drawn before the list: tracks, shadows, fog).
-  R.listDepth = (d) => { if (!rec) return; flush(); depth = d === null ? -1 : 1 - 2 * (d + 64) / (2 * WORLD + 128); };
+  R.listDepth = (d) => { if (!rec) return; flush(); depth = d === null ? -1 : 1 - 2 * (d + DPAD) / (2 * WORLD + 2 * DPAD); };
   // Draws the recorded quads (into the bound framebuffer: the scene's, tested against the ground's depth; or the canvas,
   // without depth, for what goes over the light pass).
   let drawK = 0;   // (units2x: the over pass drawn into the units' layer, at its scale)

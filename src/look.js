@@ -1225,11 +1225,30 @@ function drawWater(g, x0, y0, x1, y1, shows) {
   // Ripples.
   if (fresh) { c.clearRect(0, 0, tw, th); layer(W.crest, 3, t * 7, t * 2.5, 0.8); layer(W.crest, 2.2, -t * 5, t * 4, 0.55); mask(W.wm); }
   g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.3; g.drawImage(T, 0, 0, tw, th, x0, y0, x1 - x0, y1 - y0);
+  waterPastEdge(g, T, tw, th, x0, y0, x1, y1);
   // Foam, swelling and ebbing.
   T = W.tmp[1]; c = T.getContext('2d');
   if (fresh) { c.clearRect(0, 0, tw, th); layer(W.foam, 1.5, Math.sin(t * 0.7) * 6, t * 3, 1); mask(W.sm); }
   g.globalCompositeOperation = 'source-over'; g.globalAlpha = 0.45 + 0.25 * Math.sin(t * 1.3); g.drawImage(T, 0, 0, tw, th, x0, y0, x1 - x0, y1 - y0);
+  waterPastEdge(g, T, tw, th, x0, y0, x1, y1);
   g.restore();
+}
+// The waves and surf past the map's edge (WebGL only: gl.js edgeGhosts draws the ground there, the map's edge mirrored):
+// the part of this frame's picture T (tw x th, over world box x0..x1, y0..y1) within GLR.edgeStrip of an edge drawn again
+// mirrored across it, with the composite and alpha in force, so the sea and rivers move on past the edge too.
+function waterPastEdge(g, T, tw, th, x0, y0, x1, y1) {
+  if (typeof GLR !== 'object' || !GLR || !GLR.ufxOk || !GLR.edgeStrip) return;
+  const D = GLR.edgeStrip, Wd = WORLD, kx = tw / (x1 - x0), ky = th / (y1 - y0);
+  const bands = (a, b) => { const o = [[a, b, 0]]; if (a < D) o.push([a, Math.min(b, D), -1]); if (b > Wd - D) o.push([Math.max(a, Wd - D), b, 1]); return o; };
+  const up = g.upright; g.upright = false;
+  for (const [ax, bx, mx] of bands(x0, x1)) for (const [ay, by, my] of bands(y0, y1)) {
+    if ((!mx && !my) || bx <= ax || by <= ay) continue;
+    const m = g.getTransform();
+    g.transform(mx ? -1 : 1, 0, 0, my ? -1 : 1, mx < 0 ? 0 : mx > 0 ? 2 * Wd : 0, my < 0 ? 0 : my > 0 ? 2 * Wd : 0);
+    g.drawImage(T, (ax - x0) * kx, (ay - y0) * ky, (bx - ax) * kx, (by - ay) * ky, ax, ay, bx - ax, by - ay);
+    g.setTransform(m);
+  }
+  g.upright = up;
 }
 
 // ---- Bigger smoke and fires ---------------------------------------------------------------------------------------

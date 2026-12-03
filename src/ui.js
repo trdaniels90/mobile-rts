@@ -288,38 +288,39 @@
   // World (x, y) at height h, in the pixels of canvas g as it is now set up; and drawing in those pixels.
   function onScreen(g, x, y, h) { const [wx, wy] = liftPt(x, y, h), m = g.getTransform(); return [m.a * wx + m.c * wy + m.e, m.b * wx + m.d * wy + m.f]; }
   function screenDraw(g, fn) { const up = g.upright; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.upright = false; try { fn(); } finally { g.upright = up; g.restore(); } }
-  // The land beyond the map's edge (the iso view shows past it): a band of woods RIM cells deep round the map (water
-  // at the edge carries on as water), its floor the edge's own colour darkening to woodland, fading into a haze from
-  // FADE0 to FADE1 cells out with a little texture in it; the screen past the picture is the haze too. Made once a battle.
-  const EDGE_PAD = 24, RIM = 7, FADE0 = 3, FADE1 = RIM + 3;
+  // The land beyond the map's edge (the iso view shows past it; looks only). WebGL draws the ground's own tiles mirrored
+  // across each edge, RIM cells deep (gl.js edgeGhosts), so the landscape carries on: grass, sand, roads, the sea and
+  // rivers. The woods that meet an edge carry on past it in loose clumps (rimTrees). Beyond that, and under it in the
+  // 2D way, the edge's own colours (edgePic) fade into a haze from FADE0 to FADE1 cells out; the haze thickens over the
+  // strip from VEIL0 to VEIL1 cells (edgeVeil); the screen past the picture is the haze too. Made once a battle.
+  // (Until 2026-12-03 it was a band of woods 7 cells deep all round, on a darkened floor: owner, "it looks like a fence".)
+  const EDGE_PAD = 24, RIM = 8, FADE0 = 3, FADE1 = RIM + 3, VEIL0 = 3.5, VEIL1 = RIM + 1.5;
   const hazeRGB = () => (snowy() ? [196, 204, 214] : [104, 116, 124]);
   let edgeFor = null, edgeCv = null, rimFor = null, rimList = null, veilCv = null;
-  // Water at (or within 2 cells along) the map's edge nearest cell (cx, cy): no woods grow out there.
-  function rimWater(cx, cy) {
-    const along = cx === 0 || cx === MAP - 1 ? [cx, cy, 0, 1] : [cx, cy, 1, 0];
-    for (let k = -2; k <= 2; k++) {
-      const x = Math.max(0, Math.min(MAP - 1, along[0] + along[2] * k)), y = Math.max(0, Math.min(MAP - 1, along[1] + along[3] * k));
-      if (G.terr[idx(x, y)] === 4) return true;
-    }
-    return false;
-  }
-  // The trees of the woods round the map (the same pictures as the map's own, drawn with drawTree), sorted by y. On the
-  // two sides nearest the camera (south-east and south-west of the turned view) they stand back 1.5 cells, so they do
-  // not hide units at the edge.
+  // The trees past the map's edge: the map's own trees within RIM cells of an edge, reflected across it (and across both
+  // edges by a corner), each moved up to half a cell, thinner the farther out (so a wood frays into clumps), and given a
+  // different picture of the same kind, so no copy of the wood inside shows. Only where a wood meets the edge; open
+  // ground and water stay open. On the two sides nearest the camera (south-east and south-west of the turned view) they
+  // stand back 1.5 cells, so they do not hide units at the edge. Sorted by y; drawn with drawTree like the map's own.
   function rimTrees() {
     if (rimFor === G && rimList) return rimList;
     const out = [], snow = snowy(), h = (a, b, c) => { let v = (a * 73856093) ^ (b * 19349663) ^ (c * 83492791); v = (v ^ (v >>> 13)) * 1274126177; return ((v ^ (v >>> 16)) >>> 0) / 4294967296; };
-    for (let cy = -RIM; cy < MAP + RIM; cy++) for (let cx = -RIM; cx < MAP + RIM; cx++) {
-      if (cx >= 0 && cx < MAP && cy >= 0 && cy < MAP) { if (cx === 0 && cy >= 0) cx = MAP - 1; continue; }
-      if (rimWater(Math.max(0, Math.min(MAP - 1, cx)), Math.max(0, Math.min(MAP - 1, cy)))) continue;
-      for (let n = 0; n < 2; n++) {
-        const x = (cx + 0.15 + 0.7 * h(cx, cy, n * 2)) * CELL, y = (cy + 0.2 + 0.7 * h(cx, cy, n * 2 + 1)) * CELL;
-        const back = Math.max(-x, -y), near = Math.max(x - WORLD, y - WORLD);   // how far out on the far and near sides
-        if (near > 0 ? near < 1.5 * CELL : back < 0.2 * CELL) continue;
-        if (h(cx, cy, 9 + n) < (n ? 0.35 : 0.05)) continue;   // a few gaps
-        const pine = snow || h(cx, cy, 20 + n) < 0.45, set = snow ? scenery.snowPines : pine ? scenery.pines : scenery.trees;
-        if (!set.length) continue;
-        const v = Math.floor(h(cx, cy, 30 + n) * set.length);
+    const T = (G.ground && G.ground.trees) || [], W = WORLD, D = RIM * CELL;
+    const mir = (v, m) => (m < 0 ? -v : m > 0 ? 2 * W - v : v);
+    for (let i = 0; i < T.length; i++) {
+      const tr = T[i], ex = tr.x < D ? -1 : tr.x > W - D ? 1 : 0, ey = tr.y < D ? -1 : tr.y > W - D ? 1 : 0;
+      if (!ex && !ey) continue;
+      for (const [mx, my, n] of [[ex, 0, 0], [0, ey, 1], [ex, ey, 2]]) {
+        if ((!mx && !my) || (n === 2 && !(mx && my))) continue;
+        const j = i * 3 + n, x = mir(tr.x, mx) + (h(j, 1, 7) - 0.5) * CELL, y = mir(tr.y, my) + (h(j, 2, 7) - 0.5) * CELL;
+        const out2 = Math.hypot(Math.max(0, -x, x - W), Math.max(0, -y, y - W)) / D;
+        if (out2 < 0.03 || out2 > 0.92) continue;
+        if (h(j, 3, 7) > 0.78 - 0.5 * out2) continue;   // fewer farther out
+        const near = Math.max(x - W, y - W);
+        if (near > 0 && near < 1.5 * CELL) continue;
+        const pine = !!tr.pine, set = snow ? scenery.snowPines : pine ? scenery.pines : scenery.trees;
+        if (!set || !set.length) continue;
+        const v = Math.floor(h(j, 4, 7) * set.length);
         out.push({ s: set[v], burnt: (pine ? scenery.burntPines : scenery.burntTrees)[v % 5], pine, x, y });
       }
     }
@@ -343,13 +344,13 @@
     g.globalAlpha = 1;
     return out;
   }
-  // Haze over the outer woods (drawn after them): clear to 0.45 RIM cells out, thick by RIM + 1.5.
+  // Haze over the land past the edge (drawn after its trees): clear to VEIL0 cells out, thick by VEIL1.
   function edgeVeil() {
     if (veilCv && rimFor === G) return veilCv;
     const P = EDGE_PAD, N = MAP + 2 * P, c = mkCanvas(N, N), g = c.getContext('2d'), img = g.createImageData(N, N), d = img.data, [hr, hg, hb] = hazeRGB();
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const out = Math.hypot(Math.max(P - x, 0, x - (P + MAP - 1)), Math.max(P - y, 0, y - (P + MAP - 1)));
-      const t = Math.max(0, Math.min(1, (out - RIM * 0.45) / (RIM + 1.5 - RIM * 0.45))), i = (y * N + x) * 4;
+      const t = Math.max(0, Math.min(1, (out - VEIL0) / (VEIL1 - VEIL0))), i = (y * N + x) * 4;
       d[i] = hr; d[i + 1] = hg; d[i + 2] = hb; d[i + 3] = 255 * t * t * (3 - 2 * t);
     }
     g.putImageData(img, 0, 0);
@@ -372,15 +373,10 @@
       const a = hash(x0, y0), b = hash(x0 + 1, y0), c2 = hash(x0, y0 + 1), e = hash(x0 + 1, y0 + 1);
       return (a + (b - a) * sx) * (1 - sy) + (c2 + (e - c2) * sx) * sy;
     };
-    const [fr, fg, fb] = snowy() ? [200, 206, 212] : [40, 52, 32];   // the woodland floor
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const ox = Math.max(P - x, 0, x - (P + MAP - 1)), oy = Math.max(P - y, 0, y - (P + MAP - 1)), out = Math.hypot(ox, oy);
       if (!out) continue;
       const i = (y * N + x) * 4;
-      if (!rimWater(Math.min(MAP - 1, Math.max(0, x - P)), Math.min(MAP - 1, Math.max(0, y - P)))) {
-        const w = Math.min(1, out / 2) * (0.85 + 0.3 * noise(x * 2, y * 2) - 0.15);
-        d[i] = d[i] * (1 - w) + fr * w; d[i + 1] = d[i + 1] * (1 - w) + fg * w; d[i + 2] = d[i + 2] * (1 - w) + fb * w;
-      }
       const t = Math.max(0, Math.min(1, (out - FADE0) / (FADE1 - FADE0))), k = t * t * (3 - 2 * t);
       const n = 0.92 + 0.16 * noise(x, y) * Math.min(1, out / 3);   // patches of thicker and thinner haze
       d[i] = d[i] * (1 - k) + hr * n * k; d[i + 1] = d[i + 1] * (1 - k) + hg * n * k; d[i + 2] = d[i + 2] * (1 - k) + hb * n * k; d[i + 3] = 255;
@@ -393,7 +389,10 @@
   function edgeMist(v, ox, oy, bw, bh, onScr) {
     const [hr, hg, hb] = hazeRGB(), t = performance.now() / 1000, R = 9 * CELL, step = 7 * CELL;
     v.save();
-    v.beginPath(); v.rect(ox - R, oy - R, bw + 2 * R, bh + 2 * R); v.rect(0, 0, WORLD, WORLD); v.clip('evenodd');
+    // (only out where the haze is thick, RIM cells and more past the edge: over the land just past it its cut edge showed as
+    // a pale band running along the edge)
+    const K = RIM * CELL;
+    v.beginPath(); v.rect(ox - R, oy - R, bw + 2 * R, bh + 2 * R); v.rect(-K, -K, WORLD + 2 * K, WORLD + 2 * K); v.clip('evenodd');
     for (let gy = Math.floor((oy - R) / step); gy <= Math.ceil((oy + bh + R) / step); gy++) for (let gx = Math.floor((ox - R) / step); gx <= Math.ceil((ox + bw + R) / step); gx++) {
       const ph = ((gx * 92821 + gy * 68917) % 1000) / 1000;
       const x = (gx + 0.5) * step + Math.sin(t * 0.07 + ph * 6.3) * 2 * CELL + ((t * 6 + ph * step) % step) - step / 2;
@@ -774,10 +773,18 @@ function draw() {
     // screen, then 3 ms for the tiles round it.
     // Only the ground tiles that show: the world box round a turned screen is about three times the screen.
     if (G.ground.keep) G.ground.keep((x0, y0, T, pad) => {
-      let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
-      for (const [x, y] of [[x0, y0], [x0 + T, y0], [x0, y0 + T], [x0 + T, y0 + T]]) { const [X, Y] = toView(x, y); a = Math.min(a, X); b = Math.min(b, Y); c = Math.max(c, X); d = Math.max(d, Y); }
-      const m = 8 + (pad || 0) * 0.7;
-      return c > vx - m && a < vx + VW + m && d > vy - m && b < vy + VH + m;
+      const m = 8 + (pad || 0) * 0.7, shows = (fx, fy) => {
+        let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+        for (const [x, y] of [[x0, y0], [x0 + T, y0], [x0, y0 + T], [x0 + T, y0 + T]]) { const [X, Y] = toView(fx(x), fy(y)); a = Math.min(a, X); b = Math.min(b, Y); c = Math.max(c, X); d = Math.max(d, Y); }
+        return c > vx - m && a < vx + VW + m && d > vy - m && b < vy + VH + m;
+      };
+      const same = (v) => v;
+      if (shows(same, same)) return true;
+      // (a tile by the edge is also kept while its mirror past the edge shows: gl.js edgeGhosts)
+      if (!past) return false;
+      const D = RIM * CELL, lo = (v) => -v, hi = (v) => 2 * WORLD - v;
+      const fx = x0 < D ? lo : x0 + T > WORLD - D ? hi : null, fy = y0 < D ? lo : y0 + T > WORLD - D ? hi : null;
+      return !!((fx && shows(fx, same)) || (fy && shows(same, fy)) || (fx && fy && shows(fx, fy)));
     });
     // gl.js stage 6: the whole ground on the GPU (art.js's tiles not wanted once it is ready, nor while it is made behind
     // the Loading card).
@@ -819,7 +826,7 @@ function draw() {
       // ground's depth (a hill hides ore behind it); then marks on the ground (no depth), then the list.
       v = GLR.listBegin(realV) || realV; glRec = v !== realV;
       if (glRec && past) {   // (stage 4: past the map's edge into the scene too, behind the ground (depth 1: only where it is not), so it is lit)
-        GLR.listDepth(-64); v.imageSmoothingEnabled = true;
+        GLR.listDepth(GLR.depthFar); v.imageSmoothingEnabled = true;
         const e = edgePic(), P = EDGE_PAD;
         v.drawImage(e, -P * CELL, -P * CELL, (MAP + 2 * P) * CELL, (MAP + 2 * P) * CELL);
         v.imageSmoothingEnabled = false; GLR.listDepth(null);
@@ -863,7 +870,8 @@ function draw() {
       }
       G.ground.draw(v, 'd', sx, sy, sw, sh, sx, sy);
     }
-    if (past) { if (glRec) soft('seam', (g) => edgeSeam(g, ox, oy, bw, bh)); else edgeSeam(v, ox, oy, bw, bh); }
+    // (not under WebGL: its ground goes on past the edge, gl.js drawGhosts, so there is no hard line to soften; the 2D way keeps it)
+    if (past && !glRec) edgeSeam(v, ox, oy, bw, bh);
     // Walls and gates on explored ground (art.js wallPic). A gate stands open while one of its own alliance is beside it.
     const wallsHere = [];   // (sorted in with the units below, art.js drawWallIso)
     if (G.wallN) {
@@ -3338,7 +3346,7 @@ function draw() {
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
   const diagStart = (map, seed) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { diagStart, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
+  window.__ps = { set mapId(v) { mapId = v; }, diagStart, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have
