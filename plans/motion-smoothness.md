@@ -79,3 +79,9 @@ On the owner's PC (note the browser, refresh rate and DPR): open the build with 
 drive, then repeat with `&motionrs=2` and `&motionrs=3`. Record frame gaps and GPU/draw ms, and check by eye whether a tank
 driving across the screen looks RA2-smooth. That tells us whether native-resolution sprites fit the GPU budget. On iPhone,
 the same with the 60 fps setting on. Online, two phones with and without `glide=lin`.
+
+## Update: units2x prototype (`#motiontest-units2x`)
+Frame, ground and light stay at 1x; only units go on a 2x layer that is depth-tested against the 1x ground, cut out by what is
+drawn in front of them, lit by the same light buffers and composited at present (details: "Motion smoothness probe" in
+`docs/NOTES.md`). Virtual 60 Hz: one tank drawn still on 1.3% of moving frames (1x 33%, 2x frame 1.3%); fight, unit against
+ground, 1.0% (1x 29%, 2x 0.7%). Clip: `tank-1x-2x-units2x.mp4`. GPU cost on real hardware still to be measured with the card.

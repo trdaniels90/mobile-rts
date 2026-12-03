@@ -2865,11 +2865,12 @@ function draw() {
     // The camera: where the view plane's origin is on the screen (device px), as the blit puts it.
     const r = { t: now, gap: realDt * 1000, upd: updMs, drw: drawMs, steps: MOTION.steps, a: stepAcc / STEP, z, dpr: DPR, rs: FRAME_RS,
       camX: -vx * k + offX, camY: -vy * k + offY, camRawX: -cam.x * k, camRawY: -cam.y * k,
-      gpu: typeof GLR === 'object' && GLR ? GLR.gpuMs : null, frs: typeof GLR === 'object' && GLR && GLR.lit ? GLR.rs : 1, lite: !!(typeof GLR === 'object' && GLR && GLR.lite) };
+      gpu: typeof GLR === 'object' && GLR ? GLR.gpuMs : null, frs: typeof GLR === 'object' && GLR && GLR.lit ? GLR.rs : 1, lite: !!(typeof GLR === 'object' && GLR && GLR.lite), u2: !!(typeof GLR === 'object' && GLR && GLR.u2Frame) };
     const u = MOTION.u;
     if (u && u.alive) {   // (read while Smooth still holds the in-between values: called before Smooth.restore)
       const X = u.x * VIEW.c - u.y * VIEW.s, Y = (u.x * VIEW.s + u.y * VIEW.c) * VIEW.F;
-      r.uX = (frameRound(X) - vx) * k + offX; r.uY = (frameRound(Y) - vy) * k + offY;
+      const fr = typeof GLR === 'object' && GLR && GLR.u2 > 1 && GLR.lit ? (v) => Math.round(v * GLR.u2) / GLR.u2 : frameRound;   // (gl.js units2x: the units' own grid)
+      r.uX = (fr(X) - vx) * k + offX; r.uY = (fr(Y) - vy) * k + offY;
       r.uRawX = (X - cam.x) * k; r.uRawY = (Y - cam.y) * k;
       r.face = facingIndex(u.face, FACINGS); r.anim = u.cls === 'inf' ? Math.floor(u.anim / 2.5) % 4 : 0;
     }
@@ -2937,7 +2938,7 @@ function draw() {
   function mtLabel() {
     const n = typeof GLR === 'object' && GLR && GLR.rsq;
     const isDefault = /[?&#]motiontest-default\b/.test(location.search + location.hash);
-    const frame = isDefault ? `Default (${GLR.rsStart || 1}x frame)` : n ? `${n}x frame` : 'Baseline (1x frame)';
+    const frame = isDefault ? `Default (${GLR.rsStart || 1}x frame)` : n ? `${n}x frame` : GLR && GLR.u2 ? `Units ${GLR.u2}x (1x frame, units on a ${GLR.u2}x layer)` : 'Baseline (1x frame)';
     return frame + ` · ${full60 ? 60 : 30} fps mode` + (NETSIM ? ` · simulated online, glide ${NETSIM.lin ? 'steady' : 'ease'}` : '');
   }
   function mtNote(txt) {

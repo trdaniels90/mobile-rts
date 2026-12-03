@@ -4423,6 +4423,21 @@ Investigation of "motion feels less smooth than RA2 though the FPS looks fine"; 
 - Found: the camera and frame delivery are even; units are drawn on a grid of zoom x DPR / frame scale device px (3 px at the
   default PC zoom 3, DPR 1, HD off), so a driving tank is drawn in the same place on 33% of frames at 60 Hz (71% at 144 Hz);
   online, the guest's ease makes units run 0.5x to 1.8x their speed in a 10 Hz pulse.
+- **units2x prototype** (`#motiontest-units2x` / `?units2x`, gl.js `U2`, `unitLayer`; owner asked for it 2026-12-03): the frame,
+  ground and light stay at 1x; only units go on a layer twice the view's size. art.js `drawUnitBody` sets `GLR.u2on` and
+  `FRAME_RS = 2` while it draws a unit (body, turret, shadow, ground ring, muzzle flash), so those quads are tagged (`pushU2`) and
+  placed on half frame pixels. The 1x scene is drawn without them and lit as usual. Then the layer gets the 1x ground's depth
+  (`blitFramebuffer`, nearest, so hills hide units along the 1x ground's own edge). It is drawn from the first unit quad on: unit
+  quads as usual, later 'source-over' quads (trees, buildings in front, smoke) as erasers (blend 4: ZERO, 1 - src alpha), and
+  added or multiplied ones left out. It is lit by FS3 with `uLayer` (same light buffers, alpha kept, premultiplied). The pass
+  that goes over the light (shroud, lamps) is drawn into the layer too, so it still covers units. present lays the layer over
+  the frame. Setting `u2on` flushes the canvas bits so they keep their own tag.
+  Measured (virtual 60 Hz, Bridge, zoom 3, DPR 1): one tank is drawn still on 1.3% of its moving frames (1x 33%, 2x frame 1.3%);
+  units against the ground in the fight: 1.0% (1x 29%, 2x 0.7%). Stills against 1x: only half-pixel edges round units differ
+  (tanks behind trees, a barracks and the shroud match). Bridge's steepest ground is at the map's edge under shroud, so hill
+  occlusion was not seen directly. Known limits: translucent smoke over a unit cuts it partly away rather than tinting it, glows
+  over a unit go under it, and health bars and selection stay on the 1x grid. Cost: the 1x frame plus a 2x layer that holds
+  only units (scene, depth copy, one light pass that skips empty pixels, one composite); no real-GPU timing yet.
 
 ## Build-order panel for desktop replays (2026-12-03, not released, private prototype, desktop replays only)
 

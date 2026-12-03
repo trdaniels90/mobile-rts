@@ -84,8 +84,15 @@ const GLR = (() => {
   const hd = typeof HD !== 'undefined' && HD.on;
   const baseline = /[?&#]motiontest\b/.test(address) && !/[?&#]motiontest-default\b/.test(address);
   const desktopMotion = !baseline && !hd && typeof matchMedia === 'function' && !matchMedia('(pointer: coarse)').matches;
-  const motionSampling = !!RSQ || desktopMotion;
-  const RS0 = RSQ ? +RSQ[1] : hd ? HD.K : desktopMotion ? 2 : 1;
+  // #motiontest-units2x (prototype, motion test only): the frame, ground and light stay at 1x; the units (their pictures,
+  // shadows and ground rings: art.js drawUnitBody sets R.u2on) are placed on a grid U2 times finer and drawn into a layer of
+  // their own U2 times the view's size, lit by the same light buffers and laid over the 1x frame by present. Hills hide
+  // them through the 1x ground's depth (copied up); what is drawn over a unit after it (buildings in front, trees, the
+  // shroud) cuts it out of the layer. Additive and multiplied effects over a unit do not (they stay under it).
+  const U2 = /[?&#]motiontest-units2x\b|[?&]units2x\b/.test(address) ? 2 : 0;
+  const motionSampling = !!RSQ || desktopMotion || !!U2;
+  const RS0 = U2 ? 1 : RSQ ? +RSQ[1] : hd ? HD.K : desktopMotion ? 2 : 1;
+  R.u2 = U2;
   R.rsq = RSQ ? +RSQ[1] : 0;
   R.rsStart = RS0;
   let RS = RS0;
@@ -1073,7 +1080,10 @@ void main() {
   let mCache = null;
   const curM = () => mCache || (mCache = lctx.getTransform());
   const tp = (x, y) => { const m = curM(); return [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]; };
-  const rnd = (v) => RS > 1 ? Math.round(v * RS) / RS : Math.round(v);   // (a picture's spot: whole pixels of the frame)
+  const rnd = (v) => RS > 1 ? Math.round(v * RS) / RS : Math.round(v);
+  const rndU = (v) => Math.round(v * U2) / U2;   // (units2x: a unit's pictures on the layer's finer grid)
+  // units2x: every recorded quad says whether it belongs to a unit (R.u2on when it was recorded)
+  const pushU2 = function (...a) { for (const r of a) r.u2 = R.u2on; return Array.prototype.push.apply(this, a); };   // (a picture's spot: whole pixels of the frame)
   const scl = () => { const m = curM(); return Math.hypot(m.a, m.b) + Math.hypot(m.c, m.d); };
   // (stage 3) The blend the bits are drawn with: when it changes between two WebGL does, what is on the layer is cut out
   // first and drawn with its own (a glow drawn 'lighter' adds, as in 2D); other blends act on the layer as it is.
@@ -1158,6 +1168,10 @@ void main() {
     const m = raw.getTransform(); raw.setTransform(1, 0, 0, 1, 0, 0); raw.clearRect(x0, y0, w, h); raw.setTransform(m);
   }
   R.unsupported = {};
+  // units2x: what was drawn on the layer so far (canvas bits) is cut out before a unit begins or ends, so it is tagged
+  // with what it belongs to, not with what follows it.
+  let u2on = false;
+  Object.defineProperty(R, 'u2on', { get: () => u2on, set: (v) => { v = !!v; if (v !== u2on && rec && U2) flush(); u2on = v; } });
   R.listBegin = (v, over) => {
     if (failed || !gl) return null;
     if (!over) R.lit = false;
@@ -1167,7 +1181,7 @@ void main() {
     if (over) { lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.upright = false; } else { lctx.setTransform(v.getTransform()); lctx.upright = v.upright; }   // (over: screen px of the canvas) lctx.imageSmoothingEnabled = false; lctx.globalAlpha = 1; lctx.globalCompositeOperation = 'source-over';
     lctx.fillStyle = '#000'; lctx.strokeStyle = '#000'; lctx.lineWidth = 1;
     R.ufxOk = !over; R.ufx = null;   // (art.js marks units' pictures only while the list is recorded here)
-    rec = []; dirty = null; dirtyOp = 'source-over'; pathBox = null; shelf = null; depth = -1; if (!over) { R.bits = 0; softN = 0; }
+    rec = []; if (U2 && !over) rec.push = pushU2; dirty = null; dirtyOp = 'source-over'; pathBox = null; shelf = null; depth = -1; if (!over) { R.bits = 0; softN = 0; }
     for (const a of atlases) a.used = false;
     const draw = (img, ...a) => {
       if (!img || !img.width || !img.height || (img.complete === false)) return;
@@ -1184,7 +1198,7 @@ void main() {
         q = [...P(dx, dy), ...P(dx + w, dy), ...P(dx, dy + h), ...P(dx + w, dy + h)];
       } else {
         const ax = sprite ? dx - img._ox - sx : dx + w / 2, ay = sprite ? dy - img._oy - sy : dy + h / 2;
-        const X = rnd(m.a * ax + m.c * ay + m.e + dx - ax), Y = rnd(m.b * ax + m.d * ay + m.f + dy - ay);
+        const rr = R.u2on ? rndU : rnd, X = rr(m.a * ax + m.c * ay + m.e + dx - ax), Y = rr(m.b * ax + m.d * ay + m.f + dy - ay);
         q = [X, Y, X + w, Y, X, Y + h, X + w, Y + h];
       }
       const op = lctx.globalCompositeOperation, b = BLENDS[op];
@@ -1330,8 +1344,9 @@ void main() {
   R.listDepth = (d) => { if (!rec) return; flush(); depth = d === null ? -1 : 1 - 2 * (d + 64) / (2 * WORLD + 128); };
   // Draws the recorded quads (into the bound framebuffer: the scene's, tested against the ground's depth; or the canvas,
   // without depth, for what goes over the light pass).
-  function drawRec(useDepth) {
-    gl.useProgram(P2); gl.viewport(0, 0, FW * RS, FH * RS);
+  let drawK = 0;   // (units2x: the over pass drawn into the units' layer, at its scale)
+  function drawRec(useDepth, only) {
+    gl.useProgram(P2); gl.viewport(0, 0, FW * (drawK || RS), FH * (drawK || RS));
     if (useDepth) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); } else gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false); gl.enable(gl.BLEND);
     gl.uniform2f(loc2.uSize, FW, FH); gl.uniform1i(loc2.uTex, 0); gl.activeTexture(gl.TEXTURE0);
@@ -1372,9 +1387,9 @@ void main() {
       } else { r.tex = spriteTex(r.img); if (r.x && (r.x.edge & 1)) { const f = r.x.edge & 6, i = r.x.team * 8 + f; r.x = UFX_NOEDGE[i] || (UFX_NOEDGE[i] = { team: r.x.team, edge: f }); } }   // (a texture of its own: nothing clear round it)
     }
     if (useDepth) unitUniforms();
-    const calls = drawQuads(rec, true);
+    const list = only || rec, calls = drawQuads(list, true);
     gl.bindSampler(0, null);
-    R.calls += calls; R.quads += rec.length;
+    R.calls += calls; R.quads += list.length;
     gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
   }
   // Unit visibility (art.js UNITVIS): set once a frame. Night: the lift is raised so that where no light falls, what the
@@ -1420,7 +1435,7 @@ void main() {
     gl.vertexAttribPointer(loc2.aP, 2, gl.FLOAT, false, 36, 0); gl.vertexAttribPointer(loc2.aUV, 2, gl.FLOAT, false, 36, 8); gl.vertexAttribPointer(loc2.aD, 1, gl.FLOAT, false, 36, 16); gl.vertexAttribPointer(loc2.aA, 1, gl.FLOAT, false, 36, 20); gl.vertexAttribPointer(loc2.aC, 3, gl.FLOAT, false, 36, 24);
     gl.uniform1i(loc2.uNrm, 1); gl.uniform1f(loc2.uShowN, normals && SHOW_N ? 1 : 0);
     if (!R.linS) { R.linS = gl.createSampler(); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.samplerParameteri(R.linS, k, gl.LINEAR); gl.samplerParameteri(R.linS, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.samplerParameteri(R.linS, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
-    const BF = [[gl.ONE, gl.ONE_MINUS_SRC_ALPHA], [gl.ONE, gl.ONE], [gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA], [gl.ONE, gl.ONE_MINUS_SRC_COLOR]];
+    const BF = [[gl.ONE, gl.ONE_MINUS_SRC_ALPHA], [gl.ONE, gl.ONE], [gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA], [gl.ONE, gl.ONE_MINUS_SRC_COLOR], [gl.ZERO, gl.ONE_MINUS_SRC_ALPHA]];   // (4: units2x's eraser)
     let start = 0, calls = 0;
     // Each piece of state set only when it changes from the run before (a few hundred runs a frame in a big battle; most
     // of them differ only in the texture).
@@ -1428,7 +1443,7 @@ void main() {
     for (let i = 1; i <= list.length; i++) {   // runs of the same texture and blend in one call
       const a = list[start], r = list[i];
       if (r && r.tex === a.tex && r.b === a.b && r.ntex === a.ntex && (r.s | 0) === (a.s | 0)) continue;
-      const s1 = a.s ? 1 : 0, ov = a.b === 0 && normals ? 1 : 0, nt = (normals && a.ntex) || R.none, hn = normals && a.ntex ? 1 : 0;
+      const s1 = a.s ? 1 : 0, ov = (a.b === 0 || a.b === 4) && normals ? 1 : 0, nt = (normals && a.ntex) || R.none, hn = normals && a.ntex ? 1 : 0;
       if (s1 !== cS) { gl.bindSampler(0, s1 ? R.linS : null); cS = s1; }
       if (a.b >= 0 && a.b !== cB) { gl.blendFunc(BF[a.b][0], BF[a.b][1]); cB = a.b; }   // (-1: the blend set by the caller)
       if (ov !== cO) { gl.uniform1f(loc2.uOver, ov); cO = ov; }
@@ -1492,13 +1507,15 @@ precision highp float; out vec4 o;
 uniform sampler2D uScene, uNrm, uSh, uGlow, uWarm, uPool, uCloud;
 uniform vec2 uSize, uOrg, uCam, uScr, uHalf;
 uniform float uLook, uSat, uGlowK, uCloudK, uWarmK, uNight, uT, uNrmK;
-uniform float uSunK, uSunSt, uGroundSt, uHD, uHS, uAmb, uRS; uniform vec3 uBakeL, uSunL, uSunC; uniform vec2 uRot, uSunG;
+uniform float uSunK, uSunSt, uGroundSt, uHD, uHS, uAmb, uRS, uLayer; uniform vec3 uBakeL, uSunL, uSunC; uniform vec2 uRot, uSunG;
 uniform vec3 uGrade; uniform vec4 uNightC; uniform vec4 uSun, uShade, uHaze, uTint, uVig;
 float sl(float b, float s) { float d = b <= 0.25 ? ((16.0 * b - 12.0) * b + 4.0) * b : sqrt(b); return s <= 0.5 ? b - (1.0 - 2.0 * s) * b * (1.0 - b) : b + (2.0 * s - 1.0) * (d - b); }
 float lightAt(vec2 uv) { vec4 h = texture(uSh, uv); return (1.0 - h.r) + (1.0 - h.g) + dot(texture(uGlow, uv).rgb + texture(uWarm, uv).rgb, vec3(0.333)); }
 void main() {
   vec2 uv = gl_FragCoord.xy / uSize, P = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y) / uRS;   // (P: view pixels)
-  vec3 c = texture(uScene, uv).rgb;
+  vec4 sc = texture(uScene, uv);
+  if (uLayer > 0.5 && sc.a < 0.004) { o = vec4(0.0); return; }   // (units2x's layer: nothing here)
+  vec3 c = uLayer > 0.5 ? sc.rgb / sc.a : sc.rgb;
   float nf = 1.0;   // how much this pixel's surface faces the light here (1: flat, as 2D)
   vec4 nn = texture(uNrm, uv);
   if (uSunK > 0.0 && nn.a > 0.5 && nn.r + nn.g > 0.01) {   // (rg 0: a picture with no normal map, left as it is)   // (stage 5) the sun where it is now, not where the pictures and the ground were lit from
@@ -1548,14 +1565,14 @@ void main() {
     c = mix(c, uNightC.rgb, uNightC.a * uNight * (1.0 - lit));
     c = min(c + texture(uWarm, uv).rgb * nf, 1.0);
   }
-  o = vec4(clamp(c, 0.0, 1.0), 1.0);
+  o = uLayer > 0.5 ? vec4(clamp(c, 0.0, 1.0) * sc.a, sc.a) : vec4(clamp(c, 0.0, 1.0), 1.0);
 }`;
   function init3() {
     const mk = (t, src) => { const h = gl.createShader(t); gl.shaderSource(h, src); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); return h; };
     P3 = gl.createProgram(); gl.attachShader(P3, mk(gl.VERTEX_SHADER, VS3)); gl.attachShader(P3, mk(gl.FRAGMENT_SHADER, FS3)); gl.linkProgram(P3);
     if (!gl.getProgramParameter(P3, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P3));
     loc3 = { aQ: gl.getAttribLocation(P3, 'aQ') };
-    for (const n of ['uScene', 'uNrm', 'uSh', 'uGlow', 'uWarm', 'uPool', 'uCloud', 'uSize', 'uRS', 'uOrg', 'uCam', 'uScr', 'uHalf', 'uLook', 'uSat', 'uGlowK', 'uCloudK', 'uWarmK', 'uNight', 'uT', 'uNrmK', 'uGrade', 'uSun', 'uShade', 'uHaze', 'uTint', 'uVig', 'uSunK', 'uSunSt', 'uGroundSt', 'uHD', 'uHS', 'uBakeL', 'uSunL', 'uRot', 'uSunG', 'uAmb', 'uSunC', 'uNightC']) loc3[n] = gl.getUniformLocation(P3, n);
+    for (const n of ['uLayer', 'uScene', 'uNrm', 'uSh', 'uGlow', 'uWarm', 'uPool', 'uCloud', 'uSize', 'uRS', 'uOrg', 'uCam', 'uScr', 'uHalf', 'uLook', 'uSat', 'uGlowK', 'uCloudK', 'uWarmK', 'uNight', 'uT', 'uNrmK', 'uGrade', 'uSun', 'uShade', 'uHaze', 'uTint', 'uVig', 'uSunK', 'uSunSt', 'uGroundSt', 'uHD', 'uHS', 'uBakeL', 'uSunL', 'uRot', 'uSunG', 'uAmb', 'uSunC', 'uNightC']) loc3[n] = gl.getUniformLocation(P3, n);
     tri = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, tri); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   }
   // Soft pictures (lights) into a light buffer: [picture, view x, view y, w, h, alpha]; the blend set by the caller.
@@ -1628,7 +1645,7 @@ void main() {
     bind('uScene', SC.c, 0); bind('uNrm', SC.n, 1); bind('uSh', B.b[0].t, 2); bind('uGlow', B.b[1].t, 3); bind('uWarm', B.b[2].t, 4); bind('uPool', B.b[3].t, 5); bind('uCloud', cloudT || R.none, 6);
     gl.uniform2f(loc3.uSize, W * RS, H * RS); gl.uniform1f(loc3.uRS, RS); gl.uniform2f(loc3.uHalf, hw, hh);
     gl.uniform2f(loc3.uOrg, L ? L.vx : 0, L ? L.vy : 0); gl.uniform2f(loc3.uCam, L ? L.cam[0] : 0, L ? L.cam[1] : 0); gl.uniform2f(loc3.uScr, L ? L.sw : W, L ? L.sh : H);
-    gl.uniform1f(loc3.uLook, look ? 1 : 0); gl.uniform1f(loc3.uT, G ? G.t : 0); gl.uniform1f(loc3.uNrmK, L && !R.lite ? R.nrmK : 0);
+    gl.uniform1f(loc3.uLayer, 0); gl.uniform1f(loc3.uLook, look ? 1 : 0); gl.uniform1f(loc3.uT, G ? G.t : 0); gl.uniform1f(loc3.uNrmK, L && !R.lite ? R.nrmK : 0);
     const SUN = L && dnMap && R.sun ? sunNow(G.t) : null;
     gl.uniform1f(loc3.uSunK, SUN ? 1 : 0);
     if (SUN) {
@@ -1693,6 +1710,12 @@ void main() { o = texture(uLit, vUV); }`;
       gl.uniform4f(loc4.uRect, x, y, w, h); gl.uniform2f(loc4.uScreen, cv.width, cv.height);
       gl.bindBuffer(gl.ARRAY_BUFFER, R.unit); gl.enableVertexAttribArray(loc4.aQ); gl.vertexAttribPointer(loc4.aQ, 2, gl.FLOAT, false, 8, 0);
       gl.drawArrays(gl.TRIANGLES, 0, 6); R.calls++;
+      if (R.u2Frame && LIT2) {   // units2x: the units' layer over the frame, at its own finer scale
+        gl.bindSampler(0, null); gl.bindTexture(gl.TEXTURE_2D, LIT2.t);
+        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.drawArrays(gl.TRIANGLES, 0, 6); R.calls++;
+        gl.disable(gl.BLEND);
+      }
       gl.bindSampler(0, null); sync('wPres');
       if (capReady && capWant) { const w = capWant, imgs = capReady; capWant = null; capReady = null; try { w.resolve(capture(imgs)); } catch (err) { w.reject(err); } }
       try { gpuEnd(); } catch (_) {}
@@ -1781,14 +1804,18 @@ void main() { o = texture(uLit, vUV); }`;
       sync(null);
       const t0 = performance.now();
       flush(); sync('wFlush');
-      sceneFb(FW * RS, FH * RS); drawRec(true); sync('wScene');
+      const u2 = U2 ? rec.findIndex((r) => r.u2) : -1;
+      sceneFb(FW * RS, FH * RS); drawRec(true, u2 >= 0 ? rec.filter((r) => !r.u2) : null); sync('wScene');
       const t1 = performance.now();
       lightPass(L || null); sync('wLight');
+      R.u2Frame = false;
+      if (u2 >= 0) { unitLayer(u2); sync('wU2'); }
       const t2 = performance.now();
       R.overQuads = 0;
       if (L && L.over) {   // what goes over the light, recorded the same way, drawn into the lit frame without depth
         const g = R.listBegin(v, true);
-        if (g) { L.over(g); flush(); const n = R.quads; drawRec(false); R.overQuads = R.quads - n; }
+        // (units2x: into the units' layer, over them, so the shroud and lamps still cover units; present lays it on the frame)
+        if (g) { L.over(g); flush(); const n = R.quads; if (R.u2Frame) { gl.bindFramebuffer(gl.FRAMEBUFFER, LIT2.f); drawK = U2; } try { drawRec(false); } finally { drawK = 0; } R.overQuads = R.quads - n; }
         sync('wOver');
       }
       R.lit = true;   // (ui.js clears the view for the HUD bits and calls present)
@@ -1798,6 +1825,47 @@ void main() { o = texture(uLit, vUV); }`;
     } catch (err) { failed = true; lose('list: ' + (err && err.message)); console.warn('WebGL list off:', err); note('list off: ' + (err && err.message)); }
     rec = null;
   };
+  // units2x (U2 above): the units' layer. From the first unit's quad on, in the scene's order: a unit's quads drawn as
+  // usual, anything else drawn normally over it ('source-over') cut out of the layer (the eraser blend, 4), the rest
+  // (added, multiplied) left out. Depth: the 1x ground's, scaled up, so a hill in front hides a unit along the very edge
+  // the 1x ground shows. Then lit by the light pass's own buffers (FS3 with uLayer: alpha kept, premultiplied).
+  let SC2 = null, LIT2 = null;
+  function unitLayer(i0) {
+    const list = [];
+    for (let i = i0; i < rec.length; i++) { const r = rec[i]; if (r.u2) list.push(r); else if (r.b === 0) list.push({ ...r, b: 4 }); }
+    const w = FW * U2, h = FH * U2;
+    if (!SC2 || SC2.w !== w || SC2.h !== h) {
+      if (SC2) { gl.deleteTexture(SC2.c); gl.deleteTexture(SC2.n); gl.deleteRenderbuffer(SC2.d); gl.deleteFramebuffer(SC2.f); gl.deleteTexture(LIT2.t); gl.deleteFramebuffer(LIT2.f); }
+      const mk = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+        for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; };
+      SC2 = { w, h, c: mk(), n: mk(), d: gl.createRenderbuffer(), f: gl.createFramebuffer() };
+      gl.bindRenderbuffer(gl.RENDERBUFFER, SC2.d); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, SC2.f);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, SC2.c, 0);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, SC2.n, 0);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, SC2.d);
+      LIT2 = { t: mk(), f: gl.createFramebuffer() };
+      gl.bindFramebuffer(gl.FRAMEBUFFER, LIT2.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, LIT2.t, 0);
+    }
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, SC.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, SC2.f);
+    gl.blitFramebuffer(0, 0, SC.w, SC.h, 0, 0, w, h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, SC2.f); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.disable(gl.SCISSOR_TEST); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(P2); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); gl.enable(gl.BLEND);
+    gl.uniform2f(loc2.uSize, FW, FH); gl.uniform1i(loc2.uTex, 0); gl.activeTexture(gl.TEXTURE0);
+    unitUniforms();
+    R.calls += drawQuads(list, true); R.quads += list.length; R.u2Quads = list.length;
+    gl.bindSampler(0, null); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
+    // Lit: P3 keeps the light pass's uniforms and its light buffers (units 2 to 6); only the scene and its size change.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, LIT2.f); gl.viewport(0, 0, w, h);
+    gl.useProgram(P3);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, SC2.c); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, SC2.n); gl.activeTexture(gl.TEXTURE0);
+    gl.uniform2f(loc3.uSize, w, h); gl.uniform1f(loc3.uRS, U2); gl.uniform1f(loc3.uLayer, 1);
+    gl.bindBuffer(gl.ARRAY_BUFFER, tri); gl.enableVertexAttribArray(loc3.aQ); gl.vertexAttribPointer(loc3.aQ, 2, gl.FLOAT, false, 8, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3); R.calls++;
+    R.u2Frame = true;
+  }
   R.off = () => { failed = true; };
   // diag.js (diagnostics only): what WebGL keeps for the battle: textures by kind, the bits atlases, ground tiles on the GPU.
   R.diag = () => {

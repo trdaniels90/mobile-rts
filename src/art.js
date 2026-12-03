@@ -2565,7 +2565,10 @@ function drawUnitBody(g, u, t) {
   blitFx = gl && (P.lum !== 1 || P.sat || P.tlum || P.night || P.edge) ? UNITVIS.fxFor(u.team, P.edge > 0 && !(u.def.sub && !u.exposed)) : null;
   if (gl && !blitFx && P.inf !== 1 && u.cls === 'inf') blitFx = UNITVIS.fxFor(u.team, false);   // (sharp sampling only: blit adds it)
   blitEll = P.ell && gl ? u : null;   // (blit draws it with the unit's first picture, the body)
-  try { drawUnitBody1(g, u, t); } finally { blitOutline = null; blitFx = null; blitEll = null; }
+  // gl.js units2x (motion test prototype): the unit's pictures, shadow and ring go on its finer layer, placed on its grid.
+  const u2 = gl && GLR.u2 > 1, rs0 = FRAME_RS;
+  if (u2) { GLR.u2on = true; FRAME_RS = GLR.u2; }
+  try { drawUnitBody1(g, u, t); } finally { blitOutline = null; blitFx = null; blitEll = null; if (u2) { GLR.u2on = false; FRAME_RS = rs0; } }
 }
 function drawUnitBody1(g, u, t) {
   drawVar = G.teams[u.team].variant | 0;
