@@ -4877,7 +4877,7 @@ ranked candidates: `docs/diagnostics.md`.
 - **Gate 4 (on approval):** pack into the game for the Soviets (the Allied `vehicles/harv/` is locked: a second package and
   rhveh.js choosing by faction), in-game checks at PC and iPhone scale including the Refinery dock, regressions.
 
-## Soviet tracked Ore Truck, Gate 4 integration (2026-12-03, RA2 build only; awaiting the owner's final approval; not released)
+## Soviet tracked Ore Truck, Gate 4 integration (2026-12-03, RA2 build only; approved and locked at 79a6ec4; not released)
 
 - **Owner's brief:** integrate the Gate 3 sheets (2294d05), the sprite package chosen by faction, the locked Allied assets and the
   shared `harv` gameplay unchanged; both trucks in game at PC and iPhone scale; a full Soviet harvest and unload cycle with the
@@ -4902,3 +4902,9 @@ ranked candidates: `docs/diagnostics.md`.
   (`tools/blender/reference/harv_sov/`: `VTYPE=harv_sov` / `--type harv_sov`, loaded `VLOAD=1000` / `--load`).
 - **Open:** the wreck as the Allied truck's (the sheets charred), left for the shared wreck pass; physical-iPhone check with the
   Allied truck's harvest cycle in the next stability test.
+- **Locked (owner, 2026-12-03):** "Gate 4 art approved. Lock the tracked Soviet Ore Truck from 79a6ec4." Its art, sheets
+  (`vehicles/harv_sov/`, bb683add6ce0, `pack.py --check`: current) and model (`tools/blender/harv_sov_hd.py`) are not to be changed
+  without the owner; after any renderer, rhveh.js, art.js vehicle drawing, gl.js frame/filter, pack.py or rh_vehicle.py change its
+  regressions run with the others (`VTYPE=harv_sov` / `--type harv_sov`, and `VLOAD=1000` / `--load`). Both factions' full harvest
+  and unload cycles go into the next physical-iPhone stability test; the wreck stays in the shared wreck pass; publication waits
+  for the RA2 release. Development complete.
