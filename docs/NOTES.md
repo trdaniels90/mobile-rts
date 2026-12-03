@@ -4408,6 +4408,12 @@ Investigation of "motion feels less smooth than RA2 though the FPS looks fine"; 
   saved; every other `#motiontest` link sets the default 30. Neither is saved. The card prints the mode and whether it is in
   effect (only touch screens skip frames; a computer draws every frame in either). Checked on an iPhone 13 profile with 60
   saved: 60 of 120 screen frames drawn on `#motiontest`, 120 on `#motiontest-60`.
+  In the motion test the link's mode also overrides diag.js's saved 30 FPS cap and 60 FPS flags (`skipFrame`; the normal game
+  keeps them). The card's "browser rAF" line counts every requestAnimationFrame callback (`loop`, `MT.cad`) against the frames
+  drawn, and says whether the game skipped any and why (`skipWhy`): callbacks near 30 a second with no game-side cap means the
+  limit is the browser or web view (a claude.ai artifact runs in a cross-origin frame; Low Power Mode also halves it).
+  Checked (iPhone 13 profile, diag 30 FPS cap saved, even 60 Hz): `#motiontest-60` 60 callbacks, 60 drawn, no cap;
+  `#motiontest` 60 callbacks, 30 drawn, cap "30 fps mode".
 - **Same art on every link:** `#motiontest` forces HD off (art.js `HD`). With `?motionrs` the art's own detail is still drawn for 1x
   (art.js `FRAME_ART`, `artRound`: HD limbs, plates, wheels), the ground and the frame are not smoothed, and the ground shader reads
   each view pixel's middle (gl.js `uQ`), so only where things sit (and the light, a little finer) differs. Checked: a still scene

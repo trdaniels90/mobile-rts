@@ -2960,6 +2960,13 @@ function draw() {
       if (ideal < 0.05) continue; n++; if (drawn === 0) rep++; err += (drawn - ideal) ** 2;
     }
     if (n) { o.unitRepeat = 100 * rep / n; o.unitErr = Math.sqrt(err / n); o.grid = R[0].z * R[0].dpr / R[0].rs; }
+    // The browser's own frames (every requestAnimationFrame callback, drawn or skipped) against the frames the game drew.
+    const c = MT.cad;
+    if (c && c.gaps.length) {
+      const t = c.gaps.reduce((a, b) => a + b, 0) / 1000;
+      o.raf = { hz: c.gaps.length / t, gap: [mtPc(c.gaps, 0.5), mtPc(c.gaps, 0.95), mtPc(c.gaps, 0.99)], drawnFps: c.drawn / t, drawn: c.drawn, skipped: c.skipped, why: c.why };
+    }
+    MT.cad = null;
     MT.parts[name] = o;
   }
   function mtText(done) {
@@ -2968,6 +2975,8 @@ function draw() {
       `screen ${screen.width}x${screen.height} · window ${W}x${H} · devicePixelRatio ${window.devicePixelRatio} (drawn at ${DPR}) · zoom ${cam.z} · map ${G ? G.mapId : '?'} · GPU ${typeof GLR === 'object' && GLR && GLR.gpu ? GLR.gpu.slice(0, 70) : '?'}`];
     for (const [k, o] of Object.entries(MT.parts)) {
       L.push('', `${k === 'tank' ? 'Single tank, camera still' : 'Busy fight, W A S D pans'} (${o.frames} frames, ${o.fps.toFixed(0)} fps average)`);
+      if (o.raf) L.push(`  browser rAF   ${o.raf.hz.toFixed(1)} callbacks/s (gap median ${mtF(o.raf.gap[0])}, p95 ${mtF(o.raf.gap[1])}, p99 ${mtF(o.raf.gap[2])} ms) · drawn ${o.raf.drawnFps.toFixed(1)} fps`
+        + ` · game-side cap: ${o.raf.skipped ? 'YES, skipped ' + o.raf.skipped + ' of ' + (o.raf.skipped + o.raf.drawn) + ' (' + Object.entries(o.raf.why).map(([k, v]) => k + ' ' + v).join(', ') + ')' : 'none (every callback drawn)'}`);
       L.push(`  frame gap ms  median ${mtF(o.gap[0])}  p95 ${mtF(o.gap[1])}  p99 ${mtF(o.gap[2])}  worst ${mtF(o.worst)}  (over 25 ms: ${o.over25}, over 33: ${o.over33})`);
       L.push(`  GPU ms        ${o.gpu ? `median ${mtF(o.gpu[0])}  p95 ${mtF(o.gpu[1])}` : 'n/a (this browser does not time the GPU)'}   draw CPU p95 ${mtF(o.drw)}  update p95 ${mtF(o.upd)}`);
       L.push(`  render scale  frame ${o.rs[0]}x -> ${o.rs[1]}x${o.rsDown ? ` (stepped down at game ${o.rsDown.t} s, GPU ${o.rsDown.gpu} ms)` : ''} · pixel ratio ${o.dpr[0]} -> ${o.dpr[1]} · lighter light ${o.lite[1] > o.lite[0] ? 'switched on' : 'no'}` + (o.rs[1] < o.rs[0] || o.dpr[1] < o.dpr[0] ? '  << DROPPED' : '  (no drop)'));
@@ -3003,6 +3012,7 @@ function draw() {
       centerOn(WORLD / 2, WORLD / 2);
       const team = G.teams[G.me], u = addUnit(team.faction === 'soviets' ? 'htank' : 'mtank', team, WORLD / 2 - CELL * 4, WORLD / 2);
       u.face = 0; commandMove([u], WORLD / 2 + CELL * 4, WORLD / 2); MT.u = u; MOTION.u = u; MOTION.rows = [];
+      MT.cad = { gaps: [], last: 0, drawn: 0, skipped: 0, why: {} };
       MT.st = 'tank'; MT.t0 = now; MT.turned = false; MT.rs0 = typeof GLR === 'object' && GLR && GLR.lit ? GLR.rs : 1; MT.dpr0 = DPR; MT.lite0 = typeof GLR === 'object' && GLR ? GLR.liteN || 0 : 0;
       return;
     }
@@ -3017,6 +3027,7 @@ function draw() {
       const a = army(me, -1), b = foe ? army(foe, 1) : [];
       commandAttackMove(a, c.x + 170, c.y); if (b.length) commandAttackMove(b, c.x - 170, c.y);
       MOTION.u = a[1]; MOTION.rows = [];
+      MT.cad = { gaps: [], last: 0, drawn: 0, skipped: 0, why: {} };
       MT.st = 'fight'; MT.t0 = now; MT.rs0 = typeof GLR === 'object' && GLR && GLR.lit ? GLR.rs : 1; MT.dpr0 = DPR; MT.lite0 = typeof GLR === 'object' && GLR ? GLR.liteN || 0 : 0;
       return;
     }
@@ -3281,15 +3292,28 @@ function draw() {
   // The motion test sets the mode itself, whatever was saved (not saved): #motiontest-60 the 60 fps mode, every other
   // #motiontest link the default 30. (Only phones and tablets skip frames; a computer draws every frame either way.)
   if (MT) full60 = /[?&#]motiontest-60\b/.test(location.search + location.hash);
-  const fpsMode = () => (full60 ? '60' : '30') + ' fps mode' + (MT ? ' (set by the link; saved setting ignored)' : '')
+  const fpsMode = () => (full60 ? '60' : '30') + ' fps mode' + (MT ? ' (set by the link; saved setting and diagnostics 30/60 flags ignored)' : '')
+    + (DIAG.flags.fps30 || DIAG.flags.fps60 ? ` · saved diagnostics flag ${DIAG.flags.fps30 ? '30 FPS cap' : '60 FPS'} overridden` : '')
     + (touchScr ? ' · in effect: this is a touch screen' : ' · not in effect: a computer draws every frame in either mode');
+  // skipWhy: what made the game skip this frame (the motion test's card counts them).
+  let skipWhy = null;
   function skipFrame(now) {
-    if (DIAG.flags.fps30 && !document.hidden) return now - lastFrame < 29;   // (diag.js: 30 everywhere)
-    if (DIAG.flags.fps60) return false;
+    skipWhy = null;
+    if (!MT) {   // (the motion test: only its link's mode counts, not diag.js's saved 30 / 60 flags)
+      if (DIAG.flags.fps30 && !document.hidden) { skipWhy = now - lastFrame < 29 ? 'diag 30 FPS cap' : null; return !!skipWhy; }   // (diag.js: 30 everywhere)
+      if (DIAG.flags.fps60) return false;
+    }
     if (!touchScr || full60 || !G || G.paused || G.over || document.hidden) return false;
-    return now - lastFrame < 29;   // a 60 Hz screen draws every 2nd frame, a 120 Hz one every 4th: 30 either way
+    skipWhy = now - lastFrame < 29 ? '30 fps mode' : null;   // a 60 Hz screen draws every 2nd frame, a 120 Hz one every 4th: 30 either way
+    return !!skipWhy;
   }
-  function loop(now) { requestAnimationFrame(loop); if (skipFrame(now)) return; lastFrame = now; frame(now); }
+  function loop(now) {
+    requestAnimationFrame(loop);
+    const skip = skipFrame(now);
+    if (MT && MT.cad) { const c = MT.cad; if (c.last) c.gaps.push(now - c.last); c.last = now; if (skip) { c.skipped++; c.why[skipWhy] = (c.why[skipWhy] || 0) + 1; } else c.drawn++; }
+    if (skip) return;
+    lastFrame = now; frame(now);
+  }
 
   layout();
   startGame();
