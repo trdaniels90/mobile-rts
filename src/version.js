@@ -4,6 +4,15 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.03.1', date: '3 December 2026', title: 'Watch from the community site', groups: [
+    ['New', [
+      'Watch online battles live on the community site: the home page shows battles under way, and Watch live opens the battle right on the page, with the whole map and the observer panel.',
+      'Replays on the community site: every saved replay, with players, map, length and winner. Watch one right on the page.',
+      'Spectators who join a battle already under way now see each side\'s whole build order from the start, as in a replay.',
+      'Community site: the leaderboard shows the map each win was on, and a new Stats page adds up every battle: kills, play time, the most played maps, sides and difficulties, and the top commanders.',
+      'Community site: a Coming soon slideshow of the new look in the works, with concept art, new models and a new map.',
+    ]],
+  ] },
   { v: '2026.12.03', date: '3 December 2026', title: 'Share a screenshot', groups: [
     ['New', [
       'Share screenshot in the battle menu: the battlefield as you see it (no sidebar) goes to the gallery on the community site, with a caption and your commander name. Sign in with Profile to share; each screenshot is checked before it shows.',
