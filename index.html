@@ -110,6 +110,7 @@
       <button id="quitBtn" class="mm-btn mm-red" type="button" hidden>Quit mission</button>
       <button id="speedBtn" class="mm-btn mm-small" type="button" hidden>Speed: 1x</button>
       <button id="mapViewBtn" class="mm-btn mm-small" type="button" aria-pressed="false" hidden>Map view: off</button>
+      <button id="shareShotBtn" class="mm-btn mm-small" type="button" hidden>Share screenshot</button>
       <div class="mm-rule"></div>
       <div class="mm-sub">
         <button id="manualBtn" class="mm-btn mm-small manual-btn" type="button">Field Manual</button>
@@ -191,6 +192,15 @@
       <ul id="savesList" class="sv-list"></ul>
       <button class="mm-btn mm-small mm-back" type="button" data-view="main">Back</button>
     </section>
+    <section class="mm-col mm-panel card" data-panel="share" aria-label="Share a screenshot">
+      <h2 class="mm-ptitle">Share a screenshot</h2>
+      <img id="shareImg" class="share-img" alt="The battlefield, as it will be shared">
+      <label class="share-cap" id="shareCapRow">Caption <input id="shareCap" type="text" maxlength="120" placeholder="e.g. Holding the bridge on Hard" autocomplete="off"></label>
+      <p id="shareNote" class="audio-status" role="status"></p>
+      <button id="shareSend" class="mm-btn mm-go mm-small" type="button">Share to the gallery</button>
+      <button id="shareSignIn" class="mm-btn mm-small" type="button" hidden>Sign in with Profile</button>
+      <button class="mm-btn mm-small mm-back" type="button" data-view="main">Back</button>
+    </section>
   <!-- Moved into the skirmish screen (MapSelect) by ui.js: the side and the computer's difficulty. -->
   <div id="skirmishSetup" hidden>
     <div class="pick sides" role="group" aria-label="Side">
@@ -233,6 +243,7 @@
 <script src="src/replay.js"></script>
 <script src="src/save.js"></script>
 <script src="src/editor.js"></script>
+<script src="src/share.js"></script>
 <script src="src/ui.js"></script>
 </body>
 </html>

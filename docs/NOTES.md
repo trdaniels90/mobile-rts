@@ -4305,6 +4305,12 @@ player to their other devices **automatically**; the newer copy of a slot wins.
 - **Gallery** (2026-12-02): 12 battle screenshots in `community/shots/` (owner picked them; real computer battles, sidebar cropped),
   and player screenshots: shared from the gallery page, approved by the owner on the same page (`gallery_shots`, bucket `gallery`,
   `supabase/community.sql`). How both work: `community/README.md`.
+- **Share screenshot in the game** (2026.12.03): the battle menu's Share screenshot (`shareShotBtn`, shown in a battle, replay or
+  watch) opens the `share` menu panel. ui.js calls `draw()` itself (frame() keeps the last picture while the battle is paused
+  under the menu) and copies the WebGL layer `#gl` and the page canvas `#game` at once (WebGL keeps no picture between frames,
+  `preserveDrawingBuffer` false); `src/share.js` (`ShareShot`) shrinks it to 1600 px and about 400 KB JPEG and sends it like the
+  gallery page (bucket `gallery`, `submit_gallery_shot`), so it waits for the owner's approval. Signed out: a Sign in with Profile
+  button. Tested in headless Chromium with WebGL and `?gl=off`; not yet on a phone.
 - **Community site button** (main menu, under Credits, 2026-12-02): opens `community/` beside the game on GitHub Pages and
   Cloudflare Pages, else (the Windows and Mac apps, the claude.ai artifact) https://trdaniels90.github.io/mobile-rts/community/;
   always a new tab or the system browser, so a battle is never left. `communityBtn` in ui.js.

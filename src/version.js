@@ -4,6 +4,12 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.03', date: '3 December 2026', title: 'Share a screenshot', groups: [
+    ['New', [
+      'Share screenshot in the battle menu: the battlefield as you see it (no sidebar) goes to the gallery on the community site, with a caption and your commander name. Sign in with Profile to share; each screenshot is checked before it shows.',
+      'The community site\'s gallery has screenshots of real battles on nine maps, and players can share their own from the site too.',
+    ]],
+  ] },
   { v: '2026.12.02.6', date: '2 December 2026', title: 'The community site', groups: [
     ['New', [
       'Community site on the main menu: the Red Horizon website, with game updates, a gallery of every battlefield, the leaderboard, player profiles, Windows and Mac downloads and a bug board for testers. It opens in a new tab, so a battle is never left.',
