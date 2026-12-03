@@ -4376,3 +4376,11 @@ then 5; 0 before) and 58 -> 38 fps: a graphics driver reset that lost the WebGL 
   net.js gives it to `G.obsBuilt` with the next whole snapshot, and the Observer seeds each side's build order from it.
 - Test: a co-op battle (2 raw players v AI, 4x speed), a spectator joining at about 2:00 through `?watch=`: the computer's
   build order runs from 0:08 (Power Plant). A copy of `tools/sim/spectate-late-ui.js` (scratch), all checks passed.
+
+### Observer panel on phones held upright (2026-12-03, looks only, online spectators and replays)
+
+- A tester "couldn't see the build order and ore amount spectating a live match". In portrait the spectator rule
+  (`body.spectate #sidebar`: areas "radar" / "strips") stacked the panel under the radar in the console's two columns, so it
+  was 2 px tall. Now in portrait the console is "radar strips" side by side, 230 px tall (`--cons-h`). On short landscape
+  screens (max-height 500 px) the ore stays and only the losses are left out. Checked with Watch AI vs AI
+  (`__ps.diagStart`) on iPhone 13 portrait and landscape.

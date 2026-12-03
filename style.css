@@ -1143,7 +1143,9 @@ body.spectate #sidebar .sb-strips, body.spectate #sidebar .sb-arrows, body.spect
 body.spectate #sidebar { grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "radar" "strips"; }
 body.spectate.touch { --cons-h: 176px; }   /* (portrait: no command or squad rows over the console) */
 body.spectate #credits { visibility: hidden; }   /* (one side's money: the cards show every side's) */
-@media (max-height: 500px) { #obsPanel .ob-row.ob-small { display: none; } .ob-card { padding-top: 3px; padding-bottom: 3px; } .ob-order li:nth-child(n+3) { display: none; } .ob-open .ob-order li { display: list-item; } }
+@media (max-height: 500px) { #obsPanel .ob-row.ob-small span:first-child { display: none; }   /* (a short screen: the ore stays, the losses go) */
+  #obsPanel .ob-row.ob-small { justify-content: flex-start; }
+  .ob-card { padding-top: 3px; padding-bottom: 3px; } .ob-order li:nth-child(n+3) { display: none; } .ob-open .ob-order li { display: list-item; } }
 .ob-card { position: relative; padding: 4px 5px 4px 8px; background: #141516; border: 1px solid #2c2e30; color: #d4d6cc; font-size: 11px; line-height: 1.3; cursor: pointer; }
 .ob-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--pc); }
 .ob-card.ob-out { opacity: 0.5; }
@@ -1169,3 +1171,12 @@ body.spectate #credits { visibility: hidden; }   /* (one side's money: the cards
 .ob-order li.ob-bld { color: #fff; }
 .ob-more { margin-top: 2px; font-size: 10px; color: #ffb12a; }
 .ob-open .ob-order { max-height: none; }
+
+/* Spectating in portrait (a phone held upright): the console is a row, radar left and the observer panel beside it (the
+   rule above stacks them, which left the panel 2 px tall under the radar: "couldn't see the build order and ore amount
+   spectating a live match", 2026-12-03), and a little taller, as there are no build strips or command rows to fit. */
+@media (orientation: portrait) {
+  body.spectate #sidebar { grid-template-columns: 159px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: "radar strips"; }
+  body.spectate.touch { --cons-h: 230px; }
+  body.spectate #sidebar .sb-radar { align-self: start; }
+}
