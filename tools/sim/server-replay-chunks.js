@@ -1,6 +1,6 @@
 // A long 3 v 3 recorded on the game server in one-minute chunks (10 snapshots a second), then Save replay with the upload
 // interrupted, and asked again. Raw WebSocket players start a 3 v 3 on Berlin (ANY_BATTLE), the computer then plays all six
-// sides at SPEED; at MINUTES of battle (or when it ends) one alliance quits. Supabase is a stand-in on a local port
+// sides at SPEED; at MINUTES of battle (or when it ends) it is ended. Supabase is a stand-in on a local port
 // (SUPABASE_URL): storage takes replays/c/<id>/<k>.rhr once (a second time: 409 Duplicate), replay_add_chunked lists a
 // replay only if every chunk is there. The first save is broken: chunk 5 is stored but the answer is lost (the connection
 // cut), chunks from 12 on are refused (500). It must fail and list nothing. The second (two players asking at once) must
@@ -83,9 +83,9 @@ function player(name) {
     if (m !== lastMin && m % 5 === 0) { lastMin = m; console.log(`  ${m} min of battle, ${Math.round((Date.now() - a0) / 1000)} s, chunk ${R.rec && R.rec.k}, ${R.G.entities.filter((e) => e.alive && e.kind === 'unit').length} units`); }
   }
   res.battleMinutes = +(R.G.t / 60).toFixed(1); res.wallSeconds = Math.round((Date.now() - a0) / 1000);
-  if (!R.G.over) {   // (one alliance quits: the battle ends, and the recording with it)
-    const side1 = ps.filter((p) => p.last.start && R.G.teams[p.last.start.side].ally === 1);
-    for (const p of side1) { p.send({ k: 'quit' }); await wait(300); }
+  if (!R.G.over) {   // (the battle is ended: players quitting hands their sides to the computer, which at test speed can
+    // hold this process long enough for the server to drop everyone as silent, and the room would close before Save replay)
+    R.run("endBattle(0, 'win')");
     await wait(3000);
   }
   check(R.G.over && R.lastRec, `the battle ended (${R.G.over && R.G.over.how}) and its replay is kept for saving`);
