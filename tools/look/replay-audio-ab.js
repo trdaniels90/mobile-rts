@@ -5,7 +5,7 @@
 // with its sound; then the same seconds are filmed again played back: NEW (sounds at their times), OLD as the released game
 // plays it (each snapshot's sounds at once: 'burst') and OLD with the sounds spread over each half second ('spread').
 // Every sound played is logged (match time, name), so each replay's sounds are matched with the battle's: how many, and how
-// far off in time. Writes <out dir>/{live,new,old-spread,old-burst}.webm and timing.json; tools/look/replay-audio-mp4.sh
+// far off in time. Writes <out dir>/{live,new,old-spread,old-burst}/ (audio.webm, screencast frames, sync.json) and timing.json; tools/look/replay-audio-mp4.py
 // makes the MP4s. Serve the repo (python3 -m http.server 8765), then
 //   node tools/look/replay-audio-ab.js <out dir> [busy minute] [clip seconds] [map] [seed]
 const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
@@ -50,23 +50,41 @@ const [out, BUSY = '9', CLIP = '40', map = 'village', seed = '11'] = process.arg
     __ab.film = () => {
       const ac = Sound.debug.ctx, dest = ac.createMediaStreamDestination();
       Sound.debug.master.connect(dest);
-      const st = document.getElementById('game').captureStream(30);
-      st.addTrack(dest.stream.getAudioTracks()[0]);
-      const mr = new MediaRecorder(st, { mimeType: 'video/webm;codecs=vp8,opus', videoBitsPerSecond: 4e6 }), parts = [];
+      const mr = new MediaRecorder(dest.stream, { mimeType: 'audio/webm;codecs=opus' }), parts = [];
+      let wall0 = null;
+      mr.onstart = () => { wall0 = Date.now() / 1000; };
       mr.ondataavailable = (e) => parts.push(e.data);
       mr.start(1000);
-      return () => new Promise((res) => { mr.onstop = async () => { Sound.debug.master.disconnect(dest); const u = new Uint8Array(await new Blob(parts).arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); res(btoa(s)); }; mr.stop(); });
+      return () => new Promise((res) => { mr.onstop = async () => { Sound.debug.master.disconnect(dest); const u = new Uint8Array(await new Blob(parts).arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); res({ a: btoa(s), wall0 }); }; mr.stop(); });
     };
     (function loop() { __ab.tick(); requestAnimationFrame(loop); })();
   });
+  // Film: Chrome's screencast (frames with their wall times; the canvas itself gives a recorder no frames when headless)
+  const cdp = await p.context().newCDPSession(p);
+  let frames = null;
+  cdp.on('Page.screencastFrame', (f) => { if (frames) frames.push([f.metadata.timestamp, Buffer.from(f.data, 'base64')]); cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {}); });
+  const shoot = async () => { frames = []; await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, everyNthFrame: 1 }); };
+  const cut = async () => { await cdp.send('Page.stopScreencast'); const f = frames; frames = null; return f; };
+  const save = (name, r, f) => {
+    const dir = path.join(out, name); fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'audio.webm'), Buffer.from(r.a, 'base64'));
+    let list = '';
+    f.forEach(([t, buf], i) => { fs.writeFileSync(path.join(dir, i + '.jpg'), buf); const d = i + 1 < f.length ? f[i + 1][0] - t : 0.04; list += `file '${i}.jpg'\nduration ${d.toFixed(4)}\n`; });
+    fs.writeFileSync(path.join(dir, 'frames.txt'), list);
+    fs.writeFileSync(path.join(dir, 'sync.json'), JSON.stringify({ audioWall0: r.wall0, videoWall0: f.length ? f[0][0] : null, frames: f.length }));
+  };
   const cam = async () => p.evaluate((w) => { const c = __ps.cam; c.z = 1.6; c.x = w.x - innerWidth * 0.4 / c.z; c.y = w.y - innerHeight * 0.5 / c.z; }, where);
   await cam();
   // 1. the battle itself, at 1x: two seconds in, then CLIP seconds filmed
-  await p.waitForFunction((t) => G.t >= t, where.t + 2, { timeout: 60000, polling: 50 });
+  await p.waitForFunction((t) => G.t >= t, where.t + 3, { timeout: 60000, polling: 50 });
+  await shoot();
   const A = await p.evaluate(() => { __ab.logging = true; __ab.stopFilm = __ab.film(); return G.t; });
   await p.waitForFunction(([a, c]) => G.t >= a + c, [A, +CLIP], { timeout: CLIP * 4000, polling: 50 });
-  const live = await p.evaluate(async () => { __ab.logging = false; const v = await __ab.stopFilm(); __ab.rec = false; G.hold = true; return { v, end: G.t, log: __ab.log.splice(0) }; });
-  fs.writeFileSync(path.join(out, 'live.webm'), Buffer.from(live.v, 'base64'));
+  const live = await p.evaluate(async () => { __ab.logging = false; const v = await __ab.stopFilm(); return Object.assign(v, { end: G.t, log: __ab.log.splice(0) }); });
+  save('live', live, await cut());
+  // (a few seconds more recorded, so the replays reach the clip's end)
+  await p.waitForFunction((t) => G.t >= t, A + +CLIP + 3, { timeout: 60000, polling: 50 });
+  await p.evaluate(() => { __ab.rec = false; G.hold = true; });
   // 2. the replays of the same seconds
   const film = async (name, open, mode) => {
     await p.evaluate(async ([open, mode]) => {
@@ -79,10 +97,11 @@ const [out, BUSY = '9', CLIP = '40', map = 'village', seed = '11'] = process.arg
     await p.evaluate((A) => { Replay.setPaused(true); return Replay.seek(A - Replay.index.t0); }, A);
     await p.waitForFunction(() => !Replay.busy, null, { timeout: 120000, polling: 100 });
     await cam(); await p.waitForTimeout(1500);
+    await shoot();
     await p.evaluate(() => { __ab.logging = true; __ab.stopFilm = __ab.film(); Replay.setPaused(false); });
     await p.waitForFunction(([a, c]) => Replay.clock >= a + c, [A, +CLIP], { timeout: CLIP * 4000, polling: 50 });
-    const r = await p.evaluate(async () => { __ab.logging = false; Replay.setPaused(true); const v = await __ab.stopFilm(); return { v, log: __ab.log.splice(0), mem: Replay.mem }; });
-    fs.writeFileSync(path.join(out, name + '.webm'), Buffer.from(r.v, 'base64'));
+    const r = await p.evaluate(async () => { __ab.logging = false; Replay.setPaused(true); const v = await __ab.stopFilm(); return Object.assign(v, { log: __ab.log.splice(0), mem: Replay.mem }); });
+    save(name, r, await cut());
     await p.evaluate(() => Replay.leave());
     return r;
   };
