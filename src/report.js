@@ -279,6 +279,8 @@ const Report = (() => {
     try { if (typeof GLR === 'object' && GLR && GLR.gpu) sc.gpu = GLR.gpu; } catch (_) {}   // (the graphics chip's name, as the browser gives it)
     try { if (typeof GLR === 'object' && GLR && GLR.rsDown) sc.rsDown = GLR.rsDown; } catch (_) {}   // (gl.js frameTick: when the HD frame stepped down)
     try { sc.gl = typeof GLR === 'object' && GLR && GLR.on ? 1 : 0; if (GLR.crashed || GLR.crashedAt()) sc.glCrash = GLR.crashedAt() || 1; } catch (_) {}
+    // WebGL lost during play (gl.js `lose`): game time, why, how many times; `before` if it went in an earlier battle on this page
+    try { const L = typeof GLR === 'object' && GLR && GLR.lost; if (L) sc.glLost = L.match && L.match === (match && match.id) ? { t: L.t, why: L.why, n: L.n } : { before: 1, why: L.why }; } catch (_) {}
     if (G.perf.load) sc.load = G.perf.load;
     if (G.perf.fzN) { sc.fzN = G.perf.fzN; sc.fzMs = G.perf.fzMs; sc.fz = G.perf.fz; }
     return { ...sc, minutes: G.perf.min.filter(Boolean).map((m) => ({ m: m.m, fps: m.ft ? Math.round(m.f / m.ft) : null, slow: m.slow, long: m.long,
