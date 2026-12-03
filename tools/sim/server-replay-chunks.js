@@ -51,10 +51,13 @@ function player(name) {
     const t = d.toString();
     if (t.startsWith('{"k":"s"')) return;   // (snapshots: not read)
     const m = JSON.parse(t); p.last[m.k] = m;
+    if (m.k === 'pong') return;
     if (m.k === 'start') ws.send(JSON.stringify({ k: 'loaded' }));
     if (m.k === 'replay') p.replay.push(m.ok);
   });
   p.open = new Promise((r) => ws.on('open', r));
+  const beat = setInterval(() => { if (ws.readyState === 1) ws.send(JSON.stringify({ k: 'ping', t: Date.now() })); }, 1000);   // (a phone's heartbeat: a silent one is dropped)
+  ws.on('close', () => clearInterval(beat));
   p.send = (m) => ws.send(JSON.stringify(m));
   return p;
 }
