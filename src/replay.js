@@ -26,7 +26,10 @@
 //            Outpost an FOB unfolds into, reinforcements
 // Times are the snapshot's (0.5 s apart in a skirmish, about 0.66 s from the game server). Queue items have no ids, so
 // identical items are matched first in, first out. Each event keeps its own time (the panel groups runs only to draw them).
-function makeReplayIndex(lines, head, done) {
+// src: the replay's chunks (one for a replay of one file): src.n, src.text(k) (a promise of chunk k's text). The chunks are read
+// one after another and let go, so memory holds the events, not the recording. Also gathered: the marks of battle (`d`
+// events: scorches, craters, rubble), so a jump into a later chunk can put back the marks of the ones it skipped (X.marks).
+function makeReplayIndex(src, head, done) {
   const W = 3, n = (head.sides || []).length || 2;
   const ev = [], seen = new Set(), prevQ = [], pend = [];
   for (let i = 0; i < n; i++) prevQ.push({});
@@ -72,34 +75,57 @@ function makeReplayIndex(lines, head, done) {
     first = false;
   }
   // In slices of about 8 ms, so a long replay never stops the page (a 48-minute 2 v 2 is 80 MB of snapshots).
+  X.marks = [];
+  let ck = 0, text = null, starts = null, j = 1, stopped = false;
+  const at = (q) => { const a = starts[q], b = q + 1 < starts.length ? starts[q + 1] - 1 : text.length; return JSON.parse(text.slice(a, b).trim() || 'null'); };
   function slice() {
+    if (stopped) return;
+    if (!text) {
+      if (ck >= src.n) { finishIndex(); return; }
+      src.text(ck).then((t) => {
+        if (stopped) return;
+        text = t; starts = [0];
+        for (let i = text.indexOf('\n'); i >= 0 && i < text.length - 1; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
+        j = 1; X.timer = setTimeout(slice, 0);
+      }).catch(() => { ck = src.n; X.timer = setTimeout(slice, 0); });
+      return;
+    }
     const a = performance.now();
     try {
-      while (k < lines.n && performance.now() - a < 8) {
-        const o = lines.at(k++);
-        if (o && o.k === 's') { snap(o); X.snaps++; }
+      while (j < starts.length && performance.now() - a < 8) {
+        const o = at(j++);
+        if (!o || o.k !== 's') continue;
+        snap(o); X.snaps++;
+        if (o.ev) o.ev.forEach((v, q) => { if (v[0] === 'd') X.marks.push({ t: o.t - (o.et ? (o.et[q] || 0) / 100 : 0), ev: v }); });
       }
-    } catch (_) { k = lines.n; }
+    } catch (_) { j = starts.length; }
     X.ms += performance.now() - a;
-    X.progress = Math.min(1, k / lines.n);
-    if (k < lines.n) { X.timer = setTimeout(slice, 0); return; }
+    X.progress = Math.min(1, (ck + j / starts.length) / src.n);
+    if (j >= starts.length) { text = starts = null; ck++; }
+    X.timer = setTimeout(slice, 0);
+  }
+  function finishIndex() {
     for (const p of pend) ev.push({ t: p.t, side: p.side, type: p.type, kind: kindOf(p.type), ev: 'unknown', cat: p.cat });
     pend.length = 0;
     ev.sort((x, y) => x.t - y.t);
-    X.ready = true; X.tEnd = lastT;
+    X.marks.sort((x, y) => x.t - y.t);
+    X.progress = 1; X.ready = true; X.tEnd = lastT;
     if (done) done(X);
   }
   X.timer = setTimeout(slice, 0);
-  X.stop = () => clearTimeout(X.timer);
+  X.stop = () => { stopped = true; clearTimeout(X.timer); };
   return X;
 }
 
 const Replay = (() => {
   const CAN = typeof CompressionStream === 'function' && typeof DecompressionStream === 'function';
-  // Seconds of battle between a skirmish's snapshots: 2 a second (owner, 2026-12-01: a 3 v 3 at 5 a second came to 31 MB and
-  // was refused; at 2 it is about 2.5x smaller). Playback moves units in a straight line from one snapshot to the next
-  // (net.js replayLerp), so they still move smoothly.
-  const SNAP = 0.5;
+  // Snapshots a second (owner, 2026-12-03: "save the entire replay without skipping snapshots"): 10 on a computer, as the
+  // game server sends them; 5 on a phone or tablet (a coarse pointer: less work and memory while it plays). Before
+  // 2026.12.04 replays were 2 a second (2026-12-01: one file per replay, and a 3 v 3 at 5 a second was refused at 31 MB);
+  // they are one-minute chunks now (CHUNK_S), each played on its own, so no file gets near the storage's limit.
+  const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const SNAP = COARSE ? 0.2 : 0.1;
+  const CHUNK_S = 60;
   const URL0 = SUPABASE.url, KEY = SUPABASE.key;
   // A private preview build (build-single-file.py --replays): its replays are files beside the page, listed in RH_BUILD.
   const PREVIEW = typeof window !== 'undefined' && window.RH_BUILD && Array.isArray(window.RH_BUILD.replays) ? window.RH_BUILD.replays : null;
@@ -109,45 +135,66 @@ const Replay = (() => {
     : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16); }));
 
   // ---------------------------------------------------------------------------
-  // Recording
-  let rec = null;    // { P, w, chunks, done, enc, g, own, next, t0, info, buf, size }
-  let kept = null;   // the last battle's: { blob, meta } (recorded here), { online: true } (the server has it), saved: id
+  // Recording, in chunks: a chunk is its own gzipped file (the .rhr format: a header line, then snapshots), one minute of
+  // battle long. Its header carries the battle's (map, seed, sides, T0: when the recording began) and its own start (t0,
+  // chunk: its number); its first snapshot is whole (a new peer, `resync`), so a chunk plays without the ones before it.
+  // The last chunk ends with { k: 'end', over }. Each snapshot's sounds carry their times (`et`: netcore.js P.times).
+  let rec = null;    // { P, z (the chunk being written), parts (finished chunks: Blobs), g, own, next, T0, t0, k, info, buf, size }
+  let kept = null;   // the last battle's: { parts, meta, id, up } (recorded here), { online: true } (the server has it), saved: id
   function sidesNow() {
     return G.teams.map((t, i) => ({ faction: t.faction, ally: t.ally, ai: !!t.isAI, diff: t.isAI ? (t.diffKey || G.diffKey) : undefined,
       name: t.name || (t.isAI ? null : i === G.me && typeof Account !== 'undefined' && Account.name ? Account.name : null) }));
   }
-  // own: this copy takes the snapshots itself (a skirmish); else net.js hostTick does (Replay.peer, every second round).
+  function newPeer(old) {
+    const P = NetCore.peer(G.me >= 0 ? G.me : 0, true);   // (resync: a whole snapshot, every ore cell)
+    P.watch = true; P.all = true; P.times = true;
+    if (old) { P.every = old.every; P.round = old.round; P.fxq = old.fxq; P.evq = old.evq; }   // (a slower peer's sounds of the rounds between)
+    return P;
+  }
+  function gzOpen() {
+    const cs = new CompressionStream('gzip'), w = cs.writable.getWriter(), rd = cs.readable.getReader(), bufs = [];
+    const done = (async () => { try { for (;;) { const r = await rd.read(); if (r.done) break; bufs.push(r.value); } } catch (_) {} })();
+    return { w, bufs, done, enc: new TextEncoder() };
+  }
+  function chunkHead() { return Object.assign({ k: 'rh-replay', v: VERSION, t0: Math.round(G.t * 100) / 100, T0: rec.T0, chunk: rec.k, cs: CHUNK_S }, rec.info); }
+  // A chunk is done: its file is closed (and kept as a Blob), the next one begins with a header and a whole snapshot.
+  function rotate() {
+    flush();
+    const z = rec.z, k = rec.k;
+    rec.parts[k] = z.w.close().then(() => z.done).then(() => new Blob(z.bufs, { type: 'application/octet-stream' })).catch(() => null);
+    rec.k++; rec.z = gzOpen(); rec.P = newPeer(rec.P); rec.nextChunk = rec.T0 + (rec.k + 1) * CHUNK_S;
+    line(chunkHead());
+  }
+  // own: this copy takes the snapshots itself (a skirmish); else net.js hostTick does (Replay.peer, every nth round).
   function start(mode, own = true) {
     stop(); kept = null;
     if (!CAN || !G) return;
     try {
-      const cs = new CompressionStream('gzip'), w = cs.writable.getWriter(), rd = cs.readable.getReader(), chunks = [];
-      const done = (async () => { try { for (;;) { const r = await rd.read(); if (r.done) break; chunks.push(r.value); } } catch (_) {} })();
-      const P = NetCore.peer(G.me >= 0 ? G.me : 0, true);   // (resync: every ore cell, so a battle continued from a save starts right)
-      P.watch = true; P.all = true;
-      if (!own) P.every = 5;   // (a phone hosting sends 10 a second: every fifth, 2 a second)
       const info = { mode, map: G.mapId, seed: G.seed, sides: sidesNow() };
-      rec = { P, w, chunks, done, enc: new TextEncoder(), g: G, own, next: G.t, t0: G.t, info, buf: [], size: 0 };
+      const T0 = Math.round(G.t * 100) / 100;
+      rec = { z: gzOpen(), parts: [], g: G, own, next: G.t, T0, k: 0, nextChunk: T0 + CHUNK_S, info, buf: [], size: 0, bytes: 0, snaps: 0, ms: 0 };
+      rec.P = newPeer(null);
+      if (!own) rec.P.every = COARSE ? 2 : 1;   // (a phone hosting sends 10 a second: every second one on a phone, 5 a second)
       NetCore.hook();
       if (own) NetCore.hosting = true;   // (the sounds and marks of battle are queued for the snapshots)
-      line(Object.assign({ k: 'rh-replay', v: VERSION, t0: Math.round(G.t * 100) / 100 }, info));
+      line(chunkHead());
     } catch (_) { rec = null; }
   }
   function line(o) {
     if (!rec) return;
     const s = JSON.stringify(o);
-    rec.buf.push(s); rec.size += s.length;
+    rec.buf.push(s); rec.size += s.length; rec.bytes += s.length;
     if (rec.size > 65536) flush();
   }
   function flush() {
     if (!rec || !rec.buf.length) return;
     const text = rec.buf.join('\n') + '\n';
     rec.buf = []; rec.size = 0;
-    rec.w.write(rec.enc.encode(text)).catch(() => {});
+    rec.z.w.write(rec.z.enc.encode(text)).catch(() => {});
   }
   function stop() {
     if (!rec) return;
-    try { rec.w.abort(); } catch (_) {}
+    try { rec.z.w.abort(); } catch (_) {}
     if (rec.own && !Net.role) NetCore.hosting = false;
     rec = null;
   }
@@ -155,9 +202,14 @@ const Replay = (() => {
   function tick() {
     if (!rec) return;
     if (rec.g !== G) { stop(); return; }   // (a new battle, or back to the menu)
-    if (!rec.own || G.over || G.t < rec.next) return;
-    rec.next = G.t + SNAP;
-    try { NetCore.snapshots([rec.P], (P, s) => line(s)); } catch (_) { stop(); }
+    if (!rec.own || G.over || G.t + 1e-6 < rec.next) return;
+    rec.next += SNAP; if (rec.next < G.t) rec.next = G.t + SNAP;   // (steady: three 1/30 s steps are a hair under 0.1 s)
+    const a = performance.now();
+    try {
+      if (G.t >= rec.nextChunk) rotate();
+      NetCore.snapshots([rec.P], (P, s) => { line(s); rec.snaps++; });
+    } catch (_) { stop(); }
+    rec.ms += performance.now() - a;
   }
   // The battle is over: the last snapshot and the result; the recording is kept for the debrief's Save replay.
   function finish() {
@@ -168,34 +220,56 @@ const Replay = (() => {
       if (G.over) line({ k: 'end', over: { winner: G.over.winner, t: Math.round(G.over.t * 100) / 100, how: G.over.how || null } });
     } catch (_) {}
     flush();
+    const z = r.z;
+    r.parts[r.k] = z.w.close().then(() => z.done).then(() => new Blob(z.bufs, { type: 'application/octet-stream' })).catch(() => null);
     rec = null;
     if (r.own && !Net.role) NetCore.hosting = false;
     const meta = { mode: r.info.mode, map: r.info.map, players: r.info.sides.map(({ name, faction, ally, ai, diff }) => ({ name, faction, ally, ai, diff })),
-      duration_s: Math.round((G.over ? G.over.t : G.t) - r.t0), winner: G.over ? G.over.winner : null,
+      duration_s: Math.round((G.over ? G.over.t : G.t) - r.T0), winner: G.over ? G.over.winner : null,
       battle: (Net.role && Net.lobby && Net.lobby.match) || Report.matchId || null };   // (the match it belongs to: the profile's recent battles)
-    const g = r.g;
-    const p = r.w.close().then(() => r.done).then(() => { if (kept && kept.g === g) Object.assign(kept, { blob: new Blob(r.chunks, { type: 'application/octet-stream' }), meta, pending: null }); }).catch(() => {});
+    const g = r.g, stats = { snaps: r.snaps, ms: r.ms, textBytes: r.bytes, rate: r.own ? 1 / SNAP : null };
+    const p = Promise.all(r.parts).then((parts) => {
+      if (parts.some((x) => !x)) throw new Error('chunk');
+      if (kept && kept.g === g) Object.assign(kept, { parts, meta, pending: null, id: uuid(), up: new Set(), stats, bytes: parts.reduce((a, x) => a + x.size, 0) });
+    }).catch(() => { if (kept && kept.g === g) kept.pending = null; });
     kept = { pending: p, g };
     return p;
   }
   // A battle the game server runs: it records it, and keeps it if a player asks (net.js saveReplay).
   function online() { stop(); kept = { online: true, g: G }; }
 
-  const MAX_BYTES = 50 * 1048576;   // the storage bucket's limit (supabase/replays.sql)
-  // Upload: the file to storage, then its row (replay_add).
-  async function upload(blob, meta) {
-    const id = uuid();
+  const MAX_BYTES = 50 * 1048576;   // the storage bucket's limit for one file (supabase/replays.sql); a chunk is far below it
+  // Upload: each chunk to storage (replays/c/<id>/<k>.rhr: insert only; one already there from an earlier try counts), then the
+  // replay's row (replay_add_chunked, which checks every chunk is there), so a replay is listed only once it is whole. K.up
+  // remembers the chunks sent, so Save replay again after a failure sends only the rest, and lists the replay once (its id is
+  // kept). Each chunk is tried 3 times. Shared in spirit with server.js putReplay.
+  async function upload(K) {
     const auth = typeof Account !== 'undefined' && Account.token ? Account.token() : null;
     const h = { apikey: KEY };
     if (auth) h.Authorization = 'Bearer ' + auth;
-    if (blob.size > MAX_BYTES) throw new Error('too large');
-    const r = await fetch(URL0 + 'storage/v1/object/replays/' + id + '.rhr', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/octet-stream' }, h), body: blob });
-    if (!r.ok) { const t = await r.text().catch(() => ''); throw new Error(/maximum allowed size|EntityTooLarge|too large/i.test(t) || r.status === 413 ? 'too large' : 'upload ' + r.status); }
+    for (let k = 0; k < K.parts.length; k++) {
+      if (K.up.has(k)) continue;
+      if (K.parts[k].size > MAX_BYTES) throw new Error('too large');
+      let last = null;
+      for (let a = 0; a < 3 && !K.up.has(k); a++) {
+        if (a) await new Promise((res) => setTimeout(res, 800 * a));
+        try {
+          const r = await fetch(URL0 + 'storage/v1/object/replays/c/' + K.id + '/' + k + '.rhr', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/octet-stream' }, h), body: K.parts[k] });
+          if (r.ok) { K.up.add(k); break; }
+          const t = await r.text().catch(() => '');
+          if (r.status === 409 || /Duplicate|already exists/i.test(t)) { K.up.add(k); break; }
+          last = new Error(/maximum allowed size|EntityTooLarge|too large/i.test(t) || r.status === 413 ? 'too large' : 'upload ' + r.status);
+          if (last.message === 'too large') throw last;
+        } catch (e) { if (e && e.message === 'too large') throw e; last = e; }
+      }
+      if (!K.up.has(k)) throw last || new Error('upload');
+      if (K.onProgress) K.onProgress(K.up.size, K.parts.length);
+    }
     const device = typeof Report !== 'undefined' ? Report.device : null;
-    const a = await fetch(URL0 + 'rest/v1/rpc/replay_add', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h),
-      body: JSON.stringify({ p: Object.assign({ id, version: VERSION, device_id: device }, meta) }) });
+    const a = await fetch(URL0 + 'rest/v1/rpc/replay_add_chunked', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h),
+      body: JSON.stringify({ p: Object.assign({ id: K.id, version: VERSION, device_id: device, chunks: K.parts.length, chunk_s: CHUNK_S }, K.meta) }) });
     if (!a.ok) throw new Error('list ' + a.status);
-    return id;
+    return K.id;
   }
   // The debrief's Save replay (null when there is nothing to save).
   let onlineAnswer = null;
@@ -216,7 +290,7 @@ const Replay = (() => {
           const ok = await new Promise((res) => { onlineAnswer = res; if (!Net.saveReplay()) res(false); setTimeout(() => res(false), 30000); });
           onlineAnswer = null;
           if (!ok) throw new Error('server');
-        } else if (kept.blob) await upload(kept.blob, kept.meta);
+        } else if (kept.parts) { kept.onProgress = (n, of) => { b.textContent = `Saving… ${n} of ${of}`; }; await upload(kept); }
         else throw new Error('nothing');
         kept.saved = true; done();
       } catch (e) {
@@ -285,7 +359,13 @@ const Replay = (() => {
     try {
       const r = await fetch(URL0 + 'rest/v1/replays?select=*&order=created_at.desc&limit=25&offset=' + rows.length, { headers: { apikey: KEY } });
       if (!r.ok) throw new Error(r.status);
-      const got = await r.json();
+      let got = await r.json();
+      // Replays in chunks (2026.12.04 on) have their own table, so copies of the game from before never list one they cannot
+      // play; the newest of them join the first page (later pages: the older kind only).
+      if (!rows.length) {
+        const c = await fetch(URL0 + 'rest/v1/replays_chunked?select=*&order=created_at.desc&limit=25', { headers: { apikey: KEY } }).catch(() => null);
+        if (c && c.ok) got = got.concat(await c.json()).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+      }
       rows = rows.concat(got); more = got.length === 25;
       list.insertAdjacentHTML('beforeend', got.map(rowHtml).join(''));
       st.textContent = rows.length ? '' : 'No replays yet. Finish a battle and tap Save replay to put the first one here.';
@@ -303,99 +383,268 @@ const Replay = (() => {
 
   // ---------------------------------------------------------------------------
   // Playing one back
-  let play = null;   // { text, starts, n, i, clock, t0, tEnd, speed, paused, head, end, g, row }
+  // A replay is read as chunks (one, for a replay of one file made before 2026.12.04): chunk k is fetched when needed and
+  // kept gzipped (up to GZ_CAP bytes in all, the oldest let go); unpacked, only the chunk playing and the next are held, so
+  // memory stays about the same however long the battle. The next chunk is fetched and unpacked halfway through this one.
+  let play = null;   // { src, head, T0, cur (chunk playing), i (its next line), clock, tEnd, speed, paused, busy, gen, pend, ... }
   let bar = null;
-  async function watch(row) {
-    const st = root && root.querySelector('.rp-status');
-    if (st) st.textContent = 'Downloading the replay…';
-    try {
-      const r = await fetch(row.file || URL0 + 'storage/v1/object/public/replays/' + row.id + '.rhr');
-      if (!r.ok) throw new Error(r.status);
-      let body = r.body;
-      if (row.file && /\.b64\.txt$/.test(row.file)) {   // (a preview's replay as base64 text: an artifact serves no .rhr)
-        const b = atob((await r.text()).trim()), u = new Uint8Array(b.length);
-        for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
-        body = new Blob([u]).stream();
-      }
-      const text = await new Response(body.pipeThrough(new DecompressionStream('gzip'))).text();
-      openText(text, row);
-      if (!row.file) fetch(URL0 + 'rest/v1/rpc/replay_played', { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ rid: row.id }) }).catch(() => {});
-      if (st) st.textContent = '';
-    } catch (e) {
-      if (st) st.textContent = 'That replay could not be loaded. Try again later.';
-    }
-  }
-  // (also for tests: a replay's text straight in)
-  function openText(text, row) {
+  const GZ_CAP = 48e6;
+  function parseChunk(text, k) {
     const starts = [0];
     for (let i = text.indexOf('\n'); i >= 0 && i < text.length - 1; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
-    const at = (k) => { const a = starts[k], b = k + 1 < starts.length ? starts[k + 1] - 1 : text.length; return JSON.parse(text.slice(a, b).trim() || 'null'); };
+    const at = (q) => { const a = starts[q], b = q + 1 < starts.length ? starts[q + 1] - 1 : text.length; return JSON.parse(text.slice(a, b).trim() || 'null'); };
     const head = at(0);
     if (!head || head.k !== 'rh-replay') throw new Error('not a replay');
     let end = null, last = starts.length - 1;
     const tail = at(last);
     if (tail && tail.k === 'end') { end = tail; last--; }
-    const tLast = (() => { for (let k = last; k > 0; k--) { const s = at(k); if (s && typeof s.t === 'number') return s.t; } return head.t0 || 0; })();
+    const tFirst = (() => { for (let q = 1; q <= last; q++) { const s = at(q); if (s && typeof s.t === 'number') return s.t; } return head.t0 || 0; })();
+    const tLast = (() => { for (let q = last; q > 0; q--) { const s = at(q); if (s && typeof s.t === 'number') return s.t; } return head.t0 || 0; })();
+    return { k, at, n: last + 1, head, end, t0: tFirst, t1: tLast, bytes: text.length };
+  }
+  // get(k): a promise of chunk k gzipped (a Blob); or text: the whole replay's text (one chunk, tests and old files in hand).
+  function makeSource(n, get, text) {
+    const gz = new Map(), dec = new Map(), done = new Map();
+    let gzBytes = 0;
+    const S = { n, peak: 0, fetched: 0 };
+    async function blob(k) {
+      if (gz.has(k)) { const b = gz.get(k); gz.delete(k); gz.set(k, b); return b; }
+      const b = await get(k);
+      S.fetched += b.size;
+      gz.set(k, b); gzBytes += b.size;
+      for (const [q, x] of gz) { if (gzBytes <= GZ_CAP || gz.size <= 2) break; if (q !== k) { gz.delete(q); gzBytes -= x.size; } }
+      return b;
+    }
+    S.text = async (k) => {
+      if (text != null) return text;
+      const b = await blob(k);
+      return new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    };
+    S.chunk = (k) => {
+      if (!dec.has(k)) {
+        const p = S.text(k).then((t) => { const c = parseChunk(t, k); done.set(k, c); return c; });
+        p.catch(() => dec.delete(k));
+        dec.set(k, p);
+      }
+      return dec.get(k);
+    };
+    S.peek = (k) => done.get(k) || null;
+    // Only these chunks stay unpacked (the one playing and the next).
+    S.keep = (ks) => {
+      for (const k of [...dec.keys()]) if (!ks.includes(k)) { dec.delete(k); done.delete(k); }
+      let b = 0; for (const c of done.values()) b += c.bytes;
+      S.peak = Math.max(S.peak, b); S.held = b; S.gzHeld = gzBytes;
+    };
+    return S;
+  }
+  // The chunks' addresses: a preview's files beside the page (base64 text: an artifact serves no .rhr), else storage.
+  function fetchGz(url) {
+    return fetch(url).then(async (r) => {
+      if (!r.ok) throw new Error(r.status);
+      if (/\.b64\.txt$/.test(url)) {
+        const b = atob((await r.text()).trim()), u = new Uint8Array(b.length);
+        for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+        return new Blob([u]);
+      }
+      return r.blob();
+    });
+  }
+  async function watch(row) {
+    const st = root && root.querySelector('.rp-status');
+    if (st) st.textContent = 'Downloading the replay…';
+    try {
+      let src;
+      if (row.chunks > 0) {
+        const url = (k) => (row.files ? row.files[k] : URL0 + 'storage/v1/object/public/replays/c/' + row.id + '/' + k + '.rhr');
+        src = makeSource(row.chunks, (k) => fetchGz(url(k)));
+      } else {
+        const b = await fetchGz(row.file || URL0 + 'storage/v1/object/public/replays/' + row.id + '.rhr');
+        src = makeSource(1, () => Promise.resolve(b));
+      }
+      await openSource(src, row);
+      if (!row.file && !row.files) fetch(URL0 + 'rest/v1/rpc/replay_played', { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ rid: row.id }) }).catch(() => {});
+      if (st) st.textContent = '';
+    } catch (e) {
+      if (st) st.textContent = 'That replay could not be loaded. Try again later.';
+    }
+  }
+  // (also for tests: a replay's text straight in, or its chunks as gzipped Blobs: openChunks)
+  function openText(text, row) { return openSource(makeSource(1, null, text), row); }
+  function openChunks(blobs, row) { return openSource(makeSource(blobs.length, (k) => Promise.resolve(blobs[k])), Object.assign({ chunks: blobs.length }, row || {})); }
+  async function openSource(src, row) {
+    const c0 = await src.chunk(0);
     close();
     if (play && play.index) play.index.stop();
-    play = { text, starts, at, n: last + 1, head, end, tEnd: end ? end.over.t : tLast, speed: 1, paused: false, row: row || null };
-    play.index = makeReplayIndex({ n: last + 1, at }, head);
-    begin(0);
-  }
-  // (Re)make the battle and run on to time t (from the start of the recording) without sound.
-  function begin(t, keepCam) {
-    UIBridge.replayStart(play.head, keepCam);
-    play.g = G; play.i = 1; play.t0 = play.head.t0 || 0; play.clock = play.t0;
-    play.over = false;
-    if (t > 0) skipTo(play.t0 + t);
+    const head = c0.head, T0 = head.T0 != null ? head.T0 : head.t0 || 0;
+    const tEnd = src.n === 1 ? (c0.end ? c0.end.over.t : c0.t1) : T0 + ((row && row.duration_s) || src.n * (head.cs || 60));
+    play = { src, head, T0, t0: T0, tEnd, speed: 1, paused: false, row: row || null, gen: 0, pend: [], harv: new Set(), heardTo: -Infinity, cur: null, i: 1, clock: T0, seeks: 0 };
+    play.index = makeReplayIndex(src, head, (X) => { if (play && play.index === X && src.n > 1 && X.tEnd) play.tEnd = Math.max(play.tEnd, X.tEnd); });
+    await goto(T0, false, true);
     showBar(true);
-    play.seeks = (play.seeks || 0) + 1;
   }
-  function skipTo(t) {
-    while (play.i < play.n) {
-      const s = play.at(play.i);
-      if (!s || s.t > t) break;
-      Net.replayApply(s, true);
-      play.i++;
+  // The chunk holding match time t.
+  function chunkFor(t) {
+    if (play.src.n === 1) return 0;
+    return Math.max(0, Math.min(play.src.n - 1, Math.floor((t - play.T0) / (play.head.cs || 60))));
+  }
+  // Sounds waiting for their time (look-ahead below) are dropped, and the ones ringing stopped: a seek or a pause.
+  function hushAll(t) {
+    if (!play) return;
+    play.pend = []; play.harv.clear(); play.heardTo = t;
+    if (typeof Sound !== 'undefined' && Sound.hush) Sound.hush();
+  }
+  // (Re)make the battle or carry it on, to match time t, without sound. fresh: always made anew. Waits for the chunk.
+  async function goto(t, keepCam, fresh) {
+    const gen = ++play.gen;
+    play.busy = true; hushAll(t);
+    try {
+      let k = chunkFor(t), c = await play.src.chunk(k);
+      if (gen !== play.gen) return;
+      while (k > 0 && c.t0 > t) { k--; c = await play.src.chunk(k); if (gen !== play.gen) return; }
+      const back = fresh || !play.cur || t < play.clock || c.k < play.cur.k;
+      if (back) {
+        UIBridge.replayStart(play.head, keepCam);
+        play.g = G; play.seeks++;
+        marks(-Infinity, c.t0);
+      } else if (c.k !== play.cur.k) marks(play.clock, c.t0);   // (the chunks jumped over: their marks)
+      if (back || c.k !== play.cur.k) {
+        play.cur = c; play.i = 1;
+        const s = c.at(1);
+        if (s && s.k === 's') { Net.replayApply(s, true); play.i = 2; }   // (a whole snapshot)
+      }
+      play.src.keep([c.k, c.k + 1]);
+      while (play.i < c.n) {
+        const s = c.at(play.i);
+        if (!s || s.t > t) break;
+        Net.replayApply(s, true);
+        play.i++;
+      }
+      for (const x of G.entities) { x._lin = null; if (x._to) { Object.assign(x, x._to); x._to = {}; } }
+      play.clock = t; G.t = t; play.over = false; play.prevT = t;
+    } finally { if (gen === play.gen) play.busy = false; }
+  }
+  // The marks of battle (scorches, craters) from the index, between two times: a jump that skips chunks.
+  function marks(a, b) {
+    const X = play.index;
+    if (!X || !X.ready || !X.marks) return;
+    for (const m of X.marks) { if (m.t >= b) break; if (m.t >= a) Net.replayEvent(m.ev); }
+  }
+  // A chunk's first snapshot reached by playing on: applied as news (units kept, so nothing jumps or restarts), with the units
+  // it leaves out taken away (they went between the two chunks).
+  function asNews(s) {
+    const o = Object.assign({}, s); delete o.full;
+    const r = (s.r || []).slice();
+    for (const x of G.entities) if (x.alive && !(x.id in s.e)) r.push(x.id);
+    o.r = r;
+    return o;
+  }
+  // Sounds at their time (owner, 2026-12-03: "you can tell there are snapshots"). A snapshot carries what happened since the one
+  // before; played back, its sounds (and shakes, bounties, effects) would all come at once. So the next snapshot is read
+  // ahead and its sounds are queued for their own times: `et` (new replays: when each happened), or, in replays without it,
+  // spread evenly over the time between the two snapshots (SOUNDS = 'spread'; 'burst': at the snapshot, as before). Effects
+  // go by their age (`t`). Played each frame as the clock passes them (play.pend).
+  let SOUNDS = 'auto';
+  const TIMED = new Set(['s', 'k', 'c']);
+  function harvest(nx, key, prevT) {
+    if (play.harv.has(key) || SOUNDS === 'burst' || play.speed > 4) return;
+    play.harv.add(key);
+    const span = Math.max(0, nx.t - prevT), q = [];
+    if (nx.ev) {
+      const timed = Array.isArray(nx.et) && nx.et.length === nx.ev.length && SOUNDS !== 'spread';
+      const list = []; nx.ev.forEach((v, j) => { if (TIMED.has(v[0])) list.push([v, j]); });
+      list.forEach(([v, j], n) => q.push({ t: timed ? nx.t - nx.et[j] / 100 : prevT + span * (n + 1) / (list.length + 1), ev: v }));
     }
-    for (const x of G.entities) { x._lin = null; if (x._to) { Object.assign(x, x._to); x._to = {}; } }
-    play.clock = t; G.t = t;
+    if (nx.fx) for (const f of nx.fx) { const age = typeof f.t === 'number' ? f.t : 0; q.push({ t: nx.t - Math.max(0, age), fx: f }); }
+    for (const p of q) {
+      if (p.t <= play.heardTo) continue;   // (before a seek's target or a pause: heard already, or not to be)
+      if (p.t < prevT) p.t = prevT;
+      play.pend.push(p);
+    }
+    play.pend.sort((a, b) => a.t - b.t);
+  }
+  function firePending() {
+    let n = 0;
+    while (n < play.pend.length && play.pend[n].t <= play.clock) n++;
+    if (!n) return;
+    const due = play.pend.splice(0, n);
+    for (const p of due) {
+      if (p.ev) Net.replayEvent(p.ev);
+      else if (p.fx) { if (typeof p.fx.t === 'number' && p.fx.t > 0) p.fx.t = 0; Net.replayFx(p.fx); }
+    }
+  }
+  // A snapshot about to be applied whose sounds were queued ahead: they are left out of it.
+  function strip(s, key) {
+    if (!play.harv.has(key)) return s;
+    play.harv.delete(key);
+    const o = Object.assign({}, s);
+    if (o.ev) o.ev = o.ev.filter((v) => !TIMED.has(v[0]));
+    delete o.fx;
+    return o;
+  }
+  // The snapshot after the clock (maybe the next chunk's first): its sounds queued (harvest). Returns it.
+  function lookAhead() {
+    const inCur = play.i < play.cur.n, c = inCur ? play.cur : play.src.peek(play.cur.k + 1), i = inCur ? play.i : 1;
+    const nx = c && c.at(i);
+    if (!nx || nx.k !== 's' || typeof nx.t !== 'number') return null;
+    harvest(nx, c.k + ':' + i, play.prevT != null ? play.prevT : play.clock);
+    return nx;
   }
   // Each frame while a replay plays (ui.js, instead of the battle's own step).
   function step(dt) {
     if (!play) return;
     if (play.g !== G) { stopPlay(); return; }
-    if (!play.paused && !play.over) {
+    if (!play.paused && !play.over && !play.busy) {
       play.clock += dt * play.speed;
-      let last = null;
-      while (play.i < play.n) {
-        const s = play.at(play.i);
+      let last = null, wait = false;
+      lookAhead(false);   // (first: after a pause or seek, the next snapshot's sounds are queued again, the heard ones left out)
+      for (;;) {
+        let c = play.cur;
+        if (play.i >= c.n) {   // this chunk is done: on to the next
+          const nk = c.k + 1;
+          if (nk >= play.src.n) break;
+          const nc = play.src.peek(nk);
+          if (!nc) { play.src.chunk(nk); wait = true; break; }
+          play.cur = c = nc; play.i = 1; play.src.keep([nk, nk + 1]);
+        }
+        let s = c.at(play.i);
+        if (s && s.k !== 's') { play.i++; continue; }
         if (!s || s.t > play.clock) break;
-        Net.replayApply(s, play.speed > 4, LINEAR);
-        play.i++; last = s;
+        if (play.i === 1) s = asNews(s);   // (a chunk's whole first snapshot, played on into: as news)
+        Net.replayApply(strip(s, c.k + ':' + play.i), play.speed > 4, LINEAR);
+        play.i++; last = s; play.prevT = s.t;
       }
-      // Each unit moves from where this snapshot put it to where the next one has it, over the time between them.
-      if (last && LINEAR && play.i < play.n) { const nx = play.at(play.i); if (nx && typeof nx.t === 'number') Net.replayLerp(last.t, nx); }
+      if (wait) { play.clock -= dt * play.speed; play.waits = (play.waits || 0) + 1; }   // (the next chunk is still coming)
+      // Halfway through a chunk, the next is fetched and unpacked.
+      if (play.cur.k + 1 < play.src.n && play.i > play.cur.n / 2) play.src.chunk(play.cur.k + 1);
+      // The next snapshot: units move to where it has them; its sounds are queued for their times.
+      const nx = lookAhead(true);
+      if (nx && last && LINEAR) Net.replayLerp(last.t, nx);
+      firePending();
       Net.guestStep(dt * play.speed);
-      if (play.i >= play.n && play.clock >= play.tEnd) { play.over = true; play.clock = play.tEnd; }
+      if (play.i >= play.cur.n && play.cur.k + 1 >= play.src.n && play.clock >= play.tEnd) { play.over = true; play.clock = play.tEnd; hushAll(play.clock); }
     }
     syncBar();
   }
   let LINEAR = true;   // (false: the online easing, as replays played before 2026.12.01.2: tools/look/replay-compare.js)
-  function stopPlay() { if (play && play.index) play.index.stop(); play = null; showBar(false); BuildPanel.off(); }
+  function stopPlay() { if (play && play.index) play.index.stop(); if (play) play.gen++; play = null; showBar(false); BuildPanel.off(); }
   function leave() { stopPlay(); UIBridge.replayLeave(); }
   function seek(t, keepCam) {   // t: seconds from the start
+    if (!play) return Promise.resolve();
+    const to = play.T0 + Math.max(0, Math.min(play.tEnd - play.T0, t));
+    return goto(to, keepCam);
+  }
+  function setPaused(v) {
     if (!play) return;
-    const to = play.t0 + Math.max(0, Math.min(play.tEnd - play.t0, t));
-    if (to >= play.clock) skipTo(to); else begin(to - play.t0, keepCam);
-    play.over = false;
+    play.paused = !!v;
+    if (play.paused) hushAll(play.clock);
   }
   // The build-order panel's rows: paused at that moment of the battle (match time), the camera where it was.
   function jump(t) {
-    if (!play) return;
-    seek(t - play.t0, true);
-    play.paused = true;
+    if (!play) return Promise.resolve();
+    setPaused(true);
+    const p = seek(t - play.T0, true);
     syncBar(true);
+    return p;
   }
   // The bar along the bottom: play or pause, speed, where it is, leave.
   const SPEEDS = [1, 2, 4, 8];
@@ -410,7 +659,7 @@ const Replay = (() => {
       bar.addEventListener('click', (e) => {
         const b = e.target.closest('[data-rb]');
         if (!b || !play) return;
-        if (b.dataset.rb === 'play') { if (play.over) seek(0); else play.paused = !play.paused; }
+        if (b.dataset.rb === 'play') { if (play.over) { play.paused = false; seek(0); } else setPaused(!play.paused); }
         else if (b.dataset.rb === 'speed') play.speed = SPEEDS[(SPEEDS.indexOf(play.speed) + 1) % SPEEDS.length];
         else if (b.dataset.rb === 'leave') leave();
         else if (b.dataset.rb === 'compare') BuildPanel.compare();
@@ -457,11 +706,18 @@ const Replay = (() => {
     get index() { return play ? play.index : null; },
     get clock() { return play ? play.clock : 0; },
     get paused() { return play ? play.paused || play.over : false; },
+    get busy() { return play ? play.busy : false; },
+    setPaused, openChunks,
+    set sounds(v) { SOUNDS = v; },   // (tests: 'auto', 'spread' or 'burst')
+    get pending() { return play ? play.pend.length : 0; },
+    // (tests and the diagnostics: memory held by the player and the recorder)
+    get mem() { return play ? { n: play.src.n, held: play.src.held || 0, peak: play.src.peak || 0, gz: play.src.gzHeld || 0, fetched: play.src.fetched, waits: play.waits || 0 } : null; },
+    get rec() { return rec ? { k: rec.k, snaps: rec.snaps, ms: rec.ms, bytes: rec.bytes, rate: 1 / SNAP } : null; },
     get sides() { return play ? play.head.sides || [] : []; },
     get seeks() { return play ? play.seeks || 0 : 0; },
     // the phone-to-phone host's recording peer (net.js hostTick), and its snapshots
-    get peer() { return rec && !rec.own && rec.g === G ? rec.P : null; },
-    write(s) { line(s); },
+    get peer() { if (!rec || rec.own || rec.g !== G) return null; if (G.t >= rec.nextChunk) rotate(); return rec.P; },
+    write(s) { line(s); if (rec) rec.snaps++; },
     // the game server's answer to Save replay (net.js)
     answered(ok) { if (onlineAnswer) onlineAnswer(!!ok); },
     get kept() { return kept; },

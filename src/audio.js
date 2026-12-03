@@ -1029,5 +1029,7 @@ registerProcessor('sfx-mix', SfxMix);
     if (key === 'voice' && !on && evaSrc) try { evaSrc.stop(); } catch (_) {}
   }
 
-  return { init: unlock, unlock, status, play, say, ack, settings, setOption, setVolume, music: Music, newMatch: () => Music.newMatch(), get debug() { return { ctx, master, mixer: !!mixer, musicClips: Object.values(MBUF).reduce((n, l) => n + l.filter(Boolean).length, 0) }; } };
+  // Every effect voice still ringing stops (a replay paused or moved to another moment: replay.js hushAll).
+  function hush() { for (const x of live.splice(0)) { try { x.stop(); } catch (_) {} } }
+  return { init: unlock, unlock, status, play, say, ack, hush, settings, setOption, setVolume, music: Music, newMatch: () => Music.newMatch(), get debug() { return { ctx, master, mixer: !!mixer, musicClips: Object.values(MBUF).reduce((n, l) => n + l.filter(Boolean).length, 0) }; } };
 })();

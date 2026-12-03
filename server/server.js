@@ -55,9 +55,10 @@ const BOOT_LIMIT = +process.env.BOOT_LIMIT || 60;
 // up to SPEC_MAX a room (R.specs), joined in the lobby (the server browser's Watch); in battle they get the whole map live
 // (a peer with `all`), command nothing, and never hold the battle.
 const SPEC_MAX = 2;
-// Replays (src/replay.js): every battle is recorded here (R.rec, the whole map 2 times a second, gzipped as it goes); the last
-// one is kept for REPLAY_KEEP minutes (R.lastRec) in case a player asks to keep it (savereplay), then uploaded to Supabase
-// storage and listed (supabase/replays.sql). REPLAY_STORE=mem (tests): kept in memory instead.
+// Replays (src/replay.js): every battle is recorded here (R.rec, the whole map 10 times a second, each sound with its time,
+// gzipped as it goes in one-minute chunks that each play on their own); the last one is kept for REPLAY_KEEP minutes
+// (R.lastRec) in case a player asks to keep it (savereplay), then its chunks are uploaded to Supabase storage and it is listed
+// once all are there (supabase/replays-chunked.sql). REPLAY_STORE=mem (tests): kept in memory instead.
 const REPLAY_KEEP = 15;
 const IDLE_LIMIT = 30 * 60;     // a room nobody is in closes after this long (seconds)
 const MAX_ROOMS = +process.env.MAX_ROOMS || 40;
@@ -439,21 +440,42 @@ function backToLobby(R) {
 
 // ---------------------------------------------------------------------------
 // Replays: the recording (R.rec), the last battle's (R.lastRec), and keeping it.
+// A recording is one-minute chunks (src/replay.js "Recording, in chunks"), 10 snapshots a second (every round: owner,
+// 2026-12-03). Each chunk is its own gzip with a header and a whole first snapshot; R.rec.parts holds the finished ones.
+const CHUNK_S = 60;
+function recPeer(R) { const P = R.NetCore.peer(0, true); P.watch = true; P.all = true; P.times = true; return P; }
+function recHead(R) { const r = R.rec; return JSON.stringify(Object.assign({ k: 'rh-replay', v: VERSION, mode: R.mode, map: R.map, seed: r.seed, sides: r.sides, t0: Math.round(R.G.t * 100) / 100, T0: r.T0, chunk: r.k, cs: CHUNK_S })); }
+function recOpen(R) {
+  const r = R.rec, gz = zlib.createGzip(), bufs = [];
+  gz.on('data', (c) => bufs.push(c));
+  gz.on('error', () => {});
+  r.gz = gz; r.bufs = bufs; r.P = recPeer(R); r.nextChunk = r.T0 + (r.k + 1) * CHUNK_S;
+  recLine(R, recHead(R));
+}
+function recClose(r) {
+  const gz = r.gz, bufs = r.bufs;
+  return new Promise((res) => { gz.on('end', () => res(Buffer.concat(bufs))); gz.end(); gz.resume(); });
+}
 function recStart(R, seed, sides) {
   recDrop(R);
-  const P = R.NetCore.peer(0, true); P.watch = true; P.all = true; P.every = 5;   // (2 snapshots a second: replay.js SNAP)
-  const gz = zlib.createGzip(), chunks = [];
-  gz.on('data', (c) => chunks.push(c));
-  gz.on('error', () => {});
-  R.rec = { P, gz, chunks, size: 0, t0: R.G.t, meta: { mode: R.mode, map: R.map, battle: R.match || null, players: sides.map(({ name, faction, ally, ai, diff }) => ({ name: ai ? null : name, faction, ally, ai, diff })) } };
-  recLine(R, JSON.stringify({ k: 'rh-replay', v: VERSION, mode: R.mode, map: R.map, seed, sides, t0: Math.round(R.G.t * 100) / 100 }));
+  R.rec = { k: 0, parts: [], seed, sides, size: 0, T0: Math.round(R.G.t * 100) / 100, t0: R.G.t,
+    meta: { mode: R.mode, map: R.map, battle: R.match || null, players: sides.map(({ name, faction, ally, ai, diff }) => ({ name: ai ? null : name, faction, ally, ai, diff })) } };
+  recOpen(R);
+}
+// Before a round of snapshots: a minute is up, so the chunk is closed and the next begins.
+function recRotate(R) {
+  const r = R.rec;
+  if (!r || R.G.t < r.nextChunk) return;
+  r.parts[r.k] = recClose(r);
+  r.k++;
+  recOpen(R);
 }
 function recLine(R, txt) {
   const r = R.rec;
   if (!r) return;
   r.gz.write(txt + '\n');
   r.size += txt.length;
-  if (r.size > 400e6) recDrop(R);   // (a battle of many hours: not kept)
+  if (r.size > 1500e6) recDrop(R);   // (a battle of many hours: not kept)
 }
 function recDrop(R) { if (R.rec) { try { R.rec.gz.destroy(); } catch (_) {} R.rec = null; } }
 function recEnd(R) {
@@ -464,26 +486,39 @@ function recEnd(R) {
     const line = JSON.stringify({ k: 'end', over: { winner: G.over.winner, t: Math.round(G.over.t * 100) / 100, how: G.over.how || null } });
     r.gz.write(line + '\n');
   }
+  r.parts[r.k] = recClose(r);
   const meta = Object.assign({}, r.meta, { duration_s: Math.round((G ? G.t : 0) - r.t0), winner: G && G.over ? G.over.winner : null });
-  const K = { meta, at: Date.now(), waiters: [] };
-  K.ready = new Promise((res) => { r.gz.on('end', () => { K.buf = Buffer.concat(r.chunks); res(); }); r.gz.end(); });
+  const K = { meta, at: Date.now(), waiters: [], id: uuid(), up: new Set() };
+  K.ready = Promise.all(r.parts).then((parts) => { K.parts = parts; K.bytes = parts.reduce((a, b) => a + b.length, 0); });
   R.lastRec = K;
   setTimeout(() => { if (R.lastRec === K && !K.saving) R.lastRec = null; }, REPLAY_KEEP * 60000).unref();
 }
 const replayMem = new Map();   // (REPLAY_STORE=mem: tests)
+// Every chunk to storage (replays/c/<id>/<k>.rhr, insert only: one already there from an earlier try counts), each tried
+// 3 times, then the row (replay_add_chunked checks every chunk is there). K.id and K.up last as long as K: asking again
+// after a failure sends only the chunks still missing and lists the replay once.
 async function putReplay(K) {
   await K.ready;
-  const id = uuid();
-  if (process.env.REPLAY_STORE === 'mem') { replayMem.set(id, { buf: K.buf, meta: K.meta }); return id; }
+  if (process.env.REPLAY_STORE === 'mem') { replayMem.set(K.id, { parts: K.parts, meta: K.meta }); return K.id; }
   if (typeof fetch !== 'function') return null;
   const h = { apikey: SUPA.key };
-  const up = await fetch(SUPA.url + 'storage/v1/object/replays/' + id + '.rhr', { method: 'POST', signal: AbortSignal.timeout(60000),
-    headers: Object.assign({ 'Content-Type': 'application/octet-stream' }, h), body: K.buf });
-  if (!up.ok) { log('replay upload failed:', up.status); return null; }
-  const a = await fetch(SUPA.url + 'rest/v1/rpc/replay_add', { method: 'POST', signal: AbortSignal.timeout(20000),
-    headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ p: Object.assign({ id, version: VERSION, device_id: 'server' }, K.meta) }) });
-  if (!a.ok) { log('replay listing failed:', a.status); return null; }
-  return id;
+  for (let k = 0; k < K.parts.length; k++) {
+    for (let a = 0; a < 3 && !K.up.has(k); a++) {
+      if (a) await new Promise((res) => setTimeout(res, 1000 * a));
+      try {
+        const up = await fetch(SUPA.url + 'storage/v1/object/replays/c/' + K.id + '/' + k + '.rhr', { method: 'POST', signal: AbortSignal.timeout(60000),
+          headers: Object.assign({ 'Content-Type': 'application/octet-stream' }, h), body: K.parts[k] });
+        const t = up.ok ? '' : await up.text().catch(() => '');
+        if (up.ok || up.status === 409 || /Duplicate|already exists/i.test(t)) K.up.add(k);
+        else log('replay chunk', k, 'upload failed:', up.status);
+      } catch (e) { log('replay chunk', k, 'upload failed:', e && e.message); }
+    }
+    if (!K.up.has(k)) return null;
+  }
+  const a = await fetch(SUPA.url + 'rest/v1/rpc/replay_add_chunked', { method: 'POST', signal: AbortSignal.timeout(20000),
+    headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ p: Object.assign({ id: K.id, version: VERSION, device_id: 'server', chunks: K.parts.length, chunk_s: CHUNK_S }, K.meta) }) }).catch(() => null);
+  if (!a || !a.ok) { log('replay listing failed:', a && a.status); return null; }
+  return K.id;
 }
 // A player (or spectator) asks to keep the battle just played: uploaded once, however many ask.
 function saveReplay(R, s) {
@@ -494,7 +529,7 @@ function saveReplay(R, s) {
   if (K.saving) return;
   K.saving = putReplay(K).catch((e) => { log(R.code, 'replay save failed', e && e.message); return null; }).then((id) => {
     K.saving = null;
-    if (id) { K.saved = id; log(R.code, 'replay kept', id, Math.round(K.buf.length / 1024) + ' KB'); }
+    if (id) { K.saved = id; log(R.code, 'replay kept', id, K.parts.length + ' chunks', Math.round(K.bytes / 1024) + ' KB'); }
     for (const o of K.waiters) send(o.ws, { k: 'replay', ok: !!id });
     K.waiters = [];
   });
@@ -503,13 +538,14 @@ function saveReplay(R, s) {
 function broadcastSnaps(R, all) {
   const seats = R.seats.concat(R.specs).filter((s) => s.ws && s.peer);
   const of = new Map(seats.map((s) => [s.peer, s]));
+  recRotate(R);
   const B = R.battle, rp = R.rec && R.rec.P;
   R.NetCore.snapshots(seats.map((s) => s.peer).concat(rp ? [rp] : []), (P, snap) => {
     const txt = typeof snap === 'string' ? snap : JSON.stringify(snap);
     if (P === rp) { recLine(R, txt); return; }
     if (B) { B.bytes += txt.length; if (txt.length > B.snapMax) B.snapMax = txt.length; }
     send(of.get(P).ws, txt);
-  }, (P) => all || of.get(P).ws.bufferedAmount <= 512 * 1024);
+  }, (P) => P === rp || all || of.get(P).ws.bufferedAmount <= 512 * 1024);
 }
 
 // A player who has gone for good (surrendered, or did not come back). In a 1 v 1 they lose. In a team

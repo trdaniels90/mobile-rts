@@ -82,10 +82,10 @@ function player(name) {
   check(replayMem.size === 1, `kept once (${replayMem.size})`);
   const [rec] = replayMem.values();
   if (rec) {
-    const lines = zlib.gunzipSync(rec.buf).toString().trim().split('\n').map((x) => JSON.parse(x));
+    const lines = rec.parts.map((b) => zlib.gunzipSync(b).toString()).join('').trim().split('\n').map((x) => JSON.parse(x)).filter((x, i) => i === 0 || x.k !== 'rh-replay');
     const head = lines[0], end = lines[lines.length - 1], snaps = lines.filter((x) => x.k === 's');
     check(head.k === 'rh-replay' && head.v === VERSION && head.map === 'bridge' && head.sides.length === 2, `header: ${JSON.stringify(head).slice(0, 140)}`);
-    check(snaps.length > 100 && snaps[0].full === true, `${snaps.length} snapshots, the first full (${Math.round(rec.buf.length / 1024)} KB)`);
+    check(snaps.length > 100 && snaps[0].full === true, `${snaps.length} snapshots, the first full (${Math.round(rec.parts.reduce((a, b) => a + b.length, 0) / 1024)} KB)`);
     check(end.k === 'end' && end.over.winner === 0, 'ends with the result');
     check(rec.meta.players.length === 2 && rec.meta.duration_s > 30 && rec.meta.winner === 0, `listing: ${JSON.stringify(rec.meta)}`);
   }

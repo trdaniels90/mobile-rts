@@ -110,6 +110,9 @@ const NetCore = (() => {
     // Sounds and shakes where seen; announcer lines for this player only.
     const mine = ev.filter((v) => (v[0] === 's' ? seen(v[2], v[3]) : v[0] === 'k' ? seen(v[1], v[2]) : v[0] === 'e' ? !P.all && v[2] === P.side : v[0] === 'c' ? !P.all && v[4] === P.side : true));   // (no announcer for a spectator or replay)
     if (mine.length) s.ev = mine.map((v) => (v[0] === 'e' ? ['e', v[1]] : v[0] === 'c' ? ['c', v[1], v[2], v[3]] : v));
+    // A replay's recorder: how long before this snapshot each event happened, in hundredths of a second (replay.js plays
+    // them then; replays without `et` spread each snapshot's sounds instead).
+    if (mine.length && P.times) s.et = mine.map((v) => Math.max(0, Math.round((s.t - (typeof v._t === 'number' ? v._t : s.t)) * 100)));
     // Their own side (and allies) whenever it changes; the others now and then.
     for (let i = 0; i < G.teams.length; i++) {
       if (!P.all && !friendly(i, P.side) && P.snapN % 20 && !G.over && s.full !== true) continue;
@@ -183,7 +186,9 @@ const NetCore = (() => {
   // ground and announcer lines. (Ones set off by eye candy the remote copy runs itself are left
   // out: G.inFx.)
   let events = [];
-  const queueEv = (ev) => { if (hosting && G && !G.inFx && events.length < 400) events.push(ev); };
+  // Each event keeps the battle time it happened at (ev._t: not sent, JSON leaves out an array's named properties); a replay's
+  // recorder (a peer with `times`) writes them as `et`, so a replay plays each sound at its moment, not all at its snapshot.
+  const queueEv = (ev) => { if (hosting && G && !G.inFx && events.length < 400) { ev._t = G.t; events.push(ev); } };
   const KEEP_MARKS = 8000;
   const DECALS = ['scorch', 'crater', 'rubble', 'bakeWreck', 'bibDecal', 'padDecal'];
   const ORIG = {};
@@ -208,8 +213,8 @@ const NetCore = (() => {
     const sfx = hooks.sfx, shake = hooks.shake, over = hooks.gameOver, evaFor = hooks.evaFor, cashFor = hooks.cashFor;
     hooks.sfx = (n, x, y) => { queueEv(['s', n, Math.round(x), Math.round(y)]); sfx(n, x, y); };
     hooks.shake = (x, y, a) => { queueEv(['k', Math.round(x), Math.round(y), round(a)]); shake(x, y, a); };
-    hooks.evaFor = (side, msg) => { if (hosting && events.length < 400) events.push(['e', msg, side]); evaFor(side, msg); };
-    hooks.cashFor = (side, x, y, n) => { if (hosting && events.length < 400) events.push(['c', Math.round(x), Math.round(y), n, side]); cashFor(side, x, y, n); };
+    hooks.evaFor = (side, msg) => { if (hosting && events.length < 400) { const v = ['e', msg, side]; v._t = G.t; events.push(v); } evaFor(side, msg); };
+    hooks.cashFor = (side, x, y, n) => { if (hosting && events.length < 400) { const v = ['c', Math.round(x), Math.round(y), n, side]; v._t = G.t; events.push(v); } cashFor(side, x, y, n); };
     hooks.gameOver = (won) => { if (hosting && onOver) onOver(); over(won); };
   }
   const endMsg = () => ({ k: 'end', over: { winner: G.over.winner, t: G.over.t, how: G.over.how }, log: pack(G.log) });
