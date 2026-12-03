@@ -256,7 +256,9 @@ function blit(g, s, x, y, shadow, on) {
   const ol = blitOutline ? outlineOf(s, blitOutline) : null;
   if (g.upright && g._upright) {
     const m = g.getTransform(), X = m.a * x + m.c * y + m.e, Y = m.b * x + m.d * y + m.f;
-    const R = frameRound, px = on ? on[0] + R(X - on[2]) : R(X), py = on ? on[1] + R(Y - on[3]) : R(Y);
+    // Hull, turret and shadow translate together. Round the offsets so the pieces keep their alignment.
+    const fractional = typeof GLR !== 'undefined' && GLR.unitSubpixel;
+    const R = frameRound, px = on ? on[0] + R(X - on[2]) : fractional ? X : R(X), py = on ? on[1] + R(Y - on[3]) : fractional ? Y : R(Y);
     g.upright = false; g.setTransform(1, 0, 0, 1, 0, 0);
     const k = s.inf && typeof GLR !== 'undefined' && GLR.ufxOk ? UNITVIS.P.inf : 1;
     if (k !== 1) {   // a soldier drawn larger round his feet (the anchor); unsmoothed, sharp-sampled by gl.js (look only)
@@ -2565,7 +2567,8 @@ function drawUnitBody(g, u, t) {
   blitFx = gl && (P.lum !== 1 || P.sat || P.tlum || P.night || P.edge) ? UNITVIS.fxFor(u.team, P.edge > 0 && !(u.def.sub && !u.exposed)) : null;
   if (gl && !blitFx && P.inf !== 1 && u.cls === 'inf') blitFx = UNITVIS.fxFor(u.team, false);   // (sharp sampling only: blit adds it)
   blitEll = P.ell && gl ? u : null;   // (blit draws it with the unit's first picture, the body)
-  try { drawUnitBody1(g, u, t); } finally { blitOutline = null; blitFx = null; blitEll = null; }
+  if (gl && GLR.subpixel) GLR.unitSubpixel = u.cls !== 'air' && !(u.chute > 0);
+  try { drawUnitBody1(g, u, t); } finally { blitOutline = null; blitFx = null; blitEll = null; if (gl && GLR.subpixel) GLR.unitSubpixel = false; }
 }
 function drawUnitBody1(g, u, t) {
   drawVar = G.teams[u.team].variant | 0;

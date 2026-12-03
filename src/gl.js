@@ -82,12 +82,14 @@ const GLR = (() => {
   const address = typeof location !== 'undefined' ? location.search + location.hash : '';
   const RSQ = /(?:[?&#]motionrs=|motiontest-)([1-4])x?\b/.exec(address);
   const hd = typeof HD !== 'undefined' && HD.on;
+  const subpixel = !hd && /[?&#](?:motionsubpixel=1|motiontest-subpixel)\b/.test(address);
   const baseline = /[?&#]motiontest\b/.test(address) && !/[?&#]motiontest-default\b/.test(address);
-  const desktopMotion = !baseline && !hd && typeof matchMedia === 'function' && !matchMedia('(pointer: coarse)').matches;
+  const desktopMotion = !baseline && !hd && !subpixel && typeof matchMedia === 'function' && !matchMedia('(pointer: coarse)').matches;
   const motionSampling = !!RSQ || desktopMotion;
   const RS0 = RSQ ? +RSQ[1] : hd ? HD.K : desktopMotion ? 2 : 1;
   R.rsq = RSQ ? +RSQ[1] : 0;
   R.rsStart = RS0;
+  R.subpixel = subpixel && RS0 === 1;
   let RS = RS0;
   R.rs = RS; R.rsDown = null;
   let FW = 1, FH = 1, cv = null, gl = null, P = null, loc = null, failed = false;
@@ -344,6 +346,8 @@ void main() {
       const A = G.ground.gl;
       try { resTick(A); } catch (err) { resOff(S.res, 'tick: ' + (err && err.message)); }
       const R6 = S.res && S.res.state === 'ready' ? S.res : null;
+      // Choose the scale before drawing the ground. Changing it in listEnd would discard this frame's ground and depth.
+      liteTick(tNow); frameTick(tNow);
       FW = VW; FH = VH;   // (the frame's size: the view's)
       sceneFb(VW * RS, VH * RS);   // (stage 4: into the scene's framebuffer, colour and normals; the light pass draws it into the canvas)
       if (typeof FRAME_RS !== 'undefined') { FRAME_RS = RS; FRAME_ART = motionSampling ? 1 : RS; }
@@ -781,7 +785,7 @@ void main() {
     int fl = int(vC.b + 0.5);
     vec3 tc = uTeamC[int(vC.g + 0.5)];
     bool leak = mag(c), leakS = false, leakE = false;
-    if ((fl & 2) != 0) {   // drawn larger (a soldier at P.inf): sharp bilinear, crisp texels with a one-pixel blend between them
+    if ((fl & 2) != 0) {   // enlarged or fractionally placed sprite: sharp bilinear with a one-pixel blend between texels
       highp vec2 sc = max(vec2(1.0), 1.0 / max(fw, vec2(1e-4))), p = tx - 0.5, f = clamp((fract(p) - 0.5) * sc + 0.5, 0.0, 1.0);
       ivec2 i0 = ivec2(floor(p));
       vec4 t0 = texelFetch(uTex, i0, 0), t1 = texelFetch(uTex, i0 + ivec2(1, 0), 0), t2 = texelFetch(uTex, i0 + ivec2(0, 1), 0), t3 = texelFetch(uTex, i0 + ivec2(1, 1), 0);
@@ -1178,13 +1182,15 @@ void main() {
       const w = n === 2 ? IW : a[j + 2], h = n === 2 ? IH : a[j + 3];
       const sx = n === 8 ? a[0] : 0, sy = n === 8 ? a[1] : 0, sw = n === 8 ? a[2] : IW, sh = n === 8 ? a[3] : IH;
       const m = curM(), sprite = img._ox !== undefined;
+      const fractional = R.unitSubpixel && sprite && !lctx.upright && n !== 8;
       let q;
       if (!sprite && !lctx.upright) {
         const P = (x, y) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
         q = [...P(dx, dy), ...P(dx + w, dy), ...P(dx, dy + h), ...P(dx + w, dy + h)];
       } else {
         const ax = sprite ? dx - img._ox - sx : dx + w / 2, ay = sprite ? dy - img._oy - sy : dy + h / 2;
-        const X = rnd(m.a * ax + m.c * ay + m.e + dx - ax), Y = rnd(m.b * ax + m.d * ay + m.f + dy - ay);
+        const x = m.a * ax + m.c * ay + m.e + dx - ax, y = m.b * ax + m.d * ay + m.f + dy - ay;
+        const X = fractional ? x : rnd(x), Y = fractional ? y : rnd(y);
         q = [X, Y, X + w, Y, X, Y + h, X + w, Y + h];
       }
       const op = lctx.globalCompositeOperation, b = BLENDS[op];
@@ -1194,7 +1200,7 @@ void main() {
         return;
       }
       flush();
-      rec.push({ img, x: R.ufx, q, u0: sx / IW, v0: sy / IH, u1: (sx + sw) / IW, v1: (sy + sh) / IH, a: lctx.globalAlpha, b, d: depth, s: lctx.imageSmoothingEnabled && (Math.abs(w) !== sw || Math.abs(h) !== sh) ? 1 : 0 });   // (s: stretched with smoothing on, as the haze past the edge: sampled smooth)
+      rec.push({ img, x: R.ufx, q, u0: sx / IW, v0: sy / IH, u1: (sx + sw) / IW, v1: (sy + sh) / IH, a: lctx.globalAlpha, b, d: depth, fractional, s: lctx.imageSmoothingEnabled && (Math.abs(w) !== sw || Math.abs(h) !== sh) ? 1 : 0 });   // (s: stretched with smoothing on, as the haze past the edge: sampled smooth)
     };
     // The canvas's own drawImage (trees, with their sway's shear): through the transform as it is, no upright anchor.
     const rawDraw = function (img, ...a) { const up = lctx.upright, ox = img._ox; lctx.upright = false; if (ox !== undefined) img._ox = undefined; try { draw(img, ...a); } finally { lctx.upright = up; if (ox !== undefined) img._ox = ox; } };
@@ -1361,15 +1367,28 @@ void main() {
         r.tex = atl[e.a].t; r.ntex = atl[e.a].n;
         r.u0 = (e.x + r.u0 * iw) / ATL; r.u1 = (e.x + r.u1 * iw) / ATL; r.v0 = (e.y + r.v0 * ih) / ATL; r.v1 = (e.y + r.v1 * ih) / ATL;
         const Q = r.q;
-        if (r.x && (r.x.edge & 1) && Q[1] === Q[3] && Q[0] === Q[4] && r.u1 > r.u0) {   // a unit's edge: one texel more all round (atlasFor keeps that ring clear)
+        if (r.fractional) {
+          if (!r.x) r.x = UNITVIS.plainSharp;
+          else if (!(r.x.edge & 2)) r.x = UNITVIS.fxFor(r.x.team, r.x.edge & 1, true);
+        }
+        if ((r.fractional || (r.x && (r.x.edge & 1))) && Q[1] === Q[3] && Q[0] === Q[4] && r.u1 > r.u0) {
+          // Leave a texel of room for partial coverage and outlines. The atlas keeps a clear ring around each picture.
           const dx = (Q[2] - Q[0]) / ((r.u1 - r.u0) * ATL), dy = (Q[5] - Q[1]) / ((r.v1 - r.v0) * ATL);
           r.q = [Q[0] - dx, Q[1] - dy, Q[2] + dx, Q[3] - dy, Q[4] - dx, Q[5] + dy, Q[6] + dx, Q[7] + dy];
           // (the texture range grows by 1/32 texel less than the quad, so a pixel centre lying exactly on the quad's edge still
           // reads inside the clear ring: ?gl=ringprobe found one 3 texels out, HD at zoom 1, before this)
-          const G1 = (1 - 1 / 32) / ATL;
+          const G1 = (r.fractional && !(r.x.edge & 1) ? 1 : 1 - 1 / 32) / ATL;
           r.u0 -= G1; r.u1 += G1; r.v0 -= G1; r.v1 += G1;
         }
-      } else { r.tex = spriteTex(r.img); if (r.x && (r.x.edge & 1)) { const f = r.x.edge & 6, i = r.x.team * 8 + f; r.x = UFX_NOEDGE[i] || (UFX_NOEDGE[i] = { team: r.x.team, edge: f }); } }   // (a texture of its own: nothing clear round it)
+      } else {
+        // A picture with its own texture has no clear ring. Keep its original snapped placement.
+        if (r.fractional) {
+          const Q = r.q, dx = rnd(Q[0]) - Q[0], dy = rnd(Q[1]) - Q[1];
+          for (let i = 0; i < Q.length; i += 2) { Q[i] += dx; Q[i + 1] += dy; }
+        }
+        r.tex = spriteTex(r.img);
+        if (r.x && (r.x.edge & 1)) { const f = r.x.edge & 6, i = r.x.team * 8 + f; r.x = UFX_NOEDGE[i] || (UFX_NOEDGE[i] = { team: r.x.team, edge: f }); }
+      }
     }
     if (useDepth) unitUniforms();
     const calls = drawQuads(rec, true);
@@ -1776,7 +1795,6 @@ void main() { o = texture(uLit, vUV); }`;
   R.listEnd = (v, L) => {
     if (!rec) return;
     try {
-      liteTick(performance.now()); frameTick(performance.now());
       R.calls = 0; R.quads = 0; R.bitRows = 0; R.ufxOk = false;
       sync(null);
       const t0 = performance.now();

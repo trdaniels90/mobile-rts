@@ -4423,6 +4423,13 @@ Investigation of "motion feels less smooth than RA2 though the FPS looks fine"; 
 - Found: the camera and frame delivery are even; units are drawn on a grid of zoom x DPR / frame scale device px (3 px at the
   default PC zoom 3, DPR 1, HD off), so a driving tank is drawn in the same place on 33% of frames at 60 Hz (71% at 144 Hz);
   online, the guest's ease makes units run 0.5x to 1.8x their speed in a 10 Hz pulse.
+- **1x subpixel experiment** (`#motiontest-subpixel`, or `?motionsubpixel=1` in a normal match with HD off): ground-unit
+  pictures keep fractional view positions and use the soldier shader's sharp bilinear sampling. The hull, turret and cast
+  shadow share the same translation. The quads stay in the scene's existing depth tests and draw order. Terrain, lighting
+  and the framebuffers stay at 1x. The card reports the unit's anchor motion. Compare the actual image and busy-fight frame
+  gaps with `#motiontest` and `#motiontest-default`. Try it on integrated graphics and iPhone before changing the default.
+- The automatic scale drop now happens before the ground pass, so ground colour, depth and sprite placement all switch
+  together on the same frame.
 
 ## Build-order panel for desktop replays (2026-12-03, not released, private prototype, desktop replays only)
 

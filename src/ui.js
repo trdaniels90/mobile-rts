@@ -2869,7 +2869,8 @@ function draw() {
     const u = MOTION.u;
     if (u && u.alive) {   // (read while Smooth still holds the in-between values: called before Smooth.restore)
       const X = u.x * VIEW.c - u.y * VIEW.s, Y = (u.x * VIEW.s + u.y * VIEW.c) * VIEW.F;
-      r.uX = (frameRound(X) - vx) * k + offX; r.uY = (frameRound(Y) - vy) * k + offY;
+      r.subpixel = !!(GLR.lit && GLR.subpixel && u.cls !== 'air' && !(u.chute > 0));
+      r.uX = ((r.subpixel ? X : frameRound(X)) - vx) * k + offX; r.uY = ((r.subpixel ? Y : frameRound(Y)) - vy) * k + offY;
       r.uRawX = (X - cam.x) * k; r.uRawY = (Y - cam.y) * k;
       r.face = facingIndex(u.face, FACINGS); r.anim = u.cls === 'inf' ? Math.floor(u.anim / 2.5) % 4 : 0;
     }
@@ -2937,7 +2938,7 @@ function draw() {
   function mtLabel() {
     const n = typeof GLR === 'object' && GLR && GLR.rsq;
     const isDefault = /[?&#]motiontest-default\b/.test(location.search + location.hash);
-    const frame = isDefault ? `Default (${GLR.rsStart || 1}x frame)` : n ? `${n}x frame` : 'Baseline (1x frame)';
+    const frame = GLR.subpixel ? 'Subpixel ground units (1x frame)' : isDefault ? `Default (${GLR.rsStart || 1}x frame)` : n ? `${n}x frame` : 'Baseline (1x frame)';
     return frame + ` · ${full60 ? 60 : 30} fps mode` + (NETSIM ? ` · simulated online, glide ${NETSIM.lin ? 'steady' : 'ease'}` : '');
   }
   function mtNote(txt) {
@@ -2964,7 +2965,7 @@ function draw() {
       const ideal = Math.hypot(b.uRawX - a.uRawX - (b.camRawX - a.camRawX), b.uRawY - a.uRawY - (b.camRawY - a.camRawY)), drawn = Math.hypot(b.uX - a.uX - (b.camX - a.camX), b.uY - a.uY - (b.camY - a.camY));
       if (ideal < 0.05) continue; n++; if (drawn === 0) rep++; err += (drawn - ideal) ** 2;
     }
-    if (n) { o.unitRepeat = 100 * rep / n; o.unitErr = Math.sqrt(err / n); o.grid = R[0].z * R[0].dpr / R[0].rs; }
+    if (n) { o.unitRepeat = 100 * rep / n; o.unitErr = Math.sqrt(err / n); o.subpixel = R.some((r) => r.subpixel); o.grid = R[0].z * R[0].dpr / R[0].rs; }
     // The browser's own frames (every requestAnimationFrame callback, drawn or skipped) against the frames the game drew.
     const c = MT.cad;
     if (c && c.gaps.length) {
@@ -2985,9 +2986,9 @@ function draw() {
       L.push(`  frame gap ms  median ${mtF(o.gap[0])}  p95 ${mtF(o.gap[1])}  p99 ${mtF(o.gap[2])}  worst ${mtF(o.worst)}  (over 25 ms: ${o.over25}, over 33: ${o.over33})`);
       L.push(`  GPU ms        ${o.gpu ? `median ${mtF(o.gpu[0])}  p95 ${mtF(o.gpu[1])}` : 'n/a (this browser does not time the GPU)'}   draw CPU p95 ${mtF(o.drw)}  update p95 ${mtF(o.upd)}`);
       L.push(`  render scale  frame ${o.rs[0]}x -> ${o.rs[1]}x${o.rsDown ? ` (stepped down at game ${o.rsDown.t} s, GPU ${o.rsDown.gpu} ms)` : ''} · pixel ratio ${o.dpr[0]} -> ${o.dpr[1]} · lighter light ${o.lite[1] > o.lite[0] ? 'switched on' : 'no'}` + (o.rs[1] < o.rs[0] || o.dpr[1] < o.dpr[0] ? '  << DROPPED' : '  (no drop)'));
-      if (o.unitRepeat != null) L.push(`  unit motion   drawn still on ${o.unitRepeat.toFixed(0)}% of frames it moved · error ${o.unitErr.toFixed(2)} px · grid ${o.grid.toFixed(2)} device px`);
+      if (o.unitRepeat != null) L.push(`  unit motion   ${o.subpixel ? 'anchor' : 'sprite'} still on ${o.unitRepeat.toFixed(0)}% of frames it moved · error ${o.unitErr.toFixed(2)} px · ${o.subpixel ? 'subpixel coverage' : `grid ${o.grid.toFixed(2)} device px`}`);
     }
-    if (done) L.push('', 'Done: play on, Copy results, or Run again. Links: #motiontest-default, #motiontest (1x, 30 fps mode), #motiontest-60 (1x, 60 fps mode), #motiontest-2x, #motiontest-3x, #motiontest-netsim');
+    if (done) L.push('', 'Done: play on, Copy results, or Run again. Links: #motiontest-default, #motiontest (1x, 30 fps mode), #motiontest-60 (1x, 60 fps mode), #motiontest-subpixel, #motiontest-2x, #motiontest-3x, #motiontest-netsim');
     return L.join('\n');
   }
   function mtDone() {
