@@ -4,6 +4,8 @@
 // every number comes from the unit and structure tables, so the manual always matches the game.
 
 const Manual = (() => {
+  // The PC test build (build-single-file.py --pctest, ui.js PC_PROTO): its extra controls are listed too.
+  const PCT = !!(window.RH_BUILD && RH_BUILD.pctest) || /[?&]pcproto=1/.test(location.search);
   // --- What each piece is for ---------------------------------------------------
   const TEXT = {
     // Structures
@@ -173,10 +175,11 @@ const Manual = (() => {
         <tr><td>Rally point</td><td colspan="2">Select a Barracks or War Factory, tap RALLY, then tap the map: its new units go there (NO RALLY clears it). Without one, new units wait beside the base that made them, so an Outpost's units stay at the Outpost</td></tr>
         <tr><td>Primary building</td><td>Double-tap a Barracks or War Factory, or select it and tap PRIMARY</td><td>Double click, or PRIMARY</td></tr>
         <tr><td>Cancel production</td><td>Hold the icon</td><td>Right click the icon</td></tr>
-        <tr><td>Scroll</td><td>Drag, or tap the radar</td><td>Arrow keys or W A S D (Scroll speed in Options: Slow, Normal, Fast); hold the middle mouse button and drag; click or drag on the radar</td></tr>
+        <tr><td>Scroll</td><td>Drag, or tap the radar</td><td>Arrow keys or W A S D (Scroll speed in Options: Slow, Normal, Fast${PCT ? '; F6 switches it' : ''}); ${PCT ? 'rest the pointer at the edge of the battlefield (Edge scroll in Options); ' : ''}hold the middle mouse button and drag; click or drag on the radar</td></tr>
         <tr><td>Zoom</td><td>Pinch</td><td>Mouse wheel (zooms toward the pointer)</td></tr>
         <tr><td>Home</td><td></td><td>H centres the view on your Construction Yard</td></tr>
-        <tr><td>Cursor</td><td></td><td>Over the battlefield the pointer shows what a click will do: an arrow (select), green chevrons (move), a red crosshair (attack) or a crossed circle (that order cannot be given)</td></tr>
+        <tr><td>Cursor</td><td></td><td>Over the battlefield the pointer shows what a click will do: an arrow (select), green chevrons (move), a red crosshair (attack)${PCT ? ', an Ore Truck (harvest that ore), a crosshair laid flat on the ground (attack ground), a green arrow onto the ground (unload there)' : ''} or a crossed circle (that order cannot be given)${PCT ? '. ATTACK, ATTACK GROUND and UNLOAD AT carry the same pictures, and stay lit while they wait for your click. Orders flash on the map: green chevrons for a move, red brackets on what you attack' : ''}</td></tr>${PCT ? `
+        <tr><td>Test fight</td><td></td><td>PC test build: F9 starts a battle of 20 against 20 in the middle of the screen</td></tr>` : ''}
         <tr><td>Pause</td><td>The Options tab</td><td>P or Space</td></tr>
         <tr><td>Quit a mission</td><td colspan="2">Pause, then tap Quit mission twice</td></tr>
       </table>

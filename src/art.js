@@ -4003,8 +4003,10 @@ function drawEffect(g, fx) {
       }
       g.moveTo(fx.x - 2.5, fx.y); g.lineTo(fx.x + 2.5, fx.y); g.moveTo(fx.x, fx.y - 2.5); g.lineTo(fx.x, fx.y + 2.5);
       g.lineJoin = 'miter';
-      g.strokeStyle = 'rgba(14,4,2,0.9)'; g.lineWidth = 3.6; g.stroke();
-      g.strokeStyle = '#ff4030'; g.lineWidth = 1.8; g.stroke();
+      // (a black edge, a light rim and a red core: it reads over red Soviet armour and over snow alike)
+      g.strokeStyle = 'rgba(10,3,2,0.95)'; g.lineWidth = 4.6; g.stroke();
+      g.strokeStyle = '#ffe8d2'; g.lineWidth = 2.8; g.stroke();
+      g.strokeStyle = '#ff2a1a'; g.lineWidth = 1.3; g.stroke();
       g.globalAlpha = 1;
       break;
     }

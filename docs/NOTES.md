@@ -4285,6 +4285,30 @@ jump-to-last-alert key would take; middle-mouse drag, radar drag and wheel zoom 
   (`team.alerts`, last 5, plain data so saves keep it), sent with the guest's message, and a key in ui.js keydown
   (`centerOn`); a second press steps back through older alerts. H (home), P / Space (pause), W A S D, Esc are taken.
 
+
+## PC controls, pass 3: pixel-art cursors and button icons, edge scrolling, steadier panning (2026-12-03, not released, computers only, both modes, input and looks only)
+
+Everything new here is behind the PC test flag (`PC_PROTO`: `build-single-file.py --pctest` or `?pcproto=1`); production keeps
+the Phase 1 SVG cursors and has no edge scrolling. Test build: the same private artifact as pass 2.
+
+- **Cursors (ui.js `PIX`):** original pixel art drawn on a 32-unit grid with an automatic 1 px black outline, so each reads by
+  shape on snow and on dark marsh. Move (green chevrons around a diamond), Attack (red gapped ring, ticks, yellow centre),
+  Harvest (an Ore Truck carrying cyan ore), Attack ground (a flat red diamond on the ground with an amber X: aimed at a place),
+  Unload at (a green arrow down onto a ground diamond, the Transport's drop), Invalid, and the arrow. 2x pictures for sharp
+  screens are pixel-doubled. Outside the test build harvest and unload show Move and attack ground shows Attack.
+- **Button icons:** ATTACK, ATTACK GROUND and UNLOAD AT carry the matching 16 px icon (`BTN_ICON`); a button waiting for its
+  click is outlined in yellow (`.cmd-armed`, `aria-pressed`).
+- **One resolver:** the cursor still comes from `resolveTap`; UNLOAD AT's aim now returns `unload`. Checked: enemy wall gives
+  attack ground, own wall with nothing selected the arrow, a tank and an Ore Truck together over ore give move.
+- **Attack brackets (art.js `ordAtk`):** drawn in the selection-bracket pass (above units) with a black, then light, then red
+  stroke so they stay readable over red tanks, in WebGL and `?gl=off`.
+- **Panning (`panStep`):** moves for the time since the press or the last frame, capped at 0.5 s, and once more on key release,
+  so speed holds at 4 fps and a quick tap moves 875 x the time held. Diagonals normalised; divided by zoom; never while paused
+  or with the menu open.
+- **Edge scrolling:** pointer within 10 px of the battlefield's edge pans at the same speed; next to the top strip or sidebar
+  it waits 150 ms first. Off over the HUD, with a menu open, the window in the background or a drag in progress. Options:
+  "Edge scroll: on/off" (`rh-edge-scroll`, computers only).
+- **Test:** `tools/sim/pc-controls.js` covers all of the above through the real mouse, keyboard and buttons.
 ## Saved games: three slots and saves in the account (2026-12-02, not released, single player skirmish only)
 
 Owner's picks (2026-12-02): keep the autosave and add **manual slots** (three), and when signed in every save follows the
