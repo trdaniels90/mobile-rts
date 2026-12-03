@@ -4353,3 +4353,13 @@ then 5; 0 before) and 58 -> 38 fps: a graphics driver reset that lost the WebGL 
   home page reads the server's `/rooms` (battles under way: `battle` is a number) every 30 s. `community/replays.html` reads
   table `replays` (anon select; it does not ask for `device_id`), 25 a page, Watch per row.
 - Watching live needs the game on `main` and the server to be the same version (they are after every release).
+
+### Coming soon slideshow (RA2 preview) on the community home page (2026-12-03)
+
+- Owner: "a coming soon slide show window on the main page with our RA2 concept art, models and maps that constantly get
+  worked on". `community/index.html` reads `preview/slides.json` and its files from the `claude/ra2` branch through
+  raw.githubusercontent.com (public repo; cached about 5 min), so RA2 sessions add slides there with no site release
+  (`preview/README.md` and a line in that branch's CLAUDE.md). Nothing from RA2 is merged here: only the site reads it.
+- Pictures every 7 s; a clip (`.mp4`) plays to its end (30 s at most). raw serves `.mp4` as octet-stream with nosniff, so
+  clips are fetched and played from a `video/mp4` blob. Arrows, dots, swipe; pauses under the mouse. Hidden if the list
+  cannot be read. First set (9): Ore Truck concept, Mammoth model, Light Tanks, APCs, battles, three iPhone clips.

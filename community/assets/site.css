@@ -100,3 +100,15 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
 .live .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--red2);margin-right:8px;animation:pulse 1.4s infinite}
 @keyframes pulse{50%{opacity:.3}}
 .live + .live{margin-top:10px}
+/* Coming soon: the RA2 slideshow on the home page (index.html; slides from the claude/ra2 branch's preview/) */
+.soon{margin:28px 0 8px}.soon-head h2{margin:8px 0 4px}.soon-head p{margin:0 0 14px}
+.soon-stage{position:relative;aspect-ratio:16/9;max-height:70vh;background:#000;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.soon-media{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.soon-media img,.soon-media video{width:100%;height:100%;object-fit:contain;display:block;animation:soonIn .5s ease}
+@keyframes soonIn{from{opacity:0}to{opacity:1}}
+.soon-nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:28px;line-height:1;cursor:pointer}
+.soon-nav.prev{left:10px}.soon-nav.next{right:10px}.soon-nav:hover{background:var(--red)}
+.soon-cap{padding:12px 2px 4px;min-height:3.2em}.soon-cap b{display:block;font-size:18px}.soon-cap span{color:var(--dim)}
+.soon-dots{display:flex;gap:8px;flex-wrap:wrap}
+.soon-dots button{width:10px;height:10px;border-radius:50%;border:0;padding:0;background:var(--line);cursor:pointer}
+.soon-dots button[aria-selected=true]{background:var(--red2)}
