@@ -2934,7 +2934,7 @@ function draw() {
     document.body.append(gb); setInterval(sync, 500);
   }
   const MT_PANS = [[1, 1.8, 'd'], [2.6, 3.4, 'a'], [4.2, 5, 'wd'], [5.8, 6.6, 'sa'], [8, 8.8, 'd'], [9.6, 10.4, 'a'], [11.2, 12, 'sd'], [12.8, 13.6, 'wa']];
-  function mtLabel() { const n = typeof GLR === 'object' && GLR && GLR.rsq; return (n ? n + 'x frame' : 'Baseline (1x frame)') + (NETSIM ? ` · simulated online, glide ${NETSIM.lin ? 'steady' : 'ease'}` : ''); }
+  function mtLabel() { const n = typeof GLR === 'object' && GLR && GLR.rsq; return (n ? n + 'x frame' : 'Baseline (1x frame)') + ` · ${full60 ? 60 : 30} fps mode` + (NETSIM ? ` · simulated online, glide ${NETSIM.lin ? 'steady' : 'ease'}` : ''); }
   function mtNote(txt) {
     if (!MT.el) {
       MT.el = document.createElement('div');
@@ -2964,6 +2964,7 @@ function draw() {
   }
   function mtText(done) {
     const L = [`Red Horizon motion test · ${mtLabel()} · ${VERSION}`, `${navigator.userAgent.replace(/^Mozilla\/5.0 /, '').slice(0, 110)}`,
+      `Frame rate: ${fpsMode()}`,
       `screen ${screen.width}x${screen.height} · window ${W}x${H} · devicePixelRatio ${window.devicePixelRatio} (drawn at ${DPR}) · zoom ${cam.z} · map ${G ? G.mapId : '?'} · GPU ${typeof GLR === 'object' && GLR && GLR.gpu ? GLR.gpu.slice(0, 70) : '?'}`];
     for (const [k, o] of Object.entries(MT.parts)) {
       L.push('', `${k === 'tank' ? 'Single tank, camera still' : 'Busy fight, W A S D pans'} (${o.frames} frames, ${o.fps.toFixed(0)} fps average)`);
@@ -2972,7 +2973,7 @@ function draw() {
       L.push(`  render scale  frame ${o.rs[0]}x -> ${o.rs[1]}x${o.rsDown ? ` (stepped down at game ${o.rsDown.t} s, GPU ${o.rsDown.gpu} ms)` : ''} · pixel ratio ${o.dpr[0]} -> ${o.dpr[1]} · lighter light ${o.lite[1] > o.lite[0] ? 'switched on' : 'no'}` + (o.rs[1] < o.rs[0] || o.dpr[1] < o.dpr[0] ? '  << DROPPED' : '  (no drop)'));
       if (o.unitRepeat != null) L.push(`  unit motion   drawn still on ${o.unitRepeat.toFixed(0)}% of frames it moved · error ${o.unitErr.toFixed(2)} px · grid ${o.grid.toFixed(2)} device px`);
     }
-    if (done) L.push('', 'Done: play on, Copy results, or Run again. Links: #motiontest (1x), #motiontest-2x, #motiontest-3x, #motiontest-netsim');
+    if (done) L.push('', 'Done: play on, Copy results, or Run again. Links: #motiontest (1x, 30 fps mode), #motiontest-60 (1x, 60 fps mode), #motiontest-2x, #motiontest-3x, #motiontest-netsim');
     return L.join('\n');
   }
   function mtDone() {
@@ -3277,6 +3278,11 @@ function draw() {
   // Computers always draw every frame. The menu's "Frame rate" (localStorage rh-full60 '1' for 60) switches it.
   let full60 = false, lastFrame = 0;
   try { full60 = localStorage.getItem('rh-full60') === '1'; } catch (_) {}
+  // The motion test sets the mode itself, whatever was saved (not saved): #motiontest-60 the 60 fps mode, every other
+  // #motiontest link the default 30. (Only phones and tablets skip frames; a computer draws every frame either way.)
+  if (MT) full60 = /[?&#]motiontest-60\b/.test(location.search + location.hash);
+  const fpsMode = () => (full60 ? '60' : '30') + ' fps mode' + (MT ? ' (set by the link; saved setting ignored)' : '')
+    + (touchScr ? ' · in effect: this is a touch screen' : ' · not in effect: a computer draws every frame in either mode');
   function skipFrame(now) {
     if (DIAG.flags.fps30 && !document.hidden) return now - lastFrame < 29;   // (diag.js: 30 everywhere)
     if (DIAG.flags.fps60) return false;

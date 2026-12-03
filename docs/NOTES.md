@@ -4404,6 +4404,10 @@ Investigation of "motion feels less smooth than RA2 though the FPS looks fine"; 
   pans, and shows a card: frame gaps (median, p95, p99, worst), GPU ms where the browser times it, draw and update p95, the frame
   scale, pixel ratio and lighter light before and after (DROPPED if either scale fell), and for the tracked unit the share of
   frames it was drawn still while it moved. Copy results / Run again.
+- **Frame rate:** `#motiontest-60` is the 1x test in the 60 fps mode, set before the first frame (ui.js `full60`), whatever was
+  saved; every other `#motiontest` link sets the default 30. Neither is saved. The card prints the mode and whether it is in
+  effect (only touch screens skip frames; a computer draws every frame in either). Checked on an iPhone 13 profile with 60
+  saved: 60 of 120 screen frames drawn on `#motiontest`, 120 on `#motiontest-60`.
 - **Same art on every link:** `#motiontest` forces HD off (art.js `HD`). With `?motionrs` the art's own detail is still drawn for 1x
   (art.js `FRAME_ART`, `artRound`: HD limbs, plates, wheels), the ground and the frame are not smoothed, and the ground shader reads
   each view pixel's middle (gl.js `uQ`), so only where things sit (and the light, a little finer) differs. Checked: a still scene
