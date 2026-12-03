@@ -1,0 +1,50 @@
+{
+  "updated": "2026-12-03",
+  "slides": [
+    {
+      "src": "copper-bluffs-map.jpg",
+      "title": "New map: Copper Bluffs",
+      "caption": "The first map built for the new look: a river, rocky bluffs and ore fields, seen whole."
+    },
+    {
+      "src": "ore-truck-concept.jpg",
+      "title": "Allied Ore Truck: concept art",
+      "caption": "The new Allied Ore Truck, empty and full of ore. Its gathering drum scoops ore from the ground."
+    },
+    {
+      "src": "mammoth-model.jpg",
+      "title": "Soviet Mammoth Tank: the new model",
+      "caption": "Twin cannons, missile pods and heavy armour, modelled and lit for the new look."
+    },
+    {
+      "src": "copper-bluffs-bridge.jpg",
+      "title": "Copper Bluffs: the river crossing",
+      "caption": "Tanks crossing the new road bridge over the river."
+    },
+    {
+      "src": "light-tanks-teams.jpg",
+      "title": "Allied Light Tanks",
+      "caption": "The new Light Tank from every side, in your colours and the enemy's."
+    },
+    {
+      "src": "copper-bluffs-field.jpg",
+      "title": "Copper Bluffs up close",
+      "caption": "Bases, ore and the bluffs at the game's own zoom."
+    },
+    {
+      "src": "mammoth-battle.jpg",
+      "title": "A Mammoth Tank under fire",
+      "caption": "The new models on a real battlefield."
+    },
+    {
+      "src": "apc-lineup.jpg",
+      "title": "Soviet APCs",
+      "caption": "The new wheeled APCs heading out from the base."
+    },
+    {
+      "src": "mammoth-iphone.jpg",
+      "title": "Close up on iPhone",
+      "caption": "The new look at the game's closest zoom."
+    }
+  ]
+}

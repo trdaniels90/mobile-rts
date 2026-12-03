@@ -23,6 +23,8 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
   game server, until the owner says the RA2 work is complete. **Ask before every change: is it for RA2 or the normal game?**
   Normal-game fixes go on `claude/cross-platform-game-k2d9lb`; bring them here with `git merge origin/claude/cross-platform-game-k2d9lb`.
   In "Releasing" below, on this branch, step 4 publishes to the RA2 build and steps 5a, 6 and 6a do not apply.
+- **Coming soon slides (owner, 2026-12-03):** the community site's home page shows `preview/slides.json` from this branch as
+  a slideshow. When the owner approves a new RA2 piece (a concept, a gate, a map), add a slide there (`preview/README.md`).
 - **Ask which mode before any gameplay or balance change:** single player, online PvP, or both.
   Online battles can have their own rules (see "Online rules" under Next: PvP), so never assume.
 - **Other branches:** allowed only when the owner asks for a temporary feature branch (for a large
