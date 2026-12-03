@@ -4909,7 +4909,7 @@ ranked candidates: `docs/diagnostics.md`.
   and unload cycles go into the next physical-iPhone stability test; the wreck stays in the shared wreck pass; publication waits
   for the RA2 release. Development complete.
 
-## Mobile Construction Yards (`mcv`), Gate 2 models (2026-12-03, RA2 build only; awaiting the owner's approval; no production)
+## Mobile Construction Yards (`mcv`), Gate 2 models (2026-12-03, RA2 build only; approved by the owner at 8a739f5)
 
 - **Owner's brief:** Gate 2 for both approved designs as faction art variants of the one shared `mcv` (the Ore Trucks'
   precedent: rhveh.js `VAR`, a package per faction at integration). Allied: concept A, "Crane Carrier" (the left of the Allied
@@ -4947,3 +4947,24 @@ ranked candidates: `docs/diagnostics.md`.
   plan, clay). Built by `tools/blender/preview/mcv_gate2_sheet.py`.
 - **Next on approval:** Gate 3 (eight directions), then production, packing (`vehicles/mcv/`, `vehicles/mcv_sov/`) and
   integration (rhveh.js `VAR.mcv`). Nothing released.
+
+## Mobile Construction Yards (`mcv`), Gate 3 eight directions (2026-12-03, RA2 build only; awaiting the owner's approval; no production)
+
+- **Owner's brief:** the Gate 2 models at 8a739f5 as the baseline. Allied: geometry kept; the two panel cassettes slightly darker
+  and rougher, nearer the painted Allied Yard's weathered finish, the blue jib still readable at iPhone normal zoom; a before
+  and after crop. Soviet: the approved model unchanged; check that the stack and rear lift frame stay distinct from the Soviet
+  Ore Truck, loaded too. Eight facings at R 4 for both; clipping, ground contact, silhouettes; one lineup beside the finished
+  Ore Trucks at PC and iPhone normal zoom. The shared `mcv` (28 x 16, r 12, instant 3 x 3 deployment) unchanged.
+- **Allied change (`mcv_hd.py`):** a local material `cassette_mcv` on the cassettes' bodies and ribs only (base 0.315/0.307/0.293
+  against the carrier's 0.40/0.392/0.378; metal x0.7, roughness +0.2, more mottle, grain, plate variation, relief and wear).
+  No geometry change; `MC_REV=1` builds the Gate 2 model exactly (the material is not added). The jib separates better
+  against the darker cassettes.
+- **Renders:** Allied eight directions re-rendered at R 4 (96 samples, `MT_CANVAS=64`) and dir0_e at R 12 (the after crop; the
+  before is the Gate 2 render, same settings); Soviet eight directions reused from Gate 2 (same model).
+- **Checks (A_eight):** no alpha on any canvas border, picture or shadow, in any direction (extent at most 15.8 game px across
+  and 20.2 up from the ground point, of 32); the contact shadow under 96 to 100% of each lowest edge (grounded in every
+  direction). Silhouettes (C_lineup): the Soviet MCV's upright stepped block and frames stand clearly above and apart from the
+  Soviet Ore Truck's low open hopper, empty and loaded; the Allied jib and cassettes read as one long ribbed body.
+- **Sheets:** `tools/blender/reference/mcv/gate3/` A_eight, B_cassettes, C_lineup, by `tools/blender/preview/mcv_gate3_sheet.py`.
+- **Next on approval:** Gate 4: 32-facing production, cameo, packing (`vehicles/mcv/`, `vehicles/mcv_sov/`) and integration
+  (rhveh.js `VAR.mcv`). Nothing released.

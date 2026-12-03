@@ -89,6 +89,7 @@ Approval (workflow steps 4-5) and checks (step 11; serve the repo over http firs
     harv_sov_check.js <out dir> [lineup] [dock] [cycle]          # the Soviet tracked Ore Truck in game beside the Allied truck: lineups, docked at the 30% threshold, a full harvest cycle (trace and MP4s)
     harv_sov_gate4_sheet.py <in-game dir> <out.png> [<regressions.txt>]  # its Gate 4 in-game review sheet
     mcv_gate2_sheet.py <repo> <in dir> <out dir> <cy_allies.webp>  # both Mobile Construction Yards' Gate 2 sheets (A close-ups, B same-scale lineup beside both Ore Trucks and the painted Allied Yard at PC and iPhone normal zoom, C elevations, plan, clay, sizes)
+    mcv_gate3_sheet.py <repo> <out dir> <allied R4> <soviet R4> <before R12> <after R12>  # both MCVs' Gate 3 sheets (A eight directions with clipping and ground-contact checks, B the Allied cassettes' finish before and after, C lineup beside both Ore Trucks empty and loaded at PC and iPhone normal zoom, with silhouettes)
     prod_layers_render.py <script> <out> [--dirs ..]   # h/t/g/a layer renders made as production makes them, for gate3_sheet.py --layers
     apc_rev2_sheet.py <repo> <rev 1> <rev 2> <out.png> [--battle <png>]   # the APC's Revision 2 before-and-after sheet (rear views)
 

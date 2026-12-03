@@ -10,7 +10,8 @@ one is tools/blender/mcv_hd.py.
   python3 -I tools/blender/mcv_sov_hd.py <out> preview [--hi]    the 8 directions
   (Elevations, clay, parts: tools/blender/preview/parts_render.py. MT_CANVAS=64.)
 
-Gate 2 (2026-12-03): the model, for the owner's review. Not packed, not in vehicles/, not in the game.
+Gate 2 (2026-12-03): the model, approved by the owner at 8a739f5 (unchanged at Gate 3: the eight directions at R 4). Not packed,
+not in vehicles/, not in the game.
 
 Design (owner's Gate 2 brief): a heavy tracked carrier in its stowed travel pose. Two continuous tracks the full length, their
 front and rear curves bare (the Soviet Ore Truck's lesson: readable at phone zoom), olive steel skirts over the middle; a low

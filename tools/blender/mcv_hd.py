@@ -10,7 +10,8 @@ and production; this file holds only the vehicle's model and its local materials
   python3 -I tools/blender/mcv_hd.py <out> preview [--hi]    the 8 directions
   (Elevations, clay, parts: tools/blender/preview/parts_render.py. MT_CANVAS=64: the jib and its shadow need it.)
 
-Gate 2 (2026-12-03): the model, for the owner's review. Not packed, not in vehicles/, not in the game.
+Gate 2 (2026-12-03): the model, approved by the owner at 8a739f5. Gate 3 (2026-12-03): the cassettes' finish darker and rougher
+(MC_REV=1 builds the Gate 2 model exactly), the eight directions at R 4. Not packed, not in vehicles/, not in the game.
 
 Design (owner's Gate 2 brief): a low eight-wheeled crane carrier in its stowed travel pose. Four axles in two pairs; a
 forward-control cab ahead of them; a long exposed lattice jib, pinned at the rear on a winch house and laid forward over the
@@ -47,6 +48,15 @@ HOOK = len(RH.MATS); RH.MATS.append(pbr('hooksteel_mcv', (0.3, 0.3, 0.31), 0.9, 
 LAMPW = len(RH.MATS); RH.MATS.append(pbr('lamp_mcv', (1.0, 0.92, 0.7), 0.0, 0.3, ao=0, emit=(1.0, 0.86, 0.55)))
 AMBER = len(RH.MATS); RH.MATS.append(pbr('amber_mcv', (0.9, 0.42, 0.04), 0.0, 0.3, ao=0, emit=(0.95, 0.4, 0.03)))
 DK, WHITE, BLK, GLASS, BRIGHT, STEEL = 1, 5, 7, 8, 9, 10
+# Gate 3 (owner, 2026-12-03): the two panel cassettes a little darker and rougher, nearer the painted Yard's weathered finish
+# (a local material for the cassettes' bodies and ribs only; everything else as approved at Gate 2). MC_REV=1 builds Gate 2's.
+REV = int(os.environ.get('MC_REV', '2'))
+if REV >= 2:
+    CAS = len(RH.MATS); RH.MATS.append(pbr('cassette_mcv', (0.315, 0.307, 0.293), ST['metal'] * 0.7, min(0.72, ST['rough'] + 0.2), brushed=1, edge=ST['edge'] * 0.75,
+                                          dark=ST['dark'] * 1.15, mottle=ST['mottle'] * 1.8, grain=ST['grain'] * 1.6, ao=ST['ao'], panel=ST['panel'] * 1.6, grad=ST['grad'],
+                                          bump=ST['bump'] * 1.3, wear=ST['wear'] * 1.5))
+else:
+    CAS = 0
 LAMP = LAMPW
 
 H = Part('hull')
@@ -132,11 +142,11 @@ PROF = [(22.5, DECK), (22.5, 31.0), (20.5, 34.4), (16.0, 36.6), (8.0, 37.3), (0.
 def cas_pts(x, k=1.0, dz=0.0):
     return [(x, sg * y * k, DECK + (z - DECK) * k + dz) for (y, z) in PROF for sg in (1, -1)]
 for (x0, x1) in ((-44.0, -12.0), (-10.0, 22.0)):
-    H.hull(cas_pts(x0) + cas_pts(x1), 0)
+    H.hull(cas_pts(x0) + cas_pts(x1), CAS)
     for xe in (x0, x1): H.hull(cas_pts(xe - 0.6, 1.03) + cas_pts(xe + 0.6, 1.03), DK)          # end frames
     n = 6
     for k in range(1, n):                                                                       # ribs over the top
-        x = x0 + (x1 - x0) * k / n; H.hull(cas_pts(x - 0.35, 1.018) + cas_pts(x + 0.35, 1.018), 0)
+        x = x0 + (x1 - x0) * k / n; H.hull(cas_pts(x - 0.35, 1.018) + cas_pts(x + 0.35, 1.018), CAS)
     for s in (1, -1):
         H.box(((x0 + x1) / 2, s * 22.65, 25.6), (x1 - x0 - 1.4, 0.3, 3.0), TEAM_IDX)             # the blue band
         for k in range(n):                                                                      # latches
