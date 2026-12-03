@@ -7336,7 +7336,7 @@ then 5; 0 before) and 58 -> 38 fps: a graphics driver reset that lost the WebGL 
 - **Gate 4 (on approval):** pack into the game for the Soviets (the Allied `vehicles/harv/` is locked: a second package and
   rhveh.js choosing by faction), in-game checks at PC and iPhone scale including the Refinery dock, regressions.
 
-## Soviet tracked Ore Truck, Gate 4 integration (2026-12-03, RA2 build only; awaiting the owner's final approval; not released)
+## Soviet tracked Ore Truck, Gate 4 integration (2026-12-03, RA2 build only; approved and locked at 79a6ec4; not released)
 
 - **Owner's brief:** integrate the Gate 3 sheets (2294d05), the sprite package chosen by faction, the locked Allied assets and the
   shared `harv` gameplay unchanged; both trucks in game at PC and iPhone scale; a full Soviet harvest and unload cycle with the
@@ -7361,3 +7361,48 @@ then 5; 0 before) and 58 -> 38 fps: a graphics driver reset that lost the WebGL 
   (`tools/blender/reference/harv_sov/`: `VTYPE=harv_sov` / `--type harv_sov`, loaded `VLOAD=1000` / `--load`).
 - **Open:** the wreck as the Allied truck's (the sheets charred), left for the shared wreck pass; physical-iPhone check with the
   Allied truck's harvest cycle in the next stability test.
+- **Locked (owner, 2026-12-03):** "Gate 4 art approved. Lock the tracked Soviet Ore Truck from 79a6ec4." Its art, sheets
+  (`vehicles/harv_sov/`, bb683add6ce0, `pack.py --check`: current) and model (`tools/blender/harv_sov_hd.py`) are not to be changed
+  without the owner; after any renderer, rhveh.js, art.js vehicle drawing, gl.js frame/filter, pack.py or rh_vehicle.py change its
+  regressions run with the others (`VTYPE=harv_sov` / `--type harv_sov`, and `VLOAD=1000` / `--load`). Both factions' full harvest
+  and unload cycles go into the next physical-iPhone stability test; the wreck stays in the shared wreck pass; publication waits
+  for the RA2 release. Development complete.
+
+## Mobile Construction Yards (`mcv`), Gate 2 models (2026-12-03, RA2 build only; awaiting the owner's approval; no production)
+
+- **Owner's brief:** Gate 2 for both approved designs as faction art variants of the one shared `mcv` (the Ore Trucks'
+  precedent: rhveh.js `VAR`, a package per faction at integration). Allied: concept A, "Crane Carrier" (the left of the Allied
+  Gate 1 board): low eight-wheel chassis, long exposed lattice jib pinned over the deck, two closed panel cassettes, hook
+  cradle, recessed outriggers; the weathered steel and restrained blue of the painted Allied Construction Yard
+  (`pics/cy_allies.webp` on `claude/ra2-terrain-integration`, an art reference only; the model work stays here). Soviet: the
+  "Gantry Crawler" sheet: continuous tracks, low forward cab, tall stepped stack of closed steel panels, deep-red rear lift
+  frame, stabilizer feet in the rear bumper, the short ochre tower-crane kit folded along the side above the track, a clear
+  roof profile, the stack tall enough to read beside the Soviet Ore Truck's open hopper at iPhone zoom. Stowed travel pose;
+  deployment animation outside this gate.
+- **Live definition rechecked (unchanged):** data.js `mcv` 28 x 16 game px, r 12, `deploys: 'cy'`, both factions; world.js
+  `deployFob` turns it at once into a Construction Yard (3 x 3 cells) on the nearest clear spot (`deploySpot`), keeping the
+  damage share. No gameplay, collision or deployment change.
+- **Models:** `tools/blender/mcv_hd.py` (Allied) and `tools/blender/mcv_sov_hd.py` (Soviet), concept and preview modes only,
+  `MT_CANVAS=64` (the jib, the stack and their shadows; no clipping at any of the 8 directions). Hull layer only (no turret or
+  gun); the lattice (jib, crane kit) is its own object in the hull layer with a finer bevel. Local materials only: the Allied
+  armour a warmer, rougher, more worn light steel after the painted Yard, the shared royal blue on the team slot (the jib, the
+  deck-edge and cassette bands, the cab band, the star plates, the winch house's cap); the Soviet carrier olive steel, the
+  Yard's panels a grey slab steel, Soviet red (the Heavy Tank's) on the team slot for the two portal frames and hubs, ochre
+  for the crane kit, chrome on the rams.
+  Measured (game px): Allied x -14.16..+14.10, y +-7.95, z 0..13.69 (the jib's head; cassettes 9.35, cab roof 9.25, deck 4.9,
+  tyres 4.3 across); Soviet x -14.17..+14.01, y +-8.02 (hub caps), z 0.14..14.75 (the rear crosshead's lugs; the stack's top
+  course 13.65, cab roof 7.6, track top run 4.4).
+- **Stowage (what deploys later):** Allied: the jib lies forward from its root pin on the rear winch house (hoist drum between
+  the blue cheek plates) to a saddle on two hazard-marked posts behind the cab; the hook block hangs short from the head
+  sheaves and its hook sits in a striped cradle on the cab roof; the Yard's wall and roof panels ride in the two closed
+  cassettes (strapped, lifting eyes on top); four outrigger beams sit in pockets behind the rear wheels and under the cab, ends
+  flush and striped, jacks retracted, feet tucked up. Soviet: the Yard's panels are the stack itself (seven courses, stepped
+  down toward the cab), clamped by the middle portal frame and the rear lift frame, whose two hydraulic rams stand on the
+  stack's rear face; the tower-crane kit (a folded lattice mast section and its slewing winch) is clamped along each side
+  between the frames, above the track skirts; two stabilizer feet are folded into pockets in the striped rear bumper.
+- **Sheets:** `tools/blender/reference/mcv/gate2/` A_models (R 12 front and rear three-quarters, both sides), B_lineup (one
+  world scale beside the finished Allied and Soviet Ore Trucks from their packed sheets and the painted Allied Yard at its
+  in-game size: enlarged, PC 1440 x 900 normal zoom, iPhone 13 normal zoom), C_geometry (true side, front and rear elevations,
+  plan, clay). Built by `tools/blender/preview/mcv_gate2_sheet.py`.
+- **Next on approval:** Gate 3 (eight directions), then production, packing (`vehicles/mcv/`, `vehicles/mcv_sov/`) and
+  integration (rhveh.js `VAR.mcv`). Nothing released.
