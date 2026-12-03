@@ -23,6 +23,7 @@ const [out, BUSY = '9', CLIP = '40', map = 'village', seed = '11'] = process.arg
     __ps.mapId = map;
     __ps.startGame(+seed, Array.from({ length: 4 }, (_, i) => ({ faction: i % 2 ? 'soviets' : 'allies', ally: i % 2, ai: true, diff: 'normal' })));
     for (const t of G.teams) { t.isAI = true; t.auto = true; }
+    document.getElementById('menu').hidden = true; G.paused = false;   // (the battle on screen, not the menu)
     for (let i = 0; i < busy * 60 * 30; i++) __ps.update(1 / 30);
     // then on, 10 s at a time, until a fight: the unit with the most enemies within 10 cells (at least 6)
     let best = null, bn = -1;
@@ -78,7 +79,7 @@ const [out, BUSY = '9', CLIP = '40', map = 'village', seed = '11'] = process.arg
     fs.writeFileSync(path.join(dir, 'frames.txt'), list);
     fs.writeFileSync(path.join(dir, 'sync.json'), JSON.stringify({ audioWall0: r.wall0, videoWall0: f.length ? f[0][0] : null, frames: f.length }));
   };
-  const cam = async () => p.evaluate((w) => { const c = __ps.cam; c.z = 1.6; c.x = w.x - innerWidth * 0.4 / c.z; c.y = w.y - innerHeight * 0.5 / c.z; }, where);
+  const cam = async () => p.evaluate((w) => { document.getElementById('menu').hidden = true; __ps.cam.z = 1.4; UIBridge.lookAt(w.x, w.y); }, where);
   await cam();
   // 1. the battle itself, at 1x: two seconds in, then CLIP seconds filmed
   await p.waitForFunction((t) => G.t >= t, where.t + 3, { timeout: 60000, polling: 50 });
