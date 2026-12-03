@@ -4317,3 +4317,13 @@ player to their other devices **automatically**; the newer copy of a slot wins.
 - **"Page cannot be reached" on Cloudflare** (fixed 2026-12-02): Cloudflare redirects `x.html` to `x`, and sw.js answered page
   loads with the redirected response, which browsers refuse. Links now have no `.html`, sw.js skips `community/`, and a
   redirected page load gets a real redirect (`Response.redirect`).
+
+### Leaderboard maps and the Stats page (2026-12-03)
+
+- **Leaderboard map:** `get_leaderboard` (schema.sql) returns `map` (`stats->>'map'`; co-op: the battle's). Changing the result
+  type needs `drop function` first. Games reported before maps were kept show "–". The game's own board (report.js) ignores the
+  column; showing it in the game too would be a game release.
+- **Stats page** (`community/stats.html`, nav "Stats"): one call, `community_stats()` (community.sql, security definer, anon can
+  call) returns jsonb: `totals`, `maps`, `sides`, `difficulties` (skirmish only), `modes`, and `top_kills`, `top_play`, `top_wins`
+  (public profiles only, opt-out respected). Matches under 30 s are left out. Kills are each reporting side's `killed`.
+- **Map names** for the site are in `MAP_NAMES` in `community/assets/site.js`: add a new map there as well as in `src/maps.js`.

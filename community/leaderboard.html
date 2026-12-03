@@ -14,7 +14,7 @@
 <main id="main">
 <div class="wrap">
   <div class="page-head"><h1>Leaderboard</h1><p>The five best scores at each difficulty, each commander's best only. The same board as in the
-    game. Score: 10 a kill, 50 a building destroyed, 1 per 100 ore, a bonus for a fast win, times the difficulty.</p></div>
+    game, with the map each was won on. Totals for everyone are on the <a href="stats">Stats</a> page. Score: 10 a kill, 50 a building destroyed, 1 per 100 ore, a bonus for a fast win, times the difficulty.</p></div>
   <div class="tabs" role="tablist" id="mode">
     <button type="button" role="tab" data-m="skirmish" aria-selected="true">Skirmish</button>
     <button type="button" role="tab" data-m="pve" aria-selected="false">Online co-op</button>
@@ -34,8 +34,8 @@
       if (!rows.length) { board.innerHTML = RH.empty('No wins on the board yet', '<p>Win a battle and give your name in the debrief to be the first.</p>'); return; }
       const by = {}; rows.forEach((r) => (by[r.difficulty] = by[r.difficulty] || []).push(r));
       board.innerHTML = ['hard', 'normal', 'easy'].filter((d) => by[d]).map((d) => `<h2>${RH.cap(d)}</h2><div class="table-wrap"><table>
-        <thead><tr><th>#</th><th>Commander</th><th>Side</th><th class="num">Time</th><th class="num">Score</th><th>Date</th></tr></thead><tbody>
-        ${by[d].map((r) => `<tr><td class="${r.rank == 1 ? 'rank1' : ''}">${r.rank}</td><td>${prof(r.player_name)}</td><td>${RH.esc(RH.cap(r.side))}</td>
+        <thead><tr><th>#</th><th>Commander</th><th>Side</th><th>Map</th><th class="num">Time</th><th class="num">Score</th><th>Date</th></tr></thead><tbody>
+        ${by[d].map((r) => `<tr><td class="${r.rank == 1 ? 'rank1' : ''}">${r.rank}</td><td>${prof(r.player_name)}</td><td>${RH.esc(RH.cap(r.side))}</td><td${r.map ? '' : ' class="muted" title="Not recorded for older games"'}>${RH.esc(RH.mapName(r.map))}</td>
           <td class="num">${RH.mins(r.duration_s)}</td><td class="num">${Number(r.score).toLocaleString()}</td><td>${RH.when(r.ended_at)}</td></tr>`).join('')}
         </tbody></table></div>`).join('');
     } catch (e) {

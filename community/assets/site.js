@@ -17,7 +17,7 @@ const RH = (() => {
     // that redirect into "page cannot be reached". GitHub Pages and Cloudflare both serve foo as foo.html.
     ['./', 'Home', 'index'], ['gallery', 'Gallery'], ['updates', 'Updates'],
     ['windows', 'Windows'], ['mac', 'macOS'], ['bugs', 'Bug board'],
-    ['leaderboard', 'Leaderboard'], ['players', 'Players'],
+    ['leaderboard', 'Leaderboard'], ['stats', 'Stats'], ['players', 'Players'],
   ];
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -134,10 +134,15 @@ const RH = (() => {
   const mb = (n) => (n / 1048576).toFixed(0) + ' MB';
   const when = (d) => new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
   const mins = (s) => s == null ? '–' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  // Map names by id (src/maps.js MAPS: keep in step when a map is added). A custom map from the editor has its own id.
+  const MAP_NAMES = { bridge: 'A Bridge Too Far', river: 'Three Crossings', snowbound: 'Snowbound', lakes: 'Lakeside', twinlakes: 'Twin Lakes',
+    village: 'Crossroads Village', city: 'Rivergate City', frost: 'Frostlight Valley', marsh: 'Heron Fen', berlin: 'Berlin', isles: 'Twin Isles' };
+  const mapName = (id) => !id ? '–' : MAP_NAMES[id] || 'Custom map';
+  const hours = (s) => { s = Number(s) || 0; const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? `${h.toLocaleString()}h ${m}m` : `${m}m`; };
   const cap = (s) => s ? s[0].toUpperCase() + s.slice(1) : '';
 
   function empty(title, html) { return `<div class="empty"><strong>${esc(title)}</strong>${html || ''}</div>`; }
 
   document.addEventListener('DOMContentLoaded', chrome);
-  return { SB_URL, REPO, GAME, esc, $, rpc, Missing, session, myName, upload, shrink, releases, newestAsset, gameVersion, mb, when, mins, cap, empty };
+  return { SB_URL, REPO, GAME, esc, $, rpc, Missing, session, myName, upload, shrink, releases, newestAsset, gameVersion, mb, when, mins, cap, empty, mapName, hours };
 })();

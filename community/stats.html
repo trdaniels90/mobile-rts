@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stats · Red Horizon community</title>
+<meta name="description" content="Every Red Horizon battle added up: kills, play time, the most played maps and sides.">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="icon" href="../icons/icon.svg">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js"></script>
+</head>
+<body data-page="stats">
+<main id="main">
+<div class="wrap">
+  <div class="page-head"><h1>Stats</h1><p>Every reported battle added up, from all players: skirmish, online co-op and online battles.
+    Battles shorter than 30 seconds are left out. Each player counts their own side's kills. The top commanders lists only show players
+    with a public service record.</p></div>
+  <div id="out" class="loading">Loading the stats…</div>
+</div>
+</main>
+<script>
+(async () => {
+  const out = document.getElementById('out'), n = (v) => Number(v || 0).toLocaleString();
+  const pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '–';
+  const bar = (v, max) => `<span class="bar"><i style="width:${max ? Math.max(2, Math.round(100 * v / max)) : 0}%"></i></span>`;
+  const table = (head, rows) => `<div class="table-wrap"><table><thead><tr>${head.map((h) => `<th${h[1] ? ' class="num"' : ''}>${h[0]}</th>`).join('')}</tr></thead>
+    <tbody>${rows.join('')}</tbody></table></div>`;
+  const MODES = { skirmish: 'Skirmish', pve: 'Online co-op', pvp: 'Online battle' };
+  const who = (x) => `<a href="player?name=${encodeURIComponent(x.name)}">${RH.esc(x.name)}</a>`;
+  try {
+    const s = await RH.rpc('community_stats', {});
+    const t = s.totals || {};
+    out.className = '';
+    if (!t.matches) { out.innerHTML = RH.empty('No battles reported yet', '<p>Play a battle and the totals start here.</p>'); return; }
+    const tiles = [[n(t.matches), 'Battles fought'], [n(t.commanders), 'Commanders'], [RH.hours(t.play_s), 'Total play time'],
+      [n(t.kills), 'Enemies destroyed'], [n(t.buildings), 'Buildings destroyed'], [n(t.lost), 'Units lost'],
+      [n(t.ore), 'Ore harvested'], [pct(t.wins, t.wins + t.losses), 'Win rate'], [RH.mins(t.avg_s), 'Average battle'], [RH.mins(t.longest_s), 'Longest battle']];
+    const maps = s.maps || [], mMax = Math.max(0, ...maps.map((m) => m.matches));
+    const tops = [['Most enemies destroyed', s.top_kills, (x) => n(x.kills)], ['Most play time', s.top_play, (x) => RH.hours(x.play_s)],
+      ['Most wins', s.top_wins, (x) => n(x.wins)]];
+    out.innerHTML = `<div class="stats">${tiles.map(([v, l]) => `<div class="stat"><b>${RH.esc(v)}</b><span>${l}</span></div>`).join('')}</div>
+      <h2>Most played maps</h2>
+      ${maps.length ? table([['Map'], ['Battles', 1], [''], ['Wins', 1], ['Enemies destroyed', 1], ['Play time', 1]], maps.map((m) =>
+        `<tr><td>${RH.esc(RH.mapName(m.map))}</td><td class="num">${n(m.matches)}</td><td>${bar(m.matches, mMax)}</td><td class="num">${n(m.wins)}</td>
+         <td class="num">${n(m.kills)}</td><td class="num">${RH.hours(m.play_s)}</td></tr>`))
+        + '<p class="muted">Older battles did not record their map, so they are not in this table.</p>'
+        : RH.empty('No maps recorded yet', '')}
+      <div class="cols">
+        <div><h2>Sides</h2>${table([['Side'], ['Battles', 1], ['Wins', 1], ['Losses', 1], ['Win rate', 1]], (s.sides || []).map((x) =>
+          `<tr><td>${RH.esc(RH.cap(x.side))}</td><td class="num">${n(x.matches)}</td><td class="num">${n(x.wins)}</td><td class="num">${n(x.losses)}</td><td class="num">${pct(x.wins, x.wins + x.losses)}</td></tr>`))}</div>
+        <div><h2>Skirmish difficulty</h2>${table([['Difficulty'], ['Battles', 1], ['Wins', 1], ['Losses', 1], ['Win rate', 1]], (s.difficulties || []).map((x) =>
+          `<tr><td>${RH.esc(RH.cap(x.difficulty))}</td><td class="num">${n(x.matches)}</td><td class="num">${n(x.wins)}</td><td class="num">${n(x.losses)}</td><td class="num">${pct(x.wins, x.wins + x.losses)}</td></tr>`))}</div>
+        <div><h2>Modes</h2>${table([['Mode'], ['Battles', 1], ['Play time', 1]], (s.modes || []).map((x) =>
+          `<tr><td>${RH.esc(MODES[x.mode] || x.mode)}</td><td class="num">${n(x.matches)}</td><td class="num">${RH.hours(x.play_s)}</td></tr>`))}</div>
+      </div>
+      <h2>Top commanders</h2>
+      <div class="cols">${tops.map(([h, rows, val]) => `<div><h3>${h}</h3>${rows && rows.length
+        ? table([['#'], ['Commander'], ['', 1]], rows.map((x, i) => `<tr><td class="${i ? '' : 'rank1'}">${i + 1}</td><td>${who(x)}</td><td class="num">${val(x)}</td></tr>`))
+        : '<p class="muted">No public records yet.</p>'}</div>`).join('')}</div>`;
+  } catch (e) {
+    out.className = '';
+    out.innerHTML = e instanceof RH.Missing
+      ? RH.empty('Stats are not connected yet', '<p>They show here once <code>community_stats</code> from <code>supabase/community.sql</code> is applied.</p>')
+      : RH.empty('The stats could not be reached', '<p>Check your connection and try again.</p>');
+  }
+})();
+</script>
+</body>
+</html>

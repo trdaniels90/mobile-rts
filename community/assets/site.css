@@ -85,3 +85,7 @@ textarea{min-height:110px;resize:vertical}
 footer{border-top:1px solid var(--line);margin-top:56px;padding:22px 0 40px;color:var(--dim);font-size:14px}
 footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
 .shot.waiting{border-color:var(--gold)}.shot .acts{display:block;margin-top:8px}
+/* Stats page: a row's share as a bar behind the number */
+.bar { position: relative; display: block; height: 8px; min-width: 80px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; }
+.bar i { position: absolute; inset: 0 auto 0 0; background: var(--red); border-radius: 4px; }
+.cols { display: grid; gap: 0 24px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }

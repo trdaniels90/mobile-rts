@@ -220,3 +220,43 @@ on conflict (id) do update set public = excluded.public, file_size_limit = exclu
 drop policy if exists "gallery: own folder" on storage.objects;
 create policy "gallery: own folder" on storage.objects for insert to authenticated
   with check (bucket_id = 'gallery' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- ---------- Stats page (community/stats.html) ----------
+-- Totals over every reported match (each phone reports its own side, so kills are counted once per side
+-- that played): matches, commanders (devices), play time, kills, buildings destroyed, ore; and by map,
+-- side, difficulty and mode. top_* list only public profiles (the opt-out is respected). Matches shorter
+-- than 30 seconds are left out (a start then straight back to the menu).
+create or replace function public.community_stats()
+returns jsonb language sql stable security definer set search_path = '' as $$
+  with m as (
+    select x.mode, x.side, x.difficulty, x.result, x.duration_s, x.user_id, x.device_id, x.stats->>'map' as map,
+           x.stats->'teams'->coalesce((x.stats->>'player')::int, 0)->'stats' as s
+    from public.matches x where x.duration_s >= 30
+  ), k as (
+    select m.*, coalesce((s->>'killed')::numeric, 0) as kills, coalesce((s->>'bldKilled')::numeric, 0) as bld,
+           coalesce((s->>'harvested')::numeric, 0) as ore, coalesce((s->>'lost')::numeric, 0) as lost
+    from m
+  ), pub as (
+    select p.name, sum(k.kills)::bigint as kills, sum(k.duration_s)::bigint as play_s, count(*) as matches,
+           count(*) filter (where k.result = 'win') as wins
+    from k join public.profiles p on p.id = k.user_id where p.public group by p.name
+  )
+  select jsonb_build_object(
+    'totals', (select jsonb_build_object('matches', count(*), 'commanders', count(distinct device_id), 'play_s', coalesce(sum(duration_s), 0),
+        'kills', coalesce(sum(kills), 0), 'lost', coalesce(sum(lost), 0), 'buildings', coalesce(sum(bld), 0), 'ore', round(coalesce(sum(ore), 0)),
+        'wins', count(*) filter (where result = 'win'), 'losses', count(*) filter (where result = 'loss'),
+        'longest_s', coalesce(max(duration_s), 0), 'avg_s', coalesce(round(avg(duration_s)), 0)) from k),
+    'maps', (select coalesce(jsonb_agg(r order by r.matches desc), '[]') from (select map, count(*) as matches, count(*) filter (where result = 'win') as wins,
+        sum(duration_s) as play_s, sum(kills)::bigint as kills from k where map is not null group by map) r),
+    'sides', (select coalesce(jsonb_agg(r order by r.matches desc), '[]') from (select side, count(*) as matches, count(*) filter (where result = 'win') as wins,
+        count(*) filter (where result = 'loss') as losses from k group by side) r),
+    'difficulties', (select coalesce(jsonb_agg(r order by case r.difficulty when 'easy' then 0 when 'normal' then 1 else 2 end), '[]') from (select difficulty, count(*) as matches,
+        count(*) filter (where result = 'win') as wins, count(*) filter (where result = 'loss') as losses from k where mode = 'skirmish' and difficulty is not null group by difficulty) r),
+    'modes', (select coalesce(jsonb_agg(r order by r.matches desc), '[]') from (select mode, count(*) as matches, sum(duration_s) as play_s from k group by mode) r),
+    'top_kills', (select coalesce(jsonb_agg(r), '[]') from (select name, kills, matches from pub order by kills desc, name limit 10) r),
+    'top_play', (select coalesce(jsonb_agg(r), '[]') from (select name, play_s, matches from pub order by play_s desc, name limit 10) r),
+    'top_wins', (select coalesce(jsonb_agg(r), '[]') from (select name, wins, matches from pub order by wins desc, matches, name limit 10) r)
+  );
+$$;
+revoke all on function public.community_stats() from public;
+grant execute on function public.community_stats() to anon, authenticated;
