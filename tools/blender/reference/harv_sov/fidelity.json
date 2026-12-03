@@ -1,42 +1,42 @@
 {
- "sheets_hash": "bb683add6ce0",
+ "sheets_hash": "bb90d1ba2da3",
  "face": 2.35,
  "configs": {
   "iphone-norm": {
-   "kept": 0.472,
-   "diff": 16.4,
-   "scale": 0.75,
-   "level": 2,
-   "frameRS": 2,
+   "kept": 0.37,
+   "diff": 39.5,
+   "scale": 1.125,
+   "level": 4,
+   "frameRS": 4,
    "night": 0
   },
   "iphone-max": {
-   "kept": 0.993,
-   "diff": 13.5,
+   "kept": 1.004,
+   "diff": 41.8,
    "scale": 2.625,
    "level": 4,
    "frameRS": 4,
    "night": 0
   },
   "pc1-norm": {
-   "kept": 0.833,
-   "diff": 13.6,
-   "scale": 0.75,
+   "kept": 0.786,
+   "diff": 37.7,
+   "scale": 0.688,
    "level": 4,
    "frameRS": 4,
    "night": 0
   },
   "pc2-max": {
-   "kept": 1.193,
-   "diff": 11.2,
+   "kept": 1.182,
+   "diff": 42.3,
    "scale": 1.75,
    "level": 4,
    "frameRS": 4,
    "night": 0
   },
   "night-iphone-max": {
-   "kept": 0.49,
-   "diff": 30.6,
+   "kept": 0.515,
+   "diff": 40.6,
    "scale": 2.625,
    "level": 4,
    "frameRS": 4,

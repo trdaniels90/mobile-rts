@@ -2856,6 +2856,22 @@ taps on the menu are not lost; a timer in `index.html` removes it after 20 s wha
 puts the picture in the page as a data URI (`scripts/build-single-file.py`); `sw.js` caches it. Measured on a headless
 iPhone at 4x CPU throttle: shown at 0.4 s, gone after the last startup long task.
 
+### When the card closes (V13 Phase 3, 2026-12-03, terrain integration branch, both modes)
+
+The card used to close 3 s in (`LOAD_MAX`) once frames had been smooth for 0.6 s, even with this battle's unit sheets still
+loading; they were then decoded in the first seconds of play (the stalls just after the card). Now (ui.js `loading`):
+- **Essential parts:** the unit sprite sheets in this battle's colours (`SpriteSheets`), **the HD vehicles in every side's
+  colours** (`RHVeh.prepare`, called from `newGround`), the ground (or the resident compressed ground), crags, resources,
+  bridge, generic pictures. Nothing else is waited for (other maps, the other renderer's levels, cameos).
+- **`RHVeh.prepare(teams)`:** for each vehicle package a faction in the battle uses, once its files are in, decodes it once and
+  makes each side's set at the level `frame()` will ask for now (WebGL's frame resolution; 1 for the 2D way), one set per
+  yield, then closes it. Before, a side not in a package's own colours (a teammate's green or amber, a second Soviet side) had
+  its sets made on the main thread during battle (`frame` -> `fetchSets`). A package that fails is skipped (voxel, as before).
+- **Closing (`GLR.loadInfo.why`):** `ready` (all in, frames smooth for `SETTLE_MS`); `unsettled` (all in, frames still late
+  `SETTLE_AFTER` 8 s later, 20 s in a lobby); `stalled` (no progress for `STALL_MS` 20 s: the battle starts without the part,
+  named in `missing`); `cap` (`LOAD_CEIL` 90 s while still moving). Failures are listed in `loadInfo.failed` (sheets,
+  vehicles) and count as done. `loadInfo.veh` gives the vehicle sets made and their time; `stages.vehicles` when they were in.
+
 ## Screen jumping on its own (after 2026.11.22.1, bug fix, both modes)
 
 Owner (PC): "when zoomed in and idle around my base the screen seems to jump around on its own". `snapZ` rounded the zoom to
@@ -7367,6 +7383,11 @@ then 5; 0 before) and 58 -> 38 fps: a graphics driver reset that lost the WebGL 
   regressions run with the others (`VTYPE=harv_sov` / `--type harv_sov`, and `VLOAD=1000` / `--load`). Both factions' full harvest
   and unload cycles go into the next physical-iPhone stability test; the wreck stays in the shared wreck pass; publication waits
   for the RA2 release. Development complete.
+- **At 30 degrees (terrain integration branch, V13 Phase 3, 2026-12-03):** re-rendered from the unchanged locked model at the
+  integration branch's camera (`ELEV` 30), as the other eight vehicles were: production, ore overlay and cameo, packed with
+  `--native soviets` (hash bb90d1ba2da3; sheets 2008 x 232, from 240 at 33.4). Team colours clean (`team_check32`), clipping and
+  pivots fine on all 32 facings (`verify_layers`; its muzzle check does not apply to a gunless truck), fidelity baselines
+  rewritten and re-checked empty and loaded ("matches the approved reference"). `claude/ra2` keeps the 33.4-degree package.
 
 ## Mobile Construction Yards (`mcv`), Gate 2 models (2026-12-03, RA2 build only; awaiting the owner's approval; no production)
 
