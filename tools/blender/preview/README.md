@@ -85,6 +85,7 @@ Approval (workflow steps 4-5) and checks (step 11; serve the repo over http firs
     harv_check.js <out> [lineup] [dock] [video] [wreck] [night] ; harv_gate4_sheet.py <repo> <out> <layers> <gate2 r4_l> <ingame> [<team log>]   # the Ore Truck's Gate 4 checks and sheets A-D
     harv_sov_gate1_sheet.py <repo> <concept> <out dir>   # the Soviet tracked Ore Truck's Gate 1 sheet: envelope empty and loaded beside the finished Allied truck, ore-path diagram
     harv_sov_gate2_sheet.py <repo> <render dir> <out dir>  # the Soviet tracked Ore Truck's Gate 2 sheets (A close-ups, B gameplay scale beside the btr and the Allied truck, C geometry) from harv_sov_hd.py concept renders
+    harv_sov_gate3_sheet.py <repo> <out dir> <layers dir> <packed root> [<team log>]  # the Soviet tracked Ore Truck's Gate 3 production review (A inventory and the 32-facing overlay check against loadref, B 32 facings empty and loaded, C the Refinery angle and team colours)
     prod_layers_render.py <script> <out> [--dirs ..]   # h/t/g/a layer renders made as production makes them, for gate3_sheet.py --layers
     apc_rev2_sheet.py <repo> <rev 1> <rev 2> <out.png> [--battle <png>]   # the APC's Revision 2 before-and-after sheet (rear views)
 

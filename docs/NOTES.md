@@ -4835,7 +4835,7 @@ private `--diag` build, or with `?debug=1` on localhost or a file (players' buil
 changes. The private diagnostics artifact, how to test on a phone, how to read the data, the evidence from Supabase and the
 ranked candidates: `docs/diagnostics.md`.
 
-## Soviet tracked Ore Truck, Gate 2 model (2026-12-02, RA2 build only; awaiting the owner's approval; no sprite production)
+## Soviet tracked Ore Truck, Gate 2 model (2026-12-02, RA2 build only; approved by the owner at ad0e9a8)
 
 - **Owner's brief:** cab, cutter drum, exposed elevator and flared hopper from the picked wheeled illustration; continuous
   tracks and the 24 x 14.8 game px envelope from the Gate 1 sheet; tracks readable at iPhone zoom; uneven ore with the rim
@@ -4852,3 +4852,27 @@ ranked candidates: `docs/diagnostics.md`.
   measurements). Built by `tools/blender/preview/harv_sov_gate2_sheet.py`.
 - **Next on approval:** Gate 3 (32 directions, production renders and the heap overlay), still only the Soviet side;
   `ONLY.harv` in rhveh.js becomes both factions only at Gate 4.
+
+## Soviet tracked Ore Truck, Gate 3 production (2026-12-03, RA2 build only; awaiting the owner's review before Gate 4 integration)
+
+- **Owner's brief:** all 32 facings from the model reviewed in ad0e9a8, one hull sheet and a separate ore overlay; check the
+  overlay's alignment and the hopper rim's occlusion at every facing, above all at the Refinery angle; locked Allied assets and
+  the shared `harv` gameplay untouched.
+- **Steps (harv_sov_hd.py, the Allied truck's, copied locally so rh_vehicle.py and the locked vehicles are untouched):**
+  `<layers> production` (the empty truck, 96 samples), `HV_LOAD=1 <layers> overlay` (the ore with the hull as a holdout: the
+  lip, walls and elevator rails cut it), `HV_LOAD=1 <dir> cameo --hi` (loaded), `HV_LOAD=1 <layers> loadref` (the whole loaded
+  truck in one piece at the 32 facings: the overlay check's reference, never packed). `fix_masks` (the btr's red test): 633 px
+  in the layers, 21 in the cameo. About 45 minutes for the batch.
+- **Packed for review only** (`pack.py <layers> <review root> harv --cameo <dir> --native soviets`, not into the repo's
+  vehicles/): hash bb683add6ce0, 1126 KB (colour 2008 x 240, shadow 1988 x 148), hull and heap frames at 32 facings, 7.5 MB
+  decoded; manifest kept as `tools/blender/reference/harv/soviet/gate3/manifest-review.json`.
+- **Checks** (`tools/blender/reference/harv/soviet/gate3/`, `harv_sov_gate3_sheet.py`): clipping 0 px, pivots 0 off the grid;
+  overlay against loadref: best shift (0, 0) at all 32 facings, mean difference 3.2-4.6 /255 over the truck and 5.2-8.3 in the
+  hopper (render noise and the ore's bounce light on the inner walls), ore outside the hull's outline 37 px in all (rock tips
+  over the rear wall at facings 0-8 and 31); at the Refinery facing 24 the lip, walls and elevator rails stand in front of the
+  ore exactly as in the one-piece render. One shading line (about 5 game px, 1 px) along the lower edge of the hopper's front
+  left wall is brighter in the one-piece loaded render than in the empty hull; it is in the hull frame, the same empty or
+  loaded in game, not an overlay fault. Team colours (team_check32.py): red outside the mask 0 px at every level; masked but
+  not red 7213 / 1900 / 344 px (dark shaded red under the mask), every side's colours clean in sheet C.
+- **Gate 4 (on approval):** pack into the game for the Soviets (the Allied `vehicles/harv/` is locked: a second package and
+  rhveh.js choosing by faction), in-game checks at PC and iPhone scale including the Refinery dock, regressions.
