@@ -4,6 +4,13 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.03.3', date: '3 December 2026', title: 'Smoother late games', groups: [
+    ['Fixed', [
+      'Late in big battles the game no longer stutters when computer units are sent to a spot shut in by buildings or walls: they now head for the nearest open ground beside it at once.',
+      'Units that cannot reach where they were sent no longer keep working out the same failed route again and again, and still move off as soon as a way opens.',
+      'Online battles: the game server no longer pauses briefly the first time each kind of building is damaged, which could hold up the battle for everyone in the room.',
+    ]],
+  ] },
   { v: '2026.12.03.2', date: '3 December 2026', title: 'Build orders in replays on a computer', groups: [
     ['New', [
       'Watching a replay on a computer (a window at least 1280 wide, with a mouse), a build-order panel replaces the small cards beside the map: each player\'s money, power and kills (click a player for more), what every player is producing now, and the build history with names, pictures and times. Filter it by player or to structures only; "+ Free" adds units that arrived without being built, like crew and reinforcements.',

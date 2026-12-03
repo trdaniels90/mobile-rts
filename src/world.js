@@ -1868,8 +1868,45 @@ function cornerShut(a, b) {
   return !freeCell(idx(bx, ay)) && !freeCell(idx(ax, by));
 }
 
-function nearestFreeCell(c, maxR) {
-  if (freeCell(c)) return c;
+// The free cells joined to c (moves as findPath makes them), if there are at most max of them; null if more.
+const POCKET_MAX = 48;
+function pocketOf(c, max) {
+  const seen = new Set([c]), q = [c];
+  while (q.length) {
+    const k = q.pop(), x = cellX(k), y = cellY(k);
+    for (let i = 0; i < 8; i++) {
+      const dx = DIRS8[i][0], dy = DIRS8[i][1], nx = x + dx, ny = y + dy;
+      if (!inMap(nx, ny)) continue;
+      const n = idx(nx, ny);
+      if (seen.has(n) || !freeCell(n) || (dx && dy && (!freeCell(idx(x + dx, y)) || !freeCell(idx(x, y + dy))))) continue;
+      if (seen.size >= max) return null;
+      seen.add(n); q.push(n);
+    }
+  }
+  return seen;
+}
+// Where findPath should head for goal t from s: t itself, unless t is in a small sealed pocket s is not in (and s is not in
+// one of its own, where the search is short anyway); then the nearest free cell outside it within 12 cells that is not in
+// another sealed pocket s is not in (two pockets side by side: the first answer can be inside the second). If every
+// candidate is sealed off, t (the full search, as before). A candidate in a big region is taken: it may still be across
+// water from s, which only the search can tell.
+function pocketExit(s, t) {
+  const p0 = pocketOf(t, POCKET_MAX);
+  if (!p0 || p0.has(s)) return t;
+  const ps = pocketOf(s, POCKET_MAX);
+  if (ps) return t;
+  const skip = new Set(p0);
+  for (let i = 0; i < 8; i++) {
+    const t2 = nearestFreeCell(t, 12, skip);
+    if (t2 < 0) return t;
+    const p2 = pocketOf(t2, POCKET_MAX);
+    if (!p2) return t2;
+    for (const c of p2) skip.add(c);
+  }
+  return t;
+}
+function nearestFreeCell(c, maxR, not) {   // (not: a set of cells to pass over, findPath's pocket)
+  if (freeCell(c) && !(not && not.has(c))) return c;
   const cx = cellX(c), cy = cellY(c);
   for (let rad = 1; rad <= (maxR || 10); rad++) {
     let best = -1, bd = Infinity;
@@ -1877,7 +1914,7 @@ function nearestFreeCell(c, maxR) {
       for (let x = cx - rad; x <= cx + rad; x++) {
         if (Math.max(Math.abs(x - cx), Math.abs(y - cy)) !== rad || !inMap(x, y)) continue;
         const n = idx(x, y);
-        if (!freeCell(n)) continue;
+        if (!freeCell(n) || (not && not.has(n))) continue;
         const d = Math.hypot(x - cx, y - cy);
         if (d < bd) { bd = d; best = n; }
       }
@@ -1936,6 +1973,9 @@ function pathField(sx, sy, maxCost) {
 //   PATH_SHARE_T s ago, in a straight line of that route's first cell, takes a copy of its cells (smoothed for itself).
 // - A search that never reached its goal remembers the nearest cell it got to; for PATH_FAIL_T s, units starting within
 //   PATH_FAIL_R cells of it head for that cell instead (where the failed search would have sent them anyway).
+//   One that got no nearer than its own start is remembered too, but only answers a search from that same cell (no route,
+//   as the search found): a computer's guard spot it cannot reach was searched to the limit every step, 20-45 ms each,
+//   the biggest stutter of a late game (2026-12-03).
 const PATH_SHARE_T = 1, PATH_SHARE_R = 2, PATH_FAIL_T = 3, PATH_FAIL_R = 12;
 let pathMemo = { G: null, share: new Map(), fail: new Map() };
 const pathPassKey = () => (G.wallN && MOVER ? (G.teams[MOVER.team] ? G.teams[MOVER.team].ally : MOVER.team) + (MOVER.cls === 'inf' ? 'i' : '') : '');
@@ -1948,8 +1988,14 @@ function findPath(sx, sy, tx, ty, rad) {
   if (!freeCell(s)) s = nearestFreeCell(s, 3);
   if (s < 0 || t < 0) return null;
   if (pathMemo.G !== G) pathMemo = { G, share: new Map(), fail: new Map() };
-  const pk = pathPassKey(), fm = pathMemo.fail.get(t + '|' + pk);
-  if (memoFresh(fm, PATH_FAIL_T) && cellsNear(s, fm.s, PATH_FAIL_R)) { t = fm.best; exactEnd = false; }
+  // A goal in a small sealed pocket (a free cell shut in by buildings or walls) that the start is not in: head for the nearest
+  // open cell outside it that is not itself in another sealed pocket (pocketExit). Before, the search ran through the start's
+  // whole region (12,000+ cells, 20-45 ms) to end up beside the pocket anyway: the biggest stutter of a late game (computer
+  // units guarding such a cell, 2026-12-03). Done before the memo below, so its keys are the goal actually searched for.
+  if (s !== t) { const t2 = pocketExit(s, t); if (t2 !== t) { t = t2; exactEnd = false; } }
+  const pk = pathPassKey(), failKey = t + '|' + pk, fm = pathMemo.fail.get(failKey), fresh = memoFresh(fm, PATH_FAIL_T);
+  if (fresh && fm.best === fm.s) { if (s === fm.s) return []; }   // (that search got no nearer than its start: the same answer from the same cell, no search)
+  else if (fresh && cellsNear(s, fm.s, PATH_FAIL_R)) { t = fm.best; exactEnd = false; }
   if (s === t) return [exactEnd ? { x: tx, y: ty } : cellCenter(t)];   // (a goal inside water or rock: stop at the nearest open cell, never push at the goal itself)
   const shareKey = t + '|' + pk, sh = pathMemo.share.get(shareKey);
   if (memoFresh(sh, PATH_SHARE_T) && cellsNear(s, sh.s, PATH_SHARE_R) && sh.cells.length && sh.cells[0] !== s) {
@@ -1992,7 +2038,7 @@ function findPath(sx, sy, tx, ty, rad) {
     if (PF.closed[c] === stamp) continue;
     PF.closed[c] = stamp;
     if (c === t) { found = true; break; }
-    if (++expanded > 14000) break;
+    if (++expanded > 14000) break;   // (PF.exp: the count, for tests)
     const hc = h(c);
     if (hc < bestH) { bestH = hc; best = c; }
     const cx = cellX(c), cy = cellY(c);
@@ -2006,11 +2052,15 @@ function findPath(sx, sy, tx, ty, rad) {
       if (PF.open[n] !== stamp || ng < PF.g[n]) { PF.g[n] = ng; PF.from[n] = c; PF.open[n] = stamp; push(ng + h(n), n); }
     }
   }
+  PF.exp = expanded;
   const end = found ? t : best;
   const cells = [];
   for (let c = end; c >= 0; c = PF.from[c]) { cells.push(c); if (c === s) break; }
   cells.reverse();
-  if (!found && best !== s) pathMemo.fail.set(t + '|' + pk, { s, best, at: G.t });
+  // A fresh failure is remembered: always when it got somewhere, and when it got nowhere (best === s: a unit that cannot get
+  // nearer asks again and again) unless that would overwrite another unit's still-fresh memo that leads somewhere. So an
+  // expired memo is renewed by the next failure, and once a way opens the first search after the memo ends finds it.
+  if (!found && (best !== s || !fresh || fm.best === fm.s)) pathMemo.fail.set(failKey, { s, best, at: G.t });
   if (cells.length > 1) pathMemo.share.set(shareKey, { s, cells: cells.slice(1), found, at: G.t });
   const pts = cells.slice(1).map(cellCenter);
   if (found && exactEnd) { if (pts.length) pts[pts.length - 1] = { x: tx, y: ty }; else pts.push({ x: tx, y: ty }); }
