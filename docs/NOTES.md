@@ -4451,4 +4451,5 @@ A (a docked panel) by default with B (Compare) one click away. Prototype only: n
   1313) and the community site's replay embed (`community/replays.html` → Watch: the game in an iframe, 1894 x 885).
 - **Private preview:** `python3 scripts/build-single-file.py .build/index.html --replays=<list.json>`: RH_BUILD.replays lists
   replays published beside the page (`file`), shown on the Replays page instead of the public ones (an artifact cannot reach
-  Supabase). Published with every asset folder but the phones' `.etc` ground.
+  Supabase); there a replay is base64 text (`<id>.b64.txt`), as an artifact serves no `.rhr`. Published with every asset folder but
+  the phones' `.etc` ground.

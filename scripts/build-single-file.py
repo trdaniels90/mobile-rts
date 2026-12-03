@@ -7,7 +7,7 @@ Useful for hosts that serve a single page, such as a Claude artifact.
 --pctest: the PC controls test build (ui.js PC_PROTO: prototype cursors and order markers, F6 scroll speed, F9 test fight).
 --replays=<list.json>: a private preview with replays published beside the page (replay.js PREVIEW): the Replays page lists
   these instead of the public ones (a claude.ai artifact cannot reach Supabase). The list: rows as the `replays` table's, each
-  with `file`, the .rhr's path beside the page.
+  with `file`, the .rhr's path beside the page (or the .rhr in base64 as `<name>.b64.txt`: an artifact serves no .rhr).
 Every build carries window.RH_BUILD: the git commit and branch it was made from, and when.
 """
 import json
