@@ -402,7 +402,18 @@ recorder usage at the top of record.js).
   winter maps, none where the edge is water, 1.5 cells back on the two sides nearest the camera); the floor (`edgePic`) is the
   edge colour darkening to woodland, fading into a haze (`hazeRGB`, also the screen's background) from `FADE0` to `FADE1`
   cells out; `edgeSeam` softens the edge on the ground, `edgeVeil` and `edgeMist` (drifting wisps) go over the outer woods
-  after the units. These trees never burn (owner: keep it so). `clampCam` keeps the screen's middle up to `EDGE_KEEP` (8)
+  after the units. These trees never burn (owner: keep it so).
+  **Since 2026-12-03 (owner: the band "looks like a fence"; RA2-style playable bounds with land going on past them):** no
+  more band. Under WebGL the ground goes on past the edge as a mirror of the land just inside (gl.js `edgeGhosts` /
+  `drawGhosts`: `EDGE_STRIP` 8 cells; each edge mirrored across it, corners through the corner point so there is no seam;
+  the same tile textures, heights fading flat outward; built once a battle, drawn only when the view shows past the edge).
+  Water carries on too, waves and all (look.js `waterPastEdge`). `rimTrees` now mirrors the map's own trees within `RIM`
+  (8) cells of an edge, jittered and thinned outward, so woods that meet an edge carry on as a few loose clumps and open
+  ground stays open. The haze (`edgeVeil`, `edgeMist`) starts `VEIL0` 3.5 cells out. `edgeSeam` is skipped under WebGL;
+  the ground shader clamps its sample point to the map (this fixed a dotted sand line along the edge); ground depth has
+  `DPAD` room past the map. Looks only: rules, pathing, building and `clampCam` are unchanged. The 2D way (`?gl=off`)
+  keeps `edgePic` (the blurred mini-map, no longer darkened to woodland) with the mirrored trees. Ore and gems are sprites
+  and are not mirrored (ghost ground shows grass there). `clampCam` keeps the screen's middle up to `EDGE_KEEP` (8)
   cells inside the map. Flame jets and the rally flag are drawn in screen pixels
   (`onScreen`, `screenDraw` in ui.js); the rally line stays on the ground.
 - **Village (after the 2026.11.16.3 merge):** `standAt(g, x, y, h, fn)` (art.js) stands old-style pixel drawing up the
