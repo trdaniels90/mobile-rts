@@ -4496,10 +4496,3 @@ A (a docked panel) by default with B (Compare) one click away. Prototype only: n
   Supabase); there a replay is base64 text (`<id>.b64.txt`), as an artifact serves no `.rhr`. Published with every asset folder but
   the phones' `.etc` ground. The preview (private, owner only): https://claude.ai/artifact/EfiS2FWnFbd7iCjhQsZRvA (slug
   `6eae994e-4e0a-45cf-8e05-f519bccaaaeb`), with the Village 2v2 (05eec9cc) and the 48-minute Berlin replay (f8dd1880).
-
-## Trees stand still (2026-12-03, not released, owner's pick, both modes, looks only)
-
-Owner: "lets get rid of all moving trees in the game. they dont look that good anyways and i think they impact performance".
-art.js `drawTree`: the lean and sway (a shear about each tree's foot from `windNow`, gusts rolling across the woods) is gone;
-`c` stays 0. Burning trees keep their flames. Flags, banners, washing lines and the fog still move with the wind. The sway
-cost little (a few sines and a transform a tree), so expect no measurable speed-up from this alone.
