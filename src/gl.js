@@ -92,6 +92,15 @@ const GLR = (() => {
             (v) => { R.v11force = v === 'v10' ? false : null; R.v11cap = v === 'cap' ? 2 : 0; });
           row('resolution', [['auto', 'auto'], ['DPR 1', 1], ['DPR 1.5', 1.5], ['DPR 2', 2]], () => (window.RH_DPR || 'auto'),
             (v) => { window.RH_DPR = v === 'auto' ? null : v; if (window.__rhLayout) window.__rhLayout(); });
+          // (V13 Phase 1: the battlefield proportions candidate against today's, live in the battle: art.js V13, ui.js __v13Zoom)
+          if (typeof V13 === 'object') {
+            const zoomNow = () => { if (typeof window.__v13Zoom === 'function') window.__v13Zoom(); };
+            row('V13', [['original', 'original'], ['115%', 'v13'], ['120%', 'v13alt']], () => V13.name, (v) => { V13.set(v); zoomNow(); });
+            row('vehicles', [['100%', 1], ['115%', 1.15], ['120%', 1.2]], () => V13.veh, (v) => { V13.veh = v; });
+            row('infantry', [['mode', 'null'], ['85%', 0.85], ['100%', 1]], () => (V13.inf == null ? 'null' : V13.inf), (v) => { V13.inf = v === 'null' ? null : v; });
+            row('tracks', [['original', 'o'], ['V13', 'v']], () => (V13.trackRGB ? 'v' : 'o'), (v) => { const P = V13.PROFILES[v === 'v' ? 'v13' : 'original']; V13.trackA = P.trackA; V13.trackW = P.trackW; V13.trackRGB = P.trackRGB; });
+            row('zoom', [['original', 0], ['V13', 1]], () => (V13.zoom ? 1 : 0), (v) => { V13.zoom = !!v; zoomNow(); });
+          }
           row('', [['HD ' + (typeof HD !== 'undefined' && HD.on ? 'on: turn off' : 'off: turn on') + ' (reloads)', 'hd'], ['reset stats', 'reset'], ['copy stats', 'copy']], () => '',
             (v) => {
               if (v === 'hd') { ls('rh-hd', typeof HD !== 'undefined' && HD.on ? '0' : '1'); location.reload(); }
@@ -2428,6 +2437,7 @@ void main() {
       atlasMax: ATL_N, atlEmptied: R.atlEmptied || 0, atlFull: R.atlFull || 0, ownEvicted: R.ownEvicted || 0, roomy: typeof GROUND_ROOMY !== 'undefined' ? GROUND_ROOMY : null,
       gpuMB: +(MB(fb) + MB(atlasB) + MB(own) + MB(gnd) + (res.MB || 0)).toFixed(1),
       load: R.loadInfo || null, map: typeof G !== 'undefined' && G ? G.mapId : null,
+      v13: typeof V13 === 'object' ? { name: V13.name, veh: V13.veh, inf: V13.inf, trackA: V13.trackA, trackW: V13.trackW, zoom: V13.zoom } : null,
       sessionMin: +(performance.now() / 60000).toFixed(1), statsMin: +((performance.now() - (R.statsT0 || 0)) / 60000).toFixed(1),
     };
     try { Object.assign(d, R.diagCache()); } catch (_) {}   // (main's: texOf, texOfMB, texOfBiggestMP, atlases, atlPages, groundTex, failed)

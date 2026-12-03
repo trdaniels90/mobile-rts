@@ -345,11 +345,15 @@ function vehShotFix(p, gx, gy) {
         f = [Math.cos(u.face) * m.turret.off + Math.cos(t) * dl + Math.sin(t) * ps, Math.sin(u.face) * m.turret.off + Math.sin(t) * dl - Math.cos(t) * ps, (m.turret.zc + pod.lift - turretZ(u.def) - 1.5) * VK];
       } else f = [Math.cos(u.face) * m.turret.off + Math.cos(t) * d + Math.sin(t) * sd, Math.sin(u.face) * m.turret.off + Math.sin(t) * d - Math.cos(t) * sd, (m.turret.zc + m.muzzle.lift - turretZ(u.def) - 1.5) * VK];
     }
+    if (f) { const u2 = p.from, t2 = u2.tface !== undefined ? u2.tface : u2.face, sl = u2.def.size.tur ? u2.def.size.tur + u2.def.size.barrel : 8; f.B = [Math.cos(t2) * sl, Math.sin(t2) * sl, (turretZ(u2.def) + 1.5) * VK]; f.K = typeof unitVisK === 'function' ? unitVisK(u2) : 1; }
     vehShotOff.set(p, f);
   }
   if (!f) return null;
   const w = Math.max(0, 1 - Math.hypot(gx - p.x0, gy - (p.y0 + p.h0)) / 30);
-  return w > 0 ? [f[0] * w, f[1] * w, f[2] * w] : null;
+  // (V13: a vehicle drawn K times its size: its gun's drawn end is K times as far from its spot; B, the simulation's muzzle
+  // from the unit's spot: the shell leaves K f + (K - 1) B from where the simulation launched it)
+  const K = f.K || 1, dx = K * f[0] + (K - 1) * f.B[0], dy = K * f[1] + (K - 1) * f.B[1], dz = K * f[2] + (K - 1) * f.B[2];
+  return w > 0 ? [dx * w, dy * w, dz * w] : null;
 }
 // art.js: a bullet's tracer (world.js: an effect from the simulation's muzzle, data.js's 8 game px out and turretZ + 1.5 up)
 // drawn from a pre-rendered machine gun's drawn end instead. Drawing only: the shooter is found once, by its simulated muzzle
@@ -364,8 +368,9 @@ function vehTracerFrom(fx) {
     const s = muzzle(u);
     if (Math.abs(s.x - fx.x) > 1.5 || Math.abs(s.y - fx.y) > 1.5 || Math.abs((s.h || 0) - (fx.h0 || 0)) > 0.5) continue;
     const m = RHVeh.man(u.def.type), t = u.tface !== undefined ? u.tface : u.face;
-    fx._vt = [u.x + Math.cos(u.face) * m.turret.off + Math.cos(t) * m.muzzle.len, u.y + Math.sin(u.face) * m.turret.off + Math.sin(t) * m.muzzle.len,
-      (m.turret.zc + m.muzzle.lift) * VK];
+    const K = typeof unitVisK === 'function' ? unitVisK(u) : 1;   // (V13: the drawn gun K times as far out)
+    fx._vt = [u.x + K * (Math.cos(u.face) * m.turret.off + Math.cos(t) * m.muzzle.len), u.y + K * (Math.sin(u.face) * m.turret.off + Math.sin(t) * m.muzzle.len),
+      K * (m.turret.zc + m.muzzle.lift) * VK];
     break;
   }
   return fx._vt;

@@ -210,14 +210,26 @@
   // Zoom limits. On a computer (owner, 2026-11-25) the widest view is two wheel notches out from the closest, so a big
   // screen never draws the whole map at once; phones keep the full range (pinch).
   const Z_MAX = 3.5, Z_MIN_TOUCH = 0.75, PC_WHEEL_OUT = 2;
+  // V13 Phase 1 candidate camera (art.js V13.zoom, switchable live): on a computer 2.0 to 3.5 in quarter steps (2.75 is not a whole
+  // number of screen pixels a view pixel at DPR 1 or 2: the HD frame is resampled to the screen anyway), starting at 2.75; touch
+  // screens 0.75 to 3.5 as before, starting at 1.5. Off: the released rules below.
+  const V13Z = () => typeof V13 === 'object' && V13.zoom, Z13_PC_MIN = 2, Z13_PC_START = 2.75, Z13_TOUCH_START = 1.5;
+  // (the renderer panel's V13 controls: the camera range just changed; the view goes to that range's start zoom, about its middle)
+  window.__v13Zoom = () => {
+    const cx = cam.x + W / cam.z / 2, cy = cam.y + H / cam.z / 2;
+    cam.z = V13Z() ? (isTouch ? Z13_TOUCH_START : Z13_PC_START) : Math.max(1, Math.min(2.5, Math.round((W / (CELL * 18)) * 4) / 4));
+    cam.z = snapZ(cam.z); cam.x = cx - W / cam.z / 2; cam.y = cy - H / cam.z / 2; clampCam();
+  };
   function snapIn(z, lo) {
     z = Math.max(lo, Math.min(Z_MAX, z));
+    if (V13Z() && !isTouch) return Math.round(z * 4) / 4;
     if (z * ZDPR < 1.5) return z;
     return Math.max(1, Math.round(z * ZDPR)) / ZDPR;
   }
-  const wheelStep = (z) => Math.max(1 / ZDPR, z * 0.12);   // one wheel notch
+  const wheelStep = (z) => (V13Z() && !isTouch ? 0.25 : Math.max(1 / ZDPR, z * 0.12));   // one wheel notch
   function zMin() {
     if (isTouch || (G && G.editing)) return Z_MIN_TOUCH;   // (the map editor keeps the full range on a computer too)
+    if (V13Z()) return Z13_PC_MIN;
     let z = snapIn(Z_MAX, Z_MIN_TOUCH);
     for (let i = 0; i < PC_WHEEL_OUT; i++) z = snapIn(z - wheelStep(z), Z_MIN_TOUCH);
     return z;
@@ -491,7 +503,7 @@
     const cy = G.entities.find((e) => e.team === G.me && e.type === 'cy') || { x: (G.teams[G.me].start.cx + 0.5) * CELL, y: (G.teams[G.me].start.cy + 0.5) * CELL };   // (the map explorer: no base, its start)
     // The start view: the released game's (18 cells across, up to 2.5x). V12 Phase 1C keeps it; the terrain branch's RA2-like
     // start view (25 cells, at most 1.5x; 2026-11-28) waits for V13 (battlefield scale and camera zoom).
-    cam.z = Math.max(1, Math.min(2.5, Math.round((W / (CELL * 18)) * 4) / 4));
+    cam.z = V13Z() ? (isTouch ? Z13_TOUCH_START : Z13_PC_START) : Math.max(1, Math.min(2.5, Math.round((W / (CELL * 18)) * 4) / 4));   // (V13 candidate: 2.75 on a computer, 1.5 on touch)
     centerOn(cy.x + 40, cy.y - 30);
   }
 
@@ -647,7 +659,7 @@
   }
   // Veterancy: one gold chevron per rank at the unit's lower right; an elite unit wears a star.
   function drawRank(g, e) {
-    const r = e.cls === 'inf' ? Math.round(e.def.r * INF_SCALE * UNITVIS.infK()) : e.def.r, [ux, uy] = unitSpot(e), x = Math.round(ux + r - 1), y0 = Math.round(uy + (e.cls === 'inf' ? -2 : r - 2));
+    const r = e.cls === 'inf' ? Math.round(e.def.r * INF_SCALE * UNITVIS.infK()) : Math.round(e.def.r * unitVisK(e)), [ux, uy] = unitSpot(e), x = Math.round(ux + r - 1), y0 = Math.round(uy + (e.cls === 'inf' ? -2 : r - 2));
     if (e.rank >= VET.at.length) {
       g.fillStyle = '#000'; g.fillRect(x - 3, y0 - 3, 7, 7);
       g.fillStyle = '#ffd65a'; g.fillRect(x - 2, y0, 5, 1); g.fillRect(x, y0 - 2, 1, 5); g.fillRect(x - 1, y0 - 1, 3, 3);
@@ -1211,7 +1223,7 @@ function draw() {
           if (sel && e.team === G.me && e.rally && e.exitCell !== undefined) { toWorld(); drawRally(v, e, e.rally); onView(); }
           drawHealth(v, e, (bx[0] + bx[2]) / 2, bx[1] - 6, Math.min(48, e.w * CELL - 8));
         } else {
-          const inf = e.cls === 'inf', ik = inf ? visK : 1, r = inf ? Math.round(e.def.r * INF_SCALE * ik) + 2 : e.def.r + 2, [xx, yy] = unitSpot(e, inf ? 8 * INF_SCALE * ik : 3);   // (brackets round what is drawn)
+          const inf = e.cls === 'inf', ik = inf ? visK : 1, r = inf ? Math.round(e.def.r * INF_SCALE * ik) + 2 : Math.round(e.def.r * unitVisK(e)) + 2, [xx, yy] = unitSpot(e, inf ? 8 * INF_SCALE * ik : 3);   // (brackets round what is drawn)
           if (sel) brackets(v, xx - r, yy - r - (inf ? 3 : 0), xx + r, yy + r + (inf ? 2 : 0));
           drawHealth(v, e, xx, yy - r - (inf ? 7 : 5), Math.max(10, r * 2));
         }
@@ -1525,7 +1537,7 @@ function draw() {
         d = Math.hypot(dx, dy); rank = d + 4;
       } else {
         // (soldiers drawn larger, art.js UNITVIS: the tap finds them where they are seen; input only, nothing in the battle changes)
-        const ik = e.cls === 'inf' ? infK : 1, [ex, ey] = unitSpot(e, e.cls === 'inf' ? 3 * ik : 0);
+        const ik = e.cls === 'inf' ? infK : unitVisK(e), [ex, ey] = unitSpot(e, e.cls === 'inf' ? 3 * ik : 0);
         d = rank = Math.max(0, Math.hypot(X - ex, Y - ey) - e.def.r * ik);
       }
       if (d <= slop && rank < bd) { bd = rank; best = e; }

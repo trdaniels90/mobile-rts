@@ -332,7 +332,7 @@ const UNITVIS = (() => {
     // Classic, and Options says so rather than showing the chosen kind as if it were in force.
     supported() { return typeof GLR !== 'undefined' && !!GLR.on && !GLR.paused && !(GLR.ready && G && G.ground && !GLR.ready()); },
     // The soldiers' drawn size now (1 when the kind is not in force): selection, taps, brackets and badges follow it.
-    infK() { return U.P.inf !== 1 && U.supported() ? U.P.inf : 1; },
+    infK() { const k = typeof V13 === 'object' ? V13.infScale(U.P) : U.P.inf; return k !== 1 && U.supported() ? k : 1; },   // (V13: the candidate's absolute soldier size)
     // (per team and edge on/off, made once: no objects made per unit per frame)
     fx: [],
     // (flags for gl.js: 1 an edge, 2 sharp sampling for a picture drawn larger, 4 no colour work: a dying soldier's picture)
@@ -369,7 +369,7 @@ function blit(g, s, x, y, shadow, on) {
     const m = g.getTransform(), X = m.a * x + m.c * y + m.e, Y = m.b * x + m.d * y + m.f;
     const R = frameRound, px = on ? on[0] + R(X - on[2]) : R(X), py = on ? on[1] + R(Y - on[3]) : R(Y);
     g.upright = false; g.setTransform(1, 0, 0, 1, 0, 0);
-    const inf = s.inf && typeof GLR !== 'undefined' && GLR.ufxOk, k = (inf ? UNITVIS.P.inf * V13.inf : 1) * blitVK;
+    const inf = s.inf && typeof GLR !== 'undefined' && GLR.ufxOk, k = (inf ? V13.infScale(UNITVIS.P) : 1) * blitVK;
     if (k !== 1) {   // a soldier drawn larger round his feet (the anchor), unsmoothed and sharp-sampled by gl.js; or a unit's pictures at its own scale (blitVK; looks only)
       const sm = g.imageSmoothingEnabled; if (inf) g.imageSmoothingEnabled = false;
       if (shadow !== false && s.sh) { g.globalAlpha = s.sh._a || 0.45; g.drawImage(s.sh, px + R(s.sox * k), py + R(s.soy * k), picW(s.sh) * k, picH(s.sh) * k); g.globalAlpha = 1; }
@@ -1880,10 +1880,13 @@ function bakeWreck(tg, x, y, def, face, tface, noTurret, seed = (Math.random() *
   if (!def) return;   // (a wreck kept by a co-op save from before 2026-12-02 lost its unit: save.js plain)
   const fake = { def, face, tface, load: 0, faction };
   const hs = hullSprite(fake, BURNT), ts = !noTurret && turretSprite(fake, BURNT);
-  standOnGround(tg, x, y, 48, (g) => {
-    if (hs.sh) { g.globalAlpha = 0.45; g.drawImage(hs.sh, Math.round(x + hs.sox), Math.round(y + hs.soy)); g.globalAlpha = 1; }
-    g.drawImage(charred(hs.img, seed), Math.round(x + hs.ox), Math.round(y + hs.oy));
-    if (ts) { const [tx, ty] = liftPt(x, y, turretZ(def) * VK); g.drawImage(charred(ts.img, seed + 1), Math.round(tx + ts.ox), Math.round(ty + ts.oy)); }
+  // (V13: a wreck at its vehicle's drawn scale, K; painted into the ground, so one already there keeps the scale it had)
+  const K = def.cls === 'veh' && !def.naval ? UNIT_DRAW * V13.veh : 1;
+  const put = (g, img, X, Y, ox, oy) => (K === 1 ? g.drawImage(img, Math.round(X + ox), Math.round(Y + oy)) : g.drawImage(img, Math.round(X + ox * K), Math.round(Y + oy * K), picW(img) * K, picH(img) * K));
+  standOnGround(tg, x, y, 48 * K, (g) => {
+    if (hs.sh) { g.globalAlpha = 0.45; put(g, hs.sh, x, y, hs.sox, hs.soy); g.globalAlpha = 1; }
+    put(g, charred(hs.img, seed), x, y, hs.ox, hs.oy);
+    if (ts) { const [tx, ty] = liftPt(x, y, turretZ(def) * VK * K); put(g, charred(ts.img, seed + 1), tx, ty, ts.ox, ts.oy); }
   });
 }
 // A turret blown off by a cook-off, charred, at its height above the ground and turned by rot.
@@ -3558,24 +3561,55 @@ function drawBoarding(g, fx) {
 // the terrain branch's look) until V13 (battlefield scale and camera zoom) decides; footprints are never changed by it.
 const UNIT_DRAW = (typeof location !== 'undefined' && +((location.search.match(/[?&]unitdraw=([\d.]+)/) || [])[1])) || 1;
 const VEH_TILT = typeof location !== 'undefined' && /[?&]vtilt=1\b/.test(location.search);
-// V13 assessment switches (2026-12-02, looks only, all 1 by default: nothing changes unless the address asks; for identical-
-// camera comparisons a test may change them at run time): vehicles drawn v13veh times their size (about the spot they stand
-// on), soldiers v13inf times their present drawn size, tread marks at v13trackA of their opacity and v13trackW of their width.
-// Footprints, collision and the simulation never see them.
-const V13 = (() => { const q = typeof location !== 'undefined' ? location.search : '', n = (k) => { const m = new RegExp('[?&]' + k + '=([\\d.]+)').exec(q); return m ? +m[1] : 1; };
-  return { veh: n('v13veh'), inf: n('v13inf'), trackA: n('v13trackA'), trackW: n('v13trackW') }; })();
+// V13 Phase 1 (2026-12-03, looks only; footprints, collision, pathfinding and formation spacing never see these): the battlefield
+// proportions candidate, switchable live (the renderer panel's test controls, V13.set) and by address (?v13=original | v13 | alt).
+//  - veh: vehicles' drawn size (about the spot they stand on: pictures, shadows, muzzle flashes, shells' and tracers' starts, wrecks)
+//  - inf: soldiers' drawn size as a share of today's Enhanced presentation (UNITVIS 'enhanced' inf 1.15). One figure, absolute:
+//    the unit-visibility mode's own infantry size is then not applied on top (no compounding); null: as before, the mode's own
+//  - trackA, trackW, trackRGB: tread marks' opacity and width (shares of today's) and colour (today's 22, 17, 10); same 25 s fade
+//  - zoom: the candidate camera range (ui.js: PC 2.0 to 3.5 in quarter steps, starting at 2.75; touch 0.75 to 3.5, starting at 1.5)
+// The development build starts on the candidate 'v13'; 'original' is today's look. ?v13veh=, ?v13inf=, ?v13trackA=, ?v13trackW=
+// still override one figure (comparisons).
+const V13 = (() => {
+  const q = typeof location !== 'undefined' ? location.search : '';
+  const num = (k) => { const m = new RegExp('[?&]' + k + '=([\\d.]+)').exec(q); return m ? +m[1] : null; };
+  const ENH = 1.15;   // (Enhanced's infantry size, art.js UNITVIS PRESETS.enhanced.inf: the reference for inf)
+  const PROFILES = {
+    original: { veh: 1, inf: null, trackA: 1, trackW: 1, trackRGB: null, zoom: false },
+    v13: { veh: 1.15, inf: 0.85, trackA: 0.55, trackW: 0.8, trackRGB: [65, 49, 29], zoom: true },
+    v13alt: { veh: 1.2, inf: 0.85, trackA: 0.55, trackW: 0.8, trackRGB: [65, 49, 29], zoom: true },
+  };
+  const NAMES = { 0: 'original', original: 'original', orig: 'original', 1: 'v13', v13: 'v13', candidate: 'v13', alt: 'v13alt', v13alt: 'v13alt', 120: 'v13alt' };
+  const pm = /[?&]v13=(\w+)/.exec(q);
+  const V = { PROFILES, ENH, name: 'v13', veh: 1, inf: null, trackA: 1, trackW: 1, trackRGB: null, zoom: false,
+    // soldiers' final drawn scale with WebGL (blit, the muzzle flashes): the mode's own, or the candidate's absolute figure
+    infScale(P) { return V.inf == null ? P.inf : ENH * V.inf; },
+    set(name) {
+      const p = PROFILES[name] || PROFILES.v13; V.name = PROFILES[name] ? name : 'v13';
+      Object.assign(V, p);
+      const o = { veh: num('v13veh'), inf: num('v13inf'), trackA: num('v13trackA'), trackW: num('v13trackW') };
+      for (const k in o) if (o[k] != null) V[k] = o[k];
+      if (typeof window !== 'undefined' && typeof window.__v13Changed === 'function') try { window.__v13Changed(V); } catch (_) {}
+      return V;
+    } };
+  V.set(pm ? NAMES[pm[1]] || 'v13' : 'v13');
+  return V;
+})();
 if (typeof window !== 'undefined') window.V13 = V13;
+// A unit's drawn scale for what is placed round it (selection brackets, rank chevrons, taps; ui.js): vehicles at V13.veh (and
+// ?unitdraw=), ships and the rest at 1 (soldiers have UNITVIS.infK()).
+function unitVisK(e) { return e && e.cls === 'veh' && !(e.def && e.def.naval) ? UNIT_DRAW * V13.veh : 1; }
 function drawUnitBody(g, u, t) {
   const P = UNITVIS.P, glOn = typeof GLR !== 'undefined' && GLR.on && !GLR.paused, gl = glOn && GLR.ufxOk;
   blitOutline = unitOutlineCol(u);   // (B, the old outline pictures: only with ?outline= in the address; never a fallback)
-  infK = gl ? P.inf * V13.inf : 1;
+  infK = gl ? V13.infScale(P) : 1;
   blitFx = gl && (P.lum !== 1 || P.sat || P.tlum || P.night || P.edge) ? UNITVIS.fxFor(u.team, P.edge > 0 && !(u.def.sub && !u.exposed)) : null;
-  if (gl && !blitFx && P.inf * V13.inf !== 1 && u.cls === 'inf') blitFx = UNITVIS.fxFor(u.team, false);   // (sharp sampling only: blit adds it)
+  if (gl && !blitFx && V13.infScale(P) !== 1 && u.cls === 'inf') blitFx = UNITVIS.fxFor(u.team, false);   // (sharp sampling only: blit adds it)
   blitEll = P.ell && gl ? u : null;   // (blit draws it with the unit's first picture, the body)
   try { drawUnitBody1(g, u, t); } finally { blitOutline = null; blitFx = null; blitEll = null; }
 }
 function drawUnitBody1(g, u, t) {
-  const K = UNIT_DRAW * (u.cls === 'veh' && !(u.def && u.def.naval) ? V13.veh : 1);
+  const K = u.cls === 'veh' && !(u.def && u.def.naval) ? unitVisK(u) : UNIT_DRAW;
   if (K === 1) return drawUnitBody0(g, u, t);
   // (the spots the pictures hang on scale about the unit's own spot through the transform; the pictures themselves through
   // blitVK, since an upright picture is drawn at its own size whatever the transform: gl.js and the canvas alike)
