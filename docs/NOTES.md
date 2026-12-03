@@ -4471,6 +4471,16 @@ Investigation of "motion feels less smooth than RA2 though the FPS looks fine"; 
     a search that got no nearer than its start is remembered for that cell (`pathMemo.fail`). Node, 9-minute hard AI
     battle plus 60 units fighting in the middle (287 units, 1,440 steps): step p99 31 -> 15-17 ms, path searches over
     8 ms 33-46 -> 0-4, path time on the worst steps 24 -> 4 ms.
+    Two holes the owner found on 98787ce, fixed (world.js `pocketExit`): with two sealed pockets side by side the
+    replacement goal could be inside the second one (a full search again, 14,001 cells); now a candidate in another
+    sealed pocket the unit is not in is passed over (up to 8 tries; if all are sealed, the old full search), and the
+    retarget happens before the dead-end memo so its keys are the goal searched for. And an expired memo of an empty
+    route was never renewed (`!fm`), so every later call searched; now a fresh failure renews it unless it would overwrite
+    another unit's fresh memo that leads somewhere. A candidate in a big region may still be across water from the unit:
+    only the search can tell. Test: `tools/sim/path-pockets.js` (on 98787ce: 12,899 cells searched, and a search every call
+    after expiry; now 12 cells and none). Late fight, three runs: step p99 13.7 / 15.2 / 14.4 ms, searches over 8 ms
+    0 / 2 / 0 (the two: a 105-cell APC route across the map, 10 ms). The remaining worst step (65-70 ms) is the damage-hole
+    warm-up below, which only a bare headless run has; the server now does it at start.
   - **Late-game stutter 2, game server only:** models.js `damageSpots` (where a structure's damage holes go) builds the
     structure's model, 40-105 ms a type on the server (no models there), and every room has its own scripts, so each
     battle paid it again as types appeared (world.js `structureDamageFx` warms one a second): a stall of the whole server
