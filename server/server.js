@@ -610,7 +610,7 @@ function tick(R) {
   }
   R.lastHold = 0;
   if (R.held) { R.held = false; R.waitSince = 0; for (const s of R.seats) send(s.ws, { k: 'resume' }); }
-  const t0 = process.hrtime.bigint();
+  const t0 = process.hrtime.bigint(), stepped = dt;
   try {
     while (dt > 0) { const step = Math.min(dt, STEP); dt -= step; R.update(step); }
   } catch (e) { noteError(R, 'update', e); }
@@ -625,8 +625,10 @@ function tick(R) {
     }
   }
   if (R.saveId && now - R.savedAt > SAVE_EVERY * 1000 / SPEED) saveBattle(R);
-  if ((R.snapT -= STEP * SPEED) <= 0) {
-    R.snapT = SNAP;
+  // Snapshots every SNAP seconds of battle (owner, 2026-12-03: replays at 10 a second). Counted in battle time, carrying the
+  // remainder: the loop's timer fires late (about every 44 ms, not 33), and counting its turns gave 7.5 a second.
+  if ((R.snapT -= stepped) <= 0) {
+    R.snapT = Math.max(0, R.snapT + SNAP);
     try { broadcastSnaps(R); } catch (e) { noteError(R, 'snapshot', e); }
   }
 }
