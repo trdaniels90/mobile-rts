@@ -4488,11 +4488,13 @@ Investigation of "motion feels less smooth than RA2 though the FPS looks fine"; 
     container's noise. Looks: rounder turrets and wheels, hatches show, soldiers a little softer. Needs a look on the
     owner's PC and phone before more units.
 
-## Build-order panel for desktop replays (2026-12-03, not released, private prototype, desktop replays only)
+## Build-order panel for desktop replays (2026.12.03.2, desktop replays only)
 
 Owner: "while watching replays on a monitor, the build order is too small to read". A design review (two mock-ups, references:
 OpenRA's observer production tab, Kane's Wrath Command Post, CaptureAge, AoE2 Record Viewer, SC2 Tools, the SC2 overlay) chose
-A (a docked panel) by default with B (Compare) one click away. Prototype only: nothing is in What's New and no build has it yet.
+A (a docked panel) by default with B (Compare) one click away. Owner tested the private preview and approved the layout;
+released in 2026.12.03.2 as a replay-only release from `main` (the motion experiments, the still trees and the portrait observer
+panel on the development branch stayed out).
 - **Where it shows:** a replay (`Replay.playing`) in a window at least 1280 x 600 with a mouse (`(hover: hover) and (pointer:
   fine)`): replay.js `BuildPanel.wanted()`. `Observer.tick` hands over to it, so phones, tablets, narrow windows and live
   spectators keep the observer cards. `body.rp-wide` widens the sidebar (`--sbw` 380 px, 440 px at 1300 px tall and more).
@@ -4538,10 +4540,3 @@ A (a docked panel) by default with B (Compare) one click away. Prototype only: n
   Supabase); there a replay is base64 text (`<id>.b64.txt`), as an artifact serves no `.rhr`. Published with every asset folder but
   the phones' `.etc` ground. The preview (private, owner only): https://claude.ai/artifact/EfiS2FWnFbd7iCjhQsZRvA (slug
   `6eae994e-4e0a-45cf-8e05-f519bccaaaeb`), with the Village 2v2 (05eec9cc) and the 48-minute Berlin replay (f8dd1880).
-
-## Trees stand still (2026-12-03, not released, owner's pick, both modes, looks only)
-
-Owner: "lets get rid of all moving trees in the game. they dont look that good anyways and i think they impact performance".
-art.js `drawTree`: the lean and sway (a shear about each tree's foot from `windNow`, gusts rolling across the woods) is gone;
-`c` stays 0. Burning trees keep their flames. Flags, banners, washing lines and the fog still move with the wind. The sway
-cost little (a few sines and a transform a tree), so expect no measurable speed-up from this alone.
