@@ -1505,12 +1505,13 @@ function draw() {
   // The building of this type that new units come out of (as spawnUnit picks it).
   const activeProducer = (b) => { const l = producersOfType(b); return l.find((e) => e.primary) || l[l.length - 1]; };
   function marker(x, y, color) { G.effects.push({ type: 'ring', x, y, color, t: 0, life: 0.5 }); }
-  // PC test build (PC_PROTO: build-single-file.py --pctest, or ?pcproto=1): prototypes for review, off in every other build.
-  // Order confirmations: a move shows chevrons closing on the spot (art.js 'ordMove'), an attack red brackets closing on the
-  // target ('ordAtk'); elsewhere the usual ring (marker).
+  // PC test build (PC_PROTO: build-single-file.py --pctest, or ?pcproto=1): the F9 test fight and the readout only. The PC
+  // controls it tried out (pixel cursors, button icons, markers, edge scrolling, F6) are on for every computer since 2026.12.03.3.
+  // Order confirmations on a computer: a move shows chevrons closing on the spot (art.js 'ordMove'), an attack red brackets
+  // closing on the target ('ordAtk'); on a phone the usual ring (marker).
   const PC_PROTO = !!(window.RH_BUILD && RH_BUILD.pctest) || /[?&]pcproto=1/.test(location.search);
   function confirmMark(kind, x, y, target) {
-    if (!PC_PROTO) return marker(x, y, kind === 'move' ? '#3ed04a' : '#ff4a3a');
+    if (isTouch) return marker(x, y, kind === 'move' ? '#3ed04a' : '#ff4a3a');
     if (kind === 'move') G.effects.push({ type: 'ordMove', x, y, t: 0, life: 0.5 });
     else G.effects.push({ type: 'ordAtk', x, y, r: target && target.def ? Math.max(11, target.kind === 'bld' ? target.w * CELL * 0.5 : (target.def.r || 6) + 5) : 10, t: 0, life: 0.8 });
   }
@@ -1745,7 +1746,7 @@ function draw() {
     probe.style.cursor = `-webkit-image-set(url(${one}) 1x, url(${two}) 2x) ${hx} ${hy}, default`;
     cursorCss[name] = probe.style.cursor ? probe.style.cursor : `url(${one}) ${hx} ${hy}, default`;
   }
-  if (!isTouch && PC_PROTO) for (const n of PIX.names) { const c = PIX.cursor(n); setCursor(n, c.one, c.two, c.hx, c.hy); }
+  if (!isTouch) for (const n of PIX.names) { const c = PIX.cursor(n); setCursor(n, c.one, c.two, c.hx, c.hy); }
   else if (!isTouch) for (const [name, [body, hx, hy]] of Object.entries(CURSOR_SVG)) {
     const img = new Image();
     img.onload = () => {
@@ -1754,9 +1755,9 @@ function draw() {
     };
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${body}</svg>`);
   }
-  // The command buttons carry the same pictures (PC test build): ATTACK, ATTACK GROUND, UNLOAD AT.
+  // The command buttons carry the same pictures (computers): ATTACK, ATTACK GROUND, UNLOAD AT.
   const BTN_ICON = { hunt: 'attack', span: 'attackGround', dropat: 'unload' };
-  if (PC_PROTO && !isTouch) {
+  if (!isTouch) {
     const st = document.createElement('style');
     st.textContent = Object.values(BTN_ICON).map((n) => { const i = PIX.icon(n); return `.cmd-ico-${n}::before{content:"";display:inline-block;width:16px;height:16px;margin:0 5px -3px 0;image-rendering:pixelated;background:-webkit-image-set(url(${i.one}) 1x,url(${i.two}) 2x) center/16px 16px no-repeat}`; }).join('\n')
       + '\n#selBtns button[aria-pressed="true"].cmd-armed{outline:2px solid #ffd23e;outline-offset:-2px}';
@@ -1769,7 +1770,7 @@ function draw() {
   function hoverCursor() {
     let cur = 'arrow';
     if (hover.in && !gesture && G && ui.menu.hidden) cur = resolveTap(hover.x, hover.y, hover.shift, hover.alt).cur;
-    if (!PC_PROTO) cur = cur === 'harvest' || cur === 'unload' ? 'move' : cur === 'attackGround' ? 'attack' : cur;
+    if (isTouch) cur = cur === 'harvest' || cur === 'unload' ? 'move' : cur === 'attackGround' ? 'attack' : cur;
     const css = cursorCss[cur] || '';
     if (css !== cursorNow) { cursorNow = css; canvas.style.cursor = css; }
   }
@@ -1987,7 +1988,7 @@ function draw() {
     return { x0, y0, x1, y1, hudL, hudT, hudR };
   }
   function edgeDir(now) {
-    if (!PC_PROTO || isTouch || !edgeOn || !hover.in || !winFocus || document.hidden || gesture || !G) { edgeWas = ''; return [0, 0]; }
+    if (isTouch || !edgeOn || !hover.in || !winFocus || document.hidden || gesture || !G) { edgeWas = ''; return [0, 0]; }
     const f = fieldRect(), x = hover.x, y = hover.y;
     if (x < f.x0 || x > f.x1 || y < f.y0 || y > f.y1) { edgeWas = ''; return [0, 0]; }
     const dx = x <= f.x0 + EDGE_PX ? -1 : x >= f.x1 - EDGE_PX ? 1 : 0, dy = y <= f.y0 + EDGE_PX ? -1 : y >= f.y1 - EDGE_PX ? 1 : 0;
@@ -2090,7 +2091,7 @@ function draw() {
     if (k === 'Escape') { if (Chat.armed) Chat.disarm(); else if (G.place) endPlace(); else select([]); }
     if (k === 'h') { const cy = G.entities.find((b) => b.team === G.me && b.type === 'cy') || buildingsOf(G.me)[0]; if (cy) centerOn(cy.x, cy.y); }
     if (k === 'p' || k === ' ') { e.preventDefault(); togglePause(); }
-    if (PC_PROTO && k === 'F6') { e.preventDefault(); const o = ['slow', 'normal', 'fast']; panPref = o[(o.indexOf(panPref) + 1) % 3]; try { localStorage.setItem('rh-pan-speed', panPref); } catch (_) {} }
+    if (k === 'F6') { e.preventDefault(); const o = ['slow', 'normal', 'fast']; panPref = o[(o.indexOf(panPref) + 1) % 3]; try { localStorage.setItem('rh-pan-speed', panPref); } catch (_) {} }
     if (PC_PROTO && k === 'F9') { e.preventDefault(); testFight(); }
   });
   // PC test build only: F9 starts a busy fight at the middle of the screen (two armies of 20, both sides attack-moving
@@ -2520,7 +2521,7 @@ function draw() {
     const clock = battleClock(G.t);
     if (ui.clock.textContent !== clock) ui.clock.textContent = clock;
     // Tick while the counter rolls, like the classic sidebar.
-    if (lastCredits !== null && shown !== lastCredits && !G.paused) Sound.play(shown > lastCredits ? 'cashUp' : 'cashDown');
+    if (lastCredits !== null && shown !== lastCredits && !G.paused && !(Replay.playing && Replay.paused)) Sound.play(shown > lastCredits ? 'cashUp' : 'cashDown');
     lastCredits = shown;
     const autoLabel = team.auto ? `AUTO ${Math.min(team.waiting || 0, GROUP_SIZE)}/${GROUP_SIZE}` : 'AUTO OFF';
     if (ui.autoLabel.textContent !== autoLabel) ui.autoLabel.textContent = autoLabel;
@@ -2626,7 +2627,7 @@ function draw() {
     const sig = btns.map((b) => b.join(':') + (armed[b[0]] ? '*' : '')).join('|');
     if (sig !== selSig) {
       selSig = sig;
-      const ico = (a) => (PC_PROTO && !isTouch && BTN_ICON[a] ? ` class="cmd-ico-${BTN_ICON[a]}${armed[a] ? ' cmd-armed' : ''}"` : '');
+      const ico = (a) => (!isTouch && BTN_ICON[a] ? ` class="cmd-ico-${BTN_ICON[a]}${armed[a] ? ' cmd-armed' : ''}"` : '');
       ui.selBtns.innerHTML = btns.map(([a, l]) => `<button type="button" data-act="${a}"${ico(a)}${(a === 'repair' && bld && bld.repairing) || armed[a] ? ' aria-pressed="true"' : ''}>${l}</button>`).join('');
     }
     selMore();
@@ -2815,7 +2816,6 @@ function draw() {
     $('audioStatus').textContent = 'Sound: ' + Sound.status();
     syncFps(); syncHd(); syncStyle();
     $('panBtn').textContent = 'Scroll speed: ' + panPref[0].toUpperCase() + panPref.slice(1);
-    $('edgeBtn').hidden = $('edgeStatus').hidden = !PC_PROTO;   // (edge scrolling: the PC test build only, for now)
     $('edgeBtn').textContent = 'Edge scroll: ' + (edgeOn ? 'on' : 'off'); $('edgeBtn').setAttribute('aria-pressed', String(edgeOn));
     for (const b of setupEl.querySelectorAll('[data-faction]')) b.setAttribute('aria-pressed', String(b.dataset.faction === faction));
     for (const b of setupEl.querySelectorAll('[data-diff]')) b.setAttribute('aria-pressed', String(b.dataset.diff === diffKey));

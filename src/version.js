@@ -4,6 +4,28 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.03.4', date: '3 December 2026', title: 'New mouse controls on computers', groups: [
+    ['New', [
+      'On a computer the pointer has new pictures that show what a click will do: green chevrons to move, a red crosshair to attack, an Ore Truck to harvest, a crosshair laid on the ground to attack ground, a green arrow to unload a Transport there, and a crossed circle where an order cannot be given.',
+      'ATTACK, ATTACK GROUND and UNLOAD AT carry the same pictures, and stay lit while they wait for your click.',
+      'Orders flash on the map: green chevrons where units move, red brackets on what they attack.',
+      'Edge scrolling: rest the pointer at the edge of the battlefield to move the view. Turn it off with Edge scroll in Options. F6 switches Scroll speed.',
+      'The ground carries on past the edge of every map, in place of the band of trees around it.',
+    ]],
+    ['Fixed', [
+      'Keyboard scrolling keeps the same speed at any zoom, on diagonals and when the game runs slowly, and starts and stops at once.',
+      'Units move more smoothly on computers.',
+      'Watching on a phone held upright, the observer panel shows beside the radar again, with each side\'s ore.',
+      'Trees sway in the wind again.',
+    ]],
+  ] },
+  { v: '2026.12.03.3', date: '3 December 2026', title: 'Smoother late games', groups: [
+    ['Fixed', [
+      'Reduced late-game stutters when computer units are sent to spots boxed in by buildings or walls.',
+      'Reduced repeated route searches for unreachable destinations. Units retry after a short delay and can move once a route opens.',
+      'Online battles now prepare building-damage effects when the server starts, reducing pauses during matches.',
+    ]],
+  ] },
   { v: '2026.12.03.2', date: '3 December 2026', title: 'Build orders in replays on a computer', groups: [
     ['New', [
       'Watching a replay on a computer (a window at least 1280 wide, with a mouse), a build-order panel replaces the small cards beside the map: each player\'s money, power and kills (click a player for more), what every player is producing now, and the build history with names, pictures and times. Filter it by player or to structures only; "+ Free" adds units that arrived without being built, like crew and reinforcements.',
