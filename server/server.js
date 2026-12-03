@@ -67,6 +67,11 @@ const DIFFS = ['easy', 'normal', 'hard'];
 const SAVE_EVERY = +process.env.SAVE_EVERY || 120;   // seconds between autosaves of a co-op battle
 
 const base = headless.load();
+// Where each structure type's damage holes go (models.js damageSpots) is worked out from its model, 40-105 ms a type here
+// (the server never draws, so it has no models). Each room has its own scripts, so every battle worked them out again
+// as types appeared, one a second (world.js structureDamageFx): a stall of the whole server's loop each time, so
+// snapshots to every room came late (2026-12-03). Worked out once here, at start, and given to each room.
+const DMG_SPOTS = vm.runInContext(`(() => { const o = {}; for (const t of Object.keys(BUILD_DEFS)) { try { const s = damageSpots(t, 'allies'); o[t] = { s: s.slice(), maxZ: s.maxZ }; } catch (_) {} } return JSON.stringify(o); })()`, base);
 const VERSION = base.get('VERSION');   // the game version this server runs
 const BATTLES = base.get('BATTLES'), MODES = Object.keys(BATTLES);
 const fits = (R, mode, map = R.map) => R.ctx.get('battleFits')(map, mode, ANY_BATTLE);
@@ -223,6 +228,7 @@ const faction = (f) => (f === 'soviets' ? 'soviets' : 'allies');
 function makeRoom(code) {
   const ctx = headless.load();
   const run = (s) => vm.runInContext(s, ctx);
+  run(`for (const [t, v] of Object.entries(${DMG_SPOTS})) { const s = v.s; s.maxZ = v.maxZ; dmgSpotCache.set(t, s); } 0`);
   const NetCore = ctx.get('NetCore');
   const R = { code, ctx, run, NetCore, update: ctx.get('update'), get G() { return ctx.get('G'); },
     seats: [], specs: [], phase: 'lobby', mode: '1v1', diff: 'normal', map: ctx.get('DEFAULT_MAP'), slots: null,

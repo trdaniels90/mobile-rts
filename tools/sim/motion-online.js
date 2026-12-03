@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
   const R = () => [...rooms.values()][0];
   const b = await chromium.launch();
   const open = async (q) => {
-    const p = await (await b.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })).newPage();
+    const p = await (await b.newContext({ viewport: { width: +(process.env.VW || 1280), height: +(process.env.VH || 720) }, deviceScaleFactor: 1 })).newPage();
     p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message));
     await p.route(/fonts|supabase\.co/, (r) => r.abort());
     await p.goto('file://' + root + '/index.html?motion&' + q);

@@ -458,6 +458,9 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas) {
 // into the sprite cache, so the game does not render voxel models while you play. need(['allies0', ...]) loads those
 // sheets (faction and team colour 0-2, or 'burnt'); a sprite not loaded yet, or not baked, is rendered as before. Only
 // over http(s) and in the Windows app (a page opened from a file cannot read pictures back, which tests rely on).
+const HDU = typeof location !== 'undefined' && /[?&#](?:motiontest[\w-]*-hdunits|hdunits=1)\b/.test(location.search + location.hash);
+const HDU_RE = /^[ITt](?:mtank|rifle)allies/;   // (the Allied Medium Tank's hull and turret, the Rifleman: the motion test's side)
+const hduStats = { n: 0, bytes: 0, ms: 0, cutMs: 0, texHd: 0, texSd: 0 };
 const SpriteSheets = (() => {
   let man = null, manP = null, nmanP = null;
   const loaded = new Set();
@@ -530,6 +533,45 @@ const SpriteSheets = (() => {
       await Promise.all(batch);
       if (!rush) await new Promise((r) => setTimeout(r, 30));
     }
+    if (bmp.close) bmp.close();
+    if (nbmp && nbmp.close) nbmp.close();
+    if (HDU && !(hdWant && dir === 'sprites-hd/') && gen === g0) await loadHdu(name, g0);
+  }
+  // Sprite detail test (#motiontest-default-hdunits, or ?hdunits=1, with HD off; 2026-12-03): the Medium Tank's and the
+  // Rifleman's pictures (HDU_RE) come from the HD bake (sprites-hd/: models at 4x detail, pictures at 2x, soft edges and
+  // shadows) and every other picture from the ordinary sheets, so the two can be judged side by side in the same frame. Best
+  // in the desktop's 2x frame, where an HD pixel is a frame pixel. What it costs is kept in hduStats for the motion test's
+  // card: the bytes fetched (the whole HD sheet and its normals: a real version would bake a small sheet of its own), the
+  // time to cut the pictures and the texture memory of the pictures, normal maps and shadows, against the ordinary ones.
+  async function loadHdu(name, g0) {
+    const t0 = performance.now(), m = await getMan('sprites-hd/');
+    if (!m || !(m.k > 1) || gen !== g0) return;
+    const sh = m.sheets.find((x) => x.file.split('.')[0] === name), list = sh ? sh.sprites.filter((e) => HDU_RE.test(e[0])) : [];
+    if (!list.length) return;
+    const r = await fetch('sprites-hd/' + sh.file + '?h=' + m.hash).catch(() => null);
+    if (!r || !r.ok) return;
+    const blob = await r.blob(), bmp = await createImageBitmap(blob);
+    let nbmp = null, nbytes = 0;
+    if (typeof GLR !== 'undefined' && GLR.on) {
+      const nm = await getMan('normals-hd/'), ns = nm && nm.sprites === m.hash && nm.sheets.find((x) => x.of === sh.file);
+      if (ns) { const r2 = await fetch('normals-hd/' + ns.file + '?h=' + nm.hash).catch(() => null); if (r2 && r2.ok) { const b2 = await r2.blob(); nbytes = b2.size; nbmp = await createImageBitmap(b2).catch(() => null); } }
+    }
+    const St = hduStats; St.bytes += blob.size + nbytes;
+    const cut = (x, y, w, h) => createImageBitmap(bmp, x, y, w, h), t1 = performance.now();
+    for (const e of list) {
+      if (gen !== g0) break;
+      const old = spriteCache2.get(e[0]);
+      const s = { img: await cut(e[1], e[2], e[3], e[4]), ox: e[5], oy: e[6] };
+      s.img._ox = e[5]; s.img._oy = e[6]; s.img._k = m.k;
+      if (nbmp) s.img._nrm = await createImageBitmap(nbmp, e[1], e[2], e[3], e[4]);
+      if (e.length > 7) { s.sh = await cut(e[7], e[8], e[9], e[10]); s.sox = e[11]; s.soy = e[12]; s.sh._ox = e[11]; s.sh._oy = e[12]; s.sh._k = m.k; }
+      const px = (o) => (o && o.img ? o.img.width * o.img.height * (o.img._nrm ? 2 : 1) + (o.sh ? o.sh.width * o.sh.height : 0) : 0);
+      St.n++; St.texHd += px(s) * 4; St.texSd += px(old) * 4;
+      spriteCache2.set(e[0], s);
+      const mk = e[0].slice(0, e[0].lastIndexOf('|'));
+      if (!spriteAny.has(mk) || (old && spriteAny.get(mk) === old)) spriteAny.set(mk, s);
+    }
+    St.cutMs += performance.now() - t1; St.ms += performance.now() - t0;
     if (bmp.close) bmp.close();
     if (nbmp && nbmp.close) nbmp.close();
   }

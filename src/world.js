@@ -1868,8 +1868,25 @@ function cornerShut(a, b) {
   return !freeCell(idx(bx, ay)) && !freeCell(idx(ax, by));
 }
 
-function nearestFreeCell(c, maxR) {
-  if (freeCell(c)) return c;
+// The free cells joined to c (moves as findPath makes them), if there are at most max of them; null if more.
+const POCKET_MAX = 48;
+function pocketOf(c, max) {
+  const seen = new Set([c]), q = [c];
+  while (q.length) {
+    const k = q.pop(), x = cellX(k), y = cellY(k);
+    for (let i = 0; i < 8; i++) {
+      const dx = DIRS8[i][0], dy = DIRS8[i][1], nx = x + dx, ny = y + dy;
+      if (!inMap(nx, ny)) continue;
+      const n = idx(nx, ny);
+      if (seen.has(n) || !freeCell(n) || (dx && dy && (!freeCell(idx(x + dx, y)) || !freeCell(idx(x, y + dy))))) continue;
+      if (seen.size >= max) return null;
+      seen.add(n); q.push(n);
+    }
+  }
+  return seen;
+}
+function nearestFreeCell(c, maxR, not) {   // (not: a set of cells to pass over, findPath's pocket)
+  if (freeCell(c) && !(not && not.has(c))) return c;
   const cx = cellX(c), cy = cellY(c);
   for (let rad = 1; rad <= (maxR || 10); rad++) {
     let best = -1, bd = Infinity;
@@ -1877,7 +1894,7 @@ function nearestFreeCell(c, maxR) {
       for (let x = cx - rad; x <= cx + rad; x++) {
         if (Math.max(Math.abs(x - cx), Math.abs(y - cy)) !== rad || !inMap(x, y)) continue;
         const n = idx(x, y);
-        if (!freeCell(n)) continue;
+        if (!freeCell(n) || (not && not.has(n))) continue;
         const d = Math.hypot(x - cx, y - cy);
         if (d < bd) { bd = d; best = n; }
       }
@@ -1936,6 +1953,9 @@ function pathField(sx, sy, maxCost) {
 //   PATH_SHARE_T s ago, in a straight line of that route's first cell, takes a copy of its cells (smoothed for itself).
 // - A search that never reached its goal remembers the nearest cell it got to; for PATH_FAIL_T s, units starting within
 //   PATH_FAIL_R cells of it head for that cell instead (where the failed search would have sent them anyway).
+//   One that got no nearer than its own start is remembered too, but only answers a search from that same cell (no route,
+//   as the search found): a computer's guard spot it cannot reach was searched to the limit every step, 20-45 ms each,
+//   the biggest stutter of a late game (2026-12-03).
 const PATH_SHARE_T = 1, PATH_SHARE_R = 2, PATH_FAIL_T = 3, PATH_FAIL_R = 12;
 let pathMemo = { G: null, share: new Map(), fail: new Map() };
 const pathPassKey = () => (G.wallN && MOVER ? (G.teams[MOVER.team] ? G.teams[MOVER.team].ally : MOVER.team) + (MOVER.cls === 'inf' ? 'i' : '') : '');
@@ -1949,7 +1969,12 @@ function findPath(sx, sy, tx, ty, rad) {
   if (s < 0 || t < 0) return null;
   if (pathMemo.G !== G) pathMemo = { G, share: new Map(), fail: new Map() };
   const pk = pathPassKey(), fm = pathMemo.fail.get(t + '|' + pk);
-  if (memoFresh(fm, PATH_FAIL_T) && cellsNear(s, fm.s, PATH_FAIL_R)) { t = fm.best; exactEnd = false; }
+  if (memoFresh(fm, PATH_FAIL_T) && fm.best === fm.s) { if (s === fm.s) return []; }   // (that search got no nearer than its start: the same answer from the same cell, no search)
+  else if (memoFresh(fm, PATH_FAIL_T) && cellsNear(s, fm.s, PATH_FAIL_R)) { t = fm.best; exactEnd = false; }
+  // A goal in a small sealed pocket (a free cell shut in by buildings or walls) that the start is not in: head for the nearest
+  // open cell outside it. Before, the search ran through the start's whole region (12,000+ cells, 20-45 ms) to end up
+  // beside the pocket anyway: the biggest stutter of a late game (computer units guarding such a cell, 2026-12-03).
+  if (s !== t) { const pk0 = pocketOf(t, POCKET_MAX); if (pk0 && !pk0.has(s)) { const t2 = nearestFreeCell(t, 12, pk0); if (t2 >= 0) { t = t2; exactEnd = false; } } }
   if (s === t) return [exactEnd ? { x: tx, y: ty } : cellCenter(t)];   // (a goal inside water or rock: stop at the nearest open cell, never push at the goal itself)
   const shareKey = t + '|' + pk, sh = pathMemo.share.get(shareKey);
   if (memoFresh(sh, PATH_SHARE_T) && cellsNear(s, sh.s, PATH_SHARE_R) && sh.cells.length && sh.cells[0] !== s) {
@@ -2010,7 +2035,7 @@ function findPath(sx, sy, tx, ty, rad) {
   const cells = [];
   for (let c = end; c >= 0; c = PF.from[c]) { cells.push(c); if (c === s) break; }
   cells.reverse();
-  if (!found && best !== s) pathMemo.fail.set(t + '|' + pk, { s, best, at: G.t });
+  if (!found && (best !== s || !fm)) pathMemo.fail.set(t + '|' + pk, { s, best, at: G.t });   // (best === s too: a unit that cannot get nearer asks again and again)
   if (cells.length > 1) pathMemo.share.set(shareKey, { s, cells: cells.slice(1), found, at: G.t });
   const pts = cells.slice(1).map(cellCenter);
   if (found && exactEnd) { if (pts.length) pts[pts.length - 1] = { x: tx, y: ty }; else pts.push({ x: tx, y: ty }); }
@@ -2096,7 +2121,8 @@ function laneOffsetPath(u) {
 // computer's, asked for under PATH_WAIT_MAX s ago: it waits for a lighter step (a long route on top of a heavy step was a
 // stutter, owner's match 01f0fd2c). A player's units are never held back.
 const PATH_MS = 6, PATH_LATE_MS = 8, PATH_WAIT_MAX = 0.5;
-const clockMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+let clockFix = null;   // (a number: the clock stands still, so path finding's time budget never runs out; the motion test's late-game run-on, ui.js, for the same battle on every machine)
+const clockMs = () => (clockFix !== null ? clockFix : typeof performance !== 'undefined' ? performance.now() : Date.now());
 let stepT0 = 0;   // (when this simulation step began: update)
 function processPaths() {
   let budget = 8;

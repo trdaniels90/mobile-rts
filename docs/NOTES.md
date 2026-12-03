@@ -4457,6 +4457,48 @@ Investigation of "motion feels less smooth than RA2 though the FPS looks fine"; 
 - The automatic scale drop now happens before the ground pass, so ground colour, depth and sprite placement all switch
   together on the same frame.
 
+- **Pass 2 (2026-12-03, after 80604a4; diagnostics, plus two late-game stutter fixes for both modes):**
+  - **Online glide.** `tools/sim/glide-model.js` runs the real simulation (a Medium Tank on Bridge: straight drive, 90 degree
+    turn, U-turn, halt, start from rest), takes snapshots every 0.1 s, sends them over a modelled network (perfect 70 ms;
+    jitter 40-100 ms; late: jitter plus one in eight held 180 ms; loss: one in ten dropped) and draws them at 60 Hz with
+    net.js's maths. Straight drive, drawn speed CV (lower is steadier): perfect ease 0.40 / steady 0.07; jitter 0.43 / 0.23;
+    late 0.77 / 0.71; loss 0.57 / 0.48. Lag behind the truth the same (about 185 ms; 220 with late snapshots). Response: a
+    start is seen 17 ms later with the glide (150 against 133 ms), a halt settles 15-35 ms sooner (283-300 against 317-333).
+    Turns: no corner cutting either way (under 0.5 px off the track). Late and lost snapshots: the glide stalls as often as
+    the ease (22% against 18% of driving frames under a quarter speed), because it arrives and waits. Two candidates tried
+    in the model only: carrying on at the last speed for up to 60 ms (stalls 22% -> 13%, loss 11% -> 3%, but overshoots
+    2 px on turns and stops) and a play clock 150 ms behind (late CV 0.40, loss 0.22, but 85 ms more lag). Real match
+    (`motion-online.js`, game server in process, localhost, `VW=480 VH=270` and `gl=off` so the container draws 60 fps):
+    tank speed CV 0.52 ease / 0.32 steady, drawn still on 36% / 23% of frames (2 px grid). Kept opt-in (`#glide-lin`).
+  - **Late-game motion test:** add `-late` to any motion test link (`#motiontest-late`, `#motiontest-default-late`,
+    `#motiontest-subpixel-late`, ...): both sides hard computer players, run on for 9 minutes of game time while loading
+    (ui.js `MT_LATE`; Math.random seeded and world.js `clockFix` holding path finding's clock, the battle paused between
+    slices), then the same tank and fight parts. Close to the same battle on every link (208-233 units at 9 min in the
+    container: the page still adds a little variation). `tools/sim/motion-card.js <repo> <hash>` runs a link and prints
+    the card and slowest frames (`BASE=http://...` to use the baked sheets; a `file:` page renders sprites live).
+  - **Late-game stutter 1, path finding (both modes; the server should match):** a computer unit guarding a cell shut in
+    by buildings or walls (a one-cell pocket) searched its whole region (12,500 cells, 20-45 ms) each time it asked. world.js
+    `pocketOf` (up to `POCKET_MAX` 48 cells) spots such a goal and `findPath` heads for the nearest open cell outside it;
+    a search that got no nearer than its start is remembered for that cell (`pathMemo.fail`). Node, 9-minute hard AI
+    battle plus 60 units fighting in the middle (287 units, 1,440 steps): step p99 31 -> 15-17 ms, path searches over
+    8 ms 33-46 -> 0-4, path time on the worst steps 24 -> 4 ms.
+  - **Late-game stutter 2, game server only:** models.js `damageSpots` (where a structure's damage holes go) builds the
+    structure's model, 40-105 ms a type on the server (no models there), and every room has its own scripts, so each
+    battle paid it again as types appeared (world.js `structureDamageFx` warms one a second): a stall of the whole server
+    loop, so every room's snapshots came late. server.js works them out once at start (`DMG_SPOTS`, about 1 s) and gives
+    them to each room. In a browser it is 6-13 ms a type (models are already built). Needs a server deploy.
+  - **Render modes, late game** (container: headless Chromium 158, SwiftShader, 1280x720, DPR 1; the GPU is software, so
+    frame gaps are not evidence for real hardware): fight frame gap median / p95 / p99: 1x 67 / 100 / 117 ms, default 2x
+    67 / 117 / 133 (stepped down to 1x at the fight's start), subpixel 67 / 100 / 100. Update p95 15 / 14 / 15 ms, draw CPU
+    p95 40 / 45 / 38 ms. No GPU timer in this browser. Needs integrated graphics and a phone.
+  - **HD Medium Tank and Rifleman** (`#motiontest-default-hdunits`, add `-late`; or `?hdunits=1`, HD off; art.js `HDU`,
+    `loadHdu`): those two units' pictures (hull, turret, all 32 facings and the soldier's frames: 320) come from the HD
+    bake (`sprites-hd/`, models at 4x detail, pictures at 2x) and the rest from the ordinary sheets. Best in the desktop 2x
+    frame. Container: 3.7 MB more fetched (the whole HD sheet and its normals: a real version would bake its own small
+    sheet), 16 ms to cut, texture memory 2.8 MB against 0.7 MB for those pictures; fight pacing no different within the
+    container's noise. Looks: rounder turrets and wheels, hatches show, soldiers a little softer. Needs a look on the
+    owner's PC and phone before more units.
+
 ## Build-order panel for desktop replays (2026.12.03.2, desktop replays only)
 
 Owner: "while watching replays on a monitor, the build order is too small to read". A design review (two mock-ups, references:
