@@ -4317,3 +4317,17 @@ player to their other devices **automatically**; the newer copy of a slot wins.
 - **"Page cannot be reached" on Cloudflare** (fixed 2026-12-02): Cloudflare redirects `x.html` to `x`, and sw.js answered page
   loads with the redirected response, which browsers refuse. Links now have no `.html`, sw.js skips `community/`, and a
   redirected page load gets a real redirect (`Response.redirect`).
+
+## WebGL lost mid-battle in the match report (2026-12-03, after 2026.12.03, not released, both modes, reporting only)
+
+A co-op on Berlin (2026.12.03, two Windows PCs on Intel graphics): one player's screen flashed white about 4:34 in. Their row
+(`afe7ddbd`, Intel UHD 630) showed freezes of 1.5 s and 0.5 s at 274-277 s, then ground tiles drawn the 2D way (`tiles` 41,
+then 5; 0 before) and 58 -> 38 fps: a graphics driver reset that lost the WebGL context. The game went on the 2D way (the
+12-02 fix kept structures drawn). But `frames.gl` is `GLR.on` (what was asked for), still 1 after a loss, so reports could not show it.
+- gl.js `lose(why)` sets `GLR.lost` (`why`, game time `t`, `match` id, count `n`) on a lost context and wherever a stage throws
+  and turns WebGL off (ground, list, present). report.js `frameStats` sends `frames.glLost`: `{ t, why, n }` if it happened
+  in this match, `{ before: 1, why }` if in an earlier battle on the same page (still drawing the 2D way).
+- Query: `select id, started_at, stats->'frames'->'glLost', stats->'frames'->>'gpu' from matches where stats->'frames' ? 'glLost'`.
+- WebGL is not brought back after a loss (a reload, or Save and leave then continue, does). Owner, 2026-12-03: decide on
+  restoring it once `glLost` shows how often it happens.
+- Check: `tools/look/gl-lost.js` (no `glLost` before the loss; after it `{ t: 10, why: 'context lost', n: 1 }`, no errors).

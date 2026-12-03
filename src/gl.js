@@ -28,6 +28,16 @@ const GLR = (() => {
     document.addEventListener('visibilitychange', () => { if (document.hidden) unlive(); });
   }
   const note = (w) => { try { if (typeof Report !== 'undefined' && Report.crumb) Report.crumb('gl ' + w); } catch (_) {} };   // (the black box, report.js)
+  // WebGL stopping mid-game (a lost context, as after a graphics driver reset, or a stage throwing): R.lost for the match
+  // report (report.js frameStats `glLost`): the first loss's reason, game time and match, and how many. The page draws the
+  // 2D way from then on (`failed`), so the report's `gl` (GLR.on, what was asked for) cannot show it.
+  const lose = (why) => {
+    try {
+      if (!R.lost) R.lost = { why: String(why).slice(0, 80), t: typeof G === 'object' && G ? Math.round(G.t) : null,
+        match: typeof Report !== 'undefined' ? Report.matchId || null : null, n: 0 };
+      R.lost.n++;
+    } catch (_) {}
+  };
   R.markLive = () => { if (!live && !document.hidden) { live = true; ls('rh-gl-live', '1'); } };
   // ?gl=stats (stage 5, for measuring on a phone; with ?gl=off too): frames a second, the draw's CPU time a frame (art.js
   // drawParts, summed), which way the frame was drawn, and WebGL's quads and draw calls, twice a second in a corner.
@@ -183,7 +193,7 @@ void main() {
     } catch (_) {}
     try { const ext = gl.getExtension('WEBGL_debug_renderer_info'); R.gpu = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)).slice(0, 160); } catch (_) {}
     cv.addEventListener('webglcontextrestored', () => note('context restored'));
-    cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); failed = true; unlive(); note('context lost'); });   // (handled: the 2D way carries on)
+    cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); failed = true; unlive(); note('context lost'); lose('context lost'); });   // (handled: the 2D way carries on)
     const mk = (t, s) => { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); return h; };
     P = gl.createProgram(); gl.attachShader(P, mk(gl.VERTEX_SHADER, VS)); gl.attachShader(P, mk(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(P);
     if (!gl.getProgramParameter(P, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P));
@@ -413,7 +423,7 @@ void main() {
         }
       }
       return true;   // (kept in the GL canvas: listBegin records what is drawn over it, listEnd puts the frame into v once)
-    } catch (err) { failed = true; console.warn('WebGL ground off:', err); note('ground off: ' + (err && err.message)); return false; }
+    } catch (err) { failed = true; lose('ground: ' + (err && err.message)); console.warn('WebGL ground off:', err); note('ground off: ' + (err && err.message)); return false; }
   };
   if (RS0 > 1) {   // (HD: the ground's smooth sampler let go, so the pictures drawn next on those units keep their own)
     const ground0 = R.ground;
@@ -1136,7 +1146,7 @@ void main() {
   R.listBegin = (v, over) => {
     if (failed || !gl) return null;
     if (!over) R.lit = false;
-    try { if (!P2) init2(); } catch (err) { failed = true; console.warn('WebGL list off:', err); note('list off: ' + (err && err.message)); return null; }
+    try { if (!P2) init2(); } catch (err) { failed = true; lose('list: ' + (err && err.message)); console.warn('WebGL list off:', err); note('list off: ' + (err && err.message)); return null; }
     if (layer.width !== FW || layer.height !== FH) { layer.width = FW; layer.height = FH; lctx = uprightCtx(layer.getContext('2d')); }
     lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.clearRect(0, 0, layer.width, layer.height);
     if (over) { lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.upright = false; } else { lctx.setTransform(v.getTransform()); lctx.upright = v.upright; }   // (over: screen px of the canvas) lctx.imageSmoothingEnabled = false; lctx.globalAlpha = 1; lctx.globalCompositeOperation = 'source-over';
@@ -1674,7 +1684,7 @@ void main() { o = texture(uLit, vUV); }`;
       if (!live) note('drawing ' + cv.width + 'x' + cv.height);
       R.markLive();
       return true;
-    } catch (err) { failed = true; console.warn('WebGL present off:', err); note('present off: ' + (err && err.message)); return false; }
+    } catch (err) { failed = true; lose('present: ' + (err && err.message)); console.warn('WebGL present off:', err); note('present off: ' + (err && err.message)); return false; }
   };
   // The probe (ui.js sets R.probe while the Deploying card is up and for a few seconds after): wait for the GPU after
   // each stage (a 1-pixel read makes the page wait until everything handed over so far is done) and add the ms waited to
@@ -1770,7 +1780,7 @@ void main() { o = texture(uLit, vUV); }`;
       if (capWant && capImgs) { capReady = capImgs; capImgs = null; }   // (captured once present has put the frame on the canvas)
       else if (capWant && !capReady) capImgs = new Set();   // (the next frame's pictures are gathered, then it is captured)
       R.ms = { rec: t1 - t0, light: t2 - t1, over: performance.now() - t2 };   // (CPU time of each part; the GPU's runs after)
-    } catch (err) { failed = true; console.warn('WebGL list off:', err); note('list off: ' + (err && err.message)); }
+    } catch (err) { failed = true; lose('list: ' + (err && err.message)); console.warn('WebGL list off:', err); note('list off: ' + (err && err.message)); }
     rec = null;
   };
   R.off = () => { failed = true; };
