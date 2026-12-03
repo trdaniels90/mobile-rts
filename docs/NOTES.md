@@ -3818,6 +3818,15 @@ public Replays page; up to 2 spectators a room, whole map, live, joined in the l
   then `replay_add` lists it in `public.replays` (it checks the file is there). Online on the server: the phone sends
   `{ k: 'savereplay' }`, the server uploads once however many ask and answers `{ k: 'replay', ok }`. `REPLAY_STORE=mem` keeps
   them in memory (tests). Setup: `supabase/replays.sql`. Needs CompressionStream (iOS 16.4+), else nothing is recorded.
+- **Measured: replays at 10, 5 and 2 snapshots a second (2026-12-03)** (`tools/sim/replay-rate.js`: one AI battle recorded three
+  ways at once as the server records, gzipped). Village 2v2, 25 min: 8.2 / 12.8 / 19.6 MB (2 / 5 / 10 a second), unpacked 45 / 77 /
+  128 MB. Berlin 3v3, 33 min (ended): 19.2 / 28.5 / 42.5 MB, unpacked 97 / 162 / 266 MB. 10 a second is 2.2-2.4x the size of 2 a
+  second, 5 a second 1.5x. As one file a 3v3 near 40 min would pass the 50 MB limit. In one-minute pieces (each with a whole
+  snapshot, gzipped alone) the biggest piece was 1.8 MB (2v2) and 3.0 MB (3v3), unpacked 9 and 16 MB; the pieces together are 12-14%
+  more than one file (21.9 and 48.6 MB). Snapshot work for the four recorders together, late in the battle: 10.8 ms (2v2) and 21.7
+  ms (3v3) per 0.1 s round on this machine; a 10-a-second replay costs the server as much as one more spectator. Why it came up:
+  owner, "the sound jump is really obvious, you can tell there are snapshots": a snapshot's sounds and effects have no time of
+  their own and all play when it is applied (2 a second: in bursts).
 - **2 snapshots a second (2026-12-01, not released):** a 31 MB Berlin 3 v 3 was refused by storage (25 MB then; 50 MB now, the
   free plan's most). Skirmish `SNAP` 0.5, a phone host and the server `every` 5. Playback (replay.js `step`, `LINEAR`) puts
   units at each snapshot's place at once (net.js `replayApply` linear) and moves them in a straight line to the next one's
