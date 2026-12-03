@@ -4453,6 +4453,16 @@ A (a docked panel) by default with B (Compare) one click away. Prototype only: n
 - **Compare (B):** a button in the playback bar (wide only), Esc or ✕ closes. Columns per player grouped by team, 30 s bands of
   match time, the band with the playhead marked; the future hidden unless Show full match (then dimmed). More than 4 players: two
   chosen ones (`MAXCOLS`; tests set `BuildPanel.maxCols = 2`). Row clicks as in A.
+- **Compare's bands (owner, 2026-12-03: "put each event in its 30-second band before grouping repeated units"):** each event
+  goes in its own band first, then a run of one player's same item is grouped only inside that band (`rowsAt(..., split, cut)`),
+  and with Show full match a later event never joins a row of past ones (its own dimmed row). Compare is redrawn when any row
+  gains an event, even if the number of rows stays the same (its key counts events). Before the fix, Village side 2's Rangers at
+  3:13, 3:28 and 3:42 were one ×3 row in the 3:00 band, and a ×1 → ×2 Rocket row at 1:30 was not redrawn. Test:
+  `tools/look/replay-compare-bands.js <replay .txt> [side:type:t1:t2 across a band edge] [side:type:t1:t2 in one band]`
+  checks every drawn row against bands worked out straight from the index, during playback (as each event lands), after
+  scrubbing back from 25:00 and with Show full match. Village (`2:ranger:208:222.55 0:rocket:90.72:98.02`): all pass (3:00
+  Ranger ×2 + 3:30 Ranger ×1; 1:30 Rocket ×1 → ×2 → ×4, redrawn each time); the old code fails 6 of 8 checks. Berlin 48:40: all
+  4 pass (1877 rows with the full match).
 - **Seek consistency** (`tools/look/replay-buildorder.js`): history at T reached by watching from 0:00, jumping straight and
   scrubbing back from later. Village 2v2 (05eec9cc) at 12:00: 457 rows on all three, identical, 29 of them for units already dead;
   Berlin 2v2 48:40 (f8dd1880) at 12:00: 410 rows, identical; at 30:00: 1211 rows, identical, 784 for units already dead. The old
