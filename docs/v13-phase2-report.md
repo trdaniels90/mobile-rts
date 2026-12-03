@@ -86,6 +86,16 @@ No modelling.
 **Not yet measured:** frame times on a real GPU, Safari's actual memory, and the iPhone's own loading time. These are run C
 in the device procedure.
 
+**The private build cannot serve `.etc` files** (the artifact host serves images, data and scripts only; the same limit is
+noted for the ordinary compressed ground).
+- **In the private build a phone compresses Copper Bluffs' HD sheets itself on the first battle,** with the existing on-device
+  path in workers, and keeps them in the browser's cache for later battles.
+- **The cost, emulated:** ground ready at 32.5 s against 15.6–17.7 s with the baked `.etc` files; the same GPU memory once
+  done.
+- **So the owner's first Copper Bluffs battle on the private build is a worst case for loading.** The second and later
+  battles are not.
+- **The GitHub Pages and Windows builds** serve `.etc` and would load them directly.
+
 ## 4. Loading and iPhone diagnostics
 
 **The early Copper Bluffs start is explained.** The loading card (ui.js `loading`) closes in one of three ways:
