@@ -1545,7 +1545,7 @@ function draw() {
     }
     if (aimDrop) {   // UNLOAD AT: this tap is where the Transports land their troops (world.js commandUnloadAt)
       const ships = aimDrop.filter((u) => u.alive && (u.cargo || []).length);
-      return { cur: ships.length ? 'move' : 'arrow', run: () => {
+      return { cur: ships.length ? 'unload' : 'arrow', run: () => {
         aimDrop = null;
         if (!ships.length) return;
         if (commandUnloadAt(ships, w.x, w.y) !== false) { confirmMark('move', w.x, w.y); Sound.ack('veh'); }
@@ -1671,16 +1671,95 @@ function draw() {
     const attackGround = `<g fill="none" stroke-linecap="square"><g stroke="${O}" stroke-width="5">${gd}<path d="M12 12 L20 20 M20 12 L12 20"/></g><g stroke="#ff3a2a" stroke-width="2.4">${gd}</g><path d="M12 12 L20 20 M20 12 L12 20" stroke="#ffb020" stroke-width="2.4"/></g><path d="M2 16 H5 M27 16 H30" stroke="#ff3a2a" stroke-width="1.5"/>`;
     return { arrow: [arrow, 2, 2], move: [move, 16, 16], attack: [attack, 16, 16], invalid: [invalid, 16, 16], harvest: [harvest, 16, 21], attackGround: [attackGround, 16, 16] };
   })();
+  // PC test build: the cursors and the command icons as pixel art: original drawings on a 32 x 32 grid (16 x 16 for the
+  // 1x icons), a 1-pixel black outline round every shape as on the HUD, 2x pictures made by doubling the pixels.
+  // Each is told apart by its outline alone: move, four chevrons closing in; attack, a round crosshair; harvest, an Ore
+  // Truck with ore in its bed; attack ground, a crosshair laid flat on the ground (a diamond with an X); unload, an arrow
+  // down onto a ground diamond; invalid, a crossed circle.
+  const PIX = (() => {
+    const PAL = { k: '#0a0b07', g: '#43d84c', G: '#c0ffb4', r: '#ff3a28', R: '#ffc4ae', y: '#ffcc2e', Y: '#fff1a6', o: '#93640a', c: '#5cf0cc', C: '#e0fff6', w: '#3e3e3a', W: '#a8a8a0', s: '#d2d0c4', S: '#fffdf2', a: '#ffa21e', b: '#20242a' };
+    function make(S, draw) {
+      const q = S / 32, px = new Map();
+      const set = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < S && y < S) px.set(y * S + x, c); };
+      const W = (w) => Math.max(1, Math.round((w || 2) * q));
+      const dot = (x, y, c, w) => { const o = Math.floor((w - 1) / 2); for (let i = 0; i < w; i++) for (let j = 0; j < w; j++) set(Math.round(x) - o + i, Math.round(y) - o + j, c); };
+      const P = {
+        line(x0, y0, x1, y1, c, w) { w = W(w); x0 *= q; y0 *= q; x1 *= q; y1 *= q; const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); for (let i = 0; i <= n; i++) dot(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, c, w); },
+        path(pts, c, w) { for (let i = 1; i < pts.length; i++) P.line(...pts[i - 1], ...pts[i], c, w); },
+        rect(x, y, w, h, c) { for (let i = Math.round(x * q); i < Math.round((x + w) * q); i++) for (let j = Math.round(y * q); j < Math.round((y + h) * q); j++) set(i, j, c); },
+        poly(pts, c) { const Q = pts.map(([x, y]) => [x * q, y * q]); for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const X = i + 0.5, Y = j + 0.5; let n = false; for (let a = 0, b = Q.length - 1; a < Q.length; b = a++) { const [xa, ya] = Q[a], [xb, yb] = Q[b]; if ((ya > Y) !== (yb > Y) && X < (xb - xa) * (Y - ya) / (yb - ya) + xa) n = !n; } if (n) set(i, j, c); } },
+        ring(cx, cy, r, c, w, skip) { w = W(w); const n = Math.ceil(r * q * 9); for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2; if (!skip || !skip(t)) dot((cx + Math.cos(t) * r) * q, (cy + Math.sin(t) * r) * q, c, w); } },
+        disc(cx, cy, r, c) { for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) if (Math.hypot(i + 0.5 - cx * q, j + 0.5 - cy * q) <= r * q) set(i, j, c); },
+      };
+      draw(P);
+      const out = new Map(px);   // the outline: every empty pixel touching a drawn one
+      for (const k of px.keys()) { const x = k % S, y = (k - x) / S; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < S && Y < S && !out.has(Y * S + X)) out.set(Y * S + X, 'k'); } }
+      const cv = document.createElement('canvas'); cv.width = cv.height = S;
+      const g = cv.getContext('2d');
+      for (const [k, c] of out) { g.fillStyle = PAL[c]; g.fillRect(k % S, Math.floor(k / S), 1, 1); }
+      return cv;
+    }
+    const D = {
+      arrow: [2, 2, (P) => { P.poly([[2, 2], [2, 24], [7, 19], [11, 28], [15, 26], [11, 17], [19, 17]], 'S'); P.path([[4, 18], [4, 7]], 'W', 1); P.path([[9, 20], [12, 26]], 'W', 1); }],
+      move: [16, 16, (P) => {
+        for (const pts of [[[11, 2], [16, 6.5], [21, 2]], [[11, 30], [16, 25.5], [21, 30]], [[2, 11], [6.5, 16], [2, 21]], [[30, 11], [25.5, 16], [30, 21]]]) P.path(pts, 'g', 2);
+        P.poly([[16, 11], [21, 16], [16, 21], [11, 16]], 'g'); P.poly([[16, 13], [19, 16], [16, 19], [13, 16]], 'G');
+      }],
+      attack: [16, 16, (P) => {
+        const gap = (t) => { const m = t % (Math.PI / 2); return m < 0.32 || m > Math.PI / 2 - 0.32; };
+        P.ring(16, 16, 9, 'r', 2, gap);
+        P.ring(16, 16, 9, 'R', 1, (t) => gap(t) || t < 3.5 || t > 4.6);
+        P.line(16, 2, 16, 8, 'r'); P.line(16, 24, 16, 30, 'r'); P.line(2, 16, 8, 16, 'r'); P.line(24, 16, 30, 16, 'r');
+        P.rect(15, 15, 2, 2, 'y');
+      }],
+      harvest: [16, 17, (P) => {
+        P.poly([[5, 11], [7.5, 5], [10, 11]], 'c'); P.poly([[9, 11], [12.5, 4], [16, 11]], 'c'); P.line(12.5, 6, 12.5, 9, 'C', 1);
+        P.rect(3, 11, 15, 8, 'y'); P.rect(3, 11, 15, 1, 'Y'); P.rect(6, 14, 9, 1, 'o');
+        P.rect(19, 8, 9, 11, 'y'); P.rect(19, 8, 9, 1, 'Y'); P.rect(22, 10, 4, 4, 'b');
+        P.rect(2, 19, 27, 2, 'o');
+        P.disc(8, 23, 3.4, 'w'); P.disc(23, 23, 3.4, 'w'); P.rect(7.5, 22.5, 1.5, 1.5, 'W'); P.rect(22.5, 22.5, 1.5, 1.5, 'W');
+      }],
+      attackGround: [16, 18, (P) => {
+        P.path([[2, 18], [16, 11], [30, 18], [16, 25], [2, 18]], 'r', 2);
+        P.line(16, 2, 16, 8, 'r'); P.line(16, 28, 16, 31, 'r');
+        P.line(12, 16, 20, 20, 'a', 2); P.line(20, 16, 12, 20, 'a', 2);
+      }],
+      unload: [16, 22, (P) => {
+        P.path([[3, 22], [16, 15.5], [29, 22], [16, 28.5], [3, 22]], 'g', 2);
+        P.line(16, 2, 16, 18, 'g', 3); P.path([[9, 11], [16, 18], [23, 11]], 'g', 2);
+        P.line(15, 3, 15, 15, 'G', 1);
+      }],
+      invalid: [16, 16, (P) => { P.ring(16, 16, 10, 's', 3); P.line(9, 9, 23, 23, 'r', 3); P.ring(16, 16, 10, 'S', 1, (t) => t < 3.4 || t > 4.4); }],
+    };
+    const url = (cv, k) => { if (k === 1) return cv.toDataURL('image/png'); const c = document.createElement('canvas'); c.width = c.height = cv.width * k; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(cv, 0, 0, c.width, c.height); return c.toDataURL('image/png'); };
+    return {
+      cursor: (n) => { const [hx, hy, d] = D[n], cv = make(32, d); return { one: url(cv, 1), two: url(cv, 2), hx, hy }; },
+      icon: (n) => ({ one: url(make(16, D[n][2]), 1), two: url(make(32, D[n][2]), 1) }),
+      names: Object.keys(D),
+    };
+  })();
   const cursorCss = {};   // name: the CSS cursor value, once its pictures are made
-  if (!isTouch) for (const [name, [body, hx, hy]] of Object.entries(CURSOR_SVG)) {
+  function setCursor(name, one, two, hx, hy) {
+    const probe = document.createElement('div');
+    probe.style.cursor = `-webkit-image-set(url(${one}) 1x, url(${two}) 2x) ${hx} ${hy}, default`;
+    cursorCss[name] = probe.style.cursor ? probe.style.cursor : `url(${one}) ${hx} ${hy}, default`;
+  }
+  if (!isTouch && PC_PROTO) for (const n of PIX.names) { const c = PIX.cursor(n); setCursor(n, c.one, c.two, c.hx, c.hy); }
+  else if (!isTouch) for (const [name, [body, hx, hy]] of Object.entries(CURSOR_SVG)) {
     const img = new Image();
     img.onload = () => {
       const url = (k) => { const c = document.createElement('canvas'); c.width = c.height = 32 * k; c.getContext('2d').drawImage(img, 0, 0, 32 * k, 32 * k); return c.toDataURL('image/png'); };
-      const one = url(1), two = url(2), probe = document.createElement('div');
-      probe.style.cursor = `-webkit-image-set(url(${one}) 1x, url(${two}) 2x) ${hx} ${hy}, default`;
-      cursorCss[name] = probe.style.cursor ? probe.style.cursor : `url(${one}) ${hx} ${hy}, default`;
+      setCursor(name, url(1), url(2), hx, hy);
     };
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${body}</svg>`);
+  }
+  // The command buttons carry the same pictures (PC test build): ATTACK, ATTACK GROUND, UNLOAD AT.
+  const BTN_ICON = { hunt: 'attack', span: 'attackGround', dropat: 'unload' };
+  if (PC_PROTO && !isTouch) {
+    const st = document.createElement('style');
+    st.textContent = Object.values(BTN_ICON).map((n) => { const i = PIX.icon(n); return `.cmd-ico-${n}::before{content:"";display:inline-block;width:16px;height:16px;margin:0 5px -3px 0;image-rendering:pixelated;background:-webkit-image-set(url(${i.one}) 1x,url(${i.two}) 2x) center/16px 16px no-repeat}`; }).join('\n')
+      + '\n#selBtns button[aria-pressed="true"].cmd-armed{outline:2px solid #ffd23e;outline-offset:-2px}';
+    document.head.append(st);
   }
   // The mouse over the battlefield: each frame the cursor shows what a click there would do now (units move under a still
   // mouse). Not while a button is held (a box or a pan), placing (the ghost shows it) or with the menu up.
@@ -1689,7 +1768,7 @@ function draw() {
   function hoverCursor() {
     let cur = 'arrow';
     if (hover.in && !gesture && G && ui.menu.hidden) cur = resolveTap(hover.x, hover.y, hover.shift, hover.alt).cur;
-    if (!PC_PROTO) cur = cur === 'harvest' ? 'move' : cur === 'attackGround' ? 'attack' : cur;
+    if (!PC_PROTO) cur = cur === 'harvest' || cur === 'unload' ? 'move' : cur === 'attackGround' ? 'attack' : cur;
     const css = cursorCss[cur] || '';
     if (css !== cursorNow) { cursorNow = css; canvas.style.cursor = css; }
   }
@@ -1867,6 +1946,57 @@ function draw() {
   let gesture = null, longPress = null;
   const keys = new Set();
   const PAN_SPEED = { slow: 700, normal: 875, fast: 1050 };
+  const PAN_KEYS = new Set(['w', 'a', 's', 'd', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
+  const panHeld = () => [...PAN_KEYS].some((k) => keys.has(k));
+  let panFrom = 0, panT = 0;   // when the pan under way began (0: none), and when it last moved (performance.now)
+  // One step of panning, each frame and once more as a pan key is let go: the time since the last step (or since the key
+  // went down, if later), so the view moves exactly as long as the key is held, whatever the frame rate: a pan starts with
+  // the press, stops with the release, and a tap after a slow frame does not leap. (Capped at 0.5 s: a stall.) The same on a
+  // diagonal; screen pixels a second at every zoom. Not under the menu. Edge scrolling (PC test build) adds its direction.
+  function panStep(now) {
+    let px = 0, py = 0;
+    if (G && !G.paused && ui.menu.hidden) {
+      px = (keys.has('ArrowRight') || keys.has('d') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('a') ? 1 : 0);
+      py = (keys.has('ArrowDown') || keys.has('s') ? 1 : 0) - (keys.has('ArrowUp') || keys.has('w') ? 1 : 0);
+      const ed = edgeDir(now);
+      px = Math.max(-1, Math.min(1, px + ed[0])); py = Math.max(-1, Math.min(1, py + ed[1]));
+    }
+    if (px || py) {
+      const from = Math.max(panT, panFrom || panT), t = Math.max(0, Math.min(0.5, (now - from) / 1000));
+      const k = PAN_SPEED[panPref] * t / Math.hypot(px, py) / cam.z;
+      cam.x += px * k; cam.y += py * k;
+      if (!panFrom) panFrom = now;
+    } else panFrom = 0;
+    panT = Math.max(panT, now);
+  }
+  // Edge scrolling (PC test build, Options "Edge scroll", rh-edge-scroll, on by default there): the pointer within EDGE_PX of
+  // the battlefield's visible edge (the screen's edge, or the top strip's and the sidebar's) pans that way at PAN_SPEED.
+  // Next to the HUD (top strip, sidebar) it waits EDGE_WAIT ms first, so crossing over to a build icon does not pan.
+  // Off with the menu open, the window in the background or the pointer off the battlefield, and while a button is held.
+  const EDGE_PX = 10, EDGE_WAIT = 150;
+  let edgeOn = true, winFocus = document.hasFocus(), edgeSince = 0, edgeWas = '';
+  try { edgeOn = localStorage.getItem('rh-edge-scroll') !== '0'; } catch (_) {}
+  window.addEventListener('focus', () => { winFocus = true; });
+  window.addEventListener('blur', () => { winFocus = false; });
+  function fieldRect() {
+    const r = canvas.getBoundingClientRect(), top = $('topstrip'), side = $('sidebar');
+    let x0 = 0, y0 = 0, x1 = r.width, y1 = r.height, hudL = false, hudT = false, hudR = false;
+    if (top && !top.hidden) { const b = top.getBoundingClientRect(); if (b.height && b.bottom > r.top) { y0 = Math.max(y0, b.bottom - r.top); hudT = true; } }
+    if (side && !side.hidden) { const b = side.getBoundingClientRect(); if (b.width && b.left < r.right && b.left > r.left + r.width / 2) { x1 = Math.min(x1, b.left - r.left); hudR = true; } }
+    return { x0, y0, x1, y1, hudL, hudT, hudR };
+  }
+  function edgeDir(now) {
+    if (!PC_PROTO || isTouch || !edgeOn || !hover.in || !winFocus || document.hidden || gesture || !G) { edgeWas = ''; return [0, 0]; }
+    const f = fieldRect(), x = hover.x, y = hover.y;
+    if (x < f.x0 || x > f.x1 || y < f.y0 || y > f.y1) { edgeWas = ''; return [0, 0]; }
+    const dx = x <= f.x0 + EDGE_PX ? -1 : x >= f.x1 - EDGE_PX ? 1 : 0, dy = y <= f.y0 + EDGE_PX ? -1 : y >= f.y1 - EDGE_PX ? 1 : 0;
+    const sig = dx + ',' + dy;
+    if (sig !== edgeWas) { edgeWas = sig; edgeSince = now; }
+    if (!dx && !dy) return [0, 0];
+    const byHud = (dx > 0 && f.hudR) || (dx < 0 && f.hudL) || (dy < 0 && f.hudT);
+    if (byHud && now - edgeSince < EDGE_WAIT) return [0, 0];
+    return [dx, dy];
+  }
   let panPref = 'normal';
   try { const v = localStorage.getItem('rh-pan-speed'); if (PAN_SPEED[v]) panPref = v; } catch (_) {}
   const local = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
@@ -1954,6 +2084,7 @@ function draw() {
   window.addEventListener('keydown', (e) => {
     if (!G || (e.target.closest && e.target.closest('input, textarea'))) return;   // typing a name, not commanding
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (PAN_KEYS.has(k) && !keys.has(k) && !panHeld()) panFrom = performance.now();   // (a pan starts now, not a frame back)
     keys.add(k);
     if (k === 'Escape') { if (Chat.armed) Chat.disarm(); else if (G.place) endPlace(); else select([]); }
     if (k === 'h') { const cy = G.entities.find((b) => b.team === G.me && b.type === 'cy') || buildingsOf(G.me)[0]; if (cy) centerOn(cy.x, cy.y); }
@@ -1982,10 +2113,14 @@ function draw() {
     if (!probeEl) { probeEl = document.createElement('div'); probeEl.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:50;pointer-events:none;font:12px/1.3 monospace;color:#ffe9b0;background:rgba(0,0,0,0.6);padding:3px 6px;border-radius:3px'; document.body.append(probeEl); }
     probeN++;
     if (now - probeT < 500) return;
-    probeEl.textContent = `PC test · Scroll ${panPref} (${PAN_SPEED[panPref]} px/s, F6) · zoom ${cam.z.toFixed(2)} · ${Math.round(probeN * 1000 / (now - probeT))} fps · F9 test fight`;
+    probeEl.textContent = `PC test · Scroll ${panPref} (${PAN_SPEED[panPref]} px/s, F6) · edge ${edgeOn ? 'on' : 'off'} · zoom ${cam.z.toFixed(2)} · ${Math.round(probeN * 1000 / (now - probeT))} fps · F9 test fight`;
     probeT = now; probeN = 0;
   }
-  window.addEventListener('keyup', (e) => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
+  window.addEventListener('keyup', (e) => {
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (G && PAN_KEYS.has(k) && keys.has(k)) { panStep(performance.now()); clampCam(); }   // (the last stretch, up to the release)
+    keys.delete(k);
+  });
   window.addEventListener('blur', () => keys.clear());
 
   let radarDrag = false;
@@ -2486,10 +2621,12 @@ function draw() {
       if (bld.type !== 'cy') btns.push(['sell', sellArmed === bld ? 'CONFIRM' : 'SELL']);
     }
     btns.push(['close', '✕']);
-    const sig = btns.map((b) => b.join(':')).join('|');
+    const armed = { span: !!aimSpan, dropat: !!aimDrop };
+    const sig = btns.map((b) => b.join(':') + (armed[b[0]] ? '*' : '')).join('|');
     if (sig !== selSig) {
       selSig = sig;
-      ui.selBtns.innerHTML = btns.map(([a, l]) => `<button type="button" data-act="${a}"${a === 'repair' && bld && bld.repairing ? ' aria-pressed="true"' : ''}>${l}</button>`).join('');
+      const ico = (a) => (PC_PROTO && !isTouch && BTN_ICON[a] ? ` class="cmd-ico-${BTN_ICON[a]}${armed[a] ? ' cmd-armed' : ''}"` : '');
+      ui.selBtns.innerHTML = btns.map(([a, l]) => `<button type="button" data-act="${a}"${ico(a)}${(a === 'repair' && bld && bld.repairing) || armed[a] ? ' aria-pressed="true"' : ''}>${l}</button>`).join('');
     }
     selMore();
   }
@@ -2575,6 +2712,7 @@ function draw() {
     syncMenuChoices();
   });
   // Scroll speed (computers, mouse-only): keyboard panning in screen pixels a second; Slow is the speed before 2026-12-02.
+  $('edgeBtn').addEventListener('click', () => { edgeOn = !edgeOn; try { localStorage.setItem('rh-edge-scroll', edgeOn ? '1' : '0'); } catch (_) {} syncMenuChoices(); });
   $('panBtn').addEventListener('click', () => {
     const order = ['slow', 'normal', 'fast'];
     panPref = order[(order.indexOf(panPref) + 1) % 3];
@@ -2676,6 +2814,8 @@ function draw() {
     $('audioStatus').textContent = 'Sound: ' + Sound.status();
     syncFps(); syncHd(); syncStyle();
     $('panBtn').textContent = 'Scroll speed: ' + panPref[0].toUpperCase() + panPref.slice(1);
+    $('edgeBtn').hidden = $('edgeStatus').hidden = !PC_PROTO;   // (edge scrolling: the PC test build only, for now)
+    $('edgeBtn').textContent = 'Edge scroll: ' + (edgeOn ? 'on' : 'off'); $('edgeBtn').setAttribute('aria-pressed', String(edgeOn));
     for (const b of setupEl.querySelectorAll('[data-faction]')) b.setAttribute('aria-pressed', String(b.dataset.faction === faction));
     for (const b of setupEl.querySelectorAll('[data-diff]')) b.setAttribute('aria-pressed', String(b.dataset.diff === diffKey));
     ui.menu.dataset.faction = faction;
@@ -3217,13 +3357,12 @@ function draw() {
     const held = guard('loading', () => loading(now)) === true && !Net.role;
     if (MT) guard('mtest', () => mtTick(now));
     guard('autoRes', () => autoRes(now, !!(G && !G.paused && !held && !G.over)));
+    if (!(G && !G.paused && !held)) panT = now;   // (paused or loading: a held key does not pile up a leap for later)
     if (G && !G.paused && !held) {
       // Keyboard panning (PC controls, 2026-12-02): a steady speed on the screen (PAN_SPEED, screen pixels a second) at
       // every zoom, the same on a diagonal, and by the real time between frames, not the battle's step (capped at 0.05 s),
       // so a slow frame in a big battle no longer slows the camera. (Capped at 0.25 s: no leap after a stall.)
-      const px = (keys.has('ArrowRight') || keys.has('d') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('a') ? 1 : 0);
-      const py = (keys.has('ArrowDown') || keys.has('s') ? 1 : 0) - (keys.has('ArrowUp') || keys.has('w') ? 1 : 0);
-      if (px || py) { const k = PAN_SPEED[panPref] * Math.min(0.25, realDt) / Math.hypot(px, py) / cam.z; cam.x += px * k; cam.y += py * k; }
+      panStep(now);
       clampCam();
       const total = dt;
       // Each part of a frame is guarded: an error is recorded with the match (Report.oops) and the
@@ -3366,7 +3505,7 @@ function draw() {
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
   const diagStart = (map, seed) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { set mapId(v) { mapId = v; }, diagStart, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
+  window.__ps = { set mapId(v) { mapId = v; }, diagStart, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have
