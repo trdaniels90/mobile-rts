@@ -1,0 +1,448 @@
+{
+ "cycle-pc-setup": {
+  "ore": [
+   276,
+   924
+  ],
+  "ref": [
+   396,
+   816
+  ],
+  "pack": "harv_sov"
+ },
+ "cycle-pc": {
+  "trace": [
+   [
+    0,
+    "seek",
+    0,
+    "hd"
+   ],
+   [
+    5.4,
+    "mine",
+    0,
+    "hd"
+   ],
+   [
+    7.3,
+    "mine",
+    360,
+    "hd+ore"
+   ],
+   [
+    10.9,
+    "return",
+    1000,
+    "hd+ore"
+   ],
+   [
+    17.4,
+    "unload",
+    1000,
+    "hd+ore"
+   ],
+   [
+    18.3,
+    "unload",
+    280,
+    "hd"
+   ],
+   [
+    18.7,
+    "seek",
+    0,
+    "hd"
+   ]
+  ],
+  "samples": 227,
+  "overlayMismatches": 0,
+  "mismatchSamples": [],
+  "errors": "no errors"
+ },
+ "cycle-iphone-setup": {
+  "ore": [
+   276,
+   924
+  ],
+  "ref": [
+   396,
+   816
+  ],
+  "pack": "harv_sov"
+ },
+ "cycle-iphone": {
+  "trace": [
+   [
+    3.9,
+    "seek",
+    0,
+    "hd"
+   ],
+   [
+    5.4,
+    "mine",
+    0,
+    "hd"
+   ],
+   [
+    7.3,
+    "mine",
+    360,
+    "hd+ore"
+   ],
+   [
+    10.9,
+    "return",
+    1000,
+    "hd+ore"
+   ],
+   [
+    17.5,
+    "unload",
+    920,
+    "hd+ore"
+   ],
+   [
+    18.3,
+    "unload",
+    280,
+    "hd"
+   ],
+   [
+    18.8,
+    "seek",
+    0,
+    "hd"
+   ]
+  ],
+  "samples": 166,
+  "overlayMismatches": 0,
+  "mismatchSamples": [],
+  "errors": "no errors"
+ },
+ "lineup-pc": {
+  "pictures": [
+   {
+    "faction": "allies",
+    "pack": "harv",
+    "load": 0,
+    "face": 0,
+    "pic": "hd"
+   },
+   {
+    "faction": "allies",
+    "pack": "harv",
+    "load": 1000,
+    "face": 0,
+    "pic": "hd+ore"
+   },
+   {
+    "faction": "soviets",
+    "pack": "harv_sov",
+    "load": 0,
+    "face": 0,
+    "pic": "hd"
+   },
+   {
+    "faction": "soviets",
+    "pack": "harv_sov",
+    "load": 1000,
+    "face": 0,
+    "pic": "hd+ore"
+   },
+   {
+    "faction": "allies",
+    "pack": "harv",
+    "load": 0,
+    "face": 2.36,
+    "pic": "hd"
+   },
+   {
+    "faction": "allies",
+    "pack": "harv",
+    "load": 1000,
+    "face": 2.36,
+    "pic": "hd+ore"
+   },
+   {
+    "faction": "soviets",
+    "pack": "harv_sov",
+    "load": 0,
+    "face": 2.36,
+    "pic": "hd"
+   },
+   {
+    "faction": "soviets",
+    "pack": "harv_sov",
+    "load": 1000,
+    "face": 2.36,
+    "pic": "hd+ore"
+   },
+   {
+    "faction": "allies",
+    "pack": "harv",
+    "load": 0,
+    "face": 4.71,
+    "pic": "hd"
+   },
+   {
+    "faction": "allies",
+    "pack": "harv",
+    "load": 1000,
+    "face": 4.71,
+    "pic": "hd+ore"
+   },
+   {
+    "faction": "soviets",
+    "pack": "harv_sov",
+    "load": 0,
+    "face": 4.71,
+    "pic": "hd"
+   },
+   {
+    "faction": "soviets",
+    "pack": "harv_sov",
+    "load": 1000,
+    "face": 4.71,
+    "pic": "hd+ore"
+   }
+  ],
+  "memoryMB": {
+   "masters": 0,
+   "frames": 69.55,
+   "files": 8.75,
+   "sets": 0
+  },
+  "cameo": {
+   "allies": true,
+   "soviets": true
+  },
+  "errors": "no errors"
+ },
+ "lineup-iphone": {
+  "pictures": [
+   {
+    "faction": "allies",
+    "pack": "harv",
+    "load": 0,
+    "face": 0,
+    "pic": "hd"
+   },
+   {
+    "faction": "allies",
+    "pack": "harv",
+    "load": 1000,
+    "face": 0,
+    "pic": "hd+ore"
+   },
+   {
+    "faction": "soviets",
+    "pack": "harv_sov",
+    "load": 0,
+    "face": 0,
+    "pic": "hd"
+   },
+   {
+    "faction": "soviets",
+    "pack": "harv_sov",
+    "load": 1000,
+    "face": 0,
+    "pic": "hd+ore"
+   },
+   {
+    "faction": "allies",
+    "pack": "harv",
+    "load": 0,
+    "face": 2.36,
+    "pic": "hd"
+   },
+   {
+    "faction": "allies",
+    "pack": "harv",
+    "load": 1000,
+    "face": 2.36,
+    "pic": "hd+ore"
+   },
+   {
+    "faction": "soviets",
+    "pack": "harv_sov",
+    "load": 0,
+    "face": 2.36,
+    "pic": "hd"
+   },
+   {
+    "faction": "soviets",
+    "pack": "harv_sov",
+    "load": 1000,
+    "face": 2.36,
+    "pic": "hd+ore"
+   },
+   {
+    "faction": "allies",
+    "pack": "harv",
+    "load": 0,
+    "face": 4.71,
+    "pic": "hd"
+   },
+   {
+    "faction": "allies",
+    "pack": "harv",
+    "load": 1000,
+    "face": 4.71,
+    "pic": "hd+ore"
+   },
+   {
+    "faction": "soviets",
+    "pack": "harv_sov",
+    "load": 0,
+    "face": 4.71,
+    "pic": "hd"
+   },
+   {
+    "faction": "soviets",
+    "pack": "harv_sov",
+    "load": 1000,
+    "face": 4.71,
+    "pic": "hd+ore"
+   }
+  ],
+  "memoryMB": {
+   "masters": 0,
+   "frames": 69.55,
+   "files": 8.75,
+   "sets": 0
+  },
+  "errors": "no errors"
+ },
+ "dock-pc-loaded": [
+  {
+   "faction": "allies",
+   "pack": "harv",
+   "load": 1000,
+   "face": -1.57,
+   "pic": "hd+ore"
+  },
+  {
+   "faction": "soviets",
+   "pack": "harv_sov",
+   "load": 1000,
+   "face": -1.57,
+   "pic": "hd+ore"
+  }
+ ],
+ "dock-pc-at301": [
+  {
+   "faction": "allies",
+   "pack": "harv",
+   "load": 301,
+   "face": -1.57,
+   "pic": "hd+ore"
+  },
+  {
+   "faction": "soviets",
+   "pack": "harv_sov",
+   "load": 301,
+   "face": -1.57,
+   "pic": "hd+ore"
+  }
+ ],
+ "dock-pc-at300": [
+  {
+   "faction": "allies",
+   "pack": "harv",
+   "load": 300,
+   "face": -1.57,
+   "pic": "hd"
+  },
+  {
+   "faction": "soviets",
+   "pack": "harv_sov",
+   "load": 300,
+   "face": -1.57,
+   "pic": "hd"
+  }
+ ],
+ "dock-pc-emptied": [
+  {
+   "faction": "allies",
+   "pack": "harv",
+   "load": 200,
+   "face": -1.57,
+   "pic": "hd"
+  },
+  {
+   "faction": "soviets",
+   "pack": "harv_sov",
+   "load": 200,
+   "face": -1.57,
+   "pic": "hd"
+  }
+ ],
+ "dock-pc": "no errors",
+ "dock-iphone-loaded": [
+  {
+   "faction": "allies",
+   "pack": "harv",
+   "load": 1000,
+   "face": -1.57,
+   "pic": "hd+ore"
+  },
+  {
+   "faction": "soviets",
+   "pack": "harv_sov",
+   "load": 1000,
+   "face": -1.57,
+   "pic": "hd+ore"
+  }
+ ],
+ "dock-iphone-at301": [
+  {
+   "faction": "allies",
+   "pack": "harv",
+   "load": 301,
+   "face": -1.57,
+   "pic": "hd+ore"
+  },
+  {
+   "faction": "soviets",
+   "pack": "harv_sov",
+   "load": 301,
+   "face": -1.57,
+   "pic": "hd+ore"
+  }
+ ],
+ "dock-iphone-at300": [
+  {
+   "faction": "allies",
+   "pack": "harv",
+   "load": 300,
+   "face": -1.57,
+   "pic": "hd"
+  },
+  {
+   "faction": "soviets",
+   "pack": "harv_sov",
+   "load": 300,
+   "face": -1.57,
+   "pic": "hd"
+  }
+ ],
+ "dock-iphone-emptied": [
+  {
+   "faction": "allies",
+   "pack": "harv",
+   "load": 200,
+   "face": -1.57,
+   "pic": "hd"
+  },
+  {
+   "faction": "soviets",
+   "pack": "harv_sov",
+   "load": 200,
+   "face": -1.57,
+   "pic": "hd"
+  }
+ ],
+ "dock-iphone": "no errors"
+}

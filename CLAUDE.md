@@ -100,7 +100,9 @@ b79ca6e43d00: tracked troop carrier, shielded roof machine gun, the receiver in 
 (`btr`) concept C Scalloped Flanks** (owner, 2026-12-02, approved production commit `e1ddb10`, sheets 8c34b55ec4a9: eight wheels
 in open arches, Soviet red, faceted roof mount, gun layer from the mantlet), **and the Allied Ore Truck (`harv`)** (owner,
 2026-12-02, approved production commit `23306f1`, sheets c89fd00bfdf5: six wheels, front drum, side conveyor, open hopper; one
-hull sheet with the ore as an overlay layer over 30% load; Allied trucks only, the Soviets keep the voxel truck). Never modify their art;
+hull sheet with the ore as an overlay layer over 30% load; Allied trucks only: the Soviets' tracked truck is its own package,
+`vehicles/harv_sov/`, chosen by faction in rhveh.js, at Gate 4 awaiting the owner's final approval (`harv_sov_hd.py`, regressions
+`VTYPE=harv_sov` / `--type harv_sov`, loaded `VLOAD=1000` / `--load`; reference `tools/blender/reference/harv_sov/`)). Never modify their art;
   after any renderer, rhveh.js, art.js vehicle drawing, gl.js frame/filter, pack.py or rh_vehicle.py change run both
   regression checks (`fidelity.js <run> regress` then `fidelity_check.py . <run> --check`; for the Heavy and Light Tanks
   `VTYPE=htank` / `ltank` / `mammoth` / `ranger` / `apc` / `btr` / `harv` and `--type htank` / `ltank` / `mammoth` / `ranger` / `apc` / `btr` / `harv`,

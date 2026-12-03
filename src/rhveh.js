@@ -23,11 +23,15 @@
 /* global hullSprite, turretSprite, barrelSprite, turretOffset, turretZ, BURNT, mkCanvas, HEADLESS, GLR, rgbInt, toView */
 
 const RHVeh = (() => {
-  const TYPES = ['mtank', 'htank', 'ltank', 'mammoth', 'ranger', 'apc', 'btr', 'harv'];   // (the Heavy Tank: twin guns, masters in Soviet red; the Light Tank: turret well behind the middle; the Mammoth: twin guns fired together, missile pods; the Ranger: a machine gun on a roof mount, its tracers from the drawn gun (vehTracerFrom); the Allied APC: the same on a shielded roof mount; the Soviet btr: eight wheels, a faceted roof mount, masters in Soviet red; the Allied Ore Truck: no turret or gun, the ore an
-  // overlay layer over the one hull sheet while loaded, the Allies' trucks only; docs/NOTES.md)
-  // Types drawn from their sheets for one faction only (the other keeps the voxel model until its own art is ready): the Ore
-  // Truck is the Allies' (the Soviets' tracked truck to come). A unit (or wreck) without a faction is drawn the voxel way.
-  const ONLY = { harv: 'allies' };
+  const TYPES = ['mtank', 'htank', 'ltank', 'mammoth', 'ranger', 'apc', 'btr', 'harv'];   // (the Heavy Tank: twin guns, masters in Soviet red; the Light Tank: turret well behind the middle; the Mammoth: twin guns fired together, missile pods; the Ranger: a machine gun on a roof mount, its tracers from the drawn gun (vehTracerFrom); the Allied APC: the same on a shielded roof mount; the Soviet btr: eight wheels, a faceted roof mount, masters in Soviet red; the Ore Truck: no turret or gun, the ore an
+  // overlay layer over the one hull sheet while loaded; docs/NOTES.md)
+  // Types with a package per faction (the unit's gameplay shared, its art not): the Ore Truck, the Allies' six-wheeled truck in
+  // vehicles/harv/ and the Soviets' tracked truck in vehicles/harv_sov/. A unit (or wreck) of such a type without a faction is
+  // drawn the voxel way.
+  const VAR = { harv: { allies: 'harv', soviets: 'harv_sov' } };
+  const BASE = { harv_sov: 'harv' };   // (a package's unit type)
+  const PACKS = [...TYPES, 'harv_sov'];
+  const keyOf = (u) => (VAR[u.def.type] ? VAR[u.def.type][u.faction] : u.def.type);   // the unit's package
   const q = typeof location !== 'undefined' ? location.search : '';
   let pref = 'sprite';
   try { if (typeof localStorage !== 'undefined' && localStorage.getItem('rh-veh') === 'voxel') pref = 'voxel'; } catch (_) {}
@@ -69,11 +73,11 @@ const RHVeh = (() => {
     V[type] = v;
     if (v.cameos && typeof document !== 'undefined') {   // a sidebar already showing the voxel picture: the new one in its place
       const t = typeof G !== 'undefined' && G && G.teams && G.teams[G.me];
-      if (t) for (const img of document.querySelectorAll('.cameo[data-type="' + type + '"] img')) { const u = cameoOf(type, t.faction, t.variant); if (u) img.src = u; }
+      if (t) for (const img of document.querySelectorAll('.cameo[data-type="' + (BASE[type] || type) + '"] img')) { const u = cameoOf(BASE[type] || type, t.faction, t.variant); if (u) img.src = u; }
     }
     R.loads[type] = Math.round(performance.now() - t0);
   }
-  const loadAll = () => { for (const t of TYPES) load(t).catch((e) => console.warn('vehicle sheets', t, e)); };
+  const loadAll = () => { for (const t of PACKS) load(t).catch((e) => console.warn('vehicle sheets', t, e)); };
   if (pref === 'sprite') loadAll();
   async function decode(v) {
     if (v.bmp) return;
@@ -99,7 +103,7 @@ const RHVeh = (() => {
       .catch((e) => { v.pending = false; console.warn('vehicle sheets', v.type, e); });
   }
   const active = (d) => pref === 'sprite' && !!(d && V[d.type]);
-  const activeFor = (u) => active(u.def) && (!ONLY[u.def.type] || u.faction === ONLY[u.def.type]);
+  const activeFor = (u) => pref === 'sprite' && !!(u.def && V[keyOf(u)]);
   // The blue's light-to-dark range in the masters (team-coloured pixels only), for putting other sides' colours in.
   function rampOf(v) {
     if (v.ramp) return v.ramp;
@@ -181,7 +185,7 @@ const RHVeh = (() => {
     return c.toDataURL();
   }
   function cameoOf(type, faction, variant) {
-    const v = V[type];
+    const v = V[VAR[type] ? VAR[type][faction] : type];
     const nat = v && (v.man.native || 'allies');
     if (pref !== 'sprite' || !v || !v.cameos || faction !== nat) return null;
     return v.cameos.get(nat + (variant | 0)) || null;
@@ -257,8 +261,10 @@ const RHVeh = (() => {
     if (sheet !== v.bmp.color && !Object.values(v.bmp).includes(sheet)) v.pals.delete(palKey(v, pal) + (sheet.width === v.man.size[0] ? '' : '@' + k));   // (a recoloured sheet is not kept)
   }
   // part: 'hull' | 'turret' | 'barrel' (| 'barrel2'...) | 'turret+barrel'; i: facing. null: not made yet (the caller draws the voxel one).
+  // d: a unit's def (its type's one package) or a package name (keyOf).
   function frame(d, part, i, pal) {
-    const v = V[d.type], k = Math.min(level(), v.man.R), sk = palKey(v, pal) + pal.key + '@' + k + filter, key = d.type + part + '#' + i + '|' + sk;
+    const t = typeof d === 'string' ? d : d.type;
+    const v = V[t], k = Math.min(level(), v.man.R), sk = palKey(v, pal) + pal.key + '@' + k + filter, key = t + part + '#' + i + '|' + sk;
     const s = cache.get(key);
     if (s) return s;
     if (v.sets.has(sk)) return null;
@@ -274,16 +280,17 @@ const RHVeh = (() => {
     setPref(p) { pref = p === 'voxel' ? 'voxel' : 'sprite'; try { localStorage.setItem('rh-veh', pref); } catch (_) {} if (pref === 'sprite') loadAll(); },
     ready: (t) => !!V[t],
     // (the Ore Truck: its ore overlay on while it carries over 30% of its capacity, as models.js's voxel truck)
-    hull: (u, pal) => { const v = V[u.def.type]; return frame(u.def, v.man.frames.heap && (u.load || 0) > u.def.capacity * 0.3 ? 'hull+heap' : 'hull', idx(v, u.face), pal); },
-    turret: (u, pal) => (V[u.def.type].man.frames.turret ? frame(u.def, pal === BURNT ? 'turret+barrel' : 'turret', idx(V[u.def.type], tf(u)), pal) : null),
-    barrel: (u, pal) => (pal === BURNT || !V[u.def.type].man.frames.barrel ? null : frame(u.def, 'barrel', idx(V[u.def.type], tf(u)), pal)),
-    has: (u, part) => !!V[u.def.type].man.frames[part],
+    hull: (u, pal) => { const t = keyOf(u), v = V[t]; return frame(t, v.man.frames.heap && (u.load || 0) > u.def.capacity * 0.3 ? 'hull+heap' : 'hull', idx(v, u.face), pal); },
+    turret: (u, pal) => { const t = keyOf(u), v = V[t]; return v.man.frames.turret ? frame(t, pal === BURNT ? 'turret+barrel' : 'turret', idx(v, tf(u)), pal) : null; },
+    barrel: (u, pal) => { const t = keyOf(u), v = V[t]; return pal === BURNT || !v.man.frames.barrel ? null : frame(t, 'barrel', idx(v, tf(u)), pal); },
+    has: (u, part) => !!V[keyOf(u)].man.frames[part],
+    pack: keyOf,
     // A vehicle with more than one gun layer: [{ s: its frame, side: world.js's src.barrel for it }], or null (one gun, or
     // a gun not made yet: then the caller draws the one gun as usual).
     guns: (u, pal) => {
-      const v = V[u.def.type]; if (pal === BURNT || !v.man.guns) return null;
+      const t = keyOf(u), v = V[t]; if (pal === BURNT || !v.man.guns) return null;
       const out = [];
-      for (const g of v.man.guns) { const s = frame(u.def, g.layer, idx(v, tf(u)), pal); if (!s) return null; out.push({ s, side: g.side }); }
+      for (const g of v.man.guns) { const s = frame(t, g.layer, idx(v, tf(u)), pal); if (!s) return null; out.push({ s, side: g.side }); }
       return out;
     },
     man: (t) => V[t] && V[t].man,

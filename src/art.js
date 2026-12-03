@@ -1435,7 +1435,9 @@ function navLights(g, vx, vy, k, t, night, near, vis) {
     if (u.def.harvester) {   // ore trucks' headlights, at the cab's front corners (harvModel: cab front x 8, lamps 5 out, 6 up;
       // the pre-rendered Allied truck's lamps, rhveh.js / tools/blender/harv_hd.py: x 7.55, 3.9 out, 5.9 up)
       const c = Math.cos(u.face), s = Math.sin(u.face), a = Math.max(0, Math.min(1, 1 + s * 1.6));   // (fades out as it turns away up the screen: the cab hides them)
-      const hd = typeof RHVeh !== 'undefined' && RHVeh.activeFor(u), fx = hd ? 7.55 : 8, lx = hd ? 3.9 : 5, lz = hd ? 5.9 : 6;
+      // (the Soviets' tracked truck, harv_sov_hd.py: the lamps in the drum's cheeks, x 12, 6.8 out, 3.2 up)
+      const hd = typeof RHVeh !== 'undefined' && RHVeh.activeFor(u) && RHVeh.pack(u), sov = hd === 'harv_sov';
+      const fx = sov ? 11.9 : hd ? 7.55 : 8, lx = sov ? 6.8 : hd ? 3.9 : 5, lz = sov ? 3.2 : hd ? 5.9 : 6;
       for (const l of [-lx, lx]) { const [x, y] = toView(...liftPt(u.x + c * fx - s * l, u.y + s * fx + c * l, lz * VK + gLift(u.x, u.y))); if (near(x, y, 20)) pts.push([x, y, '255,244,210', a, 3.2]); }
       continue;
     }

@@ -4853,7 +4853,7 @@ ranked candidates: `docs/diagnostics.md`.
 - **Next on approval:** Gate 3 (32 directions, production renders and the heap overlay), still only the Soviet side;
   `ONLY.harv` in rhveh.js becomes both factions only at Gate 4.
 
-## Soviet tracked Ore Truck, Gate 3 production (2026-12-03, RA2 build only; awaiting the owner's review before Gate 4 integration)
+## Soviet tracked Ore Truck, Gate 3 production (2026-12-03, RA2 build only; approved by the owner at 2294d05)
 
 - **Owner's brief:** all 32 facings from the model reviewed in ad0e9a8, one hull sheet and a separate ore overlay; check the
   overlay's alignment and the hopper rim's occlusion at every facing, above all at the Refinery angle; locked Allied assets and
@@ -4876,3 +4876,29 @@ ranked candidates: `docs/diagnostics.md`.
   not red 7213 / 1900 / 344 px (dark shaded red under the mask), every side's colours clean in sheet C.
 - **Gate 4 (on approval):** pack into the game for the Soviets (the Allied `vehicles/harv/` is locked: a second package and
   rhveh.js choosing by faction), in-game checks at PC and iPhone scale including the Refinery dock, regressions.
+
+## Soviet tracked Ore Truck, Gate 4 integration (2026-12-03, RA2 build only; awaiting the owner's final approval; not released)
+
+- **Owner's brief:** integrate the Gate 3 sheets (2294d05), the sprite package chosen by faction, the locked Allied assets and the
+  shared `harv` gameplay unchanged; both trucks in game at PC and iPhone scale; a full Soviet harvest and unload cycle with the
+  overlay switching at the existing 30%; the Allied empty and loaded regressions.
+- **Package:** `pack.py <layers> . harv_sov --cameo <dir> --native soviets` -> `vehicles/harv_sov/` (hash bb683add6ce0, the Gate 3
+  review's; 1123 KB). `vehicles/harv/` (Allied, c89fd00bfdf5) untouched.
+- **rhveh.js:** `VAR = { harv: { allies: 'harv', soviets: 'harv_sov' } }` picks a unit's package by faction (`keyOf`, exposed as
+  `RHVeh.pack(u)`); `ONLY` is gone (both factions now pre-rendered; a truck without a faction, as before, the voxel way);
+  every package in `PACKS` is loaded; `frame()` takes a def or a package name; the build-menu picture by faction (`cameoOf`).
+  Every other type's package is its own type, so the other vehicles take the same path as before. The 30% switch is the one
+  in `hull` (load > capacity x 0.3), shared.
+- **art.js navLights:** the Soviet truck's headlights at its drum-cheek lamps (x 11.9, 6.8 out, 3.2 up); Allied and voxel unchanged.
+  sw.js caches `vehicles/harv_sov/`; perf.js lists it. data.js, world.js and the simulation unchanged.
+- **Tools:** `harv_sov_check.js` (lineup, dock with the threshold at 301/300, cycle with video and a 100 ms trace checked against
+  load > 300), `harv_sov_gate4_sheet.py`; fidelity.js `VTYPE=harv_sov` (the unit type `harv`, the Soviets' side).
+- **Checks** (`tools/blender/reference/harv/soviet/gate4/`): every truck its own package and picture in the lineup (PC 3 and 2 px,
+  iPhone 1.5 and 0.75), no errors; docked: ore on at 1000 and 301, off at 300 and 200 for both trucks; full Soviet cycle (PC and
+  iPhone): seek, mine (ore on at 360), return, unload (ore off at 280), seek again, 0 mismatches in 393 samples; MP4s
+  `cycle-pc.mp4` (shown at 4x speed: headless drawing is slow) and `cycle-iphone.mp4`. Vehicle frames in memory 69.6 MB with
+  both trucks in view (58.9 with the Allied truck only), files 8.75 MB. Regressions after the rhveh.js change: all eight locked
+  vehicles match (harv empty and loaded included), twin guns correct; the Soviet truck's own baselines written
+  (`tools/blender/reference/harv_sov/`: `VTYPE=harv_sov` / `--type harv_sov`, loaded `VLOAD=1000` / `--load`).
+- **Open:** the wreck as the Allied truck's (the sheets charred), left for the shared wreck pass; physical-iPhone check with the
+  Allied truck's harvest cycle in the next stability test.
