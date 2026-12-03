@@ -954,14 +954,16 @@ void main() {
     S.res = { state: 'off' };
     if (!RES || !src || typeof Worker === 'undefined' || typeof createImageBitmap !== 'function') return;
     if (etcExt === undefined) etcExt = gl.getExtension('WEBGL_compressed_texture_etc') || null;
-    const rgba = RES_RGBA;
+    const rgba = RES_RGBA, k = src.k || 1;
     if (!etcExt && !rgba) return;
+    if (k > 1 && rgba) return;   // (V13 Phase 2 pilot: a computer keeps HD baked ground in tiles; RGBA at 2x would be four times the sheets)
     const per = src.per, SH = src.SH, total = per * per, g = G, id = validMap(G.mapId);
-    const R6 = S.res = { state: 'building', rgba, g, per, SH, total, done: 0, sheets: new Array(total), dims: new Array(total), over: new Map(), markAt: 0, redo: [], folding: 0, lastFold: 0, t0: performance.now() };
-    const key = (i) => new URL('etc/' + id + '/' + i + '.etc' + src.q, location.href).href;
+    const R6 = S.res = { state: 'building', rgba, g, per, SH, total, k, done: 0, sheets: new Array(total), dims: new Array(total), over: new Map(), markAt: 0, redo: [], folding: 0, lastFold: 0, t0: performance.now() };
+    const key = (i) => new URL('etc/' + (k > 1 ? 'hd' + k + '/' : '') + id + '/' + i + '.etc' + src.q, location.href).href;
     let cache = null;
     const one = async (i) => {
-      const sx = (i % per) * SH, sy = Math.floor(i / per) * SH, w = Math.min(SH, WORLD - sx), h = Math.min(SH, WORLD - sy), w4 = (w + 3) & ~3, h4 = (h + 3) & ~3;
+      // (k: the sheet's pixels per world pixel, the HD pilot's 2; w, h its world size, w4, h4 its pixels to whole blocks)
+      const sx = (i % per) * SH, sy = Math.floor(i / per) * SH, ww = Math.min(SH, WORLD - sx), hh = Math.min(SH, WORLD - sy), w = ww * k, h = hh * k, w4 = (w + 3) & ~3, h4 = (h + 3) & ~3;
       let data = null;
       // Baked (tools/bake-etc.js): the sheet already compressed, so the phone need not do it (20-30 s on every core on the
       // large maps: the owner's iPhone got hot and was killed, 2026-11-29). Else this phone's cache, else compressed here.
@@ -976,14 +978,14 @@ void main() {
         x.drawImage(bmp, 0, 0); if (bmp.close) bmp.close();
         if (w4 > w) x.drawImage(c, w - 1, 0, 1, h, w, 0, w4 - w, h);   // (the edge carried on to whole blocks)
         if (h4 > h) x.drawImage(c, 0, h - 1, w4, 1, 0, h, w4, h4 - h);
-        if (!src.dressed && typeof lookDressRegion === 'function' && LOOK.dress && G === g) lookDressRegion(x, sx, sy, w, h);
+        if (!src.dressed && typeof lookDressRegion === 'function' && LOOK.dress && G === g) { x.save(); x.scale(k, k); lookDressRegion(x, sx, sy, ww, hh); x.restore(); }
         if (rgba) {   // (computers: the sheet as it is)
           if (R6.state !== 'building' || failed || !gl) return;
           const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w4, h4);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
           gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, c); c.width = c.height = 0;
-          R6.sheets[i] = t; R6.dims[i] = [sx, sy, w4, h4]; R6.done++;
+          R6.sheets[i] = t; R6.dims[i] = [sx, sy, w4 / k, h4 / k]; R6.done++; R6.bytes = (R6.bytes || 0) + w4 * h4 * 4;
           return;
         }
         const px = x.getImageData(0, 0, w4, h4).data; c.width = c.height = 0;
@@ -995,7 +997,7 @@ void main() {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.compressedTexImage2D(gl.TEXTURE_2D, 0, etcExt.COMPRESSED_RGB8_ETC2, w4, h4, 0, data);
-      R6.sheets[i] = t; R6.dims[i] = [sx, sy, w4, h4]; R6.done++;
+      R6.sheets[i] = t; R6.dims[i] = [sx, sy, w4 / k, h4 / k]; R6.done++; R6.bytes = (R6.bytes || 0) + data.length;   // (dims in world px: the shader's uS0, uSS)
     };
     (async () => {
       if (!rgba && !src.etc) resWorkers();   // (baked: workers only if a mark is folded in later, etcAsync)
@@ -1037,7 +1039,7 @@ void main() { ivec2 p = ivec2(gl_FragCoord.xy); vec4 b = texelFetch(uB, p + uOff
   function resMark(R6, A, i, only) {
     const m = G.marks[i];
     if (!m) return;
-    const T = A.T, bx = Math.floor(m[3]), by = Math.floor(m[4]), w = Math.ceil(m[5]) - bx + 1, h = Math.ceil(m[6]) - by + 1;
+    const T = A.T, k = R6.k || 1, TK = T * k, bx = Math.floor(m[3]), by = Math.floor(m[4]), w = Math.ceil(m[5]) - bx + 1, h = Math.ceil(m[6]) - by + 1;   // (overlays at the sheets' k: marks as sharp as on live HD ground)
     const tx0 = Math.max(0, Math.floor(bx / T)), ty0 = Math.max(0, Math.floor(by / T)), tx1 = Math.min(A.n - 1, Math.floor((bx + w - 1) / T)), ty1 = Math.min(A.n - 1, Math.floor((by + h - 1) / T));
     if (tx1 < tx0 || ty1 < ty0) return;
     const c = G.ground.markCanvas(m);
@@ -1046,32 +1048,32 @@ void main() { ivec2 p = ivec2(gl_FragCoord.xy); vec4 b = texelFetch(uB, p + uOff
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     const now = performance.now();
     for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
-      const k = ty * A.n + tx;
-      if (only !== undefined && k !== only) continue;
-      const ov = resOverlay(R6, k, T);
-      gl.useProgram(PM); gl.bindFramebuffer(gl.FRAMEBUFFER, ov.f); gl.viewport(0, 0, T, T);
+      const kk = ty * A.n + tx;
+      if (only !== undefined && kk !== only) continue;
+      const ov = resOverlay(R6, kk, TK);
+      gl.useProgram(PM); gl.bindFramebuffer(gl.FRAMEBUFFER, ov.f); gl.viewport(0, 0, TK, TK);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, R6.mtex); gl.uniform1i(locM.uM, 0);
-      gl.uniform4f(locM.uR, bx - tx * T, by - ty * T, w, h); gl.uniform2f(locM.uUV, w / c.width, h / c.height); gl.uniform1f(locM.uT, T);
+      gl.uniform4f(locM.uR, (bx - tx * T) * k, (by - ty * T) * k, w * k, h * k); gl.uniform2f(locM.uUV, w * k / c.width, h * k / c.height); gl.uniform1f(locM.uT, TK);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       ov.last = now; ov.marks.push(i);
     }
   }
   // Tile k's overlay folded into the compressed ground: drawn together, read back, compressed (a worker), put in place.
   function resFold(R6, A, k, ov) {
-    const T = A.T, [x0, y0] = A.at(k), i = Math.floor(y0 / R6.SH) * R6.per + Math.floor(x0 / R6.SH), d = R6.dims[i];
-    const w4 = (Math.min(T, WORLD - x0) + 3) & ~3, h4 = (Math.min(T, WORLD - y0) + 3) & ~3;
+    const T = A.T, K6 = R6.k || 1, [x0, y0] = A.at(k), i = Math.floor(y0 / R6.SH) * R6.per + Math.floor(x0 / R6.SH), d = R6.dims[i];
+    const w4 = (Math.min(T, WORLD - x0) * K6 + 3) & ~3, h4 = (Math.min(T, WORLD - y0) * K6 + 3) & ~3, ox = (x0 - d[0]) * K6, oy = (y0 - d[1]) * K6;   // (in the sheet's pixels)
     if (!R6.ftex) {
-      R6.ftex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, R6.ftex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, T, T);
+      R6.ftex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, R6.ftex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, T * K6, T * K6);
       R6.ffb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, R6.ffb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, R6.ftex, 0);
     }
     gl.useProgram(PF); gl.bindFramebuffer(gl.FRAMEBUFFER, R6.ffb); gl.viewport(0, 0, w4, h4); gl.disable(gl.BLEND);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, R6.sheets[i]); gl.uniform1i(locF.uB, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, ov.t); gl.uniform1i(locF.uO, 1);
-    gl.uniform2i(locF.uOff, x0 - d[0], y0 - d[1]);
+    gl.uniform2i(locF.uOff, ox, oy);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     if (R6.rgba) {   // (computers: copied straight into the sheet, at once)
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, R6.sheets[i]);
-      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, x0 - d[0], y0 - d[1], 0, 0, w4, h4);
+      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, ox, oy, 0, 0, w4, h4);
       gl.deleteTexture(ov.t); gl.deleteFramebuffer(ov.f); R6.over.delete(k); R6.folds = (R6.folds || 0) + 1;
       return;
     }
@@ -1082,7 +1084,7 @@ void main() { ivec2 p = ivec2(gl_FragCoord.xy); vec4 b = texelFetch(uB, p + uOff
       R6.folding--; ov.folding = false; R6.folds = (R6.folds || 0) + 1;
       if ((R6.state !== 'ready' && R6.state !== 'marks') || failed || !gl || R6.over.get(k) !== ov) return;
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, R6.sheets[i]);
-      gl.compressedTexSubImage2D(gl.TEXTURE_2D, 0, x0 - d[0], y0 - d[1], w4, h4, etcExt.COMPRESSED_RGB8_ETC2, data);
+      gl.compressedTexSubImage2D(gl.TEXTURE_2D, 0, ox, oy, w4, h4, etcExt.COMPRESSED_RGB8_ETC2, data);
       const rest = ov.marks.slice(snap);
       gl.deleteTexture(ov.t); gl.deleteFramebuffer(ov.f); R6.over.delete(k);
       for (const j of rest) R6.redo.push([j, k]);   // (marks that came while it was being folded: drawn again)
@@ -1124,7 +1126,7 @@ void main() { ivec2 p = ivec2(gl_FragCoord.xy); vec4 b = texelFetch(uB, p + uOff
     for (let f = 0; f < (R6.rgba ? 4 : 1) && R6.folding < RES_FOLDS && (R6.rgba || t0 - R6.lastFold > 100); f++) {
       let pick = null;
       for (const [k, ov] of R6.over) if (!ov.folding && (!pick || ov.last < pick[1].last)) pick = [k, ov];
-      if (!pick || !(t0 - pick[1].last > RES_FOLD_IDLE || R6.over.size > RES_OVER_MAX)) break;
+      if (!pick || !(t0 - pick[1].last > RES_FOLD_IDLE || R6.over.size > RES_OVER_MAX / ((R6.k || 1) * (R6.k || 1)))) break;   // (HD pilot: overlays 4x the memory, a quarter as many open)
       R6.lastFold = t0; resFold(R6, A, pick[0], pick[1]);
       gl.enable(gl.BLEND);
     }
@@ -2424,9 +2426,11 @@ void main() {
     let own = 0; for (const e of texOf.values()) own += e.w * e.h * 4 * (mipTex.has(e.t) ? 1.333 : 1);
     let gnd = 0; if (S && G && G.ground && G.ground.gl) { const T = G.ground.gl.T * (G.ground.K || 1); for (const e of S.tex.values()) gnd += T * T * 4 * (e.d ? 2 : 1); }
     const res = typeof tpackV10Diag === 'function' ? tpackV10Diag() : { MB: 0, tier: 0 };
+    // (stage 6: the whole ground resident on the GPU, compressed on phones, and its overlays of marks; V13 Phase 2 pilot)
+    const R6 = S && S.res && S.res.state !== 'off' ? S.res : null, resGnd = R6 ? (R6.bytes || 0) + [...R6.over.values()].length * Math.pow(256 * (R6.k || 1), 2) * 4 : 0;
     const d = {
       frame: { w: SC ? SC.w : 0, h: SC ? SC.h : 0, canvas: cv ? [cv.width, cv.height] : null, rs: +RS.toFixed(2), dpr: R.dprNow || 1, zoom: R.zoomNow ? +R.zoomNow.toFixed(2) : null, v11: R.v11, filter: R.v11filter, oneToOne: !!R.present11 },
-      mem: { framebuffers: MB(fb), atlas: MB(atlasB), atlasPages: pages, atlasLevels: ATL_LV, own: MB(own), ownTextures: texOf.size, ground: MB(gnd), groundTiles: S ? S.tex.size : 0, resources: res.MB, resTiles: res.tiles, resBuilt: res.built, resEvicted: res.evicted },
+      mem: { framebuffers: MB(fb), atlas: MB(atlasB), atlasPages: pages, atlasLevels: ATL_LV, own: MB(own), ownTextures: texOf.size, ground: MB(gnd), groundTiles: S ? S.tex.size : 0, groundResident: MB(resGnd), residentState: R6 ? R6.state : 'off', residentK: R6 ? R6.k || 1 : null, resources: res.MB, resTiles: res.tiles, resBuilt: res.built, resEvicted: res.evicted },
       res, spikes: R.spikes(), up: Object.assign({}, R.up), ctxLost: R.ctxLost, calls: R.calls || 0, quads: R.quads || 0, resChanges: R.resChanges,
       renderer: (R.v11force === false ? 'V10' : R.v11cap ? 'V11 cap ' + R.v11cap : 'V11') + (R.v11 ? '' : ' (classic frame)'), dprMode: (typeof window !== 'undefined' && window.RH_DPR) || 'auto', hd: typeof HD !== 'undefined' && HD.on,
       ua: typeof navigator !== 'undefined' ? navigator.userAgent : '', screen: typeof screen !== 'undefined' ? [screen.width, screen.height, typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1] : null,
@@ -2435,7 +2439,7 @@ void main() {
       // when next drawn), frames with every page in use, own textures let go when idle, the GPU memory these add up to, the
       // battle's loading time and how long the page and the stats have been running)
       atlasMax: ATL_N, atlEmptied: R.atlEmptied || 0, atlFull: R.atlFull || 0, ownEvicted: R.ownEvicted || 0, roomy: typeof GROUND_ROOMY !== 'undefined' ? GROUND_ROOMY : null,
-      gpuMB: +(MB(fb) + MB(atlasB) + MB(own) + MB(gnd) + (res.MB || 0)).toFixed(1),
+      gpuMB: +(MB(fb) + MB(atlasB) + MB(own) + MB(gnd) + MB(resGnd) + (res.MB || 0)).toFixed(1),
       load: R.loadInfo || null, map: typeof G !== 'undefined' && G ? G.mapId : null,
       v13: typeof V13 === 'object' ? { name: V13.name, veh: V13.veh, inf: V13.inf, trackA: V13.trackA, trackW: V13.trackW, zoom: V13.zoom } : null,
       sessionMin: +(performance.now() / 60000).toFixed(1), statsMin: +((performance.now() - (R.statsT0 || 0)) / 60000).toFixed(1),

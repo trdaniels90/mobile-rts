@@ -1079,6 +1079,18 @@ if (HD.on && typeof sprite === 'function') {
 // grounds/manifest.json is used only if its `key` matches the battle's ground (groundKey), so a changed layout falls
 // back to painting until it is rebaked. Over http(s) and app: only, as SpriteSheets.
 const GROUND_SHEET = 1024;
+// V13 Phase 2 pilot (Copper Bluffs only, 2026-12-03; ?hdbake=0 to paint the HD ground live as before): the HD ground prebaked
+// (tools/bake-ground.js --hd: grounds-hd/<map>/<i>.webp at HD.K pixels per world pixel, the crags' shadows, soft patches and
+// dressing painted in as in the 1x bake), and on phones compressed for the GPU (tools/bake-etc.js --hd: <i>.etc, ETC2; gl.js
+// stage 6 at K). Used only where its manifest's key matches the battle's ground, so a stale bake never shows; every other map
+// paints its HD ground as before.
+const GroundSheetsHD = (() => {
+  let man = null;
+  const on = typeof location !== 'undefined' && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function' && typeof fetch === 'function'
+    && !(typeof HEADLESS !== 'undefined' && HEADLESS) && !/[?&#]hdbake=0\b/.test(location.search + location.hash) && typeof HD !== 'undefined' && HD.ground;
+  if (on) fetch('grounds-hd/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { man = m; }).catch(() => {});
+  return { get manifest() { return man; }, ok: () => on && !!man };
+})();
 const GroundSheets = (() => {
   let man = null;
   const ok = () => typeof location !== 'undefined' && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function' && typeof fetch === 'function'
@@ -2839,7 +2851,7 @@ function makeGround(painter, legacy, baked) {
   const spare = [];
   let finished = 0;   // tiles finished so far
   // HD ground: a tile's canvas holds K pixels per world pixel (K = GK; baked sheets and old saves' pictures are at 1).
-  const K = legacy || baked ? 1 : GK, TK = T * K;
+  const K = legacy ? 1 : baked ? baked.k || 1 : GK, TK = T * K;   // (a baked HD sheet: at its own K)
   const tileCanvas = () => { const c = spare.pop(); if (!c) return mkCanvas(TK, TK); const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, TK, TK); return c; };
   const tileOf = (tx, ty) => ty * n + tx;
   // How many painted tiles are kept: a roomy computer all of them (HD ground too: ~1 MB a tile at 512 px, Frostlight's 441
@@ -2901,7 +2913,7 @@ function makeGround(painter, legacy, baked) {
   const finishing = new Map();
   function finishSome(k, until) {
     const f = finishing.get(k), list = index[k];
-    if (!f.dr) { f.dr = 1; if (typeof lookDress === 'function') { const [x0, y0] = at(k), tg = f.t.g.getContext('2d'); tg.save(); tg.scale(K, K); if (K > 1 && typeof cliffShadowPaint === 'function') cliffShadowPaint(tg, x0, y0, T, T); if (!(f.baked && baked.patched)) lookPatchTile(tg, x0, y0); if (!(f.baked && baked.dressed)) lookDress(tg, x0, y0); tg.restore(); } }   // (look.js: the soft patches and ground dressing, once a tile; a baked sheet may have them in)
+    if (!f.dr) { f.dr = 1; if (typeof lookDress === 'function') { const [x0, y0] = at(k), tg = f.t.g.getContext('2d'); tg.save(); tg.scale(K, K); if (K > 1 && !(f.baked && baked.shadows) && typeof cliffShadowPaint === 'function') cliffShadowPaint(tg, x0, y0, T, T); if (!(f.baked && baked.patched)) lookPatchTile(tg, x0, y0); if (!(f.baked && baked.dressed)) lookDress(tg, x0, y0); tg.restore(); } }   // (look.js: the soft patches and ground dressing, once a tile; a baked sheet may have them in)
     while (f.i < list.length) {
       const a = performance.now(), m = G.marks[list[f.i++]];
       drawOn(f.t, k, m);
@@ -2964,7 +2976,7 @@ function makeGround(painter, legacy, baked) {
     const [x0, y0] = at(k), t = { g: tileCanvas(), d: null, used: frameNo }, g = t.g.getContext('2d');
     const a = performance.now();
     if (m.bmp) {   // baked: the tile cut from its sheet, bridges and scenery included
-      g.drawImage(m.bmp, m.sx, m.sy, m.w, m.h, 0, 0, m.w, m.h);
+      g.drawImage(m.bmp, m.sx * K, m.sy * K, m.w * K, m.h * K, 0, 0, m.w * K, m.h * K);
       peak.put = Math.max(peak.put, performance.now() - a);
       finishing.set(k, { t, i: 0, baked: true });
       return;
@@ -3056,7 +3068,7 @@ function makeGround(painter, legacy, baked) {
   };
   return {
     add, tiles, missing: 0,
-    diag: () => ({ tiles: tiles.size, spare: spare.length, K, tilePx: TK, tileMB: Math.round((tiles.size * 2 + spare.length) * TK * TK * 4 / 1048576), baked: !!baked, legacy: !!legacy, keep: keepN(0) }),   // (diag.js: the ground's canvases; d layers counted as one each)
+    diag: () => ({ tiles: tiles.size, spare: spare.length, K, bakedHD: !!(baked && baked.k > 1), tilePx: TK, tileMB: Math.round((tiles.size * 2 + spare.length) * TK * TK * 4 / 1048576), baked: !!baked, legacy: !!legacy, keep: keepN(0) }),   // (diag.js: the ground's canvases; d layers counted as one each)
     get bakedOk() { return fast(); },   // (the baked sheets still load: look.js leaves the crags' shadows to them)
     // Before drawing a frame of view rect (sx, sy, sw, sh): paints what is missing on screen for up to `ms`
     // milliseconds, then (`ahead` ms) the tiles in a ring round it, so scrolling finds them ready. The first frame
@@ -3067,7 +3079,7 @@ function makeGround(painter, legacy, baked) {
     // gl.js stage 6 (the whole ground on the GPU, compressed): where the baked sheets are, a mark drawn on its own (the
     // scratch picture, its box at m[3..6]), and release(): the tiles, sheets and preview let go, nothing painted until
     // `resident` is cleared again (WebGL failed: the tiles come back as before).
-    src: baked && !legacy ? { dir: baked.dir, q: baked.q || '', per, SH, dressed: !!baked.dressed, etc: !!baked.etc } : null,
+    src: baked && !legacy ? { dir: baked.dir, q: baked.q || '', per, SH, dressed: !!baked.dressed, etc: !!baked.etc, k: baked.k || 1 } : null,
     markCanvas(m) { markPic(m); return scratch; },
     resident: false,
     release() {
@@ -3219,7 +3231,10 @@ function newGround(g, legacy) {
   g.marks = g.marks || [];
   g.tctx = GROUND_LAYER; g.dctx = DECAL_LAYER;
   const id = validMap(g.mapId), man = GroundSheets.manifest, bm = GroundSheets.ok() && man && man.maps && man.maps[id];
-  const baked = GK === 1 && bm && bm.key === groundKey(g) ? { dir: 'grounds/' + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : ''), patched: !!man.patched, dressed: !!bm.dressed, etc: !!bm.etc } : null;
+  const baked0 = GK === 1 && bm && bm.key === groundKey(g) ? { dir: 'grounds/' + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : ''), patched: !!man.patched, dressed: !!bm.dressed, etc: !!bm.etc } : null;
+  const hm = GK > 1 && GroundSheetsHD.ok() ? GroundSheetsHD.manifest : null, hb = hm && hm.maps && hm.maps[id];
+  const bakedHD = hb && hb.key === groundKey(g) && hm.k === GK ? { dir: 'grounds-hd/' + id + '/', q: '?k=' + hb.key + '.' + hm.code, patched: !!hm.patched, dressed: !!hb.dressed, shadows: !!hm.shadows, etc: !!hb.etc, k: hm.k } : null;
+  const baked = baked0 || bakedHD;
   const painter = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId), mapExtra(g.mapId));
   // (V5: its scree tile is in the artwork fetched only for its map: the ground made again once it is in, unless baked)
   if (typeof tpackV6ArtFor === 'function' && tpackV6ArtFor(g.mapId) && !tpackV6ArtReady()) tpackV6Load().then(() => {
@@ -3563,6 +3578,8 @@ function drawBoarding(g, fx) {
 // the terrain branch's look) until V13 (battlefield scale and camera zoom) decides; footprints are never changed by it.
 const UNIT_DRAW = (typeof location !== 'undefined' && +((location.search.match(/[?&]unitdraw=([\d.]+)/) || [])[1])) || 1;
 const VEH_TILT = typeof location !== 'undefined' && /[?&]vtilt=1\b/.test(location.search);
+// LOCKED as the development defaults (owner, V13 Phase 2, 2026-12-03; pending the physical-device validation): profile 'v13'.
+// 'original' stays for regression tests; 'v13alt' (120%) is experimental, never the default.
 // V13 Phase 1 (2026-12-03, looks only; footprints, collision, pathfinding and formation spacing never see these): the battlefield
 // proportions candidate, switchable live (the renderer panel's test controls, V13.set) and by address (?v13=original | v13 | alt).
 //  - veh: vehicles' drawn size (about the spot they stand on: pictures, shadows, muzzle flashes, shells' and tracers' starts, wrecks)

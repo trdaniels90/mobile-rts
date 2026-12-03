@@ -9,8 +9,9 @@
 //   node tools/bake-etc.js <repo> --check   exit 1 if any map's .etc files are missing or stale
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const HDB = process.argv.includes('--hd'); if (HDB) process.argv.splice(process.argv.indexOf('--hd'), 1);   // (--hd: grounds-hd/, the V13 pilot's HD sheets at the manifest's k)
 const [root, flag] = process.argv.slice(2);
-const dir = path.join(root, 'grounds'), manPath = path.join(dir, 'manifest.json');
+const dir = path.join(root, HDB ? 'grounds-hd' : 'grounds'), manPath = path.join(dir, 'manifest.json');
 const glSrc = fs.readFileSync(path.join(root, 'src/gl.js'), 'utf8');
 // gl.js's etcEncode, as its workers get it (the function's own text).
 const etcSrc = (() => {
@@ -34,17 +35,17 @@ if (flag === '--check') {
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage();
-  await p.goto('file://' + path.resolve(root) + '/grounds/manifest.json');
+  await p.goto('file://' + path.resolve(root) + '/' + (HDB ? 'grounds-hd' : 'grounds') + '/manifest.json');
   await p.evaluate((s) => { window.etcEncode = (0, eval)('(' + s + ')'); }, etcSrc);
   let total = 0;
   for (const id of Object.keys(man.maps)) {
     const m = man.maps[id], per = Math.ceil(m.size / m.sheet);
     for (const f of fs.readdirSync(path.join(dir, id))) if (f.endsWith('.etc')) fs.rmSync(path.join(dir, id, f));
     for (let i = 0; i < m.files; i++) {
-      const b64 = await p.evaluate(async ([webp, i, per, SH, WORLD]) => {
+      const b64 = await p.evaluate(async ([webp, i, per, SH, WORLD, K]) => {
         const u = Uint8Array.from(atob(webp), (c) => c.charCodeAt(0));
         const bmp = await createImageBitmap(new Blob([u], { type: 'image/webp' }));
-        const sx = (i % per) * SH, sy = Math.floor(i / per) * SH, w = Math.min(SH, WORLD - sx), h = Math.min(SH, WORLD - sy), w4 = (w + 3) & ~3, h4 = (h + 3) & ~3;
+        const sx = (i % per) * SH, sy = Math.floor(i / per) * SH, w = Math.min(SH, WORLD - sx) * K, h = Math.min(SH, WORLD - sy) * K, w4 = (w + 3) & ~3, h4 = (h + 3) & ~3;   // (K: the sheet's pixels per world pixel, as gl.js resStart)
         const c = new OffscreenCanvas(w4, h4), x = c.getContext('2d', { willReadFrequently: true });
         x.drawImage(bmp, 0, 0);
         if (w4 > w) x.drawImage(c, w - 1, 0, 1, h, w, 0, w4 - w, h);   // (as gl.js resStart)
@@ -52,7 +53,7 @@ if (flag === '--check') {
         const d = etcEncode(new Uint8Array(x.getImageData(0, 0, w4, h4).data.buffer), w4, h4);
         let s = ''; for (let k = 0; k < d.length; k += 0x8000) s += String.fromCharCode(...d.subarray(k, k + 0x8000));
         return btoa(s);
-      }, [fs.readFileSync(path.join(dir, id, i + '.webp')).toString('base64'), i, per, m.sheet, m.size]);
+      }, [fs.readFileSync(path.join(dir, id, i + '.webp')).toString('base64'), i, per, m.sheet, m.size, man.k || 1]);
       const buf = Buffer.from(b64, 'base64'); fs.writeFileSync(path.join(dir, id, i + '.etc'), buf); total += buf.length;
     }
     m.etc = want(id);

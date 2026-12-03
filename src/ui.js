@@ -3040,7 +3040,9 @@ function draw() {
         guard('boot', () => hook.progress(F.bar));
         return true;
       }
-      loadFor.done = true; loadFor.doneAt = now; loadFor.t = { ms: Math.round(t), full: !ready, slow: loadFor.nSlow }; if (typeof GLR === 'object' && GLR) GLR.loadInfo = { ms: Math.round(t), full: !ready, at: now, map: G.mapId, stages: Object.assign({}, loadFor.st, { started: Math.round(t) }), probe: !PROBE_OFF };
+      loadFor.done = true; loadFor.doneAt = now; loadFor.t = { ms: Math.round(t), full: !ready, slow: loadFor.nSlow }; if (typeof GLR === 'object' && GLR) GLR.loadInfo = { ms: Math.round(t), full: !ready, at: now, map: G.mapId, stages: Object.assign({}, loadFor.st, { started: Math.round(t) }), probe: !PROBE_OFF,
+        // (V13 Phase 2, diagnostics: which way the card closed: 'ready' (everything in, frames settled), 'early' (LOAD_MAX passed and the frames settled for SETTLE_MS before everything was in), 'cap' (the time limit))
+        why: ready && now - loadFor.slow > SETTLE_MS ? 'ready' : t > (hook ? SETTLE_MAX_LOBBY : SETTLE_MAX) ? 'cap' : 'early', missing: ready ? null : Object.keys({ sheets: 1, ground: 1, crags: 1, resources: 1, bridge: 1, pictures: 1 }).filter((k) => (loadFor.st || {})[k] == null) };
       if (hook) { BattleBoot.hook = null; guard('boot', () => { hook.progress(1); hook.done(); }); } else showLoading(false, 1);
       return false;
     }

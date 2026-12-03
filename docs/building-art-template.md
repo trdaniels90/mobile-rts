@@ -1,8 +1,9 @@
 # Red Horizon building art and rendering standard
 
-Draft for approval (V13 Phase 1, 2026-12-03). The companion of `docs/vehicle-art-template.md`: the same production philosophy
+**Locked** (owner, V13 Phase 2, 2026-12-03, with the corrections below). The companion of `docs/vehicle-art-template.md`: the same production philosophy
 (original Blender models, native 4× pre-rendered artwork, gated approvals, regression checks), applied to structures.
-**Benchmark:** the Allied Construction Yard. **No building is remodelled until this standard is approved.**
+**Benchmark:** the Allied Construction Yard, for its look: its materials, tone, weathering and detail scale. Its overhang of
+its plot is not part of the benchmark. Each building's Blender modelling starts only after its concept (Gate 1) is approved.
 
 Proportion chart: `reviews/v13/phase1-proportions/11-building-proportion-chart.png` (both factions, every structure).
 
@@ -55,8 +56,8 @@ dome or a power plant's glow may fall outside).
 | Allied Barracks target | in range | in range | 26–29 |
 | Soviet buildings | ranges to be set from a Soviet benchmark once it is chosen; today's Soviet voxel buildings measure 23–40 / 11–25 / 16–41 | | |
 
-The tool: `node <scratch>/bstats2.js <url> <out>`, to be moved into `tools/blender/preview/building_stats.js` with the first
-building production. It prints every structure's plot, drawn size and the three figures.
+The tool, kept in the repository: `node tools/blender/preview/building_stats.js <out dir> [url]`. It prints every structure's
+plot, drawn size and the three figures, and writes `stats.json` and the pictures.
 
 ## 3. Technical rendering standard
 
@@ -71,18 +72,22 @@ building production. It prints every structure's plot, drawn size and the three 
 | Team colour and light | A team-colour mask and a lighting map (gl.js normal-map encoding) per layer, same layout as the colour; masters in the faction's source colour (`native`) |
 | States | **Construction** (the build-up: frames or a reveal mask, as the game's `buildT` grows); **production** (doors opening, lights, the crane working: each a layer animated by the game); **damage**: stages 1–3 as `dmgStage` (soot, broken parts, fires as effects, not baked flames); **destruction**: rubble on the plot and a burnt shell for the falling animation (`fallDown`) |
 | Build menu | The cameo rendered from the approved model at the build menu's view, as the vehicles' `cameo --hi`, in the same frame and light for every building |
-| Packing | Trimmed frames on a one-game-px grid with whole-pixel offsets (pack.py's method); levels 4, 2 and 1 made offline (phones draw level 2) |
-| Fallback | The voxel structure (models.js / lookstructs.js) whenever the sheets are not loaded, and with the 2D renderer |
+| Packing | Trimmed frames on a one-game-px grid with whole-pixel offsets (pack.py's method); the native 4× masters kept, levels 2 and 1 made offline. The game picks the level from the frame's own resolution, the vehicles' adaptive rule (gl.js `frsPick`): a phone draws level 4 when zoomed in far enough to show it. No blanket 2× limit on mobile without device evidence |
+| 2D renderer | The approved HD artwork is drawn by the 2D renderer too (`?gl=off`, and after a lost WebGL context), from the same sheets, as rhveh.js does for vehicles: the level that fits the canvas, no lighting maps |
+| Fallback | The voxel structure (models.js / lookstructs.js) only when the sheets cannot load |
 
 ## 4. Proportions
 
 - Measured against the vehicles and infantry at identical world scale (the chart):
   - Medium Tank 27.3 game px long (31.4 at the V13 candidate's 115%)
   - a soldier about 15 high (12.7 at the candidate's 85%)
-- **Doors:**
-  - a War Factory or Service Depot door is at least the widest vehicle it releases (the Mammoth, 36 game px at 100%), plus a
-    margin
-  - barracks doors are sized for a soldier: about 1.3 soldier heights
+- **Doors** (measured on the vehicles' real width perpendicular to travel, at the approved 115% visual scale):
+  - a production door's clear opening is at least the widest vehicle it releases plus 20% clearance (10% each side)
+  - the widest from the War Factory is the Mammoth Tank: 22 game px wide, so 25.3 at 115%, and the door is at least 30.4 game
+    px (1.27 cells)
+  - others at 115%: Medium and Heavy Tank, MCV 18.4; Ore Truck 17.3; APCs 16.1 and 15.0
+  - a door's height clears the tallest vehicle's turret top plus the same margin
+  - barracks doors are sized for a soldier: about 1.3 soldier heights (12.7 game px at the V13 infantry scale)
 - **Storeys** read as storeys: a soldier is about a third of a floor's height.
 - **Today's painted Allied buildings overhang their plots:** Construction Yard 1.36×, War Factory 1.56×, Barracks 1.30× (the
   1.3× `PIC_GROW` and pictures fitted to other plots). The voxel buildings fit at 1.01×. New buildings follow the footprint
@@ -104,6 +109,15 @@ building production. It prints every structure's plot, drawn size and the three 
 - Infantry as the architectural scale reference (doors, stairs, sandbags).
 
 ## 6. PC and mobile performance budgets
+
+Measured on complete bases and large battles, not one building at a time: every building's sheets loaded together, both
+factions, a 3 v 3 on a big map. For each:
+- aggregate decoded and GPU memory
+- atlas pages in use and pages emptied (churn)
+- draw calls and pictures per frame
+- the renderer panel's stalls by phase
+
+The budgets below are per building; the aggregate must keep a phone within today's atlas cap and memory figures.
 
 | Item | Budget per building type and faction |
 |---|---|
