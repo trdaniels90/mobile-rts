@@ -4375,11 +4375,13 @@ then 5; 0 before) and 58 -> 38 fps: a graphics driver reset that lost the WebGL 
 - Test: a co-op battle (2 raw players v AI, 4x speed), a spectator joining at about 2:00 through `?watch=`: the computer's
   build order runs from 0:08 (Power Plant). A copy of `tools/sim/spectate-late-ui.js` (scratch), all checks passed.
 
-## Build-order panel for desktop replays (2026-12-03, not released, private prototype, desktop replays only)
+## Build-order panel for desktop replays (2026.12.03.2, desktop replays only)
 
 Owner: "while watching replays on a monitor, the build order is too small to read". A design review (two mock-ups, references:
 OpenRA's observer production tab, Kane's Wrath Command Post, CaptureAge, AoE2 Record Viewer, SC2 Tools, the SC2 overlay) chose
-A (a docked panel) by default with B (Compare) one click away. Prototype only: nothing is in What's New and no build has it yet.
+A (a docked panel) by default with B (Compare) one click away. Owner tested the private preview and approved the layout;
+released in 2026.12.03.2 as a replay-only release from `main` (the motion experiments, the still trees and the portrait observer
+panel on the development branch stayed out).
 - **Where it shows:** a replay (`Replay.playing`) in a window at least 1280 x 600 with a mouse (`(hover: hover) and (pointer:
   fine)`): replay.js `BuildPanel.wanted()`. `Observer.tick` hands over to it, so phones, tablets, narrow windows and live
   spectators keep the observer cards. `body.rp-wide` widens the sidebar (`--sbw` 380 px, 440 px at 1300 px tall and more).

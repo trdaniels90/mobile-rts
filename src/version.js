@@ -4,6 +4,16 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.03.2', date: '3 December 2026', title: 'Build orders in replays on a computer', groups: [
+    ['New', [
+      'Watching a replay on a computer (a window at least 1280 wide, with a mouse), a build-order panel replaces the small cards beside the map: each player\'s money, power and kills (click a player for more), what every player is producing now, and the build history with names, pictures and times. Filter it by player or to structures only; "+ Free" adds units that arrived without being built, like crew and reinforcements.',
+      'Scroll back through the build history and it stops following; "Resume following" takes you back to the newest. Click any row to pause the replay at that moment, with the map where you left it.',
+      'Compare in the replay bar puts every player\'s build order side by side in 30-second steps of match time, up to now; Show full match shows the rest, dimmed. In games of more than four players, pick the two to compare.',
+    ]],
+    ['Fixed', [
+      'A replay\'s build order is now the same whether you watch from the start, jump ahead or scrub back, and it keeps units that have since been destroyed.',
+    ]],
+  ] },
   { v: '2026.12.03.1', date: '3 December 2026', title: 'Watch from the community site', groups: [
     ['New', [
       'Watch online battles live on the community site: the home page shows battles under way, and Watch live opens the battle right on the page, with the whole map and the observer panel.',
