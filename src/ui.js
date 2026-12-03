@@ -2520,7 +2520,7 @@ function draw() {
     const clock = battleClock(G.t);
     if (ui.clock.textContent !== clock) ui.clock.textContent = clock;
     // Tick while the counter rolls, like the classic sidebar.
-    if (lastCredits !== null && shown !== lastCredits && !G.paused) Sound.play(shown > lastCredits ? 'cashUp' : 'cashDown');
+    if (lastCredits !== null && shown !== lastCredits && !G.paused && !(Replay.playing && Replay.paused)) Sound.play(shown > lastCredits ? 'cashUp' : 'cashDown');
     lastCredits = shown;
     const autoLabel = team.auto ? `AUTO ${Math.min(team.waiting || 0, GROUP_SIZE)}/${GROUP_SIZE}` : 'AUTO OFF';
     if (ui.autoLabel.textContent !== autoLabel) ui.autoLabel.textContent = autoLabel;
