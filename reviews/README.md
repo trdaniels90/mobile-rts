@@ -27,6 +27,7 @@ named for what it shows. Reports are in `docs/`. Nothing here is loaded by the g
 | V12 Phase 2B: final integration validation and the V13 assessment | `v12/phase2b-validation/` (previews in `review-preview/`) | see the folder's README and the commit that adds it | `docs/v12-phase2b-validation-report.md`, `docs/v13-battlefield-scale-assessment.md` |
 | V13 Phase 1: battlefield proportions and visual cohesion | `v13/phase1-proportions/` (previews in `review-preview/`) | see the folder's README and the commit that adds it | `docs/v13-phase1-report.md`, `docs/building-art-template.md` |
 | V13 Phase 2: HD ground pilot (Copper Bluffs) | `v13/phase2-hd-ground/` (previews in `review-preview/`) | see the folder's README and the commit that adds it | `docs/v13-phase2-report.md`, `docs/war-factory-gate1-brief.md` |
+| V13 Phase 3: loading stability and HD ground validation | `v13/phase3-loading-hd-ground/` (previews in `review-preview/`) | loading card old against new; ETC2 ground with damage, lighting, ore depletion and tracks | `docs/v13-phase3-report.md` |
 
 How the images were made:
 - Headless Chromium with software WebGL, desktop 1536 × 1024 at DPR 1 unless the image says otherwise, HD on.
