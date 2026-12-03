@@ -2941,7 +2941,7 @@ function draw() {
   function mtLabel() {
     const n = typeof GLR === 'object' && GLR && GLR.rsq;
     const isDefault = /[?&#]motiontest-default\b/.test(location.search + location.hash);
-    const frame = GLR.subpixel ? 'Subpixel ground units (1x frame)' : isDefault ? `Default (${GLR.rsStart || 1}x frame)` : n ? `${n}x frame` : GLR && GLR.u2 ? `Units ${GLR.u2}x (1x frame, units on a ${GLR.u2}x layer)` : 'Baseline (1x frame)';
+    const frame = (HDU ? 'HD Medium Tank and Rifleman · ' : '') + (GLR.subpixel ? 'Subpixel ground units (1x frame)' : isDefault ? `Default (${GLR.rsStart || 1}x frame)` : n ? `${n}x frame` : GLR && GLR.u2 ? `Units ${GLR.u2}x (1x frame, units on a ${GLR.u2}x layer)` : 'Baseline (1x frame)');
     return frame + ` · ${full60 ? 60 : 30} fps mode` + (MT && MT.late ? ` · late game${MT.lateN ? ` (${MT.lateN[0]} units, ${MT.lateN[1]} buildings at ${MT_LATE / 60} min)` : ''}` : '') + (NETSIM ? ` · simulated online, glide ${NETSIM.lin ? 'steady' : 'ease'}` : '');
   }
   function mtNote(txt) {
@@ -2982,6 +2982,7 @@ function draw() {
     const L = [`Red Horizon motion test · ${mtLabel()} · ${VERSION}`, `${navigator.userAgent.replace(/^Mozilla\/5.0 /, '').slice(0, 110)}`,
       `Frame rate: ${fpsMode()}`,
       `screen ${screen.width}x${screen.height} · window ${W}x${H} · devicePixelRatio ${window.devicePixelRatio} (drawn at ${DPR}) · zoom ${cam.z} · map ${G ? G.mapId : '?'} · GPU ${typeof GLR === 'object' && GLR && GLR.gpu ? GLR.gpu.slice(0, 70) : '?'}`];
+    if (HDU) { const h = hduStats, mb = (b) => (b / 1048576).toFixed(1); L.push(h.n ? `HD Medium Tank and Rifleman: ${h.n} pictures from sprites-hd, ${mb(h.bytes)} MB fetched, ${h.ms.toFixed(0)} ms to load (cutting ${h.cutMs.toFixed(0)} ms), texture memory ${mb(h.texHd)} MB (ordinary ${mb(h.texSd)} MB)` : 'HD Medium Tank and Rifleman: not loaded (needs http(s), WebGL, HD off)'); }
     for (const [k, o] of Object.entries(MT.parts)) {
       L.push('', `${k === 'tank' ? 'Single tank, camera still' : 'Busy fight, W A S D pans'} (${o.frames} frames, ${o.fps.toFixed(0)} fps average)`);
       if (o.raf) L.push(`  browser rAF   ${o.raf.hz.toFixed(1)} callbacks/s (gap median ${mtF(o.raf.gap[0])}, p95 ${mtF(o.raf.gap[1])}, p99 ${mtF(o.raf.gap[2])} ms) · drawn ${o.raf.drawnFps.toFixed(1)} fps`
@@ -2991,7 +2992,7 @@ function draw() {
       L.push(`  render scale  frame ${o.rs[0]}x -> ${o.rs[1]}x${o.rsDown ? ` (stepped down at game ${o.rsDown.t} s, GPU ${o.rsDown.gpu} ms)` : ''} · pixel ratio ${o.dpr[0]} -> ${o.dpr[1]} · lighter light ${o.lite[1] > o.lite[0] ? 'switched on' : 'no'}` + (o.rs[1] < o.rs[0] || o.dpr[1] < o.dpr[0] ? '  << DROPPED' : '  (no drop)'));
       if (o.unitRepeat != null) L.push(`  unit motion   ${o.subpixel ? 'anchor' : 'sprite'} still on ${o.unitRepeat.toFixed(0)}% of frames it moved · error ${o.unitErr.toFixed(2)} px · ${o.subpixel ? 'subpixel coverage' : `grid ${o.grid.toFixed(2)} device px`}`);
     }
-    if (done) L.push('', 'Done: play on, Copy results, or Run again. Links: #motiontest-default, #motiontest (1x, 30 fps mode), #motiontest-60 (1x, 60 fps mode), #motiontest-subpixel, #motiontest-2x, #motiontest-3x, #motiontest-netsim; add -late for a late game (#motiontest-late, #motiontest-default-late, #motiontest-subpixel-late)');
+    if (done) L.push('', 'Done: play on, Copy results, or Run again. Links: #motiontest-default, #motiontest (1x, 30 fps mode), #motiontest-60 (1x, 60 fps mode), #motiontest-subpixel, #motiontest-2x, #motiontest-3x, #motiontest-netsim; add -late for a late game (#motiontest-late, #motiontest-default-late, #motiontest-subpixel-late); #motiontest-default-hdunits (HD Medium Tank and Rifleman)');
     return L.join('\n');
   }
   function mtDone() {

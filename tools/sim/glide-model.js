@@ -1,6 +1,8 @@
 // Online glide, modelled (diagnostics): how an online guest draws other units between the server's 10 Hz snapshots, with the
 // current ease (net.js guestStep, k = 1 - exp(-14 dt)) against the steady glide (?glide=lin, straight to each snapshot over
-// 120 ms) and the late-snapshot hold (?glide=lin, net.js GLIDE_HOLD). The battle is the real simulation (server/headless.js,
+// 120 ms) and two candidates not in the game: lin120+hold (the glide carried on at the last speed for up to 60 ms when the
+// next snapshot is late) and buf100/buf150 (a play clock 100/150 ms behind the newest snapshot, drawn between the two
+// snapshots around it). The maths is copied from net.js, not called. The battle is the real simulation (server/headless.js,
 // Bridge, no computer players, 30 steps a second); snapshots are taken every 0.1 s of game time as the server does, sent over
 // a modelled network (in order, as over a WebSocket) and drawn at 60 Hz with the same maths as net.js.
 // Scenes: a straight drive, a 90 degree turn, a U-turn, a halt mid-drive and a start from rest. Networks: perfect (100 ms
