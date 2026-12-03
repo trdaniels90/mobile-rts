@@ -7,13 +7,16 @@
 //   node tools/bake-sprites.js <repo> --hd [--check]   the HD graphics' sheets (art.js HD): sprites-hd/ and their normal maps,
 //     normals-hd/ (the same layout), the models built at 4x detail (tools/hd-vox.js) and drawn at 2 pixels per world pixel,
 //     with soft shadows. Also hashes src/lookstructs.js (the structures are baked with its models) and tools/hd-vox.js.
+//   node tools/bake-sprites.js <repo> --rm [--check]   the remaster prototype's small sheets (art.js RM, ?remaster=units):
+//     sprites-rm/ and normals-rm/, made as --hd makes them but only the Allied Medium Tank, Rifleman, Ore Refinery and
+//     Construction Yard (and its crane's jib), in the three Allied colours: about a tenth of an HD sheet each.
 // Rebake after changing src/models.js, src/voxel.js or FACTIONS colours in src/data.js (the release checklist runs --check).
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const [root, ...flags] = process.argv.slice(2);
-const flag = flags.includes('--check') ? '--check' : null, HDB = flags.includes('--hd');
+const flag = flags.includes('--check') ? '--check' : null, RMB = flags.includes('--rm'), HDB = flags.includes('--hd') || RMB;
 const HD_D = 4, HD_K = 2;   // (the detail the models are built at, and the pictures' pixels per world pixel)
-const outDir = path.join(root, HDB ? 'sprites-hd' : 'sprites'), nrmDir = path.join(root, 'normals-hd');
+const outDir = path.join(root, RMB ? 'sprites-rm' : HDB ? 'sprites-hd' : 'sprites'), nrmDir = path.join(root, RMB ? 'normals-rm' : 'normals-hd');
 
 (async () => {
   const b = await chromium.launch();
@@ -24,6 +27,7 @@ const outDir = path.join(root, HDB ? 'sprites-hd' : 'sprites'), nrmDir = path.jo
   const hh = crypto.createHash('sha1').update(fs.readFileSync(path.join(root, 'src/models.js'))).update(fs.readFileSync(path.join(root, 'src/voxel.js'))).update(colours);
   if (HDB) {
     hh.update(fs.readFileSync(path.join(root, 'src/lookstructs.js'))).update(fs.readFileSync(path.join(root, 'tools/hd-vox.js'))).update(`hd${HD_D}x${HD_K}`);
+    if (RMB) hh.update('rm1:mtank,rifle,refinery,cy');
     hh.update(await p.evaluate(() => (GLR.nrmPic ? GLR.nrmPic.toString() : '') + softShadow.toString()));
     await p.addScriptTag({ path: path.join(root, 'tools/hd-vox.js') });
     await p.evaluate(([D, K]) => installHdVox(D, K), [HD_D, HD_K]);
@@ -42,9 +46,13 @@ const outDir = path.join(root, HDB ? 'sprites-hd' : 'sprites'), nrmDir = path.jo
   // Each set: the sprites one palette makes (faction and variant), or the burnt ones. Rendered in the page, packed
   // into a sheet there, sent back as lossless WebP (PNG if WebP does not come back pixel for pixel).
   const sets = [];
-  for (const faction of ['allies', 'soviets']) for (const v of [0, 1, 2]) sets.push({ faction, v });
-  sets.push({ burnt: true });
+  if (RMB) for (const v of [0, 1, 2]) sets.push({ faction: 'allies', v, rm: true });
+  else {
+    for (const faction of ['allies', 'soviets']) for (const v of [0, 1, 2]) sets.push({ faction, v });
+    sets.push({ burnt: true });
+  }
   const manifest = HDB ? { hash, k: HD_K, structs: await p.evaluate(() => !!LOOK.structs), sheets: [] } : { hash, sheets: [] };
+  if (RMB) manifest.rm = ['mtank', 'rifle', 'refinery', 'cy'];
   const nman = { hash: hash + 'n', sprites: hash, sheets: [] }, nlay = new Map();
   let total = 0;
   for (const set of sets) {
@@ -55,7 +63,16 @@ const outDir = path.join(root, HDB ? 'sprites-hd' : 'sprites'), nrmDir = path.jo
       drawVar = set.v || 0;
       const T = Math.PI * 2;
       try {
-        if (set.burnt) {
+        if (set.rm) {   // (the remaster prototype's units only: as the full bake makes them)
+          const f = set.faction, pal = () => palFor(f);
+          for (const type of ['mtank', 'rifle']) {
+            const def = UNIT_DEFS[type];
+            if (def.cls === 'inf') { for (let pose = 0; pose < 16; pose++) for (let i = 0; i < 16; i++) infSprite({ type, faction: f, face: i * T / 16 }, pal(), pose); continue; }
+            for (let i = 0; i < FACINGS; i++) { const a = i * T / FACINGS; hullSprite({ def, faction: f, face: a }, pal()); turretSprite({ def, faction: f, tface: a }, pal()); }
+          }
+          for (const type of ['refinery', 'cy']) structureSprite(type, f);
+          for (let i = 0; i < FACINGS; i++) spinnerSprite('cy', f, i * T / FACINGS, 0);
+        } else if (set.burnt) {
           for (const def of Object.values(UNIT_DEFS)) {
             if (def.cls === 'inf' || def.cls === 'air') continue;
             for (let i = 0; i < FACINGS; i++) { const a = i * T / FACINGS; hullSprite({ def, face: a, tface: a, load: 0 }, BURNT); turretSprite({ def, tface: a }, BURNT); }

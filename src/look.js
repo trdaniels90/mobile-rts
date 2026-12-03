@@ -864,6 +864,11 @@ function concreteDecal(tg, x, y, w, h, seed, type) {
     const reach = M * (0.2 + 0.85 * n);
     if (dist > reach) continue;
     const edge = Math.min(1, (reach - dist) / 6), f = conNoise(px, py, 3, 65), grain = hash3(px, py, 67);
+    if (typeof RM_GROUND !== 'undefined' && RM_GROUND && !snow) {   // (remaster: smooth trodden earth, a soft edge instead of a dithered one, no pale pebbles)
+      const t = 64 + f * 16 + grain * 3, a = Math.min(1, edge * 1.25) * 255;
+      d[q] = t; d[q + 1] = t * 0.85; d[q + 2] = t * 0.64; d[q + 3] = a;
+      continue;
+    }
     if (edge < 1 && grain > edge + 0.15) continue;   // a ragged edge
     let r, gg, b;
     if (snow) { const t = 62 + f * 22 + grain * 8; r = t; gg = t - 1; b = t + 2; if (grain > 0.93) { r += 60; gg += 62; b += 66; } }   // dark wet earth, flecks of snow
