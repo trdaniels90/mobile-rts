@@ -433,7 +433,7 @@ const Replay = (() => {
     S.keep = (ks) => {
       for (const k of [...dec.keys()]) if (!ks.includes(k)) { dec.delete(k); done.delete(k); }
       let b = 0; for (const c of done.values()) b += c.bytes;
-      S.peak = Math.max(S.peak, b); S.held = b; S.gzHeld = gzBytes;
+      S.peak = Math.max(S.peak, b); S.held = b; S.gzHeld = gzBytes; S.unpacked = done.size;
     };
     return S;
   }
@@ -711,7 +711,7 @@ const Replay = (() => {
     set sounds(v) { SOUNDS = v; },   // (tests: 'auto', 'spread' or 'burst')
     get pending() { return play ? play.pend.length : 0; },
     // (tests and the diagnostics: memory held by the player and the recorder)
-    get mem() { return play ? { n: play.src.n, held: play.src.held || 0, peak: play.src.peak || 0, gz: play.src.gzHeld || 0, fetched: play.src.fetched, waits: play.waits || 0 } : null; },
+    get mem() { return play ? { n: play.src.n, unpacked: play.src.unpacked || 0, held: play.src.held || 0, peak: play.src.peak || 0, gz: play.src.gzHeld || 0, fetched: play.src.fetched, waits: play.waits || 0 } : null; },
     get rec() { return rec ? { k: rec.k, snaps: rec.snaps, ms: rec.ms, bytes: rec.bytes, rate: 1 / SNAP } : null; },
     get sides() { return play ? play.head.sides || [] : []; },
     get seeks() { return play ? play.seeks || 0 : 0; },
