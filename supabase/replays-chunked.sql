@@ -1,4 +1,4 @@
--- Chunked replays (prototype, 2026-12-03; NOT applied yet): new recordings are kept in one-minute chunks that each play on
+-- Chunked replays (2026-12-03; applied that day, when 2026.12.03.4 shipped the chunked recorder): new recordings are kept in one-minute chunks that each play on
 -- their own (src/replay.js "Recording, in chunks"), stored as replays/c/<id>/<k>.rhr (k = 0, 1, ...), and listed in their
 -- own table so released copies of the game (which read only `replays`) never see one they cannot play. A replay is listed
 -- only once every chunk is there; a retried save sends only the chunks still missing (storage never replaces a file: a
