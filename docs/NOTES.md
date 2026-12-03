@@ -4438,6 +4438,13 @@ Investigation of "motion feels less smooth than RA2 though the FPS looks fine"; 
   occlusion was not seen directly. Known limits: translucent smoke over a unit cuts it partly away rather than tinting it, glows
   over a unit go under it, and health bars and selection stay on the 1x grid. Cost: the 1x frame plus a 2x layer that holds
   only units (scene, depth copy, one light pass that skips empty pixels, one composite); no real-GPU timing yet.
+- **1x subpixel experiment** (`#motiontest-subpixel`, or `?motionsubpixel=1` in a normal match with HD off): ground-unit
+  pictures keep fractional view positions and use the soldier shader's sharp bilinear sampling. The hull, turret and cast
+  shadow share the same translation. The quads stay in the scene's existing depth tests and draw order. Terrain, lighting
+  and the framebuffers stay at 1x. The card reports the unit's anchor motion. Compare the actual image and busy-fight frame
+  gaps with `#motiontest` and `#motiontest-default`. Try it on integrated graphics and iPhone before changing the default.
+- The automatic scale drop now happens before the ground pass, so ground colour, depth and sprite placement all switch
+  together on the same frame.
 
 ## Build-order panel for desktop replays (2026-12-03, not released, private prototype, desktop replays only)
 

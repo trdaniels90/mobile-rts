@@ -256,7 +256,9 @@ function blit(g, s, x, y, shadow, on) {
   const ol = blitOutline ? outlineOf(s, blitOutline) : null;
   if (g.upright && g._upright) {
     const m = g.getTransform(), X = m.a * x + m.c * y + m.e, Y = m.b * x + m.d * y + m.f;
-    const R = frameRound, px = on ? on[0] + R(X - on[2]) : R(X), py = on ? on[1] + R(Y - on[3]) : R(Y);
+    // Hull, turret and shadow translate together. Round the offsets so the pieces keep their alignment.
+    const fractional = typeof GLR !== 'undefined' && GLR.unitSubpixel;
+    const R = frameRound, px = on ? on[0] + R(X - on[2]) : fractional ? X : R(X), py = on ? on[1] + R(Y - on[3]) : fractional ? Y : R(Y);
     g.upright = false; g.setTransform(1, 0, 0, 1, 0, 0);
     const k = s.inf && typeof GLR !== 'undefined' && GLR.ufxOk ? UNITVIS.P.inf : 1;
     if (k !== 1) {   // a soldier drawn larger round his feet (the anchor); unsmoothed, sharp-sampled by gl.js (look only)
@@ -2568,7 +2570,8 @@ function drawUnitBody(g, u, t) {
   // gl.js units2x (motion test prototype): the unit's pictures, shadow and ring go on its finer layer, placed on its grid.
   const u2 = gl && GLR.u2 > 1, rs0 = FRAME_RS;
   if (u2) { GLR.u2on = true; FRAME_RS = GLR.u2; }
-  try { drawUnitBody1(g, u, t); } finally { blitOutline = null; blitFx = null; blitEll = null; if (u2) { GLR.u2on = false; FRAME_RS = rs0; } }
+  if (gl && GLR.subpixel) GLR.unitSubpixel = u.cls !== 'air' && !(u.chute > 0);
+  try { drawUnitBody1(g, u, t); } finally { blitOutline = null; blitFx = null; blitEll = null; if (gl && GLR.subpixel) GLR.unitSubpixel = false; if (u2) { GLR.u2on = false; FRAME_RS = rs0; } }
 }
 function drawUnitBody1(g, u, t) {
   drawVar = G.teams[u.team].variant | 0;

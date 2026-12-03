@@ -40,7 +40,8 @@ for (const [name, rows] of Object.entries(R.scenes)) {
   const gap = rs.map((r) => r.gap), upd = rs.map((r) => r.upd), drw = rs.map((r) => r.drw);
   const stat = (a) => ({ med: pc(a, 0.5), p95: pc(a, 0.95), p99: pc(a, 0.99), max: r1(Math.max(...a)) });
   const worst = rs.map((r, i) => [r.gap, i]).sort((x, y) => y[0] - x[0]).slice(0, 5).map(([g, i]) => `#${i}:${g.toFixed(0)}ms`);
-  console.log(`\n== ${name}: ${rs.length} frames, zoom ${rs[0].z}, DPR ${rs[0].dpr}, frame RS ${rs[0].rs} (sprite grid ${r1(rs[0].z * rs[0].dpr / rs[0].rs)} device px)`);
+  const placement = rs.some((r) => r.subpixel) ? 'subpixel sprite anchors' : `sprite grid ${r1(rs[0].z * rs[0].dpr / rs[0].rs)} device px`;
+  console.log(`\n== ${name}: ${rs.length} frames, zoom ${rs[0].z}, DPR ${rs[0].dpr}, frame RS ${rs[0].rs} (${placement})`);
   console.log(' gap ms', JSON.stringify(stat(gap)), 'worst', worst.join(' '));
   console.log(' update ms', JSON.stringify(stat(upd)), ' draw ms', JSON.stringify(stat(drw)));
   console.log(' steps/frame pattern', rs.slice(20, 44).map((r) => r.steps).join(''));
