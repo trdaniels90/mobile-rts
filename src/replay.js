@@ -616,7 +616,7 @@ const BuildPanel = (() => {
   let el = null, on = false, at = 0, g = null;
   let follow = true, seenGroups = 0, keyH = '', groups = [], sel = null, ownScroll = false, open = -1;
   const F = { side: -1, bld: false, free: false };
-  let cmp = null, cmpKey = '', full = false, picks = null, MAXCOLS = 4;   // (more players than MAXCOLS: two chosen ones)
+  let cmp = null, cmpKey = '', full = false, picks = null, MAXCOLS = 4, draws = 0;   // (more players than MAXCOLS: two chosen ones)
 
   function wanted() { return Replay.playing && WIDE(); }
   function build() {
@@ -710,8 +710,9 @@ const BuildPanel = (() => {
     pill.textContent = n ? `↓ ${n} new · Resume following` : '↓ Resume following';
   }
   // The finished items up to a time, as rows: a run of the same item by the same side is one row (×n); each event keeps
-  // its own time (shown on hover).
-  function rowsAt(clock, keep, sides) {
+  // its own time (shown on hover). split (Compare): a run never crosses a band of that many seconds, nor the time cut
+  // (events after it are drawn dimmed, in their own rows), so every event is grouped inside its own band.
+  function rowsAt(clock, keep, sides, split, cut) {
     const X = Replay.index, out = [];
     if (!X || !X.ready) return out;
     for (const e of X.ev) {
@@ -719,7 +720,9 @@ const BuildPanel = (() => {
       if (!(SHOWN[e.ev] || (F.free && e.ev === 'free') || (keep && keep(e)))) continue;
       if (sides && !sides(e)) continue;
       const last = out[out.length - 1];
-      if (last && last.side === e.side && last.type === e.type && last.ev === e.ev && e.ev !== 'placed') { last.ts.push(e.t); continue; }
+      if (last && last.side === e.side && last.type === e.type && last.ev === e.ev && e.ev !== 'placed' &&
+        !(split && Math.floor(e.t / split) !== Math.floor(last.ts[0] / split)) &&
+        !(cut != null && (e.t > cut + 1e-3) !== (last.ts[0] > cut + 1e-3))) { last.ts.push(e.t); continue; }
       out.push({ side: e.side, type: e.type, kind: e.kind, ev: e.ev, ts: [e.t], k: e.side + ':' + e.type + ':' + e.t });
     }
     return out;
@@ -806,11 +809,15 @@ const BuildPanel = (() => {
     const X = Replay.index, clock = Replay.clock, all = order();
     if (!picks) { const a = all.find((i) => G.teams[i].ally === 0), b = all.find((i) => G.teams[i].ally !== G.teams[all[0]].ally); picks = [a == null ? all[0] : a, b == null ? all[1] : b]; }
     const cols = all.length <= MAXCOLS ? all : picks.slice();
-    const key = [X && X.ready, full, cols.join(','), Math.floor(clock / BAND), rowsAt(clock).length, sel].join('|');
-    if (!force && key === cmpKey) return;
-    cmpKey = key;
+    // Each event goes in its own band first, then repeats within a band are grouped. The key counts events, not rows, so
+    // a row that gains an event (×2 → ×3) is drawn again.
     const end = full ? Infinity : clock;
-    const per = cols.map((side) => rowsAt(end, null, (e) => e.side === side));
+    const per = cols.map((side) => rowsAt(end, null, (e) => e.side === side, BAND, clock));
+    let shown = 0;
+    for (const L of per) for (const r of L) for (const t of r.ts) if (t <= clock + 1e-3) shown++;
+    const key = [X && X.ready, full, cols.join(','), Math.floor(clock / BAND), shown, per.map((L) => L.length).join(','), sel].join('|');
+    if (!force && key === cmpKey) return;
+    cmpKey = key; draws++;
     const nb = Math.floor(((X && X.tEnd) || clock) / BAND), cur = Math.floor(clock / BAND);
     const gridCols = '72px ' + cols.map((s, k) => (k && G.teams[s].ally !== G.teams[cols[k - 1]].ally ? '10px ' : '') + 'minmax(0, 1fr)').join(' ');
     const cell = (k, html) => (k && G.teams[cols[k]].ally !== G.teams[cols[k - 1]].ally ? '<div class="bp-div"></div>' : '') + html;
@@ -843,6 +850,10 @@ const BuildPanel = (() => {
     // for tests: the history rows as text, and the raw events up to the clock
     rowsText: () => (el ? [...el.querySelectorAll('.bp-feed .bp-row')].map((r) => r.textContent.replace(/\s+/g, ' ').trim()) : []),
     eventsAt: (t) => rowsAt(t == null ? Replay.clock : t).map((r) => [r.side, r.type, r.ev, r.ts.join(',')].join(' ')),
+    // Compare as drawn (tests): each band's start and its rows as [key side:type:first time, count, drawn as later]
+    compareRows: () => (cmp ? [...cmp.querySelectorAll('.bp-band')].map((b) => ({ t: b.querySelector('.bp-bt').firstChild.textContent,
+      rows: [...b.querySelectorAll('.bp-row')].map((r) => [r.dataset.k, r.querySelector('.bp-n em') ? +r.querySelector('.bp-n em').textContent.slice(1) : 1, r.classList.contains('bp-later')]) })) : []),
+    get compareDraws() { return draws; },
     get follow() { return follow; },
     set maxCols(v) { MAXCOLS = v; cmpKey = ''; },   // (tests: the two-player comparison on a smaller battle)
   };
