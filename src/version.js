@@ -6,9 +6,9 @@
 const RELEASES = [
   { v: '2026.12.03.3', date: '3 December 2026', title: 'Smoother late games', groups: [
     ['Fixed', [
-      'Late in big battles the game no longer stutters when computer units are sent to a spot shut in by buildings or walls: they now head for the nearest open ground beside it at once.',
-      'Units that cannot reach where they were sent no longer keep working out the same failed route again and again, and still move off as soon as a way opens.',
-      'Online battles: the game server no longer pauses briefly the first time each kind of building is damaged, which could hold up the battle for everyone in the room.',
+      'Reduced late-game stutters when computer units are sent to spots boxed in by buildings or walls.',
+      'Reduced repeated route searches for unreachable destinations. Units retry after a short delay and can move once a route opens.',
+      'Online battles now prepare building-damage effects when the server starts, reducing pauses during matches.',
     ]],
   ] },
   { v: '2026.12.03.2', date: '3 December 2026', title: 'Build orders in replays on a computer', groups: [
