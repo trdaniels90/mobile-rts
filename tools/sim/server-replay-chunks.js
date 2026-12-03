@@ -7,7 +7,7 @@
 // send only the missing chunks and list the replay once; a third changes nothing. Every chunk is then checked (a header
 // with its number, a whole first snapshot, the end in the last) and written to <out dir> for the browser tests.
 // Needs `npm install` in server/.   node tools/sim/server-replay-chunks.js <repo> <out dir> [minutes] [speed]
-const [root, out, MIN = '35', SPD = '30'] = process.argv.slice(2);
+const [root, out, MIN = '35', SPD = '2'] = process.argv.slice(2);
 process.env.PORT = '18477'; process.env.SPEED = SPD; process.env.ANY_BATTLE = '1'; process.env.START_GRACE = '0';
 process.env.SUPABASE_URL = 'http://127.0.0.1:18478/';
 const http = require('http'), zlib = require('zlib'), fs = require('fs'), path = require('path');
@@ -117,14 +117,19 @@ function player(name) {
   // Every chunk: plays on its own
   const row = [...listed.values()][0];
   fs.mkdirSync(out, { recursive: true });
-  let bad = 0;
+  let bad = 0; const thin = [];
   for (let k = 0; k < row.chunks; k++) {
     const buf = store.get(row.id + '/' + k), text = zlib.gunzipSync(buf).toString();
     const lines = text.trim().split('\n'), head = JSON.parse(lines[0]), first = JSON.parse(lines[1]), last = JSON.parse(lines[lines.length - 1]);
     if (head.k !== 'rh-replay' || head.chunk !== k || first.k !== 's' || !first.full || (k === row.chunks - 1 && last.k !== 'end')) bad++;
+    // a whole minute: 10 snapshots a second of battle (the server makes at most one a step: at a test SPEED it cannot keep
+    // up with, a step covers seconds and the snapshots thin out; run slower)
+    const n = lines.filter((l) => l.startsWith('{"k":"s"')).length;
+    if (k < row.chunks - 1 && n < 550) thin.push(k + ':' + n);
     fs.writeFileSync(path.join(out, k + '.rhr'), buf);
   }
   check(!bad, `every chunk has its header, a whole first snapshot, and the last the end (${bad} bad)`);
+  check(!thin.length, `every whole chunk has about 600 snapshots (thin: ${thin.slice(0, 6).join(', ') || 'none'})`);
   fs.writeFileSync(path.join(out, 'meta.json'), JSON.stringify(Object.assign({ size_bytes: K.bytes }, row), null, 1));
   console.log(JSON.stringify(res, null, 1));
   console.log(fails.length ? fails.length + ' FAILED' : 'all passed');

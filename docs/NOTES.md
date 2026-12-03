@@ -4672,3 +4672,43 @@ before; the ground, crag and sprite bakes' `--check` pass).
 - **Not done / pending:** a physical iPhone check (the gate for any phone use of these sheets; the 3 v 3 rule in "Standard
   sprites in team battles on phones" stays: this prototype does not touch `setHd`); a real GPU's frame times; a rebaked
   remaster ground for baked maps; Soviet units.
+
+## Smooth replays: 10 snapshots a second, one-minute chunks, timed sounds (2026.12.03.4, both modes; the server must match)
+
+Owner (2026-12-03): "the replays are jumpy ... the sound jump is really obvious, you can tell there are snapshots". Built as a
+private prototype; it shipped early with 2026.12.03.4 (another session released the shared branch), and the owner then chose
+to apply `supabase/replays-chunked.sql` at once so Save replay kept working.
+
+- **Rate:** the game server and computers record 10 snapshots a second (every round), iPhones and other touch screens 5
+  (`COARSE` in replay.js). Was 2. The server makes at most one snapshot a step: at a test SPEED it cannot keep up with, steps
+  cover seconds and the snapshots thin out (tests: run at SPEED 2; `server-replay-chunks.js` checks every chunk is whole).
+- **Chunks:** a recording is one gzip per minute of battle (`CHUNK_S`), each with its own header
+  (`{k:'rh-replay', ..., t0, T0, chunk, cs}`) and a whole first snapshot (a fresh peer), so any chunk plays on its own and
+  storage's 50 MB per file is never near (biggest seen: 1.1 MB on a phone, see below for the 3 v 3).
+- **Timed sounds:** each event carries its time (`ev._t`, not sent live: JSON drops array properties); the recording peer
+  (`P.times`) writes `s.et`, hundredths of a second before the snapshot. Playback reads one snapshot ahead (`harvest`) and
+  plays sounds, shakes and cash at their times; effects use their age. Old replays (no `et`) spread a snapshot's sounds
+  evenly (`Replay.sounds`: 'auto', 'spread' or 'burst'). Pause and seek clear what is waiting (`hushAll`: queue, look-ahead,
+  `Sound.hush()`); the sidebar's credits tick is quiet while a replay is paused.
+- **Playback memory:** only the chunk playing and the next are unpacked (the next fetched halfway through); gzipped chunks are
+  kept up to 48 MB (`GZ_CAP`). Crossing a boundary applies the next chunk's first snapshot as news (`asNews`), not a reset.
+- **Saving:** chunks go to `replays/c/<id>/<k>.rhr` one by one, 3 tries each (storage never replaces a file: 409 Duplicate
+  counts as sent); then `replay_add_chunked` lists the replay in `replays_chunked`, only if every chunk is there. `K.id` and
+  `K.up` last as long as the kept replay, so a retry sends only the missing chunks and lists it once. Released copies read
+  only `replays`, so they never see one they cannot play; the Replays page merges the newest chunked rows into its first page.
+- **Server fix on the way:** the recording peer broke the slow-socket check (`of.get(P)` undefined), dropping most snapshots
+  of a recording when no one was spectating; `P === rp` is let through.
+
+Measurements (2026-12-03, this container; phone figures are Chromium's iPhone 13 emulation with the CPU slowed 4x, a guide
+and not a phone):
+- **1x sound A/B** (`tools/look/replay-audio-ab.js`, Village 2 v 2, 40 s of fighting, 618 sounds): new replay median 0.03 s
+  from the battle's time (90% within 0.09 s); old format spread 0.07 s (0.41 s); old as released, bursts, 0.23 s (0.48 s).
+  The new replay bunches sounds like the battle (12 within 50 ms at most, battle 11; bursts 21).
+- **Phone recording, 14 min Village 2 v 2:** 15 chunks, 4.6 MB, biggest 1.1 MB; recorder 6.9 ms a snapshot on average, about
+  15 ms late in the battle (4 s a minute at 5 a second); finishing the recording 1.1 s.
+- **Phone playback, same replay:** open 2.6 s, jump 1-3 s; 30 s played across a chunk boundary with no wait; the replay's own
+  step 2.8 ms median, 22 ms at the 99th percentile; at most 5.6 MB unpacked, 4.5 MB gzipped kept, JS heap 94-142 MB.
+- **Chunk-boundary seek** (`replay-chunk-seek.js`, 599.9 and 600.3 s of that replay, 547 entities): watched, jumped and
+  scrubbed back give the same build history, Compare and battle.
+- **Save interrupted and retried:** passes on a phone's copy (`replay-save-retry.js`) and on the server for a 35 min 3 v 3
+  (`server-replay-chunks.js`): the broken first save lists nothing, the retry sends only the missing chunks, one listing.
