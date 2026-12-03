@@ -287,8 +287,11 @@ body.touch #selBtns button { flex: none; touch-action: pan-x; }
 /* The button column: a metal panel, one bevelled plate per command, a red light that comes on beside the one touched. */
 .mm-col { width: 100%; padding: 12px; border: 2px solid; display: flex; flex-direction: column; gap: 7px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75), inset 0 0 0 1px rgba(0, 0, 0, 0.6); }
 #menu .mm-col { background: linear-gradient(180deg, #2c2e30, #1c1d1f 60%, #141516); border-color: #5c5f62 #0c0d0e #0c0d0e #5c5f62; }
-#menu:not([data-view="main"]) [data-panel="main"], #menu:not([data-view="options"]) [data-panel="options"], #menu:not([data-view="info"]) [data-panel="info"], #menu:not([data-view="saves"]) [data-panel="saves"] { display: none; }
+#menu:not([data-view="main"]) [data-panel="main"], #menu:not([data-view="options"]) [data-panel="options"], #menu:not([data-view="info"]) [data-panel="info"], #menu:not([data-view="saves"]) [data-panel="saves"], #menu:not([data-view="share"]) [data-panel="share"] { display: none; }
 /* Saved games: the autosave and three slots, each with its buttons. */
+.share-img { display: block; width: 100%; height: auto; max-height: 42vh; object-fit: contain; background: #000; border: 2px solid; border-color: #101112 #7b7f83 #7b7f83 #101112; }
+.share-cap { display: block; color: #e9e3cf; font-size: 14px; margin: 6px 0 2px; }
+.share-cap input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 9px 10px; font: 16px system-ui, sans-serif; color: #f2eee2; background: #15171a; border: 1px solid #5a5e62; border-radius: 0; }
 .sv-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .sv-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; background: rgba(0, 0, 0, 0.35); border: 1px solid #4a4d50; }
 .sv-list li > div:first-child { flex: 1 1 180px; min-width: 0; color: #e9e3cf; }

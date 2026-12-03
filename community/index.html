@@ -27,6 +27,16 @@
   </div>
 </section>
 <div class="wrap">
+  <section id="soon" class="soon" hidden aria-roledescription="carousel" aria-label="Coming soon">
+    <div class="soon-head"><span class="tag new">Coming soon</span><h2>The new look, in the works</h2>
+      <p class="muted">Concept art, new models and battles from the next big update, as we build them.</p></div>
+    <div class="soon-stage"><div class="soon-media"></div>
+      <button type="button" class="soon-nav prev" aria-label="Previous">‹</button><button type="button" class="soon-nav next" aria-label="Next">›</button></div>
+    <div class="soon-cap"><b></b><span></span></div>
+    <div class="soon-dots" role="tablist"></div>
+  </section>
+  <h2>Live now</h2>
+  <div id="live" class="loading">Looking for online battles under way…</div>
   <h2>Latest update</h2>
   <div id="latest" class="loading">Loading the latest update…</div>
   <h2>Around the community</h2>
@@ -34,12 +44,89 @@
     <a class="card link" href="gallery"><h3>Gallery</h3><p>Every battlefield, from Berlin to Heron Fen.</p></a>
     <a class="card link" href="updates"><h3>Game updates</h3><p>Every release and what changed, newest first.</p></a>
     <a class="card link" href="leaderboard"><h3>Leaderboard</h3><p>The best wins against the computer, by difficulty.</p></a>
+    <a class="card link" href="stats"><h3>Stats</h3><p>Every battle added up: kills, play time, the most played maps and sides.</p></a>
+    <a class="card link" href="replays"><h3>Replays</h3><p>Saved battles to watch again, right here on the site.</p></a>
     <a class="card link" href="players"><h3>Players</h3><p>Commanders and their records.</p></a>
     <a class="card link" href="bugs"><h3>Tester bug board</h3><p>Found a bug? Report it with a screenshot.</p></a>
     <a class="card link" href="windows"><h3>Downloads</h3><p>Windows and macOS apps that update themselves.</p></a>
   </div>
 </div>
 </main>
+<script>
+// Coming soon: the RA2 work in progress, read from preview/slides.json on the claude/ra2 branch (raw.githubusercontent.com,
+// so RA2 sessions update it with no site release; see preview/README.md there). Pictures change every 7 s; a clip plays to
+// its end (at most 30 s). Clips come as application/octet-stream with nosniff, so they are fetched and played from a blob.
+(() => {
+  const BASE = 'https://raw.githubusercontent.com/' + RH.REPO + '/claude/ra2/preview/';
+  const box = document.getElementById('soon'), media = box.querySelector('.soon-media'), dots = box.querySelector('.soon-dots');
+  const capT = box.querySelector('.soon-cap b'), capS = box.querySelector('.soon-cap span');
+  let slides = [], i = 0, timer = null, hold = false; const blobs = {};
+  const isVid = (s) => /\.mp4$/i.test(s.src);
+  async function vidUrl(s) {
+    if (!blobs[s.src]) blobs[s.src] = fetch(BASE + s.src).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then((b) => URL.createObjectURL(new Blob([b], { type: 'video/mp4' })));
+    return blobs[s.src];
+  }
+  function next(d) { show((i + (d || 1) + slides.length) % slides.length); }
+  function arm(ms) { clearTimeout(timer); timer = setTimeout(() => { if (hold || document.hidden) arm(2000); else next(); }, ms); }
+  async function show(k) {
+    i = k; const s = slides[k];
+    capT.textContent = s.title || ''; capS.textContent = s.caption || '';
+    dots.querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-selected', n === k));
+    if (isVid(s)) {
+      media.innerHTML = '<div class="loading">Loading the clip…</div>'; arm(30000);
+      try {
+        const url = await vidUrl(s); if (i !== k) return;
+        media.innerHTML = `<video muted playsinline autoplay preload="auto" aria-label="${RH.esc(s.title || '')}"></video>`;
+        const v = media.querySelector('video'); v.src = url;
+        v.addEventListener('ended', () => { if (i === k) next(); });
+        v.play().catch(() => {});
+      } catch (e) { if (i === k) next(); }
+    } else {
+      media.innerHTML = `<img src="${RH.esc(BASE + s.src)}" alt="${RH.esc(s.title || '')}">`;
+      arm(7000);
+    }
+    const n = slides[(k + 1) % slides.length]; if (n && !isVid(n)) new Image().src = BASE + n.src;   // (the next picture, ready)
+  }
+  box.querySelector('.prev').addEventListener('click', () => next(-1));
+  box.querySelector('.next').addEventListener('click', () => next(1));
+  dots.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) show(+b.dataset.k); });
+  box.addEventListener('mouseenter', () => { hold = true; }); box.addEventListener('mouseleave', () => { hold = false; });
+  let x0 = null;
+  media.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  media.addEventListener('touchend', (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 40) next(dx < 0 ? 1 : -1); });
+  fetch(BASE + 'slides.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((j) => {
+    slides = (j && Array.isArray(j.slides) ? j.slides : []).filter((s) => s && /^[\w.-]+\.(jpe?g|png|webp|mp4)$/i.test(s.src || ''));
+    if (!slides.length) return;
+    dots.innerHTML = slides.map((s, n) => `<button type="button" role="tab" data-k="${n}" aria-label="${RH.esc(s.title || 'Slide ' + (n + 1))}"></button>`).join('');
+    box.hidden = false; show(0);
+  }).catch(() => {});   // (not reachable: the section stays hidden)
+})();
+</script>
+<script>
+// Live now: online battles on the game server with a spectator place free (server.js openRooms, its /rooms). Watching
+// opens the game in a window (RH.watch, the game's ?watch= link); nothing joins until Watch is pressed.
+(() => {
+  const el = document.getElementById('live');
+  const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  async function look() {
+    try {
+      const { rooms } = await RH.liveRooms();
+      const live = (rooms || []).filter((r) => typeof r.battle === 'number');
+      el.className = '';
+      if (!live.length) { el.innerHTML = RH.empty('No online battles right now', '<p>When players fight online, the battle shows here and you can watch it live. Until then, watch a <a href="replays">replay</a>.</p>'); return; }
+      el.innerHTML = live.map((r) => `<div class="card live"><div><span class="dot"></span><b>${RH.esc(RH.MODES[r.mode] || r.mode)} on ${RH.esc(RH.mapName(r.map))}</b>
+        <div class="muted">${RH.esc(r.name)}'s game · ${r.players} playing · in battle ${mmss(r.battle)}${r.diff ? ' · ' + RH.esc(RH.cap(r.diff)) : ''} · ${r.spec} of ${r.specMax} watching</div></div>
+        ${r.spec < r.specMax ? `<button class="btn small" type="button" data-code="${RH.esc(r.code)}" data-title="${RH.esc((RH.MODES[r.mode] || r.mode) + ' on ' + RH.mapName(r.map))}">Watch live</button>` : '<span class="muted">Spectator places full</span>'}</div>`).join('');
+    } catch (e) {
+      el.className = '';
+      el.innerHTML = RH.empty('The game server cannot be reached', '<p>Live battles show here when it answers. Watch a <a href="replays">replay</a> instead.</p>');
+    }
+  }
+  el.addEventListener('click', (e) => { const b = e.target.closest('[data-code]'); if (b) RH.watch('watch=' + encodeURIComponent(b.dataset.code), 'Live: ' + b.dataset.title); });
+  look(); setInterval(() => { if (!document.hidden && !document.querySelector('.watchbox.open')) look(); }, 30000);
+})();
+</script>
 <script src="../src/version.js"></script>
 <script>
 (() => {

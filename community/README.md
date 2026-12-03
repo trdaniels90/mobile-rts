@@ -7,10 +7,12 @@ Every link is relative, so the same files work on GitHub Pages, Cloudflare Pages
 | Page | What it shows | Data | Connected? |
 |---|---|---|---|
 | `index.html` | Home: play, downloads, the latest update | `../src/version.js` | Yes |
-| `gallery.html` | Map previews and game art; player screenshots | `../maps/*.png`, `../images/`; player shots need storage | Partly (see below) |
+| `gallery.html` | Battle screenshots, player screenshots (with an upload form), map previews | `shots/*.jpg`, `list_gallery_shots` and bucket `gallery`, `../maps/*.png` | Yes |
 | `updates.html` | Every release note, filter by month | `RELEASES` in `../src/version.js` (the game's What's New) | Yes |
 | `windows.html`, `mac.html` | Newest installer, earlier versions, install steps | GitHub Releases API (made by `.github/workflows/desktop.yml`) | Yes |
-| `leaderboard.html` | Skirmish and online co-op boards | Supabase `get_leaderboard` (`supabase/schema.sql`), as in the game | Yes |
+| `leaderboard.html` | Skirmish and online co-op boards, with the map each win was on | Supabase `get_leaderboard` (`supabase/schema.sql`), as in the game; `map` is `stats.map` (null for old games, shown as –) | Yes |
+| `replays.html` | Saved replays, played in the game in a window on the page | Supabase table `replays` (read), the game's `?replay=<id>` link (src/ui.js) | Yes |
+| `stats.html` | Everyone's totals: battles, play time, kills, ore, maps, sides, difficulties, modes, top public commanders | `community_stats` (`supabase/community.sql`) | Yes |
 | `players.html`, `player.html?name=` | Commanders on the board; shared service records | `get_leaderboard`; `list_public_profiles`, `public_profile` | Yes |
 | `bugs.html` | Tester bug board with screenshots | `list_bug_reports`, `submit_bug_report`, bucket `bug-screenshots` | Yes |
 
@@ -39,9 +41,15 @@ project domain) they would need to sign in there; the site would then need its o
 `src/profile.js`).
 
 ### Player screenshots in the gallery
-Not built. It needs a public bucket `gallery` and a table `gallery_shots (id, user_id, author, caption, url, approved,
-created_at)` with an upload form like the bug board's and owner approval before a shot shows (`approved`). The gallery shows
-an empty state for it.
+`gallery_shots`, the public bucket `gallery` and their functions (end of `supabase/community.sql`, applied 2026-12-02). A
+signed-in player with a commander name shares a screenshot from the gallery page: it is shrunk on the page like the bug board's
+(`RH.shrink`), uploaded into their own folder, and waits for the owner (`status` pending; at most 5 a day). The owner, signed in
+(`is_owner()`, the same user id as `OWNER_UID` in src/profile.js), sees the waiting ones with Approve and Reject; the owner's own
+shots show at once. A sender sees theirs marked "Waiting for approval" and can remove their own.
+
+The battle shots in `shots/` are real battles between two Normal computers, photographed in the game with the sidebar cropped
+off (2026-12-02). To take more: start `__ps.diagStart(map, seed)` in a page, fast-forward with `__ps.update`, centre the camera
+with `EditorHooks.w2s` and `EditorHooks.panBy`, and crop the screenshot to the game canvas.
 
 ## Hosting
 

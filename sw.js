@@ -34,7 +34,7 @@ const ART = ['grounds/manifest.json', 'cliffs/manifest.json', 'grounds/river/pre
   'sprites-hd/burnt.webp', 'normals-hd/allies0.webp', 'normals-hd/soviets0.webp', 'normals-hd/burnt.webp', 'pics/ore.webp',
   'pics/gems.webp', 'pics/bridge.webp', 'tpack/cliff_v5.js', 'tpack/v6_art.js', 'pics/boulders-v6.webp'];
 const TRACKS = [];   // the soundtrack was removed (2026-11-25)
-const FILES = ['./', 'index.html', 'style.css', 'src/diag.js', 'src/version.js', 'src/data.js', 'src/maps.js',
+const FILES = ['src/share.js', './', 'index.html', 'style.css', 'src/diag.js', 'src/version.js', 'src/data.js', 'src/maps.js',
   'src/voxel.js', 'src/models.js', 'src/art.js', 'src/look.js', 'src/lookfx.js', 'src/gl.js', 'src/lookstorm.js',
   'src/lookstructs.js', 'src/voxmodels.js', 'src/vxl.js', 'src/rhveh.js', 'src/perf.js', 'src/world.js', 'src/ai.js',
   'src/voices.js', 'src/sfx.js', 'src/music.js', 'src/audio.js', 'src/manual.js', 'src/debrief.js', 'src/report.js',

@@ -7186,9 +7186,75 @@ player to their other devices **automatically**; the newer copy of a slot wins.
   asks for no personal information); players can hide theirs on their community player page. Player screenshots in the gallery are not built. Hosting: GitHub Pages (`main`) and the Cloudflare Pages project `red-horizon`
   (connected in the Cloudflare dashboard, previews on every PR at `<branch>.red-horizon-6fk.pages.dev`). More, and how to test:
   `community/README.md`.
+- **Gallery** (2026-12-02): 12 battle screenshots in `community/shots/` (owner picked them; real computer battles, sidebar cropped),
+  and player screenshots: shared from the gallery page, approved by the owner on the same page (`gallery_shots`, bucket `gallery`,
+  `supabase/community.sql`). How both work: `community/README.md`.
+- **Share screenshot in the game** (2026.12.03): the battle menu's Share screenshot (`shareShotBtn`, shown in a battle, replay or
+  watch) opens the `share` menu panel. ui.js calls `draw()` itself (frame() keeps the last picture while the battle is paused
+  under the menu) and copies the WebGL layer `#gl` and the page canvas `#game` at once (WebGL keeps no picture between frames,
+  `preserveDrawingBuffer` false); `src/share.js` (`ShareShot`) shrinks it to 1600 px and about 400 KB JPEG and sends it like the
+  gallery page (bucket `gallery`, `submit_gallery_shot`), so it waits for the owner's approval. Signed out: a Sign in with Profile
+  button. Tested in headless Chromium with WebGL and `?gl=off`; not yet on a phone.
 - **Community site button** (main menu, under Credits, 2026-12-02): opens `community/` beside the game on GitHub Pages and
   Cloudflare Pages, else (the Windows and Mac apps, the claude.ai artifact) https://trdaniels90.github.io/mobile-rts/community/;
   always a new tab or the system browser, so a battle is never left. `communityBtn` in ui.js.
 - **"Page cannot be reached" on Cloudflare** (fixed 2026-12-02): Cloudflare redirects `x.html` to `x`, and sw.js answered page
   loads with the redirected response, which browsers refuse. Links now have no `.html`, sw.js skips `community/`, and a
   redirected page load gets a real redirect (`Response.redirect`).
+
+### Leaderboard maps and the Stats page (2026-12-03)
+
+- **Leaderboard map:** `get_leaderboard` (schema.sql) returns `map` (`stats->>'map'`; co-op: the battle's). Changing the result
+  type needs `drop function` first. Games reported before maps were kept show "–". The game's own board (report.js) ignores the
+  column; showing it in the game too would be a game release.
+- **Stats page** (`community/stats.html`, nav "Stats"): one call, `community_stats()` (community.sql, security definer, anon can
+  call) returns jsonb: `totals`, `maps`, `sides`, `difficulties` (skirmish only), `modes`, and `top_kills`, `top_play`, `top_wins`
+  (public profiles only, opt-out respected). Matches under 30 s are left out. Kills are each reporting side's `killed`.
+- **Map names** for the site are in `MAP_NAMES` in `community/assets/site.js`: add a new map there as well as in `src/maps.js`.
+
+## WebGL lost mid-battle in the match report (2026-12-03, after 2026.12.03, not released, both modes, reporting only)
+
+A co-op on Berlin (2026.12.03, two Windows PCs on Intel graphics): one player's screen flashed white about 4:34 in. Their row
+(`afe7ddbd`, Intel UHD 630) showed freezes of 1.5 s and 0.5 s at 274-277 s, then ground tiles drawn the 2D way (`tiles` 41,
+then 5; 0 before) and 58 -> 38 fps: a graphics driver reset that lost the WebGL context. The game went on the 2D way (the
+12-02 fix kept structures drawn). But `frames.gl` is `GLR.on` (what was asked for), still 1 after a loss, so reports could not show it.
+- gl.js `lose(why)` sets `GLR.lost` (`why`, game time `t`, `match` id, count `n`) on a lost context and wherever a stage throws
+  and turns WebGL off (ground, list, present). report.js `frameStats` sends `frames.glLost`: `{ t, why, n }` if it happened
+  in this match, `{ before: 1, why }` if in an earlier battle on the same page (still drawing the 2D way).
+- Query: `select id, started_at, stats->'frames'->'glLost', stats->'frames'->>'gpu' from matches where stats->'frames' ? 'glLost'`.
+- WebGL is not brought back after a loss (a reload, or Save and leave then continue, does). Owner, 2026-12-03: decide on
+  restoring it once `glLost` shows how often it happens.
+- Check: `tools/look/gl-lost.js` (no `glLost` before the loss; after it `{ t: 10, why: 'context lost', n: 1 }`, no errors).
+
+### Live battles and replays on the community site (2026-12-03, needs a game release)
+
+- **Game links** (ui.js, after the Replays button): `?watch=CODE` opens Play online and takes a spectator's place in that
+  server battle (`Net.join(code, true, true)`); `?replay=<uuid>` opens Replays and plays it (`Replay.watch({ id })`). Both
+  are taken out of the address at once (`history.replaceState`), so a reload goes to the menu. Tested: the replay link
+  plays, and `?watch=` against a local server (a copy of `tools/sim/spectate-late-ui.js` going straight to the link) passed.
+- **Site:** `RH.watch(query, title)` (site.js) opens the game from `../` in a full-page window (iframe) only when pressed:
+  a live battle has 2 spectator places (server.js `SPEC_MAX`), so the home page never joins on its own. "Live now" on the
+  home page reads the server's `/rooms` (battles under way: `battle` is a number) every 30 s. `community/replays.html` reads
+  table `replays` (anon select; it does not ask for `device_id`), 25 a page, Watch per row.
+- Watching live needs the game on `main` and the server to be the same version (they are after every release).
+
+### Coming soon slideshow (RA2 preview) on the community home page (2026-12-03)
+
+- Owner: "a coming soon slide show window on the main page with our RA2 concept art, models and maps that constantly get
+  worked on". `community/index.html` reads `preview/slides.json` and its files from the `claude/ra2` branch through
+  raw.githubusercontent.com (public repo; cached about 5 min), so RA2 sessions add slides there with no site release
+  (`preview/README.md` and a line in that branch's CLAUDE.md). Nothing from RA2 is merged here: only the site reads it.
+- Pictures every 7 s; a clip (`.mp4`) plays to its end (30 s at most). raw serves `.mp4` as octet-stream with nosniff, so
+  clips are fetched and played from a `video/mp4` blob. Arrows, dots, swipe; pauses under the mouse. Hidden if the list
+  cannot be read. First set (9): Ore Truck concept, Mammoth model, Light Tanks, APCs, battles, three iPhone clips.
+
+### Late spectators get the whole build order (2026-12-03, online only; the server must match)
+
+- Owner: "when spectating games live can the spectators also get the build order and all that from the replays". The
+  observer panel (replay.js `Observer`) already showed live spectators credits, power, kills, what is being built and the
+  build order, but one who came in mid-battle only saw builds from when they came.
+- world.js `logBuilt` keeps `G.log.built` ([time, side, type, 'bld'|'unit']: structures placed, units finished, after
+  0.5 s). server.js sends it as `{ k: 'built', list }` to a late spectator when they have loaded (with the full snapshot);
+  net.js gives it to `G.obsBuilt` with the next whole snapshot, and the Observer seeds each side's build order from it.
+- Test: a co-op battle (2 raw players v AI, 4x speed), a spectator joining at about 2:00 through `?watch=`: the computer's
+  build order runs from 0:08 (Power Plant). A copy of `tools/sim/spectate-late-ui.js` (scratch), all checks passed.

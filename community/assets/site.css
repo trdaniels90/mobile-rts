@@ -84,3 +84,31 @@ textarea{min-height:110px;resize:vertical}
 .stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px}.stat b{display:block;font:26px Georgia,serif}.stat span{color:var(--dim);font-size:13px}
 footer{border-top:1px solid var(--line);margin-top:56px;padding:22px 0 40px;color:var(--dim);font-size:14px}
 footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
+.shot.waiting{border-color:var(--gold)}.shot .acts{display:block;margin-top:8px}
+/* Stats page: a row's share as a bar behind the number */
+.bar { position: relative; display: block; height: 8px; min-width: 80px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; }
+.bar i { position: absolute; inset: 0 auto 0 0; background: var(--red); border-radius: 4px; }
+.cols { display: grid; gap: 0 24px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+/* The game in a window: a live battle or a replay (site.js RH.watch) */
+.watchbox{position:fixed;inset:0;z-index:30;background:#050506;display:none;flex-direction:column;padding:12px}
+.watchbox.open{display:flex}
+.watch-bar{display:flex;align-items:center;gap:14px;padding:0 4px 10px}.watch-title{flex:1;font-weight:600}
+.watch-close{background:none;border:0;color:#fff;font-size:30px;line-height:1;cursor:pointer}
+.watch-frame{flex:1;min-height:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#000}
+.watch-frame iframe{width:100%;height:100%;border:0;display:block}
+.live{display:flex;flex-wrap:wrap;align-items:center;gap:14px;justify-content:space-between}
+.live .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--red2);margin-right:8px;animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.live + .live{margin-top:10px}
+/* Coming soon: the RA2 slideshow on the home page (index.html; slides from the claude/ra2 branch's preview/) */
+.soon{margin:28px 0 8px}.soon-head h2{margin:8px 0 4px}.soon-head p{margin:0 0 14px}
+.soon-stage{position:relative;aspect-ratio:16/9;max-height:70vh;background:#000;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.soon-media{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.soon-media img,.soon-media video{width:100%;height:100%;object-fit:contain;display:block;animation:soonIn .5s ease}
+@keyframes soonIn{from{opacity:0}to{opacity:1}}
+.soon-nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:28px;line-height:1;cursor:pointer}
+.soon-nav.prev{left:10px}.soon-nav.next{right:10px}.soon-nav:hover{background:var(--red)}
+.soon-cap{padding:12px 2px 4px;min-height:3.2em}.soon-cap b{display:block;font-size:18px}.soon-cap span{color:var(--dim)}
+.soon-dots{display:flex;gap:8px;flex-wrap:wrap}
+.soon-dots button{width:10px;height:10px;border-radius:50%;border:0;padding:0;background:var(--line);cursor:pointer}
+.soon-dots button[aria-selected=true]{background:var(--red2)}

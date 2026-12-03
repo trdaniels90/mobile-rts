@@ -392,6 +392,18 @@ const Observer = (() => {
       for (const x of G.entities) if (x.bornT !== undefined && x.bornT < t0) t0 = x.bornT;
       for (const x of G.entities) if (!(x.bornT > t0 + 0.5)) seen.add(x.id);
     }
+    // A late spectator: the build order from before they came (G.obsBuilt, from the server); what is on the map then is in it.
+    if (G.obsBuilt && G.entities.length) {
+      for (const [t, side, type, kind] of G.obsBuilt) {
+        const L = log[side], d = kind === 'bld' ? BUILD_DEFS[type] : UNIT_DEFS[type];
+        if (!L || !d || d.scripted) continue;
+        const last = L[L.length - 1];
+        if (last && last.type === type && kind === 'unit') last.n++;
+        else L.push({ type, kind, t, n: 1 });
+      }
+      for (const x of G.entities) seen.add(x.id);
+      G.obsBuilt = null;
+    }
     for (const x of G.entities) {
       if (seen.has(x.id)) continue;
       seen.add(x.id);

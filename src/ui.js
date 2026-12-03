@@ -2586,6 +2586,7 @@ function draw() {
     ui.quitBtn.hidden = mode !== 'pause';
     $('editorBtn').hidden = mode === 'pause';   // (testing a map from the editor would end the battle)
     $('replaysBtn').hidden = mode === 'pause';
+    $('shareShotBtn').hidden = mode !== 'pause' || !G;   // (Share screenshot: during a battle, replay or watch)
     $('saveQuitBtn').hidden = mode !== 'pause' || !Net.canSave;
     $('savesBtn').hidden = mode === 'pause' && (!mission || !!Net.role || !G || !!G.spectate);
     $('savesBtn').textContent = mode === 'pause' ? 'Save or load' : 'Saved games';
@@ -3231,6 +3232,64 @@ function draw() {
     document.body.appendChild(a); a.click(); a.remove();
   });
   $('replaysBtn').addEventListener('click', () => Replay.open());
+  // Links from the community site (community/index.html, replays.html): ?watch=CODE watches a live online battle on the
+  // game server (a spectator's place, as Watch on Play online), ?replay=<id> plays a saved replay. The two are taken out
+  // of the address at once, so a reload goes to the menu.
+  (() => {
+    const q = new URLSearchParams(location.search), w = q.get('watch'), r = q.get('replay');
+    if (!w && !r) return;
+    q.delete('watch'); q.delete('replay');
+    try { history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } catch (_) {}
+    setTimeout(() => {
+      if (w) { Online.open(faction); Net.join(w, true, true); }
+      else if (/^[0-9a-f-]{36}$/i.test(r)) { Replay.open(); Replay.watch({ id: r.toLowerCase() }); }
+    }, 300);
+  })();
+  // Share screenshot (share.js): the battlefield as it is now, without the sidebar or the menu, to the community gallery.
+  // The battle is drawn anew and copied at once, as the WebGL layer (#gl) keeps no picture between frames.
+  let shareBlob = null, shareUrl = null, shareBusy = false;
+  const shareMap = () => { try { const m = MAPS[G.mapId]; return m ? m.name : 'A map I made'; } catch (_) { return null; } };
+  function syncShare(msg) {
+    const ok = Account.signedIn && !!Account.name;
+    $('shareSend').hidden = !ok; $('shareCapRow').hidden = !ok;
+    $('shareSignIn').hidden = ok;
+    $('shareSignIn').textContent = Account.signedIn ? 'Choose a name in Profile' : 'Sign in with Profile';
+    $('shareSend').disabled = !shareBlob || shareBusy;
+    $('shareNote').innerHTML = msg || (!Account.signedIn ? 'Sign in to share it: it goes to the gallery on the community site under your commander name.'
+      : !Account.name ? 'Choose a commander name in Profile first: your screenshot carries it.'
+      : !shareBlob ? 'Getting the picture ready…'
+      : Account.owner ? 'Shared as ' + esc(Account.name) + '. Yours show in the gallery at once.'
+      : 'Shared as ' + esc(Account.name) + '. It shows in the gallery once it has been checked.');
+  }
+  $('shareShotBtn').addEventListener('click', () => {
+    let shot = null;
+    try {
+      draw();   // (frame() keeps the last picture while the battle is paused under the menu: draw it anew)
+      const gl = document.getElementById('gl');
+      shot = ShareShot.grab([gl && !gl.style.display ? gl : null, canvas].filter(Boolean));
+    } catch (e) { shot = null; }
+    shareBlob = null; shareBusy = false; $('shareImg').removeAttribute('src'); $('shareCap').value = '';
+    menuView('share'); syncShare(shot ? null : 'The picture could not be taken.');
+    if (!shot) return;
+    ShareShot.jpeg(shot).then((b) => {
+      if (!b) { syncShare('The picture could not be made small enough.'); return; }
+      shareBlob = b; if (shareUrl) URL.revokeObjectURL(shareUrl); shareUrl = URL.createObjectURL(b);
+      $('shareImg').src = shareUrl; syncShare();
+    });
+  });
+  $('shareSignIn').addEventListener('click', () => Profile.open());
+  Account.onChange(() => { if (ui.menu.dataset.view === 'share') syncShare(); });
+  $('shareSend').addEventListener('click', async () => {
+    if (!shareBlob || shareBusy) return;
+    shareBusy = true; syncShare('Sending…');
+    const r = await ShareShot.send(shareBlob, $('shareCap').value.trim(), shareMap());
+    shareBusy = false;
+    if (r === 'ok') { shareBlob = null; syncShare((Account.owner ? 'Shared! It is in the gallery now: ' : 'Shared! It shows in the gallery once it has been checked: ')
+      + '<a href="' + ShareShot.GALLERY + '" target="_blank" rel="noopener">see the gallery</a>.'); return; }
+    syncShare(r === 'too many' ? 'That is 5 today: share more tomorrow.' : r === 'offline' ? 'No connection. Try again when you are online.'
+      : r === 'signed out' ? 'Your sign-in has run out: sign in again with Profile.' : r === 'no name' ? 'Choose a commander name in Profile first.'
+      : 'It could not be sent. Try again in a moment.');
+  });
   // The Profile button carries the commander's name once signed in.
   const profileLabel = () => { $('profileBtn').textContent = Account.name || 'Profile'; };
   $('profileBtn').addEventListener('click', () => Profile.open());

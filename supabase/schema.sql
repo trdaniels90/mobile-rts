@@ -112,24 +112,27 @@ $$;
 -- on both phones), player_name is the teammates' names joined with ' & ' (a teammate who gave no name is
 -- taken from the named player's opponent column, which holds the teammate), side likewise, and the score
 -- is the team's; each team's best counts.
+-- map: the map id from the stats (null for matches reported before maps were kept). Adding a column
+-- to the result needs the drop: Postgres cannot change a function's result type in place.
+drop function if exists public.get_leaderboard(text, integer);
 create or replace function public.get_leaderboard(p_mode text default 'skirmish', p_limit integer default 5)
-returns table (rank bigint, player_name text, side text, difficulty text, duration_s integer, ended_at timestamptz, score integer)
+returns table (rank bigint, player_name text, side text, difficulty text, duration_s integer, ended_at timestamptz, score integer, map text)
 language sql stable security definer set search_path = '' as $$
   with wins as (
-    select m.player_name, m.opponent, m.side, m.difficulty, m.duration_s, m.ended_at,
+    select m.player_name, m.opponent, m.side, m.difficulty, m.duration_s, m.ended_at, m.stats->>'map' as map,
            case when m.mode = 'pve' then coalesce(m.stats->>'battle', m.id::text) else m.id::text end as grp,
            case when m.mode = 'pve' then public.team_score(m.stats, m.duration_s, m.difficulty)
                 else public.match_score(m.stats, m.duration_s, m.difficulty) end as score
     from public.matches m
     where m.mode = p_mode and m.result = 'win' and m.duration_s is not null
   ), games as (
-    select w.grp, max(w.difficulty) as difficulty, max(w.duration_s) as duration_s, max(w.ended_at) as ended_at, max(w.score) as score,
+    select w.grp, max(w.difficulty) as difficulty, max(w.duration_s) as duration_s, max(w.ended_at) as ended_at, max(w.score) as score, max(w.map) as map,
            string_agg(distinct w.side, ' & ') as side,
            array_agg(btrim(w.player_name)) filter (where w.player_name is not null) as named,
            max(w.opponent) filter (where p_mode = 'pve' and w.player_name is not null and w.opponent not like 'Computer%') as opp
     from wins w group by w.grp
   ), scored as (
-    select g.side, g.difficulty, g.duration_s, g.ended_at, g.score,
+    select g.side, g.difficulty, g.duration_s, g.ended_at, g.score, g.map,
            (select string_agg(n, ' & ' order by lower(n)) from (select distinct n from unnest(
               case when cardinality(g.named) = 1 and g.opp is not null and lower(btrim(g.opp)) <> lower(g.named[1]) then g.named || btrim(g.opp) else g.named end) n) x) as player_name
     from games g where g.named is not null
@@ -139,7 +142,7 @@ language sql stable security definer set search_path = '' as $$
   ), ranked as (
     select b.*, row_number() over (partition by b.difficulty order by b.score desc, b.duration_s, b.ended_at) as rk from best b where b.mine = 1
   )
-  select r.rk, r.player_name, r.side, r.difficulty, r.duration_s, r.ended_at, r.score
+  select r.rk, r.player_name, r.side, r.difficulty, r.duration_s, r.ended_at, r.score, r.map
   from ranked r
   where r.rk <= least(greatest(p_limit, 1), 5)
   order by case r.difficulty when 'hard' then 0 when 'normal' then 1 when 'easy' then 2 else 3 end, r.rk;
