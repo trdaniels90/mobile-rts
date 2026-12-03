@@ -1,0 +1,105 @@
+{
+ "info": {
+  "rect": [
+   0,
+   22,
+   1360,
+   1002
+  ],
+  "zDefault": 2.75
+ },
+ "errs": [],
+ "shots": [
+  "exit-original",
+  "exit-v13",
+  "exit-v13alt",
+  "dock-original",
+  "dock-v13",
+  "dock-v13alt",
+  "crowd-original",
+  "crowd-v13",
+  "crowd-v13alt",
+  "fire-original",
+  "fire-original-z35",
+  "fire-v13",
+  "fire-v13-z35",
+  "fire-v13alt",
+  "fire-v13alt-z35",
+  "wreck-original",
+  "wreck-v13",
+  "wreck-v13alt",
+  "zoom-original-min",
+  "zoom-original-default",
+  "zoom-original-max",
+  "zoom-v13-min",
+  "zoom-v13-default",
+  "zoom-v13-max"
+ ],
+ "perf": [
+  {
+   "z": 2,
+   "p50": 1068.9,
+   "p95": 1309.2,
+   "calls": 299,
+   "quads": 3936,
+   "gpuMB": 305.5,
+   "frame": [
+    1364,
+    1006,
+    2
+   ]
+  },
+  {
+   "z": 2.5,
+   "p50": 745.7,
+   "p95": 843.6,
+   "calls": 176,
+   "quads": 3040,
+   "gpuMB": 305.1,
+   "frame": [
+    1365,
+    1008,
+    2.5
+   ]
+  },
+  {
+   "z": 2.75,
+   "p50": 698.5,
+   "p95": 737.3,
+   "calls": 134,
+   "quads": 2713,
+   "gpuMB": 304.6,
+   "frame": [
+    1367,
+    1009,
+    2.75
+   ]
+  },
+  {
+   "z": 3,
+   "p50": 622.4,
+   "p95": 720.8,
+   "calls": 123,
+   "quads": 2729,
+   "gpuMB": 304.5,
+   "frame": [
+    1368,
+    1008,
+    3
+   ]
+  },
+  {
+   "z": 3.5,
+   "p50": 597.9,
+   "p95": 676.1,
+   "calls": 101,
+   "quads": 2338,
+   "gpuMB": 304.5,
+   "frame": [
+    1369,
+    1012,
+    3.5
+   ]
+  }
+ ]
+}

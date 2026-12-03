@@ -1,0 +1,70 @@
+{
+ "map": "river",
+ "query": "",
+ "wall": 46564,
+ "bytesMB": 56.5,
+ "etcMB": 0,
+ "st": {
+  "hd": true,
+  "hdGround": true,
+  "GK": 2,
+  "load": {
+   "ms": 45165,
+   "full": false,
+   "at": 49219.4,
+   "map": "river",
+   "stages": {
+    "ground": 0,
+    "resources": 0,
+    "bridge": 0,
+    "pictures": 6533,
+    "sheets": 8950,
+    "crags": 8950,
+    "ready": 8950,
+    "started": 45165
+   },
+   "probe": true
+  },
+  "mem": {
+   "framebuffers": 21.3,
+   "atlas": 32,
+   "atlasPages": 1,
+   "atlasLevels": 1,
+   "own": 0.7,
+   "ownTextures": 7,
+   "ground": 8,
+   "groundTiles": 8,
+   "resources": 0,
+   "resTiles": 0,
+   "resBuilt": 0,
+   "resEvicted": 0
+  },
+  "gpuMB": 62,
+  "up": {
+   "atlas": 96,
+   "own": 195,
+   "mips": 0,
+   "ground": 8,
+   "created": 17,
+   "fb": 4
+  }
+ },
+ "end": {
+  "mem": {
+   "framebuffers": 21.3,
+   "atlas": 32,
+   "atlasPages": 1,
+   "atlasLevels": 1,
+   "own": 0.7,
+   "ownTextures": 7,
+   "ground": 8,
+   "groundTiles": 8,
+   "resources": 0,
+   "resTiles": 0,
+   "resBuilt": 0,
+   "resEvicted": 0
+  },
+  "gpuMB": 62
+ },
+ "errs": []
+}

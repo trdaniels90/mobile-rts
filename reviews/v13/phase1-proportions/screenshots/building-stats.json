@@ -1,0 +1,674 @@
+[
+ {
+  "t": "cy",
+  "fac": "allies",
+  "plot": [
+   3,
+   3
+  ],
+  "name": "Construction Yard",
+  "pic": true,
+  "k": 3.0769230769230766,
+  "w": 138.8,
+  "h": 112.5,
+  "lum": 33.4,
+  "contrast": 19.6,
+  "sat": 27.9,
+  "rgb": [
+   91,
+   83,
+   84
+  ]
+ },
+ {
+  "t": "power",
+  "fac": "allies",
+  "plot": [
+   2,
+   2
+  ],
+  "name": "Power Plant",
+  "pic": false,
+  "k": 2,
+  "w": 68.5,
+  "h": 43.5,
+  "lum": 45.8,
+  "contrast": 20.2,
+  "sat": 14.9,
+  "rgb": [
+   115,
+   117,
+   117
+  ]
+ },
+ {
+  "t": "apower",
+  "fac": "allies",
+  "plot": [
+   3,
+   3
+  ],
+  "name": "Advanced Power Plant",
+  "pic": false,
+  "k": 2,
+  "w": 102.5,
+  "h": 61.5,
+  "lum": 45.2,
+  "contrast": 19.2,
+  "sat": 14.9,
+  "rgb": [
+   113,
+   116,
+   116
+  ]
+ },
+ {
+  "t": "outpost",
+  "fac": "allies",
+  "plot": [
+   2,
+   2
+  ],
+  "name": "Outpost",
+  "pic": false,
+  "k": 2,
+  "w": 68.5,
+  "h": 40.5,
+  "lum": 52,
+  "contrast": 21.6,
+  "sat": 10.4,
+  "rgb": [
+   133,
+   133,
+   129
+  ]
+ },
+ {
+  "t": "refinery",
+  "fac": "allies",
+  "plot": [
+   3,
+   2
+  ],
+  "name": "Ore Refinery",
+  "pic": false,
+  "k": 2,
+  "w": 85.5,
+  "h": 62,
+  "lum": 43.2,
+  "contrast": 18.4,
+  "sat": 14.5,
+  "rgb": [
+   108,
+   111,
+   110
+  ]
+ },
+ {
+  "t": "barracks",
+  "fac": "allies",
+  "plot": [
+   2,
+   2
+  ],
+  "name": "Barracks",
+  "pic": true,
+  "k": 3.0769230769230766,
+  "w": 88.4,
+  "h": 62.7,
+  "lum": 38.3,
+  "contrast": 23.8,
+  "sat": 36.8,
+  "rgb": [
+   102,
+   94,
+   116
+  ]
+ },
+ {
+  "t": "factory",
+  "fac": "allies",
+  "plot": [
+   3,
+   2
+  ],
+  "name": "War Factory",
+  "pic": true,
+  "k": 3.0769230769230766,
+  "w": 132.6,
+  "h": 89.7,
+  "lum": 39.6,
+  "contrast": 25.6,
+  "sat": 28,
+  "rgb": [
+   109,
+   98,
+   104
+  ]
+ },
+ {
+  "t": "helipad",
+  "fac": "allies",
+  "plot": [
+   4,
+   4
+  ],
+  "name": "Helicopter Base",
+  "pic": false,
+  "k": 2,
+  "w": 136.5,
+  "h": 70,
+  "lum": 44.6,
+  "contrast": 16,
+  "sat": 9,
+  "rgb": [
+   115,
+   114,
+   108
+  ]
+ },
+ {
+  "t": "depot",
+  "fac": "allies",
+  "plot": [
+   3,
+   2
+  ],
+  "name": "Service Depot",
+  "pic": false,
+  "k": 2,
+  "w": 85.5,
+  "h": 49.5,
+  "lum": 46.3,
+  "contrast": 16.5,
+  "sat": 15.6,
+  "rgb": [
+   118,
+   119,
+   113
+  ]
+ },
+ {
+  "t": "dome",
+  "fac": "allies",
+  "plot": [
+   2,
+   2
+  ],
+  "name": "Radar Dome",
+  "pic": false,
+  "k": 2,
+  "w": 68.5,
+  "h": 50,
+  "lum": 47.3,
+  "contrast": 20.1,
+  "sat": 13.4,
+  "rgb": [
+   120,
+   121,
+   118
+  ]
+ },
+ {
+  "t": "airfield",
+  "fac": "allies",
+  "plot": [
+   4,
+   3
+  ],
+  "name": "Airfield",
+  "pic": false,
+  "k": 2,
+  "w": 119.5,
+  "h": 81,
+  "lum": 31.6,
+  "contrast": 15.4,
+  "sat": 12.2,
+  "rgb": [
+   80,
+   81,
+   80
+  ]
+ },
+ {
+  "t": "tech",
+  "fac": "allies",
+  "plot": [
+   3,
+   3
+  ],
+  "name": "Tech Center",
+  "pic": false,
+  "k": 2,
+  "w": 102.5,
+  "h": 62.5,
+  "lum": 45.3,
+  "contrast": 20.1,
+  "sat": 18,
+  "rgb": [
+   112,
+   116,
+   118
+  ]
+ },
+ {
+  "t": "turret",
+  "fac": "allies",
+  "plot": [
+   1,
+   1
+  ],
+  "name": "Gun Turret",
+  "pic": false,
+  "k": 2,
+  "w": 32,
+  "h": 19.5,
+  "lum": 43.4,
+  "contrast": 20.8,
+  "sat": 14.8,
+  "rgb": [
+   108,
+   111,
+   112
+  ]
+ },
+ {
+  "t": "aagun",
+  "fac": "allies",
+  "plot": [
+   1,
+   1
+  ],
+  "name": "AA Gun",
+  "pic": false,
+  "k": 2,
+  "w": 23.5,
+  "h": 15,
+  "lum": 47.7,
+  "contrast": 19.8,
+  "sat": 17.1,
+  "rgb": [
+   123,
+   122,
+   116
+  ]
+ },
+ {
+  "t": "pillbox",
+  "fac": "allies",
+  "plot": [
+   1,
+   1
+  ],
+  "name": "Pillbox",
+  "pic": false,
+  "k": 2,
+  "w": 32,
+  "h": 22.5,
+  "lum": 47.9,
+  "contrast": 23,
+  "sat": 10.7,
+  "rgb": [
+   123,
+   122,
+   119
+  ]
+ },
+ {
+  "t": "navyard",
+  "fac": "allies",
+  "plot": [
+   3,
+   3
+  ],
+  "name": "Naval Yard",
+  "pic": false,
+  "k": 2,
+  "w": 97,
+  "h": 76,
+  "lum": 36.4,
+  "contrast": 18.4,
+  "sat": 22.4,
+  "rgb": [
+   96,
+   93,
+   82
+  ]
+ },
+ {
+  "t": "cy",
+  "fac": "soviets",
+  "plot": [
+   3,
+   3
+  ],
+  "name": "Construction Yard",
+  "pic": false,
+  "k": 2,
+  "w": 0.5,
+  "h": 0.5,
+  "lum": null,
+  "contrast": null,
+  "sat": null,
+  "rgb": [
+   null,
+   null,
+   null
+  ]
+ },
+ {
+  "t": "power",
+  "fac": "soviets",
+  "plot": [
+   2,
+   2
+  ],
+  "name": "Power Plant",
+  "pic": false,
+  "k": 2,
+  "w": 68.5,
+  "h": 71.5,
+  "lum": 28.7,
+  "contrast": 17.5,
+  "sat": 21.1,
+  "rgb": [
+   80,
+   72,
+   64
+  ]
+ },
+ {
+  "t": "apower",
+  "fac": "soviets",
+  "plot": [
+   3,
+   3
+  ],
+  "name": "Advanced Power Plant",
+  "pic": false,
+  "k": 2,
+  "w": 102.5,
+  "h": 87,
+  "lum": 28.5,
+  "contrast": 16.5,
+  "sat": 19.8,
+  "rgb": [
+   79,
+   72,
+   64
+  ]
+ },
+ {
+  "t": "outpost",
+  "fac": "soviets",
+  "plot": [
+   2,
+   2
+  ],
+  "name": "Outpost",
+  "pic": false,
+  "k": 2,
+  "w": 0.5,
+  "h": 0.5,
+  "lum": null,
+  "contrast": null,
+  "sat": null,
+  "rgb": [
+   null,
+   null,
+   null
+  ]
+ },
+ {
+  "t": "refinery",
+  "fac": "soviets",
+  "plot": [
+   3,
+   2
+  ],
+  "name": "Ore Refinery",
+  "pic": false,
+  "k": 2,
+  "w": 85.5,
+  "h": 102,
+  "lum": 28.7,
+  "contrast": 16.3,
+  "sat": 24.1,
+  "rgb": [
+   83,
+   72,
+   62
+  ]
+ },
+ {
+  "t": "barracks",
+  "fac": "soviets",
+  "plot": [
+   2,
+   2
+  ],
+  "name": "Barracks",
+  "pic": false,
+  "k": 2,
+  "w": 68.5,
+  "h": 66,
+  "lum": 30.3,
+  "contrast": 20.1,
+  "sat": 23.7,
+  "rgb": [
+   86,
+   76,
+   67
+  ]
+ },
+ {
+  "t": "factory",
+  "fac": "soviets",
+  "plot": [
+   3,
+   2
+  ],
+  "name": "War Factory",
+  "pic": false,
+  "k": 2,
+  "w": 85.5,
+  "h": 72,
+  "lum": 29.3,
+  "contrast": 23.1,
+  "sat": 28,
+  "rgb": [
+   83,
+   73,
+   65
+  ]
+ },
+ {
+  "t": "helipad",
+  "fac": "soviets",
+  "plot": [
+   4,
+   4
+  ],
+  "name": "Helicopter Base",
+  "pic": false,
+  "k": 2,
+  "w": 136.5,
+  "h": 90.5,
+  "lum": 25.6,
+  "contrast": 16.2,
+  "sat": 32.2,
+  "rgb": [
+   80,
+   62,
+   50
+  ]
+ },
+ {
+  "t": "depot",
+  "fac": "soviets",
+  "plot": [
+   3,
+   2
+  ],
+  "name": "Service Depot",
+  "pic": false,
+  "k": 2,
+  "w": 85.5,
+  "h": 53.5,
+  "lum": 26.7,
+  "contrast": 16.7,
+  "sat": 21,
+  "rgb": [
+   76,
+   67,
+   60
+  ]
+ },
+ {
+  "t": "dome",
+  "fac": "soviets",
+  "plot": [
+   2,
+   2
+  ],
+  "name": "Radar Dome",
+  "pic": false,
+  "k": 2,
+  "w": 68.5,
+  "h": 63.5,
+  "lum": 28.3,
+  "contrast": 16,
+  "sat": 23.4,
+  "rgb": [
+   82,
+   70,
+   63
+  ]
+ },
+ {
+  "t": "airfield",
+  "fac": "soviets",
+  "plot": [
+   4,
+   3
+  ],
+  "name": "Airfield",
+  "pic": false,
+  "k": 2,
+  "w": 119.5,
+  "h": 85,
+  "lum": 31.6,
+  "contrast": 15.9,
+  "sat": 16.1,
+  "rgb": [
+   86,
+   80,
+   72
+  ]
+ },
+ {
+  "t": "tech",
+  "fac": "soviets",
+  "plot": [
+   3,
+   3
+  ],
+  "name": "Tech Center",
+  "pic": false,
+  "k": 2,
+  "w": 102.5,
+  "h": 93.5,
+  "lum": 24.4,
+  "contrast": 16.1,
+  "sat": 31.7,
+  "rgb": [
+   71,
+   60,
+   56
+  ]
+ },
+ {
+  "t": "tesla",
+  "fac": "soviets",
+  "plot": [
+   1,
+   2
+  ],
+  "name": "Tesla Coil",
+  "pic": false,
+  "k": 2,
+  "w": 51.5,
+  "h": 70,
+  "lum": 30.8,
+  "contrast": 24.6,
+  "sat": 25.2,
+  "rgb": [
+   88,
+   77,
+   69
+  ]
+ },
+ {
+  "t": "ftur",
+  "fac": "soviets",
+  "plot": [
+   1,
+   1
+  ],
+  "name": "Flame Tower",
+  "pic": false,
+  "k": 2,
+  "w": 34.5,
+  "h": 33.5,
+  "lum": 26.1,
+  "contrast": 15.5,
+  "sat": 18.6,
+  "rgb": [
+   71,
+   66,
+   59
+  ]
+ },
+ {
+  "t": "subpen",
+  "fac": "soviets",
+  "plot": [
+   3,
+   3
+  ],
+  "name": "Submarine Pen",
+  "pic": false,
+  "k": 2,
+  "w": 94,
+  "h": 84,
+  "lum": 23.1,
+  "contrast": 11.4,
+  "sat": 40.6,
+  "rgb": [
+   94,
+   50,
+   45
+  ]
+ },
+ {
+  "t": "sam",
+  "fac": "soviets",
+  "plot": [
+   2,
+   1
+  ],
+  "name": "SAM Site",
+  "pic": false,
+  "k": 2,
+  "w": 51.5,
+  "h": 38,
+  "lum": 28.4,
+  "contrast": 17.3,
+  "sat": 33.8,
+  "rgb": [
+   97,
+   66,
+   60
+  ]
+ }
+]

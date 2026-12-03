@@ -25,6 +25,7 @@ named for what it shows. Reports are in `docs/`. Nothing here is loaded by the g
 | V12 Phase 1C: the unified RA2 development build (branch `claude/ra2-terrain-integration`) | `v12/phase1c-integration/` (previews in `review-preview/`) | see the folder's README and the commit that adds it | `docs/v12-phase1c-integration-report.md` |
 | V12 Phase 2: unified RA2 development integration (branch `claude/ra2-terrain-integration`) | `v12/phase2-integration/` (previews in `review-preview/`) | see the folder's README and the commit that adds it | `docs/v12-phase2-integration-report.md` |
 | V12 Phase 2B: final integration validation and the V13 assessment | `v12/phase2b-validation/` (previews in `review-preview/`) | see the folder's README and the commit that adds it | `docs/v12-phase2b-validation-report.md`, `docs/v13-battlefield-scale-assessment.md` |
+| V13 Phase 1: battlefield proportions and visual cohesion | `v13/phase1-proportions/` (previews in `review-preview/`) | see the folder's README and the commit that adds it | `docs/v13-phase1-report.md`, `docs/building-art-template.md` |
 
 How the images were made:
 - Headless Chromium with software WebGL, desktop 1536 × 1024 at DPR 1 unless the image says otherwise, HD on.

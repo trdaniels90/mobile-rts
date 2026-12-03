@@ -4,7 +4,7 @@ Draft for approval (V13 Phase 1, 2026-12-03). The companion of `docs/vehicle-art
 (original Blender models, native 4× pre-rendered artwork, gated approvals, regression checks), applied to structures.
 **Benchmark:** the Allied Construction Yard. **No building is remodelled until this standard is approved.**
 
-Proportion chart: `reviews/v13/phase1-proportions/09-building-proportion-chart.png` (both factions, every structure).
+Proportion chart: `reviews/v13/phase1-proportions/11-building-proportion-chart.png` (both factions, every structure).
 
 ## 1. Visual standard
 

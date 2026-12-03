@@ -7049,6 +7049,25 @@ Report `docs/v12-phase2b-validation-report.md`.
   - Start-up in emulation: the loading card's 45 s settle cap with software frames.
   - Lakes: ore hidden by the taller crags.
 
+## V13 Phase 1: battlefield proportions candidate (2026-12-03; awaiting approval, nothing locked)
+
+Report `docs/v13-phase1-report.md`.
+- **The profile system:** art.js `V13`, with profiles `original`, `v13` (the development build's default) and `v13alt`. Choose
+  one by `?v13=` or `#v13=`, or switch live with the renderer panel's test controls.
+- **The candidate:**
+  - vehicles 115% (`unitVisK`, `blitVK`): shells and tracers from the drawn gun (rhveh.js `vehShotFix`, `vehTracerFrom`), wrecks
+    painted at the scale, brackets, chevrons and taps scaled
+  - infantry 85% of Enhanced as one absolute figure (`V13.infScale`; `UNITVIS.infK()` agrees)
+  - tread marks: look.js `V13.trackA`, `trackW`, `trackRGB`
+  - camera: ui.js `V13Z`, PC 2.0–3.5 in quarter steps, starting at 2.75
+- **Diagnostics:**
+  - `GLR.loadInfo.stages`; `?probe=0`
+  - the HD, HD-ground, probe and V13 switches also read the address's `#` part (artifacts pass only that)
+  - the private build declares an owner-only database for `diag.js` snapshots
+- **Lakes:** look.js `cliffHeight`'s solid rim fades over low-ground ore at a plateau's foot (`lowOre`). Lakes' crags were
+  rebaked; Copper Bluffs' are unchanged.
+- **Building standard (draft):** `docs/building-art-template.md`.
+
 ## V13: battlefield scale and camera zoom (required phase; not started)
 
 Owner, 2026-12-02: building sizes, unit sizes and the zoomed-out battlefield coverage do not yet resemble Red Alert 2. The

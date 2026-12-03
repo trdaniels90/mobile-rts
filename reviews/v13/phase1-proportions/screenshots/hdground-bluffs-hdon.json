@@ -1,0 +1,68 @@
+{
+ "map": "bluffs",
+ "query": "",
+ "wall": 12873,
+ "bytesMB": 43.5,
+ "etcMB": 0,
+ "st": {
+  "hd": true,
+  "hdGround": true,
+  "GK": 2,
+  "load": {
+   "ms": 8950,
+   "full": true,
+   "at": 16139.1,
+   "map": "bluffs",
+   "stages": {
+    "ground": 0,
+    "pictures": 0,
+    "resources": 8366,
+    "bridge": 8366,
+    "crags": 8950,
+    "started": 8950
+   },
+   "probe": true
+  },
+  "mem": {
+   "framebuffers": 12,
+   "atlas": 36,
+   "atlasPages": 1,
+   "atlasLevels": 2,
+   "own": 1.5,
+   "ownTextures": 6,
+   "ground": 6,
+   "groundTiles": 6,
+   "resources": 12.27,
+   "resTiles": 335,
+   "resBuilt": 335,
+   "resEvicted": 0
+  },
+  "gpuMB": 67.8,
+  "up": {
+   "atlas": 460,
+   "own": 6,
+   "mips": 6,
+   "ground": 6,
+   "created": 14,
+   "fb": 6
+  }
+ },
+ "end": {
+  "mem": {
+   "framebuffers": 12,
+   "atlas": 36,
+   "atlasPages": 1,
+   "atlasLevels": 2,
+   "own": 1.5,
+   "ownTextures": 6,
+   "ground": 8,
+   "groundTiles": 8,
+   "resources": 12.27,
+   "resTiles": 335,
+   "resBuilt": 335,
+   "resEvicted": 0
+  },
+  "gpuMB": 69.8
+ },
+ "errs": []
+}
