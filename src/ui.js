@@ -2934,7 +2934,12 @@ function draw() {
     document.body.append(gb); setInterval(sync, 500);
   }
   const MT_PANS = [[1, 1.8, 'd'], [2.6, 3.4, 'a'], [4.2, 5, 'wd'], [5.8, 6.6, 'sa'], [8, 8.8, 'd'], [9.6, 10.4, 'a'], [11.2, 12, 'sd'], [12.8, 13.6, 'wa']];
-  function mtLabel() { const n = typeof GLR === 'object' && GLR && GLR.rsq; return (n ? n + 'x frame' : 'Baseline (1x frame)') + ` · ${full60 ? 60 : 30} fps mode` + (NETSIM ? ` · simulated online, glide ${NETSIM.lin ? 'steady' : 'ease'}` : ''); }
+  function mtLabel() {
+    const n = typeof GLR === 'object' && GLR && GLR.rsq;
+    const isDefault = /[?&#]motiontest-default\b/.test(location.search + location.hash);
+    const frame = isDefault ? `Default (${GLR.rsStart || 1}x frame)` : n ? `${n}x frame` : 'Baseline (1x frame)';
+    return frame + ` · ${full60 ? 60 : 30} fps mode` + (NETSIM ? ` · simulated online, glide ${NETSIM.lin ? 'steady' : 'ease'}` : '');
+  }
   function mtNote(txt) {
     if (!MT.el) {
       MT.el = document.createElement('div');
@@ -2982,7 +2987,7 @@ function draw() {
       L.push(`  render scale  frame ${o.rs[0]}x -> ${o.rs[1]}x${o.rsDown ? ` (stepped down at game ${o.rsDown.t} s, GPU ${o.rsDown.gpu} ms)` : ''} · pixel ratio ${o.dpr[0]} -> ${o.dpr[1]} · lighter light ${o.lite[1] > o.lite[0] ? 'switched on' : 'no'}` + (o.rs[1] < o.rs[0] || o.dpr[1] < o.dpr[0] ? '  << DROPPED' : '  (no drop)'));
       if (o.unitRepeat != null) L.push(`  unit motion   drawn still on ${o.unitRepeat.toFixed(0)}% of frames it moved · error ${o.unitErr.toFixed(2)} px · grid ${o.grid.toFixed(2)} device px`);
     }
-    if (done) L.push('', 'Done: play on, Copy results, or Run again. Links: #motiontest (1x, 30 fps mode), #motiontest-60 (1x, 60 fps mode), #motiontest-2x, #motiontest-3x, #motiontest-netsim');
+    if (done) L.push('', 'Done: play on, Copy results, or Run again. Links: #motiontest-default, #motiontest (1x, 30 fps mode), #motiontest-60 (1x, 60 fps mode), #motiontest-2x, #motiontest-3x, #motiontest-netsim');
     return L.join('\n');
   }
   function mtDone() {

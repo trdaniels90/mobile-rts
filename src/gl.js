@@ -75,13 +75,19 @@ const GLR = (() => {
   // HD graphics (art.js HD): the frame (the scene, its depth and normals, the lit frame) is RS times the view's size, so the
   // HD sprites' pixels show. Everything is still placed in view pixels (uSize stays the view's size): only the
   // framebuffers and viewports are RS times larger, and the light pass works its view position back (uRS).
-  // RS0 is the scale HD asked for; RS drops to 1 for the rest of a battle when the GPU cannot keep up (frameTick below).
+  // RS0 is the starting scale; RS drops to 1 for the rest of a battle when the GPU cannot keep up (frameTick below).
   // ?motionrs=N (motion test only, ui.js MOTION): the frame N times the view's size whatever HD says, so sprites are placed
   // on a grid N times finer (A/B for unit motion at high zoom; the art is the same, only where it sits).
   // (#motiontest-2x / #motiontest-3x too: a claude.ai artifact passes only a plain #name to the page)
-  const RSQ = typeof location !== 'undefined' && /(?:[?&#]motionrs=|motiontest-)([1-4])x?\b/.exec(location.search + location.hash);
-  const RS0 = RSQ ? +RSQ[1] : typeof HD !== 'undefined' && HD.on ? HD.K : 1;
+  const address = typeof location !== 'undefined' ? location.search + location.hash : '';
+  const RSQ = /(?:[?&#]motionrs=|motiontest-)([1-4])x?\b/.exec(address);
+  const hd = typeof HD !== 'undefined' && HD.on;
+  const baseline = /[?&#]motiontest\b/.test(address) && !/[?&#]motiontest-default\b/.test(address);
+  const desktopMotion = !baseline && !hd && typeof matchMedia === 'function' && !matchMedia('(pointer: coarse)').matches;
+  const motionSampling = !!RSQ || desktopMotion;
+  const RS0 = RSQ ? +RSQ[1] : hd ? HD.K : desktopMotion ? 2 : 1;
   R.rsq = RSQ ? +RSQ[1] : 0;
+  R.rsStart = RS0;
   let RS = RS0;
   R.rs = RS; R.rsDown = null;
   let FW = 1, FH = 1, cv = null, gl = null, P = null, loc = null, failed = false;
@@ -328,7 +334,7 @@ void main() {
       if (!gl && !init()) return false;
       try { gpuBegin(); } catch (_) { tq = false; }
       state(); S.frame++; R.frames++;
-      if (rsG !== G) { rsG = G; RS = R.rs = RS0; R.rsDown = null; fSlow = 0; }   // (a new battle starts at the frame HD asked for)
+      if (rsG !== G) { rsG = G; RS = R.rs = RS0; R.rsDown = null; fSlow = 0; }   // (a new battle resets to the starting scale)
       // Pictures with a texture of their own (spriteTex) let it go once not drawn for TEX_IDLE ms. The game drops and
       // makes again tree blocks, crags and the like to save memory; their textures were kept for ever (a phone's 3 v 3
       // battle ran out of memory after some 17 minutes, 2026-11-21). One drawn again later is simply uploaded again.
@@ -340,11 +346,11 @@ void main() {
       const R6 = S.res && S.res.state === 'ready' ? S.res : null;
       FW = VW; FH = VH;   // (the frame's size: the view's)
       sceneFb(VW * RS, VH * RS);   // (stage 4: into the scene's framebuffer, colour and normals; the light pass draws it into the canvas)
-      if (typeof FRAME_RS !== 'undefined') { FRAME_RS = RS; FRAME_ART = RSQ ? 1 : RS; }
+      if (typeof FRAME_RS !== 'undefined') { FRAME_RS = RS; FRAME_ART = motionSampling ? 1 : RS; }
       gl.viewport(0, 0, VW * RS, VH * RS); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.BLEND);
       gl.useProgram(P);
-      if (RS > 1 && !RSQ) { const ls = linSampler(); gl.bindSampler(0, ls); gl.bindSampler(1, ls); }   // (HD: the ground's tiles sampled smoothly, not in blocks; unbound after R.ground)
+      if (RS > 1 && !motionSampling) { const ls = linSampler(); gl.bindSampler(0, ls); gl.bindSampler(1, ls); }   // (HD: the ground's tiles sampled smoothly, not in blocks; unbound after R.ground)
       gl.uniform2f(loc.uCam, vx, vy); gl.uniform2f(loc.uSize, VW, VH); gl.uniform1f(loc.uTile, A.T); gl.uniform1f(loc.uWorld, WORLD);
       waterBind();
       // The stand-in (a pixel a cell) for tiles not painted yet; the look's soft patches.
@@ -372,7 +378,7 @@ void main() {
       gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, S.pv || R.none);
       gl.uniform1f(loc.uPvS, pv ? pv.width * A.PV : 1);
       gl.enableVertexAttribArray(loc.aP); gl.enableVertexAttribArray(loc.aD); gl.enableVertexAttribArray(loc.aW); gl.enableVertexAttribArray(loc.aN);
-      gl.uniform1f(loc.uRes, R6 ? 1 : 0); gl.uniform1f(loc.uQ, RSQ ? RS : 1);
+      gl.uniform1f(loc.uRes, R6 ? 1 : 0); gl.uniform1f(loc.uQ, motionSampling ? RS : 1);
       if (R6) {   // (stage 6: every tile from the compressed sheets, with its overlay of marks)
         gl.uniform1f(loc.uLowOnly, 0); gl.uniform1f(loc.uFade, 1); gl.uniform1f(loc.uPvOn, 0);
         for (const k of A.tilesIn(sx, sy, sw, sh)) {
@@ -1683,7 +1689,7 @@ void main() { o = texture(uLit, vUV); }`;
       gl.useProgram(P4);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, LIT.t); gl.uniform1i(loc4.uLit, 0);
       if (!R.linS) { R.linS = gl.createSampler(); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.samplerParameteri(R.linS, k, gl.LINEAR); gl.samplerParameteri(R.linS, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.samplerParameteri(R.linS, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
-      gl.bindSampler(0, smooth || (RS > 1 && !RSQ) ? R.linS : null);   // (motion test: unsmoothed, so the 1x art stays sharp)   // (HD: the frame is finer than the view; always smooth)
+      gl.bindSampler(0, smooth || (RS > 1 && !motionSampling) ? R.linS : null);   // (keep standard art sharp; HD uses linear sampling)
       gl.uniform4f(loc4.uRect, x, y, w, h); gl.uniform2f(loc4.uScreen, cv.width, cv.height);
       gl.bindBuffer(gl.ARRAY_BUFFER, R.unit); gl.enableVertexAttribArray(loc4.aQ); gl.vertexAttribPointer(loc4.aQ, 2, gl.FLOAT, false, 8, 0);
       gl.drawArrays(gl.TRIANGLES, 0, 6); R.calls++;
