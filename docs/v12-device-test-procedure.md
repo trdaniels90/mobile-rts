@@ -111,3 +111,24 @@ The renderer panel's **test controls** also switch the V13 parts live.
   start, after zooming, or late in long sessions?
 - **Memory:** est. GPU MB and the ground figure with HD ground on against off (A against C).
 - **Growth:** does anything climb from battle to battle (E) or minute to minute (G): own textures, atlas pages emptied, heap?
+
+## V13 Phase 3: loading stability and the HD ground (iPhone, about 25 minutes)
+
+The loading card now waits for every essential part (unit sheets, the vehicles in every side's colours, the ground, crags,
+resources, bridge, pictures). The panel's "load" line and **Copy stats** show how it closed (`load.why`):
+- `ready`: everything in, frames smooth: the expected result
+- `unsettled`: everything in, but the frames were still uneven 8 s later (20 s from the lobby)
+- `stalled`: something stopped loading for 20 s; `load.missing` names it, `load.failed` lists files that failed
+- `cap`: still loading after 90 s
+
+| Run | How | Note |
+|---|---|---|
+| P1. Cold start | Swipe Safari away, open the link, Copper Bluffs 1 v 1 | Stopwatch from Start to the battle moving; any freeze in the first 30 s of play; Copy stats |
+| P2. Warm start | Quit mission, start the same battle again | As P1. The private build compresses the HD ground on the phone the first time, so P1 is the slowest and P2 should be clearly quicker |
+| P3. Large battle | Skirmish 3 v 3 on Lakes | As P1; then play 5 minutes and Copy stats again |
+| P4. HD ground off | P1 again with `#hdbake=0` (the live HD ground) | Compare load time and the first 30 s |
+| P5. Look | In P1's battle, zoom fully in near wrecks, ore being mined and tank tracks, at day and at dusk | A screenshot of any blocky or smeared ground |
+
+**Send back:** the Copy stats pastes with their run names, the stopwatch times, freeze notes (when, how long, whether the page
+reloaded) and screenshots. The figure that matters most: **no freeze in the first 30 s of play** (the panel's `battle` stalls
+and `worst[]` game times under 30).

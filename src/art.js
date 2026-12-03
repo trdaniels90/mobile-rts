@@ -1020,12 +1020,13 @@ const SpriteSheets = (() => {
     if (nbmp && nbmp.close) nbmp.close();
   }
   let chain = Promise.resolve(), pending = 0;
+  const failed = [];   // (V13 Phase 3: sheets that could not load; the battle starts without them, drawn the voxel way, and the loading record names them)
   function need(names) {
     if (!ok()) return;
     for (const n of names) {
       if (loaded.has(n)) continue;
       loaded.add(n); pending++;
-      chain = chain.then(() => load(n)).catch(() => {}).then(() => { pending--; });
+      chain = chain.then(() => load(n)).catch((e) => { failed.push(n); console.warn('sprite sheet', n, e); }).then(() => { pending--; });
     }
   }
   // ready(): every sheet asked for so far is in (ui.js holds a battle's start on it, briefly).
@@ -1044,7 +1045,7 @@ const SpriteSheets = (() => {
     }
     return out;
   }
-  return { need, urls, setHd, get hdWant() { return hdWant; }, get hd() { return hdWant && dir === 'sprites-hd/'; }, ready: () => pending === 0, get pending() { return pending; }, loaded: () => [...loaded], get manifest() { return man; }, get dir() { return dir; } };
+  return { need, urls, setHd, get hdWant() { return hdWant; }, get hd() { return hdWant && dir === 'sprites-hd/'; }, ready: () => pending === 0, get pending() { return pending; }, failed, loaded: () => [...loaded], get manifest() { return man; }, get dir() { return dir; } };
 })();
 SpriteSheets.need(['allies0', 'soviets0', 'burnt']);   // the main colours, in the background from the start
 // HD: a sprite not in the baked sheets (a damaged structure, a turret head, a structure going up) is rendered here at HD.K
@@ -3228,6 +3229,7 @@ function newGround(g, legacy) {
   // (phones and tablets: a battle of more than two sides with the ordinary sprites, SpriteSheets.setHd)
   SpriteSheets.setHd(!(typeof GROUND_ROOMY !== 'undefined' && !GROUND_ROOMY && g.teams.length > 2));
   SpriteSheets.need(['burnt'].concat(g.teams.map((t) => t.faction + (t.variant | 0))));   // this battle's colours, baked (models.js)
+  if (typeof RHVeh !== 'undefined' && RHVeh.prepare) RHVeh.prepare(g.teams);   // (V13 Phase 3: the HD vehicles in this battle's colours, made behind the loading card, not in its first seconds)
   g.marks = g.marks || [];
   g.tctx = GROUND_LAYER; g.dctx = DECAL_LAYER;
   const id = validMap(g.mapId), man = GroundSheets.manifest, bm = GroundSheets.ok() && man && man.maps && man.maps[id];

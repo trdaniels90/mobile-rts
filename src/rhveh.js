@@ -77,7 +77,8 @@ const RHVeh = (() => {
     }
     R.loads[type] = Math.round(performance.now() - t0);
   }
-  const loadAll = () => { for (const t of PACKS) load(t).catch((e) => console.warn('vehicle sheets', t, e)); };
+  const L = {};   // each package's loading (settled whether it loaded or not)
+  const loadAll = () => { for (const t of PACKS) if (!L[t] || (!V[t] && L[t].done)) { const p = load(t).catch((e) => { R.failed = (R.failed || []).concat(t); console.warn('vehicle sheets', t, e); }); L[t] = p; p.then(() => { p.done = true; }); } };
   if (pref === 'sprite') loadAll();
   async function decode(v) {
     if (v.bmp) return;
@@ -101,6 +102,51 @@ const RHVeh = (() => {
     v.pending = true;
     decode(v).then(() => { for (const [, w] of v.want) buildSet(v, w.pal, w.k); v.want.clear(); release(v); v.pending = false; })
       .catch((e) => { v.pending = false; console.warn('vehicle sheets', v.type, e); });
+  }
+  // V13 Phase 3 (loading stability): a battle's colours made while the loading card is up. Without this, every side not in a
+  // package's own colours (the Allies' tanks in a teammate's green, a second Soviet side...) had its frames made on the main
+  // thread in the battle's first seconds, a package's sheets decoded and recoloured at a time (frame -> fetchSets): stalls just
+  // after the card closed. Here: each package of a faction in the battle, once its files are in, is decoded once and every side's
+  // set made at the levels load() makes, yielding between sets so the card keeps moving; then closed again. A package that does
+  // not load is skipped (its units drawn the voxel way, as before), so this always finishes. ui.js waits for it (prepReady).
+  const PREP = { want: 0, done: 0, skipped: 0, ms: 0, made: 0, build: 0, state: 'idle', id: 0 };
+  const yieldNow = () => new Promise((r) => setTimeout(r, 0));
+  async function prepare(teams) {
+    const id = ++PREP.id;
+    Object.assign(PREP, { want: 0, done: 0, skipped: 0, ms: 0, made: 0, build: 0, state: 'busy' });
+    const t0 = performance.now();
+    if (pref !== 'sprite' || !can() || !teams) { PREP.state = 'done'; return; }
+    loadAll();
+    const sides = teams.map((tm) => ({ f: tm.faction, v: tm.variant | 0 }));
+    const types = PACKS.filter((t) => { const b = BASE[t] || t, d = typeof UNIT_DEFS !== 'undefined' && UNIT_DEFS[b];
+      return sides.some((sd) => (VAR[b] ? VAR[b][sd.f] === t : !d || !d.factions || d.factions.includes(sd.f))); });
+    PREP.want = types.length;
+    for (const t of types) {
+      try { await L[t]; } catch (_) {}
+      if (id !== PREP.id) return;   // (another battle began meanwhile)
+      const v = V[t];
+      if (!v) { PREP.skipped++; PREP.done++; continue; }
+      const d = typeof UNIT_DEFS !== 'undefined' && UNIT_DEFS[BASE[t] || t];
+      const levels = [Math.min(level(), v.man.R)];   // (the size frame() will ask for now: WebGL's frame resolution, 1 for the 2D way; another size, after a zoom, is made then as before)
+      const jobs = [];
+      for (const sd of sides) {
+        if (VAR[BASE[t] || t] ? VAR[BASE[t] || t][sd.f] !== t : d && d.factions && !d.factions.includes(sd.f)) continue;
+        const keep = typeof drawVar !== 'undefined' ? drawVar : 0;
+        let pal; try { drawVar = sd.v; pal = palFor(sd.f); } finally { drawVar = keep; }
+        for (const k of levels) { const sk = palKey(v, pal) + pal.key + '@' + k + filter; if (!v.sets.has(sk) && !jobs.some((j) => j.sk === sk)) jobs.push({ sk, pal, k }); }
+      }
+      if (jobs.length) {
+        v.pending = true;   // (fetchSets keeps off meanwhile)
+        try {
+          await decode(v);
+          for (const j of jobs) { const b0 = performance.now(); if (!v.sets.has(j.sk)) { buildSet(v, j.pal, j.k); PREP.made++; PREP.build += performance.now() - b0; } await yieldNow(); if (!v.bmp) await decode(v); }
+          for (const [, w] of v.want) buildSet(v, w.pal, w.k); v.want.clear();
+        } catch (e) { console.warn('vehicle sets', t, e); PREP.skipped++; }
+        release(v); v.pending = false;
+      }
+      PREP.done++;
+    }
+    if (id === PREP.id) { PREP.ms = Math.round(performance.now() - t0); PREP.state = 'done'; }
   }
   const active = (d) => pref === 'sprite' && !!(d && V[d.type]);
   const activeFor = (u) => pref === 'sprite' && !!(u.def && V[keyOf(u)]);
@@ -279,6 +325,9 @@ const RHVeh = (() => {
     get pref() { return pref; },
     setPref(p) { pref = p === 'voxel' ? 'voxel' : 'sprite'; try { localStorage.setItem('rh-veh', pref); } catch (_) {} if (pref === 'sprite') loadAll(); },
     ready: (t) => !!V[t],
+    prepare, PREP,
+    prepReady: () => PREP.state !== 'busy',
+    prepProgress: () => (PREP.state !== 'busy' ? 1 : PREP.want ? PREP.done / PREP.want : 0),
     // (the Ore Truck: its ore overlay on while it carries over 30% of its capacity, as models.js's voxel truck)
     hull: (u, pal) => { const t = keyOf(u), v = V[t]; return frame(t, v.man.frames.heap && (u.load || 0) > u.def.capacity * 0.3 ? 'hull+heap' : 'hull', idx(v, u.face), pal); },
     turret: (u, pal) => { const t = keyOf(u), v = V[t]; return v.man.frames.turret ? frame(t, pal === BURNT ? 'turret+barrel' : 'turret', idx(v, tf(u)), pal) : null; },

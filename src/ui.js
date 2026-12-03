@@ -3001,14 +3001,27 @@ function draw() {
   })();
   // Loading: a battle (new, continued or online) starts behind a short card ("Loading", with a bar; was "Deploying forces") while this battle's sprite sheets load
   // (art.js SpriteSheets) and the ground on screen is painted (art.js makeGround), so its first seconds do not
-  // stutter. A skirmish is held meanwhile; an online battle runs on (others are in it). Never longer than LOAD_MAX ms.
+  // stutter. A skirmish is held meanwhile; an online battle runs on (others are in it). When it closes: below.
   // It also stays up until the frames come smoothly (SETTLE_MS without a frame 250 ms late, at most SETTLE_MAX): the
   // owner's iPhone with WebGL froze 3-4 s four times in a battle's first seconds (the graphics process, not the game's
   // code), and the battle ran on and jumped between them, with the camera catching up on a finger's moves at once.
-  const RES_LOAD_MAX = 25000, LOAD_MAX = 3000, LOAD_MIN = 250, SETTLE_MS = 600, SETTLE_MAX = 20000;
+  // V13 Phase 3 (loading stability, owner-approved 2026-12-03): the card no longer closes after LOAD_MAX with this battle's
+  // pictures still loading (that start then decoded them in its first seconds of play: the stalls just after the card). It
+  // closes when (why in GLR.loadInfo):
+  //   'ready'      every essential part is in (unit sheets, the vehicles in this battle's colours, the ground, crags,
+  //                resources, bridge, pictures) and the frames have been smooth for SETTLE_MS;
+  //   'unsettled'  everything is in but the frames are still late SETTLE_AFTER ms later (the device's steady pace: waiting
+  //                on would not help);
+  //   'stalled'    nothing has moved for STALL_MS (a part that cannot load): the battle starts without it, drawn the way it
+  //                would be without that part (voxel vehicles, the painted ground), and loadInfo names it in `missing`;
+  //   'cap'        LOAD_CEIL, a last resort while things are still moving.
+  // Parts that fail outright count as done (SpriteSheets.failed, RHVeh.R.failed record them). Optional background
+  // pictures (other maps' sheets, the other renderer's levels, cameos) are not waited for.
+  const LOAD_MIN = 250, SETTLE_MS = 600, STALL_MS = 20000, LOAD_CEIL = 90000;
+  const SETTLE_AFTER = 8000;
   // In a lobby (BattleBoot) the wait for smooth frames may run longer (owner's iPhone, 2026-11-30: the bar sat at 93% and the
   // battle then froze for about 8 s after the lobby closed): better behind the lobby, with the bar still moving, than in battle.
-  const SETTLE_MAX_LOBBY = 45000;
+  const SETTLE_AFTER_LOBBY = 20000;
   const PROBE_OFF = typeof location !== 'undefined' && /[?&#]probe=0\b/.test(location.search + location.hash);
   let loadFor = null, loadEl = null, stillKey = null;
   let splashEl = document.getElementById('splash'), splashOk = 0, splashLast = 0;
@@ -3022,35 +3035,48 @@ function draw() {
     if (now - loadFor.at > 250 && !document.hidden) { loadFor.slow = now; loadFor.nSlow++; }
     loadFor.at = now;
     const rs = typeof GLR === 'object' && GLR && GLR.resident ? GLR.resident() : null;   // (gl.js stage 6: the whole ground, compressed)
-    const t = now - loadFor.since, ready = SpriteSheets.ready() && G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)) && (typeof cliffsReady !== 'function' || cliffsReady()) && (typeof tpackV10Ready !== 'function' || tpackV10Ready()) && (typeof tpackV11BridgeReady !== 'function' || tpackV11BridgeReady()) && (typeof genericPicsReady !== 'function' || genericPicsReady()) && t > LOAD_MIN;
+    const parts = {
+      sheets: SpriteSheets.ready(), vehicles: typeof RHVeh === 'undefined' || !RHVeh.prepReady || RHVeh.prepReady(),
+      ground: !!G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)), crags: typeof cliffsReady !== 'function' || cliffsReady(),
+      resources: typeof tpackV10Ready !== 'function' || tpackV10Ready(), bridge: typeof tpackV11BridgeReady !== 'function' || tpackV11BridgeReady(),
+      pictures: typeof genericPicsReady !== 'function' || genericPicsReady() };
+    const t = now - loadFor.since, ready = Object.values(parts).every(Boolean) && t > LOAD_MIN;
     // (V13 Phase 1, diagnostics: when each part of the battle's loading was first ready, ms from the start: GLR.loadInfo.stages)
-    { const st = loadFor.st || (loadFor.st = {}), mark = (k, ok) => { if (ok && st[k] == null) st[k] = Math.round(t); };
-      mark('sheets', SpriteSheets.ready()); mark('ground', G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)));
-      mark('crags', typeof cliffsReady !== 'function' || cliffsReady()); mark('resources', typeof tpackV10Ready !== 'function' || tpackV10Ready());
-      mark('bridge', typeof tpackV11BridgeReady !== 'function' || tpackV11BridgeReady()); mark('pictures', typeof genericPicsReady !== 'function' || genericPicsReady());
+    { const st = loadFor.st || (loadFor.st = {}), mark = (k, ok) => { if (!ok) delete st[k]; else if (st[k] == null) st[k] = Math.round(t); };   // (the time it last became ready: the compressed ground counts as in before its building starts)
+      for (const k in parts) mark(k, parts[k]);
       mark('ready', ready); }
-    const most = rs === 'building' ? RES_LOAD_MAX : LOAD_MAX;
     const hook = BattleBoot.hook;   // (loading in a lobby: its bar, not the card)
     const F = loadFor;
-    if (F.finishing || ((ready || t > most) && now - loadFor.slow > SETTLE_MS) || t > (hook ? SETTLE_MAX_LOBBY : SETTLE_MAX)) {
+    // How far loading has got (any part's own progress), for telling a slow load from a stuck one (STALL_MS)
+    const prog = (SpriteSheets.pending ? -SpriteSheets.pending : 0) + (rs ? GLR.resProgress() : -(G.ground ? G.ground.missing : 1)) + (typeof cliffsProgress === 'function' ? cliffsProgress() : 1)
+      + (typeof RHVeh !== 'undefined' && RHVeh.prepProgress ? RHVeh.prepProgress() : 1) + Object.keys(F.st || {}).length;
+    if (F.prog == null || prog > F.prog + 1e-4) { F.prog = prog; F.progAt = now; }
+    if (ready && !F.allAt) F.allAt = now;
+    const why = ready && now - F.slow > SETTLE_MS ? 'ready' : ready && now - F.allAt > (hook ? SETTLE_AFTER_LOBBY : SETTLE_AFTER) ? 'unsettled'
+      : !ready && now - F.progAt > STALL_MS ? 'stalled' : t > LOAD_CEIL ? 'cap' : null;
+    if (why && !F.why) F.why = why;
+    if (F.finishing || why) {
       // In a lobby the bar first runs on to the end (well under a second) rather than jumping there.
-      if (hook && (F.bar || 0) < 0.97 && t < SETTLE_MAX_LOBBY + 2000) {
+      if (hook && (F.bar || 0) < 0.97 && t < LOAD_CEIL + 2000) {
         const dt = Math.min(0.1, (now - (F.drawn || now)) / 1000); F.drawn = now;
         F.finishing = true; F.bar = Math.min(1, (F.bar || 0) + (1 - (F.bar || 0)) * Math.min(1, dt * 3) + 0.01);
         guard('boot', () => hook.progress(F.bar));
         return true;
       }
       loadFor.done = true; loadFor.doneAt = now; loadFor.t = { ms: Math.round(t), full: !ready, slow: loadFor.nSlow }; if (typeof GLR === 'object' && GLR) GLR.loadInfo = { ms: Math.round(t), full: !ready, at: now, map: G.mapId, stages: Object.assign({}, loadFor.st, { started: Math.round(t) }), probe: !PROBE_OFF,
-        // (V13 Phase 2, diagnostics: which way the card closed: 'ready' (everything in, frames settled), 'early' (LOAD_MAX passed and the frames settled for SETTLE_MS before everything was in), 'cap' (the time limit))
-        why: ready && now - loadFor.slow > SETTLE_MS ? 'ready' : t > (hook ? SETTLE_MAX_LOBBY : SETTLE_MAX) ? 'cap' : 'early', missing: ready ? null : Object.keys({ sheets: 1, ground: 1, crags: 1, resources: 1, bridge: 1, pictures: 1 }).filter((k) => (loadFor.st || {})[k] == null) };
+        // (diagnostics: which way the card closed (see STALL_MS above), what was still missing, and what failed to load)
+        why: F.why || 'ready', missing: ready ? null : Object.keys(parts).filter((k) => !parts[k]),
+        failed: { sheets: SpriteSheets.failed ? SpriteSheets.failed.slice() : [], vehicles: typeof RHVeh !== 'undefined' && RHVeh.R.failed ? RHVeh.R.failed.slice() : [] },
+        veh: typeof RHVeh !== 'undefined' && RHVeh.PREP ? { ms: RHVeh.PREP.ms, packs: RHVeh.PREP.want, done: RHVeh.PREP.done, skipped: RHVeh.PREP.skipped, made: RHVeh.PREP.made, buildMs: Math.round(RHVeh.PREP.build) } : null };
       if (hook) { BattleBoot.hook = null; guard('boot', () => { hook.progress(1); hook.done(); }); } else showLoading(false, 1);
       return false;
     }
     // The bar: 90% for what loads (sprite sheets, the ground on screen, the crags: each the share of the most it waited
     // for), the rest while the frames settle (SETTLE_MS without a late one). It never goes back.
     const part = (k, left) => { F[k] = Math.max(F[k] || 0, left); return F[k] ? 1 - left / F[k] : 1; };
-    const got = (part('sp', SpriteSheets.pending || 0) + (rs ? GLR.resProgress() : part('gn', G.ground ? G.ground.missing : 1)) + (typeof cliffsProgress === 'function' ? cliffsProgress() : 1)) / 3;
-    if ((ready || t > most) && !F.readyAt) F.readyAt = now;
+    const got = (part('sp', SpriteSheets.pending || 0) + (rs ? GLR.resProgress() : part('gn', G.ground ? G.ground.missing : 1)) + (typeof cliffsProgress === 'function' ? cliffsProgress() : 1)
+      + (typeof RHVeh !== 'undefined' && RHVeh.prepProgress ? RHVeh.prepProgress() : 1)) / 4;
+    if (ready && !F.readyAt) F.readyAt = now;
     // (while late frames keep coming, the bar still creeps on towards 99%, so it never looks stuck)
     const bar = F.readyAt ? Math.max(0.9 + 0.1 * Math.min(1, (now - Math.max(F.readyAt, F.slow)) / SETTLE_MS), 0.9 + 0.09 * (1 - Math.exp(-(now - F.readyAt) / 8000))) : 0.9 * got;
     // What is shown moves all the time (owner, 2026-11-30: the bar "hung out in the 40s then jumped to the 90s"; the
