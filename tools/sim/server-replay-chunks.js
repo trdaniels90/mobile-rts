@@ -7,7 +7,7 @@
 // send only the missing chunks and list the replay once; a third changes nothing. Every chunk is then checked (a header
 // with its number, a whole first snapshot, the end in the last) and written to <out dir> for the browser tests.
 // Needs `npm install` in server/.   node tools/sim/server-replay-chunks.js <repo> <out dir> [minutes] [speed]
-const [root, out, MIN = '35', SPD = '2'] = process.argv.slice(2);
+const [root, out, MIN = '35', SPD = '1'] = process.argv.slice(2);
 process.env.PORT = '18477'; process.env.SPEED = SPD; process.env.ANY_BATTLE = '1'; process.env.START_GRACE = '0';
 process.env.SUPABASE_URL = 'http://127.0.0.1:18478/';
 const http = require('http'), zlib = require('zlib'), fs = require('fs'), path = require('path');
@@ -122,8 +122,9 @@ function player(name) {
     const buf = store.get(row.id + '/' + k), text = zlib.gunzipSync(buf).toString();
     const lines = text.trim().split('\n'), head = JSON.parse(lines[0]), first = JSON.parse(lines[1]), last = JSON.parse(lines[lines.length - 1]);
     if (head.k !== 'rh-replay' || head.chunk !== k || first.k !== 's' || !first.full || (k === row.chunks - 1 && last.k !== 'end')) bad++;
-    // a whole minute: 10 snapshots a second of battle (the server makes at most one a step: at a test SPEED it cannot keep
-    // up with, a step covers seconds and the snapshots thin out; run slower)
+    // a whole minute: 10 snapshots a second of battle. Only true at SPEED 1 (the default) with the CPU to spare: the server
+    // counts snapshot time in its steps, so at SPEED 2 it makes 15 a second, and a server behind the clock steps seconds at a
+    // time and makes fewer
     const n = lines.filter((l) => l.startsWith('{"k":"s"')).length;
     if (k < row.chunks - 1 && n < 550) thin.push(k + ':' + n);
     fs.writeFileSync(path.join(out, k + '.rhr'), buf);
