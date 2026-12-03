@@ -311,7 +311,13 @@ const Replay = (() => {
     try {
       const r = await fetch(row.file || URL0 + 'storage/v1/object/public/replays/' + row.id + '.rhr');
       if (!r.ok) throw new Error(r.status);
-      const text = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text();
+      let body = r.body;
+      if (row.file && /\.b64\.txt$/.test(row.file)) {   // (a preview's replay as base64 text: an artifact serves no .rhr)
+        const b = atob((await r.text()).trim()), u = new Uint8Array(b.length);
+        for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+        body = new Blob([u]).stream();
+      }
+      const text = await new Response(body.pipeThrough(new DecompressionStream('gzip'))).text();
       openText(text, row);
       if (!row.file) fetch(URL0 + 'rest/v1/rpc/replay_played', { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ rid: row.id }) }).catch(() => {});
       if (st) st.textContent = '';
