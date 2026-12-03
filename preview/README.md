@@ -6,7 +6,7 @@ site release). Owner, 2026-12-03: "a coming soon slide show ... with our RA2 con
 get worked on".
 
 - `slides.json`: `{ updated, slides: [{ src, title, caption }] }`, shown in this order. `src` is a file in this folder:
-  `.jpg`/`.png` pictures, or `.mp4` clips (H.264, muted, looped; keep them under about 2 MB: the iPhone versions).
+  `.jpg`/`.png` pictures only: no videos (owner, 2026-12-03: "Remove the videos from the RA2 coming soon slide show").
 - Pictures: at most 1600 px wide, JPEG quality about 82 (about 50-250 KB). Crop review sheets to the model or the battle:
   no sheet text, file paths or measurements.
 - Add a slide when the owner approves a new piece (a concept, a gate, a map), and bump `updated`. Remove a slide that the
