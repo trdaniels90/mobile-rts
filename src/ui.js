@@ -532,7 +532,9 @@
     hideMenu();   // (the online page stays up over it, with everyone's loading bars, until the battle runs: UIBridge.ran)
   };
   // A replay (replay.js): the battle made from its header, as an online guest's copy is, seen whole; and leaving it.
-  UIBridge.replayStart = (h) => {
+  // keepCam: the camera stays where it is (a seek backward re-creates the battle; the build-order panel's jumps keep the view).
+  UIBridge.replayStart = (h, keepCam) => {
+    const c0 = keepCam ? { x: cam.x, y: cam.y, z: cam.z } : null;
     Net.leave();
     if (mission) { Report.quit(); mission = false; }
     Debrief.close();
@@ -545,7 +547,8 @@
     G.seen = new Uint8Array(NCELLS).fill(1); for (const f of G.fog) f.fill(1);
     Sound.newMatch();
     afterNewWorld(G.teams[0].faction);
-    const st = G.teams[0].start; cam.z = 1; centerOn((st.cx + 0.5) * CELL, (st.cy + 0.5) * CELL); clampCam();   // (the first side's base)
+    if (c0) { Object.assign(cam, c0); clampCam(); }
+    else { const st = G.teams[0].start; cam.z = 1; centerOn((st.cx + 0.5) * CELL, (st.cy + 0.5) * CELL); clampCam(); }   // (the first side's base)
     hideMenu();
   };
   UIBridge.replayLeave = () => { endPlace(); startGame(); showMenu('start'); };
