@@ -2885,8 +2885,10 @@ function draw() {
   // Then a card with each part's frame gaps (median, p95, p99, worst), GPU ms where the browser times it, draw and update ms,
   // whether the frame scale, the screen's pixel ratio or the light dropped, and for the tank how often it was drawn where it
   // already was. Copy results puts the card's text on the clipboard. The battle can be played on afterwards.
-  const MT = MOTION && /[?&#]motiontest\b/.test(location.search + location.hash) ? { st: 'start', t0: 0, parts: {}, el: null } : null;
-  const MT_TANK = 7, MT_FIGHT = 16;
+  // Any link with -late at its end (#motiontest-late, #motiontest-default-late, #motiontest-subpixel-late...): the same
+  // parts in a late game (both sides hard computer players, run on for 9 minutes of game time while loading).
+  const MT = MOTION && /[?&#]motiontest\b/.test(location.search + location.hash) ? { st: 'start', t0: 0, parts: {}, el: null, late: /[?&#]motiontest[\w-]*-late\b/.test(location.search + location.hash) } : null;
+  const MT_TANK = 7, MT_FIGHT = 16, MT_LATE = 540;
   // Simulated online view (#motiontest-netsim): this skirmish is drawn the way an online player's copy draws the battle
   // (net.js guestStep): every unit's place, heading and turret taken from the battle only 10 times a second (as the server's
   // snapshots), and in between either eased toward it (the game now) or glided to it in a straight line over 120 ms (net.js
@@ -2940,7 +2942,7 @@ function draw() {
     const n = typeof GLR === 'object' && GLR && GLR.rsq;
     const isDefault = /[?&#]motiontest-default\b/.test(location.search + location.hash);
     const frame = GLR.subpixel ? 'Subpixel ground units (1x frame)' : isDefault ? `Default (${GLR.rsStart || 1}x frame)` : n ? `${n}x frame` : GLR && GLR.u2 ? `Units ${GLR.u2}x (1x frame, units on a ${GLR.u2}x layer)` : 'Baseline (1x frame)';
-    return frame + ` · ${full60 ? 60 : 30} fps mode` + (NETSIM ? ` · simulated online, glide ${NETSIM.lin ? 'steady' : 'ease'}` : '');
+    return frame + ` · ${full60 ? 60 : 30} fps mode` + (MT && MT.late ? ` · late game${MT.lateN ? ` (${MT.lateN[0]} units, ${MT.lateN[1]} buildings at ${MT_LATE / 60} min)` : ''}` : '') + (NETSIM ? ` · simulated online, glide ${NETSIM.lin ? 'steady' : 'ease'}` : '');
   }
   function mtNote(txt) {
     if (!MT.el) {
@@ -2989,7 +2991,7 @@ function draw() {
       L.push(`  render scale  frame ${o.rs[0]}x -> ${o.rs[1]}x${o.rsDown ? ` (stepped down at game ${o.rsDown.t} s, GPU ${o.rsDown.gpu} ms)` : ''} · pixel ratio ${o.dpr[0]} -> ${o.dpr[1]} · lighter light ${o.lite[1] > o.lite[0] ? 'switched on' : 'no'}` + (o.rs[1] < o.rs[0] || o.dpr[1] < o.dpr[0] ? '  << DROPPED' : '  (no drop)'));
       if (o.unitRepeat != null) L.push(`  unit motion   ${o.subpixel ? 'anchor' : 'sprite'} still on ${o.unitRepeat.toFixed(0)}% of frames it moved · error ${o.unitErr.toFixed(2)} px · ${o.subpixel ? 'subpixel coverage' : `grid ${o.grid.toFixed(2)} device px`}`);
     }
-    if (done) L.push('', 'Done: play on, Copy results, or Run again. Links: #motiontest-default, #motiontest (1x, 30 fps mode), #motiontest-60 (1x, 60 fps mode), #motiontest-subpixel, #motiontest-2x, #motiontest-3x, #motiontest-netsim');
+    if (done) L.push('', 'Done: play on, Copy results, or Run again. Links: #motiontest-default, #motiontest (1x, 30 fps mode), #motiontest-60 (1x, 60 fps mode), #motiontest-subpixel, #motiontest-2x, #motiontest-3x, #motiontest-netsim; add -late for a late game (#motiontest-late, #motiontest-default-late, #motiontest-subpixel-late)');
     return L.join('\n');
   }
   function mtDone() {
@@ -3006,16 +3008,32 @@ function draw() {
     if (MT.st === 'done') return;
     if (MT.st === 'start') {   // once the start menu is up: the fixed battle
       if (!G || ui.menu.hidden) return;
-      mapId = 'bridge'; startGame(7); hideMenu();
-      for (const t of G.teams) { t.isAI = false; t.auto = false; }
+      mapId = 'bridge';
+      // (-late: both sides are hard computer players, run on for MT_LATE s of game time while loading: bases, armies,
+      // wrecks and craters, then the same two parts)
+      if (MT.late) startGame(7, [{ faction: 'allies', ally: 0, ai: true, diff: 'hard' }, { faction: 'soviets', ally: 1, ai: true, diff: 'hard' }]); else startGame(7);
+      hideMenu();
+      for (const t of G.teams) { t.isAI = !!MT.late; t.auto = !!MT.late; }
+      if (MT.late) G.paused = true;   // (no steps but the run-on's own: below)
       MT.st = 'load'; mtNote(`Motion test · ${mtLabel()} · loading…`);
       return;
     }
     if (MT.st === 'load') {
       if (!loadFor || loadFor.g !== G || !loadFor.done) return;
+      if (MT.late) {   // a slice of the run-on each frame (so the page stays alive), then on as below
+        // The same battle on every link: Math.random seeded while it runs on (the battle uses it), and the battle paused
+        // between slices so the game's own loop takes no steps of its own.
+        MT.ff = true;
+        const t1 = performance.now(), mr = Math.random;
+        MT.seed = MT.seed || 7; Math.random = () => { let t = (MT.seed = (MT.seed + 0x6D2B79F5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+        G.paused = false; clockFix = 0;
+        try { while (G.t < MT_LATE && performance.now() - t1 < 250) update(STEP); } finally { Math.random = mr; clockFix = null; }
+        if (G.t < MT_LATE) { G.paused = true; mtNote(`Motion test · ${mtLabel()} · running the battle on: ${Math.floor(G.t / 60)}:${String(Math.floor(G.t % 60)).padStart(2, '0')} of ${MT_LATE / 60}:00 (${G.entities.filter((e) => e.alive).length} units and buildings)`); return; }
+        MT.lateN = [G.entities.filter((e) => e.alive && e.kind === 'unit').length, G.entities.filter((e) => e.alive && e.kind === 'bld').length, G.marks ? G.marks.length || 0 : 0];
+      }
       for (let i = 0; G.t < 21 && i < 900; i++) update(STEP);   // (21 s of game time at once: no army, no computer players)
       G.fog[G.me].fill(1); G.seen = G.fog[G.me]; G.shroudDirty = true; radarWas = null;
-      for (const e of G.entities) if (e.kind === 'unit' && Math.hypot(e.x - WORLD / 2, e.y - WORLD / 2) < CELL * 30) { e.alive = false; e.hp = 0; }
+      if (!MT.late) for (const e of G.entities) if (e.kind === 'unit' && Math.hypot(e.x - WORLD / 2, e.y - WORLD / 2) < CELL * 30) { e.alive = false; e.hp = 0; }
       centerOn(WORLD / 2, WORLD / 2);
       const team = G.teams[G.me], u = addUnit(team.faction === 'soviets' ? 'htank' : 'mtank', team, WORLD / 2 - CELL * 4, WORLD / 2);
       u.face = 0; commandMove([u], WORLD / 2 + CELL * 4, WORLD / 2); MT.u = u; MOTION.u = u; MOTION.rows = [];
@@ -3186,6 +3204,7 @@ function draw() {
     let dt = Math.min(0.05, realDt);
     last = now;
     shakeAmp *= Math.exp(-dt * 6);
+    if (MT && MT.late && MT.st === 'load' && !MT.ff && G && G.paused) G.paused = false;   // (the late motion test: paused from its start to its run-on but for the loading card, which only runs unpaused and holds the battle itself)
     const held = guard('loading', () => loading(now)) === true && !Net.role;
     if (MT) guard('mtest', () => mtTick(now));
     guard('autoRes', () => autoRes(now, !!(G && !G.paused && !held && !G.over)));
