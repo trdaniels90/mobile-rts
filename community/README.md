@@ -11,6 +11,7 @@ Every link is relative, so the same files work on GitHub Pages, Cloudflare Pages
 | `updates.html` | Every release note, filter by month | `RELEASES` in `../src/version.js` (the game's What's New) | Yes |
 | `windows.html`, `mac.html` | Newest installer, earlier versions, install steps | GitHub Releases API (made by `.github/workflows/desktop.yml`) | Yes |
 | `leaderboard.html` | Skirmish and online co-op boards, with the map each win was on | Supabase `get_leaderboard` (`supabase/schema.sql`), as in the game; `map` is `stats.map` (null for old games, shown as –) | Yes |
+| `replays.html` | Saved replays, played in the game in a window on the page | Supabase table `replays` (read), the game's `?replay=<id>` link (src/ui.js) | Yes |
 | `stats.html` | Everyone's totals: battles, play time, kills, ore, maps, sides, difficulties, modes, top public commanders | `community_stats` (`supabase/community.sql`) | Yes |
 | `players.html`, `player.html?name=` | Commanders on the board; shared service records | `get_leaderboard`; `list_public_profiles`, `public_profile` | Yes |
 | `bugs.html` | Tester bug board with screenshots | `list_bug_reports`, `submit_bug_report`, bucket `bug-screenshots` | Yes |

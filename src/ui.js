@@ -3155,6 +3155,19 @@ function draw() {
     document.body.appendChild(a); a.click(); a.remove();
   });
   $('replaysBtn').addEventListener('click', () => Replay.open());
+  // Links from the community site (community/index.html, replays.html): ?watch=CODE watches a live online battle on the
+  // game server (a spectator's place, as Watch on Play online), ?replay=<id> plays a saved replay. The two are taken out
+  // of the address at once, so a reload goes to the menu.
+  (() => {
+    const q = new URLSearchParams(location.search), w = q.get('watch'), r = q.get('replay');
+    if (!w && !r) return;
+    q.delete('watch'); q.delete('replay');
+    try { history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } catch (_) {}
+    setTimeout(() => {
+      if (w) { Online.open(faction); Net.join(w, true, true); }
+      else if (/^[0-9a-f-]{36}$/i.test(r)) { Replay.open(); Replay.watch({ id: r.toLowerCase() }); }
+    }, 300);
+  })();
   // Share screenshot (share.js): the battlefield as it is now, without the sidebar or the menu, to the community gallery.
   // The battle is drawn anew and copied at once, as the WebGL layer (#gl) keeps no picture between frames.
   let shareBlob = null, shareUrl = null, shareBusy = false;

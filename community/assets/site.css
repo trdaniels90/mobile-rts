@@ -89,3 +89,14 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
 .bar { position: relative; display: block; height: 8px; min-width: 80px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; }
 .bar i { position: absolute; inset: 0 auto 0 0; background: var(--red); border-radius: 4px; }
 .cols { display: grid; gap: 0 24px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+/* The game in a window: a live battle or a replay (site.js RH.watch) */
+.watchbox{position:fixed;inset:0;z-index:30;background:#050506;display:none;flex-direction:column;padding:12px}
+.watchbox.open{display:flex}
+.watch-bar{display:flex;align-items:center;gap:14px;padding:0 4px 10px}.watch-title{flex:1;font-weight:600}
+.watch-close{background:none;border:0;color:#fff;font-size:30px;line-height:1;cursor:pointer}
+.watch-frame{flex:1;min-height:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#000}
+.watch-frame iframe{width:100%;height:100%;border:0;display:block}
+.live{display:flex;flex-wrap:wrap;align-items:center;gap:14px;justify-content:space-between}
+.live .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--red2);margin-right:8px;animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.live + .live{margin-top:10px}

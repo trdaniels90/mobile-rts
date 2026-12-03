@@ -4341,3 +4341,15 @@ then 5; 0 before) and 58 -> 38 fps: a graphics driver reset that lost the WebGL 
 - WebGL is not brought back after a loss (a reload, or Save and leave then continue, does). Owner, 2026-12-03: decide on
   restoring it once `glLost` shows how often it happens.
 - Check: `tools/look/gl-lost.js` (no `glLost` before the loss; after it `{ t: 10, why: 'context lost', n: 1 }`, no errors).
+
+### Live battles and replays on the community site (2026-12-03, needs a game release)
+
+- **Game links** (ui.js, after the Replays button): `?watch=CODE` opens Play online and takes a spectator's place in that
+  server battle (`Net.join(code, true, true)`); `?replay=<uuid>` opens Replays and plays it (`Replay.watch({ id })`). Both
+  are taken out of the address at once (`history.replaceState`), so a reload goes to the menu. Tested: the replay link
+  plays, and `?watch=` against a local server (a copy of `tools/sim/spectate-late-ui.js` going straight to the link) passed.
+- **Site:** `RH.watch(query, title)` (site.js) opens the game from `../` in a full-page window (iframe) only when pressed:
+  a live battle has 2 spectator places (server.js `SPEC_MAX`), so the home page never joins on its own. "Live now" on the
+  home page reads the server's `/rooms` (battles under way: `battle` is a number) every 30 s. `community/replays.html` reads
+  table `replays` (anon select; it does not ask for `device_id`), 25 a page, Watch per row.
+- Watching live needs the game on `main` and the server to be the same version (they are after every release).

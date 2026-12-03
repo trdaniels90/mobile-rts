@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Replays · Red Horizon community</title>
+<meta name="description" content="Saved Red Horizon battles to watch again.">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="icon" href="../icons/icon.svg">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js"></script>
+</head>
+<body data-page="replays">
+<main id="main">
+<div class="wrap">
+  <div class="page-head"><h1>Replays</h1><p>Battles players kept with Save replay at the end of a battle, newest first. Watch one here: it plays
+    in the game, with pause, speed and a slider to skip. Long team battles are big downloads (the size is shown). A replay from an older
+    version may not play back exactly.</p></div>
+  <div id="list" class="loading">Loading the replays…</div>
+  <p><button class="btn small ghost" type="button" id="more" hidden>More</button></p>
+</div>
+</main>
+<script>
+(() => {
+  const list = document.getElementById('list'), more = document.getElementById('more');
+  const PAGE = 25; let offset = 0, rows = [];
+  const mmss = (s) => `${Math.floor((s || 0) / 60)}:${String((s || 0) % 60).padStart(2, '0')}`;
+  const side = (f) => f === 'soviets' ? 'Soviets' : f === 'allies' ? 'Allies' : '';
+  function teams(r) {
+    const by = {}; (r.players || []).forEach((p) => (by[p.ally ?? 0] = by[p.ally ?? 0] || []).push(p));
+    return Object.keys(by).sort().map((a) => {
+      const who = by[a].map((p) => p.ai ? `Computer${p.diff ? ' (' + RH.esc(RH.cap(p.diff)) + ')' : ''}` : `<a href="player?name=${encodeURIComponent(p.name || '')}">${RH.esc(p.name || 'Commander')}</a>`).join(', ');
+      const won = r.winner != null && String(r.winner) === a;
+      return `<div>${won ? '<b class="tag">Won</b> ' : ''}${who} <span class="muted">${side(by[a][0].faction)}</span></div>`;
+    }).join('');
+  }
+  function row(r) {
+    const title = `${RH.MODES[r.mode] || RH.cap(r.mode || '')} on ${RH.mapName(r.map)}`;
+    return `<tr><td><b>${RH.esc(title)}</b><div class="muted">${RH.when(r.created_at)} · ${RH.esc(r.version || '')}</div></td><td>${teams(r)}</td>
+      <td class="num">${mmss(r.duration_s)}</td><td class="num">${r.size_bytes ? (r.size_bytes / 1048576).toFixed(1) + ' MB' : '–'}</td><td class="num">${r.plays || 0}</td>
+      <td><button class="btn small" type="button" data-id="${RH.esc(r.id)}" data-title="${RH.esc(title)}">Watch</button></td></tr>`;
+  }
+  async function load() {
+    more.disabled = true;
+    try {
+      const q = `rest/v1/replays?select=id,created_at,version,mode,map,duration_s,players,winner,size_bytes,plays&order=created_at.desc&limit=${PAGE}&offset=${offset}`;
+      const r = await fetch(RH.SB_URL + q, { headers: { apikey: RH.SB_KEY } });
+      if (!r.ok) throw new Error(r.status);
+      const got = await r.json(); rows = rows.concat(got); offset += got.length;
+      list.className = rows.length ? 'table-wrap' : '';
+      if (!rows.length) list.innerHTML = RH.empty('No replays yet', '<p>Finish a battle in the game and tap Save replay in the debrief to put the first one here.</p>');
+      else list.innerHTML = `<table><thead><tr><th>Battle</th><th>Players</th><th class="num">Length</th><th class="num">Size</th><th class="num">Views</th><th></th></tr></thead>
+        <tbody>${rows.map(row).join('')}</tbody></table>`;
+      more.hidden = got.length < PAGE;
+    } catch (e) {
+      list.className = '';
+      list.innerHTML = RH.empty('The replays could not be reached', '<p>Check your connection and try again.</p>');
+    }
+    more.disabled = false;
+  }
+  list.addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) RH.watch('replay=' + b.dataset.id, 'Replay: ' + b.dataset.title); });
+  more.addEventListener('click', load);
+  load();
+})();
+</script>
+</body>
+</html>

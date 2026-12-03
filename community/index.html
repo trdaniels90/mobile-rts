@@ -27,6 +27,8 @@
   </div>
 </section>
 <div class="wrap">
+  <h2>Live now</h2>
+  <div id="live" class="loading">Looking for online battles under way…</div>
   <h2>Latest update</h2>
   <div id="latest" class="loading">Loading the latest update…</div>
   <h2>Around the community</h2>
@@ -35,12 +37,37 @@
     <a class="card link" href="updates"><h3>Game updates</h3><p>Every release and what changed, newest first.</p></a>
     <a class="card link" href="leaderboard"><h3>Leaderboard</h3><p>The best wins against the computer, by difficulty.</p></a>
     <a class="card link" href="stats"><h3>Stats</h3><p>Every battle added up: kills, play time, the most played maps and sides.</p></a>
+    <a class="card link" href="replays"><h3>Replays</h3><p>Saved battles to watch again, right here on the site.</p></a>
     <a class="card link" href="players"><h3>Players</h3><p>Commanders and their records.</p></a>
     <a class="card link" href="bugs"><h3>Tester bug board</h3><p>Found a bug? Report it with a screenshot.</p></a>
     <a class="card link" href="windows"><h3>Downloads</h3><p>Windows and macOS apps that update themselves.</p></a>
   </div>
 </div>
 </main>
+<script>
+// Live now: online battles on the game server with a spectator place free (server.js openRooms, its /rooms). Watching
+// opens the game in a window (RH.watch, the game's ?watch= link); nothing joins until Watch is pressed.
+(() => {
+  const el = document.getElementById('live');
+  const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  async function look() {
+    try {
+      const { rooms } = await RH.liveRooms();
+      const live = (rooms || []).filter((r) => typeof r.battle === 'number');
+      el.className = '';
+      if (!live.length) { el.innerHTML = RH.empty('No online battles right now', '<p>When players fight online, the battle shows here and you can watch it live. Until then, watch a <a href="replays">replay</a>.</p>'); return; }
+      el.innerHTML = live.map((r) => `<div class="card live"><div><span class="dot"></span><b>${RH.esc(RH.MODES[r.mode] || r.mode)} on ${RH.esc(RH.mapName(r.map))}</b>
+        <div class="muted">${RH.esc(r.name)}'s game · ${r.players} playing · in battle ${mmss(r.battle)}${r.diff ? ' · ' + RH.esc(RH.cap(r.diff)) : ''} · ${r.spec} of ${r.specMax} watching</div></div>
+        ${r.spec < r.specMax ? `<button class="btn small" type="button" data-code="${RH.esc(r.code)}" data-title="${RH.esc((RH.MODES[r.mode] || r.mode) + ' on ' + RH.mapName(r.map))}">Watch live</button>` : '<span class="muted">Spectator places full</span>'}</div>`).join('');
+    } catch (e) {
+      el.className = '';
+      el.innerHTML = RH.empty('The game server cannot be reached', '<p>Live battles show here when it answers. Watch a <a href="replays">replay</a> instead.</p>');
+    }
+  }
+  el.addEventListener('click', (e) => { const b = e.target.closest('[data-code]'); if (b) RH.watch('watch=' + encodeURIComponent(b.dataset.code), 'Live: ' + b.dataset.title); });
+  look(); setInterval(() => { if (!document.hidden && !document.querySelector('.watchbox.open')) look(); }, 30000);
+})();
+</script>
 <script src="../src/version.js"></script>
 <script>
 (() => {

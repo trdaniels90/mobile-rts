@@ -17,7 +17,7 @@ const RH = (() => {
     // that redirect into "page cannot be reached". GitHub Pages and Cloudflare both serve foo as foo.html.
     ['./', 'Home', 'index'], ['gallery', 'Gallery'], ['updates', 'Updates'],
     ['windows', 'Windows'], ['mac', 'macOS'], ['bugs', 'Bug board'],
-    ['leaderboard', 'Leaderboard'], ['stats', 'Stats'], ['players', 'Players'],
+    ['leaderboard', 'Leaderboard'], ['stats', 'Stats'], ['replays', 'Replays'], ['players', 'Players'],
   ];
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -139,10 +139,37 @@ const RH = (() => {
     village: 'Crossroads Village', city: 'Rivergate City', frost: 'Frostlight Valley', marsh: 'Heron Fen', berlin: 'Berlin', isles: 'Twin Isles' };
   const mapName = (id) => !id ? '–' : MAP_NAMES[id] || 'Custom map';
   const hours = (s) => { s = Number(s) || 0; const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? `${h.toLocaleString()}h ${m}m` : `${m}m`; };
+  // Online battle kinds (src/maps.js BATTLES) and the game server (src/net.js): its /rooms lists the battles under way.
+  const MODES = { skirmish: 'Skirmish', '1v1': '1 v 1', '2v2': '2 v 2', coop: '2 v AI', '3v3': '3 v 3', coop3: '3 v AI', pve: 'Online co-op', pvp: 'Online battle' };
+  const SERVER = 'https://red-horizon-rts.fly.dev/';
+  // The game in a window on the page (a live battle or a replay: the game's ?watch= and ?replay= links, src/ui.js).
+  // The game only loads when this opens: a live battle has two spectator places (server.js SPEC_MAX).
+  function watch(query, title) {
+    let box = document.getElementById('watchBox');
+    if (!box) {
+      document.body.insertAdjacentHTML('beforeend', `<div class="watchbox" id="watchBox" role="dialog" aria-modal="true" aria-label="Watch">
+        <div class="watch-bar"><b class="watch-title"></b><a class="watch-tab" target="_blank" rel="noopener">Open full screen</a>
+        <button type="button" class="watch-close" aria-label="Close">×</button></div><div class="watch-frame"></div></div>`);
+      box = document.getElementById('watchBox');
+      const close = () => { box.classList.remove('open'); box.querySelector('.watch-frame').innerHTML = ''; document.body.style.overflow = ''; };
+      box.querySelector('.watch-close').addEventListener('click', close);
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && box.classList.contains('open')) close(); });
+    }
+    const src = GAME + '?' + query;
+    box.querySelector('.watch-title').textContent = title || 'Watching';
+    box.querySelector('.watch-tab').href = src;
+    box.querySelector('.watch-frame').innerHTML = `<iframe src="${esc(src)}" title="${esc(title || 'Red Horizon')}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
+    box.classList.add('open'); document.body.style.overflow = 'hidden';
+  }
+  async function liveRooms() {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+    try { const r = await fetch(SERVER + 'rooms', { signal: ctl.signal, cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return await r.json(); }
+    finally { clearTimeout(t); }
+  }
   const cap = (s) => s ? s[0].toUpperCase() + s.slice(1) : '';
 
   function empty(title, html) { return `<div class="empty"><strong>${esc(title)}</strong>${html || ''}</div>`; }
 
   document.addEventListener('DOMContentLoaded', chrome);
-  return { SB_URL, REPO, GAME, esc, $, rpc, Missing, session, myName, upload, shrink, releases, newestAsset, gameVersion, mb, when, mins, cap, empty, mapName, hours };
+  return { SB_URL, REPO, GAME, esc, $, rpc, Missing, session, myName, upload, shrink, releases, newestAsset, gameVersion, mb, when, mins, cap, empty, mapName, hours, MODES, SB_KEY, watch, liveRooms };
 })();
