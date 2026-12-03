@@ -38,9 +38,11 @@ const DIAG = (() => {
     glnores: ['No resident ground', 'The whole-ground compressed GPU texture off (?gl=noresident)', 'tex'],
     gloff: ['No WebGL', 'The 2D canvas way (?gl=off); HD off with it', 'tex'],
     lookoff: ['TS look off', 'The whole Tiberian Sun look off (?look=off): lighting, hills, water, smoke', 'tex'],
+    rm1: ['Remaster prototype', 'Terrain, unit sheet and sidebar of the remaster prototype (?remaster=1): ground painted live', 'tex'],
+    rmunits: ['Remaster units', 'Only the remaster prototype\'s small unit sheet (?remaster=units): Medium Tank, Rifleman, Yard, Refinery', 'tex'],
   };
   // The flags that are the game's own address switches: added to location.search before the other scripts read it.
-  const URLMAP = { hdk2: 'hdk=2', frsfixed: 'frs=fixed', hdground0: 'hdground=0', hd0: 'hd=0', vehvoxel: 'veh=voxel', glnores: 'gl=noresident', gloff: 'gl=off', lookoff: 'look=off' };
+  const URLMAP = { hdk2: 'hdk=2', frsfixed: 'frs=fixed', hdground0: 'hdground=0', hd0: 'hd=0', vehvoxel: 'veh=voxel', glnores: 'gl=noresident', gloff: 'gl=off', lookoff: 'look=off', rm1: 'remaster=1', rmunits: 'remaster=units' };
   if (typeof window === 'undefined' || typeof document === 'undefined') return OFF;
   try {
     const q = (location.search || '') + '&' + String(location.hash || '').replace(/^#/, '');

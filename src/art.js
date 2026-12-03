@@ -49,6 +49,25 @@ const HD = (() => {
   if (/[?&]hdground=0\b/.test(q)) ground = false;
   return { K: 2, pref, on: pref && gl2, phone, groundPref: ground, ground: pref && gl2 && ground };
 })();
+// Remaster prototype (2026-12-03, not released, looks only, both modes; docs/NOTES.md "Remaster prototype"): an opt-in A/B
+// switch for a clearer look at playing zoom, after a study of Red Alert Remastered's screenshots (our own art only). Only in
+// the address, for one load: ?remaster=1 (every part) or ?remaster=terrain,units,sidebar (some). Off: the game as before,
+// byte for byte (the baked and compressed ground, the ordinary sprites, the sidebar).
+//  - terrain: the ground painted with less fine grain (art.js groundPixels RM_GROUND), roads and worn ground clearer; painted
+//    live (groundKey differs, so no baked ground and no compressed whole-map ground with it)
+//  - units:   the Allied Medium Tank, Rifleman, Construction Yard and Ore Refinery from a small sheet of their own
+//    (sprites-rm/, tools/bake-sprites.js --rm: the HD models' pictures at 2x), the rest as before
+//  - sidebar: sharper build icons, clearer progress and READY (style.css body.rm-side, ui.js)
+const RM = (() => {
+  const m = typeof location !== 'undefined' && /[?&]remaster=([a-z0-9,]+)/.exec(location.search);
+  const v = m ? m[1].split(',') : [], all = v.includes('1') || v.includes('all');
+  const R = { terrain: all || v.includes('terrain'), units: all || v.includes('units'), sidebar: all || v.includes('sidebar') };
+  R.any = R.terrain || R.units || R.sidebar;
+  R.st = { sprites: 0, bytes: 0, loadMs: 0, cutMs: 0, tex: 0, texSd: 0 };
+  R.stats = () => ({ terrain: R.terrain, units: R.units, sidebar: R.sidebar, ...R.st });
+  return R;
+})();
+const RM_GROUND = RM.terrain;
 // The ground's pixels per world pixel (HD ground: HD.K), and how much of the half-size grass blades HD ground mixes in.
 const GK = HD.ground ? HD.K : 1, HD_FINE = 0.3;
 // The frame's pixels per view pixel: 1, or HD.K while WebGL draws an HD frame (gl.js sets it; the 2D way keeps 1).
@@ -320,7 +339,15 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas) {
   const WATER = snow ? [[30, 48, 68], [38, 58, 80], [48, 70, 94], [60, 84, 108]] : marsh ? [[30, 42, 38], [36, 50, 44], [44, 59, 50], [54, 69, 58]] : [[52, 80, 108], [62, 92, 122], [74, 106, 138], [90, 122, 154]];
   const STROKE = snow ? 0.5 : 0.95;
   const SOFT = typeof LOOK_SOFT !== 'undefined' && LOOK_SOFT;   // (look.js test; in the workers, from their constants line)   // snow shows the blade tile only as soft wind ripples
-  const pickTone = (pal, v) => pal[Math.max(0, Math.min(pal.length - 1, Math.floor(v * pal.length)))];
+  // Remaster prototype (RM_GROUND, ?remaster=terrain): tones blended rather than stepped, the blade strokes and the per-pixel
+  // grain cut to about a third, and more of the broad (40 and 160 px) noise, so the ground reads as broad patches of grass
+  // and earth at playing zoom instead of a dense dither. Off: every pixel as before.
+  const RG = typeof RM_GROUND !== 'undefined' && RM_GROUND;
+  const pickTone = RG ? (pal, v) => {
+    const t = Math.max(0, Math.min(pal.length - 1.001, v * pal.length - 0.5)), i = Math.floor(t), f = t - i, a = pal[i], b = pal[i + 1];
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  } : (pal, v) => pal[Math.max(0, Math.min(pal.length - 1, Math.floor(v * pal.length)))];
+  const GS = RG ? 0.36 : 1, SPK = RG ? 0.3 : 1;   // (the blade strokes' and the grain's share)
   const sm = (t) => t * t * (3 - 2 * t);
   const seedH = Math.imul(seed | 0, 1442695041);
   const speck = (x, y) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ seedH; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -377,7 +404,7 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas) {
       const y = K === 1 ? yi : (yi + 0.5) / K - 0.5, fy = y / CELL - 0.5;
       for (let xi = X0 * K; xi < (X0 + w) * K; xi++, p += 4) {
         const x = K === 1 ? xi : (xi + 0.5) / K - 0.5, fx = x / CELL - 0.5;
-        const n3 = noise(N3, x, y), hh = noise(N1, x, y) * 0.35 + noise(N2, x, y) * 0.45 + n3 * 0.2;
+        const n3 = noise(N3, x, y), hh = RG ? 0.5 + (noise(N1, x, y) * 0.12 + noise(N2, x, y) * 0.5 + n3 * 0.38 - 0.5) * 1.3 : noise(N1, x, y) * 0.35 + noise(N2, x, y) * 0.45 + n3 * 0.2;
         const sp = speck(xi, yi);
         // Grass: the Blender blade tile gives the strokes. Two lookups (the second turned on its side and shifted)
         // are mixed by slow noise, so the 128-pixel repeat does not show. (HD: the blades between the tile's pixels, their
@@ -389,11 +416,15 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas) {
           const tA = (tileAt(x, y) - 4.5) * 1.7 + 4.5, tB = (tileAt(y + 29, x + 53) - 4.5) * 1.7 + 4.5, fA = tile[((yi + 71) & TM) * GRASS_TILE_N + ((xi + 17) & TM)];
           gt = ((tA + (tB - tA) * ms) * (1 - HD_FINE) + fA * HD_FINE) / 9;
         }
-        let col = pickTone(GRASS, hh * 1.1 - 0.12 + (gt - 0.5) * STROKE + (sp - 0.5) * 0.1);
-        if (sp > 0.992) col = GRASS[4];
+        let col = pickTone(GRASS, hh * 1.1 - 0.12 + (gt - 0.5) * STROKE * GS + (sp - 0.5) * 0.1 * SPK);
+        if (sp > (RG ? 0.998 : 0.992)) col = GRASS[4];
         const near = nearFlag[Math.min(MAP - 1, Math.max(0, Math.round(fy))) * MAP + Math.min(MAP - 1, Math.max(0, Math.round(fx)))];
         const dv = near & 1 ? bil(dirt, fx, fy) + (hh - 0.5) * 0.3 + (sp - 0.5) * (SOFT ? 0.03 : 0.12) : 0;
-        if (SOFT && dv > 0.3) {   // (look.js test: grass fades into dirt over a band, worn and darker at the edge)
+        if (RG && dv > 0.34) {   // (remaster: a firmer edge, about 5 px, a darker trodden rim on the grass side, then smooth earth)
+          const e = pickTone(EARTH, hh * 1.25 - 0.08 + (sp - 0.5) * 0.12), k = sm(Math.min(1, (dv - 0.34) / 0.1)), wear = 1 - 0.26 * Math.sin(Math.min(1, k * 1.6) * Math.PI);
+          col = [(col[0] + (e[0] - col[0]) * k) * wear, (col[1] + (e[1] - col[1]) * k) * wear, (col[2] + (e[2] - col[2]) * k) * wear];
+          if (sp > 0.988 && k > 0.9) col = [col[0] * 0.78, col[1] * 0.78, col[2] * 0.8];   // a pebble now and then
+        } else if (SOFT && dv > 0.3) {   // (look.js test: grass fades into dirt over a band, worn and darker at the edge)
           const e = pickTone(EARTH, hh * 1.2 - 0.1 + (sp - 0.5) * 0.6), k = sm(Math.min(1, (dv - 0.3) / 0.2)), wear = 1 - 0.18 * Math.sin(k * Math.PI);
           col = [(col[0] + (e[0] - col[0]) * k) * wear, (col[1] + (e[1] - col[1]) * k) * wear, (col[2] + (e[2] - col[2]) * k) * wear];
         } else if (!SOFT && dv > 0.42) col = pickTone(EARTH, hh * 1.2 - 0.1 + (sp - 0.5) * 0.6);
@@ -429,7 +460,7 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas) {
             col = [col[0] + (sh[0] - col[0]) * k, col[1] + (sh[1] - col[1]) * k, col[2] + (sh[2] - col[2]) * k];
           }
         } else if (SOFT && wv > 0.3) {   // (look.js test: the shore's sand fades in from the grass)
-          const sd = pickTone(SANDS, (wv - 0.36) * 4 + (sp - 0.5) * 0.7), k = sm(Math.min(1, (wv - 0.3) / 0.1));
+          const sd = pickTone(SANDS, (wv - 0.36) * 4 + (sp - 0.5) * 0.7 * SPK), k = sm(Math.min(1, (wv - 0.3) / 0.1));
           col = [col[0] + (sd[0] - col[0]) * k, col[1] + (sd[1] - col[1]) * k, col[2] + (sd[2] - col[2]) * k];
           if (sp > 0.95 && k > 0.6) col = snow ? [96, 98, 104] : [92, 86, 74];
         } else if (wv > 0.36) {
@@ -536,6 +567,49 @@ const SpriteSheets = (() => {
     if (bmp.close) bmp.close();
     if (nbmp && nbmp.close) nbmp.close();
     if (HDU && !(hdWant && dir === 'sprites-hd/') && gen === g0) await loadHdu(name, g0);
+    if (RM.units && !HDU && !(hdWant && dir === 'sprites-hd/') && gen === g0) await loadRm(name, g0);
+  }
+  // Remaster prototype (?remaster=units; art.js RM): the few units of sprites-rm/ (tools/bake-sprites.js --rm: the HD bake's
+  // pictures of the Allied Medium Tank, Rifleman, Ore Refinery and Construction Yard, 2x, soft shadows, with their normal maps
+  // in normals-rm/) put over the ordinary ones once the ordinary sheet is in. One small sheet per colour (about 0.5 MB, the
+  // normals 0.07 MB, shared by the colours), not the whole HD sheet. Same keys, offsets in world pixels (_k 2): drawn at the
+  // same size, pivot and timing as the ordinary pictures. Not with HD sprites (they have these already).
+  const rmMan = { p: null, n: null };
+  async function loadRm(name, g0) {
+    const St = RM.st, t0 = performance.now();
+    const m = await (rmMan.p || (rmMan.p = getMan('sprites-rm/')));
+    if (!m || !(m.k > 1) || gen !== g0) return;
+    const sh = m.sheets.find((x) => x.file.split('.')[0] === name);
+    if (!sh) return;
+    const r = await fetch('sprites-rm/' + sh.file + '?h=' + m.hash).catch(() => null);
+    if (!r || !r.ok) return;
+    const blob = await r.blob(), bmp = await createImageBitmap(blob);
+    let nbmp = null, nbytes = 0;
+    if (typeof GLR !== 'undefined' && GLR.on) {
+      const nm = await (rmMan.n || (rmMan.n = getMan('normals-rm/'))), ns = nm && nm.sprites === m.hash && nm.sheets.find((x) => x.of === sh.file);
+      if (ns) { const r2 = await fetch('normals-rm/' + ns.file + '?h=' + nm.hash).catch(() => null); if (r2 && r2.ok) { const b2 = await r2.blob(); nbytes = b2.size; nbmp = await createImageBitmap(b2).catch(() => null); } }
+    }
+    St.bytes += blob.size + nbytes;
+    const cut = (x, y, w, h) => createImageBitmap(bmp, x, y, w, h), t1 = performance.now();
+    const px = (o) => (o && o.img ? o.img.width * o.img.height * (o.img._nrm ? 2 : 1) + (o.sh ? o.sh.width * o.sh.height : 0) : 0);
+    for (const e of sh.sprites) {
+      if (gen !== g0) break;
+      const old = spriteCache2.get(e[0]);
+      const s = { img: await cut(e[1], e[2], e[3], e[4]), ox: e[5], oy: e[6] };
+      s.img._ox = e[5]; s.img._oy = e[6]; s.img._k = m.k;
+      if (nbmp) s.img._nrm = await createImageBitmap(nbmp, e[1], e[2], e[3], e[4]);
+      if (e.length > 7) { s.sh = await cut(e[7], e[8], e[9], e[10]); s.sox = e[11]; s.soy = e[12]; s.sh._ox = e[11]; s.sh._oy = e[12]; s.sh._k = m.k; }
+      St.sprites++; St.tex += px(s) * 4; St.texSd += px(old) * 4;
+      // (Map's own set: lookstructs.js refuses baked structure pictures unless the HD manifest says they were baked with its
+      // models; this sheet was (manifest structs), so its Construction Yard and Ore Refinery are kept)
+      const put = m.structs ? (M, k, v) => Map.prototype.set.call(M, k, v) : (M, k, v) => M.set(k, v);
+      put(spriteCache2, e[0], s);
+      const mk = e[0].slice(0, e[0].lastIndexOf('|'));
+      if (!spriteAny.has(mk) || (old && spriteAny.get(mk) === old)) put(spriteAny, mk, s);
+    }
+    St.cutMs += performance.now() - t1; St.loadMs += performance.now() - t0;
+    if (bmp.close) bmp.close();
+    if (nbmp && nbmp.close) nbmp.close();
   }
   // Sprite detail test (#motiontest-default-hdunits, or ?hdunits=1, with HD off; 2026-12-03): the Medium Tank's and the
   // Rifleman's pictures (HDU_RE) come from the HD bake (sprites-hd/: models at 4x detail, pictures at 2x, soft edges and
@@ -660,6 +734,7 @@ function groundKey(g) {
   for (const a of [g.terr, g.road, g.cliff, g.ford]) { num(a ? a.length : -1); if (a) for (let i = 0; i < a.length; i++) num(a[i]); }
   if (g.hgt) for (let i = 0; i < g.hgt.length; i++) num(Math.round(g.hgt[i] * 16));   // (the hills: look test)
   if (g.hgt && typeof HILL_SHADE !== 'undefined' && HILL_SHADE !== 1) num(Math.round(HILL_SHADE * 100));   // (their shading's strength)
+  if (RM_GROUND) str('remaster-ground-1');   // (?remaster=terrain: painted live, never a baked ground; off: the key as before)
   return (h >>> 0).toString(16);
 }
 
@@ -766,7 +841,12 @@ function paintRuts(d, roads, X0, Y0, w, h, K = 1) {
   const mask = new Uint8Array(W * h * K);
   for (const road of roads) {
     if (road.length < 2) continue;
-    for (const [off, col, a, lw] of [[-5, [58, 44, 26], 0.45, 2], [5, [58, 44, 26], 0.45, 2], [-4, [170, 150, 110], 0.18, 1], [6, [170, 150, 110], 0.18, 1]]) {
+    // (remaster, RM_GROUND: first a packed road bed, lighter and smoother than the earth beside it, with a soft shoulder,
+    // then the ruts a little darker, so a road reads as a road at playing zoom)
+    const RUTS = typeof RM_GROUND !== 'undefined' && RM_GROUND
+      ? [[0, [104, 90, 66], 0.32, 20], [0, [132, 116, 86], 0.5, 15], [-5, [62, 48, 30], 0.55, 2], [5, [62, 48, 30], 0.55, 2], [-3, [176, 158, 120], 0.22, 1], [7, [176, 158, 120], 0.22, 1]]
+      : [[-5, [58, 44, 26], 0.45, 2], [5, [58, 44, 26], 0.45, 2], [-4, [170, 150, 110], 0.18, 1], [6, [170, 150, 110], 0.18, 1]];
+    for (const [off, col, a, lw] of RUTS) {
       const pts = road.map((pt, i) => {
         const A = road[Math.min(road.length - 1, i + 1)], B = road[Math.max(0, i - 1)];
         const dx = A.x - B.x, dy = A.y - B.y, l = Math.hypot(dx, dy) || 1;
@@ -1847,7 +1927,7 @@ function groundWorkers() {
   try {
     const src = ["'use strict';",
       `const CELL = ${CELL}, CLIFF_H = ${CLIFF_H}, GRASS_TILE = ${JSON.stringify(GRASS_TILE)}, GRASS_TILE_N = ${GRASS_TILE_N};`,
-      `const LOOK_SOFT = ${typeof LOOK_SOFT !== 'undefined' && !!LOOK_SOFT}, HD_FINE = ${HD_FINE};`,
+      `const LOOK_SOFT = ${typeof LOOK_SOFT !== 'undefined' && !!LOOK_SOFT}, HD_FINE = ${HD_FINE}, RM_GROUND = ${!!RM_GROUND};`,
       `const HILL_SHADE = ${typeof HILL_SHADE !== 'undefined' ? HILL_SHADE : 1};`,
       'let MAP = 0, WORLD = 0, NCELLS = 0;',
       ...[rng, groundPixels, cliffCells, paintCliffs, paintRuts, fordStone].map(String),
@@ -4038,7 +4118,11 @@ function cameoURL(type, faction, variant) {
   try { return makeCameo(type, faction, key); } finally { drawVar = keep; }
 }
 function makeCameo(type, faction, key) {
-  const W = 64, H = 48, c = mkCanvas(W, H), g = c.getContext('2d');
+  // (remaster prototype, ?remaster=sidebar: the same picture drawn at 2x, so the browser shrinks it smoothly at 1x and shows
+  // every pixel on a 2x screen; the models rendered at twice the scale, the rest of the drawing scaled with them)
+  const X2 = RM.sidebar ? 2 : 1;
+  const W = 64, H = 48, c = mkCanvas(W * X2, H * X2), g = c.getContext('2d');
+  if (X2 > 1) g.scale(X2, X2);
   const grd = g.createLinearGradient(0, 0, 0, H);
   const wet = (UNIT_DEFS[type] && UNIT_DEFS[type].naval) || (BUILD_DEFS[type] && BUILD_DEFS[type].water);   // ships and yards: on water
   grd.addColorStop(0, '#26313b'); grd.addColorStop(0.5, '#46525c'); grd.addColorStop(0.52, wet ? '#35607a' : '#4c5530'); grd.addColorStop(1, wet ? '#1a3346' : '#262c16');
@@ -4070,9 +4154,9 @@ function makeCameo(type, faction, key) {
     else mdl = jetModel(pal, type === 'mig');
     scale = d.setup && d.cls === 'inf' ? 2 : d.cls === 'inf' ? 3.2 : d.fly === 'jet' ? 1.75 : d.lift ? 1.3 : d.fly ? 1.7 : d.naval ? (d.size.len > 36 ? 1.35 : 1.55) : d.size && d.size.len > 22 ? 1.9 : 2.3;
   }
-  const s = renderVox(mdl, angle, { scale, shadow: false });
-  const dx = Math.round((W - s.img.width) / 2), dy = Math.round((H - s.img.height) / 2 + (BUILD_DEFS[type] ? 0 : 3) - (power ? 6 : 0));
-  g.drawImage(s.img, dx, dy);
+  const s = renderVox(mdl, angle, { scale: scale * X2, shadow: false }), sw = s.img.width / X2, shh = s.img.height / X2;
+  const dx = Math.round((W - sw) / 2), dy = Math.round((H - shh) / 2 + (BUILD_DEFS[type] ? 0 : 3) - (power ? 6 : 0));
+  g.drawImage(s.img, dx, dy, sw, shh);
   if (power === 'para') {
     for (const [x, y] of [[14, 36], [30, 40], [46, 35]]) {
       g.fillStyle = '#e4ddc6'; g.beginPath(); g.ellipse(x, y - 5, 6, 4, 0, Math.PI, 0); g.fill();
@@ -4090,10 +4174,10 @@ function makeCameo(type, faction, key) {
   const d = !power && UNIT_DEFS[type];
   if (d && (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'apc')) {
     const tm = d.draw === 'tank' ? tankTurret(pal, d.size) : d.draw === 'apc' ? (type === 'btr' ? btrTurret(pal, 0) : apcTurret(pal, 0)) : mgModel(pal);
-    const ts = renderVox(tm, angle, { scale, shadow: false });
+    const ts = renderVox(tm, angle, { scale: scale * X2, shadow: false });
     const z = turretZ(d) * VK * scale, off = (d.draw === 'jeep' ? -3 : d.draw === 'apc' ? 0 : -1) * scale;
-    const ox = dx - s.ox * scale, oy = dy - s.oy * scale;
-    g.drawImage(ts.img, Math.round(ox + Math.cos(angle) * off + ts.ox * scale), Math.round(oy + Math.sin(angle) * off - z + ts.oy * scale));
+    const ox = dx - s.ox * scale, oy = dy - s.oy * scale, r2 = (v) => Math.round(v * X2) / X2;
+    g.drawImage(ts.img, r2(ox + Math.cos(angle) * off + ts.ox * scale), r2(oy + Math.sin(angle) * off - z + ts.oy * scale), ts.img.width / X2, ts.img.height / X2);
   }
   g.strokeStyle = 'rgba(0,0,0,0.6)'; g.strokeRect(0.5, 0.5, W - 1, H - 1);
   const url = c.toDataURL();

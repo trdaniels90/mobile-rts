@@ -25,6 +25,7 @@
   };
   const isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
   document.body.classList.toggle('touch', isTouch);
+  document.body.classList.toggle('rm-side', !!RM.sidebar);   // (remaster prototype, ?remaster=sidebar: style.css body.rm-side)
 
   let W = 0, H = 0, DPR = 1, ZDPR = 1;           // game view size in CSS px
   const cam = { x: 0, y: 0, z: 1.5 };

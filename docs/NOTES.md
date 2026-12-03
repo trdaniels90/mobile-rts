@@ -4594,3 +4594,62 @@ panel on the development branch stayed out).
   Supabase); there a replay is base64 text (`<id>.b64.txt`), as an artifact serves no `.rhr`. Published with every asset folder but
   the phones' `.etc` ground. The preview (private, owner only): https://claude.ai/artifact/EfiS2FWnFbd7iCjhQsZRvA (slug
   `6eae994e-4e0a-45cf-8e05-f519bccaaaeb`), with the Village 2v2 (05eec9cc) and the 48-minute Berlin replay (f8dd1880).
+
+## Remaster prototype: terrain, units, sidebar (2026-12-03, not released, looks only, both modes; opt-in A/B, awaiting the owner's review)
+
+Brief: a small, opt-in visual pass toward Red Alert Remastered's clarity at normal playing zoom (cleaner terrain, readable
+units and buildings, a sharper sidebar), using only our own art; Remastered's screenshots as a reference for the feel.
+Baseline: `46851a4`. Nothing changes without the switch (the baked and compressed ground, ordinary sprites and the sidebar as
+before; the ground, crag and sprite bakes' `--check` pass).
+
+- **Switch (art.js `RM`):** only in the address, for one load: `?remaster=1` (all parts) or `?remaster=terrain`,
+  `?remaster=terrain,units`, `?remaster=sidebar`... No Options entry, nothing stored. `RM.stats()` gives what the units part
+  loaded. Works with `?gl=off`.
+- **Terrain (`RM_GROUND`, copied into the ground workers):** art.js `groundPixels`: tones blended between the palette's steps
+  instead of stepped (`pickTone`), the blade tile's strokes x0.36 and per-pixel grain x0.3, the broad noise (40 and 160 px)
+  given more weight than the 10 px one, rare bright blades; the grass-to-dirt edge firmer (about 5 px) with a darker trodden rim,
+  smooth earth with an occasional pebble. `paintRuts`: a packed road bed (lighter, smoother, a soft shoulder) under darker
+  ruts, so roads read as roads. look.js `concreteDecal`'s worn ground round structures: smooth trodden earth with a soft edge,
+  no pale pebbles (the dense white flecks over the old dirt were these pebbles and the dithered edge). Map geometry, terrain
+  rules and the layout are untouched.
+  - Cost: `groundKey` differs with it on, so the ground is painted live (no baked ground, no compressed whole-map ground on
+    phones, crags made in play). The painter is 20-30% slower per tile (256 px, worker: Bridge 23 -> 28 ms, River 36 -> 47 ms).
+    A candidate for players would rebake `grounds/` (and `.etc`, crags) with it, as HD ground did; not done for the prototype.
+  - The ground, crag and ETC bakes hash the painter's source, so they were rebaked: every ground `.webp` and `.etc` and every
+    crag sheet came out byte for byte the same (the switch off is the game as before); only the four manifests' codes changed.
+- **iPhone check (pending, owner):** the diagnostics build has two DIAG flags for this, `Remaster prototype` (`remaster=1`) and
+  `Remaster units` (`remaster=units`); its publish must then include `sprites-rm/` and `normals-rm/`. Steps are in the
+  checkpoint for the owner (2026-12-03).
+- **Units (`?remaster=units`):** `tools/bake-sprites.js <repo> --rm [--check]` bakes `sprites-rm/allies{0,1,2}.webp` and
+  `normals-rm/allies0.webp` (shared by the colours) exactly as `--hd` does (models at 4x detail, pictures at 2x, soft shadows,
+  normal maps), but only the Allied Medium Tank (hull and turret, 32 facings), Rifleman (16 poses x 16 facings), Ore Refinery,
+  Construction Yard and its crane jib (32 facings): 354 pictures, 0.50 MB a colour + 87 KB manifest, normals 72 KB. art.js
+  `loadRm` puts them over the ordinary pictures once a colour's ordinary sheet is in (same keys, offsets in world pixels, `_k`
+  2: same pivot, world size, selection and animation timing). Not with HD sprites (they already have them), nor with the older
+  `?hdunits=1` test (which fetches the whole 3.4 MB HD sheet and normals). lookstructs.js refuses baked structure pictures
+  unless baked with its models: the rm manifest says `structs`, and `loadRm` writes past the refusal with Map's own `set`.
+  - The hash covers what `--hd` hashes plus the list of types: rebake `--rm` with every `--hd` rebake.
+- **Sidebar (`?remaster=sidebar`, style.css `body.rm-side`):** art.js `makeCameo` draws the picture at 2x (models at twice the
+  scale, everything else scaled with them), shown with smooth scaling; the time left a darker sweep (0.72) and a green bar
+  along the foot (over the name); READY on a green band with a green frame and a slow pulse (still with reduced motion), ON
+  HOLD on an amber band with an amber frame. Same layout, sizes and controls, portrait and landscape phone layouts included.
+- **A/B tool:** `tools/look/remaster-ab.js <url> <out> name=query ...` (http, so the baked sheets are used): A Bridge Too Far,
+  our Allied Construction Yard with a Power Plant, Ore Refinery, Barracks and War Factory set down beside it, four Medium Tanks
+  and eight Riflemen on the road hub, the sidebar with a Power Plant READY, a Medium Tank at 62% and two Riflemen queued; the
+  battle paused at once, so every variant draws the same world. Shots: desk (1600 x 900, 1x, the game's own zoom), close (2x
+  zoom), the sidebar; `VIEW=phone` / `VIEW=portrait` (844 x 390 / 390 x 844 at 3x, touch); `PAN=n` frames of a pan for an MP4.
+  Prints and writes load time, paused frame times, draw calls, heap, bytes per asset folder, `RM.stats()`.
+- **Results (container: headless Chromium, SwiftShader software GL, so frame times are relative only):**
+  - Desktop WebGL, paused scene, 3 s: baseline p50 96-100 ms / p95 106-114; terrain 92-97 / 112-142; terrain+units 102 / 131;
+    all 97-102 / 122-137 (within run-to-run noise); draw calls 18-19, quads 507-510 in all. Canvas (`gl=off`): 16.7 / 22.5
+    baseline, 16.7 / 23.9 all. Load (Start to battle shown) 4.3-4.6 s in every WebGL variant, 2.1-2.3 s with Canvas.
+  - Units, extra downloads: 0.59 MB (sheet and manifest) + 0.07 MB normals for one colour; cut in 16-26 ms; texture memory
+    for those pictures 4.1 MB against 0.7-0.8 MB ordinary (WebGL, with normals and shadows), 2.7 against 0.46 MB on Canvas.
+  - Looks: terrain is the clear gain (roads and the worn ground round the base stand out, grass and dirt read as broad
+    patches, not a dither). Construction Yard and Refinery: much finer, at 1x and on a 3x phone. Medium Tank: rounder turret,
+    hatches, cleaner hull; a small gain at 1x. Rifleman: softer and lighter, losing the dark edge that makes the ordinary one
+    pop: no gain at playing zoom (keep the ordinary one unless the owner prefers it). Sidebar: READY and progress much clearer;
+    the 2x pictures are smoother but no more detailed (the cameo models are 1x detail; HD cameos would need the bake's 4x models).
+- **Not done / pending:** a physical iPhone check (the gate for any phone use of these sheets; the 3 v 3 rule in "Standard
+  sprites in team battles on phones" stays: this prototype does not touch `setHd`); a real GPU's frame times; a rebaked
+  remaster ground for baked maps; Soviet units.
