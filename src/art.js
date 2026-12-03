@@ -1207,8 +1207,7 @@ function weatherLevel(w, t) {
   const f = t / 70, i = Math.floor(f), u = f - i, s = u * u * (3 - 2 * u);
   return 0.2 + 0.8 * (h(i) + (h(i + 1) - h(i)) * s);
 }
-// The trees, drawn live over the ground (they are not painted into it): each sways with the wind (windNow in
-// world.js), harder in rain or snow, and a gust runs across the woods downwind. A tree caught in an explosion
+// The trees, drawn live over the ground (they are not painted into it), standing still (no sway since 2026-12-03). A tree caught in an explosion
 // burns (G.treeFire, world.js treeFires) and is left a burnt tree. g: the view, already translated to the world;
 // draws the trees whose base is between y0 and y1 and x0 and x1. Looks only.
 const TREE_BURN = 9;   // seconds a tree burns before it is a bare, burnt tree
@@ -1265,10 +1264,9 @@ function treesInView(g, x0, y0, x1, y1, keep, noShadow) {   // keep(x, y): wheth
 }
 function drawTree(g, e) {
   const { tr, p, i } = e, F = treeFrame, t = F.t, tf = F.tf;
-  // The lean: a steady bend downwind, a gust rolling across the woods with the wind, and a little flutter.
-  const ph = (i * 2.399) % 6.283, along = (tr.x * F.ux + tr.y * F.uy) * 0.025;
-  const sway = F.lean + F.force * (0.045 * Math.sin(t * 0.8 - along + ph * 0.3) + 0.01 * Math.sin(t * 2 + ph));
-  const stiff = (tr.pine ? 0.7 : 1) * (1 - 0.65 * p), c = -sway * stiff;   // burnt trees hardly move
+  // Trees stand still (owner, 2026-12-03: "get rid of all moving trees in the game"; they used to lean and sway in the
+  // wind). c: the shear about the tree's foot, kept at 0. ph: this tree's own phase for its flames.
+  const ph = (i * 2.399) % 6.283, c = 0;
   // A shear on the screen about the tree's foot: the top moves, the foot stays. Drawn with the canvas's own drawImage,
   // so the shear is kept (uprightCtx would set it aside).
   const fx = Math.round(tf.a * tr.x + tf.c * tr.y + tf.e), fy = Math.round(tf.b * tr.x + tf.d * tr.y + tf.f - gLift(tr.x, tr.y));   // (on the raised ground: look.js)
