@@ -24,9 +24,14 @@ const [out, BUSY = '9', CLIP = '40', map = 'village', seed = '11'] = process.arg
     __ps.startGame(+seed, Array.from({ length: 4 }, (_, i) => ({ faction: i % 2 ? 'soviets' : 'allies', ally: i % 2, ai: true, diff: 'normal' })));
     for (const t of G.teams) { t.isAI = true; t.auto = true; }
     for (let i = 0; i < busy * 60 * 30; i++) __ps.update(1 / 30);
-    const us = G.entities.filter((e) => e.alive && e.kind === 'unit');
+    // then on, 10 s at a time, until a fight: the unit with the most enemies within 10 cells (at least 6)
     let best = null, bn = -1;
-    for (const u of us) { let n = 0; for (const v of us) if (G.teams[v.team].ally !== G.teams[u.team].ally && Math.hypot(v.x - u.x, v.y - u.y) < 10 * CELL) n++; if (n > bn) { bn = n; best = u; } }
+    for (let tries = 0; tries < 60 && bn < 6; tries++) {
+      if (tries) for (let i = 0; i < 300; i++) __ps.update(1 / 30);
+      const us = G.entities.filter((e) => e.alive && e.kind === 'unit');
+      best = null; bn = -1;
+      for (const u of us) { let n = 0; for (const v of us) if (G.teams[v.team].ally !== G.teams[u.team].ally && Math.hypot(v.x - u.x, v.y - u.y) < 10 * CELL) n++; if (n > bn) { bn = n; best = u; } }
+    }
     return { x: best.x, y: best.y, near: bn, t: G.t };
   }, [map, seed, BUSY]);
   // Both recorders on the same snapshots; a log of every sound played; a film of the canvas with the game's sound
@@ -109,14 +114,18 @@ const [out, BUSY = '9', CLIP = '40', map = 'village', seed = '11'] = process.arg
   // Timing: each replay's sounds matched with the battle's, by name, in order
   const by = (log) => { const m = new Map(); for (const [t, n] of log) { if (!m.has(n)) m.set(n, []); m.get(n).push(t); } return m; };
   const L = by(live.log), q = (a, f) => { const s = a.slice().sort((x, y) => x - y); return s.length ? +s[Math.min(s.length - 1, Math.floor(f * s.length))].toFixed(3) : null; };
-  const timing = { clipStart: +A.toFixed(2), clip: +CLIP, camera: where, liveSounds: live.log.length };
+  const count = (log) => { const c = {}; for (const [, n] of log) c[n] = (c[n] || 0) + 1; return c; };
+  const timing = { clipStart: +A.toFixed(2), clip: +CLIP, camera: where, liveSounds: live.log.length, liveNames: count(live.log) };
   for (const [k, r] of Object.entries(runs)) {
     const R = by(r.log), err = [];
-    for (const [n, ts] of L) { const rs = R.get(n) || []; for (let i = 0; i < Math.min(ts.length, rs.length); i++) err.push(Math.abs(rs[i] - ts[i])); }
+    for (const [n, ts] of L) {
+      const rs = (R.get(n) || []).slice(), used = new Set();
+      for (const t of ts) { let bi = -1, bd = 1; rs.forEach((x, i) => { if (!used.has(i) && Math.abs(x - t) < bd) { bd = Math.abs(x - t); bi = i; } }); if (bi >= 0) { used.add(bi); err.push(bd); } }
+    }
     // bunching: the most sounds started within any 50 ms
     const ts = r.log.map((x) => x[0]).sort((a, b) => a - b); let peak = 0;
     for (let i = 0, j = 0; i < ts.length; i++) { while (ts[i] - ts[j] > 0.05) j++; peak = Math.max(peak, i - j + 1); }
-    timing[k] = { sounds: r.log.length, matched: err.length, medianErrS: q(err, 0.5), p90ErrS: q(err, 0.9), maxErrS: q(err, 1), mostIn50ms: peak, mem: r.mem };
+    timing[k] = { sounds: r.log.length, matched: err.length, medianErrS: q(err, 0.5), p90ErrS: q(err, 0.9), maxErrS: q(err, 1), mostIn50ms: peak, mem: r.mem, names: count(r.log) };
   }
   { const ts = live.log.map((x) => x[0]).sort((a, b) => a - b); let peak = 0; for (let i = 0, j = 0; i < ts.length; i++) { while (ts[i] - ts[j] > 0.05) j++; peak = Math.max(peak, i - j + 1); } timing.liveMostIn50ms = peak; }
   timing.errs = errs.slice(0, 3);
