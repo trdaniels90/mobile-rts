@@ -4363,6 +4363,8 @@ then 5; 0 before) and 58 -> 38 fps: a graphics driver reset that lost the WebGL 
 - Pictures every 7 s; a clip (`.mp4`) plays to its end (30 s at most). raw serves `.mp4` as octet-stream with nosniff, so
   clips are fetched and played from a `video/mp4` blob. Arrows, dots, swipe; pauses under the mouse. Hidden if the list
   cannot be read. First set (9): Ore Truck concept, Mammoth model, Light Tanks, APCs, battles, three iPhone clips.
+- **Pictures only** (owner, 2026-12-03: "Remove the videos from the RA2 coming soon slide show"): the clips were taken out of
+  `preview/` (9 pictures, Copper Bluffs included). The page still plays an `.mp4` if one is listed; don't add any.
 
 ### Late spectators get the whole build order (2026-12-03, online only; the server must match)
 
