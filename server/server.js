@@ -720,7 +720,7 @@ function onMessage(ws, m, st) {
   if (m.k === 'savereplay') { saveReplay(R, s); return; }
   if (s.spec) {   // (a spectator commands nothing, and never holds the battle)
     if (m.k === 'bye') removeSpec(R, s);
-    else if (m.k === 'loaded' && R.phase === 'battle' && !R.boot && !s.peer && R.specStart) { s.peer = specPeer(R, true); send(s.ws, { k: 'run' }); }   // (late: loaded)
+    else if (m.k === 'loaded' && R.phase === 'battle' && !R.boot && !s.peer && R.specStart) { s.peer = specPeer(R, true); send(s.ws, { k: 'built', list: (R.G.log && R.G.log.built) || [] }); send(s.ws, { k: 'run' }); }   // (late: loaded; 'built': the build order so far, for the observer panel)
     return;
   }
   const lead = R.seats[0] === s, lobby = R.phase === 'lobby';

@@ -53,7 +53,7 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
     ore: new Uint16Array(NCELLS), oreMinedT: new Float32Array(NCELLS).fill(-1e9), gem: new Uint8Array(NCELLS), oreRich: teams.length > 2 ? TEAM_ORE_RICH : 1, fog, me, seen: fog[me] || fog[0], shroudDirty: true, oreFields: [],
     selection: [], place: null, over: null, paused: false,
     timers: { power: 0, shroud: 0, ore: 0, ai: 0, win: 0, log: 0 },
-    log: { samples: [], events: [], fallen: [], waves: teams.map(() => 0), lastH: teams.map(() => 0) },   // for the debrief
+    log: { samples: [], events: [], fallen: [], waves: teams.map(() => 0), lastH: teams.map(() => 0), built: [] },   // for the debrief
     teams,
   };
   for (const t of teams) if (t.isAI) t.credits = diffOf(t).credits;
@@ -2245,6 +2245,7 @@ function addBuilding(type, team, cx, cy) {
   if (G.tctx && d.depot) padDecal(G.tctx, cellX(b.exitCell) * CELL, cellY(b.exitCell) * CELL);
   G.entities.push(b); G.byId.set(b.id, b);
   team.stats.built++;
+  logBuilt(team.id, type, 'bld');
   return b;
 }
 
@@ -6580,7 +6581,7 @@ function updateProduction(team, dt) {
     team.credits -= cost; item.spent += cost; item.progress += dp;
     if (item.progress >= 0.9999) {
       if (isBuildCat(cat)) { item.ready = true; item.progress = 1; notify(team, 'cc', 'Construction complete', 0.5); }
-      else { team.queues[cat].splice(team.queues[cat].indexOf(item), 1); spawnUnit(team, item.type); notify(team, 'ur', 'Unit ready', 4); }
+      else { team.queues[cat].splice(team.queues[cat].indexOf(item), 1); logBuilt(team.id, item.type, 'unit'); spawnUnit(team, item.type); notify(team, 'ur', 'Unit ready', 4); }
     }
   }
 }
@@ -6782,6 +6783,10 @@ function logSample() {
   L.lastT = G.t;
 }
 // more: extra fields. ai: 1 marks a computer's base moves (ai.js aiLog): in the match report only, not drawn in the debrief.
+// Each side's build order as it happens: [time, side, type, 'bld' | 'unit'] (structures placed, units finished; not what a side
+// starts with). A spectator who comes into an online battle late gets it (server.js, the message 'built'), so the observer
+// panel (replay.js Observer) shows the whole build order, as in a replay. A save from before 2026.12.03.1 has none.
+function logBuilt(team, type, kind) { if (G.log && G.log.built && G.t > 0.5) G.log.built.push([Math.round(G.t), team, type, kind]); }
 function logEvent(team, kind, more) { G.log.events.push(Object.assign({ t: Math.round(G.t), team, kind }, more)); }
 function logWave(team, big) {
   if (!G.log.waves[team]++) logEvent(team, 'first wave');

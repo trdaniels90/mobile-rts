@@ -597,6 +597,7 @@ const Net = (() => {
     else if (m.k === 'run' && boot) runNow();
     else if (m.k === 'prog' && boot) { boot.peer = Math.max(0, Math.min(100, +m.p || 0)); listener(); }   // (phone to phone: the other's loading)
     else if (m.k === 'loaded' && boot) { boot.peerDone = true; boot.peer = 100; listener(); maybeRun(); }
+    else if (m.k === 'built' && role === 'guest' && Array.isArray(m.list)) obsBuilt = m.list;   // (a late spectator: the build order so far, for replay.js Observer once the whole map is in)
     else if (m.k === 'marks' && role === 'guest' && Array.isArray(m.list)) { for (const x of m.list) if (Array.isArray(x)) playEvent(['d', x[0], x[1]]); }   // a continued co-op battle's scars
     else if (m.k === 'saves') { lobby.saves = Array.isArray(m.list) ? m.list : []; lobby.savesFailed = !!m.failed; listener(); }
     else if (m.k === 'err' && m.why === 'save') {
@@ -706,9 +707,11 @@ const Net = (() => {
 
   const LERP = ['x', 'y', 'alt', 'face', 'tface'];
   let noGlide = false;   // (replayApply with linear)
+  let obsBuilt = null;   // (the 'built' message: given to G with the next whole snapshot, so the observer panel counts nothing twice)
   function applySnapshot(s) {
     G.t = s.t;
     if (s.full) { clearCopy(); resyncs++; }
+    if (s.full && obsBuilt) { G.obsBuilt = obsBuilt; obsBuilt = null; }
     // First every new entity, so references between them (a unit's target) can be resolved.
     const fresh = new Set();
     for (const id in s.e) {

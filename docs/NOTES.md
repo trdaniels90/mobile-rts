@@ -4363,3 +4363,14 @@ then 5; 0 before) and 58 -> 38 fps: a graphics driver reset that lost the WebGL 
 - Pictures every 7 s; a clip (`.mp4`) plays to its end (30 s at most). raw serves `.mp4` as octet-stream with nosniff, so
   clips are fetched and played from a `video/mp4` blob. Arrows, dots, swipe; pauses under the mouse. Hidden if the list
   cannot be read. First set (9): Ore Truck concept, Mammoth model, Light Tanks, APCs, battles, three iPhone clips.
+
+### Late spectators get the whole build order (2026-12-03, online only; the server must match)
+
+- Owner: "when spectating games live can the spectators also get the build order and all that from the replays". The
+  observer panel (replay.js `Observer`) already showed live spectators credits, power, kills, what is being built and the
+  build order, but one who came in mid-battle only saw builds from when they came.
+- world.js `logBuilt` keeps `G.log.built` ([time, side, type, 'bld'|'unit']: structures placed, units finished, after
+  0.5 s). server.js sends it as `{ k: 'built', list }` to a late spectator when they have loaded (with the full snapshot);
+  net.js gives it to `G.obsBuilt` with the next whole snapshot, and the Observer seeds each side's build order from it.
+- Test: a co-op battle (2 raw players v AI, 4x speed), a spectator joining at about 2:00 through `?watch=`: the computer's
+  build order runs from 0:08 (Power Plant). A copy of `tools/sim/spectate-late-ui.js` (scratch), all checks passed.
