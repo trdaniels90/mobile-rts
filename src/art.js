@@ -31,7 +31,7 @@ function rng(seed) {
 // pictures at 2x, soft shadows); what is not baked is rendered live at 2x (hdSprite below). A picture with _k > 1 holds
 // _k pixels per world pixel and is always drawn at its world size (hdArgs): code that places pictures keeps world units.
 const HD = (() => {
-  const q = typeof location !== 'undefined' ? location.search : '';
+  const q = typeof location !== 'undefined' ? location.search + location.hash.replace('#', '&') : '';   // (the #part too: an artifact passes only that; V13 Phase 1, device tests)
   // RA2 build (owner, 2026-11-29: "HD graphics should become the standard and only player-facing asset quality mode on
   // both PC and mobile"): always on. Saved settings are not read (an old rh-hd '' or rh-hd-ground '0' cannot turn it off);
   // ?hd=0 / ?hdground=0 bring back the legacy 1x drawing for one load, for debugging and rollback only (not offered anywhere).
@@ -3571,7 +3571,7 @@ const VEH_TILT = typeof location !== 'undefined' && /[?&]vtilt=1\b/.test(locatio
 // The development build starts on the candidate 'v13'; 'original' is today's look. ?v13veh=, ?v13inf=, ?v13trackA=, ?v13trackW=
 // still override one figure (comparisons).
 const V13 = (() => {
-  const q = typeof location !== 'undefined' ? location.search : '';
+  const q = typeof location !== 'undefined' ? location.search + location.hash.replace('#', '&') : '';   // (the #part too: an artifact passes only that)
   const num = (k) => { const m = new RegExp('[?&]' + k + '=([\\d.]+)').exec(q); return m ? +m[1] : null; };
   const ENH = 1.15;   // (Enhanced's infantry size, art.js UNITVIS PRESETS.enhanced.inf: the reference for inf)
   const PROFILES = {

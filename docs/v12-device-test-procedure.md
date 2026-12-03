@@ -65,3 +65,48 @@ Per device:
 | Memory | est. GPU MB; atlas pages / cap; own textures; ground |
 | Atlas churn | pages emptied, frames with every page busy |
 | Context loss, freezing | lost contexts; freeze notes; the page reloading by itself |
+
+## Extended runs for the iPhone freezing (V13 Phase 1, 2026-12-03)
+
+**Switches.** An artifact passes only the part of a link after `#`, so the switches go there:
+- `…/NZJq1YE38Ld22KV3YFkiUF#hdground=0`: HD ground off
+- `#probe=0`: the loading probe off
+- `#v13=original`: today's proportions instead of the V13 candidate
+- Combine them with `&`, for example `#hdground=0&probe=0`.
+
+The renderer panel's **test controls** also switch the V13 parts live.
+
+**What is recorded:**
+- **On the device:**
+  - every diagnostics snapshot is queued on the device (`rh-diag-q`) until it is sent, so snapshots survive an unexpected
+    reload and are sent at the next launch
+  - a second thread (the heartbeat) notes when the game's main thread stops answering, kept in IndexedDB; the next launch
+    reports "hung, then died" or "killed while running"
+- **In the private build's database (owner only, declared 2026-12-03):** the snapshots, readable afterwards without copying
+  anything.
+- **The panel's "load" line** carries each loading stage's time: sheets, ground, crags, resources, bridge, pictures, ready,
+  started. "copy stats" includes them under `load.stages`.
+
+| Run | How | Repeat |
+|---|---|---|
+| A. Cold start | Close Safari completely (swipe it away), open the link, start Copper Bluffs 1 v 1 | 2× |
+| B. Warm start | Straight after A: Quit mission, start the same battle again | 2× |
+| C. HD ground off | As A with `#hdground=0` | 1× |
+| D. Probe off | As A with `#probe=0` | 1× |
+| E. Repeated battles | Five battles in a row without reloading: quit each after 2 minutes. Note whether the loading time or the stalls grow | 1× |
+| F. Large battle | A 3 v 3 (skirmish against the computer on Lakes, or online with friends), 10 minutes | 1× |
+| G. Sustained play | One battle for 30 minutes; copy stats at 10, 20 and 30 minutes | 1× |
+| H. After an unexpected reload | If the page reloads by itself at any point, open the link again at once and play 1 minute | as it happens |
+
+**For each run:**
+- **Copy stats** at the end, with the run's letter.
+- Note with a stopwatch:
+  - from tapping Start to the battle moving
+  - any freeze: when it started, how long it lasted, whether the page reloaded
+
+**What to look for:**
+- **Loading:** `load.stages`. Which stage takes longest, and whether C or D shortens it.
+- **Stalls:** the `loading` phase against the `battle` phase, and `worst[]`'s game times. Are long stalls clustered at the
+  start, after zooming, or late in long sessions?
+- **Memory:** est. GPU MB and the ground figure with HD ground on against off (A against C).
+- **Growth:** does anything climb from battle to battle (E) or minute to minute (G): own textures, atlas pages emptied, heap?

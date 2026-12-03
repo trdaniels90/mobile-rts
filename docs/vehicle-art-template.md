@@ -51,7 +51,7 @@ Every vehicle matches the Medium Tank's fidelity:
 | | Standard (as built for the Medium Tank) |
 |---|---|
 | Masters | Native 4x HD (R 4 px a game px), 32 facings (game radians i·2π/32, voxel.js `facingIndex`) |
-| Camera | The game's 33.4° orthographic camera, world turned 45° (fixed: never per vehicle) |
+| Camera | The game's 30° orthographic camera (true 2:1; the locked RA2 standard since V12, 2026-12-02; 33.4° before), world turned 45° (fixed: never per vehicle) |
 | Light | One world-fixed set-up, every facing lit alike (table below) |
 | Layers | Hull, turret and gun(s) apart (`RH.rig`; more guns: `barrel2`...); turret turns on its own pivot; each gun recoils along itself (art.js: gun 1.3 × the kick, turret 0.3; a staggered twin's guns each on its own shot) and is drawn in front of or behind the turret by its facing, the far gun first |
 | Muzzle | `--muzzle <len> <lift>` in the manifest (game px out from the turret's pivot, up from the pictures' centre), checked against the gun's tip (`verify_layers.py`, within 1 game px); art.js `vehMuzzle` puts the flash there; ui.js `vehShotFix` starts the shot there and eases it onto the simulated path (the simulation's muzzle is not changed) |

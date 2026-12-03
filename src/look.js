@@ -617,6 +617,17 @@ function cliffHeight(cells, v5) {
   // (structural pass, TERRAIN_TUNE cliffSolid: within a plateau's rim the rock is solid to the rim's outer edge, so the crags
   // join into one wall: the ragged ridge noise had left gaps of grassy slope between the columns)
   const solid = TERRAIN_TUNE.cliffSolid && mesas.length ? (x, y) => mesas.some((m) => mesaDist(m, x / CELL, y / CELL) < m.r + 0.15) : null;
+  // (V13 Phase 1, Lakes; looks only: the solid rim also fades over ore and gems lying on the low ground at a plateau's foot, as
+  // the ridges do (oreFade), so its wall no longer hides them (tools/sim/map-check.js "under drawn rock"). Ore up on a top (Copper
+  // Bluffs' plateaus) is left out: its approved crags are unchanged.)
+  const lowOre = new Set();
+  if (solid) for (const c of oreCell) if (G.ore && G.ore[c] || G.gem && G.gem[c]) { const hc = G.hgt[c]; if (mesas.some((m) => hc < HG_MAX * (m.h || 1) * 0.5)) lowOre.add(c); }
+  const lowFade = (x, y) => {
+    const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL); let d = 9;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (lowOre.has((cy + j) * MAP + cx + i)) d = Math.min(d, Math.hypot(x / CELL - (cx + i + 0.5), y / CELL - (cy + j + 0.5)));
+    if (d >= 1.2) return 1;
+    const k = Math.max(0, Math.min(1, (d - 0.55) / 0.65)); return k * k * (3 - 2 * k);
+  };
   return (x, y, c) => {
     let q = (mound(x, y) - 0.5) * (oreCell.size ? oreFade(x, y) : 1);
     if (v5 && v5.p3 && G.cliff && !G.cliff[Math.floor(y / CELL) * MAP + Math.floor(x / CELL)] && solid && solid(x, y)) return 0;   // (Phase 3: no rock over walkable cells: ramps, the shelf's open slope)
@@ -627,8 +638,10 @@ function cliffHeight(cells, v5) {
       let e = 1; for (const m of mesas) e = Math.min(e, Math.max(0, (mesaDist(m, x / CELL, y / CELL) - (m.top || 0)) / (m.r + 0.15 - (m.top || 0))));
       if (e <= 0.02) return 0;   // (on the plateau's top itself: no rock (the crags' cells include top cells beside the rim: they were a flat band))
       const foot = (hgtAt(x, y, true) - G.hgt[cc]) * HILL_DRAW, tAbs = T - foot;   // (relative to the cell's middle; the rock's height over the ground here)
-      if (v5) return v5Height(x, y, e, T, foot, v5);
-      return Math.max(foot + 1, T - tAbs * Math.min(1, Math.pow(e, 2.4) * 1.05));   // (tall across the rim, falling at its outer edge: no holes)
+      const lf = lowOre.size ? lowFade(x, y) : 1;
+      if (lf <= 0) return 0;
+      const hh = v5 ? v5Height(x, y, e, T, foot, v5) : Math.max(foot + 1, T - tAbs * Math.min(1, Math.pow(e, 2.4) * 1.05));   // (tall across the rim, falling at its outer edge: no holes)
+      return lf < 1 ? foot + (hh - foot) * lf : hh;
     }
     if (bare.size) { const c = Math.floor(y / CELL) * MAP + Math.floor(x / CELL); if (bare.has(c)) q = Math.max(q, 0.12 * (1 - Math.hypot(x / CELL - (c % MAP + 0.5), y / CELL - ((c / MAP | 0) + 0.5)) / 0.75)); }
     if (q <= 0) return 0;

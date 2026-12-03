@@ -3009,6 +3009,7 @@ function draw() {
   // In a lobby (BattleBoot) the wait for smooth frames may run longer (owner's iPhone, 2026-11-30: the bar sat at 93% and the
   // battle then froze for about 8 s after the lobby closed): better behind the lobby, with the bar still moving, than in battle.
   const SETTLE_MAX_LOBBY = 45000;
+  const PROBE_OFF = typeof location !== 'undefined' && /[?&#]probe=0\b/.test(location.search + location.hash);
   let loadFor = null, loadEl = null, stillKey = null;
   let splashEl = document.getElementById('splash'), splashOk = 0, splashLast = 0;
   function loading(now) {
@@ -3016,12 +3017,18 @@ function draw() {
     if (typeof GLR === 'object' && GLR) GLR.phase = !G || G.editing ? 'menu' : G.over ? 'over' : G.paused ? 'paused' : !loadFor || loadFor.g !== G || !loadFor.done ? 'loading' : 'battle';
     if (!G || G.paused || G.over || G.editing) return false;
     if (!loadFor || loadFor.g !== G) { loadFor = { g: G, since: now, done: false, at: now, slow: -1e9, nSlow: 0 }; if (typeof genericPicsFor === 'function') genericPicsFor(G); }   // (V12 Phase 1: the generic pictures this battle's map draws)
-    if (typeof GLR === 'object' && GLR) GLR.probe = !loadFor.done || now - loadFor.doneAt < 5000;   // (gl.js sync: where a freeze is)
+    if (typeof GLR === 'object' && GLR) GLR.probe = !PROBE_OFF && (!loadFor.done || now - loadFor.doneAt < 5000);   // (?probe=0: the loading probe off, to compare start-up times; V13 Phase 1, diagnostics)   // (gl.js sync: where a freeze is)
     if (loadFor.done) return false;
     if (now - loadFor.at > 250 && !document.hidden) { loadFor.slow = now; loadFor.nSlow++; }
     loadFor.at = now;
     const rs = typeof GLR === 'object' && GLR && GLR.resident ? GLR.resident() : null;   // (gl.js stage 6: the whole ground, compressed)
     const t = now - loadFor.since, ready = SpriteSheets.ready() && G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)) && (typeof cliffsReady !== 'function' || cliffsReady()) && (typeof tpackV10Ready !== 'function' || tpackV10Ready()) && (typeof tpackV11BridgeReady !== 'function' || tpackV11BridgeReady()) && (typeof genericPicsReady !== 'function' || genericPicsReady()) && t > LOAD_MIN;
+    // (V13 Phase 1, diagnostics: when each part of the battle's loading was first ready, ms from the start: GLR.loadInfo.stages)
+    { const st = loadFor.st || (loadFor.st = {}), mark = (k, ok) => { if (ok && st[k] == null) st[k] = Math.round(t); };
+      mark('sheets', SpriteSheets.ready()); mark('ground', G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)));
+      mark('crags', typeof cliffsReady !== 'function' || cliffsReady()); mark('resources', typeof tpackV10Ready !== 'function' || tpackV10Ready());
+      mark('bridge', typeof tpackV11BridgeReady !== 'function' || tpackV11BridgeReady()); mark('pictures', typeof genericPicsReady !== 'function' || genericPicsReady());
+      mark('ready', ready); }
     const most = rs === 'building' ? RES_LOAD_MAX : LOAD_MAX;
     const hook = BattleBoot.hook;   // (loading in a lobby: its bar, not the card)
     const F = loadFor;
@@ -3033,7 +3040,7 @@ function draw() {
         guard('boot', () => hook.progress(F.bar));
         return true;
       }
-      loadFor.done = true; loadFor.doneAt = now; loadFor.t = { ms: Math.round(t), full: !ready, slow: loadFor.nSlow }; if (typeof GLR === 'object' && GLR) GLR.loadInfo = { ms: Math.round(t), full: !ready, at: now, map: G.mapId };
+      loadFor.done = true; loadFor.doneAt = now; loadFor.t = { ms: Math.round(t), full: !ready, slow: loadFor.nSlow }; if (typeof GLR === 'object' && GLR) GLR.loadInfo = { ms: Math.round(t), full: !ready, at: now, map: G.mapId, stages: Object.assign({}, loadFor.st, { started: Math.round(t) }), probe: !PROBE_OFF };
       if (hook) { BattleBoot.hook = null; guard('boot', () => { hook.progress(1); hook.done(); }); } else showLoading(false, 1);
       return false;
     }
