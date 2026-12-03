@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Bundle the game into one self-contained HTML file (CSS and JS inlined).
 
-Usage: python3 scripts/build-single-file.py [output.html] [--diag] [--pctest]
+Usage: python3 scripts/build-single-file.py [output.html] [--diag] [--pctest] [--replays=<list.json>]
 Useful for hosts that serve a single page, such as a Claude artifact.
 --diag: the diagnostics build (src/diag.js always on; no match reports to Supabase).
 --pctest: the PC controls test build (ui.js PC_PROTO: prototype cursors and order markers, F6 scroll speed, F9 test fight).
+--replays=<list.json>: a private preview with replays published beside the page (replay.js PREVIEW): the Replays page lists
+  these instead of the public ones (a claude.ai artifact cannot reach Supabase). The list: rows as the `replays` table's, each
+  with `file`, the .rhr's path beside the page.
 Every build carries window.RH_BUILD: the git commit and branch it was made from, and when.
 """
+import json
 import pathlib
 import re
 import sys
@@ -17,12 +21,14 @@ root = pathlib.Path(__file__).resolve().parent.parent
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 diag = '--diag' in sys.argv
 pctest = '--pctest' in sys.argv
+rp = next((a.split('=', 1)[1] for a in sys.argv[1:] if a.startswith('--replays=')), None)
 def git(*a):
     try: return subprocess.run(['git', *a], cwd=root, capture_output=True, text=True).stdout.strip()
     except Exception: return ''
 dirty = bool(git('status', '--porcelain', '--', 'src', 'index.html', 'style.css'))
 build = {'commit': git('rev-parse', '--short', 'HEAD') + ('+dirty' if dirty else ''), 'branch': git('rev-parse', '--abbrev-ref', 'HEAD'),
          'built': datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%MZ'), 'diag': diag, 'pctest': pctest}
+if rp: build['replays'] = json.loads(pathlib.Path(rp).read_text())
 import json
 html = (root / 'index.html').read_text()
 body = re.search(r'<!-- BEGIN BODY -->(.*)<!-- END BODY -->', html, re.S).group(1)

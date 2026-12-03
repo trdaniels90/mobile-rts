@@ -4413,3 +4413,42 @@ Investigation of "motion feels less smooth than RA2 though the FPS looks fine"; 
 - Found: the camera and frame delivery are even; units are drawn on a grid of zoom x DPR / frame scale device px (3 px at the
   default PC zoom 3, DPR 1, HD off), so a driving tank is drawn in the same place on 33% of frames at 60 Hz (71% at 144 Hz);
   online, the guest's ease makes units run 0.5x to 1.8x their speed in a 10 Hz pulse.
+
+## Build-order panel for desktop replays (2026-12-03, not released, private prototype, desktop replays only)
+
+Owner: "while watching replays on a monitor, the build order is too small to read". A design review (two mock-ups, references:
+OpenRA's observer production tab, Kane's Wrath Command Post, CaptureAge, AoE2 Record Viewer, SC2 Tools, the SC2 overlay) chose
+A (a docked panel) by default with B (Compare) one click away. Prototype only: nothing is in What's New and no build has it yet.
+- **Where it shows:** a replay (`Replay.playing`) in a window at least 1280 x 600 with a mouse (`(hover: hover) and (pointer:
+  fine)`): replay.js `BuildPanel.wanted()`. `Observer.tick` hands over to it, so phones, tablets, narrow windows and live
+  spectators keep the observer cards. `body.rp-wide` widens the sidebar (`--sbw` 380 px, 440 px at 1300 px tall and more).
+- **The event index** (replay.js `makeReplayIndex`, built once when a replay opens, in 8 ms slices: Village 2v2 21 min, 32 MB:
+  about 320 ms of work): replays have no build events, but each snapshot carries a changed side's whole queues (`tm`) and each
+  new entity, so comparing snapshots gives queued, started, ready, placed (structure left its queue and a building of that type
+  appeared in the same snapshot), done (a unit appeared within 3 s: vehicles come out of the door a snapshot later), unknown (left
+  its queue, nothing appeared: canceled or its factory lost) and free (no queue made it: crew, survivors, paratroopers, a
+  refinery's truck, an FOB's Outpost, reinforcements). Each event keeps its own time (the snapshot's: 0.5 s skirmish, about
+  0.66 s server); queue items have no ids, so identical ones match first in, first out. On 05eec9cc: 961 queued, 968 started,
+  140 ready, 154 placed, 741 done, 6 unknown, 489 free.
+- **The panel (A):** Players (money, power, kills; click a player for units and structures destroyed and lost, ore mined),
+  Producing now (each queue's first item, progress, count, green when ready to place, amber bar when on hold; on a green ground
+  marked live), Build history: placed, done and unknown up to `Replay.clock`, one feed, runs of one item by one side drawn as one
+  row ("×3", times 11:07–11:15, each time on hover), labels placed / completed / unknown, chips per player, Structures, + Free
+  (free arrivals are out by default). It follows new rows; scrolling up (or clicking a row) pauses that, keeps the row being read
+  in place, and a pill counts new rows ("↓ 13 new · Resume following"); the pill or scrolling to the bottom resumes. Sizes:
+  names 17 px, icons 38 x 30, rows 40 px, clock 15 px (18 / 40 x 32 / 44 / 16 on a tall screen); below 1000 px tall the radar
+  is 170 px and the chips one line.
+- **A row click** (`Replay.jump(t)`): pauses at that moment and keeps the camera (`UIBridge.replayStart(h, keepCam)`: a seek
+  backward re-creates the battle; before, it re-centred on side 1's base).
+- **Compare (B):** a button in the playback bar (wide only), Esc or ✕ closes. Columns per player grouped by team, 30 s bands of
+  match time, the band with the playhead marked; the future hidden unless Show full match (then dimmed). More than 4 players: two
+  chosen ones (`MAXCOLS`; tests set `BuildPanel.maxCols = 2`). Row clicks as in A.
+- **Seek consistency** (`tools/look/replay-buildorder.js`): history at T reached by watching from 0:00, jumping straight and
+  scrubbing back from later. Village 2v2 (05eec9cc) at 12:00: 457 rows on all three, identical, 29 of them for units already dead;
+  Berlin 2v2 48:40 (f8dd1880) at 12:00: 410 rows, identical; at 30:00: 1211 rows, identical, 784 for units already dead. The old
+  cards on the same paths: 104/144/89/117 watched against 103/132/88/106 jumped (they rebuild from what is alive and count crew).
+- **Checked** in headed Chromium with its tab strip and address bar: a maximised 1080p window (viewport 1920 x 953), 1440p (2560 x
+  1313) and the community site's replay embed (`community/replays.html` → Watch: the game in an iframe, 1894 x 885).
+- **Private preview:** `python3 scripts/build-single-file.py .build/index.html --replays=<list.json>`: RH_BUILD.replays lists
+  replays published beside the page (`file`), shown on the Replays page instead of the public ones (an artifact cannot reach
+  Supabase). Published with every asset folder but the phones' `.etc` ground.
