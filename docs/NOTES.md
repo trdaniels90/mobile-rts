@@ -7068,6 +7068,22 @@ Report `docs/v13-phase1-report.md`.
   rebaked; Copper Bluffs' are unchanged.
 - **Building standard (draft):** `docs/building-art-template.md`.
 
+## V13 Phase 2: HD ground pilot, building standard (2026-12-03; awaiting approval)
+
+Report `docs/v13-phase2-report.md`.
+- **Locked development defaults:** the V13 profile `v13` (art.js `V13`).
+- **HD ground pilot, Copper Bluffs only:**
+  - bake: `tools/bake-ground.js <repo> --hd` (`HD_MAPS`, quality 0.9) into `grounds-hd/`, then `tools/bake-etc.js <repo> --hd`
+  - check: `--hd --check` on both
+  - game: art.js `GroundSheetsHD` (`#hdbake=0` off)
+  - phones: gl.js stage 6 at k = 2 (ETC2 resident; overlays and folds at 2x; `R6.bytes`, diag `groundResident`)
+  - computers: the WebP sheets in tiles
+  - another map: add its id to `HD_MAPS`, bake both, check with `tools/sim/map-check.js` and the device test; only with the
+    owner's approval
+- **Loading diagnostics:** `GLR.loadInfo.why` (`ready` / `early` / `cap`) and `missing`.
+- **Buildings:** the standard is locked; the calibration tool is `tools/blender/preview/building_stats.js`; the War Factory
+  Gate 1 brief is `docs/war-factory-gate1-brief.md`.
+
 ## V13: battlefield scale and camera zoom (required phase; not started)
 
 Owner, 2026-12-02: building sizes, unit sizes and the zoomed-out battlefield coverage do not yet resemble Red Alert 2. The

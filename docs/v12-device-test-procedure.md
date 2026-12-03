@@ -93,6 +93,7 @@ The renderer panel's **test controls** also switch the V13 parts live.
 | B. Warm start | Straight after A: Quit mission, start the same battle again | 2× |
 | C. HD ground off | As A with `#hdground=0` | 1× |
 | D. Probe off | As A with `#probe=0` | 1× |
+| C2. HD ground pilot (V13 Phase 2) | Copper Bluffs as A (the prebaked, compressed HD ground is the default there), then again with `#hdbake=0` (painted live, as before). Compare load, the panel's `ground res` and est. GPU MB, and any blocky look at zoom 3.5 | 1× each |
 | E. Repeated battles | Five battles in a row without reloading: quit each after 2 minutes. Note whether the loading time or the stalls grow | 1× |
 | F. Large battle | A 3 v 3 (skirmish against the computer on Lakes, or online with friends), 10 minutes | 1× |
 | G. Sustained play | One battle for 30 minutes; copy stats at 10, 20 and 30 minutes | 1× |
@@ -105,7 +106,7 @@ The renderer panel's **test controls** also switch the V13 parts live.
   - any freeze: when it started, how long it lasted, whether the page reloaded
 
 **What to look for:**
-- **Loading:** `load.stages`. Which stage takes longest, and whether C or D shortens it.
+- **Loading:** `load.stages`, and `load.why` (`ready`, `early`: the card closed after 3 s before everything was in, with `load.missing`; `cap`). Which stage takes longest, and whether C, C2 or D shortens it.
 - **Stalls:** the `loading` phase against the `battle` phase, and `worst[]`'s game times. Are long stalls clustered at the
   start, after zooming, or late in long sessions?
 - **Memory:** est. GPU MB and the ground figure with HD ground on against off (A against C).

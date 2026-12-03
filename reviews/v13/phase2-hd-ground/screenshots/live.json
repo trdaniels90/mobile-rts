@@ -1,0 +1,89 @@
+{
+ "map": "bluffs",
+ "query": "hdbake=0",
+ "wall": 50501,
+ "bytesMB": 44,
+ "etcMB": 0,
+ "st": {
+  "hd": true,
+  "hdGround": true,
+  "GK": 2,
+  "load": {
+   "ms": 45082,
+   "full": false,
+   "at": 53748.5,
+   "map": "bluffs",
+   "stages": {
+    "ground": 0,
+    "pictures": 0,
+    "resources": 14333,
+    "bridge": 15283,
+    "crags": 16033,
+    "sheets": 28732,
+    "ready": 28732,
+    "started": 45082
+   },
+   "probe": true
+  },
+  "mem": {
+   "framebuffers": 12,
+   "atlas": 36,
+   "atlasPages": 1,
+   "atlasLevels": 2,
+   "own": 1.5,
+   "ownTextures": 6,
+   "ground": 8,
+   "groundTiles": 8,
+   "groundResident": 0,
+   "residentState": "off",
+   "residentK": null,
+   "resources": 12.27,
+   "resTiles": 335,
+   "resBuilt": 335,
+   "resEvicted": 0
+  },
+  "gpuMB": 69.8,
+  "up": {
+   "atlas": 460,
+   "own": 6,
+   "mips": 6,
+   "ground": 8,
+   "created": 16,
+   "fb": 6
+  },
+  "ground": {
+   "tiles": 24,
+   "spare": 0,
+   "K": 2,
+   "bakedHD": false,
+   "tilePx": 512,
+   "tileMB": 48,
+   "baked": false,
+   "legacy": false,
+   "keep": 35
+  },
+  "resident": false,
+  "heapMB": 124.9
+ },
+ "end": {
+  "mem": {
+   "framebuffers": 12,
+   "atlas": 36,
+   "atlasPages": 1,
+   "atlasLevels": 2,
+   "own": 1.5,
+   "ownTextures": 6,
+   "ground": 8,
+   "groundTiles": 8,
+   "groundResident": 0,
+   "residentState": "off",
+   "residentK": null,
+   "resources": 12.27,
+   "resTiles": 335,
+   "resBuilt": 335,
+   "resEvicted": 0
+  },
+  "gpuMB": 69.8
+ },
+ "errs": []
+}
