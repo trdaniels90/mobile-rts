@@ -53,7 +53,7 @@ fs.mkdirSync(out, { recursive: true });
     await page.clock.runFor(1000 / fps);
     await page.evaluate(() => __follow());
     real.push(Date.now() - t0);
-    if (video) await page.screenshot({ path: path.join(vdir, `f${String(f).padStart(5, '0')}.png`) });
+    if (video) await page.screenshot({ path: path.join(vdir, `f${String(f).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 88 });
     if (shotsAt.has(f)) await page.screenshot({ path: path.join(out, `${mode}-${String(f / fps).padStart(2, '0')}s.png`) });
   }
   const info = await page.evaluate(() => ({ stats: R3D.stats, t: G.t, tank: { x: __tank.x | 0, y: __tank.y | 0, hp: __tank.hp, alive: __tank.alive, cell: [Math.floor(__tank.x / CELL), Math.floor(__tank.y / CELL)] },
@@ -64,7 +64,7 @@ fs.mkdirSync(out, { recursive: true });
   await browser.close();
   if (video) {
     const mp4 = path.join(out, `stage-${mode}.mp4`);
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', path.join(vdir, 'f%05d.png'), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', mp4]);
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', path.join(vdir, 'f%05d.jpg'), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', mp4]);
     fs.rmSync(vdir, { recursive: true, force: true });
     console.log('video', mp4);
   }
