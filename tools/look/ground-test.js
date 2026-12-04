@@ -7,6 +7,7 @@ const fs = require('fs');
 //   e.g. bridge-base=bridge: bridge-rm=bridge:remaster=terrain river-base=river: river-rm=river:remaster=terrain
 //   river-rm-nobake=river:remaster=terrain&nobake (the remaster bake answering 404: the fallback, painted live)
 // VIEW=phone (default: 844 x 390 at 3x, touch, so the phone's ground path: compressed, resident) or VIEW=desk (1600 x 900).
+// CPU=n slows the CPU n times, NET=mbps limits downloads (to see which loading stage stretches on a slower device).
 // Headless Chrome draws with SwiftShader (software), so its times only compare runs with each other.
 const [url, out, ...runs] = process.argv.slice(2), VIEW = process.env.VIEW || 'phone';
 const VP = { desk: [1600, 900, 1, false], phone: [844, 390, 3, true] }[VIEW];
@@ -18,6 +19,12 @@ const VP = { desk: [1600, 900, 1, false], phone: [844, 390, 3, true] }[VIEW];
     const nobake = /(^|&)nobake\b/.test(q0), q = q0.replace(/&?\bnobake\b/, '').replace(/^&/, '');   // (nobake: the remaster bake made unavailable, 404)
     const ctx = await b.newContext({ viewport: { width: VP[0], height: VP[1] }, deviceScaleFactor: VP[2], hasTouch: VP[3], isMobile: VP[3] });
     const p = await ctx.newPage(), errs = [], bytes = {};
+    // CPU=n: the CPU slowed n times (a phone's main thread); NET=mbps: the download limited to that (Chrome DevTools Protocol).
+    if (process.env.CPU || process.env.NET) {
+      const cdp = await ctx.newCDPSession(p);
+      if (process.env.CPU) await cdp.send('Emulation.setCPUThrottlingRate', { rate: +process.env.CPU });
+      if (process.env.NET) { await cdp.send('Network.enable'); await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: +process.env.NET * 125000, uploadThroughput: 1e6 }); }
+    }
     p.on('pageerror', (e) => errs.push(e.message));
     p.on('console', (m) => m.type() === 'error' && !/ERR_FAILED|fonts|supabase/i.test(m.text()) && errs.push(m.text()));
     p.on('response', async (res) => { try { const dir = new URL(res.url()).pathname.split('/').filter(Boolean)[0] || '/'; if (!/^(sprites|sprites-hd|normals|normals-hd|grounds|grounds-rm|cliffs|cliffs-rm|cliffs-hd)$/.test(dir)) return; bytes[dir] = (bytes[dir] || 0) + (await res.body()).length; } catch (_) {} });
