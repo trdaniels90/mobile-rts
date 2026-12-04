@@ -4954,6 +4954,10 @@ and not a phone):
     time in `G.log.mortarPush[side]`. For the paired human games (owner: if the push keeps arriving before a practical
     response, test the Operations Compound 30 s slower). `tools/sim/rebels.js` prints it per side; `OPS_TIME=<s>` sets the
     Compound's build time for a run.
+  - **Mortar push, computer stand-in (2026-12-04; the paired human games are still to play):** Normal AI, bridge, 4 pairings x 2
+    seeds, 25 min. Compound at its own time (21.6 s): the escorted two-mortar push on a defended position came in 4 of 8, at
+    15.9 to 24.3 min, against defenders already holding 48 to 131 armed units and 10 to 21 defences. Compound 30 s slower: 3 of
+    8, at 14.2 to 24.9 min. The computer never pushes early, so this says nothing yet about a human rush; no change made.
   - **Building art list:** Field Headquarters, Ore Yard, Barracks, Vehicle Works, Route Post, Rocket Emplacement, Operations
     Compound. Order: Skirmisher and Route Post first, then the Radar Truck and Vehicle Works together; then the Pike Carrier,
     Mortar Truck, Militia and Rocket Crew. Rebel models go in `REBEL_MODELS` (models.js), which lookstructs.js uses for the
