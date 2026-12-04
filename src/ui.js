@@ -19,6 +19,7 @@
     stripL: $('stripL'), stripR: $('stripR'), strips: document.querySelector('.sb-strips'),
     autoBtn: $('autoBtn'), allyBtn: $('allyBtn'), giveBtn: $('giveBtn'), returnBtn: $('returnBtn'), autoLabel: document.querySelector('#autoBtn small'), menuBtn: $('menuBtn'), clock: $('clock'),
     eva: $('eva'), selbar: $('selbar'), selName: $('selName'), selHp: $('selHp'), selBtns: $('selBtns'),
+    repairBtn: $('repairBtn'), sellBtn: $('sellBtn'), modeTag: $('modeTag'), fixBar: $('fixBar'),
     placebar: $('placebar'), placeText: $('placeText'), placeOk: $('placeOk'), placeCancel: $('placeCancel'),
     menu: $('menu'), menuTitle: $('menuTitle'), menuSub: $('menuSub'),
     startBtn: $('startBtn'), resumeBtn: $('resumeBtn'), quitBtn: $('quitBtn'), boxBtn: $('boxBtn'),
@@ -675,6 +676,39 @@
       g.fillStyle = '#ffd65a'; g.fillRect(x, y - 1, 1, 1); g.fillRect(x - 1, y, 3, 1); g.fillRect(x - 2, y + 1, 2, 1); g.fillRect(x + 1, y + 1, 2, 1);
     }
   }
+  // Repair or Sell mode (computers, PC test build): the structure under the pointer outlined, yellow (repair), red (sell)
+  // or grey (not one this mode can take), with what a click there does; the structure picked to sell stays outlined.
+  let fixLabel = null;
+  function fixPreview(g) {
+    const under = hover.in && !gesture ? fixTarget(s2w(hover.x, hover.y)) : null;
+    let tag = null;
+    const show = (b, col, text) => {
+      const [x0, y0, x1, y1] = bldBox(b);
+      g.save();
+      g.strokeStyle = '#000'; g.lineWidth = 2; g.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      g.strokeStyle = col; g.lineWidth = 1; g.setLineDash([3, 2]); g.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      g.restore();
+      if (text) tag = { text, col, x: ((x0 + x1) / 2 - cam.x) * cam.z, y: (y0 - cam.y) * cam.z };
+    };
+    const armed = fixMode === 'sell' && sellArmed && sellReady(sellArmed) ? sellArmed : null;
+    if (armed && armed !== under) show(armed, '#ff4a3a', `SELL $${sellValue(armed)}?`);
+    if (under) {
+      if (fixMode === 'repair') show(under, canFix(under) ? '#ffd23e' : '#9a9a90', canFix(under) ? (under.repairing ? 'STOP REPAIR' : 'REPAIR') : under.team === G.me ? 'NOT DAMAGED' : '');
+      else show(under, canSell(under) ? '#ff4a3a' : '#9a9a90', !canSell(under) ? (under.team === G.me && under.type === 'cy' ? 'CANNOT SELL' : '')
+        : under === armed ? `CLICK AGAIN: SELL FOR $${sellValue(under)}` : `SELL FOR $${sellValue(under)}`);
+    }
+    fixTag(tag);
+  }
+  // The label over the outlined structure: on the screen, so it stays sharp at every zoom.
+  function fixTag(tag) {
+    if (!fixLabel) { if (!tag) return; fixLabel = document.createElement('div'); fixLabel.id = 'fixLabel'; document.body.append(fixLabel); }
+    fixLabel.hidden = !tag;
+    if (!tag) return;
+    const r = canvas.getBoundingClientRect();
+    if (fixLabel.textContent !== tag.text) fixLabel.textContent = tag.text;
+    fixLabel.style.color = tag.col; fixLabel.style.borderColor = tag.col;
+    fixLabel.style.left = Math.round(r.left + tag.x) + 'px'; fixLabel.style.top = Math.round(r.top + tag.y - 4) + 'px';
+  }
   function brackets(g, x0, y0, x1, y1) {
     x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
     g.fillStyle = '#f2f2ea';
@@ -1169,6 +1203,7 @@ function draw() {
         if (held) brackets(v, ...bx);
         if (held || G.t - h.hitT < 3 || aimSpan) drawHealth(v, h, (bx[0] + bx[2]) / 2, bx[1] - 6, Math.min(40, h.w * 14));
       }
+      if (fixMode) fixPreview(v); else if (fixLabel && !fixLabel.hidden) fixTag(null);
       // Attack confirmations (PC test build): over the units, with the selection brackets, so the target's sprite never hides them.
       for (const fx of G.effects) {
         if (fx.type !== 'ordAtk' || !(fx.t >= 0) || fx.x < x0 || fx.x > x1 || fx.y < y0 || fx.y > y1) continue;
@@ -1545,7 +1580,55 @@ function draw() {
   let aimDrop = null;   // UNLOAD AT: the loaded naval Transports waiting for the tap that says where to land them
   // units: the hotkey's selection (keys.js 'amove'); null for every unit, as the AUTO picker's Attack move.
   let aimMoveUnits = null;
-  function setAimMove(on, units) { aimMove = !!on; aimMoveUnits = on && units && units.length ? units : null; ui.autoBtn.classList.toggle('amove', aimMove); }
+  function setAimMove(on, units) { if (on) endFix(); aimMove = !!on; aimMoveUnits = on && units && units.length ? units : null; ui.autoBtn.classList.toggle('amove', aimMove); }
+  // Repair and Sell modes (computers, PC test build: the REPAIR and SELL buttons under the radar). Repair: each click on a
+  // damaged structure of yours starts (or stops) its repair, as many as you like, until the mode is called off. Sell: a
+  // click picks a structure (shown with its price), a second click on it within SELL_WAIT sells it, then the mode ends.
+  // Esc, a right-click or the lit button again calls a mode off; any other aimed order (attack ground, unload at, attack
+  // move, rally, placing, a power) ends it. Both go through setRepair and sellStructure, as the touch panel's buttons.
+  const FIX_UI = PC_PROTO && !isTouch, SELL_WAIT = 2500;
+  let fixMode = null, fixSellAt = 0;
+  function endFix() { if (fixMode) setFix(null); }
+  function setFix(mode) {
+    mode = FIX_UI && G && mode ? mode : null;
+    if (mode) { aimSpan = null; aimDrop = null; if (aimMove) setAimMove(false); if (G.place) endPlace(); }
+    fixMode = mode; sellArmed = null; selSig = '';
+    if (!mode && fixLabel) fixLabel.hidden = true;
+    if (!FIX_UI) return;
+    ui.repairBtn.setAttribute('aria-pressed', String(mode === 'repair'));
+    ui.sellBtn.setAttribute('aria-pressed', String(mode === 'sell'));
+    document.body.classList.toggle('fix-repair', mode === 'repair');
+    document.body.classList.toggle('fix-sell', mode === 'sell');
+    ui.modeTag.hidden = !mode;
+    ui.modeTag.dataset.mode = mode || '';
+    ui.modeTag.textContent = mode === 'repair' ? 'REPAIR: click your damaged structures \u00b7 Esc or right-click to stop'
+      : mode === 'sell' ? 'SELL: click a structure, then click it again to sell \u00b7 Esc or right-click to cancel' : '';
+  }
+  const fixTarget = (w) => { const e = pick(w.x, w.y, 6 / cam.z); return e && e.kind === 'bld' ? e : null; };
+  const canFix = (b) => !!b && b.alive && b.team === G.me && b.buildT >= 1 && b.sellT <= 0 && (b.hp < b.maxHp || b.repairing);
+  const canSell = (b) => !!b && b.alive && b.team === G.me && b.type !== 'cy' && b.sellT <= 0;
+  const sellValue = (b) => Math.floor(b.def.cost * 0.5 * b.hp / b.maxHp);   // (as world.js pays it)
+  const sellReady = (b) => sellArmed === b && b.alive && b.sellT <= 0 && performance.now() - fixSellAt < SELL_WAIT;
+  function fixTap(w) {
+    const b = fixTarget(w);
+    if (fixMode === 'repair') {
+      if (!canFix(b)) return { cur: 'invalid', run: () => evaCalm(!b ? 'Click a damaged structure of yours' : b.team !== G.me ? 'Only your own structures can be repaired'
+        : b.sellT > 0 ? 'That structure is being sold' : b.buildT < 1 ? 'That structure is still being built' : 'That structure is not damaged', 3) };
+      return { cur: 'repair', run: () => { const on = !b.repairing; setRepair(b, on); Sound.play('click'); evaCalm(on ? `Repairing the ${b.def.name}` : 'Repair stopped', 2); } };
+    }
+    if (!canSell(b)) return { cur: 'invalid', run: () => evaCalm(!b ? 'Click a structure of yours to sell' : b.team !== G.me ? 'Only your own structures can be sold'
+      : b.type === 'cy' ? 'The Construction Yard cannot be sold' : 'That structure is already being sold', 3) };
+    return { cur: 'sell', run: () => {
+      const now = performance.now();
+      if (sellReady(b)) {
+        if (now - fixSellAt < WALL_SELL_GAP) return;   // (a double click never sells: the confirming click is a click of its own)
+        sellStructure(b); if (G.selection.includes(b)) select([]);
+        eva('Structure sold'); Sound.play('sell'); setFix(null); return;
+      }
+      sellArmed = b; fixSellAt = now; selSig = '';
+      evaCalm(`Click the ${b.def.name} again to sell it for $${sellValue(b)}`, 3);
+    } };
+  }
   const WALL_SELL_GAP = 600;   // ms: a second tap on your own wall sooner than this is part of a double tap, not a confirmation
   // A click on the battlefield, in two parts (PC controls, 2026-12-02): resolveTap decides what the click would do and changes
   // nothing ({ cur, run }: cur is the cursor that order shows, run carries it out), so the mouse pointer's cursor (hoverCursor)
@@ -1559,6 +1642,7 @@ function draw() {
     const w = s2w(sx, sy);
     if (Chat.armed || (alt && Chat.canPing)) return { cur: 'arrow', run: () => Chat.ping(w.x, w.y) };   // a map ping for allies (chat.js)
     if (G.place) return { cur: 'arrow', run: () => placeTap(w) };
+    if (fixMode) return fixTap(w);
     if (aimMove) {   // Attack move (picked under the AUTO button): this tap is the spot; one trip, then it is off again
       const units = (aimMoveUnits || G.entities).filter((e) => e.kind === 'unit' && e.team === G.me && canAttackMove(e));
       if (!units.length) return { cur: 'invalid', run: () => { setAimMove(false); evaCalm('No units to send', 3); } };
@@ -1755,6 +1839,16 @@ function draw() {
         P.line(16, 2, 16, 18, 'g', 3); P.path([[9, 11], [16, 18], [23, 11]], 'g', 2);
         P.line(15, 3, 15, 15, 'G', 1);
       }],
+      // (PC test build) repair: a wrench, its open jaw at the hot spot; sell: a gold dollar sign.
+      repair: [21, 11, (P) => {
+        P.line(6, 27, 18, 15, 's', 4); P.line(7, 25, 17, 15, 'S', 1);
+        P.ring(21, 11, 5, 's', 3, (t) => t > 4.9 && t < 6.2); P.ring(21, 11, 5, 'S', 1, (t) => t < 3.3 || t > 4.6);
+        P.rect(5, 26, 3, 3, 'W');
+      }],
+      sell: [16, 16, (P) => {
+        P.path([[22, 9], [19, 6.5], [13, 6.5], [10, 9.5], [11, 13], [21, 18], [22, 22], [19, 25.5], [13, 25.5], [9.5, 22.5]], 'y', 3);
+        P.line(16, 3, 16, 29, 'y', 2); P.line(15, 4, 15, 8, 'Y', 1);
+      }],
       invalid: [16, 16, (P) => { P.ring(16, 16, 10, 's', 3); P.line(9, 9, 23, 23, 'r', 3); P.ring(16, 16, 10, 'S', 1, (t) => t < 3.4 || t > 4.4); }],
     };
     const url = (cv, k) => { if (k === 1) return cv.toDataURL('image/png'); const c = document.createElement('canvas'); c.width = c.height = cv.width * k; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(cv, 0, 0, c.width, c.height); return c.toDataURL('image/png'); };
@@ -1781,9 +1875,10 @@ function draw() {
   }
   // The command buttons carry the same pictures (computers): ATTACK, ATTACK GROUND, UNLOAD AT.
   const BTN_ICON = { hunt: 'attack', span: 'attackGround', dropat: 'unload' };
+  const ICON_ONLY = ['repair', 'sell'];   // (the REPAIR and SELL buttons by the radar)
   if (!isTouch) {
     const st = document.createElement('style');
-    st.textContent = Object.values(BTN_ICON).map((n) => { const i = PIX.icon(n); return `.cmd-ico-${n}::before{content:"";display:inline-block;width:16px;height:16px;margin:0 5px -3px 0;image-rendering:pixelated;background:-webkit-image-set(url(${i.one}) 1x,url(${i.two}) 2x) center/16px 16px no-repeat}`; }).join('\n')
+    st.textContent = Object.values(BTN_ICON).concat(ICON_ONLY).map((n) => { const i = PIX.icon(n); return `.cmd-ico-${n}::before{content:"";display:inline-block;width:16px;height:16px;margin:0 5px -3px 0;image-rendering:pixelated;background:-webkit-image-set(url(${i.one}) 1x,url(${i.two}) 2x) center/16px 16px no-repeat}`; }).join('\n')
       + '\n#selBtns button[aria-pressed="true"].cmd-armed{outline:2px solid #ffd23e;outline-offset:-2px}';
     document.head.append(st);
   }
@@ -1813,6 +1908,7 @@ function draw() {
   // Structure placement
   // ---------------------------------------------------------------------------
   function beginPlace(type) {
+    endFix();
     G.place = { type };
     select([]);
     const d = BUILD_DEFS[type];
@@ -1823,6 +1919,7 @@ function draw() {
   }
   // Airfield powers use the same bar: the first tap aims, a second tap (or LAUNCH) calls it in.
   function beginTarget(key) {
+    endFix();
     G.place = { power: key };
     select([]);
     ui.placeText.textContent = key === 'assault' ? `${isTouch ? 'Tap' : 'Click'} where the troops should land` : `${isTouch ? 'Tap' : 'Click'} the map to target the ${POWERS[key].name}`;
@@ -1843,6 +1940,7 @@ function draw() {
   }
   // Rally: the next tap on the map is where this building's new units go.
   function beginRally(b) {
+    endFix();
     G.place = { rally: b };
     ui.placeText.textContent = `${isTouch ? 'Tap' : 'Click'} where new units from this ${b.def.name} should go`;
     ui.placeOk.hidden = true;
@@ -1851,6 +1949,7 @@ function draw() {
   // Walls and gates: the first tap is where the line starts, the next where it ends (tap again to move the end),
   // then BUILD. The bar says how many pieces can stand and what they cost. It stays in wall mode for the next line.
   function beginWall(kind) {
+    endFix();
     G.place = { wall: kind };
     select([]);
     ui.placeOk.textContent = 'BUILD';
@@ -2044,7 +2143,7 @@ function draw() {
     const p = local(e);
     pointers.set(e.pointerId, p);
     if (e.pointerType === 'mouse') {
-      if (e.button === 2) { if (G && G.place) endPlace(); else if (G) select([]); return; }
+      if (e.button === 2) { if (fixMode) setFix(null); else if (G && G.place) endPlace(); else if (G) select([]); return; }
       if (e.button === 1) { gesture = { type: 'pan', id: e.pointerId, sx: p.x, sy: p.y, moved: true }; return; }
       gesture = { type: 'maybeBox', id: e.pointerId, sx: p.x, sy: p.y, ex: p.x, ey: p.y, moved: false, shift: e.shiftKey, alt: e.altKey };
       return;
@@ -2131,6 +2230,7 @@ function draw() {
     keys.add(k);
     if (act === 'cancel') {
       if (Chat.armed) Chat.disarm();
+      else if (fixMode) setFix(null);
       else if (Keys.NEW && (aimSpan || aimDrop || aimMove)) { aimSpan = null; aimDrop = null; setAimMove(false); selSig = ''; }
       else if (G.place) endPlace(); else select([]);
     }
@@ -2666,6 +2766,7 @@ function draw() {
     buildReadyWas = buildReady;
     updateSelbar();
     updateSquads();
+    updateFixBar();
   }
 
   // Context buttons for the current selection.
@@ -2694,8 +2795,10 @@ function draw() {
         if (bld.rally) btns.push(['norally', 'NO RALLY']);
       }
       if (bld.type === 'tech' && bld.buildT >= 1) { const r = G.teams[G.me].research; btns.push(['upgrades', r ? `UPGRADES ${Math.floor(r.progress * 100)}%` : 'UPGRADES']); }
-      btns.push(['repair', bld.repairing ? 'REPAIRING' : 'REPAIR']);
-      if (bld.type !== 'cy') btns.push(['sell', sellArmed === bld ? 'CONFIRM' : 'SELL']);
+      if (!FIX_UI) {   // (computers, PC test build: REPAIR and SELL are the buttons under the radar)
+        btns.push(['repair', bld.repairing ? 'REPAIRING' : 'REPAIR']);
+        if (bld.type !== 'cy') btns.push(['sell', sellArmed === bld ? 'CONFIRM' : 'SELL']);
+      }
     }
     btns.push(['close', '✕']);
     return btns;
@@ -2721,6 +2824,40 @@ function draw() {
       ui.selBtns.innerHTML = btns.map(([a, l]) => `<button type="button" data-act="${a}"${ico(a)}${(a === 'repair' && bld && bld.repairing) || armed[a] ? ' aria-pressed="true"' : ''}>${l}</button>`).join('');
     }
     selMore();
+  }
+  // Computers, PC test build: one structure selected, its panel stands just above it on the screen (just below when there
+  // is no room above), follows it as the view pans and zooms, stays on the battlefield clear of the top strip and the
+  // sidebar, and is hidden while the structure is off the battlefield. Units' panel: where it was (style.css).
+  let anchored = false;
+  function placeSelbar() {
+    const sb = ui.selbar, sel = G && !sb.hidden ? G.selection.filter((e) => e.alive) : [];
+    const b = sel.length === 1 && sel[0].kind === 'bld' ? sel[0] : null;
+    if (!b) { if (anchored) { anchored = false; sb.classList.remove('anchored'); sb.style.left = sb.style.top = sb.style.visibility = ''; } return; }
+    if (!anchored) { anchored = true; sb.classList.add('anchored'); }
+    const r = canvas.getBoundingClientRect(), f = fieldRect(), side = $('sidebar').getBoundingClientRect();
+    let y1 = f.y1;
+    if (side.height && side.top > r.top + r.height / 2) y1 = Math.min(y1, side.top - r.top);   // (a console along the bottom: portrait windows)
+    const [a0, b0, a1, b1] = bldBox(b), sx0 = (a0 - cam.x) * cam.z, sy0 = (b0 - cam.y) * cam.z, sx1 = (a1 - cam.x) * cam.z, sy1 = (b1 - cam.y) * cam.z;
+    if (sx1 < f.x0 || sx0 > f.x1 || sy1 < f.y0 || sy0 > y1) { sb.style.visibility = 'hidden'; return; }
+    const W = sb.offsetWidth, H = sb.offsetHeight, M = 6;
+    let x = (sx0 + sx1) / 2 - W / 2, y = sy0 - H - M;
+    if (y < f.y0 + M) y = sy1 + M;   // no room above: just below
+    x = Math.max(f.x0 + M, Math.min(f.x1 - W - M, x));
+    y = Math.max(f.y0 + M, Math.min(y1 - H - M, y));
+    sb.style.left = Math.round(r.left + x) + 'px'; sb.style.top = Math.round(r.top + y) + 'px'; sb.style.visibility = '';
+  }
+  // REPAIR and SELL by the radar: shown in a battle you command (not watching or a replay); a press turns its mode on, a
+  // second press off.
+  let fixShown = null;
+  function updateFixBar() {
+    const on = !!(FIX_UI && G && !G.over && !G.spectate && !(typeof Replay === 'object' && Replay.playing));
+    if (!on && fixMode) setFix(null);
+    if (on === fixShown) return;
+    fixShown = on; ui.fixBar.hidden = !on; document.body.classList.toggle('pc-fix', on);
+  }
+  if (FIX_UI) {
+    ui.repairBtn.addEventListener('click', () => { if (G) setFix(fixMode === 'repair' ? null : 'repair'); Sound.play('click'); });
+    ui.sellBtn.addEventListener('click', () => { if (G) setFix(fixMode === 'sell' ? null : 'sell'); Sound.play('click'); });
   }
   // The fade on the selection buttons' right edge (touch screens), while some are scrolled out of sight.
   function selMore() { const b = ui.selBtns; b.classList.toggle('more', b.scrollLeft + b.clientWidth < b.scrollWidth - 2); }
@@ -2750,8 +2887,8 @@ function draw() {
       if (apcs.length) commandUnload(apcs);
       Sound.ack(apcs.length ? 'veh' : 'air');
     }
-    else if (act === 'dropat') { aimDrop = own.filter((x) => x.kind === 'unit' && x.def.ferry && (x.cargo || []).length); evaCalm('Tap where to unload', 5); }
-    else if (act === 'span') { aimSpan = own.filter((u) => u.kind === 'unit' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.cls === 'air')); evaCalm('Tap the ground to attack', 5); }
+    else if (act === 'dropat') { endFix(); aimDrop = own.filter((x) => x.kind === 'unit' && x.def.ferry && (x.cargo || []).length); evaCalm('Tap where to unload', 5); }
+    else if (act === 'span') { endFix(); aimSpan = own.filter((u) => u.kind === 'unit' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.cls === 'air')); evaCalm('Tap the ground to attack', 5); }
     else if (act === 'guard') beginGuard(own.filter((u) => u.kind === 'unit' && !u.def.harvester));
     else if (act === 'stop') commandStop(own.filter((u) => u.kind === 'unit'));
     else if (act === 'svc') { commandRepair(own.filter((u) => canService(u) && u.hp < u.maxHp)); eva('To the Service Depot'); Sound.ack('veh'); }
@@ -3501,6 +3638,7 @@ function draw() {
     }
     guard('chat', Chat.tick);
     if (!isTouch) guard('cursor', hoverCursor);
+    if (FIX_UI) guard('selbar', placeSelbar);
     if (PC_PROTO) guard('probe', () => pcProbe(now));
     guard('cameos', warmCameos);
     if (G && !G.paused) guard('sprites', () => warmSprites(2, ...Object.values(s2w(W / 2, H / 2))));
@@ -3603,7 +3741,7 @@ function draw() {
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
   const diagStart = (map, seed) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { set mapId(v) { mapId = v; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
+  window.__ps = { set mapId(v) { mapId = v; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have

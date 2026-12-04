@@ -4389,6 +4389,38 @@ the Field Manual rows), apply `supabase/settings.sql`, deploy the game server.
   refused and the kept keys returned, a fast-clock stamp is held to now and a later edit wins, a future-dated row reads as its
   write time and the next edit is kept, malformed and signed-out saves refused, anon denied.
 - **Test:** `tools/sim/keybinds.js` (see tools/sim/README.md).
+## PC controls, pass 5: the structure panel over the structure, Repair and Sell modes (2026-12-04, not released, PC test build on computers only, both modes, input and looks only)
+
+Behind `FIX_UI` in ui.js (`PC_PROTO && !isTouch`: the PC test build on a computer). Touch screens and production are as before.
+
+- **The structure panel (`placeSelbar`, every frame):** one structure selected (yours or not), the selection panel (`#selbar`,
+  class `anchored`, a compact style) stands just above it on the screen, centred on it, 6 px clear; just below when there is no
+  room above. It follows the structure as the view pans and zooms, is kept on the battlefield (`fieldRect`: under the top strip,
+  left of the sidebar; above the console in a portrait window), and is hidden (`visibility`) while the structure is off the
+  battlefield. Deselecting or the structure's end hides it as before (`updateSelbar`). Its buttons are DOM buttons over the
+  canvas, so a click on them never reaches the battlefield. A units' panel keeps its place at the top left.
+- **No REPAIR or SELL in the structure panel** on computers in the test build (the touch panel keeps both). Before this,
+  the desktop panel still had them (`selButtons`); RALLY, NO RALLY, PRIMARY and UPGRADES stay where they apply.
+- **REPAIR and SELL by the radar (`#fixBar`, a row of its own under the radar, `body.pc-fix`):** shown in a battle you
+  command, not when watching, in a replay or after the end.
+  - **Repair mode:** the wrench cursor over a structure of yours that is built, not being sold and damaged (or already
+    repairing: a click stops it); a click there toggles its repair (`setRepair`) and the mode stays on for the next.
+    Anything else shows the no cursor; a click there says why and does nothing.
+  - **Sell mode:** the dollar cursor over a structure of yours that is not the Construction Yard and not already being sold.
+    The structure under the pointer is outlined red with "SELL FOR $n" (`sellValue`: half its price times its health, as
+    world.js pays). The first click picks it ("CLICK AGAIN: SELL FOR $n"); a second click on it within 2.5 s
+    (`SELL_WAIT`, as the touch panel's CONFIRM) sells it (`sellStructure`) and ends the mode; a click sooner than 600 ms
+    (`WALL_SELL_GAP`, a double click) does nothing. The button pulses red, the battlefield gets a red frame and a bar at
+    the top says which mode is on (`#modeTag`).
+  - **Ending a mode:** Esc, a right-click, the lit button again, the other mode's button, or any other aimed order (ATTACK
+    GROUND, UNLOAD AT, Attack move, RALLY, placing a structure or wall, a power: `endFix`). A mode cancels a waiting attack
+    ground, unload or attack move.
+  - **Online:** `setRepair` and `sellStructure` are the same commands a guest already sends (netcore.js `COMMANDS`); the host
+    and server check them as before (own structures only).
+- **Cursors and icons:** `repair` (a wrench) and `sell` (a dollar sign) added to the pixel-art set (`PIX`); the buttons carry
+  the same pictures (`ICON_ONLY`).
+- **Test hooks:** `__ps.bldBox`, `__ps.fieldRect`, `__ps.fixMode` (read only).
+- **Test:** `tools/sim/pc-buildings.js` (see tools/sim/README.md). Screenshots: `plans/img/pc-buildings-*.png`.
 ## Saved games: three slots and saves in the account (2026-12-02, not released, single player skirmish only)
 
 Owner's picks (2026-12-02): keep the autosave and add **manual slots** (three), and when signed in every save follows the

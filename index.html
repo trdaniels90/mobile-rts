@@ -37,6 +37,7 @@
 <canvas id="game" aria-label="Battlefield"></canvas>
 
 <div id="eva" role="status" hidden></div>
+<div id="modeTag" role="status" hidden></div>
 
 <div id="selbar" hidden>
   <div class="sel-info"><span id="selName"></span><span id="selHp" class="bar"></span></div>
@@ -59,6 +60,11 @@
   <!-- Portrait on touch screens: folds the radar and build strips away for more battlefield (ui.js setFold). -->
   <button id="foldBtn" class="sb-fold touch-only" type="button" aria-expanded="true" aria-label="Hide the build console" title="Hide or show the build console"><span>▾</span></button>
   <div class="sb-radar"><canvas id="radar" aria-label="Radar"></canvas></div>
+  <!-- Computers, PC test build (ui.js setFix): Repair and Sell modes for structures, next to the radar. -->
+  <div id="fixBar" class="sb-fix" role="group" aria-label="Structures" hidden>
+    <button id="repairBtn" class="icon fix" type="button" aria-pressed="false" title="Repair: click your damaged structures, one after another (Esc, right-click or this button again to stop)"><span class="cmd-ico-repair"></span><small>REPAIR</small></button>
+    <button id="sellBtn" class="icon fix" type="button" aria-pressed="false" title="Sell: click a structure, then click it again to sell it (Esc, right-click or this button again to cancel)"><span class="cmd-ico-sell"></span><small>SELL</small></button>
+  </div>
   <div class="sb-buttons">
     <button id="autoBtn" class="icon auto" type="button" aria-pressed="false" title="Attack: Auto attack sends every idle unit to attack, then new ground units set out in groups of 10 and aircraft go straight away (when off, everything guards the base); Attack move sends every ground unit once to a spot you tap, fighting on the way"><span>⚔︎</span><small>AUTO</small></button>
     <button id="allyBtn" class="icon" type="button" aria-pressed="false" hidden title="Help ally: sends every idle ground unit to guard an ally's base, and new ones follow; press again to bring them home"><span>⛨</span><small>ALLY</small></button>

@@ -96,6 +96,27 @@ body.touch #menuBtn::after { content: ''; position: absolute; left: -6px; right:
   background: #000; border: 3px solid; border-color: var(--metal-lo) var(--metal-hi) var(--metal-hi) var(--metal-lo);
 }
 .sb-buttons { grid-area: buttons; display: flex; gap: 3px; min-width: 0; }
+/* Computers, PC test build: REPAIR and SELL in a row of their own under the radar (ui.js setFix). */
+body.pc-fix #sidebar { grid-template-rows: auto auto auto minmax(0, 1fr) auto; grid-template-areas: "radar" "fix" "buttons" "strips" "arrows"; }
+.sb-fix { grid-area: fix; display: flex; gap: 3px; min-width: 0; }
+.sb-fix[hidden] { display: none; }
+.sb-fix .icon { flex-direction: row; gap: 5px; min-height: 30px; }
+.sb-fix .icon small { font-size: 11px; letter-spacing: 0.05em; color: #d4d6cc; }
+.sb-fix .icon span::before { margin: 0 !important; }
+#repairBtn[aria-pressed="true"] { outline: 2px solid #ffd23e; outline-offset: -2px; background: #4a4214; }
+#repairBtn[aria-pressed="true"] small { color: #ffe27a; }
+#sellBtn[aria-pressed="true"] { outline: 2px solid #ff4a3a; outline-offset: -2px; background: #561a14; animation: sellPulse 1s steps(2) infinite; }
+#sellBtn[aria-pressed="true"] small { color: #ffb0a4; }
+@keyframes sellPulse { 50% { outline-color: #ffd0c8; } }
+#modeTag {
+  position: fixed; z-index: 7; top: calc(var(--ts) + 6px); left: calc(var(--gw) / 2); transform: translateX(-50%);
+  padding: 3px 12px; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap; pointer-events: none;
+  background: rgba(0,0,0,0.8); border: 2px solid #ffd23e; color: #ffe27a;
+}
+#modeTag[hidden], #fixLabel[hidden] { display: none; }
+#fixLabel { position: fixed; z-index: 6; transform: translate(-50%, -100%); padding: 1px 7px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap; pointer-events: none; background: rgba(0,0,0,0.8); border: 1px solid; }
+#modeTag[data-mode="sell"] { border-color: #ff4a3a; color: #ffb0a4; }
+body.fix-sell #game { box-shadow: inset 0 0 0 3px rgba(255, 74, 58, 0.7); }
 .icon {
   flex: 1 1 0; min-width: 0; min-height: 34px; padding: 1px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
   line-height: 1; color: #d4d6cc;
@@ -244,6 +265,12 @@ body.rm-side .cameo .nm { background: linear-gradient(180deg, transparent, rgba(
 #selBtns { display: flex; gap: 4px; flex-wrap: wrap; }
 #selBtns button { min-width: 44px; min-height: 34px; padding: 0 8px; font-weight: 700; font-size: 13px; letter-spacing: 0.05em; }
 #selBtns button[aria-pressed="true"] { color: var(--green); }
+/* Computers, PC test build: a structure's panel, compact, just above the structure (ui.js placeSelbar). */
+#selbar.anchored { max-width: 340px; padding: 3px; gap: 4px; }
+#selbar.anchored .sel-info { max-width: 130px; }
+#selbar.anchored #selName { font-size: 12px; }
+#selbar.anchored .bar { width: 70px; }
+#selbar.anchored #selBtns button { min-width: 34px; min-height: 26px; padding: 0 6px; font-size: 11px; }
 
 #placebar {
   position: fixed; z-index: 6;
