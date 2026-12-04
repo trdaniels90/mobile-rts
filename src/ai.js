@@ -1182,7 +1182,9 @@ function aiNaval(team) {
 // BIG_OUTPOST_GUNS guns and a yard of its own in the water beside it (aiOutpostYard), so its fleet keeps growing from there.
 const BIG_NAVY_YARDS = 2, BIG_NAVY_WANT = 14, BIG_NAVY_SAIL = 6, BIG_FERRY = 5, BIG_FERRY_MIN = 6, BIG_FERRY_WAIT = 150;
 const BIG_OUTPOST_GUNS = 4, BIG_OUTPOST_YARD_R = 16;
-const bigNavy = (team) => G.mapId === 'isles' && diffKeyOf(team) === 'hard' && !!(team.naval && team.naval.isle);
+// Single player only: a battle with at most one human side (an online team battle, where a computer fills a seat or takes
+// over from someone who left, keeps the usual navy).
+const bigNavy = (team) => G.mapId === 'isles' && diffKeyOf(team) === 'hard' && !!(team.naval && team.naval.isle) && G.teams.filter((t) => !t.isAI).length <= 1;
 // An Outpost (set up) with no yard of its own within BIG_OUTPOST_YARD_R cells, and a spot for one in reach of the buildings
 // there: { o, spot }, or null. (Looked for at most every 4 s: kept in team.naval.oYard.)
 function aiOutpostYard(team) {

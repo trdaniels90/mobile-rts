@@ -4,6 +4,14 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.04.2', date: '4 December 2026', title: 'Edge scrolling and a stronger navy', groups: [
+    ['Improved', [
+      'On Twin Isles, the computer on Hard builds a big navy: two Shipyards at home, up to 14 warships sailing out six at a time, bigger convoys, and four guns and a Shipyard at each Outpost. Skirmish only; other maps and difficulties are unchanged.',
+    ]],
+    ['Fixed', [
+      'Edge scrolling on a computer: the view scrolls at all four outer edges of the game, including the right edge beyond the sidebar, at the same speed and straight away. The border between the battlefield and the sidebar no longer scrolls, and hovering the sidebar\'s cards, tabs, radar and powers leaves the view still. It works the same in a window and in full screen.',
+    ]],
+  ] },
   { v: '2026.12.04.1', date: '4 December 2026', title: 'New computer controls and sidebar', groups: [
     ['New', [
       'Options → Controls: change any key. Your keys are saved on the computer and, signed in, in your account, so they follow you to another computer.',
