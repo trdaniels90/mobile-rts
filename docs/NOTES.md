@@ -4739,9 +4739,14 @@ Owner (2026-12-03): "the replays are jumpy ... the sound jump is really obvious,
 private prototype; it shipped early with 2026.12.03.4 (another session released the shared branch), and the owner then chose
 to apply `supabase/replays-chunked.sql` at once so Save replay kept working.
 
-- **Rate:** the game server and computers record 10 snapshots a second (every round), iPhones and other touch screens 5
-  (`COARSE` in replay.js). Was 2. The server makes at most one snapshot a step: at a test SPEED it cannot keep up with, steps
-  cover seconds and the snapshots thin out (tests: run at SPEED 2; `server-replay-chunks.js` checks every chunk is whole).
+- **Rate:** the game server and computers record 10 snapshots a second of battle, iPhones and other touch screens 5
+  (`COARSE` in replay.js). Was 2. On the server the recorder has its own timer in battle time (`R.recT`, carrying the
+  remainder); players and spectators keep the released rate, every third turn of the loop (`R.snapT`), which is about 7.5 a
+  second because the loop's timer fires about every 44 ms, not 33. Their snapshots are the server's biggest cost at a 3 v 3's
+  peak (in this container at minutes 12-16, 600-700 units: a step 11-30 ms, six players' snapshots 29-65 ms a round, the
+  recorder's 7-12 ms), so they were left alone. A round for the recorder alone holds the players' peers (netcore.js `hold`):
+  they get the held sounds and effects with their next snapshot (checked: a peer held half the rounds gets every one).
+  Tests run the server at SPEED 1: at a faster SPEED the loop cannot keep up late in a 3 v 3 and the recording thins.
 - **Chunks:** a recording is one gzip per minute of battle (`CHUNK_S`), each with its own header
   (`{k:'rh-replay', ..., t0, T0, chunk, cs}`) and a whole first snapshot (a fresh peer), so any chunk plays on its own and
   storage's 50 MB per file is never near (biggest seen: 1.1 MB on a phone, see below for the 3 v 3).
@@ -4770,5 +4775,8 @@ and not a phone):
   step 2.8 ms median, 22 ms at the 99th percentile; at most 5.6 MB unpacked, 4.5 MB gzipped kept, JS heap 94-142 MB.
 - **Chunk-boundary seek** (`replay-chunk-seek.js`, 599.9 and 600.3 s of that replay, 547 entities): watched, jumped and
   scrubbed back give the same build history, Compare and battle.
-- **Save interrupted and retried:** passes on a phone's copy (`replay-save-retry.js`) and on the server for a 35 min 3 v 3
-  (`server-replay-chunks.js`): the broken first save lists nothing, the retry sends only the missing chunks, one listing.
+- **Save interrupted and retried:** passes on a phone's copy (`replay-save-retry.js`) and on the server
+  (`server-replay-chunks.js`, a 3 v 3 on Berlin at 1x that ended itself at 30 min): the broken first save lists nothing, the
+  retry sends only the missing chunks (19 of 31), one listing; every chunk holds 600 snapshots. 46 MB in all, the biggest
+  chunk 3.5 MB (2 a second, one file: about 31 MB for a long 3 v 3). Supabase's free plan keeps 1 GB of files: about twenty
+  such replays.
