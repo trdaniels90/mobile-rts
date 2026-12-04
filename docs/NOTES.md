@@ -4754,3 +4754,12 @@ before; the ground, crag and sprite bakes' `--check` pass).
   All of this timing (askStats, cropStats, the 1-pixel draw) runs only with #groundtest (BootT.on), Codex on 72b5fbe: regular
   play keeps no per-batch list, and the canvas crop itself still works there. The 1-pixel draw times that call only, not a decode
   the browser finishes later.
+- **Codex on the iPhone pair of 7a193f2 (2026-12-04).** Same build, Three Crossings, standard / canvas: Start Game to playable
+  14.79 / 1.97 s; cutting before Start 3.35 / 12.42 s, after 11.55 / 0 s; but canvas had a 10.03 s slice before Start (soviets0,
+  33 sprites) with no crop over ~1 ms. soviets0 has 2,670 pictures and its last 14 are the structures ('S' keys), the only ones
+  canvas still cut with `createImageBitmap` (after thousands of canvas crops of the same sheet), so the final batch of 33 holds
+  them. lookstructs.js refuses those pictures anyway (the heavier structures are drawn), so the candidate: canvas mode leaves them
+  uncut (`lookStructs.refuses`, the same test as the refusal) and asks for no `createImageBitmap` per picture at all. Same sprite
+  cache contents as standard; the staged scene differs only in timed animations. With #groundtest the card adds each sheet's
+  createImageBitmap calls and pictures left uncut, the worst slice in parts (createImageBitmap calls as made, canvas crops, the
+  rest unmeasured, its sprite range), and a frame loop's worst gaps from page load by phase (menu, map screen, loading, play).

@@ -3359,6 +3359,19 @@ function draw() {
   // the ground's main-thread time, memory where the browser tells it (not on iPhone), and which ground actually loaded
   // (art.js RM.groundPath: live, baked pictures or the phone's compressed ground, and from where). Copy results copies it.
   const GT = /[?&#]groundtest\b/.test(location.search + location.hash) ? { st: 'wait', rows: [], el: null } : null;
+  // Responsiveness from navigation through play (Codex on the iPhone pair of 7a193f2): a frame loop of its own from here on,
+  // its worst gaps kept per phase: menu (to map pick), map screen (pick to Start Game), loading (Start to play), play.
+  if (GT) {
+    GT.resp = { menu: [], 'map screen': [], loading: [], play: [] }; GT.respFrom = performance.now();
+    let last = performance.now();
+    const tick = (now) => {
+      const gap = now - last; last = now;
+      const ph = !GT.pickAt || now < GT.pickAt ? 'menu' : !GT.goAt || now < GT.goAt ? 'map screen' : !(loadFor && loadFor.endAt) || now < loadFor.endAt ? 'loading' : 'play';
+      const W = GT.resp[ph]; if (gap > 50) { W.push([gap, now - gap]); W.sort((x, y) => y[0] - x[0]); if (W.length > 3) W.length = 3; }
+      if (GT.st !== 'done') requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
   const GT_LEGS = [[1, 0, 0.75], [0, 1, 0.75], [-1, 0, 0.75], [0.7, -0.7, 0.75], [1, 0, 2], [0, 1, 2], [-1, 0, 2], [0.7, -0.7, 2]], GT_LEG = 2.5;
   const gtHeap = () => (performance.memory ? performance.memory.usedJSHeapSize / 1048576 : null);
   function gtTick(now) {
@@ -3451,7 +3464,9 @@ function draw() {
     if (!S || !go) return [];
     const r = (v) => (v ? (v >= go ? '+' : '') + ((v - go) / 1000).toFixed(2) + 's' : '-'), d = (v) => (v / 1000).toFixed(2) + 's';
     const rsx = typeof GLR === 'object' && GLR && GLR.resStats ? GLR.resStats() : null, tr = rsx && rsx.tr;
-    const L = ['Loading stages (from Start Game):',
+    const L = ['Responsiveness from page load (worst frame gaps over 50 ms by phase, times from Start Game):',
+      '  ' + Object.entries(GT.resp || {}).map(([k, W]) => `${k}: ${W.length ? W.map(([g, t]) => Math.round(g) + ' ms at ' + r(t)).join(', ') : 'none'}`).join(' · '),
+      'Loading stages (from Start Game):',
       `  battle made ${r(S.since)} (loading card starts) · sprites in ${r(S.sprites)} · crags in ${r(S.crags)} · ground in ${r(S.ground)} · everything in ${r(S.ready)}`];
     {   // Sprite cutting on its own (Codex, cf5d3e5): when the last cut finished, even after play opened, and the main thread it
         // took (the 'asking' slices: the createImageBitmap or canvas calls themselves) with the worst single slice.
@@ -3468,7 +3483,8 @@ function draw() {
         const rt = performance.getEntriesByType ? performance.getEntriesByType('resource') : [];
         for (const k of names) {
           const A = AS[k], C = CS[k], e = rt.filter((x) => /\/(sprites|normals)(-hd|-rm)?\//.test(x.name) && x.name.includes('/' + k + '.')), net = [...new Set(e.map((x) => new URL(x.name).pathname.split('/').filter(Boolean).slice(-2, -1)[0] + ' ' + (x.transferSize > 0 ? 'network' : x.transferSize === 0 && x.decodedBodySize > 0 ? 'cache' : 'unknown')))].join(', ') || 'no timing';   // (warm or cold: a cached sheet skips its download)
-          L.push(`    ${k} [${net}]: ${A.n} slices, ${d(A.ms)}, worst ${Math.round(A.worst)} ms at ${r(A.worstAt)}` + (C ? ` · crops ${C.n}: canvases made ${d(C.alloc)}, drawImage ${d(C.draw)}, first 1-px draw of the sheet ${Math.round(C.touch)} ms (${C.touchN}; that call only, not a later decode), worst crop ${Math.round(C.max)} ms (${C.maxPart}) at ${r(C.maxAt)}, ${C.over50} over 50 ms` : ''));
+          const P = A.worstParts, wp = P ? ` (sprites ${P.from}-${P.to}: createImageBitmap ${P.cibN} calls ${Math.round(P.cib)} ms, canvas crops ${Math.round(P.crop)} ms, ${P.skipped} structure pictures skipped, unmeasured ${Math.round(P.rest)} ms)` : '';
+          L.push(`    ${k} [${net}]: ${A.n} slices, ${d(A.ms)} (createImageBitmap ${A.cibN || 0} calls ${Math.round(A.cib || 0)} ms as asked${A.skipped ? ', ' + A.skipped + ' structure pictures left uncut' : ''}), worst ${Math.round(A.worst)} ms at ${r(A.worstAt)}${wp}` + (C ? ` · crops ${C.n}: canvases made ${d(C.alloc)}, drawImage ${d(C.draw)}, first 1-px draw of the sheet ${Math.round(C.touch)} ms (${C.touchN}; that call only, not a later decode), worst crop ${Math.round(C.max)} ms (${C.maxPart}) at ${r(C.maxAt)}, ${C.over50} over 50 ms` : ''));
         }
       }
       if (BootT.lost) L.push(`  TIMING LIST FULL: ${BootT.lost} startup events past the 4,000 cap were not recorded, so slice counts and job times above are partial (the finish time is not)`);

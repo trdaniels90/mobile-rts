@@ -567,7 +567,7 @@ const SpriteSheets = (() => {
       if (t2 - t0 > cs.max) { cs.max = t2 - t0; cs.maxPart = t1 - t0 > t2 - t1 ? 'canvas made' : 'drawImage'; cs.maxAt = t0; }
       return c;
     };
-    const cut = (x, y, w, h, k) => (SPRITE_CUT === 'canvas' && k && k[0] !== 'S' ? Promise.resolve(crop(bmp, x, y, w, h)) : createImageBitmap(bmp, x, y, w, h));
+    const cut = (x, y, w, h, k) => (SPRITE_CUT === 'canvas' && k && k[0] !== 'S' ? Promise.resolve(crop(bmp, x, y, w, h)) : cib(bmp, x, y, w, h));
     // With the WebGL renderer (gl.js), the sheet's normal maps too (tools/bake-normals.js: normals/, the same layout),
     // if they were baked from these very sprites: each picture's goes with it (img._nrm), so it is not worked out in play.
     let nbmp = null;
@@ -581,11 +581,19 @@ const SpriteSheets = (() => {
     // and iPads (three per sprite with WebGL: picture, normals, shadow), so while no battle is loading (the start menu,
     // where this begins) each slice gets a few milliseconds and the menu answers between them; a battle's Loading card
     // takes bigger slices.
+    // (?spritecut=canvas, Codex on the iPhone pair of 7a193f2: a 10 s slice before Start in soviets0's last batch, where the
+    // 14 structure pictures sit, still cut with createImageBitmap after thousands of canvas crops of the same sheet, while
+    // no crop took over 1 ms. Those pictures are refused by lookstructs.js anyway (the heavier structures are drawn), so
+    // canvas mode leaves them uncut: it then asks for no createImageBitmap per picture at all.)
+    const skipS = SPRITE_CUT === 'canvas' && typeof lookStructs !== 'undefined' && lookStructs.refuses ? (k) => lookStructs.refuses(k, K) : null;
+    let bt = null;   // (#groundtest: the batch's own time per method, as each call is made)
+    const cib = (src, x, y, w, h) => { if (!bt) return createImageBitmap(src, x, y, w, h); const t = performance.now(), p = createImageBitmap(src, x, y, w, h); bt.cib += performance.now() - t; bt.cibN++; return p; };
     const one = async (e) => {
       if (gen !== g0 || spriteCache2.has(e[0])) return;
+      if (skipS && skipS(e[0])) { if (bt) bt.skipped++; return; }
       // (all three cuts asked for at once: what they cost on this thread falls inside the slice that asked)
       const cv = SPRITE_CUT === 'canvas' && e[0][0] !== 'S';
-      const pi = cut(e[1], e[2], e[3], e[4], e[0]), pn = nbmp ? (cv ? Promise.resolve(crop(nbmp, e[1], e[2], e[3], e[4])) : createImageBitmap(nbmp, e[1], e[2], e[3], e[4])) : null, ps = e.length > 7 ? cut(e[7], e[8], e[9], e[10], e[0]) : null;
+      const pi = cut(e[1], e[2], e[3], e[4], e[0]), pn = nbmp ? (cv ? Promise.resolve(crop(nbmp, e[1], e[2], e[3], e[4])) : cib(nbmp, e[1], e[2], e[3], e[4])) : null, ps = e.length > 7 ? cut(e[7], e[8], e[9], e[10], e[0]) : null;
       const s = { img: await pi, ox: e[5], oy: e[6] };
       s.img._ox = e[5]; s.img._oy = e[6];   // (uprightCtx)
       if (K > 1) s.img._k = K;
@@ -599,9 +607,18 @@ const SpriteSheets = (() => {
     for (let i = 0; i < sh.sprites.length && gen === g0;) {
       const rush = typeof G !== 'undefined' && G && !G.paused, t0 = performance.now(), batch = [];
       const Y = SPRITE_CUT === 'yield', minB = Y ? 1 : 4, budget = Y ? (rush ? 16 : 5) : rush ? 24 : 5;
+      if (BootT.on) bt = { cib: 0, cibN: 0, crop: cs ? cs.alloc + cs.draw : 0, skipped: 0, i0: i };
       while (i < sh.sprites.length && batch.length < 64 && (batch.length < minB || performance.now() - t0 < budget)) batch.push(one(sh.sprites[i++]));
       BootT.add('sprite cut (asking) ' + name, t0);   // (the slice's own time on this thread; the cuts finish later)
-      if (BootT.on) { const t1 = performance.now(), d = t1 - t0, A = askStats[name] || (askStats[name] = { n: 0, ms: 0, worst: 0, worstAt: 0, worstN: 0, list: [] }); A.n++; A.ms += d; A.list.push([t0, d]); if (d > A.worst) { A.worst = d; A.worstAt = t0; A.worstN = batch.length; } }
+      if (BootT.on) {
+        const t1 = performance.now(), d = t1 - t0, A = askStats[name] || (askStats[name] = { n: 0, ms: 0, worst: 0, worstAt: 0, worstN: 0, list: [] }); A.n++; A.ms += d; A.list.push([t0, d]); A.cibN = (A.cibN || 0) + bt.cibN; A.cib = (A.cib || 0) + bt.cib; A.skipped = (A.skipped || 0) + bt.skipped;
+        if (d > A.worst) {   // (the worst slice in parts: createImageBitmap calls as made, canvas crops, the rest unmeasured)
+          const cr = (cs ? cs.alloc + cs.draw : 0) - bt.crop;
+          A.worst = d; A.worstAt = t0; A.worstN = batch.length;
+          A.worstParts = { from: bt.i0, to: i - 1, cib: bt.cib, cibN: bt.cibN, crop: cr, skipped: bt.skipped, rest: d - bt.cib - cr };
+        }
+        bt = null;
+      }
       await Promise.all(batch);
       BootT.add('sprite cut (slice done) ' + name, t0);
       if (Y && rush) await new Promise((r) => setTimeout(r, 0));   // (?spritecut=yield: a real yield, so a frame can be drawn)

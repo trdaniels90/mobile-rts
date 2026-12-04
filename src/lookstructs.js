@@ -537,5 +537,7 @@ const lookStructs = (() => {
     LOOK.structs = on;
     for (const c of [typeof lampCache !== 'undefined' && lampCache, typeof aliveCache !== 'undefined' && aliveCache, dmgSpotCache]) if (c) c.clear();
   }
-  return { set };
+  // refuses(key, k): a baked picture of this key would be refused just above (art.js ?spritecut=canvas does not cut it at all)
+  const refuses = (k, kk) => atLoad && isS(k) && !(kk > 1 && SpriteSheets.manifest && SpriteSheets.manifest.structs);
+  return { set, refuses };
 })();
