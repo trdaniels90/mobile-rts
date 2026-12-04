@@ -35,6 +35,39 @@ Production keeps its keys and ignores saved bindings. Full notes: "PC controls, 
 None of the new defaults clashed with an existing key. Reserved (can't be bound): Tab, F5, F12, F11 (full screen), Enter
 (chat), Esc, 1–9 and the keypad numbers (groups), and the modifier keys. No binding fires with Ctrl, Alt or Cmd held.
 
+## Edge scrolling fix (`f904a79`, 2026-12-04, PC test build)
+
+**Private PC test build:** https://claude.ai/artifact/TsUDM4i4Fr7q9XtKfKpWfU, rebuilt with `--pctest` from `f904a79`,
+artifact version `1796377568-03d1`. The owner's build, the testers' build (`main`, 2026.12.04.1), the server and Supabase
+were not touched. Edge scrolling is on every computer, so this fix will reach them with the next release.
+
+**What was wrong:** the right zone was the seam between the battlefield and the sidebar, not the window's right edge. The
+top zone was just under the top strip. Only the battlefield tracked the pointer, and the HUD sides waited 150 ms first.
+
+**Now** (`src/ui.js`: `gameRect`, `edgePtr`, `edgeDir`):
+- **Zones:** each is 10 CSS px inside one of the four outer edges of the game. `gameRect` joins the battlefield, the top
+  strip and the sidebar, so the zones follow the game in a browser window, an embedded frame or full screen. The right
+  zone lies beyond the sidebar, and the seam no longer scrolls.
+- **Controls:** over a button, card, tab, the radar or a support power, only the outer 3 px gutter scrolls.
+- **Timing:** there is no wait on any side. All four sides and the corners pan at the same speed (`PAN_SPEED`, 875 px/s
+  on Normal).
+- **Stops:** when the pointer leaves the zone or the page, when the window loses focus or Options opens, when Edge scroll
+  is off, and during a middle-mouse drag.
+- **Unchanged:** wheel zoom and diagonals.
+
+### Test results
+
+| Test | Result |
+|---|---|
+| `tools/sim/edge-scroll.js` (new, real mouse). Window 1280x720, full screen, and a 1100x620 frame inside a page. Checks: the four edges and four corners; equal speed (175/175/175/175 in the window and in full screen); the seam, the middle, a card, a tab, the radar, a power and AUTO all stay still; the 3 px gutter on the radar and AUTO; stopping off the edge, out of the window or frame, in the background, with Options open and with Edge scroll off; middle-mouse drag; wheel zoom | PASS |
+| `tools/sim/pc-controls.js` (its edge checks now expect the seam to stay still and the window's right edge to pan at 875 px/s) | edge checks PASS. The "tank over ground" cursor check is flaky: two runs failed and one passed, and it also fails on the code before the fix |
+| `tools/sim/pc-sidebar.js`, `tools/sim/pc-powers.js`, `tools/sim/keybinds.js` | PASS |
+| `tools/sim/pc-buildings.js` | PASS. Earlier runs failed on a different check each time: pan overshoot, repair during a raid, sell, switching. A temporary log showed edge scrolling never fired in those runs |
+| Built single file (`--pctest`): starts with no errors on a desktop and on a phone | PASS |
+
+The "production" cases of pc-sidebar and pc-buildings now check a phone on the release build, because computers have had
+the tabbed sidebar and the panels since 2026.12.04.1.
+
 ## Desktop sidebar (tip `2cc767f`, 2026-12-04)
 
 PC test build on a computer only (`FIX_UI`); touch layouts unchanged. Notes: "PC controls, pass 6: the tabbed sidebar" in

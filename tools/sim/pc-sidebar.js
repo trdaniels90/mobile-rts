@@ -15,7 +15,7 @@
 // 7. A short window (1280x600): every part on screen, at least two rows of cards in view, the arrows scroll the grid.
 // 8. Online (the game server in this process, two guests): a guest's clicks on the Build and Defense tabs start both
 //    queues in the server's battle, and switching tabs leaves them running there.
-// 9. Touch screens (an emulated phone with the test build) and production: no tabs, the two columns as before.
+// 9. Touch screens (an emulated phone, with the test build and the release; on computers the release has it all since 2026.12.04.1): no tabs, the two columns as before.
 // With a shots dir: screenshots of each tab and the short window. Needs npm install in server/ for part 8. Ends PASS or FAIL.
 const { chromium, devices } = require('playwright');
 const root = process.argv[2], shots = process.argv[3] || '';
@@ -251,7 +251,7 @@ async function shot(p, name, clip) { if (shots) await p.screenshot({ path: `${sh
   for (const P of [A, B]) if (P.errs.length) check(false, 'online page errors: ' + P.errs.slice(0, 2).join(' | '));
 
   // ============ 9. touch screens and production ============
-  for (const [name, opts, q] of [['phone (test build)', { ...devices['iPhone 13 landscape'] }, '?pcproto=1'], ['production', null, '']]) {
+  for (const [name, opts, q] of [['phone (test build)', { ...devices['iPhone 13 landscape'] }, '?pcproto=1'], ['phone (release)', { ...devices['iPhone 13 landscape'] }, '']]) {
     ctx = await newCtx(b, opts); p = await open(ctx, q);
     await base(p); await p.waitForTimeout(1000); await loaded(p); await hud(p);
     const t = await p.evaluate(() => ({ tabs: !document.getElementById('tabBar').hidden, grid: !document.getElementById('tabGrid').hidden, cls: document.body.classList.contains('pc-tabs'),

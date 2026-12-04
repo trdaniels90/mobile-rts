@@ -14,7 +14,7 @@
 //    mode; a pick lapses after 2.5 s; the Construction Yard, an enemy's structure and ground refused; Esc cancels.
 // 4. Online (the game server in this process, two guests): Repair and Sell from a guest reach the server's battle; a
 //    refused target sends nothing.
-// 5. Touch screens (an emulated phone with the test build) and production: no REPAIR or SELL by the radar, the panel
+// 5. Touch screens (an emulated phone, with the test build and the release; on computers the release has it all since 2026.12.04.1): no REPAIR or SELL by the radar, the panel
 //    keeps REPAIR and SELL and stays in its old place.
 // With a shots dir: screenshots of the panel and the two modes (the mouse cursor drawn in). Needs npm install in server/
 // for part 4. Ends PASS or FAIL.
@@ -357,7 +357,7 @@ async function shot(p, name, at) {
   for (const P of [A, B]) if (P.errs.length) check(false, 'online page errors: ' + P.errs.slice(0, 2).join(' | '));
 
   // ============ 5. touch screens and production ============
-  for (const [name, opts, q] of [['phone (test build)', { ...devices['iPhone 13 landscape'] }, '?pcproto=1'], ['production', null, '']]) {
+  for (const [name, opts, q] of [['phone (test build)', { ...devices['iPhone 13 landscape'] }, '?pcproto=1'], ['phone (release)', { ...devices['iPhone 13 landscape'] }, '']]) {
     ctx = await newCtx(b, opts); p = await open(ctx, q);
     await base(p); await p.waitForTimeout(1000); await loaded(p);
     await p.evaluate(() => { G.selection = [__b.bar1]; }); await panel(p);
