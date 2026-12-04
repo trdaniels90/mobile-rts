@@ -331,7 +331,7 @@ const Replay = (() => {
   }
   function who(players) {
     const side = (a) => players.filter((p) => p.ally === a).map((p) => (p.ai ? `Computer${p.diff ? ' (' + p.diff + ')' : ''}` : esc(p.name || 'Commander')) +
-      ` <small>${p.faction === 'soviets' ? 'Soviets' : 'Allies'}</small>`).join(' & ');
+      ` <small>${factionName(p.faction)}</small>`).join(' & ');
     return `${side(0)} <i>vs</i> ${side(1)}`;
   }
   function rowHtml(r) {
@@ -921,7 +921,7 @@ const BuildPanel = (() => {
     const html = order().map((i) => {
       const t = G.teams[i], s = t.stats || {}, pw = t.power || { prod: 0, use: 0 }, low = pw.use > pw.prod;
       const more = open === i ? `<div class="bp-more"><span>Units destroyed <b>${s.killed || 0}</b></span><span>Structures destroyed <b>${s.bldKilled || 0}</b></span>
-        <span>Units lost <b>${s.lost || 0}</b></span><span>Structures lost <b>${s.bldLost || 0}</b></span><span>Ore mined <b>${money(s.harvested)}</b></span><span>${t.faction === 'soviets' ? 'Soviets' : 'Allies'} · Team ${t.ally + 1}</span></div>` : '';
+        <span>Units lost <b>${s.lost || 0}</b></span><span>Structures lost <b>${s.bldLost || 0}</b></span><span>Ore mined <b>${money(s.harvested)}</b></span><span>${factionName(t.faction)} · Team ${t.ally + 1}</span></div>` : '';
       return `<div class="bp-pl${t.out ? ' bp-out' : ''}${open === i ? ' bp-open' : ''}" data-p="${i}" role="button" tabindex="0" aria-expanded="${open === i}" style="--pc:${colour(i)}">
         <b>${esc(pname(i))}</b>${t.out ? '<small>beaten</small>' : ''}<span class="bp-c" title="Credits">${money(t.credits)}</span>
         <span class="${low ? 'bp-low' : ''}" title="Power: made / used">⚡${Math.round(pw.prod)}/${Math.round(pw.use)}</span><span title="Units destroyed">K ${s.killed || 0}</span></div>${more}`;
@@ -1089,7 +1089,7 @@ const BuildPanel = (() => {
       if (b === cur && !full) break;
     }
     else bands = `<p class="bp-wait">Reading the replay… ${Math.round(((X && X.progress) || 0) * 100)}%</p>`;
-    const heads = cols.map((i, k) => cell(k, `<div class="bp-ch" style="--pc:${colour(i)}"><b>${esc(pname(i))}</b><small>${G.teams[i].faction === 'soviets' ? 'Soviets' : 'Allies'} · Team ${G.teams[i].ally + 1} · ${money(G.teams[i].credits)}</small>
+    const heads = cols.map((i, k) => cell(k, `<div class="bp-ch" style="--pc:${colour(i)}"><b>${esc(pname(i))}</b><small>${factionName(G.teams[i].faction)} · Team ${G.teams[i].ally + 1} · ${money(G.teams[i].credits)}</small>
       <div class="bp-cnow">${making(G.teams[i]).map((m) => tile(m, i)).join('') || '<span class="bp-idle">idle</span>'}</div></div>`)).join('');
     const body = cmp.querySelector('.bp-cbody'), keepTop = body && !scroll ? body.scrollTop : null;
     cmp.innerHTML = `<header class="bp-ctop"><b>Build orders</b><small>aligned by match time · 30 s bands · click a row to pause there</small>${pickers}

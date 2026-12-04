@@ -2007,7 +2007,11 @@ const BattleBoot = { hook: null };
 // them, side 0 yours. Kept for tests: #maps [data-mode] (fill the places for a 1 v 1, 2 v 2 or 3 v 3), [data-map], [data-map-go].
 const MapSelect = (() => {
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-  const SIDES = [['allies', 'Allies'], ['soviets', 'Soviets']];
+  const SIDES = [['allies', 'Allies'], ['soviets', 'Soviets'], ['rebels', 'Rebels']];
+  // A computer's side (Rebels PROTOTYPE): Auto follows yours as before (your team plays your faction, Team 2 the other one: Allies
+  // against Soviets, Allies against Rebels), or a faction picked for it.
+  const AI_SIDES = [['auto', 'Auto']].concat(SIDES);
+  const isFaction = (f) => SIDES.some(([k]) => k === f);
   const WHO = [['closed', 'Closed'], ['easy', 'Easy Computer'], ['normal', 'Normal Computer'], ['hard', 'Hard Computer']];
   const PRESETS = ['1v1', '2v2', '3v3'];
   const MAX = 6, KEY = 'rh-lobby';
@@ -2024,7 +2028,7 @@ const MapSelect = (() => {
     try {
       const o = JSON.parse(localStorage.getItem(KEY));
       if (o && Array.isArray(o.slots) && o.slots.length === MAX) return o.slots.map((x, i) => ({
-        faction: i === 0 && x.faction === 'soviets' ? 'soviets' : 'allies',
+        faction: i === 0 ? (isFaction(x.faction) ? x.faction : 'allies') : isFaction(x.faction) ? x.faction : 'auto',
         who: i ? (WHO.some(([k]) => k === x.who) ? x.who : 'closed') : undefined, ally: i ? (x.ally ? 1 : 0) : 0 }));
     } catch (_) {}
     return null;
@@ -2034,7 +2038,7 @@ const MapSelect = (() => {
   const teamMax = (id) => { const m = MAPS[validMap(id)], half = m.spawns ? m.spawns.length / 2 : 4; return ANY_BATTLE ? half : Math.min(half, m.teamSize || 1); };
   const places = (id) => Math.min(MAX, teamMax(id) * 2);
   const open1 = (x, i) => i === 0 || x.who !== 'closed';
-  const factionOf = (x, i) => { const f = slots[0].faction; return i === 0 || x.ally === 0 ? f : f === 'allies' ? 'soviets' : 'allies'; };
+  const factionOf = (x, i) => { const f = slots[0].faction; if (i > 0 && isFaction(x.faction)) return x.faction; return i === 0 || x.ally === 0 ? f : f === 'allies' ? 'soviets' : 'allies'; };
   // The places in play on this map (closed ones and those past the map's room left out), as [slot, index].
   const inPlay = () => slots.map((x, i) => [x, i]).filter(([x, i]) => i < places(chosen) && open1(x, i));
   function problem() {
@@ -2066,7 +2070,7 @@ const MapSelect = (() => {
     const f = factionOf(x, i);
     return `<div class="rl-row${off ? ' rl-off' : ''}${i === 0 ? ' rl-me' : ''}">
       <div class="rl-c rl-name">${name}</div>
-      <div class="rl-c">${off ? '' : `<span class="rl-crest" data-faction="${f}"></span>${i === 0 ? sel('faction', i, SIDES, f, busy) : `<span class="rl-fixed">${f === 'allies' ? 'Allies' : 'Soviets'}</span>`}`}</div>
+      <div class="rl-c">${off ? '' : `<span class="rl-crest" data-faction="${f}"></span>${i === 0 ? sel('faction', i, SIDES, f, busy) : sel('faction', i, AI_SIDES, isFaction(x.faction) ? x.faction : 'auto', busy)}`}</div>
       <div class="rl-c">${c}</div>
       <div class="rl-c">${off ? '' : i === 0 ? '<span class="rl-fixed">Team 1</span>' : sel('ally', i, [['0', 'Team 1'], ['1', 'Team 2']], String(x.ally), busy)}</div>
     </div>`;
@@ -2120,6 +2124,7 @@ const MapSelect = (() => {
       const s = slots[i];
       s.ally = i % 2;
       s.who = i < size * 2 ? (was[i].who !== 'closed' ? was[i].who : 'normal') : 'closed';
+      s.faction = was[i].faction;
     }
   }
   // The battle as newWorld takes it.
@@ -2153,7 +2158,7 @@ const MapSelect = (() => {
       if (!t || busy) return;
       const x = slots[+t.dataset.slot];
       if (t.dataset.k === 'who') x.who = t.value;
-      else if (t.dataset.k === 'faction') x.faction = t.value === 'soviets' ? 'soviets' : 'allies';
+      else if (t.dataset.k === 'faction') x.faction = isFaction(t.value) ? t.value : +t.dataset.slot === 0 ? 'allies' : 'auto';
       else if (t.dataset.k === 'ally') x.ally = +t.value;
       keep(); render();
     });

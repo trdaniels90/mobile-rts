@@ -24,7 +24,17 @@ const FACTIONS = {
     alt: { main: '#c98a1e', light: '#efc062', dark: '#8c5c0e', deep: '#4e3206' },   // a teammate of the same faction: amber
     alt2: { main: '#8b4a9c', light: '#c487d2', dark: '#5c2a6a', deep: '#331439' },  // a third (3 v 3): purple
   },
+  // Rebels (PROTOTYPE, local branch only, release hold): a third faction of cheap, fast forces. Light sand, so they read
+  // apart from the six Allied and Soviet colours at a glance.
+  rebels: {
+    name: 'Rebels',
+    pal: { main: '#c8b07a', light: '#eadcb2', dark: '#8a7548', deep: '#4a3e24' },
+    alt: { main: '#a8643a', light: '#d89a6e', dark: '#6e3e20', deep: '#3c2010' },   // a teammate of the same faction: rust
+    alt2: { main: '#7d848c', light: '#b6bcc2', dark: '#50565c', deep: '#2a2e32' },  // a third (3 v 3): slate
+  },
 };
+// Faction names for screens that list sides (a missing or unknown faction reads as Allies, as before).
+const factionName = (f) => (FACTIONS[f] || FACTIONS.allies).name;
 
 // Veterancy, as in OpenRA's Red Alert: a unit is promoted when the cost of what it has destroyed reaches
 // `at` times its own cost. Each rank (index 0 = none, 4 = elite) multiplies the damage it deals (`fire`),
@@ -47,17 +57,17 @@ const VET = {
 // vehicles drive through and flatten it. gate: its own alliance passes, everyone else is stopped. Only ordered fire
 // (Attack ground) hurts them, and units on an Auto Attack that find their way walled off shoot a way through.
 const WALLS = {
-  sandbag:  { id: 1, name: 'Sandbags', cost: 25, hp: 100, factions: ['allies'], req: 'barracks', hard: true },
+  sandbag:  { id: 1, name: 'Sandbags', cost: 25, hp: 100, factions: ['allies', 'rebels'], req: 'barracks', hard: true },
   wire:     { id: 2, name: 'Barbed Wire', cost: 20, hp: 40, factions: ['soviets'], req: 'barracks', wire: true },
-  concrete: { id: 3, name: 'Concrete Wall', cost: 100, hp: 300, factions: ['allies', 'soviets'], req: 'factory', hard: true },
+  concrete: { id: 3, name: 'Concrete Wall', cost: 100, hp: 300, factions: ['allies', 'soviets', 'rebels'], req: 'factory', hard: true },
   // The Gate is three cells bought as one: its middle (id 4 lying west-east, 5 north-south, 7 north-west to south-east,
   // 8 north-east to south-west: a diagonal gate fits a diagonal wall, straight across the iso view) and an end either side (6).
   // The cells share one health and fall together (world.js gateCells). `part` kinds are never bought on their own.
-  gate:     { id: 4, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets'], req: 'factory', gate: true },
-  gateV:    { id: 5, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets'], req: 'factory', gate: true, part: true },
-  gateEnd:  { id: 6, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets'], req: 'factory', gate: true, part: true },
-  gateD:    { id: 7, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets'], req: 'factory', gate: true, part: true },
-  gateA:    { id: 8, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets'], req: 'factory', gate: true, part: true },
+  gate:     { id: 4, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets', 'rebels'], req: 'factory', gate: true },
+  gateV:    { id: 5, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets', 'rebels'], req: 'factory', gate: true, part: true },
+  gateEnd:  { id: 6, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets', 'rebels'], req: 'factory', gate: true, part: true },
+  gateD:    { id: 7, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets', 'rebels'], req: 'factory', gate: true, part: true },
+  gateA:    { id: 8, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets', 'rebels'], req: 'factory', gate: true, part: true },
 };
 const WALL_BY_ID = [null];
 for (const k in WALLS) { WALLS[k].key = k; WALL_BY_ID[WALLS[k].id] = WALLS[k]; }
@@ -150,7 +160,7 @@ const UNIT_DEFS = {
   // (world.js commandEngineer, captureBuilding). Cost, health, speed and sight
   // as Red Alert's (its speed 4 is the Rifle Infantry's).
   engineer: {
-    name: 'Engineer', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['allies', 'soviets'],
+    name: 'Engineer', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['allies', 'soviets', 'rebels'],
     cost: 500, hp: 25, armor: 'inf', speed: 32, sight: 4, r: 5, engineer: true,
   },
   // Bails out of a downed aircraft. Cannot be built.
@@ -171,6 +181,43 @@ const UNIT_DEFS = {
     cost: 300, hp: 45, armor: 'inf', speed: 32, sight: 5, r: 5,
     weapon: { dmg: 35, rof: 1.5, range: 120, wh: 'AT', proj: 'rocket' },
     weapon2: { dmg: 50, rof: 1.5, range: 180, wh: 'AT', proj: 'rocket', air: true, ground: false, fuel: 1.7, sound: 'redeye' },   // chases a little further than AA_FUEL
+  },
+  // --- Rebels (PROTOTYPE: placeholder looks drawn with existing models in the Rebel colours; `look` names the model) ---
+  // Militia: cheaper, quicker to train and a little faster than Rifle Infantry, with less health and a lighter rifle. Scouting,
+  // screening and early pressure. `time`: its own build time (data.js buildTime), shorter than the 3 s floor everyone else has.
+  militia: {
+    name: 'Militia', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['rebels'], look: 'rifle', time: 2.2,
+    cost: 75, hp: 40, armor: 'inf', speed: 36, sight: 5, r: 5,
+    weapon: { dmg: 6, rof: 1.3, range: 110, wh: 'RF', proj: 'bullet', burst: 3, gap: 0.12, splash: 12 },
+  },
+  // Rocket Crew: the Rocket Soldier's anti-armour rocket for less, but frailer, and a shorter, weaker shot at aircraft.
+  rcrew: {
+    name: 'Rocket Crew', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['rebels'], look: 'rocket',
+    cost: 250, hp: 35, armor: 'inf', speed: 32, sight: 5, r: 5,
+    weapon: { dmg: 35, rof: 1.5, range: 120, wh: 'AT', proj: 'rocket' },
+    weapon2: { dmg: 40, rof: 1.7, range: 150, wh: 'AT', proj: 'rocket', air: true, ground: false, fuel: 1.5, sound: 'redeye' },
+  },
+  // Skirmisher: a fast machine-gun truck (drawn as the Ranger for now). Quicker and cheaper than the Ranger, with less armour:
+  // for scouting and running down exposed Ore Trucks' escorts and infantry, not for a stand-up fight.
+  skirm: {
+    name: 'Skirmisher', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['rebels'], draw: 'jeep',
+    cost: 450, hp: 120, armor: 'light', speed: 112, turn: 5.5, sight: 7, r: 7, size: { len: 15, wid: 10 },
+    weapon: { dmg: 6, rof: 1.2, range: 96, wh: 'SA', proj: 'bullet', air: true, heliOnly: true, burst: 4, gap: 0.08 },
+  },
+  // Pike Carrier: a light, fast anti-armour vehicle with a fixed gun (the whole vehicle turns to aim, as the Tank Destroyer).
+  // Hits tanks nearly as hard as a Medium Tank's gun, a little further, but has light armour and little health: it wins by
+  // flanking and shooting first, and loses a straight fight with tanks in the open.
+  pike: {
+    name: 'Pike Carrier', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['rebels'], draw: 'tank', fixed: true,
+    cost: 650, hp: 200, armor: 'light', speed: 78, turn: 3.4, sight: 6, r: 8, size: { len: 18, wid: 12, tur: 3.5, barrel: 12, td: true, light: true, tz: 5 },
+    weapon: { dmg: 42, rof: 1.8, range: 126, wh: 'TD', proj: 'shell', sound: 'cannonLight' },
+  },
+  // Mortar Truck: lobs mortar rounds in a high arc (drawn as the Artillery for now): shorter reach and lighter rounds than the
+  // Artillery or V2, but cheaper and earlier (a Radar Dome, no Tech Center). Fragile: it needs an escort.
+  mortar: {
+    name: 'Mortar Truck', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['dome'], factions: ['rebels'], draw: 'arty', fixed: true,
+    cost: 550, hp: 120, armor: 'light', speed: 60, turn: 2.4, sight: 5, r: 8, size: { len: 18, wid: 12, tur: 0, barrel: 11 },
+    weapon: { dmg: 60, rof: 3.2, range: 230, wh: 'ART', proj: 'artyshell', splash: 20, spread: 18 },
   },
   ranger: {
     name: 'Ranger', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['allies'], draw: 'jeep',
@@ -232,13 +279,13 @@ const UNIT_DEFS = {
     weapon: { dmg: 240, rof: 7, range: 340, wh: 'HE', proj: 'v2', splash: 30, spread: 12 },
   },
   harv: {
-    name: 'Ore Truck', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['allies', 'soviets'], draw: 'harv',
+    name: 'Ore Truck', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['allies', 'soviets', 'rebels'], draw: 'harv',
     cost: 1400, hp: 600, armor: 'heavy', speed: 42, turn: 3, sight: 4, r: 10, size: { len: 24, wid: 15 },
     harvester: true, capacity: 1000,
   },
   // Drives out to a distant ore field and deploys into an Outpost, which lets its side build there.
   fob: {
-    name: 'Mobile Outpost', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['allies', 'soviets'], draw: 'fob',
+    name: 'Mobile Outpost', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['allies', 'soviets', 'rebels'], draw: 'fob',
     cost: 1000, hp: 500, armor: 'heavy', speed: 35, turn: 2.5, sight: 5, r: 10, size: { len: 22, wid: 14 }, deploys: 'outpost',
   },
   // Armoured personnel carriers (OpenRA's APC: $850, 300 health, heavy armour, Speed 142, 5 aboard). Infantry selected, tap
@@ -258,7 +305,7 @@ const UNIT_DEFS = {
   },
   // Unpacks into a Construction Yard anywhere on the map. Needs a Service Depot.
   mcv: {
-    name: 'Mobile Construction Yard', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['depot'], factions: ['allies', 'soviets'], draw: 'mcv',
+    name: 'Mobile Construction Yard', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['depot'], factions: ['allies', 'soviets', 'rebels'], draw: 'mcv',
     cost: 2500, hp: 1200, armor: 'heavy', speed: 35, turn: 2, sight: 5, r: 12, size: { len: 28, wid: 16 }, deploys: 'cy',
   },
   // --- Ships (naval units, `naval`: cls 'veh' that moves on open water only; world.js navCells). Built at the Naval Yard (Allies) or
@@ -365,29 +412,33 @@ const UNIT_DEFS = {
 // w/h in cells. power: + produces, - consumes. exit: units leave from (or trucks dock at) the cell below the middle.
 const BUILD_DEFS = {
   cy:       { name: 'Construction Yard', w: 3, h: 3, hp: 2500, power: 0,   cost: 2500, req: [], factions: [], sight: 6 },
-  power:    { name: 'Power Plant',  w: 2, h: 2, hp: 400,  power: 100, cost: 300,  req: ['cy'],       factions: ['allies', 'soviets'] },
-  apower:   { name: 'Advanced Power Plant', w: 3, h: 3, hp: 700, power: 200, cost: 500, req: ['factory'], factions: ['allies', 'soviets'] },
+  power:    { name: 'Power Plant',  w: 2, h: 2, hp: 400,  power: 100, cost: 300,  req: ['cy'],       factions: ['allies', 'soviets', 'rebels'] },
+  apower:   { name: 'Advanced Power Plant', w: 3, h: 3, hp: 700, power: 200, cost: 500, req: ['factory'], factions: ['allies', 'soviets', 'rebels'] },
   // Deployed from a Mobile Outpost; cannot be built from the sidebar. Lets its side build further around it.
   outpost:  { name: 'Outpost', w: 2, h: 2, hp: 600, power: 0, cost: 1000, req: [], factions: [], sight: 6, buildRadius: 8 },
-  refinery: { name: 'Ore Refinery', w: 3, h: 2, hp: 900,  power: -40, cost: 2000, req: ['power'],    factions: ['allies', 'soviets'], exit: true },
-  barracks: { name: 'Barracks',     w: 2, h: 2, hp: 500,  power: -20, cost: 300,  req: ['power'],    factions: ['allies', 'soviets'], exit: true },
-  factory:  { name: 'War Factory',  w: 3, h: 2, hp: 1000, power: -30, cost: 2000, req: ['refinery'], factions: ['allies', 'soviets'], exit: true },
+  refinery: { name: 'Ore Refinery', w: 3, h: 2, hp: 900,  power: -40, cost: 2000, req: ['power'],    factions: ['allies', 'soviets', 'rebels'], exit: true },
+  barracks: { name: 'Barracks',     w: 2, h: 2, hp: 500,  power: -20, cost: 300,  req: ['power'],    factions: ['allies', 'soviets', 'rebels'], exit: true },
+  factory:  { name: 'War Factory',  w: 3, h: 2, hp: 1000, power: -30, cost: 2000, req: ['refinery'], factions: ['allies', 'soviets', 'rebels'], exit: true },
   // Four landing pads in one base (the type stays 'helipad' so the computer and saves keep working).
   helipad:  { name: 'Helicopter Base', w: 4, h: 4, hp: 800, power: -20, cost: 3000, req: ['factory'], factions: ['allies', 'soviets'] },
   // Repairs ground vehicles one at a time on its pad, the open cell in front of it, for credits.
-  depot:    { name: 'Service Depot', w: 3, h: 2, hp: 800, power: -30, cost: 1200, req: ['factory'], factions: ['allies', 'soviets'], exit: true, depot: true },
-  dome:     { name: 'Radar Dome',   w: 2, h: 2, hp: 1000, power: -40, cost: 1000, req: ['refinery'], factions: ['allies', 'soviets'], sight: 10 },
+  depot:    { name: 'Service Depot', w: 3, h: 2, hp: 800, power: -30, cost: 1200, req: ['factory'], factions: ['allies', 'soviets', 'rebels'], exit: true, depot: true },
+  dome:     { name: 'Radar Dome',   w: 2, h: 2, hp: 1000, power: -40, cost: 1000, req: ['refinery'], factions: ['allies', 'soviets', 'rebels'], sight: 10 },
   airfield: { name: 'Airfield',     w: 4, h: 3, hp: 500,  power: -30, cost: 1000, req: ['dome'],     factions: ['allies', 'soviets'] },
   // Unlocks each side's top-tier units: the Mammoth Tank (Soviets), Artillery and the Attack Helicopter (Allies),
   // and researches UPGRADES (below).
   tech:     { name: 'Tech Center',  w: 3, h: 3, hp: 1000, power: -100, cost: 1500, req: ['dome'],    factions: ['allies', 'soviets'], sight: 5 },
+  // Route Post (Rebels, PROTOTYPE): a hidden tunnel mouth. A side's first two posts are a linked pair; infantry and light
+  // vehicles sent into one come out of the other after ROUTE.delay s (world.js Hidden Routes). Placed on any ground the side
+  // has uncovered, away from enemy structures (canPlace `route`). At most `max` a side.
+  route:    { name: 'Route Post',   w: 2, h: 2, hp: 600, power: -10, cost: 500, req: ['barracks'], factions: ['rebels'], route: true, max: 2, sight: 5 },
   turret:   { name: 'Gun Turret',   w: 1, h: 1, hp: 450,  power: -40, cost: 600,  req: ['barracks'], factions: ['allies'], defense: true,
               weapon: { dmg: 40, rof: 1.4, range: 165, wh: 'AP', proj: 'shell', needsPower: true } },
-  aagun:    { name: 'AA Gun',       w: 1, h: 1, hp: 400,  power: -50, cost: 800,  req: ['barracks'], factions: ['allies'], defense: true, antiAir: true,
+  aagun:    { name: 'AA Gun',       w: 1, h: 1, hp: 400,  power: -50, cost: 800,  req: ['barracks'], factions: ['allies', 'rebels'], defense: true, antiAir: true,
               weapon: { dmg: 22, rof: 0.35, range: 195, wh: 'FLAK', proj: 'flak', air: true, ground: false, needsPower: true } },
   tesla:    { name: 'Tesla Coil',   w: 1, h: 2, hp: 450,  power: -100, cost: 1200, req: ['barracks'], factions: ['soviets'], defense: true,
               weapon: { dmg: 100, rof: 2.6, range: 190, wh: 'TESLA', proj: 'tesla', needsPower: true } },
-  pillbox:  { name: 'Pillbox',      w: 1, h: 1, hp: 400,  power: -15, cost: 400,  req: ['barracks'], factions: ['allies'], defense: true, camo: true,
+  pillbox:  { name: 'Pillbox',      w: 1, h: 1, hp: 400,  power: -15, cost: 400,  req: ['barracks'], factions: ['allies', 'rebels'], defense: true, camo: true,
               weapon: { dmg: 23, rof: 1.2, range: 145, wh: 'PB', proj: 'bullet', burst: 5, gap: 0.08, splash: 14, sound: 'pillbox' } },   // its own gun sound; one burst kills a Rifleman (owner, 2026-11-26)
   ftur:     { name: 'Flame Tower',  w: 1, h: 1, hp: 400,  power: -20, cost: 600,  req: ['barracks'], factions: ['soviets'], defense: true,
               weapon: { dmg: 40, rof: 2.0, range: 130, wh: 'FIRE', proj: 'fireball', burst: 2, gap: 0.3, splash: 18,
@@ -412,6 +463,10 @@ const POWERS = {
   // fire homing missiles at vehicles in the area (r px round the target), then make gun runs with their anti-tank cannon; `passes` runs each.
   cas:  { name: 'Close Air Support', charge: 240, ready: 'Air support ready', upgrade: 'cas1', r: 225, passes: 2 },
 };
+// Hidden Routes (Rebels, PROTOTYPE): how many a transfer takes (`room`: infantry count 1, light vehicles VEH), how long they are
+// underground (`delay` s), how long before the pair can be used again (`cool` s, from departure), how far from an enemy structure a
+// post may stand (`clear` cells), and how long a blocked exit may hold units (`hold` s) before they go back to the entrance.
+const ROUTE = { room: 6, veh: 2, delay: 6, cool: 45, clear: 10, hold: 20 };
 // The power's plane by faction, and how many fly in (the highest close air support tier researched).
 const CAS_PLANE = { allies: 'a10', soviets: 'su25' };
 
@@ -499,7 +554,7 @@ const UPGRADES = {
 };
 for (const k in UPGRADES) UPGRADES[k].id = k;
 
-function buildTime(def) { return Math.max(3, def.cost / 1000 * 24); }
+function buildTime(def) { return def.time || Math.max(3, def.cost / 1000 * 24); }   // (`time`: the Rebel Militia's own)
 // Defensive structures build in their own slot ('defense'), beside the main structure queue, like walls: a power plant and a Pillbox can go up together.
 function catOf(type) { return UNIT_DEFS[type] ? UNIT_DEFS[type].cat : BUILD_DEFS[type] && BUILD_DEFS[type].defense ? 'defense' : 'structure'; }
 const isBuildCat = (cat) => cat === 'structure' || cat === 'defense';

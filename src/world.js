@@ -101,7 +101,7 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
     const a = Math.atan2(MID - team.start.cy, MID - team.start.cx);   // out toward the middle
     for (let i = 0; i < 3; i++) {
       const fwd = 56, side = (i - 1) * 18;
-      const u = addUnit('rifle', team, b.x + Math.cos(a) * fwd - Math.sin(a) * side, b.y + Math.sin(a) * fwd + Math.cos(a) * side);
+      const u = addUnit(team.faction === 'rebels' ? 'militia' : 'rifle', team, b.x + Math.cos(a) * fwd - Math.sin(a) * side, b.y + Math.sin(a) * fwd + Math.cos(a) * side);
       setGuard(u);
     }
   }
@@ -4712,6 +4712,7 @@ function updateUnit(u, dt) {
   if (u.def.ferry && u.boarding && !u.unload) ferryTurn(u, dt);   // troops coming aboard: the ramp to the shore
   if (u.unload) updateUnload(u, dt);
   if (u.order.type === 'board') { updateBoard(u); if (u.alive) { followPath(u, dt); checkStuck(u, dt); } return; }
+  if (u.order.type === 'route') { updateRouteEnter(u); if (u.alive) { followPath(u, dt); checkStuck(u, dt); } return; }
   if (u.order.type === 'garrison') { updateEnterHouse(u); if (u.alive && !u.inHouse) { followPath(u, dt); checkStuck(u, dt); } return; }
   u.repairing = false;
   if (u.def.harvester) { updateHarvester(u, dt); followPath(u, dt); checkStuck(u, dt); return; }
@@ -6088,6 +6089,146 @@ function apcEscape(e) {
   }
   return n;
 }
+// ---------------------------------------------------------------------------
+// Hidden Routes (Rebels, PROTOTYPE: local branch only, release hold)
+// ---------------------------------------------------------------------------
+// A Rebel side's first two Route Posts (by id) are a linked pair. Infantry and light vehicles sent to one (commandRoute) walk up
+// and go in, as soldiers climb into an APC (climbIn): each is kept as plain data (type, health, rank, kills) and its entity
+// ends (alive = false, not a loss). Those who go in within ROUTE_GATHER s of each other, up to ROUTE.room (vehicles count
+// ROUTE.veh), leave together; ROUTE.delay s later they come out round the other post, one per free cell, and the pair cannot be
+// used again until ROUTE.cool s after they left (units sent meanwhile wait by the post). Everything lives in team.route, plain
+// data with post ids, so it saves; only the side that simulates runs it (not an online guest's copy, which sees the units
+// vanish and appear through the snapshots, as with an APC; replays are snapshots too).
+// Each record leaves team.route exactly once: made again as a unit (routeEmerge) or counted lost (routeLose). The cases:
+//   exit post destroyed while they are underground: they turn back and come out of the entrance ROUTE.delay / 2 s later;
+//   entrance destroyed while gathering: those inside leave at once for the exit;
+//   exit blocked (no free, unoccupied cell within 2 of the post): those who fit come out, the rest wait; after ROUTE.hold s
+//     they turn back to the entrance (ROUTE.delay s). Back at the entrance they wait there for room for as long as it stands;
+//   both posts gone (or the side beaten) with units inside: they are lost (team.stats.lost).
+const ROUTE_GATHER = 1.2;
+const routeOf = (team) => team.route || (team.route = { ready: 0, gather: null, transit: [] });
+const routePost = (id) => { const b = G.byId.get(id); return b && b.alive && b.kind === 'bld' && b.def.route && b.sellT <= 0 ? b : null; };
+const routeSlots = (u) => (u.cls === 'veh' ? ROUTE.veh : 1);
+// Who can use a route: infantry and light, unarmoured-carrier ground vehicles (not Ore Trucks, MCVs, Outposts, ships, APCs).
+const routeUnit = (u) => !!u && u.kind === 'unit' && u.alive && !u.def.scripted && !u.inHouse && (u.cls === 'inf' ||
+  (u.cls === 'veh' && u.def.armor === 'light' && !u.def.naval && !u.def.harvester && !u.def.deploys && !u.def.apc && !u.def.ferry && u.type !== 'mcv'));
+// The other post of the pair (the side's first two, by id), or null.
+function routePartner(team, p) {
+  const posts = buildingsOf(team.id).filter((b) => b.def.route && b.sellT <= 0).sort((a, b) => a.id - b.id).slice(0, 2);
+  if (posts.length < 2 || !posts.includes(p)) return null;
+  return posts[0] === p ? posts[1] : posts[0];
+}
+function routeStatus(team, p) {
+  if (!routePartner(team, p)) return 'Route Post: build a second one to open the route';
+  const w = Math.ceil((routeOf(team).ready || 0) - G.t);
+  return w > 0 ? `Route recharging: ${w} s` : 'Route ready';
+}
+// A spot for a Route Post: every cell uncovered by the side, and no enemy structure within ROUTE.clear cells.
+function routeSpotOk(team, cx, cy, d) {
+  const fog = G.fog[team.id];
+  for (let y = cy; y < cy + d.h; y++) for (let x = cx; x < cx + d.w; x++) if (!fog[idx(x, y)]) return false;
+  const R = ROUTE.clear;
+  for (const b of G.entities) if (b.alive && b.kind === 'bld' && hostile(b.team, team.id) &&
+    cx < b.cx + b.w + R && cx + d.w + R > b.cx && cy < b.cy + b.h + R && cy + d.h + R > b.cy) return false;
+  return true;
+}
+// Units selected, your own Route Post tapped: they go to it and in (when the route is ready).
+function commandRoute(units, p) {
+  if (!p || !p.alive || p.kind !== 'bld' || !p.def.route) return;
+  const team = G.teams[p.team], go = units.filter((u) => u.team === p.team && routeUnit(u));
+  if (!go.length) return;
+  if (!routePartner(team, p)) { say(team.id, 'Build a second Route Post to open the route'); return; }
+  for (const u of go) {
+    u.order = { type: 'route', target: p }; u.target = null; u.staged = false; u.defending = false; u.homeward = false; u.assisting = false; takeOver(u, 'move');
+    goTo(u, p.x, p.y);
+  }
+  if (G.t < routeOf(team).ready) say(team.id, routeStatus(team, p));
+}
+function updateRouteEnter(u) {
+  const p = u.order.target, team = teamOf(u);
+  if (!p || !p.alive || p.team !== u.team || !routeUnit(u)) { setGuard(u, u.x, u.y); return; }
+  const q = routePartner(team, p);
+  if (!q) { setGuard(u, u.x, u.y); return; }
+  const d = Math.hypot(p.x - u.x, p.y - u.y), settled = !u.dest && !u.needPath, reach = CELL * (Math.max(p.w, p.h) / 2 + 1.2);
+  if (d < reach || (settled && d < reach + CELL * 1.5)) { routeEnter(team, u, p, q); return; }   // (not in yet: waits by the post)
+  if (settled || (u.dest && Math.hypot(u.dest.x - p.x, u.dest.y - p.y) > CELL * 2)) goTo(u, p.x, p.y);
+}
+function routeEnter(team, u, p, q) {
+  const R = routeOf(team);
+  if (G.t < R.ready) return false;
+  let g = R.gather;
+  if (g && g.from !== p.id) return false;   // a group is gathering at the other end
+  const used = g ? g.units.reduce((s, r) => s + r.slots, 0) : 0;
+  if (used + routeSlots(u) > ROUTE.room) return false;
+  if (!g) g = R.gather = { from: p.id, to: q.id, units: [], until: 0 };
+  g.units.push({ type: u.type, hp: u.hp, rank: u.rank || 0, kills: u.kills || 0, kw: u.killWorth || 0, born: u.born, slots: routeSlots(u) });
+  g.until = G.t + ROUTE_GATHER;
+  u.alive = false;   // underground (made again when it comes out); not a loss
+  hooks.sfx('place', p.x, p.y);
+  return true;
+}
+function routeLose(team, units) {
+  if (!units.length) return;
+  team.stats.lost += units.length;
+  notify(team, 'routeLost', units.length === 1 ? 'Unit lost in the route' : `${units.length} units lost in the route`, 3);
+  units.length = 0;
+}
+// A free, unoccupied ground cell within 2 of the post's footprint (the first found, ring by ring), or -1.
+function routeExitCell(b, taken) {
+  for (let r = 1; r <= 2; r++) for (let y = b.cy - r; y < b.cy + b.h + r; y++) for (let x = b.cx - r; x < b.cx + b.w + r; x++) {
+    if (!inMap(x, y) || (x >= b.cx - r + 1 && x < b.cx + b.w + r - 1 && y >= b.cy - r + 1 && y < b.cy + b.h + r - 1)) continue;   // (the ring only)
+    const c = idx(x, y);
+    if (taken.has(c) || !freeCell(c) || G.terr[c] === 4) continue;
+    taken.add(c);
+    return c;
+  }
+  return -1;
+}
+function routeEmerge(team, b, r, c) {
+  const p = cellCenter(c), u = addUnit(r.type, team, p.x, p.y);
+  team.stats.units--;   // (counted when it was trained)
+  u.hp = Math.min(u.maxHp, r.hp); u.rank = r.rank || 0; u.kills = r.kills || 0; u.killWorth = r.kw || 0; u.born = r.born;
+  u.face = u.tface = Math.atan2(p.y - b.y, p.x - b.x);
+  u.outT = G.t; u.outX = b.x; u.outY = b.y;   // (drawn coming up out of the post: art.js drawUnit)
+  setGuard(u, p.x, p.y); u.staged = false;
+  return u;
+}
+function updateRoutes(team) {
+  const R = team.route;
+  if (team.out) { for (const tr of R.transit) routeLose(team, tr.units); if (R.gather) routeLose(team, R.gather.units); R.transit = []; R.gather = null; return; }
+  const g = R.gather;
+  if (g) {
+    const from = routePost(g.from), to = routePost(g.to), used = g.units.reduce((s, r) => s + r.slots, 0);
+    if (used >= ROUTE.room || G.t >= g.until || !from || !to) {
+      R.gather = null;
+      if (!from && !to) routeLose(team, g.units);
+      else if (!to) R.transit.push({ from: g.to, to: g.from, at: G.t, units: g.units, back: true, blocked: 0 });   // the exit went: out where they went in
+      else { R.transit.push({ from: g.from, to: g.to, at: G.t + ROUTE.delay, units: g.units, back: false, blocked: 0 }); R.ready = G.t + ROUTE.cool; }
+    }
+  }
+  for (let i = R.transit.length - 1; i >= 0; i--) {
+    const tr = R.transit[i];
+    if (G.t < tr.at) continue;
+    const exit = routePost(tr.to), back = routePost(tr.from);
+    if (!exit) {
+      if (back) { Object.assign(tr, { from: tr.to, to: tr.from, at: G.t + ROUTE.delay / 2, back: true, blocked: 0 }); notify(team, 'routeBack', 'Route exit lost: units turning back', 3); }
+      else { routeLose(team, tr.units); R.transit.splice(i, 1); }
+      continue;
+    }
+    const taken = new Set();
+    for (const e of G.entities) if (e.alive && e.kind === 'unit' && !isAirborne(e) && Math.abs(e.x - exit.x) < CELL * 5 && Math.abs(e.y - exit.y) < CELL * 5) taken.add(cellOfPos(e.x, e.y));
+    let n = 0;
+    while (tr.units.length) {
+      const c = routeExitCell(exit, taken);
+      if (c < 0) break;
+      routeEmerge(team, exit, tr.units.shift(), c); n++;
+    }
+    if (n) { hooks.sfx('place', exit.x, exit.y); notify(team, 'routeOut', tr.back ? 'Units back from the route' : 'Reinforcements through the route', 2, exit); }
+    if (!tr.units.length) { R.transit.splice(i, 1); continue; }
+    if (!tr.blocked) { tr.blocked = G.t; notify(team, 'routeBlocked', 'Route exit blocked', 4, exit); }
+    else if (!tr.back && back && G.t - tr.blocked > ROUTE.hold) { Object.assign(tr, { from: tr.to, to: tr.from, at: G.t + ROUTE.delay, back: true, blocked: 0 }); notify(team, 'routeBack', 'Route exit blocked: units turning back', 3); }
+  }
+}
 // Air Assault: the side's idle infantry by a Barracks, as even a mix of kinds as there is, up to a transport's load.
 // prefer (the computer's personalities): kinds taken more than once a round, e.g. { rifle: 3 }.
 function assaultCrew(team, bar, n, prefer) {
@@ -6460,6 +6601,7 @@ function canPlace(team, type, cx, cy, gap) {
     const reach = b.def.buildRadius || BUILD_RANGE;
     if (b.team === team.id && cx <= b.cx + b.w + reach && cx + d.w >= b.cx - reach && cy <= b.cy + b.h + reach && cy + d.h >= b.cy - reach) near = true;
   }
+  if (d.route && !near) near = routeSpotOk(team, cx, cy, d);   // a Route Post: anywhere uncovered, away from enemy structures
   // The computer never builds where the exit is walled in (trees, rocks, water, buildings): Ore Trucks would be stuck.
   if (near && d.exit && team.isAI && !exitOpens(idx(cx + Math.floor(d.w / 2), cy + d.h), cx, cy, d.w, d.h)) return false;
   return near;
@@ -6515,6 +6657,7 @@ function available(team, type) {
   if (!d.factions.includes(team.faction)) return false;
   if (d.upgrade && !hasUpgrade(team, d.upgrade)) return false;   // a unit a Tech Center upgrade unlocks (the Comanche)
   if (UNIT_DEFS[type]) return hasBuilt(team, d.producer) && (d.req || []).every((r) => hasBuilt(team, r));
+  if (d.max && buildingsOf(team.id).filter((b) => b.type === type).length >= d.max) return false;   // (the Rebels' Route Posts: a pair)
   return hasBuilt(team, 'cy') && d.req.every((r) => hasBuilt(team, r));
 }
 
@@ -7144,7 +7287,7 @@ function update(dt) {
   if (DS) DS.pathN += Math.min(8, G.pathQueue.length);
   processPaths();
   if (DS) lapD('path');
-  if (!G.over) for (const team of G.teams) { updateProduction(team, dt); updateResearch(team, dt); updatePowers(team, dt); }
+  if (!G.over) for (const team of G.teams) { updateProduction(team, dt); updateResearch(team, dt); updatePowers(team, dt); if (team.route && !G.remote) updateRoutes(team); }
   if (!G.over) updateDoors();
   if (DS) lapD('prod');
   const T = G.timers;

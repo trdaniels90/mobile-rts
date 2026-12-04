@@ -618,7 +618,7 @@
     if (mission && G && !G.over && !Net.role) return SaveGame.save(saveView()).then(showContinue);
   }
   setInterval(() => { if (G && !G.paused) autosave(); }, 120 * 1000);
-  const sideName = (f) => (f === 'allies' ? 'Allies' : 'Soviets');
+  const sideName = (f) => factionName(f);
   const saveLine = (m) => `${sideName(m.faction)} vs ${sideName(m.foe)} · ${DIFFICULTY[m.diffKey] ? DIFFICULTY[m.diffKey].label : ''} · ${fmt(m.t)}`;
   let autoEntry = null;   // the autosave Continue picks up: { slot, meta, where }
   function showContinue() {
@@ -1728,10 +1728,14 @@ function draw() {
       if (e.kind === 'bld' && e.type === 'refinery' && mine.length && mine.every((u) => u.def.harvester)) {
         return act('move', () => { for (const u of mine) { u.hs = 'return'; u.dest = null; } marker(e.x, e.y, '#3ed04a'); });
       }
+      // Infantry or light vehicles selected and your own Route Post tapped (Rebels, PROTOTYPE): into the route (world.js commandRoute).
+      const via = e.kind === 'bld' && e.def.route ? mine.filter(routeUnit) : [];
+      if (via.length) return act('move', () => { commandRoute(via, e); marker(e.x, e.y, '#3ed04a'); Sound.ack(via[0].cls === 'inf' ? 'inf' : 'veh'); });
       // Damaged vehicles selected and your own Service Depot tapped: off for repairs.
       const fix = e.kind === 'bld' && e.def.depot ? mine.filter((u) => canService(u) && u.hp < u.maxHp) : [];
       if (fix.length) return act('move', () => { commandRepair(fix, e); marker(e.x, e.y, '#3ed04a'); Sound.ack('veh'); });
       return act('arrow', () => {
+        if (e.kind === 'bld' && e.def.route) evaCalm(routeStatus(G.teams[G.me], e), 3);   // (Rebels, PROTOTYPE: the route's state)
         const now = performance.now();
         const dbl = lastTap && now - lastTap.t < 350 && lastTap.type === e.type;
         lastTap = { t: now, type: e.type };
@@ -2751,7 +2755,7 @@ function draw() {
   // The Auto Attack picker (team games): each enemy side by colour and name, only those whose base this
   // side has found (scouted) can be picked; "Nearest" leaves the choice to the units, as before.
   const sideColour = (t) => FACTIONS[t.faction][t.variant === 2 ? 'alt2' : t.variant ? 'alt' : 'pal'].main;
-  const COLOUR_NAMES = { allies: ['blue', 'green', 'teal'], soviets: ['red', 'amber', 'purple'] };
+  const COLOUR_NAMES = { allies: ['blue', 'green', 'teal'], soviets: ['red', 'amber', 'purple'], rebels: ['sand', 'rust', 'slate'] };
   const sideLabel = (t) => `${t.name || (t.isAI ? 'Computer' : 'Commander')} · ${FACTIONS[t.faction].name} (${COLOUR_NAMES[t.faction][t.variant | 0]})`;
   const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
   let pickerEl = null, aimWas = '';

@@ -88,8 +88,8 @@ const Manual = (() => {
   };
 
   // --- Helpers ---------------------------------------------------------------------
-  const side = (d) => (d.factions.length === 2 ? 'both' : d.factions[0] || 'none');
-  const badge = (s) => s === 'both' ? '<span class="fm-side both">Both sides</span>' : s === 'allies' ? '<span class="fm-side allies">Allies</span>' : s === 'soviets' ? '<span class="fm-side soviets">Soviets</span>' : '<span class="fm-side none">Special</span>';
+  const side = (d) => (d.factions.length >= 2 ? 'both' : d.factions[0] || 'none');
+  const badge = (s) => s === 'both' ? '<span class="fm-side both">Both sides</span>' : s === 'allies' ? '<span class="fm-side allies">Allies</span>' : s === 'soviets' ? '<span class="fm-side soviets">Soviets</span>' : s === 'rebels' ? '<span class="fm-side rebels">Rebels</span>' : '<span class="fm-side none">Special</span>';
   const cells = (px) => `${Math.round(px / CELL * 2) / 2} cells`;
   const speed = (d) => d.cls === 'inf' ? 'On foot' : d.fly === 'jet' ? 'Jet' : d.speed <= 32 ? 'Very slow' : d.speed <= 42 ? 'Slow' : d.speed <= 56 ? 'Medium' : d.speed <= 100 ? 'Fast' : d.speed <= 160 ? 'Very fast' : 'Jet';
   const armor = (d) => ({ inf: 'Infantry', light: 'Light', heavy: 'Heavy', air: 'Aircraft' }[d.armor] || 'Structure');
@@ -102,7 +102,7 @@ const Manual = (() => {
 
   function entry(type) {
     const B = BUILD_DEFS[type], d = B || UNIT_DEFS[type], s = side(d), t = TEXT[type] || ['', '', ''];
-    const faction = s === 'soviets' ? 'soviets' : s === 'allies' ? 'allies' : (window.__fmFaction || 'allies');
+    const faction = FACTIONS[s] ? s : (window.__fmFaction || 'allies');
     const w = d.weapon, w2 = d.weapon2;
     let rows = stat('Cost', d.cost ? `$${d.cost}` : 'Free') + stat(B ? 'Strength' : 'Armour', B ? `${d.hp}` : `${armor(d)}, ${d.hp}`);
     if (B) {

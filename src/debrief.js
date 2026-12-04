@@ -8,7 +8,7 @@ const Debrief = (() => {
   let mine = [], foes = [], lMe = 'You', lFoe = 'Enemy';
   const total = (arr, ids) => ids.reduce((a, i) => a + (arr[i] || 0), 0);
   const stat = (ids, k) => ids.reduce((a, i) => a + G.teams[i].stats[k], 0);
-  const SIDE = { allies: '#5f8fd6', soviets: '#e0584a' };   // checked for colour-blind contrast on the panel
+  const SIDE = { allies: '#5f8fd6', soviets: '#e0584a', rebels: '#d6b86a' };   // checked for colour-blind contrast on the panel
   const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
   const money = (v) => '$' + (v >= 10000 ? (v / 1000).toFixed(v >= 100000 ? 0 : 1) + 'k' : Math.round(v).toLocaleString('en-US'));
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -55,7 +55,7 @@ const Debrief = (() => {
     mine = G.teams.filter((t) => alliedSides(G.me, t.id)).map((t) => t.id); foes = foesOf(G.me);
     lMe = team ? 'Your team' : 'You'; lFoe = team ? 'Enemy team' : 'Enemy';
     const cMe = SIDE[me.faction], cFoe = SIDE[foe.faction];
-    const sideName = (t) => (t.faction === 'allies' ? 'Allies' : 'Soviets');
+    const sideName = (t) => factionName(t.faction);
     root.querySelector('.db-kick').textContent = `${sideName(me)} vs ${sideName(foe)} · ${opts.difficulty}`;
     const title = root.querySelector('#dbTitle');
     title.textContent = won ? 'Mission Accomplished' : 'Mission Failed';

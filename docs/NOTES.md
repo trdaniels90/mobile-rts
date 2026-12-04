@@ -4921,3 +4921,28 @@ and not a phone):
   retry sends only the missing chunks (19 of 31), one listing; every chunk holds 600 snapshots. 46 MB in all, the biggest
   chunk 3.5 MB (2 a second, one file: about 31 MB for a long 3 v 3). Supabase's free plan keeps 1 GB of files: about twenty
   such replays.
+
+## Rebels, a third faction (PROTOTYPE, local branch `claude/rebels-faction-kickoff-e3qfll`, never pushed: release hold until Taylor authorises; skirmish only)
+
+- **Hold:** never pushed (the repository is public), never released, deployed, merged or put in an artifact. Online play, the
+  game server and the Field Manual's text do not offer the Rebels yet.
+- **Faction:** `FACTIONS.rebels` (light sand; teammates rust and slate), `factionName(f)` for screens that list sides. Shared:
+  Construction Yard, Power Plant, Advanced Power Plant, Ore Refinery, Barracks, War Factory, Radar Dome, Service Depot, Engineer,
+  Ore Truck, Mobile Outpost, MCV, Pillbox, AA Gun, Sandbags, Concrete Wall, Gate. No Tech Center, aircraft, ships or Airfield powers.
+  They start with 3 Militia instead of 3 Rifle Infantry.
+- **Roster** (data.js; placeholder looks: `look` names the infantry figure borrowed, vehicles use `draw` models in Rebel colours):
+  Militia $75 2.2 s (`time`, under the 3 s floor), Rocket Crew $250 6 s, Skirmisher $450 10.8 s, Pike Carrier $650 15.6 s (fixed
+  gun, `TD` warhead, light armour), Mortar Truck $550 13.2 s (needs a Radar Dome; `ART` warhead).
+- **Hidden Routes** (world.js, "Hidden Routes" section; `ROUTE` in data.js): a side's first two Route Posts are linked. Built on
+  any uncovered ground at least `ROUTE.clear` cells from an enemy structure (canPlace `route`), at most 2 (`max`, `available`).
+  Units selected and a post tapped (ui.js, `commandRoute`, also in netcore COMMANDS): they walk in like soldiers into an APC
+  (plain-data records, entity `alive = false`), leave as a group after 1.2 s or when full (6 slots, vehicles 2), come out round the
+  other post `ROUTE.delay` s later, and the pair recharges for `ROUTE.cool` s. Exit lost underground: back out of the entrance;
+  exit blocked: wait, then after `ROUTE.hold` s back out of the entrance; both lost: counted lost. Runs only where the battle is
+  simulated (not a guest's copy); saves, snapshots and replays carry the result. Test: `tools/sim/rebels.js`.
+- **AI:** the computer plays the Rebels (Militia and Rocket Crews; Pike Carriers, Skirmishers, Mortar Trucks; Pillboxes and AA
+  Guns) but never builds or uses Route Posts.
+- **Compatibility:** Allied and Soviet ids, saves and replays are unchanged. A save or replay with Rebels needs this branch.
+  The baked sprite hash is stale (models.js changed for the Rebel head wrap and the Route Post): rebake before any release.
+- **Lobby:** each computer has its own Side (Auto = as before: your team plays your faction, Team 2 the other one, Allies against
+  Rebels).

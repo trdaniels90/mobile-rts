@@ -2711,7 +2711,8 @@ function drawUnitBody1(g, u, t) {
     }
     // As in Red Alert: a four-pose walk, the weapon brought up to the shoulder to shoot (and held
     // there a moment), dropping prone under fire through a crouch, crawling, and getting up again.
-    const prone = u.stance === 'prone', gun = u.type !== 'rocket' && u.type !== 'grenadier' && u.type !== 'pilot' && u.type !== 'technician' && u.type !== 'engineer' && u.type !== 'flamer';
+    const ty = u.def.look || u.type;   // (a Rebel type drawn as an existing figure)
+    const prone = u.stance === 'prone', gun = ty !== 'rocket' && u.type !== 'grenadier' && u.type !== 'pilot' && u.type !== 'technician' && u.type !== 'engineer' && u.type !== 'flamer';
     let a = INF_ANIM.get(u);
     if (!a) INF_ANIM.set(u, a = { prone, at: -9, aim: -9 });
     if (a.prone !== prone) { a.prone = prone; a.at = t; }
@@ -2724,9 +2725,9 @@ function drawUnitBody1(g, u, t) {
     const stance = change ? 'crouch' : prone && 'prone';
     const idle = idlePose(u, t);
     if (idle) { frame = idle.frame; if (idle.turn) u = { type: u.type, faction: u.faction, face: u.face + idle.turn, x: u.x, y: u.y }; }
-    if (u.aaUntil > G.t && frame === 0 && u.type === 'rocket') frame = 11;   // firing the RedEye at an aircraft
+    if (u.aaUntil > G.t && frame === 0 && ty === 'rocket') frame = 11;   // firing the RedEye at an aircraft
     // The kick of the shot, and the bob of the walk as one foot passes the other.
-    const rk = u.fireT > 0 && (frame === 7 || frame === 5 || (frame === 0 && u.type === 'rocket')) ? Math.min(1, u.fireT / 0.1) * 1.5 * INF_SCALE : 0;
+    const rk = u.fireT > 0 && (frame === 7 || frame === 5 || (frame === 0 && ty === 'rocket')) ? Math.min(1, u.fireT / 0.1) * 1.5 * INF_SCALE : 0;
     blit(g, infSprite(u, pal, frame), u.x - Math.cos(u.face) * rk, u.y - Math.sin(u.face) * rk - (frame === 12 || frame === 13 ? 1 : 0));
     const ik = INF_SCALE * infK;   // (the muzzle where the larger picture's gun is)
     const mh = (frame === 11 ? 20 : frame === 7 ? 13 : stance === 'prone' ? 2 : stance === 'crouch' ? 6 : 11) * ik, mr = (frame === 7 && u.type === 'sniper' ? 18 : frame === 11 || frame === 7 ? 13 : stance === 'prone' ? 12 : 10) * ik;
@@ -4113,7 +4114,7 @@ function cameoURL(type, faction, variant) {
   const v = variant | 0, key = type + faction + v;
   if (cameoCache.has(key)) return cameoCache.get(key);
   if (type.startsWith('wl:')) return wallCameo(type.slice(3), faction, key);
-  if (type.startsWith('as:')) type = faction === 'allies' ? 'chinook' : 'halo';   // Air Assault: the side's transport (key kept apart)
+  if (type.startsWith('as:')) type = faction === 'soviets' ? 'halo' : 'chinook';   // Air Assault: the side's transport (key kept apart)
   const keep = drawVar; drawVar = v;
   try { return makeCameo(type, faction, key); } finally { drawVar = keep; }
 }
@@ -4132,7 +4133,7 @@ function cameoModel(type, faction, W, H) {
     scale = Math.min(1.3, (W - 2) / fw, (H - 2) / fh);
   } else {
     const d = UNIT_DEFS[type];
-    if (d.cls === 'inf') mdl = infModel(pal, faction, type, d.setup ? 5 : 0);   // the MG Team shown set up
+    if (d.cls === 'inf') mdl = infModel(pal, faction, d.look || type, d.setup ? 5 : 0);   // the MG Team shown set up
     else if (d.draw === 'tank') mdl = tankHull(pal, d.size);
     else if (d.draw === 'jeep') mdl = jeepModel(pal);
     else if (d.draw === 'apc') mdl = type === 'btr' ? btrHull(pal) : apcHull(pal);

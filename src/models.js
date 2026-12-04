@@ -2011,7 +2011,7 @@ function infKit(pal, faction) {
   return {
     pants: shadeInt(pal.main, 0.74), web: '#3b3324', pouch: '#4a4630', skin: '#d6a07a',
     pack: mixHex(pal.dark, sov ? '#5e5644' : '#55603f', 0.6),
-    helm: sov ? 0x52663a : mixHex(pal.main, '#6f7e4a', 0.3),
+    helm: sov ? 0x52663a : faction === 'rebels' ? mixHex(pal.dark, '#2e2a22', 0.55) : mixHex(pal.main, '#6f7e4a', 0.3),   // (Rebels: a dark head wrap)
   };
 }
 
@@ -2925,6 +2925,23 @@ const STRUCTURES = {
   // BLENDER:tesla end
   // Camouflaged hexagonal bunker: a turf-and-netting roof with the side's emblem, concrete buttresses
   // at the six corners and dark firing slits between them.
+  // Route Post (Rebels, PROTOTYPE placeholder): a tunnel mouth dug into a low earth mound, ringed with sandbags, a timber frame
+  // round the dark shaft and a sun cloth in the side's colour over it.
+  route(pal) {
+    const m = new VModel(0, 0, 48, 48, 14);
+    for (let y = 2; y < 46; y++) for (let x = 2; x < 46; x++) {
+      const d = Math.hypot(x + 0.5 - 24, y + 0.5 - 24), h = Math.max(1, Math.round(5 - d / 5));
+      if (d < 22) m.box(x, y, 0, x + 1, y + 1, h, hash3(x, y, 3) > 0.5 ? '#7a6644' : '#6a5838', M_ROUGH);
+    }
+    sandbagsV(m, 6, 6, 42, 42, 4);
+    m.box(15, 15, 0, 33, 33, 6, '#14110c');                       // the shaft
+    for (const [x0, y0, x1, y1] of [[13, 13, 35, 15], [13, 33, 35, 35], [13, 15, 15, 33], [33, 15, 35, 33]]) m.box(x0, y0, 0, x1, y1, 7, '#5c4128', M_ROUGH);   // timber frame
+    for (const [x, y] of [[13, 13], [33, 13], [13, 33], [33, 33]]) m.box(x, y, 7, x + 2, y + 2, 12, '#4a3420', M_ROUGH);   // posts
+    m.box(12, 12, 12, 36, 36, 13, pal.main, M_MATTE);              // the cloth
+    m.paint(12, 12, 12, 36, 36, 13, (x, y) => ((x + y) % 6 < 2 ? shadeInt(pal.main, 0.8) : undefined));
+    m.box(20, 20, 12, 28, 28, 13, '#1a1610');                      // a gap in it over the shaft
+    return m;
+  },
   pillbox(pal) {
     const m = new VModel(-2, -2, 26, 26, 12);
     const R = 10.6, H = 0.866, CX = 12, CY = 12;
@@ -5954,7 +5971,8 @@ function pushupModel(pal, faction, type, up) {
   return m;
 }
 function infSprite(u, pal, frame) {
-  return facingSprite(`I${u.type}${pal.key}${frame}`, () => infModel(pal, u.faction, u.type, frame), u.face, 16, { crisp: true, scale: INF_SCALE, fit: true });
+  const look = (UNIT_DEFS[u.type] && UNIT_DEFS[u.type].look) || u.type;   // (a Rebel type drawn with an existing figure: data.js `look`)
+  return facingSprite(`I${u.type}${pal.key}${frame}`, () => infModel(pal, u.faction, look, frame), u.face, 16, { crisp: true, scale: INF_SCALE, fit: true });
 }
 const TURRET_Z = { tank: 7, jeep: 7, arty: 9, v2: 12, apc: 11 };
 // The APC's gun kicks back on alternate rounds of a burst (`shots` is synced, so an online copy shows it too).
