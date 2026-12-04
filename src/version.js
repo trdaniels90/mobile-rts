@@ -4,6 +4,15 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.04', date: '4 December 2026', title: 'Smoother replays', groups: [
+    ['Improved', [
+      'Replays recorded from now on are much smoother: 10 pictures a second on a computer and in online battles (5 on a phone), up from 2.',
+      'Every sound in a new replay plays at the moment it happened in the battle, instead of in bursts. Older replays spread their sounds out more evenly too.',
+      'Pausing or jumping in a replay stops any sounds still to come.',
+      'Long replays play in one-minute pieces, so a long battle opens quickly and uses little memory.',
+      'Save replay sends a replay in pieces. If the connection drops, tap Save replay again: only the missing pieces are sent, and the replay is listed once.',
+    ]],
+  ] },
   { v: '2026.12.03.4', date: '3 December 2026', title: 'New mouse controls on computers', groups: [
     ['New', [
       'On a computer the pointer has new pictures that show what a click will do: green chevrons to move, a red crosshair to attack, an Ore Truck to harvest, a crosshair laid on the ground to attack ground, a green arrow to unload a Transport there, and a crossed circle where an order cannot be given.',
