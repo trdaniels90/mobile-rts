@@ -33,7 +33,7 @@ None of the new defaults clashed with an existing key. Reserved (can't be bound)
 
 ## Test results
 
-- `node tools/sim/keybinds.js <repo>`: **PASS** (41 checks; passed on 4 runs in a row after the last test fixes). It covers:
+- `node tools/sim/keybinds.js <repo>`: **PASS** (the last three runs in a row, after the final fixes). It covers:
   - **Single player, through real keys and clicks:**
     - X, G, F, Q (selection, and every unit with nothing selected), U (Transport, button lit, unload cursor) and E. X does nothing with no selection.
     - Esc lets an armed order go.
