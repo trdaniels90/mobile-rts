@@ -4922,9 +4922,9 @@ and not a phone):
   chunk 3.5 MB (2 a second, one file: about 31 MB for a long 3 v 3). Supabase's free plan keeps 1 GB of files: about twenty
   such replays.
 
-## Rebels, a third faction (PROTOTYPE, local branch `claude/rebels-faction-kickoff-e3qfll`, never pushed: release hold until Taylor authorises; skirmish only)
+## Rebels, a third faction (PROTOTYPE on the public branch `claude/rebels-faction-kickoff-e3qfll` for review: never merge into main, the working branch or any build until Taylor says it is done; skirmish only)
 
-- **Hold:** never pushed (the repository is public), never released, deployed, merged or put in an artifact. Online play, the
+- **Hold:** pushed for review only (owner, 2026-12-04); never released, deployed, merged or put in an artifact until the owner says. Online play, the
   game server and the Field Manual's text do not offer the Rebels yet.
 - **Faction:** `FACTIONS.rebels` (light sand; teammates rust and slate), `factionName(f)` for screens that list sides. Shared:
   Construction Yard, Power Plant, Advanced Power Plant, Ore Refinery, Barracks, War Factory, Radar Dome, Service Depot, Engineer,
