@@ -3430,7 +3430,7 @@ function draw() {
     if (parts.length) L.push('  loading frames\' main-thread time by part: ' + parts.map(([k, v]) => `${k} ${d(v)}`).join(' · '));
     for (const [gap, at] of (F && F.gaps) || []) {
       if (gap < 250) continue;
-      const end = at + gap, inside = ev.filter((e) => e[2] > at && e[1] < end).map((e) => [e[0], Math.min(e[2], end) - Math.max(e[1], at)]).filter((x) => x[1] > 20).sort((x, y) => y[1] - x[1]).slice(0, 4);
+      const end = at + gap, inside = ev.filter((e) => e[2] > at && e[1] < end && !/fetch/.test(e[0]))   // (downloads run beside the thread: never what holds a frame).map((e) => [e[0], Math.min(e[2], end) - Math.max(e[1], at)]).filter((x) => x[1] > 20).sort((x, y) => y[1] - x[1]).slice(0, 4);
       L.push(`  frame of ${d(gap)} at ${r(at)}: ${inside.length ? inside.map(([k, v]) => `${k} ${d(v)}`).join(', ') : 'no timed job inside (untimed work: drawing set-up, the browser, or the system)'}`);
     }
     return L;
