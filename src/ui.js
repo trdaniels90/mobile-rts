@@ -1462,7 +1462,8 @@ function draw() {
     const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
     const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
     const h = d === 0 ? 0 : mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
-    vivid.set(hex, c = `hsl(${Math.round(h * 60)},100%,60%)`);
+    // (a near-neutral colour stays neutral: the Rebels' ivory teammate white, their slate one grey; made vivid, ivory turned ore yellow)
+    vivid.set(hex, c = d < 0.12 ? (mx > 0.82 ? '#f2f2ee' : '#9aa0a8') : `hsl(${Math.round(h * 60)},100%,60%)`);
     return c;
   }
   function drawRadar(dt) {
@@ -2756,8 +2757,8 @@ function draw() {
   });
   // The Auto Attack picker (team games): each enemy side by colour and name, only those whose base this
   // side has found (scouted) can be picked; "Nearest" leaves the choice to the units, as before.
-  const sideColour = (t) => FACTIONS[t.faction][t.variant === 2 ? 'alt2' : t.variant ? 'alt' : 'pal'].main;
-  const COLOUR_NAMES = { allies: ['blue', 'green', 'teal'], soviets: ['red', 'amber', 'purple'], rebels: ['teal', 'ivory', 'slate'] };
+  const sideColour = (t) => FACTIONS[t.faction][t.variant === 3 ? 'alt3' : t.variant === 2 ? 'alt2' : t.variant ? 'alt' : 'pal'].main;
+  const COLOUR_NAMES = { allies: ['blue', 'green', 'teal', 'lavender'], soviets: ['red', 'amber', 'purple'], rebels: ['teal', 'ivory', 'slate'] };
   const sideLabel = (t) => `${t.name || (t.isAI ? 'Computer' : 'Commander')} · ${FACTIONS[t.faction].name} (${COLOUR_NAMES[t.faction][t.variant | 0]})`;
   const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
   let pickerEl = null, aimWas = '';

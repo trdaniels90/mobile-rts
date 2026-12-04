@@ -17,6 +17,7 @@ const FACTIONS = {
     pal: { main: '#5b7fb0', light: '#97b4da', dark: '#36547c', deep: '#1d2f48' },
     alt: { main: '#4f9a5a', light: '#8fd09a', dark: '#2f6a3a', deep: '#173a20' },   // a teammate of the same faction: green
     alt2: { main: '#2f9e9a', light: '#72d2cc', dark: '#1d6b68', deep: '#0e3b39' },  // a third (3 v 3): teal
+    alt3: { main: '#8e86b4', light: '#beb8dc', dark: '#5c5582', deep: '#322d4c' },  // the third instead when Rebels are in the battle (their teal is too near): muted lavender (TEST)
   },
   soviets: {
     name: 'Soviets',
@@ -29,7 +30,7 @@ const FACTIONS = {
     name: 'Rebels',
     pal: { main: '#4e8580', light: '#7fb2ab', dark: '#2f5a56', deep: '#183230' },   // muted teal (art direction 2026-12-04)
     noPower: true,   // no Power Plants: structures and defences always work (world.js noPower); radar from a Radar Truck
-    alt: { main: '#cfc6a6', light: '#ece6cf', dark: '#8f876c', deep: '#4c4736' },   // a teammate of the same faction: ivory (ochre read as ore and as the Soviet amber)
+    alt: { main: '#c9c7bd', light: '#e4e2d9', dark: '#3c3c38', deep: '#232321' },   // a teammate of the same faction: neutral ivory, charcoal edging (review 2026-12-04: the warmer ivory's highlights read as gold ore)
     alt2: { main: '#7d848c', light: '#b6bcc2', dark: '#50565c', deep: '#2a2e32' },  // a third (3 v 3): slate
   },
 };
@@ -444,8 +445,12 @@ const BUILD_DEFS = {
   route:    { name: 'Route Post',   w: 2, h: 2, hp: 600, power: -10, cost: 500, req: ['barracks'], factions: ['rebels'], route: true, max: 2, sight: 5 },
   turret:   { name: 'Gun Turret',   w: 1, h: 1, hp: 450,  power: -40, cost: 600,  req: ['barracks'], factions: ['allies'], defense: true,
               weapon: { dmg: 40, rof: 1.4, range: 165, wh: 'AP', proj: 'shell', needsPower: true } },
-  aagun:    { name: 'AA Gun',       w: 1, h: 1, hp: 400,  power: -50, cost: 800,  req: ['barracks'], factions: ['allies', 'rebels'], defense: true, antiAir: true,
+  aagun:    { name: 'AA Gun',       w: 1, h: 1, hp: 400,  power: -50, cost: 800,  req: ['barracks'], factions: ['allies'], defense: true, antiAir: true,
               weapon: { dmg: 22, rof: 0.35, range: 195, wh: 'FLAK', proj: 'flak', air: true, ground: false, needsPower: true } },
+  // Rocket Emplacement (Rebels, in place of the AA Gun; TEST values): a sandbagged pit with a turning rack of anti-air rockets.
+  // Air only; no power. The AA Gun's damage per second against aircraft (the same dmg, rof and FLAK warhead), fired as rockets.
+  remp:     { name: 'Rocket Emplacement', w: 1, h: 1, hp: 400, power: 0, cost: 800, req: ['barracks'], factions: ['rebels'], defense: true, antiAir: true,
+              weapon: { dmg: 22, rof: 0.35, range: 195, wh: 'FLAK', proj: 'rocket', air: true, ground: false, sound: 'redeye' } },
   tesla:    { name: 'Tesla Coil',   w: 1, h: 2, hp: 450,  power: -100, cost: 1200, req: ['barracks'], factions: ['soviets'], defense: true,
               weapon: { dmg: 100, rof: 2.6, range: 190, wh: 'TESLA', proj: 'tesla', needsPower: true } },
   pillbox:  { name: 'Pillbox',      w: 1, h: 1, hp: 400,  power: -15, cost: 400,  req: ['barracks'], factions: ['allies', 'rebels'], defense: true, camo: true,

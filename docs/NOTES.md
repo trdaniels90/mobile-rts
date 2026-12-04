@@ -4944,25 +4944,38 @@ and not a phone):
     Vehicle Works 160 s (no Power Plant first), Radar Truck about 240 s, Operations Compound median 246 s (237 to 342), first
     Mortar Truck median 375 s (303 to 730): about 1.6 min earlier. Results otherwise alike (no errors; the Rebels lost 3 of 8
     in both, the rest unfinished at 25 min).
+  - **Rocket Emplacement** (`remp`, review 2026-12-04, TEST values): replaces the AA Gun for the Rebels (Pillbox kept). $800,
+    400 HP, 1x1, needs a Barracks, range 195, air only, no power; the AA Gun's damage output (the same dmg 22, rof 0.35 and
+    FLAK warhead), fired as rockets. Model `rocketemp.py` (`BLENDER:remp`): a sandbagged pit, and a turning rack of four
+    tubes as its head (`HEADS.remp`, `HEAD_TIPS.remp`). The AI builds it where it built AA Guns (ai.js `aa`).
+  - **Mortar push recorder** (world.js `noteMortar`, `MORTAR_PUSH`): the first time two Mortar Trucks of a side, each with an
+    armed escort within 5 cells, fire within 8 s of each other on a defended position (a defence, or anything within reach of
+    one), logs `mortarPush` in `G.log.events` once a side, with the defender's armed units and defences by type, and the
+    time in `G.log.mortarPush[side]`. For the paired human games (owner: if the push keeps arriving before a practical
+    response, test the Operations Compound 30 s slower). `tools/sim/rebels.js` prints it per side; `OPS_TIME=<s>` sets the
+    Compound's build time for a run.
   - **Building art list:** Field Headquarters, Ore Yard, Barracks, Vehicle Works, Route Post, Rocket Emplacement, Operations
     Compound. Order: Skirmisher and Route Post first, then the Radar Truck and Vehicle Works together; then the Pike Carrier,
     Mortar Truck, Militia and Rocket Crew. Rebel models go in `REBEL_MODELS` (models.js), which lookstructs.js uses for the
     Rebels before anything else; others still borrow the Allied look. The Operations Compound is a hand-made placeholder.
 - **Faction:** `FACTIONS.rebels` (muted teal; teammates ivory and slate), `factionName(f)` for screens that list sides. Shared:
   Construction Yard, Ore Refinery, Barracks, War Factory, Service Depot, Engineer,
-  Ore Truck, Mobile Outpost, MCV, Pillbox, AA Gun, Sandbags, Concrete Wall, Gate. No Tech Center, aircraft, ships or Airfield powers.
+  Ore Truck, Mobile Outpost, MCV, Pillbox, Sandbags, Concrete Wall, Gate; the Rocket Emplacement in place of the AA Gun. No Tech Center, aircraft, ships or Airfield powers.
   They start with 3 Militia instead of 3 Rifle Infantry.
 - **Roster** (data.js; placeholder looks: `look` names the infantry figure borrowed, vehicles use `draw` models in Rebel colours):
   Militia $75 2.2 s (`time`, under the 3 s floor), Rocket Crew $250 6 s, Skirmisher $450 10.8 s, Pike Carrier $650 15.6 s (fixed
   gun, `TD` warhead, light armour), Mortar Truck $550 13.2 s (needs Vehicle Works + Operations Compound; `ART` warhead), Radar Truck $600 14.4 s (unarmed, the radar).
 - **Art (local branch `rebels-art`, private until the owner authorizes publication):** a fictional army: standardized field
   uniforms, older kit, workshop-adapted civilian vehicles; faded olive and khaki, charcoal trim, rough concrete, dusty tyres; the
-  team colour (teal; ivory and slate for teammates; ochre was dropped as it read as ore and as the Soviet amber) on the broad
+  team colour (teal; a neutral ivory with charcoal edging and slate for teammates; ochre, then a warm ivory, were dropped as
+  their highlights read as gold ore; the minimap keeps near-neutral colours neutral, ui.js `vividOf`; in a battle with Rebels a
+  third Allied teammate is a muted lavender, variant 3 `alt3`, TEST: Rebel teal is too near the Allied third teal) on the broad
   top panels the camera sees. Models are made in Blender by scripts in `tools/blender` (`skirmisher.py`, `routepost.py`; run
   `python3 -I <script> tools/blender/rebels`, then `splice.py src/models.js tools/blender/rebels/<x>.js <block>`); the `.blend`
   files they write are the editable sources. Paint is seeded noise in patches so the box count stays low. Drawn live (no baked
   sheet for Rebel colours yet: the bake tool needs the rebels palettes before a release).
-  - **Skirmisher** (`BLENDER:skirm`, `pickupModel` / `pickupGunModel`, `draw: 'pickup'`): squared cab, open dark-steel bed, canvas
+  - **Skirmisher** (`BLENDER:skirm`, `pickupModel` / `pickupGunModel`, `draw: 'pickup'`; review 2026-12-04: charcoal bed and tailgate,
+    teal only on the cab roof and doors, the gun shield a voxel taller): squared cab, open dark-steel bed, canvas
     roll behind the cab, a gap, then a shielded pedestal gun at the tail. `TURRET_Z.pickup` 4, `TURRET_OFF.pickup` -6 (`turretOff`,
     used by art.js, the cameo and preview-unit.js). Wreck spec `VEH_DEATH.pickup`.
   - **Radar Truck** (`BLENDER:rtruck`, `rtruckModel` / `rtruckAntennaModel`, `draw: 'rtruck'`, `radartruck.py`): a squared cab
@@ -4974,7 +4987,8 @@ and not a phone):
     flue. It keeps the War Factory's door opening (x 20-52, y 44-46, z 1-16), so the same rolling door and exit work.
   - **Route Post** (`BLENDER:route`, `routeBaseModel` and `routeCanopyModel(pal, k)`, k 0 to 3 = the canopy's front lifting): the
     base is the structure; the canopy is drawn over it (art.js `drawRouteCanopy`, sprite `RC<pal><k>`) and stamped on the cameo.
-    Idle: a short sway every 6.5 s (offset by id). Cue: world.js sets `routeIn` on the receiving post (departure + `ROUTE.delay`,
+    Idle: a short sway every 6.5 s (offset by id). Review 2026-12-04: the front lifts further (frames 0, 2, 4, 5.5 voxels) and
+    the dust is a low puff pushed outward from the foot of the steps, so the opening stays readable. Cue: world.js sets `routeIn` on the receiving post (departure + `ROUTE.delay`,
     or the turn-back time); from `ROUTE_CUE` (2.2 s) before until 0.6 s after, the canopy flaps and dust rises from the opening.
     `routeIn` is plain data, so saves, snapshots and replays carry it, and the cue shows only where the post is seen.
 - **Hidden Routes** (world.js, "Hidden Routes" section; `ROUTE` in data.js): a side's first two Route Posts are linked. Built on

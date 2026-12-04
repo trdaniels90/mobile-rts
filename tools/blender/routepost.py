@@ -49,7 +49,7 @@ def canopy(k):
     """Strips 2 voxels deep, each at its height on the slope: the back panel from z 15 at the back posts down to the ridge
     (z 14, y 19), the front panel from the ridge down to its front edge, which lifts with k."""
     c = Scene()
-    zf = 11 + (0, 1, 2.5, 4)[k]
+    zf = 11 + (0, 2, 4, 5.5)[k]   # (review 2026-12-04: a bigger lift, so the cue shows at gameplay zoom)
     def strip(y0, z):
         B(c, 7, y0, z, 41, y0 + 2, z + 1, CANVAS, name='canvas')
         B(c, 17, y0, z + 0.01, 31, y0 + 2, z + 1, 'main', 'matte', name='team_panel')

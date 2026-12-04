@@ -44,6 +44,8 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
     const n = teams.slice(0, i).filter((o) => o.ally === t.ally && o.faction === t.faction).length;
     if (n) { t.variant = Math.min(2, n); t.pal = FACTIONS[t.faction][n > 1 ? 'alt2' : 'alt']; }
   });
+  // (A third Allied teammate in a battle with Rebels: muted lavender, variant 3, as their teal is too near the Allied third teal. TEST)
+  if (teams.some((t) => t.faction === 'rebels')) for (const t of teams) if (t.variant === 2 && FACTIONS[t.faction].alt3) { t.variant = 3; t.pal = FACTIONS[t.faction].alt3; }
   const fogFor = new Map();
   const fog = teams.map((t) => fogFor.get(t.ally) || fogFor.set(t.ally, new Uint8Array(NCELLS)).get(t.ally));
   G = {
@@ -3335,6 +3337,7 @@ function fireWeapon(src, w, t, follow) {
     const fog = G.fog[t.team];
     if (fog && !fog[cellOfPos(src.x, src.y)]) revealCircle(src.x / CELL, src.y / CELL, SHOT_REVEAL, fog);
   }
+  if (src.type === 'mortar' && t && !G.remote) noteMortar(src, t);
   const m = muzzle(src, t);
   hooks.sfx(weaponSound(src, w), src.x, src.y);
   if (src.kind === 'bld' && (src.type === 'turret' || src.type === 'pillbox')) barrelSmoke(src, m);
@@ -6994,6 +6997,30 @@ function logSample() {
 // starts with). A spectator who comes into an online battle late gets it (server.js, the message 'built'), so the observer
 // panel (replay.js Observer) shows the whole build order, as in a replay. A save from before 2026.12.03.1 has none.
 function logBuilt(team, type, kind) { if (G.log && G.log.built && G.t > 0.5) G.log.built.push([Math.round(G.t), team, type, kind]); }
+// The Rebels' mortar push (review 2026-12-04, for the timing tests): the first time two Mortar Trucks of a side, each with an
+// armed escort within MORTAR_PUSH.escort cells, fire within MORTAR_PUSH.within s of each other on a defended position (a
+// defence, or anything within reach of an enemy defence), logged once a side (G.log.events 'mortarPush'; match reports carry it)
+// with what the defender can field then: its armed units and defences by type.
+const MORTAR_PUSH = { within: 8, escort: 5 };
+function noteMortar(src, t) {
+  const L = G.log, team = teamOf(src);
+  if (t.team === undefined || (L.mortarPush || (L.mortarPush = {}))[team.id]) return;   // (a wall or the ground: not a side)
+  const shots = team.mortarShots || (team.mortarShots = {});
+  shots[src.id] = G.t;
+  const near = (a, b, cells) => Math.hypot(a.x - b.x, a.y - b.y) <= cells * CELL;
+  const defended = (t.kind === 'bld' && t.def.defense) || buildingsOf(t.team).some((b) => b.def.defense && b.def.weapon && b.def.weapon.ground !== false && b.buildT >= 1
+    && Math.hypot(b.x - t.x, b.y - t.y) <= b.def.weapon.range + CELL);
+  if (!defended) return;
+  const mortars = unitsOf(team.id).filter((u) => u.type === 'mortar' && shots[u.id] !== undefined && G.t - shots[u.id] <= MORTAR_PUSH.within
+    && unitsOf(team.id).some((e) => e !== u && e.type !== 'mortar' && e.def.weapon && near(e, u, MORTAR_PUSH.escort)));
+  if (mortars.length < 2) return;
+  const count = (list) => list.reduce((o, e) => ((o[e.type] = (o[e.type] || 0) + 1), o), {});
+  const foes = G.teams.filter((o) => o.ally === G.teams[t.team].ally);
+  const units = count(foes.flatMap((o) => unitsOf(o.id).filter((u) => u.def.weapon && !u.def.scripted)));
+  const defences = count(foes.flatMap((o) => buildingsOf(o.id).filter((b) => b.def.defense && b.buildT >= 1)));
+  L.mortarPush[team.id] = Math.round(G.t);
+  logEvent(team.id, 'mortarPush', { at: t.type, units, defences });
+}
 function logEvent(team, kind, more) { G.log.events.push(Object.assign({ t: Math.round(G.t), team, kind }, more)); }
 function logWave(team, big) {
   if (!G.log.waves[team]++) logEvent(team, 'first wave');

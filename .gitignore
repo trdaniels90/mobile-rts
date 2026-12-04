@@ -3,3 +3,6 @@ desktop/node_modules/
 desktop/game/
 desktop/dist/
 __pycache__/
+
+# Blender backup copies
+*.blend1

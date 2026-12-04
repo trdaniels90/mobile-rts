@@ -3165,12 +3165,13 @@ function drawRouteCanopy(g, b, x, y) {
   else { const ph = (G.t + b.id * 1.7) % 6.5; k = ph < 0.35 ? 1 : ph < 0.6 ? 2 : ph < 0.9 ? 1 : 0; }   // the sway
   blit(g, routeCanopySprite(b.faction, k), x, y, false);
   if (cue < 0) return;
-  // Dust: puffs rising from the opening and rolling out over the steps, thickest just before the squad comes out.
+  // Dust: a short puff pushed outward from the foot of the steps (review 2026-12-04), low, so the opening stays readable:
+  // thickest just before the squad comes out.
   const a0 = g.globalAlpha, strength = Math.min(1, cue * 2.2) * (cue > 0.85 ? (1 - cue) / 0.15 : 1);
   for (let i = 0; i < 10; i++) {
-    const p = ((G.t * 0.9 + i / 10) % 1), r = rng(b.id * 97 + i)(), rad = 4 + Math.round(p * 7);
-    const px = x + 14 + r * 20 + (i % 2 ? 1 : -1) * p * 9, py = y + 22 + p * 22, [lx, ly] = liftPt(px, py, (3 + p * 12) * VK);
-    g.globalAlpha = a0 * 0.8 * strength * (1 - p * 0.8);
+    const p = ((G.t * 1.1 + i / 10) % 1), r = rng(b.id * 97 + i)(), rad = 3 + Math.round(p * 6);
+    const px = x + 24 + (r - 0.5) * (12 + p * 34), py = y + 38 + p * 16, [lx, ly] = liftPt(px, py, (1 + p * 4) * VK);
+    g.globalAlpha = a0 * 0.85 * strength * (1 - p * 0.85);
     const pc = dustPuff(rad);
     g.drawImage(pc, Math.round(lx - pc.width / 2), Math.round(ly - pc.height / 2));
   }

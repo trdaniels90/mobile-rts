@@ -114,14 +114,14 @@ function routes() {
 // --- 2. Computer battles -----------------------------------------------------------------------------
 function battle(a, b, seed) {
   const ctx = headless.load(), run = (s) => vm.runInContext(s, ctx);
-  run(`newWorld('${a}', 'normal', ${seed}, 0, false, '${map}', [{ faction: '${a}', ally: 0, ai: true, diff: 'normal' }, { faction: '${b}', ally: 1, ai: true, diff: 'normal' }]); for (const t of G.teams) t.auto = true; G.me = -1;
+  run(`newWorld('${a}', 'normal', ${seed}, 0, false, '${map}', [{ faction: '${a}', ally: 0, ai: true, diff: 'normal' }, { faction: '${b}', ally: 1, ai: true, diff: 'normal' }]); ${process.env.OPS_TIME ? 'BUILD_DEFS.ops.time = ' + (+process.env.OPS_TIME) + '; ' : ''}for (const t of G.teams) t.auto = true; G.me = -1;
     var made = [{}, {}], first = [{}, {}]; var add0 = addUnit; addUnit = function (type, team, x, y) { const u = add0(type, team, x, y); made[team.id][type] = (made[team.id][type] || 0) + 1; if (first[team.id][type] === undefined) first[team.id][type] = Math.round(G.t); return u; };
     var add1 = addBuilding; addBuilding = function (type, team, x, y) { const b = add1.apply(null, arguments); if (first[team.id]['B' + type] === undefined) first[team.id]['B' + type] = Math.round(G.t); return b; }; 0`);
   const t0 = Date.now();
   let err = null;
   try { for (let i = 0; i < +mins * 60 * 30 && !run('G.over'); i++) ctx.get('update')(1 / 30); } catch (e) { err = e.stack.split('\n').slice(0, 3).join(' | '); }
   const r = run(`({ t: Math.round(G.t / 6) / 10, winner: G.over ? G.teams.filter((t) => t.ally === G.over.winner).map((t) => t.faction).join() : 'none',
-    sides: G.teams.map((t) => ({ f: t.faction, units: unitsOf(t.id).length, blds: buildingsOf(t.id).length, killed: t.stats.killed, lost: t.stats.lost, mined: Math.round(t.stats.harvested), waves: G.log.waves[t.id], first: { mortar: first[t.id].mortar, dome: first[t.id].Bdome, ops: first[t.id].Bops, factory: first[t.id].Bfactory, rtruck: first[t.id].rtruck }, radar: typeof hasRadar === 'function' ? hasRadar(t) : null, made: made[t.id] })) })`);
+    sides: G.teams.map((t) => ({ f: t.faction, units: unitsOf(t.id).length, blds: buildingsOf(t.id).length, killed: t.stats.killed, lost: t.stats.lost, mined: Math.round(t.stats.harvested), waves: G.log.waves[t.id], push: (G.log.events.find((e) => e.kind === 'mortarPush' && e.team === t.id) || null), first: { mortar: first[t.id].mortar, dome: first[t.id].Bdome, ops: first[t.id].Bops, factory: first[t.id].Bfactory, rtruck: first[t.id].rtruck }, radar: typeof hasRadar === 'function' ? hasRadar(t) : null, made: made[t.id] })) })`);
   return Object.assign(r, { cpu: Math.round((Date.now() - t0) / 1000), err });
 }
 function battles() {
