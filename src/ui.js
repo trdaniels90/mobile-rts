@@ -2500,7 +2500,7 @@ function draw() {
     }
     const key = type.slice(3), d = POWERS[key];
     if (!d) return null;
-    const [does, aim] = POWER_TIP[key] || ['', ''];
+    const [does, aim] = POWER_TIP[key] || [d.does || '', d.target || ''];   // (a power without words here may bring its own)
     if (!hasBuilt(team, 'airfield')) return [d.name, does, aim, 'Needs an Airfield', false];
     if (!hasPower(team, key)) return [d.name, does, aim, 'Needs its upgrade at the Tech Center', false];
     if (powerReady(team, key)) return [d.name, does, aim, 'Ready: click, then pick the spot', true];
@@ -2549,7 +2549,7 @@ function draw() {
     const sig = list.join() + '|' + powerPins.join();
     if (sig !== moreSig) {
       moreSig = sig;
-      moreEl.innerHTML = '<p>SUPPORT POWERS</p>' + list.map((type) => {
+      moreEl.innerHTML = '<p>ALL POWERS · PIN TO KEEP IN THE TRAY</p>' + list.map((type) => {
         const as = type.startsWith('as:'), d = as ? ASSAULT : POWERS[type.slice(3)], pin = powerPins.includes(type);
         return `<div class="pw-row" role="menuitem" tabindex="-1" data-type="${type}"><img alt="" src="${cameoURL(type, team.faction, team.variant)}"><span class="pw-nm">${d.name}<small>${shown.has(type) ? 'In the tray' : ''}</small></span><span class="pw-st"></span>`
           + `<button type="button" class="pw-pin" data-pin="${type}" aria-pressed="${pin}" title="${pin ? 'Unpin' : 'Pin to the tray'}">${PIN_SVG}</button></div>`;

@@ -1,7 +1,8 @@
 // Screenshots of the tabbed sidebar on computers (PC test build) at normal play scale, the battlefield in view.
 // node tools/sim/pc-sidebar-shots.js <repo> <out dir> [prefix]
 // For each window size (1280x720, 1920x1080): the Build tab (a Power Plant ready to place, a second structure queue
-// working) and the Vehicles tab (a tank in production with more queued, one on hold elsewhere), saved as
+// working) and the Vehicles tab (available cards, a tank in production with more queued, an APC queued, the jet
+// unavailable with the Airfield's pads full), saved as
 // <prefix>-<w>x<h>-build.png and <prefix>-<w>x<h>-vehicles.png. Prints page errors.
 const { chromium } = require('playwright');
 const root = process.argv[2], out = process.argv[3], prefix = process.argv[4] || 'sidebar';
@@ -37,6 +38,9 @@ const loaded = (p) => p.waitForFunction(() => {
       for (const k of ['mtank', 'mtank', 'apc']) __ps.startProduction(t, k); t.queues.vehicle[0].progress = 0.45;
       for (const k of ['rifle', 'rifle', 'rifle']) __ps.startProduction(t, k);
       if (t.queues.heli) { __ps.startProduction(t, (Object.keys(UNIT_DEFS).find((k) => UNIT_DEFS[k].cat === 'heli' && UNIT_DEFS[k].producer === 'helipad'))); }
+      // the Airfield's pads all taken by jets: the jet card cannot be ordered (unavailable: PADS FULL)
+      const jet = Object.keys(UNIT_DEFS).find((k) => UNIT_DEFS[k].cat === 'jet' && (UNIT_DEFS[k].factions || []).includes(t.faction));
+      if (jet) for (let i = 0; i < 4; i++) spawnUnit(t, jet);
       for (const k of Object.keys(t.powers || {})) t.powers[k] = POWERS[k].charge * (k === 'spy' ? 1 : 0.4);
       // the view on the base, at the normal zoom
       const cy = buildingsOf(G.me).find((e) => e.type === 'cy'), f = __ps.fieldRect(), cam = __ps.cam, [sx, sy] = EditorHooks.w2s(cy.x, cy.y);
