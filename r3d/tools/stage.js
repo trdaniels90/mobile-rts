@@ -2,7 +2,7 @@
 // down its ramp to the bridge, cross it and fight a computer tank and soldiers on the far bank; the camera follows them.
 //   node r3d/tools/stage.js <out dir> [desktop|phone] [seconds] [video]   (serve the repo on 127.0.0.1:8765 first)
 // The page runs on Playwright's fake clock: every frame is drawn, and the battle sees 1/60 s between frames however long
-// the frame took to draw (this machine draws WebGL in software, SwiftShader), so shots and the video show the battle at
+// the frame took to draw (this machine draws WebGL in software, SwiftShader; the clock is paused so it does not also flow in real time), so shots and the video show the battle at
 // its true speed. Frame timing from this tool is NOT a measure of real devices: see r3d/tools/bench.js.
 const { chromium, devices } = require('playwright');
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
@@ -18,6 +18,8 @@ fs.mkdirSync(out, { recursive: true });
   await page.clock.install();
   await page.goto('http://127.0.0.1:8765/index.html?r3dstats', { waitUntil: 'load' });
   for (let i = 0; i < 200; i++) { await page.clock.runFor(50); if (await page.evaluate(() => !!(window.__ps && window.__ps.G))) break; }
+  // stop the fake clock flowing with real time: from here only runFor moves it (each frame is 1/30 s of battle)
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 20));
   await page.evaluate(() => {
     const ps = window.__ps;
     ps.startGame(1234);
@@ -29,7 +31,7 @@ fs.mkdirSync(out, { recursive: true });
     window.__foe = addUnit(foe.faction === 'allies' ? 'mtank' : 'htank', foe, 53 * CELL, 37.5 * CELL);
     for (let i = 0; i < 4; i++) addUnit('rifle', foe, (51 + i * 1.1) * CELL, (41 + (i % 2)) * CELL);
     revealCircle(36, 39, 24, G.fog[G.me]); G.shroudDirty = true;
-    ps.commandMove([window.__tank, window.__tank2], 48 * CELL, 38.5 * CELL);
+    ps.commandMove([window.__tank, window.__tank2], 50.5 * CELL, 38.5 * CELL);   // ends in range of the tank on the far bank
     ps.cam.z = innerWidth < 600 ? 1.9 : 2.2;
     // the camera follows the two tanks (eased), a little ahead of them
     let fx = null, fy = null;

@@ -14,7 +14,9 @@ pathfinding, production, the sidebar, keyboard (WASD) and touch input, saves and
 | `r3d/boot.js` | The switch (`R3D_ON`: on unless `?r3d=off` or no WebGL2), the camera pitch for ui.js's view plane, the map list |
 | `r3d/r3d.js` | The renderer: terrain, water, bridge, scenery, units and structures, effects, camera, picking, overlay |
 | `r3d/vox.js` | The game's voxel models (`src/models.js`) as triangle meshes (culled faces, voxel AO, greedy merging) |
-| `r3d/tools/stage.js` | The staged bridge battle: screenshots and MP4 at true speed (Playwright fake clock) |
+| `r3d/tools/stage.js` | The staged bridge battle: screenshots and MP4 at true speed (Playwright fake clock, paused) |
+| `r3d/tools/check.js` | Agreement checks: taps land in the cell drawn under them, deck and ford heights, picking, `?r3d=off` |
+| `r3d/tools/loop.js` | A whole skirmish through the menus, the computer on both sides, to the debrief; draw calls and triangles |
 | `r3d/test-vox.js` | Triangle counts of the models as meshes (Node) |
 | `tools/make-copper-map.py` | Copper Bluffs' layout (rows for `src/maps.js`) |
 
@@ -56,6 +58,15 @@ by minute 8). `node tools/sim/map-check.js <repo> copper`: OK.
     node r3d/tools/stage.js out phone 14 video      # the same, iPhone 13 emulation (emulation, not a device)
 
 A copy served from localhost reports nothing to the stats (src/report.js). No artifact, Pages or server deploy.
+
+## Holding 30 fps
+
+Phones (coarse pointer) start lighter: render scale 0.8, 1024 shadow map, 1400 particles, structures at half voxel
+detail. On every device a governor (`govern` in r3d.js) measures the frame rate over 2 s windows: under 28 fps it steps
+down the render scale (to 0.6), then the shadow map (to 512), then the particle budget (to 600); over 52 fps for 10 s it
+steps the scale back up. `?r3dstats` shows the level (`q-N`); `?r3dq=low|high` pins the quality and turns it off.
+Structures cast shadows from a half-detail copy (layer 1, seen only by the sun's shadow camera), and the shroud draws
+only the quads that still cover something.
 
 ## Prototype limitations
 

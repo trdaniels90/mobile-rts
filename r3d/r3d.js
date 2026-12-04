@@ -29,6 +29,9 @@ const R3D = (() => {
   const qs = typeof location !== 'undefined' ? location.search + location.hash : '';
   if (/r3dq=low/.test(qs)) Object.assign(Q, { shadow: 1024, scale: 0.7, parts: 1200, strStep: 2 });
   if (/r3dq=high/.test(qs)) Object.assign(Q, { shadow: 2048, scale: 1, parts: 4000, strStep: 1 });
+  // Holding 30 fps: unless ?r3dq= pins the quality, a slow device steps down (resolution, then shadows, then particles)
+  // and a fast one steps the resolution back up (govern(), each frame). Q0 is where it starts and the most it returns to.
+  const PINNED = /r3dq=/.test(qs), Q0 = Object.assign({}, Q);
 
   let renderer = null, scene, camera, sun, hemi, ready = false, world = null;   // world: what is built for the current G
   const stats = { ms: 0, calls: 0, tris: 0, parts: 0, units: 0, fps: 0 };
@@ -398,8 +401,10 @@ const R3D = (() => {
           col = mix(col, uSky, clamp(fres * 0.5, 0.0, 0.3));
           vec3 Hh = normalize(uSun + V);
           vec2 n3 = texture2D(uNoise, p / 17.0 + vec2(uT * 0.06, uT * 0.045)).rg - 0.5;
-          vec3 Ns = normalize(vec3(g.x + n3.x * 0.5, 1.0, g.y + n3.y * 0.5));
-          col += vec3(1.0, 0.9, 0.72) * pow(max(dot(Ns, Hh), 0.0), 420.0) * 0.45;
+          vec3 Ns = normalize(vec3(g.x + n3.x * 0.22, 1.0, g.y + n3.y * 0.22));
+          // a faint sheen where the ripples face the sun, and small sparse glints
+          col += vec3(1.0, 0.9, 0.72) * (pow(max(dot(N, Hh), 0.0), 200.0) * 0.05
+            + pow(max(dot(Ns, Hh), 0.0), 600.0) * 0.5 * smoothstep(0.62, 0.8, texture2D(uNoise, p / 7.0 + vec2(uT * 0.11, -uT * 0.07)).b));
           // foam at the water's edge and over the ford, moving
           float f = texture2D(uNoise, p / 23.0 + vec2(uT * 0.05, -uT * 0.03)).b;
           float foam = smoothstep(2.5, 0.2, vD) * smoothstep(0.35, 0.65, f + 0.25 * sin(uT * 1.7 + p.x * 0.07));
@@ -559,6 +564,7 @@ const R3D = (() => {
     g.setAttribute('color', new T3.BufferAttribute(m.col, 3));
     g.setIndex(new T3.BufferAttribute(m.idx, 1));
     g.computeBoundingBox(); g.computeBoundingSphere();
+    g.__shared = true;   // cached for every battle: never disposed with a battle's scene
     geoCache.set(key, g);
     return g;
   }
@@ -614,6 +620,7 @@ const R3D = (() => {
     const k = `I${e.type}${pal.key}${frame}`;
     return voxGeo(k, model(k, () => infModel(pal, e.faction, e.type, frame)));
   }
+  const shared = {};   // geometries and materials many objects use (never disposed)
   function makeBuilding(e) {
     const pal = palOf(e), root = new T3.Group(), body = new T3.Group();
     root.add(body);
@@ -635,8 +642,8 @@ const R3D = (() => {
     }
     // a footing down to the ground on sloping ground
     const w = e.w * CELL, h = e.h * CELL;
-    const foot = new T3.Mesh(new T3.BoxGeometry(w - 2, 30, h - 2), new T3.MeshLambertMaterial({ color: srgb('#7c766c'), map: materials().detail }));
-    foot.position.set(w / 2, -15 + 0.4, h / 2); foot.receiveShadow = true;
+    const foot = new T3.Mesh(shared.box || (shared.box = Object.assign(new T3.BoxGeometry(1, 1, 1), { __shared: true })), shared.footMat || (shared.footMat = new T3.MeshLambertMaterial({ color: srgb('#7c766c'), map: materials().detail })));
+    foot.scale.set(w - 2, 30, h - 2); foot.position.set(w / 2, -15 + 0.4, h / 2); foot.receiveShadow = true;
     body.add(foot);
     return o;
   }
@@ -1048,8 +1055,9 @@ const R3D = (() => {
       for (let i = 0; i < 4 + s * 2; i++) setTimeout(() => world && explosion((e.cx + rnd() * e.w) * CELL, y + rnd() * o.h * 0.6, (e.cy + rnd() * e.h) * CELL, 12 + rnd() * 8), i * 110);
       const rub = new T3.Group();
       for (let i = 0; i < 10 + s * 5; i++) {
-        const r = 4 + rnd() * 8, m = new T3.Mesh(new T3.DodecahedronGeometry(r, 0), materials().burnt);
-        m.position.set((e.cx + 0.1 + rnd() * 0.8 * e.w) * CELL, y + r * 0.2, (e.cy + 0.1 + rnd() * 0.8 * e.h) * CELL); m.scale.y = 0.5; m.rotation.set(rnd() * 3, rnd() * 3, 0);
+        const r = 4 + rnd() * 8, m = new T3.Mesh(shared.rock || (shared.rock = Object.assign(new T3.DodecahedronGeometry(1, 0), { __shared: true })), materials().burnt);
+        m.scale.setScalar(r);
+        m.position.set((e.cx + 0.1 + rnd() * 0.8 * e.w) * CELL, y + r * 0.2, (e.cy + 0.1 + rnd() * 0.8 * e.h) * CELL); m.scale.y = r * 0.5; m.rotation.set(rnd() * 3, rnd() * 3, 0);
         m.castShadow = m.receiveShadow = true; rub.add(m);
       }
       world.root.add(rub);
@@ -1197,7 +1205,7 @@ const R3D = (() => {
     // the footprint, cell by cell
     for (let j = 0; j < d.h; j++) for (let i = 0; i < d.w; i++) {
       const x = (pl.cx + i + 0.5) * CELL, y = (pl.cy + j + 0.5) * CELL;
-      const q = new T3.Mesh(new T3.PlaneGeometry(CELL - 2, CELL - 2).rotateX(-Math.PI / 2), pl.ok ? ghostMat.ok : ghostMat.bad);
+      const q = new T3.Mesh(shared.cellQuad || (shared.cellQuad = Object.assign(new T3.PlaneGeometry(CELL - 2, CELL - 2).rotateX(-Math.PI / 2), { __shared: true })), pl.ok ? ghostMat.ok : ghostMat.bad);
       q.position.set(x, pickY(x, y) + 0.7, y);
       g.add(q);
     }
@@ -1233,10 +1241,28 @@ const R3D = (() => {
     if (STATS_ON) statsBox(ctx, st);
   }
   const STATS_ON = /r3dstats/.test(qs);
+  // frame intervals over the last 2 s (paused battles, hidden tabs and hitches over 250 ms are left out)
+  const gov = { n: 0, sum: 0, t0: 0, good: 0, level: 0 };
+  function govern(now, gap) {
+    if (PINNED || G.paused || !(gap > 0) || gap > 250) return;
+    gov.n++; gov.sum += gap;
+    if (!gov.t0) gov.t0 = now;
+    if (now - gov.t0 < 2000 || gov.n < 20) return;
+    const fps = 1000 / (gov.sum / gov.n);
+    gov.n = 0; gov.sum = 0; gov.t0 = now;
+    if (fps < 28) {
+      gov.good = 0;
+      if (Q.scale > 0.61) Q.scale = Math.max(0.6, +(Q.scale - 0.1).toFixed(2));
+      else if (Q.shadow > 512) { Q.shadow >>= 1; sun.shadow.mapSize.set(Q.shadow, Q.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+      else if (Q.parts > 600) Q.parts = Math.max(600, Math.round(Q.parts * 0.7));
+      else return;
+      gov.level++;
+    } else if (fps > 52 && ++gov.good >= 5 && Q.scale < Q0.scale) { gov.good = 0; Q.scale = Math.min(Q0.scale, +(Q.scale + 0.1).toFixed(2)); gov.level--; }
+  }
   const fpsWin = [];
   function statsBox(ctx, st) {
     const fps = fpsWin.length > 1 ? (fpsWin.length - 1) / ((fpsWin[fpsWin.length - 1] - fpsWin[0]) / 1000) : 0;
-    const lines = [`3D ${fps.toFixed(0)} fps  draw ${stats.ms.toFixed(1)} ms`, `calls ${stats.calls}  tris ${(stats.tris / 1000).toFixed(0)}k`, `units+blds ${stats.units}  parts ${stats.parts}`, `px ${renderer.getPixelRatio().toFixed(2)}  shadow ${Q.shadow}`];
+    const lines = [`3D ${fps.toFixed(0)} fps  draw ${stats.ms.toFixed(1)} ms`, `calls ${stats.calls}  tris ${(stats.tris / 1000).toFixed(0)}k`, `units+blds ${stats.units}  parts ${stats.parts}`, `px ${renderer.getPixelRatio().toFixed(2)}  shadow ${Q.shadow}  q-${gov.level}${PINNED ? ' pinned' : ''}`];
     ctx.font = '11px monospace'; ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(4, 4, 190, lines.length * 13 + 6);
     ctx.fillStyle = '#cfe'; lines.forEach((l, i) => ctx.fillText(l, 8, 17 + i * 13));
   }
@@ -1250,6 +1276,7 @@ const R3D = (() => {
     if (!G) return true;
     if (!world || world.G !== G) buildWorld();
     const now = performance.now(), dt = Math.min(0.1, Math.max(0, (now - (lastT || now)) / 1000)) * (G.paused ? 0 : 1);
+    govern(now, now - (lastT || now));
     lastT = now;
     fpsWin.push(now); while (fpsWin.length > 60) fpsWin.shift();
     const { cam, W, H, DPR, canvas, shake } = st;
