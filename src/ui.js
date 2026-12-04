@@ -2514,7 +2514,7 @@ function draw() {
     if (!tipEl) { tipEl = document.createElement('div'); tipEl.id = 'sbTip'; tipEl.setAttribute('role', 'tooltip'); document.body.appendChild(tipEl); }
     tipFor = btn;
     const pinned = powerPins.includes(btn.dataset.type);
-    const html = `<b>${lines[0]}</b><span>${lines[1]}</span><span class="tg"><i>Target:</i> ${lines[2]}</span><em data-ok="${lines[4]}">${lines[3]}</em><small>${pinned ? 'Pinned to the tray' : 'Pin it to keep it in the tray'}</small>`;
+    const html = `<b>${lines[0]}</b><span>${lines[1]}</span><span class="tg"><i>Target:</i> ${lines[2]}</span><em data-ok="${lines[4]}">${lines[3]}</em><small>${pinned ? 'Pinned to tray' : 'Not pinned: pin it to keep it in the tray'}</small>`;
     if (tipEl.innerHTML !== html) tipEl.innerHTML = html;
     tipEl.hidden = false;
     const r = btn.getBoundingClientRect(), side = ui.sidebar.getBoundingClientRect();
@@ -2528,15 +2528,18 @@ function draw() {
   function openMore(on) {
     moreOpen = !!on;
     if (!moreEl) {
-      moreEl = document.createElement('div'); moreEl.id = 'powerMore'; moreEl.className = 'pw-more'; moreEl.setAttribute('role', 'menu'); moreEl.setAttribute('aria-label', 'All support powers');
+      moreEl = document.createElement('div'); moreEl.id = 'powerMore'; moreEl.className = 'pw-more'; moreEl.setAttribute('role', 'dialog'); moreEl.setAttribute('aria-label', 'All powers');
       document.body.appendChild(moreEl);
       moreEl.addEventListener('click', (e) => {
-        const pin = e.target.closest('[data-pin]'); if (pin) { togglePin(pin.dataset.pin); return; }
-        const row = e.target.closest('[data-type]'); if (!row) return;
-        openMore(false); tipHide(); cameoAction(row.dataset.type);
+        const pin = e.target.closest('[data-pin]'); if (pin) { togglePin(pin.dataset.pin); return; }   // (a pin changes the pin, nothing else)
+        const use = e.target.closest('[data-type]'); if (!use || !G) return;
+        // A ready power: the panel closes as its targeting starts, leaving the battlefield clear for the target click. One
+        // still charging: the panel stays open (cameoAction says it is not ready yet).
+        if (powerIsReady(G.teams[G.me], use.dataset.type)) { openMore(false); tipHide(); }
+        cameoAction(use.dataset.type);
       });
       moreEl.addEventListener('contextmenu', (e) => { e.preventDefault(); const row = e.target.closest('[data-type]'); if (row) cameoCancel(row.dataset.type); });
-      moreEl.addEventListener('pointerover', (e) => { const b = e.target.closest('[data-type]'); if (b && e.pointerType !== 'touch') tipShow(b); });
+      moreEl.addEventListener('pointerover', (e) => { const b = e.target.closest('[data-type]'); if (b && e.pointerType !== 'touch') tipShow(b); else if (!b) tipHide(); });
       moreEl.addEventListener('pointerleave', tipHide);
     }
     moreEl.hidden = !moreOpen; moreSig = '';
@@ -2549,13 +2552,16 @@ function draw() {
     const sig = list.join() + '|' + powerPins.join();
     if (sig !== moreSig) {
       moreSig = sig;
-      moreEl.innerHTML = '<p>ALL POWERS · PIN TO KEEP IN THE TRAY</p>' + list.map((type) => {
+      // Each row: the power (icon, its name, which may wrap, and its state in a column of fixed width: one button that uses
+      // it) and its pin (a button of its own). "In tray" says the power shows in the tray, pinned or not; the pin says
+      // whether it is pinned.
+      moreEl.innerHTML = '<p>All powers</p><ul role="list">' + list.map((type) => {
         const as = type.startsWith('as:'), d = as ? ASSAULT : POWERS[type.slice(3)], pin = powerPins.includes(type);
-        return `<div class="pw-row" role="menuitem" tabindex="-1" data-type="${type}"><img alt="" src="${cameoURL(type, team.faction, team.variant)}"><span class="pw-nm">${d.name}<small>${shown.has(type) ? 'In the tray' : ''}</small></span><span class="pw-st"></span>`
-          + `<button type="button" class="pw-pin" data-pin="${type}" aria-pressed="${pin}" title="${pin ? 'Unpin' : 'Pin to the tray'}">${PIN_SVG}</button></div>`;
-      }).join('');
+        return `<li class="pw-row"><button type="button" class="pw-use" data-type="${type}"><img alt="" src="${cameoURL(type, team.faction, team.variant)}"><span class="pw-nm">${d.name}${shown.has(type) ? '<small>In tray</small>' : ''}</span><span class="pw-st"></span></button>`
+          + `<button type="button" class="pw-pin" data-pin="${type}" aria-pressed="${pin}" aria-label="${pin ? 'Unpin' : 'Pin'} ${d.name} ${pin ? 'from' : 'to'} tray" title="${pin ? 'Unpin from tray' : 'Pin to tray'}">${PIN_SVG}</button></li>`;
+      }).join('') + '</ul>';
     }
-    for (const row of moreEl.querySelectorAll('.pw-row')) {
+    for (const row of moreEl.querySelectorAll('.pw-use')) {
       const type = row.dataset.type, lines = tipText(type) || [], ok = !!lines[4];
       const m = /^Charging (\d+)%/.exec(lines[3] || ''), st = ok ? 'READY' : m ? m[1] + '%' : '—';
       const el = row.querySelector('.pw-st'); if (el.textContent !== st) el.textContent = st;
@@ -2576,7 +2582,8 @@ function draw() {
       for (const b of ui.powerRow.querySelectorAll('.cameo')) {
         b.setAttribute('aria-label', b.title); b.removeAttribute('title');
         const pin = powerPins.includes(b.dataset.type);
-        b.insertAdjacentHTML('beforeend', `<span class="pw-pin" data-pin="${b.dataset.type}" role="button" aria-pressed="${pin}" aria-label="${pin ? 'Unpin' : 'Pin'}">${PIN_SVG}</span>`);
+        const nm = b.getAttribute('aria-label');
+        b.insertAdjacentHTML('beforeend', `<span class="pw-pin" data-pin="${b.dataset.type}" role="button" aria-pressed="${pin}" aria-label="${pin ? 'Unpin' : 'Pin'} ${nm} ${pin ? 'from' : 'to'} tray" title="${pin ? 'Unpin from tray' : 'Pin to tray'}">${PIN_SVG}</span>`);
         b.classList.toggle('pinned', pin);
       }
       if (over) ui.powerRow.insertAdjacentHTML('beforeend', `<button type="button" class="pw-morebtn" data-more aria-haspopup="menu" aria-expanded="${moreOpen}" title="Every support power, and pins"><span>MORE</span><small></small><b></b></button>`);
