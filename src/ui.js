@@ -443,6 +443,7 @@
   function centerOn(x, y) { [x, y] = toView(x, y); cam.x = x - W / cam.z / 2; cam.y = y - H / cam.z / 2; clampCam(); }
   // Screen point to the world point on the ground under it.
   const s2w = (sx, sy) => {
+    if (R3D.on) { const w = R3D.s2w(sx, sy, cam, W, H); if (w) return w; }   // R3D: the 3D view's ground under the screen point (r3d/r3d.js)
     // The point of the (raised: look.js gLift) ground that shows at screen (sx, sy): the flat point, then a few steps
     // down the screen by the lift there (the hills are gentle, so this settles at once).
     const X = cam.x + sx / cam.z, Y = cam.y + sy / cam.z;
@@ -468,7 +469,7 @@
   // ---------------------------------------------------------------------------
   let online = null;   // { opponent } during an online battle
   let mission = false; // a skirmish the player started or continued (not the battle behind the menu): saved as it goes
-  let mapId = DEFAULT_MAP;   // the skirmish map chosen on the map screen
+  let mapId = R3D.on ? 'copper' : DEFAULT_MAP;   // the skirmish map chosen on the map screen (R3D: the prototype's one map)
   let skirmishSides = null;  // and its sides, from the skirmish lobby (newWorld's sides: yours first, each computer with its difficulty)
   // A team skirmish: you (side 0) and computer allies of your side against as many of the other, the
   // alliances alternating (sides 0, 2, 4 are yours).
@@ -778,6 +779,7 @@ function trimSprites() {
   for (let i = 0; i < old.length && spriteUsed.size > SPRITE_KEEP * 0.8; i++) { spriteCache2.delete(old[i][0]); spriteUsed.delete(old[i][0]); }
 }
 function draw() {
+    if (R3D.on && R3D.draw({ cam, W, H, DPR, canvas, gesture, shake: shakeAmp })) return;   // R3D: the 3D view draws the battlefield (r3d/r3d.js)
     spriteSpend = 0;   // (models.js: sprites made this frame)
     spriteNow = performance.now();
     if (++spriteFrame % 120 === 0) trimSprites();
@@ -1530,15 +1532,16 @@ function draw() {
   // (In the iso view the tap is measured on the view plane, where things are drawn.)
   // A structure on the view plane: its footprint's outline and the walls and roof drawn above it.
   function bldBox(e) {
+    if (R3D.on && R3D.ready()) return R3D.bldBox(e);   // R3D: its box as the 3D view shows it
     const xs = [], ys = [];
     for (const [x, y] of [[e.cx, e.cy], [e.cx + e.w, e.cy], [e.cx, e.cy + e.h], [e.cx + e.w, e.cy + e.h]]) { const p = toView(x * CELL, y * CELL); xs.push(p[0]); ys.push(p[1]); }
     const L = gLift((e.cx + e.w / 2) * CELL, (e.cy + e.h / 2) * CELL);   // (on the raised ground: look.js)
     return [Math.min(...xs), Math.min(...ys) - CELL * 0.8 * VK - L, Math.max(...xs), Math.max(...ys) - L];
   }
   // A unit on the view plane, raised by its height and h more.
-  const unitSpot = (e, h) => toView(...liftPt(e.x, e.y, (e.alt || 0) + (h || 0) + (e.cls === 'air' ? gLift(e.x, e.y) : standLift(e.x, e.y, e.def && e.def.naval))));   // (on a ramp: look.js)
+  const unitSpot = (e, h) => R3D.on && R3D.ready() ? R3D.unitSpot(e, h) : toView(...liftPt(e.x, e.y, (e.alt || 0) + (h || 0) + (e.cls === 'air' ? gLift(e.x, e.y) : standLift(e.x, e.y, e.def && e.def.naval))));   // (on a ramp: look.js)
   function pick(wx, wy, slop) {
-    const [X, Y] = toView(...hillPt(wx, wy)), infK = UNITVIS.infK();   // (the tap's spot: s2w gives the point on the raised ground)
+    const [X, Y] = R3D.on && R3D.ready() ? R3D.groundSpot(wx, wy) : toView(...hillPt(wx, wy)), infK = UNITVIS.infK();   // (R3D: as the 3D view shows it)   // (the tap's spot: s2w gives the point on the raised ground)
     let best = null, bd = Infinity;
     for (const e of G.entities) {
       if (!e.alive || !visibleToPlayer(e) || (e.def && e.def.scripted)) continue;
@@ -3773,7 +3776,7 @@ function draw() {
     if (now - loadFor.at > 250 && !document.hidden) { loadFor.slow = now; loadFor.nSlow++; }
     loadFor.at = now;
     const rs = typeof GLR === 'object' && GLR && GLR.resident ? GLR.resident() : null;   // (gl.js stage 6: the whole ground, compressed)
-    const t = now - loadFor.since, ready = SpriteSheets.ready() && G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)) && (typeof cliffsReady !== 'function' || cliffsReady()) && t > LOAD_MIN;
+    const t = now - loadFor.since, ready = R3D.on ? R3D.ready() && t > LOAD_MIN : SpriteSheets.ready() && G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)) && (typeof cliffsReady !== 'function' || cliffsReady()) && t > LOAD_MIN;
     const most = rs === 'building' ? RES_LOAD_MAX : LOAD_MAX;
     const hook = BattleBoot.hook;   // (loading in a lobby: its bar, not the card)
     const F = loadFor;
@@ -3883,7 +3886,7 @@ function draw() {
     if (FIX_UI) guard('selbar', placeSelbar);
     if (PC_PROTO) guard('probe', () => pcProbe(now));
     guard('cameos', warmCameos);
-    if (G && !G.paused) guard('sprites', () => warmSprites(2, ...Object.values(s2w(W / 2, H / 2))));
+    if (G && !G.paused && !R3D.on) guard('sprites', () => warmSprites(2, ...Object.values(s2w(W / 2, H / 2))));
     if (G) {   // how smoothly this device runs the battle (Report: stats.frames); paused and loading frames too (freezes)
       const jump = Math.abs(cam.x - camWas.x) > W / cam.z / 2 || Math.abs(cam.y - camWas.y) > H / cam.z / 2;
       if (DIAG.on) DIAG.frame(now, updMs, d1 - d0, performance.now() - d1, G.paused ? 'pause' : held || (loadFor && loadFor.g === G && !loadFor.done) ? 'load' : null);
