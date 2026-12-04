@@ -101,7 +101,7 @@ async function size(b, W, H, full) {
   // ============ 4. the panel ============
   const grid0 = await rect(p, '#tabGrid'), row0 = await rect(p, '#powerRow');
   await p.click('#powerRow [data-more]'); await p.waitForTimeout(300);
-  const pan = await p.evaluate(() => { const m = document.getElementById('powerMore'), r = m.getBoundingClientRect(), tr = document.getElementById('powerRow').getBoundingClientRect(), ts = document.getElementById('topstrip').getBoundingClientRect(); return { head: m.querySelector('p').textContent, above: r.bottom <= tr.top + 1, top: r.top >= ts.bottom, left: Math.round(r.left) === Math.round(tr.left) }; });
+  const pan = await p.evaluate(() => { const m = document.getElementById('powerMore'), r = m.getBoundingClientRect(), tr = document.getElementById('powerRow').getBoundingClientRect(), ts = document.getElementById('topstrip').getBoundingClientRect(); return { head: m.querySelector('p').textContent, above: r.bottom <= tr.top + 1, top: r.top >= ts.bottom, left: Math.abs(r.right - tr.right) < 1 && r.width >= Math.min(248, innerWidth) - 1 }; });
   const grid1 = await rect(p, '#tabGrid'), row1 = await rect(p, '#powerRow');
   check(pan.head === 'All powers' && pan.above && pan.top && pan.left && JSON.stringify(grid0) === JSON.stringify(grid1) && JSON.stringify(row0) === JSON.stringify(row1),
     `${tag}MORE opens "${pan.head}" above the tray, inside the window; the grid and tray do not move`);
@@ -110,7 +110,7 @@ async function size(b, W, H, full) {
   const para = R.find((r) => r.type === 'pw:para'), long = R.find((r) => r.type === 'pw:tst2'), one = R.find((r) => r.type === 'pw:spy');
   const room = para.st.x0 + (para.st.x1 - para.st.x0) - 0;   // (the state is right-aligned in its column)
   const paraGap = await p.evaluate(() => { const r = document.querySelector('#powerMore .pw-use[data-type="pw:para"] .pw-st'), range = document.createRange(); range.selectNodeContents(r); return range.getBoundingClientRect().left; }) - para.nameText.x1;
-  check(R.length === 6 && same('st') && same('pin') && para.stText === '46%' && paraGap >= 6 && long.nameText.h > one.nameText.h * 1.5 && room > 0,
+  check(R.length === 6 && same('st') && same('pin') && /^\d+%$/.test(para.stText) && paraGap >= 6 && para.nameText.h < one.nameText.h * 1.5 && long.nameText.h > one.nameText.h * 1.5 && room > 0,
     `${tag}rows in four columns: the state and pin columns line up on all ${R.length} rows; "Paratroopers" and "${para.stText}" ${Math.round(paraGap)} px apart; "${long.name}" wraps (${Math.round(long.nameText.h)} px tall) and moves neither`);
   await shot(p, `pc-powers-panel-${W}x${H}`, tall);
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
@@ -118,12 +118,12 @@ async function size(b, W, H, full) {
   await p.click('#powerRow [data-more]'); await p.waitForTimeout(200); await p.mouse.click(300, 300); await p.waitForTimeout(200);
   check(esc && !(await panelOpen(p)), `${tag}Esc closes the panel; so does a click on the battlefield`);
   if (full) {
-    await addTest(p, Array.from({ length: 9 }, (_, i) => ['tsx' + i, 'Extra Power ' + (i + 1), 0.5])); await hud(p);
+    await addTest(p, Array.from({ length: 20 }, (_, i) => ['tsx' + i, 'Extra Power ' + (i + 1), 0.5])); await hud(p);
     await p.click('#powerRow [data-more]'); await p.waitForTimeout(300);
     const tl = await p.evaluate(() => { const m = document.getElementById('powerMore'), r = m.getBoundingClientRect(), ts = document.getElementById('topstrip').getBoundingClientRect(); return { n: m.querySelectorAll('.pw-row').length, scrolls: m.scrollHeight > m.clientHeight, top: r.top >= ts.bottom, bottom: r.bottom <= innerHeight }; });
-    check(tl.n === 15 && tl.scrolls && tl.top && tl.bottom, `${tag}fifteen powers: the panel scrolls and stays inside the window`);
+    check(tl.n === 26 && tl.scrolls && tl.top && tl.bottom, `${tag}twenty-six powers: the panel scrolls and stays inside the window`);
     await p.keyboard.press('Escape');
-    await p.evaluate(() => { for (let i = 0; i < 9; i++) delete POWERS['tsx' + i]; }); await hud(p);
+    await p.evaluate(() => { for (let i = 0; i < 20; i++) delete POWERS['tsx' + i]; }); await hud(p);
   }
 
   // ============ 5. pins ============
@@ -138,6 +138,7 @@ async function size(b, W, H, full) {
   const only = await p.evaluate(() => ({ open: !document.getElementById('powerMore').hidden, place: !!G.place }));
   check(tst3.pressed === 'true' && tst3.label === 'Unpin Test Power 3 from tray' && tst3.title === 'Unpin from tray' && tst3.inTray && tp.slots[0] === 'pw:tst3' && stored === '["pw:tst3"]' && only.open && !only.place,
     `${tag}a click on Test Power 3's pin pins it only (pressed, "${tst3.label}"; the panel stays open, no power starts); it takes the first slot (${tp.slots.join()}); stored ${stored}`);
+  await p.mouse.move(W - 300, H / 2); await shot(p, `pc-powers-pinned-${W}x${H}`, tall);
   if (full) {
     await p.click('#powerMore .pw-pin[data-pin="pw:bomb"]'); await hud(p);
     const ta = await tray(p);

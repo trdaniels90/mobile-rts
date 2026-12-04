@@ -2569,7 +2569,8 @@ function draw() {
     }
     // above the tray, as wide as it, upward; scrolls when there is not room for the whole list
     const r = ui.powerRow.getBoundingClientRect(), top = Math.round(ui.topstrip.getBoundingClientRect().bottom) + 6;
-    moreEl.style.left = Math.round(r.left) + 'px'; moreEl.style.width = Math.round(r.width) + 'px';
+    const w = Math.max(r.width, 248);   // (at least 248 px: on a narrow sidebar it reaches left over the battlefield, its right edge on the tray's)
+    moreEl.style.left = Math.round(r.right - w) + 'px'; moreEl.style.width = Math.round(w) + 'px';
     moreEl.style.bottom = Math.round(window.innerHeight - r.top + 4) + 'px';
     moreEl.style.maxHeight = Math.max(60, Math.round(r.top - 4 - top)) + 'px';
   }
