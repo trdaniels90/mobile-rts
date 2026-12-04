@@ -144,6 +144,7 @@ const R3D = (() => {
     sun.shadow.mapSize.set(Q.shadow, Q.shadow);
     sun.shadow.bias = -0.0008;
     sun.shadow.normalBias = 0.6;
+    sun.shadow.camera.layers.enable(1);
     scene.add(sun); scene.add(sun.target);
     addEventListener('webglcontextlost', () => { ready = false; });
     return true;
@@ -300,7 +301,8 @@ const R3D = (() => {
     const sGeo = new T3.BufferGeometry();
     sGeo.setAttribute('position', new T3.BufferAttribute(sPos, 3));
     sGeo.setAttribute('alpha', new T3.BufferAttribute(sA, 1));
-    sGeo.setIndex(geo.index);
+    const sIdx = new Uint32Array((n - 1) * (n - 1) * 6);
+    sGeo.setIndex(new T3.BufferAttribute(sIdx, 1));
     const sMat = new T3.ShaderMaterial({
       transparent: true, depthWrite: false,
       vertexShader: 'attribute float alpha; varying float vA; void main(){ vA = alpha; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -308,7 +310,7 @@ const R3D = (() => {
     });
     const shroud = new T3.Mesh(sGeo, sMat);
     shroud.renderOrder = 5; shroud.matrixAutoUpdate = false; shroud.frustumCulled = false;
-    return { mesh, shroud, n, P, ys, sPos, sA };
+    return { mesh, shroud, n, P, ys, sPos, sA, sIdx };
   }
   // The shroud follows G.seen (cells uncovered). Soft at its edge (about a cell), raised over what it hides.
   let shroudSig = -1;
@@ -328,6 +330,17 @@ const R3D = (() => {
       sA[k] = a;
       sPos[k * 3 + 1] = Math.max(ys[k], WL) + 0.8 + a * 70;
     }
+    // draw only the quads that still cover something (most of them once a battle has uncovered the map: none)
+    const sidx = gw.sIdx; let m = 0;
+    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+      const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+      if (sA[a] < 0.004 && sA[b] < 0.004 && sA[c] < 0.004 && sA[d] < 0.004) continue;
+      if ((i + j) % 2) { sidx[m++] = a; sidx[m++] = c; sidx[m++] = b; sidx[m++] = b; sidx[m++] = c; sidx[m++] = d; }
+      else { sidx[m++] = a; sidx[m++] = c; sidx[m++] = d; sidx[m++] = a; sidx[m++] = d; sidx[m++] = b; }
+    }
+    gw.shroud.geometry.index.needsUpdate = true;
+    gw.shroud.geometry.setDrawRange(0, m);
+    gw.shroud.visible = m > 0;
     gw.shroud.geometry.attributes.position.needsUpdate = true;
     gw.shroud.geometry.attributes.alpha.needsUpdate = true;
     gw.shroud.geometry.computeBoundingSphere();
@@ -382,9 +395,11 @@ const R3D = (() => {
           float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);
           float dk = clamp(vD / 16.0, 0.0, 1.0);
           vec3 col = mix(uShallow, uDeep, dk);
-          col = mix(col, uSky, clamp(fres * 0.7, 0.0, 0.6));
+          col = mix(col, uSky, clamp(fres * 0.5, 0.0, 0.3));
           vec3 Hh = normalize(uSun + V);
-          col += vec3(1.0, 0.9, 0.72) * pow(max(dot(N, Hh), 0.0), 160.0) * 0.9;
+          vec2 n3 = texture2D(uNoise, p / 17.0 + vec2(uT * 0.06, uT * 0.045)).rg - 0.5;
+          vec3 Ns = normalize(vec3(g.x + n3.x * 0.5, 1.0, g.y + n3.y * 0.5));
+          col += vec3(1.0, 0.9, 0.72) * pow(max(dot(Ns, Hh), 0.0), 420.0) * 0.45;
           // foam at the water's edge and over the ford, moving
           float f = texture2D(uNoise, p / 23.0 + vec2(uT * 0.05, -uT * 0.03)).b;
           float foam = smoothstep(2.5, 0.2, vD) * smoothstep(0.35, 0.65, f + 0.25 * sin(uT * 1.7 + p.x * 0.07));
@@ -604,7 +619,11 @@ const R3D = (() => {
     root.add(body);
     const key = 'S' + e.type + pal.key;
     const src = model(key, () => STRUCTURES[e.type](pal, e.faction));
-    body.add(vmesh(voxGeo(key + ':' + Q.strStep, src, { quant: 6, step: Q.strStep })));
+    // drawn at full detail, but cast into the shadow map by a coarser copy (layer 1: the sun's shadow camera only)
+    const full = vmesh(voxGeo(key + ':' + Q.strStep, src, { quant: 6, step: Q.strStep }));
+    full.castShadow = false; body.add(full);
+    const prox = new T3.Mesh(voxGeo(key + ':' + Q.strStep * 2, src, { quant: 6, step: Q.strStep * 2 }), materials().vox);
+    prox.castShadow = true; prox.layers.set(1); body.add(prox);
     const o = { e, root, body, kind: 'bld', h: (src.d || 30), head: null };
     const head = typeof HEADS !== 'undefined' && HEADS[e.type];
     if (head) {
@@ -1084,7 +1103,7 @@ const R3D = (() => {
             const light = fx.color === '#c9c7c0' || fx.color === '#e6e4de' || fx.color === '#9a968c';
             const c = rgbOf(fx.color || '#555');
             spawn({ x: fx.x, y: gh(fx.x, fx.y) + lift, z: fx.y, vx: (fx.vx || 0) * 0.7, vy: Math.max(3, -(fx.vy || -6)), vz: (fx.vy || 0) * 0.25, drag: fx.drag || 0.8,
-              s0: (fx.r || 3) * 1.6, s1: (fx.r || 3) * 4.2, life: fx.life * 1.15, c0: [c[0] * 0.9, c[1] * 0.9, c[2] * 0.9], a0: (fx.alpha || 0.55) * (light ? 0.7 : 0.85), t: Math.min(0, fx.t) });
+              s0: (fx.r || 3) * 1.6, s1: (fx.r || 3) * (light ? 3.2 : 4.2), life: fx.life * 1.15, c0: [c[0] * 0.9, c[1] * 0.9, c[2] * 0.9], a0: (fx.alpha || 0.55) * (light ? 0.45 : 0.85), t: Math.min(0, fx.t) });
           }
           break;
         case 'spark':
