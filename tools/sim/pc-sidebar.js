@@ -162,7 +162,7 @@ async function shot(p, name, clip) { if (shots) await p.screenshot({ path: `${sh
   await tab(p, 'build'); await card(p, 'power').click(); await frames(p);
   const spot = {}; await p.evaluate(() => {
     const team = G.teams[G.me], at = aiFindSpot(team, 'power'), d = BUILD_DEFS.power, x = (at.cx + d.w / 2) * CELL, y = (at.cy + d.h / 2) * CELL, cam = __ps.cam, f = __ps.fieldRect();
-    cam.z = 1.5; cam.x = x - (f.x0 + f.x1) / 2 / cam.z; cam.y = y - (f.y0 + f.y1) / 2 / cam.z;
+    const [sx, sy] = EditorHooks.w2s(x, y); cam.x += (sx - (f.x0 + f.x1) / 2) / cam.z; cam.y += (sy - (f.y0 + f.y1) / 2) / cam.z;   // (the camera works on the screen's terms: move it by the spot's offset from the middle)
     window.__pp = buildingsOf(G.me).filter((e) => e.type === 'power').length; window.__spot = [x, y];
   });
   await frames(p, 3);
