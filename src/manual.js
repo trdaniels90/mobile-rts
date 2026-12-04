@@ -6,6 +6,8 @@
 const Manual = (() => {
   // The PC test build (build-single-file.py --pctest, ui.js PC_PROTO) also lists its F9 test fight.
   const PCT = !!(window.RH_BUILD && RH_BUILD.pctest) || /[?&]pcproto=1/.test(location.search);
+  // The keyboard column comes from keys.js (the keys the player has chosen in Options → Controls).
+  const KB = (id) => (typeof Keys === 'object' ? Keys.binds(id).filter(Boolean).map(Keys.label).join(' or ') : '') || 'no key';
   // --- What each piece is for ---------------------------------------------------
   const TEXT = {
     // Structures
@@ -169,18 +171,22 @@ const Manual = (() => {
         <tr><td>Select a group</td><td>Hold, then drag (or toggle the box button and drag)</td><td>Drag a box</td></tr>
         <tr><td>Move / attack</td><td>Tap the ground / an enemy</td><td>Click the ground / an enemy</td></tr>
         <tr><td>Orders</td><td colspan="2">ATTACK, GUARD and STOP on the bar that shows your selection (see Your Army in Battle)</td></tr>
-        <tr><td>Deselect</td><td>The ✕ button</td><td>Right click or Esc</td></tr>
+        <tr><td>Deselect</td><td>The ✕ button</td><td>Right click or ${KB('cancel')}</td></tr>
         <tr><td>Build</td><td>Tap an icon; when READY tap the map, then tap the ghost again</td><td>Click the icon, then the map</td></tr>
         <tr><td>Veterancy</td><td colspan="2">A unit is promoted when it has destroyed 2, 4, 8 and 16 times its own cost (gold chevrons beside it). Each rank hits harder (+5, 10, 20, 30%), takes less damage (-5, 10, 15, 25%), reloads faster (5, 10, 15, 25%) and moves faster on the ground (+5, 10, 20, 40%) and shoots further (+5, 10, 15, 20%). The fourth rank is Elite (a gold star): it also repairs itself when out of the fight. Structures and Ore Trucks earn no ranks</td></tr>
         <tr><td>Rally point</td><td colspan="2">Select a Barracks or War Factory, tap RALLY, then tap the map: its new units go there (NO RALLY clears it). Without one, new units wait beside the base that made them, so an Outpost's units stay at the Outpost</td></tr>
         <tr><td>Primary building</td><td>Double-tap a Barracks or War Factory, or select it and tap PRIMARY</td><td>Double click, or PRIMARY</td></tr>
         <tr><td>Cancel production</td><td>Hold the icon</td><td>Right click the icon</td></tr>
-        <tr><td>Scroll</td><td>Drag, or tap the radar</td><td>Arrow keys or W A S D (Scroll speed in Options: Slow, Normal, Fast; F6 switches it); rest the pointer at the edge of the battlefield (Edge scroll in Options); hold the middle mouse button and drag; click or drag on the radar</td></tr>
+        <tr><td>Scroll</td><td>Drag, or tap the radar</td><td>${KB('panUp')}, ${KB('panLeft')}, ${KB('panDown')}, ${KB('panRight')} (up, left, down, right; Scroll speed in Options: Slow, Normal, Fast; ${KB('speed')} switches it); rest the pointer at the edge of the battlefield (Edge scroll in Options); hold the middle mouse button and drag; click or drag on the radar</td></tr>
         <tr><td>Zoom</td><td>Pinch</td><td>Mouse wheel (zooms toward the pointer)</td></tr>
-        <tr><td>Home</td><td></td><td>H centres the view on your Construction Yard</td></tr>
+        <tr><td>Home</td><td></td><td>${KB('home')} centres the view on your Construction Yard</td></tr>${typeof Keys === 'object' && Keys.NEW ? `
+        <tr><td>Order keys</td><td></td><td>${KB('stop')} Stop, ${KB('guard')} Guard, ${KB('amove')} Attack move (the selected units, or every unit with none selected), ${KB('span')} Attack ground, ${KB('dropat')} Unload at, ${KB('selScreen')} selects every unit on screen. Stop, Guard, Attack ground and Unload at work when that button is on the selection bar</td></tr>
+        <tr><td>Control groups</td><td></td><td>Ctrl + 1 to 9 keeps the selection as that group; 1 to 9 selects it again (units lost since are left out); press it twice quickly to go to the group</td></tr>
+        <tr><td>Combat alerts</td><td></td><td>${KB('alert')} goes to the latest attack on your base, Ore Trucks or units; press it again for the ones before it (up to five)</td></tr>
+        <tr><td>Change keys</td><td></td><td>Options → Controls: every key, and the mouse. Signed in, your keys go with your account</td></tr>` : ''}
         <tr><td>Cursor</td><td></td><td>Over the battlefield the pointer shows what a click will do: an arrow (select), green chevrons (move), a red crosshair (attack), an Ore Truck (harvest that ore), a crosshair laid flat on the ground (attack ground), a green arrow onto the ground (unload there) or a crossed circle (that order cannot be given). ATTACK, ATTACK GROUND and UNLOAD AT carry the same pictures, and stay lit while they wait for your click. Orders flash on the map: green chevrons for a move, red brackets on what you attack</td></tr>${PCT ? `
-        <tr><td>Test fight</td><td></td><td>PC test build: F9 starts a battle of 20 against 20 in the middle of the screen</td></tr>` : ''}
-        <tr><td>Pause</td><td>The Options tab</td><td>P or Space</td></tr>
+        <tr><td>Test fight</td><td></td><td>PC test build: ${KB('testFight')} starts a battle of 20 against 20 in the middle of the screen</td></tr>` : ''}
+        <tr><td>Pause</td><td>The Options tab</td><td>${KB('pause')}</td></tr>
         <tr><td>Quit a mission</td><td colspan="2">Pause, then tap Quit mission twice</td></tr>
       </table>
       <p>Select one of your structures to <b>repair</b> it (costs credits and takes about a minute; a quarter of the speed while under fire) or <b>sell</b> it. Select a Mobile Outpost and tap <b>DEPLOY</b> to unpack it.</p>` },

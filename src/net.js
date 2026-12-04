@@ -773,7 +773,7 @@ const Net = (() => {
     try {
       if (ev[0] === 's') hooks.sfx(ev[1], ev[2], ev[3]);
       else if (ev[0] === 'k') hooks.shake(ev[1], ev[2], ev[3]);
-      else if (ev[0] === 'e') hooks.eva(ev[1]);
+      else if (ev[0] === 'e') hooks.eva(ev[1], ev[2], ev[3]);   // (a combat alert carries its spot: Jump to alert)
       else if (ev[0] === 'c') cashFx(ev[1], ev[2], ev[3]);   // a kill bounty this side earned (world.js bountyText)
       else if (ev[0] === 'd' && NetCore.ORIG[ev[1]]) {
         const a = ev[2].map((v) => (v && v.$c ? (v.$c === 't' ? G.tctx : G.dctx) : unpack(v)));

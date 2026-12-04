@@ -45,7 +45,9 @@
   // ---------------------------------------------------------------------------
   // EVA messages
   // ---------------------------------------------------------------------------
-  function eva(msg) {
+  // x, y: a combat alert's spot (world.js say, or the host's 'e' event online): kept for Jump to alert (keys.js 'alert').
+  function eva(msg, x, y) {
+    if (x != null && y != null && G) noteAlert(msg, x, y);
     Sound.say(msg);
     if (/complete|ready/i.test(msg)) Sound.play('ready');
     // No text on screen (owner, 2026-12-02): the announcer is heard only. The #eva line stays hidden.
@@ -59,6 +61,26 @@
     eva(msg);
   }
   hooks.eva = eva;
+  // Combat alerts (Jump to alert, J by default): the newest first in G.alertLog (plain data: kept in a save), at most
+  // ALERT_KEEP. The first press goes to the newest, each press within ALERT_STEP_MS steps back to an older one (then round
+  // again); a new alert or a pause starts again from the newest.
+  const ALERT_KEEP = 5, ALERT_STEP_MS = 10000;
+  let alertStep = -1, alertJT = 0, alertL = null;
+  function noteAlert(msg, x, y) {
+    const l = G.alertLog || (G.alertLog = []);
+    l.unshift({ x, y, t: G.t, msg });
+    if (l.length > ALERT_KEEP) l.length = ALERT_KEEP;
+    alertStep = -1;
+  }
+  function jumpAlert() {
+    const l = G.alertLog || [];
+    if (!l.length) { evaCalm('No combat alerts', 3); return; }
+    const now = performance.now();
+    if (alertL !== l) { alertL = l; alertStep = -1; }   // (a new or continued battle has its own list: from the newest)
+    alertStep = alertStep < 0 || now - alertJT > ALERT_STEP_MS ? 0 : (alertStep + 1) % l.length;
+    alertJT = now;
+    centerOn(l[alertStep].x, l[alertStep].y);
+  }
   hooks.gameOver = (won) => {
     const rp = Replay.finish();   // (the recording, kept for Save replay)
     Report.end(won);
@@ -1506,7 +1528,7 @@ function draw() {
   const activeProducer = (b) => { const l = producersOfType(b); return l.find((e) => e.primary) || l[l.length - 1]; };
   function marker(x, y, color) { G.effects.push({ type: 'ring', x, y, color, t: 0, life: 0.5 }); }
   // PC test build (PC_PROTO: build-single-file.py --pctest, or ?pcproto=1): the F9 test fight and the readout only. The PC
-  // controls it tried out (pixel cursors, button icons, markers, edge scrolling, F6) are on for every computer since 2026.12.03.3.
+  // controls it tried out (pixel cursors, button icons, markers, edge scrolling, F6) are on for every computer since 2026.12.03.4.
   // Order confirmations on a computer: a move shows chevrons closing on the spot (art.js 'ordMove'), an attack red brackets
   // closing on the target ('ordAtk'); on a phone the usual ring (marker).
   const PC_PROTO = !!(window.RH_BUILD && RH_BUILD.pctest) || /[?&]pcproto=1/.test(location.search);
@@ -1521,7 +1543,9 @@ function draw() {
   // fire at that spot, or at the bridge span there (world.js commandAttackGround).
   let aimSpan = null, spanSig = '', wallArmed = null, aimMove = false;
   let aimDrop = null;   // UNLOAD AT: the loaded naval Transports waiting for the tap that says where to land them
-  function setAimMove(on) { aimMove = !!on; ui.autoBtn.classList.toggle('amove', aimMove); }
+  // units: the hotkey's selection (keys.js 'amove'); null for every unit, as the AUTO picker's Attack move.
+  let aimMoveUnits = null;
+  function setAimMove(on, units) { aimMove = !!on; aimMoveUnits = on && units && units.length ? units : null; ui.autoBtn.classList.toggle('amove', aimMove); }
   const WALL_SELL_GAP = 600;   // ms: a second tap on your own wall sooner than this is part of a double tap, not a confirmation
   // A click on the battlefield, in two parts (PC controls, 2026-12-02): resolveTap decides what the click would do and changes
   // nothing ({ cur, run }: cur is the cursor that order shows, run carries it out), so the mouse pointer's cursor (hoverCursor)
@@ -1536,7 +1560,7 @@ function draw() {
     if (Chat.armed || (alt && Chat.canPing)) return { cur: 'arrow', run: () => Chat.ping(w.x, w.y) };   // a map ping for allies (chat.js)
     if (G.place) return { cur: 'arrow', run: () => placeTap(w) };
     if (aimMove) {   // Attack move (picked under the AUTO button): this tap is the spot; one trip, then it is off again
-      const units = G.entities.filter((e) => e.kind === 'unit' && e.team === G.me && canAttackMove(e));
+      const units = (aimMoveUnits || G.entities).filter((e) => e.kind === 'unit' && e.team === G.me && canAttackMove(e));
       if (!units.length) return { cur: 'invalid', run: () => { setAimMove(false); evaCalm('No units to send', 3); } };
       return { cur: 'attack', run: () => {
         setAimMove(false);
@@ -1948,8 +1972,9 @@ function draw() {
   let gesture = null, longPress = null;
   const keys = new Set();
   const PAN_SPEED = { slow: 700, normal: 875, fast: 1050 };
-  const PAN_KEYS = new Set(['w', 'a', 's', 'd', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
-  const panHeld = () => [...PAN_KEYS].some((k) => keys.has(k));
+  const PAN_IDS = ['panUp', 'panDown', 'panLeft', 'panRight'];   // (keys.js: their keys, W A S D and the arrows by default)
+  const isPanKey = (k) => PAN_IDS.includes(Keys.action(k));
+  const panHeld = () => PAN_IDS.some((id) => Keys.held(id, keys));
   let panFrom = 0, panT = 0;   // when the pan under way began (0: none), and when it last moved (performance.now)
   // One step of panning, each frame and once more as a pan key is let go: the time since the last step (or since the key
   // went down, if later), so the view moves exactly as long as the key is held, whatever the frame rate: a pan starts with
@@ -1958,8 +1983,8 @@ function draw() {
   function panStep(now) {
     let px = 0, py = 0;
     if (G && !G.paused && ui.menu.hidden) {
-      px = (keys.has('ArrowRight') || keys.has('d') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('a') ? 1 : 0);
-      py = (keys.has('ArrowDown') || keys.has('s') ? 1 : 0) - (keys.has('ArrowUp') || keys.has('w') ? 1 : 0);
+      px = (Keys.held('panRight', keys) ? 1 : 0) - (Keys.held('panLeft', keys) ? 1 : 0);
+      py = (Keys.held('panDown', keys) ? 1 : 0) - (Keys.held('panUp', keys) ? 1 : 0);
       const ed = edgeDir(now);
       px = Math.max(-1, Math.min(1, px + ed[0])); py = Math.max(-1, Math.min(1, py + ed[1]));
     }
@@ -2083,17 +2108,64 @@ function draw() {
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('dblclick', (e) => e.preventDefault());
 
+  // Keys (keys.js: one list of actions and their keys, shared with Options → Controls and the Field Manual). Nothing fires
+  // while typing in a text field (chat, names) or while the Controls page waits for a key (it takes the key first), and no
+  // action fires with Ctrl, Alt or Cmd held (Ctrl+1..9 is the control groups').
   window.addEventListener('keydown', (e) => {
-    if (!G || (e.target.closest && e.target.closest('input, textarea'))) return;   // typing a name, not commanding
-    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (PAN_KEYS.has(k) && !keys.has(k) && !panHeld()) panFrom = performance.now();   // (a pan starts now, not a frame back)
+    if (!G || Keys.capturing || (e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]'))) return;   // typing, not commanding
+    const k = Keys.norm(e);
+    const grp = Keys.NEW ? Keys.group(e) : 0;
+    if (grp && !e.altKey && !e.metaKey) { if (canOrder()) { e.preventDefault(); ctrlGroup(grp, e.ctrlKey); } return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const act = Keys.action(k);
+    if (PAN_IDS.includes(act) && !keys.has(k) && !panHeld()) panFrom = performance.now();   // (a pan starts now, not a frame back)
     keys.add(k);
-    if (k === 'Escape') { if (Chat.armed) Chat.disarm(); else if (G.place) endPlace(); else select([]); }
-    if (k === 'h') { const cy = G.entities.find((b) => b.team === G.me && b.type === 'cy') || buildingsOf(G.me)[0]; if (cy) centerOn(cy.x, cy.y); }
-    if (k === 'p' || k === ' ') { e.preventDefault(); togglePause(); }
-    if (k === 'F6') { e.preventDefault(); const o = ['slow', 'normal', 'fast']; panPref = o[(o.indexOf(panPref) + 1) % 3]; try { localStorage.setItem('rh-pan-speed', panPref); } catch (_) {} }
-    if (PC_PROTO && k === 'F9') { e.preventDefault(); testFight(); }
+    if (act === 'cancel') {
+      if (Chat.armed) Chat.disarm();
+      else if (Keys.NEW && (aimSpan || aimDrop || aimMove)) { aimSpan = null; aimDrop = null; setAimMove(false); selSig = ''; }
+      else if (G.place) endPlace(); else select([]);
+    }
+    else if (act === 'home') { const cy = G.entities.find((b) => b.team === G.me && b.type === 'cy') || buildingsOf(G.me)[0]; if (cy) centerOn(cy.x, cy.y); }
+    else if (act === 'pause') { e.preventDefault(); togglePause(); }
+    else if (act === 'speed') { e.preventDefault(); const o = ['slow', 'normal', 'fast']; panPref = o[(o.indexOf(panPref) + 1) % 3]; try { localStorage.setItem('rh-pan-speed', panPref); } catch (_) {} }
+    else if (act === 'testFight' && PC_PROTO) { e.preventDefault(); testFight(); }
+    else if (act === 'alert') { if (ui.menu.hidden) jumpAlert(); }
+    else if (act && ORDER_KEYS.includes(act) && canOrder()) { e.preventDefault(); orderKey(act); }
   });
+  // The order keys (keys.js): the same paths as the command buttons, and only when that button is offered for the selection
+  // (selButtons); Attack move as the AUTO picker's (the selection's units, or every unit with none selected); Select all
+  // on screen as a drag box over the whole battlefield (boxSelect).
+  const ORDER_KEYS = ['stop', 'guard', 'amove', 'span', 'dropat', 'selScreen'];
+  const canOrder = () => G && !G.over && ui.menu.hidden && !G.spectate && !(typeof Replay === 'object' && Replay.playing);
+  function orderKey(act) {
+    if (act === 'selScreen') { const f = fieldRect(); boxSelect(f.x0, f.y0, f.x1, f.y1, false); return; }
+    if (act === 'amove') {
+      if (aimMove) { setAimMove(false); evaCalm('Attack move cancelled', 3); return; }
+      const mine = ownUnits().filter(canAttackMove);
+      if (ownUnits().length && !mine.length) return;   // (a selection with nothing that can attack-move: nothing to do)
+      setAimMove(true, mine);
+      evaCalm(mine.length ? 'Click the map: the selected units attack-move there' : 'Click the map: every unit attack-moves there', 5);
+      return;
+    }
+    if (selButtons().some((b) => b[0] === act)) runSelAct(act);
+  }
+  // Control groups (Ctrl+1..9 keeps the selection, 1..9 picks it again, twice within GROUP_DOUBLE_MS centres the view on it).
+  // G.ctrlGroups: ids (plain data: kept in a save; a guest's copy keeps each id's entity). Dead units and anything no
+  // longer this side's are dropped when the group is picked.
+  const GROUP_DOUBLE_MS = 400;
+  let lastGroup = 0, lastGroupT = 0;
+  function ctrlGroup(n, assign) {
+    const gs = G.ctrlGroups || (G.ctrlGroups = {});
+    const mine = (e) => e && e.alive && e.team === G.me && !(e.kind === 'unit' && e.def.scripted);
+    if (assign) { gs[n] = G.selection.filter(mine).map((e) => e.id); lastGroup = 0; evaCalm(gs[n].length ? `Group ${n} set` : `Group ${n} cleared`, 1); return; }
+    const l = (gs[n] || []).map((id) => G.byId.get(id)).filter(mine);
+    gs[n] = l.map((e) => e.id);
+    if (!l.length) return;
+    const now = performance.now(), again = lastGroup === n && now - lastGroupT < GROUP_DOUBLE_MS;
+    lastGroup = again ? 0 : n; lastGroupT = now;
+    select(l);
+    if (again) { const units = l.filter((e) => e.kind === 'unit'), c = units.length ? units : l; centerOn(c.reduce((s, e) => s + e.x, 0) / c.length, c.reduce((s, e) => s + e.y, 0) / c.length); }
+  }
   // PC test build only: F9 starts a busy fight at the middle of the screen (two armies of 20, both sides attack-moving
   // through each other), to try the scroll speeds and markers under load. A readout shows the speed, zoom and frame rate.
   function testFight() {
@@ -2119,8 +2191,8 @@ function draw() {
     probeT = now; probeN = 0;
   }
   window.addEventListener('keyup', (e) => {
-    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (G && PAN_KEYS.has(k) && keys.has(k)) { panStep(performance.now()); clampCam(); }   // (the last stretch, up to the release)
+    const k = Keys.norm(e);
+    if (G && isPanKey(k) && keys.has(k)) { panStep(performance.now()); clampCam(); }   // (the last stretch, up to the release)
     keys.delete(k);
   });
   window.addEventListener('blur', () => keys.clear());
@@ -2589,21 +2661,15 @@ function draw() {
 
   // Context buttons for the current selection.
   let selSig = '', sellArmed = null, selOn = false;
-  function updateSelbar() {
+  // The buttons the selection offers: [act, label] (updateSelbar draws them; the order keys check them).
+  function selButtons() {
     const sel = G.selection.filter((e) => e.alive);
-    // body.sel-on: portrait touch screens show the panel in the console, in place of the squad row (style.css).
-    if (!sel.length) { ui.selbar.hidden = true; selSig = ''; if (selOn) { selOn = false; document.body.classList.remove('sel-on'); } return; }
-    ui.selbar.hidden = false;
-    if (!selOn) { selOn = true; document.body.classList.add('sel-on'); selMore(); }
     const one = sel.length === 1 ? sel[0] : null;
-    ui.selName.textContent = one ? (one.def.name + (one.def.carry ? ` · ${(one.cargo || []).length}/${one.def.carry} aboard` : '') + (one.rank ? ' · ' + VET.names[one.rank] : '') + (hostile(one.team, G.me) ? ' · enemy' : one.team !== G.me ? ' · ally' : '')) : `${sel.length} units`;
-    const hp = one ? one.hp / one.maxHp : sel.reduce((s, e) => s + e.hp / e.maxHp, 0) / sel.length;
-    ui.selHp.style.setProperty('--p', Math.max(0, hp));
-    ui.selHp.dataset.state = hp > 0.5 ? 'ok' : hp > 0.25 ? 'warn' : 'low';
     const own = sel.filter((e) => e.team === G.me);
     const fighters = own.filter((e) => e.kind === 'unit' && !e.def.harvester && !e.def.lift && (e.def.weapon || e.cls === 'air'));
     const bld = one && one.kind === 'bld' && one.team === G.me ? one : null;
     const btns = [];
+    if (!sel.length) return btns;
     if (own.some((e) => e.kind === 'unit' && e.def.deploys)) btns.push(['deploy', 'DEPLOY']);
     if (fighters.length) btns.push(['hunt', 'ATTACK'], ['guard', 'GUARD']);
     if (fighters.length) btns.push(['span', 'ATTACK GROUND']);
@@ -2623,6 +2689,21 @@ function draw() {
       if (bld.type !== 'cy') btns.push(['sell', sellArmed === bld ? 'CONFIRM' : 'SELL']);
     }
     btns.push(['close', '✕']);
+    return btns;
+  }
+  function updateSelbar() {
+    const sel = G.selection.filter((e) => e.alive);
+    // body.sel-on: portrait touch screens show the panel in the console, in place of the squad row (style.css).
+    if (!sel.length) { ui.selbar.hidden = true; selSig = ''; if (selOn) { selOn = false; document.body.classList.remove('sel-on'); } return; }
+    ui.selbar.hidden = false;
+    if (!selOn) { selOn = true; document.body.classList.add('sel-on'); selMore(); }
+    const one = sel.length === 1 ? sel[0] : null;
+    ui.selName.textContent = one ? (one.def.name + (one.def.carry ? ` · ${(one.cargo || []).length}/${one.def.carry} aboard` : '') + (one.rank ? ' · ' + VET.names[one.rank] : '') + (hostile(one.team, G.me) ? ' · enemy' : one.team !== G.me ? ' · ally' : '')) : `${sel.length} units`;
+    const hp = one ? one.hp / one.maxHp : sel.reduce((s, e) => s + e.hp / e.maxHp, 0) / sel.length;
+    ui.selHp.style.setProperty('--p', Math.max(0, hp));
+    ui.selHp.dataset.state = hp > 0.5 ? 'ok' : hp > 0.25 ? 'warn' : 'low';
+    const bld = one && one.kind === 'bld' && one.team === G.me ? one : null;
+    const btns = selButtons();
     const armed = { span: !!aimSpan, dropat: !!aimDrop };
     const sig = btns.map((b) => b.join(':') + (armed[b[0]] ? '*' : '')).join('|');
     if (sig !== selSig) {
@@ -2638,7 +2719,10 @@ function draw() {
   ui.selBtns.addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');
     if (!b || !G) return;
-    const act = b.dataset.act;
+    runSelAct(b.dataset.act);
+  });
+  // A command button's order (the button, or its key: keys.js).
+  function runSelAct(act) {
     const sel = G.selection.filter((x) => x.alive);
     const own = sel.filter((x) => x.team === G.me);
     const bld = sel.length === 1 && sel[0].kind === 'bld' && sel[0].team === G.me ? sel[0] : null;
@@ -2673,7 +2757,7 @@ function draw() {
     } else if (act === 'close') select([]);
     selSig = '';
     hudT = 0;
-  });
+  }
 
   // ---------------------------------------------------------------------------
   // Menus
@@ -2681,7 +2765,11 @@ function draw() {
   // The menu's pages: main (the command buttons), options (sound, graphics), info (credits, briefing).
   // The side and difficulty pickers live on the skirmish screen (MapSelect puts them in its setup slot).
   const setupEl = $('skirmishSetup');
-  function menuView(v) { ui.menu.dataset.view = v; ui.menu.scrollTop = 0; }
+  function menuView(v) { Keys.cancelCapture(); ui.menu.dataset.view = v; ui.menu.scrollTop = 0; if (v === 'controls') Keys.render(); }
+  // Options → Controls (keys.js; computers, PC test build for now).
+  $('controlsBtn').hidden = !Keys.NEW || isTouch;
+  Keys.mount($('kbPage'));
+  Keys.onChange(() => { if (ui.menu.dataset.view === 'controls') Keys.render(); });
   for (const b of ui.menu.querySelectorAll('button[data-view]')) b.addEventListener('click', () => menuView(b.dataset.view));
   function showMenu(mode) {
     ui.menu.hidden = false;
@@ -3506,7 +3594,7 @@ function draw() {
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
   const diagStart = (map, seed) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { set mapId(v) { mapId = v; }, diagStart, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
+  window.__ps = { set mapId(v) { mapId = v; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have

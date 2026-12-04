@@ -151,10 +151,16 @@
         <p class="audio-status mouse-only">How fast W A S D and the arrow keys move the view.</p>
         <button type="button" id="edgeBtn" class="track mouse-only" aria-pressed="true">Edge scroll: on</button>
         <p id="edgeStatus" class="audio-status mouse-only">The view moves when the pointer rests at the edge of the battlefield.</p>
+        <button type="button" id="controlsBtn" class="track mouse-only" data-view="controls" hidden>Controls: keyboard and mouse</button>
         <button type="button" id="fpsBtn" class="track touch-only" aria-pressed="false">Frame rate: 30 fps</button>
         <p id="fpsStatus" class="audio-status touch-only"></p>
       </div>
       <button class="mm-btn mm-small mm-back" type="button" data-view="main">Back</button>
+    </section>
+    <section class="mm-col mm-panel card" data-panel="controls" aria-label="Controls">
+      <h2 class="mm-ptitle">Controls</h2>
+      <div id="kbPage" class="kb-page"></div>
+      <button class="mm-btn mm-small mm-back" type="button" data-view="options">Back</button>
     </section>
     <section class="mm-col mm-panel card" data-panel="info" aria-label="Credits and briefing">
       <h2 class="mm-ptitle">Credits and briefing</h2>
@@ -235,6 +241,7 @@
 <script src="src/sfx.js"></script>
 <script src="src/music.js"></script>
 <script src="src/audio.js"></script>
+<script src="src/keys.js"></script>
 <script src="src/manual.js"></script>
 <script src="src/debrief.js"></script>
 <script src="src/report.js"></script>

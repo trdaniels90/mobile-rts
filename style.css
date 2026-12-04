@@ -309,7 +309,21 @@ body.rm-side .cameo .nm { background: linear-gradient(180deg, transparent, rgba(
 /* The button column: a metal panel, one bevelled plate per command, a red light that comes on beside the one touched. */
 .mm-col { width: 100%; padding: 12px; border: 2px solid; display: flex; flex-direction: column; gap: 7px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75), inset 0 0 0 1px rgba(0, 0, 0, 0.6); }
 #menu .mm-col { background: linear-gradient(180deg, #2c2e30, #1c1d1f 60%, #141516); border-color: #5c5f62 #0c0d0e #0c0d0e #5c5f62; }
-#menu:not([data-view="main"]) [data-panel="main"], #menu:not([data-view="options"]) [data-panel="options"], #menu:not([data-view="info"]) [data-panel="info"], #menu:not([data-view="saves"]) [data-panel="saves"], #menu:not([data-view="share"]) [data-panel="share"] { display: none; }
+#menu:not([data-view="main"]) [data-panel="main"], #menu:not([data-view="options"]) [data-panel="options"], #menu:not([data-view="info"]) [data-panel="info"], #menu:not([data-view="saves"]) [data-panel="saves"], #menu:not([data-view="share"]) [data-panel="share"], #menu:not([data-view="controls"]) [data-panel="controls"] { display: none; }
+/* Options → Controls (keys.js) */
+.kb-page { text-align: left; font-size: 13px; }
+.kb-hint, .kb-status { opacity: 0.85; margin: 6px 0; }
+.kb-status.kb-warn { color: #ffb15a; opacity: 1; }
+.kb-group { font-size: 13px; margin: 12px 0 4px; color: #d9c27a; }
+.kb-table { width: 100%; border-collapse: collapse; }
+.kb-table td, .kb-table th { padding: 3px 4px; border-bottom: 1px solid rgba(255,255,255,0.08); text-align: left; font-weight: normal; }
+.kb-table th { opacity: 0.6; font-size: 11px; }
+.kb-key { display: inline-block; min-width: 64px; padding: 3px 8px; font: 600 12px system-ui, sans-serif; color: #f1e8c8; background: #2e3032; border: 1px solid #6c6f72; border-radius: 3px; text-align: center; cursor: pointer; }
+.kb-key.kb-none { opacity: 0.5; }
+.kb-key.kb-fixed { cursor: default; min-width: 0; background: transparent; }
+.kb-key.kb-cap { outline: 2px solid #ffd23e; background: #4a3d12; }
+.kb-ask { border: 1px solid #ffd23e; background: rgba(60,48,10,0.9); padding: 6px 8px; margin: 6px 0; }
+.kb-ask button { font: 600 12px system-ui, sans-serif; padding: 4px 12px; }
 /* Saved games: the autosave and three slots, each with its buttons. */
 .share-img { display: block; width: 100%; height: auto; max-height: 42vh; object-fit: contain; background: #000; border: 2px solid; border-color: #101112 #7b7f83 #7b7f83 #101112; }
 .share-cap { display: block; color: #e9e3cf; font-size: 14px; margin: 6px 0 2px; }
