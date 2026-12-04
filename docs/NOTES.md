@@ -4939,6 +4939,11 @@ and not a phone):
     others take the dome.
   - **Names:** `names: { rebels: ... }` on shared structures and `nameOf(type, faction)`: Field Headquarters (cy), Ore Yard
     (refinery), Vehicle Works (factory), shown on build cards, the group heading, the selection label and placement text.
+  - **First mortar (measured 2026-12-04, Normal AI, bridge, 4 pairings x 2 seeds, tools/sim/rebels.js with PAIRS):** the
+    prototype (Radar Dome route): Vehicle Works at about 176 s, dome 224 s, first Mortar Truck median 474 s (433 to 875). Now:
+    Vehicle Works 160 s (no Power Plant first), Radar Truck about 240 s, Operations Compound median 246 s (237 to 342), first
+    Mortar Truck median 375 s (303 to 730): about 1.6 min earlier. Results otherwise alike (no errors; the Rebels lost 3 of 8
+    in both, the rest unfinished at 25 min).
   - **Building art list:** Field Headquarters, Ore Yard, Barracks, Vehicle Works, Route Post, Rocket Emplacement, Operations
     Compound. Order: Skirmisher and Route Post first, then the Radar Truck and Vehicle Works together; then the Pike Carrier,
     Mortar Truck, Militia and Rocket Crew. Rebel models go in `REBEL_MODELS` (models.js), which lookstructs.js uses for the
