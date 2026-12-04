@@ -4443,17 +4443,26 @@ columns (`#tabGrid`, scrolls; the arrows under it scroll it), the support powers
     green); a tab at work: a thin bar along its foot (amber on hold), never the light.
   - **Support powers tray (`updateTray`):** a fixed height (59 px: heading and one row of four slots) above AUTO. Up to four
     powers fill the slots; past four, three slots and MORE ("+n", and a green "n ready" when powers it hides are ready).
-    MORE opens a panel (`#powerMore`, `openMore`) above the tray, as wide as it, over the grid (the grid does not move or
-    shrink), listing every power with its state (READY or charge %) and a pin; it scrolls when taller than the room up to the
-    top strip; Esc, a click elsewhere, MORE again or starting a power close it. A power started from the panel targets as from
-    a slot (`cameoAction`), a right-click on a row calls it off (`cameoCancel`).
-  - **Pins:** the pin on a slot (on hover; always, in gold, once pinned) or in the panel. Pinned powers take the first slots in
-    pin order, then the rest in their usual order, so nothing moves as charges run. At most three (the slots MORE leaves).
-    Kept on the device: `localStorage['rh-power-pins']`, a list like `["pw:bomb"]`.
+    MORE opens the **All powers** panel (`#powerMore`, `openMore`; the tray keeps its SUPPORT POWERS heading, which is why
+    the tray's powers show in the list too) above the tray, its right edge on the tray's and at least 248 px wide (on the
+    200 px sidebar it reaches left over the battlefield, so "Paratroopers" never breaks), over the grid (the grid does not move
+    or shrink). It scrolls when taller than the room up to the top strip; Esc, a click elsewhere or MORE again close it.
+    Each row has four columns: icon, the name (it may wrap between words), the state in a column of fixed width (READY or
+    charge %), and the pin. The first three are one button that uses the power, the pin is a button of its own. Picking a
+    ready power closes the panel as its targeting starts (the battlefield is clear for the target click); picking one that is
+    charging leaves the panel open (`cameoAction` says it is not ready). Esc calls targeting off; a right-click on a row calls
+    off that power's targeting (`cameoCancel`).
+  - **Pins (apart from being in the tray):** "In tray" under a name says the power shows in the tray, pinned or not; the pin
+    says whether it is pinned (pressed: solid gold, `aria-pressed`, labelled "Pin <name> to tray" / "Unpin <name> from tray",
+    tooltip "Pin to tray" / "Unpin from tray"). A click on a pin changes the pin and nothing else (the panel stays, no power
+    starts). Pins are on a slot's corner (on hover; always once pinned) and on every row. Pinned powers take the first slots
+    in pin order, then the rest in their usual order, so nothing moves as charges run. At most three (the slots MORE leaves).
+    Kept on the device across reloads: `localStorage['rh-power-pins']`, a list like `["pw:bomb"]`.
   - **Tooltips (`tipText`):** name, what it does, "Target: ..." and the state: "Ready: click, then pick the spot",
     "Charging n%, ready in m:ss" (the time at half speed on low power, said so), "Needs an Airfield", "Needs its upgrade at the
     Tech Center", or for Air Assault "Needs a transport helicopter" / "Needs n idle infantry by a Barracks". The same tooltip on
-    the panel's rows. A power without words in `POWER_TIP` may carry `does` and `target` itself.
+    the panel's rows, in the same order (effect, target, readiness), then whether it is pinned. A power without words in
+    `POWER_TIP` may carry `does` and `target` itself.
 - **Test:** `tools/sim/pc-sidebar.js` and `tools/sim/pc-powers.js` (README). Screenshots: `tools/sim/pc-sidebar-shots.js`, kept in
   `plans/img/pc-sidebar-*.jpg` and `plans/img/pc-powers-*.png`.
 
