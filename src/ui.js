@@ -3456,10 +3456,21 @@ function draw() {
     {   // Sprite cutting on its own (Codex, cf5d3e5): when the last cut finished, even after play opened, and the main thread it
         // took (the 'asking' slices: the createImageBitmap or canvas calls themselves) with the worst single slice.
       // (Codex, b8d614b: the finish comes from SpriteSheets itself, not the capped event list; a full list is flagged)
-      let ask = 0, worst = 0, n = 0;
-      for (const [k, t0, t1] of BootT.ev) if (k.startsWith('sprite cut (asking)')) { ask += t1 - t0; n++; if (t1 - t0 > worst) worst = t1 - t0; }
+      // (Codex on the iPhone run of d76dd65: slices split at Start Game, before it the map screen's own preload; every sheet
+      // on its own line; with ?spritecut=canvas the crops' parts; and whether each sheet came over the network or the cache)
+      const AS = SpriteSheets.askStats, CS = SpriteSheets.cropStats, names = Object.keys(AS);
+      let n = 0, pre = 0, post = 0, worst = 0, wName = '', wAt = 0, wN = 0;
+      for (const k of names) for (const [t0, ms] of AS[k].list) { n++; if (t0 < go) pre += ms; else post += ms; if (ms > worst) { worst = ms; wName = k; wAt = t0; wN = 0; } }
+      if (worst) wN = AS[wName].worstAt === wAt ? AS[wName].worstN : 0;
       const end = SpriteSheets.ready() ? SpriteSheets.doneAt : 0;
-      if (n) L.push(`  sprite cutting (${SPRITE_CUT || 'standard'}): ${n} slices, ${d(ask)} of main thread asking, worst slice ${Math.round(worst)} ms, all sprites in ${end ? r(end) : 'not yet (still cutting when this card was made; the finish is added below when it comes)'}${end && F.endAt && end > F.endAt ? ' (after play opened)' : ''}`);
+      if (n) {
+        L.push(`  sprite cutting (${SPRITE_CUT || 'standard'}): ${n} slices, main thread asking ${d(pre)} before Start Game + ${d(post)} after, worst slice ${Math.round(worst)} ms (${wName} at ${r(wAt)}${wN ? ', ' + wN + ' sprites' : ''}), all sprites in ${end ? r(end) : 'not yet (still cutting when this card was made; the finish is added below when it comes)'}${end && F.endAt && end > F.endAt ? ' (after play opened)' : ''} (the loader's queue settled: a sheet that failed counts as settled)`);
+        const rt = performance.getEntriesByType ? performance.getEntriesByType('resource') : [];
+        for (const k of names) {
+          const A = AS[k], C = CS[k], e = rt.filter((x) => /\/(sprites|normals)(-hd|-rm)?\//.test(x.name) && x.name.includes('/' + k + '.')), net = [...new Set(e.map((x) => new URL(x.name).pathname.split('/').filter(Boolean).slice(-2, -1)[0] + ' ' + (x.transferSize > 0 ? 'network' : x.transferSize === 0 && x.decodedBodySize > 0 ? 'cache' : 'unknown')))].join(', ') || 'no timing';   // (warm or cold: a cached sheet skips its download)
+          L.push(`    ${k} [${net}]: ${A.n} slices, ${d(A.ms)}, worst ${Math.round(A.worst)} ms at ${r(A.worstAt)}` + (C ? ` · crops ${C.n}: canvases made ${d(C.alloc)}, drawImage ${d(C.draw)}, first touch of the sheet ${Math.round(C.touch)} ms (${C.touchN}), worst crop ${Math.round(C.max)} ms (${C.maxPart}) at ${r(C.maxAt)}, ${C.over50} over 50 ms` : ''));
+        }
+      }
       if (BootT.lost) L.push(`  TIMING LIST FULL: ${BootT.lost} startup events past the 4,000 cap were not recorded, so slice counts and job times above are partial (the finish time is not)`);
     }
     if (tr) L.push(`  compressed ground: started ${r(tr.t0)}, sheets fetched ${r(tr.first)} to ${r(tr.last)} (${tr.fetchN} sheets, ${d(tr.fetch)} of fetching added up), compressedTexImage2D calls ${d(tr.up)} (JS call time, not GPU completion), all sheets in ${r(tr.built)}`,

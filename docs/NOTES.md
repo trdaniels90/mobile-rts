@@ -4744,3 +4744,10 @@ before; the ground, crag and sprite bakes' `--check` pass).
   (Three Crossings, then A Bridge Too Far) draws its sprites, no errors, the same JS heap. Its crops are about 12,000 small canvases
   (pictures and normals, ~26 MB of pixels for allies0, soviets0 and burnt, the same pixels as the ImageBitmaps); Safari caps canvas
   memory, so a phone check of memory comes before canvas could be promoted.
+- **Codex on the iPhone run of d76dd65 (2026-12-04).** Standard vs `?spritecut=canvas` on Three Crossings: 26.39 vs 11.52 s to
+  playable, 24.96 vs 10.59 s all sprites in, both 30 fps in the pans with no pop-in; but canvas had a 10.17 s slice (soviets1,
+  a 9.64 s frame), the canvas run's sheets came from the cache (0 MB fetched: warm against cold), and its 22.39 s of asking time
+  must include work before Start Game. The card now splits the slices at Start Game, gives every sheet a line (slices, time,
+  worst slice, and network or cache per folder), and with canvas the crops in parts: canvases made against drawImage, the first
+  1-pixel touch of each sheet (a decode put off until the first draw lands there), the worst crop and its part, crops over 50 ms.
+  Headless Chrome: about 6,800 to 7,600 crops per sheet (picture, normals, shadow), none over 6 ms. Canvas stays experimental.

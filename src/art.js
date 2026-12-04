@@ -552,7 +552,20 @@ const SpriteSheets = (() => {
     if (!r.ok) return;
     const blob = await r.blob(), td = performance.now(); BootT.add('sprite fetch ' + name, tf, td);
     const bmp = await createImageBitmap(blob); BootT.add('sprite decode ' + name, td);
-    const crop = (src, x, y, w, h) => { const c = mkCanvas(w, h); c.getContext('2d').drawImage(src, x, y, w, h, 0, 0, w, h); c._bakedCut = 1; return c; };
+    // (?spritecut=canvas, Codex on the iPhone run of d76dd65: one crop slice took 10 s. Each crop is timed in two parts, the
+    // canvas made (mkCanvas, getContext) and the drawImage, and the sheet is first touched by a 1-pixel draw of its own, so a
+    // decode the browser put off until the first draw shows there, not inside a crop. Totals per sheet in cropStats.)
+    const cs = SPRITE_CUT === 'canvas' ? (cropStats[name] = { n: 0, alloc: 0, draw: 0, max: 0, maxPart: '', maxAt: 0, over50: 0, touch: 0, touchN: 0, at: performance.now() }) : null;
+    const touch = (src) => { if (!cs) return; const t = performance.now(), c = mkCanvas(1, 1); c.getContext('2d').drawImage(src, 0, 0, 1, 1, 0, 0, 1, 1); cs.touch += performance.now() - t; cs.touchN++; };
+    const crop = (src, x, y, w, h) => {
+      const t0 = performance.now(), c = mkCanvas(w, h), cx = c.getContext('2d'), t1 = performance.now();
+      cx.drawImage(src, x, y, w, h, 0, 0, w, h); const t2 = performance.now();
+      c._bakedCut = 1;
+      cs.n++; cs.alloc += t1 - t0; cs.draw += t2 - t1;
+      if (t2 - t0 > 50) cs.over50++;
+      if (t2 - t0 > cs.max) { cs.max = t2 - t0; cs.maxPart = t1 - t0 > t2 - t1 ? 'canvas made' : 'drawImage'; cs.maxAt = t0; }
+      return c;
+    };
     const cut = (x, y, w, h, k) => (SPRITE_CUT === 'canvas' && k && k[0] !== 'S' ? Promise.resolve(crop(bmp, x, y, w, h)) : createImageBitmap(bmp, x, y, w, h));
     // With the WebGL renderer (gl.js), the sheet's normal maps too (tools/bake-normals.js: normals/, the same layout),
     // if they were baked from these very sprites: each picture's goes with it (img._nrm), so it is not worked out in play.
@@ -562,6 +575,7 @@ const SpriteSheets = (() => {
       const ns = nm && nm.sprites === m.hash && nm.sheets.find((x) => x.of === sh.file);
       if (ns) { const tn = performance.now(), r2 = await fetch(ndir + ns.file + '?h=' + nm.hash).catch(() => null); if (r2 && r2.ok) { const b2 = await r2.blob(), tn2 = performance.now(); BootT.add('normals fetch ' + name, tn, tn2); nbmp = await createImageBitmap(b2).catch(() => null); BootT.add('normals decode ' + name, tn2); } }
     }
+    if (cs) { touch(bmp); if (nbmp) touch(nbmp); }
     // A few at a time, so loading never holds up a frame. Cutting a picture is work on the page's own thread on iPhones
     // and iPads (three per sprite with WebGL: picture, normals, shadow), so while no battle is loading (the start menu,
     // where this begins) each slice gets a few milliseconds and the menu answers between them; a battle's Loading card
@@ -586,6 +600,7 @@ const SpriteSheets = (() => {
       const Y = SPRITE_CUT === 'yield', minB = Y ? 1 : 4, budget = Y ? (rush ? 16 : 5) : rush ? 24 : 5;
       while (i < sh.sprites.length && batch.length < 64 && (batch.length < minB || performance.now() - t0 < budget)) batch.push(one(sh.sprites[i++]));
       BootT.add('sprite cut (asking) ' + name, t0);   // (the slice's own time on this thread; the cuts finish later)
+      { const t1 = performance.now(), d = t1 - t0, A = askStats[name] || (askStats[name] = { n: 0, ms: 0, worst: 0, worstAt: 0, worstN: 0, list: [] }); A.n++; A.ms += d; A.list.push([t0, d]); if (d > A.worst) { A.worst = d; A.worstAt = t0; A.worstN = batch.length; } }
       await Promise.all(batch);
       BootT.add('sprite cut (slice done) ' + name, t0);
       if (Y && rush) await new Promise((r) => setTimeout(r, 0));   // (?spritecut=yield: a real yield, so a frame can be drawn)
@@ -676,6 +691,7 @@ const SpriteSheets = (() => {
     if (bmp.close) bmp.close();
     if (nbmp && nbmp.close) nbmp.close();
   }
+  const cropStats = {}, askStats = {};   // (#groundtest: per sheet, every slice's time and, with ?spritecut=canvas, the crops' parts; not capped like BootT)
   let chain = Promise.resolve(), pending = 0, doneAt = 0;   // (doneAt: when the last sheet asked for was in, for #groundtest)
   function need(names) {
     if (!ok()) return;
@@ -701,7 +717,7 @@ const SpriteSheets = (() => {
     }
     return out;
   }
-  return { need, urls, setHd, get hdWant() { return hdWant; }, get hd() { return hdWant && dir === 'sprites-hd/'; }, ready: () => pending === 0, get pending() { return pending; }, get doneAt() { return doneAt; }, idle: () => chain, loaded: () => [...loaded], get manifest() { return man; }, get dir() { return dir; } };
+  return { need, urls, setHd, get hdWant() { return hdWant; }, get hd() { return hdWant && dir === 'sprites-hd/'; }, ready: () => pending === 0, get pending() { return pending; }, get doneAt() { return doneAt; }, idle: () => chain, cropStats, askStats, loaded: () => [...loaded], get manifest() { return man; }, get dir() { return dir; } };
 })();
 SpriteSheets.need(['allies0', 'soviets0', 'burnt']);   // the main colours, in the background from the start
 // HD: a sprite not in the baked sheets (a damaged structure, a turret head, a structure going up) is rendered here at HD.K
