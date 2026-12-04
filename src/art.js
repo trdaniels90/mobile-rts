@@ -503,7 +503,8 @@ const hduStats = { n: 0, bytes: 0, ms: 0, cutMs: 0, texHd: 0, texSd: 0 };
 // the coarse jobs a battle's start does (setting the battle up, each sprite sheet's fetch, decode and cutting, the crags'
 // decode, the ground's preview and painter), so the long frames while loading can be put down to something. Off otherwise.
 const BootT = { on: typeof location !== 'undefined' && /[?&#]groundtest\b/.test(location.search + location.hash), ev: [],
-  add(name, t0, t1) { if (this.on && this.ev.length < 4000) this.ev.push([name, t0, t1 === undefined ? performance.now() : t1]); } };
+  lost: 0,   // (events past the 4,000 cap, not recorded: the card says its counts are partial)
+  add(name, t0, t1) { if (!this.on) return; if (this.ev.length < 4000) this.ev.push([name, t0, t1 === undefined ? performance.now() : t1]); else this.lost++; } };
 // Startup sprite cutting test (review PR #19, after the owner's iPhone trace put ~23 s of a 25 s start on cutting the
 // standard sheets into pictures): ?spritecut=yield cuts as before but in batches of at most 16 ms with a real yield to the
 // browser between them (frames go on drawing); ?spritecut=canvas, batched as before, crops each picture by drawing it into
@@ -675,13 +676,13 @@ const SpriteSheets = (() => {
     if (bmp.close) bmp.close();
     if (nbmp && nbmp.close) nbmp.close();
   }
-  let chain = Promise.resolve(), pending = 0;
+  let chain = Promise.resolve(), pending = 0, doneAt = 0;   // (doneAt: when the last sheet asked for was in, for #groundtest)
   function need(names) {
     if (!ok()) return;
     for (const n of names) {
       if (loaded.has(n)) continue;
       loaded.add(n); pending++;
-      chain = chain.then(() => load(n)).catch(() => {}).then(() => { pending--; });
+      chain = chain.then(() => load(n)).catch(() => {}).then(() => { if (!--pending) doneAt = performance.now(); });
     }
   }
   // ready(): every sheet asked for so far is in (ui.js holds a battle's start on it, briefly).
@@ -700,7 +701,7 @@ const SpriteSheets = (() => {
     }
     return out;
   }
-  return { need, urls, setHd, get hdWant() { return hdWant; }, get hd() { return hdWant && dir === 'sprites-hd/'; }, ready: () => pending === 0, get pending() { return pending; }, loaded: () => [...loaded], get manifest() { return man; }, get dir() { return dir; } };
+  return { need, urls, setHd, get hdWant() { return hdWant; }, get hd() { return hdWant && dir === 'sprites-hd/'; }, ready: () => pending === 0, get pending() { return pending; }, get doneAt() { return doneAt; }, idle: () => chain, loaded: () => [...loaded], get manifest() { return man; }, get dir() { return dir; } };
 })();
 SpriteSheets.need(['allies0', 'soviets0', 'burnt']);   // the main colours, in the background from the start
 // HD: a sprite not in the baked sheets (a damaged structure, a turret head, a structure going up) is rendered here at HD.K

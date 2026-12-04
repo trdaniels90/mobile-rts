@@ -4736,3 +4736,11 @@ before; the ground, crag and sprite bakes' `--check` pass).
   standard 144 slices, 2.0 s asking, worst 30 ms, done +11.6 s, playable 14.0 s; yield worst slice 20 ms but cutting stretched to
   +30.4 s, long after play opened (it waits behind each slow frame); canvas cut synchronously in 1.8 to 3.2 s stalls, playable 19.5 s.
   So neither is a win in Chrome; only an iPhone run can say whether canvas crops beat Safari's per-call cost.
+- **Codex review of b8d614b (2026-12-04).** The card's sprite finish now comes from `SpriteSheets.doneAt` (not the startup event
+  list, which stops at 4,000: `BootT.lost` counts what was dropped and the card flags it), and if sprites are still cutting when the
+  card appears, the real finish is appended to it when it comes. A yield run's early "playable" is censored (it opened on the
+  loading cap before its cuts finished), not a startup win. Canvas mode checked headless (phone class, WebGL): baked normal maps
+  used (the same 25, then 31, normals worked out on the fly as standard), no atlas overflow, a second battle in the same page
+  (Three Crossings, then A Bridge Too Far) draws its sprites, no errors, the same JS heap. Its crops are about 12,000 small canvases
+  (pictures and normals, ~26 MB of pixels for allies0, soviets0 and burnt, the same pixels as the ImageBitmaps); Safari caps canvas
+  memory, so a phone check of memory comes before canvas could be promoted.

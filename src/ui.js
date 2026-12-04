@@ -3455,12 +3455,12 @@ function draw() {
       `  battle made ${r(S.since)} (loading card starts) · sprites in ${r(S.sprites)} · crags in ${r(S.crags)} · ground in ${r(S.ground)} · everything in ${r(S.ready)}`];
     {   // Sprite cutting on its own (Codex, cf5d3e5): when the last cut finished, even after play opened, and the main thread it
         // took (the 'asking' slices: the createImageBitmap or canvas calls themselves) with the worst single slice.
-      let ask = 0, worst = 0, n = 0, end = 0;
-      for (const [k, t0, t1] of BootT.ev) {
-        if (k.startsWith('sprite cut (asking)')) { ask += t1 - t0; n++; if (t1 - t0 > worst) worst = t1 - t0; }
-        else if (k.startsWith('sprite cut (slice done)') && t1 > end) end = t1;
-      }
-      if (n) L.push(`  sprite cutting (${SPRITE_CUT || 'standard'}): ${n} slices, ${d(ask)} of main thread asking, worst slice ${Math.round(worst)} ms, last cut done ${SpriteSheets.ready() ? r(end) : 'not yet'}${F.endAt && end > F.endAt ? ' (after play opened)' : ''}`);
+      // (Codex, b8d614b: the finish comes from SpriteSheets itself, not the capped event list; a full list is flagged)
+      let ask = 0, worst = 0, n = 0;
+      for (const [k, t0, t1] of BootT.ev) if (k.startsWith('sprite cut (asking)')) { ask += t1 - t0; n++; if (t1 - t0 > worst) worst = t1 - t0; }
+      const end = SpriteSheets.ready() ? SpriteSheets.doneAt : 0;
+      if (n) L.push(`  sprite cutting (${SPRITE_CUT || 'standard'}): ${n} slices, ${d(ask)} of main thread asking, worst slice ${Math.round(worst)} ms, all sprites in ${end ? r(end) : 'not yet (still cutting when this card was made; the finish is added below when it comes)'}${end && F.endAt && end > F.endAt ? ' (after play opened)' : ''}`);
+      if (BootT.lost) L.push(`  TIMING LIST FULL: ${BootT.lost} startup events past the 4,000 cap were not recorded, so slice counts and job times above are partial (the finish time is not)`);
     }
     if (tr) L.push(`  compressed ground: started ${r(tr.t0)}, sheets fetched ${r(tr.first)} to ${r(tr.last)} (${tr.fetchN} sheets, ${d(tr.fetch)} of fetching added up), compressedTexImage2D calls ${d(tr.up)} (JS call time, not GPU completion), all sheets in ${r(tr.built)}`,
       ...gtSheetLines(tr, r, d),
@@ -3506,10 +3506,15 @@ function draw() {
     return L.join('\n');
   }
   function gtShow() {
-    const el = GT.el = document.createElement('div'), txt = gtText();
+    const el = GT.el = document.createElement('div');
     el.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:120;font:12px/1.35 monospace;color:#e8f0ff;background:rgba(0,0,0,0.82);padding:6px 9px;border:1px solid #567;border-radius:4px;white-space:pre-wrap;max-width:96vw;overflow:auto;max-height:90vh';
     for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel']) el.addEventListener(ev, (e) => e.stopPropagation());
+    let txt = gtText();
     const pre = document.createElement('div'); pre.textContent = txt; el.append(pre);
+    if (!SpriteSheets.ready()) SpriteSheets.idle().then(() => {   // (still cutting when the card was made: its real finish, when it comes)
+      const go = GT.goAt || (loadFor && loadFor.st && loadFor.st.since) || 0, at = SpriteSheets.doneAt;
+      txt += `\nSprite cutting finished at +${((at - go) / 1000).toFixed(2)}s (after this card was made)`; pre.textContent = txt; window.__groundtest = txt; window.__groundtestSprites = at - go;
+    });
     for (const [label, fn] of [['Copy results', (b) => { const done = () => { b.textContent = 'Copied'; }; if (navigator.clipboard) navigator.clipboard.writeText(txt).then(done, () => { b.textContent = 'Copy failed: select the text'; }); }], ['Close', () => el.remove()]]) {
       const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'margin:6px 6px 0 0;font:13px monospace;padding:8px 12px;min-height:40px;color:#fff;background:#345;border:1px solid #8ab;border-radius:4px';
       b.addEventListener('click', (e) => { e.stopPropagation(); fn(b); }); el.append(b);
