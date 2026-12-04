@@ -4400,21 +4400,34 @@ columns (`#tabGrid`, scrolls; the arrows under it scroll it), the support powers
   are unchanged. **Build:** the `structure` queue's structures (economy, power, tech, production). **Defense:** the
   `defense` queue's structures and the walls and gates (`wl:`). **Infantry:** the `infantry` queue's units. **Vehicles:**
   the `vehicle`, `heli`, `jet` and `naval` units, under a heading per producer (War Factory, Helicopter Base, Airfield, Naval
-  Yard, Sub Pen: `.grp`). The tab icons are cameos of the faction (Power Plant, Gun Turret, Rifleman, a tank).
+  Yard, Sub Pen: `.grp`).
 - **Same cards, queues and handlers:** a tab only chooses which cards `rebuildStrip` draws into `#tabGrid`; the clicks
   (`cameoAction`), right-click and hold (`cameoCancel`) and the state loop in `updateSidebar` (cost, count, progress,
   READY, ON HOLD, QUEUED, dim) are the ones the columns use. Switching tabs touches no queue and leaves `G.place` alone, so
   production and placing go on. Each tab keeps its scroll position.
 - **Tab marks (`tabState`, from the queues, not the cards):** a thin progress bar while its queue works (amber on hold);
-  a structure ready to place lights its tab green with READY, blinking while the tab is not open (the ghost warmed up as the
-  card would). Build and Defense run at the same time, as before (two queues).
-- **Short windows:** at 700 px tall or less the radar shrinks to 128 px so the grid keeps about three rows. Card names are
-  8 px in the grid, the powers row shows icons only (name on hover; READY under the picture), four to a row.
+  a structure ready to place puts a small blinking green light in the corner of its tab, and its word turns green, while
+  the tab is not open (the ghost warmed up as the card would). Build and Defense run at the same time, as before (two queues).
+- **Revision (owner, 2026-12-04, from the first test copy):**
+  - **Radar** shorter: square like the map, `min(100%, 15vh, 150px)` wide and centred (108 px at 720 px tall, 150 px from
+    1000 px). Its clicks and drags work on its box as before. REPAIR and SELL right under it.
+  - **Tabs** carry the words Build, Defense, Infantry, Vehicles (no pictures); the open tab is solid gold with dark text.
+  - **Cards:** the picture, then a name strip of up to two lines (mixed case, 10 px: "Advanced Power Plant" and "Mobile
+    Outpost" read in full); the cost always in the picture's top right, the count top left; progress as the clock over the
+    picture plus a bar along its foot; READY (green), ON HOLD (amber) and QUEUED as tags at the foot of the picture, the
+    card framed green when ready and amber on hold. Rows 58 px (76 px on big screens). 11 cards in view at 1280x720 where
+    the first copy had 10.
+  - **Width:** 200 px (was 176), 236 px when the window is at least 1600x900, so the tab words and two-line names fit.
+  - **Quieter:** plain dark ground under the cards and thin frames; the steel look's diagonal stripes, rivets and bevels
+    (lookfx.js `lk-steel`, injected after style.css) are overridden for the grid and the powers by ID selectors.
+  - **Support powers:** a framed group headed SUPPORT POWERS above AUTO (which stays where it was), icons four to a row.
+    Hovering one shows a tooltip beside the sidebar (`tipShow`, `#sbTip`): its name, what it does, and "Ready: click, then
+    pick the spot" or "Charging n%, ready in m:ss" (kept up to date while shown); the browser's own title is dropped there.
 - **Online:** nothing new is sent: the cards call the same `startProduction` / `cancelProduction` a guest already sends.
 - **Fix found on the way:** a new battle reset the card signatures without the tab ones, which left the grid empty (fixed in
   both resets).
 - **Test hooks:** `__ps.setTab`, `__ps.tab`, `__ps.stripTypes`.
-- **Test:** `tools/sim/pc-sidebar.js` (README). Screenshots: `plans/img/pc-sidebar-*.png`.
+- **Test:** `tools/sim/pc-sidebar.js` (README). Screenshots: `tools/sim/pc-sidebar-shots.js`, kept as `plans/img/pc-sidebar-*.png`.
 
 ## PC controls, pass 5: the structure panel over the structure, Repair and Sell modes (2026-12-04, not released, PC test build on computers only, both modes, input and looks only)
 

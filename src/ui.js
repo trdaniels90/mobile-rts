@@ -2410,12 +2410,11 @@ function draw() {
   // columns: Build (structures), Defense (defences and walls), Infantry, Vehicles (vehicles, aircraft and ships, under a
   // heading for each place they are built). Support powers in a row of their own under the grid, whatever the tab. The
   // same lists (stripTypes), queues, cards, states and clicks as the columns: a tab only chooses which cards are drawn, so
-  // switching never touches production or placing. A tab whose structure is ready to place blinks READY; a tab with
-  // something under way shows its progress along its foot.
+  // switching never touches production or placing. A tab whose structure is ready to place shows a small READY mark; a
+  // tab with something under way shows its progress along its foot. The tabs carry words, not pictures (owner, 2026-12-04).
   const TABS_ON = FIX_UI, VEH_CATS = ['vehicle', 'heli', 'jet', 'naval'];
-  let tab = 'build', tabIconSig = '';
+  let tab = 'build';
   const tabScroll = {}, tabBtns = [...ui.tabBar.querySelectorAll('[data-tab]')];
-  const TAB_ICON = { build: () => 'power', defense: () => 'turret', infantry: () => 'rifle', vehicles: (t) => (t.faction === 'soviets' ? 'htank' : 'mtank') };
   function tabTypes(team, t) {
     const pw = (k) => k.startsWith('pw:') || k.startsWith('as:');
     if (t === 'powers') return stripTypes(team, 'L').filter(pw);
@@ -2448,8 +2447,6 @@ function draw() {
     for (const b of tabBtns) b.setAttribute('aria-selected', String(b.dataset.tab === t));
   }
   function updateTabs(team) {
-    const iconSig = team.faction + (team.variant | 0);
-    if (iconSig !== tabIconSig) { tabIconSig = iconSig; for (const b of tabBtns) b.querySelector('img').src = cameoURL(TAB_ICON[b.dataset.tab](team), team.faction, team.variant); }
     const types = tabTypes(team, tab), sig = tab + ':' + types.join();
     if (sig !== cameoSig.T) {
       const same = cameoSig.T.startsWith(tab + ':'), top = ui.tabGrid.scrollTop;
@@ -2457,12 +2454,49 @@ function draw() {
       ui.tabGrid.scrollTop = same ? top : tabScroll[tab] || 0;
     }
     const pw = tabTypes(team, 'powers'), ps = pw.join();
-    if (ps !== cameoSig.P) { cameoSig.P = ps; ui.powerRow.hidden = !pw.length; rebuildStrip(team, 'P', pw, ui.powerRow, ''); }
+    if (ps !== cameoSig.P) { cameoSig.P = ps; ui.powerRow.hidden = !pw.length; rebuildStrip(team, 'P', pw, ui.powerRow, ''); tipHide(); for (const b of ui.powerRow.querySelectorAll('.cameo')) { b.setAttribute('aria-label', b.title); b.removeAttribute('title'); } }
+    if (tipFor) tipShow(tipFor);
     for (const b of tabBtns) {
       const [st, p] = tabState(team, b.dataset.tab);
       if ((b.dataset.st || '') !== st) b.dataset.st = st;
       b.style.setProperty('--p', p || 0);
     }
+  }
+  // The support powers' tooltip (the tabbed sidebar): what the power does and whether it is ready, or how long it has to
+  // charge, beside the sidebar while the pointer is over its button.
+  const POWER_TIP = {
+    spy: 'Uncovers the area you pick for a while.', para: 'Drops a squad of infantry where you pick.',
+    bomb: 'Bombers lay a line of bombs on the spot you pick.', cas: 'Ground-attack planes strike vehicles round the spot you pick.',
+    assault: 'Transport helicopters fly idle infantry from a Barracks to the spot you pick.',
+  };
+  let tipEl = null, tipFor = null;
+  function tipText(type) {
+    const team = G && G.teams[G.me];
+    if (!team) return null;
+    if (type.startsWith('as:')) { const plan = assaultPlan(team); return [ASSAULT.name, POWER_TIP.assault, typeof plan === 'string' ? (plan === 'heli' ? 'Needs a transport helicopter' : `Needs ${ASSAULT_MIN} idle infantry by a Barracks`) : 'Ready: click, then pick the spot']; }
+    const key = type.slice(3), d = POWERS[key];
+    if (!d) return null;
+    const pen = (team.powerPen && team.powerPen[key]) || 0, full = d.charge + pen, have = Math.max(0, (team.powers[key] || 0) + pen), left = Math.max(0, Math.ceil(full - have));
+    const st = powerReady(team, key) ? 'Ready: click, then pick the spot' : have >= full ? 'Not available' : `Charging ${Math.floor((have / full) * 100)}%, ready in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    return [d.name, POWER_TIP[key] || '', st];
+  }
+  function tipShow(btn) {
+    const lines = btn.isConnected && tipText(btn.dataset.type);
+    if (!lines) { tipHide(); return; }
+    if (!tipEl) { tipEl = document.createElement('div'); tipEl.id = 'sbTip'; tipEl.setAttribute('role', 'tooltip'); document.body.appendChild(tipEl); }
+    tipFor = btn;
+    const html = `<b>${lines[0]}</b>${lines[1] ? `<span>${lines[1]}</span>` : ''}<em data-ok="${/^Ready/.test(lines[2])}">${lines[2]}</em>`;
+    if (tipEl.innerHTML !== html) tipEl.innerHTML = html;
+    tipEl.hidden = false;
+    const r = btn.getBoundingClientRect(), side = ui.sidebar.getBoundingClientRect();
+    tipEl.style.left = Math.round(side.left - tipEl.offsetWidth - 8) + 'px';
+    tipEl.style.top = Math.round(Math.max(4, Math.min(window.innerHeight - tipEl.offsetHeight - 4, r.top + r.height / 2 - tipEl.offsetHeight / 2))) + 'px';
+  }
+  function tipHide() { tipFor = null; if (tipEl) tipEl.hidden = true; }
+  if (TABS_ON) {
+    ui.powerRow.addEventListener('pointerover', (e) => { const b = e.target.closest('.cameo'); if (b && e.pointerType !== 'touch') tipShow(b); });
+    ui.powerRow.addEventListener('pointerleave', tipHide);
+    ui.powerRow.addEventListener('pointerdown', tipHide);
   }
   if (TABS_ON) {
     document.body.classList.add('pc-tabs');

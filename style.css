@@ -96,42 +96,84 @@ body.touch #menuBtn::after { content: ''; position: absolute; left: -6px; right:
   background: #000; border: 3px solid; border-color: var(--metal-lo) var(--metal-hi) var(--metal-hi) var(--metal-lo);
 }
 .sb-buttons { grid-area: buttons; display: flex; gap: 3px; min-width: 0; }
-/* Computers, PC test build: production tabs under REPAIR and SELL, one grid of two columns, support powers in a row under it
-   (ui.js tabTypes). The two columns stay for touch screens and production. */
+/* Computers, PC test build: production tabs under REPAIR and SELL, one grid of two columns, support powers in a group under
+   it (ui.js tabTypes). The two columns stay for touch screens and production. Revised 2026-12-04 (owner): a shorter radar,
+   tabs with words, cards with a name strip under the picture, quieter frames, the powers grouped with tooltips. A little
+   wider than the old sidebar (200 px; 236 px on big screens) so two-line names fit. The ID selectors outrank lookfx.js's
+   steel sidebar (body.lk-steel), which is injected after this file. */
+body.pc-tabs { --sbw: 200px; --tab-name: 24px; --tab-row: 58px; }
+@media (min-width: 1600px) and (min-height: 900px) { .sb-tabs small { font-size: 11px; } body.pc-tabs { --sbw: 236px; --tab-name: 26px; --tab-row: 76px; } }
 body.pc-tabs #sidebar, body.pc-tabs.pc-fix #sidebar { grid-template-rows: auto auto auto minmax(0, 1fr) auto auto; grid-template-areas: "radar" "fix" "tabs" "strips" "buttons" "arrows"; }
-.sb-tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+/* The radar: square like the map, about two thirds of the sidebar wide (click and drag work on its box, ui.js). */
+body.pc-tabs .sb-radar { width: min(100%, 15vh, 150px); justify-self: center; }
+.sb-tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 2px; background: #0c0d0e; border: 1px solid #000; }
 .sb-tabs[hidden] { display: none; }
-.sb-tabs button { position: relative; height: 36px; padding: 0; overflow: hidden; background: #000; border: 1px solid #000; box-shadow: inset 0 0 0 1px #3a3c3e; }
-.sb-tabs img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; filter: grayscale(0.7) brightness(0.5); }
-.sb-tabs small { position: absolute; left: 0; right: 0; bottom: 3px; font-size: 7px; font-weight: 700; letter-spacing: -0.02em; text-align: center; color: #b9bbb0; text-shadow: 1px 1px 0 #000, -1px 0 0 #000; }
-.sb-tabs b { display: none; position: absolute; left: 0; right: 0; top: 2px; font-size: 8px; font-weight: 700; text-align: center; color: #b9ffa8; text-shadow: 1px 1px 0 #000, -1px 0 0 #000; }
+.sb-tabs button { position: relative; height: 26px; padding: 0 1px; overflow: hidden; background: #2a2d30; border: 0; border-radius: 2px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.07); }
+.sb-tabs small { display: block; font-size: 10px; font-weight: 700; letter-spacing: 0; line-height: 26px; text-align: center; color: #c3c5bb; white-space: nowrap; }
+.sb-tabs button:hover small { color: #fff; }
+.sb-tabs button[aria-selected="true"] { background: #e2c35a; box-shadow: none; }
+.sb-tabs button[aria-selected="true"] small { color: #17150c; }
+/* Something to place on a tab not open: a small green READY mark in its corner. */
+.sb-tabs b { display: none; position: absolute; top: 2px; right: 2px; width: 6px; height: 6px; overflow: hidden; font-size: 0; color: transparent; background: #7ee06a; border-radius: 50%; box-shadow: 0 0 4px #7ee06a; }
+.sb-tabs button[data-st="ready"]:not([aria-selected="true"]) b { display: block; animation: tabReady 1s steps(2) infinite; }
+@keyframes tabReady { 50% { background: #2f6a28; box-shadow: none; } }
+.sb-tabs button[data-st="ready"]:not([aria-selected="true"]) small { color: #b9ffa8; }
 .sb-tabs i { display: none; position: absolute; left: 2px; bottom: 1px; height: 2px; width: calc(var(--p, 0) * (100% - 4px)); background: #5ee060; }
-.sb-tabs button[aria-selected="true"] { box-shadow: inset 0 0 0 2px #e9d27a; }
-.sb-tabs button[aria-selected="true"] img { filter: none; }
-.sb-tabs button[aria-selected="true"] small { color: #fff; }
 .sb-tabs button[data-st="busy"] i, .sb-tabs button[data-st="hold"] i { display: block; }
 .sb-tabs button[data-st="hold"] i { background: var(--amber); }
-.sb-tabs button[data-st="ready"] b { display: block; }
-.sb-tabs button[data-st="ready"]:not([aria-selected="true"]) { box-shadow: inset 0 0 0 2px #7ee06a, 0 0 6px rgba(126, 224, 106, 0.7); animation: tabReady 0.8s steps(2) infinite; }
-.sb-tabs button[data-st="ready"]:not([aria-selected="true"]) img { filter: grayscale(0.2) brightness(0.8); }
-@keyframes tabReady { 50% { box-shadow: inset 0 0 0 2px #2f6a28; } }
-body.pc-tabs .sb-strips { grid-template-columns: 10px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+.sb-tabs button[aria-selected="true"] i { background: #2f6a28; }
+body.pc-tabs .sb-strips { grid-template-columns: 8px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
 body.pc-tabs .power { grid-row: 1 / 3; }
 body.pc-tabs #stripL, body.pc-tabs #stripR { display: none; }
-#tabGrid, #powerRow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-#tabGrid { grid-auto-rows: auto; }
-#tabGrid .cameo { height: var(--cam-h); }
-#tabGrid .grp { grid-column: 1 / -1; padding: 3px 3px 1px; font-size: 9px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #e9d27a; border-bottom: 1px solid #3a3c3e; }
-#tabGrid .empty { grid-column: 1 / -1; }
-#tabGrid .cameo .nm { font-size: 8px; letter-spacing: -0.02em; }
-#tabGrid .cameo .st { font-size: 11px; }
-/* Support powers: one row of small cards (the name on hover), a second row only when there are more than four. */
-#powerRow { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 34px; max-height: 71px; }
-#powerRow .cameo .nm, #powerRow .cameo .cost { display: none; }
-#powerRow .cameo .st { top: auto; bottom: 1px; font-size: 8px; letter-spacing: 0; }
-/* A short window: a smaller radar, so the grid keeps room for three rows. */
-@media (max-height: 700px) { body.pc-tabs .sb-radar { width: 128px; justify-self: center; } }
+/* The grid: plain dark ground, thin frames. */
+body.pc-tabs #tabGrid, body.pc-tabs #powerRow { background: #0c0d0e; box-shadow: inset 0 0 0 1px #000; padding: 3px; gap: 3px; }
+#tabGrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-rows: auto; }
 #tabGrid[hidden], #powerRow[hidden] { display: none; }
+#tabGrid .grp { grid-column: 1 / -1; padding: 4px 2px 1px; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #d8bd5c; border-bottom: 1px solid #2c2f32; }
+#tabGrid .grp:first-child { padding-top: 1px; }
+#tabGrid .empty { grid-column: 1 / -1; }
+/* A card: the picture, then a name strip of up to two lines; the cost in the picture's top right corner, the count in its
+   top left; progress as the clock over the picture and a bar along its foot; READY, ON HOLD and QUEUED as tags. */
+body.pc-tabs #tabGrid .cameo { height: var(--tab-row); background: #15171a; border: 1px solid #2e3134; border-radius: 2px; box-shadow: none; }
+body.pc-tabs #tabGrid .cameo::after { display: none; }
+body.pc-tabs #tabGrid .cameo:hover { border-color: #6c7076; }
+body.pc-tabs #tabGrid .cameo img { inset: 0 0 var(--tab-name) 0; height: auto; width: 100%; }
+body.pc-tabs #tabGrid .cameo .nm {
+  top: auto; bottom: 0; height: var(--tab-name); padding: 0 3px; display: flex; align-items: center; justify-content: center;
+  font-size: 10px; line-height: 11px; font-weight: 700; letter-spacing: 0; text-transform: none; white-space: normal; text-overflow: clip;
+  color: #e4e2d6; background: #1d2023; border-top: 1px solid #2e3134; text-shadow: none; overflow: hidden;
+}
+body.pc-tabs #tabGrid .cameo .cost, body.pc-tabs #tabGrid .cameo .ct:not(:empty) {
+  top: 2px; padding: 0 3px; font-size: 10px; line-height: 13px; border-radius: 2px; background: rgba(0,0,0,0.72); text-shadow: none;
+}
+body.pc-tabs #tabGrid .cameo .cost { right: 2px; color: #ecd277; }
+body.pc-tabs #tabGrid .cameo .ct { left: 2px; color: #fff; }
+body.pc-tabs #tabGrid .cameo .clock { inset: 0 0 var(--tab-name) 0; }
+body.pc-tabs #tabGrid .cameo .clock::after { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--p, 0) * 100%); background: #5ee060; }
+body.pc-tabs #tabGrid .cameo .st { top: calc(var(--tab-row) - var(--tab-name) - 20px); left: 50%; right: auto; transform: translateX(-50%); padding: 0 5px; font-size: 10px; line-height: 15px; font-style: normal; letter-spacing: 0.04em; border-radius: 2px; text-shadow: none; white-space: nowrap; }
+body.pc-tabs #tabGrid .cameo .st:empty { display: none; }
+body.pc-tabs #tabGrid .cameo .st:not(:empty) { background: rgba(0,0,0,0.78); color: #fff; }
+body.pc-tabs #tabGrid .cameo.ready { border-color: #7ee06a; }
+body.pc-tabs #tabGrid .cameo.ready .st { background: #7ee06a; color: #0b1a08; animation: none; }
+body.pc-tabs #tabGrid .cameo.hold { border-color: #c8901e; }
+body.pc-tabs #tabGrid .cameo.hold .st { background: var(--amber); color: #1a1205; }
+body.pc-tabs #tabGrid .cameo.hold .clock::after { background: var(--amber); }
+/* Support powers: a group of their own above AUTO, named, icons four to a row (what each does, and its charge, in a
+   tooltip: ui.js tipShow). */
+body.pc-tabs #powerRow { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: 11px; grid-auto-rows: 34px; max-height: 90px; margin-top: 3px; background: #121416; box-shadow: inset 0 0 0 1px #3a3e42; }
+#powerRow::before { content: 'SUPPORT POWERS'; grid-column: 1 / -1; height: 11px; font-size: 9px; line-height: 11px; font-weight: 700; letter-spacing: 0.08em; color: #9da197; }
+body.pc-tabs #powerRow .cameo { border: 1px solid #2e3134; border-radius: 2px; box-shadow: none; }
+body.pc-tabs #powerRow .cameo::after { display: none; }
+body.pc-tabs #powerRow .cameo:hover { border-color: #9da197; }
+#powerRow .cameo .nm, #powerRow .cameo .cost { display: none; }
+#powerRow .cameo .st { top: auto; bottom: 1px; font-size: 8px; font-style: normal; letter-spacing: 0; }
+body.pc-tabs #powerRow .cameo.ready { border-color: #7ee06a; }
+#sbTip { position: fixed; z-index: 30; max-width: 220px; padding: 6px 8px; display: flex; flex-direction: column; gap: 3px; pointer-events: none;
+  font-size: 12px; line-height: 1.3; color: #d4d6cc; background: rgba(14,15,16,0.96); border: 1px solid #4a4e52; border-radius: 3px; box-shadow: 0 2px 8px rgba(0,0,0,0.6); }
+#sbTip[hidden] { display: none; }
+#sbTip b { font-size: 13px; color: #fff; }
+#sbTip em { font-style: normal; font-weight: 700; color: #e2c35a; }
+#sbTip em[data-ok="true"] { color: #7ee06a; }
 body.pc-tabs .sb-arrows { grid-template-columns: 1fr 1fr; }
 body.pc-tabs .sb-arrows [data-scroll="R"] { display: none; }
 /* Computers, PC test build: REPAIR and SELL in a row of their own under the radar (ui.js setFix). */
