@@ -24,12 +24,11 @@ const FACTIONS = {
     alt: { main: '#c98a1e', light: '#efc062', dark: '#8c5c0e', deep: '#4e3206' },   // a teammate of the same faction: amber
     alt2: { main: '#8b4a9c', light: '#c487d2', dark: '#5c2a6a', deep: '#331439' },  // a third (3 v 3): purple
   },
-  // Rebels (PROTOTYPE, local branch only, release hold): a third faction of cheap, fast forces. Light sand, so they read
-  // apart from the six Allied and Soviet colours at a glance.
+  // Rebels (PROTOTYPE, release hold): a third faction of cheap, fast forces. Team colour muted teal on khaki and olive materials.
   rebels: {
     name: 'Rebels',
-    pal: { main: '#c8b07a', light: '#eadcb2', dark: '#8a7548', deep: '#4a3e24' },
-    alt: { main: '#a8643a', light: '#d89a6e', dark: '#6e3e20', deep: '#3c2010' },   // a teammate of the same faction: rust
+    pal: { main: '#4e8580', light: '#7fb2ab', dark: '#2f5a56', deep: '#183230' },   // muted teal (art direction 2026-12-04)
+    alt: { main: '#cfc6a6', light: '#ece6cf', dark: '#8f876c', deep: '#4c4736' },   // a teammate of the same faction: ivory (ochre read as ore and as the Soviet amber)
     alt2: { main: '#7d848c', light: '#b6bcc2', dark: '#50565c', deep: '#2a2e32' },  // a third (3 v 3): slate
   },
 };
@@ -200,8 +199,8 @@ const UNIT_DEFS = {
   // Skirmisher: a fast machine-gun truck (drawn as the Ranger for now). Quicker and cheaper than the Ranger, with less armour:
   // for scouting and running down exposed Ore Trucks' escorts and infantry, not for a stand-up fight.
   skirm: {
-    name: 'Skirmisher', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['rebels'], draw: 'jeep',
-    cost: 450, hp: 120, armor: 'light', speed: 112, turn: 5.5, sight: 7, r: 7, size: { len: 15, wid: 10 },
+    name: 'Skirmisher', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['rebels'], draw: 'pickup',
+    cost: 450, hp: 120, armor: 'light', speed: 112, turn: 5.5, sight: 7, r: 7, size: { len: 16, wid: 11 },
     weapon: { dmg: 6, rof: 1.2, range: 96, wh: 'SA', proj: 'bullet', air: true, heliOnly: true, burst: 4, gap: 0.08 },
   },
   // Pike Carrier: a light, fast anti-armour vehicle with a fixed gun (the whole vehicle turns to aim, as the Tank Destroyer).

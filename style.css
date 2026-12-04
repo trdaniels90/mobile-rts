@@ -25,7 +25,7 @@
   color-scheme: dark;
 }
 [data-faction="soviets"] { --accent: #b3352b; }
-[data-faction="rebels"] { --accent: #a8893f; }
+[data-faction="rebels"] { --accent: #4e8580; }
 
 * { box-sizing: border-box; }
 html, body {
@@ -573,7 +573,7 @@ body.rm-side .cameo .nm { background: linear-gradient(180deg, transparent, rgba(
 .crest { width: 28px; height: 18px; margin-bottom: 4px; border: 1px solid #000; }
 .sides button[data-faction="allies"] .crest { background: linear-gradient(180deg, #97b4da, #36547c); }
 .sides button[data-faction="soviets"] .crest { background: linear-gradient(180deg, #dd6c5c, #781d18); }
-.sides button[data-faction="rebels"] .crest { background: linear-gradient(180deg, #eadcb2, #8a7548); }
+.sides button[data-faction="rebels"] .crest { background: linear-gradient(180deg, #7fb2ab, #2f5a56); }
 .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .buttons .continue-btn { flex: 1 1 100%; height: auto; min-height: 48px; padding-top: 6px; padding-bottom: 6px; }
 .continue-btn small { display: block; margin-top: 2px; font-size: 0.55em; letter-spacing: 0.04em; opacity: 0.85; }
@@ -677,7 +677,7 @@ body.rm-side .cameo .nm { background: linear-gradient(180deg, transparent, rgba(
 .fm-head h3 { margin: 0; font-family: var(--font-stencil); font-weight: 400; font-size: 19px; text-transform: uppercase; color: #22201a; line-height: 1.05; }
 .fm-pic { width: 96px; height: 72px; flex: none; image-rendering: pixelated; border: 2px solid #3d3a2c; background: #262c16; }
 .fm-side { display: inline-block; margin-top: 4px; padding: 1px 7px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #fff; }
-.fm-side.allies { background: #36547c; } .fm-side.soviets { background: #8a2620; } .fm-side.both { background: #5a5a3a; } .fm-side.rebels { background: #8a7548; } .fm-side.none { background: #6b5a3a; }
+.fm-side.allies { background: #36547c; } .fm-side.soviets { background: #8a2620; } .fm-side.both { background: #5a5a3a; } .fm-side.rebels { background: #2f5a56; } .fm-side.none { background: #6b5a3a; }
 .fm-stats { margin: 8px 0 4px; display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; font-family: 'Courier New', Courier, monospace; font-size: 13.5px; }
 .fm-stats dt { color: #6b5a3a; font-weight: 700; text-transform: uppercase; }
 .fm-stats dd { margin: 0; color: #22201a; }
@@ -1128,7 +1128,7 @@ body.spectate #sidebar .sb-squad { display: none; }
 .rl-crest { flex: none; width: 22px; height: 16px; border: 1px solid #000; background: linear-gradient(135deg, #5b7fb0 0 50%, #ad3128 50%); }
 .rl-crest[data-faction="allies"] { background: linear-gradient(180deg, #97b4da, #36547c); }
 .rl-crest[data-faction="soviets"] { background: linear-gradient(180deg, #dd6c5c, #781d18); }
-.rl-crest[data-faction="rebels"] { background: linear-gradient(180deg, #eadcb2, #8a7548); }
+.rl-crest[data-faction="rebels"] { background: linear-gradient(180deg, #7fb2ab, #2f5a56); }
 .rl-off .rl-c select { color: #a07a2a; }
 .rl-prog { margin-top: 4px; background: #2a0d08; border-color: #6d1a10; }
 .rl-prog i { background: #d0681e; }

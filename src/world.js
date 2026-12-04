@@ -3815,6 +3815,7 @@ function updateTurret(fx, dt) {
 // tank's commander from his hatch sometimes. The wreck stays where it was (bakeWreck).
 // r: wheel radius (px), at: wheel places [forward, side], n: [fewest, most] thrown; crew: [forward, side, seat height, chance].
 const VEH_DEATH = {
+  pickup: { r: 2.2, at: [[4.9, -4.6], [4.9, 4.6], [-4.7, -4.6], [-4.7, 4.6]], n: [2, 3], crew: [[1.5, -2, 5, 1]] },
   jeep: { r: 2.5, at: [[5.5, -5], [5.5, 5], [-5.5, -5], [-5.5, 5]], n: [2, 4], crew: [[1.5, -2, 5, 1], [-2, 1.5, 8, 1]] },
   harv: { r: 3.4, at: [[6, -6], [6, 6], [-6, -6], [-6, 6]], n: [1, 3], crew: [[6, -2, 7, 0.45]] },
   v2: { r: 2.4, at: [[7, -5], [7, 5], [-3, -5], [-3, 5], [-8, -5], [-8, 5]], n: [1, 3], crew: [[8, -2, 6, 0.45]] },
@@ -3826,7 +3827,7 @@ const VEH_DEATH = {
 };
 function vehicleDeath(e, wh, from, cook, bailed) {
   const d = e.def, r = Math.random;
-  const spec = d.draw === 'jeep' || d.draw === 'harv' || d.draw === 'v2' || d.draw === 'fob' || d.draw === 'mcv' ? VEH_DEATH[d.draw]
+  const spec = d.draw === 'jeep' || d.draw === 'pickup' || d.draw === 'harv' || d.draw === 'v2' || d.draw === 'fob' || d.draw === 'mcv' ? VEH_DEATH[d.draw]
     : e.type === 'btr' ? VEH_DEATH.btr : d.draw === 'tank' ? VEH_DEATH.tank : VEH_DEATH.tracked;
   const big = spec.track && d.size && d.size.len ? Math.max(0.9, Math.min(1.6, d.size.len / 17)) : 1, ca = Math.cos(e.face), sa = Math.sin(e.face);
   const away = from && (from.x !== e.x || from.y !== e.y) ? Math.atan2(e.y - from.y, e.x - from.x) : r() * Math.PI * 2;
@@ -6203,7 +6204,7 @@ function updateRoutes(team) {
       R.gather = null;
       if (!from && !to) routeLose(team, g.units);
       else if (!to) R.transit.push({ from: g.to, to: g.from, at: G.t, units: g.units, back: true, blocked: 0 });   // the exit went: out where they went in
-      else { R.transit.push({ from: g.from, to: g.to, at: G.t + ROUTE.delay, units: g.units, back: false, blocked: 0 }); R.ready = G.t + ROUTE.cool; }
+      else { R.transit.push({ from: g.from, to: g.to, at: G.t + ROUTE.delay, units: g.units, back: false, blocked: 0 }); R.ready = G.t + ROUTE.cool; to.routeIn = G.t + ROUTE.delay; }   // (routeIn: art.js drawRouteCanopy's cue)
     }
   }
   for (let i = R.transit.length - 1; i >= 0; i--) {
@@ -6211,7 +6212,7 @@ function updateRoutes(team) {
     if (G.t < tr.at) continue;
     const exit = routePost(tr.to), back = routePost(tr.from);
     if (!exit) {
-      if (back) { Object.assign(tr, { from: tr.to, to: tr.from, at: G.t + ROUTE.delay / 2, back: true, blocked: 0 }); notify(team, 'routeBack', 'Route exit lost: units turning back', 3); }
+      if (back) { Object.assign(tr, { from: tr.to, to: tr.from, at: G.t + ROUTE.delay / 2, back: true, blocked: 0 }); back.routeIn = tr.at; notify(team, 'routeBack', 'Route exit lost: units turning back', 3); }
       else { routeLose(team, tr.units); R.transit.splice(i, 1); }
       continue;
     }
@@ -6226,7 +6227,7 @@ function updateRoutes(team) {
     if (n) { hooks.sfx('place', exit.x, exit.y); notify(team, 'routeOut', tr.back ? 'Units back from the route' : 'Reinforcements through the route', 2, exit); }
     if (!tr.units.length) { R.transit.splice(i, 1); continue; }
     if (!tr.blocked) { tr.blocked = G.t; notify(team, 'routeBlocked', 'Route exit blocked', 4, exit); }
-    else if (!tr.back && back && G.t - tr.blocked > ROUTE.hold) { Object.assign(tr, { from: tr.to, to: tr.from, at: G.t + ROUTE.delay, back: true, blocked: 0 }); notify(team, 'routeBack', 'Route exit blocked: units turning back', 3); }
+    else if (!tr.back && back && G.t - tr.blocked > ROUTE.hold) { Object.assign(tr, { from: tr.to, to: tr.from, at: G.t + ROUTE.delay, back: true, blocked: 0 }); back.routeIn = tr.at; notify(team, 'routeBack', 'Route exit blocked: units turning back', 3); }
   }
 }
 // Air Assault: the side's idle infantry by a Barracks, as even a mix of kinds as there is, up to a transport's load.

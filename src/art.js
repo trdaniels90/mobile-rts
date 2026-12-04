@@ -2814,7 +2814,7 @@ function drawUnitBody1(g, u, t) {
   const hullAt = blit(g, hullSprite(u, pal), u.x, u.y, ship && u.def.sub && !u.exposed ? false : undefined);
   const ts = turretSprite(u, pal);
   if (ts) {
-    const z = turretZ(u.def) * VK, off = u.def.draw === 'jeep' ? -3 : u.def.draw === 'apc' ? 0 : ship ? u.def.size.fwd || 0 : -1;
+    const z = turretZ(u.def) * VK, off = ship ? u.def.size.fwd || 0 : turretOff(u.def);
     const [lx, ly] = liftPt(u.x, u.y, z), tx = lx + Math.cos(u.face) * off - Math.cos(u.tface) * kick, ty = ly + Math.sin(u.face) * off - Math.sin(u.tface) * kick * 0.6;
     const fx0 = blitFx; if (fx0) blitFx = UNITVIS.fxFor(u.team, false);   // (no edge round the turret: it would be drawn over the hull)
     blit(g, ts, tx, ty, false, hullAt);
@@ -2822,7 +2822,7 @@ function drawUnitBody1(g, u, t) {
     if (u.fireT > 0) {
       const len = u.def.size.tur ? u.def.size.tur + u.def.size.barrel : 8;
       const side = u.def.weapon && u.def.weapon.stagger && u.barrel ? u.barrel * 1.6 : 0;   // a staggered twin gun: at the barrel that fired
-      flash(g, tx + Math.cos(u.tface) * len + Math.sin(u.tface) * side, ty + Math.sin(u.tface) * len - Math.cos(u.tface) * side - 1.5, u.def.draw === 'jeep' || u.def.draw === 'apc' ? 1 : 2);
+      flash(g, tx + Math.cos(u.tface) * len + Math.sin(u.tface) * side, ty + Math.sin(u.tface) * len - Math.cos(u.tface) * side - 1.5, u.def.draw === 'jeep' || u.def.draw === 'pickup' || u.def.draw === 'apc' ? 1 : 2);
     }
   }
   g.globalAlpha = a0;
@@ -3089,6 +3089,7 @@ function drawStructure(g, b, t) {
     if (g.globalAlpha > 0.01) blit(g, redSprite(body), x, y, false);
     g.globalAlpha = 1;
   }
+  if (b.type === 'route' && st < 3) drawRouteCanopy(g, b, x, y);
   if (b.type === 'factory' && b.doorAt != null) {   // the door rolls up for a new unit (world.js spawnUnit)
     const k = doorOpen(G.t - b.doorAt), step = Math.round(k * DOOR_STEPS);
     if (step > 0) blit(g, factoryDoorSprite(b.faction, step), x, y, false);
@@ -3138,6 +3139,43 @@ function drawStructure(g, b, t) {
   }
 }
 
+// The Route Post's canvas canopy (Rebels). Idle: still, with a short sway now and then (each post at its own moment). A squad
+// about to come out (world.js updateRoutes sets b.routeIn, the arrival time, on the exit post: an entity field, so an online
+// copy and a replay have it too, and the enemy sees it only where it sees the post): for ROUTE_CUE s before and a moment after,
+// the canopy flaps fast as air is pushed up the shaft and dust rises from the opening.
+const ROUTE_CUE = 2.2;
+const dustCache = [];
+function dustPuff(rad) {
+  if (dustCache[rad]) return dustCache[rad];
+  const D = rad * 2 + 2, c = mkCanvas(D, D), g = c.getContext('2d'), img = g.createImageData(D, D), d = img.data, r = rng(rad * 31 + 7);
+  for (let y = 0; y < D; y++) for (let x = 0; x < D; x++) {
+    const dx = x + 0.5 - D / 2, dy = y + 0.5 - D / 2, v = 1 - Math.hypot(dx, dy) / rad + (r() - 0.5) * 0.3;
+    if (v <= 0) continue;
+    const o = (y * D + x) * 4, lit = 1 + (-dx - dy) / (rad * 3);
+    d[o] = 176 * lit; d[o + 1] = 156 * lit; d[o + 2] = 118 * lit; d[o + 3] = Math.min(255, v * 330);
+  }
+  g.putImageData(img, 0, 0);
+  return (dustCache[rad] = c);
+}
+function routeCue(b) { return b.routeIn != null && G.t > b.routeIn - ROUTE_CUE && G.t < b.routeIn + 0.6 ? (G.t - (b.routeIn - ROUTE_CUE)) / (ROUTE_CUE + 0.6) : -1; }
+function drawRouteCanopy(g, b, x, y) {
+  const cue = routeCue(b);
+  let k = 0;
+  if (cue >= 0) k = [1, 3, 2, 3][Math.floor(G.t * 9) % 4];   // (wide flaps: frames 1 and 3, the lifts furthest apart)
+  else { const ph = (G.t + b.id * 1.7) % 6.5; k = ph < 0.35 ? 1 : ph < 0.6 ? 2 : ph < 0.9 ? 1 : 0; }   // the sway
+  blit(g, routeCanopySprite(b.faction, k), x, y, false);
+  if (cue < 0) return;
+  // Dust: puffs rising from the opening and rolling out over the steps, thickest just before the squad comes out.
+  const a0 = g.globalAlpha, strength = Math.min(1, cue * 2.2) * (cue > 0.85 ? (1 - cue) / 0.15 : 1);
+  for (let i = 0; i < 10; i++) {
+    const p = ((G.t * 0.9 + i / 10) % 1), r = rng(b.id * 97 + i)(), rad = 4 + Math.round(p * 7);
+    const px = x + 14 + r * 20 + (i % 2 ? 1 : -1) * p * 9, py = y + 22 + p * 22, [lx, ly] = liftPt(px, py, (3 + p * 12) * VK);
+    g.globalAlpha = a0 * 0.8 * strength * (1 - p * 0.8);
+    const pc = dustPuff(rad);
+    g.drawImage(pc, Math.round(lx - pc.width / 2), Math.round(ly - pc.height / 2));
+  }
+  g.globalAlpha = a0;
+}
 // A destroyed structure or house coming down (world.js fallDown): until its pieces (models.js pieceSet) start to move, its
 // model at the damage it had reached (fx.st) shuddering; then its foundation and every piece where world.js stepParts has it, back to front, each
 // at its tilt, with a shadow on the ground under those in the air. The heap fades out at the end over the rubble.
@@ -4136,6 +4174,7 @@ function cameoModel(type, faction, W, H) {
     if (d.cls === 'inf') mdl = infModel(pal, faction, d.look || type, d.setup ? 5 : 0);   // the MG Team shown set up
     else if (d.draw === 'tank') mdl = tankHull(pal, d.size);
     else if (d.draw === 'jeep') mdl = jeepModel(pal);
+    else if (d.draw === 'pickup') mdl = pickupModel(pal);
     else if (d.draw === 'apc') mdl = type === 'btr' ? btrHull(pal) : apcHull(pal);
     else if (d.draw === 'harv') mdl = harvModel(pal, true);
     else if (d.draw === 'fob') mdl = fobModel(pal);
@@ -4178,10 +4217,10 @@ function makeCameo(type, faction, key) {
   }
   // Tanks get their turret in the cameo too.
   const d = !power && UNIT_DEFS[type];
-  if (d && (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'apc')) {
+  if (d && (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'pickup' || d.draw === 'apc')) {
     const tm = d.draw === 'tank' ? tankTurret(pal, d.size) : d.draw === 'apc' ? (type === 'btr' ? btrTurret(pal, 0) : apcTurret(pal, 0)) : mgModel(pal);
     const ts = renderVox(tm, angle, { scale: scale * X2, shadow: false });
-    const z = turretZ(d) * VK * scale, off = (d.draw === 'jeep' ? -3 : d.draw === 'apc' ? 0 : -1) * scale;
+    const z = turretZ(d) * VK * scale, off = turretOff(d) * scale;
     const ox = dx - s.ox * scale, oy = dy - s.oy * scale, r2 = (v) => Math.round(v * X2) / X2;
     g.drawImage(ts.img, r2(ox + Math.cos(angle) * off + ts.ox * scale), r2(oy + Math.sin(angle) * off - z + ts.oy * scale), ts.img.width / X2, ts.img.height / X2);
   }
@@ -4218,10 +4257,10 @@ function tabCameoURL(type, faction, variant) {
     if ('filter' in g) g.filter = 'brightness(1.2) saturate(1.12) contrast(1.04)';
     g.drawImage(s.img, dx, dy, sw, shh);
     const d = UNIT_DEFS[type];
-    if (d && (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'apc')) {
+    if (d && (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'pickup' || d.draw === 'apc')) {
       const tm = d.draw === 'tank' ? tankTurret(pal, d.size) : d.draw === 'apc' ? (type === 'btr' ? btrTurret(pal, 0) : apcTurret(pal, 0)) : mgModel(pal);
       const ts = renderVox(tm, angle, { scale: scale * X, shadow: false });
-      const z = turretZ(d) * VK * scale, off = (d.draw === 'jeep' ? -3 : d.draw === 'apc' ? 0 : -1) * scale;
+      const z = turretZ(d) * VK * scale, off = turretOff(d) * scale;
       const ox = dx - s.ox * scale, oy = dy - s.oy * scale, r2 = (n) => Math.round(n * X) / X;
       g.drawImage(ts.img, r2(ox + Math.cos(angle) * off + ts.ox * scale), r2(oy + Math.sin(angle) * off - z + ts.oy * scale), ts.img.width / X, ts.img.height / X);
     }

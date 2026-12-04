@@ -4926,13 +4926,28 @@ and not a phone):
 
 - **Hold:** pushed for review only (owner, 2026-12-04); never released, deployed, merged or put in an artifact until the owner says. Online play, the
   game server and the Field Manual's text do not offer the Rebels yet.
-- **Faction:** `FACTIONS.rebels` (light sand; teammates rust and slate), `factionName(f)` for screens that list sides. Shared:
+- **Faction:** `FACTIONS.rebels` (muted teal; teammates ivory and slate), `factionName(f)` for screens that list sides. Shared:
   Construction Yard, Power Plant, Advanced Power Plant, Ore Refinery, Barracks, War Factory, Radar Dome, Service Depot, Engineer,
   Ore Truck, Mobile Outpost, MCV, Pillbox, AA Gun, Sandbags, Concrete Wall, Gate. No Tech Center, aircraft, ships or Airfield powers.
   They start with 3 Militia instead of 3 Rifle Infantry.
 - **Roster** (data.js; placeholder looks: `look` names the infantry figure borrowed, vehicles use `draw` models in Rebel colours):
   Militia $75 2.2 s (`time`, under the 3 s floor), Rocket Crew $250 6 s, Skirmisher $450 10.8 s, Pike Carrier $650 15.6 s (fixed
   gun, `TD` warhead, light armour), Mortar Truck $550 13.2 s (needs a Radar Dome; `ART` warhead).
+- **Art (local branch `rebels-art`, private until the owner authorizes publication):** a fictional army: standardized field
+  uniforms, older kit, workshop-adapted civilian vehicles; faded olive and khaki, charcoal trim, rough concrete, dusty tyres; the
+  team colour (teal; ivory and slate for teammates; ochre was dropped as it read as ore and as the Soviet amber) on the broad
+  top panels the camera sees. Models are made in Blender by scripts in `tools/blender` (`skirmisher.py`, `routepost.py`; run
+  `python3 -I <script> tools/blender/rebels`, then `splice.py src/models.js tools/blender/rebels/<x>.js <block>`); the `.blend`
+  files they write are the editable sources. Paint is seeded noise in patches so the box count stays low. Drawn live (no baked
+  sheet for Rebel colours yet: the bake tool needs the rebels palettes before a release).
+  - **Skirmisher** (`BLENDER:skirm`, `pickupModel` / `pickupGunModel`, `draw: 'pickup'`): squared cab, open dark-steel bed, canvas
+    roll behind the cab, a gap, then a shielded pedestal gun at the tail. `TURRET_Z.pickup` 4, `TURRET_OFF.pickup` -6 (`turretOff`,
+    used by art.js, the cameo and preview-unit.js). Wreck spec `VEH_DEATH.pickup`.
+  - **Route Post** (`BLENDER:route`, `routeBaseModel` and `routeCanopyModel(pal, k)`, k 0 to 3 = the canopy's front lifting): the
+    base is the structure; the canopy is drawn over it (art.js `drawRouteCanopy`, sprite `RC<pal><k>`) and stamped on the cameo.
+    Idle: a short sway every 6.5 s (offset by id). Cue: world.js sets `routeIn` on the receiving post (departure + `ROUTE.delay`,
+    or the turn-back time); from `ROUTE_CUE` (2.2 s) before until 0.6 s after, the canopy flaps and dust rises from the opening.
+    `routeIn` is plain data, so saves, snapshots and replays carry it, and the cue shows only where the post is seen.
 - **Hidden Routes** (world.js, "Hidden Routes" section; `ROUTE` in data.js): a side's first two Route Posts are linked. Built on
   any uncovered ground at least `ROUTE.clear` cells from an enemy structure (canPlace `route`), at most 2 (`max`, `available`).
   Units selected and a post tapped (ui.js, `commandRoute`, also in netcore COMMANDS): they walk in like soldiers into an APC
