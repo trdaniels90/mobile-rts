@@ -685,7 +685,7 @@ if (SPRITE_KEEP < Infinity && typeof sprite === 'function') {
   const orig = sprite;
   sprite = function (mkey, build, angle, fkey, opts) {
     const s = orig(mkey, build, angle, fkey, opts);
-    if (s && s.img && !(typeof ImageBitmap !== 'undefined' && s.img instanceof ImageBitmap)) spriteUsed.set((FLAT_PASS ? mkey + '~flat' : mkey) + '|' + fkey, spriteNow);
+    if (s && s.img && !isBakedPic(s.img)) spriteUsed.set((FLAT_PASS ? mkey + '~flat' : mkey) + '|' + fkey, spriteNow);
     return s;
   };
 }
@@ -3453,6 +3453,15 @@ function draw() {
     const rsx = typeof GLR === 'object' && GLR && GLR.resStats ? GLR.resStats() : null, tr = rsx && rsx.tr;
     const L = ['Loading stages (from Start Game):',
       `  battle made ${r(S.since)} (loading card starts) · sprites in ${r(S.sprites)} · crags in ${r(S.crags)} · ground in ${r(S.ground)} · everything in ${r(S.ready)}`];
+    {   // Sprite cutting on its own (Codex, cf5d3e5): when the last cut finished, even after play opened, and the main thread it
+        // took (the 'asking' slices: the createImageBitmap or canvas calls themselves) with the worst single slice.
+      let ask = 0, worst = 0, n = 0, end = 0;
+      for (const [k, t0, t1] of BootT.ev) {
+        if (k.startsWith('sprite cut (asking)')) { ask += t1 - t0; n++; if (t1 - t0 > worst) worst = t1 - t0; }
+        else if (k.startsWith('sprite cut (slice done)') && t1 > end) end = t1;
+      }
+      if (n) L.push(`  sprite cutting (${SPRITE_CUT || 'standard'}): ${n} slices, ${d(ask)} of main thread asking, worst slice ${Math.round(worst)} ms, last cut done ${SpriteSheets.ready() ? r(end) : 'not yet'}${F.endAt && end > F.endAt ? ' (after play opened)' : ''}`);
+    }
     if (tr) L.push(`  compressed ground: started ${r(tr.t0)}, sheets fetched ${r(tr.first)} to ${r(tr.last)} (${tr.fetchN} sheets, ${d(tr.fetch)} of fetching added up), compressedTexImage2D calls ${d(tr.up)} (JS call time, not GPU completion), all sheets in ${r(tr.built)}`,
       ...gtSheetLines(tr, r, d),
       `  ground marks: ${tr.marks0} at the start, ${rsx.folds || 0} folded in, workers started ${r(tr.workers)}, ${tr.ticks} frames and ${d(tr.tick)} of main thread on them, ground ready ${r(tr.ready)} (state now ${rsx.state}${rsx.folding ? ', ' + rsx.folding + ' folding' : ''})`);
@@ -3483,7 +3492,7 @@ function draw() {
     const sh = P.sheets ? ` (sheets: ${P.sheets.baked} baked, ${P.sheets.cache} from this device's cache, ${P.sheets.made} ${/rgba/.test(P.ground) ? 'decoded' : 'compressed here'}, of ${P.sheets.of}${P.sheets.ms ? ', ' + P.sheets.ms + ' ms' : ''})` : '';
     const L = [`Red Horizon ground test · ${VERSION} · map ${G.mapId} · ${location.search || '(no switches)'}`,
       `${navigator.userAgent.replace(/^Mozilla\/5.0 /, '').slice(0, 110)}`,
-      `window ${W}x${H} · devicePixelRatio ${window.devicePixelRatio} (drawn at ${DPR}) · zoom ${cam.z} · ${typeof GLR === 'object' && GLR && GLR.on ? 'WebGL' : 'Canvas'} · HD ground ${GK > 1 ? 'on' : 'off'} · HD sprites ${SpriteSheets.hd ? 'on' : 'off'}`,
+      `sprite cutting: ${SPRITE_CUT || 'standard'} · window ${W}x${H} · devicePixelRatio ${window.devicePixelRatio} (drawn at ${DPR}) · zoom ${cam.z} · ${typeof GLR === 'object' && GLR && GLR.on ? 'WebGL' : 'Canvas'} · HD ground ${GK > 1 ? 'on' : 'off'} · HD sprites ${SpriteSheets.hd ? 'on' : 'off'}`,
       `Ground: ${P.ground || '?'}${P.dir ? ' from ' + P.dir : ''}${sh} · crags ${P.crags || '?'} (at playable: ${P0.ground || '?'}, crags ${P0.crags || '?'})`,
       `Time to a playable battle: ${GT.load ? GT.load.ms + ' ms' + (GT.load.full ? ' (gave up waiting)' : '') : '?'} · stand-in tiles on screen then: ${GT.atReady.missing}`];
     for (const fast of [false, true]) {

@@ -504,6 +504,13 @@ const hduStats = { n: 0, bytes: 0, ms: 0, cutMs: 0, texHd: 0, texSd: 0 };
 // decode, the ground's preview and painter), so the long frames while loading can be put down to something. Off otherwise.
 const BootT = { on: typeof location !== 'undefined' && /[?&#]groundtest\b/.test(location.search + location.hash), ev: [],
   add(name, t0, t1) { if (this.on && this.ev.length < 4000) this.ev.push([name, t0, t1 === undefined ? performance.now() : t1]); } };
+// Startup sprite cutting test (review PR #19, after the owner's iPhone trace put ~23 s of a 25 s start on cutting the
+// standard sheets into pictures): ?spritecut=yield cuts as before but in batches of at most 16 ms with a real yield to the
+// browser between them (frames go on drawing); ?spritecut=canvas, batched as before, crops each picture by drawing it into
+// a small canvas instead (no createImageBitmap per picture; structure pictures, which lookstructs.js tells apart as ImageBitmaps, still cut as
+// before), tagged _bakedCut so it counts as baked (isBakedPic). Without it, as always. Address only, for the iPhone A/B.
+const SPRITE_CUT = (() => { const m = typeof location !== 'undefined' && /[?&]spritecut=(yield|canvas)\b/.exec(location.search); return m ? m[1] : ''; })();
+const isBakedPic = (p) => !!p && ((typeof ImageBitmap !== 'undefined' && p instanceof ImageBitmap) || p._bakedCut === 1);
 const SpriteSheets = (() => {
   let man = null, manP = null, nmanP = null;
   const loaded = new Set();
@@ -544,7 +551,8 @@ const SpriteSheets = (() => {
     if (!r.ok) return;
     const blob = await r.blob(), td = performance.now(); BootT.add('sprite fetch ' + name, tf, td);
     const bmp = await createImageBitmap(blob); BootT.add('sprite decode ' + name, td);
-    const cut = (x, y, w, h) => createImageBitmap(bmp, x, y, w, h);
+    const crop = (src, x, y, w, h) => { const c = mkCanvas(w, h); c.getContext('2d').drawImage(src, x, y, w, h, 0, 0, w, h); c._bakedCut = 1; return c; };
+    const cut = (x, y, w, h, k) => (SPRITE_CUT === 'canvas' && k && k[0] !== 'S' ? Promise.resolve(crop(bmp, x, y, w, h)) : createImageBitmap(bmp, x, y, w, h));
     // With the WebGL renderer (gl.js), the sheet's normal maps too (tools/bake-normals.js: normals/, the same layout),
     // if they were baked from these very sprites: each picture's goes with it (img._nrm), so it is not worked out in play.
     let nbmp = null;
@@ -560,7 +568,8 @@ const SpriteSheets = (() => {
     const one = async (e) => {
       if (gen !== g0 || spriteCache2.has(e[0])) return;
       // (all three cuts asked for at once: what they cost on this thread falls inside the slice that asked)
-      const pi = cut(e[1], e[2], e[3], e[4]), pn = nbmp ? createImageBitmap(nbmp, e[1], e[2], e[3], e[4]) : null, ps = e.length > 7 ? cut(e[7], e[8], e[9], e[10]) : null;
+      const cv = SPRITE_CUT === 'canvas' && e[0][0] !== 'S';
+      const pi = cut(e[1], e[2], e[3], e[4], e[0]), pn = nbmp ? (cv ? Promise.resolve(crop(nbmp, e[1], e[2], e[3], e[4])) : createImageBitmap(nbmp, e[1], e[2], e[3], e[4])) : null, ps = e.length > 7 ? cut(e[7], e[8], e[9], e[10], e[0]) : null;
       const s = { img: await pi, ox: e[5], oy: e[6] };
       s.img._ox = e[5]; s.img._oy = e[6];   // (uprightCtx)
       if (K > 1) s.img._k = K;
@@ -573,10 +582,12 @@ const SpriteSheets = (() => {
     };
     for (let i = 0; i < sh.sprites.length && gen === g0;) {
       const rush = typeof G !== 'undefined' && G && !G.paused, t0 = performance.now(), batch = [];
-      while (i < sh.sprites.length && batch.length < 64 && (batch.length < 4 || performance.now() - t0 < (rush ? 24 : 5))) batch.push(one(sh.sprites[i++]));
+      const Y = SPRITE_CUT === 'yield', minB = Y ? 1 : 4, budget = Y ? (rush ? 16 : 5) : rush ? 24 : 5;
+      while (i < sh.sprites.length && batch.length < 64 && (batch.length < minB || performance.now() - t0 < budget)) batch.push(one(sh.sprites[i++]));
       BootT.add('sprite cut (asking) ' + name, t0);   // (the slice's own time on this thread; the cuts finish later)
       await Promise.all(batch);
       BootT.add('sprite cut (slice done) ' + name, t0);
+      if (Y && rush) await new Promise((r) => setTimeout(r, 0));   // (?spritecut=yield: a real yield, so a frame can be drawn)
       if (!rush) await new Promise((r) => setTimeout(r, 30));
     }
     if (bmp.close) bmp.close();
@@ -704,7 +715,7 @@ if (HD.on && typeof sprite === 'function') {
     const o = Object.assign({}, opts), div = o.fit ? K : (o.scale || 1) * K;
     o.scale = (o.scale || 1) * K; o.fit = true; o.crisp = false;
     const s = orig(mkey, build, angle, fkey, o);
-    if (!s || s._hd || !s.img || s.img._k || (typeof ImageBitmap !== 'undefined' && s.img instanceof ImageBitmap)) return s;   // (baked: as it is)
+    if (!s || s._hd || !s.img || s.img._k || isBakedPic(s.img)) return s;   // (baked: as it is)
     s._hd = true;
     s.ox /= div; s.oy /= div; s.img._ox = s.ox; s.img._oy = s.oy; s.img._k = K;
     if (s.sh) {

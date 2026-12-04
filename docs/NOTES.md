@@ -4725,3 +4725,14 @@ before; the ground, crag and sprite bakes' `--check` pass).
 - **Not done / pending:** a physical iPhone check (the gate for any phone use of these sheets; the 3 v 3 rule in "Standard
   sprites in team battles on phones" stays: this prototype does not touch `setHd`); a real GPU's frame times; a rebaked
   remaster ground for baked maps; Soviet units.
+- **Sprite cutting experiment (`?spritecut=`, 2026-12-04, opt-in, default unchanged).** The iPhone run of cf5d3e5 put ~23 s of
+  startup in cutting the standard sheets into pictures (1,028 `createImageBitmap(sheet, rect)` calls). Two switches for a
+  like-for-like iPhone A/B: `?spritecut=yield` (the same cuts, batches of at most 16 ms with a real `setTimeout(0)` between them)
+  and `?spritecut=canvas` (each picture cropped with `drawImage` into a small canvas tagged `_bakedCut`; structure 'S' pictures
+  still cut as ImageBitmaps, so `lookstructs.js` is unchanged; `isBakedPic` in art.js stands for the old `instanceof ImageBitmap`
+  checks). Readiness, pivots, team colours, normals and the Canvas renderer are untouched. The #groundtest card shows the mode and
+  a "sprite cutting" line: slices, main-thread time asking, worst slice, and when the last cut finished (even after play opened).
+  Headless Chrome, CPU=6, Three Crossings revised (relative only; Chrome's createImageBitmap is cheap, Safari's is the question):
+  standard 144 slices, 2.0 s asking, worst 30 ms, done +11.6 s, playable 14.0 s; yield worst slice 20 ms but cutting stretched to
+  +30.4 s, long after play opened (it waits behind each slow frame); canvas cut synchronously in 1.8 to 3.2 s stalls, playable 19.5 s.
+  So neither is a win in Chrome; only an iPhone run can say whether canvas crops beat Safari's per-call cost.
