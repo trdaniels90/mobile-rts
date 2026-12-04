@@ -2,10 +2,11 @@
 
 Branch `claude/cross-platform-game-k2d9lb`. Commits: `3b43982` (the feature), `56834f6` (Controls page: no empty box
 beside Esc), `079e224` (fixes for the four review findings; see "Review fixes" below), merged with the branch tip
-`a63cb25` in `d51fc83`, and **`58234d8` (key repeats keep the modifier rules; see "Review fix: repeats and modifiers")**.
+`a63cb25` in `d51fc83`, `58234d8` (key repeats keep the modifier rules), and **`3f72aa6` (building controls: the structure
+panel over the structure, Repair and Sell modes; see "Building controls")**.
 
-**Private PC test build:** https://claude.ai/artifact/TsUDM4i4Fr7q9XtKfKpWfU (rebuilt with `--pctest` from `58234d8`,
-artifact version `1796353954-7043`). Production (owner's build, testers' build, `main`), the live game server and the live
+**Private PC test build:** https://claude.ai/artifact/TsUDM4i4Fr7q9XtKfKpWfU (rebuilt with `--pctest` from `3f72aa6`,
+artifact version `1796357581-643d`). Production (owner's build, testers' build, `main`), the live game server and the live
 Supabase schema were not touched by this work.
 
 Everything new is behind `Keys.NEW` in `src/keys.js` (true only in the PC test build: `--pctest` or `?pcproto=1`).
@@ -32,6 +33,97 @@ Production keeps its keys and ignores saved bindings. Full notes: "PC controls, 
 
 None of the new defaults clashed with an existing key. Reserved (can't be bound): Tab, F5, F12, F11 (full screen), Enter
 (chat), Esc, 1–9 and the keypad numbers (groups), and the modifier keys. No binding fires with Ctrl, Alt or Cmd held.
+
+## Building controls (`3f72aa6`, 2026-12-04)
+
+These changes apply only to computers running the PC test build (`FIX_UI` in `src/ui.js`). Touch screens and production are unchanged. Full notes are in
+"PC controls, pass 5" in `docs/NOTES.md`.
+
+- **Before starting:** the request said the desktop selection panel no longer had Repair or Sell, but on the tip (`1ee0c82`) it still
+  did (`selButtons`: REPAIR and SELL/CONFIRM for any structure of yours). They are now left out on computers in the test build.
+  The touch panel keeps them.
+- **The structure panel (`placeSelbar`, runs every frame):**
+  - When one structure is selected, its panel sits 6 px above it on screen, centred, in a compact style. It goes just below the structure when there is no room above.
+  - It follows the structure as the view pans and zooms.
+  - It stays on the battlefield, below the top strip and clear of the sidebar.
+  - It is hidden while the structure is off the battlefield, and goes when the structure is deselected or destroyed.
+  - RALLY, NO RALLY, PRIMARY and UPGRADES stay where they apply.
+  - Its buttons are page elements over the battlefield, so clicking them never reaches the battlefield.
+  - A units' panel stays in its old place.
+- **REPAIR and SELL** sit in a row of their own directly under the radar (`#fixBar`). The row shows only in a battle you command:
+  not when watching, in a replay, or after the end.
+  - **Repair mode:**
+    - A wrench cursor appears over your structures that are damaged (or already repairing).
+    - Each click starts that structure's repair, or stops it if it is already repairing, and the mode stays on, so several structures can be repaired in a row.
+    - Anywhere else shows the "not allowed" cursor; clicking there explains why and does nothing.
+  - **Sell mode:**
+    - A dollar cursor appears over your structures, except the Construction Yard and structures already being sold.
+    - The structure under the pointer gets a red dashed outline and a "SELL FOR $n" label.
+    - The first click picks it ("CLICK AGAIN: SELL FOR $n"). A second click within 2.5 s sells it, the same timing as the touch panel's CONFIRM, and ends the mode.
+    - A second click within 600 ms (a double click) is ignored.
+    - While Sell mode is on, the button pulses red, the battlefield has a red frame, and a bar at the top names the mode.
+  - **Ending a mode:**
+    - Esc, a right-click, pressing the lit button again, or pressing the other mode's button ends it.
+    - So does any other order that waits for a click on the battlefield: ATTACK GROUND, UNLOAD AT, Attack move, RALLY, placing a structure or wall, or a power.
+    - Starting Repair or Sell also cancels any of those that is waiting.
+  - **Validation and online:** both modes call the existing `setRepair` and `sellStructure`, which guests already send to the
+    host or server (netcore.js `COMMANDS`, own structures only). The interface sends nothing for a target it refuses.
+- **New pixel-art cursors and button icons:** `repair` (a wrench) and `sell` (a dollar sign).
+
+### Screenshots (from `tools/sim/pc-buildings.js`, with the mouse cursor drawn in)
+
+- The structure panel just above the selected Barracks, with only PRIMARY, RALLY and the close button. REPAIR and SELL are under the radar:
+  ![panel](img/pc-buildings-panel.png)
+- Repair mode during a raid: the wrench cursor over a damaged Refinery, which is outlined and labelled, with the mode bar at the top:
+  ![repair](img/pc-buildings-repair.png)
+- Sell mode, first click made: a War Factory in a crowded base waiting for the confirming click, with the dollar cursor, the red frame and the pulsing SELL button:
+  ![sell](img/pc-buildings-sell.png)
+
+### Test results
+
+- **`node tools/sim/pc-buildings.js <repo> [shots dir]` (new):** PASS, 31 checks, 2 runs in a row on the final code. It covers:
+  - **Panel position:**
+    - just above the Barracks (6 px), centred, about 258 x 36 px
+    - follows a held-D pan (−393 px) and a wheel zoom (2 to 3)
+    - goes below at the top edge
+    - stays on the battlefield at the left edge (6 px) and the bottom
+    - clear of the sidebar at the right edge
+    - hidden off the battlefield, and back when the structure returns
+  - **Panel buttons and hiding:**
+    - PRIMARY, RALLY and the close button each give 0 battlefield clicks and only their own command.
+    - Esc hides the panel, and so does destroying the structure.
+    - A units' panel stays at the top left.
+  - **Repair mode, while a 3-tank raid hits the base:**
+    - The button lights and the mode bar shows.
+    - Three damaged structures are repaired in a row with the wrench cursor, staying in the mode.
+    - A structure at full health, an enemy structure and bare ground all show the "not allowed" cursor, send nothing, and keep the mode on.
+    - Repairs heal and cost credits.
+  - **Ending modes:**
+    - Esc, a right-click and the button again each end Repair.
+    - F (attack ground) ends Repair. REPAIR then drops the waiting attack ground. Q (attack move) ends Sell.
+  - **Sell mode, crowded base (8 units around the target):**
+    - The button lights red and the battlefield gets its frame.
+    - The Construction Yard, an enemy structure and ground are refused, and nothing is sent.
+    - The sell cursor appears, with "SELL FOR $n" matching world.js's refund.
+    - A double click only picks the structure, and nothing is sold.
+    - The confirming click sells that Power Plant alone: no other structure is sold and every unit survives. The mode ends and the sale completes.
+    - A pick lapses after 2.5 s.
+    - Esc cancels, and the next click selects normally.
+    - Switching between the modes works, and right-click ends Sell.
+  - **Online** (game server in-process, two browser guests):
+    - Repair from a guest reaches the server's battle.
+    - An enemy structure is refused, and nothing is sent.
+    - Sell (two clicks) sells the Barracks on the server and ends the mode.
+  - **Phone and production:**
+    - An emulated iPhone landscape running the test build, and production on a computer, show no REPAIR or SELL by the radar.
+    - Their panel is unchanged, with REPAIR and SELL, in its old place.
+- **Existing suites:**
+  - `node tools/sim/keybinds.js`: PASS, 67 checks.
+  - `node tools/sim/pc-controls.js`: PASS, 19 checks.
+  - `node --check` passes on every `src/*.js`.
+- **Built test file:** starts a battle with no page errors.
+- **Test-only hooks** (read only): `__ps.bldBox`, `__ps.fieldRect`, `__ps.fixMode`.
+- **Pending:** nothing new for rollout. The building controls ship with the rest of the PC test build. Release steps are below.
 
 ## Review fix: repeats and modifiers (`58234d8`, 2026-12-04)
 
