@@ -286,11 +286,12 @@ Before starting, I checked the branch tip (`a63cb25`): nothing after `c467522` t
   - malformed and signed-out saves are refused
   - anon has no access
 
-## Pending before release (owner's go-ahead needed)
+## Released: 2026.12.04.1 (2026-12-04)
 
-1. **Supabase:** review and apply `supabase/settings.sql` (revised in `079e224`: `my_settings()` now returns jsonb, so the file drops and recreates it; `set_keybinds()` returns `{ binds, at, now, saved }`; keys.js expects these shapes, so apply it before releasing `NEW`). It adds the `player_settings` table (RLS on, no direct access) and the `my_settings()` / `set_keybinds()` functions (security definer, own row only, authenticated only). Until it's applied, the test build keeps keys on the computer, and the Controls page says the account couldn't be reached.
-2. **Game server:** redeploy with the release. Battles on the server only send an alert's location after the deploy; until then J has no alerts to jump to in server battles. Phone-to-phone games already send it, because the host phone runs the code itself. Older guests ignore the extra fields.
-3. **Release:** set `NEW = true` in `src/keys.js`, then follow the normal release steps in CLAUDE.md.
+The owner asked to update both builds with the PC controls on. Done:
+1. **Supabase:** `supabase/settings.sql` applied as migration `player_settings_keybinds`. The functions run for signed-in players only (anon has no execute), the table has RLS on and no direct access.
+2. **Switches:** `Keys.NEW = true` (keys.js) and `FIX_UI = !isTouch` (ui.js). Every computer gets the Controls page, order keys, control groups, Jump to alert, the structure panel, Repair and Sell modes, the tabbed sidebar and the Support Powers tray. Only the F9 test fight and the readout stay in `--pctest`. Phones are unchanged.
+3. **Released:** owner's build, diagnostics build, game server and `main` (testers).
 
 ## Behaviour notes for review
 

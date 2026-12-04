@@ -4,6 +4,20 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.04.1', date: '4 December 2026', title: 'New computer controls and sidebar', groups: [
+    ['New', [
+      'Options → Controls: change any key. Your keys are saved on the computer and, signed in, in your account, so they follow you to another computer.',
+      'New order keys: Stop, Guard, Attack move, Attack ground, Unload at and Select all units on screen (listed in Options → Controls and the Field Manual).',
+      'Control groups: Ctrl and a number keeps the selected units as a group, the number picks them again, pressing it twice centres on them.',
+      'J jumps to the latest alert, such as a base under attack.',
+      'Click one of your structures for a panel above it. REPAIR and SELL by the radar stay on until you call them off, so you can repair or sell several in a row.',
+      'The sidebar has four tabs, Build, Defense, Infantry and Vehicles, with larger pictures, full names, the price and count in the corners and a progress bar. A card is only dimmed when it cannot be ordered, and says why: QUEUE FULL, MAX or PADS FULL.',
+      'Support Powers sit in a tray above AUTO, with tooltips that say what each power does, its target and when it is ready. With more than four powers, MORE opens All powers, and the pin keeps your favourites in the tray.',
+    ]],
+    ['Unchanged', [
+      'Phones and tablets keep their controls and layout.',
+    ]],
+  ] },
   { v: '2026.12.04', date: '4 December 2026', title: 'Smoother replays', groups: [
     ['Improved', [
       'Replays recorded from now on are much smoother: 10 pictures a second on a computer and in online battles (5 on a phone), up from 2.',

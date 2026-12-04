@@ -1586,7 +1586,7 @@ function draw() {
   // click picks a structure (shown with its price), a second click on it within SELL_WAIT sells it, then the mode ends.
   // Esc, a right-click or the lit button again calls a mode off; any other aimed order (attack ground, unload at, attack
   // move, rally, placing, a power) ends it. Both go through setRepair and sellStructure, as the touch panel's buttons.
-  const FIX_UI = PC_PROTO && !isTouch, SELL_WAIT = 2500;
+  const FIX_UI = !isTouch, SELL_WAIT = 2500;   // (computers: the structure panel, Repair and Sell modes, the tabbed sidebar; on for every computer since 2026.12.04.1)
   let fixMode = null, fixSellAt = 0;
   function endFix() { if (fixMode) setFix(null); }
   function setFix(mode) {

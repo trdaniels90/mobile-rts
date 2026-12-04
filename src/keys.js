@@ -17,11 +17,11 @@
 // switching account is dropped. Offline, or if the account refuses a save, this computer's keys go on working and the
 // Controls page says what happened.
 //
-// PC test build (build-single-file.py --pctest, ?pcproto=1) for now: the Controls page, saved keys, the new order keys,
-// control groups and Jump to alert. Elsewhere the defaults of the actions that were there before (pan, H, P, Esc, F6).
+// Since 2026.12.04.1 on every copy: the Controls page, saved keys, the new order keys, control groups and Jump to alert.
+// Only the F9 test fight (test: true) stays in the PC test build (build-single-file.py --pctest, ?pcproto=1).
 const Keys = (() => {
   const PCT = !!(typeof window !== 'undefined' && window.RH_BUILD && RH_BUILD.pctest) || (typeof location !== 'undefined' && /[?&]pcproto=1/.test(location.search));
-  const NEW = PCT;   // the new actions and the Controls page (flip when the owner releases them)
+  const NEW = true;   // the new actions and the Controls page (released to every computer 2026.12.04.1)
   // id, name, group, default keys; test: only in the PC test build (F9); fixed: shown, not changed here.
   const ACTIONS = [
     { id: 'panUp', name: 'Scroll up', group: 'Camera', keys: ['w', 'ArrowUp'] },

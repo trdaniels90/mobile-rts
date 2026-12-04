@@ -563,15 +563,16 @@ const binds = (p, id) => p.evaluate((id) => Keys.binds(id), id);
   check(chatOpen && c.length === 0 && !g.place && g.n === 3 && g.aim !== 'attackGround', `online: typing "xgqfue3j" in chat (open ${chatOpen}) gives no order (${JSON.stringify(c)}) and keeps the selection (${JSON.stringify(g)})`);
   for (const P of [A, B]) if (P.errs.length) check(false, 'page errors: ' + P.errs.slice(0, 2).join(' | '));
 
-  // ============ 5. production: none of it ============
+  // ============ 5. without the test flag (released 2026.12.04.1): the same keys, no F9 test fight ============
   ctx = await newCtx(b, false);
   p = await open(ctx, '');
   await spy(p);
   await p.evaluate(() => { G.selection = [addUnit('mtank', G.teams[G.me], WORLD / 2, WORLD / 2)]; });
-  await key(p, 'x'); await key(p, 'e'); await p.keyboard.press('Control+1'); c = await calls(p);
+  await key(p, 'x'); c = await calls(p);
   const btn = await p.evaluate(() => document.getElementById('controlsBtn').hidden);
+  const f9 = await p.evaluate(() => Keys.ACTIONS.filter((a) => Keys.shown(a)).some((a) => a.id === 'testFight'));
   await key(p, 'p'); const paused = await p.evaluate(() => !document.getElementById('menu').hidden);
-  check(c.length === 0 && btn && paused, `production: no Controls button (${btn}), X and the rest do nothing, P still pauses (${paused})`);
+  check(c.length > 0 && !btn && !f9 && paused, `release: X gives an order (${JSON.stringify(c)}), Controls button shown (${!btn}), no F9 test fight (${!f9}), P pauses (${paused})`);
   await ctx.close();
 
   console.log(ok ? 'PASS' : 'FAIL');

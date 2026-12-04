@@ -1,8 +1,8 @@
 -- Red Horizon player settings: the computer key bindings (src/keys.js, Options → Controls), kept in the account so a
 -- player's keys follow them to another computer. Run after profiles.sql. Safe to run again.
 --
--- NOT YET APPLIED (2026-12-03; revised 2026-12-04: server clock, future-dated rows): for the owner to review before it goes on the project (yorrgemlhoxbxvyvzcwe). Until it is
--- applied, keys.js finds no my_settings function, says the account could not be reached and keeps the keys on the computer.
+-- Applied to the project (yorrgemlhoxbxvyvzcwe) on 2026-12-04 with release 2026.12.04.1 (migration player_settings_keybinds).
+-- Without it, keys.js finds no my_settings function, says the account could not be reached and keeps the keys on the computer.
 --
 -- One row per account, separate from profiles (a profile needs a commander name; keys can be saved before one is chosen).
 -- What a signed-in player may do, only through the two functions below and only for their own account: read their keys,
