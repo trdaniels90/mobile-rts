@@ -4686,6 +4686,12 @@ before; the ground, crag and sprite bakes' `--check` pass).
     the biggest jobs, the parts' main-thread time, and for each frame over 250 ms the jobs inside it. First reading in
     headless Chrome: the long first frame (1.2 s, 2.2 s at 6x CPU) is the first `draw`; later long frames at 6x CPU line
     up with sprite fetches and decodes. Physical iPhone pending.
+  - Codex review of 2885968: a long `draw` (over 30 ms, while loading) is split by art.js `drawParts` (gnd, gpu, bld, crag,
+    list...) into `draw/<part>` jobs. Each frame over 250 ms lists only main-thread work inside it (frame parts, draw parts,
+    the sprite cutting slices, battle and ground set-up), the untimed rest, and apart from that the async decodes that only
+    overlapped it (the browser's threads: not the frame's time). Headless, 6x CPU: the 3.25 s first frame is draw/gpu 1.16 s,
+    sprite cutting 0.40 s, draw/bld 0.40, draw/crag 0.32, draw/gnd 0.26, untimed 0.22; a later 1.15 s frame is mostly the
+    sprite cutting (0.74 s) and the sidebar's cameos (0.21 s).
 - **Units (`?remaster=units`):** `tools/bake-sprites.js <repo> --rm [--check]` bakes `sprites-rm/allies{0,1,2}.webp` and
   `normals-rm/allies0.webp` (shared by the colours) exactly as `--hd` does (models at 4x detail, pictures at 2x, soft shadows,
   normal maps), but only the Allied Medium Tank (hull and turret, 32 facings), Rifleman (16 poses x 16 facings), Ore Refinery,

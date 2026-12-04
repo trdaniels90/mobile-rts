@@ -3428,11 +3428,21 @@ function draw() {
     if (top.length) L.push('  startup jobs (wall time; async ones overlap): ' + top.map(([k, o]) => `${k} ${o.n > 1 ? o.n + 'x ' : ''}${d(o.ms)}${o.n > 1 ? ' (max ' + d(o.max) + ')' : ''}`).join(' · '));
     const parts = GT.parts ? Object.entries(GT.parts).sort((x, y) => y[1] - x[1]).slice(0, 5) : [];
     if (parts.length) L.push('  loading frames\' main-thread time by part: ' + parts.map(([k, v]) => `${k} ${d(v)}`).join(' · '));
-    // (downloads run beside the main thread, so they are never what holds a frame: left out here)
+    // Each long frame: the work done on the main thread inside it (the frame's parts, a long draw's own parts, the cutting
+    // slices, the battle's set-up), what is left untimed, and apart from that the async jobs that only overlapped it
+    // (decodes: the browser's own threads, so their wall time is not the frame's).
+    const SYNC = /^(frame: |draw\/|sprite cut \(asking\)|battle setup|ground setup|ground scenery)/, ASYNC = /decode/;
     for (const [gap, at] of (F && F.gaps) || []) {
       if (gap < 250) continue;
-      const end = at + gap, inside = ev.filter((e) => e[2] > at && e[1] < end && !/fetch/.test(e[0])).map((e) => [e[0], Math.min(e[2], end) - Math.max(e[1], at)]).filter((x) => x[1] > 20).sort((x, y) => y[1] - x[1]).slice(0, 4);
-      L.push(`  frame of ${d(gap)} at ${r(at)}: ${inside.length ? inside.map(([k, v]) => `${k} ${d(v)}`).join(', ') : 'no timed job inside (untimed work: drawing set-up, the browser, or the system)'}`);
+      const end = at + gap, cut = (e) => Math.min(e[2], end) - Math.max(e[1], at), inn = ev.filter((e) => e[2] > at && e[1] < end);
+      const sync = inn.filter((e) => SYNC.test(e[0]) && !/^frame: draw$/.test(e[0])).map((e) => [e[0], cut(e)]).filter((x) => x[1] > 10);
+      const drawW = inn.filter((e) => e[0] === 'frame: draw').reduce((a, e) => a + cut(e), 0), drawParts_ = sync.filter((x) => /^draw\//.test(x[0])).reduce((a, x) => a + x[1], 0);
+      if (drawW - drawParts_ > 10) sync.push(['draw (other)', drawW - drawParts_]);
+      const sum = sync.reduce((a, x) => a + x[1], 0);
+      const by = new Map(); for (const [k, v] of sync) by.set(k, (by.get(k) || 0) + v);
+      const list = [...by].sort((x, y) => y[1] - x[1]).slice(0, 5).map(([k, v]) => `${k} ${d(v)}`);
+      const asy = [...new Set(inn.filter((e) => ASYNC.test(e[0])).map((e) => e[0]))].slice(0, 3);
+      L.push(`  frame of ${d(gap)} at ${r(at)}: ${list.length ? list.join(', ') : 'no timed main-thread work'} · untimed ${d(Math.max(0, gap - sum))}${asy.length ? ' · overlapping async (not this frame\'s time): ' + asy.join(', ') : ''}`);
     }
     return L;
   }
@@ -3606,7 +3616,7 @@ function draw() {
     else warmAt = performance.now() + 5000;
   }
   function guard(where, fn) {
-    if (BootT.on && GT && GT.st === 'wait') { const t = performance.now(); try { return fn(); } catch (e) { Report.oops(where, e); } finally { const d = performance.now() - t, F = GT.parts || (GT.parts = {}); F[where] = (F[where] || 0) + d; if (d > 30) BootT.add('frame: ' + where, t); } }   // (#groundtest: the loading frames' parts)
+    if (BootT.on && GT && GT.st === 'wait') { const t = performance.now(); try { return fn(); } catch (e) { Report.oops(where, e); } finally { const d = performance.now() - t, F = GT.parts || (GT.parts = {}); F[where] = (F[where] || 0) + d; if (d > 30) { BootT.add('frame: ' + where, t); if (where === 'draw') { let at = t; for (const k in drawParts) if (k[0] !== 'n' && drawParts[k] > 10) { BootT.add('draw/' + k, at, at + drawParts[k]); at += drawParts[k]; } } } } }   // (a long draw split by art.js drawParts: gnd, gpu, bld, list...)   // (#groundtest: the loading frames' parts)
     try { return fn(); } catch (e) { Report.oops(where, e); }
   }
   // The next frame is asked for first, so nothing that goes wrong in this one can stop the loop.
