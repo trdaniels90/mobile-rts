@@ -3295,13 +3295,16 @@ function draw() {
     if (typeof GLR === 'object' && GLR) GLR.probe = !loadFor.done || now - loadFor.doneAt < 5000;   // (gl.js sync: where a freeze is)
     if (loadFor.done) return false;
     if (now - loadFor.at > 250 && !document.hidden) { loadFor.slow = now; loadFor.nSlow++; }
+    if (GT) gtGap(loadFor, now - loadFor.at, loadFor.at);   // (#groundtest: the loading's long frames)
     loadFor.at = now;
     const rs = typeof GLR === 'object' && GLR && GLR.resident ? GLR.resident() : null;   // (gl.js stage 6: the whole ground, compressed)
     const t = now - loadFor.since, ready = SpriteSheets.ready() && G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)) && (typeof cliffsReady !== 'function' || cliffsReady()) && t > LOAD_MIN;
     const most = rs === 'building' ? RES_LOAD_MAX : LOAD_MAX;
+    if (GT) gtStages(loadFor, now, rs, ready);
     const hook = BattleBoot.hook;   // (loading in a lobby: its bar, not the card)
     const F = loadFor;
     if (F.finishing || ((ready || t > most) && now - loadFor.slow > SETTLE_MS) || t > (hook ? SETTLE_MAX_LOBBY : SETTLE_MAX)) {
+      if (GT && !F.why) { F.endAt = now; F.why = ((ready || t > most) && now - loadFor.slow > SETTLE_MS ? (ready ? 'everything in, frames smooth' : 'gave up waiting after ' + most / 1000 + ' s, frames smooth') : 'smooth-frames cap ' + (hook ? SETTLE_MAX_LOBBY : SETTLE_MAX) / 1000 + ' s') + (hook ? ', then the map screen\'s bar ran on' : ''); }   // (#groundtest)
       // In a lobby the bar first runs on to the end (well under a second) rather than jumping there.
       if (hook && (F.bar || 0) < 0.97 && t < SETTLE_MAX_LOBBY + 2000) {
         const dt = Math.min(0.1, (now - (F.drawn || now)) / 1000); F.drawn = now;
@@ -3341,7 +3344,7 @@ function draw() {
     clearTimeout(loadEl.hideT);
     if (!on && frac === 1 && !loadEl.hidden) {   // done: the bar full for a moment before the card goes (the battle runs on)
       const b = loadEl.querySelector('.load-bar'); b.firstChild.style.width = '100%'; b.setAttribute('aria-valuenow', 100);
-      loadEl.hideT = setTimeout(() => { loadEl.hidden = true; }, 250);
+      loadEl.hideT = setTimeout(() => { loadEl.hidden = true; if (GT && loadFor) loadFor.hidAt = performance.now(); }, 250);
       return;
     }
     if (on && loadEl.hidden) loadEl.querySelector('.load-bar i').style.width = '0%';
@@ -3377,6 +3380,51 @@ function draw() {
     const [dx, dy, sp] = GT_LEGS[leg], v = (W / cam.z) * sp * Math.min(dt, 0.1);
     cam.x += dx * v; cam.y += dy * v; clampCam();
   }
+  // Loading stages for the card (times from Start Game): when each thing the loading card waits for was first in, the
+  // compressed ground's stages (gl.js resStats().tr), the asset downloads (Resource Timing) and the long frames meanwhile.
+  if (GT && performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(2000);
+  if (GT) document.addEventListener('click', (e) => { const c = e.target.closest && e.target.closest('[data-map-go], [data-map]'); if (c) GT[c.matches('[data-map-go]') ? 'goAt' : 'pickAt'] = performance.now(); }, true);   // (the map screen: map picked, Start Game)
+  function gtGap(F, gap, at) {
+    const L = F.gaps || (F.gaps = []);
+    if (gap > 250) { F.slowMs = (F.slowMs || 0) + gap; }
+    L.push([gap, at]); L.sort((a, b) => b[0] - a[0]); if (L.length > 4) L.length = 4;
+  }
+  function gtStages(F, now, rs, ready) {
+    const S = F.st || (F.st = { since: F.since });
+    const first = (k, v) => { if (v && !S[k]) S[k] = now; };
+    first('sprites', SpriteSheets.ready()); first('ground', G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)));
+    first('crags', typeof cliffsReady !== 'function' || cliffsReady()); first('ready', ready);
+    if (rs === 'building') { const st = GLR.resStats && GLR.resStats(); if (st && st.state === 'marks') first('marks', true); }
+  }
+  function gtStageText() {
+    const F = loadFor, S = F && F.st, go = GT.goAt || (S && S.since);
+    if (!S || !go) return [];
+    const r = (v) => (v ? (v >= go ? '+' : '') + ((v - go) / 1000).toFixed(2) + 's' : '-'), d = (v) => (v / 1000).toFixed(2) + 's';
+    const rsx = typeof GLR === 'object' && GLR && GLR.resStats ? GLR.resStats() : null, tr = rsx && rsx.tr;
+    const L = ['Loading stages (from Start Game):',
+      `  battle made ${r(S.since)} (loading card starts) · sprites in ${r(S.sprites)} · crags in ${r(S.crags)} · ground in ${r(S.ground)} · everything in ${r(S.ready)}`];
+    if (tr) L.push(`  compressed ground: started ${r(tr.t0)}, sheets fetched ${r(tr.first)} to ${r(tr.last)} (${tr.fetchN} sheets, ${d(tr.fetch)} of fetching added up), GPU upload ${d(tr.up)} on the main thread, all sheets in ${r(tr.built)}`,
+      `  ground marks: ${tr.marks0} at the start, ${rsx.folds || 0} folded in, workers started ${r(tr.workers)}, ${tr.ticks} frames and ${d(tr.tick)} of main thread on them, ground ready ${r(tr.ready)} (state now ${rsx.state}${rsx.folding ? ', ' + rsx.folding + ' folding' : ''})`);
+    else L.push(`  compressed ground: not used (${G.ground && G.ground.baked ? 'baked pictures' : 'painted live'})`);
+    L.push(`  waiting for smooth frames: ${F.nSlow} frames over 250 ms (${d(F.slowMs || 0)} in all); longest ${(F.gaps || []).map((g) => g[0].toFixed(0) + ' ms at ' + r(g[1])).join(', ')}`,
+      `  loading ended ${r(F.endAt)} (${F.why || '?'}) · playable ${r(F.doneAt)}${F.hidAt ? ' · card gone ' + r(F.hidAt) : ''}`);
+    if (performance.getEntriesByType) {
+      const by = {};
+      for (const e of performance.getEntriesByType('resource')) {
+        if (e.startTime < go - 50) continue;
+        const k = new URL(e.name, location.href).pathname.split('/').filter(Boolean)[0] || '/';
+        const b = by[k] || (by[k] = { n: 0, a: Infinity, z: 0, kb: 0 }); b.n++; b.a = Math.min(b.a, e.startTime); b.z = Math.max(b.z, e.responseEnd); b.kb += (e.transferSize || e.encodedBodySize || 0) / 1024;
+      }
+      const ks = Object.keys(by).sort((x, y) => by[x].a - by[y].a);
+      if (GT.pickAt && GT.pickAt < go) {   // (the map screen fetches the map's ground and crags while it is open: net.js Preload)
+        const pre = {};
+        for (const e of performance.getEntriesByType('resource')) { if (e.startTime < GT.pickAt - 50 || e.startTime >= go - 50) continue; const k = new URL(e.name, location.href).pathname.split('/').filter(Boolean)[0] || '/'; const b = pre[k] || (pre[k] = { n: 0, z: 0, kb: 0 }); b.n++; b.z = Math.max(b.z, e.responseEnd); b.kb += (e.transferSize || e.encodedBodySize || 0) / 1024; }
+        L.push(`  map screen: map picked ${((GT.pickAt - go) / 1000).toFixed(2)}s before Start Game; fetched meanwhile: ` + (Object.keys(pre).map((k) => `${k} ${pre[k].n} files (${(pre[k].kb / 1024).toFixed(1)} MB, last done ${r(pre[k].z)})`).join(' · ') || 'nothing'));
+      }
+      if (ks.length) L.push('  downloads after Start Game: ' + ks.map((k) => `${k} ${by[k].n} files ${r(by[k].a)} to ${r(by[k].z)} (${(by[k].kb / 1024).toFixed(1)} MB)`).join(' · '));
+    }
+    return L;
+  }
   function gtText() {
     const pc = (a, q) => { if (!a.length) return 0; const b = [...a].sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(q * b.length))]; };
     const f = (v) => (v == null ? 'n/a' : v.toFixed(1)), P = RM.groundPath() || {}, P0 = GT.atReady.path || {};
@@ -3393,6 +3441,7 @@ function draw() {
         `  pop-in: ${R.filter((r) => r.miss).length} frames showed stand-in ground (most tiles at once ${Math.max(0, ...R.map((r) => r.miss))}, flat-colour ${R.filter((r) => r.blocky).length} frames, longest run ${worst.toFixed(0)} ms) · tiles painted ${R.reduce((a, r) => a + r.made, 0)} · ground main-thread ms p95 ${f(pc(R.map((r) => r.gms), 0.95))} worst ${f(Math.max(0, ...R.map((r) => r.gms)))}`);
     }
     L.push(`Peak JS memory: ${GT.peak ? GT.peak.toFixed(0) + ' MB' : 'n/a (this browser does not report it)'}`);
+    L.push(...gtStageText());
     return L.join('\n');
   }
   function gtShow() {

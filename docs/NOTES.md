@@ -4650,6 +4650,23 @@ before; the ground, crag and sprite bakes' `--check` pass).
   a playable battle, frame gaps per pan speed, frames with stand-in ground (pop-in), tiles painted, the ground's main-thread ms,
   peak JS memory where the browser tells it, and the ground path; Copy results. In a browser: `tools/look/ground-test.js`
   (fresh page per run, phone memory class so the phone path is taken; `nobake` in a run's query 404s the remaster bake).
+  - **Loading stages on the card (2026-12-04, after the owner's first iPhone runs: Three Crossings playable at 30.4 s
+    baseline, 28.5 s revised):** times from Start Game of the battle being made, sprites, crags and ground being in and
+    everything in; the compressed ground's sheets fetched (first to last, fetching added up), the main thread's GPU upload
+    time, all sheets in, then its marks stage (marks at the start, tiles folded in, when the compressing workers started,
+    main-thread time on them, ground ready: gl.js `resStats().tr`); the loading's long frames (over 250 ms, the four
+    longest); why loading ended (everything in, or gave up after the wait cap, or the smooth-frames cap) and when the battle
+    became playable; the map screen's own fetches between picking the map and Start Game (net.js Preload); and downloads
+    per folder after Start Game (Resource Timing). Measuring only: readiness and fallbacks unchanged.
+  - What the code says about the iPhone's 30 s: a skirmish loads behind the map screen's bar (BattleBoot hook), so the caps
+    are the compressed ground's `RES_LOAD_MAX` 25 s (its marks stage counts as still building, gl.js `R.resident`) and
+    `SETTLE_MAX_LOBBY` 45 s, then `SETTLE_MS` 600 ms of smooth frames and the bar's run-on. The baseline gave up at the
+    25 s cap with the ground still in its marks stage; the revised run's ground came in just before. Sprites, crags and
+    the ground's sheets load side by side (two sheets at a time); the marks stage only starts when all 16 sheets are in,
+    and on a baked map it is the first thing to start the compressing workers (even a new battle has a few marks, the
+    yard's: 2 marks folding 10 tiles on Three Crossings, each a readPixels and a worker encode). In headless Chrome the
+    whole thing is 3.3-3.6 s (sheets +1.5 to +2.7 s, marks 0.4 s); which stage takes the phone's extra 25 s is what the
+    next iPhone card will show.
 - **Units (`?remaster=units`):** `tools/bake-sprites.js <repo> --rm [--check]` bakes `sprites-rm/allies{0,1,2}.webp` and
   `normals-rm/allies0.webp` (shared by the colours) exactly as `--hd` does (models at 4x detail, pictures at 2x, soft shadows,
   normal maps), but only the Allied Medium Tank (hull and turret, 32 facings), Rifleman (16 poses x 16 facings), Ore Refinery,

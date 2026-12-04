@@ -432,7 +432,9 @@ void main() {
       if (R.frames % 60 === 0) for (const [img, e] of texOf) if (tNow - e.used > TEX_IDLE) { gl.deleteTexture(e.t); texOf.delete(img); }
       if (atlWipe && atl && atl.length) { atlWipe = false; let a = 0; for (let i = 1; i < atl.length; i++) if (atl[i].born < atl[a].born) a = i; emptyAtlas(atl[a]); }
       const A = G.ground.gl;
+      const r6 = S.res, m0 = performance.now(), inMarks = r6 && r6.state === 'marks' && r6.tr;
       try { resTick(A); } catch (err) { resOff(S.res, 'tick: ' + (err && err.message)); }
+      if (inMarks) { r6.tr.ticks++; r6.tr.tick += performance.now() - m0; }   // (#groundtest: main-thread time on the marks)
       const R6 = S.res && S.res.state === 'ready' ? S.res : null;
       // Choose the scale before drawing the ground. Changing it in listEnd would discard this frame's ground and depth.
       liteTick(tNow); frameTick(tNow);
@@ -622,6 +624,7 @@ void main() {
   }
   function resWorkers() {
     if (resPool) return resPool;
+    if (S && S.res && S.res.tr && !S.res.tr.workers) S.res.tr.workers = performance.now();   // (#groundtest: when the compressing workers were started)
     const src = etcEncode.toString() + '\nonmessage = (e) => { const d = etcEncode(new Uint8Array(e.data.px), e.data.w, e.data.h); postMessage({ id: e.data.id, d }, [d.buffer]); };';
     const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
     const n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1));
@@ -657,7 +660,8 @@ void main() {
     const rgba = RES_RGBA;
     if (!etcExt && !rgba) return;
     const per = src.per, SH = src.SH, total = per * per, g = G, id = validMap(G.mapId);
-    const R6 = S.res = { state: 'building', rgba, g, per, SH, total, done: 0, sheets: new Array(total), dims: new Array(total), over: new Map(), markAt: 0, redo: [], folding: 0, lastFold: 0, t0: performance.now(), from: { baked: 0, cache: 0, made: 0 } };
+    const R6 = S.res = { state: 'building', rgba, g, per, SH, total, done: 0, sheets: new Array(total), dims: new Array(total), over: new Map(), markAt: 0, redo: [], folding: 0, lastFold: 0, t0: performance.now(), from: { baked: 0, cache: 0, made: 0 },
+      tr: { t0: performance.now(), fetch: 0, fetchN: 0, first: 0, last: 0, up: 0, built: 0, marks0: 0, tick: 0, ticks: 0, ready: 0, workers: 0 } };   // (stage timings: ui.js #groundtest)
     const key = (i) => new URL('etc/' + id + '/' + i + '.etc' + src.q, location.href).href;
     let cache = null;
     const one = async (i) => {
@@ -665,7 +669,9 @@ void main() {
       let data = null;
       // Baked (tools/bake-etc.js): the sheet already compressed, so the phone need not do it (20-30 s on every core on the
       // large maps: the owner's iPhone got hot and was killed, 2026-11-29). Else this phone's cache, else compressed here.
+      const f0 = performance.now();
       if (src.etc && !rgba) try { const r = await fetch(src.dir + i + '.etc' + src.q); if (r.ok) data = new Uint8Array(await r.arrayBuffer()); } catch (_) {}
+      if (data) { const f1 = performance.now(); R6.tr.fetch += f1 - f0; R6.tr.fetchN++; R6.tr.first = R6.tr.first || f1; R6.tr.last = f1; }
       const fromBake = !!data;
       if (!data && cache && !rgba) try { const r = await cache.match(key(i)); if (r) data = new Uint8Array(await r.arrayBuffer()); } catch (_) {}
       if (data && data.length === (w4 >> 2) * (h4 >> 2) * 8) R6.from[fromBake ? 'baked' : 'cache']++;   // (where each sheet came from: RM.groundPath)
@@ -697,7 +703,9 @@ void main() {
       const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const u0 = performance.now();
       gl.compressedTexImage2D(gl.TEXTURE_2D, 0, etcExt.COMPRESSED_RGB8_ETC2, w4, h4, 0, data);
+      R6.tr.up += performance.now() - u0;
       R6.sheets[i] = t; R6.dims[i] = [sx, sy, w4, h4]; R6.done++;
     };
     (async () => {
@@ -706,7 +714,7 @@ void main() {
       let next = 0;
       const lane = async () => { while (next < total && R6.state === 'building') await one(next++); };
       await Promise.all(Array.from({ length: rgba ? 4 : src.etc ? 2 : resPool.ws.length + 1 }, lane));   // (baked: 2 at a time, to leave the battle's connection room)
-      if (R6.state === 'building') { R6.state = 'marks'; R6.ms = Math.round(performance.now() - R6.t0); note('resident ' + R6.ms + ' ms'); }
+      if (R6.state === 'building') { R6.state = 'marks'; R6.tr.built = performance.now(); R6.tr.marks0 = G === g ? G.marks.length : -1; R6.ms = Math.round(performance.now() - R6.t0); note('resident ' + R6.ms + ' ms'); }
     })().catch((e) => resOff(R6, (e && e.message) || String(e)));
   }
   // The small programs: a picture laid into an overlay (premultiplied: the overlay is too), and a tile's compressed
@@ -835,7 +843,7 @@ void main() { ivec2 p = ivec2(gl_FragCoord.xy); vec4 b = texelFetch(uB, p + uOff
     if (R6.state === 'marks' && R6.markAt >= G.marks.length && !R6.redo.length && !(R6.backlog && R6.backlog.length) && !R6.folding) resReady(R6);
   }
   function resReady(R6) {
-    R6.state = 'ready';
+    R6.state = 'ready'; if (R6.tr) R6.tr.ready = performance.now();
     for (const e of S.tex.values()) { gl.deleteTexture(e.g); if (e.d) gl.deleteTexture(e.d); }
     S.tex.clear();
     if (S.pv) { gl.deleteTexture(S.pv); S.pv = null; S.pvSrc = null; }
@@ -850,7 +858,7 @@ void main() { ivec2 p = ivec2(gl_FragCoord.xy); vec4 b = texelFetch(uB, p + uOff
     return R6.state === 'ready' ? 'ready' : R6.state === 'building' || R6.state === 'marks' ? 'building' : null;
   };
   R.resProgress = () => { const R6 = S && S.res; return R6 && R6.total ? (R6.done + (R6.state === 'ready' ? 1 : 0)) / (R6.total + 1) : 0; };
-  R.resStats = () => { const R6 = S && S.res; return R6 ? { state: R6.state, done: R6.done, total: R6.total, ms: R6.ms, from: R6.from, rgba: !!R6.rgba, over: R6.over ? R6.over.size : 0, folds: R6.folds || 0, marks: R6.markAt } : null; };
+  R.resStats = () => { const R6 = S && S.res; return R6 ? { state: R6.state, done: R6.done, total: R6.total, ms: R6.ms, from: R6.from, tr: R6.tr, folding: R6.folding || 0, rgba: !!R6.rgba, over: R6.over ? R6.over.size : 0, folds: R6.folds || 0, marks: R6.markAt } : null; };
   // ---- Stage 2: the sorted list's pictures (units, structures, trees, cliffs, walls, houses, props...) ------------------
   // listBegin(v) gives a stand-in for the view canvas: its drawImage calls are recorded as quads (worked out exactly as
   // art.js uprightCtx draws them: an upright picture at its rounded anchor, anything else through the transform), and
