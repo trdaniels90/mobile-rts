@@ -1,12 +1,12 @@
 # Handoff: Options → Controls, order keys, control groups, Jump to alert (2026-12-04)
 
 Branch `claude/cross-platform-game-k2d9lb`. Commits: `3b43982` (the feature), `56834f6` (Controls page: no empty box
-beside Esc), **`079e224` (fixes for the four review findings; see "Review fixes" below)**, merged with the branch tip
-`a63cb25` in `d51fc83`.
+beside Esc), `079e224` (fixes for the four review findings; see "Review fixes" below), merged with the branch tip
+`a63cb25` in `d51fc83`, and **`58234d8` (key repeats keep the modifier rules; see "Review fix: repeats and modifiers")**.
 
-**Private PC test build:** https://claude.ai/artifact/TsUDM4i4Fr7q9XtKfKpWfU (rebuilt with `--pctest` from `d51fc83`,
-artifact version `1796352298-3696`). Production (owner's build, testers' build, `main`) and the live Supabase schema were
-not touched by this work.
+**Private PC test build:** https://claude.ai/artifact/TsUDM4i4Fr7q9XtKfKpWfU (rebuilt with `--pctest` from `58234d8`,
+artifact version `1796353954-7043`). Production (owner's build, testers' build, `main`), the live game server and the live
+Supabase schema were not touched by this work.
 
 Everything new is behind `Keys.NEW` in `src/keys.js` (true only in the PC test build: `--pctest` or `?pcproto=1`).
 Production keeps its keys and ignores saved bindings. Full notes: "PC controls, pass 4" in `docs/NOTES.md`.
@@ -32,6 +32,29 @@ Production keeps its keys and ignores saved bindings. Full notes: "PC controls, 
 
 None of the new defaults clashed with an existing key. Reserved (can't be bound): Tab, F5, F12, F11 (full screen), Enter
 (chat), Esc, 1–9 and the keypad numbers (groups), and the modifier keys. No binding fires with Ctrl, Alt or Cmd held.
+
+## Review fix: repeats and modifiers (`58234d8`, 2026-12-04)
+
+- **Found on the tip (`56bd744`):** yes, the issue was still there. In `src/ui.js`, the keydown handler's repeat branch added pan keys
+  before the Ctrl/Alt/Cmd check. Ctrl+Arrow held down was ignored on the first press but started panning once
+  auto-repeat began.
+- **Fix:** a repeat now follows the first press's rules.
+  - It pans only with no Ctrl, Alt or Cmd held, and it starts the pan clock just as a first press does.
+  - Every other repeat does nothing.
+  - Ctrl+1..9 is untouched: the group code still takes it before the modifier check.
+- **Regression checks** (`tools/sim/keybinds.js`):
+  - Control+→, Alt+→ and Meta+→, each held through 12 repeats, leave the camera where it was.
+  - These checks fail on the old code: the camera moved 293, 191 and 176 px.
+  - D held through repeats pans at 875 px/s (674 px, want 675) and moves 0 px after release.
+  - Q held arms Attack move once.
+  - 1 held selects group 1 without moving the view. Two deliberate presses of 1 still centre it.
+  - Ctrl+1 keeps the current selection (2 tanks) as group 1.
+- **Results:**
+  - `node tools/sim/keybinds.js`: PASS, 67 checks, 3 runs in a row.
+  - `node tools/sim/pc-controls.js`: PASS, 19 checks.
+  - `node --check` passes on every `src/*.js`.
+  - The built test file starts a battle with no page errors.
+- **Rollout:** nothing new. The "Pending before release" steps below still apply.
 
 ## Review fixes (`079e224`, 2026-12-04)
 
