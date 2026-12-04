@@ -2230,6 +2230,7 @@ function draw() {
     keys.add(k);
     if (act === 'cancel') {
       if (Chat.armed) Chat.disarm();
+      else if (TABS_ON && moreOpen) openMore(false);
       else if (fixMode) setFix(null);
       else if (Keys.NEW && (aimSpan || aimDrop || aimMove)) { aimSpan = null; aimDrop = null; setAimMove(false); selSig = ''; }
       else if (G.place) endPlace(); else select([]);
@@ -2453,39 +2454,67 @@ function draw() {
       cameoSig.T = sig; rebuildStrip(team, 'T', types, ui.tabGrid, tabEmpty(team, tab));
       ui.tabGrid.scrollTop = same ? top : tabScroll[tab] || 0;
     }
-    const pw = tabTypes(team, 'powers'), ps = pw.join();
-    if (ps !== cameoSig.P) { cameoSig.P = ps; ui.powerRow.hidden = !pw.length; rebuildStrip(team, 'P', pw, ui.powerRow, ''); tipHide(); for (const b of ui.powerRow.querySelectorAll('.cameo')) { b.setAttribute('aria-label', b.title); b.removeAttribute('title'); } }
-    if (tipFor) tipShow(tipFor);
+    updateTray(team);
     for (const b of tabBtns) {
       const [st, p] = tabState(team, b.dataset.tab);
       if ((b.dataset.st || '') !== st) b.dataset.st = st;
       b.style.setProperty('--p', p || 0);
     }
   }
-  // The support powers' tooltip (the tabbed sidebar): what the power does and whether it is ready, or how long it has to
-  // charge, beside the sidebar while the pointer is over its button.
+  // The support powers' tray (the tabbed sidebar, owner 2026-12-04): a fixed row of TRAY_SLOTS slots above AUTO. Every
+  // power fits while there are no more than TRAY_SLOTS; past that the last slot is MORE, which opens a compact panel above
+  // the tray (over the grid, not moving it) listing every power. Pinned powers (the pin on a slot or in the panel, kept on
+  // this device under PIN_KEY) take the first slots in the order they were pinned, the rest follow in their usual order:
+  // the order never depends on charge, so nothing moves as cooldowns run. MORE carries "n ready" when powers it hides are
+  // ready. A tooltip beside the sidebar (tipShow) says what a power does, what it targets and whether it is ready,
+  // charging (how far, how long) or missing something it needs.
+  const TRAY_SLOTS = 4, PIN_KEY = 'rh-power-pins';
   const POWER_TIP = {
-    spy: 'Uncovers the area you pick for a while.', para: 'Drops a squad of infantry where you pick.',
-    bomb: 'Bombers lay a line of bombs on the spot you pick.', cas: 'Ground-attack planes strike vehicles round the spot you pick.',
-    assault: 'Transport helicopters fly idle infantry from a Barracks to the spot you pick.',
+    spy: ['Flies a spy plane over the map and uncovers the area for a while.', 'Any spot on the map.'],
+    para: ['Drops a squad of paratroopers who fight where they land.', 'Open ground anywhere on the map.'],
+    bomb: ['Bombers drop a line of heavy bombs across the target.', 'A spot on the map: anything under the line is hit.'],
+    cas: ['Ground-attack planes fire missiles and cannon at enemy vehicles.', 'Enemy vehicles round the spot you pick.'],
+    assault: ['Transport helicopters fly idle infantry from a Barracks into battle.', 'The spot where the troops should land.'],
   };
+  let powerPins = [];
+  try { const v = JSON.parse(localStorage.getItem(PIN_KEY) || '[]'); if (Array.isArray(v)) powerPins = v.filter((k) => typeof k === 'string').slice(0, TRAY_SLOTS - 1); } catch (_) {}
+  function savePins() { try { localStorage.setItem(PIN_KEY, JSON.stringify(powerPins)); } catch (_) {} }
+  function togglePin(type) {
+    const i = powerPins.indexOf(type);
+    if (i >= 0) powerPins.splice(i, 1);
+    else if (powerPins.length >= TRAY_SLOTS - 1) { evaCalm(`${TRAY_SLOTS - 1} powers pinned. Unpin one first`, 3); return; }
+    else powerPins.push(type);
+    savePins(); cameoSig.P = ''; hudT = 0; Sound.play('click');
+  }
+  const trayOrder = (list) => { const pins = powerPins.filter((k) => list.includes(k)); return pins.concat(list.filter((k) => !pins.includes(k))); };
+  function powerIsReady(team, type) { return type.startsWith('as:') ? typeof assaultPlan(team) !== 'string' : powerReady(team, type.slice(3)); }
+  const PIN_SVG = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1h4v1l-.6.4V5l1.6 1.4V7H5.5v2.6L5 10l-.5-.4V7H2v-.6L3.6 5V2.4L3 2z"/></svg>';
   let tipEl = null, tipFor = null;
+  // [name, what it does, what it targets, status, ok]
   function tipText(type) {
     const team = G && G.teams[G.me];
     if (!team) return null;
-    if (type.startsWith('as:')) { const plan = assaultPlan(team); return [ASSAULT.name, POWER_TIP.assault, typeof plan === 'string' ? (plan === 'heli' ? 'Needs a transport helicopter' : `Needs ${ASSAULT_MIN} idle infantry by a Barracks`) : 'Ready: click, then pick the spot']; }
+    if (type.startsWith('as:')) {
+      const plan = assaultPlan(team), ok = typeof plan !== 'string';
+      return [ASSAULT.name, ...POWER_TIP.assault, ok ? 'Ready: click, then pick the spot' : plan === 'heli' ? 'Needs a transport helicopter' : `Needs ${ASSAULT_MIN} idle infantry by a Barracks`, ok];
+    }
     const key = type.slice(3), d = POWERS[key];
     if (!d) return null;
-    const pen = (team.powerPen && team.powerPen[key]) || 0, full = d.charge + pen, have = Math.max(0, (team.powers[key] || 0) + pen), left = Math.max(0, Math.ceil(full - have));
-    const st = powerReady(team, key) ? 'Ready: click, then pick the spot' : have >= full ? 'Not available' : `Charging ${Math.floor((have / full) * 100)}%, ready in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-    return [d.name, POWER_TIP[key] || '', st];
+    const [does, aim] = POWER_TIP[key] || ['', ''];
+    if (!hasBuilt(team, 'airfield')) return [d.name, does, aim, 'Needs an Airfield', false];
+    if (!hasPower(team, key)) return [d.name, does, aim, 'Needs its upgrade at the Tech Center', false];
+    if (powerReady(team, key)) return [d.name, does, aim, 'Ready: click, then pick the spot', true];
+    const pen = (team.powerPen && team.powerPen[key]) || 0, full = d.charge + pen, have = Math.max(0, (team.powers[key] || 0) + pen);
+    const left = Math.max(0, Math.ceil((full - have) / (team.low ? 0.5 : 1)));
+    return [d.name, does, aim, `Charging ${Math.floor((have / full) * 100)}%, ready in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}${team.low ? ' (low power: half speed)' : ''}`, false];
   }
   function tipShow(btn) {
     const lines = btn.isConnected && tipText(btn.dataset.type);
     if (!lines) { tipHide(); return; }
     if (!tipEl) { tipEl = document.createElement('div'); tipEl.id = 'sbTip'; tipEl.setAttribute('role', 'tooltip'); document.body.appendChild(tipEl); }
     tipFor = btn;
-    const html = `<b>${lines[0]}</b>${lines[1] ? `<span>${lines[1]}</span>` : ''}<em data-ok="${/^Ready/.test(lines[2])}">${lines[2]}</em>`;
+    const pinned = powerPins.includes(btn.dataset.type);
+    const html = `<b>${lines[0]}</b><span>${lines[1]}</span><span class="tg"><i>Target:</i> ${lines[2]}</span><em data-ok="${lines[4]}">${lines[3]}</em><small>${pinned ? 'Pinned to the tray' : 'Pin it to keep it in the tray'}</small>`;
     if (tipEl.innerHTML !== html) tipEl.innerHTML = html;
     tipEl.hidden = false;
     const r = btn.getBoundingClientRect(), side = ui.sidebar.getBoundingClientRect();
@@ -2493,10 +2522,89 @@ function draw() {
     tipEl.style.top = Math.round(Math.max(4, Math.min(window.innerHeight - tipEl.offsetHeight - 4, r.top + r.height / 2 - tipEl.offsetHeight / 2))) + 'px';
   }
   function tipHide() { tipFor = null; if (tipEl) tipEl.hidden = true; }
+  // The panel MORE opens: every power, its state, and a pin each.
+  let moreEl = null, moreOpen = false, moreSig = '';
+  function moreBtn() { return ui.powerRow.querySelector('[data-more]'); }
+  function openMore(on) {
+    moreOpen = !!on;
+    if (!moreEl) {
+      moreEl = document.createElement('div'); moreEl.id = 'powerMore'; moreEl.className = 'pw-more'; moreEl.setAttribute('role', 'menu'); moreEl.setAttribute('aria-label', 'All support powers');
+      document.body.appendChild(moreEl);
+      moreEl.addEventListener('click', (e) => {
+        const pin = e.target.closest('[data-pin]'); if (pin) { togglePin(pin.dataset.pin); return; }
+        const row = e.target.closest('[data-type]'); if (!row) return;
+        openMore(false); tipHide(); cameoAction(row.dataset.type);
+      });
+      moreEl.addEventListener('contextmenu', (e) => { e.preventDefault(); const row = e.target.closest('[data-type]'); if (row) cameoCancel(row.dataset.type); });
+      moreEl.addEventListener('pointerover', (e) => { const b = e.target.closest('[data-type]'); if (b && e.pointerType !== 'touch') tipShow(b); });
+      moreEl.addEventListener('pointerleave', tipHide);
+    }
+    moreEl.hidden = !moreOpen; moreSig = '';
+    const b = moreBtn(); if (b) b.setAttribute('aria-expanded', String(moreOpen));
+    if (moreOpen && G) updateMore(G.teams[G.me]);
+  }
+  function updateMore(team) {
+    if (!moreOpen || !moreEl) return;
+    const list = trayOrder(tabTypes(team, 'powers')), shown = new Set(list.length > TRAY_SLOTS ? list.slice(0, TRAY_SLOTS - 1) : list);
+    const sig = list.join() + '|' + powerPins.join();
+    if (sig !== moreSig) {
+      moreSig = sig;
+      moreEl.innerHTML = '<p>SUPPORT POWERS</p>' + list.map((type) => {
+        const as = type.startsWith('as:'), d = as ? ASSAULT : POWERS[type.slice(3)], pin = powerPins.includes(type);
+        return `<div class="pw-row" role="menuitem" tabindex="-1" data-type="${type}"><img alt="" src="${cameoURL(type, team.faction, team.variant)}"><span class="pw-nm">${d.name}<small>${shown.has(type) ? 'In the tray' : ''}</small></span><span class="pw-st"></span>`
+          + `<button type="button" class="pw-pin" data-pin="${type}" aria-pressed="${pin}" title="${pin ? 'Unpin' : 'Pin to the tray'}">${PIN_SVG}</button></div>`;
+      }).join('');
+    }
+    for (const row of moreEl.querySelectorAll('.pw-row')) {
+      const type = row.dataset.type, lines = tipText(type) || [], ok = !!lines[4];
+      const m = /^Charging (\d+)%/.exec(lines[3] || ''), st = ok ? 'READY' : m ? m[1] + '%' : '—';
+      const el = row.querySelector('.pw-st'); if (el.textContent !== st) el.textContent = st;
+      row.classList.toggle('ready', ok);
+    }
+    // above the tray, as wide as it, upward; scrolls when there is not room for the whole list
+    const r = ui.powerRow.getBoundingClientRect(), top = Math.round(ui.topstrip.getBoundingClientRect().bottom) + 6;
+    moreEl.style.left = Math.round(r.left) + 'px'; moreEl.style.width = Math.round(r.width) + 'px';
+    moreEl.style.bottom = Math.round(window.innerHeight - r.top + 4) + 'px';
+    moreEl.style.maxHeight = Math.max(60, Math.round(r.top - 4 - top)) + 'px';
+  }
+  // The tray: its slots (the usual power cards, so their charge, READY and clicks are the ones every card has), and MORE.
+  function updateTray(team) {
+    const list = trayOrder(tabTypes(team, 'powers')), over = list.length > TRAY_SLOTS, shown = over ? list.slice(0, TRAY_SLOTS - 1) : list, hidden = over ? list.slice(TRAY_SLOTS - 1) : [];
+    const sig = shown.join() + (over ? '|more' : '') + '|' + powerPins.join();
+    if (sig !== cameoSig.P) {
+      cameoSig.P = sig; ui.powerRow.hidden = !list.length; rebuildStrip(team, 'P', shown, ui.powerRow, ''); tipHide();
+      for (const b of ui.powerRow.querySelectorAll('.cameo')) {
+        b.setAttribute('aria-label', b.title); b.removeAttribute('title');
+        const pin = powerPins.includes(b.dataset.type);
+        b.insertAdjacentHTML('beforeend', `<span class="pw-pin" data-pin="${b.dataset.type}" role="button" aria-pressed="${pin}" aria-label="${pin ? 'Unpin' : 'Pin'}">${PIN_SVG}</span>`);
+        b.classList.toggle('pinned', pin);
+      }
+      if (over) ui.powerRow.insertAdjacentHTML('beforeend', `<button type="button" class="pw-morebtn" data-more aria-haspopup="menu" aria-expanded="${moreOpen}" title="Every support power, and pins"><span>MORE</span><small></small><b></b></button>`);
+      else if (moreOpen) openMore(false);
+    }
+    const mb = moreBtn();
+    if (mb) {
+      const n = hidden.filter((k) => powerIsReady(team, k)).length, badge = n ? `${n} ready` : '', more = `+${hidden.length}`;
+      if (mb.querySelector('b').textContent !== badge) mb.querySelector('b').textContent = badge;
+      if (mb.querySelector('small').textContent !== more) mb.querySelector('small').textContent = more;
+      mb.classList.toggle('has-ready', !!n);
+    }
+    updateMore(team);
+    if (tipFor) tipShow(tipFor);
+  }
   if (TABS_ON) {
     ui.powerRow.addEventListener('pointerover', (e) => { const b = e.target.closest('.cameo'); if (b && e.pointerType !== 'touch') tipShow(b); });
     ui.powerRow.addEventListener('pointerleave', tipHide);
     ui.powerRow.addEventListener('pointerdown', tipHide);
+    // clicks on a pin or on MORE come before the card's own (the strips' click handler checks trayClick first)
+    window.addEventListener('pointerdown', (e) => { if (moreOpen && !e.target.closest('#powerMore, [data-more]')) openMore(false); }, true);
+    window.addEventListener('resize', () => { if (moreOpen && G) updateMore(G.teams[G.me]); });
+  }
+  function trayClick(e) {
+    if (!TABS_ON) return false;
+    const pin = e.target.closest('#powerRow [data-pin]'); if (pin) { togglePin(pin.dataset.pin); return true; }
+    if (e.target.closest('#powerRow [data-more]')) { openMore(!moreOpen); tipHide(); Sound.play('click'); return true; }
+    return false;
   }
   if (TABS_ON) {
     document.body.classList.add('pc-tabs');
@@ -2521,7 +2629,7 @@ function draw() {
       const btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'cameo'; btn.dataset.type = type;
       btn.title = pw ? d.name : `${d.name}: $${d.cost}`;
-      btn.innerHTML = `<img alt="" src="${cameoURL(type, team.faction, team.variant)}"><span class="nm">${d.name}</span><span class="cost">${pw ? '' : '$' + d.cost}</span><span class="clock"></span><span class="st"></span><span class="ct"></span>`;
+      btn.innerHTML = `<img alt="" src="${(el === ui.tabGrid ? tabCameoURL : cameoURL)(type, team.faction, team.variant)}"><span class="nm">${d.name}</span><span class="cost">${pw ? '' : '$' + d.cost}</span><span class="clock"></span><span class="st"></span><span class="ct"></span>`;
       strip.appendChild(btn);
       cameoEls.set(type, { btn, clock: btn.querySelector('.clock'), st: btn.querySelector('.st'), ct: btn.querySelector('.ct') });
     }
@@ -2589,6 +2697,7 @@ function draw() {
   ui.strips.addEventListener('pointercancel', clearHold);
   ui.strips.addEventListener('pointerleave', clearHold);
   ui.strips.addEventListener('click', (e) => {
+    if (trayClick(e)) { held = false; return; }
     const b = e.target.closest('.cameo');
     if (!b || held) { held = false; return; }
     cameoAction(b.dataset.type);
@@ -2850,7 +2959,9 @@ function draw() {
         const cur = activeItem(team, cat);
         if (cur && cur.type === type) { p = cur.progress; st = cur.stalled ? 'ON HOLD' : ''; }
         else if (count) st = available(team, type) ? 'QUEUED' : 'ON HOLD';   // (its producer is lost)
-        else if (list.length) dim = true;
+        else if (list.length && !TABS_ON) dim = true;
+        // (the tabbed sidebar: another unit in the queue is no reason to dim; only what cannot be ordered now is, with why)
+        if (TABS_ON && !st) { const why = list.length >= QUEUE_MAX ? 'QUEUE FULL' : UNIT_DEFS[type].max && unitCount(team, type) >= UNIT_DEFS[type].max ? 'MAX' : padRoom(team, UNIT_DEFS[type].producer) <= 0 ? 'PADS FULL' : ''; if (why) { st = why; dim = true; } }
       }
       el.clock.style.setProperty('--p', p);
       el.clock.hidden = !(p > 0 && p < 1);
@@ -2858,6 +2969,8 @@ function draw() {
       el.btn.classList.toggle('ready', st === 'READY');
       el.btn.classList.toggle('hold', st === 'ON HOLD');
       el.btn.classList.toggle('dim', dim);
+      el.btn.classList.toggle('busy', p > 0 && p < 1);
+      el.btn.classList.toggle('queued', st === 'QUEUED');
       const ct = count > 1 ? String(count) : '';
       if (el.ct.textContent !== ct) el.ct.textContent = ct;
     }

@@ -4117,16 +4117,8 @@ function cameoURL(type, faction, variant) {
   const keep = drawVar; drawVar = v;
   try { return makeCameo(type, faction, key); } finally { drawVar = keep; }
 }
-function makeCameo(type, faction, key) {
-  // (remaster prototype, ?remaster=sidebar: the same picture drawn at 2x, so the browser shrinks it smoothly at 1x and shows
-  // every pixel on a 2x screen; the models rendered at twice the scale, the rest of the drawing scaled with them)
-  const X2 = RM.sidebar ? 2 : 1;
-  const W = 64, H = 48, c = mkCanvas(W * X2, H * X2), g = c.getContext('2d');
-  if (X2 > 1) g.scale(X2, X2);
-  const grd = g.createLinearGradient(0, 0, 0, H);
-  const wet = (UNIT_DEFS[type] && UNIT_DEFS[type].naval) || (BUILD_DEFS[type] && BUILD_DEFS[type].water);   // ships and yards: on water
-  grd.addColorStop(0, '#26313b'); grd.addColorStop(0.5, '#46525c'); grd.addColorStop(0.52, wet ? '#35607a' : '#4c5530'); grd.addColorStop(1, wet ? '#1a3346' : '#262c16');
-  g.fillStyle = grd; g.fillRect(0, 0, W, H);
+// A cameo's model: the voxel model, its turn and its scale in a W x H picture (makeCameo, tabCameoURL).
+function cameoModel(type, faction, W, H) {
   const pal = palFor(faction);
   let mdl, angle = -0.55, scale;
   const power = type.startsWith('pw:') && type.slice(3);
@@ -4154,6 +4146,19 @@ function makeCameo(type, faction, key) {
     else mdl = jetModel(pal, type === 'mig');
     scale = d.setup && d.cls === 'inf' ? 2 : d.cls === 'inf' ? 3.2 : d.fly === 'jet' ? 1.75 : d.lift ? 1.3 : d.fly ? 1.7 : d.naval ? (d.size.len > 36 ? 1.35 : 1.55) : d.size && d.size.len > 22 ? 1.9 : 2.3;
   }
+  return { mdl, angle, scale, power, pal };
+}
+function makeCameo(type, faction, key) {
+  // (remaster prototype, ?remaster=sidebar: the same picture drawn at 2x, so the browser shrinks it smoothly at 1x and shows
+  // every pixel on a 2x screen; the models rendered at twice the scale, the rest of the drawing scaled with them)
+  const X2 = RM.sidebar ? 2 : 1;
+  const W = 64, H = 48, c = mkCanvas(W * X2, H * X2), g = c.getContext('2d');
+  if (X2 > 1) g.scale(X2, X2);
+  const grd = g.createLinearGradient(0, 0, 0, H);
+  const wet = (UNIT_DEFS[type] && UNIT_DEFS[type].naval) || (BUILD_DEFS[type] && BUILD_DEFS[type].water);   // ships and yards: on water
+  grd.addColorStop(0, '#26313b'); grd.addColorStop(0.5, '#46525c'); grd.addColorStop(0.52, wet ? '#35607a' : '#4c5530'); grd.addColorStop(1, wet ? '#1a3346' : '#262c16');
+  g.fillStyle = grd; g.fillRect(0, 0, W, H);
+  const { mdl, angle, scale, power, pal } = cameoModel(type, faction, W, H);
   const s = renderVox(mdl, angle, { scale: scale * X2, shadow: false }), sw = s.img.width / X2, shh = s.img.height / X2;
   const dx = Math.round((W - sw) / 2), dy = Math.round((H - shh) / 2 + (BUILD_DEFS[type] ? 0 : 3) - (power ? 6 : 0));
   g.drawImage(s.img, dx, dy, sw, shh);
@@ -4183,6 +4188,47 @@ function makeCameo(type, faction, key) {
   const url = c.toDataURL();
   cameoCache.set(key, url);
   return url;
+}
+
+// The tabbed sidebar's cards (PC test build, ui.js TABS_ON): a wider, brighter picture of a unit or structure on a quiet
+// background, the model as large as the picture allows and centred, drawn at twice the size so it stays sharp shrunk to
+// the card (owner, 2026-12-04: "larger, brighter, easier to recognise"). 88 x 44: the card's picture area is about 2:1.
+// Walls and powers keep the ordinary cameo.
+function tabCameoURL(type, faction, variant) {
+  if (!BUILD_DEFS[type] && !UNIT_DEFS[type]) return cameoURL(type, faction, variant);
+  const v = variant | 0, key = 'tab:' + type + faction + v;
+  if (cameoCache.has(key)) return cameoCache.get(key);
+  const keep = drawVar; drawVar = v;
+  try {
+    const W = 88, H = 44, X = 2, c = mkCanvas(W * X, H * X), g = c.getContext('2d');
+    g.scale(X, X);
+    const wet = (UNIT_DEFS[type] && UNIT_DEFS[type].naval) || (BUILD_DEFS[type] && BUILD_DEFS[type].water);
+    const bg = g.createRadialGradient(W / 2, H * 0.62, 4, W / 2, H * 0.55, W * 0.62);
+    bg.addColorStop(0, wet ? '#3d5a6c' : '#4a5258'); bg.addColorStop(1, wet ? '#182a36' : '#1d2124');
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    let { mdl, angle, scale, pal } = cameoModel(type, faction, W, H);
+    // as large as the picture allows: measured once at the usual scale, then drawn to fit (a margin round it)
+    const probe = renderVox(mdl, angle, { scale, shadow: false });
+    const fit = Math.min((W - 8) / probe.img.width, (H - 5) / probe.img.height, BUILD_DEFS[type] ? 1.25 : 1.6);
+    scale *= fit;
+    const s = renderVox(mdl, angle, { scale: scale * X, shadow: false }), sw = s.img.width / X, shh = s.img.height / X;
+    const dx = Math.round((W - sw) / 2), dy = Math.round((H - shh) / 2 + (BUILD_DEFS[type] ? 0 : 1));
+    g.fillStyle = 'rgba(0,0,0,0.32)'; g.beginPath(); g.ellipse(W / 2, dy + shh * 0.86, sw * 0.42, Math.max(3, shh * 0.14), 0, 0, Math.PI * 2); g.fill();
+    if ('filter' in g) g.filter = 'brightness(1.2) saturate(1.12) contrast(1.04)';
+    g.drawImage(s.img, dx, dy, sw, shh);
+    const d = UNIT_DEFS[type];
+    if (d && (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'apc')) {
+      const tm = d.draw === 'tank' ? tankTurret(pal, d.size) : d.draw === 'apc' ? (type === 'btr' ? btrTurret(pal, 0) : apcTurret(pal, 0)) : mgModel(pal);
+      const ts = renderVox(tm, angle, { scale: scale * X, shadow: false });
+      const z = turretZ(d) * VK * scale, off = (d.draw === 'jeep' ? -3 : d.draw === 'apc' ? 0 : -1) * scale;
+      const ox = dx - s.ox * scale, oy = dy - s.oy * scale, r2 = (n) => Math.round(n * X) / X;
+      g.drawImage(ts.img, r2(ox + Math.cos(angle) * off + ts.ox * scale), r2(oy + Math.sin(angle) * off - z + ts.oy * scale), ts.img.width / X, ts.img.height / X);
+    }
+    if ('filter' in g) g.filter = 'none';
+    const url = c.toDataURL();
+    cameoCache.set(key, url);
+    return url;
+  } finally { drawVar = keep; }
 }
 
 // ---------------------------------------------------------------------------
