@@ -3348,6 +3348,64 @@ function draw() {
     loadEl.hidden = !on;
     if (on && frac !== undefined) { const pc = Math.round(frac * 100), b = loadEl.querySelector('.load-bar'); b.firstChild.style.width = pc + '%'; b.setAttribute('aria-valuenow', pc); }
   }
+  // The ground test (#groundtest on any address, e.g. ?remaster=terrain#groundtest; docs/NOTES.md "Remaster prototype"):
+  // play a skirmish as usual; once the loading card goes, the camera pans by itself from your base along a fixed route
+  // (right, down, left, up-right, 2.5 s each at three quarters of a screen a second, then the same at two screens a second
+  // like a flick, from where it ended; the game's zoom), then a card gives the
+  // time to a playable battle, frame gaps during the pan, how often unpainted ground (a stand-in tile) was on screen,
+  // the ground's main-thread time, memory where the browser tells it (not on iPhone), and which ground actually loaded
+  // (art.js RM.groundPath: live, baked pictures or the phone's compressed ground, and from where). Copy results copies it.
+  const GT = /[?&#]groundtest\b/.test(location.search + location.hash) ? { st: 'wait', rows: [], el: null } : null;
+  const GT_LEGS = [[1, 0, 0.75], [0, 1, 0.75], [-1, 0, 0.75], [0.7, -0.7, 0.75], [1, 0, 2], [0, 1, 2], [-1, 0, 2], [0.7, -0.7, 2]], GT_LEG = 2.5;
+  const gtHeap = () => (performance.memory ? performance.memory.usedJSHeapSize / 1048576 : null);
+  function gtTick(now) {
+    if (!G || !loadFor || loadFor.g !== G) return;
+    if (GT.st === 'wait') {
+      if (!loadFor.done) { const h = gtHeap(); if (h != null) GT.peak = Math.max(GT.peak || 0, h); return; }
+      GT.st = 'settle'; GT.at = now; GT.load = loadFor.t; GT.atReady = { missing: G.ground ? G.ground.missing : null, path: RM.groundPath() };
+      const yard = G.entities.find((e) => e.kind === 'bld' && e.team === G.me && e.type === 'cy'), st = G.teams[G.me].start;
+      if (yard) centerOn(yard.x + 40, yard.y - 30); else if (st) centerOn((st.cx + 0.5) * CELL, (st.cy + 0.5) * CELL);   // (as a new battle opens)
+      return;
+    }
+    if (GT.st === 'settle') { if (now - GT.at > 1000) { GT.st = 'pan'; GT.at = now; GT.last = now; } return; }
+    if (GT.st !== 'pan') return;
+    const t = (now - GT.at) / 1000, leg = Math.floor(t / GT_LEG), dt = (now - GT.last) / 1000; GT.last = now;
+    const gr = G.ground, h = gtHeap();
+    if (GT.rows.length || dt > 0) GT.rows.push({ fast: leg >= 4, gap: dt * 1000, miss: gr ? gr.missing || 0 : 0, blocky: gr ? gr.blocky || 0 : 0, gms: gr ? gr.ms || 0 : 0, made: gr ? gr.made || 0 : 0 });
+    if (h != null) GT.peak = Math.max(GT.peak || 0, h);
+    if (leg >= GT_LEGS.length) { GT.st = 'done'; gtShow(); return; }
+    const [dx, dy, sp] = GT_LEGS[leg], v = (W / cam.z) * sp * Math.min(dt, 0.1);
+    cam.x += dx * v; cam.y += dy * v; clampCam();
+  }
+  function gtText() {
+    const pc = (a, q) => { if (!a.length) return 0; const b = [...a].sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(q * b.length))]; };
+    const f = (v) => (v == null ? 'n/a' : v.toFixed(1)), P = RM.groundPath() || {}, P0 = GT.atReady.path || {};
+    const sh = P.sheets ? ` (sheets: ${P.sheets.baked} baked, ${P.sheets.cache} from this device's cache, ${P.sheets.made} ${/rgba/.test(P.ground) ? 'decoded' : 'compressed here'}, of ${P.sheets.of}${P.sheets.ms ? ', ' + P.sheets.ms + ' ms' : ''})` : '';
+    const L = [`Red Horizon ground test · ${VERSION} · map ${G.mapId} · ${location.search || '(no switches)'}`,
+      `${navigator.userAgent.replace(/^Mozilla\/5.0 /, '').slice(0, 110)}`,
+      `window ${W}x${H} · devicePixelRatio ${window.devicePixelRatio} (drawn at ${DPR}) · zoom ${cam.z} · ${typeof GLR === 'object' && GLR && GLR.on ? 'WebGL' : 'Canvas'} · HD ground ${GK > 1 ? 'on' : 'off'} · HD sprites ${SpriteSheets.hd ? 'on' : 'off'}`,
+      `Ground: ${P.ground || '?'}${P.dir ? ' from ' + P.dir : ''}${sh} · crags ${P.crags || '?'} (at playable: ${P0.ground || '?'}, crags ${P0.crags || '?'})`,
+      `Time to a playable battle: ${GT.load ? GT.load.ms + ' ms' + (GT.load.full ? ' (gave up waiting)' : '') : '?'} · stand-in tiles on screen then: ${GT.atReady.missing}`];
+    for (const fast of [false, true]) {
+      const R = GT.rows.filter((r, i) => i > 0 && r.fast === fast), gaps = R.map((r) => r.gap);
+      let streak = 0, worst = 0; for (const r of R) { if (r.miss) { streak += r.gap; worst = Math.max(worst, streak); } else streak = 0; }
+      L.push(`${fast ? 'Fast pan, 2 screens/s' : 'Slow pan, 0.75 screens/s'} (${R.length} frames, ${(R.length / Math.max(0.001, gaps.reduce((a, b) => a + b, 0) / 1000)).toFixed(0)} fps): frame gap median ${f(pc(gaps, 0.5))}  p95 ${f(pc(gaps, 0.95))}  p99 ${f(pc(gaps, 0.99))}  worst ${f(Math.max(0, ...gaps))} ms · over 33 ms: ${gaps.filter((g) => g > 33.4).length}, over 50: ${gaps.filter((g) => g > 50).length}, over 100: ${gaps.filter((g) => g > 100).length}`,
+        `  pop-in: ${R.filter((r) => r.miss).length} frames showed stand-in ground (most tiles at once ${Math.max(0, ...R.map((r) => r.miss))}, flat-colour ${R.filter((r) => r.blocky).length} frames, longest run ${worst.toFixed(0)} ms) · tiles painted ${R.reduce((a, r) => a + r.made, 0)} · ground main-thread ms p95 ${f(pc(R.map((r) => r.gms), 0.95))} worst ${f(Math.max(0, ...R.map((r) => r.gms)))}`);
+    }
+    L.push(`Peak JS memory: ${GT.peak ? GT.peak.toFixed(0) + ' MB' : 'n/a (this browser does not report it)'}`);
+    return L.join('\n');
+  }
+  function gtShow() {
+    const el = GT.el = document.createElement('div'), txt = gtText();
+    el.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:120;font:12px/1.35 monospace;color:#e8f0ff;background:rgba(0,0,0,0.82);padding:6px 9px;border:1px solid #567;border-radius:4px;white-space:pre-wrap;max-width:96vw;overflow:auto;max-height:90vh';
+    for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel']) el.addEventListener(ev, (e) => e.stopPropagation());
+    const pre = document.createElement('div'); pre.textContent = txt; el.append(pre);
+    for (const [label, fn] of [['Copy results', (b) => { const done = () => { b.textContent = 'Copied'; }; if (navigator.clipboard) navigator.clipboard.writeText(txt).then(done, () => { b.textContent = 'Copy failed: select the text'; }); }], ['Close', () => el.remove()]]) {
+      const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'margin:6px 6px 0 0;font:13px monospace;padding:8px 12px;min-height:40px;color:#fff;background:#345;border:1px solid #8ab;border-radius:4px';
+      b.addEventListener('click', (e) => { e.stopPropagation(); fn(b); }); el.append(b);
+    }
+    document.body.append(el); window.__groundtest = txt;
+  }
   function frame(now) {
     spriteMs = 0; spriteN = 0;   // (models.js: sprites made in this frame, for the match report)
     const realDt = (now - last) / 1000;
@@ -3357,6 +3415,7 @@ function draw() {
     if (MT && MT.late && MT.st === 'load' && !MT.ff && G && G.paused) G.paused = false;   // (the late motion test: paused from its start to its run-on but for the loading card, which only runs unpaused and holds the battle itself)
     const held = guard('loading', () => loading(now)) === true && !Net.role;
     if (MT) guard('mtest', () => mtTick(now));
+    if (GT) guard('gtest', () => gtTick(now));
     guard('autoRes', () => autoRes(now, !!(G && !G.paused && !held && !G.over)));
     if (!(G && !G.paused && !held)) panT = now;   // (paused or loading: a held key does not pile up a leap for later)
     if (G && !G.paused && !held) {

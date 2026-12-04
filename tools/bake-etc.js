@@ -7,10 +7,11 @@
 // on the phone again, as before) until this is run again.
 //   node tools/bake-etc.js <repo>           bake (after every ground rebake)
 //   node tools/bake-etc.js <repo> --check   exit 1 if any map's .etc files are missing or stale
+//   --rm (with either): the remaster prototype's ground, grounds-rm/ (tools/bake-ground.js --rm)
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
-const [root, flag] = process.argv.slice(2);
-const dir = path.join(root, 'grounds'), manPath = path.join(dir, 'manifest.json');
+const args = process.argv.slice(2), RMB = args.includes('--rm'), [root, flag] = args.filter((a) => a !== '--rm');
+const dir = path.join(root, RMB ? 'grounds-rm' : 'grounds'), manPath = path.join(dir, 'manifest.json');
 const glSrc = fs.readFileSync(path.join(root, 'src/gl.js'), 'utf8');
 // gl.js's etcEncode, as its workers get it (the function's own text).
 const etcSrc = (() => {
@@ -27,14 +28,15 @@ const want = (id) => man.maps[id].key + '.' + man.code + '.' + ENC;
 if (flag === '--check') {
   const stale = Object.keys(man.maps).filter((id) => man.maps[id].etc !== want(id)
     || Array.from({ length: man.maps[id].files }, (_, i) => i).some((i) => !fs.existsSync(path.join(dir, id, i + '.etc'))));
-  console.log(stale.length ? 'etc grounds STALE (' + stale.join(', ') + '): run node tools/bake-etc.js <repo>' : 'etc grounds up to date');
+  const nm = RMB ? 'etc grounds-rm' : 'etc grounds';
+  console.log(stale.length ? nm + ' STALE (' + stale.join(', ') + '): run node tools/bake-etc.js <repo>' + (RMB ? ' --rm' : '') : nm + ' up to date');
   process.exit(stale.length ? 1 : 0);
 }
 
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage();
-  await p.goto('file://' + path.resolve(root) + '/grounds/manifest.json');
+  await p.goto('file://' + path.resolve(manPath));
   await p.evaluate((s) => { window.etcEncode = (0, eval)('(' + s + ')'); }, etcSrc);
   let total = 0;
   for (const id of Object.keys(man.maps)) {

@@ -4633,8 +4633,23 @@ before; the ground, crag and sprite bakes' `--check` pass).
   - Bakes rebaked for the painter's new source: byte for byte the same files, manifests only.
   - **A Bridge Too Far cannot be baked:** it is a generated map (no `rows`), its ground seeded by each battle (`groundSeed`), so
     no baked or phone-compressed ground can match a battle there; a phone trial of the remaster terrain on it paints live.
-    For a baked trial, use a fixed map (Three Crossings, Twin Lakes...) and a remaster bake (not built yet: the bakes would
-    need a `--rm` ground set beside `grounds/`).
+    For a baked trial, use a fixed map: Three Crossings has a remaster bake (next bullet).
+- **Remaster ground bake and the ground test (2026-12-04, review PR #19):** with `?remaster=terrain` the ground no longer
+  matches `grounds/` (its `groundKey` differs), so it was painted live everywhere. Now it has its own opt-in bake for the fixed
+  maps in `RM_MAPS` (only `river`, Three Crossings, for now): `node tools/bake-ground.js <repo> --rm`, then `bake-etc.js --rm`
+  (the phones' compressed sheets) and `bake-cliffs.js --rm` (the crags: the same pictures as `cliffs/`, keyed to the remaster
+  ground); `--check` works with `--rm` for each. Out: `grounds-rm/` (1.6 MB of webp, 6 MB of .etc) and `cliffs-rm/` (1 MB),
+  manifests with `rm` (the painter's version, `RM_GROUND`). `GroundSheets` and `CliffSheets` read `grounds-rm/` and
+  `cliffs-rm/` when the switch is on and take a manifest only if its `rm` matches (off: `grounds/` and `cliffs/`, no `rm`, as
+  before); a map not in the bake, a missing bake or a 404 falls back to painting live. HD ground (GK 2) with the switch still
+  makes its crags in play. Not in `sw.js` or the Windows app: a prototype. `RM.groundPath()` (art.js) says what a battle
+  actually shows: `live`, `webp`, or the phone's `resident-etc` / computer's `resident-rgba`, with where each sheet came from
+  (baked, this device's cache, compressed or decoded here) and whether the crags came baked. gl.js `resStats().from` counts it.
+  The ground test, `#groundtest` on any address (ui.js `GT`): play a skirmish; once the loading card goes, the camera pans from
+  the yard (right, down, left, up-right, 2.5 s each at 0.75 screens/s, then again at 2 screens/s), then a card gives the time to
+  a playable battle, frame gaps per pan speed, frames with stand-in ground (pop-in), tiles painted, the ground's main-thread ms,
+  peak JS memory where the browser tells it, and the ground path; Copy results. In a browser: `tools/look/ground-test.js`
+  (fresh page per run, phone memory class so the phone path is taken; `nobake` in a run's query 404s the remaster bake).
 - **Units (`?remaster=units`):** `tools/bake-sprites.js <repo> --rm [--check]` bakes `sprites-rm/allies{0,1,2}.webp` and
   `normals-rm/allies0.webp` (shared by the colours) exactly as `--hd` does (models at 4x detail, pictures at 2x, soft shadows,
   normal maps), but only the Allied Medium Tank (hull and turret, 32 facings), Rifleman (16 poses x 16 facings), Ore Refinery,

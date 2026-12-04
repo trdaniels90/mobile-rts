@@ -10,18 +10,21 @@
 // Rebake after changing the ground painting in src/art.js (groundPixels, groundPainter and the functions they call),
 // scenery in src/models.js / src/voxel.js, or a fixed map's layout. A map whose layout changed without a rebake is
 // painted as before (its `key` no longer matches), so a stale bake never shows the wrong ground.
+//   --rm (with either): the remaster prototype's terrain (?remaster=terrain, art.js RM_GROUND) for the maps in RM_MAPS only,
+//   into grounds-rm/ (manifest `rm`: the painter's version). The game uses it only with the switch on; without it, or for a
+//   map not in it, the remaster ground is painted live. Then node tools/bake-etc.js <repo> --rm and bake-cliffs.js --rm.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
-const [root, flag] = process.argv.slice(2);
-const outDir = path.join(root, 'grounds'), QUALITY = 0.8;
+const args = process.argv.slice(2), RMB = args.includes('--rm'), [root, flag] = args.filter((a) => a !== '--rm');
+const outDir = path.join(root, RMB ? 'grounds-rm' : 'grounds'), QUALITY = 0.8, RM_MAPS = ['river'];
 
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage();
   await p.route(/fonts|supabase|fly\.dev/, (r) => r.abort());
-  await p.goto('file://' + path.resolve(root) + '/index.html'); await p.waitForTimeout(800);
+  await p.goto('file://' + path.resolve(root) + '/index.html' + (RMB ? '?remaster=terrain' : '')); await p.waitForTimeout(800);
   // What the ground is painted with: the painting functions' source, scenery (models.js, voxel.js), and each map's key.
-  const info = await p.evaluate(() => {
+  const info = await p.evaluate((only) => {
     const src = [rng, groundPixels, mesaTops, groundPainter, cliffCells, paintCliffs, paintRuts, fordStone, bridgeGround, bridgeTop, groundSeed, groundKey,
       cliffLookFor, cliffHeight, cliffPts, cliffShadowPaint, mesaShade, hash3, lookPatchTile, patchPicMake, dressFor, dressOne, lookDress, bakeTileLook].map(String).join('\n')
       + JSON.stringify([CLIFF_UP, CLIFF_TOP, CLIFF_SL, CLIFF_SDX, CLIFF_SDY, CLIFF_SA, LOOK, DRESS_TILE]);
@@ -29,18 +32,20 @@ const outDir = path.join(root, 'grounds'), QUALITY = 0.8;
     // The ground dressing is baked in where it is the same in every battle (not where it depends on the village's houses).
     const dressKey = (seed, k) => { newWorld('allies', 'hard', seed, 0, false, MAPS_ID, k > 2 ? Array.from({ length: k }, (_, i) => ({ faction: i % 2 ? 'soviets' : 'allies', ally: i % 2, ai: i > 0 })) : null); dressLook = null; return JSON.stringify(dressFor().by); };
     let MAPS_ID = null;
-    for (const id of Object.keys(MAPS)) if (MAPS[id].rows) {
+    for (const id of Object.keys(MAPS)) if (MAPS[id].rows && (!only || only.includes(id))) {
       MAPS_ID = id; const d0 = dressKey(7, 2), dressed = d0 === dressKey(99, 2) && d0 === dressKey(4242, 4);
       newWorld('allies', 'hard', 1, 0, false, id); maps[id] = { key: groundKey(G), size: WORLD, sheet: GROUND_SHEET, dressed };
     }
-    return { src, maps };
-  });
-  const code = crypto.createHash('sha1').update(info.src).update(fs.readFileSync(path.join(root, 'src/models.js'))).update(fs.readFileSync(path.join(root, 'src/voxel.js'))).update(String(QUALITY)).digest('hex').slice(0, 16);
+    return { src, maps, rm: RM_GROUND };
+  }, RMB ? RM_MAPS : null);
+  if (RMB && !info.rm) throw new Error('the page did not take ?remaster=terrain');
+  const code = crypto.createHash('sha1').update(info.src).update(fs.readFileSync(path.join(root, 'src/models.js'))).update(fs.readFileSync(path.join(root, 'src/voxel.js'))).update(String(QUALITY) + (RMB ? 'rm' + info.rm : '')).digest('hex').slice(0, 16);
   if (flag === '--check') {
     let old = null;
     try { old = JSON.parse(fs.readFileSync(path.join(outDir, 'manifest.json'), 'utf8')); } catch (_) {}
     const stale = !old || old.code !== code || Object.keys(info.maps).some((id) => !old.maps[id] || old.maps[id].key !== info.maps[id].key);
-    console.log(stale ? 'grounds STALE: run node tools/bake-ground.js <repo>' : 'grounds up to date');
+    const nm = RMB ? 'grounds-rm' : 'grounds', fl = RMB ? ' --rm' : '';
+    console.log(stale ? nm + ' STALE: run node tools/bake-ground.js <repo>' + fl : nm + ' up to date');
     await b.close(); process.exit(stale ? 1 : 0);
   }
   fs.rmSync(outDir, { recursive: true, force: true });
@@ -73,7 +78,7 @@ const outDir = path.join(root, 'grounds'), QUALITY = 0.8;
     const sz = fs.readdirSync(dir).reduce((a, f) => a + fs.statSync(path.join(dir, f)).size, 0);
     console.log(id, n * n, 'sheets +preview,', (sz / 1e6).toFixed(2), 'MB');
   }
-  fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify({ code, shadows: true, patched: true, maps: info.maps }));
+  fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(RMB ? { code, rm: info.rm, shadows: true, patched: true, maps: info.maps } : { code, shadows: true, patched: true, maps: info.maps }));
   console.log('total', (total / 1e6).toFixed(2), 'MB; code', code);
   await b.close();
 })();

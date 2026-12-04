@@ -718,17 +718,20 @@ const GroundSheets = (() => {
   let man = null;
   const ok = () => typeof location !== 'undefined' && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function' && typeof fetch === 'function'
     && !(typeof HEADLESS !== 'undefined' && HEADLESS);
-  if (ok()) fetch('grounds/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { man = m; }).catch(() => {});
+  // ?remaster=terrain: its own bake, grounds-rm/ (tools/bake-ground.js --rm, the maps it lists; manifest `rm`, the painter's
+  // version); a map not in it, or no bake at all, is painted live as before. Off: grounds/, as always.
+  const dir = RM_GROUND ? 'grounds-rm/' : 'grounds/';
+  if (ok()) fetch(dir + 'manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { man = m && (m.rm | 0) === RM_GROUND ? m : null; }).catch(() => {});
   // The addresses a battle on map id fetches for its ground (gl.js resStart, art.js makeGround), for the lobby's downloads
   // (net.js Preload): a phone's compressed sheets (tools/bake-etc.js), a computer's pictures, and the preview.
   function urls(id) {
     const m = ok() && man && man.maps && man.maps[id];
     if (!m || (typeof HD !== 'undefined' && HD.ground)) return [];
-    const q = '?k=' + m.key + (man.code ? '.' + man.code : ''), dir = 'grounds/' + id + '/';
+    const q = '?k=' + m.key + (man.code ? '.' + man.code : ''), d = dir + id + '/';
     const ext = m.etc && !(typeof GROUND_ROOMY !== 'undefined' && GROUND_ROOMY) ? '.etc' : '.webp';
-    return [dir + 'preview.webp' + q].concat(Array.from({ length: m.files }, (_, i) => dir + i + ext + q));
+    return [d + 'preview.webp' + q].concat(Array.from({ length: m.files }, (_, i) => d + i + ext + q));
   }
-  return { get manifest() { return man; }, ok, urls };
+  return { get manifest() { return man; }, ok, urls, dir };
 })();
 // Fixed maps paint the same ground every game (so it can be baked); generated maps vary it with the battle's seed.
 function groundSeed(g) { return MAPS[validMap(g.mapId)].rows ? 0x2b1d5eed : g.seed; }
@@ -2362,6 +2365,21 @@ function makeGround(painter, legacy, baked) {
   };
 }
 // The two layers marks are drawn on (G.tctx, G.dctx), and a new battle's ground.
+// Which ground this battle actually shows (remaster terrain test, tools/look/ground-test.js, the #groundtest card):
+// live (painted here, tile by tile), or baked from <dir> as pictures (webp) or, on a phone, as the compressed whole-map
+// ground (gl.js resident: each sheet baked, from this device's cache or compressed here); and whether the crags came baked.
+RM.groundPath = () => {
+  const g = typeof G !== 'undefined' && G, gr = g && g.ground;
+  if (!gr) return null;
+  const rs = typeof GLR !== 'undefined' && GLR.on && GLR.resStats ? GLR.resStats() : null, L = typeof cliffLook !== 'undefined' && cliffLook;
+  const res = rs && rs.state !== 'off' ? rs : null, f = res && res.from;
+  return {
+    map: g.mapId, remaster: RM_GROUND, dir: gr.baked ? GroundSheets.dir : null,
+    ground: !gr.baked ? 'live' : res ? (res.rgba ? 'resident-rgba' : 'resident-etc') + ':' + res.state : 'webp',
+    sheets: f ? { baked: f.baked, cache: f.cache, made: f.made, of: res.total, ms: res.ms } : null,
+    crags: !g.cliff || !g.cliff.some((v) => v) ? 'none' : L && L.bake ? (L.bake.ready ? 'baked' : L.bake.failed ? 'failed' : 'loading') + ':' + CliffSheets.dir : 'live',
+  };
+};
 const GROUND_LAYER = { layer: 't' }, DECAL_LAYER = { layer: 'd' };
 function newGround(g, legacy) {
   // (phones and tablets: a battle of more than two sides with the ordinary sprites, SpriteSheets.setHd)
@@ -2370,7 +2388,7 @@ function newGround(g, legacy) {
   g.marks = g.marks || [];
   g.tctx = GROUND_LAYER; g.dctx = DECAL_LAYER;
   const id = validMap(g.mapId), man = GroundSheets.manifest, bm = GroundSheets.ok() && man && man.maps && man.maps[id];
-  const baked = GK === 1 && bm && bm.key === groundKey(g) ? { dir: 'grounds/' + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : ''), patched: !!man.patched, dressed: !!bm.dressed, etc: !!bm.etc } : null;
+  const baked = GK === 1 && bm && bm.key === groundKey(g) ? { dir: GroundSheets.dir + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : ''), patched: !!man.patched, dressed: !!bm.dressed, etc: !!bm.etc } : null;
   const painter = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId));
   g.ground = makeGround(painter, legacy, baked);
   g.ground.baked = !!baked; g.ground.painter = painter;

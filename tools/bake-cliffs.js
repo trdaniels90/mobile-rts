@@ -9,32 +9,37 @@
 //   node tools/bake-cliffs.js <repo> --check   exit 1 if stale (the crags' code or a map changed)
 //   --hd (with either): the HD ground's crags (cliffPic at K = 2: 2 px per view px), into cliffs-hd/ (manifest k; index
 //   x, y, w, h in the sheet's pixels, X0, Y0 in view px). Rebake with --hd after every ordinary crag rebake.
+//   --rm (with either, not with --hd): the remaster prototype's crags (?remaster=terrain) for the maps of
+//   tools/bake-ground.js --rm, into cliffs-rm/ (manifest `rm`), keyed by that ground's key.
 // Rebake after changing the crags in src/look.js (cliffLookFor, cliffHeight, cliffPts, cliffPic, CLIFF_* numbers),
 // paintCliffs / cliffCells in src/art.js, the view (voxel.js VIEW), or a fixed map's layout. A map whose ground key no
 // longer matches makes its crags in play as before, so a stale bake never shows the wrong rock.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
-const args = process.argv.slice(2), HDK = args.includes('--hd') ? 2 : 1, [root, flag] = args.filter((a) => a !== '--hd');
-const outDir = path.join(root, HDK > 1 ? 'cliffs-hd' : 'cliffs'), SHEET = HDK > 1 ? 2048 : 1024, BLOCK = 24, QUALITY = 1;
+const args = process.argv.slice(2), HDK = args.includes('--hd') ? 2 : 1, RMB = args.includes('--rm'), [root, flag] = args.filter((a) => a !== '--hd' && a !== '--rm');
+if (RMB && HDK > 1) throw new Error('--rm is for the ordinary crags only');
+const RM_MAPS = ['river'], NAME = HDK > 1 ? 'cliffs-hd' : RMB ? 'cliffs-rm' : 'cliffs';
+const outDir = path.join(root, NAME), SHEET = HDK > 1 ? 2048 : 1024, BLOCK = 24, QUALITY = 1;
 
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage();
   await p.route(/fonts|supabase|fly\.dev/, (r) => r.abort());
-  await p.goto('file://' + path.resolve(root) + '/index.html'); await p.waitForTimeout(800);
-  const info = await p.evaluate(() => {
+  await p.goto('file://' + path.resolve(root) + '/index.html' + (RMB ? '?remaster=terrain' : '')); await p.waitForTimeout(800);
+  const info = await p.evaluate((only) => {
     const src = [cliffLookFor, cliffHeight, cliffPts, cliffPic, mesaShade, paintCliffs, cliffCells, groundPixels, hash3, toView, viewDepth, groundSeed, groundKey, mkCanvas].map(String).join('\n')
       + JSON.stringify([VIEW, VK, CLIFF_UP, CLIFF_TOP, CLIFF_SL, CLIFF_SDX, CLIFF_SDY, CELL]);
     const maps = {};
-    for (const id of Object.keys(MAPS)) if (MAPS[id].rows) { newWorld('allies', 'hard', 1, 0, false, id); if (G.cliff && G.cliff.some((v) => v)) maps[id] = { key: groundKey(G) }; }
-    return { src, maps };
-  });
-  const code = crypto.createHash('sha1').update(info.src).update(String(QUALITY) + SHEET + BLOCK + (HDK > 1 ? 'k' + HDK : '')).digest('hex').slice(0, 16);
+    for (const id of Object.keys(MAPS)) if (MAPS[id].rows && (!only || only.includes(id))) { newWorld('allies', 'hard', 1, 0, false, id); if (G.cliff && G.cliff.some((v) => v)) maps[id] = { key: groundKey(G) }; }
+    return { src, maps, rm: RM_GROUND };
+  }, RMB ? RM_MAPS : null);
+  if (RMB && !info.rm) throw new Error('the page did not take ?remaster=terrain');
+  const code = crypto.createHash('sha1').update(info.src).update(String(QUALITY) + SHEET + BLOCK + (HDK > 1 ? 'k' + HDK : '') + (RMB ? 'rm' + info.rm : '')).digest('hex').slice(0, 16);
   if (flag === '--check') {
     let old = null;
     try { old = JSON.parse(fs.readFileSync(path.join(outDir, 'manifest.json'), 'utf8')); } catch (_) {}
     const stale = !old || old.code !== code || Object.keys(info.maps).length !== Object.keys(old.maps).length || Object.keys(info.maps).some((id) => !old.maps[id] || old.maps[id].key !== info.maps[id].key);
-    console.log(stale ? `${HDK > 1 ? 'cliffs-hd' : 'cliffs'} STALE: run node tools/bake-cliffs.js <repo>${HDK > 1 ? ' --hd' : ''}` : `${HDK > 1 ? 'cliffs-hd' : 'cliffs'} up to date`);
+    console.log(stale ? `${NAME} STALE: run node tools/bake-cliffs.js <repo>${HDK > 1 ? ' --hd' : RMB ? ' --rm' : ''}` : `${NAME} up to date`);
     await b.close(); process.exit(stale ? 1 : 0);
   }
   fs.rmSync(outDir, { recursive: true, force: true });
@@ -84,7 +89,7 @@ const outDir = path.join(root, HDK > 1 ? 'cliffs-hd' : 'cliffs'), SHEET = HDK > 
     info.maps[id].files = res.files.length;
     console.log(id, res.files.length, 'sheets,', res.pics.length / 8, 'crags,', (res.px * 4 / 1e6).toFixed(1), 'MB decoded,', (sz / 1e6).toFixed(2), 'MB of files');
   }
-  fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(HDK > 1 ? { code, k: HDK, maps: info.maps } : { code, maps: info.maps }));
+  fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(HDK > 1 ? { code, k: HDK, maps: info.maps } : RMB ? { code, rm: info.rm, maps: info.maps } : { code, maps: info.maps }));
   console.log('total', (total / 1e6).toFixed(2), 'MB; code', code);
   await b.close();
 })();

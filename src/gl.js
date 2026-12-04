@@ -657,7 +657,7 @@ void main() {
     const rgba = RES_RGBA;
     if (!etcExt && !rgba) return;
     const per = src.per, SH = src.SH, total = per * per, g = G, id = validMap(G.mapId);
-    const R6 = S.res = { state: 'building', rgba, g, per, SH, total, done: 0, sheets: new Array(total), dims: new Array(total), over: new Map(), markAt: 0, redo: [], folding: 0, lastFold: 0, t0: performance.now() };
+    const R6 = S.res = { state: 'building', rgba, g, per, SH, total, done: 0, sheets: new Array(total), dims: new Array(total), over: new Map(), markAt: 0, redo: [], folding: 0, lastFold: 0, t0: performance.now(), from: { baked: 0, cache: 0, made: 0 } };
     const key = (i) => new URL('etc/' + id + '/' + i + '.etc' + src.q, location.href).href;
     let cache = null;
     const one = async (i) => {
@@ -666,8 +666,11 @@ void main() {
       // Baked (tools/bake-etc.js): the sheet already compressed, so the phone need not do it (20-30 s on every core on the
       // large maps: the owner's iPhone got hot and was killed, 2026-11-29). Else this phone's cache, else compressed here.
       if (src.etc && !rgba) try { const r = await fetch(src.dir + i + '.etc' + src.q); if (r.ok) data = new Uint8Array(await r.arrayBuffer()); } catch (_) {}
+      const fromBake = !!data;
       if (!data && cache && !rgba) try { const r = await cache.match(key(i)); if (r) data = new Uint8Array(await r.arrayBuffer()); } catch (_) {}
-      if (!data || data.length !== (w4 >> 2) * (h4 >> 2) * 8) {
+      if (data && data.length === (w4 >> 2) * (h4 >> 2) * 8) R6.from[fromBake ? 'baked' : 'cache']++;   // (where each sheet came from: RM.groundPath)
+      else {
+        R6.from.made++;
         const r = await fetch(src.dir + i + '.webp' + src.q);
         if (!r.ok) throw new Error('sheet ' + i + ' ' + r.status);
         const bmp = await createImageBitmap(await r.blob());
@@ -847,7 +850,7 @@ void main() { ivec2 p = ivec2(gl_FragCoord.xy); vec4 b = texelFetch(uB, p + uOff
     return R6.state === 'ready' ? 'ready' : R6.state === 'building' || R6.state === 'marks' ? 'building' : null;
   };
   R.resProgress = () => { const R6 = S && S.res; return R6 && R6.total ? (R6.done + (R6.state === 'ready' ? 1 : 0)) / (R6.total + 1) : 0; };
-  R.resStats = () => { const R6 = S && S.res; return R6 ? { state: R6.state, done: R6.done, total: R6.total, ms: R6.ms, over: R6.over ? R6.over.size : 0, folds: R6.folds || 0, marks: R6.markAt } : null; };
+  R.resStats = () => { const R6 = S && S.res; return R6 ? { state: R6.state, done: R6.done, total: R6.total, ms: R6.ms, from: R6.from, rgba: !!R6.rgba, over: R6.over ? R6.over.size : 0, folds: R6.folds || 0, marks: R6.markAt } : null; };
   // ---- Stage 2: the sorted list's pictures (units, structures, trees, cliffs, walls, houses, props...) ------------------
   // listBegin(v) gives a stand-in for the view canvas: its drawImage calls are recorded as quads (worked out exactly as
   // art.js uprightCtx draws them: an upright picture at its rounded anchor, anything else through the transform), and

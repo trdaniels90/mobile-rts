@@ -501,8 +501,9 @@ const CliffSheets = (() => {
   let man = null, settled = false;
   const ok = () => GroundSheets.ok() && !/[?&]lookoff=[a-z,]*\bbake\b/.test(location.search);
   // HD ground: the crags baked at its detail (tools/bake-cliffs.js --hd, cliffs-hd/, manifest k); none: made in play at it.
-  const dir = typeof GK !== 'undefined' && GK > 1 ? 'cliffs-hd/' : 'cliffs/';
-  if (ok()) fetch(dir + 'manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { man = m && (m.k || 1) === (typeof GK !== 'undefined' ? GK : 1) ? m : null; }).catch(() => {}).then(() => { settled = true; });
+  // ?remaster=terrain: its own crags, cliffs-rm/ (tools/bake-cliffs.js --rm; manifest `rm`), at the ordinary detail only.
+  const RG = typeof RM_GROUND !== 'undefined' ? RM_GROUND : 0, dir = typeof GK !== 'undefined' && GK > 1 ? 'cliffs-hd/' : RG ? 'cliffs-rm/' : 'cliffs/';
+  if (ok()) fetch(dir + 'manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { man = m && (m.k || 1) === (typeof GK !== 'undefined' ? GK : 1) && (m.rm | 0) === RG ? m : null; }).catch(() => {}).then(() => { settled = true; });
   else settled = true;
   // The addresses cliffBakeStart fetches for map id (net.js Preload, the lobby's downloads).
   function urls(id) {
