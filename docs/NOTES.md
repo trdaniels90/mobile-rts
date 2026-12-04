@@ -4751,3 +4751,6 @@ before; the ground, crag and sprite bakes' `--check` pass).
   worst slice, and network or cache per folder), and with canvas the crops in parts: canvases made against drawImage, the first
   1-pixel touch of each sheet (a decode put off until the first draw lands there), the worst crop and its part, crops over 50 ms.
   Headless Chrome: about 6,800 to 7,600 crops per sheet (picture, normals, shadow), none over 6 ms. Canvas stays experimental.
+  All of this timing (askStats, cropStats, the 1-pixel draw) runs only with #groundtest (BootT.on), Codex on 72b5fbe: regular
+  play keeps no per-batch list, and the canvas crop itself still works there. The 1-pixel draw times that call only, not a decode
+  the browser finishes later.

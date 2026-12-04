@@ -553,11 +553,12 @@ const SpriteSheets = (() => {
     const blob = await r.blob(), td = performance.now(); BootT.add('sprite fetch ' + name, tf, td);
     const bmp = await createImageBitmap(blob); BootT.add('sprite decode ' + name, td);
     // (?spritecut=canvas, Codex on the iPhone run of d76dd65: one crop slice took 10 s. Each crop is timed in two parts, the
-    // canvas made (mkCanvas, getContext) and the drawImage, and the sheet is first touched by a 1-pixel draw of its own, so a
-    // decode the browser put off until the first draw shows there, not inside a crop. Totals per sheet in cropStats.)
-    const cs = SPRITE_CUT === 'canvas' ? (cropStats[name] = { n: 0, alloc: 0, draw: 0, max: 0, maxPart: '', maxAt: 0, over50: 0, touch: 0, touchN: 0, at: performance.now() }) : null;
+    // canvas made (mkCanvas, getContext) and the drawImage, and the sheet is first touched by a 1-pixel draw of its own (that
+    // call's time only: a decode the browser finishes later is not in it). Totals per sheet in cropStats; #groundtest only.)
+    const cs = SPRITE_CUT === 'canvas' && BootT.on ? (cropStats[name] = { n: 0, alloc: 0, draw: 0, max: 0, maxPart: '', maxAt: 0, over50: 0, touch: 0, touchN: 0, at: performance.now() }) : null;
     const touch = (src) => { if (!cs) return; const t = performance.now(), c = mkCanvas(1, 1); c.getContext('2d').drawImage(src, 0, 0, 1, 1, 0, 0, 1, 1); cs.touch += performance.now() - t; cs.touchN++; };
     const crop = (src, x, y, w, h) => {
+      if (!cs) { const c = mkCanvas(w, h); c.getContext('2d').drawImage(src, x, y, w, h, 0, 0, w, h); c._bakedCut = 1; return c; }   // (no #groundtest: no timing)
       const t0 = performance.now(), c = mkCanvas(w, h), cx = c.getContext('2d'), t1 = performance.now();
       cx.drawImage(src, x, y, w, h, 0, 0, w, h); const t2 = performance.now();
       c._bakedCut = 1;
@@ -600,7 +601,7 @@ const SpriteSheets = (() => {
       const Y = SPRITE_CUT === 'yield', minB = Y ? 1 : 4, budget = Y ? (rush ? 16 : 5) : rush ? 24 : 5;
       while (i < sh.sprites.length && batch.length < 64 && (batch.length < minB || performance.now() - t0 < budget)) batch.push(one(sh.sprites[i++]));
       BootT.add('sprite cut (asking) ' + name, t0);   // (the slice's own time on this thread; the cuts finish later)
-      { const t1 = performance.now(), d = t1 - t0, A = askStats[name] || (askStats[name] = { n: 0, ms: 0, worst: 0, worstAt: 0, worstN: 0, list: [] }); A.n++; A.ms += d; A.list.push([t0, d]); if (d > A.worst) { A.worst = d; A.worstAt = t0; A.worstN = batch.length; } }
+      if (BootT.on) { const t1 = performance.now(), d = t1 - t0, A = askStats[name] || (askStats[name] = { n: 0, ms: 0, worst: 0, worstAt: 0, worstN: 0, list: [] }); A.n++; A.ms += d; A.list.push([t0, d]); if (d > A.worst) { A.worst = d; A.worstAt = t0; A.worstN = batch.length; } }
       await Promise.all(batch);
       BootT.add('sprite cut (slice done) ' + name, t0);
       if (Y && rush) await new Promise((r) => setTimeout(r, 0));   // (?spritecut=yield: a real yield, so a frame can be drawn)

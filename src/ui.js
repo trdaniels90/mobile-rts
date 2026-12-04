@@ -3468,7 +3468,7 @@ function draw() {
         const rt = performance.getEntriesByType ? performance.getEntriesByType('resource') : [];
         for (const k of names) {
           const A = AS[k], C = CS[k], e = rt.filter((x) => /\/(sprites|normals)(-hd|-rm)?\//.test(x.name) && x.name.includes('/' + k + '.')), net = [...new Set(e.map((x) => new URL(x.name).pathname.split('/').filter(Boolean).slice(-2, -1)[0] + ' ' + (x.transferSize > 0 ? 'network' : x.transferSize === 0 && x.decodedBodySize > 0 ? 'cache' : 'unknown')))].join(', ') || 'no timing';   // (warm or cold: a cached sheet skips its download)
-          L.push(`    ${k} [${net}]: ${A.n} slices, ${d(A.ms)}, worst ${Math.round(A.worst)} ms at ${r(A.worstAt)}` + (C ? ` · crops ${C.n}: canvases made ${d(C.alloc)}, drawImage ${d(C.draw)}, first touch of the sheet ${Math.round(C.touch)} ms (${C.touchN}), worst crop ${Math.round(C.max)} ms (${C.maxPart}) at ${r(C.maxAt)}, ${C.over50} over 50 ms` : ''));
+          L.push(`    ${k} [${net}]: ${A.n} slices, ${d(A.ms)}, worst ${Math.round(A.worst)} ms at ${r(A.worstAt)}` + (C ? ` · crops ${C.n}: canvases made ${d(C.alloc)}, drawImage ${d(C.draw)}, first 1-px draw of the sheet ${Math.round(C.touch)} ms (${C.touchN}; that call only, not a later decode), worst crop ${Math.round(C.max)} ms (${C.maxPart}) at ${r(C.maxAt)}, ${C.over50} over 50 ms` : ''));
         }
       }
       if (BootT.lost) L.push(`  TIMING LIST FULL: ${BootT.lost} startup events past the 4,000 cap were not recorded, so slice counts and job times above are partial (the finish time is not)`);
