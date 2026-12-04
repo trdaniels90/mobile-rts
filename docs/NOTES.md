@@ -4379,6 +4379,7 @@ the Field Manual rows), apply `supabase/settings.sql`, deploy the game server.
   the shape). The keys keep working here in every case.
 - **Key repeat (review fix, PC test build):** a held key's repeats are ignored (ui.js keydown, `e.repeat`) except the scroll
   keys, so holding Q arms Attack move once and holding 1 picks group 1 once without centring; two real presses still centre.
+  A repeat keeps the first press's modifier rules: with Ctrl, Alt or Cmd held a held arrow never pans (fix, 2026-12-04).
   The Controls page ignores repeats too. Production as before.
 - **Supabase (`supabase/settings.sql`, not applied):** table `player_settings` (user_id, keybinds jsonb, keybinds_at bigint),
   RLS on and no direct access; `my_settings()` (returns jsonb `{ binds, at, now }`; dropped and recreated since the return

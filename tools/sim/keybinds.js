@@ -187,10 +187,21 @@ const binds = (p, id) => p.evaluate((id) => Keys.binds(id), id);
     await frame(); const x0 = cam.x, t0 = performance.now();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', code: 'KeyD' }));
     while (performance.now() - t0 < 600) { await new Promise((r) => setTimeout(r, 33)); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', code: 'KeyD', repeat: true })); }
-    const held = performance.now() - t0; window.dispatchEvent(new KeyboardEvent('keyup', { key: 'd', code: 'KeyD' })); await frame(); G.paused = true;
-    return { px: Math.round((cam.x - x0) * cam.z), want: Math.round(875 * held / 1000) };
+    const held = performance.now() - t0; window.dispatchEvent(new KeyboardEvent('keyup', { key: 'd', code: 'KeyD' })); await frame();
+    const x1 = cam.x; await new Promise((r) => setTimeout(r, 300)); await frame(); G.paused = true;
+    return { px: Math.round((x1 - x0) * cam.z), want: Math.round(875 * held / 1000), after: Math.round((cam.x - x1) * cam.z) };
   });
-  check(Math.abs(pr.px - pr.want) <= pr.want * 0.15, `repeat: D held with repeats pans on at 875 px/s (${pr.px} px, want ${pr.want})`);
+  check(Math.abs(pr.px - pr.want) <= pr.want * 0.15 && pr.after === 0, `repeat: D held with repeats pans on at 875 px/s (${pr.px} px, want ${pr.want}) and stops on release (${pr.after} px after)`);
+  // key repeat with Ctrl, Alt or Cmd held: an arrow held through the keyboard's repeats never pans (as its first press)
+  for (const mod of ['Control', 'Alt', 'Meta']) {
+    await p.evaluate(() => { G.paused = false; }); await p.waitForTimeout(100);
+    const c0 = await p.evaluate(() => [__ps.cam.x, __ps.cam.y]);
+    await p.keyboard.down(mod); await p.keyboard.down('ArrowRight');
+    for (let i = 0; i < 12; i++) { await p.waitForTimeout(33); await p.keyboard.down('ArrowRight'); }
+    await p.keyboard.up('ArrowRight'); await p.keyboard.up(mod); await p.waitForTimeout(150);
+    const c1 = await p.evaluate(() => { G.paused = true; return [__ps.cam.x, __ps.cam.y]; });
+    check(c1[0] === c0[0] && c1[1] === c0[1], `repeat: ${mod}+→ held (1 press + 12 repeats) leaves the camera (moved ${Math.round(c1[0] - c0[0])}, ${Math.round(c1[1] - c0[1])})`);
+  }
   await centre(p, t.cx, t.cy, 3); await p.waitForTimeout(150);
   // Select all on screen
   await sel(''); await key(p, 'e');
@@ -237,6 +248,15 @@ const binds = (p, id) => p.evaluate((id) => Keys.binds(id), id);
   await sel(''); await p.keyboard.down('1'); for (let i = 0; i < 4; i++) { await p.waitForTimeout(40); await p.keyboard.down('1'); } await p.keyboard.up('1'); await p.waitForTimeout(80);
   const held1 = await mid(p); g = await p.evaluate(() => G.selection.length);
   check(g === 3 && near(b4, held1), `repeat: 1 held (1 press + 4 repeats) selects group 1 (${g}) and leaves the view (${near(b4, held1)})`);
+  await p.waitForTimeout(450); await sel(''); await key(p, '1'); await p.waitForTimeout(60); await key(p, '1'); await p.waitForTimeout(150);
+  const twice = await mid(p);
+  check(!near(b4, twice), `two deliberate presses of 1 still centre the view on the group (moved ${!near(b4, twice)})`);
+  // Ctrl+1 still keeps the selection as group 1 (after the repeat handling): 2 tanks now
+  await p.waitForTimeout(450);
+  await p.evaluate(() => { G.selection = G.selection.slice(0, 2); }); await p.keyboard.press('Control+1'); await p.waitForTimeout(80);
+  await sel(''); await p.waitForTimeout(450); await key(p, '1'); g = await p.evaluate(() => G.selection.length);
+  check(g === 2, `Ctrl+1 keeps the current selection (2 tanks) as group 1 (${g} selected by 1)`);
+  await p.waitForTimeout(450); await sel('tanks'); await p.keyboard.press('Control+1'); await p.waitForTimeout(450);   // (group 1 back to the 3 tanks)
   await p.waitForTimeout(450);
   await sel(''); await p.keyboard.press('Shift+1'); await p.waitForTimeout(80); g = await p.evaluate(() => G.selection.length);
   await p.waitForTimeout(450); await sel('');
