@@ -143,7 +143,7 @@ const Keys = (() => {
     for (const a of ACTIONS) if (shown(a)) { let g = groups.find((x) => x.name === a.group); if (!g) groups.push(g = { name: a.group, list: [] }); g.list.push(a); }
     const slot = (a, i) => {
       const k = binds(a.id)[i], on = capture && capture.id === a.id && capture.slot === i;
-      if (a.fixed) return `<span class="kb-key kb-fixed">${i === 0 ? esc(label(k)) : ''}</span>`;
+      if (a.fixed) return i === 0 ? `<span class="kb-key kb-fixed">${esc(label(k))}</span>` : '';
       return `<button type="button" class="kb-key${on ? ' kb-cap' : ''}${k ? '' : ' kb-none'}" data-kb="${a.id}" data-slot="${i}" aria-label="${esc(a.name)}, ${i ? 'alternate' : 'main'} key: ${k ? esc(label(k)) : 'none'}">${on ? 'Press a key…' : k ? esc(label(k)) : '—'}</button>`;
     };
     let h = '<p class="kb-hint">Click a key, then press the new one. Esc cancels, Backspace clears it.</p>';
