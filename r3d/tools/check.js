@@ -114,6 +114,14 @@ const { chromium } = require('playwright');
       return { worst, n2, wrong };
     });
     say(cr.after < cr.before - 2 && cr2.worst < 0.01 && cr2.wrong === 0, `crater: the ground fell ${(cr.before - cr.after).toFixed(1)}, the drawn mesh follows it (worst gap ${cr2.worst.toFixed(3)}), ${cr2.n2} taps on it, ${cr2.wrong} in another cell`);
+    // the shroud is rebuilt only when what is uncovered changes, not every frame
+    const sb0 = await page.evaluate(() => R3D.stats.shroudBuilds);
+    await page.clock.runFor(1000);
+    const sb1 = await page.evaluate(() => R3D.stats.shroudBuilds);
+    await page.evaluate(() => { G.seen.fill(0); revealCircle(12, 36, 6, G.seen); G.shroudDirty = true; });
+    await page.clock.runFor(200);
+    const sb2 = await page.evaluate(() => R3D.stats.shroudBuilds);
+    say(sb1 === sb0 && sb2 > sb1, `shroud: ${sb1 - sb0} rebuilds over 1 s of unchanged frames, ${sb2 - sb1} after the uncovered area changed`);
     say(errs.length === 0, '3D page: no errors ' + errs.slice(0, 3).join(' | '));
   }
   {

@@ -353,6 +353,7 @@ const R3D = (() => {
     const gw = world.ground;
     if (!force && !G.shroudDirty3 && shroudSig === G.seen) return;
     G.shroudDirty3 = false; shroudSig = G.seen;
+    stats.shroudBuilds = (stats.shroudBuilds || 0) + 1;
     const { n, P, ys, sPos, sA } = gw, seen = G.seen;
     const cov = (cx, cy) => (inMap(cx, cy) ? (seen[idx(cx, cy)] ? 0 : 1) : 0);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -1320,7 +1321,7 @@ const R3D = (() => {
     const sz = renderer.getSize(new T3.Vector2());
     if (sz.x !== W || sz.y !== H) { renderer.setSize(W, H, false); cv.style.width = W + 'px'; cv.style.height = H + 'px'; }
     if (dugQ.length) groundDug();
-    if (G.shroudDirty) G.shroudDirty3 = true;
+    if (G.shroudDirty) { G.shroudDirty = false; G.shroudDirty3 = true; }   // (ui.js's 2D draw, which clears it, does not run)
     shroudUpdate(false);
     oreUpdate(now);
     placeCamera(cam, W, H, true);
