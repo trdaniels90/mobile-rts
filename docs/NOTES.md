@@ -4308,6 +4308,18 @@ the Phase 1 SVG cursors and has no edge scrolling. Test build: the same private 
 - **Edge scrolling:** pointer within 10 px of the battlefield's edge pans at the same speed; next to the top strip or sidebar
   it waits 150 ms first. Off over the HUD, with a menu open, the window in the background or a drag in progress. Options:
   "Edge scroll: on/off" (`rh-edge-scroll`, computers only).
+  - **Fix (owner, 2026-12-04, PC test build first):** that version panned right at the seam between the battlefield and the
+    sidebar, not at the window's right edge, and up and down only right at the window's edge. Now (ui.js `edgeDir`,
+    `gameRect`, `edgePtr`) the zones are the four **outer edges of the game**: `gameRect` is the battlefield, the top strip
+    and the sidebar together, measured each frame, so it is the browser window, the frame the game is embedded in, or the
+    full screen. Each zone is `EDGE_PX` (10 CSS px) inside the edge; the right one is beyond the sidebar; the seam is no edge.
+    The pointer is followed over the whole page (a capture `pointermove` on the window), not only the battlefield. Over a
+    control (`EDGE_CTRL`: buttons, cards, tabs, the radar, support powers, the All powers panel) only the outer
+    `EDGE_GUTTER` (3 px) pans, so the sidebar's controls never move the view. No waits: all four sides and the corners start
+    at once and pan at `PAN_SPEED` (the same on every side; diagonals as before). It stops at once when the pointer leaves the
+    zone or the page (`pointerout` without a `relatedTarget`, `mouseleave`), the window loses focus or is hidden, Options open,
+    Edge scroll is off, or a button is held (middle-mouse drag pans by itself). Wheel zoom unchanged.
+  - **Test:** `tools/sim/edge-scroll.js` (README).
 - **Test:** `tools/sim/pc-controls.js` covers all of the above through the real mouse, keyboard and buttons.
 
 ## PC controls, pass 4: Options → Controls, order keys, control groups, Jump to alert, keys in the account (2026-12-04, not released, PC test build only, both modes, input only)

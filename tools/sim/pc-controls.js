@@ -9,7 +9,9 @@
 //    ground), your own wall with nothing selected (select), UNLOAD AT (a loaded Transport, button, then the beach). Each:
 //    the cursor's name = the prediction = the order given.
 // 4. Edge scrolling (PC test build): at the field's left edge it pans left at ~875 px/s; by the sidebar only after its short
-//    wait; not in the middle, not over the sidebar, not with the menu open, not with the window in the background.
+//    wait -> since the edge-scroll fix: by the sidebar's seam it stays still and beyond the sidebar at the window's right edge
+//    it pans right (edge-scroll.js tests every edge); not in the middle, not over the sidebar, not with the menu open, not
+//    with the window in the background.
 // Ends PASS or FAIL.
 const { chromium } = require('playwright');
 const root = process.argv[2];
@@ -189,7 +191,9 @@ async function order(p, at, did, mods) {
   let e = await edge(field.left + 2, field.mid);
   check(e.dx < 0 && Math.abs(-e.dx / e.s / 875 - 1) < 0.2 && Math.abs(e.dy) < 5, `edge: left edge pans left at ${Math.round(-e.dx / e.s)} px/s`);
   e = await edge(field.right - 3, field.mid);
-  check(e.dx > 0 && e.dx / e.s > 875 * 0.6, `edge: by the sidebar pans right after its wait (${Math.round(e.dx / e.s)} px/s over the second)`);
+  check(!e.dx && !e.dy, `edge: by the sidebar's seam: still (${e.dx}, ${e.dy})`);
+  e = await edge(await p.evaluate(() => innerWidth - 2), field.mid);
+  check(e.dx > 0 && Math.abs(e.dx / e.s / 875 - 1) < 0.2 && Math.abs(e.dy) < 5, `edge: the window's right edge, beyond the sidebar, pans right at ${Math.round(e.dx / e.s)} px/s`);
   e = await edge(700, field.mid);
   check(!e.dx && !e.dy, `edge: middle of the field: still (${e.dx}, ${e.dy})`);
   e = await edge(field.right + 30, field.mid);

@@ -2084,7 +2084,7 @@ function draw() {
     if (G && !G.paused && ui.menu.hidden) {
       px = (Keys.held('panRight', keys) ? 1 : 0) - (Keys.held('panLeft', keys) ? 1 : 0);
       py = (Keys.held('panDown', keys) ? 1 : 0) - (Keys.held('panUp', keys) ? 1 : 0);
-      const ed = edgeDir(now);
+      const ed = edgeDir();
       px = Math.max(-1, Math.min(1, px + ed[0])); py = Math.max(-1, Math.min(1, py + ed[1]));
     }
     if (px || py) {
@@ -2095,15 +2095,42 @@ function draw() {
     } else panFrom = 0;
     panT = Math.max(panT, now);
   }
-  // Edge scrolling (PC test build, Options "Edge scroll", rh-edge-scroll, on by default there): the pointer within EDGE_PX of
-  // the battlefield's visible edge (the screen's edge, or the top strip's and the sidebar's) pans that way at PAN_SPEED.
-  // Next to the HUD (top strip, sidebar) it waits EDGE_WAIT ms first, so crossing over to a build icon does not pan.
-  // Off with the menu open, the window in the background or the pointer off the battlefield, and while a button is held.
-  const EDGE_PX = 10, EDGE_WAIT = 150;
-  let edgeOn = true, winFocus = document.hasFocus(), edgeSince = 0, edgeWas = '';
+  // Edge scrolling (computers; Options "Edge scroll", rh-edge-scroll, on by default): the pointer within EDGE_PX of an outer
+  // edge of the game (gameRect: the battlefield, the top strip and the sidebar together, so the window in a browser tab, in
+  // an embedded frame or in full screen) pans that way, the four sides and the corners alike (no wait, the same PAN_SPEED).
+  // The seam between the battlefield and the sidebar is not an edge. Over a control (a production card, a tab, the radar,
+  // a support power, a button) only the outermost EDGE_GUTTER pixels pan, so using the sidebar leaves the view still.
+  // The pointer is followed over the whole page (edgePtr), not only the battlefield. Off with the menu open, the window
+  // in the background or the pointer out of it, and while a button is held (a drag, middle-mouse panning).
+  const EDGE_PX = 10, EDGE_GUTTER = 3;
+  const EDGE_CTRL = 'button, a[href], input, select, textarea, [role="button"], [data-type], [data-pin], [data-more], .cameo, #radar, .pw-more, #sbTip';
+  let edgeOn = true, winFocus = document.hasFocus();
+  const edgePtr = { in: false, x: 0, y: 0, ctrl: false };
   try { edgeOn = localStorage.getItem('rh-edge-scroll') !== '0'; } catch (_) {}
   window.addEventListener('focus', () => { winFocus = true; });
-  window.addEventListener('blur', () => { winFocus = false; });
+  window.addEventListener('blur', () => { winFocus = false; edgePtr.in = false; });
+  const edgeTrack = (e) => {
+    if (e.pointerType !== 'mouse') return;
+    edgePtr.in = true; edgePtr.x = e.clientX; edgePtr.y = e.clientY;
+    edgePtr.ctrl = !!(e.target && e.target.closest && e.target.closest(EDGE_CTRL));
+  };
+  window.addEventListener('pointermove', edgeTrack, true);
+  window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') { winFocus = true; edgeTrack(e); } }, true);
+  // Out of the page (the pointer crossed the window's or the frame's edge): no relatedTarget.
+  document.addEventListener('pointerout', (e) => { if (e.pointerType === 'mouse' && !e.relatedTarget) edgePtr.in = false; });
+  document.documentElement.addEventListener('mouseleave', () => { edgePtr.in = false; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) edgePtr.in = false; });
+  // The game's bounds on the page, in client pixels: the battlefield, the top strip and the sidebar together.
+  function gameRect() {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const el of [canvas, $('topstrip'), $('sidebar')]) {
+      if (!el || el.hidden) continue;
+      const b = el.getBoundingClientRect(); if (!b.width || !b.height) continue;
+      x0 = Math.min(x0, b.left); y0 = Math.min(y0, b.top); x1 = Math.max(x1, b.right); y1 = Math.max(y1, b.bottom);
+    }
+    const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight;
+    return { x0: Math.max(0, x0), y0: Math.max(0, y0), x1: Math.min(vw, x1), y1: Math.min(vh, y1) };
+  }
   function fieldRect() {
     const r = canvas.getBoundingClientRect(), top = $('topstrip'), side = $('sidebar');
     let x0 = 0, y0 = 0, x1 = r.width, y1 = r.height, hudL = false, hudT = false, hudR = false;
@@ -2111,17 +2138,11 @@ function draw() {
     if (side && !side.hidden) { const b = side.getBoundingClientRect(); if (b.width && b.left < r.right && b.left > r.left + r.width / 2) { x1 = Math.min(x1, b.left - r.left); hudR = true; } }
     return { x0, y0, x1, y1, hudL, hudT, hudR };
   }
-  function edgeDir(now) {
-    if (isTouch || !edgeOn || !hover.in || !winFocus || document.hidden || gesture || !G) { edgeWas = ''; return [0, 0]; }
-    const f = fieldRect(), x = hover.x, y = hover.y;
-    if (x < f.x0 || x > f.x1 || y < f.y0 || y > f.y1) { edgeWas = ''; return [0, 0]; }
-    const dx = x <= f.x0 + EDGE_PX ? -1 : x >= f.x1 - EDGE_PX ? 1 : 0, dy = y <= f.y0 + EDGE_PX ? -1 : y >= f.y1 - EDGE_PX ? 1 : 0;
-    const sig = dx + ',' + dy;
-    if (sig !== edgeWas) { edgeWas = sig; edgeSince = now; }
-    if (!dx && !dy) return [0, 0];
-    const byHud = (dx > 0 && f.hudR) || (dx < 0 && f.hudL) || (dy < 0 && f.hudT);
-    if (byHud && now - edgeSince < EDGE_WAIT) return [0, 0];
-    return [dx, dy];
+  function edgeDir() {
+    if (isTouch || !edgeOn || !edgePtr.in || !winFocus || document.hidden || gesture || !G) return [0, 0];
+    const g = gameRect(), x = edgePtr.x, y = edgePtr.y, z = edgePtr.ctrl ? EDGE_GUTTER : EDGE_PX;
+    if (x < g.x0 || x >= g.x1 || y < g.y0 || y >= g.y1) return [0, 0];
+    return [x < g.x0 + z ? -1 : x >= g.x1 - z ? 1 : 0, y < g.y0 + z ? -1 : y >= g.y1 - z ? 1 : 0];
   }
   let panPref = 'normal';
   try { const v = localStorage.getItem('rh-pan-speed'); if (PAN_SPEED[v]) panPref = v; } catch (_) {}
@@ -3962,7 +3983,7 @@ function draw() {
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
   const diagStart = (map, seed) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { set mapId(v) { mapId = v; }, setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
+  window.__ps = { set mapId(v) { mapId = v; }, setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have
