@@ -3428,9 +3428,10 @@ function draw() {
     if (top.length) L.push('  startup jobs (wall time; async ones overlap): ' + top.map(([k, o]) => `${k} ${o.n > 1 ? o.n + 'x ' : ''}${d(o.ms)}${o.n > 1 ? ' (max ' + d(o.max) + ')' : ''}`).join(' · '));
     const parts = GT.parts ? Object.entries(GT.parts).sort((x, y) => y[1] - x[1]).slice(0, 5) : [];
     if (parts.length) L.push('  loading frames\' main-thread time by part: ' + parts.map(([k, v]) => `${k} ${d(v)}`).join(' · '));
+    // (downloads run beside the main thread, so they are never what holds a frame: left out here)
     for (const [gap, at] of (F && F.gaps) || []) {
       if (gap < 250) continue;
-      const end = at + gap, inside = ev.filter((e) => e[2] > at && e[1] < end && !/fetch/.test(e[0]))   // (downloads run beside the thread: never what holds a frame).map((e) => [e[0], Math.min(e[2], end) - Math.max(e[1], at)]).filter((x) => x[1] > 20).sort((x, y) => y[1] - x[1]).slice(0, 4);
+      const end = at + gap, inside = ev.filter((e) => e[2] > at && e[1] < end && !/fetch/.test(e[0])).map((e) => [e[0], Math.min(e[2], end) - Math.max(e[1], at)]).filter((x) => x[1] > 20).sort((x, y) => y[1] - x[1]).slice(0, 4);
       L.push(`  frame of ${d(gap)} at ${r(at)}: ${inside.length ? inside.map(([k, v]) => `${k} ${d(v)}`).join(', ') : 'no timed job inside (untimed work: drawing set-up, the browser, or the system)'}`);
     }
     return L;
