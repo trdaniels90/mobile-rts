@@ -661,7 +661,7 @@ void main() {
     if (!etcExt && !rgba) return;
     const per = src.per, SH = src.SH, total = per * per, g = G, id = validMap(G.mapId);
     const R6 = S.res = { state: 'building', rgba, g, per, SH, total, done: 0, sheets: new Array(total), dims: new Array(total), over: new Map(), markAt: 0, redo: [], folding: 0, lastFold: 0, t0: performance.now(), from: { baked: 0, cache: 0, made: 0 },
-      tr: { t0: performance.now(), fetch: 0, fetchN: 0, first: 0, last: 0, up: 0, built: 0, marks0: 0, tick: 0, ticks: 0, ready: 0, workers: 0 } };   // (stage timings: ui.js #groundtest)
+      tr: { t0: performance.now(), fetch: 0, fetchN: 0, first: 0, last: 0, up: 0, built: 0, marks0: 0, tick: 0, ticks: 0, ready: 0, workers: 0, sheets: [] } };   // (stage timings: ui.js #groundtest)
     const key = (i) => new URL('etc/' + id + '/' + i + '.etc' + src.q, location.href).href;
     let cache = null;
     const one = async (i) => {
@@ -671,7 +671,7 @@ void main() {
       // large maps: the owner's iPhone got hot and was killed, 2026-11-29). Else this phone's cache, else compressed here.
       const f0 = performance.now();
       if (src.etc && !rgba) try { const r = await fetch(src.dir + i + '.etc' + src.q); if (r.ok) data = new Uint8Array(await r.arrayBuffer()); } catch (_) {}
-      if (data) { const f1 = performance.now(); R6.tr.fetch += f1 - f0; R6.tr.fetchN++; R6.tr.first = R6.tr.first || f1; R6.tr.last = f1; }
+      if (data) { const f1 = performance.now(); R6.tr.fetch += f1 - f0; R6.tr.fetchN++; R6.tr.first = R6.tr.first || f1; R6.tr.last = f1; R6.tr.sheets[i] = [f0, f1, 0, src.dir + i + '.etc']; }
       const fromBake = !!data;
       if (!data && cache && !rgba) try { const r = await cache.match(key(i)); if (r) data = new Uint8Array(await r.arrayBuffer()); } catch (_) {}
       if (data && data.length === (w4 >> 2) * (h4 >> 2) * 8) R6.from[fromBake ? 'baked' : 'cache']++;   // (where each sheet came from: RM.groundPath)
@@ -705,7 +705,7 @@ void main() {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       const u0 = performance.now();
       gl.compressedTexImage2D(gl.TEXTURE_2D, 0, etcExt.COMPRESSED_RGB8_ETC2, w4, h4, 0, data);
-      R6.tr.up += performance.now() - u0;
+      const u1 = performance.now(); R6.tr.up += u1 - u0; if (R6.tr.sheets[i]) { R6.tr.sheets[i][2] = u1; R6.tr.upMax = Math.max(R6.tr.upMax || 0, u1 - u0); }
       R6.sheets[i] = t; R6.dims[i] = [sx, sy, w4, h4]; R6.done++;
     };
     (async () => {

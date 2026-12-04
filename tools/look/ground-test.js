@@ -17,7 +17,7 @@ const VP = { desk: [1600, 900, 1, false], phone: [844, 390, 3, true] }[VIEW];
   for (const r of runs) {
     const [name, spec] = r.split(/=(.*)/s), [map, q0 = ''] = spec.split(/:(.*)/s);
     const nobake = /(^|&)nobake\b/.test(q0), q = q0.replace(/&?\bnobake\b/, '').replace(/^&/, '');   // (nobake: the remaster bake made unavailable, 404)
-    const ctx = await b.newContext({ viewport: { width: VP[0], height: VP[1] }, deviceScaleFactor: VP[2], hasTouch: VP[3], isMobile: VP[3] });
+    const ctx = await b.newContext({ viewport: { width: VP[0], height: VP[1] }, deviceScaleFactor: VP[2], hasTouch: VP[3], isMobile: VP[3], serviceWorkers: process.env.SW ? 'allow' : 'block' });   // (no offline cache by default: a cold first visit, and NET throttling reaches every download)
     const p = await ctx.newPage(), errs = [], bytes = {};
     // CPU=n: the CPU slowed n times (a phone's main thread); NET=mbps: the download limited to that (Chrome DevTools Protocol).
     if (process.env.CPU || process.env.NET) {

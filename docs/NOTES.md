@@ -4667,6 +4667,15 @@ before; the ground, crag and sprite bakes' `--check` pass).
     yard's: 2 marks folding 10 tiles on Three Crossings, each a readPixels and a worker encode). In headless Chrome the
     whole thing is 3.3-3.6 s (sheets +1.5 to +2.7 s, marks 0.4 s); which stage takes the phone's extra 25 s is what the
     next iPhone card will show.
+  - Per sheet (2026-12-04, Codex handoff): the card's "sheets on the network" line sets each compressed sheet's download
+    end (Resource Timing `responseEnd`) against when the game had its bytes (gl.js `tr.sheets`) and its GPU upload, so
+    download, the main thread's wait and upload separate. `tools/look/ground-test.js` blocks the service worker by default
+    (a cold first visit; it also bypassed Chrome's network throttling, so `NET=` did nothing), `SW=1` keeps it. Emulated on
+    Three Crossings: download-bound at 10 Mbps (sheets downloaded by +8.4 s, under 1 s of main-thread wait, playable 9.1-9.4
+    s), main-thread-bound at 6x CPU (6-7 s of wait after download added up, worst 1.25-1.47 s a sheet, behind long
+    frames: 2.9-3 s as the battle is made, ~0.8 s about +7 s), both together 12.6-14.2 s; the marks stage 0.3-1 s; the GPU
+    upload unmeasurable there (software). The two sheet lanes ask for the next sheet only once the last is uploaded, so
+    on a slow phone the main thread's long frames also hold back the downloads.
 - **Units (`?remaster=units`):** `tools/bake-sprites.js <repo> --rm [--check]` bakes `sprites-rm/allies{0,1,2}.webp` and
   `normals-rm/allies0.webp` (shared by the colours) exactly as `--hd` does (models at 4x detail, pictures at 2x, soft shadows,
   normal maps), but only the Allied Medium Tank (hull and turret, 32 facings), Rifleman (16 poses x 16 facings), Ore Refinery,

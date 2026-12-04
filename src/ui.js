@@ -3396,6 +3396,23 @@ function draw() {
     first('crags', typeof cliffsReady !== 'function' || cliffsReady()); first('ready', ready);
     if (rs === 'building') { const st = GLR.resStats && GLR.resStats(); if (st && st.state === 'marks') first('marks', true); }
   }
+  // The compressed sheets one by one: when each download finished on the network (Resource Timing responseEnd), when the
+  // game had its bytes (gl.js, after the main thread got round to it) and when it was on the GPU: download against the
+  // main thread's wait against the upload.
+  function gtSheetLines(tr, r, d) {
+    const sh = (tr.sheets || []).filter(Boolean);
+    if (!sh.length || !performance.getEntriesByType) return [];
+    const ends = new Map();
+    for (const e of performance.getEntriesByType('resource')) { const u = new URL(e.name, location.href); ends.set(u.pathname.replace(/^\//, ''), Math.max(ends.get(u.pathname.replace(/^\//, '')) || 0, e.responseEnd)); }
+    let netLast = 0, startFirst = Infinity, lag = 0, lagMax = 0, n = 0;
+    for (const [f0, f1, , path] of sh) {
+      startFirst = Math.min(startFirst, f0);
+      const pathOnly = new URL(path, location.href).pathname.replace(/^\//, ''), e = ends.get(pathOnly);
+      if (!e) continue;
+      n++; netLast = Math.max(netLast, e); const l = Math.max(0, f1 - Math.max(e, f0)); lag += l; lagMax = Math.max(lagMax, l);
+    }
+    return [`  sheets on the network: first asked ${r(startFirst)}, last downloaded ${n ? r(netLast) : '? (no Resource Timing)'} · bytes in the game's hands last ${r(tr.last)} (waiting on the main thread after download: ${d(lag)} added up, worst ${d(lagMax)}) · GPU upload worst ${d(tr.upMax || 0)} a sheet`];
+  }
   function gtStageText() {
     const F = loadFor, S = F && F.st, go = GT.goAt || (S && S.since);
     if (!S || !go) return [];
@@ -3404,6 +3421,7 @@ function draw() {
     const L = ['Loading stages (from Start Game):',
       `  battle made ${r(S.since)} (loading card starts) · sprites in ${r(S.sprites)} · crags in ${r(S.crags)} · ground in ${r(S.ground)} · everything in ${r(S.ready)}`];
     if (tr) L.push(`  compressed ground: started ${r(tr.t0)}, sheets fetched ${r(tr.first)} to ${r(tr.last)} (${tr.fetchN} sheets, ${d(tr.fetch)} of fetching added up), GPU upload ${d(tr.up)} on the main thread, all sheets in ${r(tr.built)}`,
+      ...gtSheetLines(tr, r, d),
       `  ground marks: ${tr.marks0} at the start, ${rsx.folds || 0} folded in, workers started ${r(tr.workers)}, ${tr.ticks} frames and ${d(tr.tick)} of main thread on them, ground ready ${r(tr.ready)} (state now ${rsx.state}${rsx.folding ? ', ' + rsx.folding + ' folding' : ''})`);
     else L.push(`  compressed ground: not used (${G.ground && G.ground.baked ? 'baked pictures' : 'painted live'})`);
     L.push(`  waiting for smooth frames: ${F.nSlow} frames over 250 ms (${d(F.slowMs || 0)} in all); longest ${(F.gaps || []).map((g) => g[0].toFixed(0) + ' ms at ' + r(g[1])).join(', ')}`,
