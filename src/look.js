@@ -865,7 +865,8 @@ function concreteDecal(tg, x, y, w, h, seed, type) {
     if (dist > reach) continue;
     const edge = Math.min(1, (reach - dist) / 6), f = conNoise(px, py, 3, 65), grain = hash3(px, py, 67);
     if (typeof RM_GROUND !== 'undefined' && RM_GROUND && !snow) {   // (remaster: smooth trodden earth, a soft edge instead of a dithered one, no pale pebbles)
-      const t = 64 + f * 16 + grain * 3, a = Math.min(1, edge * 1.25) * 255;
+      // (revision, RM_GROUND 2: mottled at about 9 px, like the open earth, the fine grain still low)
+      const t = RM_GROUND > 1 ? 58 + conNoise(px, py, 9, 71) * 20 + f * 6 + grain * 3 : 64 + f * 16 + grain * 3, a = Math.min(1, edge * 1.25) * 255;
       d[q] = t; d[q + 1] = t * 0.85; d[q + 2] = t * 0.64; d[q + 3] = a;
       continue;
     }

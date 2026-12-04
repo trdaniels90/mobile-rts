@@ -61,13 +61,14 @@ const HD = (() => {
 const RM = (() => {
   const m = typeof location !== 'undefined' && /[?&]remaster=([a-z0-9,]+)/.exec(location.search);
   const v = m ? m[1].split(',') : [], all = v.includes('1') || v.includes('all');
-  const R = { terrain: all || v.includes('terrain'), units: all || v.includes('units'), sidebar: all || v.includes('sidebar') };
+  const R = { terrain: all || v.includes('terrain') || v.includes('terrain1'), units: all || v.includes('units'), sidebar: all || v.includes('sidebar') };
+  R.tv = v.includes('terrain1') ? 1 : 2;   // (terrain1: the first pass, f729aeb, kept for comparison; else the revision)
   R.any = R.terrain || R.units || R.sidebar;
   R.st = { sprites: 0, bytes: 0, loadMs: 0, cutMs: 0, tex: 0, texSd: 0 };
   R.stats = () => ({ terrain: R.terrain, units: R.units, sidebar: R.sidebar, ...R.st });
   return R;
 })();
-const RM_GROUND = RM.terrain;
+const RM_GROUND = RM.terrain ? RM.tv : 0;   // (0 off, 1 the first pass, 2 the revision)
 // The ground's pixels per world pixel (HD ground: HD.K), and how much of the half-size grass blades HD ground mixes in.
 const GK = HD.ground ? HD.K : 1, HD_FINE = 0.3;
 // The frame's pixels per view pixel: 1, or HD.K while WebGL draws an HD frame (gl.js sets it; the 2D way keeps 1).
@@ -420,10 +421,16 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas) {
         if (sp > (RG ? 0.998 : 0.992)) col = GRASS[4];
         const near = nearFlag[Math.min(MAP - 1, Math.max(0, Math.round(fy))) * MAP + Math.min(MAP - 1, Math.max(0, Math.round(fx)))];
         const dv = near & 1 ? bil(dirt, fx, fy) + (hh - 0.5) * 0.3 + (sp - 0.5) * (SOFT ? 0.03 : 0.12) : 0;
-        if (RG && dv > 0.34) {   // (remaster: a firmer edge, about 5 px, a darker trodden rim on the grass side, then smooth earth)
-          const e = pickTone(EARTH, hh * 1.25 - 0.08 + (sp - 0.5) * 0.12), k = sm(Math.min(1, (dv - 0.34) / 0.1)), wear = 1 - 0.26 * Math.sin(Math.min(1, k * 1.6) * Math.PI);
+        // (remaster revision, RG 2: the edge meanders at 10-20 px and its width varies, 4 to 10 px, so the hard straight
+        // edges soften in places; the earth gets 10 and 20 px mottling back, the fine grain kept low)
+        const R2 = RG > 1 && dv > 0.2, n1 = R2 ? noise(N1, x, y) : 0.5, mid = R2 ? noise(N1, x * 0.5 + 331, y * 0.5 + 173) : 0.5;
+        const dvE = R2 ? dv + (n1 - 0.5) * 0.2 + (mid - 0.5) * 0.16 : dv, e0 = R2 ? 0.31 : 0.34, ew = R2 ? 0.1 + 0.15 * noise(N2, x + 31, y + 17) : 0.1;
+        if (RG && dvE > e0) {   // (remaster: a firmer edge, about 5 px, a darker trodden rim on the grass side, then smooth earth)
+          const e = pickTone(EARTH, R2 ? hh * 1.2 - 0.08 + (mid - 0.5) * 0.6 + (n1 - 0.5) * 0.3 + (sp - 0.5) * 0.1 : hh * 1.25 - 0.08 + (sp - 0.5) * 0.12);
+          const k = sm(Math.min(1, (dvE - e0) / ew)), wear = 1 - (R2 ? 0.26 - ew * 0.6 : 0.26) * Math.sin(Math.min(1, k * 1.6) * Math.PI);
           col = [(col[0] + (e[0] - col[0]) * k) * wear, (col[1] + (e[1] - col[1]) * k) * wear, (col[2] + (e[2] - col[2]) * k) * wear];
-          if (sp > 0.988 && k > 0.9) col = [col[0] * 0.78, col[1] * 0.78, col[2] * 0.8];   // a pebble now and then
+          if (R2 && mid > 0.66 && k > 0.5) { const c = 1 - (mid - 0.66) * 0.35; col = [col[0] * c, col[1] * c, col[2] * c]; }   // churned, darker patches
+          if (sp > 0.988 && k > 0.9) col = R2 ? [col[0] * 0.86, col[1] * 0.86, col[2] * 0.88] : [col[0] * 0.78, col[1] * 0.78, col[2] * 0.8];   // a pebble now and then
         } else if (SOFT && dv > 0.3) {   // (look.js test: grass fades into dirt over a band, worn and darker at the edge)
           const e = pickTone(EARTH, hh * 1.2 - 0.1 + (sp - 0.5) * 0.6), k = sm(Math.min(1, (dv - 0.3) / 0.2)), wear = 1 - 0.18 * Math.sin(k * Math.PI);
           col = [(col[0] + (e[0] - col[0]) * k) * wear, (col[1] + (e[1] - col[1]) * k) * wear, (col[2] + (e[2] - col[2]) * k) * wear];
@@ -1927,7 +1934,7 @@ function groundWorkers() {
   try {
     const src = ["'use strict';",
       `const CELL = ${CELL}, CLIFF_H = ${CLIFF_H}, GRASS_TILE = ${JSON.stringify(GRASS_TILE)}, GRASS_TILE_N = ${GRASS_TILE_N};`,
-      `const LOOK_SOFT = ${typeof LOOK_SOFT !== 'undefined' && !!LOOK_SOFT}, HD_FINE = ${HD_FINE}, RM_GROUND = ${!!RM_GROUND};`,
+      `const LOOK_SOFT = ${typeof LOOK_SOFT !== 'undefined' && !!LOOK_SOFT}, HD_FINE = ${HD_FINE}, RM_GROUND = ${RM_GROUND | 0};`,
       `const HILL_SHADE = ${typeof HILL_SHADE !== 'undefined' ? HILL_SHADE : 1};`,
       'let MAP = 0, WORLD = 0, NCELLS = 0;',
       ...[rng, groundPixels, cliffCells, paintCliffs, paintRuts, fordStone].map(String),

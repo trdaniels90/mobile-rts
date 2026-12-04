@@ -4620,6 +4620,21 @@ before; the ground, crag and sprite bakes' `--check` pass).
 - **iPhone check (pending, owner):** the diagnostics build has two DIAG flags for this, `Remaster prototype` (`remaster=1`) and
   `Remaster units` (`remaster=units`); its publish must then include `sprites-rm/` and `normals-rm/`. Steps are in the
   checkpoint for the owner (2026-12-03).
+- **Terrain revision (2026-12-04, review PR #19):** feedback on the first pass: roads and units read better, but the open dirt
+  round the base was too smooth against abrupt grass edges (worst on the phone). `RM_GROUND` is now 0 (off), 1 (the first
+  pass, `?remaster=terrain1`, kept only for comparison) or 2 (the revision, `?remaster=terrain` and `?remaster=1`). The
+  revision, in `groundPixels`: the earth gets 10 px and 20 px mottling back (`N1` and a half-scale copy), with darker churned
+  patches where the 20 px noise is high; the fine grain stays low and pebbles stay dark (no pale specks), so soldiers still
+  stand out. The grass-to-dirt edge meanders by 10-20 px noise and its width varies 4-10 px (`N2`), so the hard straight edges
+  soften in places; the trodden rim is fainter where the edge is wide. Roads (`paintRuts`) unchanged: the bed and ruts as in
+  the first pass. look.js `concreteDecal`'s worn ground mottled at about 9 px to match.
+  - Compared on the same staged scene (`tools/look/remaster-ab.js ... orig= pass1=remaster=terrain1 rev=remaster=terrain`,
+    then `VIEW=phone`): paused frame p50 73 / 71 / 75 ms, load 3.6-3.8 s, draw calls 18, in the container (relative only).
+  - Bakes rebaked for the painter's new source: byte for byte the same files, manifests only.
+  - **A Bridge Too Far cannot be baked:** it is a generated map (no `rows`), its ground seeded by each battle (`groundSeed`), so
+    no baked or phone-compressed ground can match a battle there; a phone trial of the remaster terrain on it paints live.
+    For a baked trial, use a fixed map (Three Crossings, Twin Lakes...) and a remaster bake (not built yet: the bakes would
+    need a `--rm` ground set beside `grounds/`).
 - **Units (`?remaster=units`):** `tools/bake-sprites.js <repo> --rm [--check]` bakes `sprites-rm/allies{0,1,2}.webp` and
   `normals-rm/allies0.webp` (shared by the colours) exactly as `--hd` does (models at 4x detail, pictures at 2x, soft shadows,
   normal maps), but only the Allied Medium Tank (hull and turret, 32 facings), Rifleman (16 poses x 16 facings), Ore Refinery,
