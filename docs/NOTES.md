@@ -4427,7 +4427,35 @@ columns (`#tabGrid`, scrolls; the arrows under it scroll it), the support powers
 - **Fix found on the way:** a new battle reset the card signatures without the tab ones, which left the grid empty (fixed in
   both resets).
 - **Test hooks:** `__ps.setTab`, `__ps.tab`, `__ps.stripTypes`.
-- **Test:** `tools/sim/pc-sidebar.js` (README). Screenshots: `tools/sim/pc-sidebar-shots.js`, kept as `plans/img/pc-sidebar-*.png`.
+- **Polish (owner, 2026-12-04, second pass):**
+  - **Card pictures** (`tabCameoURL` in art.js; the model choice shared with the usual cameo through `cameoModel`): 88 x 44,
+    drawn at 2x and shrunk smoothly, the model as large as the picture allows (up to 1.6x its cameo size, 1.25x for
+    structures), centred on a plain radial gunmetal ground (blue for ships and yards) with a soft shadow, drawn brighter
+    (`brightness(1.2) saturate(1.12)` where the canvas has filters). Walls and powers keep the usual cameo. Rows 67 px (78 px
+    on big screens): picture 43 px, name strip 24 px.
+  - **Corners and edges:** count top left, price top right, progress a 4 px bar along the picture's foot (the darkening
+    clock is gone from the grid). Tags sit just above that bar, clear of the price and the name: READY green, ON HOLD amber,
+    QUEUED slate. The card at work gets a blue frame, a ready one green, one on hold amber.
+  - **Dim means "cannot be ordered now"** (the tabbed sidebar only): another structure in the same queue (the queue takes one
+    at a time), or for units QUEUE FULL (`QUEUE_MAX`), MAX (`max` reached) or PADS FULL (`padRoom`), each named in the tag.
+    Another unit in the queue no longer dims the rest (they can be queued). Touch screens and production dim as before.
+  - **Tabs:** the open tab solid gold; a closed tab with a structure ready: one small green light in its corner (its word
+    green); a tab at work: a thin bar along its foot (amber on hold), never the light.
+  - **Support powers tray (`updateTray`):** a fixed height (59 px: heading and one row of four slots) above AUTO. Up to four
+    powers fill the slots; past four, three slots and MORE ("+n", and a green "n ready" when powers it hides are ready).
+    MORE opens a panel (`#powerMore`, `openMore`) above the tray, as wide as it, over the grid (the grid does not move or
+    shrink), listing every power with its state (READY or charge %) and a pin; it scrolls when taller than the room up to the
+    top strip; Esc, a click elsewhere, MORE again or starting a power close it. A power started from the panel targets as from
+    a slot (`cameoAction`), a right-click on a row calls it off (`cameoCancel`).
+  - **Pins:** the pin on a slot (on hover; always, in gold, once pinned) or in the panel. Pinned powers take the first slots in
+    pin order, then the rest in their usual order, so nothing moves as charges run. At most three (the slots MORE leaves).
+    Kept on the device: `localStorage['rh-power-pins']`, a list like `["pw:bomb"]`.
+  - **Tooltips (`tipText`):** name, what it does, "Target: ..." and the state: "Ready: click, then pick the spot",
+    "Charging n%, ready in m:ss" (the time at half speed on low power, said so), "Needs an Airfield", "Needs its upgrade at the
+    Tech Center", or for Air Assault "Needs a transport helicopter" / "Needs n idle infantry by a Barracks". The same tooltip on
+    the panel's rows. A power without words in `POWER_TIP` may carry `does` and `target` itself.
+- **Test:** `tools/sim/pc-sidebar.js` and `tools/sim/pc-powers.js` (README). Screenshots: `tools/sim/pc-sidebar-shots.js`, kept in
+  `plans/img/pc-sidebar-*.jpg` and `plans/img/pc-powers-*.png`.
 
 ## PC controls, pass 5: the structure panel over the structure, Repair and Sell modes (2026-12-04, not released, PC test build on computers only, both modes, input and looks only)
 
