@@ -171,14 +171,14 @@ const NetCore = (() => {
     for (const f of fx) f.sent = true;
     const ev = events; events = [];
     for (const P of peers) {
-      if (P.every > 1) {   // (a slower peer: this round's sounds and effects wait for its next snapshot)
-        if (P.fxq) { P.fxq.push(...fx); P.evq.push(...ev); } else { P.fxq = fx.slice(); P.evq = ev.slice(); }
-        if ((P.round = (P.round || 0) + 1) % P.every) continue;
-        const f = P.fxq, e = P.evq; P.fxq = P.evq = null;
-        send(P, snapshot(P, f, e));
-        continue;
-      }
-      if (ready(P)) send(P, snapshot(P, fx, ev));
+      // A peer left out of this round keeps its sounds and effects for its next snapshot: a slower peer (every: a snapshot
+      // every nth round) or one held (hold: the game server's rounds for its replay recorder alone, server.js tick).
+      const skip = P.hold || (P.every > 1 && (P.round = (P.round || 0) + 1) % P.every);
+      if (skip || P.fxq) { if (P.fxq) { P.fxq.push(...fx); P.evq.push(...ev); } else { P.fxq = fx.slice(); P.evq = ev.slice(); } }
+      if (skip) continue;
+      let f = fx, e = ev;
+      if (P.fxq) { f = P.fxq; e = P.evq; P.fxq = P.evq = null; }
+      if (P.every > 1 || ready(P)) send(P, snapshot(P, f, e));
     }
   }
 

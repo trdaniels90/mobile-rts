@@ -458,6 +458,7 @@ function recClose(r) {
 }
 function recStart(R, seed, sides) {
   recDrop(R);
+  R.recT = 0;
   R.rec = { k: 0, parts: [], seed, sides, size: 0, T0: Math.round(R.G.t * 100) / 100, t0: R.G.t,
     meta: { mode: R.mode, map: R.map, battle: R.match || null, players: sides.map(({ name, faction, ally, ai, diff }) => ({ name: ai ? null : name, faction, ally, ai, diff })) } };
   recOpen(R);
@@ -535,11 +536,15 @@ function saveReplay(R, s) {
   });
 }
 
-function broadcastSnaps(R, all) {
+// live: the players and spectators get this round; rec: the replay recorder does (a peer left out keeps its sounds and
+// effects for its next round: netcore.js `hold`).
+function broadcastSnaps(R, all, live = true, rec = true) {
   const seats = R.seats.concat(R.specs).filter((s) => s.ws && s.peer);
   const of = new Map(seats.map((s) => [s.peer, s]));
-  recRotate(R);
+  if (rec) recRotate(R);
   const B = R.battle, rp = R.rec && R.rec.P;
+  for (const s of seats) s.peer.hold = !live;
+  if (rp) rp.hold = !rec;
   R.NetCore.snapshots(seats.map((s) => s.peer).concat(rp ? [rp] : []), (P, snap) => {
     const txt = typeof snap === 'string' ? snap : JSON.stringify(snap);
     if (P === rp) { recLine(R, txt); return; }
@@ -625,12 +630,15 @@ function tick(R) {
     }
   }
   if (R.saveId && now - R.savedAt > SAVE_EVERY * 1000 / SPEED) saveBattle(R);
-  // Snapshots every SNAP seconds of battle (owner, 2026-12-03: replays at 10 a second). Counted in battle time, carrying the
-  // remainder: the loop's timer fires late (about every 44 ms, not 33), and counting its turns gave 7.5 a second.
-  if ((R.snapT -= stepped) <= 0) {
-    R.snapT = Math.max(0, R.snapT + SNAP);
-    try { broadcastSnaps(R); } catch (e) { noteError(R, 'snapshot', e); }
-  }
+  // Players' snapshots: every third turn of the loop (SNAP / STEP), as released. The loop's timer fires late (about every
+  // 44 ms, not 33), so that is about 7.5 a second, and at a 3 v 3's peak six players' snapshots are the server's biggest cost
+  // (30-65 ms a round in this container), so it is left as it was. The replay recorder (R.rec) gets its own: every SNAP of
+  // battle time, carrying the remainder (owner, 2026-12-03: replays at 10 a second); its snapshot costs 7-12 ms at a peak.
+  const live = (R.snapT -= STEP * SPEED) <= 0;
+  if (live) R.snapT = SNAP;
+  const rec = !!(R.rec && (R.recT -= stepped) <= 0);
+  if (rec) R.recT = Math.max(0, R.recT + SNAP);
+  if (live || rec) { try { broadcastSnaps(R, false, live, rec); } catch (e) { noteError(R, 'snapshot', e); } }
 }
 
 // A phone's connection went away. In a battle its seat is kept for it to come back.
