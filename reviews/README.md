@@ -33,3 +33,4 @@ How the images were made:
 - Headless Chromium with software WebGL, desktop 1536 × 1024 at DPR 1 unless the image says otherwise, HD on.
 - Copper Bluffs, with the same camera, time, units and random seed across revisions.
 - "Native 4×" means zoom 2 at DPR 2, the bridge artwork's delivery scale.
+| V13: HD rendering quality investigation (no game change) | `v13/hd-quality-investigation/` (previews in `review-preview/`) | the Phase 3 blur traced to the emergency low-resolution mode; forced 1×, 2×, 3× and adaptive on iPhone and desktop; the 4× tank against the game | `docs/v13-hd-quality-investigation.md` |

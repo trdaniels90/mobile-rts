@@ -1,0 +1,85 @@
+{
+ "iphone-forced1": {
+  "screen": 7.5,
+  "canvas": 2.5,
+  "frame": 2.5,
+  "level": 4,
+  "kept_game": 0.312,
+  "kept_canvas": 0.439
+ },
+ "iphone-forced2": {
+  "screen": 7.5,
+  "canvas": 5,
+  "frame": 5,
+  "level": 4,
+  "kept_game": 0.484,
+  "kept_canvas": 0.767
+ },
+ "iphone-forced3-native": {
+  "screen": 7.5,
+  "canvas": 7.5,
+  "frame": 7.5,
+  "level": 4,
+  "kept_game": 0.67
+ },
+ "iphone-adaptive": {
+  "screen": 7.5,
+  "canvas": 2.5,
+  "frame": 1,
+  "level": 1,
+  "kept_game": 0.247,
+  "kept_canvas": 0.439,
+  "kept_frame": 0.27
+ },
+ "desk3-forced1": {
+  "screen": 7.5,
+  "canvas": 2.5,
+  "frame": 2.5,
+  "level": 4,
+  "kept_game": 0.326,
+  "kept_canvas": 0.439
+ },
+ "desk3-forced2": {
+  "screen": 7.5,
+  "canvas": 5,
+  "frame": 5,
+  "level": 4,
+  "kept_game": 0.487,
+  "kept_canvas": 0.767
+ },
+ "desk3-forced3-native": {
+  "screen": 7.5,
+  "canvas": 7.5,
+  "frame": 7.5,
+  "level": 4,
+  "kept_game": 0.681
+ },
+ "desk3-adaptive": {
+  "screen": 7.5,
+  "canvas": 7.5,
+  "frame": 7.5,
+  "level": 4,
+  "kept_game": 0.675
+ },
+ "desk1-native": {
+  "screen": 2.5,
+  "canvas": 2.5,
+  "frame": 2.5,
+  "level": 4,
+  "kept_game": 0.712
+ },
+ "desk1-adaptive": {
+  "screen": 2.5,
+  "canvas": 2.5,
+  "frame": 2.5,
+  "level": 4,
+  "kept_game": 0.706
+ },
+ "iphone-forced3-flatlight": {
+  "screen": 7.5,
+  "canvas": 7.5,
+  "frame": 7.5,
+  "level": 4,
+  "kept_game": 0.67
+ }
+}

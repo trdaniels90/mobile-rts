@@ -1,0 +1,798 @@
+[
+ {
+  "id": "iphone-forced1",
+  "dev": "iphone",
+  "query": "fixres=1",
+  "dpr": 1,
+  "adaptive": false,
+  "cssViewport": [
+   750,
+   342
+  ],
+  "devicePixelRatio": 3,
+  "canvasCss": [
+   598,
+   322
+  ],
+  "canvasPx": [
+   598,
+   322
+  ],
+  "glCanvasPx": [
+   598,
+   322
+  ],
+  "dprUsed": 1,
+  "dprMode": 1,
+  "zoom": 2.5,
+  "screenPxPerGamePx": 7.5,
+  "canvasPxPerGamePx": 2.5,
+  "frame": {
+   "w": 605,
+   "h": 328,
+   "canvas": [
+    598,
+    322
+   ],
+   "rs": 2.5,
+   "dpr": 1,
+   "zoom": 2.5,
+   "v11": true,
+   "filter": "mip",
+   "oneToOne": true
+  },
+  "frameRS": 2.5,
+  "rsDown": null,
+  "lite": true,
+  "resChanges": 0,
+  "renderer": "V11",
+  "vehicleLevel": 4,
+  "hullFramePx": [
+   108,
+   60
+  ],
+  "groundK": 2,
+  "groundBakedHD": true,
+  "groundResident": "ready",
+  "residentK": 2,
+  "spriteSheetsHD": true,
+  "hdFK": 4,
+  "hdK": 2,
+  "tankCss": [
+   291.92893218813447,
+   166.85786437626916
+  ],
+  "canvasRect": [
+   0,
+   20,
+   598,
+   322
+  ],
+  "gameT": 6.8,
+  "errs": []
+ },
+ {
+  "id": "iphone-forced2",
+  "dev": "iphone",
+  "query": "fixres=1",
+  "dpr": 2,
+  "adaptive": false,
+  "cssViewport": [
+   750,
+   342
+  ],
+  "devicePixelRatio": 3,
+  "canvasCss": [
+   598,
+   322
+  ],
+  "canvasPx": [
+   1196,
+   644
+  ],
+  "glCanvasPx": [
+   1196,
+   644
+  ],
+  "dprUsed": 2,
+  "dprMode": 2,
+  "zoom": 2.5,
+  "screenPxPerGamePx": 7.5,
+  "canvasPxPerGamePx": 5,
+  "frame": {
+   "w": 1210,
+   "h": 655,
+   "canvas": [
+    1196,
+    644
+   ],
+   "rs": 5,
+   "dpr": 2,
+   "zoom": 2.5,
+   "v11": true,
+   "filter": "mip",
+   "oneToOne": true
+  },
+  "frameRS": 5,
+  "rsDown": null,
+  "lite": true,
+  "resChanges": 1,
+  "renderer": "V11",
+  "vehicleLevel": 4,
+  "hullFramePx": [
+   108,
+   60
+  ],
+  "groundK": 2,
+  "groundBakedHD": true,
+  "groundResident": "ready",
+  "residentK": 2,
+  "spriteSheetsHD": true,
+  "hdFK": 4,
+  "hdK": 2,
+  "tankCss": [
+   291.92893218813447,
+   166.85786437626916
+  ],
+  "canvasRect": [
+   0,
+   20,
+   598,
+   322
+  ],
+  "gameT": 4.3,
+  "errs": []
+ },
+ {
+  "id": "iphone-forced3-native",
+  "dev": "iphone",
+  "query": "fixres=1",
+  "dpr": 3,
+  "adaptive": false,
+  "cssViewport": [
+   750,
+   342
+  ],
+  "devicePixelRatio": 3,
+  "canvasCss": [
+   598,
+   322
+  ],
+  "canvasPx": [
+   1794,
+   966
+  ],
+  "glCanvasPx": [
+   1794,
+   966
+  ],
+  "dprUsed": 3,
+  "dprMode": 3,
+  "zoom": 2.5,
+  "screenPxPerGamePx": 7.5,
+  "canvasPxPerGamePx": 7.5,
+  "frame": {
+   "w": 1815,
+   "h": 983,
+   "canvas": [
+    1794,
+    966
+   ],
+   "rs": 7.5,
+   "dpr": 3,
+   "zoom": 2.5,
+   "v11": true,
+   "filter": "mip",
+   "oneToOne": true
+  },
+  "frameRS": 7.5,
+  "rsDown": null,
+  "lite": false,
+  "resChanges": 1,
+  "renderer": "V11",
+  "vehicleLevel": 4,
+  "hullFramePx": [
+   108,
+   60
+  ],
+  "groundK": 2,
+  "groundBakedHD": true,
+  "groundResident": "ready",
+  "residentK": 2,
+  "spriteSheetsHD": true,
+  "hdFK": 4,
+  "hdK": 2,
+  "tankCss": [
+   291.92893218813447,
+   166.85786437626916
+  ],
+  "canvasRect": [
+   0,
+   20,
+   598,
+   322
+  ],
+  "gameT": 2,
+  "errs": []
+ },
+ {
+  "id": "iphone-adaptive",
+  "dev": "iphone",
+  "query": "",
+  "dpr": null,
+  "adaptive": true,
+  "cssViewport": [
+   750,
+   342
+  ],
+  "devicePixelRatio": 3,
+  "canvasCss": [
+   598,
+   322
+  ],
+  "canvasPx": [
+   598,
+   322
+  ],
+  "glCanvasPx": [
+   598,
+   322
+  ],
+  "dprUsed": 1,
+  "dprMode": "auto",
+  "zoom": 2.5,
+  "screenPxPerGamePx": 7.5,
+  "canvasPxPerGamePx": 2.5,
+  "frame": {
+   "w": 242,
+   "h": 131,
+   "canvas": [
+    598,
+    322
+   ],
+   "rs": 1,
+   "dpr": 1,
+   "zoom": 2.5,
+   "v11": true,
+   "filter": "mip",
+   "oneToOne": false
+  },
+  "frameRS": 1,
+  "rsDown": {
+   "t": 24,
+   "gpu": 0,
+   "ms": 136.5
+  },
+  "lite": true,
+  "resChanges": 3,
+  "renderer": "V11",
+  "vehicleLevel": 1,
+  "hullFramePx": [
+   27,
+   15
+  ],
+  "groundK": 2,
+  "groundBakedHD": true,
+  "groundResident": "ready",
+  "residentK": 2,
+  "spriteSheetsHD": true,
+  "hdFK": 4,
+  "hdK": 2,
+  "tankCss": [
+   291.92893218813447,
+   166.85786437626916
+  ],
+  "canvasRect": [
+   0,
+   20,
+   598,
+   322
+  ],
+  "gameT": 40.7,
+  "errs": []
+ },
+ {
+  "id": "desk3-forced1",
+  "dev": "desk3",
+  "query": "fixres=1",
+  "dpr": 1,
+  "adaptive": false,
+  "cssViewport": [
+   1440,
+   810
+  ],
+  "devicePixelRatio": 3,
+  "canvasCss": [
+   1264,
+   788
+  ],
+  "canvasPx": [
+   1264,
+   788
+  ],
+  "glCanvasPx": [
+   1264,
+   788
+  ],
+  "dprUsed": 1,
+  "dprMode": 1,
+  "zoom": 2.5,
+  "screenPxPerGamePx": 7.5,
+  "canvasPxPerGamePx": 2.5,
+  "frame": {
+   "w": 1270,
+   "h": 795,
+   "canvas": [
+    1264,
+    788
+   ],
+   "rs": 2.5,
+   "dpr": 1,
+   "zoom": 2.5,
+   "v11": true,
+   "filter": "mip",
+   "oneToOne": true
+  },
+  "frameRS": 2.5,
+  "rsDown": null,
+  "lite": true,
+  "resChanges": 0,
+  "renderer": "V11",
+  "vehicleLevel": 4,
+  "hullFramePx": [
+   108,
+   60
+  ],
+  "groundK": 2,
+  "groundBakedHD": true,
+  "groundResident": "off",
+  "residentK": null,
+  "spriteSheetsHD": true,
+  "hdFK": 4,
+  "hdK": 2,
+  "tankCss": [
+   624.9289321881345,
+   401.8578643762687
+  ],
+  "canvasRect": [
+   0,
+   22,
+   1264,
+   788
+  ],
+  "gameT": 5.2,
+  "errs": []
+ },
+ {
+  "id": "desk3-forced2",
+  "dev": "desk3",
+  "query": "fixres=1",
+  "dpr": 2,
+  "adaptive": false,
+  "cssViewport": [
+   1440,
+   810
+  ],
+  "devicePixelRatio": 3,
+  "canvasCss": [
+   1264,
+   788
+  ],
+  "canvasPx": [
+   2528,
+   1576
+  ],
+  "glCanvasPx": [
+   2528,
+   1576
+  ],
+  "dprUsed": 2,
+  "dprMode": 2,
+  "zoom": 2.5,
+  "screenPxPerGamePx": 7.5,
+  "canvasPxPerGamePx": 5,
+  "frame": {
+   "w": 2540,
+   "h": 1590,
+   "canvas": [
+    2528,
+    1576
+   ],
+   "rs": 5,
+   "dpr": 2,
+   "zoom": 2.5,
+   "v11": true,
+   "filter": "mip",
+   "oneToOne": true
+  },
+  "frameRS": 5,
+  "rsDown": null,
+  "lite": false,
+  "resChanges": 1,
+  "renderer": "V11",
+  "vehicleLevel": 4,
+  "hullFramePx": [
+   108,
+   60
+  ],
+  "groundK": 2,
+  "groundBakedHD": true,
+  "groundResident": "off",
+  "residentK": null,
+  "spriteSheetsHD": true,
+  "hdFK": 4,
+  "hdK": 2,
+  "tankCss": [
+   624.9289321881345,
+   401.8578643762687
+  ],
+  "canvasRect": [
+   0,
+   22,
+   1264,
+   788
+  ],
+  "gameT": 2.6,
+  "errs": []
+ },
+ {
+  "id": "desk3-forced3-native",
+  "dev": "desk3",
+  "query": "fixres=1",
+  "dpr": 3,
+  "adaptive": false,
+  "cssViewport": [
+   1440,
+   810
+  ],
+  "devicePixelRatio": 3,
+  "canvasCss": [
+   1264,
+   788
+  ],
+  "canvasPx": [
+   3792,
+   2364
+  ],
+  "glCanvasPx": [
+   3792,
+   2364
+  ],
+  "dprUsed": 3,
+  "dprMode": 3,
+  "zoom": 2.5,
+  "screenPxPerGamePx": 7.5,
+  "canvasPxPerGamePx": 7.5,
+  "frame": {
+   "w": 3810,
+   "h": 2385,
+   "canvas": [
+    3792,
+    2364
+   ],
+   "rs": 7.5,
+   "dpr": 3,
+   "zoom": 2.5,
+   "v11": true,
+   "filter": "mip",
+   "oneToOne": true
+  },
+  "frameRS": 7.5,
+  "rsDown": null,
+  "lite": false,
+  "resChanges": 1,
+  "renderer": "V11",
+  "vehicleLevel": 4,
+  "hullFramePx": [
+   108,
+   60
+  ],
+  "groundK": 2,
+  "groundBakedHD": true,
+  "groundResident": "off",
+  "residentK": null,
+  "spriteSheetsHD": true,
+  "hdFK": 4,
+  "hdK": 2,
+  "tankCss": [
+   624.9289321881345,
+   401.8578643762687
+  ],
+  "canvasRect": [
+   0,
+   22,
+   1264,
+   788
+  ],
+  "gameT": 2.5,
+  "errs": []
+ },
+ {
+  "id": "desk3-adaptive",
+  "dev": "desk3",
+  "query": "",
+  "dpr": null,
+  "adaptive": true,
+  "cssViewport": [
+   1440,
+   810
+  ],
+  "devicePixelRatio": 3,
+  "canvasCss": [
+   1264,
+   788
+  ],
+  "canvasPx": [
+   3792,
+   2364
+  ],
+  "glCanvasPx": [
+   3792,
+   2364
+  ],
+  "dprUsed": 3,
+  "dprMode": "auto",
+  "zoom": 2.5,
+  "screenPxPerGamePx": 7.5,
+  "canvasPxPerGamePx": 7.5,
+  "frame": {
+   "w": 3810,
+   "h": 2385,
+   "canvas": [
+    3792,
+    2364
+   ],
+   "rs": 7.5,
+   "dpr": 3,
+   "zoom": 2.5,
+   "v11": true,
+   "filter": "mip",
+   "oneToOne": true
+  },
+  "frameRS": 7.5,
+  "rsDown": null,
+  "lite": false,
+  "resChanges": 1,
+  "renderer": "V11",
+  "vehicleLevel": 4,
+  "hullFramePx": [
+   108,
+   60
+  ],
+  "groundK": 2,
+  "groundBakedHD": true,
+  "groundResident": "off",
+  "residentK": null,
+  "spriteSheetsHD": true,
+  "hdFK": 4,
+  "hdK": 2,
+  "tankCss": [
+   624.9289321881345,
+   401.8578643762687
+  ],
+  "canvasRect": [
+   0,
+   22,
+   1264,
+   788
+  ],
+  "gameT": 9,
+  "errs": []
+ },
+ {
+  "id": "desk1-native",
+  "dev": "desk1",
+  "query": "fixres=1",
+  "dpr": null,
+  "adaptive": false,
+  "cssViewport": [
+   1440,
+   810
+  ],
+  "devicePixelRatio": 1,
+  "canvasCss": [
+   1264,
+   788
+  ],
+  "canvasPx": [
+   1264,
+   788
+  ],
+  "glCanvasPx": [
+   1264,
+   788
+  ],
+  "dprUsed": 1,
+  "dprMode": "auto",
+  "zoom": 2.5,
+  "screenPxPerGamePx": 2.5,
+  "canvasPxPerGamePx": 2.5,
+  "frame": {
+   "w": 1270,
+   "h": 795,
+   "canvas": [
+    1264,
+    788
+   ],
+   "rs": 2.5,
+   "dpr": 1,
+   "zoom": 2.5,
+   "v11": true,
+   "filter": "mip",
+   "oneToOne": true
+  },
+  "frameRS": 2.5,
+  "rsDown": null,
+  "lite": true,
+  "resChanges": 0,
+  "renderer": "V11",
+  "vehicleLevel": 4,
+  "hullFramePx": [
+   108,
+   60
+  ],
+  "groundK": 2,
+  "groundBakedHD": true,
+  "groundResident": "off",
+  "residentK": null,
+  "spriteSheetsHD": true,
+  "hdFK": 4,
+  "hdK": 2,
+  "tankCss": [
+   624.9289321881345,
+   401.8578643762687
+  ],
+  "canvasRect": [
+   0,
+   22,
+   1264,
+   788
+  ],
+  "gameT": 3.4,
+  "errs": []
+ },
+ {
+  "id": "desk1-adaptive",
+  "dev": "desk1",
+  "query": "",
+  "dpr": null,
+  "adaptive": true,
+  "cssViewport": [
+   1440,
+   810
+  ],
+  "devicePixelRatio": 1,
+  "canvasCss": [
+   1264,
+   788
+  ],
+  "canvasPx": [
+   1264,
+   788
+  ],
+  "glCanvasPx": [
+   1264,
+   788
+  ],
+  "dprUsed": 1,
+  "dprMode": "auto",
+  "zoom": 2.5,
+  "screenPxPerGamePx": 2.5,
+  "canvasPxPerGamePx": 2.5,
+  "frame": {
+   "w": 1270,
+   "h": 795,
+   "canvas": [
+    1264,
+    788
+   ],
+   "rs": 2.5,
+   "dpr": 1,
+   "zoom": 2.5,
+   "v11": true,
+   "filter": "mip",
+   "oneToOne": true
+  },
+  "frameRS": 2.5,
+  "rsDown": null,
+  "lite": true,
+  "resChanges": 0,
+  "renderer": "V11",
+  "vehicleLevel": 4,
+  "hullFramePx": [
+   108,
+   60
+  ],
+  "groundK": 2,
+  "groundBakedHD": true,
+  "groundResident": "off",
+  "residentK": null,
+  "spriteSheetsHD": true,
+  "hdFK": 4,
+  "hdK": 2,
+  "tankCss": [
+   624.9289321881345,
+   401.8578643762687
+  ],
+  "canvasRect": [
+   0,
+   22,
+   1264,
+   788
+  ],
+  "gameT": 13.6,
+  "errs": []
+ },
+ {
+  "id": "iphone-forced3-flatlight",
+  "dev": "iphone",
+  "query": "fixres=1&gl=flatlight",
+  "dpr": 3,
+  "adaptive": false,
+  "cssViewport": [
+   750,
+   342
+  ],
+  "devicePixelRatio": 3,
+  "canvasCss": [
+   598,
+   322
+  ],
+  "canvasPx": [
+   1794,
+   966
+  ],
+  "glCanvasPx": [
+   1794,
+   966
+  ],
+  "dprUsed": 3,
+  "dprMode": 3,
+  "zoom": 2.5,
+  "screenPxPerGamePx": 7.5,
+  "canvasPxPerGamePx": 7.5,
+  "frame": {
+   "w": 1815,
+   "h": 983,
+   "canvas": [
+    1794,
+    966
+   ],
+   "rs": 7.5,
+   "dpr": 3,
+   "zoom": 2.5,
+   "v11": true,
+   "filter": "mip",
+   "oneToOne": true
+  },
+  "frameRS": 7.5,
+  "rsDown": null,
+  "lite": false,
+  "resChanges": 1,
+  "renderer": "V11",
+  "vehicleLevel": 4,
+  "hullFramePx": [
+   108,
+   60
+  ],
+  "groundK": 2,
+  "groundBakedHD": true,
+  "groundResident": "ready",
+  "residentK": 2,
+  "spriteSheetsHD": true,
+  "hdFK": 4,
+  "hdK": 2,
+  "tankCss": [
+   291.92893218813447,
+   166.85786437626916
+  ],
+  "canvasRect": [
+   0,
+   20,
+   598,
+   322
+  ],
+  "gameT": 1.6,
+  "errs": []
+ }
+]
