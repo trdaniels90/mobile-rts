@@ -16,7 +16,7 @@
   mapPictures();
   const ui = {
     sidebar: $('sidebar'), credits: $('credits'), powerBar: $('powerBar'), topstrip: $('topstrip'),
-    stripL: $('stripL'), stripR: $('stripR'), strips: document.querySelector('.sb-strips'),
+    stripL: $('stripL'), stripR: $('stripR'), tabBar: $('tabBar'), tabGrid: $('tabGrid'), powerRow: $('powerRow'), strips: document.querySelector('.sb-strips'),
     autoBtn: $('autoBtn'), allyBtn: $('allyBtn'), giveBtn: $('giveBtn'), returnBtn: $('returnBtn'), autoLabel: document.querySelector('#autoBtn small'), menuBtn: $('menuBtn'), clock: $('clock'),
     eva: $('eva'), selbar: $('selbar'), selName: $('selName'), selHp: $('selHp'), selBtns: $('selBtns'),
     repairBtn: $('repairBtn'), sellBtn: $('sellBtn'), modeTag: $('modeTag'), fixBar: $('fixBar'),
@@ -492,7 +492,7 @@
       mtctx.fillRect(cellX(i), cellY(i), 1, 1);
     }
     ui.sidebar.dataset.faction = faction;
-    cameoSig = { L: '', R: '' }; selSig = ''; lastCredits = null;
+    cameoSig = { L: '', R: '', T: '', P: '' }; selSig = ''; lastCredits = null;
     // Auto attack starts off (new units spread out and guard the base): it can only be switched on
     // once an enemy building has been uncovered.
     if (!resumed && !G.spectate) G.teams[G.me].auto = false;
@@ -2389,7 +2389,7 @@ function draw() {
   // Sidebar
   // ---------------------------------------------------------------------------
   // Left column builds structures, right column builds units, as on the classic sidebar.
-  let cameoSig = { L: '', R: '' };
+  let cameoSig = { L: '', R: '', T: '', P: '' };
   const cameoEls = new Map();
   const UNIT_ORDER = ['infantry', 'vehicle', 'heli', 'jet', 'naval'];
   function stripTypes(team, side) {
@@ -2406,18 +2406,83 @@ function draw() {
       .sort((a, b) => UNIT_ORDER.indexOf(UNIT_DEFS[a].cat) - UNIT_ORDER.indexOf(UNIT_DEFS[b].cat));
   }
 
-  function rebuildStrip(team, side, types) {
-    const strip = side === 'L' ? ui.stripL : ui.stripR;
+  // Computers, PC test build (TABS_ON): one grid of two columns under four tabs, Red Alert 2 style, in place of the two
+  // columns: Build (structures), Defense (defences and walls), Infantry, Vehicles (vehicles, aircraft and ships, under a
+  // heading for each place they are built). Support powers in a row of their own under the grid, whatever the tab. The
+  // same lists (stripTypes), queues, cards, states and clicks as the columns: a tab only chooses which cards are drawn, so
+  // switching never touches production or placing. A tab whose structure is ready to place blinks READY; a tab with
+  // something under way shows its progress along its foot.
+  const TABS_ON = FIX_UI, VEH_CATS = ['vehicle', 'heli', 'jet', 'naval'];
+  let tab = 'build', tabIconSig = '';
+  const tabScroll = {}, tabBtns = [...ui.tabBar.querySelectorAll('[data-tab]')];
+  const TAB_ICON = { build: () => 'power', defense: () => 'turret', infantry: () => 'rifle', vehicles: (t) => (t.faction === 'soviets' ? 'htank' : 'mtank') };
+  function tabTypes(team, t) {
+    const pw = (k) => k.startsWith('pw:') || k.startsWith('as:');
+    if (t === 'powers') return stripTypes(team, 'L').filter(pw);
+    if (t === 'build' || t === 'defense') return stripTypes(team, 'L').filter((k) => (k.startsWith('wl:') ? t === 'defense' : !pw(k) && catOf(k) === (t === 'build' ? 'structure' : 'defense')));
+    const units = stripTypes(team, 'R');
+    if (t === 'infantry') return units.filter((k) => UNIT_DEFS[k].cat === 'infantry');
+    const veh = units.filter((k) => VEH_CATS.includes(UNIT_DEFS[k].cat)), out = [];
+    for (const p of [...new Set(veh.map((k) => UNIT_DEFS[k].producer))]) out.push('hd:' + ((BUILD_DEFS[p] && BUILD_DEFS[p].name) || p), ...veh.filter((k) => UNIT_DEFS[k].producer === p));
+    return out;
+  }
+  const tabEmpty = (team, t) => (t === 'infantry' ? 'Build a Barracks' : t === 'vehicles' ? 'Build a War Factory' : hasBuilt(team, 'cy') ? 'Nothing to build yet' : 'Construction Yard lost');
+  // A tab's queue: '' (idle), 'busy', 'hold' or 'ready' (a structure to place), and its progress.
+  function tabState(team, t) {
+    if (t === 'build' || t === 'defense') {
+      const q = team.queues[t === 'build' ? 'structure' : 'defense'];
+      if (!q) return ['', 0];
+      if (q.ready) warmBuild(q.type, team.faction);   // (as the card would: the ghost ready to show)
+      return [q.ready ? 'ready' : q.stalled || !available(team, q.type) ? 'hold' : 'busy', q.progress];
+    }
+    for (const c of t === 'infantry' ? ['infantry'] : VEH_CATS) {
+      const cur = (team.queues[c] || []).length ? activeItem(team, c) : null;
+      if (cur) return [cur.stalled ? 'hold' : 'busy', cur.progress];
+    }
+    return ['', 0];
+  }
+  function setTab(t) {
+    if (t === tab) return;
+    tabScroll[tab] = ui.tabGrid.scrollTop;
+    tab = t; cameoSig.T = ''; hudT = 0;
+    for (const b of tabBtns) b.setAttribute('aria-selected', String(b.dataset.tab === t));
+  }
+  function updateTabs(team) {
+    const iconSig = team.faction + (team.variant | 0);
+    if (iconSig !== tabIconSig) { tabIconSig = iconSig; for (const b of tabBtns) b.querySelector('img').src = cameoURL(TAB_ICON[b.dataset.tab](team), team.faction, team.variant); }
+    const types = tabTypes(team, tab), sig = tab + ':' + types.join();
+    if (sig !== cameoSig.T) {
+      const same = cameoSig.T.startsWith(tab + ':'), top = ui.tabGrid.scrollTop;
+      cameoSig.T = sig; rebuildStrip(team, 'T', types, ui.tabGrid, tabEmpty(team, tab));
+      ui.tabGrid.scrollTop = same ? top : tabScroll[tab] || 0;
+    }
+    const pw = tabTypes(team, 'powers'), ps = pw.join();
+    if (ps !== cameoSig.P) { cameoSig.P = ps; ui.powerRow.hidden = !pw.length; rebuildStrip(team, 'P', pw, ui.powerRow, ''); }
+    for (const b of tabBtns) {
+      const [st, p] = tabState(team, b.dataset.tab);
+      if ((b.dataset.st || '') !== st) b.dataset.st = st;
+      b.style.setProperty('--p', p || 0);
+    }
+  }
+  if (TABS_ON) {
+    document.body.classList.add('pc-tabs');
+    ui.tabBar.hidden = false; ui.tabGrid.hidden = false;
+    ui.tabBar.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; setTab(b.dataset.tab); Sound.play('click'); });
+  }
+  function rebuildStrip(team, side, types, el, empty) {
+    const strip = el || (side === 'L' ? ui.stripL : ui.stripR);
     for (const b of strip.querySelectorAll('.cameo')) cameoEls.delete(b.dataset.type);
     strip.innerHTML = '';
     if (!types.length) {
+      if (empty === '') return;
       const msg = document.createElement('p');
       msg.className = 'empty';
-      msg.textContent = side === 'L' ? 'Construction Yard lost' : 'Build a Barracks or War Factory';
+      msg.textContent = empty || (side === 'L' ? 'Construction Yard lost' : 'Build a Barracks or War Factory');
       strip.appendChild(msg);
       return;
     }
     for (const type of types) {
+      if (type.startsWith('hd:')) { const h = document.createElement('div'); h.className = 'grp'; h.textContent = type.slice(3); strip.appendChild(h); continue; }   // (a heading: where the next ones are built)
       const as = type.startsWith('as:'), pw = type.startsWith('pw:') || as, wl = type.startsWith('wl:'), d = as ? ASSAULT : pw ? POWERS[type.slice(3)] : wl ? WALLS[type.slice(3)] : defOf(type);
       const btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'cameo'; btn.dataset.type = type;
@@ -2429,7 +2494,7 @@ function draw() {
   }
   for (const b of document.querySelectorAll('.sb-arrows [data-scroll]')) {
     b.addEventListener('click', () => {
-      const strip = b.dataset.scroll === 'L' ? ui.stripL : ui.stripR, cam = strip.querySelector('.cameo');
+      const strip = TABS_ON ? ui.tabGrid : b.dataset.scroll === 'L' ? ui.stripL : ui.stripR, cam = strip.querySelector('.cameo');
       strip.scrollBy({ top: (+b.dataset.dir) * ((cam ? cam.offsetHeight : 48) + 3) * 2, behavior: 'smooth' });
     });
   }
@@ -2721,7 +2786,8 @@ function draw() {
     ui.powerBar.title = `Power ${use} used of ${prod}`;
     ui.powerBar.dataset.state = team.low ? 'low' : use > prod * 0.85 ? 'warn' : 'ok';
 
-    for (const side of ['L', 'R']) {
+    if (TABS_ON) updateTabs(team);
+    else for (const side of ['L', 'R']) {
       const types = stripTypes(team, side), sig = types.join();
       if (sig !== cameoSig[side]) { cameoSig[side] = sig; rebuildStrip(team, side, types); }
     }
@@ -3734,14 +3800,14 @@ function draw() {
   // viewSide(side): show and command the other side from here on (tests; the guest's view in PvP).
   const viewSide = (side) => {
     setViewer(side); endPlace();
-    radarWas = null; cameoSig = { L: '', R: '' }; selSig = ''; lastCredits = null;
+    radarWas = null; cameoSig = { L: '', R: '', T: '', P: '' }; selSig = ''; lastCredits = null;
     ui.sidebar.dataset.faction = G.teams[side].faction;
     const b = G.entities.find((e) => e.team === side && e.type === 'cy') || buildingsOf(side)[0];
     if (b) centerOn(b.x, b.y);
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
   const diagStart = (map, seed) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { set mapId(v) { mapId = v; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
+  window.__ps = { set mapId(v) { mapId = v; }, setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have

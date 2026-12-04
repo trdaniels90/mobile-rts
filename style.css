@@ -96,6 +96,44 @@ body.touch #menuBtn::after { content: ''; position: absolute; left: -6px; right:
   background: #000; border: 3px solid; border-color: var(--metal-lo) var(--metal-hi) var(--metal-hi) var(--metal-lo);
 }
 .sb-buttons { grid-area: buttons; display: flex; gap: 3px; min-width: 0; }
+/* Computers, PC test build: production tabs under REPAIR and SELL, one grid of two columns, support powers in a row under it
+   (ui.js tabTypes). The two columns stay for touch screens and production. */
+body.pc-tabs #sidebar, body.pc-tabs.pc-fix #sidebar { grid-template-rows: auto auto auto minmax(0, 1fr) auto auto; grid-template-areas: "radar" "fix" "tabs" "strips" "buttons" "arrows"; }
+.sb-tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+.sb-tabs[hidden] { display: none; }
+.sb-tabs button { position: relative; height: 36px; padding: 0; overflow: hidden; background: #000; border: 1px solid #000; box-shadow: inset 0 0 0 1px #3a3c3e; }
+.sb-tabs img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; filter: grayscale(0.7) brightness(0.5); }
+.sb-tabs small { position: absolute; left: 0; right: 0; bottom: 3px; font-size: 7px; font-weight: 700; letter-spacing: -0.02em; text-align: center; color: #b9bbb0; text-shadow: 1px 1px 0 #000, -1px 0 0 #000; }
+.sb-tabs b { display: none; position: absolute; left: 0; right: 0; top: 2px; font-size: 8px; font-weight: 700; text-align: center; color: #b9ffa8; text-shadow: 1px 1px 0 #000, -1px 0 0 #000; }
+.sb-tabs i { display: none; position: absolute; left: 2px; bottom: 1px; height: 2px; width: calc(var(--p, 0) * (100% - 4px)); background: #5ee060; }
+.sb-tabs button[aria-selected="true"] { box-shadow: inset 0 0 0 2px #e9d27a; }
+.sb-tabs button[aria-selected="true"] img { filter: none; }
+.sb-tabs button[aria-selected="true"] small { color: #fff; }
+.sb-tabs button[data-st="busy"] i, .sb-tabs button[data-st="hold"] i { display: block; }
+.sb-tabs button[data-st="hold"] i { background: var(--amber); }
+.sb-tabs button[data-st="ready"] b { display: block; }
+.sb-tabs button[data-st="ready"]:not([aria-selected="true"]) { box-shadow: inset 0 0 0 2px #7ee06a, 0 0 6px rgba(126, 224, 106, 0.7); animation: tabReady 0.8s steps(2) infinite; }
+.sb-tabs button[data-st="ready"]:not([aria-selected="true"]) img { filter: grayscale(0.2) brightness(0.8); }
+@keyframes tabReady { 50% { box-shadow: inset 0 0 0 2px #2f6a28; } }
+body.pc-tabs .sb-strips { grid-template-columns: 10px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+body.pc-tabs .power { grid-row: 1 / 3; }
+body.pc-tabs #stripL, body.pc-tabs #stripR { display: none; }
+#tabGrid, #powerRow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+#tabGrid { grid-auto-rows: auto; }
+#tabGrid .cameo { height: var(--cam-h); }
+#tabGrid .grp { grid-column: 1 / -1; padding: 3px 3px 1px; font-size: 9px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #e9d27a; border-bottom: 1px solid #3a3c3e; }
+#tabGrid .empty { grid-column: 1 / -1; }
+#tabGrid .cameo .nm { font-size: 8px; letter-spacing: -0.02em; }
+#tabGrid .cameo .st { font-size: 11px; }
+/* Support powers: one row of small cards (the name on hover), a second row only when there are more than four. */
+#powerRow { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 34px; max-height: 71px; }
+#powerRow .cameo .nm, #powerRow .cameo .cost { display: none; }
+#powerRow .cameo .st { top: auto; bottom: 1px; font-size: 8px; letter-spacing: 0; }
+/* A short window: a smaller radar, so the grid keeps room for three rows. */
+@media (max-height: 700px) { body.pc-tabs .sb-radar { width: 128px; justify-self: center; } }
+#tabGrid[hidden], #powerRow[hidden] { display: none; }
+body.pc-tabs .sb-arrows { grid-template-columns: 1fr 1fr; }
+body.pc-tabs .sb-arrows [data-scroll="R"] { display: none; }
 /* Computers, PC test build: REPAIR and SELL in a row of their own under the radar (ui.js setFix). */
 body.pc-fix #sidebar { grid-template-rows: auto auto auto minmax(0, 1fr) auto; grid-template-areas: "radar" "fix" "buttons" "strips" "arrows"; }
 .sb-fix { grid-area: fix; display: flex; gap: 3px; min-width: 0; }
@@ -844,6 +882,10 @@ body.rm-side .cameo .nm { background: linear-gradient(180deg, transparent, rgba(
   .cameo { touch-action: pan-x; }
   .sb-arrows { display: none; }
   #selbar, #placebar { top: calc(var(--ts) + 26px); }   /* clear of the Options tab's touch area */
+  /* (a computer's window in portrait, PC test build: the tabs and REPAIR and SELL in the radar's column) */
+  body.pc-tabs #sidebar, body.pc-tabs.pc-fix #sidebar { grid-template-columns: 124px minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr); grid-template-areas: "radar strips" "fix strips" "tabs strips" "buttons strips"; }
+  body.pc-tabs .sb-strips { grid-template-rows: minmax(0, 1fr) auto; }
+  body.pc-tabs #tabGrid { overflow-y: auto; overflow-x: hidden; grid-auto-flow: row; }
   #eva { top: calc(var(--ts) + 74px); }
 }
 /* Portrait Field Manual: a slimmer header and footer, the page counter on one line. */
@@ -919,7 +961,7 @@ body.rm-side .cameo .nm { background: linear-gradient(180deg, transparent, rgba(
 .icon.aimed { box-shadow: inset 0 -4px 0 var(--aim); }
 
 /* Watch AI vs AI (owner's map tool, ui.js startWatch): only the radar stays in the sidebar. */
-body.spectate #sidebar .sb-buttons, body.spectate #sidebar .sb-strips, body.spectate #sidebar .sb-arrows { visibility: hidden; }
+body.spectate #sidebar .sb-buttons, body.spectate #sidebar .sb-strips, body.spectate #sidebar .sb-arrows, body.spectate #sidebar .sb-tabs { visibility: hidden; }
 body.spectate #sidebar .sb-squad { display: none; }
 
 /* Chat and map pings in online battles (src/chat.js). Bottom left of the battlefield, clear of the sidebar. */

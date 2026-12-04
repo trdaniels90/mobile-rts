@@ -4389,6 +4389,33 @@ the Field Manual rows), apply `supabase/settings.sql`, deploy the game server.
   refused and the kept keys returned, a fast-clock stamp is held to now and a later edit wins, a future-dated row reads as its
   write time and the next edit is kept, malformed and signed-out saves refused, anon denied.
 - **Test:** `tools/sim/keybinds.js` (see tools/sim/README.md).
+## PC controls, pass 6: the tabbed sidebar (2026-12-04, not released, PC test build on computers only, both modes, looks and input only)
+
+Behind `TABS_ON` in ui.js (`= FIX_UI`: the PC test build on a computer; body class `pc-tabs`). Touch screens and production keep
+the two columns (`#stripL`, `#stripR`). A layout after the classic sidebar of the second Red Alert, in Red Horizon's own gunmetal
+art: top to bottom the radar, REPAIR and SELL (`#fixBar`, pass 5), four tabs (`#tabBar`), the open tab's cards in a grid of two
+columns (`#tabGrid`, scrolls; the arrows under it scroll it), the support powers in a fixed row (`#powerRow`), AUTO and the arrows.
+
+- **Tabs (`tabTypes`):** cut from the same lists as the two columns (`stripTypes`), so availability, prerequisites and order
+  are unchanged. **Build:** the `structure` queue's structures (economy, power, tech, production). **Defense:** the
+  `defense` queue's structures and the walls and gates (`wl:`). **Infantry:** the `infantry` queue's units. **Vehicles:**
+  the `vehicle`, `heli`, `jet` and `naval` units, under a heading per producer (War Factory, Helicopter Base, Airfield, Naval
+  Yard, Sub Pen: `.grp`). The tab icons are cameos of the faction (Power Plant, Gun Turret, Rifleman, a tank).
+- **Same cards, queues and handlers:** a tab only chooses which cards `rebuildStrip` draws into `#tabGrid`; the clicks
+  (`cameoAction`), right-click and hold (`cameoCancel`) and the state loop in `updateSidebar` (cost, count, progress,
+  READY, ON HOLD, QUEUED, dim) are the ones the columns use. Switching tabs touches no queue and leaves `G.place` alone, so
+  production and placing go on. Each tab keeps its scroll position.
+- **Tab marks (`tabState`, from the queues, not the cards):** a thin progress bar while its queue works (amber on hold);
+  a structure ready to place lights its tab green with READY, blinking while the tab is not open (the ghost warmed up as the
+  card would). Build and Defense run at the same time, as before (two queues).
+- **Short windows:** at 700 px tall or less the radar shrinks to 128 px so the grid keeps about three rows. Card names are
+  8 px in the grid, the powers row shows icons only (name on hover; READY under the picture), four to a row.
+- **Online:** nothing new is sent: the cards call the same `startProduction` / `cancelProduction` a guest already sends.
+- **Fix found on the way:** a new battle reset the card signatures without the tab ones, which left the grid empty (fixed in
+  both resets).
+- **Test hooks:** `__ps.setTab`, `__ps.tab`, `__ps.stripTypes`.
+- **Test:** `tools/sim/pc-sidebar.js` (README). Screenshots: `plans/img/pc-sidebar-*.png`.
+
 ## PC controls, pass 5: the structure panel over the structure, Repair and Sell modes (2026-12-04, not released, PC test build on computers only, both modes, input and looks only)
 
 Behind `FIX_UI` in ui.js (`PC_PROTO && !isTouch`: the PC test build on a computer). Touch screens and production are as before.

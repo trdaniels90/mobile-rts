@@ -65,6 +65,13 @@
     <button id="repairBtn" class="icon fix" type="button" aria-pressed="false" title="Repair: click your damaged structures, one after another (Esc, right-click or this button again to stop)"><span class="cmd-ico-repair"></span><small>REPAIR</small></button>
     <button id="sellBtn" class="icon fix" type="button" aria-pressed="false" title="Sell: click a structure, then click it again to sell it (Esc, right-click or this button again to cancel)"><span class="cmd-ico-sell"></span><small>SELL</small></button>
   </div>
+  <!-- Computers, PC test build (ui.js tabTypes): the production tabs, Red Alert 2 style; their cards in #tabGrid. -->
+  <div id="tabBar" class="sb-tabs" role="tablist" aria-label="Production" hidden>
+    <button type="button" role="tab" data-tab="build" aria-selected="true" title="Build: economy, power, tech and production structures"><img alt=""><b>READY</b><small>BUILD</small><i></i></button>
+    <button type="button" role="tab" data-tab="defense" aria-selected="false" title="Defense: defensive structures and walls"><img alt=""><b>READY</b><small>DEFENSE</small><i></i></button>
+    <button type="button" role="tab" data-tab="infantry" aria-selected="false" title="Infantry"><img alt=""><b>READY</b><small>INFANTRY</small><i></i></button>
+    <button type="button" role="tab" data-tab="vehicles" aria-selected="false" title="Vehicles, aircraft and ships, by where they are built"><img alt=""><b>READY</b><small>VEHICLES</small><i></i></button>
+  </div>
   <div class="sb-buttons">
     <button id="autoBtn" class="icon auto" type="button" aria-pressed="false" title="Attack: Auto attack sends every idle unit to attack, then new ground units set out in groups of 10 and aircraft go straight away (when off, everything guards the base); Attack move sends every ground unit once to a spot you tap, fighting on the way"><span>⚔︎</span><small>AUTO</small></button>
     <button id="allyBtn" class="icon" type="button" aria-pressed="false" hidden title="Help ally: sends every idle ground unit to guard an ally's base, and new ones follow; press again to bring them home"><span>⛨</span><small>ALLY</small></button>
@@ -82,6 +89,8 @@
     <div id="powerBar" class="power" title="Power"><i></i><b></b></div>
     <div id="stripL" class="strip" aria-label="Structures"></div>
     <div id="stripR" class="strip" aria-label="Units"></div>
+    <div id="tabGrid" class="strip" role="tabpanel" aria-label="Production" hidden></div>
+    <div id="powerRow" class="strip" aria-label="Support powers" hidden></div>
   </div>
   <div class="sb-arrows">
     <button type="button" data-scroll="L" data-dir="-1" aria-label="Scroll structures up">▲</button>
