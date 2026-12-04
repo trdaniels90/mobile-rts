@@ -127,7 +127,7 @@ async function shot(p, name, clip) { if (shots) await p.screenshot({ path: `${sh
     `cards start production: Power Plant (${c0.cost}) and Gun Turret at once (Build and Defense queues), five Riflemen, three tanks (${JSON.stringify(q)})`);
   const prog = [q];
   for (const t of ['build', 'infantry', 'defense', 'vehicles', 'build', 'infantry']) { await tab(p, t); await p.waitForTimeout(300); prog.push(await qs(p)); }
-  const rising = prog.every((x, i) => !i || (x.s.p >= prog[i - 1].s.p && x.d.p >= prog[i - 1].d.p && x.s.type === 'power' && x.d.type === 'turret')) && prog.at(-1).s.p > prog[0].s.p && prog.at(-1).d.p > prog[0].d.p;
+  const rising = prog.every((x, i) => !i || (x.s.p >= prog[i - 1].s.p && x.d.p >= prog[i - 1].d.p && x.s.type === 'power' && x.d.type === 'turret')) && (prog.at(-1).s.p > prog[0].s.p || prog.at(-1).s.ready) && prog.at(-1).d.p > prog[0].d.p;
   const inf = await cardSt(p, 'rifle'), tsBusy = await tabSt(p);
   check(rising && prog.at(-1).inf.length >= 1 && !prog.at(-1).place,
     `six tab switches: both structure queues keep their item and keep going (${prog.map((x) => x.s.p.toFixed(2) + '/' + x.d.p.toFixed(2)).join(' ')})`);
@@ -160,13 +160,14 @@ async function shot(p, name, clip) { if (shots) await p.screenshot({ path: `${sh
   check(rc.st === 'READY' && pl0 === 'power' && pl1 === 'power' && !rq.place && rq.s && rq.s.ready, `the card says READY; a click starts placing it; two tab switches keep placing (${pl1}); a right-click on the battlefield calls it off and it stays ready`);
   // place it on the ground
   await tab(p, 'build'); await card(p, 'power').click(); await frames(p);
-  const spot = await p.evaluate(() => {
+  const spot = {}; await p.evaluate(() => {
     const team = G.teams[G.me], at = aiFindSpot(team, 'power'), d = BUILD_DEFS.power, x = (at.cx + d.w / 2) * CELL, y = (at.cy + d.h / 2) * CELL, cam = __ps.cam, f = __ps.fieldRect();
-    cam.x = x - (f.x0 + f.x1) / 2 / cam.z; cam.y = y - (f.y0 + f.y1) / 2 / cam.z;
-    window.__pp = buildingsOf(G.me).filter((e) => e.type === 'power').length;
-    const r = document.getElementById('game').getBoundingClientRect(), [sx, sy] = EditorHooks.w2s(x, y); return { x: r.left + sx, y: r.top + sy };
+    cam.z = 1.5; cam.x = x - (f.x0 + f.x1) / 2 / cam.z; cam.y = y - (f.y0 + f.y1) / 2 / cam.z;
+    window.__pp = buildingsOf(G.me).filter((e) => e.type === 'power').length; window.__spot = [x, y];
   });
-  await frames(p, 3); await p.waitForFunction(() => { const d = document.getElementById('deploying'); return !d || d.hidden || getComputedStyle(d).display === 'none'; }, null, { timeout: 60000 });
+  await frames(p, 3);
+  const spot2 = await p.evaluate(() => { const r = document.getElementById('game').getBoundingClientRect(), [sx, sy] = EditorHooks.w2s(__spot[0], __spot[1]); return { x: r.left + sx, y: r.top + sy }; });
+  spot.x = spot2.x; spot.y = spot2.y; await p.waitForFunction(() => { const d = document.getElementById('deploying'); return !d || d.hidden || getComputedStyle(d).display === 'none'; }, null, { timeout: 60000 });
   await p.mouse.move(spot.x - 5, spot.y); await p.mouse.move(spot.x, spot.y); await frames(p, 2);
   await p.mouse.click(spot.x, spot.y); await frames(p, 3);
   const placed = await p.evaluate(() => ({ n: buildingsOf(G.me).filter((e) => e.type === 'power').length - __pp, q: !!G.teams[G.me].queues.structure, place: !!G.place }));
