@@ -239,7 +239,7 @@ const RHVeh = (() => {
   // (the frame's pixels per game px: art.js FRAME_RS, 2 while WebGL draws an HD frame, else 1; the view is drawn at zoom 1
   // and the frame scaled to the screen, so more is never seen)
   // (8x masters later: the frame's own level up to 8, the masters' R as the most; levels the sheets lack are made from them)
-  const level = () => { const p = typeof FRAME_RS !== 'undefined' ? FRAME_RS : 1; return p > 4 ? 8 : p > 2 ? 4 : p > 1 ? 2 : 1; };
+  const level = () => { const p = typeof FRAME_LVL_RS !== 'undefined' && FRAME_LVL_RS ? FRAME_LVL_RS : typeof FRAME_RS !== 'undefined' ? FRAME_RS : 1; return p > 4 ? 8 : p > 2 ? 4 : p > 1 ? 2 : 1; };
   // A frame [x, y, w, h, ox, oy] of a sheet at k pixels a game px: a canvas with the game's sprite fields.
   function cut(sheet, f, k, smooth, M) {
     const w = Math.max(1, Math.round(f[2] * k / M)), h = Math.max(1, Math.round(f[3] * k / M)), c = mkCanvas(w, h), g = c.getContext('2d');

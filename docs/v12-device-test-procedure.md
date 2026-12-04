@@ -132,3 +132,37 @@ resources, bridge, pictures). The panel's "load" line and **Copy stats** show ho
 **Send back:** the Copy stats pastes with their run names, the stopwatch times, freeze notes (when, how long, whether the page
 reloaded) and screenshots. The figure that matters most: **no freeze in the first 30 s of play** (the panel's `battle` stalls
 and `worst[]` game times under 30).
+
+## V13 HD quality recovery: rendering modes (iPhone, about 40 minutes)
+
+The private build's **test controls** (the button under the figures) now have:
+- **quality:** `prod` (today), `1x`, `2x`, `3x` (the canvas held, never stepped down) and `cand` (the improved adaptive
+  candidate)
+- **parts:** the candidate's pieces, each on or off: `smooth`, `lvl`, `steps`, `recover`, `top3` (native 3× at the top of
+  the automatic steps), `lite30`, `recon` (the cubic filter for magnified pictures)
+- **fps:** 30 or 60, live
+- **test:** `large battle` (two armies of 20 fight in the middle of the screen), `emergency now` (the step-down at once, to
+  see it), `log mode`
+
+Picking a mode starts its figures afresh and keeps the previous mode's (the panel's last lines, and **Copy stats** `rqLog`):
+average fps, p95, p99, stalls, GPU MB, uploads, resolution changes and context losses. Everything below is in **one battle**:
+Copper Bluffs 1 v 1, zoom in to where the tanks are about a thumbnail wide.
+
+| Run | How | Note |
+|---|---|---|
+| R1. Modes at 30 fps | fps 30. Pick `prod`, play 2 minutes (scroll, select, fight). Then `1x`, `2x`, `3x` and `cand`, 2 minutes each | After `cand`, pick `prod` again (this logs `cand`), then Copy stats |
+| R2. Modes at 60 fps | fps 60, then as R1 | Copy stats |
+| R3. Large battle | fps 30. In `prod`, `3x` and `cand` in turn: press `large battle`, watch 1 minute | Copy stats after the last |
+| R4. Sustained native 3× | fps 30, `cand` with `top3` on. Play 10 minutes | Is the phone warm? Copy stats: `rsLog` shows every stage change |
+| R5. Cubic filter | `3x`, then the `recon` part on. 2 minutes each | Copy stats; does anything look sharpened, or have halos? |
+| R6. Screenshots | Zoom fully in on tanks and trees. Take an iPhone screenshot (it is native 3×) in `prod`, `2x`, `3x`, `3x` + `recon`, and `cand` after `emergency now` | These are the reference pictures |
+
+**Send back:**
+- the Copy stats pastes with their run names
+- the R6 screenshots, as they are (not cropped or resized)
+- whether the phone grew hot in R4
+
+**What decides it:**
+- **Native 3×:** whether `3x` holds a stable 30 fps (p95 under about 40 ms, no stalls over 250 ms) in R1, R3 and R4. If so,
+  `top3` can be proposed.
+- **The candidate:** whether `cand` stepped down less (`rsLog`) and looked better than `prod` in R3.

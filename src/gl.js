@@ -51,6 +51,37 @@ const GLR = (() => {
   const GLDIAG = /[?&]diag=1\b/.test(q) || (typeof location !== 'undefined' && /diag/.test(location.hash)) || (typeof window !== 'undefined' && (!!window.RH_DIAG_BUILD || !!(window.RH_BUILD && window.RH_BUILD.diag)));   // (RH_DIAG_BUILD: set only by a private diagnostic build's page)   // (#diag: a claude.ai artifact passes only the address's #name)
   R.resChanges = 0;
   R.ctxLost = 0;
+  // V13 HD quality recovery (2026-12-04, private diagnostics; nothing changes in production unless a mode is picked): the
+  // rendering-quality policy, switchable live in the same battle (?diag=1 test controls, or ?rq=<mode> in the address).
+  //  prod: today's adaptive rules. f1, f2, n3: the canvas held at 1, 2 or 3 px a CSS px (the device's own at most) and the
+  //  frame never stepped down (forced, for comparing). cand: the improved adaptive candidate, its parts switchable one by one:
+  //   smooth: a frame smaller than the screen put on it smoothly (linear), not in blocks (nearest);
+  //   lvl: the vehicles' pictures chosen from the frame's full scale, not the stepped-down one;
+  //   steps: the frame stepped down in stages (x0.75, x0.5, x0.35 of its scale, then 1 px a game px: today's emergency floor,
+  //   kept as the last stage), not at once to 1;
+  //   recover: stepped back up after sustained smooth frames, the wait doubling when it falls back soon after (hysteresis);
+  //   top3: a 3x phone's canvas at 3 px a CSS px at the top of the automatic steps (then 2, 1.5, 1), as ?mdpr=3;
+  //   lite30: the lighter light (R.lite) judged against the frame-rate cap, so a phone held at 30 fps keeps its full light;
+  //   recon: magnified pictures reconstructed with a clamped Catmull-Rom (cubic) filter instead of bilinear.
+  R.RQ_MODES = { prod: {}, f1: { dpr: 1, hold: 1 }, f2: { dpr: 2, hold: 1 }, n3: { dpr: 3, hold: 1 }, cand: { smooth: 1, lvl: 1, steps: 1, recover: 1, lite30: 1 } };
+  R.RQ_PARTS = ['smooth', 'lvl', 'steps', 'recover', 'top3', 'lite30', 'recon'];
+  R.rq = { mode: 'prod', dpr: 0, hold: 0 }; for (const k of R.RQ_PARTS) R.rq[k] = 0;
+  R.rqLog = [];   // (each mode's figures, kept when the next is picked: the comparison)
+  R.rqSet = (mode, parts) => {
+    if (R.rqLog && R.spikes && R.rqT0 != null) {
+      const sp = R.spikes(), d = R.diag ? R.diag() : null;
+      if (sp.frames > 30) R.rqLog.push({ mode: R.rqName(), sec: +((performance.now() - R.rqT0) / 1000).toFixed(0), fps: sp.fps, p50: sp.p50, p95: sp.p95, p99: sp.p99, max: sp.max, over100: sp.over100, over250: sp.over250,
+        gpuMB: d ? d.gpuMB : null, uploads: d ? d.up : null, resChanges: R.resChanges, ctxLost: R.ctxLost, frame: d ? [d.frame.w, d.frame.h, d.frame.rs] : null, dpr: d ? d.frame.dpr : null, rsDown: R.rsDown, lite: !!R.lite, lvl: typeof FRAME_LVL_RS !== 'undefined' ? FRAME_LVL_RS : null });
+      if (R.rqLog.length > 24) R.rqLog.shift();
+    }
+    const M = R.RQ_MODES[mode] ? mode : 'prod', base = R.RQ_MODES[M];
+    R.rq = Object.assign({ mode: M, dpr: 0, hold: 0 }, Object.fromEntries(R.RQ_PARTS.map((k) => [k, 0])), base, parts || {});
+    if (typeof window !== 'undefined') { window.RH_RQ = R.rq; window.RH_DPR = R.rq.dpr || null; if (window.__rhResReset) window.__rhResReset(); }
+    R.rsDown = null; R.rsK = 1; if (R.rqReset) R.rqReset();
+    if (R.resetStats) R.resetStats(); R.rqT0 = performance.now();
+  };
+  R.rqName = () => { const on = R.RQ_PARTS.filter((k) => R.rq[k]); return R.rq.mode + (on.length || R.rq.mode === 'cand' ? '[' + on.join(',') + ']' : ''); };
+  R.rsK = 1; R.rsFull = 1; R.rqT0 = null;
   const spk = { iv: [], all: [], last: 0, s50: 0, s100: 0, s250: 0, max: 0, t0: 0, n: 0, ph: {}, worst: [] };
   R.resetStats = () => { Object.assign(spk, { iv: [], all: [], last: 0, s50: 0, s100: 0, s250: 0, max: 0, t0: 0, n: 0, ph: {}, worst: [] }); R.resChanges = 0; R.ctxLost = 0; R.atlEmptied = 0; R.atlFull = 0; R.ownEvicted = 0; R.statsT0 = performance.now(); if (R.up) for (const k in R.up) R.up[k] = 0; };
   if (/[?&]gl=stats\b/.test(q) || GLDIAG || /[?&]glstats\b/.test(q) || (typeof location !== 'undefined' && /glstats/.test(location.hash)) || (typeof GL_STATS !== 'undefined' && GL_STATS)) {
@@ -90,6 +121,18 @@ const GLR = (() => {
           };
           row('renderer', [['V10', 'v10'], ['V11', 'v11'], ['V11 old cap', 'cap']], () => (R.v11force === false ? 'v10' : R.v11cap ? 'cap' : 'v11'),
             (v) => { R.v11force = v === 'v10' ? false : null; R.v11cap = v === 'cap' ? 2 : 0; });
+          // V13 HD quality recovery: the rendering-quality modes, the candidate's parts one by one, the frame rate, and the tests
+          row('quality', [['prod', 'prod'], ['1x', 'f1'], ['2x', 'f2'], ['3x', 'n3'], ['cand', 'cand']], () => R.rq.mode, (v) => R.rqSet(v));
+          { const r = document.createElement('div'); r.style.cssText = 'display:flex;gap:4px;align-items:center;flex-wrap:wrap;pointer-events:auto;font:11px monospace;color:#cfe;background:rgba(0,0,0,0.55);padding:2px 4px';
+            r.appendChild(Object.assign(document.createElement('span'), { textContent: 'parts' }));
+            const bs = R.RQ_PARTS.map((k) => { const b = document.createElement('button'); b.textContent = k; b.style.cssText = 'font:12px monospace;min-height:30px;padding:0 7px;color:#fff;background:#345;border:1px solid #8ab;border-radius:4px';
+              b.addEventListener('click', (e) => { e.stopPropagation(); const parts = {}; for (const j of R.RQ_PARTS) parts[j] = R.rq[j]; parts[k] = parts[k] ? 0 : 1; R.rqSet(R.rq.mode === 'prod' || R.rq.mode === 'cand' ? R.rq.mode : 'cand', parts); paint(); });
+              r.appendChild(b); return [b, k]; });
+            const paint = () => { for (const [b, k] of bs) b.style.background = R.rq[k] ? '#2a7' : '#345'; };
+            paint(); setInterval(paint, 1000); panel.appendChild(r); }
+          row('fps', [['30', 30], ['60', 60]], () => (window.__rhFpsGet ? window.__rhFpsGet() : 60), (v) => { if (window.__rhFps) window.__rhFps(v === 60); });
+          row('test', [['large battle', 'fight'], ['emergency now', 'down'], ['log mode', 'log']], () => '',
+            (v) => { if (v === 'fight' && window.__rhTestFight) window.__rhTestFight(); if (v === 'down' && R.forceDown) R.forceDown(); if (v === 'log') R.rqSet(R.rq.mode, Object.fromEntries(R.RQ_PARTS.map((k) => [k, R.rq[k]]))); });
           row('resolution', [['auto', 'auto'], ['DPR 1', 1], ['DPR 1.5', 1.5], ['DPR 2', 2]], () => (window.RH_DPR || 'auto'),
             (v) => { window.RH_DPR = v === 'auto' ? null : v; if (window.__rhLayout) window.__rhLayout(); });
           // (V13 Phase 1: the battlefield proportions candidate against today's, live in the battle: art.js V13, ui.js __v13Zoom)
@@ -111,7 +154,9 @@ const GLR = (() => {
         document.body.appendChild(w);
       }
       box.textContent = `${(n * 1000 / (now - t0)).toFixed(0)} fps  draw ${(ms / n).toFixed(1)} ms (worst ${worst.toFixed(1)})\n${R.on && R.lit ? `WebGL ${R.quads || 0} quads ${R.calls || 0} calls` : '2D way'}`
-        + (GLDIAG && R.diag ? '\n' + diagText(R.diag()) : '');
+        + (GLDIAG && R.diag ? '\n' + diagText(R.diag()) : '')
+        + (GLDIAG ? `\nquality ${R.rqName()}  frame x${(R.rsK || 0).toFixed(2)}${R.rsDown ? ' DOWN' : ''}  vehicles ${typeof FRAME_LVL_RS !== 'undefined' && FRAME_LVL_RS ? FRAME_LVL_RS.toFixed(1) : (typeof FRAME_RS !== 'undefined' ? FRAME_RS.toFixed(1) : '-')}  light ${R.lite ? 'lite' : 'full'}  fps cap ${window.__rhFpsGet ? window.__rhFpsGet() : '-'}`
+          + R.rqLog.slice(-4).map((e) => `\n  ${e.mode} ${e.sec}s: ${e.fps} fps p95 ${e.p95} p99 ${e.p99} >250 ${e.over250} GPU ${e.gpuMB} MB res ${e.resChanges} lost ${e.ctxLost}`).join('') : '');
       n = 0; ms = 0; worst = 0; t0 = now;
     };
     requestAnimationFrame(tick);
@@ -142,6 +187,9 @@ const GLR = (() => {
       + `atlas pages ${d.mem.atlasPages}/${d.atlasMax}  emptied ${d.atlEmptied} full ${d.atlFull}  own textures ${d.mem.ownTextures} (evicted ${d.ownEvicted})  est. GPU ${d.gpuMB} MB\n`
       + `load ${d.load ? (d.load.ms / 1000).toFixed(1) + ' s' + (d.load.full ? '' : ' (timed out)') : '-'}  session ${d.sessionMin} min  since reset ${d.statsMin} min  map ${d.map}`;
   }
+  { const m = /[?&]rq=(\w+)/.exec(q), parts = {}; for (const k of R.RQ_PARTS) if (new RegExp('[?&]rq_' + k + '=1\\b').test(q)) parts[k] = 1;
+    if (m || Object.keys(parts).length) { R.rq = Object.assign({ mode: 'prod', dpr: 0, hold: 0 }, Object.fromEntries(R.RQ_PARTS.map((k) => [k, 0])), R.RQ_MODES[m && R.RQ_MODES[m[1]] ? m[1] : 'prod'], parts); R.rq.mode = m && R.RQ_MODES[m[1]] ? m[1] : 'prod';
+      if (typeof window !== 'undefined') { window.RH_RQ = R.rq; if (R.rq.dpr) window.RH_DPR = R.rq.dpr; } } }
   if (!R.on) return R;
   const GL_STEP = 16, TEX_MAX = 140;
   // HD graphics (art.js HD): the frame (the scene, its depth and normals, the lit frame) is RS times the view's size, so the
@@ -719,6 +767,7 @@ void main() {
   R.ground = (v, vx, vy, VW, VH, sx, sy, sw, sh) => {
     R.lit = false; R.waterOn = false;   // (set again by listEnd when this frame's light pass ran; by waterBind when the water is drawn)
     if (typeof FRAME_RS !== 'undefined') FRAME_RS = 1;   // (the 2D way, unless WebGL draws this frame)
+    if (typeof FRAME_LVL_RS !== 'undefined') FRAME_LVL_RS = 0;
     if (failed || R.paused || !G || !G.ground || !G.ground.gl) return false;   // (paused: tools draw a frame the 2D way to compare)
     R.v11 = v11Want() && R.screenK > 0;
     RS = R.v11 ? Math.max(0.25, Math.min(R.v11cap || 8, R.screenK)) : (typeof HD !== 'undefined' && HD.on ? HD.FK || HD.K : 1); R.rs = RS;   // (V11 maps: the screen's own scale; others: the RA2 build's frame, HD.FK, and its adaptive pick below)
@@ -726,7 +775,7 @@ void main() {
       if (!gl && !init()) return false;
       try { gpuBegin(); } catch (_) { tq = false; }
       state(); S.frame++; R.frames++;
-      if (rsG !== G) { rsG = G; RS = R.rs = RS0; R.rsDown = null; fSlow = 0; }   // (a new battle starts at the frame HD asked for)
+      if (rsG !== G) { rsG = G; RS = R.rs = RS0; R.rsDown = null; R.rsK = 1; fSlow = 0; R.rqReset(); }   // (a new battle starts at the frame HD asked for)
       // Pictures with a texture of their own (spriteTex) let it go once not drawn for TEX_IDLE ms. The game drops and
       // makes again tree blocks, crags and the like to save memory; their textures were kept for ever (a phone's 3 v 3
       // battle ran out of memory after some 17 minutes, 2026-11-21). One drawn again later is simply uploaded again.
@@ -737,10 +786,12 @@ void main() {
       try { resTick(A); } catch (err) { resOff(S.res, 'tick: ' + (err && err.message)); }
       const R6 = S.res && S.res.state === 'ready' ? S.res : null;
       if (!R.v11) frsPick();   // (the RA2 build's adaptive frame; a V11 map's frame is already the screen's size)
-      if (R.rsDown && RS > 1) R.rs = RS = 1;   // (main: stepped down for this battle; V12 Phase 2: over the adaptive and V11 frames too)
+      R.rsFull = RS;   // (the frame's scale before any step-down: V13 recovery's lvl)
+      if (R.rsDown && RS > 1) R.rs = RS = R.rq.steps ? Math.min(RS, Math.max(1, RS * R.rsK)) : 1;   // (main: stepped down for this battle; V12 Phase 2: over the adaptive and V11 frames too; V13 cand steps: in stages)
       FW = VW; FH = VH;   // (the frame's size: the view's)
       sceneFb(fpx(VW), fpx(VH));   // (stage 4: into the scene's framebuffer, colour and normals; the light pass draws it into the canvas)
       if (typeof FRAME_RS !== 'undefined') FRAME_RS = RS;
+      if (typeof FRAME_LVL_RS !== 'undefined') FRAME_LVL_RS = R.rq.lvl ? R.rsFull : RS;   // (rhveh's vehicle level)
       gl.viewport(0, 0, fpx(VW), fpx(VH)); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.BLEND);
       gl.useProgram(P);
@@ -1163,12 +1214,26 @@ void main() { vec2 s = aP / uSize * 2.0 - 1.0; gl_Position = vec4(s.x, -s.y, aD,
   const FS2 = `#version 300 es
 precision mediump float; in highp vec2 vUV; in float vA; in vec3 vC; layout(location = 0) out vec4 o; layout(location = 1) out vec4 o1;
 uniform sampler2D uTex, uNrm; uniform float uShowN, uHasN, uOver;
-uniform vec4 uU; uniform float uUEdge, uProbe; uniform vec3 uTeamC[8];
+uniform vec4 uU; uniform float uUEdge, uProbe, uRecon; uniform vec3 uTeamC[8];
+// V13 cand recon: a magnified picture reconstructed with Catmull-Rom (9 bilinear taps at level 0), clamped to the four texels
+// round the point (the bilinear footprint), so it can never overshoot into a halo: fine detail kept, not sharpened.
+vec4 cubic(highp vec2 tx) {
+  highp vec2 sz = vec2(textureSize(uTex, 0)), t1 = floor(tx - 0.5) + 0.5; vec2 f = tx - t1;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+  vec2 w12 = w1 + w2; highp vec2 a = (t1 - 1.0) / sz, d = (t1 + 2.0) / sz, m = (t1 + w2 / w12) / sz;
+  vec4 r = (textureLod(uTex, vec2(a.x, a.y), 0.0) * w0.x + textureLod(uTex, vec2(m.x, a.y), 0.0) * w12.x + textureLod(uTex, vec2(d.x, a.y), 0.0) * w3.x) * w0.y
+    + (textureLod(uTex, vec2(a.x, m.y), 0.0) * w0.x + textureLod(uTex, vec2(m.x, m.y), 0.0) * w12.x + textureLod(uTex, vec2(d.x, m.y), 0.0) * w3.x) * w12.y
+    + (textureLod(uTex, vec2(a.x, d.y), 0.0) * w0.x + textureLod(uTex, vec2(m.x, d.y), 0.0) * w12.x + textureLod(uTex, vec2(d.x, d.y), 0.0) * w3.x) * w3.y;
+  ivec2 i0 = ivec2(floor(tx - 0.5));
+  vec4 q0 = texelFetch(uTex, i0, 0), q1 = texelFetch(uTex, i0 + ivec2(1, 0), 0), q2 = texelFetch(uTex, i0 + ivec2(0, 1), 0), q3 = texelFetch(uTex, i0 + ivec2(1, 1), 0);
+  return clamp(r, min(min(q0, q1), min(q2, q3)), max(max(q0, q1), max(q2, q3)));
+}
 bool mag(vec4 t) { return t.a > 0.99 && t.r > 0.99 && t.g < 0.01 && t.b > 0.99; }   // (?gl=ringprobe's stand-in neighbour)
 // (vUV highp: an atlas is 2048 texels a side, past what mediump, 16-bit on iPhones, can address exactly)
 void main() {
   vec4 c = texture(uTex, vUV), nn = texture(uNrm, vUV);
   highp vec2 tsz = vec2(textureSize(uTex, 0)), tx = vUV * tsz, fw = fwidth(tx);   // (outside any branch: derivatives)
+  if (uRecon > 0.5 && max(fw.x, fw.y) < 0.98 && c.a > 0.004) c = cubic(tx);   // (only where magnified, inside a picture)
   bool has = uHasN > 0.5 && nn.a > 0.5;   // (alpha 0 in the normal atlas: no normal map there)
   if (uShowN > 0.5) { vec3 n = has ? nn.rgb : vec3(0.25); c = vec4(n * c.a, c.a); }   // (?gl=normals: the normal maps)
   vec3 k = vC;
@@ -1212,7 +1277,7 @@ void main() {
     const mk = (t, src) => { const h = gl.createShader(t); gl.shaderSource(h, src); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); return h; };
     P2 = gl.createProgram(); gl.attachShader(P2, mk(gl.VERTEX_SHADER, VS2)); gl.attachShader(P2, mk(gl.FRAGMENT_SHADER, FS2)); gl.linkProgram(P2);
     if (!gl.getProgramParameter(P2, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P2));
-    loc2 = {}; for (const n of ['uSize', 'uTex', 'uNrm', 'uShowN', 'uHasN', 'uOver', 'uU', 'uUEdge', 'uTeamC', 'uProbe']) loc2[n] = gl.getUniformLocation(P2, n); for (const n of ['aP', 'aUV', 'aD', 'aA', 'aC']) loc2[n] = gl.getAttribLocation(P2, n);
+    loc2 = {}; for (const n of ['uSize', 'uTex', 'uNrm', 'uShowN', 'uHasN', 'uOver', 'uU', 'uUEdge', 'uTeamC', 'uProbe', 'uRecon']) loc2[n] = gl.getUniformLocation(P2, n); for (const n of ['aP', 'aUV', 'aD', 'aA', 'aC']) loc2[n] = gl.getAttribLocation(P2, n);
     vbuf2 = gl.createBuffer();
     layer = mkCanvas(64, 64); lctx = uprightCtx(layer.getContext('2d'));
   }
@@ -1925,7 +1990,7 @@ void main() { o = vec4(vC, 1.0); o1 = vec4(0.0, 0.0, 0.0, 1.0); }`;
       const n = dayNight(G.t).night, A = n > 0 && typeof nightStyle === 'function' ? nightStyle().a * n : 0;
       if (A > 0) lift = Math.max(lift, Math.min(2.2, P.night / Math.max(0.05, 1 - A)));
     }
-    gl.uniform4f(loc2.uU, lift, P.sat, P.tlum, 0); gl.uniform1f(loc2.uUEdge, P.edge); gl.uniform1f(loc2.uProbe, RING_PROBE ? 1 : 0);
+    gl.uniform4f(loc2.uU, lift, P.sat, P.tlum, 0); gl.uniform1f(loc2.uUEdge, P.edge); gl.uniform1f(loc2.uProbe, RING_PROBE ? 1 : 0); gl.uniform1f(loc2.uRecon, R.rq.recon && R.v11 ? 1 : 0);
     if (G && G.teams) for (let i = 0; i < 8; i++) { const t = G.teams[i], c = t && t.pal ? t.pal.light : '#ffffff', v = parseInt(c.slice(1), 16); teamC[i * 3] = (v >> 16) / 255; teamC[i * 3 + 1] = ((v >> 8) & 255) / 255; teamC[i * 3 + 2] = (v & 255) / 255; }
     gl.uniform3fv(loc2.uTeamC, teamC);
   }
@@ -2290,7 +2355,7 @@ void main() {
       if (!R.linS) { R.linS = gl.createSampler(); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.samplerParameteri(R.linS, k, gl.LINEAR); gl.samplerParameteri(R.linS, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.samplerParameteri(R.linS, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
       const one = R.v11 && Math.abs(w - LIT.w) <= 1 && Math.abs(h - LIT.h) <= 1;   // (V11: the frame is the screen's size: 1:1, no filtering)
       if (one) { w = LIT.w; h = LIT.h; }
-      gl.bindSampler(0, !one && (smooth || RS > 1) ? R.linS : null);   // (HD: the frame is finer than the view; always smooth)
+      gl.bindSampler(0, !one && (smooth || RS > 1 || R.rq.smooth) ? R.linS : null);   // (V13 cand smooth: a stepped-down frame too)   // (HD: the frame is finer than the view; always smooth)
       R.present11 = one;
       gl.uniform4f(loc4.uRect, x, y, w, h); gl.uniform2f(loc4.uScreen, cv.width, cv.height);
       gl.uniform2f(loc4.uTS, LIT.w, LIT.h); gl.uniform1f(loc4.uK, w / LIT.w); gl.uniform1f(loc4.uSharp, R.vfs);
@@ -2350,9 +2415,10 @@ void main() {
   let liteAt = 0, liteEma = 16, liteSince = 0, liteOut = LITE_OUT, liteLeft = -1e9;
   function liteTick(now) {
     const gap = liteAt ? now - liteAt : 16; liteAt = now;
-    if (liteQ || gap > 250) return;   // (a pause or the app put away: not a slow frame)
-    liteEma += (gap - liteEma) * 0.1;
-    const want = R.lite ? liteEma < LITE_OFF : liteEma > LITE_ON;
+    if (R.testMs != null) liteEma = R.testMs;   // (tests only, tools/sim/rq-steps.js: the frame time the rules see)
+    else { if (liteQ || gap > 250) return; liteEma += (gap - liteEma) * 0.1; }   // (a pause or the app put away: not a slow frame)
+    const cap = R.rq.lite30 && typeof window !== 'undefined' && window.__rhFrameCap ? window.__rhFrameCap() : 0;   // (V13 cand lite30: 33 ms while a phone is held at 30 fps)
+    const want = R.lite ? liteEma < (cap ? cap * 1.1 : LITE_OFF) : liteEma > (cap ? cap * 1.45 : LITE_ON);
     if (!want) { liteSince = now; return; }
     if (now - liteSince < (R.lite ? liteOut : LITE_IN) * 1000) return;
     R.lite = !R.lite; liteSince = now;
@@ -2366,15 +2432,42 @@ void main() {
   // and run at 30 fps: FR_SLOW_NT (under about 22 fps) for them. Not in a battle's first FR_START s. ?gl=full: never.
   const FR_SLOW = 30, FR_SLOW_NT = 45, FR_GPU = 18, FR_IN = 10, FR_START = 20;
   let rsG = null, fSlow = 0, gpuEma = 0;
+  // V13 cand: the stages (R.rq.steps) and the way back up (R.rq.recover): after FR_UP s of frames comfortably under the slow
+  // mark (no lighter light; under FR_OK_NT ms a frame, or the GPU timer under FR_GPU_OK), one stage up; falling back within
+  // FR_BACK s of a step up doubles the next wait (at most FR_UP_MAX s), so it settles rather than flipping.
+  const RS_STEPS = [1, 0.75, 0.5, 0.35, 0], FR_OK_NT = 38, FR_OK = 22, FR_GPU_OK = 11, FR_UP = 20, FR_UP_MAX = 300, FR_BACK = 30;
+  let fGood = 0, upWait = FR_UP, upAt = -1e9;
+  R.rsLog = [];
+  R.rqReset = () => { fGood = 0; upWait = FR_UP; upAt = -1e9; R.rsLog = []; };
+  const rsNote = (k, why) => { R.rsK = k; R.rsLog.push({ t: G ? Math.round(G.t) : 0, k, why, ms: +liteEma.toFixed(1) }); if (R.rsLog.length > 30) R.rsLog.shift(); };
+  R.forceDown = () => {   // (tests: the emergency step-down now, as frameTick makes it after FR_IN s of slow frames)
+    const i = RS_STEPS.indexOf(R.rsK);
+    if (R.rq.steps) rsNote(RS_STEPS[Math.min(RS_STEPS.length - 1, i + 1)], 'forced'); else rsNote(0, 'forced');
+    R.rsDown = { t: G ? Math.round(G.t) : 0, gpu: +gpuEma.toFixed(1), ms: +liteEma.toFixed(1), forced: true };
+  };
   function frameTick(now) {
-    if (RS === 1 || liteQ) return;
+    if (liteQ || R.rq.hold) return;   // (?gl=full; V13 forced modes: held)
     if (R.gpuMs != null) gpuEma += (R.gpuMs - gpuEma) * 0.05;
-    if (!G || G.t < FR_START || G.paused) { fSlow = now; return; }   // (loading and the first seconds run slow anyway)
+    if (!G || G.t < FR_START || G.paused) { fSlow = now; fGood = now; return; }   // (loading and the first seconds run slow anyway)
+    if (R.rq.recover && R.rsDown) {
+      const good = !R.lite || R.rq.lite30 ? (R.gpuMs != null ? liteEma < FR_OK && gpuEma < FR_GPU_OK : liteEma < FR_OK_NT) : false;
+      if (!good || !fGood) fGood = now;
+      else if (now - fGood > upWait * 1000) {
+        const i = RS_STEPS.indexOf(R.rsK), k = R.rq.steps && i > 0 ? RS_STEPS[i - 1] : 1;
+        rsNote(k, 'up'); if (k >= 1) R.rsDown = null; fGood = now; upAt = now; fSlow = now;
+        return;
+      }
+    }
+    if (RS <= 1) { fSlow = now; return; }
     const slow = R.lite && (R.gpuMs != null ? liteEma > FR_SLOW && gpuEma > FR_GPU : liteEma > FR_SLOW_NT);
     if (!slow) { fSlow = now; return; }
     if (!fSlow) fSlow = now;
     if (now - fSlow < FR_IN * 1000) return;
-    RS = R.rs = 1; R.rsDown = { t: G ? Math.round(G.t) : 0, gpu: +gpuEma.toFixed(1), ms: +liteEma.toFixed(1) };
+    fSlow = now; fGood = now;
+    if (R.rq.recover && now - upAt < FR_BACK * 1000) upWait = Math.min(FR_UP_MAX, upWait * 2);
+    if (R.rq.steps) { const i = RS_STEPS.indexOf(R.rsK); rsNote(RS_STEPS[Math.min(RS_STEPS.length - 1, Math.max(0, i) + 1)], 'down'); } else rsNote(0, 'down');
+    R.rs = RS = R.rq.steps ? Math.max(1, R.rsFull * R.rsK) : 1;
+    R.rsDown = { t: G ? Math.round(G.t) : 0, gpu: +gpuEma.toFixed(1), ms: +liteEma.toFixed(1), k: R.rsK };
     try { if (typeof UIBridge === 'object' && UIBridge.tip) UIBridge.tip('Graphics lowered to keep the battle smooth'); } catch (_) {}
   }
   R.listEnd = (v, L) => {
@@ -2440,6 +2533,7 @@ void main() {
       // battle's loading time and how long the page and the stats have been running)
       atlasMax: ATL_N, atlEmptied: R.atlEmptied || 0, atlFull: R.atlFull || 0, ownEvicted: R.ownEvicted || 0, roomy: typeof GROUND_ROOMY !== 'undefined' ? GROUND_ROOMY : null,
       gpuMB: +(MB(fb) + MB(atlasB) + MB(own) + MB(gnd) + MB(resGnd) + (res.MB || 0)).toFixed(1),
+      rq: Object.assign({ name: R.rqName() }, R.rq), rsK: R.rsK, rsFull: +(R.rsFull || 0).toFixed(2), rsLog: (R.rsLog || []).slice(), rqLog: R.rqLog.slice(), lite: !!R.lite, lvlRS: typeof FRAME_LVL_RS !== 'undefined' ? FRAME_LVL_RS : null,
       load: R.loadInfo || null, map: typeof G !== 'undefined' && G ? G.mapId : null,
       v13: typeof V13 === 'object' ? { name: V13.name, veh: V13.veh, inf: V13.inf, trackA: V13.trackA, trackW: V13.trackW, zoom: V13.zoom } : null,
       sessionMin: +(performance.now() / 60000).toFixed(1), statsMin: +((performance.now() - (R.statsT0 || 0)) / 60000).toFixed(1),

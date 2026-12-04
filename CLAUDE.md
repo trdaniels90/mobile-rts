@@ -249,6 +249,17 @@ ChatGPT reviews the work straight from GitHub. At every graphical development ch
   seam checks.
 - Keep the approval gates, backups and rollback switches. Never merge, release or deploy without the owner's explicit
   approval.
+- **HD artwork acceptance screenshots (owner's rule, 2026-12-04):**
+  - Hold the rendering resolution: `?fixres=1`, or the test controls' forced modes (gl.js `R.rq`: `?rq=n3` / `f2` / `f1`).
+    The frame must never be stepped down (`GLR.rsDown` null).
+  - Capture at the device's native resolution (an emulated iPhone 13 at DPR 3: `?rq=n3`).
+  - Keep the unscaled, lossless originals. Only `review-preview/` copies may be resized.
+  - Label every image with the canvas DPR, the internal frame's size and scale (`GLR.diag().frame`), the vehicle picture level
+    (1×, 2×, 4×) and the zoom.
+  - Never use pictures from the emergency adaptive mode (`rsDown`, or an automatic step-down of the canvas) for HD artwork
+    acceptance. Software WebGL in emulation triggers it within seconds.
+  - Tools: `tools/blender/preview/rq_capture.js` and `res_audit_sheets.py`. Details: "Rendering quality modes" in
+    `docs/NOTES.md`.
 
 ## Testing
 

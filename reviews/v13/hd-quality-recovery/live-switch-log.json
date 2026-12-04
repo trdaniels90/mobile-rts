@@ -1,0 +1,391 @@
+{
+ "log": [
+  {
+   "mode": "prod[]",
+   "sec": 7,
+   "fps": 25.6,
+   "p50": 39.2,
+   "p95": 49.7,
+   "p99": 55.5,
+   "max": 61,
+   "over100": 0,
+   "over250": 0,
+   "gpuMB": 66.1,
+   "uploads": {
+    "atlas": 24,
+    "own": 0,
+    "mips": 0,
+    "ground": 0,
+    "created": 0,
+    "fb": 2
+   },
+   "resChanges": 1,
+   "ctxLost": 0,
+   "frame": [
+    242,
+    131,
+    1
+   ],
+   "dpr": 1,
+   "rsDown": {
+    "t": 5,
+    "gpu": 0,
+    "ms": 16,
+    "forced": true
+   },
+   "lite": false,
+   "lvl": 1
+  },
+  {
+   "mode": "prod[]",
+   "sec": 7,
+   "fps": 22.9,
+   "p50": 42.3,
+   "p95": 54.4,
+   "p99": 66.1,
+   "max": 66,
+   "over100": 0,
+   "over250": 0,
+   "gpuMB": 66.1,
+   "uploads": {
+    "atlas": 0,
+    "own": 0,
+    "mips": 0,
+    "ground": 0,
+    "created": 0,
+    "fb": 0
+   },
+   "resChanges": 0,
+   "ctxLost": 0,
+   "frame": [
+    242,
+    131,
+    1
+   ],
+   "dpr": 2,
+   "rsDown": {
+    "t": 5,
+    "gpu": 0,
+    "ms": 16,
+    "forced": true
+   },
+   "lite": false,
+   "lvl": 1
+  },
+  {
+   "mode": "f1",
+   "sec": 8,
+   "fps": 6.7,
+   "p50": 145.4,
+   "p95": 183.9,
+   "p99": 201.2,
+   "max": 201,
+   "over100": 54,
+   "over250": 0,
+   "gpuMB": 68.6,
+   "uploads": {
+    "atlas": 0,
+    "own": 0,
+    "mips": 0,
+    "ground": 0,
+    "created": 0,
+    "fb": 2
+   },
+   "resChanges": 0,
+   "ctxLost": 0,
+   "frame": [
+    605,
+    328,
+    2.5
+   ],
+   "dpr": 1,
+   "rsDown": null,
+   "lite": false,
+   "lvl": 2.5
+  },
+  {
+   "mode": "prod[smooth]",
+   "sec": 7,
+   "fps": 22.4,
+   "p50": 43.8,
+   "p95": 55.1,
+   "p99": 64.7,
+   "max": 65,
+   "over100": 0,
+   "over250": 0,
+   "gpuMB": 66.1,
+   "uploads": {
+    "atlas": 0,
+    "own": 0,
+    "mips": 0,
+    "ground": 0,
+    "created": 0,
+    "fb": 2
+   },
+   "resChanges": 0,
+   "ctxLost": 0,
+   "frame": [
+    242,
+    131,
+    1
+   ],
+   "dpr": 2,
+   "rsDown": {
+    "t": 5,
+    "gpu": 0,
+    "ms": 16,
+    "forced": true
+   },
+   "lite": false,
+   "lvl": 1
+  },
+  {
+   "mode": "prod[lvl]",
+   "sec": 7,
+   "fps": 23.1,
+   "p50": 41.9,
+   "p95": 54.4,
+   "p99": 61.2,
+   "max": 66,
+   "over100": 0,
+   "over250": 0,
+   "gpuMB": 66.1,
+   "uploads": {
+    "atlas": 0,
+    "own": 0,
+    "mips": 0,
+    "ground": 0,
+    "created": 0,
+    "fb": 0
+   },
+   "resChanges": 0,
+   "ctxLost": 0,
+   "frame": [
+    242,
+    131,
+    1
+   ],
+   "dpr": 2,
+   "rsDown": {
+    "t": 5,
+    "gpu": 0,
+    "ms": 16,
+    "forced": true
+   },
+   "lite": false,
+   "lvl": 5
+  },
+  {
+   "mode": "prod[smooth,lvl]",
+   "sec": 7,
+   "fps": 23.9,
+   "p50": 40.4,
+   "p95": 48.4,
+   "p99": 53.4,
+   "max": 54,
+   "over100": 0,
+   "over250": 0,
+   "gpuMB": 66.1,
+   "uploads": {
+    "atlas": 0,
+    "own": 0,
+    "mips": 0,
+    "ground": 0,
+    "created": 0,
+    "fb": 0
+   },
+   "resChanges": 0,
+   "ctxLost": 0,
+   "frame": [
+    242,
+    131,
+    1
+   ],
+   "dpr": 2,
+   "rsDown": {
+    "t": 5,
+    "gpu": 0,
+    "ms": 16,
+    "forced": true
+   },
+   "lite": false,
+   "lvl": 5
+  },
+  {
+   "mode": "prod[steps]",
+   "sec": 10,
+   "fps": 3.3,
+   "p50": 289.6,
+   "p95": 397.5,
+   "p99": 401.6,
+   "max": 402,
+   "over100": 33,
+   "over250": 33,
+   "gpuMB": 72.4,
+   "uploads": {
+    "atlas": 0,
+    "own": 0,
+    "mips": 0,
+    "ground": 0,
+    "created": 0,
+    "fb": 2
+   },
+   "resChanges": 0,
+   "ctxLost": 0,
+   "frame": [
+    908,
+    491,
+    3.75
+   ],
+   "dpr": 2,
+   "rsDown": {
+    "t": 5,
+    "gpu": 0,
+    "ms": 16,
+    "forced": true
+   },
+   "lite": false,
+   "lvl": 3.75
+  },
+  {
+   "mode": "prod[steps]",
+   "sec": 9,
+   "fps": 4.9,
+   "p50": 194.2,
+   "p95": 241.7,
+   "p99": 352.1,
+   "max": 352,
+   "over100": 42,
+   "over250": 1,
+   "gpuMB": 68.6,
+   "uploads": {
+    "atlas": 0,
+    "own": 0,
+    "mips": 0,
+    "ground": 0,
+    "created": 0,
+    "fb": 2
+   },
+   "resChanges": 0,
+   "ctxLost": 0,
+   "frame": [
+    605,
+    328,
+    2.5
+   ],
+   "dpr": 2,
+   "rsDown": {
+    "t": 5,
+    "gpu": 0,
+    "ms": 16,
+    "forced": true
+   },
+   "lite": false,
+   "lvl": 2.5
+  },
+  {
+   "mode": "prod[steps]",
+   "sec": 8,
+   "fps": 10,
+   "p50": 90.5,
+   "p95": 134.4,
+   "p99": 148.9,
+   "max": 149,
+   "over100": 30,
+   "over250": 0,
+   "gpuMB": 67.1,
+   "uploads": {
+    "atlas": 24,
+    "own": 0,
+    "mips": 0,
+    "ground": 0,
+    "created": 0,
+    "fb": 2
+   },
+   "resChanges": 0,
+   "ctxLost": 0,
+   "frame": [
+    424,
+    229,
+    1.75
+   ],
+   "dpr": 2,
+   "rsDown": {
+    "t": 5,
+    "gpu": 0,
+    "ms": 16,
+    "forced": true
+   },
+   "lite": false,
+   "lvl": 1.75
+  },
+  {
+   "mode": "cand[smooth,lvl,steps,recover,lite30]",
+   "sec": 8,
+   "fps": 11.4,
+   "p50": 84.8,
+   "p95": 106,
+   "p99": 125.7,
+   "max": 126,
+   "over100": 10,
+   "over250": 0,
+   "gpuMB": 67.1,
+   "uploads": {
+    "atlas": 0,
+    "own": 0,
+    "mips": 0,
+    "ground": 0,
+    "created": 0,
+    "fb": 0
+   },
+   "resChanges": 0,
+   "ctxLost": 0,
+   "frame": [
+    424,
+    229,
+    1.75
+   ],
+   "dpr": 2,
+   "rsDown": {
+    "t": 5,
+    "gpu": 0,
+    "ms": 16,
+    "forced": true
+   },
+   "lite": false,
+   "lvl": 5
+  },
+  {
+   "mode": "f1",
+   "sec": 6,
+   "fps": 7,
+   "p50": 130.5,
+   "p95": 192.6,
+   "p99": 248.1,
+   "max": 248,
+   "over100": 41,
+   "over250": 0,
+   "gpuMB": 70.6,
+   "uploads": {
+    "atlas": 0,
+    "own": 42,
+    "mips": 42,
+    "ground": 0,
+    "created": 0,
+    "fb": 2
+   },
+   "resChanges": 0,
+   "ctxLost": 0,
+   "frame": [
+    605,
+    328,
+    2.5
+   ],
+   "dpr": 1,
+   "rsDown": null,
+   "lite": true,
+   "lvl": 2.5
+  }
+ ],
+ "errs": []
+}

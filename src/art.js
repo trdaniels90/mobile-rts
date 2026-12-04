@@ -56,6 +56,7 @@ const HD = (() => {
 const GK = HD.ground ? HD.K : 1, HD_FINE = 0.3;
 // The frame's pixels per view pixel: 1, or HD.FK while WebGL draws an HD frame (gl.js sets it; the 2D way keeps 1).
 let FRAME_RS = 1;
+let FRAME_LVL_RS = 0;   // (gl.js: the scale the vehicles' level is chosen from, when not FRAME_RS: V13 recovery's lvl; 0 = FRAME_RS)
 const frameRound = (v) => (FRAME_RS !== 1 ? Math.round(v * FRAME_RS) / FRAME_RS : Math.round(v));   // (gl.js V11: any frame scale)
 // drawImage's arguments for a picture of _k pixels per world pixel, so it covers its world size: (x, y) gets the size,
 // a source rectangle (given in world pixels, as for any sprite) is scaled to the picture's own.

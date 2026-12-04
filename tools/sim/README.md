@@ -74,3 +74,10 @@ Supabase.
 | `editor.js` | The map editor end to end (`<repo> [out dir]`, about 30 s): paints a map through the pointer handlers, checks and saves it, plays it from the skirmish screen, reloads, explores it; prints what the battle built (houses, ore fields, plateau height) and any page errors |
 | `map-check.js` | Every map's ground, no battle played (`<repo> [seeds for the generated map]`, about a minute): starts reach each other (also with breakable bridges down, and not only through one-cell gaps), every ore and gem cell open and reachable, the nearest field to each start, unreachable pockets, and the drawn cliffs (look.js crags) against the blocked cells |
 | `cas-careful.js` | Close Air Support shot down: losing every plane of a strike adds 120 s to the recharge (one plane lost does not); the computer holds a strike where known anti-air covers the target or the way in |
+
+## rq-steps.js (V13 HD quality recovery)
+
+`node tools/sim/rq-steps.js <repo>`: the rendering-quality candidate's frame stages and way back up (gl.js `R.rq` steps and
+recover) in a real Copper Bluffs battle, emulated iPhone. It feeds the frame time the rules see (`GLR.testMs`) in four phases:
+slow, smooth, slow again just after a step up (the next wait up must double), then smooth. It prints the stage log and PASS or
+FAIL. No server is needed: Playwright hands the repo's files to the page. About 4 minutes.

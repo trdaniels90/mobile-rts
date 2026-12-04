@@ -7427,3 +7427,41 @@ then 5; 0 before) and 58 -> 38 fps: a graphics driver reset that lost the WebGL 
   plan, clay). Built by `tools/blender/preview/mcv_gate2_sheet.py`.
 - **Next on approval:** Gate 3 (eight directions), then production, packing (`vehicles/mcv/`, `vehicles/mcv_sov/`) and
   integration (rhveh.js `VAR.mcv`). Nothing released.
+
+## Rendering quality modes (V13 HD quality recovery, 2026-12-04, private diagnostics, branch `claude/ra2-terrain-integration`)
+
+The owner's objective: keep the most visible detail from the native HD artwork while staying stable. Report:
+`docs/v13-hd-quality-recovery.md`. Production is unchanged unless a mode is picked.
+
+- **The policy:** gl.js `R.rq` (`window.RH_RQ`), switched live in the same battle with `R.rqSet(mode, parts)`, the `?diag=1`
+  test controls' "quality" and "parts" rows, or `?rq=<mode>` (and `?rq_<part>=1`) in the address.
+  - **Modes:** `prod` (today's rules), `f1` / `f2` / `n3` (the canvas held at 1, 2 or 3 px a CSS px through `RH_DPR`, the
+    frame never stepped down: `hold`), and `cand` (the candidate: smooth, lvl, steps, recover and lite30 on).
+  - **Parts** (each switchable on its own, in `prod` or `cand`):
+    - `smooth`: linear sampling (gl.js `R.present`) for a stepped-down frame
+    - `lvl`: art.js `FRAME_LVL_RS`, read by rhveh `level()`
+    - `steps`: frameTick `RS_STEPS` ×0.75, ×0.5, ×0.35, then 1 px a game px, today's floor
+    - `recover`: one stage up after `FR_UP` 20 s of frames under `FR_OK_NT` 38 ms (or `FR_OK` 22 and the GPU timer under
+      `FR_GPU_OK` 11); falling back within `FR_BACK` 30 s of a step up doubles the wait, up to 300 s
+    - `top3`: ui.js `touchSteps` [3, 2, 1.5, 1], as `?mdpr=3`
+    - `lite30`: the lighter light judged against the 30 fps cap: `window.__rhFrameCap`, on at 1.45×, off at 1.1×
+    - `recon`: FS2 `cubic()`, a Catmull-Rom of 9 bilinear taps at level 0, clamped to the 2 × 2 texel footprint, only where
+      a picture is magnified
+- **The log:** each mode's figures are kept when the next is picked (`R.rqLog`, shown in the panel and in "copy stats"):
+  - average fps, p50 / p95 / p99 / max
+  - stalls over 100 and 250 ms
+  - GPU MB, texture uploads, resolution changes and context losses
+  - frame size, DPR, `rsDown`, lite and the vehicle level's scale
+
+  `R.rsLog` holds the stage changes.
+- **Test controls:** "fps" 30 / 60 live (ui.js `__rhFps`), "large battle" (ui.js `testFight`: two armies of 20), "emergency
+  now" (`R.forceDown`: the step-down at once), and "log mode" (a new log line for the same mode).
+- **Tests:**
+  - `tools/sim/rq-steps.js` (the stages and the hysteresis, through `GLR.testMs`, tests only)
+  - `tools/blender/preview/rq_capture.js` (every mode live in one battle, at native resolution, with numbers)
+  - `res_audit_sheets.py` with `REF_ID=n3` (crops, the tank's chain, contrast kept and SSIM against native 3×; the ideal tank is
+    sized to `V13.veh`, 1.15)
+- **Measuring "detail":**
+  - Contrast kept (Laplacian) alone rewards blocks and aliasing: a nearest-stretched frame scores higher than a smooth one.
+    Read it with SSIM against the game's own native picture.
+  - SSIM against the offline masters is not usable: the game's turret placement and light differ by a few pixels.

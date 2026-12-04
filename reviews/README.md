@@ -34,3 +34,4 @@ How the images were made:
 - Copper Bluffs, with the same camera, time, units and random seed across revisions.
 - "Native 4×" means zoom 2 at DPR 2, the bridge artwork's delivery scale.
 | V13: HD rendering quality investigation (no game change) | `v13/hd-quality-investigation/` (previews in `review-preview/`) | the Phase 3 blur traced to the emergency low-resolution mode; forced 1×, 2×, 3× and adaptive on iPhone and desktop; the 4× tank against the game | `docs/v13-hd-quality-investigation.md` |
+| V13: HD rendering quality recovery (private diagnostics; nothing released) | `v13/hd-quality-recovery/` (previews in `review-preview/`) | the live rendering modes compared at native resolution; the emergency changes one by one; the cubic filter | `docs/v13-hd-quality-recovery.md`, `docs/v13-deferred-experiments-spec.md` |

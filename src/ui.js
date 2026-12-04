@@ -177,7 +177,9 @@
   }
   // ?mdpr=3 (developers only, RA2 build: comparing): a phone draws at its native 3 pixels a CSS pixel, then 2, 1.5 and 1 as
   // the automatic resolution steps down. The zoom's steps (ZDPR) stay on 2, so the camera is unchanged.
-  const MDPR3 = typeof location !== 'undefined' && /[?&]mdpr=3\b/.test(location.search), touchSteps = () => (MDPR3 ? [3, 2, 1.5, 1] : DPR_STEPS);
+  const MDPR3 = typeof location !== 'undefined' && /[?&]mdpr=3\b/.test(location.search), touchSteps = () => (MDPR3 || (window.RH_RQ && window.RH_RQ.top3) ? [3, 2, 1.5, 1] : DPR_STEPS);   // (V13 recovery: gl.js RH_RQ.top3, live)
+  // (gl.js test controls, V13 recovery: a new resolution policy starts again from the top step, as a new battle does)
+  window.__rhResReset = () => { dprStep = resFloor(); autoT0 = 0; autoGood = 0; upWait = AUTO_UP; layout(); };
   const FIXRES = /[?&]fixres=1\b/.test(location.search);
   const DPR_STEPS = [2, 1.5, 1], PC_STEPS = [3, 1.25, 1], AUTO_WIN = 3000, SLOW_MS = 45, PC_SLOW_MS = 25, AUTO_SLOW = 0.25, AUTO_OK = 0.03, AUTO_UP = 20000;
   let touchScr = false, dprStep = 0, autoG = null, autoT0 = 0, autoN = 0, autoSlow = 0, autoGood = 0, autoUpAt = -1e9, upWait = AUTO_UP, autoPrev = 0;
@@ -3228,6 +3230,11 @@ function draw() {
     if (!touchScr || full60 || !G || G.paused || G.over || document.hidden) return false;
     return now - lastFrame < 29;   // a 60 Hz screen draws every 2nd frame, a 120 Hz one every 4th: 30 either way
   }
+  // (gl.js test controls, V13 recovery: the frame rate switched live; the frames' cap in ms now, 0 when every frame is drawn)
+  window.__rhFps = (v) => { full60 = !!v; try { localStorage.setItem('rh-full60', full60 ? '1' : ''); } catch (_) {} };
+  window.__rhFpsGet = () => (touchScr && !full60 ? 30 : 60);
+  window.__rhFrameCap = () => (DIAG.flags.fps30 || (touchScr && !full60 && !DIAG.flags.fps60) ? 1000 / 30 : 0);
+  window.__rhTestFight = () => testFight();
   function loop(now) { requestAnimationFrame(loop); if (skipFrame(now)) return; lastFrame = now; frame(now); }
 
   layout();
