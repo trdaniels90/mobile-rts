@@ -17,31 +17,63 @@ const { chromium } = require('playwright');
 const root = process.argv[2];
 let ok = true;
 const check = (good, msg) => { ok = ok && !!good; console.log(`${good ? 'ok  ' : 'BAD '} ${msg}`); };
-const AUTH = { access: 'tok', refresh: 'ref', exp: Date.now() + 1e9, email: 'tester@example.com', uid: '11111111-1111-1111-1111-111111111111' };
+const UA = '11111111-1111-1111-1111-111111111111', UB = '22222222-2222-2222-2222-222222222222', UC = '33333333-3333-3333-3333-333333333333';
+const USERS = { 'a@example.com': [UA, 'tok'], 'b@example.com': [UB, 'tokB'], 'c@example.com': [UC, 'tokC'] };
+const TOK = { tok: UA, tokB: UB, tokC: UC };
+const AUTH = { access: 'tok', refresh: 'ref', exp: Date.now() + 1e9, email: 'a@example.com', uid: UA };
+const AUTH_C = { access: 'tokC', refresh: 'ref', exp: Date.now() + 1e9, email: 'c@example.com', uid: UC };
 
-// The account (a mock of supabase/settings.sql and enough of the rest for sign-in): one store shared by every context.
-const cloud = { keybinds: {}, keybinds_at: 0, sets: 0, offline: false };
+// The accounts (a mock of supabase/settings.sql as revised 2026-12-04, and enough of the rest for sign-in): one store
+// per account, found by the request's token, shared by every context. The server's clock is this process's. net: offline
+// (no answer), fail (answer set_keybinds with that HTTP status), refuse (answer it with null), hold ({ fn, uid } held back
+// until hold.release()).
+const clouds = {};
+const cloudOf = (uid) => clouds[uid] || (clouds[uid] = { binds: null, at: 0, wrote: 0, sets: [] });
+const net = { offline: false, fail: 0, refuse: false, hold: null };
+const holdFor = (fn, uid) => { let release; const h = { fn, uid, done: new Promise((r) => { release = r; }) }; h.release = release; net.hold = h; return h; };
+const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 async function mockSupabase(ctx) {
   await ctx.route(/fonts\.(googleapis|gstatic)/, (r) => r.abort());
   await ctx.route(/supabase\.co/, async (r) => {
     const u = r.request().url();
-    if (cloud.offline) return r.abort();
-    if (/rpc\/my_settings/.test(u)) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(cloud.keybinds_at ? [{ keybinds: cloud.keybinds, keybinds_at: cloud.keybinds_at }] : []) });
-    if (/rpc\/set_keybinds/.test(u)) {
-      const b = JSON.parse(r.request().postData() || '{}'); cloud.sets++;
-      if (b.p_at > cloud.keybinds_at) { cloud.keybinds = b.p_binds; cloud.keybinds_at = b.p_at; }
-      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ binds: cloud.keybinds, at: cloud.keybinds_at }) });
+    if (net.offline) return r.abort();
+    if (/auth\/v1\/verify/.test(u)) { const e = JSON.parse(r.request().postData() || '{}').email, x = USERS[e]; return x ? json(r, { access_token: x[1], refresh_token: 'ref', expires_in: 3600, user: { id: x[0], email: e } }) : json(r, {}, 400); }
+    if (!/rpc\//.test(u)) return json(r, {});
+    const uid = TOK[(r.request().headers().authorization || '').replace('Bearer ', '')];
+    const fn = (/rpc\/(\w+)/.exec(u) || [])[1];
+    if (net.hold && net.hold.fn === fn && net.hold.uid === uid) { const h = net.hold; net.hold = null; h.seen = true; await h.done; }
+    if (fn === 'my_settings') { if (!uid) return json(r, null); const c = cloudOf(uid), now = Date.now(); return json(r, { binds: c.binds, at: c.at > now ? c.wrote : c.at, now }); }
+    if (fn === 'set_keybinds') {
+      if (!uid) return json(r, null);
+      if (net.fail) return json(r, { message: 'error' }, net.fail);
+      if (net.refuse) return json(r, null);
+      const q = JSON.parse(r.request().postData() || '{}'), c = cloudOf(uid), now = Date.now();
+      c.sets.push(q.p_binds);
+      if (c.at > now) c.at = Math.min(c.wrote, now);   // (a future-dated row: back to when it was written)
+      const at = Math.min(q.p_at, now), saved = !c.binds || c.at < at;
+      if (saved) { c.binds = q.p_binds; c.at = at; c.wrote = now; }
+      return json(r, { binds: c.binds, at: c.at, now, saved });
     }
-    if (/rpc\//.test(u)) return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
-    return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    return json(r, []);
   });
 }
-async function newCtx(b, signedIn) {
+async function newCtx(b, signedIn, fastMs = 0) {
   const ctx = await b.newContext({ viewport: { width: 1400, height: 800 } });
   await mockSupabase(ctx);
-  if (signedIn) await ctx.addInitScript((a) => { if (!localStorage.getItem('ps-auth')) localStorage.setItem('ps-auth', JSON.stringify(a)); }, AUTH);
+  if (signedIn) await ctx.addInitScript((a) => { if (!localStorage.getItem('ps-auth') && !sessionStorage.getItem('signed-out')) localStorage.setItem('ps-auth', JSON.stringify(a)); }, signedIn === true ? AUTH : signedIn);
+  if (fastMs) await ctx.addInitScript((ms) => { const real = Date.now; Date.now = () => real() + ms; }, fastMs);   // (a computer whose clock runs fast)
   return ctx;
 }
+// Sign A out, put a copy of A's keys on the computer, and sign A in again: Keys loads that copy and syncs it with the account.
+// (Not a reload: headless Chromium sometimes reloads a file:// page before a fresh localStorage write is stored.)
+async function relog(p, v) {
+  await signOut(p); await p.waitForTimeout(200);
+  await p.evaluate(({ k, v }) => localStorage.setItem(k, v), { k: 'rh-keys:' + UA, v });
+  await signIn(p, 'a@example.com'); await p.evaluate(() => sessionStorage.removeItem('signed-out'));
+}
+const signIn = (p, email) => p.evaluate((e) => Account.verify(e, '123456'), email);
+const signOut = (p) => p.evaluate(() => { sessionStorage.setItem('signed-out', '1'); Account.signOut(); });
+const has = (list, key) => list.some((x) => x && x.stop && x.stop[0] === key);
 async function open(ctx, q, start = true) {
   const p = await ctx.newPage();
   p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message));
@@ -50,12 +82,19 @@ async function open(ctx, q, start = true) {
   if (start) {
     await p.evaluate(() => { __ps.startGame(7); document.getElementById('menu').hidden = true; for (const t of G.teams) { t.isAI = false; t.auto = false; } const s = document.getElementById('splash'); if (s) s.remove(); });   // (the splash goes with the menu, skipped here)
     await p.waitForTimeout(1000);
-    await p.waitForFunction(() => { const d = document.getElementById('deploying'); return !d || d.hidden || getComputedStyle(d).display === 'none'; }, null, { timeout: 30000 });
+    await loaded(p);
     await p.waitForTimeout(500);
     await p.evaluate(() => { G.fog[G.me].fill(1); G.seen = G.fog[G.me]; G.shroudDirty = true; });
   }
   return p;
 }
+// The battle loaded: the Loading card (ui.js showLoading) gone and staying gone for 1.5 s (it shows whenever loading
+// falls behind, which on a busy machine can be after the first check).
+const loaded = (p) => p.waitForFunction(() => {
+  const d = document.getElementById('deploying'), vis = !!d && !d.hidden && getComputedStyle(d).display !== 'none', now = performance.now();
+  if (vis || window.__loadOkT === undefined) window.__loadOkT = now;
+  return !vis && now - window.__loadOkT > 1500;
+}, null, { timeout: 60000, polling: 100 });
 const centre = (p, wx, wy, z) => p.evaluate(({ wx, wy, z }) => { const cam = __ps.cam, c = document.getElementById('game'); cam.z = z; const [X, Y] = toView(wx, wy); cam.x = X - c.clientWidth / z / 2; cam.y = Y - c.clientHeight / z / 2; }, { wx, wy, z });
 const scr = (p, wx, wy) => p.evaluate(({ wx, wy }) => { const r = document.getElementById('game').getBoundingClientRect(), [x, y] = EditorHooks.w2s(wx, wy); return { x: x + r.left, y: y + r.top }; }, { wx, wy });
 // The world point at the middle of the view.
@@ -74,7 +113,7 @@ const calls = (p) => p.evaluate(() => { const c = __calls; window.__calls = []; 
 const key = async (p, k) => { await p.keyboard.press(k); await p.waitForTimeout(80); };
 // Opens the Controls page through the menu (P, Options, Controls).
 async function openControls(p) {
-  await p.waitForFunction(() => { const d = document.getElementById('deploying'); return !d || d.hidden || getComputedStyle(d).display === 'none'; }, null, { timeout: 30000 });
+  await loaded(p);
   await key(p, 'p');
   await p.click('#menu [data-panel="main"] [data-view="options"], #menu [data-view="options"]:visible');
   await p.click('#controlsBtn');
@@ -137,6 +176,22 @@ const binds = (p, id) => p.evaluate((id) => Keys.binds(id), id);
   check(cur === 'attack' && c.length === 1 && c[0][0] === 'commandAttackMove' && c[0][1] === 3, `Q with 3 tanks selected: Attack move for those 3 only (cursor ${cur}, ${JSON.stringify(c)})`);
   await sel(''); await key(p, 'q'); await p.mouse.click(ground.x, ground.y); await p.waitForTimeout(100); c = await calls(p);
   check(c.length === 1 && c[0][0] === 'commandAttackMove' && c[0][1] === 5, `Q with nothing selected: every unit (5) (${JSON.stringify(c)})`);
+  // key repeat: Q held down (one press, then the keyboard's repeats) arms Attack move once, not on-off-on-off
+  await sel('tanks'); await p.keyboard.down('q'); for (let i = 0; i < 3; i++) { await p.waitForTimeout(40); await p.keyboard.down('q'); } await p.keyboard.up('q'); await p.waitForTimeout(60);
+  g = await p.evaluate((at) => { const r = document.getElementById('game').getBoundingClientRect(); return __ps.resolveTap(at.x - r.left, at.y - r.top, false, false).cur; }, ground);
+  await key(p, 'Escape'); c = await calls(p);
+  check(g === 'attack' && c.length === 0, `repeat: Q held (1 press + 3 repeats) arms Attack move once (cursor ${g})`);
+  // key repeat: a held pan key goes on panning at the same speed
+  const pr = await p.evaluate(async () => {
+    G.paused = false; const cam = __ps.cam, frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    await frame(); const x0 = cam.x, t0 = performance.now();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', code: 'KeyD' }));
+    while (performance.now() - t0 < 600) { await new Promise((r) => setTimeout(r, 33)); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', code: 'KeyD', repeat: true })); }
+    const held = performance.now() - t0; window.dispatchEvent(new KeyboardEvent('keyup', { key: 'd', code: 'KeyD' })); await frame(); G.paused = true;
+    return { px: Math.round((cam.x - x0) * cam.z), want: Math.round(875 * held / 1000) };
+  });
+  check(Math.abs(pr.px - pr.want) <= pr.want * 0.15, `repeat: D held with repeats pans on at 875 px/s (${pr.px} px, want ${pr.want})`);
+  await centre(p, t.cx, t.cy, 3); await p.waitForTimeout(150);
   // Select all on screen
   await sel(''); await key(p, 'e');
   g = await p.evaluate(() => ({ n: G.selection.length, hasFar: G.selection.includes(__t.far), foe: G.selection.some((u) => u.team !== G.me) }));
@@ -176,6 +231,19 @@ const binds = (p, id) => p.evaluate((id) => Keys.binds(id), id);
   await sel(''); await key(p, '1');
   g = await p.evaluate(() => G.selection.length);
   check(g === 3, `Ctrl+1 then 1: the group of 3 is selected again (${g})`);
+  // key repeat: 1 held picks the group once; the repeats are not a double press, so the view stays put
+  await centre(p, t.cx + 400, t.cy + 300, 3); await p.waitForTimeout(500);
+  const b4 = await mid(p);
+  await sel(''); await p.keyboard.down('1'); for (let i = 0; i < 4; i++) { await p.waitForTimeout(40); await p.keyboard.down('1'); } await p.keyboard.up('1'); await p.waitForTimeout(80);
+  const held1 = await mid(p); g = await p.evaluate(() => G.selection.length);
+  check(g === 3 && near(b4, held1), `repeat: 1 held (1 press + 4 repeats) selects group 1 (${g}) and leaves the view (${near(b4, held1)})`);
+  await p.waitForTimeout(450);
+  await sel(''); await p.keyboard.press('Shift+1'); await p.waitForTimeout(80); g = await p.evaluate(() => G.selection.length);
+  await p.waitForTimeout(450); await sel('');
+  await p.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '!', code: 'Digit1', shiftKey: true })));
+  const g2 = await p.evaluate(() => G.selection.length);
+  check(g === 3 && g2 === 3, `Shift+1 in play is group 1, by its physical key (Playwright ${g}; key '!' code Digit1: ${g2})`);
+  await p.waitForTimeout(450);
   await centre(p, t.cx + 400, t.cy + 300, 3); await p.waitForTimeout(100);
   const before = await mid(p);
   await key(p, '1'); await p.waitForTimeout(450); await key(p, '1');   // (not quick: stays)
@@ -246,6 +314,20 @@ const binds = (p, id) => p.evaluate((id) => Keys.binds(id), id);
   const tabMsg = await p.evaluate(() => document.getElementById('kbStatus').textContent);
   await key(p, 'Escape');
   check((await binds(p, 'stop'))[0] === 'z' && /browser/.test(tabMsg), `Tab refused ("${tabMsg}")`);
+  // the control-group keys, by the same test as in play: Shift+1 (! on a US keyboard), the digit row and the keypad
+  for (const [k, name] of [['Shift+1', 'Shift+1 (!)'], ['Digit5', '5 on the digit row'], ['Numpad1', 'keypad 1'], ['Shift+Numpad7', 'Shift + keypad 7']]) {
+    await slot(p, 'stop'); await p.keyboard.press(k); await p.waitForTimeout(60);
+    const m = await p.evaluate(() => document.getElementById('kbStatus').textContent), cap = await p.evaluate(() => Keys.capturing);
+    await key(p, 'Escape');
+    check((await binds(p, 'stop'))[0] === 'z' && /control groups/.test(m) && cap, `${name} refused as a binding ("${m}")`);
+  }
+  {   // the event a US keyboard sends for Shift+1: key '!', code Digit1
+    await slot(p, 'stop');
+    await p.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '!', code: 'Digit1', shiftKey: true, bubbles: true })));
+    const m = await p.evaluate(() => document.getElementById('kbStatus').textContent);
+    await key(p, 'Escape');
+    check((await binds(p, 'stop'))[0] === 'z' && /control groups/.test(m), `'!' from the 1 key (US Shift+1) refused as a binding ("${m}")`);
+  }
   // a clash: Guard to Z (Stop's): Cancel, then Swap
   await slot(p, 'guard'); await key(p, 'z');
   const ask = await p.evaluate(() => { const a = document.querySelector('#kbPage .kb-ask'); return a ? a.textContent : ''; });
@@ -290,7 +372,7 @@ const binds = (p, id) => p.evaluate((id) => Keys.binds(id), id);
   await A.waitForTimeout(500);
   await openControls(A); await slot(A, 'stop'); await key(A, 'v');
   await A.waitForTimeout(600);
-  check(cloud.keybinds.stop && cloud.keybinds.stop[0] === 'v' && cloud.keybinds_at > 0, `computer A: Stop to V is sent to the account (${JSON.stringify(cloud.keybinds)})`);
+  check(cloudOf(UA).binds && cloudOf(UA).binds.stop[0] === 'v' && cloudOf(UA).at > 0, `computer A: Stop to V is sent to the account (${JSON.stringify(cloudOf(UA).binds)})`);
   const st = await A.evaluate(() => document.getElementById('kbStatus').textContent);
   check(/in your account/.test(st), `the page says so ("${st}")`);
   const ctxB = await newCtx(b, true);
@@ -303,15 +385,18 @@ const binds = (p, id) => p.evaluate((id) => Keys.binds(id), id);
   await A.reload(); await A.waitForFunction(() => window.__ps && __ps.startGame); await A.waitForTimeout(1200);
   check((await binds(A, 'home'))[0] === 'k' && (await binds(A, 'stop'))[0] === 'v', 'B\'s newer change (Home K) reaches A; A\'s own (Stop V) stays');
   // A has an older local copy: the account's newer one wins; a newer local copy is sent up
-  await A.evaluate(() => localStorage.setItem('rh-keys', JSON.stringify({ at: 5, binds: { stop: ['b', ''] } })));
-  await A.reload(); await A.waitForFunction(() => window.__ps && __ps.startGame); await A.waitForTimeout(1200);
-  check((await binds(A, 'stop'))[0] === 'v', 'an older copy on the computer gives way to the account\'s newer one');
+  await A.waitForFunction(() => Keys.status === 'synced', null, { timeout: 10000 });
+  await relog(A, JSON.stringify({ at: 5, binds: { stop: ['b', ''] } }));
+  await A.waitForTimeout(1200);
+  check((await binds(A, 'stop'))[0] === 'v' && cloudOf(UA).binds.stop[0] === 'v', 'an older copy on the computer gives way to the account\'s newer one');
+  await A.waitForFunction(() => Keys.status === 'synced', null, { timeout: 10000 });   // (the last check's sync done: its save would overwrite the copy below)
   const future = Date.now() + 1500;
-  await A.evaluate((at) => localStorage.setItem('rh-keys', JSON.stringify({ at, binds: { stop: ['n', ''] } })), future);
-  await A.reload(); await A.waitForFunction(() => window.__ps && __ps.startGame); await A.waitForTimeout(1200);
-  check(cloud.keybinds.stop && cloud.keybinds.stop[0] === 'n' && cloud.keybinds_at === future, 'a newer copy on the computer is sent to the account');
+  await relog(A, JSON.stringify({ at: future, binds: { stop: ['n', ''] } }));
+  for (let i = 0; i < 60 && cloudOf(UA).binds.stop[0] !== 'n'; i++) await A.waitForTimeout(100);
+  const nw = cloudOf(UA).binds.stop[0] === 'n' && cloudOf(UA).at <= Date.now();
+  check(nw, 'a newer copy on the computer is sent to the account (stamped no later than the server\'s now)');
   // offline: the change is kept on the computer and works; the account is updated when it can be reached
-  cloud.offline = true;
+  net.offline = true;
   await A.waitForTimeout(2000);   // (the edit below is newer than the account's copy)
   await A.evaluate(() => { __ps.startGame(7); document.getElementById('menu').hidden = true; }); await A.waitForTimeout(1500);
   await spy(A);
@@ -321,10 +406,84 @@ const binds = (p, id) => p.evaluate((id) => Keys.binds(id), id);
   await A.evaluate(() => { G.selection = [addUnit('mtank', G.teams[G.me], WORLD / 2, WORLD / 2)]; });
   await key(A, 'm'); c = await calls(A);
   check(c.length === 1 && c[0][0] === 'commandStop' && /could not be reached/.test(offMsg), `offline: Stop on M works at once; "${offMsg}"`);
-  cloud.offline = false;
+  net.offline = false;
   await A.evaluate(() => window.dispatchEvent(new Event('online'))); await A.waitForTimeout(800);
-  check(cloud.keybinds.stop && cloud.keybinds.stop[0] === 'm', 'back online: the account gets Stop M');
+  check(cloudOf(UA).binds.stop[0] === 'm', 'back online: the account gets Stop M');
   for (const P of [A, B]) if (P.errs.length) check(false, 'page errors: ' + P.errs.slice(0, 2).join(' | '));
+
+  // ---- account isolation: each account and signed out keep their own keys; late answers are dropped ----
+  const seen = async (h) => { for (let i = 0; i < 100 && !h.seen; i++) await A.waitForTimeout(50); return !!h.seen; };
+  await A.evaluate(() => { __ps.startGame(7); document.getElementById('menu').hidden = true; }); await A.waitForTimeout(1500);
+  await openControls(A);
+  // signing out while A's save is under way
+  let h = holdFor('set_keybinds', UA);
+  await slot(A, 'stop'); await key(A, 'o'); await seen(h);
+  await signOut(A); await A.waitForTimeout(200);
+  const out1 = { scope: await A.evaluate(() => Keys.scope), stop: (await binds(A, 'stop'))[0] };
+  h.release(); await A.waitForTimeout(700);
+  const out2 = { stop: (await binds(A, 'stop'))[0], status: await A.evaluate(() => Keys.status), guest: await A.evaluate(() => localStorage.getItem('rh-keys')) };
+  check(out1.scope === '' && out1.stop === 'x' && out2.stop === 'x' && out2.status === '' && !/"o"/.test(out2.guest || '') && cloudOf(UA).binds.stop[0] === 'o',
+    `signed out during A's save: the signed-out keys are in use (Stop ${out1.stop}), A's late answer changes nothing here (Stop ${out2.stop}, status "${out2.status}"); the save reached A's own account`);
+  // signed out, keys of their own
+  await slot(A, 'stop'); await key(A, 'l'); await A.waitForTimeout(300);
+  const anyL = Object.values(clouds).some((c) => has(c.sets, 'l'));
+  check((await binds(A, 'stop'))[0] === 'l' && !anyL, 'signed out: Stop L kept on the computer, sent to no account');
+  // switching from A to B while A's my_settings is under way (and A's account has newer keys meanwhile)
+  h = holdFor('my_settings', UA);
+  await signIn(A, 'a@example.com'); await seen(h);
+  const stopA = (await binds(A, 'stop'))[0];
+  Object.assign(cloudOf(UA), { binds: { stop: ['t', ''] }, at: Date.now(), wrote: Date.now() });
+  await signOut(A); await signIn(A, 'b@example.com'); await A.waitForTimeout(500);
+  h.release(); await A.waitForTimeout(900);
+  const bNow = { scope: await A.evaluate(() => Keys.scope), stop: (await binds(A, 'stop'))[0] };
+  const leakB = ['o', 't', 'l', 'm', 'n', 'v'].filter((k) => has(cloudOf(UB).sets, k));
+  check(stopA === 'o' && bNow.scope === UB && bNow.stop === 'x' && !leakB.length,
+    `A to B with A's answer late: A had its own Stop O; B starts from its own (Stop ${bNow.stop}), A's answer is dropped, none of A's or the signed-out keys reach B (${leakB.join(',') || 'none'})`);
+  await slot(A, 'stop'); await key(A, 'b'); await A.waitForTimeout(600);
+  check(cloudOf(UB).binds && cloudOf(UB).binds.stop[0] === 'b' && cloudOf(UA).binds.stop[0] === 't', 'B\'s edit (Stop B) goes to B only; A\'s account keeps its own');
+  // switching back from B to A while B's save is under way
+  h = holdFor('set_keybinds', UB);
+  await slot(A, 'stop'); await key(A, 'r'); await seen(h);
+  await signOut(A); await signIn(A, 'a@example.com'); await A.waitForTimeout(800);
+  h.release(); await A.waitForTimeout(800);
+  const aBack = { scope: await A.evaluate(() => Keys.scope), stop: (await binds(A, 'stop'))[0], local: await A.evaluate((u) => JSON.parse(localStorage.getItem('rh-keys:' + u) || '{}'), UA) };
+  check(aBack.scope === UA && aBack.stop === 't' && aBack.local.binds.stop[0] === 't' && !has(cloudOf(UA).sets, 'r') && !has(cloudOf(UA).sets, 'b'),
+    `B to A with B's save late: A's own keys (Stop ${aBack.stop}, from its account), B's answer dropped, nothing of B's sent to A`);
+  await signOut(A); await A.waitForTimeout(300);
+  check((await binds(A, 'stop'))[0] === 'l', 'signed out again: the signed-out keys (Stop L) are back');
+
+  // ---- clocks: a computer whose clock is an hour fast, and an account row stamped in the future ----
+  const ctxF = await newCtx(b, AUTH_C, 3600000), ctxN = await newCtx(b, AUTH_C);
+  const F = await open(ctxF, '?pcproto=1'); await F.waitForTimeout(800);
+  await openControls(F); await slot(F, 'stop'); await key(F, 'k'); await F.waitForTimeout(700);
+  const fAt = await F.evaluate(() => Keys.saved.at);
+  check(cloudOf(UC).binds && cloudOf(UC).binds.stop[0] === 'k' && cloudOf(UC).at <= Date.now() && Math.abs(fAt - Date.now()) < 5000,
+    `fast clock: the edit is stamped on the server's clock (${Math.round((fAt - Date.now()) / 1000)} s off, not an hour)`);
+  const N = await open(ctxN, '?pcproto=1'); await N.waitForTimeout(1200);
+  const nGot = (await binds(N, 'stop'))[0];
+  await openControls(N); await slot(N, 'stop'); await key(N, 'n'); await N.waitForTimeout(700);
+  check(nGot === 'k' && cloudOf(UC).binds.stop[0] === 'n', `a later edit on a computer with the right clock wins (picked up K, then Stop N kept: ${cloudOf(UC).binds.stop[0]})`);
+  await F.reload(); await F.waitForFunction(() => window.__ps && __ps.startGame); await F.waitForTimeout(1200);
+  check((await binds(F, 'stop'))[0] === 'n', 'the fast computer takes the newer edit at its next check');
+  Object.assign(cloudOf(UC), { at: Date.now() + 86400000, wrote: Date.now() - 60000 });   // (a row written a minute ago, stamped a day ahead)
+  await slot(N, 'stop'); await key(N, 'y'); await N.waitForTimeout(700);
+  check(cloudOf(UC).binds.stop[0] === 'y' && cloudOf(UC).at <= Date.now(), 'a future-dated row recovers: the next edit is kept');
+  // the account refuses, or answers with an error: the keys keep working here and the page says so
+  net.refuse = true;
+  await slot(N, 'stop'); await key(N, 'c'); await N.waitForTimeout(700);
+  const refMsg = await N.evaluate(() => document.getElementById('kbStatus').textContent);
+  await key(N, 'p'); await N.waitForTimeout(300); await spy(N);
+  await N.evaluate(() => { G.selection = [addUnit('mtank', G.teams[G.me], WORLD / 2, WORLD / 2)]; });
+  await key(N, 'c'); c = await calls(N);
+  net.refuse = false;
+  check(/refused/.test(refMsg) && c.length === 1 && c[0][0] === 'commandStop' && cloudOf(UC).binds.stop[0] === 'y', `refused save: "${refMsg}"; Stop on C works`);
+  net.fail = 500;
+  await openControls(N); await slot(N, 'stop'); await key(N, 'v'); await N.waitForTimeout(700);
+  const errMsg = await N.evaluate(() => document.getElementById('kbStatus').textContent);
+  net.fail = 0;
+  check(/error 500/.test(errMsg) && (await binds(N, 'stop'))[0] === 'v', `server error: "${errMsg}"; Stop on V kept here`);
+  for (const P of [F, N]) if (P.errs.length) check(false, 'page errors: ' + P.errs.slice(0, 2).join(' | '));
+  await ctxF.close(); await ctxN.close();
   await ctxA.close(); await ctxB.close();
 
   // ============ 4. online: the game server here, two guests ============
@@ -356,8 +515,9 @@ const binds = (p, id) => p.evaluate((id) => Keys.binds(id), id);
   await A.evaluate((ids) => { G.selection = ids.map((id) => G.byId.get(id)); }, ids);
   await key(A, 'q');
   const gp = await scr(A, R().G.byId.get(ids[0]).x + 80, R().G.byId.get(ids[0]).y - 80);
-  await A.mouse.click(gp.x, gp.y); await A.waitForTimeout(800);
-  const amoved = ids.every((id) => { const u = R().G.byId.get(id); return u && u.order && u.order.amove; });
+  await A.mouse.click(gp.x, gp.y);
+  let amoved = false;   // (polled: a tank can reach a point this close and finish the order before a fixed wait ends)
+  for (let i = 0; i < 40 && !amoved; i++) { await A.waitForTimeout(50); amoved = ids.every((id) => { const u = R().G.byId.get(id); return u && u.order && u.order.amove; }); }
   check(amoved, 'online: Q then a click attack-moves the selected tanks on the server');
   await A.evaluate((ids) => { G.selection = ids.map((id) => G.byId.get(id)); }, ids);
   await A.keyboard.press('Control+3'); await A.evaluate(() => { G.selection = []; }); await key(A, '3');

@@ -1,7 +1,7 @@
 -- Red Horizon player settings: the computer key bindings (src/keys.js, Options → Controls), kept in the account so a
 -- player's keys follow them to another computer. Run after profiles.sql. Safe to run again.
 --
--- NOT YET APPLIED (2026-12-03): for the owner to review before it goes on the project (yorrgemlhoxbxvyvzcwe). Until it is
+-- NOT YET APPLIED (2026-12-03; revised 2026-12-04: server clock, future-dated rows): for the owner to review before it goes on the project (yorrgemlhoxbxvyvzcwe). Until it is
 -- applied, keys.js finds no my_settings function, says the account could not be reached and keeps the keys on the computer.
 --
 -- One row per account, separate from profiles (a profile needs a commander name; keys can be saved before one is chosen).
@@ -9,9 +9,12 @@
 -- and save them. Nobody can read anyone else's settings; nothing is readable signed out. Deleting the account deletes the
 -- row (on delete cascade).
 --
--- Newest edit wins: keybinds_at is the time of the edit on the player's computer (ms since 1970). set_keybinds stores a
--- save only if it is newer than the one kept, and returns what is kept either way, so a computer with older keys takes
--- the account's.
+-- Newest edit wins, on the server's clock: keybinds_at is when the kept edit was made (ms since 1970). A computer stamps an
+-- edit with its own clock corrected by the `now` these functions return, and set_keybinds never takes a stamp later than
+-- its own now, so a computer whose clock runs fast cannot block later edits from the others. A row stamped in the future
+-- (written before that rule) cannot be trusted: it counts as made when the server wrote it (updated_at), is set back to
+-- that on the next save, and loses to any edit made since. set_keybinds keeps a save only if it is newer than the kept one and returns
+-- what is kept either way (with saved: true or false), so a computer with older keys takes the account's.
 
 create table if not exists public.player_settings (
   user_id      uuid primary key references auth.users (id) on delete cascade,
@@ -24,19 +27,32 @@ create table if not exists public.player_settings (
 alter table public.player_settings enable row level security;
 revoke all on public.player_settings from anon, authenticated;
 
--- The signed-in player's keys: [] when nothing is kept yet or signed out.
-create or replace function public.my_settings()
-returns table (keybinds jsonb, keybinds_at bigint)
-language sql stable security definer set search_path = '' as $$
-  select s.keybinds, s.keybinds_at from public.player_settings s where s.user_id = auth.uid();
+-- The signed-in player's keys: { binds, at, now } (binds null when nothing is kept yet); null when signed out.
+-- at is never later than now (a future-dated row: when it was written). (Returned jsonb since 2026-12-04; dropped first because the return type changed.)
+drop function if exists public.my_settings();
+create function public.my_settings()
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  now_ms bigint := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
+  s public.player_settings;
+begin
+  if auth.uid() is null then return null; end if;
+  select * into s from public.player_settings where user_id = auth.uid();
+  return jsonb_build_object('binds', s.keybinds, 'now', now_ms, 'at', coalesce(case when s.keybinds_at > now_ms   -- (future-dated: when it was written)
+    then floor(extract(epoch from s.updated_at) * 1000)::bigint else s.keybinds_at end, 0));
+end;
 $$;
 
 -- Save the signed-in player's keys if this edit is newer than the kept one. p_binds: { action id: [key, alternate] },
--- only the actions changed from their defaults (at most 64 of them, keys up to 16 characters). Returns { binds, at }:
--- what the account keeps after the call (null when signed out or the save is malformed).
+-- only the actions changed from their defaults (at most 64 of them, keys up to 16 characters); p_at: when the edit was
+-- made (server clock as the computer reckons it; a later one counts as now). Returns { binds, at, now, saved }: what the
+-- account keeps after the call, and whether this save was kept (null when signed out or the save is malformed).
 create or replace function public.set_keybinds(p_binds jsonb, p_at bigint)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
+  now_ms bigint := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
+  at_ms bigint;
+  did boolean;
   kept public.player_settings;
 begin
   if auth.uid() is null then return null; end if;
@@ -47,12 +63,16 @@ begin
                 where jsonb_typeof(e.value) <> 'array' or jsonb_array_length(e.value) > 2
                    or exists (select 1 from jsonb_array_elements(e.value) k where jsonb_typeof(k) <> 'string' or char_length(k #>> '{}') > 16))
   then return null; end if;
+  at_ms := least(p_at, now_ms);   -- (no edit stamped later than now)
+  update public.player_settings set keybinds_at = least(floor(extract(epoch from updated_at) * 1000)::bigint, now_ms)
+    where user_id = auth.uid() and keybinds_at > now_ms;   -- (a future-dated row: back to when it was written)
   insert into public.player_settings as s (user_id, keybinds, keybinds_at, updated_at)
-  values (auth.uid(), p_binds, p_at, now())
+  values (auth.uid(), p_binds, at_ms, now())
   on conflict (user_id) do update set keybinds = excluded.keybinds, keybinds_at = excluded.keybinds_at, updated_at = now()
-    where s.keybinds_at < excluded.keybinds_at;
+    where s.keybinds_at < excluded.keybinds_at
+  returning true into did;
   select * into kept from public.player_settings where user_id = auth.uid();
-  return jsonb_build_object('binds', kept.keybinds, 'at', kept.keybinds_at);
+  return jsonb_build_object('binds', kept.keybinds, 'at', kept.keybinds_at, 'now', now_ms, 'saved', coalesce(did, false));
 end;
 $$;
 

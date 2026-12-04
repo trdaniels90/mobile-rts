@@ -4339,7 +4339,9 @@ the Field Manual rows), apply `supabase/settings.sql`, deploy the game server.
   | Control groups | Ctrl+1..9 keep, 1..9 select, twice within 400 ms centres (fixed) |
 
 - **Reserved (cannot be bound):** Tab, F5, F12 (browser), F11 (full screen), Enter (chat), Esc (always Cancel), 1 to 9 (groups),
-  keypad numbers, modifier keys; no binding with Ctrl, Alt or Cmd. Gameplay keys never fire with Ctrl, Alt or Cmd held, in a
+  keypad numbers, modifier keys. Group keys are told by one test, `Keys.group(e)` (by `e.code`: Digit1-9 or Numpad1-9, so
+  Shift+1 = `!` on a US keyboard is still group 1; else by `e.key`), used both by the Controls page and in play (review fix,
+  2026-12-04); no binding with Ctrl, Alt or Cmd. Gameplay keys never fire with Ctrl, Alt or Cmd held, in a
   text field (chat, names), or while the Controls page waits for a key (it listens first, in the capture phase).
 - **Order keys** go through the command buttons' own code (`runSelAct`, split out of the selection bar's click handler) and
   only when that button is on the bar (`selButtons`). Attack move is the AUTO picker's (`setAimMove`), now with the selection's
@@ -4359,15 +4361,32 @@ the Field Manual rows), apply `supabase/settings.sql`, deploy the game server.
   alternate key; click a key and press the new one; Esc cancels; Backspace clears; a reserved key says why; a key already used
   asks "Swap them?" naming the other action (Swap gives that action this one's old key; Cancel changes nothing); Reset to
   defaults; the mouse listed read-only.
-- **Saving:** `localStorage['rh-keys']` = `{ at, binds }` (only actions changed from their defaults), at once. Signed in: on
-  every change `set_keybinds(p_binds, p_at)`, and at load and at sign-in `my_settings()`; the newer of the two (by `at`, the
-  edit's time) wins both ways. Offline or failing: the computer's keys keep working, the page says the account could not be
-  reached, and it is sent on the next change, sign-in, load or the browser's `online` event.
+- **Saving, per account (review fix, 2026-12-04):** `localStorage['rh-keys:<user id>']` for each account and `rh-keys` signed
+  out, each `{ at, binds }` (only actions changed from their defaults), at once. `Keys.scope` is whose keys are in use; on
+  every sign-in, sign-out or account switch (`Account.onChange`) `useScope` loads that slot, forgets any save waiting and counts
+  a new generation; every answer from the account is dropped unless it is for the same account and generation (`call`), so a
+  late answer for account A is never applied after switching to B, and A's keys are never sent to B. Signed-out keys are
+  never sent anywhere. Signed in: on every change `set_keybinds(p_binds, p_at)`, at load and at sign-in `my_settings()`; the
+  newer of the two (by `at`) wins both ways. Offline or failing: the keys keep working here, and it is sent on the next
+  change, sign-in, load or the browser's `online` event.
+- **Server clock (review fix):** both functions return the server's `now`; keys.js keeps the difference (`skew`) and stamps
+  edits with the server's time as this computer reckons it. The server never keeps a stamp later than its own now
+  (`least(p_at, now)`), so a computer whose clock runs fast cannot block later edits from others; a row already stamped in the
+  future counts as written at its `updated_at` and is set back to that on the next save, so it recovers. A local copy
+  stamped in the future counts as now.
+- **Sync state on the page (`Keys.status`):** signed out (kept on this computer only, separate from any account), saving,
+  synced, updated from the account, offline, error with its HTTP code, and refused (the server kept another edit or refused
+  the shape). The keys keep working here in every case.
+- **Key repeat (review fix, PC test build):** a held key's repeats are ignored (ui.js keydown, `e.repeat`) except the scroll
+  keys, so holding Q arms Attack move once and holding 1 picks group 1 once without centring; two real presses still centre.
+  The Controls page ignores repeats too. Production as before.
 - **Supabase (`supabase/settings.sql`, not applied):** table `player_settings` (user_id, keybinds jsonb, keybinds_at bigint),
-  RLS on and no direct access; `my_settings()` and `set_keybinds()` security definer, own row only, signed-in only (anon has
-  no execute); set_keybinds keeps the newer edit and checks the shape (an object of at most 64 arrays of up to 2 strings of
-  up to 16 characters, under 4 KB). Checked on a local Postgres 16: runs twice cleanly, older edit ignored, malformed and
-  signed-out saves refused, anon denied.
+  RLS on and no direct access; `my_settings()` (returns jsonb `{ binds, at, now }`; dropped and recreated since the return
+  type changed) and `set_keybinds()` (returns `{ binds, at, now, saved }`) security definer, own row only, signed-in only (anon
+  has no execute); set_keybinds keeps the newer edit and checks the shape (an object of at most 64 arrays of up to 2 strings
+  of up to 16 characters, under 4 KB). Checked on a local Postgres 16: runs twice cleanly over the old version, older edit
+  refused and the kept keys returned, a fast-clock stamp is held to now and a later edit wins, a future-dated row reads as its
+  write time and the next edit is kept, malformed and signed-out saves refused, anon denied.
 - **Test:** `tools/sim/keybinds.js` (see tools/sim/README.md).
 ## Saved games: three slots and saves in the account (2026-12-02, not released, single player skirmish only)
 

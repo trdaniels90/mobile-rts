@@ -8,9 +8,14 @@
 // the view on it) and the modifier keys. Gameplay keys never fire with Ctrl, Alt or Cmd held, nor while typing in a text
 // field or while a key is being chosen on the Controls page.
 //
-// Saved on this device at once ('rh-keys': { at, binds }, only the actions changed from their defaults); signed in, also to
-// the account (supabase/settings.sql: my_settings, set_keybinds) and back from it at sign-in, the newer edit winning (at:
-// the edit's time in ms). Offline or if the account cannot be reached, this device's keys go on working and are sent later.
+// Saved on this device at once, one copy per account ('rh-keys:<uid>') and one for playing signed out ('rh-keys'), each
+// { at, binds } (only the actions changed from their defaults), so one player's keys never become another's. Signed in,
+// also to the account (supabase/settings.sql: my_settings, set_keybinds) and back from it at sign-in, the newer edit
+// winning. at: the edit's time in ms on the server's clock (this computer's clock corrected by the server's `now`; the
+// server also stamps no edit later than its own now, so a computer whose clock runs fast cannot block later edits).
+// Every request belongs to the account it was made for (scope and gen): an answer that comes back after signing out or
+// switching account is dropped. Offline, or if the account refuses a save, this computer's keys go on working and the
+// Controls page says what happened.
 //
 // PC test build (build-single-file.py --pctest, ?pcproto=1) for now: the Controls page, saved keys, the new order keys,
 // control groups and Jump to alert. Elsewhere the defaults of the actions that were there before (pan, H, P, Esc, F6).
@@ -43,9 +48,21 @@ const Keys = (() => {
   const byId = new Map(ACTIONS.map((a) => [a.id, a]));
   const DEF = new Map(ACTIONS.map((a) => [a.id, a.keys.slice(0, 2)]));
 
-  const load = () => { try { return JSON.parse(localStorage.getItem('rh-keys') || 'null'); } catch (_) { return null; } };
-  let saved = NEW ? load() : null;   // { at, binds: { id: [k, k] } }
-  if (!saved || typeof saved !== 'object' || !saved.binds) saved = { at: 0, binds: {} };
+  // ---- where the keys are kept: per account ----
+  const uidNow = () => (typeof Account === 'object' && Account.signedIn ? Account.uid || '' : '');
+  const slotKey = (uid) => (uid ? 'rh-keys:' + uid : 'rh-keys');
+  function load(uid) {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(slotKey(uid)) || 'null'); } catch (_) {}
+    return s && typeof s === 'object' && s.binds && typeof s.binds === 'object' ? { at: +s.at || 0, binds: s.binds } : { at: 0, binds: {} };
+  }
+  let scope = '', gen = 0;   // whose keys these are ('' signed out), and a count of account changes (stale answers)
+  let saved = NEW ? load('') : { at: 0, binds: {} };   // { at, binds: { id: [k, k] } }
+  function store() { if (NEW) try { localStorage.setItem(slotKey(scope), JSON.stringify(saved)); } catch (_) {} }
+  // The server's clock: this computer's plus skew (learned from every answer). Edits are stamped with it.
+  let skew = 0;
+  const nowMs = () => Date.now() + skew;
+  function learn(r) { const n = r && r.d && +r.d.now; if (n > 0) skew = n - Date.now(); }
   const valid = (k) => typeof k === 'string' && k.length > 0 && k.length < 16 && !(k in RESERVED);
   function binds(id) {
     const a = byId.get(id);
@@ -61,11 +78,10 @@ const Keys = (() => {
     for (const a of ACTIONS) if (shown(a)) for (const k of binds(a.id)) if (k && !map.has(k)) map.set(k, a.id);
   }
   rebuild();
-  const listeners = [];
   function changed(local) {
     rebuild();
-    if (local) { saved.at = Date.now(); try { localStorage.setItem('rh-keys', JSON.stringify(saved)); } catch (_) {} push(); }
-    for (const f of listeners) try { f(); } catch (_) {}
+    if (local) { saved.at = nowMs(); store(); push(); }
+    note();
   }
   function setBinds(id, list) {
     const d = DEF.get(id), l = [list[0] || '', list[1] || ''];
@@ -76,31 +92,60 @@ const Keys = (() => {
   const norm = (e) => (e.key && e.key.length === 1 ? e.key.toLowerCase() : e.key);
   const LABEL = { ' ': 'Space', Escape: 'Esc', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Backspace: 'Backspace', Delete: 'Delete' };
   const label = (k) => (!k ? '' : LABEL[k] || (k.length === 1 ? k.toUpperCase() : k));
-  const isNumpad = (e) => /^Numpad[1-9]$/.test(e.code || '');
-  // The control group a key is: 1 to 9 (number row or keypad, whatever Shift does to it), or 0.
+  // The control group a key is: 1 to 9 (number row or keypad, by the physical key, whatever Shift or the layout makes
+  // of it: Shift+1 on a US keyboard is '!', but still group 1), or 0. The one test for both play (ui.js) and choosing a
+  // key below, so a key that plays as a group can never be bound to anything else.
   const group = (e) => { const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code || ''); return m ? +m[1] : /^[1-9]$/.test(e.key) ? +e.key : 0; };
 
   // ---- the account copy (supabase/settings.sql) ----
-  let pushing = false, dirty = false;
-  function acct() { return typeof Account === 'object' && Account.signedIn ? Account : null; }
-  function call(fn, body) {
-    const A = acct();
-    if (!A) return Promise.resolve(null);
-    return A.ready().then((t) => {
-      if (!t) return null;
-      return fetch(SUPABASE.url + 'rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: SUPABASE.key, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
-        .then((r) => (r.ok ? r.json().catch(() => null).then((d) => ({ ok: true, d })) : null)).catch(() => null);
-    }).catch(() => null);
+  // status: '' (signed out), 'syncing', 'saving', 'synced', 'took' (the account's newer keys came in), 'offline' (not
+  // reached), 'error' (the account answered with an error: code), 'rejected' (the account refused the save).
+  let pushing = false, dirty = false, status = '', code = 0;
+  const listeners = [];
+  const note = () => { for (const f of listeners) try { f(); } catch (_) {} };
+  // Signed in, out or as someone else since the keys in use were loaded: switch to that account's own copy. Requests
+  // still under way for the last account are dropped when they answer (gen).
+  function useScope() {
+    const u = NEW ? uidNow() : '';
+    if (u === scope) return false;
+    scope = u; gen++;
+    saved = NEW ? load(u) : { at: 0, binds: {} };
+    pushing = false; dirty = false; status = ''; code = 0;
+    if (capture || pending) { capture = null; pending = null; }
+    rebuild(); note();
+    return true;
   }
+  // One request for the account the keys in use belong to. Resolves { stale } if it no longer is (signed out, or another
+  // account), else { ok, status, d }; never rejects.
+  function call(fn, body) {
+    const uid = scope, g = gen;
+    const live = () => g === gen && uid === scope && uidNow() === uid;
+    if (!uid || typeof Account !== 'object') return Promise.resolve({ stale: true });
+    return Promise.resolve(Account.ready()).then((tok) => {
+      if (!live()) return { stale: true };
+      if (!tok) return { ok: false, status: 401, d: null };
+      return fetch(SUPABASE.url + 'rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: SUPABASE.key, Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
+        .then((r) => r.text().then((x) => { let d = null; try { d = x ? JSON.parse(x) : null; } catch (_) {} return { ok: r.ok, status: r.status, d }; }))
+        .catch(() => ({ ok: false, status: 0, d: null }));
+    }).catch(() => ({ ok: false, status: 0, d: null })).then((r) => (r.stale || live() ? r : { stale: true }));
+  }
+  const failed = (r) => { status = r.status === 0 ? 'offline' : 'error'; code = r.status; };
   function push() {
-    if (!NEW || !acct()) return;
+    if (!NEW || !scope) return;
     if (pushing) { dirty = true; return; }
-    pushing = true; dirty = false; status = 'saving';
+    pushing = true; dirty = false; status = 'saving'; note();
+    const sentAt = saved.at;
     call('set_keybinds', { p_binds: saved.binds, p_at: saved.at }).then((r) => {
-      pushing = false; status = r ? 'synced' : 'offline';
-      if (r && r.d && typeof r.d === 'object' && +r.d.at > saved.at) take(r.d);   // the account had a newer edit
-      if (dirty) push();
-      for (const f of listeners) try { f(); } catch (_) {}
+      if (r.stale) return;   // (not for the keys in use now: useScope has reset everything)
+      pushing = false;
+      learn(r);
+      const d = r.d && typeof r.d === 'object' && !Array.isArray(r.d) ? r.d : null;
+      if (!r.ok) failed(r);
+      else if (!d || !d.binds) { status = 'rejected'; code = 0; }
+      else if (saved.at !== sentAt) dirty = true;   // edited again meanwhile: send that
+      else if (d.saved) { saved.at = +d.at || saved.at; store(); status = 'synced'; }   // (the server's stamp)
+      else { take(d); status = 'took'; }   // the account had a newer edit: that one wins
+      if (dirty) push(); else note();
     });
   }
   function take(d) {
@@ -108,27 +153,29 @@ const Keys = (() => {
     const clean = {};
     for (const id of Object.keys(b)) if (byId.has(id) && !byId.get(id).fixed && Array.isArray(b[id])) clean[id] = [valid(b[id][0]) ? b[id][0] : '', valid(b[id][1]) ? b[id][1] : ''];
     saved = { at: +d.at || 0, binds: clean };
-    try { localStorage.setItem('rh-keys', JSON.stringify(saved)); } catch (_) {}
+    store();
     changed(false);
   }
-  // At sign-in and at start: the newer of this device's keys and the account's.
-  let status = '';
+  // At start, at sign-in and on switching account: the newer of this computer's copy for the account and the account's.
   function sync() {
-    if (!NEW || !acct()) { status = ''; return Promise.resolve(); }
-    status = 'syncing';
+    useScope();
+    if (!NEW || !scope) { status = ''; note(); return Promise.resolve(); }
+    status = 'syncing'; note();
     return call('my_settings').then((r) => {
-      if (!r) { status = 'offline'; return; }
-      const row = Array.isArray(r.d) ? r.d[0] : r.d;
-      const at = row ? +row.keybinds_at || 0 : 0;
-      if (row && at > saved.at) { take({ binds: row.keybinds, at }); status = 'synced'; }
-      else if (saved.at > at) push();
+      if (r.stale) return;
+      learn(r);
+      if (!r.ok) { failed(r); note(); return; }
+      const d = r.d && typeof r.d === 'object' && !Array.isArray(r.d) ? r.d : {};
+      const at = +d.at || 0, local = Math.min(saved.at, nowMs());   // (a copy stamped by a fast clock counts as now)
+      if (d.binds && at > local) { take(d); status = 'synced'; }
+      else if (saved.at && local > at) { push(); return; }
       else status = 'synced';
-      for (const f of listeners) try { f(); } catch (_) {}
+      note();
     });
   }
   if (typeof window !== 'undefined') {
     window.addEventListener('load', () => {
-      if (typeof Account === 'object') { let was = Account.signedIn; Account.onChange(() => { if (Account.signedIn && !was) sync(); was = Account.signedIn; }); }
+      if (typeof Account === 'object') Account.onChange(() => { if (uidNow() !== scope) sync(); });
       sync();
     });
     window.addEventListener('online', () => { if (dirty || status === 'offline') sync(); });
@@ -164,7 +211,13 @@ const Keys = (() => {
         ['Deselect', 'Right click'], ['Cancel production', 'Right click the build icon'], ['Primary building', 'Double click'], ['Scroll', 'Hold the middle button and drag; rest the pointer at the edge'],
         ['Radar', 'Click or drag on the radar'], ['Zoom', 'Mouse wheel (towards the pointer)'], ['Map ping (team games)', 'Alt + click'], ['Chat', 'Enter (Shift + Enter: everyone)']]
         .map(([a, b]) => `<tr><td>${a}</td><td colspan="2">${b}</td></tr>`).join('') + '</table>';
-    const st = !acct() ? 'Kept on this computer. Sign in (Profile) to keep them in your account too.' : status === 'synced' ? 'Kept on this computer and in your account.' : status === 'offline' ? 'Kept on this computer; your account could not be reached, it will be updated later.' : 'Kept on this computer; updating your account…';
+    const st = !scope ? 'Kept on this computer, for playing signed out (each account keeps its own). Sign in (Profile) to keep them in your account.'
+      : status === 'synced' ? 'Kept on this computer and in your account.'
+      : status === 'took' ? 'Your account had newer keys from another computer: they are in use now.'
+      : status === 'offline' ? 'Kept on this computer; your account could not be reached, it will be updated later.'
+      : status === 'error' ? `Kept on this computer and working; your account could not save them (error ${code}).`
+      : status === 'rejected' ? 'Kept on this computer and working; your account refused to save them.'
+      : 'Kept on this computer; updating your account…';
     h += `<p class="kb-status" id="kbStatus">${st}</p><button type="button" class="track" data-kbreset="1">Reset to defaults</button>`;
     root.innerHTML = h;
   }
@@ -188,7 +241,9 @@ const Keys = (() => {
       if (['Shift', 'Control', 'Alt', 'Meta'].includes(k)) return;   // (waiting for the key itself)
       const { id, slot: i } = capture;
       if (k === 'Backspace' || k === 'Delete') { const l = binds(id); l[i] = ''; setBinds(id, l); capture = null; changed(true); render(); return; }
-      if (e.ctrlKey || e.metaKey || e.altKey || k in RESERVED || isNumpad(e)) { flash(k in RESERVED && RESERVED[k] ? `${label(k)} is kept for ${RESERVED[k]}` : `${label(k)} cannot be used`); return; }
+      if (e.repeat) return;   // (still held from before: wait for a fresh press)
+      if (group(e)) { flash(`${/^Numpad/.test(e.code || '') ? 'Keypad ' : ''}${group(e)}${e.shiftKey ? ' (with Shift too)' : ''} is kept for control groups`); return; }   // (the same test as in play)
+      if (e.ctrlKey || e.metaKey || e.altKey || k in RESERVED) { flash(k in RESERVED && RESERVED[k] ? `${label(k)} is kept for ${RESERVED[k]}` : `${label(k)} cannot be used`); return; }
       capture = null;
       const l = binds(id);
       if (l[i] === k) { render(); return; }
@@ -213,6 +268,7 @@ const Keys = (() => {
     held: (id, keys) => binds(id).some((k) => k && keys.has(k)),
     get capturing() { return !!capture; },
     get status() { return status; },
+    get scope() { return scope; },
     get saved() { return saved; },
     onChange(f) { listeners.push(f); },
     cancelCapture() { capture = null; pending = null; },

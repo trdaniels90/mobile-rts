@@ -2114,6 +2114,9 @@ function draw() {
   window.addEventListener('keydown', (e) => {
     if (!G || Keys.capturing || (e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]'))) return;   // typing, not commanding
     const k = Keys.norm(e);
+    // A key held down repeats: only panning goes on while it is held; every other action is one press, once (holding Q
+    // arms Attack move once, holding 1 picks group 1 without counting as the double press that moves the view).
+    if (e.repeat && Keys.NEW) { if (PAN_IDS.includes(Keys.action(k))) keys.add(k); else if (Keys.group(e) || Keys.action(k)) e.preventDefault(); return; }   // (PC test build; production as before)
     const grp = Keys.NEW ? Keys.group(e) : 0;
     if (grp && !e.altKey && !e.metaKey) { if (canOrder()) { e.preventDefault(); ctrlGroup(grp, e.ctrlKey); } return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
