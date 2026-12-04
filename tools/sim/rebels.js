@@ -17,7 +17,7 @@ function routeWorld() {
   const ctx = headless.load(), run = (s) => vm.runInContext(s, ctx);
   run(`newWorld('rebels', 'normal', 4242, 0, false, '${map}', [{ faction: 'rebels', ally: 0, ai: false }, { faction: 'allies', ally: 1, ai: true }]);
     G.me = 0; G.teams[1].isAI = false; G.teams[1].auto = false;   // (no computer moves: a quiet staged field)
-    var R = G.teams[0], mine = () => unitsOf(0).filter((u) => u.type !== 'technician'), cy = buildingsOf(0)[0];
+    var R = G.teams[0], mine = () => unitsOf(0).filter((u) => u.type !== 'technician' && !u.escaped), cy = buildingsOf(0)[0];
     // Two posts: one beside the base, one 30 cells toward the middle (uncovered for the test)
     var P1 = addBuilding('route', R, cy.cx + 5, cy.cy + 5); P1.buildT = 1;
     var tx = Math.round(cy.cx + (MID - cy.cx) * 0.5), ty = Math.round(cy.cy + (MID - cy.cy) * 0.5);
@@ -29,7 +29,7 @@ function routeWorld() {
     }
     var P2 = addBuilding('route', R, spot[0], spot[1]); P2.buildT = 1;
     for (const e of G.entities) if (e.kind === 'unit' && e.alive && e.team === 0) e.alive = false;   // (the starting Militia out of the way)
-    function squad() { const out = []; for (let i = 0; i < 4; i++) { const u = addUnit('militia', R, P1.x - 60 + i * 14, P1.y + 70); out.push(u); } const s = addUnit('skirm', R, P1.x + 40, P1.y + 80); out.push(s); return out; }
+    function squad() { const out = []; for (let i = 0; i < 4; i++) { const u = addUnit('militia', R, P1.x - 60 + i * 14, P1.y + 70); out.push(u); } const s = addUnit('skirm', R, P1.x + 40, P1.y + 80); out.push(s); for (const u of out) u.sq = 1; return out; }
     0`);
   const step = (sec) => { for (let i = 0; i < sec * 30; i++) ctx.get('update')(1 / 30); };
   return { ctx, run, step };
@@ -61,7 +61,7 @@ function routes() {
     const { run, step } = routeWorld();
     run(`var sq = squad(); commandRoute(sq, P1); 0`);
     step(5); ok(run('R.route.transit.length === 1 && R.route.transit[0].units.length === 5'), 'all 5 underground');
-    run(`kill(P2); 0`);
+    run(`kill(P2); for (const u of unitsOf(0)) u.escaped = true; 0`);
     step(15);
     const r = run(`({ near1: mine().filter((u) => Math.hypot(u.x - P1.x, u.y - P1.y) < CELL * 4).length, all: mine().length, lost: R.stats.lost, left: R.route.transit.length })`);
     ok(r.near1 === 5 && r.all === 5 && r.lost === 0 && !r.left, `exit destroyed underground: all 5 back out of the entrance (${JSON.stringify(r)})`);
@@ -71,7 +71,7 @@ function routes() {
     const { run, step } = routeWorld();
     run(`var sq = squad(); commandRoute(sq, P1); 0`);
     step(5); ok(run('R.route.transit.length === 1'), 'underground');
-    run(`kill(P1); kill(P2); 0`);
+    run(`kill(P1); kill(P2); for (const u of unitsOf(0)) u.escaped = true; 0`);
     step(15);
     const r = run(`({ all: mine().length, lost: R.stats.lost, left: R.route.transit.length + (R.route.gather ? 1 : 0) })`);
     ok(r.all === 0 && r.lost === 5 && !r.left, `both posts destroyed: all 5 lost and counted (${JSON.stringify(r)})`);

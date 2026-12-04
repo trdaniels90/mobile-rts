@@ -4421,7 +4421,7 @@ function crewBailOut(e) {
   if (WIPING) return;   // a defeated side's wreckage leaves no survivors
   const c = nearestFreeCell(cellOfPos(Math.max(0, Math.min(WORLD - 1, e.x)), Math.max(0, Math.min(WORLD - 1, e.y))), 3);
   if (c < 0) return;
-  const p = cellCenter(c), u = addUnit('rifle', G.teams[e.team], p.x, p.y);
+  const p = cellCenter(c), u = addUnit(G.teams[e.team].faction === 'rebels' ? 'militia' : 'rifle', G.teams[e.team], p.x, p.y);
   u.face = u.tface = e.face;
   setGuard(u);
   return u;
