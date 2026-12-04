@@ -2912,7 +2912,7 @@ function draw() {
       if (typeof Preload !== 'undefined') Preload.stop();
       setTimeout(() => {
         endPlace();
-        if (watch === 'explore') startExplore(); else if (watch && (Account.owner || DIAG.on)) startWatch(); else startMission();   // (Watch: the owner, or the diagnostics build without signing in)
+        if (watch === 'explore') startExplore(); else if (watch && (Account.owner || DIAG.on)) startWatch(); else { const t = performance.now(); startMission(); BootT.add('battle setup (startMission)', t); }   // (Watch: the owner, or the diagnostics build without signing in)
         hideMenu();
         const spectate = !!G.spectate;
         BattleBoot.hook = { progress: (f) => MapSelect.progress(f), done() { MapSelect.close(); } };
@@ -3400,18 +3400,40 @@ function draw() {
   // game had its bytes (gl.js, after the main thread got round to it) and when it was on the GPU: download against the
   // main thread's wait against the upload.
   function gtSheetLines(tr, r, d) {
-    const sh = (tr.sheets || []).filter(Boolean);
-    if (!sh.length || !performance.getEntriesByType) return [];
-    const ends = new Map();
-    for (const e of performance.getEntriesByType('resource')) { const u = new URL(e.name, location.href); ends.set(u.pathname.replace(/^\//, ''), Math.max(ends.get(u.pathname.replace(/^\//, '')) || 0, e.responseEnd)); }
-    let netLast = 0, startFirst = Infinity, lag = 0, lagMax = 0, n = 0;
+    // Each sheet's own download (Codex review of c4263cf): the Resource Timing entry for the very URL gl.js asked for, begun
+    // and ended inside that fetch's own window (a 3 ms tolerance), so a lobby preload or a repeat of the same file is never
+    // taken for it. A sheet with no such entry, or more than one, is counted as unmatched and left out.
+    const sh = (tr.sheets || []).filter(Boolean), TOL = 3;
+    if (!sh.length) return [];
+    if (!performance.getEntriesByType) return ['  sheets on the network: unavailable (no Resource Timing)'];
+    const all = performance.getEntriesByType('resource');
+    let netLast = 0, lag = 0, lagMax = 0, n = 0, amb = 0;
     for (const [f0, f1, , path] of sh) {
-      startFirst = Math.min(startFirst, f0);
-      const pathOnly = new URL(path, location.href).pathname.replace(/^\//, ''), e = ends.get(pathOnly);
-      if (!e) continue;
-      n++; netLast = Math.max(netLast, e); const l = Math.max(0, f1 - Math.max(e, f0)); lag += l; lagMax = Math.max(lagMax, l);
+      const url = new URL(path, location.href).href, hit = all.filter((e) => e.name === url && e.startTime >= f0 - TOL && e.responseEnd > 0 && e.responseEnd <= f1 + TOL);
+      if (hit.length !== 1) { if (hit.length > 1) amb++; continue; }
+      const e = hit[0].responseEnd; n++; netLast = Math.max(netLast, e);
+      const l = Math.max(0, f1 - e); lag += l; lagMax = Math.max(lagMax, l);
     }
-    return [`  sheets on the network: first asked ${r(startFirst)}, last downloaded ${n ? r(netLast) : '? (no Resource Timing)'} · bytes in the game's hands last ${r(tr.last)} (waiting on the main thread after download: ${d(lag)} added up, worst ${d(lagMax)}) · GPU upload worst ${d(tr.upMax || 0)} a sheet`];
+    const up = `compressedTexImage2D JS call time ${d(tr.up)} in all, worst ${d(tr.upMax || 0)} a sheet (the call only, not the GPU finishing)`;
+    if (!n) return [`  sheets on the network: unavailable (0 of ${sh.length} matched to their own download${amb ? ', ' + amb + ' ambiguous' : ''}) · ${up}`];
+    return [`  sheets on the network (${n} of ${sh.length} matched${amb ? ', ' + amb + ' ambiguous' : ''}): last downloaded ${r(netLast)} · bytes in the game's hands last ${r(tr.last)} · waiting on the main thread after download ${d(lag)} added up, worst ${d(lagMax)} · ${up}`];
+  }
+  // The coarse startup jobs (art.js BootT) and the loading frames' parts (guard), put against the longest frames: what ran
+  // inside each, longest first.
+  function gtTaskLines(r, d) {
+    const L = [], ev = BootT.ev, F = loadFor;
+    const tot = {};
+    for (const [nm, a, b] of ev) { const k = nm.replace(/ (allies|soviets|burnt)\d*$| \d+$/, ''); const o = tot[k] || (tot[k] = { n: 0, ms: 0, max: 0 }); o.n++; o.ms += b - a; o.max = Math.max(o.max, b - a); }
+    const top = Object.entries(tot).filter(([k]) => !/^frame: /.test(k)).sort((x, y) => y[1].ms - x[1].ms).slice(0, 8);
+    if (top.length) L.push('  startup jobs (wall time; async ones overlap): ' + top.map(([k, o]) => `${k} ${o.n > 1 ? o.n + 'x ' : ''}${d(o.ms)}${o.n > 1 ? ' (max ' + d(o.max) + ')' : ''}`).join(' · '));
+    const parts = GT.parts ? Object.entries(GT.parts).sort((x, y) => y[1] - x[1]).slice(0, 5) : [];
+    if (parts.length) L.push('  loading frames\' main-thread time by part: ' + parts.map(([k, v]) => `${k} ${d(v)}`).join(' · '));
+    for (const [gap, at] of (F && F.gaps) || []) {
+      if (gap < 250) continue;
+      const end = at + gap, inside = ev.filter((e) => e[2] > at && e[1] < end).map((e) => [e[0], Math.min(e[2], end) - Math.max(e[1], at)]).filter((x) => x[1] > 20).sort((x, y) => y[1] - x[1]).slice(0, 4);
+      L.push(`  frame of ${d(gap)} at ${r(at)}: ${inside.length ? inside.map(([k, v]) => `${k} ${d(v)}`).join(', ') : 'no timed job inside (untimed work: drawing set-up, the browser, or the system)'}`);
+    }
+    return L;
   }
   function gtStageText() {
     const F = loadFor, S = F && F.st, go = GT.goAt || (S && S.since);
@@ -3420,11 +3442,12 @@ function draw() {
     const rsx = typeof GLR === 'object' && GLR && GLR.resStats ? GLR.resStats() : null, tr = rsx && rsx.tr;
     const L = ['Loading stages (from Start Game):',
       `  battle made ${r(S.since)} (loading card starts) · sprites in ${r(S.sprites)} · crags in ${r(S.crags)} · ground in ${r(S.ground)} · everything in ${r(S.ready)}`];
-    if (tr) L.push(`  compressed ground: started ${r(tr.t0)}, sheets fetched ${r(tr.first)} to ${r(tr.last)} (${tr.fetchN} sheets, ${d(tr.fetch)} of fetching added up), GPU upload ${d(tr.up)} on the main thread, all sheets in ${r(tr.built)}`,
+    if (tr) L.push(`  compressed ground: started ${r(tr.t0)}, sheets fetched ${r(tr.first)} to ${r(tr.last)} (${tr.fetchN} sheets, ${d(tr.fetch)} of fetching added up), compressedTexImage2D calls ${d(tr.up)} (JS call time, not GPU completion), all sheets in ${r(tr.built)}`,
       ...gtSheetLines(tr, r, d),
       `  ground marks: ${tr.marks0} at the start, ${rsx.folds || 0} folded in, workers started ${r(tr.workers)}, ${tr.ticks} frames and ${d(tr.tick)} of main thread on them, ground ready ${r(tr.ready)} (state now ${rsx.state}${rsx.folding ? ', ' + rsx.folding + ' folding' : ''})`);
     else L.push(`  compressed ground: not used (${G.ground && G.ground.baked ? 'baked pictures' : 'painted live'})`);
     L.push(`  waiting for smooth frames: ${F.nSlow} frames over 250 ms (${d(F.slowMs || 0)} in all); longest ${(F.gaps || []).map((g) => g[0].toFixed(0) + ' ms at ' + r(g[1])).join(', ')}`,
+      ...gtTaskLines(r, d),
       `  loading ended ${r(F.endAt)} (${F.why || '?'}) · playable ${r(F.doneAt)}${F.hidAt ? ' · card gone ' + r(F.hidAt) : ''}`);
     if (performance.getEntriesByType) {
       const by = {};
@@ -3581,7 +3604,10 @@ function draw() {
     if (k) cameoURL(k, team.faction, team.variant);
     else warmAt = performance.now() + 5000;
   }
-  function guard(where, fn) { try { return fn(); } catch (e) { Report.oops(where, e); } }
+  function guard(where, fn) {
+    if (BootT.on && GT && GT.st === 'wait') { const t = performance.now(); try { return fn(); } catch (e) { Report.oops(where, e); } finally { const d = performance.now() - t, F = GT.parts || (GT.parts = {}); F[where] = (F[where] || 0) + d; if (d > 30) BootT.add('frame: ' + where, t); } }   // (#groundtest: the loading frames' parts)
+    try { return fn(); } catch (e) { Report.oops(where, e); }
+  }
   // The next frame is asked for first, so nothing that goes wrong in this one can stop the loop.
   // 30 or 60 fps on phones and iPads (owner, 2026-11-28: "lets make a toggle for 30 or 60fps not the hybrid we have now
   // and make 30fps the default"; replaced the smart 30/60 of 2026-11-22, which went to 60 at every touch, so a played

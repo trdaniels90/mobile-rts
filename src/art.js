@@ -499,6 +499,11 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas) {
 const HDU = typeof location !== 'undefined' && /[?&#](?:motiontest[\w-]*-hdunits|hdunits=1)\b/.test(location.search + location.hash);
 const HDU_RE = /^[ITt](?:mtank|rifle)allies/;   // (the Allied Medium Tank's hull and turret, the Rifleman: the motion test's side)
 const hduStats = { n: 0, bytes: 0, ms: 0, cutMs: 0, texHd: 0, texSd: 0 };
+// Startup task timings for the ground test card (#groundtest only, ui.js gtStageText): [name, start, end] in page time for
+// the coarse jobs a battle's start does (setting the battle up, each sprite sheet's fetch, decode and cutting, the crags'
+// decode, the ground's preview and painter), so the long frames while loading can be put down to something. Off otherwise.
+const BootT = { on: typeof location !== 'undefined' && /[?&#]groundtest\b/.test(location.search + location.hash), ev: [],
+  add(name, t0, t1) { if (this.on && this.ev.length < 4000) this.ev.push([name, t0, t1 === undefined ? performance.now() : t1]); } };
 const SpriteSheets = (() => {
   let man = null, manP = null, nmanP = null;
   const loaded = new Set();
@@ -535,9 +540,10 @@ const SpriteSheets = (() => {
     const sh = m && m.sheets.find((x) => x.file.split('.')[0] === name);
     if (!sh) return;
     const K = m.k || 1;
-    const r = await fetch(dir + sh.file + '?h=' + m.hash);
+    const tf = performance.now(), r = await fetch(dir + sh.file + '?h=' + m.hash);
     if (!r.ok) return;
-    const bmp = await createImageBitmap(await r.blob());
+    const blob = await r.blob(), td = performance.now(); BootT.add('sprite fetch ' + name, tf, td);
+    const bmp = await createImageBitmap(blob); BootT.add('sprite decode ' + name, td);
     const cut = (x, y, w, h) => createImageBitmap(bmp, x, y, w, h);
     // With the WebGL renderer (gl.js), the sheet's normal maps too (tools/bake-normals.js: normals/, the same layout),
     // if they were baked from these very sprites: each picture's goes with it (img._nrm), so it is not worked out in play.
@@ -545,7 +551,7 @@ const SpriteSheets = (() => {
     if (typeof GLR !== 'undefined' && GLR.on) {
       const nm = await (nmanP || (nmanP = fetch(ndir + 'manifest.json', { cache: 'no-cache' }).then((x) => (x.ok ? x.json() : null)).catch(() => null)));
       const ns = nm && nm.sprites === m.hash && nm.sheets.find((x) => x.of === sh.file);
-      if (ns) { const r2 = await fetch(ndir + ns.file + '?h=' + nm.hash).catch(() => null); if (r2 && r2.ok) nbmp = await createImageBitmap(await r2.blob()).catch(() => null); }
+      if (ns) { const tn = performance.now(), r2 = await fetch(ndir + ns.file + '?h=' + nm.hash).catch(() => null); if (r2 && r2.ok) { const b2 = await r2.blob(), tn2 = performance.now(); BootT.add('normals fetch ' + name, tn, tn2); nbmp = await createImageBitmap(b2).catch(() => null); BootT.add('normals decode ' + name, tn2); } }
     }
     // A few at a time, so loading never holds up a frame. Cutting a picture is work on the page's own thread on iPhones
     // and iPads (three per sprite with WebGL: picture, normals, shadow), so while no battle is loading (the start menu,
@@ -568,7 +574,9 @@ const SpriteSheets = (() => {
     for (let i = 0; i < sh.sprites.length && gen === g0;) {
       const rush = typeof G !== 'undefined' && G && !G.paused, t0 = performance.now(), batch = [];
       while (i < sh.sprites.length && batch.length < 64 && (batch.length < 4 || performance.now() - t0 < (rush ? 24 : 5))) batch.push(one(sh.sprites[i++]));
+      BootT.add('sprite cut (asking) ' + name, t0);   // (the slice's own time on this thread; the cuts finish later)
       await Promise.all(batch);
+      BootT.add('sprite cut (slice done) ' + name, t0);
       if (!rush) await new Promise((r) => setTimeout(r, 30));
     }
     if (bmp.close) bmp.close();
@@ -2382,6 +2390,10 @@ RM.groundPath = () => {
 };
 const GROUND_LAYER = { layer: 't' }, DECAL_LAYER = { layer: 'd' };
 function newGround(g, legacy) {
+  const tNG = performance.now();
+  try { return newGround0(g, legacy); } finally { BootT.add('ground setup (newGround)', tNG); }
+}
+function newGround0(g, legacy) {
   // (phones and tablets: a battle of more than two sides with the ordinary sprites, SpriteSheets.setHd)
   SpriteSheets.setHd(!(typeof GROUND_ROOMY !== 'undefined' && !GROUND_ROOMY && g.teams.length > 2));
   SpriteSheets.need(['burnt'].concat(g.teams.map((t) => t.faction + (t.variant | 0))));   // this battle's colours, baked (models.js)
@@ -2393,7 +2405,9 @@ function newGround(g, legacy) {
   g.ground = makeGround(painter, legacy, baked);
   g.ground.baked = !!baked; g.ground.painter = painter;
   // The trees, drawn live over the ground (treesInView, drawTree); an old save's ground pictures have them painted in.
+  const tt = performance.now();
   g.ground.trees = legacy || (typeof HEADLESS !== 'undefined' && HEADLESS) ? [] : painter.trees();
+  BootT.add('ground scenery and trees', tt);
   const G0 = G; G = g;   // (add reads G.marks)
   try { for (let i = 0; i < g.marks.length; i++) g.ground.add(i); } finally { G = G0; }
 }

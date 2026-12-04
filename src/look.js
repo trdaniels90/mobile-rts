@@ -520,7 +520,7 @@ function cliffBakeStart(L) {
   if (!m || m.key !== groundKey(G)) { L.bake = null; return; }
   const dir = CliffSheets.dir + id + '/', q = '?k=' + m.key + '.' + man.code, B = L.bake = { ready: false, failed: false, n: 0, of: m.files || 1 };
   const get = (f) => fetch(dir + f + q).then((r) => { if (!r.ok) throw new Error(f + ' ' + r.status); return r; });
-  get('index.json').then((r) => r.json()).then((ix) => Promise.all(Array.from({ length: ix.sheets }, (_, i) => get(i + '.webp').then((r) => r.blob()).then((b) => createImageBitmap(b)).then((bmp) => { B.n++; return bmp; })))
+  get('index.json').then((r) => r.json()).then((ix) => Promise.all(Array.from({ length: ix.sheets }, (_, i) => get(i + '.webp').then((r) => r.blob()).then((b) => { const t = performance.now(); return createImageBitmap(b).then((bmp) => { if (typeof BootT !== 'undefined') BootT.add('crag decode ' + i, t); return bmp; }); }).then((bmp) => { B.n++; return bmp; })))
     .then((bmps) => {
       const P = ix.pics, has = new Set();
       for (let i = 0; i < P.length; i += 8) { L.pics.set(P[i], { c: bmps[P[i + 1]], sx: P[i + 2], sy: P[i + 3], w: P[i + 4], h: P[i + 5], X0: P[i + 6], Y0: P[i + 7], k: man.k || 1, baked: 1 }); has.add(P[i]); }

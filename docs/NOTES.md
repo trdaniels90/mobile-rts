@@ -4676,6 +4676,16 @@ before; the ground, crag and sprite bakes' `--check` pass).
     frames: 2.9-3 s as the battle is made, ~0.8 s about +7 s), both together 12.6-14.2 s; the marks stage 0.3-1 s; the GPU
     upload unmeasurable there (software). The two sheet lanes ask for the next sheet only once the last is uploaded, so
     on a slow phone the main thread's long frames also hold back the downloads.
+  - Codex review of c4263cf: the per-sheet line matched downloads by path only (a lobby preload or a repeat could stand in).
+    Now each sheet takes only the Resource Timing entry for its exact URL (query included) that began and ended inside that
+    fetch's own window (3 ms tolerance); unmatched or ambiguous sheets are counted and left out, and none matched reads
+    "unavailable". `compressedTexImage2D` time is labelled as the JS call only, not the GPU finishing.
+  - Startup jobs (art.js `BootT`, #groundtest only): coarse [name, start, end] for battle setup (startMission), newGround,
+    the scenery and trees, each sprite sheet's fetch, decode and cutting slices, the normals' fetch and decode, the crags'
+    decode; and the loading frames' parts by `guard` name (ui.js, summed, a part over 30 ms kept as a job). The card lists
+    the biggest jobs, the parts' main-thread time, and for each frame over 250 ms the jobs inside it. First reading in
+    headless Chrome: the long first frame (1.2 s, 2.2 s at 6x CPU) is the first `draw`; later long frames at 6x CPU line
+    up with sprite fetches and decodes. Physical iPhone pending.
 - **Units (`?remaster=units`):** `tools/bake-sprites.js <repo> --rm [--check]` bakes `sprites-rm/allies{0,1,2}.webp` and
   `normals-rm/allies0.webp` (shared by the colours) exactly as `--hd` does (models at 4x detail, pictures at 2x, soft shadows,
   normal maps), but only the Allied Medium Tank (hull and turret, 32 facings), Rifleman (16 poses x 16 facings), Ore Refinery,

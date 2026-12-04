@@ -671,7 +671,7 @@ void main() {
       // large maps: the owner's iPhone got hot and was killed, 2026-11-29). Else this phone's cache, else compressed here.
       const f0 = performance.now();
       if (src.etc && !rgba) try { const r = await fetch(src.dir + i + '.etc' + src.q); if (r.ok) data = new Uint8Array(await r.arrayBuffer()); } catch (_) {}
-      if (data) { const f1 = performance.now(); R6.tr.fetch += f1 - f0; R6.tr.fetchN++; R6.tr.first = R6.tr.first || f1; R6.tr.last = f1; R6.tr.sheets[i] = [f0, f1, 0, src.dir + i + '.etc']; }
+      if (data) { const f1 = performance.now(); R6.tr.fetch += f1 - f0; R6.tr.fetchN++; R6.tr.first = R6.tr.first || f1; R6.tr.last = f1; R6.tr.sheets[i] = [f0, f1, 0, src.dir + i + '.etc' + src.q]; }   // (the URL as asked, query and all: ui.js gtSheetLines)
       const fromBake = !!data;
       if (!data && cache && !rgba) try { const r = await cache.match(key(i)); if (r) data = new Uint8Array(await r.arrayBuffer()); } catch (_) {}
       if (data && data.length === (w4 >> 2) * (h4 >> 2) * 8) R6.from[fromBake ? 'baked' : 'cache']++;   // (where each sheet came from: RM.groundPath)
