@@ -61,13 +61,14 @@ const HD = (() => {
 const RM = (() => {
   const m = typeof location !== 'undefined' && /[?&]remaster=([a-z0-9,]+)/.exec(location.search);
   const v = m ? m[1].split(',') : [], all = v.includes('1') || v.includes('all');
-  const R = { terrain: all || v.includes('terrain'), units: all || v.includes('units'), sidebar: all || v.includes('sidebar') };
+  const R = { terrain: all || v.includes('terrain') || v.includes('terrain1'), units: all || v.includes('units'), sidebar: all || v.includes('sidebar') };
+  R.tv = v.includes('terrain1') ? 1 : 2;   // (terrain1: the first pass, f729aeb, kept for comparison; else the revision)
   R.any = R.terrain || R.units || R.sidebar;
   R.st = { sprites: 0, bytes: 0, loadMs: 0, cutMs: 0, tex: 0, texSd: 0 };
   R.stats = () => ({ terrain: R.terrain, units: R.units, sidebar: R.sidebar, ...R.st });
   return R;
 })();
-const RM_GROUND = RM.terrain;
+const RM_GROUND = RM.terrain ? RM.tv : 0;   // (0 off, 1 the first pass, 2 the revision)
 // The ground's pixels per world pixel (HD ground: HD.K), and how much of the half-size grass blades HD ground mixes in.
 const GK = HD.ground ? HD.K : 1, HD_FINE = 0.3;
 // The frame's pixels per view pixel: 1, or HD.K while WebGL draws an HD frame (gl.js sets it; the 2D way keeps 1).
@@ -420,10 +421,16 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas) {
         if (sp > (RG ? 0.998 : 0.992)) col = GRASS[4];
         const near = nearFlag[Math.min(MAP - 1, Math.max(0, Math.round(fy))) * MAP + Math.min(MAP - 1, Math.max(0, Math.round(fx)))];
         const dv = near & 1 ? bil(dirt, fx, fy) + (hh - 0.5) * 0.3 + (sp - 0.5) * (SOFT ? 0.03 : 0.12) : 0;
-        if (RG && dv > 0.34) {   // (remaster: a firmer edge, about 5 px, a darker trodden rim on the grass side, then smooth earth)
-          const e = pickTone(EARTH, hh * 1.25 - 0.08 + (sp - 0.5) * 0.12), k = sm(Math.min(1, (dv - 0.34) / 0.1)), wear = 1 - 0.26 * Math.sin(Math.min(1, k * 1.6) * Math.PI);
+        // (remaster revision, RG 2: the edge meanders at 10-20 px and its width varies, 4 to 10 px, so the hard straight
+        // edges soften in places; the earth gets 10 and 20 px mottling back, the fine grain kept low)
+        const R2 = RG > 1 && dv > 0.2, n1 = R2 ? noise(N1, x, y) : 0.5, mid = R2 ? noise(N1, x * 0.5 + 331, y * 0.5 + 173) : 0.5;
+        const dvE = R2 ? dv + (n1 - 0.5) * 0.2 + (mid - 0.5) * 0.16 : dv, e0 = R2 ? 0.31 : 0.34, ew = R2 ? 0.1 + 0.15 * noise(N2, x + 31, y + 17) : 0.1;
+        if (RG && dvE > e0) {   // (remaster: a firmer edge, about 5 px, a darker trodden rim on the grass side, then smooth earth)
+          const e = pickTone(EARTH, R2 ? hh * 1.2 - 0.08 + (mid - 0.5) * 0.6 + (n1 - 0.5) * 0.3 + (sp - 0.5) * 0.1 : hh * 1.25 - 0.08 + (sp - 0.5) * 0.12);
+          const k = sm(Math.min(1, (dvE - e0) / ew)), wear = 1 - (R2 ? 0.26 - ew * 0.6 : 0.26) * Math.sin(Math.min(1, k * 1.6) * Math.PI);
           col = [(col[0] + (e[0] - col[0]) * k) * wear, (col[1] + (e[1] - col[1]) * k) * wear, (col[2] + (e[2] - col[2]) * k) * wear];
-          if (sp > 0.988 && k > 0.9) col = [col[0] * 0.78, col[1] * 0.78, col[2] * 0.8];   // a pebble now and then
+          if (R2 && mid > 0.66 && k > 0.5) { const c = 1 - (mid - 0.66) * 0.35; col = [col[0] * c, col[1] * c, col[2] * c]; }   // churned, darker patches
+          if (sp > 0.988 && k > 0.9) col = R2 ? [col[0] * 0.86, col[1] * 0.86, col[2] * 0.88] : [col[0] * 0.78, col[1] * 0.78, col[2] * 0.8];   // a pebble now and then
         } else if (SOFT && dv > 0.3) {   // (look.js test: grass fades into dirt over a band, worn and darker at the edge)
           const e = pickTone(EARTH, hh * 1.2 - 0.1 + (sp - 0.5) * 0.6), k = sm(Math.min(1, (dv - 0.3) / 0.2)), wear = 1 - 0.18 * Math.sin(k * Math.PI);
           col = [(col[0] + (e[0] - col[0]) * k) * wear, (col[1] + (e[1] - col[1]) * k) * wear, (col[2] + (e[2] - col[2]) * k) * wear];
@@ -492,6 +499,11 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas) {
 const HDU = typeof location !== 'undefined' && /[?&#](?:motiontest[\w-]*-hdunits|hdunits=1)\b/.test(location.search + location.hash);
 const HDU_RE = /^[ITt](?:mtank|rifle)allies/;   // (the Allied Medium Tank's hull and turret, the Rifleman: the motion test's side)
 const hduStats = { n: 0, bytes: 0, ms: 0, cutMs: 0, texHd: 0, texSd: 0 };
+// Startup task timings for the ground test card (#groundtest only, ui.js gtStageText): [name, start, end] in page time for
+// the coarse jobs a battle's start does (setting the battle up, each sprite sheet's fetch, decode and cutting, the crags'
+// decode, the ground's preview and painter), so the long frames while loading can be put down to something. Off otherwise.
+const BootT = { on: typeof location !== 'undefined' && /[?&#]groundtest\b/.test(location.search + location.hash), ev: [],
+  add(name, t0, t1) { if (this.on && this.ev.length < 4000) this.ev.push([name, t0, t1 === undefined ? performance.now() : t1]); } };
 const SpriteSheets = (() => {
   let man = null, manP = null, nmanP = null;
   const loaded = new Set();
@@ -528,9 +540,10 @@ const SpriteSheets = (() => {
     const sh = m && m.sheets.find((x) => x.file.split('.')[0] === name);
     if (!sh) return;
     const K = m.k || 1;
-    const r = await fetch(dir + sh.file + '?h=' + m.hash);
+    const tf = performance.now(), r = await fetch(dir + sh.file + '?h=' + m.hash);
     if (!r.ok) return;
-    const bmp = await createImageBitmap(await r.blob());
+    const blob = await r.blob(), td = performance.now(); BootT.add('sprite fetch ' + name, tf, td);
+    const bmp = await createImageBitmap(blob); BootT.add('sprite decode ' + name, td);
     const cut = (x, y, w, h) => createImageBitmap(bmp, x, y, w, h);
     // With the WebGL renderer (gl.js), the sheet's normal maps too (tools/bake-normals.js: normals/, the same layout),
     // if they were baked from these very sprites: each picture's goes with it (img._nrm), so it is not worked out in play.
@@ -538,7 +551,7 @@ const SpriteSheets = (() => {
     if (typeof GLR !== 'undefined' && GLR.on) {
       const nm = await (nmanP || (nmanP = fetch(ndir + 'manifest.json', { cache: 'no-cache' }).then((x) => (x.ok ? x.json() : null)).catch(() => null)));
       const ns = nm && nm.sprites === m.hash && nm.sheets.find((x) => x.of === sh.file);
-      if (ns) { const r2 = await fetch(ndir + ns.file + '?h=' + nm.hash).catch(() => null); if (r2 && r2.ok) nbmp = await createImageBitmap(await r2.blob()).catch(() => null); }
+      if (ns) { const tn = performance.now(), r2 = await fetch(ndir + ns.file + '?h=' + nm.hash).catch(() => null); if (r2 && r2.ok) { const b2 = await r2.blob(), tn2 = performance.now(); BootT.add('normals fetch ' + name, tn, tn2); nbmp = await createImageBitmap(b2).catch(() => null); BootT.add('normals decode ' + name, tn2); } }
     }
     // A few at a time, so loading never holds up a frame. Cutting a picture is work on the page's own thread on iPhones
     // and iPads (three per sprite with WebGL: picture, normals, shadow), so while no battle is loading (the start menu,
@@ -561,7 +574,9 @@ const SpriteSheets = (() => {
     for (let i = 0; i < sh.sprites.length && gen === g0;) {
       const rush = typeof G !== 'undefined' && G && !G.paused, t0 = performance.now(), batch = [];
       while (i < sh.sprites.length && batch.length < 64 && (batch.length < 4 || performance.now() - t0 < (rush ? 24 : 5))) batch.push(one(sh.sprites[i++]));
+      BootT.add('sprite cut (asking) ' + name, t0);   // (the slice's own time on this thread; the cuts finish later)
       await Promise.all(batch);
+      BootT.add('sprite cut (slice done) ' + name, t0);
       if (!rush) await new Promise((r) => setTimeout(r, 30));
     }
     if (bmp.close) bmp.close();
@@ -711,17 +726,20 @@ const GroundSheets = (() => {
   let man = null;
   const ok = () => typeof location !== 'undefined' && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function' && typeof fetch === 'function'
     && !(typeof HEADLESS !== 'undefined' && HEADLESS);
-  if (ok()) fetch('grounds/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { man = m; }).catch(() => {});
+  // ?remaster=terrain: its own bake, grounds-rm/ (tools/bake-ground.js --rm, the maps it lists; manifest `rm`, the painter's
+  // version); a map not in it, or no bake at all, is painted live as before. Off: grounds/, as always.
+  const dir = RM_GROUND ? 'grounds-rm/' : 'grounds/';
+  if (ok()) fetch(dir + 'manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { man = m && (m.rm | 0) === RM_GROUND ? m : null; }).catch(() => {});
   // The addresses a battle on map id fetches for its ground (gl.js resStart, art.js makeGround), for the lobby's downloads
   // (net.js Preload): a phone's compressed sheets (tools/bake-etc.js), a computer's pictures, and the preview.
   function urls(id) {
     const m = ok() && man && man.maps && man.maps[id];
     if (!m || (typeof HD !== 'undefined' && HD.ground)) return [];
-    const q = '?k=' + m.key + (man.code ? '.' + man.code : ''), dir = 'grounds/' + id + '/';
+    const q = '?k=' + m.key + (man.code ? '.' + man.code : ''), d = dir + id + '/';
     const ext = m.etc && !(typeof GROUND_ROOMY !== 'undefined' && GROUND_ROOMY) ? '.etc' : '.webp';
-    return [dir + 'preview.webp' + q].concat(Array.from({ length: m.files }, (_, i) => dir + i + ext + q));
+    return [d + 'preview.webp' + q].concat(Array.from({ length: m.files }, (_, i) => d + i + ext + q));
   }
-  return { get manifest() { return man; }, ok, urls };
+  return { get manifest() { return man; }, ok, urls, dir };
 })();
 // Fixed maps paint the same ground every game (so it can be baked); generated maps vary it with the battle's seed.
 function groundSeed(g) { return MAPS[validMap(g.mapId)].rows ? 0x2b1d5eed : g.seed; }
@@ -1927,7 +1945,7 @@ function groundWorkers() {
   try {
     const src = ["'use strict';",
       `const CELL = ${CELL}, CLIFF_H = ${CLIFF_H}, GRASS_TILE = ${JSON.stringify(GRASS_TILE)}, GRASS_TILE_N = ${GRASS_TILE_N};`,
-      `const LOOK_SOFT = ${typeof LOOK_SOFT !== 'undefined' && !!LOOK_SOFT}, HD_FINE = ${HD_FINE}, RM_GROUND = ${!!RM_GROUND};`,
+      `const LOOK_SOFT = ${typeof LOOK_SOFT !== 'undefined' && !!LOOK_SOFT}, HD_FINE = ${HD_FINE}, RM_GROUND = ${RM_GROUND | 0};`,
       `const HILL_SHADE = ${typeof HILL_SHADE !== 'undefined' ? HILL_SHADE : 1};`,
       'let MAP = 0, WORLD = 0, NCELLS = 0;',
       ...[rng, groundPixels, cliffCells, paintCliffs, paintRuts, fordStone].map(String),
@@ -2355,20 +2373,41 @@ function makeGround(painter, legacy, baked) {
   };
 }
 // The two layers marks are drawn on (G.tctx, G.dctx), and a new battle's ground.
+// Which ground this battle actually shows (remaster terrain test, tools/look/ground-test.js, the #groundtest card):
+// live (painted here, tile by tile), or baked from <dir> as pictures (webp) or, on a phone, as the compressed whole-map
+// ground (gl.js resident: each sheet baked, from this device's cache or compressed here); and whether the crags came baked.
+RM.groundPath = () => {
+  const g = typeof G !== 'undefined' && G, gr = g && g.ground;
+  if (!gr) return null;
+  const rs = typeof GLR !== 'undefined' && GLR.on && GLR.resStats ? GLR.resStats() : null, L = typeof cliffLook !== 'undefined' && cliffLook;
+  const res = rs && rs.state !== 'off' ? rs : null, f = res && res.from;
+  return {
+    map: g.mapId, remaster: RM_GROUND, dir: gr.baked ? GroundSheets.dir : null,
+    ground: !gr.baked ? 'live' : res ? (res.rgba ? 'resident-rgba' : 'resident-etc') + ':' + res.state : 'webp',
+    sheets: f ? { baked: f.baked, cache: f.cache, made: f.made, of: res.total, ms: res.ms } : null,
+    crags: !g.cliff || !g.cliff.some((v) => v) ? 'none' : L && L.bake ? (L.bake.ready ? 'baked' : L.bake.failed ? 'failed' : 'loading') + ':' + CliffSheets.dir : 'live',
+  };
+};
 const GROUND_LAYER = { layer: 't' }, DECAL_LAYER = { layer: 'd' };
 function newGround(g, legacy) {
+  const tNG = performance.now();
+  try { return newGround0(g, legacy); } finally { BootT.add('ground setup (newGround)', tNG); }
+}
+function newGround0(g, legacy) {
   // (phones and tablets: a battle of more than two sides with the ordinary sprites, SpriteSheets.setHd)
   SpriteSheets.setHd(!(typeof GROUND_ROOMY !== 'undefined' && !GROUND_ROOMY && g.teams.length > 2));
   SpriteSheets.need(['burnt'].concat(g.teams.map((t) => t.faction + (t.variant | 0))));   // this battle's colours, baked (models.js)
   g.marks = g.marks || [];
   g.tctx = GROUND_LAYER; g.dctx = DECAL_LAYER;
   const id = validMap(g.mapId), man = GroundSheets.manifest, bm = GroundSheets.ok() && man && man.maps && man.maps[id];
-  const baked = GK === 1 && bm && bm.key === groundKey(g) ? { dir: 'grounds/' + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : ''), patched: !!man.patched, dressed: !!bm.dressed, etc: !!bm.etc } : null;
+  const baked = GK === 1 && bm && bm.key === groundKey(g) ? { dir: GroundSheets.dir + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : ''), patched: !!man.patched, dressed: !!bm.dressed, etc: !!bm.etc } : null;
   const painter = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId));
   g.ground = makeGround(painter, legacy, baked);
   g.ground.baked = !!baked; g.ground.painter = painter;
   // The trees, drawn live over the ground (treesInView, drawTree); an old save's ground pictures have them painted in.
+  const tt = performance.now();
   g.ground.trees = legacy || (typeof HEADLESS !== 'undefined' && HEADLESS) ? [] : painter.trees();
+  BootT.add('ground scenery and trees', tt);
   const G0 = G; G = g;   // (add reads G.marks)
   try { for (let i = 0; i < g.marks.length; i++) g.ground.add(i); } finally { G = G0; }
 }

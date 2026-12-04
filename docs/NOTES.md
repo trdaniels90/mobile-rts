@@ -4699,6 +4699,78 @@ before; the ground, crag and sprite bakes' `--check` pass).
 - **iPhone check (pending, owner):** the diagnostics build has two DIAG flags for this, `Remaster prototype` (`remaster=1`) and
   `Remaster units` (`remaster=units`); its publish must then include `sprites-rm/` and `normals-rm/`. Steps are in the
   checkpoint for the owner (2026-12-03).
+- **Terrain revision (2026-12-04, review PR #19):** feedback on the first pass: roads and units read better, but the open dirt
+  round the base was too smooth against abrupt grass edges (worst on the phone). `RM_GROUND` is now 0 (off), 1 (the first
+  pass, `?remaster=terrain1`, kept only for comparison) or 2 (the revision, `?remaster=terrain` and `?remaster=1`). The
+  revision, in `groundPixels`: the earth gets 10 px and 20 px mottling back (`N1` and a half-scale copy), with darker churned
+  patches where the 20 px noise is high; the fine grain stays low and pebbles stay dark (no pale specks), so soldiers still
+  stand out. The grass-to-dirt edge meanders by 10-20 px noise and its width varies 4-10 px (`N2`), so the hard straight edges
+  soften in places; the trodden rim is fainter where the edge is wide. Roads (`paintRuts`) unchanged: the bed and ruts as in
+  the first pass. look.js `concreteDecal`'s worn ground mottled at about 9 px to match.
+  - Compared on the same staged scene (`tools/look/remaster-ab.js ... orig= pass1=remaster=terrain1 rev=remaster=terrain`,
+    then `VIEW=phone`): paused frame p50 73 / 71 / 75 ms, load 3.6-3.8 s, draw calls 18, in the container (relative only).
+  - Bakes rebaked for the painter's new source: byte for byte the same files, manifests only.
+  - **A Bridge Too Far cannot be baked:** it is a generated map (no `rows`), its ground seeded by each battle (`groundSeed`), so
+    no baked or phone-compressed ground can match a battle there; a phone trial of the remaster terrain on it paints live.
+    For a baked trial, use a fixed map: Three Crossings has a remaster bake (next bullet).
+- **Remaster ground bake and the ground test (2026-12-04, review PR #19):** with `?remaster=terrain` the ground no longer
+  matches `grounds/` (its `groundKey` differs), so it was painted live everywhere. Now it has its own opt-in bake for the fixed
+  maps in `RM_MAPS` (only `river`, Three Crossings, for now): `node tools/bake-ground.js <repo> --rm`, then `bake-etc.js --rm`
+  (the phones' compressed sheets) and `bake-cliffs.js --rm` (the crags: the same pictures as `cliffs/`, keyed to the remaster
+  ground); `--check` works with `--rm` for each. Out: `grounds-rm/` (1.6 MB of webp, 6 MB of .etc) and `cliffs-rm/` (1 MB),
+  manifests with `rm` (the painter's version, `RM_GROUND`). `GroundSheets` and `CliffSheets` read `grounds-rm/` and
+  `cliffs-rm/` when the switch is on and take a manifest only if its `rm` matches (off: `grounds/` and `cliffs/`, no `rm`, as
+  before); a map not in the bake, a missing bake or a 404 falls back to painting live. HD ground (GK 2) with the switch still
+  makes its crags in play. Not in `sw.js` or the Windows app: a prototype. `RM.groundPath()` (art.js) says what a battle
+  actually shows: `live`, `webp`, or the phone's `resident-etc` / computer's `resident-rgba`, with where each sheet came from
+  (baked, this device's cache, compressed or decoded here) and whether the crags came baked. gl.js `resStats().from` counts it.
+  The ground test, `#groundtest` on any address (ui.js `GT`): play a skirmish; once the loading card goes, the camera pans from
+  the yard (right, down, left, up-right, 2.5 s each at 0.75 screens/s, then again at 2 screens/s), then a card gives the time to
+  a playable battle, frame gaps per pan speed, frames with stand-in ground (pop-in), tiles painted, the ground's main-thread ms,
+  peak JS memory where the browser tells it, and the ground path; Copy results. In a browser: `tools/look/ground-test.js`
+  (fresh page per run, phone memory class so the phone path is taken; `nobake` in a run's query 404s the remaster bake).
+  - **Loading stages on the card (2026-12-04, after the owner's first iPhone runs: Three Crossings playable at 30.4 s
+    baseline, 28.5 s revised):** times from Start Game of the battle being made, sprites, crags and ground being in and
+    everything in; the compressed ground's sheets fetched (first to last, fetching added up), the main thread's GPU upload
+    time, all sheets in, then its marks stage (marks at the start, tiles folded in, when the compressing workers started,
+    main-thread time on them, ground ready: gl.js `resStats().tr`); the loading's long frames (over 250 ms, the four
+    longest); why loading ended (everything in, or gave up after the wait cap, or the smooth-frames cap) and when the battle
+    became playable; the map screen's own fetches between picking the map and Start Game (net.js Preload); and downloads
+    per folder after Start Game (Resource Timing). Measuring only: readiness and fallbacks unchanged.
+  - What the code says about the iPhone's 30 s: a skirmish loads behind the map screen's bar (BattleBoot hook), so the caps
+    are the compressed ground's `RES_LOAD_MAX` 25 s (its marks stage counts as still building, gl.js `R.resident`) and
+    `SETTLE_MAX_LOBBY` 45 s, then `SETTLE_MS` 600 ms of smooth frames and the bar's run-on. The baseline gave up at the
+    25 s cap with the ground still in its marks stage; the revised run's ground came in just before. Sprites, crags and
+    the ground's sheets load side by side (two sheets at a time); the marks stage only starts when all 16 sheets are in,
+    and on a baked map it is the first thing to start the compressing workers (even a new battle has a few marks, the
+    yard's: 2 marks folding 10 tiles on Three Crossings, each a readPixels and a worker encode). In headless Chrome the
+    whole thing is 3.3-3.6 s (sheets +1.5 to +2.7 s, marks 0.4 s); which stage takes the phone's extra 25 s is what the
+    next iPhone card will show.
+  - Per sheet (2026-12-04, Codex handoff): the card's "sheets on the network" line sets each compressed sheet's download
+    end (Resource Timing `responseEnd`) against when the game had its bytes (gl.js `tr.sheets`) and its GPU upload, so
+    download, the main thread's wait and upload separate. `tools/look/ground-test.js` blocks the service worker by default
+    (a cold first visit; it also bypassed Chrome's network throttling, so `NET=` did nothing), `SW=1` keeps it. Emulated on
+    Three Crossings: download-bound at 10 Mbps (sheets downloaded by +8.4 s, under 1 s of main-thread wait, playable 9.1-9.4
+    s), main-thread-bound at 6x CPU (6-7 s of wait after download added up, worst 1.25-1.47 s a sheet, behind long
+    frames: 2.9-3 s as the battle is made, ~0.8 s about +7 s), both together 12.6-14.2 s; the marks stage 0.3-1 s; the GPU
+    upload unmeasurable there (software). The two sheet lanes ask for the next sheet only once the last is uploaded, so
+    on a slow phone the main thread's long frames also hold back the downloads.
+  - Codex review of c4263cf: the per-sheet line matched downloads by path only (a lobby preload or a repeat could stand in).
+    Now each sheet takes only the Resource Timing entry for its exact URL (query included) that began and ended inside that
+    fetch's own window (3 ms tolerance); unmatched or ambiguous sheets are counted and left out, and none matched reads
+    "unavailable". `compressedTexImage2D` time is labelled as the JS call only, not the GPU finishing.
+  - Startup jobs (art.js `BootT`, #groundtest only): coarse [name, start, end] for battle setup (startMission), newGround,
+    the scenery and trees, each sprite sheet's fetch, decode and cutting slices, the normals' fetch and decode, the crags'
+    decode; and the loading frames' parts by `guard` name (ui.js, summed, a part over 30 ms kept as a job). The card lists
+    the biggest jobs, the parts' main-thread time, and for each frame over 250 ms the jobs inside it. First reading in
+    headless Chrome: the long first frame (1.2 s, 2.2 s at 6x CPU) is the first `draw`; later long frames at 6x CPU line
+    up with sprite fetches and decodes. Physical iPhone pending.
+  - Codex review of 2885968: a long `draw` (over 30 ms, while loading) is split by art.js `drawParts` (gnd, gpu, bld, crag,
+    list...) into `draw/<part>` jobs. Each frame over 250 ms lists only main-thread work inside it (frame parts, draw parts,
+    the sprite cutting slices, battle and ground set-up), the untimed rest, and apart from that the async decodes that only
+    overlapped it (the browser's threads: not the frame's time). Headless, 6x CPU: the 3.25 s first frame is draw/gpu 1.16 s,
+    sprite cutting 0.40 s, draw/bld 0.40, draw/crag 0.32, draw/gnd 0.26, untimed 0.22; a later 1.15 s frame is mostly the
+    sprite cutting (0.74 s) and the sidebar's cameos (0.21 s).
 - **Units (`?remaster=units`):** `tools/bake-sprites.js <repo> --rm [--check]` bakes `sprites-rm/allies{0,1,2}.webp` and
   `normals-rm/allies0.webp` (shared by the colours) exactly as `--hd` does (models at 4x detail, pictures at 2x, soft shadows,
   normal maps), but only the Allied Medium Tank (hull and turret, 32 facings), Rifleman (16 poses x 16 facings), Ore Refinery,

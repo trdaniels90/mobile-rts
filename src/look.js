@@ -501,8 +501,9 @@ const CliffSheets = (() => {
   let man = null, settled = false;
   const ok = () => GroundSheets.ok() && !/[?&]lookoff=[a-z,]*\bbake\b/.test(location.search);
   // HD ground: the crags baked at its detail (tools/bake-cliffs.js --hd, cliffs-hd/, manifest k); none: made in play at it.
-  const dir = typeof GK !== 'undefined' && GK > 1 ? 'cliffs-hd/' : 'cliffs/';
-  if (ok()) fetch(dir + 'manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { man = m && (m.k || 1) === (typeof GK !== 'undefined' ? GK : 1) ? m : null; }).catch(() => {}).then(() => { settled = true; });
+  // ?remaster=terrain: its own crags, cliffs-rm/ (tools/bake-cliffs.js --rm; manifest `rm`), at the ordinary detail only.
+  const RG = typeof RM_GROUND !== 'undefined' ? RM_GROUND : 0, dir = typeof GK !== 'undefined' && GK > 1 ? 'cliffs-hd/' : RG ? 'cliffs-rm/' : 'cliffs/';
+  if (ok()) fetch(dir + 'manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { man = m && (m.k || 1) === (typeof GK !== 'undefined' ? GK : 1) && (m.rm | 0) === RG ? m : null; }).catch(() => {}).then(() => { settled = true; });
   else settled = true;
   // The addresses cliffBakeStart fetches for map id (net.js Preload, the lobby's downloads).
   function urls(id) {
@@ -519,7 +520,7 @@ function cliffBakeStart(L) {
   if (!m || m.key !== groundKey(G)) { L.bake = null; return; }
   const dir = CliffSheets.dir + id + '/', q = '?k=' + m.key + '.' + man.code, B = L.bake = { ready: false, failed: false, n: 0, of: m.files || 1 };
   const get = (f) => fetch(dir + f + q).then((r) => { if (!r.ok) throw new Error(f + ' ' + r.status); return r; });
-  get('index.json').then((r) => r.json()).then((ix) => Promise.all(Array.from({ length: ix.sheets }, (_, i) => get(i + '.webp').then((r) => r.blob()).then((b) => createImageBitmap(b)).then((bmp) => { B.n++; return bmp; })))
+  get('index.json').then((r) => r.json()).then((ix) => Promise.all(Array.from({ length: ix.sheets }, (_, i) => get(i + '.webp').then((r) => r.blob()).then((b) => { const t = performance.now(); return createImageBitmap(b).then((bmp) => { if (typeof BootT !== 'undefined') BootT.add('crag decode ' + i, t); return bmp; }); }).then((bmp) => { B.n++; return bmp; })))
     .then((bmps) => {
       const P = ix.pics, has = new Set();
       for (let i = 0; i < P.length; i += 8) { L.pics.set(P[i], { c: bmps[P[i + 1]], sx: P[i + 2], sy: P[i + 3], w: P[i + 4], h: P[i + 5], X0: P[i + 6], Y0: P[i + 7], k: man.k || 1, baked: 1 }); has.add(P[i]); }
@@ -865,7 +866,8 @@ function concreteDecal(tg, x, y, w, h, seed, type) {
     if (dist > reach) continue;
     const edge = Math.min(1, (reach - dist) / 6), f = conNoise(px, py, 3, 65), grain = hash3(px, py, 67);
     if (typeof RM_GROUND !== 'undefined' && RM_GROUND && !snow) {   // (remaster: smooth trodden earth, a soft edge instead of a dithered one, no pale pebbles)
-      const t = 64 + f * 16 + grain * 3, a = Math.min(1, edge * 1.25) * 255;
+      // (revision, RM_GROUND 2: mottled at about 9 px, like the open earth, the fine grain still low)
+      const t = RM_GROUND > 1 ? 58 + conNoise(px, py, 9, 71) * 20 + f * 6 + grain * 3 : 64 + f * 16 + grain * 3, a = Math.min(1, edge * 1.25) * 255;
       d[q] = t; d[q + 1] = t * 0.85; d[q + 2] = t * 0.64; d[q + 3] = a;
       continue;
     }
