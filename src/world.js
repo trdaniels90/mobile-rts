@@ -3623,7 +3623,7 @@ function demolish(u, t, dt) {
   if (u.plantT < SPEC_PLANT) return;
   u.plantT = 0; u.demoAt = null;
   t.c4T = G.t + SPEC_FUSE; t.c4Team = u.team; t.c4By = u;
-  notify(teamOf(t), 'c4', 'Explosive charge planted on our base', 6);
+  notify(teamOf(t), 'c4', 'Explosive charge planted on our base', 6, t);
   say(u.team, 'Charge set');
   hooks.sfx('place', u.x, u.y);
   // Off to a safe distance, away from the structure, then carry on (the computer's to the next target).
@@ -4021,8 +4021,8 @@ function damage(t, amount, wh, attacker, from, splashed) {
   t.hitT = G.t;
   const team = teamOf(t);
   if (attacker) {
-    if (t.kind === 'bld') notify(team, 'base', 'Our base is under attack', 15);
-    else if (t.def.harvester) notify(team, 'harv', 'Ore Truck under attack', 15);
+    if (t.kind === 'bld') notify(team, 'base', 'Our base is under attack', 15, t);
+    else if (t.def.harvester) notify(team, 'harv', 'Ore Truck under attack', 15, t);
   }
   // Either side: an Ore Truck under fire calls nearby units to its aid.
   if (t.def && t.def.harvester && attacker && attacker.kind === 'unit') team.harvHit = { x: t.x, y: t.y, until: G.t + 8 };
@@ -4062,15 +4062,18 @@ function damage(t, amount, wh, attacker, from, splashed) {
 }
 
 // The announcer speaks to human sides only: this device's, or the PvP guest's through net.js.
-function say(side, msg) {
-  if (side === G.me) hooks.eva(msg);
-  else if (!G.teams[side].isAI) hooks.evaFor(side, msg);
+// at (combat alerts): where it happened, { x, y }. The side's own device keeps it for Jump to alert (ui.js, J); a remote
+// player gets it with the line (netcore.js 'e' events).
+function say(side, msg, at) {
+  const x = at ? Math.round(at.x) : undefined, y = at ? Math.round(at.y) : undefined;
+  if (side === G.me) hooks.eva(msg, x, y);
+  else if (!G.teams[side].isAI) hooks.evaFor(side, msg, x, y);
 }
-function notify(team, key, msg, cooldown) {
+function notify(team, key, msg, cooldown, at) {
   if (team.isAI) return;
   if (team.cool[key] && G.t < team.cool[key]) return;
   team.cool[key] = G.t + cooldown;
-  say(team.id, msg);
+  say(team.id, msg, at);
 }
 
 // A side that is defeated (`out`) loses everything it has left: each unit and building blows up at its own moment over
@@ -4191,7 +4194,7 @@ function kill(e, attacker, wh, from) {
     } else {
       crashLanding(e.x, e.y, e.face, e.def, e.faction, seed);
     }
-    notify(team, 'lost', 'Unit lost', 4);
+    notify(team, 'lost', 'Unit lost', 4, e);
   } else {
     for (let y = e.cy; y < e.cy + e.h; y++) for (let x = e.cx; x < e.cx + e.w; x++) if (G.bld[idx(x, y)] === e.id) G.bld[idx(x, y)] = 0;
     if (e.exitCell !== undefined) G.resv[e.exitCell] = 0;
@@ -4213,7 +4216,7 @@ function kill(e, attacker, wh, from) {
       else rubble(G.tctx, e.cx * CELL, e.cy * CELL, e.w * CELL, e.h * CELL, seed);
       fallDown(e, e.type, e.faction, G.teams[e.team].variant | 0, seed);
       if (!e.def.water && (!e.def.defense || e.w * e.h > 1)) craterAt(e.x, e.y, 6 + Math.min(4, e.w * e.h * 0.5));   // its fall digs a crater (digCrater)
-      notify(team, 'slost', 'Structure lost', 4);
+      notify(team, 'slost', 'Structure lost', 4, e);
     } else escapeSurvivors(e, true);   // sold: the staff walk out
   }
 }

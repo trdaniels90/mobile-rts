@@ -4309,6 +4309,66 @@ the Phase 1 SVG cursors and has no edge scrolling. Test build: the same private 
   it waits 150 ms first. Off over the HUD, with a menu open, the window in the background or a drag in progress. Options:
   "Edge scroll: on/off" (`rh-edge-scroll`, computers only).
 - **Test:** `tools/sim/pc-controls.js` covers all of the above through the real mouse, keyboard and buttons.
+
+## PC controls, pass 4: Options → Controls, order keys, control groups, Jump to alert, keys in the account (2026-12-04, not released, PC test build only, both modes, input only)
+
+Behind `Keys.NEW` (keys.js; true in the PC test build: `--pctest` or `?pcproto=1`). Production keeps its keys (pan, H, P or
+Space, Esc, F6) and ignores any saved bindings. To release: set `NEW = true` in keys.js (and drop the test-build wording in
+the Field Manual rows), apply `supabase/settings.sql`, deploy the game server.
+
+- **One list (src/keys.js `ACTIONS`):** id, name, group, default keys (main and alternate). The key handler in ui.js asks
+  `Keys.action(key)`; panning asks `Keys.held(id, keys)`; the Field Manual's Controls rows print `Keys.binds(id)`; the Controls
+  page draws from the same list. Keys are `KeyboardEvent.key`, letters lower case, so Shift does not change them.
+- **Default key map:**
+
+  | Action | Keys |
+  |---|---|
+  | Scroll up / left / down / right | W or ↑ / A or ← / S or ↓ / D or → |
+  | Centre on home | H |
+  | Jump to combat alert | J (new) |
+  | Scroll speed | F6 |
+  | Stop | X (new) |
+  | Guard | G (new) |
+  | Attack move | Q (new) |
+  | Attack ground | F (new) |
+  | Unload at | U (new) |
+  | Select all units on screen | E (new) |
+  | Pause | P or Space |
+  | Cancel or deselect | Esc (fixed) |
+  | Test fight | F9 (PC test build) |
+  | Control groups | Ctrl+1..9 keep, 1..9 select, twice within 400 ms centres (fixed) |
+
+- **Reserved (cannot be bound):** Tab, F5, F12 (browser), F11 (full screen), Enter (chat), Esc (always Cancel), 1 to 9 (groups),
+  keypad numbers, modifier keys; no binding with Ctrl, Alt or Cmd. Gameplay keys never fire with Ctrl, Alt or Cmd held, in a
+  text field (chat, names), or while the Controls page waits for a key (it listens first, in the capture phase).
+- **Order keys** go through the command buttons' own code (`runSelAct`, split out of the selection bar's click handler) and
+  only when that button is on the bar (`selButtons`). Attack move is the AUTO picker's (`setAimMove`), now with the selection's
+  units when there is a selection (none selected: every unit, as before). Select all on screen is a drag box over the whole
+  battlefield (`boxSelect`: Ore Trucks left out when there are fighters). Esc now also lets go of an armed Attack ground, Unload
+  at or Attack move. Order keys need the menu closed and are off for spectators and replays; they work while paused, as clicks do.
+- **Control groups (`G.ctrlGroups`):** ids, so they save and work on an online guest's copy. Picking a group leaves out dead
+  units and anything no longer this side's (captured) or scripted.
+- **Combat alerts:** `notify(team, key, msg, cooldown, at)` (world.js) now passes the spot for Our base is under attack, Ore
+  Truck under attack, Explosive charge planted, Unit lost and Structure lost; `say` → `hooks.eva(msg, x, y)`. ui.js keeps the
+  newest five in `G.alertLog` (plain data: saved). J goes to the newest, each press within 10 s steps back, then round again; a
+  new alert, or a new or continued battle, starts from the newest. Online the host's 'e' event carries the spot
+  (`['e', msg, x, y]`, netcore.js) and the guest passes it on (net.js). **The game server must be redeployed** for server
+  battles to carry the spot (phone-to-phone uses the host phone's netcore.js; an older server sends lines without a spot,
+  so J has nothing until it is deployed). Older guests ignore the extra fields.
+- **Controls page** (Options → Controls; `#controlsBtn`, `[data-panel=controls]`, `#kbPage`): every action with its main and
+  alternate key; click a key and press the new one; Esc cancels; Backspace clears; a reserved key says why; a key already used
+  asks "Swap them?" naming the other action (Swap gives that action this one's old key; Cancel changes nothing); Reset to
+  defaults; the mouse listed read-only.
+- **Saving:** `localStorage['rh-keys']` = `{ at, binds }` (only actions changed from their defaults), at once. Signed in: on
+  every change `set_keybinds(p_binds, p_at)`, and at load and at sign-in `my_settings()`; the newer of the two (by `at`, the
+  edit's time) wins both ways. Offline or failing: the computer's keys keep working, the page says the account could not be
+  reached, and it is sent on the next change, sign-in, load or the browser's `online` event.
+- **Supabase (`supabase/settings.sql`, not applied):** table `player_settings` (user_id, keybinds jsonb, keybinds_at bigint),
+  RLS on and no direct access; `my_settings()` and `set_keybinds()` security definer, own row only, signed-in only (anon has
+  no execute); set_keybinds keeps the newer edit and checks the shape (an object of at most 64 arrays of up to 2 strings of
+  up to 16 characters, under 4 KB). Checked on a local Postgres 16: runs twice cleanly, older edit ignored, malformed and
+  signed-out saves refused, anon denied.
+- **Test:** `tools/sim/keybinds.js` (see tools/sim/README.md).
 ## Saved games: three slots and saves in the account (2026-12-02, not released, single player skirmish only)
 
 Owner's picks (2026-12-02): keep the autosave and add **manual slots** (three), and when signed in every save follows the

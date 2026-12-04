@@ -109,7 +109,7 @@ const NetCore = (() => {
     if (near.length) s.fx = near.map(pack);
     // Sounds and shakes where seen; announcer lines for this player only.
     const mine = ev.filter((v) => (v[0] === 's' ? seen(v[2], v[3]) : v[0] === 'k' ? seen(v[1], v[2]) : v[0] === 'e' ? !P.all && v[2] === P.side : v[0] === 'c' ? !P.all && v[4] === P.side : true));   // (no announcer for a spectator or replay)
-    if (mine.length) s.ev = mine.map((v) => (v[0] === 'e' ? ['e', v[1]] : v[0] === 'c' ? ['c', v[1], v[2], v[3]] : v));
+    if (mine.length) s.ev = mine.map((v) => (v[0] === 'e' ? (v.length > 3 ? ['e', v[1], v[3], v[4]] : ['e', v[1]]) : v[0] === 'c' ? ['c', v[1], v[2], v[3]] : v));
     // A replay's recorder: how long before this snapshot each event happened, in hundredths of a second (replay.js plays
     // them then; replays without `et` spread each snapshot's sounds instead).
     if (mine.length && P.times) s.et = mine.map((v) => Math.max(0, Math.round((s.t - (typeof v._t === 'number' ? v._t : s.t)) * 100)));
@@ -213,7 +213,7 @@ const NetCore = (() => {
     const sfx = hooks.sfx, shake = hooks.shake, over = hooks.gameOver, evaFor = hooks.evaFor, cashFor = hooks.cashFor;
     hooks.sfx = (n, x, y) => { queueEv(['s', n, Math.round(x), Math.round(y)]); sfx(n, x, y); };
     hooks.shake = (x, y, a) => { queueEv(['k', Math.round(x), Math.round(y), round(a)]); shake(x, y, a); };
-    hooks.evaFor = (side, msg) => { if (hosting && events.length < 400) { const v = ['e', msg, side]; v._t = G.t; events.push(v); } evaFor(side, msg); };
+    hooks.evaFor = (side, msg, x, y) => { if (hosting && events.length < 400) { const v = x == null ? ['e', msg, side] : ['e', msg, side, x, y]; v._t = G.t; events.push(v); } evaFor(side, msg, x, y); };   // (x, y: a combat alert's spot)
     hooks.cashFor = (side, x, y, n) => { if (hosting && events.length < 400) { const v = ['c', Math.round(x), Math.round(y), n, side]; v._t = G.t; events.push(v); } cashFor(side, x, y, n); };
     hooks.gameOver = (won) => { if (hosting && onOver) onOver(); over(won); };
   }

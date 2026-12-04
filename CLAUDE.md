@@ -102,6 +102,7 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
 | `src/maps.js` | The `MAPS` list, `mapCardsHtml` and the skirmish map screen (`MapSelect`). `newWorld(..., mapId)` stores `G.mapId`; the online host picks the map in the lobby and sends it with `start`. A new map needs an entry here and a layout in `genMap` |
 | `src/art.js`, `src/models.js`, `src/voxel.js` | Drawing |
 | `src/audio.js`, `src/music.js`, `src/sfx.js`, `src/voices.js` | Sound. Music is sequenced in the `SONGS` array in `audio.js` |
+| `src/keys.js` | Keyboard actions and their keys (one list for the key handler in ui.js, Options → Controls and the Field Manual), saved on the device and to the account (`supabase/settings.sql`). PC test build for now |
 | `src/manual.js` | The Field Manual and What's New pages |
 | `src/debrief.js` | The end-of-mission debrief |
 | `src/report.js` | Match reporting to Supabase and the leaderboard |
