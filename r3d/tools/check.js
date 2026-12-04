@@ -3,7 +3,8 @@
 //     a cell's middle drawn on the screen and tapped there lands in that same cell (R3D.s2w, as ui.js's taps use it);
 //  2. heights: units on bridge cells stand on the deck, on the ford in its dip, elsewhere on the drawn ground;
 //  3. picking: a tap on a unit's drawn body picks that unit (ui.js resolveTap through the game's own pick);
-//  4. ?r3d=off: the 2D game starts a battle with no errors.
+//  4. taps while the camera eases (the camera as drawn), and on a fresh crater (the mesh follows hgtAt);
+//  5. ?r3d=off: the 2D game starts a battle with no errors.
 //   node r3d/tools/check.js   (serve the repo on 127.0.0.1:8765 first)
 const { chromium } = require('playwright');
 (async () => {
@@ -40,6 +41,9 @@ const { chromium } = require('playwright');
           const [sx, sy, sz] = R3D.toScreen(x, R3D.pickY(x, y), y);
           if (sx < 4 || sy < 4 || sx > innerWidth - 4 || sy > innerHeight - 4 || sz > 1) continue;
           const w = R3D.s2w(sx, sy, ps.cam, innerWidth, innerHeight);
+          // hidden behind nearer ground (a ridge between it and the camera): the tap rightly meets the ridge
+          const cp = R3D.camera.position, hy = R3D.pickY(w.x, w.y);
+          if (cellOfPos(w.x, w.y) !== c && Math.hypot(w.x - cp.x, hy - cp.y, w.y - cp.z) < Math.hypot(x - cp.x, R3D.pickY(x, y) - cp.y, y - cp.z) - 2) { out.hidden = (out.hidden || 0) + 1; continue; }
           out.clicks++; out.kinds[kind] = (out.kinds[kind] || 0) + 1;
           if (cellOfPos(w.x, w.y) !== c) out.wrong.push([kind, cellX(c), cellY(c), Math.round(w.x / CELL * 10) / 10, Math.round(w.y / CELL * 10) / 10]);
         }
@@ -52,7 +56,7 @@ const { chromium } = require('playwright');
       }
       return out;
     });
-    say(r.wrong.length === 0, `clicks: ${r.clicks} taps on cell middles over 3 views (${JSON.stringify(r.kinds)}), ${r.wrong.length} landed in another cell ${JSON.stringify(r.wrong.slice(0, 6))}`);
+    say(r.wrong.length === 0, `clicks: ${r.clicks} taps on cell middles over 3 views (${JSON.stringify(r.kinds)}; ${r.hidden || 0} hidden behind nearer ground), ${r.wrong.length} landed in another cell ${JSON.stringify(r.wrong.slice(0, 6))}`);
     const br = r.heights.filter((h) => h[0] === 'bridge'), other = r.heights.filter((h) => h[0] !== 'bridge');
     say(br.length > 0 && br.every((h) => h[1] > 0 && h[1] - h[2] > 10), `bridge: units on ${br.length} deck cells stand at the deck (${br[0] && br[0][1]}), the channel ${br[0] && br[0][2]} under it`);
     say(other.every((h) => h[0] === 'ford'), `ground: off the bridge, units stand on the drawn ground except in the ford (${other.length} ford cells lower by the wade: ${JSON.stringify(other.slice(0, 2))})`);
@@ -69,6 +73,47 @@ const { chromium } = require('playwright');
       return { sel: G.selection.map((e) => e.id), sx: Math.round(sx), sy: Math.round(sy) };
     }, pk.id);
     say(pr.sel.length === 1 && pr.sel[0] === pk.id, `picking: a tap on the tank drawn on the bridge at (${pr.sx}, ${pr.sy}) selects it (${JSON.stringify(pr.sel)})`);
+    // taps while the camera is still easing to a new height (from the valley to the bluff): toScreen is the frame as
+    // drawn, and a tap must use that same camera (not step its easing on)
+    await page.evaluate(() => { const [vx, vy] = toView(40 * CELL, 50 * CELL); __ps.cam.z = 2; __ps.cam.x = vx - innerWidth / 4; __ps.cam.y = vy - innerHeight / 4; });
+    await page.clock.runFor(1500);
+    await page.evaluate(() => { const [vx, vy] = toView(12 * CELL, 36 * CELL); __ps.cam.x = vx - innerWidth / 4; __ps.cam.y = vy - innerHeight / 4; });
+    await page.clock.runFor(40);
+    const ez = await page.evaluate(() => {
+      let n = 0, wrong = 0;
+      for (let cy = 26; cy < 47; cy++) for (let cx = 2; cx < 23; cx++) {
+        const c = idx(cx, cy); if (G.block[c] || G.terr[c] >= 4) continue;
+        const x = (cx + 0.5) * CELL, y = (cy + 0.5) * CELL, [sx, sy, sz] = R3D.toScreen(x, R3D.pickY(x, y), y);
+        if (sx < 4 || sy < 4 || sx > innerWidth - 4 || sy > innerHeight - 4 || sz > 1) continue;
+        for (let r = 0; r < 3; r++) { const w = R3D.s2w(sx, sy, __ps.cam, innerWidth, innerHeight); n++; if (cellOfPos(w.x, w.y) !== c) wrong++; }
+      }
+      return { n, wrong };
+    });
+    say(ez.n > 50 && ez.wrong === 0, `easing camera: ${ez.n} repeated taps while the camera eases onto the bluff, ${ez.wrong} in another cell`);
+    // a crater (world.js digCrater changes hgtAt): the drawn ground follows, and taps on it land in their cells
+    const cr = await page.evaluate(() => {
+      const x = 30.5 * CELL, y = 48.5 * CELL, before = R3D.groundY(x, y);
+      digCrater(x, y, 14);
+      return { before, after: R3D.groundY(x, y) };
+    });
+    await page.clock.runFor(100);
+    const cr2 = await page.evaluate(() => {
+      const gw = R3D.world.ground, n = gw.n, P = gw.P, STEP = 8; let worst = 0;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const x = (i - P) * STEP, y = (j - P) * STEP; if (Math.hypot(x - 30.5 * CELL, y - 48.5 * CELL) > 3 * CELL) continue;
+        worst = Math.max(worst, Math.abs(gw.pos[(j * n + i) * 3 + 1] - R3D.groundY(x, y)));
+      }
+      const [vx, vy] = toView(30.5 * CELL, 48.5 * CELL); __ps.cam.z = 2; __ps.cam.x = vx - innerWidth / 4; __ps.cam.y = vy - innerHeight / 4;
+      R3D.s2w(0, 0, __ps.cam, innerWidth, innerHeight);
+      let n2 = 0, wrong = 0;
+      for (let cy = 45; cy < 52; cy++) for (let cx = 27; cx < 34; cx++) {
+        const c = idx(cx, cy); if (G.block[c] || G.terr[c] >= 4) continue;
+        const x = (cx + 0.5) * CELL, y = (cy + 0.5) * CELL, [sx, sy] = R3D.toScreen(x, R3D.pickY(x, y), y), w = R3D.s2w(sx, sy, __ps.cam, innerWidth, innerHeight);
+        n2++; if (cellOfPos(w.x, w.y) !== c) wrong++;
+      }
+      return { worst, n2, wrong };
+    });
+    say(cr.after < cr.before - 2 && cr2.worst < 0.01 && cr2.wrong === 0, `crater: the ground fell ${(cr.before - cr.after).toFixed(1)}, the drawn mesh follows it (worst gap ${cr2.worst.toFixed(3)}), ${cr2.n2} taps on it, ${cr2.wrong} in another cell`);
     say(errs.length === 0, '3D page: no errors ' + errs.slice(0, 3).join(' | '));
   }
   {

@@ -150,6 +150,9 @@ const R3D = (() => {
     sun.shadow.camera.layers.enable(1);
     scene.add(sun); scene.add(sun.target);
     addEventListener('webglcontextlost', () => { ready = false; });
+    // craters: world.js tells the 2D look (lookfx.js lookDug) where the ground changed; the 3D ground listens there too
+    const look = window.lookDug;
+    window.lookDug = function (x, y, r) { if (world) dugQ.push([x, y, r]); return typeof look === 'function' ? look.apply(this, arguments) : undefined; };
     return true;
   }
   // The sun: from the west-north-west, 50 degrees up (shadows fall toward the camera's right and a little toward it).
@@ -258,24 +261,29 @@ const R3D = (() => {
     const n0 = H.n, P = RIM * CELL / STEP, n = n0 + 2 * P;   // with the rim past the map's edge
     const pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2);
     const ys = new Float32Array(n * n);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = (i - P) * STEP, y = (j - P) * STEP, k = j * n + i;
+    const height = (i, j) => {
+      const x = (i - P) * STEP, y = (j - P) * STEP;
       const out = Math.max(0, -x, x - WORLD, -y, y - WORLD);   // px past the map's edge
       const ex = Math.max(0, Math.min(WORLD, x)), ey = Math.max(0, Math.min(WORLD, y));
       let gy = groundY(ex, ey);
       if (out > 0) gy = gy * (1 - S(out / (RIM * CELL * 0.6))) + (fbm(x / 90, y / 90, 31) - 0.4) * 50 * S(out / (RIM * CELL));
-      ys[k] = gy;
-      pos[k * 3] = x; pos[k * 3 + 1] = gy; pos[k * 3 + 2] = y;
-      uv[k * 2] = x / 96; uv[k * 2 + 1] = y / 96;
-    }
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      return gy;
+    };
+    const colour = (i, j) => {
       const k = j * n + i, x = (i - P) * STEP, y = (j - P) * STEP;
       const dx = (ys[j * n + Math.min(n - 1, i + 1)] - ys[j * n + Math.max(0, i - 1)]) / (2 * STEP), dy = (ys[Math.min(n - 1, j + 1) * n + i] - ys[Math.max(0, j - 1) * n + i]) / (2 * STEP);
       const out = Math.max(0, -x, x - WORLD, -y, y - WORLD);
       let c = groundColour(Math.max(0, Math.min(WORLD - 1, x)), Math.max(0, Math.min(WORLD - 1, y)), ys[k], Math.hypot(dx, dy));
       if (out > 0) c = mixc(c, mixc(COL.dry, COL.dirt2, fbm(x / 70, y / 70, 33)), S(out / 150));
       col[k * 3] = c[0]; col[k * 3 + 1] = c[1]; col[k * 3 + 2] = c[2];
+    };
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = (i - P) * STEP, y = (j - P) * STEP, k = j * n + i, gy = height(i, j);
+      ys[k] = gy;
+      pos[k * 3] = x; pos[k * 3 + 1] = gy; pos[k * 3 + 2] = y;
+      uv[k * 2] = x / 96; uv[k * 2 + 1] = y / 96;
     }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) colour(i, j);
     const index = [];
     for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
       const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
@@ -313,7 +321,31 @@ const R3D = (() => {
     });
     const shroud = new T3.Mesh(sGeo, sMat);
     shroud.renderOrder = 5; shroud.matrixAutoUpdate = false; shroud.frustumCulled = false;
-    return { mesh, shroud, n, P, ys, sPos, sA, sIdx };
+    return { mesh, shroud, n, P, ys, sPos, sA, sIdx, pos, height, colour };
+  }
+  // A crater dug or filled (world.js digCrater / fillCraters change hgtAt): the ground's mesh follows there, so units,
+  // clicks (pickY) and the drawn ground keep agreeing. Heights, then colours (slope) and normals one point wider.
+  const dugQ = [];
+  function groundDug() {
+    const gw = world.ground, { n, P, ys, pos, sPos, height, colour } = gw, geo = gw.mesh.geometry, nor = geo.attributes.normal.array;
+    while (dugQ.length) {
+      const [x, y, r] = dugQ.shift();
+      const i0 = Math.max(0, Math.floor((x - r) / STEP) + P - 1), i1 = Math.min(n - 1, Math.ceil((x + r) / STEP) + P + 1);
+      const j0 = Math.max(0, Math.floor((y - r) / STEP) + P - 1), j1 = Math.min(n - 1, Math.ceil((y + r) / STEP) + P + 1);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const k = j * n + i, gy = height(i, j), d = gy - ys[k];
+        ys[k] = gy; pos[k * 3 + 1] = gy; sPos[k * 3 + 1] += d;
+      }
+      for (let j = Math.max(0, j0 - 1); j <= Math.min(n - 1, j1 + 1); j++) for (let i = Math.max(0, i0 - 1); i <= Math.min(n - 1, i1 + 1); i++) {
+        colour(i, j);
+        const k = j * n + i;
+        const dx = (ys[j * n + Math.min(n - 1, i + 1)] - ys[j * n + Math.max(0, i - 1)]) / 2, dz = (ys[Math.min(n - 1, j + 1) * n + i] - ys[Math.max(0, j - 1) * n + i]) / 2;
+        const l = Math.hypot(dx, STEP, dz);
+        nor[k * 3] = -dx / l; nor[k * 3 + 1] = STEP / l; nor[k * 3 + 2] = -dz / l;
+      }
+    }
+    geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true; geo.attributes.normal.needsUpdate = true;
+    gw.shroud.geometry.attributes.position.needsUpdate = true;
   }
   // The shroud follows G.seen (cells uncovered). Soft at its edge (about a cell), raised over what it hides.
   let shroudSig = -1;
@@ -810,7 +842,7 @@ const R3D = (() => {
   // ---------------------------------------------------------------------------------------------------------------
   function buildWorld() {
     if (world) { scene.remove(world.root); world.root.traverse((o) => { if (o.geometry && !o.geometry.__shared) o.geometry.dispose(); }); }
-    SCORCH.length = 0; parts.length = 0;
+    SCORCH.length = 0; parts.length = 0; dugQ.length = 0;
     buildHeights();
     const root = new T3.Group();
     const ground = buildGround();
@@ -850,7 +882,9 @@ const R3D = (() => {
     // the ground's height under the middle of the screen, eased (the camera rides over hills, not up every bump)
     let gy = 0;
     if (H && world) { let s = 0, n = 0; for (const [ox, oy] of [[0, 0], [60, 0], [-60, 0], [0, 60], [0, -60]]) { s += Math.max(WL, unitY(Math.max(0, Math.min(WORLD - 1, tx + ox)), Math.max(0, Math.min(WORLD - 1, ty + oy)))); n++; } gy = s / n; }
-    camGY = camGY === null || !smooth ? gy : camGY + (gy - camGY) * 0.08;
+    // smooth: true eases toward it (once per drawn frame), 'hold' keeps the height the last frame was drawn at (picking),
+    // false snaps to it
+    camGY = camGY === null || !smooth ? gy : smooth === 'hold' ? camGY : camGY + (gy - camGY) * 0.08;
     const D = H / (2 * Math.tan(FOV * Math.PI / 360) * cam.z);
     const cp = Math.cos(R3D_PITCH), sp = Math.sin(R3D_PITCH);
     camera.aspect = W / H;
@@ -875,7 +909,7 @@ const R3D = (() => {
   const _ray = new T3.Raycaster();
   function s2w(sx, sy, cam, W, H) {
     if (!world) return null;
-    placeCamera(cam, W, H, true);
+    placeCamera(cam, W, H, 'hold');   // the camera as drawn (a tap must not advance its easing)
     _ray.setFromCamera(new T3.Vector2(sx / W * 2 - 1, 1 - sy / H * 2), camera);
     const o = _ray.ray.origin, d = _ray.ray.direction;
     // march down the ray until it is under the ground (pickY), then halve the step to the crossing
@@ -1285,6 +1319,7 @@ const R3D = (() => {
     if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
     const sz = renderer.getSize(new T3.Vector2());
     if (sz.x !== W || sz.y !== H) { renderer.setSize(W, H, false); cv.style.width = W + 'px'; cv.style.height = H + 'px'; }
+    if (dugQ.length) groundDug();
     if (G.shroudDirty) G.shroudDirty3 = true;
     shroudUpdate(false);
     oreUpdate(now);

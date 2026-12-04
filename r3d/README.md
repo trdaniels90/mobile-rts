@@ -45,7 +45,9 @@ by minute 8). `node tools/sim/map-check.js <repo> copper`: OK.
   unit can stand on is lowered except the ford, where units wade.
 - Bridge cells: units stand on the deck (`DECK`), and the deck mesh covers exactly the bridge cells' run
   (`G.bridges`, built by world.js from those cells). The ground under it is the river's channel.
-- A tap raycasts against `pickY`: the deck on bridge cells, the water's surface on water, else the ground; the cell it
+- Craters (world.js `digCrater`, `fillCraters`) change `hgtAt` mid-battle: the 3D ground's mesh is refreshed there
+  (r3d.js `groundDug`, told through `lookDug`), so it keeps matching `groundY`/`unitY`/`pickY`.
+- A tap raycasts with the camera as last drawn (its height easing is stepped only by drawing), against `pickY`: the deck on bridge cells, the water's surface on water, else the ground; the cell it
   lands in is the battle's cell (`cellOfPos`). Unit and structure picking compare screen positions of the 3D models.
 
 ## Testing privately
