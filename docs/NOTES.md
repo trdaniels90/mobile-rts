@@ -3733,7 +3733,7 @@ Owner's pick, 2026-11-30, passed on by the contributor: "I think the raider pers
   structures; the other lost its Transports to the first side's warships), and a Hard 2 v 2 (all four built yards and Transports by
   minute 9; two had landed 12 and 9 units).
 
-## A big navy on Hard, Twin Isles (contributor's change by JGFortanelli, branch `friend/isles-hard-navy`, released 2026.12.04.2; single player skirmish; awaiting the owner's OK)
+## A big navy on Hard, Twin Isles (contributor's change by JGFortanelli, branch `friend/isles-hard-navy`, released 2026.12.04.2; single player skirmish; the owner's OK: update both builds, 2026-12-04)
 
 - **Single player only (merged 2026-12-04, release 2026.12.04.2):** `bigNavy` also needs at most one human side, so an online
   team battle on Twin Isles (a computer in an open seat, or taking over from someone who left) keeps the usual navy.
