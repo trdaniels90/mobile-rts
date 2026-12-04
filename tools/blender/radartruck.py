@@ -1,0 +1,89 @@
+"""Rebel Radar Truck: a box-bodied utility truck with a turning antenna, modelled in Blender and voxelized for the game.
+python3 -I tools/blender/radartruck.py <out_dir>  ->  radartruck.js (spliced into models.js: BLENDER:rtruck), radartruck_hull.blend,
+radartruck_antenna.blend (the editable sources).
+Hull box: x -9..9, y -6..6, z 0..13, front +x. Antenna box: x -7..7, y -2..2, z 0..6, pivot on the shelter roof 3 behind the middle
+(models.js TURRET_Z.rtruck, TURRET_OFF.rtruck); art.js turns it all the time (it has no target).
+Look (Rebels art, 2026-12-04): unlike the Skirmisher's low open bed and gun, a tall closed shelter box behind a squared cab,
+so the silhouette reads as a tall block at gameplay zoom; the antenna (a long bar on a mast) turning over it. Faded olive,
+charcoal trim, khaki canvas over the cab; the team colour on the shelter's roof and the antenna bar (the broad panels the camera
+sees)."""
+import math, os, sys, random
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from voxlib import Scene, greedy_boxes, emit
+
+OLIVE, OLIVE_D, OLIVE_F = '#6b6a45', '#55543a', '#7b7954'
+STEEL, CHAR = '#43443f', '#2a2a27'
+CANVAS, CANVAS_D = '#b2a27a', '#958562'
+TYRE, DUST, HUB = '#2c2a25', '#6f6450', '#56544b'
+GLASS, LAMP = '#1b232a', '#e8dca0'
+MAST = '#3a3b36'
+out = sys.argv[1]
+os.makedirs(out, exist_ok=True)
+
+def B(sc, x0, y0, z0, x1, y1, z1, col, mat='metal', name=None):
+    return sc.cube(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (x1 - x0, y1 - y0, z1 - z0), col, mat, name=name)
+
+# ------------------------------------------------------------------ hull
+h = Scene()
+for x in (-5.5, 5.0):                                      # wheels: twin rear axle look from a wider rear tyre
+    for s in (-1, 1):
+        h.tube((x, s * 4.0, 2.0), (x, s * 6.0, 2.0), 2.1, TYRE, 'rough', name='tyre')
+        h.tube((x, s * 5.6, 2.0), (x, s * 6.0, 2.0), 0.9, HUB, 'metal', name='hub')
+B(h, -9, -4, 2, 9, 4, 3, CHAR, name='chassis')
+# Cab: short squared nose and an upright cab with a canvas sun cover on the roof
+B(h, 6, -4, 3, 9, 4, 5, OLIVE, name='nose')
+B(h, 8, -3, 3, 9, 3, 5, CHAR, name='grille')
+B(h, 8, -5, 2, 9, 5, 3, CHAR, name='bumper')
+for y0 in (-4, 3):
+    B(h, 8, y0, 4, 9, y0 + 1, 5, LAMP, 'glow', name='headlight')
+B(h, 2, -5, 3, 6, 5, 8, OLIVE, name='cab')
+B(h, 5, -4, 5, 6, 4, 8, GLASS, 'glass', name='windscreen')
+for y0 in (-5, 4):
+    B(h, 3, y0, 5, 5, y0 + 1, 7, GLASS, 'glass', name='side_window')
+B(h, 2, -5, 8, 6, 5, 9, CANVAS, 'rough', name='cab_canvas')
+# The shelter: a tall closed box, the team colour across its roof, a door and vents on the side, a cable reel at the back
+B(h, -9, -5, 3, 2, 5, 11, OLIVE, name='shelter')
+B(h, -9, -5, 11, 2, 5, 12, 'main', 'matte', name='shelter_roof')
+B(h, -8, -6, 4, -7, 6, 10, OLIVE_D, name='rib')            # welded ribs standing proud on both sides
+B(h, -3, -6, 4, -2, 6, 10, OLIVE_D, name='rib')
+for y0 in (-6, 5):
+    B(h, -6, y0, 4, -4, y0 + 1, 9, CHAR, name='door')
+    B(h, 0, y0, 8, 1, y0 + 1, 10, CHAR, name='vent')
+B(h, -10, -2, 4, -9, 2, 9, STEEL, name='rear_ladder')
+B(h, -3, -1, 12, -2, 1, 13, CHAR, name='mast_foot')        # the antenna stands here
+grid = h.voxelize(-10, -6, 9, 6, 13)
+h.save_blend(os.path.join(out, 'radartruck_hull.blend'))
+
+# ------------------------------------------------------------------ antenna: a mast and a long bar array
+a = Scene()
+B(a, -1, -1, 0, 1, 1, 4, MAST, name='mast')
+B(a, -7, -1, 4, 7, 1, 5, 'main', 'matte', name='bar')        # the broad team-colour bar, long so its turning shows
+for x0 in (-6, -3, 2, 5):
+    B(a, x0, -2, 5, x0 + 1, 2, 6, CHAR, name='element')
+B(a, -1, -2, 3, 1, 2, 4, STEEL, name='hub')
+agrid = a.voxelize(-7, -2, 7, 2, 6)
+a.save_blend(os.path.join(out, 'radartruck_antenna.blend'))
+
+def paint(grid, seed):
+    """Fading and dust in patches (3 x 3 x 2 voxels), not per voxel, so the merged boxes stay few."""
+    out = {}
+    for (x, y, z), (col, mat) in sorted(grid.items()):
+        n = random.Random(hash((seed, x // 3, y // 3, z // 2)) & 0xffffffff).random()
+        if col == OLIVE:
+            col = OLIVE_F if (z >= 8 and n < 0.4) or n < 0.1 else OLIVE_D if n > 0.94 else col
+            if z <= 4 and n < 0.5: col = DUST
+        elif col == 'main':
+            col = 'light' if n < 0.18 else 'dark' if n > 0.95 else col
+        elif col == TYRE and (z <= 1 or n < 0.3):
+            col = DUST
+        elif col == CANVAS and n < 0.3:
+            col = CANVAS_D
+        out[(x, y, z)] = (col, mat)
+    return out
+
+hb = greedy_boxes(paint(grid, 13))
+ab = greedy_boxes(paint(agrid, 17))
+js = "function rtruckModel(pal) {\n  const m = new VModel(-10, -6, 9, 6, 13);\n" + '\n'.join('  ' + l for l in emit(hb).split('\n')) + "\n  return m;\n}\n"
+js += "function rtruckAntennaModel(pal) {\n  const m = new VModel(-7, -2, 7, 2, 6);\n" + '\n'.join('  ' + l for l in emit(ab).split('\n')) + "\n  return m;\n}\n"
+open(os.path.join(out, 'radartruck.js'), 'w').write("// Generated by tools/blender/radartruck.py (Blender model, voxelized)\n" + js)
+print('hull boxes', len(hb), 'antenna boxes', len(ab))

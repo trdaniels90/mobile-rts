@@ -67,7 +67,7 @@ function aiNextStructure(team, c, slot = 'structure') {
   const fast = A.econ.fast;   // Normal and Hard: the second refinery straight after the Barracks
   const wants = [
     ['refinery', 1], ['barracks', 1], ['refinery', fast ? 2 : 1],
-    [antiInf, Math.min(1, capInf)], ['factory', 1], [defense, Math.min(1, capMain)], ['refinery', 2], ['dome', 1], ['depot', 1],
+    [antiInf, Math.min(1, capInf)], ['factory', 1], [defense, Math.min(1, capMain)], ['refinery', 2], ['dome', 1], ['ops', 1], ['depot', 1],
     ['naval', 1], ['tech', 1], ['helipad', 1], [antiInf, Math.min(2, capInf)], [defense, Math.min(2, capMain)], [aa, Math.min(1, aaWant)], ['airfield', 1],
     ['factory', 2], [defense, Math.min(3, capMain)], [aa, aaWant], ['refinery', 3], [defense, Math.min(4, capMain)],
     ['refinery', A.econ.refineries],
@@ -92,7 +92,7 @@ function aiNextStructure(team, c, slot = 'structure') {
     const other = t === defense ? antiInf : defense, cap = (x) => (x === defense ? capMain : capInf);
     for (const x of [t, other]) if (n(x) < cap(x) && available(team, x)) { const r = take(x); if (r) return r; }
   }
-  if (slot === 'structure' && p.prod - p.use < 40) return pwr;
+  if (slot === 'structure' && p.prod - p.use < 40 && available(team, pwr)) return pwr;   // (never for the Rebels: no power)
   return null;
 }
 // Where the next AA site goes: beside whichever refinery, power plant, Outpost or other key
@@ -1695,6 +1695,9 @@ function aiThink(team) {
     else if (sov && Math.random() < sovRockets) startProduction(team, 'rocket');
     else startProduction(team, sov ? (r < (k.armor ? 0.3 : 0.55) ? 'rifle' : 'grenadier') : r < rockets ? 'rocket' : 'rifle');
   }
+  // Rebels: a Radar Truck kept alive (their only radar); a lost one is replaced before anything else from the Vehicle Works.
+  if (c.factory && available(team, 'rtruck') && money > 600 && !vq.some((i) => i.type === 'rtruck')
+    && !unitsOf(team.id).some((u) => u.def.radar)) startProduction(team, 'rtruck');
   if (!capped && c.factory && vq.length < A.queue && money > 500 && !truckDue) {
     const opts = team.faction === 'rebels' ? ['pike', 'pike', 'skirm', 'skirm']   // (Rebels, PROTOTYPE)
       : team.faction === 'allies' ? (anti ? ['mtank', 'mtank', 'ranger', 'ranger', 'ltank'] : ['ltank', 'mtank', 'mtank', 'ranger'])

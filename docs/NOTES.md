@@ -4926,13 +4926,30 @@ and not a phone):
 
 - **Hold:** pushed for review only (owner, 2026-12-04); never released, deployed, merged or put in an artifact until the owner says. Online play, the
   game server and the Field Manual's text do not offer the Rebels yet.
+- **No power, no Radar Dome (owner spec, 2026-12-04):** `FACTIONS.rebels.noPower`: no Power Plants or Radar Dome; their
+  structures and defences always work (world.js `noPower`: `updatePower` never marks them low; the power bar is hidden). The
+  Ore Yard and Barracks need only the Field Headquarters (`reqBy: { rebels: [] }`, `reqOf`). Radar: world.js `hasRadar(team)`:
+  a powered dome for the others, for the Rebels at least one **Radar Truck** alive above ground; losing the last turns the
+  minimap off, a new one turns it back on (ui.js `radarOn`).
+  - **Radar Truck** (`rtruck`, Vehicle Works): unarmed, $600, 14.4 s, 140 light HP, speed 76, sight 8; `noRoute` keeps it out
+    of Hidden Routes for the first test. The AI keeps one: a lost truck is replaced before other vehicles (ai.js, after the
+    Ore Truck check). Waves skip it (no weapon).
+  - **Operations Compound** (`ops`, $900, needs a Vehicle Works, 2x2): the Rebels' tech building. The **Mortar Truck** needs
+    it (with the Vehicle Works, its producer) instead of a Radar Dome. AI: `['ops', 1]` in its structure list where the
+    others take the dome.
+  - **Names:** `names: { rebels: ... }` on shared structures and `nameOf(type, faction)`: Field Headquarters (cy), Ore Yard
+    (refinery), Vehicle Works (factory), shown on build cards, the group heading, the selection label and placement text.
+  - **Building art list:** Field Headquarters, Ore Yard, Barracks, Vehicle Works, Route Post, Rocket Emplacement, Operations
+    Compound. Order: Skirmisher and Route Post first, then the Radar Truck and Vehicle Works together; then the Pike Carrier,
+    Mortar Truck, Militia and Rocket Crew. Rebel models go in `REBEL_MODELS` (models.js), which lookstructs.js uses for the
+    Rebels before anything else; others still borrow the Allied look. The Operations Compound is a hand-made placeholder.
 - **Faction:** `FACTIONS.rebels` (muted teal; teammates ivory and slate), `factionName(f)` for screens that list sides. Shared:
-  Construction Yard, Power Plant, Advanced Power Plant, Ore Refinery, Barracks, War Factory, Radar Dome, Service Depot, Engineer,
+  Construction Yard, Ore Refinery, Barracks, War Factory, Service Depot, Engineer,
   Ore Truck, Mobile Outpost, MCV, Pillbox, AA Gun, Sandbags, Concrete Wall, Gate. No Tech Center, aircraft, ships or Airfield powers.
   They start with 3 Militia instead of 3 Rifle Infantry.
 - **Roster** (data.js; placeholder looks: `look` names the infantry figure borrowed, vehicles use `draw` models in Rebel colours):
   Militia $75 2.2 s (`time`, under the 3 s floor), Rocket Crew $250 6 s, Skirmisher $450 10.8 s, Pike Carrier $650 15.6 s (fixed
-  gun, `TD` warhead, light armour), Mortar Truck $550 13.2 s (needs a Radar Dome; `ART` warhead).
+  gun, `TD` warhead, light armour), Mortar Truck $550 13.2 s (needs Vehicle Works + Operations Compound; `ART` warhead), Radar Truck $600 14.4 s (unarmed, the radar).
 - **Art (local branch `rebels-art`, private until the owner authorizes publication):** a fictional army: standardized field
   uniforms, older kit, workshop-adapted civilian vehicles; faded olive and khaki, charcoal trim, rough concrete, dusty tyres; the
   team colour (teal; ivory and slate for teammates; ochre was dropped as it read as ore and as the Soviet amber) on the broad
@@ -4943,6 +4960,13 @@ and not a phone):
   - **Skirmisher** (`BLENDER:skirm`, `pickupModel` / `pickupGunModel`, `draw: 'pickup'`): squared cab, open dark-steel bed, canvas
     roll behind the cab, a gap, then a shielded pedestal gun at the tail. `TURRET_Z.pickup` 4, `TURRET_OFF.pickup` -6 (`turretOff`,
     used by art.js, the cameo and preview-unit.js). Wreck spec `VEH_DEATH.pickup`.
+  - **Radar Truck** (`BLENDER:rtruck`, `rtruckModel` / `rtruckAntennaModel`, `draw: 'rtruck'`, `radartruck.py`): a squared cab
+    and a tall closed shelter box (team colour on its roof), so its silhouette is a tall block, unlike the Skirmisher's low
+    open bed; the antenna (a long team-colour bar on a mast) turns all the time (models.js `turretSprite`, by the clock and the
+    unit's id). `TURRET_Z.rtruck` 13, `TURRET_OFF.rtruck` -2.5. Wreck spec `VEH_DEATH.rtruck`.
+  - **Vehicle Works** (`BLENDER:vworks`, `vworksModel`, `vehicleworks.py`, `REBEL_MODELS.factory`): a pitched corrugated
+    hall, team colour across the south roof slope, a welded door frame, a canvas lean-to with a bench and drums, tyres and a
+    flue. It keeps the War Factory's door opening (x 20-52, y 44-46, z 1-16), so the same rolling door and exit work.
   - **Route Post** (`BLENDER:route`, `routeBaseModel` and `routeCanopyModel(pal, k)`, k 0 to 3 = the canopy's front lifting): the
     base is the structure; the canopy is drawn over it (art.js `drawRouteCanopy`, sprite `RC<pal><k>`) and stamped on the cameo.
     Idle: a short sway every 6.5 s (offset by id). Cue: world.js sets `routeIn` on the receiving post (departure + `ROUTE.delay`,

@@ -4175,6 +4175,7 @@ function cameoModel(type, faction, W, H) {
     else if (d.draw === 'tank') mdl = tankHull(pal, d.size);
     else if (d.draw === 'jeep') mdl = jeepModel(pal);
     else if (d.draw === 'pickup') mdl = pickupModel(pal);
+    else if (d.draw === 'rtruck') mdl = rtruckModel(pal);
     else if (d.draw === 'apc') mdl = type === 'btr' ? btrHull(pal) : apcHull(pal);
     else if (d.draw === 'harv') mdl = harvModel(pal, true);
     else if (d.draw === 'fob') mdl = fobModel(pal);
@@ -4217,8 +4218,8 @@ function makeCameo(type, faction, key) {
   }
   // Tanks get their turret in the cameo too.
   const d = !power && UNIT_DEFS[type];
-  if (d && (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'pickup' || d.draw === 'apc')) {
-    const tm = d.draw === 'tank' ? tankTurret(pal, d.size) : d.draw === 'apc' ? (type === 'btr' ? btrTurret(pal, 0) : apcTurret(pal, 0)) : mgModel(pal);
+  if (d && (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'pickup' || d.draw === 'rtruck' || d.draw === 'apc')) {
+    const tm = d.draw === 'tank' ? tankTurret(pal, d.size) : d.draw === 'apc' ? (type === 'btr' ? btrTurret(pal, 0) : apcTurret(pal, 0)) : cameoGun(d, pal);
     const ts = renderVox(tm, angle, { scale: scale * X2, shadow: false });
     const z = turretZ(d) * VK * scale, off = turretOff(d) * scale;
     const ox = dx - s.ox * scale, oy = dy - s.oy * scale, r2 = (v) => Math.round(v * X2) / X2;
@@ -4230,6 +4231,8 @@ function makeCameo(type, faction, key) {
   return url;
 }
 
+// A cameo's turret for the light trucks: the Skirmisher's own gun, the Radar Truck's antenna, else the jeep's MG.
+const cameoGun = (d, pal) => (d.draw === 'pickup' ? pickupGunModel(pal) : d.draw === 'rtruck' ? rtruckAntennaModel(pal) : mgModel(pal));
 // The tabbed sidebar's cards (PC test build, ui.js TABS_ON): a wider, brighter picture of a unit or structure on a quiet
 // background, the model as large as the picture allows and centred, drawn at twice the size so it stays sharp shrunk to
 // the card (owner, 2026-12-04: "larger, brighter, easier to recognise"). 88 x 44: the card's picture area is about 2:1.
@@ -4257,8 +4260,8 @@ function tabCameoURL(type, faction, variant) {
     if ('filter' in g) g.filter = 'brightness(1.2) saturate(1.12) contrast(1.04)';
     g.drawImage(s.img, dx, dy, sw, shh);
     const d = UNIT_DEFS[type];
-    if (d && (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'pickup' || d.draw === 'apc')) {
-      const tm = d.draw === 'tank' ? tankTurret(pal, d.size) : d.draw === 'apc' ? (type === 'btr' ? btrTurret(pal, 0) : apcTurret(pal, 0)) : mgModel(pal);
+    if (d && (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'pickup' || d.draw === 'rtruck' || d.draw === 'apc')) {
+      const tm = d.draw === 'tank' ? tankTurret(pal, d.size) : d.draw === 'apc' ? (type === 'btr' ? btrTurret(pal, 0) : apcTurret(pal, 0)) : cameoGun(d, pal);
       const ts = renderVox(tm, angle, { scale: scale * X, shadow: false });
       const z = turretZ(d) * VK * scale, off = turretOff(d) * scale;
       const ox = dx - s.ox * scale, oy = dy - s.oy * scale, r2 = (n) => Math.round(n * X) / X;

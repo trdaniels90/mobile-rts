@@ -510,6 +510,7 @@ const lookStructs = (() => {
   for (const type of types) {
     const old = STRUCTURES[type];
     STRUCTURES[type] = (pal, faction, cameo) => {
+      if (faction === 'rebels' && REBEL_MODELS[type]) return REBEL_MODELS[type](pal, cameo);   // (models.js: the Rebels' own)
       if (!LOOK.structs) return old(pal, faction, cameo);
       const own = TS_MODELS[type + '_' + (faction === 'soviets' ? 'soviets' : 'allies')];
       return own ? own(pal, cameo) : tsWeather(old(pal, faction, cameo), true);

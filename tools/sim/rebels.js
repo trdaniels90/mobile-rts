@@ -115,17 +115,18 @@ function routes() {
 function battle(a, b, seed) {
   const ctx = headless.load(), run = (s) => vm.runInContext(s, ctx);
   run(`newWorld('${a}', 'normal', ${seed}, 0, false, '${map}', [{ faction: '${a}', ally: 0, ai: true, diff: 'normal' }, { faction: '${b}', ally: 1, ai: true, diff: 'normal' }]); for (const t of G.teams) t.auto = true; G.me = -1;
-    var made = [{}, {}]; var add0 = addUnit; addUnit = function (type, team, x, y) { const u = add0(type, team, x, y); made[team.id][type] = (made[team.id][type] || 0) + 1; return u; }; 0`);
+    var made = [{}, {}], first = [{}, {}]; var add0 = addUnit; addUnit = function (type, team, x, y) { const u = add0(type, team, x, y); made[team.id][type] = (made[team.id][type] || 0) + 1; if (first[team.id][type] === undefined) first[team.id][type] = Math.round(G.t); return u; };
+    var add1 = addBuilding; addBuilding = function (type, team, x, y) { const b = add1.apply(null, arguments); if (first[team.id]['B' + type] === undefined) first[team.id]['B' + type] = Math.round(G.t); return b; }; 0`);
   const t0 = Date.now();
   let err = null;
   try { for (let i = 0; i < +mins * 60 * 30 && !run('G.over'); i++) ctx.get('update')(1 / 30); } catch (e) { err = e.stack.split('\n').slice(0, 3).join(' | '); }
   const r = run(`({ t: Math.round(G.t / 6) / 10, winner: G.over ? G.teams.filter((t) => t.ally === G.over.winner).map((t) => t.faction).join() : 'none',
-    sides: G.teams.map((t) => ({ f: t.faction, units: unitsOf(t.id).length, blds: buildingsOf(t.id).length, killed: t.stats.killed, lost: t.stats.lost, mined: Math.round(t.stats.harvested), waves: G.log.waves[t.id], made: made[t.id] })) })`);
+    sides: G.teams.map((t) => ({ f: t.faction, units: unitsOf(t.id).length, blds: buildingsOf(t.id).length, killed: t.stats.killed, lost: t.stats.lost, mined: Math.round(t.stats.harvested), waves: G.log.waves[t.id], first: { mortar: first[t.id].mortar, dome: first[t.id].Bdome, ops: first[t.id].Bops, factory: first[t.id].Bfactory, rtruck: first[t.id].rtruck }, radar: typeof hasRadar === 'function' ? hasRadar(t) : null, made: made[t.id] })) })`);
   return Object.assign(r, { cpu: Math.round((Date.now() - t0) / 1000), err });
 }
 function battles() {
   console.log(`Computer battles (Normal, ${map}, up to ${mins} min)`);
-  const pairs = [['allies', 'soviets'], ['rebels', 'allies'], ['allies', 'rebels'], ['rebels', 'soviets'], ['soviets', 'rebels']];
+  const pairs = process.env.PAIRS ? process.env.PAIRS.split(',').map((p) => p.split(':')) : [['allies', 'soviets'], ['rebels', 'allies'], ['allies', 'rebels'], ['rebels', 'soviets'], ['soviets', 'rebels']];
   for (let s = 0; s < +seedsArg; s++) for (const [a, b] of pairs) {
     const r = battle(a, b, 900 + s * 7919);
     console.log('  ' + JSON.stringify(r));
@@ -138,7 +139,37 @@ function battles() {
   }
 }
 
-routes();
+// --- 3. The no-power, Radar Truck spec (2026-12-04): skipped on a tree without it (the prototype, for the mortar timing) ---
+function spec() {
+  const ctx = headless.load(), run = (s) => vm.runInContext(s, ctx);
+  if (!run('!!BUILD_DEFS.ops')) { console.log('Spec: (not in this tree)'); return; }
+  console.log('No power, Radar Truck, Operations Compound');
+  run(`newWorld('rebels', 'normal', 4242, 0, false, '${map}', [{ faction: 'rebels', ally: 0, ai: false }, { faction: 'allies', ally: 1, ai: true }]);
+    G.me = 0; G.teams[1].isAI = false; G.teams[1].auto = false; var R = G.teams[0], cy = buildingsOf(0)[0]; 0`);
+  const step = (sec) => { for (let i = 0; i < sec * 30; i++) ctx.get('update')(1 / 30); };
+  ok(run(`!available(R, 'power') && !available(R, 'apower') && !available(R, 'dome')`), 'no Power Plants or Radar Dome for the Rebels');
+  ok(run(`available(R, 'refinery') && available(R, 'barracks')`), 'Ore Yard and Barracks need only the Field Headquarters');
+  ok(run(`nameOf('factory', 'rebels') === 'Vehicle Works' && nameOf('cy', 'rebels') === 'Field Headquarters' && nameOf('factory', 'allies') === 'War Factory'`), 'Rebel names for shared structures');
+  run(`for (const [t, dx] of [['barracks', 5], ['route', 9], ['pillbox', 13], ['aagun', 15], ['factory', -9]]) addBuilding(t, R, cy.cx + dx, cy.cy + 5).buildT = 1; updatePower(); 0`);
+  ok(run(`!R.low && R.power.use === 0`), 'structures and defences run without power (never low)');
+  ok(run(`available(R, 'ops') && !available(R, 'mortar')`), 'Operations Compound open with a Vehicle Works; Mortar Truck not yet');
+  run(`addBuilding('ops', R, cy.cx - 9, cy.cy - 6).buildT = 1; 0`);
+  ok(run(`available(R, 'mortar') && available(R, 'rtruck')`), 'Mortar Truck open with Vehicle Works + Operations Compound; Radar Truck at the Vehicle Works');
+  ok(run(`!hasRadar(R)`), 'no radar without a Radar Truck');
+  run(`var T = addUnit('rtruck', R, cy.x + 80, cy.y + 80); 0`);
+  ok(run(`hasRadar(R) && !routeUnit(T) && !T.def.weapon`), 'a Radar Truck gives radar, is unarmed and stays out of Hidden Routes');
+  run(`kill(T); 0`); step(1);
+  ok(run(`!hasRadar(R)`), 'losing the last truck takes the radar off');
+  run(`addUnit('rtruck', R, cy.x + 80, cy.y + 80); 0`);
+  ok(run(`hasRadar(R)`), 'a replacement brings it back');
+  // The AI replaces a lost truck
+  run(`R.isAI = true; R.auto = true; R.credits = 5000; for (const u of unitsOf(0)) if (u.def.radar) kill(u); 0`);
+  step(40);
+  ok(run(`unitsOf(0).some((u) => u.def.radar)`), 'the computer builds a new Radar Truck after losing its last');
+  ok(run(`G.teams[1].faction !== 'rebels' && available(G.teams[1], 'power') && !available(G.teams[1], 'rtruck')`), 'Allies unchanged: Power Plants, no Radar Truck');
+}
+
+if (!process.env.BATTLES_ONLY) { routes(); spec(); }
 battles();
 console.log(fails ? `FAIL (${fails})` : 'PASS');
 process.exit(fails ? 1 : 0);

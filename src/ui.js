@@ -1448,8 +1448,9 @@ function draw() {
   let radarT = 0;
   // The radar needs a working Radar Dome: none built shows a blank screen, low power takes it
   // offline. Without it the minimap shows static and cannot be used to move the camera.
+  // (The Rebels: a Radar Truck instead, world.js hasRadar; losing the last one takes the radar off, a new one brings it back.)
   const radarDome = () => G.entities.some((e) => e.alive && e.kind === 'bld' && e.team === G.me && e.type === 'dome' && e.buildT >= 1 && e.sellT <= 0);
-  const radarOn = () => !!G && ((radarDome() && !G.teams[G.me].low) || G.seen !== G.fog[G.me]);   // (map view, below: the radar works without a dome)
+  const radarOn = () => !!G && (hasRadar(G.teams[G.me]) || G.seen !== G.fog[G.me]);   // (map view, below: the radar works without a dome)
   let radarWas = null, radarNoise = null;
   // Minimap units: at least MM_DOT screen points across with a dark edge, in a vivid form of their side's colour,
   // so they show on snow, rock and sand alike.
@@ -1626,7 +1627,7 @@ function draw() {
         eva('Structure sold'); Sound.play('sell'); setFix(null); return;
       }
       sellArmed = b; fixSellAt = now; selSig = '';
-      evaCalm(`Click the ${b.def.name} again to sell it for $${sellValue(b)}`, 3);
+      evaCalm(`Click the ${nameOf(b.type, b.faction)} again to sell it for $${sellValue(b)}`, 3);
     } };
   }
   const WALL_SELL_GAP = 600;   // ms: a second tap on your own wall sooner than this is part of a double tap, not a confirmation
@@ -1946,7 +1947,7 @@ function draw() {
   function beginRally(b) {
     endFix();
     G.place = { rally: b };
-    ui.placeText.textContent = `${isTouch ? 'Tap' : 'Click'} where new units from this ${b.def.name} should go`;
+    ui.placeText.textContent = `${isTouch ? 'Tap' : 'Click'} where new units from this ${nameOf(b.type, b.faction)} should go`;
     ui.placeOk.hidden = true;
     ui.placebar.hidden = false;
   }
@@ -2448,7 +2449,7 @@ function draw() {
     const units = stripTypes(team, 'R');
     if (t === 'infantry') return units.filter((k) => UNIT_DEFS[k].cat === 'infantry');
     const veh = units.filter((k) => VEH_CATS.includes(UNIT_DEFS[k].cat)), out = [];
-    for (const p of [...new Set(veh.map((k) => UNIT_DEFS[k].producer))]) out.push('hd:' + ((BUILD_DEFS[p] && BUILD_DEFS[p].name) || p), ...veh.filter((k) => UNIT_DEFS[k].producer === p));
+    for (const p of [...new Set(veh.map((k) => UNIT_DEFS[k].producer))]) out.push('hd:' + ((BUILD_DEFS[p] && nameOf(p, team.faction)) || p), ...veh.filter((k) => UNIT_DEFS[k].producer === p));
     return out;
   }
   const tabEmpty = (team, t) => (t === 'infantry' ? 'Build a Barracks' : t === 'vehicles' ? 'Build a War Factory' : hasBuilt(team, 'cy') ? 'Nothing to build yet' : 'Construction Yard lost');
@@ -2661,8 +2662,9 @@ function draw() {
       const as = type.startsWith('as:'), pw = type.startsWith('pw:') || as, wl = type.startsWith('wl:'), d = as ? ASSAULT : pw ? POWERS[type.slice(3)] : wl ? WALLS[type.slice(3)] : defOf(type);
       const btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'cameo'; btn.dataset.type = type;
-      btn.title = pw ? d.name : `${d.name}: $${d.cost}`;
-      btn.innerHTML = `<img alt="" src="${(el === ui.tabGrid ? tabCameoURL : cameoURL)(type, team.faction, team.variant)}"><span class="nm">${d.name}</span><span class="cost">${pw ? '' : '$' + d.cost}</span><span class="clock"></span><span class="st"></span><span class="ct"></span>`;
+      const nm = pw || wl ? d.name : nameOf(type, team.faction);   // (a faction's own name: the Rebels' Vehicle Works)
+      btn.title = pw ? nm : `${nm}: $${d.cost}`;
+      btn.innerHTML = `<img alt="" src="${(el === ui.tabGrid ? tabCameoURL : cameoURL)(type, team.faction, team.variant)}"><span class="nm">${nm}</span><span class="cost">${pw ? '' : '$' + d.cost}</span><span class="clock"></span><span class="st"></span><span class="ct"></span>`;
       strip.appendChild(btn);
       cameoEls.set(type, { btn, clock: btn.querySelector('.clock'), st: btn.querySelector('.st'), ct: btn.querySelector('.ct') });
     }
@@ -2961,6 +2963,8 @@ function draw() {
     ui.powerBar.style.setProperty('--d', use / top);
     ui.powerBar.title = `Power ${use} used of ${prod}`;
     ui.powerBar.dataset.state = team.low ? 'low' : use > prod * 0.85 ? 'warn' : 'ok';
+    const pwOff = noPower(team) ? 'hidden' : '';   // (the Rebels: no power bar; its place in the sidebar kept, so the layout holds)
+    if (ui.powerBar.style.visibility !== pwOff) ui.powerBar.style.visibility = pwOff;
 
     if (TABS_ON) updateTabs(team);
     else for (const side of ['L', 'R']) {
@@ -3056,7 +3060,7 @@ function draw() {
     ui.selbar.hidden = false;
     if (!selOn) { selOn = true; document.body.classList.add('sel-on'); selMore(); }
     const one = sel.length === 1 ? sel[0] : null;
-    ui.selName.textContent = one ? (one.def.name + (one.def.carry ? ` · ${(one.cargo || []).length}/${one.def.carry} aboard` : '') + (one.rank ? ' · ' + VET.names[one.rank] : '') + (hostile(one.team, G.me) ? ' · enemy' : one.team !== G.me ? ' · ally' : '')) : `${sel.length} units`;
+    ui.selName.textContent = one ? ((one.kind === 'bld' ? nameOf(one.type, one.faction) : one.def.name) + (one.def.carry ? ` · ${(one.cargo || []).length}/${one.def.carry} aboard` : '') + (one.rank ? ' · ' + VET.names[one.rank] : '') + (hostile(one.team, G.me) ? ' · enemy' : one.team !== G.me ? ' · ally' : '')) : `${sel.length} units`;
     const hp = one ? one.hp / one.maxHp : sel.reduce((s, e) => s + e.hp / e.maxHp, 0) / sel.length;
     ui.selHp.style.setProperty('--p', Math.max(0, hp));
     ui.selHp.dataset.state = hp > 0.5 ? 'ok' : hp > 0.25 ? 'warn' : 'low';

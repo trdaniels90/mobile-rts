@@ -3816,6 +3816,7 @@ function updateTurret(fx, dt) {
 // r: wheel radius (px), at: wheel places [forward, side], n: [fewest, most] thrown; crew: [forward, side, seat height, chance].
 const VEH_DEATH = {
   pickup: { r: 2.2, at: [[4.9, -4.6], [4.9, 4.6], [-4.7, -4.6], [-4.7, 4.6]], n: [2, 3], crew: [[1.5, -2, 5, 1]] },
+  rtruck: { r: 2.2, at: [[5, -4.6], [5, 4.6], [-5.5, -4.6], [-5.5, 4.6]], n: [2, 3], crew: [[3.5, -2, 5, 1]] },
   jeep: { r: 2.5, at: [[5.5, -5], [5.5, 5], [-5.5, -5], [-5.5, 5]], n: [2, 4], crew: [[1.5, -2, 5, 1], [-2, 1.5, 8, 1]] },
   harv: { r: 3.4, at: [[6, -6], [6, 6], [-6, -6], [-6, 6]], n: [1, 3], crew: [[6, -2, 7, 0.45]] },
   v2: { r: 2.4, at: [[7, -5], [7, 5], [-3, -5], [-3, 5], [-8, -5], [-8, 5]], n: [1, 3], crew: [[8, -2, 6, 0.45]] },
@@ -3827,7 +3828,7 @@ const VEH_DEATH = {
 };
 function vehicleDeath(e, wh, from, cook, bailed) {
   const d = e.def, r = Math.random;
-  const spec = d.draw === 'jeep' || d.draw === 'pickup' || d.draw === 'harv' || d.draw === 'v2' || d.draw === 'fob' || d.draw === 'mcv' ? VEH_DEATH[d.draw]
+  const spec = d.draw === 'jeep' || d.draw === 'pickup' || d.draw === 'rtruck' || d.draw === 'harv' || d.draw === 'v2' || d.draw === 'fob' || d.draw === 'mcv' ? VEH_DEATH[d.draw]
     : e.type === 'btr' ? VEH_DEATH.btr : d.draw === 'tank' ? VEH_DEATH.tank : VEH_DEATH.tracked;
   const big = spec.track && d.size && d.size.len ? Math.max(0.9, Math.min(1.6, d.size.len / 17)) : 1, ca = Math.cos(e.face), sa = Math.sin(e.face);
   const away = from && (from.x !== e.x || from.y !== e.y) ? Math.atan2(e.y - from.y, e.x - from.x) : r() * Math.PI * 2;
@@ -6112,7 +6113,7 @@ const routePost = (id) => { const b = G.byId.get(id); return b && b.alive && b.k
 const routeSlots = (u) => (u.cls === 'veh' ? ROUTE.veh : 1);
 // Who can use a route: infantry and light, unarmoured-carrier ground vehicles (not Ore Trucks, MCVs, Outposts, ships, APCs).
 const routeUnit = (u) => !!u && u.kind === 'unit' && u.alive && !u.def.scripted && !u.inHouse && (u.cls === 'inf' ||
-  (u.cls === 'veh' && u.def.armor === 'light' && !u.def.naval && !u.def.harvester && !u.def.deploys && !u.def.apc && !u.def.ferry && u.type !== 'mcv'));
+  (u.cls === 'veh' && u.def.armor === 'light' && !u.def.naval && !u.def.harvester && !u.def.deploys && !u.def.apc && !u.def.ferry && !u.def.noRoute && u.type !== 'mcv'));   // (noRoute: the Radar Truck, first test)
 // The other post of the pair (the side's first two, by id), or null.
 function routePartner(team, p) {
   const posts = buildingsOf(team.id).filter((b) => b.def.route && b.sellT <= 0).sort((a, b) => a.id - b.id).slice(0, 2);
@@ -6659,7 +6660,7 @@ function available(team, type) {
   if (d.upgrade && !hasUpgrade(team, d.upgrade)) return false;   // a unit a Tech Center upgrade unlocks (the Comanche)
   if (UNIT_DEFS[type]) return hasBuilt(team, d.producer) && (d.req || []).every((r) => hasBuilt(team, r));
   if (d.max && buildingsOf(team.id).filter((b) => b.type === type).length >= d.max) return false;   // (the Rebels' Route Posts: a pair)
-  return hasBuilt(team, 'cy') && d.req.every((r) => hasBuilt(team, r));
+  return hasBuilt(team, 'cy') && reqOf(d, team.faction).every((r) => hasBuilt(team, r));
 }
 
 // --- Tech Center upgrades (UPGRADES in data.js) ------------------------------------
@@ -6884,6 +6885,13 @@ function setRally(b, x, y) {
   b.rally = x == null || y == null ? null : { x: Math.max(0, Math.min(WORLD - 1, +x || 0)), y: Math.max(0, Math.min(WORLD - 1, +y || 0)) };
 }
 
+// The Rebels run without power (no plants; their structures and defences always work), and their radar is a truck, not a dome.
+const noPower = (team) => FACTIONS[team.faction] && FACTIONS[team.faction].noPower;
+// A side's working radar: a Radar Dome built and powered, or (Rebels) at least one Radar Truck alive (not underground).
+function hasRadar(team) {
+  if (noPower(team)) return G.entities.some((e) => e.alive && e.kind === 'unit' && e.team === team.id && e.def.radar);
+  return !team.low && G.entities.some((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === 'dome' && e.buildT >= 1 && e.sellT <= 0);
+}
 function updatePower() {
   for (const team of G.teams) {
     let prod = 0, use = 0;
@@ -6893,6 +6901,7 @@ function updatePower() {
       else use -= b.def.power;
     }
     const wasLow = team.low;
+    if (noPower(team)) prod = use = 0;   // the Rebels have no power economy: never low
     team.power.prod = prod; team.power.use = use;
     team.low = use > prod;
     if (team.low && !wasLow) notify(team, 'power', 'Low power', 10);

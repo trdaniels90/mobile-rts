@@ -28,12 +28,15 @@ const FACTIONS = {
   rebels: {
     name: 'Rebels',
     pal: { main: '#4e8580', light: '#7fb2ab', dark: '#2f5a56', deep: '#183230' },   // muted teal (art direction 2026-12-04)
+    noPower: true,   // no Power Plants: structures and defences always work (world.js noPower); radar from a Radar Truck
     alt: { main: '#cfc6a6', light: '#ece6cf', dark: '#8f876c', deep: '#4c4736' },   // a teammate of the same faction: ivory (ochre read as ore and as the Soviet amber)
     alt2: { main: '#7d848c', light: '#b6bcc2', dark: '#50565c', deep: '#2a2e32' },  // a third (3 v 3): slate
   },
 };
 // Faction names for screens that list sides (a missing or unknown faction reads as Allies, as before).
 const factionName = (f) => (FACTIONS[f] || FACTIONS.allies).name;
+const reqOf = (d, f) => (d.reqBy && d.reqBy[f]) || d.req || [];   // a structure's prerequisites for a faction (the Rebels need no Power Plant)
+const nameOf = (type, f) => { const d = BUILD_DEFS[type] || UNIT_DEFS[type]; return (d.names && d.names[f]) || d.name; };   // a faction's own name for a shared structure
 
 // Veterancy, as in OpenRA's Red Alert: a unit is promoted when the cost of what it has destroyed reaches
 // `at` times its own cost. Each rank (index 0 = none, 4 = elite) multiplies the damage it deals (`fire`),
@@ -212,11 +215,17 @@ const UNIT_DEFS = {
     weapon: { dmg: 42, rof: 1.8, range: 126, wh: 'TD', proj: 'shell', sound: 'cannonLight' },
   },
   // Mortar Truck: lobs mortar rounds in a high arc (drawn as the Artillery for now): shorter reach and lighter rounds than the
-  // Artillery or V2, but cheaper and earlier (a Radar Dome, no Tech Center). Fragile: it needs an escort.
+  // Artillery or V2, but cheaper and earlier (Vehicle Works + Operations Compound, no Tech Center). Fragile: it needs an escort.
   mortar: {
-    name: 'Mortar Truck', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['dome'], factions: ['rebels'], draw: 'arty', fixed: true,
+    name: 'Mortar Truck', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['ops'], factions: ['rebels'], draw: 'arty', fixed: true,
     cost: 550, hp: 120, armor: 'light', speed: 60, turn: 2.4, sight: 5, r: 8, size: { len: 18, wid: 12, tur: 0, barrel: 11 },
     weapon: { dmg: 60, rof: 3.2, range: 230, wh: 'ART', proj: 'artyshell', splash: 20, spread: 18 },
+  },
+  // Radar Truck (Rebels): unarmed; while one is alive (above ground) the Rebel side has its minimap. No power, no dome.
+  // Not taken through Hidden Routes (first test). The AI replaces a lost one (ai.js).
+  rtruck: {
+    name: 'Radar Truck', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['rebels'], draw: 'rtruck', radar: true, noRoute: true,
+    cost: 600, time: 14.4, hp: 140, armor: 'light', speed: 76, turn: 4, sight: 8, r: 8, size: { len: 17, wid: 11 },
   },
   ranger: {
     name: 'Ranger', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['allies'], draw: 'jeep',
@@ -410,19 +419,19 @@ const UNIT_DEFS = {
 
 // w/h in cells. power: + produces, - consumes. exit: units leave from (or trucks dock at) the cell below the middle.
 const BUILD_DEFS = {
-  cy:       { name: 'Construction Yard', w: 3, h: 3, hp: 2500, power: 0,   cost: 2500, req: [], factions: [], sight: 6 },
-  power:    { name: 'Power Plant',  w: 2, h: 2, hp: 400,  power: 100, cost: 300,  req: ['cy'],       factions: ['allies', 'soviets', 'rebels'] },
-  apower:   { name: 'Advanced Power Plant', w: 3, h: 3, hp: 700, power: 200, cost: 500, req: ['factory'], factions: ['allies', 'soviets', 'rebels'] },
+  cy:       { name: 'Construction Yard', w: 3, h: 3, hp: 2500, power: 0,   cost: 2500, req: [], factions: [], sight: 6, names: { rebels: 'Field Headquarters' } },
+  power:    { name: 'Power Plant',  w: 2, h: 2, hp: 400,  power: 100, cost: 300,  req: ['cy'],       factions: ['allies', 'soviets'] },
+  apower:   { name: 'Advanced Power Plant', w: 3, h: 3, hp: 700, power: 200, cost: 500, req: ['factory'], factions: ['allies', 'soviets'] },
   // Deployed from a Mobile Outpost; cannot be built from the sidebar. Lets its side build further around it.
   outpost:  { name: 'Outpost', w: 2, h: 2, hp: 600, power: 0, cost: 1000, req: [], factions: [], sight: 6, buildRadius: 8 },
-  refinery: { name: 'Ore Refinery', w: 3, h: 2, hp: 900,  power: -40, cost: 2000, req: ['power'],    factions: ['allies', 'soviets', 'rebels'], exit: true },
-  barracks: { name: 'Barracks',     w: 2, h: 2, hp: 500,  power: -20, cost: 300,  req: ['power'],    factions: ['allies', 'soviets', 'rebels'], exit: true },
-  factory:  { name: 'War Factory',  w: 3, h: 2, hp: 1000, power: -30, cost: 2000, req: ['refinery'], factions: ['allies', 'soviets', 'rebels'], exit: true },
+  refinery: { name: 'Ore Refinery', w: 3, h: 2, hp: 900,  power: -40, cost: 2000, req: ['power'],    factions: ['allies', 'soviets', 'rebels'], exit: true, reqBy: { rebels: [] }, names: { rebels: 'Ore Yard' } },
+  barracks: { name: 'Barracks',     w: 2, h: 2, hp: 500,  power: -20, cost: 300,  req: ['power'],    factions: ['allies', 'soviets', 'rebels'], exit: true, reqBy: { rebels: [] } },
+  factory:  { name: 'War Factory',  w: 3, h: 2, hp: 1000, power: -30, cost: 2000, req: ['refinery'], factions: ['allies', 'soviets', 'rebels'], exit: true, names: { rebels: 'Vehicle Works' } },
   // Four landing pads in one base (the type stays 'helipad' so the computer and saves keep working).
   helipad:  { name: 'Helicopter Base', w: 4, h: 4, hp: 800, power: -20, cost: 3000, req: ['factory'], factions: ['allies', 'soviets'] },
   // Repairs ground vehicles one at a time on its pad, the open cell in front of it, for credits.
   depot:    { name: 'Service Depot', w: 3, h: 2, hp: 800, power: -30, cost: 1200, req: ['factory'], factions: ['allies', 'soviets', 'rebels'], exit: true, depot: true },
-  dome:     { name: 'Radar Dome',   w: 2, h: 2, hp: 1000, power: -40, cost: 1000, req: ['refinery'], factions: ['allies', 'soviets', 'rebels'], sight: 10 },
+  dome:     { name: 'Radar Dome',   w: 2, h: 2, hp: 1000, power: -40, cost: 1000, req: ['refinery'], factions: ['allies', 'soviets'], sight: 10 },
   airfield: { name: 'Airfield',     w: 4, h: 3, hp: 500,  power: -30, cost: 1000, req: ['dome'],     factions: ['allies', 'soviets'] },
   // Unlocks each side's top-tier units: the Mammoth Tank (Soviets), Artillery and the Attack Helicopter (Allies),
   // and researches UPGRADES (below).
@@ -430,6 +439,8 @@ const BUILD_DEFS = {
   // Route Post (Rebels, PROTOTYPE): a hidden tunnel mouth. A side's first two posts are a linked pair; infantry and light
   // vehicles sent into one come out of the other after ROUTE.delay s (world.js Hidden Routes). Placed on any ground the side
   // has uncovered, away from enemy structures (canPlace `route`). At most `max` a side.
+  // Operations Compound (Rebels): their tech building, in place of a Radar Dome (no radar: that is the Radar Truck); opens the Mortar Truck.
+  ops:      { name: 'Operations Compound', w: 2, h: 2, hp: 900, power: 0, cost: 900, req: ['factory'], factions: ['rebels'], sight: 6 },
   route:    { name: 'Route Post',   w: 2, h: 2, hp: 600, power: -10, cost: 500, req: ['barracks'], factions: ['rebels'], route: true, max: 2, sight: 5 },
   turret:   { name: 'Gun Turret',   w: 1, h: 1, hp: 450,  power: -40, cost: 600,  req: ['barracks'], factions: ['allies'], defense: true,
               weapon: { dmg: 40, rof: 1.4, range: 165, wh: 'AP', proj: 'shell', needsPower: true } },
