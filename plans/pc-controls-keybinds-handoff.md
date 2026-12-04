@@ -2,11 +2,12 @@
 
 Branch `claude/cross-platform-game-k2d9lb`. Commits: `3b43982` (the feature), `56834f6` (Controls page: no empty box
 beside Esc), `079e224` (fixes for the four review findings; see "Review fixes" below), merged with the branch tip
-`a63cb25` in `d51fc83`, `58234d8` (key repeats keep the modifier rules), and **`3f72aa6` (building controls: the structure
-panel over the structure, Repair and Sell modes; see "Building controls")**.
+`a63cb25` in `d51fc83`, `58234d8` (key repeats keep the modifier rules), `3f72aa6` (building controls: the structure
+panel over the structure, Repair and Sell modes; see "Building controls"), and **the desktop sidebar, tip `2cc767f`
+(tabs, card polish, Support Powers tray and the All powers panel; see "Desktop sidebar")**.
 
-**Private PC test build:** https://claude.ai/artifact/TsUDM4i4Fr7q9XtKfKpWfU (rebuilt with `--pctest` from `3f72aa6`,
-artifact version `1796357581-643d`). Production (owner's build, testers' build, `main`), the live game server and the live
+**Private PC test build:** https://claude.ai/artifact/TsUDM4i4Fr7q9XtKfKpWfU (rebuilt with `--pctest` from `2cc767f`,
+artifact version `1796364550-82b2`). Production (owner's build, testers' build, `main`), the live game server and the live
 Supabase schema were not touched by this work.
 
 Everything new is behind `Keys.NEW` in `src/keys.js` (true only in the PC test build: `--pctest` or `?pcproto=1`).
@@ -33,6 +34,46 @@ Production keeps its keys and ignores saved bindings. Full notes: "PC controls, 
 
 None of the new defaults clashed with an existing key. Reserved (can't be bound): Tab, F5, F12, F11 (full screen), Enter
 (chat), Esc, 1–9 and the keypad numbers (groups), and the modifier keys. No binding fires with Ctrl, Alt or Cmd held.
+
+## Desktop sidebar (tip `2cc767f`, 2026-12-04)
+
+PC test build on a computer only (`FIX_UI`); touch layouts unchanged. Notes: "PC controls, pass 6: the tabbed sidebar" in
+`docs/NOTES.md`.
+
+- `1c44c63`, `5b9f365`, `5c01194`: four tabs (Build, Defense, Infantry, Vehicles) over a two-column grid.
+- `34c3d34`: revision (shorter radar, word tabs, name strips, quieter frames, grouped powers, wider sidebar).
+- `300ec3e`, `b32cb7d`, `a4cf7bb`: polish (larger, brighter card art; dim only when it cannot be ordered, with the reason
+  named: QUEUE FULL, MAX, PADS FULL; count top left, price top right, progress bar along the art; ready light vs work bar on
+  tabs; Support Powers tray of fixed height with MORE, pins and fuller tooltips).
+- `e1a8614`, `2e759bc`, `2cc767f`: **All powers panel.** MORE opens "All powers" (the tray keeps "Support Powers"). Rows
+  in four columns: icon, name (wraps between words), status of fixed width (READY or n%), pin. The panel is at least 248 px
+  wide, so "Paratroopers" stays on one line. The pin is its own button (`aria-pressed`, "Pin X to tray" / "Unpin X from tray",
+  tooltip "Pin to tray" / "Unpin from tray", solid gold when pressed) and changes only the pin; "In tray" marks tray
+  visibility apart from pinning. Pins persist in `localStorage['rh-power-pins']`. A ready pick closes the panel as
+  targeting starts; a charging pick leaves it open; Esc cancels targeting. Tooltip order kept: effect, target, readiness
+  (charge % and time left). MORE keeps its hidden-ready count.
+
+### Screenshots
+
+- Sidebar before and after, Build and Vehicles: `plans/img/pc-sidebar-{before,after}-{1280x720,1920x1080}-{build,vehicles}.jpg`
+- Tray (three powers): `plans/img/pc-powers-tray-{1280x720,1920x1080}.png`
+- Six powers, tray with MORE and "ready" badge: `plans/img/pc-powers-more-*.png`
+- All powers panel open: `plans/img/pc-powers-panel-*.png`; with pins: `plans/img/pc-powers-pinned-*.png`
+- Targeting after a ready pick (panel closed): `plans/img/pc-powers-targeting-*.png`
+
+### Test results (on `2e759bc`, unchanged code at `2cc767f`)
+
+| Test | Result |
+|---|---|
+| `tools/sim/pc-powers.js` (1280x720 and 1920x1080: six-power overflow, column alignment, Paratroopers/46% gap, long-name wrap, scroll, pin labels, pin only changes pin, reload persistence, slot unpin, hidden-ready count, charging pick stays open, ready pick closes and targets, Esc cancels) | PASS |
+| `tools/sim/pc-sidebar.js` (19 checks) | PASS |
+| `tools/sim/pc-buildings.js` (31) | PASS |
+| `tools/sim/pc-controls.js` (19) | PASS |
+| `tools/sim/keybinds.js` (67) | PASS |
+| `node --check` on every `src/*.js` and the new tools | PASS |
+| Built single file (`--pctest`) in headless Chromium: game starts, tabs shown, no errors | PASS |
+
+Production (owner's build, diagnostics, `main`/testers), the game server and Supabase were not touched.
 
 ## Building controls (`3f72aa6`, 2026-12-04)
 
