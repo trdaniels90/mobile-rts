@@ -300,6 +300,33 @@ const { chromium } = require('playwright');
     await page.clock.runFor(300);
     const gp2 = await page.evaluate(() => R3D.world.ghost.children.length);
     say(n1 > 7 && n2 > 0 && n2 < n1 && gp === 4 && gp2 === 0, `walls: 7 pieces (concrete, sandbags, a gate, wire) drawn as ${n1} boxes; one destroyed: ${n2}; a wall line being dragged out shows ${gp} cells, gone when placing ends (${gp2})`);
+    // 9. a diagonal gate's barrier lies along the line of its cells (world.js gateStep: 7 steps +x +y, 8 steps -x +y)
+    const dirs = [];
+    for (const id of [7, 8]) {
+      await page.evaluate((id) => { for (let c = 0; c < NCELLS; c++) if (G.wall[c]) setWall(c, 0, 0, 0); const c = __wrow[3] + MAP * 2, st = gateStep(id); setWall(c - st, 6, G.me, 600); setWall(c, id, G.me, 600); setWall(c + st, 6, G.me, 600); }, id);
+      await page.clock.runFor(200);
+      dirs.push(await page.evaluate((id) => {
+        const m = R3D.world.walls.children[0], M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), boxes = [];
+        for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M); M.decompose(P, Q, S); boxes.push({ ax: new THREE.Vector3(1, 0, 0).applyQuaternion(Q), len: S.x }); }
+        const bar = boxes.sort((a, b) => b.len - a.len)[0], want = id === 7 ? [1, 1] : [-1, 1], n = Math.hypot(...want);
+        return Math.abs(bar.ax.x * want[0] / n + bar.ax.z * want[1] / n);   // 1: along the gate's cells
+      }, id));
+    }
+    await page.evaluate(() => { for (let c = 0; c < NCELLS; c++) if (G.wall[c]) setWall(c, 0, 0, 0); });
+    say(dirs.every((d) => d > 0.999), `diagonal gates: each barrier lies along its cells (|cos| ${dirs.map((d) => d.toFixed(3)).join(', ')})`);
+    // 10. the minimap's shroud follows G.seen in the 3D view (map view: the radar shows without a dome)
+    const mm = await page.evaluate(() => {
+      const s = new Uint8Array(NCELLS); for (let c = 0; c < NCELLS; c++) s[c] = cellX(c) < MAP / 2 ? 1 : 0;
+      window.__seenWas = G.seen; G.seen = s; G.shroudDirty = true; return true;
+    });
+    await page.clock.runFor(800);
+    const px = await page.evaluate(() => {
+      const r = document.getElementById('radar'), x = r.getContext('2d'), W = r.width, H = r.height;
+      const lum = (fx) => { let t = 0, n = 0; for (let j = 2; j < 8; j++) for (let i = 2; i < 8; i++) { const d = x.getImageData(Math.floor(W * fx) + i, Math.floor(H * (j / 10 + 0.3)), 1, 1).data; t += d[0] + d[1] + d[2]; n++; } return t / n; };
+      const out = { seen: lum(0.2), unseen: lum(0.75) };
+      G.seen = __seenWas; G.shroudDirty = true; return out;
+    });
+    say(px.unseen < px.seen / 3 && px.seen > 60, `minimap: unexplored half dark (brightness ${px.unseen.toFixed(0)}), explored half shows the map (${px.seen.toFixed(0)})`);
     say(errs.length === 0, '3D page: no errors ' + errs.slice(0, 3).join(' | '));
   }
   {

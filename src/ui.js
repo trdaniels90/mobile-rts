@@ -778,7 +778,18 @@ function trimSprites() {
   const old = [...spriteUsed].filter((e) => spriteNow - e[1] > SPRITE_IDLE).sort((a, b) => a[1] - b[1]);
   for (let i = 0; i < old.length && spriteUsed.size > SPRITE_KEEP * 0.8; i++) { spriteCache2.delete(old[i][0]); spriteUsed.delete(old[i][0]); }
 }
+// The shroud's picture, one pixel a cell (the fog drawn on the battlefield in 2D, and over the minimap in both views)
+function shroudPicture() {
+  const d = shroudImg.data;
+  let dark = 0;
+  for (let i = 0; i < NCELLS; i++) { if (G.seen[i]) d[i * 4 + 3] = 0; else { d[i * 4 + 3] = 255; dark++; } }
+  shroudDark = dark;
+  sctx.putImageData(shroudImg, 0, 0);
+  shroudCanvas._ver = (shroudCanvas._ver || 0) + 1; shroudCanvas._own = true;   // (gl.js: changed, upload it again; a texture of its own)
+}
 function draw() {
+    // (the 3D view draws its own shroud and clears G.shroudDirty itself; the minimap's picture is kept here)
+    if (R3D.on && G && G.shroudDirty) shroudPicture();
     if (R3D.on && R3D.draw({ cam, W, H, DPR, canvas, gesture, shake: shakeAmp })) return;   // R3D: the 3D view draws the battlefield (r3d/r3d.js)
     spriteSpend = 0;   // (models.js: sprites made this frame)
     spriteNow = performance.now();
@@ -1276,15 +1287,7 @@ function draw() {
       }
 
       // Shroud: black where the player has never looked, softened at the edges.
-      if (G.shroudDirty) {
-        G.shroudDirty = false;
-        const d = shroudImg.data;
-        let dark = 0;
-        for (let i = 0; i < NCELLS; i++) { if (G.seen[i]) d[i * 4 + 3] = 0; else { d[i * 4 + 3] = 255; dark++; } }
-        shroudDark = dark;
-        sctx.putImageData(shroudImg, 0, 0);
-      shroudCanvas._ver = (shroudCanvas._ver || 0) + 1; shroudCanvas._own = true;   // (gl.js: changed, upload it again; a texture of its own)
-      }
+      if (G.shroudDirty) { G.shroudDirty = false; shroudPicture(); }
       toWorld();
       v.imageSmoothingEnabled = true;
       // Only the part of the box on the map: Safari (iPhone) stretches and shifts a picture whose source rectangle runs

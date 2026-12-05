@@ -1767,7 +1767,8 @@ const R3D = (() => {
         const team = tm ? tm.pal.main : '#888';
         if (id === 6) { boxes.push([x, base, y, 8, 18, 8, 0, '#d8b024', k]); continue; }
         // the barrier across the gate's middle cell, along its line, sinking as it opens
-        const ang = id === 4 ? 0 : id === 5 ? Math.PI / 2 : id === 7 ? Math.PI / 4 : -Math.PI / 4, len = id >= 7 ? CELL * 1.41 + 4 : CELL + 4;
+        // (three.js turns +a about y from +x toward -z, the battle's -y: 7 steps +x +y, 8 steps -x +y; world.js gateStep)
+        const ang = id === 4 ? 0 : id === 5 ? Math.PI / 2 : id === 7 ? -Math.PI / 4 : Math.PI / 4, len = id >= 7 ? CELL * 1.41 + 4 : CELL + 4;
         boxes.push([x, base - open * 9, y, len, 10, 5, ang, team, k]);
         boxes.push([x, base - open * 9 + 10, y, len, 1.6, 5.4, ang, '#d8b024', k]);
         continue;
