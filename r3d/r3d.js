@@ -308,6 +308,18 @@ const R3D = (() => {
   // off the edge; on the banks, gravel and a dark wet line at the water's edge.
   function marksTex(ys, gn) {
     const R = 1024, k = WORLD / R;
+    // each road cell's local axis: the principal direction and middle of the road cells within 2 cells of it, so the ruts
+    // follow the road round its bends
+    const axisOf = new Array(NCELLS);
+    for (let c = 0; c < NCELLS; c++) {
+      if (G.terr[c] !== 1) continue;
+      let n = 0, mx = 0, my = 0; const pts = [];
+      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const x = cellX(c) + i, y = cellY(c) + j; if (inMap(x, y) && G.terr[idx(x, y)] === 1) { pts.push([x + 0.5, y + 0.5]); mx += x + 0.5; my += y + 0.5; n++; } }
+      mx /= n; my /= n;
+      let A = 0, B = 0, D = 0; for (const [x, y] of pts) { A += (x - mx) ** 2; B += (x - mx) * (y - my); D += (y - my) ** 2; }
+      const th = 0.5 * Math.atan2(2 * B, A - D);
+      axisOf[c] = { cx: mx * CELL, cy: my * CELL, nx: -Math.sin(th), ny: Math.cos(th) };
+    }
     const t = canvasTex(R, R, (g) => {
       const img = g.createImageData(R, R), d = img.data;
       for (let ty = 0; ty < R; ty++) for (let tx = 0; tx < R; tx++) {
@@ -316,9 +328,13 @@ const R3D = (() => {
         if (tx > 1 && ty > 1 && tx < R - 2 && ty < R - 2) {
           const din = lat(H.rIn, x, y), dout = lat(H.rOut, x, y), nz = hash(tx, ty, 91), nz2 = vnoise(x / 6, y / 6, 92);
           if (din > 0) {
-            const w = vnoise(x / 40, y / 40, 93) * 3 - 1.5;   // the ruts wander a little
-            const rut = Math.max(S(1 - Math.abs(din - 26 - w) / 3.4), 0.55 * S(1 - Math.abs(din - 14 + w) / 2.4));
-            const crown = S((din - 30) / 6) * 0.06;
+            const ax = axisOf[cellOfPos(x, y)];
+            let rut = 0, crown = 0;
+            if (ax) {   // two wheel ruts each way of the road's axis, wandering a little, fading out toward its edges
+              const w = vnoise(x / 40, y / 40, 93) * 3 - 1.5, a = Math.abs((x - ax.cx) * ax.nx + (y - ax.cy) * ax.ny + w);
+              rut = Math.max(S(1 - Math.abs(a - 7) / 2.6), S(1 - Math.abs(a - 21) / 2.6), 0.5 * S(1 - Math.abs(a - 30) / 2)) * S((din - 5) / 7);
+              crown = S(1 - Math.abs(a - 14) / 4) * 0.05 * S((din - 5) / 7);
+            }
             let m = 1 - rut * (0.3 + 0.12 * nz2) + crown;
             const sh = S(1 - din / 7) * (nz2 > 0.45 ? 1 : 0.4);   // the shoulder, broken up
             m = m * (1 - sh) + sh * (nz > 0.7 ? 1.18 : nz < 0.18 ? 0.7 : 1.04);
@@ -908,7 +924,7 @@ const R3D = (() => {
     const cols = M.kinds.map((k) => srgb(k === 'paint' ? pal.main : k === 'paint_light' ? pal.light : k === 'paint_dark' ? pal.dark : KIND_COL[k] || '#777'));
     for (let i = 0; i < n; i++) {
       pos[i * 3] = p16[i * 3] / 100 * scale; pos[i * 3 + 1] = p16[i * 3 + 1] / 100 * scale; pos[i * 3 + 2] = p16[i * 3 + 2] / 100 * scale;
-      const c = cols[kind[i]], a = ao[i] / 255, k = 0.28 + 0.72 * a * a;
+      const c = cols[kind[i]], a = ao[i] / 255, k = 0.42 + 0.58 * a;
       col[i * 3] = c.r * k; col[i * 3 + 1] = c.g * k; col[i * 3 + 2] = c.b * k;
     }
     g = new T3.BufferGeometry();
