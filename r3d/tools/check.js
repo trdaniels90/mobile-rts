@@ -244,6 +244,32 @@ const { chromium } = require('playwright');
     const t2 = await tapsAt();
     say(f1.y < f0.y - 2 && f1.worst < 1e-4 && f1.wet > f0.wet && f2.y > f1.y && f2.worst < 1e-4 && f2.wet < f1.wet && t1.worst < 0.6 && t2.worst < 0.6,
       `ford shore: a crater dug there (ground ${f0.y} -> ${f1.y}) puts water over it (${f0.wet} -> ${f1.wet} wet points), filled (${f2.y}) takes it away (${f2.wet}); depth = surface less drawn ground everywhere (worst ${Math.max(f1.worst, f2.worst).toExponential(1)}); taps there: ${t1.n} dug (${t1.water} on water) within ${t1.worst.toFixed(3)} px, ${t2.n} filled within ${t2.worst.toFixed(3)} px of the drawn meshes`);
+    // 7. an aircraft in flight is picked where it is drawn; a captured structure is redrawn as its new owner's
+    const air = await page.evaluate(() => {
+      const me = G.teams[G.me], u = addUnit('jet', me, 40.5 * CELL, 55.5 * CELL);
+      u.as = 'fly'; u.alt = JET_ALT; u.speedCur = 0; u.order = null; window.__jet = u;
+      __ps.cam.z = 2; const [vx, vy] = toView(u.x, u.y); __ps.cam.x = vx - 540 / 2; __ps.cam.y = vy - 680 / 2 / 2;
+      const foe = G.teams[1 - G.me], b = G.entities.find((e) => e.alive && e.kind === 'bld' && e.team === foe.id);
+      window.__cap = b; return { bt: b && b.type };
+    });
+    await page.clock.runFor(200);
+    const a7 = await page.evaluate(() => {
+      const u = __jet, o = R3D.world.objs.get(u.id); if (!o) return null;
+      const p = o.root.position, [sx, sy] = R3D.toScreen(p.x, p.y + 5, p.z), dv = R3D.viewOf(sx, sy), sp = R3D.unitSpot(u, 0);
+      return { px: Math.hypot(sp[0] - dv[0], sp[1] - dv[1]) * __ps.cam.z, air: isAirborne(u), alt: u.alt };
+    });
+    say(a7 && a7.air && a7.px < 0.5, `aircraft in flight (alt ${a7 && a7.alt}): its pick spot is ${a7 ? a7.px.toFixed(2) : '?'} px from where it is drawn`);
+    const c7 = await page.evaluate(() => {
+      const b = __cap; if (!b) return null;
+      const [vx, vy] = toView((b.cx + b.w / 2) * CELL, (b.cy + b.h / 2) * CELL); __ps.cam.x = vx - 540; __ps.cam.y = vy - 340;
+      window.__rig0 = null; return true;
+    });
+    await page.clock.runFor(200);
+    const r0 = await page.evaluate(() => { const o = R3D.world.objs.get(__cap.id); window.__rig0 = o; return o && o.owner; });
+    await page.evaluate(() => captureBuilding(__cap, G.teams[G.me]));
+    await page.clock.runFor(200);
+    const r1 = await page.evaluate(() => { const o = R3D.world.objs.get(__cap.id); return { owner: o && o.owner, fresh: !!o && o !== __rig0, want: __cap.team + '/' + __cap.faction }; });
+    say(!!c7 && !!r0 && r1.fresh && r1.owner === r1.want && r0 !== r1.owner, `captured ${air.bt}: rig ${r0} rebuilt as ${r1.owner} (fresh rig: ${r1.fresh})`);
     say(errs.length === 0, '3D page: no errors ' + errs.slice(0, 3).join(' | '));
   }
   {

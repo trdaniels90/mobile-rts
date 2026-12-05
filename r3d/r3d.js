@@ -1328,7 +1328,7 @@ const R3D = (() => {
   }
   // A unit's spot on the view plane, raised by h (ui.js unitSpot), and a structure's box there (ui.js bldBox).
   function unitSpot(e, h) {
-    const y = (e.cls === 'air' ? unitY(e.x, e.y) + (e.alt || 0) : unitY(e.x, e.y)) + (h || 0) + (e.cls === 'inf' ? 4 : 5);
+    const y = unitBaseY(e) + (h || 0) + (e.cls === 'inf' ? 4 : 5);
     const [sx, sy] = toScreen(e.x, y, e.y);
     return viewOf(sx, sy);
   }
@@ -1366,9 +1366,11 @@ const R3D = (() => {
       if (!e.alive || (e.def && e.def.scripted && e.cls !== 'air') || !visible(e)) continue;
       if (e.kind !== 'unit' && e.kind !== 'bld') continue;
       let o = objs.get(e.id);
+      const owner = e.team + '/' + e.faction;
+      if (o && o.owner !== owner) { objs.delete(e.id); o = null; }   // captured: rebuild in the new owner's colours and faction model
       if (!o) {
         try { o = e.kind === 'bld' ? makeBuilding(e) : makeUnit(e); } catch (err) { console.warn('r3d model', e.type, err); continue; }
-        o.shots = e.shots || 0; o.recoil = 0; o.tilt = new T3.Quaternion(); o.px = e.x; o.py = e.y; o.dustT = 0;
+        o.owner = owner; o.shots = e.shots || 0; o.recoil = 0; o.tilt = new T3.Quaternion(); o.px = e.x; o.py = e.y; o.dustT = 0;
         o.rad = e.kind === 'bld' ? Math.max(e.w, e.h) * CELL * 0.75 + o.h : (o.len || 16) + 10;
         objs.set(e.id, o);   // (a rig, not in the scene: batchUnits draws its meshes)
       }
@@ -1444,10 +1446,15 @@ const R3D = (() => {
     B.set(key, b);
     return b;
   }
+  // The height a unit is drawn at (an aircraft in flight over the water's surface or the ground); picking uses the same
+  function unitBaseY(e) {
+    const gy = unitY(e.x, e.y);
+    return e.cls === 'air' && isAirborne(e) ? Math.max(gy, WL) + (e.alt || 0) * 1.4 : gy;
+  }
   function syncUnit(o, e, dt) {
     const air = e.cls === 'air' && isAirborne(e);
     const gy = unitY(e.x, e.y);
-    o.root.position.set(e.x, air ? Math.max(gy, WL) + (e.alt || 0) * 1.4 : gy, e.y);
+    o.root.position.set(e.x, unitBaseY(e), e.y);
     // yaw, then lean with the ground under the vehicle (eased)
     const yaw = -(e.face || 0);
     if (!air && e.cls !== 'inf') {
@@ -1822,7 +1829,7 @@ const R3D = (() => {
   return {
     on: true, draw, s2w, unitSpot, groundSpot, bldBox,
     ready: () => ready && !!world && world.G === G,
-    stats, groundY, unitY, pickY, meshY, toScreen,
+    stats, groundY, unitY, pickY, meshY, toScreen, viewOf,
     decks: () => DECKS, shakeOff: () => shakeOff, drawnView: () => ({ W: drawn.W, H: drawn.H }), quality: () => ({ level: gov.level, scale: Q.scale, shadow: Q.shadow, parts: Q.parts, pinned: PINNED }),
     // what each part of the scene adds to a frame (draw calls, triangles; the shadow pass included): drawn once whole, then
     // once without each part
