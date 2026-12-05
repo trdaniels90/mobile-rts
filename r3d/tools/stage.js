@@ -1,6 +1,7 @@
 // The 3D prototype's staged scene (r3d/README.md "Evidence"): Copper Bluffs, two tanks of yours drive off the west bluff
 // down its ramp to the bridge, cross it and fight a computer tank and soldiers on the far bank; the camera follows them.
 //   node r3d/tools/stage.js <out dir> [desktop|phone] [seconds] [video]   (serve the repo on 127.0.0.1:8765 first)
+// STAGE_URL=http://127.0.0.1:8766 runs the same fight on another copy (an older commit: before-and-after footage).
 // The page runs on Playwright's fake clock: every frame is drawn, and the battle sees 1/60 s between frames however long
 // the frame took to draw (this machine draws WebGL in software, SwiftShader; the clock is paused so it does not also flow in real time), so shots and the video show the battle at
 // its true speed. Frame timing from this tool is NOT a measure of real devices: see r3d/tools/bench.js.
@@ -16,7 +17,7 @@ fs.mkdirSync(out, { recursive: true });
   page.on('pageerror', (e) => errs.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   await page.clock.install();
-  await page.goto('http://127.0.0.1:8765/index.html?r3dstats', { waitUntil: 'load' });
+  await page.goto((process.env.STAGE_URL || 'http://127.0.0.1:8765') + '/index.html?r3dstats', { waitUntil: 'load' });
   for (let i = 0; i < 200; i++) { await page.clock.runFor(50); if (await page.evaluate(() => !!(window.__ps && window.__ps.G))) break; }
   // stop the fake clock flowing with real time: from here only runFor moves it (each frame is 1/30 s of battle)
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 20));
@@ -26,9 +27,10 @@ fs.mkdirSync(out, { recursive: true });
     const sp = document.getElementById('splash'); if (sp) sp.remove();
     document.getElementById('menu').hidden = true; G.paused = false;
     const me = G.teams[G.me], foe = G.teams[1 - G.me];
-    window.__tank = addUnit(me.faction === 'allies' ? 'mtank' : 'htank', me, 19 * CELL, 37.5 * CELL);
-    window.__tank2 = addUnit(me.faction === 'allies' ? 'ltank' : 'htank', me, 17 * CELL, 39.5 * CELL);
-    window.__foe = addUnit(foe.faction === 'allies' ? 'mtank' : 'htank', foe, 53 * CELL, 37.5 * CELL);
+    // Heavy Tanks on both sides (the 3D view draws them from the Blender model, r3d/models/htank.js)
+    window.__tank = addUnit('htank', me, 19 * CELL, 37.5 * CELL);
+    window.__tank2 = addUnit('htank', me, 17 * CELL, 39.5 * CELL);
+    window.__foe = addUnit('htank', foe, 53 * CELL, 37.5 * CELL);
     for (let i = 0; i < 4; i++) addUnit('rifle', foe, (51 + i * 1.1) * CELL, (41 + (i % 2)) * CELL);
     revealCircle(36, 39, 24, G.fog[G.me]); G.shroudDirty = true;
     ps.commandMove([window.__tank, window.__tank2], 50.5 * CELL, 38.5 * CELL);   // ends in range of the tank on the far bank

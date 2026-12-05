@@ -4,7 +4,11 @@
 //  2. heights: units on bridge cells stand on the deck, on the ford in its dip, elsewhere on the drawn ground;
 //  3. picking: a tap on a unit's drawn body picks that unit (ui.js resolveTap through the game's own pick);
 //  4. taps while the camera eases (the camera as drawn), and on a fresh crater (the mesh follows hgtAt);
-//  5. ?r3d=off: the 2D game starts a battle with no errors.
+//  5. the drawn geometry as the reference: taps just inside and outside the bridge's approaches and parapet edges and the
+//     ford's edges, in several views, land where a ray meets the meshes on screen (ground triangles, the deck, the water
+//     where it shows); units on the deck and its approaches stand on the drawn surface; taps during screen shake; the
+//     water's depth after a crater is dug and filled at the ford's shore;
+//  6. ?r3d=off: the 2D game starts a battle with no errors.
 //   node r3d/tools/check.js   (serve the repo on 127.0.0.1:8765 first)
 const { chromium } = require('playwright');
 (async () => {
@@ -52,14 +56,14 @@ const { chromium } = require('playwright');
       for (const [c, kind] of cells) {
         const x = (cellX(c) + 0.5) * CELL, y = (cellY(c) + 0.5) * CELL, u = R3D.unitY(x, y), g = R3D.groundY(x, y);
         if (kind === 'bridge') out.heights.push(['bridge', +u.toFixed(2), +g.toFixed(1)]);
-        else if (Math.abs(u - g) > 0.05) out.heights.push([kind, cellX(c), cellY(c), +u.toFixed(2), +g.toFixed(2)]);
+        else if (Math.abs(u - R3D.meshY(x, y)) > 0.05) out.heights.push([kind, cellX(c), cellY(c), +u.toFixed(2), +R3D.meshY(x, y).toFixed(2)]);
       }
       return out;
     });
     say(r.wrong.length === 0, `clicks: ${r.clicks} taps on cell middles over 3 views (${JSON.stringify(r.kinds)}; ${r.hidden || 0} hidden behind nearer ground), ${r.wrong.length} landed in another cell ${JSON.stringify(r.wrong.slice(0, 6))}`);
     const br = r.heights.filter((h) => h[0] === 'bridge'), other = r.heights.filter((h) => h[0] !== 'bridge');
     say(br.length > 0 && br.every((h) => h[1] > 0 && h[1] - h[2] > 10), `bridge: units on ${br.length} deck cells stand at the deck (${br[0] && br[0][1]}), the channel ${br[0] && br[0][2]} under it`);
-    say(other.every((h) => h[0] === 'ford'), `ground: off the bridge, units stand on the drawn ground except in the ford (${other.length} ford cells lower by the wade: ${JSON.stringify(other.slice(0, 2))})`);
+    say(other.length === 0, `ground: off the bridge, units stand on the drawn ground's triangles, the ford's dip included (${other.length} cells off: ${JSON.stringify(other.slice(0, 2))})`);
     // picking: a tank of yours, tapped where it is drawn
     const pk = await page.evaluate(() => {
       const me = G.teams[G.me], u = addUnit('ltank', me, 40.5 * CELL, 38.5 * CELL);
@@ -98,9 +102,9 @@ const { chromium } = require('playwright');
     });
     await page.clock.runFor(100);
     const cr2 = await page.evaluate(() => {
-      const gw = R3D.world.ground, n = gw.n, P = gw.P, STEP = 8; let worst = 0;
+      const gw = R3D.world.ground, n = gw.n; let worst = 0;
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-        const x = (i - P) * STEP, y = (j - P) * STEP; if (Math.hypot(x - 30.5 * CELL, y - 48.5 * CELL) > 3 * CELL) continue;
+        const x = gw.xs[i], y = gw.xs[j]; if (Math.hypot(x - 30.5 * CELL, y - 48.5 * CELL) > 3 * CELL) continue;
         worst = Math.max(worst, Math.abs(gw.pos[(j * n + i) * 3 + 1] - R3D.groundY(x, y)));
       }
       const [vx, vy] = toView(30.5 * CELL, 48.5 * CELL); __ps.cam.z = 2; __ps.cam.x = vx - innerWidth / 4; __ps.cam.y = vy - innerHeight / 4;
@@ -122,6 +126,121 @@ const { chromium } = require('playwright');
     await page.clock.runFor(200);
     const sb2 = await page.evaluate(() => R3D.stats.shroudBuilds);
     say(sb1 === sb0 && sb2 > sb1, `shroud: ${sb1 - sb0} rebuilds over 1 s of unchanged frames, ${sb2 - sb1} after the uncovered area changed`);
+    // ---- the drawn geometry as the reference ----
+    // __disp: where a ray through screen point (sx, sy) of camera `cam` first meets what is drawn: the ground's triangles,
+    // the bridge's meshes (not its shadow-only boxes) and the water where it shows (its depth over 0 at the hit)
+    await page.evaluate(() => {
+      const T = THREE, rc = new T.Raycaster(), w = R3D.world;
+      const solid = [...w.ground.chunks, ...w.bridges.children.filter((o) => o.layers.isEnabled(0))];
+      const depthAt = (hit) => { const d = w.water.geometry.attributes.depth, f = hit.face, b = hit.barycoord; return d.array[f.a] * b.x + d.array[f.b] * b.y + d.array[f.c] * b.z; };
+      window.__ray = (o, dir) => {
+        rc.set(o, dir); rc.layers.set(0);
+        const hs = rc.intersectObjects(solid, false), hw = rc.intersectObject(w.water, false).filter((h) => depthAt(h) > 0);
+        const h = [...hs, ...hw].sort((a, b) => a.distance - b.distance)[0];
+        return h ? { x: h.point.x, y: h.point.z, h: h.point.y, what: h.object === w.water ? 'water' : w.ground.chunks.includes(h.object) ? 'ground' : 'bridge' } : null;
+      };
+      window.__disp = (sx, sy, cam) => { rc.setFromCamera(new T.Vector2(sx / innerWidth * 2 - 1, 1 - sy / innerHeight * 2), cam); return __ray(rc.ray.origin.clone(), rc.ray.direction.clone()); };
+      // world points just inside and outside the edges of each deck (both approaches, both parapets) and of the ford
+      window.__edges = () => {
+        const pts = [], d = R3D.decks()[0], off = [-6, -3, -1.2, 1.2, 3, 6];
+        const [x0, y0, x1, y1] = d.ax === 'x' ? [d.x0, d.y0, d.x1, d.y1] : [d.y0, d.x0, d.y1, d.x1];
+        const P = (a, b, what) => pts.push(d.ax === 'x' ? [a, b, what] : [b, a, what]);
+        for (const o of off) for (const f of [0.23, 0.55, 0.81]) { P(x0 + o, y0 + (y1 - y0) * f, 'approach A'); P(x1 + o, y0 + (y1 - y0) * f, 'approach B'); }
+        for (const o of [...off, 2.0, 2.8]) for (const f of [0.27, 0.55, 0.79]) { P(x0 + (x1 - x0) * f, y0 + o, 'parapet A'); P(x0 + (x1 - x0) * f, y1 + o, 'parapet B'); }
+        let fx0 = MAP, fy0 = MAP, fx1 = 0, fy1 = 0;
+        for (let c = 0; c < NCELLS; c++) if (G.ford[c]) { fx0 = Math.min(fx0, cellX(c)); fy0 = Math.min(fy0, cellY(c)); fx1 = Math.max(fx1, cellX(c) + 1); fy1 = Math.max(fy1, cellY(c) + 1); }
+        for (const o of off) for (const f of [0.23, 0.55, 0.81]) {
+          pts.push([fx0 * CELL + o, (fy0 + (fy1 - fy0) * f) * CELL, 'ford west'], [fx1 * CELL + o, (fy0 + (fy1 - fy0) * f) * CELL, 'ford east']);
+          pts.push([(fx0 + (fx1 - fx0) * f) * CELL, fy0 * CELL + o, 'ford north'], [(fx0 + (fx1 - fx0) * f) * CELL, fy1 * CELL + o, 'ford south']);
+        }
+        return pts;
+      };
+    });
+    const views = [[40, 39, 2.2], [40, 39, 3.2], [37, 36, 1.6], [40, 67.5, 3], [43, 70, 2]];
+    const ed = { n: 0, worst: 0, bad: [], what: {}, kinds: {} };
+    for (const [vx0, vy0, z] of views) {
+      await page.evaluate(([vx0, vy0, z]) => { const [vx, vy] = toView(vx0 * CELL, vy0 * CELL); __ps.cam.z = z; __ps.cam.x = vx - innerWidth / z / 2; __ps.cam.y = vy - innerHeight / z / 2; }, [vx0, vy0, z]);
+      await page.clock.runFor(1500);   // (the camera settles; each frame is drawn)
+      const r2 = await page.evaluate(() => {
+        const out = { n: 0, worst: 0, bad: [], what: {}, kinds: {} };
+        for (const [x, y, kind] of __edges()) {
+          const [sx, sy, sz] = R3D.toScreen(x, R3D.pickY(x, y), y);
+          if (sx < 4 || sy < 4 || sx > innerWidth - 4 || sy > innerHeight - 4 || sz > 1) continue;
+          const w = R3D.s2w(sx, sy, __ps.cam, innerWidth, innerHeight), d = __disp(sx, sy, R3D.camera);
+          if (!d) continue;
+          const e = Math.hypot(w.x - d.x, w.y - d.y);
+          out.n++; out.worst = Math.max(out.worst, e); out.what[d.what] = (out.what[d.what] || 0) + 1; out.kinds[kind] = (out.kinds[kind] || 0) + 1;
+          if (e > 0.6 || cellOfPos(w.x, w.y) !== cellOfPos(d.x, d.y)) out.bad.push([kind, +x.toFixed(1), +y.toFixed(1), +e.toFixed(2), d.what]);
+        }
+        return out;
+      });
+      ed.n += r2.n; ed.worst = Math.max(ed.worst, r2.worst); ed.bad.push(...r2.bad);
+      for (const k in r2.what) ed.what[k] = (ed.what[k] || 0) + r2.what[k];
+      for (const k in r2.kinds) ed.kinds[k] = (ed.kinds[k] || 0) + r2.kinds[k];
+    }
+    say(ed.n > 300 && ed.bad.length === 0, `edges: ${ed.n} taps over ${views.length} views just inside and outside the bridge's approaches and parapets and the ford's edges ${JSON.stringify(ed.kinds)}: each lands within ${ed.worst.toFixed(3)} px of where a ray meets the drawn meshes ${JSON.stringify(ed.what)} and in its cell; ${ed.bad.length} off ${JSON.stringify(ed.bad.slice(0, 5))}`);
+    // units on the deck and its approaches stand on the drawn surface (a ray straight down: the road on the deck, the
+    // ground off it); points under the parapets are left out (no unit drives there)
+    const st = await page.evaluate(() => {
+      const d = R3D.decks()[0], T = THREE; let n = 0, worst = 0, at = null;
+      for (let a = -12; a <= (d.ax === 'x' ? d.x1 - d.x0 : d.y1 - d.y0) + 12; a += 1.37) for (let b = 3.1; b <= (d.ax === 'x' ? d.y1 - d.y0 : d.x1 - d.x0) - 3; b += 3) {
+        const x = d.ax === 'x' ? d.x0 + a : d.x0 + b, y = d.ax === 'x' ? d.y0 + b : d.y0 + a;
+        const h = __ray(new T.Vector3(x, 300, y), new T.Vector3(0, -1, 0));
+        if (!h || h.what === 'water') continue;
+        const e = Math.abs(h.h - R3D.unitY(x, y)); n++;
+        if (e > worst) { worst = e; at = [+x.toFixed(1), +y.toFixed(1), +h.h.toFixed(2), +R3D.unitY(x, y).toFixed(2), h.what]; }
+      }
+      return { n, worst, at };
+    });
+    say(st.n > 400 && st.worst < 0.02, `deck heights: units at ${st.n} spots on the deck and 12 px past each end stand on the drawn surface (worst ${st.worst.toFixed(4)} ${JSON.stringify(st.at)})`);
+    // screen shake: the frame is drawn with the camera shaken; a tap on it is read through that same camera
+    const sk = await page.evaluate(() => { const [vx, vy] = toView(40 * CELL, 39 * CELL); __ps.cam.z = 2.2; __ps.cam.x = vx - innerWidth / 2.2 / 2; __ps.cam.y = vy - innerHeight / 2.2 / 2; return 0; });
+    await page.clock.runFor(1500);
+    await page.evaluate(() => hooks.shake(40 * CELL, 39 * CELL, 12));
+    await page.clock.runFor(34);
+    const sh = await page.evaluate(() => {
+      let n = 0, worst = 0, moved = 0;
+      const still = R3D.camera.clone();
+      for (let sy = 60; sy < innerHeight - 60; sy += 40) for (let sx = 60; sx < innerWidth - 260; sx += 40) {
+        const w = R3D.s2w(sx, sy, __ps.cam, innerWidth, innerHeight), d = __disp(sx, sy, still);   // (the camera as drawn, copied before any tap)
+        if (!d) continue;
+        n++; worst = Math.max(worst, Math.hypot(w.x - d.x, w.y - d.y));
+      }
+      return { n, worst, shake: +R3D.shakeOff().toFixed(2) };
+    });
+    say(sh.n > 200 && sh.worst < 0.6 && sh.shake > 0.3, `shake: the camera drawn ${sh.shake} px off its place by the shake; ${sh.n} taps on that frame land within ${sh.worst.toFixed(3)} px of the drawn ground`);
+    // the water at the ford's shore follows a crater dug there, and one filled again
+    const fordCheck = async (label, act) => {
+      await page.evaluate(act);
+      await page.clock.runFor(100);
+      return page.evaluate((label) => {
+        const w = R3D.world, gw = w.ground, k = w.water.userData.k, dep = w.water.geometry.attributes.depth.array;
+        let worst = 0, wet = 0;
+        for (let v = 0; v < k.length; v++) { const e = Math.abs(dep[v] - (-4 - gw.ys[k[v]])); worst = Math.max(worst, e); if (dep[v] > 0) wet++; }
+        const [vx, vy] = toView(38 * CELL, 67.5 * CELL); __ps.cam.z = 3; __ps.cam.x = vx - innerWidth / 6; __ps.cam.y = vy - innerHeight / 6;
+        return { label, worst, wet, y: +R3D.meshY(38 * CELL - 4, 67.5 * CELL).toFixed(2) };
+      }, label);
+    };
+    const f0 = await fordCheck('before', () => 0);
+    const f1 = await fordCheck('dug', () => digCrater(38 * CELL - 4, 67.5 * CELL, 18));
+    await page.clock.runFor(1500);
+    const tapsAt = () => page.evaluate(() => {
+      let n = 0, worst = 0, water = 0;
+      for (let y = 66 * CELL; y < 69.5 * CELL; y += 5) for (let x = 36 * CELL; x < 40 * CELL; x += 5) {
+        const [sx, sy, sz] = R3D.toScreen(x, R3D.pickY(x, y), y);
+        if (sx < 4 || sy < 4 || sx > innerWidth - 4 || sy > innerHeight - 4 || sz > 1) continue;
+        const w = R3D.s2w(sx, sy, __ps.cam, innerWidth, innerHeight), d = __disp(sx, sy, R3D.camera);
+        if (!d) continue;
+        n++; if (d.what === 'water') water++; worst = Math.max(worst, Math.hypot(w.x - d.x, w.y - d.y));
+      }
+      return { n, worst, water };
+    });
+    const t1 = await tapsAt();
+    const f2 = await fordCheck('filled', () => fillCraters(36, 66, 3, 3));
+    await page.clock.runFor(1500);
+    const t2 = await tapsAt();
+    say(f1.y < f0.y - 2 && f1.worst < 1e-4 && f1.wet > f0.wet && f2.y > f1.y && f2.worst < 1e-4 && f2.wet < f1.wet && t1.worst < 0.6 && t2.worst < 0.6,
+      `ford shore: a crater dug there (ground ${f0.y} -> ${f1.y}) puts water over it (${f0.wet} -> ${f1.wet} wet points), filled (${f2.y}) takes it away (${f2.wet}); depth = surface less drawn ground everywhere (worst ${Math.max(f1.worst, f2.worst).toExponential(1)}); taps there: ${t1.n} dug (${t1.water} on water) within ${t1.worst.toFixed(3)} px, ${t2.n} filled within ${t2.worst.toFixed(3)} px of the drawn meshes`);
     say(errs.length === 0, '3D page: no errors ' + errs.slice(0, 3).join(' | '));
   }
   {

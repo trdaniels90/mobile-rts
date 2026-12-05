@@ -22,6 +22,8 @@ const R3D = (() => {
   const DECK = 0.6;             // a bridge's deck over the banks
   const STEP = 8;               // the ground's mesh: a point every STEP world px
   const RIM = 14;               // cells of ground past the map's edge, fading into haze
+  const RS = 48, PC = Math.round(RIM * CELL / RS);   // the rim's mesh: a point every RS px (PC of them), coarser than inside
+  const CH = 48;                // the ground is drawn in squares of CH x CH quads, each culled when off screen
   const FOV = 34;
   const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   // Quality: one look on every device, lighter work on phones (shadow map size, resolution scale, particle budget).
@@ -29,6 +31,7 @@ const R3D = (() => {
   const qs = typeof location !== 'undefined' ? location.search + location.hash : '';
   if (/r3dq=low/.test(qs)) Object.assign(Q, { shadow: 1024, scale: 0.7, parts: 1200, strStep: 2 });
   if (/r3dq=high/.test(qs)) Object.assign(Q, { shadow: 2048, scale: 1, parts: 4000, strStep: 1 });
+  if (/r3dq=noshadow/.test(qs)) Object.assign(Q, { shadow: 0, scale: 0.7, parts: 1200, strStep: 2 });   // the governor's floor, pinned
   // Holding 30 fps: unless ?r3dq= pins the quality, a slow device steps down (resolution, then shadows, then particles)
   // and a fast one steps the resolution back up (govern(), each frame). Q0 is where it starts and the most it returns to.
   const PINNED = /r3dq=/.test(qs), Q0 = Object.assign({}, Q);
@@ -89,7 +92,13 @@ const R3D = (() => {
       const dc = depthIn(x, y, crag);
       rs[k] = dc > 0 ? CRAG * (0.55 + 0.6 * fbm(x / 40, y / 40, 3)) * S(dc / 16) : 0;
     }
-    H = { n, cT, cU, rs };
+    // distance (px) into the road from its edge, and out from it (marksTex: wheel ruts, broken shoulders, spilled gravel)
+    const rIn = new Float32Array(n * n), rOut = new Float32Array(n * n), road = (c) => G.terr[c] === 1, off = (c) => G.terr[c] !== 1;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = Math.min(WORLD - 0.01, i * STEP), y = Math.min(WORLD - 0.01, j * STEP), k = j * n + i;
+      rIn[k] = depthIn(x, y, road); rOut[k] = depthIn(x, y, off);
+    }
+    H = { n, cT, cU, rs, rIn, rOut };
   }
   const lat = (A, x, y) => {   // bilinear on the STEP lattice
     const n = H.n, fx = Math.max(0, Math.min(n - 1.001, x / STEP)), fy = Math.max(0, Math.min(n - 1.001, y / STEP));
@@ -97,23 +106,60 @@ const R3D = (() => {
     return (A[k] + (A[k + 1] - A[k]) * u) * (1 - v) + (A[k + n] + (A[k + n + 1] - A[k + n]) * u) * v;
   };
   const inside = (x, y) => x >= 0 && y >= 0 && x < WORLD && y < WORLD;
-  // The 3D ground's height.
+  // The 3D ground's height (the formula the mesh is sampled from; between its points the mesh is flat triangles: meshY).
   function groundY(x, y) {
     const cx = Math.max(0, Math.min(WORLD - 1, x)), cy = Math.max(0, Math.min(WORLD - 1, y));
     return hgtAt(cx, cy) * VS - lat(H.cT, cx, cy) + lat(H.rs, cx, cy);
   }
-  // Where a unit on the ground stands.
-  function unitY(x, y) {
-    const c = cellOfPos(x, y);
-    if (isBridgeCell(c)) return DECK;
-    return hgtAt(x, y) * VS - lat(H.cU, x, y);
+  // The ground as drawn: the height on the mesh's own triangles (buildGround: a point every STEP inside the map, the diagonal
+  // of each square alternating), so units stand on and taps land on the very surface on screen.
+  let GW = null;   // the ground's mesh data (buildGround)
+  function meshY(x, y) {
+    if (!GW) return groundY(x, y);
+    const n0 = H.n, fx = Math.max(0, Math.min(n0 - 1.0001, x / STEP)), fy = Math.max(0, Math.min(n0 - 1.0001, y / STEP));
+    const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, I = i + PC, J = j + PC, n = GW.n, Y = GW.ys, k = J * n + I;
+    const a = Y[k], b = Y[k + 1], c = Y[k + n], d = Y[k + n + 1];
+    if ((I + J) % 2) return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+    return v >= u ? a + (d - c) * u + (c - a) * v : a + (b - a) * u + (d - b) * v;
   }
-  // What a tap meets: the deck on a bridge, the water's surface over water, else the ground.
+  // Bridge decks: one rectangle per bridge, the bridge's own cells (G.terr 5, not ford). The same rectangle is the deck drawn
+  // (buildBridges), where units stand on the deck (unitY) and what a tap meets (pickY, its parapets included).
+  const PARA = 2.4, PARA_H = 2.8;   // a parapet's width at the deck's edge and its top over the deck
+  let DECKS = [];
+  function buildDecks() {
+    DECKS = [];
+    const done = new Uint8Array(NCELLS);
+    for (let c0 = 0; c0 < NCELLS; c0++) {
+      if (done[c0] || !isBridgeCell(c0)) continue;
+      let x0 = MAP, y0 = MAP, x1 = -1, y1 = -1;
+      const st = [c0]; done[c0] = 1;
+      while (st.length) {
+        const c = st.pop(), cx = c % MAP, cy = (c / MAP) | 0;
+        x0 = Math.min(x0, cx); y0 = Math.min(y0, cy); x1 = Math.max(x1, cx); y1 = Math.max(y1, cy);
+        for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (inMap(cx + i, cy + j)) { const k = idx(cx + i, cy + j); if (!done[k] && isBridgeCell(k)) { done[k] = 1; st.push(k); } }
+      }
+      // the road runs the way whose ends are land
+      const my = (y0 + y1) >> 1, mx = (x0 + x1) >> 1, land = (cx, cy) => inMap(cx, cy) && G.terr[idx(cx, cy)] !== 4;
+      const ax = land(x0 - 1, my) && land(x1 + 1, my) ? 'x' : land(mx, y0 - 1) && land(mx, y1 + 1) ? 'y' : (x1 - x0 >= y1 - y0 ? 'x' : 'y');
+      DECKS.push({ x0: x0 * CELL, y0: y0 * CELL, x1: (x1 + 1) * CELL, y1: (y1 + 1) * CELL, ax });
+    }
+  }
+  const deckOf = (x, y) => { for (const d of DECKS) if (x >= d.x0 && x < d.x1 && y >= d.y0 && y < d.y1) return d; return null; };
+  // Where a unit on the ground stands: the deck on a bridge, else the ground as drawn less the river's channel where only the
+  // 3D ground has it (none outside the river: there the two are the same).
+  function unitY(x, y) {
+    if (deckOf(x, y)) return DECK;
+    return meshY(x, y) + lat(H.cT, x, y) - lat(H.cU, x, y);
+  }
+  // What a tap meets, as drawn: a bridge's deck (or the top of its parapets), the water's surface where the water mesh lies
+  // over ground below it, else the ground's triangles.
+  let WCOV = null;   // cells the water mesh covers (buildWater)
   function pickY(x, y) {
     if (!inside(x, y)) return groundY(x, y);
-    const c = cellOfPos(x, y);
-    if (isBridgeCell(c)) return DECK;
-    return Math.max(groundY(x, y), G.terr[c] === 4 || (G.ford && G.ford[c]) ? WL : -1e9);
+    const d = deckOf(x, y);
+    if (d) { const e = d.ax === 'x' ? Math.min(y - d.y0, d.y1 - y) : Math.min(x - d.x0, d.x1 - x); return e < PARA ? DECK + PARA_H : DECK; }
+    const m = meshY(x, y);
+    return WCOV && WCOV[cellOfPos(x, y)] ? Math.max(m, WL) : m;
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -143,8 +189,8 @@ const R3D = (() => {
     hemi = new T3.HemisphereLight(srgb('#c8d4e8'), srgb('#6a4a30'), 0.95);
     scene.add(hemi);
     sun = new T3.DirectionalLight(srgb('#ffe8c8'), 2.9);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(Q.shadow, Q.shadow);
+    sun.castShadow = !!Q.shadow;
+    sun.shadow.mapSize.set(Q.shadow || 512, Q.shadow || 512);
     sun.shadow.bias = -0.0008;
     sun.shadow.normalBias = 0.6;
     sun.shadow.camera.layers.enable(1);
@@ -257,12 +303,59 @@ const R3D = (() => {
     const lift = Math.max(0, Math.min(1, gy / 60)) * 0.08;
     return [col[0] * (1 + lift), col[1] * (1 + lift), col[2] * (1 + lift * 0.6)];
   }
+  // Marks on the ground finer than its mesh (a point every STEP): over the whole map, a colour to multiply it by (0.5 =
+  // unchanged). On the roads, two pairs of wheel ruts worn in, a paler crown between, broken shoulders of gravel spilling
+  // off the edge; on the banks, gravel and a dark wet line at the water's edge.
+  function marksTex(ys, gn) {
+    const R = 1024, k = WORLD / R;
+    const t = canvasTex(R, R, (g) => {
+      const img = g.createImageData(R, R), d = img.data;
+      for (let ty = 0; ty < R; ty++) for (let tx = 0; tx < R; tx++) {
+        const x = (tx + 0.5) * k, y = (ty + 0.5) * k, o = (ty * R + tx) * 4;
+        let r = 1, gg = 1, b = 1;
+        if (tx > 1 && ty > 1 && tx < R - 2 && ty < R - 2) {
+          const din = lat(H.rIn, x, y), dout = lat(H.rOut, x, y), nz = hash(tx, ty, 91), nz2 = vnoise(x / 6, y / 6, 92);
+          if (din > 0) {
+            const w = vnoise(x / 40, y / 40, 93) * 3 - 1.5;   // the ruts wander a little
+            const rut = Math.max(S(1 - Math.abs(din - 26 - w) / 3.4), 0.55 * S(1 - Math.abs(din - 14 + w) / 2.4));
+            const crown = S((din - 30) / 6) * 0.06;
+            let m = 1 - rut * (0.3 + 0.12 * nz2) + crown;
+            const sh = S(1 - din / 7) * (nz2 > 0.45 ? 1 : 0.4);   // the shoulder, broken up
+            m = m * (1 - sh) + sh * (nz > 0.7 ? 1.18 : nz < 0.18 ? 0.7 : 1.04);
+            r = gg = b = m;
+            if (sh > 0.3) { r *= 0.97; b *= 0.94; }
+          } else if (dout > 0 && dout < 9) {   // gravel spilled off the edge
+            const sp = S(1 - dout / 9) * (nz2 > 0.5 ? 1 : 0.35);
+            const m = nz > 0.82 ? 1.2 : nz < 0.1 ? 0.72 : 1;
+            r = gg = b = 1 + (m - 1) * sp;
+          }
+          // the banks: gravel below the bank's top, a wet dark line just over the water
+          const gy = meshY(x, y);
+          if (gy < 3 && gy > -DEEP + 2 && WCOV && WCOV[cellOfPos(x, y)]) {
+            const bank = S((3 - gy) / 4) * S((gy + DEEP - 2) / 6);
+            const m = nz > 0.75 ? 1.22 : nz < 0.15 ? 0.68 : nz2 > 0.55 ? 1.06 : 0.92;
+            r *= 1 + (m * 0.97 - 1) * bank; gg *= 1 + (m * 0.96 - 1) * bank; b *= 1 + (m * 0.93 - 1) * bank;
+            const wet = S(1 - Math.abs(gy - WL - 0.9) / 1.6);
+            r *= 1 - wet * 0.32; gg *= 1 - wet * 0.3; b *= 1 - wet * 0.26;
+          }
+        }
+        d[o] = Math.min(255, r * 128); d[o + 1] = Math.min(255, gg * 128); d[o + 2] = Math.min(255, b * 128); d[o + 3] = 255;
+      }
+      g.putImageData(img, 0, 0);
+    }, false);
+    t.flipY = false;   // (row 0 is the map's north edge, as uv 0)
+    t.anisotropy = 4;
+    return t;
+  }
   function buildGround() {
-    const n0 = H.n, P = RIM * CELL / STEP, n = n0 + 2 * P;   // with the rim past the map's edge
+    // One grid: a point every STEP inside the map, every RS over the rim past its edge (fading into haze), so the two meet
+    // without cracks. xs: the grid's coordinates (the same both ways).
+    const n0 = H.n, n = n0 + 2 * PC, xs = new Float32Array(n);
+    for (let i = 0; i < n; i++) xs[i] = i < PC ? -(PC - i) * RS : i < PC + n0 ? (i - PC) * STEP : WORLD + (i - PC - n0 + 1) * RS;
     const pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2);
     const ys = new Float32Array(n * n);
     const height = (i, j) => {
-      const x = (i - P) * STEP, y = (j - P) * STEP;
+      const x = xs[i], y = xs[j];
       const out = Math.max(0, -x, x - WORLD, -y, y - WORLD);   // px past the map's edge
       const ex = Math.max(0, Math.min(WORLD, x)), ey = Math.max(0, Math.min(WORLD, y));
       let gy = groundY(ex, ey);
@@ -270,49 +363,84 @@ const R3D = (() => {
       return gy;
     };
     const colour = (i, j) => {
-      const k = j * n + i, x = (i - P) * STEP, y = (j - P) * STEP;
-      const dx = (ys[j * n + Math.min(n - 1, i + 1)] - ys[j * n + Math.max(0, i - 1)]) / (2 * STEP), dy = (ys[Math.min(n - 1, j + 1) * n + i] - ys[Math.max(0, j - 1) * n + i]) / (2 * STEP);
+      const k = j * n + i, x = xs[i], y = xs[j], i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(n - 1, j + 1);
+      const dx = (ys[j * n + i1] - ys[j * n + i0]) / (xs[i1] - xs[i0]), dy = (ys[j1 * n + i] - ys[j0 * n + i]) / (xs[j1] - xs[j0]);
       const out = Math.max(0, -x, x - WORLD, -y, y - WORLD);
       let c = groundColour(Math.max(0, Math.min(WORLD - 1, x)), Math.max(0, Math.min(WORLD - 1, y)), ys[k], Math.hypot(dx, dy));
       if (out > 0) c = mixc(c, mixc(COL.dry, COL.dirt2, fbm(x / 70, y / 70, 33)), S(out / 150));
       col[k * 3] = c[0]; col[k * 3 + 1] = c[1]; col[k * 3 + 2] = c[2];
     };
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = (i - P) * STEP, y = (j - P) * STEP, k = j * n + i, gy = height(i, j);
+      const k = j * n + i, gy = height(i, j);
       ys[k] = gy;
-      pos[k * 3] = x; pos[k * 3 + 1] = gy; pos[k * 3 + 2] = y;
-      uv[k * 2] = x / 96; uv[k * 2 + 1] = y / 96;
+      pos[k * 3] = xs[i]; pos[k * 3 + 1] = gy; pos[k * 3 + 2] = xs[j];
+      uv[k * 2] = xs[i] / 96; uv[k * 2 + 1] = xs[j] / 96;
     }
+    GW = { n, ys };   // (meshY, for groundColour's road and bank marks)
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) colour(i, j);
-    const index = [];
-    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+    const quad = (out, m, i, j) => {   // the two triangles of the square at (i, j), the diagonal alternating (meshY)
       const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
-      if ((i + j) % 2) index.push(a, c, b, b, c, d); else index.push(a, c, d, a, d, b);
+      if ((i + j) % 2) { out[m] = a; out[m + 1] = c; out[m + 2] = b; out[m + 3] = b; out[m + 4] = c; out[m + 5] = d; }
+      else { out[m] = a; out[m + 1] = c; out[m + 2] = d; out[m + 3] = a; out[m + 4] = d; out[m + 5] = b; }
+    };
+    const aPos = new T3.BufferAttribute(pos, 3), aCol = new T3.BufferAttribute(col, 3), aUv = new T3.BufferAttribute(uv, 2);
+    const nor = new Float32Array(n * n * 3), aNor = new T3.BufferAttribute(nor, 3);
+    {   // normals of the whole grid once (each chunk shares these attributes)
+      const all = new Uint32Array((n - 1) * (n - 1) * 6); let m = 0;
+      for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { quad(all, m, i, j); m += 6; }
+      const g = new T3.BufferGeometry(); g.setAttribute('position', aPos); g.setIndex(new T3.BufferAttribute(all, 1)); g.computeVertexNormals();
+      nor.set(g.attributes.normal.array);
     }
-    const geo = new T3.BufferGeometry();
-    geo.setAttribute('position', new T3.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new T3.BufferAttribute(col, 3));
-    geo.setAttribute('uv', new T3.BufferAttribute(uv, 2));
-    geo.setIndex(new T3.BufferAttribute(n * n > 65535 ? new Uint32Array(index) : new Uint16Array(index), 1));
-    geo.computeVertexNormals();
     const mat = new T3.MeshLambertMaterial({ vertexColors: true, map: materials().detail });
-    // the detail texture twice, at two scales and turned, so it never shows its repeat
+    const marks = marksTex(ys, n);
+    // the detail texture twice, at two scales and turned, so it never shows its repeat; then the map's marks (marksTex)
     mat.onBeforeCompile = (sh) => {
-      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+      sh.uniforms.uMarks = { value: marks };
+      sh.fragmentShader = 'uniform sampler2D uMarks;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
         vec4 d1 = texture2D(map, vMapUv);
         vec4 d2 = texture2D(map, mat2(0.8, -0.6, 0.6, 0.8) * vMapUv * 0.29 + vec2(0.37, 0.11));
         vec4 d3 = texture2D(map, mat2(0.6, 0.8, -0.8, 0.6) * vMapUv * 2.7);
-        diffuseColor.rgb *= (d1.rgb * 0.45 + d2.rgb * 0.35 + d3.rgb * 0.2) * 1.12;`);
+        diffuseColor.rgb *= (d1.rgb * 0.45 + d2.rgb * 0.35 + d3.rgb * 0.2) * 1.12;
+        diffuseColor.rgb *= texture2D(uMarks, vMapUv * ${(96 / WORLD).toFixed(6)}).rgb * 2.0;`);
     };
-    const mesh = new T3.Mesh(geo, mat);
-    mesh.receiveShadow = true;
+    // drawn in chunks of CH x CH squares (the same attributes, an index and a bounding sphere each), so the ones off screen
+    // are skipped (three.js frustum culling)
+    const mesh = new T3.Group(), chunks = [];
+    for (let cj = 0; cj < n - 1; cj += CH) for (let ci = 0; ci < n - 1; ci += CH) {
+      const w = Math.min(CH, n - 1 - ci), h = Math.min(CH, n - 1 - cj), idxA = new Uint16Array(w * h * 6);
+      let m = 0, lo = Infinity, hi = -Infinity;
+      for (let j = cj; j < cj + h; j++) for (let i = ci; i < ci + w; i++) { quad(idxA, m, i, j); m += 6; }
+      for (let j = cj; j <= cj + h; j++) for (let i = ci; i <= ci + w; i++) { lo = Math.min(lo, ys[j * n + i]); hi = Math.max(hi, ys[j * n + i]); }
+      const g = new T3.BufferGeometry();
+      g.setAttribute('position', aPos); g.setAttribute('normal', aNor); g.setAttribute('color', aCol); g.setAttribute('uv', aUv);
+      g.setIndex(new T3.BufferAttribute(idxA, 1));
+      const x0 = xs[ci], x1 = xs[ci + w], z0 = xs[cj], z1 = xs[cj + h];
+      g.boundingBox = new T3.Box3(new T3.Vector3(x0, lo - 40, z0), new T3.Vector3(x1, hi + 40, z1));   // (room for craters)
+      g.boundingSphere = g.boundingBox.getBoundingSphere(new T3.Sphere());
+      const o = new T3.Mesh(g, mat);
+      o.receiveShadow = true; o.matrixAutoUpdate = false;
+      mesh.add(o); chunks.push(o);
+    }
     mesh.matrixAutoUpdate = false;
-    // The shroud (never uncovered ground): the same mesh raised and black, see-through where uncovered (shroudUpdate).
-    const sPos = new Float32Array(pos), sA = new Float32Array(n * n);
+    // The shroud (never uncovered ground): a coarser grid than the ground's (a point every 2 STEP inside the map, the rim's
+    // points past it), raised over the highest drawn ground round each point, black, see-through where uncovered
+    // (shroudUpdate). Its edge is soft over about a cell, so the coarser grid does not show.
+    const sn0 = (n0 - 1) / 2 + 1, sn = sn0 + 2 * PC, sxs = new Float32Array(sn), sMap = new Int32Array(sn);   // sMap: its column in the ground's grid
+    for (let i = 0; i < sn; i++) { sMap[i] = i < PC ? i : i < PC + sn0 ? PC + (i - PC) * 2 : PC + n0 - 1 + (i - PC - sn0 + 1); sxs[i] = xs[sMap[i]]; }
+    const sBase = new Float32Array(sn * sn), sPos = new Float32Array(sn * sn * 3), sA = new Float32Array(sn * sn);
+    const shroudBase = () => {   // the highest drawn ground within a coarse step of each point
+      for (let j = 0; j < sn; j++) for (let i = 0; i < sn; i++) {
+        const I = sMap[i], J = sMap[j]; let h = -Infinity;
+        for (let b = Math.max(0, J - 2); b <= Math.min(n - 1, J + 2); b++) for (let a = Math.max(0, I - 2); a <= Math.min(n - 1, I + 2); a++) h = Math.max(h, ys[b * n + a]);
+        const k = j * sn + i;
+        sBase[k] = Math.max(h, WL); sPos[k * 3] = sxs[i]; sPos[k * 3 + 2] = sxs[j];
+      }
+    };
+    shroudBase();
     const sGeo = new T3.BufferGeometry();
     sGeo.setAttribute('position', new T3.BufferAttribute(sPos, 3));
     sGeo.setAttribute('alpha', new T3.BufferAttribute(sA, 1));
-    const sIdx = new Uint32Array((n - 1) * (n - 1) * 6);
+    const sIdx = new Uint16Array((sn - 1) * (sn - 1) * 6);
     sGeo.setIndex(new T3.BufferAttribute(sIdx, 1));
     const sMat = new T3.ShaderMaterial({
       transparent: true, depthWrite: false,
@@ -321,31 +449,45 @@ const R3D = (() => {
     });
     const shroud = new T3.Mesh(sGeo, sMat);
     shroud.renderOrder = 5; shroud.matrixAutoUpdate = false; shroud.frustumCulled = false;
-    return { mesh, shroud, n, P, ys, sPos, sA, sIdx, pos, height, colour };
+    GW = { mesh, chunks, shroud, n, xs, ys, sn, sxs, sBase, shroudBase, sPos, sA, sIdx, pos, aPos, aNor, aCol, nor, height, colour, quad };
+    return GW;
   }
   // A crater dug or filled (world.js digCrater / fillCraters change hgtAt): the ground's mesh follows there, so units,
-  // clicks (pickY) and the drawn ground keep agreeing. Heights, then colours (slope) and normals one point wider.
+  // clicks (pickY) and the drawn ground keep agreeing; so does the water's depth over it (where it shows: buildWater).
+  // Heights, then colours (slope) and normals one point wider.
   const dugQ = [];
   function groundDug() {
-    const gw = world.ground, { n, P, ys, pos, sPos, height, colour } = gw, geo = gw.mesh.geometry, nor = geo.attributes.normal.array;
+    const gw = world.ground, { n, ys, pos, height, colour, nor } = gw;
+    let I0 = n, I1 = -1, J0 = n, J1 = -1;
     while (dugQ.length) {
       const [x, y, r] = dugQ.shift();
-      const i0 = Math.max(0, Math.floor((x - r) / STEP) + P - 1), i1 = Math.min(n - 1, Math.ceil((x + r) / STEP) + P + 1);
-      const j0 = Math.max(0, Math.floor((y - r) / STEP) + P - 1), j1 = Math.min(n - 1, Math.ceil((y + r) / STEP) + P + 1);
+      const i0 = Math.max(1, Math.floor((x - r) / STEP) + PC - 1), i1 = Math.min(n - 2, Math.ceil((x + r) / STEP) + PC + 1);
+      const j0 = Math.max(1, Math.floor((y - r) / STEP) + PC - 1), j1 = Math.min(n - 2, Math.ceil((y + r) / STEP) + PC + 1);
+      I0 = Math.min(I0, i0); I1 = Math.max(I1, i1); J0 = Math.min(J0, j0); J1 = Math.max(J1, j1);
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const k = j * n + i, gy = height(i, j), d = gy - ys[k];
-        ys[k] = gy; pos[k * 3 + 1] = gy; sPos[k * 3 + 1] += d;
+        ys[k] = gy; pos[k * 3 + 1] = gy;
       }
-      for (let j = Math.max(0, j0 - 1); j <= Math.min(n - 1, j1 + 1); j++) for (let i = Math.max(0, i0 - 1); i <= Math.min(n - 1, i1 + 1); i++) {
+      for (let j = j0 - 1; j <= j1 + 1; j++) for (let i = i0 - 1; i <= i1 + 1; i++) {
         colour(i, j);
         const k = j * n + i;
-        const dx = (ys[j * n + Math.min(n - 1, i + 1)] - ys[j * n + Math.max(0, i - 1)]) / 2, dz = (ys[Math.min(n - 1, j + 1) * n + i] - ys[Math.max(0, j - 1) * n + i]) / 2;
+        const dx = (ys[k + 1] - ys[k - 1]) / 2, dz = (ys[k + n] - ys[k - n]) / 2;
         const l = Math.hypot(dx, STEP, dz);
         nor[k * 3] = -dx / l; nor[k * 3 + 1] = STEP / l; nor[k * 3 + 2] = -dz / l;
       }
     }
-    geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true; geo.attributes.normal.needsUpdate = true;
-    gw.shroud.geometry.attributes.position.needsUpdate = true;
+    gw.aPos.needsUpdate = true; gw.aCol.needsUpdate = true; gw.aNor.needsUpdate = true;
+    gw.shroudBase(); G.shroudDirty3 = true; gw.lo = null;   // (the shroud over the new ground; rayGround's height range again)
+    // the water over the changed ground: its depth there (it shows where the ground is under the water's surface)
+    const wm = world.water, wk = wm.userData.k, dep = wm.geometry.attributes.depth;
+    let ch = false;
+    for (let v = 0; v < wk.length; v++) {
+      const k = wk[v], i = k % n, j = (k / n) | 0;
+      if (i < I0 - 1 || i > I1 + 1 || j < J0 - 1 || j > J1 + 1) continue;
+      dep.array[v] = WL - ys[k]; ch = true;
+    }
+    if (ch) dep.needsUpdate = true;
+    stats.dug = (stats.dug || 0) + 1;
   }
   // The shroud follows G.seen (cells uncovered). Soft at its edge (about a cell), raised over what it hides.
   let shroudSig = -1;
@@ -354,25 +496,24 @@ const R3D = (() => {
     if (!force && !G.shroudDirty3 && shroudSig === G.seen) return;
     G.shroudDirty3 = false; shroudSig = G.seen;
     stats.shroudBuilds = (stats.shroudBuilds || 0) + 1;
-    const { n, P, ys, sPos, sA } = gw, seen = G.seen;
+    const { sn: n, sxs: xs, sBase, sPos, sA } = gw, seen = G.seen;
     const cov = (cx, cy) => (inMap(cx, cy) ? (seen[idx(cx, cy)] ? 0 : 1) : 0);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = (i - P) * STEP, y = (j - P) * STEP, k = j * n + i;
+      const x = xs[i], y = xs[j], k = j * n + i;
       // the four cells round this point, softened over their middles
       const fx = x / CELL - 0.5, fy = y / CELL - 0.5, cx = Math.floor(fx), cy = Math.floor(fy), u = fx - cx, v = fy - cy;
       let a = (cov(cx, cy) * (1 - u) + cov(cx + 1, cy) * u) * (1 - v) + (cov(cx, cy + 1) * (1 - u) + cov(cx + 1, cy + 1) * u) * v;
       if (x < 0 || y < 0 || x > WORLD || y > WORLD) a = Math.max(a, cov(Math.max(0, Math.min(MAP - 1, Math.floor(x / CELL))), Math.max(0, Math.min(MAP - 1, Math.floor(y / CELL)))));
       a = S(a * 1.4 - 0.1);
       sA[k] = a;
-      sPos[k * 3 + 1] = Math.max(ys[k], WL) + 0.8 + a * 70;
+      sPos[k * 3 + 1] = sBase[k] + 0.8 + a * 70;
     }
     // draw only the quads that still cover something (most of them once a battle has uncovered the map: none)
     const sidx = gw.sIdx; let m = 0;
     for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
       const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
       if (sA[a] < 0.004 && sA[b] < 0.004 && sA[c] < 0.004 && sA[d] < 0.004) continue;
-      if ((i + j) % 2) { sidx[m++] = a; sidx[m++] = c; sidx[m++] = b; sidx[m++] = b; sidx[m++] = c; sidx[m++] = d; }
-      else { sidx[m++] = a; sidx[m++] = c; sidx[m++] = d; sidx[m++] = a; sidx[m++] = d; sidx[m++] = b; }
+      sidx[m++] = a; sidx[m++] = c; sidx[m++] = b; sidx[m++] = b; sidx[m++] = c; sidx[m++] = d;
     }
     gw.shroud.geometry.index.needsUpdate = true;
     gw.shroud.geometry.setDrawRange(0, m);
@@ -385,29 +526,39 @@ const R3D = (() => {
   // ---------------------------------------------------------------------------------------------------------------
   // Water: over every water, ford and bridge cell (and one round them), moving waves and shore foam in its shader.
   // ---------------------------------------------------------------------------------------------------------------
-  function buildWater() {
-    const wet = new Uint8Array(NCELLS);
+  // the cells the water mesh covers: every water, ford and bridge cell and one round them
+  function waterCover() {
+    const wet = new Uint8Array(NCELLS), cover = new Uint8Array(NCELLS);
     for (let c = 0; c < NCELLS; c++) if (G.terr[c] >= 4 || (G.ford && G.ford[c])) wet[c] = 1;
-    const pos = [], depth = [], index = [];
-    const sub = 3, s = CELL / sub;
     for (let cy = 0; cy < MAP; cy++) for (let cx = 0; cx < MAP; cx++) {
       let near = false;
       for (let j = -1; j <= 1 && !near; j++) for (let i = -1; i <= 1; i++) if (inMap(cx + i, cy + j) && wet[idx(cx + i, cy + j)]) { near = true; break; }
-      if (!near) continue;
-      const base = pos.length / 3;
-      for (let j = 0; j <= sub; j++) for (let i = 0; i <= sub; i++) {
-        const x = cx * CELL + i * s, y = cy * CELL + j * s;
-        pos.push(x, WL, y); depth.push(WL - groundY(x, y));
-      }
+      if (near) cover[idx(cx, cy)] = 1;
+    }
+    return cover;
+  }
+  function buildWater() {
+    // On the ground's own grid points (a point every STEP: CELL / 3), with the ground's triangles, so its depth (the water's
+    // surface less the ground as drawn) is 0 exactly where the drawn ground comes out of the water; pickY takes the water's
+    // surface where it lies over the ground (WCOV, the cells it covers).
+    const gw = GW, n = gw.n, sub = CELL / STEP, at = new Map(), ks = [], pos = [], depth = [], index = [];
+    const vert = (I, J) => {
+      const k = J * n + I;
+      let v = at.get(k);
+      if (v === undefined) { v = ks.length; at.set(k, v); ks.push(k); pos.push(gw.xs[I], WL, gw.xs[J]); depth.push(WL - gw.ys[k]); }
+      return v;
+    };
+    for (let cy = 0; cy < MAP; cy++) for (let cx = 0; cx < MAP; cx++) {
+      if (!WCOV[idx(cx, cy)]) continue;
       for (let j = 0; j < sub; j++) for (let i = 0; i < sub; i++) {
-        const a = base + j * (sub + 1) + i, b = a + 1, c = a + sub + 1, d = c + 1;
-        index.push(a, c, b, b, c, d);
+        const I = PC + cx * sub + i, J = PC + cy * sub + j, a = vert(I, J), b = vert(I + 1, J), c = vert(I, J + 1), d = vert(I + 1, J + 1);
+        if ((I + J) % 2) index.push(a, c, b, b, c, d); else index.push(a, c, d, a, d, b);
       }
     }
     const geo = new T3.BufferGeometry();
     geo.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
     geo.setAttribute('depth', new T3.Float32BufferAttribute(depth, 1));
-    geo.setIndex(index.length / 3 > 65535 ? index : index);
+    geo.setIndex(index);
     const uniforms = T3.UniformsUtils.merge([T3.UniformsLib.fog, { uT: { value: 0 }, uSun: { value: SUN_DIR.clone() }, uNoise: { value: null },
       uDeep: { value: srgb('#24403c') }, uShallow: { value: srgb('#5f6e50') }, uSky: { value: srgb('#b8b6a8') } }]);
     uniforms.uNoise.value = noiseTex();
@@ -451,44 +602,99 @@ const R3D = (() => {
     });
     const mesh = new T3.Mesh(geo, mat);
     mesh.renderOrder = 2; mesh.matrixAutoUpdate = false;
+    mesh.userData.k = Int32Array.from(ks);   // each point's place in the ground's grid (groundDug)
     return mesh;
   }
 
   // ---------------------------------------------------------------------------------------------------------------
-  // Bridges (G.bridges: each from a to b, w wide): a concrete deck with parapets on steel girders and piers.
+  // Bridges: on each deck rectangle (DECKS: the bridge's cells, so the deck drawn is where units drive and taps land), a
+  // concrete slab with a worn road and parapets, on steel girders and piers, its abutments down into the channel's banks with
+  // wing walls running back into them. Merged into one mesh per material; the sun's shadow map gets a few plain boxes.
   // ---------------------------------------------------------------------------------------------------------------
+  function roadTex() {   // the deck's road: concrete gone grey-brown, two worn wheel lanes each way, cracks and patches
+    return canvasTex(256, 128, (g, w, h) => {
+      g.fillStyle = '#7a756c'; g.fillRect(0, 0, w, h);
+      const img = g.getImageData(0, 0, w, h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const k = (y * w + x) * 4, v = y / h, nz = (hash(x, y, 5) - 0.5) * 18 + (vnoise(x / 9, y / 9, 6) - 0.5) * 22;
+        const lane = Math.max(...[0.2, 0.32, 0.68, 0.8].map((c) => S(1 - Math.abs(v - c) / 0.07))) * (0.75 + 0.5 * vnoise(x / 30, y / 4, 8));
+        const edge = S(1 - Math.min(v, 1 - v) / 0.1);   // grime along the parapets
+        const d = nz - lane * 24 - edge * 16;
+        img.data[k] += d; img.data[k + 1] += d * 0.97; img.data[k + 2] += d * 0.9;
+      }
+      g.putImageData(img, 0, 0);
+      g.strokeStyle = 'rgba(40,36,32,0.55)'; g.lineWidth = 1;
+      for (let i = 0; i < 9; i++) {   // cracks
+        let x = hash(i, 1, 70) * w, y = hash(i, 2, 70) * h; g.beginPath(); g.moveTo(x, y);
+        for (let k = 0; k < 6; k++) { x += (hash(i, k, 71) - 0.3) * 22; y += (hash(i, k, 72) - 0.5) * 16; g.lineTo(x, y); }
+        g.stroke();
+      }
+      g.fillStyle = 'rgba(52,50,47,0.5)';   // patched holes
+      for (let i = 0; i < 4; i++) g.fillRect(hash(i, 3, 73) * w, hash(i, 4, 73) * h * 0.8, 10 + hash(i, 5, 73) * 18, 6 + hash(i, 6, 73) * 8);
+      g.fillStyle = 'rgba(226,214,160,0.7)';   // the middle line, worn
+      for (let x = 4; x < w; x += 32) for (let k = 0; k < 18; k++) if (hash(x, k, 74) > 0.25) g.fillRect(x + k, h / 2 - 1, 1, 2);
+    }, true);
+  }
+  const PICKBOX = [];   // every box of the bridges as drawn (s2w: a tap meets them exactly)
   function buildBridges() {
     const grp = new T3.Group();
-    const conc = new T3.MeshLambertMaterial({ color: srgb('#9a948a'), map: materials().detail });
-    const deckM = new T3.MeshLambertMaterial({ color: srgb('#5d5a54'), map: materials().detail });
+    PICKBOX.length = 0;
+    const conc = new T3.MeshLambertMaterial({ color: srgb('#a29a8e'), map: materials().detail });
+    const road = new T3.MeshLambertMaterial({ color: srgb('#ffffff'), map: roadTex() });
     const steel = new T3.MeshLambertMaterial({ color: srgb('#6b4a38') });
-    const line = new T3.MeshLambertMaterial({ color: srgb('#d8cfa0') });
-    const box = (w, h, d, m, x, y, z, parent) => { const o = new T3.Mesh(new T3.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o; };
-    for (const b of G.bridges || []) {
-      const dx = b.b.x - b.a.x, dy = b.b.y - b.a.y, L = Math.hypot(dx, dy) + CELL * 1.2, ang = Math.atan2(dy, dx);
-      const g = new T3.Group();
-      g.position.set((b.a.x + b.b.x) / 2, 0, (b.a.y + b.b.y) / 2);
-      g.rotation.y = -ang;
-      const W = b.w - 4;
-      box(L, 4, W, conc, 0, DECK - 2.6, 0, g);               // the slab
-      box(L, 0.3, W - 6, deckM, 0, DECK - 0.5, 0, g);        // the road on it
-      for (let i = -L / 2 + 6; i < L / 2 - 6; i += 10) box(5, 0.32, 0.8, line, i, DECK - 0.33, 0, g);   // the middle line
+    const lists = { conc: [], road: [], steel: [], shadow: [] }, m4 = new T3.Matrix4(), q = new T3.Quaternion(), e3 = new T3.Euler();
+    for (const d of DECKS) {
+      const along = d.ax === 'x', L = along ? d.x1 - d.x0 : d.y1 - d.y0, Wd = along ? d.y1 - d.y0 : d.x1 - d.x0, hl = L / 2, hw = Wd / 2;
+      const cx = (d.x0 + d.x1) / 2, cz = (d.y0 + d.y1) / 2, rot = along ? 0 : -Math.PI / 2;
+      // a box in the bridge's own frame (x along the road, z across), turned by ry about y
+      const box = (list, w, h, dd, x, y, z, ry = 0) => {
+        const g = new T3.BoxGeometry(w, h, dd).toNonIndexed();
+        e3.set(0, rot + ry, 0); q.setFromEuler(e3);
+        const lx = x * Math.cos(rot) + z * Math.sin(rot), lz = -x * Math.sin(rot) + z * Math.cos(rot);
+        if (list !== lists.shadow) PICKBOX.push({ x: cx + lx, y, z: cz + lz, hx: w / 2, hy: h / 2, hz: dd / 2, a: rot + ry });   // (s2w)
+        m4.compose(new T3.Vector3(cx + lx, y, cz + lz), q, new T3.Vector3(1, 1, 1));
+        g.applyMatrix4(m4); list.push(g);
+      };
+      const top = DECK - 0.3;   // the slab's top (the road on it is 0.3 thick: its top is the deck, DECK)
+      box(lists.conc, L, 3, Wd, 0, top - 1.5, 0);                                    // the slab
+      box(lists.road, L, 0.3, Wd - 2 * PARA, 0, DECK - 0.15, 0);                    // the road
       for (const s of [-1, 1]) {
-        box(L, 3.2, 2.4, conc, 0, DECK + 1.2, s * (W / 2 - 1.2), g);             // parapets
-        box(L, 3, 1.6, steel, 0, DECK - 6, s * (W / 2 - 6), g);                  // girders
-        for (let i = -L / 2 + 10; i <= L / 2 - 10; i += 9) box(1.2, 1.6, 1.2, conc, i, DECK + 3.4, s * (W / 2 - 1.2), g);   // posts
+        box(lists.conc, L, PARA_H + 0.3, PARA, 0, top + (PARA_H + 0.3) / 2, s * (hw - PARA / 2));   // parapets (top DECK + PARA_H)
+        box(lists.steel, L, 3.4, 1.8, 0, top - 4.7, s * (hw - 7));                     // girders
+        box(lists.steel, L, 2.2, 1.4, 0, top - 4.1, s * (hw - 20));
       }
-      // piers down to the river's bed, and the abutments at either end
-      for (const f of [-0.18, 0.18]) {
-        const px = f * L;
-        box(6, DEEP + 6, W - 8, conc, px, DECK - 4 - (DEEP + 6) / 2, 0, g);
-        box(9, 2, W - 4, conc, px, -DEEP + 1, 0, g);
+      // piers down to the river's bed
+      for (const f of [-0.2, 0.2]) {
+        box(lists.conc, 6, DEEP + 4, Wd - 6, f * L, top - 3 - (DEEP + 4) / 2, 0);
+        box(lists.conc, 10, 2.4, Wd - 2, f * L, -DEEP + 1.2, 0);
       }
-      for (const s of [-1, 1]) box(8, DEEP, W + 4, conc, s * (L / 2 - 2), DECK - 2.6 - DEEP / 2, 0, g);
-      grp.add(g);
+      // abutments under the deck's ends, down the channel's banks, a little wider than the deck (set into the banks), and
+      // wing walls angled back into the bank on either side (their tops just under the ground)
+      for (const s of [-1, 1]) {
+        box(lists.conc, 9, DEEP + 2, Wd, s * (hl - 4.5), top - 3 - (DEEP + 2) / 2 + 1.5, 0);
+        for (const t of [-1, 1]) box(lists.conc, 2.8, DEEP, 20, s * (hl - 1.2), -0.4 - DEEP / 2, t * (hw + 12), s * t * 0.32);
+      }
+      // the sun's shadows: the slab with its parapets and the piers, as plain boxes
+      box(lists.shadow, L, PARA_H + 3.3, Wd, 0, top - 3 + (PARA_H + 3.3) / 2, 0);
+      for (const f of [-0.2, 0.2]) box(lists.shadow, 6, DEEP, Wd - 6, f * L, top - 3 - DEEP / 2, 0);
     }
-    grp.traverse((o) => { o.matrixAutoUpdate = true; });
+    for (const [k, mat] of [['conc', conc], ['road', road], ['steel', steel]]) {
+      if (!lists[k].length) continue;
+      const o = new T3.Mesh(mergeFlat(lists[k]), mat); o.receiveShadow = true; o.castShadow = false; o.matrixAutoUpdate = false; grp.add(o);
+    }
+    if (lists.shadow.length) { const o = new T3.Mesh(mergeFlat(lists.shadow), conc); o.castShadow = true; o.layers.set(1); o.matrixAutoUpdate = false; grp.add(o); }
+    grp.matrixAutoUpdate = false;
     return grp;
+  }
+  function mergeFlat(list) {   // non-indexed geometries with position, normal and uv, into one
+    let n = 0; for (const g of list) n += g.attributes.position.count;
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+    let o = 0;
+    for (const g of list) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); uv.set(g.attributes.uv.array, o * 2); o += g.attributes.position.count; g.dispose(); }
+    const geo = new T3.BufferGeometry();
+    geo.setAttribute('position', new T3.BufferAttribute(pos, 3)); geo.setAttribute('normal', new T3.BufferAttribute(nor, 3)); geo.setAttribute('uv', new T3.BufferAttribute(uv, 2));
+    geo.computeBoundingSphere();
+    return geo;
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -521,15 +727,21 @@ const R3D = (() => {
       for (let k = 0; k < n; k++) spots.push([(cx + 0.2 + hash(cx, cy, 2 + k) * 0.6) * CELL, (cy + 0.2 + hash(cx, cy, 5 + k) * 0.6) * CELL, 0.75 + hash(cx, cy, 8 + k) * 0.55, hash(cx, cy, 11 + k)]);
     }
     const tg = treeGeometry(), tm = new T3.MeshLambertMaterial({ vertexColors: true });
-    const trees = new T3.InstancedMesh(tg, tm, Math.max(1, spots.length));
     const m4 = new T3.Matrix4(), q = new T3.Quaternion(), s = new T3.Vector3(), p = new T3.Vector3(), col = new T3.Color();
-    spots.forEach(([x, y, sc, h], i) => {
-      p.set(x, groundY(x, y) - 1, y); q.setFromAxisAngle(new T3.Vector3(0, 1, 0), h * 6.28); s.set(sc, sc * (0.9 + h * 0.3), sc);
-      m4.compose(p, q, s); trees.setMatrixAt(i, m4);
-      col.setRGB(0.85 + h * 0.3, 0.85 + h * 0.2, 0.8 + (1 - h) * 0.2); trees.setColorAt(i, col);
-    });
-    trees.count = spots.length; trees.castShadow = true; trees.receiveShadow = true;
-    grp.add(trees);
+    // in blocks of 16 x 16 cells, each its own instanced mesh with its own bounds, so blocks off screen are skipped
+    const blocks = new Map();
+    for (const sp of spots) { const k = Math.floor(sp[0] / (16 * CELL)) + ',' + Math.floor(sp[1] / (16 * CELL)); if (!blocks.has(k)) blocks.set(k, []); blocks.get(k).push(sp); }
+    for (const list of blocks.values()) {
+      const trees = new T3.InstancedMesh(tg, tm, list.length);
+      list.forEach(([x, y, sc, h], i) => {
+        p.set(x, meshY(x, y) - 1, y); q.setFromAxisAngle(new T3.Vector3(0, 1, 0), h * 6.28); s.set(sc, sc * (0.9 + h * 0.3), sc);
+        m4.compose(p, q, s); trees.setMatrixAt(i, m4);
+        col.setRGB(0.85 + h * 0.3, 0.85 + h * 0.2, 0.8 + (1 - h) * 0.2); trees.setColorAt(i, col);
+      });
+      trees.castShadow = true; trees.receiveShadow = true;
+      trees.computeBoundingSphere(); trees.boundingSphere.radius += 30;
+      grp.add(trees);
+    }
     // boulders on the crags
     const rocks = [];
     for (let c = 0; c < NCELLS; c++) if (G.cliff && G.cliff[c]) {
@@ -546,6 +758,34 @@ const R3D = (() => {
     });
     rk.count = rocks.length; rk.castShadow = true; rk.receiveShadow = true;
     grp.add(rk);
+    // stones on the river's banks, down to the waterline (not on the ford, the roads or a deck), and riprap heaped where
+    // the bridge's abutments meet the banks
+    const stones = [];
+    for (let c = 0; c < NCELLS; c++) if (WCOV[c] && G.terr[c] !== 1 && !(G.ford && G.ford[c]) && !isBridgeCell(c)) {
+      const cx = cellX(c), cy = cellY(c);
+      for (let k = 0; k < 4; k++) {
+        const x = (cx + hash(cx, cy, 30 + k)) * CELL, y = (cy + hash(cx, cy, 40 + k)) * CELL, gy = meshY(x, y);
+        if (gy > -0.8 || gy < WL - 2.5 || deckOf(x, y) || (G.ford && G.ford[cellOfPos(x, y)]) || hash(cx, cy, 70 + k) < 0.45) continue;
+        stones.push([x, y, 1.8 + hash(cx, cy, 50 + k) * 2.4, hash(cx, cy, 60 + k)]);
+      }
+    }
+    for (const d of DECKS) for (let k = 0; k < 28; k++) {
+      const along = d.ax === 'x', end = k % 2 ? 1 : 0, side = (k >> 1) % 2 ? 1 : -1, h = hash(k, d.x0, 77), h2 = hash(k, d.y0, 78);
+      const a = along ? (end ? d.x1 - 6 - h * 14 : d.x0 + 6 + h * 14) : (end ? d.y1 - 6 - h * 14 : d.y0 + 6 + h * 14);
+      const b = side > 0 ? (along ? d.y1 : d.x1) + 1 + h2 * 9 : (along ? d.y0 : d.x0) - 1 - h2 * 9;
+      const x = along ? a : b, y = along ? b : a;
+      if (meshY(x, y) > 1.5) continue;
+      stones.push([x, y, 2.4 + h2 * 3, h]);
+    }
+    const sm = new T3.MeshLambertMaterial({ color: srgb('#a39684'), flatShading: true, map: materials().detail });
+    const st = new T3.InstancedMesh(rg, sm, Math.max(1, stones.length));
+    stones.forEach(([x, y, r, h], i) => {
+      p.set(x, meshY(x, y) - r * 0.25, y); q.setFromEuler(new T3.Euler(h * 5, h * 11, h * 3)); s.set(r * (1 + h * 0.5), r * (0.55 + h * 0.3), r * (0.8 + h * 0.4));
+      m4.compose(p, q, s); st.setMatrixAt(i, m4);
+      col.setRGB(0.8 + h * 0.35, 0.8 + h * 0.3, 0.78 + h * 0.3); st.setColorAt(i, col);
+    });
+    st.count = stones.length; st.castShadow = true; st.receiveShadow = true;
+    grp.add(st);
     // ore: copper-gold nuggets on every ore cell, sized by what is left (oreUpdate)
     const og = new T3.OctahedronGeometry(1, 0);
     og.scale(1, 1.4, 1);
@@ -612,7 +852,11 @@ const R3D = (() => {
     root.add(body);
     const o = { e, root, body, turret: null, barrel: null, tip: new T3.Vector3(10, 0, 0), h: 14, len: (d.size && d.size.len) || 16, kind: 'unit' };
     let hullSrc = null, hullKey = null;
-    if (d.draw === 'tank') {
+    if (d.draw === 'tank' && typeof R3D_MODELS !== 'undefined' && R3D_MODELS[d.type]) {   // a model from Blender (blenderTank)
+      blenderTank(o, d, pal, model('T' + key, () => tankHull(pal, d.size)));
+      o.pal = pal;
+      return o;
+    } else if (d.draw === 'tank') {
       hullKey = 'T' + key; hullSrc = model(hullKey, () => tankHull(pal, d.size));
       const tk = 't' + key, ts = model(tk, () => tankTurret(pal, d.size)), r = (d.size.tur || 5) + 0.5;
       const [tb, br] = VOX3.split(ts, (x, y, z) => x >= r && Math.abs(y + 0.5) < 3.5);
@@ -648,6 +892,50 @@ const R3D = (() => {
     } else body.add(vmesh(new T3.BoxGeometry(14, 8, 10)));
     o.pal = pal;
     return o;
+  }
+  // A tank modelled in Blender (r3d/models/<type>.js, from tools/blender/htank_game.py): hull, turret and guns, the paint in
+  // each side's colours (main, light and dark panels) and the rest in fixed colours, darkened by the ambient occlusion baked
+  // in Blender (the ground included: darker where it meets the ground). Sized to the voxel hull's length, so it fills the
+  // same footprint; flat-shaded facets.
+  const KIND_COL = { track: '#2e2a25', steel: '#605b54', gun: '#2f312c', canvas: '#73694a', white: '#e6e1d6', redtip: '#c4281f' };
+  function blenderGeo(type, part, pal, scale) {
+    const key = 'B' + type + part + pal.key + scale.toFixed(4);
+    let g = geoCache.get(key);
+    if (g) return g;
+    const M = R3D_MODELS[type], P = M.parts[part], dec = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
+    const p16 = new Int16Array(dec(P.p).buffer), kind = dec(P.m), ao = dec(P.ao), n = kind.length;
+    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    const cols = M.kinds.map((k) => srgb(k === 'paint' ? pal.main : k === 'paint_light' ? pal.light : k === 'paint_dark' ? pal.dark : KIND_COL[k] || '#777'));
+    for (let i = 0; i < n; i++) {
+      pos[i * 3] = p16[i * 3] / 100 * scale; pos[i * 3 + 1] = p16[i * 3 + 1] / 100 * scale; pos[i * 3 + 2] = p16[i * 3 + 2] / 100 * scale;
+      const c = cols[kind[i]], a = ao[i] / 255, k = 0.28 + 0.72 * a * a;
+      col[i * 3] = c.r * k; col[i * 3 + 1] = c.g * k; col[i * 3 + 2] = c.b * k;
+    }
+    g = new T3.BufferGeometry();
+    g.setAttribute('position', new T3.BufferAttribute(pos, 3)); g.setAttribute('color', new T3.BufferAttribute(col, 3));
+    g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
+    g.__shared = true;
+    geoCache.set(key, g);
+    return g;
+  }
+  function blenderTank(o, d, pal, voxHull) {
+    const M = R3D_MODELS[d.type];
+    if (!M.len) {   // the Blender hull's length (its own units)
+      const p16 = new Int16Array(Uint8Array.from(atob(M.parts.hull.p), (c) => c.charCodeAt(0)).buffer);
+      let lo = Infinity, hi = -Infinity; for (let i = 0; i < p16.length; i += 3) { lo = Math.min(lo, p16[i]); hi = Math.max(hi, p16[i]); }
+      M.len = (hi - lo) / 100;
+    }
+    const vb = voxGeo('T' + d.type + pal.key, voxHull).boundingBox, scale = (vb.max.x - vb.min.x) / M.len;
+    const [px, py, pz] = M.pivot;
+    o.body.add(vmesh(blenderGeo(d.type, 'hull', pal, scale)));
+    o.turret = new T3.Group(); o.turret.position.set(px * scale, py * scale, pz * scale);
+    o.turret.add(vmesh(blenderGeo(d.type, 'turret', pal, scale)));
+    o.barrel = new T3.Group(); o.barrel.add(vmesh(blenderGeo(d.type, 'guns', pal, scale))); o.turret.add(o.barrel);
+    o.tip.set(16.4 * scale, 1.9 * scale, 0);
+    o.tips = d.size && d.size.twin ? [2.6 * scale, -2.6 * scale] : null;   // twin guns: the shots alternate
+    o.body.add(o.turret);
+    o.h = Math.max(10, 9.5 * scale + 2);
+    o.blender = true;
   }
   function infGeo(e, pal, frame) {
     const k = `I${e.type}${pal.key}${frame}`;
@@ -809,13 +1097,42 @@ const R3D = (() => {
     flashLight(x, y + 8 * k, z, 1.6 * Math.min(3, k), 60 * Math.min(3, k));
     if (opts.scorch !== false && size >= 8) scorchMark(x, z, 10 * k + 6);
   }
+  // A gun's shot: a brief, hard flash at the muzzle (gone in about 0.06 s) with a tongue of fire out along the barrel, a
+  // flash of light on the ground, then smoke that hangs at the muzzle and drifts off over two or three seconds.
   function muzzleFlash(p, dir, big) {
     const k = big ? 1.4 : 0.8;
-    spawn({ x: p.x, y: p.y, z: p.z, s0: 9 * k, s1: 14 * k, life: 0.07, c0: [2, 1.6, 0.9], a0: 1, add: true });
-    spawn({ x: p.x + dir.x * 5 * k, y: p.y + dir.y * 5 * k, z: p.z + dir.z * 5 * k, s0: 6 * k, s1: 10 * k, life: 0.06, c0: [2, 1.3, 0.5], a0: 0.9, add: true });
-    for (let i = 0; i < (big ? 4 : 2); i++) spawn({ x: p.x, y: p.y, z: p.z, vx: dir.x * (20 + rnd() * 30) + (rnd() - 0.5) * 8, vy: 4 + rnd() * 6, vz: dir.z * (20 + rnd() * 30) + (rnd() - 0.5) * 8,
-      drag: 2.5, s0: 4 * k, s1: 14 * k, life: 0.9 + rnd() * 0.8, c0: [0.75, 0.72, 0.68], a0: 0.45, t: -0.02 });
-    if (big) flashLight(p.x, p.y + 3, p.z, 1.1, 45);
+    spawn({ x: p.x, y: p.y, z: p.z, s0: 11 * k, s1: 15 * k, life: 0.055, c0: [2.4, 2, 1.3], a0: 1, add: true });
+    for (let i = 1; i <= 3; i++) spawn({ x: p.x + dir.x * 4.5 * i * k, y: p.y + dir.y * 4.5 * i * k, z: p.z + dir.z * 4.5 * i * k, s0: (8 - i * 1.6) * k, s1: (10 - i * 2) * k, life: 0.045 + i * 0.008, c0: [2.2, 1.4, 0.55], a0: 0.95, add: true });
+    for (let i = 0; i < (big ? 6 : 2); i++) spawn({ x: p.x + dir.x * 3, y: p.y, z: p.z + dir.z * 3, vx: dir.x * (14 + rnd() * 26) + (rnd() - 0.5) * 10, vy: 3 + rnd() * 5, vz: dir.z * (14 + rnd() * 26) + (rnd() - 0.5) * 10,
+      drag: 2.2, s0: 4 * k, s1: (14 + rnd() * 8) * k, life: (big ? 2 : 1.1) + rnd() * 1.2, c0: [0.72, 0.7, 0.66], c1: [0.55, 0.53, 0.5], a0: big ? 0.5 : 0.4, t: -0.03 - rnd() * 0.05 });
+    if (big) flashLight(p.x + dir.x * 6, p.y + 2, p.z + dir.z * 6, 1.5, 55);
+  }
+  // A shell's hit, unlike a blast: a white flash, sparks, earth thrown up (or, on armour, sparks and a black puff), then
+  // dust that hangs over the spot for a few seconds.
+  function impactFx(x, y, z, onArmour) {
+    spawn({ x, y: y + 2, z, s0: 9, s1: 17, life: 0.07, c0: [2.6, 2.3, 1.8], a0: 1, add: true });
+    spawn({ x, y: y + 3, z, s0: 5, s1: 11, life: 0.22, c0: FIRE[0], c1: FIRE[2], cK: 1.5, a0: 0.9, add: true });
+    for (let i = 0; i < 9; i++) {
+      const a = rnd() * 6.28, sp = 30 + rnd() * 60;
+      spawn({ x, y: y + 2, z, vx: Math.cos(a) * sp, vy: 25 + rnd() * 55, vz: Math.sin(a) * sp, grav: 220, floor: y - 3, s0: 1.4, s1: 0.6, life: 0.28 + rnd() * 0.2, c0: [2.2, 1.6, 0.8], a0: 1, add: true });
+    }
+    if (onArmour) {
+      for (let i = 0; i < 3; i++) spawn({ x: x + (rnd() - 0.5) * 4, y: y + 3, z: z + (rnd() - 0.5) * 4, vx: (rnd() - 0.5) * 8, vy: 9 + rnd() * 8, vz: (rnd() - 0.5) * 8, drag: 0.9,
+        s0: 5, s1: 16 + rnd() * 8, life: 1.6 + rnd() * 1.2, c0: [0.13, 0.12, 0.11], c1: [0.36, 0.34, 0.32], a0: 0.7, t: 0.05 });
+      flashLight(x, y + 6, z, 0.9, 40);
+      return;
+    }
+    for (let i = 0; i < 7; i++) {   // clods of earth
+      const a = rnd() * 6.28, sp = 14 + rnd() * 30;
+      spawn({ x, y: y + 1, z, vx: Math.cos(a) * sp, vy: 45 + rnd() * 50, vz: Math.sin(a) * sp, grav: 180, floor: y - 1, drag: 0.3, s0: 1.8, s1: 1.4, life: 0.8 + rnd() * 0.5, c0: [0.24, 0.17, 0.11], a0: 1, a1: 1, fixed: true });
+    }
+    for (let i = 0; i < 4; i++) spawn({ x: x + (rnd() - 0.5) * 3, y: y + 2, z: z + (rnd() - 0.5) * 3, vx: (rnd() - 0.5) * 10, vy: 26 + rnd() * 22, vz: (rnd() - 0.5) * 10, drag: 3,   // the spray of earth
+      s0: 4, s1: 12, life: 0.7 + rnd() * 0.3, c0: [0.42, 0.3, 0.2], a0: 0.8 });
+    for (let i = 0; i < 4; i++) {   // the dust that hangs there afterwards
+      const a = rnd() * 6.28, sp = 6 + rnd() * 10;
+      spawn({ x, y: y + 2, z, vx: Math.cos(a) * sp, vy: 3 + rnd() * 5, vz: Math.sin(a) * sp, drag: 1.1, s0: 7, s1: 24 + rnd() * 12, life: 2.6 + rnd() * 1.6, c0: [0.6, 0.47, 0.35], a0: 0.4, t: 0.08 + rnd() * 0.1 });
+    }
+    flashLight(x, y + 6, z, 1, 45);
   }
   function dust(x, y, z, k, wet) {
     if (wet) spawn({ x, y: WL + 0.5, z, vx: (rnd() - 0.5) * 10, vy: 6 + rnd() * 6, vz: (rnd() - 0.5) * 10, drag: 2.5, s0: 3, s1: 9, life: 0.6, c0: [0.85, 0.88, 0.85], a0: 0.6 * k });
@@ -844,12 +1161,17 @@ const R3D = (() => {
   function buildWorld() {
     if (world) { scene.remove(world.root); world.root.traverse((o) => { if (o.geometry && !o.geometry.__shared) o.geometry.dispose(); }); }
     SCORCH.length = 0; parts.length = 0; dugQ.length = 0;
+    GW = null; WCOV = null;
     buildHeights();
+    buildDecks();
+    WCOV = waterCover();
     const root = new T3.Group();
     const ground = buildGround();
     root.add(ground.mesh); root.add(ground.shroud);
-    root.add(buildWater());
-    root.add(buildBridges());
+    const water = buildWater();
+    root.add(water);
+    const bridges = buildBridges();
+    root.add(bridges);
     const scen = buildScenery();
     root.add(scen.grp);
     const bbAdd = billboards(Q.parts, materials().glow, true), bbAlpha = billboards(Q.parts, materials().puff, false), str = streaks(600);
@@ -865,8 +1187,9 @@ const R3D = (() => {
     root.add(rings);
     for (let i = 0; i < 4; i++) { const light = new T3.PointLight(srgb('#ffb060'), 0, 60, 1.6); root.add(light); LIGHTS[i] = { light, t: 1, life: 1, p: 0 }; }
     const ghost = new T3.Group(); root.add(ghost);
+    const units = new T3.Group(); root.add(units);   // the batched units and structures (batchUnits)
     scene.add(root);
-    world = { G, root, ground, scen, bbAdd, bbAlpha, str, blobs, rings, ghost, objs: new Map(), wrecks: [], seenFx: new WeakSet(), shots: new WeakMap(), ghostKey: '' };
+    world = { G, root, units, batches: new Map(), ground, water, bridges, scen, bbAdd, bbAlpha, str, blobs, rings, ghost, objs: new Map(), wrecks: [], seenFx: new WeakSet(), shots: new WeakMap(), ghostKey: '' };
     oreSig = -1; shroudSig = -1;
     shroudUpdate(true);
     oreUpdate(performance.now());
@@ -908,19 +1231,84 @@ const R3D = (() => {
   // screen (CSS px) -> the view plane, as ui.js's units: the 3D camera's screen at zoom cam.z
   const viewOf = (sx, sy) => [camState.x + sx / camState.z, camState.y + sy / camState.z];
   const _ray = new T3.Raycaster();
+  // The camera exactly as the last frame was drawn (screen shake included), and the view it was drawn for: a tap on that
+  // frame is read through it. (If ui.js has moved the view since, the camera is placed again, holding its height.)
+  const drawn = { cam: null, x: NaN, y: NaN, z: NaN, W: 0, H: 0 };
+  let shakeOff = 0;   // how far the screen shake moved the camera for the frame drawn last
   function s2w(sx, sy, cam, W, H) {
     if (!world) return null;
-    placeCamera(cam, W, H, 'hold');   // the camera as drawn (a tap must not advance its easing)
-    _ray.setFromCamera(new T3.Vector2(sx / W * 2 - 1, 1 - sy / H * 2), camera);
+    let c = camera;
+    if (drawn.cam && cam.x === drawn.x && cam.y === drawn.y && cam.z === drawn.z && W === drawn.W && H === drawn.H) c = drawn.cam;
+    else placeCamera(cam, W, H, 'hold');   // (a tap must not advance the camera's easing)
+    _ray.setFromCamera(new T3.Vector2(sx / W * 2 - 1, 1 - sy / H * 2), c);
     const o = _ray.ray.origin, d = _ray.ray.direction;
-    // march down the ray until it is under the ground (pickY), then halve the step to the crossing
-    let t = 0, prev = 0, hit = false;
-    const above = (tt) => { const x = o.x + d.x * tt, y = o.z + d.z * tt; return o.y + d.y * tt - pickY(x, y); };
-    for (let i = 0; i < 400; i++) { t += 6 + t * 0.004; if (above(t) <= 0) { hit = true; break; } prev = t; }
-    if (!hit) { const k = -o.y / d.y; return { x: o.x + d.x * k, y: o.z + d.z * k }; }
-    let lo = prev, hi = t;
-    for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (above(m) > 0) lo = m; else hi = m; }
-    return { x: o.x + d.x * hi, y: o.z + d.z * hi };
+    // the first thing drawn along the ray: the ground's triangles, the bridges' boxes, the water where it shows
+    let t = rayGround(o, d);
+    for (const b of PICKBOX) t = Math.min(t, rayBox(o, d, b));
+    if (d.y < 0) {
+      const tw = (WL - o.y) / d.y, x = o.x + d.x * tw, y = o.z + d.z * tw;
+      if (tw < t && inside(x, y) && WCOV[cellOfPos(x, y)] && meshY(x, y) < WL) t = tw;
+    }
+    if (t === Infinity) {   // off the map's mesh (the rim): march down the ray to the ground there
+      let tt = 0, prev = 0, hit = false;
+      const above = (k) => o.y + d.y * k - groundY(o.x + d.x * k, o.z + d.z * k);
+      for (let i = 0; i < 400; i++) { tt += 6 + tt * 0.004; if (above(tt) <= 0) { hit = true; break; } prev = tt; }
+      if (!hit) { const k = -o.y / d.y; return { x: o.x + d.x * k, y: o.z + d.z * k }; }
+      let lo = prev, hi = tt;
+      for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (above(m) > 0) lo = m; else hi = m; }
+      t = hi;
+    }
+    return { x: o.x + d.x * t, y: o.z + d.z * t };
+  }
+  // The ray against the ground's triangles inside the map: square by square along its path (a grid walk), from where it
+  // comes down under the highest ground to where it is under the lowest.
+  function rayTri(o, d, ax, ay, az, bx, by, bz, cx, cy, cz) {   // Moller-Trumbore; Infinity if missed
+    const e1x = bx - ax, e1y = by - ay, e1z = bz - az, e2x = cx - ax, e2y = cy - ay, e2z = cz - az;
+    const px = d.y * e2z - d.z * e2y, py = d.z * e2x - d.x * e2z, pz = d.x * e2y - d.y * e2x, det = e1x * px + e1y * py + e1z * pz;
+    if (Math.abs(det) < 1e-12) return Infinity;
+    const inv = 1 / det, tx = o.x - ax, ty = o.y - ay, tz = o.z - az, u = (tx * px + ty * py + tz * pz) * inv;
+    if (u < -1e-7 || u > 1 + 1e-7) return Infinity;
+    const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x, v = (d.x * qx + d.y * qy + d.z * qz) * inv;
+    if (v < -1e-7 || u + v > 1 + 1e-7) return Infinity;
+    const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
+    return t >= 0 ? t : Infinity;
+  }
+  function rayGround(o, d) {
+    if (!GW || d.y >= 0) return Infinity;
+    if (!GW.lo) { let lo = Infinity, hi = -Infinity; for (const v of GW.ys) { lo = Math.min(lo, v); hi = Math.max(hi, v); } GW.lo = lo; GW.hi = hi; }
+    const n0 = H.n, n = GW.n, Y = GW.ys, xs = GW.xs;
+    const t0 = Math.max(0, (GW.hi + 1 - o.y) / d.y), t1 = (GW.lo - 1 - o.y) / d.y;
+    let i = Math.floor((o.x + d.x * t0) / STEP), j = Math.floor((o.z + d.z * t0) / STEP);
+    const si = d.x > 0 ? 1 : -1, sj = d.z > 0 ? 1 : -1;
+    let tx = d.x ? ((si > 0 ? (i + 1) * STEP : i * STEP) - o.x) / d.x : Infinity, tz = d.z ? ((sj > 0 ? (j + 1) * STEP : j * STEP) - o.z) / d.z : Infinity;
+    const dx = d.x ? STEP / Math.abs(d.x) : Infinity, dz = d.z ? STEP / Math.abs(d.z) : Infinity;
+    let tc = t0;
+    for (let it = 0; it < 6000 && tc <= t1; it++) {
+      if (i >= 0 && j >= 0 && i < n0 - 1 && j < n0 - 1) {
+        const I = i + PC, J = j + PC, k = J * n + I, x0 = xs[I], x1 = xs[I + 1], z0 = xs[J], z1 = xs[J + 1];
+        const a = Y[k], b = Y[k + 1], c = Y[k + n], e = Y[k + n + 1];
+        let t;
+        if ((I + J) % 2) t = Math.min(rayTri(o, d, x0, a, z0, x0, c, z1, x1, b, z0), rayTri(o, d, x1, b, z0, x0, c, z1, x1, e, z1));
+        else t = Math.min(rayTri(o, d, x0, a, z0, x0, c, z1, x1, e, z1), rayTri(o, d, x0, a, z0, x1, e, z1, x1, b, z0));
+        if (t < Infinity) return t;
+      } else if ((i < 0 && si < 0) || (j < 0 && sj < 0) || (i >= n0 - 1 && si > 0) || (j >= n0 - 1 && sj > 0)) return Infinity;   // left the map
+      if (tx < tz) { tc = tx; tx += dx; i += si; } else { tc = tz; tz += dz; j += sj; }
+    }
+    return Infinity;
+  }
+  function rayBox(o, d, b) {   // a box turned by b.a about the up axis; Infinity if missed
+    const c = Math.cos(b.a), s = Math.sin(b.a), ox = o.x - b.x, oz = o.z - b.z;
+    // into the box's own frame (three.js turns by +a about y: x' = x cos a + z sin a, z' = -x sin a + z cos a; this undoes it)
+    const lo = [ox * c - oz * s, o.y - b.y, ox * s + oz * c], ld = [d.x * c - d.z * s, d.y, d.x * s + d.z * c], hs = [b.hx, b.hy, b.hz];
+    let tn = -Infinity, tf = Infinity;
+    for (let k = 0; k < 3; k++) {
+      if (Math.abs(ld[k]) < 1e-12) { if (Math.abs(lo[k]) > hs[k]) return Infinity; continue; }
+      let ta = (-hs[k] - lo[k]) / ld[k], tb = (hs[k] - lo[k]) / ld[k];
+      if (ta > tb) { const q = ta; ta = tb; tb = q; }
+      tn = Math.max(tn, ta); tf = Math.min(tf, tb);
+      if (tn > tf) return Infinity;
+    }
+    return tf < 0 ? Infinity : Math.max(0, tn);
   }
   // A unit's spot on the view plane, raised by h (ui.js unitSpot), and a structure's box there (ui.js bldBox).
   function unitSpot(e, h) {
@@ -965,7 +1353,8 @@ const R3D = (() => {
       if (!o) {
         try { o = e.kind === 'bld' ? makeBuilding(e) : makeUnit(e); } catch (err) { console.warn('r3d model', e.type, err); continue; }
         o.shots = e.shots || 0; o.recoil = 0; o.tilt = new T3.Quaternion(); o.px = e.x; o.py = e.y; o.dustT = 0;
-        objs.set(e.id, o); world.root.add(o.root);
+        o.rad = e.kind === 'bld' ? Math.max(e.w, e.h) * CELL * 0.75 + o.h : (o.len || 16) + 10;
+        objs.set(e.id, o);   // (a rig, not in the scene: batchUnits draws its meshes)
       }
       live.add(e.id);
       o.e = e; o.seenT = now;
@@ -975,6 +1364,10 @@ const R3D = (() => {
       if (e.kind === 'unit' && e.cls !== 'air' && nBlob < 600) {
         const r = (e.def.r || 6) * (e.cls === 'inf' ? 1.3 : 2.1);
         m4.makeScale(r * 1.2, 1, r).premultiply(new T3.Matrix4().makeRotationY(-(e.face || 0))).setPosition(e.x, o.root.position.y + 0.35, e.y);
+        blobs.setMatrixAt(nBlob++, m4);
+      }
+      else if (e.kind === 'bld' && nBlob < 600 && !e.def.wall) {   // under a structure too: dark where it meets the ground
+        m4.makeScale(e.w * CELL * 1.25, 1, e.h * CELL * 1.25).setPosition((e.cx + e.w / 2) * CELL, o.root.position.y + 0.35, (e.cy + e.h / 2) * CELL);
         blobs.setMatrixAt(nBlob++, m4);
       }
       if (sel.has(e)) {
@@ -993,13 +1386,47 @@ const R3D = (() => {
     for (const [id, o] of objs) {
       if (live.has(id)) continue;
       objs.delete(id);
-      world.root.remove(o.root);
       const e = o.e;
       if (!e.alive && e.hp <= 0) death(o, e);
     }
     blobs.count = nBlob; blobs.instanceMatrix.needsUpdate = true;
     rings.count = nRing; rings.instanceMatrix.needsUpdate = true; if (rings.instanceColor) rings.instanceColor.needsUpdate = true;
     stats.units = objs.size;
+  }
+  // Units and structures are drawn batched: every mesh of every rig on screen (or just off it, for shadows) goes into one
+  // instanced mesh per geometry and material (a type's hull in one side's colours, its turret, ...), its place copied from
+  // the rig, so each part still moves and turns on its own. A few dozen draw calls however big the battle.
+  const _frus = new T3.Frustum(), _sph = new T3.Sphere(), _pm = new T3.Matrix4();
+  function batchUnits() {
+    const B = world.batches;
+    for (const b of B.values()) b.n = 0;
+    _frus.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let drawn = 0;
+    for (const o of world.objs.values()) {
+      _sph.center.copy(o.root.position); _sph.radius = o.rad + 60;   // (60: a shadow falling into view from just off it)
+      if (!_frus.intersectsSphere(_sph)) continue;
+      drawn++;
+      if (!o.meshes) { o.meshes = []; o.root.traverse((m) => { if (m.isMesh) o.meshes.push(m); }); }
+      for (const m of o.meshes) {
+        const key = m.geometry.id + '|' + m.material.id + '|' + m.layers.mask + '|' + (m.castShadow ? 1 : 0);
+        let b = B.get(key);
+        if (!b || b.n >= b.cap) b = growBatch(B, key, m, b);
+        m.matrixWorld.toArray(b.im.instanceMatrix.array, b.n * 16);
+        b.n++;
+      }
+    }
+    for (const b of B.values()) { b.im.count = b.n; b.im.visible = b.n > 0; if (b.n) b.im.instanceMatrix.needsUpdate = true; }
+    stats.batches = B.size; stats.drawnUnits = drawn;
+  }
+  function growBatch(B, key, m, old) {
+    const cap = old ? old.cap * 2 : 8, im = new T3.InstancedMesh(m.geometry, m.material, cap);
+    im.instanceMatrix.setUsage(T3.DynamicDrawUsage);
+    im.castShadow = m.castShadow; im.receiveShadow = m.receiveShadow; im.layers.mask = m.layers.mask; im.frustumCulled = false; im.matrixAutoUpdate = false;
+    if (old) { im.instanceMatrix.array.set(old.im.instanceMatrix.array); world.units.remove(old.im); old.im.dispose(); }
+    world.units.add(im);
+    const b = { im, cap, n: old ? old.n : 0 };
+    B.set(key, b);
+    return b;
   }
   function syncUnit(o, e, dt) {
     const air = e.cls === 'air' && isAirborne(e);
@@ -1009,7 +1436,9 @@ const R3D = (() => {
     const yaw = -(e.face || 0);
     if (!air && e.cls !== 'inf') {
       const L = o.len * 0.45, c = Math.cos(e.face || 0), s = Math.sin(e.face || 0);
-      const f = unitY(e.x + c * L, e.y + s * L), b = unitY(e.x - c * L, e.y - s * L), l = unitY(e.x + s * L * 0.8, e.y - c * L * 0.8), r = unitY(e.x - s * L * 0.8, e.y + c * L * 0.8);
+      // (on a deck, a corner over its edge stays on the deck: the parapets hold the hull level)
+      const onDeck = !!deckOf(e.x, e.y), uy = (x, y) => (onDeck && !deckOf(x, y) ? DECK : unitY(x, y));
+      const f = uy(e.x + c * L, e.y + s * L), b = uy(e.x - c * L, e.y - s * L), l = uy(e.x + s * L * 0.8, e.y - c * L * 0.8), r = uy(e.x - s * L * 0.8, e.y + c * L * 0.8);
       const pitch = Math.atan2(f - b, 2 * L), roll = Math.atan2(l - r, 1.6 * L);
       _q.setFromEuler(new T3.Euler(roll * 0.9, yaw, pitch, 'YXZ'));
       o.tilt.slerp(_q, Math.min(1, dt * 10));
@@ -1022,14 +1451,17 @@ const R3D = (() => {
     // turret and recoil
     if (o.turret) o.turret.rotation.y = -((e.tface !== undefined ? e.tface : e.face) - (e.face || 0));
     if ((e.shots || 0) !== o.shots) {
-      o.shots = e.shots || 0; o.recoil = 1;
+      o.shots = e.shots || 0; o.recoilT = 0;
+      o.root.updateMatrixWorld();
       fireFx(o, e);
     }
-    if (o.recoil > 0) {
-      o.recoil = Math.max(0, o.recoil - dt / 0.28);
-      const k = o.recoil * o.recoil;
-      if (o.barrel) o.barrel.position.x = -k * (e.def.size && e.def.size.heavy ? 3.2 : 2.4);
-      if (o.turret) o.turret.position.x = -k * 0.7;
+    // the shot: the gun snaps back at once and runs out again over about 0.4 s; the hull rocks back on its suspension
+    if (o.recoilT !== undefined && o.recoilT < 1.2) {
+      o.recoilT += dt;
+      const t = o.recoilT, k = t < 0.03 ? t / 0.03 : Math.exp(-(t - 0.03) / 0.11);
+      if (o.barrel) o.barrel.position.x = -k * (e.def.size && e.def.size.heavy ? 3.4 : 2.6);
+      if (o.turret && !o.blender) o.turret.position.x = -k * 0.7;
+      if (e.cls !== 'inf' && !air) o.body.rotation.z = Math.sin(t * 17) * Math.exp(-t * 5.5) * 0.045;
     }
     // soldiers: the walk and the aim (the game's own poses)
     if (o.inf) {
@@ -1043,7 +1475,7 @@ const R3D = (() => {
       o.dustT -= mv;
       if (o.dustT <= 0) {
         o.dustT = 5;
-        const c = cellOfPos(e.x, e.y), wet = G.ford && G.ford[c], deck = isBridgeCell(c);
+        const c = cellOfPos(e.x, e.y), wet = G.ford && G.ford[c], deck = !!deckOf(e.x, e.y);
         if (!deck) {
           const bx = e.x - Math.cos(e.face) * o.len * 0.5, by = e.y - Math.sin(e.face) * o.len * 0.5;
           dust(bx, o.root.position.y, by, Math.min(1.6, mv / dt / 50), wet);
@@ -1056,11 +1488,19 @@ const R3D = (() => {
     const w = e.def.weapon;
     if (!w || w.proj === 'tesla') return;
     const src = o.barrel || o.body;
-    _p.copy(o.tip); src.localToWorld(_p);
+    _p.copy(o.tip);
+    if (o.tips) _p.z = o.tips[(o.shots || 0) % 2];   // twin guns: each in turn
+    src.localToWorld(_p);
     _d.set(1, 0, 0).applyQuaternion((o.turret || o.body).getWorldQuaternion(_q2)).normalize();
     const big = w.proj === 'shell' || w.proj === 'artyshell';
     muzzleFlash(_p, _d, big);
-    if (big && e.cls !== 'inf') { for (let i = 0; i < 3; i++) dust(e.x + (rnd() - 0.5) * 16, o.root.position.y, e.y + (rnd() - 0.5) * 16, 1.2, false); }
+    if (big && e.cls !== 'inf') {   // the blast kicks dust off the ground under the muzzle and round the hull
+      const gx = _p.x - _d.x * 2, gz = _p.z - _d.z * 2, gy = unitY(gx, gz);
+      for (let i = 0; i < 7; i++) {
+        const a = Math.atan2(_d.z, _d.x) + (rnd() - 0.5) * 2.6, sp = 18 + rnd() * 26;
+        spawn({ x: gx, y: gy + 1.5, z: gz, vx: Math.cos(a) * sp, vy: 2 + rnd() * 4, vz: Math.sin(a) * sp, drag: 2.4, s0: 4, s1: 15 + rnd() * 8, life: 1.3 + rnd() * 1.1, c0: [0.66, 0.52, 0.38], a0: 0.34 });
+      }
+    }
   }
   function syncBuilding(o, e, dt) {
     const base = Math.max(...[[0.15, 0.15], [0.85, 0.15], [0.15, 0.85], [0.85, 0.85], [0.5, 0.5]].map(([u, v]) => unitY((e.cx + e.w * u) * CELL, (e.cy + e.h * v) * CELL)));
@@ -1138,7 +1578,11 @@ const R3D = (() => {
       const lift = fx.lift || 0;
       switch (fx.type) {
         case 'expl':
-          if (!seen.has(fx)) { seen.add(fx); explosion(fx.x, gh(fx.x, fx.y) + lift, fx.y, fx.size || 8, { scorch: !lift }); }
+          if (!seen.has(fx)) {
+            seen.add(fx);
+            if ((fx.size || 8) <= 7 && !fx.debris) impactFx(fx.x, gh(fx.x, fx.y) + lift, fx.y, lift > 0);   // a shell's hit (world.js impact)
+            else explosion(fx.x, gh(fx.x, fx.y) + lift, fx.y, fx.size || 8, { scorch: !lift });
+          }
           break;
         case 'smoke':
           if (!seen.has(fx)) {
@@ -1288,16 +1732,24 @@ const R3D = (() => {
     if (fps < 28) {
       gov.good = 0;
       if (Q.scale > 0.61) Q.scale = Math.max(0.6, +(Q.scale - 0.1).toFixed(2));
-      else if (Q.shadow > 512) { Q.shadow >>= 1; sun.shadow.mapSize.set(Q.shadow, Q.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+      else if (Q.shadow > 512) setShadow(Q.shadow >> 1);
+      else if (Q.shadow) setShadow(0);   // no shadow map at all: the contact shadows under units and structures stay
       else if (Q.parts > 600) Q.parts = Math.max(600, Math.round(Q.parts * 0.7));
       else return;
       gov.level++;
     } else if (fps > 52 && ++gov.good >= 5 && Q.scale < Q0.scale) { gov.good = 0; Q.scale = Math.min(Q0.scale, +(Q.scale + 0.1).toFixed(2)); gov.level--; }
   }
+  // the sun's shadow map at this size, or none (0: every material's shader is rebuilt once, without shadow lookups)
+  function setShadow(size) {
+    Q.shadow = size;
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    if (size) sun.shadow.mapSize.set(size, size);
+    sun.castShadow = !!size;
+  }
   const fpsWin = [];
   function statsBox(ctx, st) {
     const fps = fpsWin.length > 1 ? (fpsWin.length - 1) / ((fpsWin[fpsWin.length - 1] - fpsWin[0]) / 1000) : 0;
-    const lines = [`3D ${fps.toFixed(0)} fps  draw ${stats.ms.toFixed(1)} ms`, `calls ${stats.calls}  tris ${(stats.tris / 1000).toFixed(0)}k`, `units+blds ${stats.units}  parts ${stats.parts}`, `px ${renderer.getPixelRatio().toFixed(2)}  shadow ${Q.shadow}  q-${gov.level}${PINNED ? ' pinned' : ''}`];
+    const lines = [`3D ${fps.toFixed(0)} fps  draw ${stats.ms.toFixed(1)} ms`, `calls ${stats.calls}  tris ${(stats.tris / 1000).toFixed(0)}k`, `units+blds ${stats.units}  parts ${stats.parts}`, `px ${renderer.getPixelRatio().toFixed(2)}  shadow ${Q.shadow || 'off'}  q-${gov.level}${PINNED ? ' pinned' : ''}`];
     ctx.font = '11px monospace'; ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(4, 4, 190, lines.length * 13 + 6);
     ctx.fillStyle = '#cfe'; lines.forEach((l, i) => ctx.fillText(l, 8, 17 + i * 13));
   }
@@ -1325,9 +1777,14 @@ const R3D = (() => {
     shroudUpdate(false);
     oreUpdate(now);
     placeCamera(cam, W, H, true);
-    if (shake > 0.3) { camera.position.x += (rnd() - 0.5) * shake * 0.8; camera.position.y += (rnd() - 0.5) * shake * 0.8; camera.updateMatrixWorld(); }
+    shakeOff = 0;
+    if (shake > 0.3) { const ox = (rnd() - 0.5) * shake * 0.8, oy = (rnd() - 0.5) * shake * 0.8; camera.position.x += ox; camera.position.y += oy; camera.updateMatrixWorld(); shakeOff = Math.hypot(ox, oy); }
+    if (!drawn.cam) drawn.cam = camera.clone();
+    drawn.cam.copy(camera); drawn.cam.updateMatrixWorld(); drawn.cam.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+    Object.assign(drawn, { x: cam.x, y: cam.y, z: cam.z, W, H });
     world.bbAdd.clear(); world.bbAlpha.clear(); world.str.clear();
     syncEntities(dt, now);
+    batchUnits();
     syncEffects(dt);
     stepParts(dt);
     stepWrecks(dt);
@@ -1349,7 +1806,23 @@ const R3D = (() => {
   return {
     on: true, draw, s2w, unitSpot, groundSpot, bldBox,
     ready: () => ready && !!world && world.G === G,
-    stats, groundY, unitY, pickY, toScreen,
+    stats, groundY, unitY, pickY, meshY, toScreen,
+    decks: () => DECKS, shakeOff: () => shakeOff, quality: () => ({ level: gov.level, scale: Q.scale, shadow: Q.shadow, parts: Q.parts, pinned: PINNED }),
+    // what each part of the scene adds to a frame (draw calls, triangles; the shadow pass included): drawn once whole, then
+    // once without each part
+    countTris() {
+      if (!world) return null;
+      const r = renderer, measure = () => { r.info.reset(); r.render(scene, camera); return [r.info.render.calls, r.info.render.triangles]; };
+      const parts = { ground: [world.ground.mesh], shroud: [world.ground.shroud], water: [world.water], bridges: [world.bridges], scenery: [world.scen.grp],
+        units: [world.units], particles: [world.bbAdd.mesh, world.bbAlpha.mesh, world.str.mesh], marks: [world.blobs, world.rings] };
+      const all = measure(), out = { all };
+      for (const [k, list] of Object.entries(parts)) {
+        const was = list.map((o) => o.visible); list.forEach((o) => { o.visible = false; });
+        const m = measure(); list.forEach((o, i) => { o.visible = was[i]; });
+        out[k] = [all[0] - m[0], all[1] - m[1]];
+      }
+      return out;
+    },
     get camera() { return camera; }, get scene() { return scene; }, get world() { return world; },
   };
 })();
