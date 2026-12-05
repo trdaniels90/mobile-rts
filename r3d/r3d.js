@@ -1205,7 +1205,8 @@ const R3D = (() => {
     const ghost = new T3.Group(); root.add(ghost);
     const units = new T3.Group(); root.add(units);   // the batched units and structures (batchUnits)
     scene.add(root);
-    world = { G, root, units, batches: new Map(), ground, water, bridges, scen, bbAdd, bbAlpha, str, blobs, rings, ghost, objs: new Map(), wrecks: [], seenFx: new WeakSet(), shots: new WeakMap(), ghostKey: '' };
+    const walls = new T3.Group(); root.add(walls);   // walls and gates (syncWalls)
+    world = { G, root, units, walls, wallSig: '', gateOpen: new Map(), batches: new Map(), ground, water, bridges, scen, bbAdd, bbAlpha, str, blobs, rings, ghost, objs: new Map(), wrecks: [], seenFx: new WeakSet(), shots: new WeakMap(), ghostKey: '' };
     oreSig = -1; shroudSig = -1;
     shroudUpdate(true);
     oreUpdate(performance.now());
@@ -1686,7 +1687,14 @@ const R3D = (() => {
   const ghostMat = { ok: null, bad: null };
   function syncGhost() {
     const pl = G.place, g = world.ghost;
-    const key = pl && pl.type && BUILD_DEFS[pl.type] && pl.cx !== undefined ? `${pl.type}:${pl.cx}:${pl.cy}:${pl.ok}` : '';
+    // a line of wall being dragged out (ui.js): the cells it would take, green where a piece can stand
+    let wcells = null;
+    if (pl && pl.wall && WALLS[pl.wall] && pl.ax !== undefined) {
+      const team = G.teams[G.me], blds = buildingsOf(team.id);
+      wcells = wallLine(pl.wall, pl.ax, pl.ay, pl.bx, pl.by).map((c) => [c, WALLS[pl.wall].gate ? gateCellOk(team, c, blds) : wallOk(team, c, blds)]);
+    }
+    const key = wcells ? 'w' + wcells.map(([c, ok]) => c + (ok ? '+' : '-')).join(',')
+      : pl && pl.type && BUILD_DEFS[pl.type] && pl.cx !== undefined ? `${pl.type}:${pl.cx}:${pl.cy}:${pl.ok}` : '';
     if (key === world.ghostKey) return;
     world.ghostKey = key;
     while (g.children.length) g.remove(g.children[0]);
@@ -1695,6 +1703,11 @@ const R3D = (() => {
       ghostMat.ok = new T3.MeshBasicMaterial({ color: srgb('#4cff6a'), transparent: true, opacity: 0.4, depthWrite: false });
       ghostMat.bad = new T3.MeshBasicMaterial({ color: srgb('#ff4a3a'), transparent: true, opacity: 0.45, depthWrite: false });
     }
+    const cellQ = (x, y, ok) => {
+      const q = new T3.Mesh(shared.cellQuad || (shared.cellQuad = Object.assign(new T3.PlaneGeometry(CELL - 2, CELL - 2).rotateX(-Math.PI / 2), { __shared: true })), ok ? ghostMat.ok : ghostMat.bad);
+      q.position.set(x, pickY(x, y) + 0.7, y); g.add(q);
+    };
+    if (wcells) { for (const [c, ok] of wcells) cellQ((cellX(c) + 0.5) * CELL, (cellY(c) + 0.5) * CELL, ok); return; }
     const d = BUILD_DEFS[pl.type], team = G.teams[G.me];
     const fake = { type: pl.type, team: G.me, faction: team.faction, cx: pl.cx, cy: pl.cy, w: d.w, h: d.h, x: (pl.cx + d.w / 2) * CELL, y: (pl.cy + d.h / 2) * CELL, hp: 1, maxHp: 1, buildT: 1, def: d };
     try {
@@ -1705,12 +1718,86 @@ const R3D = (() => {
       g.add(o.root);
     } catch (_) {}
     // the footprint, cell by cell
-    for (let j = 0; j < d.h; j++) for (let i = 0; i < d.w; i++) {
-      const x = (pl.cx + i + 0.5) * CELL, y = (pl.cy + j + 0.5) * CELL;
-      const q = new T3.Mesh(shared.cellQuad || (shared.cellQuad = Object.assign(new T3.PlaneGeometry(CELL - 2, CELL - 2).rotateX(-Math.PI / 2), { __shared: true })), pl.ok ? ghostMat.ok : ghostMat.bad);
-      q.position.set(x, pickY(x, y) + 0.7, y);
-      g.add(q);
+    for (let j = 0; j < d.h; j++) for (let i = 0; i < d.w; i++) cellQ((pl.cx + i + 0.5) * CELL, (pl.cy + j + 0.5) * CELL, pl.ok);
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Walls and gates (world.js placeWalls: G.wall, G.wallTeam, G.wallHp; not entities): a post in each cell and a length of
+  // wall to each neighbour it joins (as ui.js's mask: the four sides, and corners where no side joins), boxes in one
+  // instanced mesh coloured per box. A gate: posts at its ends, and a barrier in its owner's colour that sinks while one of
+  // its side is beside it. Rebuilt only when what shows changes (a piece built, hurt, destroyed, uncovered, a gate moving).
+  // ---------------------------------------------------------------------------------------------------------------
+  const WALL_LOOK = { 1: ['#b5a27a', 9, 10], 2: ['#55504a', 6, 2.2], 3: ['#a8a69e', 15, 8] };   // colour, height, thickness
+  const _wc = new T3.Color(), _wm = new T3.Matrix4(), _wq = new T3.Quaternion(), _ws = new T3.Vector3(), _wp = new T3.Vector3();
+  function syncWalls(dt) {
+    if (!G.wall || (!G.wallN && !world.wallSig)) return;
+    const near = (cs, t) => {   // one of the gate's side beside it (as ui.js)
+      const xs = cs.map(cellX), ys = cs.map(cellY);
+      const x0 = Math.min(...xs) * CELL - 22, y0 = Math.min(...ys) * CELL - 22, x1 = (Math.max(...xs) + 1) * CELL + 22, y1 = (Math.max(...ys) + 1) * CELL + 22;
+      return G.entities.some((e) => e.alive && e.kind === 'unit' && !isAirborne(e) && e.x > x0 && e.x < x1 && e.y > y0 && e.y < y1 && alliedSides(e.team, t));
+    };
+    const shown = [];
+    let sig = '';
+    if (G.wallN) for (let c = 0; c < NCELLS; c++) {
+      const id = G.wall[c];
+      if (!id || !G.seen[c]) continue;
+      const d = WALL_BY_ID[id];
+      let open = 0;
+      if (d.gate && id !== 6) {
+        const want = near(gateCells(c), G.wallTeam[c]) ? 1 : 0;
+        const v0 = world.gateOpen.get(c) || 0, v = want > v0 ? Math.min(1, v0 + dt / 0.35) : Math.max(0, v0 - dt / 0.35);
+        world.gateOpen.set(c, v); open = Math.round(v * 6) / 6;
+      }
+      const hurt = G.wallHp[c] < d.hp / 2;
+      shown.push([c, id, open, hurt]);
+      sig += c + ':' + id + ':' + G.wallTeam[c] + ':' + open + (hurt ? 'h' : '') + ',';
     }
+    if (sig === world.wallSig) return;
+    world.wallSig = sig;
+    const g = world.walls;
+    while (g.children.length) { const m = g.children[0]; g.remove(m); m.dispose && m.dispose(); }
+    if (!shown.length) return;
+    const boxes = [];   // [x, y (base), z, length, height, thickness, angle, colour]
+    const at = (c) => [(cellX(c) + 0.5) * CELL, (cellY(c) + 0.5) * CELL];
+    const isWall = (x, y) => inMap(x, y) && G.wall[idx(x, y)] > 0;
+    for (const [c, id, open, hurt] of shown) {
+      const d = WALL_BY_ID[id], cx = cellX(c), cy = cellY(c), [x, y] = at(c), tm = G.teams[G.wallTeam[c]];
+      const k = hurt ? 0.65 : 1, base = unitY(x, y);
+      if (d.gate) {
+        const team = tm ? tm.pal.main : '#888';
+        if (id === 6) { boxes.push([x, base, y, 8, 18, 8, 0, '#d8b024', k]); continue; }
+        // the barrier across the gate's middle cell, along its line, sinking as it opens
+        const ang = id === 4 ? 0 : id === 5 ? Math.PI / 2 : id === 7 ? Math.PI / 4 : -Math.PI / 4, len = id >= 7 ? CELL * 1.41 + 4 : CELL + 4;
+        boxes.push([x, base - open * 9, y, len, 10, 5, ang, team, k]);
+        boxes.push([x, base - open * 9 + 10, y, len, 1.6, 5.4, ang, '#d8b024', k]);
+        continue;
+      }
+      const [col, h, th] = WALL_LOOK[id] || WALL_LOOK[3];
+      boxes.push([x, base, y, th + 1, h + (id === 2 ? 1.5 : 0.8), th + 1, 0, col, k]);   // the post
+      // lengths of wall to the east, south, south-east and south-west neighbours (each pair once), corners only where no side joins
+      // (and to a gate's end on any side: the gate draws no wall of its own)
+      for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 1], [-1, 0], [0, -1], [-1, -1], [1, -1]]) {
+        const nx = cx + dx, ny = cy + dy;
+        if (!isWall(nx, ny)) continue;
+        const nid = G.wall[idx(nx, ny)], nd = WALL_BY_ID[nid];
+        if ((dy < 0 || (dy === 0 && dx < 0)) && nid !== 6) continue;
+        if (dx && dy && (isWall(nx, cy) || isWall(cx, ny))) continue;
+        if (nd.gate && nid !== 6 && !(dx && dy && gateDiag(idx(nx, ny)) === dx * dy) && (dx && dy)) continue;
+        const [x2, y2] = at(idx(nx, ny)), mx = (x + x2) / 2, my = (y + y2) / 2, len = Math.hypot(x2 - x, y2 - y);
+        const b2 = Math.min(base, unitY(x2, y2));
+        boxes.push([mx, b2, my, len, h + Math.abs(base - unitY(x2, y2)) * 0.5, th, Math.atan2(-(y2 - y), x2 - x), col, k]);
+      }
+    }
+    const geo = shared.wallBox || (shared.wallBox = Object.assign(new T3.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), { __shared: true }));
+    const mat = shared.wallMat || (shared.wallMat = new T3.MeshLambertMaterial({ color: 0xffffff, map: materials().detail }));
+    const im = new T3.InstancedMesh(geo, mat, boxes.length);
+    im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
+    boxes.forEach(([x, y, z, l, h, t, a, col, k], i) => {
+      _wq.setFromAxisAngle(up, a); _ws.set(l, h + 4, t); _wp.set(x, y - 4, z);   // (sunk 4 into the ground, for slopes)
+      im.setMatrixAt(i, _wm.compose(_wp, _wq, _ws));
+      im.setColorAt(i, _wc.set(srgb(col)).multiplyScalar(k));
+    });
+    g.add(im);
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -1812,6 +1899,7 @@ const R3D = (() => {
     stepParts(dt);
     stepWrecks(dt);
     syncGhost();
+    syncWalls(dt);
     for (const l of LIGHTS) { l.t += dt; l.light.intensity = l.t < l.life ? l.p * 4000 * (1 - l.t / l.life) : 0; }
     drawParts(world.bbAdd, world.bbAlpha);
     world.bbAdd.done(); world.bbAlpha.done(); world.str.done();

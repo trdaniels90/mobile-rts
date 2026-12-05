@@ -197,7 +197,8 @@ const { chromium } = require('playwright');
     const sk = await page.evaluate(() => { const [vx, vy] = toView(40 * CELL, 39 * CELL); __ps.cam.z = 2.2; __ps.cam.x = vx - innerWidth / 2.2 / 2; __ps.cam.y = vy - innerHeight / 2.2 / 2; return 0; });
     await page.clock.runFor(1500);
     await page.evaluate(() => hooks.shake(40 * CELL, 39 * CELL, 12));
-    await page.clock.runFor(34);
+    // (the shake's offset is random each frame: test on a frame drawn clearly off its place)
+    for (let k = 0; k < 12; k++) { await page.clock.runFor(17); if (await page.evaluate(() => R3D.shakeOff() > 1)) break; }
     const sh = await page.evaluate(() => {
       let n = 0, worst = 0;
       // the size the frame was drawn at (ui.js's W x H), as its taps pass it; the camera as drawn, copied before any tap
@@ -270,6 +271,35 @@ const { chromium } = require('playwright');
     await page.clock.runFor(200);
     const r1 = await page.evaluate(() => { const o = R3D.world.objs.get(__cap.id); return { owner: o && o.owner, fresh: !!o && o !== __rig0, want: __cap.team + '/' + __cap.faction }; });
     say(!!c7 && !!r0 && r1.fresh && r1.owner === r1.want && r0 !== r1.owner, `captured ${air.bt}: rig ${r0} rebuilt as ${r1.owner} (fresh rig: ${r1.fresh})`);
+    // 8. walls and gates (G.wall, not entities) are drawn, follow a piece built or destroyed, and the line being dragged out shows
+    const w0 = await page.evaluate(() => {
+      ensureWalls();
+      const cy = G.entities.find((e) => e.alive && e.type === 'cy' && e.team === G.me);
+      let row = null;
+      for (let dy = 4; dy < 14 && !row; dy++) for (let dx = 0; dx < 8 && !row; dx++) {
+        const x0 = cy.cx + dx, y0 = cy.cy + cy.h + dy, cs = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => idx(x0 + k, y0));
+        if (cs.every((c) => G.terr[c] <= 1 && !G.block[c] && !G.bld[c] && !G.wall[c])) row = cs;
+      }
+      const t = G.me;
+      setWall(row[0], 3, t, 300); setWall(row[1], 3, t, 300); setWall(row[2], 1, t, 100);
+      setWall(row[3], 6, t, 600); setWall(row[4], 4, t, 600); setWall(row[5], 6, t, 600); setWall(row[6], 2, t, 40);
+      window.__wrow = row; G.seen.fill(1); G.shroudDirty = true;
+      const [vx, vy] = toView((cellX(row[3]) + 0.5) * CELL, (cellY(row[3]) + 0.5) * CELL); __ps.cam.z = 3; __ps.cam.x = vx - 540 / 3; __ps.cam.y = vy - 340 / 3;
+      return row.length;
+    });
+    await page.clock.runFor(300);
+    const wn = () => page.evaluate(() => { const m = R3D.world.walls.children[0]; return m ? m.count : 0; });
+    const n1 = await wn();
+    await page.screenshot({ path: '/tmp/claude-0/s/903845970226/scratchpad/walls.png' });
+    await page.evaluate(() => removeWall(__wrow[0]));
+    await page.clock.runFor(300);
+    const n2 = await wn();
+    await page.evaluate(() => { const r = __wrow, c = r[7]; G.place = { wall: 'concrete', ax: cellX(c), ay: cellY(c) + 1, bx: cellX(c) + 3, by: cellY(c) + 1 }; });
+    await page.clock.runFor(300);
+    const gp = await page.evaluate(() => { const n = R3D.world.ghost.children.length; G.place = null; return n; });
+    await page.clock.runFor(300);
+    const gp2 = await page.evaluate(() => R3D.world.ghost.children.length);
+    say(n1 > 7 && n2 > 0 && n2 < n1 && gp === 4 && gp2 === 0, `walls: 7 pieces (concrete, sandbags, a gate, wire) drawn as ${n1} boxes; one destroyed: ${n2}; a wall line being dragged out shows ${gp} cells, gone when placing ends (${gp2})`);
     say(errs.length === 0, '3D page: no errors ' + errs.slice(0, 3).join(' | '));
   }
   {
