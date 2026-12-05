@@ -104,3 +104,9 @@ The Naval Yard, Submarine Pen, Transports, Gunboat, Destroyer and Submarine are 
 (`src/models.js`: `navyard`, `subpen`, `shipModel`, `shipTurret`), drawn for this game in the style of its other units.
 No outside art or reference pictures were used. Their numbers follow OpenRA's Red Alert rules (GPL), as for the other
 units. The torpedo and depth-charge sounds are synthesized in `src/audio.js`.
+
+## 3D prototype (branch claude/red-horizon-3d-prototype-2x1yjx)
+
+- Three.js r187 (https://threejs.org), MIT licence (`r3d/vendor/THREE-LICENSE`), bundled as `r3d/vendor/three.min.js`.
+- Copper Bluffs map, terrain, water, bridge, effects and the voxel-to-mesh conversion: original work for this prototype.
+  Unit and structure models are the game's own voxel models (`src/models.js`).
