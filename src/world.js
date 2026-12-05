@@ -44,8 +44,10 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
     const n = teams.slice(0, i).filter((o) => o.ally === t.ally && o.faction === t.faction).length;
     if (n) { t.variant = Math.min(2, n); t.pal = FACTIONS[t.faction][n > 1 ? 'alt2' : 'alt']; }
   });
-  // (A third Allied teammate in a battle with Rebels: muted lavender, variant 3, as their teal is too near the Allied third teal. TEST)
+  // (A third Allied teammate in a battle with Rebels: dusty rose, variant 3, as their teal is too near the Allied third teal. TEST)
   if (teams.some((t) => t.faction === 'rebels')) for (const t of teams) if (t.variant === 2 && FACTIONS[t.faction].alt3) { t.variant = 3; t.pal = FACTIONS[t.faction].alt3; }
+  // (On a winter map the second Rebel is slate and the third ivory: ivory is lost against snow. TEST)
+  if (mapTheme(mapId) === 'snow') for (const t of teams) if (t.faction === 'rebels' && (t.variant === 1 || t.variant === 2)) { t.variant = 3 - t.variant; t.pal = FACTIONS.rebels[t.variant === 2 ? 'alt2' : 'alt']; }
   const fogFor = new Map();
   const fog = teams.map((t) => fogFor.get(t.ally) || fogFor.set(t.ally, new Uint8Array(NCELLS)).get(t.ally));
   G = {

@@ -17,7 +17,7 @@ const FACTIONS = {
     pal: { main: '#5b7fb0', light: '#97b4da', dark: '#36547c', deep: '#1d2f48' },
     alt: { main: '#4f9a5a', light: '#8fd09a', dark: '#2f6a3a', deep: '#173a20' },   // a teammate of the same faction: green
     alt2: { main: '#2f9e9a', light: '#72d2cc', dark: '#1d6b68', deep: '#0e3b39' },  // a third (3 v 3): teal
-    alt3: { main: '#8e86b4', light: '#beb8dc', dark: '#5c5582', deep: '#322d4c' },  // the third instead when Rebels are in the battle (their teal is too near): muted lavender (TEST)
+    alt3: { main: '#b4677e', light: '#dc9aac', dark: '#7c3e52', deep: '#45202c' },  // the third instead when Rebels are in the battle (their teal is too near): dusty rose (TEST; review 2026-12-05: lavender sat on the gems, navy read as Allied blue, copper as Soviet amber and ore)
   },
   soviets: {
     name: 'Soviets',

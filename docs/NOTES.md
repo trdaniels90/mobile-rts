@@ -4948,6 +4948,12 @@ and not a phone):
     400 HP, 1x1, needs a Barracks, range 195, air only, no power; the AA Gun's damage output (the same dmg 22, rof 0.35 and
     FLAK warhead), fired as rockets. Model `rocketemp.py` (`BLENDER:remp`): a sandbagged pit, and a turning rack of four
     tubes as its head (`HEADS.remp`, `HEAD_TIPS.remp`). The AI builds it where it built AA Guns (ai.js `aa`).
+  - **Air raid** (`tools/sim/rebels-air.js`, 2026-12-05): a Hind and a MiG sent at a structure beside the Rocket Emplacement,
+    against the powered AA Gun and the AA Gun on low power, 3 seeds. It never fires at a Heavy Tank standing in its reach, fires
+    with no power at all, and shoots down both every raid. Against the Hind its damage matches the AA Gun's (51 v 57 per second
+    in reach). Against the MiG it does about 55% (30 v 54): the jet's flares pull aside about a quarter of the rockets (flak
+    cannot be decoyed) and the slower rockets lag a fast target, so the jet dies in 16 to 18 s against 8 to 16 s. Left as it is
+    for the owner (an option: rockets the flares cannot pull, or faster ones).
   - **Mortar push recorder** (world.js `noteMortar`, `MORTAR_PUSH`): the first time two Mortar Trucks of a side, each with an
     armed escort within 5 cells, fire within 8 s of each other on a defended position (a defence, or anything within reach of
     one), logs `mortarPush` in `G.log.events` once a side, with the defender's armed units and defences by type, and the
@@ -4973,7 +4979,11 @@ and not a phone):
   uniforms, older kit, workshop-adapted civilian vehicles; faded olive and khaki, charcoal trim, rough concrete, dusty tyres; the
   team colour (teal; a neutral ivory with charcoal edging and slate for teammates; ochre, then a warm ivory, were dropped as
   their highlights read as gold ore; the minimap keeps near-neutral colours neutral, ui.js `vividOf`; in a battle with Rebels a
-  third Allied teammate is a muted lavender, variant 3 `alt3`, TEST: Rebel teal is too near the Allied third teal) on the broad
+  third Allied teammate is a dusty rose, variant 3 `alt3`, TEST: Rebel teal is too near the Allied third teal; review 2026-12-05:
+  lavender sat on the purple gems and turned violet-blue on the minimap, navy read as Allied blue, copper as Soviet amber and ore;
+  rose is clear on the field, though on the minimap its hot pink is fairly near the Soviet red. On a winter map, `theme: 'snow'`,
+  the second Rebel is slate and the third ivory, world.js newWorld, as ivory is lost on snow; slate checked against Allied blue
+  and the shroud edge on Frost) on the broad
   top panels the camera sees. Models are made in Blender by scripts in `tools/blender` (`skirmisher.py`, `routepost.py`; run
   `python3 -I <script> tools/blender/rebels`, then `splice.py src/models.js tools/blender/rebels/<x>.js <block>`); the `.blend`
   files they write are the editable sources. Paint is seeded noise in patches so the box count stays low. Drawn live (no baked
