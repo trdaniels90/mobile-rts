@@ -1823,7 +1823,7 @@ const R3D = (() => {
     on: true, draw, s2w, unitSpot, groundSpot, bldBox,
     ready: () => ready && !!world && world.G === G,
     stats, groundY, unitY, pickY, meshY, toScreen,
-    decks: () => DECKS, shakeOff: () => shakeOff, quality: () => ({ level: gov.level, scale: Q.scale, shadow: Q.shadow, parts: Q.parts, pinned: PINNED }),
+    decks: () => DECKS, shakeOff: () => shakeOff, drawnView: () => ({ W: drawn.W, H: drawn.H }), quality: () => ({ level: gov.level, scale: Q.scale, shadow: Q.shadow, parts: Q.parts, pinned: PINNED }),
     // what each part of the scene adds to a frame (draw calls, triangles; the shadow pass included): drawn once whole, then
     // once without each part
     countTris() {

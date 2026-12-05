@@ -199,10 +199,13 @@ const { chromium } = require('playwright');
     await page.evaluate(() => hooks.shake(40 * CELL, 39 * CELL, 12));
     await page.clock.runFor(34);
     const sh = await page.evaluate(() => {
-      let n = 0, worst = 0, moved = 0;
-      const still = R3D.camera.clone();
-      for (let sy = 60; sy < innerHeight - 60; sy += 40) for (let sx = 60; sx < innerWidth - 260; sx += 40) {
-        const w = R3D.s2w(sx, sy, __ps.cam, innerWidth, innerHeight), d = __disp(sx, sy, still);   // (the camera as drawn, copied before any tap)
+      let n = 0, worst = 0;
+      // the size the frame was drawn at (ui.js's W x H), as its taps pass it; the camera as drawn, copied before any tap
+      const { W, H } = R3D.drawnView(), still = R3D.camera.clone(), T = THREE, rc = new T.Raycaster();
+      for (let sy = 60; sy < H - 60; sy += 40) for (let sx = 60; sx < W - 60; sx += 40) {
+        const w = R3D.s2w(sx, sy, __ps.cam, W, H);
+        rc.setFromCamera(new T.Vector2(sx / W * 2 - 1, 1 - sy / H * 2), still);
+        const d = __ray(rc.ray.origin.clone(), rc.ray.direction.clone());
         if (!d) continue;
         n++; worst = Math.max(worst, Math.hypot(w.x - d.x, w.y - d.y));
       }

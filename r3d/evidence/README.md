@@ -12,7 +12,7 @@ not an iPhone. The iPhone Safari 30 fps target is **unverified**.
 | `stage-desktop.mp4`, `desktop-*.jpg` | Candidate 3 alone, 1280×720 |
 | `stage-phone.mp4`, `phone-*.jpg` | Candidate 3, iPhone 13 **emulation**, phone quality |
 | `closeup-shot.jpg` | Zoom 4.5: the Blender Heavy Tanks trading shots on the worn road by the bridge: muzzle flash lighting the ground, recoil, impact, lingering dust |
-| `skirmish-*.jpg` | From candidate 2 (`node r3d/tools/loop.js`); the loop was run again on candidate 3, see the PR |
+| `skirmish-*.jpg` | From candidate 2 (`node r3d/tools/loop.js`). Run again on candidate 3 (12 minutes, computer on both sides, forced end): no renderer errors, the debrief opened; 58 to 85 draw calls and 190k to 498k triangles with 64 to 128 units and structures alive (candidate 2: 253 calls, 899k at 131) |
 
 ### Frame timing (`node r3d/tools/bench.js <url> <desktop|phone> <bridge|late> 10 [r3dq=…]`)
 
