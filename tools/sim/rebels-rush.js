@@ -8,7 +8,8 @@
 // variants: 'lean' sets out the moment the second mortar is out (2 Skirmishers, 4 Militia); 'escorted' first adds 2 Pike
 // Carriers, 2 more Skirmishers, 6 more Militia and 2 Rocket Crews.
 // Per game: the build order with times, the first useful volley (the first mortar shell to hurt an enemy), the mortarPush
-// event (world.js noteMortar: two escorted mortars firing within 8 s on a defended position), and at that moment what the
+// events (world.js noteMortar: two escorted mortars firing within 8 s on a defended position; 'structure' straight at a defended
+// structure, 'unit' at a unit in a defence's reach, each logged once), and for the structure one what the
 // defender had in reach of the target (armed units within 12 cells, defences within their reach) as well as in all.
 // Ends with a table; no PASS or FAIL (a measurement).
 const vm = require('vm');
@@ -73,10 +74,13 @@ function game(foe, start, seed, variant) {
     0`);
   for (let i = 0; i < 14 * 60 * 15; i++) {
     for (let k = 0; k < 2; k++) ctx.get('update')(1 / 30);
-    const stop = run(`tick(); if (!LOG.push && G.log.mortarPush && G.log.mortarPush[ME.id] !== undefined) { const e = G.log.events.find((e) => e.kind === 'mortarPush' && e.team === ME.id); const t = buildingsOf(EN.id).concat(unitsOf(EN.id)).filter((x) => x.type === e.at).sort((a, b) => Math.min(...mortars.map((m) => Math.hypot(m.x - a.x, m.y - a.y))) - Math.min(...mortars.map((m) => Math.hypot(m.x - b.x, m.y - b.y))))[0]; LOG.push = { t: e.t, at: e.at, inReach: t ? reachOf(t) : null, all: { units: e.units, defences: e.defences } }; } !!LOG.push && G.t > LOG.push.t + 20 || G.over`);
+    // Each kind of mortarPush (world.js noteMortar: 'unit', at a unit in a defence's reach; 'structure', straight at a defended
+    // structure) as it is logged, with what the defender had in reach of the target then.
+    const stop = run(`tick(); LOG.pushes = LOG.pushes || {}; for (const e of G.log.events) if (e.kind === 'mortarPush' && e.team === ME.id && !LOG.pushes[e.on]) { const t = buildingsOf(EN.id).concat(unitsOf(EN.id)).filter((x) => x.type === e.at).sort((a, b) => Math.min(...mortars.map((m) => Math.hypot(m.x - a.x, m.y - a.y))) - Math.min(...mortars.map((m) => Math.hypot(m.x - b.x, m.y - b.y))))[0]; LOG.pushes[e.on] = { t: e.t, at: e.at, inReach: t ? reachOf(t) : null, all: { units: e.units, defences: e.defences } }; }
+      LOG.push = LOG.pushes.structure || LOG.pushes.unit || null; (LOG.pushes.structure && G.t > LOG.pushes.structure.t + 20) || (mortars.length >= 2 && !mortars.some((m) => m.alive) && G.t > (LOG.go || 0) + 30) || G.over`);
     if (stop) break;
   }
-  return run(`({ variant: '${variant}', foe: EN.faction, start: ${start}, seed: ${seed}, order: LOG.order, setOut: LOG.go || null, setOutFoe: LOG.goArmy || null, escortsAtSetOut: LOG.goMine || 0, volley: LOG.volley, push: LOG.push, goal: LOG.goal, mortarsAlive: mortars.filter((u) => u.alive).length, escortsAlive: escorts.filter((u) => u.alive).length, end: Math.round(G.t), over: G.over })`);
+  return run(`({ variant: '${variant}', foe: EN.faction, start: ${start}, seed: ${seed}, order: LOG.order, setOut: LOG.go || null, setOutFoe: LOG.goArmy || null, escortsAtSetOut: LOG.goMine || 0, volley: LOG.volley, push: LOG.push, pushes: LOG.pushes || {}, goal: LOG.goal, mortarsAlive: mortars.filter((u) => u.alive).length, escortsAlive: escorts.filter((u) => u.alive).length, end: Math.round(G.t), over: G.over })`);
 }
 
 const rows = [];
@@ -86,11 +90,12 @@ for (const variant of ['lean', 'escorted']) for (const foe of ['allies', 'soviet
   console.log(JSON.stringify(r));
 }
 const mmss = (t) => (t == null ? '-' : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
-console.log('\nvariant  foe      start seed  Compound up  2nd mortar out  set out (escorts; defender)               first useful volley        mortars lost   mortarPush  defender in reach of the target at the push');
+console.log('\nvariant  foe      start seed  Compound up  2nd mortar out  set out (escorts; defender)               first useful volley        mortars lost   push on a unit by a defence    push on a structure: defender in reach then');
 for (const r of rows) {
   const at = (w) => (r.order.find((o) => o[1] === w) || [null])[0];
   const outs = r.order.filter((o) => o[1] === 'out mortar');
-  const inr = r.push && r.push.inReach ? Object.entries(r.push.inReach.units).map(([k, v]) => `${v} ${k}`).concat(Object.entries(r.push.inReach.defs).map(([k, v]) => `${v} ${k}`)).join(', ') || 'nothing' : '-';
+  const reachTxt = (p) => (p && p.inReach ? Object.entries(p.inReach.units).map(([k, v]) => `${v} ${k}`).concat(Object.entries(p.inReach.defs).map(([k, v]) => `${v} ${k}`)).join(', ') || 'nothing' : '-');
+  const pu = r.pushes.unit, ps = r.pushes.structure;
   const lost = r.order.filter((o) => o[1] === 'mortar lost').map((o) => mmss(o[0])).join(' ') || 'none';
-  console.log(`${r.variant.padEnd(8)} ${r.foe.padEnd(8)} ${String(r.start).padEnd(5)} ${String(r.seed).padEnd(5)} ${mmss(at('placed ops')).padEnd(12)} ${mmss(outs[1] && outs[1][0]).padEnd(15)} ${(mmss(r.setOut) + ' (' + r.escortsAtSetOut + '; ' + (r.setOutFoe || '-') + ')').padEnd(41)} ${(r.volley ? mmss(r.volley.t) + ' on ' + r.volley.at : '-').padEnd(26)} ${lost.padEnd(14)} ${(r.push ? mmss(r.push.t) + ' ' + r.push.at : 'none').padEnd(11)} ${inr}`);
+  console.log(`${r.variant.padEnd(8)} ${r.foe.padEnd(8)} ${String(r.start).padEnd(5)} ${String(r.seed).padEnd(5)} ${mmss(at('placed ops')).padEnd(12)} ${mmss(outs[1] && outs[1][0]).padEnd(15)} ${(mmss(r.setOut) + ' (' + r.escortsAtSetOut + '; ' + (r.setOutFoe || '-') + ')').padEnd(41)} ${(r.volley ? mmss(r.volley.t) + ' on ' + r.volley.at : '-').padEnd(26)} ${lost.padEnd(14)} ${(pu ? mmss(pu.t) + ' on ' + pu.at : 'none').padEnd(30)} ${ps ? mmss(ps.t) + ' on ' + ps.at + ': ' + reachTxt(ps) : 'none'}`);
 }

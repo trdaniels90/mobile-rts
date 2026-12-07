@@ -2249,6 +2249,7 @@ function followPath(u, dt) {
   if (u.def.setup && u.setup > 0) { u.setup = Math.max(0, u.setup - dt / u.def.pack); return false; }   // an MG Team packs its gun up (a V2 lowers its rocket) before it moves
   const want = Math.atan2(dy, dx);
   let speed = u.def.speed * VET.speed[u.rank || 0], mx, my;
+  if (u.def.scoot && G.t < (u.scootT || 0)) speed *= u.def.scoot.mul;
   // Infantry in a loose wave, and vehicles, each keep their own pace (paceMul).
   if (u.paceMul && u.paceMul !== 1 && (u.order.type === 'hunt' || u.order.type === 'attack')) speed *= u.paceMul;
   if (u.cls === 'inf' && u.stance === 'prone') speed *= CRAWL_SPEED;   // under fire: crawling
@@ -2376,7 +2377,7 @@ function liveSight(side) {
   s = liveSightOf.m[ally] = new Uint8Array(NCELLS);
   for (const e of G.entities) {
     if (!e.alive || !e.def || e.def.scripted || e.inHouse || !alliedSides(e.team, side)) continue;
-    let rad = e.kind === 'bld' ? (e.def.sight || 3) + Math.max(e.w, e.h) / 2 : e.def.sight;
+    let rad = sightOf(e);
     if (!rad) continue;
     const sh = G.hgt ? standH(e) : null;
     if (sh) rad += HG_SIGHT * sh / HG_MAX;
@@ -3270,9 +3271,15 @@ function weaponSound(src, w) {
 }
 
 // Fires a weapon. Burst weapons queue their follow-up rounds, fired by tickBurst().
+// A Rocket Crew rested for `ambush.rest` s fires a second rocket after its first (data.js `ambush`); a Mortar Truck drives
+// faster for a moment after each round (`scoot`, see moveUnit).
 function shoot(src, w, t) {
   fireWeapon(src, w, t);
   if (w.burst > 1) src.burst = { left: w.burst - 1, t: w.gap, w, target: t };
+  const d = src.def;
+  if (d && d.ambush && w === d.weapon && !(G.t - (src.shotT ?? -1e9) < d.ambush.rest)) src.burst = { left: 1, t: d.ambush.gap, w, target: t };
+  if (d && d.scoot) src.scootT = G.t + d.scoot.t;
+  src.shotT = G.t;
 }
 function tickBurst(u, dt) {
   const b = u.burst;
@@ -3994,6 +4001,10 @@ function damage(t, amount, wh, attacker, from, splashed) {
     amount *= GARRISON_COVER;
     if (!t.alive) return;
   }
+  // A Pike Carrier's shell (data.js `flank`) hurts a vehicle more in the side or rear: the shot comes from more than 65 degrees
+  // off its nose.
+  if (attacker && attacker.def && attacker.def.flank && !splashed && t.kind === 'unit' && t.cls === 'veh' && !t.def.fly
+    && Math.abs(angDiff(Math.atan2(attacker.y - t.y, attacker.x - t.x), t.face)) > 1.13) { amount *= attacker.def.flank; if (G.log) G.log.flankHits = (G.log.flankHits || 0) + 1; }
   if (t.kind === 'bld' && t.def.camo && !(attacker && alliedSides(attacker.team, t.team))) t.revealT = CAMO_REVEAL;   // being hit gives it away
   if (t.kind === 'unit' && t.def.sub) { t.revealT = SUB_REVEAL; t.exposed = true; }
   // As in Red Alert: whoever fires at a support plane (Spy Plane, Paratroopers transport, bomber)
@@ -4442,7 +4453,7 @@ function escapeSurvivors(b, sold) {
     const a = Math.random() * Math.PI * 2;
     const c = nearestFreeCell(cellOfPos(b.x + Math.cos(a) * b.w * CELL * 0.6, b.y + Math.sin(a) * b.h * CELL * 0.6), 4);
     if (c < 0) continue;
-    const p = cellCenter(c), u = addUnit(Math.random() < SURVIVOR_TECH ? 'technician' : 'rifle', team, p.x + (Math.random() - 0.5) * 8, p.y + (Math.random() - 0.5) * 8);
+    const p = cellCenter(c), u = addUnit(Math.random() < SURVIVOR_TECH ? 'technician' : team.faction === 'rebels' ? 'militia' : 'rifle', team, p.x + (Math.random() - 0.5) * 8, p.y + (Math.random() - 0.5) * 8);
     if (!sold) u.hp = Math.max(1, Math.round(u.maxHp * (0.25 + Math.random() * 0.25)));
     u.face = u.tface = a;
     setGuard(u);
@@ -4941,7 +4952,8 @@ function slideOut(u, t, w, dt) {
   if (u.cls === 'inf' && u.slideT === 0 && frontRank(u, t)) { u.slideT = SLIDE_MAX; return false; }   // the front rank opens fire where it stands
   u.slideT += dt;
   const want = Math.atan2(dy, dx);
-  let speed = u.def.speed * VET.speed[u.rank || 0] * (u.cls === 'inf' && u.stance === 'prone' ? CRAWL_SPEED : 1);
+  let speed = u.def.speed * VET.speed[u.rank || 0] * (u.cls === 'inf' && u.stance === 'prone' ? CRAWL_SPEED : 1)
+  if (u.def.scoot && G.t < (u.scootT || 0)) speed *= u.def.scoot.mul;   // a Mortar Truck making off after a round
   if (u.cls === 'veh') { u.face = turnToward(u.face, want, u.def.turn * dt); speed *= Math.max(0, Math.cos(angDiff(want, u.face))); }
   else u.face = want;
   speed *= slopeMul(u.x, u.y, Math.cos(u.cls === 'veh' ? u.face : want), Math.sin(u.cls === 'veh' ? u.face : want));
@@ -6127,8 +6139,20 @@ function routePartner(team, p) {
 }
 function routeStatus(team, p) {
   if (!routePartner(team, p)) return 'Route Post: build a second one to open the route';
-  const w = Math.ceil((routeOf(team).ready || 0) - G.t);
+  const R = routeOf(team), g = R.gather, tr = (R.transit || [])[0];
+  if (tr && tr.blocked) return 'Route exit blocked';
+  if (tr) { const a = Math.max(0, Math.ceil(tr.at - G.t)); return tr.back ? `Route: units turning back, ${a} s` : `Route: units in transit, out in ${a} s`; }
+  if (g) return `Route: gathering, ${g.used !== undefined ? g.used : g.units.reduce((s, r) => s + r.slots, 0)} of ${ROUTE.room} places`;
+  const w = Math.ceil((R.ready || 0) - G.t);
   return w > 0 ? `Route recharging: ${w} s` : 'Route ready';
+}
+// What the owner of a route sees of it on another phone (netcore sends it to that player only): the recharge, the gather and
+// each transfer by times, ends and counts. Never the units themselves (their kinds, health, ranks), and never to anyone else.
+function routeView(team) {
+  const R = team.route;
+  if (!R) return null;
+  return { ready: R.ready || 0, gather: R.gather ? { from: R.gather.from, to: R.gather.to, used: R.gather.units.reduce((s, r) => s + r.slots, 0), until: R.gather.until } : null,
+    transit: R.transit.map((tr) => ({ from: tr.from, to: tr.to, at: tr.at, back: !!tr.back, n: tr.units.length, blocked: tr.blocked || 0 })) };
 }
 // A spot for a Route Post: every cell uncovered by the side, and no enemy structure within ROUTE.clear cells.
 function routeSpotOk(team, cx, cy, d) {
@@ -6916,11 +6940,20 @@ function updatePower() {
 // ---------------------------------------------------------------------------
 // Shroud, ore growth, win check
 // ---------------------------------------------------------------------------
+// How far (cells) a thing sees. A lookout (Militia, data.js `lookout`) that has kept within a few pixels of one spot for
+// `still` s sees `add` cells further; any move starts the count again.
+function sightOf(e) {
+  if (e.kind === 'bld') return (e.def.sight || 3) + Math.max(e.w, e.h) / 2;
+  const lk = e.def.lookout;
+  if (!lk) return e.def.sight;
+  if (e.lkT === undefined || Math.abs(e.x - e.lkX) > 3 || Math.abs(e.y - e.lkY) > 3) { e.lkX = e.x; e.lkY = e.y; e.lkT = G.t; }
+  return e.def.sight + (G.t - e.lkT >= lk.still ? lk.add : 0);
+}
 // Both sides uncover the map the same way, each into its own G.fog; only G.seen is drawn.
 function revealAround() {
   for (const e of G.entities) {
     if (!e.alive || (e.def && e.def.scripted)) continue;   // support planes reveal nothing on the way (see damage)
-    let rad = e.kind === 'bld' ? (e.def.sight || 3) + Math.max(e.w, e.h) / 2 : e.def.sight;
+    let rad = sightOf(e);
     const sh = G.hgt ? standH(e) : null;
     if (sh) rad += HG_SIGHT * sh / HG_MAX;   // from a hilltop, further
     revealCircle(e.x / CELL, e.y / CELL, rad, G.fog[e.team]);
@@ -7006,7 +7039,10 @@ function logBuilt(team, type, kind) { if (G.log && G.log.built && G.t > 0.5) G.l
 const MORTAR_PUSH = { within: 8, escort: 5 };
 function noteMortar(src, t) {
   const L = G.log, team = teamOf(src);
-  if (t.team === undefined || (L.mortarPush || (L.mortarPush = {}))[team.id]) return;   // (a wall or the ground: not a side)
+  // Two kinds, each logged once a side: 'structure', a volley straight at a defended structure (a defence, or a building in
+  // a defence's reach); 'unit', at a unit standing in a defence's reach. G.log.mortarPush[side] keeps the first of either.
+  const on = t.kind === 'bld' ? 'structure' : 'unit';
+  if (t.team === undefined || ((L.mortarPushOn || (L.mortarPushOn = {}))[team.id] || {})[on] !== undefined) return;   // (a wall or the ground: not a side)
   const shots = team.mortarShots || (team.mortarShots = {});
   shots[src.id] = G.t;
   const near = (a, b, cells) => Math.hypot(a.x - b.x, a.y - b.y) <= cells * CELL;
@@ -7020,8 +7056,10 @@ function noteMortar(src, t) {
   const foes = G.teams.filter((o) => o.ally === G.teams[t.team].ally);
   const units = count(foes.flatMap((o) => unitsOf(o.id).filter((u) => u.def.weapon && !u.def.scripted)));
   const defences = count(foes.flatMap((o) => buildingsOf(o.id).filter((b) => b.def.defense && b.buildT >= 1)));
-  L.mortarPush[team.id] = Math.round(G.t);
-  logEvent(team.id, 'mortarPush', { at: t.type, units, defences });
+  (L.mortarPushOn[team.id] || (L.mortarPushOn[team.id] = {}))[on] = Math.round(G.t);
+  const first = L.mortarPush || (L.mortarPush = {});
+  if (first[team.id] === undefined) first[team.id] = Math.round(G.t);
+  logEvent(team.id, 'mortarPush', { on, at: t.type, units, defences });
 }
 function logEvent(team, kind, more) { G.log.events.push(Object.assign({ t: Math.round(G.t), team, kind }, more)); }
 function logWave(team, big) {

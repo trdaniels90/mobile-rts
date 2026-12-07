@@ -185,22 +185,26 @@ const UNIT_DEFS = {
     weapon: { dmg: 35, rof: 1.5, range: 120, wh: 'AT', proj: 'rocket' },
     weapon2: { dmg: 50, rof: 1.5, range: 180, wh: 'AT', proj: 'rocket', air: true, ground: false, fuel: 1.7, sound: 'redeye' },   // chases a little further than AA_FUEL
   },
-  // --- Rebels (PROTOTYPE: placeholder looks drawn with existing models in the Rebel colours; `look` names the model) ---
+  // --- Rebels (PROTOTYPE). `look`: the shared pose set a Rebel figure is built on (models.js infModel draws its own Rebel gear) ---
   // Militia: cheaper, quicker to train and a little faster than Rifle Infantry, with less health and a lighter rifle. Scouting,
   // screening and early pressure. `time`: its own build time (data.js buildTime), shorter than the 3 s floor everyone else has.
+  // `lookout`: a Militiaman who has stood still for `still` s sees `add` cells further (world.js sightOf): the Rebels' eyes on a
+  // map they have no radar dome for. Its own figure (models.js infModel, Rebel branch: head wrap, bandolier, short carbine).
   militia: {
-    name: 'Militia', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['rebels'], look: 'rifle', time: 2.2,
+    name: 'Militia', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['rebels'], look: 'rifle', time: 2.2, lookout: { still: 3, add: 2 },
     cost: 75, hp: 40, armor: 'inf', speed: 36, sight: 5, r: 5,
     weapon: { dmg: 6, rof: 1.3, range: 110, wh: 'RF', proj: 'bullet', burst: 3, gap: 0.12, splash: 12 },
   },
   // Rocket Crew: the Rocket Soldier's anti-armour rocket for less, but frailer, and a shorter, weaker shot at aircraft.
+  // `ambush`: its first shot at a ground target after `rest` s without firing is a pair of rockets (`gap` s apart), from its
+  // three-tube launcher (world.js shoot): set up hidden, it hits first and hardest. Its own figure (models.js infModel).
   rcrew: {
-    name: 'Rocket Crew', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['rebels'], look: 'rocket',
+    name: 'Rocket Crew', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['rebels'], look: 'rocket', ambush: { rest: 10, gap: 0.35 },
     cost: 250, hp: 35, armor: 'inf', speed: 32, sight: 5, r: 5,
     weapon: { dmg: 35, rof: 1.5, range: 120, wh: 'AT', proj: 'rocket' },
     weapon2: { dmg: 40, rof: 1.7, range: 150, wh: 'AT', proj: 'rocket', air: true, ground: false, fuel: 1.5, sound: 'redeye' },
   },
-  // Skirmisher: a fast machine-gun truck (drawn as the Ranger for now). Quicker and cheaper than the Ranger, with less armour:
+  // Skirmisher: a fast machine-gun truck (its own model, models.js pickupModel). Quicker and cheaper than the Ranger, with less armour:
   // for scouting and running down exposed Ore Trucks' escorts and infantry, not for a stand-up fight.
   skirm: {
     name: 'Skirmisher', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['rebels'], draw: 'pickup',
@@ -209,17 +213,20 @@ const UNIT_DEFS = {
   },
   // Pike Carrier: a light, fast anti-armour vehicle with a fixed gun (the whole vehicle turns to aim, as the Tank Destroyer).
   // Hits tanks nearly as hard as a Medium Tank's gun, a little further, but has light armour and little health: it wins by
-  // flanking and shooting first, and loses a straight fight with tanks in the open.
+  // flanking and shooting first, and loses a straight fight with tanks in the open. `flank`: its shells do that much more to a
+  // vehicle hit in the side or rear (world.js damage). Its own model: a six-wheeled carrier with a recoilless gun (models.js).
   pike: {
-    name: 'Pike Carrier', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['rebels'], draw: 'tank', fixed: true,
-    cost: 650, hp: 200, armor: 'light', speed: 78, turn: 3.4, sight: 6, r: 8, size: { len: 18, wid: 12, tur: 3.5, barrel: 12, td: true, light: true, tz: 5 },
+    name: 'Pike Carrier', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['rebels'], draw: 'tank', fixed: true, flank: 1.4,
+    cost: 650, hp: 200, armor: 'light', speed: 78, turn: 3.4, sight: 6, r: 8, size: { len: 18, wid: 12, tur: 3.5, barrel: 12, td: true, light: true, tz: 7 },
     weapon: { dmg: 42, rof: 1.8, range: 126, wh: 'TD', proj: 'shell', sound: 'cannonLight' },
   },
-  // Mortar Truck: lobs mortar rounds in a high arc (drawn as the Artillery for now): shorter reach and lighter rounds than the
-  // Artillery or V2, but cheaper and earlier (Vehicle Works + Operations Compound, no Tech Center). Fragile: it needs an escort.
+  // Mortar Truck: lobs mortar rounds in a high arc: shorter reach and lighter rounds than the Artillery or V2, but cheaper and
+  // earlier (Vehicle Works + Operations Compound, no Tech Center). Fragile: it needs an escort. `scoot`: for `t` s after each
+  // round it drives `mul` times as fast (world.js moveUnit), so it can fire and get out before the reply lands. Its own model: a
+  // flatbed truck with the tube in a sandbagged bed (models.js).
   mortar: {
-    name: 'Mortar Truck', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['ops'], factions: ['rebels'], draw: 'arty', fixed: true,
-    cost: 550, hp: 120, armor: 'light', speed: 60, turn: 2.4, sight: 5, r: 8, size: { len: 18, wid: 12, tur: 0, barrel: 11 },
+    name: 'Mortar Truck', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['ops'], factions: ['rebels'], draw: 'arty', fixed: true, scoot: { t: 4, mul: 1.5 },
+    cost: 550, hp: 120, armor: 'light', speed: 60, turn: 2.4, sight: 5, r: 8, size: { len: 18, wid: 12, tur: 0, barrel: 11, tz: 14 },
     weapon: { dmg: 60, rof: 3.2, range: 230, wh: 'ART', proj: 'artyshell', splash: 20, spread: 18 },
   },
   // Radar Truck (Rebels): unarmed; while one is alive (above ground) the Rebel side has its minimap. No power, no dome.

@@ -4969,17 +4969,23 @@ and not a phone):
     out at 3:17 against 19 to 25 armed units and 2 to 3 defences): first volley 4:34 to 5:15, mostly at a defence; mortarPush in 3 of 8 at 4:36 to
     5:11, with 19 to 25 armed units and 2 to 3 defences in reach. No push lands before the defender has a real answer on the spot,
     so the Compound stays at $900 / 21.6 s. Human against human stays open (see the Rebel multiplayer test path below).
-  - **Rebel multiplayer test path (scoped, not built):** online play offers only Allies and Soviets in four places: net.js,
-    the host's faction toggle (`allies` / `soviets`), the 1 v 1 "other side" and the lobby's sprite preload; server.js
-    `faction()`, which turns anything but `soviets` into `allies`. A private path: a switch honoured only in a developer's
-    copy or the private diagnostics build (as diag.js decides `dev`), which adds the Rebels to the host's faction choice, played phone to phone
-    (room code, no game server, so the public server and its version gate are untouched). To check first: netcore's
-    TEAM fields leave out `route`, so a guest would not see its own Route Post recharge or gather (their orders,
-    `commandRoute`, already go to the host; `routeIn` on the post does reach them).
+  - **Private Rebel 1 v 1 online (round 6, test only):** the Rebels can be picked online only when BOTH ends allow it. Server:
+    `REBELS_TEST=1` in the environment (server.js `REBELS_TEST`; `faction()` turns `rebels` into `allies` otherwise, and in 1 v 1
+    only; the lobby message carries `rebels: true` only then). Client: `?rebels=1` in the address, honoured only in a developer's
+    copy (file://, localhost) or the diagnostics build (net.js `REBELS_ASK`), and only in a lobby on a server that offers them
+    (`sidesFor`). The public server is never started with `REBELS_TEST`, so a client switch cannot expose the Rebels there
+    (`tools/sim/server-rebels.js gate`: a raw socket asking for `rebels` on the public configuration gets `allies`). Room codes
+    as usual; host or guest may be the Rebels.
+  - **Route Post feedback for a guest:** the host sends the owner only (own side, not spectators) an `rt` field with
+    `routeView(team)`: ready time, the gather (posts, places used, until) and transfers (posts, arrival, turning back, count,
+    exit blocked); no unit kinds or health, and nothing to opponents. net.js puts it on `G.teams[G.me].route`, so `routeStatus`
+    shows gathering, in transit, exit blocked or recharging on the guest as on the host. The arrival time on the exit post
+    (`routeIn`) goes to an opponent only inside the last `ROUTE_CUE` (2.2 s) and only while the post is in their sight
+    (netcore). Tested by `server-rebels.js routes` (transfer, blocked exit, receiving post destroyed, radar lost and rebuilt).
   - **Mortar push recorder** (world.js `noteMortar`, `MORTAR_PUSH`): the first time two Mortar Trucks of a side, each with an
     armed escort within 5 cells, fire within 8 s of each other on a defended position (a defence, or anything within reach of
     one), logs `mortarPush` in `G.log.events` once a side, with the defender's armed units and defences by type, and the
-    time in `G.log.mortarPush[side]`. For the paired human games (owner: if the push keeps arriving before a practical
+    time in `G.log.mortarPush[side]`. Round 6: the event carries `on`: `structure` (a volley straight at a defended structure) or `unit` (at a unit within a defence's reach), each logged once a side (`G.log.mortarPushOn[side]`); rebels-rush.js reports both (16 games: structure 1 of 16 at 5:06, unit 4 of 16 at 3:35 to 4:59). For the paired human games (owner: if the push keeps arriving before a practical
     response, test the Operations Compound 30 s slower). `tools/sim/rebels.js` prints it per side; `OPS_TIME=<s>` sets the
     Compound's build time for a run.
   - **Mortar push, computer stand-in (2026-12-04; the paired human games are still to play):** Normal AI, bridge, 4 pairings x 2
@@ -5042,3 +5048,26 @@ and not a phone):
   The baked sprite hash is stale (models.js changed for the Rebel head wrap and the Route Post): rebake before any release.
 - **Lobby:** each computer has its own Side (Auto = as before: your team plays your faction, Team 2 the other one, Allies against
   Rebels).
+  - **Rebel roster: own art and a reason to field each (round 6).** Every unit the Rebels start with, train, build or get
+    from a special path is drawn by the game's own voxel code (no other game's art). Infantry use the shared poses with Rebel
+    gear (models.js `infModel`, `RB` branches); vehicles use `REBEL_VEH` (models.js: hullSprite, turretSprite, cameoModel): the
+    Pike and Mortar always, the Ore Truck, Mobile Outpost and MCV when they are the Rebels'. Build icons come from the same
+    models. Role mechanics (data.js fields, world.js):
+    - Militia (vs Rifle Infantry): a pale checked head wrap with a tail and face scarf, brass bandoliers, khaki trousers, a
+      canvas bag, a short carbine. `lookout`: still for 3 s, sight +2 cells (`sightOf`, for the shroud and live sight).
+    - Rocket Crew (vs Rocket Soldier): a peaked cap with goggles, a three-tube launcher, spare rockets in a sling. `ambush`: the
+      first ground shot after 10 s without firing is a pair of rockets 0.35 s apart (`shoot`).
+    - Pike Carrier (vs Tank Destroyer): a six-wheeled welded carrier, open fighting compartment, a long recoilless gun fixed
+      on the centre line, sandbags. `flank: 1.4`: its shells do 40% more to a vehicle hit more than 65 degrees off the nose
+      (`damage`; counted in `G.log.flankHits`).
+    - Mortar Truck (vs Artillery, V2): a civilian flatbed, the tube in a sandbag ring raised over the cab (muzzle `tz` 14).
+      `scoot`: 1.5x speed for 4 s after each round (both movement paths).
+    - Engineer (shared role, Rebel figure): a welding mask pushed up, a leather apron, a gas bottle and hose, a long wrench.
+    - Ore Truck: a rebuilt tipper, cab-over behind a mesh guard, a rust dump body with odd plates, a loader scoop (ore in it
+      when loaded). Mobile Outpost: a flatbed under a canvas tilt with a camouflage net, whip aerial and jerrycans. MCV: a
+      tractor and low-loader with shipping containers and a folded rust-orange crane. Their mechanics are unchanged.
+    - Survivors of a Rebel building are Militia (or a Technician), no longer Rifle Infantry (world.js `escapeSurvivors`).
+    - Still shared, flagged: the Technician (a civilian survivor of any side) and the Pilot (the Rebels have no aircraft, so it
+      never appears for them). The Rebels have no support powers (no Airfield), so no paradrop squad.
+    - The baked sprite sheets do not hold these: rebake before any release (they are drawn live until then).
+

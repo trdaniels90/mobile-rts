@@ -4172,7 +4172,9 @@ function cameoModel(type, faction, W, H) {
     scale = Math.min(1.3, (W - 2) / fw, (H - 2) / fh);
   } else {
     const d = UNIT_DEFS[type];
-    if (d.cls === 'inf') mdl = infModel(pal, faction, d.look || type, d.setup ? 5 : 0);   // the MG Team shown set up
+    const rv = rebelVeh(type, faction);
+    if (rv) mdl = rv.cameo ? rv.cameo(pal) : rv.hull(pal, { def: d, load: 0 });
+    else if (d.cls === 'inf') mdl = infModel(pal, faction, d.look || type, d.setup ? 5 : 0);   // the MG Team shown set up
     else if (d.draw === 'tank') mdl = tankHull(pal, d.size);
     else if (d.draw === 'jeep') mdl = jeepModel(pal);
     else if (d.draw === 'pickup') mdl = pickupModel(pal);
@@ -4219,7 +4221,7 @@ function makeCameo(type, faction, key) {
   }
   // Tanks get their turret in the cameo too.
   const d = !power && UNIT_DEFS[type];
-  if (d && (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'pickup' || d.draw === 'rtruck' || d.draw === 'apc')) {
+  if (d && !rebelVeh(type, faction) && (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'pickup' || d.draw === 'rtruck' || d.draw === 'apc')) {
     const tm = d.draw === 'tank' ? tankTurret(pal, d.size) : d.draw === 'apc' ? (type === 'btr' ? btrTurret(pal, 0) : apcTurret(pal, 0)) : cameoGun(d, pal);
     const ts = renderVox(tm, angle, { scale: scale * X2, shadow: false });
     const z = turretZ(d) * VK * scale, off = turretOff(d) * scale;
@@ -4261,7 +4263,7 @@ function tabCameoURL(type, faction, variant) {
     if ('filter' in g) g.filter = 'brightness(1.2) saturate(1.12) contrast(1.04)';
     g.drawImage(s.img, dx, dy, sw, shh);
     const d = UNIT_DEFS[type];
-    if (d && (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'pickup' || d.draw === 'rtruck' || d.draw === 'apc')) {
+    if (d && !rebelVeh(type, faction) && (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'pickup' || d.draw === 'rtruck' || d.draw === 'apc')) {
       const tm = d.draw === 'tank' ? tankTurret(pal, d.size) : d.draw === 'apc' ? (type === 'btr' ? btrTurret(pal, 0) : apcTurret(pal, 0)) : cameoGun(d, pal);
       const ts = renderVox(tm, angle, { scale: scale * X, shadow: false });
       const z = turretZ(d) * VK * scale, off = turretOff(d) * scale;

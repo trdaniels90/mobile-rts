@@ -1,0 +1,248 @@
+const { chromium, devices } = require('playwright');
+// The Rebels' private multiplayer test (release hold): a test game server in this process started with REBELS_TEST=1, two
+// phones (pages, ?rebels=1) host and join by the room code, 1 v 1. node tools/sim/server-rebels.js <repo> [only]
+// Matrix: the Rebels as host and as guest against the Allies and the Soviets, and an Allies v Soviets regression. In each:
+// the lobby offers the Rebels to both, the sides start as chosen, both phones show the same battle, a Rebel order goes
+// through (an Ore Yard queued on the server), and the Rebel phone has no power bar.
+// The gate: a second server run without REBELS_TEST (a child process, as the public service runs) turns `rebels` into
+// `allies` from a raw connection, and a page with ?rebels=1 on it is not offered the Rebels; a page without ?rebels=1 on
+// the test server is not offered them either.
+// Then, with the Rebels as the guest (ROUTES): the Route Post and radar checks (see `routes` below). Ends PASS or FAIL.
+(async () => {
+  const [root, only] = process.argv.slice(2);
+  const PORT = 18491, PUB = 18492;
+  process.env.PORT = String(PORT); process.env.WAIT_LIMIT = '60'; process.env.START_GRACE = '0'; process.env.REBELS_TEST = '1';
+  const { rooms } = require(root + '/server/server.js');
+  const { spawn } = require('child_process');
+  let fails = 0;
+  const ok = (c, msg) => { console.log((c ? '  ok   ' : '  FAIL ') + msg); if (!c) fails++; };
+  const b = await chromium.launch();
+  const pages = [];
+  const open = async (tag, q = 'rebels=1', port = PORT) => {
+    const p = await (await b.newContext({ ...devices['iPhone 13 landscape'] })).newPage();
+    p.tag = tag; p.errs = []; p.on('pageerror', (e) => p.errs.push(tag + ': ' + e.message));
+    await p.route(/fonts|supabase\.co/, (r) => r.abort());
+    await p.goto('file://' + root + '/index.html?server=' + encodeURIComponent('ws://localhost:' + port) + (q ? '&' + q : ''));
+    await p.tap('#onlineBtn');
+    pages.push(p);
+    return p;
+  };
+  const close = async (...ps) => { for (const p of ps) await p.context().close().catch(() => {}); };
+  const offered = (p) => p.evaluate(() => [...document.querySelectorAll('[data-on-sel=faction] option')].map((o) => o.value));
+  // A host and a guest in one room, in the lobby.
+  const room = async (qa, qb, port) => {
+    const A = await open('host', qa, port), B = await open('guest', qb, port);
+    await A.tap('[data-on=host]');
+    await A.waitForFunction(() => Net.lobby && Net.lobby.code && Net.lobby.connected, null, { timeout: 20000 });
+    const code = await A.evaluate(() => Net.lobby.code);
+    await B.waitForSelector(`[data-on=joinroom][data-v="${code}"]`, { timeout: 20000 });
+    await B.tap(`[data-on=joinroom][data-v="${code}"]`);
+    await A.waitForSelector('[data-on=start]', { timeout: 20000 });
+    await B.waitForFunction(() => Net.lobby && Net.lobby.mine === 1, null, { timeout: 20000 });
+    return { A, B, code };
+  };
+  const pick = async (P, slot, f) => {
+    await P.selectOption(`[data-on-sel=faction][data-slot="${slot}"]`, f);
+    await P.waitForFunction(([s, f]) => Net.lobby.slots[s].faction === f, [slot, f], { timeout: 10000 });
+  };
+  const begin = async (A, B) => {
+    await A.tap('[data-on=start]');
+    for (const P of [A, B]) await P.waitForFunction(() => Net.role === 'guest' && G && G.entities.length > 0 && G.t > 1, null, { timeout: 60000 });
+  };
+  const serverOf = (code) => rooms.get(code);
+  const out = { matrix: [] };
+
+  // --- The matrix ---
+  const cases = [['rebels', 'allies'], ['rebels', 'soviets'], ['allies', 'rebels'], ['soviets', 'rebels'], ['allies', 'soviets']];
+  for (const [hf, gf] of cases) {
+    if (only && only !== 'matrix') break;
+    const tag = `host ${hf} v guest ${gf}`;
+    const { A, B, code } = await room();
+    ok((await offered(A)).includes('rebels') && (await offered(B)).includes('rebels'), `${tag}: the lobby offers the Rebels to host and guest`);
+    // each picks their own side (the guest's own choice goes through the server too)
+    await pick(A, 0, hf);
+    if (await B.evaluate(() => Net.lobby.slots[1].faction) !== gf) await pick(B, 1, gf);
+    await A.waitForFunction(([h, g]) => Net.lobby.slots[0].faction === h && Net.lobby.slots[1].faction === g, [hf, gf], { timeout: 10000 }).catch(() => {});
+    const lob = await A.evaluate(() => Net.lobby.slots.map((x) => x.faction));
+    ok(lob[0] === hf && lob[1] === gf, `${tag}: the lobby holds the sides chosen (${lob.join(' v ')})`);
+    await begin(A, B);
+    const S = serverOf(code).G;
+    const sides = [await A.evaluate(() => [G.me, G.teams.map((t) => t.faction).join(' v ')]), await B.evaluate(() => [G.me, G.teams.map((t) => t.faction).join(' v ')])];
+    ok(sides[0][0] === 0 && sides[1][0] === 1 && sides[0][1] === `${hf} v ${gf}` && sides[1][1] === sides[0][1] && S.teams.map((t) => t.faction).join(' v ') === sides[0][1], `${tag}: both phones and the server play ${sides[0][1]}`);
+    // A Rebel order through the server: an Ore Yard. Allies v Soviets: a Power Plant each.
+    const R = hf === 'rebels' ? A : gf === 'rebels' ? B : null;
+    for (const P of R ? [R] : [A, B]) await P.evaluate(() => startProduction(G.teams[G.me], G.teams[G.me].faction === 'rebels' ? 'refinery' : 'power'));
+    await A.waitForTimeout(2500);
+    const q = S.teams.map((t) => t.queues.structure && t.queues.structure.type);
+    if (R) {
+      const side = await R.evaluate(() => G.me);
+      ok(q[side] === 'refinery', `${tag}: the Rebel phone's order reached the server (structure queue ${q[side]})`);
+      const ui = await R.evaluate(() => ({ power: getComputedStyle(document.getElementById('powerBar')).visibility, hq: nameOf('cy', G.teams[G.me].faction), noPower: noPower(G.teams[G.me]) }));
+      ok(ui.noPower && ui.hq === 'Field Headquarters' && ui.power === 'hidden', `${tag}: the Rebel phone plays without power (${JSON.stringify(ui)})`);
+    } else ok(q[0] === 'power' && q[1] === 'power', `${tag}: regression, both phones' orders reached the server (${q.join(', ')})`);
+    out.matrix.push({ tag, sides: sides[0][1], errs: [...A.errs, ...B.errs].slice(0, 3) });
+    ok(!A.errs.length && !B.errs.length, `${tag}: no page errors${A.errs.length + B.errs.length ? ' ' + JSON.stringify([...A.errs, ...B.errs].slice(0, 2)) : ''}`);
+    await close(A, B);
+  }
+
+  // --- The gate ---
+  if (!only || only === 'gate') {
+    // A page without ?rebels=1 on the test server: not offered.
+    { const { A, B } = await room('', ''); ok(!(await offered(A)).includes('rebels') && !(await offered(B)).includes('rebels'), 'gate: without ?rebels=1 the test server\'s lobby does not offer the Rebels'); await close(A, B); }
+    // The public configuration: a server without REBELS_TEST in a child process.
+    const child = spawn(process.execPath, [root + '/server/server.js'], { env: Object.assign({}, process.env, { PORT: String(PUB), REBELS_TEST: '' }), stdio: 'ignore' });
+    await new Promise((r) => setTimeout(r, 2500));
+    try {
+      const WebSocket = require(root + '/server/node_modules/ws');
+      const VERSION = require('vm').runInNewContext(require('fs').readFileSync(root + '/src/version.js', 'utf8') + '; VERSION');
+      const raw = await new Promise((res) => {
+        const ws = new WebSocket('ws://localhost:' + PUB), seen = [];
+        ws.on('open', () => ws.send(JSON.stringify({ k: 'create', v: VERSION, name: 'Gate', gid: 'gate1', faction: 'rebels', map: 'bridge' })));
+        ws.on('message', (d) => {
+          const m = JSON.parse(String(d)); if (m.k !== 'lobby') return; seen.push(m.slots.map((x) => x.faction).join(' v ') + (m.rebels ? ' (rebels allowed)' : ''));
+          if (seen.length === 1) ws.send(JSON.stringify({ k: 'faction', slot: 0, faction: 'rebels' }));
+          if (seen.length === 1) ws.send(JSON.stringify({ k: 'lobby', faction: 'rebels', map: 'bridge' }));
+          if (seen.length >= 3) { ws.close(); res(seen); }
+        });
+        setTimeout(() => { try { ws.close(); } catch (_) {} res(seen); }, 6000);
+      });
+      ok(raw.length >= 1 && raw.every((s) => !/rebels/.test(s)), `gate: the public configuration turns rebels into allies from a raw connection (${raw.join(' | ')})`);
+      const { A, B } = await room('rebels=1', 'rebels=1', PUB);
+      ok(!(await offered(A)).includes('rebels') && !(await offered(B)).includes('rebels'), 'gate: a page with ?rebels=1 on the public configuration is not offered the Rebels');
+      await close(A, B);
+    } finally { child.kill(); }
+  }
+
+  // --- Route Posts and radar with the Rebels as the guest (host Allies, side 0; guest Rebels, side 1) ---
+  async function routes() {
+    const { A, B, code } = await room();
+    await pick(A, 0, 'allies'); await pick(B, 1, 'rebels');
+    await begin(A, B);
+    const SR = serverOf(code), run = (x) => SR.run(x);
+    // Staging on the server: a Barracks, a Vehicle Works, two Route Posts (the exit toward the middle of the map), four
+    // Militia by the first post; the Allies have not uncovered the exit's ground.
+    const ids = JSON.parse(run(`(() => {
+      const T = G.teams[1], hq = buildingsOf(1).find((b) => b.type === 'cy');
+      const put = (type, dx, dy) => { for (let r = 0; r < 14; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const x = hq.cx + dx + i, y = hq.cy + dy + j; if (canPlace(T, type, x, y, 1)) { const b = addBuilding(type, T, x, y); b.buildT = 1; return b; } } };
+      const tw = [Math.sign(MID - hq.cx) || 1, Math.sign(MID - hq.cy) || 1];
+      put('barracks', -tw[0] * 4, -tw[1] * 3); put('factory', -tw[0] * 6, tw[1] * 2);
+      const p1 = put('route', tw[0] * 4, 0), p2 = put('route', tw[0] * 14, tw[1] * 10);
+      for (let y = p2.cy - 4; y < p2.cy + p2.h + 4; y++) for (let x = p2.cx - 4; x < p2.cx + p2.w + 4; x++) if (inMap(x, y)) G.fog[0][idx(x, y)] = 0;
+      const sq = []; for (let i = 0; i < 4; i++) { const c = cellCenter(nearestFreeCell(cellOfPos(p1.x - 10 + i * 7, p1.y + 30), 4)); sq.push(addUnit('militia', T, c.x, c.y).id); }
+      routeOf(T).ready = 0;
+      return JSON.stringify({ p1: p1.id, p2: p2.id, sq });
+    })()`));
+    await A.waitForTimeout(1200);
+    // A transfer, ordered from the guest's phone. Every 0.25 s: the guest's status line, and whether the host (the
+    // opponent) knows anything of the route (its own copy of the Rebel team's route, the exit post, its cue).
+    const watch = async (secs, extra = '') => {
+      const log = [];
+      for (let i = 0; i < secs * 4; i++) {
+        await B.waitForTimeout(250);
+        const g = await B.evaluate(([p1]) => { const p = G.byId.get(p1); return p ? routeStatus(G.teams[G.me], p) : 'no post'; }, [ids.p1]);
+        const h = await A.evaluate(([p2]) => { const b = G.byId.get(p2); return { route: !!G.teams[1].route, post: !!(b && b.alive), cue: b && b.alive && b.routeIn != null ? b.routeIn : null, t: G.t }; }, [ids.p2]);
+        const sv = JSON.parse(run(`JSON.stringify({ t: G.t, rin: (G.byId.get(${ids.p2}) || {}).routeIn, back: (G.byId.get(${ids.p1}) || {}).routeIn, tr: routeOf(G.teams[1]).transit.length, g: !!routeOf(G.teams[1]).gather ${extra} })`));
+        log.push({ g, h, sv });
+        if (log.length > 8 && !sv.tr && !sv.g && log.slice(-6).every((x) => !x.sv.tr && !x.sv.g)) break;
+      }
+      return log;
+    };
+    const order = (sq) => B.evaluate(([sq, p1]) => commandRoute(sq.map((id) => G.byId.get(id)).filter(Boolean), G.byId.get(p1)), [sq, ids.p1]);
+    const census = async () => {
+      const srv = JSON.parse(run(`JSON.stringify(unitsOf(1).filter((u) => u.type === 'militia').map((u) => u.id))`));
+      const gst = await B.evaluate(() => G.entities.filter((e) => e.alive && e.team === G.me && e.type === 'militia').map((e) => e.id));
+      return { srv, gst, dup: gst.length - new Set(gst).size };
+    };
+    const seen = (log, re) => log.some((x) => re.test(x.g));
+    // After a transfer: the squad is the 4 that went in; out come 4 new ones (routeEmerge makes them afresh), on the server
+    // and the guest alike, no duplicates, none of the old ones left.
+    const outOnce = (prev, now, sq) => { const fresh = now.srv.filter((id) => !prev.srv.includes(id)); return { fresh, ok: fresh.length === sq.length && now.srv.length === prev.srv.length && sq.every((id) => !now.srv.includes(id)) && now.gst.length === now.srv.length && now.srv.every((id) => now.gst.includes(id)) && now.dup === 0 }; };
+    const regroup = (sq) => run(`(() => { const b1 = G.byId.get(${ids.p1}); for (const id of ${JSON.stringify(sq)}) { const u = G.byId.get(id); if (!u || !u.alive) continue; const c = cellCenter(nearestFreeCell(cellOfPos(b1.x, b1.y + 30), 5)); u.x = c.x; u.y = c.y; setGuard(u, u.x, u.y); } routeOf(G.teams[1]).ready = 0; })()`);
+    let sq = ids.sq;
+    const before = await census();
+
+    // 1. A plain transfer; the defender has not uncovered the exit.
+    await order(ids.sq);
+    const L1 = await watch(14);
+    const c1 = await census();
+    ok(seen(L1, /gathering|in transit/) && seen(L1, /in transit, out in [1-6] s/), `routes, guest: the Rebel phone shows the gather and the transfer (${[...new Set(L1.map((x) => x.g))].join(' / ')})`);
+    ok(seen(L1, /recharging: \d+ s/), 'routes, guest: then the recharge, counted down on the Rebel phone');
+    ok(L1.every((x) => !x.h.route), 'routes, host: the opponent never receives the Rebel route\'s state');
+    ok(L1.every((x) => !x.h.post && x.h.cue === null), 'routes, host without sight of the exit: neither the exit post nor its arrival cue reaches the opponent');
+    const o1 = outOnce(before, c1, sq); sq = o1.fresh;
+    ok(o1.ok, `routes: the 4 Militia come out once, the same on the guest as on the server (new ${o1.fresh.length}; Militia server ${c1.srv.length}, guest ${c1.gst.length}, duplicates ${c1.dup})`);
+
+    // 2. The defender has uncovered the exit: the cue reaches them, 2.2 s ahead of the arrival.
+    run(`(() => { const b = G.byId.get(${ids.p2}); for (let y = b.cy - 4; y < b.cy + b.h + 4; y++) for (let x = b.cx - 4; x < b.cx + b.w + 4; x++) if (inMap(x, y)) G.fog[0][idx(x, y)] = 1; })()`);
+    regroup(sq);
+    await A.waitForTimeout(1500);
+    await order(sq);
+    const L2 = await watch(14, ', out: unitsOf(1).filter((u) => u.type === "militia" && Math.hypot(u.x - G.byId.get(' + ids.p2 + ').x, u.y - G.byId.get(' + ids.p2 + ').y) < 90).length');
+    // (the post keeps the last transfer's time: this transfer's is the latest)
+    const newest = Math.max(...L2.map((x) => x.sv.rin || 0)), rin = { rin: newest };
+    const hostCue = L2.find((x) => x.h.cue != null && Math.abs(x.h.cue - newest) < 0.05);
+    const firstOut = L2.find((x) => x.sv.out > 0);
+    ok(hostCue && rin && Math.abs(hostCue.h.cue - rin.rin) < 0.05, `routes, host with sight of the exit: the arrival time reaches the opponent (${hostCue ? hostCue.h.cue.toFixed(2) : '-'} v the server's ${rin ? rin.rin.toFixed(2) : '-'})`);
+    const lead = hostCue ? rin.rin - hostCue.h.t : null;
+    ok(hostCue && firstOut && lead <= 2.2 + 0.3 && lead >= 2.2 - 0.6, `routes, host: the arrival time reaches the opponent as the 2.2 s warning starts, not before (held ${lead !== null ? lead.toFixed(1) : '-'} s ahead)`);
+    const ownLead = (L2.find((x) => x.sv.rin === newest) || {}).sv;
+    ok(L2.every((x) => !x.h.route), 'routes, host with sight: still nothing of the route itself (gather, transit, recharge)');
+    const c2 = await census(), o2 = outOnce(c1, c2, sq); sq = o2.fresh;
+    ok(o2.ok, `routes: out once again (new ${o2.fresh.length}, duplicates ${c2.dup})`);
+
+    // 3. The exit blocked: every cell around the exit post taken until released.
+    run(`(() => { const b = G.byId.get(${ids.p2}); globalThis.__blk = []; for (let y = b.cy - 2; y < b.cy + b.h + 2; y++) for (let x = b.cx - 2; x < b.cx + b.w + 2; x++) { const c = idx(x, y); if (inMap(x, y) && !G.block[c] && !G.bld[c]) { G.block[c] = 1; __blk.push(c); } }
+    })()`);
+    regroup(sq);
+    await A.waitForTimeout(1500);
+    await order(sq);
+    const L3a = await watch(12);
+    const blockedSeen = seen(L3a, /exit blocked/);
+    const heard = await B.evaluate(() => (window.__evaHeard || []).join('|'));
+    run(`for (const c of __blk) G.block[c] = 0; 0`);
+    const L3b = await watch(6);
+    const c3 = await census();
+    ok(blockedSeen, `routes, guest: a blocked exit shows on the Rebel phone (${[...new Set(L3a.map((x) => x.g))].join(' / ')})`);
+    ok(L3a.concat(L3b).every((x) => !x.h.route), 'routes, host: nothing of the blocked transfer reaches the opponent');
+    const o3 = outOnce(c2, c3, sq); sq = o3.fresh;
+    ok(o3.ok, `routes: once the exit is clear, out once (new ${o3.fresh.length}, duplicates ${c3.dup})`);
+
+    // 4. The exit post destroyed in transit: the squad turns back and comes out of the first post, once.
+    regroup(sq);
+    await A.waitForTimeout(1500);
+    await order(sq);
+    await B.waitForTimeout(3000);
+    // (no survivors from the post: a Rebel building's survivors are Militia, which this census would count as the squad)
+    run(`(() => { escapeSurvivors = () => {}; const b = G.byId.get(${ids.p2}); if (b && b.alive) damage(b, 1e6, 'AP', null); })()`);
+    const L4 = await watch(10);
+    const c4 = await census();
+    const o4 = outOnce(c3, c4, sq);
+    const p1 = JSON.parse(run(`JSON.stringify((() => { const b = G.byId.get(${ids.p1}); return ${JSON.stringify(o4.fresh)}.map((id) => G.byId.get(id)).map((u) => Math.round(Math.hypot(u.x - b.x, u.y - b.y))); })())`));
+    ok(seen(L4, /turning back/) || seen(L4, /build a second one/), `routes, guest: the lost exit shows on the Rebel phone (${[...new Set(L4.map((x) => x.g))].join(' / ')})`);
+    ok(o4.ok && p1.length === 4 && p1.every((d) => d < 90), `routes: the squad comes back out of the first post, once (new ${o4.fresh.length}, duplicates ${c4.dup}, distances from it ${p1.join(',')})`);
+    ok(L4.every((x) => !x.h.route), 'routes, host: nothing of the turned-back transfer reaches the opponent');
+
+    // 5. Radar on the guest: a Radar Truck lights the minimap; losing it darkens it; a new one from the Vehicle Works lights it again.
+    const lit = () => B.evaluate(() => ({ radar: hasRadar(G.teams[G.me]), trucks: unitsOf(G.me).filter((u) => u.def.radar).length }));
+    run(`(() => { const hq = buildingsOf(1).find((b) => b.type === 'cy'); if (!unitsOf(1).some((u) => u.def.radar)) addUnit('rtruck', G.teams[1], hq.x + 40, hq.y + 70); })()`);
+    await B.waitForTimeout(1500);
+    const r1 = await lit();
+    run(`for (const u of unitsOf(1).filter((u) => u.def.radar)) damage(u, 1e6, 'AP', null); 0`);
+    await B.waitForTimeout(1500);
+    const r2 = await lit();
+    const shot2 = await B.locator('#radar').screenshot({ path: process.env.SHOT_DIR ? process.env.SHOT_DIR + '/guest-radar-lost.png' : undefined });
+    await B.evaluate(() => startProduction(G.teams[G.me], 'rtruck'));
+    await B.waitForFunction(() => unitsOf(G.me).some((u) => u.def.radar), null, { timeout: 40000 }).catch(() => {});
+    await B.waitForTimeout(800);
+    const r3 = await lit();
+    ok(r1.radar && !r2.radar && r3.radar, `radar, guest: on with a truck, off when it is lost, on again when a new one is built (${JSON.stringify([r1, r2, r3])})`);
+    ok(!A.errs.length && !B.errs.length, `routes: no page errors${A.errs.length + B.errs.length ? ' ' + JSON.stringify([...A.errs, ...B.errs].slice(0, 2)) : ''}`);
+    await close(A, B);
+  }
+  // --- Route Posts and radar with the Rebels as the guest ---
+  if ((!only || only === 'routes') && typeof routes === 'function') await routes();
+
+  await b.close();
+  console.log(fails ? `FAIL (${fails})` : 'PASS');
+  process.exit(fails ? 1 : 0);
+})();

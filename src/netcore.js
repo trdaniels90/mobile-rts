@@ -94,6 +94,9 @@ const NetCore = (() => {
       if (!last) sent.set(x.id, (last = {}));
       for (const k in x) {
         if (SKIP.has(k)) continue;
+        // A Route Post's arrival time: to an opponent only once its warning shows (art.js ROUTE_CUE, 2.2 s ahead), so the
+        // transfer is not known earlier than the cue shows it; to its owner, allies and spectators as it is set.
+        if (k === 'routeIn' && x[k] != null && !P.all && !friendly(x.team, P.side) && x[k] - G.t > ROUTE_CUE) continue;
         const v = COARSE.has(k) && typeof x[k] === 'number' ? Math.round(x[k] * 10) / 10 : field(x[k]);
         if (last[k] === v) continue;
         last[k] = v;
@@ -113,6 +116,9 @@ const NetCore = (() => {
     // A replay's recorder: how long before this snapshot each event happened, in hundredths of a second (replay.js plays
     // them then; replays without `et` spread each snapshot's sounds instead).
     if (mine.length && P.times) s.et = mine.map((v) => Math.max(0, Math.round((s.t - (typeof v._t === 'number' ? v._t : s.t)) * 100)));
+    // A Rebel player's own Hidden Route (world.js routeView): to that player only, whenever it changes; never to an opponent,
+    // an ally or a spectator (the posts' own arrival cue, routeIn, goes with the post to whoever sees it).
+    if (!P.all && G.teams[P.side] && G.teams[P.side].route) { const rv = JSON.stringify(routeView(G.teams[P.side])); if (rv !== P.routeSent) { s.rt = JSON.parse(rv); P.routeSent = rv; } }
     // Their own side (and allies) whenever it changes; the others now and then.
     for (let i = 0; i < G.teams.length; i++) {
       if (!P.all && !friendly(i, P.side) && P.snapN % 20 && !G.over && s.full !== true) continue;

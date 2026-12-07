@@ -585,7 +585,7 @@ const Net = (() => {
       // The server's room: who is in it, and the leader's choices.
       lobby.host = { name: String((m.host && m.host.name) || 'Commander').slice(0, 20), faction: m.faction, map: validMap(m.map) };
       lobby.guest = m.guest ? { name: String(m.guest.name || 'Commander').slice(0, 20) } : null;
-      lobby.mode = m.mode || '1v1'; lobby.diff = m.diff || 'normal'; lobby.slots = Array.isArray(m.slots) ? m.slots : null;
+      lobby.mode = m.mode || '1v1'; lobby.diff = m.diff || 'normal'; lobby.slots = Array.isArray(m.slots) ? m.slots : null; lobby.rebels = !!m.rebels;
       lobby.mine = m.mine; lobby.ready = !!m.ready; lobby.players = m.players || 0; lobby.resumeOf = m.resume || null;
       lobby.spec = !!m.spec; lobby.specs = Array.isArray(m.specs) ? m.specs.map((n) => String(n || 'Commander').slice(0, 20)) : []; lobby.specMax = m.specMax || 0;
       if (lobby.resumeOf) lobby.saves = null;
@@ -755,6 +755,7 @@ const Net = (() => {
     G.projectiles = s.p.map(unpack);
     if (s.fx) for (const f of s.fx) G.effects.push(unpack(f));
     if (s.tm) s.tm.forEach((t, i) => { if (t) { const shown = G.teams[i].shown; Object.assign(G.teams[i], unpack(t)); G.teams[i].shown = shown; } });
+    if (s.rt && G.teams[G.me]) G.teams[G.me].route = s.rt;   // (this player's own Hidden Route: netcore routeView; shown by routeStatus)
     if (s.fog) { const fog = G.fog[G.me]; for (const i of s.fog) fog[i] = 1; G.shroudDirty = true; }
     if (s.ore) for (let i = 0; i < s.ore.length; i += 3) { G.ore[s.ore[i]] = s.ore[i + 1]; G.gem[s.ore[i]] = s.ore[i + 2]; }
     if (s.sp) applySpans(s.sp);
@@ -920,6 +921,14 @@ const Preload = (() => {
 const Online = (() => {
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const SIDE = { allies: 'Allies', soviets: 'Soviets' };
+  // The Rebels' private test (release hold): offered only when this copy asks for them (?rebels=1, honoured in a developer's
+  // own copy or the private diagnostics build, as diag.js decides) and the room is on a test server that allows them
+  // (server.js REBELS_TEST: its lobby says `rebels`). The public server turns `rebels` into `allies` whatever is sent.
+  const REBELS_ASK = (() => { try {
+    const dev = location.protocol === 'file:' || /^(localhost|127\.\d+\.\d+\.\d+)$/.test(location.hostname) || !!(window.RH_BUILD && window.RH_BUILD.diag);
+    return dev && new URLSearchParams(location.search).get('rebels') === '1';
+  } catch (_) { return false; } })();
+  const sidesFor = (L) => (REBELS_ASK && L.via === 'server' && L.rebels && (L.mode || '1v1') === '1v1' ? Object.assign({}, SIDE, { rebels: 'Rebels' }) : SIDE);
   let root = null, body = null, rlEl = null, faction = 'allies', noteMsg = null;
   // The server browser: what the server last said (null: not asked yet; 'off': it cannot be reached), refreshed every few seconds.
   let rooms = null, browseT = 0, asking = false;
@@ -1057,7 +1066,7 @@ const Online = (() => {
   }
   // o: { name (html), extra (html), you, bar (html), faction, side (html: a picker, or null for the name), colour, team (html or text), off }
   function rlRow(o) {
-    const side = o.faction ? `<span class="rl-crest" data-faction="${o.faction}"></span>${o.side || `<span class="rl-fixed">${SIDE[o.faction] || ''}</span>`}` : '';
+    const side = o.faction ? `<span class="rl-crest" data-faction="${o.faction}"></span>${o.side || `<span class="rl-fixed">${SIDE[o.faction] || (o.faction === 'rebels' ? 'Rebels' : '')}</span>`}` : '';
     const team = /^</.test(o.team || '') ? o.team : `<span class="rl-fixed">${esc(o.team || '')}</span>`;
     return `<div class="rl-row${o.you ? ' rl-me' : ''}${o.off ? ' rl-off' : ''}">
       <div class="rl-c rl-name"><div class="rl-you"><b>${o.name}</b>${o.extra || ''}${o.bar || ''}</div></div>
@@ -1125,7 +1134,8 @@ const Online = (() => {
         ? ` <button type="button" class="rl-btn rl-small" data-on="mate" data-slot="${i}">${x.mate ? 'Open for a friend' : 'Add computer'}</button>` : '';
       const pg = x.ai || !x.name ? null : you && Preload.progress !== null ? Preload.progress : x.prog;
       const bar = pg === null || pg === undefined ? '' : progBar(pg, 'Downloading', you);
-      const side = canFlip ? `<select data-on-sel="faction" data-slot="${i}" aria-label="Side">${Object.keys(SIDE).map((k) => `<option value="${k}"${k === x.faction ? ' selected' : ''}>${SIDE[k]}</option>`).join('')}</select>` : null;
+      const SD = sidesFor(L);
+      const side = canFlip ? `<select data-on-sel="faction" data-slot="${i}" aria-label="Side">${Object.keys(SD).map((k) => `<option value="${k}"${k === x.faction ? ' selected' : ''}>${SD[k]}</option>`).join('')}</select>` : null;
       const team = you && canMove ? `<select data-on-sel="team" aria-label="Team">${[0, 1].map((a) => `<option value="${a}"${a === x.ally ? ' selected' : ''}>${teamName(a)}</option>`).join('')}</select>` : teamName(x.ally);
       return rlRow({ name: who, extra: mate, you, bar, faction: x.faction, side, colour: cols[i], team, off: !x.ai && !x.name });
     }).join('');
