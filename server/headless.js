@@ -38,7 +38,7 @@ function load(opts = {}) {
   const ctx = {
     console, Math, Date, JSON, Map, Set, WeakMap, Promise, Uint8Array, Uint16Array, Int32Array, Int16Array, Uint32Array, Float32Array, Float64Array, Uint8ClampedArray, ArrayBuffer,
     setTimeout, clearTimeout, setInterval, clearInterval, performance: require('perf_hooks').performance,
-    HEADLESS: true, btoa, atob,
+    HEADLESS: true, btoa, atob, URL, URLSearchParams,   // (diag.js reads the address with URLSearchParams: without it, it logged an error on every load and stayed off)
     document: { createElement: (t) => (t === 'canvas' ? stubCanvas() : stubEl()), getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, body: stubEl(), documentElement: stubEl(), hidden: false },
     navigator: { userAgent: 'node' }, location: { search: '', hostname: 'server', protocol: 'https:' },
     localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },

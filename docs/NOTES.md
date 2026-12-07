@@ -4954,6 +4954,28 @@ and not a phone):
     in reach). Against the MiG it does about 55% (30 v 54): the jet's flares pull aside about a quarter of the rockets (flak
     cannot be decoyed) and the slower rockets lag a fast target, so the jet dies in 16 to 18 s against 8 to 16 s. Left as it is
     for the owner (an option: rockets the flares cannot pull, or faster ones).
+    Attack-and-egress passes (2026-12-07, 8 matched seeds each; each raider flies its own attack until its ammunition is spent,
+    then home; closest approach logged, so a pass that never came into reach is told apart from one not fired on; every pass
+    came into reach): Hind v Rocket Emplacement died 8/8, 87 damage to its target (a Barracks, 500 HP); v AA Gun died 8/8, 76.
+    MiG v Rocket Emplacement died 6/8 and escaped 2/8, home with 16 and 23 HP of 170, 275 damage to its target; v AA Gun
+    died 8/8, 223. Not "through with little risk", so no change; the A/B with the rockets 20% faster (test-only, in the
+    harness; flares unchanged): MiG died 8/8, 292 to its target, the Hind as before.
+  - **Earliest two-mortar push, scripted player v the Normal computer** (`tools/sim/rebels-rush.js`, 2026-12-07; a script
+    standing in for a person, both starts, Allies and Soviets, 2 seeds): Ore Yard, Vehicle Works, Operations Compound (up at
+    1:58), 2 Skirmishers, then the second Mortar Truck is out at 2:25. Lean (sets out at 2:25 with 2 Skirmishers and 4
+    Militia; the computer then has 8 to 11 armed units and 1 defence): first useful volley 3:33 to 3:55, at infantry
+    met in the field; both mortars lost by 3:45 to 4:04; mortarPush in 4 of 8 at 3:36 to 3:53, with 12 to 18 armed units and
+    1 to 2 defences in reach of the target. Escorted (adds 2 Pike Carriers, 2 Skirmishers, 6 Militia, 2 Rocket Crews; sets
+    out at 3:17 against 19 to 25 armed units and 2 to 3 defences): first volley 4:34 to 5:15, mostly at a defence; mortarPush in 3 of 8 at 4:36 to
+    5:11, with 16 to 26 armed units and 2 to 3 defences in reach. No push lands before the defender has a real answer on the spot,
+    so the Compound stays at $900 / 21.6 s. Human against human stays open (see the Rebel multiplayer test path below).
+  - **Rebel multiplayer test path (scoped, not built):** online play offers only Allies and Soviets in four places: net.js,
+    the host's faction toggle (`allies` / `soviets`), the 1 v 1 "other side" and the lobby's sprite preload; server.js
+    `faction()`, which turns anything but `soviets` into `allies`. A private path: a switch honoured only in a developer's
+    copy or the private diagnostics build (as diag.js decides `dev`), which adds the Rebels to the host's faction choice, played phone to phone
+    (room code, no game server, so the public server and its version gate are untouched). To check first: netcore's
+    TEAM fields leave out `route`, so a guest would not see its own Route Post recharge or gather (their orders,
+    `commandRoute`, already go to the host; `routeIn` on the post does reach them).
   - **Mortar push recorder** (world.js `noteMortar`, `MORTAR_PUSH`): the first time two Mortar Trucks of a side, each with an
     armed escort within 5 cells, fire within 8 s of each other on a defended position (a defence, or anything within reach of
     one), logs `mortarPush` in `G.log.events` once a side, with the defender's armed units and defences by type, and the
@@ -4981,7 +5003,9 @@ and not a phone):
   their highlights read as gold ore; the minimap keeps near-neutral colours neutral, ui.js `vividOf`; in a battle with Rebels a
   third Allied teammate is a dusty rose, variant 3 `alt3`, TEST: Rebel teal is too near the Allied third teal; review 2026-12-05:
   lavender sat on the purple gems and turned violet-blue on the minimap, navy read as Allied blue, copper as Soviet amber and ore;
-  rose is clear on the field, though on the minimap its hot pink is fairly near the Soviet red. On a winter map, `theme: 'snow'`,
+  rose is clear on the field; on the minimap, made vivid, it turned a crimson close to the Soviet red, so its palette carries its
+  own minimap colour, a pale rose `mini: '#f4b6c8'` kept as it is (ui.js drawRadar; TEST, 2026-12-07; `#f78fb0` the fallback if it
+  reads too near the ivory's white on a phone). On a winter map, `theme: 'snow'`,
   the second Rebel is slate and the third ivory, world.js newWorld, as ivory is lost on snow; slate checked against Allied blue
   and the shroud edge on Frost) on the broad
   top panels the camera sees. Models are made in Blender by scripts in `tools/blender` (`skirmisher.py`, `routepost.py`; run

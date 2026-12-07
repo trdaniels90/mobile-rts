@@ -1513,7 +1513,7 @@ function draw() {
       if (e.kind === 'bld' || !visibleToPlayer(e)) continue;
       const x = Math.round(e.x / CELL * k - dot / 2), y = Math.round(e.y / CELL * k - dot / 2);
       rctx.fillStyle = 'rgba(0,0,0,0.85)'; rctx.fillRect(x - edge, y - edge, dot + 2 * edge, dot + 2 * edge);
-      rctx.fillStyle = vividOf(G.teams[e.team].pal.light); rctx.fillRect(x, y, dot, dot);
+      rctx.fillStyle = G.teams[e.team].pal.mini || vividOf(G.teams[e.team].pal.light); rctx.fillRect(x, y, dot, dot);   // (mini: a palette's own minimap colour, kept as it is)
     }
     rctx.drawImage(shroudCanvas, 0, 0, Wr, Hr);
     Chat.drawRadar(rctx, Wr / WORLD, DPR);   // allies' map pings (chat.js)
