@@ -4967,7 +4967,7 @@ and not a phone):
     met in the field; both mortars lost by 3:45 to 4:04; mortarPush in 4 of 8 at 3:36 to 3:53, with 12 to 18 armed units and
     1 to 2 defences in reach of the target. Escorted (adds 2 Pike Carriers, 2 Skirmishers, 6 Militia, 2 Rocket Crews; sets
     out at 3:17 against 19 to 25 armed units and 2 to 3 defences): first volley 4:34 to 5:15, mostly at a defence; mortarPush in 3 of 8 at 4:36 to
-    5:11, with 16 to 26 armed units and 2 to 3 defences in reach. No push lands before the defender has a real answer on the spot,
+    5:11, with 19 to 25 armed units and 2 to 3 defences in reach. No push lands before the defender has a real answer on the spot,
     so the Compound stays at $900 / 21.6 s. Human against human stays open (see the Rebel multiplayer test path below).
   - **Rebel multiplayer test path (scoped, not built):** online play offers only Allies and Soviets in four places: net.js,
     the host's faction toggle (`allies` / `soviets`), the 1 v 1 "other side" and the lobby's sprite preload; server.js
