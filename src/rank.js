@@ -16,6 +16,17 @@ const GENERALS = true;
 // startCharge: by the rank of the choice, the share of its charge a power has when it is first bought (0: it charges from empty, the
 // baseline; the timing tests try 0.5 for the rank-3 powers, tools/sim/generals-timing.js).
 const GEN = { xp: [30, 75, 140, 230], per: 100, up: { 2: 1, 3: 1, 4: 1, 5: 3 }, cue: 2.2, startCharge: { 1: 0, 3: 0, 5: 0 } };
+// Pacing for private playtests (round 4): `control` is the values above; `candidate` is the combined variant the timing tests compare
+// (30 / 75 / 180 / 320 XP, rank-3 powers half charged at first purchase, capstones from empty). Picked with ?pace=candidate in the
+// address (default control); genWorld keeps the choice in G.pace (saved with the battle, restored by genPaceSet on load). Not shown in
+// any menu. Online the host's choice rules ranks; a guest's XP bar uses its own address's pace.
+const GEN_PACES = { control: { xp: [30, 75, 140, 230], startCharge: { 1: 0, 3: 0, 5: 0 } }, candidate: { xp: [30, 75, 180, 320], startCharge: { 1: 0, 3: 0.5, 5: 0 } } };
+const GEN_PACE = { pick: (typeof location !== 'undefined' && (/[?&]pace=(\w+)/.exec(location.search || '') || [])[1]) || 'control' };
+function genPaceSet(name) {
+  const P = GEN_PACES[name] || GEN_PACES.control;
+  GEN.xp.splice(0, GEN.xp.length, ...P.xp); Object.assign(GEN.startCharge, P.startCharge);
+  return GEN_PACES[name] ? name : 'control';
+}
 const SALVAGE = { pct: [0.05, 0.08, 0.12], cap: 250, win: 60 };
 // The trees. `power`: the POWERS key it gives (the tray charges it from then on); `tiers`: how many times it can be bought; `base`: tiers
 // the side has without buying (the Allies' drop: tier I comes free with the Airfield, so the node sells tiers II and III); `vet`: unit types
@@ -242,6 +253,7 @@ function genWorld() {
   G.strikes = [];
   G.hulks = [];
   G.scenario = { wrecks: !!GEN_SCENARIO.wrecks };
+  G.pace = genPaceSet(GEN_PACE.pick);
   if (!GENERALS || !G.scenario.wrecks || !G.teams.some((t) => t && t.faction === 'rebels')) return;
   const mid = MAP / 2;
   HULK_TYPES.forEach((type, i) => {

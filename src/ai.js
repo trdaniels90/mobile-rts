@@ -512,11 +512,13 @@ function aiFindSpot(team, type, at) {
 const AI_ROUTE = { from: 240, gap: 24, near: 25, keep: 300, way: 0.5, low: 0.3, step: 0.1, late: 720, muster: 4, wait: 25, again: 90, rebuilds: 3, shun: 10 };
 function aiRouteNext(team, n, take) {
   if (G.t < AI_ROUTE.from || !available(team, 'route') || n('factory') < 1 || n('refinery') < 2) return null;
-  if (n('route') < 1) return take('route');
+  // (counted here, not from n: a post placed this tick is not in the counts yet)
+  const have = buildingsOf(team.id).filter((b) => b.def.route && !b.fwd).length + Object.values(team.queues).filter((q) => q && q.type === 'route').length;
+  if (have < 1) return take('route');
   if (!buildingsOf(team.id).some((b) => b.def.route && !b.fwd)) return null;   // (one made, not yet placed: no second order yet)
   const A = aiRouteTrail(team);
-  if (!aiRouteHome(team)) return take('route');   // (the home post lost, the forward one standing: a new one at home)
-  if (n('route') >= 2 || (A.lost || 0) > AI_ROUTE.rebuilds || G.t < (A.next || 0)) return null;   // (a forward post lost: a pause, and only so many)
+  if (!aiRouteHome(team)) return have >= 2 ? null : take('route');   // (the home post lost, the forward one standing: a new one at home)
+  if (have >= 2 || (A.lost || 0) > AI_ROUTE.rebuilds || G.t < (A.next || 0)) return null;   // (a forward post lost: a pause, and only so many)
   const sp = aiRouteSpot(team), want = aiRouteWay(team);
   if (sp && Math.abs(sp.way - want) <= (G.t < AI_ROUTE.late ? 0.08 : 0.2)) return take('route');   // (near the share of the way it wants: else its units go further first)
   return null;

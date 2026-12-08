@@ -15,7 +15,10 @@ const STRIKES = ['bomb', 'cas', 'barrage', 'saturate'];
 const CMD = { allies: ['cas', 'bomb'], soviets: ['barrage', 'saturate', 'bomb'], rebels: [] }, LEGACY = { allies: [], soviets: ['cas'], rebels: [] };
 const RANK3 = { allies: ['para', 'cas'], soviets: ['barrage', 'erepair'], rebels: ['tunnel'] }, RANK5 = { allies: ['bomb', 'suppress'], soviets: ['bomb', 'saturate'], rebels: ['fwdexit', 'screen'] };
 const TANKS = ['ltank', 'mtank', 'htank', 'ttank', 'mammoth', 'scrapjaw', 'tdest'];
-const VARIANTS = { base: '', early: 'GEN.xp[0] = 20; GEN.xp[1] = 50;', late: 'GEN.xp[2] = 180; GEN.xp[3] = 320;', charge50: 'GEN.startCharge[3] = 0.5;', combo: 'GEN.xp[2] = 180; GEN.xp[3] = 320; GEN.startCharge[3] = 0.5;' };
+// (set as a pace, rank.js GEN_PACES: genWorld applies the picked pace at the start of each battle; combo is the in-game `candidate`)
+const pace = (xp, sc) => `GEN_PACES.test = { xp: ${JSON.stringify(xp)}, startCharge: ${JSON.stringify(sc)} }; GEN_PACE.pick = 'test';`;
+const VARIANTS = { base: "GEN_PACE.pick = 'control';", early: pace([20, 50, 140, 230], { 1: 0, 3: 0, 5: 0 }), late: pace([30, 75, 180, 320], { 1: 0, 3: 0, 5: 0 }),
+  charge50: pace([30, 75, 140, 230], { 1: 0, 3: 0.5, 5: 0 }), combo: "GEN_PACE.pick = 'candidate';" };
 const mmss = (t) => (t === null || t === undefined ? '-' : `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`.replace(/:60$/, ':59'));
 const med = (a) => { const v = a.filter((x) => x !== null && x !== undefined).sort((p, q) => p - q); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
 
@@ -97,7 +100,7 @@ games.forEach((g, gi) => {
   let err = null;
   const t0 = Date.now();
   try {
-    for (let i = 0; i < 30 * 60 * 25 && !run('!!G.over'); i++) { ctx.get('update')(1 / 30); if (i % 15 === 0) run('sample()'); }
+    for (let i = 0; i < 30 * 60 * 25 && !run('!!G.over'); i++) { ctx.get('update')(1 / 30); run('sample()'); }
   } catch (e) { err = e.message; thrown++; }
   const end = run(`G.over ? 'won by ' + G.teams.filter((t) => t.ally === G.over.winner).map((t) => t.faction).join('+') + ' at ' + Math.round(G.over.t) + ' s' : 'no result at ' + Math.round(G.t) + ' s'`);
   const id = `${g.a} v ${g.b} on ${g.map}${g.swap ? ' (swapped)' : ''} seed ${g.seed}`;

@@ -21,7 +21,12 @@ if (process.argv[2] === '--sum') {
   console.log(`a transfer made (units out at the far end): ${has((r) => r.transfers.some((x) => x.out > 0))}/${n}; transfers per side median ${med(rows.map((r) => r.transfers.length))}, total ${rows.reduce((s, r) => s + r.transfers.length, 0)}; first median ${mmss(med(rows.map((r) => r.transfers[0] && r.transfers[0].t)))}`);
   for (const k of ['tunnel', 'fwdexit']) console.log(`${k}: bought ${has((r) => r.pw[k].buy !== null)}/${n}, used ${has((r) => r.pw[k].uses > 0)}/${n} (uses ${rows.reduce((s, r) => s + r.pw[k].uses, 0)}), first use median ${mmss(med(rows.map((r) => r.pw[k].act)))}`);
   console.log(`tunnel or forward exit used: ${has((r) => r.pw.tunnel.uses + r.pw.fwdexit.uses > 0)}/${n}; posts lost ${rows.reduce((s, r) => s + r.lost, 0)}`);
-  for (const r of rows) console.log(`  ${r.game}: posts ${r.posts.map((p) => `${mmss(p.t)} way ${p.way}`).join(', ') || 'none'}; linked ${mmss(r.linked)}; transfers ${r.transfers.map((x) => `${mmss(x.t)} ${x.in}->${x.out}`).join(', ') || 'none'}; tunnel ${r.pw.tunnel.uses}, fwdexit ${r.pw.fwdexit.uses}; rank ${r.rank}; ${r.end}`);
+  const T = rows.flatMap((r) => r.transfers), sum = (f) => T.reduce((a, x) => a + (f(x) || 0), 0);
+  console.log(`successful transfers (all that went in came out): ${T.filter((x) => x.out > 0 && x.out === x.in).length}/${T.length}; units through ${sum((x) => x.out)}`);
+  console.log(`after emerging (non-generated units, first 90 s): on the attack (hunt order 5 s out) ${sum((x) => x.hunt)}/${sum((x) => x.out)}; hit an enemy ${sum((x) => x.engaged)}/${sum((x) => x.out)}; transfers in which any unit hit an enemy ${T.filter((x) => x.engaged > 0).length}/${T.length}; damage ${Math.round(sum((x) => x.dmg))}, kills ${sum((x) => x.kills)}`);
+  const L = rows.flatMap((r) => r.lostAt || []);
+  console.log(`posts destroyed: ${L.length} in ${has((r) => (r.lostAt || []).length)}/${n} sides (share of the way where they fell: ${L.map((x) => x.way).join(', ') || '-'}); rebuilt after a loss: ${has((r) => (r.lostAt || []).some((x) => r.posts.some((p) => p.t > x.t)))}/${has((r) => (r.lostAt || []).length)}`);
+  for (const r of rows) console.log(`  ${r.game}: posts ${r.posts.map((p) => `${mmss(p.t)} way ${p.way}`).join(', ') || 'none'}; linked ${mmss(r.linked)}; transfers ${r.transfers.map((x) => `${mmss(x.t)} ${x.in}->${x.out}${x.out ? ` (hunt ${x.hunt || 0}, hit ${x.engaged || 0})` : ''}`).join(', ') || 'none'}; ${(r.lostAt || []).length ? 'lost ' + r.lostAt.map((x) => `${mmss(x.t)} way ${x.way}`).join(', ') + '; ' : ''}tunnel ${r.pw.tunnel.uses}, fwdexit ${r.pw.fwdexit.uses}; rank ${r.rank}; ${r.end}`);
   process.exit(0);
 }
 const [root, mapsArg = 'bridge,river', minArg = '20', part = '0/1'] = process.argv.slice(2);
@@ -51,15 +56,20 @@ games.forEach((g, gi) => {
       if (type === 'route' && team === RB && b) setTimeout0.push(b);
       return b;
     };
-    var re = routeEmerge; routeEmerge = function (team, b, r, c) { const u = re.apply(this, arguments); if (team === RB && !r.gen) { const l = X.transfers[X.transfers.length - 1]; if (l && G.t >= l.t) l.out++; } return u; };
+    var re = routeEmerge; routeEmerge = function (team, b, r, c) { const u = re.apply(this, arguments); if (team === RB && !r.gen) { const l = X.transfers[X.transfers.length - 1]; if (l && G.t >= l.t) { l.out++; if (u) { u.rrT = l; u.rrAt = G.t; (l.ids || (l.ids = [])).push(u.id); l.hunt = l.hunt || 0; l.engaged = l.engaged || 0; l.dmg = l.dmg || 0; l.kills = l.kills || 0; } } } return u; };
+    var dm = damage; damage = function (t, amount, wh, attacker) { const hp = t && t.hp; const r = dm.apply(this, arguments); if (attacker && attacker.rrT && G.t - attacker.rrAt < 90 && t && hostile(t.team, RB.id)) { attacker.rrT.dmg += Math.max(0, hp - Math.max(0, t.hp)); attacker.rrEng = true; } return r; };
+    var X_watch = () => { for (const l of X.transfers) for (const id of l.ids || []) { const u = G.byId.get(id); if (!u || u.rrDone) continue; const age = G.t - u.rrAt;
+      if (!u.rrH && age >= 5) { u.rrH = true; if (u.alive && u.order && u.order.type === 'hunt') l.hunt++; }
+      if (age >= 90 || !u.alive) { u.rrDone = true; if (u.rrEng) l.engaged++; } } };
     var rn = routeEnter; routeEnter = function (team, u, p, q) { const had = routeOf(team).gather, r = rn.apply(this, arguments); if (r && team === RB) { if (!had) X.transfers.push({ t: Math.round(G.t), in: 0, out: 0 }); X.transfers[X.transfers.length - 1].in++; } return r; };
     var lp = launchPower; launchPower = function (team, key) { const r = lp.apply(this, arguments); if (r && team === RB && X.pw[key]) { X.pw[key].uses++; if (X.pw[key].act === null) X.pw[key].act = Math.round(G.t); } return r; };
-    var kl = kill; kill = function (e) { if (e && e.rrWatch && e.alive && !e.fwd) X.lost++; return kl.apply(this, arguments); };
+    var kl = kill; kill = function (e, by) { if (e && e.rrWatch && e.alive && !e.fwd) { X.lost++; const st = RB.start, fs = FO.start, far = Math.hypot(fs.cx - st.cx, fs.cy - st.cy); (X.lostAt || (X.lostAt = [])).push({ t: Math.round(G.t), way: +(1 - Math.hypot(fs.cx - e.cx, fs.cy - e.cy) / far).toFixed(2) }); } if (e && e.kind === 'unit' && hostile(e.team, RB.id) && by && by.rrT && G.t - by.rrAt < 90) by.rrT.kills++; return kl.apply(this, arguments); };
     var setTimeout0 = [];   // (a Forward Exit is a Route Post made by the power, marked fwd just after addBuilding: moved out of the posts)
     var sample = () => {
       for (const b of setTimeout0.splice(0)) if (b.fwd) { const i = X.posts.findIndex((p) => p.cx === b.cx && p.cy === b.cy && !p.exit); if (i >= 0) { X.exits = (X.exits || 0) + 1; X.posts.splice(i, 1); } b.rrWatch = false; }
       const posts = buildingsOf(RB.id).filter((b) => b.def.route && !b.fwd && b.buildT >= 1);
       if (X.linked === null && posts.length >= 2 && routePartner(RB, posts[0])) X.linked = Math.round(G.t);
+      X_watch();
       for (const k of ['tunnel', 'fwdexit']) { const l = genOf(RB).log.find((x) => x.id === k); if (l && X.pw[k].buy === null) X.pw[k].buy = l.t; }
     };
     0`);
@@ -70,7 +80,7 @@ games.forEach((g, gi) => {
   } catch (e) { err = e.message; thrown++; }
   const end = run(`G.over ? 'won by ' + G.teams.filter((t) => t.ally === G.over.winner).map((t) => t.faction).join('+') + ' at ' + Math.round(G.over.t) + ' s' : 'no result at ' + Math.round(G.t) + ' s'`);
   const id = `${g.a} v ${g.b} on ${g.map}`;
-  const row = JSON.parse(run(`JSON.stringify(Object.assign(X, { rank: genOf(RB).rank, sent: (RB.routeAi || {}).sent || 0 }))`));
+  const row = JSON.parse(run(`(X.transfers.forEach((l) => delete l.ids), JSON.stringify(Object.assign(X, { rank: genOf(RB).rank, sent: (RB.routeAi || {}).sent || 0 })))`));
   illegal += row.posts.filter((p) => !p.legal).length;
   console.log(`${id}: ${end}${err ? ' ERROR ' + err : ''} (${Math.round((Date.now() - t0) / 1000)} s)`);
   console.log('RROW ' + JSON.stringify(Object.assign(row, { map: g.map, foe: g.foe, game: id, end })));

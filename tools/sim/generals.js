@@ -311,6 +311,16 @@ console.log('4 Powers');
   // (AI gap, recorded: in a normal match the Rebel computer builds no Route Posts at all, so it never has a linked pair and passes these
   // two choices over: ai.js aiGeneral. Staged here only; the timing runs show it: tools/sim/generals-timing.js, no Rebel side buys them.)
 }
+// Pacing for private playtests (round 4): ?pace=candidate (GEN_PACE.pick) sets 30/75/180/320 XP and rank-3 powers half charged; control
+// is the default; the battle keeps its pace through a save (and an old save is control).
+{
+  const { run } = world('allies', 'soviets', 7, "GEN_PACE.pick = 'candidate';");
+  ok(run(`G.pace === 'candidate' && GEN.xp.join() === '30,75,180,320' && GEN.startCharge[3] === 0.5 && GEN.startCharge[5] === 0`), 'pace candidate: 30/75/180/320 XP, rank-3 powers start half charged, capstones empty');
+  run(`var st = SaveGame.freeze(G); genPaceSet('control'); SaveGame.adopt(st, MAP); 0`);
+  ok(run(`G.pace === 'candidate' && GEN.xp[3] === 320`), 'a candidate battle keeps its pace through a save and load');
+  run(`GEN_PACE.pick = 'control'; newWorld('allies', 'normal', 7, 0, false, 'bridge'); 0`);
+  ok(run(`G.pace === 'control' && GEN.xp.join() === '30,75,140,230' && GEN.startCharge[3] === 0`), 'pace control (the default): 30/75/140/230 XP, every power from empty');
+}
 // Rebels never get air powers
 {
   const { run } = world('rebels', 'soviets');

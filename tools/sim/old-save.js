@@ -32,6 +32,7 @@ console.log('  loaded here: ' + JSON.stringify(r));
 ok(r.n === 1 && r.at === 'helipad' && r.lab.id === 'comanche' && Math.abs(r.lab.progress - before.research.progress) < 1e-9 && Math.abs(r.lab.spent - before.research.spent) < 1e-6 && !r.research,
   'loaded: the research moved to the Helicopter Base\'s queue (by building), progress and money spent kept');
 ok(r.gen.rank === 1 && r.gen.pts === 1 && r.gen.xp === 0, 'General Rank starts at rank 1 with 1 point');
+ok(run(`G.pace === 'control' && GEN.xp.join() === '30,75,140,230'`), 'pacing: an old save plays at control (30/75/140/230 XP)');
 let err = null;
 try { run('step(70); 0'); } catch (e) { err = e.message; }
 ok(!err && run(`hasUpgrade(A, 'comanche') && Object.keys(labsOf(A)).length === 0`), `played on 70 s: the Comanche research finished${err ? ' ERROR ' + err : ''}`);
