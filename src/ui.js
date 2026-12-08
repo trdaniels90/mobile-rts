@@ -1224,7 +1224,7 @@ function draw() {
       for (const e of G.entities) {
         if (!inView(e) || !visibleToPlayer(e)) continue;
         if (e.kind === 'bld' && e.alive) {
-          if (labs[e.type] && e.team === G.me && e.buildT >= 1) techs.push(e);
+          if (labs[e.id] && e.team === G.me && e.buildT >= 1) techs.push(e);
           if (e.capture > 0) caps.push(e);
           if (e.primary && e.team === G.me) prims.push(e);
         }
@@ -1246,7 +1246,7 @@ function draw() {
 
       // Research under way: a bar under each of this side's buildings doing it.
       for (const e of techs) {
-        const rs = labs[e.type];
+        const rs = labs[e.id];
         const [tx, ty] = toView(...hillPt(e.cx * CELL + e.w * CELL / 2, e.cy * CELL + e.h * CELL - 3));
         v.fillStyle = 'rgba(0,0,0,0.7)'; v.fillRect(tx - 21, ty - 3, 42, 6);
         v.fillStyle = rs.stalled ? '#c98a2a' : '#5ab0ff'; v.fillRect(tx - 20, ty - 2, 40 * rs.progress, 4);
@@ -2875,18 +2875,20 @@ function draw() {
     return true;
   }
   // A building's research (UPGRADES in data.js, `at`): a card listing this faction's research there, each with its cost in credits,
-  // time, what it needs, its progress and Researched once done; Research / Cancel. One at a time per building type (team.labs).
-  let upEl = null, upSig = '', upAt = null;
+  // time, what it needs, its progress and Researched once done; Research / Cancel. One at a time in each building (team.labs, by building
+  // id): a second Barracks can research something else; what another building of the type is researching shows as under way there.
+  let upEl = null, upSig = '', upAt = null, upB = null;
   function upFill() {
-    const me = G.teams[G.me], labs = labsOf(me), r = labs[upAt], ids = Object.keys(UPGRADES).filter((k) => UPGRADES[k].at === upAt && UPGRADES[k].factions.includes(me.faction));
+    const me = G.teams[G.me], r = labIn(me, upB), ids = Object.keys(UPGRADES).filter((k) => UPGRADES[k].at === upAt && UPGRADES[k].factions.includes(me.faction));
     const html = ids.map((k) => {
       const u = UPGRADES[k], done = hasUpgrade(me, k), busy = r && r.id === k, desc = typeof u.desc === 'string' ? u.desc : u.desc[me.faction];
-      const lock = !done && !busy ? researchBlock(me, k) : '';
+      const there = !done && !busy && labOf(me, k);
+      const lock = !done && !busy ? (there ? `Under way at another ${nameOf(upAt, me.faction)} · ${Math.floor(there.progress * 100)}%` : researchBlock(me, k)) : '';
       const need = (u.req || []).map((q) => nameOf(q, me.faction)).concat(u.needs ? [UPGRADES[u.needs].name] : []);
       const btn = done ? '<span class="up-done">Researched ✓</span>'
         : busy ? `<span class="up-pct">${Math.floor(r.progress * 100)}%${r.held ? ' · on hold: needs ' + need.join(', ') : r.stalled ? ' · waiting for credits' : ''}</span><button type="button" class="pf-btn" data-cancel="${k}">Cancel</button>`
         : lock ? `<span class="up-pct">${lock}</span>`
-        : `<button type="button" class="pf-btn" data-up="${k}"${r ? ' disabled' : ''}>Research · $${u.cost} credits · ${u.time} s</button>`;
+        : `<button type="button" class="pf-btn" data-up="${k}"${r ? ' disabled' : ''}>${r ? 'Busy: one at a time here' : `Research · $${u.cost} credits · ${u.time} s`}</button>`;
       const bar = busy ? `<div class="up-bar"><i style="width:${Math.floor(r.progress * 100)}%"></i></div>` : '';
       return `<div class="up-item"><p class="up-name">${u.name}</p><p class="up-desc">${desc}</p><p class="up-meta">$${u.cost} credits · ${u.time} s${need.length ? ' · needs ' + need.join(', ') : ''}</p>${bar}<div class="up-row">${btn}</div></div>`;
     }).join('') || '<p class="up-desc">No research here for this side.</p>';
@@ -2894,9 +2896,12 @@ function draw() {
   }
   // Is there research for this side at a building of this type?
   const hasLab = (team, type) => Object.values(UPGRADES).some((u) => u.at === type && u.factions.includes(team.faction));
-  function openUpgrades(at) {
+  // bld: the building whose research card this is (a building type alone, from older callers: its oldest finished building).
+  function openUpgrades(bld) {
     if (!G || G.over) return;
-    upAt = at || 'tech';
+    if (typeof bld === 'string') bld = buildingsOf(G.me).filter((b) => b.type === bld && b.buildT >= 1).sort((a, b) => a.id - b.id)[0];
+    if (!bld) return;
+    upB = bld; upAt = bld.type;
     if (!upEl) {
       upEl = document.createElement('div'); upEl.id = 'upgrades'; upEl.className = 'nw-wrap';
       upEl.innerHTML = '<div class="nw-card" role="dialog" aria-label="Research"><p class="nw-title"></p><div class="up-list"></div>'
@@ -2906,7 +2911,7 @@ function draw() {
         if (ev.target !== upEl && !b) return;
         const me = G && G.teams[G.me];
         if (b && b.dataset.up && me && !G.over) {
-          const err = startResearch(me, b.dataset.up);
+          const err = startResearch(me, b.dataset.up, upB);
           if (err === 'busy') evaCalm('Already researching here', 3); else if (err === 'busy-same') evaCalm('Researching', 3); else if (err) evaCalm('Not available', 3); else eva('Building');
           upFill(); return;
         }
@@ -2923,7 +2928,7 @@ function draw() {
   window.openResearch = openUpgrades;
   // General Rank (rank.js): the side's command tree in three columns (the choices at ranks 1, 3 and 5). Each choice shows what it does,
   // its tiers, and Unlock (1 point); a second step asks to confirm, since a point once spent stays spent. Points in points, research in credits.
-  let genEl = null, genSig = '', genAsk = null;
+  let genEl = null, genSig = '', genHeadSig = '', genAskSig = '', genAsk = null;
   const ROMAN = ['I', 'II', 'III'];
   function genFill() {
     const me = G.teams[G.me], g = genOf(me), tree = genTree(me);
@@ -2935,22 +2940,29 @@ function draw() {
         const tiers = n.tiers ? `<p class="gen-tiers">${ROMAN.map((r, i) => (i < t ? r : `<s>${r}</s>`)).join(' ')}</p>` : '';
         const what = n.tiers ? `Tier ${ROMAN[t]}` : 'Unlock';
         const btn = t >= max ? `<p class="gen-tiers">${n.tiers ? 'All tiers' : 'Unlocked ✓'}</p>`
-          : genAsk === n.id ? `<p class="gen-confirm">Spend 1 point on ${n.name}${n.tiers ? ' ' + ROMAN[t] : ''}? This is final.</p><button type="button" class="pf-btn" data-yes="${n.id}">Confirm</button><button type="button" class="pf-btn" data-no="1">Back</button>`
-          : why ? `<p>${why}</p>` : `<button type="button" class="pf-btn" data-gen="${n.id}">${what} · 1 point</button>`;
-        return `<div class="gen-node${t ? ' got' : ''}"><p class="gen-name">${n.name}</p>${tiers}<p>${n.desc}</p>${btn}</div>`;
+          : why ? `<p>${why}</p>` : `<button type="button" class="pf-btn" data-gen="${n.id}"${genAsk === n.id ? ' aria-pressed="true"' : ''}>${what} · 1 point</button>`;
+        return `<div class="gen-node${t ? ' got' : ''}${genAsk === n.id ? ' asking' : ''}" data-node="${n.id}"><p class="gen-name">${n.name}</p>${tiers}<p>${n.desc}</p>${btn}</div>`;
       }).join('');
       return `<div class="gen-col${g.rank < rk ? ' locked' : ''}"><h4>Rank ${rk}${g.rank < rk ? ' (locked)' : ''}</h4>${nodes}</div>`;
     }).join('');
     const sal = g.sg ? ` · Salvage $${Math.round(g.sp)} paid of $${Math.round(g.sg)}` : '';
-    const html = head + `<div class="gen-cols">${cols}</div><p class="gen-foot">XP: 1 for every $100 of enemy units and structures you destroy. Kills by command powers: ${g.pk} (no XP)${sal}.</p>`;
+    const html = `<div class="gen-cols">${cols}</div><p class="gen-foot">XP: 1 for every $100 of enemy units and structures you destroy. Kills by command powers: ${g.pk} (no XP)${sal}.</p>`;
+    // The confirm step sits in a bar under the list (outside the scrolling part), so it never moves the cards or falls off the screen.
+    const an = genAsk && genNode(me, genAsk), at = an ? g.spent[an.id] || 0 : 0;
+    const ask = an && !genBlock(me, an.id) ? `<p class="gen-confirm">Spend 1 point on ${an.name}${an.tiers ? ' ' + ROMAN[at] : ''}? This is final.</p><button type="button" class="pf-btn" data-yes="${an.id}">Confirm</button><button type="button" class="pf-btn" data-no="1">Back</button>` : '';
+    if (!ask) genAsk = null;
+    if (head !== genHeadSig) { genHeadSig = head; genEl.querySelector('.gen-sub').innerHTML = head; }
     if (html !== genSig) { genSig = html; genEl.querySelector('.gen-body').innerHTML = html; }
+    if (ask !== genAskSig) { genAskSig = ask; const bar = genEl.querySelector('.gen-ask'); bar.innerHTML = ask; bar.hidden = !ask; }
   }
   function openGeneral() {
     if (!G || G.over || !genActive(G.teams[G.me])) return;
     if (!genEl) {
       genEl = document.createElement('div'); genEl.id = 'general'; genEl.className = 'nw-wrap';
-      genEl.innerHTML = '<div class="nw-card" role="dialog" aria-label="General Rank"><p class="nw-title">General Rank</p><div class="gen-body"></div>'
-        + '<button type="button" class="pf-btn" data-b="close">Close</button></div>';
+      // One scrolling part (.gen-body) between a fixed top (title, rank and points, Close: always on screen) and the confirm bar.
+      genEl.innerHTML = '<div class="nw-card" role="dialog" aria-label="General Rank"><div class="gen-top"><p class="nw-title">General Rank</p>'
+        + '<button type="button" class="pf-btn gen-close" data-b="close" aria-label="Close">Close ✕</button></div><div class="gen-sub"></div>'
+        + '<div class="gen-body"></div><div class="gen-ask" hidden></div></div>';
       genEl.addEventListener('click', (ev) => {
         const b = ev.target.closest('button');
         if (ev.target !== genEl && !b) return;
@@ -2967,7 +2979,7 @@ function draw() {
       });
       document.body.append(genEl);
     }
-    genSig = ''; genAsk = null;
+    genSig = ''; genHeadSig = ''; genAskSig = ''; genAsk = null;
     genFill();
     genEl.hidden = false;
   }
@@ -3043,7 +3055,7 @@ function draw() {
     const autoLabel = team.auto ? `AUTO ${Math.min(team.waiting || 0, GROUP_SIZE)}/${GROUP_SIZE}` : 'AUTO OFF';
     if (ui.autoLabel.textContent !== autoLabel) ui.autoLabel.textContent = autoLabel;
     if (giveEl && !giveEl.hidden && (G.over || team.out)) giveEl.hidden = true;
-    if (upEl && !upEl.hidden) { if (G.over || team.out || !hasBuilt(team, upAt)) upEl.hidden = true; else upFill(); }
+    if (upEl && !upEl.hidden) { if (G.over || team.out || !upB || !upB.alive || upB.team !== G.me) upEl.hidden = true; else upFill(); }
     genHud(team);
     if (genEl && !genEl.hidden) { if (G.over || team.out) genEl.hidden = true; else genFill(); }
     if (ui.allyBtn.getAttribute('aria-pressed') !== String(!!team.assist)) ui.allyBtn.setAttribute('aria-pressed', String(!!team.assist));
@@ -3139,7 +3151,7 @@ function draw() {
         btns.push(['rally', 'RALLY']);
         if (bld.rally) btns.push(['norally', 'NO RALLY']);
       }
-      if (bld.buildT >= 1 && hasLab(G.teams[G.me], bld.type)) { const r = labsOf(G.teams[G.me])[bld.type]; btns.push(['upgrades', r ? `RESEARCH ${Math.floor(r.progress * 100)}%` : 'RESEARCH']); }
+      if (bld.buildT >= 1 && hasLab(G.teams[G.me], bld.type)) { const r = labIn(G.teams[G.me], bld); btns.push(['upgrades', r ? `RESEARCH ${Math.floor(r.progress * 100)}%` : 'RESEARCH']); }
       if (!FIX_UI) {   // (computers, PC test build: REPAIR and SELL are the buttons under the radar)
         btns.push(['repair', bld.repairing ? 'REPAIRING' : 'REPAIR']);
         if (bld.type !== 'cy') btns.push(['sell', sellArmed === bld ? 'CONFIRM' : 'SELL']);
@@ -3238,7 +3250,7 @@ function draw() {
     else if (act === 'stop') commandStop(own.filter((u) => u.kind === 'unit'));
     else if (act === 'svc') { commandRepair(own.filter((u) => canService(u) && u.hp < u.maxHp)); eva('To the Service Depot'); Sound.ack('veh'); }
     else if (act === 'primary' && bld) { setPrimary(bld); eva('Primary building set'); }
-    else if (act === 'upgrades' && bld) openUpgrades(bld.type);
+    else if (act === 'upgrades' && bld) openUpgrades(bld);
     else if (act === 'rally' && bld) beginRally(bld);
     else if (act === 'norally' && bld) setRally(bld, null, null);
     else if (act === 'repair' && bld) setRepair(bld, !bld.repairing);

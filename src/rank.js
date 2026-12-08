@@ -13,7 +13,9 @@
 // (bombs, barrage shells, close air support, any scripted aircraft) give neither either; they are counted apart (gen.pk kills, gen.pv value).
 // Units the powers bring in (paratroopers, tunnel militia) earn XP with their own weapons as any unit does.
 const GENERALS = true;
-const GEN = { xp: [30, 75, 140, 230], per: 100, up: { 2: 1, 3: 1, 4: 1, 5: 3 }, cue: 2.2 };
+// startCharge: by the rank of the choice, the share of its charge a power has when it is first bought (0: it charges from empty, the
+// baseline; the timing tests try 0.5 for the rank-3 powers, tools/sim/generals-timing.js).
+const GEN = { xp: [30, 75, 140, 230], per: 100, up: { 2: 1, 3: 1, 4: 1, 5: 3 }, cue: 2.2, startCharge: { 1: 0, 3: 0, 5: 0 } };
 const SALVAGE = { pct: [0.05, 0.08, 0.12], cap: 250, win: 60 };
 // The trees. `power`: the POWERS key it gives (the tray charges it from then on); `tiers`: how many times it can be bought; `vet`: unit types
 // that start one veterancy rank up (rank 1, "Veteran"); `unit`: the unit it lets the side train; `salvage`: Salvage Bounty.
@@ -74,6 +76,7 @@ function spendPoint(team, id) {
   const g = genOf(team), n = genNode(team, id);
   g.pts--; g.spent[id] = (g.spent[id] || 0) + 1;
   g.log.push({ t: Math.round(G.t), id, tier: g.spent[id], rank: g.rank });
+  if (n.power && g.spent[id] === 1 && GEN.startCharge[n.rank] && POWERS[n.power]) team.powers[n.power] = Math.max(team.powers[n.power] || 0, POWERS[n.power].charge * GEN.startCharge[n.rank]);
   notify(team, 'genspend', n.tiers ? `${n.name} ${['I', 'II', 'III'][g.spent[id] - 1]}` : `${n.name} unlocked`, 1);
   return null;
 }

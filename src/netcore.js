@@ -55,6 +55,12 @@ const NetCore = (() => {
   // What a remote sidebar and debrief use of each side.
   const TEAM = ['id', 'faction', 'isAI', 'ally', 'credits', 'power', 'low', 'auto', 'focusSide', 'assist', 'assistSide', 'waiting', 'queues', 'stats', 'powers', 'powerPen', 'name', 'out', 'upgrades', 'research', 'labs', 'gen'];
   const teamJSON = (t) => JSON.stringify(Object.fromEntries(TEAM.map((k) => [k, k === 'credits' ? Math.round(t[k]) : t[k]])), rep);
+  // To an opponent (not the side itself, not an ally, not a spectator or replay, P.all): only what that side could see of the other.
+  // General Rank: the public rank alone (no XP, unspent points, choices bought or log: gen.pub marks the stand-in); no power charges,
+  // research under way or research done. What the powers do still reaches them as effects, flights and shells they see.
+  const PRIVATE = ['powers', 'powerPen', 'upgrades', 'research', 'labs'];
+  const pubGen = (g) => ({ pub: true, rank: g ? g.rank : 1, xp: 0, pts: 0, spent: {}, pk: 0, pv: 0, sg: 0, sp: 0, sw: [], log: [] });
+  const teamPublicJSON = (t) => JSON.stringify(Object.fromEntries(TEAM.filter((k) => !PRIVATE.includes(k)).map((k) => [k, k === 'credits' ? Math.round(t[k]) : k === 'gen' ? pubGen(t.gen) : t[k]])), rep);
 
   // A remote player: side is the side they command. full: the next snapshot carries everything and
   // their copy starts afresh (after a reconnect).
@@ -123,7 +129,7 @@ const NetCore = (() => {
     // Their own side (and allies) whenever it changes; the others now and then.
     for (let i = 0; i < G.teams.length; i++) {
       if (!P.all && !friendly(i, P.side) && P.snapN % 20 && !G.over && s.full !== true) continue;
-      const tm = teamJSON(G.teams[i]);
+      const tm = !P.all && !friendly(i, P.side) ? teamPublicJSON(G.teams[i]) : teamJSON(G.teams[i]);
       if (tm === P.teamSent[i]) continue;
       (s.tm || (s.tm = []))[i] = JSON.parse(tm); P.teamSent[i] = tm;
     }
@@ -248,7 +254,7 @@ const NetCore = (() => {
   }
 
   return {
-    peer, snapshots, hook, reset, applyCommand, endMsg, pack, unpack, round, isEnt, ORIG, ORIGC, COMMANDS,
+    peer, snapshots, hook, teamPublicJSON, reset, applyCommand, endMsg, pack, unpack, round, isEnt, ORIG, ORIGC, COMMANDS,
     get hosting() { return hosting; }, set hosting(v) { hosting = !!v; },
     set onOver(f) { onOver = f; },
   };

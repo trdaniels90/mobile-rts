@@ -84,7 +84,19 @@ body.touch #menuBtn::after { content: ''; position: absolute; left: -6px; right:
 body.spectate #genBtn { visibility: hidden; }
 #general { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 10px; background: rgba(0,0,0,0.55); }
 #general[hidden] { display: none; }
-#general .nw-card { max-width: min(760px, 96vw); max-height: 100%; overflow-y: auto; }
+#general { padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); }
+/* One scrolling part: the top (title, rank, Close) and the confirm bar stay on screen; only .gen-body scrolls (phones: landscape too). */
+#general .nw-card { display: flex; flex-direction: column; width: min(760px, 96vw); max-width: none; max-height: 100%; overflow: hidden; padding: 10px 12px; }
+#general .gen-top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#general .gen-top .nw-title { margin: 0; }
+#general .gen-close { flex: none; min-height: 36px; min-width: 88px; margin: 0; }
+#general .gen-sub { flex: none; }
+#general .gen-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; padding: 2px 2px 4px; }
+#general .gen-ask { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 8px; margin-top: 6px; padding: 6px 8px; border-top: 2px solid #8a2a10; background: #f3e6c4; }
+#general .gen-ask[hidden] { display: none; }
+#general .gen-ask p.gen-confirm { flex: 1 1 100%; margin: 0; color: #8a2a10; font-weight: 700; font-size: 13px; }
+#general .gen-ask .pf-btn { min-height: 40px; min-width: 110px; margin: 0; }
+#general .gen-node.asking { border-color: #8a2a10; box-shadow: inset 0 0 0 2px #c0582a; }
 #general .gen-head { margin: 0 0 8px; color: #3a3525; font-size: 13px; text-align: center; }
 #general .gen-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 #general .gen-col h4 { margin: 0 0 4px; font-size: 12px; color: #7a5a10; letter-spacing: 0.05em; text-align: center; }
@@ -100,7 +112,7 @@ body.spectate #genBtn { visibility: hidden; }
 #general .gen-node p.gen-confirm { color: #8a2a10; font-weight: 700; }
 #general .gen-foot { margin: 6px 0 0; font-size: 11px; color: #5a5648; text-align: center; }
 @media (max-width: 700px) { #general .gen-cols { grid-template-columns: 1fr; } }
-@media (max-height: 500px) { #general .nw-title { margin: 0 0 2px; font-size: 18px; } #general .gen-node p { font-size: 10.5px; line-height: 1.25; } #general .gen-node .pf-btn { min-height: 28px; } #general .gen-node { padding: 4px 6px; margin-bottom: 4px; } }
+@media (max-height: 500px) { #general .nw-title { margin: 0; font-size: 18px; } #general .gen-head { margin: 2px 0 4px; font-size: 12px; } #general .gen-ask p.gen-confirm { font-size: 12px; } #general .gen-ask .pf-btn { min-height: 36px; } #general .gen-node p { font-size: 10.5px; line-height: 1.25; } #general .gen-node .pf-btn { min-height: 28px; } #general .gen-node { padding: 4px 6px; margin-bottom: 4px; } }
 .credits {
   width: var(--sbw); font-size: 16px; letter-spacing: 0.12em; font-variant-numeric: tabular-nums;
   color: #e7e4d4; text-shadow: 1px 1px 0 #000;

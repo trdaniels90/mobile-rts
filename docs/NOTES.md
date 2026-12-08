@@ -5095,12 +5095,17 @@ keeps completed research when its buildings fall (replaces the owner's 2026-11-1
 
 - **Research** (`UPGRADES` in data.js, `at`: the building type that researches it; `req`: finished buildings it also needs; `needs`: research
   done first; `fx`: `sight` cells, `hp` share of max health, `train` faster training, `rearm` faster aircraft rearming, `repair` faster depot
-  repair; `units`: types it applies to). One queue per building type (`team.labs[at]` `{ id, progress, spent, stalled, held }`), beside that
-  building's production; paid as it goes. Cancel refunds what was spent; the last building of its type sold or destroyed cancels with a
-  refund; a `req` lost holds it (no progress, no cost) until rebuilt; too little money stalls it. `researchHp` keeps damage taken (200/300 →
-  230/330). An old save's single `team.research` moves into `labs` (`labsOf`). UI: RESEARCH on the building's selection bar opens the card
-  (`openUpgrades(at)`): cost in credits, time, needs, progress bar, Cancel; a bar under the building while it runs. The computer: `AI_RESEARCH`
-  per faction (`aiResearch`, planner AIs, one per building, a money floor).
+  repair; `units`: types it applies to). One queue per physical building (`team.labs[<building id>]` `{ id, at, progress, spent, stalled,
+  held }`, round 2): two Barracks research two different upgrades at once; the same upgrade is under way in one building at most
+  (`busy-same`); beside the building's production and independent of it; paid as it goes. Cancel refunds what was spent; that building sold,
+  destroyed or captured cancels its research with a refund (another of the type can start it again); completed research stays whatever
+  falls (RESEARCH_KEEP); a `req` lost holds it (no progress, no cost) until rebuilt; too little money stalls it. `researchHp` keeps damage
+  taken (200/300 → 230/330). Older saves (`labsOf`): one `team.research` (before 2026-12-08) or `labs` keyed by building type (the first
+  version) move to the oldest free finished building of that type with progress and money kept, or are refunded if none stands
+  (`tools/sim/old-save.js` loads a save made by the e45f355 checkout). UI: RESEARCH on a building's selection bar opens that building's
+  card (`openUpgrades(bld)`): cost in credits, time, needs, progress bar, Cancel, "Busy: one at a time here", and "Under way at another
+  <building>" for what another of the type is doing; a bar under each building while it runs. The computer: `AI_RESEARCH` per faction
+  (`aiResearch`, planner AIs, a money floor; any free building of the type).
   - Tech Center: keeps every unit unlock (Artillery: Radar Dome + Tech Center, Flame Infantry, Spetsnaz, Tank Destroyer, Mammoth, Hind,
     Rocket Battery). Its upgrade actions moved to their own buildings and still need a Tech Center: Comanche (Helicopter Base), Tesla Tank
     (War Factory), Sniper (Barracks), Airborne division and Soviet close air support I-III (Airfield).
@@ -5111,7 +5116,9 @@ keeps completed research when its buildings fall (replaces the owner's 2026-11-1
     Field Servicing (Service Depot, $600/25 s, depot repair 15% faster). The Rebels stay without power; the Radar Truck still gives radar;
     the Operations Compound still unlocks the Mortar Truck ($900, 21.6 s).
 - **General Rank** (rank.js; `team.gen` `{ xp, rank, pts, spent: { id: tiers }, pk, pv, sg, sp, sw, log, fwd, seized }`, plain data: saved,
-  in snapshots (netcore `TEAM`), so replays and a reconnecting phone get it). Rank 1 with 1 point; XP 1 per $100 of hostile units and
+  in snapshots (netcore `TEAM`) to its own side, allies, spectators and replays, so a reconnecting phone gets it back; an opponent's snapshot
+  has the public rank only (`teamPublicJSON`: `gen` a stand-in `{ pub: true, rank }` with nothing else, and no `powers`, `powerPen`,
+  `upgrades`, `research` or `labs`; what powers do still reaches them as effects, flights and shells they see). Rank 1 with 1 point; XP 1 per $100 of hostile units and
   structures destroyed (`genKill` in `kill`, once per death: `e.genDone`); ranks 2-5 at 30/75/140/230 XP, 1 point each, 3 at rank 5 (7 in a
   battle). Choices at ranks 1, 3 and 5 (`GEN_TREE`), 1 point an unlock or tier, tier II after I, III after II, points can be kept, spending
   is final (`spendPoint`, an online command: the host checks it again). No XP and no kill bounty (`genPays`) for friendly kills, sold or
@@ -5144,7 +5151,12 @@ keeps completed research when its buildings fall (replaces the owner's 2026-11-1
     the middle; not entities: nothing targets them, no XP). A Salvager works on one for 3 s beside it; it becomes the side's at half health.
     Online the guest sees them as made by its own `newWorld` (same map); the host does the claiming.
 - **UI:** the General Rank button in the top strip (stars, XP to next rank, a gold badge with points) opens `#general` (`openGeneral`):
-  three columns (ranks 1, 3, 5), each choice with what it does, tier marks, Unlock / Tier n · 1 point, a confirm step ("This is final").
+  three columns (ranks 1, 3 and 5), each choice with what it does, tier marks, Unlock / Tier n · 1 point, a confirm step ("This is final").
+  Round 2, for phones: the card is a column with a fixed top (title, Close ✕, rank and points), ONE scrolling part (`.gen-body`, the
+  columns) and the confirm bar under it (`.gen-ask`: the question, Confirm, Back), so confirming never moves the cards and Close and the
+  confirm controls are always on screen (safe-area padding). The ground cue (art.js `warn`) was made to read over any ground and through
+  the explosions: dark outer edge under a solid bright edge, a turning dashed inner edge, a stronger pulsing fill, hazard ticks pointing
+  in, a crosshair, and the count upright in a dark pill (drawn in ui.js's overlay pass, over units and effects).
   The powers appear in the sidebar's power row as they are bought.
 - **The computer:** `AI_GENERAL` per faction (ai.js `aiGeneral`, every 2 s from `updateGen`): the plan in order, keeping a point when the next
   step is locked by rank; it uses the new powers (barrage at the thickest base, repair on clusters of damaged vehicles, suppression when 4+

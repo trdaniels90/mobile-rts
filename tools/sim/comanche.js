@@ -30,7 +30,7 @@ const res = JSON.parse(run(`(() => {
   r.second = startResearch(me, 'comanche');
   const c0 = me.credits;
   step(30);
-  const lab = () => labsOf(me).helipad;
+  const lab = () => Object.values(labsOf(me)).find((r) => r.at === 'helipad');   // (research is kept per building since 2026-12-08)
   r.half = +lab().progress.toFixed(2); r.paid = Math.round(c0 - me.credits);
   kill(tech, null); step(2);
   r.heldWithoutTech = !!(lab() && lab().held);                       // research is at the Helicopter Base: held, not lost

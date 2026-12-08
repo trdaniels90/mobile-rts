@@ -6706,22 +6706,34 @@ function available(team, type) {
 }
 
 // --- Paid research (UPGRADES in data.js) ---------------------------------------------
-// team.upgrades: { id: true } once researched (kept for the battle, RESEARCH_KEEP). team.labs: { <building type>: { id, progress,
-// spent, stalled, held } }, one research at a time per building type, beside that building's production queue; paid as it goes like
-// production (half speed on low power, the computer's difficulty speed). Plain data: saved, and sent to online players (netcore TEAM).
-//   cancelled: the money spent comes back (as production). The last building of its type sold or destroyed: cancelled, money back.
-//   a prerequisite (`req`) lost while under way: held (no progress, no cost) until it stands again, or cancelled for the money.
-//   too little money: it waits (stalled), as production does. Ordered again while under way: 'busy-same'; done already: refused.
-// A save from before 2026-12-08 kept one research in team.research: labsOf moves it to its building's queue.
+// team.upgrades: { id: true } once researched (kept for the battle, RESEARCH_KEEP: a building falling never takes it away).
+// team.labs: { <building id>: { id, at, progress, spent, stalled, held } }: one research at a time in each physical building that can
+// research (two Barracks can each research a different upgrade), beside that building's production and independent of it; the same
+// upgrade is under way in one building at most (per side). Paid as it goes like production (half speed on low power, the computer's
+// difficulty speed). Plain data: saved, and sent to its own side online (netcore TEAM; opponents get none of it).
+//   cancelled: the money spent comes back. Its building sold or destroyed: cancelled, money back (another building of the type may
+//   start it again). A prerequisite (`req`) lost while under way: held (no progress, no cost) until it stands again, or cancelled for
+//   the money. Too little money: it waits (stalled), as production does. Ordered again while under way: 'busy-same'; done: refused.
+// Older saves: one research in team.research (before 2026-12-08), or one per building type keyed by the type (2026-12-08): labsOf
+// moves each to a finished building of that type (the oldest free one), or refunds it if there is none.
 function hasUpgrade(team, id) { return !!(team.upgrades && team.upgrades[id]); }
 function labsOf(team) {
   if (!team.labs) team.labs = {};
-  const old = team.research;
-  if (old && UPGRADES[old.id]) { team.labs[UPGRADES[old.id].at] = old; }
-  if (old) team.research = null;
-  return team.labs;
+  const L = team.labs, old = team.research;
+  if (old) { team.research = null; if (UPGRADES[old.id]) L[UPGRADES[old.id].at] = old; }
+  if (G && !G.remote) for (const k of Object.keys(L)) {
+    if (!BUILD_DEFS[k]) continue;   // (keyed by a building type: an older save)
+    const r = L[k]; delete L[k];
+    if (!r || !UPGRADES[r.id]) continue;
+    const b = buildingsOf(team.id).filter((e) => e.type === k && e.buildT >= 1 && e.sellT <= 0 && !L[e.id]).sort((a, c) => a.id - c.id)[0];
+    if (b) L[b.id] = Object.assign(r, { at: k }); else team.credits += r.spent || 0;
+  }
+  return L;
 }
-const labOf = (team, id) => { const u = UPGRADES[id]; const r = u && labsOf(team)[u.at]; return r && r.id === id ? r : null; };
+const labOf = (team, id) => Object.values(labsOf(team)).find((r) => r && r.id === id) || null;
+const labIn = (team, b) => (b ? labsOf(team)[b.id] || null : null);
+// The finished buildings of this type that could start a research now (no research under way in them).
+const freeLabs = (team, at) => buildingsOf(team.id).filter((b) => b.type === at && b.buildT >= 1 && b.sellT <= 0 && !labsOf(team)[b.id]).sort((a, c) => a.id - c.id);
 const researchReqOk = (team, u) => (u.req || []).every((r) => hasBuilt(team, r));
 // What stops a research being ordered now, or '' (the panel says this): its building, a prerequisite, an earlier tier.
 function researchBlock(team, id) {
@@ -6735,36 +6747,41 @@ function researchBlock(team, id) {
   return '';
 }
 const hasBuiltDone = (team, type) => G.entities.some((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === type && e.sellT <= 0 && e.buildT >= 1);
-function canResearch(team, id) { return !researchBlock(team, id) && !labOf(team, id); }
-function startResearch(team, id) {
+function canResearch(team, id) { return !researchBlock(team, id) && !labOf(team, id) && freeLabs(team, UPGRADES[id].at).length > 0; }
+// Order research `id` in building `bld` (one of the side's finished buildings of its type), or with no building given in the oldest
+// free one. An online command (the building travels as its id; the host checks it again).
+function startResearch(team, id, bld) {
   const u = UPGRADES[id];
   if (!u) return 'Not available';
   if (labOf(team, id)) return 'busy-same';
   const why = researchBlock(team, id);
   if (why) return why === 'Researched' ? 'done' : 'Not available';
-  const labs = labsOf(team);
-  if (labs[u.at]) return 'busy';
-  labs[u.at] = { id, progress: 0, spent: 0 };
+  const L = labsOf(team);
+  if (bld && !(bld.alive && bld.kind === 'bld' && bld.team === team.id && bld.type === u.at && bld.buildT >= 1 && bld.sellT <= 0)) return 'Not available';
+  const b = bld || freeLabs(team, u.at)[0];
+  if (!b || L[b.id]) return 'busy';
+  L[b.id] = { id, at: u.at, progress: 0, spent: 0 };
   return null;
 }
 function cancelResearch(team, id) {
-  const labs = labsOf(team);
-  for (const at in labs) {
-    const r = labs[at];
+  const L = labsOf(team);
+  for (const k in L) {
+    const r = L[k];
     if (!r || (id && r.id !== id)) continue;
-    team.credits += r.spent; delete labs[at];
+    team.credits += r.spent; delete L[k];
     return true;
   }
   return false;
 }
 function updateResearch(team, dt) {
-  const labs = labsOf(team);
-  for (const at in labs) {
-    const r = labs[at];
-    if (!r) { delete labs[at]; continue; }
+  const L = labsOf(team);
+  for (const k in L) {
+    const r = L[k];
+    if (!r) { delete L[k]; continue; }
     const up = UPGRADES[r.id];
-    if (!up) { delete labs[at]; continue; }
-    if (!hasBuilt(team, at)) { team.credits += r.spent; delete labs[at]; notify(team, 'research', 'Research cancelled', 4); continue; }   // its last building gone: money back
+    if (!up) { delete L[k]; continue; }
+    const b = G.byId.get(+k);
+    if (!b || !b.alive || b.team !== team.id) { team.credits += r.spent; delete L[k]; notify(team, 'research', 'Research cancelled', 4); continue; }   // its building gone (sold, destroyed, captured): money back
     if (!researchReqOk(team, up) || (up.needs && !hasUpgrade(team, up.needs))) { if (!r.held) notify(team, 'research', 'Research on hold', 4); r.held = true; continue; }
     r.held = false;
     const speed = (team.low ? 0.5 : 1) * (team.isAI ? diffOf(team).speed : 1);
@@ -6774,7 +6791,7 @@ function updateResearch(team, dt) {
     team.credits -= cost; r.spent += cost; r.progress += dp;
     if (r.progress >= 0.9999) {
       (team.upgrades || (team.upgrades = {}))[r.id] = true;
-      delete labs[at];
+      delete L[k];
       applyResearch(team, r.id);
       notify(team, 'upgrade', 'Research complete', 2);
     }

@@ -285,6 +285,22 @@ const { chromium, devices } = require('playwright');
     await R.waitForTimeout(1200);
     const srv2 = JSON.parse(run(`JSON.stringify(G.teams[${rs}].gen)`));
     ok(srv2.pts === 1 && !srv2.spent.fwdexit && srv2.spent.fieldshop === 1, `${tag}: a rank-5 choice and a bought one, sent from the phone: refused by the host`);
+    // What each phone has of the other side: the opponent sees the Rebels' public rank only; the owner sees all of it, also after a reconnect.
+    run(`G.teams[${rs}].credits = 9000; startResearch(G.teams[${rs}], 'fieldoptics'); 0`);
+    await R.waitForTimeout(1500);
+    const seen2 = await L.evaluate((i) => { const t = G.teams[i]; return { gen: t.gen, labs: Object.keys(t.labs || {}).length, powers: Object.values(t.powers || {}).some((v) => v > 0) }; }, rs);
+    ok(seen2.gen && seen2.gen.pub && seen2.gen.rank === 3 && seen2.gen.pts === 0 && Object.keys(seen2.gen.spent).length === 0 && seen2.gen.xp === 0 && seen2.labs === 0 && !seen2.powers,
+      `${tag}: the Allied phone has the Rebels' public rank (3) only: no XP, points, choices, research queue or power charge ${JSON.stringify(seen2.gen && { rank: seen2.gen.rank, pts: seen2.gen.pts, spent: seen2.gen.spent })}`);
+    const own0 = await R.evaluate(() => { const t = G.teams[G.me]; return { pub: !!t.gen.pub, pts: t.gen.pts, spent: t.gen.spent, xp: Math.round(t.gen.xp), labs: Object.values(t.labs || {}).map((r) => r.id) }; });
+    ok(!own0.pub && own0.pts === 1 && own0.spent.tunnel === 1 && own0.xp >= 75 && own0.labs.includes('fieldoptics'), `${tag}: the Rebel phone has its own unspent point, choices, XP and research queue ${JSON.stringify(own0)}`);
+    await R.evaluate(() => Net.test.drop());
+    await R.waitForTimeout(2500);
+    await R.waitForFunction(() => !Net.waiting && Net.lobby.connected, null, { timeout: 20000 }).catch(() => {});
+    await R.waitForTimeout(2000);
+    const own1 = await R.evaluate(() => { const t = G.teams[G.me]; return { pub: !!t.gen.pub, pts: t.gen.pts, spent: t.gen.spent, xp: Math.round(t.gen.xp), labs: Object.values(t.labs || {}).map((r) => r.id), resyncs: Net.test.resyncs }; });
+    const srv3 = JSON.parse(run(`JSON.stringify({ pts: G.teams[${rs}].gen.pts, spent: G.teams[${rs}].gen.spent, xp: Math.round(G.teams[${rs}].gen.xp), labs: Object.values(G.teams[${rs}].labs).map((r) => r.id) })`));
+    ok(!own1.pub && own1.pts === srv3.pts && JSON.stringify(own1.spent) === JSON.stringify(srv3.spent) && own1.xp === srv3.xp && JSON.stringify(own1.labs) === JSON.stringify(srv3.labs),
+      `${tag}: the Rebel phone dropped and reconnected: its own rank, points, choices and research restored as the host has them ${JSON.stringify(own1)}`);
     run(`G.teams[${rs}].powers.tunnel = POWERS.tunnel.charge; G.teams[${rs}].route = { ready: 0, gather: null, transit: [] }; 0`);
     const post = JSON.parse(run(`JSON.stringify((() => { const p = buildingsOf(${rs}).filter((b) => b.def.route).sort((a, b) => a.id - b.id)[0]; return { x: p.x, y: p.y, id: p.id }; })())`));
     const m0 = +run(`unitsOf(${rs}).filter((u) => u.type === 'militia' && u.gen).length`);

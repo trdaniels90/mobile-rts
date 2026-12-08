@@ -6,7 +6,13 @@
 //     goes down; a locked choice says the rank it needs;
 //  3. the power the point bought appears in the sidebar's power row; a click (tap) on it starts targeting; a tap on the map launches it;
 //     its cue is drawn; the charge starts again; a second launch while charging says Not available.
-// No page errors. With a shots dir: the panel, the confirm step, the research card and the cue, for each faction and screen.
+//  4. reach (phones above all): the panel's one scrolling part (.gen-body) brings the last card of every column fully into view, Close
+//     stays on screen throughout, and the confirm bar (Confirm / Back) is on screen and is what a tap there hits, also for the last card;
+//  5. a second building of the lab's type: its card shows the research under way at the first as "Under way at another ...";
+//  6. an enemy strike's warning on this side's base, before the shells land and while they land (rig: rank.js genLaunch for the foe).
+// Screens: PC 1440x900 (mouse); EMULATED iPhone 13 landscape (750x342 CSS px) and iPhone SE (3rd gen) landscape (667x375), touch.
+// No page errors. With a shots dir: the panel, the confirm step, the scrolled panel with the last card's confirm, the research cards
+// and the cues, for each faction and screen.
 const { chromium, devices } = require('playwright');
 const root = process.argv[2], shots = process.argv[3] || '';
 let bad = 0, good = 0;
@@ -17,7 +23,7 @@ const PLAN = {
   rebels: { blds: ['barracks', 'refinery', 'factory', 'depot'], first: 'fieldshop', power: 'fieldshop', lab: 'depot', res: 'fieldserv' },
 };
 async function run(browser, faction, screen) {
-  const ctx = await browser.newContext(screen === 'pc' ? { viewport: { width: 1440, height: 900 } } : { ...devices['iPhone 13 landscape'] });
+  const ctx = await browser.newContext(screen === 'pc' ? { viewport: { width: 1440, height: 900 } } : { ...devices[screen === 'se' ? 'iPhone SE (3rd gen) landscape' : 'iPhone 13 landscape'] });
   await ctx.addInitScript((f) => { try { localStorage.setItem('ps-faction', f); localStorage.setItem('ps-news-seen', '9999'); } catch (_) {} }, faction);
   const p = await ctx.newPage(), errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
@@ -44,6 +50,12 @@ async function run(browser, faction, screen) {
   const prog = await p.evaluate(() => { const el = document.getElementById('upgrades'); return { bar: !!el.querySelector('.up-bar i'), cancel: !!el.querySelector('[data-cancel]') }; });
   check(prog.bar && prog.cancel, `${tag}: under way: progress bar and Cancel`);
   if (shots) await p.screenshot({ path: `${shots}/research-${tag}.png` });
+  await p.evaluate((at) => { document.getElementById('upgrades').hidden = true; const team = G.teams[G.me], a = __ps.aiFindSpot(team, at); const e = addBuilding(at, team, a.cx, a.cy); e.buildT = 1; updatePower();
+    window.openResearch(buildingsOf(G.me).filter((b) => b.type === at).sort((x, y) => y.id - x.id)[0]); }, P.lab);
+  await p.waitForTimeout(300);
+  const card2 = await p.evaluate(() => document.getElementById('upgrades').innerText);
+  check(/Under way at another/.test(card2), `${tag}: a second ${P.lab}: the research under way at the first shows as under way there`);
+  if (shots) await p.screenshot({ path: `${shots}/research-second-${tag}.png` });
   await p.evaluate(() => { document.getElementById('upgrades').hidden = true; });
   // 2 General Rank panel
   const btn0 = await p.evaluate(() => { const b = document.getElementById('genBtn'); return { shown: !b.hidden && b.offsetWidth > 0, txt: b.innerText }; });
@@ -58,6 +70,10 @@ async function run(browser, faction, screen) {
   await p.waitForTimeout(200);
   const ask = await p.evaluate(() => document.querySelector('#general .gen-confirm') ? document.querySelector('#general .gen-confirm').innerText : '');
   check(/This is final/.test(ask), `${tag}: Unlock asks to confirm ("${ask}")`);
+  check(await p.evaluate(() => { const g = (s) => document.querySelector(s).getBoundingClientRect(); const yes = g('#general [data-yes]'), no = g('#general [data-no]'), c = g('#general [data-b="close"]');
+    const hit = (r, s) => document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === document.querySelector(s);
+    return [yes, no, c].every((r) => r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth) && hit(yes, '#general [data-yes]') && hit(no, '#general [data-no]'); }),
+    `${tag}: Confirm, Back and Close on screen and tappable while confirming`);
   if (shots) await p.screenshot({ path: `${shots}/general-confirm-${tag}.png` });
   await tapOrClick(`#general [data-yes="${P.first}"]`);
   await p.waitForTimeout(400);
@@ -72,7 +88,38 @@ async function run(browser, faction, screen) {
     check(await p.evaluate((id) => genTier(G.teams[G.me], id) === 1, P.rank3), `${tag}: rank 3 reached, ${P.rank3} bought from the panel`);
   }
   if (shots) await p.screenshot({ path: `${shots}/general-${tag}.png` });
+  // 4 reach: rank 5 with points, then every column's last card brought into view by scrolling the one scrolling part
+  await p.evaluate(() => { genXp(G.teams[G.me], 400); });
+  await p.waitForFunction(() => ![...document.querySelectorAll('#general .gen-col h4')].some((h) => /locked/.test(h.innerText)), null, { timeout: 8000 }).catch(() => {});
+  await p.waitForTimeout(300);
+  const reach = await p.evaluate(async () => {
+    const body = document.querySelector('#general .gen-body'), br = body.getBoundingClientRect(), out = [];
+    const onScreen = (r) => r.top >= -0.5 && r.bottom <= innerHeight + 0.5 && r.left >= -0.5 && r.right <= innerWidth + 0.5;
+    const close = () => onScreen(document.querySelector('#general [data-b="close"]').getBoundingClientRect());
+    out.push(['body inside the screen', onScreen(br)], ['scrolls (content taller than its box) or fits', body.scrollHeight >= body.clientHeight]);
+    for (let ci = 0; ci < 3; ci++) {
+      const col = () => document.querySelectorAll('#general .gen-col')[ci];
+      let last = col().querySelector('.gen-node:last-child');
+      body.scrollTop = 0; body.scrollTop = last.offsetTop - body.offsetTop + last.offsetHeight - body.clientHeight + 4;
+      await new Promise((r) => setTimeout(r, 30));
+      last = col().querySelector('.gen-node:last-child');   // (the panel may have been filled again meanwhile)
+      const r = last.getBoundingClientRect(), b = body.getBoundingClientRect();
+      out.push([col().querySelector('h4').innerText + ': last card fully in the scrolling part', r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5], ['Close on screen', close()]);
+    }
+    body.scrollTop = body.scrollHeight;
+    return { out, scroll: [body.scrollHeight, body.clientHeight] };
+  });
+  for (const [m, c] of reach.out) check(c, `${tag}: ${m} (scroll ${reach.scroll.join('/')})`);
+  const lastId = await p.evaluate(() => { const n = [...document.querySelectorAll('#general .gen-col:last-child .gen-node')].pop(); return n.dataset.node; });
+  await p.evaluate((id) => { const b = document.querySelector(`#general [data-gen="${id}"]`); b.scrollIntoView({ block: 'nearest' }); }, lastId);
+  await tapOrClick(`#general [data-gen="${lastId}"]`); await p.waitForTimeout(200);
+  check(await p.evaluate(() => { const yes = document.querySelector('#general [data-yes]'); if (!yes) return false; const r = yes.getBoundingClientRect();
+    return r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === yes; }), `${tag}: the last rank-5 card (${lastId}): its Confirm on screen and tappable`);
+  if (shots) await p.screenshot({ path: `${shots}/general-last-confirm-${tag}.png` });
+  await tapOrClick('#general [data-no="1"]'); await p.waitForTimeout(150);
+  check(await p.evaluate(() => document.querySelector('#general .gen-ask').hidden && genOf(G.teams[G.me]).pts === 7 - (G.teams[G.me].faction === 'soviets' ? 2 : 1)), `${tag}: Back: nothing spent`);
   await tapOrClick('#general [data-b="close"]');
+  check(await p.evaluate(() => document.getElementById('general').hidden), `${tag}: Close closes it`);
   // 3 the power: charge it, prepare a target, click its card, tap the map
   const tgt = await p.evaluate(([key, f]) => {
     const team = G.teams[G.me], cy = buildingsOf(G.me).find((b) => b.type === 'cy');
@@ -101,12 +148,21 @@ async function run(browser, faction, screen) {
     if (shots) await p.screenshot({ path: `${shots}/power-${tag}.png` });
     check(await p.evaluate((k) => !powerReady(G.teams[G.me], k), P.power), `${tag}: recharging: not ready again`);
   }
+  // 6 an enemy strike's warning on this base (seen by the target), before the shells land and while they land
+  const foeAt = await p.evaluate(() => { const cy = buildingsOf(G.me).find((b) => b.type === 'cy'), x = cy.x + 3 * CELL, y = cy.y + 2 * CELL, foe = G.teams.find((t) => t.id !== G.me);
+    G.place = null; __ps.centerOn(x, y); window.__wt = G.t; genLaunch(foe, 'barrage', x, y); return { x, y }; });
+  await p.waitForFunction(() => G.t > __wt + 1.2, null, { timeout: 20000 }).catch(() => {});   // (game time: a slow machine runs behind the clock)
+  check(await p.evaluate(() => G.effects.some((f) => f.type === 'warn' && f.lead && f.t < f.lead)), `${tag}: the enemy barrage's warning is up on this base`);
+  if (shots) await p.screenshot({ path: `${shots}/warn-before-${tag}.png` });
+  await p.waitForFunction(() => G.t > __wt + POWERS.barrage.warn + 0.9, null, { timeout: 30000 }).catch(() => {});
+  check(await p.evaluate(() => G.effects.some((f) => f.type === 'warn') && G.effects.some((f) => f.type === 'expl')), `${tag}: warning still drawn while the shells land`);
+  if (shots) await p.screenshot({ path: `${shots}/warn-impact-${tag}.png` });
   check(!errs.length, `${tag}: no page errors${errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''}`);
   await ctx.close();
 }
 (async () => {
   const browser = await chromium.launch();
-  for (const f of ['allies', 'soviets', 'rebels']) for (const sc of ['pc', 'iphone']) await run(browser, f, sc);
+  for (const f of ['allies', 'soviets', 'rebels']) for (const sc of ['pc', 'iphone', 'se']) await run(browser, f, sc);
   await browser.close();
   console.log(`${good} ok, ${bad} bad`);
   console.log(bad ? 'FAIL' : 'PASS');

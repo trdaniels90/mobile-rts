@@ -2294,7 +2294,7 @@ function aiResearch(team, c, money) {
   for (const id of AI_RESEARCH[team.faction] || []) {
     const u = UPGRADES[id];
     if (!u || money < (u.cost >= 1500 ? 2500 : floor)) continue;
-    if (canResearch(team, id) && !labsOf(team)[u.at]) { startResearch(team, id); money -= u.cost; }
+    if (canResearch(team, id)) { startResearch(team, id); money -= u.cost; }
   }
 }
 
@@ -2317,6 +2317,10 @@ function aiGeneral(team) {
     for (const id of AI_GENERAL[team.faction] || []) {
       want[id] = (want[id] || 0) + 1;
       if (genTier(team, id) >= want[id]) continue;
+      // (a power whose building this computer never builds is passed over: the Rebels' computer makes no Route Posts, so Tunnel
+      // Reinforcements and Forward Exit, which need a linked pair, would be points thrown away; found by the timing runs, round 2)
+      const n = genNode(team, id);
+      if (n && n.power && powerNeeds(n.power) === 'route' && !powerBase(team, n.power)) continue;
       if (!genBlock(team, id)) { spendPoint(team, id); aiLog(team, 'general', { id, rank: g.rank }); }
       break;
     }

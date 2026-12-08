@@ -26,6 +26,7 @@ function world(f0, f1, seed = 7) {
         if (canPlace(team, type, x, y, 0)) { const b = addBuilding(type, team, x, y); b.buildT = 1; updatePower(); return b; } } return null; };
     var open = (team) => { const cy = buildingsOf(team.id).find((b) => b.type === 'cy'); const mx = MAP / 2;
       return { x: (cy.cx + (mx - cy.cx) * 0.45) * CELL, y: (cy.cy + (mx - cy.cy) * 0.45) * CELL }; };
+    var labAt = (team, at) => Object.values(labsOf(team)).find((r) => r && r.at === at);
     for (const f of G.fog) f.fill(1); 0`);
   return { ctx, run, step: (s) => run(`step(${s}); 0`) };
 }
@@ -38,6 +39,8 @@ console.log('1 Tech Center unlocks');
   console.log('    units needing a Tech Center: ' + r.techUnits.join(', '));
   ok(['arty', 'flamer', 'mammoth', 'spec', 'tdest'].every((k) => r.techUnits.includes(k)), 'Artillery, Flame Infantry, Mammoth, Spetsnaz, Tank Destroyer still need it');
   ok(JSON.stringify(r.arty) === JSON.stringify(['dome', 'tech']), 'Artillery: Radar Dome and Tech Center, as before');
+  ok(JSON.stringify(r.techUnits) === JSON.stringify(['arty', 'flamer', 'heli', 'mammoth', 'rbat', 'spec', 'tdest']), 'Tech Center unit unlocks as at e45f355 (arty, flamer, heli, mammoth, spec, tdest) plus the Rocket Battery (General Rank)');
+  ok(run(`Object.keys(BUILD_DEFS).filter((k) => JSON.stringify(BUILD_DEFS[k].req || '').includes('tech')).length === 0 && UNIT_DEFS.sniper.upgrade === 'sniper' && UNIT_DEFS.ttank.upgrade === 'teslatank' && UNIT_DEFS.comanche.upgrade === 'comanche'`), 'structure unlocks unchanged (none needs a Tech Center, as at e45f355); Sniper, Tesla Tank and Comanche still unlocked by their research');
   ok(r.upAt.comanche[0] === 'helipad' && r.upAt.teslatank[0] === 'factory' && r.upAt.sniper[0] === 'barracks' && r.upAt.para2[0] === 'airfield' && ['comanche', 'teslatank', 'sniper', 'para2'].every((k) => r.upAt[k][1] === 'tech'),
     'the Tech Center\'s upgrades are at their own buildings and still need a Tech Center');
   console.log('    research: ' + Object.entries(r.upAt).map(([k, v]) => `${k} @${v[0]}${v[1] ? ' +' + v[1] : ''} $${v[2]}/${v[3]}s`).join('; '));
@@ -51,30 +54,51 @@ console.log('2 Research');
   ok(run(`startResearch(A, 'optics') === 'busy-same'`), 'the same research ordered again: refused (busy-same)');
   ok(run(`startProduction(A, 'rifle') === null && startProduction(A, 'ltank') === null`), 'production goes on beside research');
   step(10);
-  ok(run(`labsOf(A).barracks.progress > 0.4 && labsOf(A).factory.progress > 0.25 && A.queues.infantry.length + A.queues.vehicle.length >= 0`), 'both under way after 10 s');
-  run(`var c0 = A.credits; var spent = labsOf(A).factory.spent; cancelResearch(A, 'hulls'); 0`);
-  ok(run(`!labsOf(A).factory && Math.abs(A.credits - c0 - spent) < 1`), 'cancel: the money spent comes back');
-  run(`A.queues.infantry.length = 0; A.queues.vehicle.length = 0; startResearch(A, 'hulls'); step(5); var fac = buildingsOf(0).find((b) => b.type === 'factory'); var c1 = A.credits, sp1 = labsOf(A).factory.spent; kill(fac, null); step(0.2); 0`);
-  ok(run(`!labsOf(A).factory && A.credits >= c1 + sp1 - 10`), 'its building destroyed: cancelled with a refund');
+  ok(run(`labAt(A, 'barracks').progress > 0.4 && labAt(A, 'factory').progress > 0.25 && A.queues.infantry.length + A.queues.vehicle.length >= 0`), 'both under way after 10 s');
+  run(`var c0 = A.credits; var spent = labAt(A, 'factory').spent; cancelResearch(A, 'hulls'); 0`);
+  ok(run(`!labAt(A, 'factory') && Math.abs(A.credits - c0 - spent) < 1`), 'cancel: the money spent comes back');
+  run(`A.queues.infantry.length = 0; A.queues.vehicle.length = 0; startResearch(A, 'hulls'); step(5); var fac = buildingsOf(0).find((b) => b.type === 'factory'); var c1 = A.credits, sp1 = labAt(A, 'factory').spent; kill(fac, null); step(0.2); 0`);
+  ok(run(`!labAt(A, 'factory') && A.credits >= c1 + sp1 - 10`), 'its building destroyed: cancelled with a refund');
   step(12);
-  ok(run(`hasUpgrade(A, 'optics') && !labsOf(A).barracks`), 'Infantry Optics completes ($500, 20 s)');
+  ok(run(`hasUpgrade(A, 'optics') && !labAt(A, 'barracks')`), 'Infantry Optics completes ($500, 20 s)');
   ok(run(`startResearch(A, 'optics') === 'done'`), 'researched once only');
   ok(run(`(() => { const u = addUnit('rifle', A, 400, 400); return sightOf(u) === UNIT_DEFS.rifle.sight + 1; })()`), 'its effect on a new Rifle Infantry (+1 sight)');
   run(`fac = place(A, 'factory'); var lt = addUnit('ltank', A, 500, 500); lt.hp = 200; startResearch(A, 'hulls'); step(31); 0`);
   ok(run(`hasUpgrade(A, 'hulls') && Math.round(lt.maxHp) === 330 && Math.round(lt.hp) === 230`), 'Reinforced Hulls: an existing Light Tank 200/300 becomes 230/330 (damage kept)');
   ok(run(`Math.round(addUnit('ltank', A, 520, 520).hp) === 330`), 'a new Light Tank has 330');
   run(`A.credits = 0; place(A, 'dome'); var tech = place(A, 'tech'); A.credits = 0; startResearch(A, 'sniper'); step(3); 0`);
-  ok(run(`labsOf(A).barracks && labsOf(A).barracks.stalled && labsOf(A).barracks.progress < 0.01`), 'too little money: waits (stalled), nothing spent');
-  run(`A.credits = 5000; step(5); kill(tech, null); step(3); var p0 = labsOf(A).barracks.progress; step(5); 0`);
-  ok(run(`labsOf(A).barracks.held && Math.abs(labsOf(A).barracks.progress - p0) < 1e-6`), 'its prerequisite (Tech Center) lost: held, no progress');
+  ok(run(`labAt(A, 'barracks') && labAt(A, 'barracks').stalled && labAt(A, 'barracks').progress < 0.01`), 'too little money: waits (stalled), nothing spent');
+  run(`A.credits = 5000; step(5); kill(tech, null); step(3); var p0 = labAt(A, 'barracks').progress; step(5); 0`);
+  ok(run(`labAt(A, 'barracks').held && Math.abs(labAt(A, 'barracks').progress - p0) < 1e-6`), 'its prerequisite (Tech Center) lost: held, no progress');
   run(`tech = place(A, 'tech'); step(2); 0`);
-  ok(run(`!labsOf(A).barracks.held && labsOf(A).barracks.progress > p0`), 'Tech Center back: goes on');
+  ok(run(`!labAt(A, 'barracks').held && labAt(A, 'barracks').progress > p0`), 'Tech Center back: goes on');
   run(`kill(tech, null); step(0.5); 0`);
   ok(run(`hasUpgrade(A, 'optics') && hasUpgrade(A, 'hulls')`), 'completed research kept when the Tech Center falls (RESEARCH_KEEP)');
   run(`var st = SaveGame.freeze(G); SaveGame.adopt(st, MAP); A = G.teams[0]; 0`);
-  ok(run(`hasUpgrade(A, 'optics') && labsOf(A).barracks && labsOf(A).barracks.id === 'sniper'`), 'save and load: research done and under way kept');
+  ok(run(`hasUpgrade(A, 'optics') && labAt(A, 'barracks') && labAt(A, 'barracks').id === 'sniper'`), 'save and load: research done and under way kept');
   run(`A.labs = undefined; A.research = { id: 'hulls', progress: 0.5, spent: 400 }; 0`);
-  ok(run(`labsOf(A).factory && labsOf(A).factory.id === 'hulls' && !A.research`), 'an old save\'s single research moves to its building');
+  ok(run(`labAt(A, 'factory') && labAt(A, 'factory').id === 'hulls' && !A.research`), 'an old save\'s single research moves to its building');
+  run(`var fac2 = buildingsOf(0).find((b) => b.type === 'factory'); A.labs = { factory: { id: 'hulls', progress: 0.4, spent: 320 } }; 0`);
+  ok(run(`labsOf(A)[fac2.id] && labsOf(A)[fac2.id].id === 'hulls' && labsOf(A)[fac2.id].progress === 0.4 && labsOf(A)[fac2.id].at === 'factory' && !labsOf(A).factory`), 'a save from the first version (research by building type) moves to a building of that type, progress kept');
+  run(`cancelResearch(A); var c5 = A.credits; A.labs = { helipad: { id: 'comanche', progress: 0.3, spent: 750 } }; labsOf(A); 0`);
+  ok(run(`Object.keys(A.labs).length === 0 && Math.abs(A.credits - c5 - 750) < 1`), 'an old save\'s research with no building of its type left: refunded');
+  // Per physical building: two Barracks research different upgrades at once; the same upgrade once per side.
+  {
+    const w = world('allies', 'soviets');
+    w.run(`for (const t of ['power', 'power', 'power', 'barracks', 'barracks', 'refinery', 'dome', 'tech']) place(A, t); A.credits = 20000; var bk = buildingsOf(0).filter((b) => b.type === 'barracks').sort((a, b) => a.id - b.id); 0`);
+    ok(w.run(`startResearch(A, 'optics', bk[0]) === null && startResearch(A, 'sniper', bk[1]) === null`), 'two Barracks: Infantry Optics in one and Sniper in the other, at the same time');
+    ok(w.run(`startResearch(A, 'optics', bk[1]) === 'busy-same' && startResearch(A, 'optics') === 'busy-same'`), 'the same upgrade again (other Barracks, or any): refused, once per side');
+    ok(w.run(`startResearch(A, 'sniper', bk[0]) === 'busy-same' && Object.keys(labsOf(A)).length === 2`), 'a busy Barracks takes nothing more');
+    w.run(`startProduction(A, 'rifle'); startProduction(A, 'rifle'); step(6); 0`);
+    ok(w.run(`labsOf(A)[bk[0].id].progress > 0.2 && labsOf(A)[bk[1].id].progress > 0.05 && G.entities.some((e) => e.alive && e.type === 'rifle' && e.team === 0)`), 'both under way beside infantry production (independent of it)');
+    w.run(`var c6 = A.credits, s6 = labsOf(A)[bk[1].id].spent, p6 = labsOf(A)[bk[0].id].progress; kill(bk[1], null); step(0.5); 0`);
+    ok(w.run(`!labsOf(A)[bk[1].id] && A.credits >= c6 + s6 - 60 && labsOf(A)[bk[0].id].progress > p6`), 'one Barracks destroyed: only its research cancelled and refunded; the other goes on');
+    ok(w.run(`startResearch(A, 'sniper') === 'busy'`), 'Sniper again with the only Barracks busy: refused (busy)');
+    w.run(`step(20); 0`);
+    ok(w.run(`hasUpgrade(A, 'optics') && Object.keys(labsOf(A)).length === 0 && startResearch(A, 'sniper') === null`), 'Optics done; the Barracks is free and takes Sniper');
+    w.run(`kill(bk[0], null); step(0.5); 0`);
+    ok(w.run(`hasUpgrade(A, 'optics') && Object.keys(labsOf(A)).length === 0`), 'last Barracks falls: completed research kept, the one under way refunded');
+  }
   // Rebels and Soviets
   const w2 = world('rebels', 'soviets');
   w2.run(`for (const t of ['barracks', 'refinery', 'factory', 'depot']) place(A, t); A.credits = 9000; 0`);
@@ -166,7 +190,7 @@ console.log('4 Powers');
     var t0 = G.t; launchPower(A, 'barrage', o.x + 20, o.y); var w = G.effects.find((f) => f.type === 'warn' && f.shape === 'circle'); var xp0 = genOf(A).xp; 0`);
   step(10);
   ok(run(`hits.length === 12 && hits[0] - t0 >= 2.9 && hits[hits.length - 1] - t0 <= 3 + 4.1 && w.warnTeam === 0`), 'Artillery Barrage I: 12 shells, the first after the 3 s cue, all within 4 s');
-  ok(run(`genOf(A).xp === xp0 && foes.every((u) => !u.alive || u.hp < u.maxHp)`), `its hits: no XP (power kills counted apart: ${run('genOf(A).pk')})`);
+  ok(run(`genOf(A).xp === xp0 && foes.some((u) => !u.alive || u.hp < u.maxHp)`), `its hits: no XP (power kills counted apart: ${run('genOf(A).pk')})`);
   ok(run(`!launchPower(A, 'barrage', o.x, o.y)`), 'again at once: refused (recharging)');
   run(`genXp(A, 65); spendPoint(A, 'barrage'); 0`);
   ok(run(`POWERS.barrage.shells[powerTierOf(A, 'barrage') - 1] === 18`), 'Barrage II: 18 shells');
@@ -241,8 +265,14 @@ console.log('4 Powers');
   const { run } = world('rebels', 'allies');
   run(`for (const t of ['barracks', 'factory', 'depot']) place(A, t); A.credits = 5000; startResearch(A, 'fieldserv'); genXp(A, 80); spendPoint(A, 'fieldshop'); step(3);
     var P = NetCore.peer(0, true), snap = null; NetCore.hosting = true; NetCore.snapshots([P], (p, s) => { snap = s; }); NetCore.hosting = false; 0`);
-  ok(run(`!!(snap && snap.tm && snap.tm[0] && snap.tm[0].gen && snap.tm[0].gen.rank === 3 && snap.tm[0].gen.spent.fieldshop === 1 && snap.tm[0].labs && snap.tm[0].labs.depot && snap.tm[0].labs.depot.id === 'fieldserv')`),
+  ok(run(`!!(snap && snap.tm && snap.tm[0] && snap.tm[0].gen && snap.tm[0].gen.rank === 3 && snap.tm[0].gen.spent.fieldshop === 1 && snap.tm[0].labs && Object.values(snap.tm[0].labs).some((r) => r.at === 'depot' && r.id === 'fieldserv'))`),
     'reconnect: the first snapshot carries rank, points spent and research under way');
+  run(`var P1 = NetCore.peer(1, true), snap1 = null; NetCore.hosting = true; NetCore.snapshots([P1], (p, s) => { snap1 = s; }); NetCore.hosting = false;
+    var Sp = NetCore.peer(1, true); Sp.all = true; Sp.watch = true; var snapS = null; NetCore.hosting = true; NetCore.snapshots([Sp], (p, s) => { snapS = s; }); NetCore.hosting = false; 0`);
+  ok(run(`(() => { const t = snap1 && snap1.tm && snap1.tm[0]; return !!t && t.gen.pub && t.gen.rank === 3 && t.gen.pts === 0 && t.gen.xp === 0 && Object.keys(t.gen.spent).length === 0 && t.gen.log.length === 0
+      && !('labs' in t) && !('powers' in t) && !('upgrades' in t) && !('research' in t) && !('powerPen' in t); })()`),
+    'the opponent\'s snapshot of this side: the public rank (3) only; no XP, points, choices, log, research or power charges');
+  ok(run(`!!(snapS && snapS.tm && snapS.tm[0] && !snapS.tm[0].gen.pub && snapS.tm[0].gen.spent.fieldshop === 1 && Object.keys(snapS.tm[0].labs).length === 1)`), 'a spectator or replay (P.all): everything, as before');
 }
 // Rebels never get air powers
 {

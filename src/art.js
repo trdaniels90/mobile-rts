@@ -4149,27 +4149,59 @@ function drawEffect(g, fx) {
       break;
     }
     case 'warn': {
-      // A General Rank cue on the ground (rank.js genWarn): a dashed ring or corridor, pulsing, with the seconds left before the first hit.
-      // Red: a strike; blue: Electronic Suppression; green: a repair; amber: a Forward Exit opening.
-      const col = fx.kind === 'heal' ? '120,230,140' : fx.kind === 'emp' ? '120,190,255' : fx.kind === 'exit' ? '235,200,120' : '255,70,50';
+      // A General Rank cue on the ground (rank.js genWarn): an area or corridor with the seconds left before the first hit. Drawn in
+      // ui.js's overlay pass, over the raised ground, units and the explosions of the fighting. Made to read on a phone over any ground:
+      // a dark outer edge under a solid bright edge, a turning dashed inner edge, a pulsing fill, hazard ticks pointing in, a crosshair
+      // and the count in a dark pill. Red: a strike; blue: Electronic Suppression; green: a repair; amber: a Forward Exit opening.
+      const col = fx.kind === 'heal' ? '120,230,140' : fx.kind === 'emp' ? '120,190,255' : fx.kind === 'exit' ? '235,200,120' : '255,64,40';
+      const threat = !fx.kind || fx.kind === 'emp';
       const pulse = 0.5 + 0.5 * Math.sin(fx.t * 9), fade = Math.min(1, (fx.life - fx.t) / 0.6), left = fx.lead ? fx.lead - fx.t : 0;
+      const ca = Math.cos(fx.a || 0), sa = Math.sin(fx.a || 0), L = (fx.len || 0) / 2, W = (fx.wid || 0) / 2;
+      const shape = (k) => {   // k: 1 the edge, below 1 an inner edge
+        g.beginPath();
+        if (fx.shape === 'line') {
+          const l = L * k + (k < 1 ? 0 : 0), w = W * k;
+          g.moveTo(fx.x - ca * l + sa * w, fx.y - sa * l - ca * w); g.lineTo(fx.x + ca * l + sa * w, fx.y + sa * l - ca * w);
+          g.lineTo(fx.x + ca * l - sa * w, fx.y + sa * l + ca * w); g.lineTo(fx.x - ca * l - sa * w, fx.y - sa * l + ca * w); g.closePath();
+        } else g.ellipse(fx.x, fx.y, fx.r * k, fx.r * k, 0, 0, Math.PI * 2);
+      };
       g.save();
       g.globalAlpha = fade;
-      g.beginPath();
-      if (fx.shape === 'line') {
-        const ca = Math.cos(fx.a), sa = Math.sin(fx.a), L = fx.len / 2, W = fx.wid / 2;
-        g.moveTo(fx.x - ca * L + sa * W, fx.y - sa * L - ca * W); g.lineTo(fx.x + ca * L + sa * W, fx.y + sa * L - ca * W);
-        g.lineTo(fx.x + ca * L - sa * W, fx.y + sa * L + ca * W); g.lineTo(fx.x - ca * L - sa * W, fx.y - sa * L + ca * W); g.closePath();
-      } else g.ellipse(fx.x, fx.y, fx.r, fx.r, 0, 0, Math.PI * 2);
-      g.fillStyle = `rgba(${col},${left > 0 ? 0.1 + 0.06 * pulse : 0.07})`; g.fill();
-      g.setLineDash([6, 4]); g.lineDashOffset = -fx.t * 12;
-      g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 2.6; g.stroke();
-      g.strokeStyle = `rgba(${col},${0.6 + 0.4 * pulse})`; g.lineWidth = 1.3; g.stroke();
+      shape(1);
+      g.fillStyle = `rgba(${col},${left > 0 ? 0.16 + 0.12 * pulse : 0.1})`; g.fill();
+      g.strokeStyle = 'rgba(0,0,0,0.75)'; g.lineWidth = 5; g.stroke();
+      g.strokeStyle = `rgba(${col},${0.85 + 0.15 * pulse})`; g.lineWidth = 2.4; g.stroke();
+      shape(0.82);
+      g.setLineDash([7, 5]); g.lineDashOffset = -fx.t * 14;
+      g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 2.6; g.stroke();
+      g.strokeStyle = `rgba(${col},0.9)`; g.lineWidth = 1.2; g.stroke();
       g.setLineDash([]);
+      if (threat) {   // hazard ticks pointing in, and a crosshair at the aim point
+        g.lineCap = 'round';
+        const ticks = fx.shape === 'line'
+          ? [[-L, 0, ca, sa], [L, 0, -ca, -sa], [0, -W, -sa, ca], [0, W, sa, -ca]].map(([u, w, dx, dy]) => [fx.x + ca * u - sa * w, fx.y + sa * u + ca * w, dx, dy])
+          : [0, 1, 2, 3].map((q) => { const a = q * Math.PI / 2 + Math.PI / 4; return [fx.x + Math.cos(a) * fx.r, fx.y + Math.sin(a) * fx.r, -Math.cos(a), -Math.sin(a)]; });
+        const tl = 9 + 3 * pulse;
+        for (const [tx, ty, dx, dy] of ticks) {
+          g.beginPath(); g.moveTo(tx - dx * 3, ty - dy * 3); g.lineTo(tx + dx * tl, ty + dy * tl);
+          g.strokeStyle = 'rgba(0,0,0,0.8)'; g.lineWidth = 5; g.stroke();
+          g.strokeStyle = `rgb(${col})`; g.lineWidth = 2.6; g.stroke();
+        }
+        const c = 7;
+        g.beginPath(); g.moveTo(fx.x - c, fx.y); g.lineTo(fx.x + c, fx.y); g.moveTo(fx.x, fx.y - c); g.lineTo(fx.x, fx.y + c);
+        g.strokeStyle = 'rgba(0,0,0,0.8)'; g.lineWidth = 4; g.stroke();
+        g.strokeStyle = `rgb(${col})`; g.lineWidth = 1.8; g.stroke();
+      }
       if (left > 0) {
-        g.font = 'bold 11px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillStyle = 'rgba(0,0,0,0.7)'; g.fillText(String(Math.ceil(left)), fx.x + 1, fx.y + 1);
-        g.fillStyle = `rgb(${col})`; g.fillText(String(Math.ceil(left)), fx.x, fx.y);
+        // (upright on the screen, whatever the view's turn and tilt: drawn at the aim point's place on the screen, at the view's scale)
+        const txt = String(Math.ceil(left)), m = g.getTransform(), pt = m.transformPoint(new DOMPoint(fx.x, fx.y)), k = Math.hypot(m.a, m.b) || 1;
+        g.setTransform(k, 0, 0, k, pt.x, pt.y - (threat ? 18 * k : 0));
+        g.font = 'bold 15px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        const w = Math.max(22, g.measureText(txt).width + 12);
+        g.fillStyle = 'rgba(0,0,0,0.8)';
+        g.beginPath(); if (g.roundRect) g.roundRect(-w / 2, -11, w, 22, 6); else g.rect(-w / 2, -11, w, 22); g.fill();
+        g.strokeStyle = `rgba(${col},0.95)`; g.lineWidth = 1.4; g.stroke();
+        g.fillStyle = '#fff'; g.fillText(txt, 0, 1);
       }
       g.restore();
       break;
