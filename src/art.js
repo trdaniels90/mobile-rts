@@ -503,7 +503,7 @@ const hduStats = { n: 0, bytes: 0, ms: 0, cutMs: 0, texHd: 0, texSd: 0 };
 // the coarse jobs a battle's start does (setting the battle up, each sprite sheet's fetch, decode and cutting, the crags'
 // decode, the ground's preview and painter), so the long frames while loading can be put down to something. Off otherwise.
 const BootT = { on: typeof location !== 'undefined' && /[?&#]groundtest\b/.test(location.search + location.hash), ev: [],
-  lost: 0,   // (events past the 4,000 cap, not recorded: the card says its counts are partial)
+  lost: 0, frames: 0,   // (frames: ui.js #groundtest's own frame loop counts them)   // (events past the 4,000 cap, not recorded: the card says its counts are partial)
   add(name, t0, t1) { if (!this.on) return; if (this.ev.length < 4000) this.ev.push([name, t0, t1 === undefined ? performance.now() : t1]); else this.lost++; } };
 // Startup sprite cutting test (review PR #19, after the owner's iPhone trace put ~23 s of a 25 s start on cutting the
 // standard sheets into pictures): ?spritecut=yield cuts as before but in batches of at most 16 ms with a real yield to the
@@ -511,6 +511,10 @@ const BootT = { on: typeof location !== 'undefined' && /[?&#]groundtest\b/.test(
 // a small canvas instead (no createImageBitmap per picture; structure pictures, which lookstructs.js tells apart as ImageBitmaps, still cut as
 // before), tagged _bakedCut so it counts as baked (isBakedPic). Without it, as always. Address only, for the iPhone A/B.
 const SPRITE_CUT = (() => { const m = typeof location !== 'undefined' && /[?&]spritecut=(yield|canvas)\b/.exec(location.search); return m ? m[1] : ''; })();
+// (#groundtest with ?cold, Codex on the iPhone pair of cfbf85f: the same cache conditions in every run. The sprite and
+// normal-map sheets are asked for under an address of this page load's own, so every run downloads them afresh; ui.js
+// deletes those copies from the offline cache when the card is made.)
+const SHEET_COLD = BootT.on && typeof location !== 'undefined' && /[?&]cold\b/.test(location.search) ? '&gt=' + Date.now() : '';
 const isBakedPic = (p) => !!p && ((typeof ImageBitmap !== 'undefined' && p instanceof ImageBitmap) || p._bakedCut === 1);
 const SpriteSheets = (() => {
   let man = null, manP = null, nmanP = null;
@@ -548,7 +552,7 @@ const SpriteSheets = (() => {
     const sh = m && m.sheets.find((x) => x.file.split('.')[0] === name);
     if (!sh) return;
     const K = m.k || 1;
-    const tf = performance.now(), r = await fetch(dir + sh.file + '?h=' + m.hash);
+    const tf = performance.now(), r = await fetch(dir + sh.file + '?h=' + m.hash + SHEET_COLD);
     if (!r.ok) return;
     const blob = await r.blob(), td = performance.now(); BootT.add('sprite fetch ' + name, tf, td);
     const bmp = await createImageBitmap(blob); BootT.add('sprite decode ' + name, td);
@@ -574,7 +578,7 @@ const SpriteSheets = (() => {
     if (typeof GLR !== 'undefined' && GLR.on) {
       const nm = await (nmanP || (nmanP = fetch(ndir + 'manifest.json', { cache: 'no-cache' }).then((x) => (x.ok ? x.json() : null)).catch(() => null)));
       const ns = nm && nm.sprites === m.hash && nm.sheets.find((x) => x.of === sh.file);
-      if (ns) { const tn = performance.now(), r2 = await fetch(ndir + ns.file + '?h=' + nm.hash).catch(() => null); if (r2 && r2.ok) { const b2 = await r2.blob(), tn2 = performance.now(); BootT.add('normals fetch ' + name, tn, tn2); nbmp = await createImageBitmap(b2).catch(() => null); BootT.add('normals decode ' + name, tn2); } }
+      if (ns) { const tn = performance.now(), r2 = await fetch(ndir + ns.file + '?h=' + nm.hash + SHEET_COLD).catch(() => null); if (r2 && r2.ok) { const b2 = await r2.blob(), tn2 = performance.now(); BootT.add('normals fetch ' + name, tn, tn2); nbmp = await createImageBitmap(b2).catch(() => null); BootT.add('normals decode ' + name, tn2); } }
     }
     if (cs) { touch(bmp); if (nbmp) touch(nbmp); }
     // A few at a time, so loading never holds up a frame. Cutting a picture is work on the page's own thread on iPhones
@@ -607,7 +611,11 @@ const SpriteSheets = (() => {
     for (let i = 0; i < sh.sprites.length && gen === g0;) {
       const rush = typeof G !== 'undefined' && G && !G.paused, t0 = performance.now(), batch = [];
       const Y = SPRITE_CUT === 'yield', minB = Y ? 1 : 4, budget = Y ? (rush ? 16 : 5) : rush ? 24 : 5;
-      if (BootT.on) bt = { cib: 0, cibN: 0, crop: cs ? cs.alloc + cs.draw : 0, skipped: 0, i0: i };
+      if (BootT.on) {   // (the wait since this sheet's last slice asked: the awaits and timer between slices, and whatever ran then)
+        bt = { cib: 0, cibN: 0, crop: cs ? cs.alloc + cs.draw : 0, skipped: 0, i0: i };
+        const A = askStats[name];
+        if (A && A.lastEnd) { const w = t0 - A.lastEnd, fr = BootT.frames - A.lastFrames; A.waitMs = (A.waitMs || 0) + w; if (w > (A.waitMax || 0)) { A.waitMax = w; A.waitAt = A.lastEnd; A.waitFrames = fr; } }
+      }
       while (i < sh.sprites.length && batch.length < 64 && (batch.length < minB || performance.now() - t0 < budget)) batch.push(one(sh.sprites[i++]));
       BootT.add('sprite cut (asking) ' + name, t0);   // (the slice's own time on this thread; the cuts finish later)
       if (BootT.on) {
@@ -617,6 +625,7 @@ const SpriteSheets = (() => {
           A.worst = d; A.worstAt = t0; A.worstN = batch.length;
           A.worstParts = { from: bt.i0, to: i - 1, cib: bt.cib, cibN: bt.cibN, crop: cr, skipped: bt.skipped, rest: d - bt.cib - cr };
         }
+        A.lastEnd = performance.now(); A.lastFrames = BootT.frames;
         bt = null;
       }
       await Promise.all(batch);
@@ -709,13 +718,14 @@ const SpriteSheets = (() => {
     if (bmp.close) bmp.close();
     if (nbmp && nbmp.close) nbmp.close();
   }
-  const cropStats = {}, askStats = {};   // (#groundtest: per sheet, every slice's time and, with ?spritecut=canvas, the crops' parts; not capped like BootT)
+  const cropStats = {}, askStats = {}, asked = {};   // (#groundtest: per sheet, every slice's time and, with ?spritecut=canvas, the crops' parts; not capped like BootT)
   let chain = Promise.resolve(), pending = 0, doneAt = 0;   // (doneAt: when the last sheet asked for was in, for #groundtest)
   function need(names) {
     if (!ok()) return;
     for (const n of names) {
       if (loaded.has(n)) continue;
       loaded.add(n); pending++;
+      if (BootT.on) asked[n] = performance.now();   // (#groundtest: when each sheet was first asked for)
       chain = chain.then(() => load(n)).catch(() => {}).then(() => { if (!--pending) doneAt = performance.now(); });
     }
   }
@@ -729,13 +739,13 @@ const SpriteSheets = (() => {
     for (const n of names) {
       const sh = m.sheets.find((x) => x.file.split('.')[0] === n);
       if (!sh) continue;
-      out.push(dir + sh.file + '?h=' + m.hash);
+      out.push(dir + sh.file + '?h=' + m.hash + SHEET_COLD);
       const ns = nm && nm.sprites === m.hash && nm.sheets.find((x) => x.of === sh.file);
-      if (ns) out.push(ndir + ns.file + '?h=' + nm.hash);
+      if (ns) out.push(ndir + ns.file + '?h=' + nm.hash + SHEET_COLD);
     }
     return out;
   }
-  return { need, urls, setHd, get hdWant() { return hdWant; }, get hd() { return hdWant && dir === 'sprites-hd/'; }, ready: () => pending === 0, get pending() { return pending; }, get doneAt() { return doneAt; }, idle: () => chain, cropStats, askStats, loaded: () => [...loaded], get manifest() { return man; }, get dir() { return dir; } };
+  return { need, urls, setHd, get hdWant() { return hdWant; }, get hd() { return hdWant && dir === 'sprites-hd/'; }, ready: () => pending === 0, get pending() { return pending; }, get doneAt() { return doneAt; }, idle: () => chain, cropStats, askStats, asked, loaded: () => [...loaded], get manifest() { return man; }, get dir() { return dir; } };
 })();
 SpriteSheets.need(['allies0', 'soviets0', 'burnt']);   // the main colours, in the background from the start
 // HD: a sprite not in the baked sheets (a damaged structure, a turret head, a structure going up) is rendered here at HD.K

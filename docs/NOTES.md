@@ -4763,3 +4763,13 @@ before; the ground, crag and sprite bakes' `--check` pass).
   cache contents as standard; the staged scene differs only in timed animations. With #groundtest the card adds each sheet's
   createImageBitmap calls and pictures left uncut, the worst slice in parts (createImageBitmap calls as made, canvas crops, the
   rest unmeasured, its sprite range), and a frame loop's worst gaps from page load by phase (menu, map screen, loading, play).
+- **Codex on the iPhone pair of cfbf85f (2026-12-08).** Standard / canvas: Start Game to playable 13.74 / 11.10 s, but canvas froze
+  the menu (7.72 s) and the map screen (6.78 s) and had a ~9.36 s loading gap at +0.84 s that no timer accounted for (a normal-map
+  decode overlapped it); its batches were fast (worst 10 ms) and made no createImageBitmap call. Canvas asked for five sheets
+  against three, and the downloads differed, so the delta is inconclusive. For like-for-like runs, #groundtest now has `?cold`
+  (art.js `SHEET_COLD`: the sprite and normal-map sheets fetched under this load's own address, so every run downloads them;
+  ui.js deletes those copies from the offline cache when the card is made), and the card lists the sheets asked for and when, and
+  the battle's sides (five sheets means a battle of more sides or other colours: use the same lobby in both runs). To find what
+  fills the gaps: the waits between one sheet's slices (total, longest, frames drawn in it), each picture's first upload to the
+  GPU by kind (gl.js `R.upStats`: canvas crop, bitmap, other; atlas, own texture, normal map), and for each phase's worst gap
+  over 250 ms the startup jobs that overlapped it. Headless Chrome, both cold with the same three sheets: no gap of note.

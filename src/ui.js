@@ -3365,7 +3365,7 @@ function draw() {
     GT.resp = { menu: [], 'map screen': [], loading: [], play: [] }; GT.respFrom = performance.now();
     let last = performance.now();
     const tick = (now) => {
-      const gap = now - last; last = now;
+      const gap = now - last; last = now; BootT.frames++;
       const ph = !GT.pickAt || now < GT.pickAt ? 'menu' : !GT.goAt || now < GT.goAt ? 'map screen' : !(loadFor && loadFor.endAt) || now < loadFor.endAt ? 'loading' : 'play';
       const W = GT.resp[ph]; if (gap > 50) { W.push([gap, now - gap]); W.sort((x, y) => y[0] - x[0]); if (W.length > 3) W.length = 3; }
       if (GT.st !== 'done') requestAnimationFrame(tick);
@@ -3464,8 +3464,13 @@ function draw() {
     if (!S || !go) return [];
     const r = (v) => (v ? (v >= go ? '+' : '') + ((v - go) / 1000).toFixed(2) + 's' : '-'), d = (v) => (v / 1000).toFixed(2) + 's';
     const rsx = typeof GLR === 'object' && GLR && GLR.resStats ? GLR.resStats() : null, tr = rsx && rsx.tr;
+    // (the worst gap of each phase: the startup jobs that overlapped it, run on this thread or not: Codex on cfbf85f)
+    const over = (a, b) => [...new Set(BootT.ev.filter(([, t0, t1]) => t0 < b && t1 > a && t1 - t0 > 1).map(([k]) => k.replace(/ \(asking\)| \(slice done\)/, '')))].slice(0, 5).join(', ');
+    const sides = G && G.teams ? G.teams.map((t) => t.faction + (t.variant | 0)).join(' v ') : '?', AK = SpriteSheets.asked || {};
     const L = ['Responsiveness from page load (worst frame gaps over 50 ms by phase, times from Start Game):',
       '  ' + Object.entries(GT.resp || {}).map(([k, W]) => `${k}: ${W.length ? W.map(([g, t]) => Math.round(g) + ' ms at ' + r(t)).join(', ') : 'none'}`).join(' · '),
+      ...Object.entries(GT.resp || {}).filter(([, W]) => W.length && W[0][0] > 250).map(([k, W]) => `  during the worst ${k} gap: ${over(W[0][1], W[0][1] + W[0][0]) || 'no startup job recorded'}`),
+      `Sprite sheets asked for (same in both runs?): ${Object.entries(AK).map(([n, t]) => n + ' ' + r(t)).join(', ') || 'none'} · this battle's sides: ${sides} · sheet downloads ${/[?&]cold\b/.test(location.search) ? 'forced fresh (?cold)' : 'as cached'}`,
       'Loading stages (from Start Game):',
       `  battle made ${r(S.since)} (loading card starts) · sprites in ${r(S.sprites)} · crags in ${r(S.crags)} · ground in ${r(S.ground)} · everything in ${r(S.ready)}`];
     {   // Sprite cutting on its own (Codex, cf5d3e5): when the last cut finished, even after play opened, and the main thread it
@@ -3484,9 +3489,12 @@ function draw() {
         for (const k of names) {
           const A = AS[k], C = CS[k], e = rt.filter((x) => /\/(sprites|normals)(-hd|-rm)?\//.test(x.name) && x.name.includes('/' + k + '.')), net = [...new Set(e.map((x) => new URL(x.name).pathname.split('/').filter(Boolean).slice(-2, -1)[0] + ' ' + (x.transferSize > 0 ? 'network' : x.transferSize === 0 && x.decodedBodySize > 0 ? 'cache' : 'unknown')))].join(', ') || 'no timing';   // (warm or cold: a cached sheet skips its download)
           const P = A.worstParts, wp = P ? ` (sprites ${P.from}-${P.to}: createImageBitmap ${P.cibN} calls ${Math.round(P.cib)} ms, canvas crops ${Math.round(P.crop)} ms, ${P.skipped} structure pictures skipped, unmeasured ${Math.round(P.rest)} ms)` : '';
-          L.push(`    ${k} [${net}]: ${A.n} slices, ${d(A.ms)} (createImageBitmap ${A.cibN || 0} calls ${Math.round(A.cib || 0)} ms as asked${A.skipped ? ', ' + A.skipped + ' structure pictures left uncut' : ''}), worst ${Math.round(A.worst)} ms at ${r(A.worstAt)}${wp}` + (C ? ` · crops ${C.n}: canvases made ${d(C.alloc)}, drawImage ${d(C.draw)}, first 1-px draw of the sheet ${Math.round(C.touch)} ms (${C.touchN}; that call only, not a later decode), worst crop ${Math.round(C.max)} ms (${C.maxPart}) at ${r(C.maxAt)}, ${C.over50} over 50 ms` : ''));
+          const wt = A.waitMax ? ` · waits between slices ${d(A.waitMs || 0)}, longest ${Math.round(A.waitMax)} ms at ${r(A.waitAt)} (${A.waitFrames} frames drawn in it)` : '';
+          L.push(`    ${k} [${net}]${wt}: ${A.n} slices, ${d(A.ms)} (createImageBitmap ${A.cibN || 0} calls ${Math.round(A.cib || 0)} ms as asked${A.skipped ? ', ' + A.skipped + ' structure pictures left uncut' : ''}), worst ${Math.round(A.worst)} ms at ${r(A.worstAt)}${wp}` + (C ? ` · crops ${C.n}: canvases made ${d(C.alloc)}, drawImage ${d(C.draw)}, first 1-px draw of the sheet ${Math.round(C.touch)} ms (${C.touchN}; that call only, not a later decode), worst crop ${Math.round(C.max)} ms (${C.maxPart}) at ${r(C.maxAt)}, ${C.over50} over 50 ms` : ''));
         }
       }
+      const UP = typeof GLR === 'object' && GLR && GLR.upStats;   // (each picture's first upload to the GPU, by kind: gl.js)
+      if (UP && Object.keys(UP).length) L.push('  first uploads to the GPU: ' + Object.entries(UP).map(([k, U]) => `${k} ${U.n}, ${d(U.ms)}, worst ${Math.round(U.max)} ms at ${r(U.at)}`).join(' · '));
       if (BootT.lost) L.push(`  TIMING LIST FULL: ${BootT.lost} startup events past the 4,000 cap were not recorded, so slice counts and job times above are partial (the finish time is not)`);
     }
     if (tr) L.push(`  compressed ground: started ${r(tr.t0)}, sheets fetched ${r(tr.first)} to ${r(tr.last)} (${tr.fetchN} sheets, ${d(tr.fetch)} of fetching added up), compressedTexImage2D calls ${d(tr.up)} (JS call time, not GPU completion), all sheets in ${r(tr.built)}`,
@@ -3547,6 +3555,8 @@ function draw() {
       b.addEventListener('click', (e) => { e.stopPropagation(); fn(b); }); el.append(b);
     }
     document.body.append(el); window.__groundtest = txt;
+    // (?cold: this load's own copies of the sheets out of the offline cache again, art.js SHEET_COLD)
+    if (/[?&]cold\b/.test(location.search) && typeof caches !== 'undefined') caches.keys().then((ks) => ks.forEach((k) => caches.open(k).then((c) => c.keys().then((rq) => rq.forEach((q) => { if (/[?&]gt=\d/.test(q.url)) c.delete(q); }))))).catch(() => {});
   }
   function frame(now) {
     spriteMs = 0; spriteN = 0;   // (models.js: sprites made in this frame, for the match report)

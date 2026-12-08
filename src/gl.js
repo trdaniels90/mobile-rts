@@ -925,6 +925,15 @@ void main() {
     vbuf2 = gl.createBuffer();
     layer = mkCanvas(64, 64); lctx = uprightCtx(layer.getContext('2d'));
   }
+  // (#groundtest: each picture's first upload timed by kind, Codex on the iPhone pair of cfbf85f: a canvas crop's first use
+  // may cost what its making did not)
+  const upKind = (img) => (img._bakedCut === 1 ? 'canvas crop' : typeof ImageBitmap !== 'undefined' && img instanceof ImageBitmap ? 'bitmap' : 'other');
+  R.upStats = {};
+  function upNote(img, t0, what) {
+    const ms = performance.now() - t0, k = upKind(img) + (what ? ' ' + what : ''), U = R.upStats[k] || (R.upStats[k] = { n: 0, ms: 0, max: 0, at: 0 });
+    U.n++; U.ms += ms; if (ms > U.max) { U.max = ms; U.at = t0; }
+  }
+  const UPT = typeof BootT !== 'undefined' && BootT.on;
   function spriteTex(img) {
     let e = texOf.get(img);
     const w = img.width, h = img.height;
@@ -934,7 +943,9 @@ void main() {
     const t = e ? e.t : gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const tU = UPT ? performance.now() : 0;
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    if (UPT) upNote(img, tU, '(own texture)');
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     texOf.set(img, { t, w, h, ver: img._ver, used: performance.now() });   // (_ver: a picture that changes, drawn again into its texture when it has)
     return t;
@@ -974,7 +985,9 @@ void main() {
     clearRing(e.x, e.y, w, h);   // (the gap round it emptied: a page used again keeps old pixels there, and units' edges read it)
     if (RING_PROBE && R.probeOn) probeRing(e.x, e.y, w, h);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    const tU = UPT ? performance.now() : 0;
     gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    if (UPT) upNote(img, tU);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     A.used = S.frame; place.set(img, e);
     return e;
@@ -1147,7 +1160,7 @@ void main() {
     nrmSpend += performance.now() - t0;
     e.n = true;
     if (!c) { e.none = true; if (img._vox) R.nrmMismatch = (R.nrmMismatch || 0) + 1; else if (!img._shade) R.nrmNone = (R.nrmNone || 0) + 1; return; }   // (counts: a model's picture that did not line up; a picture not from a model)
-    gl.bindTexture(gl.TEXTURE_2D, atl[e.a].n); gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    gl.bindTexture(gl.TEXTURE_2D, atl[e.a].n); const tU = UPT ? performance.now() : 0; gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, gl.RGBA, gl.UNSIGNED_BYTE, c); if (UPT) upNote(c, tU, '(normal map)');
     R.normals = (R.normals || 0) + 1;
   }
   // Which picture each sprite came from (models.js sprite, wrapped here: models.js and voxel.js are not changed, as the
