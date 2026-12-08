@@ -21,8 +21,8 @@ for (const C of CASES) {
   for (let s = 0; s < +seedsArg; s++) {
     const ctx = headless.load(), run = (x) => vm.runInContext(x, ctx);
     try {
-      // (round 5: the game's randomness seeded per seed, the same for every case)
-      run(`(() => { let t = ${(5100 + s * 37) * 7919}; Math.random = () => { t = (t + 0x6D2B79F5) | 0; let x = Math.imul(t ^ (t >>> 15), t | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; })(); 0`);
+      // (round 5: the game's randomness seeded per seed, the same for every case, and the clock held for path finding: world.js clockFix)
+      run(`clockFix = 0; (() => { let t = ${(5100 + s * 37) * 7919}; Math.random = () => { t = (t + 0x6D2B79F5) | 0; let x = Math.imul(t ^ (t >>> 15), t | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; })(); 0`);
       run(`newWorld('allies', 'normal', ${5100 + s * 37}, 0, false, '${map}', [{ faction: 'allies', ally: 0, ai: false }, { faction: 'soviets', ally: 1, ai: false }]);
         for (const t of G.teams) { t.isAI = false; t.auto = false; } var A = G.teams[0], B = G.teams[1];
         var step = (s) => { for (let i = 0; i < Math.round(s * 30); i++) update(1 / 30); };

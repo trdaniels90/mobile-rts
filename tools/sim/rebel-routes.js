@@ -26,6 +26,11 @@ if (process.argv[2] === '--sum') {
   console.log(`after emerging (non-generated units, first 90 s): on the attack (hunt order 5 s out) ${sum((x) => x.hunt)}/${sum((x) => x.out)}; hit an enemy ${sum((x) => x.engaged)}/${sum((x) => x.out)}; transfers that did damage ${T.filter((x) => x.dmg > 0).length}/${T.length}, with a kill ${T.filter((x) => x.kills > 0).length}; damage ${Math.round(sum((x) => x.dmg))}, kills ${sum((x) => x.kills)}`);
   const L = rows.flatMap((r) => r.lostAt || []);
   console.log(`posts lost: ${L.length} (${['destroyed', 'captured', 'sold'].map((h) => `${h} ${L.filter((x) => x.how === h).length}`).join(', ')}) in ${has((r) => (r.lostAt || []).length)}/${n} sides (share of the way where they fell: ${L.map((x) => x.way).join(', ') || '-'}); rebuilt after a loss: ${has((r) => (r.lostAt || []).some((x) => r.posts.some((p) => p.t > x.t)))}/${has((r) => (r.lostAt || []).length)}`);
+  // (round 5) home posts lost and rebuilt: the gap, and whether its base was under attack when the new one went down
+  const HL = rows.flatMap((r) => (r.lostAt || []).filter((x) => x.atHome).map((x) => { const nx = r.posts.find((p) => p.atHome && p.t > x.t); return { r, x, nx }; }));
+  const gaps = HL.filter((h) => h.nx).map((h) => h.nx.t - h.x.t);
+  console.log(`home posts lost: ${HL.length} in ${new Set(HL.map((h) => h.r.game)).size} sides; rebuilt ${HL.filter((h) => h.nx).length} (loss to new post: ${gaps.map((g) => mmss(g)).join(', ') || '-'}; shortest ${gaps.length ? mmss(Math.min(...gaps)) : '-'}); placed while its base was under attack: ${HL.filter((h) => h.nx && h.nx.defending).length}; not rebuilt by the end: ${HL.filter((h) => !h.nx).length}`);
+  for (const h of HL) { const d = (h.r.def || []).filter(([t]) => t >= h.x.t && (!h.nx || t <= h.nx.t)); console.log(`    ${h.r.game}: home post lost ${mmss(h.x.t)} (${h.x.how}); attack ${d.map(([t, on]) => `${on ? 'on' : 'off'} ${mmss(t)}`).join(', ') || 'no change'}; new home post ${h.nx ? mmss(h.nx.t) + (h.nx.defending ? ' UNDER ATTACK' : '') : 'none'}`); }
   for (const r of rows) console.log(`  ${r.game}: posts ${r.posts.map((p) => `${mmss(p.t)} way ${p.way}`).join(', ') || 'none'}; linked ${mmss(r.linked)}; transfers ${r.transfers.map((x) => `${mmss(x.t)} ${x.in}->${x.out}${x.out ? ` (hunt ${x.hunt || 0}, hit ${x.engaged || 0})` : ''}`).join(', ') || 'none'}; ${(r.lostAt || []).length ? 'lost ' + r.lostAt.map((x) => `${mmss(x.t)} ${x.how || ''} way ${x.way}`).join(', ') + '; ' : ''}tunnel ${r.pw.tunnel.uses}, fwdexit ${r.pw.fwdexit.uses}; rank ${r.rank}; ${r.end}`);
   process.exit(0);
 }
@@ -38,6 +43,8 @@ let thrown = 0, illegal = 0;
 games.forEach((g, gi) => {
   if (gi % pn !== pi) return;
   const ctx = headless.load(), run = (x) => vm.runInContext(x, ctx);
+  // (round 5: seeded randomness and the clock held for path finding, world.js clockFix: each game plays the same every run; RAND=0: not)
+  if (process.env.RAND !== '0') run(`clockFix = 0; (() => { let t = ${(g.seed * 7919 + gi * 104729) >>> 0}; Math.random = () => { t = (t + 0x6D2B79F5) | 0; let x = Math.imul(t ^ (t >>> 15), t | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; })(); 0`);
   run(`newWorld('${g.a}', 'hard', ${g.seed}, 0, false, '${g.map}', [{ faction: '${g.a}', ally: 0, ai: true, diff: 'hard' }, { faction: '${g.b}', ally: 1, ai: true, diff: 'hard' }]);
     G.teams.forEach((t) => { t.isAI = true; t.auto = true; });
     var RB = G.teams.find((t) => t.faction === 'rebels'), FO = G.teams.find((t) => t !== RB);
@@ -49,7 +56,7 @@ games.forEach((g, gi) => {
         const clear = routeSpotOk(RB, cx, cy, d), ok = canPlace(RB, 'route', cx, cy, 0);
         const near = buildingsOf(RB.id).some((b) => !b.fwd && b.type !== 'route' && cx <= b.cx + b.w + (b.def.buildRadius || BUILD_RANGE) && cx + d.w >= b.cx - (b.def.buildRadius || BUILD_RANGE) && cy <= b.cy + b.h + (b.def.buildRadius || BUILD_RANGE) && cy + d.h >= b.cy - (b.def.buildRadius || BUILD_RANGE));
         const st = RB.start, fs = FO.start, far = Math.hypot(fs.cx - st.cx, fs.cy - st.cy);
-        X.posts.push({ t: Math.round(G.t), cx, cy, home: +Math.hypot(cx - st.cx, cy - st.cy).toFixed(1), way: +(1 - Math.hypot(fs.cx - cx, fs.cy - cy) / far).toFixed(2), uncovered: unc, clear, near, legal: ok && (near || (unc && clear)) });
+        X.posts.push({ t: Math.round(G.t), cx, cy, home: +Math.hypot(cx - st.cx, cy - st.cy).toFixed(1), way: +(1 - Math.hypot(fs.cx - cx, fs.cy - cy) / far).toFixed(2), uncovered: unc, clear, near, legal: ok && (near || (unc && clear)), atHome: Math.hypot(cx - st.cx, cy - st.cy) < AI_ROUTE.gap, defending: !!RB.defending });
       }
       const b = ab.apply(this, arguments);
       if (type === 'route' && team === RB && b) b.rrWatch = true;
@@ -63,14 +70,15 @@ games.forEach((g, gi) => {
       if (age >= 90 || !u.alive) u.rrDone = true; } };
     var rn = routeEnter; routeEnter = function (team, u, p, q) { const had = routeOf(team).gather, r = rn.apply(this, arguments); if (r && team === RB) { if (!had) X.transfers.push({ t: Math.round(G.t), in: 0, out: 0 }); X.transfers[X.transfers.length - 1].in++; } return r; };
     var lp = launchPower; launchPower = function (team, key) { const r = lp.apply(this, arguments); if (r && team === RB && X.pw[key]) { X.pw[key].uses++; if (X.pw[key].act === null) X.pw[key].act = Math.round(G.t); } return r; };
-    var kl = kill; kill = function (e, by) { if (e && e.rrWatch && e.alive && !e.fwd && e.team === RB.id) { X.lost++; const st = RB.start, fs = FO.start, far = Math.hypot(fs.cx - st.cx, fs.cy - st.cy); (X.lostAt || (X.lostAt = [])).push({ t: Math.round(G.t), how: e.sellT > 0 ? 'sold' : 'destroyed', way: +(1 - Math.hypot(fs.cx - e.cx, fs.cy - e.cy) / far).toFixed(2) }); } if (e && e.kind === 'unit' && hostile(e.team, RB.id) && by && by.rrT && G.t - by.rrAt < 90) by.rrT.kills++; return kl.apply(this, arguments); };
+    var kl = kill; kill = function (e, by) { if (e && e.rrWatch && e.alive && !e.fwd && e.team === RB.id) { X.lost++; const st = RB.start, fs = FO.start, far = Math.hypot(fs.cx - st.cx, fs.cy - st.cy); (X.lostAt || (X.lostAt = [])).push({ t: Math.round(G.t), how: e.sellT > 0 ? 'sold' : 'destroyed', atHome: Math.hypot(e.cx - RB.start.cx, e.cy - RB.start.cy) < AI_ROUTE.gap, way: +(1 - Math.hypot(fs.cx - e.cx, fs.cy - e.cy) / far).toFixed(2) }); } if (e && e.kind === 'unit' && hostile(e.team, RB.id) && by && by.rrT && G.t - by.rrAt < 90) by.rrT.kills++; return kl.apply(this, arguments); };
     var setTimeout0 = [];   // (a Forward Exit is a Route Post made by the power, marked fwd just after addBuilding: moved out of the posts)
     var sample = () => {
       for (const b of setTimeout0.splice(0)) if (b.fwd) { const i = X.posts.findIndex((p) => p.cx === b.cx && p.cy === b.cy && !p.exit); if (i >= 0) { X.exits = (X.exits || 0) + 1; X.posts.splice(i, 1); } b.rrWatch = false; }
       const posts = buildingsOf(RB.id).filter((b) => b.def.route && !b.fwd && b.buildT >= 1);
       if (X.linked === null && posts.length >= 2 && routePartner(RB, posts[0])) X.linked = Math.round(G.t);
       X_watch();
-      for (const b of G.entities) if (b.rrWatch && b.alive && b.kind === 'bld' && b.team !== RB.id && !b.rrTaken) { b.rrTaken = true; X.lost++; const st = RB.start, fs = FO.start, far = Math.hypot(fs.cx - st.cx, fs.cy - st.cy); (X.lostAt || (X.lostAt = [])).push({ t: Math.round(G.t), how: 'captured', way: +(1 - Math.hypot(fs.cx - b.cx, fs.cy - b.cy) / far).toFixed(2) }); }
+      if (!!RB.defending !== !!X.defNow) { X.defNow = !!RB.defending; (X.def || (X.def = [])).push([Math.round(G.t), X.defNow ? 1 : 0]); }
+      for (const b of G.entities) if (b.rrWatch && b.alive && b.kind === 'bld' && b.team !== RB.id && !b.rrTaken) { b.rrTaken = true; X.lost++; const st = RB.start, fs = FO.start, far = Math.hypot(fs.cx - st.cx, fs.cy - st.cy); (X.lostAt || (X.lostAt = [])).push({ t: Math.round(G.t), how: 'captured', atHome: Math.hypot(b.cx - RB.start.cx, b.cy - RB.start.cy) < AI_ROUTE.gap, way: +(1 - Math.hypot(fs.cx - b.cx, fs.cy - b.cy) / far).toFixed(2) }); }
       for (const k of ['tunnel', 'fwdexit']) { const l = genOf(RB).log.find((x) => x.id === k); if (l && X.pw[k].buy === null) X.pw[k].buy = l.t; }
     };
     0`);

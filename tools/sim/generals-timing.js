@@ -122,10 +122,11 @@ let thrown = 0;
 games.forEach((g, gi) => {
   if (gi % pn !== pi || gi < +(process.env.FROM || 0)) return;   // (FROM=n: start at game n, to finish a run that was cut short)
   const ctx = headless.load(), run = (x) => vm.runInContext(x, ctx);
-  // (round 5: the computer's randomness seeded per battle, the same stream whatever the variant, so control and candidate battles are
-  // the same battle until the pace makes them differ; RAND=0 for the old unseeded way)
+  // (round 5: the computer's randomness seeded per battle, the same stream whatever the variant, and the clock held for path finding's time
+  // budget (world.js clockFix, as the motion test does), so a battle plays the same every time and control and candidate battles are the
+  // same battle until the pace makes them differ; RAND=0 for the old way)
   const rs = (g.seed * 7919 + gi * 104729) >>> 0;
-  if (process.env.RAND !== '0') run(`(() => { let t = ${rs}; Math.random = () => { t = (t + 0x6D2B79F5) | 0; let x = Math.imul(t ^ (t >>> 15), t | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; })(); 0`);
+  if (process.env.RAND !== '0') run(`clockFix = 0; (() => { let t = ${rs}; Math.random = () => { t = (t + 0x6D2B79F5) | 0; let x = Math.imul(t ^ (t >>> 15), t | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; })(); 0`);
   run(VARIANTS[variant] + `
     newWorld('${g.a}', 'hard', ${g.seed}, 0, false, '${g.map}', [{ faction: '${g.a}', ally: 0, ai: true, diff: 'hard' }, { faction: '${g.b}', ally: 1, ai: true, diff: 'hard' }]);
     G.teams.forEach((t) => { t.isAI = true; t.auto = true; });
