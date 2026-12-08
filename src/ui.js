@@ -2545,7 +2545,8 @@ function draw() {
     }
     const key = type.slice(3), d = POWERS[key];
     if (!d) return null;
-    const [does, aim] = POWER_TIP[key] || [d.does || '', d.target || ''];   // (a power without words here may bring its own)
+    let [does, aim] = POWER_TIP[key] || [d.does || '', d.target || ''];   // (a power without words here may bring its own)
+    if (key === 'para') does += ` Your drop: ${paraDropText(team)}.`;   // (the real count: tiers and the Airborne division, rank.js)
     if (!powerBase(team, key)) return [d.name, does, aim, powerNeeds(key) === 'route' ? 'Needs a linked pair of Route Posts' : `Needs ${nameOf(powerNeeds(key), team.faction)}`, false];
     if (!hasPower(team, key)) return [d.name, does, aim, genActive(team) && genPowerNode(team, key) ? 'Unlock it with a General Rank point' : 'Needs its upgrade', false];
     if (key === 'tunnel' && G.t < routeOf(team).ready) return [d.name, does, aim, `Route recharging: ${Math.ceil(routeOf(team).ready - G.t)} s`, false];
@@ -2983,7 +2984,7 @@ function draw() {
       ? `<p class="gr-ask">Spend 1 point on ${n.name}${n.tiers ? ' ' + genTierName(n, t + 1) : ''}? This is final.</p><div class="gr-btns"><button type="button" class="gr-btn go" data-yes="${n.id}">Confirm</button><button type="button" class="gr-btn" data-no="1">Back</button></div>`
       : `<div class="gr-btns"><button type="button" class="gr-btn go" data-gen="${n.id}"${why ? ' disabled' : ''}>${st === 'owned' ? (n.tiers ? 'All tiers owned' : 'Owned') : `${what} · 1 point`}</button></div>`;
     const detail = `<img alt="" src="${genIconURL(n.id, me.faction)}"><div class="gr-dtext"><p class="gr-dname">${n.name} ${pips(n, t)}</p><p class="gr-dmeta">${n.rank}★ choice · <span data-state="${st}">${status}</span></p>`
-      + `<p class="gr-ddesc">${n.desc}</p></div><div class="gr-act">${act}</div>`;
+      + `<p class="gr-ddesc">${n.desc}${n.power === 'para' && hasPower(me, 'para') ? ` <b class="gr-now">Your drop now: ${paraDropText(me)}.</b>` : ''}</p></div><div class="gr-act">${act}</div>`;
     const foot = `XP: 1 for every $100 of enemy units and structures destroyed. Command-power kills: ${g.pk} (no XP).${g.sg ? ` Salvage: $${Math.round(g.sp)} paid of $${Math.round(g.sg)}.` : ''}`;
     const html = `<div class="gr-head">${head}<button type="button" class="gr-close" data-b="close" aria-label="Close">✕ <span>CLOSE</span></button></div>`
       + `<div class="gr-main">${tabs}<div class="gr-groups">${groups}</div><div class="gr-detail" data-state="${st}">${detail}</div></div><p class="gr-foot">${foot}</p>`;

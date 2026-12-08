@@ -15,6 +15,10 @@ const STRIKES = ['bomb', 'cas', 'barrage', 'saturate'];
 const CMD = { allies: ['cas', 'bomb'], soviets: ['barrage', 'saturate', 'bomb'], rebels: [] }, LEGACY = { allies: [], soviets: ['cas'], rebels: [] };
 const RANK3 = { allies: ['para', 'cas'], soviets: ['barrage', 'erepair'], rebels: ['tunnel'] }, RANK5 = { allies: ['bomb', 'suppress'], soviets: ['bomb', 'saturate'], rebels: ['fwdexit', 'screen'] };
 const TANKS = ['ltank', 'mtank', 'htank', 'ttank', 'mammoth', 'scrapjaw', 'tdest'];
+// (round 5: both bombing capstones fire the power 'bomb'; in every table it is named by its choice: the Allies' Heavy Bombing Run, the
+// Soviets' Carpet Bombing)
+const LABEL = { allies: { bomb: 'heavybomb', cas: 'airstrike' }, soviets: { bomb: 'carpet' } }, lab = (f, k) => (LABEL[f] && LABEL[f][k]) || k;
+const LABEL_NOTE = 'heavybomb = Allied Heavy Bombing Run; carpet = Soviet Carpet Bombing (both the bomb power); airstrike = Allied Air Strike (the cas power)';
 // (set as a pace, rank.js GEN_PACES: genWorld applies the picked pace at the start of each battle; combo is the in-game `candidate`)
 const pace = (xp, sc) => `GEN_PACES.test = { xp: ${JSON.stringify(xp)}, startCharge: ${JSON.stringify(sc)} }; GEN_PACE.pick = 'test';`;
 const VARIANTS = { base: "GEN_PACE.pick = 'control';", early: pace([20, 50, 140, 230], { 1: 0, 3: 0, 5: 0 }), late: pace([30, 75, 180, 320], { 1: 0, 3: 0, 5: 0 }),
@@ -35,15 +39,15 @@ if (process.argv[2] === '--sum') {
       const S = R.filter((r) => r.f === f);
       if (!S.length) continue;
       const c = (a) => `${mmss(med(a))}${a.filter((x) => x !== null && x !== undefined).length < S.length ? `(${a.filter((x) => x !== null && x !== undefined).length})` : ''}`;
-      const kinds = {}; for (const r of S) if (r.strike) kinds[r.strike[1]] = (kinds[r.strike[1]] || 0) + 1;
+      const kinds = {}; for (const r of S) if (r.strike) kinds[lab(f, r.strike[1])] = (kinds[lab(f, r.strike[1])] || 0) + 1;
       console.log(`${f.padEnd(9)} ${c(S.map((r) => r.combat)).padEnd(7)} ${c(S.map((r) => r.hit)).padEnd(8)} ${c(S.map((r) => r.armed && r.armed[0])).padEnd(10)} ${c(S.map((r) => r.tank && r.tank[0])).padEnd(9)} ${[2, 3, 4, 5].map((k) => c(S.map((r) => r.promo[k])).padEnd(7)).join(' ')} ${c(S.map((r) => (r.promo[5] != null && r.promo[2] != null ? r.promo[5] - r.promo[2] : null))).padEnd(7)} ${(c(S.map((r) => r.strike && r.strike[0])) + ' ' + JSON.stringify(kinds)).padEnd(26)} ${c(S.map((r) => r.pw.suppress && r.pw.suppress.act)).padEnd(12)} ${c(S.map((r) => r.capstone && r.capstone[0]))}`);
     }
-    console.log('per power (median: bought / first ready / first used; n used of sides that had it)');
+    console.log('per power (median: bought / first ready / first used; n used of sides that had it); ' + LABEL_NOTE);
     for (const f of ['allies', 'soviets', 'rebels']) {
       const S = R.filter((r) => r.f === f), keys = [...new Set(S.flatMap((r) => Object.keys(r.pw)))];
       for (const k of keys) {
         const P = S.map((r) => r.pw[k]).filter(Boolean);
-        console.log(`  ${f.padEnd(8)} ${k.padEnd(10)} ${mmss(med(P.map((p) => p.buy))).padEnd(6)} / ${mmss(med(P.map((p) => p.ready))).padEnd(6)} / ${mmss(med(P.map((p) => p.act))).padEnd(6)}  used ${P.filter((p) => p.act !== null).length}/${P.length}${P.some((p) => p.buy === null) ? ' (free)' : ''}`);
+        console.log(`  ${f.padEnd(8)} ${lab(f, k).padEnd(10)} ${mmss(med(P.map((p) => p.buy))).padEnd(6)} / ${mmss(med(P.map((p) => p.ready))).padEnd(6)} / ${mmss(med(P.map((p) => p.act))).padEnd(6)}  used ${P.filter((p) => p.act !== null).length}/${P.length}${P.some((p) => p.buy === null) ? ' (free)' : ''}`);
       }
     }
     // Round 3: command strikes (tree powers that damage) apart from legacy Close Air Support (the Soviets' research-bought cas), and the
@@ -64,6 +68,50 @@ if (process.argv[2] === '--sum') {
   process.exit(0);
 }
 
+// --pair <control logs> -- <candidate logs>: the same battles side by side (round 5): per side, matched by battle and slot; times of day and
+// times from that battle's first combat; per power its purchase, readiness and first use from first combat; the Allied Air Strike per match.
+if (process.argv[2] === '--pair') {
+  const args = process.argv.slice(3), k = args.indexOf('--');
+  const read = (fl) => fl.flatMap((f) => fs.readFileSync(f, 'utf8').split('\n').filter((l) => l.startsWith('ROW ')).map((l) => JSON.parse(l.slice(4))));
+  const Bs = read(args.slice(0, k)), Cs = read(args.slice(k + 1));
+  for (const r of [...Bs, ...Cs]) for (const p of Object.values(r.pw)) if (p.act != null && (p.ready == null || p.ready > p.act)) p.ready = p.act;
+  const key = (r) => r.game + '|' + r.slot, sgn = (d) => (d == null ? '-' : (d < 0 ? '-' : '+') + mmss(Math.abs(d)));
+  const pairs = Bs.map((b) => [b, Cs.find((c) => key(c) === key(b))]).filter(([, c]) => c);
+  const fc = (r, t) => (t == null || r.combat == null ? null : t - r.combat);
+  const firstPw = (r) => { const e = Object.entries(r.pw).filter(([, p]) => p.act != null).sort((a, b) => a[1].act - b[1].act)[0]; return e ? [e[1].act, e[0]] : null; };
+  console.log(`paired sides: ${pairs.length} (control ${Bs.length}, candidate ${Cs.length}; ${Bs.every((r) => r.seeded != null) && Cs.every((r) => r.seeded != null) ? 'seeded randomness, the same stream in each pair' : 'NOT all seeded'})`);
+  console.log(LABEL_NOTE);
+  console.log('\nbattle results (control | candidate):');
+  for (const g of [...new Set(Bs.map((r) => r.game))]) { const b = Bs.find((r) => r.game === g), c = Cs.find((r) => r.game === g); console.log(`  ${g}: ${b.end} | ${c ? c.end : '-'}`); }
+  const line = (nm, P, fn) => { const both = P.filter(([b, c]) => fn(b) != null && fn(c) != null);
+    return `    ${nm.padEnd(40)} ${mmss(med(P.map(([b]) => fn(b)))).padEnd(6)} / ${mmss(med(P.map(([, c]) => fn(c)))).padEnd(6)} / ${sgn(med(both.map(([b, c]) => fn(c) - fn(b)))).padEnd(7)} (reached ${P.filter(([b]) => fn(b) != null).length} / ${P.filter(([, c]) => fn(c) != null).length} of ${P.length})`; };
+  console.log('\nper faction, medians: control / candidate / median paired difference');
+  for (const f of ['allies', 'soviets', 'rebels']) {
+    const P = pairs.filter(([b]) => b.f === f);
+    if (!P.length) continue;
+    console.log(`  ${f} (${P.length} sides)`);
+    console.log(line('first combat (time of day)', P, (r) => r.combat));
+    for (const [nm, fn] of [['rank 3', (r) => r.promo[3]], ['rank 5', (r) => r.promo[5]], ['first power fired', (r) => (firstPw(r) || [])[0]], ['first command strike', (r) => r.strike && r.strike[0]], ['capstone bought', (r) => r.capstone && r.capstone[0]]])
+      console.log(line(nm + ', from first combat', P, (r) => fc(r, fn(r))));
+    console.log(line('rank 3 to rank 5', P, (r) => (r.promo[5] != null && r.promo[3] != null ? r.promo[5] - r.promo[3] : null)));
+    const keys = [...new Set(P.flatMap(([b, c]) => [...Object.keys(b.pw), ...Object.keys(c.pw)]))];
+    for (const kk of keys) {
+      console.log(`    ${lab(f, kk)}, from first combat (bought / ready / first used):`);
+      for (const [nm, x] of [['bought', 'buy'], ['ready', 'ready'], ['first used', 'act']]) console.log('  ' + line(nm, P, (r) => fc(r, r.pw[kk] && r.pw[kk][x])));
+    }
+  }
+  const cnt = (R, fn) => { const o = {}; for (const r of R) { const x = fn(r); if (x) o[x] = (o[x] || 0) + 1; } return JSON.stringify(o); };
+  const AP = pairs.filter(([b]) => b.f === 'allies');
+  console.log('\nAllies, per match, from first combat: Air Strike bought / ready / first used; first command strike; first power fired');
+  for (const [b, c] of AP) {
+    const one = (r) => { const p = r.pw.cas || {}, fp = firstPw(r); return `combat ${mmss(r.combat)}; Air Strike ${mmss(fc(r, p.buy))} / ${mmss(fc(r, p.ready))} / ${mmss(fc(r, p.act))}; strike ${r.strike ? mmss(fc(r, r.strike[0])) + ' ' + lab('allies', r.strike[1]) : '-'}; first power ${fp ? mmss(fc(r, fp[0])) + ' ' + lab('allies', fp[1]) : '-'}`; };
+    console.log(`  ${b.game} (slot ${b.slot})\n    control:   ${one(b)}\n    candidate: ${one(c)}`);
+  }
+  console.log(`  first power fired: control ${cnt(AP.map(([b]) => b), (r) => firstPw(r) && lab('allies', firstPw(r)[1]))}, candidate ${cnt(AP.map(([, c]) => c), (r) => firstPw(r) && lab('allies', firstPw(r)[1]))}`);
+  console.log(`  first command strike: control ${cnt(AP.map(([b]) => b), (r) => r.strike && lab('allies', r.strike[1]))}, candidate ${cnt(AP.map(([, c]) => c), (r) => r.strike && lab('allies', r.strike[1]))}`);
+  process.exit(0);
+}
+
 const [root, mapsArg = 'bridge,river', variant = 'base', seedsArg = '1', part = '0/1'] = process.argv.slice(2);
 const vm = require('vm'), headless = require(root + '/server/headless.js');
 if (!(variant in VARIANTS)) throw new Error('variant: ' + Object.keys(VARIANTS).join(', '));
@@ -74,6 +122,10 @@ let thrown = 0;
 games.forEach((g, gi) => {
   if (gi % pn !== pi || gi < +(process.env.FROM || 0)) return;   // (FROM=n: start at game n, to finish a run that was cut short)
   const ctx = headless.load(), run = (x) => vm.runInContext(x, ctx);
+  // (round 5: the computer's randomness seeded per battle, the same stream whatever the variant, so control and candidate battles are
+  // the same battle until the pace makes them differ; RAND=0 for the old unseeded way)
+  const rs = (g.seed * 7919 + gi * 104729) >>> 0;
+  if (process.env.RAND !== '0') run(`(() => { let t = ${rs}; Math.random = () => { t = (t + 0x6D2B79F5) | 0; let x = Math.imul(t ^ (t >>> 15), t | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; })(); 0`);
   run(VARIANTS[variant] + `
     newWorld('${g.a}', 'hard', ${g.seed}, 0, false, '${g.map}', [{ faction: '${g.a}', ally: 0, ai: true, diff: 'hard' }, { faction: '${g.b}', ally: 1, ai: true, diff: 'hard' }]);
     G.teams.forEach((t) => { t.isAI = true; t.auto = true; });
@@ -109,7 +161,7 @@ games.forEach((g, gi) => {
     return { f: t.faction, slot: i, combat: FIRST.combat, hit: X.hit, armed: X.armed, tank: X.tank, promo, strike: st ? [st[1].act, st[0]] : null, capstone: cap ? [cap.t, cap.id] : null,
       pw: X.pw, rank: g.rank, xp: Math.round(g.xp), pk: g.pk, spent: g.spent }; }))`));
   console.log(`${id}: ${end}${err ? ' ERROR ' + err : ''} (${Math.round((Date.now() - t0) / 1000)} s)`);
-  for (const r of rows) console.log('ROW ' + JSON.stringify(Object.assign(r, { variant, map: g.map, game: id, end })));
+  for (const r of rows) console.log('ROW ' + JSON.stringify(Object.assign(r, { variant, map: g.map, game: id, end, seeded: process.env.RAND !== '0' ? rs : null })));
 });
 console.log(thrown ? `ERRORS: ${thrown}` : 'no errors');
 process.exitCode = thrown ? 1 : 0;

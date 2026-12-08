@@ -163,10 +163,20 @@ const powerTierOf = (team, key) => { const n = genActive(team) && genPowerNode(t
 // The Spy Plane's reveal radius in cells (Forward Observers: wider).
 const spyReveal = (team) => (genActive(team) && genTree(team).some((n) => n.observers && genHas(team, n.id)) ? 16 : POWERS.spy.reveal);
 // Paratroopers per squad, by tier (the side's squad list repeated).
+// Drop size A/B (round 5, private): with the Airborne division (two transports) each transport carries at most PARA_BOTH.cap soldiers
+// (0: no cap, the current rules: Improved Drop III with Airborne is 2 x 16 = 32; B is 12: 2 x 12 = 24 at most). The basic drop (10), Improved
+// Drop alone (13, 16) and Airborne with the basic drop (2 x 10 = 20) are the same either way. ?drop=24 in the address picks B (single
+// player; not saved, not sent online); tools/sim/drop-test.js sets it.
+const PARA_BOTH = { cap: typeof location !== 'undefined' && /[?&]drop=24\b/.test(location.search || '') ? 12 : 0 };
+const paraPlanes = (team) => (hasUpgrade(team, 'para2') ? 2 : 1);
 function paraSquad(team) {
-  const list = POWERS.para.squad[team.faction] || POWERS.para.squad.allies, n = genActive(team) && genPowerNode(team, 'para') ? POWERS.para.size[powerTierOf(team, 'para') - 1] : list.length;
+  const list = POWERS.para.squad[team.faction] || POWERS.para.squad.allies;
+  let n = genActive(team) && genPowerNode(team, 'para') ? POWERS.para.size[powerTierOf(team, 'para') - 1] : list.length;
+  if (PARA_BOTH.cap && paraPlanes(team) > 1) n = Math.min(n, PARA_BOTH.cap);
   return Array.from({ length: n }, (_, i) => list[i % list.length]);
 }
+// What a drop brings now, in words (the power's tooltip and the Improved Drop choice in the panel).
+const paraDropText = (team) => { const n = paraSquad(team).length, p = paraPlanes(team); return p > 1 ? `${p} transports × ${n} = ${p * n} soldiers` : `${n} soldiers`; };
 // The target cue: a mark on the ground (art.js 'warn') seen by whoever sees the spot, and always by the caster's side (netcore warnTeam).
 function genWarn(team, o) {
   G.effects.push(Object.assign({ type: 'warn', t: 0, warnTeam: team.id, life: o.life || 3 }, o));
