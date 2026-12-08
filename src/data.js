@@ -554,28 +554,51 @@ function setTransports(on) {
 }
 setTransports(false);
 function defOf(type) { return UNIT_DEFS[type] || BUILD_DEFS[type]; }
-// Tech Center upgrades: researched at a Tech Center (UPGRADES on its selection bar), one at a time per side, paid for as the
-// research goes like production. Kept for the rest of the battle once finished, even if every Tech Center is lost; research
-// under way when the side's last Tech Center goes is cancelled and its money given back. An upgrade either unlocks a unit (that
-// unit's `upgrade` names it) or, later, changes existing units' stats.
+// Paid research (UPGRADES; 2026-12-08, private branch): bought once per side at the building it belongs to (`at`), each building
+// type with its own research queue beside its production queue (world.js team.labs). Paid as it goes like production. `req`:
+// finished buildings needed besides `at` (the Tech Center stays a prerequisite for the advanced ones); `needs`: research done
+// first (tiers). An upgrade either unlocks a unit (that unit's `upgrade` names it) or has an effect `fx` on `units` (types; omitted:
+// every eligible unit of the side): `hp` (max health +share, existing and future units, missing health kept), `sight` (+cells),
+// `train` (training time -share, future production), `rearm` (aircraft reload faster by share at their air facility), `repair`
+// (Service Depot repair faster by share). The Tech Center's own unlocks (Artillery, Mammoth Tank, ...) stay on its units' `req`.
+// Until 2026-12-08 every upgrade here was bought at the Tech Center; they moved to the building their effect belongs to.
 const UPGRADES = {
-  comanche: { name: 'Comanche program', unlocks: 'comanche', cost: 1500, time: 60, factions: ['allies'],
+  comanche: { name: 'Comanche program', unlocks: 'comanche', cost: 1500, time: 60, factions: ['allies'], at: 'helipad', req: ['tech'],
               desc: 'Unlocks the Comanche at the Helicopter Base: a stand-off helicopter with a chain gun for infantry and light vehicles, and four anti-tank missiles fired from its side bays.' },
-  teslatank: { name: 'Tesla program', unlocks: 'ttank', cost: 1500, time: 60, factions: ['soviets'],
+  teslatank: { name: 'Tesla program', unlocks: 'ttank', cost: 1500, time: 60, factions: ['soviets'], at: 'factory', req: ['tech'],
                desc: 'Unlocks the Tesla Tank at the War Factory: a tank carrying a Tesla coil. Its bolt kills infantry outright and hurts vehicles badly at short range; it cannot hit aircraft.' },
-  sniper: { name: 'Sniper program', unlocks: 'sniper', cost: 1500, time: 60, factions: ['allies'],
+  sniper: { name: 'Sniper program', unlocks: 'sniper', cost: 1500, time: 60, factions: ['allies'], at: 'barracks', req: ['tech'],
             desc: 'Unlocks the Sniper at the Barracks: a long scoped rifle that kills most soldiers with one shot from further than any other infantry can reach. Useless against vehicles and buildings. No more than 5 at a time.' },
-  para2: { name: 'Airborne division', cost: 1500, time: 60, factions: ['allies', 'soviets'],
-           desc: 'Paratroopers come in two transport planes instead of one: twenty soldiers a drop.' },
-  // Close air support, three tiers in order (`needs` the tier before, `req` a finished building besides the Tech Center).
-  cas1: { name: 'Close air support I', cost: 2000, time: 60, factions: ['allies', 'soviets'], req: 'airfield',
-          desc: { allies: 'Adds the Close Air Support power at the Airfield: an A-10 Warthog flies in on the area you pick, fires homing missiles at vehicles there and strafes them with its 30 mm anti-tank cannon. Recharges in 240 s.',
-                  soviets: 'Adds the Close Air Support power at the Airfield: an Su-25 Frogfoot flies in on the area you pick, fires homing missiles at vehicles there and strafes them with its 30 mm anti-tank cannon. Recharges in 240 s.' } },
-  cas2: { name: 'Close air support II', cost: 3000, time: 90, factions: ['allies', 'soviets'], req: 'airfield', needs: 'cas1',
+  para2: { name: 'Airborne division', cost: 1500, time: 60, factions: ['allies', 'soviets'], at: 'airfield', req: ['tech'],
+           desc: 'Paratroopers come in two transport planes instead of one: twice the soldiers a drop.' },
+  // Close air support, three tiers in order. Soviets only since 2026-12-08: the Allies get it from General Rank (Air Strike I-III).
+  cas1: { name: 'Close air support I', cost: 2000, time: 60, factions: ['soviets'], at: 'airfield', req: ['tech'],
+          desc: 'Adds the Close Air Support power at the Airfield: an Su-25 Frogfoot flies in on the area you pick, fires homing missiles at vehicles there and strafes them with its 30 mm anti-tank cannon. Recharges in 240 s.' },
+  cas2: { name: 'Close air support II', cost: 3000, time: 90, factions: ['soviets'], at: 'airfield', req: ['tech'], needs: 'cas1',
           desc: 'Close Air Support sends two planes together.' },
-  cas3: { name: 'Close air support III', cost: 4000, time: 120, factions: ['allies', 'soviets'], req: 'airfield', needs: 'cas2',
+  cas3: { name: 'Close air support III', cost: 4000, time: 120, factions: ['soviets'], at: 'airfield', req: ['tech'], needs: 'cas2',
           desc: 'Close Air Support sends three planes together.' },
+  // New research (provisional prices: basic infantry $500 / 20 s, advanced vehicle or aircraft $800 / 30 s).
+  optics: { name: 'Infantry Optics', cost: 500, time: 20, factions: ['allies'], at: 'barracks', fx: { sight: 1 }, units: ['rifle'],
+            desc: 'Rifle Infantry see 1 cell further. Existing and future soldiers.' },
+  hulls: { name: 'Reinforced Hulls', cost: 800, time: 30, factions: ['allies'], at: 'factory', fx: { hp: 0.1 }, units: ['ltank', 'mtank'],
+           desc: 'Light and Medium Tanks get 10% more health. Existing and future tanks; damage already taken stays.' },
+  turnaround: { name: 'Fast Turnaround', cost: 800, time: 30, factions: ['allies'], at: 'airfield', fx: { rearm: 0.15 },
+                desc: 'Allied combat aircraft reload 15% faster at their Airfield or Helicopter Base. Existing and future aircraft.' },
+  reserve: { name: 'Reserve Training', cost: 500, time: 20, factions: ['soviets'], at: 'barracks', fx: { train: 0.15 }, units: ['rifle', 'grenadier'],
+             desc: 'Rifle Infantry and Grenadiers train 15% faster.' },
+  plating: { name: 'Heavy Plating', cost: 800, time: 30, factions: ['soviets'], at: 'factory', req: ['tech'], fx: { hp: 0.1 }, units: ['htank'],
+             desc: 'Heavy Tanks get 10% more health. Existing and future tanks; damage already taken stays.' },
+  fieldoptics: { name: 'Field Optics', cost: 500, time: 20, factions: ['rebels'], at: 'barracks', fx: { sight: 1 }, units: ['rcrew'],
+                 desc: 'Rocket Crews see 1 cell further. Existing and future crews.' },
+  workshop: { name: 'Workshop Reinforcement', cost: 800, time: 30, factions: ['rebels'], at: 'factory', req: ['ops'], fx: { hp: 0.1 }, units: ['skirm', 'scrapjaw'],
+              desc: 'Skirmishers and Scrapjaws get 10% more health. Existing and future vehicles; damage already taken stays.' },
+  fieldserv: { name: 'Field Servicing', cost: 600, time: 25, factions: ['rebels'], at: 'depot', fx: { repair: 0.15 },
+               desc: 'Vehicles are repaired 15% faster at the Service Depot.' },
 };
+// Completed research is kept for the battle even if its building or every Tech Center is lost (2026-12-08 brief; until then the
+// owner's 2026-11-17 rule cleared every upgrade with the last Tech Center). false brings the old rule back.
+const RESEARCH_KEEP = true;
 for (const k in UPGRADES) UPGRADES[k].id = k;
 
 function buildTime(def) { return def.time || Math.max(3, def.cost / 1000 * 24); }   // (`time`: the Rebel Militia's own)

@@ -963,7 +963,7 @@ function captureBuilding(b, team) {
   team.stats.captured = (team.stats.captured || 0) + 1;
   if (b.type === 'cy' || b.type === 'outpost') logEvent(old.id, b.type + ' lost');
   if (b.type === 'cy') old.cyLostT = G.t;
-  if (b.type === 'tech' && old.upgrades && Object.keys(old.upgrades).length && !hasBuilt(old, 'tech')) { old.upgrades = {}; notify(old, 'upgrade', 'Upgrades lost', 4); }
+  if (!RESEARCH_KEEP && b.type === 'tech' && old.upgrades && Object.keys(old.upgrades).length && !hasBuilt(old, 'tech')) { old.upgrades = {}; notify(old, 'upgrade', 'Upgrades lost', 4); }
   updatePower();
   say(team.id, 'Building captured');
   say(old.id, 'Building lost to the enemy');
@@ -2282,6 +2282,7 @@ function addUnit(type, team, x, y) {
   if (d.harvester) { u.load = 0; u.hs = 'seek'; u.hcell = -1; u.htimer = 0; }
   if (d.cls === 'air') { u.ammo = d.weapon ? d.weapon.ammo : 0; u.aam = d.weapon2 ? d.weapon2.ammo : 0; u.guns = d.gun ? d.gun.runs : 0; u.flares = d.flares || 0; u.alt = 0; u.as = 'takeoff'; u.rt = 0; u.passT = 0; u.speedCur = 0; }
   G.entities.push(u); G.byId.set(u.id, u);
+  if (team.upgrades) researchHp(u);   // (research: more max health for this type, UPGRADES fx.hp)
   return u;
 }
 
@@ -4162,8 +4163,8 @@ function kill(e, attacker, wh, from) {
     // Jets parked on a destroyed Airfield go with it; those in the air survive (see updateReserves).
     if (e.type === 'airfield' && !G.remote) for (const j of G.entities.filter((u) => u.alive && u.kind === 'unit' && u.home === e.id && u.as === 'landed' && !u.leaving)) kill(j, attacker, wh, from);
   }
-  // Owner's rule: a side whose last Tech Center falls (or is sold) loses every upgrade and must research them again.
-  if (e.kind === 'bld' && e.type === 'tech' && !G.remote && team.upgrades && Object.keys(team.upgrades).length && !hasBuilt(team, 'tech')) {
+  // Owner's 2026-11-17 rule (off since 2026-12-08, RESEARCH_KEEP): a side whose last Tech Center falls loses every upgrade.
+  if (!RESEARCH_KEEP && e.kind === 'bld' && e.type === 'tech' && !G.remote && team.upgrades && Object.keys(team.upgrades).length && !hasBuilt(team, 'tech')) {
     team.upgrades = {};
     notify(team, 'upgrade', 'Upgrades lost', 4);
   }
@@ -5348,7 +5349,7 @@ function updateRepairOrder(u, dt) {
       const team = G.teams[u.team], cost = Math.max(1, u.def.cost * 0.01);
       if (team.credits >= cost) {
         u.repairing = true; u.svcBroke = 0;
-        if ((u.repT = (u.repT || 0) + dt) >= 0.25) { u.repT = 0; team.credits -= cost; u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.02); }
+        if ((u.repT = (u.repT || 0) + dt * (1 + researchFx(team, u.type, 'repair'))) >= 0.25) { u.repT = 0; team.credits -= cost; u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.02); }
       } else {
         notify(team, 'funds', 'Insufficient funds', 30);
         // Out of money: an Ore Truck goes straight back to work (it is what brings money in), and
@@ -5603,7 +5604,7 @@ function padRepair(u, dt) {
     const team = G.teams[u.team], cost = Math.max(1, u.def.cost * 0.01);
     if (team.credits >= cost) {
       u.repairing = true;
-      if ((u.repT = (u.repT || 0) + dt) >= 0.25) { u.repT = 0; team.credits -= cost; u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.02); }
+      if ((u.repT = (u.repT || 0) + dt * (1 + researchFx(team, u.type, 'repair'))) >= 0.25) { u.repT = 0; team.credits -= cost; u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.02); }
     } else notify(team, 'funds', 'Insufficient funds', 30);
   }
 }
@@ -5628,7 +5629,7 @@ function updateAir(u, dt) {
     if (u.roll > 0) { rollOut(u, dt); return; }   // still braking down the runway after touchdown
     u.alt = 0; u.speedCur = 0;
     if (Math.abs(angDiff(0, u.face)) > 0.02) u.face = turnToward(u.face, 0, 3 * dt);   // taxi round to face the way parked jets do
-    u.rt += dt;
+    u.rt += dt * (1 + researchFx(G.teams[u.team], u.type, 'rearm'));
     if (!airFull(u) && u.rt >= (jet ? 3.4 : 0.5)) { rearmStep(u); u.rt = 0; }   // a jet takes about 20 s to rearm fully
     // Ground crews patch up damage at the same rate and price as structure repairs: 2% of its
     // health every quarter second for 1% of its price, so a full repair costs half the price.
@@ -5682,7 +5683,7 @@ function updateAir(u, dt) {
       return;
     }
     // No pad: limp back to base and rearm slowly in the air.
-    u.rt += dt;
+    u.rt += dt * (1 + researchFx(G.teams[u.team], u.type, 'rearm'));
     if (u.rt > 6) { while (!airFull(u)) rearmStep(u); u.rt = 0; u.rearming = false; }
     const home = buildingsOf(u.team)[0] || u;
     if (jet) orbit(u, home.x, home.y, dt); else flyHeli(u, home.x, home.y, dt);
@@ -6688,42 +6689,113 @@ function available(team, type) {
   return hasBuilt(team, 'cy') && reqOf(d, team.faction).every((r) => hasBuilt(team, r));
 }
 
-// --- Tech Center upgrades (UPGRADES in data.js) ------------------------------------
-// team.upgrades: { id: true } once researched (lost with the side's last Tech Center, see kill). team.research: { id, progress, spent } while one is under
-// way, paid as it goes like production (half speed on low power). Plain data: saved, and sent to online players (netcore TEAM).
+// --- Paid research (UPGRADES in data.js) ---------------------------------------------
+// team.upgrades: { id: true } once researched (kept for the battle, RESEARCH_KEEP). team.labs: { <building type>: { id, progress,
+// spent, stalled, held } }, one research at a time per building type, beside that building's production queue; paid as it goes like
+// production (half speed on low power, the computer's difficulty speed). Plain data: saved, and sent to online players (netcore TEAM).
+//   cancelled: the money spent comes back (as production). The last building of its type sold or destroyed: cancelled, money back.
+//   a prerequisite (`req`) lost while under way: held (no progress, no cost) until it stands again, or cancelled for the money.
+//   too little money: it waits (stalled), as production does. Ordered again while under way: 'busy-same'; done already: refused.
+// A save from before 2026-12-08 kept one research in team.research: labsOf moves it to its building's queue.
 function hasUpgrade(team, id) { return !!(team.upgrades && team.upgrades[id]); }
-// `needs`: an upgrade researched first (the tiers of Close Air Support); `req`: a building it also needs (the Airfield).
-function canResearch(team, id) {
-  const u = UPGRADES[id];
-  return !!u && u.factions.includes(team.faction) && !hasUpgrade(team, id) && hasBuilt(team, 'tech')
-    && (!u.needs || hasUpgrade(team, u.needs)) && (!u.req || hasBuilt(team, u.req));
+function labsOf(team) {
+  if (!team.labs) team.labs = {};
+  const old = team.research;
+  if (old && UPGRADES[old.id]) { team.labs[UPGRADES[old.id].at] = old; }
+  if (old) team.research = null;
+  return team.labs;
 }
+const labOf = (team, id) => { const u = UPGRADES[id]; const r = u && labsOf(team)[u.at]; return r && r.id === id ? r : null; };
+const researchReqOk = (team, u) => (u.req || []).every((r) => hasBuilt(team, r));
+// What stops a research being ordered now, or '' (the panel says this): its building, a prerequisite, an earlier tier.
+function researchBlock(team, id) {
+  const u = UPGRADES[id];
+  if (!u || !u.factions.includes(team.faction)) return 'Not for this side';
+  if (hasUpgrade(team, id)) return 'Researched';
+  if (!hasBuiltDone(team, u.at)) return `Needs a ${nameOf(u.at, team.faction)}`;
+  if (u.needs && !hasUpgrade(team, u.needs)) return `Needs ${UPGRADES[u.needs].name}`;
+  const miss = (u.req || []).find((r) => !hasBuilt(team, r));
+  if (miss) return `Needs a ${nameOf(miss, team.faction)}`;
+  return '';
+}
+const hasBuiltDone = (team, type) => G.entities.some((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === type && e.sellT <= 0 && e.buildT >= 1);
+function canResearch(team, id) { return !researchBlock(team, id) && !labOf(team, id); }
 function startResearch(team, id) {
-  if (!canResearch(team, id)) return 'Not available';
-  if (team.research) return team.research.id === id ? 'busy-same' : 'busy';
-  team.research = { id, progress: 0, spent: 0 };
+  const u = UPGRADES[id];
+  if (!u) return 'Not available';
+  if (labOf(team, id)) return 'busy-same';
+  const why = researchBlock(team, id);
+  if (why) return why === 'Researched' ? 'done' : 'Not available';
+  const labs = labsOf(team);
+  if (labs[u.at]) return 'busy';
+  labs[u.at] = { id, progress: 0, spent: 0 };
   return null;
 }
 function cancelResearch(team, id) {
-  const r = team.research;
-  if (!r || (id && r.id !== id)) return false;
-  team.credits += r.spent; team.research = null;
-  return true;
+  const labs = labsOf(team);
+  for (const at in labs) {
+    const r = labs[at];
+    if (!r || (id && r.id !== id)) continue;
+    team.credits += r.spent; delete labs[at];
+    return true;
+  }
+  return false;
 }
 function updateResearch(team, dt) {
-  const r = team.research;
-  if (!r) return;
-  if (!hasBuilt(team, 'tech')) { cancelResearch(team); notify(team, 'research', 'Research cancelled', 4); return; }   // the last Tech Center is gone: money back
-  const up = UPGRADES[r.id], speed = (team.low ? 0.5 : 1) * (team.isAI ? diffOf(team).speed : 1);
-  const dp = Math.min(dt * speed / up.time, 1 - r.progress), cost = up.cost * dp;
-  if (team.credits < cost) { r.stalled = true; notify(team, 'funds', 'Insufficient funds', 30); return; }
-  r.stalled = false;
-  team.credits -= cost; r.spent += cost; r.progress += dp;
-  if (r.progress >= 0.9999) {
-    (team.upgrades || (team.upgrades = {}))[r.id] = true;
-    team.research = null;
-    notify(team, 'upgrade', 'Upgrade complete', 2);
+  const labs = labsOf(team);
+  for (const at in labs) {
+    const r = labs[at];
+    if (!r) { delete labs[at]; continue; }
+    const up = UPGRADES[r.id];
+    if (!up) { delete labs[at]; continue; }
+    if (!hasBuilt(team, at)) { team.credits += r.spent; delete labs[at]; notify(team, 'research', 'Research cancelled', 4); continue; }   // its last building gone: money back
+    if (!researchReqOk(team, up) || (up.needs && !hasUpgrade(team, up.needs))) { if (!r.held) notify(team, 'research', 'Research on hold', 4); r.held = true; continue; }
+    r.held = false;
+    const speed = (team.low ? 0.5 : 1) * (team.isAI ? diffOf(team).speed : 1);
+    const dp = Math.min(dt * speed / up.time, 1 - r.progress), cost = up.cost * dp;
+    if (team.credits < cost) { r.stalled = true; notify(team, 'funds', 'Insufficient funds', 30); continue; }
+    r.stalled = false;
+    team.credits -= cost; r.spent += cost; r.progress += dp;
+    if (r.progress >= 0.9999) {
+      (team.upgrades || (team.upgrades = {}))[r.id] = true;
+      delete labs[at];
+      applyResearch(team, r.id);
+      notify(team, 'upgrade', 'Research complete', 2);
+    }
   }
+}
+// The research effects (UPGRADES `fx`) on one unit: what it gets from everything its side has researched.
+function researchFx(team, type, key) {
+  let v = 0;
+  const done = team && team.upgrades;
+  if (!done) return 0;
+  for (const id in done) {
+    const u = UPGRADES[id];
+    if (!u || !u.fx || !u.fx[key] || !done[id] || !u.factions.includes(team.faction)) continue;
+    if (u.units ? u.units.includes(type) : researchEligible(key, type)) v += u.fx[key];
+  }
+  return v;
+}
+// Effects without a unit list: aircraft for `rearm` (armed ones), vehicles for `repair`.
+function researchEligible(key, type) {
+  const d = UNIT_DEFS[type];
+  if (!d) return false;
+  if (key === 'rearm') return d.cls === 'air' && !d.scripted && !!(d.weapon || d.weapon2 || d.gun);
+  if (key === 'repair') return d.cls === 'veh';
+  return true;
+}
+// Max health from research, keeping the damage already taken (finishing research never heals).
+function researchHp(u) {
+  const add = researchFx(G.teams[u.team], u.type, 'hp');
+  const max = Math.round(u.def.hp * (1 + add));
+  if (max === u.maxHp) return;
+  const miss = Math.max(0, u.maxHp - u.hp);
+  u.maxHp = max; u.hp = Math.max(1, max - miss);
+}
+function applyResearch(team, id) {
+  const up = UPGRADES[id];
+  if (!up.fx || !up.fx.hp) return;
+  for (const e of G.entities) if (e.alive && e.kind === 'unit' && e.team === team.id) researchHp(e);
 }
 
 // A unit with `max` (the Sniper): how many a side has, alive (aboard a transport too) or queued.
@@ -6798,7 +6870,7 @@ function updateProduction(team, dt) {
     if (!available(team, item.type)) continue;
     const def = defOf(item.type);
     if (padRoom(team, def.producer) < 0) continue;   // an Airfield was lost: queued aircraft wait for room
-    const dp = Math.min(dt * speed * producerBoost(team, def, cat) / buildTime(def), 1 - item.progress);
+    const dp = Math.min(dt * speed * producerBoost(team, def, cat) / (buildTime(def) * (1 - researchFx(team, item.type, 'train'))), 1 - item.progress);
     const cost = def.cost * dp;
     if (team.credits < cost) { item.stalled = true; notify(team, 'funds', 'Insufficient funds', 30); continue; }
     item.stalled = false;
@@ -6940,10 +7012,10 @@ function updatePower() {
 // `still` s sees `add` cells further; any move starts the count again.
 function sightOf(e) {
   if (e.kind === 'bld') return (e.def.sight || 3) + Math.max(e.w, e.h) / 2;
-  const lk = e.def.lookout;
-  if (!lk) return e.def.sight;
+  const lk = e.def.lookout, rs = researchFx(G.teams[e.team], e.type, 'sight');
+  if (!lk) return e.def.sight + rs;
   if (e.lkT === undefined || Math.abs(e.x - e.lkX) > 3 || Math.abs(e.y - e.lkY) > 3) { e.lkX = e.x; e.lkY = e.y; e.lkT = G.t; }
-  return e.def.sight + (G.t - e.lkT >= lk.still ? lk.add : 0);
+  return e.def.sight + rs + (G.t - e.lkT >= lk.still ? lk.add : 0);
 }
 // Both sides uncover the map the same way, each into its own G.fog; only G.seen is drawn.
 function revealAround() {

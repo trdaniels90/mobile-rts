@@ -1722,8 +1722,8 @@ function aiThink(team) {
     startProduction(team, available(team, pick) ? pick : pick === 'mammoth' ? 'htank' : team.faction === 'rebels' ? 'scrapjaw' : 'mtank');
   }
   aiFleet(team, c, money, capped);
-  // Tech Center upgrades (Normal and Hard): researched once there is money to spare (the Allies' Comanche program).
-  if (aiOf(team).planner && !team.research && c.tech && money > 2500) for (const id in UPGRADES) if (canResearch(team, id)) { startResearch(team, id); break; }
+  // Paid research (UPGRADES): the side's plan, one at a time per building, when there is money to spare (aiResearch).
+  aiResearch(team, c, money);
   // Helicopters and jets have their own queues; against aircraft it leans on fighters.
   const air = G.entities.filter((e) => e.alive && e.team === team.id && e.cls === 'air').length + team.queues.heli.length + team.queues.jet.length;
   // Transports for air assaults (AI_STYLES lift) are queued first while a pad is free; with every pad taken, aiLiftPad builds another base.
@@ -2278,4 +2278,22 @@ function aiWaveTarget(team, from) {
   best = best || cy || theirs[0];
   team.lastTarget = best; team.lastType = best.type;
   return best;
+}
+
+// The computer's research plan (2026-12-08): each side's order of preference; it starts the first it can when it has money to
+// spare (Easy never; Normal over $1500; Hard over $1000), several at once only at different buildings. The old Tech Center
+// programmes (Comanche, Tesla Tank, Airborne division, Close Air Support) come after the cheaper upgrades, as before at $2500.
+const AI_RESEARCH = {
+  allies: ['optics', 'hulls', 'turnaround', 'sniper', 'comanche', 'para2'],
+  soviets: ['reserve', 'plating', 'teslatank', 'cas1', 'para2', 'cas2', 'cas3'],
+  rebels: ['fieldoptics', 'workshop', 'fieldserv'],
+};
+function aiResearch(team, c, money) {
+  if (!aiOf(team).planner) return;
+  const floor = team.diffKey === 'hard' || G.diffKey === 'hard' ? 1000 : 1500;
+  for (const id of AI_RESEARCH[team.faction] || []) {
+    const u = UPGRADES[id];
+    if (!u || money < (u.cost >= 1500 ? 2500 : floor)) continue;
+    if (canResearch(team, id) && !labsOf(team)[u.at]) { startResearch(team, id); money -= u.cost; }
+  }
 }

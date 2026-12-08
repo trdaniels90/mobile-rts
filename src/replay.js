@@ -793,8 +793,7 @@ const Observer = (() => {
       const q = Q[k], it = Array.isArray(q) ? q[0] : q;
       if (it && it.type) out.push({ type: it.type, p: it.ready ? 1 : Math.max(0, Math.min(1, it.progress || 0)), n: Array.isArray(q) ? q.filter((i) => i.type === it.type).length : 1, ready: !!it.ready });
     }
-    const r = t.research;
-    if (r && r.id && typeof UPGRADES !== 'undefined' && UPGRADES[r.id]) out.push({ research: UPGRADES[r.id].name || r.id, p: Math.max(0, Math.min(1, r.progress || 0)) });
+    for (const r of [t.research].concat(Object.values(t.labs || {}))) if (r && r.id && typeof UPGRADES !== 'undefined' && UPGRADES[r.id]) out.push({ research: UPGRADES[r.id].name || r.id, p: Math.max(0, Math.min(1, r.progress || 0)) });
     return out;
   }
   function card(t, i) {
@@ -936,8 +935,7 @@ const BuildPanel = (() => {
       const q = Q[k], it = Array.isArray(q) ? q[0] : q;
       if (it && it.type) out.push({ type: it.type, p: it.ready ? 1 : Math.max(0, Math.min(1, it.progress || 0)), n: Array.isArray(q) ? q.filter((x) => x.type === it.type).length : 1, ready: !!it.ready, stalled: !!it.stalled });
     }
-    const r = t.research;
-    if (r && r.id && typeof UPGRADES !== 'undefined' && UPGRADES[r.id]) out.push({ research: UPGRADES[r.id].name || r.id, p: Math.max(0, Math.min(1, r.progress || 0)) });
+    for (const r of [t.research].concat(Object.values(t.labs || {}))) if (r && r.id && typeof UPGRADES !== 'undefined' && UPGRADES[r.id]) out.push({ research: UPGRADES[r.id].name || r.id, p: Math.max(0, Math.min(1, r.progress || 0)) });
     return out;
   }
   const tile = (m, side) => m.research

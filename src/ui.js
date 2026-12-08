@@ -1217,11 +1217,11 @@ function draw() {
       const selSet = new Set(G.selection), visK = UNITVIS.infK();   // (a big selection: includes() for every thing in view added up; visK: soldiers' drawn size)
       // (one pass over the things: the research, capture and PRIMARY bars below are picked out here and drawn after, in
       // the same order as before, when each had a pass of its own)
-      const rs = G.teams[G.me].research, techs = [], caps = [], prims = [];
+      const labs = labsOf(G.teams[G.me]), techs = [], caps = [], prims = [];
       for (const e of G.entities) {
         if (!inView(e) || !visibleToPlayer(e)) continue;
         if (e.kind === 'bld' && e.alive) {
-          if (rs && e.type === 'tech' && e.team === G.me && e.buildT >= 1) techs.push(e);
+          if (labs[e.type] && e.team === G.me && e.buildT >= 1) techs.push(e);
           if (e.capture > 0) caps.push(e);
           if (e.primary && e.team === G.me) prims.push(e);
         }
@@ -1241,8 +1241,9 @@ function draw() {
         }
       }
 
-      // Research under way: a bar under each of this side's Tech Centers.
+      // Research under way: a bar under each of this side's buildings doing it.
       for (const e of techs) {
+        const rs = labs[e.type];
         const [tx, ty] = toView(...hillPt(e.cx * CELL + e.w * CELL / 2, e.cy * CELL + e.h * CELL - 3));
         v.fillStyle = 'rgba(0,0,0,0.7)'; v.fillRect(tx - 21, ty - 3, 42, 6);
         v.fillStyle = rs.stalled ? '#c98a2a' : '#5ab0ff'; v.fillRect(tx - 20, ty - 2, 40 * rs.progress, 4);
@@ -2855,27 +2856,32 @@ function draw() {
     sendCredits(G.teams[G.me], +to, n);
     return true;
   }
-  // The Tech Center's upgrades (UPGRADES in data.js): a card listing this faction's, with Research / Cancel. One at a time per side.
-  let upEl = null, upSig = '';
+  // A building's research (UPGRADES in data.js, `at`): a card listing this faction's research there, each with its cost in credits,
+  // time, what it needs, its progress and Researched once done; Research / Cancel. One at a time per building type (team.labs).
+  let upEl = null, upSig = '', upAt = null;
   function upFill() {
-    const me = G.teams[G.me], r = me.research, ids = Object.keys(UPGRADES).filter((k) => UPGRADES[k].factions.includes(me.faction));
+    const me = G.teams[G.me], labs = labsOf(me), r = labs[upAt], ids = Object.keys(UPGRADES).filter((k) => UPGRADES[k].at === upAt && UPGRADES[k].factions.includes(me.faction));
     const html = ids.map((k) => {
       const u = UPGRADES[k], done = hasUpgrade(me, k), busy = r && r.id === k, desc = typeof u.desc === 'string' ? u.desc : u.desc[me.faction];
-      // Still locked: the tier before it, or the building it needs (Close Air Support needs an Airfield).
-      const lock = !done && !busy && (u.needs && !hasUpgrade(me, u.needs) ? `Needs ${UPGRADES[u.needs].name}` : u.req && !hasBuilt(me, u.req) ? `Needs an ${BUILD_DEFS[u.req].name}` : '');
+      const lock = !done && !busy ? researchBlock(me, k) : '';
+      const need = (u.req || []).map((q) => nameOf(q, me.faction)).concat(u.needs ? [UPGRADES[u.needs].name] : []);
       const btn = done ? '<span class="up-done">Researched ✓</span>'
-        : busy ? `<span class="up-pct">${Math.floor(r.progress * 100)}%${r.stalled ? ' · on hold' : ''}</span><button type="button" class="pf-btn" data-cancel="${k}">Cancel</button>`
+        : busy ? `<span class="up-pct">${Math.floor(r.progress * 100)}%${r.held ? ' · on hold: needs ' + need.join(', ') : r.stalled ? ' · waiting for credits' : ''}</span><button type="button" class="pf-btn" data-cancel="${k}">Cancel</button>`
         : lock ? `<span class="up-pct">${lock}</span>`
-        : `<button type="button" class="pf-btn" data-up="${k}"${r ? ' disabled' : ''}>${u.unlocks ? UNIT_DEFS[u.unlocks].name : u.name} · $${u.cost} · ${u.time} s</button>`;
-      return `<div class="up-item"><p class="up-name">${u.name}</p><p class="up-desc">${desc}</p><div class="up-row">${btn}</div></div>`;
-    }).join('') || '<p class="up-desc">No upgrades for this side yet.</p>';
+        : `<button type="button" class="pf-btn" data-up="${k}"${r ? ' disabled' : ''}>Research · $${u.cost} credits · ${u.time} s</button>`;
+      const bar = busy ? `<div class="up-bar"><i style="width:${Math.floor(r.progress * 100)}%"></i></div>` : '';
+      return `<div class="up-item"><p class="up-name">${u.name}</p><p class="up-desc">${desc}</p><p class="up-meta">$${u.cost} credits · ${u.time} s${need.length ? ' · needs ' + need.join(', ') : ''}</p>${bar}<div class="up-row">${btn}</div></div>`;
+    }).join('') || '<p class="up-desc">No research here for this side.</p>';
     if (html !== upSig) { upSig = html; upEl.querySelector('.up-list').innerHTML = html; }
   }
-  function openUpgrades() {
+  // Is there research for this side at a building of this type?
+  const hasLab = (team, type) => Object.values(UPGRADES).some((u) => u.at === type && u.factions.includes(team.faction));
+  function openUpgrades(at) {
     if (!G || G.over) return;
+    upAt = at || 'tech';
     if (!upEl) {
       upEl = document.createElement('div'); upEl.id = 'upgrades'; upEl.className = 'nw-wrap';
-      upEl.innerHTML = '<div class="nw-card" role="dialog" aria-label="Upgrades"><p class="nw-title">Tech Center upgrades</p><div class="up-list"></div>'
+      upEl.innerHTML = '<div class="nw-card" role="dialog" aria-label="Research"><p class="nw-title"></p><div class="up-list"></div>'
         + '<button type="button" class="pf-btn" data-b="close">Close</button></div>';
       upEl.addEventListener('click', (ev) => {
         const b = ev.target.closest('button');
@@ -2883,7 +2889,7 @@ function draw() {
         const me = G && G.teams[G.me];
         if (b && b.dataset.up && me && !G.over) {
           const err = startResearch(me, b.dataset.up);
-          if (err === 'busy') evaCalm('Unable to comply. Building in progress', 3); else if (err === 'Not available') evaCalm('Not available', 3); else if (!err) eva('Building');
+          if (err === 'busy') evaCalm('Already researching here', 3); else if (err === 'busy-same') evaCalm('Researching', 3); else if (err) evaCalm('Not available', 3); else eva('Building');
           upFill(); return;
         }
         if (b && b.dataset.cancel && me) { cancelResearch(me, b.dataset.cancel); eva('Cancelled'); upFill(); return; }
@@ -2891,10 +2897,12 @@ function draw() {
       });
       document.body.append(upEl);
     }
+    upEl.querySelector('.nw-title').textContent = `${nameOf(upAt, G.teams[G.me].faction)}: research`;
     upSig = '';
     upFill();
     upEl.hidden = false;
   }
+  window.openResearch = openUpgrades;
   ui.giveBtn.addEventListener('click', () => {
     if (!G || G.over) return;
     if (G.teams[G.me].out || !giveAllies().length) { evaCalm('No ally to give to', 4); return; }
@@ -2951,7 +2959,7 @@ function draw() {
     const autoLabel = team.auto ? `AUTO ${Math.min(team.waiting || 0, GROUP_SIZE)}/${GROUP_SIZE}` : 'AUTO OFF';
     if (ui.autoLabel.textContent !== autoLabel) ui.autoLabel.textContent = autoLabel;
     if (giveEl && !giveEl.hidden && (G.over || team.out)) giveEl.hidden = true;
-    if (upEl && !upEl.hidden) { if (G.over || team.out || !hasBuilt(team, 'tech')) upEl.hidden = true; else upFill(); }
+    if (upEl && !upEl.hidden) { if (G.over || team.out || !hasBuilt(team, upAt)) upEl.hidden = true; else upFill(); }
     if (ui.allyBtn.getAttribute('aria-pressed') !== String(!!team.assist)) ui.allyBtn.setAttribute('aria-pressed', String(!!team.assist));
     if (ui.autoBtn.getAttribute('aria-pressed') !== String(!!team.auto)) ui.autoBtn.setAttribute('aria-pressed', String(!!team.auto));
     // The picked enemy's colour along the button's edge.
@@ -3045,7 +3053,7 @@ function draw() {
         btns.push(['rally', 'RALLY']);
         if (bld.rally) btns.push(['norally', 'NO RALLY']);
       }
-      if (bld.type === 'tech' && bld.buildT >= 1) { const r = G.teams[G.me].research; btns.push(['upgrades', r ? `UPGRADES ${Math.floor(r.progress * 100)}%` : 'UPGRADES']); }
+      if (bld.buildT >= 1 && hasLab(G.teams[G.me], bld.type)) { const r = labsOf(G.teams[G.me])[bld.type]; btns.push(['upgrades', r ? `RESEARCH ${Math.floor(r.progress * 100)}%` : 'RESEARCH']); }
       if (!FIX_UI) {   // (computers, PC test build: REPAIR and SELL are the buttons under the radar)
         btns.push(['repair', bld.repairing ? 'REPAIRING' : 'REPAIR']);
         if (bld.type !== 'cy') btns.push(['sell', sellArmed === bld ? 'CONFIRM' : 'SELL']);
@@ -3144,7 +3152,7 @@ function draw() {
     else if (act === 'stop') commandStop(own.filter((u) => u.kind === 'unit'));
     else if (act === 'svc') { commandRepair(own.filter((u) => canService(u) && u.hp < u.maxHp)); eva('To the Service Depot'); Sound.ack('veh'); }
     else if (act === 'primary' && bld) { setPrimary(bld); eva('Primary building set'); }
-    else if (act === 'upgrades' && bld) openUpgrades();
+    else if (act === 'upgrades' && bld) openUpgrades(bld.type);
     else if (act === 'rally' && bld) beginRally(bld);
     else if (act === 'norally' && bld) setRally(bld, null, null);
     else if (act === 'repair' && bld) setRepair(bld, !bld.repairing);
