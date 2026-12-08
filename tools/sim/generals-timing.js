@@ -52,7 +52,7 @@ const games = [];
 for (const map of mapsArg.split(',')) for (const [a, b] of [['allies', 'soviets'], ['allies', 'rebels'], ['soviets', 'rebels']]) for (const swap of [false, true]) for (let s = 0; s < +seedsArg; s++) games.push({ map, a: swap ? b : a, b: swap ? a : b, swap, seed: 4100 + s * 61 });
 let thrown = 0;
 games.forEach((g, gi) => {
-  if (gi % pn !== pi) return;
+  if (gi % pn !== pi || gi < +(process.env.FROM || 0)) return;   // (FROM=n: start at game n, to finish a run that was cut short)
   const ctx = headless.load(), run = (x) => vm.runInContext(x, ctx);
   run(VARIANTS[variant] + `
     newWorld('${g.a}', 'hard', ${g.seed}, 0, false, '${g.map}', [{ faction: '${g.a}', ally: 0, ai: true, diff: 'hard' }, { faction: '${g.b}', ally: 1, ai: true, diff: 'hard' }]);
