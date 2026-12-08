@@ -32,6 +32,7 @@ const Debrief = (() => {
       <div class="db-grid" data-page="score" hidden>
         <section class="db-panel"><table class="db-table"></table></section>
         <section class="db-panel"><p class="db-ptitle">Kills made by your units</p><div class="db-bytype"></div></section>
+        <section class="db-panel db-pt" hidden><p class="db-ptitle">Playtest record</p><div class="db-ptlog"></div></section>
       </div>
       <div class="db-extra"></div>
       <div class="db-buttons"><button type="button" class="db-rematch">Rematch</button><button type="button" class="db-new">Main Menu</button></div>
@@ -85,6 +86,9 @@ const Debrief = (() => {
     root.querySelector('.db-bytype').innerHTML = bt.length ? bt.map(([t, k]) => `<div class="db-bt"><span>${esc(UNIT_DEFS[t].name)}</span><div class="db-bar" style="width:${(k / most * 100).toFixed(1)}%;background:${cMe}"></div><b>${k}</b></div>`).join('')
       : '<p class="db-call">No kills recorded.</p>';
 
+    const pt = typeof ptLines === 'function' && G.log && G.log.pt ? ptLines(G.log.pt) : [];   // (the private playtest record, rank.js)
+    root.querySelector('.db-pt').hidden = !pt.length;
+    root.querySelector('.db-ptlog').innerHTML = pt.map((l) => `<p class="db-call">${esc(l)}</p>`).join('');
     const extra = root.querySelector('.db-extra');   // e.g. the leaderboard name box after a win
     extra.replaceChildren(...(opts.extra ? [opts.extra] : []));
     extra.hidden = !opts.extra;

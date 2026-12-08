@@ -3996,6 +3996,8 @@ function vetHeal(u, dt) {   // an elite unit mends itself when it has not been h
 // with no houseBlast of their own: strafing shells, falling debris, the Flame Tower's jet).
 function damage(t, amount, wh, attacker, from, splashed) {
   if (!t.alive || G.remote) return;
+  if (attacker && G.log && !(G.log.pt && G.log.pt.combat)) ptCombat(t, attacker);   // (the playtest record's first combat, rank.js)
+  if (attacker && attacker.dropId && t.type === 'refinery') t.dropHit = { t: G.t, id: attacker.dropId, side: attacker.team };
   if (t.kind === 'spot') {   // a point on the ground: only a wall or gate standing there is hurt
     if (t.wall !== undefined) { if (G.wall[t.wall]) hitWall(t.wall, amount * (WARHEADS[wh].bld || 0)); if (!G.wall[t.wall]) t.alive = false; }
     return;
@@ -4138,6 +4140,7 @@ const KILL_BOUNTY = 0.1;   // share of a destroyed unit's or building's cost pai
 function kill(e, attacker, wh, from) {
   if (e.inHouse) leaveHouse(e);   // (falls in the doorway)
   e.alive = false;
+  if (e.kind === 'bld' && e.type === 'refinery') ptRefinery(e, attacker);   // (the playtest record, rank.js)
   if (e.flight && e.flight.strike) casLost(e);   // (a Close Air Support plane shot down)
   const team = teamOf(e);
   if (e.cargo && e.cargo.length && e.def.apc && !G.remote && !WIPING) {   // an APC: some of those aboard get out of the wreck
@@ -6407,8 +6410,8 @@ function updatePowers(team, dt) {
 // The plane takes off from behind its own base and flies straight over the target.
 function launchPower(team, key, x, y) {
   if (!powerReady(team, key)) return false;
-  if (POWERS[key].fac) { if (!genLaunch(team, key, x, y)) return false; team.powers[key] = 0; return true; }   // (General Rank's own powers: rank.js)
-  team.powers[key] = 0;
+  if (POWERS[key].fac) { if (!genLaunch(team, key, x, y)) return false; team.powers[key] = 0; ptPower(team, key); return true; }   // (General Rank's own powers: rank.js)
+  team.powers[key] = 0; ptPower(team, key);   // (the playtest record, rank.js)
   const type = key === 'spy' ? 'spyplane' : key === 'para' ? 'transport' : key === 'cas' ? CAS_PLANE[team.faction] : 'bomber';
   const hx = (team.start.cx + 0.5) * CELL, hy = (team.start.cy + 0.5) * CELL;
   const a = Math.atan2(y - hy, x - hx), back = Math.hypot(x - hx, y - hy) + 260;
@@ -6530,6 +6533,7 @@ function dropTroops(plane, x, y) {
     if (c < 0) return;
     const p = cellCenter(c), u = addUnit(type, team, p.x + (Math.random() - 0.5) * 8, p.y + (Math.random() - 0.5) * 8);
     u.chute = 1.3 + i * 0.14; u.gen = true;   // (made by a power: no XP or bounty for killing them, rank.js)
+    if (team.ptDropN) u.dropId = team.ptDropN;   // (which drop: the playtest record, rank.js ptRefinery)
     setHunt(u); u.raider = true;   // once down, they wreck the nearest structures, one after another
   });
 }

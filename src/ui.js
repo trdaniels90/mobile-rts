@@ -2546,7 +2546,7 @@ function draw() {
     const key = type.slice(3), d = POWERS[key];
     if (!d) return null;
     let [does, aim] = POWER_TIP[key] || [d.does || '', d.target || ''];   // (a power without words here may bring its own)
-    if (key === 'para') does += ` Your drop: ${paraDropText(team)}.`;   // (the real count: tiers and the Airborne division, rank.js)
+    if (key === 'para') does += ` Your drop: ${paraDropText(team)}.`;   // (now → after the next tier)   // (the real count: tiers and the Airborne division, rank.js)
     if (!powerBase(team, key)) return [d.name, does, aim, powerNeeds(key) === 'route' ? 'Needs a linked pair of Route Posts' : `Needs ${nameOf(powerNeeds(key), team.faction)}`, false];
     if (!hasPower(team, key)) return [d.name, does, aim, genActive(team) && genPowerNode(team, key) ? 'Unlock it with a General Rank point' : 'Needs its upgrade', false];
     if (key === 'tunnel' && G.t < routeOf(team).ready) return [d.name, does, aim, `Route recharging: ${Math.ceil(routeOf(team).ready - G.t)} s`, false];

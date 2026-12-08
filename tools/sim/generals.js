@@ -361,6 +361,35 @@ console.log('4 Powers');
   run(`GEN_PACE.pick = 'control'; newWorld('allies', 'normal', 7, 0, false, 'bridge'); 0`);
   ok(run(`G.pace === 'control' && GEN.xp.join() === '30,75,140,230' && GEN.startCharge[3] === 0`), 'pace control (the default): 30/75/140/230 XP, every power from empty');
 }
+// Drop progression (round 6): one transport 10 / 13 / 16 by Improved Drop tier; with the Airborne division (researched at the Airfield)
+// '24' (the playtest rule) 2 x 10 / 11 / 12 and '32' (the rule before) 2 x 10 / 13 / 16. Both orders (the tiers first, Airborne first), each
+// step's soldiers counted as they land from a real drop, against the panel's figure; the rule kept through a save; an old save is 32.
+for (const rule of ['24', '32']) for (const order of ['tiers first', 'Airborne first']) {
+  const { run } = world('allies', 'soviets', 7, `GEN_DROP.pick = '${rule}';`);
+  run(`for (const t of ['power', 'power', 'power', 'power', 'airfield', 'tech']) place(A, t); A.credits = 50000; const g = genOf(A); g.rank = 5; g.pts = 6;
+    var drop = () => { const before = new Set(G.entities.map((e) => e.id)), o = open(A); A.powers.para = POWERS.para.charge; const shown = +paraDropText(A).match(/[0-9]+/)[0];
+      if (!launchPower(A, 'para', o.x, o.y)) return { shown, landed: -1 };
+      step(30); const got = G.entities.filter((e) => !before.has(e.id) && e.kind !== 'bld' && e.team === 0 && e.gen && UNIT_DEFS[e.type] && !UNIT_DEFS[e.type].air);
+      const landed = got.length; for (const u of got) u.alive = false; return { shown, landed }; };
+    var air = () => { const af = buildingsOf(0).find((b) => b.type === 'airfield'); startResearch(A, 'para2', af); step(UPGRADES.para2.time + 2); return hasUpgrade(A, 'para2'); };
+    var tier = () => !spendPoint(A, 'para');
+    var seq = []; seq.push(drop()); 0`);
+  const steps = order === 'tiers first' ? ['tier', 'tier', 'air'] : ['air', 'tier', 'tier'];
+  for (const st of steps) run(`(${st}() || (seq.push({ fail: '${st}' }), 0)); seq.push(drop()); 0`);
+  const seq = JSON.parse(run('JSON.stringify(seq)'));
+  const want = order === 'tiers first' ? [10, 13, 16, rule === '24' ? 24 : 32] : [10, 20, rule === '24' ? 22 : 26, rule === '24' ? 24 : 32];
+  ok(seq.length === 4 && seq.every((x, i) => x.landed === want[i] && x.shown === want[i]), `drop rule ${rule}, ${order}: landed ${seq.map((x) => x.landed).join(' → ')}, the panel said ${seq.map((x) => x.shown).join(' → ')} (want ${want.join(' → ')})`);
+  if (rule === '24' && order === 'Airborne first') {
+    run(`var st = SaveGame.freeze(G); G.drop = '32'; SaveGame.adopt(st, MAP); A = G.teams[0]; 0`);
+    ok(run(`G.drop === '24' && paraSquad(A).length * paraPlanes(A) === 24`), `rule 24 kept through a save and load: ${run('G.drop')}, a drop of ${run('paraSquad(A).length * paraPlanes(A)')}`);
+    run(`delete G.drop; var st2 = SaveGame.freeze(G); SaveGame.adopt(st2, MAP); A = G.teams[0]; 0`);
+    ok(run(`G.drop === '32' && paraSquad(A).length * paraPlanes(A) === 32`), `a save from before the rule loads as 32: ${run('G.drop')}, a drop of ${run('paraSquad(A).length * paraPlanes(A)')}`);
+  }
+}
+{
+  const { run } = world('allies', 'soviets');
+  ok(run(`G.drop === '32' && G.pace === 'control'`), `without a page (the game server, these tests) the defaults stay control and 32: ${run('G.pace + " " + G.drop')}`);
+}
 // Rebels never get air powers
 {
   const { run } = world('rebels', 'soviets');

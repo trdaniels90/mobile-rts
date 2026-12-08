@@ -265,6 +265,7 @@ const SaveGame = (() => {
     if (!g.hulks) g.hulks = [];
     if (!g.scenario) g.scenario = { wrecks: g.hulks.length > 0 };   // (a save from before the test-scenario gate: wrecks on the map mean that scenario)
     g.pace = typeof genPaceSet === 'function' ? genPaceSet(g.pace || 'control') : g.pace;   // (rank.js pacing: a save from before it is control)
+    if (typeof genDropSet === 'function') g.drop = genDropSet(g.drop || '32');   // (rank.js drop rule: a save from before it is 32)
     g.seen = g.fog[g.me]; g.selection = []; g.place = null; g.paused = false; g.inFx = false; g.shroudDirty = true;
     return g;
   }

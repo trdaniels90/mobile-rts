@@ -11,8 +11,8 @@
 // lands, when the defender first hits a soldier; react = first sighted to first landed.
 const [root, seedsArg = '5', map = 'bridge', target = 'yard'] = process.argv.slice(2);   // target: yard (on the Construction Yard, inside the defences), edge (the far side of its refinery, at the base's edge) or exp (its expansion's refinery)
 const vm = require('vm'), headless = require(root + '/server/headless.js');
-// (round 5: 24 is option B, the same choices as 32 with each transport capped at 12: rank.js PARA_BOTH)
-const CASES = [{ n: 16, tier: 2, para2: false }, { n: 20, tier: 0, para2: true }, { n: 32, tier: 2, para2: true }, { n: 24, tier: 2, para2: true, cap: 12 }];
+// (round 5: 24 is option B, each of two transports carrying 12 at the top tier; round 6: rank.js GEN_DROPS, G.drop '24' or '32')
+const CASES = [{ n: 16, tier: 2, para2: false }, { n: 20, tier: 0, para2: true }, { n: 32, tier: 2, para2: true }, { n: 24, tier: 2, para2: true, drop: '24' }];
 const med = (a) => { const v = a.slice().sort((p, q) => p - q); return v[Math.floor((v.length - 1) / 2)]; };
 const out = {};
 let thrown = 0;
@@ -41,7 +41,7 @@ for (const C of CASES) {
         updatePower(); B.power.prod += 400;
         var guard = []; for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, u = addUnit(i < 8 ? 'rifle' : 'grenadier', B, cyB.x + Math.cos(a) * 90, cyB.y + Math.sin(a) * 90); setGuard(u, u.x, u.y); guard.push(u); }
         for (const f of G.fog) f.fill(1);
-        PARA_BOTH.cap = ${C.cap || 0}; genOf(A).rank = 5; genOf(A).pts = 0; genOf(A).spent.para = ${C.tier}; if (${C.para2}) { A.upgrades = A.upgrades || {}; A.upgrades.para2 = true; }
+        G.drop = '${C.drop || '32'}'; genOf(A).rank = 5; genOf(A).pts = 0; genOf(A).spent.para = ${C.tier}; if (${C.para2}) { A.upgrades = A.upgrades || {}; A.upgrades.para2 = true; }
         var X = { shot: 0, lostAboard: 0, landed: 0, air: 0, dead: 0, t0: 0, bld: 0, val: 0, dmg: 0, seen: null, land: null, hit: null };
         var watch = () => { if (X.seen === null) for (const p of G.entities) { if (!p.alive || p.team !== 0 || !p.flight || p.flight.key !== 'para') continue;
             if (G.entities.some((e) => e.alive && e.team === 1 && Math.hypot(e.x - p.x, e.y - p.y) < ((e.def && e.def.sight) || 5) * CELL)) { X.seen = G.t - X.t0; break; } }

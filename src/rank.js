@@ -18,10 +18,12 @@ const GENERALS = true;
 const GEN = { xp: [30, 75, 140, 230], per: 100, up: { 2: 1, 3: 1, 4: 1, 5: 3 }, cue: 2.2, startCharge: { 1: 0, 3: 0, 5: 0 } };
 // Pacing for private playtests (round 4): `control` is the values above; `candidate` is the combined variant the timing tests compare
 // (30 / 75 / 180 / 320 XP, rank-3 powers half charged at first purchase, capstones from empty). Picked with ?pace=candidate in the
-// address (default control); genWorld keeps the choice in G.pace (saved with the battle, restored by genPaceSet on load). Not shown in
-// any menu. Online the host's choice rules ranks; a guest's XP bar uses its own address's pace.
+// address; genWorld keeps the choice in G.pace (saved with the battle, restored by genPaceSet on load). Not shown in any menu. Online
+// the host's choice rules ranks and goes to every phone with `start`. Round 6 (private playtest): a page (this branch's build) starts at
+// candidate unless the address says ?pace=control; without a page (the game server, the headless tests) the default stays control, and
+// the server sets the room's pace before every battle (a public server: always control). An old save is control.
 const GEN_PACES = { control: { xp: [30, 75, 140, 230], startCharge: { 1: 0, 3: 0, 5: 0 } }, candidate: { xp: [30, 75, 180, 320], startCharge: { 1: 0, 3: 0.5, 5: 0 } } };
-const GEN_PACE = { pick: (typeof location !== 'undefined' && (/[?&]pace=(\w+)/.exec(location.search || '') || [])[1]) || 'control' };
+const GEN_PACE = { pick: typeof location !== 'undefined' && typeof HEADLESS === 'undefined' ? (/[?&]pace=(\w+)/.exec(location.search || '') || [])[1] || 'candidate' : 'control' };
 function genPaceSet(name) {
   const P = GEN_PACES[name] || GEN_PACES.control;
   GEN.xp.splice(0, GEN.xp.length, ...P.xp); Object.assign(GEN.startCharge, P.startCharge);
@@ -35,7 +37,7 @@ const GEN_TREE = {
   allies: [
     { id: 'observers', rank: 1, name: 'Forward Observers', observers: true, desc: 'The Spy Plane (free with the Airfield) uncovers a wider area (radius 16 instead of 10) and the last stretch of its route.' },
     { id: 'lightarmor', rank: 1, name: 'Light Armor Training', vet: ['ltank'], desc: 'New Light Tanks leave the factory as Veterans (rank 1).' },
-    { id: 'para', rank: 3, tiers: 2, base: 1, name: 'Improved Drop', power: 'para', desc: 'Bigger paratrooper squads. The basic drop (tier I, 10 soldiers) is free with the Airfield; tier II 13, III 16 a plane.' },
+    { id: 'para', rank: 3, tiers: 2, base: 1, name: 'Improved Drop', power: 'para', get desc() { return paraNodeDesc(); } },
     { id: 'airstrike', rank: 3, tiers: 3, name: 'Air Strike', power: 'cas', desc: 'Ground-attack planes from the Airfield hit enemy vehicles. Tier I 1, II 2, III 3 planes.' },
     { id: 'marksman', rank: 3, name: 'Scout Marksman', unit: 'marksman', desc: 'Train the Scout Marksman at the Barracks: a scoped rifle that sees far.' },
     { id: 'heavybomb', rank: 5, name: 'Heavy Bombing Run', power: 'bomb', desc: 'Bombers from the Airfield lay heavy bombs along a marked corridor.' },
@@ -163,20 +165,77 @@ const powerTierOf = (team, key) => { const n = genActive(team) && genPowerNode(t
 // The Spy Plane's reveal radius in cells (Forward Observers: wider).
 const spyReveal = (team) => (genActive(team) && genTree(team).some((n) => n.observers && genHas(team, n.id)) ? 16 : POWERS.spy.reveal);
 // Paratroopers per squad, by tier (the side's squad list repeated).
-// Drop size A/B (round 5, private): with the Airborne division (two transports) each transport carries at most PARA_BOTH.cap soldiers
-// (0: no cap, the current rules: Improved Drop III with Airborne is 2 x 16 = 32; B is 12: 2 x 12 = 24 at most). The basic drop (10), Improved
-// Drop alone (13, 16) and Airborne with the basic drop (2 x 10 = 20) are the same either way. ?drop=24 in the address picks B (single
-// player; not saved, not sent online); tools/sim/drop-test.js sets it.
-const PARA_BOTH = { cap: typeof location !== 'undefined' && /[?&]drop=24\b/.test(location.search || '') ? 12 : 0 };
+// Drop sizes (round 6, private playtest): one transport carries 10 / 13 / 16 by Improved Drop tier (POWERS.para.size) under either rule.
+// With the Airborne division (two transports) each one carries GEN_DROPS[G.drop][tier - 1]: '24' (the playtest rule) 10 / 11 / 12, so
+// 20 / 22 / 24 in all and both tier purchases still add soldiers; '32' (the rule before, kept for comparison) 10 / 13 / 16, so 20 / 26 / 32.
+// Picked like the pace: ?drop=32 or ?drop=24 in the address; a page defaults to 24, the server and headless tests to 32; kept in G.drop
+// (saved; an old save is 32), sent online with `start` (a public server: always 32), so a guest's panel counts what the host drops.
+const GEN_DROPS = { 24: [10, 11, 12], 32: [10, 13, 16] };
+const GEN_DROP = { pick: typeof location !== 'undefined' && typeof HEADLESS === 'undefined' ? (/[?&]drop=(24|32)\b/.exec(location.search || '') || [])[1] || '24' : '32' };
+const genDropSet = (name) => (GEN_DROPS[name] ? String(name) : '32');
+const genDropRule = () => (typeof G !== 'undefined' && G && GEN_DROPS[G.drop] ? G.drop : genDropSet(GEN_DROP.pick));
 const paraPlanes = (team) => (hasUpgrade(team, 'para2') ? 2 : 1);
+const paraTiered = (team) => !!(genActive(team) && genPowerNode(team, 'para'));
+// Soldiers in each transport at a tier (1-3) with p transports.
+const paraPer = (tier, p) => (p > 1 ? GEN_DROPS[genDropRule()] : POWERS.para.size)[tier - 1];
 function paraSquad(team) {
   const list = POWERS.para.squad[team.faction] || POWERS.para.squad.allies;
-  let n = genActive(team) && genPowerNode(team, 'para') ? POWERS.para.size[powerTierOf(team, 'para') - 1] : list.length;
-  if (PARA_BOTH.cap && paraPlanes(team) > 1) n = Math.min(n, PARA_BOTH.cap);
+  const n = paraTiered(team) ? paraPer(powerTierOf(team, 'para'), paraPlanes(team)) : list.length;
   return Array.from({ length: n }, (_, i) => list[i % list.length]);
 }
-// What a drop brings now, in words (the power's tooltip and the Improved Drop choice in the panel).
-const paraDropText = (team) => { const n = paraSquad(team).length, p = paraPlanes(team); return p > 1 ? `${p} transports × ${n} = ${p * n} soldiers` : `${n} soldiers`; };
+// What a drop brings, in words (the power's tooltip and the Improved Drop choice in the panel): the total now and, while a tier is left to
+// buy, the total after it ("22 → 24 soldiers with Airborne (2 transports × 11 → × 12)"); without Airborne, what Airborne would make it.
+function paraDropText(team) {
+  const p = paraPlanes(team), tiered = paraTiered(team), t = tiered ? powerTierOf(team, 'para') : 1, last = !tiered || t >= 3;
+  const tot = (tt, pp) => pp * paraPer(tt, pp);
+  if (!tiered) { const n = paraSquad(team).length; return p > 1 ? `${p * n} soldiers with Airborne (${p} transports × ${n})` : `${n} soldiers`; }
+  if (p > 1) return last ? `${tot(t, 2)} soldiers with Airborne (2 transports × ${paraPer(t, 2)}), the most` : `${tot(t, 2)} → ${tot(t + 1, 2)} soldiers with Airborne (2 transports × ${paraPer(t, 2)} → × ${paraPer(t + 1, 2)})`;
+  return (last ? `${tot(t, 1)} soldiers` : `${tot(t, 1)} → ${tot(t + 1, 1)} soldiers`) + `; with Airborne ${last ? tot(t, 2) : `${tot(t, 2)} → ${tot(t + 1, 2)}`}`;
+}
+// The Improved Drop choice's description, with the battle's rule.
+const paraNodeDesc = () => { const a = GEN_DROPS[genDropRule()]; return `Bigger paratrooper squads. The basic drop (tier I, 10 soldiers) is free with the Airfield; tier II 13, III 16 in one transport. With the Airborne division (two transports): ${a.map((n) => 2 * n).join(' / ')} (${a.join(' / ')} each).`; };
+// The playtest record (round 6, private two-player tests): in the debrief's log (G.log.pt: saved with the battle, sent to every phone at
+// the end), the moments the testers asked for: first combat (the first damage one side does to the other), each side's first rank-3 power
+// used (a power from a rank-3 choice the side bought: the basic drop, free with the Airfield, does not count) and first capstone (rank 5)
+// used, every power use, and each Refinery destroyed with a drop's soldiers in it (the killing blow, or a drop soldier hit it in the 20 s
+// before). The debrief's Scorecard shows it; the match report carries it (stats.pt).
+function ptRec() {
+  if (!G || !G.log) return null;
+  return G.log.pt || (G.log.pt = { pace: G.pace || 'control', drop: G.drop || '32', map: G.mapId || null, sides: G.teams.map((t) => t.faction),
+    combat: null, first: G.teams.map(() => ({ r3: null, cap: null })), uses: [], drops: [], refineries: [] });
+}
+function ptCombat(t, attacker) {
+  const P = G && G.log && (G.log.pt || (attacker ? ptRec() : null));
+  if (!P || P.combat || !attacker || attacker.team === undefined || t.team === undefined || attacker.team === t.team || !G.teams[t.team] || !G.teams[attacker.team]) return;
+  if (G.teams[t.team].ally === G.teams[attacker.team].ally) return;
+  P.combat = { t: Math.round(G.t * 10) / 10, by: attacker.team, on: t.team };
+}
+function ptPower(team, key) {
+  const P = ptRec(); if (!P) return;
+  const n = genActive(team) && genPowerNode(team, key), rank = n && genTier(team, n.id) > 0 ? n.rank : 0;
+  const u = { t: Math.round(G.t * 10) / 10, side: team.id, key, name: (n && n.name) || POWERS[key].name, rank };
+  if (key === 'para') { u.n = paraSquad(team).length * paraPlanes(team); u.drop = team.ptDropN = (team.ptDropN || 0) + 1; P.drops.push({ t: u.t, side: team.id, id: u.drop, n: u.n }); }
+  P.uses.push(u);
+  const f = P.first[team.id] || (P.first[team.id] = { r3: null, cap: null });
+  if (rank === 3 && !f.r3) f.r3 = u; if (rank === 5 && !f.cap) f.cap = u;
+}
+function ptRefinery(e, attacker) {
+  const P = G && G.log && G.log.pt; if (!P || e.type !== 'refinery') return;
+  const by = attacker && attacker.dropId ? attacker.dropId : e.dropHit && G.t - e.dropHit.t <= 20 ? e.dropHit.id : 0;
+  if (!by) return;
+  P.refineries.push({ t: Math.round(G.t * 10) / 10, side: e.team, by: attacker ? attacker.team : e.dropHit.side, drop: by, blow: !!(attacker && attacker.dropId) });
+}
+// In words, one line each (the debrief; the test tools print the same).
+function ptLines(P) {
+  if (!P) return [];
+  const mm = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, side = (i) => `side ${i + 1} (${P.sides[i] || '?'})`;
+  const L = [`Pace ${P.pace}, drop rule ${P.drop}${P.map ? `, ${P.map}` : ''}`];
+  L.push(`First combat: ${P.combat ? `${mm(P.combat.t)} (${side(P.combat.by)} hit ${side(P.combat.on)})` : 'none'}`);
+  P.first.forEach((f, i) => L.push(`${side(i)}: first rank-3 power ${f.r3 ? `${f.r3.name} ${mm(f.r3.t)}` : 'none'}; first capstone ${f.cap ? `${f.cap.name} ${mm(f.cap.t)}` : 'none'}`));
+  L.push(`Drops: ${P.drops.length ? P.drops.map((d) => `${side(d.side)} ${d.n} at ${mm(d.t)}`).join('; ') : 'none'}`);
+  L.push(`Refineries destroyed by a drop: ${P.refineries.length ? P.refineries.map((r) => `${side(r.side)}'s at ${mm(r.t)} (drop ${r.drop}${r.blow ? '' : ', finished by others'})`).join('; ') : 'none'}`);
+  return L;
+}
 // The target cue: a mark on the ground (art.js 'warn') seen by whoever sees the spot, and always by the caster's side (netcore warnTeam).
 function genWarn(team, o) {
   G.effects.push(Object.assign({ type: 'warn', t: 0, warnTeam: team.id, life: o.life || 3 }, o));
@@ -264,6 +323,8 @@ function genWorld() {
   G.hulks = [];
   G.scenario = { wrecks: !!GEN_SCENARIO.wrecks };
   G.pace = genPaceSet(GEN_PACE.pick);
+  G.drop = genDropSet(GEN_DROP.pick);
+  ptRec();
   if (!GENERALS || !G.scenario.wrecks || !G.teams.some((t) => t && t.faction === 'rebels')) return;
   const mid = MAP / 2;
   HULK_TYPES.forEach((type, i) => {

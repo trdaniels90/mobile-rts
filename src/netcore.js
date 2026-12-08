@@ -175,6 +175,7 @@ const NetCore = (() => {
       P.logSent = [L.samples.length, L.events.length, L.fallen.length];
     }
     if (G.over) s.over = { winner: G.over.winner, t: round(G.over.t) };
+    if (G.over && L.pt && !P.ptSent) { s.pt = L.pt; P.ptSent = true; }   // (the playtest record, rank.js: at the end only, for the debrief)
     return s;
   }
   // One round of snapshots: send(peer, snapshot) for each peer that can take one now (ready(peer)).

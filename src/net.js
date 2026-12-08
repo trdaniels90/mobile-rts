@@ -305,7 +305,7 @@ const Net = (() => {
     lobby = { code: null, me: 'host', gid: newId(), host: { name: myName(), faction, map: DEFAULT_MAP }, guest: null, connected: false, status: 'starting' };
     listener();
     const L = lobby;
-    viaServer({ k: 'create', faction, map: DEFAULT_MAP, pace: typeof GEN_PACE !== 'undefined' ? GEN_PACE.pick : undefined }, (ok, m, ws) => {   // (pace: General Rank pacing, ?pace=; only a private test server takes it)
+    viaServer({ k: 'create', faction, map: DEFAULT_MAP, pace: typeof GEN_PACE !== 'undefined' ? GEN_PACE.pick : undefined, drop: typeof GEN_DROP !== 'undefined' ? GEN_DROP.pick : undefined }, (ok, m, ws) => {   // (pace: General Rank pacing, ?pace=; only a private test server takes it)
       if (lobby !== L) { if (ws) try { ws.close(); } catch (_) {} return; }
       if (ok) { wireServer(ws, m); return; }
       // No server: host phone to phone.
@@ -455,7 +455,7 @@ const Net = (() => {
     if (!lobby || lobby.me !== 'host' || !lobby.connected || !lobby.guest) return;
     const seed = (Math.random() * 1e9) | 0, match = newId();
     const map = validMap(lobby.host.map);
-    send({ k: 'start', seed, faction: lobby.host.faction, match, map, pace: typeof GEN_PACE !== 'undefined' ? GEN_PACE.pick : undefined });
+    send({ k: 'start', seed, faction: lobby.host.faction, match, map, pace: typeof GEN_PACE !== 'undefined' ? GEN_PACE.pick : undefined, drop: typeof GEN_DROP !== 'undefined' ? GEN_DROP.pick : undefined });
     begin('host', seed, lobby.host.faction, match, map);
   }
   // hostFaction: side 0's. me: this phone's side (given by the server; phone to phone the host is 0).
@@ -463,7 +463,7 @@ const Net = (() => {
   // spec: a spectator (the server's): no side of their own, the whole map.
   // pace: the battle's General Rank pacing (rank.js GEN_PACES), the host's: from the server or the hosting phone's start; this phone's own
   // address when it hosts phone to phone.
-  function begin(r, seed, hostFaction, match, map, me, sides, diff, mode, spec, pace) {
+  function begin(r, seed, hostFaction, match, map, me, sides, diff, mode, spec, pace, drop) {
     role = r;
     side = me !== undefined ? me : r === 'host' ? 0 : 1;
     lobby.match = match;
@@ -484,6 +484,7 @@ const Net = (() => {
     UIBridge.start({ seed, faction, me: side, opponent: opp || 'Commander', partner: lobby.team ? lobby.team.mates.join(' & ') : null, map: validMap(map), sides, diff, mode,
       save: lobby.save || null, resume: lobby.resume, spec: !!spec });
     if (typeof genPaceSet === 'function' && G) G.pace = genPaceSet(pace || (r === 'host' && !onServer() ? GEN_PACE.pick : 'control'));
+    if (typeof genDropSet === 'function' && G) G.drop = genDropSet(drop || (r === 'host' && !onServer() ? GEN_DROP.pick : '32'));   // (the drop rule, the same way)
     // A replay: the game server records its battles (a phone asks it to keep one); a phone hosting phone to phone records.
     if (onServer()) Replay.online(); else if (r === 'host') Replay.start('1v1', false); else Replay.stop();
     // Loading in the lobby: the battle waits (G.boot) while the bars fill.
@@ -594,7 +595,7 @@ const Net = (() => {
       if (lobby.resumeOf) lobby.saves = null;
       listener();
     } else if (m.k === 'lobby' && lobby.me === 'guest') { lobby.host = Object.assign(lobby.host || { name: 'Commander' }, { faction: m.faction, map: validMap(m.map) }); listener(); }
-    else if (m.k === 'start' && (lobby.me === 'guest' || lobby.via === 'server')) { lobby.save = m.save || null; lobby.resume = m.resume; begin('guest', m.seed, m.faction, m.match, m.map, m.side, m.sides, m.diff, m.mode, !!m.spec, m.pace); }
+    else if (m.k === 'start' && (lobby.me === 'guest' || lobby.via === 'server')) { lobby.save = m.save || null; lobby.resume = m.resume; begin('guest', m.seed, m.faction, m.match, m.map, m.side, m.sides, m.diff, m.mode, !!m.spec, m.pace, m.drop); }
     else if (m.k === 'replay') Replay.answered(m.ok);   // (the server kept this battle's replay, or could not)
     else if (m.k === 'boot' && boot) { boot.prog = Array.isArray(m.prog) ? m.prog : null; listener(); }   // (the server: everyone's loading)
     else if (m.k === 'run' && boot) runNow();
@@ -765,6 +766,7 @@ const Net = (() => {
     if (s.hv) applyHouses(s.hv);
     if (s.wl) applyWalls(s.wl);
     if (s.ev) for (const ev of s.ev) playEvent(ev);
+    if (s.pt && G.log) G.log.pt = s.pt;   // (the playtest record, at the end: rank.js)
     if (s.log) {   // the host's debrief log, as it grows
       const L = G.log, [a, b, c] = s.log.at;
       L.samples.length = Math.min(L.samples.length, a); L.samples.push(...s.log.s);

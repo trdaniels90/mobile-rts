@@ -111,8 +111,8 @@ const { chromium, devices } = require('playwright');
       const { A, B } = await room('rebels=1&pace=candidate', 'rebels=1', PUB);
       ok(!(await offered(A)).includes('rebels') && !(await offered(B)).includes('rebels'), 'gate: a page with ?rebels=1 on the public configuration is not offered the Rebels');
       await begin(A, B);
-      const pp = await Promise.all([A, B].map((P) => P.evaluate(() => G.pace + ' ' + GEN.xp.join('/'))));
-      ok(pp.every((x) => x === 'control 30/75/140/230'), `gate: a host page with ?pace=candidate on the public configuration plays at control on both phones (${pp.join(' | ')})`);
+      const pp = await Promise.all([A, B].map((P) => P.evaluate(() => G.pace + ' ' + GEN.xp.join('/') + ' drop ' + G.drop)));
+      ok(pp.every((x) => x === 'control 30/75/140/230 drop 32'), `gate: a host page with ?pace=candidate (and the page's default drop, 24) on the public configuration plays at control with the 32 drop on both phones (${pp.join(' | ')})`);
       await close(A, B);
     } finally { child.kill(); }
   }
@@ -345,9 +345,41 @@ const { chromium, devices } = require('playwright');
     await A.waitForTimeout(1500);
     const cues = await Promise.all([R, L].map((P) => P.evaluate(() => G.effects.some((f) => f.type === 'warn' && f.shape === 'line'))));
     ok(cues[0] && cues[1], `${tag}: the bombing corridor's cue reaches the target (the Rebel phone: ${cues[0]}) and the caster (the Allied phone: ${cues[1]})`);
+    // (round 6) The drop rule: the pages' default, 24, is the battle's on the server and both phones; the Allied phone buys Improved Drop II
+    // through its panel, has the Airborne division, and the count it shows (panel and paraDropText) is what lands when it calls a drop.
+    { const dr = { srv: run('G.drop'), ph: await Promise.all([A, B].map((P) => P.evaluate(() => G.drop))) };
+      ok(dr.srv === '24' && dr.ph.every((x) => x === '24'), `${tag}: the drop rule is 24 on the server and both phones ${JSON.stringify(dr)}`); }
+    await spend(L, 'para');
+    run(`G.teams[${as}].upgrades = G.teams[${as}].upgrades || {}; G.teams[${as}].upgrades.para2 = true; G.teams[${as}].powers.para = POWERS.para.charge; 0`);
+    await L.waitForTimeout(1500);
+    const shown = await L.evaluate(() => { const t = G.teams[G.me]; const own = document.querySelector('#general .gr-now'); return { text: paraDropText(t), panel: own ? own.textContent : '' }; });
+    await L.tap('#general [data-b="close"]');
+    const home = JSON.parse(run(`JSON.stringify((() => { const b = buildingsOf(${as}).find((b) => b.type === 'cy'); const mx = MAP / 2; return { x: (b.cx + (mx - b.cx) * 0.25) * CELL, y: (b.cy + (mx - b.cy) * 0.25) * CELL }; })())`));
+    run(`var dropIds = new Set(G.entities.map((e) => e.id)); 0`);
+    await L.evaluate((p) => __ps.centerOn(p.x, p.y), home); await L.waitForTimeout(500);
+    let pt = false;
+    for (const c of await L.$$('[data-type="pw:para"]')) if (await c.isVisible()) { await c.tap(); pt = true; break; }
+    await L.waitForTimeout(300);
+    await L.evaluate((p) => { const s = __ps.w2s(p.x, p.y); __ps.tap(s.x, s.y); }, home); await L.waitForTimeout(200);
+    await L.evaluate(() => { const b = document.getElementById('placeOk'); if (b && !b.hidden && !b.disabled) b.click(); });
+    await L.waitForTimeout(16000);
+    const landed = +run(`G.entities.filter((e) => !dropIds.has(e.id) && e.team === ${as} && e.gen && e.kind !== 'bld' && UNIT_DEFS[e.type] && !UNIT_DEFS[e.type].air).length`);
+    const onPhone = await L.evaluate(() => unitsOf(G.me).filter((u) => u.gen && UNIT_DEFS[u.type] && !UNIT_DEFS[u.type].air).length);
+    const n = +(shown.text.match(/\d+/) || [0])[0];
+    ok(pt && n === 22 && shown.panel.includes('22 → 24 soldiers with Airborne') && landed === 22 && onPhone === 22,
+      `${tag}: the Allied phone (${rebelHost ? 'guest' : 'host'}) shows "${shown.panel}" and called a drop: ${landed} landed on the server, ${onPhone} on its screen`);
     // A save and load of the battle on the server (as a saved co-op battle is made again: SaveGame.freeze, SaveGame.adopt): the pace kept.
-    const sv = run(`(() => { const st = SaveGame.freeze(G), xp = G.teams[${rs}].gen.xp; genPaceSet('control'); SaveGame.adopt(st, MAP); return G.pace + ' ' + GEN.xp.join('/') + ' ' + GEN.startCharge[3] + ' ' + (G.teams[${rs}].gen.xp === xp); })()`);
-    ok(sv === CAND + ' true', `${tag}: saved and loaded on the server: the pace is still candidate (${sv})`);
+    const sv = run(`(() => { const st = SaveGame.freeze(G), xp = G.teams[${rs}].gen.xp; genPaceSet('control'); SaveGame.adopt(st, MAP); return G.pace + ' ' + GEN.xp.join('/') + ' ' + GEN.startCharge[3] + ' ' + (G.teams[${rs}].gen.xp === xp) + ' ' + G.drop; })()`);
+    ok(sv === CAND + ' true 24', `${tag}: saved and loaded on the server: the pace is still candidate and the drop rule 24 (${sv})`);
+    // (round 6) The playtest record (rank.js ptRec): kept on the server; the phones get it only when the battle ends (none of the other
+    // side's powers before), and both debriefs show it.
+    const before = await Promise.all([A, B].map((P) => P.evaluate(() => (G.log.pt ? G.log.pt.uses.length : 0))));
+    const srvPt = JSON.parse(run('JSON.stringify(G.log.pt)'));
+    run(`endBattle(G.teams[${as}].ally, 'quit'); 0`);
+    await A.waitForTimeout(8000);
+    const after = await Promise.all([A, B].map((P) => P.evaluate(() => { const d = document.querySelector('#debrief .db-pt'); return { uses: G.log.pt ? G.log.pt.uses.length : 0, drops: G.log.pt ? G.log.pt.drops.map((x) => x.n).join() : '', combat: !!(G.log.pt && G.log.pt.combat), shown: !!d && !d.hidden && !document.getElementById('debrief').hidden, text: d ? d.textContent : '' }; })));
+    ok(before.every((n) => n === 0) && srvPt.uses.length >= 3 && after.every((x) => x.uses === srvPt.uses.length && x.drops === srvPt.drops.map((d) => d.n).join() && x.shown && /Drops: .*22 at/.test(x.text)),
+      `${tag}: the playtest record (${srvPt.uses.length} power uses: ${srvPt.uses.map((u) => u.key).join(', ')}; drops ${srvPt.drops.map((d) => d.n).join(', ')}) reaches both phones only at the end (before: ${before.join('/')}) and both debriefs show it ${JSON.stringify(after.map((x) => x.text.slice(0, 200)))}`);
     ok(!A.errs.length && !B.errs.length, `${tag}: no page errors${A.errs.length + B.errs.length ? ' ' + JSON.stringify([...A.errs, ...B.errs].slice(0, 2)) : ''}`);
     await close(A, B);
   }
