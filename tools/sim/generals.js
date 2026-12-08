@@ -311,6 +311,46 @@ console.log('4 Powers');
   // (Staged here; since round 4 the Rebel computer also builds and uses its own pair in ordinary matches: ai.js aiRoute, measured by
   // tools/sim/rebel-routes.js.)
 }
+// The Rebel computer's home Route Post lost (round 5, ai.js aiRouteNext): no new one for 90 s, none while its base is under attack
+// (team.defending, world.js defendBase), then one at home again once the attack is over, linked to the forward post, and squads go
+// through it again. The route decisions are driven here every 0.5 s (aiRoute, and aiRouteNext as the build order asks it), the rest of
+// the computer off, so its other building cannot hold the queue.
+{
+  const { run, step } = world('rebels', 'allies');
+  run(`for (const t of ['barracks', 'refinery', 'refinery', 'factory', 'power', 'power']) place(A, t); A.credits = 20000; var o = open(A);
+    G.fog[0].fill(1); var fwdAt = (() => { const fx = A.start.cx + (B.start.cx - A.start.cx) * 0.45, fy = A.start.cy + (B.start.cy - A.start.cy) * 0.45;
+      for (let r = 0; r < 20; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const x = Math.round(fx + dx), y = Math.round(fy + dy); if (canPlace(A, 'route', x, y, 1)) return [x, y]; } })();
+    var P1 = place(A, 'route'); var P2 = addBuilding('route', A, fwdAt[0], fwdAt[1]); P2.buildT = 1; updatePower();
+    G.t = 400; var homes = () => buildingsOf(0).filter((b) => b.def.route && !b.fwd && b.alive && Math.hypot(b.cx - A.start.cx, b.cy - A.start.cy) < AI_ROUTE.gap);
+    var decide = () => { const c = {}; for (const b of buildingsOf(0)) c[b.type] = (c[b.type] || 0) + 1; return aiRouteNext(A, (t) => c[t] || 0, (t) => t); };
+    var tick = (s, until) => { for (let i = 0; i < s * 2; i++) { step(0.5); aiRoute(A); if (until && until()) return true; } return false; };
+    var cyA = buildingsOf(0).find((b) => b.type === 'cy');
+    tick(3); var hid = A.routeAi.homeId;
+    var foes = [0, 1, 2, 3, 4, 5].map((i) => { const u = addUnit('mcv', B, cyA.x + 60 + i * 20, cyA.y + 70); u.maxHp = u.hp = 1e7; setGuard(u, u.x, u.y); u.order.hold = true; return u; });
+    kill(P1, null); var lostT = G.t, early = []; tick(100, () => { if (decide()) early.push(Math.round(G.t - lostT)); return false; }); 0`);
+  ok(run(`hid === P1.id && A.routeAi.homeLost === 1`), 'staged: the computer knew its home post, then lost it');
+  ok(run(`A.defending && early.length === 0 && homes().length === 0`), `for 100 s after, its base under attack: no new home post ordered (defending ${run('A.defending')}; orders ${run('JSON.stringify(early)')})`);
+  run(`for (const u of foes) kill(u, null); var clearT = G.t, orderT = null; tick(120, () => { if (decide()) { orderT = G.t; return true; } return false; });
+    var sp = orderT !== null ? aiFindSpot(A, 'route') : null, H = sp ? addBuilding('route', A, sp.cx, sp.cy) : null; if (H) H.buildT = 1; tick(2); 0`);
+  ok(run(`orderT !== null && !A.defending && !!H && homes().length === 1 && homes()[0] === H`), `the attack over: a new home post ordered ${run('orderT === null ? "never" : Math.round(orderT - clearT) + " s after the attackers were gone"')}, and placed at home`);
+  ok(run(`!!H && P2.alive && routePartner(A, H) === P2`), 'the new home post is linked to the forward post again');
+  run(`var sent0 = A.routeAi.sent || 0; var sq = [0, 1, 2, 3].map((i) => { const u = addUnit('militia', A, H.x + 30 + i * 12, H.y + 50); setGuard(u, u.x, u.y); u.staged = true; return u; });
+    routeOf(A).ready = 0; var outs = () => unitsOf(0).filter((u) => u.type === 'militia' && u.routeOut); tick(60, () => outs().length > 0); tick(6); 0`);
+  ok(run(`(A.routeAi.sent || 0) > sent0 && sq.every((u) => !u.alive) && outs().length >= 1 && outs().every((u) => Math.hypot(u.x - P2.x, u.y - P2.y) < 14 * CELL || u.order.type === 'hunt') && outs().some((u) => u.order.type === 'hunt')`),
+    `it uses the pair again: a squad sent through (${run('(A.routeAi.sent || 0) - sent0')} sent), ${run('outs().length')} out at the forward post, on the attack (${run('JSON.stringify(outs().map((u) => u.order.type))')})`);
+}
+// With no attack: no new home post ordered for 90 s after the loss, then one.
+{
+  const { run } = world('rebels', 'allies');
+  run(`for (const t of ['barracks', 'refinery', 'refinery', 'factory', 'power', 'power']) place(A, t); A.credits = 20000; var o = open(A);
+    G.fog[0].fill(1); var fwdAt = (() => { const fx = A.start.cx + (B.start.cx - A.start.cx) * 0.45, fy = A.start.cy + (B.start.cy - A.start.cy) * 0.45;
+      for (let r = 0; r < 20; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const x = Math.round(fx + dx), y = Math.round(fy + dy); if (canPlace(A, 'route', x, y, 1)) return [x, y]; } })();
+    var P1 = place(A, 'route'); var P2 = addBuilding('route', A, fwdAt[0], fwdAt[1]); P2.buildT = 1; updatePower(); G.t = 400;
+    var decide = () => { const c = {}; for (const b of buildingsOf(0)) c[b.type] = (c[b.type] || 0) + 1; return aiRouteNext(A, (t) => c[t] || 0, (t) => t); };
+    var orderT = null; aiRoute(A); for (let i = 0; i < 6; i++) { update(1 / 30); } aiRoute(A); kill(P1, null); var lostT = G.t;
+    for (let i = 0; i < 400 && orderT === null; i++) { for (let k = 0; k < 15; k++) update(1 / 30); aiRoute(A); if (decide()) orderT = G.t; } 0`);
+  ok(run(`orderT !== null && orderT - lostT >= AI_ROUTE.homeWait && orderT - lostT < AI_ROUTE.homeWait + 2 && !A.defending`), `no attack: a new home post ordered ${run('orderT === null ? "never" : (orderT - lostT).toFixed(1) + " s"')} after the loss (90 s wait)`);
+}
 // Pacing for private playtests (round 4): ?pace=candidate (GEN_PACE.pick) sets 30/75/180/320 XP and rank-3 powers half charged; control
 // is the default; the battle keeps its pace through a save (and an old save is control).
 {

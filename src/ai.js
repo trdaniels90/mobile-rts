@@ -509,15 +509,17 @@ function aiFindSpot(team, type, at) {
 // of the units staged for the next wave near the home post (3 or more, up to the route's room) musters beside it (up to AI_ROUTE.wait s)
 // and goes in together; out at the forward post, they hunt. Tunnel Reinforcements and Forward Exit are then bought and used by
 // aiGeneral as before. Plain data in team.routeAi (saved).
-const AI_ROUTE = { from: 240, gap: 24, near: 25, keep: 300, way: 0.5, low: 0.3, step: 0.1, late: 720, muster: 4, wait: 25, again: 90, rebuilds: 3, shun: 10 };
+const AI_ROUTE = { from: 240, gap: 24, near: 25, keep: 300, way: 0.5, low: 0.3, step: 0.1, late: 720, muster: 4, wait: 25, again: 90, rebuilds: 3, shun: 10, homeWait: 90 };
 function aiRouteNext(team, n, take) {
   if (G.t < AI_ROUTE.from || !available(team, 'route') || n('factory') < 1 || n('refinery') < 2) return null;
   // (counted here, not from n: a post placed this tick is not in the counts yet)
   const have = buildingsOf(team.id).filter((b) => b.def.route && !b.fwd).length + Object.values(team.queues).filter((q) => q && q.type === 'route').length;
-  if (have < 1) return take('route');
-  if (!buildingsOf(team.id).some((b) => b.def.route && !b.fwd)) return null;   // (one made, not yet placed: no second order yet)
   const A = aiRouteTrail(team);
-  if (!aiRouteHome(team)) return have >= 2 ? null : take('route');   // (the home post lost, the forward one standing: a new one at home)
+  // Its home post lost (round 5): a new one only 90 s after, and not while its base is under attack (world.js team.defending); then at home.
+  const homeWait = A.homeLost && (G.t < (A.homeNext || 0) || team.defending);
+  if (have < 1) return homeWait ? null : take('route');
+  if (!buildingsOf(team.id).some((b) => b.def.route && !b.fwd)) return null;   // (one made, not yet placed: no second order yet)
+  if (!aiRouteHome(team)) return have >= 2 || homeWait ? null : take('route');   // (the home post lost, the forward one standing: a new one at home)
   if (have >= 2 || (A.lost || 0) > AI_ROUTE.rebuilds || G.t < (A.next || 0)) return null;   // (a forward post lost: a pause, and only so many)
   const sp = aiRouteSpot(team), want = aiRouteWay(team);
   if (sp && Math.abs(sp.way - want) <= (G.t < AI_ROUTE.late ? 0.08 : 0.2)) return take('route');   // (near the share of the way it wants: else its units go further first)
@@ -564,6 +566,11 @@ function aiRoute(team) {
   // the forward post (the one further from its base) watched: destroyed, it is remembered (no rebuild there; a pause; nearer home next)
   const fp = A.fwdId && G.byId.get(A.fwdId);
   if (A.fwdId && !(fp && fp.alive && fp.team === team.id)) { A.lost = (A.lost || 0) + 1; (A.lostAt || (A.lostAt = [])).push(A.fwdAt); A.next = G.t + AI_ROUTE.again; A.fwdId = 0; aiLog(team, 'route lost', { n: A.lost }); }
+  // the home post watched the same way: destroyed or taken, a new one waits (aiRouteNext)
+  const hp = A.homeId && G.byId.get(A.homeId);
+  if (A.homeId && !(hp && hp.alive && hp.team === team.id)) { A.homeLost = (A.homeLost || 0) + 1; A.homeNext = G.t + AI_ROUTE.homeWait; A.homeId = 0; aiLog(team, 'route home lost', { n: A.homeLost }); }
+  const h0 = aiRouteHome(team);
+  if (h0 && h0.buildT >= 1 && h0.id !== A.fwdId) A.homeId = h0.id;
   if (posts.length >= 2) { const f = posts.slice().sort((a, b) => Math.hypot(b.cx - team.start.cx, b.cy - team.start.cy) - Math.hypot(a.cx - team.start.cx, a.cy - team.start.cy))[0]; A.fwdId = f.id; A.fwdAt = [f.cx, f.cy]; }
   // out at the far end: they go on the attack (not back to the rally point)
   for (const u of unitsOf(team.id)) if (u.routeOut && G.t - u.routeOut < 4 && !u.routeGo && u.order && u.order.type === 'guard') { u.routeGo = true; setHunt(u); }
