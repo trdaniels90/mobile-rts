@@ -23,7 +23,7 @@ const LABEL_NOTE = 'heavybomb = Allied Heavy Bombing Run; carpet = Soviet Carpet
 const pace = (xp, sc) => `GEN_PACES.test = { xp: ${JSON.stringify(xp)}, startCharge: ${JSON.stringify(sc)} }; GEN_PACE.pick = 'test';`;
 const VARIANTS = { base: "GEN_PACE.pick = 'control';", early: pace([20, 50, 140, 230], { 1: 0, 3: 0, 5: 0 }), late: pace([30, 75, 180, 320], { 1: 0, 3: 0, 5: 0 }),
   charge50: pace([30, 75, 140, 230], { 1: 0, 3: 0.5, 5: 0 }), combo: "GEN_PACE.pick = 'candidate';" };
-const mmss = (t) => (t === null || t === undefined ? '-' : `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`.replace(/:60$/, ':59'));
+const mmss = (t) => { if (t === null || t === undefined) return '-'; const a = Math.round(Math.abs(t)); return `${t < 0 ? '-' : ''}${Math.floor(a / 60)}:${String(a % 60).padStart(2, '0')}`; };
 const med = (a) => { const v = a.filter((x) => x !== null && x !== undefined).sort((p, q) => p - q); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
 
 if (process.argv[2] === '--sum') {

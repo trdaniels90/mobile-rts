@@ -5225,6 +5225,38 @@ keeps completed research when its buildings fall (replaces the owner's 2026-11-1
   inside the red edge. SIMULATED (emulated SE, p90 luminance ratio edge against ground, A / B): grass 3.16 / 4.74 (glare 0.35: 1.36 /
   2.30), snow 5.27 / 2.90 (1.77 / 1.70), grass with explosions 3.35 / 4.03, snow with explosions 8.19 / 7.16. It helps on grass and dark
   ground and is about even on snow (the dark outline carries it there). Kept for the real-iPhone daylight comparison; Taylor decides.
+- **Round 5 (private, release hold):** what changed, then what was measured. Kinds: SCRIPTED (staged headless or browser checks),
+  EMULATED (Playwright phone emulation), SIMULATED (computer v computer). Real-iPhone and human checks: PENDING, none done.
+  - **Pace online:** the host's `?pace=` goes with `create` (server) or the phone-to-phone `start`; the server keeps `room.pace` only with
+    `REBELS_TEST` (public: always control), sets `GEN_PACE.pick` before `newWorld` and sends `pace` with `start` and to spectators; net.js
+    `begin(..., pace)` applies it after `UIBridge.start`. Saved in `G.pace` (save.js revive calls `genPaceSet`; an old save plays control).
+    SCRIPTED (server-rebels.js generals, browser phones on the in-process private server, Rebels as host and as guest, 24 ok): pace
+    candidate on the server and both phones at the start, after the owner's phone drops and reconnects, and after a server-side save and
+    load; points spent through the panel, out-of-turn choices refused, the opponent sees the public rank only, Tunnel Reinforcements and
+    Recon Flight cast, the bombing cue on both phones. `gate` (4 ok): a `?pace=candidate` host on the public configuration plays control.
+  - **Home Route Post rule (ai.js `AI_ROUTE.homeWait` 90):** when the home post falls (`A.homeId`), the computer waits 90 s
+    (`A.homeNext`) and does not order a new one while `team.defending`; forward-post placement and transfers are unchanged. SCRIPTED
+    (generals.js): no order for 100 s while attacked; an order 9 s after the attackers die, placed at home, linked again, a squad of 4
+    through and out on the attack; with no attack, the order at 90.5 s. SIMULATED (rebel-routes.js, seeded, 8 Rebel sides, Hard, Bridge
+    and River, 20 min): every side built and linked the pair (forward post median 0.45 of the way), 43/43 transfers complete, 202 units
+    through, 165 on the attack, 138 hit an enemy; Tunnel used by 7/8, Forward Exit 3/8; 16 posts destroyed. Home posts lost 4: rebuilt 2
+    (98 s and 3:49 after the loss, 17 s and 22 s after the attack ended), never while under attack; 2 not rebuilt (one under attack to
+    the end, one lost 4 s before the end).
+  - **Drops, 32 against 24 (rank.js `PARA_BOTH`, `?drop=24`; default stays 32):** with Airborne, each transport carries at most 12, so
+    the top drop is 2 x 12 = 24 (Improved Drop II with Airborne becomes 24, not 26). Basic stays 10; 16 (Improved Drop) and 20 (Airborne
+    only) unchanged. The General Rank panel (phone) and the tooltip (PC) give the real drop (`paraDropText`: "2 transports x 16 = 32
+    soldiers"). EMULATED (drop-ui.js, iPhone 13 and 1440x900, A and B: 24 ok). SCRIPTED (drop-test.js, seeded, Bridge, 5 seeds, medians):
+    base edge, main Refinery destroyed 16: 0/5, 20: 3/5, 32: 2/5, 24: 2/5; alive at 60 s 0 / 2 / 9 / 5; value $580 / $3,580 / $2,030 /
+    $2,940. Expansion: its Refinery destroyed 0/5, 2/5, 4/5, 2/5; alive at 60 s 0 / 0 / 9 / 0; value $200 / $360 / $2,800 / $720. Warning
+    (transport first seen to first landing): about 7.5 s at the edge, 2.8 s at the expansion, the same for every size. No transport shot down.
+  - **Pacing, seeded and paired (generals-timing.js `--pair`, SIMULATED, Hard, Bridge and River, 12 battles each way, 24 sides; the
+    same random stream per battle, so the pair differs only by the pace; medians of the paired differences, candidate minus control,
+    from first combat; first combat median 9:45 in both):** rank 3 unchanged; rank 5 later (Allies +0:54, Soviets +0:32, Rebels +1:23);
+    first command strike sooner (Allies -1:47, Soviets -1:30) from the 50% charge: Air Strike ready -2:00 and used -2:03, Barrage -1:30,
+    Emergency Repair ready -1:15, Tunnel used -0:58. Capstones later: Heavy Bombing Run (Allied) bought +0:54, used +0:52; Carpet
+    Bombing (Soviet) bought +0:32, used +0:28; Forward Exit used +2:34; Screen +2:20. The Allies' first command strike: control Heavy
+    Bombing Run 5 of 8, Air Strike 3; candidate Air Strike 5, Heavy Bombing Run 3. The first power fired is the same (Paratroopers 6,
+    Spy Plane 2). Results: control 2 battles decided (both Soviets v Rebels on Bridge), candidate none in 25 min.
 - **The computer:** `AI_GENERAL` per faction (ai.js `aiGeneral`, every 2 s from `updateGen`): the plan in order, keeping a point when the next
   step is locked by rank; it uses the new powers (barrage at the thickest base, repair on clusters of damaged vehicles, suppression when 4+
   of its units are near enemy defences, tunnel at the post nearest the enemy, screen on attacking groups, a forward exit ahead of its army).
