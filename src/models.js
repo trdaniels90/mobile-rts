@@ -1853,7 +1853,7 @@ function infModel(pal, faction, type, frame) {
     m.box(2, -2, 16, 3, 3, 16.5, '#474a28'); m.set(2, 0, 17, '#c8281e');                       // field cap, red star
   } else if (RT) {
     m.box(-2, -2, 16, 2, 3, 18, '#4a3a2a');                                                // short hair
-    m.box(-2, -2, 17.5, 2, 3, 19, '#34363a'); m.box(-5, -1, 17, -2, 2, 18, '#34363a');   // a cap turned backwards, the peak behind
+    m.box(-2, -2, 17.5, 2, 3, 19, '#c8742e'); m.box(-5, -1, 17, -2, 2, 18, '#9a5420');   // a faded orange cap turned backwards (round 8: a dark cap read as the Engineer's mask in a crowd)
     for (const y of [-4, 3]) m.box(0, y, 9, 1, y + 1, 11, K.skin);                        // rolled sleeves: bare forearms
     m.box(3, 2, 10, 6, 3, 11, C.gun, M_METAL);                                             // pistol
   } else if (TC) {
@@ -5388,10 +5388,11 @@ const SPINNERS = {
   cy: {   // the tower crane's jib; art.js craneState swings it and hangs the hook (CRANE_HOOK)
     allies: [(pal) => { const m = new VModel(-40, -4, 6, 4, 6); towerJib(m, 0, 0, 0, false); return m; }, 66, 9.5, 42],
     soviets: [(pal) => { const m = new VModel(-40, -4, 6, 4, 6); towerJib(m, 0, 0, 0, true); return m; }, 64, 3.5, 43],
+    rebels: [(pal) => { const m = new VModel(-34, -5, 10, 5, 6); rbJib(m, 0, 0, 1); return m; }, 62, 12, 33],
   },
 };
 // The crane's hook: [distance out along the jib, hook height at rest, lowest over the yard's own roof] in model voxels.
-const CRANE_HOOK = { allies: [34, 20, 29], soviets: [28, 24, 28] };
+const CRANE_HOOK = { allies: [34, 20, 29], soviets: [28, 24, 28], rebels: [26, 16, 21] };
 function spinnerSprite(type, faction, angle, stage) {
   const pal = palFor(faction), h = SPINNERS[type][faction], key = 'P' + type + pal.key;
   if (stage) return facingSprite(key + 'd' + stage, () => scorchModel(model(key, () => h[0](pal)), stage, type), angle, FACINGS, { shadow: false });
@@ -7277,6 +7278,7 @@ function opsPlaceholderModel(pal) {
 }
 // The Rebels' own structure models, used for them by lookstructs.js (before the Tiberian Sun look and in place of the Allied ones).
 const REBEL_MODELS = {
+  cy: (pal, cameo) => rbHqModel(pal, cameo),   // Field Headquarters (the deployed or preplaced Construction Yard)
   factory: (pal) => vworksModel(pal),   // Vehicle Works
   ops: (pal) => opsPlaceholderModel(pal),
 };
@@ -7435,6 +7437,81 @@ function rbMcvModel(pal) {
   for (const y of [-1.5, 1]) m.line(3, y, 11, -15, y, 17.5, crane, M_METAL);          // the lattice boom laid back along the stack
   for (let x = 1; x > -15; x -= 3) m.line(x, -1.5, 11 + (3 - x) * 0.36, x - 1.5, 1, 11 + (4.5 - x) * 0.36, '#7a4220', M_METAL);
   rbBags(m, [[7, -6], [7, -3], [7, 3], [7, 6]], 5.8);
+  return m;
+}
+// Field Headquarters (the Rebels' Construction Yard, 3 x 3): what the MCV unloads. The rust shipping container off its trailer,
+// cut open into a workshop (door and window holes, the side's colour along its top), a low cast-concrete command room with slit
+// windows, sandbags and a radio mast, a broad khaki canopy on poles over the work area with crates and jerrycans under it, and
+// at the back right the MCV's rust-orange lattice crane stood up on a container stub, offset from the buildings (SPINNERS.cy
+// rebels turns its jib in the battle; the cameo shows it still). Same footprint as every yard.
+const RB_CRANE = '#b0602a', RB_CRANE_D = '#7a4220';
+function rbJib(m, px, py, pz) {   // the crane's lattice jib out along -x from the pivot, a rust counterweight behind it
+  for (const y of [py - 1.5, py + 1.5]) { m.line(px - 30, y, pz + 2, px + 1, y, pz + 2, RB_CRANE, M_METAL); m.line(px - 28, y, pz, px + 1, y, pz, RB_CRANE, M_METAL); }
+  for (let x = px - 28; x < px; x += 3) { m.line(x, py - 1.5, pz, x + 1.5, py - 1.5, pz + 2, RB_CRANE_D, M_METAL); m.line(x, py + 1.5, pz, x + 1.5, py + 1.5, pz + 2, RB_CRANE_D, M_METAL); m.line(x, py - 1.5, pz + 2, x, py + 1.5, pz + 2, RB_CRANE_D, M_METAL); }
+  m.box(px - 31, py - 1.5, pz, px - 29, py + 1.5, pz + 3, RB_CRANE, M_METAL);                  // the tip, the trolley's stop
+  m.box(px - 2, py - 2.5, pz - 1, px + 3, py + 2.5, pz + 3, RB_CRANE, M_METAL);                // the slewing cab
+  m.box(px + 2, py - 1.5, pz + 1, px + 3, py + 1.5, pz + 2.5, C.glass, M_GLASS);
+  m.box(px + 3, py - 3, pz - 1, px + 8, py + 3, pz + 3, RB_C.rust, M_METAL);                   // counterweight: a cut-down container end
+  m.paint(px + 3, py - 3, pz - 1, px + 8, py + 3, pz + 3, (x) => (x % 2 === 0 ? RB_C.rustD : undefined));
+}
+function rbHqModel(pal, cameo) {
+  const m = new VModel(-2, -2, 76, 76, 48);
+  slabV(m, 0, 0, 72, 72);
+  const box = (x0, y0, z0, x1, y1, z1, col) => {                                          // a ribbed container, as on the MCV
+    m.box(x0, y0, z0, x1, y1, z1, col, M_METAL);
+    m.paint(x0, y0, z0, x1, y1, z1, (x, y, z) => ((x1 - x0 > y1 - y0 ? x : y) % 2 === 0 ? shadeInt(rgbInt(col), 0.84) : undefined));
+    m.box(x0, y0, z1 - 1, x1, y1, z1, shadeInt(rgbInt(col), 0.75), M_METAL);
+  };
+  // Packed dirt and tyre tracks over the pad's front half
+  m.paintTop(2, 40, 70, 72, (x, y) => (hash3(x, y, 31) < 0.35 ? '#7d6c52' : (Math.abs(y - 66 - Math.sin(x / 6) * 2) < 1.2 ? '#5c4f3c' : undefined)));
+  // The command room: low cast concrete, slit windows, sandbagged, a flat roof with a radio mast and a dish
+  const CON = '#9d998c', COND = '#7c786d';
+  m.box(4, 8, 1, 30, 34, 13, CON, M_ROUGH);
+  m.paint(4, 8, 1, 30, 34, 13, (x, y, z) => (z === 6 || (x - 4) % 9 === 0 || (y - 8) % 9 === 0 ? COND : hash3(x, y, z) > 0.9 ? '#8a8578' : undefined));
+  m.box(3, 7, 13, 31, 35, 14, '#6e6a60', M_ROUGH);
+  m.box(8, 34, 8, 26, 35, 10, '#1d1f1e', M_GLASS); m.box(30, 12, 8, 31, 30, 10, '#1d1f1e', M_GLASS);   // slit windows
+  m.clear(12, 34, 1, 18, 35, 8); m.box(12, 34, 1, 18, 34.6, 8, '#3e3a32', M_METAL);       // the steel door
+  m.box(4, 8, 14, 30, 11, 15, pal.main, M_MATTE);                                         // the side's colour round the parapet
+  m.box(4, 31, 14, 30, 34, 15, pal.main, M_MATTE);
+  rbBags(m, [[6, 37], [9, 37], [21, 37], [24, 37], [27, 37], [33, 31], [33, 28], [33, 15], [33, 12]], 1.8);
+  rbBags(m, [[7.5, 37], [22.5, 37], [25.5, 37], [33, 29.5], [33, 13.5]], 3.4);
+  m.line(8, 12, 15, 8, 12, 34, '#2a2a24', M_METAL); m.line(9, 12, 15, 9, 12, 26, '#2a2a24', M_METAL);   // radio mast and whip
+  m.box(7, 11, 33, 10, 13, 34, C.glow, M_GLASS);
+  m.ellipsoid(22, 26, 17, 3.2, 3.2, 1.2, C.steel, M_METAL); m.box(21.5, 25.5, 14, 22.5, 26.5, 16, C.gun);
+  m.box(14, 16, 14, 20, 22, 16, '#5d5e58', M_METAL);                                      // roof plant
+  // The broad khaki canopy over the work area between the room and the container, on poles, sagging between them
+  const KH = '#a08a5c', KHD = '#86724a';
+  for (const [x, y] of [[33, 4], [52, 4], [33, 24], [52, 24], [42.5, 4], [42.5, 24]]) m.line(x, y, 1, x, y, 18, RB_C.wood);
+  for (let x = 32; x <= 54; x++) for (let y = 2; y <= 27; y++) {
+    const sag = Math.round(1.6 * Math.sin(((x - 32) / 10.5) * Math.PI) ** 2 + 1.2 * Math.sin(((y - 2) / 25) * Math.PI));
+    m.set(x, y, 19 - sag, ((x - 32) % 5 === 0 ? KHD : (x * 7 + y * 3) % 23 === 0 ? '#b49c6a' : KH), M_ROUGH);
+  }
+  m.paint(32, 2, 15, 55, 3, 20, (x, y, z) => (y === 2 ? RB_C.tarp : undefined));
+  for (const [x, y] of [[36, 7], [40, 9], [36, 12]]) m.box(x, y, 1, x + 3, y + 3, 4, RB_C.wood);   // crates and a workbench under it
+  m.box(44, 16, 1, 51, 19, 5, RB_C.wood); m.box(44, 16, 5, 51, 19, 6, '#4a3a28');
+  for (const x of [45, 47.5, 50]) m.box(x, 8, 1, x + 2, 10, 5, RB_C.can);                  // jerrycans
+  m.box(38, 18, 1, 41, 21, 6, '#7d2c22', M_METAL);                                        // a fuel drum
+  // The converted container: the MCV's rust container off its trailer, cut open into a workshop, a second one on its back end
+  box(36, 40, 1, 66, 52, 12, RB_C.rust);
+  m.clear(44, 51, 1, 52, 53, 10); m.box(44, 51.5, 1, 52, 52, 10, '#2a241e');              // the doorway, dark inside
+  m.box(55, 51, 5, 62, 52, 9, '#1d1f1e', M_GLASS);                                        // a window cut in
+  m.box(52, 52, 1, 53, 56, 10, RB_C.rustD, M_METAL);                                      // the door swung open
+  m.box(36, 40, 12, 66, 42, 13, pal.main, M_MATTE);                                       // the side's colour along the top
+  box(54, 40, 12, 66, 52, 18, RB_C.scrap);
+  m.box(38, 43, 12, 50, 51, 13, KHD, M_ROUGH);                                            // tarp over the roof
+  rbBags(m, [[38, 55], [41, 55], [60, 55], [63, 55], [68, 44], [68, 47]], 1.8);
+  m.box(68, 52, 1, 70, 58, 5, RB_C.can);                                                  // spare jerrycans
+  // The crane: a rust-orange lattice mast on a container stub at the back right (pivot (62, 12) at 34)
+  box(56, 6, 1, 69, 18, 8, RB_C.rust);
+  m.cylZ(62, 12, 8, 10, 4, RB_CRANE, M_METAL);
+  latticeV(m, 61, 11, 10, 33, RB_CRANE);
+  m.box(60.5, 10.5, 32, 63.5, 13.5, 33, RB_CRANE_D, M_METAL);
+  hazardV(m, 56, 17, 1, 69, 18, 3);
+  if (cameo) {
+    rbJib(m, 62, 12, 33);
+    m.line(36, 12, 32, 36, 12, 21, C.black);
+    m.box(34, 10, 19, 38, 14, 21, C.gun, M_METAL);
+  }
   return m;
 }
 const REBEL_VEH = {

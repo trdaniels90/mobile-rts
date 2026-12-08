@@ -5063,7 +5063,9 @@ and not a phone):
       skirt plates, a stowage rack offset on the engine deck (models.js `scrapjawHull`, `scrapjawTurret`; REBEL_VEH `turret`
       also draws its turret on the build icon). PLAYTEST values: $600 14.4 s, 240 HP, heavy armour, speed 72, range 104, `AP`
       shells 28 every 1.6 s. `noRoute` (and heavy armour): never in Hidden Routes. Its job: escorting infantry and Mortar
-      Trucks; Rocket Crews keep anti-armour. `tools/sim/rebels-tank.js`: duels and an escort test.
+      Trucks; Rocket Crews keep anti-armour. `tools/sim/rebels-tank.js`: duels and an escort test (`SJ_HP=270` for the round-8
+      A/B, health the only change; 240 stays in data.js until Taylor decides). The runs are not exactly repeatable (the
+      no-Scrapjaw arm moved by 1 win in 12 between two runs), so read differences that small as noise.
     - Mortar Truck (vs Artillery, V2): a civilian flatbed, the tube in a sandbag ring raised over the cab (muzzle `tz` 14).
       `scoot`: 1.5x speed for 4 s after each round (both movement paths).
     - Engineer (shared role, Rebel figure): a welding mask pushed up, a leather apron, a gas bottle and hose, a long wrench.
@@ -5072,7 +5074,15 @@ and not a phone):
       tractor and low-loader with shipping containers and a folded rust-orange crane. Their mechanics are unchanged.
     - Survivors of a Rebel building are Militia (or a Technician), no longer Rifle Infantry (world.js `escapeSurvivors`).
     - Technician (round 7, the Rebel survivor; role unchanged): a workshop mechanic in oil-stained bib overalls, a cap turned
-      backwards, rolled sleeves, a rag, a low tool satchel on a long strap at the right knee, a pistol (models.js `RT`).
+      backwards, rolled sleeves, a rag, a low tool satchel on a long strap at the right knee, a pistol (models.js `RT`). Round 8:
+      the cap is faded orange (`#c8742e`): dark, it read as the Engineer's welding mask in a crowd at normal zoom.
+    - Field Headquarters (round 8, the Rebels' Construction Yard, preplaced or deployed: one model, `REBEL_MODELS.cy`,
+      models.js `rbHqModel`): the MCV's rust container off its trailer, cut open into a workshop (doorway, window, the side's
+      colour along the top, a scrap container on its back end), a low cast-concrete command room (slit windows, sandbags, radio
+      mast and dish), a broad khaki canopy on poles over crates, jerrycans and a fuel drum, and at the back right the MCV's
+      rust-orange lattice crane (`RB_CRANE`) stood up on a container stub, offset from the buildings. The jib turns in the
+      battle like the other yards' (`SPINNERS.cy.rebels`, pivot (62, 12) at 33; `rbJib`; `CRANE_HOOK.rebels`; art.js lamp
+      at 30 along the jib). Footprint (3 x 3), deployment (`deployFob`), selling and the build menu are unchanged.
     - Still shared: the Pilot (the Rebels have no aircraft, so it never appears for them). The Rebels have no support powers (no Airfield), so no paradrop squad.
     - The baked sprite sheets do not hold these: rebake before any release (they are drawn live until then).
 

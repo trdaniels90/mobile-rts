@@ -7,6 +7,7 @@
 //    1 Rocket). Up to 120 s. Per run: who is left, mortars alive, the Scrapjaws' damage (to vehicles and to infantry) and
 //    survival, and how much each side's guns did.
 // Ends with the tables; a measurement, no PASS or FAIL (except that nothing throws).
+// A/B: SJ_HP=270 node tools/sim/rebels-tank.js ... runs it all with the Scrapjaw's health set to 270 (the only change).
 const vm = require('vm');
 const [root, seedsArg = '6', map = 'bridge'] = process.argv.slice(2);
 const headless = require(root + '/server/headless.js');
@@ -17,6 +18,7 @@ function world(seed) {
     var R = G.teams[0], A = G.teams[1]; R.auto = A.auto = false; R.isAI = A.isAI = false; G.teams.forEach((t) => (t.credits = 0));
     for (const e of G.entities) if (e.kind === 'unit') e.alive = false; G.entities = G.entities.filter((e) => e.alive);
     for (const f of G.fog) f.fill(1);
+    ${process.env.SJ_HP ? `UNIT_DEFS.scrapjaw.hp = ${+process.env.SJ_HP};` : ''}
     // open ground: the 40 x 14 cell strip with the fewest blocked cells, away from both bases
     var spot = null, bad0 = 1e9;
     for (let y0 = 4; y0 < MAP - 18; y0 += 2) for (let x0 = 4; x0 < MAP - 44; x0 += 2) {
@@ -82,7 +84,8 @@ const E = [];
 for (const tier of Object.keys(TIERS)) for (const tanks of [true, false]) for (let s = 0; s < seeds; s++) { const r = escort(tier, tanks, 6100 + s * 41); E.push(r); console.log('  ' + JSON.stringify(r)); }
 
 const avg = (a, f) => (a.length ? a.reduce((s, x) => s + f(x), 0) / a.length : 0);
-console.log('\nDuels           won  lost  draw  avg time  Scrapjaw HP left (of 240)  foe HP left');
+console.log('\nScrapjaw health ' + (process.env.SJ_HP || '240 (data.js)'));
+console.log('Duels           won  lost  draw  avg time  Scrapjaw HP left (of ' + (process.env.SJ_HP || 240) + ')  foe HP left');
 for (const [foe, rs] of Object.entries(D)) console.log(`  v ${foe.padEnd(6)}      ${String(rs.filter((r) => r.won).length).padEnd(4)} ${String(rs.filter((r) => r.lost).length).padEnd(5)} ${String(rs.filter((r) => !r.won && !r.lost).length).padEnd(5)} ${avg(rs, (r) => r.t).toFixed(1).padEnd(9)} ${avg(rs, (r) => r.myHp).toFixed(0).padEnd(26)} ${avg(rs, (r) => r.foeHp).toFixed(0)} of ${rs[0].foeMax}`);
 console.log('\nEscort  tier   group          Rebels won  foes left (armour)  mortars alive  Scrapjaws alive  Scrapjaw dmg veh / inf  mortar dmg  Rocket Crew dmg  Rebel dmg  foe dmg');
 for (const tier of Object.keys(TIERS)) for (const tanks of [true, false]) {

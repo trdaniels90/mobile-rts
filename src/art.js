@@ -2979,7 +2979,7 @@ function drawCraneHook(g, b, c, px, py, pz) {
   g.fillStyle = '#3a3c36'; g.fillRect(x1 - 2, y1 - 1, 4, 3);
   g.fillStyle = '#d8b030'; g.fillRect(x1 - 0.5, y1 + 2, 1, 2);
   if (c.busy && Math.floor(G.t * 2.5) % 2) {
-    const L = b.faction === 'soviets' ? 33 : 37, [lx, ly] = liftPt(px - ca * L, py - sa * L, (pz + 3.5) * VK);
+    const L = b.faction === 'soviets' ? 33 : b.faction === 'rebels' ? 30 : 37, [lx, ly] = liftPt(px - ca * L, py - sa * L, (pz + 3.5) * VK);
     g.fillStyle = 'rgba(255,170,40,0.95)'; g.beginPath(); g.arc(lx, ly, 1.3, 0, 7); g.fill();
     g.fillStyle = 'rgba(255,170,40,0.25)'; g.beginPath(); g.arc(lx, ly, 3.2, 0, 7); g.fill();
   }

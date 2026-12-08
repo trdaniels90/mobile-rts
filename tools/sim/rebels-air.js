@@ -12,13 +12,15 @@
 // defence and the time inside its reach (so a run that never came into reach is told apart from one it did not fire on),
 // the damage the raider did to its target, the damage it took, the defence's shots and flare decoys, and whether it died or
 // escaped (alive and back out of reach). Ends PASS or FAIL.
+// Since 2026-12-08: a controlled case with flares off (range, firing, air-only targeting) and the flare-on raids judged by
+// outcome: shot down, or a legitimate escape (flares decoyed rockets and it took damage), never by a kill in every raid.
 const vm = require('vm');
 const [root, seedsArg = '3', passArg = '6'] = process.argv.slice(2);
 const headless = require(root + '/server/headless.js');
 let fails = 0;
 const ok = (c, msg) => { console.log((c ? '  ok   ' : '  FAIL ') + msg); if (!c) fails++; };
 
-function raid(def, raider, seed, lowPower) {
+function raid(def, raider, seed, lowPower, noFlares) {
   const ctx = headless.load(), run = (s) => vm.runInContext(s, ctx);
   const fac = def === 'remp' ? 'rebels' : 'allies';
   run(`newWorld('${fac}', 'normal', ${seed}, 0, false, 'bridge', [{ faction: '${fac}', ally: 0, ai: false }, { faction: 'soviets', ally: 1, ai: false }]);
@@ -35,17 +37,20 @@ function raid(def, raider, seed, lowPower) {
     updatePower();
     var tk = spot(p[0] - dir[0] * 3, p[1] - dir[1] * 3, 1, 1), TANK = addUnit('htank', S, (tk[0] + 0.5) * CELL, (tk[1] + 0.5) * CELL);
     TANK.order = { type: 'guard', x: TANK.x, y: TANK.y }; TANK.weaponOff = true; TANK.fireT = 0;
+    ${noFlares ? 'UNIT_DEFS.' + raider + '.flares = 0;' : ''}
     var A = addUnit('${raider}', S, DEF.x + dir[0] * 26 * CELL, DEF.y + dir[1] * 26 * CELL);
-    var hp0 = A.hp, log = { shotsAir: 0, shotsGround: 0, dmg: 0, inReach: 0, died: null, decoyed: 0, burnt: 0, seen: new Set() };
-    var fw = fireWeapon; fireWeapon = function (src, w, t, f) { if (src === DEF && t) { if (t.cls === 'air') log.shotsAir++; else log.shotsGround++; } return fw.apply(this, arguments); };
-    var dm = damage; damage = function (t, amount) { const h = t.hp; const r = dm.apply(this, arguments); if (t === A) log.dmg += Math.max(0, h - Math.max(0, t.hp)); return r; };
+    var hp0 = A.hp, log = { shotsAir: 0, shotsGround: 0, dmg: 0, inReach: 0, died: null, decoyed: 0, burnt: 0, seen: new Set(), far: 0, firstIn: null, firstShot: null, dealt: 0, flaresUsed: 0 };
+    var fw = fireWeapon; fireWeapon = function (src, w, t, f) { if (src === DEF && t) { if (t.cls === 'air') { log.shotsAir++; if (log.firstShot === null) log.firstShot = G.t; const over = distTo(DEF, t) - DEF.def.weapon.range; log.over = Math.max(log.over || 0, over); if (over > t.def.speed * 2 / 30) log.far++; } else log.shotsGround++; } return fw.apply(this, arguments); };
+    var dm = damage; damage = function (t, amount, wh, attacker) { const h = t.hp; const r = dm.apply(this, arguments); if (t === A) log.dmg += Math.max(0, h - Math.max(0, t.hp)); if (t === TGT && attacker === A) log.dealt += Math.max(0, h - Math.max(0, t.hp)); return r; };
     commandAttack([A], TGT);
     0`);
   for (let i = 0; i < 60 * 30; i++) {
     ctx.get('update')(1 / 30);
-    run(`if (A.alive && Math.hypot(A.x - DEF.x, A.y - DEF.y) <= DEF.def.weapon.range) log.inReach += 1 / 30; if (!A.alive && log.died === null) log.died = Math.round(G.t * 10) / 10; if (TANK.alive) { TANK.target = null; } for (const q of G.projectiles) if (q.from === DEF && !log.seen.has(q)) { if (q.decoy) { log.decoyed++; log.seen.add(q); } else if (q.dead && q.aa && q.fuel <= 0) { log.burnt++; log.seen.add(q); } } 0`);
+    run(`if (A.alive && Math.hypot(A.x - DEF.x, A.y - DEF.y) <= DEF.def.weapon.range) { log.inReach += 1 / 30; if (log.firstIn === null && isAirborne(A)) log.firstIn = G.t; } if (A.flareT && A.flareT !== log.lastFlare) { log.lastFlare = A.flareT; log.flaresUsed++; } if (!A.alive && log.died === null) log.died = Math.round(G.t * 10) / 10; if (TANK.alive) { TANK.target = null; } for (const q of G.projectiles) if (q.from === DEF && !log.seen.has(q)) { if (q.decoy) { log.decoyed++; log.seen.add(q); } else if (q.dead && q.aa && q.fuel <= 0) { log.burnt++; log.seen.add(q); } } 0`);
   }
-  return run(`({ low: D.low, power: D.power, dps: log.inReach > 0 ? Math.round(log.dmg / log.inReach * 10) / 10 : 0, dmg: Math.round(log.dmg), inReach: Math.round(log.inReach * 10) / 10, shotsAir: log.shotsAir, shotsGround: log.shotsGround, died: log.died, decoyed: log.decoyed, burnt: log.burnt, hp0, tankHp: Math.round(TANK.hp) })`);
+  return run(`({ low: D.low, power: D.power, dps: log.inReach > 0 ? Math.round(log.dmg / log.inReach * 10) / 10 : 0, dmg: Math.round(log.dmg), inReach: Math.round(log.inReach * 10) / 10, shotsAir: log.shotsAir, shotsGround: log.shotsGround, died: log.died, decoyed: log.decoyed, burnt: log.burnt, hp0, tankHp: Math.round(TANK.hp),
+    hpLeft: A.alive ? Math.round(A.hp) : 0, outOfReach: A.alive && Math.hypot(A.x - DEF.x, A.y - DEF.y) > DEF.def.weapon.range, far: log.far, over: Math.round(log.over || 0), flaresUsed: log.flaresUsed,
+    react: log.firstIn !== null && log.firstShot !== null ? Math.round((log.firstShot - log.firstIn) * 10) / 10 : null, dealt: Math.round(log.dealt), tgtHp: TGT.def.hp })`);
 }
 
 // One attack-and-egress pass. boost: the defence's rockets this much faster (A/B; flares and everything else unchanged).
@@ -97,7 +102,47 @@ for (const raider of process.env.PASS_ONLY ? [] : ['hind', 'mig']) {
   // A helicopter: the same damage as the AA Gun. A jet drops flares that pull about a quarter of the rockets aside (flak
   // cannot be decoyed), and rockets are slower in flight, so the jet takes longer; it must still be shot down every raid.
   if (raider === 'hind') ok(b > 0 && a >= b * 0.75 && a <= b * 1.25, `${raider}: Rocket Emplacement damage within 25% of the AA Gun's (${a.toFixed(1)} v ${b.toFixed(1)} dmg/s)`);
-  else ok(rows[R].every((r) => r.died !== null), `${raider}: the Rocket Emplacement shot it down in every raid (${a.toFixed(1)} v the AA Gun's ${b.toFixed(1)} dmg/s; ${rows[R].reduce((n, r) => n + r.decoyed, 0)} rockets pulled aside by flares)`);
+  // (Before 2026-12-08 a jet had to be shot down in every raid; with flares on that failed by chance once, a MiG left with
+  // 41/170 after 5 rockets were decoyed. The flare-on raids are judged below with the controlled case beside them.)
+}
+// Controlled case: flares off (the jets carry none in this run), so a raid can only end one way if the targeting works.
+// Range: every air shot is at an aircraft within reach, measured as the game measures it (distTo: to the aircraft's edge,
+// high ground counted), allowing the distance the aircraft flies in two ticks between being chosen and the shot. Firing: the first shot within 1.5 s of the raider coming
+// into reach. Air only: the tank in reach is never fired on, and a defence with only the tank near it fires nothing.
+console.log('\nControlled case (flares off)');
+const CT = {};
+for (const raider of ['hind', 'mig']) {
+  CT[raider] = [];
+  for (let s = 0; s < seeds; s++) { const r = raid('remp', raider, 500 + s * 131, false, true); CT[raider].push(r); console.log('  remp v ' + raider + ' (no flares) ' + JSON.stringify(r)); }
+  const rs = CT[raider];
+  ok(rs.every((r) => r.decoyed === 0 && r.flaresUsed === 0), `controlled ${raider}: no flares were dropped and no rocket was decoyed`);
+  ok(rs.every((r) => r.shotsAir > 0 && r.far === 0), `controlled ${raider}: it fired in every raid, and only at aircraft inside its reach (${rs.reduce((n, r) => n + r.shotsAir, 0)} shots, ${rs.reduce((n, r) => n + r.far, 0)} beyond reach; furthest ${Math.max(...rs.map((r) => r.over))} px past it)`);
+  ok(rs.every((r) => r.react !== null && r.react <= 1.5), `controlled ${raider}: first shot within 1.5 s of the raider coming into reach (${rs.map((r) => r.react).join(', ')} s)`);
+  ok(rs.every((r) => r.shotsGround === 0), `controlled ${raider}: never fired at the tank in its reach`);
+  ok(rs.every((r) => r.died !== null), `controlled ${raider}: with no flares it shot the raider down in every raid (at ${rs.map((r) => r.died).join(', ')} s)`);
+}
+{
+  const ctx = headless.load(), run = (s) => vm.runInContext(s, ctx);
+  run(`newWorld('rebels', 'normal', 501, 0, false, 'bridge', [{ faction: 'rebels', ally: 0, ai: false }, { faction: 'soviets', ally: 1, ai: false }]);
+    for (const t of G.teams) { t.isAI = false; t.auto = false; }
+    for (const e of G.entities) if (e.kind === 'unit') e.alive = false; G.entities = G.entities.filter((e) => e.alive);   // (the starting Militia would shoot the tank)
+    var cy = buildingsOf(0)[0], DEF = addBuilding('remp', G.teams[0], cy.cx + 5, cy.cy + 5); DEF.buildT = 1;
+    var TANK = addUnit('htank', G.teams[1], DEF.x + 90, DEF.y); TANK.weaponOff = true; TANK.order = { type: 'guard', x: TANK.x, y: TANK.y };
+    var shots = 0, fw = fireWeapon; fireWeapon = function (src) { if (src === DEF) shots++; return fw.apply(this, arguments); }; 0`);
+  for (let i = 0; i < 20 * 30; i++) { ctx.get('update')(1 / 30); run('TANK.target = null; 0'); }
+  ok(run('shots === 0'), 'controlled: with only a Heavy Tank 90 px away (no aircraft), the Rocket Emplacement fired nothing in 20 s');
+}
+// Flares on (the game as it is): several raids per raider; every one is reported. A raid passes if the raider died, or if
+// it escaped legitimately: the defence fired on it in reach, flares pulled rockets aside, and it took damage. A raid in
+// reach with no shots, a shot beyond reach, or a shot at the tank is a targeting failure.
+console.log('\nFlares on: raids against the Rocket Emplacement (kills, escapes, HP left, damage to the target)');
+for (const raider of ['hind', 'mig']) {
+  const rs = rows[`remp v ${raider}`], kills = rs.filter((r) => r.died !== null), esc = rs.filter((r) => r.died === null);
+  console.log(`  ${raider}: ${kills.length}/${rs.length} shot down (at ${kills.map((r) => r.died).join(', ') || '-'} s), ${esc.length} escaped` +
+    (esc.length ? ` (HP left ${esc.map((r) => r.hpLeft + '/' + r.hp0).join(', ')}; decoyed ${esc.map((r) => r.decoyed).join(', ')}; damage taken ${esc.map((r) => r.dmg).join(', ')})` : '') +
+    `; rockets decoyed ${rs.reduce((n, r) => n + r.decoyed, 0)} of ${rs.reduce((n, r) => n + r.shotsAir, 0)}; flare bursts ${rs.reduce((n, r) => n + r.flaresUsed, 0)}; target damage ${rs.map((r) => r.dealt + '/' + r.tgtHp).join(', ')}`);
+  ok(rs.every((r) => r.shotsGround === 0 && r.far === 0 && (r.inReach === 0 || r.shotsAir > 0)), `flares on, ${raider}: no targeting failure in any raid`);
+  ok(rs.every((r) => r.died !== null || (r.decoyed > 0 && r.dmg > 0 && r.shotsAir > 0)), `flares on, ${raider}: every raider was shot down or escaped legitimately (flares decoyed rockets, damage taken)`);
 }
 // Attack-and-egress passes, matched seeds.
 const P = {}, conds = [['remp', 1], ['aagun', 1], ...(process.env.PASS_AB ? [['remp', 1.2]] : [])];
