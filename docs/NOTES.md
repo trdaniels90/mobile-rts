@@ -5001,8 +5001,8 @@ and not a phone):
   Ore Truck, Mobile Outpost, MCV, Pillbox, Sandbags, Concrete Wall, Gate; the Rocket Emplacement in place of the AA Gun. No Tech Center, aircraft, ships or Airfield powers.
   They start with 3 Militia instead of 3 Rifle Infantry.
 - **Roster** (data.js; placeholder looks: `look` names the infantry figure borrowed, vehicles use `draw` models in Rebel colours):
-  Militia $75 2.2 s (`time`, under the 3 s floor), Rocket Crew $250 6 s, Skirmisher $450 10.8 s, Pike Carrier $650 15.6 s (fixed
-  gun, `TD` warhead, light armour), Mortar Truck $550 13.2 s (needs Vehicle Works + Operations Compound; `ART` warhead), Radar Truck $600 14.4 s (unarmed, the radar).
+  Militia $75 2.2 s (`time`, under the 3 s floor), Rocket Crew $250 6 s, Skirmisher $450 10.8 s, Scrapjaw $600 14.4 s (light tank,
+  turning turret, `AP` shells, heavy armour; round 7, replaced the Pike Carrier), Mortar Truck $550 13.2 s (needs Vehicle Works + Operations Compound; `ART` warhead), Radar Truck $600 14.4 s (unarmed, the radar).
 - **Art (local branch `rebels-art`, private until the owner authorizes publication):** a fictional army: standardized field
   uniforms, older kit, workshop-adapted civilian vehicles; faded olive and khaki, charcoal trim, rough concrete, dusty tyres; the
   team colour (teal; a neutral ivory with charcoal edging and slate for teammates; ochre, then a warm ivory, were dropped as
@@ -5042,7 +5042,7 @@ and not a phone):
   other post `ROUTE.delay` s later, and the pair recharges for `ROUTE.cool` s. Exit lost underground: back out of the entrance;
   exit blocked: wait, then after `ROUTE.hold` s back out of the entrance; both lost: counted lost. Runs only where the battle is
   simulated (not a guest's copy); saves, snapshots and replays carry the result. Test: `tools/sim/rebels.js`.
-- **AI:** the computer plays the Rebels (Militia and Rocket Crews; Pike Carriers, Skirmishers, Mortar Trucks; Pillboxes and AA
+- **AI:** the computer plays the Rebels (Militia and Rocket Crews; Scrapjaws, Skirmishers, Mortar Trucks; Pillboxes and AA
   Guns) but never builds or uses Route Posts.
 - **Compatibility:** Allied and Soviet ids, saves and replays are unchanged. A save or replay with Rebels needs this branch.
   The baked sprite hash is stale (models.js changed for the Rebel head wrap and the Route Post): rebake before any release.
@@ -5055,11 +5055,15 @@ and not a phone):
     models. Role mechanics (data.js fields, world.js):
     - Militia (vs Rifle Infantry): a pale checked head wrap with a tail and face scarf, brass bandoliers, khaki trousers, a
       canvas bag, a short carbine. `lookout`: still for 3 s, sight +2 cells (`sightOf`, for the shroud and live sight).
-    - Rocket Crew (vs Rocket Soldier): a peaked cap with goggles, a three-tube launcher, spare rockets in a sling. `ambush`: the
-      first ground shot after 10 s without firing is a pair of rockets 0.35 s apart (`shoot`).
-    - Pike Carrier (vs Tank Destroyer): a six-wheeled welded carrier, open fighting compartment, a long recoilless gun fixed
-      on the centre line, sandbags. `flank: 1.4`: its shells do 40% more to a vehicle hit more than 65 degrees off the nose
-      (`damage`; counted in `G.log.flankHits`).
+    - Rocket Crew (vs Rocket Soldier): a peaked cap with goggles, a three-tube launcher, spare rockets in a sling. Ambush Salvo
+      (round 7: a PLAYTEST CANDIDATE, off in the baseline; standard fire is the baseline): with `ambush: RC_AMBUSH` the first
+      ground shot after 10 s without firing is a pair of rockets 0.35 s apart (`shoot`). `tools/sim/rebels-drop.js` measures it.
+    - Scrapjaw (round 7, working name; replaced the Pike Carrier, whose fixed gun, `TD` warhead, long reach and +40% flank
+      bonus are gone): the Rebels' light tank, a compact tracked hull, a fully turning turret with a short cannon, mismatched
+      skirt plates, a stowage rack offset on the engine deck (models.js `scrapjawHull`, `scrapjawTurret`; REBEL_VEH `turret`
+      also draws its turret on the build icon). PLAYTEST values: $600 14.4 s, 240 HP, heavy armour, speed 72, range 104, `AP`
+      shells 28 every 1.6 s. `noRoute` (and heavy armour): never in Hidden Routes. Its job: escorting infantry and Mortar
+      Trucks; Rocket Crews keep anti-armour. `tools/sim/rebels-tank.js`: duels and an escort test.
     - Mortar Truck (vs Artillery, V2): a civilian flatbed, the tube in a sandbag ring raised over the cab (muzzle `tz` 14).
       `scoot`: 1.5x speed for 4 s after each round (both movement paths).
     - Engineer (shared role, Rebel figure): a welding mask pushed up, a leather apron, a gas bottle and hose, a long wrench.
@@ -5067,7 +5071,8 @@ and not a phone):
       when loaded). Mobile Outpost: a flatbed under a canvas tilt with a camouflage net, whip aerial and jerrycans. MCV: a
       tractor and low-loader with shipping containers and a folded rust-orange crane. Their mechanics are unchanged.
     - Survivors of a Rebel building are Militia (or a Technician), no longer Rifle Infantry (world.js `escapeSurvivors`).
-    - Still shared, flagged: the Technician (a civilian survivor of any side) and the Pilot (the Rebels have no aircraft, so it
-      never appears for them). The Rebels have no support powers (no Airfield), so no paradrop squad.
+    - Technician (round 7, the Rebel survivor; role unchanged): a workshop mechanic in oil-stained bib overalls, a cap turned
+      backwards, rolled sleeves, a rag, a low tool satchel on a long strap at the right knee, a pistol (models.js `RT`).
+    - Still shared: the Pilot (the Rebels have no aircraft, so it never appears for them). The Rebels have no support powers (no Airfield), so no paradrop squad.
     - The baked sprite sheets do not hold these: rebake before any release (they are drawn live until then).
 

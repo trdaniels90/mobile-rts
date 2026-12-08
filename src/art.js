@@ -4221,8 +4221,8 @@ function makeCameo(type, faction, key) {
   }
   // Tanks get their turret in the cameo too.
   const d = !power && UNIT_DEFS[type];
-  if (d && !rebelVeh(type, faction) && (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'pickup' || d.draw === 'rtruck' || d.draw === 'apc')) {
-    const tm = d.draw === 'tank' ? tankTurret(pal, d.size) : d.draw === 'apc' ? (type === 'btr' ? btrTurret(pal, 0) : apcTurret(pal, 0)) : cameoGun(d, pal);
+  if (d && (rebelVeh(type, faction) ? rebelVeh(type, faction).turret : (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'pickup' || d.draw === 'rtruck' || d.draw === 'apc'))) {
+    const tm = rebelVeh(type, faction) ? rebelVeh(type, faction).turret(pal) : d.draw === 'tank' ? tankTurret(pal, d.size) : d.draw === 'apc' ? (type === 'btr' ? btrTurret(pal, 0) : apcTurret(pal, 0)) : cameoGun(d, pal);
     const ts = renderVox(tm, angle, { scale: scale * X2, shadow: false });
     const z = turretZ(d) * VK * scale, off = turretOff(d) * scale;
     const ox = dx - s.ox * scale, oy = dy - s.oy * scale, r2 = (v) => Math.round(v * X2) / X2;
@@ -4263,8 +4263,8 @@ function tabCameoURL(type, faction, variant) {
     if ('filter' in g) g.filter = 'brightness(1.2) saturate(1.12) contrast(1.04)';
     g.drawImage(s.img, dx, dy, sw, shh);
     const d = UNIT_DEFS[type];
-    if (d && !rebelVeh(type, faction) && (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'pickup' || d.draw === 'rtruck' || d.draw === 'apc')) {
-      const tm = d.draw === 'tank' ? tankTurret(pal, d.size) : d.draw === 'apc' ? (type === 'btr' ? btrTurret(pal, 0) : apcTurret(pal, 0)) : cameoGun(d, pal);
+    if (d && (rebelVeh(type, faction) ? rebelVeh(type, faction).turret : (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'pickup' || d.draw === 'rtruck' || d.draw === 'apc'))) {
+      const tm = rebelVeh(type, faction) ? rebelVeh(type, faction).turret(pal) : d.draw === 'tank' ? tankTurret(pal, d.size) : d.draw === 'apc' ? (type === 'btr' ? btrTurret(pal, 0) : apcTurret(pal, 0)) : cameoGun(d, pal);
       const ts = renderVox(tm, angle, { scale: scale * X, shadow: false });
       const z = turretZ(d) * VK * scale, off = turretOff(d) * scale;
       const ox = dx - s.ox * scale, oy = dy - s.oy * scale, r2 = (n) => Math.round(n * X) / X;

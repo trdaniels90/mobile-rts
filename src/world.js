@@ -4001,10 +4001,6 @@ function damage(t, amount, wh, attacker, from, splashed) {
     amount *= GARRISON_COVER;
     if (!t.alive) return;
   }
-  // A Pike Carrier's shell (data.js `flank`) hurts a vehicle more in the side or rear: the shot comes from more than 65 degrees
-  // off its nose.
-  if (attacker && attacker.def && attacker.def.flank && !splashed && t.kind === 'unit' && t.cls === 'veh' && !t.def.fly
-    && Math.abs(angDiff(Math.atan2(attacker.y - t.y, attacker.x - t.x), t.face)) > 1.13) { amount *= attacker.def.flank; if (G.log) G.log.flankHits = (G.log.flankHits || 0) + 1; }
   if (t.kind === 'bld' && t.def.camo && !(attacker && alliedSides(attacker.team, t.team))) t.revealT = CAMO_REVEAL;   // being hit gives it away
   if (t.kind === 'unit' && t.def.sub) { t.revealT = SUB_REVEAL; t.exposed = true; }
   // As in Red Alert: whoever fires at a support plane (Spy Plane, Paratroopers transport, bomber)

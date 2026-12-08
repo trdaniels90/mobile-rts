@@ -5,8 +5,8 @@
 // Compound builds, then two Mortar Trucks), with Militia as escorts. Once both Mortar Trucks are out, the group goes for the
 // enemy's nearest defended structure: the mortars stop to fire from range, the escorts keep beside them. Against the Normal
 // computer (Allies, then Soviets), from start 1 and start 2 (the sides swapped), seeds times; up to 14 minutes each. Two
-// variants: 'lean' sets out the moment the second mortar is out (2 Skirmishers, 4 Militia); 'escorted' first adds 2 Pike
-// Carriers, 2 more Skirmishers, 6 more Militia and 2 Rocket Crews.
+// variants: 'lean' sets out the moment the second mortar is out (2 Skirmishers, 4 Militia); 'escorted' first adds 2 Scrapjaw
+// tanks, 2 more Skirmishers, 6 more Militia and 2 Rocket Crews.
 // Per game: the build order with times, the first useful volley (the first mortar shell to hurt an enemy), the mortarPush
 // events (world.js noteMortar: two escorted mortars firing within 8 s on a defended position; 'structure' straight at a defended
 // structure, 'unit' at a unit in a defence's reach, each logged once), and for the structure one what the
@@ -31,7 +31,7 @@ function game(foe, start, seed, variant) {
       for (let r = 0; r < 16; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const x = HQ.cx + off[0] + i, y = HQ.cy + off[1] + j; if (canPlace(ME, type, x, y, 1) && placeStructure(ME, type, x, y)) { note('placed ' + type); return true; } }
       return false; };
     var heavy = '${variant}' === 'escorted';
-    var BUILD = ['refinery', 'factory', 'ops', 'barracks'], VEH = heavy ? ['skirm', 'skirm', 'mortar', 'mortar', 'pike', 'pike', 'skirm', 'skirm'] : ['skirm', 'skirm', 'mortar', 'mortar'];
+    var BUILD = ['refinery', 'factory', 'ops', 'barracks'], VEH = heavy ? ['skirm', 'skirm', 'mortar', 'mortar', 'scrapjaw', 'scrapjaw', 'skirm', 'skirm'] : ['skirm', 'skirm', 'mortar', 'mortar'];
     var INF = heavy ? ['militia', 'militia', 'militia', 'militia', 'rcrew', 'militia', 'militia', 'rcrew', 'militia', 'militia'] : ['militia', 'militia', 'militia', 'militia'];
     var army = () => { const units = unitsOf(EN.id).filter((u) => u.def.weapon && !u.def.harvester).length, defs = buildingsOf(EN.id).filter((b) => b.def.defense && b.buildT >= 1).length; return units + ' armed units, ' + defs + ' defences'; };
     var mortars = [], escorts = [];

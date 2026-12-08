@@ -1699,7 +1699,7 @@ function aiThink(team) {
   if (c.factory && available(team, 'rtruck') && money > 600 && !vq.some((i) => i.type === 'rtruck')
     && !unitsOf(team.id).some((u) => u.def.radar)) startProduction(team, 'rtruck');
   if (!capped && c.factory && vq.length < A.queue && money > 500 && !truckDue) {
-    const opts = team.faction === 'rebels' ? ['pike', 'pike', 'skirm', 'skirm']   // (Rebels, PROTOTYPE)
+    const opts = team.faction === 'rebels' ? ['scrapjaw', 'scrapjaw', 'skirm', 'skirm']   // (Rebels, PROTOTYPE)
       : team.faction === 'allies' ? (anti ? ['mtank', 'mtank', 'ranger', 'ranger', 'ltank'] : ['ltank', 'mtank', 'mtank', 'ranger'])
       : (anti ? ['htank', 'mammoth', 'mammoth', 'htank'] : ['htank', 'htank', 'htank', 'mammoth']);
     if (available(team, 'ttank')) opts.push('ttank', 'ttank');                    // after the Tesla program (Tech Center upgrade)
@@ -1711,7 +1711,7 @@ function aiThink(team) {
     const sup = team.faction === 'rebels' ? 'mortar' : team.faction === 'allies' ? 'arty' : 'v2rl';                        // long-range support, once it has a Radar Dome
     const k = team.counter || {};
     const fk = (a, so, re) => (team.faction === 'rebels' ? re : team.faction === 'allies' ? a : so);
-    if (!anti && k.armor) opts.push(...fk(['mtank', 'mtank'], ['mammoth', 'htank'], ['pike', 'pike']));
+    if (!anti && k.armor) opts.push(...fk(['mtank', 'mtank'], ['mammoth', 'htank'], ['scrapjaw']));   // (Rebels: their Rocket Crews answer armour, see the Barracks)
     if (!anti && k.inf) opts.push(...fk(['ranger', 'ranger'], ['mammoth'], ['skirm', 'skirm']));
     // Long-range guns: more of them, and more often, against infantry crowds or a fortified base.
     const supMax = k.turtle ? 8 : k.inf ? 6 : 4;
@@ -1719,7 +1719,7 @@ function aiThink(team) {
     if (available(team, sup) && (c[sup] || 0) < supMax && (k.turtle || k.inf)) opts.push(sup, sup);
     // Top-tier units wait for a Tech Center: until then a Mammoth Tank is a Heavy Tank.
     const pick = opts[Math.floor(Math.random() * opts.length)];
-    startProduction(team, available(team, pick) ? pick : pick === 'mammoth' ? 'htank' : team.faction === 'rebels' ? 'pike' : 'mtank');
+    startProduction(team, available(team, pick) ? pick : pick === 'mammoth' ? 'htank' : team.faction === 'rebels' ? 'scrapjaw' : 'mtank');
   }
   aiFleet(team, c, money, capped);
   // Tech Center upgrades (Normal and Hard): researched once there is money to spare (the Allies' Comanche program).
@@ -1752,7 +1752,7 @@ function aiThink(team) {
     else if (team.credits > 800 && b.hp < b.maxHp * 0.6) b.repairing = true;
   }
   // Pour surplus cash into extra tanks.
-  if (!capped && team.credits > 4000 && c.factory && vq.length < 3) startProduction(team, team.faction === 'rebels' ? 'pike' : team.faction === 'allies' ? 'mtank' : 'htank');
+  if (!capped && team.credits > 4000 && c.factory && vq.length < 3) startProduction(team, team.faction === 'rebels' ? 'scrapjaw' : team.faction === 'allies' ? 'mtank' : 'htank');
 }
 
 // --- Attack waves ------------------------------------------------------------------

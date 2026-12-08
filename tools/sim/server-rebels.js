@@ -207,19 +207,30 @@ const { chromium, devices } = require('playwright');
     const o3 = outOnce(c2, c3, sq); sq = o3.fresh;
     ok(o3.ok, `routes: once the exit is clear, out once (new ${o3.fresh.length}, duplicates ${c3.dup})`);
 
-    // 4. The exit post destroyed in transit: the squad turns back and comes out of the first post, once.
+    // 4. The exit post destroyed in transit, survivors on: the squad turns back and comes out of the first post, once; the post's
+    // survivors (a Rebel building's: Militia or a Technician) come out where it stood, are new units of their own, and reach the
+    // guest once. The escape roll is forced so there are always survivors; their kind and health are left to the game.
     regroup(sq);
     await A.waitForTimeout(1500);
     await order(sq);
     await B.waitForTimeout(3000);
-    // (no survivors from the post: a Rebel building's survivors are Militia, which this census would count as the squad)
-    run(`(() => { escapeSurvivors = () => {}; const b = G.byId.get(${ids.p2}); if (b && b.alive) damage(b, 1e6, 'AP', null); })()`);
+    const kill2 = JSON.parse(run(`JSON.stringify((() => { const b = G.byId.get(${ids.p2}), at = { x: b.x, y: b.y }, nid = G.nextId, es0 = escapeSurvivors;
+      escapeSurvivors = function (bb, sold) { const mr = Math.random; let first = true; Math.random = () => (first ? ((first = false), 0.1) : mr());   // the escape roll passes
+        try { return es0(bb, sold); } finally { Math.random = mr; } };
+      try { if (b && b.alive) damage(b, 1e6, 'AP', null); } finally { escapeSurvivors = es0; }
+      return { at, nid }; })())`));
     const L4 = await watch(10);
-    const c4 = await census();
+    const sv4 = JSON.parse(run(`JSON.stringify(unitsOf(1).filter((u) => u.id >= ${kill2.nid} && Math.hypot(u.x - ${kill2.at.x}, u.y - ${kill2.at.y}) < 6 * CELL).map((u) => ({ id: u.id, type: u.type, hp: Math.round(u.hp), max: u.maxHp })))`));
+    const svIds = sv4.map((x) => x.id);
+    const c4raw = await census(), c4 = { srv: c4raw.srv.filter((id) => !svIds.includes(id)), gst: c4raw.gst.filter((id) => !svIds.includes(id)), dup: c4raw.dup };
     const o4 = outOnce(c3, c4, sq);
     const p1 = JSON.parse(run(`JSON.stringify((() => { const b = G.byId.get(${ids.p1}); return ${JSON.stringify(o4.fresh)}.map((id) => G.byId.get(id)).map((u) => Math.round(Math.hypot(u.x - b.x, u.y - b.y))); })())`));
+    const gsv = await B.evaluate((ids) => { const all = G.entities.filter((e) => e.alive && ids.includes(e.id)); return { n: all.length, uniq: new Set(all.map((e) => e.id)).size, mine: all.every((e) => e.team === G.me), types: all.map((e) => e.type) }; }, svIds);
     ok(seen(L4, /turning back/) || seen(L4, /build a second one/), `routes, guest: the lost exit shows on the Rebel phone (${[...new Set(L4.map((x) => x.g))].join(' / ')})`);
-    ok(o4.ok && p1.length === 4 && p1.every((d) => d < 90), `routes: the squad comes back out of the first post, once (new ${o4.fresh.length}, duplicates ${c4.dup}, distances from it ${p1.join(',')})`);
+    ok(o4.ok && p1.length === 4 && p1.every((d) => d < 90), `routes, survivors on: the returning squad comes back out of the first post, once (new ${o4.fresh.length}, duplicates ${c4.dup}, distances from it ${p1.join(',')})`);
+    ok(sv4.length >= 1 && sv4.every((x) => (x.type === 'militia' || x.type === 'technician') && x.hp < x.max) && !svIds.some((id) => o4.fresh.includes(id)),
+      `routes, survivors on: the destroyed post's survivors are new Rebel units where it stood, apart from the squad (${JSON.stringify(sv4)})`);
+    ok(gsv.n === sv4.length && gsv.uniq === gsv.n && gsv.mine, `routes, survivors on: the guest gets each survivor once, as its own (${JSON.stringify(gsv)})`);
     ok(L4.every((x) => !x.h.route), 'routes, host: nothing of the turned-back transfer reaches the opponent');
 
     // 5. Radar on the guest: a Radar Truck lights the minimap; losing it darkens it; a new one from the Vehicle Works lights it again.

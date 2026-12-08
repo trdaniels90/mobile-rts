@@ -132,7 +132,7 @@ function battles() {
     console.log('  ' + JSON.stringify(r));
     ok(!r.err, `${a} v ${b}: no errors`);
     for (const side of r.sides) if (side.f === 'rebels') {
-      const roster = ['militia', 'rcrew', 'skirm', 'pike', 'mortar'].filter((k) => side.made && side.made[k]);
+      const roster = ['militia', 'rcrew', 'skirm', 'scrapjaw', 'mortar'].filter((k) => side.made && side.made[k]);
       ok(side.mined > 0, `${a} v ${b}: the Rebels mined ore ($${side.mined})`);
       ok(roster.length >= 4, `${a} v ${b}: the Rebels built ${roster.join(', ')}`);
     }
@@ -160,6 +160,9 @@ function spec() {
   ok(run(`!hasRadar(R)`), 'no radar without a Radar Truck');
   run(`var T = addUnit('rtruck', R, cy.x + 80, cy.y + 80); 0`);
   ok(run(`hasRadar(R) && !routeUnit(T) && !T.def.weapon`), 'a Radar Truck gives radar, is unarmed and stays out of Hidden Routes');
+  run(`var SJ = addUnit('scrapjaw', R, cy.x + 110, cy.y + 80); 0`);
+  ok(run(`!routeUnit(SJ) && available(R, 'scrapjaw') && SJ.def.weapon.wh === 'AP' && !SJ.def.fixed && SJ.def.armor === 'heavy'`), 'the Scrapjaw: built at the Vehicle Works, a turning gun with tank shells, heavy armour, kept out of Hidden Routes');
+  run(`kill(SJ); 0`);
   run(`kill(T); 0`); step(1);
   ok(run(`!hasRadar(R)`), 'losing the last truck takes the radar off');
   run(`addUnit('rtruck', R, cy.x + 80, cy.y + 80); 0`);

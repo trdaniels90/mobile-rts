@@ -196,10 +196,11 @@ const UNIT_DEFS = {
     weapon: { dmg: 6, rof: 1.3, range: 110, wh: 'RF', proj: 'bullet', burst: 3, gap: 0.12, splash: 12 },
   },
   // Rocket Crew: the Rocket Soldier's anti-armour rocket for less, but frailer, and a shorter, weaker shot at aircraft.
-  // `ambush`: its first shot at a ground target after `rest` s without firing is a pair of rockets (`gap` s apart), from its
-  // three-tube launcher (world.js shoot): set up hidden, it hits first and hardest. Its own figure (models.js infModel).
+  // Its own figure (models.js infModel). Ambush Salvo (PLAYTEST CANDIDATE, off in the baseline): with `ambush: { rest: 10, gap:
+  // 0.35 }` its first ground shot after `rest` s without firing is a pair of rockets (world.js shoot); RC_AMBUSH holds the values
+  // the tests switch on (tools/sim/rebels-drop.js).
   rcrew: {
-    name: 'Rocket Crew', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['rebels'], look: 'rocket', ambush: { rest: 10, gap: 0.35 },
+    name: 'Rocket Crew', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['rebels'], look: 'rocket',
     cost: 250, hp: 35, armor: 'inf', speed: 32, sight: 5, r: 5,
     weapon: { dmg: 35, rof: 1.5, range: 120, wh: 'AT', proj: 'rocket' },
     weapon2: { dmg: 40, rof: 1.7, range: 150, wh: 'AT', proj: 'rocket', air: true, ground: false, fuel: 1.5, sound: 'redeye' },
@@ -211,14 +212,13 @@ const UNIT_DEFS = {
     cost: 450, hp: 120, armor: 'light', speed: 112, turn: 5.5, sight: 7, r: 7, size: { len: 16, wid: 11 },
     weapon: { dmg: 6, rof: 1.2, range: 96, wh: 'SA', proj: 'bullet', air: true, heliOnly: true, burst: 4, gap: 0.08 },
   },
-  // Pike Carrier: a light, fast anti-armour vehicle with a fixed gun (the whole vehicle turns to aim, as the Tank Destroyer).
-  // Hits tanks nearly as hard as a Medium Tank's gun, a little further, but has light armour and little health: it wins by
-  // flanking and shooting first, and loses a straight fight with tanks in the open. `flank`: its shells do that much more to a
-  // vehicle hit in the side or rear (world.js damage). Its own model: a six-wheeled carrier with a recoilless gun (models.js).
-  pike: {
-    name: 'Pike Carrier', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['rebels'], draw: 'tank', fixed: true, flank: 1.4,
-    cost: 650, hp: 200, armor: 'light', speed: 78, turn: 3.4, sight: 6, r: 8, size: { len: 18, wid: 12, tur: 3.5, barrel: 12, td: true, light: true, tz: 7 },
-    weapon: { dmg: 42, rof: 1.8, range: 126, wh: 'TD', proj: 'shell', sound: 'cannonLight' },
+  // Scrapjaw (working name, PLAYTEST values): the Rebels' light tank, a compact tracked hull with a fully turning turret and a
+  // short cannon, rebuilt from scrap. It escorts Militia and Mortar Trucks; Rocket Crews keep the anti-armour role. Too heavy for
+  // Hidden Routes (`noRoute`, and heavy armour). Its own model (models.js scrapjawHull, scrapjawTurret).
+  scrapjaw: {
+    name: 'Scrapjaw', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['rebels'], draw: 'tank', noRoute: true,
+    cost: 600, time: 14.4, hp: 240, armor: 'heavy', speed: 72, turn: 3.4, sight: 5, r: 8, size: { len: 16, wid: 12, tur: 3.5, barrel: 7, tz: 6 },
+    weapon: { dmg: 28, rof: 1.6, range: 104, wh: 'AP', proj: 'shell', sound: 'cannonLight' },
   },
   // Mortar Truck: lobs mortar rounds in a high arc: shorter reach and lighter rounds than the Artillery or V2, but cheaper and
   // earlier (Vehicle Works + Operations Compound, no Tech Center). Fragile: it needs an escort. `scoot`: for `t` s after each
@@ -488,6 +488,8 @@ const POWERS = {
 // Hidden Routes (Rebels, PROTOTYPE): how many a transfer takes (`room`: infantry count 1, light vehicles VEH), how long they are
 // underground (`delay` s), how long before the pair can be used again (`cool` s, from departure), how far from an enemy structure a
 // post may stand (`clear` cells), and how long a blocked exit may hold units (`hold` s) before they go back to the entrance.
+// Rocket Crew Ambush Salvo, the playtest values (not in the baseline; see rcrew).
+const RC_AMBUSH = { rest: 10, gap: 0.35 };
 const ROUTE = { room: 6, veh: 2, delay: 6, cool: 45, clear: 10, hold: 20 };
 // The power's plane by faction, and how many fly in (the highest close air support tier researched).
 const CAS_PLANE = { allies: 'a10', soviets: 'su25' };

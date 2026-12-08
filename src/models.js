@@ -1685,8 +1685,11 @@ function infModel(pal, faction, type, frame) {
   // scarf, a brass bandolier across the chest, khaki trousers, a canvas bag in place of a pack, a short carbine. Rocket Crew
   // (look 'rocket'): a peaked cap with goggles, a three-tube launcher, a sling of spare rockets. Engineer: a welding mask pushed
   // up, a leather apron, a gas bottle on the back and a long wrench in place of the toolbox.
-  const RB = faction === 'rebels', RM = RB && type === 'rifle', RR = RB && type === 'rocket', wrap = '#cbb68c';
-  const K = TC ? { ...infKit(pal, faction), pants: '#3e4d66' } : RM || RR ? { ...infKit(pal, faction), pants: RM ? '#6b5e45' : '#4d4a3c' } : infKit(pal, faction), tunic = pal.main, sleeve = shadeInt(pal.main, 0.84), hi = shadeInt(pal.main, 1.12);
+  // Technician (survivor): a workshop mechanic in oil-stained bib overalls over a shirt of the side's colour, a cap turned
+  // backwards, sleeves rolled up, a rag in the back pocket and a low tool satchel on a long strap at the right knee (no mask, no bottle:
+  // the Engineer's look).
+  const RB = faction === 'rebels', RM = RB && type === 'rifle', RR = RB && type === 'rocket', RT = RB && TC, wrap = '#cbb68c';
+  const K = RT ? { ...infKit(pal, faction), pants: '#5b5644' } : TC ? { ...infKit(pal, faction), pants: '#3e4d66' } : RM || RR ? { ...infKit(pal, faction), pants: RM ? '#6b5e45' : '#4d4a3c' } : infKit(pal, faction), tunic = pal.main, sleeve = shadeInt(pal.main, 0.84), hi = shadeInt(pal.main, 1.12);
   const R = type === 'rifle' && !RB, wood = '#6a4426';
   const E = type === 'engineer', vest = '#5a6b3a';   // Engineer: an olive tactical vest with pouches, knee pads, a toolbox, no weapon   // Rifle Infantry: long coat, shoulder plates, knee pads, hip satchel, wooden-furniture rifle
   // Boots and trousers, legs apart with a gap between them, swinging when walking.
@@ -1711,7 +1714,12 @@ function infModel(pal, faction, type, frame) {
   m.box(-2, -3, 9, 2, 3, 14, tunic);
   m.box(1, -2, 9, 2, 2, 13, hi);
   m.box(-2, -4, 12, 2, 4, 14, tunic);                                               // shoulders
-  if (TC) { m.set(2, -2, 12, '#e8e4d8'); m.set(2, -2, 13, '#2a2a24'); }   // a breast pocket with a pen
+  if (RT) {
+    m.box(1, -2, 8, 2, 2, 12, K.pants); m.box(-2, -2, 8, -1, 2, 12, K.pants);            // the overalls' bib, front and back
+    for (const y of [-2, 1]) m.box(-2, y, 12, 2, y + 1, 14, shadeInt(rgbInt(K.pants), 0.85));   // its straps over the shoulders
+    m.set(2, -1, 9, '#3a3630'); m.set(2, 1, 10, '#3a3630');                               // oil stains
+    m.set(-2, 2, 7, '#a8261c'); m.set(-2, 2, 6, '#a8261c');                               // a rag in the back pocket
+  } else if (TC) { m.set(2, -2, 12, '#e8e4d8'); m.set(2, -2, 13, '#2a2a24'); }   // a breast pocket with a pen
   else if (RM) m.paint(-2, -3, 9, 2, 3, 14, (x, y, z) => (x === 1 || x === -2) && (y === z - 12 || y === 11 - z) ? ((y + z) % 2 ? '#c9a227' : '#4a3a22') : undefined);   // crossed bandoliers, brass rounds
   else m.paint(-2, -3, 9, 2, 3, 14, (x, y, z) => (x === 1 && y === z - 12) ? K.web : undefined);   // strap across the chest
   m.box(-1, -1, 14, 2, 2, 14.5, shadeInt(tunic, 0.72));                             // collar
@@ -1787,6 +1795,10 @@ function infModel(pal, faction, type, frame) {
     for (const y of [-3, 1]) { m.box(-5, y, 8, -2, y + 2, 13, '#8a7a4a'); m.box(-5, y, 12, -3, y + 2, 13, '#6e6038'); m.set(-5, y + 1, 10, '#c8281e', M_METAL); }
     m.box(-6, -3, 10, -5, 3, 11, K.web);
     m.line(-4, -2, 13, -6, -3, 20, '#2a2a24', M_METAL);
+  } else if (RT) {
+    m.box(-1, 4, 3, 3, 7, 7, '#7a5a34'); m.box(-1, 4, 6, 3, 7, 7, '#5e4426');           // the low tool satchel at the right knee, its flap
+    m.set(1, 6, 7, '#8a8f94', M_METAL); m.set(1, 6, 8, '#8a8f94', M_METAL); m.set(0, 5, 7, '#c8281e');   // a spanner and a screwdriver sticking out
+    m.line(1, 4, 7, 1, -2, 14, '#3a2a1a');                                                // the long strap across the body
   } else if (TC) {
     // no pack
   } else if (type === 'pilot') {
@@ -1839,6 +1851,11 @@ function infModel(pal, faction, type, frame) {
   } else if (type === 'grenadier') {
     m.box(-2, -2, 16, 2, 3, 18, '#5d6236'); m.box(-1, -1, 18, 2, 2, 18.5, '#5d6236');
     m.box(2, -2, 16, 3, 3, 16.5, '#474a28'); m.set(2, 0, 17, '#c8281e');                       // field cap, red star
+  } else if (RT) {
+    m.box(-2, -2, 16, 2, 3, 18, '#4a3a2a');                                                // short hair
+    m.box(-2, -2, 17.5, 2, 3, 19, '#34363a'); m.box(-5, -1, 17, -2, 2, 18, '#34363a');   // a cap turned backwards, the peak behind
+    for (const y of [-4, 3]) m.box(0, y, 9, 1, y + 1, 11, K.skin);                        // rolled sleeves: bare forearms
+    m.box(3, 2, 10, 6, 3, 11, C.gun, M_METAL);                                             // pistol
   } else if (TC) {
     m.box(-2, -2, 16, 1, 3, 18, '#4a3a2a'); m.box(-1, -1, 18, 1, 2, 18.5, '#4a3a2a'); m.box(1, -2, 17, 2, 3, 18, '#4a3a2a');   // short hair, no helmet
     m.box(3, 2, 10, 6, 3, 11, C.gun, M_METAL);                                                 // pistol
@@ -7272,7 +7289,7 @@ function routeCanopySprite(faction, k) {
 // ---------------------------------------------------------------------------
 // Rebel vehicles (their own models, drawn in the game's own voxel code; no other game's art). The Rebel look: civilian and
 // captured chassis rebuilt by hand, mismatched welded plates (rust, scrap grey, the side's colour), sandbags, canvas and
-// jerrycans, wheels rather than tracks. hullSprite / turretSprite / cameoModel use REBEL_VEH: the Pike Carrier and Mortar Truck
+// jerrycans. hullSprite / turretSprite / cameoModel use REBEL_VEH: the Scrapjaw and Mortar Truck
 // always (Rebel-only), the Ore Truck, Mobile Outpost and MCV when the unit is the Rebels'.
 // ---------------------------------------------------------------------------
 const RB_C = { rust: '#7a4a2c', rustD: '#5a3420', scrap: '#8f8a74', bag: '#b09a6a', bagD: '#94805a', tarp: '#8a7d55', wood: '#6a5238', can: '#5a6238' };
@@ -7283,30 +7300,44 @@ function rbWheels(m, xs, hw, r, w = 2) {
   }
 }
 function rbBags(m, pts, z) { for (const [x, y] of pts) { m.ellipsoid(x, y, z, 1.5, 1.1, 0.9, RB_C.bag, M_ROUGH); m.set(x, y, z + 0.5, RB_C.bagD, M_ROUGH); } }
-// Pike Carrier: a low six-wheeled armoured car of welded plates with an open fighting compartment at the back, a long recoilless
-// gun fixed along the centre line (its venturi out over the tail), a small gun shield and sandbags on the rim. The gun's bore
-// stands at the def's tz + 1.5 and ends at tur + barrel (world.js muzzle).
-function pikeModel(pal) {
-  const m = new VModel(-12, -7, 17, 7, 13), hw = 6;
-  rbWheels(m, [-6, -1, 5], hw, 2.3);
-  m.box(-9, -4, 2, 9, 4, 6, pal.dark, M_METAL);                                      // hull
-  for (let z = 6; z < 8; z++) m.box(3 + (z - 6) * 2, -4, z, 9 - (z - 6), 4, z + 1, RB_C.scrap, M_METAL);   // the sloped glacis, a scrap plate
-  m.box(8, -3, 5, 9, 3, 6, '#1c1c1a'); m.box(5, -3, 7, 6, 3, 8, '#1c1c1a');           // vision slits
-  m.box(-8, -5, 3, 0, -4, 7, pal.main, M_METAL); m.box(0, -5, 3, 7, -4, 6, RB_C.rust, M_METAL);   // side skirts: mismatched plates
-  m.box(-8, 4, 3, -2, 5, 7, RB_C.rust, M_METAL); m.box(-2, 4, 3, 7, 5, 6, pal.main, M_METAL);
-  m.paint(-8, -5, 3, 7, 5, 7, (x, y, z) => (x === 0 || x === -2) && (y === -5 || y === 4) ? RB_C.rustD : undefined);   // weld seams
-  m.box(-9, -4, 6, -1, 4, 9, pal.main, M_METAL); m.clear(-8, -3, 7, -2, 3, 9);        // the open fighting compartment
-  m.box(-8, -3, 6, -2, 3, 7, '#3a3c38', M_METAL);
-  rbBags(m, [[-8, -3], [-6, -3.5], [-4, -3.5], [-8, 3], [-6, 3.5], [-4, 3.5]], 9.3);
-  m.box(-3, -1, 6, -1, 1, 8, '#3a3c38', M_METAL);                                     // pedestal
-  m.cylX(-8, 14, 0, 8.5, 1.1, C.gun, M_METAL);                                        // the recoilless gun
-  m.cylX(13, 15, 0, 8.5, 1.35, '#2a2a26', M_METAL);                                   // muzzle
-  m.cylX(-11, -8, 0, 8.5, 1.6, '#3a3c38', M_METAL);                                   // venturi over the tail
-  m.box(0, -1, 9.5, 3, 0, 10.5, '#1f211c', M_METAL);                                  // spotting rifle on top
-  m.box(1, -3, 7, 2, 3, 11, RB_C.scrap, M_METAL); m.clear(1, -1, 7.5, 2, 1, 9.5);     // small gun shield, the gun through it
-  m.box(1, -3, 10, 2, 3, 11, shadeInt(rgbInt(RB_C.scrap), 0.8), M_METAL);
-  m.cylX(-11, -9, -3, 4.5, 2, C.track, M_ROUGH);                                      // spare wheel on the tail
-  m.box(-10, 2, 3, -9, 4, 6, RB_C.can);                                               // jerrycan
+// Scrapjaw (Rebel light tank): a compact tracked hull rebuilt from scrap. Mismatched skirt plates over the tracks (rust, scrap
+// grey and the side's colour, gaps between them), spare track links on the glacis, and a stowage rack offset to the right of the
+// engine deck (a jerrycan, a crate, a rolled tarp). The turret (scrapjawTurret) stands on the deck at tz 6.
+function scrapjawHull(pal) {
+  const hl = 8, hw = 6, tw = 3, m = new VModel(-hl - 2, -hw - 2, hl + 3, hw + 2, 11);
+  for (const side of [-1, 1]) {                                                        // tracks, road wheels
+    const y0 = side < 0 ? -hw : hw - tw, y1 = y0 + tw;
+    m.box(-hl, y0, 0, hl, y1, 4, C.track, M_ROUGH);
+    m.clear(-hl, y0, 0, -hl + 1, y1, 1); m.clear(hl - 1, y0, 0, hl, y1, 1);
+    for (let x = -hl; x < hl; x += 2) m.box(x, y0, 3, x + 1, y1, 4, C.trackHi, M_ROUGH);
+    const outer = side < 0 ? -hw : hw - 1;
+    for (let x = -hl + 2; x < hl - 2; x += 3) m.box(x, outer, 1, x + 2, outer + 1, 3, C.wheel, M_METAL);
+  }
+  m.box(-hl + 1, -hw + tw, 1, hl - 1, hw - tw, 4, pal.dark);
+  m.box(-hl + 1, -hw + 1, 4, hl - 1, hw - 1, 6, pal.main, M_METAL);                     // the deck
+  m.box(hl - 3, -hw + 1, 4, hl, hw - 1, 5, RB_C.scrap, M_METAL); m.box(hl - 2, -hw + 1, 3, hl, hw - 1, 4, RB_C.scrap, M_METAL);   // a sloped scrap glacis
+  for (let y = -3; y < 3; y += 2) m.box(hl - 3, y, 5, hl - 1, y + 1, 5.6, '#3a3c38', M_METAL);   // spare track links on it
+  m.box(hl - 1, -hw + 1, 4, hl, -hw + 2, 5, C.glow, M_GLASS);                           // one headlight (the other lost)
+  // Skirts: odd plates hung over the tracks, a gap or two between them.
+  const plates = [[-1, -7, -3, RB_C.rust], [-1, -2, 2, RB_C.scrap], [-1, 3, 6, pal.main], [1, -7, -1, pal.main], [1, 0, 6, RB_C.rust]];
+  for (const [side, x0, x1, col] of plates) { const y = side < 0 ? -hw - 1 : hw; m.box(x0, y, 2, x1, y + 1, side < 0 && col === RB_C.scrap ? 5 : 4.5, col, M_METAL); m.set(x0, y, 4, RB_C.rustD, M_METAL); }
+  // The stowage rack, offset to the right of the engine deck.
+  m.box(-hl, 1, 6, -hl + 5, hw, 6.5, '#3a3c38', M_METAL);
+  m.box(-hl, 3, 6, -hl + 2, hw - 1, 9, RB_C.can); m.box(-hl + 2, 2, 6, -hl + 5, hw - 1, 8, C.olive); m.box(-hl + 2, 2, 8, -hl + 5, hw - 1, 8.5, C.oliveD);
+  m.cylX(-hl + 1, -hl + 5, hw - 0.5, 7, 1.1, RB_C.tarp, M_ROUGH);
+  m.box(-hl, -hw + 1, 5, -hl + 1, -1, 6, '#2a2a26');                                    // exhaust on the left
+  return m;
+}
+// Its turret: a low welded box with a cut-off front, a short cannon with a thick sleeve, a commander's hatch and a whip aerial.
+function scrapjawTurret(pal) {
+  const r = 3.5, bl = 7, m = new VModel(-6, -5, r + bl + 2, 5, 8);
+  m.box(-4, -3, 0, 3, 3, 3, pal.main, M_METAL); m.box(-5, -2, 0, -4, 2, 2.5, RB_C.scrap, M_METAL);   // the welded box, a bustle plate
+  m.box(2, -3, 0, 4, 3, 2, pal.dark, M_METAL);                                          // cut-off front, mantlet
+  m.box(-1, -3, 0, 1, -2, 3, RB_C.rust, M_METAL);                                       // a patch on the left cheek
+  m.cylX(r, r + bl, 0, 1.3, 0.9, C.gun, M_METAL); m.cylX(r, r + 2.5, 0, 1.3, 1.3, '#3a3c38', M_METAL);   // the short cannon and its sleeve
+  m.cylX(r + bl - 1, r + bl, 0, 1.3, 1.15, '#2a2a26', M_METAL);
+  m.cylZ(-1.5, 1, 3, 4, 1.3, pal.dark, M_METAL);                                        // commander's hatch
+  m.line(-3, -2, 3, -3, -2, 8, C.black);                                                // aerial
   return m;
 }
 // Mortar Truck: a light civilian flatbed with the cab painted in the side's colour; in the bed, a mortar on its baseplate in a
@@ -7407,7 +7438,7 @@ function rbMcvModel(pal) {
   return m;
 }
 const REBEL_VEH = {
-  pike: { any: true, hull: (pal) => pikeModel(pal) },
+  scrapjaw: { any: true, hull: (pal) => scrapjawHull(pal), turret: (pal) => scrapjawTurret(pal) },
   mortar: { any: true, hull: (pal) => mortarModel(pal) },
   harv: { hull: (pal, u) => rbHarvModel(pal, (u.load || 0) > u.def.capacity * 0.3), key: (u) => (u.load || 0) > u.def.capacity * 0.3, cameo: (pal) => rbHarvModel(pal, true) },
   fob: { hull: (pal) => rbFobModel(pal) },
@@ -7507,7 +7538,8 @@ function tiltModel(src, pitch, roll) {
 }
 function turretSprite(u, pal) {
   const d = u.def;
-  if (rebelVeh(d.type, u.faction)) return null;   // (the Pike's gun is part of its body)
+  const rv = rebelVeh(d.type, u.faction);
+  if (rv) return rv.turret ? facingSprite('Rbt' + d.type + pal.key, () => rv.turret(pal), u.tface, FACINGS, { shadow: false }) : null;
   if (d.draw === 'tank') return facingSprite('t' + d.type + pal.key, () => tankTurret(pal, d.size), u.tface, FACINGS, { shadow: false });
   if (d.draw === 'jeep') return facingSprite('m' + pal.key, () => mgModel(pal), u.tface, FACINGS, { shadow: false });
   if (d.draw === 'pickup') return facingSprite('k' + pal.key, () => pickupGunModel(pal), u.tface, FACINGS, { shadow: false });
