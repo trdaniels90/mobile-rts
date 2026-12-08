@@ -3,7 +3,8 @@
 // 2 strikes: 1, 2 and 3 planes against a column of tanks (light, medium, heavy) and a few riflemen in the open: missiles fired, gun runs,
 //   damage to vehicles and kills, the planes making their runs and leaving. 3 planes with a SAM Site beside the target.
 const vm = require('vm');
-const root = process.argv[2], faction = process.argv[3] || 'allies';
+// (Since General Rank, 2026-12-08, the research tiers are the Soviets'; the Allies' Air Strike I-III is in tools/sim/generals.js.)
+const root = process.argv[2], faction = process.argv[3] || 'soviets';
 const headless = require(root + '/server/headless.js');
 const ctx = headless.load(), run = (s) => vm.runInContext(s, ctx);
 run(`newWorld('${faction}', 'normal', 7); G.me = 0; for (const t of G.teams) { t.isAI = false; t.auto = false; } 0`);

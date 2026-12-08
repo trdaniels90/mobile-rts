@@ -7,7 +7,8 @@ const { chromium, devices } = require('playwright');
 // The gate: a second server run without REBELS_TEST (a child process, as the public service runs) turns `rebels` into
 // `allies` from a raw connection, and a page with ?rebels=1 on it is not offered the Rebels; a page without ?rebels=1 on
 // the test server is not offered them either.
-// Then, with the Rebels as the guest (ROUTES): the Route Post and radar checks (see `routes` below). Ends PASS or FAIL.
+// Then, with the Rebels as the guest (ROUTES): the Route Post and radar checks (see `routes` below). Then General Rank online
+// (`generals`, only=generals): the Rebels as guest and as host, points and powers through each phone's UI. Ends PASS or FAIL.
 (async () => {
   const [root, only] = process.argv.slice(2);
   const PORT = 18491, PUB = 18492;
@@ -252,6 +253,74 @@ const { chromium, devices } = require('playwright');
   }
   // --- Route Posts and radar with the Rebels as the guest ---
   if ((!only || only === 'routes') && typeof routes === 'function') await routes();
+
+  // --- General Rank online (rank.js): the Rebels as guest, then as host, against the Allies. Each phone spends its points in the General
+  // Rank panel (taps) and calls a power from the sidebar and the map; the host (the game server) checks and carries out every order.
+  async function generals(rebelHost) {
+    const { A, B, code } = await room();
+    await pick(A, 0, rebelHost ? 'rebels' : 'allies'); await pick(B, 1, rebelHost ? 'allies' : 'rebels');
+    await begin(A, B);
+    const SR = serverOf(code), run = (x) => SR.run(x), rs = rebelHost ? 0 : 1, as = 1 - rs, R = rebelHost ? A : B, L = rebelHost ? B : A;
+    const tag = `generals, Rebels ${rebelHost ? 'host' : 'guest'}`;
+    run(`(() => {
+      const put = (T, type, dx, dy) => { const hq = buildingsOf(T.id).find((b) => b.type === 'cy'); for (let r = 0; r < 16; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const x = hq.cx + dx + i, y = hq.cy + dy + j; if (canPlace(T, type, x, y, 1)) { const b = addBuilding(type, T, x, y); b.buildT = 1; return b; } } };
+      const Rb = G.teams[${rs}], Al = G.teams[${as}];
+      for (const t of ['barracks', 'factory']) put(Rb, t, 0, 4);
+      put(Rb, 'route', 4, 0); put(Rb, 'route', -5, 3);
+      for (const t of ['power', 'power', 'power', 'power', 'barracks', 'factory', 'dome', 'airfield']) put(Al, t, 0, 4);
+      updatePower(); genXp(Rb, 75); return 0; })()`);
+    await A.waitForTimeout(1500);
+    const spend = async (P, id) => {
+      if (await P.evaluate(() => document.getElementById('general') ? document.getElementById('general').hidden : true)) await P.tap('#genBtn');
+      await P.waitForSelector(`#general [data-gen="${id}"]`, { timeout: 5000 });
+      await P.tap(`#general [data-gen="${id}"]`); await P.waitForSelector(`#general [data-yes="${id}"]`, { timeout: 3000 });
+      await P.tap(`#general [data-yes="${id}"]`); await P.waitForTimeout(1200);
+    };
+    await spend(R, 'fieldshop'); await spend(R, 'tunnel');
+    await R.tap('#general [data-b="close"]');
+    const srv = JSON.parse(run(`JSON.stringify(G.teams[${rs}].gen)`));
+    const ph = await R.evaluate(() => G.teams[G.me].gen);
+    ok(srv.spent.fieldshop === 1 && srv.spent.tunnel === 1 && srv.pts === 1 && ph.pts === 1 && ph.spent.tunnel === 1, `${tag}: the Rebel phone's points spent through the panel, on the server and back on the phone (${srv.pts} left)`);
+    await R.evaluate(() => { spendPoint(G.teams[G.me], 'fwdexit'); spendPoint(G.teams[G.me], 'fieldshop'); });
+    await R.waitForTimeout(1200);
+    const srv2 = JSON.parse(run(`JSON.stringify(G.teams[${rs}].gen)`));
+    ok(srv2.pts === 1 && !srv2.spent.fwdexit && srv2.spent.fieldshop === 1, `${tag}: a rank-5 choice and a bought one, sent from the phone: refused by the host`);
+    run(`G.teams[${rs}].powers.tunnel = POWERS.tunnel.charge; G.teams[${rs}].route = { ready: 0, gather: null, transit: [] }; 0`);
+    const post = JSON.parse(run(`JSON.stringify((() => { const p = buildingsOf(${rs}).filter((b) => b.def.route).sort((a, b) => a.id - b.id)[0]; return { x: p.x, y: p.y, id: p.id }; })())`));
+    const m0 = +run(`unitsOf(${rs}).filter((u) => u.type === 'militia' && u.gen).length`);
+    await R.waitForTimeout(1200);
+    await R.evaluate((p) => __ps.centerOn(p.x, p.y), post); await R.waitForTimeout(500);
+    let tapped = false;
+    for (const c of await R.$$('[data-type="pw:tunnel"]')) if (await c.isVisible()) { await c.tap(); tapped = true; break; }
+    await R.waitForTimeout(300);
+    await R.evaluate((p) => { const s = __ps.w2s(p.x, p.y); __ps.tap(s.x, s.y); }, post);
+    await R.waitForTimeout(200);
+    await R.evaluate(() => { const b = document.getElementById('placeOk'); if (b && !b.hidden && !b.disabled) b.click(); });
+    await R.waitForTimeout(5000);
+    const m1 = +run(`unitsOf(${rs}).filter((u) => u.type === 'militia' && u.gen).length`);
+    const seen = await R.evaluate(() => unitsOf(G.me).filter((u) => u.type === 'militia').length);
+    const srvM = +run(`unitsOf(${rs}).filter((u) => u.type === 'militia').length`);
+    ok(tapped && m1 - m0 === 2 && seen === srvM, `${tag}: Tunnel Reinforcements from the sidebar and the map: ${m1 - m0} Militia out once on the server, the phone shows ${seen} of ${srvM}`);
+    await spend(L, 'recon'); await L.tap('#general [data-b="close"]');
+    run(`G.teams[${as}].powers.spy = POWERS.spy.charge; 0`);
+    await L.waitForTimeout(1200);
+    const hq = JSON.parse(run(`JSON.stringify((() => { const b = buildingsOf(${rs}).find((b) => b.type === 'cy'); return { x: b.x, y: b.y }; })())`));
+    await L.evaluate((p) => __ps.centerOn(p.x, p.y), hq); await L.waitForTimeout(500);
+    let lt = false;
+    for (const c of await L.$$('[data-type="pw:spy"]')) if (await c.isVisible()) { await c.tap(); lt = true; break; }
+    await L.waitForTimeout(300);
+    await L.evaluate((p) => { const s = __ps.w2s(p.x, p.y); __ps.tap(s.x, s.y); }, hq); await L.waitForTimeout(200);
+    await L.evaluate(() => { const b = document.getElementById('placeOk'); if (b && !b.hidden && !b.disabled) b.click(); });
+    await L.waitForTimeout(1500);
+    ok(lt && +run(`G.entities.filter((u) => u.alive && u.flight && u.flight.key === 'spy' && u.team === ${as}).length`) === 1 && +run(`G.teams[${as}].powers.spy`) < 5, `${tag}: the Allied phone bought Recon Flight and launched it from the sidebar and the map`);
+    run(`genXp(G.teams[${as}], 300); spendPoint(G.teams[${as}], 'heavybomb'); G.teams[${as}].powers.bomb = POWERS.bomb.charge; launchPower(G.teams[${as}], 'bomb', ${hq.x}, ${hq.y}); 0`);
+    await A.waitForTimeout(1500);
+    const cues = await Promise.all([R, L].map((P) => P.evaluate(() => G.effects.some((f) => f.type === 'warn' && f.shape === 'line'))));
+    ok(cues[0] && cues[1], `${tag}: the bombing corridor's cue reaches the target (the Rebel phone: ${cues[0]}) and the caster (the Allied phone: ${cues[1]})`);
+    ok(!A.errs.length && !B.errs.length, `${tag}: no page errors${A.errs.length + B.errs.length ? ' ' + JSON.stringify([...A.errs, ...B.errs].slice(0, 2)) : ''}`);
+    await close(A, B);
+  }
+  if (!only || only === 'generals') { await generals(false); await generals(true); }
 
   await b.close();
   console.log(fails ? `FAIL (${fails})` : 'PASS');

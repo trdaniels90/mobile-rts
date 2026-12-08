@@ -5086,3 +5086,72 @@ and not a phone):
     - Still shared: the Pilot (the Rebels have no aircraft, so it never appears for them). The Rebels have no support powers (no Airfield), so no paradrop squad.
     - The baked sprite sheets do not hold these: rebake before any release (they are drawn live until then).
 
+
+## Research and General Rank (2026-12-08, PRIVATE: local branch `rebels-art` from e45f355, release hold; balance values provisional, Taylor decides)
+
+Generals-inspired research and a per-battle General Rank for Allies, Soviets and Rebels, in single player and online (both modes for now:
+ask the owner whether online battles should differ). `GENERALS` (rank.js) turns General Rank off in one place; `RESEARCH_KEEP` (data.js)
+keeps completed research when its buildings fall (replaces the owner's 2026-11-17 rule that upgrades go with the last Tech Center).
+
+- **Research** (`UPGRADES` in data.js, `at`: the building type that researches it; `req`: finished buildings it also needs; `needs`: research
+  done first; `fx`: `sight` cells, `hp` share of max health, `train` faster training, `rearm` faster aircraft rearming, `repair` faster depot
+  repair; `units`: types it applies to). One queue per building type (`team.labs[at]` `{ id, progress, spent, stalled, held }`), beside that
+  building's production; paid as it goes. Cancel refunds what was spent; the last building of its type sold or destroyed cancels with a
+  refund; a `req` lost holds it (no progress, no cost) until rebuilt; too little money stalls it. `researchHp` keeps damage taken (200/300 →
+  230/330). An old save's single `team.research` moves into `labs` (`labsOf`). UI: RESEARCH on the building's selection bar opens the card
+  (`openUpgrades(at)`): cost in credits, time, needs, progress bar, Cancel; a bar under the building while it runs. The computer: `AI_RESEARCH`
+  per faction (`aiResearch`, planner AIs, one per building, a money floor).
+  - Tech Center: keeps every unit unlock (Artillery: Radar Dome + Tech Center, Flame Infantry, Spetsnaz, Tank Destroyer, Mammoth, Hind,
+    Rocket Battery). Its upgrade actions moved to their own buildings and still need a Tech Center: Comanche (Helicopter Base), Tesla Tank
+    (War Factory), Sniper (Barracks), Airborne division and Soviet close air support I-III (Airfield).
+  - New: Allies Infantry Optics (Barracks, $500/20 s, Rifle +1 sight), Reinforced Hulls (War Factory, $800/30 s, Light and Medium Tank +10%
+    health), Fast Turnaround (Airfield, $800/30 s, aircraft rearm 15% faster); Soviets Reserve Training (Barracks, $500/20 s, Rifle and
+    Grenadier train 15% faster), Heavy Plating (War Factory + Tech Center, $800/30 s, Heavy Tank +10%); Rebels Field Optics (Barracks,
+    $500/20 s, Rocket Crew +1 sight), Workshop Reinforcement (Vehicle Works + Operations Compound, $800/30 s, Skirmisher and Scrapjaw +10%),
+    Field Servicing (Service Depot, $600/25 s, depot repair 15% faster). The Rebels stay without power; the Radar Truck still gives radar;
+    the Operations Compound still unlocks the Mortar Truck ($900, 21.6 s).
+- **General Rank** (rank.js; `team.gen` `{ xp, rank, pts, spent: { id: tiers }, pk, pv, sg, sp, sw, log, fwd, seized }`, plain data: saved,
+  in snapshots (netcore `TEAM`), so replays and a reconnecting phone get it). Rank 1 with 1 point; XP 1 per $100 of hostile units and
+  structures destroyed (`genKill` in `kill`, once per death: `e.genDone`); ranks 2-5 at 30/75/140/230 XP, 1 point each, 3 at rank 5 (7 in a
+  battle). Choices at ranks 1, 3 and 5 (`GEN_TREE`), 1 point an unlock or tier, tier II after I, III after II, points can be kept, spending
+  is final (`spendPoint`, an online command: the host checks it again). No XP and no kill bounty (`genPays`) for friendly kills, sold or
+  expired structures, units that leave (routes), units made by a power (`u.gen`: paratroopers, tunnel Militia) or kills by a power (bombs,
+  shells, scripted aircraft, close air support: counted in `pk`/`pv`). Units a power brings in earn XP with their own weapons.
+- **Powers** (`POWERS`, data.js; the tray, charge and targeting are the Airfield powers' own). `hasPower` = `genPowerOk` (bought, or a legacy
+  power outside the side's tree), `powerBase` (its building: `needs`, default Airfield; `route`: a linked Route Post pair), `launchPower`
+  sends the new ones (`fac`) to `genLaunch`; an invalid target returns false and keeps the charge. Cues: `genWarn` pushes a `warn` effect
+  (art.js: a dashed ring or corridor with a countdown, drawn over everything in ui.js's overlay pass), relayed to whoever sees the spot and
+  always to the caster's side (`warnTeam`, netcore), and the target side hears "Warning: ..." if it sees the spot.
+  - Legacy powers and how they are obtained now (report): **Allies** Spy Plane, Paratroopers, Close Air Support and Bombing Run need their
+    General Rank choice (Recon Flight, Paratroopers I-III = 10/13/16 per squad, Air Strike I-III = 1/2/3 planes instead of the cas research,
+    Heavy Bombing Run = 14 bombs along a marked 300 x 40 corridor) as well as the Airfield. **Soviets** keep Spy Plane and Paratroopers free
+    with the Airfield and close air support by research; their Bombing Run is now Carpet Bombing (rank 5: two bombers, 9 bombs each over a
+    marked 110 px area). **Rebels**: no Airfield powers at all.
+  - New: Artillery Barrage (Soviets, Radar Dome, 180 s, 3 s cue, 12/18/24 shells over 4 s in 70 px), Saturation Barrage (Radar Dome, 300 s,
+    5 s cue, 60 shells over 20 s in 150 px), Emergency Repair (War Factory, 150 s, own vehicles in 110 px mend 30/45/60% over 6 s),
+    Electronic Suppression (Allies, Radar Dome, 300 s, 3 s cue, known enemy defences in 150 px silent 12 s: `b.supT`, then a blue ring and
+    "Defences back online"), Field Workshop (Rebels, Vehicle Works, 120 s, own vehicles mend 30% over 15 s), Tunnel Reinforcements (Rebels,
+    a linked pair, 90 s and the route's shared recharge `R.ready`, 2/3/4 Militia out of a chosen post after its 2.2 s cue: a transit record
+    with `gen`), Forward Exit (Rebels, a linked pair, 240 s: a temporary Route Post `fwd` for 45 s on uncovered ground away from enemy
+    structures; transfers go to it (`genRouteExit`); destroyable; not part of the pair and not a building anchor; expiring mid-transit sends
+    the units back out of the entrance), Convoy Screen (Rebels, 120 s: up to 4 own units within 100 px hidden 5 s via `camoHidden`
+    `screenT`, broken by firing).
+  - Training choices start new units of their type at veterancy rank 1 (`genNewUnit`): Light Armor Training (Light Tank), Assault Training
+    (Rifle Infantry), Siege Training (V2, still needs the Radar Dome), Skirmisher Training. Units: Scout Marksman (Allies, Barracks, $450),
+    Rocket Battery (Soviets, War Factory + Radar Dome + Tech Center, $1000, `rbatModel`), Salvager (Rebels, Barracks, $300, `commandSeize`).
+  - Salvage Bounty: 5/8/12% of what the side destroys (not power kills), at most $250 in any 60 s; `sg` gross and `sp` paid recorded.
+  - Vehicle Seizure PROTOTYPE: in a battle with a Rebel side only, two abandoned neutral vehicles (`G.hulks`, a Light Tank and a Ranger near
+    the middle; not entities: nothing targets them, no XP). A Salvager works on one for 3 s beside it; it becomes the side's at half health.
+    Online the guest sees them as made by its own `newWorld` (same map); the host does the claiming.
+- **UI:** the General Rank button in the top strip (stars, XP to next rank, a gold badge with points) opens `#general` (`openGeneral`):
+  three columns (ranks 1, 3, 5), each choice with what it does, tier marks, Unlock / Tier n · 1 point, a confirm step ("This is final").
+  The powers appear in the sidebar's power row as they are bought.
+- **The computer:** `AI_GENERAL` per faction (ai.js `aiGeneral`, every 2 s from `updateGen`): the plan in order, keeping a point when the next
+  step is locked by rank; it uses the new powers (barrage at the thickest base, repair on clusters of damaged vehicles, suppression when 4+
+  of its units are near enemy defences, tunnel at the post nearest the enemy, screen on attacking groups, a forward exit ahead of its army).
+- **Tests:** `tools/sim/generals.js` (research, ranks, every power, save/load, reconnect snapshot), `tools/sim/generals-ui.js` (browser,
+  PC and emulated iPhone, each faction), `tools/sim/server-rebels.js <repo> generals` (online, Rebels as guest and host),
+  `tools/sim/generals-timing.js` (computer v computer timings). Updated for General Rank: `cas.js` (Soviets by default), `cas-careful.js`,
+  `pc-powers.js` (buy the Allied powers first), `comanche.js` (research at the Helicopter Base, held without a Tech Center).
+- **Release checklist (not done):** rebake sprites (the Rocket Battery, Marksman and Salvager are drawn live), owner sign-off on every value
+  above, the legacy power changes and RESEARCH_KEEP; the server must match the phones (a new version).

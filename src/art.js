@@ -1108,6 +1108,24 @@ function bakeWreck(tg, x, y, def, face, tface, noTurret, seed = (Math.random() *
     if (ts) { const [tx, ty] = liftPt(x, y, turretZ(def) * VK); g.drawImage(charred(ts.img, seed + 1), Math.round(tx + ts.ox), Math.round(ty + ts.oy)); }
   });
 }
+// An abandoned neutral vehicle (rank.js G.hulks, Vehicle Seizure prototype): the vehicle in faded grey, lying still, with a white
+// salvage mark on it and, while a Salvager works on it, a bar of how far along it is.
+const ABANDONED = { key: 'aband', main: '#77756a', light: '#8e8b7d', dark: '#55534a', deep: '#33322c' };
+function drawHulk(g, h) {
+  const def = UNIT_DEFS[h.type];
+  if (!def) return;
+  const fake = { def, face: h.face, tface: h.face + 0.4, load: 0 };
+  blit(g, hullSprite(fake, ABANDONED), h.x, h.y);
+  const ts = def.draw === 'tank' || def.draw === 'jeep' ? turretSprite(fake, ABANDONED) : null;
+  if (ts) { const [tx, ty] = liftPt(h.x, h.y, turretZ(def) * VK); g.drawImage(ts.img, Math.round(tx + ts.ox), Math.round(ty + ts.oy)); }
+  g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 1;
+  g.strokeRect(Math.round(h.x - 3) + 0.5, Math.round(h.y - 16) + 0.5, 6, 5); g.beginPath(); g.moveTo(h.x - 3, h.y - 16); g.lineTo(h.x + 3, h.y - 11); g.stroke();
+  if (h.work > 0) {
+    const sz = UNIT_DEFS.salvager.seize, k = Math.min(1, h.work / sz);
+    g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(Math.round(h.x - 10), Math.round(h.y + 10), 20, 3);
+    g.fillStyle = '#ebc878'; g.fillRect(Math.round(h.x - 10), Math.round(h.y + 10), Math.round(20 * k), 3);
+  }
+}
 // A turret blown off by a cook-off, charred, at its height above the ground and turned by rot.
 function turretImg(fx) {
   if (!fx.img) fx.img = charred(turretSprite({ def: fx.def, tface: fx.tface }, BURNT).img, fx.seed);
@@ -4130,6 +4148,32 @@ function drawEffect(g, fx) {
       g.globalAlpha = 1;
       break;
     }
+    case 'warn': {
+      // A General Rank cue on the ground (rank.js genWarn): a dashed ring or corridor, pulsing, with the seconds left before the first hit.
+      // Red: a strike; blue: Electronic Suppression; green: a repair; amber: a Forward Exit opening.
+      const col = fx.kind === 'heal' ? '120,230,140' : fx.kind === 'emp' ? '120,190,255' : fx.kind === 'exit' ? '235,200,120' : '255,70,50';
+      const pulse = 0.5 + 0.5 * Math.sin(fx.t * 9), fade = Math.min(1, (fx.life - fx.t) / 0.6), left = fx.lead ? fx.lead - fx.t : 0;
+      g.save();
+      g.globalAlpha = fade;
+      g.beginPath();
+      if (fx.shape === 'line') {
+        const ca = Math.cos(fx.a), sa = Math.sin(fx.a), L = fx.len / 2, W = fx.wid / 2;
+        g.moveTo(fx.x - ca * L + sa * W, fx.y - sa * L - ca * W); g.lineTo(fx.x + ca * L + sa * W, fx.y + sa * L - ca * W);
+        g.lineTo(fx.x + ca * L - sa * W, fx.y + sa * L + ca * W); g.lineTo(fx.x - ca * L - sa * W, fx.y - sa * L + ca * W); g.closePath();
+      } else g.ellipse(fx.x, fx.y, fx.r, fx.r, 0, 0, Math.PI * 2);
+      g.fillStyle = `rgba(${col},${left > 0 ? 0.1 + 0.06 * pulse : 0.07})`; g.fill();
+      g.setLineDash([6, 4]); g.lineDashOffset = -fx.t * 12;
+      g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 2.6; g.stroke();
+      g.strokeStyle = `rgba(${col},${0.6 + 0.4 * pulse})`; g.lineWidth = 1.3; g.stroke();
+      g.setLineDash([]);
+      if (left > 0) {
+        g.font = 'bold 11px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillStyle = 'rgba(0,0,0,0.7)'; g.fillText(String(Math.ceil(left)), fx.x + 1, fx.y + 1);
+        g.fillStyle = `rgb(${col})`; g.fillText(String(Math.ceil(left)), fx.x, fx.y);
+      }
+      g.restore();
+      break;
+    }
     case 'ring': {
       g.globalAlpha = 1 - k;
       g.strokeStyle = fx.color; g.lineWidth = 1;
@@ -4162,7 +4206,11 @@ function cameoModel(type, faction, W, H) {
   const pal = palFor(faction);
   let mdl, angle = -0.55, scale;
   const power = type.startsWith('pw:') && type.slice(3);
-  if (power) {
+  if (power && POWERS[power] && POWERS[power].icon) {   // General Rank's own powers (rank.js): a unit or structure stands for it
+    const ic = POWERS[power].icon;
+    if (BUILD_DEFS[ic]) mdl = STRUCTURES[ic](pal, faction, true); else mdl = cameoModel(ic, faction, W, H).mdl;
+    scale = BUILD_DEFS[ic] ? 0.75 : 1.6;
+  } else if (power) {
     mdl = power === 'spy' ? (faction === 'soviets' ? il76Model(pal, true) : sr71Model(pal)) : power === 'para' ? (faction === 'allies' ? c130Model(pal) : il76Model(pal)) : power === 'bomb' ? (faction === 'allies' ? b1Model(pal) : tu22Model(pal)) : power === 'cas' ? (faction === 'allies' ? a10Model(pal) : su25Model(pal)) : cargoModel(pal, power === 'bomb');
     scale = power === 'spy' ? (faction === 'soviets' ? 1.05 : 1.3) : power === 'cas' ? 1.4 : 1.05;
   } else if (BUILD_DEFS[type]) {
@@ -4215,6 +4263,15 @@ function makeCameo(type, faction, key) {
   } else if (power === 'bomb') {
     g.fillStyle = '#1d1f18';
     for (const [x, y] of [[22, 34], [30, 39], [38, 44]]) { g.fillRect(x - 1, y - 3, 3, 6); g.fillStyle = '#5a5c4c'; g.fillRect(x - 1, y - 3, 1, 3); g.fillStyle = '#1d1f18'; }
+  } else if (power && POWERS[power] && POWERS[power].fac) {   // a General Rank power: a mark of what it does in the corner
+    const P = POWERS[power], col = power === 'suppress' ? '#78bfff' : power === 'erepair' || power === 'fieldshop' ? '#78e68c' : power === 'screen' ? '#a8c8a0' : power === 'tunnel' || power === 'fwdexit' ? '#ebc878' : '#ff5a3c';
+    g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(W - 17, H - 15, 15, 13);
+    g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 1.5;
+    if (power === 'erepair' || power === 'fieldshop') { g.fillRect(W - 11, H - 13, 3, 9); g.fillRect(W - 14, H - 10, 9, 3); }
+    else if (power === 'suppress') { g.beginPath(); g.moveTo(W - 10, H - 14); g.lineTo(W - 14, H - 8); g.lineTo(W - 9, H - 8); g.lineTo(W - 12, H - 3); g.stroke(); }
+    else if (power === 'screen') { g.beginPath(); g.ellipse(W - 9.5, H - 8.5, 5, 3, 0, 0, Math.PI * 2); g.stroke(); g.fillRect(W - 10.5, H - 9.5, 2, 2); }
+    else if (power === 'tunnel' || power === 'fwdexit') { g.beginPath(); g.arc(W - 9.5, H - 4, 5, Math.PI, 0); g.stroke(); if (power === 'fwdexit') { g.fillRect(W - 10.5, H - 14, 2, 5); } }
+    else { g.beginPath(); g.arc(W - 9.5, H - 8.5, 4.5, 0, Math.PI * 2); g.stroke(); g.fillRect(W - 10.5, H - 9.5, 2, 2); if (P.shells && P.shells[0] > 30) g.strokeRect(W - 16, H - 14, 13, 11); }
   } else if (power === 'spy') {
     g.strokeStyle = 'rgba(160,230,140,0.7)'; g.lineWidth = 1;
     g.beginPath(); g.arc(W / 2, H / 2 + 8, 12, 0.2, Math.PI - 0.2); g.stroke();

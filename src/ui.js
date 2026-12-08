@@ -15,7 +15,7 @@
   };
   mapPictures();
   const ui = {
-    sidebar: $('sidebar'), credits: $('credits'), powerBar: $('powerBar'), topstrip: $('topstrip'),
+    sidebar: $('sidebar'), credits: $('credits'), genBtn: $('genBtn'), powerBar: $('powerBar'), topstrip: $('topstrip'),
     stripL: $('stripL'), stripR: $('stripR'), tabBar: $('tabBar'), tabGrid: $('tabGrid'), powerRow: $('powerRow'), strips: document.querySelector('.sb-strips'),
     autoBtn: $('autoBtn'), allyBtn: $('allyBtn'), giveBtn: $('giveBtn'), returnBtn: $('returnBtn'), autoLabel: document.querySelector('#autoBtn small'), menuBtn: $('menuBtn'), clock: $('clock'),
     eva: $('eva'), selbar: $('selbar'), selName: $('selName'), selHp: $('selHp'), selBtns: $('selBtns'),
@@ -991,6 +991,7 @@ function draw() {
     for (const w of wallsHere) ground.push(w);
     for (const h of G.houses || []) if (h.alive && houseSeen(h) && h.x > x0 - 60 && h.x < x1 + 60 && h.y > y0 - 60 && h.y < y1 + 120) ground.push(h);
     for (const p of G.props || []) if (inView(p) && G.seen[cellOfPos(p.x, p.y)]) ground.push(p);
+    for (const h of G.hulks || []) if (h.alive && inView(h) && G.seen[cellOfPos(h.x, h.y)]) ground.push(h);
     // Structures coming down (world.js fallDown), sorted in as the structure was.
     for (const fx of G.effects) if (fx.type === 'fall' && fx.t >= 0 && inView(fx) && G.seen[cellOfPos(fx.x, fx.y)]) ground.push({ kind: 'fall', fx, cx: fx.cx, cy: fx.cy, w: fx.w, h: fx.h, x: fx.x, y: fx.y });
     lap('list');
@@ -1052,6 +1053,7 @@ function draw() {
       else if (e.kind === 'hen') { drawHen(v, e.v); lap('misc'); }
       else if (e.kind === 'wall') { drawWallIso(v, e); lap('bld'); }
       else if (e.kind === 'cliff') { drawCliff(v, e); lap('bld'); }
+      else if (e.kind === 'hulk') { drawHulk(v, e); lap('unit'); }   // (rank.js: an abandoned vehicle)
       else { drawUnit(v, e, G.t); lap('unit'); DP.nUnit++; }
     };
     // On the raised ground, a chunk that hides ground behind it (occs) is drawn again just before the first thing standing
@@ -1169,7 +1171,7 @@ function draw() {
       }
     }
     for (const fx of DIAG.flags.nofx ? [] : G.effects) {   // (diag.js nofx: effects not drawn)
-      if (!(fx.t >= 0 && fx.type !== 'husk' && fx.type !== 'corpse' && fx.type !== 'fall' && fx.type !== 'ordAtk' && fx.x > x0 && fx.x < x1 && fx.y > y0 && fx.y < y1 && fxShows(fx))) continue;
+      if (!(fx.t >= 0 && fx.type !== 'husk' && fx.type !== 'corpse' && fx.type !== 'fall' && fx.type !== 'ordAtk' && fx.type !== 'warn' && fx.x > x0 && fx.x < x1 && fx.y > y0 && fx.y < y1 && fxShows(fx))) continue;
       DP.nFx++;
       // Up in the air (rising smoke and flames, world.js updateEffects): drawn that high straight up the screen; and on the
       // raised ground (look.js gLift; a tracer's or bolt's far end by the ground there).
@@ -1206,7 +1208,8 @@ function draw() {
       if (fixMode) fixPreview(v); else if (fixLabel && !fixLabel.hidden) fixTag(null);
       // Attack confirmations (PC test build): over the units, with the selection brackets, so the target's sprite never hides them.
       for (const fx of G.effects) {
-        if (fx.type !== 'ordAtk' || !(fx.t >= 0) || fx.x < x0 || fx.x > x1 || fx.y < y0 || fx.y > y1) continue;
+        // (and General Rank's cues, rank.js genWarn: wide rings on the ground the raised tiles would otherwise cover; their size reaches past the view's edge)
+        if ((fx.type !== 'ordAtk' && fx.type !== 'warn') || !(fx.t >= 0) || fx.x < x0 - (fx.r || fx.len || 0) || fx.x > x1 + (fx.r || fx.len || 0) || fx.y < y0 - (fx.r || fx.len || 0) || fx.y > y1 + (fx.r || fx.len || 0)) continue;
         v.setTransform(VIEW.c, VIEW.s * VIEW.F, -VIEW.s, VIEW.c * VIEW.F, -vx, -vy);
         const gx = fx.x, gy = fx.y, L = gLift(gx, gy);
         if (L) [fx.x, fx.y] = liftPt(gx, gy, L);
@@ -1699,6 +1702,12 @@ function draw() {
     }
     // A village house under the tap: infantry selected go in (if it is free or yours); your own garrison is selected
     // with nothing else to do; an enemy's is attacked.
+    // An abandoned vehicle under the tap (rank.js, Vehicle Seizure) with Salvagers selected: they go and claim it.
+    const hk = !e && typeof hulkAt === 'function' && hulkAt(w.x, w.y);
+    if (hk && G.seen[cellOfPos(hk.x, hk.y)]) {
+      const sv = mine.filter((u) => u.def.seize);
+      if (sv.length) return act('move', () => { commandSeize(sv, hk.id); marker(hk.x, hk.y, '#ebc878'); Sound.ack('inf'); });
+    }
     const hh = !e && (houseAt(w.x, w.y) || houseAt(w.x, w.y + CELL * 0.8));
     if (hh && houseSeen(hh)) {
       const inf = mine.filter((u) => canGarrison(u) && u.inHouse !== hh);
@@ -2423,7 +2432,7 @@ function draw() {
   const UNIT_ORDER = ['infantry', 'vehicle', 'heli', 'jet', 'naval'];
   function stripTypes(team, side) {
     if (side === 'L') {
-      const powers = (hasBuilt(team, 'airfield') ? Object.keys(POWERS).filter((k) => hasPower(team, k)).map((k) => 'pw:' + k) : [])   // (Close Air Support once researched)
+      const powers = Object.keys(POWERS).filter((k) => hasPower(team, k) && powerBase(team, k)).map((k) => 'pw:' + k)   // (each from its own building; General Rank: once bought, rank.js)
         .concat(unitsOf(team.id).some((u) => u.def.lift) ? ['as:assault'] : []);   // Air Assault: once the side has a transport helicopter
       // (a queued structure stays on the list after a building it needs is lost, so it can be placed or cancelled)
       const q = team.queues.structure, qd = team.queues.defense;
@@ -2503,6 +2512,14 @@ function draw() {
     bomb: ['Bombers drop a line of heavy bombs across the target.', 'A spot on the map: anything under the line is hit.'],
     cas: ['Ground-attack planes fire missiles and cannon at enemy vehicles.', 'Enemy vehicles round the spot you pick.'],
     assault: ['Transport helicopters fly idle infantry from a Barracks into battle.', 'The spot where the troops should land.'],
+    barrage: ['After a 3 s warning, artillery shells fall across the marked area.', 'Any spot: everything in the ring is hit, yours too if hostile fire reaches it.'],
+    saturate: ['After a 5 s warning, a long barrage falls on a wide area for 20 s.', 'Any spot: the ring shows where.'],
+    erepair: ['Your vehicles in the area mend over 6 s.', 'Your own vehicles round the spot.'],
+    fieldshop: ['Your vehicles in the area mend 30% over 15 s.', 'Your own vehicles round the spot.'],
+    suppress: ['After a 3 s warning, enemy defences in the area stop firing for 12 s.', 'Enemy defences you know of round the spot.'],
+    tunnel: ['Militia come up out of a Route Post after its 2.2 s cue. Uses the route\'s recharge.', 'One of your Route Posts.'],
+    fwdexit: ['Opens a temporary Route Post exit for 45 s: route transfers come out there.', 'Ground you have uncovered, away from enemy structures.'],
+    screen: ['Hides up to 4 of your units near the spot for 5 s, until they fire.', 'Your own units round the spot.'],
   };
   let powerPins = [];
   try { const v = JSON.parse(localStorage.getItem(PIN_KEY) || '[]'); if (Array.isArray(v)) powerPins = v.filter((k) => typeof k === 'string').slice(0, TRAY_SLOTS - 1); } catch (_) {}
@@ -2529,8 +2546,9 @@ function draw() {
     const key = type.slice(3), d = POWERS[key];
     if (!d) return null;
     const [does, aim] = POWER_TIP[key] || [d.does || '', d.target || ''];   // (a power without words here may bring its own)
-    if (!hasBuilt(team, 'airfield')) return [d.name, does, aim, 'Needs an Airfield', false];
-    if (!hasPower(team, key)) return [d.name, does, aim, 'Needs its upgrade at the Tech Center', false];
+    if (!powerBase(team, key)) return [d.name, does, aim, powerNeeds(key) === 'route' ? 'Needs a linked pair of Route Posts' : `Needs ${nameOf(powerNeeds(key), team.faction)}`, false];
+    if (!hasPower(team, key)) return [d.name, does, aim, genActive(team) && genPowerNode(team, key) ? 'Unlock it with a General Rank point' : 'Needs its upgrade', false];
+    if (key === 'tunnel' && G.t < routeOf(team).ready) return [d.name, does, aim, `Route recharging: ${Math.ceil(routeOf(team).ready - G.t)} s`, false];
     if (powerReady(team, key)) return [d.name, does, aim, 'Ready: click, then pick the spot', true];
     const pen = (team.powerPen && team.powerPen[key]) || 0, full = d.charge + pen, have = Math.max(0, (team.powers[key] || 0) + pen);
     const left = Math.max(0, Math.ceil((full - have) / (team.low ? 0.5 : 1)));
@@ -2903,6 +2921,72 @@ function draw() {
     upEl.hidden = false;
   }
   window.openResearch = openUpgrades;
+  // General Rank (rank.js): the side's command tree in three columns (the choices at ranks 1, 3 and 5). Each choice shows what it does,
+  // its tiers, and Unlock (1 point); a second step asks to confirm, since a point once spent stays spent. Points in points, research in credits.
+  let genEl = null, genSig = '', genAsk = null;
+  const ROMAN = ['I', 'II', 'III'];
+  function genFill() {
+    const me = G.teams[G.me], g = genOf(me), tree = genTree(me);
+    const next = g.rank < 5 ? GEN.xp[g.rank - 1] : null;
+    const head = `<p class="gen-head">${'★'.repeat(g.rank)}${'☆'.repeat(5 - g.rank)} General rank ${g.rank} · ${Math.floor(g.xp)} XP${next ? ` (next rank at ${next})` : ' (highest rank)'} · <b>${g.pts} point${g.pts === 1 ? '' : 's'}</b> to spend</p>`;
+    const cols = [1, 3, 5].map((rk) => {
+      const nodes = tree.filter((n) => n.rank === rk).map((n) => {
+        const t = g.spent[n.id] || 0, max = n.tiers || 1, why = genBlock(me, n.id);
+        const tiers = n.tiers ? `<p class="gen-tiers">${ROMAN.map((r, i) => (i < t ? r : `<s>${r}</s>`)).join(' ')}</p>` : '';
+        const what = n.tiers ? `Tier ${ROMAN[t]}` : 'Unlock';
+        const btn = t >= max ? `<p class="gen-tiers">${n.tiers ? 'All tiers' : 'Unlocked ✓'}</p>`
+          : genAsk === n.id ? `<p class="gen-confirm">Spend 1 point on ${n.name}${n.tiers ? ' ' + ROMAN[t] : ''}? This is final.</p><button type="button" class="pf-btn" data-yes="${n.id}">Confirm</button><button type="button" class="pf-btn" data-no="1">Back</button>`
+          : why ? `<p>${why}</p>` : `<button type="button" class="pf-btn" data-gen="${n.id}">${what} · 1 point</button>`;
+        return `<div class="gen-node${t ? ' got' : ''}"><p class="gen-name">${n.name}</p>${tiers}<p>${n.desc}</p>${btn}</div>`;
+      }).join('');
+      return `<div class="gen-col${g.rank < rk ? ' locked' : ''}"><h4>Rank ${rk}${g.rank < rk ? ' (locked)' : ''}</h4>${nodes}</div>`;
+    }).join('');
+    const sal = g.sg ? ` · Salvage $${Math.round(g.sp)} paid of $${Math.round(g.sg)}` : '';
+    const html = head + `<div class="gen-cols">${cols}</div><p class="gen-foot">XP: 1 for every $100 of enemy units and structures you destroy. Kills by command powers: ${g.pk} (no XP)${sal}.</p>`;
+    if (html !== genSig) { genSig = html; genEl.querySelector('.gen-body').innerHTML = html; }
+  }
+  function openGeneral() {
+    if (!G || G.over || !genActive(G.teams[G.me])) return;
+    if (!genEl) {
+      genEl = document.createElement('div'); genEl.id = 'general'; genEl.className = 'nw-wrap';
+      genEl.innerHTML = '<div class="nw-card" role="dialog" aria-label="General Rank"><p class="nw-title">General Rank</p><div class="gen-body"></div>'
+        + '<button type="button" class="pf-btn" data-b="close">Close</button></div>';
+      genEl.addEventListener('click', (ev) => {
+        const b = ev.target.closest('button');
+        if (ev.target !== genEl && !b) return;
+        const me = G && G.teams[G.me];
+        if (b && b.dataset.gen) { genAsk = b.dataset.gen; Sound.play('click'); genFill(); return; }
+        if (b && b.dataset.no) { genAsk = null; genFill(); return; }
+        if (b && b.dataset.yes && me && !G.over) {
+          const err = spendPoint(me, b.dataset.yes);
+          genAsk = null;
+          if (err && !G.remote) evaCalm(err, 3); else eva('Upgrade complete');
+          genFill(); return;
+        }
+        genAsk = null; genEl.hidden = true;
+      });
+      document.body.append(genEl);
+    }
+    genSig = ''; genAsk = null;
+    genFill();
+    genEl.hidden = false;
+  }
+  window.openGeneral = openGeneral;
+  ui.genBtn.addEventListener('click', () => { if (genEl && !genEl.hidden) genEl.hidden = true; else openGeneral(); });
+  let genBtnSig = '';
+  function genHud(team) {
+    const on = genActive(team) && !G.spectate;
+    if (ui.genBtn.hidden === on) ui.genBtn.hidden = !on;
+    if (!on) return;
+    const g = genOf(team), next = g.rank < 5 ? GEN.xp[g.rank - 1] : null;
+    const sig = g.rank + '|' + Math.floor(g.xp) + '|' + g.pts;
+    if (sig === genBtnSig) return;
+    genBtnSig = sig;
+    ui.genBtn.querySelector('.gen-stars').textContent = '★'.repeat(g.rank) + '☆'.repeat(5 - g.rank);
+    ui.genBtn.querySelector('.gen-xp').textContent = next ? `${Math.floor(g.xp)}/${next}` : 'MAX';
+    ui.genBtn.querySelector('.gen-pts').textContent = g.pts ? String(g.pts) : '';
+    ui.genBtn.title = `General rank ${g.rank}: ${g.pts} point${g.pts === 1 ? '' : 's'} to spend`;
+  }
   ui.giveBtn.addEventListener('click', () => {
     if (!G || G.over) return;
     if (G.teams[G.me].out || !giveAllies().length) { evaCalm('No ally to give to', 4); return; }
@@ -2960,6 +3044,8 @@ function draw() {
     if (ui.autoLabel.textContent !== autoLabel) ui.autoLabel.textContent = autoLabel;
     if (giveEl && !giveEl.hidden && (G.over || team.out)) giveEl.hidden = true;
     if (upEl && !upEl.hidden) { if (G.over || team.out || !hasBuilt(team, upAt)) upEl.hidden = true; else upFill(); }
+    genHud(team);
+    if (genEl && !genEl.hidden) { if (G.over || team.out) genEl.hidden = true; else genFill(); }
     if (ui.allyBtn.getAttribute('aria-pressed') !== String(!!team.assist)) ui.allyBtn.setAttribute('aria-pressed', String(!!team.assist));
     if (ui.autoBtn.getAttribute('aria-pressed') !== String(!!team.auto)) ui.autoBtn.setAttribute('aria-pressed', String(!!team.auto));
     // The picked enemy's colour along the button's edge.
@@ -4000,7 +4086,7 @@ function draw() {
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
   const diagStart = (map, seed) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { set mapId(v) { mapId = v; }, setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
+  window.__ps = { set mapId(v) { mapId = v; }, w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have

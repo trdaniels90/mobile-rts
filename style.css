@@ -75,6 +75,32 @@ body.touch #menuBtn::after { content: ''; position: absolute; left: -6px; right:
   font-family: var(--font-term); font-size: 20px; line-height: 1; letter-spacing: 0.08em;
   color: #c9c6b4; font-variant-numeric: tabular-nums;
 }
+/* General Rank button (ui.js genHud): stars, XP to the next rank, a gold badge with the points to spend. */
+#genBtn { margin-right: auto; margin-left: 6px; min-width: 0; gap: 6px; padding: 0 10px; cursor: pointer; font: inherit; font-weight: 700; color: #e9d27a; background: inherit; border: 0; }
+#genBtn .gen-stars { letter-spacing: 1px; font-size: 13px; }
+#genBtn .gen-xp { font-size: 11px; color: #b9b6a6; font-variant-numeric: tabular-nums; }
+#genBtn .gen-pts { font-style: normal; min-width: 18px; padding: 1px 5px; border-radius: 9px; background: #e3b53c; color: #1d1a10; font-size: 12px; }
+#genBtn .gen-pts:empty { display: none; }
+body.spectate #genBtn { visibility: hidden; }
+#general { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 10px; background: rgba(0,0,0,0.55); }
+#general[hidden] { display: none; }
+#general .nw-card { max-width: min(760px, 96vw); max-height: 100%; overflow-y: auto; }
+#general .gen-head { margin: 0 0 8px; color: #3a3525; font-size: 13px; text-align: center; }
+#general .gen-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#general .gen-col h4 { margin: 0 0 4px; font-size: 12px; color: #7a5a10; letter-spacing: 0.05em; text-align: center; }
+#general .gen-col.locked h4 { color: #7d7a6c; }
+#general .gen-node { border: 1px solid #b4ac90; border-radius: 6px; padding: 6px; margin-bottom: 6px; background: rgba(255,255,255,0.35); text-align: center; }
+#general .gen-col.locked .gen-node { background: rgba(0,0,0,0.06); }
+#general .gen-node.got { border-color: #9a7a20; box-shadow: inset 0 0 0 1px #c9a43a; }
+#general .gen-node p { margin: 2px 0; font-size: 11.5px; line-height: 1.35; color: #4a463a; }
+#general .gen-node .gen-name { color: #22201a; font-weight: 700; font-size: 12.5px; }
+#general .gen-tiers { color: #8a6410; letter-spacing: 2px; font-size: 11px; font-weight: 700; }
+#general .gen-tiers s { color: #b0aa96; text-decoration: none; font-weight: 400; }
+#general .gen-node .pf-btn { margin-top: 4px; width: 100%; min-height: 32px; font-size: 12px; }
+#general .gen-node p.gen-confirm { color: #8a2a10; font-weight: 700; }
+#general .gen-foot { margin: 6px 0 0; font-size: 11px; color: #5a5648; text-align: center; }
+@media (max-width: 700px) { #general .gen-cols { grid-template-columns: 1fr; } }
+@media (max-height: 500px) { #general .nw-title { margin: 0 0 2px; font-size: 18px; } #general .gen-node p { font-size: 10.5px; line-height: 1.25; } #general .gen-node .pf-btn { min-height: 28px; } #general .gen-node { padding: 4px 6px; margin-bottom: 4px; } }
 .credits {
   width: var(--sbw); font-size: 16px; letter-spacing: 0.12em; font-variant-numeric: tabular-nums;
   color: #e7e4d4; text-shadow: 1px 1px 0 #000;

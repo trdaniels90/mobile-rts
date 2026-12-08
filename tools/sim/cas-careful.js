@@ -33,6 +33,7 @@ console.log(run(`JSON.stringify((() => {
   // --- 2: the computer (side 1) with Close Air Support, side 0's tanks in the open
   for (const t of ['power', 'power', 'power', 'power', 'airfield', 'tech']) place(t, foe, cyOf(1));
   foe.upgrades = foe.upgrades || {}; foe.upgrades.cas1 = true;
+  if (typeof genOf === 'function' && genPowerNode(foe, 'cas')) { const g = genOf(foe); g.rank = 3; g.pts = 1; spendPoint(foe, 'airstrike'); }   // (General Rank: the Allies' Air Strike)
   for (const e of G.entities) if (e.alive && e.kind === 'unit') e.alive = false;
   const a = cyOf(0), b = cyOf(1), mx = (a.x * 2 + b.x) / 3, my = (a.y * 2 + b.y) / 3;
   const tanks = [];

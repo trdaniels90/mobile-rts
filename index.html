@@ -52,6 +52,8 @@
 
 <div id="topstrip">
   <button id="menuBtn" class="tab" type="button">Options</button>
+  <!-- General Rank (rank.js): stars, XP to the next rank and points to spend; opens the side's command tree (ui.js openGeneral). -->
+  <button id="genBtn" class="tab gen" type="button" hidden title="General Rank: your command tree"><b class="gen-stars"></b><small class="gen-xp"></small><i class="gen-pts"></i></button>
   <div id="clock" class="clock" role="timer" aria-label="Battle time">0:00</div>
   <div id="credits" class="tab credits">0</div>
 </div>
@@ -252,6 +254,7 @@
 <script src="src/lookstorm.js"></script>
 <script src="src/lookstructs.js"></script>
 <script src="src/world.js"></script>
+<script src="src/rank.js"></script>
 <script src="src/ai.js"></script>
 <script src="src/voices.js"></script>
 <script src="src/sfx.js"></script>

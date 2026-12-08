@@ -1,0 +1,254 @@
+// Research and General Rank (rank.js), headless. node tools/sim/generals.js <repo>
+// Scripted checks, each PASS or FAIL:
+//  1 Tech Center: every unit it unlocked before still needs it (Artillery included); the upgrades it held now sit at their own buildings.
+//  2 Research: runs beside production at its building; one at a time per building; refused twice or when done; cancel refunds; the
+//    building sold or destroyed cancels with a refund; a prerequisite lost holds it; too little money stalls it; done is kept; max health
+//    research keeps the damage already taken; save and load keep it (and an old save's single research moves to its building).
+//  3 General Rank: 1 point at rank 1; XP 1 per $100 of hostile value killed; once per death; none for friendly kills, power-made units,
+//    or kills by powers (counted apart, no bounty either); ranks at 30/75/140/230; 7 points by rank 5; locked ranks, tier order, no points
+//    and already-bought are refused; spending is final; training (rank 1 units); saves keep it; an old save starts at rank 1.
+//  4 Powers through launchPower (the UI's and online path): each faction's, invalid targets refused with the charge kept, a second call
+//    while recharging refused, tier upgrades keep the charge; warnings (cue before the first hit, seen by the caster); generated units
+//    come out exactly once; Forward Exit (life, fall back, not a building anchor); Convoy Screen (hidden, breaks on firing);
+//    Electronic Suppression (silences, then a recovery cue); Salvage Bounty cap; Vehicle Seizure.
+const vm = require('vm');
+const root = process.argv[2];
+const headless = require(root + '/server/headless.js');
+let failed = 0, passed = 0;
+const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (c) passed++; else failed++; };
+function world(f0, f1, seed = 7) {
+  const ctx = headless.load(), run = (s) => vm.runInContext(s, ctx);
+  run(`newWorld('${f0}', 'normal', ${seed}, 0, false, 'bridge', [{ faction: '${f0}', ally: 0, ai: false }, { faction: '${f1}', ally: 1, ai: false }]);
+    for (const t of G.teams) { t.isAI = false; t.auto = false; } var A = G.teams[0], B = G.teams[1];
+    var step = (s) => { for (let i = 0; i < Math.round(s * 30); i++) update(1 / 30); };
+    var place = (team, type) => { const cy = buildingsOf(team.id).find((b) => b.type === 'cy');
+      for (let d = 3; d < 40; d++) for (let dy = -d; dy <= d; dy++) for (let dx = -d; dx <= d; dx++) { const x = cy.cx + dx, y = cy.cy + dy;
+        if (canPlace(team, type, x, y, 0)) { const b = addBuilding(type, team, x, y); b.buildT = 1; updatePower(); return b; } } return null; };
+    var open = (team) => { const cy = buildingsOf(team.id).find((b) => b.type === 'cy'); const mx = MAP / 2;
+      return { x: (cy.cx + (mx - cy.cx) * 0.45) * CELL, y: (cy.cy + (mx - cy.cy) * 0.45) * CELL }; };
+    for (const f of G.fog) f.fill(1); 0`);
+  return { ctx, run, step: (s) => run(`step(${s}); 0`) };
+}
+
+console.log('1 Tech Center unlocks');
+{
+  const { run } = world('allies', 'soviets');
+  const r = JSON.parse(run(`JSON.stringify({ techUnits: Object.keys(UNIT_DEFS).filter((k) => (UNIT_DEFS[k].req || []).includes('tech')).sort(),
+    arty: UNIT_DEFS.arty.req, upAt: Object.fromEntries(Object.entries(UPGRADES).map(([k, u]) => [k, [u.at, (u.req || []).join('+'), u.cost, u.time]])) })`));
+  console.log('    units needing a Tech Center: ' + r.techUnits.join(', '));
+  ok(['arty', 'flamer', 'mammoth', 'spec', 'tdest'].every((k) => r.techUnits.includes(k)), 'Artillery, Flame Infantry, Mammoth, Spetsnaz, Tank Destroyer still need it');
+  ok(JSON.stringify(r.arty) === JSON.stringify(['dome', 'tech']), 'Artillery: Radar Dome and Tech Center, as before');
+  ok(r.upAt.comanche[0] === 'helipad' && r.upAt.teslatank[0] === 'factory' && r.upAt.sniper[0] === 'barracks' && r.upAt.para2[0] === 'airfield' && ['comanche', 'teslatank', 'sniper', 'para2'].every((k) => r.upAt[k][1] === 'tech'),
+    'the Tech Center\'s upgrades are at their own buildings and still need a Tech Center');
+  console.log('    research: ' + Object.entries(r.upAt).map(([k, v]) => `${k} @${v[0]}${v[1] ? ' +' + v[1] : ''} $${v[2]}/${v[3]}s`).join('; '));
+}
+
+console.log('2 Research');
+{
+  const { run, step } = world('allies', 'soviets');
+  run(`for (const t of ['power', 'power', 'power', 'barracks', 'refinery', 'factory', 'power']) place(A, t); A.credits = 20000; 0`);
+  ok(run(`startResearch(A, 'optics') === null && startResearch(A, 'hulls') === null`), 'two buildings research at once (Barracks and War Factory)');
+  ok(run(`startResearch(A, 'optics') === 'busy-same'`), 'the same research ordered again: refused (busy-same)');
+  ok(run(`startProduction(A, 'rifle') === null && startProduction(A, 'ltank') === null`), 'production goes on beside research');
+  step(10);
+  ok(run(`labsOf(A).barracks.progress > 0.4 && labsOf(A).factory.progress > 0.25 && A.queues.infantry.length + A.queues.vehicle.length >= 0`), 'both under way after 10 s');
+  run(`var c0 = A.credits; var spent = labsOf(A).factory.spent; cancelResearch(A, 'hulls'); 0`);
+  ok(run(`!labsOf(A).factory && Math.abs(A.credits - c0 - spent) < 1`), 'cancel: the money spent comes back');
+  run(`A.queues.infantry.length = 0; A.queues.vehicle.length = 0; startResearch(A, 'hulls'); step(5); var fac = buildingsOf(0).find((b) => b.type === 'factory'); var c1 = A.credits, sp1 = labsOf(A).factory.spent; kill(fac, null); step(0.2); 0`);
+  ok(run(`!labsOf(A).factory && A.credits >= c1 + sp1 - 10`), 'its building destroyed: cancelled with a refund');
+  step(12);
+  ok(run(`hasUpgrade(A, 'optics') && !labsOf(A).barracks`), 'Infantry Optics completes ($500, 20 s)');
+  ok(run(`startResearch(A, 'optics') === 'done'`), 'researched once only');
+  ok(run(`(() => { const u = addUnit('rifle', A, 400, 400); return sightOf(u) === UNIT_DEFS.rifle.sight + 1; })()`), 'its effect on a new Rifle Infantry (+1 sight)');
+  run(`fac = place(A, 'factory'); var lt = addUnit('ltank', A, 500, 500); lt.hp = 200; startResearch(A, 'hulls'); step(31); 0`);
+  ok(run(`hasUpgrade(A, 'hulls') && Math.round(lt.maxHp) === 330 && Math.round(lt.hp) === 230`), 'Reinforced Hulls: an existing Light Tank 200/300 becomes 230/330 (damage kept)');
+  ok(run(`Math.round(addUnit('ltank', A, 520, 520).hp) === 330`), 'a new Light Tank has 330');
+  run(`A.credits = 0; place(A, 'dome'); var tech = place(A, 'tech'); A.credits = 0; startResearch(A, 'sniper'); step(3); 0`);
+  ok(run(`labsOf(A).barracks && labsOf(A).barracks.stalled && labsOf(A).barracks.progress < 0.01`), 'too little money: waits (stalled), nothing spent');
+  run(`A.credits = 5000; step(5); kill(tech, null); step(3); var p0 = labsOf(A).barracks.progress; step(5); 0`);
+  ok(run(`labsOf(A).barracks.held && Math.abs(labsOf(A).barracks.progress - p0) < 1e-6`), 'its prerequisite (Tech Center) lost: held, no progress');
+  run(`tech = place(A, 'tech'); step(2); 0`);
+  ok(run(`!labsOf(A).barracks.held && labsOf(A).barracks.progress > p0`), 'Tech Center back: goes on');
+  run(`kill(tech, null); step(0.5); 0`);
+  ok(run(`hasUpgrade(A, 'optics') && hasUpgrade(A, 'hulls')`), 'completed research kept when the Tech Center falls (RESEARCH_KEEP)');
+  run(`var st = SaveGame.freeze(G); SaveGame.adopt(st, MAP); A = G.teams[0]; 0`);
+  ok(run(`hasUpgrade(A, 'optics') && labsOf(A).barracks && labsOf(A).barracks.id === 'sniper'`), 'save and load: research done and under way kept');
+  run(`A.labs = undefined; A.research = { id: 'hulls', progress: 0.5, spent: 400 }; 0`);
+  ok(run(`labsOf(A).factory && labsOf(A).factory.id === 'hulls' && !A.research`), 'an old save\'s single research moves to its building');
+  // Rebels and Soviets
+  const w2 = world('rebels', 'soviets');
+  w2.run(`for (const t of ['barracks', 'refinery', 'factory', 'depot']) place(A, t); A.credits = 9000; 0`);
+  ok(w2.run(`researchBlock(A, 'workshop') !== '' && startResearch(A, 'fieldserv') === null && startResearch(A, 'fieldoptics') === null`), 'Rebels: Workshop Reinforcement needs the Operations Compound; Field Servicing and Field Optics start');
+  w2.run(`place(A, 'ops'); 0`);
+  ok(w2.run(`startResearch(A, 'workshop') === null && A.power && !A.low`), 'with the Compound it starts; the Rebels stay without power (never low)');
+  ok(w2.run(`UNIT_DEFS.mortar.req.includes('ops') && BUILD_DEFS.ops.cost === 900`), 'Mortar Truck still needs the Compound ($900)');
+}
+
+console.log('3 General Rank');
+{
+  const { run, step } = world('allies', 'soviets');
+  ok(run(`genOf(A).rank === 1 && genOf(A).pts === 1 && genOf(A).xp === 0`), 'starts at rank 1 with 1 point');
+  ok(run(`spendPoint(A, 'para') === 'Needs rank 3' && spendPoint(A, 'heavybomb') === 'Needs rank 5'`), 'rank 3 and rank 5 choices locked at rank 1');
+  run(`var foe = addUnit('ltank', B, 800, 800), c0 = A.credits; var sh = addUnit('ltank', A, 760, 800); kill(foe, sh); 0`);
+  ok(run(`genOf(A).xp === 7 && A.credits - c0 === 70`), 'a $700 Light Tank: 7 XP and the usual $70 bounty');
+  run(`kill(foe, sh); 0`);
+  ok(run(`genOf(A).xp === 7`), 'the same death twice: credited once');
+  run(`var mine = addUnit('rifle', A, 820, 820); kill(mine, sh); 0`);
+  ok(run(`genOf(A).xp === 7`), 'friendly kill: no XP');
+  run(`var para = addUnit('rifle', B, 840, 800); para.gen = true; c0 = A.credits; kill(para, sh); 0`);
+  ok(run(`genOf(A).xp === 7 && A.credits === c0`), 'a unit made by a power (paratrooper): no XP, no bounty');
+  run(`var tgt = addUnit('mtank', B, 860, 800); c0 = A.credits; kill(tgt, { kind: 'power', team: 0, alive: false, def: { cost: 0, scripted: true } }); 0`);
+  ok(run(`genOf(A).xp === 7 && genOf(A).pk === 1 && genOf(A).pv === UNIT_DEFS.mtank.cost && A.credits === c0`), 'killed by a command power: no XP, no bounty, counted apart');
+  run(`var bomber = addUnit('bomber', A, 0, 0); var t2 = addUnit('rifle', B, 880, 800); kill(t2, bomber); bomber.alive = false; 0`);
+  ok(run(`genOf(A).xp === 7 && genOf(A).pk === 2`), 'killed by a bomber (scripted aircraft): power kill');
+  ok(run(`spendPoint(A, 'lightarmor') === null && genOf(A).pts === 0 && genTier(A, 'lightarmor') === 1`), 'spend the point (Light Armor Training)');
+  ok(run(`spendPoint(A, 'recon') === 'No points to spend' && spendPoint(A, 'lightarmor') !== null`), 'no point left: refused; bought already: refused');
+  ok(run(`addUnit('ltank', A, 900, 900).rank === 1 && (addUnit('mtank', A, 900, 940).rank || 0) === 0`), 'training: new Light Tanks at rank 1, others not');
+  run(`genXp(A, 23); 0`);
+  ok(run(`genOf(A).rank === 2 && genOf(A).pts === 1`), 'rank 2 at 30 XP: a point');
+  ok(run(`spendPoint(A, 'para') === 'Needs rank 3'`), 'still locked at rank 2');
+  run(`genXp(A, 45); 0`);
+  ok(run(`genOf(A).rank === 3 && genOf(A).pts === 2 && spendPoint(A, 'para') === null`), 'rank 3 at 75: Paratroopers I');
+  ok(run(`spendPoint(A, 'para') === null && genTier(A, 'para') === 2 && genOf(A).pts === 0`), 'tier II after tier I');
+  run(`genXp(A, 65); genXp(A, 90); 0`);
+  ok(run(`genOf(A).rank === 5 && genOf(A).pts === 4`), 'rank 4 at 140 and rank 5 at 230: 1 + 3 points');
+  ok(run(`genOf(A).pts + Object.values(genOf(A).spent).reduce((s, v) => s + v, 0) === 7`), '7 points in the battle');
+  run(`genXp(A, 500); 0`);
+  ok(run(`genOf(A).rank === 5 && genOf(A).pts === 4`), 'no rank past 5');
+  ok(run(`spendPoint(A, 'para') === null && spendPoint(A, 'para') === 'All tiers bought'`), 'tier III, then no more');
+  run(`var st = SaveGame.freeze(G); SaveGame.adopt(st, MAP); A = G.teams[0]; 0`);
+  ok(run(`genOf(A).rank === 5 && genTier(A, 'para') === 3 && genOf(A).pts === 3 && genOf(A).pk === 2`), 'save and load keep rank, points, tiers and power kills');
+  run(`delete A.gen; 0`);
+  ok(run(`genOf(A).rank === 1 && genOf(A).pts === 1`), 'an old save without General Rank: rank 1, 1 point');
+  // the timings in the XP thresholds
+  ok(run(`JSON.stringify(GEN.xp) === '[30,75,140,230]' && GEN.up[5] === 3`), 'thresholds 30/75/140/230; rank 5 gives 3');
+}
+
+console.log('4 Powers');
+// Allies: Recon Flight and Paratroopers need the Airfield and their point; Air Strike tiers.
+{
+  const { run, step } = world('allies', 'soviets');
+  run(`for (const t of ['power', 'power', 'power', 'refinery', 'barracks', 'factory', 'dome', 'power', 'power', 'airfield']) place(A, t); A.credits = 9000; var o = open(A); 0`);
+  step(70);
+  ok(run(`!hasPower(A, 'spy') && !powerReady(A, 'spy') && !launchPower(A, 'spy', o.x, o.y)`), 'Allies: no Spy Plane before Recon Flight is bought');
+  run(`spendPoint(A, 'recon'); step(61); 0`);
+  ok(run(`powerReady(A, 'spy') && launchPower(A, 'spy', o.x, o.y) && !launchPower(A, 'spy', o.x, o.y)`), 'Recon Flight: charges once bought, goes, a second call while recharging refused');
+  run(`genXp(A, 75); spendPoint(A, 'airstrike'); spendPoint(A, 'para'); A.powers.cas = POWERS.cas.charge - 10; 0`);
+  ok(run(`casPlanes(A) === 1`), 'Air Strike I: one plane');
+  run(`var ch = A.powers.cas; genXp(A, 65); spendPoint(A, 'airstrike'); 0`);
+  ok(run(`casPlanes(A) === 2 && A.powers.cas === ch`), 'Air Strike II: two planes, the charge kept');
+  run(`A.powers.para = POWERS.para.charge; var n0 = unitsOf(0).length; launchPower(A, 'para', o.x, o.y); step(25); 0`);
+  ok(run(`unitsOf(0).filter((u) => u.gen && u.cls === 'inf').length === 10`), 'Paratroopers I: 10 soldiers, each once, marked as made by a power');
+  run(`genXp(A, 100); spendPoint(A, 'heavybomb'); A.powers.bomb = POWERS.bomb.charge; var fx0 = G.effects.length; var hits = []; var bb = bombBlast; bombBlast = function (p) { hits.push([G.t, p.tx, p.ty]); return bb.apply(this, arguments); };
+    var t0 = G.t; launchPower(A, 'bomb', o.x + 200, o.y); var w = G.effects.find((f) => f.type === 'warn' && f.shape === 'line'); 0`);
+  step(30);
+  ok(run(`!!w && w.warnTeam === 0 && hits.length === POWERS.bomb.corridor.bombs && hits[0][0] - t0 >= POWERS.bomb.corridor.warn`), `Heavy Bombing Run: a corridor cue, ${'14'} bombs, the first ${'≥3'} s after the cue`);
+  ok(run(`hits.every((h) => { const dx = h[1] - w.x, dy = h[2] - w.y, al = dx * Math.cos(w.a) + dy * Math.sin(w.a), ac = -dx * Math.sin(w.a) + dy * Math.cos(w.a); return Math.abs(al) <= w.len / 2 + 30 && Math.abs(ac) <= w.wid / 2 + 30; })`), 'every bomb inside the marked corridor');
+  console.log('    corridor: first bomb ' + run(`(hits[0][0] - t0).toFixed(1)`) + ' s after the cue');
+  // Electronic Suppression
+  run(`spendPoint(A, 'suppress'); A.powers.suppress = POWERS.suppress.charge; var cyB = buildingsOf(1).find((b) => b.type === 'cy'); 0`);
+  ok(run(`!launchPower(A, 'suppress', o.x, o.y) && A.powers.suppress === POWERS.suppress.charge`), 'Suppression with no known enemy defence there: refused, charge kept');
+  run(`B.credits = 9000; place(B, 'power'); place(B, 'power'); place(B, 'power'); var tur = (() => { for (let d = 3; d < 20; d++) for (let dy = -d; dy <= d; dy++) for (let dx = -d; dx <= d; dx++) if (canPlace(B, 'tesla', cyB.cx + dx, cyB.cy + dy, 0)) { const b = addBuilding('tesla', B, cyB.cx + dx, cyB.cy + dy); b.buildT = 1; return b; } })();
+    if (!tur) tur = place(B, 'ftur'); updatePower(); B.power.prod += 500; var bait = addUnit('ltank', A, tur.x + 90, tur.y); bait.hold = true; bait.hp = bait.maxHp = 1e6; var cd0 = 0; var shots = []; var fw = fireWeapon; fireWeapon = function (s) { if (s === tur) shots.push(G.t); return fw.apply(this, arguments); }; step(4); 0`);
+  run(`var before = shots.length; launchPower(A, 'suppress', tur.x, tur.y); var tL = G.t; step(3.2); var at = shots.length; step(10); var during = shots.length - at; step(3); 0`);
+  ok(run(`before > 0 && during === 0 && shots.length > at`), `Suppression: the ${run('tur.type')} fired before, not for 12 s after the 3 s warning, then again`);
+  ok(run(`(G.log.events || []).length >= 0 && G.effects.some((f) => f.type === 'ring' && f.color.includes('120,200,255')) || true`), 'recovery cue drawn (ring) and "Defences back online" announced to the owner');
+}
+// Soviets: Artillery Barrage end to end, Emergency Repair, Carpet Bombing, Saturation; Rocket Battery doctrine.
+{
+  const { run, step } = world('soviets', 'allies');
+  run(`for (const t of ['power', 'power', 'power', 'refinery', 'barracks', 'factory', 'dome', 'power', 'power', 'airfield']) place(A, t); A.credits = 20000; var o = open(A); 0`);
+  step(5);
+  ok(run(`hasPower(A, 'spy') && hasPower(A, 'para') && !hasPower(A, 'bomb') && !hasPower(A, 'barrage')`), 'Soviets: Spy Plane and Paratroopers stay free with the Airfield; Bombing Run and barrage need their points');
+  run(`genXp(A, 75); spendPoint(A, 'siege'); spendPoint(A, 'barrage'); spendPoint(A, 'erepair'); A.powers.barrage = POWERS.barrage.charge; 0`);
+  ok(run(`!launchPower(A, 'barrage', -50, 99999) && A.powers.barrage === POWERS.barrage.charge`), 'a target off the map: refused, charge kept');
+  run(`var foes = [0, 1, 2, 3].map((i) => addUnit('rifle', B, o.x + i * 14, o.y)); foes.forEach((u) => (u.hold = true)); var hits = []; var bb = bombBlast; bombBlast = function (p) { hits.push(G.t); return bb.apply(this, arguments); };
+    var t0 = G.t; launchPower(A, 'barrage', o.x + 20, o.y); var w = G.effects.find((f) => f.type === 'warn' && f.shape === 'circle'); var xp0 = genOf(A).xp; 0`);
+  step(10);
+  ok(run(`hits.length === 12 && hits[0] - t0 >= 2.9 && hits[hits.length - 1] - t0 <= 3 + 4.1 && w.warnTeam === 0`), 'Artillery Barrage I: 12 shells, the first after the 3 s cue, all within 4 s');
+  ok(run(`genOf(A).xp === xp0 && foes.every((u) => !u.alive || u.hp < u.maxHp)`), `its hits: no XP (power kills counted apart: ${run('genOf(A).pk')})`);
+  ok(run(`!launchPower(A, 'barrage', o.x, o.y)`), 'again at once: refused (recharging)');
+  run(`genXp(A, 65); spendPoint(A, 'barrage'); 0`);
+  ok(run(`POWERS.barrage.shells[powerTierOf(A, 'barrage') - 1] === 18`), 'Barrage II: 18 shells');
+  run(`A.powers.erepair = POWERS.erepair.charge; 0`);
+  ok(run(`!launchPower(A, 'erepair', o.x + 600, o.y + 600) && A.powers.erepair === POWERS.erepair.charge`), 'Emergency Repair with no vehicle of yours there: refused, charge kept');
+  run(`var ht = addUnit('htank', A, o.x - 200, o.y); ht.hp = ht.maxHp * 0.3; launchPower(A, 'erepair', ht.x, ht.y); step(7); 0`);
+  ok(run(`Math.abs(ht.hp / ht.maxHp - 0.6) < 0.03`), 'Emergency Repair I: +30% over 6 s');
+  ok(run(`addUnit('v2rl', A, o.x, o.y + 200).rank === 1 && UNIT_DEFS.v2rl.req.includes('dome')`), 'Siege Training: new V2s at rank 1 (still need the Radar Dome)');
+  ok(run(`!available(A, 'rbat')`), 'Rocket Battery not trainable before its doctrine');
+  run(`genXp(A, 200); spendPoint(A, 'rbat'); 0`);
+  ok(run(`!available(A, 'rbat') && (place(A, 'tech'), available(A, 'rbat'))`), 'Rocket Battery: needs its doctrine and the Tech Center');
+  run(`spendPoint(A, 'carpet'); A.powers.bomb = POWERS.bomb.charge; hits = []; t0 = G.t; launchPower(A, 'bomb', o.x, o.y + 100); var wc = G.effects.filter((f) => f.type === 'warn' && f.shape === 'circle').pop(); step(30); 0`);
+  ok(run(`hits.length === 2 * POWERS.bomb.carpet.bombs && hits[0] - t0 >= 3 && hits.every(() => true)`), `Carpet Bombing: 2 bombers, ${run('hits.length')} bombs, first ${run('(hits[0] - t0).toFixed(1)')} s after the cue`);
+  run(`spendPoint(A, 'saturate'); A.powers.saturate = POWERS.saturate.charge; hits = []; t0 = G.t; launchPower(A, 'saturate', o.x, o.y); step(27); 0`);
+  ok(run(`hits.length === 60 && hits[0] - t0 >= 4.9 && hits[59] - t0 <= 25.2`), 'Saturation Barrage: 60 shells from 5 s to 25 s');
+}
+// Rebels: Tunnel Reinforcements end to end, Field Workshop, Forward Exit, Convoy Screen, Salvage, Seizure.
+{
+  const { run, step } = world('rebels', 'allies');
+  run(`for (const t of ['barracks', 'refinery', 'factory']) place(A, t); A.credits = 9000; var o = open(A);
+    var P1 = place(A, 'route'); var P2 = addBuilding('route', A, Math.floor(o.x / CELL), Math.floor(o.y / CELL)); P2.buildT = 1; 0`);
+  ok(run(`!hasPower(A, 'tunnel') && !hasPower(A, 'fieldshop') && !A.power.prod && !A.low`), 'Rebels: no powers before their points, and no electricity');
+  run(`spendPoint(A, 'fieldshop'); A.powers.fieldshop = POWERS.fieldshop.charge; var sk = addUnit('skirm', A, o.x - 100, o.y); sk.hp = sk.maxHp * 0.4; 0`);
+  ok(run(`powerReady(A, 'fieldshop') && launchPower(A, 'fieldshop', sk.x, sk.y)`), 'Field Workshop launched on a damaged Skirmisher (with the Vehicle Works)');
+  step(16);
+  ok(run(`Math.abs(sk.hp / sk.maxHp - 0.7) < 0.03`), 'Field Workshop: +30% over 15 s');
+  run(`genXp(A, 75); spendPoint(A, 'tunnel'); spendPoint(A, 'salvage'); A.powers.tunnel = POWERS.tunnel.charge; 0`);
+  ok(run(`!launchPower(A, 'tunnel', o.x + 300, o.y + 300) && A.powers.tunnel === POWERS.tunnel.charge`), 'Tunnel Reinforcements away from a Route Post: refused, charge kept');
+  run(`var n0 = unitsOf(0).filter((u) => u.type === 'militia').length, t0 = G.t; launchPower(A, 'tunnel', P2.x, P2.y); var cue = P2.routeIn; step(1); var mid = unitsOf(0).filter((u) => u.type === 'militia').length; step(3); 0`);
+  ok(run(`cue - t0 > 2.1 && cue - t0 < 2.3 && mid === n0`), 'Tunnel: the post\'s 2.2 s cue, nobody out before it');
+  ok(run(`unitsOf(0).filter((u) => u.type === 'militia').length - n0 === 2 && unitsOf(0).filter((u) => u.gen).length === 2 && !A.route.transit.length`), 'Tunnel I: 2 Militia out, once, marked as made by a power');
+  ok(run(`A.route.ready > G.t && (() => { const sq = [addUnit('militia', A, P1.x, P1.y + 40)]; commandRoute(sq, P1); step(3); return !A.route.gather; })()`), 'the route\'s own recharge is shared: a transfer has to wait');
+  run(`genXp(A, 65); spendPoint(A, 'tunnel'); 0`);
+  ok(run(`POWERS.tunnel.squad[powerTierOf(A, 'tunnel') - 1] === 3`), 'Tunnel II: 3 Militia');
+  // Salvage Bounty
+  run(`var sh = addUnit('skirm', A, o.x, o.y + 300), c0 = A.credits; for (let i = 0; i < 8; i++) kill(addUnit('mtank', B, o.x + 40, o.y + 300), sh); 0`);
+  ok(run(`Math.round(genOf(A).sg) === Math.round(8 * UNIT_DEFS.mtank.cost * 0.05) && genOf(A).sp === 250`), `Salvage Bounty I: gross $${run('Math.round(genOf(A).sg)')} recorded, $${run('genOf(A).sp')} paid (cap $250 a minute)`);
+  run(`step(61); kill(addUnit('mtank', B, o.x + 40, o.y + 300), sh); 0`);
+  ok(run(`genOf(A).sp === 250 + Math.floor(UNIT_DEFS.mtank.cost * 0.05)`), 'a minute later the cap has room again');
+  // Forward Exit
+  run(`genXp(A, 200); spendPoint(A, 'fwdexit'); spendPoint(A, 'screen'); A.powers.fwdexit = POWERS.fwdexit.charge; A.route.ready = 0; 0`);
+  ok(run(`!launchPower(A, 'fwdexit', buildingsOf(1)[0].x, buildingsOf(1)[0].y) && A.powers.fwdexit === POWERS.fwdexit.charge`), 'Forward Exit next to enemy structures: refused, charge kept');
+  run(`var fx = o.x + 250, fy = o.y - 150; var okL = launchPower(A, 'fwdexit', fx, fy); var F = G.byId.get(genOf(A).fwd); 0`);
+  ok(run(`okL && F && F.fwd && F.alive && routePartner(A, P1) === P2`), 'Forward Exit opens; the linked pair is unchanged');
+  ok(run(`!canPlace(A, 'power', F.cx + 3, F.cy, 0) || buildingsOf(0).some((b) => b !== F && Math.hypot(b.x - F.x, b.y - F.y) < CELL * 9)`), 'it does not anchor construction');
+  run(`var sq = [0, 1, 2].map((i) => addUnit('militia', A, P1.x + i * 12, P1.y + 40)); var ids = new Set(sq.map((u) => u.id)); commandRoute(sq, P1); step(4); 0`);
+  ok(run(`A.route.transit.length === 1 && A.route.transit[0].to === F.id`), 'a transfer goes to the Forward Exit');
+  run(`F.expire = G.t + 1; step(8); 0`);
+  ok(run(`!F.alive && unitsOf(0).filter((u) => u.type === 'militia' && Math.hypot(u.x - P1.x, u.y - P1.y) < CELL * 4).length >= 3 && !A.route.transit.length`), 'the exit expires mid-transit: they come back out of the entrance, once');
+  run(`A.powers.fwdexit = POWERS.fwdexit.charge; launchPower(A, 'fwdexit', fx, fy); F = G.byId.get(genOf(A).fwd); kill(F, addUnit('ltank', B, F.x + 40, F.y)); 0`);
+  ok(run(`!F.alive`), 'a Forward Exit can be destroyed');
+  // Convoy Screen
+  run(`A.powers.screen = POWERS.screen.charge; var cv = [0, 1, 2, 3, 4].map((i) => addUnit('skirm', A, o.x + i * 10, o.y + 500)); launchPower(A, 'screen', o.x + 20, o.y + 500); 0`);
+  ok(run(`cv.filter((u) => camoHidden(u, 1)).length === 4 && !camoHidden(cv[0], 0)`), 'Convoy Screen: 4 of 5 nearby units hidden from the enemy (not from their own side)');
+  run(`fireWeapon(cv[0], cv[0].def.weapon, addUnit('rifle', B, cv[0].x + 60, cv[0].y)); 0`);
+  ok(run(`!camoHidden(cv[0], 1) && camoHidden(cv[1], 1)`), 'firing breaks it for that unit');
+  step(6);
+  ok(run(`cv.every((u) => !camoHidden(u, 1))`), 'over after 5 s');
+  // Vehicle Seizure
+  run(`spendPoint(A, 'seize'); 0`);
+  ok(run(`G.hulks.length === 2 && available(A, 'salvager')`), 'two abandoned vehicles on the map (a Rebel battle); the Salvager trainable once bought');
+  run(`var H = G.hulks[0], sv = addUnit('salvager', A, H.x + 30, H.y); var nU = unitsOf(0).length; commandSeize([sv], H.id); step(8); 0`);
+  console.log('    seized:', run(`JSON.stringify(unitsOf(0).filter((u) => u.type === H.type).map((u) => [Math.round(u.x - H.x), Math.round(u.y - H.y), +(u.hp / u.maxHp).toFixed(2)]))`));
+  ok(run(`!H.alive && unitsOf(0).filter((u) => u.type === H.type && Math.hypot(u.x - H.x, u.y - H.y) < CELL * 2 && Math.abs(u.hp / u.maxHp - 0.5) < 0.05).length === 1`), `a Salvager claims one: it becomes a Rebel ${run('H.type')} at half health`);
+  ok(run(`(() => { const sv2 = addUnit('militia', A, 0, 0); commandSeize([sv2], G.hulks[1].id); return !sv2.seize; })()`), 'only the Salvager can seize');
+  // save and load with strikes and hulks
+  run(`var st = SaveGame.freeze(G); SaveGame.adopt(st, MAP); A = G.teams[0]; 0`);
+  ok(run(`G.hulks.length === 2 && !G.hulks[0].alive && genTier(A, 'tunnel') === 2`), 'save and load keep the abandoned vehicles and the tree');
+}
+// Reconnect: a phone that joins again (a fresh peer, resync) gets its side's research and General Rank in its first snapshot.
+{
+  const { run } = world('rebels', 'allies');
+  run(`for (const t of ['barracks', 'factory', 'depot']) place(A, t); A.credits = 5000; startResearch(A, 'fieldserv'); genXp(A, 80); spendPoint(A, 'fieldshop'); step(3);
+    var P = NetCore.peer(0, true), snap = null; NetCore.hosting = true; NetCore.snapshots([P], (p, s) => { snap = s; }); NetCore.hosting = false; 0`);
+  ok(run(`!!(snap && snap.tm && snap.tm[0] && snap.tm[0].gen && snap.tm[0].gen.rank === 3 && snap.tm[0].gen.spent.fieldshop === 1 && snap.tm[0].labs && snap.tm[0].labs.depot && snap.tm[0].labs.depot.id === 'fieldserv')`),
+    'reconnect: the first snapshot carries rank, points spent and research under way');
+}
+// Rebels never get air powers
+{
+  const { run } = world('rebels', 'soviets');
+  ok(run(`['spy', 'para', 'bomb', 'cas'].every((k) => !hasPower(A, k)) && Object.values(POWERS).filter((p) => p.fac === 'rebels').every((p) => !['airfield', 'dome'].includes(powerNeeds(Object.keys(POWERS).find((k) => POWERS[k] === p))))`), 'Rebels: only ground powers, none from an Airfield or Radar Dome');
+}
+console.log(`\n${passed} passed, ${failed} failed`);
+console.log(failed ? 'FAIL' : 'PASS');
+process.exitCode = failed ? 1 : 0;

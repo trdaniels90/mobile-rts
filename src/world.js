@@ -111,6 +111,7 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
   }
   updatePower();
   revealAround();
+  if (typeof genWorld === 'function') genWorld();   // (rank.js: General Rank strikes, the prototype's abandoned vehicles)
   return G;
 }
 // Which side this device shows. Switching it redraws the map from that side's view.
@@ -2283,6 +2284,7 @@ function addUnit(type, team, x, y) {
   if (d.cls === 'air') { u.ammo = d.weapon ? d.weapon.ammo : 0; u.aam = d.weapon2 ? d.weapon2.ammo : 0; u.guns = d.gun ? d.gun.runs : 0; u.flares = d.flares || 0; u.alt = 0; u.as = 'takeoff'; u.rt = 0; u.passT = 0; u.speedCur = 0; }
   G.entities.push(u); G.byId.set(u.id, u);
   if (team.upgrades) researchHp(u);   // (research: more max health for this type, UPGRADES fx.hp)
+  if (team.gen && typeof genNewUnit === 'function') genNewUnit(u, team);   // (rank.js: General Rank training)
   return u;
 }
 
@@ -2502,7 +2504,8 @@ function knownTo(tid, b) {
 const CAMO_DETECT = CELL * 3, CAMO_REVEAL = 4;
 // A Submarine (`sub`) is hidden the same way while submerged (exposed: SUB_REVEAL s after it fires or is hit, or with an enemy
 // ship that has `detect`, or a Naval Yard or Submarine Pen, within SUB_DETECT: updateSub).
-const camoHidden = (b, viewer) => (b.kind === 'bld' ? !!b.def.camo : b.kind === 'unit' && !!b.def.sub) && !alliedSides(b.team, viewer) && !b.exposed;
+// (also a unit under a Convoy Screen, rank.js: screenT, until it fires)
+const camoHidden = (b, viewer) => (b.kind === 'bld' ? !!b.def.camo : b.kind === 'unit' && (!!b.def.sub || b.screenT > G.t)) && !alliedSides(b.team, viewer) && !b.exposed;
 const targetable = (team, b) => knownTo(team, b) && !camoHidden(b, team);
 // The win rule: production buildings keep a side in the fight, and so does a Mobile Construction Yard
 // still driving. Once a side has no production building left, the enemy knows where its Mobile
@@ -3354,6 +3357,7 @@ function fireWeapon(src, w, t, follow) {
   src.fireT = w.proj === 'grenade' ? 0.35 : 0.1;
   src.shots = (src.shots || 0) + 1;
   src.shotAt = G.t;   // the gun's recoil (art.js recoil)
+  if (src.screenT) src.screenT = 0;   // (a Convoy Screen breaks when the unit fires: rank.js)
   if (src.def && src.def.sub) { src.revealT = SUB_REVEAL; src.exposed = true; }   // a Submarine surfaces to fire   // online copies light their own muzzle flash when this changes (net.js)
   if (w.sound === 'redeye' && src.cls === 'inf') src.aaUntil = G.t + 1.1;
   if (src.kind === 'unit' && src.def.setup) {   // MG Team: a puff of smoke from the muzzle every round, and the hot barrel smoking on after a burst
@@ -4152,9 +4156,11 @@ function kill(e, attacker, wh, from) {
     if (e.kind === 'unit') st.killed++; else st.bldKilled++;
     // Kill bounty (OpenRA's GivesBounty, owner 2026-12-01, both modes): the killer's side gets back a share of what it destroyed.
     // A sold building never comes here (no attacker). The host alone pays; a guest's credits arrive in a snapshot.
-    if (!G.remote && e.def.cost) { const n = Math.floor(e.def.cost * KILL_BOUNTY); G.teams[attacker.team].credits += n; if (n > 0) bountyText(attacker.team, e.x, e.y, n); }
+    // General Rank (rank.js genPays): none for units a command power made, nor for kills by command powers.
+    if (!G.remote && e.def.cost && (typeof genPays !== 'function' || genPays(e, attacker))) { const n = Math.floor(e.def.cost * KILL_BOUNTY); G.teams[attacker.team].credits += n; if (n > 0) bountyText(attacker.team, e.x, e.y, n); }
     if (attacker.kind === 'unit') { attacker.kills = (attacker.kills || 0) + 1; attacker.killWorth = (attacker.killWorth || 0) + (e.def.cost || 0); promote(attacker); }
   }
+  if (typeof genKill === 'function') genKill(e, attacker);   // (rank.js: General Rank XP, once per death)
   if (e.kind === 'unit' && e.def.deploys === 'cy' && team.isAI && typeof aiLog === 'function') aiLog(team, 'mcv lost', { why: aiMcvJob(e) });   // (ai.js: a computer's base moves)
   if (e.kind === 'bld' && e.sellT <= 0) {
     team.stats.bldLost++;
@@ -6130,7 +6136,7 @@ const routeUnit = (u) => !!u && u.kind === 'unit' && u.alive && !u.def.scripted 
   (u.cls === 'veh' && u.def.armor === 'light' && !u.def.naval && !u.def.harvester && !u.def.deploys && !u.def.apc && !u.def.ferry && !u.def.noRoute && u.type !== 'mcv'));   // (noRoute: the Radar Truck, first test)
 // The other post of the pair (the side's first two, by id), or null.
 function routePartner(team, p) {
-  const posts = buildingsOf(team.id).filter((b) => b.def.route && b.sellT <= 0).sort((a, b) => a.id - b.id).slice(0, 2);
+  const posts = buildingsOf(team.id).filter((b) => b.def.route && !b.fwd && b.sellT <= 0).sort((a, b) => a.id - b.id).slice(0, 2);
   if (posts.length < 2 || !posts.includes(p)) return null;
   return posts[0] === p ? posts[1] : posts[0];
 }
@@ -6188,8 +6194,8 @@ function routeEnter(team, u, p, q) {
   if (g && g.from !== p.id) return false;   // a group is gathering at the other end
   const used = g ? g.units.reduce((s, r) => s + r.slots, 0) : 0;
   if (used + routeSlots(u) > ROUTE.room) return false;
-  if (!g) g = R.gather = { from: p.id, to: q.id, units: [], until: 0 };
-  g.units.push({ type: u.type, hp: u.hp, rank: u.rank || 0, kills: u.kills || 0, kw: u.killWorth || 0, born: u.born, slots: routeSlots(u) });
+  if (!g) g = R.gather = { from: p.id, to: (typeof genRouteExit === 'function' ? genRouteExit(team, q) : q).id, units: [], until: 0 };   // (a Forward Exit: rank.js)
+  g.units.push({ type: u.type, hp: u.hp, rank: u.rank || 0, kills: u.kills || 0, kw: u.killWorth || 0, born: u.born, slots: routeSlots(u), gen: !!u.gen });
   g.until = G.t + ROUTE_GATHER;
   u.alive = false;   // underground (made again when it comes out); not a loss
   hooks.sfx('place', p.x, p.y);
@@ -6214,7 +6220,7 @@ function routeExitCell(b, taken) {
 }
 function routeEmerge(team, b, r, c) {
   const p = cellCenter(c), u = addUnit(r.type, team, p.x, p.y);
-  team.stats.units--;   // (counted when it was trained)
+  if (r.gen) u.gen = true; else team.stats.units--;   // (counted when it was trained; a power's militia never was: rank.js)
   u.hp = Math.min(u.maxHp, r.hp); u.rank = r.rank || 0; u.kills = r.kills || 0; u.killWorth = r.kw || 0; u.born = r.born;
   u.face = u.tface = Math.atan2(p.y - b.y, p.x - b.x);
   u.outT = G.t; u.outX = b.x; u.outY = b.y;   // (drawn coming up out of the post: art.js drawUnit)
@@ -6372,10 +6378,11 @@ function clampAir(u) { u.x = Math.max(8, Math.min(WORLD - 8, u.x)); u.y = Math.m
 
 // --- Airfield support powers ---------------------------------------------------
 // A power with `upgrade` (Close Air Support) is only there once that Tech Center upgrade is researched; it charges from then on.
-const hasPower = (team, key) => !POWERS[key].upgrade || hasUpgrade(team, POWERS[key].upgrade);
-function powerReady(team, key) { return hasBuilt(team, 'airfield') && hasPower(team, key) && (team.powers[key] || 0) >= POWERS[key].charge; }
+// General Rank (rank.js genPowerOk): a power in the side's tree only once bought; the new powers charge from their own building (powerBase).
+const hasPower = (team, key) => genPowerOk(team, key);
+function powerReady(team, key) { return powerBase(team, key) && hasPower(team, key) && (team.powers[key] || 0) >= POWERS[key].charge; }
 // How many close air support planes fly in: the highest tier researched (cas1 to cas3).
-const casPlanes = (team) => hasUpgrade(team, 'cas3') ? 3 : hasUpgrade(team, 'cas2') ? 2 : 1;
+const casPlanes = (team) => genActive(team) && genPowerNode(team, 'cas') ? powerTierOf(team, 'cas') : hasUpgrade(team, 'cas3') ? 3 : hasUpgrade(team, 'cas2') ? 2 : 1;   // (the Allies: Air Strike I-III)
 // Close Air Support shot down (owner, 2026-11-22, both modes): when every plane of a strike is shot down (none flies home), the
 // power takes CAS_LOST_PEN seconds longer to charge (240 s becomes 360 s from the launch). team.powerPen[key]: the extra
 // seconds this charge carries (the sidebar shows the bar over the longer time); cleared when it is ready or used.
@@ -6390,9 +6397,8 @@ function casLost(u) {
   say(team.id, 'Air support lost: it will take longer to be ready');
 }
 function updatePowers(team, dt) {
-  if (!hasBuilt(team, 'airfield')) return;
   for (const [key, p] of Object.entries(POWERS)) {
-    if (!hasPower(team, key)) continue;
+    if (!powerBase(team, key) || !hasPower(team, key)) continue;
     if ((team.powers[key] || 0) >= p.charge) continue;
     team.powers[key] = Math.min(p.charge, (team.powers[key] || 0) + dt * (team.low ? 0.5 : 1));
     if (team.powers[key] >= p.charge) { notify(team, 'pw' + key, p.ready, 1); if (team.powerPen) delete team.powerPen[key]; }
@@ -6401,22 +6407,30 @@ function updatePowers(team, dt) {
 // The plane takes off from behind its own base and flies straight over the target.
 function launchPower(team, key, x, y) {
   if (!powerReady(team, key)) return false;
+  if (POWERS[key].fac) { if (!genLaunch(team, key, x, y)) return false; team.powers[key] = 0; return true; }   // (General Rank's own powers: rank.js)
   team.powers[key] = 0;
   const type = key === 'spy' ? 'spyplane' : key === 'para' ? 'transport' : key === 'cas' ? CAS_PLANE[team.faction] : 'bomber';
   const hx = (team.start.cx + 0.5) * CELL, hy = (team.start.cy + 0.5) * CELL;
   const a = Math.atan2(y - hy, x - hx), back = Math.hypot(x - hx, y - hy) + 260;
   // With the Airborne division upgrade (para2) a second transport flies alongside, 70 px to one side and a little behind.
   // Close air support: 1 to 3 planes by tier, the lead in the middle and the others 60 px to either side, a little behind; each works its own part of the area.
-  const planes = key === 'para' && hasUpgrade(team, 'para2') ? [0, 1] : key === 'cas' ? [0, 1, 2].slice(0, casPlanes(team)) : [0];
+  // General Rank bombers (rank.js): the Allies' Heavy Bombing Run along a marked corridor; the Soviets' Carpet Bombing, two bombers over a marked area.
+  const BP = key === 'bomb' && genActive(team) && genPowerNode(team, 'bomb') ? (team.faction === 'soviets' ? 'carpet' : 'corridor') : null;
+  const planes = key === 'para' && hasUpgrade(team, 'para2') ? [0, 1] : key === 'cas' ? [0, 1, 2].slice(0, casPlanes(team)) : BP === 'carpet' ? [0, 1] : [0];
   const strike = key === 'cas' ? { team: team.id, n: planes.length, lost: 0 } : null;   // (casLost: all shot down, a longer recharge)
   if (team.powerPen) delete team.powerPen[key];
   for (const i of planes) {
-    const cas = key === 'cas', side = cas ? [0, 60, -60][i] : i ? 70 : 0, lag = cas ? (i ? 45 : 0) : i ? 50 : 0, nx = -Math.sin(a) * side, ny = Math.cos(a) * side;
+    const cas = key === 'cas', side = cas ? [0, 60, -60][i] : BP === 'carpet' ? [-45, 45][i] : i ? 70 : 0, lag = cas ? (i ? 45 : 0) : i ? 50 : 0, nx = -Math.sin(a) * side, ny = Math.cos(a) * side;
     const u = addUnit(type, team, x + nx - Math.cos(a) * (back + lag), y + ny - Math.sin(a) * (back + lag));
     u.face = u.tface = a; u.alt = JET_ALT; u.as = 'fly';
     u.order = { type: 'flight' };
     u.flight = { key, tx: x + nx, ty: y + ny, done: false, bombs: 0, bombT: 0 };
+    if (BP) { const C = POWERS.bomb[BP], len = BP === 'carpet' ? C.r * 2 : C.len; Object.assign(u.flight, { n: C.bombs, from: -len / 2, gap: len / C.bombs / u.def.speed }); }
     if (cas) Object.assign(u.flight, { ax: x + nx, ay: y + ny, pass: 0, msl: u.def.msl.ammo, fired: 0, mslT: 0, gunDone: false, phase: 'in', strike });
+  }
+  if (BP) {   // the target cue, from now until the bombs fall
+    const C = POWERS.bomb[BP], eta = Math.max(C.warn, (Math.hypot(x - hx, y - hy) + 260 - (BP === 'carpet' ? C.r : C.len / 2)) / UNIT_DEFS.bomber.speed);
+    genWarn(team, BP === 'carpet' ? { shape: 'circle', x, y, r: C.r, life: eta + 2, lead: eta, say: 'Warning: bombers incoming' } : { shape: 'line', x, y, a, len: C.len, wid: C.wid, life: eta + 2, lead: eta, say: 'Warning: bombers incoming' });
   }
   return true;
 }
@@ -6497,23 +6511,23 @@ function updateFlight(u, dt) {
   } else if (f.key === 'para' && !f.done && past >= -8) {
     f.done = true;
     dropTroops(u, f.tx, f.ty);
-  } else if (f.key === 'bomb' && f.bombs < POWERS.bomb.bombs && past >= -90) {
+  } else if (f.key === 'bomb' && f.bombs < (f.n || POWERS.bomb.bombs) && past >= (f.from !== undefined ? f.from : -90)) {   // (General Rank patterns: n bombs from `from`, gap s apart)
     f.bombT -= dt;
     if (f.bombT <= 0) {
-      f.bombT = 0.085; f.bombs++;
+      f.bombT = f.gap || 0.085; f.bombs++;
       G.projectiles.push({ kind: 'bomb', team: u.team, from: u, w: POWERS.bomb.bomb, tx: u.x, ty: u.y, x: u.x, y: u.y - JET_ALT, z: JET_ALT, t: 0, dur: 0.55 });
     }
   }
   if (past > 600) u.alive = false;   // flown off: gone without a wreck
 }
 function dropTroops(plane, x, y) {
-  const team = G.teams[plane.team], squad = POWERS.para.squad[team.faction];
+  const team = G.teams[plane.team], squad = paraSquad(team);   // (General Rank tiers: rank.js)
   squad.forEach((type, i) => {
     const a = i / squad.length * Math.PI * 2, r = squad.length > 8 ? 22 : 16;
     const c = nearestFreeCell(cellOfPos(x + Math.cos(a) * r, y + Math.sin(a) * r), 5);
     if (c < 0) return;
     const p = cellCenter(c), u = addUnit(type, team, p.x + (Math.random() - 0.5) * 8, p.y + (Math.random() - 0.5) * 8);
-    u.chute = 1.3 + i * 0.14;
+    u.chute = 1.3 + i * 0.14; u.gen = true;   // (made by a power: no XP or bounty for killing them, rank.js)
     setHunt(u); u.raider = true;   // once down, they wreck the nearest structures, one after another
   });
 }
@@ -6564,6 +6578,7 @@ function updateBuilding(b, dt) {
   tickBurst(b, dt);
   b.cd = Math.max(0, b.cd - dt);
   if (w.needsPower && team.low) return;
+  if (b.supT > G.t) return;   // (Electronic Suppression, rank.js)
   b.think -= dt;
   if (b.think <= 0) {
     b.think = 0.3;
@@ -6627,7 +6642,7 @@ function canPlace(team, type, cx, cy, gap) {
     if (!b.alive || b.kind !== 'bld') continue;
     if (gap && cx < b.cx + b.w + gap && cx + d.w + gap > b.cx && cy < b.cy + b.h + gap && cy + d.h + gap > b.cy) return false;
     const reach = b.def.buildRadius || BUILD_RANGE;
-    if (b.team === team.id && cx <= b.cx + b.w + reach && cx + d.w >= b.cx - reach && cy <= b.cy + b.h + reach && cy + d.h >= b.cy - reach) near = true;
+    if (b.team === team.id && !b.fwd && cx <= b.cx + b.w + reach && cx + d.w >= b.cx - reach && cy <= b.cy + b.h + reach && cy + d.h >= b.cy - reach) near = true;
   }
   if (d.route && !near) near = routeSpotOk(team, cx, cy, d);   // a Route Post: anywhere uncovered, away from enemy structures
   // The computer never builds where the exit is walled in (trees, rocks, water, buildings): Ore Trucks would be stuck.
@@ -6684,6 +6699,7 @@ function available(team, type) {
   const d = defOf(type);
   if (!d.factions.includes(team.faction)) return false;
   if (d.upgrade && !hasUpgrade(team, d.upgrade)) return false;   // a unit a Tech Center upgrade unlocks (the Comanche)
+  if (d.gen && !(typeof genHas === 'function' && genHas(team, d.gen))) return false;   // a General Rank unit (rank.js)
   if (UNIT_DEFS[type]) return hasBuilt(team, d.producer) && (d.req || []).every((r) => hasBuilt(team, r));
   if (d.max && buildingsOf(team.id).filter((b) => b.type === type).length >= d.max) return false;   // (the Rebels' Route Posts: a pair)
   return hasBuilt(team, 'cy') && reqOf(d, team.faction).every((r) => hasBuilt(team, r));
@@ -7427,6 +7443,7 @@ function update(dt) {
   if (DS) lapD('sep');
   if (!G.remote) for (const t of G.teams) if (t.wipe) tickWipe(t);
   updateProjectiles(dt);
+  if (typeof updateGen === 'function') updateGen(dt);   // (rank.js)
   if (G.smokes && G.smokes.length) updateSmokes(dt);
   if (DS) lapD('proj');
   if (DS) DS.pathN += Math.min(8, G.pathQueue.length);

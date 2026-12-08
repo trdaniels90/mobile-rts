@@ -55,10 +55,13 @@ Supabase.
 | `tesla-tank.js` | Headless: the Tesla Tank's upgrade, bolt, damage, and no shots at aircraft |
 | `tank-destroyer.js` | Headless: the Tank Destroyer needs a Tech Center, turns its hull to aim, out-ranges a tank, little to infantry, no shots at aircraft, a duel with a Heavy Tank |
 | `mobile-sam.js` | Headless: the Mobile SAM needs a War Factory, never fires at ground units, shoots down a helicopter |
-| `comanche.js` | Headless: Tech Center research (cost, refund, kept, one at a time), the Comanche's pads, bays, lock-on, missiles for tanks only, gun after, stand-off, staged fights |
+| `comanche.js` | Headless: Comanche research at the Helicopter Base (needs a Tech Center: held without one, refund on cancel, kept once done), the Comanche's pads, bays, lock-on, missiles for tanks only, gun after, stand-off, staged fights |
 | `ai-lift.js` | Headless: a Normal 1 v 1 per personality (first air assault, how many, kind, soldiers landed and alive 60 s later), and a turtle reinforcing an outlying refinery |
 | `transport.js` | Headless: transport helicopters (board, drop, park, UNLOAD HERE), Air Assault's balanced pick, shot down with troops aboard, a forged online order, the computer's air assault |
-| `cas.js` | Headless: Close Air Support tiers (needs Tech Center, Airfield, the tier before), the power, strikes by 1-3 planes on a tank column |
+| `cas.js` | Headless: Close Air Support tiers (Soviet research by default since General Rank; the Allies' Air Strike tiers are in generals.js) (needs Tech Center, Airfield, the tier before), the power, strikes by 1-3 planes on a tank column |
+| `generals.js` | Headless: research at each building (parallel, refunds, held, stalled, kept, effects, save/load, old saves) and General Rank (XP, once per death, exclusions, ranks, points, tiers, refusals) and every command power (cues, charge kept on bad targets, recharge, generated units once, Forward Exit, Convoy Screen, Suppression, Salvage cap, Seizure), reconnect snapshot |
+| `generals-ui.js` | Browser, PC 1440x900 and emulated iPhone 13 landscape, each faction: the research card, the General Rank button and panel with its confirm step, a power bought, called from the sidebar and launched on the map; captures with a shots dir |
+| `generals-timing.js` | Headless, computer v computer (Hard), each pairing: first armour, first promotion, first strike, first capstone; a measurement |
 | `apc.js` | Headless: APCs: boarding (5 of 6), unloading, a forged online order, about half escape a destroyed APC at half health; Engineer capture; a computer 1 v 1 with APCs and Engineer raids |
 | `pvp-hardening.js` | A dropped connection (hold, reconnect, resync), a phone going to sleep, surrender, rematch, and an opponent who never returns |
 

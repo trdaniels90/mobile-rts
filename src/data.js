@@ -224,6 +224,26 @@ const UNIT_DEFS = {
   // earlier (Vehicle Works + Operations Compound, no Tech Center). Fragile: it needs an escort. `scoot`: for `t` s after each
   // round it drives `mul` times as fast (world.js moveUnit), so it can fire and get out before the reply lands. Its own model: a
   // flatbed truck with the tube in a sandbagged bed (models.js).
+  // General Rank specialists (rank.js GEN_TREE `unit`): trained only once the side has spent a point on them.
+  // Scout Marksman (Allies, rank 3): a scoped rifle that sees far, between the Rifle Infantry and the Sniper (no Tech Center).
+  marksman: {
+    name: 'Scout Marksman', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['allies'], gen: 'marksman', look: 'marksman',
+    cost: 450, hp: 50, armor: 'inf', speed: 32, sight: 8, r: 5,
+    weapon: { dmg: 70, rof: 2.4, range: 190, wh: 'SN', proj: 'bullet', sound: 'sniper' },
+  },
+  // Salvager (Rebels, rank 3, Vehicle Seizure): a pistol and a toolbag; claims neutral abandoned vehicles (rank.js commandSeize).
+  salvager: {
+    name: 'Salvager', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['rebels'], gen: 'seize', look: 'salvager', seize: 3,
+    cost: 300, hp: 35, armor: 'inf', speed: 34, sight: 5, r: 5,
+    weapon: { dmg: 8, rof: 1.2, range: 80, wh: 'RF', proj: 'bullet' },
+  },
+  // Rocket Battery (Soviets, rank 3 doctrine): a truck with a rack of six rockets rippled at structures. Slow and fragile; the V2
+  // hits once and hard from further, the Battery a little closer with a spread salvo every 9 s.
+  rbat: {
+    name: 'Rocket Battery', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['dome', 'tech'], factions: ['soviets'], gen: 'rbat', draw: 'arty', fixed: true,
+    cost: 1000, hp: 140, armor: 'light', speed: 40, turn: 2, sight: 5, r: 9, size: { len: 20, wid: 12, tur: 0, barrel: 10, tz: 12 },
+    weapon: { dmg: 45, rof: 9, range: 300, wh: 'HE', proj: 'rocket', burst: 6, gap: 0.25, splash: 18, spread: 22 },
+  },
   mortar: {
     name: 'Mortar Truck', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['ops'], factions: ['rebels'], draw: 'arty', fixed: true, scoot: { t: 4, mul: 1.5 },
     cost: 550, hp: 120, armor: 'light', speed: 60, turn: 2.4, sight: 5, r: 8, size: { len: 18, wid: 12, tur: 0, barrel: 11, tz: 14 },
@@ -485,6 +505,27 @@ const POWERS = {
   // fire homing missiles at vehicles in the area (r px round the target), then make gun runs with their anti-tank cannon; `passes` runs each.
   cas:  { name: 'Close Air Support', charge: 240, ready: 'Air support ready', upgrade: 'cas1', r: 225, passes: 2 },
 };
+// General Rank command powers (rank.js), on the same tray, charge and targeting as the Airfield's. `fac`: the side that has it (the
+// General Rank tree gives it); `needs`: the finished building it charges from; `warn`: seconds between the target cue (seen by
+// anyone who sees the spot, and by the target's side) and the first hit; `tiers`: one dimension that grows per tier.
+Object.assign(POWERS, {
+  barrage:  { name: 'Artillery Barrage', fac: 'soviets', needs: 'dome', charge: 180, ready: 'Barrage ready', warn: 3, r: 70,
+              shells: [12, 18, 24], over: 4, shell: { dmg: 70, wh: 'ART', splash: 22 }, icon: 'v2rl' },
+  erepair:  { name: 'Emergency Repair', fac: 'soviets', needs: 'factory', charge: 150, ready: 'Emergency repair ready', r: 110,
+              heal: [0.3, 0.45, 0.6], over: 6, icon: 'htank' },
+  saturate: { name: 'Saturation Barrage', fac: 'soviets', needs: 'dome', charge: 300, ready: 'Saturation barrage ready', warn: 5, r: 150,
+              shells: [60], over: 20, shell: { dmg: 70, wh: 'ART', splash: 22 }, icon: 'v2rl' },
+  suppress: { name: 'Electronic Suppression', fac: 'allies', needs: 'dome', charge: 300, ready: 'Suppression ready', warn: 3, r: 150, dur: 12, icon: 'dome' },
+  fieldshop:{ name: 'Field Workshop', fac: 'rebels', needs: 'factory', charge: 120, ready: 'Field workshop ready', r: 90, rate: 0.02, dur: 15, icon: 'skirm' },
+  tunnel:   { name: 'Tunnel Reinforcements', fac: 'rebels', needs: 'route', charge: 90, ready: 'Tunnel reinforcements ready', squad: [2, 3, 4], icon: 'route' },
+  fwdexit:  { name: 'Forward Exit', fac: 'rebels', needs: 'route', charge: 240, ready: 'Forward exit ready', life: 45, icon: 'route' },
+  screen:   { name: 'Convoy Screen', fac: 'rebels', charge: 120, ready: 'Convoy screen ready', r: 100, n: 4, dur: 5, icon: 'skirm' },
+});
+// Tiers of the Airfield powers under General Rank: paratroopers per squad, Air Strike planes; and the bombers' patterns (Allied Heavy
+// Bombing Run: a marked corridor; Soviet Carpet Bombing: a marked area).
+POWERS.para.size = [10, 13, 16];
+POWERS.bomb.corridor = { len: 300, wid: 40, warn: 3, bombs: 14 };
+POWERS.bomb.carpet = { r: 110, warn: 3, planes: 2, bombs: 9 };
 // Hidden Routes (Rebels, PROTOTYPE): how many a transfer takes (`room`: infantry count 1, light vehicles VEH), how long they are
 // underground (`delay` s), how long before the pair can be used again (`cool` s, from departure), how far from an enemy structure a
 // post may stand (`clear` cells), and how long a blocked exit may hold units (`hold` s) before they go back to the entrance.

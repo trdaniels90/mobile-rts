@@ -2297,3 +2297,68 @@ function aiResearch(team, c, money) {
     if (canResearch(team, id) && !labsOf(team)[u.at]) { startResearch(team, id); money -= u.cost; }
   }
 }
+
+// --- General Rank (rank.js) for the computer -----------------------------------------------------------------------------------
+// Each faction's command build, in order (tiers repeat the id; a step its rank does not allow yet keeps the point for it). Rank 1:
+// a training or the faction's first power; rank 3: its strikes and support; rank 5: the capstones, then what is left.
+const AI_GENERAL = {
+  allies: ['lightarmor', 'para', 'airstrike', 'airstrike', 'heavybomb', 'suppress', 'para', 'recon', 'marksman', 'airstrike', 'para'],
+  soviets: ['siege', 'barrage', 'erepair', 'barrage', 'carpet', 'saturate', 'barrage', 'assault', 'rbat', 'erepair', 'erepair'],
+  rebels: ['fieldshop', 'tunnel', 'salvage', 'tunnel', 'fwdexit', 'screen', 'salvage', 'skirmtrain', 'seize', 'tunnel', 'salvage'],
+};
+// Every 2 s (rank.js updateGen): spend a point when one can go, then use the General Rank powers that are ready. (The Airfield powers
+// keep their own logic above: aiStrike, bomb, cas, para.)
+function aiGeneral(team) {
+  if (!genActive(team) || team.out) return;
+  const g = genOf(team);
+  // The plan in order, each entry one more tier of its id: the first step not yet taken is the next; locked by rank, the point is kept.
+  if (g.pts > 0) {
+    const want = {};
+    for (const id of AI_GENERAL[team.faction] || []) {
+      want[id] = (want[id] || 0) + 1;
+      if (genTier(team, id) >= want[id]) continue;
+      if (!genBlock(team, id)) { spendPoint(team, id); aiLog(team, 'general', { id, rank: g.rank }); }
+      break;
+    }
+  }
+  const foe = enemyOf(team);
+  const mine = unitsOf(team.id).filter((u) => !isAirborne(u) && !u.def.scripted);
+  const try_ = (key, x, y) => powerReady(team, key) && launchPower(team, key, x, y) && aiLog(team, 'power', { key });
+  for (const key of ['barrage', 'saturate']) if (powerReady(team, key)) { const t = aiPowerTarget(team, true); if (t) try_(key, t.x, t.y); }
+  for (const key of ['erepair', 'fieldshop']) if (powerReady(team, key)) {
+    const hurt = mine.filter((u) => u.cls === 'veh' && u.hp < u.maxHp * 0.6);
+    let best = null, bn = 0;
+    for (const u of hurt) { const n = hurt.filter((o) => Math.hypot(o.x - u.x, o.y - u.y) < POWERS[key].r).length; if (n > bn) { bn = n; best = u; } }
+    if (best && bn >= (key === 'erepair' ? 2 : 1)) try_(key, best.x, best.y);
+  }
+  if (powerReady(team, 'suppress') && foe) {
+    const defs = buildingsOf(foe.id).filter((b) => b.def.defense && b.def.weapon && targetable(team.id, b));
+    let best = null, bn = 0;
+    for (const b of defs) {
+      const near = mine.filter((u) => Math.hypot(u.x - b.x, u.y - b.y) < CELL * 12).length;   // only while its army is going in
+      const n = defs.filter((o) => Math.hypot(o.x - b.x, o.y - b.y) < POWERS.suppress.r).length;
+      if (near >= 4 && n > bn) { bn = n; best = b; }
+    }
+    if (best) try_('suppress', best.x, best.y);
+  }
+  if (powerReady(team, 'tunnel') && foe && foe.start) {
+    const fx = (foe.start.cx + 0.5) * CELL, fy = (foe.start.cy + 0.5) * CELL;
+    const p = buildingsOf(team.id).filter((b) => b.def.route && b.buildT >= 1 && b.sellT <= 0).sort((a, b) => Math.hypot(a.x - fx, a.y - fy) - Math.hypot(b.x - fx, b.y - fy))[0];
+    if (p && G.t >= routeOf(team).ready) try_('tunnel', p.x, p.y);
+  }
+  if (powerReady(team, 'screen')) {
+    const go = mine.filter((u) => u.order && (u.order.type === 'attackMove' || u.order.type === 'hunt') && !u.target);
+    const lead = go.find((u) => go.filter((o) => Math.hypot(o.x - u.x, o.y - u.y) < POWERS.screen.r).length >= 3);
+    if (lead) try_('screen', lead.x, lead.y);
+  }
+  if (powerReady(team, 'fwdexit') && foe && foe.start) {
+    // ahead of its army: the unit nearest the enemy's base, a few cells back toward home
+    const fx = (foe.start.cx + 0.5) * CELL, fy = (foe.start.cy + 0.5) * CELL, u = mine.sort((a, b) => Math.hypot(a.x - fx, a.y - fy) - Math.hypot(b.x - fx, b.y - fy))[0];
+    if (u && Math.hypot(u.x - fx, u.y - fy) < CELL * 40) {
+      for (let r = 2; r < 8; r++) for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2, x = u.x + Math.cos(a) * r * CELL, y = u.y + Math.sin(a) * r * CELL, d = BUILD_DEFS.route;
+        if (fwdSpotOk(team, Math.floor(x / CELL - d.w / 2 + 0.5), Math.floor(y / CELL - d.h / 2 + 0.5))) { try_('fwdexit', x, y); return; }
+      }
+    }
+  }
+}
