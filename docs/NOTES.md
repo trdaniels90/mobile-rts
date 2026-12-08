@@ -5257,6 +5257,35 @@ keeps completed research when its buildings fall (replaces the owner's 2026-11-1
     Bombing (Soviet) bought +0:32, used +0:28; Forward Exit used +2:34; Screen +2:20. The Allies' first command strike: control Heavy
     Bombing Run 5 of 8, Air Strike 3; candidate Air Strike 5, Heavy Bombing Run 3. The first power fired is the same (Paratroopers 6,
     Spy Plane 2). Results: control 2 battles decided (both Soviets v Rebels on Bridge), candidate none in 25 min.
+- **Round 6 (private playtest setup, release hold):** kinds as in round 5; real-iPhone and human checks PENDING.
+  - **Defaults for the next private playtest:** a page of this branch's build starts at `candidate` pace and drop rule `24`;
+    `?pace=control` and `?drop=32` give the setup before. Without a page (the game server, `server/headless.js` sets `HEADLESS`) the
+    defaults stay control and 32; the server sets the room's pace and rule before each battle (`room.drop`, kept only with
+    `REBELS_TEST`; a public server: control and 32). A release would have to decide the defaults again.
+  - **Drop rule (rank.js `GEN_DROPS`, `G.drop`, `genDropSet`):** one transport 10 / 13 / 16 by Improved Drop tier under either rule;
+    with the Airborne division, per transport `24`: 10 / 11 / 12 (20 / 22 / 24 in all; both tier purchases add soldiers), `32`: 10 / 13 /
+    16 (20 / 26 / 32). Replaces round 5's `PARA_BOTH` cap. Saved (an old save is 32), sent online with `start` and to spectators like the
+    pace. `paraDropText` gives now and after the next tier ("22 → 24 soldiers with Airborne (2 transports × 11 → × 12)"; without Airborne
+    "13 → 16 soldiers; with Airborne 22 → 24"); the Improved Drop choice's description (`paraNodeDesc`) gives the rule's totals.
+    SCRIPTED (generals.js, 134 ok): both orders under both rules, soldiers landed from real drops against the panel's figure (24: tiers
+    first 10 → 13 → 16 → 24, Airborne first 10 → 20 → 22 → 24; 32: 10 → 13 → 16 → 32 and 10 → 20 → 26 → 32), the rule through a save, an
+    old save 32. EMULATED (drop-ui.js, 28 ok): panel (iPhone 13) and tooltip (1440 x 900) at every tier, with and without Airborne.
+    SCRIPTED online (server-rebels.js generals, 30 ok): rule 24 on the server and both phones; the Allied phone, as guest and as host,
+    bought Improved Drop II in its panel, showed "22 → 24 soldiers with Airborne", called a drop: 22 landed on the server and 22 on its
+    screen; the rule kept through a server save. `gate` (4 ok): public configuration plays control and 32. Phone-to-phone play sends the
+    host's rule in `start` the same way (code read; not run: tools/sim/pvp.js is out of date, it waits for a lobby button that is gone).
+  - **Playtest record (rank.js `ptRec`, `ptCombat`, `ptPower`, `ptRefinery`, `ptLines`; `G.log.pt`):** first combat, each side's first
+    rank-3 power used (a rank-3 choice the side bought; the free basic drop does not count) and first capstone used, every power use, each
+    drop's size, every Refinery destroyed with a drop's soldiers in it (killing blow, or a drop soldier hit it in the 20 s before). Saved
+    with the battle; the phones get it only at the end (netcore `s.pt`); the debrief's Scorecard shows it ("Playtest record"); the match
+    report carries it (`stats.pt`). SCRIPTED online: the record reaches both phones only at the end and both debriefs show it.
+  - **Two-player test with stand-ins (tools/sim/playtest.js, SIMULATED: Hard computer in both seats, Allies v Soviets, Bridge and River,
+    starts swapped, seeded, 25 min, 4 battles per setup; times after first combat, which came at 9:38-10:04):** candidate/24: Allied
+    first rank-3 power (Improved Drop) +3:30 to +5:30, capstone (Heavy Bombing Run) +8:37 to +11:37; Soviet first rank-3 (Artillery
+    Barrage) +4:01 to +5:02, capstone (Carpet Bombing) +7:05 to +8:58. control/32: Allied rank-3 the same, capstone +6:23 to +7:48;
+    Soviet rank-3 +5:27 to +6:32, capstone +6:13 to +7:11. Refineries destroyed by a drop: candidate/24 Allied drops 0, Soviet drops
+    (2 x 10, the Soviets have no Improved Drop) 7; control/32 Allied 1 (a 32 drop on River), Soviet 3. No battle decided in 25 min. The
+    record survived a save and load in every battle. Human results: PENDING.
 - **The computer:** `AI_GENERAL` per faction (ai.js `aiGeneral`, every 2 s from `updateGen`): the plan in order, keeping a point when the next
   step is locked by rank; it uses the new powers (barrage at the thickest base, repair on clusters of damaged vehicles, suppression when 4+
   of its units are near enemy defences, tunnel at the post nearest the enemy, screen on attacking groups, a forward exit ahead of its army).
