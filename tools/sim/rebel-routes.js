@@ -1,0 +1,79 @@
+// The Rebel computer's Hidden Routes in ordinary matches (round 4), headless: computer against computer (Hard), the Rebels against the
+// Allies and the Soviets, each played with the starts swapped, on each map given, up to `min` minutes. Nothing is staged: no posts, no
+// XP, no money. A measurement (no PASS or FAIL, except that nothing throws and every post the computer places is legal).
+//   node tools/sim/rebel-routes.js <repo> [maps=bridge,river] [min=20] [part=0/1]   -> one RROW line (JSON) per Rebel side
+//   node tools/sim/rebel-routes.js --sum <log>...                                     -> the table
+// Per Rebel side: each Route Post placed (time, cell, distance from its base and share of the way to the enemy's, and the legality
+// checks made at that moment: every footprint cell uncovered by the side, and no enemy structure within ROUTE.clear cells unless the
+// post is in its own build radius), when the pair was first linked, each transfer (time, units in, units out at the far end), Tunnel
+// Reinforcements and Forward Exit (bought, first used, uses), the posts lost, and the result.
+const fs = require('fs');
+const mmss = (t) => (t === null || t === undefined ? '-' : `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`);
+if (process.argv[2] === '--sum') {
+  const rows = [];
+  for (const f of process.argv.slice(3)) for (const l of fs.readFileSync(f, 'utf8').split('\n')) if (l.startsWith('RROW ')) rows.push(JSON.parse(l.slice(5)));
+  const n = rows.length, has = (f) => rows.filter(f).length, med = (a) => { const v = a.filter((x) => x != null).sort((p, q) => p - q); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
+  console.log(`${n} Rebel sides (${[...new Set(rows.map((r) => r.map))].join(', ')}; against ${[...new Set(rows.map((r) => r.foe))].join(', ')})`);
+  console.log(`home post built: ${has((r) => r.posts.length >= 1)}/${n}, median ${mmss(med(rows.map((r) => r.posts[0] && r.posts[0].t)))}`);
+  console.log(`forward post built: ${has((r) => r.posts.length >= 2)}/${n}, median ${mmss(med(rows.map((r) => r.posts[1] && r.posts[1].t)))}; median share of the way to the enemy ${med(rows.map((r) => r.posts[1] && r.posts[1].way))}`);
+  console.log(`every post legal when placed: ${rows.every((r) => r.posts.every((p) => p.legal))} (${rows.reduce((s, r) => s + r.posts.length, 0)} posts)`);
+  console.log(`pair linked: ${has((r) => r.linked !== null)}/${n}, median ${mmss(med(rows.map((r) => r.linked)))}`);
+  console.log(`a transfer made (units out at the far end): ${has((r) => r.transfers.some((x) => x.out > 0))}/${n}; transfers per side median ${med(rows.map((r) => r.transfers.length))}, total ${rows.reduce((s, r) => s + r.transfers.length, 0)}; first median ${mmss(med(rows.map((r) => r.transfers[0] && r.transfers[0].t)))}`);
+  for (const k of ['tunnel', 'fwdexit']) console.log(`${k}: bought ${has((r) => r.pw[k].buy !== null)}/${n}, used ${has((r) => r.pw[k].uses > 0)}/${n} (uses ${rows.reduce((s, r) => s + r.pw[k].uses, 0)}), first use median ${mmss(med(rows.map((r) => r.pw[k].act)))}`);
+  console.log(`tunnel or forward exit used: ${has((r) => r.pw.tunnel.uses + r.pw.fwdexit.uses > 0)}/${n}; posts lost ${rows.reduce((s, r) => s + r.lost, 0)}`);
+  for (const r of rows) console.log(`  ${r.game}: posts ${r.posts.map((p) => `${mmss(p.t)} way ${p.way}`).join(', ') || 'none'}; linked ${mmss(r.linked)}; transfers ${r.transfers.map((x) => `${mmss(x.t)} ${x.in}->${x.out}`).join(', ') || 'none'}; tunnel ${r.pw.tunnel.uses}, fwdexit ${r.pw.fwdexit.uses}; rank ${r.rank}; ${r.end}`);
+  process.exit(0);
+}
+const [root, mapsArg = 'bridge,river', minArg = '20', part = '0/1'] = process.argv.slice(2);
+const vm = require('vm'), headless = require(root + '/server/headless.js');
+const [pi, pn] = part.split('/').map(Number);
+const games = [];
+for (const map of mapsArg.split(',')) for (const foe of ['allies', 'soviets']) for (const swap of [false, true]) games.push({ map, a: swap ? foe : 'rebels', b: swap ? 'rebels' : foe, foe, seed: 4100 });
+let thrown = 0, illegal = 0;
+games.forEach((g, gi) => {
+  if (gi % pn !== pi) return;
+  const ctx = headless.load(), run = (x) => vm.runInContext(x, ctx);
+  run(`newWorld('${g.a}', 'hard', ${g.seed}, 0, false, '${g.map}', [{ faction: '${g.a}', ally: 0, ai: true, diff: 'hard' }, { faction: '${g.b}', ally: 1, ai: true, diff: 'hard' }]);
+    G.teams.forEach((t) => { t.isAI = true; t.auto = true; });
+    var RB = G.teams.find((t) => t.faction === 'rebels'), FO = G.teams.find((t) => t !== RB);
+    var X = { posts: [], linked: null, transfers: [], pw: { tunnel: { buy: null, act: null, uses: 0 }, fwdexit: { buy: null, act: null, uses: 0 } }, lost: 0 };
+    var ab = addBuilding; addBuilding = function (type, team, cx, cy) {
+      if (type === 'route' && team === RB) {
+        const d = BUILD_DEFS.route, fog = G.fog[RB.id]; let unc = true;
+        for (let y = cy; y < cy + d.h; y++) for (let x = cx; x < cx + d.w; x++) if (!fog[idx(x, y)]) unc = false;
+        const clear = routeSpotOk(RB, cx, cy, d), ok = canPlace(RB, 'route', cx, cy, 0);
+        const near = buildingsOf(RB.id).some((b) => !b.fwd && b.type !== 'route' && cx <= b.cx + b.w + (b.def.buildRadius || BUILD_RANGE) && cx + d.w >= b.cx - (b.def.buildRadius || BUILD_RANGE) && cy <= b.cy + b.h + (b.def.buildRadius || BUILD_RANGE) && cy + d.h >= b.cy - (b.def.buildRadius || BUILD_RANGE));
+        const st = RB.start, fs = FO.start, far = Math.hypot(fs.cx - st.cx, fs.cy - st.cy);
+        X.posts.push({ t: Math.round(G.t), cx, cy, home: +Math.hypot(cx - st.cx, cy - st.cy).toFixed(1), way: +(1 - Math.hypot(fs.cx - cx, fs.cy - cy) / far).toFixed(2), uncovered: unc, clear, near, legal: ok && (near || (unc && clear)) });
+      }
+      const b = ab.apply(this, arguments);
+      if (type === 'route' && team === RB && b) b.rrWatch = true;
+      if (type === 'route' && team === RB && b) setTimeout0.push(b);
+      return b;
+    };
+    var re = routeEmerge; routeEmerge = function (team, b, r, c) { const u = re.apply(this, arguments); if (team === RB && !r.gen) { const l = X.transfers[X.transfers.length - 1]; if (l && G.t >= l.t) l.out++; } return u; };
+    var rn = routeEnter; routeEnter = function (team, u, p, q) { const had = routeOf(team).gather, r = rn.apply(this, arguments); if (r && team === RB) { if (!had) X.transfers.push({ t: Math.round(G.t), in: 0, out: 0 }); X.transfers[X.transfers.length - 1].in++; } return r; };
+    var lp = launchPower; launchPower = function (team, key) { const r = lp.apply(this, arguments); if (r && team === RB && X.pw[key]) { X.pw[key].uses++; if (X.pw[key].act === null) X.pw[key].act = Math.round(G.t); } return r; };
+    var kl = kill; kill = function (e) { if (e && e.rrWatch && e.alive && !e.fwd) X.lost++; return kl.apply(this, arguments); };
+    var setTimeout0 = [];   // (a Forward Exit is a Route Post made by the power, marked fwd just after addBuilding: moved out of the posts)
+    var sample = () => {
+      for (const b of setTimeout0.splice(0)) if (b.fwd) { const i = X.posts.findIndex((p) => p.cx === b.cx && p.cy === b.cy && !p.exit); if (i >= 0) { X.exits = (X.exits || 0) + 1; X.posts.splice(i, 1); } b.rrWatch = false; }
+      const posts = buildingsOf(RB.id).filter((b) => b.def.route && !b.fwd && b.buildT >= 1);
+      if (X.linked === null && posts.length >= 2 && routePartner(RB, posts[0])) X.linked = Math.round(G.t);
+      for (const k of ['tunnel', 'fwdexit']) { const l = genOf(RB).log.find((x) => x.id === k); if (l && X.pw[k].buy === null) X.pw[k].buy = l.t; }
+    };
+    0`);
+  let err = null;
+  const t0 = Date.now();
+  try {
+    for (let i = 0; i < 30 * 60 * +minArg && !run('!!G.over'); i++) { ctx.get('update')(1 / 30); if (i % 15 === 0) run('sample()'); }
+  } catch (e) { err = e.message; thrown++; }
+  const end = run(`G.over ? 'won by ' + G.teams.filter((t) => t.ally === G.over.winner).map((t) => t.faction).join('+') + ' at ' + Math.round(G.over.t) + ' s' : 'no result at ' + Math.round(G.t) + ' s'`);
+  const id = `${g.a} v ${g.b} on ${g.map}`;
+  const row = JSON.parse(run(`JSON.stringify(Object.assign(X, { rank: genOf(RB).rank, sent: (RB.routeAi || {}).sent || 0 }))`));
+  illegal += row.posts.filter((p) => !p.legal).length;
+  console.log(`${id}: ${end}${err ? ' ERROR ' + err : ''} (${Math.round((Date.now() - t0) / 1000)} s)`);
+  console.log('RROW ' + JSON.stringify(Object.assign(row, { map: g.map, foe: g.foe, game: id, end })));
+});
+console.log(thrown || illegal ? `ERRORS: ${thrown} thrown, ${illegal} illegal posts` : 'no errors; every post legal');
+process.exitCode = thrown || illegal ? 1 : 0;

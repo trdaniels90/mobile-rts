@@ -118,7 +118,7 @@ body.spectate #genBtn { visibility: hidden; }
 .gr-group { min-width: 0; padding: 6px; background: rgba(0,0,0,0.28); border: 1px solid #111; box-shadow: inset 0 0 0 1px #3a3c3e; }
 .gr-group h4 { margin: 0 0 6px; font-family: var(--font-stencil); font-weight: 400; font-size: 15px; letter-spacing: 0.04em; color: #e9d27a; text-shadow: 1px 1px 0 #000; }
 .gr-group h4 small { font-family: var(--font-ui); font-size: 11px; font-weight: 700; color: #8d8f88; letter-spacing: 0.04em; }
-.gr-group.locked h4 { color: #8d8f88; }
+.gr-group.locked h4 { color: #b8bbb1; }
 .gr-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
 .gr-tile { position: relative; display: grid; grid-template-rows: auto auto auto; justify-items: center; gap: 2px; padding: 6px 4px 5px; min-width: 0; cursor: pointer;
   font: inherit; color: #f0efe6; background: #000; border: 1px solid #000; box-shadow: inset 0 0 0 1px #3a3c3e; }
@@ -132,9 +132,12 @@ body.spectate #genBtn { visibility: hidden; }
 .gr-tile[data-state="available"] { box-shadow: inset 0 0 0 2px var(--accent), 0 0 10px color-mix(in srgb, var(--accent) 55%, transparent); }
 .gr-tile[data-state="available"] .gr-cost { color: #fff; }
 .gr-tile[data-state="nopoint"] .gr-cost { color: #9a9c94; }
-.gr-tile[data-state="locked"] img { filter: grayscale(1) brightness(0.45); }
-.gr-tile[data-state="locked"] .gr-nm, .gr-tile[data-state="locked"] .gr-cost { color: #7d8176; }
-.gr-tile[data-state="locked"]::after { content: '🔒︎'; position: absolute; top: 8px; right: 10px; font-size: 13px; color: #9a9c94; filter: grayscale(1); }
+/* locked (round 4, Taylor: brighter, still plainly locked): the icon readable but desaturated, the name and LOCKED · n★ in light grey,
+   the padlock on a dark badge; the action in the detail area stays disabled */
+.gr-tile[data-state="locked"] img { filter: grayscale(0.7) brightness(0.85); }
+.gr-tile[data-state="locked"] .gr-nm { color: #c9ccc3; }
+.gr-tile[data-state="locked"] .gr-cost { color: #aeb2a7; }
+.gr-tile[data-state="locked"]::after { content: '🔒︎'; position: absolute; top: 5px; right: 6px; width: 20px; height: 20px; line-height: 20px; text-align: center; border-radius: 3px; font-size: 12px; color: #dfe1da; background: #0c0d0e; border: 1px solid #55585a; filter: grayscale(1); }
 .gr-tile[data-state="owned"] { box-shadow: inset 0 0 0 2px #c9a43a; }
 .gr-tile[data-state="owned"] .gr-cost { color: #f0c64a; }
 .gr-tile[data-state="owned"]::after { content: '✓'; position: absolute; top: 4px; right: 6px; width: 18px; height: 18px; line-height: 18px; text-align: center; border-radius: 50%; font-size: 12px; font-weight: 700; color: #1d1a10; background: #f0c64a; }
@@ -170,7 +173,7 @@ body.spectate #genBtn { visibility: hidden; }
 .gr-panel.narrow .gr-tabs { grid-area: tabs; display: flex; gap: 4px; padding: 6px 6px 0; }
 .gr-panel.narrow .gr-tabs button { flex: 1; min-height: 34px; font-size: 13px; }
 .gr-panel.narrow .gr-tabs button[aria-selected="true"] { color: #fff; background: linear-gradient(180deg, var(--accent), #262829); }
-.gr-panel.narrow .gr-tabs button.locked { color: #8d8f88; }
+.gr-panel.narrow .gr-tabs button.locked { color: #b3b6ac; }
 .gr-tabs .gr-lock { font-style: normal; font-size: 9.5px; letter-spacing: 0.06em; }
 .gr-tabs .gr-dot { font-style: normal; display: inline-block; min-width: 16px; padding: 0 4px; border-radius: 8px; font-size: 11px; line-height: 16px; color: #1d1a10; background: #f0c64a; }
 .gr-panel.narrow .gr-groups { grid-area: groups; grid-template-columns: minmax(0, 1fr); padding: 6px; gap: 0; }

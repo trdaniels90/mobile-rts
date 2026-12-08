@@ -1,4 +1,6 @@
 'use strict';
+// The strike warning's thin light inner line (round 4 A/B, art.js 'warn'): off by default until the owner picks; ?warnline=1 turns it on.
+const WARN_LINE = { on: typeof location !== 'undefined' && /[?&]warnline=1\b/.test(location.search || '') };
 // Terrain painting, sprite drawing, effects and sidebar cameos. Units, structures and scenery
 // come from the voxel models in models.js; this file puts them on screen.
 
@@ -4171,6 +4173,10 @@ function drawEffect(g, fx) {
       g.fillStyle = `rgba(${col},${left > 0 ? 0.16 + 0.12 * pulse : 0.1})`; g.fill();
       g.strokeStyle = 'rgba(0,0,0,0.75)'; g.lineWidth = 5; g.stroke();
       g.strokeStyle = `rgba(${col},${0.85 + 0.15 * pulse})`; g.lineWidth = 2.4; g.stroke();
+      if (WARN_LINE.on) {   // (round 4 A/B: a thin light line just inside the coloured edge, for brightness contrast in daylight)
+        const kIn = 1 - 2.6 / Math.max(8, fx.shape === 'line' ? W : fx.r);
+        shape(kIn); g.strokeStyle = 'rgba(255,246,232,0.95)'; g.lineWidth = 1.1; g.stroke();
+      }
       shape(0.82);
       g.setLineDash([7, 5]); g.lineDashOffset = -fx.t * 14;
       g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 2.6; g.stroke();

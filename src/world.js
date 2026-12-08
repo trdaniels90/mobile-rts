@@ -6223,7 +6223,7 @@ function routeEmerge(team, b, r, c) {
   if (r.gen) u.gen = true; else team.stats.units--;   // (counted when it was trained; a power's militia never was: rank.js)
   u.hp = Math.min(u.maxHp, r.hp); u.rank = r.rank || 0; u.kills = r.kills || 0; u.killWorth = r.kw || 0; u.born = r.born;
   u.face = u.tface = Math.atan2(p.y - b.y, p.x - b.x);
-  u.outT = G.t; u.outX = b.x; u.outY = b.y;   // (drawn coming up out of the post: art.js drawUnit)
+  u.outT = G.t; u.outX = b.x; u.outY = b.y; u.routeOut = G.t;   // (drawn coming up out of the post: art.js drawUnit; routeOut: the computer sends them on, ai.js aiRoute)
   setGuard(u, p.x, p.y); u.staged = false;
   return u;
 }

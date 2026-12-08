@@ -67,13 +67,14 @@ function aiNextStructure(team, c, slot = 'structure') {
   const fast = A.econ.fast;   // Normal and Hard: the second refinery straight after the Barracks
   const wants = [
     ['refinery', 1], ['barracks', 1], ['refinery', fast ? 2 : 1],
-    [antiInf, Math.min(1, capInf)], ['factory', 1], [defense, Math.min(1, capMain)], ['refinery', 2], ['dome', 1], ['ops', 1], ['depot', 1],
+    [antiInf, Math.min(1, capInf)], ['factory', 1], [defense, Math.min(1, capMain)], ['refinery', 2], ['dome', 1], ['ops', 1], ['depot', 1], ['route', 2],
     ['naval', 1], ['tech', 1], ['helipad', 1], [antiInf, Math.min(2, capInf)], [defense, Math.min(2, capMain)], [aa, Math.min(1, aaWant)], ['airfield', 1],
     ['factory', 2], [defense, Math.min(3, capMain)], [aa, aaWant], ['refinery', 3], [defense, Math.min(4, capMain)],
     ['refinery', A.econ.refineries],
   ];
   for (const [type, want] of wants) {
     if (type === 'naval') { const r = aiNavalNext(team, n, take, slot); if (r) return r; continue; }
+    if (type === 'route') { if (reb) { const r = aiRouteNext(team, n, take); if (r) return r; } continue; }
     const count = type === 'refinery' ? Math.min(want, refCap) : want;
     if (n(type) >= count || !available(team, type)) continue;
     { const r = take(type); if (r) return r; }
@@ -440,6 +441,7 @@ function aiBase2Next(team, b2, c) {
 }
 function aiFindSpot(team, type, at) {
   if (BUILD_DEFS[type].water) return aiWaterSpot(team, type);
+  if (BUILD_DEFS[type].route && aiRouteHome(team)) return aiRouteSpot(team);   // (the forward post of a Rebel pair; with none at home, this one goes at home)
   const creep = !at && team.naval && team.naval.creeping && !BUILD_DEFS[type].defense && type !== 'refinery' ? aiCreepSpot(team, type) : null;
   if (creep) { team.naval.creeping = false; team.naval.creep++; return creep; }
   const cy = aiMainYard(team) || G.entities.find((e) => e.alive && e.team === team.id && e.type === 'cy');
@@ -495,6 +497,95 @@ function aiFindSpot(team, type, at) {
     if (ringPlace(cx, cy2) && canPlace(team, type, cx, cy2, 1)) return { cx, cy: cy2 };
   }
   return null;
+}
+
+// Hidden Routes for the computer (Rebels, round 4: before this it built no Route Posts, so it never had a pair and its Tunnel
+// Reinforcements and Forward Exit choices were passed over). From AI_ROUTE.from s, with its War Factory and two refineries up: a first
+// post at home (aiFindSpot as for any building), then a forward post on ground its own units have walked (`trail`, coarse cells sampled
+// every 3 s: scouted and reachable), as far toward the enemy's base as it can be while at least AI_ROUTE.gap cells from the home post,
+// clear of the enemy structures it knows of by ROUTE.clear + 4 cells, and legal (canPlace: uncovered, ROUTE.clear cells from every enemy
+// structure), near half the way there (AI_ROUTE.way, measured from its base; 0.1 less after each forward post lost, down to 0.3; a
+// 90 s pause after a loss, no rebuild within 10 cells of where one fell, at most 3 rebuilds). With the pair linked and the route ready, a group
+// of the units staged for the next wave near the home post (3 or more, up to the route's room) musters beside it (up to AI_ROUTE.wait s)
+// and goes in together; out at the forward post, they hunt. Tunnel Reinforcements and Forward Exit are then bought and used by
+// aiGeneral as before. Plain data in team.routeAi (saved).
+const AI_ROUTE = { from: 240, gap: 24, near: 25, keep: 300, way: 0.5, low: 0.3, step: 0.1, late: 720, muster: 4, wait: 25, again: 90, rebuilds: 3, shun: 10 };
+function aiRouteNext(team, n, take) {
+  if (G.t < AI_ROUTE.from || !available(team, 'route') || n('factory') < 1 || n('refinery') < 2) return null;
+  if (n('route') < 1) return take('route');
+  const A = aiRouteTrail(team);
+  if (!aiRouteHome(team)) return take('route');   // (the home post lost, the forward one standing: a new one at home)
+  if (n('route') >= 2 || (A.lost || 0) > AI_ROUTE.rebuilds || G.t < (A.next || 0)) return null;   // (a forward post lost: a pause, and only so many)
+  const sp = aiRouteSpot(team), want = aiRouteWay(team);
+  if (sp && Math.abs(sp.way - want) <= (G.t < AI_ROUTE.late ? 0.08 : 0.2)) return take('route');   // (near the share of the way it wants: else its units go further first)
+  return null;
+}
+function aiRouteTrail(team) {
+  const A = team.routeAi || (team.routeAi = { trail: [], at: 0, sent: 0 });
+  if (G.t < A.at) return A;
+  A.at = G.t + 3;
+  for (const u of unitsOf(team.id)) {
+    if (u.cls === 'air' || u.def.naval || isAirborne(u) || u.def.scripted) continue;
+    const cx = Math.floor(u.x / CELL), cy = Math.floor(u.y / CELL);
+    if (!A.trail.some((p) => Math.abs(p[0] - cx) < 3 && Math.abs(p[1] - cy) < 3)) A.trail.push([cx, cy]);
+  }
+  if (A.trail.length > AI_ROUTE.keep) A.trail.splice(0, A.trail.length - AI_ROUTE.keep);
+  return A;
+}
+// Its post at home (within AI_ROUTE.gap cells of its start), if one stands.
+const aiRouteHome = (team) => buildingsOf(team.id).find((b) => b.def.route && !b.fwd && Math.hypot(b.cx - team.start.cx, b.cy - team.start.cy) < AI_ROUTE.gap) || null;
+// The share of the way to the enemy's base it wants its forward post at: half way, less after each forward post it has lost.
+const aiRouteWay = (team) => Math.max(AI_ROUTE.low, AI_ROUTE.way - AI_ROUTE.step * ((team.routeAi && team.routeAi.lost) || 0));
+function aiRouteSpot(team) {
+  const A = aiRouteTrail(team), foe = enemyOf(team) && enemyOf(team).start, st = team.start, want = aiRouteWay(team);
+  const home = aiRouteHome(team) || buildingsOf(team.id).find((b) => b.type === 'cy');
+  if (!foe || !home) return null;
+  const far = Math.max(1, Math.hypot(foe.cx - st.cx, foe.cy - st.cy));
+  const theirs = G.entities.filter((b) => b.alive && b.kind === 'bld' && hostile(b.team, team.id) && G.fog[team.id][idx(b.cx, b.cy)]);
+  let best = null, bs = -Infinity;
+  for (const [px, py] of A.trail) {
+    if (Math.hypot(px - home.cx, py - home.cy) < AI_ROUTE.gap) continue;
+    if (theirs.some((b) => Math.hypot(b.cx - px, b.cy - py) < ROUTE.clear + 4)) continue;   // (a margin past the rule: not under their guns)
+    if ((A.lostAt || []).some(([x, y]) => Math.hypot(x - px, y - py) < AI_ROUTE.shun)) continue;   // (not where one was destroyed)
+    const way = 1 - Math.hypot(foe.cx - px, foe.cy - py) / far, sc = -Math.abs(way - want);
+    if (sc <= bs) continue;
+    for (let r = 0, ok = null; r <= 3 && !ok; r++) {
+      for (let dy = -r; dy <= r && !ok; dy++) for (let dx = -r; dx <= r && !ok; dx++) if ((Math.abs(dx) === r || Math.abs(dy) === r) && canPlace(team, 'route', px + dx - 1, py + dy - 1, 1)) ok = { cx: px + dx - 1, cy: py + dy - 1 };
+      if (ok) { best = Object.assign(ok, { way: +way.toFixed(2) }); bs = sc; }
+    }
+  }
+  return best;
+}
+function aiRoute(team) {
+  const A = aiRouteTrail(team), posts = buildingsOf(team.id).filter((b) => b.def.route && !b.fwd && b.buildT >= 1 && b.sellT <= 0);
+  // the forward post (the one further from its base) watched: destroyed, it is remembered (no rebuild there; a pause; nearer home next)
+  const fp = A.fwdId && G.byId.get(A.fwdId);
+  if (A.fwdId && !(fp && fp.alive && fp.team === team.id)) { A.lost = (A.lost || 0) + 1; (A.lostAt || (A.lostAt = [])).push(A.fwdAt); A.next = G.t + AI_ROUTE.again; A.fwdId = 0; aiLog(team, 'route lost', { n: A.lost }); }
+  if (posts.length >= 2) { const f = posts.slice().sort((a, b) => Math.hypot(b.cx - team.start.cx, b.cy - team.start.cy) - Math.hypot(a.cx - team.start.cx, a.cy - team.start.cy))[0]; A.fwdId = f.id; A.fwdAt = [f.cx, f.cy]; }
+  // out at the far end: they go on the attack (not back to the rally point)
+  for (const u of unitsOf(team.id)) if (u.routeOut && G.t - u.routeOut < 4 && !u.routeGo && u.order && u.order.type === 'guard') { u.routeGo = true; setHunt(u); }
+  if (posts.length < 2 || !routePartner(team, posts[0])) return;
+  const R = routeOf(team);
+  if (G.t < R.ready || R.gather || (R.transit || []).length) return;
+  const st = team.start, home = posts.slice().sort((a, b) => Math.hypot(a.cx - st.cx, a.cy - st.cy) - Math.hypot(b.cx - st.cx, b.cy - st.cy))[0];
+  // A group musters by the home post first (else they arrive one by one and the route takes them one at a time), then goes in together.
+  if (A.muster) {
+    const M = A.muster.ids.map((id) => G.byId.get(id)).filter((u) => u && u.alive && u.team === team.id && routeUnit(u));
+    const by = M.filter((u) => Math.hypot(u.x - home.x, u.y - home.y) < CELL * AI_ROUTE.muster);
+    if (M.length && (by.length === M.length || G.t > A.muster.until) && by.length) {
+      A.muster = null; commandRoute(by, home); A.sent++; aiLog(team, 'route', { n: by.length });
+    } else if (!M.length || G.t > A.muster.until + 10) A.muster = null;
+    else for (const u of M) if (!u.dest && !u.needPath && Math.hypot(u.x - home.x, u.y - home.y) >= CELL * AI_ROUTE.muster) goTo(u, home.x + (Math.random() - 0.5) * CELL * 2, home.y + CELL * 2);
+    return;
+  }
+  const pool = unitsOf(team.id).filter((u) => routeUnit(u) && u.staged && u.order.type === 'guard' && !u.target && !u.homeGuard && !u.def.engineer && !u.garrison &&
+    !u.defending && !u.assisting && Math.hypot(u.x - home.x, u.y - home.y) < AI_ROUTE.near * CELL);
+  if (pool.length < 3) return;
+  const pick = [];
+  let used = 0;
+  for (const u of pool) { if (used + routeSlots(u) > ROUTE.room) continue; pick.push(u); used += routeSlots(u); }
+  for (const u of pick) { u.staged = false; setGuard(u, home.x, home.y + CELL * 2); goTo(u, home.x + (Math.random() - 0.5) * CELL * 2, home.y + CELL * 2); }
+  A.muster = { ids: pick.map((u) => u.id), until: G.t + AI_ROUTE.wait };
 }
 
 // Close Air Support (owner, 2026-11-22: "ai has to be more careful where they are called in", both modes; losing every plane
@@ -1555,6 +1646,7 @@ function aiThink(team) {
   aiCounter(team);
   aiPincer(team);
   aiSquads(team);
+  if (team.faction === 'rebels') aiRoute(team);
   if (enemyUnitsOf(team.id).some((u) => u.cls === 'air' && !u.def.scripted)) team.sawAir = true;
   const b2 = aiOf(team).planner ? aiBase2(team) : null;
   const rebuilding = aiRebuild(team, c);
