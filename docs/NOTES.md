@@ -4773,3 +4773,13 @@ before; the ground, crag and sprite bakes' `--check` pass).
   fills the gaps: the waits between one sheet's slices (total, longest, frames drawn in it), each picture's first upload to the
   GPU by kind (gl.js `R.upStats`: canvas crop, bitmap, other; atlas, own texture, normal map), and for each phase's worst gap
   over 250 ms the startup jobs that overlapped it. Headless Chrome, both cold with the same three sheets: no gap of note.
+- **Codex on the iPhone pair of 857c8ec (2026-12-08).** Both cold, allies0 v soviets0, the same three sheets over the network.
+  Standard 15.23 s from Start Game to playable (a 7.51 s loading gap, 6.74 s of it Soviet sprite-cut calls); canvas 1.07 s, worst
+  loading gap 135 ms, but menu gaps of 8.41 and 5.54 s before Start with no startup job overlapping, ~2.2 s after the sprite queue
+  settled. To tell a stalled thread from paused drawing, #groundtest now runs a 50 ms timer beside its frame loop and logs the
+  page's lifecycle (visibility, pagehide/pageshow, freeze/resume, blur/focus); each phase's worst gap says "thread blocked (the
+  timer stopped too)" or "frames held back while timers ran", with the page events in it and when the sprite queue settled. `?cold`
+  now covers the baked ground and crags too (their `?k=` queries), and `&autostart=S` (default 30, `&gtmap=` default river) opens
+  the skirmish screen, picks the map from 3 s and presses Start Game S s after the page began to load, so every run takes the same
+  path to Start (the card says if the map screen made it late). Headless, both cold with autostart=12: gaps all "thread blocked"
+  (the first battle frame), none hidden; no cold copies left in the offline cache.

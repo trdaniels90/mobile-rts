@@ -3371,6 +3371,32 @@ function draw() {
       if (GT.st !== 'done') requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
+    // (Codex on the iPhone pair of 857c8ec: a frame gap may be the page's drawing paused, not its thread busy. A timer of its
+    // own ticks beside the frame loop, and the page's visibility and lifecycle are logged: a gap the timer also shows is the
+    // thread blocked; one it does not is frames held back while timers ran.)
+    GT.life = []; GT.hb = [];
+    for (const [t, ev] of [[document, 'visibilitychange'], [window, 'pagehide'], [window, 'pageshow'], [document, 'freeze'], [document, 'resume'], [window, 'blur'], [window, 'focus']])
+      t.addEventListener(ev, () => { if (GT.life.length < 60) GT.life.push([ev === 'visibilitychange' ? 'now ' + document.visibilityState : ev, performance.now()]); });
+    let hbLast = performance.now();
+    const hb = () => { const now = performance.now(), gap = now - hbLast; hbLast = now; if (gap > 150 && GT.hb.length < 200) GT.hb.push([now - gap, gap]); if (GT.st !== 'done') setTimeout(hb, 50); };
+    setTimeout(hb, 50);
+    // &autostart=S (seconds after the page began to load, default 30): the same way to Start Game in every run, by itself:
+    // the skirmish screen opened and the map picked as soon as the menu answers (from 3 s), then Start Game at S s, or as
+    // soon as the map screen is ready if later (the card says so). &gtmap=<id> picks the map (default river, Three Crossings).
+    const am = /[?&]autostart(?:=(\d+))?\b/.exec(location.search);
+    if (am) {
+      const S = (+am[1] || 30) * 1000, mapId = (/[?&]gtmap=([a-z0-9]+)/.exec(location.search) || [, 'river'])[1];
+      GT.auto = { S, mapId, step: 0 };
+      const go = () => document.querySelector('#maps [data-map-go]'), ready = () => go() && !/Loading/.test(go().textContent);
+      const step = () => {
+        const A = GT.auto, now = performance.now(), sb = document.getElementById('startBtn');
+        if (A.step === 0 && now > 3000 && sb && sb.offsetParent) { sb.click(); A.step = 1; }
+        else if (A.step === 1 && ready()) { const m = document.querySelector(`#maps [data-map="${mapId}"]`); if (m) { m.click(); A.step = 2; } }
+        else if (A.step === 2 && ready() && now >= S) { A.late = now - S > 500 ? now - S : 0; go().click(); A.step = 3; return; }
+        setTimeout(step, 100);
+      };
+      setTimeout(step, 100);
+    }
   }
   const GT_LEGS = [[1, 0, 0.75], [0, 1, 0.75], [-1, 0, 0.75], [0.7, -0.7, 0.75], [1, 0, 2], [0, 1, 2], [-1, 0, 2], [0.7, -0.7, 2]], GT_LEG = 2.5;
   const gtHeap = () => (performance.memory ? performance.memory.usedJSHeapSize / 1048576 : null);
@@ -3469,7 +3495,14 @@ function draw() {
     const sides = G && G.teams ? G.teams.map((t) => t.faction + (t.variant | 0)).join(' v ') : '?', AK = SpriteSheets.asked || {};
     const L = ['Responsiveness from page load (worst frame gaps over 50 ms by phase, times from Start Game):',
       '  ' + Object.entries(GT.resp || {}).map(([k, W]) => `${k}: ${W.length ? W.map(([g, t]) => Math.round(g) + ' ms at ' + r(t)).join(', ') : 'none'}`).join(' · '),
-      ...Object.entries(GT.resp || {}).filter(([, W]) => W.length && W[0][0] > 250).map(([k, W]) => `  during the worst ${k} gap: ${over(W[0][1], W[0][1] + W[0][0]) || 'no startup job recorded'}`),
+      ...Object.entries(GT.resp || {}).filter(([, W]) => W.length && W[0][0] > 250).map(([k, W]) => {
+        const [g, a] = W[0], b = a + g, hbIn = (GT.hb || []).filter(([h0, hg]) => h0 < b && h0 + hg > a), hbMax = hbIn.reduce((m, [, hg]) => Math.max(m, hg), 0);
+        const lf = (GT.life || []).filter(([, t]) => t >= a - 100 && t <= b + 100).map(([n, t]) => n + ' ' + r(t));
+        const kind = hbMax >= g * 0.8 ? 'thread blocked (the timer stopped too, ' + Math.round(hbMax) + ' ms)' : 'frames held back while timers ran (longest timer gap ' + Math.round(hbMax) + ' ms)';
+        const sx = SpriteSheets.doneAt ? (a - SpriteSheets.doneAt) / 1000 : null, sd = sx === null ? ' · sprite queue not settled' : ` · sprite queue settled ${Math.abs(sx).toFixed(2)} s ${sx >= 0 ? 'before it began' : 'after it began'}`;
+        return `  worst ${k} gap ${Math.round(g)} ms at ${r(a)}: ${kind}; page events: ${lf.join(', ') || 'none'}; jobs: ${over(a, b) || 'none recorded'}${sd}`;
+      }),
+      `  page events: ${(GT.life || []).map(([n, t]) => n + ' ' + r(t)).join(', ') || 'none'}${GT.auto ? ` · autostart: map picked ${r(GT.pickAt)}, Start Game ${r(GT.goAt)} (set for ${(GT.auto.S / 1000).toFixed(0)} s after load${GT.auto.late ? ', ' + (GT.auto.late / 1000).toFixed(1) + ' s late: the map screen was not ready' : ''})` : ' · started by hand: navigation to Start Game ' + d(go)}`,
       `Sprite sheets asked for (same in both runs?): ${Object.entries(AK).map(([n, t]) => n + ' ' + r(t)).join(', ') || 'none'} · this battle's sides: ${sides} · sheet downloads ${/[?&]cold\b/.test(location.search) ? 'forced fresh (?cold)' : 'as cached'}`,
       'Loading stages (from Start Game):',
       `  battle made ${r(S.since)} (loading card starts) · sprites in ${r(S.sprites)} · crags in ${r(S.crags)} · ground in ${r(S.ground)} · everything in ${r(S.ready)}`];

@@ -511,8 +511,8 @@ const BootT = { on: typeof location !== 'undefined' && /[?&#]groundtest\b/.test(
 // a small canvas instead (no createImageBitmap per picture; structure pictures, which lookstructs.js tells apart as ImageBitmaps, still cut as
 // before), tagged _bakedCut so it counts as baked (isBakedPic). Without it, as always. Address only, for the iPhone A/B.
 const SPRITE_CUT = (() => { const m = typeof location !== 'undefined' && /[?&]spritecut=(yield|canvas)\b/.exec(location.search); return m ? m[1] : ''; })();
-// (#groundtest with ?cold, Codex on the iPhone pair of cfbf85f: the same cache conditions in every run. The sprite and
-// normal-map sheets are asked for under an address of this page load's own, so every run downloads them afresh; ui.js
+// (#groundtest with ?cold, Codex on the iPhone pairs of cfbf85f and 857c8ec: the same cache conditions in every run. The
+// sprite and normal-map sheets, the baked ground and the crags are asked for under an address of this page load's own, so every run downloads them afresh; ui.js
 // deletes those copies from the offline cache when the card is made.)
 const SHEET_COLD = BootT.on && typeof location !== 'undefined' && /[?&]cold\b/.test(location.search) ? '&gt=' + Date.now() : '';
 const isBakedPic = (p) => !!p && ((typeof ImageBitmap !== 'undefined' && p instanceof ImageBitmap) || p._bakedCut === 1);
@@ -791,7 +791,7 @@ const GroundSheets = (() => {
   function urls(id) {
     const m = ok() && man && man.maps && man.maps[id];
     if (!m || (typeof HD !== 'undefined' && HD.ground)) return [];
-    const q = '?k=' + m.key + (man.code ? '.' + man.code : ''), d = dir + id + '/';
+    const q = '?k=' + m.key + (man.code ? '.' + man.code : '') + SHEET_COLD, d = dir + id + '/';
     const ext = m.etc && !(typeof GROUND_ROOMY !== 'undefined' && GROUND_ROOMY) ? '.etc' : '.webp';
     return [d + 'preview.webp' + q].concat(Array.from({ length: m.files }, (_, i) => d + i + ext + q));
   }
@@ -2456,7 +2456,7 @@ function newGround0(g, legacy) {
   g.marks = g.marks || [];
   g.tctx = GROUND_LAYER; g.dctx = DECAL_LAYER;
   const id = validMap(g.mapId), man = GroundSheets.manifest, bm = GroundSheets.ok() && man && man.maps && man.maps[id];
-  const baked = GK === 1 && bm && bm.key === groundKey(g) ? { dir: GroundSheets.dir + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : ''), patched: !!man.patched, dressed: !!bm.dressed, etc: !!bm.etc } : null;
+  const baked = GK === 1 && bm && bm.key === groundKey(g) ? { dir: GroundSheets.dir + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : '') + SHEET_COLD, patched: !!man.patched, dressed: !!bm.dressed, etc: !!bm.etc } : null;
   const painter = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId));
   g.ground = makeGround(painter, legacy, baked);
   g.ground.baked = !!baked; g.ground.painter = painter;

@@ -509,7 +509,7 @@ const CliffSheets = (() => {
   function urls(id) {
     const m = ok() && man && man.maps && man.maps[id];
     if (!m || (typeof LOOK !== 'undefined' && !LOOK.cliffs)) return [];
-    const q = '?k=' + m.key + '.' + man.code, d = dir + id + '/';
+    const q = '?k=' + m.key + '.' + man.code + SHEET_COLD, d = dir + id + '/';
     return [d + 'index.json' + q].concat(Array.from({ length: m.files || 1 }, (_, i) => d + i + '.webp' + q));
   }
   return { get manifest() { return man; }, get settled() { return settled; }, ok, dir, urls };
@@ -518,7 +518,7 @@ function cliffBakeStart(L) {
   if (L.bake !== undefined || !CliffSheets.settled) return;
   const man = CliffSheets.manifest, id = validMap(G.mapId), m = man && man.maps && man.maps[id];
   if (!m || m.key !== groundKey(G)) { L.bake = null; return; }
-  const dir = CliffSheets.dir + id + '/', q = '?k=' + m.key + '.' + man.code, B = L.bake = { ready: false, failed: false, n: 0, of: m.files || 1 };
+  const dir = CliffSheets.dir + id + '/', q = '?k=' + m.key + '.' + man.code + SHEET_COLD, B = L.bake = { ready: false, failed: false, n: 0, of: m.files || 1 };
   const get = (f) => fetch(dir + f + q).then((r) => { if (!r.ok) throw new Error(f + ' ' + r.status); return r; });
   get('index.json').then((r) => r.json()).then((ix) => Promise.all(Array.from({ length: ix.sheets }, (_, i) => get(i + '.webp').then((r) => r.blob()).then((b) => { const t = performance.now(); return createImageBitmap(b).then((bmp) => { if (typeof BootT !== 'undefined') BootT.add('crag decode ' + i, t); return bmp; }); }).then((bmp) => { B.n++; return bmp; })))
     .then((bmps) => {
