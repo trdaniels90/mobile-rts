@@ -5185,15 +5185,31 @@ keeps completed research when its buildings fall (replaces the owner's 2026-11-1
   tick: that made it order the forward post at once, beside home, until fixed). Groups of 3 to 6 slots of staged ground units muster by
   the home post, go in together (`commandRoute`), and on coming out (`u.routeOut`, world.js `routeEmerge`) are set hunting. Tunnel
   Reinforcements and Forward Exit come through `aiGeneral` as before. Measured with `tools/sim/rebel-routes.js` (below).
-  Results (SIMULATED, 8 ordinary matches, Hard, Bridge and River, against both factions, each side, 20 min, no staged posts): home post
-  8/8 (median 5:41), forward post 8/8 (median 7:55, median 0.48 of the way), every one of 27 posts legal, pair linked 8/8 (7:58),
-  51 transfers, all complete (229 units out); 212/229 on the attack 5 s out; 49/51 transfers did damage within 90 s, 23 killed something
-  (11,183 damage, 54 kills); Tunnel Reinforcements bought 8/8, used 8/8 (28 uses, first 12:18); Forward Exit bought 5/8, used 2/8 (2 uses);
-  13 posts destroyed in 7/8 sides (forward ones at 0.31-0.51 of the way, one home post), rebuilt after a loss in 6/7.
+  Results (SIMULATED, final code, 8 ordinary matches, Hard, Bridge and River, against both factions, each side, 20 min, no staged posts):
+  home post 8/8 (median 5:23), forward post 8/8 (median 9:55, median 0.47 of the way), every one of 34 posts legal, pair linked 8/8
+  (9:58); 33 transfers, all complete (145 units out); 130/145 on the attack 5 s out, 126/145 hit an enemy within 90 s; 30/33 transfers
+  did damage, 18 killed something (7,367 damage, 53 kills); Tunnel Reinforcements bought 8/8, used 7/8 (26 uses, first 14:28); Forward
+  Exit bought 7/8, used 4/8 (5 uses, first 16:56). 19 posts lost in 6/8 sides (18 destroyed, 1 captured by an engineer, none sold):
+  forward ones at 0.30-0.54 of the way, rebuilt after a loss in 6/6. Where its base is overrun it keeps rebuilding the home post (one
+  side lost 6 home posts in 5 minutes; the rebuild limit covers forward posts only): an open point. An earlier run of the same code
+  (before the capture count) had the forward post at 0.48 and 51 transfers: matches differ from run to run (the computer uses
+  unseeded randomness), so take these as one sample.
 - **Pacing switch (round 4, private playtests):** rank.js `GEN_PACES` (`control`: 30/75/140/230 XP, every power from empty;
   `candidate`: 30/75/180/320, rank-3 powers half charged at first purchase, capstones empty), picked with `?pace=candidate` (default
   control), kept in `G.pace` (saved; an old save is control; `genPaceSet` on load). No menu. Online the host's pace rules the ranks; a
   guest's XP bar reads its own address's. generals-timing.js's variants are paces (`combo` is `candidate`).
+- **Pacing, control against candidate (round 4, SIMULATED, final code, tools/sim/generals-timing.js, Hard, Bridge and River, each
+  pairing with starts swapped, 12 battles per pace, 24 sides each, paired by battle and side):** every battle but one went to 25 min
+  without a result. The battles share map, factions, starts and seed, but the computer's unseeded randomness makes them part early
+  (first combat differs by about 2 min in the Allied battles), so the times of day move both ways; the effects that hold are the
+  intervals. Rank-3 power from purchase to ready: Allies 4:00 to 2:05 (Air Strike), Soviets 3:00 to 1:30 (barrage), Rebels 1:30 to 0:45.
+  First combat to the first command strike: Allies 6:57 to 5:46, Soviets 5:14 to 3:47. Rank 3 to rank 5: Allies 0:51 to 1:05, Soviets
+  0:42 to 0:51, Rebels 2:00 to 2:40 (late battles give XP fast, so the higher thresholds add less than a minute). Allied Air Strike, per
+  match (medians): bought 11:52 against 10:02, ready 15:52 against 12:12, first used 17:10 against 13:59 (7/8 matches each); the first
+  power fired is a free one (control: Paratroopers 7, Spy Plane 1; candidate: Paratroopers 5, Spy Plane 3); the first command strike
+  control: Carpet Bombing 4, Air Strike 4; candidate: Air Strike 6, Carpet Bombing 2. So in control the later Air Strike is a slow first
+  charge (4-5 min) that the rank-5 bomb often beats; half charged, the Air Strike is usually first. (A power the computer fires in the
+  tick it fills is never sampled ready: ready is then its first use.) Pairing would be tighter with seeded randomness in the timing tool.
 - **Allied drops (round 4, SCRIPTED, tools/sim/drop-test.js, Bridge, 5 seeds, medians):** basic Paratroopers stay 10 (free with the
   Airfield); 16 = Improved Drop II, 20 = Airborne (2 x 10), 32 = both (2 x 16). Defender: 2 SAM, a Tesla Coil, 2 Flame Towers, 8 Rifle and
   4 Grenadiers round the yard, and an expansion a third of the way toward the Allies (Refinery, a Flame Tower, 2 Rifle). No transport is
