@@ -108,8 +108,11 @@ const { chromium, devices } = require('playwright');
         setTimeout(() => { try { ws.close(); } catch (_) {} res(seen); }, 6000);
       });
       ok(raw.length >= 1 && raw.every((s) => !/rebels/.test(s)), `gate: the public configuration turns rebels into allies from a raw connection (${raw.join(' | ')})`);
-      const { A, B } = await room('rebels=1', 'rebels=1', PUB);
+      const { A, B } = await room('rebels=1&pace=candidate', 'rebels=1', PUB);
       ok(!(await offered(A)).includes('rebels') && !(await offered(B)).includes('rebels'), 'gate: a page with ?rebels=1 on the public configuration is not offered the Rebels');
+      await begin(A, B);
+      const pp = await Promise.all([A, B].map((P) => P.evaluate(() => G.pace + ' ' + GEN.xp.join('/'))));
+      ok(pp.every((x) => x === 'control 30/75/140/230'), `gate: a host page with ?pace=candidate on the public configuration plays at control on both phones (${pp.join(' | ')})`);
       await close(A, B);
     } finally { child.kill(); }
   }
@@ -257,11 +260,15 @@ const { chromium, devices } = require('playwright');
   // --- General Rank online (rank.js): the Rebels as guest, then as host, against the Allies. Each phone spends its points in the General
   // Rank panel (taps) and calls a power from the sidebar and the map; the host (the game server) checks and carries out every order.
   async function generals(rebelHost) {
-    const { A, B, code } = await room();
+    // (round 5: the host's page asks for the candidate pace, ?pace=candidate; the guest's address has none)
+    const { A, B, code } = await room('rebels=1&pace=candidate');
     await pick(A, 0, rebelHost ? 'rebels' : 'allies'); await pick(B, 1, rebelHost ? 'allies' : 'rebels');
     await begin(A, B);
     const SR = serverOf(code), run = (x) => SR.run(x), rs = rebelHost ? 0 : 1, as = 1 - rs, R = rebelHost ? A : B, L = rebelHost ? B : A;
     const tag = `generals, Rebels ${rebelHost ? 'host' : 'guest'}`;
+    const paceOf = async () => ({ srv: run(`G.pace + ' ' + GEN.xp.join('/') + ' ' + GEN.startCharge[3]`), ph: await Promise.all([A, B].map((P) => P.evaluate(() => G.pace + ' ' + GEN.xp.join('/') + ' ' + GEN.startCharge[3]))) });
+    const CAND = 'candidate 30/75/180/320 0.5';
+    { const pc = await paceOf(); ok(pc.srv === CAND && pc.ph.every((x) => x === CAND), `${tag}: the host's ?pace=candidate is the battle's pace on the server and on both phones (the guest's address has none) ${JSON.stringify(pc)}`); }
     run(`(() => {
       const put = (T, type, dx, dy) => { const hq = buildingsOf(T.id).find((b) => b.type === 'cy'); for (let r = 0; r < 16; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const x = hq.cx + dx + i, y = hq.cy + dy + j; if (canPlace(T, type, x, y, 1)) { const b = addBuilding(type, T, x, y); b.buildT = 1; return b; } } };
       const Rb = G.teams[${rs}], Al = G.teams[${as}];
@@ -305,6 +312,7 @@ const { chromium, devices } = require('playwright');
     const srv3 = JSON.parse(run(`JSON.stringify({ pts: G.teams[${rs}].gen.pts, spent: G.teams[${rs}].gen.spent, xp: Math.round(G.teams[${rs}].gen.xp), labs: Object.values(G.teams[${rs}].labs).map((r) => r.id) })`));
     ok(!own1.pub && own1.pts === srv3.pts && JSON.stringify(own1.spent) === JSON.stringify(srv3.spent) && own1.xp === srv3.xp && JSON.stringify(own1.labs) === JSON.stringify(srv3.labs),
       `${tag}: the Rebel phone dropped and reconnected: its own rank, points, choices and research restored as the host has them ${JSON.stringify(own1)}`);
+    { const pc = await paceOf(); ok(pc.srv === CAND && pc.ph.every((x) => x === CAND), `${tag}: after the reconnect the pace is still the host's candidate, on the server and both phones ${JSON.stringify(pc)}`); }
     run(`G.teams[${rs}].powers.tunnel = POWERS.tunnel.charge; G.teams[${rs}].route = { ready: 0, gather: null, transit: [] }; 0`);
     const post = JSON.parse(run(`JSON.stringify((() => { const p = buildingsOf(${rs}).filter((b) => b.def.route).sort((a, b) => a.id - b.id)[0]; return { x: p.x, y: p.y, id: p.id }; })())`));
     const m0 = +run(`unitsOf(${rs}).filter((u) => u.type === 'militia' && u.gen).length`);
@@ -333,10 +341,13 @@ const { chromium, devices } = require('playwright');
     await L.evaluate(() => { const b = document.getElementById('placeOk'); if (b && !b.hidden && !b.disabled) b.click(); });
     await L.waitForTimeout(1500);
     ok(lt && +run(`G.entities.filter((u) => u.alive && u.flight && u.flight.key === 'spy' && u.team === ${as}).length`) === 1 && +run(`G.teams[${as}].powers.spy`) < 5, `${tag}: the Allied phone bought Recon Flight and launched it from the sidebar and the map`);
-    run(`genXp(G.teams[${as}], 300); spendPoint(G.teams[${as}], 'heavybomb'); G.teams[${as}].powers.bomb = POWERS.bomb.charge; launchPower(G.teams[${as}], 'bomb', ${hq.x}, ${hq.y}); 0`);
+    run(`genXp(G.teams[${as}], 400); spendPoint(G.teams[${as}], 'heavybomb'); G.teams[${as}].powers.bomb = POWERS.bomb.charge; launchPower(G.teams[${as}], 'bomb', ${hq.x}, ${hq.y}); 0`);
     await A.waitForTimeout(1500);
     const cues = await Promise.all([R, L].map((P) => P.evaluate(() => G.effects.some((f) => f.type === 'warn' && f.shape === 'line'))));
     ok(cues[0] && cues[1], `${tag}: the bombing corridor's cue reaches the target (the Rebel phone: ${cues[0]}) and the caster (the Allied phone: ${cues[1]})`);
+    // A save and load of the battle on the server (as a saved co-op battle is made again: SaveGame.freeze, SaveGame.adopt): the pace kept.
+    const sv = run(`(() => { const st = SaveGame.freeze(G), xp = G.teams[${rs}].gen.xp; genPaceSet('control'); SaveGame.adopt(st, MAP); return G.pace + ' ' + GEN.xp.join('/') + ' ' + GEN.startCharge[3] + ' ' + (G.teams[${rs}].gen.xp === xp); })()`);
+    ok(sv === CAND + ' true', `${tag}: saved and loaded on the server: the pace is still candidate (${sv})`);
     ok(!A.errs.length && !B.errs.length, `${tag}: no page errors${A.errs.length + B.errs.length ? ' ' + JSON.stringify([...A.errs, ...B.errs].slice(0, 2)) : ''}`);
     await close(A, B);
   }

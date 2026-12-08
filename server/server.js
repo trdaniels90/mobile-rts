@@ -369,6 +369,7 @@ function start(R) {
     R.resume = null;
   } else {
     // Nobody on this copy is "me": every side is a remote player or the computer.
+    R.run(`GEN_PACE.pick = ${JSON.stringify(R.pace || 'control')}; 0`);
     ctx.get('newWorld')(sides[0].faction, diff, seed, 0, true, R.map, sides);
     for (const t of R.G.teams) if (t.isAI) t.auto = true;
     R.saveId = isCoop(R) ? uuid() : null;
@@ -390,11 +391,11 @@ function start(R) {
   const pub = sides.map(({ faction, ally, ai, mate, name }) => ({ faction, ally, ai, mate, name }));
   // Spectators: the whole map, no side of their own (side 0's view of the rules, which is all a snapshot needs). R.specStart
   // is kept for spectators who come in after the start (specLate).
-  R.specStart = JSON.stringify({ k: 'start', seed, faction: sides[0].faction, match, map: R.map, side: 0, sides: pub, mode: R.mode, diff, spec: true });
+  R.specStart = JSON.stringify({ k: 'start', seed, faction: sides[0].faction, match, map: R.map, side: 0, sides: pub, mode: R.mode, diff, pace: R.G.pace || 'control', spec: true });
   for (const s of R.specs) { s.peer = specPeer(R); send(s.ws, R.specStart); }
   recStart(R, seed, pub.map((x) => Object.assign({}, x, { diff: x.ai ? diff : undefined })));
   R.seats.forEach((s) => send(s.ws, { k: 'start', seed, faction: sides[0].faction, match, map: R.map, side: s.side, sides: pub, mode: R.mode, diff,
-    save: R.saveId, resume: rs ? Math.round(R.G.t) : undefined }));
+    pace: R.G.pace || 'control', save: R.saveId, resume: rs ? Math.round(R.G.t) : undefined }));
   // A continued battle: its scorch marks, craters and wrecks, for the phones to put on their ground again.
   if (rs) {
     if (!R.G.keepMarks) R.G.keepMarks = [];   // (a save from before marks were kept)
@@ -714,6 +715,7 @@ function onMessage(ws, m, st) {
       const room = makeRoom(code);
       setMode(room, '1v1', m.faction);
       room.map = room.ctx.get('validMap')(m.map);
+      room.pace = REBELS_TEST && ['control', 'candidate'].includes(m.pace) ? m.pace : 'control';   // (General Rank pacing for private playtests: the creator's ?pace=, only on a private test server)
       const seat = { gid: String(m.gid || newId()), pids: pidsOf(m), name: clean(m.name), ws, heard: Date.now(), slot: 0 };
       room.seats.push(seat);
       st.room = room; st.seat = seat;
