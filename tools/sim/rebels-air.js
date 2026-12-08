@@ -40,7 +40,7 @@ function raid(def, raider, seed, lowPower, noFlares) {
     ${noFlares ? 'UNIT_DEFS.' + raider + '.flares = 0;' : ''}
     var A = addUnit('${raider}', S, DEF.x + dir[0] * 26 * CELL, DEF.y + dir[1] * 26 * CELL);
     var hp0 = A.hp, log = { shotsAir: 0, shotsGround: 0, dmg: 0, inReach: 0, died: null, decoyed: 0, burnt: 0, seen: new Set(), far: 0, firstIn: null, firstShot: null, dealt: 0, flaresUsed: 0 };
-    var fw = fireWeapon; fireWeapon = function (src, w, t, f) { if (src === DEF && t) { if (t.cls === 'air') { log.shotsAir++; if (log.firstShot === null) log.firstShot = G.t; const over = distTo(DEF, t) - DEF.def.weapon.range; log.over = Math.max(log.over || 0, over); if (over > t.def.speed * 2 / 30) log.far++; } else log.shotsGround++; } return fw.apply(this, arguments); };
+    var fw = fireWeapon; fireWeapon = function (src, w, t, f) { if (src === DEF && t) { if (t.cls === 'air') { log.shotsAir++; if (log.firstShot === null) log.firstShot = G.t; const over = distTo(DEF, t) - DEF.def.weapon.range; log.over = Math.max(log.over || 0, over); if (over > t.def.speed * (0.3 + 2 / 30)) log.far++; } else log.shotsGround++; } return fw.apply(this, arguments); };
     var dm = damage; damage = function (t, amount, wh, attacker) { const h = t.hp; const r = dm.apply(this, arguments); if (t === A) log.dmg += Math.max(0, h - Math.max(0, t.hp)); if (t === TGT && attacker === A) log.dealt += Math.max(0, h - Math.max(0, t.hp)); return r; };
     commandAttack([A], TGT);
     0`);
@@ -107,7 +107,8 @@ for (const raider of process.env.PASS_ONLY ? [] : ['hind', 'mig']) {
 }
 // Controlled case: flares off (the jets carry none in this run), so a raid can only end one way if the targeting works.
 // Range: every air shot is at an aircraft within reach, measured as the game measures it (distTo: to the aircraft's edge,
-// high ground counted), allowing the distance the aircraft flies in two ticks between being chosen and the shot. Firing: the first shot within 1.5 s of the raider coming
+// high ground counted), allowing the distance the aircraft flies in the 0.3 s between a defence's target checks (world.js
+// `b.think`: every defence, the AA Gun too, keeps its target that long) and two ticks. The furthest is printed. Firing: the first shot within 1.5 s of the raider coming
 // into reach. Air only: the tank in reach is never fired on, and a defence with only the tank near it fires nothing.
 console.log('\nControlled case (flares off)');
 const CT = {};
@@ -141,7 +142,7 @@ for (const raider of ['hind', 'mig']) {
   console.log(`  ${raider}: ${kills.length}/${rs.length} shot down (at ${kills.map((r) => r.died).join(', ') || '-'} s), ${esc.length} escaped` +
     (esc.length ? ` (HP left ${esc.map((r) => r.hpLeft + '/' + r.hp0).join(', ')}; decoyed ${esc.map((r) => r.decoyed).join(', ')}; damage taken ${esc.map((r) => r.dmg).join(', ')})` : '') +
     `; rockets decoyed ${rs.reduce((n, r) => n + r.decoyed, 0)} of ${rs.reduce((n, r) => n + r.shotsAir, 0)}; flare bursts ${rs.reduce((n, r) => n + r.flaresUsed, 0)}; target damage ${rs.map((r) => r.dealt + '/' + r.tgtHp).join(', ')}`);
-  ok(rs.every((r) => r.shotsGround === 0 && r.far === 0 && (r.inReach === 0 || r.shotsAir > 0)), `flares on, ${raider}: no targeting failure in any raid`);
+  ok(rs.every((r) => r.shotsGround === 0 && r.far === 0 && (r.inReach === 0 || r.shotsAir > 0)), `flares on, ${raider}: no targeting failure in any raid (furthest shot ${Math.max(...rs.map((r) => r.over))} px past reach)`);
   ok(rs.every((r) => r.died !== null || (r.decoyed > 0 && r.dmg > 0 && r.shotsAir > 0)), `flares on, ${raider}: every raider was shot down or escaped legitimately (flares decoyed rockets, damage taken)`);
 }
 // Attack-and-egress passes, matched seeds.
