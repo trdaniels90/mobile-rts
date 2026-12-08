@@ -4,15 +4,18 @@
 //   node tools/sim/generals-timing.js --sum <log>...                                                     -> the tables, from those ROW lines
 // Variants (the trees and every other value stay as they are): base; early (lower early thresholds: ranks 2 and 3 at 20 and 50 XP);
 // late (steeper late thresholds: ranks 4 and 5 at 180 and 320 XP); charge50 (rank-3 powers start half charged when bought; rank-1 and
-// rank-5 powers unchanged, from empty).
+// rank-5 powers unchanged, from empty); combo (late and charge50 together: 30/75/180/320 XP, rank-3 powers half charged at first purchase).
 // Per side: first combat (the battle's first hostile damage, and this side's first hit), first armed vehicle (any armed vehicle but an Ore
 // Truck or an aircraft) and first tank (TANKS), every promotion (ranks 2-5), and for every power the side ever has: when it was bought
 // (null: free, outside the tree), when it was first ready (charged, with its building) and first used. Strikes (damaging powers: STRIKES)
 // are reported apart from Electronic Suppression.
 const fs = require('fs');
 const STRIKES = ['bomb', 'cas', 'barrage', 'saturate'];
+// (by faction: which powers are command strikes from the tree, legacy CAS, and the rank-3 and rank-5 powers)
+const CMD = { allies: ['cas', 'bomb'], soviets: ['barrage', 'saturate', 'bomb'], rebels: [] }, LEGACY = { allies: [], soviets: ['cas'], rebels: [] };
+const RANK3 = { allies: ['para', 'cas'], soviets: ['barrage', 'erepair'], rebels: ['tunnel'] }, RANK5 = { allies: ['bomb', 'suppress'], soviets: ['bomb', 'saturate'], rebels: ['fwdexit', 'screen'] };
 const TANKS = ['ltank', 'mtank', 'htank', 'ttank', 'mammoth', 'scrapjaw', 'tdest'];
-const VARIANTS = { base: '', early: 'GEN.xp[0] = 20; GEN.xp[1] = 50;', late: 'GEN.xp[2] = 180; GEN.xp[3] = 320;', charge50: 'GEN.startCharge[3] = 0.5;' };
+const VARIANTS = { base: '', early: 'GEN.xp[0] = 20; GEN.xp[1] = 50;', late: 'GEN.xp[2] = 180; GEN.xp[3] = 320;', charge50: 'GEN.startCharge[3] = 0.5;', combo: 'GEN.xp[2] = 180; GEN.xp[3] = 320; GEN.startCharge[3] = 0.5;' };
 const mmss = (t) => (t === null || t === undefined ? '-' : `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`.replace(/:60$/, ':59'));
 const med = (a) => { const v = a.filter((x) => x !== null && x !== undefined).sort((p, q) => p - q); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
 
@@ -39,6 +42,18 @@ if (process.argv[2] === '--sum') {
         const P = S.map((r) => r.pw[k]).filter(Boolean);
         console.log(`  ${f.padEnd(8)} ${k.padEnd(10)} ${mmss(med(P.map((p) => p.buy))).padEnd(6)} / ${mmss(med(P.map((p) => p.ready))).padEnd(6)} / ${mmss(med(P.map((p) => p.act))).padEnd(6)}  used ${P.filter((p) => p.act !== null).length}/${P.length}${P.some((p) => p.buy === null) ? ' (free)' : ''}`);
       }
+    }
+    // Round 3: command strikes (tree powers that damage) apart from legacy Close Air Support (the Soviets' research-bought cas), and the
+    // first use of any rank-3 power against the first use of any rank-5 power, per side (medians over the sides that used one; n).
+    console.log('command strikes v legacy CAS; rank-3 v rank-5 powers (median first use; n sides; r3 first = sides that used a rank-3 power before any rank-5 one)');
+    for (const f of ['allies', 'soviets', 'rebels']) {
+      const S = R.filter((r) => r.f === f);
+      if (!S.length) continue;
+      const first = (r, keys) => { const t = keys.map((k) => r.pw[k] && r.pw[k].act).filter((x) => x !== null && x !== undefined); return t.length ? Math.min(...t) : null; };
+      const col = (keys) => { const a = S.map((r) => first(r, keys)); const n = a.filter((x) => x !== null).length; return `${mmss(med(a))} (${n}/${S.length})`; };
+      const r3 = S.map((r) => first(r, RANK3[f])), r5 = S.map((r) => first(r, RANK5[f]));
+      const order = S.filter((r, i) => r3[i] !== null && (r5[i] === null || r3[i] < r5[i])).length, gap = S.map((r, i) => (r3[i] !== null && r5[i] !== null ? r5[i] - r3[i] : null));
+      console.log(`  ${f.padEnd(8)} command strike ${col(CMD[f]).padEnd(12)} legacy CAS ${(LEGACY[f].length ? col(LEGACY[f]) : 'n/a').padEnd(12)} rank-3 power ${col(RANK3[f]).padEnd(12)} rank-5 power ${col(RANK5[f]).padEnd(12)} r3 first ${order}/${S.length}, r5 - r3 ${mmss(med(gap))}`);
     }
     const ends = [...new Set(R.map((r) => r.game))].map((g) => R.find((r) => r.game === g).end);
     console.log('results: ' + ends.join('; '));

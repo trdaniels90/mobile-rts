@@ -2926,60 +2926,100 @@ function draw() {
     upEl.hidden = false;
   }
   window.openResearch = openUpgrades;
-  // General Rank (rank.js): the side's command tree in three columns (the choices at ranks 1, 3 and 5). Each choice shows what it does,
-  // its tiers, and Unlock (1 point); a second step asks to confirm, since a point once spent stays spent. Points in points, research in credits.
-  let genEl = null, genSig = '', genHeadSig = '', genAskSig = '', genAsk = null;
+  // General Rank (rank.js), round 3 (Taylor: the parchment dialog replaced): a panel in the HUD's own dark metal, with the build sidebar's
+  // type and the faction's accent. Top: the rank (stars), an XP bar to the next rank, the unspent points, Close. Then the choices as
+  // tiles in three groups (1★, 3★, 5★): side by side on a wide screen; on a narrow one (a phone) three rank tabs and one group at a time.
+  // A tile: its icon (genicons.js), name, and cost or tier (I / II / III pips), in one of four looks: available, no point to spend,
+  // locked (by rank) and owned (all bought). A tap selects it; its description and its Unlock action are in a fixed detail area under (on
+  // a phone: beside) the tiles, where the confirm step ("This is final") also appears, so nothing moves the grid. Locked ranks can be
+  // looked at. It opens on the highest unlocked group that has a choice you can buy now (else the highest unlocked).
+  let genEl = null, genSig = '', genAsk = null, genSel = null, genTab = null;
   const ROMAN = ['I', 'II', 'III'];
+  const genNarrow = () => innerWidth < 900 || innerHeight < 520;
+  function genState(me, n) {
+    const g = genOf(me), t = g.spent[n.id] || 0, max = n.tiers || 1;
+    if (t >= max) return 'owned';
+    if (g.rank < n.rank) return 'locked';
+    if (g.pts < 1) return 'nopoint';
+    return 'available';
+  }
+  function genDefaultTab(me) {
+    const g = genOf(me), tree = genTree(me);
+    for (const rk of [5, 3, 1]) if (g.rank >= rk && tree.some((n) => n.rank === rk && genState(me, n) === 'available')) return rk;
+    return g.rank >= 5 ? 5 : g.rank >= 3 ? 3 : 1;
+  }
   function genFill() {
-    const me = G.teams[G.me], g = genOf(me), tree = genTree(me);
-    const next = g.rank < 5 ? GEN.xp[g.rank - 1] : null;
-    const head = `<p class="gen-head">${'★'.repeat(g.rank)}${'☆'.repeat(5 - g.rank)} General rank ${g.rank} · ${Math.floor(g.xp)} XP${next ? ` (next rank at ${next})` : ' (highest rank)'} · <b>${g.pts} point${g.pts === 1 ? '' : 's'}</b> to spend</p>`;
-    const cols = [1, 3, 5].map((rk) => {
-      const nodes = tree.filter((n) => n.rank === rk).map((n) => {
-        const t = g.spent[n.id] || 0, max = n.tiers || 1, why = genBlock(me, n.id);
-        const tiers = n.tiers ? `<p class="gen-tiers">${ROMAN.map((r, i) => (i < t ? r : `<s>${r}</s>`)).join(' ')}</p>` : '';
-        const what = n.tiers ? `Tier ${ROMAN[t]}` : 'Unlock';
-        const btn = t >= max ? `<p class="gen-tiers">${n.tiers ? 'All tiers' : 'Unlocked ✓'}</p>`
-          : why ? `<p>${why}</p>` : `<button type="button" class="pf-btn" data-gen="${n.id}"${genAsk === n.id ? ' aria-pressed="true"' : ''}>${what} · 1 point</button>`;
-        return `<div class="gen-node${t ? ' got' : ''}${genAsk === n.id ? ' asking' : ''}" data-node="${n.id}"><p class="gen-name">${n.name}</p>${tiers}<p>${n.desc}</p>${btn}</div>`;
-      }).join('');
-      return `<div class="gen-col${g.rank < rk ? ' locked' : ''}"><h4>Rank ${rk}${g.rank < rk ? ' (locked)' : ''}</h4>${nodes}</div>`;
+    const me = G.teams[G.me], g = genOf(me), tree = genTree(me), narrow = genNarrow();
+    if (!genTab) genTab = genDefaultTab(me);
+    if (!genSel || !genNode(me, genSel)) genSel = (tree.find((n) => n.rank === genTab && genState(me, n) === 'available') || tree.find((n) => n.rank === genTab) || tree[0]).id;
+    const prev = g.rank > 1 ? GEN.xp[g.rank - 2] : 0, next = g.rank < 5 ? GEN.xp[g.rank - 1] : null;
+    const pct = next ? Math.max(0, Math.min(1, (g.xp - prev) / (next - prev))) : 1;
+    const stars = [1, 2, 3, 4, 5].map((i) => `<i class="${i <= g.rank ? 'on' : ''}">★</i>`).join('');
+    const head = `<div class="gr-rank"><span class="gr-stars" aria-label="General rank ${g.rank}">${stars}</span><b>RANK ${g.rank}</b></div>`
+      + `<div class="gr-xp"><div class="gr-xpbar"><i style="width:${(pct * 100).toFixed(1)}%"></i></div><small>${next ? `${Math.floor(g.xp)} / ${next} XP` : `${Math.floor(g.xp)} XP · highest rank`}</small></div>`
+      + `<div class="gr-pts${g.pts ? ' has' : ''}"><b>${g.pts}</b><small>POINT${g.pts === 1 ? '' : 'S'}</small></div>`;
+    const pips = (n, t) => (n.tiers ? `<span class="gr-pips">${ROMAN.slice(0, n.tiers + (n.base || 0)).map((r, i) => `<i class="${i < t + (n.base || 0) ? 'on' : ''}${i < (n.base || 0) ? ' free' : ''}">${r}</i>`).join('')}</span>` : '');
+    const tile = (n) => {
+      const st = genState(me, n), t = g.spent[n.id] || 0;
+      const cost = st === 'owned' ? (n.tiers ? 'ALL TIERS' : 'OWNED') : st === 'locked' ? `LOCKED · ${n.rank}★` : n.tiers ? `TIER ${genTierName(n, t + 1)} · 1 PT` : '1 POINT';
+      return `<button type="button" class="gr-tile" data-node="${n.id}" data-state="${st}"${genSel === n.id ? ' aria-pressed="true"' : ''}>`
+        + `<img alt="" src="${genIconURL(n.id, me.faction)}"><span class="gr-nm">${n.name}</span>${pips(n, t)}<span class="gr-cost">${cost}</span></button>`;
+    };
+    const TITLE = { 1: 'Opening', 3: 'Command', 5: 'Capstone' };
+    const groups = [1, 3, 5].map((rk) => {
+      const lock = g.rank < rk;
+      return `<section class="gr-group${lock ? ' locked' : ''}${narrow && genTab !== rk ? ' off' : ''}" data-rank="${rk}"><h4>${rk}★ ${TITLE[rk]}${lock ? ` <small>unlocks at rank ${rk}</small>` : ''}</h4>`
+        + `<div class="gr-tiles">${tree.filter((n) => n.rank === rk).map(tile).join('')}</div></section>`;
     }).join('');
-    const sal = g.sg ? ` · Salvage $${Math.round(g.sp)} paid of $${Math.round(g.sg)}` : '';
-    const html = `<div class="gen-cols">${cols}</div><p class="gen-foot">XP: 1 for every $100 of enemy units and structures you destroy. Kills by command powers: ${g.pk} (no XP)${sal}.</p>`;
-    // The confirm step sits in a bar under the list (outside the scrolling part), so it never moves the cards or falls off the screen.
-    const an = genAsk && genNode(me, genAsk), at = an ? g.spent[an.id] || 0 : 0;
-    const ask = an && !genBlock(me, an.id) ? `<p class="gen-confirm">Spend 1 point on ${an.name}${an.tiers ? ' ' + ROMAN[at] : ''}? This is final.</p><button type="button" class="pf-btn" data-yes="${an.id}">Confirm</button><button type="button" class="pf-btn" data-no="1">Back</button>` : '';
-    if (!ask) genAsk = null;
-    if (head !== genHeadSig) { genHeadSig = head; genEl.querySelector('.gen-sub').innerHTML = head; }
-    if (html !== genSig) { genSig = html; genEl.querySelector('.gen-body').innerHTML = html; }
-    if (ask !== genAskSig) { genAskSig = ask; const bar = genEl.querySelector('.gen-ask'); bar.innerHTML = ask; bar.hidden = !ask; }
+    const tabs = narrow ? `<div class="gr-tabs" role="tablist">${[1, 3, 5].map((rk) => {
+      const lock = g.rank < rk, can = tree.filter((n) => n.rank === rk && genState(me, n) === 'available').length;
+      return `<button type="button" role="tab" data-tab="${rk}" aria-selected="${genTab === rk}" class="${lock ? 'locked' : ''}">${rk}★${lock ? ' <i class="gr-lock">LOCKED</i>' : can ? ` <i class="gr-dot">${can}</i>` : ''}</button>`;
+    }).join('')}</div>` : '';
+    // The detail area: the selected choice, its action and the confirm step (fixed size: it never moves the tiles).
+    const n = genNode(me, genSel), st = genState(me, n), t = g.spent[n.id] || 0, why = genBlock(me, n.id);
+    const what = n.tiers ? `Tier ${genTierName(n, Math.min(t + 1, n.tiers))}` : 'Unlock';
+    const status = st === 'owned' ? (n.tiers ? 'All tiers owned' : 'Owned') : st === 'locked' ? `Needs General rank ${n.rank}` : st === 'nopoint' ? 'No point to spend yet: earn XP to rank up' : n.tiers && (t || n.base) ? `Tier ${genTierName(n, t) || 'I'} owned${!t ? ' (free with the Airfield)' : ''}` : 'Available';
+    const act = genAsk === n.id && !why
+      ? `<p class="gr-ask">Spend 1 point on ${n.name}${n.tiers ? ' ' + genTierName(n, t + 1) : ''}? This is final.</p><div class="gr-btns"><button type="button" class="gr-btn go" data-yes="${n.id}">Confirm</button><button type="button" class="gr-btn" data-no="1">Back</button></div>`
+      : `<div class="gr-btns"><button type="button" class="gr-btn go" data-gen="${n.id}"${why ? ' disabled' : ''}>${st === 'owned' ? (n.tiers ? 'All tiers owned' : 'Owned') : `${what} · 1 point`}</button></div>`;
+    const detail = `<img alt="" src="${genIconURL(n.id, me.faction)}"><div class="gr-dtext"><p class="gr-dname">${n.name} ${pips(n, t)}</p><p class="gr-dmeta">${n.rank}★ choice · <span data-state="${st}">${status}</span></p>`
+      + `<p class="gr-ddesc">${n.desc}</p></div><div class="gr-act">${act}</div>`;
+    const foot = `XP: 1 for every $100 of enemy units and structures destroyed. Command-power kills: ${g.pk} (no XP).${g.sg ? ` Salvage: $${Math.round(g.sp)} paid of $${Math.round(g.sg)}.` : ''}`;
+    const html = `<div class="gr-head">${head}<button type="button" class="gr-close" data-b="close" aria-label="Close">✕ <span>CLOSE</span></button></div>`
+      + `<div class="gr-main">${tabs}<div class="gr-groups">${groups}</div><div class="gr-detail" data-state="${st}">${detail}</div></div><p class="gr-foot">${foot}</p>`;
+    if (html !== genSig) {
+      genSig = html;
+      const card = genEl.querySelector('.gr-panel');
+      card.dataset.faction = me.faction; card.classList.toggle('narrow', narrow);
+      card.innerHTML = html;
+    }
   }
   function openGeneral() {
     if (!G || G.over || !genActive(G.teams[G.me])) return;
     if (!genEl) {
-      genEl = document.createElement('div'); genEl.id = 'general'; genEl.className = 'nw-wrap';
-      // One scrolling part (.gen-body) between a fixed top (title, rank and points, Close: always on screen) and the confirm bar.
-      genEl.innerHTML = '<div class="nw-card" role="dialog" aria-label="General Rank"><div class="gen-top"><p class="nw-title">General Rank</p>'
-        + '<button type="button" class="pf-btn gen-close" data-b="close" aria-label="Close">Close ✕</button></div><div class="gen-sub"></div>'
-        + '<div class="gen-body"></div><div class="gen-ask" hidden></div></div>';
+      genEl = document.createElement('div'); genEl.id = 'general';
+      genEl.innerHTML = '<div class="gr-panel" role="dialog" aria-label="General Rank"></div>';
       genEl.addEventListener('click', (ev) => {
         const b = ev.target.closest('button');
-        if (ev.target !== genEl && !b) return;
+        if (ev.target === genEl) { genAsk = null; genEl.hidden = true; return; }   // a tap outside the panel
+        if (!b) return;
         const me = G && G.teams[G.me];
-        if (b && b.dataset.gen) { genAsk = b.dataset.gen; Sound.play('click'); genFill(); return; }
-        if (b && b.dataset.no) { genAsk = null; genFill(); return; }
-        if (b && b.dataset.yes && me && !G.over) {
+        if (b.dataset.tab) { genTab = +b.dataset.tab; genAsk = null; const f = genTree(me).find((n) => n.rank === genTab && genState(me, n) === 'available') || genTree(me).find((n) => n.rank === genTab); genSel = f && f.id; Sound.play('click'); genFill(); return; }
+        if (b.dataset.node) { genSel = b.dataset.node; genAsk = null; Sound.play('click'); genFill(); return; }
+        if (b.dataset.gen) { genAsk = b.dataset.gen; Sound.play('click'); genFill(); return; }
+        if (b.dataset.no) { genAsk = null; genFill(); return; }
+        if (b.dataset.yes && me && !G.over) {
           const err = spendPoint(me, b.dataset.yes);
           genAsk = null;
           if (err && !G.remote) evaCalm(err, 3); else eva('Upgrade complete');
           genFill(); return;
         }
-        genAsk = null; genEl.hidden = true;
+        if (b.dataset.b === 'close') { genAsk = null; genEl.hidden = true; }
       });
+      addEventListener('resize', () => { if (genEl && !genEl.hidden) { genSig = ''; genFill(); } });
       document.body.append(genEl);
     }
-    genSig = ''; genHeadSig = ''; genAskSig = ''; genAsk = null;
+    genSig = ''; genAsk = null; genSel = null; genTab = null;
     genFill();
     genEl.hidden = false;
   }

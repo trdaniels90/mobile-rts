@@ -263,6 +263,7 @@ const SaveGame = (() => {
     // with 1 point when its team.gen is first read (genOf); research there kept in team.research moves to its building (world.js labsOf).
     if (!g.strikes) g.strikes = [];
     if (!g.hulks) g.hulks = [];
+    if (!g.scenario) g.scenario = { wrecks: g.hulks.length > 0 };   // (a save from before the test-scenario gate: wrecks on the map mean that scenario)
     g.seen = g.fog[g.me]; g.selection = []; g.place = null; g.paused = false; g.inFx = false; g.shroudDirty = true;
     return g;
   }

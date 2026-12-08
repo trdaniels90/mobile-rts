@@ -5098,7 +5098,8 @@ keeps completed research when its buildings fall (replaces the owner's 2026-11-1
   repair; `units`: types it applies to). One queue per physical building (`team.labs[<building id>]` `{ id, at, progress, spent, stalled,
   held }`, round 2): two Barracks research two different upgrades at once; the same upgrade is under way in one building at most
   (`busy-same`); beside the building's production and independent of it; paid as it goes. Cancel refunds what was spent; that building sold,
-  destroyed or captured cancels its research with a refund (another of the type can start it again); completed research stays whatever
+  destroyed or captured cancels its research with a refund (another of the type can start it again; a sale counts from the moment it starts,
+  so research one tick from completion is cancelled, not completed, when the building is sold then: round 3, tested); completed research stays whatever
   falls (RESEARCH_KEEP); a `req` lost holds it (no progress, no cost) until rebuilt; too little money stalls it. `researchHp` keeps damage
   taken (200/300 → 230/330). Older saves (`labsOf`): one `team.research` (before 2026-12-08) or `labs` keyed by building type (the first
   version) move to the oldest free finished building of that type with progress and money kept, or are refunded if none stands
@@ -5129,9 +5130,13 @@ keeps completed research when its buildings fall (replaces the owner's 2026-11-1
   sends the new ones (`fac`) to `genLaunch`; an invalid target returns false and keeps the charge. Cues: `genWarn` pushes a `warn` effect
   (art.js: a dashed ring or corridor with a countdown, drawn over everything in ui.js's overlay pass), relayed to whoever sees the spot and
   always to the caster's side (`warnTeam`, netcore), and the target side hears "Warning: ..." if it sees the spot.
-  - Legacy powers and how they are obtained now (report): **Allies** Spy Plane, Paratroopers, Close Air Support and Bombing Run need their
-    General Rank choice (Recon Flight, Paratroopers I-III = 10/13/16 per squad, Air Strike I-III = 1/2/3 planes instead of the cas research,
-    Heavy Bombing Run = 14 bombs along a marked 300 x 40 corridor) as well as the Airfield. **Soviets** keep Spy Plane and Paratroopers free
+  - Legacy powers and how they are obtained now (report): **Allies** (air-power candidate, round 3, private): the Spy Plane and the basic
+    drop (Paratroopers tier I, 10 soldiers) come free with the Airfield, as for the Soviets; points buy Forward Observers (1★: the Spy Plane
+    uncovers radius 16 instead of 10 and the last 640 px of its run in; replaces Recon Flight, which the free plane made a dead choice),
+    Improved Drop (3★, `base: 1`: sells tiers II and III, 13 and 16 a plane; `genTierName` names tiers counting the free one), Air Strike
+    I-III (1/2/3 planes instead of the cas research) and Heavy Bombing Run (5★ only: 14 bombs along a marked 300 x 40 corridor); all need the
+    Airfield. Legacy Airborne research (para2) still sends a second transport with the same squad: 20 / 26 / 32 soldiers a drop at tiers
+    I / II / III (tested). Before round 3 the Spy Plane and the drop needed their choices (Recon Flight; Paratroopers I-III). **Soviets** keep Spy Plane and Paratroopers free
     with the Airfield and close air support by research; their Bombing Run is now Carpet Bombing (rank 5: two bombers, 9 bombs each over a
     marked 110 px area). **Rebels**: no Airfield powers at all.
   - New: Artillery Barrage (Soviets, Radar Dome, 180 s, 3 s cue, 12/18/24 shells over 4 s in 70 px), Saturation Barrage (Radar Dome, 300 s,
@@ -5147,17 +5152,33 @@ keeps completed research when its buildings fall (replaces the owner's 2026-11-1
     (Rifle Infantry), Siege Training (V2, still needs the Radar Dome), Skirmisher Training. Units: Scout Marksman (Allies, Barracks, $450),
     Rocket Battery (Soviets, War Factory + Radar Dome + Tech Center, $1000, `rbatModel`), Salvager (Rebels, Barracks, $300, `commandSeize`).
   - Salvage Bounty: 5/8/12% of what the side destroys (not power kills), at most $250 in any 60 s; `sg` gross and `sp` paid recorded.
-  - Vehicle Seizure PROTOTYPE: in a battle with a Rebel side only, two abandoned neutral vehicles (`G.hulks`, a Light Tank and a Ranger near
+  - Vehicle Seizure PROTOTYPE, a TEST SCENARIO only (round 3): `GEN_SCENARIO.wrecks` (rank.js; a test sets it before `newWorld`, a browser
+    with `?scenario=wrecks`), kept in `G.scenario` and saved (older saves: on if they have wrecks). Without it a battle has no wrecks and
+    Vehicle Seizure is not in the Rebel tree (a node's `scenario`), for the panel and the computer (ai.js skips plan steps not in the tree).
+    In that scenario, a battle with a Rebel side has two abandoned neutral vehicles (`G.hulks`, a Light Tank and a Ranger near
     the middle; not entities: nothing targets them, no XP). A Salvager works on one for 3 s beside it; it becomes the side's at half health.
     Online the guest sees them as made by its own `newWorld` (same map); the host does the claiming.
-- **UI:** the General Rank button in the top strip (stars, XP to next rank, a gold badge with points) opens `#general` (`openGeneral`):
+- **UI, round 3 (Taylor disliked the parchment panel):** `#general .gr-panel` in the HUD's dark metal, the sidebar's type and the faction's
+  accent. Head: stars and RANK n, an XP bar to the next rank, the unspent points, Close. Choices are tiles (`.gr-tile`: an original icon
+  drawn on a canvas, genicons.js `genIconURL`, name, cost or tier, I / II / III pips; states `available`, `nopoint`, `locked`, `owned`) in
+  three groups, 1★ Opening, 3★ Command, 5★ Capstone: side by side on a wide screen; on a phone (`genNarrow`: under 900 x 520 CSS px) three
+  rank tabs and one group at a time, the detail area beside it. A tap selects a tile; its description, status and Unlock / Tier n go in a
+  fixed detail area (`.gr-detail`), where the confirm step also appears, so nothing moves the tiles (tested). Locked ranks can be looked at
+  (their tiles say LOCKED · n★, the action disabled). It opens on the highest unlocked group with a choice you can buy now.
+- **UI before round 3:** the General Rank button in the top strip (stars, XP to next rank, a gold badge with points) opened `#general`:
   three columns (ranks 1, 3 and 5), each choice with what it does, tier marks, Unlock / Tier n · 1 point, a confirm step ("This is final").
   Round 2, for phones: the card is a column with a fixed top (title, Close ✕, rank and points), ONE scrolling part (`.gen-body`, the
   columns) and the confirm bar under it (`.gen-ask`: the question, Confirm, Back), so confirming never moves the cards and Close and the
   confirm controls are always on screen (safe-area padding). The ground cue (art.js `warn`) was made to read over any ground and through
   the explosions: dark outer edge under a solid bright edge, a turning dashed inner edge, a stronger pulsing fill, hazard ticks pointing
-  in, a crosshair, and the count upright in a dark pill (drawn in ui.js's overlay pass, over units and effects).
+  in, a crosshair, and the count upright in a dark pill (drawn in ui.js's overlay pass, over units and effects). Daylight (round 3,
+  SIMULATED: the same paused frame with and without it, emulated iPhone 13 and SE, Bridge, Frost and River, a flat veiling glare added):
+  the shape stays readable; the red edge leans on colour, its luminance contrast with the ground falling from 1.7-2.3 to 1.2-1.4 under
+  strong glare (against its own dark outline 3.8-4.7 to 1.5). A light inner line would raise it; not made without the owner's word.
   The powers appear in the sidebar's power row as they are bought.
+- **AI gap (recorded, round 3):** in a normal match the Rebel computer builds no Route Posts, so it never has a linked pair and passes
+  over Tunnel Reinforcements and Forward Exit (in every timing run no Rebel side used either). Staged with a linked pair (generals.js) it
+  buys both and uses both; building Route Posts in its normal build order is open work.
 - **The computer:** `AI_GENERAL` per faction (ai.js `aiGeneral`, every 2 s from `updateGen`): the plan in order, keeping a point when the next
   step is locked by rank; it uses the new powers (barrage at the thickest base, repair on clusters of damaged vehicles, suppression when 4+
   of its units are near enemy defences, tunnel at the post nearest the enemy, screen on attacking groups, a forward exit ahead of its army).

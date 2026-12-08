@@ -16,9 +16,9 @@ const root = process.argv[2];
 const headless = require(root + '/server/headless.js');
 let failed = 0, passed = 0;
 const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (c) passed++; else failed++; };
-function world(f0, f1, seed = 7) {
+function world(f0, f1, seed = 7, pre = '') {
   const ctx = headless.load(), run = (s) => vm.runInContext(s, ctx);
-  run(`newWorld('${f0}', 'normal', ${seed}, 0, false, 'bridge', [{ faction: '${f0}', ally: 0, ai: false }, { faction: '${f1}', ally: 1, ai: false }]);
+  run(`${pre} newWorld('${f0}', 'normal', ${seed}, 0, false, 'bridge', [{ faction: '${f0}', ally: 0, ai: false }, { faction: '${f1}', ally: 1, ai: false }]);
     for (const t of G.teams) { t.isAI = false; t.auto = false; } var A = G.teams[0], B = G.teams[1];
     var step = (s) => { for (let i = 0; i < Math.round(s * 30); i++) update(1 / 30); };
     var place = (team, type) => { const cy = buildingsOf(team.id).find((b) => b.type === 'cy');
@@ -98,6 +98,15 @@ console.log('2 Research');
     ok(w.run(`hasUpgrade(A, 'optics') && Object.keys(labsOf(A)).length === 0 && startResearch(A, 'sniper') === null`), 'Optics done; the Barracks is free and takes Sniper');
     w.run(`kill(bk[0], null); step(0.5); 0`);
     ok(w.run(`hasUpgrade(A, 'optics') && Object.keys(labsOf(A)).length === 0`), 'last Barracks falls: completed research kept, the one under way refunded');
+    // One tick from completion (round 3): left alone it completes on the next tick; a sale started then, or the building destroyed then,
+    // cancels it with every credit spent refunded (the documented rule: sold, destroyed or captured cancels and refunds), nothing granted.
+    w.run(`var lastTick = (how) => { const b = place(A, 'factory'), up = UPGRADES.hulls; startResearch(A, 'hulls', b); const r = labsOf(A)[b.id]; r.progress = 1 - 0.4 / 30 / up.time; r.spent = up.cost * r.progress;
+      const c = A.credits, sp = r.spent; if (how === 'sell') sellStructure(b); if (how === 'kill') kill(b, null); update(1 / 30);
+      const out = { done: hasUpgrade(A, 'hulls'), left: !!labsOf(A)[b.id], back: Math.round(A.credits - c), sp: Math.round(sp) }; if (out.done) { delete A.upgrades.hulls; } if (b.alive) kill(b, null); update(1 / 30); return out; }; 0`);
+    const lt0 = JSON.parse(w.run(`JSON.stringify(lastTick(''))`)), lt1 = JSON.parse(w.run(`JSON.stringify(lastTick('sell'))`)), lt2 = JSON.parse(w.run(`JSON.stringify(lastTick('kill'))`));
+    ok(lt0.done && !lt0.left, `one tick from completion, left alone: completes on the next tick ${JSON.stringify(lt0)}`);
+    ok(!lt1.done && !lt1.left && lt1.back >= lt1.sp, `sale started one tick from completion: cancelled, ${lt1.back} of ${lt1.sp} spent refunded (plus the sale), not granted ${JSON.stringify(lt1)}`);
+    ok(!lt2.done && !lt2.left && lt2.back === lt2.sp, `destroyed one tick from completion: cancelled, all ${lt2.sp} refunded, not granted ${JSON.stringify(lt2)}`);
   }
   // Rebels and Soviets
   const w2 = world('rebels', 'soviets');
@@ -126,22 +135,22 @@ console.log('3 General Rank');
   run(`var bomber = addUnit('bomber', A, 0, 0); var t2 = addUnit('rifle', B, 880, 800); kill(t2, bomber); bomber.alive = false; 0`);
   ok(run(`genOf(A).xp === 7 && genOf(A).pk === 2`), 'killed by a bomber (scripted aircraft): power kill');
   ok(run(`spendPoint(A, 'lightarmor') === null && genOf(A).pts === 0 && genTier(A, 'lightarmor') === 1`), 'spend the point (Light Armor Training)');
-  ok(run(`spendPoint(A, 'recon') === 'No points to spend' && spendPoint(A, 'lightarmor') !== null`), 'no point left: refused; bought already: refused');
+  ok(run(`spendPoint(A, 'observers') === 'No points to spend' && spendPoint(A, 'lightarmor') !== null`), 'no point left: refused; bought already: refused');
   ok(run(`addUnit('ltank', A, 900, 900).rank === 1 && (addUnit('mtank', A, 900, 940).rank || 0) === 0`), 'training: new Light Tanks at rank 1, others not');
   run(`genXp(A, 23); 0`);
   ok(run(`genOf(A).rank === 2 && genOf(A).pts === 1`), 'rank 2 at 30 XP: a point');
-  ok(run(`spendPoint(A, 'para') === 'Needs rank 3'`), 'still locked at rank 2');
+  ok(run(`spendPoint(A, 'airstrike') === 'Needs rank 3'`), 'still locked at rank 2');
   run(`genXp(A, 45); 0`);
-  ok(run(`genOf(A).rank === 3 && genOf(A).pts === 2 && spendPoint(A, 'para') === null`), 'rank 3 at 75: Paratroopers I');
-  ok(run(`spendPoint(A, 'para') === null && genTier(A, 'para') === 2 && genOf(A).pts === 0`), 'tier II after tier I');
+  ok(run(`genOf(A).rank === 3 && genOf(A).pts === 2 && spendPoint(A, 'airstrike') === null`), 'rank 3 at 75: Air Strike I');
+  ok(run(`spendPoint(A, 'airstrike') === null && genTier(A, 'airstrike') === 2 && genOf(A).pts === 0`), 'tier II after tier I');
   run(`genXp(A, 65); genXp(A, 90); 0`);
   ok(run(`genOf(A).rank === 5 && genOf(A).pts === 4`), 'rank 4 at 140 and rank 5 at 230: 1 + 3 points');
   ok(run(`genOf(A).pts + Object.values(genOf(A).spent).reduce((s, v) => s + v, 0) === 7`), '7 points in the battle');
   run(`genXp(A, 500); 0`);
   ok(run(`genOf(A).rank === 5 && genOf(A).pts === 4`), 'no rank past 5');
-  ok(run(`spendPoint(A, 'para') === null && spendPoint(A, 'para') === 'All tiers bought'`), 'tier III, then no more');
+  ok(run(`spendPoint(A, 'airstrike') === null && spendPoint(A, 'airstrike') === 'All tiers bought'`), 'tier III, then no more');
   run(`var st = SaveGame.freeze(G); SaveGame.adopt(st, MAP); A = G.teams[0]; 0`);
-  ok(run(`genOf(A).rank === 5 && genTier(A, 'para') === 3 && genOf(A).pts === 3 && genOf(A).pk === 2`), 'save and load keep rank, points, tiers and power kills');
+  ok(run(`genOf(A).rank === 5 && genTier(A, 'airstrike') === 3 && genOf(A).pts === 3 && genOf(A).pk === 2`), 'save and load keep rank, points, tiers and power kills');
   run(`delete A.gen; 0`);
   ok(run(`genOf(A).rank === 1 && genOf(A).pts === 1`), 'an old save without General Rank: rank 1, 1 point');
   // the timings in the XP thresholds
@@ -154,15 +163,24 @@ console.log('4 Powers');
   const { run, step } = world('allies', 'soviets');
   run(`for (const t of ['power', 'power', 'power', 'refinery', 'barracks', 'factory', 'dome', 'power', 'power', 'airfield']) place(A, t); A.credits = 9000; var o = open(A); 0`);
   step(70);
-  ok(run(`!hasPower(A, 'spy') && !powerReady(A, 'spy') && !launchPower(A, 'spy', o.x, o.y)`), 'Allies: no Spy Plane before Recon Flight is bought');
-  run(`spendPoint(A, 'recon'); step(61); 0`);
-  ok(run(`powerReady(A, 'spy') && launchPower(A, 'spy', o.x, o.y) && !launchPower(A, 'spy', o.x, o.y)`), 'Recon Flight: charges once bought, goes, a second call while recharging refused');
-  run(`genXp(A, 75); spendPoint(A, 'airstrike'); spendPoint(A, 'para'); A.powers.cas = POWERS.cas.charge - 10; 0`);
+  // (air-power candidate, round 3: the Spy Plane and the basic drop come free with the Airfield for the Allies, as for the Soviets)
+  ok(run(`hasPower(A, 'spy') && powerReady(A, 'spy') && hasPower(A, 'para') && paraSquad(A).length === 10 && !hasPower(A, 'cas') && !hasPower(A, 'bomb')`), 'Allies with an Airfield, no points spent: Spy Plane and the basic drop (10); no Air Strike or bombing');
+  run(`var fogN = () => G.fog[0].reduce((s, v) => s + (v ? 1 : 0), 0); var sp1 = launchPower(A, 'spy', WORLD / 2, WORLD / 2); step(25); 0`);
+  ok(run(`sp1 && !launchPower(A, 'spy', o.x, o.y)`), 'Spy Plane: goes (map uncovered), a second call while recharging refused');
+  run(`spendPoint(A, 'observers'); A.powers.spy = POWERS.spy.charge; G.fog[0].fill(0); launchPower(A, 'spy', WORLD / 2, WORLD / 2); step(25); var g1 = fogN(); 0`);
+  run(`G.fog[0].fill(0); A.gen.spent.observers = 0; A.powers.spy = POWERS.spy.charge; launchPower(A, 'spy', WORLD / 2, WORLD / 2); step(25); var h1 = fogN(); A.gen.spent.observers = 1; 0`);
+  ok(run(`spyReveal(A) === 16 && g1 > h1 * 1.8`), 'Forward Observers: a wider reveal (radius 16 and the run in): ' + run(`g1 + ' cells uncovered against ' + h1 + ' without'`));
+  run(`genXp(A, 75); spendPoint(A, 'airstrike'); A.powers.cas = POWERS.cas.charge - 10; 0`);
   ok(run(`casPlanes(A) === 1`), 'Air Strike I: one plane');
   run(`var ch = A.powers.cas; genXp(A, 65); spendPoint(A, 'airstrike'); 0`);
   ok(run(`casPlanes(A) === 2 && A.powers.cas === ch`), 'Air Strike II: two planes, the charge kept');
   run(`A.powers.para = POWERS.para.charge; var n0 = unitsOf(0).length; launchPower(A, 'para', o.x, o.y); step(25); 0`);
-  ok(run(`unitsOf(0).filter((u) => u.gen && u.cls === 'inf').length === 10`), 'Paratroopers I: 10 soldiers, each once, marked as made by a power');
+  ok(run(`unitsOf(0).filter((u) => u.gen && u.cls === 'inf').length === 10`), 'basic drop (tier I, free): 10 soldiers, each once, marked as made by a power');
+  ok(run(`genBlock(A, 'para') === 'No points to spend' || genBlock(A, 'para') === ''`) && run(`genNode(A, 'para').tiers === 2 && genTierName(genNode(A, 'para'), 1) === 'II'`), 'Improved Drop sells tiers II and III');
+  run(`genOf(A).pts += 2; spendPoint(A, 'para'); var s2 = paraSquad(A).length; spendPoint(A, 'para'); var s3 = paraSquad(A).length; A.upgrades = A.upgrades || {}; A.upgrades.para2 = true; unitsOf(0).filter((u) => u.gen).forEach((u) => { u.alive = false; }); A.powers.para = POWERS.para.charge; launchPower(A, 'para', o.x, o.y); step(25); 0`);
+  ok(run(`s2 === 13 && s3 === 16 && spendPoint(A, 'para') === 'All tiers bought'`), 'Improved Drop II: 13, III: 16 a plane; then no more');
+  ok(run(`unitsOf(0).filter((u) => u.gen && u.cls === 'inf' && u.alive).length === 32`), 'with legacy Airborne research (two transports): 2 x 16 = ' + run(`unitsOf(0).filter((u) => u.gen && u.cls === 'inf' && u.alive).length`));
+  run(`genOf(A).pts = Math.max(0, genOf(A).pts); 0`);
   run(`genXp(A, 100); spendPoint(A, 'heavybomb'); A.powers.bomb = POWERS.bomb.charge; var fx0 = G.effects.length; var hits = []; var bb = bombBlast; bombBlast = function (p) { hits.push([G.t, p.tx, p.ty]); return bb.apply(this, arguments); };
     var t0 = G.t; launchPower(A, 'bomb', o.x + 200, o.y); var w = G.effects.find((f) => f.type === 'warn' && f.shape === 'line'); 0`);
   step(30);
@@ -207,9 +225,10 @@ console.log('4 Powers');
   run(`spendPoint(A, 'saturate'); A.powers.saturate = POWERS.saturate.charge; hits = []; t0 = G.t; launchPower(A, 'saturate', o.x, o.y); step(27); 0`);
   ok(run(`hits.length === 60 && hits[0] - t0 >= 4.9 && hits[59] - t0 <= 25.2`), 'Saturation Barrage: 60 shells from 5 s to 25 s');
 }
-// Rebels: Tunnel Reinforcements end to end, Field Workshop, Forward Exit, Convoy Screen, Salvage, Seizure.
+// Rebels: Tunnel Reinforcements end to end, Field Workshop, Forward Exit, Convoy Screen, Salvage, Seizure (this battle in the wrecks test
+// scenario, the only one with abandoned vehicles and Vehicle Seizure: round 3).
 {
-  const { run, step } = world('rebels', 'allies');
+  const { run, step } = world('rebels', 'allies', 7, 'GEN_SCENARIO.wrecks = true;');
   run(`for (const t of ['barracks', 'refinery', 'factory']) place(A, t); A.credits = 9000; var o = open(A);
     var P1 = place(A, 'route'); var P2 = addBuilding('route', A, Math.floor(o.x / CELL), Math.floor(o.y / CELL)); P2.buildT = 1; 0`);
   ok(run(`!hasPower(A, 'tunnel') && !hasPower(A, 'fieldshop') && !A.power.prod && !A.low`), 'Rebels: no powers before their points, and no electricity');
@@ -273,6 +292,24 @@ console.log('4 Powers');
       && !('labs' in t) && !('powers' in t) && !('upgrades' in t) && !('research' in t) && !('powerPen' in t); })()`),
     'the opponent\'s snapshot of this side: the public rank (3) only; no XP, points, choices, log, research or power charges');
   ok(run(`!!(snapS && snapS.tm && snapS.tm[0] && !snapS.tm[0].gen.pub && snapS.tm[0].gen.spent.fieldshop === 1 && Object.keys(snapS.tm[0].labs).length === 1)`), 'a spectator or replay (P.all): everything, as before');
+}
+// The wrecks test scenario gate, and a staged Rebel computer with a linked Route Post pair (round 3)
+{
+  const { run, step } = world('rebels', 'allies');
+  ok(run(`G.hulks.length === 0 && !genNode(A, 'seize') && genTree(A).filter((n) => n.rank === 3).length === 2 && !G.scenario.wrecks`), 'a normal Rebel battle: no abandoned vehicles, no Vehicle Seizure in the tree (test scenario only)');
+  run(`for (const t of ['barracks', 'refinery', 'factory']) place(A, t); A.credits = 9000; A.isAI = true; var o = open(A);
+    var P1 = place(A, 'route'); var P2 = addBuilding('route', A, Math.floor(o.x / CELL), Math.floor(o.y / CELL)); P2.buildT = 1; updatePower();
+    var used = []; var lp0 = launchPower; launchPower = function (team, key) { const r = lp0.apply(this, arguments); if (r && team === A) used.push([key, Math.round(G.t)]); return r; };
+    genXp(A, 300); for (let i = 0; i < 12; i++) aiGeneral(A); 0`);
+  const bought = JSON.parse(run(`JSON.stringify(genOf(A).spent)`));
+  ok(run(`routePartner(A, P1) === P2 && genTier(A, 'tunnel') >= 2 && genHas(A, 'fwdexit') && genOf(A).pts === 0`), `staged Rebel computer with a linked pair, rank 5: buys Tunnel Reinforcements and Forward Exit, every point spent, Vehicle Seizure passed over ${JSON.stringify(bought)}`);
+  run(`var fx = (B.start.cx + 0.5) * CELL, fy = (B.start.cy + 0.5) * CELL; var sq = [0, 1, 2, 3].map((i) => addUnit('militia', A, fx + (o.x - fx) * 0.3 + i * 14, fy + (o.y - fy) * 0.3)); sq.forEach((u) => { u.hold = true; });
+    A.powers.tunnel = POWERS.tunnel.charge; A.powers.fwdexit = POWERS.fwdexit.charge; routeOf(A).ready = 0; var n0 = unitsOf(0).filter((u) => u.type === 'militia').length; aiGeneral(A); step(4); 0`);
+  ok(run(`used.some((u) => u[0] === 'tunnel') && unitsOf(0).filter((u) => u.type === 'militia').length >= n0 + POWERS.tunnel.squad[genTier(A, 'tunnel') - 1]`), 'it uses Tunnel Reinforcements: militia come up out of a Route Post ' + run(`JSON.stringify(used)`));
+  run(`A.powers.fwdexit = POWERS.fwdexit.charge; aiGeneral(A); 0`);
+  ok(run(`used.some((u) => u[0] === 'fwdexit') && !!(G.byId.get(genOf(A).fwd) && G.byId.get(genOf(A).fwd).fwd)`), 'it uses Forward Exit: a temporary exit opens ahead of its army ' + run(`JSON.stringify(used)`));
+  // (AI gap, recorded: in a normal match the Rebel computer builds no Route Posts at all, so it never has a linked pair and passes these
+  // two choices over: ai.js aiGeneral. Staged here only; the timing runs show it: tools/sim/generals-timing.js, no Rebel side buys them.)
 }
 // Rebels never get air powers
 {

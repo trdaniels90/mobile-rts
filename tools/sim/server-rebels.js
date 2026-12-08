@@ -272,6 +272,10 @@ const { chromium, devices } = require('playwright');
     await A.waitForTimeout(1500);
     const spend = async (P, id) => {
       if (await P.evaluate(() => document.getElementById('general') ? document.getElementById('general').hidden : true)) await P.tap('#genBtn');
+      // (round 3 panel: a rank tab on a phone, then the tile, then Unlock in the detail area, then Confirm)
+      const rk = await P.evaluate((id) => genNode(G.teams[G.me], id).rank, id);
+      if (await P.$(`#general [data-tab="${rk}"]`)) await P.tap(`#general [data-tab="${rk}"]`);
+      await P.waitForSelector(`#general [data-node="${id}"]`, { timeout: 5000 }); await P.tap(`#general [data-node="${id}"]`);
       await P.waitForSelector(`#general [data-gen="${id}"]`, { timeout: 5000 });
       await P.tap(`#general [data-gen="${id}"]`); await P.waitForSelector(`#general [data-yes="${id}"]`, { timeout: 3000 });
       await P.tap(`#general [data-yes="${id}"]`); await P.waitForTimeout(1200);
@@ -317,7 +321,7 @@ const { chromium, devices } = require('playwright');
     const seen = await R.evaluate(() => unitsOf(G.me).filter((u) => u.type === 'militia').length);
     const srvM = +run(`unitsOf(${rs}).filter((u) => u.type === 'militia').length`);
     ok(tapped && m1 - m0 === 2 && seen === srvM, `${tag}: Tunnel Reinforcements from the sidebar and the map: ${m1 - m0} Militia out once on the server, the phone shows ${seen} of ${srvM}`);
-    await spend(L, 'recon'); await L.tap('#general [data-b="close"]');
+    await spend(L, 'observers'); await L.tap('#general [data-b="close"]');
     run(`G.teams[${as}].powers.spy = POWERS.spy.charge; 0`);
     await L.waitForTimeout(1200);
     const hq = JSON.parse(run(`JSON.stringify((() => { const b = buildingsOf(${rs}).find((b) => b.type === 'cy'); return { x: b.x, y: b.y }; })())`));

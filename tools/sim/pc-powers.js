@@ -37,7 +37,7 @@ async function open(ctx) {
     const team = G.teams[G.me]; team.credits = 30000;
     for (const t of ['power', 'power', 'barracks', 'refinery', 'factory', 'airfield', 'dome']) { const at = aiFindSpot(team, t); if (at) { const e = addBuilding(t, team, at.cx, at.cy); if (e) e.buildT = 1; } }
     for (const k of Object.keys(team.powers)) team.powers[k] = 0;
-    if (typeof genOf === 'function') { const g = genOf(team); g.rank = 5; g.pts = 7; for (const id of ['recon', 'para', 'heavybomb']) spendPoint(team, id); }   // (General Rank: the Allies' Airfield powers are bought)
+    if (typeof genOf === 'function') { const g = genOf(team); g.rank = 5; g.pts = 7; for (const id of ['observers', 'para', 'heavybomb']) spendPoint(team, id); }   // (General Rank: the Allies' Airfield powers are bought; Spy Plane and the basic drop are free)
     team.powers.spy = POWERS.spy.charge; team.powers.para = POWERS.para.charge * 0.46;
     G.paused = false;
   });
@@ -161,7 +161,7 @@ async function size(b, W, H, full) {
       const s = document.getElementById('splash'); if (s) s.remove();
       const team = G.teams[G.me]; for (const t of ['power', 'power', 'barracks', 'refinery', 'factory', 'airfield']) { const at = aiFindSpot(team, t); if (at) { const e = addBuilding(t, team, at.cx, at.cy); if (e) e.buildT = 1; } }
       for (const k of Object.keys(team.powers)) team.powers[k] = 0; G.paused = false;
-      if (typeof genOf === 'function') { const g = genOf(team); g.rank = 5; g.pts = 7; for (const id of ['recon', 'para', 'heavybomb']) spendPoint(team, id); }   // (General Rank)
+      if (typeof genOf === 'function') { const g = genOf(team); g.rank = 5; g.pts = 7; for (const id of ['observers', 'para', 'heavybomb']) spendPoint(team, id); }   // (General Rank)
     });
     await p.waitForTimeout(1000); await loaded(p);
     await addTest(p, SIX); await hud(p);

@@ -17,13 +17,14 @@ const GENERALS = true;
 // baseline; the timing tests try 0.5 for the rank-3 powers, tools/sim/generals-timing.js).
 const GEN = { xp: [30, 75, 140, 230], per: 100, up: { 2: 1, 3: 1, 4: 1, 5: 3 }, cue: 2.2, startCharge: { 1: 0, 3: 0, 5: 0 } };
 const SALVAGE = { pct: [0.05, 0.08, 0.12], cap: 250, win: 60 };
-// The trees. `power`: the POWERS key it gives (the tray charges it from then on); `tiers`: how many times it can be bought; `vet`: unit types
+// The trees. `power`: the POWERS key it gives (the tray charges it from then on); `tiers`: how many times it can be bought; `base`: tiers
+// the side has without buying (the Allies' drop: tier I comes free with the Airfield, so the node sells tiers II and III); `vet`: unit types
 // that start one veterancy rank up (rank 1, "Veteran"); `unit`: the unit it lets the side train; `salvage`: Salvage Bounty.
 const GEN_TREE = {
   allies: [
-    { id: 'recon', rank: 1, name: 'Recon Flight', power: 'spy', desc: 'The Airfield\'s spy plane: uncovers an area of the map.' },
+    { id: 'observers', rank: 1, name: 'Forward Observers', observers: true, desc: 'The Spy Plane (free with the Airfield) uncovers a wider area (radius 16 instead of 10) and the last stretch of its route.' },
     { id: 'lightarmor', rank: 1, name: 'Light Armor Training', vet: ['ltank'], desc: 'New Light Tanks leave the factory as Veterans (rank 1).' },
-    { id: 'para', rank: 3, tiers: 3, name: 'Paratroopers', power: 'para', desc: 'A squad dropped anywhere from the Airfield. Tier I 10, II 13, III 16 soldiers.' },
+    { id: 'para', rank: 3, tiers: 2, base: 1, name: 'Improved Drop', power: 'para', desc: 'Bigger paratrooper squads. The basic drop (tier I, 10 soldiers) is free with the Airfield; tier II 13, III 16 a plane.' },
     { id: 'airstrike', rank: 3, tiers: 3, name: 'Air Strike', power: 'cas', desc: 'Ground-attack planes from the Airfield hit enemy vehicles. Tier I 1, II 2, III 3 planes.' },
     { id: 'marksman', rank: 3, name: 'Scout Marksman', unit: 'marksman', desc: 'Train the Scout Marksman at the Barracks: a scoped rifle that sees far.' },
     { id: 'heavybomb', rank: 5, name: 'Heavy Bombing Run', power: 'bomb', desc: 'Bombers from the Airfield lay heavy bombs along a marked corridor.' },
@@ -43,12 +44,16 @@ const GEN_TREE = {
     { id: 'fieldshop', rank: 1, name: 'Field Workshop', power: 'fieldshop', desc: 'Your vehicles in the area mend 30% of their health over 15 s.' },
     { id: 'tunnel', rank: 3, tiers: 3, name: 'Tunnel Reinforcements', power: 'tunnel', desc: 'Militia come up out of one of your Route Posts after its 2.2 s cue. Tier I 2, II 3, III 4. Shares the route\'s recharge.' },
     { id: 'salvage', rank: 3, tiers: 3, name: 'Salvage Bounty', salvage: true, desc: 'Credits for what you destroy: tier I 5%, II 8%, III 12% of its value, at most $250 a minute.' },
-    { id: 'seize', rank: 3, name: 'Vehicle Seizure', unit: 'salvager', desc: 'Train the Salvager at the Barracks: claims abandoned neutral vehicles.' },
+    { id: 'seize', rank: 3, name: 'Vehicle Seizure', unit: 'salvager', scenario: 'wrecks', desc: 'Train the Salvager at the Barracks: claims abandoned neutral vehicles.' },
     { id: 'fwdexit', rank: 5, name: 'Forward Exit', power: 'fwdexit', desc: 'A temporary Route Post exit for 45 s where you choose (needs a linked pair). Destroyable; cannot anchor building.' },
     { id: 'screen', rank: 5, name: 'Convoy Screen', power: 'screen', desc: 'Up to 4 of your units near the spot are hidden for 5 s, until they fire.' },
   ],
 };
-const genTree = (team) => GEN_TREE[team.faction] || [];
+// Test scenarios (round 3): the abandoned-vehicle prototype (wrecks on the map and Vehicle Seizure in the Rebel tree) only in a battle
+// started with GEN_SCENARIO.wrecks on (a test sets it before newWorld; in a browser, ?scenario=wrecks). genWorld keeps the choice in
+// G.scenario (saved with the battle). A node with `scenario` is left out of the tree without it, for the player, the panel and the AI.
+const GEN_SCENARIO = { wrecks: typeof location !== 'undefined' && /[?&]scenario=wrecks\b/.test(location.search || '') };
+const genTree = (team) => (GEN_TREE[team.faction] || []).filter((n) => !n.scenario || !!(typeof G !== 'undefined' && G && G.scenario && G.scenario[n.scenario]));
 const genNode = (team, id) => genTree(team).find((n) => n.id === id) || null;
 const genActive = (team) => GENERALS && !!team && !!GEN_TREE[team.faction];
 function genOf(team) {
@@ -57,6 +62,8 @@ function genOf(team) {
 }
 const genTier = (team, id) => (genActive(team) ? (genOf(team).spent[id] || 0) : 0);
 const genHas = (team, id) => genTier(team, id) > 0;
+// A node's tier name after t purchases (I, II, III), counting the free base tiers.
+const genTierName = (n, t) => ['I', 'II', 'III'][t - 1 + (n.base || 0)] || '';
 // Why a point cannot go on this now, or '' (the panel's words, and the host's check).
 function genBlock(team, id) {
   if (!genActive(team)) return 'Not available';
@@ -76,8 +83,8 @@ function spendPoint(team, id) {
   const g = genOf(team), n = genNode(team, id);
   g.pts--; g.spent[id] = (g.spent[id] || 0) + 1;
   g.log.push({ t: Math.round(G.t), id, tier: g.spent[id], rank: g.rank });
-  if (n.power && g.spent[id] === 1 && GEN.startCharge[n.rank] && POWERS[n.power]) team.powers[n.power] = Math.max(team.powers[n.power] || 0, POWERS[n.power].charge * GEN.startCharge[n.rank]);
-  notify(team, 'genspend', n.tiers ? `${n.name} ${['I', 'II', 'III'][g.spent[id] - 1]}` : `${n.name} unlocked`, 1);
+  if (n.power && !n.base && g.spent[id] === 1 && GEN.startCharge[n.rank] && POWERS[n.power]) team.powers[n.power] = Math.max(team.powers[n.power] || 0, POWERS[n.power].charge * GEN.startCharge[n.rank]);
+  notify(team, 'genspend', n.tiers ? `${n.name} ${genTierName(n, g.spent[id])}` : `${n.name} unlocked`, 1);
   return null;
 }
 function genXp(team, v) {
@@ -129,7 +136,7 @@ function genPowerOk(team, key) {
   if (!P) return false;
   if (!genActive(team)) return !P.fac && (!P.upgrade || hasUpgrade(team, P.upgrade));
   const n = genPowerNode(team, key);
-  if (n) return genHas(team, n.id);   // (the Allies' Air Strike: from the tree, not the old research)
+  if (n) return !!n.base || genHas(team, n.id);   // (the Allies' Air Strike: from the tree, not the old research; a `base` node's power: free)
   if (P.fac || team.faction === 'rebels') return false;   // (the Rebels: no Airfield powers at all)
   return !P.upgrade || hasUpgrade(team, P.upgrade);
 }
@@ -141,7 +148,9 @@ function powerBase(team, key) {
   if (n === 'route') { const p = buildingsOf(team.id).find((b) => b.def.route && !b.fwd && b.buildT >= 1 && b.sellT <= 0); return !!(p && routePartner(team, p)); }
   return G.entities.some((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === n && e.buildT >= 1 && e.sellT <= 0);
 }
-const powerTierOf = (team, key) => { const n = genActive(team) && genPowerNode(team, key); return n ? Math.max(1, genTier(team, n.id)) : 1; };
+const powerTierOf = (team, key) => { const n = genActive(team) && genPowerNode(team, key); return n ? Math.max(1, genTier(team, n.id) + (n.base || 0)) : 1; };
+// The Spy Plane's reveal radius in cells (Forward Observers: wider).
+const spyReveal = (team) => (genActive(team) && genTree(team).some((n) => n.observers && genHas(team, n.id)) ? 16 : POWERS.spy.reveal);
 // Paratroopers per squad, by tier (the side's squad list repeated).
 function paraSquad(team) {
   const list = POWERS.para.squad[team.faction] || POWERS.para.squad.allies, n = genActive(team) && genPowerNode(team, 'para') ? POWERS.para.size[powerTierOf(team, 'para') - 1] : list.length;
@@ -225,14 +234,15 @@ function genRouteExit(team, q) {
 }
 
 // --- Neutral abandoned vehicles (Vehicle Seizure, PROTOTYPE) -----------------------------------------------------------
-// Only in a battle with a Rebel side (the private test): two disabled vehicles that belong to nobody, kept apart from the battle in
+// Only in a battle with a Rebel side started in the wrecks test scenario (GEN_SCENARIO above): two disabled vehicles that belong to nobody, kept apart from the battle in
 // G.hulks (plain data, saved; not entities: nothing shoots them, they give no XP). A Salvager sent to one (commandSeize) works on it
 // for def.seize s beside it; it then becomes the Salvager's side's unit at half health. Online: the host sends which are left (netcore hk).
 const HULK_TYPES = ['ltank', 'jeep'];
 function genWorld() {
   G.strikes = [];
   G.hulks = [];
-  if (!GENERALS || !G.teams.some((t) => t && t.faction === 'rebels')) return;
+  G.scenario = { wrecks: !!GEN_SCENARIO.wrecks };
+  if (!GENERALS || !G.scenario.wrecks || !G.teams.some((t) => t && t.faction === 'rebels')) return;
   const mid = MAP / 2;
   HULK_TYPES.forEach((type, i) => {
     const c = nearestFreeCell(idx(Math.round(mid + (i ? 7 : -7)), Math.round(mid + (i ? -5 : 5))), 12);

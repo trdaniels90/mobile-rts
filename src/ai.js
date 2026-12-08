@@ -2302,7 +2302,7 @@ function aiResearch(team, c, money) {
 // Each faction's command build, in order (tiers repeat the id; a step its rank does not allow yet keeps the point for it). Rank 1:
 // a training or the faction's first power; rank 3: its strikes and support; rank 5: the capstones, then what is left.
 const AI_GENERAL = {
-  allies: ['lightarmor', 'para', 'airstrike', 'airstrike', 'heavybomb', 'suppress', 'para', 'recon', 'marksman', 'airstrike', 'para'],
+  allies: ['lightarmor', 'airstrike', 'para', 'airstrike', 'heavybomb', 'suppress', 'para', 'observers', 'marksman', 'airstrike'],
   soviets: ['siege', 'barrage', 'erepair', 'barrage', 'carpet', 'saturate', 'barrage', 'assault', 'rbat', 'erepair', 'erepair'],
   rebels: ['fieldshop', 'tunnel', 'salvage', 'tunnel', 'fwdexit', 'screen', 'salvage', 'skirmtrain', 'seize', 'tunnel', 'salvage'],
 };
@@ -2320,7 +2320,8 @@ function aiGeneral(team) {
       // (a power whose building this computer never builds is passed over: the Rebels' computer makes no Route Posts, so Tunnel
       // Reinforcements and Forward Exit, which need a linked pair, would be points thrown away; found by the timing runs, round 2)
       const n = genNode(team, id);
-      if (n && n.power && powerNeeds(n.power) === 'route' && !powerBase(team, n.power)) continue;
+      if (!n) continue;   // (not in this battle's tree: Vehicle Seizure outside its test scenario)
+      if (n.power && powerNeeds(n.power) === 'route' && !powerBase(team, n.power)) continue;
       if (!genBlock(team, id)) { spendPoint(team, id); aiLog(team, 'general', { id, rank: g.rank }); }
       break;
     }

@@ -6507,7 +6507,9 @@ function updateFlight(u, dt) {
   const past = (u.x - f.tx) * ca + (u.y - f.ty) * sa;   // distance flown beyond the target
   if (f.key === 'spy' && !f.done && past >= 0) {
     f.done = true;
-    revealCircle(f.tx / CELL, f.ty / CELL, POWERS.spy.reveal, G.fog[u.team]);
+    revealCircle(f.tx / CELL, f.ty / CELL, spyReveal(G.teams[u.team]), G.fog[u.team]);
+  } else if (f.key === 'spy' && !f.done && past > -640 && spyReveal(G.teams[u.team]) > POWERS.spy.reveal) {
+    revealCircle(u.x / CELL, u.y / CELL, 4, G.fog[u.team]);   // (Forward Observers: the run in)
   } else if (f.key === 'para' && !f.done && past >= -8) {
     f.done = true;
     dropTroops(u, f.tx, f.ty);
@@ -6781,7 +6783,7 @@ function updateResearch(team, dt) {
     const up = UPGRADES[r.id];
     if (!up) { delete L[k]; continue; }
     const b = G.byId.get(+k);
-    if (!b || !b.alive || b.team !== team.id) { team.credits += r.spent; delete L[k]; notify(team, 'research', 'Research cancelled', 4); continue; }   // its building gone (sold, destroyed, captured): money back
+    if (!b || !b.alive || b.team !== team.id || b.sellT > 0) { team.credits += r.spent; delete L[k]; notify(team, 'research', 'Research cancelled', 4); continue; }   // its building gone or going (sale started, destroyed, captured): money back, before any more progress
     if (!researchReqOk(team, up) || (up.needs && !hasUpgrade(team, up.needs))) { if (!r.held) notify(team, 'research', 'Research on hold', 4); r.held = true; continue; }
     r.held = false;
     const speed = (team.low ? 0.5 : 1) * (team.isAI ? diffOf(team).speed : 1);
