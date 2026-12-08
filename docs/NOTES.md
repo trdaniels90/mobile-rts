@@ -5176,9 +5176,39 @@ keeps completed research when its buildings fall (replaces the owner's 2026-11-1
   the shape stays readable; the red edge leans on colour, its luminance contrast with the ground falling from 1.7-2.3 to 1.2-1.4 under
   strong glare (against its own dark outline 3.8-4.7 to 1.5). A light inner line would raise it; not made without the owner's word.
   The powers appear in the sidebar's power row as they are bought.
-- **AI gap (recorded, round 3):** in a normal match the Rebel computer builds no Route Posts, so it never has a linked pair and passes
-  over Tunnel Reinforcements and Forward Exit (in every timing run no Rebel side used either). Staged with a linked pair (generals.js) it
-  buys both and uses both; building Route Posts in its normal build order is open work.
+- **Rebel computer and Route Posts (round 4; the round-3 gap closed):** ai.js `AI_ROUTE`, `aiRouteNext` (in the build order as
+  `['route', 2]`), `aiRouteSpot`, `aiRoute`. From 4:00, with a factory and 2 Refineries, it builds one post at home (within 24 cells of its
+  start), then a forward post on ground its own units have walked (a trail of their cells, every 3 s, at most 300), at least 14 cells from
+  enemy structures it knows of, at the spot nearest half the way to the enemy's start (8% either side before 12:00, 20% after). A forward
+  post destroyed: 90 s pause, that spot shunned (10 cells), the next aimed 10% nearer home (not under 30%), at most 3 rebuilds. Its home
+  post lost: the next goes at home. It counts its own posts and queue (not the build-order counts, which miss a post placed in the same
+  tick: that made it order the forward post at once, beside home, until fixed). Groups of 3 to 6 slots of staged ground units muster by
+  the home post, go in together (`commandRoute`), and on coming out (`u.routeOut`, world.js `routeEmerge`) are set hunting. Tunnel
+  Reinforcements and Forward Exit come through `aiGeneral` as before. Measured with `tools/sim/rebel-routes.js` (below).
+  Results (SIMULATED, 8 ordinary matches, Hard, Bridge and River, against both factions, each side, 20 min, no staged posts): home post
+  8/8 (median 5:41), forward post 8/8 (median 7:55, median 0.48 of the way), every one of 27 posts legal, pair linked 8/8 (7:58),
+  51 transfers, all complete (229 units out); 212/229 on the attack 5 s out; 49/51 transfers did damage within 90 s, 23 killed something
+  (11,183 damage, 54 kills); Tunnel Reinforcements bought 8/8, used 8/8 (28 uses, first 12:18); Forward Exit bought 5/8, used 2/8 (2 uses);
+  13 posts destroyed in 7/8 sides (forward ones at 0.31-0.51 of the way, one home post), rebuilt after a loss in 6/7.
+- **Pacing switch (round 4, private playtests):** rank.js `GEN_PACES` (`control`: 30/75/140/230 XP, every power from empty;
+  `candidate`: 30/75/180/320, rank-3 powers half charged at first purchase, capstones empty), picked with `?pace=candidate` (default
+  control), kept in `G.pace` (saved; an old save is control; `genPaceSet` on load). No menu. Online the host's pace rules the ranks; a
+  guest's XP bar reads its own address's. generals-timing.js's variants are paces (`combo` is `candidate`).
+- **Allied drops (round 4, SCRIPTED, tools/sim/drop-test.js, Bridge, 5 seeds, medians):** basic Paratroopers stay 10 (free with the
+  Airfield); 16 = Improved Drop II, 20 = Airborne (2 x 10), 32 = both (2 x 16). Defender: 2 SAM, a Tesla Coil, 2 Flame Towers, 8 Rifle and
+  4 Grenadiers round the yard, and an expansion a third of the way toward the Allies (Refinery, a Flame Tower, 2 Rifle). No transport is
+  ever shot down (power aircraft are scripted, and anti-air never targets scripted aircraft: an existing rule). On the yard: all three
+  wiped out by 60 s, nothing destroyed. At the base edge: 16 and 20 wiped out ($780 and $1,990 lost by the defender), 32 leaves 11 alive
+  ($2,330, a structure). On the expansion: 16 and 20 wiped out ($360, $1,000; its Refinery destroyed 1/5 and 2/5), 32 leaves 14 alive
+  ($3,820; the Refinery destroyed 5/5). Time to react, from a transport first in sight of anything of the defender's to the first landing:
+  about 8.5 s at the yard, 7.5 s at the edge, 2.7 s at the expansion (its few buildings see little).
+- **Locked tiles brighter (round 4):** `.gr-tile[data-state="locked"]` icons grayscale 0.7 and brightness 0.85, names #c9ccc3, costs
+  #aeb2a7, locked group headings and rank tabs lighter; the padlock badge dark with a light lock; the action still disabled. Emulated
+  iPhone SE landscape: generals-ui.js 81 ok.
+- **Strike warning inner line (round 4, A/B, behind `?warnline=1`, OFF by default):** art.js `WARN_LINE`: a near-white 1.1 px line just
+  inside the red edge. SIMULATED (emulated SE, p90 luminance ratio edge against ground, A / B): grass 3.16 / 4.74 (glare 0.35: 1.36 /
+  2.30), snow 5.27 / 2.90 (1.77 / 1.70), grass with explosions 3.35 / 4.03, snow with explosions 8.19 / 7.16. It helps on grass and dark
+  ground and is about even on snow (the dark outline carries it there). Kept for the real-iPhone daylight comparison; Taylor decides.
 - **The computer:** `AI_GENERAL` per faction (ai.js `aiGeneral`, every 2 s from `updateGen`): the plan in order, keeping a point when the next
   step is locked by rank; it uses the new powers (barrage at the thickest base, repair on clusters of damaged vehicles, suppression when 4+
   of its units are near enemy defences, tunnel at the post nearest the enemy, screen on attacking groups, a forward exit ahead of its army).

@@ -308,8 +308,8 @@ console.log('4 Powers');
   ok(run(`used.some((u) => u[0] === 'tunnel') && unitsOf(0).filter((u) => u.type === 'militia').length >= n0 + POWERS.tunnel.squad[genTier(A, 'tunnel') - 1]`), 'it uses Tunnel Reinforcements: militia come up out of a Route Post ' + run(`JSON.stringify(used)`));
   run(`A.powers.fwdexit = POWERS.fwdexit.charge; aiGeneral(A); 0`);
   ok(run(`used.some((u) => u[0] === 'fwdexit') && !!(G.byId.get(genOf(A).fwd) && G.byId.get(genOf(A).fwd).fwd)`), 'it uses Forward Exit: a temporary exit opens ahead of its army ' + run(`JSON.stringify(used)`));
-  // (AI gap, recorded: in a normal match the Rebel computer builds no Route Posts at all, so it never has a linked pair and passes these
-  // two choices over: ai.js aiGeneral. Staged here only; the timing runs show it: tools/sim/generals-timing.js, no Rebel side buys them.)
+  // (Staged here; since round 4 the Rebel computer also builds and uses its own pair in ordinary matches: ai.js aiRoute, measured by
+  // tools/sim/rebel-routes.js.)
 }
 // Pacing for private playtests (round 4): ?pace=candidate (GEN_PACE.pick) sets 30/75/180/320 XP and rank-3 powers half charged; control
 // is the default; the battle keeps its pace through a save (and an old save is control).
