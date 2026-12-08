@@ -19,6 +19,8 @@ const med = (a) => { const v = a.filter((x) => x !== null && x !== undefined).so
 if (process.argv[2] === '--sum') {
   const rows = [];
   for (const f of process.argv.slice(3)) for (const l of fs.readFileSync(f, 'utf8').split('\n')) if (l.startsWith('ROW ')) rows.push(JSON.parse(l.slice(4)));
+  // (a power used within the 0.5 s between samples was never seen ready: it was ready by the time it was used at the latest)
+  for (const r of rows) for (const p of Object.values(r.pw)) if (p.act !== null && (p.ready === null || p.act < p.ready)) p.ready = p.act;
   for (const v of [...new Set(rows.map((r) => r.variant))]) {
     const R = rows.filter((r) => r.variant === v);
     console.log(`\n=== ${v}: ${R.length / 2} battles (${[...new Set(R.map((r) => r.map))].join(', ')}), medians in game time; n = sides that got there ===`);
