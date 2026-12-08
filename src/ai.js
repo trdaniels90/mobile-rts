@@ -513,6 +513,7 @@ const AI_ROUTE = { from: 240, gap: 24, near: 25, keep: 300, way: 0.5, low: 0.3, 
 function aiRouteNext(team, n, take) {
   if (G.t < AI_ROUTE.from || !available(team, 'route') || n('factory') < 1 || n('refinery') < 2) return null;
   if (n('route') < 1) return take('route');
+  if (!buildingsOf(team.id).some((b) => b.def.route && !b.fwd)) return null;   // (one made, not yet placed: no second order yet)
   const A = aiRouteTrail(team);
   if (!aiRouteHome(team)) return take('route');   // (the home post lost, the forward one standing: a new one at home)
   if (n('route') >= 2 || (A.lost || 0) > AI_ROUTE.rebuilds || G.t < (A.next || 0)) return null;   // (a forward post lost: a pause, and only so many)
