@@ -2003,7 +2003,37 @@ const R3D = (() => {
     } else if (gesture && gesture.type === 'box' && gesture.held) {
       ctx.strokeStyle = '#f2f2ea'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(gesture.sx, gesture.sy, 24, 0, 7); ctx.stroke();
     }
+    placeMarks(ctx);
     if (STATS_ON) statsBox(ctx, st);
+  }
+  // A power's target, a guard order's reach or a rally point being placed (G.place; ui.js drawPlacement does this in 2D):
+  // drawn on the overlay, each point projected from the drawn ground (or the water's surface) so it lies on what is seen
+  function placeMarks(ctx) {
+    const p = G.place;
+    world.placeMark = null;
+    if (!p || p.x === undefined || !(p.rally || p.power || p.guard)) return;
+    const S = (x, z, lift = 0.6) => toScreen(x, Math.max(pickY(x, z), WL) + lift, z);
+    const line = (pts) => { ctx.beginPath(); pts.forEach(([x, z], i) => { const [sx, sy] = S(x, z); if (i) ctx.lineTo(sx, sy); else ctx.moveTo(sx, sy); }); ctx.stroke(); };
+    const seg = (ax, az, bx, bz, n) => Array.from({ length: n + 1 }, (_, i) => [ax + (bx - ax) * i / n, az + (bz - az) * i / n]);
+    ctx.lineWidth = 1.5;
+    if (p.rally) {
+      const b = p.rally, ex = cellX(b.exitCell) * CELL + CELL / 2, ey = cellY(b.exitCell) * CELL + CELL / 2;
+      ctx.strokeStyle = 'rgba(94,224,96,0.9)'; ctx.setLineDash([5, 4]);
+      line(seg(ex, ey, p.x, p.y, Math.max(2, Math.ceil(Math.hypot(p.x - ex, p.y - ey) / 12)))); ctx.setLineDash([]);
+      const [fx, fy] = S(p.x, p.y, 0);
+      ctx.fillStyle = '#5ee060'; ctx.beginPath(); ctx.arc(fx, fy, 2.5, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx, fy - 14); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(fx, fy - 14); ctx.lineTo(fx + 8, fy - 11); ctx.lineTo(fx, fy - 8); ctx.fill();
+      world.placeMark = { kind: 'rally', at: [fx, fy] };
+      return;
+    }
+    const r = p.guard ? Math.max(...p.guard.filter((u) => u.alive).map(guardReach), CELL) : p.power === 'spy' ? POWERS.spy.reveal * CELL : p.power === 'cas' ? POWERS.cas.r : p.power === 'para' || p.power === 'assault' ? 40 : 60;
+    ctx.strokeStyle = p.guard ? '#5ee060' : '#ff5a4a';
+    ctx.setLineDash([6, 4]);
+    line(Array.from({ length: 65 }, (_, i) => [p.x + Math.cos(i / 64 * 6.2832) * r, p.y + Math.sin(i / 64 * 6.2832) * r]));
+    ctx.setLineDash([]);
+    line(seg(p.x - 10, p.y, p.x + 10, p.y, 4)); line(seg(p.x, p.y - 10, p.x, p.y + 10, 4));
+    world.placeMark = { kind: p.guard ? 'guard' : p.power, r, at: S(p.x, p.y, 0).slice(0, 2), edge: S(p.x + r, p.y).slice(0, 2) };
   }
   const STATS_ON = /r3dstats/.test(qs);
   // frame intervals over the last 2 s (paused battles, hidden tabs and hitches over 250 ms are left out)

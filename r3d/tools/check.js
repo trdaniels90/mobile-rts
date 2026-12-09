@@ -419,6 +419,30 @@ const { chromium } = require('playwright');
     await page.clock.runFor(1500);
     say(mem[3].geometries <= mem[1].geometries && mem[3].textures <= mem[1].textures,
       `battle teardown: geometries / textures held after each of 4 battles ${mem.map((m) => m.geometries + ' / ' + m.textures + ' (baked ' + m.baked + ')').join(', ')}; not growing`);
+    // 10d. a power's target, a guard order's reach and a rally point being placed are drawn (Codex, candidate 4: the 2D
+    // draw that showed them does not run): G.place set at the screen's middle, the overlay read where the circle's edge and
+    // the rally flag are projected; red (the power) or green (rally) pixels there
+    const marks = [];
+    for (const kind of ['cas', 'para', 'rally']) {
+      await page.evaluate((kind) => {
+        const { W, H } = R3D.drawnView(), w = R3D.s2w(W / 2, H / 2, __ps.cam, W, H);
+        const b = G.entities.find((e) => e.alive && e.kind === 'bld' && e.team === G.me && e.exitCell !== undefined) || G.entities.find((e) => e.alive && e.kind === 'bld' && e.team === G.me);
+        if (b && b.exitCell === undefined) b.exitCell = b.cy * MAP + b.cx;
+        G.place = kind === 'rally' ? { rally: b, x: w.x, y: w.y } : { power: kind, x: w.x, y: w.y };
+      }, kind);
+      await page.clock.runFor(200);
+      marks.push(await page.evaluate((kind) => {
+        const m = R3D.world.placeMark, c = document.getElementById('game'), x = c.getContext('2d'), k = c.width / R3D.drawnView().W;
+        if (!m) return { kind, drawn: false };
+        const [px, py] = kind === 'rally' ? [m.at[0] + 3, m.at[1] - 11] : m.edge;
+        let hit = 0;
+        const d = x.getImageData(Math.round(px * k) - 3, Math.round(py * k) - 3, 7, 7).data;
+        for (let i = 0; i < d.length; i += 4) if (kind === 'rally' ? d[i + 1] > 180 && d[i] < 140 : d[i] > 200 && d[i + 1] < 130) hit++;
+        G.place = null;
+        return { kind, drawn: true, r: m.r, hit };
+      }, kind));
+    }
+    say(marks.every((m) => m.drawn && m.hit > 0), `placement marks: ${marks.map((m) => `${m.kind} ${m.drawn ? (m.r ? 'r ' + m.r + ', ' : '') + m.hit + ' marked pixels where projected' : 'not drawn'}`).join('; ')}`);
     // 11. the playable map's edge: taps on the decorative rim's drawn triangles (or on nothing) give no order; taps on the map
     // just inside its edge give one, at the point a ray meets the drawn meshes. Each edge, from just inside to the rim past it.
     const rim = await page.evaluate(() => {
