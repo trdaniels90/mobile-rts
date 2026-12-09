@@ -1622,7 +1622,11 @@ const R3D = (() => {
     return b;
   }
   // The height a unit is drawn at (an aircraft in flight over the water's surface or the ground); picking uses the same
+  // (a ship floats at the water's surface, its keel a little under it; a submerged submarine just below it; never on the
+  // riverbed or a bridge's deck)
+  const NAVAL_DRAFT = 1.5, SUB_DEPTH = 7;
   function unitBaseY(e) {
+    if (e.def && e.def.naval) return WL - (e.def.sub && !e.exposed ? SUB_DEPTH : NAVAL_DRAFT);
     const gy = unitY(e.x, e.y);
     return e.cls === 'air' && isAirborne(e) ? Math.max(gy, WL) + (e.alt || 0) * 1.4 : gy;
   }
@@ -1632,7 +1636,10 @@ const R3D = (() => {
     o.root.position.set(e.x, unitBaseY(e), e.y);
     // yaw, then lean with the ground under the vehicle (eased)
     const yaw = -(e.face || 0);
-    if (!air && e.cls !== 'inf') {
+    if (e.def && e.def.naval) {   // level on the water, rocking a little
+      const t = (G.t || 0) + (e.id || 0) * 1.7;
+      o.root.rotation.set(Math.sin(t * 1.3) * 0.025, yaw, Math.sin(t * 0.9) * 0.02, 'YXZ');
+    } else if (!air && e.cls !== 'inf') {
       const L = o.len * 0.45, c = Math.cos(e.face || 0), s = Math.sin(e.face || 0);
       // (on a deck, a corner over its edge stays on the deck: the parapets hold the hull level)
       const onDeck = !!deckOf(e.x, e.y), uy = (x, y) => (onDeck && !deckOf(x, y) ? DECK : unitY(x, y));

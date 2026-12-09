@@ -449,6 +449,36 @@ const { chromium } = require('playwright');
       }, kind));
     }
     say(marks.every((m) => m.drawn && m.n > 0 && m.hit >= m.n * 0.5), `placement marks: ${marks.map((m) => `${m.kind} ${m.drawn ? (m.r ? 'radius ' + m.r + ', ' : '') + m.hit + ' of ' + m.n + ' projected points on screen marked' : 'not drawn'}`).join('; ')} (a power's circle is dashed)`);
+    // 10e. ships float (Codex, candidate 4): a Gunboat on open water and one under the bridge's deck, a Submarine submerged
+    // and surfaced: each drawn at the water's surface (never the riverbed or the deck), its hull through the surface, and
+    // picked where it is drawn
+    const nav = await page.evaluate(() => {
+      const open = [];
+      for (let c = 0; c < NCELLS; c++) { const x = cellX(c), y = cellY(c); if ([0, 1, -1].every((d) => G.terr[c + d] === 4 && G.terr[c + d * MAP] === 4) && !(G.ford && G.ford[c])) open.push(c); }
+      const c = open[Math.floor(open.length / 2)], d = R3D.decks()[0], foe = G.teams[1 - G.me];
+      window.__nav = [
+        ['gunboat, open water', addUnit('gunboat', G.teams[G.me], (cellX(c) + 0.5) * CELL, (cellY(c) + 0.5) * CELL)],
+        ['gunboat, under the deck', addUnit('gunboat', G.teams[G.me], (d.x0 + d.x1) / 2, (d.y0 + d.y1) / 2)],
+        ['submarine, submerged', addUnit('sub', foe, (cellX(c) + 2.5) * CELL, (cellY(c) + 0.5) * CELL)],
+        ['submarine, surfaced', Object.assign(addUnit('sub', foe, (cellX(c) - 1.5) * CELL, (cellY(c) + 0.5) * CELL), { exposed: 5 })],
+      ];
+      for (const [, u] of __nav) { u.order = null; u.path = null; }
+      const [, u0] = __nav[0], [vx, vy] = toView(u0.x, u0.y), fw = innerWidth < 600 ? innerWidth : innerWidth - 200;
+      G.seen.fill(1); G.shroudDirty = true; __ps.cam.z = 2; __ps.cam.x = vx - fw / 4; __ps.cam.y = vy - innerHeight / 4;
+      return { open: open.length };
+    });
+    await page.clock.runFor(400);
+    const navR = await page.evaluate(() => __nav.map(([lbl, u]) => {
+      const o = R3D.world.objs.get(u.id);
+      if (!o) return { lbl, drawn: false };
+      o.root.updateMatrixWorld(true);
+      const b = new THREE.Box3().setFromObject(o.root), p = o.root.position, [sx, sy] = R3D.toScreen(p.x, p.y + 5, p.z), dv = R3D.viewOf(sx, sy), sp = R3D.unitSpot(u, 0);
+      return { lbl, drawn: true, y: +p.y.toFixed(2), lo: +b.min.y.toFixed(1), hi: +b.max.y.toFixed(1), pick: +(Math.hypot(sp[0] - dv[0], sp[1] - dv[1]) * __ps.cam.z).toFixed(3) };
+    }));
+    await page.evaluate(() => { for (const [, u] of __nav) u.alive = false; });
+    const WLv = -4;
+    say(navR.every((r) => r.drawn && r.pick < 0.01 && (r.lbl === 'submarine, submerged' ? r.hi < WLv + 1.5 && r.hi > WLv - 8 : r.lo < WLv && r.lo > WLv - 6 && r.hi > WLv + 2)),
+      `ships: ${navR.map((r) => r.drawn ? `${r.lbl} at ${r.y} (hull ${r.lo} to ${r.hi}, water ${WLv}), picked ${r.pick} px from where drawn` : `${r.lbl} not drawn`).join('; ')}`);
     // 11. the playable map's edge: taps on the decorative rim's drawn triangles (or on nothing) give no order; taps on the map
     // just inside its edge give one, at the point a ray meets the drawn meshes. Each edge, from just inside to the rim past it.
     const rim = await page.evaluate(() => {
