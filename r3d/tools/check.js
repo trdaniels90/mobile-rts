@@ -484,7 +484,8 @@ const { chromium } = require('playwright');
     const gb = await page.evaluate(() => {
       for (const e of G.entities) if (e.kind === 'unit' && e.alive) e.alive = false;   // (only these two)
       let c = -1;
-      for (let i = 0; i < NCELLS && c < 0; i++) if ([0, 1, -1].every((d) => G.terr[i + d] === 4 && G.terr[i + d * MAP] === 4) && !(G.ford && G.ford[i])) {
+      const near = [...Array(NCELLS).keys()].sort((a, b) => Math.hypot(cellX(a) - MAP / 2, cellY(a) - MAP / 2) - Math.hypot(cellX(b) - MAP / 2, cellY(b) - MAP / 2));
+      for (const i of near) if (c < 0 && [0, 1, -1].every((d) => G.terr[i + d] === 4 && G.terr[i + d * MAP] === 4) && !(G.ford && G.ford[i])) {
         for (let r = 2; r <= 4 && c < 0; r++) for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r]]) { const j = i + dx + dy * MAP; if (c < 0 && G.terr[j] !== 4 && G.terr[j] !== 5 && G.terr[j] !== 3) c = i, window.__land = j; }
       }
       if (c < 0) return null;
@@ -492,14 +493,14 @@ const { chromium } = require('playwright');
       window.__gt = addUnit('htank', G.teams[1 - G.me], (cellX(__land) + 0.5) * CELL, (cellY(__land) + 0.5) * CELL);
       __gt.hp = __gt.maxHp = 1e6; __gb.order = null; __gt.order = { type: 'hold' };
       window.__ys = []; G.paused = false;
+      // every drawn frame: where each of the Gunboat's shells is drawn (a shell lives about a tenth of a second)
+      const look = () => { if (!__gb.alive) return; for (const p of G.projectiles) if (p.from === __gb && p.kind !== 'depth') { const s = R3D.world.shots.get(p); if (s) __ys.push(s[1]); } requestAnimationFrame(look); };
+      requestAnimationFrame(look);
       return { water: c, land: __land };
     });
     let gbS = null;
     if (gb) {
-      for (let i = 0; i < 40; i++) {
-        await page.clock.runFor(100);
-        await page.evaluate(() => { for (const p of G.projectiles) if (p.from === __gb && p.kind !== 'depth') { const s = R3D.world.shots.get(p); if (s) __ys.push(s[1]); } });
-      }
+      for (let i = 0; i < 30 && (await page.evaluate(() => __ys.length)) < 12; i++) await page.clock.runFor(500);
       gbS = await page.evaluate(() => { const out = { n: __ys.length, min: Math.min(...__ys), max: Math.max(...__ys) }; __gb.alive = false; __gt.alive = false; return out; });
     }
     say(gbS && gbS.n > 3 && gbS.min > -4 + 1, `ship's shells: a Gunboat firing at a tank on the bank, ${gbS ? gbS.n : 0} shell positions drawn from ${gbS && gbS.min.toFixed(1)} to ${gbS && gbS.max.toFixed(1)} (the water at -4, the riverbed near -24)`);
