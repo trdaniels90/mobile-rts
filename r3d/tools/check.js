@@ -225,26 +225,43 @@ const { chromium } = require('playwright');
         return { label, worst, wet, y: +R3D.meshY(38 * CELL - 4, 67.5 * CELL).toFixed(2) };
       }, label);
     };
+    // Land or water at the ford's shore (r3d.js s2w): a tap lands on the water's surface where the drawn depth is above 0 (the
+    // shallows and the foam included), on the ground elsewhere. Taps on a lattice over the shore and pairs 1 px either side of
+    // every place the drawn ground crosses the water's surface, before a crater is dug there, after, and after it is filled:
+    // each lands where a ray meets the meshes on screen, on the same surface (water or ground).
+    const tapsAt = () => page.evaluate(() => {
+      let n = 0, worst = 0, water = 0, shore = 0, mis = [];
+      const tapAt = (x, y, isShore) => {
+        const [sx, sy, sz] = R3D.toScreen(x, R3D.pickY(x, y), y);
+        if (sx < 4 || sy < 4 || sx > innerWidth - 4 || sy > innerHeight - 4 || sz > 1) return;
+        const w = R3D.s2w(sx, sy, __ps.cam, innerWidth, innerHeight), d = __disp(sx, sy, R3D.camera);
+        if (!d || d.what === 'bridge') return;
+        n++; if (isShore) shore++; if (d.what === 'water') water++;
+        worst = Math.max(worst, Math.hypot(w.x - d.x, w.y - d.y));
+        if (!!w.water !== (d.what === 'water')) mis.push([Math.round(x), Math.round(y), d.what]);
+      };
+      for (let y = 66 * CELL; y < 69.5 * CELL; y += 5) for (let x = 36 * CELL; x < 40 * CELL; x += 5) tapAt(x, y, false);
+      for (let y = 65 * CELL; y < 70.5 * CELL; y += 3) for (let x = 35 * CELL; x < 41 * CELL; x += 1) {
+        const a = R3D.meshY(x, y) < -4, b = R3D.meshY(x + 2, y) < -4;
+        if (a !== b) { tapAt(x, y, true); tapAt(x + 2, y, true); }
+      }
+      return { n, worst, water, shore, mis: mis.slice(0, 4), nmis: mis.length };
+    });
     const f0 = await fordCheck('before', () => 0);
+    await page.clock.runFor(300);
+    const t0 = await tapsAt();
     const f1 = await fordCheck('dug', () => digCrater(38 * CELL - 4, 67.5 * CELL, 18));
     await page.clock.runFor(1500);
-    const tapsAt = () => page.evaluate(() => {
-      let n = 0, worst = 0, water = 0;
-      for (let y = 66 * CELL; y < 69.5 * CELL; y += 5) for (let x = 36 * CELL; x < 40 * CELL; x += 5) {
-        const [sx, sy, sz] = R3D.toScreen(x, R3D.pickY(x, y), y);
-        if (sx < 4 || sy < 4 || sx > innerWidth - 4 || sy > innerHeight - 4 || sz > 1) continue;
-        const w = R3D.s2w(sx, sy, __ps.cam, innerWidth, innerHeight), d = __disp(sx, sy, R3D.camera);
-        if (!d) continue;
-        n++; if (d.what === 'water') water++; worst = Math.max(worst, Math.hypot(w.x - d.x, w.y - d.y));
-      }
-      return { n, worst, water };
-    });
     const t1 = await tapsAt();
     const f2 = await fordCheck('filled', () => fillCraters(36, 66, 3, 3));
     await page.clock.runFor(1500);
     const t2 = await tapsAt();
-    say(f1.y < f0.y - 2 && f1.worst < 1e-4 && f1.wet > f0.wet && f2.y > f1.y && f2.worst < 1e-4 && f2.wet < f1.wet && t1.worst < 0.6 && t2.worst < 0.6,
-      `ford shore: a crater dug there (ground ${f0.y} -> ${f1.y}) puts water over it (${f0.wet} -> ${f1.wet} wet points), filled (${f2.y}) takes it away (${f2.wet}); depth = surface less drawn ground everywhere (worst ${Math.max(f1.worst, f2.worst).toExponential(1)}); taps there: ${t1.n} dug (${t1.water} on water) within ${t1.worst.toFixed(3)} px, ${t2.n} filled within ${t2.worst.toFixed(3)} px of the drawn meshes`);
+    say(f1.y < f0.y - 2 && f1.worst < 1e-4 && f1.wet > f0.wet && f2.y > f1.y && f2.worst < 1e-4 && f2.wet < f1.wet,
+      `ford shore: a crater dug there (ground ${f0.y} -> ${f1.y}) puts water over it (${f0.wet} -> ${f1.wet} wet points), filled (${f2.y}) takes it away (${f2.wet}); depth = surface less drawn ground everywhere (worst ${Math.max(f1.worst, f2.worst).toExponential(1)})`);
+    for (const [lbl, t] of [['before the crater', t0], ['crater dug', t1], ['crater filled', t2]]) {
+      say(t.n > 200 && t.shore > 20 && t.worst < 0.6 && t.nmis === 0,
+        `ford shore taps, ${lbl}: ${t.n} taps (${t.shore} in pairs 1 px either side of the shoreline, ${t.water} on water) within ${t.worst.toFixed(3)} px of the drawn meshes; land or water as drawn: ${t.nmis} wrong ${JSON.stringify(t.mis)}`);
+    }
     // 7. an aircraft in flight is picked where it is drawn; a captured structure is redrawn as its new owner's
     const air = await page.evaluate(() => {
       const me = G.teams[G.me], u = addUnit('jet', me, 40.5 * CELL, 55.5 * CELL);
@@ -266,11 +283,24 @@ const { chromium } = require('playwright');
       window.__rig0 = null; return true;
     });
     await page.clock.runFor(200);
-    const r0 = await page.evaluate(() => { const o = R3D.world.objs.get(__cap.id); window.__rig0 = o; return o && o.owner; });
+    // (the batches: every mesh of a rig is one instance in the batch for its geometry, material, layers and shadow flag)
+    await page.evaluate(() => {
+      window.__keys = (o) => { const ks = {}; o.root.traverse((m) => { if (m.isMesh) { const k = m.geometry.id + '|' + m.material.id + '|' + m.layers.mask + '|' + (m.castShadow ? 1 : 0); ks[k] = (ks[k] || 0) + 1; } }); return ks; };
+      window.__counts = () => { const c = {}; for (const [k, b] of R3D.world.batches) c[k] = b.n; return c; };
+    });
+    const r0 = await page.evaluate(() => { const o = R3D.world.objs.get(__cap.id); window.__rig0 = o; window.__k0 = __keys(o); window.__c0 = __counts(); return o && o.owner; });
     await page.evaluate(() => captureBuilding(__cap, G.teams[G.me]));
     await page.clock.runFor(200);
-    const r1 = await page.evaluate(() => { const o = R3D.world.objs.get(__cap.id); return { owner: o && o.owner, fresh: !!o && o !== __rig0, want: __cap.team + '/' + __cap.faction }; });
-    say(!!c7 && !!r0 && r1.fresh && r1.owner === r1.want && r0 !== r1.owner, `captured ${air.bt}: rig ${r0} rebuilt as ${r1.owner} (fresh rig: ${r1.fresh})`);
+    const r1 = await page.evaluate(() => {
+      const o = R3D.world.objs.get(__cap.id), k1 = __keys(o), c1 = __counts();
+      // the old owner's batches lose this structure's instances, the new owner's gain them (others unchanged meanwhile)
+      let lost = 0, gained = 0, oldKeys = 0, newKeys = 0, bad = [];
+      for (const [k, n] of Object.entries(__k0)) if (!(k in k1)) { oldKeys++; const d = (__c0[k] || 0) - (c1[k] || 0); if (d === n) lost += n; else bad.push(['old', k, __c0[k], c1[k], n]); }
+      for (const [k, n] of Object.entries(k1)) if (!(k in __k0)) { newKeys++; const d = (c1[k] || 0) - (__c0[k] || 0); if (d === n) gained += n; else bad.push(['new', k, __c0[k], c1[k], n]); }
+      return { owner: o && o.owner, fresh: !!o && o !== __rig0, want: __cap.team + '/' + __cap.faction, lost, gained, oldKeys, newKeys, bad: bad.slice(0, 3) };
+    });
+    say(!!c7 && !!r0 && r1.fresh && r1.owner === r1.want && r0 !== r1.owner && r1.oldKeys > 0 && r1.newKeys > 0 && r1.lost > 0 && r1.gained > 0 && !r1.bad.length,
+      `captured ${air.bt}: rig ${r0} rebuilt as ${r1.owner} (fresh rig: ${r1.fresh}); the old owner's ${r1.oldKeys} batches lost its ${r1.lost} instances, the new owner's ${r1.newKeys} batches gained ${r1.gained} ${JSON.stringify(r1.bad)}`);
     // 8. walls and gates (G.wall, not entities) are drawn, follow a piece built or destroyed, and the line being dragged out shows
     const w0 = await page.evaluate(() => {
       ensureWalls();
@@ -300,6 +330,32 @@ const { chromium } = require('playwright');
     await page.clock.runFor(300);
     const gp2 = await page.evaluate(() => R3D.world.ghost.children.length);
     say(n1 > 7 && n2 > 0 && n2 < n1 && gp === 4 && gp2 === 0, `walls: 7 pieces (concrete, sandbags, a gate, wire) drawn as ${n1} boxes; one destroyed: ${n2}; a wall line being dragged out shows ${gp} cells, gone when placing ends (${gp2})`);
+    // 8b. a crater under walls: they stand on the new ground when it is dug, and again when it is filled
+    const wallBase = () => page.evaluate(() => {
+      const m = R3D.world.walls.children[0]; if (!m) return null;
+      const M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3();
+      let worst = 0, n = 0, y = null;
+      for (const c of __wrow.slice(1, 3)) {
+        const x = (cellX(c) + 0.5) * CELL, z = (cellY(c) + 0.5) * CELL;
+        for (let i = 0; i < m.count; i++) {
+          m.getMatrixAt(i, M); M.decompose(P, Q, S);
+          if (Math.abs(P.x - x) < 1e-3 && Math.abs(P.z - z) < 1e-3) { n++; worst = Math.max(worst, Math.abs(P.y + 4 - R3D.unitY(x, z))); if (c === __wrow[1]) y = R3D.unitY(x, z); }
+        }
+      }
+      return { n, worst, y };
+    });
+    await page.evaluate(() => { const r = __wrow; for (let c = 0; c < NCELLS; c++) if (G.wall[c]) setWall(c, 0, 0, 0); setWall(r[1], 3, G.me, 300); setWall(r[2], 3, G.me, 300); });
+    await page.clock.runFor(300);
+    const wb0 = await wallBase();
+    await page.evaluate(() => { const c = __wrow[1]; digCrater((cellX(c) + 0.5) * CELL, (cellY(c) + 0.5) * CELL, 18); });
+    await page.clock.runFor(300);
+    const wb1 = await wallBase();
+    await page.evaluate(() => { const c = __wrow[1]; fillCraters(cellX(c) - 2, cellY(c) - 2, 5, 5); });
+    await page.clock.runFor(300);
+    const wb2 = await wallBase();
+    say(wb0 && wb1 && wb2 && wb0.n === 2 && wb1.n === 2 && wb2.n === 2 && wb1.y < wb0.y - 2 && Math.abs(wb2.y - wb0.y) < 0.01 && Math.max(wb0.worst, wb1.worst, wb2.worst) < 1e-3,
+      `walls on a crater: the ground under a wall ${wb0 && wb0.y.toFixed(2)} -> dug ${wb1 && wb1.y.toFixed(2)} -> filled ${wb2 && wb2.y.toFixed(2)}; its posts stand on it each time (worst ${wb0 && Math.max(wb0.worst, wb1.worst, wb2.worst).toExponential(1)})`);
+    await page.evaluate(() => { for (let c = 0; c < NCELLS; c++) if (G.wall[c]) setWall(c, 0, 0, 0); });
     // 9. a diagonal gate's barrier lies along the line of its cells (world.js gateStep: 7 steps +x +y, 8 steps -x +y)
     const dirs = [];
     for (const id of [7, 8]) {
@@ -327,6 +383,46 @@ const { chromium } = require('playwright');
       G.seen = __seenWas; G.shroudDirty = true; return out;
     });
     say(px.unseen < px.seen / 3 && px.seen > 60, `minimap: unexplored half dark (brightness ${px.unseen.toFixed(0)}), explored half shows the map (${px.seen.toFixed(0)})`);
+    // 11. the playable map's edge: taps on the decorative rim's drawn triangles (or on nothing) give no order; taps on the map
+    // just inside its edge give one, at the point a ray meets the drawn meshes. Each edge, from just inside to the rim past it.
+    const rim = await page.evaluate(() => {
+      const me = G.teams[G.me], u = addUnit('htank', me, 40 * CELL, 40 * CELL); G.selection = [u];
+      window.__rimPts = [];
+      return true;
+    });
+    const rims = [];
+    for (const [ex, ey, nx, ny, lbl] of [[0, 40, 1, 0, 'west'], [80, 40, -1, 0, 'east'], [40, 0, 0, 1, 'north'], [40, 80, 0, -1, 'south']]) {
+      await page.evaluate(([ex, ey, nx, ny]) => {
+        const [vx, vy] = toView((ex + nx * 3) * CELL, (ey + ny * 3) * CELL); __ps.cam.z = 2.2; __ps.cam.x = vx - innerWidth / 2.2 / 2; __ps.cam.y = vy - innerHeight / 2.2 / 2;
+      }, [ex, ey, nx, ny]);
+      await page.clock.runFor(200);
+      rims.push(await page.evaluate(([ex, ey, nx, ny, lbl]) => {
+        const T = THREE, rc = new T.Raycaster(), chunks = R3D.world.ground.chunks, { W, H } = R3D.drawnView();
+        const drawnY = (x, z) => { rc.set(new T.Vector3(x, 500, z), new T.Vector3(0, -1, 0)); const h = rc.intersectObjects(chunks, false)[0]; return h ? h.point.y : null; };
+        let n = 0, inN = 0, outN = 0, worst = 0, wrong = [];
+        // world points across the edge: 40 px inside to 60 px out on the rim, every 1.5 px near the edge, at 3 places along it
+        const offs = []; for (let o = -60; o <= 40; o += Math.abs(o) < 6 ? 0.75 : 4) offs.push(o);
+        for (const along of [-120, 7, 133]) for (const o of offs) {
+          const x = ex * CELL + nx * o + Math.abs(ny) * along, z = ey * CELL + ny * o + Math.abs(nx) * along, h = drawnY(x, z);
+          if (h === null) continue;
+          const [sx, sy, sz] = R3D.toScreen(x, h, z);
+          if (sx < 4 || sy < 4 || sx > W - 4 || sy > H - 4 || sz > 1) continue;
+          // (at the size ui.js draws and taps at, as its taps reach the 3D view)
+          const w = R3D.s2w(sx, sy, __ps.cam, W, H);
+          rc.setFromCamera(new T.Vector2(sx / W * 2 - 1, 1 - sy / H * 2), R3D.camera);
+          const d = __ray(rc.ray.origin.clone(), rc.ray.direction.clone());
+          if (!d || d.what === 'bridge') continue;
+          const onMap = d.x >= 0 && d.y >= 0 && d.x < WORLD && d.y < WORLD, cur = __ps.resolveTap(sx, sy).cur;
+          n++; if (onMap) inN++; else outN++;
+          worst = Math.max(worst, Math.hypot(w.x - d.x, w.y - d.y));
+          if (onMap === !!w.off || (onMap ? cur === 'invalid' : cur !== 'invalid')) wrong.push([lbl, +o.toFixed(2), Math.round(d.x), Math.round(d.y), cur, !!w.off]);
+        }
+        return { lbl, n, inN, outN, worst, wrong };
+      }, [ex, ey, nx, ny, lbl]));
+    }
+    const rw = rims.flatMap((r) => r.wrong);
+    say(rims.every((r) => r.inN > 20 && r.outN > 20) && rw.length === 0 && Math.max(...rims.map((r) => r.worst)) < 0.6,
+      `map edge: ${rims.map((r) => `${r.lbl} ${r.inN} in / ${r.outN} on the rim`).join(', ')}: every tap lands within ${Math.max(...rims.map((r) => r.worst)).toFixed(3)} px of where a ray meets the drawn triangles (the rim's included); inside gives an order, the rim none: ${rw.length} wrong ${JSON.stringify(rw.slice(0, 4))}`);
     say(errs.length === 0, '3D page: no errors ' + errs.slice(0, 3).join(' | '));
   }
   {

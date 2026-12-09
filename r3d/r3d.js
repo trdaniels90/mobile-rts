@@ -493,7 +493,7 @@ const R3D = (() => {
       }
     }
     gw.aPos.needsUpdate = true; gw.aCol.needsUpdate = true; gw.aNor.needsUpdate = true;
-    gw.shroudBase(); G.shroudDirty3 = true; gw.lo = null;   // (the shroud over the new ground; rayGround's height range again)
+    gw.shroudBase(); G.shroudDirty3 = true; gw.lo = null; world.wallSig = '~';   // (walls and gates stand on the new ground: syncWalls)   // (the shroud over the new ground; rayGround's height range again)
     // the water over the changed ground: its depth there (it shows where the ground is under the water's surface)
     const wm = world.water, wk = wm.userData.k, dep = wm.geometry.attributes.depth;
     let ch = false;
@@ -607,7 +607,7 @@ const R3D = (() => {
             + pow(max(dot(Ns, Hh), 0.0), 600.0) * 0.5 * smoothstep(0.62, 0.8, texture2D(uNoise, p / 7.0 + vec2(uT * 0.11, -uT * 0.07)).b));
           // foam at the water's edge and over the ford, moving
           float f = texture2D(uNoise, p / 23.0 + vec2(uT * 0.05, -uT * 0.03)).b;
-          float foam = smoothstep(2.5, 0.2, vD) * smoothstep(0.35, 0.65, f + 0.25 * sin(uT * 1.7 + p.x * 0.07));
+          float foam = (1.0 - smoothstep(0.2, 2.5, vD)) * smoothstep(0.35, 0.65, f + 0.25 * sin(uT * 1.7 + p.x * 0.07));
           col = mix(col, vec3(0.86, 0.84, 0.78), foam * 0.75);
           float a = mix(0.62, 0.92, dk) * smoothstep(-0.3, 0.8, vD);
           gl_FragColor = vec4(col, max(a, foam * 0.8));
@@ -1259,26 +1259,27 @@ const R3D = (() => {
     else placeCamera(cam, W, H, 'hold');   // (a tap must not advance the camera's easing)
     _ray.setFromCamera(new T3.Vector2(sx / W * 2 - 1, 1 - sy / H * 2), c);
     const o = _ray.ray.origin, d = _ray.ray.direction;
-    // the first thing drawn along the ray: the ground's triangles, the bridges' boxes, the water where it shows
-    let t = rayGround(o, d);
+    // The first thing drawn along the ray: the ground's triangles, the bridges' boxes, the water where it shows.
+    // Land or water, for a tap: the water's surface (WL) is drawn over every square of a water-covered cell (WCOV), on the
+    // ground's own triangles, and shows exactly where the drawn ground lies below it (depth WL - meshY > 0; the depth test
+    // hides it elsewhere). So a tap lands on the water wherever the drawn depth there is above 0, and on the ground
+    // otherwise. Shallow water and foam count as water: foam is only colour on that same surface (it covers depths 0 to
+    // 2.5), and the faint shallows are still the surface on screen. A crater dug at the shore makes the new hollow water
+    // (its depth is updated, groundDug), and filling it makes it land again. The battle's own idea of land (the ford is
+    // passable ground) is unchanged: this decides only which drawn surface a tap's ray meets, so the point under it.
+    let t = rayGround(o, d), water = false;
     for (const b of PICKBOX) t = Math.min(t, rayBox(o, d, b));
     if (d.y < 0) {
       const tw = (WL - o.y) / d.y, x = o.x + d.x * tw, y = o.z + d.z * tw;
-      if (tw < t && inside(x, y) && WCOV[cellOfPos(x, y)] && meshY(x, y) < WL) t = tw;
+      if (tw < t && inside(x, y) && WCOV[cellOfPos(x, y)] && meshY(x, y) < WL) { t = tw; water = true; }
     }
-    if (t === Infinity) {   // off the map's mesh (the rim): march down the ray to the ground there
-      let tt = 0, prev = 0, hit = false;
-      const above = (k) => o.y + d.y * k - groundY(o.x + d.x * k, o.z + d.z * k);
-      for (let i = 0; i < 400; i++) { tt += 6 + tt * 0.004; if (above(tt) <= 0) { hit = true; break; } prev = tt; }
-      if (!hit) { const k = -o.y / d.y; return { x: o.x + d.x * k, y: o.z + d.z * k }; }
-      let lo = prev, hi = tt;
-      for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (above(m) > 0) lo = m; else hi = m; }
-      t = hi;
-    }
-    return { x: o.x + d.x * t, y: o.z + d.z * t };
+    // Nothing drawn under the tap (past the rim, the sky): where the ray meets the map's base level, marked off the map
+    if (t === Infinity) { const k = d.y < 0 ? -o.y / d.y : 1e4; return { x: o.x + d.x * k, y: o.z + d.z * k, off: true }; }
+    // On the decorative rim's triangles: a real point, but outside the playable map (ui.js resolveTap gives no order there)
+    const px = o.x + d.x * t, py = o.z + d.z * t;
+    if (!inside(px, py)) return { x: px, y: py, off: true };
+    return water ? { x: px, y: py, water } : { x: px, y: py };
   }
-  // The ray against the ground's triangles inside the map: square by square along its path (a grid walk), from where it
-  // comes down under the highest ground to where it is under the lowest.
   function rayTri(o, d, ax, ay, az, bx, by, bz, cx, cy, cz) {   // Moller-Trumbore; Infinity if missed
     const e1x = bx - ax, e1y = by - ay, e1z = bz - az, e2x = cx - ax, e2y = cy - ay, e2z = cz - az;
     const px = d.y * e2z - d.z * e2y, py = d.z * e2x - d.x * e2z, pz = d.x * e2y - d.y * e2x, det = e1x * px + e1y * py + e1z * pz;
@@ -1290,26 +1291,38 @@ const R3D = (() => {
     const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
     return t >= 0 ? t : Infinity;
   }
+  // The ray against every drawn triangle of the ground, the decorative rim included: square by square along its path (a grid
+  // walk over the grid's own coordinates, STEP inside the map and RS over the rim), from where it comes down under the
+  // highest ground to where it is under the lowest. Returns the distance along the ray, Infinity if it meets none.
   function rayGround(o, d) {
     if (!GW || d.y >= 0) return Infinity;
     if (!GW.lo) { let lo = Infinity, hi = -Infinity; for (const v of GW.ys) { lo = Math.min(lo, v); hi = Math.max(hi, v); } GW.lo = lo; GW.hi = hi; }
-    const n0 = H.n, n = GW.n, Y = GW.ys, xs = GW.xs;
-    const t0 = Math.max(0, (GW.hi + 1 - o.y) / d.y), t1 = (GW.lo - 1 - o.y) / d.y;
-    let i = Math.floor((o.x + d.x * t0) / STEP), j = Math.floor((o.z + d.z * t0) / STEP);
+    const n = GW.n, Y = GW.ys, xs = GW.xs, X0 = xs[0], X1 = xs[n - 1];
+    let t0 = Math.max(0, (GW.hi + 1 - o.y) / d.y), t1 = (GW.lo - 1 - o.y) / d.y;
+    // (clip to the grid's square)
+    for (const [p, q] of [[o.x, d.x], [o.z, d.z]]) {
+      if (Math.abs(q) < 1e-12) { if (p < X0 || p > X1) return Infinity; continue; }
+      let ta = (X0 - p) / q, tb = (X1 - p) / q;
+      if (ta > tb) { const z = ta; ta = tb; tb = z; }
+      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+    }
+    if (t0 > t1) return Infinity;
+    const cellAt = (v) => { let lo = 0, hi = n - 2; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (xs[m] <= v) lo = m; else hi = m - 1; } return lo; };
+    const ts = t0 + 1e-6 * Math.max(1, t1 - t0);
+    let I = cellAt(o.x + d.x * ts), J = cellAt(o.z + d.z * ts);
     const si = d.x > 0 ? 1 : -1, sj = d.z > 0 ? 1 : -1;
-    let tx = d.x ? ((si > 0 ? (i + 1) * STEP : i * STEP) - o.x) / d.x : Infinity, tz = d.z ? ((sj > 0 ? (j + 1) * STEP : j * STEP) - o.z) / d.z : Infinity;
-    const dx = d.x ? STEP / Math.abs(d.x) : Infinity, dz = d.z ? STEP / Math.abs(d.z) : Infinity;
-    let tc = t0;
-    for (let it = 0; it < 6000 && tc <= t1; it++) {
-      if (i >= 0 && j >= 0 && i < n0 - 1 && j < n0 - 1) {
-        const I = i + PC, J = j + PC, k = J * n + I, x0 = xs[I], x1 = xs[I + 1], z0 = xs[J], z1 = xs[J + 1];
-        const a = Y[k], b = Y[k + 1], c = Y[k + n], e = Y[k + n + 1];
-        let t;
-        if ((I + J) % 2) t = Math.min(rayTri(o, d, x0, a, z0, x0, c, z1, x1, b, z0), rayTri(o, d, x1, b, z0, x0, c, z1, x1, e, z1));
-        else t = Math.min(rayTri(o, d, x0, a, z0, x0, c, z1, x1, e, z1), rayTri(o, d, x0, a, z0, x1, e, z1, x1, b, z0));
-        if (t < Infinity) return t;
-      } else if ((i < 0 && si < 0) || (j < 0 && sj < 0) || (i >= n0 - 1 && si > 0) || (j >= n0 - 1 && sj > 0)) return Infinity;   // left the map
-      if (tx < tz) { tc = tx; tx += dx; i += si; } else { tc = tz; tz += dz; j += sj; }
+    const nextX = () => (d.x ? ((si > 0 ? xs[I + 1] : xs[I]) - o.x) / d.x : Infinity);
+    const nextZ = () => (d.z ? ((sj > 0 ? xs[J + 1] : xs[J]) - o.z) / d.z : Infinity);
+    let tx = nextX(), tz = nextZ(), tc = t0;
+    for (let it = 0; it < 8000 && tc <= t1; it++) {
+      const k = J * n + I, x0 = xs[I], x1 = xs[I + 1], z0 = xs[J], z1 = xs[J + 1];
+      const a = Y[k], b = Y[k + 1], c = Y[k + n], e = Y[k + n + 1];
+      let t;
+      if ((I + J) % 2) t = Math.min(rayTri(o, d, x0, a, z0, x0, c, z1, x1, b, z0), rayTri(o, d, x1, b, z0, x0, c, z1, x1, e, z1));
+      else t = Math.min(rayTri(o, d, x0, a, z0, x0, c, z1, x1, e, z1), rayTri(o, d, x0, a, z0, x1, e, z1, x1, b, z0));
+      if (t < Infinity) return t;
+      if (tx < tz) { tc = tx; I += si; if (I < 0 || I > n - 2) return Infinity; tx = nextX(); }
+      else { tc = tz; J += sj; if (J < 0 || J > n - 2) return Infinity; tz = nextZ(); }
     }
     return Infinity;
   }

@@ -1646,6 +1646,7 @@ function draw() {
   function resolveTap(sx, sy, shift, alt) {
     if (!G || G.over) return { cur: 'arrow', run: NOOP };
     const w = s2w(sx, sy);
+    if (w.off) return { cur: 'invalid', run: NOOP };   // (R3D: on the decorative rim past the map's edge, or on nothing: no order)
     if (Chat.armed || (alt && Chat.canPing)) return { cur: 'arrow', run: () => Chat.ping(w.x, w.y) };   // a map ping for allies (chat.js)
     if (G.place) return { cur: 'arrow', run: () => placeTap(w) };
     if (fixMode) return fixTap(w);
