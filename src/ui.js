@@ -3532,7 +3532,7 @@ function draw() {
         // against what the eager loaders' cuts of every indexed picture would hold; and the cuts made once the battle was playable)
         const mb = (px) => (px * 4 / 1048576).toFixed(1) + ' MB', C = Z.cuts, P = GT.playAt || Infinity; let pn = 0, pm = 0, pa = 0;
         for (let i = 0; i < C.length; i += 2) if (C[i] >= P) { pn++; if (C[i + 1] > pm) { pm = C[i + 1]; pa = C[i]; } }
-        L.push(`  lazy memory, estimated at 4 bytes a pixel: sheets kept ${mb(Z.sheetPx)} + cuts ${mb(Z.cropPx)} (eager's cuts would be ${mb(Z.allPx)}) · cut after playable: ${pn}${pn ? `, worst ${Math.round(pm)} ms at ${r(pa)}` : ''}${C.length >= 4000 ? ' (list full)' : ''}`); }
+        L.push(`  lazy sprite pixels, estimated at 4 bytes a pixel (not the page's memory): sheets kept ${mb(Z.sheetPx)} + cuts ${mb(Z.cropPx)} (eager's cuts would be ${mb(Z.allPx)}) · cut after playable: ${pn}${pn ? `, worst ${Math.round(pm)} ms at ${r(pa)}` : ''}${C.length >= 4000 ? ' (list full)' : ''}`); }
       const UP = typeof GLR === 'object' && GLR && GLR.upStats;   // (each picture's first upload to the GPU, by kind: gl.js)
       if (UP && Object.keys(UP).length) L.push('  first uploads to the GPU: ' + Object.entries(UP).map(([k, U]) => `${k} ${U.n}, ${d(U.ms)}, worst ${Math.round(U.max)} ms at ${r(U.at)}`).join(' · '));
       if (BootT.lost) L.push(`  TIMING LIST FULL: ${BootT.lost} startup events past the 4,000 cap were not recorded, so slice counts and job times above are partial (the finish time is not)`);
@@ -3586,14 +3586,25 @@ function draw() {
   // and lazy's memory estimate.)
   function gtMini() {
     if (GT.mini) return;
-    const M = GT.mini = { battles: [], last: performance.now() };
+    // (Codex on de3762c: only the battle in play is referred to, as M.g; each battle's entry holds numbers only, so this does
+    // not keep an old battle alive. A frame gap counts only between two frames in a row that were both in play in the same
+    // battle, so the step from loading to play, a pause, or a return to the page is never taken for a hitch.)
+    const M = GT.mini = { battles: [], g: null, prev: 0 };
+    document.addEventListener('visibilitychange', () => { M.prev = 0; });
     const tick = (now) => {
-      if (typeof G === 'object' && G && (!M.battles.length || M.battles[M.battles.length - 1].g !== G)) {
+      const g = typeof G === 'object' ? G : null;
+      if (g && g !== M.g) {
         const Z = SPRITE_LAZY ? SpriteSheets.lazyStats : null;
-        M.battles.push({ g: G, map: G.mapId, at: now, cuts0: Z ? Z.cuts.length : 0, n0: Z ? Z.n : 0, worst: 0, worstAt: 0, over100: 0, frames: 0 });
+        M.g = g; M.prev = 0;
+        M.battles.push({ map: g.mapId, at: now, cuts0: Z ? Z.cuts.length : 0, worst: 0, worstAt: 0, over100: 0, frames: 0 });
       }
-      const B = M.battles[M.battles.length - 1], gap = now - M.last; M.last = now;
-      if (B && !document.hidden && typeof G === 'object' && G === B.g && !G.paused && !(loadFor && loadFor.g === G && !loadFor.done)) { B.frames++; if (gap > 100) B.over100++; if (gap > B.worst) { B.worst = gap; B.worstAt = now; } }
+      const B = M.battles[M.battles.length - 1];
+      const ok = !!(B && g && g === M.g && !document.hidden && !g.paused && !(loadFor && loadFor.g === g && !loadFor.done));
+      if (ok) {
+        B.frames++;
+        if (M.prev) { const gap = now - M.prev; if (gap > 100) B.over100++; if (gap > B.worst) { B.worst = gap; B.worstAt = now; } }
+        M.prev = now;
+      } else M.prev = 0;
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -3606,7 +3617,7 @@ function draw() {
       const Z = SPRITE_LAZY ? SpriteSheets.lazyStats : null, mb = (px) => (px * 4 / 1048576).toFixed(1) + ' MB', now = performance.now();
       const L = [`Red Horizon test, this page · ${VERSION} · ${location.search} · up ${((now - (GT.t0 || 0)) / 60000).toFixed(1)} min · ${M.battles.length} battle(s) opened in it`];
       M.battles.forEach((B, i) => {
-        let line = `battle ${i + 1} (${B.map}${i ? '' : ', from the card closing'}): ${((((i + 1 < M.battles.length ? M.battles[i + 1].at : now) - B.at) / 60000)).toFixed(1)} min, ${B.frames} frames in play (loading not counted), ${B.over100} over 100 ms, worst ${Math.round(B.worst)} ms${B.worst ? ` at ${((B.worstAt - B.at) / 1000).toFixed(1)}s in` : ''}`;
+        let line = `battle ${i + 1} (${B.map}${i ? '' : ', from the card closing'}): ${((((i + 1 < M.battles.length ? M.battles[i + 1].at : now) - B.at) / 60000)).toFixed(1)} min, ${B.frames} frames in play (loading, pauses and returns to the page not counted), ${B.over100} gaps over 100 ms, worst ${Math.round(B.worst)} ms${B.worst ? ` at ${((B.worstAt - B.at) / 1000).toFixed(1)}s in` : ''}`;
         if (Z) {
           const end = i + 1 < M.battles.length ? M.battles[i + 1].cuts0 : Z.cuts.length; let n = 0, w = 0, wa = 0;
           for (let j = B.cuts0; j < end; j += 2) { n++; if (Z.cuts[j + 1] > w) { w = Z.cuts[j + 1]; wa = Z.cuts[j]; } }
@@ -3614,7 +3625,7 @@ function draw() {
         }
         L.push(line);
       });
-      if (Z) L.push(`lazy memory, estimated at 4 bytes a pixel: sheets kept ${mb(Z.sheetPx)} + cuts ${mb(Z.cropPx)} (eager's cuts would be ${mb(Z.allPx)}) · ${Z.n} cut in all, worst ${Z.max.toFixed(1)} ms${Z.cuts.length >= 4000 ? ' · cut list full' : ''}`);
+      if (Z) L.push(`lazy sprite pixels, estimated at 4 bytes a pixel (not the page's memory): sheets kept ${mb(Z.sheetPx)} + cuts ${mb(Z.cropPx)} (eager's cuts would be ${mb(Z.allPx)}) · ${Z.n} cut in all, worst ${Z.max.toFixed(1)} ms${Z.cuts.length >= 4000 ? ' · cut list full' : ''}`);
       const el = GT.miniEl = document.createElement('div'), txt = L.join('\n');
       el.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:120;font:12px/1.35 monospace;color:#e8f0ff;background:rgba(0,0,0,0.82);padding:6px 9px;border:1px solid #567;border-radius:4px;white-space:pre-wrap;max-width:96vw;overflow:auto;max-height:90vh';
       for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel']) el.addEventListener(ev, (e) => e.stopPropagation());

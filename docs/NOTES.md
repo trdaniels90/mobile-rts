@@ -4828,3 +4828,7 @@ before; the ground, crag and sprite bakes' `--check` pass).
   over 100 ms and the worst. With `?spritecut=lazy` it also shows the cuts made in that battle, the worst of them, and lazy's
   memory estimate. It has its own Copy button. Headless, river then A Bridge Too Far: 2 battles, the second 574 frames with
   none over 100 ms, no new cuts (320 in all, worst 1.6 ms), memory unchanged.
+- **Codex on `de3762c`: the Test button's own footprint.** It referred to every battle it followed, so it kept old battles alive.
+  Now it holds only the battle in play (`M.g`), and each battle's entry is numbers. A frame gap counts only between two frames
+  in a row that were both in play in the same battle: a change of battle, loading, a pause or a page hidden and shown again
+  starts the count afresh. The byte lines say "lazy sprite pixels, estimated at 4 bytes a pixel (not the page's memory)".
