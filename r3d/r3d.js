@@ -32,9 +32,14 @@ const R3D = (() => {
   if (/r3dq=low/.test(qs)) Object.assign(Q, { shadow: 1024, scale: 0.7, parts: 1200, strStep: 2 });
   if (/r3dq=high/.test(qs)) Object.assign(Q, { shadow: 2048, scale: 1, parts: 4000, strStep: 1 });
   if (/r3dq=noshadow/.test(qs)) Object.assign(Q, { shadow: 0, scale: 0.7, parts: 1200, strStep: 2 });   // the governor's floor, pinned
-  // Holding 30 fps: unless ?r3dq= pins the quality, a slow device steps down (resolution, then shadows, then particles)
-  // and a fast one steps the resolution back up (govern(), each frame). Q0 is where it starts and the most it returns to.
-  const PINNED = /r3dq=/.test(qs), Q0 = Object.assign({}, Q);
+  // One setting pinned for measuring a single step (r3d/tools/bench.js): ?r3dscale=0.7, ?r3dshadow=512 (0: none)
+  const qScale = qs.match(/r3dscale=([\d.]+)/), qShadow = qs.match(/r3dshadow=(\d+)/);
+  if (qScale) Q.scale = +qScale[1];
+  if (qShadow) Q.shadow = +qShadow[1];
+  // Holding 30 fps: unless the quality is pinned, a slow device steps down (resolution, then shadows, then particles) and
+  // steps back up, in the reverse order, when it has headroom again (govern(), each frame). Q0 is where it starts and the
+  // most it returns to.
+  const PINNED = /r3dq=|r3dscale=|r3dshadow=/.test(qs), Q0 = Object.assign({}, Q);
 
   let renderer = null, scene, camera, sun, hemi, ready = false, world = null;   // world: what is built for the current G
   const stats = { ms: 0, calls: 0, tris: 0, parts: 0, units: 0, fps: 0 };
@@ -93,12 +98,18 @@ const R3D = (() => {
       rs[k] = dc > 0 ? CRAG * (0.55 + 0.6 * fbm(x / 40, y / 40, 3)) * S(dc / 16) : 0;
     }
     // distance (px) into the road from its edge, and out from it (marksTex: wheel ruts, broken shoulders, spilled gravel)
-    const rIn = new Float32Array(n * n), rOut = new Float32Array(n * n), road = (c) => G.terr[c] === 1, off = (c) => G.terr[c] !== 1;
+    const rIn = new Float32Array(n * n), rOut = new Float32Array(n * n), road = (c) => roadD(c) || isBridgeCell(c), off = (c) => !road(c);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const x = Math.min(WORLD - 0.01, i * STEP), y = Math.min(WORLD - 0.01, j * STEP), k = j * n + i;
       rIn[k] = depthIn(x, y, road); rOut[k] = depthIn(x, y, off);
     }
-    H = { n, cT, cU, rs, rIn, rOut };
+    // distance (px) out onto the land from the river's water (marksTex: the bank's strip of gravel, rock, riprap and wet soil)
+    const wOut = new Float32Array(n * n), land = (c) => !water(c) && !isBridgeCell(c);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = Math.min(WORLD - 0.01, i * STEP), y = Math.min(WORLD - 0.01, j * STEP);
+      wOut[j * n + i] = depthIn(x, y, land);
+    }
+    H = { n, cT, cU, rs, rIn, rOut, wOut };
   }
   const lat = (A, x, y) => {   // bilinear on the STEP lattice
     const n = H.n, fx = Math.max(0, Math.min(n - 1.001, x / STEP)), fy = Math.max(0, Math.min(n - 1.001, y / STEP));
@@ -144,6 +155,38 @@ const R3D = (() => {
       DECKS.push({ x0: x0 * CELL, y0: y0 * CELL, x1: (x1 + 1) * CELL, y1: (y1 + 1) * CELL, ax });
     }
   }
+  // The road as drawn: the map's road cells, and each bridge's approaches: where a road ends short of a deck (the map's road
+  // stops at the top of the bank), a band the deck's width from the deck's end to the nearest road cell beyond it, so the
+  // compacted road and its gravel run right onto both abutments. Drawing only: the battle's ground is unchanged.
+  let APPR = null;
+  function buildApproaches() {
+    APPR = new Uint8Array(NCELLS);
+    for (const d of DECKS) {
+      const ax = d.ax === 'x', hw = (ax ? d.y1 - d.y0 : d.x1 - d.x0) / 2, mid = ax ? (d.y0 + d.y1) / 2 : (d.x0 + d.x1) / 2;
+      for (const s of [-1, 1]) {
+        const e = ax ? (s < 0 ? d.x0 : d.x1) : (s < 0 ? d.y0 : d.y1), E = ax ? [e, mid] : [mid, e];
+        // the nearest road cell out beyond this end (within 16 cells), else straight on 4 cells
+        let T = null, best = Infinity;
+        for (let c = 0; c < NCELLS; c++) {
+          if (G.terr[c] !== 1) continue;
+          const px = (cellX(c) + 0.5) * CELL, py = (cellY(c) + 0.5) * CELL, out = ((ax ? px : py) - e) * s;
+          if (out <= 0) continue;
+          const dd = Math.hypot(px - E[0], py - E[1]);
+          if (dd < best && dd < 16 * CELL) { best = dd; T = [px, py]; }
+        }
+        if (!T) T = ax ? [e + s * 4 * CELL, mid] : [mid, e + s * 4 * CELL];
+        const vx = T[0] - E[0], vy = T[1] - E[1], L = Math.hypot(vx, vy) || 1;
+        for (let c = 0; c < NCELLS; c++) {
+          if (G.terr[c] === 4 || isBridgeCell(c)) continue;
+          const px = (cellX(c) + 0.5) * CELL, py = (cellY(c) + 0.5) * CELL;
+          const t = Math.max(0, Math.min(1, ((px - E[0]) * vx + (py - E[1]) * vy) / (L * L)));
+          if (((ax ? px : py) - e) * s < 0) continue;
+          if (Math.hypot(px - (E[0] + vx * t), py - (E[1] + vy * t)) <= hw) APPR[c] = 1;
+        }
+      }
+    }
+  }
+  const roadD = (c) => G.terr[c] === 1 || (APPR && APPR[c] === 1);
   const deckOf = (x, y) => { for (const d of DECKS) if (x >= d.x0 && x < d.x1 && y >= d.y0 && y < d.y1) return d; return null; };
   // Where a unit on the ground stands: the deck on a bridge, else the ground as drawn less the river's channel where only the
   // 3D ground has it (none outside the river: there the two are the same).
@@ -277,7 +320,7 @@ const R3D = (() => {
   const COL = {
     grass: rgbOf('#8c8a4e'), grass2: rgbOf('#6f7740'), dry: rgbOf('#a99760'), dirt: rgbOf('#9a7150'), dirt2: rgbOf('#80583c'),
     rock: rgbOf('#9a5a3c'), rock2: rgbOf('#6e3e2a'), rockHi: rgbOf('#b8805a'), bed: rgbOf('#5a4a36'), wood: rgbOf('#5b6234'),
-    ore: rgbOf('#7a6234'), sand: rgbOf('#b49a6c'),
+    ore: rgbOf('#7a6234'), sand: rgbOf('#b49a6c'), gravel: rgbOf('#9a9080'), wet: rgbOf('#4e4234'),
   };
   function groundColour(x, y, gy, slope) {
     // the cell under a jittered point (so borders between kinds of ground are ragged, not on the grid)
@@ -287,9 +330,18 @@ const R3D = (() => {
     const n = fbm(x / 160, y / 160, 7), m = fbm(x / 45, y / 45, 9);
     let col = mixc(COL.grass, COL.dry, S((n - 0.35) * 2.2));
     col = mixc(col, COL.grass2, S((m - 0.6) * 3) * 0.6);
-    if (t === 1) col = mixc(COL.dirt, COL.dirt2, m);
+    if (t === 1 || (c >= 0 && APPR && APPR[c])) col = mixc(COL.dirt, COL.dirt2, m);
     else if (t === 2) col = mixc(COL.wood, COL.grass2, m);
     if (c >= 0 && G.ore[c] > 0) col = mixc(col, COL.ore, 0.65);
+    // along the river's edge, a ragged strip of the land turned to the bank: gravel and patches of bare rock, dark wet soil
+    // right at the water (marksTex adds the stones and riprap over it)
+    const wo = H && H.wOut ? lat(H.wOut, Math.max(0, Math.min(WORLD - 1, x)), Math.max(0, Math.min(WORLD - 1, y))) : 0;
+    if (wo > 0 && gy > -1) {
+      const strip = S(1 - wo / (11 + 15 * vnoise(x / 26, y / 26, 107)));
+      const stone = mixc(COL.gravel, mixc(COL.rock, COL.rock2, m), S((fbm(x / 38, y / 38, 96) - 0.5) * 4));
+      col = mixc(col, stone, strip * 0.8);
+      col = mixc(col, COL.wet, S(1 - wo / 7) * 0.7);
+    }
     // banks and beds
     if (gy < -1) col = mixc(col, COL.bed, S((-gy - 1) / 5));
     else if (gy < 3 && c >= 0 && (G.terr[c] === 4 || (G.ford && G.ford[c]))) col = mixc(col, COL.sand, 0.6);
@@ -312,9 +364,9 @@ const R3D = (() => {
     // follow the road round its bends
     const axisOf = new Array(NCELLS);
     for (let c = 0; c < NCELLS; c++) {
-      if (G.terr[c] !== 1) continue;
+      if (!roadD(c)) continue;
       let n = 0, mx = 0, my = 0; const pts = [];
-      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const x = cellX(c) + i, y = cellY(c) + j; if (inMap(x, y) && G.terr[idx(x, y)] === 1) { pts.push([x + 0.5, y + 0.5]); mx += x + 0.5; my += y + 0.5; n++; } }
+      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const x = cellX(c) + i, y = cellY(c) + j; if (inMap(x, y) && roadD(idx(x, y))) { pts.push([x + 0.5, y + 0.5]); mx += x + 0.5; my += y + 0.5; n++; } }
       mx /= n; my /= n;
       let A = 0, B = 0, D = 0; for (const [x, y] of pts) { A += (x - mx) ** 2; B += (x - mx) * (y - my); D += (y - my) ** 2; }
       const th = 0.5 * Math.atan2(2 * B, A - D);
@@ -330,10 +382,18 @@ const R3D = (() => {
           if (din > 0) {
             const ax = axisOf[cellOfPos(x, y)];
             let rut = 0, crown = 0;
-            if (ax) {   // two wheel ruts each way of the road's axis, wandering a little, fading out toward its edges
-              const w = vnoise(x / 40, y / 40, 93) * 3 - 1.5, a = Math.abs((x - ax.cx) * ax.nx + (y - ax.cy) * ax.ny + w);
-              rut = Math.max(S(1 - Math.abs(a - 7) / 2.6), S(1 - Math.abs(a - 21) / 2.6), 0.5 * S(1 - Math.abs(a - 30) / 2)) * S((din - 5) / 7);
+            if (ax) {   // wheel ruts each way of the road's axis, fading out toward its edges, never quite uniform: each wanders on
+              // its own, comes and goes in depth, breaks off for a stretch, widens; a faint third set some of the way; potholes
+              const w = vnoise(x / 40, y / 40, 93) * 3 - 1.5, sd = (x - ax.cx) * ax.nx + (y - ax.cy) * ax.ny + w, a = Math.abs(sd);
+              const al = x * ax.ny - y * ax.nx, side = sd < 0 ? 0 : 1;   // (along the road: continuous from cell to cell)
+              const one = (off, i) => {
+                const o = off + (vnoise(al / 46, i * 3.1 + side, 101) - 0.5) * 5, wd = 2 + 1.4 * vnoise(al / 22, i + side * 5, 102);
+                const deep = (0.55 + 0.6 * vnoise(al / 30, i * 7 + side, 103)) * S((vnoise(al / 70, i * 5 + side * 3, 104) - 0.22) * 5);
+                return S(1 - Math.abs(a - o) / wd) * deep;
+              };
+              rut = Math.max(one(7, 1), one(21, 2), 0.45 * one(30, 3) * S((vnoise(al / 90, side, 105) - 0.45) * 6)) * S((din - 5) / 7);
               crown = S(1 - Math.abs(a - 14) / 4) * 0.05 * S((din - 5) / 7);
+              rut += S((vnoise(x / 4.5, y / 4.5, 106) - 0.8) * 9) * S((din - 8) / 6) * 0.6;   // potholes
             }
             let m = 1 - rut * (0.3 + 0.12 * nz2) + crown;
             const sh = S(1 - din / 7) * (nz2 > 0.45 ? 1 : 0.4);   // the shoulder, broken up
@@ -346,11 +406,41 @@ const R3D = (() => {
             r = gg = b = 1 + (m - 1) * sp;
           }
           // the banks: gravel below the bank's top, a wet dark line just over the water
-          const gy = meshY(x, y);
-          if (gy < 3 && gy > -DEEP + 2 && WCOV && WCOV[cellOfPos(x, y)]) {
-            const bank = S((3 - gy) / 4) * S((gy + DEEP - 2) / 6);
+          // the banks, blended: gravel over the upper bank, patches of bare rock with its layers, riprap (laid stones, dark
+          // joints) at the bridge's abutments, dark wet soil in a band over the water, and a wet line at its edge
+          const gy = meshY(x, y), wo = lat(H.wOut, x, y);
+          // (the bank's slope, and a strip of the land along the top of it, ragged, a little under a cell wide)
+          const top = wo > 0 && gy > -1 ? S(1 - wo / (10 + 14 * vnoise(x / 26, y / 26, 107))) : 0;
+          if ((gy < 3 && gy > -DEEP + 2 && WCOV && WCOV[cellOfPos(x, y)]) || top > 0) {
+            const bank = Math.max(top, gy < 3 ? S((3 - gy) / 4) * S((gy + DEEP - 2) / 6) : 0);
             const m = nz > 0.75 ? 1.22 : nz < 0.15 ? 0.68 : nz2 > 0.55 ? 1.06 : 0.92;
-            r *= 1 + (m * 0.97 - 1) * bank; gg *= 1 + (m * 0.96 - 1) * bank; b *= 1 + (m * 0.93 - 1) * bank;
+            // riprap: within 3 cells of an abutment's end
+            let rip = 0;
+            for (const dk of DECKS) {
+              const ax2 = dk.ax === 'x', u = ax2 ? x : y, v = ax2 ? y : x, e0 = ax2 ? dk.x0 : dk.y0, e1 = ax2 ? dk.x1 : dk.y1, v0 = ax2 ? dk.y0 : dk.x0, v1 = ax2 ? dk.y1 : dk.x1;
+              const du = Math.min(Math.abs(u - e0), Math.abs(u - e1)), dv = Math.max(0, v0 - 36 - v, v - v1 - 36);
+              rip = Math.max(rip, S(1 - du / 66) * S(1 - dv / 20));
+            }
+            const rock = S((fbm(x / 38, y / 38, 96) - 0.46) * 5) * S((gy - WL - 1.5) / 3) * (1 - rip);
+            let gm = 1 + (m - 1) * (1 - rock) * (1 - rip);
+            let tr = 0.97, tg = 0.96, tb = 0.93;
+            if (rock > 0) {   // bare rock: grey-red, in layers
+              const lay = 0.9 + 0.16 * Math.sin(gy * 1.4 + fbm(x / 18, y / 18, 97) * 3);
+              gm = gm * (1 - rock) + rock * lay * (nz > 0.8 ? 1.12 : 1); tr = tr * (1 - rock) + rock * 1.04; tg = tg * (1 - rock) + rock * 0.95; tb = tb * (1 - rock) + rock * 0.92;
+            }
+            if (rip > 0) {   // laid stones: a cell pattern, each stone its own shade, dark joints between
+              const fx = x / 5.5, fy = y / 5.5, ix = Math.floor(fx), iy = Math.floor(fy);
+              let f1 = 9, f2 = 9, id = 0;
+              for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+                const hx = hash(ix + i, iy + j, 98), hy = hash(ix + i, iy + j, 99), dd = Math.hypot(ix + i + hx - fx, iy + j + hy - fy);
+                if (dd < f1) { f2 = f1; f1 = dd; id = hash(ix + i, iy + j, 100); } else if (dd < f2) f2 = dd;
+              }
+              const st = (0.86 + 0.32 * id) * (1 - 0.45 * S(1 - (f2 - f1) / 0.22));
+              gm = gm * (1 - rip) + rip * st; tr = tr * (1 - rip) + rip * 1.0; tg = tg * (1 - rip) + rip * 0.98; tb = tb * (1 - rip) + rip * 0.95;
+            }
+            r *= 1 + (gm * tr - 1) * bank; gg *= 1 + (gm * tg - 1) * bank; b *= 1 + (gm * tb - 1) * bank;
+            const soil = Math.max(S(1 - (gy - WL) / 3.6) * S((gy - WL + 0.5) / 1), top * S(1 - wo / 7)) * (1 - rip * 0.6);   // wet soil just over the water and along its edge
+            r *= 1 - soil * 0.2; gg *= 1 - soil * 0.25; b *= 1 - soil * 0.3;
             const wet = S(1 - Math.abs(gy - WL - 0.9) / 1.6);
             r *= 1 - wet * 0.32; gg *= 1 - wet * 0.3; b *= 1 - wet * 0.26;
           }
@@ -958,15 +1048,52 @@ const R3D = (() => {
     return voxGeo(k, model(k, () => infModel(pal, e.faction, e.type, frame)));
   }
   const shared = {};   // geometries and materials many objects use (never disposed)
+  // Structures drawn baked (VOX3.bake): the Power Plant first, the most common structure (r3d/README.md "Structures baked").
+  // ?r3dbake=0 draws them as voxels again (to compare).
+  // (?r3dbake=all: every structure baked, to measure what that would save)
+  const BAKED = new Set(/r3dbake=0/.test(qs) ? [] : /r3dbake=all/.test(qs) ? Object.keys(STRUCTURES) : ['power']);
+  const bakeCache = new Map();
+  function bakedOf(key, src) {
+    let b = bakeCache.get(key);
+    if (b) return b;
+    const m = VOX3.bake(src), p = VOX3.bake(src, { cell: 4 });
+    const geo = new T3.BufferGeometry();
+    geo.setAttribute('position', new T3.BufferAttribute(m.pos, 3));
+    geo.setAttribute('normal', new T3.BufferAttribute(m.nor, 3));
+    geo.setAttribute('uv', new T3.BufferAttribute(m.uv, 2));
+    geo.setIndex(new T3.BufferAttribute(m.idx, 1));
+    geo.computeBoundingBox(); geo.computeBoundingSphere(); geo.__shared = true;
+    const pg = new T3.BufferGeometry();
+    pg.setAttribute('position', new T3.BufferAttribute(p.pos, 3));
+    pg.setAttribute('normal', new T3.BufferAttribute(p.nor, 3));
+    pg.setAttribute('color', new T3.BufferAttribute(new Float32Array(p.pos.length).fill(0.5), 3));
+    pg.setIndex(new T3.BufferAttribute(p.idx, 1));
+    pg.computeBoundingBox(); pg.computeBoundingSphere(); pg.__shared = true;
+    const tex = new T3.DataTexture(m.tex.data, m.tex.w, m.tex.h, T3.RGBAFormat);
+    tex.colorSpace = T3.SRGBColorSpace; tex.magFilter = T3.NearestFilter; tex.minFilter = T3.LinearFilter; tex.generateMipmaps = false;
+    tex.flipY = false; tex.needsUpdate = true;
+    const mat = new T3.MeshLambertMaterial({ map: tex });
+    b = { geo, prox: pg, mat, tris: m.tris };
+    bakeCache.set(key, b);
+    return b;
+  }
   function makeBuilding(e) {
     const pal = palOf(e), root = new T3.Group(), body = new T3.Group();
     root.add(body);
     const key = 'S' + e.type + pal.key;
     const src = model(key, () => STRUCTURES[e.type](pal, e.faction));
-    // drawn at full detail, but cast into the shadow map by a coarser copy (layer 1: the sun's shadow camera only)
-    const full = vmesh(voxGeo(key + ':' + Q.strStep, src, { quant: 6, step: Q.strStep }));
+    // drawn at full detail, but cast into the shadow map by a coarser copy (layer 1: the sun's shadow camera only); a baked
+    // type (BAKED) as its heightfield with the voxels' colours in a texture, and a block-heightfield shadow proxy
+    let full, prox;
+    if (BAKED.has(e.type)) {
+      const b = bakedOf(key, src);
+      full = new T3.Mesh(b.geo, b.mat); full.receiveShadow = true;
+      prox = new T3.Mesh(b.prox, materials().vox);
+    } else {
+      full = vmesh(voxGeo(key + ':' + Q.strStep, src, { quant: 6, step: Q.strStep }));
+      prox = new T3.Mesh(voxGeo(key + ':' + Q.strStep * 2, src, { quant: 6, step: Q.strStep * 2 }), materials().vox);
+    }
     full.castShadow = false; body.add(full);
-    const prox = new T3.Mesh(voxGeo(key + ':' + Q.strStep * 2, src, { quant: 6, step: Q.strStep * 2 }), materials().vox);
     prox.castShadow = true; prox.layers.set(1); body.add(prox);
     const o = { e, root, body, kind: 'bld', h: (src.d || 30), head: null };
     const head = typeof HEADS !== 'undefined' && HEADS[e.type];
@@ -1115,13 +1242,15 @@ const R3D = (() => {
   }
   // A gun's shot: a brief, hard flash at the muzzle (gone in about 0.06 s) with a tongue of fire out along the barrel, a
   // flash of light on the ground, then smoke that hangs at the muzzle and drifts off over two or three seconds.
+  // The flash at the muzzle: small and short (about two frames at 30 fps), just ahead of the barrel's end so it does not
+  // wash over the turret, with a brief light on the ground; the shell's hit and its hanging dust finish the shot.
   function muzzleFlash(p, dir, big) {
-    const k = big ? 1.4 : 0.8;
-    spawn({ x: p.x, y: p.y, z: p.z, s0: 11 * k, s1: 15 * k, life: 0.055, c0: [2.4, 2, 1.3], a0: 1, add: true });
-    for (let i = 1; i <= 3; i++) spawn({ x: p.x + dir.x * 4.5 * i * k, y: p.y + dir.y * 4.5 * i * k, z: p.z + dir.z * 4.5 * i * k, s0: (8 - i * 1.6) * k, s1: (10 - i * 2) * k, life: 0.045 + i * 0.008, c0: [2.2, 1.4, 0.55], a0: 0.95, add: true });
-    for (let i = 0; i < (big ? 6 : 2); i++) spawn({ x: p.x + dir.x * 3, y: p.y, z: p.z + dir.z * 3, vx: dir.x * (14 + rnd() * 26) + (rnd() - 0.5) * 10, vy: 3 + rnd() * 5, vz: dir.z * (14 + rnd() * 26) + (rnd() - 0.5) * 10,
-      drag: 2.2, s0: 4 * k, s1: (14 + rnd() * 8) * k, life: (big ? 2 : 1.1) + rnd() * 1.2, c0: [0.72, 0.7, 0.66], c1: [0.55, 0.53, 0.5], a0: big ? 0.5 : 0.4, t: -0.03 - rnd() * 0.05 });
-    if (big) flashLight(p.x + dir.x * 6, p.y + 2, p.z + dir.z * 6, 1.5, 55);
+    const k = big ? 1.15 : 0.75, f = 3.5 * k;
+    spawn({ x: p.x + dir.x * f, y: p.y + dir.y * f, z: p.z + dir.z * f, s0: 7 * k, s1: 10 * k, life: 0.045, c0: [2.2, 1.85, 1.2], a0: 1, add: true });
+    for (let i = 1; i <= 2; i++) spawn({ x: p.x + dir.x * (f + 4 * i * k), y: p.y + dir.y * (f + 4 * i * k), z: p.z + dir.z * (f + 4 * i * k), s0: (6 - i * 1.5) * k, s1: (7.5 - i * 1.8) * k, life: 0.035 + i * 0.008, c0: [2.0, 1.3, 0.5], a0: 0.9, add: true });
+    for (let i = 0; i < (big ? 5 : 2); i++) spawn({ x: p.x + dir.x * (f + 2), y: p.y, z: p.z + dir.z * (f + 2), vx: dir.x * (14 + rnd() * 26) + (rnd() - 0.5) * 10, vy: 3 + rnd() * 5, vz: dir.z * (14 + rnd() * 26) + (rnd() - 0.5) * 10,
+      drag: 2.2, s0: 4 * k, s1: (13 + rnd() * 7) * k, life: (big ? 1.6 : 1) + rnd(), c0: [0.72, 0.7, 0.66], c1: [0.55, 0.53, 0.5], a0: big ? 0.42 : 0.35, t: -0.03 - rnd() * 0.05 });
+    if (big) flashLight(p.x + dir.x * (f + 4), p.y + 1, p.z + dir.z * (f + 4), 0.8, 30, 0.1);
   }
   // A shell's hit, unlike a blast: a white flash, sparks, earth thrown up (or, on armour, sparks and a black puff), then
   // dust that hangs over the spot for a few seconds.
@@ -1144,9 +1273,9 @@ const R3D = (() => {
     }
     for (let i = 0; i < 4; i++) spawn({ x: x + (rnd() - 0.5) * 3, y: y + 2, z: z + (rnd() - 0.5) * 3, vx: (rnd() - 0.5) * 10, vy: 26 + rnd() * 22, vz: (rnd() - 0.5) * 10, drag: 3,   // the spray of earth
       s0: 4, s1: 12, life: 0.7 + rnd() * 0.3, c0: [0.42, 0.3, 0.2], a0: 0.8 });
-    for (let i = 0; i < 4; i++) {   // the dust that hangs there afterwards
-      const a = rnd() * 6.28, sp = 6 + rnd() * 10;
-      spawn({ x, y: y + 2, z, vx: Math.cos(a) * sp, vy: 3 + rnd() * 5, vz: Math.sin(a) * sp, drag: 1.1, s0: 7, s1: 24 + rnd() * 12, life: 2.6 + rnd() * 1.6, c0: [0.6, 0.47, 0.35], a0: 0.4, t: 0.08 + rnd() * 0.1 });
+    for (let i = 0; i < 6; i++) {   // the dust that hangs there afterwards, drifting and spreading as it thins
+      const a = rnd() * 6.28, sp = 5 + rnd() * 10;
+      spawn({ x, y: y + 2, z, vx: Math.cos(a) * sp, vy: 2.5 + rnd() * 4.5, vz: Math.sin(a) * sp, drag: 1.0, s0: 7, s1: 26 + rnd() * 14, life: 3.2 + rnd() * 2, c0: [0.6, 0.47, 0.35], c1: [0.66, 0.58, 0.48], a0: 0.4, t: 0.08 + rnd() * 0.14 });
     }
     flashLight(x, y + 6, z, 1, 45);
   }
@@ -1156,10 +1285,10 @@ const R3D = (() => {
   }
   // a few short-lived lights for blasts and big guns
   const LIGHTS = [];
-  function flashLight(x, y, z, power, range) {
+  function flashLight(x, y, z, power, range, life) {
     let l = LIGHTS.find((o) => o.t >= o.life) || LIGHTS.reduce((a, b) => (a && a.t / a.life > b.t / b.life ? a : b), null);
     if (!l) return;
-    l.t = 0; l.life = 0.22; l.p = power; l.light.position.set(x, y, z); l.light.distance = range;
+    l.t = 0; l.life = life || 0.22; l.p = power; l.light.position.set(x, y, z); l.light.distance = range;
   }
   // scorch marks on the ground (a few dozen, the oldest goes)
   const SCORCH = [];
@@ -1178,8 +1307,9 @@ const R3D = (() => {
     if (world) { scene.remove(world.root); world.root.traverse((o) => { if (o.geometry && !o.geometry.__shared) o.geometry.dispose(); }); }
     SCORCH.length = 0; parts.length = 0; dugQ.length = 0;
     GW = null; WCOV = null;
-    buildHeights();
     buildDecks();
+    buildApproaches();
+    buildHeights();
     WCOV = waterCover();
     const root = new T3.Group();
     const ground = buildGround();
@@ -1436,7 +1566,8 @@ const R3D = (() => {
     let drawn = 0;
     for (const o of world.objs.values()) {
       _sph.center.copy(o.root.position); _sph.radius = o.rad + 60;   // (60: a shadow falling into view from just off it)
-      if (!_frus.intersectsSphere(_sph)) continue;
+      o.inView = _frus.intersectsSphere(_sph);
+      if (!o.inView) continue;
       drawn++;
       if (!o.meshes) { o.meshes = []; o.root.traverse((m) => { if (m.isMesh) o.meshes.push(m); }); }
       for (const m of o.meshes) {
@@ -1845,23 +1976,53 @@ const R3D = (() => {
   }
   const STATS_ON = /r3dstats/.test(qs);
   // frame intervals over the last 2 s (paused battles, hidden tabs and hitches over 250 ms are left out)
-  const gov = { n: 0, sum: 0, t0: 0, good: 0, level: 0 };
-  function govern(now, gap) {
+  // The governor. Every 2 s (20 frames at least) it looks at the frames since:
+  //  - slow (under 28 fps on average): one step down: render scale -0.1 to 0.6, then the shadow map halved to 512, then no
+  //    shadow map (the contact shadows stay), then fewer particles. Each step is kept on a stack, to be undone in reverse.
+  //  - headroom: either well over 30 fps (over 52: a 60 Hz screen with time to spare), or, at a 30 fps cap (a phone in low
+  //    power mode, a 30 Hz display), frames on time (under 3% of them over 36 ms) with the draw's own work under 45% of the
+  //    frame. After `wait` such windows in a row (3 at first: 6 s) the last step down is undone.
+  //  - a step up that is followed within two windows by a slow one was a failed try: it is stepped down again and the
+  //    wait before the next try triples (up to 150 windows: 5 minutes), so a scene that is just too heavy for a tier does not
+  //    bounce between it and the one below. A try that holds halves the wait again (to 3).
+  const gov = { n: 0, sum: 0, t0: 0, miss: 0, busy: 0, good: 0, level: 0, wait: 3, trial: 0, steps: [], log: [] };
+  function govStepDown() {
+    if (Q.scale > 0.61) { gov.steps.push(['scale', Q.scale]); Q.scale = Math.max(0.6, +(Q.scale - 0.1).toFixed(2)); }
+    else if (Q.shadow > 512) { gov.steps.push(['shadow', Q.shadow]); setShadow(Q.shadow >> 1); }
+    else if (Q.shadow) { gov.steps.push(['shadow', Q.shadow]); setShadow(0); }   // no shadow map at all: the contact shadows under units and structures stay
+    else if (Q.parts > 600) { gov.steps.push(['parts', Q.parts]); Q.parts = Math.max(600, Math.round(Q.parts * 0.7)); }
+    else return false;
+    gov.level++;
+    return true;
+  }
+  function govStepUp() {
+    const st = gov.steps.pop();
+    if (!st) return false;
+    if (st[0] === 'scale') Q.scale = st[1]; else if (st[0] === 'shadow') setShadow(st[1]); else Q.parts = st[1];
+    gov.level--;
+    return true;
+  }
+  // gap: this frame's interval (ms); busy: the last draw's own time (ms)
+  function govern(now, gap, busy) {
     if (PINNED || G.paused || !(gap > 0) || gap > 250) return;
-    gov.n++; gov.sum += gap;
+    gov.n++; gov.sum += gap; gov.busy += busy || 0; if (gap > 36) gov.miss++;
     if (!gov.t0) gov.t0 = now;
     if (now - gov.t0 < 2000 || gov.n < 20) return;
-    const fps = 1000 / (gov.sum / gov.n);
-    gov.n = 0; gov.sum = 0; gov.t0 = now;
+    const avg = gov.sum / gov.n, fps = 1000 / avg, miss = gov.miss / gov.n, busyAvg = gov.busy / gov.n;
+    gov.n = 0; gov.sum = 0; gov.miss = 0; gov.busy = 0; gov.t0 = now;
     if (fps < 28) {
       gov.good = 0;
-      if (Q.scale > 0.61) Q.scale = Math.max(0.6, +(Q.scale - 0.1).toFixed(2));
-      else if (Q.shadow > 512) setShadow(Q.shadow >> 1);
-      else if (Q.shadow) setShadow(0);   // no shadow map at all: the contact shadows under units and structures stay
-      else if (Q.parts > 600) Q.parts = Math.max(600, Math.round(Q.parts * 0.7));
-      else return;
-      gov.level++;
-    } else if (fps > 52 && ++gov.good >= 5 && Q.scale < Q0.scale) { gov.good = 0; Q.scale = Math.min(Q0.scale, +(Q.scale + 0.1).toFixed(2)); gov.level--; }
+      if (gov.trial > 0) { gov.wait = Math.min(150, gov.wait * 3); gov.trial = 0; }   // the last step up did not hold
+      if (govStepDown()) gov.log.push([now, gov.level]);
+      return;
+    }
+    if (gov.trial > 0 && --gov.trial === 0) gov.wait = Math.max(3, gov.wait >> 1);   // it held
+    const room = fps > 52 || (miss < 0.03 && busyAvg < 0.45 * avg);
+    if (!room) { gov.good = 0; return; }
+    if (++gov.good >= gov.wait && gov.level > 0) {
+      gov.good = 0;
+      if (govStepUp()) { gov.trial = 2; gov.log.push([now, gov.level]); }
+    }
   }
   // the sun's shadow map at this size, or none (0: every material's shader is rebuilt once, without shadow lookups)
   function setShadow(size) {
@@ -1887,7 +2048,7 @@ const R3D = (() => {
     if (!G) return true;
     if (!world || world.G !== G) buildWorld();
     const now = performance.now(), dt = Math.min(0.1, Math.max(0, (now - (lastT || now)) / 1000)) * (G.paused ? 0 : 1);
-    govern(now, now - (lastT || now));
+    govern(now, now - (lastT || now), stats.ms);
     lastT = now;
     fpsWin.push(now); while (fpsWin.length > 60) fpsWin.shift();
     const { cam, W, H, DPR, canvas, shake } = st;
@@ -1933,8 +2094,30 @@ const R3D = (() => {
     ready: () => ready && !!world && world.G === G,
     stats, groundY, unitY, pickY, meshY, toScreen, viewOf,
     decks: () => DECKS, shakeOff: () => shakeOff, drawnView: () => ({ W: drawn.W, H: drawn.H }), quality: () => ({ level: gov.level, scale: Q.scale, shadow: Q.shadow, parts: Q.parts, pinned: PINNED }),
-    // what each part of the scene adds to a frame (draw calls, triangles; the shadow pass included): drawn once whole, then
-    // once without each part
+    // (check.js: the governor fed n made-up frames, each [interval ms, draw ms] = frame(i, tier), from a fresh start; returns
+    // the tier after each frame and when it changed. The settings are put back as they were after.)
+    govTest(frame, n) {
+      const fresh = () => { Object.assign(gov, { n: 0, sum: 0, t0: 0, miss: 0, busy: 0, good: 0, level: 0, wait: 3, trial: 0, steps: [], log: [] }); Q.scale = Q0.scale; Q.parts = Q0.parts; if (Q.shadow !== Q0.shadow) setShadow(Q0.shadow); };
+      fresh();
+      const tiers = [], was = G.paused; G.paused = false;
+      let t = 1000;
+      for (let i = 0; i < n; i++) { const [gap, busy] = frame(i, gov.level); t += gap; govern(t, gap, busy); tiers.push(gov.level); }
+      const out = { tiers, t, log: gov.log.map(([a, l]) => [+((a - 1000) / 1000).toFixed(1), l]), wait: gov.wait, Q: { scale: Q.scale, shadow: Q.shadow, parts: Q.parts } };
+      G.paused = was; fresh();
+      return out;
+    },
+    // the triangles each kind of unit and structure on screen submits: [how many, main pass, shadow pass]
+    trisByType() {
+      if (!world) return null;
+      const out = {}, tri = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
+      for (const o of world.objs.values()) {
+        if (!o.inView) continue;
+        const r = out[o.e.type] || (out[o.e.type] = [0, 0, 0]);
+        r[0]++;
+        o.root.traverse((m) => { if (!m.isMesh) return; const t = tri(m.geometry); if (m.layers.mask & 1) r[1] += t; if (m.castShadow && Q.shadow) r[2] += t; });
+      }
+      return Object.fromEntries(Object.entries(out).sort((a, b) => b[1][1] + b[1][2] - a[1][1] - a[1][2]));
+    },
     countTris() {
       if (!world) return null;
       const r = renderer, measure = () => { r.info.reset(); r.render(scene, camera); return [r.info.render.calls, r.info.render.triangles]; };

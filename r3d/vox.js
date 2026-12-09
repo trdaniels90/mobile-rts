@@ -118,6 +118,110 @@ const VOX3 = (() => {
     }
     return [a, b];
   }
-  return { mesh, split, lin };
+  // A structure baked for drawing at a distance: its shape as a heightfield (each column of voxels to its top), the flat tops
+  // of equal height merged into rectangles and the walls between columns of different height merged into long strips, and
+  // every face's own voxel colours (with a little occlusion) packed into one texture, a texel a voxel. So the roofline and
+  // walls stay where they were and the colour detail (team-colour panels, windows, stripes) stays exact, from far fewer
+  // triangles than a face per colour run. Overhangs are filled down to the ground (seen from above, the same shape).
+  // opts.cell: n > 1 takes the tallest of each n x n block of columns and no texture: the cheap shadow proxy.
+  function bake(m, opts = {}) {
+    const n = opts.cell || 1, W = Math.ceil(m.w / n), Hh = Math.ceil(m.h / n), tex = n === 1;
+    const at = (x, y, z) => (x >= 0 && y >= 0 && z >= 0 && x < m.w && y < m.h && z < m.d ? m.col[(z * m.h + y) * m.w + x] : -1);
+    const top = new Int32Array(W * Hh);   // the column's height (voxels; 0: empty)
+    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
+      for (let z = m.d - 1; z >= 0; z--) if (at(x, y, z) >= 0) { const k = Math.floor(y / n) * W + Math.floor(x / n); top[k] = Math.max(top[k], z + 1); break; }
+    }
+    const H = (x, y) => (x < 0 || y < 0 || x >= W || y >= Hh ? 0 : top[y * W + x]);
+    const quads = [];   // [kind, a, b, c, d, e] see below
+    // tops: equal heights merged (greedy)
+    const used = new Uint8Array(W * Hh);
+    for (let y = 0; y < Hh; y++) for (let x = 0; x < W;) {
+      const h = top[y * W + x];
+      if (!h || used[y * W + x]) { x++; continue; }
+      let wU = 1; while (x + wU < W && !used[y * W + x + wU] && top[y * W + x + wU] === h) wU++;
+      let wV = 1;
+      grow: while (y + wV < Hh) { for (let i = 0; i < wU; i++) if (used[(y + wV) * W + x + i] || top[(y + wV) * W + x + i] !== h) break grow; wV++; }
+      for (let j = 0; j < wV; j++) for (let i = 0; i < wU; i++) used[(y + j) * W + x + i] = 1;
+      quads.push(['top', x, y, wU, wV, h]);
+      x += wU;
+    }
+    // walls: on each line between columns, runs of the same (low, high, facing) merged
+    for (let b = 0; b <= W; b++) for (let y = 0; y < Hh;) {
+      const ha = H(b - 1, y), hb = H(b, y);
+      if (ha === hb) { y++; continue; }
+      let r = 1; while (y + r < Hh && H(b - 1, y + r) === ha && H(b, y + r) === hb) r++;
+      quads.push(['x', b, y, r, Math.min(ha, hb), Math.max(ha, hb), ha > hb ? 1 : -1]);
+      y += r;
+    }
+    for (let b = 0; b <= Hh; b++) for (let x = 0; x < W;) {
+      const ha = H(x, b - 1), hb = H(x, b);
+      if (ha === hb) { x++; continue; }
+      let r = 1; while (x + r < W && H(x + r, b - 1) === ha && H(x + r, b) === hb) r++;
+      quads.push(['y', b, x, r, Math.min(ha, hb), Math.max(ha, hb), ha > hb ? 1 : -1]);
+      x += r;
+    }
+    // the texture: a rectangle of texels for each face (1 texel of border, copied from its edge), packed in shelves
+    let TW = 0, TH = 0, rects = [];
+    if (tex) {
+      const sizes = quads.map((q) => (q[0] === 'top' ? [q[3], q[4]] : [q[3], q[5] - q[4]]));
+      const area = sizes.reduce((s, [a, b]) => s + (a + 2) * (b + 2), 0);
+      TW = 64; while (TW * TW < area * 1.4) TW *= 2;
+      let sx = 0, sy = 0, sh = 0;
+      const order = sizes.map((_, i) => i).sort((i, j) => sizes[j][1] - sizes[i][1]);
+      rects = new Array(quads.length);
+      for (const i of order) {
+        const [a, b] = sizes[i];
+        if (sx + a + 2 > TW) { sx = 0; sy += sh; sh = 0; }
+        rects[i] = [sx + 1, sy + 1]; sx += a + 2; sh = Math.max(sh, b + 2);
+      }
+      TH = sy + sh;
+    }
+    const data = tex ? new Uint8Array(TW * TH * 4) : null;
+    // the colour on a face at voxel (x, y, z): that voxel's, or where the column is hollow there, the nearest one above it
+    const colAt = (x, y, z) => { for (let k = z; k < m.d; k++) { const c = at(x, y, k); if (c >= 0) return c; } for (let k = z - 1; k >= 0; k--) { const c = at(x, y, k); if (c >= 0) return c; } return 0x808080; };
+    const put = (tx, ty, c, a) => { const o = (ty * TW + tx) * 4; data[o] = ((c >> 16) & 255) * a; data[o + 1] = ((c >> 8) & 255) * a; data[o + 2] = (c & 255) * a; data[o + 3] = 255; };
+    const pos = [], nor = [], uv = [], idx = [], S = m.scale || 1;
+    const P = (x, y, z) => [(x + m.x0) * S, z * S, (y + m.y0) * S];   // model (x, y, z) -> mesh (x, z, y), as mesh()
+    const quad = (c4, N, uvs) => {
+      const base = pos.length / 3;
+      for (let k = 0; k < 4; k++) { pos.push(...c4[k]); nor.push(...N); if (tex) uv.push(uvs[k][0] / TW, uvs[k][1] / TH); }
+      const A = c4[0], B = c4[1], C = c4[2], e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+      const cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      if (cr[0] * N[0] + cr[1] * N[1] + cr[2] * N[2] > 0) idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      else idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
+    };
+    quads.forEach((q, i) => {
+      const [ox, oy] = tex ? rects[i] : [0, 0];
+      if (q[0] === 'top') {
+        const [, x, y, wU, wV, h] = q;
+        if (tex) for (let j = -1; j <= wV; j++) for (let k = -1; k <= wU; k++) {
+          const X = x + Math.min(wU - 1, Math.max(0, k)), Y = y + Math.min(wV - 1, Math.max(0, j));
+          let occ = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && at(X + dx, Y + dy, h) >= 0) occ++;
+          put(ox + k, oy + j, colAt(X, Y, h - 1), 1 - 0.07 * occ);
+        }
+        quad([P(x * n, y * n, h), P((x + wU) * n, y * n, h), P((x + wU) * n, (y + wV) * n, h), P(x * n, (y + wV) * n, h)], [0, 1, 0],
+          [[ox, oy], [ox + wU, oy], [ox + wU, oy + wV], [ox, oy + wV]]);
+      } else {
+        const [ax, b, s0, r, lo, hi, sg] = q, hgt = hi - lo;
+        // the solid side's column: b - 1 facing +, b facing -
+        if (tex) for (let j = -1; j <= hgt; j++) for (let k = -1; k <= r; k++) {
+          const t = s0 + Math.min(r - 1, Math.max(0, k)), z = lo + Math.min(hgt - 1, Math.max(0, j)), c0 = sg > 0 ? b - 1 : b;
+          // (what shows looking straight in at that height: the first solid voxel from the face inward; else the column's)
+          let c = -1;
+          for (let d = 0; d < (ax === 'x' ? m.w : m.h) && c < 0; d++) { const e = c0 - sg * d; c = ax === 'x' ? at(e, t, z) : at(t, e, z); }
+          const [X, Y] = ax === 'x' ? [c0, t] : [t, c0];
+          put(ox + k, oy + j, c >= 0 ? c : colAt(X, Y, z), z === lo ? 0.8 : z === lo + 1 ? 0.9 : 1);   // (darker where it meets the roof or ground below)
+        }
+        const c4 = ax === 'x'
+          ? [P(b * n, s0 * n, lo), P(b * n, (s0 + r) * n, lo), P(b * n, (s0 + r) * n, hi), P(b * n, s0 * n, hi)]
+          : [P(s0 * n, b * n, lo), P((s0 + r) * n, b * n, lo), P((s0 + r) * n, b * n, hi), P(s0 * n, b * n, hi)];
+        const N = ax === 'x' ? [sg, 0, 0] : [0, 0, sg];
+        quad(c4, N, [[ox, oy], [ox + r, oy], [ox + r, oy + hgt], [ox, oy + hgt]]);
+      }
+    });
+    return { pos: new Float32Array(pos), nor: new Float32Array(nor), uv: tex ? new Float32Array(uv) : null, idx: pos.length / 3 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx),
+      tris: idx.length / 3, tex: tex ? { w: TW, h: TH, data } : null };
+  }
+  return { mesh, split, lin, bake };
 })();
 if (typeof module !== 'undefined') module.exports = VOX3;

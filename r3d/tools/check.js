@@ -423,6 +423,33 @@ const { chromium } = require('playwright');
     const rw = rims.flatMap((r) => r.wrong);
     say(rims.every((r) => r.inN > 20 && r.outN > 20) && rw.length === 0 && Math.max(...rims.map((r) => r.worst)) < 0.6,
       `map edge: ${rims.map((r) => `${r.lbl} ${r.inN} in / ${r.outN} on the rim`).join(', ')}: every tap lands within ${Math.max(...rims.map((r) => r.worst)).toFixed(3)} px of where a ray meets the drawn triangles (the rim's included); inside gives an order, the rim none: ${rw.length} wrong ${JSON.stringify(rw.slice(0, 4))}`);
+    // 12. the governor (r3d.js govern), fed made-up frames: a temporary slowdown on a 60 Hz screen and at a 30 fps cap, it
+    // steps down and then all the way back up; a scene too heavy for the top tier at a 30 fps cap settles one tier down
+    // without bouncing.
+    const gv = await page.evaluate(() => {
+      const secs = (tiers, frame, from, to) => { let t = 0, out = []; for (let i = 0; i < tiers.length; i++) { t += frame(i, tiers[i])[0]; if (t >= from * 1000 && t < to * 1000) out.push(tiers[i]); } return out; };
+      // A: 60 Hz; 8 s at 20 fps (draw 40 ms), then 60 fps with room (draw 5 ms) for 90 s
+      const fA = (i, l) => (i < 160 ? [50, 40] : [16.7, 5]);
+      const A = R3D.govTest(fA, 160 + 60 * 90);
+      // B: a 30 fps cap; 8 s at 20 fps, then frames on time with the draw at 8 ms for 120 s
+      const fB = (i, l) => (i < 160 ? [50, 40] : [33.3, 8]);
+      const B = R3D.govTest(fB, 160 + 30 * 120);
+      // C: a 30 fps cap, a scene that runs at 22 fps at the top tier (scale 1) and on time at any tier below, for 5 minutes
+      const fC = (i, l) => (l === 0 ? [45, 14] : [33.3, 8]);
+      const C = R3D.govTest(fC, 30 * 300);
+      const last = (r, f, s) => secs(r.tiers, f, s[0], s[1]);
+      return {
+        A: { max: Math.max(...A.tiers), end: A.tiers[A.tiers.length - 1], log: A.log },
+        B: { max: Math.max(...B.tiers), end: B.tiers[B.tiers.length - 1], log: B.log },
+        C: { changes: C.log.length, lateChanges: C.log.filter(([t]) => t > 180).length, end: C.tiers[C.tiers.length - 1], log: C.log, wait: C.wait },
+      };
+    });
+    say(gv.A.max >= 1 && gv.A.end === 0, `governor, 60 Hz: a slowdown takes it to tier ${gv.A.max}, then it steps back to tier ${gv.A.end} ${JSON.stringify(gv.A.log)}`);
+    say(gv.B.max >= 1 && gv.B.end === 0, `governor, 30 fps cap: a slowdown takes it to tier ${gv.B.max}, frames on time with headroom bring it back to tier ${gv.B.end} ${JSON.stringify(gv.B.log)}`);
+    // (each try back up to the top tier is undone at the next window, and the next try waits three times as long)
+    const tries = gv.C.log.filter(([, l]) => l === 0).map(([t]) => t), spaced = tries.slice(2).every((t, i) => t - tries[i + 1] >= 2.5 * (tries[i + 1] - tries[i]));
+    say(gv.C.end === 1 && tries.length <= 4 && spaced && gv.C.log.every(([t, l], i) => l === 1 || (gv.C.log[i + 1] && gv.C.log[i + 1][0] - t <= 2.5)),
+      `governor, 30 fps cap, too heavy for the top tier: settles at tier ${gv.C.end}; ${tries.length} tries back up in 5 minutes at ${tries.join(', ')} s, each undone within one window, each wait three times the last (next wait ${gv.C.wait} windows) ${JSON.stringify(gv.C.log)}`);
     say(errs.length === 0, '3D page: no errors ' + errs.slice(0, 3).join(' | '));
   }
   {
