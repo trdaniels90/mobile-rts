@@ -7271,7 +7271,38 @@ function rempHeadModel(pal) {
 }
 // BLENDER:remp end
 // Rocket Emplacement (Rebels): the pit is the structure, the rack its turning head (HEADS, as the AA Gun's).
-STRUCTURES.remp = (pal) => rempBaseModel(pal);
+// Round 11: crewed and under a camouflage net (world.js crewed posts). The net is drawn on its own over the pit and rack
+// (art.js drawStructure): spread over the whole position while it lies hidden (k 0), rolled back along the north edge while it
+// is firing or seen (k 1). The build icon shows it spread, the rack's tubes poking through.
+const NET_C = ['#56603a', '#6b6a44', '#7d6c4e', '#4a5232', '#8a7d55'], netC = (i) => NET_C[((i % NET_C.length) + NET_C.length) % NET_C.length];
+function rempNetModel(k) {
+  const m = new VModel(-3, -3, 28, 28, 18);
+  for (const [x, y] of [[-1, -1], [25, -1], [-1, 25], [25, 25]]) m.line(x, y, 0, x, y, k ? 6 : 4, RB_C.wood);   // the corner poles
+  if (k) {   // rolled back: a fat roll of netting along the north edge, tied to the poles
+    for (let x = -1; x <= 25; x++) for (let a = 0; a < 12; a++) {
+      const t = a / 12 * Math.PI * 2, y = 0 + Math.cos(t) * 1.6, z = 6.5 + Math.sin(t) * 1.6;
+      m.set(x, y, z, netC(x * 3 + a), M_ROUGH);
+    }
+    for (const x of [6, 18]) m.line(x, -1, 5, x, 2, 4, '#3a3428');   // ties
+    return m;
+  }
+  // Spread: high over the rack in the middle, pegged down at the edges, sagging between; strips of scrim and gaps in it.
+  for (let x = -2; x <= 26; x++) for (let y = -2; y <= 26; y++) {
+    const d = Math.max(Math.abs(x - 12), Math.abs(y - 12)) / 14, r = Math.hypot(x - 12, y - 12) / 14;
+    const z = Math.round(2 + 13 * Math.max(0, 1 - (0.55 * d + 0.45 * r)) ** 0.8 + 0.8 * Math.sin(x * 0.9) * Math.sin(y * 0.7));
+    const h = hash3(x, y, 77);
+    if (h > 0.9 && d < 0.9) continue;   // gaps in the mesh
+    m.set(x, y, Math.max(1, z), h < 0.12 ? '#3c4428' : NET_C[Math.floor(hash3(Math.floor(x / 3), Math.floor(y / 3), 5) * NET_C.length)], M_ROUGH);
+    if (h > 0.78) m.set(x, y, Math.max(1, z) + 1, netC(x + y), M_ROUGH);   // tufts of scrim
+  }
+  return m;
+}
+function rempNetSprite(faction, k) { return sprite('RN' + k, () => rempNetModel(k), 0, 0); }
+STRUCTURES.remp = (pal, faction, cameo) => {
+  const m = rempBaseModel(pal);
+  if (cameo) { stampModel(m, rempHeadModel(pal), 12, 12, 2); stampModel(m, rempNetModel(0), 0, 0); }
+  return m;
+};
 HEADS.remp = [(pal) => rempHeadModel(pal), 12, 12, 2];
 HEAD_TIPS.remp = [7, 2, 10];   // (the rack's mouths, up and out along the tubes)
 // Operations Compound (Rebels): a PLACEHOLDER until its Blender model (the art list's last structure): a walled concrete yard,
@@ -7291,6 +7322,9 @@ function opsPlaceholderModel(pal) {
 const REBEL_MODELS = {
   cy: (pal, cameo) => rbHqModel(pal, cameo),   // Field Headquarters (the deployed or preplaced Construction Yard)
   factory: (pal) => vworksModel(pal),   // Vehicle Works
+  refinery: (pal) => rbOreYardModel(pal),   // Ore Yard (round 11)
+  barracks: (pal) => rbBarracksModel(pal),   // Barracks (round 11)
+  depot: (pal) => rbDepotModel(pal),   // Service Depot (round 11)
   ops: (pal) => opsPlaceholderModel(pal),
 };
 STRUCTURES.ops = (pal, faction, cameo) => REBEL_MODELS.ops(pal, cameo);
@@ -7523,6 +7557,140 @@ function rbHqModel(pal, cameo) {
     m.line(36, 12, 32, 36, 12, 21, C.black);
     m.box(34, 10, 19, 38, 14, 21, C.gun, M_METAL);
   }
+  return m;
+}
+// --- Rebel Ore Yard, Barracks and Service Depot (round 11): their own models in the Field Headquarters' style (rust and scrap
+// containers, khaki canvas on wooden poles, sandbags, the side's colour in stripes), on the same footprints, with the door the game
+// uses (exitCell: the cell south of the middle column, the left of the two for a 2-wide one counted from 0, i.e. x 24..48) kept open.
+function rbBox(m, x0, y0, z0, x1, y1, z1, col) {   // a ribbed container panel, as on the Field Headquarters
+  m.box(x0, y0, z0, x1, y1, z1, col, M_METAL);
+  m.paint(x0, y0, z0, x1, y1, z1, (x, y) => ((x1 - x0 > y1 - y0 ? x : y) % 2 === 0 ? shadeInt(rgbInt(col), 0.84) : undefined));
+  m.box(x0, y0, z1 - 1, x1, y1, z1, shadeInt(rgbInt(col), 0.75), M_METAL);
+}
+function rbCanopy(m, x0, y0, x1, y1, z, poles) {   // the broad khaki canopy, sagging between its poles
+  const KH = '#a08a5c', KHD = '#86724a';
+  for (const [x, y] of poles) m.line(x, y, 1, x, y, z - 1, RB_C.wood);
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+    const sag = Math.round(1.4 * Math.sin(((x - x0) / ((x1 - x0) / 2)) * Math.PI) ** 2 + 1.0 * Math.sin(((y - y0) / (y1 - y0)) * Math.PI));
+    m.set(x, y, z - sag, ((x - x0) % 5 === 0 ? KHD : (x * 7 + y * 3) % 23 === 0 ? '#b49c6a' : KH), M_ROUGH);
+  }
+  m.paint(x0, y1, z - 4, x1 + 1, y1 + 1, z + 1, () => RB_C.tarp);   // the hem along the front
+}
+function rbDirt(m, x0, y0, x1, y1, ruts) {   // packed dirt, with tyre ruts down a lane (x of each rut)
+  m.paintTop(x0, y0, x1, y1, (x, y) => (ruts && ruts.some((r) => Math.abs(x - r) < 1.2) ? '#5c4f3c' : hash3(x, y, 31) < 0.3 ? '#7d6c52' : hash3(x, y, 37) > 0.9 ? '#6a5a44' : undefined));
+}
+// Ore Yard: an open-sided sorting yard. The trucks back up the marked lane in the middle to a grate (their dock is the cell south of
+// it); the ore drops into a steel hopper, a conveyor carries it up into the sorting shed on the left (a rust roof on posts over
+// screens and piles); sorted ore is heaped on the right behind a scrap wall, with a container office in the side's colour.
+function rbOreYardModel(pal) {
+  const m = new VModel(-2, -2, 74, 50, 34), ORE = '#b8913c', ORED = '#8a6a2a', STEEL = '#5d5e58';
+  slabV(m, 0, 0, 72, 48, '#7a6a50');
+  rbDirt(m, 0, 0, 72, 48);
+  // The lane: ruts up the middle column, kerbs in hazard stripes, the grate at its head
+  m.paintTop(26, 26, 46, 48, (x, y) => (Math.abs(x - 31) < 1.2 || Math.abs(x - 41) < 1.2 ? '#4e4334' : '#86765a'));
+  hazardV(m, 24, 28, 1, 26, 48, 2); hazardV(m, 46, 28, 1, 48, 48, 2);
+  m.box(28, 30, 1, 44, 38, 1.6, '#2c2a26', M_METAL);
+  m.paint(28, 30, 1, 44, 38, 1.6, (x, y) => ((x % 2 === 0 || y % 3 === 0) ? '#4a4840' : undefined));
+  // The hopper: a steel funnel on legs behind the grate, ore heaped in its mouth
+  for (const [x, y] of [[29, 18], [43, 18], [29, 28], [43, 28]]) m.box(x - 1, y - 1, 1, x + 1, y + 1, 8, STEEL, M_METAL);
+  for (let z = 8; z <= 16; z++) { const w = (z - 8) * 0.9; m.box(32 - w, 20 - w * 0.6, z, 40 + w, 27 + w * 0.6, z + 1, z === 16 ? RB_C.rustD : RB_C.rust, M_METAL); }
+  m.clear(26, 17, 16, 46, 31, 17); m.box(26, 15, 16, 46, 32, 17, RB_C.rustD, M_METAL); m.clear(27, 16, 16, 45, 31, 17);
+  m.ellipsoid(36, 23.5, 16, 7, 5, 1.8, ORE, M_ROUGH);
+  m.box(26, 31, 13, 46, 32, 16, pal.main, M_MATTE);                                        // the side's colour along its front lip
+  // The conveyor: a belt on a lattice from the hopper's foot up into the shed
+  for (let i = 0; i <= 20; i++) {
+    const t = i / 20, x = 30 - t * 14, y = 20 - t * 6, z = 6 + t * 16;
+    m.box(x - 1.5, y - 2, z, x + 1.5, y + 2, z + 1, STEEL, M_METAL);
+    m.box(x - 1.5, y - 1.4, z + 1, x + 1.5, y + 1.4, z + 1.5, i % 3 ? '#2c2a26' : ORED, M_ROUGH);   // the belt, ore on it
+    if (i % 5 === 0 && i < 20) m.line(x, y, 1, x, y, z, STEEL, M_METAL);
+  }
+  // The sorting shed: open-sided, a corrugated rust roof on posts over a screen deck, a sorting table and piles
+  for (const [x, y] of [[2, 3], [22, 3], [2, 24], [22, 24], [12, 3], [12, 24]]) m.box(x, y, 1, x + 1.5, y + 1.5, 22, RB_C.wood);
+  for (let x = 1; x <= 24; x++) for (let y = 1; y <= 27; y++) m.set(x, y, 22 + Math.round((y - 1) / 9), x % 3 === 0 ? RB_C.rustD : (hash3(x, y, 9) > 0.92 ? RB_C.scrap : RB_C.rust), M_METAL);
+  m.box(5, 7, 1, 19, 15, 9, STEEL, M_METAL); m.paint(5, 7, 8, 19, 15, 9, (x, y) => ((x + y) % 2 ? '#2c2a26' : undefined));   // the screen deck
+  m.box(5, 17, 1, 17, 21, 5, RB_C.wood); m.box(5, 17, 5, 17, 21, 6, '#4a3a28');                                         // sorting table
+  m.ellipsoid(8, 34, 1, 5, 4, 3, ORE, M_ROUGH); m.ellipsoid(17, 37, 1, 4, 3.5, 2.5, ORED, M_ROUGH);                      // what fell through
+  rbBags(m, [[3, 30], [3, 33], [3, 36], [3, 39]], 1.8);
+  // Sorted ore heaped on the right behind a scrap wall; the container office in the side's colour
+  for (const [x, y, rx, ry, rz] of [[58, 10, 8, 6, 6], [66, 18, 5, 5, 4], [55, 22, 5, 4, 3.5]]) m.ellipsoid(x, y, 1, rx, ry, rz, ORE, M_ROUGH);
+  m.paint(48, 3, 1, 72, 28, 8, (x, y, z) => (hash3(x, y, z) > 0.8 ? '#d6b25a' : hash3(x, y, z) < 0.2 ? ORED : undefined));
+  for (let x = 49; x <= 71; x += 3) m.box(x, 28, 1, x + 2.6, 29.5, 6 + (x % 2), x % 6 ? RB_C.scrap : RB_C.rust, M_METAL);   // the scrap wall
+  rbBox(m, 52, 34, 1, 70, 44, 10, RB_C.rust);
+  m.box(52, 34, 10, 70, 36, 11, pal.main, M_MATTE);
+  m.box(56, 44, 4, 62, 44.6, 8, '#1d1f1e', M_GLASS); m.box(64, 44, 1, 68, 44.6, 8, '#3e3a32', M_METAL);
+  for (const x of [50, 52.5]) m.box(x, 45, 1, x + 2, 47, 5, RB_C.can);
+  m.box(70, 42, 1, 72, 46, 6, '#7d2c22', M_METAL);
+  return m;
+}
+// Barracks: low prefab quarters along the back (two cabins of ribbed panels, a stove pipe, a radio whip), and in front of them
+// the open muster area under a broad khaki canopy: packed ground, a rifle rack, benches, sandbags on the left. Its door (exitCell,
+// south of x 24..48) opens onto the muster ground; nothing stands in front of it.
+function rbBarracksModel(pal) {
+  const m = new VModel(-2, -2, 50, 50, 22), PRE = '#8f8a74', PRED = '#77725f';
+  slabV(m, 0, 0, 48, 48, '#7a6a50');
+  rbDirt(m, 0, 0, 48, 48);
+  m.paintTop(10, 22, 47, 47, (x, y) => (hash3(x, y, 41) < 0.4 ? '#8a7a5c' : '#80704f'));   // the stamped muster ground
+  // The quarters: two prefab cabins on blocks
+  for (const [x0, y0, x1, y1, col] of [[2, 3, 26, 16, PRE], [28, 3, 46, 19, RB_C.scrap]]) {
+    m.box(x0, y0, 0, x1, y1, 1.5, '#5a5448', M_ROUGH);
+    rbBox(m, x0, y0, 1.5, x1, y1, 10, col);
+    m.box(x0 - 0.5, y0 - 0.5, 10, x1 + 0.5, y1 + 0.5, 11, PRED, M_METAL);
+    for (let x = x0 + 3; x < x1 - 3; x += 6) m.box(x, y1, 5, x + 3, y1 + 0.5, 8, '#1d1f1e', M_GLASS);   // windows
+  }
+  m.box(2, 14, 10, 26, 16, 11, pal.main, M_MATTE); m.box(28, 17, 10, 46, 19, 11, pal.main, M_MATTE);   // the side's colour on the eaves
+  m.clear(34, 19, 1.5, 40, 20, 8); m.box(34, 19, 1.5, 40, 19.5, 8, '#3e3a32', M_METAL);             // the door to the muster area
+  m.box(33, 20, 1, 41, 22, 1.6, '#5a5448', M_ROUGH);                                                 // its step
+  m.line(8, 8, 11, 8, 8, 16, '#3a3a36', M_METAL); m.box(7.5, 7.5, 16, 8.5, 8.5, 17, '#2a2a26');      // stove pipe
+  m.line(42, 6, 11, 42, 6, 21, '#2a2a24', M_METAL); m.box(41.5, 5.5, 20, 42.5, 6.5, 21, C.glow, M_GLASS);   // radio whip
+  // The muster area under the canopy: rifle rack, benches, a water drum, sandbags on the open left side
+  rbCanopy(m, 9, 21, 47, 44, 15, [[10, 22], [28, 22], [46, 22], [10, 43], [28, 43], [46, 43]]);
+  m.box(13, 26, 1, 15, 34, 6, RB_C.wood); for (let y = 27; y < 34; y += 2) m.line(13.5, y, 6, 14.5, y, 9, C.gun);   // rifle rack
+  for (const y of [28, 34]) { m.box(18, y, 1, 26, y + 2, 3, RB_C.wood); }                                            // benches
+  m.cylZ(42, 27, 1, 6, 2.2, '#4a5a3a', M_METAL);                                                                     // water drum
+  rbBags(m, [[3, 22], [3, 25], [3, 28], [3, 31], [3, 34], [3, 37], [3, 40], [6, 44], [9, 46]], 1.8);
+  rbBags(m, [[3, 23.5], [3, 29.5], [3, 35.5]], 3.4);
+  for (const x of [4, 6.5]) m.box(x, 18, 1, x + 2, 20, 5, RB_C.can);
+  return m;
+}
+// Service Depot: an open repair bay. A rust-orange gantry straddles the drive-through lane in the middle column (a vehicle runs in
+// from the south, where its repair spot is, and out of the north side), with a hoist and hook over the lane; scrap racks on the
+// left (plates, wheels, an engine block), the workshop container and gas bottles on the right.
+function rbDepotModel(pal) {
+  const m = new VModel(-2, -2, 74, 50, 34), STEEL = '#5d5e58';
+  slabV(m, 0, 0, 72, 48, '#7a6a50');
+  rbDirt(m, 0, 0, 72, 48);
+  // The lane: oil-stained concrete through the middle column, painted edges
+  m.paintTop(25, 0, 47, 48, (x, y) => (x === 25 || x === 46 ? '#c8b44a' : hash3(x, y, 51) < 0.12 ? '#3a352c' : '#8a8578'));
+  // The gantry: two A-frame legs either side of the lane, a box beam over it, a trolley and hook
+  for (const lx of [22, 48]) {
+    latticeV(m, lx, 10, 1, 26, RB_CRANE); latticeV(m, lx, 34, 1, 26, RB_CRANE);
+    m.line(lx + 1, 12, 26, lx + 1, 34, 26, RB_CRANE, M_METAL); m.line(lx + 1, 12, 14, lx + 1, 34, 14, RB_CRANE_D, M_METAL);
+    m.box(lx - 1, 9, 0, lx + 4, 14, 1.5, STEEL, M_METAL); m.box(lx - 1, 33, 0, lx + 4, 38, 1.5, STEEL, M_METAL);   // feet
+  }
+  m.box(22, 21, 26, 51, 25, 29, RB_CRANE, M_METAL);
+  m.paint(22, 21, 26, 51, 25, 29, (x) => (x % 4 === 0 ? RB_CRANE_D : undefined));
+  hazardV(m, 22, 25, 26, 51, 25.6, 28);
+  m.box(33, 20, 23, 39, 26, 26, '#3a3a36', M_METAL);                                                // the trolley
+  m.line(36, 23, 23, 36, 23, 12, '#2a2a24', M_METAL); m.box(35, 22, 10, 37, 24, 12, C.yellow, M_METAL);   // cable and hook block
+  m.box(22, 21, 29, 51, 22, 30, pal.main, M_MATTE);                                                 // the side's colour on the beam
+  // Scrap racks on the left: two shelves of plates and parts, wheels stacked, an engine block
+  for (const y0 of [4, 20]) {
+    for (const x of [2, 10, 18]) m.box(x, y0, 1, x + 1, y0 + 10, 14, RB_C.wood);
+    for (const z of [5, 10]) m.box(2, y0, z, 19, y0 + 10, z + 1, '#5a4a36');
+    for (let x = 3; x < 18; x += 3) { m.box(x, y0 + 1, 1, x + 2.2, y0 + 9, 4.5, x % 2 ? RB_C.scrap : RB_C.rust, M_METAL); m.box(x, y0 + 2, 6, x + 2.4, y0 + 8, 9.5, x % 3 ? RB_C.rustD : '#6a6858', M_METAL); }
+  }
+  for (const [x, y] of [[6, 38], [6, 42]]) for (let z = 0; z < 3; z++) m.cylZ(x, y, 1 + z * 2, 3 + z * 2, 3, '#2a2a26', M_ROUGH);   // stacked wheels
+  m.box(12, 36, 1, 20, 44, 6, '#4a4c46', M_METAL); m.box(13, 37, 6, 19, 43, 8, '#3a3c38', M_METAL);   // an engine block
+  // The workshop on the right: an open-fronted container, a tool wall, gas bottles, a welding cart
+  rbBox(m, 52, 4, 1, 70, 20, 12, RB_C.rust);
+  m.clear(53, 19, 1, 69, 21, 11); m.box(53, 12, 1, 69, 13, 11, '#2a241e');                            // open front, dark inside
+  m.box(52, 4, 12, 70, 6, 13, pal.main, M_MATTE);
+  for (const x of [55, 59, 63]) m.box(x, 13, 6, x + 2, 13.5, 9, '#8a8a80', M_METAL);                   // tools on the wall
+  for (const x of [55, 58]) m.cylZ(x, 26, 1, 10, 1.2, x === 55 ? '#3a6a4a' : '#7d2c22', M_METAL);      // gas bottles
+  m.box(60, 24, 1, 66, 28, 4, '#3e3a32', M_METAL);                                                     // welding cart
+  rbBox(m, 54, 34, 1, 70, 44, 7, RB_C.scrap);                                                          // parts crate
+  rbBags(m, [[51, 46], [54, 46], [66, 46], [69, 46]], 1.8);
+  for (const x of [64, 66.5]) m.box(x, 30, 1, x + 2, 32, 5, RB_C.can);
   return m;
 }
 // Rocket Battery (Soviets, General Rank doctrine): a six-wheeled army truck in the side's colour with a boxed rack of six rocket tubes raised

@@ -262,6 +262,51 @@ const { chromium, devices } = require('playwright');
   // --- Route Posts and radar with the Rebels as the guest ---
   if ((!only || only === 'routes') && typeof routes === 'function') await routes();
 
+  // --- (round 11) The crewed, camouflaged Rocket Emplacement online: host Allies (side 0), guest Rebels (side 1). The Allied phone
+  // never gets the crew, and gets the post only while it gives itself away; the Rebel phone has the net and its three crew, their
+  // ranks as the server has them; a save and load on the server keeps them.
+  async function remp() {
+    const { A, B, code } = await room();
+    await pick(A, 0, 'allies'); await pick(B, 1, 'rebels');
+    await begin(A, B);
+    const SR = serverOf(code), run = (x) => SR.run(x);
+    const ids = JSON.parse(run(`(() => {
+      const T = G.teams[1], hq = buildingsOf(1).find((b) => b.type === 'cy'), tw = [Math.sign(MID - hq.cx) || 1, Math.sign(MID - hq.cy) || 1];
+      let post = null;
+      for (let r = 0; r < 14 && !post; r++) for (let j = -r; j <= r && !post; j++) for (let i = -r; i <= r && !post; i++) { const x = hq.cx + tw[0] * 7 + i, y = hq.cy + tw[1] * 7 + j; if (canPlace(T, 'remp', x, y, 1)) { post = addBuilding('remp', T, x, y); post.buildT = 1; } }
+      for (let y = post.cy - 12; y < post.cy + 12; y++) for (let x = post.cx - 12; x < post.cx + 12; x++) if (inMap(x, y)) G.fog[0][idx(x, y)] = 1;   // the Allies see the ground there
+      for (let i = 0; i < 10; i++) update(1 / 30);
+      return JSON.stringify({ post: post.id, crew: G.entities.filter((u) => u.alive && u.inHouse === post).map((u) => u.id), tw });
+    })()`));
+    await A.waitForTimeout(2500);
+    const look = (P) => P.evaluate((ids) => { const p = G.byId.get(ids.post); const crew = ids.crew.map((id) => G.byId.get(id)).filter((u) => u && u.alive);
+      return { post: !!(p && p.alive), shown: !!(p && p.alive && !camoHidden(p, G.me)), crew: crew.length, inPost: crew.filter((u) => u.inHouse && u.inHouse.id === ids.post).length, ranks: crew.map((u) => u.rank || 0).join(',') }; }, ids);
+    const h0 = await look(A), g0 = await look(B);
+    ok(g0.post && g0.crew === 3 && g0.inPost === 3, `remp, guest (Rebels): the post and its three crew in it on the Rebel phone (${JSON.stringify(g0)})`);
+    ok(!h0.shown && h0.crew === 0, `remp, host (Allies): hidden while idle, no crew on the Allied phone (${JSON.stringify(h0)})`);
+    // An Allied helicopter flies at it; sampled every 0.2 s on the Allied phone.
+    run(`(() => { const p = G.byId.get(${ids.post}), h = addUnit('heli', G.teams[0], p.x + ${ids.tw[0]} * 260, p.y + ${ids.tw[1]} * 60); h.alt = HELI_ALT; h.as = 'fly'; h.def = Object.assign({}, h.def, { weapon: null }); h.order = { type: 'move', x: p.x, y: p.y }; h.dest = { x: p.x, y: p.y }; globalThis.__h = h; return 0; })()`);
+    const L = [];
+    for (let i = 0; i < 200; i++) {   // (until it has been hidden on the server for 2 s: a pilot who bails out close by also gives it away, CAMO_DETECT)
+      await A.waitForTimeout(200);
+      const srv = JSON.parse(run(`JSON.stringify({ t: G.t, exp: !!G.byId.get(${ids.post}).exposed, shots: ${JSON.stringify(ids.crew)}.reduce((s, id) => s + ((G.byId.get(id) || {}).shots || 0), 0), heli: __h.alive })`));
+      L.push({ srv, h: await look(A) });
+      if (!srv.heli && L.length > 10 && L.slice(-10).every((x) => !x.srv.exp)) break;
+    }
+    const fired = L.find((x) => x.srv.shots > 0), shownDuring = L.filter((x) => x.srv.exp && x.srv.shots > 0).map((x) => x.h.shown), last = L[L.length - 1];
+    ok(!!fired && L.every((x) => x.h.crew === 0), `remp, host: the crew fired (${fired ? fired.srv.shots : 0} shots on the server); the Allied phone never got a crew member`);
+    ok(shownDuring.length && shownDuring.filter((x) => x).length >= shownDuring.length - 2, `remp, host: the post shows on the Allied phone while it fires (${shownDuring.filter((x) => x).length}/${shownDuring.length} samples)`);
+    ok(!last.srv.exp && !last.h.shown, `remp, host: hidden again on the Allied phone once it stops (${JSON.stringify(last)})`);
+    const srvRanks = JSON.parse(run(`JSON.stringify(${JSON.stringify(ids.crew)}.map((id) => (G.byId.get(id).rank || 0) + '/' + (G.byId.get(id).kills || 0)))`));
+    const g1 = await look(B);
+    ok(g1.ranks === srvRanks.map((x) => x.split('/')[0]).join(','), `remp, guest: the crew's ranks on the Rebel phone match the server's (rank/kills ${srvRanks.join(' ')}; phone ${g1.ranks})`);
+    const sv = run(`(() => { const st = SaveGame.freeze(G); SaveGame.adopt(st, MAP); const p = G.byId.get(${ids.post}); return G.entities.filter((u) => u.alive && u.inHouse === p).map((u) => (u.rank || 0) + '/' + (u.kills || 0)).join(' '); })()`);
+    ok(sv === srvRanks.join(' '), `remp: saved and loaded on the server, the same crew in the post (${sv})`);
+    ok(!A.errs.length && !B.errs.length, `remp: no page errors${A.errs.length + B.errs.length ? ' ' + JSON.stringify([...A.errs, ...B.errs].slice(0, 2)) : ''}`);
+    await close(A, B);
+  }
+  if (!only || only === 'remp') await remp();
+
   // --- General Rank online (rank.js): the Rebels as guest, then as host, against the Allies. Each phone spends its points in the General
   // Rank panel (taps) and calls a power from the sidebar and the map; the host (the game server) checks and carries out every order.
   async function generals(rebelHost) {

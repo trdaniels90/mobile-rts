@@ -87,6 +87,7 @@ const NetCore = (() => {
     const seen = (x, y) => !!view[cellOfPos(x, y)];
     function shown(x, last) {
       if (P.all || friendly(x.team, P.side)) return true;
+      if (x.kind === 'unit' && x.inHouse && x.inHouse.kind === 'bld') return false;   // a crewed post's crew (world.js): never to an opponent
       if (x.kind === 'unit' && camoHidden(x, P.side)) return !!(last && last.exposed);   // a Submarine diving: one last snapshot (exposed: false), then nothing until it surfaces
       if (camoHidden(x, P.side) && !last) return false;   // a camouflaged structure is not mentioned until it gives itself away
       if (x.kind === 'bld') return seen(x.cx * CELL + 1, x.cy * CELL + 1) || seen((x.cx + x.w) * CELL - 1, (x.cy + x.h) * CELL - 1);

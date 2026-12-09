@@ -676,6 +676,27 @@
       g.fillStyle = '#ffd65a'; g.fillRect(x, y - 1, 1, 1); g.fillRect(x - 1, y, 3, 1); g.fillRect(x - 2, y + 1, 2, 1); g.fillRect(x + 1, y + 1, 2, 1);
     }
   }
+  // "Crew 3/3: Veteran, Rookie, Rookie" (the selection's name line)
+  const crewLine = (b) => { const c = crewOf(b).sort((p, q) => p.id - q.id); return `Crew ${c.length}/${b.def.crew.n}` + (c.length ? ': ' + c.map((u) => VET.names[u.rank || 0] || 'Rookie').join(', ') : ''); };
+  // A crewed post selected (world.js crewed posts, the Rebels' Rocket Emplacement): under it, one plate per crew place, lit while
+  // that soldier is there, with his rank (gold chevrons, a star for elite) and a small health line; an empty place is dark.
+  function drawCrew(g, b, bx) {
+    const crew = crewOf(b).sort((p, q) => p.id - q.id), n = Math.max(b.def.crew.n, crew.length), W = 9, gap = 2;
+    const x0 = Math.round((bx[0] + bx[2]) / 2 - (n * W + (n - 1) * gap) / 2), y0 = Math.round(bx[3] + 3);
+    for (let i = 0; i < n; i++) {
+      const u = crew[i], x = x0 + i * (W + gap);
+      g.fillStyle = '#000'; g.fillRect(x - 1, y0 - 1, W + 2, 12);
+      g.fillStyle = u ? '#4a5a34' : '#2a2a2a'; g.fillRect(x, y0, W, 10);
+      if (!u) continue;
+      g.fillStyle = '#d8cfa8'; g.fillRect(x + 3, y0 + 1, 3, 2); g.fillRect(x + 2, y0 + 3, 5, 3);   // (a little soldier)
+      const r = u.rank || 0;
+      g.fillStyle = '#ffd65a';
+      if (r >= VET.at.length) { g.fillRect(x + 2, y0 + 7, 5, 1); g.fillRect(x + 4, y0 + 6, 1, 3); }
+      else for (let k = 0; k < r; k++) g.fillRect(x + 1 + k * 2, y0 + 7, 1, 2);
+      const f = u.hp / u.maxHp;
+      g.fillStyle = f > 0.5 ? '#3ed04a' : f > 0.25 ? '#e8d23a' : '#e03a2a'; g.fillRect(x, y0 + 10, Math.max(1, Math.round(W * f)), 1);
+    }
+  }
   // Repair or Sell mode (computers, PC test build): the structure under the pointer outlined, yellow (repair), red (sell)
   // or grey (not one this mode can take), with what a click there does; the structure picked to sell stays outlined.
   let fixLabel = null;
@@ -1267,6 +1288,7 @@ function draw() {
           if (sel) brackets(v, ...bx);
           if (sel && e.team === G.me && e.rally && e.exitCell !== undefined) { toWorld(); drawRally(v, e, e.rally); onView(); }
           drawHealth(v, e, (bx[0] + bx[2]) / 2, bx[1] - 6, Math.min(48, e.w * CELL - 8));
+          if (sel && e.def.crew && alliedSides(e.team, G.me)) drawCrew(v, e, bx);
         } else {
           const inf = e.cls === 'inf', ik = inf ? visK : 1, r = inf ? Math.round(e.def.r * INF_SCALE * ik) + 2 : e.def.r + 2, [xx, yy] = unitSpot(e, inf ? 8 * INF_SCALE * ik : 3);   // (brackets round what is drawn)
           if (sel) brackets(v, xx - r, yy - r - (inf ? 3 : 0), xx + r, yy + r + (inf ? 2 : 0));
@@ -3238,7 +3260,7 @@ function draw() {
     ui.selbar.hidden = false;
     if (!selOn) { selOn = true; document.body.classList.add('sel-on'); selMore(); }
     const one = sel.length === 1 ? sel[0] : null;
-    ui.selName.textContent = one ? ((one.kind === 'bld' ? nameOf(one.type, one.faction) : one.def.name) + (one.def.carry ? ` · ${(one.cargo || []).length}/${one.def.carry} aboard` : '') + (one.rank ? ' · ' + VET.names[one.rank] : '') + (hostile(one.team, G.me) ? ' · enemy' : one.team !== G.me ? ' · ally' : '')) : `${sel.length} units`;
+    ui.selName.textContent = one ? ((one.kind === 'bld' ? nameOf(one.type, one.faction) : one.def.name) + (one.def.carry ? ` · ${(one.cargo || []).length}/${one.def.carry} aboard` : '') + (one.def.crew && alliedSides(one.team, G.me) ? ' · ' + crewLine(one) : '') + (one.rank ? ' · ' + VET.names[one.rank] : '') + (hostile(one.team, G.me) ? ' · enemy' : one.team !== G.me ? ' · ally' : '')) : `${sel.length} units`;
     const hp = one ? one.hp / one.maxHp : sel.reduce((s, e) => s + e.hp / e.maxHp, 0) / sel.length;
     ui.selHp.style.setProperty('--p', Math.max(0, hp));
     ui.selHp.dataset.state = hp > 0.5 ? 'ok' : hp > 0.25 ? 'warn' : 'low';

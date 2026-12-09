@@ -32,9 +32,9 @@ function aiLiftPad(team, c) {
 }
 // slot: 'structure' (the main queue) or 'defense' (guns and anti-air, their own queue, so both build at once).
 function aiNextStructure(team, c, slot = 'structure') {
-  const reb = team.faction === 'rebels';   // (Rebels, PROTOTYPE: their only guns are the Pillbox and the AA Gun)
-  const p = team.power, defense = reb ? 'pillbox' : team.faction === 'allies' ? 'turret' : 'tesla', aa = team.faction === 'soviets' ? 'sam' : reb ? 'remp' : 'aagun';
-  const antiInf = team.faction === 'soviets' ? 'ftur' : 'pillbox';
+  const reb = team.faction === 'rebels';   // (Rebels: their only defence is the crewed Rocket Emplacement, air and ground; no Pillbox since round 11)
+  const p = team.power, defense = reb ? 'remp' : team.faction === 'allies' ? 'turret' : 'tesla', aa = team.faction === 'soviets' ? 'sam' : reb ? 'remp' : 'aagun';
+  const antiInf = team.faction === 'soviets' ? 'ftur' : reb ? 'remp' : 'pillbox';
   if (team.queues[slot]) return null;
   c = Object.assign({}, c);
   for (const s of ['structure', 'defense']) { const q = team.queues[s]; if (q) c[q.type] = (c[q.type] || 0) + 1; }   // what is being built counts
@@ -426,7 +426,7 @@ function aiForwardSpot(team) {
 function aiBase2Next(team, b2, c) {
   const near = buildingsOf(team.id).filter((b) => dist(b, b2) < CELL * 12), n = (t) => near.filter((b) => b.type === t).length;
   const p = team.power, pwr = available(team, 'apower') ? 'apower' : 'power';
-  const gun = team.faction === 'rebels' ? 'pillbox' : team.faction === 'allies' ? 'turret' : 'tesla', aa = team.faction === 'soviets' ? 'sam' : team.faction === 'rebels' ? 'remp' : 'aagun';
+  const gun = team.faction === 'rebels' ? 'remp' : team.faction === 'allies' ? 'turret' : 'tesla', aa = team.faction === 'soviets' ? 'sam' : team.faction === 'rebels' ? 'remp' : 'aagun';
   const ore = G.oreFields.some((f) => Math.hypot(f.cx - b2.cx, f.cy - b2.cy) < f.r + 10);
   const wants = team.expField && team.expField.fwd ?   // a rusher's forward base: production first, a refinery only with ore beside it
     [[pwr, 1], ['barracks', 1], ['factory', 1], [gun, 1], ['refinery', ore ? 1 : 0], [gun, 2], [aa, team.sawAir ? 1 : 0], [gun, aiOf(team).guns2 || 2]] :

@@ -4037,6 +4037,7 @@ function drawStructure(g, b, t) {
       const m = headTip(b, Math.max(0, (b.shots || 1) - 1)); flash(g, ...liftPt(m.x, m.y + m.h, m.h), 2);
     } else if (b.fireT > 0) flash(g, hx + Math.cos(b.tface) * 14, hy + Math.sin(b.tface) * 14 - 2, 2);
   }
+  if (b.type === 'remp' && b.def.camo && st < 3) blit(g, rempNetSprite(b.faction, b.exposed ? 1 : 0), x, y, false);   // its camouflage net (models.js), spread while hidden
   const sp = st < 3 && SPINNERS[b.type] && SPINNERS[b.type][b.faction];   // (gone once the roof under it has come down)
   if (sp) {   // a turning part that is not a weapon (the Soviet radar's dish, the yard's crane)
     const [lx, ly] = liftPt(x + sp[1], y + sp[2], sp[3] * VK);

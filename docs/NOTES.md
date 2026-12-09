@@ -5459,3 +5459,42 @@ in the address (or `ROUTE.wait = ROUTE.stuck = 0` in a test). Room 6 and recharg
 
 **Bakes.** The package still selects the ported Copper Bluffs ground and crag bakes: their keys match `groundKey`, and the files are
 unchanged since the port commit 4df78c8d. RA2 baker work (for the coming 2v2 / 3v3 maps) is left for a separate task.
+
+### Round 11 (2026-12-09, PRIVATE, release hold): Rebel structure models, no Pillbox, the crewed camouflaged Rocket Emplacement
+
+**Ore Yard, Barracks, Service Depot models** (models.js `rbOreYardModel`, `rbBarracksModel`, `rbDepotModel`, in `REBEL_MODELS`, so the
+battle and the build icons both use them). Same footprints, doors, roles and prices; the Field Headquarters' materials (rust and scrap
+containers, khaki canvas on wooden poles, sandbags, the side's colour in stripes). The door the game uses (`exitCell`, south of x 24..48)
+is kept clear on each.
+- Ore Yard: an open-sided sorting shed (rust roof on posts over a screen deck and a sorting table), a steel hopper on legs with ore in
+  its mouth, a conveyor from the hopper up into the shed, and the trucks' lane up the middle (ruts, hazard kerbs, a grate at its head).
+  Sorted ore heaped on the right behind a scrap wall; a container office in the side's colour.
+- Barracks: two low prefab cabins along the back, and the open muster area in front under a broad khaki canopy (rifle rack, benches,
+  a water drum, sandbags on the open side).
+- Service Depot: a rust-orange gantry straddling the drive-through lane (hoist and hook over it), scrap racks on the left (plates,
+  wheels, an engine block), an open workshop container and gas bottles on the right.
+
+**No Pillbox for the Rebels** (data.js `pillbox.factions: ['allies']`; ai.js: the Rocket Emplacement is the Rebel AI's defence,
+anti-infantry pick and base gun). Allied and Soviet defences unchanged. A Rebel Pillbox already in an older save or replay still draws
+(the Allied model in the Rebel colours), fires, saves and plays back (tools/sim/rebel-pillbox-old.js).
+
+**Crewed Rocket Emplacement** (world.js "Crewed posts"; data.js `remp.crew = { type: 'rcrew', n: 3, mul: 0.75 }`, `camo: true`).
+- Finished, it is manned with three Rocket Crews (host only; `b.manned`; not counted as trained). They are real units held in the post
+  as a garrison is in a house (`u.inHouse` = the post, order `post`): not drawn, not selectable, not aimed at. Each fires its own two
+  weapons (rockets at the ground, missiles at aircraft: the Rocket Crew's targets and warheads) from the pit with GARRISON_REACH more
+  range (156 px ground, 186 px air), at `mul` of their damage, and gets its own kills and rank (VET reload, fire etc. as any infantry).
+- The structure itself no longer fires; its `weapon` only describes it (range rings, threat). It turns its rack toward the last shot.
+- **Camouflage** (the Pillbox's rules, CAMO_REVEAL 4 s, CAMO_DETECT 3 cells): its owner always sees it, under a net (models.js
+  `rempNetModel`: spread over the whole pit and rack while hidden, rolled back along the north edge while seen). An enemy sees neither
+  the post nor its crew until it fires (each crew shot resets the 4 s timer, so sustained fire keeps it revealed), is hit, or an enemy
+  ground unit comes within 3 cells. A shot reveals it at once, the same step. Snapshots never send a stationed crew to an opponent
+  (netcore.js). As with the Pillbox, an opponent's copy keeps the post once it has seen it (drawn only while exposed).
+- Destroyed: the crew are thrown out hurt (GARRISON_FALL). Sold: they walk out. Captured by an Engineer: they walk out on their own
+  side and the captor gets an empty post. An emplacement from before round 11 (no crew) is manned on its first step after loading.
+- Selected (owner and allies): one plate per crew place under it (lit while manned, gold chevrons for rank, a star for elite, a health
+  line) and "Crew 3/3: Veteran II, Rookie, Rookie" in the name line (truncated on a narrow selection box).
+- **AA output** (remp-crew.js, rank 0, damage a second, 60 s on a hovering helicopter, 90 s of jet passes on a fixed line): old
+  emplacement 59.2 / 23.4; three crew at mul 1: 70.6 / 35.1 (1.19x, 1.50x); at **0.75**: 52.6 / 27.3 (0.89x, 1.17x). Ranks raise it
+  further (an elite crew member fires 1.33x as often and hits 1.3x as hard).
+- Pre-existing, not changed: a jet ordered to attack a target it cannot see orbits an undefined point and its position becomes NaN
+  (world.js updateAir `orbit(u, o.x, o.y)` with an attack order); the test gives the attacker sight of the ground.

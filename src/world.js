@@ -972,6 +972,7 @@ const engineerJob = (u, t) => !!t && (t.kind === 'span' ? !t.alive : t.kind === 
 function captureBuilding(b, team) {
   const old = G.teams[b.team];
   if (!old || old === team || !b.alive) return;
+  if (crewPost(b)) ejectCrew(b, false);   // (a crewed post's crew walk out, still on their side)
   b.team = team.id; b.faction = team.faction;
   b.rally = null; b.primary = false; b.repairing = false; b.target = null; b.doorAt = null; b.dockU = null; b.exposed = true; b.capture = 0; b.capU = null;
   if (G.doorQ) G.doorQ = G.doorQ.filter((d) => d.p !== b.id);   // (a vehicle the old owner had rolling out is lost with it)
@@ -1375,8 +1376,7 @@ function leaveHouse(u) {
   const h = u.inHouse;
   if (!h) return;
   u.inHouse = null;
-  h.n = Math.max(0, (h.n || 0) - 1);
-  if (!h.n) h.team = -1;
+  if (h.kind === 'house') { h.n = Math.max(0, (h.n || 0) - 1); if (!h.n) h.team = -1; }   // (a crewed post, below, keeps no count)
   const p = houseDoor(h);
   u.x = p.x; u.y = p.y; u.dest = null; u.path = null; u.burst = null;
 }
@@ -1410,6 +1410,56 @@ function updateGarrison(u, dt) {
   if (w2 && u.cd2 <= 0 && u.cd <= 0) {   // a Rocket Soldier's anti-aircraft missile, out of the window too
     const t2 = acquire(u, wRange(u, w2) + more, [w2]);
     if (t2) { fireWeapon(u, w2, t2); u.cd2 = w2.rof * VET.reload[u.rank || 0]; u.cd = Math.max(u.cd, u.cd2); } else u.cd2 = 0.3;
+  }
+}
+
+// Crewed posts (round 11, Rebels' Rocket Emplacement): a structure with `def.crew` comes with crew.n soldiers of crew.type stationed
+// in it, made when it is finished (b.manned; the host only). They are real units kept in the post as a garrison is in a house
+// (u.inHouse = the structure, order 'post'): hidden, not selectable, not aimed at; each fires its own weapons from the pit with
+// GARRISON_REACH more range, at crew.mul of their damage (crewWeapon), and earns its own kills and rank (shoot, promote; VET.reload).
+// A shot gives the whole position away (revealT = CAMO_REVEAL, the camo timer) and turns the rack. They stay at the post; when it
+// is destroyed they are thrown out hurt (GARRISON_FALL), when it is sold they walk out, when it is captured they walk out still on
+// their own side (the captor gets an empty post). Splash that reaches them does GARRISON_COVER of its harm; hits on the post are its own.
+const crewPost = (b) => !!b && b.kind === 'bld' && !!b.def.crew;
+const crewOf = (b) => G.entities.filter((u) => u.alive && u.kind === 'unit' && u.inHouse === b);
+const CREW_W = new Map();
+function crewWeapon(w, mul) {
+  if (!w || mul === 1) return w;
+  let c = CREW_W.get(w);
+  if (!c) CREW_W.set(w, (c = Object.assign({}, w, { dmg: w.dmg * mul })));
+  return c;
+}
+function manPost(b) {
+  b.manned = true;
+  const c = b.def.crew, team = G.teams[b.team];
+  for (let i = 0; i < c.n; i++) {
+    const u = addUnit(c.type, team, b.x, b.y);
+    team.stats.units--;   // (they come with the post: not counted as trained)
+    u.inHouse = b; u.order = { type: 'post', target: b }; u.face = u.tface = b.tface || 0; u.think = i * 0.12;
+  }
+}
+function ejectCrew(b, hurt) {
+  for (const u of crewOf(b)) {
+    leaveHouse(u); setGuard(u, u.x, u.y);
+    if (hurt) { u.hp -= u.maxHp * GARRISON_FALL; u.hitT = G.t; if (u.hp <= 0) kill(u, null, 'HE'); }
+  }
+}
+function updatePostCrew(u, dt) {
+  const b = u.inHouse, mul = b.def.crew.mul, more = GARRISON_REACH + Math.max(b.w, b.h) * CELL / 2;
+  const w = crewWeapon(u.def.weapon, mul), w2 = crewWeapon(u.def.weapon2, mul);
+  u.moving = false; u.x = b.x; u.y = b.y;
+  if (b.buildT < 1 || b.sellT > 0 || b.supT > G.t) return;
+  if (u.target && (!u.target.alive || !canTarget(u, u.target) || distTo(u, u.target) > wRange(u, w) + more)) u.target = null;
+  if ((u.think -= dt) <= 0) {
+    u.think = 0.35 + Math.random() * 0.2;
+    if (!u.target || u.target.kind !== 'unit') u.target = acquire(u, wRange(u, w) + more, [w]) || u.target;
+  }
+  const aim = (t) => { u.face = Math.atan2(t.y - (t.alt || 0) - u.y, t.x - u.x); b.aimA = u.face; b.aimT = G.t + 1; b.revealT = CAMO_REVEAL; b.exposed = true; };
+  const t = u.target;
+  if (t && u.cd <= 0 && canHit(w, t) && clearShot(u, t, w)) { aim(t); shoot(u, w, t); u.cd = w.rof * VET.reload[u.rank || 0]; }
+  if (w2 && u.cd2 <= 0 && u.cd <= 0) {
+    const t2 = acquire(u, wRange(u, w2) + more, [w2]);
+    if (t2) { aim(t2); fireWeapon(u, w2, t2); u.cd2 = w2.rof * VET.reload[u.rank || 0]; u.cd = Math.max(u.cd, u.cd2); } else u.cd2 = 0.3;
   }
 }
 
@@ -3237,6 +3287,7 @@ function windowSpot(h, t, salt) {
 // Where a shot leaves a gun: (x, y) as the game has always used it, the gun's height above the ground folded into y,
 // and that height (h), so drawing (voxel.js liftPt) can put it straight up the screen.
 function muzzle(src, t) {
+  if (src.inHouse && src.inHouse.kind === 'bld') { const b = src.inHouse; return { x: b.x + ((src.id % 3) - 1) * 3, y: b.y - 6, h: 6 }; }   // (a crewed post: off the rack)
   if (src.inHouse && t && t.x !== undefined) return windowSpot(src.inHouse, t, src.id);
   if (src.kind === 'bld') {
     if (src.type === 'tesla') return { x: src.cx * CELL + 12, y: src.cy * CELL + 35 - 50 * VK, h: 50 * VK };
@@ -4031,8 +4082,8 @@ function damage(t, amount, wh, attacker, from, splashed) {
     return;
   }   // (a PvP guest's copy only shows the host's battle)
   if (t.inHouse) {   // a soldier in a house: the house takes the hit, he only a share of it
-    const relay = !splashed || (splashed instanceof Set && !splashed.has(t.inHouse) && splashed.add(t.inHouse));
-    if (t.inHouse.alive && relay) damage(t.inHouse, amount, wh, attacker, from);
+    const relay = t.inHouse.kind === 'house' && (!splashed || (splashed instanceof Set && !splashed.has(t.inHouse) && splashed.add(t.inHouse)));
+    if (t.inHouse.alive && relay) damage(t.inHouse, amount, wh, attacker, from);   // (a crewed post takes its own hits)
     amount *= GARRISON_COVER;
     if (!t.alive) return;
   }
@@ -4248,6 +4299,7 @@ function kill(e, attacker, wh, from) {
     }
     notify(team, 'lost', 'Unit lost', 4, e);
   } else {
+    if (crewPost(e) && !G.remote) ejectCrew(e, e.sellT <= 0);   // (its crew: thrown out hurt, or walk out of a sold one)
     for (let y = e.cy; y < e.cy + e.h; y++) for (let x = e.cx; x < e.cx + e.w; x++) if (G.bld[idx(x, y)] === e.id) G.bld[idx(x, y)] = 0;
     if (e.exitCell !== undefined) G.resv[e.exitCell] = 0;
     // The repair pad is painted into the ground: cover it with worn earth (the host's mark reaches a guest as an event).
@@ -4754,6 +4806,11 @@ function updateUnit(u, dt) {
   if (u.cls === 'air') { updateAir(u, dt); return; }
   if (u.order.type === 'repair') { updateRepairOrder(u, dt); followPath(u, dt); checkStuck(u, dt); return; }
   if (u.order.type === 'engineer') { updateEngineer(u, dt); if (u.alive) { followPath(u, dt); checkStuck(u, dt); } return; }
+  if (u.inHouse && u.inHouse.kind === 'bld') {   // crewed post: stays at it while it stands and is theirs
+    const b = u.inHouse;
+    if (b.alive && b.team === u.team) { if (u.order.type !== 'post' || u.order.target !== b) u.order = { type: 'post', target: b }; updatePostCrew(u, dt); return; }
+    leaveHouse(u); setGuard(u, u.x, u.y);
+  }
   if (u.inHouse) {   // garrisoned (village houses): fires from the windows until given another order
     if (u.order.type === 'garrison' && u.order.target === u.inHouse) { updateGarrison(u, dt); return; }
     const d = u.dest; leaveHouse(u);
@@ -6681,6 +6738,16 @@ function updateBuilding(b, dt) {
   }
   // (Power plant smoke: plantSmoke. Fire and smoke on damaged structures: structureDamageFx.)
   if (b.def.camo) b.exposed = b.buildT < 1 || (b.revealT = Math.max(0, (b.revealT || 0) - dt)) > 0;   // seen while going up, then only when it gives itself away
+  if (b.def.crew) {   // a crewed post: its crew fire (updatePostCrew); here it is manned, turns its rack and watches for enemies close by
+    if (b.buildT < 1) return;
+    if (!b.manned && !G.remote) manPost(b);
+    if (b.aimT > G.t) b.tface = turnToward(b.tface, b.aimA, 5 * dt);
+    if ((b.think -= dt) <= 0) {
+      b.think = 0.3;
+      if (b.def.camo) for (const e of G.entities) if (e.alive && e.kind === 'unit' && hostile(e.team, b.team) && !isAirborne(e) && Math.hypot(e.x - b.x, e.y - b.y) < CAMO_DETECT) { b.revealT = CAMO_REVEAL; break; }
+    }
+    return;
+  }
   const w = b.def.weapon;
   if (!w || b.buildT < 1) return;
   tickBurst(b, dt);

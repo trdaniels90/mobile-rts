@@ -152,8 +152,7 @@ function spec() {
   ok(run(`nameOf('factory', 'rebels') === 'Vehicle Works' && nameOf('cy', 'rebels') === 'Field Headquarters' && nameOf('factory', 'allies') === 'War Factory'`), 'Rebel names for shared structures');
   run(`for (const [t, dx] of [['barracks', 5], ['route', 9], ['pillbox', 13], ['aagun', 15], ['factory', -9]]) addBuilding(t, R, cy.cx + dx, cy.cy + 5).buildT = 1; updatePower(); 0`);
   ok(run(`!R.low && R.power.use === 0`), 'structures and defences run without power (never low)');
-  ok(run(`available(R, 'remp') && available(R, 'pillbox') && !available(R, 'aagun') && BUILD_DEFS.remp.cost === 800 && BUILD_DEFS.remp.hp === 400 && BUILD_DEFS.remp.weapon.range === 195 && BUILD_DEFS.remp.weapon.ground === false && BUILD_DEFS.remp.power === 0`), 'Rocket Emplacement in place of the AA Gun ($800, 400 HP, range 195, air only, no power); Pillbox kept');
-  ok(run(`(() => { const a = BUILD_DEFS.aagun.weapon, r = BUILD_DEFS.remp.weapon; return a.dmg / a.rof === r.dmg / r.rof && a.wh === r.wh; })()`), 'Rocket Emplacement: the AA Gun damage output');
+  ok(run(`available(R, 'remp') && !available(R, 'pillbox') && !available(R, 'aagun') && BUILD_DEFS.remp.cost === 800 && BUILD_DEFS.remp.hp === 400 && BUILD_DEFS.remp.power === 0 && BUILD_DEFS.remp.camo && BUILD_DEFS.remp.crew.n === 3 && BUILD_DEFS.remp.crew.type === 'rcrew'`), 'Crewed Rocket Emplacement (camouflaged, three Rocket Crews), no Pillbox or AA Gun for the Rebels (round 11)');
   ok(run(`available(R, 'ops') && !available(R, 'mortar')`), 'Operations Compound open with a Vehicle Works; Mortar Truck not yet');
   run(`addBuilding('ops', R, cy.cx - 9, cy.cy - 6).buildT = 1; 0`);
   ok(run(`available(R, 'mortar') && available(R, 'rtruck')`), 'Mortar Truck open with Vehicle Works + Operations Compound; Radar Truck at the Vehicle Works');

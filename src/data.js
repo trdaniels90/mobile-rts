@@ -474,13 +474,21 @@ const BUILD_DEFS = {
               weapon: { dmg: 40, rof: 1.4, range: 165, wh: 'AP', proj: 'shell', needsPower: true } },
   aagun:    { name: 'AA Gun',       w: 1, h: 1, hp: 400,  power: -50, cost: 800,  req: ['barracks'], factions: ['allies'], defense: true, antiAir: true,
               weapon: { dmg: 22, rof: 0.35, range: 195, wh: 'FLAK', proj: 'flak', air: true, ground: false, needsPower: true } },
-  // Rocket Emplacement (Rebels, in place of the AA Gun; TEST values): a sandbagged pit with a turning rack of anti-air rockets.
-  // Air only; no power. The AA Gun's damage per second against aircraft (the same dmg, rof and FLAK warhead), fired as rockets.
-  remp:     { name: 'Rocket Emplacement', w: 1, h: 1, hp: 400, power: 0, cost: 800, req: ['barracks'], factions: ['rebels'], defense: true, antiAir: true,
-              weapon: { dmg: 22, rof: 0.35, range: 195, wh: 'FLAK', proj: 'rocket', air: true, ground: false, sound: 'redeye' } },
+  // Rocket Emplacement (Rebels, in place of the AA Gun and, since round 11, their only defence; TEST values): a sandbagged rocket pit
+  // under a camouflage net, crewed (world.js crewed posts). It comes with `crew.n` Rocket Crews stationed in it, real units: each
+  // fires its own weapons (air and ground, the Rocket Crew's targets and warheads) from the pit with GARRISON_REACH more range, at
+  // `crew.mul` of their damage so the three together match the old emplacement against aircraft (tools/sim/remp-crew.js measures
+  // it), and earns its own veterancy. The whole position is camouflaged (`camo`, the Pillbox's rules): its owner always sees the
+  // net, an enemy sees neither it nor its crew until it fires (CAMO_REVEAL s after the last shot), is hit, or an enemy ground unit
+  // comes within CAMO_DETECT. No power. `weapon` only describes it (range rings, threat): the crew does the firing.
+  // (round 10 and before: no crew, fired 22 FLAK every 0.35 s at aircraft only, range 195)
+  remp:     { name: 'Rocket Emplacement', w: 1, h: 1, hp: 400, power: 0, cost: 800, req: ['barracks'], factions: ['rebels'], defense: true, antiAir: true, camo: true,
+              crew: { type: 'rcrew', n: 3, mul: 0.75 },   // (measured, rank 0: helicopter 52.6 dps v 59.2 before, jet 27.3 v 23.4)
+              weapon: { dmg: 40, rof: 1.7, range: 186, wh: 'AT', proj: 'rocket', air: true, ground: true, crewed: true, sound: 'redeye' } },
   tesla:    { name: 'Tesla Coil',   w: 1, h: 2, hp: 450,  power: -100, cost: 1200, req: ['barracks'], factions: ['soviets'], defense: true,
               weapon: { dmg: 100, rof: 2.6, range: 190, wh: 'TESLA', proj: 'tesla', needsPower: true } },
-  pillbox:  { name: 'Pillbox',      w: 1, h: 1, hp: 400,  power: -15, cost: 400,  req: ['barracks'], factions: ['allies', 'rebels'], defense: true, camo: true,
+  // (the Rebels lost the Pillbox in round 11: their defence is the crewed Rocket Emplacement. An old save's or replay's Rebel Pillbox still works and draws.)
+  pillbox:  { name: 'Pillbox',      w: 1, h: 1, hp: 400,  power: -15, cost: 400,  req: ['barracks'], factions: ['allies'], defense: true, camo: true,
               weapon: { dmg: 23, rof: 1.2, range: 145, wh: 'PB', proj: 'bullet', burst: 5, gap: 0.08, splash: 14, sound: 'pillbox' } },   // its own gun sound; one burst kills a Rifleman (owner, 2026-11-26)
   ftur:     { name: 'Flame Tower',  w: 1, h: 1, hp: 400,  power: -20, cost: 600,  req: ['barracks'], factions: ['soviets'], defense: true,
               weapon: { dmg: 40, rof: 2.0, range: 130, wh: 'FIRE', proj: 'fireball', burst: 2, gap: 0.3, splash: 18,
