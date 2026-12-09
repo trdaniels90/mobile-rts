@@ -5389,7 +5389,9 @@ Results: on Copper Bluffs, a player's 4 Militia + 2 Rocket Crews squad from the 
 the 45 s recharge: all out at 54.6 s) and goes in one transfer under B (9.7 s); from the north-west start A already takes all 6.
 The computer's muster (seeds 10, 13, 14) takes all 6 in one under every variant. The old failing case (generals.js, Bridge map,
 seeds 10, 13, 14: 2 of 4 Militia left behind) fails 3 of 3 under A, 2 of 3 under B (seed 10 fixed), 0 of 3 with C (with A or B):
-the 2 left behind were wedged by the post, not late, so only C reaches them.
+the 2 left behind were wedged by the post, not late, so only C reaches them. C alone can split a squad (the computer's muster from
+the south-east, seed 10: wedged Militia go in sooner and the 1.2 s window closes before the Rocket Crews come); B + C split none of
+the cases, the recommendation for Taylor (`wait: 4, stuck: 1`).
 Correction to round 8: its swapped-start test put the Rocket Crews inside the Barracks; on free cells all 6 go through (section 8).
 
 **Ore moved off the crag rims** (`MAPS.bluffs.oreMove`, world.js `genLayoutMap`): the nine cells map-check found under drawn rock
