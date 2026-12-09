@@ -4783,3 +4783,14 @@ before; the ground, crag and sprite bakes' `--check` pass).
   the skirmish screen, picks the map from 3 s and presses Start Game S s after the page began to load, so every run takes the same
   path to Start (the card says if the map screen made it late). Headless, both cold with autostart=12: gaps all "thread blocked"
   (the first battle frame), none hidden; no cold copies left in the offline cache.
+- **The iPhone pair on f77a86e (2026-12-09) and `?spritecut=cpu`.** Standard (Three Crossings, cold, autostart 30): 17.11 s from
+  Start to playable; sprite cutting 15.7 s of main thread at ~1 ms per createImageBitmap call (17,300 calls), each sheet one long
+  frame in the loading rush (8.19, 5.39, 1.97 s; no frame between slices); the cold ground download ran +5.5 to +16.7 s; and the
+  page's scripts ran only ~24 s after navigation (pageshow and the first sheet request at about 24.4 s, a fresh preview origin;
+  30 scripts, 4.66 MB, music.js 0.83 MB). The canvas card is not comparable: A Bridge Too Far (live ground) and started by hand
+  (startMission 1.89 s before the recorded Start; autostart then clicked the hidden map screen). Its 9.35 s map-screen gap read
+  "frames held back while timers ran (longest timer gap 0 ms)", during the soviets0 crops: Safari's drawing withheld, not our
+  thread. Candidate `?spritecut=cpu`: the same crops with each canvas's context made `willReadFrequently` (ordinary memory, as
+  renderVox's pictures are), not a graphics-chip surface per canvas. Autostart now stands down when Start Game comes another way
+  (only the first Start counts; the card says AUTOSTART STOOD DOWN), and the card flags a MAP MISMATCH with `&gtmap`. Headless:
+  cpu mode draws the staged scene as standard (only timed animations differ), no createImageBitmap per picture.

@@ -510,11 +510,15 @@ const BootT = { on: typeof location !== 'undefined' && /[?&#]groundtest\b/.test(
 // browser between them (frames go on drawing); ?spritecut=canvas, batched as before, crops each picture by drawing it into
 // a small canvas instead (no createImageBitmap per picture; structure pictures, which lookstructs.js tells apart as ImageBitmaps, still cut as
 // before), tagged _bakedCut so it counts as baked (isBakedPic). Without it, as always. Address only, for the iPhone A/B.
-const SPRITE_CUT = (() => { const m = typeof location !== 'undefined' && /[?&]spritecut=(yield|canvas)\b/.exec(location.search); return m ? m[1] : ''; })();
+const SPRITE_CUT = (() => { const m = typeof location !== 'undefined' && /[?&]spritecut=(yield|canvas|cpu)\b/.exec(location.search); return m ? m[1] : ''; })();
 // (#groundtest with ?cold, Codex on the iPhone pairs of cfbf85f and 857c8ec: the same cache conditions in every run. The
 // sprite and normal-map sheets, the baked ground and the crags are asked for under an address of this page load's own, so every run downloads them afresh; ui.js
 // deletes those copies from the offline cache when the card is made.)
 const SHEET_COLD = BootT.on && typeof location !== 'undefined' && /[?&]cold\b/.test(location.search) ? '&gt=' + Date.now() : '';
+// ?spritecut=cpu (Codex review of f77a86e, the iPhone canvas card: a 9.3 s map-screen gap while timers ran, frames held back,
+// as the crops were made): the same crops, each canvas kept in ordinary memory (willReadFrequently, as renderVox's pictures
+// are) rather than given a graphics-chip surface of its own, which Safari would otherwise look after at every frame.
+const SPRITE_CROP = SPRITE_CUT === 'canvas' || SPRITE_CUT === 'cpu', CROP_CTX = SPRITE_CUT === 'cpu' ? { willReadFrequently: true } : undefined;
 const isBakedPic = (p) => !!p && ((typeof ImageBitmap !== 'undefined' && p instanceof ImageBitmap) || p._bakedCut === 1);
 const SpriteSheets = (() => {
   let man = null, manP = null, nmanP = null;
@@ -559,11 +563,11 @@ const SpriteSheets = (() => {
     // (?spritecut=canvas, Codex on the iPhone run of d76dd65: one crop slice took 10 s. Each crop is timed in two parts, the
     // canvas made (mkCanvas, getContext) and the drawImage, and the sheet is first touched by a 1-pixel draw of its own (that
     // call's time only: a decode the browser finishes later is not in it). Totals per sheet in cropStats; #groundtest only.)
-    const cs = SPRITE_CUT === 'canvas' && BootT.on ? (cropStats[name] = { n: 0, alloc: 0, draw: 0, max: 0, maxPart: '', maxAt: 0, over50: 0, touch: 0, touchN: 0, at: performance.now() }) : null;
-    const touch = (src) => { if (!cs) return; const t = performance.now(), c = mkCanvas(1, 1); c.getContext('2d').drawImage(src, 0, 0, 1, 1, 0, 0, 1, 1); cs.touch += performance.now() - t; cs.touchN++; };
+    const cs = SPRITE_CROP && BootT.on ? (cropStats[name] = { n: 0, alloc: 0, draw: 0, max: 0, maxPart: '', maxAt: 0, over50: 0, touch: 0, touchN: 0, at: performance.now() }) : null;
+    const touch = (src) => { if (!cs) return; const t = performance.now(), c = mkCanvas(1, 1); c.getContext('2d', CROP_CTX).drawImage(src, 0, 0, 1, 1, 0, 0, 1, 1); cs.touch += performance.now() - t; cs.touchN++; };
     const crop = (src, x, y, w, h) => {
-      if (!cs) { const c = mkCanvas(w, h); c.getContext('2d').drawImage(src, x, y, w, h, 0, 0, w, h); c._bakedCut = 1; return c; }   // (no #groundtest: no timing)
-      const t0 = performance.now(), c = mkCanvas(w, h), cx = c.getContext('2d'), t1 = performance.now();
+      if (!cs) { const c = mkCanvas(w, h); c.getContext('2d', CROP_CTX).drawImage(src, x, y, w, h, 0, 0, w, h); c._bakedCut = 1; return c; }   // (no #groundtest: no timing)
+      const t0 = performance.now(), c = mkCanvas(w, h), cx = c.getContext('2d', CROP_CTX), t1 = performance.now();
       cx.drawImage(src, x, y, w, h, 0, 0, w, h); const t2 = performance.now();
       c._bakedCut = 1;
       cs.n++; cs.alloc += t1 - t0; cs.draw += t2 - t1;
@@ -571,7 +575,7 @@ const SpriteSheets = (() => {
       if (t2 - t0 > cs.max) { cs.max = t2 - t0; cs.maxPart = t1 - t0 > t2 - t1 ? 'canvas made' : 'drawImage'; cs.maxAt = t0; }
       return c;
     };
-    const cut = (x, y, w, h, k) => (SPRITE_CUT === 'canvas' && k && k[0] !== 'S' ? Promise.resolve(crop(bmp, x, y, w, h)) : cib(bmp, x, y, w, h));
+    const cut = (x, y, w, h, k) => (SPRITE_CROP && k && k[0] !== 'S' ? Promise.resolve(crop(bmp, x, y, w, h)) : cib(bmp, x, y, w, h));
     // With the WebGL renderer (gl.js), the sheet's normal maps too (tools/bake-normals.js: normals/, the same layout),
     // if they were baked from these very sprites: each picture's goes with it (img._nrm), so it is not worked out in play.
     let nbmp = null;
@@ -589,14 +593,14 @@ const SpriteSheets = (() => {
     // 14 structure pictures sit, still cut with createImageBitmap after thousands of canvas crops of the same sheet, while
     // no crop took over 1 ms. Those pictures are refused by lookstructs.js anyway (the heavier structures are drawn), so
     // canvas mode leaves them uncut: it then asks for no createImageBitmap per picture at all.)
-    const skipS = SPRITE_CUT === 'canvas' && typeof lookStructs !== 'undefined' && lookStructs.refuses ? (k) => lookStructs.refuses(k, K) : null;
+    const skipS = SPRITE_CROP && typeof lookStructs !== 'undefined' && lookStructs.refuses ? (k) => lookStructs.refuses(k, K) : null;
     let bt = null;   // (#groundtest: the batch's own time per method, as each call is made)
     const cib = (src, x, y, w, h) => { if (!bt) return createImageBitmap(src, x, y, w, h); const t = performance.now(), p = createImageBitmap(src, x, y, w, h); bt.cib += performance.now() - t; bt.cibN++; return p; };
     const one = async (e) => {
       if (gen !== g0 || spriteCache2.has(e[0])) return;
       if (skipS && skipS(e[0])) { if (bt) bt.skipped++; return; }
       // (all three cuts asked for at once: what they cost on this thread falls inside the slice that asked)
-      const cv = SPRITE_CUT === 'canvas' && e[0][0] !== 'S';
+      const cv = SPRITE_CROP && e[0][0] !== 'S';
       const pi = cut(e[1], e[2], e[3], e[4], e[0]), pn = nbmp ? (cv ? Promise.resolve(crop(nbmp, e[1], e[2], e[3], e[4])) : cib(nbmp, e[1], e[2], e[3], e[4])) : null, ps = e.length > 7 ? cut(e[7], e[8], e[9], e[10], e[0]) : null;
       const s = { img: await pi, ox: e[5], oy: e[6] };
       s.img._ox = e[5]; s.img._oy = e[6];   // (uprightCtx)

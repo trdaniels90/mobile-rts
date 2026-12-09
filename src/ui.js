@@ -3389,7 +3389,8 @@ function draw() {
       GT.auto = { S, mapId, step: 0 };
       const go = () => document.querySelector('#maps [data-map-go]'), ready = () => go() && !/Loading/.test(go().textContent);
       const step = () => {
-        const A = GT.auto, now = performance.now(), sb = document.getElementById('startBtn');
+        const A = GT.auto, now = performance.now(), sb = document.getElementById('startBtn'), ms = document.getElementById('maps');
+        if (GT.goAt || (A.step > 1 && ms && ms.hidden)) { A.byHand = A.step < 3; return; }   // (a Start Game or a closed map screen not its own: autostart stands down, and the card says so)
         if (A.step === 0 && now > 3000 && sb && sb.offsetParent) { sb.click(); A.step = 1; }
         else if (A.step === 1 && ready()) { const m = document.querySelector(`#maps [data-map="${mapId}"]`); if (m) { m.click(); A.step = 2; } }
         else if (A.step === 2 && ready() && now >= S) { A.late = now - S > 500 ? now - S : 0; go().click(); A.step = 3; return; }
@@ -3422,7 +3423,7 @@ function draw() {
   // Loading stages for the card (times from Start Game): when each thing the loading card waits for was first in, the
   // compressed ground's stages (gl.js resStats().tr), the asset downloads (Resource Timing) and the long frames meanwhile.
   if (GT && performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(2000);
-  if (GT) document.addEventListener('click', (e) => { const c = e.target.closest && e.target.closest('[data-map-go], [data-map]'); if (c) GT[c.matches('[data-map-go]') ? 'goAt' : 'pickAt'] = performance.now(); }, true);   // (the map screen: map picked, Start Game)
+  if (GT) document.addEventListener('click', (e) => { const c = e.target.closest && e.target.closest('[data-map-go], [data-map]'); if (c && !GT.goAt) GT[c.matches('[data-map-go]') ? 'goAt' : 'pickAt'] = performance.now(); }, true);   // (only the first Start Game counts, and picks before it)   // (the map screen: map picked, Start Game)
   function gtGap(F, gap, at) {
     const L = F.gaps || (F.gaps = []);
     if (gap > 250) { F.slowMs = (F.slowMs || 0) + gap; }
@@ -3502,7 +3503,7 @@ function draw() {
         const sx = SpriteSheets.doneAt ? (a - SpriteSheets.doneAt) / 1000 : null, sd = sx === null ? ' · sprite queue not settled' : ` · sprite queue settled ${Math.abs(sx).toFixed(2)} s ${sx >= 0 ? 'before it began' : 'after it began'}`;
         return `  worst ${k} gap ${Math.round(g)} ms at ${r(a)}: ${kind}; page events: ${lf.join(', ') || 'none'}; jobs: ${over(a, b) || 'none recorded'}${sd}`;
       }),
-      `  page events: ${(GT.life || []).map(([n, t]) => n + ' ' + r(t)).join(', ') || 'none'}${GT.auto ? ` · autostart: map picked ${r(GT.pickAt)}, Start Game ${r(GT.goAt)} (set for ${(GT.auto.S / 1000).toFixed(0)} s after load${GT.auto.late ? ', ' + (GT.auto.late / 1000).toFixed(1) + ' s late: the map screen was not ready' : ''})` : ' · started by hand: navigation to Start Game ' + d(go)}`,
+      `  page events: ${(GT.life || []).map(([n, t]) => n + ' ' + r(t)).join(', ') || 'none'}${GT.auto && GT.auto.byHand ? ' · AUTOSTART STOOD DOWN: Start Game came another way (by hand?), so this run did not follow the autostart path' : ''}${G && G.mapId && GT.auto && G.mapId !== GT.auto.mapId ? ` · MAP MISMATCH: played ${G.mapId}, autostart was set for ${GT.auto.mapId}` : ''}${GT.auto ? ` · autostart: map picked ${r(GT.pickAt)}, Start Game ${r(GT.goAt)} (set for ${(GT.auto.S / 1000).toFixed(0)} s after load${GT.auto.late ? ', ' + (GT.auto.late / 1000).toFixed(1) + ' s late: the map screen was not ready' : ''})` : ' · started by hand: navigation to Start Game ' + d(go)}`,
       `Sprite sheets asked for (same in both runs?): ${Object.entries(AK).map(([n, t]) => n + ' ' + r(t)).join(', ') || 'none'} · this battle's sides: ${sides} · sheet downloads ${/[?&]cold\b/.test(location.search) ? 'forced fresh (?cold)' : 'as cached'}`,
       'Loading stages (from Start Game):',
       `  battle made ${r(S.since)} (loading card starts) · sprites in ${r(S.sprites)} · crags in ${r(S.crags)} · ground in ${r(S.ground)} · everything in ${r(S.ready)}`];
