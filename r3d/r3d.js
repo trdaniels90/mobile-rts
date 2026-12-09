@@ -1839,7 +1839,12 @@ const R3D = (() => {
         }
       }
     }
-    // shells, rockets, artillery in flight: a hot core and a short trail behind it
+    // shells, rockets, artillery in flight: a hot core and a short trail behind it. A direct shot's height runs in a
+    // straight line from the gun to its target (its height over that line, projH, as the battle has it), never the ground
+    // under it: over the river that is the riverbed. A ship fires from the water's surface; a torpedo runs just under it.
+    const shotBase = (e, x, y) => !e || e.kind !== 'unit' ? unitY(x, y)
+      : e.def.naval ? WL - (e.def.sub && !e.exposed ? SUB_DEPTH : 0)
+      : e.cls === 'air' && isAirborne(e) ? Math.max(unitY(x, y), WL) : unitY(x, y);
     for (const p of G.projectiles) {
       if (p.delay > 0) continue;
       let gx, gy, h;
@@ -1847,7 +1852,13 @@ const R3D = (() => {
       else if (p.kind === 'bomb') { gx = p.tx; gy = p.ty; h = p.ty - p.y; }
       else { h = projH(p); gx = p.x; gy = p.y + h; }
       if (!(gy >= 0) || !(gx >= 0)) continue;
-      const y = unitY(gx, gy) + h * (p.kind === 'lob' ? 1.6 : 1) + 4;
+      let base = unitY(gx, gy);
+      if (p.x0 !== undefined && p.kind !== 'lob' && p.kind !== 'grenade' && p.kind !== 'bomb') {
+        const t = p.target && p.target.alive !== false ? p.target : null, sx = p.x0, sy = p.y0 + (p.h0 || 0);
+        const d0 = Math.hypot(gx - sx, gy - sy), d1 = t ? Math.hypot(t.x - gx, t.y - gy) : 0, k = d0 + d1 > 0 ? d0 / (d0 + d1) : 1;
+        base = shotBase(p.from, sx, sy) * (1 - k) + (t ? shotBase(t, t.x, t.y) : unitY(gx, gy)) * k;
+      }
+      const y = p.kind === 'torpedo' ? WL - 1.2 : base + h * (p.kind === 'lob' ? 1.6 : 1) + 4;
       const last = world.shots.get(p);
       world.shots.set(p, [gx, y, gy]);
       const hot = p.kind === 'shell' || p.kind === 'cannon' ? [1.9, 1.4, 0.8] : p.kind === 'fireball' ? [2, 0.8, 0.2] : [1.8, 1.2, 0.6];

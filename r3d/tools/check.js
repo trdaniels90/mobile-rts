@@ -479,6 +479,30 @@ const { chromium } = require('playwright');
     const WLv = -4;
     say(navR.every((r) => r.drawn && r.pick < 0.01 && (r.lbl.startsWith('submarine, submerged') ? r.hi < WLv + 1.5 && r.hi > WLv - 8 : r.lo < WLv && r.lo > WLv - 6 && r.hi > WLv + 2)),
       `ships: ${navR.map((r) => r.drawn ? `${r.lbl} at ${r.y} (hull ${r.lo} to ${r.hi}, water ${WLv}), picked ${r.pick} px from where drawn` : `${r.lbl} not drawn`).join('; ')}`);
+    // 10f. a ship's shells fly above the water (Codex, candidate 4): a Gunboat on open water fires at an enemy tank on the
+    // nearest bank; every shell drawn over the flight stays above the water's surface (it was drawn on the riverbed's line)
+    const gb = await page.evaluate(() => {
+      for (const e of G.entities) if (e.kind === 'unit' && e.alive) e.alive = false;   // (only these two)
+      let c = -1;
+      for (let i = 0; i < NCELLS && c < 0; i++) if ([0, 1, -1].every((d) => G.terr[i + d] === 4 && G.terr[i + d * MAP] === 4) && !(G.ford && G.ford[i])) {
+        for (let r = 2; r <= 4 && c < 0; r++) for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r]]) { const j = i + dx + dy * MAP; if (c < 0 && G.terr[j] !== 4 && G.terr[j] !== 5 && G.terr[j] !== 3) c = i, window.__land = j; }
+      }
+      if (c < 0) return null;
+      window.__gb = addUnit('gunboat', G.teams[G.me], (cellX(c) + 0.5) * CELL, (cellY(c) + 0.5) * CELL);
+      window.__gt = addUnit('htank', G.teams[1 - G.me], (cellX(__land) + 0.5) * CELL, (cellY(__land) + 0.5) * CELL);
+      __gt.hp = __gt.maxHp = 1e6; __gb.order = null; __gt.order = { type: 'hold' };
+      window.__ys = []; G.paused = false;
+      return { water: c, land: __land };
+    });
+    let gbS = null;
+    if (gb) {
+      for (let i = 0; i < 40; i++) {
+        await page.clock.runFor(100);
+        await page.evaluate(() => { for (const p of G.projectiles) if (p.from === __gb && p.kind !== 'depth') { const s = R3D.world.shots.get(p); if (s) __ys.push(s[1]); } });
+      }
+      gbS = await page.evaluate(() => { const out = { n: __ys.length, min: Math.min(...__ys), max: Math.max(...__ys) }; __gb.alive = false; __gt.alive = false; return out; });
+    }
+    say(gbS && gbS.n > 3 && gbS.min > -4 + 1, `ship's shells: a Gunboat firing at a tank on the bank, ${gbS ? gbS.n : 0} shell positions drawn from ${gbS && gbS.min.toFixed(1)} to ${gbS && gbS.max.toFixed(1)} (the water at -4, the riverbed near -24)`);
     // 11. the playable map's edge: taps on the decorative rim's drawn triangles (or on nothing) give no order; taps on the map
     // just inside its edge give one, at the point a ray meets the drawn meshes. Each edge, from just inside to the rim past it.
     const rim = await page.evaluate(() => {
