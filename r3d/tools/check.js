@@ -491,7 +491,7 @@ const { chromium } = require('playwright');
       if (c < 0) return null;
       window.__gb = addUnit('gunboat', G.teams[G.me], (cellX(c) + 0.5) * CELL, (cellY(c) + 0.5) * CELL);
       window.__gt = addUnit('htank', G.teams[1 - G.me], (cellX(__land) + 0.5) * CELL, (cellY(__land) + 0.5) * CELL);
-      __gt.hp = __gt.maxHp = 1e6; __gb.order = null; __gt.order = { type: 'hold' };
+      __gt.hp = __gt.maxHp = 1e6;
       window.__ys = []; G.paused = false;
       // every drawn frame: where each of the Gunboat's shells is drawn (a shell lives about a tenth of a second)
       const look = () => { if (!__gb.alive) return; for (const p of G.projectiles) if (p.from === __gb && p.kind !== 'depth') { const s = R3D.world.shots.get(p); if (s) __ys.push(s[1]); } requestAnimationFrame(look); };
@@ -501,9 +501,9 @@ const { chromium } = require('playwright');
     let gbS = null;
     if (gb) {
       for (let i = 0; i < 30 && (await page.evaluate(() => __ys.length)) < 12; i++) await page.clock.runFor(500);
-      gbS = await page.evaluate(() => { const out = { n: __ys.length, min: Math.min(...__ys), max: Math.max(...__ys) }; __gb.alive = false; __gt.alive = false; return out; });
+      gbS = await page.evaluate(() => { const out = { n: __ys.length, min: Math.min(...__ys), max: Math.max(...__ys), dbg: JSON.stringify({ t: +G.t.toFixed(2), paused: G.paused, tgt: __gb.target && __gb.target.type, hp: __gt.hp | 0, proj: G.projectiles.length, gb: [__gb.x | 0, __gb.y | 0, __gb.alive], gt: [__gt.x | 0, __gt.y | 0, __gt.alive], ord: __gb.order }) }; __gb.alive = false; __gt.alive = false; return out; });
     }
-    say(gbS && gbS.n > 3 && gbS.min > -4 + 1, `ship's shells: a Gunboat firing at a tank on the bank, ${gbS ? gbS.n : 0} shell positions drawn from ${gbS && gbS.min.toFixed(1)} to ${gbS && gbS.max.toFixed(1)} (the water at -4, the riverbed near -24)`);
+    say(gbS && gbS.n > 3 && gbS.min > -4 + 1, `ship's shells: a Gunboat firing at a tank on the bank, ${gbS ? gbS.n : 0} shell positions drawn from ${gbS && gbS.min.toFixed(1)} to ${gbS && gbS.max.toFixed(1)} (the water at -4, the riverbed near -24)${gbS && gbS.n > 3 ? '' : ' ' + (gbS && gbS.dbg)}`);
     // 11. the playable map's edge: taps on the decorative rim's drawn triangles (or on nothing) give no order; taps on the map
     // just inside its edge give one, at the point a ray meets the drawn meshes. Each edge, from just inside to the rim past it.
     const rim = await page.evaluate(() => {
