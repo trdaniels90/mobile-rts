@@ -3405,7 +3405,7 @@ function draw() {
     if (!G || !loadFor || loadFor.g !== G) return;
     if (GT.st === 'wait') {
       if (!loadFor.done) { const h = gtHeap(); if (h != null) GT.peak = Math.max(GT.peak || 0, h); return; }
-      GT.st = 'settle'; GT.at = now; GT.load = loadFor.t; GT.atReady = { missing: G.ground ? G.ground.missing : null, path: RM.groundPath() };
+      GT.st = 'settle'; GT.at = now; GT.playAt = performance.now(); GT.load = loadFor.t; GT.atReady = { missing: G.ground ? G.ground.missing : null, path: RM.groundPath() };
       const yard = G.entities.find((e) => e.kind === 'bld' && e.team === G.me && e.type === 'cy'), st = G.teams[G.me].start;
       if (yard) centerOn(yard.x + 40, yard.y - 30); else if (st) centerOn((st.cx + 0.5) * CELL, (st.cy + 0.5) * CELL);   // (as a new battle opens)
       return;
@@ -3527,7 +3527,12 @@ function draw() {
           L.push(`    ${k} [${net}]${wt}: ${A.n} slices, ${d(A.ms)} (createImageBitmap ${A.cibN || 0} calls ${Math.round(A.cib || 0)} ms as asked${A.skipped ? ', ' + A.skipped + ' structure pictures left uncut' : ''}), worst ${Math.round(A.worst)} ms at ${r(A.worstAt)}${wp}` + (C ? ` · crops ${C.n}: canvases made ${d(C.alloc)}, drawImage ${d(C.draw)}, first 1-px draw of the sheet ${Math.round(C.touch)} ms (${C.touchN}; that call only, not a later decode), worst crop ${Math.round(C.max)} ms (${C.maxPart}) at ${r(C.maxAt)}, ${C.over50} over 50 ms` : ''));
         }
       }
-      if (SPRITE_LAZY) { const Z = SpriteSheets.lazyStats; L.push(`  lazy cutting: ${Z.indexed} pictures indexed at load, ${Z.n} cut when first asked for (${d(Z.ms)} in all, worst ${Math.round(Z.max)} ms at ${r(Z.maxAt)}), all sheets in ${SpriteSheets.doneAt ? r(SpriteSheets.doneAt) : 'not yet'}`); }
+      if (SPRITE_LAZY) { const Z = SpriteSheets.lazyStats; L.push(`  lazy cutting: ${Z.indexed} pictures indexed at load, ${Z.n} cut when first asked for (${d(Z.ms)} in all, worst ${Math.round(Z.max)} ms at ${r(Z.maxAt)}), all sheets in ${SpriteSheets.doneAt ? r(SpriteSheets.doneAt) : 'not yet'}`);
+        // (Codex on 16e274b: what lazy holds (the decoded sheets and normal maps kept, plus the cuts made so far, at 4 bytes a pixel)
+        // against what the eager loaders' cuts of every indexed picture would hold; and the cuts made once the battle was playable)
+        const mb = (px) => (px * 4 / 1048576).toFixed(1) + ' MB', C = Z.cuts, P = GT.playAt || Infinity; let pn = 0, pm = 0, pa = 0;
+        for (let i = 0; i < C.length; i += 2) if (C[i] >= P) { pn++; if (C[i + 1] > pm) { pm = C[i + 1]; pa = C[i]; } }
+        L.push(`  lazy memory: sheets kept ${mb(Z.sheetPx)} + cuts ${mb(Z.cropPx)} (eager would hold ${mb(Z.allPx)} of cuts) · cut after playable: ${pn}${pn ? `, worst ${Math.round(pm)} ms at ${r(pa)}` : ''}${C.length >= 4000 ? ' (list full)' : ''}`); }
       const UP = typeof GLR === 'object' && GLR && GLR.upStats;   // (each picture's first upload to the GPU, by kind: gl.js)
       if (UP && Object.keys(UP).length) L.push('  first uploads to the GPU: ' + Object.entries(UP).map(([k, U]) => `${k} ${U.n}, ${d(U.ms)}, worst ${Math.round(U.max)} ms at ${r(U.at)}`).join(' · '));
       if (BootT.lost) L.push(`  TIMING LIST FULL: ${BootT.lost} startup events past the 4,000 cap were not recorded, so slice counts and job times above are partial (the finish time is not)`);

@@ -524,7 +524,7 @@ const SPRITE_CROP = SPRITE_CUT === 'canvas' || SPRITE_CUT === 'cpu' || SPRITE_CU
 // out of it, with its normal map and shadow, the first time spriteCache2 is asked for its key (models.js sprite() asks
 // before rendering a model; spriteCache2.get and .has are wrapped below, models.js itself unchanged). Structure pictures that
 // lookstructs.js refuses are never indexed.
-const SPRITE_LAZY = SPRITE_CUT === 'lazy', lazyPics = new Map(), lazyStats = { n: 0, ms: 0, max: 0, maxAt: 0, indexed: 0 };
+const SPRITE_LAZY = SPRITE_CUT === 'lazy', lazyPics = new Map(), lazyAny = new Map(), lazyStats = { n: 0, ms: 0, max: 0, maxAt: 0, indexed: 0, sheetPx: 0, cropPx: 0, allPx: 0, cuts: [] };
 if (SPRITE_LAZY) {
   const get0 = spriteCache2.get.bind(spriteCache2), has0 = spriteCache2.has.bind(spriteCache2);
   const cropNow = (src, x, y, w, h) => { const c = mkCanvas(w, h); c.getContext('2d', CROP_CTX).drawImage(src, x, y, w, h, 0, 0, w, h); c._bakedCut = 1; return c; };
@@ -542,12 +542,30 @@ if (SPRITE_LAZY) {
     if (e.length > 7) { s.sh = cropNow(sheet.bmp, e[7], e[8], e[9], e[10]); s.sox = e[11]; s.soy = e[12]; s.sh._ox = e[11]; s.sh._oy = e[12]; if (K > 1) s.sh._k = K; }
     spriteCache2.set(k, s);   // (through lookstructs.js's wrapper, as a cut picture always went)
     const mk = k.slice(0, k.lastIndexOf('|'));
-    if (!spriteAny.has(mk)) spriteAny.set(mk, s);
+    if (!Map.prototype.has.call(spriteAny, mk)) spriteAny.set(mk, s);
     const ms = performance.now() - t0; lazyStats.n++; lazyStats.ms += ms; if (ms > lazyStats.max) { lazyStats.max = ms; lazyStats.maxAt = t0; }
+    lazyStats.cropPx += lazyPx(e, !!sheet.nbmp);
+    if (BootT.on && lazyStats.cuts.length < 4000) lazyStats.cuts.push(t0, ms);   // (#groundtest: each cut's time, so the card can tell startup from play)
     return get0(k);
   };
   spriteCache2.has = (k) => has0(k) || lazyPics.has(k);
+  // (Codex on 16e274b: the eager loaders seeded spriteAny, the stand-in models.js draws when its sprite budget for a frame is
+  // spent and a picture is missing, for every model in a sheet; here a model's first indexed picture is cut the first time
+  // spriteAny is asked for that model, so the stand-in is the same picture the eager loader would have left there.)
+  const anyGet0 = spriteAny.get.bind(spriteAny), anyHas0 = Map.prototype.has.bind(spriteAny);
+  spriteAny.get = (mk) => {
+    const v = anyGet0(mk);
+    if (v !== undefined || !lazyAny.size) return v;
+    const k = lazyAny.get(mk);
+    if (k === undefined) return v;
+    lazyAny.delete(mk);
+    spriteCache2.get(k);
+    return anyGet0(mk);
+  };
+  spriteAny.has = (mk) => anyHas0(mk) || lazyAny.has(mk);
 }
+// (pixels a picture's cuts hold: the picture, its normal map, its shadow)
+function lazyPx(e, nrm) { return e[3] * e[4] * (nrm ? 2 : 1) + (e.length > 7 ? e[9] * e[10] : 0); }
 const isBakedPic = (p) => !!p && ((typeof ImageBitmap !== 'undefined' && p instanceof ImageBitmap) || p._bakedCut === 1);
 const SpriteSheets = (() => {
   let man = null, manP = null, nmanP = null;
@@ -575,7 +593,7 @@ const SpriteSheets = (() => {
   function setHd(on) {
     on = !!(on && HD.on);
     if (on === hdWant) return;
-    hdWant = on; gen++; manP = null; nmanP = null; man = null; loaded.clear(); lazyPics.clear();
+    hdWant = on; gen++; manP = null; nmanP = null; man = null; loaded.clear(); lazyPics.clear(); lazyAny.clear();
     spriteCache2.clear(); spriteAny.clear();
   }
   async function load(name) {
@@ -643,7 +661,14 @@ const SpriteSheets = (() => {
     };
     if (SPRITE_LAZY && gen === g0) {   // (?spritecut=lazy: indexed only, cut when first asked for; the sheet and its normals kept)
       const sheet = { bmp, nbmp, K };
-      for (const e of sh.sprites) { if (skipS && skipS(e[0])) continue; if (!spriteCache2.has(e[0])) { lazyPics.set(e[0], [e, sheet]); lazyStats.indexed++; } }
+      lazyStats.sheetPx += bmp.width * bmp.height + (nbmp ? nbmp.width * nbmp.height : 0);
+      for (const e of sh.sprites) {
+        if (skipS && skipS(e[0])) continue;
+        if (spriteCache2.has(e[0])) continue;
+        lazyPics.set(e[0], [e, sheet]); lazyStats.indexed++; lazyStats.allPx += lazyPx(e, !!nbmp);
+        const mk = e[0].slice(0, e[0].lastIndexOf('|'));
+        if (!spriteAny.has(mk)) lazyAny.set(mk, e[0]);
+      }
       if (HDU && !(hdWant && dir === 'sprites-hd/') && gen === g0) await loadHdu(name, g0);
       if (RM.units && !HDU && !(hdWant && dir === 'sprites-hd/') && gen === g0) await loadRm(name, g0);
       return;

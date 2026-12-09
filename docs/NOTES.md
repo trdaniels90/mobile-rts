@@ -4805,3 +4805,14 @@ before; the ground, crag and sprite bakes' `--check` pass).
   320 cut by the end of the pan (0.05 s in all, worst 3 ms), sheets in 0.5 s after load, playable 3.73 s cold; the staged
   scene as standard (lamp blinks only); a second battle draws, no errors. The card's Start line now says whether each click
   was a tap or the script's (`isTrusted`).
+- **Codex on `16e274b`: lazy's stand-ins, memory and play.** models.js draws `spriteAny` (another facing of the same model) when
+  its per-frame sprite budget is spent; the eager loaders seeded it for every model in a sheet as they cut. Lazy now records each
+  model's first indexed picture and cuts it the first time `spriteAny` is asked for that model (`.get`/`.has` wrapped like
+  `spriteCache2`'s), so the stand-in is the same picture: headless, all 321 models' stand-ins match standard's before a battle
+  is drawn (28 are refused structure pictures in both). Memory (headless, 4 bytes a pixel): lazy keeps the decoded sheets and
+  normal maps, 33 MB for allies0/soviets0/burnt with WebGL (16.5 MB with `?gl=off`, no normal maps), plus its cuts (1.4 MB after
+  two battles), where the eager loaders' cuts of the same pictures hold 20 MB (12.8 MB); a rematch on the same sides adds
+  nothing (594 cuts and the same bytes after river, then after bridge). A battle with more sides keeps one more sheet pair a side
+  (about 11 MB each). Worst single cut 2.2 ms in a battle with every enemy building burning; `?gl=off` draws lazy's canvas crops
+  with no errors. The card now gives lazy's memory (sheets kept, cuts, and what eager would hold) and the cuts made after the
+  battle was playable, with the worst.
