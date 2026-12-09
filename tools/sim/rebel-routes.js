@@ -31,6 +31,15 @@ if (process.argv[2] === '--sum') {
   const gaps = HL.filter((h) => h.nx).map((h) => h.nx.t - h.x.t);
   console.log(`home posts lost: ${HL.length} in ${new Set(HL.map((h) => h.r.game)).size} sides; rebuilt ${HL.filter((h) => h.nx).length} (loss to new post: ${gaps.map((g) => mmss(g)).join(', ') || '-'}; shortest ${gaps.length ? mmss(Math.min(...gaps)) : '-'}); placed while its base was under attack: ${HL.filter((h) => h.nx && h.nx.defending).length}; not rebuilt by the end: ${HL.filter((h) => !h.nx).length}`);
   for (const h of HL) { const d = (h.r.def || []).filter(([t]) => t >= h.x.t && (!h.nx || t <= h.nx.t)); console.log(`    ${h.r.game}: home post lost ${mmss(h.x.t)} (${h.x.how}); attack ${d.map(([t, on]) => `${on ? 'on' : 'off'} ${mmss(t)}`).join(', ') || 'no change'}; new home post ${h.nx ? mmss(h.nx.t) + (h.nx.defending ? ' UNDER ATTACK' : '') : 'none'}`); }
+  // (round 8, maps with bridges) the far bank: scouting, a forward post there, and what transfers out there did when the bridge was contested
+  const BR = rows.filter((r) => r.banks);
+  if (BR.length) {
+    console.log(`far bank (${BR.length} sides): a Rebel ground unit on it ${BR.filter((r) => r.scout.onFar !== null).length}/${BR.length}, median ${mmss(med(BR.map((r) => r.scout.onFar)))} (${BR.map((r) => r.scout.onFarHow || '-').join(', ')}); share uncovered at 5/10/15/20 min (median) ${[5, 10, 15, 20].map((m) => med(BR.map((r) => r.scout.at[m]))).join(' / ')}`);
+    const FP = BR.flatMap((r) => r.posts.filter((p) => p.bank === 'far'));
+    console.log(`Route Posts on the far bank: ${FP.length} in ${BR.filter((r) => r.posts.some((p) => p.bank === 'far')).length}/${BR.length} sides, all legal ${FP.every((p) => p.legal)}; first at ${BR.map((r) => mmss((r.posts.find((p) => p.bank === 'far') || {}).t)).join(', ')}`);
+    const TT = BR.flatMap((r) => r.transfers.filter((x) => x.out > 0)), FT = TT.filter((x) => x.exitBank === 'far'), CT = FT.filter((x) => x.contested);
+    console.log(`transfers out on the far bank: ${FT.length}/${TT.length}; with the bridge contested ${CT.length}: on the attack ${CT.reduce((a, x) => a + (x.hunt || 0), 0)}/${CT.reduce((a, x) => a + x.out, 0)} units, did damage ${CT.filter((x) => x.dmg > 0).length}/${CT.length}, with a kill ${CT.filter((x) => x.kills > 0).length}/${CT.length}`);
+  }
   for (const r of rows) console.log(`  ${r.game}: posts ${r.posts.map((p) => `${mmss(p.t)} way ${p.way}`).join(', ') || 'none'}; linked ${mmss(r.linked)}; transfers ${r.transfers.map((x) => `${mmss(x.t)} ${x.in}->${x.out}${x.out ? ` (hunt ${x.hunt || 0}, hit ${x.engaged || 0})` : ''}`).join(', ') || 'none'}; ${(r.lostAt || []).length ? 'lost ' + r.lostAt.map((x) => `${mmss(x.t)} ${x.how || ''} way ${x.way}`).join(', ') + '; ' : ''}tunnel ${r.pw.tunnel.uses}, fwdexit ${r.pw.fwdexit.uses}; rank ${r.rank}; ${r.end}`);
   process.exit(0);
 }
@@ -38,7 +47,8 @@ const [root, mapsArg = 'bridge,river', minArg = '20', part = '0/1'] = process.ar
 const vm = require('vm'), headless = require(root + '/server/headless.js');
 const [pi, pn] = part.split('/').map(Number);
 const games = [];
-for (const map of mapsArg.split(',')) for (const foe of ['allies', 'soviets']) for (const swap of [false, true]) games.push({ map, a: swap ? foe : 'rebels', b: swap ? 'rebels' : foe, foe, seed: 4100 });
+// FOES=soviets (round 8): only those opponents; SEEDS=n: each game n times with different seeds (the first is the seed used before).
+for (const map of mapsArg.split(',')) for (const foe of (process.env.FOES || 'allies,soviets').split(',')) for (let k = 0; k < (+process.env.SEEDS || 1); k++) for (const swap of [false, true]) games.push({ map, a: swap ? foe : 'rebels', b: swap ? 'rebels' : foe, foe, seed: 4100 + k * 1000, k });
 let thrown = 0, illegal = 0;
 games.forEach((g, gi) => {
   if (gi % pn !== pi) return;
@@ -49,6 +59,24 @@ games.forEach((g, gi) => {
     G.teams.forEach((t) => { t.isAI = true; t.auto = true; });
     var RB = G.teams.find((t) => t.faction === 'rebels'), FO = G.teams.find((t) => t !== RB);
     var X = { posts: [], linked: null, transfers: [], pw: { tunnel: { buy: null, act: null, uses: 0 }, fwdexit: { buy: null, act: null, uses: 0 } }, lost: 0 };
+    // (round 8) The river's banks on a map with bridges: regions of open ground with every bridge deck closed. The Rebels' home bank
+    // is the one their start is on, the far bank the biggest other one. Scouting: the share of far-bank cells the Rebels have
+    // uncovered, and when a Rebel ground unit first stood on the far bank. A transfer's exit is 'contested' when, as its first unit
+    // comes out, an enemy ground unit is in a bridge's zone (rank.js ptInZone) or there was a hit in that zone in the 20 s before.
+    var BANK = null, HOMEB = -1, FARB = -1, FARN = 0;
+    if (G.bridges && G.bridges.length) {
+      const deck = new Uint8Array(NCELLS); for (let c = 0; c < NCELLS; c++) if (G.terr[c] === 5 && G.bridges.some((b) => ptInZone(b, cellX(c) * CELL + CELL / 2, cellY(c) * CELL + CELL / 2))) deck[c] = 1;
+      BANK = new Int16Array(NCELLS).fill(-1); const size = []; let n = 0;
+      for (let c0 = 0; c0 < NCELLS; c0++) { if (BANK[c0] >= 0 || G.block[c0] || deck[c0]) continue; const q = [c0]; BANK[c0] = n; let k = 0;
+        while (q.length) { const c = q.pop(); k++; const x = cellX(c), y = cellY(c); for (let i = 0; i < 4; i++) { const nx = x + DIRS8[i][0], ny = y + DIRS8[i][1]; if (!inMap(nx, ny)) continue; const m = idx(nx, ny); if (BANK[m] >= 0 || G.block[m] || deck[m]) continue; BANK[m] = n; q.push(m); } }
+        size.push(k); n++; }
+      HOMEB = BANK[idx(RB.start.cx, RB.start.cy + 3)] >= 0 ? BANK[idx(RB.start.cx, RB.start.cy + 3)] : BANK[nearestFreeCell(idx(RB.start.cx, RB.start.cy), 6)];
+      FARB = size.map((k, i) => [k, i]).filter(([, i]) => i !== HOMEB).sort((a, b) => b[0] - a[0])[0][1]; FARN = size[FARB];
+      X.banks = { home: size[HOMEB], far: FARN, foeOnFar: BANK[nearestFreeCell(idx(FO.start.cx, FO.start.cy), 6)] === FARB };
+    }
+    var bankOf = (cx, cy) => (!BANK ? null : BANK[idx(cx, cy)] === HOMEB ? 'home' : BANK[idx(cx, cy)] === FARB ? 'far' : 'other');
+    var bridgeHitT = -1e9, zoneFoes = () => !G.bridges ? 0 : G.entities.filter((e) => e.alive && e.kind === 'unit' && !isAirborne(e) && e.team === FO.id && G.bridges.some((b) => ptInZone(b, e.x, e.y))).length;
+    X.scout = { at: {}, onFar: null, onFarHow: null };
     var ab = addBuilding; addBuilding = function (type, team, cx, cy) {
       if (type === 'route' && team === RB) {
         const d = BUILD_DEFS.route, fog = G.fog[RB.id]; let unc = true;
@@ -56,15 +84,15 @@ games.forEach((g, gi) => {
         const clear = routeSpotOk(RB, cx, cy, d), ok = canPlace(RB, 'route', cx, cy, 0);
         const near = buildingsOf(RB.id).some((b) => !b.fwd && b.type !== 'route' && cx <= b.cx + b.w + (b.def.buildRadius || BUILD_RANGE) && cx + d.w >= b.cx - (b.def.buildRadius || BUILD_RANGE) && cy <= b.cy + b.h + (b.def.buildRadius || BUILD_RANGE) && cy + d.h >= b.cy - (b.def.buildRadius || BUILD_RANGE));
         const st = RB.start, fs = FO.start, far = Math.hypot(fs.cx - st.cx, fs.cy - st.cy);
-        X.posts.push({ t: Math.round(G.t), cx, cy, home: +Math.hypot(cx - st.cx, cy - st.cy).toFixed(1), way: +(1 - Math.hypot(fs.cx - cx, fs.cy - cy) / far).toFixed(2), uncovered: unc, clear, near, legal: ok && (near || (unc && clear)), atHome: Math.hypot(cx - st.cx, cy - st.cy) < AI_ROUTE.gap, defending: !!RB.defending });
+        X.posts.push({ t: Math.round(G.t), cx, cy, home: +Math.hypot(cx - st.cx, cy - st.cy).toFixed(1), way: +(1 - Math.hypot(fs.cx - cx, fs.cy - cy) / far).toFixed(2), uncovered: unc, clear, near, legal: ok && (near || (unc && clear)), bank: bankOf(cx, cy), atHome: Math.hypot(cx - st.cx, cy - st.cy) < AI_ROUTE.gap, defending: !!RB.defending });
       }
       const b = ab.apply(this, arguments);
       if (type === 'route' && team === RB && b) b.rrWatch = true;
       if (type === 'route' && team === RB && b) setTimeout0.push(b);
       return b;
     };
-    var re = routeEmerge; routeEmerge = function (team, b, r, c) { const u = re.apply(this, arguments); if (team === RB && !r.gen) { const l = X.transfers[X.transfers.length - 1]; if (l && G.t >= l.t) { l.out++; if (u) { u.rrT = l; u.rrAt = G.t; (l.ids || (l.ids = [])).push(u.id); l.hunt = l.hunt || 0; l.engaged = l.engaged || 0; l.dmg = l.dmg || 0; l.kills = l.kills || 0; } } } return u; };
-    var dm = damage; damage = function (t, amount, wh, attacker) { const hp = t && t.hp; const r = dm.apply(this, arguments); if (attacker && attacker.rrT && G.t - attacker.rrAt < 90 && t && hostile(t.team, RB.id)) { attacker.rrT.dmg += Math.max(0, hp - Math.max(0, t.hp)); if (!attacker.rrEng) { attacker.rrEng = true; attacker.rrT.engaged++; } } return r; };
+    var re = routeEmerge; routeEmerge = function (team, b, r, c) { const u = re.apply(this, arguments); if (team === RB && !r.gen) { const l = X.transfers[X.transfers.length - 1]; if (l && G.t >= l.t) { if (!l.out) { l.exitBank = bankOf(b.cx, b.cy); l.zoneFoes = zoneFoes(); l.zoneHit = Math.round(G.t - bridgeHitT); l.contested = l.zoneFoes > 0 || G.t - bridgeHitT < 20; } l.out++; if (u) { u.rrT = l; u.rrAt = G.t; (l.ids || (l.ids = [])).push(u.id); l.hunt = l.hunt || 0; l.engaged = l.engaged || 0; l.dmg = l.dmg || 0; l.kills = l.kills || 0; } } } return u; };
+    var dm = damage; damage = function (t, amount, wh, attacker) { const hp = t && t.hp; const r = dm.apply(this, arguments); if (t && attacker && t.kind === 'unit' && G.bridges && G.bridges.some((b) => ptInZone(b, t.x, t.y))) bridgeHitT = G.t; if (attacker && attacker.rrT && G.t - attacker.rrAt < 90 && t && hostile(t.team, RB.id)) { attacker.rrT.dmg += Math.max(0, hp - Math.max(0, t.hp)); if (!attacker.rrEng) { attacker.rrEng = true; attacker.rrT.engaged++; } } return r; };
     var X_watch = () => { for (const l of X.transfers) for (const id of l.ids || []) { const u = G.byId.get(id); if (!u || u.rrDone) continue; const age = G.t - u.rrAt;
       if (!u.rrH && age >= 5) { u.rrH = true; if (u.alive && u.order && u.order.type === 'hunt') l.hunt++; }
       if (age >= 90 || !u.alive) u.rrDone = true; } };
@@ -77,6 +105,8 @@ games.forEach((g, gi) => {
       const posts = buildingsOf(RB.id).filter((b) => b.def.route && !b.fwd && b.buildT >= 1);
       if (X.linked === null && posts.length >= 2 && routePartner(RB, posts[0])) X.linked = Math.round(G.t);
       X_watch();
+      if (BANK) { const m = Math.floor(G.t / 60); if (m % 5 === 0 && m > 0 && X.scout.at[m] === undefined) { const fog = G.fog[RB.id]; let k = 0; for (let c = 0; c < NCELLS; c++) if (BANK[c] === FARB && fog[c]) k++; X.scout.at[m] = +(k / FARN).toFixed(2); }
+        if (X.scout.onFar === null) for (const u of unitsOf(RB.id)) if (!isAirborne(u) && BANK[cellOfPos(u.x, u.y)] === FARB) { X.scout.onFar = Math.round(G.t); X.scout.onFarHow = u.routeOut ? 'out of a Route Post' : u.type; break; } }
       if (!!RB.defending !== !!X.defNow) { X.defNow = !!RB.defending; (X.def || (X.def = [])).push([Math.round(G.t), X.defNow ? 1 : 0]); }
       for (const b of G.entities) if (b.rrWatch && b.alive && b.kind === 'bld' && b.team !== RB.id && !b.rrTaken) { b.rrTaken = true; X.lost++; const st = RB.start, fs = FO.start, far = Math.hypot(fs.cx - st.cx, fs.cy - st.cy); (X.lostAt || (X.lostAt = [])).push({ t: Math.round(G.t), how: 'captured', atHome: Math.hypot(b.cx - RB.start.cx, b.cy - RB.start.cy) < AI_ROUTE.gap, way: +(1 - Math.hypot(fs.cx - b.cx, fs.cy - b.cy) / far).toFixed(2) }); }
       for (const k of ['tunnel', 'fwdexit']) { const l = genOf(RB).log.find((x) => x.id === k); if (l && X.pw[k].buy === null) X.pw[k].buy = l.t; }
@@ -88,7 +118,7 @@ games.forEach((g, gi) => {
     for (let i = 0; i < 30 * 60 * +minArg && !run('!!G.over'); i++) { ctx.get('update')(1 / 30); if (i % 15 === 0) run('sample()'); }
   } catch (e) { err = e.message; thrown++; }
   const end = run(`G.over ? 'won by ' + G.teams.filter((t) => t.ally === G.over.winner).map((t) => t.faction).join('+') + ' at ' + Math.round(G.over.t) + ' s' : 'no result at ' + Math.round(G.t) + ' s'`);
-  const id = `${g.a} v ${g.b} on ${g.map}`;
+  const id = `${g.a} v ${g.b} on ${g.map}${g.k ? ` seed ${g.k + 1}` : ''}`;
   const row = JSON.parse(run(`(X.transfers.forEach((l) => delete l.ids), JSON.stringify(Object.assign(X, { rank: genOf(RB).rank, sent: (RB.routeAi || {}).sent || 0 })))`));
   illegal += row.posts.filter((p) => !p.legal).length;
   console.log(`${id}: ${end}${err ? ' ERROR ' + err : ''} (${Math.round((Date.now() - t0) / 1000)} s)`);

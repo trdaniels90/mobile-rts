@@ -6432,8 +6432,8 @@ function updatePowers(team, dt) {
 // The plane takes off from behind its own base and flies straight over the target.
 function launchPower(team, key, x, y) {
   if (!powerReady(team, key)) return false;
-  if (POWERS[key].fac) { if (!genLaunch(team, key, x, y)) return false; team.powers[key] = 0; ptPower(team, key); return true; }   // (General Rank's own powers: rank.js)
-  team.powers[key] = 0; ptPower(team, key);   // (the playtest record, rank.js)
+  if (POWERS[key].fac) { if (!genLaunch(team, key, x, y)) return false; team.powers[key] = 0; ptPower(team, key); ptStrike(team, key, x, y); return true; }   // (General Rank's own powers: rank.js)
+  team.powers[key] = 0; ptPower(team, key); ptStrike(team, key, x, y);   // (the playtest record, rank.js; ptStrike: a strike at a bridge)
   const type = key === 'spy' ? 'spyplane' : key === 'para' ? 'transport' : key === 'cas' ? CAS_PLANE[team.faction] : 'bomber';
   const hx = (team.start.cx + 0.5) * CELL, hy = (team.start.cy + 0.5) * CELL;
   const a = Math.atan2(y - hy, x - hx), back = Math.hypot(x - hx, y - hy) + 260;

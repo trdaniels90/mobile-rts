@@ -16,8 +16,14 @@ const root = process.argv[2];
 const headless = require(root + '/server/headless.js');
 let failed = 0, passed = 0;
 const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (c) passed++; else failed++; };
+// Each world plays the same every run (2026-12-09): the game's randomness seeded per world and the clock held for path finding
+// (world.js clockFix), as playtest.js and drop-test.js do. Before, one check (the Rebel computer using its rebuilt Route Post pair)
+// failed in about 3 of 16 runs: its muster spots are random, and sometimes two of the four Militia reach the entrance more than
+// ROUTE_GATHER (1.2 s) after the others and wait for the next transfer (docs/NOTES.md, Copper Bluffs round 8). RAND=0: unseeded.
+let worldN = 0;
 function world(f0, f1, seed = 7, pre = '') {
   const ctx = headless.load(), run = (s) => vm.runInContext(s, ctx);
+  if (process.env.RAND !== '0') run(`clockFix = 0; (() => { let t = ${(++worldN) * 7919 + (+process.env.GSEED || 0) * 104729}; Math.random = () => { t = (t + 0x6D2B79F5) | 0; let x = Math.imul(t ^ (t >>> 15), t | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; })(); 0`);
   run(`${pre} newWorld('${f0}', 'normal', ${seed}, 0, false, 'bridge', [{ faction: '${f0}', ally: 0, ai: false }, { faction: '${f1}', ally: 1, ai: false }]);
     for (const t of G.teams) { t.isAI = false; t.auto = false; } var A = G.teams[0], B = G.teams[1];
     var step = (s) => { for (let i = 0; i < Math.round(s * 30); i++) update(1 / 30); };

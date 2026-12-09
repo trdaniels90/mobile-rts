@@ -11,6 +11,10 @@
 //  5 Route Post: a Rebel post is legal on uncovered ground across the river, not on the bridge deck or the ford, not on
 //    ground the side has not uncovered, not near an enemy structure, not on a cliff or the river.
 //  6 Save and load: a frozen and thawed world keeps the map id, its fingerprint, the bridge and the ore.
+//  7 The playtest record's strikes at a bridge (round 8, rank.js ptStrike): staged strikes on the deck judged empty, cleared,
+//    stalled and crossed anyway; a strike elsewhere is not recorded.
+//  8 Rebels v Soviets from each start (scripted Rebel player): with the Soviets holding the bridge, a scout sees the far bank from
+//    the near shore (a Skirmisher), a legal forward Route Post goes down there, a squad goes through it and attacks the holders from behind.
 const vm = require('vm');
 const root = require('path').resolve(process.argv[2]);
 const headless = require(root + '/server/headless.js');
@@ -188,6 +192,95 @@ console.log('6 Save and load');
   if (after !== before) console.log('    before ' + before + '\n    after  ' + after);
   w.step(10);
   ok(w.run('G.entities.filter((e) => e.alive).length') > 0, 'the loaded battle runs on');
+}
+
+console.log('7 Playtest record: strikes at the bridge');
+{
+  const w = world('allies', 'soviets');
+  // Staged: the Soviets (side 2) strike the deck while Allied units are on it, in four ways; the record judges each 30 s later.
+  const r = w.J(`(() => { ptRec(); const b = G.bridges[0], mx = (b.a.x + b.b.x) / 2, y = b.a.y, out = {};
+    const put = (n, x) => Array.from({ length: n }, (_, i) => { const u = addUnit('mtank', A, x + i * 10, y + (i % 2 ? 10 : -10)); setGuard(u, u.x, u.y); u.order.hold = true; return u; });
+    // (A destroyed tank may leave crew on the deck: the staging clears every side-1 unit off the bridge.)
+    const sweep = () => { for (const e of unitsOf(A.id)) if (e.alive && ptInZone(b, e.x, e.y)) { e.alive = false; e.hp = 0; } };
+    const run1 = (tag, set, after) => { const us = set(); ptStrike(B, 'barrage', mx, y); if (after) { after(us); sweep(); } const S = G.log.pt.strikes[G.log.pt.strikes.length - 1]; for (let i = 0; i < 31 * 30; i++) update(1 / 30);
+      out[tag] = { n: S.n, res: S.res, killed: S.killed, crossed: S.crossed }; for (const u of us) if (u.alive) kill(u, null); sweep(); for (let i = 0; i < 30; i++) update(1 / 30); sweep(); };
+    run1('empty', () => []);
+    run1('cleared', () => put(3, mx - 30), (us) => { for (const u of us) kill(u, null); });
+    run1('stalled', () => put(2, mx - 20));
+    run1('crossed', () => { const us = put(2, mx - 20); const east = Math.max(b.a.x, b.b.x) + 8 * CELL; commandMove(us, east, y); return us; });
+    // Off the bridge: not recorded.
+    const n0 = G.log.pt.strikes.length; ptStrike(B, 'barrage', (A.start.cx + 0.5) * CELL, (A.start.cy + 0.5) * CELL); out.offBridge = G.log.pt.strikes.length - n0;
+    out.lines = ptLines(G.log.pt).filter((l) => l.startsWith('Strikes at a bridge'));
+    return out; })()`);
+  console.log('    ' + JSON.stringify(r));
+  ok(r.empty.n === 0 && r.empty.res === 'empty', 'a strike on an empty deck: "nobody crossing"');
+  ok(r.cleared.n === 3 && r.cleared.res === 'cleared' && r.cleared.killed === 3, 'units on the deck all killed: "cleared"');
+  ok(r.stalled.n === 2 && r.stalled.res === 'stalled', 'units still on the deck, none across: "stalled"');
+  ok(r.crossed.n === 2 && r.crossed.res === 'crossed' && r.crossed.crossed >= 1, 'units that drove on across: "crossed anyway"');
+  ok(r.offBridge === 0, 'a strike away from the bridge is not recorded');
+  ok(r.lines.length === 1 && /4 \(cleared 1, stalled 1, crossed anyway 1, nobody crossing 1\)/.test(r.lines[0]), 'the debrief line sums them up');
+}
+
+console.log('8 Rebels v Soviets, the bridge held: scout, forward Route Post, out behind them (scripted player, both starts)');
+for (const [f0, f1] of [['rebels', 'soviets'], ['soviets', 'rebels']]) {
+  const w = world(f0, f1, f0 === 'rebels' ? 0 : 1);
+  const r = w.J(`(() => { const RB = G.teams.find((t) => t.faction === 'rebels'), SO = G.teams.find((t) => t !== RB), b = G.bridges[0], out = { start: [RB.start.cx, RB.start.cy] };
+    // The banks: open ground with the deck closed.
+    const deck = new Uint8Array(NCELLS); for (let c = 0; c < NCELLS; c++) if (G.terr[c] === 5) deck[c] = 1;
+    const BANK = new Int16Array(NCELLS).fill(-1), size = []; let n = 0;
+    for (let c0 = 0; c0 < NCELLS; c0++) { if (BANK[c0] >= 0 || G.block[c0] || deck[c0]) continue; const q = [c0]; BANK[c0] = n; let k = 0;
+      while (q.length) { const c = q.pop(); k++; for (let i = 0; i < 4; i++) { const nx = cellX(c) + DIRS8[i][0], ny = cellY(c) + DIRS8[i][1]; if (!inMap(nx, ny)) continue; const m = idx(nx, ny); if (BANK[m] >= 0 || G.block[m] || deck[m]) continue; BANK[m] = n; q.push(m); } }
+      size.push(k); n++; }
+    const HB = BANK[nearestFreeCell(idx(RB.start.cx, RB.start.cy + 3), 6)], FB = size.map((k, i) => [k, i]).filter(([, i]) => i !== HB).sort((p, q) => q[0] - p[0])[0][1];
+    // Ends of the deck: which is the Rebels'.
+    const ends = [b.a, b.b], mine = Math.hypot(b.a.x - (RB.start.cx + 0.5) * CELL, b.a.y - (RB.start.cy + 0.5) * CELL) < Math.hypot(b.b.x - (RB.start.cx + 0.5) * CELL, b.b.y - (RB.start.cy + 0.5) * CELL) ? 0 : 1;
+    const near = ends[mine], far = ends[1 - mine], dir = Math.sign(far.x - near.x), mx = (b.a.x + b.b.x) / 2;
+    // Base: Barracks and a home Route Post.
+    place(RB, 'barracks'); const home = place(RB, 'route');
+    // The Soviets hold the bridge: riflemen and a Heavy Tank on the deck's far half, and a Rebel picket on the near approach (contested).
+    const holders = [0, 1, 2, 3].map((i) => addUnit('rifle', SO, mx + dir * (20 + (i % 2) * 18), b.a.y + (i < 2 ? -14 : 14))).concat([addUnit('htank', SO, far.x + dir * 10, far.y)]);
+    holders.forEach((u) => { setGuard(u, u.x, u.y); u.order.hold = true; });
+    const picket = [0, 1, 2].map((i) => addUnit('militia', RB, near.x - dir * (40 + i * 14), near.y + (i - 1) * 16));
+    commandAttackMove(picket, mx, b.a.y);
+    // Scout: a Skirmisher (sight 7) drives to the near-bank spot 9-20 cells from the bridge (out of the holders' reach) that looks
+    // over the most far-bank ground, and looks across.
+    const sc0 = nearestFreeCell(idx(RB.start.cx, RB.start.cy + 3), 6); let spot = null, best = 0; for (let c = 0; c < NCELLS; c += 1) { if (BANK[c] !== HB || cellX(c) % 2 || cellY(c) % 2 || !connected(sc0, c)) continue; const d = Math.hypot(cellX(c) * CELL - mx, cellY(c) * CELL - b.a.y) / CELL; if (d < 9 || d > 20) continue;
+      let k = 0; for (let dy = -7; dy <= 7; dy++) for (let dx = -7; dx <= 7; dx++) { const x = cellX(c) + dx, y = cellY(c) + dy; if (dx * dx + dy * dy <= 49 && inMap(x, y) && BANK[idx(x, y)] === FB) k++; }
+      if (k > best) { best = k; spot = c; } }
+    const sc = cellCenter(spot), scout = addUnit('skirm', RB, cellCenter(sc0).x, cellCenter(sc0).y); commandMove([scout], sc.x, sc.y);
+    const fog = G.fog[RB.id], farSeen = () => { let k = 0; for (let c = 0; c < NCELLS; c++) if (BANK[c] === FB && fog[c]) k++; return k; };
+    out.farSeen0 = farSeen();
+    let t = 0; for (; t < 240 * 30 && Math.hypot(scout.x - sc.x, scout.y - sc.y) > CELL * 2 && scout.alive; t++) update(1 / 30);
+    for (let i = 0; i < 60; i++) update(1 / 30);
+    out.scoutS = Math.round(t / 30); out.scoutAlive = scout.alive; out.scoutAt = [cellX(spot), cellY(spot)]; out.farSeen = farSeen();
+    // A forward post: uncovered far-bank ground the side may build on, at least 10 cells from the bridge's middle, the nearest such.
+    let fp = null, fd = 1e9; for (let c = 0; c < NCELLS; c++) { if (BANK[c] !== FB || !fog[c]) continue; const x = cellX(c), y = cellY(c), d = Math.hypot(x * CELL - mx, y * CELL - b.a.y) / CELL;
+      if (d < 10 || d >= fd) continue; if (canPlace(RB, 'route', x, y, 0)) { fd = d; fp = [x, y]; } }
+    out.fwd = fp; out.fwdFromBridge = fp ? +fd.toFixed(1) : null;
+    if (!fp) return out;
+    out.legal = canPlace(RB, 'route', fp[0], fp[1], 0) && [0, 1].every((dy) => [0, 1].every((dx) => BANK[idx(fp[0] + dx, fp[1] + dy)] === FB));
+    const P2 = addBuilding('route', RB, fp[0], fp[1]); P2.buildT = 1; updatePower();
+    out.linked = routePartner(RB, home) === P2;
+    // The squad goes in at home while the bridge is still fought over, comes out behind the holders and attacks them.
+    const sq = [0, 1, 2, 3].map((i) => addUnit('militia', RB, home.x + (i - 1.5) * 12, home.y + 44)).concat([0, 1].map((i) => addUnit('rcrew', RB, home.x + (i - 0.5) * 14, home.y + 58)));
+    routeOf(RB).ready = 0; commandRoute(sq, home);
+    const hp0 = holders.reduce((a, u) => a + Math.max(0, u.hp), 0), outs = () => unitsOf(RB.id).filter((u) => u.routeOut);
+    let te = 0; for (; te < 90 * 30 && !outs().length; te++) update(1 / 30);
+    out.emergeS = Math.round(te / 30); out.out = outs().length;
+    out.contested = holders.filter((u) => u.alive && ptInZone(b, u.x, u.y)).length + ' holders in the bridge zone, picket alive ' + picket.filter((u) => u.alive).length;
+    for (let i = 0; i < 60; i++) update(1 / 30);
+    out.left = sq.filter((u) => u.alive).map((u) => (typeof u.type === 'string' ? u.type : u.type.id) || '?').join(', ') || 'none'; out.out = outs().length; out.outOnFar = outs().filter((u) => BANK[cellOfPos(u.x, u.y)] === FB).length;
+    const live = holders.filter((u) => u.alive); commandAttackMove(outs(), live.length ? live[0].x : mx, live.length ? live[0].y : b.a.y);
+    for (let i = 0; i < 45 * 30; i++) update(1 / 30);
+    out.dmg = Math.round(hp0 - holders.reduce((a, u) => a + Math.max(0, u.alive ? u.hp : 0), 0)); out.killed = holders.filter((u) => !u.alive).length + '/' + holders.length;
+    out.squadAlive = outs().filter((u) => u.alive).length + '/' + sq.length; out.postAlive = P2.alive;
+    return out; })()`);
+  console.log(`    Rebels at ${r.start}: ` + JSON.stringify(r));
+  const tag = `Rebels at ${r.start} (${f0 === 'rebels' ? 'side 1' : 'side 2'})`;
+  ok(r.scoutAlive && r.farSeen >= r.farSeen0 + 15, `${tag}: a Skirmisher scouts the far bank from the near shore (${r.farSeen0} -> ${r.farSeen} far-bank cells uncovered, ${r.scoutS} s walk)`);
+  ok(!!r.fwd && r.legal && r.linked, `${tag}: a legal forward Route Post on the far bank at ${r.fwd} (${r.fwdFromBridge} cells from the bridge), linked to the home post`);
+  ok(r.out >= 4 && r.outOnFar === r.out, `${tag}: the squad comes out on the far bank (${r.out} of 6 out after ${r.emergeS} s, all on the far bank; left at home for the next transfer: ${r.left} (slower, missed the ${'1.2'} s gather); contested: ${r.contested})`);
+  ok(r.dmg > 0, `${tag}: and attacks the bridge holders from behind (damage ${r.dmg}, holders killed ${r.killed}, squad alive ${r.squadAlive}, post standing ${r.postAlive})`);
 }
 
 console.log(`${passed} ok, ${failed} failed: ${failed ? 'FAIL' : 'PASS'}`);

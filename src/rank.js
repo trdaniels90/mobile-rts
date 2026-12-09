@@ -202,7 +202,7 @@ const paraNodeDesc = () => { const a = GEN_DROPS[genDropRule()]; return `Bigger 
 function ptRec() {
   if (!G || !G.log) return null;
   return G.log.pt || (G.log.pt = { pace: G.pace || 'control', drop: G.drop || '32', map: G.mapId || null, sides: G.teams.map((t) => t.faction),
-    combat: null, first: G.teams.map(() => ({ r3: null, cap: null })), uses: [], drops: [], refineries: [] });
+    combat: null, first: G.teams.map(() => ({ r3: null, cap: null })), uses: [], drops: [], refineries: [], strikes: [] });
 }
 function ptCombat(t, attacker) {
   const P = G && G.log && (G.log.pt || (attacker ? ptRec() : null));
@@ -225,6 +225,45 @@ function ptRefinery(e, attacker) {
   if (!by) return;
   P.refineries.push({ t: Math.round(G.t * 10) / 10, side: e.team, by: attacker ? attacker.team : e.dropHit.side, drop: by, blow: !!(attacker && attacker.dropId) });
 }
+// Strikes at a bridge (round 8, Copper Bluffs playtest): a damaging strike (Bombing Run, Close Air Support, Artillery or Saturation
+// Barrage) whose area touches a bridge's zone (the deck and PT_BRIDGE.end cells beyond each end, PT_BRIDGE.side cell either side) is
+// recorded with the caster's enemies on the ground in the zone at that moment. For PT_BRIDGE.judge s each of them is watched: one
+// that gets past the far end (from its own side's end) has crossed. Then it is judged: nobody was crossing (empty); someone crossed
+// anyway (crossed); none crossed and none of them is left in the zone (cleared: killed or turned back); none crossed and some of them are still
+// there (stalled). Plain data in G.log.pt.strikes (saved, sent with the debrief, in the match report).
+const PT_STRIKE = { bomb: 3 * 24, cas: 0, barrage: 0, saturate: 0 }, PT_BRIDGE = { end: 3, side: 1, judge: 30, past: 2 };
+// Where a point lies along bridge b: [along the deck from a in px, sideways distance in px, deck length].
+function ptAlong(b, x, y) {
+  const dx = b.b.x - b.a.x, dy = b.b.y - b.a.y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, px = x - b.a.x, py = y - b.a.y;
+  return [px * ux + py * uy, Math.abs(px * uy - py * ux), L];
+}
+const ptInZone = (b, x, y, pad = 0) => { const [s, d, L] = ptAlong(b, x, y), E = PT_BRIDGE.end * CELL + pad; return s > -E && s < L + E && d < (b.w || CELL * 3) / 2 + PT_BRIDGE.side * CELL + pad; };
+function ptStrike(team, key, x, y) {
+  const P = G && G.log && G.log.pt; if (!P || !(key in PT_STRIKE) || !G.bridges || !G.bridges.length) return;
+  const r = PT_STRIKE[key] || (POWERS[key] && POWERS[key].r) || 3 * CELL;
+  const bi = G.bridges.findIndex((b) => ptInZone(b, x, y, r));
+  if (bi < 0) return;
+  const b = G.bridges[bi], ids = [];
+  for (const e of G.entities) if (e.alive && e.kind === 'unit' && !isAirborne(e) && hostile(team.id, e.team) && ptInZone(b, e.x, e.y)) {
+    const st = G.teams[e.team].start, home = ptAlong(b, (st.cx + 0.5) * CELL, (st.cy + 0.5) * CELL)[0] < ptAlong(b, b.b.x, b.b.y)[0] / 2 ? 0 : 1;   // (0: its side is the a end)
+    ids.push([e.id, home, ptPast(b, e, home) ? 1 : 0]);
+  }
+  (P.strikes || (P.strikes = [])).push({ t: Math.round(G.t * 10) / 10, side: team.id, key, bridge: bi, n: ids.length, ids, crossed: 0, res: null });
+}
+function ptPast(b, e, home) { const [s, , L] = ptAlong(b, e.x, e.y), m = PT_BRIDGE.past * CELL; return home === 0 ? s > L + m : s < -m; }
+function ptStrikesTick() {
+  const P = G && G.log && G.log.pt; if (!P || !P.strikes || !P.strikes.length) return;
+  for (const S of P.strikes) {
+    if (S.res) continue;
+    const b = G.bridges[S.bridge]; if (!b) { S.res = 'empty'; continue; }
+    for (const r of S.ids) { const e = G.byId.get(r[0]); if (!r[2] && e && e.alive && ptPast(b, e, r[1])) { r[2] = 2; S.crossed++; } }
+    if (G.t - S.t < PT_BRIDGE.judge) continue;
+    // (Only the units on the bridge when it struck: newcomers and crew from its wrecks do not make it "stalled".)
+    const left = S.ids.some((r) => { const e = G.byId.get(r[0]); return e && e.alive && ptInZone(b, e.x, e.y); });
+    S.killed = S.ids.filter((r) => { const e = G.byId.get(r[0]); return !e || !e.alive; }).length;
+    S.res = !S.n ? 'empty' : S.crossed ? 'crossed' : left ? 'stalled' : 'cleared';
+  }
+}
 // In words, one line each (the debrief; the test tools print the same).
 function ptLines(P) {
   if (!P) return [];
@@ -234,6 +273,8 @@ function ptLines(P) {
   P.first.forEach((f, i) => L.push(`${side(i)}: first rank-3 power ${f.r3 ? `${f.r3.name} ${mm(f.r3.t)}` : 'none'}; first capstone ${f.cap ? `${f.cap.name} ${mm(f.cap.t)}` : 'none'}`));
   L.push(`Drops: ${P.drops.length ? P.drops.map((d) => `${side(d.side)} ${d.n} at ${mm(d.t)}`).join('; ') : 'none'}`);
   L.push(`Refineries destroyed by a drop: ${P.refineries.length ? P.refineries.map((r) => `${side(r.side)}'s at ${mm(r.t)} (drop ${r.drop}${r.blow ? '' : ', finished by others'})`).join('; ') : 'none'}`);
+  const SK = P.strikes || [], res = (k) => SK.filter((x) => x.res === k).length, KN = { bomb: 'Bombing Run', cas: 'Close Air Support', barrage: 'Artillery Barrage', saturate: 'Saturation Barrage' };
+  L.push(`Strikes at a bridge: ${SK.length ? `${SK.length} (cleared ${res('cleared')}, stalled ${res('stalled')}, crossed anyway ${res('crossed')}, nobody crossing ${res('empty')}${SK.some((x) => !x.res) ? `, ${SK.filter((x) => !x.res).length} still being judged` : ''}): ` + SK.map((x) => `${side(x.side)} ${KN[x.key] || x.key} at ${mm(x.t)} on ${x.n} ${x.res || 'judging'}${x.n ? ` (${x.killed || 0} killed, ${x.crossed} crossed)` : ''}`).join('; ') : 'none'}`);
   return L;
 }
 // The target cue: a mark on the ground (art.js 'warn') seen by whoever sees the spot, and always by the caster's side (netcore warnTeam).
@@ -360,6 +401,7 @@ function updateSeize(u, dt) {
 // --- Each tick (world.js update, the side that simulates) ------------------------------------------------------------------
 function updateGen(dt) {
   if (!GENERALS || G.remote) return;
+  if (G.log && G.log.pt && G.log.pt.strikes && G.log.pt.strikes.length && (G.ptStrikeT = (G.ptStrikeT || 0) - dt) <= 0) { G.ptStrikeT = 1; ptStrikesTick(); }   // (the playtest record's bridge strikes)
   for (const t of G.teams) if (t && t.isAI && !t.out && typeof aiGeneral === 'function' && (t.genAiT = (t.genAiT || 0) - dt) <= 0) { t.genAiT = 2; aiGeneral(t); }   // (ai.js)
   for (const e of G.entities) {
     if (!e.alive) continue;

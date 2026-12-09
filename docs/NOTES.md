@@ -5334,3 +5334,38 @@ at the base commit, the crags now are too (the painter source changed). `tools/b
 A single-file build loads the map's pictures from beside the page (`tpack/`, `textures/`, `pics/`, `grounds/bluffs`...): an
 artifact build must publish them too. Over `file://` the pack's pictures cannot load and the map draws with the old bridge and
 ground (a test-only case; the game is always served over http(s)).
+
+### Round 8 (2026-12-09, PRIVATE, release hold): swapped-start Rebel test, strikes at the bridge, the ore under rocks
+
+Kept as they were: Copper Bluffs bridge-only, candidate pacing, the 20 / 22 / 24 Airborne progression, the warning's inner line
+optional. Not applied: the ore correction below (a proposal) and any change to the Route Post gather (needs Taylor).
+
+**Strikes at a bridge (playtest record).** rank.js `ptStrike` (called from world.js `launchPower`, both paths) records a damaging
+strike (Bombing Run at 3 cells, Close Air Support, Artillery and Saturation Barrage at their radius) whose area touches a bridge's
+zone (`PT_BRIDGE`: the deck plus 3 cells past each end, 1 cell either side), with the caster's enemies on the ground in the zone.
+`ptStrikesTick` (every second) marks a unit crossed once it is 2 cells past the far end, and judges 30 s later: empty (nobody
+crossing), crossed (someone crossed anyway), stalled (some of those units still in the zone), cleared (all killed or turned
+back). Units that arrive later, and crew from its wrecks, do not count. In the debrief (`ptLines`), the match report and the
+playtest summary (`tools/sim/playtest.js`, which also counts each faction's own Refineries lost to drops; `SEEDS=n`).
+
+**Swapped-start Rebel test** (`tools/sim/bluffs.js` section 8, scripted player, both starts, the bridge held by 4 Soviet riflemen
+and a Heavy Tank, a Rebel picket contesting it): a Skirmisher walks to the near-bank spot that looks over the most far-bank ground
+(7-9 s) and uncovers 23-25 far-bank cells; the nearest legal far-bank Route Post is 11 cells from the bridge (Rebels at 34,34:
+cell 65,44) or 18.7 (Rebels at 79,82: 42,60), linked; the squad goes in at home and comes out on the far bank 7 s later behind the
+holders and attacks (damage 211 / 77). Only the 4 Militia came out: the 2 Rocket Crews (speed 32) reached the post after the
+1.2 s gather had closed and wait for the next transfer (45 s). The AI measurement (`rebel-routes.js`, `FOES=soviets SEEDS=3`):
+see the round 8 report.
+
+**The Route Post test that failed sometimes** (generals.js, about 3 runs in 16): not the wall clock but unseeded `Math.random`.
+The AI's random muster spots sometimes put 2 of 4 Militia more than `ROUTE_GATHER` (1.2 s) behind the others; they missed the
+group and waited 45 s. generals.js now seeds `Math.random` per world and holds `clockFix = 0` (134 / 134 on three seeds). A game
+fix for Taylor to decide: keep the gather open while squad mates already ordered in are still walking to the post (with a cap).
+
+**Nine resource cells under drawn rocks** (map-check): (14,48), (13,50), (88,63), (101,66), (100,67), (89,68), (90,71),
+(91,71), (92,71), all ore (375 each) on plateau tops at the crag rim; 3,375 of 125,625 credits on the map, 750 near the NW start
+and 2,625 near the SE start. Smallest Copper Bluffs-only correction (proposed, not applied): `oreClear: [...]` on `MAPS.bluffs`
+and, in world.js `genLayoutMap` after the ore is placed, `for (const [x, y] of m.oreClear || []) { const c = idx(x, y); G.ore[c] = 0;
+if (G.gem) G.gem[c] = 0; }`; then rebake the map's ground and crags.
+
+**Twin Lakes** (`bridges.js`, pre-existing, also at the round 7 base): "captures it (not repaired)" fails; "its Engineer walks
+over and rebuilds the span" failed in round 7 and passed this time.
