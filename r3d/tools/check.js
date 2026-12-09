@@ -434,15 +434,21 @@ const { chromium } = require('playwright');
       marks.push(await page.evaluate((kind) => {
         const m = R3D.world.placeMark, c = document.getElementById('game'), x = c.getContext('2d'), k = c.width / R3D.drawnView().W;
         if (!m) return { kind, drawn: false };
-        const [px, py] = kind === 'rally' ? [m.at[0] + 3, m.at[1] - 11] : m.edge;
+        // (rally: the flag; a power: each point of its circle on screen, the battlefield's part of it, left of the sidebar)
+        const { W, H } = R3D.drawnView(), sb = document.getElementById('sidebar'), right = sb && sb.offsetWidth < W * 0.6 ? W - sb.offsetWidth : W;
+        const pts = kind === 'rally' ? [[m.at[0] + 3, m.at[1] - 11]] : m.pts.filter(([a, b]) => a > 4 && b > 44 && a < right - 4 && b < H - 4);
+        const red = (d, i) => d[i] > 200 && d[i + 1] < 130, green = (d, i) => d[i + 1] > 180 && d[i] < 140;
         let hit = 0;
-        const d = x.getImageData(Math.round(px * k) - 3, Math.round(py * k) - 3, 7, 7).data;
-        for (let i = 0; i < d.length; i += 4) if (kind === 'rally' ? d[i + 1] > 180 && d[i] < 140 : d[i] > 200 && d[i + 1] < 130) hit++;
+        for (const [px, py] of pts) {
+          const d = x.getImageData(Math.round(px * k) - 3, Math.round(py * k) - 3, 7, 7).data;
+          let any = false; for (let i = 0; i < d.length; i += 4) if (kind === 'rally' ? green(d, i) : red(d, i)) any = true;
+          if (any) hit++;
+        }
         G.place = null;
-        return { kind, drawn: true, r: m.r, hit };
+        return { kind, drawn: true, r: m.r, n: pts.length, hit };
       }, kind));
     }
-    say(marks.every((m) => m.drawn && m.hit > 0), `placement marks: ${marks.map((m) => `${m.kind} ${m.drawn ? (m.r ? 'r ' + m.r + ', ' : '') + m.hit + ' marked pixels where projected' : 'not drawn'}`).join('; ')}`);
+    say(marks.every((m) => m.drawn && m.n > 0 && m.hit >= m.n * 0.5), `placement marks: ${marks.map((m) => `${m.kind} ${m.drawn ? (m.r ? 'radius ' + m.r + ', ' : '') + m.hit + ' of ' + m.n + ' projected points on screen marked' : 'not drawn'}`).join('; ')} (a power's circle is dashed)`);
     // 11. the playable map's edge: taps on the decorative rim's drawn triangles (or on nothing) give no order; taps on the map
     // just inside its edge give one, at the point a ray meets the drawn meshes. Each edge, from just inside to the rim past it.
     const rim = await page.evaluate(() => {

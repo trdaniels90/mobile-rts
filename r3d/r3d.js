@@ -2030,10 +2030,11 @@ const R3D = (() => {
     const r = p.guard ? Math.max(...p.guard.filter((u) => u.alive).map(guardReach), CELL) : p.power === 'spy' ? POWERS.spy.reveal * CELL : p.power === 'cas' ? POWERS.cas.r : p.power === 'para' || p.power === 'assault' ? 40 : 60;
     ctx.strokeStyle = p.guard ? '#5ee060' : '#ff5a4a';
     ctx.setLineDash([6, 4]);
-    line(Array.from({ length: 65 }, (_, i) => [p.x + Math.cos(i / 64 * 6.2832) * r, p.y + Math.sin(i / 64 * 6.2832) * r]));
+    const circ = Array.from({ length: 65 }, (_, i) => [p.x + Math.cos(i / 64 * 6.2832) * r, p.y + Math.sin(i / 64 * 6.2832) * r]);
+    line(circ);
     ctx.setLineDash([]);
     line(seg(p.x - 10, p.y, p.x + 10, p.y, 4)); line(seg(p.x, p.y - 10, p.x, p.y + 10, 4));
-    world.placeMark = { kind: p.guard ? 'guard' : p.power, r, at: S(p.x, p.y, 0).slice(0, 2), edge: S(p.x + r, p.y).slice(0, 2) };
+    world.placeMark = { kind: p.guard ? 'guard' : p.power, r, at: S(p.x, p.y, 0).slice(0, 2), pts: circ.map(([x, z]) => S(x, z).slice(0, 2)) };
   }
   const STATS_ON = /r3dstats/.test(qs);
   // frame intervals over the last 2 s (paused battles, hidden tabs and hitches over 250 ms are left out)
