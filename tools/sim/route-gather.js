@@ -1,4 +1,5 @@
-// Route Post gather, A/B (round 9, PRIVATE: local branch rebels-art). Headless, Copper Bluffs, the Rebels from each start.
+// Route Post gather, A/B (round 9, PRIVATE: local branch rebels-art). Round 10: B + C (wait 4, stuck 1) is the game's default now
+// (data.js ROUTE; ?gather=a in the address for A); this script still sets each variant itself. Headless, Copper Bluffs, the Rebels from each start.
 // A: ROUTE.wait = 0, today's rule (the group leaves ROUTE_GATHER = 1.2 s after the last one went in).
 // B: ROUTE.wait = 4, the capped gather (world.js routeWaiting): it also waits for squad mates of the same route order still on their
 //    way, at most 4 s from the first one in; it leaves at once when full or when none of them is still coming.
@@ -51,6 +52,8 @@ function world(rebSide, wait, stuck, seed) {
 }
 // (strung out as a squad on the move: the Militia about 3 cells from the post, the slower Rocket Crews about 6)
 const SQUAD = `[0, 1, 2, 3].map((i) => mk('militia', (i - 1.5) * 14, 3 * CELL)).concat([0, 1].map((i) => mk('rcrew', (i - 0.5) * 16, 6 * CELL)))`;
+module.exports = { world, SQUAD };
+if (require.main !== module) return;   // (route-obstacle.js uses world() and SQUAD)
 const sum = (r) => `${r.log.map((l) => `[${l.went.join('+')} after ${l.gather} s]`).join(' ')}; all ${r.n} out ${r.all < 0 ? 'never' : 'after ' + r.all + ' s'}`;
 const res = {};
 for (const side of [0, 1]) for (const [V, wait, stuck] of [['A', 0, 0], ['B', 4, 0], ['A+stuck', 0, 1], ['B+stuck', 4, 1]]) {

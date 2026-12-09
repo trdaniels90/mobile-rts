@@ -6216,8 +6216,46 @@ function updateRouteEnter(u) {
   const q = routePartner(team, p);
   if (!q) { setGuard(u, u.x, u.y); return; }
   const d = Math.hypot(p.x - u.x, p.y - u.y), settled = !u.dest && !u.needPath, reach = CELL * (Math.max(p.w, p.h) / 2 + 1.2);
-  if (d < reach || ((settled || (ROUTE.stuck && u.stuckN >= 1)) && d < reach + CELL * 1.5)) { routeEnter(team, u, p, q); return; }   // (not in yet: waits by the post)
-  if (settled || (u.dest && Math.hypot(u.dest.x - p.x, u.dest.y - p.y) > CELL * 2)) goTo(u, p.x, p.y);
+  const near = (settled || (ROUTE.stuck && u.stuckN >= 1)) && d < reach + CELL * 1.5;
+  if (d < reach || (near && routeLineClear(u, p))) { routeEnter(team, u, p, q); return; }   // (not in yet: waits by the post)
+  // Close but behind something (another building, a wall, two buildings touching at a corner): walk round to a free cell beside the post
+  // it can reach (path-finding to the post's centre can end in a pocket like that). At most every 2 s; walled in, it finds none and stays.
+  // (along the search's own steps, cell centre to cell centre: a straight hop can catch on a building's corner)
+  if (near && G.t >= (u.routeSideT || 0)) { u.routeSideT = G.t + 2; const way = routeSideWay(u, p); if (way) { u.dest = way[way.length - 1]; u.path = way; u.pathIdx = 0; u.needPath = false; u.stuckN = 0; return; } }
+  if (settled || (u.dest && Math.hypot(u.dest.x - p.x, u.dest.y - p.y) > reach)) goTo(u, p.x, p.y);
+}
+// The way to the nearest free cell touching the post (its sides or corners) that the unit can walk to: 4-way steps over free cells,
+// within 8 cells of the post, at most 600 cells looked at. The cell centres along it, or null when there is none.
+function routeSideWay(u, p) {
+  const s = cellOfPos(u.x, u.y), from = new Map([[s, -1]]), q = [s], mx = p.cx + p.w / 2, my = p.cy + p.h / 2;
+  for (let i = 0; i < q.length && i < 600; i++) {
+    const c = q[i], x = cellX(c), y = cellY(c);
+    if (c !== s && x >= p.cx - 1 && x <= p.cx + p.w && y >= p.cy - 1 && y <= p.cy + p.h) {
+      const way = []; for (let k = c; k !== s; k = from.get(k)) way.unshift(cellCenter(k));
+      return way;
+    }
+    for (const [dx, dy] of DIRS8.slice(0, 4)) {
+      const nx = x + dx, ny = y + dy;
+      if (!inMap(nx, ny) || Math.abs(nx + 0.5 - mx) > 8 || Math.abs(ny + 0.5 - my) > 8) continue;
+      const n = idx(nx, ny);
+      if (!from.has(n) && freeCell(n)) { from.set(n, c); q.push(n); }
+    }
+  }
+  return null;
+}
+// The guard on entering from beyond normal reach (a unit settled by the post, or with the stuck rule one wedged there): nothing that
+// blocks movement (a building other than the post, a wall, a cliff, water) on the straight line from the unit to the post's edge, so a unit
+// held behind an obstacle, or walled in, is not let in through it (round 10; before, a settled one was, under A as well).
+function routeLineClear(u, p) {
+  // (to the nearest point of the post's footprint, not its centre: a unit by one of its corners has another building on the line to the centre)
+  const x0 = p.cx * CELL + 1, y0 = p.cy * CELL + 1, tx = Math.min(Math.max(u.x, x0), x0 + p.w * CELL - 2), ty = Math.min(Math.max(u.y, y0), y0 + p.h * CELL - 2);
+  const dx = tx - u.x, dy = ty - u.y, n = Math.ceil(Math.hypot(dx, dy) / (CELL / 4));
+  for (let i = 1; i < n; i++) {
+    const c = cellOfPos(u.x + dx * i / n, u.y + dy * i / n);
+    if (G.bld[c] === p.id) return true;   // (reached the post's own cells)
+    if (G.block[c] || G.bld[c] || (G.wallN && softBlocks(c))) return false;
+  }
+  return true;
 }
 function routeEnter(team, u, p, q) {
   const R = routeOf(team);
@@ -6467,7 +6505,7 @@ function launchPower(team, key, x, y) {
   // General Rank bombers (rank.js): the Allies' Heavy Bombing Run along a marked corridor; the Soviets' Carpet Bombing, two bombers over a marked area.
   const BP = key === 'bomb' && genActive(team) && genPowerNode(team, 'bomb') ? (team.faction === 'soviets' ? 'carpet' : 'corridor') : null;
   const planes = key === 'para' && hasUpgrade(team, 'para2') ? [0, 1] : key === 'cas' ? [0, 1, 2].slice(0, casPlanes(team)) : BP === 'carpet' ? [0, 1] : [0];
-  const strike = key === 'cas' ? { team: team.id, n: planes.length, lost: 0 } : null;   // (casLost: all shot down, a longer recharge)
+  const strike = key === 'cas' ? { team: team.id, n: planes.length, lost: 0, x, y, wr: 0 } : null;   // (x, y, wr: the warning ring, POWERS.cas.warn)   // (casLost: all shot down, a longer recharge)
   if (team.powerPen) delete team.powerPen[key];
   for (const i of planes) {
     const cas = key === 'cas', side = cas ? [0, 60, -60][i] : BP === 'carpet' ? [-45, 45][i] : i ? 70 : 0, lag = cas ? (i ? 45 : 0) : i ? 50 : 0, nx = -Math.sin(a) * side, ny = Math.cos(a) * side;
@@ -6477,6 +6515,9 @@ function launchPower(team, key, x, y) {
     u.flight = { key, tx: x + nx, ty: y + ny, done: false, bombs: 0, bombT: 0 };
     if (BP) { const C = POWERS.bomb[BP], len = BP === 'carpet' ? C.r * 2 : C.len; Object.assign(u.flight, { n: C.bombs, from: -len / 2, gap: len / C.bombs / u.def.speed }); }
     if (cas) Object.assign(u.flight, { ax: x + nx, ay: y + ny, pass: 0, msl: u.def.msl.ammo, fired: 0, mslT: 0, gunDone: false, phase: 'in', strike });
+    // (the ring: what the plane may pick, POWERS.cas.r round its part of the area, and the gun's rounds walked up to half its walk past
+    // that target and their blast, and half a cell for the target's size)
+    if (cas) strike.wr = Math.max(strike.wr, Math.ceil(Math.abs(side) + POWERS.cas.r + u.def.gun.walk / 2 + u.def.gun.splash + CELL / 2));
   }
   if (BP) {   // the target cue, from now until the bombs fall
     const C = POWERS.bomb[BP], eta = Math.max(C.warn, (Math.hypot(x - hx, y - hy) + 260 - (BP === 'carpet' ? C.r : C.len / 2)) / UNIT_DEFS.bomber.speed);
@@ -6528,19 +6569,33 @@ function updateCas(u, dt) {
   u.x += Math.cos(u.face) * d.speed * dt; u.y += Math.sin(u.face) * d.speed * dt;
   past = (u.x - f.ax) * Math.cos(u.face) + (u.y - f.ay) * Math.sin(u.face);
   if (f.phase === 'in' && !G.remote) {
+    // The A/B warning (POWERS.cas.warn, off by default): a ring over the whole area the strike's planes can hit, warn s before the first
+    // shot. Each plane of the strike works out how soon it could fire on its first run: missiles at a vehicle or building within the ring
+    // once it is within the missiles' range of its part of the area, the gun at anything within the gun's; at the latest warn s before it
+    // is over its part. (Never later than warn s; earlier when something inside the ring is still on its way into the area.) The
+    // first to come within warn s puts the ring down (sooner than warn s when the flight is shorter: at once).
+    const S = f.strike;
+    if (P.warn && S && !S.warnT && !f.pass) {
+      // (it looks for targets only once within the missiles' range of its part of the area: then missiles at once, the gun when in range)
+      const look = Math.max(0, -past - d.msl.range) / d.speed; let eta = -past / d.speed;
+      // (anything already inside the ring counts: a column walking into the area would otherwise be found too late for the full warn s)
+      for (const e of casFoes(u, S.x, S.y, S.wr)) eta = Math.min(eta, e.kind === 'bld' || e.cls === 'veh' ? look : Math.max(look, (Math.hypot(e.x - u.x, e.y - u.y) - d.gun.range) / (d.speed + (e.kind === 'unit' ? e.def.speed || 0 : 0))));   // (a unit may be walking toward it)
+      if (eta <= P.warn) { const lead = Math.max(0, eta); S.warnT = G.t; S.warnLead = lead;
+        genWarn(teamOf(u), { shape: 'circle', x: S.x, y: S.y, r: S.wr, life: lead + 1.5, lead, say: 'Warning: air strike incoming' }); }
+    }
     const foes = past > -d.msl.range && past < 40 ? casFoes(u, f.ax, f.ay, P.r) : null;
     // Missiles: perPass a run, at targets ahead of it, a different one each where it can.
     if (foes && f.msl > 0 && f.fired < d.msl.perPass && (f.mslT -= dt) <= 0) {
       const ahead = foes.filter((e) => Math.abs(angDiff(u.face, Math.atan2(e.y - u.y, e.x - u.x))) < 1.1 && Math.hypot(e.x - u.x, e.y - u.y) <= d.msl.range);
       const shot = f.shot || (f.shot = []);
       const t = casPick(u, ahead.filter((e) => e.kind === 'bld' || e.cls === 'veh'), new Set(shot.map((id) => G.byId.get(id)).filter(Boolean)));
-      if (t) { fireWeapon(u, d.msl, t); f.msl--; f.fired++; f.mslT = d.msl.rof; shot.push(t.id); if (shot.length > 6) shot.shift(); }
+      if (t) { fireWeapon(u, d.msl, t); f.msl--; f.fired++; f.mslT = d.msl.rof; shot.push(t.id); if (shot.length > 6) shot.shift(); if (S && !S.shotT) S.shotT = G.t; }
     }
     // The gun: one run a pass, at the best target nearly dead ahead and within reach.
     if (foes && !f.gunDone && !u.strafe) {
       const ahead = foes.filter((e) => { const dd = Math.hypot(e.x - u.x, e.y - u.y); return dd <= d.gun.range && dd > 40 && Math.abs(angDiff(u.face, Math.atan2(e.y - u.y, e.x - u.x))) < CAS_AHEAD; });
       const t = casPick(u, ahead);
-      if (t) { startStrafe(u, t); f.gunDone = true; }
+      if (t) { startStrafe(u, t); f.gunDone = true; if (S && !S.shotT) S.shotT = G.t; }
     }
   }
   if (f.phase === 'in' && past > CAS_OUT) {

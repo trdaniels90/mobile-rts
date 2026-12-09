@@ -503,7 +503,7 @@ const POWERS = {
   bomb: { name: 'Bombing Run',  charge: 200, ready: 'Bombing run ready', bomb: { dmg: 90, wh: 'HE', splash: 26 }, bombs: 10 },
   // Close air support (Tech Center upgrade cas1, then cas2 / cas3 for 2 or 3 planes): A-10 Warthogs (Allies) or Su-25 Frogfoots (Soviets) fly in,
   // fire homing missiles at vehicles in the area (r px round the target), then make gun runs with their anti-tank cannon; `passes` runs each.
-  cas:  { name: 'Close Air Support', charge: 240, ready: 'Air support ready', upgrade: 'cas1', r: 225, passes: 2 },
+  cas:  { name: 'Close Air Support', charge: 240, ready: 'Air support ready', upgrade: 'cas1', r: 225, passes: 2, warn: 0 },   // (warn: the round 10 A/B, a ground ring warn s before the first shot; 0 = none, today's; ?caswarn in the address for 3)
 };
 // General Rank command powers (rank.js), on the same tray, charge and targeting as the Airfield's. `fac`: the side that has it (the
 // General Rank tree gives it); `needs`: the finished building it charges from; `warn`: seconds between the target cue (seen by
@@ -535,9 +535,13 @@ const RC_AMBUSH = { rest: 10, gap: 0.35 };
 // for squad mates from the same route order still on their way, at most this many s after the first went in (B; world.js routeWaiting).
 // stuck (round 9, private, C): 1 = a unit wedged in the crowd by the post (no progress for a second, within the waiting range) counts
 // as there and goes in; 0 = it must stand still first (today's rule; its path is dropped after about 6 s stuck).
-const ROUTE = { room: 6, veh: 2, delay: 6, cool: 45, clear: 10, hold: 20, wait: 0, stuck: 0 };
+// The private Route Post candidate (round 10): B + C on. ?gather=a in the address (or ROUTE.wait = ROUTE.stuck = 0 in a test) for A,
+// today's rule, to compare. Room (6) and recharge (45 s) are the same either way.
+const ROUTE = { room: 6, veh: 2, delay: 6, cool: 45, clear: 10, hold: 20, wait: 4, stuck: 1 };
+if (typeof location !== 'undefined' && /[?&]gather=a\b/.test(location.search || '')) { ROUTE.wait = 0; ROUTE.stuck = 0; }
 // The power's plane by faction, and how many fly in (the highest close air support tier researched).
 const CAS_PLANE = { allies: 'a10', soviets: 'su25' };
+if (typeof location !== 'undefined' && /[?&]caswarn\b/.test(location.search || '')) POWERS.cas.warn = 3;   // (private A/B, round 10)
 
 // `ai`: how the computer attacks and defends.
 //   wave / big: size ranges of a normal wave and of a big push, bigChance: share of big pushes

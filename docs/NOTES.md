@@ -5410,3 +5410,52 @@ both starts. The bridge cannot be destroyed (no breakable span). Summary in the 
 
 **Single-file build:** starts with a doctype and `<meta charset="utf-8">`; and it no longer registers `sw.js` or polls
 `src/version.js` (ui.js: not when `window.RH_BUILD`), neither of which it ships. On claude.ai neither ran anyway (framed page).
+
+### Round 10 (2026-12-09, PRIVATE, release hold): the Route Post candidate on, an obstacle guard, a CAS warning ring A/B
+
+**Route Post candidate (B + C) is the default** (data.js `ROUTE`: `wait: 4, stuck: 1`). A, today's rule, stays selectable: `?gather=a`
+in the address (or `ROUTE.wait = ROUTE.stuck = 0` in a test). Room 6 and recharge 45 s are unchanged.
+- **Guard on entering from beyond normal reach** (world.js `updateRouteEnter`, `routeLineClear`). Both the old settled rule and the stuck
+  rule now need a clear straight line from the unit to the nearest point of the post's footprint: no other building, wall piece, cliff or
+  water in between. Before, a settled unit was let in through a wall under A as well, and with the stuck rule so was a wedged one.
+  The line runs to the post's edge, not its centre, so a unit by a corner (another building on the line to the centre) still counts.
+- **Walking round** (`routeSideWay`). A unit in the band whose line is blocked follows a short 4-way search (within 8 cells, at most 600
+  cells, at most every 2 s) to the nearest free cell touching the post, cell centre to cell centre. Path-finding to the post's centre can
+  end in a pocket behind a building corner. Walled in, it finds none and stays out.
+- **Round 9 correction.** route-seeds.js spawned its squad at fixed offsets, and on seed 13 two Militia stood *inside* a Power Plant.
+  Round 9's "B + C passes 3/3" relied on the stuck rule letting them in through the building. The probe now spawns on free cells. With
+  valid spawns, A, B and B + C all pass seeds 10/13/14 (4 of 4 out).
+- tools/sim/route-obstacle.js (10 ok), both starts: behind wall pieces, the candidate goes in only after coming round (line clear);
+  without the guard it went in through the wall at 0.1 s. Walled in, it never goes in (without the guard, and before under A, it did).
+  Wedged with a clear line, the stuck rule still lets it in at once. Saved and loaded mid-gather (first in at 0.4 s): the gather's `t0`,
+  `rid` and `ord` survive, and all 6 leave in one transfer 2.4 / 3.3 s after the first, with a 45 s recharge.
+- route-gather.js 40/40 (unchanged from round 9). bluffs.js 53 ok, now on the candidate by default (`ROUTE_WAIT` only when set).
+  server-rebels.js checks the server (host) and both phones carry `4/1/6/45`, and the guest-ordered squad goes in one transfer.
+
+**CAS warning ring, A/B** (`POWERS.cas.warn`: 0 = today, off by default; `?caswarn` for 3; Barrage unchanged).
+- The ring goes down 3 s before the first shot. Each plane of the strike works out how soon it could fire: missiles at a vehicle or
+  building once within missile range of its part of the area, the gun at anything within gun range (allowing for the target's own
+  speed toward it). It counts anything already inside the ring, and at the latest 3 s before it is over its part. When the flight is
+  shorter it goes down at launch: Allies side 2, the far bank, 2.1 s.
+- Radius: `POWERS.cas.r` + the wingman's side offset + half the gun's walk + gun splash + half a cell: **296 px with one plane, 356 px
+  with two or three**. Drawn at `r` (225 / 285), it was wrong: hits landed up to 20 px beyond it.
+- tools/sim/cas-ring.js 54/54 (SCRIPTED). Aim points: bridge, near bank, far bank; CAS I-III; both starts. Every hit inside the ring
+  (farthest 192-292 px); 3.0 s ahead (2.1 s at launch, above); 2 passes; the same hits with the ring off. (Hits are counted only from the
+  planes: the Soviets' starting Riflemen shoot targets near their base.)
+- bridge-strikes.js (SCRIPTED), ring v today, original column / next squad health lost:
+
+| start, column | continue (either) | retreat, today | retreat at ring | next squad, today / ring (retreat) |
+|---|---|---|---|---|
+| 1 infantry | 21% | 47% | 0% | 17% / 16% |
+| 1 armour | 72% | 94% | 0% | 0% / 39% |
+| 1 mixed | 78% | 82% | 0% | 59% / 47% |
+| 2 infantry | 34% | 51% | 0% | 33% / 30% |
+| 2 armour | 65% | 94% | 0% | 10% / 37% |
+| 2 mixed | 71% | 94% | 20% | 53% / 41% |
+
+  Continue is identical with and without the ring (damage and pass count unchanged; the ring came 3.1-3.9 s before the first shot).
+  Retreating at the ring saves the column in 5 of 6. The planes then spend their passes on the next squad, ordered across when the
+  first plane is over the area (or its first shot). Barrage: as round 9.
+
+**Bakes.** The package still selects the ported Copper Bluffs ground and crag bakes: their keys match `groundKey`, and the files are
+unchanged since the port commit 4df78c8d. RA2 baker work (for the coming 2v2 / 3v3 maps) is left for a separate task.

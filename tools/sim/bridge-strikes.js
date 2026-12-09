@@ -4,7 +4,9 @@
 // Columns: infantry (8 Riflemen), armour (4 Medium Tanks), mixed (4 Riflemen, 2 Medium Tanks). Each is ordered across from its own
 // bank and the strike is timed to land as the column's lead reaches the deck (CAS: its flight time measured first). At the warning
 // the defender's order is given: continue (the crossing order stands) or retreat (back to where it set out). The Barrage's warning is
-// its ring (3 s before the shells); CAS has no ring: the warning is the first plane coming within sight of the column.
+// its ring (3 s before the shells); CAS has no ring: the warning is the first plane coming within sight of the column. Round 10 adds
+// cas+warn: the same CAS with POWERS.cas.warn = 3 (a ring over all it can hit, 3 s before its first shot); the order is given at the ring.
+// Also recorded: the fresh squad's health lost, CAS's passes, and how far from the centre each hit landed (against the ring).
 // Tracked for 60 s from the warning: the original units (alive, across, back on their own bank, on the bridge, health lost), and the
 // time until a fresh squad of the same make-up, ordered across when the strike lands, has its first and last unit on the far bank,
 // against the same squad crossing with no strike (baseline). Both starts (the Allies on either bank).
@@ -45,6 +47,8 @@ function world(alliesSide) {
 }
 
 const out = [];
+module.exports = { world };
+if (require.main !== module) return;   // (cas-ring.js uses world())
 for (const side of [0, 1]) {
   // Calibration (once per start): the column's walk from BFROM to the deck; CAS's flight from launch to its first hit on the deck.
   const cal = world(side).J(`(() => { const r = {};
@@ -57,29 +61,41 @@ for (const side of [0, 1]) {
     // Baseline: the squad crossing, no strike.
     const base = world(side).J(`(() => { const us = column(${JSON.stringify(types)}); commandMove(us, BTO.x, BTO.y); let first = -1, i = 0;
       for (; i < 120 * 30 && !us.every((u) => !u.alive || where(u) === 'far'); i++) { update(1 / 30); if (first < 0 && us.some((u) => where(u) === 'far')) first = i / 30; } return { first: +first.toFixed(1), all: +(i / 30).toFixed(1) }; })()`);
-    for (const key of ['cas', 'barrage']) for (const resp of ['continue', 'retreat']) {
+    for (const kv of ['cas', 'cas+warn', 'barrage']) for (const resp of ['continue', 'retreat']) {
+      const key = kv === 'barrage' ? 'barrage' : 'cas', ring = kv === 'cas+warn';
       const r = world(side).J(`(() => { const us = column(${JSON.stringify(types)}), types = ${JSON.stringify(types)}, hp0 = hp(us); commandMove(us, BTO.x, BTO.y);
         // launch so it lands as the lead reaches the deck: the Barrage 3 s ahead (its warning), CAS its flight time ahead
         const lead = ${key === 'cas' ? cal.cas : 3}, walk = ${cal[col]}; let t = 0; for (; t < (walk - lead) * 30; t++) update(1 / 30);
-        SO.powers['${key}'] = POWERS['${key}'].charge; const tL = G.t; const went = launchPower(SO, '${key}', BMID.x, BMID.y);
+        POWERS.cas.warn = ${ring ? 3 : 0}; SO.powers['${key}'] = POWERS['${key}'].charge; const tL = G.t; const went = launchPower(SO, '${key}', BMID.x, BMID.y);
         // the warning: the ring at once (Barrage); CAS: the first plane within sight of a unit of the column
-        let tW = ${key === 'barrage' ? 'G.t' : 'null'}, tHit = null, tImp = null, fresh = null, fFirst = null, fAll = null; const dmg0 = new Map(us.map((u) => [u, u.hp]));
+        let tW = ${key === 'barrage' ? 'G.t' : 'null'}, tHit = null, tImp = null, fresh = null, fFirst = null, fAll = null, fhp0 = 0; const dmg0 = new Map(us.map((u) => [u, u.hp]));
         const planes = () => unitsOf(SO.id).filter((u) => u.cls === 'air' || isAirborne(u));
+        // every hit on a unit of the column or the fresh squad: how far from the strike's centre (the ring's)
+        const prev = new Map(us.map((u) => [u, u.hp])), hits = []; let S = null, passes = 0, shotT = null;
+        if (!globalThis._dmg0) globalThis._dmg0 = damage;   // (hits by the planes only)
+        damage = function (e, dmg, wh, src) { if ((us.includes(e) || (fresh && fresh.includes(e))) && src && src.flight && src.flight.key === 'cas') hits.push(Math.round(Math.hypot(e.x - BMID.x, e.y - BMID.y))); return _dmg0.apply(this, arguments); };
+        const track = () => {
+          for (const p of planes()) if (p.flight && p.flight.strike) { S = p.flight.strike; passes = Math.max(passes, p.flight.pass); } };
         if (tW !== null && '${resp}' === 'retreat') commandMove(us, BFROM.x, BFROM.y);
         for (let i = 0; i < 150 * 30; i++) { update(1 / 30);
-          if (tW === null && planes().some((p) => us.some((u) => u.alive && Math.hypot(p.x - u.x, p.y - u.y) <= u.def.sight * CELL))) { tW = G.t; if ('${resp}' === 'retreat') commandMove(us.filter((u) => u.alive), BFROM.x, BFROM.y); }
+          track();
+          if (tW === null && (${ring} ? S && S.warnT : planes().some((p) => us.some((u) => u.alive && Math.hypot(p.x - u.x, p.y - u.y) <= u.def.sight * CELL)))) { tW = G.t; if ('${resp}' === 'retreat') commandMove(us.filter((u) => u.alive), BFROM.x, BFROM.y); }
           if (tHit === null && us.some((u) => !u.alive || u.hp < dmg0.get(u))) tHit = G.t;
           // the strike lands: the Barrage's first shell (its warning, 3 s), CAS's first shot (a missile or its gun); a fresh squad sets off then
-          if (tImp === null && (${key === 'barrage' ? 'G.t - tL >= POWERS.barrage.warn' : "planes().some((p) => p.flight && (p.flight.fired > 0 || p.flight.gunDone || p.strafe))"} || tHit !== null)) { tImp = G.t; fresh = column(types); commandMove(fresh, BTO.x, BTO.y); }
+          // (with the ring a retreating column may give the planes nothing to shoot: then it lands when the first plane is over its part of the area)
+          if (tImp === null && (${key === 'barrage' ? 'G.t - tL >= POWERS.barrage.warn' : "planes().some((p) => p.flight && (p.flight.fired > 0 || p.flight.gunDone || p.strafe || p.flight.pass > 0 || (p.x - p.flight.ax) * Math.cos(p.face) + (p.y - p.flight.ay) * Math.sin(p.face) >= 0))"} || tHit !== null)) { tImp = G.t; fresh = column(types); fhp0 = hp(fresh); for (const u of fresh) prev.set(u, u.hp); commandMove(fresh, BTO.x, BTO.y); }
           if (fresh) { if (fFirst === null && fresh.some((u) => u.alive && where(u) === 'far')) fFirst = G.t - tImp; if (fAll === null && fresh.every((u) => !u.alive || where(u) === 'far')) fAll = G.t - tImp; }
           if (tW !== null && G.t - tW >= 60 && (!fresh || fAll !== null)) break; }
         const at = {}; for (const u of us) { const k = u.alive ? where(u) : 'dead'; at[k] = (at[k] || 0) + 1; }
         return { went, lead: tW === null ? null : +((tImp === null ? NaN : tImp - tW)).toFixed(1), hitCol: tHit !== null, warnAfterLaunch: tW === null ? null : +(tW - tL).toFixed(1), at, hpLost: Math.round(100 * (1 - hp(us) / hp0)),
           freshFirst: fFirst === null ? null : +fFirst.toFixed(1), freshAll: fAll === null ? null : +fAll.toFixed(1), freshAlive: fresh ? fresh.filter((u) => u.alive).length + '/' + fresh.length : null,
-          bridge: G.bridges.map((x) => x.down ? 'down' : 'up').join(',') }; })()`);
-      const row = { side: side + 1, col, key, resp, base, ...r };
+          bridge: G.bridges.map((x) => x.down ? 'down' : 'up').join(','), freshLost: fresh ? Math.round(100 * (1 - hp(fresh) / fhp0)) : null,
+          passes: ${key === 'cas'} ? passes : null, ringR: S && S.warnT ? S.wr : null, ringLead: S && S.warnT && S.shotT ? +(S.shotT - S.warnT).toFixed(1) : null,
+          hits: hits.length, hitMax: hits.length ? Math.max(...hits) : null }; })()`);
+      const row = { side: side + 1, col, key: kv, resp, base, ...r };
       out.push(row);
-      console.log(`  side ${side + 1} ${col.padEnd(8)} ${key.padEnd(7)} ${resp.padEnd(8)}: went ${r.went}; warning ${r.lead === null ? 'never seen' : r.lead + ' s before it landed'}${r.hitCol ? '' : ' (column not hit)'}; originals after 60 s ${JSON.stringify(r.at)}, health lost ${r.hpLost}%; fresh squad first across ${r.freshFirst} s, all ${r.freshAll} s after it landed (alive ${r.freshAlive}; no strike: first ${base.first} s, all ${base.all} s from the order)`);
+      console.log(`  side ${side + 1} ${col.padEnd(8)} ${kv.padEnd(8)} ${resp.padEnd(8)}: went ${r.went}; warning ${r.lead === null ? 'never seen' : r.lead + ' s before it landed'}${r.hitCol ? '' : ' (column not hit)'}; originals after 60 s ${JSON.stringify(r.at)}, health lost ${r.hpLost}%; fresh squad lost ${r.freshLost}%, first across ${r.freshFirst} s, all ${r.freshAll} s after it landed (alive ${r.freshAlive}; no strike: first ${base.first} s, all ${base.all} s from the order)` +
+        (key === 'cas' ? `; passes ${r.passes}; ${r.hits} hits, farthest ${r.hitMax} px from the centre${r.ringR ? `, ring ${r.ringR} px, ${r.ringLead} s before the first shot` : ''}` : ''));
     }
   }
 }

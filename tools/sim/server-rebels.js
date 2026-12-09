@@ -173,6 +173,11 @@ const { chromium, devices } = require('playwright');
     ok(seen(L1, /recharging: \d+ s/), 'routes, guest: then the recharge, counted down on the Rebel phone');
     ok(L1.every((x) => !x.h.route), 'routes, host: the opponent never receives the Rebel route\'s state');
     ok(L1.every((x) => !x.h.post && x.h.cue === null), 'routes, host without sight of the exit: neither the exit post nor its arrival cue reaches the opponent');
+    // The Route Post candidate (round 10): B + C on the server (the host) and on both phones; the squad left in one transfer.
+    const rv = (o) => [o.wait, o.stuck, o.room, o.cool].join('/');
+    const cand = { srv: rv(JSON.parse(run('JSON.stringify(ROUTE)'))), host: rv(await A.evaluate(() => ROUTE)), guest: rv(await B.evaluate(() => ROUTE)) };
+    const trips = L1.reduce((n, x, i) => n + (x.sv.tr && !(i && L1[i - 1].sv.tr) ? 1 : 0), 0);
+    ok(cand.srv === '4/1/6/45' && cand.host === cand.srv && cand.guest === cand.srv && trips === 1, `routes: the candidate gather (wait/stuck/room/recharge ${cand.srv} on the server, host ${cand.host}, guest ${cand.guest}); the 4 went in one transfer (${trips})`);
     const o1 = outOnce(before, c1, sq); sq = o1.fresh;
     ok(o1.ok, `routes: the 4 Militia come out once, the same on the guest as on the server (new ${o1.fresh.length}; Militia server ${c1.srv.length}, guest ${c1.gst.length}, duplicates ${c1.dup})`);
 

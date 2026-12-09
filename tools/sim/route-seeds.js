@@ -1,7 +1,7 @@
 // The Route Post case that used to fail sometimes (generals.js, the Rebel computer's home post lost and rebuilt, then a squad of 4
 // Militia sent through the pair, on the Bridge map), one seed at a time, for the round 9 gather A/B (PRIVATE, rebels-art). Seeds 10, 13
 // and 14 split the squad under today's rule. Env: SEED, MODE=rand (seeded Math.random; raw/clock/fixed: the round 8 probe modes),
-// WAIT (ROUTE.wait: 0 = A, 4 = B), STUCK (ROUTE.stuck: 1 = C). Prints the trace of the gather and the checks.
+// WAIT (ROUTE.wait: 0 = A, 4 = B), STUCK (ROUTE.stuck: 1 = C); unset = the game's default, the candidate B + C (WAIT=0 STUCK=0 for A). Prints the trace of the gather and the checks.
 // WAIT=4 STUCK=1 MODE=rand SEED=13 node tools/sim/route-seeds.js <repo>
 const vm = require('vm');
 const root = require('path').resolve(process.argv[2]);
@@ -28,7 +28,7 @@ const MODE = process.env.MODE || 'raw', SEED = +process.env.SEED || 1;
 // through it again. The route decisions are driven here every 0.5 s (aiRoute, and aiRouteNext as the build order asks it), the rest of
 // the computer off, so its other building cannot hold the queue.
 {
-  const PRE = `ROUTE.wait = ${+process.env.WAIT || 0}; ROUTE.stuck = ${+process.env.STUCK || 0}; ` + (MODE === 'fixed' || MODE === 'clock' ? 'clockFix = 0; ' : '') + (MODE === 'fixed' || MODE === 'rand' ? `(() => { let t = ${SEED * 7919}; Math.random = () => { t = (t + 0x6D2B79F5) | 0; let x = Math.imul(t ^ (t >>> 15), t | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; })();` : '');
+  const PRE = (process.env.WAIT != null ? `ROUTE.wait = ${+process.env.WAIT}; ` : '') + (process.env.STUCK != null ? `ROUTE.stuck = ${+process.env.STUCK}; ` : '') + (MODE === 'fixed' || MODE === 'clock' ? 'clockFix = 0; ' : '') + (MODE === 'fixed' || MODE === 'rand' ? `(() => { let t = ${SEED * 7919}; Math.random = () => { t = (t + 0x6D2B79F5) | 0; let x = Math.imul(t ^ (t >>> 15), t | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; })();` : '');
   const { run, step } = world('rebels', 'allies', 7, PRE);
   run(`for (const t of ['barracks', 'refinery', 'refinery', 'factory', 'power', 'power']) place(A, t); A.credits = 20000; var o = open(A);
     G.fog[0].fill(1); var fwdAt = (() => { const fx = A.start.cx + (B.start.cx - A.start.cx) * 0.45, fy = A.start.cy + (B.start.cy - A.start.cy) * 0.45;
@@ -47,7 +47,7 @@ const MODE = process.env.MODE || 'raw', SEED = +process.env.SEED || 1;
     var sp = orderT !== null ? aiFindSpot(A, 'route') : null, H = sp ? addBuilding('route', A, sp.cx, sp.cy) : null; if (H) H.buildT = 1; tick(2); 0`);
   ok(run(`orderT !== null && !A.defending && !!H && homes().length === 1 && homes()[0] === H`), `the attack over: a new home post ordered ${run('orderT === null ? "never" : Math.round(orderT - clearT) + " s after the attackers were gone"')}, and placed at home`);
   ok(run(`!!H && P2.alive && routePartner(A, H) === P2`), 'the new home post is linked to the forward post again');
-  run(`var sent0 = A.routeAi.sent || 0; var sq = [0, 1, 2, 3].map((i) => { const u = addUnit('militia', A, H.x + 30 + i * 12, H.y + 50); setGuard(u, u.x, u.y); u.staged = true; return u; });
+  run(`var sent0 = A.routeAi.sent || 0; var taken = new Set(), sq = [0, 1, 2, 3].map((i) => { const c = nearestFreeCell(cellOfPos(H.x + 30 + i * 12, H.y + 50), 6, taken); taken.add(c); const p = cellCenter(c); const u = addUnit('militia', A, p.x, p.y); setGuard(u, u.x, u.y); u.staged = true; return u; });   // (on free cells: round 9 put two inside a Power Plant on seed 13, and the stuck rule let them in through it)
     routeOf(A).ready = 0; var outs = () => unitsOf(0).filter((u) => u.type === 'militia' && u.routeOut); var tt0 = G.t, TR = []; tick(60, () => { const g = routeOf(A).gather; if (g || TR.length < 30) TR.push(+(G.t - tt0).toFixed(1) + (g ? ' G' + g.units.length + ' w' + routeWaiting(A, g) + ' rid' + g.rid : ' -') + ' ' + sq.map((u) => u.alive ? [u.order.type, u.order.rid, +(Math.hypot(u.x - H.x, u.y - H.y) / CELL).toFixed(2), u.dest ? 'D' : 'S'].join(':') : 'in').join(' ')); return outs().length > 0; }); var tOut = G.t - tt0; tick(6); 0`);
   console.log(run('TR.join(String.fromCharCode(10))'));
   console.log('DIAG', run(`JSON.stringify({ tOut: Math.round(tOut), sq: sq.map((u) => [u.alive, u.order.type, +(Math.hypot(u.x - H.x, u.y - H.y) / CELL).toFixed(2), !!u.dest, u.needPath, u.stuckT && +u.stuckT.toFixed(2), (u.dest && +(Math.hypot(u.dest.x - u.x, u.dest.y - u.y)/CELL).toFixed(2)), H.w]),
