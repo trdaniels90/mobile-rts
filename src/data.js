@@ -531,7 +531,11 @@ POWERS.bomb.carpet = { r: 110, warn: 3, planes: 2, bombs: 9 };
 // post may stand (`clear` cells), and how long a blocked exit may hold units (`hold` s) before they go back to the entrance.
 // Rocket Crew Ambush Salvo, the playtest values (not in the baseline; see rcrew).
 const RC_AMBUSH = { rest: 10, gap: 0.35 };
-const ROUTE = { room: 6, veh: 2, delay: 6, cool: 45, clear: 10, hold: 20 };
+// wait (round 9 A/B, private): 0 = the gather closes ROUTE_GATHER s after the last unit goes in (A, today's rule); > 0 = it also waits
+// for squad mates from the same route order still on their way, at most this many s after the first went in (B; world.js routeWaiting).
+// stuck (round 9, private, C): 1 = a unit wedged in the crowd by the post (no progress for a second, within the waiting range) counts
+// as there and goes in; 0 = it must stand still first (today's rule; its path is dropped after about 6 s stuck).
+const ROUTE = { room: 6, veh: 2, delay: 6, cool: 45, clear: 10, hold: 20, wait: 0, stuck: 0 };
 // The power's plane by faction, and how many fly in (the highest close air support tier researched).
 const CAS_PLANE = { allies: 'a10', soviets: 'su25' };
 

@@ -1949,6 +1949,10 @@ const MAPS = {
     // as drawn there (world.js genLayoutMap `oreFull`).
     fields: { ore: 'ore-bluffs', gems: 'gems-pack2', N: 8, NG: 8 },   // (gems: the terrain pack V2's, tools/tpack/fields.py; its ore tested orange and thin, so the picture's own)
     oreFull: true,
+    // Ore cells moved off the crag rims (round 9, PRIVATE, rebels-art): the traced picture put these nine under drawn rock
+    // (tools/sim/map-check.js). Each [from x, y, to x, y] moves one to a clear cell on the same plateau, beside its own field and
+    // within it, reachable by a truck (world.js genLayoutMap); 375 each as before, the same count per field and per start.
+    oreMove: [[14,48,15,53],[13,50,15,52],[88,63,91,62],[101,66,96,66],[100,67,98,57],[89,68,90,69],[90,71,91,69],[91,71,91,68],[92,71,92,70]],
     hillDraw: 1.8,    // drawn hills 1.8x their height (maps.js mapHillDraw; the owner's pick, 2026-11-30, V5 Phase 3)
     v6Art: true,      // the V6 shoreline and water package (tpack/v6_art.js, src/tpack.js tpackV6Load; ?v6art=0 for Phase 2)
     hdV11: true,      // V11 HD rendering on the RA2 branch (a frame of the screen's own size, mipmapped sprites). NOT in this build: the port

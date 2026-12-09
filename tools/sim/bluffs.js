@@ -23,7 +23,7 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (c) pass
 const FAC = ['allies', 'soviets', 'rebels'];
 function world(f0, f1, me = 0, seed = 7, map = 'bluffs') {
   const ctx = headless.load(), run = (s) => vm.runInContext(s, ctx);
-  run(`newWorld('${me ? f1 : f0}', 'normal', ${seed}, ${me}, false, '${map}', [{ faction: '${f0}', ally: 0, ai: false }, { faction: '${f1}', ally: 1, ai: false }]);
+  run(`ROUTE.wait = ${+process.env.ROUTE_WAIT || 0}; newWorld('${me ? f1 : f0}', 'normal', ${seed}, ${me}, false, '${map}', [{ faction: '${f0}', ally: 0, ai: false }, { faction: '${f1}', ally: 1, ai: false }]);
     for (const t of G.teams) { t.isAI = false; t.auto = false; } var A = G.teams[0], B = G.teams[1];
     var step = (s) => { for (let i = 0; i < Math.round(s * 30); i++) update(1 / 30); };
     var place = (team, type) => { const cy = buildingsOf(team.id).find((b) => b.type === 'cy');
@@ -262,7 +262,9 @@ for (const [f0, f1] of [['rebels', 'soviets'], ['soviets', 'rebels']]) {
     const P2 = addBuilding('route', RB, fp[0], fp[1]); P2.buildT = 1; updatePower();
     out.linked = routePartner(RB, home) === P2;
     // The squad goes in at home while the bridge is still fought over, comes out behind the holders and attacks them.
-    const sq = [0, 1, 2, 3].map((i) => addUnit('militia', RB, home.x + (i - 1.5) * 12, home.y + 44)).concat([0, 1].map((i) => addUnit('rcrew', RB, home.x + (i - 0.5) * 14, home.y + 58)));
+    const taken = new Set(), at = (dx, dy) => { const c = nearestFreeCell(cellOfPos(home.x + dx, home.y + dy), 8, taken); taken.add(c); return cellCenter(c); };   // (free cells only, never inside a building)
+    const sq = [0, 1, 2, 3].map((i) => { const p = at((i - 1.5) * 12, 44); return addUnit('militia', RB, p.x, p.y); }).concat([0, 1].map((i) => { const p = at((i - 0.5) * 14, 58); return addUnit('rcrew', RB, p.x, p.y); }));
+    out.sqFrom = sq.map((u) => Math.round(Math.hypot(u.x - home.x, u.y - home.y) / CELL * 10) / 10);
     routeOf(RB).ready = 0; commandRoute(sq, home);
     const hp0 = holders.reduce((a, u) => a + Math.max(0, u.hp), 0), outs = () => unitsOf(RB.id).filter((u) => u.routeOut);
     let te = 0; for (; te < 90 * 30 && !outs().length; te++) update(1 / 30);
@@ -279,8 +281,31 @@ for (const [f0, f1] of [['rebels', 'soviets'], ['soviets', 'rebels']]) {
   const tag = `Rebels at ${r.start} (${f0 === 'rebels' ? 'side 1' : 'side 2'})`;
   ok(r.scoutAlive && r.farSeen >= r.farSeen0 + 15, `${tag}: a Skirmisher scouts the far bank from the near shore (${r.farSeen0} -> ${r.farSeen} far-bank cells uncovered, ${r.scoutS} s walk)`);
   ok(!!r.fwd && r.legal && r.linked, `${tag}: a legal forward Route Post on the far bank at ${r.fwd} (${r.fwdFromBridge} cells from the bridge), linked to the home post`);
-  ok(r.out >= 4 && r.outOnFar === r.out, `${tag}: the squad comes out on the far bank (${r.out} of 6 out after ${r.emergeS} s, all on the far bank; left at home for the next transfer: ${r.left} (slower, missed the ${'1.2'} s gather); contested: ${r.contested})`);
+  ok(r.out === 6 && r.outOnFar === 6, `${tag}: the whole squad comes out on the far bank (${r.out} of 6 after ${r.emergeS} s; left at home: ${r.left}; contested: ${r.contested})`);
   ok(r.dmg > 0, `${tag}: and attacks the bridge holders from behind (damage ${r.dmg}, holders killed ${r.killed}, squad alive ${r.squadAlive}, post standing ${r.postAlive})`);
+}
+
+console.log('9 Ore moved off the crag rims (MAPS.bluffs oreMove): each start harvests the moved cells');
+{
+  const MOVED = { NW: [[15, 53], [15, 52]], SE: [[91, 62], [96, 66], [98, 57], [90, 69], [91, 69], [91, 68], [92, 70]] }, OLD = [[14,48],[13,50],[88,63],[101,66],[100,67],[89,68],[90,71],[91,71],[92,71]];
+  const w0 = world('allies', 'soviets');
+  const lay = w0.J(`(() => { const MV = ${JSON.stringify(MOVED)}, O = ${JSON.stringify(OLD)}; return { moved: Object.values(MV).flat().map(([x, y]) => [G.ore[idx(x, y)], G.gem[idx(x, y)], G.block[idx(x, y)], G.hgt[idx(x, y)]]), old: O.map(([x, y]) => G.ore[idx(x, y)]),
+    sides: (() => { const s = [0, 0]; for (let c = 0; c < NCELLS; c++) if (G.ore[c] && !G.gem[c]) { const d = G.spawns.map((p) => Math.hypot(cellX(c) - p.cx, cellY(c) - p.cy)); s[d[0] <= d[1] ? 0 : 1] += G.ore[c]; } return s; })() }; })()`);
+  ok(lay.moved.every(([o, g, b, h]) => o === 375 && !g && !b && h === 30) && lay.old.every((o) => o === 0), `the nine cells moved: each new cell ore 375, open, on the plateau (height 30); the old cells empty`);
+  ok(lay.sides[0] === 28500 && lay.sides[1] === 39375, `ore by nearest start unchanged: NW ${lay.sides[0]} (28,500), SE ${lay.sides[1]} (39,375)`);
+  // Each start: an Ore Truck sent to the moved cells one after another (a player tapping each); each must be mined, and ore brought home.
+  for (const side of [0, 1]) {
+    const w = world('allies', 'soviets');
+    const r = w.J(`(() => { const t = G.teams[${side}], cells = ${JSON.stringify([...MOVED.NW, ...MOVED.SE])}.map(([x, y]) => idx(x, y));
+      place(t, 'power'); const ref = place(t, 'refinery'); const h = addUnit('harv', t, (ref.cx + 1.5) * CELL, (ref.cy + 3) * CELL);
+      const c0 = t.credits, h0 = t.stats.harvested || 0, got = []; let k = 0;
+      for (const c of cells) { const t0 = G.t; let n = 0; commandMove([h], cellCenter(c).x, cellCenter(c).y);
+        for (; n < 300 * 30 && !(G.oreMinedT[c] >= t0); n++) { update(1 / 30); if (n % 900 === 899 && h.hcell !== c && !(G.oreMinedT[c] >= t0)) commandMove([h], cellCenter(c).x, cellCenter(c).y); }
+        got.push(G.oreMinedT[c] >= t0 ? Math.round(G.t - t0) : -1); k += n; }
+      for (let i = 0; i < 200 * 30 && (t.stats.harvested || 0) === h0; i++) update(1 / 30);
+      return { got, gain: t.credits - c0, harvested: (t.stats.harvested || 0) - h0, alive: h.alive }; })()`);
+    ok(r.got.every((s) => s >= 0) && r.harvested > 0, `start ${side + 1}: an Ore Truck mines each moved cell when sent (seconds to reach and mine each: ${r.got.join(', ')}) and brings ore home (+${r.harvested} harvested)`);
+  }
 }
 
 console.log(`${passed} ok, ${failed} failed: ${failed ? 'FAIL' : 'PASS'}`);

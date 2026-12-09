@@ -4267,7 +4267,8 @@ function draw() {
   Account.onChange(profileLabel);
   profileLabel();
 
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http') && window.top === window) {
+  // (not in the single-file build, window.RH_BUILD: it ships neither sw.js nor src/version.js, so both were requests for missing files)
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http') && window.top === window && !window.RH_BUILD) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
     // Installed on a phone, the game can stay open in the background for days: whenever it comes
     // back to the front (and every ten minutes), look for a newer version and offer a restart

@@ -544,6 +544,12 @@ function genLayoutMap(m) {
       if (ch === 'f') G.ford[idx(x, y)] = 1;
     }
   });
+  // Ore moved off drawn rock (m.oreMove: [fromX, fromY, toX, toY], Copper Bluffs): the old cell becomes plain ground, the new one ore.
+  for (const [fx, fy, tx, ty] of m.oreMove || []) {
+    const f = idx(fx, fy), t = idx(tx, ty), i = oreAt.indexOf(f);
+    if (i < 0 || oreAt.includes(t) || T[t] > 1) continue;
+    oreAt[i] = t; T[f] = 0; T[t] = 0;
+  }
   // A ford's ends that reach past the river onto the bank (no water just up or down stream) are just bank.
   const fordOff = [];
   for (let c = 0; c < NCELLS; c++) {
@@ -6197,8 +6203,9 @@ function commandRoute(units, p) {
   const team = G.teams[p.team], go = units.filter((u) => u.team === p.team && routeUnit(u));
   if (!go.length) return;
   if (!routePartner(team, p)) { say(team.id, 'Build a second Route Post to open the route'); return; }
+  const R = routeOf(team), rid = R.ord = (R.ord || 0) + 1;   // (one number per order: the capped gather waits for its own squad)
   for (const u of go) {
-    u.order = { type: 'route', target: p }; u.target = null; u.staged = false; u.defending = false; u.homeward = false; u.assisting = false; takeOver(u, 'move');
+    u.order = { type: 'route', target: p, rid }; u.target = null; u.staged = false; u.defending = false; u.homeward = false; u.assisting = false; takeOver(u, 'move');
     goTo(u, p.x, p.y);
   }
   if (G.t < routeOf(team).ready) say(team.id, routeStatus(team, p));
@@ -6209,7 +6216,7 @@ function updateRouteEnter(u) {
   const q = routePartner(team, p);
   if (!q) { setGuard(u, u.x, u.y); return; }
   const d = Math.hypot(p.x - u.x, p.y - u.y), settled = !u.dest && !u.needPath, reach = CELL * (Math.max(p.w, p.h) / 2 + 1.2);
-  if (d < reach || (settled && d < reach + CELL * 1.5)) { routeEnter(team, u, p, q); return; }   // (not in yet: waits by the post)
+  if (d < reach || ((settled || (ROUTE.stuck && u.stuckN >= 1)) && d < reach + CELL * 1.5)) { routeEnter(team, u, p, q); return; }   // (not in yet: waits by the post)
   if (settled || (u.dest && Math.hypot(u.dest.x - p.x, u.dest.y - p.y) > CELL * 2)) goTo(u, p.x, p.y);
 }
 function routeEnter(team, u, p, q) {
@@ -6219,7 +6226,7 @@ function routeEnter(team, u, p, q) {
   if (g && g.from !== p.id) return false;   // a group is gathering at the other end
   const used = g ? g.units.reduce((s, r) => s + r.slots, 0) : 0;
   if (used + routeSlots(u) > ROUTE.room) return false;
-  if (!g) g = R.gather = { from: p.id, to: (typeof genRouteExit === 'function' ? genRouteExit(team, q) : q).id, units: [], until: 0 };   // (a Forward Exit: rank.js)
+  if (!g) g = R.gather = { from: p.id, to: (typeof genRouteExit === 'function' ? genRouteExit(team, q) : q).id, units: [], until: 0, t0: G.t, rid: u.order.rid || 0 };   // (a Forward Exit: rank.js)
   g.units.push({ type: u.type, hp: u.hp, rank: u.rank || 0, kills: u.kills || 0, kw: u.killWorth || 0, born: u.born, slots: routeSlots(u), gen: !!u.gen });
   g.until = G.t + ROUTE_GATHER;
   u.alive = false;   // underground (made again when it comes out); not a loss
@@ -6231,6 +6238,21 @@ function routeLose(team, units) {
   team.stats.lost += units.length;
   notify(team, 'routeLost', units.length === 1 ? 'Unit lost in the route' : `${units.length} units lost in the route`, 3);
   units.length = 0;
+}
+// The capped gather (ROUTE.wait > 0): squad mates still worth waiting for. Units of the same route order as the first one in, still
+// ordered to this post, able to use the route, that fit in the room left, and near enough to reach the post (straight line, at their
+// speed) before the cap runs out. A unit given another order, killed, too slow or too far is not waited for. Another order's units
+// that walk up meanwhile still join while there is room, but the group does not wait for the rest of that order.
+function routeWaiting(team, g) {
+  const p = routePost(g.from); if (!p || !g.rid) return 0;
+  const left = ROUTE.room - g.units.reduce((s, r) => s + r.slots, 0), end = g.t0 + ROUTE.wait;
+  let n = 0;
+  for (const u of unitsOf(team.id)) {
+    if (u.order.type !== 'route' || u.order.target !== p || u.order.rid !== g.rid || !routeUnit(u) || routeSlots(u) > left) continue;
+    const sp = u.def.speed * VET.speed[u.rank || 0], reach = CELL * (Math.max(p.w, p.h) / 2 + 1.2);
+    if (sp > 0 && (Math.hypot(p.x - u.x, p.y - u.y) - reach) / sp <= end - G.t) n++;
+  }
+  return n;
 }
 // A free, unoccupied ground cell within 2 of the post's footprint (the first found, ring by ring), or -1.
 function routeExitCell(b, taken) {
@@ -6258,7 +6280,10 @@ function updateRoutes(team) {
   const g = R.gather;
   if (g) {
     const from = routePost(g.from), to = routePost(g.to), used = g.units.reduce((s, r) => s + r.slots, 0);
-    if (used >= ROUTE.room || G.t >= g.until || !from || !to) {
+    // A: closes ROUTE_GATHER s after the last one in. B (ROUTE.wait): closes when full, at the cap (ROUTE.wait s after the first one
+    // in), or as soon as no squad mate of that order is still on the way.
+    const close = !ROUTE.wait || !g.t0 ? G.t >= g.until : G.t >= g.t0 + ROUTE.wait || !routeWaiting(team, g);
+    if (used >= ROUTE.room || close || !from || !to) {
       R.gather = null;
       if (!from && !to) routeLose(team, g.units);
       else if (!to) R.transit.push({ from: g.to, to: g.from, at: G.t, units: g.units, back: true, blocked: 0 });   // the exit went: out where they went in

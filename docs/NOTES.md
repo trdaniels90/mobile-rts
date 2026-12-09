@@ -5352,8 +5352,8 @@ playtest summary (`tools/sim/playtest.js`, which also counts each faction's own 
 and a Heavy Tank, a Rebel picket contesting it): a Skirmisher walks to the near-bank spot that looks over the most far-bank ground
 (7-9 s) and uncovers 23-25 far-bank cells; the nearest legal far-bank Route Post is 11 cells from the bridge (Rebels at 34,34:
 cell 65,44) or 18.7 (Rebels at 79,82: 42,60), linked; the squad goes in at home and comes out on the far bank 7 s later behind the
-holders and attacks (damage 211 / 77). Only the 4 Militia came out: the 2 Rocket Crews (speed 32) reached the post after the
-1.2 s gather had closed and wait for the next transfer (45 s). The AI measurement (`rebel-routes.js`, `FOES=soviets SEEDS=3`):
+holders and attacks. (Round 8 reported that only the 4 Militia came out and the Rocket Crews missed the gather: wrong. The test had
+put the Rocket Crews inside the Barracks, where they could not move; on free cells all 6 go through together. Corrected in round 9.) The AI measurement (`rebel-routes.js`, `FOES=soviets SEEDS=3`):
 see the round 8 report.
 
 **The Route Post test that failed sometimes** (generals.js, about 3 runs in 16): not the wall clock but unseeded `Math.random`.
@@ -5369,3 +5369,42 @@ if (G.gem) G.gem[c] = 0; }`; then rebake the map's ground and crags.
 
 **Twin Lakes** (`bridges.js`, pre-existing, also at the round 7 base): "captures it (not repaired)" fails; "its Engineer walks
 over and rebuilds the span" failed in round 7 and passed this time.
+
+### Round 9 (2026-12-09, PRIVATE, release hold): the Route Post gather A/B, the ore moved, scripted bridge strikes, a clean package
+
+Kept as they were: Copper Bluffs bridge-only, candidate pacing, the 20 / 22 / 24 Airborne progression, the warning's inner line
+optional. Strike values unchanged.
+
+**Route Post gather, A/B** (`tools/sim/route-gather.js`, `tools/sim/route-seeds.js`). Two switches in data.js `ROUTE`, both 0 (off)
+in this build, so play is as before until Taylor picks:
+- `wait` (B): after the first unit goes in, the group also waits for squad mates **of the same route order** (world.js
+  `commandRoute` numbers each order, `team.route.ord`; the gather keeps the first unit's, `g.rid`) that are still ordered to that
+  post, can use the route, fit the room left, and can reach it at their speed before the cap (`ROUTE.wait` s after the first one
+  in, 4 tested). It leaves at once when full or when none is still coming (world.js `routeWaiting`). A unit given another order,
+  killed, too slow or too far is not waited for; another order's units still join while there is room but are not waited for.
+  Room (6) and recharge (45 s) unchanged.
+- `stuck` (C): a unit wedged in the crowd by the post (no progress for a second, within the 3.7-cell waiting range) counts as there
+  and goes in (world.js `updateRouteEnter`); today it must stand still, and its path is dropped only after about 6 s stuck.
+Results: on Copper Bluffs, a player's 4 Militia + 2 Rocket Crews squad from the south-east start splits under A (4, then 2 after
+the 45 s recharge: all out at 54.6 s) and goes in one transfer under B (9.7 s); from the north-west start A already takes all 6.
+The computer's muster (seeds 10, 13, 14) takes all 6 in one under every variant. The old failing case (generals.js, Bridge map,
+seeds 10, 13, 14: 2 of 4 Militia left behind) fails 3 of 3 under A, 2 of 3 under B (seed 10 fixed), 0 of 3 with C (with A or B):
+the 2 left behind were wedged by the post, not late, so only C reaches them.
+Correction to round 8: its swapped-start test put the Rocket Crews inside the Barracks; on free cells all 6 go through (section 8).
+
+**Ore moved off the crag rims** (`MAPS.bluffs.oreMove`, world.js `genLayoutMap`): the nine cells map-check found under drawn rock
+moved to clear cells on the same plateau (height 30), next to and within their own fields, reachable by a truck, no drawn rock on
+them and no cliff within a cell: (14,48)->(15,53), (13,50)->(15,52), (88,63)->(91,62), (101,66)->(96,66), (100,67)->(98,57),
+(89,68)->(90,69), (90,71)->(91,69), (91,71)->(91,68), (92,71)->(92,70). 375 each; totals unchanged (125,625; ore by nearest start
+NW 28,500, SE 39,375); map-check: Copper Bluffs OK; bluffs.js section 9: a truck from either start mines every moved cell.
+**Not rebaked, on purpose:** the move changes no terrain cell (ore is drawn in play, not baked), so the map's ground and crag keys
+are the same and the ported bakes stay in use. A Copper Bluffs rebake on this branch (bake-ground.js / bake-cliffs.js now take
+`ONLY=<map>`, `OUT=<dir>`, `BASE=<http url>`) paints the old dark ground and plain crags: this branch's painters are not the RA2
+branch's (the port left parts out), and the HD ground has no baker here at all. Rebaking would replace the approved look.
+
+**Scripted bridge strikes** (`tools/sim/bridge-strikes.js`): Soviet CAS (cas1, 1 plane) and Artillery Barrage I (12 shells) on an
+Allied column (8 Riflemen; 4 Medium Tanks; 4 + 2) as it reaches the deck, the column told to continue or retreat at the warning,
+both starts. The bridge cannot be destroyed (no breakable span). Summary in the round 9 report.
+
+**Single-file build:** starts with a doctype and `<meta charset="utf-8">`; and it no longer registers `sw.js` or polls
+`src/version.js` (ui.js: not when `window.RH_BUILD`), neither of which it ships. On claude.ai neither ran anyway (framed page).
