@@ -4816,3 +4816,9 @@ before; the ground, crag and sprite bakes' `--check` pass).
   (about 11 MB each). Worst single cut 2.2 ms in a battle with every enemy building burning; `?gl=off` draws lazy's canvas crops
   with no errors. The card now gives lazy's memory (sheets kept, cuts, and what eager would hold) and the cuts made after the
   battle was playable, with the worst.
+- **Codex on `ee25974`: stand-ins in any order.** An exact cut used to seed `spriteAny` with its own facing when the model had
+  none, so asking for a model's last facing before its stand-in left that facing as the stand-in (283 of 321 models differed
+  from standard). Now only a model's first indexed picture seeds it, whichever is cut first: standard and lazy match in all
+  321 models when the stand-ins are read first, after each model's last facing is cut, and after its middle one. `setHd` resets
+  lazy's counters with its indexes; the card's lazy memory line is an estimate (4 bytes a pixel). Background cutting of the
+  rest is on hold until the iPhone shows frame tails and memory; mobile team matches stay on standard loading.

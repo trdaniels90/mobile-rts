@@ -542,7 +542,10 @@ if (SPRITE_LAZY) {
     if (e.length > 7) { s.sh = cropNow(sheet.bmp, e[7], e[8], e[9], e[10]); s.sox = e[11]; s.soy = e[12]; s.sh._ox = e[11]; s.sh._oy = e[12]; if (K > 1) s.sh._k = K; }
     spriteCache2.set(k, s);   // (through lookstructs.js's wrapper, as a cut picture always went)
     const mk = k.slice(0, k.lastIndexOf('|'));
-    if (!Map.prototype.has.call(spriteAny, mk)) spriteAny.set(mk, s);
+    // (the stand-in as the eager loaders left it: a model's first indexed picture. Cutting another facing first does not take
+    // its place: Codex on ee25974)
+    const first = lazyAny.get(mk);
+    if (first === undefined ? !Map.prototype.has.call(spriteAny, mk) : first === k) { lazyAny.delete(mk); if (!Map.prototype.has.call(spriteAny, mk)) spriteAny.set(mk, s); }
     const ms = performance.now() - t0; lazyStats.n++; lazyStats.ms += ms; if (ms > lazyStats.max) { lazyStats.max = ms; lazyStats.maxAt = t0; }
     lazyStats.cropPx += lazyPx(e, !!sheet.nbmp);
     if (BootT.on && lazyStats.cuts.length < 4000) lazyStats.cuts.push(t0, ms);   // (#groundtest: each cut's time, so the card can tell startup from play)
@@ -594,6 +597,7 @@ const SpriteSheets = (() => {
     on = !!(on && HD.on);
     if (on === hdWant) return;
     hdWant = on; gen++; manP = null; nmanP = null; man = null; loaded.clear(); lazyPics.clear(); lazyAny.clear();
+    Object.assign(lazyStats, { n: 0, ms: 0, max: 0, maxAt: 0, indexed: 0, sheetPx: 0, cropPx: 0, allPx: 0, cuts: [] });   // (the indexes and caches start again)
     spriteCache2.clear(); spriteAny.clear();
   }
   async function load(name) {
