@@ -4822,3 +4822,9 @@ before; the ground, crag and sprite bakes' `--check` pass).
   321 models when the stand-ins are read first, after each model's last facing is cut, and after its middle one. `setHd` resets
   lazy's counters with its indexes; the card's lazy memory line is an estimate (4 bytes a pixel). Background cutting of the
   rest is on hold until the iPhone shows frame tails and memory; mobile team matches stay on standard loading.
+- **A rematch in the same page on the phone (Codex on `657be5e`).** Closing the #groundtest card leaves a small "Test" button
+  (bottom left) for the rest of the page's life. Each battle the page opens afterwards (play on, or quit and start another by
+  hand) is followed from its start, loading left out. The button shows, for each battle, its minutes, frames in play, frames
+  over 100 ms and the worst. With `?spritecut=lazy` it also shows the cuts made in that battle, the worst of them, and lazy's
+  memory estimate. It has its own Copy button. Headless, river then A Bridge Too Far: 2 battles, the second 574 frames with
+  none over 100 ms, no new cuts (320 in all, worst 1.6 ms), memory unchanged.

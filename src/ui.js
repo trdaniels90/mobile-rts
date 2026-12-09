@@ -3580,6 +3580,51 @@ function draw() {
     L.push(...gtStageText());
     return L.join('\n');
   }
+  // (Codex on 657be5e: a rematch in the same page, with real fighting. Once the card is closed a small "Test" button stays in the
+  // corner for the rest of the page's life; play on, or quit and start another battle by hand, and it shows, for each battle
+  // this page has opened: the slow frames since it began and, with ?spritecut=lazy, the pictures cut since then (and the worst)
+  // and lazy's memory estimate.)
+  function gtMini() {
+    if (GT.mini) return;
+    const M = GT.mini = { battles: [], last: performance.now() };
+    const tick = (now) => {
+      if (typeof G === 'object' && G && (!M.battles.length || M.battles[M.battles.length - 1].g !== G)) {
+        const Z = SPRITE_LAZY ? SpriteSheets.lazyStats : null;
+        M.battles.push({ g: G, map: G.mapId, at: now, cuts0: Z ? Z.cuts.length : 0, n0: Z ? Z.n : 0, worst: 0, worstAt: 0, over100: 0, frames: 0 });
+      }
+      const B = M.battles[M.battles.length - 1], gap = now - M.last; M.last = now;
+      if (B && !document.hidden && typeof G === 'object' && G === B.g && !G.paused && !(loadFor && loadFor.g === G && !loadFor.done)) { B.frames++; if (gap > 100) B.over100++; if (gap > B.worst) { B.worst = gap; B.worstAt = now; } }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    const b = document.createElement('button'); b.textContent = 'Test';
+    b.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:120;font:12px monospace;padding:6px 10px;min-height:36px;color:#fff;background:rgba(30,50,70,0.85);border:1px solid #8ab;border-radius:4px';
+    for (const ev of ['pointerdown', 'touchstart', 'mousedown']) b.addEventListener(ev, (e) => e.stopPropagation());
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (GT.miniEl) { GT.miniEl.remove(); GT.miniEl = null; return; }
+      const Z = SPRITE_LAZY ? SpriteSheets.lazyStats : null, mb = (px) => (px * 4 / 1048576).toFixed(1) + ' MB', now = performance.now();
+      const L = [`Red Horizon test, this page · ${VERSION} · ${location.search} · up ${((now - (GT.t0 || 0)) / 60000).toFixed(1)} min · ${M.battles.length} battle(s) opened in it`];
+      M.battles.forEach((B, i) => {
+        let line = `battle ${i + 1} (${B.map}${i ? '' : ', from the card closing'}): ${((((i + 1 < M.battles.length ? M.battles[i + 1].at : now) - B.at) / 60000)).toFixed(1)} min, ${B.frames} frames in play (loading not counted), ${B.over100} over 100 ms, worst ${Math.round(B.worst)} ms${B.worst ? ` at ${((B.worstAt - B.at) / 1000).toFixed(1)}s in` : ''}`;
+        if (Z) {
+          const end = i + 1 < M.battles.length ? M.battles[i + 1].cuts0 : Z.cuts.length; let n = 0, w = 0, wa = 0;
+          for (let j = B.cuts0; j < end; j += 2) { n++; if (Z.cuts[j + 1] > w) { w = Z.cuts[j + 1]; wa = Z.cuts[j]; } }
+          line += ` · lazy cuts in it ${n}${n ? `, worst ${w.toFixed(1)} ms at ${((wa - B.at) / 1000).toFixed(1)}s in` : ''}`;
+        }
+        L.push(line);
+      });
+      if (Z) L.push(`lazy memory, estimated at 4 bytes a pixel: sheets kept ${mb(Z.sheetPx)} + cuts ${mb(Z.cropPx)} (eager's cuts would be ${mb(Z.allPx)}) · ${Z.n} cut in all, worst ${Z.max.toFixed(1)} ms${Z.cuts.length >= 4000 ? ' · cut list full' : ''}`);
+      const el = GT.miniEl = document.createElement('div'), txt = L.join('\n');
+      el.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:120;font:12px/1.35 monospace;color:#e8f0ff;background:rgba(0,0,0,0.82);padding:6px 9px;border:1px solid #567;border-radius:4px;white-space:pre-wrap;max-width:96vw;overflow:auto;max-height:90vh';
+      for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel']) el.addEventListener(ev, (e) => e.stopPropagation());
+      const pre = document.createElement('div'); pre.textContent = txt; el.append(pre);
+      const cp = document.createElement('button'); cp.textContent = 'Copy results'; cp.style.cssText = 'margin:6px 6px 0 0;font:13px monospace;padding:8px 12px;min-height:40px;color:#fff;background:#345;border:1px solid #8ab;border-radius:4px';
+      cp.addEventListener('click', (e) => { e.stopPropagation(); if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => { cp.textContent = 'Copied'; }, () => { cp.textContent = 'Copy failed: select the text'; }); });
+      el.append(cp); document.body.append(el); window.__groundtestMini = txt;
+    });
+    document.body.append(b);
+  }
   function gtShow() {
     const el = GT.el = document.createElement('div');
     el.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:120;font:12px/1.35 monospace;color:#e8f0ff;background:rgba(0,0,0,0.82);padding:6px 9px;border:1px solid #567;border-radius:4px;white-space:pre-wrap;max-width:96vw;overflow:auto;max-height:90vh';
@@ -3590,7 +3635,7 @@ function draw() {
       const go = GT.goAt || (loadFor && loadFor.st && loadFor.st.since) || 0, at = SpriteSheets.doneAt;
       txt += `\nSprite cutting finished at +${((at - go) / 1000).toFixed(2)}s (after this card was made)`; pre.textContent = txt; window.__groundtest = txt; window.__groundtestSprites = at - go;
     });
-    for (const [label, fn] of [['Copy results', (b) => { const done = () => { b.textContent = 'Copied'; }; if (navigator.clipboard) navigator.clipboard.writeText(txt).then(done, () => { b.textContent = 'Copy failed: select the text'; }); }], ['Close', () => el.remove()]]) {
+    for (const [label, fn] of [['Copy results', (b) => { const done = () => { b.textContent = 'Copied'; }; if (navigator.clipboard) navigator.clipboard.writeText(txt).then(done, () => { b.textContent = 'Copy failed: select the text'; }); }], ['Close', () => { el.remove(); gtMini(); }]]) {
       const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'margin:6px 6px 0 0;font:13px monospace;padding:8px 12px;min-height:40px;color:#fff;background:#345;border:1px solid #8ab;border-radius:4px';
       b.addEventListener('click', (e) => { e.stopPropagation(); fn(b); }); el.append(b);
     }
