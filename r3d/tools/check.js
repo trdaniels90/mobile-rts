@@ -459,7 +459,7 @@ const { chromium } = require('playwright');
       window.__nav = [
         ['gunboat, open water', addUnit('gunboat', G.teams[G.me], (cellX(c) + 0.5) * CELL, (cellY(c) + 0.5) * CELL)],
         ['gunboat, under the deck', addUnit('gunboat', G.teams[G.me], (d.x0 + d.x1) / 2, (d.y0 + d.y1) / 2)],
-        ['submarine, submerged', addUnit('sub', foe, (cellX(c) + 2.5) * CELL, (cellY(c) + 0.5) * CELL)],
+        ['submarine, submerged (yours: an enemy's is hidden)', addUnit('sub', G.teams[G.me], (cellX(c) + 2.5) * CELL, (cellY(c) + 0.5) * CELL)],
         ['submarine, surfaced', Object.assign(addUnit('sub', foe, (cellX(c) - 1.5) * CELL, (cellY(c) + 0.5) * CELL), { exposed: 5 })],
       ];
       for (const [, u] of __nav) { u.order = null; u.path = null; }
@@ -477,7 +477,7 @@ const { chromium } = require('playwright');
     }));
     await page.evaluate(() => { for (const [, u] of __nav) u.alive = false; });
     const WLv = -4;
-    say(navR.every((r) => r.drawn && r.pick < 0.01 && (r.lbl === 'submarine, submerged' ? r.hi < WLv + 1.5 && r.hi > WLv - 8 : r.lo < WLv && r.lo > WLv - 6 && r.hi > WLv + 2)),
+    say(navR.every((r) => r.drawn && r.pick < 0.01 && (r.lbl.startsWith('submarine, submerged') ? r.hi < WLv + 1.5 && r.hi > WLv - 8 : r.lo < WLv && r.lo > WLv - 6 && r.hi > WLv + 2)),
       `ships: ${navR.map((r) => r.drawn ? `${r.lbl} at ${r.y} (hull ${r.lo} to ${r.hi}, water ${WLv}), picked ${r.pick} px from where drawn` : `${r.lbl} not drawn`).join('; ')}`);
     // 11. the playable map's edge: taps on the decorative rim's drawn triangles (or on nothing) give no order; taps on the map
     // just inside its edge give one, at the point a ray meets the drawn meshes. Each edge, from just inside to the rim past it.
