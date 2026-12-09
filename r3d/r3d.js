@@ -265,10 +265,36 @@ const R3D = (() => {
     }
     NOISE = new T3.DataTexture(data, w, w, T3.RGBAFormat);
     NOISE.wrapS = NOISE.wrapT = T3.RepeatWrapping; NOISE.magFilter = T3.LinearFilter; NOISE.minFilter = T3.LinearMipmapLinearFilter; NOISE.generateMipmaps = true;
-    NOISE.needsUpdate = true;
+    NOISE.needsUpdate = true; NOISE.__shared = true;
     return NOISE;
   }
   // Shared materials
+  // keep(x): x (a material or texture, or an object of them) lives across battles: buildWorld's teardown never disposes it
+  function keep(x) {
+    if (x && (x.isMaterial || x.isTexture)) x.__shared = true;
+    else if (x) for (const v of Object.values(x)) if (v && (v.isMaterial || v.isTexture)) v.__shared = true;
+    return x;
+  }
+  // a battle's scene taken down: its geometries, materials, textures (the ground's marks, the bridge's road...) and instance
+  // buffers released, all but the shared caches (__shared)
+  function disposeWorld(root) {
+    const done = new Set();
+    const tex = (t) => { if (t && t.isTexture && !t.__shared && !done.has(t)) { done.add(t); t.dispose(); } };
+    const mat = (m) => {
+      if (!m || m.__shared || done.has(m)) return;
+      done.add(m);
+      for (const v of Object.values(m)) tex(v);
+      (m.userData.textures || []).forEach(tex);
+      if (m.uniforms) for (const u of Object.values(m.uniforms)) tex(u && u.value);
+      m.dispose();
+    };
+    root.traverse((o) => {
+      if (o.geometry && !o.geometry.__shared && !done.has(o.geometry)) { done.add(o.geometry); o.geometry.dispose(); }
+      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(mat);
+      if (o.isInstancedMesh) o.dispose();
+    });
+    return done.size;
+  }
   let M = null;
   function materials() {
     if (M) return M;
@@ -310,7 +336,7 @@ const R3D = (() => {
       }
       g.putImageData(img, 0, 0);
     }, true);
-    M = { detail, vox, burnt, glow, puff, blob, scorch };
+    M = keep({ detail, vox, burnt, glow, puff, blob, scorch });
     return M;
   }
 
@@ -499,6 +525,7 @@ const R3D = (() => {
     }
     const mat = new T3.MeshLambertMaterial({ vertexColors: true, map: materials().detail });
     const marks = marksTex(ys, n);
+    mat.userData.textures = [marks];   // (given to the shader in onBeforeCompile: disposeWorld finds it here)
     // the detail texture twice, at two scales and turned, so it never shows its repeat; then the map's marks (marksTex)
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uMarks = { value: marks };
@@ -1072,7 +1099,7 @@ const R3D = (() => {
     const tex = new T3.DataTexture(m.tex.data, m.tex.w, m.tex.h, T3.RGBAFormat);
     tex.colorSpace = T3.SRGBColorSpace; tex.magFilter = T3.NearestFilter; tex.minFilter = T3.LinearFilter; tex.generateMipmaps = false;
     tex.flipY = false; tex.needsUpdate = true;
-    const mat = new T3.MeshLambertMaterial({ map: tex });
+    const mat = new T3.MeshLambertMaterial({ map: tex }); tex.__shared = mat.__shared = true;
     b = { geo, prox: pg, mat, tris: m.tris };
     bakeCache.set(key, b);
     return b;
@@ -1106,7 +1133,7 @@ const R3D = (() => {
     }
     // a footing down to the ground on sloping ground
     const w = e.w * CELL, h = e.h * CELL;
-    const foot = new T3.Mesh(shared.box || (shared.box = Object.assign(new T3.BoxGeometry(1, 1, 1), { __shared: true })), shared.footMat || (shared.footMat = new T3.MeshLambertMaterial({ color: srgb('#7c766c'), map: materials().detail })));
+    const foot = new T3.Mesh(shared.box || (shared.box = Object.assign(new T3.BoxGeometry(1, 1, 1), { __shared: true })), shared.footMat || (shared.footMat = keep(new T3.MeshLambertMaterial({ color: srgb('#7c766c'), map: materials().detail }))));
     foot.scale.set(w - 2, 30, h - 2); foot.position.set(w / 2, -15 + 0.4, h / 2); foot.receiveShadow = true;
     body.add(foot);
     return o;
@@ -1307,7 +1334,7 @@ const R3D = (() => {
   // A battle's scene
   // ---------------------------------------------------------------------------------------------------------------
   function buildWorld() {
-    if (world) { scene.remove(world.root); world.root.traverse((o) => { if (o.geometry && !o.geometry.__shared) o.geometry.dispose(); }); }
+    if (world) { scene.remove(world.root); world.disposed = disposeWorld(world.root); }
     SCORCH.length = 0; parts.length = 0; dugQ.length = 0;
     GW = null; WCOV = null;
     buildDecks();
@@ -1848,8 +1875,8 @@ const R3D = (() => {
     while (g.children.length) g.remove(g.children[0]);
     if (!key) return;
     if (!ghostMat.ok) {
-      ghostMat.ok = new T3.MeshBasicMaterial({ color: srgb('#4cff6a'), transparent: true, opacity: 0.4, depthWrite: false });
-      ghostMat.bad = new T3.MeshBasicMaterial({ color: srgb('#ff4a3a'), transparent: true, opacity: 0.45, depthWrite: false });
+      ghostMat.ok = keep(new T3.MeshBasicMaterial({ color: srgb('#4cff6a'), transparent: true, opacity: 0.4, depthWrite: false }));
+      ghostMat.bad = keep(new T3.MeshBasicMaterial({ color: srgb('#ff4a3a'), transparent: true, opacity: 0.45, depthWrite: false }));
     }
     const cellQ = (x, y, ok) => {
       const q = new T3.Mesh(shared.cellQuad || (shared.cellQuad = Object.assign(new T3.PlaneGeometry(CELL - 2, CELL - 2).rotateX(-Math.PI / 2), { __shared: true })), ok ? ghostMat.ok : ghostMat.bad);
@@ -1938,7 +1965,7 @@ const R3D = (() => {
       }
     }
     const geo = shared.wallBox || (shared.wallBox = Object.assign(new T3.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), { __shared: true }));
-    const mat = shared.wallMat || (shared.wallMat = new T3.MeshLambertMaterial({ color: 0xffffff, map: materials().detail }));
+    const mat = shared.wallMat || (shared.wallMat = keep(new T3.MeshLambertMaterial({ color: 0xffffff, map: materials().detail })));
     const im = new T3.InstancedMesh(geo, mat, boxes.length);
     im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
     boxes.forEach(([x, y, z, l, h, t, a, col, k], i) => {
@@ -2149,6 +2176,7 @@ const R3D = (() => {
       return out;
     },
     get camera() { return camera; }, get scene() { return scene; }, get world() { return world; },
+    memory: () => renderer ? { ...renderer.info.memory, programs: renderer.info.programs ? renderer.info.programs.length : 0, baked: bakeCache.size } : null,
   };
   // every function ui.js or a tool calls runs with the effects' generator as Math.random, so nothing the 3D view does
   // (three.js object ids included) moves the battle's random numbers

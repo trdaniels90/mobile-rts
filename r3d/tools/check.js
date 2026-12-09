@@ -385,7 +385,7 @@ const { chromium } = require('playwright');
     say(px.unseen < px.seen / 3 && px.seen > 60, `minimap: unexplored half dark (brightness ${px.unseen.toFixed(0)}), explored half shows the map (${px.seen.toFixed(0)})`);
     // 10b. drawing never moves the battle's random numbers (Codex, candidate 4): a structure on screen destroyed, its chain of
     // blasts (queued for draw over about a second), the battle paused so only drawing runs: the battle's Math.random, counted
-    // from just after the kill, must not be called at all
+    // from just after the kill, must not be called at all from the 3D view's code
     const rq = await page.evaluate(() => {
       const { W, H } = R3D.drawnView(), w = R3D.s2w(W / 2, H / 2, __ps.cam, W, H), cx = Math.floor(w.x / CELL), cy = Math.floor(w.y / CELL);
       window.__rb = addBuilding('power', G.teams[1 - G.me], cx - 1, cy - 1);
@@ -395,16 +395,30 @@ const { chromium } = require('playwright');
     const rq1 = await page.evaluate(() => {
       const drawn = R3D.world.objs.has(__rb.id);
       G.paused = true; __rb.hp = 0; kill(__rb, null);   // (as damage() does)
-      const real = Math.random; let n = 0;
-      window.__rnReal = real; Math.random = function () { n++; return real(); }; window.__rn = () => n;
+      // (calls from the 3D view's code, r3d/, counted apart from the rest: the 2D interface's own, such as the radar's static,
+      // made once per radar size, are not the 3D view's)
+      const real = Math.random; let n = 0, other = 0;
+      window.__rnReal = real; Math.random = function () { if (/\/r3d\//.test(new Error().stack)) n++; else other++; return real(); }; window.__rn = () => [n, other];
       return { drawn };
     });
     await page.clock.runFor(60);
     const rqQ = await page.evaluate(() => R3D.world.later.length);
     await page.clock.runFor(1500);
-    const rq2 = await page.evaluate(() => { const out = { n: __rn(), left: R3D.world.later.length }; Math.random = __rnReal; G.paused = false; return out; });
+    const rq2 = await page.evaluate(() => { const [n, other] = __rn(), out = { n, other, left: R3D.world.later.length }; Math.random = __rnReal; G.paused = false; return out; });
     say(rq1.drawn && rqQ > 0 && rq2.left === 0 && rq2.n === 0,
-      `random numbers: a Power Plant on screen destroyed (drawn first: ${rq1.drawn}), ${rqQ} blasts queued for draw then all drawn (${rq2.left} left), 1.5 s of frames with the battle paused: the battle's Math.random called ${rq2.n} times`);
+      `random numbers: a Power Plant on screen destroyed (drawn first: ${rq1.drawn}), ${rqQ} blasts queued for draw then all drawn (${rq2.left} left), 1.5 s of frames with the battle paused: the battle's Math.random called ${rq2.n} times from the 3D view (${rq2.other} from the 2D interface)`);
+    // 10c. a new battle releases the last one's GPU resources (Codex, candidate 4): four battles in a row, each drawn a while;
+    // the geometries and textures three.js holds must not grow from one to the next
+    const mem = [];
+    for (let i = 0; i < 4; i++) {
+      await page.evaluate((i) => { __ps.startGame(300 + i); document.getElementById('menu').hidden = true; G.paused = false; G.seen.fill(1); G.shroudDirty = true; }, i);
+      await page.clock.runFor(1500);
+      mem.push(await page.evaluate(() => ({ ...R3D.memory(), disposed: R3D.world.disposed || 0 })));
+    }
+    await page.evaluate(() => { __ps.startGame(77); document.getElementById('menu').hidden = true; G.paused = false; G.seen.fill(1); G.shroudDirty = true; });
+    await page.clock.runFor(1500);
+    say(mem[3].geometries <= mem[1].geometries && mem[3].textures <= mem[1].textures,
+      `battle teardown: geometries / textures held after each of 4 battles ${mem.map((m) => m.geometries + ' / ' + m.textures + ' (baked ' + m.baked + ')').join(', ')}; not growing`);
     // 11. the playable map's edge: taps on the decorative rim's drawn triangles (or on nothing) give no order; taps on the map
     // just inside its edge give one, at the point a ray meets the drawn meshes. Each edge, from just inside to the rim past it.
     const rim = await page.evaluate(() => {
