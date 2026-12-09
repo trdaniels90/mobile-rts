@@ -1624,7 +1624,7 @@ const R3D = (() => {
   // The height a unit is drawn at (an aircraft in flight over the water's surface or the ground); picking uses the same
   // (a ship floats at the water's surface, its keel a little under it; a submerged submarine just below it; never on the
   // riverbed or a bridge's deck)
-  const NAVAL_DRAFT = 1.5, SUB_DEPTH = 7;
+  const NAVAL_DRAFT = 1.5, SUB_DEPTH = 11;   // (a submerged Submarine: the tip of its tower just shows)
   function unitBaseY(e) {
     if (e.def && e.def.naval) return WL - (e.def.sub && !e.exposed ? SUB_DEPTH : NAVAL_DRAFT);
     const gy = unitY(e.x, e.y);
