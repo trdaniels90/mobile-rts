@@ -5295,3 +5295,42 @@ keeps completed research when its buildings fall (replaces the owner's 2026-11-1
   `pc-powers.js` (buy the Allied powers first), `comanche.js` (research at the Helicopter Base, held without a Tech Center).
 - **Release checklist (not done):** rebake sprites (the Rocket Battery, Marksman and Salvager are drawn live), owner sign-off on every value
   above, the legacy power changes and RESEARCH_KEEP; the server must match the phones (a new version).
+
+## Copper Bluffs in the private build (2026-12-09, PRIVATE: local branch `rebels-art`, release hold; skirmish and the private 1 v 1)
+
+**Source.** The map and its terrain were ported from `claude/ra2-terrain-integration` at commit
+**18d672b0a5cc18188aef0345b7bf5e10b41c7851** (merge base with this branch: 48216dda). The RA2 branch itself is NOT merged
+(CLAUDE.md): only the Copper Bluffs map entry (`MAPS.bluffs` in maps.js, with `mesaField`, `mesaDist`, `mapHillDraw`), the
+layout rules it needs in world.js (`flat`, mask mesas, `r` rows, pads under the starts, `oreFull`, `m.roads`, `jetHill`), and the
+drawing it needs were brought over. Skipped from the source: addOutcrops, EXIT_V2, the wreck faction bake, plantSmoke, the V11
+HD frame and sprite atlas, the V13 changes and the source's diagnostics (gl.js hunks 2-4, 12, 26-28, 30, 36, 37, 50, 56).
+
+**Gated to the map.** Everything from the terrain pack applies only where `tpackMap(id)` (art.js: the map has `cliffTex`, today
+Copper Bluffs alone): `TERRAIN_TUNE` (a Proxy over `TERRAIN_TUNE_SET` / `TERRAIN_TUNE_OFF`), the RA2 grass/earth/water palettes,
+hill shade 1.3 (`hillShadeFor`), `mapExtra` in the ground key, `TPACK.on` (look.js, a getter), the gl.js detail textures
+(`detBind`, else the detail uniforms are 0), the rock and tree pictures, the cliff look (`CLIFF_SA_()`), water foam. Other maps:
+layouts identical to before (all 11, headless hashes) and pixels identical on Lakes and River (WebGL, 1440x900; River differs
+only in animated sparkles and radar noise).
+
+**New files:** `src/tpack.js`, `src/cliffpic.js` (both the source's), `src/tpackpics.js` (the rock and tree picture tables
+and loaders the pack needs, which the source kept in models.js: kept out of models.js so the sprite bake's hash is not
+touched), `tpack/*`, `textures/*`, `pics/` (boulders-v5/v6, res-v10, rocks-v9/v9f, rocks, veg-v7, trees, bridge-v11*),
+`maps/bluffs.png`, and the source's baked ground and crags for the map (`grounds/bluffs`, `grounds-hd/bluffs`, `cliffs/bluffs`,
+`cliffs-hd/bluffs`; manifests gained the bluffs entries). Their keys match in play (ground eb54fb7d, crags c7182481), so the
+baked pictures are used. `index.html` and `sw.js` list the new scripts and files.
+
+**The map as it is.** 120 x 120 cells, two starts (cells 34,34 and 79,82; Construction Yards at 33,33 and 78,81). ONE river
+crossing: the central bridge (27 deck cells, x 55-63, y 52-54). There is **no ford** on Copper Bluffs, in the source or in the
+design picture (`maps/designs/bluffs.png` on the RA2 branch): with the bridge closed the banks are cut apart. Adding a southern
+ford would be a map change for Taylor to decide. Plateaus (1768 cells, height 30) are reached only by ramps (294 cells); 234 cliff
+cells, all blocking. 335 ore cells, 154 gem cells.
+
+**Checks (2026-12-09):** `tools/sim/bluffs.js` (headless, 35 ok) and `tools/sim/bluffs-online.js` (browser, emulated phones:
+online host/guest/server same map for Rebels v Soviets and Allies v Rebels, save and load, replay playback). The pacing
+playtest (candidate pace, drop 24) ran Copper Bluffs beside Bridge and River (`tools/sim/playtest.js`).
+
+**Before any release:** rebake. The ground, crags and sprites report stale (`--check`); ground and sprites were already stale
+at the base commit, the crags now are too (the painter source changed). `tools/bake-ground.js` reads `CLIFF_SA_()` now.
+A single-file build loads the map's pictures from beside the page (`tpack/`, `textures/`, `pics/`, `grounds/bluffs`...): an
+artifact build must publish them too. Over `file://` the pack's pictures cannot load and the map draws with the old bridge and
+ground (a test-only case; the game is always served over http(s)).

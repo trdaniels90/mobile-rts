@@ -217,12 +217,13 @@ function makeHeights(mapId) {
   const flats = MAPS[validMap(mapId)].flats || [];   // [x0, y0, x1, y1, ease]: level boxes (cells)
   for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) {
     const c = y * MAP + x;
-    let v = raw(x + 0.5, y + 0.5);
+    let v = MAPS[validMap(mapId)].flat ? 0 : raw(x + 0.5, y + 0.5);   // (`flat`: level low ground, Copper Bluffs)
     if (pl) {
       v *= pl.low;
       for (const p of sp) { const d = Math.hypot(x - p.cx, y - p.cy); v = Math.max(v, HG_MAX * (1 - S(Math.max(0, Math.min(1, (d - pl.r) / pl.ease))))); }
     } else for (const [fx, fy, fh] of flat) { const d = Math.hypot(x + 0.5 - fx, y + 0.5 - fy); if (d < BASE_FLAT + BASE_EASE) { const k = S(Math.max(0, Math.min(1, (d - BASE_FLAT) / BASE_EASE))); v = fh + (v - fh) * k; } }
     for (const m of mesas) {   // a map's `mesas`: high ground ringed by cliff, with a ramp (Lakeside)
+      if (m.mask) continue;   // (traced ones below, after the shores)
       const dx = x + 0.5 - m.x, dy = y + 0.5 - m.y, d = Math.hypot(dx, dy);
       const T = HG_MAX * (m.h || 1);   // the top's height
       v *= S(Math.max(0, Math.min(1, (d - m.r) / 6)));   // the low ground round its foot level, so its walls are as tall all round
@@ -236,6 +237,18 @@ function makeHeights(mapId) {
       v *= S(Math.min(1, out / ease));
     }
     v *= S(Math.min(1, (wd[c] === 255 ? 6 : wd[c]) / 5));   // down to the water's edge
+    // Plateaus of any shape (`mask`, maps.js mesaField; Copper Bluffs): flat at the top's height on it, down under the rim
+    // (its rock, out to r cells), and each ramp sloping from the edge over its length. After the shores: their cliffs can
+    // stand right over a river.
+    for (const m of mesas) {
+      if (!m.mask) continue;
+      const T = HG_MAX * (m.h || 1), d = mesaField(m)[c];
+      v = Math.max(v, T * (1 - S(Math.max(0, Math.min(1, d / m.r)))));
+      for (const [rx, ry, dx, dy, w, len] of m.ramps || []) {
+        const ux = x + 0.5 - rx, uy = y + 0.5 - ry, along = ux * dx + uy * dy, across = Math.abs(-ux * dy + uy * dx);
+        if (along > -1) v = Math.max(v, T * (1 - S(Math.max(0, Math.min(1, along / len)))) * (1 - S(Math.max(0, Math.min(1, (across - w) / 2)))));
+      }
+    }
     h[c] = G.terr[c] >= 4 ? 0 : v;
   }
   return h;
@@ -520,7 +533,7 @@ function genMap(seed) {
 function genLayoutMap(m) {
   G.cliff = new Uint8Array(NCELLS);   // rock painted as cliff ridges (art.js paintCliffs), not loose boulders
   G.ford = new Uint8Array(NCELLS);    // shallow water units can cross: walkable like a bridge, painted as a creek bed
-  const T = G.terr, code = { '.': 0, ',': 1, 'T': 2, '#': 3, '~': 4, '=': 5, 'f': 5, 'o': 0, 'W': 1 }, oreAt = [];
+  const T = G.terr, code = { '.': 0, ',': 1, 'T': 2, '#': 3, 'r': 3, '~': 4, '=': 5, 'f': 5, 'o': 0, 'W': 1 }, oreAt = [];
   m.rows.forEach((row, y) => {
     let x = 0;
     for (const [, n, ch] of row.matchAll(/(\d*)(\D)/g)) for (let k = +(n || 1); k-- > 0; x++) {
@@ -561,7 +574,7 @@ function genLayoutMap(m) {
   }
   // Ground cleared for each start position's Construction Yard.
   for (const s of G.spawns) for (let y = s.cy - 3; y <= s.cy + 3; y++) for (let x = s.cx - 3; x <= s.cx + 3; x++) {
-    if (inMap(x, y) && Math.hypot(x - s.cx, y - s.cy) < 3.2 && T[idx(x, y)] <= 3) T[idx(x, y)] = 1;
+    if (inMap(x, y) && Math.hypot(x - s.cx, y - s.cy) < 3.2 && T[idx(x, y)] <= 3) T[idx(x, y)] = (m.pads || []).some(([a, b, w, h]) => x >= a && y >= b && x < a + w && y < b + h) ? 0 : 1;   // (on a concrete pad: its own ground)
   }
   for (let i = 0; i < NCELLS; i++) G.block[i] = T[i] >= 2 && T[i] <= 4 ? 1 : 0;
   // Ore: each patch of touching ore cells is a field, richest at its middle.
@@ -577,7 +590,7 @@ function genLayoutMap(m) {
     }
     const cx = cells.reduce((a, c) => a + cellX(c), 0) / cells.length, cy = cells.reduce((a, c) => a + cellY(c), 0) / cells.length;
     const far = Math.max(...cells.map((c) => Math.hypot(cellX(c) - cx, cellY(c) - cy))) + 1;
-    for (const c of cells) G.ore[c] = Math.round(Math.min(ORE_MAX * ORE_START, (60 + (1 - Math.hypot(cellX(c) - cx, cellY(c) - cy) / far) * 190) * ORE_START) * G.oreRich);
+    for (const c of cells) G.ore[c] = Math.round(Math.min(ORE_MAX * ORE_START, (60 + (m.oreFull ? 1 : 1 - Math.hypot(cellX(c) - cx, cellY(c) - cy) / far) * 190) * ORE_START) * G.oreRich);   // (`oreFull`: rich to the edge, Copper Bluffs' picture)
     G.oreFields.push({ cx, cy, r: Math.sqrt(cells.length / Math.PI) * 1.15, rich: 1, gem: false });
   }
   // Extra ore fields placed in code (MAPS ore: [x, y, radius]), on open ground only, like any traced field.
@@ -594,13 +607,22 @@ function genLayoutMap(m) {
     for (let y = Math.floor(gy - gr); y <= gy + gr; y++) for (let x = Math.floor(gx - gr); x <= gx + gr; x++) {
       const d = Math.hypot(x - gx, y - gy), c = inMap(x, y) && idx(x, y);
       if (c === false || d > gr || T[c] > 1 || G.ore[c]) continue;
-      G.ore[c] = Math.round(Math.min(ORE_MAX * ORE_START, (60 + (1 - d / gr) * 190) * ORE_START) * G.oreRich);
+      G.ore[c] = Math.round(Math.min(ORE_MAX * ORE_START, (60 + (m.oreFull ? 1 : 1 - d / gr) * 190) * ORE_START) * G.oreRich);
       G.gem[c] = 1;
     }
     G.oreFields.push({ cx: gx, cy: gy, r: gr, rich: 1, gem: true });
   }
   // Bridges: each run of bridge cells is drawn as one timber bridge along its long side.
   G.road = []; G.bridges = [];
+  // A map's tracks (MAPS `roads`, cells; Copper Bluffs): wheel ruts along each (art.js paintRuts), points every quarter cell.
+  for (const t of m.roads || []) {
+    const line = [];
+    for (let i = 0; i < t.length - 1; i++) {
+      const [ax, ay] = t[i], [bx, by] = t[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) * 4));
+      for (let k = 0; k < n + (i === t.length - 2 ? 1 : 0); k++) line.push({ x: (ax + (bx - ax) * k / n) * CELL, y: (ay + (by - ay) * k / n) * CELL });
+    }
+    G.road.push(line);
+  }
   const seenB = new Uint8Array(NCELLS);
   for (let c0 = 0; c0 < NCELLS; c0++) {
     if (T[c0] !== 5 || G.ford[c0] || seenB[c0]) continue;
@@ -5435,7 +5457,7 @@ const HELI_ALT = 20, JET_ALT = 30;
 // between the map's highest ground and the ground under it, so it cruises level just above the highest hill. The flight
 // code works on the plain height (u.altB, from 0 to JET_ALT); jetAbove adds the top-up after it runs (in full at JET_ALT,
 // less on the climb and descent, none landed), so everything drawn at its height follows (shots, lights, crashes, taps).
-const JET_HILL = 2.5;   // = look.js HILL_DRAW (the hills are drawn that many times as tall as G.hgt)
+const jetHill = () => (typeof mapHillDraw === 'function' ? mapHillDraw(G.mapId) : 2.5);   // = look.js HILL_DRAW (the hills are drawn that many times as tall as G.hgt; per map, maps.js)
 let hgtTopOf = null, hgtTop = 0;
 function hillTop() {
   const H = G.hgt;
@@ -5448,7 +5470,7 @@ function jetAbove(u, fly) {
   fly();
   const b = u.alt || 0, k = Math.max(0, Math.min(1, b / JET_ALT));
   u.altB = b;
-  u.alt = u.altD = b + (k > 0 ? Math.max(0, hillTop() - hgtAt(u.x, u.y, true)) * VK * JET_HILL * k : 0);
+  u.alt = u.altD = b + (k > 0 ? Math.max(0, hillTop() - hgtAt(u.x, u.y, true)) * VK * jetHill() * k : 0);
 }
 
 // Every aircraft has a home pad. New ones are based at whichever pad has the fewest aircraft,

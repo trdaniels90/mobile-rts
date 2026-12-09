@@ -24,7 +24,7 @@ const outDir = path.join(root, 'grounds'), QUALITY = 0.8;
   const info = await p.evaluate(() => {
     const src = [rng, groundPixels, mesaTops, groundPainter, cliffCells, paintCliffs, paintRuts, fordStone, bridgeGround, bridgeTop, groundSeed, groundKey,
       cliffLookFor, cliffHeight, cliffPts, cliffShadowPaint, mesaShade, hash3, lookPatchTile, patchPicMake, dressFor, dressOne, lookDress, bakeTileLook].map(String).join('\n')
-      + JSON.stringify([CLIFF_UP, CLIFF_TOP, CLIFF_SL, CLIFF_SDX, CLIFF_SDY, CLIFF_SA, LOOK, DRESS_TILE]);
+      + JSON.stringify([CLIFF_UP, CLIFF_TOP, CLIFF_SL, CLIFF_SDX, CLIFF_SDY, typeof CLIFF_SA_ === "function" ? CLIFF_SA_() : CLIFF_SA, LOOK, DRESS_TILE]);
     const maps = {};
     // The ground dressing is baked in where it is the same in every battle (not where it depends on the village's houses).
     const dressKey = (seed, k) => { newWorld('allies', 'hard', seed, 0, false, MAPS_ID, k > 2 ? Array.from({ length: k }, (_, i) => ({ faction: i % 2 ? 'soviets' : 'allies', ally: i % 2, ai: i > 0 })) : null); dressLook = null; return JSON.stringify(dressFor().by); };
