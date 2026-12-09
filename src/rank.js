@@ -147,6 +147,7 @@ const genPowerNode = (team, key) => genTree(team).find((n) => n.power === key) |
 function genPowerOk(team, key) {
   const P = POWERS[key];
   if (!P) return false;
+  if (P.rfac) return team.faction === P.rfac && hasUpgrade(team, P.upgrade);   // (a research's own power: Radar Sweep)
   if (!genActive(team)) return !P.fac && (!P.upgrade || hasUpgrade(team, P.upgrade));
   const n = genPowerNode(team, key);
   if (n) return !!n.base || genHas(team, n.id);   // (the Allies' Air Strike: from the tree, not the old research; a `base` node's power: free)
@@ -158,6 +159,7 @@ const powerNeeds = (key) => (POWERS[key].needs !== undefined ? POWERS[key].needs
 function powerBase(team, key) {
   const n = powerNeeds(key);
   if (!n) return true;
+  if (n === 'radar') return hasRadar(team);   // (Radar Sweep: a live Radar Truck)
   if (n === 'route') { const p = buildingsOf(team.id).find((b) => b.def.route && !b.fwd && b.buildT >= 1 && b.sellT <= 0); return !!(p && routePartner(team, p)); }
   return G.entities.some((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === n && e.buildT >= 1 && e.sellT <= 0);
 }

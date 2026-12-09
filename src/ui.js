@@ -2932,7 +2932,7 @@ function draw() {
   // id): a second Barracks can research something else; what another building of the type is researching shows as under way there.
   let upEl = null, upSig = '', upAt = null, upB = null;
   function upFill() {
-    const me = G.teams[G.me], r = labIn(me, upB), ids = Object.keys(UPGRADES).filter((k) => UPGRADES[k].at === upAt && UPGRADES[k].factions.includes(me.faction));
+    const me = G.teams[G.me], r = labIn(me, upB), ids = Object.keys(UPGRADES).filter((k) => UPGRADES[k].at === upAt && UPGRADES[k].factions.includes(me.faction) && researchOn(UPGRADES[k]));
     const html = ids.map((k) => {
       const u = UPGRADES[k], done = hasUpgrade(me, k), busy = r && r.id === k, desc = typeof u.desc === 'string' ? u.desc : u.desc[me.faction];
       const there = !done && !busy && labOf(me, k);
@@ -2943,12 +2943,17 @@ function draw() {
         : lock ? `<span class="up-pct">${lock}</span>`
         : `<button type="button" class="pf-btn" data-up="${k}"${r ? ' disabled' : ''}>${r ? 'Busy: one at a time here' : `Research · $${u.cost} credits · ${u.time} s`}</button>`;
       const bar = busy ? `<div class="up-bar"><i style="width:${Math.floor(r.progress * 100)}%"></i></div>` : '';
-      return `<div class="up-item"><p class="up-name">${u.name}</p><p class="up-desc">${desc}</p><p class="up-meta">$${u.cost} credits · ${u.time} s${need.length ? ' · needs ' + need.join(', ') : ''}</p>${bar}<div class="up-row">${btn}</div></div>`;
+      return `<div class="up-item"><p class="up-name">${u.name}</p><p class="up-desc">${desc}</p>${eligLine(u, me.faction)}<p class="up-meta">$${u.cost} credits · ${u.time} s${need.length ? ' · needs ' + need.join(', ') : ''}</p>${bar}<div class="up-row">${btn}</div></div>`;
     }).join('') || '<p class="up-desc">No research here for this side.</p>';
     if (html !== upSig) { upSig = html; upEl.querySelector('.up-list').innerHTML = html; }
   }
   // Is there research for this side at a building of this type?
-  const hasLab = (team, type) => Object.values(UPGRADES).some((u) => u.at === type && u.factions.includes(team.faction));
+  const hasLab = (team, type) => Object.values(UPGRADES).some((u) => u.at === type && u.factions.includes(team.faction) && researchOn(u));
+  // The units a research changes (its `units`, or what it unlocks or powers), for its card.
+  function eligLine(u, fac) {
+    const names = u.units ? u.units.map((t) => nameOf(t, fac)) : u.unlocks ? [nameOf(u.unlocks, fac)] : u.power ? [nameOf('rtruck', fac) + ' (needed alive)'] : u.fx && u.fx.rearm ? ['armed aircraft'] : u.fx && u.fx.repair ? ['vehicles at the depot'] : null;
+    return names ? `<p class="up-meta">${u.unlocks ? 'Unlocks' : 'Affects'}: ${names.join(', ')}</p>` : '';
+  }
   // bld: the building whose research card this is (a building type alone, from older callers: its oldest finished building).
   function openUpgrades(bld) {
     if (!G || G.over) return;
@@ -3231,6 +3236,7 @@ function draw() {
     const btns = [];
     if (!sel.length) return btns;
     if (own.some((e) => e.kind === 'unit' && e.def.deploys)) btns.push(['deploy', 'DEPLOY']);
+    else if (own.some((e) => e.kind === 'unit' && e.def.command)) btns.push(['deploy', own.some((e) => e.def.command && (e.depWant || e.setup > 0)) ? 'PACK UP' : 'DEPLOY']);   // (Command Carrier)
     if (fighters.length) btns.push(['hunt', 'ATTACK'], ['guard', 'GUARD']);
     if (fighters.length) btns.push(['span', 'ATTACK GROUND']);
     if (own.some((e) => e.kind === 'unit')) btns.push(['stop', 'STOP']);
@@ -3325,6 +3331,8 @@ function draw() {
     if (act === 'deploy') {
       const made = own.filter((u) => u.kind === 'unit' && u.def.deploys).map(deployFob).filter(Boolean);
       if (made.length) select(made.length === 1 ? [made[0]] : []);
+      const cars = own.filter((u) => u.kind === 'unit' && u.def.command);
+      if (cars.length) { commandDeploy(cars); Sound.ack('veh'); }
     } else if (act === 'hunt') {
       if (!enemyBaseKnown()) evaCalm('Enemy base not located', 4);   // pick a target, or scout first
       else { commandHunt(own.filter((u) => u.kind === 'unit' && (u.def.weapon || u.cls === 'air'))); eva('Attacking enemy base'); Sound.ack('attack'); }

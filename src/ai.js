@@ -1806,6 +1806,7 @@ function aiThink(team) {
       : (anti ? ['htank', 'mammoth', 'mammoth', 'htank'] : ['htank', 'htank', 'htank', 'mammoth']);
     if (available(team, 'ttank')) opts.push('ttank', 'ttank');                    // after the Tesla program (Tech Center upgrade)
     if (available(team, 'msam') && (c.msam || 0) + vq.filter((i) => i.type === 'msam').length < (anti ? 6 : 2)) opts.push(...(anti ? ['msam', 'msam', 'msam'] : ['msam']));   // Mobile SAMs (Soviets): a couple with the army, more once the enemy flies
+    if (available(team, 'sentinel') && (c.sentinel || 0) + vq.filter((i) => i.type === 'sentinel').length < (anti ? 5 : 2)) opts.push(...(anti ? ['sentinel', 'sentinel'] : ['sentinel']));   // Sentinels (Allies, Round 12): mobile AA escorts, the same way
     if (available(team, 'tdest')) opts.push('tdest', ...((team.counter || {}).armor ? ['tdest', 'tdest'] : []));   // Tank Destroyers (Allies, Tech Center): more against tanks
     // APCs (every personality, every difficulty): a few to carry infantry into the fight (aiApcs).
     const apcT = team.faction === 'allies' ? 'apc' : 'btr';
@@ -2386,16 +2387,19 @@ function aiWaveTarget(team, from) {
 // spare (Easy never; Normal over $1500; Hard over $1000), several at once only at different buildings. The old Tech Center
 // programmes (Comanche, Tesla Tank, Airborne division, Close Air Support) come after the cheaper upgrades, as before at $2500.
 const AI_RESEARCH = {
-  allies: ['optics', 'hulls', 'turnaround', 'sniper', 'comanche', 'para2'],
-  soviets: ['reserve', 'plating', 'teslatank', 'cas1', 'para2', 'cas2', 'cas3'],
-  rebels: ['fieldoptics', 'workshop', 'fieldserv'],
+  allies: ['optics', 'hulls', 'turnaround', 'counter', 'escort', 'sniper', 'comanche', 'para2'],
+  soviets: ['reserve', 'plating', 'incendiary', 'relay', 'teslatank', 'cas1', 'para2', 'cas2', 'cas3'],
+  rebels: ['fieldoptics', 'workshop', 'salvrep', 'sweep', 'fieldserv'],
 };
+// Round 12 research the computer buys only when it has the units it helps (two or more), and never a test variant (`rack`).
+const AI_RES_UNITS = { counter: ['jet'], escort: ['sentinel'], incendiary: ['flamer'], relay: ['ccar'], salvrep: ['skirm', 'scrapjaw'], sweep: ['rtruck'] };
+const aiResUseful = (team, id) => !AI_RES_UNITS[id] || (UPGRADES[id] && !UPGRADES[id].test && G.entities.filter((e) => e.alive && e.kind === 'unit' && e.team === team.id && AI_RES_UNITS[id].includes(e.type)).length >= (id === 'sweep' ? 1 : 2));
 function aiResearch(team, c, money) {
   if (!aiOf(team).planner) return;
   const floor = team.diffKey === 'hard' || G.diffKey === 'hard' ? 1000 : 1500;
   for (const id of AI_RESEARCH[team.faction] || []) {
     const u = UPGRADES[id];
-    if (!u || money < (u.cost >= 1500 ? 2500 : floor)) continue;
+    if (!u || u.test || money < (u.cost >= 1500 ? 2500 : floor) || !aiResUseful(team, id)) continue;
     if (canResearch(team, id)) { startResearch(team, id); money -= u.cost; }
   }
 }

@@ -296,6 +296,24 @@ const UNIT_DEFS = {
     cost: 800, hp: 250, armor: 'light', speed: 60, turn: 3, sight: 7, r: 9, size: { len: 22, wid: 14, tur: 4, barrel: 8, sam: true, tz: 6 },
     weapon: { dmg: 45, rof: 1.4, range: 190, wh: 'HE', proj: 'missile', air: true, ground: false },
   },
+  // Sentinel (Round 12, private): the Allies' mobile anti-aircraft escort, a light tracked hull with a twin quick-firing flak mount
+  // (anti-aircraft only, like the Soviet Mobile SAM). With the War Factory research Sentinel Escort (`escort`) each one can also
+  // shoot down incoming missiles and rockets aimed at friendly units nearby, one every `intercept.cd` s (world.js escortStep).
+  sentinel: {
+    name: 'Sentinel', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['allies'], draw: 'tank',
+    cost: 750, hp: 220, armor: 'light', speed: 78, turn: 4, sight: 7, r: 8, size: { len: 18, wid: 12, tur: 3.5, barrel: 8, tz: 6 },
+    weapon: { dmg: 18, rof: 0.5, range: 175, wh: 'FLAK', proj: 'flak', air: true, ground: false, burst: 2, gap: 0.1 },
+    intercept: { r: 90, cd: 3, chance: 0.75, lock: 1.5 },
+  },
+  // Command Carrier (Round 12, private): a BTR-derived Soviet command vehicle, unarmed. Deployed (DEPLOY: `pack` s to set up or pack
+  // up, and it cannot move while set up) it raises its mast and helps friendly infantry within `aura.r` px recover `aura.rate` of their
+  // health a second (world.js updateCarriers: one heal a soldier a frame however many carriers cover him). Command Relay (`relay`)
+  // widens the radius by 20%.
+  ccar: {
+    name: 'Command Carrier', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['soviets'], draw: 'ccar', command: true, pack: 2,
+    cost: 900, hp: 300, armor: 'heavy', speed: 80, turn: 3.2, sight: 7, r: 9, size: { len: 25, wid: 13, tur: 2, barrel: 0, tz: 10 },
+    aura: { r: 110, rate: 0.02 },
+  },
   mammoth: {
     name: 'Mammoth Tank', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['tech'], factions: ['soviets'], draw: 'tank',
     cost: 2000, hp: 950, armor: 'heavy', speed: 25, turn: 2, sight: 6, r: 12, size: { len: 24, wid: 22, tur: 7.5, barrel: 14, twin: true, pods: true, mammoth: true, tz: 4 },
@@ -528,6 +546,8 @@ Object.assign(POWERS, {
   tunnel:   { name: 'Tunnel Reinforcements', fac: 'rebels', needs: 'route', charge: 90, ready: 'Tunnel reinforcements ready', squad: [2, 3, 4], icon: 'route' },
   fwdexit:  { name: 'Forward Exit', fac: 'rebels', needs: 'route', charge: 240, ready: 'Forward exit ready', life: 45, icon: 'route' },
   screen:   { name: 'Convoy Screen', fac: 'rebels', charge: 120, ready: 'Convoy screen ready', r: 100, n: 4, dur: 5, icon: 'skirm' },
+  // Radar Sweep (Round 12 research, Rebels): `upgrade` and `rfac` (the research's power, outside General Rank); `needs: 'radar'`: a live Radar Truck.
+  sweep:    { name: 'Radar Sweep', rfac: 'rebels', upgrade: 'sweep', needs: 'radar', charge: 90, ready: 'Radar sweep ready', r: 6, dur: 5, icon: 'rtruck' },
 });
 // Tiers of the Airfield powers under General Rank: paratroopers per squad, Air Strike planes; and the bombers' patterns (Allied Heavy
 // Bombing Run: a marked corridor; Soviet Carpet Bombing: a marked area).
@@ -652,6 +672,23 @@ const UPGRADES = {
               desc: 'Skirmishers and Scrapjaws get 10% more health. Existing and future vehicles; damage already taken stays.' },
   fieldserv: { name: 'Field Servicing', cost: 600, time: 25, factions: ['rebels'], at: 'depot', fx: { repair: 0.15 },
                desc: 'Vehicles are repaired 15% faster at the Service Depot.' },
+  // Round 12 (private, provisional prices): Generals-inspired research. Effects in world.js (researchFx keys `flares`, `decoy`, `intercept`,
+  // `fire`, `radius`, `selfheal`; Radar Sweep is a power, POWERS.sweep; the Auxiliary Rocket Rack swaps the Scrapjaw's def).
+  // `elig`: the units it changes, for the research card; `fxText`: the effect in a line.
+  counter: { name: 'Countermeasures', cost: 800, time: 30, factions: ['allies'], at: 'airfield', fx: { flares: 1, decoy: 0.15 }, units: ['jet'],
+             desc: 'Strike Jets carry 3 flare loads instead of 2, and each burning flare decoys a closing missile or rocket 60% of the time instead of 45%. Existing and future jets; unguided flak is not affected.' },
+  escort: { name: 'Sentinel Escort', cost: 800, time: 30, factions: ['allies'], at: 'factory', req: ['tech'], fx: { intercept: 1 }, units: ['sentinel'],
+            desc: 'Sentinels shoot down missiles and rockets aimed at friendly units within 90 px of them: one every 3 s per Sentinel, 75% of the time, and each unit can be saved once every 1.5 s, so massed fire still gets through.' },
+  incendiary: { name: 'Incendiary Feed', cost: 800, time: 30, factions: ['soviets'], at: 'factory', req: ['tech'], fx: { fire: 0.15 }, units: ['flamer'],
+                desc: 'Flamethrowers do 15% more flame damage (their flame weapon only: not their death blast, not the Flame Tower). Existing and future soldiers.' },
+  relay: { name: 'Command Relay', cost: 800, time: 30, factions: ['soviets'], at: 'factory', req: ['tech'], fx: { radius: 0.2 }, units: ['ccar'],
+           desc: 'Deployed Command Carriers help infantry recover over a 20% wider area. Overlapping carriers still heal a soldier only once.' },
+  salvrep: { name: 'Salvage Repairs', cost: 800, time: 30, factions: ['rebels'], at: 'factory', req: ['ops'], fx: { selfheal: 0.01 }, units: ['skirm', 'scrapjaw'],
+             desc: 'Skirmishers and Scrapjaws mend 1% of their health a second after 8 s without firing or being hit. The Service Depot stays faster; elite vehicles keep their own faster mending.' },
+  sweep: { name: 'Radar Sweep', cost: 800, time: 30, factions: ['rebels'], at: 'factory', req: ['ops'], power: 'sweep',
+           desc: 'While a Radar Truck lives: uncover a 6-cell circle anywhere and watch it live for 5 s, for your side and allies only. 90 s cooldown for the whole side; it pauses while no Radar Truck is left.' },
+  rack: { name: 'Auxiliary Rocket Rack', cost: 800, time: 30, factions: ['rebels'], at: 'factory', req: ['ops'], test: 'rack', fx: { rack: 1 }, units: ['scrapjaw'],
+          desc: 'TEST VARIANT: Scrapjaws carry a slow-reloading rocket beside the cannon, for vehicles and structures. Existing and future Scrapjaws.' },
 };
 // Completed research is kept for the battle even if its building or every Tech Center is lost (2026-12-08 brief; until then the
 // owner's 2026-11-17 rule cleared every upgrade with the last Tech Center). false brings the old rule back.
@@ -664,4 +701,12 @@ function catOf(type) { return UNIT_DEFS[type] ? UNIT_DEFS[type].cat : BUILD_DEFS
 const isBuildCat = (cat) => cat === 'structure' || cat === 'defense';
 
 for (const [k, d] of Object.entries(UNIT_DEFS)) d.type = k;
+// Auxiliary Rocket Rack (Round 12, PRIVATE TEST VARIANT, off unless RESEARCH_TEST.rack): the Scrapjaw with a slow-reloading rocket
+// beside its cannon (`noInf`: vehicles and structures only). Not buildable on its own: a Scrapjaw of a side that researched `rack`
+// takes this def (world.js rackDef), keeping its type, name and model. The standard cannon-only Scrapjaw stays the default.
+UNIT_DEFS.scrapjawR = Object.assign({}, UNIT_DEFS.scrapjaw, { factions: [], rack: true,
+  weapon2: { dmg: 60, rof: 6, range: 130, wh: 'AT', proj: 'rocket', noInf: true } });
+UNIT_DEFS.scrapjawR.type = 'scrapjaw';
+// Private test variants of research, off by default (Taylor approves before any is on): `?rack=1` in the address turns the rack on.
+const RESEARCH_TEST = { rack: typeof location !== 'undefined' && /[?&]rack=1\b/.test(location.search || '') };
 for (const [k, d] of Object.entries(BUILD_DEFS)) d.type = k;

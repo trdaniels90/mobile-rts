@@ -5498,3 +5498,26 @@ anti-infantry pick and base gun). Allied and Soviet defences unchanged. A Rebel 
   further (an elite crew member fires 1.33x as often and hits 1.3x as hard).
 - Pre-existing, not changed: a jet ordered to attack a target it cannot see orbits an undefined point and its position becomes NaN
   (world.js updateAir `orbit(u, o.x, o.y)` with an attack order); the test gives the attacker sight of the ground.
+
+## Round 12 research: Generals-inspired upgrades (2026-12-09, PRIVATE: local branch `rebels-art` from 56afe3cc, release hold; prices and values provisional, Taylor decides)
+
+Seven research entries bought with credits at the existing building research (UPGRADES in data.js, team.labs), all $800 / 30 s.
+General Rank stays separate. The Tech Center and the Operations Compound are prerequisites only; their unit unlocks are unchanged
+(generals.js checks the Tech Center's list against e45f355, which is why the new Command Carrier needs only a War Factory).
+
+| Research | Side, building | Needs | Effect (world.js) |
+|---|---|---|---|
+| Countermeasures (`counter`) | Allies, Airfield | | Strike Jets: flare loads 2 → 3 (`flareMax`: addUnit, rearmStep, existing jets +1 on completion); decoy chance per burning flare 45% → 60%. Only the Strike Jet has flares on the Allied side. Unguided flak is not decoyed |
+| Sentinel Escort (`escort`) | Allies, War Factory | Tech Center | The new Sentinel (`sentinel`, mobile AA: twin flak, aircraft only) also shoots at missiles and rockets aimed at friendly units within 90 px (`escortStep`): one try per Sentinel every 3 s, 75% to hit, and a unit can be saved once every 1.5 s however many Sentinels are near |
+| Incendiary Feed (`incendiary`) | Soviets, War Factory | Tech Center | The Flamethrower's fireball +15% (`fireBlast`, once a blast). Not its death blast, not the Flame Tower (`G.incTower` turns the tower on, tests only) |
+| Command Relay (`relay`) | Soviets, War Factory | Tech Center | The new Command Carrier (`ccar`, BTR-derived, unarmed): DEPLOY sets it up in 2 s (u.setup), a move order or DEPLOY packs it up; deployed it heals friendly infantry within 110 px 2% a second (`updateResearchFx`, once a soldier a frame however many carriers). Relay: radius +20% (132 px) |
+| Salvage Repairs (`salvrep`) | Rebels, Vehicle Works | Operations Compound | Skirmisher and Scrapjaw mend 1%/s after 8 s without firing (u.shotAt) or being hit (u.hitT) (`salvageHeal`). Elite units keep only their own faster veteran mending; host only; both times ride a Hidden Route trip |
+| Radar Sweep (`sweep`) | Rebels, Vehicle Works | Operations Compound | A power (POWERS.sweep, `rfac`, `needs: 'radar'`): uncover a 6-cell circle for the side and allies, live sight there 5 s (G.sweeps, liveSight); 90 s cooldown per side, paused with no Radar Truck; ring drawn and sent only to the side and allies (`onlyTeam`) |
+| Auxiliary Rocket Rack (`rack`) | Rebels, Vehicle Works | Operations Compound | TEST VARIANT, off unless `?rack=1` (RESEARCH_TEST, saved as G.tests): Scrapjaws take UNIT_DEFS.scrapjawR (60 AT rocket every 6 s, vehicles and structures, `noInf`), drawn with a two-tube rack. The cannon-only Scrapjaw stays the default |
+
+- The research card lists, for each entry, what it changes ("Affects: ...") besides cost, time and needs.
+- AI (`AI_RESEARCH`, `aiResUseful`): the new entries after the existing ones, each only once the side has two of the units it
+  helps (Sweep: a Radar Truck); never the test rack. The Allied computer builds a couple of Sentinels (more against air), as
+  the Soviets do Mobile SAMs. The computer does not build Command Carriers yet.
+- Online: `commandDeploy` is a remote order; research stays private (PRIVATE in netcore); the sweep's fog goes out as any fog.
+- Tests: `tools/sim/research12.js` (sections counter, escort, incendiary, carrier, salvage, sweep, rack, flow, net).

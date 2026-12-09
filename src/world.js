@@ -97,6 +97,7 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
   // return), and G.clearSky stops the passing storms (stormLevel). Winter maps keep their snowy ground.
   G.weather = null;
   G.clearSky = true;
+  G.tests = { rack: !!RESEARCH_TEST.rack };   // (Round 12 private test variants: data.js RESEARCH_TEST; saved with the battle)
 
   if (empty) { G.explore = true; for (const t of G.teams) t.isAI = false; }
   else for (const team of G.teams) {
@@ -2325,6 +2326,7 @@ function followPath(u, dt) {
     }
     return false;
   }
+  if (u.def.command && (u.setup > 0 || u.depWant)) { u.depWant = false; if (u.setup > 0) { u.setup = Math.max(0, u.setup - dt / u.def.pack); return false; } }   // a Command Carrier packs up before it moves
   if (u.def.setup && u.setup > 0) { u.setup = Math.max(0, u.setup - dt / u.def.pack); return false; }   // an MG Team packs its gun up (a V2 lowers its rocket) before it moves
   const want = Math.atan2(dy, dx);
   let speed = u.def.speed * VET.speed[u.rank || 0], mx, my;
@@ -2348,7 +2350,7 @@ function followPath(u, dt) {
 // Entities
 // ---------------------------------------------------------------------------
 function addUnit(type, team, x, y) {
-  const d = UNIT_DEFS[type];
+  const d = rackDef(team, type) || UNIT_DEFS[type];
   const u = {
     id: G.nextId++, kind: 'unit', type, def: d, cls: d.cls, team: team.id, faction: team.faction,
     x, y, hp: d.hp, maxHp: d.hp, alive: true, face: team.id === PLAYER ? -0.8 : 2.35, tface: 0,
@@ -2359,7 +2361,8 @@ function addUnit(type, team, x, y) {
   u.tface = u.face; u.born = G.t;
   if (!d.harvester && !d.scripted && type !== 'pilot' && type !== 'technician') team.stats.units++;
   if (d.harvester) { u.load = 0; u.hs = 'seek'; u.hcell = -1; u.htimer = 0; }
-  if (d.cls === 'air') { u.ammo = d.weapon ? d.weapon.ammo : 0; u.aam = d.weapon2 ? d.weapon2.ammo : 0; u.guns = d.gun ? d.gun.runs : 0; u.flares = d.flares || 0; u.alt = 0; u.as = 'takeoff'; u.rt = 0; u.passT = 0; u.speedCur = 0; }
+  if (d.cls === 'air') { u.ammo = d.weapon ? d.weapon.ammo : 0; u.aam = d.weapon2 ? d.weapon2.ammo : 0; u.guns = d.gun ? d.gun.runs : 0; u.flares = flareMax(u, team); u.alt = 0; u.as = 'takeoff'; u.rt = 0; u.passT = 0; u.speedCur = 0; }
+  if (d.rack) u.rack = 1;   // (the test rocket rack: drawn on the turret, also on an online copy)
   G.entities.push(u); G.byId.set(u.id, u);
   if (team.upgrades) researchHp(u);   // (research: more max health for this type, UPGRADES fx.hp)
   if (team.gen && typeof genNewUnit === 'function') genNewUnit(u, team);   // (rank.js: General Rank training)
@@ -2433,6 +2436,7 @@ function canHit(w, t) {
   if (w.subOnly) return t.kind === 'unit' && !!t.def.sub;   // depth charges: submarines only, seen or not
   if (w.naval) return (t.kind === 'unit' && !!t.def.naval) || (t.kind === 'bld' && !!t.def.water);   // torpedoes: ships and structures in the water
   if (t.kind === 'unit' && t.def.sub && !t.exposed) return false;   // a submerged Submarine: depth charges only
+  if (w.noInf && t.kind === 'unit' && t.cls === 'inf') return false;   // (the Scrapjaw's test rocket rack: vehicles and structures)
   if (w.tanksOnly && !missileMark(t)) return false;    // the Comanche's missiles: tanks and Ore Trucks
   if (w.spareTanks && missileMark(t)) return false;    // its chain gun leaves those to the missiles (airWeapons lifts this once they are spent)
   return w.ground !== false;
@@ -2464,6 +2468,7 @@ function liveSight(side) {
     if (sh) rad += HG_SIGHT * sh / HG_MAX;
     revealCircle(e.x / CELL, e.y / CELL, rad, s);
   }
+  if (G.sweeps) for (const w of G.sweeps) if (w.until > G.t && alliedSides(w.team, side)) revealCircle(w.x / CELL, w.y / CELL, w.r, s);   // (a Radar Sweep: live sight there for its 5 s)
   return s;
 }
 const spottedBy = (side) => { const s = liveSight(side); return (e) => !!s[cellOfPos(e.x, e.y)]; };
@@ -3587,10 +3592,11 @@ function updateProjectiles(dt) {
     }
     if (p.drop > 0) { if (dropStep(p, dt)) continue; }
     const t = p.target;
+    if ((p.kind === 'missile' || p.kind === 'rocket') && !p.decoy && G.escorts && G.escorts.length && escortStep(p, t)) continue;   // (Sentinel Escort)
     if ((p.kind === 'missile' || p.kind === 'rocket') && !p.flareChecked && t.alive && t.def && t.def.flares && isAirborne(t) &&
         Math.hypot(t.x - p.x, aimY(t) - p.y) < 90) {
       p.flareChecked = true;
-      if (popFlares(t) && Math.random() < 0.45) {
+      if (popFlares(t) && Math.random() < 0.45 + researchFx(G.teams[t.team], t.type, 'decoy')) {   // (Countermeasures: +0.15)
         p.decoy = true;
         p.target = { x: t.x - Math.cos(t.face) * 30, y: t.y - Math.sin(t.face) * 30 + 16, alt: t.alt, kind: 'decoy', alive: true };
         continue;
@@ -3796,7 +3802,8 @@ function smokeBlocks(a, t) {
 
 // Flame tower fireball: a burst of fire that splashes and leaves flames burning for a moment.
 function fireBlast(p, x, y) {
-  const w = p.w, from = p.from || null;
+  const from = p.from || null, inc = from && from.type ? researchFx(G.teams[p.team], from.type, 'fire') : 0;
+  const w = inc ? Object.assign({}, p.w, { dmg: p.w.dmg * (1 + inc) }) : p.w;   // (Incendiary Feed: this flame weapon only, once a blast; not a Flamethrower's death blast)
   hooks.sfx('fireHit', x, y);
   G.effects.push({ type: 'expl', x, y: y - 3, size: 9, t: 0, life: 0.45, seed: (Math.random() * 1e6) | 0 });
   for (let i = 0; i < 5; i++) G.effects.push({ type: 'fire', x: x + (Math.random() - 0.5) * 18, y: y + (Math.random() - 0.5) * 12, t: -i * 0.05, life: 1.2 + Math.random() * 1.2 });
@@ -4795,6 +4802,8 @@ function updateUnit(u, dt) {
     if (t && t.alive) fireWeapon(u, u.def.weapon, t, true);
   }
   if (u.rank >= VET.at.length) vetHeal(u, dt);
+  else if (u.cls === 'veh' && !G.remote && u.hp < u.maxHp && G.teams[u.team].upgrades) salvageHeal(u, dt);   // (Salvage Repairs; elite units keep their own faster mending)
+  if (u.def.command) carrierStep(u, dt);
   if (u.burnT > 0) { tickBurn(u, dt); if (!u.alive) return; }
   if (u.stance && G.t > u.stanceUntil) u.stance = null;   // quiet for a while: back on their feet
   u.moving = false;
@@ -5478,7 +5487,7 @@ function rearmStep(u) {
   if (u.ammo < L.ammo) u.ammo++;
   else if ((u.aam || 0) < L.aam) u.aam = (u.aam || 0) + 1;
   else if ((u.guns || 0) < L.guns) u.guns = (u.guns || 0) + 1;
-  u.flares = u.def.flares || 0;
+  u.flares = flareMax(u);
 }
 // The Comanche's chain gun takes on tanks too once its missiles are spent: the same gun without `spareTanks`.
 function anyTarget(w) { return w.all || (w.all = Object.assign({}, w, { spareTanks: false, all: null })); }
@@ -6322,7 +6331,7 @@ function routeEnter(team, u, p, q) {
   const used = g ? g.units.reduce((s, r) => s + r.slots, 0) : 0;
   if (used + routeSlots(u) > ROUTE.room) return false;
   if (!g) g = R.gather = { from: p.id, to: (typeof genRouteExit === 'function' ? genRouteExit(team, q) : q).id, units: [], until: 0, t0: G.t, rid: u.order.rid || 0 };   // (a Forward Exit: rank.js)
-  g.units.push({ type: u.type, hp: u.hp, rank: u.rank || 0, kills: u.kills || 0, kw: u.killWorth || 0, born: u.born, slots: routeSlots(u), gen: !!u.gen });
+  g.units.push({ type: u.type, hp: u.hp, rank: u.rank || 0, kills: u.kills || 0, kw: u.killWorth || 0, born: u.born, slots: routeSlots(u), gen: !!u.gen, hitT: u.hitT, shotAt: u.shotAt });
   g.until = G.t + ROUTE_GATHER;
   u.alive = false;   // underground (made again when it comes out); not a loss
   hooks.sfx('place', p.x, p.y);
@@ -6364,6 +6373,7 @@ function routeEmerge(team, b, r, c) {
   const p = cellCenter(c), u = addUnit(r.type, team, p.x, p.y);
   if (r.gen) u.gen = true; else team.stats.units--;   // (counted when it was trained; a power's militia never was: rank.js)
   u.hp = Math.min(u.maxHp, r.hp); u.rank = r.rank || 0; u.kills = r.kills || 0; u.killWorth = r.kw || 0; u.born = r.born;
+  if (r.hitT != null) u.hitT = r.hitT; if (r.shotAt != null) u.shotAt = r.shotAt;   // (Salvage Repairs: the wait goes on underground)
   u.face = u.tface = Math.atan2(p.y - b.y, p.x - b.x);
   u.outT = G.t; u.outX = b.x; u.outY = b.y; u.routeOut = G.t;   // (drawn coming up out of the post: art.js drawUnit; routeOut: the computer sends them on, ai.js aiRoute)
   setGuard(u, p.x, p.y); u.staged = false;
@@ -6552,6 +6562,7 @@ function updatePowers(team, dt) {
 // The plane takes off from behind its own base and flies straight over the target.
 function launchPower(team, key, x, y) {
   if (!powerReady(team, key)) return false;
+  if (key === 'sweep') { if (!(x >= 0 && y >= 0 && x < WORLD && y < WORLD)) return false; team.powers[key] = 0; launchSweep(team, x, y); return true; }   // (Round 12 research power)
   if (POWERS[key].fac) { if (!genLaunch(team, key, x, y)) return false; team.powers[key] = 0; ptPower(team, key); ptStrike(team, key, x, y); return true; }   // (General Rank's own powers: rank.js)
   team.powers[key] = 0; ptPower(team, key); ptStrike(team, key, x, y);   // (the playtest record, rank.js; ptStrike: a strike at a bridge)
   const type = key === 'spy' ? 'spyplane' : key === 'para' ? 'transport' : key === 'cas' ? CAS_PLANE[team.faction] : 'bomber';
@@ -6781,7 +6792,7 @@ function flameBurn(b, w, t, dt) {
   if (b.burnT < 0) b.burnT = 0;
   const len = Math.hypot(t.x - b.x, t.y - b.y);
   if (len > w.range + 12 || G.t - (b.shotAt == null ? -99 : b.shotAt) > w.rof + 0.5) return;
-  const ca = Math.cos(b.tface), sa = Math.sin(b.tface), amt = w.jet.dps * JET_TICK;
+  const ca = Math.cos(b.tface), sa = Math.sin(b.tface), amt = w.jet.dps * JET_TICK * (G.incTower ? 1 + researchFx(G.teams[b.team], 'flamer', 'fire') : 1);   // (G.incTower: a test only, Incendiary Feed on the Flame Tower measured separately)
   const mx = b.x + ca * len / 2, my = b.y + sa * len / 2;
   let hitT = false;
   const once = new Set();
@@ -6913,7 +6924,7 @@ const researchReqOk = (team, u) => (u.req || []).every((r) => hasBuilt(team, r))
 // What stops a research being ordered now, or '' (the panel says this): its building, a prerequisite, an earlier tier.
 function researchBlock(team, id) {
   const u = UPGRADES[id];
-  if (!u || !u.factions.includes(team.faction)) return 'Not for this side';
+  if (!u || !u.factions.includes(team.faction) || !researchOn(u)) return 'Not for this side';
   if (hasUpgrade(team, id)) return 'Researched';
   if (!hasBuiltDone(team, u.at)) return `Needs a ${nameOf(u.at, team.faction)}`;
   if (u.needs && !hasUpgrade(team, u.needs)) return `Needs ${UPGRADES[u.needs].name}`;
@@ -7002,8 +7013,102 @@ function researchHp(u) {
 }
 function applyResearch(team, id) {
   const up = UPGRADES[id];
+  if (up.power) team.powers[up.power] = POWERS[up.power].charge;   // (Radar Sweep: ready as soon as it is researched)
+  if (up.fx && (up.fx.flares || up.fx.rack)) for (const e of G.entities) {
+    if (!e.alive || e.kind !== 'unit' || e.team !== team.id) continue;
+    if (up.fx.flares && up.units.includes(e.type)) e.flares = (e.flares || 0) + up.fx.flares;   // existing jets: the extra load now
+    if (up.fx.rack) { const d = rackDef(team, e.type); if (d) { e.def = d; e.cd2 = 0; e.rack = 1; } }
+  }
   if (!up.fx || !up.fx.hp) return;
   for (const e of G.entities) if (e.alive && e.kind === 'unit' && e.team === team.id) researchHp(e);
+}
+
+// --- Round 12 research (private): effects beyond the hp / sight / train / rearm / repair ones above -----------------------------
+// A research with `test` (data.js RESEARCH_TEST: the Auxiliary Rocket Rack) is offered only while its test is on.
+const researchOn = (up) => !up.test || !!(RESEARCH_TEST[up.test] || (G && G.tests && G.tests[up.test]));
+// The Scrapjaw with the test rocket rack (data.js UNIT_DEFS.scrapjawR), for a side that researched it; else null.
+function rackDef(team, type) { return type === 'scrapjaw' && team && team.upgrades && researchFx(team, type, 'rack') ? UNIT_DEFS.scrapjawR : null; }
+// Flare loads a jet carries: its own, plus Countermeasures (fx.flares).
+function flareMax(u, team) { const n = u.def.flares || 0; return n ? n + researchFx(team || G.teams[u.team], u.type, 'flares') : 0; }
+// Salvage Repairs (Rebels): a Skirmisher or Scrapjaw mends fx.selfheal of its health a second once SALV_WAIT s have passed since it
+// last fired (u.shotAt, set by fireWeapon) or was hit (u.hitT, set by damage); either starts the wait again. Both are plain fields of
+// the unit, kept by a save, by a Hidden Route trip (the same unit) and by a reconnect (the host's copy is the only one that heals).
+const SALV_WAIT = 8;
+function salvageHeal(u, dt) {
+  const rate = researchFx(G.teams[u.team], u.type, 'selfheal');
+  if (!rate || G.t - Math.max(u.hitT == null ? -1e9 : u.hitT, u.shotAt == null ? -1e9 : u.shotAt) < SALV_WAIT) return;
+  u.hp = Math.min(u.maxHp, u.hp + u.maxHp * rate * dt);
+}
+// Command Carrier: DEPLOY sets it up (u.setup 0 to 1 over def.pack s) where it stands; DEPLOY again, or any move order, packs it up
+// (moveUnit) first. u.depWant: deploy wanted. Set up (u.setup 1) it heals in updateResearchFx.
+function carrierStep(u, dt) {
+  if (G.remote) return;
+  if (u.depWant && !u.dest && !u.needPath && (u.setup || 0) < 1) { u.setup = Math.min(1, (u.setup || 0) + dt / u.def.pack); if (u.setup >= 1) hooks.sfx('place', u.x, u.y); }
+  else if (!u.depWant && u.setup > 0 && !u.dest) u.setup = Math.max(0, u.setup - dt / u.def.pack);
+}
+function commandDeploy(units) {
+  const cars = (units || []).filter((u) => u && u.alive && u.kind === 'unit' && u.def.command);
+  const pack = cars.some((u) => u.depWant || u.setup > 0);   // a mixed group: all pack up if any is set up
+  for (const u of cars) {
+    u.depWant = !pack;
+    if (!pack) { u.dest = null; u.path = null; u.needPath = false; u.order = { type: 'guard', x: u.x, y: u.y }; }
+  }
+  return cars.length;
+}
+const carrierRadius = (c) => c.def.aura.r * (1 + researchFx(G.teams[c.team], c.type, 'radius'));
+// Once a frame on the host: the deployed carriers' heal (a soldier is healed once whatever the number of carriers over him: no
+// stacking), the list of Sentinels with Sentinel Escort (G.escorts, for escortStep), and Radar Sweeps running out.
+function updateResearchFx(dt) {
+  let cars = null, esc = null;
+  for (const e of G.entities) {
+    if (!e.alive || e.kind !== 'unit') continue;
+    if (e.def.command && e.setup >= 1) (cars || (cars = [])).push(e);
+    else if (e.def.intercept && researchFx(G.teams[e.team], e.type, 'intercept')) (esc || (esc = [])).push(e);
+  }
+  G.escorts = esc;
+  if (cars) {
+    const rs = cars.map(carrierRadius);
+    for (const e of G.entities) {
+      if (!e.alive || e.kind !== 'unit' || e.cls !== 'inf' || e.inHouse || e.hp >= e.maxHp || isAirborne(e)) continue;
+      for (let i = 0; i < cars.length; i++) {
+        const c = cars[i];
+        if (!alliedSides(c.team, e.team) || Math.hypot(e.x - c.x, e.y - c.y) > rs[i]) continue;
+        e.hp = Math.min(e.maxHp, e.hp + e.maxHp * c.def.aura.rate * dt); e.auraT = G.t;
+        break;
+      }
+    }
+  }
+  if (G.sweeps && G.sweeps.length && G.sweeps[0].until <= G.t) G.sweeps = G.sweeps.filter((w) => w.until > G.t);
+}
+// Sentinel Escort: a missile or rocket p closing on a friendly unit t within def.intercept.r of a Sentinel whose own reload
+// (cd s) is over is shot at: hit (chance) it bursts harmlessly. Each unit can be saved once every `lock` s whatever the number of
+// Sentinels, and a Sentinel's miss spends its reload too, so a formation is never immune to concentrated fire. True: p is gone.
+function escortStep(p, t) {
+  if (G.remote || !t || !t.alive || t.kind !== 'unit' || G.t < (t.saveT || 0)) return false;
+  for (const s of G.escorts) {
+    const I = s.def.intercept;
+    if (!s.alive || G.t < (s.icd || 0) || !alliedSides(s.team, t.team) || !hostile(p.team, s.team) || Math.hypot(p.x - s.x, p.y - s.y) > I.r) continue;
+    s.icd = G.t + I.cd; s.tface = Math.atan2(p.y - s.y, p.x - s.x); s.shotAt = G.t; s.fireT = 0.1;
+    hooks.sfx('flak', s.x, s.y);
+    (G.rfx || (G.rfx = {})).intTry = (G.rfx.intTry || 0) + 1;
+    if (Math.random() >= I.chance) continue;
+    p.dead = true; t.saveT = G.t + I.lock;
+    G.rfx.intHit = (G.rfx.intHit || 0) + 1;
+    impact('flak', p.x, p.y, true, projH(p));
+    return true;
+  }
+  return false;
+}
+// Radar Sweep: the circle is uncovered (as any sight does: G.fog stays uncovered) for the side and its allies only, and for 5 s it is
+// live sight for them (liveSight: long-range spotting). The ring on the ground is drawn only for them (effect `onlyTeam`; netcore
+// sends it to nobody else).
+function launchSweep(team, x, y) {
+  const P = POWERS.sweep;
+  for (const t of G.teams) if (alliedSides(team.id, t.id)) revealCircle(x / CELL, y / CELL, P.r, G.fog[t.id]);
+  (G.sweeps || (G.sweeps = [])).push({ team: team.id, x, y, r: P.r, until: G.t + P.dur });
+  G.effects.push({ type: 'sweep', x, y, r: P.r * CELL, t: 0, life: P.dur, onlyTeam: team.id });
+  liveSightOf = { G: null, t: -1, m: {} };
+  say(team.id, 'Radar sweep');
 }
 
 // A unit with `max` (the Sniper): how many a side has, alive (aboard a transport too) or queued.
@@ -7643,6 +7748,7 @@ function update(dt) {
   if (DS) lapD('path');
   if (!G.over) for (const team of G.teams) { updateProduction(team, dt); updateResearch(team, dt); updatePowers(team, dt); if (team.route && !G.remote) updateRoutes(team); }
   if (!G.over) updateDoors();
+  if (!G.remote) updateResearchFx(dt);   // (Round 12: Command Carrier auras, Sentinel escorts, Radar Sweeps)
   if (DS) lapD('prod');
   const T = G.timers;
   if ((T.power -= dt) <= 0) { T.power = 0.5; updatePower(); }

@@ -7711,15 +7711,80 @@ function rbatModel(pal) {
   m.box(-10, -5, 7, -8, 5, 12, pal.main, M_METAL);                                  // the rack's back frame
   return m;
 }
+// --- Round 12 (private) units: original models ------------------------------------------------------------------------------
+// Sentinel (Allies): a light tracked AA escort. Low hull with side skirts and a rear engine deck; a round turret with a box radar on
+// its back and twin quick-firing flak barrels raised steeply forward.
+function sentinelHull(pal) {
+  const hl = 9, hw = 6, tw = 3, m = new VModel(-hl - 2, -hw - 2, hl + 3, hw + 2, 10);
+  for (const side of [-1, 1]) {
+    const y0 = side < 0 ? -hw : hw - tw, y1 = y0 + tw;
+    m.box(-hl, y0, 0, hl, y1, 3, C.track, M_ROUGH);
+    m.clear(-hl, y0, 0, -hl + 1, y1, 1); m.clear(hl - 1, y0, 0, hl, y1, 1);
+    for (let x = -hl; x < hl; x += 2) m.box(x, y0, 2, x + 1, y1, 3, C.trackHi, M_ROUGH);
+    m.box(-hl + 1, side < 0 ? -hw - 1 : hw - 1, 2, hl - 2, side < 0 ? -hw : hw, 4, pal.dark, M_METAL);   // side skirt
+  }
+  m.box(-hl, -hw + 1, 3, hl - 2, hw - 1, 6, pal.main, M_METAL);                         // hull
+  m.box(hl - 2, -hw + 1, 3, hl, hw - 1, 5, pal.dark, M_METAL);                          // sloped glacis
+  m.box(-hl, -hw + 2, 6, -hl + 5, hw - 2, 7, pal.dark, M_METAL);                        // engine deck
+  for (let y = -hw + 3; y < hw - 2; y += 2) m.box(-hl + 1, y, 7, -hl + 4, y + 1, 7.4, '#2c2e2a', M_METAL);   // its grille
+  m.box(hl - 3, -1, 6, hl - 2, 1, 6.6, C.glass, M_GLASS);                               // driver's block
+  for (const y of [-hw + 1, hw - 2]) m.box(hl - 1, y, 4, hl, y + 1, 5, C.glow, M_GLASS);
+  return m;
+}
+function sentinelTurret(pal) {
+  const m = new VModel(-7, -6, 12, 6, 12);
+  m.cylZ(0, 0, 0, 3, 4.2, pal.main, M_METAL); m.cylZ(0, 0, 3, 3.6, 3.4, pal.light, M_METAL);   // round turret
+  m.box(-7, -3, 1, -3, 3, 6, pal.dark, M_METAL);                                        // radar box on the bustle
+  m.box(-6.5, -2.5, 6, -3.5, 2.5, 6.6, '#3a3e36', M_METAL);
+  m.box(-5.5, -0.5, 6.6, -4.5, 0.5, 9, '#3a3e36', M_METAL);                             // its mast and a flat search plate
+  m.box(-6, -3, 9, -4, 3, 10.5, '#56604a', M_METAL);
+  const up = 0.5, cx = Math.cos(up), cz = Math.sin(up);
+  for (const y of [-2, 2]) {                                                            // twin flak barrels, raised
+    for (let t = 0; t <= 10; t += 0.25) m.set(2 + t * cx, y, 3 + t * cz, t > 9 ? '#2a2a26' : C.gun, M_METAL);
+    m.box(1, y - 0.8, 2, 3, y + 0.8, 4, pal.dark, M_METAL);
+  }
+  m.box(2, -0.6, 3.6, 3, 0.6, 4.4, C.glass, M_GLASS);                                    // gunner's sight
+  return m;
+}
+// Command Carrier (Soviets): the eight-wheeled BTR hull without its gun turret, a raised command cabin with radio boxes, whip aerials,
+// and a telescopic mast that rises with a crossed antenna head when it is deployed (dep 0 to 1). A small red-starred pennant plate.
+function ccarModel(pal, dep) {
+  const m = btrHull(pal);
+  const base = new VModel(m.x0, m.y0, m.x0 + m.w, m.y0 + m.h, 26), o = base;
+  for (let z = 0; z < m.d; z++) for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {   // the BTR hull, copied into a taller box
+    const si = (z * m.h + y) * m.w + x; if (m.col[si] < 0) continue;
+    const di = (z * o.h + y) * o.w + x; o.col[di] = m.col[si]; o.mat[di] = m.mat[si];
+  }
+  o.box(-11, -4, 10, -2, 4, 13, pal.main, M_METAL); o.box(-11, -4, 13, -2, 4, 13.6, pal.dark, M_METAL);   // command cabin
+  for (const y of [-4, 3]) o.box(-9, y, 11, -6, y + 1, 12.4, C.glass, M_GLASS);
+  o.box(-14, -5, 9, -12, -2, 12, '#4a4e40', M_METAL); o.box(-14, 2, 9, -12, 5, 12, '#4a4e40', M_METAL);    // radio boxes
+  o.line(-13, -5, 12, -13, -5, 18, C.black); o.line(-13, 5, 12, -13, 5, 17, C.black);                      // whip aerials
+  const top = 14 + Math.round(dep * 10);
+  o.box(-7, -0.5, 13, -6, 0.5, top, '#3a3e36', M_METAL);                                                     // the mast
+  if (dep > 0.3) { o.line(-9.5, 0, top, -3.5, 0, top, '#3a3e36', M_METAL); o.line(-6.5, -3, top, -6.5, 3, top, '#3a3e36', M_METAL); o.set(-6.5, 0, top + 1, '#e04030', M_GLOW); }
+  o.box(2, -2, 10, 4, 2, 10.6, pal.dark, M_METAL);                                                           // closed turret ring
+  return o;
+}
+// The Scrapjaw's test rocket rack (Round 12, Auxiliary Rocket Rack): a welded two-tube launcher on the turret's left side.
+function scrapjawRackTurret(pal) {
+  const m = scrapjawTurret(pal);
+  m.box(-3, -5, 2, 3, -3, 3, RB_C.rust, M_METAL);                                       // bracket
+  m.cylX(-3, 5, -4.5, 4, 0.9, '#4a4c44', M_METAL); m.cylX(-3, 5, -3.2, 4, 0.9, '#4a4c44', M_METAL);   // two tubes
+  m.set(5, -4.5, 4, '#c8c4b0', M_METAL); m.set(5, -3.2, 4, '#c8c4b0', M_METAL);
+  return m;
+}
 const REBEL_VEH = {
+  sentinel: { any: true, hull: (pal) => sentinelHull(pal), turret: (pal) => sentinelTurret(pal) },
+  ccar: { any: true, hull: (pal, u) => ccarModel(pal, ccarStep(u)), key: (u) => ccarStep(u), cameo: (pal) => ccarModel(pal, 1) },
   rbat: { any: true, hull: (pal) => rbatModel(pal) },
-  scrapjaw: { any: true, hull: (pal) => scrapjawHull(pal), turret: (pal) => scrapjawTurret(pal) },
+  scrapjaw: { any: true, hull: (pal) => scrapjawHull(pal), turret: (pal, u) => (u && u.rack ? scrapjawRackTurret(pal) : scrapjawTurret(pal)), tkey: (u) => (u && u.rack ? 'r' : '') },
   mortar: { any: true, hull: (pal) => mortarModel(pal) },
   harv: { hull: (pal, u) => rbHarvModel(pal, (u.load || 0) > u.def.capacity * 0.3), key: (u) => (u.load || 0) > u.def.capacity * 0.3, cameo: (pal) => rbHarvModel(pal, true) },
   fob: { hull: (pal) => rbFobModel(pal) },
   mcv: { hull: (pal) => rbMcvModel(pal) },
 };
 // The Rebel model for a unit (or a type and faction, for a cameo), or null.
+const ccarStep = (u) => Math.round(Math.min(1, Math.max(0, (u && u.setup) || 0)) * 4) / 4;   // (the Command Carrier's mast: 5 heights)
 const rebelVeh = (type, faction) => { const r = REBEL_VEH[type]; return r && (r.any || faction === 'rebels') ? r : null; };
 function hullSprite(u, pal) {
   const d = u.def;
@@ -7814,7 +7879,7 @@ function tiltModel(src, pitch, roll) {
 function turretSprite(u, pal) {
   const d = u.def;
   const rv = rebelVeh(d.type, u.faction);
-  if (rv) return rv.turret ? facingSprite('Rbt' + d.type + pal.key, () => rv.turret(pal), u.tface, FACINGS, { shadow: false }) : null;
+  if (rv) return rv.turret ? facingSprite('Rbt' + d.type + pal.key + (rv.tkey ? rv.tkey(u) : ''), () => rv.turret(pal, u), u.tface, FACINGS, { shadow: false }) : null;
   if (d.draw === 'tank') return facingSprite('t' + d.type + pal.key, () => tankTurret(pal, d.size), u.tface, FACINGS, { shadow: false });
   if (d.draw === 'jeep') return facingSprite('m' + pal.key, () => mgModel(pal), u.tface, FACINGS, { shadow: false });
   if (d.draw === 'pickup') return facingSprite('k' + pal.key, () => pickupGunModel(pal), u.tface, FACINGS, { shadow: false });

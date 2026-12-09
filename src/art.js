@@ -4796,6 +4796,19 @@ function drawEffect(g, fx) {
   drawVar = fx.v | 0;
   const k = fx.t / fx.life;
   switch (fx.type) {
+    case 'sweep': {   // Radar Sweep (Round 12): a green radar ring and a turning beam, for the side that swept and its allies only
+      if (fx.onlyTeam !== undefined && typeof G === 'object' && G && !alliedSides(fx.onlyTeam, G.me) && !(typeof Replay === 'object' && Replay.playing)) break;
+      const a = Math.min(1, (1 - k) * 4) * Math.min(1, fx.t * 4), r = fx.r, sw = fx.t * 2.4;
+      g.globalAlpha = a;
+      g.strokeStyle = 'rgba(120,255,150,0.75)'; g.lineWidth = 1.5;
+      g.beginPath(); g.ellipse(fx.x, fx.y, r, r * 0.75, 0, 0, 7); g.stroke();
+      g.strokeStyle = 'rgba(120,255,150,0.3)'; g.lineWidth = 1;
+      for (const q of [0.33, 0.66]) { g.beginPath(); g.ellipse(fx.x, fx.y, r * q, r * q * 0.75, 0, 0, 7); g.stroke(); }
+      g.fillStyle = 'rgba(120,255,150,0.18)';
+      g.beginPath(); g.moveTo(fx.x, fx.y); g.ellipse(fx.x, fx.y, r, r * 0.75, 0, sw, sw + 0.7); g.closePath(); g.fill();
+      g.globalAlpha = 1;
+      break;
+    }
     case 'expl': {
       const size = fx.size < 8 ? 7 : fx.size < 12 ? 11 : fx.size < 16 ? 15 : 22;
       const frames = explFrames(size), f = frames[Math.min(EXPL_FRAMES - 1, Math.floor(k * EXPL_FRAMES))];
