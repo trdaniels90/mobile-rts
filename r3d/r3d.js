@@ -1214,7 +1214,10 @@ const R3D = (() => {
     }
   }
   // Effects --------------------------------------------------------------------------------------------------------
-  const rnd = Math.random;
+  // the effects' own random numbers (mulberry32), never Math.random: the battle draws from Math.random, so a change to
+  // an effect must not change the battle (a seeded benchmark or a replay plays out the same whatever is drawn)
+  let rndS = 0x2545F491;
+  const rnd = () => { rndS = (rndS + 0x6D2B79F5) >>> 0; let t = rndS; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   function explosion(x, y, z, size, opts = {}) {
     const k = size / 10;
     spawn({ x, y: y + 2, z, s0: 10 * k, s1: 34 * k, life: 0.16, c0: [2, 1.7, 1.2], a0: 1, add: true });   // the flash
@@ -2042,7 +2045,13 @@ const R3D = (() => {
   // ---------------------------------------------------------------------------------------------------------------
   // draw: ui.js calls this instead of its own draw(), with what it needs of its closure
   // ---------------------------------------------------------------------------------------------------------------
+  // while the 3D view draws, Math.random is the effects' own generator (three.js takes object ids from Math.random too),
+  // so drawing never moves the battle's random numbers
   function draw(st) {
+    const mr = Math.random; Math.random = rnd;
+    try { return draw1(st); } finally { Math.random = mr; }
+  }
+  function draw1(st) {
     const t0 = performance.now();
     if (!init()) return false;
     if (!G) return true;
