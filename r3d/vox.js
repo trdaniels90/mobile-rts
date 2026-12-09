@@ -201,6 +201,9 @@ const VOX3 = (() => {
         }
         quad([P(x * n, y * n, h), P((x + wU) * n, y * n, h), P((x + wU) * n, (y + wV) * n, h), P(x * n, (y + wV) * n, h)], [0, 1, 0],
           [[ox, oy], [ox + wU, oy], [ox + wU, oy + wV], [ox, oy + wV]]);
+        // the shadow proxy is closed underneath: a shadow map draws a material's back faces, and without a floor the
+        // block's only back faces from the sun are its far walls (an outline for a shadow)
+        if (!tex) quad([P(x * n, y * n, 0), P((x + wU) * n, y * n, 0), P((x + wU) * n, (y + wV) * n, 0), P(x * n, (y + wV) * n, 0)], [0, -1, 0]);
       } else {
         const [ax, b, s0, r, lo, hi, sg] = q, hgt = hi - lo;
         // the solid side's column: b - 1 facing +, b facing -

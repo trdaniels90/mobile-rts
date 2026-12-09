@@ -88,8 +88,9 @@ What a frame costs, and what was done about it (measurements: `r3d/evidence/READ
   a half-detail copy (layer 1, seen only by the sun's shadow camera). Trees are in 16 x 16-cell blocks, skipped off screen.
 - **Structures baked** (`VOX3.bake`, `?r3dbake=0|all`): the Power Plant, the commonest structure, is drawn as a baked
   mesh: a heightfield of the voxel model with greedy-merged tops and walls, its colours (team paint included) in a small
-  texture, so the roofline and stacks keep their shape at normal zoom; its sun shadow is a 4-voxel block proxy. 6184
-  triangles become 650 (proxy 158). The others still draw as voxel meshes until each is checked by eye (`?r3dbake=all`
+  texture, so the roofline and stacks keep their shape at normal zoom; its sun shadow is a 4-voxel block proxy, closed
+  underneath (a shadow map draws back faces). Three Power Plants on screen (desktop): 50.2k triangles become 3.9k, and 13.0k
+  in the shadow pass become 1.3k. The others still draw as voxel meshes until each is checked by eye (`?r3dbake=all`
   bakes them all, for measuring).
 - **Governor** (`govern`): over 2 s windows, under 28 fps it steps
   down: render scale (to 0.6), shadow map (to 512), **no shadow map** (contact shadows stay), particle budget (to 600).
