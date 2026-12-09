@@ -1132,21 +1132,95 @@ body.rm-side .cameo .nm { background: linear-gradient(180deg, transparent, rgba(
 #beaten[hidden] { display: none; }
 #deploying { position: fixed; inset: 0; z-index: 31; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,0.85); }
 #deploying[hidden] { display: none; }
-/* Giving credits to an ally (team games). */
-#upgrades { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,0.55); }
+/* A building's research (round 13, Taylor: the parchment card replaced): the General Rank panel's gunmetal (.gr-panel, .gr-head,
+   .gr-close, .gr-btn above), the faction accent on edges and the Research button only. Head with Close always in view; a list that
+   scrolls on its own beside a fixed detail area whose Research / Cancel never move. ui.js upFill. */
+#upgrades { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.5);
+  padding: max(6px, var(--safe-t)) max(6px, var(--safe-r)) max(6px, var(--safe-b)) max(6px, var(--safe-l)); }
 #upgrades[hidden] { display: none; }
-#upgrades .nw-card { max-width: 560px; max-height: 100%; overflow-y: auto; }
-#upgrades .up-item { margin: 0 0 14px; }
-#upgrades .up-name { margin: 0 0 4px; font-weight: 700; }
-#upgrades .up-desc { margin: 0 0 8px; font-size: 14px; line-height: 1.35; }
-#upgrades .up-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-#upgrades .up-row .pf-btn { padding: 0 12px; }
-#upgrades .pf-btn[disabled] { opacity: 0.45; }
-#upgrades .up-done { color: #2f7a2f; font-weight: 700; }
-#upgrades .up-pct { font-weight: 700; }
-#upgrades .up-meta { margin: -4px 0 8px; font-size: 12px; opacity: 0.8; }
-#upgrades .up-bar { height: 5px; background: rgba(0,0,0,0.5); margin: 0 0 8px; }
-#upgrades .up-bar i { display: block; height: 100%; background: #5ab0ff; }
+.rs-panel { width: min(940px, 100%); height: min(440px, 100%); }
+.rs-head::before { content: none; }
+.rs-title { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.rs-title b { font-family: var(--font-stencil); font-weight: 400; font-size: 18px; letter-spacing: 0.04em; color: #e9e3cf; text-shadow: 1px 1px 0 #000; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rs-title small { font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; color: #b9b6a6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rs-cr { display: flex; align-items: baseline; gap: 4px; padding: 2px 10px; border: 2px solid; border-color: var(--metal-lo) var(--metal-hi) var(--metal-hi) var(--metal-lo); background: var(--well); white-space: nowrap; }
+.rs-cr b { font-family: var(--font-term); font-size: 22px; line-height: 1; color: #ffd45a; }
+.rs-cr small { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; color: #8d8f88; }
+.rs-main { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
+.rs-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 5px; padding: 8px; }
+.rs-none { margin: 8px; font-size: 13px; color: #cfd1c8; }
+.rs-row { position: relative; flex: none; display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; grid-template-areas: "ic nm chip" "ic cost chip" "ic bar bar"; align-items: center;
+  column-gap: 10px; min-height: 58px; padding: 5px 8px 5px 5px; text-align: left; cursor: pointer; font: inherit; color: #f0efe6; background: #000; border: 1px solid #000; box-shadow: inset 0 0 0 1px #3a3c3e; }
+.rs-row img { grid-area: ic; width: 48px; height: 48px; display: block; }
+.rs-nm { grid-area: nm; font-size: 13px; font-weight: 700; line-height: 1.15; text-transform: uppercase; text-shadow: 1px 1px 0 #000; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-cost { grid-area: cost; font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; color: #e9d27a; font-variant-numeric: tabular-nums; }
+.rs-chip { grid-area: chip; justify-self: end; padding: 2px 7px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; white-space: nowrap; color: #cfd1c8; background: #17191a; border: 1px solid #45484a; font-variant-numeric: tabular-nums; }
+.rs-bar, .rs-dbar { grid-area: bar; height: 5px; margin-top: 3px; background: var(--well); border: 1px solid #2a2c2e; }
+.rs-bar i, .rs-dbar i { display: block; height: 100%; background: linear-gradient(180deg, #ffe08a, #c98f1c); }
+.rs-row[aria-pressed="true"] { outline: 2px solid #fff; outline-offset: -3px; }
+.rs-row[data-state="available"] { box-shadow: inset 0 0 0 2px var(--accent); }
+.rs-row[data-state="available"] .rs-chip { color: #fff; background: color-mix(in srgb, var(--accent) 55%, #000); border-color: var(--accent); }
+.rs-row[data-state="progress"] .rs-chip { color: #1d1a10; background: #e9d27a; border-color: #f0c64a; }
+.rs-row[data-state="credits"] .rs-chip, .rs-row[data-state="held"] .rs-chip { color: #ffcf7a; border-color: #a5762a; }
+.rs-row[data-state="credits"] .rs-bar i, .rs-row[data-state="held"] .rs-bar i { background: #8a6a2a; }
+.rs-row[data-state="elsewhere"] .rs-chip { color: #b8d4ff; border-color: #4a6a95; }
+.rs-row[data-state="elsewhere"] .rs-bar i { background: #6f8fc0; }
+.rs-row[data-state="done"] { box-shadow: inset 0 0 0 2px #c9a43a; }
+.rs-row[data-state="done"] .rs-chip { color: #1d1a10; background: #f0c64a; border-color: #f0c64a; }
+.rs-row[data-state="done"] .rs-chip::before { content: '✓ '; }
+.rs-row[data-state="locked"] img { filter: grayscale(0.7) brightness(0.85); }
+.rs-row[data-state="locked"] .rs-nm { color: #c9ccc3; }
+.rs-row[data-state="locked"] .rs-cost { color: #aeb2a7; }
+.rs-row[data-state="locked"] .rs-chip::before { content: '🔒︎ '; filter: grayscale(1); }
+.rs-row[data-state="busy"] .rs-chip { color: #aeb2a7; }
+.rs-detail { min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; background: linear-gradient(180deg, #1c1e1f, #121314);
+  border-left: 2px solid #0b0c0d; box-shadow: inset 2px 0 0 #3a3c3e; }
+.rs-detail[data-state="elsewhere"] .rs-dbar i { background: #6f8fc0; }
+.rs-detail[data-state="credits"] .rs-dbar i, .rs-detail[data-state="held"] .rs-dbar i { background: #8a6a2a; }
+.rs-dhead { flex: none; display: flex; align-items: center; gap: 10px; }
+.rs-dhead img { width: 64px; height: 64px; }
+.rs-dhead p { margin: 0; }
+.rs-dname { font-family: var(--font-stencil); font-size: 17px; letter-spacing: 0.03em; color: #f0efe6; }
+.rs-dmeta { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: #e9d27a; }
+.rs-dtext { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.rs-dtext p { margin: 0 0 5px; }
+.rs-status { font-size: 12.5px; font-weight: 700; color: #cfd1c8; }
+.rs-status[data-state="available"] { color: var(--green); }
+.rs-status[data-state="done"], .rs-status[data-state="progress"] { color: #f0c64a; }
+.rs-status[data-state="held"], .rs-status[data-state="credits"] { color: #ffcf7a; }
+.rs-status[data-state="locked"] { color: #e0a080; }
+.rs-status[data-state="elsewhere"] { color: #b8d4ff; }
+.rs-dbar { margin: 0 0 6px; height: 7px; }
+.rs-desc { font-size: 13px; line-height: 1.32; color: #dcddd5; }
+.rs-line { font-size: 12px; line-height: 1.35; color: #cfd1c8; }
+.rs-line b { display: inline-block; min-width: 62px; font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: #9a9c94; }
+.rs-req { white-space: nowrap; margin-right: 6px; color: #ff9a7a; font-weight: 700; }
+.rs-req.ok { color: #9fd89a; font-weight: 400; }
+.rs-act { flex: none; display: flex; flex-direction: column; gap: 6px; }
+.rs-act .gr-btn { min-height: 44px; }
+.rs-show { flex: none; min-height: 36px !important; font-size: 12px; }
+/* Phones in landscape: the detail beside the list, narrower, smaller type; the panel takes the screen's height. */
+.rs-panel.narrow { height: 100%; }
+.rs-panel.narrow .gr-head { gap: 8px; padding: 4px 6px 4px 8px; }
+.rs-panel.narrow .rs-title b { font-size: 14px; }
+.rs-panel.narrow .rs-title small { font-size: 10.5px; }
+.rs-panel.narrow .rs-cr b { font-size: 18px; }
+.rs-panel.narrow .gr-close { min-width: 44px; min-height: 40px; padding: 0 10px; }
+.rs-panel.narrow .gr-close span { display: none; }
+.rs-panel.narrow .rs-main { grid-template-columns: minmax(0, 1fr) minmax(0, 46%); }
+.rs-panel.narrow .rs-list { padding: 5px; gap: 4px; }
+.rs-panel.narrow .rs-row { grid-template-columns: 40px minmax(0, 1fr) auto; min-height: 50px; column-gap: 7px; padding: 4px 6px 4px 4px; }
+.rs-panel.narrow .rs-row img { width: 40px; height: 40px; }
+.rs-panel.narrow .rs-nm { font-size: 11.5px; }
+.rs-panel.narrow .rs-cost { font-size: 10.5px; }
+.rs-panel.narrow .rs-chip { font-size: 9.5px; padding: 2px 5px; }
+.rs-panel.narrow .rs-detail { padding: 6px 8px; gap: 4px; }
+.rs-panel.narrow .rs-dhead img { width: 36px; height: 36px; }
+.rs-panel.narrow .rs-dname { font-size: 14px; }
+.rs-panel.narrow .rs-desc { font-size: 12px; }
+.rs-panel.narrow .rs-line { font-size: 11px; }
+.rs-panel.narrow .rs-act .gr-btn { min-height: 44px; font-size: 12px; padding: 0 6px; }
+/* Giving credits to an ally (team games). */
 #give { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,0.55); }
 #give[hidden] { display: none; }
 #give .gv-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 0 0 12px; }

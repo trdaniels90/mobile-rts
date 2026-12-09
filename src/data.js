@@ -686,7 +686,7 @@ const UPGRADES = {
   salvrep: { name: 'Salvage Repairs', cost: 800, time: 30, factions: ['rebels'], at: 'factory', req: ['ops'], fx: { selfheal: 0.01 }, units: ['skirm', 'scrapjaw'],
              desc: 'Skirmishers and Scrapjaws mend 1% of their health a second after 8 s without firing or being hit. The Service Depot stays faster; elite vehicles keep their own faster mending.' },
   sweep: { name: 'Radar Sweep', cost: 800, time: 30, factions: ['rebels'], at: 'factory', req: ['ops'], power: 'sweep',
-           desc: 'While a Radar Truck lives: uncover a 6-cell circle anywhere and watch it live for 5 s, for your side and allies only. 90 s cooldown for the whole side; it pauses while no Radar Truck is left.' },
+           desc: 'While a Radar Truck lives, sweep a 6-cell circle anywhere. Live sight: for 5 s you and your allies see units moving there. Exploration: the ground and buildings there stay mapped for good after that (shown as last seen, as anywhere you have scouted). 90 s cooldown for the whole side; it pauses while no Radar Truck is left.' },
   rack: { name: 'Auxiliary Rocket Rack', cost: 800, time: 30, factions: ['rebels'], at: 'factory', req: ['ops'], test: 'rack', fx: { rack: 1 }, units: ['scrapjaw'],
           desc: 'TEST VARIANT: Scrapjaws carry a slow-reloading rocket beside the cannon, for vehicles and structures. Existing and future Scrapjaws.' },
 };

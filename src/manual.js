@@ -86,7 +86,7 @@ const Manual = (() => {
     spy: 'A fast reconnaissance plane reveals a wide area around the target. It reveals nothing on the way there, but anything that fires at it gives away where it stands.',
     para: 'A transport drops a squad of ten infantry by parachute wherever you choose (two transports, twenty soldiers, with the Tech Center\'s Airborne division upgrade).',
     bomb: 'A bomber carpet-bombs a strip of ground along its flight path.',
-    sweep: 'Rebels, after the Vehicle Works research Radar Sweep, while a Radar Truck is alive: uncover a 6-cell circle anywhere and watch it live for 5 s, for your side and allies only. 90 s cooldown for the whole side, paused while no Radar Truck is left.',
+    sweep: 'Rebels, after the Vehicle Works research Radar Sweep, while a Radar Truck is alive: sweep a 6-cell circle anywhere, for your side and allies only. Live sight for 5 s: units there are seen as they move. Exploration is permanent: the ground and buildings stay mapped afterwards, shown as last seen. 90 s cooldown for the whole side, paused while no Radar Truck is left.',
     cas: 'Needs the Tech Center upgrade Close air support I (and an Airfield). A-10 Warthogs (Allies) or Su-25 Frogfoots (Soviets) fly in on the area you pick and make two runs over it: on the way in each fires two long-range guided anti-tank missiles (AGM-65 Maverick on the Warthog, Kh-29L on the Frogfoot, 560 px reach) at vehicles there (then defences and other buildings), then strafes the best target ahead with its 30 mm anti-tank cannon. Deadly to tanks. One plane, two with Close air support II, three with III. They can be shot down: if every plane is lost, the power takes 6 minutes to recharge instead of 4.',
   };
 

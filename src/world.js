@@ -6921,15 +6921,17 @@ const labIn = (team, b) => (b ? labsOf(team)[b.id] || null : null);
 // The finished buildings of this type that could start a research now (no research under way in them).
 const freeLabs = (team, at) => buildingsOf(team.id).filter((b) => b.type === at && b.buildT >= 1 && b.sellT <= 0 && !labsOf(team)[b.id]).sort((a, c) => a.id - c.id);
 const researchReqOk = (team, u) => (u.req || []).every((r) => hasBuilt(team, r));
+// "a Barracks", "an Operations Compound": a building named with its article (researchBlock).
+const aName = (t, fac) => { const n = nameOf(t, fac); return (/^[AEIOU]/.test(n) ? "an " : "a ") + n; };
 // What stops a research being ordered now, or '' (the panel says this): its building, a prerequisite, an earlier tier.
 function researchBlock(team, id) {
   const u = UPGRADES[id];
   if (!u || !u.factions.includes(team.faction) || !researchOn(u)) return 'Not for this side';
   if (hasUpgrade(team, id)) return 'Researched';
-  if (!hasBuiltDone(team, u.at)) return `Needs a ${nameOf(u.at, team.faction)}`;
+  if (!hasBuiltDone(team, u.at)) return `Needs ${aName(u.at, team.faction)}`;
   if (u.needs && !hasUpgrade(team, u.needs)) return `Needs ${UPGRADES[u.needs].name}`;
   const miss = (u.req || []).find((r) => !hasBuilt(team, r));
-  if (miss) return `Needs a ${nameOf(miss, team.faction)}`;
+  if (miss) return `Needs ${aName(miss, team.faction)}`;
   return '';
 }
 const hasBuiltDone = (team, type) => G.entities.some((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === type && e.sellT <= 0 && e.buildT >= 1);

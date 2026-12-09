@@ -5521,3 +5521,30 @@ General Rank stays separate. The Tech Center and the Operations Compound are pre
   the Soviets do Mobile SAMs. The computer does not build Command Carriers yet.
 - Online: `commandDeploy` is a remote order; research stays private (PRIVATE in netcore); the sweep's fog goes out as any fog.
 - Tests: `tools/sim/research12.js` (sections counter, escort, incendiary, carrier, salvage, sweep, rack, flow, net).
+
+## Round 13: research panel, Soviet AI Command Carrier, carrier look, rack comparison (2026-12-09, PRIVATE, `rebels-art`, release hold)
+
+- **Research panel** (Taylor disliked the parchment card): ui.js `upFill`/`openUpgrades`, CSS `.rs-*` in style.css. It reuses the General
+  Rank panel's gunmetal (`.gr-panel`, `.gr-head`, `.gr-close`, `.gr-btn`) with the faction `--accent` on edges and the Research button only.
+  Head: the building, what it is doing (`Researching / Paused / Waiting for credits: name · n%` or Idle), credits, Close (always in view).
+  A list (its own scroll) of rows: icon (genicons.js `resIconURL(id, faction)`, original motifs in the `'rs:<id>'` cases), name, cost and
+  time, a state chip and a bar. States (`rsState`): done, progress, held (a prerequisite lost), credits (waiting for credits), elsewhere
+  (under way at another building of the type: the detail says where, `n cells <direction> of this one`, with Show to look there), busy (this
+  building is researching another entry), locked, available. The detail area beside the list: icon, name, cost and time, the status line,
+  the effect, Affects/Unlocks, Requires with each prerequisite ticked or missing, a bar; a fixed action area with Research and Cancel
+  (always there, enabled or not). Live numbers are set in place (`data-lt`, `data-lw`), so the markup only changes when a state changes and a
+  tap is not lost to a rebuild. Wide screens: 940 x 440 px. Narrow (`innerWidth < 900 || innerHeight < 520`): full height, the detail 46%
+  wide, Close an icon (44 x 40). Checked at 1280 x 760, iPhone 13 and iPhone SE (3rd gen) landscape (emulated): nothing clipped, Close,
+  Research and Cancel in the same place in every state, all at least 44 px tall.
+- **Radar Sweep copy:** data.js desc and manual.js `POWER_TEXT.sweep` separate the 5 s of live sight (units seen moving) from the
+  permanent exploration (ground and buildings stay mapped, as last seen). research13 `sweep` checks both.
+- **Soviet AI Command Carrier** (ai.js `aiCarrier`, called from `aiThink`): planner AIs only. One carrier, ordered when it has CAR_GROUP (4)
+  armed infantry and none is queued or behind the factory door (`G.doorQ`); after one is lost, another after 120 s. Its group: the densest
+  knot of infantry within the aura radius, kept while CAR_KEEP (3) live. It drives to the group, DEPLOYs when the group is still and it is
+  within CAR_NEAR (2.5 cells); when half the group is moving or it is further away, a move order (which packs it first, `moveUnit`). It has no
+  weapon, so attack waves never take it. Command Relay: `AI_RES_MIN.relay = 1`, so it is considered only once a carrier is on the field.
+- **Carrier look** (models.js `ccarModel`): a tall full-width cabin over the rear of the BTR hull, a pale band, a light roof, windscreen and
+  side windows, radio boxes, two tall whips, and the mast stowed along the roof when packed (raised when set up). Rebaked (all sprite sets,
+  normals).
+- **Rack comparison** (test only; the game keeps 60 / 6 s behind `?rack=1`, cannon only by default): research13 `rack` and `escort` swap
+  `UNIT_DEFS.scrapjawR.weapon2` dmg/rof in the test world only.

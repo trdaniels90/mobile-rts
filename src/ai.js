@@ -1647,6 +1647,7 @@ function aiIsleRun(team, c) {
 function aiThink(team) {
   aiBridges(team);
   aiApcs(team);
+  aiCarrier(team);
   if (aiOf(team).planner && team.style === 'raider') aiEngRaid(team);
   aiRing(team);
   aiWalls(team);
@@ -2393,7 +2394,55 @@ const AI_RESEARCH = {
 };
 // Round 12 research the computer buys only when it has the units it helps (two or more), and never a test variant (`rack`).
 const AI_RES_UNITS = { counter: ['jet'], escort: ['sentinel'], incendiary: ['flamer'], relay: ['ccar'], salvrep: ['skirm', 'scrapjaw'], sweep: ['rtruck'] };
-const aiResUseful = (team, id) => !AI_RES_UNITS[id] || (UPGRADES[id] && !UPGRADES[id].test && G.entities.filter((e) => e.alive && e.kind === 'unit' && e.team === team.id && AI_RES_UNITS[id].includes(e.type)).length >= (id === 'sweep' ? 1 : 2));
+// How many of those units make a research worth it: two, or one where one is the whole use (one Radar Truck sweeps; Command Relay
+// widens the one Command Carrier the Soviet computer keeps, aiCarrier: it is not considered until that carrier is on the field).
+const AI_RES_MIN = { sweep: 1, relay: 1 };
+const aiResUseful = (team, id) => !AI_RES_UNITS[id] || (UPGRADES[id] && !UPGRADES[id].test && G.entities.filter((e) => e.alive && e.kind === 'unit' && e.team === team.id && AI_RES_UNITS[id].includes(e.type)).length >= (AI_RES_MIN[id] || 2));
+// The Soviet computer's Command Carrier (Round 13): it keeps one (bought once it has an infantry group, and again two minutes after one
+// is lost) and gives it to its largest group of infantry (CAR_GROUP or more within the carrier's aura of each other; the same group
+// kept while CAR_KEEP of it live). It drives to the group and sets up (DEPLOY) when the group has stopped near it; when the group moves
+// off, it packs up (a move order: moveUnit packs a carrier first) and follows. It has no weapon, so the waves never take it.
+const CAR_GROUP = 4, CAR_KEEP = 3, CAR_NEAR = 2.5 * CELL;
+function aiCarrier(team) {
+  if (team.faction !== 'soviets' || !aiOf(team).planner) return;
+  const mine = unitsOf(team.id), car = mine.find((u) => u.type === 'ccar');
+  const inf = mine.filter((u) => u.cls === 'inf' && !u.def.harvester && u.def.weapon);
+  if (!car) {
+    if (team.carLost === undefined && team.carHad) team.carLost = G.t;
+    const vq = team.queues.vehicle, wait = team.carLost !== undefined && G.t - team.carLost < 120;
+    const coming = vq.some((i) => i.type === 'ccar') || (G.doorQ || []).some((w) => w.team === team.id && w.type === 'ccar');   // (queued, or built and behind the factory door)
+    if (!wait && !coming && available(team, 'ccar') && team.credits > UNIT_DEFS.ccar.cost + 600 && inf.length >= CAR_GROUP && vq.length < 3) {
+      startProduction(team, 'ccar'); aiLog(team, 'carrier ordered', { inf: inf.length });
+    }
+    return;
+  }
+  team.carHad = true; team.carLost = undefined;
+  if (car.order.type === 'repair' || car.manual) return;
+  const R = carrierRadius(car);
+  // The group: the one it has, while CAR_KEEP of it live; else the densest knot of infantry.
+  let grp = (car.aiGrp || []).map((id) => G.byId.get(id)).filter((u) => u && u.alive && u.team === team.id);
+  if (grp.length < CAR_KEEP) {
+    let best = null, bn = 0;
+    for (const a of inf) { const n = inf.filter((b) => dist(a, b) <= R).length; if (n > bn) { bn = n; best = a; } }
+    grp = bn >= CAR_GROUP ? inf.filter((b) => dist(best, b) <= R) : [];
+    car.aiGrp = grp.map((u) => u.id);
+  }
+  if (!grp.length) return;
+  const cx = grp.reduce((t, u) => t + u.x, 0) / grp.length, cy = grp.reduce((t, u) => t + u.y, 0) / grp.length;
+  const moving = grp.filter((u) => u.dest || u.needPath).length >= grp.length / 2;
+  const far = Math.hypot(car.x - cx, car.y - cy) > CAR_NEAR;
+  const set = car.depWant || car.setup > 0;
+  if (moving || far) {
+    // follow: a move order (packs up first); a new one only when the group has gone on another cell and a half
+    const g = car.aiGo;
+    if (set || !g || Math.hypot(g.x - cx, g.y - cy) > 1.5 * CELL || (!car.dest && far)) {
+      car.aiGo = { x: cx, y: cy };
+      if (far || set) { commandMove([car], cx, cy); car.aiPacks = (car.aiPacks || 0) + (set ? 1 : 0); if (set) aiLog(team, 'carrier pack', { n: grp.length }); }
+    }
+  } else if (!set && !car.dest && !car.needPath) {
+    commandDeploy([car]); car.aiDeploys = (car.aiDeploys || 0) + 1; aiLog(team, 'carrier deploy', { n: grp.length });
+  }
+}
 function aiResearch(team, c, money) {
   if (!aiOf(team).planner) return;
   const floor = team.diffKey === 'hard' || G.diffKey === 'hard' ? 1000 : 1500;

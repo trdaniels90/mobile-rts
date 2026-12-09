@@ -7750,18 +7750,27 @@ function sentinelTurret(pal) {
 // and a telescopic mast that rises with a crossed antenna head when it is deployed (dep 0 to 1). A small red-starred pennant plate.
 function ccarModel(pal, dep) {
   const m = btrHull(pal);
-  const base = new VModel(m.x0, m.y0, m.x0 + m.w, m.y0 + m.h, 26), o = base;
+  const base = new VModel(m.x0, m.y0, m.x0 + m.w, m.y0 + m.h, 28), o = base;
   for (let z = 0; z < m.d; z++) for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {   // the BTR hull, copied into a taller box
     const si = (z * m.h + y) * m.w + x; if (m.col[si] < 0) continue;
     const di = (z * o.h + y) * o.w + x; o.col[di] = m.col[si]; o.mat[di] = m.mat[si];
   }
-  o.box(-11, -4, 10, -2, 4, 13, pal.main, M_METAL); o.box(-11, -4, 13, -2, 4, 13.6, pal.dark, M_METAL);   // command cabin
-  for (const y of [-4, 3]) o.box(-9, y, 11, -6, y + 1, 12.4, C.glass, M_GLASS);
-  o.box(-14, -5, 9, -12, -2, 12, '#4a4e40', M_METAL); o.box(-14, 2, 9, -12, 5, 12, '#4a4e40', M_METAL);    // radio boxes
-  o.line(-13, -5, 12, -13, -5, 18, C.black); o.line(-13, 5, 12, -13, 5, 17, C.black);                      // whip aerials
-  const top = 14 + Math.round(dep * 10);
-  o.box(-7, -0.5, 13, -6, 0.5, top, '#3a3e36', M_METAL);                                                     // the mast
-  if (dep > 0.3) { o.line(-9.5, 0, top, -3.5, 0, top, '#3a3e36', M_METAL); o.line(-6.5, -3, top, -6.5, 3, top, '#3a3e36', M_METAL); o.set(-6.5, 0, top + 1, '#e04030', M_GLOW); }
+  // Round 13 (Taylor: the packed carrier read as a BTR): a tall full-width command cabin over the rear two thirds, a light roof, a pale
+  // band round it, a windscreen, a stowed mast lying along the roof and two tall whips: a box-van outline no BTR has.
+  o.box(-14, -5.5, 10, -1, 5.5, 16, pal.main, M_METAL);                                                     // command cabin
+  o.box(-14.3, -5.8, 12.6, -0.7, 5.8, 13.4, '#d9d4bf', M_METAL);                                            // pale band
+  o.box(-14, -5.5, 16, -1, 5.5, 16.8, '#c9bf96', M_METAL);                                                  // light roof
+  for (const [y0, y1] of [[-4.5, -0.8], [0.8, 4.5]]) o.box(-1.1, y0, 13.8, -0.6, y1, 15.4, C.glass, M_GLASS);   // windscreen
+  for (const y of [-5.6, 5.1]) o.box(-11, y, 13.9, -4, y + 0.5, 15.2, C.glass, M_GLASS);                     // side windows
+  o.box(-13.5, -5, 16.8, -11, -2.5, 18.2, '#4a4e40', M_METAL); o.box(-13.5, 2.5, 16.8, -11, 5, 18.2, '#4a4e40', M_METAL);   // radio boxes
+  o.line(-13, -5, 18, -13, -5, 25, C.black); o.line(-13, 5, 18, -13, 5, 24, C.black);                        // whip aerials
+  if (dep < 0.3) {                                                                                           // the mast stowed along the roof
+    o.line(-10, 0, 17.4, 0, 0, 17.4, '#3a3e36', M_METAL); o.box(-1, -0.6, 16.8, 0.4, 0.6, 18, '#3a3e36', M_METAL);
+  } else {
+    const top = 17 + Math.round(dep * 9);
+    o.box(-7, -0.5, 16.8, -6, 0.5, top, '#3a3e36', M_METAL);
+    o.line(-9.5, 0, top, -3.5, 0, top, '#3a3e36', M_METAL); o.line(-6.5, -3, top, -6.5, 3, top, '#3a3e36', M_METAL); o.set(-6.5, 0, top + 1, '#e04030', M_GLOW);
+  }
   o.box(2, -2, 10, 4, 2, 10.6, pal.dark, M_METAL);                                                           // closed turret ring
   return o;
 }

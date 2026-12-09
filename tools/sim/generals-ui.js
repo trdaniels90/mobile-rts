@@ -48,16 +48,18 @@ async function run(browser, faction, screen) {
   await p.waitForTimeout(300);
   const card = await p.evaluate((id) => { const el = document.getElementById('upgrades'); return el && !el.hidden ? el.innerText : ''; }, P.res);
   check(/credits/.test(card) && /\d+ s/.test(card), `${tag}: research card lists cost in credits and time`);
+  await tapOrClick(`#upgrades [data-sel="${P.res}"]`);   // (round 13 panel: select the row, then Research in the action area)
+  await p.waitForTimeout(200);
   await tapOrClick(`#upgrades [data-up="${P.res}"]`);
   await p.waitForTimeout(1200);
-  const prog = await p.evaluate(() => { const el = document.getElementById('upgrades'); return { bar: !!el.querySelector('.up-bar i'), cancel: !!el.querySelector('[data-cancel]') }; });
+  const prog = await p.evaluate(() => { const el = document.getElementById('upgrades'); return { bar: !!el.querySelector('.rs-row[data-state="progress"] .rs-bar i') && !!el.querySelector('.rs-dbar i'), cancel: !!el.querySelector('[data-cancel]:not([disabled])') }; });
   check(prog.bar && prog.cancel, `${tag}: under way: progress bar and Cancel`);
   if (shots) await p.screenshot({ path: `${shots}/research-${tag}.png` });
   await p.evaluate((at) => { document.getElementById('upgrades').hidden = true; const team = G.teams[G.me], a = __ps.aiFindSpot(team, at); const e = addBuilding(at, team, a.cx, a.cy); e.buildT = 1; updatePower();
     window.openResearch(buildingsOf(G.me).filter((b) => b.type === at).sort((x, y) => y.id - x.id)[0]); }, P.lab);
   await p.waitForTimeout(300);
-  const card2 = await p.evaluate(() => document.getElementById('upgrades').innerText);
-  check(/Under way at another/.test(card2), `${tag}: a second ${P.lab}: the research under way at the first shows as under way there`);
+  const card2 = await p.evaluate((id) => { document.querySelector(`#upgrades [data-sel="${id}"]`).click(); return document.getElementById('upgrades').innerText; }, P.res);
+  check(/Under way at your other/.test(card2) && /ELSEWHERE \d+%/.test(card2), `${tag}: a second ${P.lab}: the research under way at the first shows as under way there`);
   if (shots) await p.screenshot({ path: `${shots}/research-second-${tag}.png` });
   await p.evaluate(() => { document.getElementById('upgrades').hidden = true; });
   // 2 General Rank panel (round 3: tiles in rank groups, a fixed detail area with the action and its confirm step; phones: rank tabs)

@@ -251,9 +251,89 @@ function genIconPaint(g, id, acc) {
       smoke(28, 56, 14, 0.82); smoke(66, 52, 13, 0.78); smoke(48, 40, 12, 0.7);
       break;
     }
+    // Research (UPGRADES in data.js; ids 'rs:<id>', resIconURL): the same plate, a motif for what the research does.
+    case 'rs:comanche': {   // a helicopter's top view with a missile pod
+      g.save(); g.translate(48, 52);
+      path([[0, -30], [6, -16], [6, 14], [2, 28], [-2, 28], [-6, 14], [-6, -16]]); fillInk(metal(-30, 28));
+      g.beginPath(); g.rect(-20, -2, 40, 6); fillInk(metal(-2, 4, '#c9ccc2', '#6c7068'), 1.8);
+      for (const x of [-20, 16]) { g.beginPath(); g.rect(x, -6, 4, 14); fillInk(gold(), 1.4); }
+      g.beginPath(); g.moveTo(-34, -24); g.lineTo(34, 16); g.moveTo(34, -24); g.lineTo(-34, 16); g.strokeStyle = 'rgba(220,224,214,0.55)'; g.lineWidth = 3; g.stroke();
+      g.restore(); break;
+    }
+    case 'rs:teslatank': {   // a tank under a lightning arc
+      tank(46, 64, 1.05, 0.5);
+      path([[52, 10], [38, 34], [50, 34], [40, 52], [64, 26], [52, 26], [62, 10]]); fillInk(metal(10, 52, '#e8f6ff', '#5ab0ff'), 1.8);
+      break;
+    }
+    case 'rs:sniper': case 'rs:optics': case 'rs:fieldoptics': {   // a scope's cross on a soldier; Optics: a pair of lenses
+      soldier(40, 62, 0.95);
+      if (id === 'rs:sniper') { ring(66, 30, 14, '#e9c35a'); g.beginPath(); g.moveTo(66, 12); g.lineTo(66, 48); g.moveTo(48, 30); g.lineTo(84, 30); g.strokeStyle = '#e9c35a'; g.lineWidth = 1.6; g.stroke(); }
+      else { for (const x of [60, 76]) { circle(x, 26, 8); fillInk(metal(18, 34, '#2c3134', '#0d0f10'), 2); circle(x - 2, 24, 3); g.fillStyle = 'rgba(160,220,255,0.75)'; g.fill(); } g.beginPath(); g.rect(64, 23, 4, 5); fillInk('#3a3d40', 1.2); }
+      break;
+    }
+    case 'rs:hulls': case 'rs:plating': case 'rs:workshop': {   // a tank behind an armour plate
+      tank(40, 64, 0.95);
+      path([[58, 22], [82, 26], [82, 48], [70, 62], [58, 48]]); fillInk(metal(22, 62, '#e0e2d8', '#5c6056'));
+      for (const [x, y] of [[62, 28], [78, 31], [62, 46], [78, 46]]) { circle(x, y, 1.8); g.fillStyle = '#25282a'; g.fill(); }
+      if (id === 'rs:workshop') wrench(30, 28, 0.7, -Math.PI * 0.25);
+      break;
+    }
+    case 'rs:turnaround': case 'rs:counter': {   // a jet; Turnaround: a clock arrow; Countermeasures: flares falling behind it
+      plane(48, 40, 0.95, 0, 'jet');
+      if (id === 'rs:counter') for (const [x, y] of [[22, 66], [36, 76], [60, 76], [74, 66], [48, 84]]) { fire(x, y, 7); }
+      else { g.beginPath(); g.arc(48, 46, 34, Math.PI * 0.2, Math.PI * 0.9); g.strokeStyle = '#08090a'; g.lineWidth = 6; g.stroke(); g.strokeStyle = '#e9c35a'; g.lineWidth = 3; g.stroke(); arrow(22, 72, 16, 60, '#e9c35a'); }
+      break;
+    }
+    case 'rs:reserve': soldier(34, 60, 0.85); soldier(60, 62, 0.85); chevrons(76, 18, 1); break;
+    case 'rs:fieldserv': case 'rs:salvrep': {   // a wrench over a wheel; Salvage Repairs: scrap feeding it
+      ring(48, 50, 36, 'rgba(120,230,140,0.85)', [5, 4]);
+      circle(48, 56, 18); fillInk('#2a2c2d', 2.4); circle(48, 56, 8); fillInk(metal(48, 64, '#c9ccc2', '#6c7068'), 1.6);
+      wrench(54, 40, 0.95, -Math.PI * 0.3);
+      if (id === 'rs:salvrep') { path([[14, 20], [30, 16], [34, 28], [20, 32]]); fillInk(metal(16, 32, '#a8a291', '#5c574a'), 1.6); gear(24, 70, 8); }
+      break;
+    }
+    case 'rs:escort': {   // a shield before a tank, a missile broken on it
+      tank(36, 70, 0.75);
+      path([[60, 14], [84, 22], [82, 46], [60, 62], [40, 46], [38, 22]]); fillInk(metal(14, 62, '#c9d6e8', '#4a5f80'));
+      path([[60, 22], [76, 27], [75, 44], [60, 54]]); g.fillStyle = 'rgba(255,255,255,0.25)'; g.fill();
+      fire(26, 28, 10);
+      break;
+    }
+    case 'rs:incendiary': {   // a flame thrower's fireball
+      fire(56, 44, 26); fire(36, 58, 14);
+      g.beginPath(); g.rect(10, 62, 26, 8); fillInk(metal(62, 70, '#c9ccc2', '#6c7068'), 1.8);
+      break;
+    }
+    case 'rs:relay': {   // a radio mast with waves over a green pulse
+      ring(48, 62, 28, 'rgba(120,230,140,0.85)', [5, 4]);
+      path([[44, 70], [52, 70], [50, 18], [46, 18]]); fillInk(metal(18, 70));
+      for (const r of [10, 18, 26]) { g.beginPath(); g.arc(48, 22, r, -Math.PI * 0.85, -Math.PI * 0.15); g.strokeStyle = '#08090a'; g.lineWidth = 4.5; g.stroke(); g.strokeStyle = '#e9c35a'; g.lineWidth = 2.2; g.stroke(); }
+      break;
+    }
+    case 'rs:sweep': {   // a radar dish and a sweep across the map
+      g.save(); circle(48, 52, 36); g.clip();
+      const sw = g.createConicGradient ? g.createConicGradient(-Math.PI / 2, 48, 52) : null;
+      if (sw) { sw.addColorStop(0, 'rgba(120,230,140,0.75)'); sw.addColorStop(0.22, 'rgba(120,230,140,0)'); sw.addColorStop(1, 'rgba(120,230,140,0)'); g.fillStyle = sw; g.fillRect(0, 0, 96, 96); }
+      g.restore();
+      ring(48, 52, 36, 'rgba(120,230,140,0.85)'); ring(48, 52, 20, 'rgba(120,230,140,0.5)');
+      g.beginPath(); g.ellipse(48, 56, 16, 9, -0.4, 0, Math.PI * 2); fillInk(metal(46, 66));
+      g.beginPath(); g.rect(46, 60, 4, 14); fillInk(metal(60, 74), 1.6);
+      break;
+    }
+    case 'rs:rack': {   // a tank with a rocket pod on its turret
+      tank(44, 66, 1.05);
+      g.save(); g.translate(40, 44); g.rotate(-0.25);
+      g.beginPath(); g.rect(-10, -8, 24, 10); fillInk(metal(-8, 2, '#b0b5a6', '#555b4c'));
+      for (let k = 0; k < 3; k++) { circle(14, -6 + k * 3.5, 1.6); g.fillStyle = '#121314'; g.fill(); }
+      g.restore();
+      for (const [x, y] of [[72, 22], [84, 14]]) { g.beginPath(); g.moveTo(x - 14, y + 8); g.lineTo(x, y); g.strokeStyle = 'rgba(255,200,120,0.8)'; g.lineWidth = 2; g.stroke(); circle(x, y, 2.6); g.fillStyle = '#ffd27a'; g.fill(); }
+      break;
+    }
     default: {   // a star
       g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 12 : 28; g.lineTo(48 + Math.cos(a) * r, 50 + Math.sin(a) * r); } g.closePath(); fillInk(gold());
     }
   }
 }
-if (typeof module !== 'undefined') module.exports = { genIconURL, genIconPaint };
+// A research's icon (the research panel in ui.js): the same plate and paint, the motif from the 'rs:' cases above.
+const resIconURL = (id, faction) => genIconURL('rs:' + id, faction);
+if (typeof module !== 'undefined') module.exports = { genIconURL, genIconPaint, resIconURL };

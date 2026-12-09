@@ -2927,58 +2927,126 @@ function draw() {
     sendCredits(G.teams[G.me], +to, n);
     return true;
   }
-  // A building's research (UPGRADES in data.js, `at`): a card listing this faction's research there, each with its cost in credits,
-  // time, what it needs, its progress and Researched once done; Research / Cancel. One at a time in each building (team.labs, by building
-  // id): a second Barracks can research something else; what another building of the type is researching shows as under way there.
-  let upEl = null, upSig = '', upAt = null, upB = null;
+  // A building's research (UPGRADES in data.js, `at`). Round 13 (Taylor: the parchment card's colouring replaced): a panel in the HUD's
+  // dark gunmetal, like General Rank and the build sidebar, with the faction's accent kept to edges and the main action. Head: the
+  // building, what it is doing now, the credits, and Close (always in view). Under it a compact list (its own scroll) of this faction's
+  // research here, each row an icon (genicons.js resIconURL), the name, cost and time and a state chip; beside it the selected entry's
+  // detail: state, effect, the units it changes, each prerequisite ticked or missing, progress, and a fixed action area with Research
+  // and Cancel (always in the same place, enabled or not). One research at a time in each building (team.labs, by building id); one
+  // under way at another building of the type shows where (direction and distance from this one, Show to look there) and how far.
+  // States (rsState): done, progress, held (paused: a prerequisite was lost), credits (waiting for credits), elsewhere, busy (this
+  // building is researching something else), locked, available.
+  let upEl = null, upSig = '', upAt = null, upB = null, upSel = null;
+  const rsNarrow = () => innerWidth < 900 || innerHeight < 520;
+  const rsIds = (me) => Object.keys(UPGRADES).filter((k) => UPGRADES[k].at === upAt && UPGRADES[k].factions.includes(me.faction) && researchOn(UPGRADES[k]));
+  function rsState(me, k, r) {
+    if (hasUpgrade(me, k)) return 'done';
+    if (r && r.id === k) return r.held ? 'held' : r.stalled ? 'credits' : 'progress';
+    if (labOf(me, k)) return 'elsewhere';
+    if (researchBlock(me, k)) return 'locked';
+    return r ? 'busy' : 'available';
+  }
+  // Each prerequisite and whether it is met: the research's building, its structures (req), an earlier research (needs).
+  function rsNeeds(me, u) {
+    const out = [[aName(u.at, me.faction), hasBuiltDone(me, u.at)]];
+    for (const q of u.req || []) out.push([aName(q, me.faction), hasBuilt(me, q)]);
+    if (u.needs) out.push([UPGRADES[u.needs].name, hasUpgrade(me, u.needs)]);
+    return out;
+  }
+  // The other building researching `k`: it, its record, and where it is from this one.
+  function rsWhere(me, k) {
+    const L = labsOf(me), key = Object.keys(L).find((i) => L[i] && L[i].id === k), b = key && G.entities.find((e) => e.id === +key && e.alive);
+    if (!b) return null;
+    const dx = b.x - upB.x, dy = b.y - upB.y, d = Math.round(Math.hypot(dx, dy) / CELL);
+    const dir = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'][((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8];
+    return { b, r: L[key], text: d < 2 ? 'next to this one' : `${d} cells ${dir} of this one` };
+  }
+  const RS_CHIP = { done: 'COMPLETE', progress: 'RESEARCHING', held: 'PAUSED', credits: 'NO CREDITS', elsewhere: 'ELSEWHERE', busy: 'BUILDING BUSY', locked: 'LOCKED', available: 'AVAILABLE' };
   function upFill() {
-    const me = G.teams[G.me], r = labIn(me, upB), ids = Object.keys(UPGRADES).filter((k) => UPGRADES[k].at === upAt && UPGRADES[k].factions.includes(me.faction) && researchOn(UPGRADES[k]));
-    const html = ids.map((k) => {
-      const u = UPGRADES[k], done = hasUpgrade(me, k), busy = r && r.id === k, desc = typeof u.desc === 'string' ? u.desc : u.desc[me.faction];
-      const there = !done && !busy && labOf(me, k);
-      const lock = !done && !busy ? (there ? `Under way at another ${nameOf(upAt, me.faction)} · ${Math.floor(there.progress * 100)}%` : researchBlock(me, k)) : '';
-      const need = (u.req || []).map((q) => nameOf(q, me.faction)).concat(u.needs ? [UPGRADES[u.needs].name] : []);
-      const btn = done ? '<span class="up-done">Researched ✓</span>'
-        : busy ? `<span class="up-pct">${Math.floor(r.progress * 100)}%${r.held ? ' · on hold: needs ' + need.join(', ') : r.stalled ? ' · waiting for credits' : ''}</span><button type="button" class="pf-btn" data-cancel="${k}">Cancel</button>`
-        : lock ? `<span class="up-pct">${lock}</span>`
-        : `<button type="button" class="pf-btn" data-up="${k}"${r ? ' disabled' : ''}>${r ? 'Busy: one at a time here' : `Research · $${u.cost} credits · ${u.time} s`}</button>`;
-      const bar = busy ? `<div class="up-bar"><i style="width:${Math.floor(r.progress * 100)}%"></i></div>` : '';
-      return `<div class="up-item"><p class="up-name">${u.name}</p><p class="up-desc">${desc}</p>${eligLine(u, me.faction)}<p class="up-meta">$${u.cost} credits · ${u.time} s${need.length ? ' · needs ' + need.join(', ') : ''}</p>${bar}<div class="up-row">${btn}</div></div>`;
-    }).join('') || '<p class="up-desc">No research here for this side.</p>';
-    if (html !== upSig) { upSig = html; upEl.querySelector('.up-list').innerHTML = html; }
+    const me = G.teams[G.me], r = labIn(me, upB), ids = rsIds(me), narrow = rsNarrow(), bname = nameOf(upAt, me.faction);
+    if (!upSel || !ids.includes(upSel)) upSel = (r && ids.includes(r.id) && r.id) || ids.find((k) => rsState(me, k, r) === 'available') || ids[0] || null;
+    // Live values (credits, progress) are set in place after the markup (data-lt text, data-lw width), so the markup changes only
+    // when a state does, and a tap is never lost to a rebuild under the finger.
+    const pct = (x) => Math.floor(x * 100), live = {};
+    const lt = (key, v) => { live[key] = v; return `<span data-lt="${key}"></span>`; };
+    const lw = (key, x) => { live['w' + key] = (x * 100).toFixed(1) + '%'; return `<i data-lw="${key}"></i>`; };
+    const row = (k) => {
+      const u = UPGRADES[k], st = rsState(me, k, r), o = st === 'elsewhere' ? rsWhere(me, k) : null, prog = r && r.id === k ? r.progress : o ? o.r.progress : null;
+      const chip = prog != null && st !== 'done' ? `${RS_CHIP[st]} ${lt('c' + k, pct(prog) + '%')}` : RS_CHIP[st];
+      return `<button type="button" class="rs-row" data-sel="${k}" data-state="${st}"${upSel === k ? ' aria-pressed="true"' : ''}>`
+        + `<img alt="" src="${resIconURL(k, me.faction)}"><span class="rs-nm">${u.name}</span><span class="rs-cost">$${u.cost} · ${u.time} s</span>`
+        + `<span class="rs-chip">${chip}</span>${prog != null ? `<span class="rs-bar">${lw('b' + k, prog)}</span>` : ''}</button>`;
+    };
+    const list = ids.length ? ids.map(row).join('') : '<p class="rs-none">No research here for this side.</p>';
+    let detail = '';
+    if (upSel) {
+      const k = upSel, u = UPGRADES[k], st = rsState(me, k, r), desc = typeof u.desc === 'string' ? u.desc : u.desc[me.faction];
+      const o = st === 'elsewhere' ? rsWhere(me, k) : null, needs = rsNeeds(me, u), miss = needs.filter((n) => !n[1]).map((n) => n[0]);
+      const here = r ? lt('s', pct(r.progress) + '%') : '';
+      const status = { done: 'Complete: in effect for your side', progress: `Researching here · ${here}`,
+        held: `Paused at ${here}: needs ${miss.join(', ') || 'a prerequisite'}`, credits: `Waiting for credits at ${here}: it goes on as credits come in`,
+        elsewhere: o ? `Under way at your other ${bname}, ${o.text} · ${lt('s', pct(o.r.progress) + '%')}` : 'Under way at another building',
+        busy: `This ${bname} is researching ${r ? UPGRADES[r.id].name : 'something else'}: one at a time in each building`,
+        locked: researchBlock(me, k), available: 'Available' }[st];
+      const elig = u.units ? u.units.map((t) => nameOf(t, me.faction)) : u.unlocks ? [nameOf(u.unlocks, me.faction)] : u.power ? [nameOf('rtruck', me.faction) + ' (one must be alive)'] : u.fx && u.fx.rearm ? ['armed aircraft'] : u.fx && u.fx.repair ? ['vehicles at the depot'] : null;
+      const prog = st === 'progress' || st === 'held' || st === 'credits' ? r.progress : o ? o.r.progress : null;
+      const canGo = st === 'available', canStop = st === 'progress' || st === 'held' || st === 'credits';
+      const goTxt = st === 'done' ? 'Complete ✓' : canStop ? 'Researching…' : st === 'elsewhere' ? 'Under way elsewhere' : `Research · $${u.cost}`;
+      detail = `<div class="rs-dhead"><img alt="" src="${resIconURL(k, me.faction)}"><div><p class="rs-dname">${u.name}</p><p class="rs-dmeta">$${u.cost} credits · ${u.time} s</p></div></div>`
+        + `<div class="rs-dtext"><p class="rs-status" data-state="${st}">${status}</p>`
+        + (prog != null ? `<div class="rs-dbar">${lw('d', prog)}</div>` : '')
+        + `<p class="rs-desc">${desc}</p>`
+        + (elig ? `<p class="rs-line"><b>${u.unlocks ? 'Unlocks' : 'Affects'}</b> ${elig.join(', ')}</p>` : '')
+        + `<p class="rs-line"><b>Requires</b> ${needs.map(([t, ok]) => `<span class="rs-req${ok ? ' ok' : ''}">${ok ? '✓' : '✗'} ${t}</span>`).join(' ')}</p></div>`
+        + `<div class="rs-act">${o ? `<button type="button" class="gr-btn rs-show" data-show="${o.b.id}">Show that ${bname}</button>` : ''}<div class="gr-btns">`
+        + `<button type="button" class="gr-btn go" data-up="${k}"${canGo ? '' : ' disabled'}>${goTxt}</button>`
+        + `<button type="button" class="gr-btn" data-cancel="${k}"${canStop ? '' : ' disabled'}>Cancel</button></div></div>`;
+    }
+    const now = r ? `${r.held ? 'Paused' : r.stalled ? 'Waiting for credits' : 'Researching'}: ${UPGRADES[r.id].name} · ${lt('h', pct(r.progress) + '%')}` : 'Idle: ready to research';
+    const html = `<div class="gr-head rs-head"><div class="rs-title"><b>${bname} research</b><small>${now}</small></div>`
+      + `<div class="rs-cr"><b>${lt('cr', '$' + Math.floor(me.credits))}</b><small>CREDITS</small></div>`
+      + `<button type="button" class="gr-close" data-b="close" aria-label="Close">✕ <span>CLOSE</span></button></div>`
+      + `<div class="rs-main"><div class="rs-list">${list}</div><div class="rs-detail" data-state="${upSel ? rsState(me, upSel, r) : ''}">${detail}</div></div>`;
+    if (html !== upSig) {
+      upSig = html;
+      const card = upEl.querySelector('.gr-panel'), keep = card.querySelector('.rs-list'), top = keep ? keep.scrollTop : 0;
+      card.dataset.faction = me.faction; card.classList.toggle('narrow', narrow);
+      card.innerHTML = html;
+      card.querySelector('.rs-list').scrollTop = top;
+    }
+    for (const e of upEl.querySelectorAll('[data-lt]')) { const v = String(live[e.dataset.lt]); if (e.textContent !== v) e.textContent = v; }
+    for (const e of upEl.querySelectorAll('[data-lw]')) { const v = live['w' + e.dataset.lw]; if (e.style.width !== v) e.style.width = v; }
   }
   // Is there research for this side at a building of this type?
   const hasLab = (team, type) => Object.values(UPGRADES).some((u) => u.at === type && u.factions.includes(team.faction) && researchOn(u));
-  // The units a research changes (its `units`, or what it unlocks or powers), for its card.
-  function eligLine(u, fac) {
-    const names = u.units ? u.units.map((t) => nameOf(t, fac)) : u.unlocks ? [nameOf(u.unlocks, fac)] : u.power ? [nameOf('rtruck', fac) + ' (needed alive)'] : u.fx && u.fx.rearm ? ['armed aircraft'] : u.fx && u.fx.repair ? ['vehicles at the depot'] : null;
-    return names ? `<p class="up-meta">${u.unlocks ? 'Unlocks' : 'Affects'}: ${names.join(', ')}</p>` : '';
-  }
-  // bld: the building whose research card this is (a building type alone, from older callers: its oldest finished building).
+  // bld: the building whose research panel this is (a building type alone, from older callers: its oldest finished building).
   function openUpgrades(bld) {
     if (!G || G.over) return;
     if (typeof bld === 'string') bld = buildingsOf(G.me).filter((b) => b.type === bld && b.buildT >= 1).sort((a, b) => a.id - b.id)[0];
     if (!bld) return;
+    if (upB !== bld) upSel = null;
     upB = bld; upAt = bld.type;
     if (!upEl) {
-      upEl = document.createElement('div'); upEl.id = 'upgrades'; upEl.className = 'nw-wrap';
-      upEl.innerHTML = '<div class="nw-card" role="dialog" aria-label="Research"><p class="nw-title"></p><div class="up-list"></div>'
-        + '<button type="button" class="pf-btn" data-b="close">Close</button></div>';
+      upEl = document.createElement('div'); upEl.id = 'upgrades';
+      upEl.innerHTML = '<div class="gr-panel rs-panel" role="dialog" aria-label="Research"></div>';
       upEl.addEventListener('click', (ev) => {
         const b = ev.target.closest('button');
-        if (ev.target !== upEl && !b) return;
+        if (ev.target === upEl) { upEl.hidden = true; return; }   // a tap outside the panel
+        if (!b) return;
         const me = G && G.teams[G.me];
-        if (b && b.dataset.up && me && !G.over) {
+        if (b.dataset.sel) { upSel = b.dataset.sel; Sound.play('click'); upFill(); return; }
+        if (b.dataset.up && me && !G.over) {
           const err = startResearch(me, b.dataset.up, upB);
           if (err === 'busy') evaCalm('Already researching here', 3); else if (err === 'busy-same') evaCalm('Researching', 3); else if (err) evaCalm('Not available', 3); else eva('Building');
           upFill(); return;
         }
-        if (b && b.dataset.cancel && me) { cancelResearch(me, b.dataset.cancel); eva('Cancelled'); upFill(); return; }
-        upEl.hidden = true;
+        if (b.dataset.cancel && me) { cancelResearch(me, b.dataset.cancel); eva('Cancelled'); upFill(); return; }
+        if (b.dataset.show) { const e = G.entities.find((x) => x.id === +b.dataset.show); if (e) centerOn(e.x, e.y); upEl.hidden = true; return; }
+        if (b.dataset.b === 'close') upEl.hidden = true;
       });
+      addEventListener('resize', () => { if (upEl && !upEl.hidden) { upSig = ''; upFill(); } });
       document.body.append(upEl);
     }
-    upEl.querySelector('.nw-title').textContent = `${nameOf(upAt, G.teams[G.me].faction)}: research`;
     upSig = '';
     upFill();
     upEl.hidden = false;
