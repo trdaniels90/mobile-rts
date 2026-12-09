@@ -4794,3 +4794,14 @@ before; the ground, crag and sprite bakes' `--check` pass).
   renderVox's pictures are), not a graphics-chip surface per canvas. Autostart now stands down when Start Game comes another way
   (only the first Start counts; the card says AUTOSTART STOOD DOWN), and the card flags a MAP MISMATCH with `&gtmap`. Headless:
   cpu mode draws the staged scene as standard (only timed animations differ), no createImageBitmap per picture.
+- **The iPhone pair on ef019c4 (2026-12-09) and `?spritecut=lazy`.** Standard 21.40 s from Start to playable (cutting 14.5 s at
+  ~1 ms a call, frames of 7.1/5.3/1.8 s; the downloaded ground sheets waited 15.2 s on the main thread behind them); cpu 1.28 s.
+  But both took ~29.6 s from `pageshow` to playable: the cpu run sat ~28 s on the map screen, where its sprites were cut and the
+  map's files preloaded, and that screen held 13.1/6.0/3.8 s of frames back while timers ran: `willReadFrequently` did not
+  help. Both runs drew only ~6-10 cut pictures by the end of the pan, of ~6,000 cut (plus normals and shadows). So
+  `?spritecut=lazy`: each sheet decoded and kept (2048 x 451-864, ~7 MB a sheet), its pictures indexed, and a picture cut (with
+  normal map and shadow, canvas crops in ordinary memory) the first time `spriteCache2.get`/`.has` is asked for its key (wrapped
+  in art.js, models.js unchanged; refused structure pictures never indexed; `setHd` drops the index). Headless: 6,048 indexed,
+  320 cut by the end of the pan (0.05 s in all, worst 3 ms), sheets in 0.5 s after load, playable 3.73 s cold; the staged
+  scene as standard (lamp blinks only); a second battle draws, no errors. The card's Start line now says whether each click
+  was a tap or the script's (`isTrusted`).

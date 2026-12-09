@@ -510,7 +510,7 @@ const BootT = { on: typeof location !== 'undefined' && /[?&#]groundtest\b/.test(
 // browser between them (frames go on drawing); ?spritecut=canvas, batched as before, crops each picture by drawing it into
 // a small canvas instead (no createImageBitmap per picture; structure pictures, which lookstructs.js tells apart as ImageBitmaps, still cut as
 // before), tagged _bakedCut so it counts as baked (isBakedPic). Without it, as always. Address only, for the iPhone A/B.
-const SPRITE_CUT = (() => { const m = typeof location !== 'undefined' && /[?&]spritecut=(yield|canvas|cpu)\b/.exec(location.search); return m ? m[1] : ''; })();
+const SPRITE_CUT = (() => { const m = typeof location !== 'undefined' && /[?&]spritecut=(yield|canvas|cpu|lazy)\b/.exec(location.search); return m ? m[1] : ''; })();
 // (#groundtest with ?cold, Codex on the iPhone pairs of cfbf85f and 857c8ec: the same cache conditions in every run. The
 // sprite and normal-map sheets, the baked ground and the crags are asked for under an address of this page load's own, so every run downloads them afresh; ui.js
 // deletes those copies from the offline cache when the card is made.)
@@ -518,7 +518,36 @@ const SHEET_COLD = BootT.on && typeof location !== 'undefined' && /[?&]cold\b/.t
 // ?spritecut=cpu (Codex review of f77a86e, the iPhone canvas card: a 9.3 s map-screen gap while timers ran, frames held back,
 // as the crops were made): the same crops, each canvas kept in ordinary memory (willReadFrequently, as renderVox's pictures
 // are) rather than given a graphics-chip surface of its own, which Safari would otherwise look after at every frame.
-const SPRITE_CROP = SPRITE_CUT === 'canvas' || SPRITE_CUT === 'cpu', CROP_CTX = SPRITE_CUT === 'cpu' ? { willReadFrequently: true } : undefined;
+const SPRITE_CROP = SPRITE_CUT === 'canvas' || SPRITE_CUT === 'cpu' || SPRITE_CUT === 'lazy', CROP_CTX = SPRITE_CUT === 'cpu' || SPRITE_CUT === 'lazy' ? { willReadFrequently: true } : undefined;
+// ?spritecut=lazy (the iPhone pair on ef019c4: of ~17,000 pictures cut at startup, the battle had drawn 6 when its pan ended):
+// nothing is cut at load. Each sheet is decoded and kept (2048 px wide, under 900 high: ~7 MB a sheet), and a picture is cut
+// out of it, with its normal map and shadow, the first time spriteCache2 is asked for its key (models.js sprite() asks
+// before rendering a model; spriteCache2.get and .has are wrapped below, models.js itself unchanged). Structure pictures that
+// lookstructs.js refuses are never indexed.
+const SPRITE_LAZY = SPRITE_CUT === 'lazy', lazyPics = new Map(), lazyStats = { n: 0, ms: 0, max: 0, maxAt: 0, indexed: 0 };
+if (SPRITE_LAZY) {
+  const get0 = spriteCache2.get.bind(spriteCache2), has0 = spriteCache2.has.bind(spriteCache2);
+  const cropNow = (src, x, y, w, h) => { const c = mkCanvas(w, h); c.getContext('2d', CROP_CTX).drawImage(src, x, y, w, h, 0, 0, w, h); c._bakedCut = 1; return c; };
+  spriteCache2.get = (k) => {
+    const v = get0(k);
+    if (v !== undefined || !lazyPics.size) return v;
+    const L = lazyPics.get(k);
+    if (!L) return v;
+    lazyPics.delete(k);
+    const t0 = performance.now(), [e, sheet] = L, K = sheet.K;
+    const s = { img: cropNow(sheet.bmp, e[1], e[2], e[3], e[4]), ox: e[5], oy: e[6] };
+    s.img._ox = e[5]; s.img._oy = e[6];
+    if (K > 1) s.img._k = K;
+    if (sheet.nbmp) s.img._nrm = cropNow(sheet.nbmp, e[1], e[2], e[3], e[4]);
+    if (e.length > 7) { s.sh = cropNow(sheet.bmp, e[7], e[8], e[9], e[10]); s.sox = e[11]; s.soy = e[12]; s.sh._ox = e[11]; s.sh._oy = e[12]; if (K > 1) s.sh._k = K; }
+    spriteCache2.set(k, s);   // (through lookstructs.js's wrapper, as a cut picture always went)
+    const mk = k.slice(0, k.lastIndexOf('|'));
+    if (!spriteAny.has(mk)) spriteAny.set(mk, s);
+    const ms = performance.now() - t0; lazyStats.n++; lazyStats.ms += ms; if (ms > lazyStats.max) { lazyStats.max = ms; lazyStats.maxAt = t0; }
+    return get0(k);
+  };
+  spriteCache2.has = (k) => has0(k) || lazyPics.has(k);
+}
 const isBakedPic = (p) => !!p && ((typeof ImageBitmap !== 'undefined' && p instanceof ImageBitmap) || p._bakedCut === 1);
 const SpriteSheets = (() => {
   let man = null, manP = null, nmanP = null;
@@ -546,7 +575,7 @@ const SpriteSheets = (() => {
   function setHd(on) {
     on = !!(on && HD.on);
     if (on === hdWant) return;
-    hdWant = on; gen++; manP = null; nmanP = null; man = null; loaded.clear();
+    hdWant = on; gen++; manP = null; nmanP = null; man = null; loaded.clear(); lazyPics.clear();
     spriteCache2.clear(); spriteAny.clear();
   }
   async function load(name) {
@@ -612,6 +641,13 @@ const SpriteSheets = (() => {
       const mk = e[0].slice(0, e[0].lastIndexOf('|'));
       if (!spriteAny.has(mk)) spriteAny.set(mk, s);
     };
+    if (SPRITE_LAZY && gen === g0) {   // (?spritecut=lazy: indexed only, cut when first asked for; the sheet and its normals kept)
+      const sheet = { bmp, nbmp, K };
+      for (const e of sh.sprites) { if (skipS && skipS(e[0])) continue; if (!spriteCache2.has(e[0])) { lazyPics.set(e[0], [e, sheet]); lazyStats.indexed++; } }
+      if (HDU && !(hdWant && dir === 'sprites-hd/') && gen === g0) await loadHdu(name, g0);
+      if (RM.units && !HDU && !(hdWant && dir === 'sprites-hd/') && gen === g0) await loadRm(name, g0);
+      return;
+    }
     for (let i = 0; i < sh.sprites.length && gen === g0;) {
       const rush = typeof G !== 'undefined' && G && !G.paused, t0 = performance.now(), batch = [];
       const Y = SPRITE_CUT === 'yield', minB = Y ? 1 : 4, budget = Y ? (rush ? 16 : 5) : rush ? 24 : 5;
@@ -749,7 +785,7 @@ const SpriteSheets = (() => {
     }
     return out;
   }
-  return { need, urls, setHd, get hdWant() { return hdWant; }, get hd() { return hdWant && dir === 'sprites-hd/'; }, ready: () => pending === 0, get pending() { return pending; }, get doneAt() { return doneAt; }, idle: () => chain, cropStats, askStats, asked, loaded: () => [...loaded], get manifest() { return man; }, get dir() { return dir; } };
+  return { need, urls, setHd, get hdWant() { return hdWant; }, get hd() { return hdWant && dir === 'sprites-hd/'; }, ready: () => pending === 0, get pending() { return pending; }, get doneAt() { return doneAt; }, idle: () => chain, cropStats, askStats, asked, lazyStats, loaded: () => [...loaded], get manifest() { return man; }, get dir() { return dir; } };
 })();
 SpriteSheets.need(['allies0', 'soviets0', 'burnt']);   // the main colours, in the background from the start
 // HD: a sprite not in the baked sheets (a damaged structure, a turret head, a structure going up) is rendered here at HD.K

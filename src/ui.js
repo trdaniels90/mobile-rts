@@ -3423,7 +3423,7 @@ function draw() {
   // Loading stages for the card (times from Start Game): when each thing the loading card waits for was first in, the
   // compressed ground's stages (gl.js resStats().tr), the asset downloads (Resource Timing) and the long frames meanwhile.
   if (GT && performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(2000);
-  if (GT) document.addEventListener('click', (e) => { const c = e.target.closest && e.target.closest('[data-map-go], [data-map]'); if (c && !GT.goAt) GT[c.matches('[data-map-go]') ? 'goAt' : 'pickAt'] = performance.now(); }, true);   // (only the first Start Game counts, and picks before it)   // (the map screen: map picked, Start Game)
+  if (GT) document.addEventListener('click', (e) => { const c = e.target.closest && e.target.closest('[data-map-go], [data-map]'); if (c && !GT.goAt) { const k = c.matches('[data-map-go]') ? 'goAt' : 'pickAt'; GT[k] = performance.now(); GT[k + 'By'] = e.isTrusted ? 'a tap' : 'the script'; } }, true);   // (only the first Start Game counts, and picks before it)   // (the map screen: map picked, Start Game)
   function gtGap(F, gap, at) {
     const L = F.gaps || (F.gaps = []);
     if (gap > 250) { F.slowMs = (F.slowMs || 0) + gap; }
@@ -3503,7 +3503,7 @@ function draw() {
         const sx = SpriteSheets.doneAt ? (a - SpriteSheets.doneAt) / 1000 : null, sd = sx === null ? ' · sprite queue not settled' : ` · sprite queue settled ${Math.abs(sx).toFixed(2)} s ${sx >= 0 ? 'before it began' : 'after it began'}`;
         return `  worst ${k} gap ${Math.round(g)} ms at ${r(a)}: ${kind}; page events: ${lf.join(', ') || 'none'}; jobs: ${over(a, b) || 'none recorded'}${sd}`;
       }),
-      `  page events: ${(GT.life || []).map(([n, t]) => n + ' ' + r(t)).join(', ') || 'none'}${GT.auto && GT.auto.byHand ? ' · AUTOSTART STOOD DOWN: Start Game came another way (by hand?), so this run did not follow the autostart path' : ''}${G && G.mapId && GT.auto && G.mapId !== GT.auto.mapId ? ` · MAP MISMATCH: played ${G.mapId}, autostart was set for ${GT.auto.mapId}` : ''}${GT.auto ? ` · autostart: map picked ${r(GT.pickAt)}, Start Game ${r(GT.goAt)} (set for ${(GT.auto.S / 1000).toFixed(0)} s after load${GT.auto.late ? ', ' + (GT.auto.late / 1000).toFixed(1) + ' s late: the map screen was not ready' : ''})` : ' · started by hand: navigation to Start Game ' + d(go)}`,
+      `  page events: ${(GT.life || []).map(([n, t]) => n + ' ' + r(t)).join(', ') || 'none'}${GT.auto && GT.auto.byHand ? ` · AUTOSTART STOOD DOWN: Start Game came another way (${GT.goAtBy || 'unknown'}; the last map pick by ${GT.pickAtBy || 'unknown'}), so this run did not follow the autostart path` : ''}${G && G.mapId && GT.auto && G.mapId !== GT.auto.mapId ? ` · MAP MISMATCH: played ${G.mapId}, autostart was set for ${GT.auto.mapId}` : ''}${GT.auto ? ` · autostart: map picked ${r(GT.pickAt)} by ${GT.pickAtBy || '?'}, Start Game ${r(GT.goAt)} by ${GT.goAtBy || '?'} (set for ${(GT.auto.S / 1000).toFixed(0)} s after load${GT.auto.late ? ', ' + (GT.auto.late / 1000).toFixed(1) + ' s late: the map screen was not ready' : ''})` : ' · started by hand: navigation to Start Game ' + d(go)}`,
       `Sprite sheets asked for (same in both runs?): ${Object.entries(AK).map(([n, t]) => n + ' ' + r(t)).join(', ') || 'none'} · this battle's sides: ${sides} · sheet downloads ${/[?&]cold\b/.test(location.search) ? 'forced fresh (?cold)' : 'as cached'}`,
       'Loading stages (from Start Game):',
       `  battle made ${r(S.since)} (loading card starts) · sprites in ${r(S.sprites)} · crags in ${r(S.crags)} · ground in ${r(S.ground)} · everything in ${r(S.ready)}`];
@@ -3527,6 +3527,7 @@ function draw() {
           L.push(`    ${k} [${net}]${wt}: ${A.n} slices, ${d(A.ms)} (createImageBitmap ${A.cibN || 0} calls ${Math.round(A.cib || 0)} ms as asked${A.skipped ? ', ' + A.skipped + ' structure pictures left uncut' : ''}), worst ${Math.round(A.worst)} ms at ${r(A.worstAt)}${wp}` + (C ? ` · crops ${C.n}: canvases made ${d(C.alloc)}, drawImage ${d(C.draw)}, first 1-px draw of the sheet ${Math.round(C.touch)} ms (${C.touchN}; that call only, not a later decode), worst crop ${Math.round(C.max)} ms (${C.maxPart}) at ${r(C.maxAt)}, ${C.over50} over 50 ms` : ''));
         }
       }
+      if (SPRITE_LAZY) { const Z = SpriteSheets.lazyStats; L.push(`  lazy cutting: ${Z.indexed} pictures indexed at load, ${Z.n} cut when first asked for (${d(Z.ms)} in all, worst ${Math.round(Z.max)} ms at ${r(Z.maxAt)}), all sheets in ${SpriteSheets.doneAt ? r(SpriteSheets.doneAt) : 'not yet'}`); }
       const UP = typeof GLR === 'object' && GLR && GLR.upStats;   // (each picture's first upload to the GPU, by kind: gl.js)
       if (UP && Object.keys(UP).length) L.push('  first uploads to the GPU: ' + Object.entries(UP).map(([k, U]) => `${k} ${U.n}, ${d(U.ms)}, worst ${Math.round(U.max)} ms at ${r(U.at)}`).join(' · '));
       if (BootT.lost) L.push(`  TIMING LIST FULL: ${BootT.lost} startup events past the 4,000 cap were not recorded, so slice counts and job times above are partial (the finish time is not)`);
