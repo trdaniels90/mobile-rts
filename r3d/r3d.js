@@ -1339,7 +1339,7 @@ const R3D = (() => {
     const units = new T3.Group(); root.add(units);   // the batched units and structures (batchUnits)
     scene.add(root);
     const walls = new T3.Group(); root.add(walls);   // walls and gates (syncWalls)
-    world = { G, root, units, walls, wallSig: '', gateOpen: new Map(), batches: new Map(), ground, water, bridges, scen, bbAdd, bbAlpha, str, blobs, rings, ghost, objs: new Map(), wrecks: [], seenFx: new WeakSet(), shots: new WeakMap(), ghostKey: '' };
+    world = { G, root, units, walls, wallSig: '', gateOpen: new Map(), batches: new Map(), ground, water, bridges, scen, bbAdd, bbAlpha, str, blobs, rings, ghost, objs: new Map(), wrecks: [], later: [], seenFx: new WeakSet(), shots: new WeakMap(), ghostKey: '' };
     oreSig = -1; shroudSig = -1;
     shroudUpdate(true);
     oreUpdate(performance.now());
@@ -1698,7 +1698,8 @@ const R3D = (() => {
     const x = e.x, z = e.y, y = o.root.position.y;
     if (e.kind === 'bld') {
       const s = Math.max(e.w, e.h);
-      for (let i = 0; i < 4 + s * 2; i++) setTimeout(() => world && explosion((e.cx + rnd() * e.w) * CELL, y + rnd() * o.h * 0.6, (e.cy + rnd() * e.h) * CELL, 12 + rnd() * 8), i * 110);
+      const t = performance.now();   // (a chain of blasts, 110 ms apart; drawn from draw's queue, never a timer: see draw)
+      for (let i = 0; i < 4 + s * 2; i++) world.later.push([t + i * 110, () => explosion((e.cx + rnd() * e.w) * CELL, y + rnd() * o.h * 0.6, (e.cy + rnd() * e.h) * CELL, 12 + rnd() * 8)]);
       const rub = new T3.Group();
       for (let i = 0; i < 10 + s * 5; i++) {
         const r = 4 + rnd() * 8, m = new T3.Mesh(shared.rock || (shared.rock = Object.assign(new T3.DodecahedronGeometry(1, 0), { __shared: true })), materials().burnt);
@@ -2047,10 +2048,16 @@ const R3D = (() => {
   // ---------------------------------------------------------------------------------------------------------------
   // while the 3D view draws, Math.random is the effects' own generator (three.js takes object ids from Math.random too),
   // so drawing never moves the battle's random numbers
-  function draw(st) {
-    const mr = Math.random; Math.random = rnd;
-    try { return draw1(st); } finally { Math.random = mr; }
+  // (the same around everything ui.js calls: picking and spots can build three.js objects too, see iso below)
+  function iso(f) {
+    return function (...a) {
+      const mr = Math.random;
+      if (mr === rnd) return f.apply(this, a);
+      Math.random = rnd;
+      try { return f.apply(this, a); } finally { Math.random = mr; }
+    };
   }
+  const draw = iso(draw1);
   function draw1(st) {
     const t0 = performance.now();
     if (!init()) return false;
@@ -2067,6 +2074,7 @@ const R3D = (() => {
     const sz = renderer.getSize(new T3.Vector2());
     if (sz.x !== W || sz.y !== H) { renderer.setSize(W, H, false); cv.style.width = W + 'px'; cv.style.height = H + 'px'; }
     if (dugQ.length) groundDug();
+    if (world.later.length) { const due = world.later.filter((l) => l[0] <= now); world.later = world.later.filter((l) => l[0] > now); due.forEach((l) => l[1]()); }
     if (G.shroudDirty) { G.shroudDirty = false; G.shroudDirty3 = true; }   // (ui.js's 2D draw, which clears it, does not run)
     shroudUpdate(false);
     oreUpdate(now);
@@ -2098,7 +2106,7 @@ const R3D = (() => {
     return true;
   }
 
-  return {
+  const api = {
     on: true, draw, s2w, unitSpot, groundSpot, bldBox,
     ready: () => ready && !!world && world.G === G,
     stats, groundY, unitY, pickY, meshY, toScreen, viewOf,
@@ -2142,4 +2150,8 @@ const R3D = (() => {
     },
     get camera() { return camera; }, get scene() { return scene; }, get world() { return world; },
   };
+  // every function ui.js or a tool calls runs with the effects' generator as Math.random, so nothing the 3D view does
+  // (three.js object ids included) moves the battle's random numbers
+  for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(api))) if (typeof d.value === 'function' && k !== 'draw') api[k] = iso(d.value);
+  return api;
 })();

@@ -383,6 +383,28 @@ const { chromium } = require('playwright');
       G.seen = __seenWas; G.shroudDirty = true; return out;
     });
     say(px.unseen < px.seen / 3 && px.seen > 60, `minimap: unexplored half dark (brightness ${px.unseen.toFixed(0)}), explored half shows the map (${px.seen.toFixed(0)})`);
+    // 10b. drawing never moves the battle's random numbers (Codex, candidate 4): a structure on screen destroyed, its chain of
+    // blasts (queued for draw over about a second), the battle paused so only drawing runs: the battle's Math.random, counted
+    // from just after the kill, must not be called at all
+    const rq = await page.evaluate(() => {
+      const { W, H } = R3D.drawnView(), w = R3D.s2w(W / 2, H / 2, __ps.cam, W, H), cx = Math.floor(w.x / CELL), cy = Math.floor(w.y / CELL);
+      window.__rb = addBuilding('power', G.teams[1 - G.me], cx - 1, cy - 1);
+      return { cx, cy };
+    });
+    await page.clock.runFor(300);
+    const rq1 = await page.evaluate(() => {
+      const drawn = R3D.world.objs.has(__rb.id);
+      G.paused = true; __rb.hp = 0; kill(__rb, null);   // (as damage() does)
+      const real = Math.random; let n = 0;
+      window.__rnReal = real; Math.random = function () { n++; return real(); }; window.__rn = () => n;
+      return { drawn };
+    });
+    await page.clock.runFor(60);
+    const rqQ = await page.evaluate(() => R3D.world.later.length);
+    await page.clock.runFor(1500);
+    const rq2 = await page.evaluate(() => { const out = { n: __rn(), left: R3D.world.later.length }; Math.random = __rnReal; G.paused = false; return out; });
+    say(rq1.drawn && rqQ > 0 && rq2.left === 0 && rq2.n === 0,
+      `random numbers: a Power Plant on screen destroyed (drawn first: ${rq1.drawn}), ${rqQ} blasts queued for draw then all drawn (${rq2.left} left), 1.5 s of frames with the battle paused: the battle's Math.random called ${rq2.n} times`);
     // 11. the playable map's edge: taps on the decorative rim's drawn triangles (or on nothing) give no order; taps on the map
     // just inside its edge give one, at the point a ray meets the drawn meshes. Each edge, from just inside to the rim past it.
     const rim = await page.evaluate(() => {
