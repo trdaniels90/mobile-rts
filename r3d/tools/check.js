@@ -459,7 +459,7 @@ const { chromium } = require('playwright');
       window.__nav = [
         ['gunboat, open water', addUnit('gunboat', G.teams[G.me], (cellX(c) + 0.5) * CELL, (cellY(c) + 0.5) * CELL)],
         ['gunboat, under the deck', addUnit('gunboat', G.teams[G.me], (d.x0 + d.x1) / 2, (d.y0 + d.y1) / 2)],
-        ['submarine, submerged (yours: an enemy's is hidden)', addUnit('sub', G.teams[G.me], (cellX(c) + 2.5) * CELL, (cellY(c) + 0.5) * CELL)],
+        ['submarine, submerged (yours: an enemy sub is hidden)', addUnit('sub', G.teams[G.me], (cellX(c) + 2.5) * CELL, (cellY(c) + 0.5) * CELL)],
         ['submarine, surfaced', Object.assign(addUnit('sub', foe, (cellX(c) - 1.5) * CELL, (cellY(c) + 0.5) * CELL), { exposed: 5 })],
       ];
       for (const [, u] of __nav) { u.order = null; u.path = null; }
