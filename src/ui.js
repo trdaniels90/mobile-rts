@@ -2991,7 +2991,9 @@ function draw() {
       const elig = u.units ? u.units.map((t) => nameOf(t, me.faction)) : u.unlocks ? [nameOf(u.unlocks, me.faction)] : u.power ? [nameOf('rtruck', me.faction) + ' (one must be alive)'] : u.fx && u.fx.rearm ? ['armed aircraft'] : u.fx && u.fx.repair ? ['vehicles at the depot'] : null;
       const prog = st === 'progress' || st === 'held' || st === 'credits' ? r.progress : o ? o.r.progress : null;
       const canGo = st === 'available', canStop = st === 'progress' || st === 'held' || st === 'credits';
-      const goTxt = st === 'done' ? 'Complete ✓' : canStop ? 'Researching…' : st === 'elsewhere' ? 'Under way elsewhere' : `Research · $${u.cost}`;
+      // The primary action names the state when it cannot be pressed (round 14): Paused, Waiting for credits, Researching, Locked...
+      const goTxt = { done: 'Complete ✓', progress: 'Researching…', held: 'Paused', credits: 'Waiting for credits', elsewhere: 'Under way elsewhere',
+        busy: 'Building busy', locked: 'Locked' }[st] || `Research · $${u.cost}`;
       detail = `<div class="rs-dhead"><img alt="" src="${resIconURL(k, me.faction)}"><div><p class="rs-dname">${u.name}</p><p class="rs-dmeta">$${u.cost} credits · ${u.time} s</p></div></div>`
         + `<div class="rs-dtext"><p class="rs-status" data-state="${st}">${status}</p>`
         + (prog != null ? `<div class="rs-dbar">${lw('d', prog)}</div>` : '')
@@ -3004,7 +3006,7 @@ function draw() {
     }
     const now = r ? `${r.held ? 'Paused' : r.stalled ? 'Waiting for credits' : 'Researching'}: ${UPGRADES[r.id].name} · ${lt('h', pct(r.progress) + '%')}` : 'Idle: ready to research';
     const html = `<div class="gr-head rs-head"><div class="rs-title"><b>${bname} research</b><small>${now}</small></div>`
-      + `<div class="rs-cr"><b>${lt('cr', '$' + Math.floor(me.credits))}</b><small>CREDITS</small></div>`
+      + `<div class="rs-cr"><b>${lt('cr', '$' + (ui.credits.textContent || Math.max(0, Math.floor(me.shown))))}</b><small>CREDITS</small></div>`
       + `<button type="button" class="gr-close" data-b="close" aria-label="Close">✕ <span>CLOSE</span></button></div>`
       + `<div class="rs-main"><div class="rs-list">${list}</div><div class="rs-detail" data-state="${upSel ? rsState(me, upSel, r) : ''}">${detail}</div></div>`;
     if (html !== upSig) {
@@ -3213,6 +3215,8 @@ function draw() {
     const team = G.teams[G.me];
     const shown = Math.max(0, Math.floor(team.shown));
     ui.credits.textContent = String(shown);
+    // The research panel's credits: the HUD's own figure, written in the same tick (it showed the unrolled total before, round 14).
+    if (upEl && !upEl.hidden) { const c = upEl.querySelector('[data-lt="cr"]'); if (c && c.textContent !== '$' + shown) c.textContent = '$' + shown; }
     const clock = battleClock(G.t);
     if (ui.clock.textContent !== clock) ui.clock.textContent = clock;
     // Tick while the counter rolls, like the classic sidebar.

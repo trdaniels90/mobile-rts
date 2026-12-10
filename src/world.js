@@ -7075,7 +7075,7 @@ function updateResearchFx(dt) {
       for (let i = 0; i < cars.length; i++) {
         const c = cars[i];
         if (!alliedSides(c.team, e.team) || Math.hypot(e.x - c.x, e.y - c.y) > rs[i]) continue;
-        e.hp = Math.min(e.maxHp, e.hp + e.maxHp * c.def.aura.rate * dt); e.auraT = G.t;
+        const h0 = e.hp; e.hp = Math.min(e.maxHp, e.hp + e.maxHp * c.def.aura.rate * dt); e.auraT = G.t; c.healed = (c.healed || 0) + e.hp - h0;   // (c.healed: the carrier's total, for tests)
         break;
       }
     }

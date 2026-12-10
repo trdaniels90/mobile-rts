@@ -2,7 +2,7 @@
 // Command Relay only once it has the carrier), Radar Sweep's live sight against its permanent exploration, and the Auxiliary Rocket
 // Rack test variant compared three ways (cannon only, 60 / 6 s, 40 / 8 s, the same tank otherwise) in duels and as the escort of a
 // moving Mortar Truck column. Headless. node tools/sim/research13.js <repo> [section ...]
-// Sections: carrier sweep rack escort. With none given, all of them. Measurements are printed as JSON lines starting "M "; checks as ok/FAIL.
+// Sections: carrier sweep rack escort mixed. With none given, all of them. Measurements are printed as JSON lines starting "M "; checks as ok/FAIL.
 const vm = require('vm');
 const root = process.argv[2];
 const want = process.argv.slice(3);
@@ -37,11 +37,13 @@ if (on('carrier')) {
     world('soviets', 'allies', seed, true);
     rows.push(JSON.parse(run(`(() => {
       const out = { seed: ${seed} }; A.credits = 6000;
-      const s0 = step; step = (t, f) => s0(t, () => { if (A.credits < 3000) A.credits = 3000; return f ? f() : false; });   // (money is not what is tested)
+      var grp = []; const s0 = step; step = (t, f) => s0(t, () => { if (A.credits < 3000) A.credits = 3000;
+        if (grp.length) for (const u of unitsOf(0)) if (u.cls === 'inf' && !grp.includes(u)) { u.alive = false; G.byId.delete(u.id); }   // (only the test group: round 14's choice would rightly prefer the computer's own wave infantry)
+        return f ? f() : false; });   // (money is not what is tested)
       for (const t of ['power', 'power', 'power', 'barracks', 'factory', 'refinery']) place(A, t);
       out.relayBefore = aiResUseful(A, 'relay');
       // An infantry group standing at a spot away from the yard (they guard there: not waves, the computer's waves are off by time)
-      const grp = []; for (let i = 0; i < 6; i++) { const u = addUnit(i % 2 ? 'grenadier' : 'rifle', A, SX + (i % 3) * 16, SY + Math.floor(i / 3) * 16); setGuard(u, u.x, u.y); grp.push(u); }
+      grp.length = 0; for (let i = 0; i < 6; i++) { const u = addUnit(i % 2 ? 'grenadier' : 'rifle', A, SX + (i % 3) * 16, SY + Math.floor(i / 3) * 16); setGuard(u, u.x, u.y); grp.push(u); }
       // 1. it orders a carrier, drives it to the group and sets up
       let car = null;
       out.ordered = step(60, () => !!A.queues.vehicle.find((i) => i.type === 'ccar') || unitsOf(0).some((u) => u.type === 'ccar'));
@@ -110,10 +112,11 @@ if (on('sweep')) {
 }
 
 // --- 3. and 4. The rack, three ways ----------------------------------------------------------------------------------------------
-const VARIANTS = [['cannon', null], ['r60x6', { dmg: 60, rof: 6 }], ['r40x8', { dmg: 40, rof: 8 }]];
+const VARIANTS = [['cannon', null], ['r60x6', { dmg: 60, rof: 6 }], ['r40x8', { dmg: 40, rof: 8 }]];   // (round 14: the game candidate is r40x8; r60x6 kept for comparison)
 const setVariant = (w) => w ? `G.tests.rack = true; UNIT_DEFS.scrapjawR.weapon2 = Object.assign({}, RACK0, ${JSON.stringify(w)}); research(A, 'rack');` : '';
 run(`var RACK0 = Object.assign({}, UNIT_DEFS.scrapjawR.weapon2)`);
 if (on('rack')) {
+  ok(run(`RACK0.dmg === 40 && RACK0.rof === 8 && !RESEARCH_TEST.rack`), 'the game candidate (round 14): 40 damage every 8 s, behind ?rack=1 only');
   const duel = (w, foe, n, m, seed) => {
     world('rebels', 'allies', seed);
     return JSON.parse(run(`(() => {
@@ -179,6 +182,58 @@ if (on('escort')) {
     else ok(rs.every((x) => x.rockets === 0), 'cannon only: no rockets');
   }
   M('escort', out);
+}
+// --- 5. Round 14: a mixed-force playtest against heavier armour (cannon only against the 40 / 8 s candidate, 60 / 6 s for comparison)
+// Rebels: 4 Scrapjaws, 4 Rocket Crews, 2 Mortar Trucks, 3 Skirmishers attack-move 26 cells along the strip; Soviets: 2 Heavy Tanks, a
+// Mammoth Tank, 4 Riflemen and 2 Grenadiers come the other way (first try: 3 Heavy Tanks, the Rebels lost 8/8 in every variant). "Swap": the same force with 2 Rocket Crews traded for 1 Scrapjaw
+// ($500 for $600), to see whether rack Scrapjaws can take the Rocket Crews' place against armour. Per run: who won, mortars alive,
+// losses by type, and the damage dealt to the heavy armour by Scrapjaw cannon, Scrapjaw rocket, Rocket Crew and the rest. 8 seeds.
+if (on('mixed')) {
+  run(`var dmgLog = null, dmg0 = damage; damage = function (t, amount, wh, attacker, from) {
+    const h = t.hp; dmg0.apply(null, arguments);
+    if (dmgLog && attacker && t.kind === 'unit' && (t.type === 'htank' || t.type === 'mammoth') && attacker.team === 0) {
+      const k = attacker.type === 'scrapjaw' ? (amount > 36 ? 'rack' : 'cannon') : attacker.type;   // (the rocket's 40 or 60 against the cannon's 28, veterancy at most x1.25)
+      dmgLog[k] = (dmgLog[k] || 0) + Math.max(0, h - Math.max(0, t.hp));
+    }
+  }; 0`);
+  const fight = (w, swap, seed) => {
+    world('rebels', 'soviets', seed);
+    return JSON.parse(run(`(() => {
+      ${setVariant(w)}
+      dmgLog = {};
+      const x0 = SX - 13 * CELL, x1 = SX + 13 * CELL, mine = [], foe = [];
+      const put = (t, team, x, y, list) => { const u = addUnit(t, team, x, y); list.push(u); return u; };
+      const sj = ${swap ? 5 : 4}, rc = ${swap ? 2 : 4};
+      for (let i = 0; i < sj; i++) put('scrapjaw', A, x0 + 50, SY + (i - (sj - 1) / 2) * 22, mine);
+      for (let i = 0; i < rc; i++) put('rcrew', A, x0 + 30, SY + (i - (rc - 1) / 2) * 14, mine);
+      for (let i = 0; i < 3; i++) put('skirm', A, x0 + 40, SY + (i - 1) * 30 + 6, mine);
+      const mor = [put('mortar', A, x0, SY - 12, mine), put('mortar', A, x0, SY + 12, mine)];
+      for (let i = 0; i < 2; i++) put('htank', B, x1, SY + (i - 0.5) * 24, foe);
+      put('mammoth', B, x1 + 30, SY, foe);
+      for (let i = 0; i < 6; i++) put(i < 4 ? 'rifle' : 'grenadier', B, x1 + 50, SY + (i - 2.5) * 12, foe);
+      commandAttackMove(mine, x1, SY); commandAttackMove(foe, x0, SY);
+      let t = 0;
+      step(180, () => { t += 1 / 30; return foe.every((e) => !e.alive) || mine.every((e) => !e.alive); });
+      const lost = {}; for (const e of mine) if (!e.alive) lost[e.type] = (lost[e.type] || 0) + 1;
+      const armour = foe.filter((e) => e.type === 'htank' || e.type === 'mammoth');
+      return JSON.stringify({ won: foe.every((e) => !e.alive), t: +t.toFixed(1), mortarsAlive: mor.filter((e) => e.alive).length, lost, armourKilled: armour.filter((e) => !e.alive).length,
+        foeLeft: foe.filter((e) => e.alive).length, dmg: dmgLog, cost: mine.reduce((s, e) => s + e.def.cost, 0) });
+    })()`));
+  };
+  const rowsOut = [];
+  for (const [label, w, swap] of [['cannon only', null, false], ['40 / 8 s', { dmg: 40, rof: 8 }, false], ['60 / 6 s', { dmg: 60, rof: 6 }, false],
+    ['cannon only, swap', null, true], ['40 / 8 s, swap', { dmg: 40, rof: 8 }, true]]) {
+    const rs = [1501, 1502, 1503, 1504, 1505, 1506, 1507, 1508].map((seed) => fight(w, swap, seed));
+    const avg = (f) => +(rs.reduce((s, x) => s + f(x), 0) / rs.length).toFixed(2);
+    const dk = ['cannon', 'rack', 'rcrew', 'mortar', 'skirm'], dTot = avg((x) => dk.reduce((s, k) => s + (x.dmg[k] || 0), 0));
+    const share = {}; for (const k of dk) share[k] = Math.round(100 * avg((x) => x.dmg[k] || 0) / (dTot || 1)) + '%';
+    const out = { label, cost: rs[0].cost, wins: rs.filter((x) => x.won).length + '/8', t: avg((x) => x.t), mortarsAlive: avg((x) => x.mortarsAlive) + ' of 2',
+      bothMortars: rs.filter((x) => x.mortarsAlive === 2).length + '/8', scrapjawsLost: avg((x) => x.lost.scrapjaw || 0), rcrewLost: avg((x) => x.lost.rcrew || 0),
+      skirmLost: avg((x) => x.lost.skirm || 0), armourKilled: avg((x) => x.armourKilled) + ' of 3', armourDmgShare: share };
+    rowsOut.push(out);
+    M('mixed', out);
+    if (w) ok(rs.some((x) => (x.dmg.rack || 0) > 0), `${label}: the rack hits the heavy armour`); else ok(rs.every((x) => !x.dmg.rack), `${label}: no rack damage`);
+  }
 }
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

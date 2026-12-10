@@ -1157,7 +1157,7 @@ body.rm-side .cameo .nm { background: linear-gradient(180deg, transparent, rgba(
 .rs-chip { grid-area: chip; justify-self: end; padding: 2px 7px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; white-space: nowrap; color: #cfd1c8; background: #17191a; border: 1px solid #45484a; font-variant-numeric: tabular-nums; }
 .rs-bar, .rs-dbar { grid-area: bar; height: 5px; margin-top: 3px; background: var(--well); border: 1px solid #2a2c2e; }
 .rs-bar i, .rs-dbar i { display: block; height: 100%; background: linear-gradient(180deg, #ffe08a, #c98f1c); }
-.rs-row[aria-pressed="true"] { outline: 2px solid #fff; outline-offset: -3px; }
+.rs-row[aria-pressed="true"] { outline: 2px solid #fff; outline-offset: -3px; background: #23272a; }
 .rs-row[data-state="available"] { box-shadow: inset 0 0 0 2px var(--accent); }
 .rs-row[data-state="available"] .rs-chip { color: #fff; background: color-mix(in srgb, var(--accent) 55%, #000); border-color: var(--accent); }
 .rs-row[data-state="progress"] .rs-chip { color: #1d1a10; background: #e9d27a; border-color: #f0c64a; }
@@ -1165,7 +1165,7 @@ body.rm-side .cameo .nm { background: linear-gradient(180deg, transparent, rgba(
 .rs-row[data-state="credits"] .rs-bar i, .rs-row[data-state="held"] .rs-bar i { background: #8a6a2a; }
 .rs-row[data-state="elsewhere"] .rs-chip { color: #b8d4ff; border-color: #4a6a95; }
 .rs-row[data-state="elsewhere"] .rs-bar i { background: #6f8fc0; }
-.rs-row[data-state="done"] { box-shadow: inset 0 0 0 2px #c9a43a; }
+.rs-row[data-state="done"] { box-shadow: inset 0 0 0 1px #4d4428; }   /* (round 14: a quiet edge; the gold badge says Complete, the selected row stands out) */
 .rs-row[data-state="done"] .rs-chip { color: #1d1a10; background: #f0c64a; border-color: #f0c64a; }
 .rs-row[data-state="done"] .rs-chip::before { content: '✓ '; }
 .rs-row[data-state="locked"] img { filter: grayscale(0.7) brightness(0.85); }

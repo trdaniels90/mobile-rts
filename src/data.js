@@ -704,8 +704,9 @@ for (const [k, d] of Object.entries(UNIT_DEFS)) d.type = k;
 // Auxiliary Rocket Rack (Round 12, PRIVATE TEST VARIANT, off unless RESEARCH_TEST.rack): the Scrapjaw with a slow-reloading rocket
 // beside its cannon (`noInf`: vehicles and structures only). Not buildable on its own: a Scrapjaw of a side that researched `rack`
 // takes this def (world.js rackDef), keeping its type, name and model. The standard cannon-only Scrapjaw stays the default.
+// Round 14: the candidate is 40 damage every 8 s (it was 60 / 6 s; research13 keeps both for comparison).
 UNIT_DEFS.scrapjawR = Object.assign({}, UNIT_DEFS.scrapjaw, { factions: [], rack: true,
-  weapon2: { dmg: 60, rof: 6, range: 130, wh: 'AT', proj: 'rocket', noInf: true } });
+  weapon2: { dmg: 40, rof: 8, range: 130, wh: 'AT', proj: 'rocket', noInf: true } });
 UNIT_DEFS.scrapjawR.type = 'scrapjaw';
 // Private test variants of research, off by default (Taylor approves before any is on): `?rack=1` in the address turns the rack on.
 const RESEARCH_TEST = { rack: typeof location !== 'undefined' && /[?&]rack=1\b/.test(location.search || '') };

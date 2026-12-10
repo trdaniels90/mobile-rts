@@ -2402,7 +2402,7 @@ const aiResUseful = (team, id) => !AI_RES_UNITS[id] || (UPGRADES[id] && !UPGRADE
 // is lost) and gives it to its largest group of infantry (CAR_GROUP or more within the carrier's aura of each other; the same group
 // kept while CAR_KEEP of it live). It drives to the group and sets up (DEPLOY) when the group has stopped near it; when the group moves
 // off, it packs up (a move order: moveUnit packs a carrier first) and follows. It has no weapon, so the waves never take it.
-const CAR_GROUP = 4, CAR_KEEP = 3, CAR_NEAR = 2.5 * CELL;
+const CAR_GROUP = 4, CAR_KEEP = 3, CAR_NEAR = 2.5 * CELL, CAR_LOOK = 8;
 function aiCarrier(team) {
   if (team.faction !== 'soviets' || !aiOf(team).planner) return;
   const mine = unitsOf(team.id), car = mine.find((u) => u.type === 'ccar');
@@ -2419,13 +2419,18 @@ function aiCarrier(team) {
   team.carHad = true; team.carLost = undefined;
   if (car.order.type === 'repair' || car.manual) return;
   const R = carrierRadius(car);
-  // The group: the one it has, while CAR_KEEP of it live; else the densest knot of infantry.
+  // The group (round 14: the most useful knot, not just the densest; in battles the densest was a still guard at home that never
+  // needed healing): every CAR_LOOK s each knot of CAR_GROUP or more infantry within the aura is scored, 1 a soldier, +2 a wounded one,
+  // +2 one out of the base, +1 one staged for a wave; it changes group when another scores half as much again (and 2 more).
+  const score = (g) => g.reduce((s, u) => s + 1 + (u.hp < u.maxHp * 0.9 ? 2 : 0) + (inBase(team, u) ? 0 : 2) + (u.staged ? 1 : 0), 0);
   let grp = (car.aiGrp || []).map((id) => G.byId.get(id)).filter((u) => u && u.alive && u.team === team.id);
-  if (grp.length < CAR_KEEP) {
-    let best = null, bn = 0;
-    for (const a of inf) { const n = inf.filter((b) => dist(a, b) <= R).length; if (n > bn) { bn = n; best = a; } }
-    grp = bn >= CAR_GROUP ? inf.filter((b) => dist(best, b) <= R) : [];
-    car.aiGrp = grp.map((u) => u.id);
+  if (grp.length < CAR_KEEP || G.t >= (car.aiLookT || 0)) {
+    car.aiLookT = G.t + CAR_LOOK;
+    let best = null, bs = 0;
+    for (const a of inf) { const g = inf.filter((b) => dist(a, b) <= R); if (g.length < CAR_GROUP) continue; const sc = score(g); if (sc > bs) { bs = sc; best = g; } }
+    const cur = grp.length >= CAR_KEEP ? score(grp) : 0;
+    if (best && (!cur || bs > cur * 1.5 + 2)) { grp = best; car.aiGrp = grp.map((u) => u.id); car.aiSwitch = (car.aiSwitch || 0) + 1; }
+    else if (!cur) { grp = []; car.aiGrp = []; }
   }
   if (!grp.length) return;
   const cx = grp.reduce((t, u) => t + u.x, 0) / grp.length, cy = grp.reduce((t, u) => t + u.y, 0) / grp.length;

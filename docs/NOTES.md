@@ -5546,5 +5546,22 @@ General Rank stays separate. The Tech Center and the Operations Compound are pre
 - **Carrier look** (models.js `ccarModel`): a tall full-width cabin over the rear of the BTR hull, a pale band, a light roof, windscreen and
   side windows, radio boxes, two tall whips, and the mast stowed along the roof when packed (raised when set up). Rebaked (all sprite sets,
   normals).
-- **Rack comparison** (test only; the game keeps 60 / 6 s behind `?rack=1`, cannon only by default): research13 `rack` and `escort` swap
+- **Rack comparison** (test only; round 13 kept 60 / 6 s behind `?rack=1`, cannon only by default; round 14: 40 / 8 s): research13 `rack` and `escort` swap
   `UNIT_DEFS.scrapjawR.weapon2` dmg/rof in the test world only.
+
+## Round 14: research panel states, HUD credits, carrier group choice, rack 40 / 8 s (2026-12-10, PRIVATE, `rebels-art`, release hold)
+
+- **Primary action** in the research panel names the state when it cannot be pressed: Researching…, Paused, Waiting for credits,
+  Under way elsewhere, Building busy, Locked, Complete ✓; otherwise `Research · $cost`. The completed row's border is a quiet 1 px edge
+  (the gold COMPLETE badge stays); the selected row has a white outline and a lighter background, so it is the easiest to find.
+- **Credits:** the panel showed `team.credits` while the HUD shows the rolling counter `team.shown`, so a capture could show two totals.
+  The panel now shows the HUD's own figure: `updateSidebar` writes the same value into the panel in the same tick. Checked in a live game
+  (research started from the panel, stalled by no money, paused by losing the Operations Compound, finished by the tick) at 1280 x 760 and
+  iPhone SE landscape (emulated): equal in every capture.
+- **Carrier group choice** (ai.js `aiCarrier`): in computer battles the densest knot was often a still guard at home that never needed
+  healing. Every CAR_LOOK (8) s each knot of 4+ infantry within the aura is scored: 1 a soldier, +2 wounded (under 90%), +2 out of the base
+  (`inBase`), +1 staged for a wave; it changes group when another scores half as much again plus 2. `c.healed` (world.js) totals what a
+  carrier healed (tests). `tools/sim/carrier-matches.js` runs ordinary computer battles and samples it each second.
+- **Rack candidate:** `UNIT_DEFS.scrapjawR.weapon2` is 40 damage every 8 s (was 60 / 6 s). research13 keeps both; its `mixed` section is the
+  mixed-force playtest against heavier armour (cannon only, 40 / 8 s, 60 / 6 s, and a Rocket Crew swap).
+
