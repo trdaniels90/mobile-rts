@@ -2406,7 +2406,10 @@ const CAR_GROUP = 4, CAR_KEEP = 3, CAR_NEAR = 2.5 * CELL, CAR_LOOK = 8;
 function aiCarrier(team) {
   if (team.faction !== 'soviets' || !aiOf(team).planner) return;
   const mine = unitsOf(team.id), car = mine.find((u) => u.type === 'ccar');
-  const inf = mine.filter((u) => u.cls === 'inf' && !u.def.harvester && u.def.weapon);
+  // (round 15: soldiers in a house, or on their way into one, are left out: the aura does not reach them (world.js), and on Crossroads
+  // Village the carrier set up beside full houses with nobody outside to heal)
+  const outside = (u) => !u.inHouse && u.order.type !== 'garrison';
+  const inf = mine.filter((u) => u.cls === 'inf' && !u.def.harvester && u.def.weapon && outside(u));
   if (!car) {
     if (team.carLost === undefined && team.carHad) team.carLost = G.t;
     const vq = team.queues.vehicle, wait = team.carLost !== undefined && G.t - team.carLost < 120;
@@ -2423,7 +2426,7 @@ function aiCarrier(team) {
   // needed healing): every CAR_LOOK s each knot of CAR_GROUP or more infantry within the aura is scored, 1 a soldier, +2 a wounded one,
   // +2 one out of the base, +1 one staged for a wave; it changes group when another scores half as much again (and 2 more).
   const score = (g) => g.reduce((s, u) => s + 1 + (u.hp < u.maxHp * 0.9 ? 2 : 0) + (inBase(team, u) ? 0 : 2) + (u.staged ? 1 : 0), 0);
-  let grp = (car.aiGrp || []).map((id) => G.byId.get(id)).filter((u) => u && u.alive && u.team === team.id);
+  let grp = (car.aiGrp || []).map((id) => G.byId.get(id)).filter((u) => u && u.alive && u.team === team.id && outside(u));
   if (grp.length < CAR_KEEP || G.t >= (car.aiLookT || 0)) {
     car.aiLookT = G.t + CAR_LOOK;
     let best = null, bs = 0;
@@ -2432,7 +2435,14 @@ function aiCarrier(team) {
     if (best && (!cur || bs > cur * 1.5 + 2)) { grp = best; car.aiGrp = grp.map((u) => u.id); car.aiSwitch = (car.aiSwitch || 0) + 1; }
     else if (!cur) { grp = []; car.aiGrp = []; }
   }
-  if (!grp.length) return;
+  if (!grp.length) {
+    // (round 15: no group left outside (all in houses, dead or gone): a carrier set up away from the base packs up and goes home, where
+    // the next wave gathers, instead of staying set up by an empty street)
+    if ((car.depWant || car.setup > 0) && !inBase(team, car)) {
+      const h = scatterSpot(team); commandMove([car], h.x, h.y); car.aiHome = (car.aiHome || 0) + 1; aiLog(team, 'carrier home', {});
+    }
+    return;
+  }
   const cx = grp.reduce((t, u) => t + u.x, 0) / grp.length, cy = grp.reduce((t, u) => t + u.y, 0) / grp.length;
   const moving = grp.filter((u) => u.dest || u.needPath).length >= grp.length / 2;
   const far = Math.hypot(car.x - cx, car.y - cy) > CAR_NEAR;

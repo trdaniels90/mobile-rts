@@ -5565,3 +5565,32 @@ General Rank stays separate. The Tech Center and the Operations Compound are pre
 - **Rack candidate:** `UNIT_DEFS.scrapjawR.weapon2` is 40 damage every 8 s (was 60 / 6 s). research13 keeps both; its `mixed` section is the
   mixed-force playtest against heavier armour (cannon only, 40 / 8 s, 60 / 6 s, and a Rocket Crew swap).
 
+
+## Round 15: the carrier and village houses, the rack comparison record, swapped starts (2026-12-10, PRIVATE, `rebels-art`, release hold)
+
+Baseline kept: Round 14 (cdbf1108): research panel, research values, Command Carrier behaviour, Scrapjaw cannon-only by default with
+40 damage / 8 s behind `?rack=1`.
+
+- **Village carrier outlier (cause found, fixed).** Traced second by second (`carrier-matches.js` with the round-15 tracer; the battles
+  are not seeded, so "seed 1400" picks the map and starts, not the exact run). On Crossroads Village the AI's infantry garrison the
+  houses. `aiCarrier` counted soldiers in a house (or walking into one) in its groups, but the aura does not reach them (world.js skips
+  `inHouse`). So the carrier picked a full house, set up beside it and healed nobody. Garrisoned soldiers have no destination, so the
+  group never "moved" and the carrier never packed up. In one run its group of 7 was all inside a house near the map centre from 303 s
+  to 840 s, the carrier set up beside it the whole time. In the before traces, 222 of the 228 sampled moments where it was set up with
+  nobody in reach had garrisoned soldiers in its group. Fix (ai.js `aiCarrier`): soldiers in a house or ordered into one are left out
+  of the candidates and of the kept group; and when no group is left outside, a carrier set up away from the base packs up and goes to a
+  free spot at home (`scatterSpot`), where the next wave gathers. research13 `garrison` checks both (it fails on cdbf1108).
+- **Repair waits** (seen in the same traces, unchanged): a damaged carrier sent to the Service Depot waits beside a busy pad without
+  healing anyone; that is the depot queue working as for any vehicle.
+- **Rack comparison record** (rank.js `ptArm`, `ptArmorHit`, `ptBuy`, `ptArmTick`; in `G.log.pt.armor`, saved, in the debrief and the
+  match report): for each Rebel side its start cell, whether the rack test was on, when the rack finished, its first brush with enemy
+  heavy armour (the first hit either way), Rocket Crews bought before and after it, Scrapjaws, Mortars bought and lost, Skirmishers,
+  and damage to enemy heavy-armoured vehicles by weapon (the Scrapjaw cannon is AP, the rack AT: counted apart exactly).
+- **Swapped starts:** `?pstart=0|1` (data.js `RESEARCH_TEST.pstart`, skirmish against the computer only; pvp ignores it): your side's
+  half of the start list. Copper Bluffs 34,34 / 79,82; Crossroads Village 22,24 / 121,24. No flag: random as before.
+- **Human comparison:** the kit (`.chatgpt15/playtest-kit.md`, private) has 8 skirmishes per tester, Copper Bluffs and Crossroads Village
+  × both starts × cannon-only / rack, counterbalanced, plus the real-iPhone checklist (Research panel tap targets, bridge readability,
+  the strike warning). Emulated iPhone SE landscape: research rows 342×50 px with 4 px gaps, Research / Cancel 138×44, Close 44×40
+  (4 px under 44 tall; left as it is for the real-iPhone check).
+- **Terrain bakes:** the package keeps the approved ground and crag bakes (copied from the round-13/14 package). `--check` still reports
+  stale ground and crags (pre-existing); no replacement bake is adopted until it is checked against Copper Bluffs.

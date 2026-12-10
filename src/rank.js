@@ -227,6 +227,35 @@ function ptRefinery(e, attacker) {
   if (!by) return;
   P.refineries.push({ t: Math.round(G.t * 10) / 10, side: e.team, by: attacker ? attacker.team : e.dropHit.side, drop: by, blow: !!(attacker && attacker.dropId) });
 }
+// The rack comparison (round 15, private human playtests of cannon-only Scrapjaws against ?rack=1): for each Rebel side, whether the
+// rack test was on, when its research finished, what it bought (Rocket Crews before and after its first brush with enemy heavy armour:
+// the first hit either way between its units and an enemy heavy-armoured vehicle), its Mortars (bought, lost) and the damage its units
+// did to enemy heavy-armoured vehicles by weapon (the Scrapjaw's cannon fires AP shells, its rack AT rockets). Plain data in G.log.pt.armor.
+const PT_BUY = ['rcrew', 'scrapjaw', 'mortar', 'skirm'], PT_DMG = { rcrew: 'rcrew', mortar: 'mortar' };
+function ptArm(side) {
+  const P = G && G.log && G.log.pt, t = G.teams[side];
+  if (!P || !t || t.faction !== 'rebels') return null;
+  const A = P.armor || (P.armor = { rack: !!(G.tests && G.tests.rack), sides: {} });
+  return A.sides[side] || (A.sides[side] = { start: t.start ? [t.start.cx, t.start.cy] : null, met: null, rackDone: null, buy: {}, rcAfter: 0, mortLost: 0, dmg: {} });
+}
+function ptArmorHit(t, attacker, wh, amt) {
+  if (t.kind !== 'unit' || attacker.team === undefined || t.team === undefined || !hostile(attacker.team, t.team)) return;
+  const heavy = (e) => e.kind === 'unit' && e.cls === 'veh' && e.def.armor === 'heavy';
+  if (heavy(attacker)) { const S = ptArm(t.team); if (S && S.met === null) S.met = Math.round(G.t); }
+  if (!heavy(t)) return;
+  const S = ptArm(attacker.team); if (!S) return;
+  if (S.met === null) S.met = Math.round(G.t);
+  const k = attacker.type === 'scrapjaw' ? (wh === 'AT' ? 'rack' : 'cannon') : PT_DMG[attacker.type] || 'other';
+  S.dmg[k] = Math.round((S.dmg[k] || 0) + amt);
+}
+function ptBuy(team, type) {
+  const S = PT_BUY.includes(type) && ptArm(team.id); if (!S) return;
+  S.buy[type] = (S.buy[type] || 0) + 1;
+  if (type === 'rcrew' && S.met !== null) S.rcAfter++;
+}
+function ptArmTick() {
+  for (const t of G.teams) { const S = t && t.faction === 'rebels' && ptArm(t.id); if (S && S.rackDone === null && hasUpgrade(t, 'rack')) S.rackDone = Math.round(G.t); }
+}
 // Strikes at a bridge (round 8, Copper Bluffs playtest): a damaging strike (Bombing Run, Close Air Support, Artillery or Saturation
 // Barrage) whose area touches a bridge's zone (the deck and PT_BRIDGE.end cells beyond each end, PT_BRIDGE.side cell either side) is
 // recorded with the caster's enemies on the ground in the zone at that moment. For PT_BRIDGE.judge s each of them is watched: one
@@ -277,6 +306,17 @@ function ptLines(P) {
   L.push(`Refineries destroyed by a drop: ${P.refineries.length ? P.refineries.map((r) => `${side(r.side)}'s at ${mm(r.t)} (drop ${r.drop}${r.blow ? '' : ', finished by others'})`).join('; ') : 'none'}`);
   const SK = P.strikes || [], res = (k) => SK.filter((x) => x.res === k).length, KN = { bomb: 'Bombing Run', cas: 'Close Air Support', barrage: 'Artillery Barrage', saturate: 'Saturation Barrage' };
   L.push(`Strikes at a bridge: ${SK.length ? `${SK.length} (cleared ${res('cleared')}, stalled ${res('stalled')}, crossed anyway ${res('crossed')}, nobody crossing ${res('empty')}${SK.some((x) => !x.res) ? `, ${SK.filter((x) => !x.res).length} still being judged` : ''}): ` + SK.map((x) => `${side(x.side)} ${KN[x.key] || x.key} at ${mm(x.t)} on ${x.n} ${x.res || 'judging'}${x.n ? ` (${x.killed || 0} killed, ${x.crossed} crossed)` : ''}`).join('; ') : 'none'}`);
+  const A = P.armor;
+  if (A) {
+    const w2 = UNIT_DEFS.scrapjawR && UNIT_DEFS.scrapjawR.weapon2;
+    L.push(`Rack test: ${A.rack ? `rack offered${w2 ? ` (${w2.dmg} damage / ${w2.rof} s)` : ''}` : 'cannon only'}`);
+    for (const [i, S] of Object.entries(A.sides)) {
+      const b = (k) => S.buy[k] || 0, tot = Object.values(S.dmg).reduce((s, x) => s + x, 0), pc = (k) => tot ? Math.round(100 * (S.dmg[k] || 0) / tot) : 0;
+      L.push(`${side(+i)}${S.start ? ` from ${S.start[0]},${S.start[1]}` : ''}: rack ${S.rackDone !== null ? `researched ${mm(S.rackDone)}` : A.rack ? 'not researched' : 'not offered'}; first brush with heavy armour ${S.met !== null ? mm(S.met) : 'none'}; ` +
+        `bought ${b('rcrew')} Rocket Crews (${S.rcAfter} after armour), ${b('scrapjaw')} Scrapjaws, ${b('mortar')} Mortars (${S.mortLost} lost), ${b('skirm')} Skirmishers; ` +
+        `damage to heavy armour ${tot}${tot ? `: cannon ${pc('cannon')}%, rack ${pc('rack')}%, Rocket Crews ${pc('rcrew')}%, Mortars ${pc('mortar')}%, other ${pc('other')}%` : ''}`);
+    }
+  }
   return L;
 }
 // The target cue: a mark on the ground (art.js 'warn') seen by whoever sees the spot, and always by the caster's side (netcore warnTeam).
@@ -368,6 +408,7 @@ function genWorld() {
   G.pace = genPaceSet(GEN_PACE.pick);
   G.drop = genDropSet(GEN_DROP.pick);
   ptRec();
+  for (const t of G.teams) if (t && t.faction === 'rebels') ptArm(t.id);   // (the rack comparison: every battle with a Rebel side)
   if (!GENERALS || !G.scenario.wrecks || !G.teams.some((t) => t && t.faction === 'rebels')) return;
   const mid = MAP / 2;
   HULK_TYPES.forEach((type, i) => {
@@ -404,6 +445,7 @@ function updateSeize(u, dt) {
 function updateGen(dt) {
   if (!GENERALS || G.remote) return;
   if (G.log && G.log.pt && G.log.pt.strikes && G.log.pt.strikes.length && (G.ptStrikeT = (G.ptStrikeT || 0) - dt) <= 0) { G.ptStrikeT = 1; ptStrikesTick(); }   // (the playtest record's bridge strikes)
+  if (G.log && G.log.pt && G.log.pt.armor && (G.ptArmT = (G.ptArmT || 0) - dt) <= 0) { G.ptArmT = 1; ptArmTick(); }   // (the rack comparison)
   for (const t of G.teams) if (t && t.isAI && !t.out && typeof aiGeneral === 'function' && (t.genAiT = (t.genAiT || 0) - dt) <= 0) { t.genAiT = 2; aiGeneral(t); }   // (ai.js)
   for (const e of G.entities) {
     if (!e.alive) continue;

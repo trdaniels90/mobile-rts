@@ -2,7 +2,7 @@
 // Command Relay only once it has the carrier), Radar Sweep's live sight against its permanent exploration, and the Auxiliary Rocket
 // Rack test variant compared three ways (cannon only, 60 / 6 s, 40 / 8 s, the same tank otherwise) in duels and as the escort of a
 // moving Mortar Truck column. Headless. node tools/sim/research13.js <repo> [section ...]
-// Sections: carrier sweep rack escort mixed. With none given, all of them. Measurements are printed as JSON lines starting "M "; checks as ok/FAIL.
+// Sections: carrier sweep rack escort mixed garrison record. With none given, all of them. Measurements are printed as JSON lines starting "M "; checks as ok/FAIL.
 const vm = require('vm');
 const root = process.argv[2];
 const want = process.argv.slice(3);
@@ -233,6 +233,74 @@ if (on('mixed')) {
     rowsOut.push(out);
     M('mixed', out);
     if (w) ok(rs.some((x) => (x.dmg.rack || 0) > 0), `${label}: the rack hits the heavy armour`); else ok(rs.every((x) => !x.dmg.rack), `${label}: no rack damage`);
+  }
+}
+// Round 15: the carrier and village houses (Crossroads Village). Soldiers in a house are out of the aura's reach, so the carrier leaves
+// them out of its groups: given a full house and a smaller group in the open it takes the group in the open; when that group goes into
+// a house too, a carrier set up away from the base packs up and heads home instead of staying beside the house.
+if (on('garrison')) {
+  run(`seedRand(1701); newWorld('soviets', 'normal', 1701, 0, false, 'village', [{ faction: 'soviets', ally: 0, ai: false }, { faction: 'allies', ally: 1, ai: false }]);
+    G.me = 1; for (const t of G.teams) { t.isAI = false; t.auto = false; }
+    var A = G.teams[0], step = (s, f)  /* (aiCarrier as the computer's: its orders are not a player's, takeOver) */ => { for (let i = 0; i < Math.round(s * 30); i++) { update(1 / 30); if (i % 30 === 0) { A.isAI = true; aiCarrier(A); A.isAI = false; } if (f && f() === true) return true; } return false; };
+    for (const e of G.entities) if (e.kind === 'unit') { e.alive = false; G.byId.delete(e.id); } G.entities = G.entities.filter((e) => e.alive);
+    for (const t of G.teams) G.fog[t.id].fill(1);
+    var hs = G.houses.filter((h) => h.alive && h.cap >= 4 && !inBase(A, h)).sort((a, b) => b.cap - a.cap), H = hs[0], H2 = hs.find((h) => h !== H && Math.hypot(h.x - H.x, h.y - H.y) > 12 * CELL);
+    var free = (x, y) => { const c = nearestFreeCell(cellOfPos(x, y), 8); return cellCenter(c); };
+    var inside = [], open = [];
+    for (let i = 0; i < Math.min(H.cap, 6); i++) { const p = free(H.x + 2 * CELL, H.y + 2 * CELL); inside.push(addUnit('rifle', A, p.x, p.y)); }
+    commandGarrison(inside, H);
+    0`);
+  const nIn = +run(`step(40, () => inside.every((u) => u.inHouse === H)); inside.filter((u) => u.inHouse === H).length`);
+  const r = JSON.parse(run(`(() => {
+    const far = free(H2.x + 2 * CELL, H2.y + 2 * CELL);
+    for (let i = 0; i < 4; i++) { const p = free(far.x + (i % 2) * CELL, far.y + Math.floor(i / 2) * CELL); open.push(addUnit('rifle', A, p.x, p.y)); }
+    for (const u of open) setGuard(u, u.x, u.y);
+    const p0 = free(H.x, H.y + 3 * CELL), car = addUnit('ccar', A, p0.x, p0.y); setGuard(car, car.x, car.y);
+    step(60, () => car.setup >= 1 && !car.dest);
+    const ids = new Set(car.aiGrp || []), cx = open.reduce((s, u) => s + u.x, 0) / 4, cy = open.reduce((s, u) => s + u.y, 0) / 4;
+    const first = { inGroup: [...ids].filter((id) => inside.some((u) => u.id === id)).length, openInGroup: open.filter((u) => ids.has(u.id)).length,
+      set: +(car.setup || 0).toFixed(2), toOpen: +(Math.hypot(car.x - cx, car.y - cy) / CELL).toFixed(1), toHouse: +(Math.hypot(car.x - H.x, car.y - H.y) / CELL).toFixed(1), inBase: inBase(A, car),
+      dbg: { dest: !!car.dest, np: !!car.needPath, dw: !!car.depWant, deploys: car.aiDeploys || 0, order: car.order.type, manual: !!car.manual, mov: open.filter((u) => u.dest || u.needPath).length, planner: !!aiOf(A).planner } };
+    commandGarrison(open, H2);
+    step(40, () => open.every((u) => u.inHouse === H2));
+    step(30);
+    return JSON.stringify({ first, openIn: open.filter((u) => u.inHouse === H2).length, after: { grp: (car.aiGrp || []).length, set: +(car.setup || 0).toFixed(2), dep: !!car.depWant, home: car.aiHome || 0,
+      moving: !!(car.dest || car.needPath), toHouse2: +(Math.hypot(car.x - H2.x, car.y - H2.y) / CELL).toFixed(1), inBase: inBase(A, car) } });
+  })()`));
+  M('garrison', Object.assign({ houseCap: +run('H.cap'), inHouse: nIn }, r));
+  ok(nIn >= 4, `${nIn} riflemen went into a house of ${run('H.cap')}`);
+  ok(r.first.inGroup === 0 && r.first.openInGroup === 4, `the carrier's group is the 4 in the open, none of the ${nIn} in the house (${r.first.openInGroup} / ${r.first.inGroup})`);
+  ok(r.first.set >= 1 && r.first.toOpen <= 2.5, `it set up by them: ${r.first.toOpen} cells from them, ${r.first.toHouse} from the full house`);
+  ok(r.after.grp === 0 && r.after.set < 1 && r.after.home >= 1, `when they go into a house too it packs up and heads home (group ${r.after.grp}, set ${r.after.set}, home orders ${r.after.home}, ${r.after.toHouse2} cells from that house)`);
+}
+// Round 15: the playtest record's rack comparison (rank.js G.log.pt.armor) in one mixed fight each way: the rack's research, the first
+// brush with heavy armour, Rocket Crews bought after it, Mortars lost, and the damage to heavy armour split by weapon (cannon AP, rack AT).
+if (on('record')) {
+  for (const w of [null, { dmg: 40, rof: 8 }]) {
+    world('rebels', 'soviets', 1601);
+    const r = JSON.parse(run(`(() => {
+      ${setVariant(w)}
+      G.log.pt.armor = null; ptArm(0);   // (the battle began before the test's switch; in a game ?rack=1 is set before it starts)
+      ptBuy(A, 'rcrew');
+      const x0 = SX - 13 * CELL, x1 = SX + 13 * CELL, mine = [], foe = [];
+      const put = (t, team, x, y, list) => { const u = addUnit(t, team, x, y); list.push(u); return u; };
+      for (let i = 0; i < 4; i++) put('scrapjaw', A, x0 + 50, SY + (i - 1.5) * 22, mine);
+      for (let i = 0; i < 4; i++) put('rcrew', A, x0 + 30, SY + (i - 1.5) * 14, mine);
+      const mor = [put('mortar', A, x0, SY - 12, mine), put('mortar', A, x0, SY + 12, mine)];
+      for (let i = 0; i < 3; i++) put('htank', B, x1, SY + (i - 1) * 24, foe);
+      commandAttackMove(mine, x1, SY); commandAttackMove(foe, x0, SY);
+      step(150, () => foe.every((e) => !e.alive) || mine.every((e) => !e.alive));
+      ptBuy(A, 'rcrew'); ptBuy(A, 'mortar');
+      const S = G.log.pt.armor.sides[0];
+      return JSON.stringify({ S, rack: G.log.pt.armor.rack, mortDead: mor.filter((e) => !e.alive).length, lines: ptLines(G.log.pt).slice(-2) });
+    })()`));
+    M('record', r);
+    const tag = w ? 'rack 40 / 8 s' : 'cannon only';
+    ok(r.rack === !!w && r.lines[0].includes(w ? 'rack offered (40 damage / 8 s)' : 'cannon only'), `${tag}: the record says which test it was`);
+    ok(w ? r.S.rackDone !== null : r.S.rackDone === null, `${tag}: the rack's research time ${w ? 'recorded' : 'absent'} (${r.S.rackDone})`);
+    ok(r.S.met !== null && r.S.buy.rcrew === 2 && r.S.rcAfter === 1 && r.S.buy.mortar === 1, `${tag}: first brush with armour at ${r.S.met} s; Rocket Crews bought before and after it counted apart`);
+    ok(r.S.mortLost === r.mortDead, `${tag}: Mortars lost ${r.S.mortLost} (dead ${r.mortDead})`);
+    ok((r.S.dmg.cannon || 0) > 0 && (r.S.dmg.rcrew || 0) > 0 && (w ? (r.S.dmg.rack || 0) > 0 : !r.S.dmg.rack), `${tag}: damage to heavy armour split by weapon ${JSON.stringify(r.S.dmg)}`);
   }
 }
 console.log(fails ? `${fails} FAILED` : 'all passed');

@@ -25,7 +25,7 @@ function match(a, b, map, seed) {
       if (!S.seen.has(car.id)) { S.seen.add(car.id); S.built++; if (S.firstCar === null) S.firstCar = Math.round(G.t); }
       S.alive++;
       const R = carrierRadius(car), grp = (car.aiGrp || []).map((id) => G.byId.get(id)).filter((u) => u && u.alive);
-      const near = unitsOf(SOV.id).filter((u) => u.cls === 'inf' && Math.hypot(u.x - car.x, u.y - car.y) <= R);
+      const near = unitsOf(SOV.id).filter((u) => u.cls === 'inf' && !u.inHouse && Math.hypot(u.x - car.x, u.y - car.y) <= R);   // (as the aura: not in a house)
       const set = car.setup >= 1;
       if (set) { S.deployedS++; S.infInRange.push(near.length); if (near.length >= 3) S.deployedUseful++; if (!near.length) S.deployedEmpty++; if (S.deployedFirst === null) S.deployedFirst = Math.round(G.t); }
       else S.packedS++;

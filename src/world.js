@@ -68,7 +68,9 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
   G.spawns = spawnPoints(mapId);
   const nh = G.spawns.length / 2;
   if (teams.length === 2 && teams[0].ally !== teams[1].ally) {
-    const pi = Math.floor(sr() * nh * 2), ei = (pi < nh ? nh : 0) + Math.floor(sr() * nh);
+    let pi = Math.floor(sr() * nh * 2), ei = (pi < nh ? nh : 0) + Math.floor(sr() * nh);
+    const ps = !pvp && typeof RESEARCH_TEST !== 'undefined' ? RESEARCH_TEST.pstart : null;   // (private ?pstart=0|1, data.js: your side's half of the starts)
+    if (ps === 0 || ps === 1) { const mine = ps * nh, theirs = (1 - ps) * nh; [pi, ei] = me === 1 ? [theirs, mine] : [mine, theirs]; }
     teams[0].start = { ...G.spawns[pi] };
     teams[1].start = { ...G.spawns[ei] };
   } else {
@@ -4102,6 +4104,7 @@ function damage(t, amount, wh, attacker, from, splashed) {
   const armor = armorOf(t);
   const mult = WARHEADS[wh][armor];
   if (!mult) return;
+  if (attacker && G.log && G.log.pt && G.log.pt.armor && typeof ptArmorHit === 'function') ptArmorHit(t, attacker, wh, amount * mult);   // (the rack comparison, rank.js)
   if (t.kind === 'span') {   // a bridge span: no side, no alarms
     t.hp -= amount * mult * (0.9 + Math.random() * 0.2); t.hitT = G.t;
     if (t.hp <= 0) breakSpan(t, attacker);
@@ -4268,6 +4271,7 @@ function kill(e, attacker, wh, from) {
   const seed = (Math.random() * 1e6) | 0;
   if (e.kind === 'unit') {
     team.stats.lost++;
+    if (e.type === 'mortar' && G.log && G.log.pt && G.log.pt.armor && typeof ptArm === 'function') { const S = ptArm(e.team); if (S) S.mortLost++; }   // (the rack comparison)
     if (e.cls === 'inf' && e.def.setup) {   // the MG Team: both men go down
       const ca = Math.cos(e.face), sa = Math.sin(e.face);
       for (const [f, sd] of [[3, -3], [-6, 6]]) ragdoll({ ...e, type: 'rifle', x: e.x + (f * ca - sd * sa) * INF_SCALE, y: e.y + (f * sa + sd * ca) * INF_SCALE }, wh, from);
@@ -7192,7 +7196,7 @@ function updateProduction(team, dt) {
     team.credits -= cost; item.spent += cost; item.progress += dp;
     if (item.progress >= 0.9999) {
       if (isBuildCat(cat)) { item.ready = true; item.progress = 1; notify(team, 'cc', 'Construction complete', 0.5); }
-      else { team.queues[cat].splice(team.queues[cat].indexOf(item), 1); logBuilt(team.id, item.type, 'unit'); spawnUnit(team, item.type); notify(team, 'ur', 'Unit ready', 4); }
+      else { team.queues[cat].splice(team.queues[cat].indexOf(item), 1); logBuilt(team.id, item.type, 'unit'); if (typeof ptBuy === 'function') ptBuy(team, item.type); spawnUnit(team, item.type); notify(team, 'ur', 'Unit ready', 4); }
     }
   }
 }

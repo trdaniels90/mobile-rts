@@ -709,5 +709,8 @@ UNIT_DEFS.scrapjawR = Object.assign({}, UNIT_DEFS.scrapjaw, { factions: [], rack
   weapon2: { dmg: 40, rof: 8, range: 130, wh: 'AT', proj: 'rocket', noInf: true } });
 UNIT_DEFS.scrapjawR.type = 'scrapjaw';
 // Private test variants of research, off by default (Taylor approves before any is on): `?rack=1` in the address turns the rack on.
-const RESEARCH_TEST = { rack: typeof location !== 'undefined' && /[?&]rack=1\b/.test(location.search || '') };
+const RESEARCH_TEST = { rack: typeof location !== 'undefined' && /[?&]rack=1\b/.test(location.search || ''),
+  // Round 15 (private swapped-start playtests, skirmish against the computer only): `?pstart=0` puts you in the first half of the
+  // map's start positions (Copper Bluffs: the north-west start, cell 34,34), `?pstart=1` the second (79,82); no flag: random as ever.
+  pstart: typeof location !== 'undefined' && /[?&]pstart=[01]\b/.test(location.search || '') ? +/[?&]pstart=([01])/.exec(location.search)[1] : null };
 for (const [k, d] of Object.entries(BUILD_DEFS)) d.type = k;
