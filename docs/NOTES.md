@@ -5594,3 +5594,27 @@ Baseline kept: Round 14 (cdbf1108): research panel, research values, Command Car
   (4 px under 44 tall; left as it is for the real-iPhone check).
 - **Terrain bakes:** the package keeps the approved ground and crag bakes (copied from the round-13/14 package). `--check` still reports
   stale ground and crags (pre-existing); no replacement bake is adopted until it is checked against Copper Bluffs.
+
+## Round 16: PC playtests, End battle → debrief, first performance look (2026-12-11, PRIVATE, `rebels-art`, release hold)
+
+- **Real-iPhone playtest (Taylor, one game, Round 15 package served from their PC):** quit at about 20 min when the money ran
+  out; the phone ran hot, about 10 fps once fighting started. No Playtest record (Quit mission skips the debrief, and the
+  match report was refused, below), so the cannon/rack comparison is INCONCLUSIVE. The other iPhone checks are still pending.
+  Taylor prefers to playtest on PC from now on (performance work stays on the list).
+- **Match reports from Rebel games are refused:** the live `matches` table's check `matches_side_check` allows only
+  `allies`/`soviets`, so Taylor's two POSTs on 2026-12-11 got 400 and their frame stats were lost. Changing the live database
+  needs Taylor's approval (not done).
+- **End battle → debrief (private):** with `?pstart=`, `?rack=` or `?ptend=` in the address, the Options (pause) menu of a
+  single-player battle shows "End battle → debrief"; tap twice (the first tap reads "Tap again to end" for 3 s). The battle
+  ends as `G.over.how = 'pt'`, the debrief is titled "Battle ended (playtest)" ("ended early for the playtest" in its line),
+  the match report counts it as quit, and the Scorecard keeps the Playtest record. Hidden online and without those flags.
+- **Performance, first look (SCRIPTED/EMULATED: headless Chromium, 844x390 at 3x, CPU slowed 4x, SwiftShader WebGL; relative
+  only, the real iPhone is pending).** A 26 v 26 fight at the bridge, scratch `fightprof.js` (r16):
+  - Over `file://` Copper Bluffs' rock pictures cost about 8 ms a frame: `pics/rocks.webp` is never loaded there, so
+    `tpackRockFlip` makes a new canvas for each flipped rock every frame and WebGL uploads each one. Served over http (as
+    on the phone) this does not happen; still worth caching the fallback.
+  - Over http, about 7-11% of the time is `texImage2D` re-uploads: the moving water's two masks (look.js `waterMasks`,
+    256x384) every frame, on River too. Water must keep moving (owner's rule); a lower refresh rate is a candidate.
+  - Smoke: 110-250 smoke effects in a fight (G.effects up to ~380); the effects part is 7-14 ms a frame.
+  - The simulation is small (~3.9 ms a step, CPU slowed 4x); drawing and the browser's own raster work dominate.
+  - The game already steps its resolution down (ui.js `autoRes`, 2x → 1.5x → 1x on phones) when frames are slow.

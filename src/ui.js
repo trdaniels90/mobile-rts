@@ -84,9 +84,10 @@
   }
   hooks.gameOver = (won) => {
     const rp = Replay.finish();   // (the recording, kept for Save replay)
-    Report.end(won);
+    const how = G.over.how;
+    if (how === 'pt') Report.quit(); else Report.end(won);   // (a playtest battle ended early: reported as quit, see endPtBtn)
     if (mission) { SaveGame.clear(); mission = false; }
-    const vs = online, how = G.over.how;
+    const vs = online;
     const ending = how === 'quit' ? (won ? ' · they surrendered' : ' · you surrendered') : how === 'left' ? (won ? ' · they left' : ' · you left') : how === 'out' ? ' · your side was beaten' : '';
     setTimeout(async () => {
       G.paused = true;
@@ -99,7 +100,8 @@
       const box = extra.length ? document.createElement('div') : null;
       if (box) box.append(...extra);
       Debrief.open(won, {
-        difficulty: vs && vs.spec ? 'Watched online · ' + G.teams.filter((t) => t.ally === G.over.winner).map((t) => t.name || (t.isAI ? 'Computer' : 'Commander')).join(' & ') + ' won' : vs ? 'Online vs ' + vs.opponent + ending : G.spectate ? 'AI vs AI · ' + FACTIONS[G.teams.find((t) => t.ally === G.over.winner).faction].name + ' won' : DIFFICULTY[diffKey].label,
+        difficulty: vs && vs.spec ? 'Watched online · ' + G.teams.filter((t) => t.ally === G.over.winner).map((t) => t.name || (t.isAI ? 'Computer' : 'Commander')).join(' & ') + ' won' : vs ? 'Online vs ' + vs.opponent + ending : G.spectate ? 'AI vs AI · ' + FACTIONS[G.teams.find((t) => t.ally === G.over.winner).faction].name + ' won' : DIFFICULTY[diffKey].label + (how === 'pt' ? ' · ended early for the playtest' : ''),
+        title: how === 'pt' ? 'Battle ended (playtest)' : null,
         // a win against the computer goes on the leaderboard: a 1 v 1 skirmish, or two-player online co-op (its own
         // board, scored as a team; three-player co-op has none yet)
         extra: box,
@@ -107,7 +109,7 @@
         onRematch: vs ? () => { Net.rematch(); startGame(); showMenu('start'); Online.open(faction); } : G.spectate ? () => { endPlace(); startWatch(); hideMenu(); } : () => { endPlace(); startMission(); hideMenu(); },
         onNew: () => { if (vs) { Net.leave(); startGame(); } showMenu('start'); },
       });
-      Sound.say(won ? 'Mission accomplished' : 'Mission failed');
+      if (how !== 'pt') Sound.say(won ? 'Mission accomplished' : 'Mission failed');
     }, 2200);
   };
   // Battle sounds are louder on screen, fade with distance and pan left or right.
@@ -3453,6 +3455,7 @@ function draw() {
     menuView('main');
     ui.resumeBtn.hidden = mode !== 'pause';
     ui.quitBtn.hidden = mode !== 'pause';
+    $('endPtBtn').hidden = mode !== 'pause' || !PT_END || !mission || !!Net.role || !G || !!G.over;
     $('editorBtn').hidden = mode === 'pause';   // (testing a map from the editor would end the battle)
     $('replaysBtn').hidden = mode === 'pause';
     $('shareShotBtn').hidden = mode !== 'pause' || !G;   // (Share screenshot: during a battle, replay or watch)
@@ -3745,6 +3748,20 @@ function draw() {
     endPlace();
     startGame();
     showMenu('start');
+  });
+  // End battle → debrief (round 16, PRIVATE playtests only: shown when the address has ?pstart=, ?rack= or ?ptend=1): ends a
+  // skirmish now, undecided (G.over.how 'pt', reported as quit), and opens the debrief with its Playtest record, so a playtest can
+  // stop at any time without losing the record. Tap twice, as Quit mission.
+  const PT_END = /[?&](pstart|rack|ptend)=/.test(location.search);
+  let endPtArmed = null;
+  const endPtBtn = $('endPtBtn');
+  const disarmEndPt = () => { clearTimeout(endPtArmed); endPtArmed = null; endPtBtn.textContent = 'End battle → debrief'; };
+  endPtBtn.addEventListener('click', () => {
+    if (!endPtArmed) { endPtBtn.textContent = 'Tap again to end'; endPtArmed = setTimeout(disarmEndPt, 3000); return; }
+    disarmEndPt();
+    if (!G || G.over || !mission || Net.role) return;
+    hideMenu();
+    endBattle(otherAlly(G.me), 'pt');
   });
   // Online co-op on the game server: save the battle and end it for everyone, to continue later (tap twice).
   let saveArmed = null;

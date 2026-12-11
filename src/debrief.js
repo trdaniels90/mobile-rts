@@ -59,8 +59,8 @@ const Debrief = (() => {
     const sideName = (t) => factionName(t.faction);
     root.querySelector('.db-kick').textContent = `${sideName(me)} vs ${sideName(foe)} · ${opts.difficulty}`;
     const title = root.querySelector('#dbTitle');
-    title.textContent = won ? 'Mission Accomplished' : 'Mission Failed';
-    title.className = won ? 'won' : 'lost';
+    title.textContent = opts.title || (won ? 'Mission Accomplished' : 'Mission Failed');
+    title.className = opts.title ? '' : won ? 'won' : 'lost';
     root.querySelector('.db-time').textContent = fmt(G.t);
     root.querySelector('.db-legend').innerHTML = `<span><i style="background:${cMe}"></i>${lMe}${team ? '' : ` (${sideName(me)})`}</span><span><i style="background:${cFoe}"></i>${lFoe}${team ? '' : ` (${sideName(foe)})`}</span>`;
 
