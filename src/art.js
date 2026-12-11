@@ -3992,6 +3992,23 @@ function redSprite(s) {
   RED_SPR.set(s, r);
   return r;
 }
+// A camouflaged structure's owner-only marker (round 17, the Rocket Emplacement): a thin teal outline round its footprint on the
+// ground, so its owner finds it under the net beside trees and rocks; brighter and wider, with corner ticks, while selected.
+// Drawn only on the owner's own screen (drawStructure: b.team === G.me), so it never shows to an opponent or a spectator.
+const CAMP_TEAL = '#38e0c8';
+function campMark(g, b, x, y) {
+  const sel = G.selection && G.selection.includes(b), w = b.w * CELL, h = b.h * CELL, p = 1.5;
+  const pulse = sel ? 0.85 + 0.15 * Math.sin(G.t * 6) : 0.6;
+  g.save();
+  g.globalAlpha = pulse; g.strokeStyle = CAMP_TEAL; g.lineWidth = sel ? 1.6 : 0.8;
+  g.beginPath(); g.rect(x + p, y + p, w - 2 * p, h - 2 * p); g.stroke();
+  if (sel) {   // corner ticks just outside the outline
+    const q = -1.5, L = Math.min(w, h) * 0.3; g.lineWidth = 1.2; g.beginPath();
+    for (const [cx, cy, dx, dy] of [[x + q, y + q, 1, 1], [x + w - q, y + q, -1, 1], [x + q, y + h - q, 1, -1], [x + w - q, y + h - q, -1, -1]]) { g.moveTo(cx + dx * L, cy); g.lineTo(cx, cy); g.lineTo(cx, cy + dy * L); }
+    g.stroke();
+  }
+  g.restore();
+}
 function drawStructure(g, b, t) {
   drawVar = G.teams[b.team].variant | 0;
   const camo = b.type === 'pillbox' ? groundColour(b) : undefined;
@@ -4038,6 +4055,7 @@ function drawStructure(g, b, t) {
     } else if (b.fireT > 0) flash(g, hx + Math.cos(b.tface) * 14, hy + Math.sin(b.tface) * 14 - 2, 2);
   }
   if (b.type === 'remp' && b.def.camo && st < 3) blit(g, rempNetSprite(b.faction, b.exposed ? 1 : 0), x, y, false);   // its camouflage net (models.js), spread while hidden
+  if (b.def.camo && b.team === G.me) campMark(g, b, x, y);   // (round 17: its owner's teal outline; never drawn for anyone else)
   const sp = st < 3 && SPINNERS[b.type] && SPINNERS[b.type][b.faction];   // (gone once the roof under it has come down)
   if (sp) {   // a turning part that is not a weapon (the Soviet radar's dish, the yard's crane)
     const [lx, ly] = liftPt(x + sp[1], y + sp[2], sp[3] * VK);

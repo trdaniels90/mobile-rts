@@ -3683,6 +3683,7 @@ function flamerBlast(e, by) {
   houseBlast(x, y, FLAMER_BLAST, FLAMER_DMG, 'FIRE', from);
 }
 function setOnFire(u, by) {
+  if (u.inHouse && crewPost(u.inHouse)) return;   // (a crewed post's crew do not burn: round 17)
   u.burnT = Math.max(u.burnT || 0, BURN_TIME);
   u.burnBy = by || null;
 }
@@ -4082,6 +4083,13 @@ function vetHeal(u, dt) {   // an elite unit mends itself when it has not been h
 // soldier it was aimed at), so a garrisoned soldier passes nothing on to his house. Without it, every soldier inside
 // passed the whole blast on and a house of 4 took one grenade 5 times. A Set instead: pass each house on once (events
 // with no houseBlast of their own: strafing shells, falling debris, the Flame Tower's jet).
+// One blast, one hit on a crewed post (round 17): a blast is known by its game time and centre (`from`), or by its Set.
+function blastOnce(b, from, splashed) {
+  if (splashed instanceof Set) { if (splashed.has(b)) return false; splashed.add(b); return true; }
+  const k = G.t + ':' + (from ? Math.round(from.x) + ',' + Math.round(from.y) : '');
+  if (b.blastK === k) return false;
+  b.blastK = k; return true;
+}
 function damage(t, amount, wh, attacker, from, splashed) {
   if (!t.alive || G.remote) return;
   if (attacker && G.log && !(G.log.pt && G.log.pt.combat)) ptCombat(t, attacker);   // (the playtest record's first combat, rank.js)
@@ -4090,6 +4098,15 @@ function damage(t, amount, wh, attacker, from, splashed) {
     if (t.wall !== undefined) { if (G.wall[t.wall]) hitWall(t.wall, amount * (WARHEADS[wh].bld || 0)); if (!G.wall[t.wall]) t.alive = false; }
     return;
   }   // (a PvP guest's copy only shows the host's battle)
+  // A crewed post's crew (round 17): never hurt on their own. Direct fire, splash and fire that reach a crewman are the post's;
+  // a blast (splashed) counts once for the post however many of them, and the post itself, it reached (blastOnce: some splashes
+  // hit units only, others structures too); they fall only with it (kill, below: removed together).
+  if (t.inHouse && crewPost(t.inHouse)) {
+    const b = t.inHouse;
+    if (b.alive && (!splashed || blastOnce(b, from, splashed))) damage(b, amount, wh, attacker, from, splashed instanceof Set ? splashed : undefined);
+    return;
+  }
+  if (splashed && crewPost(t) && !blastOnce(t, from, splashed)) return;   // (its crew passed this blast on already)
   if (t.inHouse) {   // a soldier in a house: the house takes the hit, he only a share of it
     const relay = t.inHouse.kind === 'house' && (!splashed || (splashed instanceof Set && !splashed.has(t.inHouse) && splashed.add(t.inHouse)));
     if (t.inHouse.alive && relay) damage(t.inHouse, amount, wh, attacker, from);   // (a crewed post takes its own hits)
@@ -4310,7 +4327,8 @@ function kill(e, attacker, wh, from) {
     }
     notify(team, 'lost', 'Unit lost', 4, e);
   } else {
-    if (crewPost(e) && !G.remote) ejectCrew(e, e.sellT <= 0);   // (its crew: thrown out hurt, or walk out of a sold one)
+    // (its crew: walk out of a sold one; destroyed, the whole crew is lost with it, once (round 17: before, thrown out hurt))
+    if (crewPost(e) && !G.remote) { if (e.sellT > 0) ejectCrew(e, false); else for (const u of crewOf(e)) { u.hp = 0; kill(u, attacker, wh, from); } }
     for (let y = e.cy; y < e.cy + e.h; y++) for (let x = e.cx; x < e.cx + e.w; x++) if (G.bld[idx(x, y)] === e.id) G.bld[idx(x, y)] = 0;
     if (e.exitCell !== undefined) G.resv[e.exitCell] = 0;
     // The repair pad is painted into the ground: cover it with worn earth (the host's mark reaches a guest as an event).
