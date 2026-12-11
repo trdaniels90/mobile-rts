@@ -1485,6 +1485,12 @@ function waterMasks() {
   return waterLook;
 }
 const WATER_PX = 4.5;
+// Round 16 performance test flags (private, off without them): ?water=N fills the waves and foam at most N times a second
+// of battle time (default 30) and rounds their box out to whole 4-cell steps, so a moving camera does not fill them every
+// frame; ?smoke=N draws at most about N smoke puffs on screen (ui.js). The battle itself is unchanged by either.
+const PERF_Q = typeof location !== 'undefined' ? location.search : '';
+const PERF_WATER = Math.max(0, +((/[?&]water=(\d+)/.exec(PERF_Q) || [])[1] || 0));
+const PERF_SMOKE = Math.max(0, +((/[?&]smoke=(\d+)/.exec(PERF_Q) || [])[1] || 0));
 function drawWater(g, x0, y0, x1, y1, shows) {
   if (!LOOK.water || snowy() || mapTheme(G.mapId) === 'marsh') return;   // (no waves or surf on a fen's still water)
   const W = waterMasks();
@@ -1500,6 +1506,7 @@ function drawWater(g, x0, y0, x1, y1, shows) {
     if (a === Infinity) return;
     x0 = Math.max(x0, (a - 2) * CELL); y0 = Math.max(y0, (b - 2) * CELL); x1 = Math.min(x1, (c + 3) * CELL); y1 = Math.min(y1, (d + 3) * CELL);
   }
+  if (PERF_WATER) { const S = 4 * CELL; x0 = Math.floor(x0 / S) * S; y0 = Math.floor(y0 / S) * S; x1 = Math.ceil(x1 / S) * S; y1 = Math.ceil(y1 / S) * S; }
   x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(WORLD, Math.ceil(x1)); y1 = Math.min(WORLD, Math.ceil(y1));
   if (x1 <= x0 || y1 <= y0) return;
   // Resolution of the scratch canvases (px per world px): 0.5, but zoomed out on a computer no finer than a pixel per WATER_PX
@@ -1514,7 +1521,7 @@ function drawWater(g, x0, y0, x1, y1, shows) {
   // Filled again only when the battle's clock has moved on a step (1/30 s, as the battle is stepped) or the box has changed:
   // in between the canvases (and WebGL's copies of them) are drawn as they are. At 60 frames a second that halves the cost,
   // at 120 it quarters it; the ripples move a few px a second.
-  const key = x0 + ',' + y0 + ',' + x1 + ',' + y1 + ',' + R, fresh = W.key !== key || !(t >= W.t && t - W.t < 1 / 30);
+  const key = x0 + ',' + y0 + ',' + x1 + ',' + y1 + ',' + R, fresh = W.key !== key || !(t >= W.t && t - W.t < 1 / (PERF_WATER || 30));
   if (fresh) { W.key = key; W.t = t; for (const T of W.tmp) { if (T.width !== cw || T.height !== ch) { T.width = cw; T.height = ch; } T._ver++; } }
   let T = W.tmp[0], c = T.getContext('2d');
   const layer = (pat, sc, dx, dy, alpha) => {

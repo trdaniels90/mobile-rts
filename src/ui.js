@@ -1223,8 +1223,13 @@ function draw() {
         v.fillStyle = '#ff9a2a'; v.fillRect(Math.round(p.x - ca * 4), Math.round(p.y - sa * 4), 1, 1);
       }
     }
+    // (Round 16 test flag ?smoke=N, private: at most about N smoke puffs drawn on screen, every k-th kept; only what is drawn,
+    // the battle's effects are unchanged. Off without the flag.)
+    let smokeK = 1, smokeI = 0;
+    if (PERF_SMOKE) { let n = 0; for (const fx of G.effects) if (fx.type === 'smoke' && fx.t >= 0 && fx.x > x0 && fx.x < x1 && fx.y > y0 && fx.y < y1) n++; smokeK = Math.max(1, Math.ceil(n / PERF_SMOKE)); }
     for (const fx of DIAG.flags.nofx ? [] : G.effects) {   // (diag.js nofx: effects not drawn)
       if (!(fx.t >= 0 && fx.type !== 'husk' && fx.type !== 'corpse' && fx.type !== 'fall' && fx.type !== 'ordAtk' && fx.type !== 'warn' && fx.x > x0 && fx.x < x1 && fx.y > y0 && fx.y < y1 && fxShows(fx))) continue;
+      if (smokeK > 1 && fx.type === 'smoke' && (smokeI++ % smokeK)) continue;
       DP.nFx++;
       // Up in the air (rising smoke and flames, world.js updateEffects): drawn that high straight up the screen; and on the
       // raised ground (look.js gLift; a tracer's or bolt's far end by the ground there).

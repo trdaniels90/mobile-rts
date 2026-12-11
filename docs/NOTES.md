@@ -5618,3 +5618,9 @@ Baseline kept: Round 14 (cdbf1108): research panel, research values, Command Car
   - Smoke: 110-250 smoke effects in a fight (G.effects up to ~380); the effects part is 7-14 ms a frame.
   - The simulation is small (~3.9 ms a step, CPU slowed 4x); drawing and the browser's own raster work dominate.
   - The game already steps its resolution down (ui.js `autoRes`, 2x → 1.5x → 1x on phones) when frames are slow.
+- **Test flags (Taylor: "try them behind a test flag"), private, off without them:** `?water=N` fills the waves and foam at
+  most N times a second (default 30) and rounds their box to 4-cell steps so a moving camera does not refill them each frame;
+  `?smoke=N` draws at most about N smoke puffs on screen (every k-th kept; the battle's effects are unchanged, so saves,
+  replays and online play are not affected). SCRIPTED, same fight, 3 s windows: `water=10` cut water uploads 38 → 14;
+  `smoke=60` cut effects drawn 278 → 144 a frame. Frame rates moved within the emulator's noise (6.2-7.7 fps); a real
+  comparison on Taylor's machines is pending.
