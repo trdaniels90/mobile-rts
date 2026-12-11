@@ -7499,16 +7499,15 @@ function rbJib(m, px, py, pz) {   // the crane's lattice jib out along -x from t
   m.box(px + 3, py - 3, pz - 1, px + 8, py + 3, pz + 3, RB_C.rust, M_METAL);                   // counterweight: a cut-down container end
   m.paint(px + 3, py - 3, pz - 1, px + 8, py + 3, pz + 3, (x) => (x % 2 === 0 ? RB_C.rustD : undefined));
 }
+// (round 17: no grey concrete slab under it: it stands on the ground itself, the trodden earth round every structure (art.js
+// bibDecal / look.js concreteDecal), which takes the map's own colours; the Allied and Soviet yards keep their slabs)
 function rbHqModel(pal, cameo) {
   const m = new VModel(-2, -2, 76, 76, 48);
-  slabV(m, 0, 0, 72, 72);
   const box = (x0, y0, z0, x1, y1, z1, col) => {                                          // a ribbed container, as on the MCV
     m.box(x0, y0, z0, x1, y1, z1, col, M_METAL);
     m.paint(x0, y0, z0, x1, y1, z1, (x, y, z) => ((x1 - x0 > y1 - y0 ? x : y) % 2 === 0 ? shadeInt(rgbInt(col), 0.84) : undefined));
     m.box(x0, y0, z1 - 1, x1, y1, z1, shadeInt(rgbInt(col), 0.75), M_METAL);
   };
-  // Packed dirt and tyre tracks over the pad's front half
-  m.paintTop(2, 40, 70, 72, (x, y) => (hash3(x, y, 31) < 0.35 ? '#7d6c52' : (Math.abs(y - 66 - Math.sin(x / 6) * 2) < 1.2 ? '#5c4f3c' : undefined)));
   // The command room: low cast concrete, slit windows, sandbagged, a flat roof with a radio mast and a dish
   const CON = '#9d998c', COND = '#7c786d';
   m.box(4, 8, 1, 30, 34, 13, CON, M_ROUGH);

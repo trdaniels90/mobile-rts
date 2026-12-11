@@ -2385,6 +2385,7 @@ function addBuilding(type, team, cx, cy) {
   if (d.water) { const c = navExit(b); if (c >= 0) { b.exitCell = c; G.resv[c] = 1; } }   // (its ships come out here)
   if (G.tctx && !d.camo && !d.water) bibDecal(G.tctx, cx * CELL, cy * CELL, d.w * CELL, d.h * CELL, b.id * 977, b.type);   // (a camouflaged structure leaves no pad to give it away)
   if (G.tctx && d.depot) padDecal(G.tctx, cellX(b.exitCell) * CELL, cellY(b.exitCell) * CELL);
+  if (G.tctx && type === 'cy' && team.faction === 'rebels') rebelPads(cx, cy, d.w, d.h, b.id);
   G.entities.push(b); G.byId.set(b.id, b);
   team.stats.built++;
   logBuilt(team.id, type, 'bld');
@@ -4083,6 +4084,17 @@ function vetHeal(u, dt) {   // an elite unit mends itself when it has not been h
 // soldier it was aimed at), so a garrisoned soldier passes nothing on to his house. Without it, every soldier inside
 // passed the whole blast on and a house of 4 took one grenade 5 times. A Set instead: pass each house on once (events
 // with no houseBlast of their own: strafing shells, falling debris, the Flame Tower's jet).
+// A Rebel Field Headquarters on a map's concrete pad (round 17; MAPS `pads`, Copper Bluffs' start pads, baked into its ground):
+// the pad it stands on is covered with trodden earth (look.js concreteDecal `rbpad`, a mark of the ground like a structure's
+// own, so saves, replays and online guests get it too). Only a pad under a Rebel yard: the Allied and Soviet ones stay concrete.
+function rebelPads(cx, cy, w, h, seed) {
+  const m = typeof MAPS !== 'undefined' && MAPS[G.mapId], pads = m && m.pads;
+  if (!pads) return;
+  for (const [px, py, pw, ph] of pads) {
+    if (px >= cx + w || py >= cy + h || px + pw <= cx || py + ph <= cy) continue;
+    bibDecal(G.tctx, px * CELL, py * CELL, pw * CELL, ph * CELL, seed * 31 + px, 'rbpad');
+  }
+}
 // One blast, one hit on a crewed post (round 17): a blast is known by its game time and centre (`from`), or by its Set.
 function blastOnce(b, from, splashed) {
   if (splashed instanceof Set) { if (splashed.has(b)) return false; splashed.add(b); return true; }

@@ -1157,7 +1157,9 @@ function concreteDecal(tg, x, y, w, h, seed, type) {
     // Worn ground: out from the footprint as far as the noise lets it.
     const dx = Math.max(x - px, 0, px - (x + w - 1)), dy = Math.max(y - py, 0, py - (y + h - 1)), dist = Math.hypot(dx, dy);
     const n = conNoise(px, py, 22, 61) * 0.65 + conNoise(px, py, 8, 63) * 0.35;
-    const reach = M * (0.2 + 0.85 * n);
+    // (round 17, `rbpad`: a map's concrete pad under a Rebel Field Headquarters, covered whole with trodden earth, a short
+    // ragged edge past it; world.js rebelPads)
+    const reach = type === 'rbpad' ? (inside ? Infinity : 10 * (0.3 + 0.8 * n)) : M * (0.2 + 0.85 * n);
     if (dist > reach) continue;
     const edge = Math.min(1, (reach - dist) / 6), f = conNoise(px, py, 3, 65), grain = hash3(px, py, 67);
     if (typeof RM_GROUND !== 'undefined' && RM_GROUND && !snow) {   // (remaster: smooth trodden earth, a soft edge instead of a dithered one, no pale pebbles)
@@ -1165,7 +1167,7 @@ function concreteDecal(tg, x, y, w, h, seed, type) {
       d[q] = t; d[q + 1] = t * 0.85; d[q + 2] = t * 0.64; d[q + 3] = a;
       continue;
     }
-    if (edge < 1 && grain > edge + 0.15) continue;   // a ragged edge
+    if (edge < 1 && grain > edge + 0.15 && !(type === 'rbpad' && inside)) continue;   // a ragged edge
     let r, gg, b;
     if (snow) { const t = 62 + f * 22 + grain * 8; r = t; gg = t - 1; b = t + 2; if (grain > 0.93) { r += 60; gg += 62; b += 66; } }   // dark wet earth, flecks of snow
     else { const t = 58 + f * 22 + grain * 8; r = t; gg = t * 0.86; b = t * 0.66; if (grain > 0.95) { r = gg = b = 96; } }          // trodden earth, pebbles
