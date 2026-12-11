@@ -731,5 +731,8 @@ UNIT_DEFS.scrapjawR.type = 'scrapjaw';
 const RESEARCH_TEST = { rack: typeof location !== 'undefined' && /[?&]rack=1\b/.test(location.search || ''),
   // Round 15 (private swapped-start playtests, skirmish against the computer only): `?pstart=0` puts you in the first half of the
   // map's start positions (Copper Bluffs: the north-west start, cell 34,34), `?pstart=1` the second (79,82); no flag: random as ever.
-  pstart: typeof location !== 'undefined' && /[?&]pstart=[01]\b/.test(location.search || '') ? +/[?&]pstart=([01])/.exec(location.search)[1] : null };
+  pstart: typeof location !== 'undefined' && /[?&]pstart=[01]\b/.test(location.search || '') ? +/[?&]pstart=([01])/.exec(location.search)[1] : null,
+  // Round 19 (private candidate, Taylor decides): `?tradeup=1` gives each side a one-time 150 s trade start-up before its first
+  // Trade Depot pays (first payment 175 s after completion instead of 25 s); income.js TRADE_STARTUP. Kept by the battle (G.tradeUp).
+  tradeUp: typeof location !== 'undefined' && /[?&]tradeup=1\b/.test(location.search || '') };
 for (const [k, d] of Object.entries(BUILD_DEFS)) d.type = k;

@@ -120,19 +120,24 @@ if (mode === 'ai') {
   const [mapsArg = 'bluffs,village', pairsArg = 'allies-soviets,soviets-rebels,rebels-allies', minArg = '30', part = '0/1'] = rest;
   const [pi, pn] = part.split('/').map(Number);
   const games = [];
-  for (const map of mapsArg.split(',')) for (const pr of pairsArg.split(',')) for (const swap of [false, true]) { const [a, b] = pr.split('-'); games.push({ map, a: swap ? b : a, b: swap ? a : b, swap }); }
-  games.forEach((g, gi) => {
-    if (gi % pn !== pi) return;
+  for (let sd = 0; sd < +(process.env.SEEDS || 1); sd++) for (const map of mapsArg.split(',')) for (const pr of pairsArg.split(',')) for (const swap of [false, true]) { const [a, b] = pr.split('-'); games.push({ map, a: swap ? b : a, b: swap ? a : b, swap, sd }); }
+  games.forEach((g, gi0) => {
+    if (gi0 % pn !== pi) return;
+    // (seed 0: the battles of income-ai.js, same numbers; more seeds with SEEDS=n. TRADEUP=1: the round 19 Trade Depot start-up)
+    const gi = g.sd ? 1000 * g.sd + gi0 : gi0;
     const ctx = headless.load(), run = (x) => vm.runInContext(x, ctx);
     const rs = (1700 * 7919 + gi * 104729) >>> 0;
     run(`clockFix = 0; (() => { let t = ${rs}; Math.random = () => { t = (t + 0x6D2B79F5) | 0; let x = Math.imul(t ^ (t >>> 15), t | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; })();
-      newWorld('${g.a}', 'hard', 1700, 0, false, '${g.map}', [{ faction: '${g.a}', ally: 0, ai: true, diff: 'hard' }, { faction: '${g.b}', ally: 1, ai: true, diff: 'hard' }]);
+      RESEARCH_TEST.tradeUp = ${process.env.TRADEUP === '1'};
+      newWorld('${g.a}', 'hard', 1700 + ${g.sd * 13}, 0, false, '${g.map}', [{ faction: '${g.a}', ally: 0, ai: true, diff: 'hard' }, { faction: '${g.b}', ally: 1, ai: true, diff: 'hard' }]);
       G.teams.forEach((t) => { t.isAI = true; t.auto = true; });
       var SRC = ${JSON.stringify(SRC)}, PRE = ${JSON.stringify(PRE)};
       var W = G.teams.map((t) => ({ techAt: null, queued: null, built: null, first: null, payback: null, invest: 0, incAt: {}, seenB: new Set(), seenOps: new Set(), opsDied: 0,
         packs: 0, lowSec: 0, downSec: 0, opOffSec: 0, lost: 0, lastOn: new Map() }));
+      var ore0 = 0; for (let c = 0; c < G.ore.length; c++) ore0 += G.ore[c]; var oreOut = null;
       var incOf = (t) => { const s = t.stats.income; return s ? s.supply + s.signals + s.trade : 0; };
       var incWatch = () => {
+        if (oreOut === null) { let o = 0; for (let c = 0; c < G.ore.length; c++) o += G.ore[c]; if (o < 0.1 * ore0) oreOut = G.t; }
         for (const t of G.teams) {
           const r = W[t.id], f = t.faction, src = SRC[f];
           if (r.techAt === null && PRE[f].every((k) => buildingsOf(t.id).some((b) => b.type === k && b.buildT >= 1))) r.techAt = G.t;
@@ -152,7 +157,8 @@ if (mode === 'ai') {
           const inc = incOf(t);
           if (inc > 0 && r.first === null) r.first = G.t;
           if (r.payback === null && r.invest > 0 && inc >= r.invest) r.payback = G.t;
-          for (const m of [15, 20, 30]) if (G.t >= m * 60 && r.incAt[m] === undefined) r.incAt[m] = inc;
+          for (const m of [15, 20, 30]) if (G.t >= m * 60 && r.incAt[m] === undefined) { r.incAt[m] = inc; r.invAt = r.invAt || {}; r.invAt[m] = r.invest; }
+          if (oreOut !== null && r.incAtOre === undefined) r.incAtOre = inc;
         }
       };
       0`);
@@ -161,7 +167,7 @@ if (mode === 'ai') {
     const R = JSON.parse(run(`JSON.stringify({ t: G.t, over: G.over ? { t: G.over.t, w: G.teams.filter((t) => t.ally === G.over.winner).map((t) => t.faction).join('+') } : null,
       sides: G.teams.map((t) => { const r = W[t.id], s = t.stats.income || {}; return { f: t.faction, start: [t.start.cx, t.start.cy], harvested: Math.round(t.stats.harvested), inc: incOf(t), techAt: r.techAt, queued: r.queued, built: r.built, first: r.first,
         payback: r.payback, invest: r.invest, nBuilt: r.seenB.size, ops: r.seenOps.size, opsDied: r.opsDied, packs: r.packs, lowSec: r.lowSec, downSec: r.downSec, opOffSec: Math.round(r.opOffSec), lost: r.lost,
-        incAt: r.incAt, planes: s.supplyN || 0, planesLost: s.supplyLost || 0 }; }) })`));
+        incAt: r.incAt, invAt: r.invAt || {}, oreOut, incAtOre: r.incAtOre, tradeUp: !!G.tradeUp, planes: s.supplyN || 0, planesLost: s.supplyLost || 0 }; }) })`));
     const name = `${g.a} v ${g.b} on ${g.map}${g.swap ? ' (swapped)' : ''}`;
     const end = R.over ? `won by ${R.over.w} at ${mm(R.over.t)}` : `no result at ${mm(R.t)}`;
     console.log(`\n${name}: ${end} (${Math.round((Date.now() - t0) / 1000)} s)`);

@@ -16,7 +16,16 @@
 //  for its new owner from a fresh cycle; a Supply plane already flying for the old owner finds the pad no longer its own and pays
 //  nothing. Low power: the Supply timer stops (a crate already falling still lands) and the Operators earn nothing; the Trade
 //  Depot needs none.
+//
+//  Round 19 PRIVATE candidate (`?tradeup=1`, data.js RESEARCH_TEST.tradeUp, kept by the battle as G.tradeUp; off by default): each
+//  side's trade has a one-time start-up of TRADE_STARTUP s (team.tradeUp, the seconds left). It runs down only while the side
+//  owns a finished Trade Depot, and the depot's 25 s cycle waits until it is over: the first payment comes 175 s after the first
+//  depot is finished. A depot lost during the start-up keeps the time already served (the side's next depot waits out the rest,
+//  then its 25 s); once the start-up is over, a new depot pays after the standard 25 s. A captured depot runs on its new owner's
+//  start-up (a side that never had one serves it whole); the old owner keeps what it has left. Plain data in G and the team, so
+//  a save keeps it and nothing is paid twice.
 const SIGNALS = { rate: 2.5, still: 1.5, setup: 3, max: 4 };
+const TRADE_STARTUP = 150;
 const SUPPLY_FALL = 2.2;   // s: the crate under its parachute
 const INCOME_SRC = { supplypad: 'supply', sigbureau: 'signals', tradedepot: 'trade' };
 
@@ -89,6 +98,11 @@ function updateIncome(team, dt) {
     if (!b.inc || b.inc.owner !== team.id) b.inc = { owner: team.id, t: I.every || 0, plane: null, crate: null, low: false, paid: null, missed: null };
     const c = b.inc;
     if (I.kind === 'trade') {
+      if (G.tradeUp) {
+        if (team.tradeUp === undefined) team.tradeUp = TRADE_STARTUP;
+        if (team.tradeUp > 0) { if (team.tradeUpAt !== G.t) { team.tradeUpAt = G.t; team.tradeUp = Math.max(0, team.tradeUp - dt); } c.up = team.tradeUp; if (team.tradeUp > 0) continue; }
+        c.up = 0;
+      }
       if ((c.t -= dt) <= 0) { c.t += I.every; incPay(team, 'trade', I.pay, b); incStats(team).tradeN++; }
     } else if (I.kind === 'drop') {
       c.low = !!team.low;
@@ -113,7 +127,10 @@ function incLabel(b) {
   if (!I || b.buildT < 1) return null;
   const mmss = (s) => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const paid = c && c.paid && G.t - c.paid.t < 2.5 ? '+$' + c.paid.amt : null;
-  if (I.kind === 'trade') return { main: paid || 'Next trade ' + mmss(c ? c.t : I.every), col: paid ? '#9be36b' : '#d8d2c0' };
+  if (I.kind === 'trade') {
+    if (!paid && c && c.up > 0) return { main: 'Setting up trade · first ' + mmss(c.up + c.t), col: '#d8d2c0' };
+    return { main: paid || 'Next trade ' + mmss(c ? c.t : I.every), col: paid ? '#9be36b' : '#d8d2c0' };
+  }
   if (I.kind === 'drop') {
     if (c && c.missed && G.t - c.missed.t < 6) return { main: c.missed.why === 'shot' ? 'Delivery shot down' : 'Delivery lost', col: '#ff6a4a' };
     if (paid) return { main: paid, col: '#9be36b' };

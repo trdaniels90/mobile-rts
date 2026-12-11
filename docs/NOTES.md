@@ -5702,3 +5702,32 @@ PC 1600x900, iPhone 13 landscape). Physical PC and iPhone checks are PENDING.
 - **Recommendation for Taylor:** keep $600/min; change the Rebel Trade Depot's timing, not the rate (details in the Round 18
   report).
 - Integration preparation: `plans/rebels-integration.md`.
+
+## Round 19: Trade Depot start-up candidate, quick bridge A/B, grey-tile handoff (2026-12-11, PRIVATE, `rebels-art`, release hold; defaults unchanged, Taylor decides)
+
+Evidence labels as in Round 18: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone checks are PENDING.
+
+- **Trade Depot start-up (private candidate, off by default).** `?tradeup=1` (data.js `RESEARCH_TEST.tradeUp`, kept by the
+  battle as `G.tradeUp`, never online) gives each side a one-time 150 s trade start-up (income.js `TRADE_STARTUP`) before its
+  first depot pays: first payment 175 s after completion, then $250 every 25 s ($600/min unchanged). The start-up is per side
+  (`team.tradeUp`, counted once a tick however many depots), runs only while the side has a finished depot, and is never
+  restarted: a depot destroyed during it leaves the rest for the rebuild; once it is over, a rebuilt depot pays after the
+  standard 25 s. A captured depot runs on the new owner's start-up; the old owner keeps what it had. Plain data, so saves keep
+  it; snapshots send it (`inc.up`) to the owner only. The plate reads "Setting up trade · first m:ss".
+  Test: `tools/sim/trade-startup-r19.js` (SCRIPTED, 10 checks).
+- **AI comparison (SIMULATED,** `SEEDS=2 TRADEUP=0|1 income-r18.js ... ai bluffs,village soviets-rebels,rebels-allies 20`, 16
+  battles a setting, identical until the first payment): first payout 24-25 s against 174-175 s after completion; Rebel
+  income by 15 min median $5,000 against $3,500, by 20 min $7,750-8,000 against $6,250-6,500 (net of all depots built,
+  replacements included: $3,500-6,500 against $2,000-5,000); payback 8:41-10:43 against 11:11-13:13. Copper Bluffs: the depot
+  paid before the ore ran out in 6 of 6 games at the current timing, 3 of 6 with the candidate.
+- **Quick bridge A/B (human, PENDING):** `tools/ab/ab-r19.js` (package only): two saves from Round 18 (the Copper Bluffs
+  stalemate and a Crossroads Village control), the player in the defending (Soviet) seat, income off and $600/min in an
+  alternating order (`?game=1..4`, `&order=b`), with an on-screen 10-minute record (defence built, units bought, crossings,
+  far bank, key structures lost).
+- **Grey ground tile (EMULATED, shared renderer, handed off, not fixed):** with the phone's resident ETC ground, the part of a new
+  Construction Yard's pad that lies in ground tile (3,3) (world px 1536-2047 both ways; the pad crosses into (4,3) at x 2048)
+  can show grey after the SE-start emplacement fight on Copper Bluffs. Intermittent and transient: Round 18 2 of 2 runs,
+  Round 19 1 of 3 runs of the same steps (and 0 of 8 shorter variants: wreck, rubble, 60 craters, viewer switch, tank kill);
+  where it appears it is gone within 24 s, as later folds of that tile arrive. `?gl=rgba` and `?gl=noresident` never show it.
+  Hypothesis (unconfirmed): the async fold of a heavily marked tile (resident overlay replaced before the new compressed block is ready), not
+  at a mark type. The fix stays with the RA2 foundation renderer work; graphics defaults unchanged.
