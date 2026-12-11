@@ -5624,3 +5624,50 @@ Baseline kept: Round 14 (cdbf1108): research panel, research values, Command Car
   replays and online play are not affected). SCRIPTED, same fight, 3 s windows: `water=10` cut water uploads 38 → 14;
   `smoke=60` cut effects drawn 278 → 144 a frame. Frame rates moved within the emulator's noise (6.2-7.7 fps); a real
   comparison on Taylor's machines is pending.
+
+## Round 17: Rocket Emplacement marker and crew, Rebel HQ on dirt, secondary income (2026-12-11, PRIVATE, `rebels-art` from 7d1ae0c4, release hold; all values are private playtest values, Taylor decides)
+
+- **Rocket Emplacement (Rebels):** its owner sees a thin teal outline round the footprint (art.js `campMark`, `CAMP_TEAL`),
+  stronger with corner ticks while selected; drawn only when `b.team === G.me`, so never for an opponent or spectator. Enemy
+  camouflage is unchanged (hidden idle, seen while firing, hidden again after `CAMO_REVEAL`). The crew is protected while the
+  post stands (world.js `damage`): a hit on a crewman (direct, splash, fire) goes to the post instead, once per blast
+  (`blastOnce`); crew never burn. All three still fire and earn veterancy. When the post falls, the whole crew is removed once
+  (losses and the attacker's kills counted once); selling it still lets the crew walk out. Test: `tools/sim/remp-r17.js`.
+- **Rebel Field Headquarters on dirt:** the grey slab came from two places: the model's own `slabV` base (removed from
+  `rbHqModel`) and Copper Bluffs' `pads` (concrete squares baked into the approved ground). The pad under a Rebel yard is
+  covered with packed dirt as the yard is placed (world.js `rebelPads` → look.js `concreteDecal(..., 'rbpad')`, a ground mark,
+  so it saves and relays to guests). The bake is untouched; Allied and Soviet pads stay concrete.
+- **Secondary income (income.js; data.js `income` on the structures):** about $600 a minute each at full operation, first
+  payout only after a full cycle, host only.
+  - Allies, **Supply Drop Pad** ($2,000; Tech Center + Airfield; one a side): every 50 s a cargo plane (the `transport` with
+    `flight.key 'supply'`) takes off from the map edge behind the pad (away from the enemy) and drops a crate on it; $500 when
+    the crate lands (2.2 s). Shot down first, or the pad sold, destroyed or captured by then: nothing, a missed delivery. Low
+    power holds the timer; a crate already falling still lands.
+  - Soviets, **Signals Bureau** ($1,200; Tech Center; one a side) and **Signals Operators** ($250; Barracks; at most 4 a side,
+    queued ones counted): an operator standing still 1.5 s sets up a field terminal (3 s), then earns $2.50 a second while the
+    side has a finished Bureau and power. Moving, a transport or a house packs it up; dead, its income stops that step.
+    "Standing still" is `!moving && !dest && !needPath` (a unit's `path` keeps its last steps after arriving).
+  - Rebels, **Trade Depot** ($2,000; Operations Compound + Service Depot; one a side): $250 every 25 s; no power, no plane.
+  - Sold or destroyed: stops at once. Captured: a fresh cycle for the new owner (`b.inc` reset; a plane already flying for the
+    old owner pays nothing). Each payout is credited and recorded (`team.stats.income`) in the step that earns it, and the
+    timers, plane and crate are plain data in `G`, so a save or a reconnect never pays twice.
+  - HUD (owner only): a gunmetal plate under the structure (next drop/trade, plane inbound, crate landing, LOW POWER, delivery
+    shot down, operators active and $/min) and a mast mark over each operator (amber setting up, green on the air). Opponents'
+    snapshots carry no timers (netcore: only a falling crate). Debrief Scorecard: a row per source and "Secondary income"
+    beside Ore harvested.
+  - AI: Trade Depot after the Service Depot, Signals Bureau after the Tech Center, Supply Drop Pad after the Airfield
+    (`aiNextStructure`), operators to the cap with $500 in reserve (`aiSignals`); operators set up at the rally point.
+  - Art: original voxel models (models.js `supplyPadModel`, `sigBureauModel`, `tradeDepotModel`, the operator's radio pack
+    in `infModel` 'signals', `sigTerminalModel`), drawn live (not in the baked sheets).
+  - Tests: `income-r17.js` (rules, SCRIPTED), `income-online.js` (host and guest on a test server, EMULATED),
+    `income-ai.js` (computer battles, SIMULATED).
+- **Computer battles, Hard v Hard, 30 min, one seed, Copper Bluffs and Crossroads Village, each pairing with starts swapped,
+  with income and without (SIMULATED):** Rebels built the Trade Depot first (median 6:35, first payout 6:59, ~$12.6k a
+  battle), Soviets the Bureau at 8:25 (operators on the air 65-99% of their time, ~$8.3k), Allies the pad at 10:41 (one of
+  eight never did; ~$7.1k; 113 drops, 1 shot down). The computer harvests $120-340k of ore in that time, so income was 3-11%
+  of it. Battles without a result by 30:00: 8 of 12 with income, 6 of 12 without; decided ones lasted longer (median 24:14 v
+  21:57). A weak sign that income helps a defender; per-battle changes are not causal (one seed; any change in the build
+  diverges the battle). Not measured: human play after the ore runs out, where $600 a minute would be all of a side's income
+  (Taylor's Round 16 game ran out of ore around 20 min); that is the likelier turtling risk, behind a bridge or not.
+- **Checks:** the sprite check (`bake-sprites --check`) reads STALE since this round because its hash covers all of
+  models.js; no baked Allied or Soviet model changed (the new models are drawn live). Rebake at release time.
