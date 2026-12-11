@@ -5671,3 +5671,34 @@ Baseline kept: Round 14 (cdbf1108): research panel, research values, Command Car
   (Taylor's Round 16 game ran out of ore around 20 min); that is the likelier turtling risk, behind a bridge or not.
 - **Checks:** the sprite check (`bake-sprites --check`) reads STALE since this round because its hash covers all of
   models.js; no baked Allied or Soviet model changed (the new models are drawn live). Rebake at release time.
+
+## Round 18: validation, the cost of secondary income, the depleted-ore hold (2026-12-11, PRIVATE, `rebels-art`, release hold; nothing in the game changed)
+
+Evidence labels: SCRIPTED (staged, no computer), SIMULATED (computer v computer), EMULATED (headless Chromium, SwiftShader;
+PC 1600x900, iPhone 13 landscape). Physical PC and iPhone checks are PENDING.
+
+- **Rebel fixes in normal play (EMULATED).** A menu-started Copper Bluffs skirmish, both starts, PC and phone: a real mouse
+  click (and a touch tap) selects the idle camouflaged Rocket Emplacement beside trees and rocks; a click on empty ground and a
+  right-click deselect. The opponent never sees it idle, sees it while it fires and after it re-camouflages loses it (4 s, and
+  no enemy ground unit within 3 cells). The crew stays inside, shoots air and ground, keeps a rank from its kill, and takes no
+  damage until the post falls (then it is gone with it). The Field HQ stands on dirt at both starts and after an MCV deploys.
+  Round 17's "a PC mouse click selects nothing" was the old harness, not the game.
+- **Phone ground defect found (EMULATED, shared renderer, not fixed here):** with the resident ETC ground (`gl.js`, phones),
+  part of a new structure's pad can be grey where it lies in a 512-px tile that has taken many marks (reproduced after the
+  emplacement fight, SE start); `?gl=rgba` and `?gl=noresident` draw it right, and the ETC encoder itself keeps the colour
+  (round trip in node). Left for the renderer owner; to be confirmed on a real iPhone.
+- **Cost of income** (`tools/sim/income-r18.js`). Normal matches (SIMULATED, 12 battles): tech access Rebels 4:30-5:59, Soviets
+  6:00-8:44, Allies 8:02-10:59; first payout Rebels 5:58-7:40, Soviets 6:46-9:50, Allies 10:16-12:09; payback after the queue
+  Rebels 4:00, Allies 4:21-5:02, Soviets 4:47-14:20 (Operators replaced: 51 of 76 killed); median income by 20 min Rebels
+  $8,000, Soviets $5,578, Allies $4,500; income was 3-11% of the ore mined. One Supply plane of 114 was shot down.
+  Staged counterplay (SCRIPTED): 1 or 3 Mobile SAMs never stop a delivery (the plane drops first); 6 on the approach line cost
+  $1,500-2,000 in 4 min; moving the Operators costs about $80 and 9 s each time; killing two costs $100 and $500 to replace;
+  a destroyed Trade Depot costs $500 missed, $2,000 to rebuild and 76 s.
+- **Depleted-ore hold** (`tools/sim/bridge-hold-r18.js`, SIMULATED, 12 matched saves, 36 runs). Copper Bluffs ran out of ore at
+  7:30-13:05 (Crossroads Village not by 24 min in 5 of 6). Over the next 10 minutes income went mostly into units, little into
+  defences (+$0-400 a side on average); breakthroughs were unchanged in 10 of 12 saves (one Bluffs save broke open only at
+  $600, one Village one held only at $600); the two Bluffs stalemates stayed stalemates at every setting. The $300 rate is
+  harness-only (payouts x0.5 in the test). The human A/B package uses `tools/ab/ab-harness.js` (package only).
+- **Recommendation for Taylor:** keep $600/min; change the Rebel Trade Depot's timing, not the rate (details in the Round 18
+  report).
+- Integration preparation: `plans/rebels-integration.md`.
