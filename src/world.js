@@ -977,6 +977,7 @@ function captureBuilding(b, team) {
   if (!old || old === team || !b.alive) return;
   if (crewPost(b)) ejectCrew(b, false);   // (a crewed post's crew walk out, still on their side)
   b.team = team.id; b.faction = team.faction;
+  b.inc = null;   // (an income source starts a fresh cycle for its new owner: income.js)
   b.rally = null; b.primary = false; b.repairing = false; b.target = null; b.doorAt = null; b.dockU = null; b.exposed = true; b.capture = 0; b.capU = null;
   if (G.doorQ) G.doorQ = G.doorQ.filter((d) => d.p !== b.id);   // (a vehicle the old owner had rolling out is lost with it)
   for (const u of G.entities) {
@@ -4260,6 +4261,7 @@ function kill(e, attacker, wh, from) {
   e.alive = false;
   if (e.kind === 'bld' && e.type === 'refinery') ptRefinery(e, attacker);   // (the playtest record, rank.js)
   if (e.flight && e.flight.strike) casLost(e);   // (a Close Air Support plane shot down)
+  if (e.flight && e.flight.key === 'supply') supplyLost(e);   // (a Supply plane shot down before its drop: income.js)
   const team = teamOf(e);
   if (e.cargo && e.cargo.length && e.def.apc && !G.remote && !WIPING) {   // an APC: some of those aboard get out of the wreck
     const n = e.cargo.length, out = apcEscape(e);
@@ -6717,6 +6719,9 @@ function updateFlight(u, dt) {
     revealCircle(f.tx / CELL, f.ty / CELL, spyReveal(G.teams[u.team]), G.fog[u.team]);
   } else if (f.key === 'spy' && !f.done && past > -640 && spyReveal(G.teams[u.team]) > POWERS.spy.reveal) {
     revealCircle(u.x / CELL, u.y / CELL, 4, G.fog[u.team]);   // (Forward Observers: the run in)
+  } else if (f.key === 'supply' && !f.done && past >= -8) {   // (a Supply Drop Pad's plane over its pad: income.js)
+    f.done = true;
+    supplyDrop(u);
   } else if (f.key === 'para' && !f.done && past >= -8) {
     f.done = true;
     dropTroops(u, f.tx, f.ty);
@@ -7782,7 +7787,7 @@ function update(dt) {
   if (DS) DS.pathN += Math.min(8, G.pathQueue.length);
   processPaths();
   if (DS) lapD('path');
-  if (!G.over) for (const team of G.teams) { updateProduction(team, dt); updateResearch(team, dt); updatePowers(team, dt); if (team.route && !G.remote) updateRoutes(team); }
+  if (!G.over) for (const team of G.teams) { updateProduction(team, dt); updateResearch(team, dt); updatePowers(team, dt); updateIncome(team, dt); if (team.route && !G.remote) updateRoutes(team); }
   if (!G.over) updateDoors();
   if (!G.remote) updateResearchFx(dt);   // (Round 12: Command Carrier auras, Sentinel escorts, Radar Sweeps)
   if (DS) lapD('prod');

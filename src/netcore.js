@@ -104,7 +104,10 @@ const NetCore = (() => {
         // A Route Post's arrival time: to an opponent only once its warning shows (art.js ROUTE_CUE, 2.2 s ahead), so the
         // transfer is not known earlier than the cue shows it; to its owner, allies and spectators as it is set.
         if (k === 'routeIn' && x[k] != null && !P.all && !friendly(x.team, P.side) && x[k] - G.t > ROUTE_CUE) continue;
-        const v = COARSE.has(k) && typeof x[k] === 'number' ? Math.round(x[k] * 10) / 10 : field(x[k]);
+        // An income structure's timers (round 17, income.js `inc`): to an opponent only the crate falling onto a Supply pad, which
+        // they can see; never when the next payout is due.
+        const v = k === 'inc' && x[k] && !P.all && !friendly(x.team, P.side) ? field(x[k].crate ? { crate: x[k].crate } : null)
+          : COARSE.has(k) && typeof x[k] === 'number' ? Math.round(x[k] * 10) / 10 : field(x[k]);
         if (last[k] === v) continue;
         last[k] = v;
         (out || (out = {}))[k] = typeof v === 'string' && v[0] === OBJ ? JSON.parse(v.slice(1) || 'null') : v;

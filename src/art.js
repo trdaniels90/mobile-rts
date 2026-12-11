@@ -3623,6 +3623,7 @@ function drawUnitBody1(g, u, t) {
   const pal = palFor(u.faction);
   if (u.cls === 'inf') {
     if (u.chute > 0) { drawChute(g, u, pal, t); return; }
+    if (u.type === 'sigop' && u.sig && u.sig.st !== 'off' && !u.moving) blit(g, sprite('SIGT' + (u.sig.st === 'on' ? 1 : 0), () => sigTerminalModel(u.sig.st === 'on'), 0, 0), u.x + 6, u.y + 3);   // (round 17: its field terminal)
     if (u.def.setup) {   // the MG Team: carrying the gun, setting it up (or packing it), or set up on its mount
       const st = u.setup || 0, frame = st >= 1 ? 5 : st > 0 ? 4 : u.moving ? WALK[Math.floor(u.anim / 2.5) % 4] : 0;
       const rk = u.fireT > 0 && st >= 1 ? 0.6 : 0;
@@ -4055,6 +4056,17 @@ function drawStructure(g, b, t) {
     } else if (b.fireT > 0) flash(g, hx + Math.cos(b.tface) * 14, hy + Math.sin(b.tface) * 14 - 2, 2);
   }
   if (b.type === 'remp' && b.def.camo && st < 3) blit(g, rempNetSprite(b.faction, b.exposed ? 1 : 0), x, y, false);   // its camouflage net (models.js), spread while hidden
+  if (b.type === 'supplypad' && b.inc && b.inc.crate) {   // (round 17, income.js: the crate under its parachute, landing on the square)
+    const k = Math.max(0, Math.min(1, 1 - b.inc.crate.t / SUPPLY_FALL)), [cx, cy] = liftPt(x + 36, y + 42, (1 - k) * 70 * VK), sw = Math.sin(G.t * 3) * 1.5;
+    g.save();
+    if (k < 0.97) {
+      g.strokeStyle = 'rgba(40,40,30,0.8)'; g.lineWidth = 0.5; g.beginPath(); g.moveTo(cx - 3, cy - 4); g.lineTo(cx - 9 + sw, cy - 16); g.moveTo(cx + 3, cy - 4); g.lineTo(cx + 9 + sw, cy - 16); g.stroke();
+      g.fillStyle = '#d8d2bc'; g.beginPath(); g.ellipse(cx + sw, cy - 17, 10, 5, 0, Math.PI, 0); g.fill();
+      g.fillStyle = '#b8b098'; g.fillRect(cx + sw - 1, cy - 22, 2, 5);
+    }
+    g.fillStyle = '#5a6238'; g.fillRect(cx - 4, cy - 5, 8, 6); g.fillStyle = '#454b2b'; g.fillRect(cx - 4, cy - 5, 8, 1.5);
+    g.restore();
+  }
   if (b.def.camo && b.team === G.me) campMark(g, b, x, y);   // (round 17: its owner's teal outline; never drawn for anyone else)
   const sp = st < 3 && SPINNERS[b.type] && SPINNERS[b.type][b.faction];   // (gone once the roof under it has come down)
   if (sp) {   // a turning part that is not a weapon (the Soviet radar's dish, the yard's crane)

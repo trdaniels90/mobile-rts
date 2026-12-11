@@ -7,7 +7,9 @@ const Debrief = (() => {
   // The sides compared: you (with your allies in a team game) against every enemy side.
   let mine = [], foes = [], lMe = 'You', lFoe = 'Enemy';
   const total = (arr, ids) => ids.reduce((a, i) => a + (arr[i] || 0), 0);
-  const stat = (ids, k) => ids.reduce((a, i) => a + G.teams[i].stats[k], 0);
+  const incOf = (st) => (st.income ? st.income.supply + st.income.signals + st.income.trade : 0);   // (round 17: income.js)
+  const statOf = (st, k) => (k === 'incAll' ? incOf(st) : k.startsWith('inc:') ? (st.income ? st.income[k.slice(4)] : 0) : st[k]);
+  const stat = (ids, k) => ids.reduce((a, i) => a + statOf(G.teams[i].stats, k), 0);
   const SIDE = { allies: '#5f8fd6', soviets: '#e0584a', rebels: '#6fb0a8' };   // checked for colour-blind contrast on the panel
   const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
   const money = (v) => '$' + (v >= 10000 ? (v / 1000).toFixed(v >= 100000 ? 0 : 1) + 'k' : Math.round(v).toLocaleString('en-US'));
@@ -75,9 +77,12 @@ const Debrief = (() => {
 
     // Scorecard.
     const rows = [['Units built', 'units'], ['Units lost', 'lost', true], ['Enemies destroyed', 'killed'], ['Buildings destroyed', 'bldKilled'], ['Buildings lost', 'bldLost', true], ['Ore harvested', 'harvested']];
+    // Secondary income beside the ore (round 17, income.js): each source either side earned from, then the two added up.
+    const INC_ROWS = [['Supply drops', 'inc:supply'], ['Signals operators', 'inc:signals'], ['Trade depot', 'inc:trade']].filter(([, k]) => stat(mine, k) || stat(foes, k));
+    if (INC_ROWS.length) rows.push(...INC_ROWS.map(([l, k]) => ['· ' + l, k]), ['Secondary income', 'incAll']);
     root.querySelector('.db-table').innerHTML = `<thead><tr><th></th><th><i style="background:${cMe}"></i>${lMe}</th><th><i style="background:${cFoe}"></i>${lFoe}</th></tr></thead><tbody>` +
       rows.map(([label, k, low]) => {
-        const a = stat(mine, k), b = stat(foes, k), f = k === 'harvested' ? money : (v) => v;
+        const a = stat(mine, k), b = stat(foes, k), f = k === 'harvested' || k.startsWith('inc') ? money : (v) => v;
         return `<tr><td>${label}</td><td class="${(low ? a < b : a > b) ? 'lead' : ''}">${f(a)}</td><td class="${(low ? b < a : b > a) ? 'lead' : ''}">${f(b)}</td></tr>`;
       }).join('') + '</tbody>';
     const byType = {};

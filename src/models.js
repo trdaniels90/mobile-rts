@@ -1670,6 +1670,14 @@ function su25Model(pal) {
 // 10 stretching, 11 RedEye at the shoulder, 12-13 the passing poses of the walk (one foot off the
 // ground), 14-15 crawling.
 function infModel(pal, faction, type, frame) {
+  if (type === 'signals') {   // Signals Operator (round 17): the unarmed Engineer figure with a field radio on its back and a whip aerial
+    const m = infModel(pal, faction, 'engineer', frame), pr = frame === 5 || frame === 14 || frame === 15;
+    if (!pr) {
+      m.box(-7, -2.5, 9, -3.5, 2.5, 16, '#4a5440', M_METAL); m.box(-7, -2.5, 15, -3.5, 2.5, 16, '#2f352a', M_METAL);
+      m.set(-6, 2, 16.5, '#d8d0a0', M_MATTE); m.line(-6, 1.5, 16, -7.5, 3, m.d - 1, '#2a2a26', M_METAL);
+    } else m.box(-4, -2.5, 3, 0, 2.5, 6, '#4a5440', M_METAL);
+    return m;
+  }
   if (type === 'hmg') return hmgModel(pal, faction, frame);
   if (frame === 5 || frame === 14 || frame === 15) return proneModel(pal, faction, type, frame === 5 ? 0 : frame - 13);
   if (frame === 4) return crouched(infModel(pal, faction, type, 0));
@@ -7328,6 +7336,118 @@ const REBEL_MODELS = {
   ops: (pal) => opsPlaceholderModel(pal),
 };
 STRUCTURES.ops = (pal, faction, cameo) => REBEL_MODELS.ops(pal, cameo);
+
+// ---------------------------------------------------------------------------
+// Secondary income structures (round 17, PRIVATE playtest; world rules in income.js). Original models in the game's own voxel code.
+// ---------------------------------------------------------------------------
+// Supply Drop Pad (Allies): a 3x3 cargo apron. A painted landing square with a cross and corner chevrons in the middle (where the
+// crate comes down: art.js drawCrate), floodlight masts at three corners, pallets of stacked supply crates under netting along
+// the back, a small cargo office in the side's colour and a windsock.
+function supplyPadModel(pal) {
+  const m = new VModel(-2, -2, 74, 74, 34), AP = '#6f7274', APD = '#5c5f61', WH = '#d8d6cc';
+  m.box(0, 0, 0, 72, 72, 1, AP, M_ROUGH);
+  m.paintTop(0, 0, 72, 72, (x, y) => ((x % 18 === 0 || y % 18 === 0) ? APD : hash3(x, y, 17) < 0.08 ? '#64676a' : undefined));
+  // the landing square: a white border, a cross, the corner chevrons, hazard kerbs on two sides
+  m.paintTop(16, 22, 56, 62, (x, y) => {
+    const ex = x === 16 || x === 55 || y === 22 || y === 61, cr = (Math.abs(x - 35.5) < 1.2 && Math.abs(y - 41.5) < 12) || (Math.abs(y - 41.5) < 1.2 && Math.abs(x - 35.5) < 12);
+    const cv = [[18, 24, 1, 1], [53, 24, -1, 1], [18, 59, 1, -1], [53, 59, -1, -1]].some(([cx, cy, dx, dy]) => { const u = (x - cx) * dx, v = (y - cy) * dy; return u >= 0 && v >= 0 && u + v >= 4 && u + v <= 5.5; });
+    return ex || cr ? WH : cv ? C.yellow : '#7b7e80';
+  });
+  hazardV(m, 16, 62, 1, 56, 64, 1.6); hazardV(m, 16, 20, 1, 56, 22, 1.6);
+  // floodlight masts: a pole, a head of three lamps turned toward the square
+  for (const [x, y] of [[5, 22], [66, 22], [66, 66]]) {
+    m.box(x - 1.5, y - 1.5, 1, x + 1.5, y + 1.5, 2, '#3c3e3c', M_METAL);
+    m.line(x, y, 2, x, y, 24, C.steel, M_METAL);
+    m.box(x - 2.5, y - 1, 23, x + 2.5, y + 1, 26, '#3a3c3a', M_METAL);
+    for (const dx of [-1.5, 0, 1.5]) m.set(x + dx, y + (y < 40 ? 1.2 : -1.2), 24.5, C.glow, M_GLOW);
+  }
+  // stacked supplies along the back: pallets of olive and tan crates, a net over one stack, fuel drums
+  for (const [x, y, n, col] of [[4, 3, 3, C.olive], [16, 3, 2, C.tan], [26, 3, 3, C.olive], [38, 3, 2, '#7a6a4a']]) {
+    m.box(x, y, 1, x + 9, y + 9, 2, '#6a5238');
+    for (let k = 0; k < n; k++) { m.box(x + 0.5, y + 0.5, 2 + k * 4, x + 8.5, y + 8.5, 5.6 + k * 4, k % 2 ? shadeInt(rgbInt(col), 0.86) : col, M_ROUGH); m.paint(x + 0.5, y + 0.5, 2 + k * 4, x + 8.5, y + 8.5, 5.6 + k * 4, (xx, yy) => ((xx - x) % 4 < 0.6 || (yy - y) % 4 < 0.6 ? '#3a3a2c' : undefined)); }
+  }
+  m.paint(26, 3, 9, 35, 12, 15, (x, y, z) => ((x + y + z) % 3 === 0 ? '#2c2c24' : undefined));   // cargo net
+  for (const [x, y] of [[4, 14], [7.5, 14], [4, 17.5]]) m.cylZ(x, y, 1, 7, 1.6, '#4a5a3a', M_METAL);
+  // the cargo office: a low block in the side's colour with a window, a radio aerial and a windsock
+  panelBox(m, 50, 2, 1, 70, 16, 10);
+  flatRoof(m, 50, 2, 70, 16, 10, pal);
+  m.box(53, 16, 4, 66, 16.6, 7, C.glass, M_GLASS);
+  m.line(66, 5, 11, 66, 5, 22, C.steel, M_METAL);
+  m.line(4, 68, 1, 4, 68, 16, C.steel, M_METAL);
+  for (let i = 0; i < 6; i++) m.box(4.5 + i, 67.5, 14.5 - i * 0.2, 5.5 + i, 68.5, 16 - i * 0.2, i % 2 ? C.white : '#e05a1a', M_MATTE);
+  return m;
+}
+// Signals Bureau (Soviets): a 2x2 concrete radio station. A tall block with a stepped roof, a lattice mast with four guyed arms
+// and a cage aerial in the side's colour, a row of whip antennas on the roof edge, a parabolic link dish on a bracket and a
+// cable reel; the silhouette reads as a radio post, not a radar.
+function sigBureauModel(pal) {
+  const m = new VModel(-2, -2, 50, 50, 56), ST = typeof SV !== 'undefined' ? SV.steel : C.steel;
+  slabV(m, 0, 0, 48, 48);
+  panelBox(m, 6, 16, 1, 34, 44, 15);
+  flatRoof(m, 6, 16, 34, 44, 15, pal);
+  panelBox(m, 10, 24, 15, 26, 40, 20); flatRoof(m, 10, 24, 26, 40, 20, pal);   // the upper storey: the operators' room
+  stripWin(m, 8, 32, 43, 6, 10);
+  for (const x of [8, 12, 16, 20, 24, 28, 32]) m.line(x, 17, 16, x, 17, 24 + (x % 8 ? 2 : 6), '#2a2a26', M_METAL);   // whip antennas
+  // the mast: a lattice tower at the back right, four arms with insulators near the top, a cage aerial
+  latticeV(m, 39, 8, 1, 50, ST);
+  for (const z of [30, 44]) for (const [dx, dy] of [[-5, 0], [5, 0], [0, -5], [0, 5]]) m.line(40, 9, z, 40 + dx, 9 + dy, z, ST, M_METAL);
+  for (const [dx, dy] of [[-5, 0], [5, 0], [0, -5], [0, 5]]) m.set(40 + dx, 9 + dy, 44, pal.main, M_MATTE);
+  for (let z = 46; z < 54; z++) for (const [dx, dy] of [[-1.5, 0], [1.5, 0], [0, -1.5], [0, 1.5]]) m.set(40 + dx, 9 + dy, z, z % 2 ? pal.main : '#c8c8c0', M_METAL);
+  m.set(40, 9, 54, '#ff4030', M_GLOW);
+  // a link dish on a bracket over the door
+  m.box(36, 30, 10, 38, 32, 18, ST, M_METAL);
+  for (let a = 0; a < 12; a++) { const r = 3.5, an = a / 12 * Math.PI * 2; m.set(38.6, 31 + Math.cos(an) * r, 20 + Math.sin(an) * r, '#c8c8c0', M_METAL); }
+  m.box(38, 29, 18, 39, 33, 22, '#a8aaa4', M_METAL);
+  // a cable reel and a generator box by the door
+  m.cylX(38, 42, 40, 4, 3, '#6a4a2a', M_ROUGH);
+  m.box(36, 36, 1, 44, 44, 6, '#4a5040', M_METAL);
+  return m;
+}
+// Trade Depot (Rebels): a 3x2 market yard of converted containers. Two containers side by side with their ends cut open under
+// a patched canvas awning on scaffold poles, a third set crosswise as the trading counter, crates and sacks in the yard, a heap
+// of spare wheels and parts, a hand-painted sign board in the side's colour and a hand cart.
+function tradeDepotModel(pal) {
+  const m = new VModel(-2, -2, 74, 50, 30);
+  slabV(m, 0, 0, 72, 48, '#7a6a50');
+  rbDirt(m, 0, 0, 72, 48, [20, 52]);
+  rbBox(m, 3, 3, 1, 21, 13, 11, RB_C.rust);   // the containers, ends open
+  rbBox(m, 3, 15, 1, 21, 25, 11, '#3f5a6a');
+  m.clear(20, 4, 1, 22, 12, 10); m.clear(20, 16, 1, 22, 24, 10);
+  m.box(19, 4, 1, 20, 12, 10, '#231e18'); m.box(19, 16, 1, 20, 24, 10, '#231e18');
+  rbBox(m, 46, 4, 1, 56, 26, 10, RB_C.scrap);   // the counter container, crosswise, with a hatch cut in its side
+  m.clear(45, 9, 4, 47, 21, 9); m.box(46, 9, 4, 47, 21, 4.6, '#6a5238');
+  m.box(44, 8, 9, 47, 22, 9.6, pal.main, M_MATTE);   // its hatch flap in the side's colour
+  // the canvas awning on scaffold poles between them, patched
+  rbCanopy(m, 22, 4, 44, 26, 15, [[23, 5], [43, 5], [23, 25], [43, 25]]);
+  m.paint(28, 10, 12, 33, 15, 16, () => '#7a6a48'); m.paint(36, 18, 12, 40, 22, 16, () => pal.dark || pal.main);
+  // goods in the yard: crates, sacks, drums
+  for (const [x, y, h, col] of [[26, 30, 5, '#8a6a42'], [32, 31, 4, '#7a5a38'], [26, 36, 3, '#9a7a4a'], [58, 30, 6, RB_C.can]]) m.box(x, y, 1, x + 5, y + 5, 1 + h, col, M_ROUGH);
+  rbBags(m, [[40, 33], [43, 33], [41.5, 36], [44, 36]], 1.8);
+  for (const [x, y] of [[62, 6], [66, 6]]) m.cylZ(x, y, 1, 8, 1.8, '#4a5a3a', M_METAL);
+  // spare wheels and parts on the left
+  for (const [x, y, n] of [[6, 36, 3], [12, 40, 2]]) for (let z = 0; z < n; z++) m.cylZ(x, y, 1 + z * 2, 3 + z * 2, 3, '#2a2a26', M_ROUGH);
+  m.box(4, 28, 1, 14, 32, 3, RB_C.scrap, M_METAL); m.box(15, 42, 1, 20, 46, 4, '#4a4c46', M_METAL);
+  // the sign board on two posts in the side's colour, a white stripe of lettering, and a hand cart
+  m.line(60, 40, 1, 60, 40, 14, RB_C.wood); m.line(70, 40, 1, 70, 40, 14, RB_C.wood);
+  m.box(59, 39.5, 9, 71, 40.5, 14, pal.main, M_MATTE);
+  m.paint(60, 39.5, 11, 70, 40.5, 12, (x) => (x % 2 ? C.white : undefined));
+  m.box(50, 36, 2, 56, 40, 4, RB_C.wood); m.cylY(35.5, 36.5, 53, 2, 1.8, '#2a2a26', M_ROUGH); m.cylY(39.5, 40.5, 53, 2, 1.8, '#2a2a26', M_ROUGH);
+  return m;
+}
+// A Signals Operator's field terminal (art.js, beside an operator set up or setting up): a radio case on the ground with a small
+// dish on a tripod; `on`, its lamp lit.
+function sigTerminalModel(on) {
+  const m = new VModel(-6, -6, 6, 6, 12);
+  m.box(-3, -2, 0, 2, 2, 3, '#4a5440', M_METAL); m.box(-3, -2, 3, 2, 2, 3.5, '#2f352a', M_METAL);
+  m.set(1, -2.2, 2.5, on ? '#7dff6a' : '#6a3a2a', on ? M_GLOW : M_MATTE);
+  for (const [x, y] of [[3, -3], [5, 1], [2, 2]]) m.line(x, y, 0, 3.5, -0.5, 7, '#2a2a26', M_METAL);
+  for (let a = 0; a < 10; a++) { const an = a / 10 * Math.PI * 2; m.set(4 + Math.cos(an) * 0.6, -0.5 + Math.cos(an) * 2.2, 9 + Math.sin(an) * 2.2, '#c8c8c0', M_METAL); }
+  return m;
+}
+REBEL_MODELS.tradedepot = (pal) => tradeDepotModel(pal);
+STRUCTURES.supplypad = (pal) => supplyPadModel(pal);
+STRUCTURES.sigbureau = (pal) => sigBureauModel(pal);
+STRUCTURES.tradedepot = (pal, faction, cameo) => REBEL_MODELS.tradedepot(pal, cameo);
 // The Route Post's canopy, frame k (0 still, 3 lifted furthest): drawn at the structure's corner like the War Factory's door.
 function routeCanopySprite(faction, k) {
   const pal = palFor(faction);

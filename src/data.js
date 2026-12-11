@@ -199,6 +199,13 @@ const UNIT_DEFS = {
   // Its own figure (models.js infModel). Ambush Salvo (PLAYTEST CANDIDATE, off in the baseline): with `ambush: { rest: 10, gap:
   // 0.35 }` its first ground shot after `rest` s without firing is a pair of rockets (world.js shoot); RC_AMBUSH holds the values
   // the tests switch on (tools/sim/rebels-drop.js).
+  // Signals Operator (Soviets, round 17, PRIVATE; income.js): unarmed. Standing still, they set up a field terminal (SIGNALS.setup s)
+  // and earn SIGNALS.rate credits a second while their side has a Signals Bureau and power; moving packs it up. At most 4 a side,
+  // queued ones counted.
+  sigop: {
+    name: 'Signals Operator', cls: 'inf', cat: 'infantry', producer: 'barracks', req: ['sigbureau'], factions: ['soviets'], look: 'signals',
+    cost: 250, hp: 40, armor: 'inf', speed: 30, sight: 5, r: 5, max: 4, signals: true,
+  },
   rcrew: {
     name: 'Rocket Crew', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['rebels'], look: 'rocket',
     cost: 250, hp: 35, armor: 'inf', speed: 32, sight: 5, r: 5,
@@ -487,6 +494,18 @@ const BUILD_DEFS = {
   // has uncovered, away from enemy structures (canPlace `route`). At most `max` a side.
   // Operations Compound (Rebels): their tech building, in place of a Radar Dome (no radar: that is the Radar Truck); opens the Mortar Truck.
   ops:      { name: 'Operations Compound', w: 2, h: 2, hp: 900, power: 0, cost: 900, req: ['factory'], factions: ['rebels'], sight: 6 },
+  // Secondary income (round 17, PRIVATE playtest values; income.js): ordinary credits without ore, about $600 a minute each at full
+  // operation. One a side (`max`). The first payout only after a full cycle. `income` is read by income.js.
+  // Supply Drop Pad (Allies): a cargo plane brings $500 every 50 s (paid when the crate lands on the pad; shot down, nothing);
+  // its timer stops while the side is short of power.
+  supplypad: { name: 'Supply Drop Pad', w: 3, h: 3, hp: 800, power: -40, cost: 2000, req: ['tech', 'airfield'], factions: ['allies'], max: 1, sight: 5,
+              income: { kind: 'drop', pay: 500, every: 50 } },
+  // Signals Bureau (Soviets): trains the Signals Operators (Barracks, up to 4 a side) whose field terminals earn $2.50 a second each.
+  sigbureau: { name: 'Signals Bureau', w: 2, h: 2, hp: 700, power: -30, cost: 1200, req: ['tech'], factions: ['soviets'], max: 1, sight: 6,
+              income: { kind: 'signals' } },
+  // Trade Depot (Rebels): $250 every 25 s; no power, aircraft or truck.
+  tradedepot: { name: 'Trade Depot', w: 3, h: 2, hp: 900, power: 0, cost: 2000, req: ['ops', 'depot'], factions: ['rebels'], max: 1, sight: 5,
+              income: { kind: 'trade', pay: 250, every: 25 } },
   route:    { name: 'Route Post',   w: 2, h: 2, hp: 600, power: -10, cost: 500, req: ['barracks'], factions: ['rebels'], route: true, max: 2, sight: 5 },
   turret:   { name: 'Gun Turret',   w: 1, h: 1, hp: 450,  power: -40, cost: 600,  req: ['barracks'], factions: ['allies'], defense: true,
               weapon: { dmg: 40, rof: 1.4, range: 165, wh: 'AP', proj: 'shell', needsPower: true } },

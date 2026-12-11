@@ -1278,14 +1278,16 @@ function draw() {
       const selSet = new Set(G.selection), visK = UNITVIS.infK();   // (a big selection: includes() for every thing in view added up; visK: soldiers' drawn size)
       // (one pass over the things: the research, capture and PRIMARY bars below are picked out here and drawn after, in
       // the same order as before, when each had a pass of its own)
-      const labs = labsOf(G.teams[G.me]), techs = [], caps = [], prims = [];
+      const labs = labsOf(G.teams[G.me]), techs = [], caps = [], prims = [], incs = [], sigs = [];
       for (const e of G.entities) {
         if (!inView(e) || !visibleToPlayer(e)) continue;
         if (e.kind === 'bld' && e.alive) {
           if (labs[e.id] && e.team === G.me && e.buildT >= 1) techs.push(e);
           if (e.capture > 0) caps.push(e);
           if (e.primary && e.team === G.me) prims.push(e);
+          if (e.def.income && e.team === G.me && e.buildT >= 1) incs.push(e);   // (round 17: income.js incLabel)
         }
+        if (e.type === 'sigop' && e.team === G.me && e.sig && e.sig.st !== 'off') sigs.push(e);
         const sel = selSet.has(e);
         const recent = G.t - e.hitT < 3;
         if (e.rank && e.kind === 'unit') drawRank(v, e);
@@ -1323,6 +1325,27 @@ function draw() {
         v.font = 'bold 7px monospace'; v.textAlign = 'center'; v.textBaseline = 'middle';
         v.fillStyle = 'rgba(0,0,0,0.65)'; v.fillRect(tx - 18, ty - 4.5, 36, 9);
         v.fillStyle = '#f2d24a'; v.fillText('PRIMARY', tx, ty + 0.5);
+      }
+      // Secondary income (round 17, income.js): a gunmetal plate under each of this side's income structures, its next payout or
+      // state; and over each Signals Operator setting up (amber) or on the air (green), a small mast mark. Owner only.
+      for (const e of incs) {
+        const L = incLabel(e);
+        if (!L) continue;
+        const [tx, ty] = toView(...hillPt(e.cx * CELL + e.w * CELL / 2, e.cy * CELL + e.h * CELL - 3));
+        v.font = 'bold 7px monospace'; v.textAlign = 'center'; v.textBaseline = 'middle';
+        const w = Math.max(v.measureText(L.main).width, L.sub ? v.measureText(L.sub).width : 0) + 8, h = L.sub ? 18 : 10, y0 = ty + 2;
+        v.fillStyle = 'rgba(24,28,32,0.86)'; v.fillRect(tx - w / 2, y0, w, h);
+        v.strokeStyle = '#59646c'; v.lineWidth = 1; v.strokeRect(tx - w / 2 + 0.5, y0 + 0.5, w - 1, h - 1);
+        v.fillStyle = L.col; v.fillText(L.main, tx, y0 + 5.5);
+        if (L.sub) { v.fillStyle = '#9be36b'; v.fillText(L.sub, tx, y0 + 13.5); }
+      }
+      for (const e of sigs) {
+        const [ux, uy] = unitSpot(e, 8 * INF_SCALE * visK), on = e.sig.st === 'on', x = Math.round(ux + 5), y = Math.round(uy - 12);
+        v.fillStyle = 'rgba(0,0,0,0.7)'; v.fillRect(x - 3, y - 4, 7, 9);
+        v.fillStyle = on ? '#7dff6a' : '#ffb02e';
+        v.fillRect(x, y - 2, 1, 6); v.fillRect(x - 2, y + 3, 5, 1);   // a mast on its base
+        if (on ? Math.floor(G.t * 2) % 2 : true) { v.fillRect(x - 2, y - 3, 1, 2); v.fillRect(x + 2, y - 3, 1, 2); }   // its signal, blinking on the air
+        else { v.fillRect(x - 1, y - 3, 3, 1); }
       }
       // Kill bounties (world.js bountyText): "+$n" in green, rising and fading over 1.6 s, upright on screen.
       for (const c of CASH_FX) {

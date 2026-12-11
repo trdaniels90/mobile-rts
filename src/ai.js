@@ -67,8 +67,8 @@ function aiNextStructure(team, c, slot = 'structure') {
   const fast = A.econ.fast;   // Normal and Hard: the second refinery straight after the Barracks
   const wants = [
     ['refinery', 1], ['barracks', 1], ['refinery', fast ? 2 : 1],
-    [antiInf, Math.min(1, capInf)], ['factory', 1], [defense, Math.min(1, capMain)], ['refinery', 2], ['dome', 1], ['ops', 1], ['depot', 1], ['route', 2],
-    ['naval', 1], ['tech', 1], ['helipad', 1], [antiInf, Math.min(2, capInf)], [defense, Math.min(2, capMain)], [aa, Math.min(1, aaWant)], ['airfield', 1],
+    [antiInf, Math.min(1, capInf)], ['factory', 1], [defense, Math.min(1, capMain)], ['refinery', 2], ['dome', 1], ['ops', 1], ['depot', 1], ['tradedepot', 1], ['route', 2],
+    ['naval', 1], ['tech', 1], ['sigbureau', 1], ['helipad', 1], [antiInf, Math.min(2, capInf)], [defense, Math.min(2, capMain)], [aa, Math.min(1, aaWant)], ['airfield', 1], ['supplypad', 1],
     ['factory', 2], [defense, Math.min(3, capMain)], [aa, aaWant], ['refinery', 3], [defense, Math.min(4, capMain)],
     ['refinery', A.econ.refineries],
   ];
@@ -1644,6 +1644,15 @@ function aiIsleRun(team, c) {
     if (!(R.fob && R.fob.alive)) fail('outpost lost');
   }
 }
+// Signals Operators (round 17, income.js): once its Signals Bureau stands, the computer trains them one at a time to the cap,
+// keeping a reserve for the army; they stand where they come out (their rally) and set up there. The others' income buildings are
+// in aiNextStructure's list (Trade Depot after the Service Depot, Signals Bureau after the Tech Center, Supply Drop Pad after the
+// Airfield).
+function aiSignals(team) {
+  if (!available(team, 'sigop') || unitCount(team, 'sigop') >= SIGNALS.max) return;
+  if ((team.queues.infantry || []).some((i) => i.type === 'sigop')) return;
+  if (team.credits >= UNIT_DEFS.sigop.cost + 500) startProduction(team, 'sigop');
+}
 function aiThink(team) {
   aiBridges(team);
   aiApcs(team);
@@ -1658,6 +1667,7 @@ function aiThink(team) {
   aiPincer(team);
   aiSquads(team);
   if (team.faction === 'rebels') aiRoute(team);
+  if (team.faction === 'soviets') aiSignals(team);   // (round 17: income.js)
   if (enemyUnitsOf(team.id).some((u) => u.cls === 'air' && !u.def.scripted)) team.sawAir = true;
   const b2 = aiOf(team).planner ? aiBase2(team) : null;
   const rebuilding = aiRebuild(team, c);
