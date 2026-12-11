@@ -12,7 +12,7 @@ create table if not exists public.matches (
   id          uuid primary key,
   device_id   uuid not null,                         -- random per device, kept in localStorage; never readable
   mode        text not null default 'skirmish' check (mode in ('skirmish', 'pve', 'pvp')),   -- skirmish: one player against the computer
-  side        text not null check (side in ('allies', 'soviets')),
+  side        text not null check (side in ('allies', 'soviets', 'rebels')),
   difficulty  text check (difficulty in ('easy', 'normal', 'hard')),                         -- null in PvP
   opponent    text check (char_length(opponent) <= 20),  -- PvP: the other player's name
   version     text check (char_length(version) <= 32),
