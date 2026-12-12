@@ -333,8 +333,8 @@ if (on('sweep')) {
 // --- 7. Auxiliary Rocket Rack (test variant) -----------------------------------------------------------------------------------
 if (on('rack')) {
   world('rebels', 'allies', 1100);
-  const off = JSON.parse(run(`JSON.stringify({ tests: G.tests.rack, block: researchBlock(A, 'rack'), start: startResearch(A, 'rack') })`));
-  ok(!off.tests && off.block === 'Not for this side' && off.start === 'Not available', 'off by default: not offered, cannot be started');
+  const off = JSON.parse(run(`JSON.stringify({ tests: G.tests.rack, on: researchOn(UPGRADES.rack), test: !!UPGRADES.rack.test })`));
+  ok(off.tests && off.on && !off.test, 'on by default (2026-12-12): offered to the Rebels without ?rack=1');
   // Duels: `n` Scrapjaws (cannon only, or with the rack) against a target group 95 px away, both holding their ground; time to destroy it and Scrapjaws lost.
   const duel = (rack, foe, n, m, seed) => {
     world('rebels', 'allies', seed);

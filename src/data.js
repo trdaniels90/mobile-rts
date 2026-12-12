@@ -707,8 +707,8 @@ const UPGRADES = {
              desc: 'Skirmishers and Scrapjaws mend 1% of their health a second after 8 s without firing or being hit. The Service Depot stays faster; elite vehicles keep their own faster mending.' },
   sweep: { name: 'Radar Sweep', cost: 800, time: 30, factions: ['rebels'], at: 'factory', req: ['ops'], power: 'sweep',
            desc: 'While a Radar Truck lives, sweep a 6-cell circle anywhere. Live sight: for 5 s you and your allies see units moving there. Exploration: the ground and buildings there stay mapped for good after that (shown as last seen, as anywhere you have scouted). 90 s cooldown for the whole side; it pauses while no Radar Truck is left.' },
-  rack: { name: 'Auxiliary Rocket Rack', cost: 800, time: 30, factions: ['rebels'], at: 'factory', req: ['ops'], test: 'rack', fx: { rack: 1 }, units: ['scrapjaw'],
-          desc: 'TEST VARIANT: Scrapjaws carry a slow-reloading rocket beside the cannon, for vehicles and structures. Existing and future Scrapjaws.' },
+  rack: { name: 'Auxiliary Rocket Rack', cost: 800, time: 30, factions: ['rebels'], at: 'factory', req: ['ops'], fx: { rack: 1 }, units: ['scrapjaw'],
+          desc: 'Scrapjaws carry a slow-reloading rocket beside the cannon (40 damage every 8 s), for vehicles and structures. Existing and future Scrapjaws.' },
 };
 // Completed research is kept for the battle even if its building or every Tech Center is lost (2026-12-08 brief; until then the
 // owner's 2026-11-17 rule cleared every upgrade with the last Tech Center). false brings the old rule back.
@@ -721,14 +721,15 @@ function catOf(type) { return UNIT_DEFS[type] ? UNIT_DEFS[type].cat : BUILD_DEFS
 const isBuildCat = (cat) => cat === 'structure' || cat === 'defense';
 
 for (const [k, d] of Object.entries(UNIT_DEFS)) d.type = k;
-// Auxiliary Rocket Rack (Round 12, PRIVATE TEST VARIANT, off unless RESEARCH_TEST.rack): the Scrapjaw with a slow-reloading rocket
+// Auxiliary Rocket Rack (Round 12; in the normal game, skirmish and online, since Taylor's 2026-12-12 go): the Scrapjaw with a slow-reloading rocket
 // beside its cannon (`noInf`: vehicles and structures only). Not buildable on its own: a Scrapjaw of a side that researched `rack`
 // takes this def (world.js rackDef), keeping its type, name and model. The standard cannon-only Scrapjaw stays the default.
 // Round 14: the candidate is 40 damage every 8 s (it was 60 / 6 s; research13 keeps both for comparison).
 UNIT_DEFS.scrapjawR = Object.assign({}, UNIT_DEFS.scrapjaw, { factions: [], rack: true,
   weapon2: { dmg: 40, rof: 8, range: 130, wh: 'AT', proj: 'rocket', noInf: true } });
 UNIT_DEFS.scrapjawR.type = 'scrapjaw';
-// Private test variants of research, off by default (Taylor approves before any is on): `?rack=1` in the address turns the rack on.
+// Private test variants, off by default (Taylor approves before any is on). `rack` is no longer one (on for everyone since
+// 2026-12-12); the flag stays so old playtest links still load.
 const RESEARCH_TEST = { rack: typeof location !== 'undefined' && /[?&]rack=1\b/.test(location.search || ''),
   // Round 15 (private swapped-start playtests, skirmish against the computer only): `?pstart=0` puts you in the first half of the
   // map's start positions (Copper Bluffs: the north-west start, cell 34,34), `?pstart=1` the second (79,82); no flag: random as ever.

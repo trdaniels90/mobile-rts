@@ -100,7 +100,7 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
   // return), and G.clearSky stops the passing storms (stormLevel). Winter maps keep their snowy ground.
   G.weather = null;
   G.clearSky = true;
-  G.tests = { rack: !!RESEARCH_TEST.rack };   // (Round 12 private test variants: data.js RESEARCH_TEST; saved with the battle)
+  G.tests = { rack: true };   // (Round 12 test variants, saved with the battle; the rack is on for everyone since 2026-12-12)
 
   if (empty) { G.explore = true; for (const t of G.teams) t.isAI = false; }
   else for (const team of G.teams) {
@@ -7066,7 +7066,7 @@ function applyResearch(team, id) {
 }
 
 // --- Round 12 research (private): effects beyond the hp / sight / train / rearm / repair ones above -----------------------------
-// A research with `test` (data.js RESEARCH_TEST: the Auxiliary Rocket Rack) is offered only while its test is on.
+// A research with `test` (data.js RESEARCH_TEST; none since the Rocket Rack went in, 2026-12-12) is offered only while its test is on.
 const researchOn = (up) => !up.test || !!(RESEARCH_TEST[up.test] || (G && G.tests && G.tests[up.test]));
 // The Scrapjaw with the test rocket rack (data.js UNIT_DEFS.scrapjawR), for a side that researched it; else null.
 function rackDef(team, type) { return type === 'scrapjaw' && team && team.upgrades && researchFx(team, type, 'rack') ? UNIT_DEFS.scrapjawR : null; }
