@@ -5768,3 +5768,10 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
 - Balance handoff labels the timing gap "time from map ore below 10% to first trade payout". Balance iteration stops until
   human results come back. Renderer captures (resident ETC, resident RGBA, noresident, control) handed to the RA2 renderer
   work; the iPhone check stays PENDING.
+- **Waiting for human results (Taylor, 2026-12-12).** `rebels-r21` is the private playtest baseline; the four-game kit runs in
+  both orders. No balance changes until Taylor supplies results. Trade Depot stays 25 s / $600/min; 175 s stays offline and
+  opt-in (`?tradeup=1`). When results arrive: pair each tester's income-on and income-off games on the same map and compare
+  defences lost, rebuild spending, units bought, crossings, key structures lost, ore delivered and secondary income. On
+  Copper Bluffs say whether the added income went into a counterattack, replaced defences, or was banked. Village is a
+  separate scenario (different opponent and save), never pooled with the Bluffs. The grey tile stays with the RA2 renderer
+  work; record the physical iPhone result separately when it comes. Release hold on all pushes, merges, deploys, publishing.
