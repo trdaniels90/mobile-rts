@@ -5792,3 +5792,24 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
   least two defences are up, to `econ.incMax` (Easy 1, Normal 2, Hard 3). data.js DIFFICULTY.
 - Online: the game server runs the same scripts, so it needs a redeploy with the release; release hold until Taylor approves.
 - Test: `tools/sim/income-stack-r22.js` (SCRIPTED checks pass; `ai` SIMULATED). income-r17.js and trade-startup-r19.js pass.
+
+## Round 23: unlimited income validated (2026-12-12, private, `rebels-art`)
+
+- **Tests:** `income-six-r23.js` (SCRIPTED: six of each source through the ordinary queue, 24 Operators, edge cases, save and
+  continue), `income-six-online-r23.js` (EMULATED: six sources a side on an in-process test server, host and guest, reconnect),
+  `ai-spend-r23.js` (SIMULATED diagnosis: every AI structure decision logged; what holds a rich side's spending back),
+  `income-stress-r23.js` (SIMULATED: Copper Bluffs bridge save, 1/3/6 sources defended or exposed, matched cash). All passed;
+  the AI never went over `incMax` in 12,604 logged decisions.
+- **Fix:** a Supply crate still falling when its pad is sold, destroyed or captured now counts as a missed delivery and gives
+  the "Supply delivery lost" notice (income.js `team.crates`, plain data). Nobody was ever paid for it; only the stat and the
+  notice were missing.
+- **Diagnosis (no change):** the late-game banked money is mostly the army cap by worth (Hard `armyWorth` 28,000, below
+  Normal's 45,000), with every structure built and income at its limit; units also wait at home for the planner's wave hold and
+  attack gap. The Easy/Normal/Hard 1/2/3 income limits are hard stops (`n(inc) < incMax`): whether they should be preferences is
+  Taylor's call.
+- **Flags, not changed:** Operators queued before a Bureau is lost still train if another Bureau stands (idle over the cap); the
+  Soviet AI can sit on low power with $0 after the ore runs out, idling its Operators.
+- **Recommendation to Taylor:** keep unlimited income and the rates; make Hard's spending ceiling the next AI change (army worth
+  cap at least Normal's) before touching the income thresholds.
+- The Round 22 human result is an early-stop comparison on the older one-source economy. Carried forward: physical iPhone check
+  PENDING, Twin Lakes capture failure, stale bake checks. Online needs a server redeploy under the release hold.
