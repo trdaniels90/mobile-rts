@@ -6024,3 +6024,23 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
 - **Measured** (`tools/sim/rebel-expansion.js <repo> sentinel`, 4 seeds): 6 Rocket Soldiers on 4 armoured targets for 30 s land
   3962 damage; with 1 Sentinel 3745 (6.5 of 10 tries hit), 2: 3572, 2 tuned: 3409. One Sentinel beats 5 Rifle Infantry (4/4,
   14% health left; a Skirmisher loses 0/4); it loses to a Light Tank and to an Allied helicopter (not a tank, not the AA).
+
+## Sandstorm Launcher (2026-12-12, not released, both modes; Rebel expansion)
+
+- **Taylor's brief:** a Rebel long-range missile truck, original art, distinct from the Soviet V2 and not making it obsolete.
+- **Values (data.js `sandstorm`):** $1200, 24 s, Vehicle Works + Operations Compound + Service Depot. 170 light, speed 44, turns
+  slowly (no turret: `fixed`). Sets up 3 s (V2 1.5), packs 2 s. One missile every 13 s (V2 7): 220 HE (V2 240), range 380 (V2 340),
+  dead zone 150 px (`minRange`), spread 46 (V2 12), blast 54 px (V2 30) with `falloff` 0.6 (40% at the edge; V2 85%), and soldiers
+  within 70% of the blast set on fire (`burn`, world.js setOnFire). The missile flies slower and higher (`proj: 'scud'`).
+- **Dead zone (world.js):** `acquire` skips targets inside a weapon's `minRange`; `engage` on one: ordered at it, the unit backs off
+  to minRange + 2 cells (a passable spot round the line from the target) and fires; otherwise it lets it go.
+- **Interception (world.js `lobIntercept`):** at three quarters of a V2's or Sandstorm's flight, the first hostile Sentinel within
+  1.5 x its interception radius of the landing point, off cooldown, has one try at half its chance (30%; 40% tuned). This also
+  touches the V2 (only Rebel Sentinels can do it).
+- **Look:** models.js `sandstormModel` (three-axle truck, square cab with a sand tarp, spare tyre, rust blast plate; a fat sand
+  missile with a chequered band on a lattice erector that stands nearly upright; outriggers down when raised). The flying missile
+  is drawn bigger and sand-coloured (ui.js drawShot); bigger launch flash and smoke, shake, a ring of fires and dust at impact.
+- **Computer:** the Rebels keep 2 (3 against infantry-heavy or turtling enemies) once they can build it.
+- **Measured** (`tools/sim/rebel-expansion.js <repo> sandstorm`, 4 seeds, same money: 2 Sandstorms v 3 V2s shelling unarmed
+  targets from 320 px): 12 Rifle Infantry cleared in 52 s (V2s 80 s); 6 light vehicles 36 s (39 s); 4 Medium Tanks 46 s (25.5 s);
+  an Allied War Factory 33 s (11 s). Two Sentinels under two Sandstorms for 90 s shot down 4.8 of 14 tries.

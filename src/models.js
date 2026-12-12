@@ -7910,6 +7910,50 @@ function sentinelRbTurret(pal) {
   m.line(-4, -2.5, 11.5, -1.6, 0, 13.3, '#3a3c38'); m.line(-4, 2.5, 11.5, -1.6, 0, 13.3, '#3a3c38');
   return m;
 }
+// Sandstorm Launcher (Rebels, 2026-12-12 expansion; original design): an old three-axle heavy truck, a square cab with a sand
+// tarp on the roof and a spare tyre behind it, a rust blast plate between cab and bed. On the bed one fat sand-coloured missile
+// (a chequered band, a dark nose, rust fins) on a lattice erector pivoting at the tail, lifted by a long ram: lying along the bed
+// pointing over the cab while driving, stood nearly upright to fire (SS_RAISE). up 0 to 1 in SS_STEPS looks; outriggers come
+// down once it starts to rise. Unlike the V2 (green rocket, low launch rail, six even wheels).
+const SS_RAISE = 1.32, SS_STEPS = 3;
+const ssLoaded = (u) => !(u && u.cd > 3);   // the next missile is on the erector for the last 3 s of the reload
+function sandstormModel(pal, loaded, up = 0) {
+  const m = new VModel(-17, -9, 17, 9, 36);
+  rbWheels(m, [-11, -7, 9], 6, 2.6, 2);
+  m.box(-15, -4, 2, 15, 4, 4, C.metal, M_METAL);                                       // chassis
+  m.box(9, -5.5, 4, 15, 5.5, 11, pal.main, M_METAL);                                   // square cab
+  m.box(14, -5, 4, 16, 5, 8, pal.dark, M_METAL); m.box(15.5, -4, 5, 16, 4, 7, '#2a2a24');   // snub hood, grille
+  m.box(15.5, -4, 7, 16, -3, 8, C.glow, M_GLASS); m.box(15.5, 3, 7, 16, 4, 8, '#3a3c38', M_METAL);   // one lamp lit, one dead
+  m.box(14, -4.5, 8, 15, 4.5, 10.5, C.glass, M_GLASS); m.box(10, -5.5, 8, 13, -5, 10.5, C.glass, M_GLASS); m.box(10, 5, 8, 13, 5.5, 10.5, C.glass, M_GLASS);
+  m.box(9, -5.5, 11, 15, 5.5, 12, RB_C.tarp, M_ROUGH); m.set(10, -5.5, 12, '#6f6448', M_ROUGH); m.set(14, 5, 12, '#6f6448', M_ROUGH);   // tarp on the roof
+  m.cylX(7.6, 9, 0, 8, 2.4, '#1f1f1c', M_ROUGH); m.cylX(7.6, 9, 0, 8, 1, C.wheel, M_METAL);   // spare tyre
+  m.box(7, -5, 4, 7.6, 5, 12, RB_C.rust, M_METAL); m.box(7, -5, 12, 7.6, -1, 13, RB_C.rustD, M_METAL);   // blast plate
+  m.box(-15, -5.5, 4, 7, 5.5, 5, RB_C.wood);                                          // the bed
+  m.box(-15, -5.5, 5, 7, -5, 6.5, RB_C.scrap, M_METAL); m.box(-15, 5, 5, 7, 5.5, 6.5, RB_C.rust, M_METAL);
+  m.box(-6, -5.5, 5, -2, -5, 6.5, pal.main, M_METAL);                                 // a plate in the side's colour
+  if (up > 0) for (const x of [-14, 4]) for (const y of [-1, 1]) {                    // outriggers down
+    m.box(x, y < 0 ? -9 : 5.5, 3, x + 1.5, y < 0 ? -5.5 : 9, 4, '#3a3c38', M_METAL);
+    m.box(x, y < 0 ? -9 : 8, 0, x + 1.5, y < 0 ? -8 : 9, 3, '#3a3c38', M_METAL);
+    m.box(x - 0.5, y < 0 ? -9.5 : 7.5, 0, x + 2, y < 0 ? -7.5 : 9.5, 0.6, '#2a2a26', M_METAL);
+  }
+  const RAIL = '#4a4632', th = up * SS_RAISE, cx = Math.cos(th), cz = Math.sin(th), px = -13, pz = 6.5, L = 19;
+  const at = (s, off) => [px + s * cx - off * cz, pz + s * cz + off * cx];
+  m.box(-15, -2.5, 4, -12, 2.5, 8, RAIL, M_METAL);                                    // pivot block
+  for (const y of [-1.8, 1.4]) { const [x0, z0] = at(0, 0), [x1, z1] = at(L - 3, 0); m.line(x0, y, z0, x1, y, z1, RAIL, M_METAL); }   // erector beams
+  for (let s = 2; s < L - 3; s += 3) { const [x0, z0] = at(s, 0), [x1, z1] = at(s + 1.5, 0); m.line(x0, -1.8, z0, x1, 1.4, z1, RAIL, M_METAL); }   // lattice
+  { const [x1, z1] = at(L * 0.45, 0); for (const y of [-0.8, 0.4]) m.line(2, y, 5, x1, y, z1, '#6a6448', M_METAL); }   // the ram
+  if (up <= 0) m.box(3, -2.5, 5, 5, 2.5, 7.5, RAIL, M_METAL);                          // travel cradle over the bed's front
+  if (loaded) {
+    for (let s = 0.5; s <= L; s += 0.35) {
+      const [x, z] = at(s, 2.6);
+      const band = s > L - 6 && s < L - 4 ? ((Math.floor(s * 2) % 2) ? '#1c1c1a' : '#e2dccb') : null;
+      m.ellipsoid(x, 0, z, 2.1, 2.1, 2.1, s > L - 2.5 ? '#4b4f3a' : band || '#c8b27a', M_METAL);
+    }
+    { const [x, z] = at(L + 1.1, 2.6); m.ellipsoid(x, 0, z, 1.2, 1.2, 1.2, '#4b4f3a', M_METAL); }
+    for (const [y, off] of [[-3.4, 2.6], [3.4, 2.6], [0, 6]]) { const [x0, z0] = at(0.5, off), [x1, z1] = at(4, off); m.line(x0, y, z0, x1, y, z1, RB_C.rust, M_METAL); }
+  }
+  return m;
+}
 // Command Carrier (Soviets): the eight-wheeled BTR hull without its gun turret, a raised command cabin with radio boxes, whip aerials,
 // and a telescopic mast that rises with a crossed antenna head when it is deployed (dep 0 to 1). A small red-starred pennant plate.
 function ccarModel(pal, dep) {
@@ -7972,6 +8016,7 @@ function hullSprite(u, pal) {
   if (d.draw === 'fob') return facingSprite('F' + key, () => fobModel(pal), u.face);
   if (d.draw === 'mcv') return facingSprite('M' + key, () => mcvModel(pal), u.face);
   if (d.draw === 'arty') return facingSprite('R' + key, () => artyModel(pal), u.face);
+  if (d.draw === 'sandstorm') { const loaded = ssLoaded(u), st = Math.round((u.setup || 0) * SS_STEPS); return facingSprite('Ss' + key + loaded + st, () => sandstormModel(pal, loaded, st / SS_STEPS), u.face); }
   if (d.draw === 'v2') { const loaded = !(u.cd > 1.2), st = Math.round((u.setup || 0) * V2_STEPS); return facingSprite('W' + key + loaded + st, () => v2Model(pal, loaded, st / V2_STEPS), u.face); }
   if (d.draw === 'harv') { const full = (u.load || 0) > d.capacity * 0.3; return facingSprite('V' + key + full, () => harvModel(pal, full), u.face); }
   if (d.draw === 'ship') return facingSprite('N' + key, () => shipModel(pal, d.type), u.face);

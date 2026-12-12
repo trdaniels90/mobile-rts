@@ -1182,17 +1182,19 @@ function draw() {
       }
       if (p.kind === 'lob') {
         v.fillStyle = 'rgba(0,0,0,0.3)'; v.fillRect(Math.round(p.gx - 1), Math.round(p.gy), 3, 2);   // shadow on the ground
-        if (p.style === 'v2') {
+        if (p.style === 'v2' || p.style === 'scud') {
           // The rocket, pointing along its flight as the camera sees it, with a flame at the tail. Drawn in screen pixels (standAt):
           // upright pixels have their positions turned and squashed like the ground, which laid the rocket on its side.
-          const L = 6, k0 = Math.min(1, p.t / p.dur), m = v.getTransform();
+          const scud = p.style === 'scud', L = scud ? 8 : 6, k0 = Math.min(1, p.t / p.dur), m = v.getTransform();
           const hAt = (k) => p.z * (1 - k) + p.h * 4 * k * (1 - k);
           const scr = (k) => { const [wx, wy] = liftPt(p.sx + (p.tx - p.sx) * k, p.sy + (p.ty - p.sy) * k, hAt(k)); return [m.a * wx + m.c * wy, m.b * wx + m.d * wy]; };
           const A = scr(Math.max(0, k0 - 0.03)), B = scr(Math.min(1, k0 + 0.03)), dl = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
           const bx = (B[0] - A[0]) / dl, by = (B[1] - A[1]) / dl, x = p.gx, y = p.gy;
           standAt(v, x, y, hAt(k0), () => {
-            v.fillStyle = 'rgba(255,170,60,0.8)'; v.fillRect(Math.round(x - bx * (L + 2) - 1), Math.round(y - by * (L + 2) - 1), 3, 3);
-            for (let i = -L; i <= L; i++) { v.fillStyle = i > L - 2 ? '#b8302a' : '#c9c7bd'; v.fillRect(Math.round(x + bx * i), Math.round(y + by * i), 2, 2); }
+            v.fillStyle = 'rgba(255,170,60,0.8)'; v.fillRect(Math.round(x - bx * (L + 2) - 1), Math.round(y - by * (L + 2) - 1), scud ? 4 : 3, scud ? 4 : 3);
+            if (scud) { v.fillStyle = 'rgba(255,230,140,0.9)'; v.fillRect(Math.round(x - bx * (L + 1)), Math.round(y - by * (L + 1)), 2, 2); }
+            const s = scud ? 3 : 2;
+            for (let i = -L; i <= L; i++) { v.fillStyle = scud ? (i > L - 2 ? '#4b4f3a' : i > L - 5 ? ((i & 1) ? '#1c1c1a' : '#e2dccb') : '#c8b27a') : i > L - 2 ? '#b8302a' : '#c9c7bd'; v.fillRect(Math.round(x + bx * i), Math.round(y + by * i), s, s); }
           });
         } else { v.fillStyle = '#2a2a24'; v.fillRect(Math.round(p.x - 1), Math.round(p.y - 1), 2, 2); }
         return;

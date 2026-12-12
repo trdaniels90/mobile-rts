@@ -2565,6 +2565,7 @@ function acquire(src, range, weapons, visible, favour) {
     if (visible && !visible(e)) continue;
     const d = distTo(src, e);
     if (d > range) continue;
+    if (weapons.every((w) => !w || (w.minRange && d < w.minRange))) continue;   // too close for a missile with a dead zone (the Sandstorm)
     if (!weapons.some((w) => w && canHit(w, e) && clearShot(src, e, w))) continue;   // behind a cliff
     let score = d;
     if (e.kind === 'bld') score += e.def.weapon ? 15 : 60;   // defences before harmless structures
@@ -3359,7 +3360,7 @@ function weaponSound(src, w) {
   if (w.proj === 'fireball') return 'flame';
   if (w.proj === 'shell') return src.kind === 'bld' ? 'turretGun' : w.twin ? 'cannonHeavy' : 'cannon';
   if (w.proj === 'artyshell') return 'cannonHeavy';
-  if (w.proj === 'v2') return 'missile';
+  if (w.proj === 'v2' || w.proj === 'scud') return 'missile';
   return w.proj;
 }
 
@@ -3460,19 +3461,20 @@ function fireWeapon(src, w, t, follow) {
     const tx = t.x + (Math.random() - 0.5) * 10, tgy = t.y + (Math.random() - 0.5) * 8;
     const d = Math.hypot(tx - src.x, tgy - src.y);
     G.projectiles.push({ kind: 'grenade', x: m.x, y: m.y, sx: m.x, sy: src.y, tx, ty: tgy, t: 0, dur: Math.max(0.35, d / 170), h: 14 + d * 0.18, z: src.y - m.y, w, from: src, team: src.team });
-  } else if (w.proj === 'artyshell' || w.proj === 'v2') {
+  } else if (w.proj === 'artyshell' || w.proj === 'v2' || w.proj === 'scud') {
     // Artillery shells and V2 rockets climb high and come down where the target stood, a little
     // off: they hit what is standing still and can miss what is moving.
     const sp = w.spread, tx = t.x + (Math.random() - 0.5) * sp, tgy = t.y + (Math.random() - 0.5) * sp * 0.7;
-    const d = Math.hypot(tx - src.x, tgy - src.y), v2 = w.proj === 'v2';
-    G.projectiles.push({ kind: 'lob', style: w.proj, x: m.x, y: m.y, sx: m.x, sy: src.y, tx, ty: tgy, t: 0, dur: Math.max(0.6, d / (v2 ? 150 : 230)),
-      h: 30 + d * (v2 ? 0.5 : 0.32), z: src.y - m.y, w, from: src, team: src.team, smokeT: 0 });
+    const d = Math.hypot(tx - src.x, tgy - src.y), scud = w.proj === 'scud', v2 = w.proj === 'v2' || scud;   // (the Sandstorm's missile: slower and higher)
+    G.projectiles.push({ kind: 'lob', style: w.proj, x: m.x, y: m.y, sx: m.x, sy: src.y, tx, ty: tgy, t: 0, dur: Math.max(0.6, d / (scud ? 120 : v2 ? 150 : 230)),
+      h: 30 + d * (scud ? 0.7 : v2 ? 0.5 : 0.32), z: src.y - m.y, w, from: src, team: src.team, smokeT: 0 });
     if (!v2) G.effects.push({ type: 'smoke', x: m.x, y: m.y + m.h, lift: m.h, r: 4, t: 0, life: 0.8, alpha: 0.5, color: '#c9c7c0', vy: -8 });   // muzzle smoke
     else {
       // Launch: flame and a great cloud of exhaust billowing out behind and around the truck.
       const bx = Math.cos(src.face), by = Math.sin(src.face);
-      G.effects.push({ type: 'expl', x: src.x - bx * 10, y: src.y - by * 10, lift: 6, size: 7, t: 0, life: 0.35, seed: (Math.random() * 1e6) | 0 });
-      for (let i = 0; i < 14; i++) {
+      G.effects.push({ type: 'expl', x: src.x - bx * 10, y: src.y - by * 10, lift: 6, size: scud ? 10 : 7, t: 0, life: scud ? 0.5 : 0.35, seed: (Math.random() * 1e6) | 0 });
+      if (scud) hooks.shake(src.x, src.y, 1.2);
+      for (let i = 0; i < (scud ? 24 : 14); i++) {
         const a = Math.atan2(-by, -bx) + (Math.random() - 0.5) * 2.2, sp = 14 + Math.random() * 30;
         G.effects.push({ type: 'smoke', x: src.x - bx * 10 + (Math.random() - 0.5) * 6, y: src.y - by * 10 + (Math.random() - 0.5) * 4, r: 4 + Math.random() * 3, t: -i * 0.04,
           life: 2 + Math.random() * 1.2, alpha: 0.6, color: '#c9c7c0', vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6 - 3, drag: 1.4 });
@@ -3580,9 +3582,11 @@ function updateProjectiles(dt) {
       p.x = p.gx; p.y = p.gy - (p.z * (1 - k) + p.h * 4 * k * (1 - k));
       p.a = Math.atan2(p.y - py, p.x - px);
       if ((p.smokeT -= dt) <= 0) {
-        p.smokeT = p.style === 'v2' ? 0.025 : 0.07;
-        G.effects.push({ type: 'smoke', x: p.x, y: p.gy, lift: p.gy - p.y, r: p.style === 'v2' ? 3.2 : 1.4, t: 0, life: p.style === 'v2' ? 2.6 : 0.6, alpha: p.style === 'v2' ? 0.55 : 0.3, color: '#c9c7c0', vx: p.style === 'v2' ? 2 : 0, vy: p.style === 'v2' ? -2 : 0 });
+        const big = p.style === 'v2' || p.style === 'scud';
+        p.smokeT = big ? 0.025 : 0.07;
+        G.effects.push({ type: 'smoke', x: p.x, y: p.gy, lift: p.gy - p.y, r: p.style === 'scud' ? 4 : big ? 3.2 : 1.4, t: 0, life: p.style === 'scud' ? 3.2 : big ? 2.6 : 0.6, alpha: big ? 0.55 : 0.3, color: '#c9c7c0', vx: p.style === 'v2' ? 2 : 0, vy: p.style === 'v2' ? -2 : 0 });
       }
+      if (k >= 0.75 && !p.ict && (p.style === 'v2' || p.style === 'scud')) { p.ict = true; if (G.escorts && G.escorts.length && lobIntercept(p)) continue; }
       if (k >= 1) { p.dead = true; lobBlast(p); }
       continue;
     }
@@ -3839,17 +3843,25 @@ function grenadeBlast(p) {
 
 // An artillery shell or V2 rocket coming down: a big blast that hurts everything around it.
 function lobBlast(p) {
-  const { tx: x, ty: y, w } = p, v2 = p.style === 'v2';
+  const { tx: x, ty: y, w } = p, scud = p.style === 'scud', v2 = p.style === 'v2' || scud;
   hooks.sfx(v2 ? 'explodeVeh' : 'hitMed', x, y);
-  G.effects.push({ type: 'expl', x, y: y - 4, size: v2 ? 18 : 11, t: 0, life: v2 ? 0.9 : 0.6, seed: (Math.random() * 1e6) | 0, debris: true });
-  if (v2) hooks.shake(x, y, 2.5);
-  scorch(G.tctx, x, y, v2 ? 13 : 8, (Math.random() * 1e6) | 0);
-  craterAt(x, y, v2 ? 9 : 5);
-  const from = p.from || null;
+  G.effects.push({ type: 'expl', x, y: y - 4, size: scud ? 24 : v2 ? 18 : 11, t: 0, life: scud ? 1.1 : v2 ? 0.9 : 0.6, seed: (Math.random() * 1e6) | 0, debris: true });
+  if (v2) hooks.shake(x, y, scud ? 3.2 : 2.5);
+  scorch(G.tctx, x, y, scud ? 18 : v2 ? 13 : 8, (Math.random() * 1e6) | 0);
+  craterAt(x, y, scud ? 11 : v2 ? 9 : 5);
+  if (scud) for (let i = 0; i < 14; i++) {   // the Sandstorm's fuel: a ring of fires and a wall of dust rolling out
+    const a = Math.random() * Math.PI * 2, r = Math.random() * w.splash * 0.75;
+    G.effects.push({ type: 'fire', x: x + Math.cos(a) * r, y: y + Math.sin(a) * r * 0.7, t: -i * 0.05, life: 1.6 + Math.random() * 1.8 });
+    G.effects.push({ type: 'smoke', x: x + Math.cos(a) * r, y: y + Math.sin(a) * r * 0.7, r: 5 + Math.random() * 4, t: -0.1 - i * 0.03, life: 2.6 + Math.random(), alpha: 0.45, color: '#b9a57a', vx: Math.cos(a) * 26, vy: Math.sin(a) * 16, drag: 1.2 });
+  }
+  const from = p.from || null, fall = w.falloff !== undefined ? w.falloff : v2 ? V2_FALLOFF : 0.65;
   for (const e of G.entities) {
     if (!e.alive || !hostile(e.team, p.team) || isAirborne(e)) continue;
     const d = distTo({ x, y }, e);
-    if (d < w.splash) damage(e, w.dmg * (1 - d / w.splash * (v2 ? V2_FALLOFF : 0.65)), w.wh, from, { x, y }, true);
+    if (d < w.splash) {
+      damage(e, w.dmg * (1 - d / w.splash * fall), w.wh, from, { x, y }, true);
+      if (w.burn && e.alive && e.kind === 'unit' && e.cls === 'inf' && !e.inHouse && d < w.splash * w.burn && !G.remote) setOnFire(e, from && from.alive ? from : null);
+    }
   }
   houseBlast(x, y, w.splash, w.dmg, w.wh, from);
 }
@@ -4995,6 +5007,16 @@ function engage(u, t, dt) {
   }
   // In reach but behind a cliff: a unit that picked it itself lets it go; ordered at it (or at a structure), it goes round
   // (u.round: the target it is going round to, so the way round taking it out of reach does not turn it back).
+  if (w.minRange && d < w.minRange) {   // inside its dead zone (the Sandstorm): ordered at it, it backs off to firing distance; else it lets it go
+    if (!(u.order && u.order.type === 'attack' && u.order.target === t)) { u.target = null; return; }
+    const a = Math.atan2(u.y - t.y, u.x - t.x), R = w.minRange + CELL * 2;
+    for (const k of [0, 0.6, -0.6, 1.2, -1.2]) {
+      const x = t.x + Math.cos(a + k) * R, y = t.y + Math.sin(a + k) * R;
+      if (x > 0 && y > 0 && x < WORLD && y < WORLD && passableAt(x, y)) { if (!u.needPath && (!u.dest || Math.hypot(u.dest.x - x, u.dest.y - y) > 40)) goTo(u, x, y); break; }
+    }
+    followPath(u, dt);
+    return;
+  }
   const blocked = (d <= wRange(u, w) || u.round === t.id) && !clearShot(u, t, w);
   if (!blocked) u.round = null;
   if (blocked) {
@@ -7138,6 +7160,26 @@ function escortStep(p, t) {
     p.dead = true; t.saveT = G.t + I.lock;
     G.rfx.intHit = (G.rfx.intHit || 0) + 1;
     impact('flak', p.x, p.y, true, projH(p));
+    return true;
+  }
+  return false;
+}
+// A V2 or Sandstorm missile coming down (three quarters of its flight): the first hostile Sentinel within 1.5 x its interception
+// radius of where it will land, its reload over, has one try at half its chance; a miss spends its reload too. True: shot down
+// (it bursts in the air, harmless).
+function lobIntercept(p) {
+  for (const s of G.escorts) {
+    let I = s.def.intercept;
+    if (!s.alive || G.t < (s.icd || 0) || !hostile(p.team, s.team) || Math.hypot(p.tx - s.x, p.ty - s.y) > I.r * 1.5) continue;
+    if (I.up && researchFx(G.teams[s.team], s.type, 'intercept')) I = { ...I, ...I.up };
+    s.icd = G.t + I.cd; s.tface = Math.atan2(p.gy - s.y, p.gx - s.x); s.shotAt = G.t; s.fireT = 0.1;
+    hooks.sfx('flak', s.x, s.y);
+    (G.rfx || (G.rfx = {})).lobTry = (G.rfx.lobTry || 0) + 1;
+    if (Math.random() >= I.chance * 0.5) return false;
+    G.rfx.lobHit = (G.rfx.lobHit || 0) + 1;
+    p.dead = true;
+    G.effects.push({ type: 'expl', x: p.gx, y: p.gy, lift: p.gy - p.y, size: 9, t: 0, life: 0.5, seed: (Math.random() * 1e6) | 0 });
+    hooks.sfx('hitMed', p.gx, p.gy);
     return true;
   }
   return false;

@@ -1886,6 +1886,7 @@ function aiThink(team) {
     const supMax = k.turtle ? 8 : k.inf ? 6 : 4;
     if (available(team, sup) && (c[sup] || 0) < supMax) opts.push(sup);
     if (available(team, sup) && (c[sup] || 0) < supMax && (k.turtle || k.inf)) opts.push(sup, sup);
+    if (available(team, 'sandstorm') && (c.sandstorm || 0) + vq.filter((i) => i.type === 'sandstorm').length < (k.turtle || k.inf ? 3 : 2)) opts.push('sandstorm');   // (Rebels, 2026-12-12: a couple of Sandstorms for sieges and crowds)
     // Top-tier units wait for a Tech Center: until then a Mammoth Tank is a Heavy Tank.
     const pick = opts[Math.floor(Math.random() * opts.length)];
     startProduction(team, available(team, pick) ? pick : pick === 'mammoth' ? 'htank' : team.faction === 'rebels' ? 'scrapjaw' : 'mtank');

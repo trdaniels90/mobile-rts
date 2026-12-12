@@ -256,6 +256,19 @@ const UNIT_DEFS = {
     cost: 550, hp: 120, armor: 'light', speed: 60, turn: 2.4, sight: 5, r: 8, size: { len: 18, wid: 12, tur: 0, barrel: 11, tz: 14 },
     weapon: { dmg: 60, rof: 3.2, range: 230, wh: 'ART', proj: 'artyshell', splash: 20, spread: 18 },
   },
+  // Sandstorm Launcher (Rebels, 2026-12-12 expansion; an original vehicle inspired by the idea of a truck-borne ballistic missile):
+  // an old three-axle heavy truck with one fat missile on an erector that stands it nearly upright to fire. Against the Soviet V2
+  // (one accurate heavy rocket every 7 s, 30 px blast): further (380) but with a dead zone (`minRange`: it cannot fire at anything
+  // closer, world.js acquire / engage, and backs off when ordered at it), slow to set up (3 s, outriggers down) and to reload (13 s),
+  // far less accurate (spread 46) but a much wider blast (54 px, `falloff` 0.6: 40% at the edge) that sets soldiers on fire
+  // (`burn`). Fewer points on one tank or one wall than the V2, more on a crowd or a cluster of light things. Its missile flies
+  // slower and higher, and a Sentinel near where it comes down may shoot it down (world.js lobIntercept: half its usual chance; the
+  // V2 too). Light armour. Vehicle Works + Operations Compound + Service Depot.
+  sandstorm: {
+    name: 'Sandstorm Launcher', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['ops', 'depot'], factions: ['rebels'], draw: 'sandstorm', fixed: true, setup: 3, pack: 2,
+    cost: 1200, time: 24, hp: 170, armor: 'light', speed: 44, turn: 1.8, sight: 5, r: 11, size: { len: 26, wid: 13, tur: 0, barrel: 14 },
+    weapon: { dmg: 220, rof: 13, range: 380, minRange: 150, wh: 'HE', proj: 'scud', splash: 54, spread: 46, falloff: 0.6, burn: 0.7 },
+  },
   // Radar Truck (Rebels): unarmed; while one is alive (above ground) the Rebel side has its minimap. No power, no dome.
   // Not taken through Hidden Routes (first test). The AI replaces a lost one (ai.js).
   rtruck: {
