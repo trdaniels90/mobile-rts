@@ -4,6 +4,15 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.12', date: '12 December 2026', title: 'Our own web address', groups: [
+    ['New', [
+      'Red Horizon has its own address: playredhorizon.com. It opens the community site; tap Play there to play in your browser.',
+      'The Community button in the Windows and Mac apps and the link after sharing a screenshot now go to playredhorizon.com.',
+    ]],
+    ['Unchanged', [
+      'The old address still opens the game, and the game on your home screen opens as before.',
+    ]],
+  ] },
   { v: '2026.12.04.2', date: '4 December 2026', title: 'Edge scrolling and a stronger navy', groups: [
     ['Improved', [
       'On Twin Isles, the computer on Hard builds a big navy: two Shipyards at home, up to 14 warships sailing out six at a time, bigger convoys, and four guns and a Shipyard at each Outpost. Skirmish only; other maps and difficulties are unchanged.',
