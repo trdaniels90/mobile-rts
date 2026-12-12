@@ -248,20 +248,54 @@ const NetCore = (() => {
     'commandAreaAttack', 'setStance', 'commandRelease'];   // (smartattack.js: the host checks the targets again, saaEligible)
   const ORIGC = {};
   for (const f of COMMANDS) ORIGC[f] = root[f];
+  // What a remote player's order is checked for (Round 2, "online command security"): a known command, a short list of plain
+  // arguments, no list inside a list, at most CMD_LIST entities (each once, alive, theirs), finite numbers, short strings. A
+  // target must be one their side is shown (fairTarget: the same rule the snapshots use), and an enemy's. Anything else is
+  // dropped whole, without an error back (a modified client learns nothing from it). Returns true when the order was carried out.
+  const CMD_ARGS = 8, CMD_LIST = 600, CMD_STR = 48;
+  const CMD_NUM = { commandMove: [1, 2], commandGuard: [1, 2], commandAttackGround: [1, 2], commandAttackMove: [1, 2], commandUnloadAt: [1, 2], setRally: [1, 2],
+    launchPower: [2, 3], placeWalls: [2, 3, 4, 5], sellWall: [1, 2], sendCredits: [1, 2] };
+  function fairTarget(side, x) {
+    if (!x || !x.alive || (x.kind !== 'unit' && x.kind !== 'bld') || x.team === undefined || !hostile(side, x.team)) return false;
+    if (x.kind === 'unit' && x.inHouse && x.inHouse.kind === 'bld') return false;
+    if (typeof camoHidden === 'function' && camoHidden(x, side)) return false;
+    const f = G.fog[side]; if (!f) return false;
+    const seen = (px, py) => !!f[cellOfPos(Math.max(0, Math.min(WORLD - 1, px)), Math.max(0, Math.min(WORLD - 1, py)))];
+    if (x.kind === 'bld') return knownTo(side, x) || seen(x.cx * CELL + 1, x.cy * CELL + 1) || seen((x.cx + x.w) * CELL - 1, (x.cy + x.h) * CELL - 1);
+    return seen(x.x, x.y);
+  }
   function applyCommand(side, m) {
-    if (!m || !COMMANDS.includes(m.f) || !Array.isArray(m.a)) return;
-    const un = (v) => (Array.isArray(v) ? v.map(un).filter((x) => x !== null) : v && typeof v === 'object' ? (v.$t !== undefined ? G.teams[side] : v.$e !== undefined ? G.byId.get(v.$e) || null : null) : v);
-    const a = m.a.map(un);
+    if (!m || typeof m.f !== 'string' || !COMMANDS.includes(m.f) || !Array.isArray(m.a) || m.a.length > CMD_ARGS || !G.teams[side]) return false;
+    let bad = false;
+    const one = (v) => {
+      if (Array.isArray(v)) { bad = true; return null; }
+      if (v && typeof v === 'object') return v.$t !== undefined ? G.teams[side] : (typeof v.$e === 'number' ? G.byId.get(v.$e) || null : null);
+      if ((typeof v === 'number' && !Number.isFinite(v)) || (typeof v === 'string' && v.length > CMD_STR)) bad = true;
+      return v;
+    };
+    const list = (v) => {
+      if (v.length > CMD_LIST) { bad = true; return []; }
+      const out = [], had = new Set();
+      for (const x of v) { const y = one(x); if (y === null || y === undefined || had.has(y)) continue; had.add(y); out.push(y); }
+      return out;
+    };
+    const a = m.a.map((v) => (Array.isArray(v) ? list(v) : one(v)));
+    if (bad) return false;
+    for (const i of CMD_NUM[m.f] || []) if (a[i] !== undefined && a[i] !== null && !(typeof a[i] === 'number' && Number.isFinite(a[i]))) return false;   // a place on the map is a number
     const mine = (e) => e && e.alive && e.team === side;
-    if (Array.isArray(a[0])) a[0] = a[0].filter(mine);                     // units: only their own
-    else if (a[0] && a[0].kind && !mine(a[0])) return;                      // one unit or structure: their own
-    else if (a[0] && a[0].queues && a[0] !== G.teams[side]) return;
-    if (m.f === 'commandAttack' && !(a[1] && a[1].alive)) return;
-    try { ORIGC[m.f](...a); } catch (_) {}
+    if (Array.isArray(a[0])) { a[0] = a[0].filter(mine); if (!a[0].length) return false; }   // units: only their own (none left: nothing to do)
+    else if (a[0] && a[0].kind && !mine(a[0])) return false;                // one unit or structure: their own
+    else if (a[0] && a[0].queues && a[0] !== G.teams[side]) return false;
+    if (m.f === 'commandAttack' && !fairTarget(side, a[1])) return false;   // an enemy they are shown, alive
+    if (m.f === 'commandAreaAttack') { if (!Array.isArray(a[1])) return false; a[1] = a[1].filter((t) => fairTarget(side, t)); if (!a[1].length) return false; }
+    if (m.f === 'setStance' && (typeof a[1] !== 'string' || typeof STANCES === 'undefined' || !STANCES.includes(a[1]))) return false;
+    if ((m.f === 'commandRelease' || m.f === 'setStance' || m.f === 'commandAreaAttack') && !Array.isArray(a[0])) return false;
+    try { ORIGC[m.f](...a); } catch (_) { return false; }
+    return true;
   }
 
   return {
-    peer, snapshots, hook, teamPublicJSON, reset, applyCommand, endMsg, pack, unpack, round, isEnt, ORIG, ORIGC, COMMANDS,
+    peer, snapshots, hook, teamPublicJSON, reset, applyCommand, fairTarget, endMsg, pack, unpack, round, isEnt, ORIG, ORIGC, COMMANDS,
     get hosting() { return hosting; }, set hosting(v) { hosting = !!v; },
     set onOver(f) { onOver = f; },
   };

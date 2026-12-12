@@ -865,7 +865,7 @@ const Net = (() => {
     replayEvent: (ev) => playEvent(ev),   // (a replay's sound, shake or mark at its own time: replay.js harvest)
     replayFx: (f) => { if (G) G.effects.push(unpack(f)); },
     // For tests: drop the connection without a word, and a shorter wait.
-    test: { drop() { const L = link; if (L) { try { L.pc.close(); } catch (_) {} } lost(); }, waitLimit(s) { WAIT_LIMIT = s; }, get resyncs() { return resyncs; } },
+    test: { raw(o) { return send(o); }, drop() { const L = link; if (L) { try { L.pc.close(); } catch (_) {} } lost(); }, waitLimit(s) { WAIT_LIMIT = s; }, get resyncs() { return resyncs; } },
     onChange(f) { listener = f; },
     sendProg(p) { if (onServer()) send({ k: 'prog', p }); },   // (the lobby's downloads, Preload)
   };
