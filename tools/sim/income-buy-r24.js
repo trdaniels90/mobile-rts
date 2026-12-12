@@ -20,6 +20,7 @@ const jobs = [];
 for (const seed of seedArg.split(',').map(Number)) for (const [a, b] of pairs) for (const ps of [0, 1]) for (const n of [1, 3, 6]) jobs.push({ seed, a, b, ps, n });
 jobs.forEach((j, ji) => {
   if (ji % pn !== pi) return;
+  if (outDir && fs.existsSync(`${outDir}/buy-${j.seed}-${j.a}-${j.b}-s${j.ps}-n${j.n}.json`)) return;   // (done already: a restarted batch picks up)
   const ctx = headless.load(), run = (x) => vm.runInContext(x, ctx);
   const t0 = Date.now();
   run(`RESEARCH_TEST.pstart = ${j.ps};
