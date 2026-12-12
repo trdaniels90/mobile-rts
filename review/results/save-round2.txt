@@ -1,0 +1,8 @@
+ok   the old checkout: a battle at 25 s with 21 units, 4 commanded by hand, Auto Attack on; it has no stances and no Smart Area Attack; saved (894 KB)
+ok   the old save loaded here: 21 units, every stance guard (the default), control states auto,manual (4 commanded by hand kept, no reserves), no engagements, Auto Dispatch on as saved and allowed
+ok   played on 40 s without an error (7 v 8; 26 things left by the dead); then a Smart Area Attack (7 assigned) and a stance (2 on Hold Position) work, and it saves again
+ok   saved in the middle of an Auto Dispatch wave: 10 units hunting, 3 on Hold Position, 1 rally-point reserve, 3 commanded by hand, 12 things left by the dead
+ok   loaded: every unit's order, stance and control state the same (17 units), the aftermath the same item for item (12), the match rules and Auto Dispatch as saved, the clock unchanged
+ok   played on 30 s: the wave still hunting (10), the holders on their spots (17 px at most) and still on Hold Position, the reserve still the player's (reserve)
+note this build's save in the old checkout (going back a version): loads and plays on 30 s (28 units at 54 s). The old game knows nothing of stances, reserves, engagements or the aftermath list: it ignores those fields (units behave as on Guard under the old rules, wrecks and bodies are not drawn). Not a supported direction; nothing is rewritten in the save.
+PASS
