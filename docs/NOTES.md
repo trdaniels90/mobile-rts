@@ -5834,3 +5834,33 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
   twice the price, no source under attack, Rebels first, and only after the army-cap change.
 - Report: scratchpad `r24/REPORT-r24.md` (not in the repo). Carried forward: physical iPhone PENDING, Twin Lakes capture failure, stale
   bake checks; online needs a server redeploy under the release hold.
+
+## Round 25: Hard unit cap 100 v 120, the Operator hold on screen, bought income clarified (2026-12-12, private, `rebels-art`)
+
+- **Hard army worth $45,000** is in `data.js` as the private candidate (was $28,000; Taylor to approve).
+- **Unit cap 100 v 120** (`ai-units-r25.js`, SIMULATED, Bluffs and Village, 18 matched battles each, wave timing held at 100):
+  - What 120 changed:
+    - time at the count cap: 17% → 9%
+    - units per launch: 41 → 44
+    - deep crossings: +15%, mostly Rebels (units per launch 45 → 55)
+    - launch gap: 203 → 227 s
+    - Soviets on Bluffs: worse
+  - Battles decided: 9 at 100, 8 at 120.
+  - Headless cost: +15% ms per update late in the battle.
+  - Rendered frames (`frame-late-r25.js`, EMULATED, software 2D in headless Chromium, relative only): no difference between the caps; frame time followed the units on screen.
+  - Recommendation to Taylor: keep 100, and keep 120 test-only. A Rebels-only 120 would be the next test.
+- **Operator hold on screen** (`signals-hold-ui-r25.js`, EMULATED desktop and iPhone 13, PASS):
+  - The cameo shows ON HOLD with its progress kept while a Rifleman trains.
+  - The plate reads "(n held in the queue)".
+  - Cancel through the sidebar (right-click, or press and hold) refunds exactly what was paid.
+  - An order at the cap is refused.
+  - It trains on once a Bureau is back.
+  - On phones the ON HOLD label fills the cameo, so the progress is hard to see.
+- **Bought income**, from the Round 24 logs:
+  - Allies met the target 11 of 12 times; Rebels 12 of 12; Soviets 8 of 12. The Soviets fall short because Bureaus need Operators: some never paid back, and some lost or ran out of cash.
+  - Defences after payback: under $100 a minute for every faction.
+- **Report:** scratchpad `r25/REPORT-r25.md`.
+- **Carried forward:**
+  - physical iPhone check: PENDING, now also covering frame time with large armies
+  - Twin Lakes capture failure
+  - stale bake checks
