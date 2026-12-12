@@ -5813,3 +5813,24 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
   cap at least Normal's) before touching the income thresholds.
 - The Round 22 human result is an early-stop comparison on the older one-source economy. Carried forward: physical iPhone check
   PENDING, Twin Lakes capture failure, stale bake checks. Online needs a server redeploy under the release hold.
+
+
+## Round 24: Hard AI spending, the Signals queue hold, what stacking costs (2026-12-12, private, `rebels-art`)
+
+- **Signals queue hold (prototype, both modes, world.js `opHeld`):** a queued Operator that no longer fits under the cap (4 for each
+  finished Bureau, after a Bureau is lost) is held: no progress, no cost, progress and paid kept, refunded on cancel, the infantry
+  behind it train, it goes on when a Bureau is rebuilt (standing Operators count first, then the queue in order). `activeItem` skips
+  held items; the plate (income.js `incLabel`) tells "earning", "set up over the Bureau cap", "not set up" and "held in the queue"
+  apart; the cameo shows ON HOLD (ui.js, code-checked only). Test: `signals-hold-r24.js` (SCRIPTED, PASS).
+- **Hard army worth $28,000 v $45,000** (`ai-cap-r24.js`, SIMULATED, Bluffs and Village, 18 battles per cap): $45k gave +20% units
+  committed and +20% deep crossings, 9 v 5 of 18 battles decided, 11% less banked, idle army +7%; the 100-unit count cap then binds
+  (Rebels). Not changed: the recommendation to Taylor is to raise it.
+- **Bought income** (`income-buy-r24.js`, SIMULATED, Bluffs, equal cash, normal production, targets 1/3/6): army spending stayed about
+  $95k whatever the target and outcomes did not move; the extra income was banked; at six the payback ran to 16:41 and 15 sources
+  were lost in 5 of 12 runs; after payback the AI spent on army, almost nothing on defences. Rebels pay back fastest (7:30 at one),
+  Soviets often miss the target.
+- **Recommendations to Taylor:** raise Hard army worth to $45,000 (count cap next); keep the Operator hold (rendered cameo check
+  before release); let the AI go one source over its target only when it cannot spend (army at a cap, nothing to build), cash over
+  twice the price, no source under attack, Rebels first, and only after the army-cap change.
+- Report: scratchpad `r24/REPORT-r24.md` (not in the repo). Carried forward: physical iPhone PENDING, Twin Lakes capture failure, stale
+  bake checks; online needs a server redeploy under the release hold.
