@@ -179,6 +179,10 @@
         <p class="audio-status mouse-only">How fast W A S D and the arrow keys move the view.</p>
         <button type="button" id="edgeBtn" class="track mouse-only" aria-pressed="true">Edge scroll: on</button>
         <p id="edgeStatus" class="audio-status mouse-only">The view moves when the pointer rests at the edge of the battlefield.</p>
+        <button type="button" id="aftermathBtn" class="track">Battlefield effects: Standard</button>
+        <p class="audio-status">How much is left on the ground after a fight (bodies, wrecks, blood, scorch marks) and for how long. Looks only.</p>
+        <button type="button" id="saaLinesBtn" class="track mouse-only" aria-pressed="false">Assignment lines: off</button>
+        <p class="audio-status mouse-only">After a Smart Area Attack (drag with the right mouse button over enemies), a line from each selected unit to its target.</p>
         <button type="button" id="controlsBtn" class="track mouse-only" data-view="controls" hidden>Controls: keyboard and mouse</button>
         <button type="button" id="fpsBtn" class="track touch-only" aria-pressed="false">Frame rate: 30 fps</button>
         <p id="fpsStatus" class="audio-status touch-only"></p>
@@ -270,6 +274,8 @@
 <script src="src/lookstorm.js"></script>
 <script src="src/lookstructs.js"></script>
 <script src="src/world.js"></script>
+<script src="src/aftermath.js"></script>
+<script src="src/smartattack.js"></script>
 <script src="src/rank.js"></script>
 <script src="src/income.js"></script>
 <script src="src/ai.js"></script>

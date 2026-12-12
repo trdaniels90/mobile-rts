@@ -52,7 +52,7 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
   const fog = teams.map((t) => fogFor.get(t.ally) || fogFor.set(t.ally, new Uint8Array(NCELLS)).get(t.ally));
   G = {
     t: 0, seed, mapId, diff: DIFFICULTY[diffKey], diffKey, nextId: 1,
-    entities: [], byId: new Map(), effects: [], projectiles: [], pathQueue: [], groups: [],
+    entities: [], byId: new Map(), effects: [], projectiles: [], pathQueue: [], groups: [], aftermath: [],   // (aftermath.js: what fights leave lying for a while)
     terr: new Uint8Array(NCELLS), block: new Uint8Array(NCELLS), bld: new Int32Array(NCELLS), resv: new Uint8Array(NCELLS),
     ore: new Uint16Array(NCELLS), oreMinedT: new Float32Array(NCELLS).fill(-1e9), gem: new Uint8Array(NCELLS), oreRich: teams.length > 2 ? TEAM_ORE_RICH : 1, fog, me, seen: fog[me] || fog[0], shroudDirty: true, oreFields: [],
     selection: [], place: null, over: null, paused: false,
@@ -992,7 +992,7 @@ function captureBuilding(b, team) {
   for (const e of G.entities) {
     if (!e.alive || e === b || e.team === old.id || hostile(e.team, b.team)) continue;
     if (e.target === b) e.target = null;
-    if (e.kind === 'unit' && e.order && e.order.type === 'attack' && e.order.target === b) { if (G.teams[e.team].isAI) setHunt(e); else if (e.cls === 'air') setGuard(e); else setGuard(e, e.x, e.y); }
+    if (e.kind === 'unit' && e.order && e.order.type === 'attack' && e.order.target === b && !(e.order.area && saaNext(e))) { if (G.teams[e.team].isAI) setHunt(e); else if (e.cls === 'air') setGuard(e); else setGuard(e, e.x, e.y); }
   }
   old.stats.bldLost++; team.stats.bldKilled++;
   team.stats.captured = (team.stats.captured || 0) + 1;
@@ -3710,7 +3710,7 @@ function tickBurn(u, dt) {
 const SPEC_PLANT = 1.5, SPEC_FUSE = 5, SPEC_CLEAR = CELL * 3.5, C4_SPLASH = CELL * 1.2, C4_DMG = 80;
 function dropDemo(u, t) {
   u.target = null; u.plantT = 0; u.round = null;
-  if (u.order && u.order.type === 'attack' && u.order.target === t) { if (teamOf(u).isAI) setHunt(u); else setGuard(u, u.x, u.y); }
+  if (u.order && u.order.type === 'attack' && u.order.target === t && !(u.order.area && saaNext(u))) { if (teamOf(u).isAI) setHunt(u); else setGuard(u, u.x, u.y); }
 }
 function demolish(u, t, dt) {
   if (t.c4T || t.sellT > 0 || camoHidden(t, u.team)) { dropDemo(u, t); return; }   // already set to blow (or going)
@@ -3909,7 +3909,7 @@ function updateTurret(fx, dt) {
         fx.down = true;
         fx.x = Math.max(6, Math.min(WORLD - 6, fx.x)); fx.y = Math.max(6, Math.min(WORLD - 6, fx.y));
         if (G.terr[cellOfPos(fx.x, fx.y)] >= 4 && G.terr[cellOfPos(fx.x, fx.y)] !== 5) G.effects.push({ type: 'smoke', x: fx.x, y: fx.y, r: 5, t: 0, life: 0.9, alpha: 0.5, color: '#c9c7c0' });
-        else { craterAt(fx.x, fx.y, 3); bakeTurret(G.dctx, fx); smoulder(fx.x, fx.y - 2, 10); }
+        else { craterAt(fx.x, fx.y, 3); amTurret(fx); smoulder(fx.x, fx.y - 2, 10); }
       }
     }
   }
@@ -4147,6 +4147,8 @@ function damage(t, amount, wh, attacker, from, splashed) {
     return;
   }
   if (attacker && attacker.rank) amount *= VET.fire[attacker.rank];
+  // Research that makes a unit's weapons hit harder (UPGRADES fx `dmg`, a share: none in the game yet; smartattack.js reads the same).
+  if (attacker && attacker.type && G.teams[attacker.team] && G.teams[attacker.team].upgrades) { const up = researchFx(G.teams[attacker.team], attacker.type, 'dmg'); if (up) amount *= 1 + up; }
   if (t.rank) amount *= VET.armor[t.rank];
   // As in Red Alert: infantry under fire go prone and stay down (crawling if they have to move)
   // until they have not been hit for a while. Prone, they take PRONE_COVER of the damage.
@@ -4314,16 +4316,19 @@ function kill(e, attacker, wh, from) {
     } else if (e.cls === 'veh') {
       const cook = e.def.draw === 'tank' && Math.random() < 0.35;   // ammunition cook-off
       hooks.sfx('explodeVeh', e.x, e.y);
-      G.effects.push({ type: 'expl', x: e.x, y: e.y - 4, size: 16, t: 0, life: 0.8, seed, debris: true });
-      scorch(G.tctx, e.x, e.y, 12, seed);
+      // The blast in proportion to the vehicle (aftermath.js amProfile: light, medium, heavy), and for the heavier ones a round
+      // or two cooking off after it. Looks only (the effects use the cosmetic generator: the game's own draws are not touched).
+      const am = amProfile(e.def), sc = am.scale;
+      G.effects.push({ type: 'expl', x: e.x, y: e.y - 4, size: Math.round(16 * sc), t: 0, life: 0.8, seed, debris: true });
+      for (let i = 0; i < am.secondary; i++) G.effects.push({ type: 'expl', x: e.x + (amRand() - 0.5) * 12 * sc, y: e.y - 4 + (amRand() - 0.5) * 8 * sc, size: Math.round((6 + amRand() * 5) * sc), t: -(0.35 + i * 0.45 + amRand() * 0.2), life: 0.55, seed: seed + 7 + i });
       craterAt(e.x + Math.cos(e.face) * 6, e.y + Math.sin(e.face) * 6, 5);
-      bakeWreck(G.dctx, e.x, e.y, e.def, e.face, e.tface, cook);
+      amVehicleDeath(e, cook);   // its scorch, maybe a wreck (sometimes still burning), scattered metal: for a while, not for good
       let bailed = false;
       if (cook) cookOff(e, seed);
       else if (!G.remote && Math.random() < CREW_SURVIVES) bailed = !!crewBailOut(e);   // no cook-off: the crew may get out
       vehicleDeath(e, wh, from || attacker, cook, bailed);   // wheels, plates and crew thrown (looks only)
       for (let i = 0; i < 4; i++) G.effects.push({ type: 'fire', x: e.x + (Math.random() - 0.5) * 8, y: e.y + (Math.random() - 0.5) * 6, t: -i * 0.3, life: 2.5 + Math.random() * 2 });
-      smoulder(e.x, e.y - 4, 25);
+      smoulder(e.x, e.y - 4, 8);   // (a short plume on every death; a kept wreck that burns on smokes longer: aftermath.js)
     } else if ((e.alt || 0) > 4) {
       // Shot down: a burst in the air, the pilot ejects or bails out, the airframe falls and crashes.
       hooks.sfx('hitMed', e.x, e.y);
@@ -4387,7 +4392,7 @@ function ragdoll(e, wh, from, opt) {
   const r = Math.random;
   const a = from && (from.x !== e.x || from.y !== e.y) ? Math.atan2(e.y - from.y, e.x - from.x) : r() * Math.PI * 2;
   const blast = wh === 'HE' || wh === 'GR' || wh === 'AP' || wh === 'ART' || wh === 'AT' || wh === 'HF' || wh === 'TD';
-  const fx = { type: 'ragdoll', x: e.x, y: e.y, unitType: e.type, faction: e.faction, v: teamOf(e).variant | 0, face: e.face, t: 0, life: 14, age: 0, still: 0, acc: 0 };
+  const fx = { type: 'ragdoll', x: e.x, y: e.y, unitType: e.type, faction: e.faction, v: teamOf(e).variant | 0, face: e.face, t: 0, life: 14, age: 0, still: 0, acc: 0, wh: wh || '' };
   // Joints in world space, standing as the soldier stood.
   const n = RAG_PTS.length, ca = Math.cos(e.face), sa = Math.sin(e.face);
   const P = new Float32Array(n * 3), V = new Float32Array(n * 3);
@@ -4494,9 +4499,10 @@ function updateRagdoll(fx, dt) {
     if (r() < dt * 5) G.effects.push({ type: 'fire', x: fx.x + (r() - 0.5) * 4, y: fx.y - 6, t: 0, life: 0.7 });
     return;
   }
-  if (fx.pool) {   // lying still while the blood spreads; then painted into the ground
+  if (fx.sink) return;   // fading away (aftermath.js: not one of the bodies left lying)
+  if (fx.pool) {   // lying still while the blood spreads; then left lying for a while, or fading (aftermath.js amRagdollDone)
     fx.pool.t += dt;
-    if (fx.pool.t >= fx.pool.dur) { fx.t = fx.life; bakeRagdoll(G.dctx, fx); }
+    if (fx.pool.t >= fx.pool.dur) ragdollRest(fx);
     return;
   }
   if (fx.shock > 0) { fx.shock -= dt; if (r() < dt * 8) G.effects.push({ type: 'spark', x: fx.x + (r() - 0.5) * 6, y: fx.y, lift: 6 + r() * 6, t: 0, life: 0.15 }); return; }
@@ -4525,8 +4531,14 @@ function updateRagdoll(fx, dt) {
   fx.x = P[6]; fx.y = P[7];
   if (fx.still <= 0.3 && fx.age <= 5) return;
   if (G.terr[cellOfPos(Math.max(0, Math.min(WORLD - 1, fx.x)), Math.max(0, Math.min(WORLD - 1, fx.y)))] >= 4) { fx.t = fx.life; G.effects.push({ type: 'smoke', x: fx.x, y: fx.y, r: 3, t: 0, life: 0.6, alpha: 0.5, color: '#c9c7c0' }); return; }
-  if (fx.burnt) { fx.t = fx.life; bakeRagdoll(G.dctx, fx); return; }
+  if (fx.burnt) { ragdollRest(fx); return; }
   fx.pool = { t: 0, dur: 2 + r() * 1.5, r: (3 + r() * 2) * INF_SCALE, seed: (r() * 1e6) | 0, a: r() * Math.PI * 2 };
+}
+
+// A body at rest: kept as an aftermath item (the effect ends: the item draws it), or it fades out where it lies.
+function ragdollRest(fx) {
+  if (amRagdollDone(fx) === 'keep') { fx.t = fx.life; return; }
+  fx.sink = true; fx.life = fx.t + AM_SINK;
 }
 
 // Mobile Outpost: unpack into an Outpost on the spot, or the nearest clear 2x2 ground beside it.
@@ -4594,11 +4606,10 @@ function escapeSurvivors(b, sold) {
 function crashLanding(x, y, face, def, faction, seed) {
   hooks.sfx('explodeVeh', x, y);
   G.effects.push({ type: 'expl', x, y: y - 4, size: 15, t: 0, life: 0.8, seed, debris: true });
-  scorch(G.tctx, x, y, 13, seed);
   if (G.terr[cellOfPos(x, y)] < 4) {
     craterAt(x, y, 9);
-    bakeWreck(G.dctx, x, y, def, face, face);
-    smoulder(x, y - 3, 30);
+    amCrash(x, y, face, def, faction);   // its scorch, maybe a wreck (sometimes burning on), metal: for a while (aftermath.js)
+    smoulder(x, y - 3, 10);
   }
   for (let i = 0; i < 4; i++) G.effects.push({ type: 'fire', x: x + (Math.random() - 0.5) * 12, y: y + (Math.random() - 0.5) * 8, t: -i * 0.3, life: 3 + Math.random() * 3 });
   { const once = new Set(); for (const e of G.entities) if (e.alive && e.kind === 'unit' && !isAirborne(e) && Math.hypot(e.x - x, e.y - y) < 14) damage(e, 30, 'HE', null, null, once); }   // a held house takes it once
@@ -4879,7 +4890,7 @@ function updateUnit(u, dt) {
     u.think = 0.35 + Math.random() * 0.2;
     if (u.rehunt && G.t > u.rehunt) { u.rehunt = 0; if (o.type === 'guard' && !o.hold) setHunt(u); }
     if (o.type === 'attack') {
-      if (!o.target.alive) setGuard(u);
+      if (!o.target.alive) { if (o.area) saaNext(u); else setGuard(u); }   // (Smart Area Attack: the next target, or it holds)
       else if (u.breach) {
         // Shooting a way through a wall (breachWalls): anything hostile within reach of its guns comes first, defences and
         // structures included; the wall only when nothing else is. Before, a group sent at a wall drove past guns and buildings
@@ -5715,7 +5726,7 @@ function airTarget(u) {
   const ws = airWeapons(u);
   // An ordered target: the Comanche with its gun spent cannot touch a building with its tank missiles, so meanwhile it takes on
   // a tank or Ore Truck in reach (or, with none, goes home to rearm: gunSpent) instead of hovering over the target for ever.
-  if (o.type === 'attack') { if (o.target.alive) { if (!u.def.standoff || ws.some((w) => canHit(w, o.target))) return o.target; } else setGuard(u); }
+  if (o.type === 'attack') { if (o.target.alive) { if (!u.def.standoff || ws.some((w) => canHit(w, o.target))) return o.target; } else if (!(o.area && saaNext(u))) setGuard(u); else return u.order.target; }
   if (o.type === 'move' && u.def.fly === 'heli') return null;
   // A defender keeps the raider base defence gave it, however far away: each jet has its own.
   if (u.defending && u.target && u.target.alive && ws.some((w) => canHit(w, u.target))) return u.target;
@@ -5759,7 +5770,7 @@ function updateAir(u, dt) {
   }
   if (u.flareSeq) dropFlare(u);
   if (u.target && !u.target.alive) u.target = null;
-  if (u.order.type === 'attack' && !u.order.target.alive) setGuard(u);   // its target is gone: hold here
+  if (u.order.type === 'attack' && !u.order.target.alive && !(u.order.area && saaNext(u))) setGuard(u);   // its target is gone: hold here (Smart Area Attack: the next one)
   // A jet out of air-to-air missiles cannot fight an aircraft: it gives up the chase and flies home.
   if (jet && u.order.type === 'attack' && isAirborne(u.order.target) && !(u.aam > 0) && padFor(u)) {
     setGuard(u); u.order.pad = true; u.staged = u.scrambled ? !!u.wasStaged : G.teams[u.team].auto && !oneWave(u); u.scrambled = false;
@@ -7794,6 +7805,7 @@ function update(dt) {
   G.t += dt;
   buildGrid();
   if (DS) lapD('grid');
+  saaStep(dt);   // (smartattack.js: Smart Area Attack's units kept on targets worth it; host only)
   for (const e of G.entities) {
     if (!e.alive) continue;
     if (e.kind === 'unit') updateUnit(e, dt); else updateBuilding(e, dt);
@@ -8113,6 +8125,7 @@ function updateEffects(dt) {
   plantSmoke(dt);
   treeFires(dt);
   updateSamPits(dt);
+  amTick(dt);   // (aftermath.js: items whose time is up go)
   for (let i = n0; i < G.effects.length; i++) G.effects[i].sent = true;
   G.inFx = false;
   capFx('smoke', FX_CAP.smoke);

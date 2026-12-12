@@ -1007,6 +1007,9 @@ function draw() {
     lap('gnd'); if (typeof lowVegDraw === 'function') lowVegDraw(v, ox - 20, oy - 4, ox + bw + 20, oy + bh + 40, (x, y) => onScr(x, y, 30, 20, 40), vx, vy, VW, VH);   // V7 undergrowth (art.js): over the ground, under bodies, wrecks, trees and units
     lap('low');   // (V7: its own part of the frame's time, art.js drawParts)
     for (const fx of G.effects) if ((fx.type === 'husk' || fx.type === 'corpse') && fx.t >= 0 && onScr(fx.x, fx.y)) { if (glRec) GLR.listDepth(viewDepth(fx.x, fx.y) + 10 + craterSink(fx.x, fx.y)); onHill(v, fx.x, fx.y, () => drawEffect(v, fx)); }
+    // What fights leave lying for a while (aftermath.js): blood, scraps, weapons, metal and scorch flat on the ground, then
+    // wrecks and bodies, on explored ground only, at the ground's height, sorted into the WebGL list like the old husks.
+    amDraw(v, x0 - 40, y0 - 40, x1 + 40, y1 + 40, (x, y) => onScr(x, y, 40, 40, 40), (x, y, dz, fn) => { if (glRec) GLR.listDepth(viewDepth(x, y) + dz + craterSink(x, y)); onHill(v, x, y, fn); });
     if (glRec) GLR.listDepth(null);
     const treeShows = (x, y) => onScr(x, y, 60, 30, 90);
     if (glRec && typeof groundProps === 'function') groundProps(v, x0, y0, x1, y1, (x, y) => onScr(x, y, 12, 12, 12), cam.z);   // grass, shrubs and stones in 3D (vox3d.js)
@@ -1457,6 +1460,7 @@ function draw() {
     lookStorm.flash(ctx, k, G.paused || !!G.over, cam.x, cam.y);
     lap('wthr');
     }
+    if (!isTouch && G) drawArea(ctx);
     if (gesture && gesture.type === 'box' && gesture.moved) {
       const bx = Math.min(gesture.sx, gesture.ex) * DPR, by = Math.min(gesture.sy, gesture.ey) * DPR;
       ctx.strokeStyle = '#f2f2ea'; ctx.lineWidth = DPR;
@@ -2016,6 +2020,12 @@ function draw() {
         P.path([[22, 9], [19, 6.5], [13, 6.5], [10, 9.5], [11, 13], [21, 18], [22, 22], [19, 25.5], [13, 25.5], [9.5, 22.5]], 'y', 3);
         P.line(16, 3, 16, 29, 'y', 2); P.line(15, 4, 15, 8, 'Y', 1);
       }],
+      // attack area (Smart Area Attack, a right-drag): the corners of a red box round a small crosshair.
+      attackArea: [16, 16, (P) => {
+        for (const [x, y, dx, dy] of [[3, 3, 1, 1], [29, 3, -1, 1], [3, 29, 1, -1], [29, 29, -1, -1]]) P.path([[x, y + dy * 7], [x, y], [x + dx * 7, y]], 'r', 2);
+        P.line(16, 9, 16, 13, 'r'); P.line(16, 19, 16, 23, 'r'); P.line(9, 16, 13, 16, 'r'); P.line(19, 16, 23, 16, 'r');
+        P.rect(15, 15, 2, 2, 'y');
+      }],
       invalid: [16, 16, (P) => { P.ring(16, 16, 10, 's', 3); P.line(9, 9, 23, 23, 'r', 3); P.ring(16, 16, 10, 'S', 1, (t) => t < 3.4 || t > 4.4); }],
     };
     const url = (cv, k) => { if (k === 1) return cv.toDataURL('image/png'); const c = document.createElement('canvas'); c.width = c.height = cv.width * k; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(cv, 0, 0, c.width, c.height); return c.toDataURL('image/png'); };
@@ -2056,6 +2066,7 @@ function draw() {
   function hoverCursor() {
     let cur = 'arrow';
     if (hover.in && !gesture && G && ui.menu.hidden) cur = resolveTap(hover.x, hover.y, hover.shift, hover.alt).cur;
+    else if (gesture && gesture.type === 'area') cur = 'attackArea';
     if (isTouch) cur = cur === 'harvest' || cur === 'unload' ? 'move' : cur === 'attackGround' ? 'attack' : cur;
     const css = cursorCss[cur] || '';
     if (css !== cursorNow) { cursorNow = css; canvas.style.cursor = css; }
@@ -2069,6 +2080,88 @@ function draw() {
     const chosen = fighters.length ? fighters : inBox;
     if (add) select(Array.from(new Set(ownUnits().concat(chosen))));
     else if (chosen.length) select(chosen);
+  }
+
+  // Smart Area Attack (computers; smartattack.js): drag with the right button over enemies and the selected units share
+  // them out by what each does best. A right-click that does not move still clears the selection (as before); the drag
+  // starts past AREA_DRAG pixels. Esc while dragging calls it off. While dragging: a red box, red brackets on every enemy
+  // it would take in (what this side can see: saaEligible), the attack-area cursor. On release: the box flashes, the
+  // targets get the attack brackets and the units answer; with no enemy in the box, or none the selection can hurt, a grey
+  // box and a word saying so. Options "Assignment lines" (off by default): a faint line from each selected unit on such an
+  // order to its target.
+  const AREA_DRAG = 12;
+  let areaFx = null, areaSaid = '', saaLines = false;   // (areaSaid: the last word given, for tests)
+  try { saaLines = localStorage.getItem('rh-saa-lines') === '1'; } catch (_) {}
+  function areaRect(g) {
+    const v = (sx, sy) => ({ x: cam.x + sx / cam.z, y: cam.y + sy / cam.z });   // (on the view plane, as boxSelect)
+    const a = v(Math.min(g.sx, g.ex), Math.min(g.sy, g.ey)), b = v(Math.max(g.sx, g.ex), Math.max(g.sy, g.ey));
+    return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
+  }
+  function areaTargets(g) {
+    const r = areaRect(g), out = [];
+    for (const e of G.entities) {
+      if (!e.alive || (e.kind !== 'unit' && e.kind !== 'bld') || !hostile(G.me, e.team) || !saaEligible(G.me, e)) continue;
+      const [x, y] = unitSpot(e);
+      const hw = e.kind === 'bld' ? (e.w || 1) * CELL / 2 : 0, hh = e.kind === 'bld' ? (e.h || e.w || 1) * CELL / 2 : 0;   // (a structure: any of it)
+      if (x + hw > r.x0 && x - hw < r.x1 && y + hh > r.y0 && y - hh < r.y1) out.push(e);
+    }
+    return out;
+  }
+  function areaRelease(g) {
+    const r = areaRect(g), now = performance.now(), units = ownUnits(), tg = areaTargets(g);
+    const no = (msg) => { areaFx = { ...r, t: now, ok: false, msg }; areaSaid = msg; Sound.play('denied'); };
+    if (!units.length) return no('No units selected');
+    if (!tg.length) return no('No targets in that area');
+    const res = commandAreaAttack(units, tg);   // (a guest: sent to the host, nothing back)
+    if (res && !res.assigned) return no('No targets these units can hit');
+    areaFx = { ...r, t: now, ok: true };
+    const hit = res ? Array.from(new Set(units.filter((u) => u.alive && u.order && u.order.area && u.order.target).map((u) => u.order.target))) : tg;
+    for (const t of hit.slice(0, 10)) confirmMark('attack', t.x, t.y - (t.alt || 0), t);
+    const u0 = units.find((u) => u.order && u.order.area) || units[0];
+    Sound.ack(u0.cls === 'inf' ? 'attack' : u0.cls);
+  }
+  // Drawn over the battlefield (draw, after the weather), on the screen in device pixels.
+  function drawArea(ctx) {
+    const k = cam.z * DPR, sp = (e) => { const [x, y] = unitSpot(e); return [(x - cam.x) * k, (y - cam.y) * k]; };
+    const corners = (x, y, r, col) => {
+      const q = Math.max(3, r * 0.45);
+      ctx.strokeStyle = col; ctx.beginPath();
+      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { ctx.moveTo(x + dx * r, y + dy * (r - q)); ctx.lineTo(x + dx * r, y + dy * r); ctx.lineTo(x + dx * (r - q), y + dy * r); }
+      ctx.stroke();
+    };
+    if (saaLines) {
+      ctx.save(); ctx.setLineDash([4 * DPR, 4 * DPR]); ctx.lineWidth = DPR; ctx.strokeStyle = 'rgba(255,80,60,0.55)'; ctx.beginPath();
+      for (const u of ownUnits()) {
+        const t = u.order && u.order.area && u.order.target;
+        if (!t || !t.alive || !visibleToPlayer(t)) continue;
+        const [ax, ay] = sp(u), [bx, by] = sp(t); ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
+      }
+      ctx.stroke(); ctx.restore();
+    }
+    if (gesture && gesture.type === 'area') {
+      const x = Math.min(gesture.sx, gesture.ex) * DPR, y = Math.min(gesture.sy, gesture.ey) * DPR, w = Math.abs(gesture.ex - gesture.sx) * DPR, h = Math.abs(gesture.ey - gesture.sy) * DPR;
+      ctx.fillStyle = 'rgba(255,48,36,0.13)'; ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = '#ff4a3a'; ctx.lineWidth = DPR; ctx.strokeRect(x + 0.5, y + 0.5, w, h);
+      ctx.lineWidth = 2 * DPR;
+      const tg = areaTargets(gesture);
+      for (const t of tg) { const [tx, ty] = sp(t); corners(tx, ty, (t.kind === 'bld' ? (t.w || 1) * CELL * 0.5 : (t.def.r || 6) + 4) * k, '#ff4a3a'); }
+      ctx.font = `bold ${11 * DPR}px sans-serif`; ctx.textBaseline = 'bottom'; ctx.fillStyle = tg.length ? '#ffd0c4' : '#c9c7bb';
+      ctx.fillText(tg.length ? `${tg.length} target${tg.length > 1 ? 's' : ''}` : 'No targets', x + 3 * DPR, y - 2 * DPR);
+    }
+    if (areaFx) {
+      const age = (performance.now() - areaFx.t) / 1000, life = areaFx.msg ? 1.4 : 0.6;
+      if (age > life) { areaFx = null; return; }
+      const a = 1 - age / life, x = (areaFx.x0 - cam.x) * k, y = (areaFx.y0 - cam.y) * k, w = (areaFx.x1 - areaFx.x0) * k, h = (areaFx.y1 - areaFx.y0) * k;
+      ctx.globalAlpha = a; ctx.lineWidth = 2 * DPR; ctx.strokeStyle = areaFx.ok ? '#ff4a3a' : '#a9a79c';
+      const grow = (1 - a) * 4 * DPR; ctx.strokeRect(x - grow, y - grow, w + 2 * grow, h + 2 * grow);
+      if (areaFx.ok) { ctx.fillStyle = 'rgba(255,48,36,0.18)'; ctx.fillRect(x, y, w, h); }
+      if (areaFx.msg) {
+        ctx.font = `bold ${12 * DPR}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.lineWidth = 3 * DPR; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText(areaFx.msg, x + w / 2, y + h / 2);
+        ctx.fillStyle = '#f2f0e4'; ctx.fillText(areaFx.msg, x + w / 2, y + h / 2); ctx.textAlign = 'left';
+      }
+      ctx.globalAlpha = 1;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -2331,7 +2424,15 @@ function draw() {
     const p = local(e);
     pointers.set(e.pointerId, p);
     if (e.pointerType === 'mouse') {
-      if (e.button === 2) { if (fixMode) setFix(null); else if (G && G.place) endPlace(); else if (G) select([]); return; }
+      if (e.button === 2) {
+        if (fixMode) setFix(null); else if (G && G.place) endPlace();
+        else if (G) {   // a drag: Smart Area Attack (on the battlefield only, not under the HUD); a click: clear the selection, on release
+          const f = fieldRect();
+          if (canOrder() && p.x >= f.x0 && p.x < f.x1 && p.y >= f.y0 && p.y < f.y1) gesture = { type: 'maybeArea', id: e.pointerId, sx: p.x, sy: p.y, ex: p.x, ey: p.y, moved: false };
+          else select([]);
+        }
+        return;
+      }
       if (e.button === 1) { gesture = { type: 'pan', id: e.pointerId, sx: p.x, sy: p.y, moved: true }; return; }
       gesture = { type: 'maybeBox', id: e.pointerId, sx: p.x, sy: p.y, ex: p.x, ey: p.y, moved: false, shift: e.shiftKey, alt: e.altKey };
       return;
@@ -2364,6 +2465,12 @@ function draw() {
       return;
     }
     if (e.pointerId !== gesture.id) return;
+    if (gesture.type === 'maybeArea' || gesture.type === 'area') {   // (Smart Area Attack: kept to the battlefield, never over the sidebar or radar)
+      const f = fieldRect();
+      gesture.ex = Math.max(f.x0, Math.min(f.x1 - 1, p.x)); gesture.ey = Math.max(f.y0, Math.min(f.y1 - 1, p.y));
+      if (gesture.type === 'maybeArea' && Math.hypot(p.x - gesture.sx, p.y - gesture.sy) > AREA_DRAG) { gesture.type = 'area'; gesture.moved = true; }
+      return;
+    }
     if (Math.hypot(p.x - gesture.sx, p.y - gesture.sy) > 9) gesture.moved = true;
     gesture.ex = p.x; gesture.ey = p.y;
     if (gesture.type === 'touch' && gesture.moved) { clearTimeout(longPress); gesture.type = 'pan'; }
@@ -2379,7 +2486,9 @@ function draw() {
     const g = gesture;
     gesture = null;
     if (cancelled || !G) return;
-    if (g.type === 'box' && g.moved) boxSelect(g.sx, g.sy, g.ex, g.ey, g.shift);
+    if (g.type === 'area') { if (canOrder()) areaRelease(g); }
+    else if (g.type === 'maybeArea') select([]);
+    else if (g.type === 'box' && g.moved) boxSelect(g.sx, g.sy, g.ex, g.ey, g.shift);
     else if (!g.moved) tap(g.sx, g.sy, g.shift, g.alt);
   }
   canvas.addEventListener('pointerup', (e) => endPointer(e, false));
@@ -2417,7 +2526,8 @@ function draw() {
     if (PAN_IDS.includes(act) && !keys.has(k) && !panHeld()) panFrom = performance.now();   // (a pan starts now, not a frame back)
     keys.add(k);
     if (act === 'cancel') {
-      if (Chat.armed) Chat.disarm();
+      if (gesture && (gesture.type === 'area' || gesture.type === 'maybeArea')) gesture = { type: 'dead' };   // (a Smart Area Attack drag called off)
+      else if (Chat.armed) Chat.disarm();
       else if (TABS_ON && moreOpen) openMore(false);
       else if (fixMode) setFix(null);
       else if (Keys.NEW && (aimSpan || aimDrop || aimMove)) { aimSpan = null; aimDrop = null; setAimMove(false); selSig = ''; }
@@ -3582,6 +3692,8 @@ function draw() {
     syncMenuChoices();
   });
   // Scroll speed (computers, mouse-only): keyboard panning in screen pixels a second; Slow is the speed before 2026-12-02.
+  $('aftermathBtn').addEventListener('click', () => { const o = ['low', 'standard', 'high']; amSetLevel(o[(o.indexOf(amLevel) + 1) % 3]); syncMenuChoices(); });
+  $('saaLinesBtn').addEventListener('click', () => { saaLines = !saaLines; try { localStorage.setItem('rh-saa-lines', saaLines ? '1' : '0'); } catch (_) {} syncMenuChoices(); });
   $('edgeBtn').addEventListener('click', () => { edgeOn = !edgeOn; try { localStorage.setItem('rh-edge-scroll', edgeOn ? '1' : '0'); } catch (_) {} syncMenuChoices(); });
   $('panBtn').addEventListener('click', () => {
     const order = ['slow', 'normal', 'fast'];
@@ -3684,6 +3796,8 @@ function draw() {
     $('audioStatus').textContent = 'Sound: ' + Sound.status();
     syncFps(); syncHd(); syncStyle();
     $('panBtn').textContent = 'Scroll speed: ' + panPref[0].toUpperCase() + panPref.slice(1);
+    $('aftermathBtn').textContent = 'Battlefield effects: ' + amLevel[0].toUpperCase() + amLevel.slice(1);
+    $('saaLinesBtn').textContent = 'Assignment lines: ' + (saaLines ? 'on' : 'off'); $('saaLinesBtn').setAttribute('aria-pressed', String(saaLines));
     $('edgeBtn').textContent = 'Edge scroll: ' + (edgeOn ? 'on' : 'off'); $('edgeBtn').setAttribute('aria-pressed', String(edgeOn));
     for (const b of setupEl.querySelectorAll('[data-faction]')) b.setAttribute('aria-pressed', String(b.dataset.faction === faction));
     for (const b of setupEl.querySelectorAll('[data-diff]')) b.setAttribute('aria-pressed', String(b.dataset.diff === diffKey));
@@ -4390,7 +4504,7 @@ function draw() {
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
   const diagStart = (map, seed) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { set mapId(v) { mapId = v; }, w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
+  window.__ps = { set mapId(v) { mapId = v; }, get areaSaid() { return areaSaid; }, w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have

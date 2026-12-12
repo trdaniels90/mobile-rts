@@ -209,7 +209,7 @@ const NetCore = (() => {
   // recorder (a peer with `times`) writes them as `et`, so a replay plays each sound at its moment, not all at its snapshot.
   const queueEv = (ev) => { if (hosting && G && !G.inFx && events.length < 400) { ev._t = G.t; events.push(ev); } };
   const KEEP_MARKS = 8000;
-  const DECALS = ['scorch', 'crater', 'rubble', 'bakeWreck', 'bibDecal', 'padDecal'];
+  const DECALS = ['scorch', 'crater', 'rubble', 'bakeWreck', 'bibDecal', 'padDecal', 'amSpawn'];   // (amSpawn: aftermath.js, the host's candidates for what a death leaves)
   const ORIG = {};
   const root = typeof window !== 'undefined' ? window : globalThis;
   for (const n of DECALS) {
@@ -244,7 +244,8 @@ const NetCore = (() => {
   const COMMANDS = ['commandMove', 'commandAttack', 'commandHunt', 'commandGuard', 'commandStop', 'startProduction', 'cancelProduction',
     'placeStructure', 'launchPower', 'deployFob', 'setAuto', 'setAssist', 'recallAlly', 'setRepair', 'sellStructure', 'commandRepair', 'sendCredits',
     'setPrimary', 'setRally', 'commandAttackGround', 'commandEngineer', 'placeWalls', 'sellWall', 'commandGarrison', 'commandExit', 'startResearch', 'cancelResearch',
-    'commandBoard', 'commandAirAssault', 'commandUnload', 'commandUnloadAt', 'commandAttackMove', 'commandRoute', 'spendPoint', 'commandSeize', 'commandDeploy'];
+    'commandBoard', 'commandAirAssault', 'commandUnload', 'commandUnloadAt', 'commandAttackMove', 'commandRoute', 'spendPoint', 'commandSeize', 'commandDeploy',
+    'commandAreaAttack'];   // (smartattack.js: the host checks the targets again, saaEligible)
   const ORIGC = {};
   for (const f of COMMANDS) ORIGC[f] = root[f];
   function applyCommand(side, m) {

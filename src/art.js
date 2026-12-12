@@ -2808,6 +2808,7 @@ for (const n of MARK_FNS) {
   const f = MARK_DRAW[n] = globalThis[n];
   globalThis[n] = function (tg, ...a) {
     if (!tg || !tg.layer) return f(tg, ...a);
+    if (typeof amMarkFull === 'function' && amMarkFull(n, a)) return;   // (aftermath.js: this patch of ground has enough scars already)
     if (typeof HEADLESS !== 'undefined' && HEADLESS) return;   // the game server draws nothing
     const args = markArgs(n, a), m = [tg.layer, n, args, ...markBox(n, args)];
     G.marks.push(m);
@@ -4962,10 +4963,12 @@ function drawEffect(g, fx) {
         blit(g, infSprite({ type: fx.unitType, faction: fx.faction, face: fx.face }, palFor(fx.faction), fr), fx.x + jx, fx.y);
         break;
       }
-      const z = fx.P[8];
+      const z = fx.P[8], ga = g.globalAlpha;
+      if (fx.sink) g.globalAlpha = ga * Math.max(0, Math.min(1, (fx.life - fx.t) / AM_SINK));   // (aftermath.js: fading away)
       if (fx.pool) drawPool(g, fx, Math.min(1, fx.pool.t / fx.pool.dur));
       else { g.fillStyle = `rgba(0,0,0,${0.3 / (1 + z / 20)})`; g.beginPath(); g.ellipse(fx.P[6], fx.P[7] + 1, 6, 2.5, 0, 0, 7); g.fill(); }
       drawRagBody(g, fx);
+      g.globalAlpha = ga;
       break;
     }
     case 'turret': {

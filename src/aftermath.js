@@ -1,0 +1,336 @@
+'use strict';
+// ---------------------------------------------------------------------------
+// Battlefield aftermath (looks only, both modes; branch claude/aftermath-smart-attack, not released, Taylor decides)
+// ---------------------------------------------------------------------------
+// What a fight leaves on the ground for a while: some bodies, blood, scraps of soldiers after blasts, dropped weapons, vehicle
+// wrecks (some still burning), scorch marks and scattered metal. Before this every soldier's body and every vehicle's wreck was
+// painted into the ground for good (G.marks: bakeRagdoll, bakeWreck, bakeTurret), so a long fight at a bridge left hundreds.
+//
+// Items live in G.aftermath (plain data, so saves keep them), each with its birth (battle time t0) and its life; they fade in
+// their last seconds and go. Nothing here touches the simulation: no collision, cover or paths, no game randomness (amRand, its
+// own generator), nothing the host decides from it. The terrain scars a weapon digs (craters, the scorch of a shell) stay in
+// G.marks as before, held to a few per patch of ground (amMarkFull) so repeated fighting in one place cannot pile up for ever.
+//
+// Bounded three ways: a chance per casualty (AM_TUNE, provisional values from the brief), fewer chances where many items already
+// lie (the density factor: a battle of 200 casualties does not leave ten times what 20 leave), and hard caps per patch of ground
+// and over the whole map (the oldest fade out first). Low / Standard / High (Options, `rh-aftermath`) scale chances, lives and
+// caps on this device only: the battle is the same at every setting.
+//
+// Online: a vehicle's death is decided by the host, which calls amSpawn for each candidate item with its own roll; netcore relays
+// the calls like the other marks of battle (DECALS), so a guest, a spectator and a replay make the same candidates and each
+// applies its own setting. A soldier's body is the remote copy's own (the ragdoll settles on each copy: inFx, not relayed).
+// Replays: a relayed spawn carries its birth time, so a jump puts back only what would still be lying there.
+//
+// Unit data (data.js), all optional, for a new unit that wants something other than the defaults worked out from its stats:
+//   aftermath: { weight: 'light'|'medium'|'heavy', wreck: chance (0 = never), wreckLife: [min, max] s, scale: blast size,
+//                debris: pieces of metal, scorch: chance, secondary: extra blasts, gibs: chance (infantry, blasts) }
+// A vehicle whose model cannot be drawn burnt gets a heap of scrap instead of a wrong picture (amPic fallback).
+
+// Provisional tuning (Taylor decides). p: chance per casualty at Standard, life: seconds [min, max].
+const AM_TUNE = {
+  body:   { p: 0.15, life: [30, 60] },      // a whole body left lying
+  blood:  { p: 0.70, life: [120, 240] },    // its pool of blood (a bullet or blade death; blasts throw it as spatter)
+  gib:    { p: 0.35, life: [60, 120] },     // small scraps after an explosive death (only blasts)
+  gear:   { p: 0.15, life: [60, 120] },     // the dropped weapon (infantry debris)
+  wreck:  { light: { p: 0.20, life: [120, 240] }, medium: { p: 0.30, life: [180, 300] }, heavy: { p: 0.45, life: [180, 300] } },
+  burn:   { p: 0.30, life: [15, 30] },      // a kept wreck still burning
+  turret: { p: 0.45, life: [180, 300] },    // a turret blown off by a cook-off
+  scorch: { p: 0.80, life: [180, 300] },    // the scorch under a destroyed vehicle
+  debris: { p: 0.60, life: [60, 150] },     // each piece of scattered metal
+};
+// Per-device setting. mul: chances, life: lives, cap: the caps below.
+const AM_LEVELS = { low: { mul: 0.5, life: 0.6, cap: 0.35 }, standard: { mul: 1, life: 1, cap: 1 }, high: { mul: 1.4, life: 1.5, cap: 2 } };
+// Caps at Standard: over the whole map, and per patch (AM_PATCH cells square).
+const AM_CAP = { body: 40, blood: 160, gib: 60, gear: 50, wreck: 36, turret: 12, scorch: 120, debris: 140 };
+const AM_AREA = { body: 5, blood: 12, gib: 6, gear: 6, wreck: 3, turret: 2, scorch: 5, debris: 10 };
+const AM_PATCH = 6;
+const AM_FADE = 6;   // seconds of fading at the end of a life (less for short lives: a quarter of it)
+const AM_FLAT = { blood: 1, gib: 1, gear: 1, scorch: 1, debris: 1 };   // drawn flat on the ground, under bodies and wrecks
+let amLevel = 'standard';
+try { const v = typeof localStorage !== 'undefined' && localStorage.getItem('rh-aftermath'); if (AM_LEVELS[v]) amLevel = v; } catch (_) {}
+function amSetLevel(v) { if (!AM_LEVELS[v]) return; amLevel = v; try { localStorage.setItem('rh-aftermath', v); } catch (_) {} }
+
+// Cosmetic randomness: its own generator (mulberry32), so the game's own draws are never consumed or shifted by it.
+let amState = 0x6d2b79f5;
+function amRand() {
+  let t = (amState = (amState + 0x6d2b79f5) | 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const amBetween = (r, [a, b]) => a + (b - a) * r;
+
+// What a unit's death leaves, from its stats (and its own `aftermath` overrides). Kept per def.
+const amProfiles = new Map();
+function amWeight(d) {
+  if (d.aftermath && d.aftermath.weight) return d.aftermath.weight;
+  if (d.cls === 'inf') return 'inf';
+  const hp = d.hp || 0, len = (d.size && d.size.len) || 16;
+  if (d.armor === 'heavy' && (hp >= 500 || len >= 24)) return 'heavy';
+  if (d.armor === 'heavy' || hp >= 250) return 'medium';
+  return 'light';
+}
+function amProfile(d) {
+  let p = amProfiles.get(d);
+  if (p) return p;
+  const o = d.aftermath || {}, wt = amWeight(d), W = AM_TUNE.wreck[wt] || AM_TUNE.wreck.medium;
+  p = {
+    weight: wt,
+    wreck: o.wreck !== undefined ? o.wreck : wt === 'inf' ? 0 : W.p,
+    wreckLife: o.wreckLife || W.life,
+    scale: o.scale || { inf: 0.6, light: 0.85, medium: 1, heavy: 1.25 }[wt] || 1,
+    debris: o.debris !== undefined ? o.debris : { inf: 0, light: 3, medium: 4, heavy: 6 }[wt] || 3,
+    scorch: o.scorch !== undefined ? o.scorch : AM_TUNE.scorch.p,
+    secondary: o.secondary !== undefined ? o.secondary : wt === 'heavy' ? 2 : wt === 'medium' ? 1 : 0,
+    gibs: o.gibs !== undefined ? o.gibs : AM_TUNE.gib.p,
+  };
+  amProfiles.set(d, p);
+  return p;
+}
+// Warheads that throw a soldier as a blast does (world.js ragdoll's own list), and so may leave scraps.
+const AM_BLAST = { HE: 1, GR: 1, AP: 1, ART: 1, AT: 1, HF: 1, TD: 1 };
+
+// ---------------------------------------------------------------------------
+// The items
+function amList() { return G.aftermath || (G.aftermath = []); }
+const amWater = (x, y) => { if (x < 0 || y < 0 || x >= WORLD || y >= WORLD) return true; const c = cellOfPos(x, y); return G.terr[c] >= 4 || !!G.bld[c]; };
+// Items of kind k in the patch of (x, y) and over the map, worked out from the list as it is (a few hundred at most).
+function amCount(k, x, y) {
+  const P = AM_PATCH * CELL, px = Math.floor(x / P), py = Math.floor(y / P);
+  let all = 0, here = 0, oldHere = null, oldAll = null;
+  for (const a of amList()) {
+    if (a.k !== k || a.gone) continue;
+    all++; if (!oldAll || a.t0 < oldAll.t0) oldAll = a;
+    if (Math.floor(a.x / P) === px && Math.floor(a.y / P) === py) { here++; if (!oldHere || a.t0 < oldHere.t0) oldHere = a; }
+  }
+  return { all, here, oldHere, oldAll };
+}
+// The chance a candidate is kept here and now: the setting, then fewer where many already lie (half as likely once the patch
+// holds half its cap).
+function amChance(k, p, n) {
+  const L = AM_LEVELS[amLevel], cap = Math.max(1, Math.round(AM_AREA[k] * L.cap));
+  return Math.min(1, p * L.mul) / (1 + 2 * n.here / cap);
+}
+// An item goes: it fades over a couple of seconds from now (a cap made room for a newer one).
+function amRetire(a) { if (!a || a.gone) return; const end = Math.min(a.t0 + a.life, G.t + 2); a.life = Math.max(0.01, end - a.t0); a.retired = true; }
+// One candidate item: kind, where, its birth (battle time), the roll (0-1) that decides it against the chance, its data.
+// Returns the item kept, or null. The online host's calls are relayed to every copy (netcore DECALS): keep it a plain call.
+function amSpawn(k, x, y, t0, roll, d) {
+  if (typeof G === 'undefined' || !G || !G.terr) return null;
+  const T = AM_TUNE[k];
+  if (!T && k !== 'wreck') return null;
+  d = d || {};
+  if (amWater(x, y)) return null;   // no decals on water, bridges (a deck over water) or under structures
+  const n = amCount(k, x, y), L = AM_LEVELS[amLevel];
+  const p = d.p !== undefined ? d.p : T.p;
+  if (!(roll < amChance(k, p, n))) return null;
+  const life = (d.life || amBetween(d.lr !== undefined ? d.lr : 0.5, (T && T.life) || [120, 240])) * L.life;
+  if (G.t - t0 >= life) return null;   // (a replay's jump: already gone by now)
+  const capA = Math.max(1, Math.round(AM_AREA[k] * L.cap)), capG = Math.max(1, Math.round(AM_CAP[k] * L.cap));
+  if (n.here >= capA) amRetire(n.oldHere);
+  else if (n.all >= capG) amRetire(n.oldAll);
+  const a = Object.assign({ k, x, y, t0, life }, d);
+  delete a.p; delete a.lr; delete a.life; a.life = life;
+  amList().push(a);
+  // A wreck still burning: smoke and flames on it for a while (this copy's own effects: never sent on, sent: true).
+  if (k === 'wreck' && a.burn > 0 && G.t - t0 < a.burn) {
+    G.effects.push({ type: 'smoulder', x: x, y: y - 4, t: G.t - t0, life: a.burn, puffT: 0, sent: true });
+    for (let i = 0; i < 3; i++) G.effects.push({ type: 'fire', x: x + (amRand() - 0.5) * 8, y: y + (amRand() - 0.5) * 6, t: -i * 0.4, life: Math.min(a.burn, 3 + amRand() * 3), sent: true });
+  }
+  return a;
+}
+// Every 0.5 s (from updateEffects, on every copy): drop what has gone.
+let amTickT = 0;
+function amTick(dt) {
+  if ((amTickT += dt) < 0.5) return;
+  amTickT = 0;
+  const L = G.aftermath;
+  if (!L || !L.length) return;
+  let j = 0;
+  for (let i = 0; i < L.length; i++) { const a = L[i]; if (G.t < a.t0 + a.life) L[j++] = a; else amPics.delete(a); }
+  L.length = j;
+}
+
+// ---------------------------------------------------------------------------
+// Deaths. A vehicle (world.js kill, host or skirmish): its scorch, its wreck (sometimes burning), scattered metal.
+function amVehicleDeath(e, cook) {
+  const d = e.def, pr = amProfile(d), r = amRand, t0 = G.t;
+  if (d.naval) return;
+  const sc = pr.scale;
+  amSpawn('scorch', e.x, e.y, t0, r(), { p: pr.scorch, lr: r(), r: Math.round(12 * sc), s: (r() * 1e6) | 0 });
+  if (pr.wreck > 0) {
+    const burn = r() < AM_TUNE.burn.p ? amBetween(r(), AM_TUNE.burn.life) : 0;
+    amSpawn('wreck', e.x, e.y, t0, r(), { p: pr.wreck, life: amBetween(r(), pr.wreckLife), ty: e.type, f: e.faction, face: +e.face.toFixed(3), tface: +(e.tface || e.face).toFixed(3), nt: cook ? 1 : 0, s: (r() * 1e6) | 0, burn: +burn.toFixed(1) });
+  }
+  for (let i = 0; i < pr.debris; i++) {
+    const a = r() * Math.PI * 2, dd = 6 + r() * 16 * sc;
+    amSpawn('debris', e.x + Math.cos(a) * dd, e.y + Math.sin(a) * dd * 0.8, t0, r(), { lr: r(), f: e.faction, vr: (r() * 6) | 0 });
+  }
+}
+// An aircraft that came down on land (world.js crashLanding, every copy runs its crash): scorch, sometimes a wreck, metal.
+function amCrash(x, y, face, def, faction) {
+  const pr = amProfile(def), r = amRand, t0 = G.t;
+  amSpawn('scorch', x, y, t0, r(), { lr: r(), r: 13, s: (r() * 1e6) | 0 });
+  if (pr.wreck > 0) amSpawn('wreck', x, y, t0, r(), { p: pr.wreck, life: amBetween(r(), pr.wreckLife), ty: def.type, f: faction, face: +face.toFixed(3), tface: +face.toFixed(3), nt: 0, s: (r() * 1e6) | 0, burn: r() < AM_TUNE.burn.p ? +amBetween(r(), AM_TUNE.burn.life).toFixed(1) : 0 });
+  for (let i = 0; i < 4; i++) { const a = r() * Math.PI * 2, dd = 6 + r() * 18; amSpawn('debris', x + Math.cos(a) * dd, y + Math.sin(a) * dd * 0.8, t0, r(), { lr: r(), f: faction, vr: (r() * 6) | 0 }); }
+}
+// A turret blown off by a cook-off has landed (world.js updateTurret, every copy).
+function amTurret(fx) {
+  amSpawn('turret', fx.x, fx.y, G.t, amRand(), { lr: amRand(), ty: fx.def.type, rot: +(fx.rot || 0).toFixed(3), tface: +(fx.tface || 0).toFixed(3), s: fx.seed | 0 });
+}
+// A soldier's ragdoll has come to rest (world.js updateRagdoll, every copy: its own choice). Returns what happens to it:
+// 'keep' (it lies on as an item: the effect ends), 'fade' (the effect fades out over AM_SINK s), with blood, scraps and the
+// weapon left as their own items. Called when the pool of blood has spread (or at once for a burnt body: no blood).
+const AM_SINK = 1.4;
+function amRagdollDone(fx) {
+  const r = amRand, t0 = G.t, P = fx.P, x = P[6], y = P[7];
+  const def = UNIT_DEFS[fx.unitType] || {}, pr = amProfile(def), blast = AM_BLAST[fx.wh];
+  // Blood: the pool as it spread (blasts: spatter instead), or a scorched patch under a burnt body.
+  if (fx.pool) {
+    const pl = fx.pool, s = pl.r;
+    const cx = (P[3] + P[6]) / 2 * 0.6 + P[6] * 0.4 + Math.cos(pl.a) * s * 0.75, cy = (P[4] + P[7]) / 2 * 0.6 + P[7] * 0.4 + Math.sin(pl.a) * s * 0.55;
+    if (amSpawn('blood', cx, cy, t0, r(), { lr: r(), s: +s.toFixed(1), vr: pl.seed % 16, sp: blast ? 1 : 0 })) fx.pool = null;   // (the item draws it now)
+  } else if (fx.burnt) amSpawn('scorch', x, y, t0, r(), { lr: r(), r: 5, s: (r() * 1e6) | 0, p: AM_TUNE.blood.p });
+  if (blast) amSpawn('gib', x + (r() - 0.5) * 6, y + (r() - 0.5) * 5, t0, r(), { p: pr.gibs, lr: r(), f: fx.faction, vr: (r() * 6) | 0, a: +(r() * 6.28).toFixed(2) });
+  if (fx.gun && !fx.burnt) { const g = fx.gun.P; amSpawn('gear', (g[0] + g[3]) / 2, (g[1] + g[4]) / 2, t0, r(), { lr: r(), u: fx.unitType, a: +Math.atan2(g[4] - g[1], g[3] - g[0]).toFixed(2), l: +(fx.gun.len || 8).toFixed(1) }); }
+  const body = amSpawn('body', x, y, t0, r(), { lr: r(), P: Array.from(P, (v) => Math.round(v * 10) / 10), gun: fx.gun ? Array.from(fx.gun.P, (v) => Math.round(v * 10) / 10) : null,
+    f: fx.faction, u: fx.unitType, v: fx.v | 0, burnt: fx.burnt ? 1 : 0 });
+  return body ? 'keep' : 'fade';
+}
+
+// ---------------------------------------------------------------------------
+// Weapon scars kept for good (G.marks) are held to AM_MARK per patch of MARK_PATCH cells: a shell's scorch or a small crater
+// where the patch is already full is not added (the ground there is black already). Dug craters change the ground's shape
+// (digCrater) and always go in. Every copy applies the same rule to the same marks, so they agree.
+const AM_MARK = { scorch: 5, crater: 3 }, MARK_PATCH = 2;
+let amMarkOf = null, amMarkN = 0, amMarkGrid = null;
+function amMarkFull(n, a) {
+  if (!AM_MARK[n] || typeof G === 'undefined' || !G || !G.marks) return false;
+  if (n === 'crater' && a[4]) return false;   // a dug crater
+  const P = MARK_PATCH * CELL, W = Math.ceil(WORLD / P) + 1;
+  if (amMarkOf !== G || !amMarkGrid || amMarkN > G.marks.length) { amMarkOf = G; amMarkN = 0; amMarkGrid = new Map(); }
+  for (; amMarkN < G.marks.length; amMarkN++) {   // (marks added since: counted once each)
+    const m = G.marks[amMarkN]; if (!AM_MARK[m[1]]) continue;
+    const k = m[1] + (Math.floor(m[2][1] / P) * W + Math.floor(m[2][0] / P));
+    amMarkGrid.set(k, (amMarkGrid.get(k) || 0) + 1);
+  }
+  const k = n + (Math.floor(a[1] / P) * W + Math.floor(a[0] / P));
+  return (amMarkGrid.get(k) || 0) >= AM_MARK[n];
+}
+
+// ---------------------------------------------------------------------------
+// Drawing (ui.js, between the ground and the units). Pictures are made once: shared ones for blood, scraps, weapons, metal and
+// scorch (a few variants each, reused by every item), and one per wreck, turret and body (made with the old bake functions,
+// so a wreck is the vehicle's own burnt model in its own faction's look). A few new pictures a frame at most (AM_NEW).
+const amPics = new WeakMap(), amShared = new Map();
+const AM_NEW = 4;
+let amNewLeft = AM_NEW;
+// A picture of radius R (world px) at the ground's detail (GK), drawn by fn with (0, 0) at its middle.
+function amCanvas(R, fn) {
+  const K = typeof GK !== 'undefined' ? GK : 1, S = Math.ceil(2 * R * K), c = mkCanvas(S, S), g = c.getContext('2d');
+  g.setTransform(K, 0, 0, K, R * K, R * K); g._gk = K; g.imageSmoothingEnabled = false;
+  try { fn(g); } finally { g._gk = 1; g.setTransform(1, 0, 0, 1, 0, 0); }
+  return { c, R };
+}
+const amRng = (seed) => { let s = seed | 0; return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+function amSharedPic(key, R, fn) { let p = amShared.get(key); if (!p) amShared.set(key, (p = amCanvas(R, fn))); return p; }
+function amPic(a) {
+  let p = amPics.get(a);
+  if (p !== undefined) return p;
+  if (a.k === 'blood') {
+    const s = Math.max(1.5, Math.round(a.s * 2) / 2);
+    return amSharedPic('b' + a.vr + ':' + s + ':' + (a.sp | 0), s * 2 + 6, (g) => {
+      const r = amRng(a.vr * 7919 + 3), blots = [];
+      for (let i = 0; i < (a.sp ? 3 : 6); i++) blots.push([(r() - 0.5) * s * 1.1, (r() - 0.5) * s * 0.7, s * (a.sp ? 0.3 : 0.45) + s * r() * 0.4]);
+      for (const [col, grow] of [['rgba(54,6,6,0.85)', 0.7], ['rgba(100,14,10,0.88)', 0]]) {
+        g.fillStyle = col;
+        for (const [ox, oy, rr] of blots) { g.beginPath(); g.ellipse(ox, oy, rr + grow, (rr + grow) * 0.62, 0, 0, 7); g.fill(); }
+      }
+      g.fillStyle = 'rgba(80,10,8,0.8)';   // scattered drops round it
+      for (let i = 0, n = a.sp ? 9 : 4; i < n; i++) { const an = r() * 6.28, d = s * (0.9 + r() * (a.sp ? 1.6 : 0.8)); g.fillRect(Math.round(Math.cos(an) * d), Math.round(Math.sin(an) * d * 0.7), 1, 1); }
+    });
+  }
+  if (a.k === 'scorch') {
+    const rad = Math.max(3, Math.round(a.r)), v = (a.s >>> 0) % 6;
+    return amSharedPic('s' + rad + ':' + v, rad * 1.4 + 4, (g) => MARK_DRAW.scorch(g, 0, 0, rad, v * 131 + rad));
+  }
+  if (a.k === 'gib') {
+    const pal = (FACTIONS[a.f] || FACTIONS.allies).pal;
+    return amSharedPic('g' + a.f + ':' + a.vr, 9, (g) => {
+      const r = amRng(a.vr * 977 + 11);
+      g.fillStyle = 'rgba(70,10,8,0.75)';
+      for (let i = 0; i < 7; i++) g.fillRect(Math.round((r() - 0.5) * 12), Math.round((r() - 0.5) * 8), 1, 1);
+      const cols = [pal.dark || '#3b3a36', '#5a1410', '#6e1a12', '#3a3d2c', pal.main || '#555'];
+      for (let i = 0; i < 4; i++) { g.fillStyle = cols[(r() * cols.length) | 0]; g.fillRect(Math.round((r() - 0.5) * 9), Math.round((r() - 0.5) * 6), r() < 0.5 ? 2 : 1, 1); }
+    });
+  }
+  if (a.k === 'gear') {
+    const L = Math.round(a.l || 8), ab = Math.round(((a.a % 6.2832) + 6.2832) % 6.2832 / 6.2832 * 12) % 12, an = ab / 12 * 6.2832, rk = a.u === 'rocket' || a.u === 'rcrew';
+    return amSharedPic('w' + L + ':' + ab + ':' + (rk ? 1 : 0), L / 2 + 3, (g) => {
+      const c = Math.cos(an) * L / 2, s = Math.sin(an) * L / 2;
+      pxLine(g, -c, -s, c, s, rk ? 1.6 : 1, rk ? '#4a4c3a' : '#2b2a27');
+      g.fillStyle = 'rgba(160,150,130,0.6)'; g.fillRect(Math.round(c * 0.6), Math.round(s * 0.6), 1, 1);
+    });
+  }
+  if (a.k === 'debris') {
+    const pal = (FACTIONS[a.f] || FACTIONS.allies).pal;
+    return amSharedPic('d' + a.f + ':' + a.vr, 7, (g) => {
+      const r = amRng(a.vr * 4271 + 5);
+      for (let i = 0; i < 3 + (a.vr % 3); i++) {
+        g.fillStyle = r() < 0.45 ? pal.main || '#555' : r() < 0.5 ? '#3b3a36' : '#24231f';
+        g.fillRect(Math.round((r() - 0.5) * 8), Math.round((r() - 0.5) * 6), 1 + Math.floor(r() * 3), 1 + Math.floor(r() * 2));
+      }
+      g.fillStyle = 'rgba(15,12,10,0.35)'; g.fillRect(-2, 1, 4, 1);
+    });
+  }
+  // One of a kind: made only when the frame has room (AM_NEW a frame).
+  if (amNewLeft <= 0) return null;
+  amNewLeft--;
+  try {
+    if (a.k === 'wreck') {
+      const def = UNIT_DEFS[a.ty];
+      const R = Math.round(Math.max(22, ((def && def.size && def.size.len) || 18) * 1.2 + 10));
+      p = def && (def.cls === 'veh' || def.cls === 'air') ? amCanvas(R, (g) => MARK_DRAW.bakeWreck(g, 0, 0, def, a.face, a.tface, !!a.nt, a.s)) : null;
+    } else if (a.k === 'turret') {
+      const def = UNIT_DEFS[a.ty];
+      p = def ? amCanvas(24, (g) => MARK_DRAW.bakeTurret(g, { x: 0, y: 0, rot: a.rot, def, tface: a.tface, seed: a.s })) : null;
+    } else if (a.k === 'body') {
+      const P = a.P, x = P[6], y = P[7], Q = P.map((v, i) => (i % 3 === 0 ? v - x : i % 3 === 1 ? v - y : v));
+      const gun = a.gun ? { P: a.gun.map((v, i) => (i % 3 === 0 ? v - x : i % 3 === 1 ? v - y : v)) } : null;
+      p = amCanvas(24, (g) => MARK_DRAW.bakeRagdoll(g, { v: a.v, P: Q, pool: null, burnt: !!a.burnt, faction: a.f, unitType: a.u, gun }));
+    }
+  } catch (_) { p = null; }
+  if (!p && a.k === 'wreck') p = amSharedPic('scrap' + ((a.s >>> 0) % 4), 14, (g) => {   // fallback: a heap of burnt scrap
+    const r = amRng((a.s >>> 0) % 4 + 99);
+    g.fillStyle = 'rgba(20,16,12,0.45)'; g.beginPath(); g.ellipse(0, 1, 11, 7, 0, 0, 7); g.fill();
+    for (let i = 0; i < 14; i++) { g.fillStyle = r() < 0.5 ? '#2a2724' : '#463f37'; g.fillRect(Math.round((r() - 0.5) * 16), Math.round((r() - 0.5) * 10), 1 + Math.floor(r() * 3), 1 + Math.floor(r() * 2)); }
+  });
+  amPics.set(a, p || false);
+  return p;
+}
+// Draws the items in view on explored ground. put(x, y, dz, fn): ui.js places a drawing at the ground's height there and sorts
+// it into the WebGL list (dz: in front of its spot by so much). Flat items first, then wrecks and bodies.
+function amDraw(v, x0, y0, x1, y1, shows, put) {
+  const L = G.aftermath;
+  amNewLeft = AM_NEW;
+  if (!L || !L.length) return 0;
+  let n = 0;
+  for (let pass = 0; pass < 2; pass++) for (const a of L) {
+    if (!AM_FLAT[a.k] !== !!pass) continue;
+    if (a.x < x0 || a.x > x1 || a.y < y0 || a.y > y1 || !shows(a.x, a.y)) continue;
+    if (!G.seen[cellOfPos(a.x, a.y)]) continue;   // under the shroud: never shown (or made)
+    const age = G.t - a.t0, left = a.t0 + a.life - G.t;
+    if (age < 0 || left <= 0) continue;
+    const p = amPic(a);
+    if (!p) continue;
+    const fade = Math.min(AM_FADE, a.life / 4, a.retired ? 2 : AM_FADE), al = Math.min(1, left / fade, age / 0.3 + (a.k === 'body' ? 1 : 0));
+    if (al <= 0.01) continue;
+    put(a.x, a.y, pass ? 10 : 0, () => {
+      const ga = v.globalAlpha;
+      v.globalAlpha = ga * al;
+      v.drawImage(p.c, a.x - p.R, a.y - p.R, p.R * 2, p.R * 2);
+      v.globalAlpha = ga;
+    });
+    n++;
+  }
+  return n;
+}
