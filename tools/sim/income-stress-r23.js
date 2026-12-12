@@ -2,11 +2,13 @@
 //   node tools/sim/income-stress-r23.js <repo> <save.json> [minutes=15] [seeds=1,2] [part=0/1] [outDir]
 // The save: the Round 18-21 Copper Bluffs bridge save (Soviets on the north-west bank, Rebels across the river, the map's ore run
 // out; ore stays gone, secondary income at the game's rates). Matched variants from that one save:
-//   control: nothing added;
+//   control: nothing added; (SIDE=0 or SIDE=1 in the environment runs one side's variants only)
 //   for each side (0 Soviets, 1 Rebels), N = 1, 3 or 6 of its income source (Soviets: N Signals Bureaus with 4 Operators each,
 //   standing beside them; Rebels: N Trade Depots), placed finished at the load, either
 //     defended: deep in its own base, behind the defences (the cells farthest from the bridge), or
 //     exposed:  on its own bank in front of the defences, beside the bridge approach.
+// Soviets: Power Plants for the added Bureaus too (the save's Soviets are at 1200/1200), in the up-front cost; only the added
+// Operators' share of the signals income is counted (the save's own Bureau and four Operators keep earning).
 // The sources are placed (not bought) so the variants stay matched; their price is the "up-front cost", and the other side is
 // given the same sum in cash at the load so neither starts richer. Recorded over [minutes] from the load: income from the added
 // sources, the time it took to pay back the up-front cost, army spending, defences built (replacements included) and lost,
@@ -23,8 +25,9 @@ for (const seed of seedArg.split(',').map(Number)) {
   jobs.push({ seed, side: -1, n: 0, site: 'control' });
   for (const side of [0, 1]) for (const n of [1, 3, 6]) for (const site of ['defended', 'exposed']) jobs.push({ seed, side, n, site });
 }
+const ONLY = process.env.SIDE === undefined ? null : +process.env.SIDE;
 const rows = [];
-jobs.forEach((j, ji) => {
+jobs.filter((j) => ONLY === null || j.side === ONLY).forEach((j, ji) => {
   if (ji % pn !== pi) return;
   const ctx = headless.load(), run = (x) => vm.runInContext(x, ctx);
   ctx.__state = rec.state;
@@ -34,9 +37,12 @@ jobs.forEach((j, ji) => {
     ${seedRand(9000 + j.seed * 101)}
     growOre = function () {}; spreadOre = function () {};
     var SRC = { rebels: 'tradedepot', soviets: 'sigbureau', allies: 'supplypad' };
-    var PAY = []; { const ip = incPay; incPay = function (team, src, amt, at) { PAY.push({ t: G.t, team: team.id, amt, b: at ? at.id : null }); return ip.apply(this, arguments); }; }
+    var PAY = []; { const ip = incPay; incPay = function (team, src, amt, at) {
+      let share = 1;
+      if (src === 'signals' && typeof OPS !== 'undefined' && OPS.length) { const on = sigOps(team).filter((u) => u.sig && u.sig.st === 'on'), mine = on.filter((u) => OPS.includes(u.id)).length; share = on.length ? mine / on.length : 0; }
+      PAY.push({ t: G.t, team: team.id, amt, share, b: at ? at.id : null }); return ip.apply(this, arguments); }; }
     var b = G.bridges[0], bm = { x: (b.a.x + b.b.x) / 2, y: (b.a.y + b.b.y) / 2 };
-    var ADDED = [], OPS = [], COST = 0, DIST = [];
+    var ADDED = [], OPS = [], COST = 0, DIST = [], POWER = 0, SIGADD = 0;
     var side = ${j.side}, n = ${j.n}, site = '${j.site}';
     if (side >= 0) {
       const T = G.teams[side], type = SRC[T.faction], d = BUILD_DEFS[type];
@@ -58,7 +64,9 @@ jobs.forEach((j, ji) => {
         const s = addBuilding(type, T, c.cx, c.cy); s.buildT = 1; ADDED.push(s.id); DIST.push(Math.round(c.dBr / CELL)); COST += d.cost;
         if (type === 'sigbureau') for (let k = 0; k < 4; k++) { const u = addUnit('sigop', T, s.x - 20 + k * 13, s.y + 34); OPS.push(u.id); COST += UNIT_DEFS.sigop.cost; }
       }
+      // Power for what was added (a player builds it first): Power Plants deep in the base, in the up-front cost.
       updatePower();
+      for (let k = 0; k < 12 && T.power.use > T.power.prod; k++) { const pd = BUILD_DEFS.power; const c2 = cands.slice().sort((p, q) => q.dBr - p.dBr).find((c) => canPlace(T, 'power', c.cx, c.cy, 1)); if (!c2) break; const pp = addBuilding('power', T, c2.cx, c2.cy); pp.buildT = 1; COST += pd.cost; POWER++; updatePower(); }
       G.teams[1 - side].credits += COST;   // matched: the other side gets the same sum in cash
     }
     var hStart = G.teams.map((t) => ({ x: (t.start.cx + 0.5) * CELL, y: (t.start.cy + 0.5) * CELL }));
@@ -87,11 +95,11 @@ jobs.forEach((j, ji) => {
       }
       if (side >= 0) {
         const ids = new Set(ADDED);
-        INCSRC = PAY.filter((p) => p.team === side && p.t > hT0 && (p.b === null ? G.teams[side].faction === 'soviets' : ids.has(p.b))).reduce((s, p) => s + p.amt, 0);
+        INCSRC = Math.round(PAY.filter((p) => p.team === side && p.t > hT0 && (p.b === null ? G.teams[side].faction === 'soviets' : ids.has(p.b))).reduce((s, p) => s + p.amt * (p.b === null ? p.share : 1), 0));
         if (PAYBACK === null && COST > 0 && INCSRC >= COST) PAYBACK = Math.round(G.t - hT0);
       }
     };
-    JSON.stringify({ added: ADDED.length, cellsFromBridge: DIST, cost: COST, cr: G.teams.map((t) => Math.round(t.credits)) });`));
+    JSON.stringify({ added: ADDED.length, power: POWER, cellsFromBridge: DIST, cost: COST, cr: G.teams.map((t) => Math.round(t.credits)) });`));
   for (let i = 0; i < 30 * 60 * MIN && !run('!!G.over'); i++) { ctx.get('update')(1 / 30); if (i % 15 === 0) run('hWatch()'); }
   run('hWatch()');
   const R = JSON.parse(run(`JSON.stringify({ t: Math.round(G.t - hT0), over: G.over ? G.teams.filter((t) => t.ally === G.over.winner).map((t) => t.id) : null,
