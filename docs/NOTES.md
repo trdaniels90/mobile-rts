@@ -6006,3 +6006,62 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
   it too (`Chat.drawRadar` takes a mapping function). A square canvas (touch screens, spectating) keeps the old drawing and maths.
 - **Measured:** clicks at five map points put the screen's centre on the aimed point (0 px off) at 1280x720 and after a resize to
   1920x1080; cards in view unchanged (11). A full-width square was also tried: 187x187 at 1280x720, one card row fewer (10).
+
+## Battlefield aftermath and Smart Area Attack (2026-12-12, branch `claude/aftermath-smart-attack`, not released, both modes)
+
+Built from the owner's brief "Combat Controls & Battlefield Detail Update", on its own branch from 1e4e48c (the PC radar build).
+Nothing merged, released or deployed; the review package is `review/aftermath-smart-attack/`.
+
+### Aftermath (`src/aftermath.js`; looks only)
+- **Before:** every vehicle death baked a wreck and a scorch into the ground tiles for good (`bakeWreck`, `scorch` on
+  `G.dctx`/`G.tctx`), and every infantry ragdoll ended as a permanent body (`bakeRagdoll`). A long battle became a carpet:
+  1692 marks after 90 s of 100 units, 2338 after the land fight, never fewer.
+- **Now:** each death rolls for a short list of items, each with its own lifetime, kept in `G.aftermath` and drawn each frame
+  over the ground (ui.js, the old husk layer: `amDraw`). `AM_TUNE` holds the brief's provisional table (body 15% 30–60 s,
+  blood 70% 2–4 min, gear 15%, gibs 35% of blast deaths, wrecks light/medium/heavy 20/30/45% 2–4/3–5/3–5 min, burning
+  wrecks 30% for 15–30 s, scorch 80% 3–5 min, debris 60%). Items fade over their last `AM_FADE` s.
+- **Density:** the chance falls as a patch (`AM_PATCH` = 6 cells) fills (`p / (1 + 2 * here / cap)`), and per-patch and
+  global caps (`AM_AREA`, `AM_CAP`) retire the oldest. Permanent scorch and non-dug craters are capped per 2x2-cell patch
+  (`amMarkFull`, art.js MARK wrapper), so a long fight no longer blackens the ground.
+- **Terrain:** nothing on water, bridges or building cells (`amSpawn`); items stand on hills like the old marks (`onHill`).
+- **Per-unit data:** `amProfile(def)` works out weight (light, medium, heavy) and the rest from the unit's stats; an optional
+  `aftermath: { weight, wreck, wreckLife, scale, debris, scorch, secondary, gibs }` on a def overrides it. A new unit needs nothing.
+- **Randomness:** `amRand`, its own generator, never `Math.random` or the battle's: the battle is the same with or without
+  aftermath, at every setting.
+- **Options → Battlefield effects:** Low (half the chance, 60% of the life, a third of the caps), Standard, High (more and longer),
+  kept on the device (`rh-aftermath`). Looks only: online players can have different settings.
+- **Online and replays:** `amSpawn` is a relayed decal (netcore `DECALS`), so guests and replays get the host's rolls; a replay
+  jump skips items already expired. Saves keep `G.aftermath`; an old save has none and keeps its old permanent marks.
+- **Ragdolls:** a body that is not kept sinks and fades (`ragdollRest`, `fx.sink`, `AM_SINK` s) instead of being baked.
+
+### Smart Area Attack (`src/smartattack.js`; gameplay, both modes)
+- **Controls (computers):** drag with the right button over enemies. A right-click that does not move still clears the
+  selection, as before (this game's orders are on the left button; the brief assumed right-click orders, and the owner decides
+  whether to change that). The drag starts past 12 px, only on the battlefield (never under the HUD), and the box stops at
+  the battlefield's edge; Esc while dragging calls it off. A red box, red brackets on each enemy it takes in, a count, the
+  attack-area cursor (`PIX` `attackArea`). On release: the box flashes, the attack brackets on the targets, the units answer;
+  or a grey box with "No targets in that area", "No targets these units can hit" or "No units selected". Options →
+  Assignment lines (off by default, `rh-saa-lines`): a dashed line from each selected unit to its target. Phones unchanged.
+- **Who takes part:** units with a weapon (`saaCombat`); engineers, medics, mechanics, harvesters, transports and the like keep
+  their orders. A unit with nothing worth hitting in the box keeps its order too.
+- **What is a target:** enemies this side knows: units on explored ground, not camouflaged, submerged or screened
+  (`camoHidden`), known structures (`knownTo`); not garrisoned, parachuting or being sold (`saaEligible`). The host checks again.
+- **Scoring** (`saaScore`): damage per second against that target (`saaDps`: the real `WARHEADS[wh][armour]`, burst, rate of
+  fire, veterancy, research `dmg` and `fire`, `canHit`/`canTarget` rules (air, naval, subs, tanks only...), vehicles' two
+  weapons summed) as a share of the unit's best against anything in the box (below `minEff` 12%: not a target), times the
+  target's worth (cost, more for what threatens), over the health still to take (health minus damage already promised by
+  others over `horizon` 4 s), less for travel time, none inside a minimum range. A target already promised its death scores a
+  quarter (overkill), so fire spreads once a kill is covered, but focus fire stays where one unit cannot kill alone. Splash
+  weapons favour clusters. A blocked shot halves the score.
+- **Sharing out:** pickiest units first (fewest targets they can hurt), then by id; each takes its best and adds its promised
+  damage. Deterministic: ids only, no randomness.
+- **Keeping at it** (`saaStep`, every 0.25 s, host only): a dead or no longer valid target, the next best in the area; every
+  3 s (spread by id) a unit not firing may switch, only to one 1.5x better and only after 2.5 s on its target; no getting
+  nearer for 8 s, banned for that unit 30 s (unreachable). Targets that leave the box (plus 6 cells) are let go; with nothing
+  left the unit holds where it is (guard): no hunt across the map. A new order of any kind replaces it.
+- **Research:** a new upgrade only needs `fx: { dmg: x }` (new generic multiplier in `damage()`; no current upgrade has it) or
+  a def swap (the Rebels' rack), and the scoring follows.
+- **Online:** `commandAreaAttack` is in netcore `COMMANDS`: a guest sends its units and the targets it saw, the host filters both.
+  The guest's lines show only if its copy carries the order's area (it does not today).
+- **Tests:** `tools/sim/smart-attack.js` (the brief's scenarios, headless), `tools/sim/area-attack-ui.js` (the mouse, in the
+  browser), `tools/sim/aftermath-perf.js` (aftermath counts and frame times, base vs candidate).

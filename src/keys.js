@@ -208,7 +208,7 @@ const Keys = (() => {
       + '<tr><td>Select the group (twice quickly: go to it)</td><td colspan="2"><span class="kb-key kb-fixed">1</span> … <span class="kb-key kb-fixed">9</span></td></tr></table>';
     h += '<h3 class="kb-group">Mouse (fixed)</h3><table class="kb-table">'
       + [['Select', 'Left click a unit, or drag a box'], ['Order', 'Left click the ground or a target (the pointer shows the order)'], ['Add to selection', 'Shift + click or drag'],
-        ['Deselect', 'Right click'], ['Cancel production', 'Right click the build icon'], ['Primary building', 'Double click'], ['Scroll', 'Hold the middle button and drag; rest the pointer at the edge'],
+        ['Deselect', 'Right click'], ['Smart Area Attack', 'Drag with the right button over enemies'], ['Cancel production', 'Right click the build icon'], ['Primary building', 'Double click'], ['Scroll', 'Hold the middle button and drag; rest the pointer at the edge'],
         ['Radar', 'Click or drag on the radar'], ['Zoom', 'Mouse wheel (towards the pointer)'], ['Map ping (team games)', 'Alt + click'], ['Chat', 'Enter (Shift + Enter: everyone)']]
         .map(([a, b]) => `<tr><td>${a}</td><td colspan="2">${b}</td></tr>`).join('') + '</table>';
     const st = !scope ? 'Kept on this computer, for playing signed out (each account keeps its own). Sign in (Profile) to keep them in your account.'
