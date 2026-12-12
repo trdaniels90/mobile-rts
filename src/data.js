@@ -630,7 +630,7 @@ const DIFFICULTY = {
       econ: { fast: true, refineries: 3, trucks: 6, truckFirst: true, incMax: 2, incRich: 3500 } } },
   hard:   { label: 'Hard',   income: 1.35, speed: 1.25, credits: 12000,
     ai: { wave: [6, 12], big: [12, 16], bigChance: 0.35,
-      firstWave: 540, bigFrom: 0, waveGap: 0, targets: 'weak', strike: ['para', 'bomb'], defMax: 8, aa: 2, aaMax: 5, guard: ['outpost', 'refinery'], outpostGuns: 2, expand: 24, armyWorth: 28000,
+      firstWave: 540, bigFrom: 0, waveGap: 0, targets: 'weak', strike: ['para', 'bomb'], defMax: 8, aa: 2, aaMax: 5, guard: ['outpost', 'refinery'], outpostGuns: 2, expand: 24, armyWorth: 45000,   // (round 25, PRIVATE candidate: was 28000; Taylor to approve)
       pincer: 0.6, counter: true, adapt: true, homeGuard: 5, interceptors: 2, queue: 3, planner: true, approach: 1, gap: { short: [70, 270], long: [270, 540], chance: 0.2 },
       econ: { fast: true, refineries: 5, trucks: 10, truckFirst: true, incMax: 3, incRich: 2500 } } },
 };
