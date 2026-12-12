@@ -3,7 +3,7 @@
 // file://, so the game treats it as a real site: match reports work and fetch() of the music
 // works). Windows updates come from GitHub Releases through electron-updater; the unsigned Mac app
 // updates its game files instead (content-update.js).
-const { app, BrowserWindow, protocol, net, dialog, Menu, shell, ipcMain } = require('electron');
+const { app, BrowserWindow, protocol, net, dialog, Menu, shell, ipcMain, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -13,7 +13,12 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 const MAC = process.platform === 'darwin';
-const content = MAC ? require('./content-update') : null;
+// A private side-by-side test app (scripts/prep-private.js writes game/private-build.json; private-builder.json gives it its own
+// app id, name, install folder and userData, so the installed Red Horizon and its saves are untouched): no updates (the public
+// releases would replace it), no network at all (offline; match reports and sign-in stay out of the shared tables), and a GPU
+// report in userData/gpu-check.json at each start (hardware WebGL or not).
+const PRIVATE = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'game', 'private-build.json'), 'utf8')); } catch (_) { return null; } })();
+const content = MAC && !PRIVATE ? require('./content-update') : null;
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -56,13 +61,14 @@ ipcMain.handle('rh-fullscreen', (e, on) => {
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 800, minWidth: 800, minHeight: 500, fullscreen: loadFull(),
-    backgroundColor: '#000000', autoHideMenuBar: true, title: 'Red Horizon',
+    backgroundColor: '#000000', autoHideMenuBar: true, title: PRIVATE ? 'Red Horizon Rebels Test (private)' : 'Red Horizon',
     icon: path.join(__dirname, 'game', 'icons', 'icon-512.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, autoplayPolicy: 'no-user-gesture-required' },
   });
   // Mac keeps a small menu so Cmd+Q, Cmd+H and Cmd+M work; Windows has none.
   Menu.setApplicationMenu(MAC ? Menu.buildFromTemplate([{ role: 'appMenu' }, { label: 'View', submenu: [{ role: 'togglefullscreen' }] }, { role: 'windowMenu' }]) : null);
-  win.webContents.on('did-finish-load', () => { win.webContents.setZoomFactor(loadZoom()); if (content) content.confirm(); });
+  win.webContents.on('did-finish-load', () => { win.webContents.setZoomFactor(loadZoom()); if (content) content.confirm(); if (PRIVATE) gpuCheck(); });
+  if (PRIVATE) win.on('page-title-updated', (e) => e.preventDefault());
   win.loadURL('app://game/index.html');
   const fullChanged = (full) => { saveFull(full); if (!win.isDestroyed()) win.webContents.send('rh-fullscreen-changed', full); };
   win.on('enter-full-screen', () => fullChanged(true));
@@ -90,7 +96,27 @@ function createWindow() {
   });
 }
 
+// (private app) what draws the game: the GPU process's view and the page's own WebGL renderer, a few seconds after the load
+function gpuCheck() {
+  const once = async () => {
+    try {
+      const page = await win.webContents.executeJavaScript(`(() => { let probe = null; try { const c = document.createElement('canvas'), g = c.getContext('webgl2') || c.getContext('webgl'), x = g && g.getExtension('WEBGL_debug_renderer_info');
+          probe = g ? String(x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER)) : null; } catch (_) {}
+        const glr = typeof GLR !== 'undefined' ? GLR : null;
+        return { renderer: (glr && glr.gpu) || probe, probe, gameWebGL: glr ? { on: !!glr.on, frames: glr.frames | 0, gpu: glr.gpu || null } : null,
+          inBattle: typeof G !== 'undefined' && !!G && G.t > 0, version: typeof VERSION !== 'undefined' ? VERSION : null }; })()`);
+      const soft = /swiftshader|llvmpipe|software|basic render|warp|microsoft basic/i.test(String(page.renderer));
+      let feat = null; try { feat = app.getGPUFeatureStatus(); } catch (_) {}
+      let gpu = null; try { const g = await app.getGPUInfo('basic'); gpu = (g.gpuDevice || []).map((d) => ({ vendor: d.vendorId, device: d.deviceId, driver: d.driverVersion, active: !!d.active })); } catch (_) {}
+      fs.writeFileSync(path.join(app.getPath('userData'), 'gpu-check.json'), JSON.stringify({ at: new Date().toISOString(), build: PRIVATE, hardwareWebGL: !!page.renderer && !!(page.gameWebGL && page.gameWebGL.on && (page.gameWebGL.frames > 0 || !page.inBattle)) && !soft && !!feat && /^enabled/.test(feat.webgl || feat.webgl2 || ""), page, feat, gpu,
+        electron: process.versions.electron, chrome: process.versions.chrome, os: process.getSystemVersion ? process.getSystemVersion() : null }, null, 1));
+    } catch (_) {}
+  };
+  setTimeout(once, 8000); setTimeout(once, 90000);   // (again later, so a battle started from the menu shows its frames)
+}
+
 function setupUpdates() {
+  if (PRIVATE) return;   // (private test app: never updated from the public releases)
   if (MAC) { content.start(win); return; }
   if (!app.isPackaged) return;
   const { autoUpdater } = require('electron-updater');
@@ -109,6 +135,8 @@ function setupUpdates() {
 
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.whenReady().then(() => {
+  // (private test app: offline; only the game's own app:// files load)
+  if (PRIVATE) session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (d, cb) => cb({ cancel: true }));
   let base = path.join(__dirname, 'game');
   if (content) base = content.pickBase(base);
   protocol.handle('app', (req) => {

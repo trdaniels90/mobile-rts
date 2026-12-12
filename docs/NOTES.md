@@ -5902,3 +5902,33 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
   - late case: headless reports SwiftShader and is labelled SOFTWARE; its 9 fps is not a phone result
 - **Physical results: PENDING** (Taylor).
 - **Carried forward:** Twin Lakes capture failure, stale bake checks.
+
+## Private Windows test app: Red Horizon Rebels Test (2026-12-12, private, not released)
+
+- **What it is:** a side-by-side private copy of the Windows app carrying the Rebel gameplay checkpoint `a5f89348`. Built
+  from `desktop/` with the same launcher, `main.js`.
+- **Identity** (`desktop/private-builder.json`): its own app id and name, "Red Horizon Rebels Test". So it gets its own
+  install folder and its own `%APPDATA%\Red Horizon Rebels Test`. The installed Red Horizon and its saves are never touched.
+- **Private mode** (main.js `PRIVATE`): it is on when `game/private-build.json` exists, which `scripts/prep-private.js`
+  writes. The public build never has that file. In private mode:
+  - there are no updates, since the public releases would replace it;
+  - every http, https, ws and wss request is cancelled, so it is offline and no match reports go out;
+  - the window title is fixed;
+  - `userData/gpu-check.json` is written 8 s and 90 s after load. Its `hardwareWebGL` needs the game's WebGL on with frames
+    drawn, a renderer that isn't SwiftShader, WARP or Basic Render, and Chrome's `webgl` feature enabled.
+- **Build** (from `desktop/`):
+  1. `node scripts/prep-private.js <label>`. It copies every asset folder the game loads.
+  2. `npm i --no-save resedit@2`.
+  3. `npx electron-builder --win zip --x64 --config private-builder.json --publish never`.
+- **Notes on the build:**
+  - The exe's icon and version are set by `scripts/private-afterpack.js` (resedit), because wine crashes in the cloud
+    container, which also blocks the NSIS installer there.
+  - The zip goes with `desktop/private/*.bat`: backup, install with shortcuts, and GPU report. `CHECKLIST.md` holds the
+    Windows checks W1–W10.
+- **Check:** `xvfb-run -a node tools/kit/desktop-private-check.js <linux-unpacked exe> <out>` on a `--linux dir` build of
+  the same config (EMULATED, no GPU).
+  - Covers: menu offline, Rebels v Soviets on Bluffs, save, full close, reopen, Continue, Allies and Soviets starts.
+  - Result: 14/14 on 2026-12-12.
+- **Note on the public app:** `scripts/prep.js` copies only src, music, maps, icons, sprites, sprites-hd, normals-hd,
+  grounds and cliffs-hd. The game also loads images, pics, sprites-rm, normals, normals-rm, grounds-hd, cliffs, textures
+  and tpack, so the public Windows app may be missing those. Not changed; the owner decides.
