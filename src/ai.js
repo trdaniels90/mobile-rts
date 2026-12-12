@@ -525,7 +525,7 @@ function aiFindSpot(team, type, at) {
 // of the units staged for the next wave near the home post (3 or more, up to the route's room) musters beside it (up to AI_ROUTE.wait s)
 // and goes in together; out at the forward post, they hunt. Tunnel Reinforcements and Forward Exit are then bought and used by
 // aiGeneral as before. Plain data in team.routeAi (saved).
-const AI_ROUTE = { from: 240, gap: 24, near: 25, keep: 300, way: 0.5, low: 0.3, step: 0.1, late: 720, muster: 4, wait: 25, again: 90, rebuilds: 3, shun: 10, homeWait: 90 };
+const AI_ROUTE = { hurt: 0.35, raid: 4, from: 240, gap: 24, near: 25, keep: 300, way: 0.5, low: 0.3, step: 0.1, late: 720, muster: 4, wait: 25, again: 90, rebuilds: 3, shun: 10, homeWait: 90 };
 function aiRouteNext(team, n, take) {
   if (G.t < AI_ROUTE.from || !available(team, 'route') || n('factory') < 1 || n('refinery') < 2) return null;
   // (counted here, not from n: a post placed this tick is not in the counts yet)
@@ -588,18 +588,36 @@ function aiRoute(team) {
   const h0 = aiRouteHome(team);
   if (h0 && h0.buildT >= 1 && h0.id !== A.fwdId) A.homeId = h0.id;
   if (posts.length >= 2) { const f = posts.slice().sort((a, b) => Math.hypot(b.cx - team.start.cx, b.cy - team.start.cy) - Math.hypot(a.cx - team.start.cx, a.cy - team.start.cy))[0]; A.fwdId = f.id; A.fwdAt = [f.cx, f.cy]; }
-  // out at the far end: they go on the attack (not back to the rally point)
-  for (const u of unitsOf(team.id)) if (u.routeOut && G.t - u.routeOut < 4 && !u.routeGo && u.order && u.order.type === 'guard') { u.routeGo = true; setHunt(u); }
-  if (posts.length < 2 || !routePartner(team, posts[0])) return;
-  const R = routeOf(team);
-  if (G.t < R.ready || R.gather || (R.transit || []).length) return;
-  const st = team.start, home = posts.slice().sort((a, b) => Math.hypot(a.cx - st.cx, a.cy - st.cy) - Math.hypot(b.cx - st.cx, b.cy - st.cy))[0];
+  const st = team.start, R = routeOf(team), byHome = posts.slice().sort((a, b) => Math.hypot(a.cx - st.cx, a.cy - st.cy) - Math.hypot(b.cx - st.cx, b.cy - st.cy));
+  const home = byHome[0], fwd = posts.length >= 2 ? byHome[byHome.length - 1] : null;
+  // out at the far end: they go on the attack (not back to the rally point); out at home (withdrawn, or called back): they stay to mend and defend
+  for (const u of unitsOf(team.id)) if (u.routeOut && G.t - u.routeOut < 4 && !u.routeGo && u.order && u.order.type === 'guard') {
+    u.routeGo = true;
+    if (!home || Math.hypot(u.outX - home.x, u.outY - home.y) > CELL * 3) setHunt(u);
+  }
+  if (!home) return;
+  // Its base under a real attack (world.js team.defending, AI_ROUTE.raid or more raiders): everyone underground comes out at home to
+  // defend it, at most once a minute; no group goes forward meanwhile.
+  const raid = team.defending && (team.raiders || []).length >= AI_ROUTE.raid;
+  if (raid && G.t >= (A.recallT || 0) && R.net.some((r) => r.go !== home.id)) { A.recallT = G.t + 60; commandTunnelOut(team, home.id, 'all'); aiLog(team, 'route recall', { n: R.net.length }); }
+  // Anyone left underground with nowhere to go (a tunnel lost): out at the forward tunnel, or at home.
+  if (R.net.some((r) => !r.go && G.t >= r.at)) commandTunnelOut(team, (fwd || home).id, R.net.filter((r) => !r.go).map((r) => r.n));
+  if (!fwd) return;
+  // Hurt units near the forward tunnel and not shooting: back home through the network to be mended (AI_ROUTE.hurt of their health).
+  if (G.t >= (A.hurtT || 0)) {
+    A.hurtT = G.t + 2;
+    const hurt = unitsOf(team.id).filter((u) => routeUnit(u) && u.hp < u.maxHp * AI_ROUTE.hurt && u.order.type !== 'route' && Math.hypot(u.x - fwd.x, u.y - fwd.y) < CELL * 10 && !(u.target && u.target.alive && G.t - (u.shotAt || -99) < 2));
+    let room = tunnelCap(team) - tunnelUsed(team);
+    const go = hurt.filter((u) => (room -= routeSlots(u)) >= 0);
+    if (go.length) { commandRoute(go, fwd, home.id); aiLog(team, 'route withdraw', { n: go.length }); }
+  }
+  if (raid || R.net.some((r) => !r.free && r.go === fwd.id) || unitsOf(team.id).some((u) => u.order.type === 'route' && u.order.target === home)) return;   // (a group already on its way)
   // A group musters by the home post first (else they arrive one by one and the route takes them one at a time), then goes in together.
   if (A.muster) {
     const M = A.muster.ids.map((id) => G.byId.get(id)).filter((u) => u && u.alive && u.team === team.id && routeUnit(u));
     const by = M.filter((u) => Math.hypot(u.x - home.x, u.y - home.y) < CELL * AI_ROUTE.muster);
     if (M.length && (by.length === M.length || G.t > A.muster.until) && by.length) {
-      A.muster = null; commandRoute(by, home); A.sent++; aiLog(team, 'route', { n: by.length });
+      A.muster = null; commandRoute(by, home, fwd.id); A.sent++; aiLog(team, 'route', { n: by.length });
     } else if (!M.length || G.t > A.muster.until + 10) A.muster = null;
     else for (const u of M) if (!u.dest && !u.needPath && Math.hypot(u.x - home.x, u.y - home.y) >= CELL * AI_ROUTE.muster) goTo(u, home.x + (Math.random() - 0.5) * CELL * 2, home.y + CELL * 2);
     return;
@@ -609,7 +627,9 @@ function aiRoute(team) {
   if (pool.length < 3) return;
   const pick = [];
   let used = 0;
-  for (const u of pool) { if (used + routeSlots(u) > ROUTE.room) continue; pick.push(u); used += routeSlots(u); }
+  const room = tunnelCap(team) - tunnelUsed(team);
+  for (const u of pool) { if (used + routeSlots(u) > room) continue; pick.push(u); used += routeSlots(u); }
+  if (pick.length < 3) return;
   for (const u of pick) { u.staged = false; setGuard(u, home.x, home.y + CELL * 2); goTo(u, home.x + (Math.random() - 0.5) * CELL * 2, home.y + CELL * 2); }
   A.muster = { ids: pick.map((u) => u.id), until: G.t + AI_ROUTE.wait };
 }
@@ -2460,7 +2480,7 @@ function aiWaveTarget(team, from) {
 const AI_RESEARCH = {
   allies: ['optics', 'hulls', 'turnaround', 'counter', 'sniper', 'comanche', 'para2'],
   soviets: ['reserve', 'plating', 'incendiary', 'relay', 'teslatank', 'cas1', 'para2', 'cas2', 'cas3'],
-  rebels: ['fieldoptics', 'workshop', 'salvrep', 'sweep', 'rack', 'armup', 'escort', 'fieldserv'],
+  rebels: ['fieldoptics', 'workshop', 'salvrep', 'sweep', 'rack', 'armup', 'escort', 'tunnelfort', 'fieldserv', 'tunnelx', 'tunnelgun'],
 };
 // Round 12 research the computer buys only when it has the units it helps (two or more), and never a test variant (an UPGRADES entry with `test`).
 const AI_RES_UNITS = { counter: ['jet'], escort: ['sentinel'], armup: ['mob'], incendiary: ['flamer'], relay: ['ccar'], salvrep: ['skirm', 'scrapjaw'], sweep: ['rtruck'], rack: ['scrapjaw'] };
@@ -2539,12 +2559,12 @@ function aiResearch(team, c, money) {
 }
 
 // --- General Rank (rank.js) for the computer -----------------------------------------------------------------------------------
-// Each faction's command build, in order (tiers repeat the id; a step its rank does not allow yet keeps the point for it). Rank 1:
-// a training or the faction's first power; rank 3: its strikes and support; rank 5: the capstones, then what is left.
-const AI_GENERAL = {
-  allies: ['lightarmor', 'airstrike', 'para', 'airstrike', 'heavybomb', 'suppress', 'para', 'observers', 'marksman', 'airstrike'],
-  soviets: ['siege', 'barrage', 'erepair', 'barrage', 'carpet', 'saturate', 'barrage', 'assault', 'rbat', 'erepair', 'erepair'],
-  rebels: ['fieldshop', 'tunnel', 'salvage', 'tunnel', 'fwdexit', 'screen', 'salvage', 'skirmtrain', 'seize', 'tunnel', 'salvage'],
+// Each faction's command build, in order (tiers repeat the id; a step its rank does not allow yet keeps the point for it): one doctrine
+// for each rank as it comes, the capstones at rank 5, then what is left.
+const AI_GENERAL = {   // (2026-12-12: a choice at every rank; the order follows the ranks so no point waits long)
+  allies: ['lightarmor', 'logistics', 'airstrike', 'composite', 'heavybomb', 'suppress', 'airstrike', 'para', 'drills', 'aces', 'rangefind', 'airstrike', 'para'],
+  soviets: ['siege', 'ironwill', 'barrage', 'hulls', 'carpet', 'saturate', 'barrage', 'erepair', 'massprod', 'assault', 'agitprop', 'barrage'],
+  rebels: ['fieldshop', 'rapid', 'tunnel', 'undergr', 'fwdexit', 'screen', 'tunnel', 'salvage', 'scrapplate', 'recruit', 'siegecrews', 'seize', 'tunnel', 'salvage'],
 };
 // Every 2 s (rank.js updateGen): spend a point when one can go, then use the General Rank powers that are ready. (The Airfield powers
 // keep their own logic above: aiStrike, bomb, cas, para.)
@@ -2589,7 +2609,7 @@ function aiGeneral(team) {
   if (powerReady(team, 'tunnel') && foe && foe.start) {
     const fx = (foe.start.cx + 0.5) * CELL, fy = (foe.start.cy + 0.5) * CELL;
     const p = buildingsOf(team.id).filter((b) => b.def.route && b.buildT >= 1 && b.sellT <= 0).sort((a, b) => Math.hypot(a.x - fx, a.y - fy) - Math.hypot(b.x - fx, b.y - fy))[0];
-    if (p && G.t >= routeOf(team).ready) try_('tunnel', p.x, p.y);
+    if (p) try_('tunnel', p.x, p.y);
   }
   if (powerReady(team, 'screen')) {
     const go = mine.filter((u) => u.order && (u.order.type === 'attackMove' || u.order.type === 'hunt') && !u.target);

@@ -159,6 +159,40 @@ body.spectate #genBtn { visibility: hidden; }
 .gr-btn:disabled { color: #7d8176; cursor: default; background: linear-gradient(180deg, #3a3c3e, #26282a); }
 .gr-ask { margin: 0; font-size: 12.5px; font-weight: 700; color: #ffcf7a; text-align: center; }
 .gr-foot { flex: none; margin: 0; padding: 4px 12px 6px; font-size: 11px; color: #8d8f88; background: #121314; }
+/* The command board (General Rank overhaul, 2026-12-12; wide screens): five rank bands down the left, each with its insignia plate, the
+   dossier of the selected choice down the right. */
+.gr-panel.cmd:not(.narrow) { width: min(1060px, 100%); }
+.gr-panel.cmd .gr-head::before { content: 'GENERAL\2019S COMMAND'; }
+.gr-panel.cmd:not(.narrow) .gr-main { grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr); }
+.gr-panel.cmd:not(.narrow) .gr-groups { grid-template-columns: minmax(0, 1fr); gap: 5px; padding: 8px; }
+.gr-band { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 6px; align-items: stretch; padding: 4px; position: relative;
+  background: linear-gradient(90deg, rgba(0,0,0,0.42), rgba(0,0,0,0.2)); }
+.gr-band.now { box-shadow: inset 0 0 0 1px var(--accent), inset 3px 0 0 var(--accent); }
+.gr-ins { display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 4px 6px; text-align: left;
+  background: linear-gradient(180deg, #2f3234, #1b1d1e); border: 1px solid #0b0c0d; box-shadow: inset 0 1px 0 #4a4d50; }
+.gr-ins b { font-family: var(--font-stencil); font-weight: 400; font-size: 15px; letter-spacing: 0.05em; color: #e9d27a; text-shadow: 1px 1px 0 #000; }
+.gr-ins small { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: #b9b6a6; text-transform: uppercase; }
+.gr-istars { font-size: 11px; letter-spacing: 1px; color: #f0c64a; text-shadow: 1px 1px 0 #000; }
+.gr-band.locked .gr-istars, .gr-band.locked .gr-ins b { color: #7d8077; }
+.gr-ilock, .gr-iown { font-style: normal; font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; margin-top: 2px; }
+.gr-ilock { color: #d08a6a; } .gr-iown { color: #f0c64a; }
+.gr-panel.cmd:not(.narrow) .gr-band .gr-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.gr-panel.cmd:not(.narrow) .gr-band .gr-tile { grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: auto auto; justify-items: start; align-items: center;
+  column-gap: 7px; row-gap: 1px; padding: 4px 6px; text-align: left; }
+.gr-panel.cmd:not(.narrow) .gr-band .gr-tile img { grid-row: 1 / span 2; width: 44px; height: 44px; }
+.gr-panel.cmd:not(.narrow) .gr-band .gr-nm { text-align: left; font-size: 11px; }
+.gr-panel.cmd:not(.narrow) .gr-band .gr-pips { grid-column: 2; }
+.gr-panel.cmd:not(.narrow) .gr-band .gr-tile:has(.gr-pips) .gr-cost { display: none; }
+.gr-panel.cmd:not(.narrow) .gr-detail { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) auto; align-items: start; justify-items: stretch; min-height: 0;
+  border-top: 0; border-left: 2px solid #0b0c0d; box-shadow: inset 2px 0 0 #3a3c3e; padding: 12px;
+  background: linear-gradient(180deg, #23231d, #16160f 60%, #121314); }
+.gr-panel.cmd:not(.narrow) .gr-detail > img { width: 96px; height: 96px; justify-self: center; }
+.gr-panel.cmd:not(.narrow) .gr-dtext { min-height: 0; overflow-y: auto; }
+.gr-panel.cmd:not(.narrow) .gr-dname { font-size: 18px; flex-wrap: wrap; }
+.gr-panel.cmd:not(.narrow) .gr-dtext::before { content: 'DOSSIER'; display: block; font-size: 10px; font-weight: 700; letter-spacing: 0.2em; color: #8d8f88;
+  border-bottom: 1px dashed #4a4c4e; margin-bottom: 6px; padding-bottom: 3px; }
+.gr-panel.cmd:not(.narrow) .gr-act { width: auto; }
+.gr-panel.cmd.narrow .gr-tabs button { font-family: var(--font-stencil); }
 @media (min-width: 2000px) and (min-height: 1200px) { .gr-panel { zoom: 1.35; } }   /* (1440p and up: the panel scaled to stay readable beside a wide map) */
 /* Narrow screens (phones in landscape): tabs for the ranks, one group, the detail area beside the tiles. */
 .gr-panel.narrow { width: 100%; height: 100%; }
@@ -1150,6 +1184,28 @@ body.rm-side .cameo .nm { background: linear-gradient(180deg, transparent, rgba(
 #upgrades { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.5);
   padding: max(6px, var(--safe-t)) max(6px, var(--safe-r)) max(6px, var(--safe-b)) max(6px, var(--safe-l)); }
 #upgrades[hidden] { display: none; }
+#tunnel { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.5);
+  padding: max(6px, var(--safe-t)) max(6px, var(--safe-r)) max(6px, var(--safe-b)) max(6px, var(--safe-l)); }
+#tunnel[hidden] { display: none; }
+.tn-panel { width: min(680px, 100%); height: min(480px, 100%); }
+.tn-bar { flex: none; height: 6px; margin: 6px 10px 0; background: var(--well); border: 1px solid #2a2c2e; }
+.tn-bar i { display: block; height: 100%; background: linear-gradient(180deg, #8fd0c8, var(--accent)); }
+.tn-list { flex: 1 1 auto; }
+.rs-row.tn-row { grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: "ic nm act" "ic cost act" "ic bar act"; row-gap: 1px; min-height: 0; padding: 3px 6px 3px 4px; cursor: default; }
+.tn-row img { width: 40px; height: 40px; }
+.tn-act { grid-area: act; }
+.tn-b { min-height: 32px; padding: 0 10px; font-size: 11.5px; }
+.tn-hp { grid-area: bar; height: 4px; margin-top: 3px; background: var(--well); }
+.tn-hp i { display: block; height: 100%; background: #3ed04a; }
+.tn-hp i[data-s="warn"] { background: #e8d23a; } .tn-hp i[data-s="low"] { background: #e03a2a; }
+.tn-rk { font-style: normal; color: #f0c64a; letter-spacing: -0.1em; }
+.tn-blk { font-style: normal; color: #ff7a5a; }
+.tn-row[data-state="blocked"] { box-shadow: inset 0 0 0 2px #c0503a; }
+.tn-row[data-state="progress"] { box-shadow: inset 0 0 0 2px #e9d27a; }
+.tn-foot { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 10px 8px; font-size: 11.5px; color: #b9b6a6; border-top: 1px solid #0b0c0d; }
+.tn-foot span { flex: 1 1 auto; }
+.tn-foot .gr-btn { min-height: 36px; padding: 0 14px; font-size: 12.5px; }
+.gr-btn[disabled] { opacity: 0.45; cursor: default; }
 .rs-panel { width: min(940px, 100%); height: min(440px, 100%); }
 .rs-head::before { content: none; }
 .rs-title { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }

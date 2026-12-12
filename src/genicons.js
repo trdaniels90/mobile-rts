@@ -251,6 +251,50 @@ function genIconPaint(g, id, acc) {
       smoke(28, 56, 14, 0.82); smoke(66, 52, 13, 0.78); smoke(48, 40, 12, 0.7);
       break;
     }
+    // The overhaul's doctrines (2026-12-12): the same helpers, one motif each.
+    case 'drills': soldier(36, 58, 0.95); ring(66, 34, 14, 'rgba(120,230,140,0.9)'); path([[66, 26], [66, 42]]); ink(4); path([[58, 34], [74, 34]]); ink(4); break;
+    case 'rangefind': {   // a tank and a red beam to a target ring
+      tank(40, 64, 0.95); ring(76, 26, 10, '#e9c35a');
+      g.beginPath(); g.moveTo(58, 52); g.lineTo(74, 28); g.strokeStyle = 'rgba(255,60,40,0.95)'; g.lineWidth = 2; g.stroke();
+      break;
+    }
+    case 'logistics': case 'massprod': {   // two vehicles in a row with a speed arrow
+      tank(36, 46, 0.7); tank(60, 72, 0.7); arrow(14, 86, 40, 86, '#e9c35a'); arrow(56, 24, 84, 24, '#e9c35a'); break;
+    }
+    case 'composite': case 'hulls': case 'scrapplate': {   // a tank behind a layered plate
+      tank(48, 62, 1.0);
+      for (let k = 0; k < 3; k++) { path([[20 + k * 5, 18 + k * 4], [70 + k * 5, 18 + k * 4], [74 + k * 5, 26 + k * 4], [24 + k * 5, 26 + k * 4]]); fillInk(id === 'scrapplate' ? metal(18, 34, '#b07a4a', '#5a3820') : metal(18, 34), 1.4); }
+      break;
+    }
+    case 'aces': plane(46, 52, 1.1, -0.5, 'jet'); chevrons(76, 22, 2); break;
+    case 'fieldcrews': case 'undergr': {   // a wrench and a green pulse (underground: over a tunnel mouth)
+      if (id === 'undergr') arch(48, 80, 50, 46); else tank(46, 68, 0.9);
+      ring(48, 38, 22, 'rgba(120,230,140,0.85)', [5, 4]); wrench(50, 36, 0.8, -Math.PI * 0.3);
+      break;
+    }
+    case 'conscript': case 'recruit': {   // three soldiers and a speed arrow
+      soldier(28, 62, 0.62); soldier(48, 58, 0.62); soldier(68, 62, 0.62); arrow(18, 88, 78, 88, '#e9c35a'); break;
+    }
+    case 'ironwill': soldier(44, 58, 1.1); ring(48, 50, 36, '#c94a3a'); break;
+    case 'tankdrill': tank(44, 60, 1.15); chevrons(74, 20, 2); break;
+    case 'agitprop': {   // a loudspeaker on a pole with sound arcs
+      g.beginPath(); g.rect(30, 40, 4, 48); fillInk(metal(40, 88), 1.6);
+      path([[34, 36], [60, 22], [60, 56], [34, 44]]); fillInk(metal(22, 56, '#e0d6b8', '#8a7a52'));
+      for (const r of [10, 18, 26]) { g.beginPath(); g.arc(60, 39, r, -0.7, 0.7); g.strokeStyle = '#08090a'; g.lineWidth = 5; g.stroke(); g.strokeStyle = '#e9c35a'; g.lineWidth = 2.4; g.stroke(); }
+      break;
+    }
+    case 'ambush': soldier(40, 62, 1.0); smoke(66, 66, 12, 0.7); chevrons(74, 20, 2); break;
+    case 'rapid': { arch(30, 78, 34, 34); arch(72, 78, 34, 34); arrow(30, 40, 72, 40, '#e9c35a'); arrow(30, 52, 72, 52, '#e9c35a'); break; }
+    case 'siegecrews': { truck(44, 66, 1.0); for (const [x, y] of [[62, 20], [78, 30]]) shell(x, y, 0.8, 2.4); fire(74, 52, 12); break; }
+    case 'rs:tunnelx': { arch(48, 76, 66, 52); for (const x of [30, 48, 66]) soldier(x, 64, 0.42); arrow(14, 30, 82, 30, '#e9c35a'); break; }
+    case 'rs:tunnelgun': {   // a machine gun with a muzzle flash
+      g.beginPath(); g.rect(18, 46, 34, 12); fillInk(metal(46, 58), 1.8);
+      for (const y of [48, 52, 56]) { g.beginPath(); g.rect(52, y - 1, 26, 2.4); fillInk(metal(y - 1, y + 2, '#e4e6dc', '#7c8272'), 1.2); }
+      g.beginPath(); g.rect(26, 58, 6, 20); fillInk(metal(58, 78), 1.6); fire(84, 52, 10);
+      break;
+    }
+    case 'rs:tunnelfort': { arch(48, 78, 54, 50); for (const [x, y] of [[20, 80], [32, 84], [64, 84], [76, 80], [26, 72], [70, 72]]) { g.beginPath(); g.ellipse(x, y, 8, 4.5, 0, 0, Math.PI * 2); fillInk('#b4a47c', 1.4); } break; }
+    case 'rs:armup': { soldier(40, 60, 1.0); fire(70, 30, 12); break; }
     // Research (UPGRADES in data.js; ids 'rs:<id>', resIconURL): the same plate, a motif for what the research does.
     case 'rs:comanche': {   // a helicopter's top view with a missile pod
       g.save(); g.translate(48, 52);

@@ -3016,8 +3016,10 @@ const STRUCTURES = {
   // (art.js drawRouteCanopy), so it can move; the sidebar picture has it stamped on.
   route(pal, faction, cameo) {
     const m = routeBaseModel(pal);
-    if (cameo) stampModel(m, routeCanopyModel(pal, 0), 0, 0);
-    return m;
+    if (!cameo) return m;
+    const c = new VModel(0, 0, 48, 48, 30);   // (taller: the gun stands on the roof)
+    stampModel(c, m, 0, 0); stampModel(c, routeCanopyModel(pal, 0), 0, 0); stampModel(c, tunnelGunModel(pal), 24, 9, 16);   // (the gun: HEADS.route)
+    return c;
   },
   pillbox(pal) {
     const m = new VModel(-2, -2, 26, 26, 12);
@@ -7324,6 +7326,27 @@ STRUCTURES.remp = (pal, faction, cameo) => {
   return m;
 };
 HEADS.remp = [(pal) => rempHeadModel(pal), 12, 12, 2];
+// Tunnel Network (Rebels, 2026-12-12): a scavenged heavy machine gun on a turntable on the tunnel's roof, behind a rusty plate with the
+// side's colour, an ammunition box on the left and a sandbag lip at the back. Ground fire only (data.js route weapon).
+function tunnelGunModel(pal) {
+  const m = new VModel(-9, -8, 21, 8, 13), rust = '#7a4a2c', plate = '#5c5a50', bag = '#b4a47c', steel = C.gun, dk = '#2a2a26';
+  m.cylZ(0, 0, 0, 1, 5, '#2a2b2d', M_METAL);                           // turntable
+  m.cylZ(0, 0, 1, 3, 3.5, '#3a3d42', M_METAL);                         // pedestal
+  for (const [x, y] of [[-7, -4], [-7.5, 0], [-7, 4], [-4.5, -6.5], [-4.5, 6.5]]) m.ellipsoid(x, y, 2.5, 2, 2.6, 1.6, bag, M_ROUGH);   // sandbag lip
+  m.box(-4, -2, 3, 4, 2, 8, dk, M_METAL);                              // receiver
+  m.box(-3, -2, 8, 3, 2, 9, steel, M_METAL);                           // feed cover
+  m.box(-6, -1, 4, -4, 1, 6, dk, M_METAL);                             // grips
+  m.box(1, -7, 2, 3, 7, 11, plate, M_METAL);                           // gun shield
+  m.box(1, -7, 10, 3, 7, 11, rust, M_ROUGH);
+  m.box(1, 3, 3, 3, 7, 6, pal.main, M_MATTE);                          // the side's colour
+  m.box(1, -7, 2, 3, -5, 5, rust, M_ROUGH);
+  for (const [y, z] of [[-1, 5], [1, 5], [0, 6.7], [-1, 4.2], [1, 4.2]]) m.cylX(3, 18, y, z, 0.6, steel, M_METAL);   // the barrel cluster
+  for (const x of [8, 16]) m.cylX(x, x + 1.2, 0, 5.2, 2.3, '#3a3c38', M_METAL);   // clamps round it
+  m.box(-2, -6, 3, 1, -2, 7, '#4f5a33', M_ROUGH);                      // ammunition box
+  m.line(-0.5, -2.5, 7, 0, -1.5, 7.5, '#b8962e', M_METAL);             // the belt
+  return m;
+}
+HEADS.route = [(pal) => tunnelGunModel(pal), 24, 9, 16];
 HEAD_TIPS.remp = [7, 2, 10];   // (the rack's mouths, up and out along the tubes)
 // Operations Compound (Rebels): a PLACEHOLDER until its Blender model (the art list's last structure): a walled concrete yard,
 // a low block with the team colour on its roof, sandbags and a mast.

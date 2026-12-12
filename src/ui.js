@@ -1895,14 +1895,14 @@ function draw() {
       if (e.kind === 'bld' && e.type === 'refinery' && mine.length && mine.every((u) => u.def.harvester)) {
         return act('move', () => { for (const u of mine) { u.hs = 'return'; u.dest = null; } marker(e.x, e.y, '#3ed04a'); });
       }
-      // Infantry or light vehicles selected and your own Route Post tapped (Rebels, PROTOTYPE): into the route (world.js commandRoute).
+      // Infantry or vehicles selected and your own Tunnel Network clicked (Rebels): into the network (world.js commandRoute).
       const via = e.kind === 'bld' && e.def.route ? mine.filter(routeUnit) : [];
       if (via.length) return act('move', () => { commandRoute(via, e); marker(e.x, e.y, '#3ed04a'); Sound.ack(via[0].cls === 'inf' ? 'inf' : 'veh'); });
       // Damaged vehicles selected and your own Service Depot tapped: off for repairs.
       const fix = e.kind === 'bld' && e.def.depot ? mine.filter((u) => canService(u) && u.hp < u.maxHp) : [];
       if (fix.length) return act('move', () => { commandRepair(fix, e); marker(e.x, e.y, '#3ed04a'); Sound.ack('veh'); });
       return act('arrow', () => {
-        if (e.kind === 'bld' && e.def.route) evaCalm(routeStatus(G.teams[G.me], e), 3);   // (Rebels, PROTOTYPE: the route's state)
+        if (e.kind === 'bld' && e.def.route) evaCalm(routeStatus(G.teams[G.me], e), 3);   // (Rebels: the network's state)
         const now = performance.now();
         const dbl = lastTap && now - lastTap.t < 350 && lastTap.type === e.type;
         lastTap = { t: now, type: e.type };
@@ -2703,9 +2703,8 @@ function draw() {
     if (!d) return null;
     let [does, aim] = POWER_TIP[key] || [d.does || '', d.target || ''];   // (a power without words here may bring its own)
     if (key === 'para') does += ` Your drop: ${paraDropText(team)}.`;   // (now → after the next tier)   // (the real count: tiers and the Airborne division, rank.js)
-    if (!powerBase(team, key)) return [d.name, does, aim, powerNeeds(key) === 'route' ? 'Needs a linked pair of Route Posts' : `Needs ${nameOf(powerNeeds(key), team.faction)}`, false];
+    if (!powerBase(team, key)) return [d.name, does, aim, powerNeeds(key) === 'route' ? 'Needs a Tunnel Network' : `Needs ${nameOf(powerNeeds(key), team.faction)}`, false];
     if (!hasPower(team, key)) return [d.name, does, aim, genActive(team) && genPowerNode(team, key) ? 'Unlock it with a General Rank point' : 'Needs its upgrade', false];
-    if (key === 'tunnel' && G.t < routeOf(team).ready) return [d.name, does, aim, `Route recharging: ${Math.ceil(routeOf(team).ready - G.t)} s`, false];
     if (powerReady(team, key)) return [d.name, does, aim, 'Ready: click, then pick the spot', true];
     const pen = (team.powerPen && team.powerPen[key]) || 0, full = d.charge + pen, have = Math.max(0, (team.powers[key] || 0) + pen);
     const left = Math.max(0, Math.ceil((full - have) / (team.low ? 0.5 : 1)));
@@ -3158,6 +3157,58 @@ function draw() {
     upEl.hidden = false;
   }
   window.openResearch = openUpgrades;
+  // The Tunnel Network panel (Rebels, 2026-12-12): one tunnel selected, TUNNEL n/cap. The whole network's units underground, each with
+  // its picture, rank, health, places and state (on its way through, ready, coming out here or at another tunnel), DEPLOY HERE / HOLD per
+  // unit, EVACUATE ALL HERE, the network's places used, this tunnel's health and an obstructed exit. Orders: world.js commandTunnelOut and
+  // commandTunnelHold (netcore COMMANDS: a guest's go to the host). On a guest the list is the host's routeView (team.route).
+  let tnEl = null, tnB = null, tnSig = '';
+  function tnFill() {
+    const me = G.teams[G.me], R = routeOf(me), b = tnB, cap = R.view ? R.cap : tunnelCap(me), used = tunnelUsed(me), blk = R.blk && R.blk[b.id];
+    const hp = b.hp / b.maxHp, stars = (r) => (r >= VET.at.length ? '★' : '▲'.repeat(r || 0));
+    const rows = R.net.slice().sort((a, c) => (a.go === b.id) - (c.go === b.id) || a.n - c.n).map((r) => {
+      const d = UNIT_DEFS[r.type], f = Math.max(0, Math.min(1, r.hp / (r.mh || d.hp))), wait = Math.ceil(r.at - G.t);
+      const st = r.go === b.id ? (wait > 0 ? `OUT HERE IN ${wait} S` : blk ? 'EXIT BLOCKED' : 'COMING OUT') : r.go ? 'OUT AT ANOTHER TUNNEL' : wait > 0 ? `IN TRANSIT ${wait} S` : 'READY';
+      const state = r.go === b.id ? (blk ? 'blocked' : 'progress') : r.go ? 'elsewhere' : wait > 0 ? 'credits' : 'available';
+      const btn = r.go === b.id ? `<button type="button" class="gr-btn tn-b" data-hold="${r.n}">HOLD</button>` : `<button type="button" class="gr-btn go tn-b" data-out="${r.n}">DEPLOY HERE</button>`;
+      return `<div class="rs-row tn-row" data-state="${state}"><img alt="" src="${cameoURL(r.type, me.faction)}"><span class="rs-nm">${d.name}${r.rank ? ` <i class="tn-rk">${stars(r.rank)}</i>` : ''}</span>`
+        + `<span class="rs-cost">${r.free ? 'reinforcement' : `${r.slots} place${r.slots === 1 ? '' : 's'}`} · ${st}</span><span class="tn-act">${btn}</span>`
+        + `<span class="tn-hp"><i style="width:${(f * 100).toFixed(0)}%" data-s="${f > 0.5 ? 'ok' : f > 0.25 ? 'warn' : 'low'}"></i></span></div>`;
+    }).join('');
+    const html = `<div class="gr-head rs-head"><div class="rs-title"><b>Tunnel Network</b><small>${R.net.length} unit${R.net.length === 1 ? '' : 's'} underground · this tunnel ${Math.ceil(hp * 100)}% health${blk ? ' · <em class="tn-blk">EXIT OBSTRUCTED</em>' : ''}</small></div>`
+      + `<div class="rs-cr tn-cap"><b>${used}/${cap}</b><small>PLACES</small></div>`
+      + `<button type="button" class="gr-close" data-b="close" aria-label="Close">✕ <span>CLOSE</span></button></div>`
+      + `<div class="tn-bar"><i style="width:${Math.min(100, (used / cap) * 100).toFixed(1)}%"></i></div>`
+      + `<div class="rs-list tn-list">${rows || '<p class="rs-none">Nobody underground. Select infantry or vehicles and click a tunnel to send them in; they can come out of any of your tunnels.</p>'}</div>`
+      + `<div class="tn-foot"><span>Infantry 1 place · vehicles 2 · Scrapjaws and Sandstorms 3. Units underground are lost if your last tunnel falls.</span>`
+      + `<button type="button" class="gr-btn go" data-all="1"${R.net.some((r) => r.go !== b.id) ? '' : ' disabled'}>EVACUATE ALL HERE</button></div>`;
+    if (html === tnSig) return;
+    tnSig = html;
+    const card = tnEl.querySelector('.gr-panel'), keep = card.querySelector('.rs-list'), top = keep ? keep.scrollTop : 0;
+    card.dataset.faction = me.faction; card.innerHTML = html;
+    card.querySelector('.rs-list').scrollTop = top;
+  }
+  function openTunnel(b) {
+    if (!G || G.over || !b) return;
+    tnB = b;
+    if (!tnEl) {
+      tnEl = document.createElement('div'); tnEl.id = 'tunnel';
+      tnEl.innerHTML = '<div class="gr-panel rs-panel tn-panel" role="dialog" aria-label="Tunnel Network"></div>';
+      tnEl.addEventListener('click', (ev) => {
+        const t = ev.target.closest('button'), me = G && G.teams[G.me];
+        if (ev.target === tnEl) { tnEl.hidden = true; return; }
+        if (!t || !me || !tnB) return;
+        if (t.dataset.out) { commandTunnelOut(me, tnB.id, [+t.dataset.out]); Sound.ack('inf'); }
+        else if (t.dataset.hold) { commandTunnelHold(me, tnB.id, [+t.dataset.hold]); Sound.play('click'); }
+        else if (t.dataset.all) { commandTunnelOut(me, tnB.id, 'all'); eva('Evacuating'); Sound.ack('inf'); }
+        else if (t.dataset.b === 'close') { tnEl.hidden = true; return; }
+        tnSig = ''; tnFill();
+      });
+      document.body.append(tnEl);
+    }
+    tnSig = ''; tnFill();
+    tnEl.hidden = false;
+  }
+  window.openTunnel = openTunnel;
   // General Rank (rank.js), round 3 (Taylor: the parchment dialog replaced): a panel in the HUD's own dark metal, with the build sidebar's
   // type and the faction's accent. Top: the rank (stars), an XP bar to the next rank, the unspent points, Close. Then the choices as
   // tiles in three groups (1★, 3★, 5★): side by side on a wide screen; on a narrow one (a phone) three rank tabs and one group at a time.
@@ -3177,8 +3228,8 @@ function draw() {
   }
   function genDefaultTab(me) {
     const g = genOf(me), tree = genTree(me);
-    for (const rk of [5, 3, 1]) if (g.rank >= rk && tree.some((n) => n.rank === rk && genState(me, n) === 'available')) return rk;
-    return g.rank >= 5 ? 5 : g.rank >= 3 ? 3 : 1;
+    for (const rk of [5, 4, 3, 2, 1]) if (g.rank >= rk && tree.some((n) => n.rank === rk && genState(me, n) === 'available')) return rk;
+    return Math.max(1, Math.min(5, g.rank));
   }
   function genFill() {
     const me = G.teams[G.me], g = genOf(me), tree = genTree(me), narrow = genNarrow();
@@ -3193,19 +3244,22 @@ function draw() {
     const pips = (n, t) => (n.tiers ? `<span class="gr-pips">${ROMAN.slice(0, n.tiers + (n.base || 0)).map((r, i) => `<i class="${i < t + (n.base || 0) ? 'on' : ''}${i < (n.base || 0) ? ' free' : ''}">${r}</i>`).join('')}</span>` : '');
     const tile = (n) => {
       const st = genState(me, n), t = g.spent[n.id] || 0;
-      const cost = st === 'owned' ? (n.tiers ? 'ALL TIERS' : 'OWNED') : st === 'locked' ? `LOCKED · ${n.rank}★` : n.tiers ? `TIER ${genTierName(n, t + 1)} · 1 PT` : '1 POINT';
+      const cost = st === 'owned' ? (n.tiers ? 'ALL TIERS' : 'OWNED') : st === 'locked' ? `RANK ${['I', 'II', 'III', 'IV', 'V'][n.rank - 1]}` : n.tiers ? `TIER ${genTierName(n, t + 1)} · 1 PT` : '1 POINT';
       return `<button type="button" class="gr-tile" data-node="${n.id}" data-state="${st}"${genSel === n.id ? ' aria-pressed="true"' : ''}>`
         + `<img alt="" src="${genIconURL(n.id, me.faction)}"><span class="gr-nm">${n.name}</span>${pips(n, t)}<span class="gr-cost">${cost}</span></button>`;
     };
-    const TITLE = { 1: 'Opening', 3: 'Command', 5: 'Capstone' };
-    const groups = [1, 3, 5].map((rk) => {
-      const lock = g.rank < rk;
-      return `<section class="gr-group${lock ? ' locked' : ''}${narrow && genTab !== rk ? ' off' : ''}" data-rank="${rk}"><h4>${rk}★ ${TITLE[rk]}${lock ? ` <small>unlocks at rank ${rk}</small>` : ''}</h4>`
+    // (2026-12-12 overhaul: a band for each of the five ranks, its insignia plate on the left, its choices across; the dossier of the
+    // selected choice on the right. Narrow screens: a tab for each rank, as before.)
+    const TITLE = { 1: 'Field Command', 2: 'Tactics', 3: 'Operations', 4: 'Doctrine', 5: 'Strategic Command' }, RN = ['I', 'II', 'III', 'IV', 'V'];
+    const groups = [1, 2, 3, 4, 5].map((rk) => {
+      const lock = g.rank < rk, own = tree.filter((n) => n.rank === rk && genState(me, n) === 'owned').length;
+      return `<section class="gr-group gr-band${lock ? ' locked' : ''}${g.rank === rk ? ' now' : ''}${narrow && genTab !== rk ? ' off' : ''}" data-rank="${rk}">`
+        + `<div class="gr-ins"><span class="gr-istars">${'★'.repeat(rk)}</span><b>RANK ${RN[rk - 1]}</b><small>${TITLE[rk]}</small>${lock ? `<i class="gr-ilock">LOCKED</i>` : own ? `<i class="gr-iown">${own} TAKEN</i>` : ''}</div>`
         + `<div class="gr-tiles">${tree.filter((n) => n.rank === rk).map(tile).join('')}</div></section>`;
     }).join('');
-    const tabs = narrow ? `<div class="gr-tabs" role="tablist">${[1, 3, 5].map((rk) => {
+    const tabs = narrow ? `<div class="gr-tabs" role="tablist">${[1, 2, 3, 4, 5].map((rk) => {
       const lock = g.rank < rk, can = tree.filter((n) => n.rank === rk && genState(me, n) === 'available').length;
-      return `<button type="button" role="tab" data-tab="${rk}" aria-selected="${genTab === rk}" class="${lock ? 'locked' : ''}">${rk}★${lock ? ' <i class="gr-lock">LOCKED</i>' : can ? ` <i class="gr-dot">${can}</i>` : ''}</button>`;
+      return `<button type="button" role="tab" data-tab="${rk}" aria-selected="${genTab === rk}" class="${lock ? 'locked' : ''}">${RN[rk - 1]}${lock ? ' <i class="gr-lock">🔒︎</i>' : can ? ` <i class="gr-dot">${can}</i>` : ''}</button>`;
     }).join('')}</div>` : '';
     // The detail area: the selected choice, its action and the confirm step (fixed size: it never moves the tiles).
     const n = genNode(me, genSel), st = genState(me, n), t = g.spent[n.id] || 0, why = genBlock(me, n.id);
@@ -3214,7 +3268,8 @@ function draw() {
     const act = genAsk === n.id && !why
       ? `<p class="gr-ask">Spend 1 point on ${n.name}${n.tiers ? ' ' + genTierName(n, t + 1) : ''}? This is final.</p><div class="gr-btns"><button type="button" class="gr-btn go" data-yes="${n.id}">Confirm</button><button type="button" class="gr-btn" data-no="1">Back</button></div>`
       : `<div class="gr-btns"><button type="button" class="gr-btn go" data-gen="${n.id}"${why ? ' disabled' : ''}>${st === 'owned' ? (n.tiers ? 'All tiers owned' : 'Owned') : `${what} · 1 point`}</button></div>`;
-    const detail = `<img alt="" src="${genIconURL(n.id, me.faction)}"><div class="gr-dtext"><p class="gr-dname">${n.name} ${pips(n, t)}</p><p class="gr-dmeta">${n.rank}★ choice · <span data-state="${st}">${status}</span></p>`
+    const kind = n.power ? 'Command power' : n.unit ? 'New unit' : n.vet ? 'Training' : n.fx || n.observers || n.salvage ? 'Doctrine' : 'Doctrine';
+    const detail = `<img alt="" src="${genIconURL(n.id, me.faction)}"><div class="gr-dtext"><p class="gr-dname">${n.name} ${pips(n, t)}</p><p class="gr-dmeta">Rank ${['I', 'II', 'III', 'IV', 'V'][n.rank - 1]} · ${kind} · <span data-state="${st}">${status}</span></p>`
       + `<p class="gr-ddesc">${n.desc}${n.power === 'para' && hasPower(me, 'para') ? ` <b class="gr-now">Your drop now: ${paraDropText(me)}.</b>` : ''}</p></div><div class="gr-act">${act}</div>`;
     const foot = `XP: 1 for every $100 of enemy units and structures destroyed. Command-power kills: ${g.pk} (no XP).${g.sg ? ` Salvage: $${Math.round(g.sp)} paid of $${Math.round(g.sg)}.` : ''}`;
     const html = `<div class="gr-head">${head}<button type="button" class="gr-close" data-b="close" aria-label="Close">✕ <span>CLOSE</span></button></div>`
@@ -3222,7 +3277,7 @@ function draw() {
     if (html !== genSig) {
       genSig = html;
       const card = genEl.querySelector('.gr-panel');
-      card.dataset.faction = me.faction; card.classList.toggle('narrow', narrow);
+      card.dataset.faction = me.faction; card.classList.toggle('narrow', narrow); card.classList.add('cmd');
       card.innerHTML = html;
     }
   }
@@ -3330,6 +3385,7 @@ function draw() {
     if (ui.autoLabel.textContent !== autoLabel) ui.autoLabel.textContent = autoLabel;
     if (giveEl && !giveEl.hidden && (G.over || team.out)) giveEl.hidden = true;
     if (upEl && !upEl.hidden) { if (G.over || team.out || !upB || !upB.alive || upB.team !== G.me) upEl.hidden = true; else upFill(); }
+    if (tnEl && !tnEl.hidden) { if (G.over || team.out || !tnB || !tnB.alive || tnB.team !== G.me) tnEl.hidden = true; else tnFill(); }
     genHud(team);
     if (genEl && !genEl.hidden) { if (G.over || team.out) genEl.hidden = true; else genFill(); }
     if (ui.allyBtn.getAttribute('aria-pressed') !== String(!!team.assist)) ui.allyBtn.setAttribute('aria-pressed', String(!!team.assist));
@@ -3365,7 +3421,7 @@ function draw() {
         const pen = (team.powerPen && team.powerPen[key]) || 0;   // (Close Air Support shot down: the bar over the longer charge)
         p = Math.max(0, ((team.powers[key] || 0) + pen) / (POWERS[key].charge + pen));
         st = p >= 1 ? 'READY' : '';
-        if (!powerBase(team, key)) { p = 0; st = 'NEEDS PAIR'; dim = true; }   // (a Route Post power before the linked pair: shown, not charging)
+        if (!powerBase(team, key)) { p = 0; st = powerNeeds(key) === 'route' ? 'NEEDS TUNNEL' : 'NEEDS BASE'; dim = true; }   // (a tunnel power with no Tunnel Network: shown, not charging)
       } else if (cat === 'wall') {
         st = G.place && G.place.wall === type.slice(3) ? 'READY' : '';
       } else if (isBuildCat(cat)) {
@@ -3429,6 +3485,7 @@ function draw() {
         btns.push(['rally', 'RALLY']);
         if (bld.rally) btns.push(['norally', 'NO RALLY']);
       }
+      if (bld.def.route && bld.buildT >= 1) { const T = G.teams[G.me]; btns.push(['tunnel', `TUNNEL ${tunnelUsed(T)}/${tunnelCap(T)}`]); }
       if (bld.buildT >= 1 && hasLab(G.teams[G.me], bld.type)) { const r = labIn(G.teams[G.me], bld); btns.push(['upgrades', r ? `RESEARCH ${Math.floor(r.progress * 100)}%` : 'RESEARCH']); }
       if (!FIX_UI) {   // (computers, PC test build: REPAIR and SELL are the buttons under the radar)
         btns.push(['repair', bld.repairing ? 'REPAIRING' : 'REPAIR']);
@@ -3531,6 +3588,7 @@ function draw() {
     else if (act === 'svc') { commandRepair(own.filter((u) => canService(u) && u.hp < u.maxHp)); eva('To the Service Depot'); Sound.ack('veh'); }
     else if (act === 'primary' && bld) { setPrimary(bld); eva('Primary building set'); }
     else if (act === 'upgrades' && bld) openUpgrades(bld);
+    else if (act === 'tunnel' && bld) openTunnel(bld);
     else if (act === 'rally' && bld) beginRally(bld);
     else if (act === 'norally' && bld) setRally(bld, null, null);
     else if (act === 'repair' && bld) setRepair(bld, !bld.repairing);

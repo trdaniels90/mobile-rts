@@ -104,6 +104,7 @@ const WARHEADS = {
   CG:    { inf: 1.0, light: 0.8,  heavy: 0.2,  bld: 0.25, air: 0.6 },  // the Comanche's 20 mm chain gun: infantry and light vehicles, little against tanks
   SN:    { inf: 1.0, light: 0.1,  heavy: 0.03, bld: 0.03, air: 0 },    // the Sniper's rifle: one man at a time, next to nothing against armour
   TD:    { inf: 0.2, light: 0.9,  heavy: 1.0,  bld: 0.4, air: 0 },     // the Tank Destroyer's high-velocity gun: armour piercing, wasted on soldiers and walls
+  TMG:   { inf: 1.0, light: 0.4,  heavy: 0.1,  bld: 0.15, air: 0 },   // the Tunnel Network's roof gun (2026-12-12): made for infantry, fair on light vehicles, nothing much on tanks
   TORP:  { inf: 0,   light: 1.0,  heavy: 1.0,  bld: 1.0, air: 0 },     // the Submarine's torpedoes: only ships and structures standing in the water (w.naval)
   DC:    { inf: 0,   light: 1.0,  heavy: 1.0,  bld: 0,   air: 0 },     // depth charges: only submarines (w.subOnly)
 };
@@ -234,10 +235,10 @@ const UNIT_DEFS = {
     weapon: { dmg: 6, rof: 1.2, range: 96, wh: 'SA', proj: 'bullet', air: true, heliOnly: true, burst: 4, gap: 0.08 },
   },
   // Scrapjaw (working name, PLAYTEST values): the Rebels' light tank, a compact tracked hull with a fully turning turret and a
-  // short cannon, rebuilt from scrap. It escorts Militia and Mortar Trucks; Rocket Crews keep the anti-armour role. Too heavy for
-  // Hidden Routes (`noRoute`, and heavy armour). Its own model (models.js scrapjawHull, scrapjawTurret).
+  // short cannon, rebuilt from scrap. It escorts Militia and Mortar Trucks; Rocket Crews keep the anti-armour role. Heavy armour;
+  // in the Tunnel Network it takes 3 places (`tunnel`; before 2026-12-12 it could not go through Route Posts). Its own model (models.js scrapjawHull, scrapjawTurret).
   scrapjaw: {
-    name: 'Scrapjaw', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['rebels'], draw: 'tank', noRoute: true,
+    name: 'Scrapjaw', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['rebels'], draw: 'tank', tunnel: 3,
     cost: 600, time: 14.4, hp: 240, armor: 'heavy', speed: 72, turn: 3.4, sight: 5, r: 8, size: { len: 16, wid: 12, tur: 3.5, barrel: 7, tz: 6 },
     weapon: { dmg: 28, rof: 1.6, range: 104, wh: 'AP', proj: 'shell', sound: 'cannonLight' },
   },
@@ -279,14 +280,14 @@ const UNIT_DEFS = {
   // slower and higher, and a Sentinel near where it comes down may shoot it down (world.js lobIntercept: half its usual chance; the
   // V2 too). Light armour. Vehicle Works + Operations Compound + Service Depot.
   sandstorm: {
-    name: 'Sandstorm Launcher', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['ops', 'depot'], factions: ['rebels'], draw: 'sandstorm', fixed: true, setup: 3, pack: 2,
+    name: 'Sandstorm Launcher', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['ops', 'depot'], factions: ['rebels'], draw: 'sandstorm', fixed: true, setup: 3, pack: 2, tunnel: 3,
     cost: 1200, time: 24, hp: 170, armor: 'light', speed: 44, turn: 1.8, sight: 5, r: 11, size: { len: 26, wid: 13, tur: 0, barrel: 14 },
     weapon: { dmg: 220, rof: 13, range: 380, minRange: 150, wh: 'HE', proj: 'scud', splash: 54, spread: 46, falloff: 0.6, burn: 0.7 },
   },
   // Radar Truck (Rebels): unarmed; while one is alive (above ground) the Rebel side has its minimap. No power, no dome.
-  // Not taken through Hidden Routes (first test). The AI replaces a lost one (ai.js).
+  // Goes through the Tunnel Network (no radar while underground). The AI replaces a lost one (ai.js).
   rtruck: {
-    name: 'Radar Truck', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['rebels'], draw: 'rtruck', radar: true, noRoute: true,
+    name: 'Radar Truck', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['rebels'], draw: 'rtruck', radar: true,
     cost: 600, time: 14.4, hp: 140, armor: 'light', speed: 76, turn: 4, sight: 8, r: 8, size: { len: 17, wid: 11 },
   },
   ranger: {
@@ -520,9 +521,10 @@ const BUILD_DEFS = {
   // Unlocks each side's top-tier units: the Mammoth Tank (Soviets), Artillery and the Attack Helicopter (Allies),
   // and researches UPGRADES (below).
   tech:     { name: 'Tech Center',  w: 3, h: 3, hp: 1000, power: -100, cost: 1500, req: ['dome'],    factions: ['allies', 'soviets'], sight: 5 },
-  // Route Post (Rebels, PROTOTYPE): a hidden tunnel mouth. A side's first two posts are a linked pair; infantry and light
-  // vehicles sent into one come out of the other after ROUTE.delay s (world.js Hidden Routes). Placed on any ground the side
-  // has uncovered, away from enemy structures (canPlace `route`). At most `max` a side.
+  // Tunnel Network (Rebels; the Route Post until 2026-12-12, id kept): a dug-in tunnel mouth with a machine gun on a turntable on its
+  // roof (ground only: infantry and light vehicles, weak against tanks; no power). All of a side's tunnels open on one shared network
+  // (world.js Tunnel Network, ROUTE below). Placed on any ground the side has uncovered, away from enemy structures (canPlace `route`).
+  // At most `max` a side (a Forward Exit not counted).
   // Operations Compound (Rebels): their tech building, in place of a Radar Dome (no radar: that is the Radar Truck); opens the Mortar Truck.
   ops:      { name: 'Operations Compound', w: 2, h: 2, hp: 900, power: 0, cost: 900, req: ['factory'], factions: ['rebels'], sight: 6 },
   // Secondary income (round 17, PRIVATE playtest values; income.js): ordinary credits without ore, about $600 a minute each at full
@@ -538,7 +540,8 @@ const BUILD_DEFS = {
   // Trade Depot (Rebels): $250 every 25 s; no power, aircraft or truck.
   tradedepot: { name: 'Trade Depot', w: 3, h: 2, hp: 900, power: 0, cost: 2000, req: ['ops', 'depot'], factions: ['rebels'], sight: 5,
               income: { kind: 'trade', pay: 250, every: 25 } },
-  route:    { name: 'Route Post',   w: 2, h: 2, hp: 600, power: -10, cost: 500, req: ['barracks'], factions: ['rebels'], route: true, max: 2, sight: 5 },
+  route:    { name: 'Tunnel Network', w: 2, h: 2, hp: 800, power: 0, cost: 800, req: ['barracks'], factions: ['rebels'], route: true, max: 4, sight: 6,
+              weapon: { dmg: 12, rof: 1.1, range: 150, wh: 'TMG', proj: 'bullet', burst: 4, gap: 0.07, splash: 12, sound: 'pillbox' } },
   turret:   { name: 'Gun Turret',   w: 1, h: 1, hp: 450,  power: -40, cost: 600,  req: ['barracks'], factions: ['allies'], defense: true,
               weapon: { dmg: 40, rof: 1.4, range: 165, wh: 'AP', proj: 'shell', needsPower: true } },
   aagun:    { name: 'AA Gun',       w: 1, h: 1, hp: 400,  power: -50, cost: 800,  req: ['barracks'], factions: ['allies'], defense: true, antiAir: true,
@@ -605,21 +608,13 @@ Object.assign(POWERS, {
 POWERS.para.size = [10, 13, 16];
 POWERS.bomb.corridor = { len: 300, wid: 40, warn: 3, bombs: 14 };
 POWERS.bomb.carpet = { r: 110, warn: 3, planes: 2, bombs: 9 };
-// Hidden Routes (Rebels, PROTOTYPE): how many a transfer takes (`room`: infantry count 1, light vehicles VEH), how long they are
-// underground (`delay` s), how long before the pair can be used again (`cool` s, from departure), how far from an enemy structure a
-// post may stand (`clear` cells), and how long a blocked exit may hold units (`hold` s) before they go back to the entrance.
+// Tunnel Network (Rebels, world.js): places in the shared network (`cap`; `more` with Expanded Network), the places a unit takes
+// (infantry `inf`, vehicles `veh`, big vehicles `heavy` or their own data.js `tunnel`), the least time underground before a unit can come
+// out (`travel` s), the time between two units coming out of one tunnel (`gap` s), how far from an enemy structure a tunnel may stand
+// (`clear` cells), and `stuck`: a unit wedged in the crowd by the tunnel counts as there and goes in.
 // Rocket Crew Ambush Salvo, the playtest values (not in the baseline; see rcrew).
 const RC_AMBUSH = { rest: 10, gap: 0.35 };
-// wait (round 9 A/B, private): 0 = the gather closes ROUTE_GATHER s after the last unit goes in (A, today's rule); > 0 = it also waits
-// for squad mates from the same route order still on their way, at most this many s after the first went in (B; world.js routeWaiting).
-// stuck (round 9, private, C): 1 = a unit wedged in the crowd by the post (no progress for a second, within the waiting range) counts
-// as there and goes in; 0 = it must stand still first (today's rule; its path is dropped after about 6 s stuck).
-// The private Route Post candidate (round 10): B + C on. ?gather=a in the address (or ROUTE.wait = ROUTE.stuck = 0 in a test) for A,
-// today's rule, to compare. Room (6) and recharge (45 s) are the same either way.
-// wait 20 (Taylor, 2026-12-12; was 4): a squad sent together goes through together. With 4 s the fast units of a mixed order (a
-// Skirmisher, a Mortar Truck) went in alone and the infantry behind them waited out the 45 s recharge by the post.
-const ROUTE = { room: 6, veh: 2, delay: 6, cool: 45, clear: 10, hold: 20, wait: 20, stuck: 1 };
-if (typeof location !== 'undefined' && /[?&]gather=a\b/.test(location.search || '')) { ROUTE.wait = 0; ROUTE.stuck = 0; }
+const ROUTE = { cap: 10, more: 6, inf: 1, veh: 2, heavy: 3, travel: 3, gap: 0.35, clear: 10, stuck: 1 };
 // The power's plane by faction, and how many fly in (the highest close air support tier researched).
 const CAS_PLANE = { allies: 'a10', soviets: 'su25' };
 if (typeof location !== 'undefined' && /[?&]caswarn\b/.test(location.search || '')) POWERS.cas.warn = 3;   // (private A/B, round 10)
@@ -744,6 +739,13 @@ const UPGRADES = {
            desc: 'While a Radar Truck lives, sweep a 6-cell circle anywhere. Live sight: for 5 s you and your allies see units moving there. Exploration: the ground and buildings there stay mapped for good after that (shown as last seen, as anywhere you have scouted). 90 s cooldown for the whole side; it pauses while no Radar Truck is left.' },
   rack: { name: 'Auxiliary Rocket Rack', cost: 800, time: 30, factions: ['rebels'], at: 'factory', req: ['ops'], fx: { rack: 1 }, units: ['scrapjaw'],
           desc: 'Scrapjaws carry a slow-reloading rocket beside the cannon (40 damage every 8 s), for vehicles and structures. Existing and future Scrapjaws.' },
+  // Tunnel Network research (2026-12-12), at a tunnel: world.js tunnelCap (Expanded Network), damage() (Heavy Gun Mount, Fortified Entrances).
+  tunnelx: { name: 'Expanded Network', cost: 800, time: 30, factions: ['rebels'], at: 'route', req: ['ops'], fxText: '+6 places underground',
+             desc: 'Dig out more galleries: the Tunnel Network holds 16 places instead of 10 (infantry take 1, vehicles 2, Scrapjaws and Sandstorm Launchers 3).' },
+  tunnelgun: { name: 'Heavy Gun Mount', cost: 600, time: 25, factions: ['rebels'], at: 'route', fxText: '+35% tunnel gun damage',
+               desc: 'A heavier machine gun on every tunnel: 35% more damage. Still made for infantry and light vehicles; tanks shrug it off.' },
+  tunnelfort: { name: 'Fortified Entrances', cost: 600, time: 25, factions: ['rebels'], at: 'route', req: ['ops'], fxText: '25% less damage to tunnels',
+                desc: 'Sandbags, timber and scrap plate round every tunnel mouth: tunnels take 25% less damage.' },
 };
 // Completed research is kept for the battle even if its building or every Tech Center is lost (2026-12-08 brief; until then the
 // owner's 2026-11-17 rule cleared every upgrade with the last Tech Center). false brings the old rule back.

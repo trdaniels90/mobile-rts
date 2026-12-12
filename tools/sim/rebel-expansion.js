@@ -237,8 +237,87 @@ function uprising() {
   }
 }
 
+function tunnel() {
+  console.log('\n== Tunnel Network (Rebels) ==');
+  const { run, step } = world(3);
+  check(run(`(() => { const d = BUILD_DEFS.route, w = d.weapon; return d.name === 'Tunnel Network' && d.power === 0 && w && !w.air && w.wh === 'TMG'; })()`), 'Tunnel Network: no power, a ground-only machine gun');
+  check(run(`[addUnit('scrapjaw', R, 50, 50), addUnit('rtruck', R, 60, 50), addUnit('sandstorm', R, 70, 50), addUnit('mob', R, 80, 50)].every(routeUnit) && ![addUnit('harv', A, 90, 50), addUnit('mcv', A, 100, 50), addUnit('apc', A, 110, 50)].some(routeUnit)`), 'standard Rebel units go underground (Scrapjaw and Radar Truck too); Ore Trucks, MCVs and APCs do not');
+  run(`for (const e of G.entities) if (e.kind === 'unit') e.alive = false; G.entities = G.entities.filter((e) => e.alive);
+    var T1 = addBuilding('route', R, spot[0] + 2, spot[1] + 2), T2 = addBuilding('route', R, spot[0] + 30, spot[1] + 2); T1.buildT = T2.buildT = 1;
+    var near = (u, b) => Math.hypot(u.x - b.x, u.y - b.y) < CELL * 4.5, mine = () => unitsOf(R.id).filter((u) => !u.def.harvester);
+    var sq = group(['militia', 'militia', 'militia', 'skirm', 'scrapjaw'], R, 2, 7, 0); sq[4].rank = 2; sq[4].hp = 100; sq[3].cd = 0;
+    commandRoute(sq, T1); 0`);
+  step(10);
+  check(run(`routeOf(R).net.length === 5 && tunnelUsed(R) === 8 && mine().length === 0`), `5 units underground, 8 of 10 places (infantry 1, Skirmisher 2, Scrapjaw 3): net ${run('routeOf(R).net.length')}, used ${run('tunnelUsed(R)')}`);
+  run(`var more = group(['skirm', 'skirm'], R, 2, 7, 0); commandRoute(more, T1); 0`);
+  step(8);
+  check(run(`routeOf(R).net.length === 6 && tunnelUsed(R) === 10 && more.filter((u) => u.alive).length === 1`), 'full at 10: one more Skirmisher goes in, the other waits by the tunnel');
+  // one unit out at the other tunnel: same unit (rank, health), reload kept
+  run(`var sj = routeOf(R).net.find((r) => r.type === 'scrapjaw'); sj.cdEnd = G.t + 5; commandTunnelOut(R, T2.id, [sj.n]); 0`);
+  step(1);
+  const o = run(`(() => { const u = mine().find((x) => x.type === 'scrapjaw'); return u ? { near: near(u, T2), rank: u.rank, hp: u.hp, cd: +u.cd.toFixed(1) } : null; })()`);
+  check(o && o.near && o.rank === 2 && o.hp === 100 && o.cd > 3.5, `one unit deployed at the other tunnel: same rank and health, its reload not reset (${JSON.stringify(o)})`);
+  check(run(`more.filter((u) => u.alive).length === 0 || routeOf(R).net.length === 6`), 'the waiting Skirmisher goes in once there is room');
+  // evacuate all: one at a time, none doubled
+  run(`var before = routeOf(R).net.length + mine().length; commandTunnelOut(R, T2.id, 'all'); 0`);
+  step(4);
+  check(run(`routeOf(R).net.length === 0 && mine().length === before && new Set(mine().map((u) => u.id)).size === mine().length`), `Evacuate All: everyone out, nobody doubled (${run('mine().length')} of ${run('before')})`);
+  // blocked exit
+  run(`var ring = []; for (let y = T2.cy - 2; y < T2.cy + T2.h + 2; y++) for (let x = T2.cx - 2; x < T2.cx + T2.w + 2; x++) { const c = idx(x, y); if (!G.bld[c] && !G.block[c]) { G.block[c] = 1; ring.push(c); } }
+    for (const u of mine()) u.alive = false; G.entities = G.entities.filter((e) => e.alive);
+    var sq2 = group(['militia', 'militia'], R, 2, 7, 0); commandRoute(sq2, T1); 0`);
+  step(6);
+  run(`commandTunnelOut(R, T2.id, 'all'); 0`); step(5);
+  check(run(`routeOf(R).net.length === 2 && !!routeOf(R).blk[T2.id] && /obstructed/.test(routeStatus(R, T2))`), 'obstructed exit: flagged, the units wait underground');
+  run(`for (const c of ring) G.block[c] = 0; 0`); step(2);
+  check(run(`routeOf(R).net.length === 0 && !routeOf(R).blk[T2.id]`), 'cleared: they come out');
+  // a tunnel destroyed with units queued for it: back underground; the last tunnel lost: they are lost
+  run(`for (const u of mine()) u.alive = false; G.entities = G.entities.filter((e) => e.alive); var sq3 = group(['militia', 'militia', 'militia'], R, 2, 7, 0); commandRoute(sq3, T1); 0`);
+  step(5);
+  run(`commandTunnelOut(R, T2.id, 'all'); T2.hp = 0; kill(T2, null); 0`); step(2);
+  check(run(`routeOf(R).net.length === 3 && routeOf(R).net.every((r) => !r.go)`), 'exit tunnel destroyed: its queue goes back underground, nobody lost');
+  // save and load with units underground
+  const sv = run(`(() => { const st = SaveGame.freeze(G); SaveGame.adopt(st, MAP); R = G.teams[0]; T1 = G.byId.get(T1.id); return routeOf(R).net.length; })()`);
+  check(sv === 3, `save and load: the 3 underground are kept (${sv})`);
+  run(`var lost0 = R.stats.lost; T1.hp = 0; kill(T1, null); 0`); step(1);
+  check(run(`routeOf(R).net.length === 0 && R.stats.lost - lost0 === 3`), 'last tunnel destroyed: the 3 underground are lost');
+  // sale of the last tunnel: the network empties at it
+  run(`var T3 = addBuilding('route', R, spot[0] + 12, spot[1] + 2); T3.buildT = 1; var sq4 = group(['militia', 'militia'], R, 10, 7, 0); commandRoute(sq4, T3); var lost4 = R.stats.lost; 0`);
+  step(6);
+  run(`sellStructure(T3); 0`); step(3);
+  check(run(`routeOf(R).net.length === 0 && R.stats.lost === lost4 && mine().filter((u) => u.type === 'militia' && Math.hypot(u.x - T3.x, u.y - T3.y) < CELL * 4).length >= 2`), 'selling the last tunnel: everyone comes out first');
+  // old save: a linked pair's transfer becomes queued records
+  run(`var T4 = addBuilding('route', R, spot[0] + 20, spot[1] + 2); T4.buildT = 1; for (const u of mine()) u.alive = false; G.entities = G.entities.filter((e) => e.alive);
+    R.route = { ready: 0, gather: null, transit: [{ from: T4.id, to: T4.id, at: G.t, back: false, blocked: 0, units: [{ type: 'militia', hp: 40, rank: 1, kills: 0, kw: 0, born: 0, slots: 1 }] }] }; 0`);
+  step(2);
+  check(run(`mine().length === 1 && mine()[0].rank === 1 && !R.route.transit`), 'an old save\'s units in a Route Post transfer come out of the network');
+  // the gun: damage per second against infantry, light and heavy vehicles (unkillable targets, 20 s)
+  const gun = {};
+  for (const [k, list] of [['inf', ['rifle', 'rifle', 'rifle']], ['light', ['ranger']], ['heavy', ['mtank']]]) {
+    const w = world(4);
+    w.run(`var T = addBuilding('route', R, spot[0] + 2, spot[1] + 2); T.buildT = 1; var foes = group(${JSON.stringify(list)}, A, 3, 8, 0); for (const f of foes) { f.hp = f.maxHp = 1e6; f.def = Object.assign({}, f.def, { weapon: null, weapon2: null }); } 0`);
+    w.step(20);
+    gun[k] = w.run(`Math.round((DMG['route>inf'] || 0) + (DMG['route>veh'] || 0)) / 20`);
+  }
+  console.log('  tunnel gun dps: infantry ' + fmt(gun.inf) + ', light vehicle ' + fmt(gun.light) + ', heavy tank ' + fmt(gun.heavy));
+  check(gun.inf > gun.light && gun.light > gun.heavy * 2.5 && gun.heavy > 0, 'the gun: best against infantry, good against light vehicles, weak against tanks');
+  // Real fights: a lone tunnel against attackers (4 seeds): who wins, and the tunnel's health left.
+  for (const [lbl, list] of [['5 Riflemen', ['rifle', 'rifle', 'rifle', 'rifle', 'rifle']], ['2 Rangers', ['ranger', 'ranger']], ['1 Light Tank', ['ltank']], ['1 Medium Tank', ['mtank']]]) {
+    let wins = 0, left = [];
+    for (let sd = 1; sd <= 4; sd++) {
+      const w = world(sd);
+      w.run(`var T = addBuilding('route', R, spot[0] + 2, spot[1] + 2); T.buildT = 1; var foes = group(${JSON.stringify(list)}, A, 3, 12, 0); foes.forEach((f) => (canTarget(f, T) ? commandAttack([f], T) : commandAttackMove([f], T.x, T.y))); 0`);
+      w.step(90);
+      const o = w.run('({ t: T.alive, hp: T.alive ? T.hp / T.maxHp : 0, f: alive(foes) })');
+      if (o.t && !o.f) wins++; left.push(o.hp);
+    }
+    console.log(`  tunnel v ${lbl}: tunnel wins ${wins}/4, health left ${Math.round(avg(left) * 100)}%`);
+  }
+}
+
 if (part === 'sentinel' || part === 'all') sentinel();
 if (part === 'uprising' || part === 'all') uprising();
 if (part === 'sandstorm' || part === 'all') sandstorm();
+if (part === 'tunnel' || part === 'all') tunnel();
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);
