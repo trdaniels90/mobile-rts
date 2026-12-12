@@ -37,6 +37,7 @@ const Keys = (() => {
     { id: 'span', name: 'Attack ground', group: 'Orders', keys: ['f'], isNew: true },
     { id: 'dropat', name: 'Unload at', group: 'Orders', keys: ['u'], isNew: true },
     { id: 'selScreen', name: 'Select all units on screen', group: 'Orders', keys: ['e'], isNew: true },
+    { id: 'stance', name: 'Stance: Guard, Aggressive, Hold position, Hold fire', group: 'Orders', keys: ['v'], isNew: true },
     { id: 'pause', name: 'Pause', group: 'Game', keys: ['p', ' '] },
     { id: 'cancel', name: 'Cancel or deselect', group: 'Game', keys: ['Escape'], fixed: true },
     { id: 'testFight', name: 'Test fight (PC test build)', group: 'Game', keys: ['F9'], test: true },

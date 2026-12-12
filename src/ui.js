@@ -2543,7 +2543,7 @@ function draw() {
   // The order keys (keys.js): the same paths as the command buttons, and only when that button is offered for the selection
   // (selButtons); Attack move as the AUTO picker's (the selection's units, or every unit with none selected); Select all
   // on screen as a drag box over the whole battlefield (boxSelect).
-  const ORDER_KEYS = ['stop', 'guard', 'amove', 'span', 'dropat', 'selScreen'];
+  const ORDER_KEYS = ['stop', 'guard', 'amove', 'span', 'dropat', 'selScreen', 'stance'];
   const canOrder = () => G && !G.over && ui.menu.hidden && !G.spectate && !(typeof Replay === 'object' && Replay.playing);
   function orderKey(act) {
     if (act === 'selScreen') { const f = fieldRect(); boxSelect(f.x0, f.y0, f.x1, f.y1, false); return; }
@@ -3512,6 +3512,12 @@ function draw() {
   // Context buttons for the current selection.
   let selSig = '', sellArmed = null, selOn = false;
   // The buttons the selection offers: [act, label] (updateSelbar draws them; the order keys check them).
+  const STANCE_UI = !isTouch;   // (phones: no stance control yet, owner's brief: no mobile redesign in this phase)
+  const STANCE_NAME = { guard: 'Guard', aggressive: 'Aggressive', hold: 'Hold position', holdfire: 'Hold fire' };
+  const STANCE_ORDER = ['guard', 'aggressive', 'hold', 'holdfire'];
+  const STANCE_TIP = 'Stance (V): Guard fights what comes near and keeps to its spot; Aggressive follows further, never across the map; '
+    + 'Hold position fires at what comes into range and never moves to engage; Hold fire shoots only when ordered (ambushes). '
+    + 'Hold position and Hold fire units are never sent off by Auto Dispatch or base defence.';
   function selButtons() {
     const sel = G.selection.filter((e) => e.alive);
     const one = sel.length === 1 ? sel[0] : null;
@@ -3524,6 +3530,9 @@ function draw() {
     else if (own.some((e) => e.kind === 'unit' && e.def.command)) btns.push(['deploy', own.some((e) => e.def.command && (e.depWant || e.setup > 0)) ? 'PACK UP' : 'DEPLOY']);   // (Command Carrier)
     if (fighters.length) btns.push(['hunt', 'ATTACK'], ['guard', 'GUARD']);
     if (fighters.length) btns.push(['span', 'ATTACK GROUND']);
+    // Stance (computers; world.js setStance): how the selected ground units fight on their own. One button cycles it.
+    const stancers = STANCE_UI ? fighters.filter((e) => e.cls !== 'air') : [];
+    if (stancers.length) { const ss = new Set(stancers.map(stanceOf)); btns.push(['stance', 'STANCE: ' + (ss.size > 1 ? 'MIXED' : STANCE_NAME[[...ss][0]].toUpperCase())]); }
     if (own.some((e) => e.kind === 'unit')) btns.push(['stop', 'STOP']);
     if (own.some((e) => e.inHouse)) btns.push(['exit', 'EXIT']);
     if (own.some((e) => e.kind === 'unit' && e.def.carry && (e.cargo || []).length)) btns.push(['unload', 'UNLOAD HERE']);
@@ -3562,7 +3571,7 @@ function draw() {
     if (sig !== selSig) {
       selSig = sig;
       const ico = (a) => (!isTouch && BTN_ICON[a] ? ` class="cmd-ico-${BTN_ICON[a]}${armed[a] ? ' cmd-armed' : ''}"` : '');
-      ui.selBtns.innerHTML = btns.map(([a, l]) => `<button type="button" data-act="${a}"${ico(a)}${(a === 'repair' && bld && bld.repairing) || armed[a] ? ' aria-pressed="true"' : ''}>${l}</button>`).join('');
+      ui.selBtns.innerHTML = btns.map(([a, l]) => `<button type="button" data-act="${a}"${a === 'stance' ? ` title="${STANCE_TIP}"` : ''}${ico(a)}${(a === 'repair' && bld && bld.repairing) || armed[a] ? ' aria-pressed="true"' : ''}>${l}</button>`).join('');
     }
     selMore();
   }
@@ -3634,6 +3643,12 @@ function draw() {
     else if (act === 'span') { endFix(); aimSpan = own.filter((u) => u.kind === 'unit' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.cls === 'air')); evaCalm('Tap the ground to attack', 5); }
     else if (act === 'guard') beginGuard(own.filter((u) => u.kind === 'unit' && !u.def.harvester));
     else if (act === 'stop') commandStop(own.filter((u) => u.kind === 'unit'));
+    else if (act === 'stance') {
+      const us = own.filter((u) => u.kind === 'unit' && u.cls !== 'air' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.def.demo));
+      const ss = new Set(us.map(stanceOf)), cur = ss.size === 1 ? [...ss][0] : null;
+      const next = cur ? STANCE_ORDER[(STANCE_ORDER.indexOf(cur) + 1) % STANCE_ORDER.length] : 'guard';
+      if (us.length) { setStance(us, next); Sound.play('click'); }
+    }
     else if (act === 'svc') { commandRepair(own.filter((u) => canService(u) && u.hp < u.maxHp)); eva('To the Service Depot'); Sound.ack('veh'); }
     else if (act === 'primary' && bld) { setPrimary(bld); eva('Primary building set'); }
     else if (act === 'upgrades' && bld) openUpgrades(bld);

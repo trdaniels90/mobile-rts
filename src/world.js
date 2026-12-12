@@ -2317,7 +2317,8 @@ function followPath(u, dt) {
     if (!pr || pr.i !== u.pathIdx || d < pr.d - 4) u.prog = { i: u.pathIdx, d, t: G.t };
     else if (G.t - pr.t > SQUEEZE_AFTER) {
       // A waiting unit (guard order) that cannot get into the crowd at its spot settles where it is instead.
-      if (u.order.type === 'guard' && !u.defending && Math.hypot(u.dest.x - u.x, u.dest.y - u.y) < CELL * 4) { u.order.x = u.x; u.order.y = u.y; u.dest = null; u.prog = null; return true; }
+      if (u.order.type === 'guard' && !u.defending && !u.target && Math.hypot(u.dest.x - u.x, u.dest.y - u.y) < CELL * 4) {   // (not one chasing a target: its spot crept after it)
+      u.order.x = u.x; u.order.y = u.y; u.dest = null; u.prog = null; return true; }
       u.squeezeT = G.t + SQUEEZE_FOR; u.prog = { i: u.pathIdx, d, t: G.t };
     }
   }
@@ -2807,7 +2808,7 @@ function rallyPoint(team) {
 // busy defending, or on a move or attack order, carry on); after that new units go out in batches.
 function launchAll(team) {
   const idle = unitsOf(team.id).filter((u) => u.def.weapon && !u.def.harvester && !u.def.scripted && !u.chute && !u.defending && !u.homeward &&
-    u.cls !== 'air' && u.order.type === 'guard' && !u.order.hold && !u.assisting && !u.manual);
+    u.cls !== 'air' && u.order.type === 'guard' && !u.order.hold && !u.assisting && !u.manual && !stanceKeeps(u));
   for (const u of idle) { setHunt(u); u.staged = false; }
   if (idle.length) logWave(team.id, idle.length >= 15);
   return idle.length;
@@ -2822,7 +2823,7 @@ function launchAll(team) {
 // ---------------------------------------------------------------------------
 const alliesOf = (team) => G.teams.filter((o) => o !== team && o.ally === team.ally && !o.out && buildingsOf(o.id).length);
 const idleGround = (team) => unitsOf(team.id).filter((u) => u.def.weapon && !u.def.naval && !u.def.harvester && !u.def.scripted && !u.chute && !u.defending && !u.assisting && !u.homeward && !u.manual &&
-  u.cls !== 'air' && u.order.type === 'guard' && !u.order.hold);
+  u.cls !== 'air' && u.order.type === 'guard' && !u.order.hold && !stanceKeeps(u));
 // The ally a human's Ally button defends: the one picked (`team.assistSide`) while it is still in the fight, else the first.
 function assistAlly(team) {
   const all = alliesOf(team);
@@ -2957,7 +2958,7 @@ function launchGroups(only) {
     // New units follow the others to an ally's base while the Ally button is on.
     if (team.assist) sendToAlly(team, idleGround(team).filter((u) => !u.garrison && u.staged && inBase(team, u) && !u.dest));
     const rally = rallyPoint(team);
-    const waiting = G.entities.filter((u) => u.alive && u.kind === 'unit' && u.team === team.id && u.staged && !u.defending && !u.assisting && !u.manual && !u.def.harvester && (u.def.weapon || (u.cls === 'air' && !u.def.lift)) && u.order.type === 'guard');
+    const waiting = G.entities.filter((u) => u.alive && u.kind === 'unit' && u.team === team.id && u.staged && !u.defending && !u.assisting && !u.manual && !stanceKeeps(u) && !u.def.harvester && (u.def.weapon || (u.cls === 'air' && !u.def.lift)) && u.order.type === 'guard');
     // The player's aircraft do not wait for a group: each one heads out on its own.
     // (A jet that came home early waits on its pad until it is fully rearmed.)
     // The computer sends helicopters together and jets together: two or more at once, and a lone
@@ -3094,7 +3095,7 @@ function defendBase(team) {
   // The computer also recalls attack waves still on its own half of the map; past halfway they press on.
   const ecy = buildingsOf(enemyOf(team).id).find((b) => b.type === 'cy'), own = mine.find((b) => b.type === 'cy');
   const homeHalf = (u) => !ecy || !own || dist(u, own) < dist(u, ecy);
-  let army = unitsOf(team.id).filter((u) => u.def.weapon && !u.def.naval && !u.def.harvester && !u.def.scripted && !u.chute && !u.homeward && !u.manual &&
+  let army = unitsOf(team.id).filter((u) => u.def.weapon && !u.def.naval && !u.def.harvester && !u.def.scripted && !u.chute && !u.homeward && !u.manual && !stanceKeeps(u) &&
     (u.cls !== 'air' || (!airEmpty(u) && (u.as === 'landed' && u.def.fly !== 'jet' ? padReady(u) : !u.rearming) && u.order.type === 'guard' && !u.order.hold)) &&
     (u.defending || idle(u) || (team.isAI && !diffOf(team).ai.planner && u.cls !== 'air' && !truckOnly && homeHalf(u))));
   if (!threats.length) {
@@ -4176,7 +4177,8 @@ function damage(t, amount, wh, attacker, from, splashed) {
   // Shot at while guarding or on the attack: turn on the shooter, wherever it is, unless
   // already trading fire with an enemy unit in range.
   if (attacker && attacker.alive && hostile(attacker.team, t.team) && t.kind === 'unit' && t.alive && t.cls !== 'air' && !t.def.harvester &&
-      (t.order.type === 'guard' || t.order.type === 'hunt' || (t.order.type === 'attack' && t.breach && distTo(t, attacker) <= breachReach(t))) && t.target !== attacker && canTarget(t, attacker)) {
+      (t.order.type === 'guard' || t.order.type === 'hunt' || (t.order.type === 'attack' && t.breach && distTo(t, attacker) <= breachReach(t))) && t.target !== attacker && canTarget(t, attacker) &&
+      !(t.cstance === 'holdfire' && !explicitFire(t)) && !(t.cstance === 'hold' && !explicitFire(t) && distTo(t, attacker) > holdReach(t))) {   // (stances: Hold Fire never answers, Hold Position only in reach)
     const c = t.target;
     // (its target may have taken off since it was picked, out of reach of every weapon it has)
     const cw = c && (canHit(t.def.weapon, c) ? t.def.weapon : t.def.weapon2 && canHit(t.def.weapon2, c) ? t.def.weapon2 : null);
@@ -4904,7 +4906,11 @@ function updateUnit(u, dt) {
         }
         if (!u.target) u.target = o.target;
       } else u.target = o.target;
+    } else if (o.type !== 'move' && u.cstance === 'holdfire' && !explicitFire(u)) {
+      u.target = null;   // (Hold Fire: nothing unless told)
     } else if (o.type !== 'move') {
+      // Stance (setStance): Hold Position only within its weapons' reach; Aggressive follows further.
+      const stHold = u.cstance === 'hold' && !explicitFire(u), stAgg = u.cstance === 'aggressive' && o.type === 'guard' && !o.hold;
       // Whoever fired on this unit is chased a little past its own reach; anything else is
       // dropped once out of sight.
       // Long-range guns guarding an area fire at whatever their side has in view within reach.
@@ -4912,17 +4918,17 @@ function updateUnit(u, dt) {
       const spot = !far && spotter(u);   // (Artillery, V2: whatever its side sees in reach)
       const avenging = u.target && u.target === u.avenge;
       const spotted = spot && u.target && distTo(u, u.target) <= wRange(u, w) && spottedBy(u.team)(u.target);
-      const reach = avenging ? Math.max(sight * 1.5, ((u.target.def.weapon && u.target.def.weapon.range) || 0) + CELL * 3) : far ? wRange(u, w) : spotted ? wRange(u, w) : sight * 1.5;
+      const reach = stHold ? holdReach(u) : avenging ? Math.max(sight * (stAgg ? 2 : 1.5), ((u.target.def.weapon && u.target.def.weapon.range) || 0) + CELL * 3) : far ? wRange(u, w) : spotted ? wRange(u, w) : sight * (stAgg ? 2 : 1.5);
       // A raider base defence gave this unit (defendBase picks one up to 32 cells off) is kept however far while it is still raiding:
       // dropping it here and taking a nearer enemy, then being given the raider again a second later, turned defenders round every
       // second (they ran back and forth without getting anywhere).
       const told = u.defending && u.target && u.target.kind === 'unit' && (teamOf(u).raiders || []).includes(u.target.id);
       if (u.target && !told && distTo(u, u.target) > reach) u.target = null;
-      if (o.type === 'guard' && !o.amove && u.target && !avenging && !told && Math.hypot(u.target.x - o.x, u.target.y - o.y) > (o.hold ? guardReach(u) : spotted ? Math.max(sight * 1.6, wRange(u, w)) : sight * 1.6)) u.target = null;
+      if (o.type === 'guard' && !o.amove && u.target && !avenging && !told && !stHold && Math.hypot(u.target.x - o.x, u.target.y - o.y) > (o.hold ? guardReach(u) : spotted ? Math.max(sight * (stAgg ? 2.5 : 1.6), wRange(u, w)) : sight * (stAgg ? 2.5 : 1.6))) u.target = null;
       if (!u.target || u.target.kind === 'bld') {
-        const t = far ? acquire(u, wRange(u, w), [w, u.def.weapon2], teamOf(u).isAI ? null : inViewOf(u.team)) :
+        const t = stHold ? acquire(u, holdReach(u), [w, u.def.weapon2]) : far ? acquire(u, wRange(u, w), [w, u.def.weapon2], teamOf(u).isAI ? null : inViewOf(u.team)) :
           (spot && acquire(u, sight, [w, u.def.weapon2])) || (spot ? acquire(u, wRange(u, w), [w], spottedBy(u.team)) : acquire(u, sight, [w, u.def.weapon2]));
-        if (t && (!u.target || t.kind === 'unit')) u.target = t;
+        if (t && (!u.target || t.kind === 'unit') && !(stAgg && Math.hypot(t.x - o.x, t.y - o.y) > Math.max(sight * 2.5, wRange(u, w)))) u.target = t;   // (Aggressive: nothing past its leash, or it crept forward a target at a time)
       }
       if (!u.target) {
         if ((o.type === 'hunt' || o.amove) && aaOnly(u) && trailArmy(u, o)) {
@@ -4956,7 +4962,7 @@ function updateUnit(u, dt) {
   if (u.cls === 'veh' && !u.target) u.tface = turnToward(u.tface, u.face, 3 * dt);
   // Second weapons pick their own targets: Mammoth missiles, a Rocket Soldier's anti-aircraft
   // missile. A soldier has one launcher, so his two weapons share one reload.
-  if (u.def.weapon2 && u.cd2 <= 0 && (u.cls !== 'inf' || u.cd <= 0)) {
+  if (u.def.weapon2 && u.cd2 <= 0 && (u.cls !== 'inf' || u.cd <= 0) && !(u.cstance === 'holdfire' && !explicitFire(u))) {
     const t2 = u.target && canHit(u.def.weapon2, u.target) && distTo(u, u.target) <= wRange(u, u.def.weapon2) ? u.target : acquire(u, wRange(u, u.def.weapon2), [u.def.weapon2]);
     if (t2) {
       if (u.cls === 'inf') { u.face = Math.atan2(t2.y - (t2.alt || 0) - u.y, t2.x - u.x); u.cd = Math.max(u.cd, u.def.weapon2.rof * VET.reload[u.rank || 0]); }
@@ -4981,6 +4987,7 @@ function engage(u, t, dt) {
   }
   if (u.def.demo && t.kind === 'bld' && hostile(u.team, t.team)) { demolish(u, t, dt); return; }   // a Specialist: explosives, not bullets
   const d = distTo(u, t);
+  if (u.cstance === 'hold' && d > wRange(u, w) && !explicitFire(u)) { u.target = null; return; }   // (Hold Position: never moves to engage)
   const ang = Math.atan2(t.y - (t.alt || 0) - u.y, t.x - u.x);
   // A defender sent to a spot behind sandbags (defendBase, coverSpot) walks there and fights from it; it leaves
   // once the sandbag is gone, the defence is over, or its target has moved well out of reach of the spot.
@@ -7562,6 +7569,32 @@ function formationSpots(n, x, y) {
 // An attack order is different from a move or guard: once its target is dead and the unit has stood idle for
 // MANUAL_IDLE seconds, it goes home and rejoins the auto logic (releaseIdle, once a second).
 const MANUAL_IDLE = 180;
+// Combat stances (Combat Automation brief, section 8): how a unit fights without being told, kept through its orders.
+//   guard (the default: the game as it always was): fights what comes into sight, follows a little, keeps to its spot;
+//   aggressive: follows further (2x sight from itself, 2.5x from its spot), still never across the map;
+//   hold (Hold Position): fires at what comes into its weapons' reach, never moves to engage or to answer fire from further;
+//   holdfire (Hold Fire): fires at nothing it was not told to (ambushes, hidden units), not even back.
+// Explicit orders override the stance while they last: an attack on a target (a click, Smart Area Attack), the ATTACK
+// button's hunt, an Attack move on its way. Auto Attack, base defence, scrambles and the Ally button leave units on Hold
+// Position or Hold Fire where the player put them. The computer's units never have a stance (always guard).
+const STANCES = ['aggressive', 'guard', 'hold', 'holdfire'];
+const stanceOf = (u) => u.cstance || 'guard';
+const stanceKeeps = (u) => u.cstance === 'hold' || u.cstance === 'holdfire';
+const explicitFire = (u) => u.order.type === 'attack' || (u.order.type === 'guard' && !!u.order.amove) || (u.order.type === 'hunt' && !!u.manual);
+const holdReach = (u) => Math.max(u.def.weapon ? wRange(u, u.def.weapon) : 0, u.def.weapon2 ? wRange(u, u.def.weapon2) : 0);
+function setStance(units, stance) {
+  if (!Array.isArray(units) || !STANCES.includes(stance)) return;
+  for (const u of units) {
+    if (!u || !u.alive || u.kind !== 'unit' || u.def.harvester || u.def.scripted || G.teams[u.team].isAI) continue;
+    u.cstance = stance === 'guard' ? undefined : stance;
+    if (!stanceKeeps(u)) continue;
+    u.staged = false;   // (not waiting for Auto Attack any more)
+    if (u.defending) { u.defending = false; u.cover = null; }
+    if (u.order.type === 'hunt' && !u.manual) setGuard(u, u.x, u.y);   // out on an Auto Attack wave: stops where it is
+    if (!explicitFire(u) && (stance === 'holdfire' || (u.target && distTo(u, u.target) > holdReach(u)))) { u.target = null; u.avenge = null; }
+    if (stance === 'hold' && u.order.type === 'guard' && !u.order.amove) { u.order.x = u.x; u.order.y = u.y; if (u.dest) goTo(u, u.x, u.y, true); }
+  }
+}
 function takeOver(u, from) { if (!G.teams[u.team].isAI) { u.manual = true; u.manualFrom = from; u.idleSince = undefined; } }
 function releaseIdle(team) {
   for (const u of unitsOf(team.id)) {

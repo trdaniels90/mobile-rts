@@ -6065,3 +6065,10 @@ Nothing merged, released or deployed; the review package is `review/aftermath-sm
   The guest's lines show only if its copy carries the order's area (it does not today).
 - **Tests:** `tools/sim/smart-attack.js` (the brief's scenarios, headless), `tools/sim/area-attack-ui.js` (the mouse, in the
   browser), `tools/sim/aftermath-perf.js` (aftermath counts and frame times, base vs candidate).
+
+### Combat stances and the automation audit (same branch)
+- Audit of every automatic combat system and the brief's manual-priority scenarios: `review/combat-automation/AUDIT.md`.
+- Stances (`setStance`, `u.cstance`): Guard (default, unchanged), Aggressive, Hold Position, Hold Fire; explicit orders
+  override (`explicitFire`); Auto Attack, base defence, scrambles and the Ally button skip Hold units (`stanceKeeps`). PC:
+  STANCE button (selection panel) and V. Phones: none yet. Online: `setStance` is a command. Tests: `tools/sim/stances.js`.
+- Fixed: a guarding unit chasing a target no longer re-anchors its guard spot where the chase stalled (`followPath`).
