@@ -163,13 +163,15 @@ if (mode === 'edges' || mode === 'all') {
       step(2); i0 = incOf(); step(30); const low = incOf() - i0, plateLow = incLabel(b1).main, lowFlag = !!R.low;
       for (let i = 0; i < 12; i++) put('power'); step(2); i0 = incOf(); step(30); const back = incOf() - i0;
       // a Bureau rebuilt through the queue
-      const b3 = build('sigbureau'); R.credits = 0; step(2); i0 = incOf(); step(60); const rebuilt = incOf() - i0;
+      const b3 = build('sigbureau'); R.credits = 99999;   // (round 24: the held Operators train now)
+      step(120, () => { for (const u of unitsOf(0)) if (u.type === 'sigop' && !sent.has(u.id)) { sent.add(u.id); const p = opsAt(0, n++); commandMove([u], p.x, p.y); } return unitsOf(0).filter((u) => u.type === 'sigop' && u.sig && u.sig.st === 'on').length >= 8; });
+      R.credits = 0; step(2); i0 = incOf(); step(60); const rebuilt = incOf() - i0;
       const opsEnd = unitsOf(0).filter((u) => u.type === 'sigop').length, plate2 = incLabel(b1).main;
       return { q, capAfter, queued, ops1, on1, rateLoss, plate1, low, plateLow, lowFlag, back, rebuilt, opsEnd, plate2, cap3: unitMax(R, 'sigop') };`);
     console.log('signals', JSON.stringify(r));
     ok(r.q.every((x) => x === null) && r.capAfter === 4, `two Bureaus: 4 standing + 4 queued accepted; one Bureau lost: cap ${r.capAfter}`);
-    ok(r.ops1 === 8, `the 4 Operators queued before the loss still train (the other Bureau stands): ${r.ops1} Operators, ${r.on1} set up; all alive`);
-    ok(Math.abs(r.rateLoss - 600) <= 3 && /over the Bureau cap/.test(r.plate1), `with one Bureau they earn $${r.rateLoss}/min (4 x $150); plate "${r.plate1}"`);
+    ok(r.ops1 === 4, `round 24: the 4 Operators queued before the loss are held (the other Bureau stands): ${r.ops1} Operators, ${r.on1} set up; all alive`);
+    ok(Math.abs(r.rateLoss - 600) <= 3 && /4 held in the queue/.test(r.plate1), `with one Bureau they earn $${r.rateLoss}/min (4 x $150); plate "${r.plate1}"`);
     ok(r.lowFlag && r.low === 0 && /LOW POWER/.test(r.plateLow), `low power: $${r.low} in 30 s; plate "${r.plateLow}"`);
     ok(Math.abs(r.back - 300) <= 3, `power back: $${r.back} in 30 s (4 x $2.50 a second)`);
     ok(Math.abs(r.rebuilt - 1200) <= 3 && r.opsEnd === 8 && r.cap3 === 8 && !/over the Bureau cap/.test(r.plate2), `a Bureau rebuilt through the queue: all 8 earn again, $${r.rebuilt}/min; ${r.opsEnd} alive; plate "${r.plate2}"`);

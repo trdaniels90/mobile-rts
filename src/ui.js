@@ -3301,7 +3301,9 @@ function draw() {
         const list = team.queues[cat];
         count = list.filter((i) => i.type === type).length;
         const cur = activeItem(team, cat);
-        if (cur && cur.type === type) { p = cur.progress; st = cur.stalled ? 'ON HOLD' : ''; }
+        const held = count && list.some((i) => i.type === type && opHeld(team, i));   // (Operators over the Bureau cap wait: round 24)
+        if (cur && cur.type === type && !held) { p = cur.progress; st = cur.stalled ? 'ON HOLD' : ''; }
+        else if (held) { const h = list.find((i) => i.type === type); p = h.progress; st = 'ON HOLD'; }
         else if (count) st = available(team, type) ? 'QUEUED' : 'ON HOLD';   // (its producer is lost)
         else if (list.length && !TABS_ON) dim = true;
         // (the tabbed sidebar: another unit in the queue is no reason to dim; only what cannot be ordered now is, with why)

@@ -153,7 +153,12 @@ function incLabel(b) {
     // (the side's cap: 4 for each finished Bureau; Operators over it, after a Bureau is lost, stand idle)
     const ops = sigOps(team), cap = unitMax(team, 'sigop'), set = ops.filter((u) => u.sig && u.sig.st === 'on').length, n = Math.min(set, cap), all = ops.length, rate = !team.low ? n * SIGNALS.rate * 60 : 0;
     if (team.low && n) return { main: 'LOW POWER · ' + n + '/' + cap + ' idle', col: '#ffb02e' };
-    return { main: 'Operators ' + n + '/' + cap + ' active' + (all > set ? ' (' + (all - set) + ' not set up)' : set > n ? ' (' + (set - n) + ' over the Bureau cap)' : ''), sub: '$' + Math.round(rate) + '/min', col: n ? '#9be36b' : '#d8d2c0' };
+    // (round 24: earning, set up over the cap, not set up and held in the queue are told apart)
+    const extra = [], held = (team.queues.infantry || []).filter((i) => i.type === 'sigop' && opHeld(team, i)).length;
+    if (set > n) extra.push((set - n) + ' set up over the Bureau cap');
+    if (all > set) extra.push((all - set) + ' not set up');
+    if (held) extra.push(held + ' held in the queue');
+    return { main: 'Operators ' + n + '/' + cap + ' earning' + (extra.length ? ' (' + extra.join(', ') + ')' : ''), sub: '$' + Math.round(rate) + '/min', col: n ? '#9be36b' : '#d8d2c0' };
   }
   return null;
 }

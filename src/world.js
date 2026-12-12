@@ -7224,7 +7224,18 @@ function producerBoost(team, def, cat) {
 // after the Airfield was lost does not hold up the helicopters behind it.
 function activeItem(team, cat) {
   const list = team.queues[cat] || (team.queues[cat] = []);   // (a save from before the naval queue)
-  return list.find((i) => available(team, i.type)) || list[0];
+  return list.find((i) => available(team, i.type) && !opHeld(team, i)) || list[0];
+}
+// Round 24 (PRIVATE prototype, both modes): a Signals Operator in the queue that no longer fits under the cap (4 for each finished
+// Bureau, a Bureau lost after it was queued) is held: no progress, no cost, its progress and what was paid kept; the infantry behind
+// it train; it can be cancelled as usual (refunded what was paid), and it goes on when a Bureau is rebuilt. The Operators standing
+// count first, then the queued ones in order: the first that fit go on.
+function opHeld(team, item) {
+  const d = UNIT_DEFS[item.type];
+  if (!d || !d.signals || !d.max) return false;
+  let ahead = 0;
+  for (const i of team.queues[catOf(item.type)] || []) { if (i === item) break; if (i.type === item.type) ahead++; }
+  return unitsOf(team.id).filter((u) => u.type === item.type).length + ahead + 1 > unitMax(team, item.type);
 }
 function updateProduction(team, dt) {
   const speed = (team.low ? 0.5 : 1) * (team.isAI ? diffOf(team).speed : 1);
@@ -7232,6 +7243,7 @@ function updateProduction(team, dt) {
     const item = isBuildCat(cat) ? team.queues[cat] : activeItem(team, cat);
     if (!item || item.ready) continue;
     if (!available(team, item.type)) continue;
+    if (!isBuildCat(cat)) { const h = opHeld(team, item); if (item.held !== h) item.held = h; if (h) continue; }   // (an Operator over the cap waits)
     const def = defOf(item.type);
     if (padRoom(team, def.producer) < 0) continue;   // an Airfield was lost: queued aircraft wait for room
     const dp = Math.min(dt * speed * producerBoost(team, def, cat) / (buildTime(def) * (1 - researchFx(team, item.type, 'train'))), 1 - item.progress);
