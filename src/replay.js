@@ -505,8 +505,8 @@ const Replay = (() => {
       if (back) {
         UIBridge.replayStart(play.head, keepCam);
         play.g = G; play.seeks++;
-        marks(-Infinity, c.t0);
-      } else if (c.k !== play.cur.k) marks(play.clock, c.t0);   // (the chunks jumped over: their marks)
+        marks(-Infinity, c.t0, t);
+      } else if (c.k !== play.cur.k) marks(play.clock, c.t0, t);   // (the chunks jumped over: their marks)
       if (back || c.k !== play.cur.k) {
         play.cur = c; play.i = 1;
         const s = c.at(1);
@@ -521,13 +521,17 @@ const Replay = (() => {
       }
       for (const x of G.entities) { x._lin = null; if (x._to) { Object.assign(x, x._to); x._to = {}; } }
       play.clock = t; G.t = t; play.over = false; play.prevT = t;
+      if (typeof amRekindle === 'function') { amSweep(); amRekindle(); }
     } finally { if (gen === play.gen) play.busy = false; }
   }
   // The marks of battle (scorches, craters) from the index, between two times: a jump that skips chunks.
-  function marks(a, b) {
+  // (now: the time jumped to. What a death left behind, aftermath.js, is put back as old as it is: what has faded by then is
+  // not, and a wreck that burnt out long ago does not smoke again.)
+  function marks(a, b, now) {
     const X = play.index;
     if (!X || !X.ready || !X.marks) return;
-    for (const m of X.marks) { if (m.t >= b) break; if (m.t >= a) Net.replayEvent(m.ev); }
+    const was = G.t; if (typeof now === 'number') G.t = now;
+    try { for (const m of X.marks) { if (m.t >= b) break; if (m.t >= a) Net.replayEvent(m.ev); } } finally { G.t = was; }
   }
   // A chunk's first snapshot reached by playing on: applied as news (units kept, so nothing jumps or restarts), with the units
   // it leaves out taken away (they went between the two chunks).

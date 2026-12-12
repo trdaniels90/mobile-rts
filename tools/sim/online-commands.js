@@ -103,6 +103,17 @@ const { chromium } = require('playwright');
   await raw({ k: 'c', f: 'commandAttack', a: [units, E(sc.seen[2])] });
   await raw({ k: 'c', f: 'commandAreaAttack', a: [units, [E(sc.seen[2])]] });
   check(st(sc.mine.slice(0, 3)).every((u) => u.o !== 'attack') && run('Object.keys(G.saa || {}).length') <= 1, 'dead units: an order for a unit that just died, and attacks on a target that just died: nothing');
+  // Aftermath on a guest: tanks die on the server where the guest sees them; its copy gets what they leave, and it expires there.
+  const made = run(`(() => { const cyB = G.entities.find((e) => e.alive && e.team === ${sb} && e.type === 'cy'); const us = []; for (let i = 0; i < 8; i++) { const p = cellCenter(nearestFreeCell(cellOfPos(cyB.x + 40 + i * 28, cyB.y + 200), 10)); us.push(addUnit('mtank', G.teams[${sa}], p.x, p.y)); } return us.map((u) => u.id); })()`);
+  await wait(900); run(`(${JSON.stringify(made)}).forEach((id) => kill(G.byId.get(id), null))`); await wait(1500);
+  const amS = run('(G.aftermath || []).length');
+  const amG = await B.evaluate(() => { const L = G.aftermath || [], n = L.length, wrecks = L.filter((a) => a.k === 'wreck').length, lives = L.every((a) => a.life > 0 && a.life < 2000 && Math.abs(a.t0 - G.t) < 30);
+    const keep = G.t; G.t = Math.max(...L.map((a) => a.t0 + a.life), 0) + 1; amSweep(); const left = (G.aftermath || []).length; G.t = keep; return { n, wrecks, lives, left }; });
+  check(amS > 0 && amG.n > 0 && amG.lives && amG.left === 0, `aftermath on the guest: eight tanks destroyed in its sight leave ${amS} things on the server and ${amG.n} on the guest's copy (${amG.wrecks} wrecks; the guest applies its own detail setting), each with its birth time and a life; past that life the guest's copy drops them all (${amG.left} left)`);
+  const hidAt = run(`(() => { const u = G.byId.get(${sc.hid}), p = { x: u.x, y: u.y, fog: G.fog[${sb}][cellOfPos(u.x, u.y)], n0: (G.aftermath || []).length }; u.hp = u.maxHp = 100; kill(u, null); return p; })()`); await wait(1500);
+  const hidS = run(`(G.aftermath || []).filter((a) => Math.hypot(a.x - ${hidAt.x}, a.y - ${hidAt.y}) < 60).length`), hidG = await B.evaluate((p) => (G.aftermath || []).filter((a) => Math.hypot(a.x - p.x, a.y - p.y) < 60).length, hidAt);
+  const hidA = await A.evaluate((p) => (G.aftermath || []).filter((a) => Math.hypot(a.x - p.x, a.y - p.y) < 60).length, hidAt);
+  check(hidAt.fog === 0 && hidS > 0 && hidG === 0 && hidA > 0, `aftermath and fog: a tank destroyed in ground the guest has not uncovered leaves ${hidS} things on the server, ${hidA} on its owner's copy and none on the guest's (${hidG})`);
   // Still running, both clients in step.
   const t0 = run('G.t'); await wait(1500); const t1 = run('G.t');
   const sync = await B.evaluate((s) => s.mine.slice(0, 3).map((id) => { const u = G.byId.get(id); return u ? [Math.round(u.x), Math.round(u.y)] : null; }), sc);

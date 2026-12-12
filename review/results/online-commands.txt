@@ -13,5 +13,7 @@ ok   an oversized list (5000 entries): dropped whole
 ok   invalid stances (unknown name, empty, a number, an object, a list, a long string): the stance stays guard
 ok   duplicates (each unit 15 times, each target 30 times): one engagement of 3 targets and 4 units ([{"ids":3,"units":4}])
 ok   dead units: an order for a unit that just died, and attacks on a target that just died: nothing
-ok   afterwards: the server's battle still runs (26.2 s to 27.7 s), the guest's copy is in step (1 px), no errors on either page (none)
+ok   aftermath on the guest: eight tanks destroyed in its sight leave 26 things on the server and 25 on the guest's copy (2 wrecks; the guest applies its own detail setting), each with its birth time and a life; past that life the guest's copy drops them all (0 left)
+ok   aftermath and fog: a tank destroyed in ground the guest has not uncovered leaves 6 things on the server, 6 on its owner's copy and none on the guest's (0)
+ok   afterwards: the server's battle still runs (29.3 s to 30.8 s), the guest's copy is in step (0 px), no errors on either page (none)
 PASS

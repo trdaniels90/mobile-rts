@@ -180,12 +180,22 @@ function amSpawn(k, x, y, t0, roll, d) {
   const all = amList(), I = amIndex();
   all.push(a); I.n = all.length; amIdxAdd(I, a);
   if (all.length > AM_HARD) amSweep();   // (the list itself never grows past this between sweeps)
-  // A wreck still burning: smoke and flames on it for a while (this copy's own effects: never sent on, sent: true).
-  if (k === 'wreck' && a.burn > 0 && G.t - t0 < a.burn) {
-    G.effects.push({ type: 'smoulder', x: x, y: y - 4, t: G.t - t0, life: a.burn, puffT: 0, sent: true });
-    for (let i = 0; i < 3; i++) G.effects.push({ type: 'fire', x: x + (cosRand() - 0.5) * 8, y: y + (cosRand() - 0.5) * 6, t: -i * 0.4, life: Math.min(a.burn, 3 + cosRand() * 3), sent: true });
-  }
+  amKindle(a);
   return a;
+}
+// A wreck still burning: smoke and flames on it for a while (this copy's own effects: never sent on, sent: true; am: ours).
+function amKindle(a) {
+  const age = G.t - a.t0;
+  if (a.k !== 'wreck' || !(a.burn > 0) || age >= a.burn || age < 0) return;
+  G.effects.push({ type: 'smoulder', x: a.x, y: a.y - 4, t: age, life: a.burn, puffT: 0, sent: true, am: true });
+  if (age < 3) for (let i = 0; i < 3; i++) G.effects.push({ type: 'fire', x: a.x + (cosRand() - 0.5) * 8, y: a.y + (cosRand() - 0.5) * 6, t: -i * 0.4, life: Math.min(a.burn, 3 + cosRand() * 3), sent: true, am: true });
+}
+// After a replay's jump (replay.js goto): the fires of the wrecks put back are set to the time jumped to, so one that burnt out
+// before it does not smoke, and one still burning smokes for what is left.
+function amRekindle() {
+  if (!G || !G.effects) return;
+  G.effects = G.effects.filter((f) => !f.am);
+  for (const a of G.aftermath || []) amKindle(a);
 }
 // Every 0.5 s (from updateEffects, on every copy): drop what has gone.
 let amTickT = 0;
