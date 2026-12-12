@@ -6183,3 +6183,42 @@ Nothing merged, released or deployed; the review package is `review/aftermath-sm
   override (`explicitFire`); Auto Attack, base defence, scrambles and the Ally button skip Hold units (`stanceKeeps`). PC:
   STANCE button (selection panel) and V. Phones: none yet. Online: `setStance` is a command. Tests: `tools/sim/stances.js`.
 - Fixed: a guarding unit chasing a target no longer re-anchors its guard spot where the chase stalled (`followPath`).
+
+
+## Round 2 of the combat and battlefield update (2026-12-12, branch `claude/aftermath-smart-attack`, not released, both modes unless said)
+
+The independent review of `32e8deb` asked for changes; this is what was done. Package: `review/round-2/` (`ROUND-2-CHANGES.md`
+has every finding with its source location, test and status). Nothing merged, deployed or released. The repository is public,
+so nothing was pushed after the Round 2 brief; the owner decides when.
+
+- **Looks cannot change the game.** Looks-only effects use their own generators in aftermath.js (`cosRand`, `cosSeeded(seed)`,
+  `cosReset`), never `Math.random`. Vehicle secondaries (`kill()`) and tree fires (`igniteTrees`) are seeded from the event, so
+  they are identical at every Battlefield effects setting. A new looks-only effect must use these. Test: `cosmetic-isolation.js`.
+- **Hard budgets.** `amIndex` keeps per-kind, per-patch and fading lists as items come and go; `amSpawn` retires the oldest until
+  the caps hold; `AM_HARD` (1500) bounds the list. `AM_LEVELS.off` exists for tests only.
+- **Bridges.** `amDeck`: a deck (terr 5, not a ford) takes items; wrecks at `AM_TUNE.deckWreck` (0.4) of the usual chance. Open
+  water, fords and ground under structures take none; `amSweep` drops items whose ground has become water.
+- **Mouse (computers only).** `mouseScheme` in ui.js: `'modern'` (default; left click and drag select, right click orders, right
+  drag is Smart Area Attack) or `'legacy'` (localStorage `rh-mouse`; Options, Mouse). `resolveTap(sx, sy, shift, alt, mode)` with
+  mode `'both' | 'select' | 'order'` serves both. No order queue exists, so Shift queues nothing. Touch is untouched.
+- **Who commands a unit.** `unitControl(u)`: `lifecycle`, `manual` (`u.manual`), `reserve` (`u.reserve`: made to a rally point the
+  player set) or `auto`. `playerHeld(u)` is what every automatic system checks (`launchAll`, `launchGroups`, `idleGround`,
+  `defendBase`, `standDown`). The 3-minute return (`releaseIdle`) is for aircraft only now. The transitions are written above
+  `playerHeld` in world.js: read them before touching Auto Dispatch.
+- **Release to Auto Dispatch.** `commandRelease(units)` (online command too), RELEASE button and key R on computers.
+- **Auto Dispatch (computers).** The AUTO button's name on computers (`PC_DISPATCH`, body class `pc-dispatch`), off by default,
+  dim when off. `matchRule('noAutoDispatch')` (`G.rules`) keeps it off for human sides; nothing sets it yet. Phones keep AUTO.
+- **Stances.** Hold Position keeps its spot even when shoved by a crowd (`holdsSpot`) and walks back; a guard spot no longer
+  creeps after a chase (the squeeze rule only on the way to its own spot); a unit answering fire is leashed to its post (this
+  also applies to the player's units on plain Guard: owner to confirm). Aircraft take no stance (`setStance` skips them).
+- **Smart Area Attack.** Engagements are plain data in `G.saa[id]`, `u.order.area` is the id; bans are per engagement and per
+  unit (`u.saaBan`), 30 s; a unit neither closing nor firing for 8 s moves on. Cost: weapon worth memoised per unit kind,
+  `standHCache` in world.js during an order. 150 v 150: about 19 ms (was 90).
+- **Online.** `applyCommand` in netcore.js validates every remote order (`CMD_ARGS`, `CMD_LIST`, `CMD_STR`, `CMD_NUM`,
+  `fairTarget`); a new command's numeric arguments go in `CMD_NUM`. Fields in `OWN` (`cstance`, `manual`, `manualFrom`, `reserve`,
+  `staged`) go to a unit's own side only; `saa*` bookkeeping is never sent. `amSpawn` events go only to sides that have uncovered
+  that ground.
+- **Replays.** `marks(a, b, now)` puts aftermath back at its true age after a jump; `amRekindle` re-times wreck fires. Bodies
+  and blood from before a jump are not shown (each copy makes them from its own effects).
+- **Tests:** see `tools/sim/README.md` (`cosmetic-isolation`, `aftermath-budget`, `mouse-scheme`, `online-commands`,
+  `replay-round2`, `save-round2`, `future-units`, `round2-shots`).
