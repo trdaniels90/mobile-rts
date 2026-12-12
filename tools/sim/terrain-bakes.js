@@ -60,7 +60,7 @@ const fail = (m) => { fails++; console.log('  FAIL', m); }, ok = (m) => console.
       G.fog[G.me].fill(1); G.seen = G.fog[G.me]; G.shroudDirty = true; if (typeof LOOK !== 'undefined') LOOK.fog = false;
       return v;
     });
-    let wT = 0, wB = 0, lT = 0, lB = 0;
+    const W = [], D = [];
     for (const [name, cx, cy] of views) {
       await p.evaluate(([cx, cy]) => { const cam = __ps.cam; cam.z = 3; const f = __ps.fieldRect(), [sx, sy] = EditorHooks.w2s((cx + 0.5) * CELL, (cy + 0.5) * CELL);
         cam.x += (sx - (f.x0 + f.x1) / 2) / cam.z; cam.y += (sy - (f.y0 + f.y1) / 2) / cam.z; }, [cx, cy]);
@@ -73,22 +73,27 @@ const fail = (m) => { fails++; console.log('  FAIL', m); }, ok = (m) => console.
         const px = x.getImageData(0, 0, c.width, c.height).data, f = __ps.fieldRect(), sc = c.width / innerWidth;
         const busy = new Set(); for (const e of G.entities) if (e.alive !== false) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x0 = Math.floor(e.x / CELL) + dx, y0 = Math.floor(e.y / CELL) + dy; if (inMap(x0, y0)) busy.add(idx(x0, y0)); }
         const near = (c, d, f2) => { for (let j = -d; j <= d; j++) for (let i = -d; i <= d; i++) { const x0 = cellX(c) + i, y0 = cellY(c) + j; if (inMap(x0, y0) && f2(idx(x0, y0))) return true; } return false; };
-        const blue = (sx, sy) => { let n = 0, k = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const o = ((Math.round(sy * sc) + j) * c.width + Math.round(sx * sc) + i) * 4, R = px[o], Gg = px[o + 1], B = px[o + 2]; k++; if (B > R + 12 && B > Gg - 4 && B - R > 0.12 * (R + Gg + B) / 3) n++; } return n / k > 0.5; };
-        let wT = 0, wB = 0, lT = 0, lB = 0;
+        // blueness of the 5x5 pixels round a cell's middle: (blue - red) over brightness, their median
+        const score = (sx, sy) => { const v = []; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const o = ((Math.round(sy * sc) + j) * c.width + Math.round(sx * sc) + i) * 4; v.push((px[o + 2] - px[o]) / Math.max(20, (px[o] + px[o + 1] + px[o + 2]) / 3)); } v.sort((p, q) => p - q); return v[12]; };
+        const W = [], D = [];
         for (let cI = 0; cI < NCELLS; cI++) {
           const t = G.terr[cI]; if (busy.has(cI)) continue;
           const [sx, sy] = EditorHooks.w2s((cellX(cI) + 0.5) * CELL, (cellY(cI) + 0.5) * CELL);
           if (sx < f.x0 + 20 || sy < f.y0 + 20 || sx > f.x1 - 20 || sy > f.y1 - 20) continue;
-          if (t === 4) { if (near(cI, 1, (d) => G.terr[d] !== 4)) continue; wT++; if (blue(sx, sy)) wB++; }
-          else if (t === 0 || t === 1) { if (near(cI, 2, (d) => G.terr[d] >= 2 || G.block[d] || (G.hgt && Math.abs(G.hgt[d] - G.hgt[cI]) > 0.5))) continue; lT++; if (blue(sx, sy)) lB++; }
+          if (t === 4) { if (near(cI, 1, (d) => G.terr[d] !== 4)) continue; W.push(score(sx, sy)); }
+          else if (t === 0 || t === 1) { if (near(cI, 2, (d) => G.terr[d] >= 2 || G.block[d] || (G.hgt && Math.abs(G.hgt[d] - G.hgt[cI]) > 0.5))) continue; D.push(score(sx, sy)); }
         }
-        return { wT, wB, lT, lB };
+        return { W, D };
       }, png.toString('base64'));
-      wT += r.wT; wB += r.wB; lT += r.lT; lB += r.lB;
+      W.push(...r.W); D.push(...r.D);
     }
-    const wr = wT ? wB / wT : 1, lr = lT ? lB / lT : 0;
-    const line = `drawn water: ${wB}/${wT} open-water cells blue (${(wr * 100).toFixed(1)}%), ${lB}/${lT} dry cells blue (${(lr * 100).toFixed(1)}%), views ${views.map((v) => v[0]).join(' ')}`;
-    if ((wT >= 10 && wr < 0.85) || (lT >= 50 && lr > 0.05)) fail(line); else ok(line);
+    // Water must read bluer than the dry ground around it (each map's own light: snow and the night map are bluish all over):
+    // a cut halfway between the two medians, 85% of water cells above it and at most 15% of dry ones (Heron Fen's painted
+    // puddles and lamp light reach 14%; the 2026.12.12.2 fault put 40% of dry cells above it and its water at dry's median).
+    const med = (a) => { const v = a.slice().sort((p, q) => p - q); return v.length ? v[v.length >> 1] : 0; };
+    const mw = med(W), md = med(D), cut = (mw + md) / 2, wr = W.length ? W.filter((v) => v > cut).length / W.length : 1, lr = D.length ? D.filter((v) => v > cut).length / D.length : 0;
+    const line = `drawn water: ${W.length} open-water and ${D.length} dry cells; blueness median ${mw.toFixed(2)} water, ${md.toFixed(2)} dry; ${(wr * 100).toFixed(0)}% of water and ${(lr * 100).toFixed(1)}% of dry above the cut; views ${views.map((v) => v[0]).join(' ')}`;
+    if (W.length >= 10 && D.length >= 50 && (mw - md < 0.15 || wr < 0.85 || lr > 0.15)) fail(line); else ok(line + (W.length < 10 ? ' (too little open water in view to judge)' : ''));
     if (errs.length) fail('page errors: ' + errs.slice(0, 3).join(' | '));
     await ctx.close();
   }
