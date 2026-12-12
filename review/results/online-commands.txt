@@ -3,6 +3,7 @@ ok   the scene: three enemy tanks in ground side 1 has uncovered, one in ground 
 ok   fog fairness: the guest's copy holds the three enemies it is shown (3/3) and nothing of the one it is not (false)
 ok   Smart Area Attack from the guest: the server gives all four an attack in one engagement of 3 targets ([{"side":1,"ids":3}])
 ok   a stance from the guest: all four on Hold Position on the server
+ok   what the guest is told: its own units' stance (hold,hold,hold,hold), so its STANCE button reads right; nothing of the stance or control state of the enemy tanks it sees (0,0,0)
 ok   Release to Auto Dispatch from the guest: manual (manual,manual,manual,manual) to automatic (auto,auto,auto,auto) on the server
 ok   ownership: move, stop, stance and release for the other side's units, and selling its yard: nothing changed
 ok   visibility: an attack and an area attack on the unit it was never shown (its id guessed): no order, no engagement
@@ -12,5 +13,5 @@ ok   an oversized list (5000 entries): dropped whole
 ok   invalid stances (unknown name, empty, a number, an object, a list, a long string): the stance stays guard
 ok   duplicates (each unit 15 times, each target 30 times): one engagement of 3 targets and 4 units ([{"ids":3,"units":4}])
 ok   dead units: an order for a unit that just died, and attacks on a target that just died: nothing
-ok   afterwards: the server's battle still runs (24.5 s to 26.0 s), the guest's copy is in step (0 px), no errors on either page (none)
+ok   afterwards: the server's battle still runs (26.2 s to 27.7 s), the guest's copy is in step (1 px), no errors on either page (none)
 PASS

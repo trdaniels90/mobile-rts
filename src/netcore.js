@@ -44,6 +44,10 @@ const NetCore = (() => {
   // cycle) the remote copy keeps itself.
   const SKIP = new Set(['def', 'c4By', 'plantT', 'demoAt', 'rehunt', 'smokeT', 'clearT', 'burnBy', 'burnTick', 'unloadT', 'capU', 'raidCrew', 'apcBack', 'liftWait', 'cover', 'coverBan', 'healT', 'lowT', 'strafe', 'path', 'pathIdx', 'needPath', 'lastX', 'lastY', 'stuckN', 'stuckT', 'think', 'cd', 'cd2', 'extT', 'sent', 'fan', 'apT', 'apA', 'slideT', 'dockU', 'qSpot', 'qRef', 'dockBest', 'dockBan', 'aiMove', 'stallN', 'pathT', 'waitLeader', 'waitSince', 'waitBan',
     'smokeT', 'revealT', 'dmgSeen', 'dmgHp', 'dropT', 'dmgFxT', 'popK', 'popHold', 'anim', 'htimer', 'hcell', 'crowdT', 'cornerT', 'prog', 'squeezeT', 'nearBest', 'clankT', 'final', 'roll', 'rollTo', 'fireT', 'shotAt', 'twinNext', 'twinTarget', 'plumeT', 'flareT', 'jetOn', 'jetD', 'jetSeen', 'burnT', 'bayHold', 'lockOn', 'bayN', 'lock', 'detT', 'spotted', 'boardT']);   // fireT: the copy lights the flash itself from `shots`
+  // Round 2: Smart Area Attack's bookkeeping stays on the host; a unit's stance and who commands it (the player or Auto Dispatch)
+  // go to its owner, allies and spectators only, so an opponent cannot read them off a unit it sees.
+  for (const k of ['saaBan', 'saaD', 'saaProg', 'saaShots', 'saaT']) SKIP.add(k);
+  const OWN = new Set(['cstance', 'manual', 'manualFrom', 'reserve', 'staged']);
   const COARSE = new Set(['x', 'y', 'alt']);   // to a tenth of a pixel
   const OBJ = '\u0000';   // marks an object field, kept as JSON for comparing
   function field(v) {
@@ -103,6 +107,7 @@ const NetCore = (() => {
         if (SKIP.has(k)) continue;
         // A Route Post's arrival time: to an opponent only once its warning shows (art.js ROUTE_CUE, 2.2 s ahead), so the
         // transfer is not known earlier than the cue shows it; to its owner, allies and spectators as it is set.
+        if (OWN.has(k) && !P.all && !friendly(x.team, P.side)) continue;
         if (k === 'routeIn' && x[k] != null && !P.all && !friendly(x.team, P.side) && x[k] - G.t > ROUTE_CUE) continue;
         // An income structure's timers (round 17, income.js `inc`): to an opponent only the crate falling onto a Supply pad, which
         // they can see; never when the next payout is due.
