@@ -5880,3 +5880,25 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
   - late-army WebGL performance
   - Twin Lakes capture failure
   - stale bake checks
+
+## Round 27: physical iPhone kit (2026-12-12, private, `rebels-art`; the game unchanged)
+
+- **Package:** `tools/kit/pack-r27.py` builds the single-file game (commit a5f89348: Round 26 sidebar, Hard 100 units and $45,000) with the asset folders. It adds `kit27.html`, the same build with `tools/kit/kit-r27.js` added last, and the Round 25 save `late-bluffs-1-soviets-rebels-100.json`.
+- **How Taylor opens it:** served from a computer over Wi-Fi (`py -m http.server 8000`). Nothing is published.
+- **`?case=hold`:**
+  - Staged skirmish as the Soviets: enemy off, $50,000, two Bureaus, four Operators set up.
+  - "Lose a Bureau" and "Rebuild Bureau" buttons.
+  - The box follows the first Operator queued, every frame. It reports where it was held, where the same item resumed, and "Saved progress kept".
+  - A cancel is recorded at the moment it happens: paid against refunded, EQUAL or NOT EQUAL.
+  - The buttons are never redrawn: a box redrawn 4 times a second swallowed a tap in the first emulated run.
+- **`?case=late`:**
+  - The save loads through Saved games; the camera goes to the busiest fight (both sides weighted).
+  - 5 s to settle, then 30 s counting frames actually drawn (`GLR.frames`) against the 30 fps phone target: median, p95 and worst gap, stutters over 50 ms, hitches over 100 ms.
+  - The box shows WebGL ACTIVE or NOT ACTIVE, and flags software renderers (SwiftShader and others) to be kept separate.
+  - It also shows the GPU, iOS version, screen and the Graphics menu's settings.
+- **Pre-check:** `tools/kit/check-r27.js` (EMULATED, iPhone 13 and SE profiles, the package over HTTP), 12 of 12 on each:
+  - resume within one game step of the hold (53.9% → 54.4%)
+  - cancel refund equal ($131.94 and $133.33)
+  - late case: headless reports SwiftShader and is labelled SOFTWARE; its 9 fps is not a phone result
+- **Physical results: PENDING** (Taylor).
+- **Carried forward:** Twin Lakes capture failure, stale bake checks.
