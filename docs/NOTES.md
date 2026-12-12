@@ -6006,3 +6006,21 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
   it too (`Chat.drawRadar` takes a mapping function). A square canvas (touch screens, spectating) keeps the old drawing and maths.
 - **Measured:** clicks at five map points put the screen's centre on the aimed point (0 px off) at 1280x720 and after a resize to
   1920x1080; cards in view unchanged (11). A full-width square was also tried: 187x187 at 1280x720, one card row fewer (10).
+
+## The Sentinel moves to the Rebels (2026-12-12, not released, both modes; Rebel expansion)
+
+- **Taylor:** "the Sentinel belongs to the Rebel faction", "no replacement AA for allies yet, the rebel one should shoot ground
+  units also mostly strongest against infantry". The Allies lose it (no replacement); their computer and research list drop it.
+- **Now (data.js `sentinel`):** Rebels, Vehicle Works + Operations Compound, $700, 220 light, speed 74. Twin machine guns (SA 9 x3
+  every 0.9 s, 130 px, a little splash) and a lighter flak burst at aircraft (12 x2 every 0.6 s, 160 px; was 18 x2 / 0.5 s, 175).
+  Interception is built in (`intercept.always`): one try every 3 s, 60%, 90 px, each unit saved once every 1.5 s. Interceptor
+  Tuning (`escort`, now Rebel research at the Vehicle Works, $800, needs the Operations Compound): every 2.2 s, 80% (`intercept.up`).
+  Still only missiles and rockets aimed at units.
+- **Look:** an original six-wheeled gun truck (models.js `sentinelRbHull`, `sentinelRbTurret`): twin guns on a pedestal over the
+  cab behind a rust shield, a salvaged dish on a pole, sandbags, generator, cable reels. The old tracked hull is kept unused.
+- **Computer:** Rebels build two with the army, three once the enemy flies; researches Interceptor Tuning after the Rocket Rack.
+- **Saves:** the ids stay `sentinel` and `escort`, so old saves load; an old Allied save keeps its Sentinels (they fight, and
+  intercept, as Rebel ones) but cannot build more; its `escort` research has no effect now (researchFx checks the faction).
+- **Measured** (`tools/sim/rebel-expansion.js <repo> sentinel`, 4 seeds): 6 Rocket Soldiers on 4 armoured targets for 30 s land
+  3962 damage; with 1 Sentinel 3745 (6.5 of 10 tries hit), 2: 3572, 2 tuned: 3409. One Sentinel beats 5 Rifle Infantry (4/4,
+  14% health left; a Skirmisher loses 0/4); it loses to a Light Tank and to an Allied helicopter (not a tank, not the AA).

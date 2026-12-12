@@ -1872,7 +1872,7 @@ function aiThink(team) {
       : (anti ? ['htank', 'mammoth', 'mammoth', 'htank'] : ['htank', 'htank', 'htank', 'mammoth']);
     if (available(team, 'ttank')) opts.push('ttank', 'ttank');                    // after the Tesla program (Tech Center upgrade)
     if (available(team, 'msam') && (c.msam || 0) + vq.filter((i) => i.type === 'msam').length < (anti ? 6 : 2)) opts.push(...(anti ? ['msam', 'msam', 'msam'] : ['msam']));   // Mobile SAMs (Soviets): a couple with the army, more once the enemy flies
-    if (available(team, 'sentinel') && (c.sentinel || 0) + vq.filter((i) => i.type === 'sentinel').length < (anti ? 5 : 2)) opts.push(...(anti ? ['sentinel', 'sentinel'] : ['sentinel']));   // Sentinels (Allies, Round 12): mobile AA escorts, the same way
+    if (available(team, 'sentinel') && (c.sentinel || 0) + vq.filter((i) => i.type === 'sentinel').length < (anti ? 3 : 2)) opts.push('sentinel');   // Sentinels (Rebels since 2026-12-12): support trucks, a couple with the army (one more once the enemy flies), never the main anti-aircraft
     if (available(team, 'tdest')) opts.push('tdest', ...((team.counter || {}).armor ? ['tdest', 'tdest'] : []));   // Tank Destroyers (Allies, Tech Center): more against tanks
     // APCs (every personality, every difficulty): a few to carry infantry into the fight (aiApcs).
     const apcT = team.faction === 'allies' ? 'apc' : 'btr';
@@ -2453,9 +2453,9 @@ function aiWaveTarget(team, from) {
 // spare (Easy never; Normal over $1500; Hard over $1000), several at once only at different buildings. The old Tech Center
 // programmes (Comanche, Tesla Tank, Airborne division, Close Air Support) come after the cheaper upgrades, as before at $2500.
 const AI_RESEARCH = {
-  allies: ['optics', 'hulls', 'turnaround', 'counter', 'escort', 'sniper', 'comanche', 'para2'],
+  allies: ['optics', 'hulls', 'turnaround', 'counter', 'sniper', 'comanche', 'para2'],
   soviets: ['reserve', 'plating', 'incendiary', 'relay', 'teslatank', 'cas1', 'para2', 'cas2', 'cas3'],
-  rebels: ['fieldoptics', 'workshop', 'salvrep', 'sweep', 'rack', 'fieldserv'],
+  rebels: ['fieldoptics', 'workshop', 'salvrep', 'sweep', 'rack', 'escort', 'fieldserv'],
 };
 // Round 12 research the computer buys only when it has the units it helps (two or more), and never a test variant (an UPGRADES entry with `test`).
 const AI_RES_UNITS = { counter: ['jet'], escort: ['sentinel'], incendiary: ['flamer'], relay: ['ccar'], salvrep: ['skirm', 'scrapjaw'], sweep: ['rtruck'], rack: ['scrapjaw'] };

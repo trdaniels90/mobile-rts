@@ -7105,7 +7105,7 @@ function updateResearchFx(dt) {
   for (const e of G.entities) {
     if (!e.alive || e.kind !== 'unit') continue;
     if (e.def.command && e.setup >= 1) (cars || (cars = [])).push(e);
-    else if (e.def.intercept && researchFx(G.teams[e.team], e.type, 'intercept')) (esc || (esc = [])).push(e);
+    else if (e.def.intercept && (e.def.intercept.always || researchFx(G.teams[e.team], e.type, 'intercept'))) (esc || (esc = [])).push(e);
   }
   G.escorts = esc;
   if (cars) {
@@ -7128,8 +7128,9 @@ function updateResearchFx(dt) {
 function escortStep(p, t) {
   if (G.remote || !t || !t.alive || t.kind !== 'unit' || G.t < (t.saveT || 0)) return false;
   for (const s of G.escorts) {
-    const I = s.def.intercept;
+    let I = s.def.intercept;
     if (!s.alive || G.t < (s.icd || 0) || !alliedSides(s.team, t.team) || !hostile(p.team, s.team) || Math.hypot(p.x - s.x, p.y - s.y) > I.r) continue;
+    if (I.up && researchFx(G.teams[s.team], s.type, 'intercept')) I = { ...I, ...I.up };   // (Interceptor Tuning)
     s.icd = G.t + I.cd; s.tface = Math.atan2(p.y - s.y, p.x - s.x); s.shotAt = G.t; s.fireT = 0.1;
     hooks.sfx('flak', s.x, s.y);
     (G.rfx || (G.rfx = {})).intTry = (G.rfx.intTry || 0) + 1;

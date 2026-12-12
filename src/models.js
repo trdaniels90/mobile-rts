@@ -7865,6 +7865,51 @@ function sentinelTurret(pal) {
   m.box(2, -0.6, 3.6, 3, 0.6, 4.4, C.glass, M_GLASS);                                    // gunner's sight
   return m;
 }
+// Sentinel (Rebels, 2026-12-12 expansion; original model, not the old Allied flak tank): a six-wheeled stake truck turned gun
+// truck. The cab in the side's colour with a mesh grille guard; on the bed a welded turntable carries twin machine guns behind a
+// rust shield plate and, on a pole behind them, a salvaged dish with its feed horn (the interception radar). Sandbags round the bed,
+// a humming generator box, cable reels and a jerrycan.
+function sentinelRbHull(pal) {
+  const m = new VModel(-12, -7, 13, 7, 10), hw = 6;
+  rbWheels(m, [-7, -4, 6], hw, 2.3);
+  m.box(-11, -4, 2, 11, 4, 4, C.metal, M_METAL);                                       // chassis
+  m.box(8, -5, 4, 12, 5, 6.5, pal.main, M_METAL); m.box(11, -4, 4, 12, 4, 6, '#2a2a24');   // hood, grille
+  for (let y = -4; y <= 4; y += 2) m.box(12, y, 3, 12.6, y + 0.6, 6.5, '#4a4c44', M_METAL);   // a mesh guard welded over it
+  m.box(11, -4, 5, 12, -3, 6, C.glow, M_GLASS);                                         // one lamp
+  m.box(3, -5, 4, 8, 5, 9.5, pal.main, M_METAL);                                        // cab
+  m.box(7, -4, 6.5, 8, 4, 9, C.glass, M_GLASS); m.box(4, -5, 6.5, 7, -4, 9, C.glass, M_GLASS); m.box(4, 4, 6.5, 7, 5, 9, C.glass, M_GLASS);
+  m.box(3, -5, 9.5, 8, 5, 10, pal.dark, M_METAL);
+  m.box(4, -5, 6, 7, -4.6, 7, RB_C.rust, M_METAL);                                      // a scrap plate on the door
+  m.box(-11, -5, 4, 3, 5, 5, RB_C.wood);                                                // the bed
+  m.box(-11, -5, 5, 3, -4, 6.5, RB_C.scrap, M_METAL); m.box(-11, 4, 5, 3, 5, 6.5, RB_C.rust, M_METAL); m.box(-11, -5, 5, -10, 5, 6, RB_C.rust, M_METAL);
+  for (const x of [-10, -6, -2, 2]) for (const y of [-5, 4]) m.box(x, y, 6.5, x + 1, y + 1, 8, RB_C.wood);   // stakes
+  rbBags(m, [[-9.5, -3], [-9.5, 3], [1.5, -3], [1.5, 3]], 5.8);
+  m.box(-10, -2, 5, -7, 2, 8, '#4a5238', M_METAL); m.box(-10, -2, 8, -7, 2, 8.5, '#3a4030');   // generator
+  for (let y = -1.5; y <= 1.5; y += 1) m.set(-10.4, y, 6.5, '#2a2a26', M_METAL);       // its louvres
+  m.cylY(-4.4, -3, -5, 6.4, 1.3, "#2c2c28", M_ROUGH); m.cylY(3, 4.4, -5, 6.4, 1.3, "#2c2c28", M_ROUGH);   // cable reels
+  m.box(0, 2.5, 5, 2, 4, 7.5, RB_C.can);                                                // jerrycan
+  return m;
+}
+function sentinelRbTurret(pal) {
+  const m = new VModel(-7, -5, 12, 5, 16);
+  m.cylZ(0, 0, 0, 1.2, 3.4, '#3a3c38', M_METAL);                                        // the turntable
+  m.box(-0.6, -0.6, 1, 0.6, 0.6, 5.5, '#3a3c38', M_METAL);                              // the pedestal, up over the cab roof
+  m.box(-2, -2, 5, 2, 2, 6.5, pal.dark, M_METAL);                                       // gun cradle
+  m.box(2, -3.5, 4.5, 3, 3.5, 9, RB_C.rust, M_METAL); m.box(2, -1, 7, 3, 1, 7.8, '#1b232a', M_GLASS);   // shield plate, its sight slit
+  m.set(2.5, -3.5, 9, RB_C.rustD, M_METAL); m.set(2.5, 3, 9, RB_C.scrap, M_METAL); m.box(2, 1, 8.5, 3, 3.5, 9, RB_C.scrap, M_METAL);
+  for (const y of [-1.4, 1.4]) { m.cylX(2, 11, y, 6.8, 0.6, C.gun, M_METAL); m.cylX(10, 11, y, 6.8, 0.8, '#2a2a26', M_METAL); }   // twin machine guns
+  m.box(-1.5, 2, 5, 0.5, 3.5, 7, C.olive); m.box(-1.5, -3.5, 5, 0.5, -2, 7, C.olive);   // ammunition boxes
+  m.box(-2, -0.5, 6.5, -1, 0.5, 7.5, '#2a2a26', M_METAL);                               // grips
+  // The dish on its pole: a shallow bowl facing forward and up, a feed horn on struts.
+  m.box(-4.5, -0.5, 1, -3.5, 0.5, 11, '#3a3c38', M_METAL);
+  for (let a = 0; a < 6.28; a += 0.2) for (let r = 0; r <= 3.2; r += 0.5) {
+    const y = Math.cos(a) * r, z = 13 + Math.sin(a) * r * 0.9, x = -4 + r * r * 0.09;
+    m.set(x, y, z, r > 2.9 ? '#9a968a' : '#c8c4b0', M_METAL);
+  }
+  m.line(-4, 0, 13, -1.5, 0, 13.5, '#3a3c38', M_METAL); m.set(-1.2, 0, 13.5, '#a83a2a', M_METAL);   // feed horn
+  m.line(-4, -2.5, 11.5, -1.6, 0, 13.3, '#3a3c38'); m.line(-4, 2.5, 11.5, -1.6, 0, 13.3, '#3a3c38');
+  return m;
+}
 // Command Carrier (Soviets): the eight-wheeled BTR hull without its gun turret, a raised command cabin with radio boxes, whip aerials,
 // and a telescopic mast that rises with a crossed antenna head when it is deployed (dep 0 to 1). A small red-starred pennant plate.
 function ccarModel(pal, dep) {
@@ -7902,7 +7947,7 @@ function scrapjawRackTurret(pal) {
   return m;
 }
 const REBEL_VEH = {
-  sentinel: { any: true, hull: (pal) => sentinelHull(pal), turret: (pal) => sentinelTurret(pal) },
+  sentinel: { any: true, hull: (pal) => sentinelRbHull(pal), turret: (pal) => sentinelRbTurret(pal) },
   ccar: { any: true, hull: (pal, u) => ccarModel(pal, ccarStep(u)), key: (u) => ccarStep(u), cameo: (pal) => ccarModel(pal, 1) },
   rbat: { any: true, hull: (pal) => rbatModel(pal) },
   scrapjaw: { any: true, hull: (pal) => scrapjawHull(pal), turret: (pal, u) => (u && u.rack ? scrapjawRackTurret(pal) : scrapjawTurret(pal)), tkey: (u) => (u && u.rack ? 'r' : '') },

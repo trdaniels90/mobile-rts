@@ -303,14 +303,18 @@ const UNIT_DEFS = {
     cost: 800, hp: 250, armor: 'light', speed: 60, turn: 3, sight: 7, r: 9, size: { len: 22, wid: 14, tur: 4, barrel: 8, sam: true, tz: 6 },
     weapon: { dmg: 45, rof: 1.4, range: 190, wh: 'HE', proj: 'missile', air: true, ground: false },
   },
-  // Sentinel (Round 12, private): the Allies' mobile anti-aircraft escort, a light tracked hull with a twin quick-firing flak mount
-  // (anti-aircraft only, like the Soviet Mobile SAM). With the War Factory research Sentinel Escort (`escort`) each one can also
-  // shoot down incoming missiles and rockets aimed at friendly units nearby, one every `intercept.cd` s (world.js escortStep).
+  // Sentinel (Rebels since the 2026-12-12 expansion; Round 12 to 2026.12.12.4 an Allied flak tank). Taylor: "the Sentinel belongs to
+  // the Rebel faction", "no replacement AA for allies yet, the rebel one should shoot ground units also mostly strongest against
+  // infantry". A support truck, not the Rebels' anti-aircraft (Rocket Crews and Rocket Emplacements are): twin machine guns on a
+  // turntable for infantry (weapon), a lighter flak burst at aircraft (weapon2), and interception built in: it shoots down missiles
+  // and rockets aimed at friendly units within `intercept.r`, one try every `cd` s (world.js escortStep). Research Interceptor
+  // Tuning (`escort`) brings `intercept.up`. Vehicle Works + Operations Compound. Its own model (models.js sentinelRbHull).
   sentinel: {
-    name: 'Sentinel', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['allies'], draw: 'tank',
-    cost: 750, hp: 220, armor: 'light', speed: 78, turn: 4, sight: 7, r: 8, size: { len: 18, wid: 12, tur: 3.5, barrel: 8, tz: 6 },
-    weapon: { dmg: 18, rof: 0.5, range: 175, wh: 'FLAK', proj: 'flak', air: true, ground: false, burst: 2, gap: 0.1 },
-    intercept: { r: 90, cd: 3, chance: 0.75, lock: 1.5 },
+    name: 'Sentinel', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['ops'], factions: ['rebels'], draw: 'tank',
+    cost: 700, hp: 220, armor: 'light', speed: 74, turn: 4, sight: 7, r: 8, size: { len: 20, wid: 13, tur: 3, barrel: 8, tz: 5 },
+    weapon: { dmg: 9, rof: 0.9, range: 130, wh: 'SA', proj: 'bullet', burst: 3, gap: 0.09, splash: 10 },
+    weapon2: { dmg: 12, rof: 0.6, range: 160, wh: 'FLAK', proj: 'flak', air: true, ground: false, burst: 2, gap: 0.1 },
+    intercept: { r: 90, cd: 3, chance: 0.6, lock: 1.5, always: true, up: { cd: 2.2, chance: 0.8 } },
   },
   // Command Carrier (Round 12, private): a BTR-derived Soviet command vehicle, unarmed. Deployed (DEPLOY: `pack` s to set up or pack
   // up, and it cannot move while set up) it raises its mast and helps friendly infantry within `aura.r` px recover `aura.rate` of their
@@ -699,8 +703,8 @@ const UPGRADES = {
   // `elig`: the units it changes, for the research card; `fxText`: the effect in a line.
   counter: { name: 'Countermeasures', cost: 800, time: 30, factions: ['allies'], at: 'airfield', fx: { flares: 1, decoy: 0.15 }, units: ['jet'],
              desc: 'Strike Jets carry 3 flare loads instead of 2, and each burning flare decoys a closing missile or rocket 60% of the time instead of 45%. Existing and future jets; unguided flak is not affected.' },
-  escort: { name: 'Sentinel Escort', cost: 800, time: 30, factions: ['allies'], at: 'factory', req: ['tech'], fx: { intercept: 1 }, units: ['sentinel'],
-            desc: 'Sentinels shoot down missiles and rockets aimed at friendly units within 90 px of them: one every 3 s per Sentinel, 75% of the time, and each unit can be saved once every 1.5 s, so massed fire still gets through.' },
+  escort: { name: 'Interceptor Tuning', cost: 800, time: 30, factions: ['rebels'], at: 'factory', req: ['ops'], fx: { intercept: 1 }, units: ['sentinel'],
+            desc: 'Sentinels already shoot down missiles and rockets aimed at friendly units within 90 px (one try every 3 s, 60% of the time). Tuned, they try every 2.2 s and hit 80% of the time. Each unit can still be saved only once every 1.5 s, so massed fire gets through.' },
   incendiary: { name: 'Incendiary Feed', cost: 800, time: 30, factions: ['soviets'], at: 'factory', req: ['tech'], fx: { fire: 0.15 }, units: ['flamer'],
                 desc: 'Flamethrowers do 15% more flame damage (their flame weapon only: not their death blast, not the Flame Tower). Existing and future soldiers.' },
   relay: { name: 'Command Relay', cost: 800, time: 30, factions: ['soviets'], at: 'factory', req: ['tech'], fx: { radius: 0.2 }, units: ['ccar'],
