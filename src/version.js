@@ -4,6 +4,21 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.12.4', date: '12 December 2026', title: 'Rebel fixes', groups: [
+    ['New', [
+      'Rebels: the Auxiliary Rocket Rack research is in the game. Research it at the Vehicle Works once you have an Operations Compound, and your Scrapjaws carry a slow-reloading rocket beside the cannon for vehicles and structures. The computer researches it too.',
+    ]],
+    ['Fixed', [
+      'Route Posts: a squad sent through together now goes through together. Before, the fast vehicles went in alone and the infantry behind them waited out the 45 s recharge by the post.',
+      'Forward Exit and Tunnel Reinforcements show in your powers as soon as you unlock them, greyed out with NEEDS PAIR until you have two Route Posts. Before, they stayed hidden.',
+    ]],
+    ['Changed', [
+      'The Field Manual covers everything new: a Rebels chapter (the faction, Route Posts, every Rebel unit and structure), Research, General Rank, secondary income, the new units of every side, all support powers, and the computer\'s current numbers.',
+    ]],
+    ['Good to know', [
+      'Route Posts work in pairs: a single post does nothing until the second one is built.',
+    ]],
+  ] },
   { v: '2026.12.12.3', date: '12 December 2026', title: 'Copper Bluffs fix', groups: [
     ['Fixed', [
       'Copper Bluffs drew water across dry land on computers with HD graphics (under the bases, with the bridge on dry grass). The river is back where it belongs. Units, building and the bridge always followed the real river.',

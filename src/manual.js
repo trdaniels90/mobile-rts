@@ -72,6 +72,23 @@ const Manual = (() => {
     sub: ['A Soviet attack submarine. Submerged it cannot be seen or hit except by depth charges, until it fires (it comes up for a few seconds) or an enemy Gunboat, Destroyer or shipyard is close by. Its torpedoes hit only ships and structures in the water.', 'Ships, Naval Yards', 'Gunboats, Destroyers'],
     hind: ['An armoured Soviet gunship whose chain gun tears through infantry, with twelve bursts a sortie.', 'Infantry, light vehicles', 'AA defences, rockets'],
     jet: ['Styled after the F-15E Strike Eagle: two ground-attack missiles, two air-to-air missiles (fired at ground targets too once the others are spent), three cannon gun runs and two bursts of flares per sortie.', 'Structures, aircraft, infantry', 'SAM sites, flak, rockets'],
+    // Since 2026.12.12.1: secondary income, General Rank specialists, and the Rebels
+    supplypad: ['Allied secondary income. A cargo plane brings a $500 crate to the pad every 50 s; the timer stops while you are short of power, and a plane shot down on the way brings nothing. Each pad pays on its own, with no limit on how many you build.', '', 'AA on the cargo plane\'s way in, raids'],
+    sigbureau: ['Soviet secondary income. Lets the Barracks train Signals Operators, up to 4 for each Bureau, whose field terminals earn credits while your side has power.', '', 'Losing it stops every terminal'],
+    sigop: ['An unarmed Soviet radio operator. Left standing still, they set up a field terminal in a few seconds and earn $2.50 a second while you have a Signals Bureau and power; moving packs it up. Up to 4 for each Signals Bureau.', '', 'Everything: keep them out of the fighting'],
+    marksman: ['An Allied scout with a scoped rifle, between the Rifle Infantry and the Sniper: sees far and hits hard, one shot at a time. Trained once you spend a General Rank point on Scout Marksman (rank 3); no Tech Center needed.', 'Infantry at range', 'Vehicles, anything up close'],
+    rbat: ['A Soviet truck with a rack of six rockets, rippled at structures every 9 s. A little shorter-ranged than the V2 but a spread salvo instead of one big hit. Trained once you spend a General Rank point on Rocket Battery Doctrine (rank 3), and needs the Radar Dome and Tech Center.', 'Structures, defences, groups', 'Anything that reaches it'],
+    ops: ['The Rebels\' tech building, in place of the Radar Dome. It gives no radar (that is the Radar Truck), but opens the Mortar Truck and the Trade Depot, and the Vehicle Works research: Workshop Reinforcement, Salvage Repairs, Radar Sweep and the Auxiliary Rocket Rack. Uses no power.', '', 'Losing it stops new research (finished research is kept)'],
+    route: ['A hidden tunnel mouth. Your first two Route Posts are a linked pair: a single post does nothing. Select infantry or light vehicles and tap a post: they go in, travel underground for 6 s and come out round the other post. 6 places a trip (a vehicle takes 2); a squad sent together goes through together; then the pair recharges for 45 s. It need not touch your base: build it on any ground you have uncovered, 10 cells or more from enemy structures. At most 2. Scrapjaws, Radar Trucks, Ore Trucks and transports cannot use it. If the exit is lost or blocked, the units come back out of the entrance; if both posts are lost, everyone underground is lost.', '', 'Found posts are easy raids: guard the forward one'],
+    tradedepot: ['Rebel secondary income: $250 every 25 s. No power, aircraft or trucks needed. Each depot pays on its own, with no limit on how many you build.', '', 'Raids'],
+    remp: ['The Rebels\' only defence: a camouflaged, sandbagged pit with three Rocket Crews who fire their rockets at ground targets and aircraft from further than they could in the open. The enemy cannot see it until it fires, is hit, or a ground unit comes close. No power.', 'Vehicles, aircraft', 'Artillery, infantry in numbers'],
+    militia: ['Cheap, quick to train and a little faster than Rifle Infantry, with less health and a light carbine that fires short bursts. A Militiaman who stands still for 3 s sees 2 cells further: the Rebels\' eyes on a map they have no Radar Dome for.', 'Infantry, scouting', 'Tanks, flame, grenades'],
+    rcrew: ['The Rebels\' anti-armour soldier: the Rocket Soldier\'s rocket for less, but frailer, with a shorter, weaker shot at aircraft.', 'Tanks, vehicles, helicopters', 'Infantry'],
+    salvager: ['A Rebel with a pistol and a toolbag who claims abandoned vehicles for your side. Trained once you spend a General Rank point on Vehicle Seizure (rank 3), in battles with abandoned vehicles on the map.', 'Abandoned vehicles', 'Everything'],
+    skirm: ['A fast Rebel machine-gun truck: quicker and cheaper than the Ranger, with less armour. For scouting and running down infantry and escorts, not for a stand-up fight. Its gun also hits helicopters.', 'Infantry, helicopters, Ore Truck escorts', 'Tanks, defences'],
+    scrapjaw: ['The Rebels\' tank: a compact tracked hull with a turning turret and a short cannon. Heavy armour, so it cannot use the Route Posts. With the Auxiliary Rocket Rack research (Vehicle Works, needs the Operations Compound) it also carries a slow-reloading rocket for vehicles and structures (40 damage every 8 s).', 'Vehicles, structures', 'Rocket Soldiers, heavier tanks in numbers'],
+    mortar: ['Cheap early Rebel artillery: lobs mortar rounds in a high arc, shorter-ranged and lighter than Artillery or the V2, but with no Tech Center. After each round it drives half again as fast for 4 s, so it can fire and get out before the reply lands. Fragile: give it an escort. Needs the Operations Compound.', 'Infantry, defences, anything standing still', 'Anything that reaches it'],
+    rtruck: ['An unarmed truck that gives the Rebels their minimap: while one is alive, you have radar, with no power and no dome. Lose the last one and the radar goes dark until you build another. It cannot use the Route Posts.', '', 'Raids: keep it out of sight'],
     mig: ['A fast Soviet delta-wing fighter with missiles for ground and air targets (the air-to-air pair also strikes the ground), a cannon for strafing runs and flares.', 'Structures, aircraft, infantry', 'AA Guns, rockets'],
   };
   const WEAPON = {
@@ -80,9 +97,20 @@ const Manual = (() => {
     arty: 'Howitzer (arcing, splash)', v2rl: 'V2 rocket (arcing, huge splash)', ttank: 'Tesla bolt (ground only)', heli: 'Hellfire missiles (anti-armour)', hind: 'Chain gun', comanche: '20 mm chain gun; 4 missiles (tanks and Ore Trucks, lock-on)', chinook: 'None (carries 8 infantry)', halo: 'None (carries 8 infantry)',
     lst: 'None (carries 8 soldiers or vehicles)', lcu: 'None (carries 8 soldiers or vehicles)', gunboat: 'Deck gun; depth charges (submarines)', destroyer: 'Missiles (ground and air); depth charges (submarines)', sub: 'Torpedoes (ships and structures in the water)',
     jet: 'Missiles (ground and air), cannon', mig: 'Missiles (ground and air), cannon',
+    militia: 'Carbine (short bursts)', rcrew: 'Rockets; anti-aircraft rockets', salvager: 'Pistol', marksman: 'Scoped rifle (long range)', sigop: 'None (earns credits)',
+    skirm: 'Machine gun (hits helicopters, not jets)', scrapjaw: 'Cannon; rocket rack (with the research)', mortar: 'Mortar (arcing, splash)', rbat: 'Six rockets, rippled (splash)', rtruck: 'None (gives radar)',
+    remp: 'Rockets, ground and air (three Rocket Crews)',
     pillbox: 'Machine gun', turret: 'Cannon', aagun: 'Flak (aircraft only)', ftur: 'Flamethrower', tesla: 'Tesla bolt', sam: 'SAM missiles (aircraft only)',
   };
   const POWER_TEXT = {
+    barrage: 'After a 3 s warning, artillery shells fall across the marked area: 12, 18 or 24 shells by tier. Everything in the ring is hit, your own units too.',
+    saturate: 'After a 5 s warning, 60 shells fall on a wide area over 20 s: time to get out.',
+    erepair: 'Your vehicles round the spot mend over 6 s: 30%, 45% or 60% of their health by tier.',
+    suppress: 'After a 3 s warning, the enemy defences you know of round the spot stop firing for 12 s.',
+    fieldshop: 'Your vehicles round the spot mend 30% of their health over 15 s.',
+    tunnel: 'Militia come up out of one of your Route Posts after a short cue: 2, 3 or 4 by tier. Needs a linked pair of Route Posts, and uses the route\'s recharge. Shows greyed (NEEDS PAIR) until the pair is built.',
+    fwdexit: 'Opens a temporary Route Post exit for 45 s where you choose (ground you have uncovered, away from enemy structures): route trips come out there instead of at your second post. It can be destroyed and you cannot build round it. Needs a linked pair of Route Posts; shows greyed (NEEDS PAIR) until the pair is built.',
+    screen: 'Hides up to 4 of your units near the spot for 5 s, until they fire.',
     spy: 'A fast reconnaissance plane reveals a wide area around the target. It reveals nothing on the way there, but anything that fires at it gives away where it stands.',
     para: 'A transport drops a squad of ten infantry by parachute wherever you choose (two transports, twenty soldiers, with the Tech Center\'s Airborne division upgrade).',
     bomb: 'A bomber carpet-bombs a strip of ground along its flight path.',
@@ -96,8 +124,9 @@ const Manual = (() => {
   const cells = (px) => `${Math.round(px / CELL * 2) / 2} cells`;
   const speed = (d) => d.cls === 'inf' ? 'On foot' : d.fly === 'jet' ? 'Jet' : d.speed <= 32 ? 'Very slow' : d.speed <= 42 ? 'Slow' : d.speed <= 56 ? 'Medium' : d.speed <= 100 ? 'Fast' : d.speed <= 160 ? 'Very fast' : 'Jet';
   const armor = (d) => ({ inf: 'Infantry', light: 'Light', heavy: 'Heavy', air: 'Aircraft' }[d.armor] || 'Structure');
-  const nameOf = (t) => defOf(t).name;
-  const req = (list) => list && list.length ? list.map(nameOf).join(', ') : '';
+  const nameOf = (t, f) => { const d = defOf(t); return (f && d.names && d.names[f]) || d.name; };   // (a faction's own name: the Rebels' Vehicle Works)
+  const req = (list, f) => list && list.length ? list.map((t) => nameOf(t, f)).join(', ') : '';
+  const genName = (id) => { for (const l of Object.values(GEN_TREE)) { const n = l.find((x) => x.id === id); if (n) return n.name; } return id; };
   const pic = (type, faction) => {
     try { return `<img class="fm-pic" alt="" src="${cameoURL(type, faction)}">`; } catch (e) { return '<div class="fm-pic"></div>'; }
   };
@@ -111,11 +140,12 @@ const Manual = (() => {
     if (B) {
       rows += stat('Power', d.power > 0 ? `+${d.power}` : d.power < 0 ? `${d.power}` : '0');
       rows += stat('Size', `${d.w} x ${d.h}`);
-      rows += stat('Needs', req(d.req.filter((r) => r !== 'cy')) || (type === 'cy' ? '' : 'Construction Yard'));
+      rows += stat('Needs', req(d.req.filter((r) => r !== 'cy'), s === 'rebels' ? 'rebels' : null) || (type === 'cy' ? '' : 'Construction Yard'));
     } else {
       rows += stat('Speed', speed(d));
-      rows += stat('Built at', d.producer ? nameOf(d.producer) : '');
-      rows += stat('Needs', d.upgrade ? `${UPGRADES[d.upgrade].name} (Tech Center upgrade)` : req(d.req));
+      const f = s === 'rebels' ? 'rebels' : null;
+      rows += stat('Built at', d.producer ? nameOf(d.producer, f) : '');
+      rows += stat('Needs', [d.upgrade ? `${UPGRADES[d.upgrade].name} (Tech Center upgrade)` : req(d.req, f), d.gen ? `General Rank: ${genName(d.gen)}` : ''].filter(Boolean).join('; '));
     }
     if (w || WEAPON[type]) {
       rows += stat('Weapon', WEAPON[type] || '');
@@ -131,12 +161,16 @@ const Manual = (() => {
   const entries = (types) => `<div class="fm-grid">${types.filter((t) => defOf(t)).map(entry).join('')}</div>`;
   function powers() {
     const f = window.__fmFaction || 'allies';
-    return `<div class="fm-grid">${Object.entries(POWERS).map(([k, p]) => `<article class="fm-entry">
-      <div class="fm-head">${pic('pw:' + k, f)}<div><h3>${p.name}</h3><span class="fm-side both">Airfield power</span></div></div>
-      <dl class="fm-stats">${stat('Recharge', `${p.charge} s`)}${p.upgrade ? stat('Needs', `${UPGRADES[p.upgrade].name} (${p.rfac ? 'Vehicle Works research' : 'Tech Center upgrade'})`) : ''}</dl><p>${POWER_TEXT[k]}</p></article>`).join('')}
+    // (who has it: the Airfield powers for the Allies and Soviets, General Rank powers by faction, Radar Sweep by research)
+    const who = (k, p) => { const fac = p.fac || p.rfac; return fac ? badge(fac).replace('</span>', p.rfac ? ' research' : ' General Rank') + '</span>' : '<span class="fm-side both">Airfield power</span>'; };
+    const base = (p) => p.needs === 'route' ? 'A linked pair of Route Posts' : p.needs === 'radar' ? 'A Radar Truck' : p.needs ? nameOf(p.needs, p.fac === 'rebels' ? 'rebels' : null) : p.fac ? '' : 'Airfield';
+    const node = (k) => { for (const l of Object.values(GEN_TREE)) { const n = l.find((x) => x.power === k && !x.base); if (n) return `General Rank ${n.rank}: ${n.name}`; } return ''; };
+    return `<div class="fm-grid">${Object.entries(POWERS).filter(([k]) => POWER_TEXT[k]).map(([k, p]) => `<article class="fm-entry">
+      <div class="fm-head">${pic('pw:' + k, f)}<div><h3>${p.name}</h3>${who(k, p)}</div></div>
+      <dl class="fm-stats">${stat('Recharge', `${p.charge} s`)}${stat('Charges with', base(p))}${p.upgrade ? stat('Needs', `${UPGRADES[p.upgrade].name} (${p.rfac ? 'Vehicle Works research' : 'Tech Center upgrade'})`) : stat('Unlock', p.fac ? node(k) : '')}</dl><p>${POWER_TEXT[k]}</p></article>`).join('')}
       ${TRANSPORTS ? `<article class="fm-entry"><div class="fm-head">${pic('as:assault', f)}<div><h3>Air Assault</h3><span class="fm-side both">Transport helicopter</span></div></div>
       <dl class="fm-stats">${stat('Needs', 'A free Chinook or Halo, 4+ idle infantry by a Barracks')}</dl><p>Shows in the sidebar once you have a transport helicopter. Tap it, then tap where the troops should land. A free transport flies to your Barracks, picks up to 8 idle infantry from beside it (as even a mix of kinds as you have, no Engineers), lands them where you tapped and flies home. No recharge: it is ready again as soon as a transport is free. The computer uses it too on Normal and Hard.</p></article>` : ''}</div>
-      <p>Powers charge only while you own an Airfield, at half speed on low power. Tap one when it shows READY, then tap the target (on touch screens tap again or press LAUNCH to confirm). The planes reveal nothing along their way in. AA Guns and SAM sites can shoot them down, but every gun or missile site that fires at one shows up on your map.</p>`;
+      <p>Each power charges only while you have what it charges with (an Airfield, a Radar Dome, a Vehicle Works, a linked pair of Route Posts, a Radar Truck), at half speed on low power. General Rank powers appear once you spend a point on them. Tap one when it shows READY, then tap the target (on touch screens tap again or press LAUNCH to confirm). The planes reveal nothing along their way in. AA Guns and SAM sites can shoot them down, but every gun or missile site that fires at one shows up on your map.</p>`;
   }
 
   // --- The pages ---------------------------------------------------------------------
@@ -145,7 +179,7 @@ const Manual = (() => {
       <div class="fm-cover">
         <p class="fm-stamp">Restricted</p>
         <h2>Red Horizon</h2>
-        <p class="fm-sub">Field Manual for Allied and Soviet Commanders</p>
+        <p class="fm-sub">Field Manual for Allied, Soviet and Rebel Commanders</p>
         <ol class="fm-toc">${CHAPTERS.slice(1).map((c) => `<li><button type="button" data-goto="${c.page}">${c.name}</button><span>${c.page + 1}</span></li>`).join('')}</ol>
       </div>` },
     { ch: 'Basics', title: 'Your Mission', html: () => `
@@ -154,10 +188,11 @@ const Manual = (() => {
       <p>The left column of the sidebar builds structures, the right column builds units. When a structure is READY, tap the map to place it (it must touch your base: within 6 cells of your buildings, or 8 of an Outpost). A good start: <b>Power Plant</b>, then <b>Ore Refinery</b>, then <b>Barracks</b> and <b>War Factory</b>.</p>
       <h4>Money</h4>
       <p>Credits come from ore. Every refinery brings an Ore Truck that works on its own; ore fields grow back slowly and spread onto open ground beside them, so fields left alone slowly get bigger. In team games ground that has just been mined rests for 40 seconds before it grows back, so the fields by your base run down and it pays to send trucks further out. Purple <b>gems</b> are worth twice as much but never regrow. Far-off fields are best worked from an <b>Outpost</b>: drive a Mobile Outpost there and deploy it.</p>
+      <p><b>Secondary income</b> pays beside your ore, with no limit on how many you build: the Allies' <b>Supply Drop Pad</b> ($500 every 50 s by cargo plane), the Soviets' <b>Signals Bureau</b> (Signals Operators earn $2.50 a second each while standing still) and the Rebels' <b>Trade Depot</b> ($250 every 25 s).</p>
       <h4>Power</h4>
       <p>Each structure draws power. If demand passes supply your base runs on low power: production slows, the radar goes offline and every defence except the Pillbox and Flame Tower goes dark (Gun Turrets, AA Guns, Tesla Coils, SAM Sites). Build more Power Plants before that happens.</p>
       <h4>Radar</h4>
-      <p>You start without radar. Build a <b>Radar Dome</b> to switch on the minimap, then tap it to jump the view.</p>` },
+      <p>You start without radar. Build a <b>Radar Dome</b> to switch on the minimap, then tap it to jump the view. The Rebels have no Radar Dome: a living <b>Radar Truck</b> gives them the minimap, and they need no power at all.</p>` },
     { ch: 'Basics', title: 'Team Battles', html: () => `
       <p>A <b>2 v 2</b> skirmish puts you and a computer ally against two computer commanders. Online, the room's leader picks <b>1 v 1</b>, <b>2 v 2</b> (four players) or <b>2 v AI</b> (the two of you against two computer commanders), and friends join with the room code.</p>
       <h4>Allies</h4>
@@ -213,25 +248,47 @@ const Manual = (() => {
       <p>Soldiers go prone when shot at: they take half damage, shoot from the ground and crawl (slower than walking) if they have to move. A few seconds after the shooting stops they get back up.</p>
       <h4>Expansions</h4>
       <p>Outposts and outlying refineries are fair game: one auto-attack wave in three raids the ones you have found, and the computer raids yours.</p>` },
-    { ch: 'Structures', title: 'Base and Economy', html: () => entries(['cy', 'power', 'apower', 'refinery', 'outpost', 'dome', 'tech']) },
+    { ch: 'Structures', title: 'Base and Economy', html: () => entries(['cy', 'power', 'apower', 'refinery', 'outpost', 'dome', 'tech', 'supplypad', 'sigbureau']) },
     { ch: 'Structures', title: 'Production', html: () => entries(['barracks', 'factory', 'depot', 'helipad', 'airfield', 'navyard', 'subpen']) },
     { ch: 'Structures', title: 'Defences', html: () => entries(['pillbox', 'turret', 'aagun', 'ftur', 'tesla', 'sam']) },
-    { ch: 'Infantry', title: 'Infantry', html: () => entries(['rifle', 'grenadier', 'rocket', 'hmg', 'sniper', 'flamer', 'spec', 'engineer', 'technician', 'pilot']) },
+    { ch: 'Infantry', title: 'Infantry', html: () => entries(['rifle', 'grenadier', 'rocket', 'hmg', 'sniper', 'flamer', 'spec', 'engineer', 'technician', 'pilot', 'marksman', 'sigop']) },
     { ch: 'Vehicles', title: 'Armour', html: () => entries(['ranger', 'apc', 'btr', 'ltank', 'mtank', 'tdest', 'htank', 'ttank', 'mammoth', 'msam', 'sentinel', 'ccar']) },
-    { ch: 'Vehicles', title: 'Support Vehicles', html: () => entries(['arty', 'v2rl', 'harv', 'fob', 'mcv']) },
+    { ch: 'Vehicles', title: 'Support Vehicles', html: () => entries(['arty', 'v2rl', 'rbat', 'harv', 'fob', 'mcv']) },
     { ch: 'Aircraft', title: 'Aircraft', html: () => entries(['heli', 'comanche', 'hind'].concat(TRANSPORTS ? ['chinook', 'halo'] : [], ['jet', 'mig'])) },
     { ch: 'Ships', title: 'Ships', html: () => `<p>Ships move only on open water: lakes and rivers, and under bridges. Ordered onto land, a ship goes to the nearest water. They fire on what is within reach of the water, and leave what is not.</p>` + entries(['lst', 'lcu', 'gunboat', 'destroyer', 'sub']) },
-    { ch: 'Powers', title: 'Airfield Support Powers', html: powers },
+    { ch: 'Powers', title: 'Support Powers', html: powers },
+    { ch: 'Rebels', title: 'The Rebels', html: () => `
+      <p>The third faction: cheap, fast forces that move out of sight. Pick them in Skirmish, or online on the game server (a phone-to-phone room offers the Allies and Soviets only).</p>
+      <h4>No power, no Radar Dome</h4>
+      <p>Rebel structures and defences run without power, and their Ore Yard and Barracks need only the Field Headquarters. Their radar is the <b>Radar Truck</b>, built at the Vehicle Works: while one is alive you have the minimap. Militia standing still see further.</p>
+      <h4>Tech: the Operations Compound</h4>
+      <p>With a Vehicle Works, build the <b>Operations Compound</b> ($${BUILD_DEFS.ops.cost}). It opens the Mortar Truck, the Trade Depot and the Vehicle Works research (Workshop Reinforcement, Salvage Repairs, Radar Sweep, Auxiliary Rocket Rack).</p>
+      <h4>Hidden Routes</h4>
+      <p>Build two <b>Route Posts</b>: they are a linked pair (one alone does nothing). Select infantry or light vehicles and tap a post: they go underground and come out at the other post 6 s later, 6 places a trip (a vehicle takes 2). A squad sent together goes through together. Then the pair recharges for 45 s. Posts can stand anywhere you have uncovered, away from enemy structures, so put one at home and one far forward. General Rank adds <b>Tunnel Reinforcements</b> (Militia out of a post) and <b>Forward Exit</b> (a temporary exit where you choose).</p>
+      <h4>Defence</h4>
+      <p>The Rebels' one defence is the camouflaged <b>Rocket Emplacement</b>, crewed by three Rocket Crews, for ground targets and aircraft.</p>` },
+    { ch: 'Rebels', title: 'Rebel Forces', html: () => entries(['ops', 'route', 'tradedepot', 'remp', 'militia', 'rcrew'].concat(GEN_SCENARIO.wrecks ? ['salvager'] : [], ['skirm', 'scrapjaw', 'mortar', 'rtruck'])) },
+    { ch: 'Command', title: 'Research', html: () => {
+      const fac = ['allies', 'soviets', 'rebels'];
+      return `<p>Buy upgrades at the building that offers them: select it and pick from its research list. Each building works on one at a time, and research you finish is kept for the battle even if the building is lost later. Upgrades that change units work on the ones you already have too.</p>` +
+        fac.map((f) => { const list = Object.entries(UPGRADES).filter(([, u]) => u.factions.includes(f) && !u.test); return `<h4>${badge(f)}</h4><table class="fm-table"><tr><th>Research</th><th>Where</th><th>Cost</th><th>What it does</th></tr>${list.map(([, u]) => `<tr><td>${u.name}</td><td>${nameOf(u.at || 'tech', f)}${(u.req || []).length ? `<br><small>needs ${req(u.req, f)}</small>` : ''}</td><td>$${u.cost}, ${u.time} s</td><td>${u.desc || ''}</td></tr>`).join('')}</table>`; }).join('');
+    } },
+    { ch: 'Command', title: 'General Rank', html: () => `
+      <p>Every side earns a General Rank during the battle. You start at rank 1 with one point. You gain experience for every $100 of enemy units and structures you destroy (not for kills by command powers, nor for units that powers brought in). Ranks 2, 3 and 4 come at ${GEN.xp.slice(0, 3).join(', ')} experience and give a point each; rank 5 at ${GEN.xp[3]} gives three. Tap the star button at the top of the screen to open your command tree.</p>
+      <p>Spend points on your faction's tree: choices open at ranks 1, 3 and 5, and some have tiers (tier II needs tier I). Points can be kept for later, but spending is final. A power you unlock appears in your powers and charges from then on.</p>` +
+      ['allies', 'soviets', 'rebels'].map((f) => `<h4>${badge(f)}</h4><table class="fm-table"><tr><th>Rank</th><th>Choice</th><th>What it does</th></tr>${(GEN_TREE[f] || []).filter((n) => !n.scenario || GEN_SCENARIO[n.scenario]).map((n) => `<tr><td>${n.rank}</td><td>${n.name}${n.tiers ? ` <small>(${n.tiers} tier${n.tiers > 1 ? 's' : ''})</small>` : ''}</td><td>${n.desc}</td></tr>`).join('')}</table>`).join('') },
     { ch: 'Intel', title: 'The Enemy Commander', html: () => `
       <p>The computer plays by your rules: the same buildings, costs and units. How it fights depends on the difficulty.</p>
       <table class="fm-table">
         <tr><th></th><th>Easy</th><th>Normal</th><th>Hard</th></tr>
         <tr><td>Finding you</td><td colspan="3">It knows only what it has seen, like you: when its first-attack time comes it scouts for your base with a Spy Plane, a helicopter or its fastest unit, and attacks once it has found you</td></tr>
-        <tr><td>First attack</td><td>After 8 minutes</td><td>After 8 minutes</td><td>After 6 minutes</td></tr>
+        <tr><td>First attack</td>${['easy', 'normal', 'hard'].map((k) => `<td>After ${DIFFICULTY[k].ai.firstWave / 60} minutes</td>`).join('')}</tr>
         <tr><td>Attack waves</td><td>4 to 7 units</td><td>6 to 11, big pushes of 11 to 14</td><td>6 to 12, big pushes of 12 to 16</td></tr>
         <tr><td>Targets</td><td>Your Construction Yard</td><td colspan="2">Your weakest valuable buildings</td></tr>
         <tr><td>Raids</td><td>Rare, from about 7 minutes</td><td>From about 6½ minutes</td><td>Once it has found you</td></tr>
-        <tr><td>Defences</td><td>Up to 4</td><td>Up to 8, plus AA</td><td>Up to 12, plus AA</td></tr>
+        <tr><td>Defences</td>${['easy', 'normal', 'hard'].map((k) => `<td>Up to ${DIFFICULTY[k].ai.defMax}${k === 'easy' ? '' : ', plus AA'}</td>`).join('')}</tr>
+        <tr><td>Largest army</td>${['easy', 'normal', 'hard'].map((k) => `<td>$${(DIFFICULTY[k].ai.armyWorth || 28000).toLocaleString('en-US')} worth, ${DIFFICULTY[k].ai.armyUnits || 100} units</td>`).join('')}</tr>
+        <tr><td>Rebels</td><td colspan="3">It plays the Rebels too: Route Posts (a home post and a forward one, squads sent through together), Radar Trucks and their research</td></tr>
         <tr><td>Against aircraft</td><td>No special answer</td><td>More anti-air troops and fighters, AA where you strike</td><td>The same, in greater numbers</td></tr>
         <tr><td>Two-pronged attacks</td><td>No</td><td>Half its waves split, gather on both sides of the target and strike together</td><td>Most of its waves</td></tr>
         <tr><td>Answering your army</td><td>No</td><td colspan="2">More anti-armour against tanks, more anti-infantry against troops, and more Artillery or V2s against a fortified base</td></tr>
@@ -247,6 +304,8 @@ const Manual = (() => {
         <li>Fast units like Rangers make good raiders: Ore Trucks are slow, expensive and unarmed.</li>
         <li>Never let your power run short just before a fight: Tesla Coils go dark and production crawls.</li>
         <li>A Radar Dome early lets you see raids coming on the minimap.</li>
+        <li>Rebels: put one Route Post at home and one far forward, and send squads through together. The forward post is easy to raid, so guard it or keep it hidden.</li>
+        <li>Rebels: keep your Radar Truck out of sight. Lose the last one and your minimap goes dark until you build another.</li>
         <li>Damaged structures can be repaired while you fight, but only at a quarter of the speed under fire: pull back and fix them between waves.</li>
       </ul>
       <p class="fm-end">End of manual. Good luck, Commander.</p>` },

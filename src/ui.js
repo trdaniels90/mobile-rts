@@ -2514,7 +2514,8 @@ function draw() {
   const UNIT_ORDER = ['infantry', 'vehicle', 'heli', 'jet', 'naval'];
   function stripTypes(team, side) {
     if (side === 'L') {
-      const powers = Object.keys(POWERS).filter((k) => hasPower(team, k) && powerBase(team, k)).map((k) => 'pw:' + k)   // (each from its own building; General Rank: once bought, rank.js)
+      // (a Route Post power, Forward Exit or Tunnel Reinforcements, shows greyed once bought, before the pair is built: Taylor, 2026-12-12)
+      const powers = Object.keys(POWERS).filter((k) => hasPower(team, k) && (powerBase(team, k) || powerNeeds(k) === 'route')).map((k) => 'pw:' + k)   // (each from its own building; General Rank: once bought, rank.js)
         .concat(unitsOf(team.id).some((u) => u.def.lift) ? ['as:assault'] : []);   // Air Assault: once the side has a transport helicopter
       // (a queued structure stays on the list after a building it needs is lost, so it can be placed or cancelled)
       const q = team.queues.structure, qd = team.queues.defense;
@@ -2791,7 +2792,7 @@ function draw() {
     }
     if (type.startsWith('pw:')) {
       const key = type.slice(3);
-      if (powerReady(team, key)) beginTarget(key); else eva('Not available');
+      if (powerReady(team, key)) beginTarget(key); else if (!powerBase(team, key) && powerNeeds(key) === 'route') evaCalm('Needs a linked pair of Route Posts', 4); else eva('Not available');
       return;
     }
     if (type.startsWith('wl:')) {   // walls and gates: straight to laying a line, paid for by the piece
@@ -3291,6 +3292,7 @@ function draw() {
         const pen = (team.powerPen && team.powerPen[key]) || 0;   // (Close Air Support shot down: the bar over the longer charge)
         p = Math.max(0, ((team.powers[key] || 0) + pen) / (POWERS[key].charge + pen));
         st = p >= 1 ? 'READY' : '';
+        if (!powerBase(team, key)) { p = 0; st = 'NEEDS PAIR'; dim = true; }   // (a Route Post power before the linked pair: shown, not charging)
       } else if (cat === 'wall') {
         st = G.place && G.place.wall === type.slice(3) ? 'READY' : '';
       } else if (isBuildCat(cat)) {
