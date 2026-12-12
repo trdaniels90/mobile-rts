@@ -71,7 +71,7 @@ T.mixedArmy = () => {
   const out = {};
   for (const mode of ['smart', 'amove']) {
     out[mode] = world({ map: 'lake' })(`(() => {
-      const a = place('mtank', 0, 10, -150, -40).concat(place('rifle', 0, 20, -120, 20), place('rocket', 0, 10, -150, 60), place('arty', 0, 3, -220, 0), place('sentinel', 0, 4, -190, -60), place('harv', 0, 1, -200, 80), place('engineer', 0, 1, -170, 100));
+      const a = place('mtank', 0, 10, -150, -40).concat(place('rifle', 0, 20, -120, 20), place('rocket', 0, 10, -150, 60), place('arty', 0, 3, -220, 0), place('msam', 0, 4, -190, -60), place('harv', 0, 1, -200, 80), place('engineer', 0, 1, -170, 100));
       const e = place('rifle', 1, 14, 90, -30).concat(place('grenadier', 1, 6, 110, 10), place('htank', 1, 6, 130, 40), place('btr', 1, 3, 100, 70), place('hind', 1, 3, 120, -70));
       for (const h of e.filter((x) => x.cls === 'air')) { h.as = 'air'; h.alt = 40; setGuard(h, h.x, h.y); h.order.hold = true; }
       const sup = a.filter((u) => u.type === 'harv' || u.type === 'engineer'), supOrders = sup.map((u) => u.order.type);
@@ -102,20 +102,20 @@ T.mixedArmy = () => {
   }
   results.mixedArmy = out;
   const s = out.smart, t = s.tally;
-  const rocketsOnArmour = ((t['rocket>heavy'] || 0) + (t['rocket>light'] || 0) + (t['rocket>air'] || 0)) / 10, riflesOnInf = (t['rifle>inf'] || 0) / 20, aaOnAir = (t['sentinel>air'] || 0) / 4, tanksOnArmour = ((t['mtank>heavy'] || 0) + (t['mtank>light'] || 0)) / 10;
+  const rocketsOnArmour = ((t['rocket>heavy'] || 0) + (t['rocket>light'] || 0) + (t['rocket>air'] || 0)) / 10, riflesOnInf = (t['rifle>inf'] || 0) / 20, aaOnAir = (t['msam>air'] || 0) / 4, tanksOnArmour = ((t['mtank>heavy'] || 0) + (t['mtank>light'] || 0)) / 10;
   check(rocketsOnArmour >= 0.9 && riflesOnInf >= 0.9 && aaOnAir === 1 && tanksOnArmour >= 0.7 && s.support, `4 mixed army: rockets on armour or aircraft ${rocketsOnArmour}, rifles on infantry ${riflesOnInf}, tanks on armour ${tanksOnArmour}, AA on aircraft ${aaOnAir}, support untouched ${s.support}; artillery ${JSON.stringify(Object.fromEntries(Object.entries(t).filter(([k]) => k.startsWith('arty'))))}`);
   check(s.spec > out.amove.spec, `4 specialisation (share of units with a target on one >= 60% of their best, sampled over 12 s): smart ${s.spec} v attack-move ${out.amove.spec}; most on one target: smart ${s.most} v ${out.amove.most}; units past a kill at the order: ${s.waste.extraUnits}`);
   console.log(`     outcome after 30 s (enemy army worth ${s.enemyStart}): smart destroyed ${s.enemyValueDestroyed} lost ${s.ownValueLost} (x${s.exchange}); attack-move destroyed ${out.amove.enemyValueDestroyed} lost ${out.amove.ownValueLost} (x${out.amove.exchange}); order took ${s.ms} ms`);
 };
 // 5 Anti-aircraft against aircraft and ground targets: only the aircraft.
 T.aa = () => {
-  const r = world()(`(() => { const a = place('sentinel', 0, 4, -100, 0).concat(place('rocket', 0, 4, -100, 40)), e = place('rifle', 1, 6, 80, 0).concat(place('hind', 1, 2, 100, -40));
+  const r = world()(`(() => { const a = place('msam', 0, 4, -100, 0).concat(place('rocket', 0, 4, -100, 40)), e = place('rifle', 1, 6, 80, 0).concat(place('hind', 1, 2, 100, -40));
     for (const h of e.filter((x) => x.cls === 'air')) { h.as = 'air'; h.alt = 40; }
     const res = commandAreaAttack(a, e); const t = tally(a);
-    const e2 = place('rifle', 1, 4, 80, 80); const b = place('sentinel', 0, 2, -100, 90); const r2 = commandAreaAttack(b, e2);
+    const e2 = place('rifle', 1, 4, 80, 80); const b = place('msam', 0, 2, -100, 90); const r2 = commandAreaAttack(b, e2);
     return { res, tally: t, groundOnly: r2, kept: b.every((u) => u.order.type === 'guard') }; })()`);
   results.aa = r;
-  check((r.tally['sentinel>air'] || 0) === 4 && r.groundOnly.assigned === 0 && r.kept, `5 anti-aircraft: ${r.tally['sentinel>air'] || 0}/4 on aircraft; with only ground targets none assigned and they keep their orders`);
+  check((r.tally['msam>air'] || 0) === 4 && r.groundOnly.assigned === 0 && r.kept, `5 anti-aircraft: ${r.tally['msam>air'] || 0}/4 on aircraft; with only ground targets none assigned and they keep their orders`);
 };
 // 6 Artillery and a minimum range (none in the game yet: a synthetic one on a copy of the Artillery).
 T.minRange = () => {
