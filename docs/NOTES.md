@@ -5754,3 +5754,17 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
   every time. Round 18's "rgba is clean" and Round 19's "1 in 3" came from later single captures; Round 19's "+24 s/+60 s"
   labels were +30 s/+90 s. So it is a resident-path problem, not ETC compression. The asynchronous tile update remains a
   hypothesis. The fix stays with the RA2 foundation renderer work; graphics defaults unchanged.
+
+## Round 21: bridge playtest kit closed out (2026-12-12, PRIVATE, `rebels-art`, release hold; defaults unchanged)
+
+- **Kit `tools/ab/ab-r21.js`** (was ab-r20.js; package page `ab21.html`). The outcome now comes only from the frozen record
+  (10:00, or the battle's end), in this order: battle won or lost before 10:00 (BROKE OUT / OVERRUN); no Construction Yard and
+  no War Factory standing at 10:00 = OVERRUN, even after destroying an enemy key structure ("after breaking out"); an enemy
+  key structure destroyed = BROKE OUT; else HELD. The record shows Construction Yards and War Factories standing (and at
+  the load), defences lost, key losses grouped by type, and money split into cash at the load, harvester cargo at the load,
+  ore credits delivered since the load and secondary income since the load. Nothing after the freeze changes the record.
+- **Village reconciled (EMULATED):** the Soviet base in the Village save has 2 Construction Yards and 4 War Factories; the
+  idle defender lost some but never all of both in 10 minutes (3 runs), so HELD was right; Round 20's report merged two runs.
+- Balance handoff labels the timing gap "time from map ore below 10% to first trade payout". Balance iteration stops until
+  human results come back. Renderer captures (resident ETC, resident RGBA, noresident, control) handed to the RA2 renderer
+  work; the iPhone check stays PENDING.
