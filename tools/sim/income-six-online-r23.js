@@ -89,7 +89,8 @@ const { chromium, devices } = require('playwright');
     }
     const sigSide = placed.find((x) => x[1] === 'sigbureau');
     if (sigSide) { const opsOn = +R.run(`unitsOf(${sigSide[0]}).filter((u) => u.type === 'sigop' && u.sig && u.sig.st === 'on').length`); ok(opsOn === 24, `${tag}: 24 Operators on the air on the server (${opsOn})`); }
-    for (const x of s1) { const logged = JSON.parse(R.run(`JSON.stringify(PAY.filter((p) => p.team === ${s1.indexOf(x)}).reduce((a, p) => a + p.amt, 0))`)); const extra = x.credits - (x.base + x.inc); ok(logged === x.inc && extra <= 1 && extra >= -50, `${tag}: side ${s1.indexOf(x)} server: income ${x.inc} = logged ${logged}; credits never above start + income (${extra >= 0 ? '+' : ''}${extra}: small repairs only)`); }
+    const s1b = JSON.parse(R.run(`JSON.stringify(G.teams.map((t) => { const s = t.stats.income || {}; return { credits: Math.round(t.credits), inc: (s.supply || 0) + (s.signals || 0) + (s.trade || 0), base: t.incBase - (t.inc0 || 0), logged: PAY.filter((p) => p.team === t.id).reduce((a, p) => a + p.amt, 0) + (t.inc0 || 0) }; }))`));   // (one read: the server ticks between calls)
+    for (const x of s1b) { const logged = x.logged; const extra = x.credits - (x.base + x.inc); ok(logged === x.inc && extra <= 1 && extra >= -50, `${tag}: side ${s1b.indexOf(x)} server: income ${x.inc} = logged ${logged}; credits never above start + income (${extra >= 0 ? '+' : ''}${extra}: small repairs only)`); }
     ok(localPay === 0, `${tag}: neither phone runs income itself (G.remote on both)`);
     ok(worst[0] <= 600 && worst[1] <= 600, `${tag}: phones' credits follow the server within one payout's relay (worst gap host ${worst[0]}, guest ${worst[1]})`);
     ok(a1.inc === s1[a1.me].inc || Math.abs(a1.inc - s1[a1.me].inc) <= 500, `${tag}: host phone's income total ${a1.inc} v server ${s1[a1.me].inc}`);
