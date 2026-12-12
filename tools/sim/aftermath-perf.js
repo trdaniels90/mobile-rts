@@ -31,7 +31,8 @@ const fs = require('fs');
   await p.route(/fonts|supabase\.co|fly\.dev/, (r) => r.abort());
   await p.goto('file://' + root + '/index.html' + (query ? '?' + query : ''));
   await p.waitForFunction(() => window.__ps && __ps.startGame, null, { timeout: 60000 });
-  await p.evaluate(() => { __ps.mapId = 'bluffs'; __ps.startGame(11); document.getElementById('menu').hidden = true; });
+  // FACTIONS=rebels,soviets: who fights (default: the menu's pick, Allies v Soviets).
+  await p.evaluate((fs) => { __ps.mapId = 'bluffs'; if (fs) { const [a, b] = fs.split(','); __ps.startGame(11, [{ faction: a, ally: 0, ai: false }, { faction: b, ally: 1, ai: true, diff: 'normal' }]); } else __ps.startGame(11); document.getElementById('menu').hidden = true; }, process.env.FACTIONS || '');
   await p.waitForTimeout(3000);
   const setup = await p.evaluate((N) => {
     for (const t of G.teams) { t.isAI = false; t.auto = false; }
@@ -92,7 +93,7 @@ const fs = require('fs');
       const fx = {}; for (const e of G.effects) fx[e.type] = (fx[e.type] || 0) + 1;
       const am = {}; for (const a of G.aftermath || []) am[a.k] = (am[a.k] || 0) + 1;
       return { t: Math.round(G.t), units: G.entities.filter((e) => e.alive && e.kind === 'unit').length, lost: G.teams.map((t) => t.stats.lost),
-        marks, nMarks: (G.marks || []).length, fx, nFx: G.effects.length, am, nAm: (G.aftermath || []).length, heap: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null };
+        marks, nMarks: (G.marks || []).length, fx, nFx: G.effects.length, am, nAm: (G.aftermath || []).length, nRetiring: (G.aftermath || []).filter((a) => a.retired).length, heap: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null };
     });
     const fr = m.d.slice(1), q = (a, f) => { const s = a.slice().sort((x, y) => x - y); return +s[Math.min(s.length - 1, Math.floor(s.length * f))].toFixed(1); };
     snap.tag = tag; snap.fps = +(1000 * fr.length / fr.reduce((x, y) => x + y, 0)).toFixed(1); snap.p95 = q(fr, 0.95); snap.dc = Math.round(m.dc.slice(1).reduce((x, y) => x + y, 0) / fr.length);

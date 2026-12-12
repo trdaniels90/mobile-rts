@@ -3613,12 +3613,12 @@ function draw() {
   const STANCE_NAME = { guard: 'Guard', aggressive: 'Aggressive', hold: 'Hold position', holdfire: 'Hold fire' };
   const STANCE_ORDER = ['guard', 'aggressive', 'hold', 'holdfire'];
   const STANCE_TIP = 'Stance (V): Guard fights what comes near and keeps to its spot; Aggressive follows further, never across the map; '
+    + 'Hold position fires at what comes into range and never moves to engage; Hold fire shoots only when ordered (ambushes). '
+    + 'Hold position and Hold fire units are never sent off by Auto Dispatch or base defence.';
   const SEL_TIP = { stance: STANCE_TIP,
     release: 'Release to Auto Dispatch (R): hand the selected units back to automatic army management. With Auto Dispatch off they go and wait at the base; with it on, these units head out now. Units on Hold Position or Hold Fire keep their stance and stay put.',
     norally: 'Remove this rally point: new units from this building go back to automatic management (they wait round the base, and Auto Dispatch may send them).',
     rally: 'Set a rally point: new units from this building gather there and stay yours to command (Auto Dispatch never takes them).' };
-    + 'Hold position fires at what comes into range and never moves to engage; Hold fire shoots only when ordered (ambushes). '
-    + 'Hold position and Hold fire units are never sent off by Auto Dispatch or base defence.';
   function selButtons() {
     const sel = G.selection.filter((e) => e.alive);
     const one = sel.length === 1 ? sel[0] : null;
