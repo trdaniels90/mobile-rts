@@ -28,6 +28,7 @@
 
 // Provisional tuning (Taylor decides). p: chance per casualty at Standard, life: seconds [min, max].
 const AM_TUNE = {
+  deckWreck: 0.4,                           // on a bridge's deck a wreck is this much less likely
   body:   { p: 0.15, life: [30, 60] },      // a whole body left lying
   blood:  { p: 0.70, life: [120, 240] },    // its pool of blood (a bullet or blade death; blasts throw it as spatter)
   gib:    { p: 0.35, life: [60, 120] },     // small scraps after an explosive death (only blasts)
@@ -39,7 +40,8 @@ const AM_TUNE = {
   debris: { p: 0.60, life: [60, 150] },     // each piece of scattered metal
 };
 // Per-device setting. mul: chances, life: lives, cap: the caps below.
-const AM_LEVELS = { low: { mul: 0.5, life: 0.6, cap: 0.35 }, standard: { mul: 1, life: 1, cap: 1 }, high: { mul: 1.4, life: 1.5, cap: 2 } };
+// (off: nothing kept at all; for tests and comparisons, not offered in Options)
+const AM_LEVELS = { off: { mul: 0, life: 1, cap: 1 }, low: { mul: 0.5, life: 0.6, cap: 0.35 }, standard: { mul: 1, life: 1, cap: 1 }, high: { mul: 1.4, life: 1.5, cap: 2 } };
 // Caps at Standard: over the whole map, and per patch (AM_PATCH cells square).
 const AM_CAP = { body: 40, blood: 160, gib: 60, gear: 50, wreck: 36, turret: 12, scorch: 120, debris: 140 };
 const AM_AREA = { body: 5, blood: 12, gib: 6, gear: 6, wreck: 3, turret: 2, scorch: 5, debris: 10 };
@@ -57,6 +59,20 @@ function amRand() {
   t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
+// The looks-only effects that the aftermath can add to or lengthen (a burning wreck's smoke and flames, burning trees) draw
+// from a second generator of their own. So neither the game's stream (Math.random) nor the aftermath's rolls (amRand, the
+// same number of draws at every setting) can be shifted by how many effects a setting shows.
+let cosState = 0x1f83d9ab;
+function cosSeeded(seed) {
+  let st = seed | 0;
+  return () => { let t = (st = (st + 0x6d2b79f5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function cosRand() {
+  let t = (cosState = (cosState + 0x6d2b79f5) | 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+function cosReset() { amState = 0x6d2b79f5; cosState = 0x1f83d9ab; }   // (tests: the same start for every run)
 const amBetween = (r, [a, b]) => a + (b - a) * r;
 
 // What a unit's death leaves, from its stats (and its own `aftermath` overrides). Kept per def.
@@ -92,18 +108,37 @@ const AM_BLAST = { HE: 1, GR: 1, AP: 1, ART: 1, AT: 1, HF: 1, TD: 1 };
 // ---------------------------------------------------------------------------
 // The items
 function amList() { return G.aftermath || (G.aftermath = []); }
-const amWater = (x, y) => { if (x < 0 || y < 0 || x >= WORLD || y >= WORLD) return true; const c = cellOfPos(x, y); return G.terr[c] >= 4 || !!G.bld[c]; };
-// Items of kind k in the patch of (x, y) and over the map, worked out from the list as it is (a few hundred at most).
-function amCount(k, x, y) {
-  const P = AM_PATCH * CELL, px = Math.floor(x / P), py = Math.floor(y / P);
-  let all = 0, here = 0, oldHere = null, oldAll = null;
-  for (const a of amList()) {
-    if (a.k !== k || a.gone) continue;
-    all++; if (!oldAll || a.t0 < oldAll.t0) oldAll = a;
-    if (Math.floor(a.x / P) === px && Math.floor(a.y / P) === py) { here++; if (!oldHere || a.t0 < oldHere.t0) oldHere = a; }
-  }
-  return { all, here, oldHere, oldAll };
+// Where nothing may lie: open water (and a broken span, which is water), a ford's shallows, under a structure. A bridge's
+// deck (terr 5 that is not a ford) is ground like any other: blood, scorch and scrap lie on it, and now and then a wreck.
+const amDeck = (c) => G.terr[c] === 5 && !(G.ford && G.ford[c]);
+const amWater = (x, y) => { if (x < 0 || y < 0 || x >= WORLD || y >= WORLD) return true; const c = cellOfPos(x, y); return (G.terr[c] >= 4 && !amDeck(c)) || !!G.bld[c]; };
+// The budget's books: for each kind, the items alive (oldest first) over the map and in each patch, and the ones on their
+// way out (retired: fading for 2 s). Kept as items come and go, so a new item costs no pass over the list; made again from
+// the list after the half-second sweep (amTick) and whenever the list itself is another one (a loaded game, a replay's jump).
+let amIdx = null;
+const amKey = (k, x, y) => k + '|' + Math.floor(x / (AM_PATCH * CELL)) + '|' + Math.floor(y / (AM_PATCH * CELL));
+function amIdxAdd(I, a) {
+  if (a.retired) { (I.fading[a.k] || (I.fading[a.k] = [])).push(a); return; }
+  (I.kind[a.k] || (I.kind[a.k] = [])).push(a);
+  const key = amKey(a.k, a.x, a.y); let q = I.patch.get(key);
+  if (!q) I.patch.set(key, q = []);
+  q.push(a);
 }
+function amIndex() {
+  const L = amList();
+  if (amIdx && amIdx.L === L && amIdx.n === L.length) return amIdx;
+  const I = { L, n: L.length, kind: {}, patch: new Map(), fading: {} };
+  for (const a of L) if (G.t < a.t0 + a.life) amIdxAdd(I, a);
+  return (amIdx = I);
+}
+const AM_NONE = [];
+function amCount(k, x, y) {
+  const I = amIndex(), all = I.kind[k] || AM_NONE, here = I.patch.get(amKey(k, x, y)) || AM_NONE;
+  return { all: all.length, here: here.length, oldHere: here[0] || null, oldAll: all[0] || null, fading: (I.fading[k] || AM_NONE).length };
+}
+// How many of a kind may be fading out at once (retired to make room): past it, the one longest on its way goes at once. So
+// a kind never holds more than its cap alive plus this many going, however fast things die.
+const amFadeCap = (k) => Math.max(2, Math.round(AM_CAP[k] * AM_LEVELS[amLevel].cap * 0.15));
 // The chance a candidate is kept here and now: the setting, then fewer where many already lie (half as likely once the patch
 // holds half its cap).
 function amChance(k, p, n) {
@@ -111,7 +146,16 @@ function amChance(k, p, n) {
   return Math.min(1, p * L.mul) / (1 + 2 * n.here / cap);
 }
 // An item goes: it fades over a couple of seconds from now (a cap made room for a newer one).
-function amRetire(a) { if (!a || a.gone) return; const end = Math.min(a.t0 + a.life, G.t + 2); a.life = Math.max(0.01, end - a.t0); a.retired = true; }
+function amRetire(a) {
+  if (!a || a.retired) return;
+  const I = amIndex(), end = Math.min(a.t0 + a.life, G.t + 2);
+  a.life = Math.max(0.01, end - a.t0); a.retired = true;
+  const drop = (q) => { const i = q ? q.indexOf(a) : -1; if (i >= 0) q.splice(i, 1); };
+  drop(I.kind[a.k]); drop(I.patch.get(amKey(a.k, a.x, a.y)));
+  const F = I.fading[a.k] || (I.fading[a.k] = []);
+  F.push(a);
+  while (F.length > amFadeCap(a.k)) { const o = F.shift(); o.life = Math.min(o.life, Math.max(0.01, G.t - o.t0)); }   // (over the budget: gone now)
+}
 // One candidate item: kind, where, its birth (battle time), the roll (0-1) that decides it against the chance, its data.
 // Returns the item kept, or null. The online host's calls are relayed to every copy (netcore DECALS): keep it a plain call.
 function amSpawn(k, x, y, t0, roll, d) {
@@ -119,35 +163,48 @@ function amSpawn(k, x, y, t0, roll, d) {
   const T = AM_TUNE[k];
   if (!T && k !== 'wreck') return null;
   d = d || {};
-  if (amWater(x, y)) return null;   // no decals on water, bridges (a deck over water) or under structures
+  if (amWater(x, y)) return null;   // nothing on open water, in a ford or under a structure (a bridge's deck is ground)
   const n = amCount(k, x, y), L = AM_LEVELS[amLevel];
-  const p = d.p !== undefined ? d.p : T.p;
+  let p = d.p !== undefined ? d.p : T.p;
+  if (k === 'wreck' && amDeck(cellOfPos(x, y))) p *= AM_TUNE.deckWreck;   // a bridge: a wreck only now and then (it blocks nothing, but the deck is narrow)
   if (!(roll < amChance(k, p, n))) return null;
   const life = (d.life || amBetween(d.lr !== undefined ? d.lr : 0.5, (T && T.life) || [120, 240])) * L.life;
   if (G.t - t0 >= life) return null;   // (a replay's jump: already gone by now)
   const capA = Math.max(1, Math.round(AM_AREA[k] * L.cap)), capG = Math.max(1, Math.round(AM_CAP[k] * L.cap));
-  if (n.here >= capA) amRetire(n.oldHere);
-  else if (n.all >= capG) amRetire(n.oldAll);
+  // Hard limits: the patch and the map each hold their cap at most; the oldest makes room, as often as it takes (a lower
+  // setting chosen mid-battle leaves more than the new cap for a moment).
+  for (let i = 0, m = n; i < 8 && m.here >= capA; i++, m = amCount(k, x, y)) amRetire(m.oldHere);
+  for (let i = 0, m = amCount(k, x, y); i < 8 && m.all >= capG; i++, m = amCount(k, x, y)) amRetire(m.oldAll);
   const a = Object.assign({ k, x, y, t0, life }, d);
   delete a.p; delete a.lr; delete a.life; a.life = life;
-  amList().push(a);
+  const all = amList(), I = amIndex();
+  all.push(a); I.n = all.length; amIdxAdd(I, a);
+  if (all.length > AM_HARD) amSweep();   // (the list itself never grows past this between sweeps)
   // A wreck still burning: smoke and flames on it for a while (this copy's own effects: never sent on, sent: true).
   if (k === 'wreck' && a.burn > 0 && G.t - t0 < a.burn) {
     G.effects.push({ type: 'smoulder', x: x, y: y - 4, t: G.t - t0, life: a.burn, puffT: 0, sent: true });
-    for (let i = 0; i < 3; i++) G.effects.push({ type: 'fire', x: x + (amRand() - 0.5) * 8, y: y + (amRand() - 0.5) * 6, t: -i * 0.4, life: Math.min(a.burn, 3 + amRand() * 3), sent: true });
+    for (let i = 0; i < 3; i++) G.effects.push({ type: 'fire', x: x + (cosRand() - 0.5) * 8, y: y + (cosRand() - 0.5) * 6, t: -i * 0.4, life: Math.min(a.burn, 3 + cosRand() * 3), sent: true });
   }
   return a;
 }
 // Every 0.5 s (from updateEffects, on every copy): drop what has gone.
 let amTickT = 0;
-function amTick(dt) {
-  if ((amTickT += dt) < 0.5) return;
-  amTickT = 0;
+const AM_HARD = 1500;   // items in the list at most, alive, fading and just ended (the caps of every kind at High, plus those fading, come to 1,421)
+function amSweep() {
   const L = G.aftermath;
   if (!L || !L.length) return;
   let j = 0;
-  for (let i = 0; i < L.length; i++) { const a = L[i]; if (G.t < a.t0 + a.life) L[j++] = a; else amPics.delete(a); }
+  // (An item whose ground has gone, a bridge span shot down under it, goes with it.)
+  for (let i = 0; i < L.length; i++) { const a = L[i]; if (G.t < a.t0 + a.life && !amWater(a.x, a.y)) L[j++] = a; else amPics.delete(a); }
   L.length = j;
+  amIdx = null;
+  // Still over the list's limit (a High battle of many hundreds dead): the oldest go, whatever their kind.
+  if (L.length > AM_HARD) { for (const a of L.splice(0, L.length - AM_HARD)) amPics.delete(a); }
+}
+function amTick(dt) {
+  if ((amTickT += dt) < 0.5) return;
+  amTickT = 0;
+  amSweep();
 }
 
 // ---------------------------------------------------------------------------

@@ -1,0 +1,116 @@
+// Cosmetic effects must not change the battle (review Round 2, blocker 2): the same seeded battle run with the Battlefield
+// Effects setting off, Low, Standard and High must be the same battle, step for step.
+//   node tools/sim/cosmetic-isolation.js <repo> [scenarios,comma] [seconds]
+// In the browser (Playwright), because the trees and the ground only exist there. One fresh page per setting; in it each
+// scenario is one synchronous run (no frame is drawn inside a run): Math.random seeded and counted, the cosmetic generators
+// reset, the world made, units staged, orders given, then `seconds` of update(1/30), a checksum every second.
+//
+// The checksum (gameplay state):
+//   - G.t, and how many times the game's own generator (Math.random) has been drawn (any cosmetic draw from it shows at once);
+//   - every entity by id: type, side, alive, health, position, facing, order type and target, current target, reload timers,
+//     rank and experience, ammunition, cargo, build progress, stance, control flags (manual, staged, defending);
+//   - every side: credits, power, kills and losses, Auto Dispatch on or off;
+//   - shots in flight (count, kind, position); ore (sum), walls (hash), dug ground (G.hgt hash), each side's explored map (sum).
+// Not in it (cosmetic, expected to differ): G.effects, G.aftermath, G.marks (ground scars), burning trees (G.treeFire),
+// the cosmetic generators' own state, animation and sound.
+// Prints, per scenario, the checksums' agreement, deaths, and the aftermath left at each setting; ends PASS or FAIL.
+const { chromium } = require('playwright');
+const root = process.argv[2], only = (process.argv[3] || '').split(',').filter(Boolean), SEC = +(process.argv[4] || 75);
+const LEVELS = ['off', 'low', 'standard', 'high'];
+const PAGE = () => {
+  window.__iso = {};
+  const I = window.__iso;
+  I.hashStr = (h, s) => { for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h; };
+  I.sum = () => {
+    let h = 2166136261 | 0; const r = (v, k = 100) => (v == null || Number.isNaN(v) ? 'n' : Math.round(v * k));
+    h = I.hashStr(h, `t${r(G.t, 1000)}|rng${I.draws}`);
+    const ents = G.entities.slice().sort((a, b) => a.id - b.id);
+    for (const e of ents) {
+      const o = e.order || {};
+      h = I.hashStr(h, [e.id, e.type, e.team, e.alive ? 1 : 0, r(e.hp), r(e.x), r(e.y), r(e.face), o.type || '', o.target ? o.target.id : '', e.target ? e.target.id : '', r(e.cd), r(e.cd2), e.rank | 0, r(e.xp),
+        e.ammo == null ? '' : e.ammo, (e.cargo || []).length, r(e.buildT), e.cstance || '', e.manual ? 1 : 0, e.staged ? 1 : 0, e.defending ? 1 : 0].join(','));
+    }
+    for (const t of G.teams) h = I.hashStr(h, [r(t.credits), t.power ? r(t.power.prod) : 0, t.power ? r(t.power.use) : 0, t.stats ? t.stats.kills : 0, t.stats ? t.stats.lost : 0, t.auto ? 1 : 0].join(','));
+    h = I.hashStr(h, 'p' + G.projectiles.length); for (const p of G.projectiles) h = I.hashStr(h, [p.kind || '', r(p.x), r(p.y)].join(','));
+    let ore = 0; for (let i = 0; i < G.ore.length; i++) ore += G.ore[i];
+    let wall = 0; if (G.wall) for (let i = 0; i < G.wall.length; i++) if (G.wall[i]) wall = (Math.imul(wall, 31) + i * 7 + G.wall[i]) | 0;
+    let hg = 0; if (G.hgt) for (let i = 0; i < G.hgt.length; i += 7) hg = (Math.imul(hg, 31) + Math.round(G.hgt[i] * 8)) | 0;
+    let fog = 0; for (const f of G.fog) for (let i = 0; i < f.length; i++) fog += f[i];
+    return I.hashStr(h, [ore, wall, hg, fog].join(',')) >>> 0;
+  };
+  I.seed = (s) => { I.draws = 0; Math.random = () => { I.draws++; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+  I.world = (map, faction, sides) => {
+    newWorld(faction || 'allies', 'normal', 5, 0, false, map || 'lake', sides || null);
+    for (const t of G.teams) { t.isAI = false; t.auto = false; }
+    for (const f of G.fog) f.fill(1);
+    for (const u of G.entities) if (u.kind === 'unit') u.alive = false;
+    G.entities = G.entities.filter((e) => e.alive);
+  };
+  I.clear = (x, y, r) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (!passableAt(x + i * CELL, y + j * CELL)) return false; return true; };
+  I.field = () => { const a = buildingsOf(0)[0], b = buildingsOf(1)[0];
+    for (let k = 0.3; k < 0.7; k += 0.01) for (let s = -12; s <= 12; s += 2) { const L = Math.hypot(b.x - a.x, b.y - a.y), x = a.x + (b.x - a.x) * k - (b.y - a.y) / L * s * CELL, y = a.y + (b.y - a.y) * k + (b.x - a.x) / L * s * CELL; if (I.clear(x, y, 7)) return { x, y }; }
+    return { x: a.x, y: a.y }; };
+  // Open ground with trees close by: a clear 5-cell square with the most trees within 5 cells of it.
+  I.byTrees = () => { const T = G.ground.trees; let best = null, bn = 0;
+    for (let i = 0; i < T.length; i += 5) for (const [dx, dy] of [[4, 0], [-4, 0], [0, 4], [0, -4]]) { const x = T[i].x + dx * CELL, y = T[i].y + dy * CELL; if (x < CELL * 8 || y < CELL * 8 || x > WORLD - CELL * 8 || y > WORLD - CELL * 8 || !I.clear(x, y, 3)) continue;
+      let n = 0; for (const t of T) if (Math.hypot(t.x - x, t.y - y) < CELL * 5) n++; if (n > bn) { bn = n; best = { x, y, trees: n }; } }
+    return best; };
+  I.put = (type, side, n, at, dx, dy) => { const out = []; for (let i = 0; i < n; i++) { const u = addUnit(type, G.teams[side], at.x + dx + (i % 6) * 13, at.y + dy + Math.floor(i / 6) * 13); setGuard(u, u.x, u.y); out.push(u); } return out; };
+  I.SC = {
+    infantry: () => { I.world(); const f = I.field(); const a = I.put('rifle', 0, 24, f, -110, -20).concat(I.put('grenadier', 0, 6, f, -110, 40)), b = I.put('rifle', 1, 24, f, 70, -20).concat(I.put('flamer', 1, 6, f, 70, 40)); commandAttackMove(a, f.x + 80, f.y); commandAttackMove(b, f.x - 80, f.y); },
+    vehicles: () => { I.world(); const f = I.field(); const a = I.put('mtank', 0, 14, f, -120, -20).concat(I.put('ltank', 0, 6, f, -120, 30)), b = I.put('htank', 1, 10, f, 70, -20).concat(I.put('btr', 1, 6, f, 70, 30)); commandAttackMove(a, f.x + 80, f.y); commandAttackMove(b, f.x - 80, f.y); },
+    trees: () => { I.world(); const f = I.byTrees(); const T = G.ground.trees, b = [];
+      // The defenders parked right beside trees, so the blasts that kill them reach the wood.
+      for (const t of T) { if (b.length >= 8 || Math.hypot(t.x - f.x, t.y - f.y) > CELL * 6) continue; for (const [dx, dy] of [[14, 0], [-14, 0], [0, 14], [0, -14]]) if (passableAt(t.x + dx, t.y + dy) && !b.some((u) => Math.hypot(u.x - t.x - dx, u.y - t.y - dy) < 12)) { const u = addUnit('ltank', G.teams[1], t.x + dx, t.y + dy); setGuard(u, u.x, u.y); u.hp = Math.min(u.hp, 120); b.push(u); break; } }
+      I.note = 'trees within 5 cells: ' + f.trees + ', defenders beside trees: ' + b.length; const a = I.put('mtank', 0, 10, f, -30, -15); commandAreaAttack(a, b); },
+    artillery: () => { I.world(); const f = I.field(); const a = I.put('arty', 0, 6, f, -150, 0).concat(I.put('rifle', 0, 8, f, -90, 0)), b = I.put('rifle', 1, 18, f, 60, -10).concat(I.put('v2rl', 1, 4, f, 130, 0)); commandAttackMove(a, f.x - 40, f.y); commandAttackMove(b, f.x - 60, f.y); },
+    buildings: () => { I.world(); const e = buildingsOf(1); for (const b of e) b.hp = Math.min(b.hp, 400); const cy = e[0]; let at = null; for (let r = 5; r < 14 && !at; r++) for (let k = 0; k < 16 && !at; k++) { const x = cy.x + Math.cos(k / 16 * 6.283) * r * CELL, y = cy.y + Math.sin(k / 16 * 6.283) * r * CELL; if (I.clear(x, y, 2)) at = { x, y }; }
+      const a = I.put('mtank', 0, 12, at, 0, 0); commandAttack(a, cy); I.put('rifle', 1, 8, at, 40, 40); },
+    mixed: () => { I.world(); const f = I.field(); const a = I.put('mtank', 0, 12, f, -150, -50).concat(I.put('rifle', 0, 24, f, -130, 0), I.put('rocket', 0, 10, f, -130, 60), I.put('arty', 0, 4, f, -200, 0), I.put('heli', 0, 4, f, -200, 60));
+      const b = I.put('htank', 1, 10, f, 80, -50).concat(I.put('rifle', 1, 24, f, 70, 0), I.put('flamer', 1, 8, f, 70, 60), I.put('v2rl', 1, 3, f, 150, 0), I.put('hind', 1, 4, f, 150, 60));
+      for (const u of a.concat(b)) if (u.cls === 'air') { u.as = 'air'; u.alt = 40; }
+      commandAreaAttack(a.filter((u) => u.cls !== 'air'), b); commandAttackMove(a.filter((u) => u.cls === 'air'), f.x + 80, f.y); commandAttackMove(b, f.x - 100, f.y); },
+    rebels: () => { I.world('lake', 'rebels', [{ faction: 'rebels', ally: 0 }, { faction: 'soviets', ally: 1 }]); const f = I.field(); const a = I.put('militia', 0, 20, f, -110, -20).concat(I.put('scrapjaw', 0, 6, f, -120, 40), I.put('mortar', 0, 4, f, -160, 0)), b = I.put('rifle', 1, 16, f, 70, -20).concat(I.put('htank', 1, 6, f, 80, 40)); commandAttackMove(a, f.x + 80, f.y); commandAttackMove(b, f.x - 80, f.y); },
+  };
+  I.run = (name, level, sec) => {
+    const sp = document.getElementById('splash'); if (sp) sp.remove();
+    document.getElementById('menu').hidden = true;
+    amSetLevel(level); if (typeof cosReset === 'function') cosReset();
+    I.seed(987654321); I.note = '';
+    I.SC[name]();
+    let fxMax = 0; const sums = [], n0 = [G.teams[0].stats.lost, G.teams[1].stats.lost];
+    for (let s = 0; s < sec; s++) { for (let i = 0; i < 30; i++) update(1 / 30); sums.push(I.sum()); fxMax = Math.max(fxMax, G.effects.length); }
+    const am = {}; for (const a of G.aftermath || []) am[a.k] = (am[a.k] || 0) + 1;
+    const out = { sums, draws: I.draws, lost: [G.teams[0].stats.lost - n0[0], G.teams[1].stats.lost - n0[1]], aftermath: (G.aftermath || []).length, am, fx: fxMax, marks: G.marks.length, treesBurnt: Object.keys(G.treeFire || {}).length, note: I.note };
+    G.paused = true;
+    return out;
+  };
+};
+(async () => {
+  const b = await chromium.launch();
+  const res = {};
+  let names = null;
+  for (const level of LEVELS) {
+    const p = await b.newPage({ viewport: { width: 1000, height: 700 } });
+    const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+    await p.goto('file://' + root + '/index.html');
+    await p.waitForFunction(() => window.__ps && __ps.startGame, null, { timeout: 60000 });
+    await p.evaluate(PAGE);
+    names = (await p.evaluate(() => Object.keys(__iso.SC))).filter((n) => !only.length || only.includes(n));
+    for (const n of names) { (res[n] = res[n] || {})[level] = await p.evaluate(({ n, level, SEC }) => __iso.run(n, level, SEC), { n, level, SEC }); if (errs.length) res[n][level].errs = errs.splice(0); }
+    await p.close();
+  }
+  await b.close();
+  let ok = true;
+  for (const n of names) {
+    const ref = res[n].off; let first = -1, bad = [];
+    for (const level of LEVELS.slice(1)) { const s = res[n][level].sums; const i = s.findIndex((v, k) => v !== ref.sums[k]); if (i >= 0 || res[n][level].draws !== ref.draws) { bad.push(`${level} differs from second ${i + 1}`); if (first < 0 || i < first) first = i; } }
+    const good = !bad.length && LEVELS.every((l) => !res[n][l].errs);
+    ok = ok && good;
+    console.log(`${good ? 'ok  ' : 'BAD '} ${n}: ${SEC} checksums ${good ? 'identical at off, low, standard, high' : bad.join('; ')}; lost ${ref.lost.join(' + ')}; game draws ${LEVELS.map((l) => res[n][l].draws).join(' / ')}; aftermath items ${LEVELS.map((l) => res[n][l].aftermath).join(' / ')}; effects ${LEVELS.map((l) => res[n][l].fx).join(' / ')}; trees burnt ${LEVELS.map((l) => res[n][l].treesBurnt).join(' / ')}${ref.note ? '; ' + ref.note : ''}`);
+    for (const l of LEVELS) if (res[n][l].errs) console.log('     errors at ' + l + ': ' + res[n][l].errs.slice(0, 2).join(' | '));
+  }
+  console.log(JSON.stringify(Object.fromEntries(names.map((n) => [n, Object.fromEntries(LEVELS.map((l) => [l, { last: res[n][l].sums[SEC - 1], draws: res[n][l].draws, lost: res[n][l].lost, am: res[n][l].am, marks: res[n][l].marks }]))]))));
+  console.log(ok ? 'PASS' : 'FAIL');
+  process.exit(ok ? 0 : 1);
+})();

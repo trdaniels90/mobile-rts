@@ -4340,7 +4340,8 @@ function kill(e, attacker, wh, from) {
       // or two cooking off after it. Looks only (the effects use the cosmetic generator: the game's own draws are not touched).
       const am = amProfile(e.def), sc = am.scale;
       G.effects.push({ type: 'expl', x: e.x, y: e.y - 4, size: Math.round(16 * sc), t: 0, life: 0.8, seed, debris: true });
-      for (let i = 0; i < am.secondary; i++) G.effects.push({ type: 'expl', x: e.x + (amRand() - 0.5) * 12 * sc, y: e.y - 4 + (amRand() - 0.5) * 8 * sc, size: Math.round((6 + amRand() * 5) * sc), t: -(0.35 + i * 0.45 + amRand() * 0.2), life: 0.55, seed: seed + 7 + i });
+      const sr = cosSeeded(seed);   // (from this death's own seed: the same blasts at every effects setting)
+      for (let i = 0; i < am.secondary; i++) G.effects.push({ type: 'expl', x: e.x + (sr() - 0.5) * 12 * sc, y: e.y - 4 + (sr() - 0.5) * 8 * sc, size: Math.round((6 + sr() * 5) * sc), t: -(0.35 + i * 0.45 + sr() * 0.2), life: 0.55, seed: seed + 7 + i });
       craterAt(e.x + Math.cos(e.face) * 6, e.y + Math.sin(e.face) * 6, 5);
       amVehicleDeath(e, cook);   // its scorch, maybe a wreck (sometimes still burning), scattered metal: for a while, not for good
       let bailed = false;
@@ -8136,14 +8137,15 @@ function igniteTrees(x, y, r) {
       if (list) for (const i of list) if (Math.hypot(T[i].x - x, T[i].y - 8 - y) <= r) fn(i);
     }
   };
+  const rnd = cosSeeded((Math.round(x) * 73856093) ^ (Math.round(y) * 19349663) ^ Math.round(G.t * 30));   // (its own draws: the same wood burns at every effects setting)
   const queue = [];
   near(x, y, r, (i) => { if (fire[i] === undefined) { fire[i] = G.t; hot.push(i); queue.push(i); } });
   // Where the fire goes on to: worked out now, each catching a little after the tree beside it.
   while (queue.length && hot.length < 400) {
     const i = queue.shift();
     near(T[i].x, T[i].y - 8, 16, (j) => {
-      if (fire[j] !== undefined || Math.random() >= TREE_SPREAD) return;
-      fire[j] = fire[i] + 2.5 + Math.random() * 3; hot.push(j); queue.push(j);
+      if (fire[j] !== undefined || rnd() >= TREE_SPREAD) return;
+      fire[j] = fire[i] + 2.5 + rnd() * 3; hot.push(j); queue.push(j);
     });
   }
 }
@@ -8163,8 +8165,8 @@ function treeFires(dt) {
     if (age < 0 || !show || !G.seen[idx(Math.floor(tr.x / CELL), Math.floor(tr.y / CELL))]) return true;
     const heat = treeHeat(age / TREE_BURN);
     // Flames leaping from all over the crown and above it, and a column of smoke.
-    for (let n = dt * 26 * heat; n > 0; n--) if (n >= 1 || Math.random() < n) G.effects.push({ type: 'fire', x: tr.x + (Math.random() - 0.5) * 18, y: tr.y - 6 - Math.random() * 20, t: 0, life: 0.4 + Math.random() * 0.5, s: 1.2 + Math.random() * 0.6 * heat, vy: -18 - Math.random() * 14 });
-    if (Math.random() < dt * 5 * heat) G.effects.push({ type: 'smoke', x: tr.x + (Math.random() - 0.5) * 10, y: tr.y - 26, r: 4, t: 0, life: 2.8, alpha: 0.55, color: '#2e2a26', vy: -14, vx: 2, drag: 0.4 });
+    for (let n = dt * 26 * heat; n > 0; n--) if (n >= 1 || cosRand() < n) G.effects.push({ type: 'fire', x: tr.x + (cosRand() - 0.5) * 18, y: tr.y - 6 - cosRand() * 20, t: 0, life: 0.4 + cosRand() * 0.5, s: 1.2 + cosRand() * 0.6 * heat, vy: -18 - cosRand() * 14 });
+    if (cosRand() < dt * 5 * heat) G.effects.push({ type: 'smoke', x: tr.x + (cosRand() - 0.5) * 10, y: tr.y - 26, r: 4, t: 0, life: 2.8, alpha: 0.55, color: '#2e2a26', vy: -14, vx: 2, drag: 0.4 });
     return true;
   });
 }
@@ -8275,7 +8277,7 @@ function updateEffects(dt) {
     }
     else if (fx.type === 'smoulder' && (fx.puffT -= dt) <= 0) {
       fx.puffT = 0.35 + fx.t / fx.life * 0.6;
-      G.effects.push({ type: 'smoke', x: fx.x + (Math.random() - 0.5) * 4, y: fx.y, r: 2.5, t: 0, life: 2.2, alpha: 0.45 * (1 - fx.t / fx.life), color: '#35322e', vy: -9, vx: 3 });
+      G.effects.push({ type: 'smoke', x: fx.x + (cosRand() - 0.5) * 4, y: fx.y, r: 2.5, t: 0, life: 2.2, alpha: 0.45 * (1 - fx.t / fx.life), color: '#35322e', vy: -9, vx: 3 });
     }
     fx.t += dt;
     if (fx.drag && fx.t > 0) { const k = Math.exp(-fx.drag * dt); fx.vx *= k; fx.vy = fx.vy * k - 3 * (1 - k); }   // billowing smoke slows, then rises
