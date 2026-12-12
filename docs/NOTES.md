@@ -5435,6 +5435,9 @@ both starts. The bridge cannot be destroyed (no breakable span). Summary in the 
 
 **Route Post candidate (B + C) is the default** (data.js `ROUTE`: `wait: 4, stuck: 1`). A, today's rule, stays selectable: `?gather=a`
 in the address (or `ROUTE.wait = ROUTE.stuck = 0` in a test). Room 6 and recharge 45 s are unchanged.
+**2026-12-12 (Taylor): the cap is 20 s** (`wait: 20`, was 4). With 4 s a mixed order split: the Skirmisher and Mortar Truck went in
+alone and the Rocket Crews behind them waited out the 45 s recharge (also one Rocket Crew of a 6-man squad sent from 25 cells). With
+20 s all of those go in one trip; the group still leaves at once when full or when no squad mate is still on the way.
 - **Guard on entering from beyond normal reach** (world.js `updateRouteEnter`, `routeLineClear`). Both the old settled rule and the stuck
   rule now need a clear straight line from the unit to the nearest point of the post's footprint: no other building, wall piece, cliff or
   water in between. Before, a settled unit was let in through a wall under A as well, and with the stuck rule so was a wedged one.
@@ -5533,7 +5536,7 @@ General Rank stays separate. The Tech Center and the Operations Compound are pre
 | Command Relay (`relay`) | Soviets, War Factory | Tech Center | The new Command Carrier (`ccar`, BTR-derived, unarmed): DEPLOY sets it up in 2 s (u.setup), a move order or DEPLOY packs it up; deployed it heals friendly infantry within 110 px 2% a second (`updateResearchFx`, once a soldier a frame however many carriers). Relay: radius +20% (132 px) |
 | Salvage Repairs (`salvrep`) | Rebels, Vehicle Works | Operations Compound | Skirmisher and Scrapjaw mend 1%/s after 8 s without firing (u.shotAt) or being hit (u.hitT) (`salvageHeal`). Elite units keep only their own faster veteran mending; host only; both times ride a Hidden Route trip |
 | Radar Sweep (`sweep`) | Rebels, Vehicle Works | Operations Compound | A power (POWERS.sweep, `rfac`, `needs: 'radar'`): uncover a 6-cell circle for the side and allies, live sight there 5 s (G.sweeps, liveSight); 90 s cooldown per side, paused with no Radar Truck; ring drawn and sent only to the side and allies (`onlyTeam`) |
-| Auxiliary Rocket Rack (`rack`) | Rebels, Vehicle Works | Operations Compound | TEST VARIANT, off unless `?rack=1` (RESEARCH_TEST, saved as G.tests): Scrapjaws take UNIT_DEFS.scrapjawR (60 AT rocket every 6 s, vehicles and structures, `noInf`), drawn with a two-tube rack. The cannon-only Scrapjaw stays the default |
+| Auxiliary Rocket Rack (`rack`) | Rebels, Vehicle Works | Operations Compound | In the normal game, skirmish and online, since 2026-12-12 (Taylor; was a test variant behind `?rack=1`); the computer buys it once it has two Scrapjaws: Scrapjaws take UNIT_DEFS.scrapjawR (40 AT rocket every 8 s since round 14, vehicles and structures, `noInf`), drawn with a two-tube rack. The cannon-only Scrapjaw stays the default |
 
 - The research card lists, for each entry, what it changes ("Affects: ...") besides cost, time and needs.
 - AI (`AI_RESEARCH`, `aiResUseful`): the new entries after the existing ones, each only once the side has two of the units it

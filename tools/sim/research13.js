@@ -116,7 +116,7 @@ const VARIANTS = [['cannon', null], ['r60x6', { dmg: 60, rof: 6 }], ['r40x8', { 
 const setVariant = (w) => w ? `G.tests.rack = true; UNIT_DEFS.scrapjawR.weapon2 = Object.assign({}, RACK0, ${JSON.stringify(w)}); research(A, 'rack');` : '';
 run(`var RACK0 = Object.assign({}, UNIT_DEFS.scrapjawR.weapon2)`);
 if (on('rack')) {
-  ok(run(`RACK0.dmg === 40 && RACK0.rof === 8 && !RESEARCH_TEST.rack`), 'the game candidate (round 14): 40 damage every 8 s, behind ?rack=1 only');
+  ok(run(`RACK0.dmg === 40 && RACK0.rof === 8 && !UPGRADES.rack.test`), 'in the game (2026-12-12): 40 damage every 8 s, no ?rack=1 needed');
   const duel = (w, foe, n, m, seed) => {
     world('rebels', 'allies', seed);
     return JSON.parse(run(`(() => {

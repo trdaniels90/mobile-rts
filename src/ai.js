@@ -2455,10 +2455,10 @@ function aiWaveTarget(team, from) {
 const AI_RESEARCH = {
   allies: ['optics', 'hulls', 'turnaround', 'counter', 'escort', 'sniper', 'comanche', 'para2'],
   soviets: ['reserve', 'plating', 'incendiary', 'relay', 'teslatank', 'cas1', 'para2', 'cas2', 'cas3'],
-  rebels: ['fieldoptics', 'workshop', 'salvrep', 'sweep', 'fieldserv'],
+  rebels: ['fieldoptics', 'workshop', 'salvrep', 'sweep', 'rack', 'fieldserv'],
 };
-// Round 12 research the computer buys only when it has the units it helps (two or more), and never a test variant (`rack`).
-const AI_RES_UNITS = { counter: ['jet'], escort: ['sentinel'], incendiary: ['flamer'], relay: ['ccar'], salvrep: ['skirm', 'scrapjaw'], sweep: ['rtruck'] };
+// Round 12 research the computer buys only when it has the units it helps (two or more), and never a test variant (an UPGRADES entry with `test`).
+const AI_RES_UNITS = { counter: ['jet'], escort: ['sentinel'], incendiary: ['flamer'], relay: ['ccar'], salvrep: ['skirm', 'scrapjaw'], sweep: ['rtruck'], rack: ['scrapjaw'] };
 // How many of those units make a research worth it: two, or one where one is the whole use (one Radar Truck sweeps; Command Relay
 // widens the one Command Carrier the Soviet computer keeps, aiCarrier: it is not considered until that carrier is on the field).
 const AI_RES_MIN = { sweep: 1, relay: 1 };
