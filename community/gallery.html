@@ -96,7 +96,7 @@
 
   // The share form.
   const share = $('share');
-  if (!s) share.innerHTML = `<p class="note">Share your own battles: open <a href="../">the game</a>, tap <b>Profile</b> on the main menu and sign in with your email, then come back here. Every screenshot is checked before it shows.</p>`;
+  if (!s) share.innerHTML = `<p class="note">Share your own battles: open <a href="../?play">the game</a>, tap <b>Profile</b> on the main menu and sign in with your email, then come back here. Every screenshot is checked before it shows.</p>`;
   else if (!name) share.innerHTML = '<p class="note">Choose a commander name in the game\'s Profile first; your screenshots carry it.</p>';
   else {
     share.innerHTML = `<form class="card" id="shareForm" style="margin-bottom:16px">

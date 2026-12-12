@@ -2,6 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>
+// playredhorizon.com (owner, 2026-12-12): the bare address opens the community site; the game is at /?play (the site's
+// Play links). Only a plain visit to / is sent on: any ?query or #hash (watch and replay links, test switches) and the
+// installed app (home screen) open the game as before. GitHub Pages and the other hosts are not affected.
+(function () {
+  if (!/^(www\.)?playredhorizon\.com$/.test(location.hostname) || location.pathname !== '/' || location.search || location.hash) return;
+  if (navigator.standalone || (window.matchMedia && matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches)) return;
+  location.replace('/community/');
+})();
+</script>
 <title>Red Horizon</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="description" content="Allies versus Soviets real-time strategy for iPhone and web browsers.">

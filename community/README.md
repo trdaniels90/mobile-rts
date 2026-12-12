@@ -61,6 +61,10 @@ with `EditorHooks.w2s` and `EditorHooks.panBy`, and crop the screenshot to the g
   `.html` from addresses with a redirect (`/community/windows.html` goes to `/community/windows`); relative links work either way.
   The Supabase REST API allows any origin, so no CORS change is needed. Each host is its own origin, so a player signed in
   on GitHub Pages is not signed in on Cloudflare (see Sign-in above).
+- **playredhorizon.com (2026-12-12):** the owner's domain, a custom domain of the Cloudflare Pages project (it serves
+  `main`, like GitHub Pages). A plain visit to `/` there opens this site (a script at the top of `index.html`); the game is
+  at `/?play`, which is where every Play link here points (`GAME` in `assets/site.js`). Any other query or hash and the
+  installed app still open the game at `/`. The game's Community button and the gallery link (`src/share.js`) use this domain.
 - The game's service worker (`sw.js`) covers the whole site but only caches what is fetched (network first), so community
   pages are never served stale and the game's offline cache does not grow.
 

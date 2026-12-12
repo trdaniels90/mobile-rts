@@ -10,7 +10,8 @@ const RH = (() => {
   const SB_URL = 'https://yorrgemlhoxbxvyvzcwe.supabase.co/';
   const SB_KEY = 'sb_publishable_FkCzdcgsEyqNy_UwmajBiQ_kp8V2Vi6';   // the game's public key (src/report.js)
   const REPO = 'trdaniels90/mobile-rts';
-  const GAME = '../';   // the browser game, one level up (GitHub Pages: /mobile-rts/, Cloudflare Pages: /)
+  const GAME = '../?play';   // the browser game, one level up (GitHub Pages: /mobile-rts/, Cloudflare Pages: /). ?play: on
+  // playredhorizon.com a bare / opens this site instead (index.html), so links to the game carry a query
 
   const PAGES = [
     // Links have no .html: Cloudflare Pages redirects foo.html to foo, and the game's service worker (sw.js) used to turn
@@ -155,7 +156,7 @@ const RH = (() => {
       box.querySelector('.watch-close').addEventListener('click', close);
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && box.classList.contains('open')) close(); });
     }
-    const src = GAME + '?' + query;
+    const src = GAME + '&' + query;
     box.querySelector('.watch-title').textContent = title || 'Watching';
     box.querySelector('.watch-tab').href = src;
     box.querySelector('.watch-frame').innerHTML = `<iframe src="${esc(src)}" title="${esc(title || 'Red Horizon')}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;

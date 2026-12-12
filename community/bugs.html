@@ -76,7 +76,7 @@
 
   // Sending needs the game's sign-in and a commander name (Profile on the game's main menu).
   const s = await RH.session(), name = RH.myName();
-  if (!s) { $('who').innerHTML = 'Sign in to send a report: open <a href="../">the game</a>, tap <b>Profile</b> on the main menu and sign in with your email. Then come back here.'; return; }
+  if (!s) { $('who').innerHTML = 'Sign in to send a report: open <a href="../?play">the game</a>, tap <b>Profile</b> on the main menu and sign in with your email. Then come back here.'; return; }
   if (!name) { $('who').innerHTML = 'Choose a commander name in the game\'s Profile first; reports carry it.'; return; }
   $('who').textContent = 'Reporting as ' + name + '.'; $('form').hidden = false;
 

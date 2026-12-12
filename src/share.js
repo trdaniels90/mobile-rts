@@ -6,7 +6,7 @@
 // (supabase/community.sql). Needs a signed-in player with a commander name (Account, profile.js).
 const ShareShot = (() => {
   const MAX_SIDE = 1600, TARGET = 400 * 1024, LIMIT = 1024 * 1024, TIMEOUT = 20000;
-  const GALLERY = 'https://trdaniels90.github.io/mobile-rts/community/gallery';
+  const GALLERY = 'https://playredhorizon.com/community/gallery';
 
   // The layers of the battlefield, drawn one over the other into one picture: the WebGL layer (#gl, when it is in use)
   // under the page's canvas (#game). Call in the same step as the frame was drawn.

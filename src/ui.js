@@ -4009,9 +4009,9 @@ function draw() {
   // Pages), else the public copy (the Windows and Mac apps, the claude.ai artifact). Opens in a new tab or the system
   // browser (desktop/main.js), so a battle in progress is not left.
   $('communityBtn').addEventListener('click', () => {
-    const hosted = /^https?:$/.test(location.protocol) && /(\.github\.io|\.pages\.dev|^localhost|^127\.)/.test(location.hostname);
+    const hosted = /^https?:$/.test(location.protocol) && /(\.github\.io|\.pages\.dev|playredhorizon\.com$|^localhost|^127\.)/.test(location.hostname);
     const a = document.createElement('a');
-    a.href = hosted ? new URL('community/', location.href).href : 'https://trdaniels90.github.io/mobile-rts/community/';
+    a.href = hosted ? new URL('community/', location.href).href : 'https://playredhorizon.com/community/';
     a.target = '_blank'; a.rel = 'noopener';
     document.body.appendChild(a); a.click(); a.remove();
   });
