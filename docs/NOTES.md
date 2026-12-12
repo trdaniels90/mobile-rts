@@ -5749,7 +5749,7 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
   in all 6; the candidate paid 0:04-0:50 before it in 3 and 0:39-1:26 after it in 3: up to 1:26 with neither ore nor trade
   income. Kept separate from the bridge A/B.
 - **Grey ground tile (EMULATED, corrected):** `tools/sim/grey-tile-r20.js` captures +1 to +30 s after the deploy. The grey
-  part of the new yard's pad in tile (3,3) shows in all 3 default (resident ETC) runs at +1 and +3 s and is gone by +6 s.
+  part of the new yard's pad in tile (3,3) shows in 2 of 3 default (resident ETC) runs at +1 and +3 s and is gone by +6 s.
   It also shows at +1 s with `?gl=rgba` (resident, uncompressed). `?gl=noresident` and the clean-deploy control are clean at
   every time. Round 18's "rgba is clean" and Round 19's "1 in 3" came from later single captures; Round 19's "+24 s/+60 s"
   labels were +30 s/+90 s. So it is a resident-path problem, not ETC compression. The asynchronous tile update remains a
