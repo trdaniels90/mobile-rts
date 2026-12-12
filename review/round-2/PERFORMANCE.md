@@ -31,6 +31,8 @@ Notes on reading the table:
 - The simulation step worst case includes the first step after a reinforcement wave (many units pathing at once) in both builds.
 - JS heap is Chromium's `usedJSHeapSize`, sampled at each measurement.
 
+- The 50, 100, 250, 500 and Rebels runs were made just before the last two source fixes (a null check, and the fade sweep following the battle clock); the ten-minute candidate run was made after the null check, which it needed to finish. Neither fix changes per-frame work measurably, but the runs were not repeated.
+
 ## Smart Area Attack cost (headless Node, `tests/smart-attack.js` orderCost; `results/smart-attack.txt`)
 
 | Armies | Order (median) | First review |
