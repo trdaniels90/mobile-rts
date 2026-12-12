@@ -200,8 +200,8 @@ const UNIT_DEFS = {
   // 0.35 }` its first ground shot after `rest` s without firing is a pair of rockets (world.js shoot); RC_AMBUSH holds the values
   // the tests switch on (tools/sim/rebels-drop.js).
   // Signals Operator (Soviets, round 17, PRIVATE; income.js): unarmed. Standing still, they set up a field terminal (SIGNALS.setup s)
-  // and earn SIGNALS.rate credits a second while their side has a Signals Bureau and power; moving packs it up. At most 4 a side,
-  // queued ones counted.
+  // and earn SIGNALS.rate credits a second while their side has a Signals Bureau and power; moving packs it up. At most 4 for
+  // each finished Signals Bureau (`max` is per Bureau: world.js unitMax), queued ones counted (owner, 2026-12-12).
   sigop: {
     name: 'Signals Operator', cls: 'inf', cat: 'infantry', producer: 'barracks', req: ['sigbureau'], factions: ['soviets'], look: 'signals',
     cost: 250, hp: 40, armor: 'inf', speed: 30, sight: 5, r: 5, max: 4, signals: true,
@@ -495,16 +495,17 @@ const BUILD_DEFS = {
   // Operations Compound (Rebels): their tech building, in place of a Radar Dome (no radar: that is the Radar Truck); opens the Mortar Truck.
   ops:      { name: 'Operations Compound', w: 2, h: 2, hp: 900, power: 0, cost: 900, req: ['factory'], factions: ['rebels'], sight: 6 },
   // Secondary income (round 17, PRIVATE playtest values; income.js): ordinary credits without ore, about $600 a minute each at full
-  // operation. One a side (`max`). The first payout only after a full cycle. `income` is read by income.js.
+  // operation. No limit on how many a side builds (owner, 2026-12-12: each one adds its own income, no overall ceiling). The
+  // first payout only after a full cycle. `income` is read by income.js.
   // Supply Drop Pad (Allies): a cargo plane brings $500 every 50 s (paid when the crate lands on the pad; shot down, nothing);
   // its timer stops while the side is short of power.
-  supplypad: { name: 'Supply Drop Pad', w: 3, h: 3, hp: 800, power: -40, cost: 2000, req: ['tech', 'airfield'], factions: ['allies'], max: 1, sight: 5,
+  supplypad: { name: 'Supply Drop Pad', w: 3, h: 3, hp: 800, power: -40, cost: 2000, req: ['tech', 'airfield'], factions: ['allies'], sight: 5,
               income: { kind: 'drop', pay: 500, every: 50 } },
-  // Signals Bureau (Soviets): trains the Signals Operators (Barracks, up to 4 a side) whose field terminals earn $2.50 a second each.
-  sigbureau: { name: 'Signals Bureau', w: 2, h: 2, hp: 700, power: -30, cost: 1200, req: ['tech'], factions: ['soviets'], max: 1, sight: 6,
+  // Signals Bureau (Soviets): trains the Signals Operators (Barracks, up to 4 for each Bureau) whose field terminals earn $2.50 a second each.
+  sigbureau: { name: 'Signals Bureau', w: 2, h: 2, hp: 700, power: -30, cost: 1200, req: ['tech'], factions: ['soviets'], sight: 6,
               income: { kind: 'signals' } },
   // Trade Depot (Rebels): $250 every 25 s; no power, aircraft or truck.
-  tradedepot: { name: 'Trade Depot', w: 3, h: 2, hp: 900, power: 0, cost: 2000, req: ['ops', 'depot'], factions: ['rebels'], max: 1, sight: 5,
+  tradedepot: { name: 'Trade Depot', w: 3, h: 2, hp: 900, power: 0, cost: 2000, req: ['ops', 'depot'], factions: ['rebels'], sight: 5,
               income: { kind: 'trade', pay: 250, every: 25 } },
   route:    { name: 'Route Post',   w: 2, h: 2, hp: 600, power: -10, cost: 500, req: ['barracks'], factions: ['rebels'], route: true, max: 2, sight: 5 },
   turret:   { name: 'Gun Turret',   w: 1, h: 1, hp: 450,  power: -40, cost: 600,  req: ['barracks'], factions: ['allies'], defense: true,
@@ -621,17 +622,17 @@ const DIFFICULTY = {
     ai: { wave: [4, 7], big: null, bigChance: 0,
       firstWave: 720, bigFrom: 0, waveGap: 90, targets: 'cy', strike: [], defMax: 4, aa: 1, aaMax: 1, guard: [], expand: 0, armyWorth: 28000,
       pincer: 0, counter: false, adapt: false, homeGuard: 0, interceptors: 0, queue: 2, planner: false,
-      econ: { fast: false, refineries: 3, trucks: 5, truckFirst: false } } },
+      econ: { fast: false, refineries: 3, trucks: 5, truckFirst: false, incMax: 1, incRich: 5000 } } },
   normal: { label: 'Normal', income: 1.0,  speed: 1.0,  credits: 10000,
     ai: { wave: [10, 16], big: [16, 22], bigChance: 0.3,
       firstWave: 720, bigFrom: 720, waveGap: 270, targets: 'weak', strike: ['para', 'bomb'], defMax: 6, aa: 1, aaMax: 3, guard: ['outpost'], outpostGuns: 1, expand: 24, armyWorth: 45000, armyUnits: 100,
       pincer: 0.5, counter: true, adapt: true, homeGuard: 3, interceptors: 1, queue: 3, planner: true, approach: 1, gap: { short: [90, 450], long: [450, 900], chance: 0.2 },
-      econ: { fast: true, refineries: 3, trucks: 6, truckFirst: true } } },
+      econ: { fast: true, refineries: 3, trucks: 6, truckFirst: true, incMax: 2, incRich: 3500 } } },
   hard:   { label: 'Hard',   income: 1.35, speed: 1.25, credits: 12000,
     ai: { wave: [6, 12], big: [12, 16], bigChance: 0.35,
       firstWave: 540, bigFrom: 0, waveGap: 0, targets: 'weak', strike: ['para', 'bomb'], defMax: 8, aa: 2, aaMax: 5, guard: ['outpost', 'refinery'], outpostGuns: 2, expand: 24, armyWorth: 28000,
       pincer: 0.6, counter: true, adapt: true, homeGuard: 5, interceptors: 2, queue: 3, planner: true, approach: 1, gap: { short: [70, 270], long: [270, 540], chance: 0.2 },
-      econ: { fast: true, refineries: 5, trucks: 10, truckFirst: true } } },
+      econ: { fast: true, refineries: 5, trucks: 10, truckFirst: true, incMax: 3, incRich: 2500 } } },
 };
 
 // Build queues: one each for structures, infantry, vehicles, helicopters (Helipad), jets (Airfield) and ships (Naval Yard / Submarine Pen).

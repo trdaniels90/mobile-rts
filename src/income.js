@@ -1,5 +1,6 @@
-// Secondary income (round 17, PRIVATE playtest values): ordinary credits without ore, one source a faction, about $600 a minute
-// each at full operation. Host only (a guest's copy gets the structures' `inc` and the operators' `sig` in snapshots, and the
+// Secondary income (round 17, PRIVATE playtest values): ordinary credits without ore, one kind a faction, about $600 a minute
+// from each source at full operation. Owner, 2026-12-12 (single player and online): no limit on how many a side builds and no
+// overall ceiling: every Supply Drop Pad and Trade Depot runs its own timer, and the Operators earn 4 for each Signals Bureau. Host only (a guest's copy gets the structures' `inc` and the operators' `sig` in snapshots, and the
 // credits with its side). Every payout is credited by the step that earns it and recorded at once in team.stats.income, so a
 // save (plain data) or a reconnect never pays twice: the timer, the plane in the air and the crate falling are all part of G.
 //
@@ -114,6 +115,7 @@ function updateIncome(team, dt) {
   // Signals: every operator's state, then the side's earnings (whole credits; the rest carried on).
   let on = 0;
   for (const u of sigOps(team)) { sigTick(u, dt); if (u.sig.st === 'on') on++; }
+  on = Math.min(on, unitMax(team, 'sigop'));   // (4 for each finished Bureau: a lost Bureau idles the extra Operators)
   const earning = on && sigBureau(team) && !team.low;
   team.sigOn = on; team.sigRate = earning ? on * SIGNALS.rate * 60 : 0;   // (per minute, for the HUD)
   if (earning) {
@@ -141,9 +143,10 @@ function incLabel(b) {
   }
   if (I.kind === 'signals') {
     // (from the operators' own state, which a guest's copy has too: team.sigOn is the host's)
-    const ops = sigOps(team), n = ops.filter((u) => u.sig && u.sig.st === 'on').length, all = ops.length, rate = !team.low ? n * SIGNALS.rate * 60 : 0;
-    if (team.low && n) return { main: 'LOW POWER · ' + n + '/' + SIGNALS.max + ' idle', col: '#ffb02e' };
-    return { main: 'Operators ' + n + '/' + SIGNALS.max + ' active' + (all > n ? ' (' + (all - n) + ' not set up)' : ''), sub: '$' + Math.round(rate) + '/min', col: n ? '#9be36b' : '#d8d2c0' };
+    // (the side's cap: 4 for each finished Bureau; Operators over it, after a Bureau is lost, stand idle)
+    const ops = sigOps(team), cap = unitMax(team, 'sigop'), set = ops.filter((u) => u.sig && u.sig.st === 'on').length, n = Math.min(set, cap), all = ops.length, rate = !team.low ? n * SIGNALS.rate * 60 : 0;
+    if (team.low && n) return { main: 'LOW POWER · ' + n + '/' + cap + ' idle', col: '#ffb02e' };
+    return { main: 'Operators ' + n + '/' + cap + ' active' + (all > set ? ' (' + (all - set) + ' not set up)' : set > n ? ' (' + (set - n) + ' over the Bureau cap)' : ''), sub: '$' + Math.round(rate) + '/min', col: n ? '#9be36b' : '#d8d2c0' };
   }
   return null;
 }

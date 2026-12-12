@@ -7181,10 +7181,19 @@ function startProduction(team, type) {
   }
   const list = team.queues[cat];
   if (list.length >= QUEUE_MAX) return 'full';
-  if (UNIT_DEFS[type].max && unitCount(team, type) >= UNIT_DEFS[type].max) return 'limit';
+  if (unitMax(team, type) !== Infinity && unitCount(team, type) >= unitMax(team, type)) return 'limit';
   if (padRoom(team, UNIT_DEFS[type].producer) <= 0) return 'pads-full';
   list.push({ type, progress: 0, spent: 0 });
   return null;
+}
+
+// How many of a unit a side may have (queued counted): `max`, or for the Signals Operator `max` for each finished Signals Bureau
+// (owner, 2026-12-12). Infinity when there is no limit.
+function unitMax(team, type) {
+  const d = UNIT_DEFS[type];
+  if (!d.max) return Infinity;
+  if (d.signals) return d.max * buildingsOf(team.id).filter((b) => b.type === 'sigbureau' && b.buildT >= 1 && b.sellT <= 0).length;
+  return d.max;
 }
 
 function cancelProduction(team, type) {

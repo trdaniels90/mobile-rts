@@ -5775,3 +5775,20 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
   Copper Bluffs say whether the added income went into a counterattack, replaced defences, or was banked. Village is a
   separate scenario (different opponent and save), never pooled with the Bluffs. The grey tile stays with the RA2 renderer
   work; record the physical iPhone result separately when it comes. Release hold on all pushes, merges, deploys, publishing.
+
+## Round 22: no limit on income sources (2026-12-12, owner's call after the bridge playtest; single player and online)
+
+- **Human playtest (physical PC, owner, Round 21 kit, order a, games 1-2 then stopped: "no need to do any more tests").**
+  Copper Bluffs, Soviet defender: income off held to 9:04, $6,340 of units, 37 over the river, none deep, out of money
+  ($130); income on held to 4:08, $9,230 of units, 39 over the river, none deep, $1 (spent as it came in). No defences lost
+  or rebuilt in either; no key structures lost on either side. Village not played. Results in the Round 21 handoff.
+- **Owner's rule:** players and the computer build as many income sources as they want, with no overall ceiling. Supply
+  Drop Pad, Signals Bureau and Trade Depot lost `max: 1`; every pad and depot runs its own timer (income.js already worked per
+  building). Signals Operators: 4 for each finished Bureau (`world.js unitMax`, queued counted); losing a Bureau idles the
+  extra Operators (earnings capped, the plate shows "over the Bureau cap"). Rates unchanged: Trade Depot $250 / 25 s,
+  Supply Drop Pad $500 / 50 s, Operator $150/min. The 175 s Trade Depot candidate (`?tradeup=1`) is still offline and opt-in.
+- **Computer:** once its first source stands, adds another (Rebels Trade Depot, Allies Supply Drop Pad, Soviets Signals
+  Bureau, whose 4 Operators follow) while its cash is over `econ.incRich` (Easy $5,000, Normal $3,500, Hard $2,500) and at
+  least two defences are up, to `econ.incMax` (Easy 1, Normal 2, Hard 3). data.js DIFFICULTY.
+- Online: the game server runs the same scripts, so it needs a redeploy with the release; release hold until Taylor approves.
+- Test: `tools/sim/income-stack-r22.js` (SCRIPTED checks pass; `ai` SIMULATED). income-r17.js and trade-startup-r19.js pass.

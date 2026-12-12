@@ -86,6 +86,16 @@ function aiNextStructure(team, c, slot = 'structure') {
     if (n('factory') < 3 && available(team, 'factory')) { const r = take('factory'); if (r) return r; }
     if (n('barracks') < 2 && available(team, 'barracks')) { const r = take('barracks'); if (r) return r; }
   }
+  // More income while rich (owner, 2026-12-12: no limit on income buildings): another Trade Depot, Supply Drop Pad or Signals
+  // Bureau (its 4 more Operators follow in aiSignals), up to A.econ.incMax (Easy 1, Normal 2, Hard 3), once the first one stands,
+  // the cash is over A.econ.incRich and at least two defences are up.
+  {
+    const inc = team.faction === 'rebels' ? 'tradedepot' : team.faction === 'allies' ? 'supplypad' : team.faction === 'soviets' ? 'sigbureau' : null;
+    const E = A.econ || {};
+    if (inc && n(inc) >= 1 && n(inc) < (E.incMax || 1) && team.credits > (E.incRich || 4000) && n(defense) >= Math.min(2, capMain) && available(team, inc)) {
+      const r = take(inc); if (r) return r;
+    }
+  }
   // Then a gun at each Outpost (and on Hard each outlying refinery), and more defences while rich.
   if (available(team, defense) && aiGuardSite(team) && n(defense) < capMain) { const r = take(defense); if (r) return r; }
   if (team.credits > (A.defRich || 1500)) {   // a turtle tops its guns up from less money (defRich)
@@ -1644,12 +1654,12 @@ function aiIsleRun(team, c) {
     if (!(R.fob && R.fob.alive)) fail('outpost lost');
   }
 }
-// Signals Operators (round 17, income.js): once its Signals Bureau stands, the computer trains them one at a time to the cap,
+// Signals Operators (round 17, income.js): once its Signals Bureau stands, the computer trains them one at a time to the cap (4 for each Bureau),
 // keeping a reserve for the army; they stand where they come out (their rally) and set up there. The others' income buildings are
 // in aiNextStructure's list (Trade Depot after the Service Depot, Signals Bureau after the Tech Center, Supply Drop Pad after the
 // Airfield).
 function aiSignals(team) {
-  if (!available(team, 'sigop') || unitCount(team, 'sigop') >= SIGNALS.max) return;
+  if (!available(team, 'sigop') || unitCount(team, 'sigop') >= unitMax(team, 'sigop')) return;   // (4 for each Bureau)
   if ((team.queues.infantry || []).some((i) => i.type === 'sigop')) return;
   if (team.credits >= UNIT_DEFS.sigop.cost + 500) startProduction(team, 'sigop');
 }
@@ -1681,6 +1691,7 @@ function aiThink(team) {
     if (spot && at) team.buildAt = null;
     const lone = q.type === 'refinery' && aiOutpostForRefinery(team);
     const b = spot && placeStructure(team, q.type, spot.cx, spot.cy);
+    if (b) c[q.type] = (c[q.type] || 0) + 1;   // (c was counted before it went down: without this a second one of a capped type could be ordered at once)
     if (b && lone) (lone.refineries || (lone.refineries = [])).push(b);
     else if (!spot && Math.random() < 0.05) cancelProduction(team, q.type);
   }

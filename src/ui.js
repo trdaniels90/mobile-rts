@@ -2806,7 +2806,7 @@ function draw() {
     else if (res === 'busy') evaCalm('Unable to comply. Building in progress', 4);
     else if (res === 'busy-same') evaCalm('Building', 6);
     else if (res === 'full') evaCalm('Queue is full', 4);
-    else if (res === 'limit') evaCalm(`No more than ${UNIT_DEFS[type].max} ${UNIT_DEFS[type].name}s at a time`, 4);
+    else if (res === 'limit') evaCalm(UNIT_DEFS[type].signals ? `No more than ${UNIT_DEFS[type].max} Signals Operators for each Signals Bureau` : `No more than ${UNIT_DEFS[type].max} ${UNIT_DEFS[type].name}s at a time`, 4);
     else if (res === 'pads-full') evaCalm(UNIT_DEFS[type].producer === 'helipad' ? 'Helicopter Base full. Build another base' : 'Airfield full. Build another Airfield', 4);
     else if (res) eva(res);
     else if (!wasBusy) evaCalm(cat === 'infantry' ? 'Training' : 'Building', 6);
@@ -3305,7 +3305,7 @@ function draw() {
         else if (count) st = available(team, type) ? 'QUEUED' : 'ON HOLD';   // (its producer is lost)
         else if (list.length && !TABS_ON) dim = true;
         // (the tabbed sidebar: another unit in the queue is no reason to dim; only what cannot be ordered now is, with why)
-        if (TABS_ON && !st) { const why = list.length >= QUEUE_MAX ? 'QUEUE FULL' : UNIT_DEFS[type].max && unitCount(team, type) >= UNIT_DEFS[type].max ? 'MAX' : padRoom(team, UNIT_DEFS[type].producer) <= 0 ? 'PADS FULL' : ''; if (why) { st = why; dim = true; } }
+        if (TABS_ON && !st) { const why = list.length >= QUEUE_MAX ? 'QUEUE FULL' : unitCount(team, type) >= unitMax(team, type) ? 'MAX' : padRoom(team, UNIT_DEFS[type].producer) <= 0 ? 'PADS FULL' : ''; if (why) { st = why; dim = true; } }
       }
       el.clock.style.setProperty('--p', p);
       el.clock.hidden = !(p > 0 && p < 1);
