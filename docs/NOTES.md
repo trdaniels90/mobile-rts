@@ -5764,7 +5764,7 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
   the load), defences lost, key losses grouped by type, and money split into cash at the load, harvester cargo at the load,
   ore credits delivered since the load and secondary income since the load. Nothing after the freeze changes the record.
 - **Village reconciled (EMULATED):** the Soviet base in the Village save has 2 Construction Yards and 4 War Factories; the
-  idle defender lost some but never all of both in 10 minutes (3 runs), so HELD was right; Round 20's report merged two runs.
+  idle defender lost some but never all of both in 10 minutes (4 runs), so HELD was right; Round 20's report merged two runs.
 - Balance handoff labels the timing gap "time from map ore below 10% to first trade payout". Balance iteration stops until
   human results come back. Renderer captures (resident ETC, resident RGBA, noresident, control) handed to the RA2 renderer
   work; the iPhone check stays PENDING.
