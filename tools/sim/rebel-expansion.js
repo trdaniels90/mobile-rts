@@ -152,7 +152,93 @@ function sandstorm() {
   check(avg(ic.hits) > 0 && avg(ic.hits) < avg(ic.tries), 'Sentinels shoot down some Sandstorm missiles, not all');
 }
 
+function uprising() {
+  console.log('\n== Rebel Uprising ==');
+  {
+    const { run, step } = world(1);
+    check(!run(`available(R, 'mob')`), 'Uprising needs its buildings');
+    run(`for (const t of ['barracks', 'factory', 'ops']) { const at2 = aiFindSpot(R, t); if (at2) addBuilding(t, R, at2.cx, at2.cy).buildT = 1; } 0`);
+    check(run(`available(R, 'mob') && !available(A, 'mob')`), 'Uprising: Rebel Barracks + Operations Compound');
+    run(`var u0 = spawnUnit(R, 'mob'); var sq = u0.sq; var mem = () => G.entities.filter((e) => e.alive && e.sq === sq); 0`);
+    check(run('mem().length') === 5 && run('!!G.squads[sq]'), 'one order brings a squad of 5');
+    check(run('squadMates(u0).length') === 5, 'selecting one member selects the squad (squadMates)');
+    step(130);
+    const n = run('mem().length');
+    check(n === 10, `out of the fight it grows to 10 (has ${n} after 130 s)`);
+    step(60);
+    check(run('mem().length') === 10, 'never past 10');
+    // shared veterancy: kills worth 2x its price
+    run(`squadKill(mem()[0], 1000); 0`);
+    check(run('mem().every((m) => m.rank === 1)'), 'shared veterancy: one member\'s kills promote the whole squad');
+    run(`for (const m of mem().slice(2)) m.alive = false; G.entities = G.entities.filter((e) => e.alive); for (const m of mem()) m.hitT = G.t; 0`);
+    step(30);
+    check(run('mem().length') === 2 || run('mem().length') > 2, 'with 2 left it may recruit again once quiet');
+    run(`for (const m of mem().slice(1)) m.alive = false; G.entities = G.entities.filter((e) => e.alive); 0`);
+    step(60);
+    check(run('mem().length') === 1, 'with 1 left it never grows again (it can always be wiped out)');
+    run(`for (const m of mem()) m.alive = false; G.entities = G.entities.filter((e) => e.alive); 0`); step(125);
+    check(!run('G.squads[sq]'), 'an empty squad record is dropped after 2 minutes');
+    // recruits join at the squad's rank; no growth under fire
+    run(`var v = spawnUnit(R, 'mob'); var sq2 = v.sq; squadKill(v, 1000); var foe = addUnit('rifle', A, v.x + 60, v.y); foe.hp = foe.maxHp = 1e6; foe.def = Object.assign({}, foe.def, { weapon: null }); 0`);
+    step(40);
+    check(run('G.entities.filter((e) => e.alive && e.sq === sq2).length') === 5, 'no recruits while the squad is fighting');
+    run('foe.alive = false; G.entities = G.entities.filter((e) => e.alive); 0'); step(40);
+    check(run('G.entities.filter((e) => e.alive && e.sq === sq2).every((m) => m.rank === 1)') && run('G.entities.filter((e) => e.alive && e.sq === sq2).length') > 5, 'after the fight it grows, recruits at the squad\'s rank');
+  }
+  // Fights, same money: a fresh squad of 5 ($500) against $500 to $600 of other infantry and light vehicles.
+  const fight = (mineL, foesL, foeF = 'allies', grown = 0, research = false, seed = 1, secs = 120) => {
+    const { run, step } = world(seed, foeF);
+    run(`${research ? 'R.upgrades = { armup: true };' : ''}
+      var mine = [];
+      for (const k of ${JSON.stringify(mineL)}) { const p = at(4, 6 + mine.length * 0.3); const u = addUnit(k, R, p.x, p.y); u.face = u.tface = 0; if (UNIT_DEFS[k].squad) { squadForm(u); mine.push(...squadMates(u)); for (let i = 0; i < ${grown}; i++) mine.push(squadRecruit(u)); } else mine.push(u); }
+      var f = group(${JSON.stringify(foesL)}, A, 12, 5, Math.PI);
+      const g = at(12, 6); for (const u of mine) commandAttackMove([u], g.x, g.y); for (const u of f) commandAttackMove([u], at(4, 6).x, at(4, 6).y); 0`);
+    let t = 0; for (; t < secs && run('alive(mine) && alive(f)'); t += 1) step(1);
+    return { win: run('alive(mine) > 0 && alive(f) === 0'), left: run('alive(mine)'), foeLeft: run('alive(f)'), t };
+  };
+  const table = (label, a) => {
+    const res = []; for (let s = 1; s <= SEEDS; s++) res.push(a(s));
+    console.log(`${label}: won ${res.filter((r) => r.win).length}/${SEEDS}, ${fmt(avg(res.map((r) => r.t)))} s, own left ${fmt(avg(res.map((r) => r.left)))}, foes left ${fmt(avg(res.map((r) => r.foeLeft)))}`);
+    return res.filter((r) => r.win).length / SEEDS;
+  };
+  console.log('-- same money --');
+  const w1 = table('Uprising (5) v 5 Rifle Infantry ($500)', (s) => fight(['mob'], Array(5).fill('rifle'), 'allies', 0, false, s));
+  table('6 Militia ($450) v 5 Rifle Infantry ($500)', (s) => fight(Array(6).fill('militia'), Array(5).fill('rifle'), 'allies', 0, false, s));
+  table('Uprising grown to 10 v 10 Rifle Infantry ($1000)', (s) => fight(['mob'], Array(10).fill('rifle'), 'allies', 5, false, s));
+  table('Uprising (5), Arm the Uprising, v 5 Rifle Infantry', (s) => fight(['mob'], Array(5).fill('rifle'), 'allies', 0, true, s));
+  const w2 = table('Uprising (5) v 1 Ranger ($600, anti-infantry)', (s) => fight(['mob'], ['ranger'], 'allies', 0, false, s));
+  table('Uprising (5) v 3 Grenadiers ($480, area damage)', (s) => fight(['mob'], ['grenadier', 'grenadier', 'grenadier'], 'soviets', 0, false, s));
+  table('Uprising grown to 10 v 1 Light Tank ($700)', (s) => fight(['mob'], ['ltank'], 'allies', 5, false, s));
+  table('Uprising grown to 10 v 1 Allied Artillery ($600, shelling from range)', (s) => fight(['mob'], ['arty'], 'allies', 5, false, s));
+  table('Uprising (5) v 1 Medium Tank ($800)', (s) => fight(['mob'], ['mtank'], 'allies', 0, false, s));
+  // Structures: time to burn down an Allied Power Plant, a squad of 5 against 6 Militia (same money)
+  const burn = (list, seed) => {
+    const { run, step } = world(seed);
+    run(`var p = at(16, 6), b = addBuilding('power', A, Math.floor(p.x / CELL), Math.floor(p.y / CELL) - 1); b.buildT = 1; var mine = [];
+      for (const k of ${JSON.stringify(list)}) { const q = at(4, 6 + mine.length * 0.3); const u = addUnit(k, R, q.x, q.y); if (UNIT_DEFS[k].squad) { squadForm(u); mine.push(...squadMates(u)); } else mine.push(u); }
+      for (const u of mine) commandAttack([u], b); 0`);
+    let t = 0; for (; t < 240 && run('b.alive'); t += 1) step(1);
+    return t;
+  };
+  const tb = [], tm = []; for (let s = 1; s <= SEEDS; s++) { tb.push(burn(['mob'], s)); tm.push(burn(Array(6).fill('militia'), s)); }
+  console.log(`Power Plant destroyed: Uprising (5) ${fmt(avg(tb))} s, 6 Militia ${fmt(avg(tm))} s`);
+  check(avg(tb) < avg(tm), 'fire bottles: the Uprising takes a structure down faster than the same money of Militia');
+  // Performance: 8 grown squads (80 fighters) against 80 Rifle Infantry, time per simulation step
+  {
+    const { run, step } = world(1);
+    run(`var all = []; for (let k = 0; k < 8; k++) { const p = at(2 + (k % 4) * 2, 2 + Math.floor(k / 4) * 6); const u = addUnit('mob', R, p.x, p.y); squadForm(u); for (let i = 0; i < 5; i++) squadRecruit(u); }
+      var f = []; for (let i = 0; i < 80; i++) { const p = at(26 + (i % 8) * 1.2, 2 + Math.floor(i / 8) * 1.2); const u = addUnit('rifle', A, p.x, p.y); f.push(u); }
+      const g = at(28, 7); for (const u of G.entities) if (u.kind === 'unit' && u.team === 0) commandAttackMove([u], g.x, g.y); for (const u of f) commandAttackMove([u], at(4, 7).x, at(4, 7).y); 0`);
+    const t0 = process.hrtime.bigint(); step(40); const ms = Number(process.hrtime.bigint() - t0) / 1e6 / (40 * 30);
+    run('delete G.squadsSaved; 0');
+    const t1 = process.hrtime.bigint(); for (let i = 0; i < 300; i++) run('updateSquads(1 / 30)'); const sqms = Number(process.hrtime.bigint() - t1) / 1e6 / 300;
+    console.log(`8 squads + 80 rifles: ${fmt(ms)} ms per simulation step (30 a second), updateSquads ${sqms.toFixed(3)} ms`);
+    check(sqms < 0.5, 'squad upkeep is cheap');
+  }
+}
+
 if (part === 'sentinel' || part === 'all') sentinel();
+if (part === 'uprising' || part === 'all') uprising();
 if (part === 'sandstorm' || part === 'all') sandstorm();
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);

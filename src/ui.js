@@ -1716,7 +1716,9 @@ function draw() {
     return best;
   }
   const ownUnits = () => G.selection.filter((e) => e.alive && e.kind === 'unit' && e.team === G.me);
-  function select(list) { G.selection = list; }
+  function select(list) {   // (a member of a squad brings the whole squad: world.js squadMates)
+    G.selection = list.some((e) => e && e.sq) ? Array.from(new Set(list.flatMap((e) => (e && e.sq && e.kind === 'unit' ? squadMates(e) : [e])))) : list;
+  }
   const producersOfType = (b) => G.entities.filter((e) => e.alive && e.kind === 'bld' && e.team === b.team && e.type === b.type && e.sellT <= 0);
   // The building of this type that new units come out of (as spawnUnit picks it).
   const activeProducer = (b) => { const l = producersOfType(b); return l.find((e) => e.primary) || l[l.length - 1]; };

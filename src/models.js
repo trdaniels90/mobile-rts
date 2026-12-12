@@ -1696,8 +1696,10 @@ function infModel(pal, faction, type, frame) {
   // Technician (survivor): a workshop mechanic in oil-stained bib overalls over a shirt of the side's colour, a cap turned
   // backwards, sleeves rolled up, a rag in the back pocket and a low tool satchel on a long strap at the right knee (no mask, no bottle:
   // the Engineer's look).
-  const RB = faction === 'rebels', RM = RB && type === 'rifle', RR = RB && type === 'rocket', RT = RB && TC, wrap = '#cbb68c';
-  const K = RT ? { ...infKit(pal, faction), pants: '#5b5644' } : TC ? { ...infKit(pal, faction), pants: '#3e4d66' } : RM || RR ? { ...infKit(pal, faction), pants: RM ? '#6b5e45' : '#4d4a3c' } : infKit(pal, faction), tunic = pal.main, sleeve = shadeInt(pal.main, 0.84), hi = shadeInt(pal.main, 1.12);
+  // Rebel Uprising (look 'grenadier' for the Rebels, 2026-12-12): UP. A red bandana over dark hair, a dust scarf over the face,
+  // a shirt of the side's colour, jeans, a canvas bag of bottles on the hip, an old wooden rifle; throwing: a lit bottle.
+  const RB = faction === 'rebels', RM = RB && type === 'rifle', RR = RB && type === 'rocket', RT = RB && TC, UP = RB && type === 'grenadier', wrap = '#cbb68c';
+  const K = UP ? { ...infKit(pal, faction), pants: '#3e4d66' } : RT ? { ...infKit(pal, faction), pants: '#5b5644' } : TC ? { ...infKit(pal, faction), pants: '#3e4d66' } : RM || RR ? { ...infKit(pal, faction), pants: RM ? '#6b5e45' : '#4d4a3c' } : infKit(pal, faction), tunic = pal.main, sleeve = shadeInt(pal.main, 0.84), hi = shadeInt(pal.main, 1.12);
   const R = type === 'rifle' && !RB, wood = '#6a4426';
   const E = type === 'engineer', vest = '#5a6b3a';   // Engineer: an olive tactical vest with pouches, knee pads, a toolbox, no weapon   // Rifle Infantry: long coat, shoulder plates, knee pads, hip satchel, wooden-furniture rifle
   // Boots and trousers, legs apart with a gap between them, swinging when walking.
@@ -1757,9 +1759,10 @@ function infModel(pal, faction, type, frame) {
   } else if (pose === 'aim') {
     m.box(-1, -4, 12, 5, -3, 13, sleeve); m.box(-1, 3, 12, 2, 4, 13, sleeve); m.box(1, 1, 12, 2, 3, 13, sleeve);
     hand(5, -3, 12); hand(2, 0, 12);
-  } else if (type === 'grenadier') {
+  } else if (type === 'grenadier' && (!UP || throwing)) {
     m.box(-2, 3, 10, 1, 4, 14, sleeve); m.box(1, 3, 10, 2, 4, 11, sleeve); hand(2, 3, 10);
-    if (throwing) { m.box(-2, -4, 13, 0, -3, 20, sleeve); hand(-2, -4, 20); m.box(-3, -5, 20, -1, -3, 22, '#3f4a2a'); }
+    if (throwing && UP) { m.box(-2, -4, 13, 0, -3, 20, sleeve); hand(-2, -4, 20); m.box(-3, -5, 20, -1, -3, 23, '#4f7a3a', M_GLASS); m.set(-2, -4, 23, '#e8dcc0'); m.set(-2, -4, 24, '#ffb040', M_GLOW); }   // a lit bottle
+    else if (throwing) { m.box(-2, -4, 13, 0, -3, 20, sleeve); hand(-2, -4, 20); m.box(-3, -5, 20, -1, -3, 22, '#3f4a2a'); }
     else { m.box(-2, -4, 9, 1, -3, 14, sleeve); hand(0, -4, 9); m.box(0, -5, 8, 2, -4, 9.5, '#3f4a2a'); }
   } else if (type === 'rocket' || type === 'hmgG') {
     m.box(-1, 3, 12, 1, 4, 14, sleeve); m.box(1, 3, 13, 3, 4, 14, sleeve); hand(3, 3, 14);      // right hand up on the grip
@@ -1772,7 +1775,11 @@ function infModel(pal, faction, type, frame) {
     m.box(-1, -4, 11, 1, -3, 14, sleeve); m.box(1, -4, 11, 4, -3, 12, sleeve); hand(4, -3, 11);
   }
   // Back: a pack with a rolled blanket on top; the grenadier carries grenade bags instead.
-  if (type === 'grenadier') {
+  if (UP) {
+    m.box(-1, -7, 5, 2, -4, 9, '#8a7d55'); m.box(-1, -7, 8, 2, -4, 9, '#6f6440');      // a canvas bag of bottles on the left hip
+    for (const y of [-6.5, -5]) { m.set(0, y, 9, '#4f7a3a', M_GLASS); m.set(0, y, 10, '#e8dcc0'); }   // bottle necks, rag wicks
+    m.line(1, -4, 9, 1, 2, 14, '#5a4a30');                                          // its strap
+  } else if (type === 'grenadier') {
     const band = '#b49a5e', gren = '#2f3a20';
     m.paint(-2, -4, 9, 2, 4, 14, (x, y, z) => ((x === 1 || x === -2) && y === z - 12) ? band : undefined);
     for (const [y, z] of [[-2, 10], [0, 11], [2, 12]]) { m.set(2, y, z, gren, M_METAL); m.set(2, y, z + 1, '#7d7d70', M_METAL); }
@@ -1867,6 +1874,11 @@ function infModel(pal, faction, type, frame) {
     m.box(2, -1, 14, 3, 2, 17, '#3a3d34');                                                      // gas mask over the face
     m.set(3, -1, 16, '#9fc4c8', M_GLASS); m.set(3, 1, 16, '#9fc4c8', M_GLASS);                  // eyepieces
     m.box(3, 0, 14, 4, 1, 15, '#2a2c26');                                                       // filter
+  } else if (UP) {
+    m.box(-2, -2, 16, 1, 3, 18, '#2e2620'); m.box(-1, -1, 18, 1, 2, 18.5, '#2e2620');      // dark hair
+    m.box(-2, -2, 17, 2, 3, 18, '#a8322a'); m.box(-4, 0, 17, -2, 1, 18, '#8a2820'); m.set(-4, 1, 16, '#8a2820');   // a red bandana, its knot and tail
+    m.box(2, -2, 14, 3, 3, 16, '#cbb68c'); m.box(-1, -2, 14, 2, 3, 15, '#cbb68c');        // a dust scarf over the face
+    for (const y of [-4, 3]) m.box(0, y, 9, 1, y + 1, 11, K.skin);                          // rolled sleeves
   } else if (type === 'grenadier') {
     m.box(-2, -2, 16, 2, 3, 18, '#5d6236'); m.box(-1, -1, 18, 2, 2, 18.5, '#5d6236');
     m.box(2, -2, 16, 3, 3, 16.5, '#474a28'); m.set(2, 0, 17, '#c8281e');                       // field cap, red star
@@ -1904,7 +1916,7 @@ function infModel(pal, faction, type, frame) {
     m.set(0, 6, tz + 2, '#2a2a24');                                          // latch
   }
   // Weapons.
-  const RIF = !['rocket', 'grenadier', 'pilot', 'technician', 'engineer', 'hmgG', 'hmgL', 'flamer'].includes(type), SN = type === 'sniper' || type === 'marksman';
+  const RIF = (UP && !throwing) || !['rocket', 'grenadier', 'pilot', 'technician', 'engineer', 'hmgG', 'hmgL', 'flamer'].includes(type), SN = type === 'sniper' || type === 'marksman';
   const tube = sovRk ? '#5f6a3c' : '#c3c4b8', tubeD = sovRk ? '#2f3520' : '#5d5f58';   // Soviet: olive RPG-style launcher
   if (pose === 'stretch') {                                                  // slung on the back
     if (type === 'rocket') { m.cylY(-6, 6, -6, 13, 1.4, tube); m.box(-7, 5, 12, -5, 6, 15, tubeD); }

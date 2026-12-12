@@ -1856,7 +1856,11 @@ function aiThink(team) {
     const mgs = k.inf ? 0.3 : 0.12;
     // Snipers (Allies, after the Sniper program, at most UNIT_DEFS.sniper.max) and Flamethrowers (Soviets, with a Tech Center): more against infantry.
     const elite = sov ? 'flamer' : 'sniper';
-    if (team.faction === 'rebels') startProduction(team, r < rockets * 0.8 ? 'rcrew' : 'militia');   // (Rebels, PROTOTYPE: Militia, and Rocket Crews against armour)
+    if (team.faction === 'rebels') {   // (Rebel Uprising, 2026-12-12: now and then a squad, at most 3 alive or queued; more against a turtle)
+      const mobs = new Set(unitsOf(team.id).filter((u) => u.sq).map((u) => u.sq)).size + (team.queues.infantry || []).filter((i) => i.type === 'mob').length;
+      if (available(team, 'mob') && mobs < 3 && Math.random() < ((team.counter || {}).turtle ? 0.25 : 0.12)) startProduction(team, 'mob');
+      else startProduction(team, r < rockets * 0.8 ? 'rcrew' : 'militia');
+    }   // (Rebels, PROTOTYPE: Militia, and Rocket Crews against armour)
     else if (available(team, elite) && Math.random() < (k.inf ? 0.3 : 0.12) && !startProduction(team, elite)) { /* queued */ }
     else if (available(team, 'spec') && Math.random() < 0.08 && !startProduction(team, 'spec')) { /* a Specialist (at most 2): goes with the waves, blows up structures */ }
     else if (Math.random() < mgs) startProduction(team, 'hmg');
@@ -2456,10 +2460,10 @@ function aiWaveTarget(team, from) {
 const AI_RESEARCH = {
   allies: ['optics', 'hulls', 'turnaround', 'counter', 'sniper', 'comanche', 'para2'],
   soviets: ['reserve', 'plating', 'incendiary', 'relay', 'teslatank', 'cas1', 'para2', 'cas2', 'cas3'],
-  rebels: ['fieldoptics', 'workshop', 'salvrep', 'sweep', 'rack', 'escort', 'fieldserv'],
+  rebels: ['fieldoptics', 'workshop', 'salvrep', 'sweep', 'rack', 'armup', 'escort', 'fieldserv'],
 };
 // Round 12 research the computer buys only when it has the units it helps (two or more), and never a test variant (an UPGRADES entry with `test`).
-const AI_RES_UNITS = { counter: ['jet'], escort: ['sentinel'], incendiary: ['flamer'], relay: ['ccar'], salvrep: ['skirm', 'scrapjaw'], sweep: ['rtruck'], rack: ['scrapjaw'] };
+const AI_RES_UNITS = { counter: ['jet'], escort: ['sentinel'], armup: ['mob'], incendiary: ['flamer'], relay: ['ccar'], salvrep: ['skirm', 'scrapjaw'], sweep: ['rtruck'], rack: ['scrapjaw'] };
 // How many of those units make a research worth it: two, or one where one is the whole use (one Radar Truck sweeps; Command Relay
 // widens the one Command Carrier the Soviet computer keeps, aiCarrier: it is not considered until that carrier is on the field).
 const AI_RES_MIN = { sweep: 1, relay: 1 };

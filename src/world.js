@@ -3836,8 +3836,12 @@ function grenadeBlast(p) {
   for (const e of G.entities) {
     if (!e.alive || !hostile(e.team, p.team) || isAirborne(e)) continue;
     const d = distTo({ x, y }, e);
-    if (d < w.splash) damage(e, w.dmg * (1 - d / w.splash * 0.6), w.wh, from, { x, y }, true);
+    if (d < w.splash) {
+      damage(e, w.dmg * (1 - d / w.splash * 0.6), w.wh, from, { x, y }, true);
+      if (w.burn && e.alive && e.kind === 'unit' && e.cls === 'inf' && !e.inHouse && !G.remote) setOnFire(e, from && from.alive ? from : null);
+    }
   }
+  if (w.burn) for (let i = 0; i < 5; i++) G.effects.push({ type: 'fire', x: x + (Math.random() - 0.5) * w.splash, y: y + (Math.random() - 0.5) * w.splash * 0.6, t: -i * 0.05, life: 1 + Math.random() });
   houseBlast(x, y, w.splash, w.dmg, w.wh, from);
 }
 
@@ -4159,7 +4163,9 @@ function damage(t, amount, wh, attacker, from, splashed) {
     return;
   }
   if (attacker && attacker.rank) amount *= VET.fire[attacker.rank];
+  if (attacker && attacker.sq && attacker.def && attacker.def.squad && G.teams[attacker.team]) amount *= 1 + researchFx(G.teams[attacker.team], attacker.type, 'dmg');   // (Arm the Uprising)
   if (t.rank) amount *= VET.armor[t.rank];
+  if (splashed && t.def && t.def.crowd) amount *= t.def.crowd;   // (the Uprising: a packed crowd)
   // As in Red Alert: infantry under fire go prone and stay down (crawling if they have to move)
   // until they have not been hit for a while. Prone, they take PRONE_COVER of the damage.
   let cover = 1;
@@ -4294,7 +4300,7 @@ function kill(e, attacker, wh, from) {
     // A sold building never comes here (no attacker). The host alone pays; a guest's credits arrive in a snapshot.
     // General Rank (rank.js genPays): none for units a command power made, nor for kills by command powers.
     if (!G.remote && e.def.cost && (typeof genPays !== 'function' || genPays(e, attacker))) { const n = Math.floor(e.def.cost * KILL_BOUNTY); G.teams[attacker.team].credits += n; if (n > 0) bountyText(attacker.team, e.x, e.y, n); }
-    if (attacker.kind === 'unit') { attacker.kills = (attacker.kills || 0) + 1; attacker.killWorth = (attacker.killWorth || 0) + (e.def.cost || 0); promote(attacker); }
+    if (attacker.kind === 'unit') { attacker.kills = (attacker.kills || 0) + 1; attacker.killWorth = (attacker.killWorth || 0) + (e.def.cost || 0); if (attacker.sq) squadKill(attacker, e.def.cost || 0); else promote(attacker); }
   }
   if (typeof genKill === 'function') genKill(e, attacker);   // (rank.js: General Rank XP, once per death)
   if (e.kind === 'unit' && e.def.deploys === 'cy' && team.isAI && typeof aiLog === 'function') aiLog(team, 'mcv lost', { why: aiMcvJob(e) });   // (ai.js: a computer's base moves)
@@ -4974,7 +4980,8 @@ function updateUnit(u, dt) {
 
 const breachReach = (u) => (u.def.weapon && wRange(u, u.def.weapon)) || 0;   // (its main gun: a second weapon is often for aircraft only)
 function engage(u, t, dt) {
-  const w = canHit(u.def.weapon, t) ? u.def.weapon : u.def.weapon2 && canHit(u.def.weapon2, t) ? u.def.weapon2 : null;
+  const mo = u.def.molotov && (t.kind === 'bld' || (t.kind === 'unit' && t.cls === 'veh' && !isAirborne(t))) && canHit(u.def.molotov, t) ? u.def.molotov : null;   // (the Uprising: fire bottles at structures and vehicles)
+  const w = mo || (canHit(u.def.weapon, t) ? u.def.weapon : u.def.weapon2 && canHit(u.def.weapon2, t) ? u.def.weapon2 : null);
   if (!w) { u.target = null; return; }   // e.g. a helicopter that took off out of a rifleman's reach
   if (u.def.naval && !shipReach(u, t, w)) {   // a ship told to fire on something it cannot reach from its water
     if (u.order.type === 'attack' && u.order.target === t) { setGuard(u, u.x, u.y); say(u.team, 'Target out of reach'); }
@@ -5033,7 +5040,7 @@ function engage(u, t, dt) {
     else if (u.cls === 'veh') { u.tface = turnToward(u.tface, ang, 5 * dt); aligned = Math.abs(angDiff(ang, u.tface)) < 0.12; }
     else u.face = ang;
     if (!setUpGun(u, dt)) return;
-    if (aligned && u.cd <= 0 && w === u.def.weapon) { shoot(u, w, t); u.cd = w.rof * VET.reload[u.rank || 0]; if (u.cls === 'inf' && u.def.weapon2) u.cd2 = Math.max(u.cd2, u.cd); }
+    if (aligned && u.cd <= 0 && (w === u.def.weapon || w === mo)) { shoot(u, w, t); u.cd = w.rof * VET.reload[u.rank || 0]; if (u.cls === 'inf' && u.def.weapon2) u.cd2 = Math.max(u.cd2, u.cd); }
   } else {
     const p = approachSpot(u, t, w);
     if (!u.needPath && (!u.dest || Math.hypot(u.dest.x - p.x, u.dest.y - p.y) > 40)) goTo(u, p.x, p.y);
@@ -6390,7 +6397,7 @@ function routeEnter(team, u, p, q) {
   const used = g ? g.units.reduce((s, r) => s + r.slots, 0) : 0;
   if (used + routeSlots(u) > ROUTE.room) return false;
   if (!g) g = R.gather = { from: p.id, to: (typeof genRouteExit === 'function' ? genRouteExit(team, q) : q).id, units: [], until: 0, t0: G.t, rid: u.order.rid || 0 };   // (a Forward Exit: rank.js)
-  g.units.push({ type: u.type, hp: u.hp, rank: u.rank || 0, kills: u.kills || 0, kw: u.killWorth || 0, born: u.born, slots: routeSlots(u), gen: !!u.gen, hitT: u.hitT, shotAt: u.shotAt });
+  g.units.push({ type: u.type, hp: u.hp, rank: u.rank || 0, kills: u.kills || 0, kw: u.killWorth || 0, born: u.born, slots: routeSlots(u), gen: !!u.gen, hitT: u.hitT, shotAt: u.shotAt, sq: u.sq || 0 });
   g.until = G.t + ROUTE_GATHER;
   u.alive = false;   // underground (made again when it comes out); not a loss
   hooks.sfx('place', p.x, p.y);
@@ -6432,7 +6439,8 @@ function routeEmerge(team, b, r, c) {
   const p = cellCenter(c), u = addUnit(r.type, team, p.x, p.y);
   if (r.gen) u.gen = true; else team.stats.units--;   // (counted when it was trained; a power's militia never was: rank.js)
   u.hp = Math.min(u.maxHp, r.hp); u.rank = r.rank || 0; u.kills = r.kills || 0; u.killWorth = r.kw || 0; u.born = r.born;
-  if (r.hitT != null) u.hitT = r.hitT; if (r.shotAt != null) u.shotAt = r.shotAt;   // (Salvage Repairs: the wait goes on underground)
+  if (r.hitT != null) u.hitT = r.hitT; if (r.shotAt != null) u.shotAt = r.shotAt;
+  if (r.sq) u.sq = r.sq;   // (Salvage Repairs: the wait goes on underground)
   u.face = u.tface = Math.atan2(p.y - b.y, p.x - b.x);
   u.outT = G.t; u.outX = b.x; u.outY = b.y; u.routeOut = G.t;   // (drawn coming up out of the post: art.js drawUnit; routeOut: the computer sends them on, ai.js aiRoute)
   setGuard(u, p.x, p.y); u.staged = false;
@@ -7184,6 +7192,65 @@ function lobIntercept(p) {
   }
   return false;
 }
+// Squads (the Rebel Uprising, data.js `squad`): members are ordinary soldiers tied by u.sq to a record in G.squads (plain data,
+// saved): { team, type, kw: kill worth, rank, growT, emptyT }. Selecting one selects them all (squadMates; ui.js select).
+function squadOf(u) {
+  if (!u.sq) return null;
+  const S = (G.squads || (G.squads = {}))[u.sq];
+  return S || (G.squads[u.sq] = { team: u.team, type: u.type, kw: 0, rank: u.rank || 0, growT: 0, emptyT: 0 });   // (a member back from a tunnel after its record went)
+}
+function squadMates(u) { return u && u.sq ? G.entities.filter((e) => e.alive && e.sq === u.sq && e.team === u.team) : u ? [u] : []; }
+function squadForm(u) {
+  const d = u.def, id = G.squadId = (G.squadId || 0) + 1;
+  (G.squads || (G.squads = {}))[id] = { team: u.team, type: u.type, kw: 0, rank: 0, growT: 0, emptyT: 0 };
+  u.sq = id;
+  for (let i = 1; i < d.squad.n; i++) squadRecruit(u);
+}
+// One more member beside `from`, with its orders and the squad's rank.
+function squadRecruit(from) {
+  const a = Math.random() * Math.PI * 2, r = 14 + Math.random() * 12;
+  let c = cellOfPos(from.x + Math.cos(a) * r, from.y + Math.sin(a) * r);
+  if (!freeCell(c)) c = nearestFreeCell(cellOfPos(from.x, from.y), 3);
+  const p = c === undefined || c < 0 ? { x: from.x, y: from.y } : cellCenter(c);
+  const m = addUnit(from.type, G.teams[from.team], p.x + (Math.random() - 0.5) * 6, p.y + (Math.random() - 0.5) * 6);
+  m.sq = from.sq; m.face = m.tface = from.face; m.rank = (squadOf(from) || {}).rank || 0;
+  m.order = { ...from.order }; m.staged = from.staged;
+  if (from.dest) goTo(m, from.dest.x + (Math.random() - 0.5) * 20, from.dest.y + (Math.random() - 0.5) * 20);
+  if (from.target && from.target.alive) m.target = from.target;
+  return m;
+}
+// Shared veterancy: the kill counts for the squad, measured against the squad's price, and every member takes the rank.
+function squadKill(u, worth) {
+  const S = squadOf(u);
+  if (!S || G.remote) return;
+  S.kw += worth;
+  let r = S.rank || 0;
+  while (r < VET.at.length && S.kw >= VET.at[r] * u.def.cost) r++;
+  if (r === (S.rank || 0)) return;
+  S.rank = r;
+  for (const m of squadMates(u)) { m.rank = r; G.effects.push({ type: 'ring', x: m.x, y: m.y, lift: 0, t: 0, life: 1.2, color: 'rgba(255,214,90,0.95)' }); }
+  notify(G.teams[u.team], 'promo', r >= VET.at.length ? 'Squad promoted to elite' : 'Squad promoted', 12);
+}
+// Host, once a frame: each squad out of the fight grows by one every `grow` s (2 or more left, fewer than `max`); a record with no
+// member for 2 minutes (not even underground) is dropped.
+function updateSquads(dt) {
+  if (!G.squads) return;
+  const by = {};
+  for (const e of G.entities) if (e.sq && e.alive && e.kind === 'unit') (by[e.sq] || (by[e.sq] = [])).push(e);
+  for (const id in G.squads) {
+    const S = G.squads[id], mem = by[id] || [];
+    if (!mem.length) { if ((S.emptyT += dt) > 120) delete G.squads[id]; S.growT = 0; continue; }
+    S.emptyT = 0;
+    const Q = UNIT_DEFS[S.type].squad;
+    let quiet = Infinity;
+    for (const m of mem) quiet = Math.min(quiet, G.t - Math.max(m.hitT || -99, m.shotAt || -99));
+    if (mem.length < 2 || mem.length >= Q.max || quiet < Q.calm || mem.some((m) => m.inHouse || isAirborne(m))) { S.growT = 0; continue; }
+    if ((S.growT += dt) < Q.grow) continue;
+    S.growT = 0;
+    const r = squadRecruit(mem[(Math.random() * mem.length) | 0]);
+    G.effects.push({ type: 'ring', x: r.x, y: r.y, lift: 0, t: 0, life: 0.8, color: 'rgba(200,190,150,0.8)' });
+  }
+}
 // Radar Sweep: the circle is uncovered (as any sight does: G.fog stays uncovered) for the side and its allies only, and for 5 s it is
 // live sight for them (liveSight: long-range spotting). The ring on the ground is drawn only for them (effect `onlyTeam`; netcore
 // sends it to nobody else).
@@ -7326,6 +7393,11 @@ function updateDoors() {
 }
 
 function spawnUnit(team, type, from) {
+  const u = spawnOne(team, type, from);
+  if (u && UNIT_DEFS[type].squad && !u.sq) squadForm(u);
+  return u;
+}
+function spawnOne(team, type, from) {
   const d = UNIT_DEFS[type];
   const producers = G.entities.filter((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === d.producer && e.sellT <= 0);
   // Ground units come out of the side's primary building of that type (setPrimary), else the newest.
@@ -7854,7 +7926,7 @@ function update(dt) {
   if (DS) lapD('path');
   if (!G.over) for (const team of G.teams) { updateProduction(team, dt); updateResearch(team, dt); updatePowers(team, dt); updateIncome(team, dt); if (team.route && !G.remote) updateRoutes(team); }
   if (!G.over) updateDoors();
-  if (!G.remote) updateResearchFx(dt);   // (Round 12: Command Carrier auras, Sentinel escorts, Radar Sweeps)
+  if (!G.remote) { updateResearchFx(dt); updateSquads(dt); }   // (Round 12: Command Carrier auras, Sentinel escorts, Radar Sweeps)
   if (DS) lapD('prod');
   const T = G.timers;
   if ((T.power -= dt) <= 0) { T.power = 0.5; updatePower(); }

@@ -206,6 +206,20 @@ const UNIT_DEFS = {
     name: 'Signals Operator', cls: 'inf', cat: 'infantry', producer: 'barracks', req: ['sigbureau'], factions: ['soviets'], look: 'signals',
     cost: 250, hp: 40, armor: 'inf', speed: 30, sight: 5, r: 5, max: 4, signals: true,
   },
+  // Rebel Uprising (2026-12-12 expansion; inspired by the idea of an armed crowd): one order, a squad of `squad.n` fighters who move,
+  // shoot and fall one by one (world.js squads). Out of the fight (no member hit or firing for `calm` s) the squad recruits one more
+  // every `grow` s up to `max`, never while it has fewer than 2 left, so it can always be wiped out. Shared veterancy: the squad's
+  // kills against its own price promote every member, and a recruit joins at the squad's rank. Old rifles (`weapon`) and fire
+  // bottles (`molotov`): against structures and vehicles a fighter closes in and throws one (FIRE, splash, sets soldiers alight).
+  // Arm the Uprising (`armup`, Barracks research) adds 25% to both. `crowd`: a crowd packs together, so blasts and splash hit
+  // each fighter 1.6 times as hard (world.js damage). Barracks + Operations Compound. Its own figure (models.js
+  // infModel: the grenadier's throwing poses with a red bandana, a face scarf, jeans and a bag of bottles).
+  mob: {
+    name: 'Rebel Uprising', cls: 'inf', cat: 'infantry', producer: 'barracks', req: ['ops'], factions: ['rebels'], look: 'grenadier', time: 10,
+    cost: 500, hp: 45, armor: 'inf', speed: 34, sight: 5, r: 5, squad: { n: 5, max: 10, grow: 18, calm: 8 }, crowd: 1.6,
+    weapon: { dmg: 7, rof: 1.3, range: 110, wh: 'RF', proj: 'bullet', burst: 3, gap: 0.12, splash: 12 },
+    molotov: { dmg: 24, rof: 6, range: 70, wh: 'FIRE', proj: 'grenade', splash: 18, burn: 1 },
+  },
   rcrew: {
     name: 'Rocket Crew', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['rebels'], look: 'rocket',
     cost: 250, hp: 35, armor: 'inf', speed: 32, sight: 5, r: 5,
@@ -716,6 +730,8 @@ const UPGRADES = {
   // `elig`: the units it changes, for the research card; `fxText`: the effect in a line.
   counter: { name: 'Countermeasures', cost: 800, time: 30, factions: ['allies'], at: 'airfield', fx: { flares: 1, decoy: 0.15 }, units: ['jet'],
              desc: 'Strike Jets carry 3 flare loads instead of 2, and each burning flare decoys a closing missile or rocket 60% of the time instead of 45%. Existing and future jets; unguided flak is not affected.' },
+  armup: { name: 'Arm the Uprising', cost: 600, time: 25, factions: ['rebels'], at: 'barracks', req: ['ops'], fx: { dmg: 0.25 }, units: ['mob'],
+            desc: 'Rebel Uprising fighters get better rifles and more fuel in their bottles: 25% more damage from both.' },
   escort: { name: 'Interceptor Tuning', cost: 800, time: 30, factions: ['rebels'], at: 'factory', req: ['ops'], fx: { intercept: 1 }, units: ['sentinel'],
             desc: 'Sentinels already shoot down missiles and rockets aimed at friendly units within 90 px (one try every 3 s, 60% of the time). Tuned, they try every 2.2 s and hit 80% of the time. Each unit can still be saved only once every 1.5 s, so massed fire gets through.' },
   incendiary: { name: 'Incendiary Feed', cost: 800, time: 30, factions: ['soviets'], at: 'factory', req: ['tech'], fx: { fire: 0.15 }, units: ['flamer'],

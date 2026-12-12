@@ -6044,3 +6044,29 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
 - **Measured** (`tools/sim/rebel-expansion.js <repo> sandstorm`, 4 seeds, same money: 2 Sandstorms v 3 V2s shelling unarmed
   targets from 320 px): 12 Rifle Infantry cleared in 52 s (V2s 80 s); 6 light vehicles 36 s (39 s); 4 Medium Tanks 46 s (25.5 s);
   an Allied War Factory 33 s (11 s). Two Sentinels under two Sandstorms for 90 s shot down 4.8 of 14 tries.
+
+## Rebel Uprising: a squad infantry unit (2026-12-12, not released, both modes; Rebel expansion)
+
+- **Taylor's brief:** an original squad unit, about 5 growing to about 10, one selection, members fight and fall on their own,
+  shared veterancy, improvised guns and fire, optional weapon research, good against structures and soft targets, weak to
+  anti-infantry, area damage and aircraft, and never impossible to wipe out.
+- **How (world.js "Squads"):** members are ordinary soldiers (`mob`) with `u.sq`, tied to a plain record in `G.squads`
+  ({ team, type, kw, rank, growT, emptyT }; saved with the game, `sq` rides through snapshots and Route Post records). One finished
+  order is a squad: `spawnUnit` wraps the old body (`spawnOne`) and `squadForm` adds `squad.n - 1` mates beside it with its
+  orders. `ui.js select` expands any member to the whole squad (click, box, groups). `updateSquads` (host, once a frame, one pass
+  over the entities): with 2 or more left, under `max`, and no member hit or firing for `calm` s, one recruit every `grow` s beside
+  a random member, with its orders and the squad's rank; a record with no member (not even underground) for 2 minutes is dropped.
+  Kills count for the squad against its price (`squadKill`); every member takes the rank. `crowd` 1.6: splash and blasts hit a
+  member 1.6 times as hard. Fire bottles (`molotov`, world.js engage): against a structure or ground vehicle a fighter closes to
+  70 px and throws one (grenade flight, FIRE, splash 18, sets soldiers alight: grenadeBlast `burn`).
+- **Values (provisional):** $500, 10 s, Barracks + Operations Compound; per fighter 45 hp, speed 34, rifle 7 x3 / 1.3 s, 110 px
+  (the Militia's), bottle 24 every 6 s; n 5, max 10, grow 18 s, calm 8 s. Arm the Uprising (`armup`, Barracks, $600): +25% damage
+  (research fx `dmg`, world.js damage, squads only).
+- **Look:** the grenadier's poses for the Rebels (models.js infModel `UP`): red bandana, dust scarf, shirt of the side's colour,
+  jeans, a bag of bottles, an old wooden rifle; throwing, a lit bottle.
+- **Computer:** now and then a squad from the Barracks (12% of infantry picks, 25% against a turtle), at most 3; researches Arm the
+  Uprising once it has two fighters.
+- **Measured** (`tools/sim/rebel-expansion.js <repo> uprising`, 4 seeds): 5 fighters v 5 Rifle Infantry lose 0/4 (6 Militia win 4/4;
+  with Arm the Uprising 3/4); beat a Ranger 4/4 and 3 Grenadiers 4/4; grown to 10 beat a Light Tank 4/4 (35 s), lose to an
+  Artillery 0/4 and 10 Rifle Infantry 0/4; 5 lose to a Medium Tank. An Allied Power Plant falls in 39 s (6 Militia 90 s). 8 grown
+  squads and 80 rifles: 2.4 ms a simulation step; squad upkeep 0.002 ms.
