@@ -1,0 +1,31 @@
+ok   1280x720: three powers in three slots under SUPPORT POWERS, no MORE, the tray 59 px high
+ok   1280x720: tooltip left of the sidebar, inside the window, level with the slot; effect, target, readiness ("Spy Plane | Flies a spy plane over the map and uncovers the area for a while. | Target: Any spot on the map. | Ready: click, then pick the spot | Not pinned: pin it to keep it in the tray")
+ok   1280x720: a charging power's tooltip: charge and time left ("Paratroopers | Drops a squad of paratroopers who fight where they land. Your drop: 13 → 16 soldiers; with Airborne 22 → 24. | Target: Open ground anywhere on the map. | Charging 48%, ready in 1:17 | Not pinned: pin it to keep it in the tray")
+ok   1280x720: six powers: three slots and MORE (+3) with "2 ready" (two hidden powers ready); the tray stays 59 px
+ok   1280x720: the badge goes when no hidden power is ready (""), and counts one ("1 ready")
+ok   1280x720: MORE opens "All powers" above the tray, inside the window; the grid and tray do not move
+ok   1280x720: rows in four columns: the state and pin columns line up on all 6 rows; "Paratroopers" and "52%" 70 px apart; "Orbital Recon Satellite Uplink" wraps (26 px tall) and moves neither
+ok   1280x720: Esc closes the panel; so does a click on the battlefield
+ok   1280x720: twenty-six powers: the panel scrolls and stays inside the window
+ok   1280x720: Spy Plane: in the tray ("In tray") but not pinned (pin not pressed; "Pin Spy Plane to tray", tooltip "Pin to tray")
+ok   1280x720: a click on Test Power 3's pin pins it only (pressed, "Unpin Test Power 3 from tray"; the panel stays open, no power starts); it takes the first slot (pw:tst3,pw:spy,pw:para); stored ["pw:tst3"]
+ok   1280x720: two pins in pin order, then the rest (pw:tst3,pw:bomb,pw:spy); charges changing move nothing
+ok   1280x720: no more than three pins (pw:tst3,pw:bomb,pw:para)
+ok   1280x720: unpinning Bombing Run (pw:tst3,pw:para; its pin no longer pressed)
+ok   1280x720: after a reload the pins hold (pw:tst3,pw:para,pw:spy)
+ok   1280x720: the pin on a slot unpins it without starting the power (pw:tst3,pw:spy,pw:para)
+ok   1280x720: a charging power picked in the panel: the panel stays open, nothing starts
+ok   1280x720: a ready hidden power picked in the panel: the panel closes as targeting starts (tst1); Esc calls the targeting off (true)
+ok   1920x1080: three powers in three slots under SUPPORT POWERS, no MORE, the tray 59 px high
+ok   1920x1080: tooltip left of the sidebar, inside the window, level with the slot; effect, target, readiness ("Spy Plane | Flies a spy plane over the map and uncovers the area for a while. | Target: Any spot on the map. | Ready: click, then pick the spot | Not pinned: pin it to keep it in the tray")
+ok   1920x1080: a charging power's tooltip: charge and time left ("Paratroopers | Drops a squad of paratroopers who fight where they land. Your drop: 13 → 16 soldiers; with Airborne 22 → 24. | Target: Open ground anywhere on the map. | Charging 47%, ready in 1:19 | Not pinned: pin it to keep it in the tray")
+ok   1920x1080: six powers: three slots and MORE (+3) with "2 ready" (two hidden powers ready); the tray stays 59 px
+ok   1920x1080: the badge goes when no hidden power is ready (""), and counts one ("1 ready")
+ok   1920x1080: MORE opens "All powers" above the tray, inside the window; the grid and tray do not move
+ok   1920x1080: rows in four columns: the state and pin columns line up on all 6 rows; "Paratroopers" and "49%" 70 px apart; "Orbital Recon Satellite Uplink" wraps (26 px tall) and moves neither
+ok   1920x1080: Esc closes the panel; so does a click on the battlefield
+ok   1920x1080: Spy Plane: in the tray ("In tray") but not pinned (pin not pressed; "Pin Spy Plane to tray", tooltip "Pin to tray")
+ok   1920x1080: a click on Test Power 3's pin pins it only (pressed, "Unpin Test Power 3 from tray"; the panel stays open, no power starts); it takes the first slot (pw:tst3,pw:spy,pw:para); stored ["pw:tst3"]
+ok   1920x1080: a charging power picked in the panel: the panel stays open, nothing starts
+ok   1920x1080: a ready hidden power picked in the panel: the panel closes as targeting starts (tst1); Esc calls the targeting off (true)
+PASS

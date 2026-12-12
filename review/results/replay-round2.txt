@@ -1,10 +1,10 @@
-     recorded 420 s in 8 chunks; aftermath by time: 5:0 25:15 45:16 65:16 85:14 105:9 125:12 145:33 165:34 185:36 205:31 225:25 245:21 265:17 285:13 305:13 325:11 345:8 365:5 385:4 405:2
-ok   recorded: Smart Area Attack live at 5 s (14 units on it), three on Hold Position at 15 s (3), released at 25 s (13 manual before, 0 after), 36 things left by the dead at most (at 170 s)
-ok   seeking into the active engagement (5 s): 14 units on the Smart Area Attack, 15 v 14 units as recorded (15 v 14)
+     recorded 420 s in 8 chunks; aftermath by time: 5:0 25:19 45:21 65:22 85:17 105:15 125:16 145:38 165:44 185:42 205:40 225:31 245:26 265:17 285:11 305:9 325:6 345:3 365:3 385:3 405:2
+ok   recorded: Smart Area Attack live at 5 s (14 units on it), three on Hold Position at 15 s (3), released at 25 s (13 manual before, 0 after), 44 things left by the dead at most (at 155 s)
+ok   seeking into the active engagement (5 s): 14 units on the Smart Area Attack, 14 v 15 units as recorded (14 v 15)
 ok   the stance change and the release as recorded: 3 on Hold Position at 15 s; 13 player-commanded at 20 s, 0 at 30 s
-ok   after the destruction (170 s): the wrecks and debris the battle relays are all there (15 in the replay, 15 in the battle as played); 20 things in all against 36 (soldiers' bodies and blood settle on each copy from its own effects, so a jump shows only those that fell after the point jumped to: fewer, never more)
-ok   seeking back and forth across both rounds of destruction ten times: the count at 170 s each time 21/3, 20/3, 20/3, 20/3 (first 20/3; things/wrecks): the same wrecks, nothing piling up (one item either way by the route taken: the crowding rule counts things that had faded by the time jumped to only when the replay passes through their time)
-ok   seeking to the end (415 s), past the time most of it fades: 2 left (the battle had 2), wrecks and debris 1 (1), none kept past its life (0), no smoke from wrecks that burnt out before (0)
+ok   after the destruction (155 s): the wrecks and debris the battle relays are all there (17 in the replay, 17 in the battle as played); 23 things in all against 44 (soldiers' bodies and blood settle on each copy from its own effects, so a jump shows only those that fell after the point jumped to: fewer, never more)
+ok   seeking back and forth across both rounds of destruction ten times: the count at 155 s each time 23/2, 23/2, 23/2, 23/2 (first 23/2; things/wrecks): the same wrecks, nothing piling up (each thing is put back at its own time, so the list fills and fades as in the battle whatever the route)
+ok   seeking to the end (415 s), past the time most of it fades: 0 left (the battle had 0), wrecks and debris 0 (0), none kept past its life (0), no smoke from wrecks that burnt out before (0)
 ok   changing speed while playing: 2x moved the clock 4 s in 2 s; 4x moved the clock 8 s in 2 s; 8x moved the clock 16 s in 2 s
-ok   no page errors in the recording or the playing page (none); 7 items held at 88 s
+ok   no page errors in the recording or the playing page (none); 10 items held at 88 s
 PASS

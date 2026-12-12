@@ -1,0 +1,37 @@
+ok   a Barracks selected: its panel just above it (panel bottom 352, structure top 358; centres 600 / 600)
+ok   the panel: no REPAIR or SELL; RALLY and PRIMARY (two Barracks) kept (primary rally upgrades close)
+BAD  compact: 340 x 64 px
+ok   pan: the structure moved -317 px, the panel with it (centres 283 / 283)
+ok   zoom 2 to 3: the panel still just above the structure (bottom 294, top 300)
+ok   top edge: no room above, the panel just below the structure (panel top 143, structure bottom 137)
+ok   bottom edge: above the structure, on the battlefield
+ok   left edge: the panel kept on the battlefield (left 6, field 0)
+ok   right edge: clear of the sidebar (panel right 1194, sidebar 1200)
+ok   off the battlefield: hidden (true); back in view: shown (true)
+ok   PRIMARY on the panel: setPrimary, 0 battlefield clicks, the Barracks still selected
+ok   RALLY on the panel: waits for the rally point (true), 0 battlefield clicks
+ok   the close button: the panel goes, no battlefield click (0) or order (none)
+ok   Esc hides the panel (true); so does the structure's destruction (selected: barracks; hidden true)
+ok   a units' panel stays in its old place at the top left ({"anchored":false,"left":"","top":62,"x":8})
+ok   REPAIR: the mode is on, the button lit, the bar says so ({"mode":"repair","pressed":"true","tag":true})
+ok   three damaged structures in a row: wrench cursor, repairing, still in Repair mode ([{"n":"ref","shown":"repair","pred":"repair","on":true,"mode":"repair"},{"n":"fac","shown":"repair","pred":"repair","on":true,"mode":"repair"},{"n":"pp2","shown":"repair","pred":"repair","on":true,"mode":"repair"}])
+ok   a whole structure, an enemy's and bare ground: the no cursor, nothing sent (none), still in Repair mode ([{"n":"tur","shown":"invalid","pred":"invalid","on":false},{"n":"foe","shown":"invalid","pred":"invalid","on":false},{"n":"ground","shown":"invalid","pred":"invalid"}])
+ok   repairs heal and cost during the fight (HP {"ref":360,"fac":400,"pp2":160} to {"ref":427.5,"fac":463.75,"pp2":179.5,"cred":19848.25,"raid":3,"hit":true}, credits 20000 to 19848.25)
+ok   Repair mode called off by Esc, a right-click and the button again ({"esc":null,"right":null,"again":null,"tag":true})
+ok   another aimed order ends the mode: F gives attack ground ({"mode":null,"aim":"attackGround"}), REPAIR then drops it ({"mode":"repair","aim":"invalid"}), Q ends Sell ({"mode":null,"aim":"attack"})
+ok   SELL: the mode is on, the button lit red, the battlefield framed, the bar says so ({"mode":"sell","pressed":"true","body":true,"tag":"sell"})
+ok   the Construction Yard, an enemy's structure and ground refused, nothing sent ([{"n":"cy","shown":"invalid","pred":"invalid","armed":false},{"n":"foe","shown":"invalid","pred":"invalid","armed":false},{"n":"ground","shown":"invalid","pred":"invalid"}])
+ok   the sell cursor; the price under the pointer ("SELL FOR $79"); a double click only picks it ("CLICK AGAIN: SELL FOR $79"), sells nothing (true, {"calls":[],"downs":2})
+ok   the confirming click sells the Power Plant only ({"selling":true,"mode":null,"others":[],"crowd":5,"n":5}), Sell mode ends, the sale goes through (true)
+ok   a pick lapses after 2.5 s (a click then picks again: {"selling":false,"label":"CLICK AGAIN: SELL FOR $542"}); Esc cancels and the next click selects (arrow: {"place":false,"selling":false,"mode":null,"selected":"factory"})
+ok   switching: Sell then REPAIR (repair), then SELL (sell); SELL again (null) or a right-click (null) ends it
+2026-12-12T22:34:36.029Z Red Horizon server 2026.12.12.5 listening on 18474 (not reporting)
+2026-12-12T22:34:37.511Z ENSG created by Commander | rooms 1
+2026-12-12T22:34:41.929Z ENSG Commander joined
+2026-12-12T22:34:42.163Z ENSG battle started: 1v1 Commander/0, Commander/1 on bridge
+2026-12-12T22:34:47.509Z ENSG loaded: everyone
+ok   online: Repair from the guest reaches the server's battle (true); an enemy's structure is refused and nothing is sent (none)
+ok   online: Sell from the guest (two clicks) sells the Barracks in the server's battle (true); the mode ends (null)
+ok   phone (test build): no REPAIR or SELL by the radar, the panel as before with REPAIR and SELL ({"keys":"cy,pp1,bar1,ref,fac,pp2,bar2,tur,foe","sel":"barracks","fix":false,"anchored":false,"left":"","btns":["primary","rally","upgrades","repair","sell","close"]})
+ok   phone (release): no REPAIR or SELL by the radar, the panel as before with REPAIR and SELL ({"keys":"cy,pp1,bar1,ref,fac,pp2,bar2,tur,foe","sel":"barracks","fix":false,"anchored":false,"left":"","btns":["primary","rally","upgrades","repair","sell","close"]})
+FAIL

@@ -1,0 +1,36 @@
+ok   radar, then REPAIR/SELL, then the tabs (Build,Defense,Infantry,Vehicles), the grid and the powers row under it; the old strips hidden
+ok   the Build tab's 12 cards in two columns (2)
+ok   support powers in their own row (pw:spy,pw:para)
+ok   Build: structures (12); Defense: defences and walls (6); Infantry (5); Vehicles under War Factory, Helicopter Base, Airfield; together the same cards as the old strips
+ok   the powers row is the same on every tab (pw:spy,pw:para)
+ok   cards start production: Power Plant ($300) and Gun Turret at once (Build and Defense queues), five Riflemen, three tanks ({"s":{"type":"power","p":1,"ready":true},"d":{"type":"turret","p":0.5000000000000016,"ready":false},"inf":["rifle","rifle","rifle","rifle"],"veh":["mtank","mtank","mtank"],"place":null,"credits":29103.33333333281})
+ok   six tab switches: both structure queues keep their item and keep going (1.00/0.50 1.00/0.58 1.00/0.65 1.00/0.73 1.00/0.80 1.00/0.87 1.00/0.95)
+BAD  the Rifleman card shows count  and progress; each tab shows its queue busy ({"build":"ready+READY","defense":"busy","infantry":"busy","vehicles":"busy"})
+ok   no money: the tank card says ON HOLD (ON HOLD), its tab shows it on hold (hold)
+ok   on the Infantry tab: Build and Defense marked READY ({"build":"ready+READY","defense":"ready+READY","infantry":"busy","vehicles":"busy"})
+ok   the card says READY; a click starts placing it; two tab switches keep placing (power); a right-click on the battlefield calls it off and it stays ready
+ok   a click on the ground places the Power Plant ({"n":1,"q":false,"place":false})
+ok   right-click cancels: a Rifleman (3 -> 2), the tanks (0 left), the ready Gun Turret (true); refunded ($0 -> $1208)
+ok   Repair and Sell stay on through a tab switch (repair, sell); Esc (null) and a right-click (null) end them; building a unit leaves the mode alone (repair)
+ok   1280x600: everything on screen (sidebar to 600), a smaller radar (107 px), 3.6 rows of cards in view
+ok   the down arrow scrolls the grid (140)
+Error: Cannot find module 'ws'
+Require stack:
+- /tmp/claude-0/s/414661497214/scratchpad/base/server/server.js
+- /tmp/claude-0/s/414661497214/scratchpad/base/tools/sim/pc-sidebar.js
+    at Function._resolveFilename (node:internal/modules/cjs/loader:1430:15)
+    at defaultResolveImpl (node:internal/modules/cjs/loader:1040:19)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1045:22)
+    at Function._load (node:internal/modules/cjs/loader:1216:25)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
+    at Module.require (node:internal/modules/cjs/loader:1527:12)
+    at require (node:internal/modules/helpers:147:16)
+    at Object.<anonymous> (/tmp/claude-0/s/414661497214/scratchpad/base/server/server.js:36:29)
+    at Module.<anonymous> (node:internal/modules/cjs/loader:1781:14)
+    at Module._compile (/opt/pw-code-cache/preload.js:53:33) {
+  code: 'MODULE_NOT_FOUND',
+  requireStack: [
+    '/tmp/claude-0/s/414661497214/scratchpad/base/server/server.js',
+    '/tmp/claude-0/s/414661497214/scratchpad/base/tools/sim/pc-sidebar.js'
+  ]
+}

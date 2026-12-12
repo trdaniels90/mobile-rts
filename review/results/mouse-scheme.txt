@@ -1,0 +1,28 @@
+ok   a new profile: nothing stored, the Options button reads "Mouse: modern (right click orders)"
+ok   1 left click an own unit: selected [9], no order
+ok   1 left click empty ground: selection cleared, no order
+ok   2 left drag: 6 selected, no order
+ok   3 right click the ground: cursor move, orders ["move","move","move","move","move","move"], selection kept
+ok   4 right click an enemy: cursor attack, 6/6 attack it
+ok   5 right click with nothing selected: nothing
+ok   6 right drag over enemies: 6/6 on Smart Area Attack, no move order
+ok   7 right drag over empty ground: no order (No targets in that area)
+ok   8 Ore Truck, right click ore: cursor harvest, sent (["guard","seek",null,null,null,453.70041634227323,3257.455840068208] -> ["guard","seek",[732,3204],{"cx":33.802619352567234,"cy":132.3745556978647,"r":3.985714285714286,"rich":0.95,"gem":false,"max":8779},null,453.70041634227323,3257.455840068208])
+ok   8 Ore Truck, right click the Refinery: return
+ok   8 infantry, right click the apc: order board
+ok   8 damaged tank, right click the Service Depot: repair depot
+ok   8 Engineer, right click an enemy structure: engineer 5
+ok   9 Attack move armed (cursor attack), left click: 6/6 attack-moving
+ok   9 armed, then right click: called off, no order, selection kept (cursor back to move)
+ok   10 Esc clears the selection
+ok   10 Esc during a right drag: no order
+ok   11 right press on the sidebar and on the radar, also dragged onto the battlefield: no order
+ok   12 right drag let go outside the window: 6/6 ordered, no drag left over
+ok   13 focus lost mid-drag: no order, no drag left over
+ok   14 zoom 1: the move lands 0 px (world) from the spot under the pointer (the formation's middle)
+ok   14 zoom 3: the move lands 0 px (world) from the spot under the pointer (the formation's middle)
+ok   15 legacy (Mouse: legacy (left click orders)): left click moves and attacks, right click clears the selection
+ok   16 both schemes gave the same orders for the same clicks
+ok   17 touch under the modern setting: tap selects (1), tap the ground moves (move)
+ok   no page errors
+PASS

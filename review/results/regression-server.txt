@@ -1,0 +1,83 @@
+2026-12-12T22:32:06.449Z Red Horizon server 2026.12.12.5 listening on 18471 (not reporting)
+2026-12-12T22:32:08.230Z DTVT created by Commander | rooms 1
+2026-12-12T22:32:12.651Z DTVT Commander joined
+2026-12-12T22:32:13.149Z DTVT battle started: 1v1 Commander/0, Commander/1 on bridge
+2026-12-12T22:32:17.617Z DTVT loaded: everyone
+2026-12-12T22:32:27.903Z DTVT Commander is back
+2026-12-12T22:32:32.953Z DTVT battle over, winner alliance 0  at 15 s
+{
+ "via": "server",
+ "listed": [
+  "Commander 1 v 1 · A Bridge Too Far 1 / 2 Join Watch"
+ ],
+ "lobbyB": "Commander Soviets Side 1 Commander (you) Downloading 0% Allies Soviets Rebels Side 2 Open Observer Observer Open Observer Observer",
+ "sides": [
+  [
+   0,
+   "soviets",
+   true
+  ],
+  [
+   1,
+   "allies",
+   true
+  ]
+ ],
+ "sameTerr": true,
+ "server": {
+  "t": 9,
+  "q": [
+   "power ready",
+   "power ready"
+  ],
+  "rifleOrders": [
+   "guard,guard,guard",
+   "guard,guard,guard"
+  ]
+ },
+ "A": {
+  "t": 9,
+  "mine": 4,
+  "missing": 0,
+  "extra": 0,
+  "maxOff": 0,
+  "q": "power ready"
+ },
+ "B": {
+  "t": 9,
+  "mine": 4,
+  "missing": 0,
+  "extra": 0,
+  "maxOff": 0,
+  "q": "power ready"
+ },
+ "placed": [
+  true,
+  true
+ ],
+ "powerOnServer": [
+  1,
+  1
+ ],
+ "drop": {
+  "aWaiting": false,
+  "serverHold": false
+ },
+ "back": {
+  "bWaiting": false,
+  "aWaiting": false,
+  "serverHold": false,
+  "bResyncs": 1,
+  "bMine": 5,
+  "serverB": 5
+ },
+ "ends": [
+  "Mission Accomplished",
+  "Mission Failed"
+ ],
+ "roomPhase": "lobby",
+ "fallback": "p2p",
+ "errs": []
+}
+2026-12-12T22:32:38.116Z DTVT leader left: Commander leads now
+2026-12-12T22:32:38.126Z DTVT closed: empty | rooms 0

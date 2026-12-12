@@ -1,7 +1,7 @@
 ok   1 retreat with Auto on: still where sent after 240 s (0 cells off) ["5s mtank#9 guard"]
 ok   2 artillery placed on a position: kept there ["11s arty#9 guard","11s arty#10 guard","11s arty#11 guard"]
 ok   3 guard a spot: kept there []
-ok   4 army moved away from a fight: stays away ["10s mtank#11 guard","26s mtank#12 guard","28s mtank#10 guard","30s mtank#9 guard"]
+ok   4 army moved away from a fight: stays away ["10s mtank#11 guard","26s mtank#12 guard","28s mtank#10 guard","31s mtank#9 guard"]
 ok   5 manual attack (Auto on): target killed true, then left where it was ["6s mtank#9 guard","6s mtank#10 guard"]
 ok   5 manual attack (Auto off): target killed true, then left where it was ["6s mtank#9 guard","6s mtank#10 guard"]
 ok   6 Smart Area Attack with Auto on: cleared true, then held ["3s mtank#12 attack","4s mtank#9 attack","7s mtank#9 attack","9s mtank#10 attack","10s mtank#11 attack","11s mtank#12 attack","12s mtank#11 attack","13s mtank#9 guard","13s mtank#10 guard","13s mtank#11 guard","13s mtank#12 guard"]

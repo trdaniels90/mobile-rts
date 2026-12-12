@@ -163,6 +163,7 @@ function amSpawn(k, x, y, t0, roll, d) {
   const T = AM_TUNE[k];
   if (!T && k !== 'wreck') return null;
   d = d || {};
+  amDue();
   if (amWater(x, y)) return null;   // nothing on open water, in a ford or under a structure (a bridge's deck is ground)
   const n = amCount(k, x, y), L = AM_LEVELS[amLevel];
   let p = d.p !== undefined ? d.p : T.p;
@@ -198,10 +199,10 @@ function amRekindle() {
   for (const a of G.aftermath || []) amKindle(a);
 }
 // Every 0.5 s (from updateEffects, on every copy): drop what has gone.
-let amTickT = 0;
 const AM_HARD = 1500;   // items in the list at most, alive, fading and just ended (the caps of every kind at High, plus those fading, come to 1,421)
 function amSweep() {
   const L = G.aftermath;
+  amSweptAt = G.t;
   if (!L || !L.length) return;
   let j = 0;
   // (An item whose ground has gone, a bridge span shot down under it, goes with it.)
@@ -211,11 +212,11 @@ function amSweep() {
   // Still over the list's limit (a High battle of many hundreds dead): the oldest go, whatever their kind.
   if (L.length > AM_HARD) { for (const a of L.splice(0, L.length - AM_HARD)) amPics.delete(a); }
 }
-function amTick(dt) {
-  if ((amTickT += dt) < 0.5) return;
-  amTickT = 0;
-  amSweep();
-}
+// By the battle's clock, not by frames: a replay's jump (replay.js) puts hundreds of items back with no frames in between, and
+// each must find the list as the battle had it (what had faded by then already gone), or the crowding rule decides differently.
+let amSweptAt = -1;
+function amDue() { if (!(Math.abs(G.t - amSweptAt) < 0.5)) amSweep(); }
+function amTick(dt) { amDue(); }
 
 // ---------------------------------------------------------------------------
 // Deaths. A vehicle (world.js kill, host or skirmish): its scorch, its wreck (sometimes burning), scattered metal.

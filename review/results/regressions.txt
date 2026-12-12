@@ -1,0 +1,41 @@
+Final regression pass on the candidate (after the last source change), 2026-12-12. Raw output of each is beside this file.
+Browser tests run in headless Chromium with software WebGL (about 7 frames a second at zoom 2), so tests that measure
+wall-clock behaviour are sensitive to load.
+
+New and extended tests (Round 2)
+  cosmetic-isolation      PASS   7 scenarios x 4 settings, identical checksums
+  aftermath-budget        PASS   12 checks
+  smart-attack            PASS   32 checks
+  manual-priority         PASS   28 checks
+  stances                 PASS   20 checks
+  future-units            PASS   5 groups, 7 synthetic units
+  save-round2             PASS   6 checks
+  mouse-scheme            PASS   27 checks
+  online-commands         PASS   18 checks (game server in-process, two browser clients)
+  replay-round2           PASS   8 checks (run three times on fresh recordings after the last fix: PASS each time)
+
+Earlier tests
+  attack-move             PASS
+  save-load               PASS (prints its JSON; exit 0)
+  area-attack-ui          PASS
+  keybinds                PASS   67 checks
+  edge-scroll             PASS   53 checks
+  pc-powers               PASS   30 checks
+  server                  PASS   (two clients through the game server, a drop and return, the battle ends; no errors)
+  pc-controls             FAIL   1 of 28: keyboard panning diagonally (W+A) at zoom 2 and normal CPU measured 706 and 733 px/s
+                                 in two runs against the 875 px/s target, at 7 frames a second. Every other row and all 20
+                                 cursor, order and edge checks pass. The baseline measured 824 px/s on the same row (passes).
+                                 This work does not touch panning; the row depends on frame length under software rendering.
+                                 NOT RESOLVED: needs a check on a real PC (where frames are short) before it is called noise.
+  pc-sidebar              FAIL   2 checks. (a) "the Rifleman card shows count": fails identically on the baseline.
+                                 (b) "five Riflemen" in the queue: the candidate had 3 left where the baseline had 4 at the
+                                 moment of the check (one more had been built: turret progress 0.507 against 0.500), a
+                                 wall-clock difference. Not investigated further. The baseline's own run also ends in an
+                                 error unrelated to this work (its server module path).
+  pc-buildings            FAIL   1 of 31: "compact: 340 x 64 px". Fails identically at commit c7f964f5, before this round's
+                                 interface changes, since upstream's RESEARCH button was merged in.
+  ground-tiles            differs from its reference identically on the baseline (not rerun this round)
+
+Found by the performance runs, not by any test above
+  The ten-minute candidate run crashed (a missing null check in the new leash rule, world.js). Fixed; the run then completed.
+  No dedicated test reproduces that crash on demand; the ten-minute run is its only cover.

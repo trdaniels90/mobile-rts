@@ -6218,7 +6218,9 @@ so nothing was pushed after the Round 2 brief; the owner decides when.
   `fairTarget`); a new command's numeric arguments go in `CMD_NUM`. Fields in `OWN` (`cstance`, `manual`, `manualFrom`, `reserve`,
   `staged`) go to a unit's own side only; `saa*` bookkeeping is never sent. `amSpawn` events go only to sides that have uncovered
   that ground.
-- **Replays.** `marks(a, b, now)` puts aftermath back at its true age after a jump; `amRekindle` re-times wreck fires. Bodies
-  and blood from before a jump are not shown (each copy makes them from its own effects).
+- **Replays.** A jump puts each aftermath event back at its own time (`marks` in replay.js sets `G.t` per mark), and the fade
+  sweep follows the battle clock (`amDue`: on every spawn and tick, 0.5 s of `G.t` since the last sweep), so the list is as the
+  battle had it on any route; `amRekindle` then re-times wreck fires. Bodies and blood from before a jump are not shown (each
+  copy makes them from its own effects).
 - **Tests:** see `tools/sim/README.md` (`cosmetic-isolation`, `aftermath-budget`, `mouse-scheme`, `online-commands`,
   `replay-round2`, `save-round2`, `future-units`, `round2-shots`).

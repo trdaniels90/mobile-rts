@@ -1,0 +1,73 @@
+ok   X: Stop for the 3 selected tanks ([["commandStop",3]])
+ok   X with nothing selected: no order
+ok   G: Guard waits for its click (true), then guards there ([["commandGuard",3]])
+ok   F: Attack ground (button lit true, cursor attackGround, tanks fire at the spot true)
+ok   Esc lets Attack ground go and keeps the selection ({"cur":"move","sel":3})
+ok   Q with 3 tanks selected: Attack move for those 3 only (cursor attack, [["commandAttackMove",3]])
+ok   Q with nothing selected: every unit (5) ([["commandAttackMove",5]])
+ok   repeat: Q held (1 press + 3 repeats) arms Attack move once (cursor attack)
+ok   repeat: D held with repeats pans on at 875 px/s (528 px, want 528) and stops on release (0 px after)
+ok   repeat: Control+→ held (1 press + 12 repeats) leaves the camera (moved 0, 0)
+ok   repeat: Alt+→ held (1 press + 12 repeats) leaves the camera (moved 0, 0)
+ok   repeat: Meta+→ held (1 press + 12 repeats) leaves the camera (moved 0, 0)
+ok   E: selects the 4 tanks on screen, not the one off screen nor the enemy ({"n":4,"hasFar":false,"foe":false})
+ok   U: Unload at (button lit true, cursor unload, order true)
+ok   Ctrl+1 then 1: the group of 3 is selected again (3)
+ok   repeat: 1 held (1 press + 4 repeats) selects group 1 (3) and leaves the view (true)
+ok   two deliberate presses of 1 still centre the view on the group (moved true)
+ok   Ctrl+1 keeps the current selection (2 tanks) as group 1 (2 selected by 1)
+ok   Shift+1 in play is group 1, by its physical key (Playwright 3; key '!' code Digit1: 3)
+ok   1 twice quickly centres the view on the group (slow presses stay put true; quick: true)
+ok   1 after one tank died and one changed sides: only the one still yours (11)
+ok   Ctrl+2 with nothing selected clears group 2
+ok   real damage to Ore Trucks: 5 alerts kept, newest first ([[1728,1028],[1728,2428],[2596,2228],[1028,2228],[2428,1228]])
+ok   J: the newest alert, then four older ones, then the newest again
+ok   alerts kept across a save and Continue (5), J goes to the newest
+ok   typing "xgqfue1j" in a text field gives no order ([], {"place":false,"n":3})
+ok   Controls page lists 17 changeable actions with main and alternate keys, and the mouse (true)
+ok   Stop rebound to Z on the page
+ok   Esc cancels choosing a key (menu stays: {"cap":false,"view":"controls","hidden":false})
+ok   Tab refused ("Tab is kept for the browser")
+ok   Shift+1 (!) refused as a binding ("1 (with Shift too) is kept for control groups")
+ok   5 on the digit row refused as a binding ("5 is kept for control groups")
+ok   keypad 1 refused as a binding ("Keypad 1 is kept for control groups")
+ok   Shift + keypad 7 refused as a binding ("Keypad 7 (with Shift too) is kept for control groups")
+ok   '!' from the 1 key (US Shift+1) refused as a binding ("1 (with Shift too) is kept for control groups")
+ok   a clash names the other action ("Z is already Stop. Swap them? Stop gets G.Swap Cancel…"); Cancel keeps both
+ok   Swap: Guard Z, Stop G (z,g)
+ok   Backspace clears Pause's alternate (Space)
+ok   in battle: X does nothing (true), G stops (true), Z guards (true), Space no longer pauses (true)
+ok   kept after a reload (["g","z",""])
+ok   Reset to defaults (["x","g"," ","{}"])
+ok   computer A: Stop to I is sent to the account ({"stop":["i",""]})
+ok   the page says so ("Kept on this computer and in your account.")
+ok   computer B, signed in: picks up Stop I from the account
+ok   B's newer change (Home K) reaches A; A's own (Stop I) stays
+ok   an older copy on the computer gives way to the account's newer one
+ok   a newer copy on the computer is sent to the account (stamped no later than the server's now)
+ok   offline: Stop on M works at once; "Kept on this computer; your account could not be reached, it will be updated later."
+ok   back online: the account gets Stop M
+ok   signed out during A's save: the signed-out keys are in use (Stop x), A's late answer changes nothing here (Stop x, status ""); the save reached A's own account
+ok   signed out: Stop L kept on the computer, sent to no account
+ok   A to B with A's answer late: A had its own Stop O; B starts from its own (Stop x), A's answer is dropped, none of A's or the signed-out keys reach B (none)
+ok   B's edit (Stop B) goes to B only; A's account keeps its own
+ok   B to A with B's save late: A's own keys (Stop t, from its account), B's answer dropped, nothing of B's sent to A
+ok   signed out again: the signed-out keys (Stop L) are back
+ok   fast clock: the edit is stamped on the server's clock (-1 s off, not an hour)
+ok   a later edit on a computer with the right clock wins (picked up K, then Stop N kept: n)
+ok   the fast computer takes the newer edit at its next check
+ok   a future-dated row recovers: the next edit is kept
+ok   refused save: "Kept on this computer and working; your account refused to save them."; Stop on C works
+ok   server error: "Kept on this computer and working; your account could not save them (error 500)."; Stop on I kept here
+2026-12-12T22:26:21.952Z Red Horizon server 2026.12.12.5 listening on 18473 (not reporting)
+2026-12-12T22:26:23.109Z ZUBK created by Commander | rooms 1
+2026-12-12T22:26:27.484Z ZUBK Commander joined
+2026-12-12T22:26:27.656Z ZUBK battle started: 1v1 Commander/0, Commander/1 on bridge
+2026-12-12T22:26:32.343Z ZUBK loaded: everyone
+ok   online: X on the guest stops the 3 tanks in the server's battle
+ok   online: Q then a click attack-moves the selected tanks on the server
+ok   online: Ctrl+3, then 3 selects the group again
+ok   online: the alert arrives with its spot ({"x":2228,"y":1428,"t":9.63,"msg":"Ore Truck under attack"}) and J goes there
+ok   online: typing "xgqfue3j" in chat (open true) gives no order ([]) and keeps the selection ({"place":false,"n":3,"aim":"move"})
+ok   release: X gives an order ([["commandStop",1]]), Controls button shown (true), no F9 test fight (true), P pauses (true)
+PASS

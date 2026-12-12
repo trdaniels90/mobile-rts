@@ -37,15 +37,15 @@ Start with `ROUND-2-CHANGES.md` (every finding from the first review, what was d
 |---|---|---|
 | Cosmetic isolation | `cosmetic-isolation.js` | PASS: identical checksums at off, Low, Standard, High in 7 scenarios |
 | Budgets, bridges, water | `aftermath-budget.js` | PASS |
-| Mouse scheme | `mouse-scheme.js` | PASS (17 groups) |
+| Mouse scheme | `mouse-scheme.js` | PASS (27 checks) |
 | Manual priority, rally, release | `manual-priority.js` | PASS (28 checks) |
 | Smart Area Attack | `smart-attack.js` | PASS (including edge cases A to E and cost) |
-| Stances | `stances.js` | PASS (11 groups) |
+| Stances | `stances.js` | PASS (20 checks) |
 | Future units | `future-units.js` | PASS (7 synthetic units through every system) |
 | Online security and fog | `online-commands.js` | PASS (18 checks, real server and two clients) |
 | Replays | `replay-round2.js` | PASS (8 checks) |
 | Saves | `save-round2.js` | PASS (old save in, mid-battle save, this save in the old build reported) |
-| Earlier tests | `results/regressions.txt` | see the file: two failures that are identical without this work |
+| Earlier tests | `results/regressions.txt` | Most pass. `pc-controls` (1 timing row), `pc-sidebar` (2), `pc-buildings` (1) fail: read the file |
 
 ## Known limitations
 
@@ -58,14 +58,18 @@ Start with `ROUND-2-CHANGES.md` (every finding from the first review, what was d
 - **Smart Area Attack at 150 v 150** takes about 19 ms for the order (target was under about 16), and the first order of a
   battle about 46 ms while caches fill.
 - **Replays after a jump** do not show soldiers' bodies and blood from before the point jumped to (each copy makes those from
-  its own effects); wrecks, debris and scorches are all there. Counts can differ by one item depending on the route.
+  its own effects); wrecks, debris and scorches match the battle.
 - **Shift-queued orders** do not exist in the game; not added.
 - **A span destroyed under aftermath** is handled by rule but was not exercised on a real map (the test map has no breakable span).
 - **The picture of a wreck for a unit without art** (a scrap heap) was not screenshotted.
 - In headless Chromium the very first mouse press after the page loads is occasionally missed (seen once while making the
   pictures; the script retries). Not seen in the mouse tests. Worth a moment on a real PC.
-- Two older tests fail the same way with and without this work: `pc-buildings.js` (the compact panel size since upstream added
-  the RESEARCH button) and `ground-tiles.js`.
+- **Not every earlier test is clean** (`results/regressions.txt`). `pc-controls.js`: one keyboard-panning speed row fails on
+  the candidate and passes on the baseline, at 7 frames a second under software rendering; this work does not touch panning,
+  but that is unresolved until someone pans with W+A on a real PC. `pc-sidebar.js`: one check fails on the baseline too, one is
+  a wall-clock queue count. `pc-buildings.js` and `ground-tiles.js` fail identically without this work.
+- **A crash was found late** by the ten-minute performance run and fixed (see "Defects found during this round's own testing"
+  in `ROUND-2-CHANGES.md`). It slipped past every scripted test, so long real games remain the most valuable check.
 
 ## Remaining risks
 

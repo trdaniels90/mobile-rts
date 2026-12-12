@@ -1,3 +1,8 @@
+2026-12-12T22:31:23.310Z Red Horizon server 2026.12.12.5 listening on 18473 (not reporting)
+2026-12-12T22:31:24.617Z PKCZ created by Commander | rooms 1
+2026-12-12T22:31:29.524Z PKCZ Commander joined
+2026-12-12T22:31:29.701Z PKCZ battle started: 1v1 Commander/0, Commander/1 on bridge
+2026-12-12T22:31:34.451Z PKCZ loaded: everyone
 ok   a real session: two clients in one battle through the game server (sides 0 and 1; each page is a guest of the server's world)
 ok   the scene: three enemy tanks in ground side 1 has uncovered, one in ground it has not (fog 0)
 ok   fog fairness: the guest's copy holds the three enemies it is shown (3/3) and nothing of the one it is not (false)
@@ -14,6 +19,6 @@ ok   invalid stances (unknown name, empty, a number, an object, a list, a long s
 ok   duplicates (each unit 15 times, each target 30 times): one engagement of 3 targets and 4 units ([{"ids":3,"units":4}])
 ok   dead units: an order for a unit that just died, and attacks on a target that just died: nothing
 ok   aftermath on the guest: eight tanks destroyed in its sight leave 26 things on the server and 25 on the guest's copy (2 wrecks; the guest applies its own detail setting), each with its birth time and a life; past that life the guest's copy drops them all (0 left)
-ok   aftermath and fog: a tank destroyed in ground the guest has not uncovered leaves 6 things on the server, 6 on its owner's copy and none on the guest's (0)
-ok   afterwards: the server's battle still runs (29.3 s to 30.8 s), the guest's copy is in step (0 px), no errors on either page (none)
+ok   aftermath and fog: a tank destroyed in ground the guest has not uncovered leaves 7 things on the server, 7 on its owner's copy and none on the guest's (0)
+ok   afterwards: the server's battle still runs (29.6 s to 31.1 s), the guest's copy is in step (0 px), no errors on either page (none)
 PASS

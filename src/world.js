@@ -4953,7 +4953,7 @@ function updateUnit(u, dt) {
       if (u.target && !told && distTo(u, u.target) > reach) u.target = null;
       // The player's units: a shooter that keeps firing and falling back is followed only so far from the unit's spot (review
       // Round 2: it had no leash at all while it was being answered, so a retreating gun could draw a guard across the map).
-      if (avenging && !told && o.type === 'guard' && !o.amove && !teamOf(u).isAI &&
+      if (avenging && u.target && !told && o.type === 'guard' && !o.amove && !teamOf(u).isAI &&
           Math.hypot(u.target.x - o.x, u.target.y - o.y) > Math.max(sight * (stAgg ? 3 : 2.4), o.hold ? guardReach(u) : 0, ((u.target.def.weapon && u.target.def.weapon.range) || 0) + CELL * 3)) { u.target = null; u.avenge = null; }
       if (o.type === 'guard' && !o.amove && u.target && !avenging && !told && !stHold && Math.hypot(u.target.x - o.x, u.target.y - o.y) > (o.hold ? guardReach(u) : spotted ? Math.max(sight * (stAgg ? 2.5 : 1.6), wRange(u, w)) : sight * (stAgg ? 2.5 : 1.6))) u.target = null;
       if (!u.target || u.target.kind === 'bld') {

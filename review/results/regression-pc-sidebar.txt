@@ -1,0 +1,25 @@
+ok   radar, then REPAIR/SELL, then the tabs (Build,Defense,Infantry,Vehicles), the grid and the powers row under it; the old strips hidden
+ok   the Build tab's 12 cards in two columns (2)
+ok   support powers in their own row (pw:spy,pw:para)
+ok   Build: structures (12); Defense: defences and walls (6); Infantry (5); Vehicles under War Factory, Helicopter Base, Airfield; together the same cards as the old strips
+ok   the powers row is the same on every tab (pw:spy,pw:para)
+BAD  cards start production: Power Plant ($300) and Gun Turret at once (Build and Defense queues), five Riflemen, three tanks ({"s":{"type":"power","p":1,"ready":true},"d":{"type":"turret","p":0.5069444444444459,"ready":false},"inf":["rifle","rifle","rifle"],"veh":["mtank","mtank","mtank"],"place":null,"credits":29091.666666666137})
+ok   six tab switches: both structure queues keep their item and keep going (1.00/0.51 1.00/0.58 1.00/0.66 1.00/0.73 1.00/0.80 1.00/0.87 1.00/0.95)
+BAD  the Rifleman card shows count  and progress; each tab shows its queue busy ({"build":"ready+READY","defense":"busy","infantry":"busy","vehicles":"busy"})
+ok   no money: the tank card says ON HOLD (ON HOLD), its tab shows it on hold (hold)
+ok   on the Infantry tab: Build and Defense marked READY ({"build":"ready+READY","defense":"ready+READY","infantry":"busy","vehicles":"busy"})
+ok   the card says READY; a click starts placing it; two tab switches keep placing (power); a right-click on the battlefield calls it off and it stays ready
+ok   a click on the ground places the Power Plant ({"n":1,"q":false,"place":false})
+ok   right-click cancels: a Rifleman (3 -> 2), the tanks (0 left), the ready Gun Turret (true); refunded ($0 -> $1204)
+ok   Repair and Sell stay on through a tab switch (repair, sell); Esc (null) and a right-click (null) end them; building a unit leaves the mode alone (repair)
+ok   1280x600: everything on screen (sidebar to 600), a smaller radar (107 px), 3.6 rows of cards in view
+ok   the down arrow scrolls the grid (140)
+2026-12-12T22:40:37.562Z Red Horizon server 2026.12.12.5 listening on 18475 (not reporting)
+2026-12-12T22:40:38.986Z XMGN created by Commander | rooms 1
+2026-12-12T22:40:43.396Z XMGN Commander joined
+2026-12-12T22:40:43.628Z XMGN battle started: 1v1 Commander/0, Commander/1 on bridge
+2026-12-12T22:40:48.517Z XMGN loaded: everyone
+ok   online: the guest's Build and Defense clicks start both queues in the server's battle ({"s":"power","d":"turret","sp":0.39541666666666647,"dp":0.018472222222222227}); after four tab switches they still run there ({"s":"power","d":"turret","sp":1,"dp":0.4214583333333352}); the guest's tabs show them (ready+READY, busy)
+ok   phone (test build): no tabs, the two columns as before (20 and 15 cards)
+ok   phone (release): no tabs, the two columns as before (20 and 15 cards)
+FAIL

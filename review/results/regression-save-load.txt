@@ -1,0 +1,34 @@
+{
+ "save": {
+  "kb": 1017,
+  "ms": 20
+ },
+ "label": "ContinueAllies vs Soviets · Normal · 10:00",
+ "same": {
+  "t": true,
+  "ents": true,
+  "nextId": true,
+  "credits": true,
+  "stats": true,
+  "pos": true,
+  "groups": true,
+  "fogSeen": true,
+  "sides": true,
+  "ore": true,
+  "refsOk": true,
+  "auto": true
+ },
+ "decals": [
+  "61:0",
+  "61:0"
+ ],
+ "refsOk": true,
+ "more": {
+  "t": 720,
+  "ents": 255,
+  "over": false
+ },
+ "title": "Mission Accomplished",
+ "continueGoneAfterWin": true,
+ "errs": []
+}

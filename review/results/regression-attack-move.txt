@@ -1,0 +1,2 @@
+{"allAmove":true,"heliSent":true,"foesKilled":4,"samAhead":0,"samHolding":true,"heliNear":true,"samLedHunt":"0/30","arrived":"6/6","holding":true,"autoOff":true}
+PASS

@@ -1,0 +1,33 @@
+ok   short tap at CPU 1x: held 171 ms, moved 150 px (875 px/s: 150)
+ok   short tap at CPU 6x: held 256 ms, moved 224 px (875 px/s: 224)
+┌─────────┬──────┬───────┬──────┬─────┬──────────┬───────┐
+│ (index) │ cpu  │ keys  │ zoom │ fps │ pxPerSec │ good  │
+├─────────┼──────┼───────┼──────┼─────┼──────────┼───────┤
+│ 0       │ '1x' │ 'd'   │ 2    │ 8   │ 875      │ true  │
+│ 1       │ '1x' │ 'w+a' │ 2    │ 7   │ 706      │ false │
+│ 2       │ '1x' │ 'd'   │ 4    │ 21  │ 875      │ true  │
+│ 3       │ '1x' │ 'w+a' │ 4    │ 22  │ 875      │ true  │
+│ 4       │ '6x' │ 'd'   │ 2    │ 5   │ 875      │ true  │
+│ 5       │ '6x' │ 'w+a' │ 2    │ 4   │ 874      │ true  │
+│ 6       │ '6x' │ 'd'   │ 4    │ 9   │ 875      │ true  │
+│ 7       │ '6x' │ 'w+a' │ 4    │ 8   │ 874      │ true  │
+└─────────┴──────┴───────┴──────┴─────┴──────────┴───────┘
+ok   production: nothing selected, ground: predicted arrow, shown arrow, order given true
+ok   production: tank, ground: predicted move, shown move, order given true
+ok   production: tank, enemy tank: predicted attack, shown attack, order given true
+ok   test build: tank over ground: predicted move, shown move (want move), order given true
+ok   test build: tank over enemy tank: predicted attack, shown attack (want attack), order given true
+ok   test build: Ore Truck over ore: predicted harvest, shown harvest (want harvest), order given true
+ok   test build: tank + Ore Truck over ore: predicted move, shown move (want move), order given true
+ok   test build: tank over enemy wall: predicted attackGround, shown attackGround (want attackGround), order given true
+ok   test build: own wall, nothing selected: predicted arrow, shown arrow (want arrow), order given true
+ok   test build: ATTACK GROUND button (lit with its icon true), then ground: shown attackGround, order given true
+ok   test build: UNLOAD AT button (lit with its icon true), then the beach: shown unload, order given true
+ok   edge: left edge pans left at 875 px/s
+ok   edge: by the sidebar's seam: still (0, 0)
+ok   edge: the window's right edge, beyond the sidebar, pans right at 875 px/s
+ok   edge: middle of the field: still (0, 0)
+ok   edge: over the sidebar: still (0, 0)
+ok   edge: menu open: still (0, 0)
+ok   edge: window in the background: still (0, 0)
+FAIL
