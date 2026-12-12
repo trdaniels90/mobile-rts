@@ -5731,3 +5731,26 @@ Evidence labels as in Round 18: SCRIPTED, SIMULATED, EMULATED. Physical PC and i
   where it appears it is gone within 24 s, as later folds of that tile arrive. `?gl=rgba` and `?gl=noresident` never show it.
   Hypothesis (unconfirmed): the async fold of a heavily marked tile (resident overlay replaced before the new compressed block is ready), not
   at a mark type. The fix stays with the RA2 foundation renderer work; graphics defaults unchanged.
+
+## Round 20: playtest handoff (2026-12-12, PRIVATE, `rebels-art`, release hold; defaults unchanged, Taylor decides)
+
+Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone checks are PENDING.
+
+- **Bridge A/B kit validated (EMULATED).** `tools/ab/ab-r20.js` (was ab-r19.js; package only, the page `ab20.html`). All
+  eight links (`?game=1..4`, orders a and b) load the right save: map, the Soviet defending seat (Bluffs seat 0, Village seat
+  1), $2,000 each side, ore 0, the right income setting and default Trade Depot timing (`G.tradeUp` false). The record box
+  (now top left, with a `check:` line) freezes at 10:00 or when the battle ends earlier, with an outcome: HELD 10 MINUTES,
+  BROKE OUT (an enemy key structure down, or won) or OVERRUN (lost, or Construction Yard and War Factory both gone). A loss
+  first seen in the tick that passes 10:00 stays out of the record. Fast-forwarded to 10:00 with an idle defender, income ON
+  paid about $6,000 a side and OFF $0. Harvesters loaded at the save still unload (a few thousand credits, both settings).
+  Human results PENDING.
+- **Economy for Taylor (SIMULATED, Round 19 runs):** per Copper Bluffs battle, the Rebel depot's first payout from
+  completion (25 s against 175 s) and from the map's ore running out. Current timing paid 1:03-3:21 before the ore ran out
+  in all 6; the candidate paid 0:04-0:50 before it in 3 and 0:39-1:26 after it in 3: up to 1:26 with neither ore nor trade
+  income. Kept separate from the bridge A/B.
+- **Grey ground tile (EMULATED, corrected):** `tools/sim/grey-tile-r20.js` captures +1 to +30 s after the deploy. The grey
+  part of the new yard's pad in tile (3,3) shows in all 3 default (resident ETC) runs at +1 and +3 s and is gone by +6 s.
+  It also shows at +1 s with `?gl=rgba` (resident, uncompressed). `?gl=noresident` and the clean-deploy control are clean at
+  every time. Round 18's "rgba is clean" and Round 19's "1 in 3" came from later single captures; Round 19's "+24 s/+60 s"
+  labels were +30 s/+90 s. So it is a resident-path problem, not ETC compression. The asynchronous tile update remains a
+  hypothesis. The fix stays with the RA2 foundation renderer work; graphics defaults unchanged.
