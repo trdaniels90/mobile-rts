@@ -1,0 +1,435 @@
+{
+ "res": {
+  "units": 100,
+  "seconds": 90,
+  "query": "",
+  "setup": {
+   "factions": [
+    "allies",
+    "soviets"
+   ],
+   "bridge": [
+    1428,
+    1284
+   ]
+  },
+  "fps": 6,
+  "p50": 150,
+  "p95": 333.3,
+  "p99": 383.3,
+  "worst": 383.3,
+  "sim": {
+   "avg": 0.38,
+   "p95": 1.5,
+   "p99": 3.6,
+   "worst": 36.5,
+   "steps": 10241
+  },
+  "drawCalls": {
+   "avg": 51,
+   "p95": 75
+  },
+  "peak": {
+   "t": 156,
+   "units": 0,
+   "lost": [
+    260,
+    135
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 1094,
+    "bakeWreck": 118,
+    "crater": 364,
+    "bakeRagdoll": 94,
+    "bakeTurret": 20
+   },
+   "nMarks": 1692,
+   "fx": {},
+   "nFx": 0,
+   "am": {},
+   "nAm": 0,
+   "heap": 153,
+   "tag": "quiet",
+   "fps": 12.2,
+   "p95": 100,
+   "dc": 32
+  },
+  "after": {
+   "t": 341,
+   "units": 0,
+   "lost": [
+    260,
+    135
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 1094,
+    "bakeWreck": 118,
+    "crater": 364,
+    "bakeRagdoll": 94,
+    "bakeTurret": 20
+   },
+   "nMarks": 1692,
+   "fx": {},
+   "nFx": 0,
+   "am": {},
+   "nAm": 0,
+   "heap": 98,
+   "tag": "quiet",
+   "fps": 22.9,
+   "p95": 50.1,
+   "dc": 27
+  },
+  "errors": []
+ },
+ "snaps": [
+  {
+   "t": 0,
+   "units": 100,
+   "lost": [
+    0,
+    0
+   ],
+   "marks": {
+    "bibDecal": 2
+   },
+   "nMarks": 2,
+   "fx": {},
+   "nFx": 0,
+   "am": {},
+   "nAm": 0,
+   "heap": 65,
+   "tag": "fight",
+   "fps": 3.4,
+   "p95": 350,
+   "dc": 26
+  },
+  {
+   "t": 15,
+   "units": 83,
+   "lost": [
+    31,
+    28
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 113,
+    "bakeWreck": 16,
+    "crater": 25,
+    "bakeRagdoll": 9,
+    "bakeTurret": 1
+   },
+   "nMarks": 166,
+   "fx": {
+    "wheel": 22,
+    "smoulder": 17,
+    "frag": 49,
+    "fire": 29,
+    "smoke": 369,
+    "ragdoll": 3,
+    "ring": 1,
+    "expl": 9,
+    "tracer": 2,
+    "spark": 2
+   },
+   "nFx": 503,
+   "am": {},
+   "nAm": 0,
+   "heap": 83,
+   "tag": "fight",
+   "fps": 3.4,
+   "p95": 383.3,
+   "dc": 58
+  },
+  {
+   "t": 30,
+   "units": 88,
+   "lost": [
+    75,
+    44
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 299,
+    "bakeWreck": 34,
+    "crater": 76,
+    "bakeRagdoll": 20,
+    "bakeTurret": 5
+   },
+   "nMarks": 436,
+   "fx": {
+    "smoulder": 36,
+    "wheel": 24,
+    "frag": 50,
+    "fire": 28,
+    "smoke": 397,
+    "turret": 1,
+    "ragdoll": 3,
+    "expl": 8,
+    "ring": 1,
+    "spark": 6,
+    "tracer": 2
+   },
+   "nFx": 556,
+   "am": {},
+   "nAm": 0,
+   "heap": 119,
+   "tag": "fight",
+   "fps": 4.4,
+   "p95": 300,
+   "dc": 41
+  },
+  {
+   "t": 46,
+   "units": 90,
+   "lost": [
+    118,
+    66
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 476,
+    "bakeWreck": 55,
+    "crater": 107,
+    "bakeRagdoll": 25,
+    "bakeTurret": 8
+   },
+   "nMarks": 673,
+   "fx": {
+    "smoulder": 33,
+    "wheel": 30,
+    "frag": 60,
+    "fire": 19,
+    "ragdoll": 3,
+    "smoke": 400,
+    "expl": 17,
+    "ring": 1,
+    "tracer": 3,
+    "spark": 3
+   },
+   "nFx": 569,
+   "am": {},
+   "nAm": 0,
+   "heap": 89,
+   "tag": "fight",
+   "fps": 5.3,
+   "p95": 233.3,
+   "dc": 43
+  },
+  {
+   "t": 62,
+   "units": 80,
+   "lost": [
+    167,
+    96
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 680,
+    "bakeWreck": 74,
+    "crater": 176,
+    "bakeRagdoll": 35,
+    "bakeTurret": 14
+   },
+   "nMarks": 981,
+   "fx": {
+    "smoulder": 38,
+    "wheel": 30,
+    "frag": 63,
+    "fire": 61,
+    "ragdoll": 9,
+    "smoke": 400,
+    "turret": 2,
+    "ring": 1,
+    "expl": 7,
+    "tracer": 2,
+    "spark": 2
+   },
+   "nFx": 615,
+   "am": {},
+   "nAm": 0,
+   "heap": 112,
+   "tag": "fight",
+   "fps": 5.5,
+   "p95": 233.3,
+   "dc": 74
+  },
+  {
+   "t": 78,
+   "units": 86,
+   "lost": [
+    206,
+    114
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 872,
+    "bakeWreck": 93,
+    "crater": 237,
+    "bakeRagdoll": 53,
+    "bakeTurret": 19
+   },
+   "nMarks": 1276,
+   "fx": {
+    "smoulder": 35,
+    "wheel": 26,
+    "frag": 40,
+    "fire": 16,
+    "ragdoll": 4,
+    "smoke": 283,
+    "expl": 13,
+    "spark": 1
+   },
+   "nFx": 418,
+   "am": {},
+   "nAm": 0,
+   "heap": 74,
+   "tag": "fight",
+   "fps": 10.6,
+   "p95": 116.6,
+   "dc": 41
+  },
+  {
+   "t": 94,
+   "units": 82,
+   "lost": [
+    260,
+    135
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 1081,
+    "bakeWreck": 118,
+    "crater": 356,
+    "bakeRagdoll": 83,
+    "bakeTurret": 20
+   },
+   "nMarks": 1660,
+   "fx": {
+    "smoulder": 36,
+    "wheel": 36,
+    "frag": 48,
+    "ragdoll": 13,
+    "fire": 45,
+    "smoke": 400,
+    "expl": 10,
+    "spark": 2,
+    "tracer": 1,
+    "ring": 1
+   },
+   "nFx": 592,
+   "am": {},
+   "nAm": 0,
+   "heap": 115,
+   "tag": "fight",
+   "fps": 9.6,
+   "p95": 133.3,
+   "dc": 66
+  },
+  {
+   "t": 156,
+   "units": 0,
+   "lost": [
+    260,
+    135
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 1094,
+    "bakeWreck": 118,
+    "crater": 364,
+    "bakeRagdoll": 94,
+    "bakeTurret": 20
+   },
+   "nMarks": 1692,
+   "fx": {},
+   "nFx": 0,
+   "am": {},
+   "nAm": 0,
+   "heap": 153,
+   "tag": "quiet",
+   "fps": 12.2,
+   "p95": 100,
+   "dc": 32
+  },
+  {
+   "t": 217,
+   "units": 0,
+   "lost": [
+    260,
+    135
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 1094,
+    "bakeWreck": 118,
+    "crater": 364,
+    "bakeRagdoll": 94,
+    "bakeTurret": 20
+   },
+   "nMarks": 1692,
+   "fx": {},
+   "nFx": 0,
+   "am": {},
+   "nAm": 0,
+   "heap": 78,
+   "tag": "quiet",
+   "fps": 13.9,
+   "p95": 83.4,
+   "dc": 29
+  },
+  {
+   "t": 279,
+   "units": 0,
+   "lost": [
+    260,
+    135
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 1094,
+    "bakeWreck": 118,
+    "crater": 364,
+    "bakeRagdoll": 94,
+    "bakeTurret": 20
+   },
+   "nMarks": 1692,
+   "fx": {},
+   "nFx": 0,
+   "am": {},
+   "nAm": 0,
+   "heap": 84,
+   "tag": "quiet",
+   "fps": 19.5,
+   "p95": 66.7,
+   "dc": 27
+  },
+  {
+   "t": 341,
+   "units": 0,
+   "lost": [
+    260,
+    135
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 1094,
+    "bakeWreck": 118,
+    "crater": 364,
+    "bakeRagdoll": 94,
+    "bakeTurret": 20
+   },
+   "nMarks": 1692,
+   "fx": {},
+   "nFx": 0,
+   "am": {},
+   "nAm": 0,
+   "heap": 98,
+   "tag": "quiet",
+   "fps": 22.9,
+   "p95": 50.1,
+   "dc": 27
+  }
+ ]
+}

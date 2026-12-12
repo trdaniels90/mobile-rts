@@ -1,0 +1,10 @@
+ok   1 retreat with Auto on: still where sent after 240 s (0 cells off) ["5s mtank#9 guard"]
+ok   2 artillery placed on a position: kept there ["11s arty#9 guard","11s arty#10 guard","11s arty#11 guard"]
+ok   3 guard a spot: kept there []
+ok   4 army moved away from a fight: stays away ["10s mtank#11 guard","26s mtank#12 guard","28s mtank#10 guard","31s mtank#9 guard"]
+BAD  5 manual attack (Auto on): target killed true, then left where it was ["6s mtank#9 guard","6s mtank#10 guard","187s mtank#9 guard/auto","187s mtank#10 guard/auto","191s mtank#9 left its post","192s mtank#10 left its post"]
+BAD  5 manual attack (Auto off): target killed true, then left where it was ["6s mtank#9 guard","6s mtank#10 guard","187s mtank#9 guard/auto","187s mtank#10 guard/auto","191s mtank#9 left its post","192s mtank#10 left its post"]
+BAD  6 Smart Area Attack with Auto on: cleared true, then held ["3s mtank#12 attack","4s mtank#9 attack","7s mtank#9 attack","9s mtank#10 attack","10s mtank#11 attack","11s mtank#12 attack","12s mtank#11 attack","13s mtank#9 guard","13s mtank#10 guard","13s mtank#11 guard","13s mtank#12 guard","195s mtank#9 guard/auto","195s mtank#10 guard/auto","195s mtank#11 guard/auto","195s mtank#12 guard/auto","200s mtank#9 left its post","200s mtank#10 left its post","201s mtank#11 left its post","201s mtank#12 left its post"]
+BAD  7 reinforcements at a rally point the player set: stay there (Auto on) ["17s mtank#10 hunt/auto","17s mtank#11 hunt/auto","17s mtank#12 hunt/auto","17s mtank#13 hunt/auto"]
+ok   8 ambush under a Convoy Screen: holds fire until ordered (fired after null s; 6/6 still hidden; enemy within 4 cells) with Hold Fire
+FAIL

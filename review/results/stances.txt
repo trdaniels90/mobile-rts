@@ -1,0 +1,10 @@
+ok   1 Hold Fire (allies mtank): enemy in reach not shot true, shot at and no answer true, fires when ordered true, stance kept true
+ok   1 Hold Fire (soviets htank): enemy in reach not shot true, shot at and no answer true, fires when ordered true, stance kept true
+ok   1 Hold Fire (rebels militia): enemy in reach not shot true, shot at and no answer true, fires when ordered true, stance kept true
+ok   2 Hold Position (rifle, reach 5 cells, sight 4): enemy out of reach, no move true and no shot true; in reach, fires true; artillery from further, stays true
+ok   3 Aggressive follows further than Guard (9.1 v 3.8 cells from its spot), bounded (sight 5, leash 12.5)
+ok   4 Auto Attack sends the Guard units (4/4) but none on Hold Position or Hold Fire (0/8); base defence pulls none of them (0)
+ok   5 Hold Fire overridden by orders: Attack move fires on the way true, quiet once arrived true; Smart Area Attack assigns 2/2 and fires true
+ok   6 a future unit from data takes all four stances and holds fire {"aggressive":"aggressive","guard":"guard","hold":"hold","holdfire":"holdfire","quiet":true}
+ok   7 no stance for the computer's units (guard) or harvesters (guard); a bad name ignored (guard)
+PASS

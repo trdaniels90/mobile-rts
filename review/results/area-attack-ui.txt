@@ -1,0 +1,9 @@
+ok   1 right-drag: cursor attackArea, 8/8 on Smart Area Attack, targets [22,22,22,22,22,22,23,23]
+ok   2 right-click without a drag: selection cleared (0), no order
+ok   3 right-drag over empty ground: no order changed, "No targets in that area" shown
+ok   4 Esc during the drag: called off, no order
+ok   5 drag ending over the sidebar: order given (8), sidebar untouched (true)
+ok   6 drag with nothing selected: no order
+ok   7 Options: effects standard -> high -> low -> standard ("Battlefield effects: Standard"), lines "Assignment lines: off" -> "Assignment lines: on"
+ok   8 page errors: none
+PASS

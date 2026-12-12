@@ -1,0 +1,483 @@
+{
+ "res": {
+  "units": 100,
+  "seconds": 90,
+  "query": "",
+  "setup": {
+   "factions": [
+    "allies",
+    "soviets"
+   ],
+   "bridge": [
+    1428,
+    1284
+   ]
+  },
+  "fps": 6.8,
+  "p50": 149.9,
+  "p95": 266.6,
+  "p99": 300,
+  "worst": 300,
+  "sim": {
+   "avg": 0.29,
+   "p95": 1.2,
+   "p99": 2.3,
+   "worst": 43.4,
+   "steps": 10380
+  },
+  "drawCalls": {
+   "avg": 41,
+   "p95": 47
+  },
+  "peak": {
+   "t": 96,
+   "units": 75,
+   "lost": [
+    247,
+    132
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 104,
+    "crater": 106
+   },
+   "nMarks": 212,
+   "fx": {
+    "wheel": 20,
+    "frag": 41,
+    "smoulder": 8,
+    "ragdoll": 8,
+    "fire": 23,
+    "smoke": 400,
+    "expl": 10,
+    "ring": 1,
+    "spark": 2,
+    "tracer": 1
+   },
+   "nFx": 514,
+   "am": {
+    "scorch": 14,
+    "blood": 25,
+    "gib": 9,
+    "wreck": 3,
+    "debris": 23,
+    "gear": 2,
+    "body": 2
+   },
+   "nAm": 78,
+   "heap": 100,
+   "tag": "fight",
+   "fps": 10.8,
+   "p95": 116.6,
+   "dc": 41
+  },
+  "after": {
+   "t": 346,
+   "units": 0,
+   "lost": [
+    247,
+    132
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 105,
+    "crater": 109
+   },
+   "nMarks": 216,
+   "fx": {},
+   "nFx": 0,
+   "am": {
+    "wreck": 1
+   },
+   "nAm": 1,
+   "heap": 86,
+   "tag": "quiet",
+   "fps": 20.5,
+   "p95": 66.7,
+   "dc": 50
+  },
+  "errors": []
+ },
+ "snaps": [
+  {
+   "t": 0,
+   "units": 100,
+   "lost": [
+    0,
+    0
+   ],
+   "marks": {
+    "bibDecal": 2
+   },
+   "nMarks": 2,
+   "fx": {},
+   "nFx": 0,
+   "am": {},
+   "nAm": 0,
+   "heap": 74,
+   "tag": "fight",
+   "fps": 3.9,
+   "p95": 300,
+   "dc": 26
+  },
+  {
+   "t": 15,
+   "units": 89,
+   "lost": [
+    21,
+    20
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 46,
+    "crater": 21
+   },
+   "nMarks": 69,
+   "fx": {
+    "wheel": 19,
+    "frag": 55,
+    "smoulder": 14,
+    "fire": 34,
+    "smoke": 229,
+    "ragdoll": 2,
+    "expl": 10,
+    "ring": 1,
+    "spark": 5,
+    "tracer": 3
+   },
+   "nFx": 372,
+   "am": {
+    "scorch": 5,
+    "debris": 3,
+    "body": 3,
+    "blood": 2,
+    "gib": 3,
+    "wreck": 1
+   },
+   "nAm": 17,
+   "heap": 84,
+   "tag": "fight",
+   "fps": 4.6,
+   "p95": 266.7,
+   "dc": 39
+  },
+  {
+   "t": 31,
+   "units": 90,
+   "lost": [
+    67,
+    32
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 67,
+    "crater": 40
+   },
+   "nMarks": 109,
+   "fx": {
+    "wheel": 20,
+    "frag": 34,
+    "smoulder": 9,
+    "fire": 22,
+    "ragdoll": 5,
+    "smoke": 195,
+    "expl": 4,
+    "tracer": 2,
+    "spark": 2
+   },
+   "nFx": 293,
+   "am": {
+    "scorch": 6,
+    "debris": 11,
+    "body": 3,
+    "blood": 5,
+    "gib": 3,
+    "wreck": 2
+   },
+   "nAm": 30,
+   "heap": 116,
+   "tag": "fight",
+   "fps": 5.1,
+   "p95": 233.3,
+   "dc": 40
+  },
+  {
+   "t": 47,
+   "units": 91,
+   "lost": [
+    113,
+    50
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 84,
+    "crater": 54
+   },
+   "nMarks": 140,
+   "fx": {
+    "wheel": 29,
+    "frag": 38,
+    "smoulder": 9,
+    "fire": 25,
+    "ragdoll": 4,
+    "smoke": 400,
+    "turret": 1,
+    "expl": 5,
+    "ring": 1,
+    "tracer": 2,
+    "spark": 2
+   },
+   "nFx": 516,
+   "am": {
+    "debris": 14,
+    "scorch": 9,
+    "body": 2,
+    "blood": 12,
+    "gib": 4,
+    "wreck": 2,
+    "gear": 1
+   },
+   "nAm": 44,
+   "heap": 67,
+   "tag": "fight",
+   "fps": 5.9,
+   "p95": 216.6,
+   "dc": 44
+  },
+  {
+   "t": 63,
+   "units": 81,
+   "lost": [
+    152,
+    78
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 97,
+    "crater": 71
+   },
+   "nMarks": 170,
+   "fx": {
+    "wheel": 18,
+    "frag": 37,
+    "smoulder": 9,
+    "ragdoll": 8,
+    "smoke": 306,
+    "fire": 34,
+    "ring": 1,
+    "expl": 8,
+    "tracer": 1,
+    "spark": 1
+   },
+   "nFx": 423,
+   "am": {
+    "debris": 19,
+    "scorch": 11,
+    "body": 3,
+    "blood": 16,
+    "gib": 4,
+    "wreck": 2,
+    "gear": 1
+   },
+   "nAm": 56,
+   "heap": 124,
+   "tag": "fight",
+   "fps": 8.2,
+   "p95": 166.6,
+   "dc": 43
+  },
+  {
+   "t": 80,
+   "units": 80,
+   "lost": [
+    197,
+    103
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 103,
+    "crater": 88
+   },
+   "nMarks": 193,
+   "fx": {
+    "wheel": 21,
+    "frag": 46,
+    "smoulder": 12,
+    "ragdoll": 8,
+    "fire": 26,
+    "smoke": 400,
+    "expl": 13,
+    "tracer": 1,
+    "spark": 1
+   },
+   "nFx": 528,
+   "am": {
+    "debris": 19,
+    "scorch": 12,
+    "blood": 21,
+    "gib": 7,
+    "wreck": 3,
+    "gear": 2,
+    "body": 2
+   },
+   "nAm": 66,
+   "heap": 161,
+   "tag": "fight",
+   "fps": 9.5,
+   "p95": 150,
+   "dc": 45
+  },
+  {
+   "t": 96,
+   "units": 75,
+   "lost": [
+    247,
+    132
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 104,
+    "crater": 106
+   },
+   "nMarks": 212,
+   "fx": {
+    "wheel": 20,
+    "frag": 41,
+    "smoulder": 8,
+    "ragdoll": 8,
+    "fire": 23,
+    "smoke": 400,
+    "expl": 10,
+    "ring": 1,
+    "spark": 2,
+    "tracer": 1
+   },
+   "nFx": 514,
+   "am": {
+    "scorch": 14,
+    "blood": 25,
+    "gib": 9,
+    "wreck": 3,
+    "debris": 23,
+    "gear": 2,
+    "body": 2
+   },
+   "nAm": 78,
+   "heap": 100,
+   "tag": "fight",
+   "fps": 10.8,
+   "p95": 116.6,
+   "dc": 41
+  },
+  {
+   "t": 159,
+   "units": 0,
+   "lost": [
+    247,
+    132
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 105,
+    "crater": 109
+   },
+   "nMarks": 216,
+   "fx": {},
+   "nFx": 0,
+   "am": {
+    "scorch": 14,
+    "blood": 25,
+    "wreck": 3,
+    "debris": 12,
+    "gear": 1,
+    "gib": 3
+   },
+   "nAm": 58,
+   "heap": 133,
+   "tag": "quiet",
+   "fps": 17.4,
+   "p95": 66.7,
+   "dc": 30
+  },
+  {
+   "t": 221,
+   "units": 0,
+   "lost": [
+    247,
+    132
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 105,
+    "crater": 109
+   },
+   "nMarks": 216,
+   "fx": {},
+   "nFx": 0,
+   "am": {
+    "scorch": 13,
+    "wreck": 3,
+    "blood": 15,
+    "debris": 1
+   },
+   "nAm": 32,
+   "heap": 134,
+   "tag": "quiet",
+   "fps": 22.6,
+   "p95": 50.1,
+   "dc": 28
+  },
+  {
+   "t": 283,
+   "units": 0,
+   "lost": [
+    247,
+    132
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 105,
+    "crater": 109
+   },
+   "nMarks": 216,
+   "fx": {},
+   "nFx": 0,
+   "am": {
+    "wreck": 2,
+    "scorch": 4,
+    "blood": 3
+   },
+   "nAm": 9,
+   "heap": 67,
+   "tag": "quiet",
+   "fps": 18,
+   "p95": 66.7,
+   "dc": 27
+  },
+  {
+   "t": 346,
+   "units": 0,
+   "lost": [
+    247,
+    132
+   ],
+   "marks": {
+    "bibDecal": 2,
+    "scorch": 105,
+    "crater": 109
+   },
+   "nMarks": 216,
+   "fx": {},
+   "nFx": 0,
+   "am": {
+    "wreck": 1
+   },
+   "nAm": 1,
+   "heap": 86,
+   "tag": "quiet",
+   "fps": 20.5,
+   "p95": 66.7,
+   "dc": 50
+  }
+ ]
+}
