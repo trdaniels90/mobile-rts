@@ -34,34 +34,67 @@ const SALVAGE = { pct: [0.05, 0.08, 0.12], cap: 250, win: 60 };
 // the side has without buying (the Allies' drop: tier I comes free with the Airfield, so the node sells tiers II and III); `vet`: unit types
 // that start one veterancy rank up (rank 1, "Veteran"); `unit`: the unit it lets the side train; `salvage`: Salvage Bounty.
 const GEN_TREE = {
+  // The General Rank overhaul (2026-12-12): choices at every rank, 13 a side (the Rebels 14 with the wrecks test's Vehicle Seizure), and
+  // 7 points in a battle, so a general picks about half: one doctrine per rank. `fx` + `units`: a doctrine, the same effects as research
+  // (world.js researchFx keys: hp, sight, train, dmg, selfheal), on those unit types; a flag (`rapid`, `undergr`) is read where it acts.
+  // References only (Allies: technology and air power; Soviets: mass, armour and artillery; Rebels: ambush, salvage, mass infantry,
+  // mobility, reinforcements, improvised siege; no power, aircraft or navy for the Rebels).
   allies: [
     { id: 'observers', rank: 1, name: 'Forward Observers', observers: true, desc: 'The Spy Plane (free with the Airfield) uncovers a wider area (radius 16 instead of 10) and the last stretch of its route.' },
     { id: 'lightarmor', rank: 1, name: 'Light Armor Training', vet: ['ltank'], desc: 'New Light Tanks leave the factory as Veterans (rank 1).' },
+    { id: 'drills', rank: 1, name: 'Combat Drills', fx: { hp: 0.1 }, units: ['rifle', 'hmg', 'rocket', 'sniper', 'marksman'], desc: 'Riflemen, Machine Gunners, Rocket Soldiers, Snipers and Marksmen get 10% more health. Existing and future soldiers.' },
+    { id: 'rangefind', rank: 2, name: 'Laser Rangefinders', fx: { sight: 1 }, units: ['ltank', 'mtank', 'tdest', 'arty', 'ranger'], desc: 'Rangers, tanks, Tank Destroyers and Artillery see 1 cell further.' },
+    { id: 'logistics', rank: 2, name: 'Rapid Logistics', fx: { train: 0.15 }, units: ['ranger', 'ltank', 'mtank', 'tdest', 'arty', 'apc'], desc: 'Vehicles roll out of the War Factory 15% faster.' },
     { id: 'para', rank: 3, tiers: 2, base: 1, name: 'Improved Drop', power: 'para', get desc() { return paraNodeDesc(); } },
     { id: 'airstrike', rank: 3, tiers: 3, name: 'Air Strike', power: 'cas', desc: 'Ground-attack planes from the Airfield hit enemy vehicles. Tier I 1, II 2, III 3 planes.' },
     { id: 'marksman', rank: 3, name: 'Scout Marksman', unit: 'marksman', desc: 'Train the Scout Marksman at the Barracks: a scoped rifle that sees far.' },
+    { id: 'composite', rank: 4, name: 'Composite Armor', fx: { hp: 0.12 }, units: ['mtank', 'tdest'], desc: 'Medium Tanks and Tank Destroyers get 12% more health. Existing and future; damage already taken stays.' },
+    { id: 'aces', rank: 4, name: 'Ace Pilots', vet: ['heli', 'comanche', 'jet'], desc: 'New helicopters and Strike Jets leave the pad as Veterans (rank 1).' },
+    { id: 'fieldcrews', rank: 4, name: 'Mobile Repair Crews', fx: { selfheal: 0.006 }, units: ['ranger', 'ltank', 'mtank', 'tdest', 'arty', 'apc'], desc: 'Vehicles mend 0.6% of their health a second after 8 s without firing or being hit.' },
     { id: 'heavybomb', rank: 5, name: 'Heavy Bombing Run', power: 'bomb', desc: 'Bombers from the Airfield lay heavy bombs along a marked corridor.' },
     { id: 'suppress', rank: 5, name: 'Electronic Suppression', power: 'suppress', desc: 'After a warning, enemy defences in the area stop firing for 12 s.' },
   ],
   soviets: [
     { id: 'assault', rank: 1, name: 'Assault Training', vet: ['rifle'], desc: 'New Rifle Infantry leave the Barracks as Veterans (rank 1).' },
     { id: 'siege', rank: 1, name: 'Siege Training', vet: ['v2rl'], desc: 'New V2 Rocket Launchers leave the factory as Veterans (they still need the Radar Dome).' },
+    { id: 'conscript', rank: 1, name: 'Conscription', fx: { train: 0.2 }, units: ['rifle', 'grenadier', 'hmg', 'flamer', 'rocket'], desc: 'Infantry train 20% faster at the Barracks.' },
+    { id: 'ironwill', rank: 2, name: 'Iron Discipline', fx: { hp: 0.15 }, units: ['rifle', 'grenadier', 'hmg', 'flamer', 'rocket'], desc: 'Riflemen, Grenadiers, Machine Gunners, Flamethrowers and Rocket Soldiers get 15% more health. Existing and future soldiers.' },
+    { id: 'tankdrill', rank: 2, name: 'Tank Crew Drills', vet: ['htank'], desc: 'New Heavy Tanks leave the factory as Veterans (rank 1).' },
     { id: 'barrage', rank: 3, tiers: 3, name: 'Artillery Barrage', power: 'barrage', desc: 'After a 3 s warning, shells fall on the marked area. Tier I 12, II 18, III 24 shells.' },
     { id: 'erepair', rank: 3, tiers: 3, name: 'Emergency Repair', power: 'erepair', desc: 'Your vehicles in the area mend over 6 s. Tier I 30%, II 45%, III 60% of their health.' },
     { id: 'rbat', rank: 3, name: 'Rocket Battery Doctrine', unit: 'rbat', desc: 'Train the Rocket Battery at the War Factory (needs the Tech Center): six rockets rippled at structures.' },
+    { id: 'hulls', rank: 4, name: 'Reinforced Hulls', fx: { hp: 0.1 }, units: ['htank', 'ttank', 'mammoth', 'v2rl', 'rbat'], desc: 'Heavy Tanks, Tesla Tanks, Mammoth Tanks, V2s and Rocket Batteries get 10% more health. Existing and future.' },
+    { id: 'massprod', rank: 4, name: 'Mass Production', fx: { train: 0.15 }, units: ['htank', 'ttank', 'mammoth', 'v2rl', 'btr', 'msam', 'rbat'], desc: 'Vehicles roll out of the War Factory 15% faster.' },
+    { id: 'agitprop', rank: 4, name: 'Agitprop', fx: { dmg: 0.1 }, units: ['rifle', 'grenadier', 'hmg', 'flamer', 'rocket'], desc: 'Loudspeakers and leaflets: your infantry do 10% more damage.' },
     { id: 'carpet', rank: 5, name: 'Carpet Bombing', power: 'bomb', desc: 'Two bombers from the Airfield blanket a marked area.' },
     { id: 'saturate', rank: 5, name: 'Saturation Barrage', power: 'saturate', desc: 'After a 5 s warning, 60 shells fall on a wide area over 20 s: time to get out.' },
   ],
   rebels: [
     { id: 'skirmtrain', rank: 1, name: 'Skirmisher Training', vet: ['skirm'], desc: 'New Skirmishers leave the Vehicle Works as Veterans (rank 1).' },
     { id: 'fieldshop', rank: 1, name: 'Field Workshop', power: 'fieldshop', desc: 'Your vehicles in the area mend 30% of their health over 15 s.' },
-    { id: 'tunnel', rank: 3, tiers: 3, name: 'Tunnel Reinforcements', power: 'tunnel', desc: 'Militia come up out of one of your Route Posts after its 2.2 s cue. Tier I 2, II 3, III 4. Shares the route\'s recharge.' },
+    { id: 'recruit', rank: 1, name: 'Recruitment Drive', fx: { train: 0.25 }, units: ['militia', 'mob', 'rcrew'], desc: 'Militia, Rebel Uprising squads and Rocket Crews train 25% faster.' },
+    { id: 'ambush', rank: 2, name: 'Ambush Cells', vet: ['rcrew'], desc: 'New Rocket Crews leave the Barracks as Veterans (rank 1).' },
+    { id: 'rapid', rank: 2, name: 'Rapid Deployment', desc: 'The Tunnel Network moves faster: units can come out after 1.5 s underground instead of 3, and a tunnel lets them out more than twice as fast.' },
+    { id: 'tunnel', rank: 3, tiers: 3, name: 'Tunnel Reinforcements', power: 'tunnel', desc: 'Militia come up out of one of your tunnels after its 2.2 s cue. Tier I 2, II 3, III 4. They take no places in the network.' },
     { id: 'salvage', rank: 3, tiers: 3, name: 'Salvage Bounty', salvage: true, desc: 'Credits for what you destroy: tier I 5%, II 8%, III 12% of its value, at most $250 a minute.' },
+    { id: 'mobvets', rank: 3, name: 'Hardened Fighters', vet: ['mob'], desc: 'New Rebel Uprising squads leave the Barracks as Veterans (rank 1), and their recruits join at that rank.' },
     { id: 'seize', rank: 3, name: 'Vehicle Seizure', unit: 'salvager', scenario: 'wrecks', desc: 'Train the Salvager at the Barracks: claims abandoned neutral vehicles.' },
-    { id: 'fwdexit', rank: 5, name: 'Forward Exit', power: 'fwdexit', desc: 'A temporary Route Post exit for 45 s where you choose (needs a linked pair). Destroyable; cannot anchor building.' },
+    { id: 'scrapplate', rank: 4, name: 'Scrap Plating', fx: { hp: 0.15 }, units: ['skirm', 'scrapjaw', 'sentinel', 'mortar', 'sandstorm', 'rtruck'], desc: 'Every Rebel vehicle gets 15% more health. Existing and future; damage already taken stays.' },
+    { id: 'undergr', rank: 4, name: 'Underground Repairs', desc: 'Units in the Tunnel Network mend 2% of their health a second while they are underground.' },
+    { id: 'siegecrews', rank: 4, name: 'Improvised Siege', fx: { dmg: 0.15 }, units: ['mortar', 'sandstorm'], desc: 'Mortar Trucks and Sandstorm Launchers do 15% more damage.' },
+    { id: 'fwdexit', rank: 5, name: 'Forward Exit', power: 'fwdexit', desc: 'A temporary tunnel for 45 s where you choose, open on your Tunnel Network: units can come out of it (and go in). Destroyable; cannot anchor building.' },
     { id: 'screen', rank: 5, name: 'Convoy Screen', power: 'screen', desc: 'Up to 4 of your units near the spot are hidden for 5 s, until they fire.' },
   ],
 };
+// Underground Repairs: the share of a unit's health it mends a second underground.
+const GEN_MEND = 0.02;
+// world.js researchFx: a doctrine's effect (fx[key]) for a unit type, when the side has bought it.
+function genFx(team, type, key) {
+  if (!genActive(team) || !team.gen) return 0;
+  let v = 0;
+  for (const n of GEN_TREE[team.faction]) if (n.fx && n.fx[key] && n.units.includes(type) && team.gen.spent[n.id]) v += n.fx[key];
+  return v;
+}
 // Test scenarios (round 3): the abandoned-vehicle prototype (wrecks on the map and Vehicle Seizure in the Rebel tree) only in a battle
 // started with GEN_SCENARIO.wrecks on (a test sets it before newWorld; in a browser, ?scenario=wrecks). genWorld keeps the choice in
 // G.scenario (saved with the battle). A node with `scenario` is left out of the tree without it, for the player, the panel and the AI.
@@ -97,6 +130,7 @@ function spendPoint(team, id) {
   g.pts--; g.spent[id] = (g.spent[id] || 0) + 1;
   g.log.push({ t: Math.round(G.t), id, tier: g.spent[id], rank: g.rank });
   if (n.power && !n.base && g.spent[id] === 1 && GEN.startCharge[n.rank] && POWERS[n.power]) team.powers[n.power] = Math.max(team.powers[n.power] || 0, POWERS[n.power].charge * GEN.startCharge[n.rank]);
+  if (n.fx && n.fx.hp) for (const e of G.entities) if (e.alive && e.kind === 'unit' && e.team === team.id && n.units.includes(e.type)) researchHp(e);   // (existing units too)
   notify(team, 'genspend', n.tiers ? `${n.name} ${genTierName(n, g.spent[id])}` : `${n.name} unlocked`, 1);
   return null;
 }
@@ -154,13 +188,13 @@ function genPowerOk(team, key) {
   if (P.fac || team.faction === 'rebels') return false;   // (the Rebels: no Airfield powers at all)
   return !P.upgrade || hasUpgrade(team, P.upgrade);
 }
-// The building a power charges from ('route': a linked pair of Route Posts).
+// The building a power charges from ('route': a finished Tunnel Network).
 const powerNeeds = (key) => (POWERS[key].needs !== undefined ? POWERS[key].needs : POWERS[key].fac ? null : 'airfield');
 function powerBase(team, key) {
   const n = powerNeeds(key);
   if (!n) return true;
   if (n === 'radar') return hasRadar(team);   // (Radar Sweep: a live Radar Truck)
-  if (n === 'route') { const p = buildingsOf(team.id).find((b) => b.def.route && !b.fwd && b.buildT >= 1 && b.sellT <= 0); return !!(p && routePartner(team, p)); }
+  if (n === 'route') return tunnelsOf(team).some((b) => !b.fwd);   // (a finished Tunnel Network)
   return G.entities.some((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === n && e.buildT >= 1 && e.sellT <= 0);
 }
 const powerTierOf = (team, key) => { const n = genActive(team) && genPowerNode(team, key); return n ? Math.max(1, genTier(team, n.id) + (n.base || 0)) : 1; };
@@ -351,12 +385,10 @@ function genLaunch(team, key, x, y) {
     strikes.push({ kind: 'suppress', team: team.id, x, y, at: G.t + P.warn, dur: P.dur });
   } else if (key === 'tunnel') {
     const p = buildingsOf(team.id).filter((b) => b.def.route && b.buildT >= 1 && b.sellT <= 0 && near(b, CELL * 3)).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
-    if (!p) { say(team.id, 'Pick one of your Route Posts'); return false; }
-    const R = routeOf(team);
-    if (G.t < R.ready) { say(team.id, routeStatus(team, p)); return false; }
-    const n = P.squad[Math.min(P.squad.length, powerTierOf(team, key)) - 1], m = UNIT_DEFS.militia;
-    R.transit.push({ from: p.id, to: p.id, at: G.t + GEN.cue, units: Array.from({ length: n }, () => ({ type: 'militia', hp: m.hp, rank: 0, kills: 0, kw: 0, born: G.t, slots: 1, gen: true })), back: false, blocked: 0, gen: true });
-    p.routeIn = G.t + GEN.cue; R.ready = G.t + ROUTE.cool;   // (the route's own recharge: shared)
+    if (!p) { say(team.id, 'Pick one of your tunnels'); return false; }
+    const R = routeOf(team), n = P.squad[Math.min(P.squad.length, powerTierOf(team, key)) - 1], m = UNIT_DEFS.militia;
+    for (let i = 0; i < n; i++) R.net.push({ n: ++R.n, type: 'militia', hp: m.hp, rank: 0, kills: 0, kw: 0, born: G.t, slots: 1, gen: true, free: true, at: G.t + GEN.cue, go: p.id, from: p.id });   // (free: takes no place)
+    p.routeIn = G.t + GEN.cue;
   } else if (key === 'fwdexit') {
     const d = BUILD_DEFS.route, cx = Math.floor(x / CELL - d.w / 2 + 0.5), cy = Math.floor(y / CELL - d.h / 2 + 0.5);
     if (!fwdSpotOk(team, cx, cy)) { say(team.id, 'Cannot open an exit there'); return false; }

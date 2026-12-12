@@ -6007,6 +6007,117 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
 - **Measured:** clicks at five map points put the screen's centre on the aimed point (0 px off) at 1280x720 and after a resize to
   1920x1080; cards in view unchanged (11). A full-width square was also tried: 187x187 at 1280x720, one card row fewer (10).
 
+## The Sentinel moves to the Rebels (2026-12-12, not released, both modes; Rebel expansion)
+
+- **Taylor:** "the Sentinel belongs to the Rebel faction", "no replacement AA for allies yet, the rebel one should shoot ground
+  units also mostly strongest against infantry". The Allies lose it (no replacement); their computer and research list drop it.
+- **Now (data.js `sentinel`):** Rebels, Vehicle Works + Operations Compound, $700, 220 light, speed 74. Twin machine guns (SA 9 x3
+  every 0.9 s, 130 px, a little splash) and a lighter flak burst at aircraft (12 x2 every 0.6 s, 160 px; was 18 x2 / 0.5 s, 175).
+  Interception is built in (`intercept.always`): one try every 3 s, 60%, 90 px, each unit saved once every 1.5 s. Interceptor
+  Tuning (`escort`, now Rebel research at the Vehicle Works, $800, needs the Operations Compound): every 2.2 s, 80% (`intercept.up`).
+  Still only missiles and rockets aimed at units.
+- **Look:** an original six-wheeled gun truck (models.js `sentinelRbHull`, `sentinelRbTurret`): twin guns on a pedestal over the
+  cab behind a rust shield, a salvaged dish on a pole, sandbags, generator, cable reels. The old tracked hull is kept unused.
+- **Computer:** Rebels build two with the army, three once the enemy flies; researches Interceptor Tuning after the Rocket Rack.
+- **Saves:** the ids stay `sentinel` and `escort`, so old saves load; an old Allied save keeps its Sentinels (they fight, and
+  intercept, as Rebel ones) but cannot build more; its `escort` research has no effect now (researchFx checks the faction).
+- **Measured** (`tools/sim/rebel-expansion.js <repo> sentinel`, 4 seeds): 6 Rocket Soldiers on 4 armoured targets for 30 s land
+  3962 damage; with 1 Sentinel 3745 (6.5 of 10 tries hit), 2: 3572, 2 tuned: 3409. One Sentinel beats 5 Rifle Infantry (4/4,
+  14% health left; a Skirmisher loses 0/4); it loses to a Light Tank and to an Allied helicopter (not a tank, not the AA).
+
+## Sandstorm Launcher (2026-12-12, not released, both modes; Rebel expansion)
+
+- **Taylor's brief:** a Rebel long-range missile truck, original art, distinct from the Soviet V2 and not making it obsolete.
+- **Values (data.js `sandstorm`):** $1200, 24 s, Vehicle Works + Operations Compound + Service Depot. 170 light, speed 44, turns
+  slowly (no turret: `fixed`). Sets up 3 s (V2 1.5), packs 2 s. One missile every 13 s (V2 7): 220 HE (V2 240), range 380 (V2 340),
+  dead zone 150 px (`minRange`), spread 46 (V2 12), blast 54 px (V2 30) with `falloff` 0.6 (40% at the edge; V2 85%), and soldiers
+  within 70% of the blast set on fire (`burn`, world.js setOnFire). The missile flies slower and higher (`proj: 'scud'`).
+- **Dead zone (world.js):** `acquire` skips targets inside a weapon's `minRange`; `engage` on one: ordered at it, the unit backs off
+  to minRange + 2 cells (a passable spot round the line from the target) and fires; otherwise it lets it go.
+- **Interception (world.js `lobIntercept`):** at three quarters of a V2's or Sandstorm's flight, the first hostile Sentinel within
+  1.5 x its interception radius of the landing point, off cooldown, has one try at half its chance (30%; 40% tuned). This also
+  touches the V2 (only Rebel Sentinels can do it).
+- **Look:** models.js `sandstormModel` (three-axle truck, square cab with a sand tarp, spare tyre, rust blast plate; a fat sand
+  missile with a chequered band on a lattice erector that stands nearly upright; outriggers down when raised). The flying missile
+  is drawn bigger and sand-coloured (ui.js drawShot); bigger launch flash and smoke, shake, a ring of fires and dust at impact.
+- **Computer:** the Rebels keep 2 (3 against infantry-heavy or turtling enemies) once they can build it.
+- **Measured** (`tools/sim/rebel-expansion.js <repo> sandstorm`, 4 seeds, same money: 2 Sandstorms v 3 V2s shelling unarmed
+  targets from 320 px): 12 Rifle Infantry cleared in 52 s (V2s 80 s); 6 light vehicles 36 s (39 s); 4 Medium Tanks 46 s (25.5 s);
+  an Allied War Factory 33 s (11 s). Two Sentinels under two Sandstorms for 90 s shot down 4.8 of 14 tries.
+
+## Rebel Uprising: a squad infantry unit (2026-12-12, not released, both modes; Rebel expansion)
+
+- **Taylor's brief:** an original squad unit, about 5 growing to about 10, one selection, members fight and fall on their own,
+  shared veterancy, improvised guns and fire, optional weapon research, good against structures and soft targets, weak to
+  anti-infantry, area damage and aircraft, and never impossible to wipe out.
+- **How (world.js "Squads"):** members are ordinary soldiers (`mob`) with `u.sq`, tied to a plain record in `G.squads`
+  ({ team, type, kw, rank, growT, emptyT }; saved with the game, `sq` rides through snapshots and Route Post records). One finished
+  order is a squad: `spawnUnit` wraps the old body (`spawnOne`) and `squadForm` adds `squad.n - 1` mates beside it with its
+  orders. `ui.js select` expands any member to the whole squad (click, box, groups). `updateSquads` (host, once a frame, one pass
+  over the entities): with 2 or more left, under `max`, and no member hit or firing for `calm` s, one recruit every `grow` s beside
+  a random member, with its orders and the squad's rank; a record with no member (not even underground) for 2 minutes is dropped.
+  Kills count for the squad against its price (`squadKill`); every member takes the rank. `crowd` 1.6: splash and blasts hit a
+  member 1.6 times as hard. Fire bottles (`molotov`, world.js engage): against a structure or ground vehicle a fighter closes to
+  70 px and throws one (grenade flight, FIRE, splash 18, sets soldiers alight: grenadeBlast `burn`).
+- **Values (provisional):** $500, 10 s, Barracks + Operations Compound; per fighter 45 hp, speed 34, rifle 7 x3 / 1.3 s, 110 px
+  (the Militia's), bottle 24 every 6 s; n 5, max 10, grow 18 s, calm 8 s. Arm the Uprising (`armup`, Barracks, $600): +25% damage
+  (research fx `dmg`, world.js damage, squads only).
+- **Look:** the grenadier's poses for the Rebels (models.js infModel `UP`): red bandana, dust scarf, shirt of the side's colour,
+  jeans, a bag of bottles, an old wooden rifle; throwing, a lit bottle.
+- **Computer:** now and then a squad from the Barracks (12% of infantry picks, 25% against a turtle), at most 3; researches Arm the
+  Uprising once it has two fighters.
+- **Measured** (`tools/sim/rebel-expansion.js <repo> uprising`, 4 seeds): 5 fighters v 5 Rifle Infantry lose 0/4 (6 Militia win 4/4;
+  with Arm the Uprising 3/4); beat a Ranger 4/4 and 3 Grenadiers 4/4; grown to 10 beat a Light Tank 4/4 (35 s), lose to an
+  Artillery 0/4 and 10 Rifle Infantry 0/4; 5 lose to a Medium Tank. An Allied Power Plant falls in 39 s (6 Militia 90 s). 8 grown
+  squads and 80 rifles: 2.4 ms a simulation step; squad upkeep 0.002 ms.
+
+## Tunnel Network: the Route Posts' overhaul (2026-12-12, both modes; Rebel expansion)
+
+Taylor's brief: a visible rotating machine gun on top (ground only, good against infantry and light vehicles, weak against tanks, no power);
+all standard Rebel units in, vehicles included; one shared network of about 10 places with heavier costs for big vehicles; no duplication,
+blocked exits handled, no cooldown resets, units kept while one tunnel stands, a clear rule for the last one; a panel; research ideas
+evaluated; AI use. The building keeps its id `route` (saves, replays, AI, art), shown as "Tunnel Network".
+
+- **Network** (world.js "Tunnel Network", data.js `ROUTE`): every finished tunnel of a side opens on `team.route.net`, a list of records
+  (one per unit: type, health and max health, rank, kills, squad, reload end times, Salvage Repairs timer). `cap` 10 places (`more` +6
+  with Expanded Network); infantry 1, vehicles 2, `tunnel: 3` (Scrapjaw, Sandstorm) or heavy armour 3. A unit may come out `travel` 3 s
+  after going in. `commandTunnelOut(team, post, 'all' | [n...])` queues records at a tunnel (`r.go`); the tunnel lets one out every `gap`
+  0.35 s on the first free cell within 2 of its footprint, front first. No free cell: `R.blk[post]` (EXIT OBSTRUCTED on the panel, EVA
+  once) and they wait underground. `commandTunnelHold` takes a queued record back. Both are netcore COMMANDS.
+- **Rules:** a record leaves the list once (emerge or lost), so nothing is doubled. Reload kept as end times (`cdEnd`, `cd2End`). A tunnel
+  destroyed: its queue goes back underground. The last tunnel gone (finished, going up or being sold): everyone underground is lost (stats
+  lost, EVA). Selling the last finished tunnel: the network empties at it first (no trip wait). Side beaten: all lost. Max 4 tunnels
+  (a Forward Exit not counted). Old saves: a Route Post gather or transfer becomes records queued at their exit (`routeOf` migrates).
+- **Gun:** `weapon` on BUILD_DEFS.route, warhead `TMG` (inf 1, light 0.4, heavy 0.1), 12 x 4 every 1.1 s, range 150; fired by
+  updateBuilding like any defence (not `defense`: it builds in the structure queue). Model: models.js `tunnelGunModel`, a turning head
+  (`HEADS.route`, pivot on the roof, x 24 y 9 z 16); the cameo stamps it on. Measured (tools/sim/rebel-expansion.js tunnel, unkillable
+  targets): 21.6 dps on infantry, 17.2 on a Ranger, 4.3 on a Medium Tank; a lone tunnel beats 2 Rangers 4/4, 5 Riflemen 2/4, loses to one
+  Light Tank.
+- **Research** (at a tunnel): Expanded Network $800 (+6 places, needs the Operations Compound), Heavy Gun Mount $600 (+35% gun damage),
+  Fortified Entrances $600 (tunnels take 25% less damage). Evaluated: Rapid Deployment and Underground Repairs became General Rank
+  doctrines (rank 2 and 4); Surprise Offensive was left out (Tunnel Reinforcements and Forward Exit already cover it).
+- **Panel** (ui.js openTunnel, TUNNEL n/cap on a selected tunnel): every record with picture, rank, health, places and state; DEPLOY HERE /
+  HOLD; EVACUATE ALL HERE; places bar; this tunnel's health and EXIT OBSTRUCTED. A guest reads its own side's `routeView` (netcore `s.rt`).
+- **AI** (ai.js aiRoute): home and forward tunnels as before; a group musters at home and goes in with `to` = the forward tunnel (they come
+  out there and hunt); hurt units (under 35%) near the forward tunnel go home underground; a raid on its base (4+ raiders) calls everyone
+  out at home (at most once a minute). Researches Fortified Entrances, Expanded Network, Heavy Gun Mount. 20-minute hard AI runs: groups
+  of 5 to 16 sent forward every 20 to 60 s, withdrawals of hurt units, no recall loops.
+- Older route tests (tools/sim/rebels.js, rebels-drop.js, rebel-routes.js, server-rebels.js route parts, generals.js tunnel parts) test the
+  linked pair and are superseded by `tools/sim/rebel-expansion.js tunnel`.
+
+## General Rank overhaul (2026-12-12, both modes; Rebel expansion)
+
+- Choices at every rank 1 to 5, 13 a side (the Rebels 13 plus Vehicle Seizure in the wrecks test); still 7 points a battle (ranks 2-4 one
+  each, rank 5 three), so a general takes about half. Rebels: no power, aircraft or navy powers (ambush, salvage, mass infantry, mobility,
+  reinforcements, improvised siege).
+- New node kinds: `fx` + `units` (doctrines, read by world.js researchFx through rank.js genFx: hp, sight, train, dmg, selfheal; hp applies
+  to existing units on purchase), and flags read where they act (`rapid`: trip 1.5 s, exit gap 40%; `undergr`: 2% health a second
+  underground, GEN_MEND). damage() now applies the `dmg` fx to every unit attacker (was squads only).
+- Panel: "General's Command" board (ui.js genFill, style.css `.gr-panel.cmd`): a band per rank with an insignia plate (stars, RANK I-V,
+  title, LOCKED / n TAKEN), the choices across; the dossier of the selected choice on the right; narrow screens keep rank tabs (I-V).
+- AI: AI_GENERAL lists one doctrine per rank in order, then the capstones. Icons: genicons.js cases for each new id.
+- Tests: `node tools/sim/rebel-expansion.js <repo> general`. tools/sim/generals-ui.js expects the old 1/3/5 layout.
+
 ## Battlefield aftermath and Smart Area Attack (2026-12-12, branch `claude/aftermath-smart-attack`, not released, both modes)
 
 Built from the owner's brief "Combat Controls & Battlefield Detail Update", on its own branch from 1e4e48c (the PC radar build).
