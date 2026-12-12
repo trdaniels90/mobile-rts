@@ -968,6 +968,12 @@ void main() {
     if (etcExt === undefined) etcExt = gl.getExtension('WEBGL_compressed_texture_etc') || null;
     const rgba = RES_RGBA;
     if (!etcExt && !rgba) return;
+    // A baked HD ground (grounds-hd/, Copper Bluffs: src.k 2 pixels per world pixel) stays in art.js's tiles, which read it at
+    // its own k. The resident sheets below take a sheet as 1 pixel per world pixel: on a 2x sheet they drew its top-left
+    // quarter at twice the size, so the river and its banks showed in the wrong places (water under the bases, the bridge
+    // on dry grass, the crags out of place; 2026.12.12.1 on computers with HD graphics). The source branch (18d672b) also
+    // keeps a computer's HD ground in tiles; its 2x resident path for phones was not brought over.
+    if ((src.k || 1) > 1) return;
     const per = src.per, SH = src.SH, total = per * per, g = G, id = validMap(G.mapId);
     const R6 = S.res = { state: 'building', rgba, g, per, SH, total, done: 0, sheets: new Array(total), dims: new Array(total), over: new Map(), markAt: 0, redo: [], folding: 0, lastFold: 0, t0: performance.now() };
     const key = (i) => new URL('etc/' + id + '/' + i + '.etc' + src.q, location.href).href;

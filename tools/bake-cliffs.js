@@ -36,22 +36,31 @@ const ONLY = process.env.ONLY || '', base = HDK > 1 ? 'cliffs-hd' : 'cliffs', ou
       + JSON.stringify([VIEW, VK, CLIFF_UP, CLIFF_TOP, CLIFF_SL, CLIFF_SDX, CLIFF_SDY, CELL]);
     const maps = {};
     for (const id of Object.keys(MAPS)) if (MAPS[id].rows) { newWorld('allies', 'hard', 1, 0, false, id); if (G.cliff && G.cliff.some((v) => v)) maps[id] = { key: groundKey(G) }; }
-    return { src, maps };
+    const tp = Object.keys(maps).filter((id) => typeof tpackMap === 'function' && tpackMap(id));
+    return { src, maps, tp };
   });
   const code = crypto.createHash('sha1').update(info.src).update(String(QUALITY) + SHEET + BLOCK + (HDK > 1 ? 'k' + HDK : '')).digest('hex').slice(0, 16);
+  // The terrain pack's maps (art.js tpackMap: Copper Bluffs) draw with artwork that never loads over file://, so a bake or a key
+  // made here would be the wrong look under a key play never computes (2026.12.12.1 shipped exactly that: Copper Bluffs' baked
+  // ground and crags replaced, its crags made in play as plain blocks). Without BASE they are held: files and manifest entry
+  // kept, left out of --check. Bake one with BASE=<http url of the repo> ONLY=<map>; tools/sim/terrain-bakes.js checks them.
+  const HELD = process.env.BASE ? [] : info.tp.filter((id) => !ONLY || id === ONLY);
+  if (HELD.length && ONLY) throw new Error(ONLY + ' uses the terrain pack: bake it with BASE=<http url of the repo> ONLY=' + ONLY);
+  if (HELD.length) console.log('held (terrain pack, needs BASE=<http url> ONLY=<map>):', HELD.join(', '));
   if (flag === '--check') {
     let old = null;
     try { old = JSON.parse(fs.readFileSync(path.join(outDir, 'manifest.json'), 'utf8')); } catch (_) {}
-    const stale = !old || old.code !== code || Object.keys(info.maps).length !== Object.keys(old.maps).length || Object.keys(info.maps).some((id) => !old.maps[id] || old.maps[id].key !== info.maps[id].key);
+    const stale = !old || old.code !== code || Object.keys(info.maps).length !== Object.keys(old.maps).length || Object.keys(info.maps).some((id) => !HELD.includes(id) && (!old.maps[id] || old.maps[id].key !== info.maps[id].key));
     console.log(stale ? `${HDK > 1 ? 'cliffs-hd' : 'cliffs'} STALE: run node tools/bake-cliffs.js <repo>${HDK > 1 ? ' --hd' : ''}` : `${HDK > 1 ? 'cliffs-hd' : 'cliffs'} up to date`);
     await b.close(); process.exit(stale ? 1 : 0);
   }
   let prev = null; try { prev = JSON.parse(fs.readFileSync(path.join(root, base, 'manifest.json'), 'utf8')); } catch (_) {}
   if (ONLY) { if (!info.maps[ONLY]) throw new Error('no map with crags ' + ONLY); fs.rmSync(path.join(outDir, ONLY), { recursive: true, force: true }); }
-  else fs.rmSync(outDir, { recursive: true, force: true });
+  else if (!HELD.length) fs.rmSync(outDir, { recursive: true, force: true });
+  else if (fs.existsSync(outDir)) for (const f of fs.readdirSync(outDir)) if (!HELD.includes(f)) fs.rmSync(path.join(outDir, f), { recursive: true, force: true });
   let total = 0;
   for (const id of Object.keys(info.maps)) {
-    if (ONLY && id !== ONLY) continue;
+    if ((ONLY && id !== ONLY) || HELD.includes(id)) continue;
     const dir = path.join(outDir, id); fs.mkdirSync(dir, { recursive: true });
     // Every crag, trimmed, packed into shelves: the cells a BLOCK x BLOCK cell region at a time (so a sheet covers one part
     // of the map), tallest first within a region; a new sheet when SHEET px high is reached.
@@ -96,6 +105,7 @@ const ONLY = process.env.ONLY || '', base = HDK > 1 ? 'cliffs-hd' : 'cliffs', ou
     info.maps[id].files = res.files.length;
     console.log(id, res.files.length, 'sheets,', res.pics.length / 8, 'crags,', (res.px * 4 / 1e6).toFixed(1), 'MB decoded,', (sz / 1e6).toFixed(2), 'MB of files');
   }
+  for (const id of HELD) { if (prev && prev.maps[id]) info.maps[id] = prev.maps[id]; else delete info.maps[id]; }   // (held: as they were)
   if (ONLY && prev) fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify({ ...prev, maps: { ...prev.maps, [ONLY]: { ...info.maps[ONLY], code } } }));
   else fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(HDK > 1 ? { code, k: HDK, maps: info.maps } : { code, maps: info.maps }));
   console.log('total', (total / 1e6).toFixed(2), 'MB; code', code);

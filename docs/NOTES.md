@@ -5971,3 +5971,21 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
   public configuration, a Rebels v Soviets battle starts on both phones, a 2 v 2 room keeps `rebels`). Not tested: an online
   team battle with the Rebels played through, and anything on a physical phone (the iPhone kit of Round 27 was never run).
 - **Bakes:** every bake was rebaked for the release (the bake code hash covers models.js, which the Rebel models changed).
+
+## Copper Bluffs hotfix: water and cliffs (2026-12-12, version 2026.12.12.3, owner: "update both builds with that fix")
+
+- **Symptom (2026.12.12.1 and .2, computers with HD graphics):** broad water under the bases and across dry land, the bridge on
+  dry grass, trees and units "in water"; the crags plain green-topped blocks. The simulation was right all along (`G.terr`,
+  pathing, placement, the bridge: `tools/sim/bluffs.js` 53 ok, unchanged).
+- **Cause 1, the water:** Copper Bluffs' HD ground is baked at 2 px per world px (`grounds-hd/`, `src.k` 2). gl.js `resStart`
+  (the resident ground sheets; on computers `RES_RGBA`) took every sheet as 1x and drew its top-left quarter at twice the size.
+  The source branch (`claude/ra2-terrain-integration`, 18d672b) had k-aware code there (and a computer returned for k > 1); the
+  port into the private build (4df78c8) left it out. Fix: `resStart` returns for `src.k > 1`, so the HD ground stays in
+  art.js's tiles, which read it at its own k (as the source did on computers). Phones with HD ground get tiles too.
+- **Cause 2, the cliffs:** the release's "every bake rebaked" ran `bake-ground.js` and `bake-cliffs.js` over `file://`, where the
+  terrain pack's artwork never loads: Copper Bluffs' ground and crags were baked plain under key `d3aa908a`, which play never
+  computes (play: ground `eb54fb7d`, crags `c7182481`). So the standard ground was painted live and both crag sets were made in
+  play without their pictures. Fix: the approved bakes from 750992b (the private build) restored with their manifest entries.
+- **Guard:** both bake tools now hold terrain-pack maps (art.js `tpackMap`) unless `BASE=<http url> ONLY=<map>`: files and
+  manifest entry kept, left out of `--check`. Test: `tools/sim/terrain-bakes.js` (keys against play, crag sheets loaded, no 2x
+  resident ground, drawn water against `G.terr` at the starts and bridges, every map, HD off and on); FAILs on 2026.12.12.2.
