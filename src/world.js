@@ -268,8 +268,12 @@ function hgtAt(x, y, noDig) {   // (noDig: the ground before any crater was dug)
   return (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty;
 }
 // The ground height a unit or structure stands on (aircraft in the air: none of these rules).
+// standHCache: set for the length of one calculation in which nothing moves (smartattack.js saaMemoRun: a big order asks for
+// every unit's distance to every target), so each height is worked out once. null at every other time.
+let standHCache = null;
 function standH(e) {
   if (!G.hgt || !e || e.x === undefined || (e.kind === 'unit' && isAirborne(e))) return null;
+  if (standHCache) { let v = standHCache.get(e); if (v === undefined) standHCache.set(e, (v = e.kind === 'bld' ? hgtAt((e.cx + e.w / 2) * CELL, (e.cy + e.h / 2) * CELL) : hgtAt(e.x, e.y))); return v; }
   return e.kind === 'bld' ? hgtAt((e.cx + e.w / 2) * CELL, (e.cy + e.h / 2) * CELL) : hgtAt(e.x, e.y);
 }
 // Moving along (mx, my) from (x, y): uphill slower (to 65%), downhill a little faster (to 112%).

@@ -182,9 +182,9 @@ T.unreachable = () => {
     const land = addUnit('ltank', G.teams[1], shore.x + 30, shore.y + 10); setGuard(land, land.x, land.y); land.hp = land.maxHp = 1e6;
     // swept: the ship only, so the rifleman must go for it; then the land target is added to the area by a second sweep
     const res = commandAreaAttack([u], [ship]);
-    const A = u.order.area; if (A) { A.ids.push(land.id); A.worth[land.id] = 1; A.x0 = Math.min(A.x0, land.x - 50); A.y0 = Math.min(A.y0, land.y - 50); A.x1 = Math.max(A.x1, land.x + 50); A.y1 = Math.max(A.y1, land.y + 50); }
+    const A = saaOf(u); if (A) { A.ids.push(land.id); A.worth[land.id] = 1; A.x0 = Math.min(A.x0, land.x - 50); A.y0 = Math.min(A.y0, land.y - 50); A.x1 = Math.max(A.x1, land.x + 50); A.y1 = Math.max(A.y1, land.y + 50); }
     const d0 = distTo(u, ship); step(${12});
-    return { res: res.assigned, gaveUp: u.order.target !== ship, onLand: u.order.target === land, banned: !!(u.saaBan && u.saaBan[ship.id]), d0: Math.round(d0) }; })()`);
+    return { res: res.assigned, gaveUp: u.order.target !== ship, onLand: u.order.target === land, banned: !!(u.saaBan && u.saaBan.t[ship.id]), d0: Math.round(d0) }; })()`);
   results.unreachable = r;
   check(!r.noWater && r.res === 1 && r.gaveUp && r.d0 > 150, `12 unreachable target: given up after no progress (banned ${r.banned}), then ${r.onLand ? 'the reachable one' : 'holding'} (ship ${r.d0} px off shore)`);
 };
@@ -280,6 +280,110 @@ T.determinism = () => {
   const x = once(), y = once();
   results.determinism = { same: x.first === y.first, sameAfter: x.after === y.after };
   check(x.first === y.first && x.after === y.after, '20 determinism: two fresh runs give the same assignments and the same battle 20 s on');
+};
+// The order's cost by size (review Round 2, section 18): mixed armies of n a side, the order given 12 times over (each a full
+// re-share of every unit); the median, and the first (cold: before the engine has compiled the scoring). Target: an ordinary
+// command (up to 50 a side) well under a 16 ms frame; the largest (150 a side, 22,500 pairs) near it.
+T.orderCost = () => {
+  const r = world({ map: 'lake' })(`(() => {
+    const kinds = ['mtank', 'rifle', 'rifle', 'rocket', 'arty', 'grenadier', 'ranger', 'rifle', 'ltank', 'rocket'], out = {};
+    for (const n of [10, 25, 50, 100, 150]) {
+      for (const u of G.entities) if (u.kind === 'unit') u.alive = false; G.entities = G.entities.filter((e) => e.alive);
+      const a = [], e = [];
+      for (let i = 0; i < n; i++) a.push(...place(kinds[i % 10], 0, 1, -220 - (i % 10) * 14, -100 + Math.floor(i / 10) * 14));
+      for (let i = 0; i < n; i++) e.push(...place(kinds[(i + 3) % 10], 1, 1, 160 + (i % 10) * 14, -100 + Math.floor(i / 10) * 14));
+      const ts = []; let assigned = 0;
+      for (let k = 0; k < 12; k++) { const reps = n <= 25 ? 20 : n <= 50 ? 5 : 1; const t0 = Date.now(); for (let q = 0; q < reps; q++) assigned = commandAreaAttack(a, e).assigned; ts.push((Date.now() - t0) / reps); }
+      const first = ts[0]; ts.sort((x, y) => x - y);
+      out[n] = { assigned, first: +first.toFixed(2), median: +ts[6].toFixed(2), worst: +ts[11].toFixed(2) };
+    }
+    return out; })()`);
+  results.orderCost = r;
+  check(r[50].median < 8 && r[150].median < 40, `18 the order's cost (ms: median of 12, first, worst): ${Object.entries(r).map(([n, x]) => `${n} v ${n}: ${x.median} (${x.first}, ${x.worst})`).join('; ')}`);
+};
+// ---- Review Round 2, section 9 ----
+// A In reach but never able to fire (a synthetic jam: the gun's reload never ends, as a cliff in the way or a target inside a
+//   minimum range would have it): each target is given up after SAA.stuck s, and with none left the order ends. Bounded.
+T.blockedInReach = () => {
+  const r = world()(`(() => { const a = place('mtank', 0, 1, -40, 0), e = place('ltank', 1, 3, 30, 0); for (const x of e) { x.hp = x.maxHp = 1e6; x.def = Object.assign({}, x.def, { weapon: null }); x.order.hold = true; }
+    const res = commandAreaAttack(a, e); const u = a[0]; const seen = new Set(); let ended = null;
+    for (let i = 0; i < 60 * 30 && ended === null; i++) { u.cd = 1e9; update(1 / 30); if (u.order.area && u.order.target) seen.add(u.order.target.id); if (!u.order.area) ended = +(i / 30).toFixed(1); }
+    return { assigned: res.assigned, tried: seen.size, ended, bans: u.saaBan ? Object.keys(u.saaBan.t).length : 0, order: u.order.type, bound: 3 * (SAA.stuck + 1) + 2 }; })()`);
+  results.blockedInReach = r;
+  check(r.assigned === 1 && r.tried === 3 && r.ended !== null && r.ended <= r.bound && r.order === 'guard', `A in reach but unable to fire: tried all ${r.tried} targets, ${r.bans} banned, the order ended after ${r.ended} s (bound ${r.bound} s), then ${r.order}`);
+};
+// A A target that comes inside an artillery piece's minimum range after the order: fired on or given up, never stuck.
+T.insideMinRange = () => {
+  const r = world()(`(() => { UNIT_DEFS.artyMin = Object.assign({}, UNIT_DEFS.arty, { type: 'artyMin', factions: [], speed: 0, weapon: Object.assign({}, UNIT_DEFS.arty.weapon, { minRange: 120 }) });
+    const a = place('artyMin', 0, 1, -40, 0), e = place('rifle', 1, 1, 150, 0); e[0].hp = e[0].maxHp = 1e6; e[0].def = Object.assign({}, e[0].def, { weapon: null }); e[0].order.hold = true;
+    const res = commandAreaAttack(a, e); step(4); const firedFar = e[0].hp < 1e6; e[0].x = a[0].x + 50; const hp1 = e[0].hp; let ended = null;
+    for (let i = 0; i < 40 * 30 && ended === null; i++) { update(1 / 30); if (!a[0].order.area) ended = +(i / 30).toFixed(1); }
+    const only = place('artyMin', 0, 1, -40, 80), n2 = place('rifle', 1, 1, 10, 80); const r2 = commandAreaAttack(only, n2);
+    return { assigned: res.assigned, firedFar, hurtNear: e[0].hp < hp1, ended, r2, order2: only[0].order.type + (only[0].order.area ? '/area' : '') }; })()`);
+  results.insideMinRange = r;
+  check(r.assigned === 1 && r.firedFar && (r.ended !== null || r.hurtNear), `A a target that came inside the minimum range: ${r.hurtNear ? 'still fired on' : 'not fired on'}, the order ${r.ended !== null ? 'ended after ' + r.ended + ' s' : 'goes on, firing'} (no stuck state)`);
+  check(r.r2.assigned === 0 && r.r2.kept === 1 && !/area/.test(r.order2), `A/D artillery with its only target inside its minimum range and no way to step back: not assigned (${JSON.stringify(r.r2)}), order ${r.order2}`);
+};
+// B A ban lasts for its unit in its engagement only: a new order on the same target starts clean.
+T.banScope = () => {
+  const r = world()(`(() => { const a = place('mtank', 0, 1, -40, 0), e = place('ltank', 1, 2, 30, 0); for (const x of e) { x.hp = x.maxHp = 1e6; x.def = Object.assign({}, x.def, { weapon: null }); x.order.hold = true; }
+    const u = a[0]; commandAreaAttack(a, e); const A1 = u.order.area; for (let i = 0; i < 12 * 30; i++) { u.cd = 1e9; update(1 / 30); }
+    const ban1 = u.saaBan ? { a: u.saaBan.a, n: Object.keys(u.saaBan.t).length } : null, first = e.find((x) => u.saaBan && u.saaBan.t[x.id]);
+    const res = commandAreaAttack(a, [first]); const A2 = u.order.area;
+    return { A1, A2, ban1, again: res.assigned, target: u.order.target === first, banNow: u.saaBan, validNow: saaValid(G.saa[A2], u, first) }; })()`);
+  results.banScope = r;
+  check(r.ban1 && r.ban1.a === r.A1 && r.ban1.n >= 1 && r.again === 1 && r.target && r.A2 !== r.A1 && r.banNow === null && r.validNow, `B ban scope: banned in engagement ${r.A1} (${r.ban1 && r.ban1.n}); a new order (engagement ${r.A2}) takes the same target again, no ban carried over`);
+};
+// C A unit with two weapons (Mammoth Tank: cannon, and rockets that also reach the air): its second weapon may fire at what is
+//   in its own reach, but the unit's target stays one of the designated ones, and when they are dead it holds: no pursuit.
+T.secondary = () => {
+  const r = world({ faction: 'soviets' })(`(() => { const a = place('mammoth', 0, 2, -60, 0), e = place('ltank', 1, 2, 60, 0); for (const x of e) x.order.hold = true;
+    const by = place('rifle', 1, 1, -60, 110); by[0].hp = by[0].maxHp = 1e6; by[0].order.hold = true; by[0].def = Object.assign({}, by[0].def, { weapon: null });   // (not designated, within the rockets' reach)
+    const far = place('ltank', 1, 1, 60, 400); far[0].hp = far[0].maxHp = 1e6; far[0].order.hold = true; far[0].def = Object.assign({}, far[0].def, { weapon: null });   // (not designated, out of reach)
+    const ids = new Set(e.map((x) => x.id)); commandAreaAttack(a, e); let stray = 0, maxOff = 0; const at = a.map((u) => ({ x: u.x, y: u.y }));
+    for (let i = 0; i < 40 * 30; i++) { update(1 / 30); for (const u of a) { if (u.order.type === 'attack' && !ids.has(u.order.target.id)) stray++; } }
+    a.forEach((u, i) => { maxOff = Math.max(maxOff, Math.hypot(u.x - far[0].x, u.y - far[0].y)); });
+    return { dead: e.every((x) => !x.alive), stray, orders: a.map((u) => u.order.type + (u.order.area ? '/area' : '')), bystanderHurt: by[0].hp < 1e6, farHurt: far[0].hp < 1e6, nearestToFar: Math.round(Math.min(...a.map((u) => Math.hypot(u.x - far[0].x, u.y - far[0].y)))) }; })()`);
+  results.secondary = r;
+  check(r.dead && r.stray === 0 && r.orders.every((o) => o === 'guard') && !r.farHurt && r.nearestToFar > 250, `C secondary weapons (Mammoth Tank): the designated targets destroyed, the order never moved to another target (${r.stray} steps astray), then ${r.orders[0]}; the enemy out of reach was not pursued (still ${r.nearestToFar} px away, unhurt); the one inside the rockets' reach ${r.bystanderHurt ? 'was fired on from where the tanks stood (defensive fire, as when guarding)' : 'was left alone'}`);
+};
+// D Selected units with nothing there they can hurt.
+T.noTargets = () => {
+  const r = world()(`(() => { const e = place('rifle', 1, 4, 120, 0); for (const x of e) x.order.hold = true; const other = place('ltank', 1, 1, 100, 300); other[0].hp = other[0].maxHp = 1e6; other[0].order.hold = true;
+    const aaAtk = place('msam', 0, 1, -60, -40), aaHunt = place('msam', 0, 1, -60, -20), aaAmove = place('msam', 0, 1, -60, 0), aaMove = place('msam', 0, 1, -60, 20), aaGuard = place('msam', 0, 1, -60, 40);
+    const tanks = place('mtank', 0, 2, -90, 0), apc = place('apc', 0, 1, -120, 0), eng = place('engineer', 0, 1, -120, 30), harv = place('harv', 0, 1, -120, 60);
+    const prevAir = addUnit('heli', G.teams[1], field.x + 100, field.y - 300); prevAir.as = 'air'; prevAir.alt = 40;
+    commandAttack(aaAtk, prevAir); commandHunt(aaHunt); commandAttackMove(aaAmove, field.x + 200, field.y + 300); commandMove(aaMove, field.x - 150, field.y + 20); commandMove(apc, field.x - 200, field.y); commandMove(eng, field.x - 200, field.y + 30);
+    const before = { apc: apc[0].order, eng: eng[0].order, harv: harv[0].hs, move: aaMove[0].order, guard: aaGuard[0].order };
+    const all = aaAtk.concat(aaHunt, aaAmove, aaMove, aaGuard, tanks, apc, eng, harv); const res = commandAreaAttack(all, e);
+    const o = (u) => u.order.type + (u.order.amove ? '/amove' : '') + (u.order.area ? '/area' : '');
+    return { res, aaAtk: o(aaAtk[0]), aaHunt: o(aaHunt[0]), aaAmove: o(aaAmove[0]), aaMove: o(aaMove[0]), aaGuard: o(aaGuard[0]), tanks: tanks.map(o), ctl: [aaAtk[0], aaHunt[0], aaAmove[0]].map(unitControl),
+      apcSame: apc[0].order === before.apc, engSame: eng[0].order === before.eng, harvSame: harv[0].hs === before.harv, moveSame: aaMove[0].order === before.move, guardSame: aaGuard[0].order === before.guard }; })()`);
+  results.noTargets = r;
+  check(r.res.assigned === 3 && r.res.held === 3 && r.aaAtk === 'guard' && r.aaHunt === 'guard' && r.aaAmove === 'guard' && r.ctl.every((c) => c === 'manual'), `D anti-aircraft with only ground targets swept: an attack, a hunt and an attack-move they were on are called off, they hold where they are and stay the player's (${r.aaAtk}, ${r.aaHunt}, ${r.aaAmove}; held ${r.res.held})`);
+  check(r.moveSame && r.guardSame && r.engSame && r.harvSame && r.tanks.every((x) => x === 'attack/area'), `D a move and a guard are left alone; the Engineer and the Ore Truck (unarmed) are never part of the order (orders untouched); the tanks attack (${r.tanks.join(', ')}), and so does the APC: it has a gun, so by its data it is a fighter`);
+};
+// E Saved and loaded in the middle of an engagement (SaveGame.freeze, adopt): the engagement is plain data by id.
+T.saveLoad = () => {
+  const code = (save) => `(() => { const a = place('mtank', 0, 6, -150, -20).concat(place('rocket', 0, 6, -150, 30)), e = place('htank', 1, 4, 90, -20).concat(place('rifle', 1, 8, 90, 30)); for (const x of e) x.order.hold = true;
+    for (const x of e.concat(a)) x.hp = 1e5;   // (nothing dies before the save, so the jammed tank stays on one target long enough to be banned from it)
+    const jam = a[0]; commandAreaAttack(a, e); for (let i = 0; i < 24 * 30; i++) { jam.cd = 1e9; update(1 / 30); }
+    for (const x of e.concat(a)) x.hp = x.maxHp;
+    const ids = a.map((u) => u.id), snap = () => ids.map((id) => { const u = G.byId.get(id); return !u || !u.alive ? null : [u.order.type, u.order.area || 0, u.order.target ? u.order.target.id : 0, u.saaBan ? Object.keys(u.saaBan.t).sort().join('+') : '']; });
+    const before = snap(), saa0 = JSON.stringify(G.saa), banBefore = !!jam.saaBan;
+    let json = 0, shared = null;
+    if (${save}) { const size = MAP, s = SaveGame.freeze(G); json = (typeof s === 'string' ? s : JSON.stringify(s)).length; SaveGame.adopt(typeof s === 'string' ? s : JSON.parse(JSON.stringify(s)), size); }
+    const after = snap(), saa1 = JSON.stringify(G.saa), plain = Object.values(G.saa || {}).every((A) => typeof A.id === 'number' && Array.isArray(A.ids)) && G.entities.every((u) => u.kind !== 'unit' || !u.order.area || typeof u.order.area === 'number');
+    const j2 = G.byId.get(ids[0]); let ended = null;
+    for (let i = 0; i < 90 * 30 && ended === null; i++) { if (i < 60) j2.cd = 1e9; update(1 / 30); if (!G.entities.some((u) => u.kind === 'unit' && u.alive && u.team === 0 && u.order.area)) ended = +(i / 30).toFixed(1); }
+    step(2);
+    const foe = G.entities.filter((u) => u.kind === 'unit' && u.team === 1 && u.alive).length;
+    return { before, after, same: JSON.stringify(before) === JSON.stringify(after), saaSame: saa0 === saa1, plain, banBefore, json, ended, foe, left: Object.keys(G.saa || {}).length, fin: snap(), hp: G.entities.filter((u) => u.kind === 'unit' && u.alive).map((u) => u.id + ':' + Math.round(u.hp)).join(',') }; })()`;
+  const A = world({ rseed: 777 })(code(true)), B = world({ rseed: 777 })(code(false));
+  results.saveLoad = { saved: { same: A.same, saaSame: A.saaSame, plain: A.plain, ended: A.ended, foe: A.foe, json: A.json }, unsaved: { ended: B.ended, foe: B.foe } };
+  check(A.same && A.saaSame && A.plain && A.banBefore, `E saved and loaded mid-engagement (${A.json} bytes): membership, targets, the engagement's data and the jammed tank's ban all the same afterwards; orders carry the engagement's id, not an object`);
+  check(A.ended !== null && A.foe < 12 && A.left === 0, `E the loaded battle carries on: reassignments continue (${12 - A.foe} of 12 designated enemies destroyed), every unit's order completed ${A.ended} s after the load, the engagement then dropped (${A.left} left in G.saa)`);
+  check(A.ended === B.ended && A.hp === B.hp, `E the same battle without the save ends the same way (${B.ended} s, same survivors and health): the save changed nothing`);
 };
 for (const [k, f] of Object.entries(T)) if (!only || only.split(',').includes(k)) { try { f(); } catch (err) { check(false, k + ' threw ' + (err && err.message)); } }
 console.log(JSON.stringify(results));
