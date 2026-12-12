@@ -5864,3 +5864,19 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
   - physical iPhone check: PENDING, now also covering frame time with large armies
   - Twin Lakes capture failure
   - stale bake checks
+
+## Round 26: the held Signals Operator cameo on phones (2026-12-12, private, `rebels-art`, looks only, both modes)
+
+- **What changed (style.css, phones and the classic sidebar; the PC tabs and the remaster sidebar are untouched):**
+  - A held cameo's ON HOLD is now 9px on one line. Before, it was 13px and wrapped onto two lines in the 56 × 46 phone cameo.
+  - The saved progress is now an amber bar on a dark track just under the label, clear of the name (`.cameo.hold .clock::before/::after`, its width from `--p`).
+  - Training, queued and ready cameos look as before.
+- **Test: `signals-hold-ui-r26.js` (EMULATED, normal zoom; desktop, iPhone 13 landscape, iPhone SE landscape), PASS:**
+  - The layout is checked from the page: one line, inside the cameo, the bar as wide as the saved progress.
+  - Phones, the cancel check: press and hold cancels the held Operator and refunds exactly what was paid ($113.89, read at the cancel itself).
+  - Every screen, the resume check: a Rifleman trains behind the held Operator while it keeps its progress. Once a Bureau is rebuilt, the same queue item goes on from its saved 0.456.
+- **Pending:**
+  - physical iPhone check
+  - late-army WebGL performance
+  - Twin Lakes capture failure
+  - stale bake checks

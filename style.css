@@ -459,6 +459,13 @@ body.touch #selBtns button { flex: none; touch-action: pan-x; }
 .cameo.ready .st { color: #fff; animation: blink 0.8s steps(2) infinite; }
 .cameo.hold .st { color: var(--amber); }
 .cameo .ct { position: absolute; left: 3px; top: 1px; font-size: 13px; font-weight: 700; color: #fff; text-shadow: 1px 1px 0 #000; }
+/* A held item (round 26, phones and the classic sidebar; the PC tabs have their own): ON HOLD on one line, smaller, and the saved
+   progress as an amber bar on a dark track just under it, clear of the name (a phone cameo is about 56 x 46). */
+body:not(.pc-tabs):not(.rm-side) .cameo.hold .st { font-size: 9px; letter-spacing: 0; white-space: nowrap; line-height: 11px; }
+body:not(.pc-tabs):not(.rm-side) .cameo.hold .clock::before,
+body:not(.pc-tabs):not(.rm-side) .cameo.hold .clock::after { content: ''; position: absolute; left: 3px; top: calc(32% + 13px); height: 3px; }
+body:not(.pc-tabs):not(.rm-side) .cameo.hold .clock::before { right: 3px; background: rgba(0,0,0,0.75); box-shadow: 0 0 0 1px rgba(0,0,0,0.5); }
+body:not(.pc-tabs):not(.rm-side) .cameo.hold .clock::after { width: calc(var(--p, 0) * (100% - 6px)); background: var(--amber); }
 /* Remaster prototype (?remaster=sidebar, art.js RM): 2x pictures shrunk smoothly; the time left darker with a lit edge and a
    bar along the foot; READY and ON HOLD on solid bands, with a coloured frame. Layout and controls as before. */
 body.rm-side .cameo img { image-rendering: auto; }
