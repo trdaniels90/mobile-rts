@@ -1840,7 +1840,7 @@ function aiThink(team) {
       const hp = u.hp / u.maxHp;
       const go = u.def.harvester ? hp < 0.5 && u.hs !== 'unload'
         : (u.order.type === 'guard' && !u.target && hp < 0.7) || (u.order.type === 'hunt' && hp < 0.3);
-      if (go) { commandRepair([u]); room--; }
+      if (go) { commandRepair([u], undefined, false); room--; }
     }
   }
 

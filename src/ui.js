@@ -3746,7 +3746,12 @@ function draw() {
     else if (act === 'dropat') { endFix(); aimDrop = own.filter((x) => x.kind === 'unit' && x.def.ferry && (x.cargo || []).length); evaCalm('Tap where to unload', 5); }
     else if (act === 'span') { endFix(); aimSpan = own.filter((u) => u.kind === 'unit' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.cls === 'air')); evaCalm('Tap the ground to attack', 5); }
     else if (act === 'guard') beginGuard(own.filter((u) => u.kind === 'unit' && !u.def.harvester));
-    else if (act === 'stop') commandStop(own.filter((u) => u.kind === 'unit'));
+    else if (act === 'stop') {
+      // Stop: stay where you are, still mine (world.js commandStop). Touch screens have no Release button, so there the STOP
+      // button also releases, as it always has: the units go back to the base and to the game's care (two orders, same rules).
+      const us = own.filter((u) => u.kind === 'unit');
+      commandStop(us); if (!STANCE_UI) commandRelease(us.filter(releasable));
+    }
     else if (act === 'release') {
       const n = commandRelease(own.filter(releasable)), T = G.teams[G.me];
       if (n) { evaCalm(`${n} unit${n > 1 ? 's' : ''} released to Auto Dispatch` + (T.auto && autoDispatchAllowed(T) ? '' : ': it is off, so they wait at the base'), 4); Sound.play('click'); selSig = ''; }

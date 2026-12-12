@@ -9,7 +9,7 @@
 // Items live in G.aftermath (plain data, so saves keep them), each with its birth (battle time t0) and its life; they fade in
 // their last seconds and go. Nothing here touches the simulation: no collision, cover or paths, no game randomness (amRand, its
 // own generator), nothing the host decides from it. The terrain scars a weapon digs (craters, the scorch of a shell) stay in
-// G.marks as before, held to a few per patch of ground (amMarkFull) so repeated fighting in one place cannot pile up for ever.
+// G.marks as before; a weapon's scorch and a small crater age and fade like the rest (amScar, Round 3).
 //
 // Bounded three ways: a chance per casualty (AM_TUNE, provisional values from the brief), fewer chances where many items already
 // lie (the density factor: a battle of 200 casualties does not leave ten times what 20 leave), and hard caps per patch of ground
@@ -38,19 +38,21 @@ const AM_TUNE = {
   turret: { p: 0.45, life: [180, 300] },    // a turret blown off by a cook-off
   scorch: { p: 0.80, life: [180, 300] },    // the scorch under a destroyed vehicle
   debris: { p: 0.60, life: [60, 150] },     // each piece of scattered metal
+  scar:   { p: 1, life: [90, 180], big: [180, 300] },   // a weapon's scorch on the ground (big: a blast of 11 px or more)
+  pit:    { p: 1, life: [60, 120], big: [150, 240] },   // a small crater that does not dig the ground
 };
 // Per-device setting. mul: chances, life: lives, cap: the caps below.
 // (off: nothing kept at all; for tests and comparisons, not offered in Options)
 const AM_LEVELS = { off: { mul: 0, life: 1, cap: 1 }, low: { mul: 0.5, life: 0.6, cap: 0.35 }, standard: { mul: 1, life: 1, cap: 1 }, high: { mul: 1.4, life: 1.5, cap: 2 } };
 // Caps at Standard: over the whole map, and per patch (AM_PATCH cells square).
-const AM_CAP = { body: 40, blood: 160, gib: 60, gear: 50, wreck: 36, turret: 12, scorch: 120, debris: 140 };
-const AM_AREA = { body: 5, blood: 12, gib: 6, gear: 6, wreck: 3, turret: 2, scorch: 5, debris: 10 };
+const AM_CAP = { body: 40, blood: 160, gib: 60, gear: 50, wreck: 36, turret: 12, scorch: 120, debris: 140, scar: 220, pit: 140 };
+const AM_AREA = { body: 5, blood: 12, gib: 6, gear: 6, wreck: 3, turret: 2, scorch: 5, debris: 10, scar: 10, pit: 6 };
 const AM_PATCH = 6;
 const AM_FADE = 6;   // seconds of fading at the end of a life (less for short lives: a quarter of it)
-const AM_FLAT = { blood: 1, gib: 1, gear: 1, scorch: 1, debris: 1 };   // drawn flat on the ground, under bodies and wrecks
+const AM_FLAT = { blood: 1, gib: 1, gear: 1, scorch: 1, debris: 1, scar: 1, pit: 1 };   // drawn flat on the ground, under bodies and wrecks
 let amLevel = 'standard';
 try { const v = typeof localStorage !== 'undefined' && localStorage.getItem('rh-aftermath'); if (AM_LEVELS[v]) amLevel = v; } catch (_) {}
-function amSetLevel(v) { if (!AM_LEVELS[v]) return; amLevel = v; try { localStorage.setItem('rh-aftermath', v); } catch (_) {} }
+function amSetLevel(v) { if (!AM_LEVELS[v]) return; amLevel = v; amTrimOn = true; try { localStorage.setItem('rh-aftermath', v); } catch (_) {} }
 
 // Cosmetic randomness: its own generator (mulberry32), so the game's own draws are never consumed or shifted by it.
 let amState = 0x6d2b79f5;
@@ -158,7 +160,9 @@ function amRetire(a) {
 }
 // One candidate item: kind, where, its birth (battle time), the roll (0-1) that decides it against the chance, its data.
 // Returns the item kept, or null. The online host's calls are relayed to every copy (netcore DECALS): keep it a plain call.
-function amSpawn(k, x, y, t0, roll, d) {
+function amSpawn(k, x, y, t0, roll, d) { return amPut(k, x, y, t0, roll, d); }
+// (the work itself: also for what each copy makes on its own, amScar, which must not be relayed a second time)
+function amPut(k, x, y, t0, roll, d) {
   if (typeof G === 'undefined' || !G || !G.terr) return null;
   const T = AM_TUNE[k];
   if (!T && k !== 'wreck') return null;
@@ -199,7 +203,7 @@ function amRekindle() {
   for (const a of G.aftermath || []) amKindle(a);
 }
 // Every 0.5 s (from updateEffects, on every copy): drop what has gone.
-const AM_HARD = 1500;   // items in the list at most, alive, fading and just ended (the caps of every kind at High, plus those fading, come to 1,421)
+const AM_HARD = 2400;   // items in the list at most, alive, fading and just ended (the caps of every kind at High, plus those fading, come to 2,249)
 function amSweep() {
   const L = G.aftermath;
   amSweptAt = G.t;
@@ -211,6 +215,27 @@ function amSweep() {
   amIdx = null;
   // Still over the list's limit (a High battle of many hundreds dead): the oldest go, whatever their kind.
   if (L.length > AM_HARD) { for (const a of L.splice(0, L.length - AM_HARD)) amPics.delete(a); }
+  if (amTrimOn) amTrim();
+}
+// A lower setting chosen in mid-battle (Round 3, section 13): what already lies there comes down to the new caps without
+// waiting for more deaths. A few at a time, the oldest first, each fading over two seconds (amRetire), so nothing vanishes in
+// one frame: every half second at most AM_TRIM items, or a tenth of what is over, whichever is more. Done when every kind is
+// within its caps (a High battle to Low: about ten seconds). The list's own limit (AM_HARD) holds throughout.
+const AM_TRIM = 12;
+let amTrimOn = false;
+function amTrim() {
+  const I = amIndex(), L = AM_LEVELS[amLevel];
+  let over = 0; const todo = [];
+  for (const k in I.kind) {
+    const capG = Math.max(0, Math.round((AM_CAP[k] || 0) * L.cap)) * (L.mul > 0 ? 1 : 0), q = I.kind[k];
+    if (q.length > capG) { over += q.length - capG; for (let i = 0; i < q.length - capG; i++) todo.push(q[i]); }
+  }
+  const capOf = (k) => Math.max(1, Math.round((AM_AREA[k] || 1) * L.cap));
+  for (const [key, q] of I.patch) { const k = key.slice(0, key.indexOf('|')), c = capOf(k); if (q.length > c) { over += q.length - c; for (let i = 0; i < q.length - c; i++) if (!todo.includes(q[i])) todo.push(q[i]); } }
+  if (!todo.length) { amTrimOn = false; return; }
+  todo.sort((a, b) => a.t0 - b.t0);
+  const n = Math.min(todo.length, Math.max(AM_TRIM, Math.ceil(over / 10)));
+  for (let i = 0; i < n; i++) amRetire(todo[i]);
 }
 // By the battle's clock, not by frames: a replay's jump (replay.js) puts hundreds of items back with no frames in between, and
 // each must find the list as the battle had it (what had faded by then already gone), or the crowding rule decides differently.
@@ -266,23 +291,24 @@ function amRagdollDone(fx) {
 }
 
 // ---------------------------------------------------------------------------
-// Weapon scars kept for good (G.marks) are held to AM_MARK per patch of MARK_PATCH cells: a shell's scorch or a small crater
-// where the patch is already full is not added (the ground there is black already). Dug craters change the ground's shape
-// (digCrater) and always go in. Every copy applies the same rule to the same marks, so they agree.
-const AM_MARK = { scorch: 5, crater: 3 }, MARK_PATCH = 2;
-let amMarkOf = null, amMarkN = 0, amMarkGrid = null;
-function amMarkFull(n, a) {
-  if (!AM_MARK[n] || typeof G === 'undefined' || !G || !G.marks) return false;
-  if (n === 'crater' && a[4]) return false;   // a dug crater
-  const P = MARK_PATCH * CELL, W = Math.ceil(WORLD / P) + 1;
-  if (amMarkOf !== G || !amMarkGrid || amMarkN > G.marks.length) { amMarkOf = G; amMarkN = 0; amMarkGrid = new Map(); }
-  for (; amMarkN < G.marks.length; amMarkN++) {   // (marks added since: counted once each)
-    const m = G.marks[amMarkN]; if (!AM_MARK[m[1]]) continue;
-    const k = m[1] + (Math.floor(m[2][1] / P) * W + Math.floor(m[2][0] / P));
-    amMarkGrid.set(k, (amMarkGrid.get(k) || 0) + 1);
-  }
-  const k = n + (Math.floor(a[1] / P) * W + Math.floor(a[0] / P));
-  return (amMarkGrid.get(k) || 0) >= AM_MARK[n];
+// Weapon scars (Round 3, "bounded cosmetic craters"): the scorch of a shell and a crater that does not dig used to be painted
+// into the ground for good (G.marks: 26,000 after ten minutes at one crossing). Now each is an item like the rest: it lies
+// there, ages and fades (scar: a scorch; pit: a small crater), held to the caps per patch and over the map, the oldest making
+// room. A big blast's scorch lingers longest. Still kept for good, in G.marks: a crater that DUG the ground (digCrater: the
+// ground's shape changed, which the rules read), and the scorch of a ruin or a burnt tree (art.js passes those on).
+// Called by art.js for every scorch and crater mark, on every copy (the host's are relayed as the marks they always were, so
+// a guest, a spectator and a replay each make the item themselves): returns true when the mark was taken (never painted).
+// The rolls come from the mark's own numbers, so every copy with the same setting keeps the same ones.
+function amScar(n, a) {
+  if (n === 'scorch') { if (a[4]) return false; }
+  else if (n === 'crater') { if (a[4]) return false; }
+  else return false;
+  if (typeof G === 'undefined' || !G || !G.terr || (typeof HEADLESS !== 'undefined' && HEADLESS)) return true;   // (the game server draws nothing)
+  const x = a[0], y = a[1], rad = a[2], seed = a[3] | 0, r = amRng(seed ^ Math.round(x * 31 + y * 17));
+  const big = rad >= 11;
+  if (n === 'scorch') amPut('scar', x, y, G.t, r(), { life: amBetween(r(), big ? AM_TUNE.scar.big : AM_TUNE.scar.life), r: +(+rad).toFixed(1), s: seed });
+  else amPut('pit', x, y, G.t, r(), { life: amBetween(r(), big ? AM_TUNE.pit.big : AM_TUNE.pit.life), r: +(+rad).toFixed(1), s: seed });
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -320,6 +346,14 @@ function amPic(a) {
   if (a.k === 'scorch') {
     const rad = Math.max(3, Math.round(a.r)), v = (a.s >>> 0) % 6;
     return amSharedPic('s' + rad + ':' + v, rad * 1.4 + 4, (g) => MARK_DRAW.scorch(g, 0, 0, rad, v * 131 + rad));
+  }
+  if (a.k === 'scar') {
+    const rad = Math.max(2, Math.round(a.r)), v = (a.s >>> 0) % 6;
+    return amSharedPic('m' + rad + ':' + v, rad * 1.4 + 4, (g) => MARK_DRAW.scorch(g, 0, 0, rad, v * 131 + rad));
+  }
+  if (a.k === 'pit') {
+    const rad = Math.max(2, Math.round(a.r)), v = (a.s >>> 0) % 6;
+    return amSharedPic('p' + rad + ':' + v, rad * 1.9 + 4, (g) => MARK_DRAW.crater(g, 0, 0, rad, v * 173 + rad, 0));
   }
   if (a.k === 'gib') {
     const pal = (FACTIONS[a.f] || FACTIONS.allies).pal;

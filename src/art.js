@@ -2808,7 +2808,10 @@ for (const n of MARK_FNS) {
   const f = MARK_DRAW[n] = globalThis[n];
   globalThis[n] = function (tg, ...a) {
     if (!tg || !tg.layer) return f(tg, ...a);
-    if (typeof amMarkFull === 'function' && amMarkFull(n, a)) return;   // (aftermath.js: this patch of ground has enough scars already)
+    // A weapon's scorch and a small crater are not painted in for good any more: they lie on the ground as aftermath, age and
+    // fade (aftermath.js amScar, Round 3). Kept for good as before: a crater that dug the ground (it changed its shape), the
+    // scorch of a ruin or a burnt tree (the last argument), rubble, pads and aprons.
+    if (typeof amScar === 'function' && amScar(n, a)) return;
     if (typeof HEADLESS !== 'undefined' && HEADLESS) return;   // the game server draws nothing
     const args = markArgs(n, a), m = [tg.layer, n, args, ...markBox(n, args)];
     G.marks.push(m);

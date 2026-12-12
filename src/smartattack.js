@@ -53,10 +53,7 @@ const saaOf = (u) => (u && u.order && u.order.area && G.saa && G.saa[u.order.are
 function saaEligible(side, e) {
   if (!e || !e.alive || (e.kind !== 'unit' && e.kind !== 'bld') || e.team === undefined || !hostile(side, e.team)) return false;
   if (e.sellT > 0 || e.inHouse || e.chute > 0 || (e.def && e.def.scripted && e.kind === 'unit' && !isAirborne(e))) return false;
-  if (camoHidden(e, side)) return false;
-  if (e.kind === 'bld') return knownTo(side, e);
-  const f = G.fog[side];
-  return !!f && !!f[cellOfPos(Math.max(0, Math.min(WORLD - 1, e.x)), Math.max(0, Math.min(WORLD - 1, e.y)))];
+  return sideSees(side, e);   // (world.js: the one visibility rule)
 }
 const saaWeapons = (u) => [u.def.weapon, u.def.weapon2].filter(Boolean);
 // What the game multiplies a weapon's damage by for this unit: veterancy, and research (a flame weapon's 'fire'; any 'dmg').
@@ -233,7 +230,10 @@ function saaOrder(units, targets) {
   const res = { units: 0, targets: 0, assigned: 0, kept: 0, held: 0 };
   if (!Array.isArray(units) || !units.length || !Array.isArray(targets)) return res;
   const side = units[0].team;
-  const army = units.filter((u) => u.team === side && saaCombat(u)).sort((a, b) => a.id - b.id);
+  // Armed transports and support vehicles (world.js combatRole) do not take a share when fighting units are part of the order:
+  // they keep doing what they did, like the unarmed. Ordered on their own, the order is plainly meant for them.
+  let army = units.filter((u) => u.team === side && saaCombat(u)).sort((a, b) => a.id - b.id);
+  if (!G.teams[side].isAI && army.some(offensive)) army = army.filter(offensive);
   const tg = Array.from(new Set(targets)).filter((t) => saaEligible(side, t)).sort((a, b) => a.id - b.id);
   res.units = army.length; res.targets = tg.length;
   if (!army.length || !tg.length) return res;
@@ -302,10 +302,12 @@ function saaState(A, members) {
 // Every SAA_TICK s; a unit looks for a better target every SAA.recheck s, spread over the units (by id) so a big order does
 // not have everyone thinking in the same step.
 const SAA_TICK = 0.25;
-let saaTickT = 0;
 function saaStep(dt) {
-  if (G.remote || (saaTickT += dt) < SAA_TICK) return;
-  saaTickT = 0;
+  if (G.remote) return;
+  // (the manager's clock is part of the battle, G.saaT: saved with it, new with every world, so a loaded game goes on exactly
+  // as it would have and nothing carries over from one match to the next. Round 3, section 9.)
+  if ((G.saaT = (G.saaT || 0) + dt) < SAA_TICK) return;
+  G.saaT = 0;
   saaMemoRun(saaManage);
 }
 function saaManage() {

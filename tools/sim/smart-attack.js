@@ -360,7 +360,7 @@ T.noTargets = () => {
     return { res, aaAtk: o(aaAtk[0]), aaHunt: o(aaHunt[0]), aaAmove: o(aaAmove[0]), aaMove: o(aaMove[0]), aaGuard: o(aaGuard[0]), tanks: tanks.map(o), ctl: [aaAtk[0], aaHunt[0], aaAmove[0]].map(unitControl),
       apcSame: apc[0].order === before.apc, engSame: eng[0].order === before.eng, harvSame: harv[0].hs === before.harv, moveSame: aaMove[0].order === before.move, guardSame: aaGuard[0].order === before.guard }; })()`);
   results.noTargets = r;
-  check(r.res.assigned === 3 && r.res.held === 3 && r.aaAtk === 'guard' && r.aaHunt === 'guard' && r.aaAmove === 'guard' && r.ctl.every((c) => c === 'manual'), `D anti-aircraft with only ground targets swept: an attack, a hunt and an attack-move they were on are called off, they hold where they are and stay the player's (${r.aaAtk}, ${r.aaHunt}, ${r.aaAmove}; held ${r.res.held})`);
+  check(r.res.assigned === 2 && r.apcSame && r.res.held === 3 && r.aaAtk === 'guard' && r.aaHunt === 'guard' && r.aaAmove === 'guard' && r.ctl.every((c) => c === 'manual'), `D anti-aircraft with only ground targets swept: an attack, a hunt and an attack-move they were on are called off, they hold where they are and stay the player's (${r.aaAtk}, ${r.aaHunt}, ${r.aaAmove}; held ${r.res.held})`);
   check(r.moveSame && r.guardSame && r.engSame && r.harvSame && r.tanks.every((x) => x === 'attack/area'), `D a move and a guard are left alone; the Engineer and the Ore Truck (unarmed) are never part of the order (orders untouched); the tanks attack (${r.tanks.join(', ')}), and so does the APC: it has a gun, so by its data it is a fighter`);
 };
 // E Saved and loaded in the middle of an engagement (SaveGame.freeze, adopt): the engagement is plain data by id.

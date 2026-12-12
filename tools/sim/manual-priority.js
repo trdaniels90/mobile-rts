@@ -169,8 +169,9 @@ T.lifecycle = () => {
   r = world()(`(() => { G.fog[0].fill(0); G.seen = G.fog[0]; const p = spot(0.3); const a = mk('mtank', 0, 3, p); for (const u of a) u.staged = false; commandHunt(a); step(30);
     return { ctl: a.map(unitControl), off: Math.round(Math.max(...a.map((u) => Math.hypot(u.x - p.x, u.y - p.y))) / CELL), staged: a.some((u) => u.staged) }; })()`);
   check(r.ctl.every((c) => c === 'manual') && !r.staged && r.off <= 6, `12 ATTACK with no enemy base known: the tanks stop where they are (${r.off} cells off), still manual (they used to walk home and rejoin the automatic waves)`);
-  r = world()(`(() => { const p = spot(0.4); const a = mk('mtank', 0, 3, p); commandMove(a, p.x + 20, p.y); step(6); commandStop(a); step(60); return { home: a.every((u) => inBase(me, u)), ctl: a.map(unitControl), staged: a.every((u) => u.staged) }; })()`);
-  check(r.home && r.staged && r.ctl.every((c) => c === 'auto'), '12 Stop is still a deliberate release: back to the base, automatic, staged (unchanged)');
+  r = world()(`(() => { const p = spot(0.4); const a = mk('mtank', 0, 3, p); commandMove(a, p.x + 200, p.y); step(2); commandStop(a); const at = a.map((u) => [u.x, u.y]); me.auto = true; step(200);
+    return { off: Math.max(...a.map((u, i) => Math.hypot(u.x - at[i][0], u.y - at[i][1]))), ctl: a.map(unitControl), staged: a.some((u) => u.staged), ord: a.map((u) => u.order.type) }; })()`);
+  check(r.off < 36 && !r.staged && r.ctl.every((c) => c === 'manual') && r.ord.every((o) => o === 'guard'), `12 Stop (Round 3): the tanks stop where they are and stay the player's; 200 s later with Auto Dispatch on, moved ${r.off.toFixed(0)} px, ${r.ctl[0]} (full coverage: stop-command.js)`);
 };
 for (const [k, f] of Object.entries(T)) if (!only.length || only.includes(k)) { try { f(); } catch (e) { check(false, k + ': ' + e.stack.split('\n').slice(0, 3).join(' ')); } }
 console.log(ok ? 'PASS' : 'FAIL');
