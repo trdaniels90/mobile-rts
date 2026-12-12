@@ -245,7 +245,7 @@ const NetCore = (() => {
     'placeStructure', 'launchPower', 'deployFob', 'setAuto', 'setAssist', 'recallAlly', 'setRepair', 'sellStructure', 'commandRepair', 'sendCredits',
     'setPrimary', 'setRally', 'commandAttackGround', 'commandEngineer', 'placeWalls', 'sellWall', 'commandGarrison', 'commandExit', 'startResearch', 'cancelResearch',
     'commandBoard', 'commandAirAssault', 'commandUnload', 'commandUnloadAt', 'commandAttackMove', 'commandRoute', 'spendPoint', 'commandSeize', 'commandDeploy', 'commandTunnelOut', 'commandTunnelHold',
-    'commandAreaAttack', 'setStance'];   // (smartattack.js: the host checks the targets again, saaEligible)
+    'commandAreaAttack', 'setStance', 'commandRelease'];   // (smartattack.js: the host checks the targets again, saaEligible)
   const ORIGC = {};
   for (const f of COMMANDS) ORIGC[f] = root[f];
   function applyCommand(side, m) {

@@ -2,7 +2,7 @@
 // With the real mouse on a computer layout (1400 x 800):
 // 1. Right-drag over enemies with tanks and rocket soldiers selected: mid-drag the attack-area cursor shows; on release every
 //    selected fighter has a Smart Area Attack order, on a target that was in the box.
-// 2. A right-click that does not move still clears the selection, and gives no order.
+// 2. A right-click that does not move is an ordinary order (a move: the modern mouse), never an area attack.
 // 3. A right-drag over empty ground: no order changes ("No targets in that area" shown).
 // 4. Esc during a drag calls it off: no order.
 // 5. A drag ending over the sidebar: the box stops at the battlefield's edge, the order is still given and no sidebar
@@ -83,7 +83,8 @@ const check = (good, msg) => { ok = ok && good; console.log(`${good ? 'ok  ' : '
   await p.mouse.move(at.x, at.y); await p.mouse.down({ button: 'right' }); await p.mouse.move(at.x + 4, at.y + 3); await p.mouse.up({ button: 'right' });
   o = await orders(s.own);
   const sel = await p.evaluate(() => G.selection.length);
-  check(sel === 0 && o.every((x) => !x.area && x.type === 'guard'), `2 right-click without a drag: selection cleared (${sel}), no order`);
+  // (the modern mouse, the default since Round 2: a right click orders a move and keeps the selection; mouse-scheme.js has the rest)
+  check(sel === s.own.length && o.every((x) => !x.area && x.type === 'move'), `2 right-click without a drag: an ordinary move order, never an area attack (${o.map((x) => x.type).join(' ')}); selection kept (${sel})`);
   // 3
   s = await setup();
   fb = await foeBox(s.foe);

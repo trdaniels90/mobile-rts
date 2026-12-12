@@ -1,10 +1,29 @@
 ok   1 retreat with Auto on: still where sent after 240 s (0 cells off) ["5s mtank#9 guard"]
 ok   2 artillery placed on a position: kept there ["11s arty#9 guard","11s arty#10 guard","11s arty#11 guard"]
 ok   3 guard a spot: kept there []
-ok   4 army moved away from a fight: stays away ["10s mtank#11 guard","26s mtank#12 guard","28s mtank#10 guard","31s mtank#9 guard"]
-BAD  5 manual attack (Auto on): target killed true, then left where it was ["6s mtank#9 guard","6s mtank#10 guard","187s mtank#9 guard/auto","187s mtank#10 guard/auto","191s mtank#9 left its post","192s mtank#10 left its post"]
-BAD  5 manual attack (Auto off): target killed true, then left where it was ["6s mtank#9 guard","6s mtank#10 guard","187s mtank#9 guard/auto","187s mtank#10 guard/auto","191s mtank#9 left its post","192s mtank#10 left its post"]
-BAD  6 Smart Area Attack with Auto on: cleared true, then held ["3s mtank#12 attack","4s mtank#9 attack","7s mtank#9 attack","9s mtank#10 attack","10s mtank#11 attack","11s mtank#12 attack","12s mtank#11 attack","13s mtank#9 guard","13s mtank#10 guard","13s mtank#11 guard","13s mtank#12 guard","195s mtank#9 guard/auto","195s mtank#10 guard/auto","195s mtank#11 guard/auto","195s mtank#12 guard/auto","200s mtank#9 left its post","200s mtank#10 left its post","201s mtank#11 left its post","201s mtank#12 left its post"]
-BAD  7 reinforcements at a rally point the player set: stay there (Auto on) ["17s mtank#10 hunt/auto","17s mtank#11 hunt/auto","17s mtank#12 hunt/auto","17s mtank#13 hunt/auto"]
+ok   4 army moved away from a fight: stays away ["10s mtank#11 guard","26s mtank#12 guard","28s mtank#10 guard","30s mtank#9 guard"]
+ok   5 manual attack (Auto on): target killed true, then left where it was ["6s mtank#9 guard","6s mtank#10 guard"]
+ok   5 manual attack (Auto off): target killed true, then left where it was ["6s mtank#9 guard","6s mtank#10 guard"]
+ok   6 Smart Area Attack with Auto on: cleared true, then held ["3s mtank#12 attack","4s mtank#9 attack","7s mtank#9 attack","9s mtank#10 attack","10s mtank#11 attack","11s mtank#12 attack","12s mtank#11 attack","13s mtank#9 guard","13s mtank#10 guard","13s mtank#11 guard","13s mtank#12 guard"]
+ok   7 reinforcements at a rally point the player set: stay there (Auto on) []
 ok   8 ambush under a Convoy Screen: holds fire until ordered (fired after null s; 6/6 still hidden; enemy within 4 cells) with Hold Fire
-FAIL
+ok   9 tanks left on a captured position for 10 minutes (Auto Dispatch on): still there (3 cells off at most), control manual []
+ok   10 rally, factory, inside the base, 12 tanks (a full wave) with Auto Dispatch on: 12 units, 12 arrived, control reserve, hunting false []
+ok   10 rally, barracks: 12 units, 12 arrived, control reserve, hunting false []
+ok   10 rally, two factories and the barracks, three rally points: each group at its own point: true, true, true, hunting false
+ok   10 rally, a forward assembly point (a third of the way to the enemy): 10 units, 10 arrived, control reserve, hunting false []
+ok   10 rally, a defensive rally point, the base raided meanwhile: 6 units, 6 arrived, control reserve, hunting false [] (raiders 9+ cells away on the far side: the reserves stay; they fight what comes into their own reach)
+ok   10 rally, units arriving while Auto Dispatch sends a wave of others: the 12 automatic riflemen went (12 hunting), the 5 at the rally point stayed
+ok   10 rally, the rally point moved while units are in production: the first three at the old point true, the next three at the new true
+ok   10 rally, NO RALLY: the building back to automatic management: the 3 made with the rally point stay reserves; the 10 made after are automatic (10 sent as a wave)
+ok   10 rally, no rally point at all (the default): automatic, as before: 10 of 10 sent as a wave
+ok   10 rally beside a Tunnel Network (Rebels, tunnel built true): 10 militia stay at the rally point, none sent or taken into the tunnel []
+ok   11 release with Auto Dispatch off: the 3 released went to wait at the base (staged), nobody was sent; the 3 not released stayed manual where they were (1 cells off)
+ok   11 Auto Dispatch then switched on: the 3 released go (3), the 3 kept do not (0)
+ok   11 release with Auto Dispatch on: only the 2 released head out (2); the other 8 manual units are not dispatched (0)
+ok   11 release, eligibility: 2 of 8 things taken (tanks on Hold Position: released, stance kept, moved 0 px); the Ore Truck, the Engineer, units already automatic, a structure and a null left alone
+ok   11 the match rule (G.rules.noAutoDispatch, for a future competitive queue; nothing sets it today): Auto Dispatch stays off (false), 12 released units wait at the base and are never sent; computer sides unaffected
+ok   12 manual tanks sent to the Service Depot (health now 100/100%), Auto Dispatch on: after the repair they are still manual, not staged, not sent
+ok   12 ATTACK with no enemy base known: the tanks stop where they are (2 cells off), still manual (they used to walk home and rejoin the automatic waves)
+ok   12 Stop is still a deliberate release: back to the base, automatic, staged (unchanged)
+PASS

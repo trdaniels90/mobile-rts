@@ -2809,7 +2809,7 @@ function rallyPoint(team) {
 // busy defending, or on a move or attack order, carry on); after that new units go out in batches.
 function launchAll(team) {
   const idle = unitsOf(team.id).filter((u) => u.def.weapon && !u.def.harvester && !u.def.scripted && !u.chute && !u.defending && !u.homeward &&
-    u.cls !== 'air' && u.order.type === 'guard' && !u.order.hold && !u.assisting && !u.manual && !stanceKeeps(u));
+    u.cls !== 'air' && u.order.type === 'guard' && !u.order.hold && !u.assisting && !playerHeld(u) && !stanceKeeps(u));
   for (const u of idle) { setHunt(u); u.staged = false; }
   if (idle.length) logWave(team.id, idle.length >= 15);
   return idle.length;
@@ -2823,7 +2823,7 @@ function launchAll(team) {
 // base's call, only as many as it takes. Aircraft stay out of it. Runs once a second.
 // ---------------------------------------------------------------------------
 const alliesOf = (team) => G.teams.filter((o) => o !== team && o.ally === team.ally && !o.out && buildingsOf(o.id).length);
-const idleGround = (team) => unitsOf(team.id).filter((u) => u.def.weapon && !u.def.naval && !u.def.harvester && !u.def.scripted && !u.chute && !u.defending && !u.assisting && !u.homeward && !u.manual &&
+const idleGround = (team) => unitsOf(team.id).filter((u) => u.def.weapon && !u.def.naval && !u.def.harvester && !u.def.scripted && !u.chute && !u.defending && !u.assisting && !u.homeward && !playerHeld(u) &&
   u.cls !== 'air' && u.order.type === 'guard' && !u.order.hold && !stanceKeeps(u));
 // The ally a human's Ally button defends: the one picked (`team.assistSide`) while it is still in the fight, else the first.
 function assistAlly(team) {
@@ -2954,17 +2954,18 @@ function defendAllies(team) {
 function launchGroups(only) {
   for (const team of only ? [only] : G.teams) {
     releaseIdle(team);
+    controlTidy(team);
     defendBase(team);
     defendAllies(team);
     // New units follow the others to an ally's base while the Ally button is on.
     if (team.assist) sendToAlly(team, idleGround(team).filter((u) => !u.garrison && u.staged && inBase(team, u) && !u.dest));
     const rally = rallyPoint(team);
-    const waiting = G.entities.filter((u) => u.alive && u.kind === 'unit' && u.team === team.id && u.staged && !u.defending && !u.assisting && !u.manual && !stanceKeeps(u) && !u.def.harvester && (u.def.weapon || (u.cls === 'air' && !u.def.lift)) && u.order.type === 'guard');
+    const waiting = G.entities.filter((u) => u.alive && u.kind === 'unit' && u.team === team.id && u.staged && !u.defending && !u.assisting && !playerHeld(u) && !stanceKeeps(u) && !u.def.harvester && (u.def.weapon || (u.cls === 'air' && !u.def.lift)) && u.order.type === 'guard');
     // The player's aircraft do not wait for a group: each one heads out on its own.
     // (A jet that came home early waits on its pad until it is fully rearmed.)
     // The computer sends helicopters together and jets together: two or more at once, and a lone
     // one only after waiting AIR_GROUP_WAIT seconds for company.
-    if (team.auto && enemyBaseKnown(team.id)) {
+    if (team.auto && autoDispatchAllowed(team) && enemyBaseKnown(team.id)) {
       const flyers = waiting.filter((u) => u.cls === 'air' && !u.interceptor), ok = (u) => u.as !== 'landed' || airFull(u);
       if (!team.isAI) for (const u of flyers) { if (ok(u)) { launchAircraft(u); if (oneWave(u)) u.oneStrike = true; } }
       else for (const kind of ['heli', 'jet']) {
@@ -2986,7 +2987,7 @@ function launchGroups(only) {
     team.waiting = ready.length;
     // The computer plans its own waves (sizes, formations, routes, targets): see aiLaunch.
     if (team.isAI && team.auto) { aiLaunch(team, ready); continue; }
-    if (!team.auto || ready.length < GROUP_SIZE || !enemyBaseKnown(team.id)) continue;   // nowhere known to go: wait
+    if (!team.auto || !autoDispatchAllowed(team) || ready.length < GROUP_SIZE || !enemyBaseKnown(team.id)) continue;   // nowhere known to go: wait
     // Each heads straight out from where it waits, at its own top speed, fighting what it meets.
     for (const u of ready) { setHunt(u); u.staged = false; }
     logWave(team.id, false);
@@ -3096,7 +3097,7 @@ function defendBase(team) {
   // The computer also recalls attack waves still on its own half of the map; past halfway they press on.
   const ecy = buildingsOf(enemyOf(team).id).find((b) => b.type === 'cy'), own = mine.find((b) => b.type === 'cy');
   const homeHalf = (u) => !ecy || !own || dist(u, own) < dist(u, ecy);
-  let army = unitsOf(team.id).filter((u) => u.def.weapon && !u.def.naval && !u.def.harvester && !u.def.scripted && !u.chute && !u.homeward && !u.manual && !stanceKeeps(u) &&
+  let army = unitsOf(team.id).filter((u) => u.def.weapon && !u.def.naval && !u.def.harvester && !u.def.scripted && !u.chute && !u.homeward && !playerHeld(u) && !stanceKeeps(u) &&
     (u.cls !== 'air' || (!airEmpty(u) && (u.as === 'landed' && u.def.fly !== 'jet' ? padReady(u) : !u.rearming) && u.order.type === 'guard' && !u.order.hold)) &&
     (u.defending || idle(u) || (team.isAI && !diffOf(team).ai.planner && u.cls !== 'air' && !truckOnly && homeHalf(u))));
   if (!threats.length) {
@@ -5518,7 +5519,7 @@ function endRepair(u) {
   u.repairing = false; u.svcGoal = null; u.svcWait = null;
   if (u.def.harvester) { setGuard(u); u.hs = u.load > 0 ? 'return' : 'seek'; u.hcell = -1; u.dest = null; u.path = null; return; }
   const s = scatterSpot(G.teams[u.team]);
-  setGuard(u, s.x, s.y); u.staged = true; goTo(u, s.x, s.y);
+  setGuard(u, s.x, s.y); u.staged = !playerHeld(u); goTo(u, s.x, s.y);   // (off the pad either way; a held unit stays the player's)
 }
 function updateRepairOrder(u, dt) {
   const o = u.order;
@@ -5966,6 +5967,7 @@ function nothingKnown(u) {
       if (to) { const x = (to.cx + 0.5) * CELL, y = (to.cy + 0.5) * CELL; setGuard(u, x, y); u.staged = false; u.rehunt = G.t + 12; goTo(u, x, y); return; }
     }
   }
+  if (standDown(u)) return;   // (the player's own: it waits where it is)
   const s = scatterSpot(team);
   setGuard(u, s.x, s.y); u.staged = true; goTo(u, s.x, s.y);
 }
@@ -7488,7 +7490,8 @@ function spawnOne(team, type, from) {
   // auto attack launches them in groups.
   const { x: gx, y: gy } = p.rally ? rallySpot(p.rally) : scatterSpot(team, p);
   setGuard(u, gx, gy);
-  u.staged = true;
+  // The player's own rally point: a reserve, kept for the player (unitControl). No rally point: the game's to send.
+  if (p.rally && !team.isAI) { u.reserve = true; u.staged = false; } else u.staged = true;
   goTo(u, gx, gy);
   return u;
 }
@@ -7703,7 +7706,7 @@ function formationSpots(n, x, y) {
 // A direct order from the player takes a unit out of the auto logic (Auto Attack launches, base defence,
 // scrambles, the Ally button) until Stop is pressed on it. The computer's own orders never set it.
 // An attack order is different from a move or guard: once its target is dead and the unit has stood idle for
-// MANUAL_IDLE seconds, it goes home and rejoins the auto logic (releaseIdle, once a second).
+// MANUAL_IDLE seconds, it goes home and rejoins the auto logic (releaseIdle, once a second): AIRCRAFT ONLY since review Round 2.
 const MANUAL_IDLE = 180;
 // Combat stances (Combat Automation brief, section 8): how a unit fights without being told, kept through its orders.
 //   guard (the default: the game as it always was): fights what comes into sight, follows a little, keeps to its spot;
@@ -7721,7 +7724,7 @@ const holdReach = (u) => Math.max(u.def.weapon ? wRange(u, u.def.weapon) : 0, u.
 function setStance(units, stance) {
   if (!Array.isArray(units) || !STANCES.includes(stance)) return;
   for (const u of units) {
-    if (!u || !u.alive || u.kind !== 'unit' || u.def.harvester || u.def.scripted || G.teams[u.team].isAI) continue;
+    if (!u || !u.alive || u.kind !== 'unit' || u.cls === 'air' || u.def.harvester || u.def.scripted || G.teams[u.team].isAI) continue;   // (aircraft have no stances: their rules are the airfield's)
     u.cstance = stance === 'guard' ? undefined : stance;
     if (!stanceKeeps(u)) continue;
     u.staged = false;   // (not waiting for Auto Attack any more)
@@ -7731,18 +7734,76 @@ function setStance(units, stance) {
     if (stance === 'hold' && u.order.type === 'guard' && !u.order.amove) { u.order.x = u.x; u.order.y = u.y; if (u.dest) goTo(u, u.x, u.y, true); }
   }
 }
-function takeOver(u, from) { if (!G.teams[u.team].isAI) { u.manual = true; u.manualFrom = from; u.idleSince = undefined; } }
+// WHO COMMANDS A UNIT (review Round 2, sections 10-12): one answer for every unit, unitControl(u):
+//   'lifecycle'  not part of army management at all: Ore Trucks, scripted units (power aircraft), transports, parachutists,
+//                units inside a house; aircraft going home to rearm, land or be repaired do so under any of the states below;
+//   'manual'     the player gave it an order (u.manual; manualFrom: what kind). It stays the player's until the player lets
+//                it go: Stop, or Release to Auto Dispatch (commandRelease). No automatic system moves it: not Auto Dispatch,
+//                base defence, the Ally button, nor any return to base when its order is done;
+//   'reserve'    it came out of a building with a rally point the player set (u.reserve). Held like a manual unit: it waits
+//                at the rally point for the player. NO RALLY on the building, or Release on the unit, ends it;
+//   'auto'       everything else: the game looks after it (u.staged: waiting round the base for the next Auto Dispatch wave).
+// The flags behind it never contradict each other (controlTidy, once a second: a held unit is never staged; manual wins over
+// reserve). The transitions:
+//   new unit, no rally point ............ auto, staged      new unit, the player's rally point .. reserve
+//   any direct order (takeOver) ......... manual            Stop (commandStop) ................... auto, staged, back to base
+//   Release (commandRelease) ............ auto: staged at the base while Auto Dispatch is off, on the attack while it is on
+//   a hold stance (setStance) ........... the state is kept; the stance alone keeps it out of every automatic movement
+//   the computer's units ................ always auto (takeOver does nothing for them)
+//   an aircraft idle 3 minutes after a manual attack: back to auto on its pad (releaseIdle; ground units never: the old
+//   3-minute return is gone, owner's rule: "remains under the player's control until the player deliberately releases it").
+const playerHeld = (u) => !!(u.manual || u.reserve);
+function unitControl(u) {
+  if (u.kind !== 'unit' || u.def.harvester || u.def.scripted || u.def.lift || u.chute || u.inHouse) return 'lifecycle';
+  return u.manual ? 'manual' : u.reserve ? 'reserve' : 'auto';
+}
+function controlTidy(team) {
+  if (team.isAI) return;
+  for (const u of unitsOf(team.id)) { if (u.manual && u.reserve) u.reserve = false; if (u.staged && playerHeld(u)) u.staged = false; }
+}
+function takeOver(u, from) { if (!G.teams[u.team].isAI) { u.manual = true; u.manualFrom = from; u.reserve = false; u.staged = false; u.idleSince = undefined; } }
+// A task the game ended on its own (nothing known to hunt, a route given up): an auto unit goes back to wait at the base; a
+// held one stays the player's and waits where it is for its next order (so does one on a hold stance).
+function standDown(u) {
+  if (!playerHeld(u) && !stanceKeeps(u)) return false;
+  setGuard(u, u.x, u.y); u.staged = false;
+  return true;
+}
 function releaseIdle(team) {
   for (const u of unitsOf(team.id)) {
-    if (!u.manual || u.manualFrom !== 'attack') continue;
+    if (u.cls !== 'air' || !u.manual || u.manualFrom !== 'attack') continue;   // (aircraft only: they must come home to rearm anyway)
     if (u.order.type !== 'guard' || u.order.hold) { u.idleSince = undefined; continue; }
     if (u.idleSince === undefined) { u.idleSince = G.t; continue; }
     if (G.t - u.idleSince < MANUAL_IDLE) continue;
     u.manual = false; u.manualFrom = undefined; u.idleSince = undefined;
-    if (u.cls === 'air') { setGuard(u); u.order.pad = true; u.staged = true; continue; }
-    const sp = scatterSpot(team, u);
-    setGuard(u, sp.x, sp.y); u.staged = true; goTo(u, sp.x, sp.y);
+    setGuard(u); u.order.pad = true; u.staged = true;
   }
+}
+// Match rules (G.rules, plain data, kept in a save): the one place a rule set can switch a system off for a match. Nothing
+// sets any today; a future competitive queue could start its battles with { noAutoDispatch: true }.
+const matchRule = (name) => !!(G.rules && G.rules[name]);
+const autoDispatchAllowed = (team) => !matchRule('noAutoDispatch') || !!team.isAI;
+// Release to Auto Dispatch: the selected units go back to the game's care. Only fighters the player holds (manual or reserve);
+// never Ore Trucks, Engineers, transports, ships, or anything inside a house. A unit on Hold Position or Hold Fire is released
+// but its stance still keeps it where it is. With Auto Dispatch off they go and wait round the base (the next time it is
+// switched on they go with the rest); with it on, these units, and only these, head out now.
+const releasable = (u) => !!(u && u.alive && u.kind === 'unit' && !G.teams[u.team].isAI && playerHeld(u) && (u.def.weapon || u.cls === 'air') &&
+  !u.def.harvester && !u.def.scripted && !u.def.engineer && !u.def.naval && !u.def.lift && !u.inHouse && !u.chute);
+function commandRelease(units) {
+  if (!Array.isArray(units)) return 0;
+  let n = 0;
+  for (const u of units) {
+    if (!releasable(u)) continue;
+    const team = G.teams[u.team];
+    u.manual = false; u.manualFrom = undefined; u.reserve = false; u.idleSince = undefined; n++;
+    if (stanceKeeps(u)) continue;
+    u.target = null; u.focus = null; u.huntTarget = null; u.defending = false; u.homeward = false; u.oneStrike = false;
+    if (u.cls === 'air') { setGuard(u); u.order.pad = true; u.staged = !oneWave(u); u.scrambled = false; continue; }
+    if (team.auto && autoDispatchAllowed(team) && enemyBaseKnown(team.id)) { setHunt(u); u.staged = false; continue; }
+    const s = scatterSpot(team, u);
+    setGuard(u, s.x, s.y); u.staged = true; goTo(u, s.x, s.y);
+  }
+  return n;
 }
 function commandMove(units, x, y) {
   const spots = formationSpots(units.length, x, y);
@@ -7861,7 +7922,8 @@ function commandAttackMove(units, x, y) {
 // side: in a team game, the enemy side to attack (the picker by the AUTO button); null for whichever is nearest.
 // Units already out hunting turn towards the new choice.
 function setAuto(team, on, side = null) {
-  team.auto = !!on;
+  team.auto = !!on && autoDispatchAllowed(team);   // (a match rule can keep it off: matchRule)
+  on = team.auto;
   if (!on) return;
   const was = team.focusSide;
   team.focusSide = side == null || !G.teams[side] || !hostile(team.id, side) ? null : side;
@@ -7877,7 +7939,7 @@ function setRepair(b, on) { b.repairing = !!on; }
 function sellStructure(b) { if (b.sellT <= 0) { b.sellT = 1.2; b.buildT = 1; } }
 function commandStop(units) {
   for (const u of units) {
-    u.target = null; u.focus = null; u.huntTarget = null; u.defending = false; u.homeward = false; u.oneStrike = false; u.manual = false;
+    u.target = null; u.focus = null; u.huntTarget = null; u.defending = false; u.homeward = false; u.oneStrike = false; u.manual = false; u.reserve = false;
     if (u.def.harvester) { u.hs = 'seek'; u.hcell = -1; u.dest = null; u.path = null; continue; }
     if (u.cls === 'air') { setGuard(u); u.order.pad = true; u.staged = true; u.scrambled = false; continue; }
     const s = scatterSpot(G.teams[u.team]);
@@ -8032,8 +8094,9 @@ function unstick(u) {
     else if (o.type === 'move' || o.type === 'guard') goTo(u, o.x, o.y);
     return;   // a hunt or a defence call: its next look round picks the target and the way
   }
-  const sp = scatterSpot(G.teams[u.team], u);
   u.assisting = false; u.defending = false; u.focus = null;
+  if (standDown(u)) return;   // (the player's own: it stops here, still theirs)
+  const sp = scatterSpot(G.teams[u.team], u);
   setGuard(u, sp.x, sp.y); u.staged = true; goTo(u, sp.x, sp.y);
 }
 // Pile diagnostic (after 2026.11.16.4, reports only: nothing in the game changes). Owner's reports: a human's army stopped in a heap, then moved on
