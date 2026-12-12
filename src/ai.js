@@ -32,8 +32,9 @@ function aiLiftPad(team, c) {
 }
 // slot: 'structure' (the main queue) or 'defense' (guns and anti-air, their own queue, so both build at once).
 function aiNextStructure(team, c, slot = 'structure') {
-  const p = team.power, defense = team.faction === 'allies' ? 'turret' : 'tesla', aa = team.faction === 'allies' ? 'aagun' : 'sam';
-  const antiInf = team.faction === 'allies' ? 'pillbox' : 'ftur';
+  const reb = team.faction === 'rebels';   // (Rebels: their only defence is the crewed Rocket Emplacement, air and ground; no Pillbox since round 11)
+  const p = team.power, defense = reb ? 'remp' : team.faction === 'allies' ? 'turret' : 'tesla', aa = team.faction === 'soviets' ? 'sam' : reb ? 'remp' : 'aagun';
+  const antiInf = team.faction === 'soviets' ? 'ftur' : reb ? 'remp' : 'pillbox';
   if (team.queues[slot]) return null;
   c = Object.assign({}, c);
   for (const s of ['structure', 'defense']) { const q = team.queues[s]; if (q) c[q.type] = (c[q.type] || 0) + 1; }   // what is being built counts
@@ -66,13 +67,14 @@ function aiNextStructure(team, c, slot = 'structure') {
   const fast = A.econ.fast;   // Normal and Hard: the second refinery straight after the Barracks
   const wants = [
     ['refinery', 1], ['barracks', 1], ['refinery', fast ? 2 : 1],
-    [antiInf, Math.min(1, capInf)], ['factory', 1], [defense, Math.min(1, capMain)], ['refinery', 2], ['dome', 1], ['depot', 1],
-    ['naval', 1], ['tech', 1], ['helipad', 1], [antiInf, Math.min(2, capInf)], [defense, Math.min(2, capMain)], [aa, Math.min(1, aaWant)], ['airfield', 1],
+    [antiInf, Math.min(1, capInf)], ['factory', 1], [defense, Math.min(1, capMain)], ['refinery', 2], ['dome', 1], ['ops', 1], ['depot', 1], ['tradedepot', 1], ['route', 2],
+    ['naval', 1], ['tech', 1], ['sigbureau', 1], ['helipad', 1], [antiInf, Math.min(2, capInf)], [defense, Math.min(2, capMain)], [aa, Math.min(1, aaWant)], ['airfield', 1], ['supplypad', 1],
     ['factory', 2], [defense, Math.min(3, capMain)], [aa, aaWant], ['refinery', 3], [defense, Math.min(4, capMain)],
     ['refinery', A.econ.refineries],
   ];
   for (const [type, want] of wants) {
     if (type === 'naval') { const r = aiNavalNext(team, n, take, slot); if (r) return r; continue; }
+    if (type === 'route') { if (reb) { const r = aiRouteNext(team, n, take); if (r) return r; } continue; }
     const count = type === 'refinery' ? Math.min(want, refCap) : want;
     if (n(type) >= count || !available(team, type)) continue;
     { const r = take(type); if (r) return r; }
@@ -84,6 +86,16 @@ function aiNextStructure(team, c, slot = 'structure') {
     if (n('factory') < 3 && available(team, 'factory')) { const r = take('factory'); if (r) return r; }
     if (n('barracks') < 2 && available(team, 'barracks')) { const r = take('barracks'); if (r) return r; }
   }
+  // More income while rich (owner, 2026-12-12: no limit on income buildings): another Trade Depot, Supply Drop Pad or Signals
+  // Bureau (its 4 more Operators follow in aiSignals), up to A.econ.incMax (Easy 1, Normal 2, Hard 3), once the first one stands,
+  // the cash is over A.econ.incRich and at least two defences are up.
+  {
+    const inc = team.faction === 'rebels' ? 'tradedepot' : team.faction === 'allies' ? 'supplypad' : team.faction === 'soviets' ? 'sigbureau' : null;
+    const E = A.econ || {};
+    if (inc && n(inc) >= 1 && n(inc) < (E.incMax || 1) && team.credits > (E.incRich || 4000) && n(defense) >= Math.min(2, capMain) && available(team, inc)) {
+      const r = take(inc); if (r) return r;
+    }
+  }
   // Then a gun at each Outpost (and on Hard each outlying refinery), and more defences while rich.
   // (The big navy's Outposts get their guns on top of the base's: BIG_OUTPOST_GUNS each.)
   const outGuns = bigNavy(team) ? buildingsOf(team.id).filter((b) => b.type === 'outpost').length * BIG_OUTPOST_GUNS : 0;
@@ -93,7 +105,7 @@ function aiNextStructure(team, c, slot = 'structure') {
     const other = t === defense ? antiInf : defense, cap = (x) => (x === defense ? capMain : capInf);
     for (const x of [t, other]) if (n(x) < cap(x) && available(team, x)) { const r = take(x); if (r) return r; }
   }
-  if (slot === 'structure' && p.prod - p.use < 40) return pwr;
+  if (slot === 'structure' && p.prod - p.use < 40 && available(team, pwr)) return pwr;   // (never for the Rebels: no power)
   return null;
 }
 // Where the next AA site goes: beside whichever refinery, power plant, Outpost or other key
@@ -426,7 +438,7 @@ function aiForwardSpot(team) {
 function aiBase2Next(team, b2, c) {
   const near = buildingsOf(team.id).filter((b) => dist(b, b2) < CELL * 12), n = (t) => near.filter((b) => b.type === t).length;
   const p = team.power, pwr = available(team, 'apower') ? 'apower' : 'power';
-  const gun = team.faction === 'allies' ? 'turret' : 'tesla', aa = team.faction === 'allies' ? 'aagun' : 'sam';
+  const gun = team.faction === 'rebels' ? 'remp' : team.faction === 'allies' ? 'turret' : 'tesla', aa = team.faction === 'soviets' ? 'sam' : team.faction === 'rebels' ? 'remp' : 'aagun';
   const ore = G.oreFields.some((f) => Math.hypot(f.cx - b2.cx, f.cy - b2.cy) < f.r + 10);
   const wants = team.expField && team.expField.fwd ?   // a rusher's forward base: production first, a refinery only with ore beside it
     [[pwr, 1], ['barracks', 1], ['factory', 1], [gun, 1], ['refinery', ore ? 1 : 0], [gun, 2], [aa, team.sawAir ? 1 : 0], [gun, aiOf(team).guns2 || 2]] :
@@ -445,6 +457,7 @@ function aiFindSpot(team, type, at) {
     if (oy && oy.o.id === P.yardAt) return oy.spot;
     return aiWaterSpot(team, type);
   }
+  if (BUILD_DEFS[type].route && aiRouteHome(team)) return aiRouteSpot(team);   // (the forward post of a Rebel pair; with none at home, this one goes at home)
   const creep = !at && team.naval && team.naval.creeping && !BUILD_DEFS[type].defense && type !== 'refinery' ? aiCreepSpot(team, type) : null;
   if (creep) { team.naval.creeping = false; team.naval.creep++; return creep; }
   const cy = aiMainYard(team) || G.entities.find((e) => e.alive && e.team === team.id && e.type === 'cy');
@@ -500,6 +513,105 @@ function aiFindSpot(team, type, at) {
     if (ringPlace(cx, cy2) && canPlace(team, type, cx, cy2, 1)) return { cx, cy: cy2 };
   }
   return null;
+}
+
+// Hidden Routes for the computer (Rebels, round 4: before this it built no Route Posts, so it never had a pair and its Tunnel
+// Reinforcements and Forward Exit choices were passed over). From AI_ROUTE.from s, with its War Factory and two refineries up: a first
+// post at home (aiFindSpot as for any building), then a forward post on ground its own units have walked (`trail`, coarse cells sampled
+// every 3 s: scouted and reachable), as far toward the enemy's base as it can be while at least AI_ROUTE.gap cells from the home post,
+// clear of the enemy structures it knows of by ROUTE.clear + 4 cells, and legal (canPlace: uncovered, ROUTE.clear cells from every enemy
+// structure), near half the way there (AI_ROUTE.way, measured from its base; 0.1 less after each forward post lost, down to 0.3; a
+// 90 s pause after a loss, no rebuild within 10 cells of where one fell, at most 3 rebuilds). With the pair linked and the route ready, a group
+// of the units staged for the next wave near the home post (3 or more, up to the route's room) musters beside it (up to AI_ROUTE.wait s)
+// and goes in together; out at the forward post, they hunt. Tunnel Reinforcements and Forward Exit are then bought and used by
+// aiGeneral as before. Plain data in team.routeAi (saved).
+const AI_ROUTE = { from: 240, gap: 24, near: 25, keep: 300, way: 0.5, low: 0.3, step: 0.1, late: 720, muster: 4, wait: 25, again: 90, rebuilds: 3, shun: 10, homeWait: 90 };
+function aiRouteNext(team, n, take) {
+  if (G.t < AI_ROUTE.from || !available(team, 'route') || n('factory') < 1 || n('refinery') < 2) return null;
+  // (counted here, not from n: a post placed this tick is not in the counts yet)
+  const have = buildingsOf(team.id).filter((b) => b.def.route && !b.fwd).length + Object.values(team.queues).filter((q) => q && q.type === 'route').length;
+  const A = aiRouteTrail(team);
+  // Its home post lost (round 5): a new one only 90 s after, and not while its base is under attack (world.js team.defending); then at home.
+  const homeWait = A.homeLost && (G.t < (A.homeNext || 0) || team.defending);
+  if (have < 1) return homeWait ? null : take('route');
+  if (!buildingsOf(team.id).some((b) => b.def.route && !b.fwd)) return null;   // (one made, not yet placed: no second order yet)
+  if (!aiRouteHome(team)) return have >= 2 || homeWait ? null : take('route');   // (the home post lost, the forward one standing: a new one at home)
+  if (have >= 2 || (A.lost || 0) > AI_ROUTE.rebuilds || G.t < (A.next || 0)) return null;   // (a forward post lost: a pause, and only so many)
+  const sp = aiRouteSpot(team), want = aiRouteWay(team);
+  if (sp && Math.abs(sp.way - want) <= (G.t < AI_ROUTE.late ? 0.08 : 0.2)) return take('route');   // (near the share of the way it wants: else its units go further first)
+  return null;
+}
+function aiRouteTrail(team) {
+  const A = team.routeAi || (team.routeAi = { trail: [], at: 0, sent: 0 });
+  if (G.t < A.at) return A;
+  A.at = G.t + 3;
+  for (const u of unitsOf(team.id)) {
+    if (u.cls === 'air' || u.def.naval || isAirborne(u) || u.def.scripted) continue;
+    const cx = Math.floor(u.x / CELL), cy = Math.floor(u.y / CELL);
+    if (!A.trail.some((p) => Math.abs(p[0] - cx) < 3 && Math.abs(p[1] - cy) < 3)) A.trail.push([cx, cy]);
+  }
+  if (A.trail.length > AI_ROUTE.keep) A.trail.splice(0, A.trail.length - AI_ROUTE.keep);
+  return A;
+}
+// Its post at home (within AI_ROUTE.gap cells of its start), if one stands.
+const aiRouteHome = (team) => buildingsOf(team.id).find((b) => b.def.route && !b.fwd && Math.hypot(b.cx - team.start.cx, b.cy - team.start.cy) < AI_ROUTE.gap) || null;
+// The share of the way to the enemy's base it wants its forward post at: half way, less after each forward post it has lost.
+const aiRouteWay = (team) => Math.max(AI_ROUTE.low, AI_ROUTE.way - AI_ROUTE.step * ((team.routeAi && team.routeAi.lost) || 0));
+function aiRouteSpot(team) {
+  const A = aiRouteTrail(team), foe = enemyOf(team) && enemyOf(team).start, st = team.start, want = aiRouteWay(team);
+  const home = aiRouteHome(team) || buildingsOf(team.id).find((b) => b.type === 'cy');
+  if (!foe || !home) return null;
+  const far = Math.max(1, Math.hypot(foe.cx - st.cx, foe.cy - st.cy));
+  const theirs = G.entities.filter((b) => b.alive && b.kind === 'bld' && hostile(b.team, team.id) && G.fog[team.id][idx(b.cx, b.cy)]);
+  let best = null, bs = -Infinity;
+  for (const [px, py] of A.trail) {
+    if (Math.hypot(px - home.cx, py - home.cy) < AI_ROUTE.gap) continue;
+    if (theirs.some((b) => Math.hypot(b.cx - px, b.cy - py) < ROUTE.clear + 4)) continue;   // (a margin past the rule: not under their guns)
+    if ((A.lostAt || []).some(([x, y]) => Math.hypot(x - px, y - py) < AI_ROUTE.shun)) continue;   // (not where one was destroyed)
+    const way = 1 - Math.hypot(foe.cx - px, foe.cy - py) / far, sc = -Math.abs(way - want);
+    if (sc <= bs) continue;
+    for (let r = 0, ok = null; r <= 3 && !ok; r++) {
+      for (let dy = -r; dy <= r && !ok; dy++) for (let dx = -r; dx <= r && !ok; dx++) if ((Math.abs(dx) === r || Math.abs(dy) === r) && canPlace(team, 'route', px + dx - 1, py + dy - 1, 1)) ok = { cx: px + dx - 1, cy: py + dy - 1 };
+      if (ok) { best = Object.assign(ok, { way: +way.toFixed(2) }); bs = sc; }
+    }
+  }
+  return best;
+}
+function aiRoute(team) {
+  const A = aiRouteTrail(team), posts = buildingsOf(team.id).filter((b) => b.def.route && !b.fwd && b.buildT >= 1 && b.sellT <= 0);
+  // the forward post (the one further from its base) watched: destroyed, it is remembered (no rebuild there; a pause; nearer home next)
+  const fp = A.fwdId && G.byId.get(A.fwdId);
+  if (A.fwdId && !(fp && fp.alive && fp.team === team.id)) { A.lost = (A.lost || 0) + 1; (A.lostAt || (A.lostAt = [])).push(A.fwdAt); A.next = G.t + AI_ROUTE.again; A.fwdId = 0; aiLog(team, 'route lost', { n: A.lost }); }
+  // the home post watched the same way: destroyed or taken, a new one waits (aiRouteNext)
+  const hp = A.homeId && G.byId.get(A.homeId);
+  if (A.homeId && !(hp && hp.alive && hp.team === team.id)) { A.homeLost = (A.homeLost || 0) + 1; A.homeNext = G.t + AI_ROUTE.homeWait; A.homeId = 0; aiLog(team, 'route home lost', { n: A.homeLost }); }
+  const h0 = aiRouteHome(team);
+  if (h0 && h0.buildT >= 1 && h0.id !== A.fwdId) A.homeId = h0.id;
+  if (posts.length >= 2) { const f = posts.slice().sort((a, b) => Math.hypot(b.cx - team.start.cx, b.cy - team.start.cy) - Math.hypot(a.cx - team.start.cx, a.cy - team.start.cy))[0]; A.fwdId = f.id; A.fwdAt = [f.cx, f.cy]; }
+  // out at the far end: they go on the attack (not back to the rally point)
+  for (const u of unitsOf(team.id)) if (u.routeOut && G.t - u.routeOut < 4 && !u.routeGo && u.order && u.order.type === 'guard') { u.routeGo = true; setHunt(u); }
+  if (posts.length < 2 || !routePartner(team, posts[0])) return;
+  const R = routeOf(team);
+  if (G.t < R.ready || R.gather || (R.transit || []).length) return;
+  const st = team.start, home = posts.slice().sort((a, b) => Math.hypot(a.cx - st.cx, a.cy - st.cy) - Math.hypot(b.cx - st.cx, b.cy - st.cy))[0];
+  // A group musters by the home post first (else they arrive one by one and the route takes them one at a time), then goes in together.
+  if (A.muster) {
+    const M = A.muster.ids.map((id) => G.byId.get(id)).filter((u) => u && u.alive && u.team === team.id && routeUnit(u));
+    const by = M.filter((u) => Math.hypot(u.x - home.x, u.y - home.y) < CELL * AI_ROUTE.muster);
+    if (M.length && (by.length === M.length || G.t > A.muster.until) && by.length) {
+      A.muster = null; commandRoute(by, home); A.sent++; aiLog(team, 'route', { n: by.length });
+    } else if (!M.length || G.t > A.muster.until + 10) A.muster = null;
+    else for (const u of M) if (!u.dest && !u.needPath && Math.hypot(u.x - home.x, u.y - home.y) >= CELL * AI_ROUTE.muster) goTo(u, home.x + (Math.random() - 0.5) * CELL * 2, home.y + CELL * 2);
+    return;
+  }
+  const pool = unitsOf(team.id).filter((u) => routeUnit(u) && u.staged && u.order.type === 'guard' && !u.target && !u.homeGuard && !u.def.engineer && !u.garrison &&
+    !u.defending && !u.assisting && Math.hypot(u.x - home.x, u.y - home.y) < AI_ROUTE.near * CELL);
+  if (pool.length < 3) return;
+  const pick = [];
+  let used = 0;
+  for (const u of pool) { if (used + routeSlots(u) > ROUTE.room) continue; pick.push(u); used += routeSlots(u); }
+  for (const u of pick) { u.staged = false; setGuard(u, home.x, home.y + CELL * 2); goTo(u, home.x + (Math.random() - 0.5) * CELL * 2, home.y + CELL * 2); }
+  A.muster = { ids: pick.map((u) => u.id), until: G.t + AI_ROUTE.wait };
 }
 
 // Close Air Support (owner, 2026-11-22: "ai has to be more careful where they are called in", both modes; losing every plane
@@ -901,7 +1013,7 @@ function aiWalls(team) {
   if (!cap || G.t < 300 || G.t < (team.wallT || 0)) return;
   team.wallT = G.t + 15;
   if (team.credits < 1200) return;
-  const kind = diffKeyOf(team) === 'hard' && wallAvailable(team, 'concrete') ? 'concrete' : team.faction === 'allies' ? 'sandbag' : 'wire';
+  const kind = diffKeyOf(team) === 'hard' && wallAvailable(team, 'concrete') ? 'concrete' : team.faction === 'soviets' ? 'wire' : 'sandbag';
   if (!wallAvailable(team, kind)) return;
   let own = 0;
   if (G.wallN) for (let c = 0; c < NCELLS; c++) if (G.wall[c] && G.wallTeam[c] === team.id) own++;
@@ -1586,9 +1698,19 @@ function aiIsleRun(team, c) {
     if (!(R.fob && R.fob.alive)) fail('outpost lost');
   }
 }
+// Signals Operators (round 17, income.js): once its Signals Bureau stands, the computer trains them one at a time to the cap (4 for each Bureau),
+// keeping a reserve for the army; they stand where they come out (their rally) and set up there. The others' income buildings are
+// in aiNextStructure's list (Trade Depot after the Service Depot, Signals Bureau after the Tech Center, Supply Drop Pad after the
+// Airfield).
+function aiSignals(team) {
+  if (!available(team, 'sigop') || unitCount(team, 'sigop') >= unitMax(team, 'sigop')) return;   // (4 for each Bureau)
+  if ((team.queues.infantry || []).some((i) => i.type === 'sigop')) return;
+  if (team.credits >= UNIT_DEFS.sigop.cost + 500) startProduction(team, 'sigop');
+}
 function aiThink(team) {
   aiBridges(team);
   aiApcs(team);
+  aiCarrier(team);
   if (aiOf(team).planner && team.style === 'raider') aiEngRaid(team);
   aiRing(team);
   aiWalls(team);
@@ -1598,6 +1720,8 @@ function aiThink(team) {
   aiCounter(team);
   aiPincer(team);
   aiSquads(team);
+  if (team.faction === 'rebels') aiRoute(team);
+  if (team.faction === 'soviets') aiSignals(team);   // (round 17: income.js)
   if (enemyUnitsOf(team.id).some((u) => u.cls === 'air' && !u.def.scripted)) team.sawAir = true;
   const b2 = aiOf(team).planner ? aiBase2(team) : null;
   const rebuilding = aiRebuild(team, c);
@@ -1611,6 +1735,7 @@ function aiThink(team) {
     if (spot && at) team.buildAt = null;
     const lone = q.type === 'refinery' && aiOutpostForRefinery(team);
     const b = spot && placeStructure(team, q.type, spot.cx, spot.cy);
+    if (b) c[q.type] = (c[q.type] || 0) + 1;   // (c was counted before it went down: without this a second one of a capped type could be ordered at once)
     if (b && lone) (lone.refineries || (lone.refineries = [])).push(b);
     else if (!spot && Math.random() < 0.05) cancelProduction(team, q.type);
   }
@@ -1731,36 +1856,43 @@ function aiThink(team) {
     const mgs = k.inf ? 0.3 : 0.12;
     // Snipers (Allies, after the Sniper program, at most UNIT_DEFS.sniper.max) and Flamethrowers (Soviets, with a Tech Center): more against infantry.
     const elite = sov ? 'flamer' : 'sniper';
-    if (available(team, elite) && Math.random() < (k.inf ? 0.3 : 0.12) && !startProduction(team, elite)) { /* queued */ }
+    if (team.faction === 'rebels') startProduction(team, r < rockets * 0.8 ? 'rcrew' : 'militia');   // (Rebels, PROTOTYPE: Militia, and Rocket Crews against armour)
+    else if (available(team, elite) && Math.random() < (k.inf ? 0.3 : 0.12) && !startProduction(team, elite)) { /* queued */ }
     else if (available(team, 'spec') && Math.random() < 0.08 && !startProduction(team, 'spec')) { /* a Specialist (at most 2): goes with the waves, blows up structures */ }
     else if (Math.random() < mgs) startProduction(team, 'hmg');
     else if (sov && Math.random() < sovRockets) startProduction(team, 'rocket');
     else startProduction(team, sov ? (r < (k.armor ? 0.3 : 0.55) ? 'rifle' : 'grenadier') : r < rockets ? 'rocket' : 'rifle');
   }
+  // Rebels: a Radar Truck kept alive (their only radar); a lost one is replaced before anything else from the Vehicle Works.
+  if (c.factory && available(team, 'rtruck') && money > 600 && !vq.some((i) => i.type === 'rtruck')
+    && !unitsOf(team.id).some((u) => u.def.radar)) startProduction(team, 'rtruck');
   if (!capped && c.factory && vq.length < A.queue && money > 500 && !truckDue) {
-    const opts = team.faction === 'allies' ? (anti ? ['mtank', 'mtank', 'ranger', 'ranger', 'ltank'] : ['ltank', 'mtank', 'mtank', 'ranger'])
+    const opts = team.faction === 'rebels' ? ['scrapjaw', 'scrapjaw', 'skirm', 'skirm']   // (Rebels, PROTOTYPE)
+      : team.faction === 'allies' ? (anti ? ['mtank', 'mtank', 'ranger', 'ranger', 'ltank'] : ['ltank', 'mtank', 'mtank', 'ranger'])
       : (anti ? ['htank', 'mammoth', 'mammoth', 'htank'] : ['htank', 'htank', 'htank', 'mammoth']);
     if (available(team, 'ttank')) opts.push('ttank', 'ttank');                    // after the Tesla program (Tech Center upgrade)
     if (available(team, 'msam') && (c.msam || 0) + vq.filter((i) => i.type === 'msam').length < (anti ? 6 : 2)) opts.push(...(anti ? ['msam', 'msam', 'msam'] : ['msam']));   // Mobile SAMs (Soviets): a couple with the army, more once the enemy flies
+    if (available(team, 'sentinel') && (c.sentinel || 0) + vq.filter((i) => i.type === 'sentinel').length < (anti ? 5 : 2)) opts.push(...(anti ? ['sentinel', 'sentinel'] : ['sentinel']));   // Sentinels (Allies, Round 12): mobile AA escorts, the same way
     if (available(team, 'tdest')) opts.push('tdest', ...((team.counter || {}).armor ? ['tdest', 'tdest'] : []));   // Tank Destroyers (Allies, Tech Center): more against tanks
     // APCs (every personality, every difficulty): a few to carry infantry into the fight (aiApcs).
     const apcT = team.faction === 'allies' ? 'apc' : 'btr';
     if (available(team, apcT) && (c[apcT] || 0) + vq.filter((i) => i.type === apcT).length < (team.style === 'raider' ? APC_MAX + 1 : APC_MAX)) opts.push(apcT);
-    const sup = team.faction === 'allies' ? 'arty' : 'v2rl';                        // long-range support, once it has a Radar Dome
+    const sup = team.faction === 'rebels' ? 'mortar' : team.faction === 'allies' ? 'arty' : 'v2rl';                        // long-range support, once it has a Radar Dome
     const k = team.counter || {};
-    if (!anti && k.armor) opts.push(...(team.faction === 'allies' ? ['mtank', 'mtank'] : ['mammoth', 'htank']));
-    if (!anti && k.inf) opts.push(...(team.faction === 'allies' ? ['ranger', 'ranger'] : ['mammoth']));
+    const fk = (a, so, re) => (team.faction === 'rebels' ? re : team.faction === 'allies' ? a : so);
+    if (!anti && k.armor) opts.push(...fk(['mtank', 'mtank'], ['mammoth', 'htank'], ['scrapjaw']));   // (Rebels: their Rocket Crews answer armour, see the Barracks)
+    if (!anti && k.inf) opts.push(...fk(['ranger', 'ranger'], ['mammoth'], ['skirm', 'skirm']));
     // Long-range guns: more of them, and more often, against infantry crowds or a fortified base.
     const supMax = k.turtle ? 8 : k.inf ? 6 : 4;
     if (available(team, sup) && (c[sup] || 0) < supMax) opts.push(sup);
     if (available(team, sup) && (c[sup] || 0) < supMax && (k.turtle || k.inf)) opts.push(sup, sup);
     // Top-tier units wait for a Tech Center: until then a Mammoth Tank is a Heavy Tank.
     const pick = opts[Math.floor(Math.random() * opts.length)];
-    startProduction(team, available(team, pick) ? pick : pick === 'mammoth' ? 'htank' : 'mtank');
+    startProduction(team, available(team, pick) ? pick : pick === 'mammoth' ? 'htank' : team.faction === 'rebels' ? 'scrapjaw' : 'mtank');
   }
   aiFleet(team, c, money, capped);
-  // Tech Center upgrades (Normal and Hard): researched once there is money to spare (the Allies' Comanche program).
-  if (aiOf(team).planner && !team.research && c.tech && money > 2500) for (const id in UPGRADES) if (canResearch(team, id)) { startResearch(team, id); break; }
+  // Paid research (UPGRADES): the side's plan, one at a time per building, when there is money to spare (aiResearch).
+  aiResearch(team, c, money);
   // Helicopters and jets have their own queues; against aircraft it leans on fighters.
   const air = G.entities.filter((e) => e.alive && e.team === team.id && e.cls === 'air').length + team.queues.heli.length + team.queues.jet.length;
   // Transports for air assaults (AI_STYLES lift) are queued first while a pad is free; with every pad taken, aiLiftPad builds another base.
@@ -1789,7 +1921,7 @@ function aiThink(team) {
     else if (team.credits > 800 && b.hp < b.maxHp * 0.6) b.repairing = true;
   }
   // Pour surplus cash into extra tanks.
-  if (!capped && team.credits > 4000 && c.factory && vq.length < 3) startProduction(team, team.faction === 'allies' ? 'mtank' : 'htank');
+  if (!capped && team.credits > 4000 && c.factory && vq.length < 3) startProduction(team, team.faction === 'rebels' ? 'scrapjaw' : team.faction === 'allies' ? 'mtank' : 'htank');
 }
 
 // --- Attack waves ------------------------------------------------------------------
@@ -2315,4 +2447,158 @@ function aiWaveTarget(team, from) {
   best = best || cy || theirs[0];
   team.lastTarget = best; team.lastType = best.type;
   return best;
+}
+
+// The computer's research plan (2026-12-08): each side's order of preference; it starts the first it can when it has money to
+// spare (Easy never; Normal over $1500; Hard over $1000), several at once only at different buildings. The old Tech Center
+// programmes (Comanche, Tesla Tank, Airborne division, Close Air Support) come after the cheaper upgrades, as before at $2500.
+const AI_RESEARCH = {
+  allies: ['optics', 'hulls', 'turnaround', 'counter', 'escort', 'sniper', 'comanche', 'para2'],
+  soviets: ['reserve', 'plating', 'incendiary', 'relay', 'teslatank', 'cas1', 'para2', 'cas2', 'cas3'],
+  rebels: ['fieldoptics', 'workshop', 'salvrep', 'sweep', 'fieldserv'],
+};
+// Round 12 research the computer buys only when it has the units it helps (two or more), and never a test variant (`rack`).
+const AI_RES_UNITS = { counter: ['jet'], escort: ['sentinel'], incendiary: ['flamer'], relay: ['ccar'], salvrep: ['skirm', 'scrapjaw'], sweep: ['rtruck'] };
+// How many of those units make a research worth it: two, or one where one is the whole use (one Radar Truck sweeps; Command Relay
+// widens the one Command Carrier the Soviet computer keeps, aiCarrier: it is not considered until that carrier is on the field).
+const AI_RES_MIN = { sweep: 1, relay: 1 };
+const aiResUseful = (team, id) => !AI_RES_UNITS[id] || (UPGRADES[id] && !UPGRADES[id].test && G.entities.filter((e) => e.alive && e.kind === 'unit' && e.team === team.id && AI_RES_UNITS[id].includes(e.type)).length >= (AI_RES_MIN[id] || 2));
+// The Soviet computer's Command Carrier (Round 13): it keeps one (bought once it has an infantry group, and again two minutes after one
+// is lost) and gives it to its largest group of infantry (CAR_GROUP or more within the carrier's aura of each other; the same group
+// kept while CAR_KEEP of it live). It drives to the group and sets up (DEPLOY) when the group has stopped near it; when the group moves
+// off, it packs up (a move order: moveUnit packs a carrier first) and follows. It has no weapon, so the waves never take it.
+const CAR_GROUP = 4, CAR_KEEP = 3, CAR_NEAR = 2.5 * CELL, CAR_LOOK = 8;
+function aiCarrier(team) {
+  if (team.faction !== 'soviets' || !aiOf(team).planner) return;
+  const mine = unitsOf(team.id), car = mine.find((u) => u.type === 'ccar');
+  // (round 15: soldiers in a house, or on their way into one, are left out: the aura does not reach them (world.js), and on Crossroads
+  // Village the carrier set up beside full houses with nobody outside to heal)
+  const outside = (u) => !u.inHouse && u.order.type !== 'garrison';
+  const inf = mine.filter((u) => u.cls === 'inf' && !u.def.harvester && u.def.weapon && outside(u));
+  if (!car) {
+    if (team.carLost === undefined && team.carHad) team.carLost = G.t;
+    const vq = team.queues.vehicle, wait = team.carLost !== undefined && G.t - team.carLost < 120;
+    const coming = vq.some((i) => i.type === 'ccar') || (G.doorQ || []).some((w) => w.team === team.id && w.type === 'ccar');   // (queued, or built and behind the factory door)
+    if (!wait && !coming && available(team, 'ccar') && team.credits > UNIT_DEFS.ccar.cost + 600 && inf.length >= CAR_GROUP && vq.length < 3) {
+      startProduction(team, 'ccar'); aiLog(team, 'carrier ordered', { inf: inf.length });
+    }
+    return;
+  }
+  team.carHad = true; team.carLost = undefined;
+  if (car.order.type === 'repair' || car.manual) return;
+  const R = carrierRadius(car);
+  // The group (round 14: the most useful knot, not just the densest; in battles the densest was a still guard at home that never
+  // needed healing): every CAR_LOOK s each knot of CAR_GROUP or more infantry within the aura is scored, 1 a soldier, +2 a wounded one,
+  // +2 one out of the base, +1 one staged for a wave; it changes group when another scores half as much again (and 2 more).
+  const score = (g) => g.reduce((s, u) => s + 1 + (u.hp < u.maxHp * 0.9 ? 2 : 0) + (inBase(team, u) ? 0 : 2) + (u.staged ? 1 : 0), 0);
+  let grp = (car.aiGrp || []).map((id) => G.byId.get(id)).filter((u) => u && u.alive && u.team === team.id && outside(u));
+  if (grp.length < CAR_KEEP || G.t >= (car.aiLookT || 0)) {
+    car.aiLookT = G.t + CAR_LOOK;
+    let best = null, bs = 0;
+    for (const a of inf) { const g = inf.filter((b) => dist(a, b) <= R); if (g.length < CAR_GROUP) continue; const sc = score(g); if (sc > bs) { bs = sc; best = g; } }
+    const cur = grp.length >= CAR_KEEP ? score(grp) : 0;
+    if (best && (!cur || bs > cur * 1.5 + 2)) { grp = best; car.aiGrp = grp.map((u) => u.id); car.aiSwitch = (car.aiSwitch || 0) + 1; }
+    else if (!cur) { grp = []; car.aiGrp = []; }
+  }
+  if (!grp.length) {
+    // (round 15: no group left outside (all in houses, dead or gone): a carrier set up away from the base packs up and goes home, where
+    // the next wave gathers, instead of staying set up by an empty street)
+    if ((car.depWant || car.setup > 0) && !inBase(team, car)) {
+      const h = scatterSpot(team); commandMove([car], h.x, h.y); car.aiHome = (car.aiHome || 0) + 1; aiLog(team, 'carrier home', {});
+    }
+    return;
+  }
+  const cx = grp.reduce((t, u) => t + u.x, 0) / grp.length, cy = grp.reduce((t, u) => t + u.y, 0) / grp.length;
+  const moving = grp.filter((u) => u.dest || u.needPath).length >= grp.length / 2;
+  const far = Math.hypot(car.x - cx, car.y - cy) > CAR_NEAR;
+  const set = car.depWant || car.setup > 0;
+  if (moving || far) {
+    // follow: a move order (packs up first); a new one only when the group has gone on another cell and a half
+    const g = car.aiGo;
+    if (set || !g || Math.hypot(g.x - cx, g.y - cy) > 1.5 * CELL || (!car.dest && far)) {
+      car.aiGo = { x: cx, y: cy };
+      if (far || set) { commandMove([car], cx, cy); car.aiPacks = (car.aiPacks || 0) + (set ? 1 : 0); if (set) aiLog(team, 'carrier pack', { n: grp.length }); }
+    }
+  } else if (!set && !car.dest && !car.needPath) {
+    commandDeploy([car]); car.aiDeploys = (car.aiDeploys || 0) + 1; aiLog(team, 'carrier deploy', { n: grp.length });
+  }
+}
+function aiResearch(team, c, money) {
+  if (!aiOf(team).planner) return;
+  const floor = team.diffKey === 'hard' || G.diffKey === 'hard' ? 1000 : 1500;
+  for (const id of AI_RESEARCH[team.faction] || []) {
+    const u = UPGRADES[id];
+    if (!u || u.test || money < (u.cost >= 1500 ? 2500 : floor) || !aiResUseful(team, id)) continue;
+    if (canResearch(team, id)) { startResearch(team, id); money -= u.cost; }
+  }
+}
+
+// --- General Rank (rank.js) for the computer -----------------------------------------------------------------------------------
+// Each faction's command build, in order (tiers repeat the id; a step its rank does not allow yet keeps the point for it). Rank 1:
+// a training or the faction's first power; rank 3: its strikes and support; rank 5: the capstones, then what is left.
+const AI_GENERAL = {
+  allies: ['lightarmor', 'airstrike', 'para', 'airstrike', 'heavybomb', 'suppress', 'para', 'observers', 'marksman', 'airstrike'],
+  soviets: ['siege', 'barrage', 'erepair', 'barrage', 'carpet', 'saturate', 'barrage', 'assault', 'rbat', 'erepair', 'erepair'],
+  rebels: ['fieldshop', 'tunnel', 'salvage', 'tunnel', 'fwdexit', 'screen', 'salvage', 'skirmtrain', 'seize', 'tunnel', 'salvage'],
+};
+// Every 2 s (rank.js updateGen): spend a point when one can go, then use the General Rank powers that are ready. (The Airfield powers
+// keep their own logic above: aiStrike, bomb, cas, para.)
+function aiGeneral(team) {
+  if (!genActive(team) || team.out) return;
+  const g = genOf(team);
+  // The plan in order, each entry one more tier of its id: the first step not yet taken is the next; locked by rank, the point is kept.
+  if (g.pts > 0) {
+    const want = {};
+    for (const id of AI_GENERAL[team.faction] || []) {
+      want[id] = (want[id] || 0) + 1;
+      if (genTier(team, id) >= want[id]) continue;
+      // (a power whose building this computer never builds is passed over: the Rebels' computer makes no Route Posts, so Tunnel
+      // Reinforcements and Forward Exit, which need a linked pair, would be points thrown away; found by the timing runs, round 2)
+      const n = genNode(team, id);
+      if (!n) continue;   // (not in this battle's tree: Vehicle Seizure outside its test scenario)
+      if (n.power && powerNeeds(n.power) === 'route' && !powerBase(team, n.power)) continue;
+      if (!genBlock(team, id)) { spendPoint(team, id); aiLog(team, 'general', { id, rank: g.rank }); }
+      break;
+    }
+  }
+  const foe = enemyOf(team);
+  const mine = unitsOf(team.id).filter((u) => !isAirborne(u) && !u.def.scripted);
+  const try_ = (key, x, y) => powerReady(team, key) && launchPower(team, key, x, y) && aiLog(team, 'power', { key });
+  for (const key of ['barrage', 'saturate']) if (powerReady(team, key)) { const t = aiPowerTarget(team, true); if (t) try_(key, t.x, t.y); }
+  for (const key of ['erepair', 'fieldshop']) if (powerReady(team, key)) {
+    const hurt = mine.filter((u) => u.cls === 'veh' && u.hp < u.maxHp * 0.6);
+    let best = null, bn = 0;
+    for (const u of hurt) { const n = hurt.filter((o) => Math.hypot(o.x - u.x, o.y - u.y) < POWERS[key].r).length; if (n > bn) { bn = n; best = u; } }
+    if (best && bn >= (key === 'erepair' ? 2 : 1)) try_(key, best.x, best.y);
+  }
+  if (powerReady(team, 'suppress') && foe) {
+    const defs = buildingsOf(foe.id).filter((b) => b.def.defense && b.def.weapon && targetable(team.id, b));
+    let best = null, bn = 0;
+    for (const b of defs) {
+      const near = mine.filter((u) => Math.hypot(u.x - b.x, u.y - b.y) < CELL * 12).length;   // only while its army is going in
+      const n = defs.filter((o) => Math.hypot(o.x - b.x, o.y - b.y) < POWERS.suppress.r).length;
+      if (near >= 4 && n > bn) { bn = n; best = b; }
+    }
+    if (best) try_('suppress', best.x, best.y);
+  }
+  if (powerReady(team, 'tunnel') && foe && foe.start) {
+    const fx = (foe.start.cx + 0.5) * CELL, fy = (foe.start.cy + 0.5) * CELL;
+    const p = buildingsOf(team.id).filter((b) => b.def.route && b.buildT >= 1 && b.sellT <= 0).sort((a, b) => Math.hypot(a.x - fx, a.y - fy) - Math.hypot(b.x - fx, b.y - fy))[0];
+    if (p && G.t >= routeOf(team).ready) try_('tunnel', p.x, p.y);
+  }
+  if (powerReady(team, 'screen')) {
+    const go = mine.filter((u) => u.order && (u.order.type === 'attackMove' || u.order.type === 'hunt') && !u.target);
+    const lead = go.find((u) => go.filter((o) => Math.hypot(o.x - u.x, o.y - u.y) < POWERS.screen.r).length >= 3);
+    if (lead) try_('screen', lead.x, lead.y);
+  }
+  if (powerReady(team, 'fwdexit') && foe && foe.start) {
+    // ahead of its army: the unit nearest the enemy's base, a few cells back toward home
+    const fx = (foe.start.cx + 0.5) * CELL, fy = (foe.start.cy + 0.5) * CELL, u = mine.sort((a, b) => Math.hypot(a.x - fx, a.y - fy) - Math.hypot(b.x - fx, b.y - fy))[0];
+    if (u && Math.hypot(u.x - fx, u.y - fy) < CELL * 40) {
+      for (let r = 2; r < 8; r++) for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2, x = u.x + Math.cos(a) * r * CELL, y = u.y + Math.sin(a) * r * CELL, d = BUILD_DEFS.route;
+        if (fwdSpotOk(team, Math.floor(x / CELL - d.w / 2 + 0.5), Math.floor(y / CELL - d.h / 2 + 0.5))) { try_('fwdexit', x, y); return; }
+      }
+    }
+  }
 }

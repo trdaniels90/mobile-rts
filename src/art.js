@@ -1,4 +1,6 @@
 'use strict';
+// The strike warning's thin light inner line (round 4 A/B, art.js 'warn'): off by default until the owner picks; ?warnline=1 turns it on.
+const WARN_LINE = { on: typeof location !== 'undefined' && /[?&]warnline=1\b/.test(location.search || '') };
 // Terrain painting, sprite drawing, effects and sidebar cameos. Units, structures and scenery
 // come from the voxel models in models.js; this file puts them on screen.
 
@@ -328,15 +330,126 @@ const GRASS_TILE_N = 128;
 // The whole-map preparation (noise, cliff cells) is done once, at the first call.
 // theme: 'snow' paints winter: snow for grass, slush for dirt, icy shores, cold water, snowy ridges.
 // mesas: a map's mesas as mesaTops gives them (Lakeside): no rock, scree or ridge shadow is painted on their level top.
-function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas) {
+// extra (mapExtra; Copper Bluffs): pads, a map's concrete pads [x, y, w, h] in cells (MAPS `pads`): weathered slabs with a
+// dusty rim; smooth (MAPS `smoothGrass`): no rough patches in the grass (its picture's grass is even).
+function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra) {
+  const pads = extra && extra.pads, smoothGrass = !!(extra && extra.smooth);
+  // extra.pack (the terrain pack, look.js TPACK): rocky banks instead of the surf line, and tracks only along their lines
+  // (G.road), narrower than their dirt cells, their edges ragged and soft into the grass.
+  const pack = !!(extra && extra.pack);
+  const V5 = !!(extra && extra.v5);   // (V5 cliffs: scree under the rims and at their feet)
+  const SCR = extra && extra.scree && extra.scree.d ? extra.scree : null;   // (V5 Phase 2: the scree tile)
+  const V6 = !!(extra && extra.v6), BR6 = (extra && extra.bridges) || [];   // (V6: shorelines and water; the bridges' ends for their aprons)
+  const V6P4 = !!(extra && extra.v6p4);   // (V6 Phase 4: shore polish)
+  const V8 = !!(extra && extra.v8);   // (V8 Phase 1: grass and tracks, Copper Bluffs; tpack.js tpackV8For)
+  const V83 = !!(extra && extra.v8p3);   // (V8 Phase 3: the tracks' finish)
+  // (V8 Phase 3: where tracks meet: each track's end that lies on another track, worn into a ragged patch of bare ground)
+  const JN8 = [];
+  if (V83) for (const [li, line] of (roads || []).entries()) for (const p of [line[0], line[line.length - 1]]) {
+    if (!p) continue;
+    let best = 1e9;
+    for (const [lj, o] of roads.entries()) if (lj !== li) for (let i = 1; i < o.length; i++) {
+      const a = o[i - 1], b = o[i], dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L2));
+      best = Math.min(best, Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y));
+    }
+    if (best < 12) JN8.push([p.x, p.y]);
+  }
+  let trk8 = false;
+  const V6P2 = !!(extra && extra.v6p2), SH6 = extra && extra.shore6 && extra.shore6.d ? extra.shore6 : null;   // (V6 Phase 2; the V6 embankment tile when supplied)
+  // V6 Phase 2: a rounded stone at (x, y) on a jittered grid of S px, radius rmin-rmax, kept where hash < keep: [dx, dy, tone] or null
+  const roundStone = (x, y, S, keep, rmin, rmax, k0) => {
+    const gi = Math.floor(x / S), gj = Math.floor(y / S);
+    for (let j = gj - 1; j <= gj + 1; j++) for (let i = gi - 1; i <= gi + 1; i++) {
+      if (hsh6(i, j, k0) > keep) continue;
+      const rad = rmin + hsh6(i, j, k0 + 1) * (rmax - rmin), cx = (i + 0.2 + 0.6 * hsh6(i, j, k0 + 2)) * S, cy = (j + 0.2 + 0.6 * hsh6(i, j, k0 + 3)) * S;
+      const dx = (x - cx) / rad, dy = (y - cy) / (rad * (0.7 + 0.25 * hsh6(i, j, k0 + 4)));
+      if (dx * dx + dy * dy < 1) return [dx, dy, hsh6(i, j, k0 + 5)];
+    }
+    return null;
+  };
+  // a stone lit from the upper left, warm orange-ochre (sandstone) or, now and then, a cooler grey-brown
+  const ochre = (st, wet) => {
+    const [dx, dy, tone] = st, lit = -(dx + dy) * 0.5, rim = dx * dx + dy * dy > 0.7;
+    const b = tone < 0.14 ? [158, 146, 128] : tone < 0.55 ? [226, 162, 92] : tone < 0.85 ? [206, 142, 78] : [240, 194, 128];
+    const m = (rim ? 0.6 : 1 + lit * 0.45) * (1 - wet * 0.25);
+    return [b[0] * m, b[1] * m, b[2] * m];
+  };
+  // V6: a bridge end's apron: 1 on the approach (a disc about the deck's width round each end, ragged), 0 away
+  const apronAt = (x, y) => { let a = 0; for (const [ax, ay, bx, by, bw] of BR6) for (const [ex, ey, dx, dy] of [[ax, ay, ax - bx, ay - by], [bx, by, bx - ax, by - ay]]) {
+    const l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, px = x - ex, py = y - ey, al = px * ux + py * uy, ac = Math.abs(-px * uy + py * ux);
+    if (al < -6 || al > bw * 1.6) continue;
+    const r = bw * 0.55 + (noise(P.N1, x, y) - 0.5) * 10 - Math.max(0, al) * 0.25;   // (narrowing into the track)
+    a = Math.max(a, sm(Math.max(0, Math.min(1, (r - ac) / 7))));
+  } return a; };
+  // V6 Phase 2: a bridge's stone abutment at (x, y): pale dressed blocks on the approach, out to about the deck's width plus
+  // a margin, a little beyond the deck's end, fading at its outer edge into the worn ground: [r, g, b, k] or null
+  const abutAt = (x, y) => {
+    for (const [ax, ay, bx, by, bw] of BR6) for (const [ex, ey, dx, dy] of [[ax, ay, ax - bx, ay - by], [bx, by, bx - ax, by - ay]]) {
+      const l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, px = x - ex, py = y - ey, al = px * ux + py * uy, ac = -px * uy + py * ux;
+      const reach = bw * 0.85 + 6 + (hsh6(Math.floor(ac / 6), 7, 71) - 0.5) * 10, half = bw * 0.7 + (hsh6(Math.floor(al / 5), 9, 72) - 0.5) * 6 - Math.max(0, al - bw * 0.4) * 0.35;   // (broad at the deck, narrowing and breaking up into the track)
+      if (al < -8 || al > reach || Math.abs(ac) > half) continue;
+      const k = sm(Math.max(0, Math.min(1, (reach - al) / 12))) * sm(Math.max(0, Math.min(1, (half - Math.abs(ac)) / 5))) * (al > bw * 0.35 && hsh6(Math.floor(al / 7), Math.floor(ac / 8), 74) > 0.75 ? 0.3 : 1);   // (outer blocks fading and missing)
+      const bu = Math.floor((al + 40) / 7), bv = Math.floor((ac + 40 + (bu & 1) * 4) / 8), j = Math.min((al + 40) % 7, 7 - (al + 40) % 7, ((ac + 40 + (bu & 1) * 4) % 8), 8 - ((ac + 40 + (bu & 1) * 4) % 8));
+      const t = 0.9 + hsh6(bu, bv, 73) * 0.16, c = j < 0.8 ? [118, 110, 96] : [206 * t, 196 * t, 176 * t];
+      return [c[0], c[1], c[2], k];
+    }
+    return null;
+  };
+  // V6: a sandstone slab here (a jittered grid of flat slabs 9-16 px, each its own warm tan, edges darker): [r, g, b] or null
+  const slabAt = (x, y, keep) => {
+    const S6 = 13, gx = Math.floor(x / S6), gy = Math.floor(y / S6);
+    let d1 = 1e9, d2 = 1e9, id = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const a = gx + i, b = gy + j, h1 = hsh6(a, b, 1), px = (a + 0.2 + h1 * 0.6) * S6, py = (b + 0.2 + hsh6(a, b, 2) * 0.6) * S6, d = Math.hypot(x - px, (y - py) * 1.3);
+      if (d < d1) { d2 = d1; d1 = d; id = a * 7919 + b; } else if (d < d2) d2 = d;
+    }
+    if (hsh6(id, 3, 3) > keep) return null;
+    const e = (d2 - d1) / 2, t = 0.85 + hsh6(id, 4, 4) * 0.3, lit = hsh6(id, 5, 5) > 0.5 ? 1.06 : 0.94;
+    if (e < 0.9) return [62, 52, 40];   // (the joint between slabs)
+    const base = hsh6(id, 6, 6) > 0.3 ? [204, 176, 132] : [178, 150, 112];
+    return [base[0] * t * lit, base[1] * t * lit, base[2] * t * lit];
+  };
+  const hsh6 = (a, b, k) => { let v = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(k + 61, 1442695041); v = Math.imul(v ^ (v >>> 13), 1274126177); return ((v ^ (v >>> 16)) >>> 0) / 4294967296; };
+  let CF = null;   // (V5: 1 on cliff cells, for a soft field round them)
+  let CB = null;   // (V5: 1 on cliff cells only)
+  const HGT_TOP = 20;   // (V5: ground this high is a plateau's top: no scree there)
+  const TU = (extra && extra.tune) || { trackHalf: 10.5, ruts: false, offTrack: 1, bank0: 0.16, bankPatchy: false, cliffFoot: false };   // (TERRAIN_TUNE)
+  let trk = false, trkRut = 0;   // (this pixel is on a track: its own edge, no ragged noise; how much of a rut)
+  let RD = null, RDW = 0;   // (the pack: distance to the nearest track, world px, on a 4 px grid, up to RD_MAX)
+  const RD_MAX = 52;   // (the track's dirt cells reach a cell or so either side of its line: all of them are the track's)
+  function roadDist() {
+    RDW = Math.ceil(MAP * CELL / 4); RD = new Float32Array(RDW * RDW).fill(RD_MAX);
+    for (const road of roads || []) for (const pt of road) {
+      const gx = pt.x / 4, gy = pt.y / 4, R = RD_MAX / 4;
+      for (let j = Math.max(0, Math.floor(gy - R)); j <= Math.min(RDW - 1, Math.ceil(gy + R)); j++) for (let i = Math.max(0, Math.floor(gx - R)); i <= Math.min(RDW - 1, Math.ceil(gx + R)); i++) {
+        const dd = Math.hypot(i + 0.5 - gx, j + 0.5 - gy) * 4; if (dd < RD[j * RDW + i]) RD[j * RDW + i] = dd;
+      }
+    }
+  }
+  let wb = 0;
+  const bankW = (fx, fy) => { let a = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) a += bil(P.water, fx + i * 0.8, fy + j * 0.8); return a / 25; };   // (V6: the water field spread about 1.6 cells)
+  const bankAt = (fx, fy) => { let a = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) a += bil(P.water, fx + i * 0.85, fy + j * 0.85); return a / 9; };
+  const rdAt = (x, y) => {
+    const fx = Math.max(0, Math.min(RDW - 1.001, x / 4 - 0.5)), fy = Math.max(0, Math.min(RDW - 1.001, y / 4 - 0.5)), i = Math.floor(fx), j = Math.floor(fy), a = fx - i, b = fy - j, q = j * RDW + i;
+    return (RD[q] * (1 - a) + RD[q + 1] * a) * (1 - b) + (RD[q + RDW] * (1 - a) + RD[q + RDW + 1] * a) * b;
+  };
   const snow = theme === 'snow', marsh = theme === 'marsh';
   // A 256-colour era look: a handful of tones per surface, picked with dithered noise.
   // Winter: snow in cold blue shades, the tracks trodden to grey slush, frosted stony shores, dark icy water.
   // Fen (marsh): olive grass, dark peaty mud, murky green-brown water, and its shallows (fords) weed and mud, not stones.
-  const GRASS = snow ? [[156, 166, 184], [178, 188, 204], [198, 207, 220], [216, 223, 233], [234, 239, 246]] : marsh ? [[34, 40, 24], [42, 50, 28], [52, 60, 32], [62, 69, 38], [78, 82, 46]] : [[30, 40, 24], [38, 50, 29], [46, 60, 34], [56, 70, 40], [70, 84, 48]];
-  const EARTH = snow ? [[98, 94, 92], [116, 112, 108], [134, 130, 126], [152, 150, 148]] : marsh ? [[48, 40, 30], [60, 50, 36], [72, 61, 44], [86, 73, 52]] : [[66, 55, 39], [80, 67, 47], [96, 81, 57], [112, 95, 67]];
-  const SANDS = snow ? [[142, 148, 158], [162, 168, 178], [182, 189, 199]] : marsh ? [[78, 72, 52], [92, 85, 61], [106, 98, 70]] : [[124, 111, 82], [140, 126, 94], [156, 142, 108]];
-  const WATER = snow ? [[30, 48, 68], [38, 58, 80], [48, 70, 94], [60, 84, 108]] : marsh ? [[30, 42, 38], [36, 50, 44], [44, 59, 50], [54, 69, 58]] : [[52, 80, 108], [62, 92, 122], [74, 106, 138], [90, 122, 154]];
+  // RA2: the temperate ground at Red Alert 2's level of detail (branch claude/ra2-models, 2026-11-28; original work, made
+  // from a study of how RA2's temperate tiles read, nothing copied): bright, saturated grass in clumps with light tufts and
+  // a few flowers, patches of rough ground with pebbles, warm tan dirt with stones, a drier worn rim where grass meets
+  // dirt, pale sand and brighter water. Snow and fen maps keep their own palettes.
+  const RA2 = !snow && !marsh && !!extra;   // (this private build: the RA2 ground on the terrain pack's maps only (Copper Bluffs: mapExtra); others as before)
+  const GRASS = snow ? [[156, 166, 184], [178, 188, 204], [198, 207, 220], [216, 223, 233], [234, 239, 246]] : marsh ? [[34, 40, 24], [42, 50, 28], [52, 60, 32], [62, 69, 38], [78, 82, 46]]
+    : !RA2 ? [[30, 40, 24], [38, 50, 29], [46, 60, 34], [56, 70, 40], [70, 84, 48]] : [[46, 84, 28], [56, 98, 32], [66, 112, 36], [78, 126, 40], [92, 140, 46], [108, 154, 56]];   // RA2: a clear mid-green, flat (owner: the yellow in the reference was a blast's light)
+  const EARTH = snow ? [[98, 94, 92], [116, 112, 108], [134, 130, 126], [152, 150, 148]] : marsh ? [[48, 40, 30], [60, 50, 36], [72, 61, 44], [86, 73, 52]]
+    : !RA2 ? [[66, 55, 39], [80, 67, 47], [96, 81, 57], [112, 95, 67]] : [[118, 94, 54], [138, 111, 64], [159, 129, 74], [176, 146, 88], [192, 162, 104]];   // RA2: soft light-brown earth, as in the owner's reference picture (2026-11-28; it replaced a golden sand)
+  const SANDS = snow ? [[142, 148, 158], [162, 168, 178], [182, 189, 199]] : marsh ? [[78, 72, 52], [92, 85, 61], [106, 98, 70]] : !RA2 ? [[124, 111, 82], [140, 126, 94], [156, 142, 108]] : [[170, 152, 106], [188, 170, 122], [204, 188, 138]];
+  const WATER = snow ? [[30, 48, 68], [38, 58, 80], [48, 70, 94], [60, 84, 108]] : marsh ? [[30, 42, 38], [36, 50, 44], [44, 59, 50], [54, 69, 58]] : !RA2 ? [[52, 80, 108], [62, 92, 122], [74, 106, 138], [90, 122, 154]] : [[20, 46, 104], [26, 58, 122], [34, 72, 140], [46, 88, 158]];   // RA2: deep, saturated blue
+  const GRASSN = [[46, 66, 16], [64, 84, 20], [84, 102, 26], [104, 120, 32], [124, 136, 40], [146, 152, 54]];   // RA2 warm yellow-greens (blended; owner's side by side, 2026-11-28: ours were too cool and flat)
+  const ROUGH = [[92, 100, 34], [112, 112, 44], [134, 120, 56], [156, 132, 70]];   // RA2 rough ground: dry grass and bare earth
   const STROKE = snow ? 0.5 : 0.95;
   const SOFT = typeof LOOK_SOFT !== 'undefined' && LOOK_SOFT;   // (look.js test; in the workers, from their constants line)   // snow shows the blade tile only as soft wind ripples
   // Remaster prototype (RM_GROUND, ?remaster=terrain): tones blended rather than stepped, the blade strokes and the per-pixel
@@ -371,8 +484,8 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas) {
       nearFlag[cy * MAP + cx] = f;
     }
     const grid = (s) => { const w = Math.ceil(WORLD / s) + 2, a = new Float32Array(w * w); for (let i = 0; i < a.length; i++) a[i] = r(); return { a, w, s }; };
-    const N1 = grid(10), N2 = grid(40), N3 = grid(160);
-    P = { dirt, water, ford, nearFlag, N1, N2, N3, cliff: cliffs ? cliffCells(terr, cliffs) : null,
+    const N1 = grid(10), N2 = grid(40), N3 = grid(160), N0 = RA2 ? grid(5) : null;
+    P = { dirt, water, ford, nearFlag, N0, N1, N2, N3, cliff: cliffs ? cliffCells(terr, cliffs) : null,
       tile: Uint8Array.from(GRASS_TILE, (c) => c.charCodeAt(0) - 48) };   // grass tone values 0-9; the size is a power of two
   }
   function noise(N, x, y) {
@@ -393,9 +506,71 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas) {
     const r0 = (v0 & TM) * GRASS_TILE_N, r1 = ((v0 + 1) & TM) * GRASS_TILE_N, c0 = u0 & TM, c1 = (u0 + 1) & TM;
     return (tile[r0 + c0] * (1 - a) + tile[r0 + c1] * a) * (1 - b) + (tile[r1 + c0] * (1 - a) + tile[r1 + c1] * a) * b;
   }
+  // RA2: pebbles and small stones on an S-px grid, about `keep` of the grid's cells holding one; [dx, dy, tone] inside one.
+  function pebble(x, y, S, keep) {
+    const gi = Math.floor(x / S), gj = Math.floor(y / S);
+    for (let j = gj - 1; j <= gj + 1; j++) for (let i = gi - 1; i <= gi + 1; i++) {
+      if (speck(i * 3 + 1, j * 5 + 2) > keep) continue;
+      const rad = 0.7 + speck(i * 3 + 2, j * 5 + 3) * 1.3, cx = (i + 0.2 + 0.6 * speck(i * 3 + 3, j * 5 + 4)) * S, cy = (j + 0.2 + 0.6 * speck(i * 7 + 3, j * 5 + 9)) * S;
+      const dx = (x - cx) / rad, dy = (y - cy) / (rad * 0.75);
+      if (dx * dx + dy * dy < 1) return [dx, dy, speck(i * 3 + 5, j * 5 + 6)];
+    }
+    return null;
+  }
+  // A pebble drawn on colour col: lit from the upper left, a dark rim; or the stone's shadow just below-right of it.
+  function stoneOn(col, x, y, S, keep, tint) {
+    const st = pebble(x, y, S, keep);
+    if (st) {
+      const [dx, dy, tone] = st, lit = -(dx + dy) * 0.5, rim = dx * dx + dy * dy > 0.6;
+      const b = [[118, 110, 96], [138, 130, 114], [156, 148, 130], [126, 116, 104]][Math.floor(tone * 4)];
+      const m = rim ? 0.66 : 1 + lit * 0.4;
+      return [b[0] * m * tint, b[1] * m * tint, b[2] * m * tint];
+    }
+    if (pebble(x - 0.9, y - 0.9, S, keep)) return [col[0] * 0.64, col[1] * 0.64, col[2] * 0.7];
+    return col;
+  }
   // Paints world pixels (X0, Y0, w x h) into d, RGBA w x h. K (HD ground): K x K pixels per world pixel, d (w K) x (h K);
   // everything smooth is sampled at each small pixel's middle (x, y: world, fractional) and the grain (speck, the grass
   // blades, crests) is worked out on the fine grid (xi, yi), so the ground gets finer detail, not bigger blocks. K 1: as before.
+  // Concrete pads: slabs of about half a cell, each its own tone of grey, with dark joints, cracks, stains and moss, and a
+  // rim of trodden dust round the edge (the owner's map picture). Painted over the ground.
+  function paintPads(d, X0, Y0, w, h, K) {
+    const hs = (a, b, k) => { let v = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(k + 77, 1442695041); v = Math.imul(v ^ (v >>> 13), 1274126177); return ((v ^ (v >>> 16)) >>> 0) / 4294967296; };
+    const W = w * K;
+    for (const [px0, py0, pw, ph] of pads) {
+      const ax = px0 * CELL, ay = py0 * CELL, bx = (px0 + pw) * CELL, by = (py0 + ph) * CELL, RIM = pack ? 3 : 5;
+      if (bx + RIM < X0 || ax - RIM > X0 + w || by + RIM < Y0 || ay - RIM > Y0 + h) continue;
+      for (let yi = Math.max(Y0 * K, Math.floor((ay - RIM) * K)); yi < Math.min((Y0 + h) * K, Math.ceil((by + RIM) * K)); yi++) {
+        const y = (yi + 0.5) / K;
+        for (let xi = Math.max(X0 * K, Math.floor((ax - RIM) * K)); xi < Math.min((X0 + w) * K, Math.ceil((bx + RIM) * K)); xi++) {
+          const x = (xi + 0.5) / K, q = ((yi - Y0 * K) * W + xi - X0 * K) * 4;
+          const out = Math.max(ax - x, x - bx, ay - y, y - by);   // > 0 outside the slab
+          const wob = (hs(Math.floor(x / 3), Math.floor(y / 3), 5) - 0.5) * 3;
+          if (out > 0) {   // the dusty rim, fading out
+            const k = Math.max(0, 1 - (out + wob) / RIM) * 0.75;
+            if (k > 0) { d[q] += (172 - d[q]) * k; d[q + 1] += (146 - d[q + 1]) * k; d[q + 2] += (96 - d[q + 2]) * k; }
+            continue;
+          }
+          const S = pack ? 16 : 12, sx = Math.floor((x - ax) / S), row = Math.floor((y - ay) / S), off = row & 1 && !pack ? S / 2 : 0;   // (the pack: square slabs in a grid, as in the target picture)
+          const sx2 = Math.floor((x - ax + off) / S), u = (x - ax + off) - sx2 * S, v = (y - ay) - row * S;
+          const tone = 92 + hs(sx2, row, 1) * 34 + (hs(xi, yi, 2) - 0.5) * 14;   // each slab its own grey, grain over it
+          let r = tone, g = tone * 0.99, b = tone * (pack ? 1.0 : 0.96);   // (the pack: a neutral grey)
+          const joint = Math.min(u, S - u, v, S - v);
+          if (joint < 0.9) { r *= 0.55; g *= 0.55; b *= 0.55; }
+          else if (joint < 1.6) { r *= 1.1; g *= 1.1; b *= 1.1; }   // a lit edge
+          const cr = Math.abs(((x - ax) * 0.7 + (y - ay) * 0.4 + hs(sx, row, 3) * 40) % 23 - 11.5 + (hs(Math.floor(x), Math.floor(y), 4) - 0.5) * 2);
+          if (cr < 0.5 && hs(sx2, row, 6) > 0.55) { r *= 0.6; g *= 0.6; b *= 0.6; }   // cracks on some slabs
+          const st = hs(Math.floor(x / 7), Math.floor(y / 7), 8);
+          if (st > 0.86) { r *= 0.8; g *= 0.84; b *= 0.72; }   // stains
+          if (joint < 2 && hs(xi >> 1, yi >> 1, 9) > (pack ? 0.93 : 0.8)) { r = r * 0.6 + 70 * 0.4; g = g * 0.6 + 96 * 0.4; b = b * 0.6 + 40 * 0.4; }   // moss in the joints
+          if (out > -2 - wob) { const k = pack ? 0.15 : 0.4; r += (150 - r) * k; g += (128 - g) * k; b += (88 - b) * k; }   // dust on the edge
+          d[q] = r; d[q + 1] = g; d[q + 2] = b;
+        }
+      }
+    }
+  }
+  // A plateau's rim (mesas): no rock ridge painted there, its crags are the rock (and, any: within the rim at any height)
+  const flushAt = mesas && mesas.length && hgt ? (x, y, any) => mesas.some((m) => (m.f ? m.top + bil(m.f, x / CELL - 0.5, y / CELL - 0.5) : Math.hypot(x / CELL - m.x, y / CELL - m.y)) < m.r + 1 && (any || TU.cliffFoot || bil(hgt, x / CELL - 0.5, y / CELL - 0.5) >= m.T - 1.5)) : null;
   function pixels(d, X0, Y0, w, h, K = 1) {
     if (!P) prepare();
     const { dirt, water, ford, nearFlag, N1, N2, N3, tile } = P, TM = GRASS_TILE_N - 1;
@@ -416,23 +591,129 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas) {
           const tA = (tileAt(x, y) - 4.5) * 1.7 + 4.5, tB = (tileAt(y + 29, x + 53) - 4.5) * 1.7 + 4.5, fA = tile[((yi + 71) & TM) * GRASS_TILE_N + ((xi + 17) & TM)];
           gt = ((tA + (tB - tA) * ms) * (1 - HD_FINE) + fA * HD_FINE) / 9;
         }
-        let col = pickTone(GRASS, hh * 1.1 - 0.12 + (gt - 0.5) * STROKE * GS + (sp - 0.5) * 0.1 * SPK);
-        if (sp > (RG ? 0.998 : 0.992)) col = GRASS[4];
+        let col, rough = 0;
+        if (RA2) {   // clumps (darker hollows, lighter tops), the blades, light tufts, rough patches, flowers, pebbles
+          // Natural grass (owner: RA2's "just look more real"): olive greens blended smoothly (no banding) by noise at four
+          // scales, the blades, dry yellow-tan patches, darker clumps, and specks of bare earth.
+          const cl = noise(P.N0, x, y), cl2 = noise(P.N0, y, x), n2b = noise(N2, y, x), n3b = noise(N3, y, x);
+          const v = Math.max(0, Math.min(0.999, 0.18 + hh * 0.42 + (cl - 0.5) * 0.4 + (gt - 0.5) * 0.36 + (sp - 0.5) * 0.22));
+          const f = v * (GRASSN.length - 1), i0 = Math.floor(f), a = f - i0, c0 = GRASSN[i0], c1 = GRASSN[i0 + 1];
+          col = [c0[0] + (c1[0] - c0[0]) * a, c0[1] + (c1[1] - c0[1]) * a, c0[2] + (c1[2] - c0[2]) * a];
+          const dry = sm(Math.max(0, Math.min(1, (n2b * 0.6 + n3b * 0.4 - 0.52) / 0.16))) * (0.55 + (cl2 - 0.5) * 0.6);
+          // (no dry yellow patches: the owner's reference picture, 2026-11-28, is an even grass)
+          if (cl2 > 0.82 && sp > 0.5) col = [col[0] * 0.78, col[1] * 0.82, col[2] * 0.76];          // a dark clump
+          if (sp > 0.985 - dry * 0.04) col = sp > 0.996 ? [138, 116, 84] : [96, 80, 56];             // bare earth
+          rough = smoothGrass ? 0 : sm(Math.max(0, Math.min(1, (noise(N3, y, x) * 0.7 + noise(N2, y, x) * 0.3 - 0.72) / 0.08)));   // (rarer: the reference picture has little of it)
+          if (rough > 0) {
+            const r = pickTone(ROUGH, (cl - 0.5) * 1.2 + (gt - 0.5) * 0.6 + (sp - 0.5) * 0.5 + 0.45);
+            col = [col[0] + (r[0] - col[0]) * rough, col[1] + (r[1] - col[1]) * rough, col[2] + (r[2] - col[2]) * rough];
+            if (rough > 0.5) col = stoneOn(col, x, y, 5, 0.22, 1);
+          }
+          if (noise(N2, x, y) > 0.62 && rough < 0.3 && sp > 0.9965) col = sp > 0.9984 ? [236, 214, 92] : [232, 230, 216];   // flowers
+        } else {
+          col = pickTone(GRASS, hh * 1.1 - 0.12 + (gt - 0.5) * STROKE * GS + (sp - 0.5) * 0.1 * SPK);
+          if (sp > (RG ? 0.998 : 0.992)) col = GRASS[4];
+        }
         const near = nearFlag[Math.min(MAP - 1, Math.max(0, Math.round(fy))) * MAP + Math.min(MAP - 1, Math.max(0, Math.round(fx)))];
-        const dv = near & 1 ? bil(dirt, fx, fy) + (hh - 0.5) * 0.3 + (sp - 0.5) * (SOFT ? 0.03 : 0.12) : 0;
-        if (RG && dv > 0.34) {   // (remaster: a firmer edge, about 5 px, a darker trodden rim on the grass side, then smooth earth)
+        trk = false; trkRut = 0; trk8 = false;
+        const ap6 = V6 && BR6.length ? apronAt(x, y) : 0;   // (V6: a bridge's approach)
+        let dv = near & 1 ? bil(dirt, fx, fy) + (hh - 0.5) * 0.3 + (sp - 0.5) * (SOFT ? 0.03 : 0.12) : 0;
+        if (pack && roads && roads.length) {   // (the pack: near a track, the dirt is the track itself, about 14 px wide, along its line: not its stair-stepped cells)
+          if (!RD) roadDist();
+          const rd = rdAt(x, y);
+          if (rd < RD_MAX - 2) {
+            const half = TU.trackHalf + (noise(N1, x, y) - 0.5) * 6 + (noise(P.N0, x * 2 % WORLD, y) - 0.5) * 3;   // (V2: 10.5, about 60% wider than V1's 6.5; the tune: 16)
+            const edge = sm(Math.max(0, Math.min(1, (half - rd) / 8)));   // (a longer fade into the grass)
+            let k = edge;
+            if (TU.ruts) {   // (the tune: two wheel ruts, grass between them and along the shoulders, a little worn)
+              const rr = Math.abs(rd - half * 0.45) / (half * 0.26);
+              const rut = sm(Math.max(0, Math.min(1, 1.25 - rr + (noise(N2, x, y) - 0.5) * 0.5)));
+              k = Math.max(rut * edge, edge * 0.05 * noise(N1, x * 2 % WORLD, y));   // (between them: grass, barely worn)
+              if (V83 && !(ap6 > 0.3)) {   // (V8 Phase 3: wider, its width drifting more; three wheel ruts each side of the middle that
+                // wander (none parallel; now and then one crosses another), one of them coming and going (a branch); grass in
+                // tongues down the middle, in patches between the ruts and along the edges; where tracks meet, worn bare ground)
+                const W = WORLD, h8 = half + 3 + (noise(N1, x * 0.18 % W, y * 0.18 % W) - 0.5) * 18;
+                const ragE = (noise(N2, x * 1.7 % W, y) - 0.5) * 12 + (noise(P.N0, x, y * 1.3 % W) - 0.5) * 6;
+                const e2 = sm(Math.max(0, Math.min(1, (h8 + ragE - rd) / 8)));
+                const cen = sm(Math.max(0, Math.min(1, 1 - rd / (h8 * 0.22)))) * (noise(N1, x * 1.3 % W, y * 0.9 % W) > 0.45 ? 0.7 : 0.25);
+                const mid = rd > h8 * 0.12 && rd < h8 * 0.8 ? sm(Math.max(0, Math.min(1, (noise(N2, x * 1.1 % W, y * 1.1 % W) - 0.46) / 0.2))) * 0.6 * (0.6 + 0.4 * noise(P.N0, x * 0.3 % W, y * 0.3 % W)) : 0;
+                const tuft = sp > 0.86 && noise(N1, y, x) > 0.4 ? 0.5 : 0;
+                const eg = rd > h8 * 0.72 ? sm(Math.max(0, Math.min(1, (noise(P.N0, x * 2 % W, y * 2 % W) - 0.5) / 0.2))) * 0.55 : 0;
+                k = Math.max(0, e2 - tuft - cen - mid - eg) * (0.82 + 0.18 * noise(N2, y, x));
+                const rutAt = (o, NN, s) => { const off = o + (noise(NN, x * 0.2 % W, y * 0.2 % W) - 0.5) * 0.6, rr = Math.abs(rd - h8 * off) / (h8 * 0.045 + 0.6); return sm(Math.max(0, Math.min(1, 1 - rr))) * s; };
+                const gate = noise(N2, x * 0.8 % W, y * 0.8 % W) * 0.7 + 0.3, br = sm(Math.max(0, Math.min(1, (noise(P.N0, x * 0.07 % W, y * 0.07 % W) - 0.55) / 0.15)));
+                let ru = Math.max(rutAt(0.27, N1, gate), rutAt(0.62, N2, gate * 0.9), rutAt(0.45, P.N0, br * 0.8), rutAt(0.1, N2, br * 0.6));
+                let jw = 0; for (const [jx, jy] of JN8) { const jd = Math.hypot(x - jx, y - jy), R = h8 * 1.7 + (noise(N1, x * 1.4 % W, y * 1.4 % W) - 0.5) * 12; if (jd < R + 8) jw = Math.max(jw, sm(Math.max(0, Math.min(1, (R - jd) / 8)))); }
+                if (jw > 0) { k = Math.max(k, jw * (0.62 + 0.3 * noise(N2, x * 2.2 % W, y * 2.2 % W))); ru *= 1 - jw * 0.6; }   // (a junction: bare, ruts fading out)
+                trkRut = ru * Math.max(e2, jw); trk8 = true;
+              } else if (V8 && !(ap6 > 0.3)) {   // (V8: a worn earth track, not a pale band: its width changing slowly, ragged edges, grass
+                // creeping in at the edges and in tongues down the middle, four faint wheel ruts, broken here and there)
+                const h8 = half + (noise(N1, x * 0.22 % WORLD, y * 0.22 % WORLD) - 0.5) * 12;
+                const ragE = (noise(N2, x * 1.7 % WORLD, y) - 0.5) * 9 + (noise(P.N0, x, y * 1.3 % WORLD) - 0.5) * 5;
+                const e2 = sm(Math.max(0, Math.min(1, (h8 + ragE - rd) / 7)));
+                const cen = sm(Math.max(0, Math.min(1, 1 - rd / (h8 * 0.2)))) * (noise(N1, x * 1.3 % WORLD, y * 0.9 % WORLD) > 0.48 ? 0.6 : 0.18);
+                const tuft = sp > 0.9 && noise(N1, y, x) > 0.45 ? 0.45 : 0;
+                k = Math.max(0, e2 - tuft - cen) * (0.85 + 0.15 * noise(N2, y, x));
+                let ru = 0; for (const o of [0.3, 0.64]) { const rr = Math.abs(rd - h8 * o) / (h8 * 0.05 + 0.6); ru = Math.max(ru, sm(Math.max(0, Math.min(1, 1 - rr))) * (noise(N2, x * 0.8 % WORLD, y * 0.8 % WORLD) * 0.7 + 0.3)); }
+                trkRut = ru * e2; trk8 = true;
+              } else if (TU.roadPale) {   // (structural pass: the whole track one pale worn band, ragged edges, grass creeping in)
+                const ragE = (noise(N2, x * 1.7 % WORLD, y) - 0.5) * 7 + (noise(P.N0, x, y * 1.3 % WORLD) - 0.5) * 4;
+                const e2 = sm(Math.max(0, Math.min(1, (half + ragE - rd) / 6)));
+                const tuft = sp > 0.94 && noise(N1, y, x) > 0.5 ? 0.35 : 0;
+                k = Math.max(0, e2 - tuft) * (0.92 + 0.08 * noise(N2, y, x)); trkRut = rut * e2;
+              }
+              trk = true;
+            }
+            dv = 0.3 + k * 0.45;   // (the earth below fades in over the edge, ragged by its own noise: rag)
+            if (k < 0.02) dv = 0;
+            else if (!TU.ruts && k < 0.6 && sp > 0.6) dv = 0.3 + k * 0.15;   // (tufts of grass along the edges)
+          }
+        }
+        if (pack && dv > 0.3 && !(RD && rdAt(x, y) < 18 + (TU.trackHalf - 10.5))) dv = 0.3 + (dv - 0.3) * (noise(N2, x, y) * 1.4 - 0.35) * TU.offTrack * (V8 ? 0.45 : 1);   // (V8: fewer bare patches off the tracks, as on the ramps)   // (the pack, V2: dirt away from the tracks only worn patches in the grass: less brown)
+        if (ap6 > 0.02) { dv = Math.max(dv, 0.3 + 0.45 * ap6); if (ap6 > 0.3) trk = true; }   // (V6: the approach a pale worn apron joining the track to the deck)
+        if (pack && pads && dv > 0) for (const [a, b, w, h] of pads) {   // (the pack: grass right up to a concrete pad, not a ring of dirt)
+          if (fx > a - 2.2 && fy > b - 2.2 && fx < a + w + 1.2 && fy < b + h + 1.2 && !(RD && rdAt(x, y) < 14)) { dv = 0; break; }
+        }
+        const rag = RA2 && dv > 0.2 && !trk ? (noise(N1, x, y) - 0.5) * 0.3 + (noise(P.N0, x, y) - 0.5) * 0.14 : 0;
+        if (RA2 && dv + rag > 0.3) {   // RA2 (the owner's reference picture): bare earth fading into the grass over a short, ragged band
+          const k = sm(Math.min(1, (dv + rag - 0.3) / 0.1));
+          let e = pickTone(EARTH, hh * 1.0 + (noise(P.N0, x, y) - 0.5) * 0.4 + (sp - 0.5) * 0.3);
+          if (trk8) {   // (V8: a muted earth, brown to ochre, darker in its ruts)
+            e = pickTone(EARTH, 0.62 + (noise(P.N0, x, y) - 0.5) * 0.3 + (noise(N1, x * 0.5 % WORLD, y * 0.5 % WORLD) - 0.5) * 0.22 + (sp - 0.5) * 0.18);
+            const rd2 = 1 - 0.34 * trkRut; e = [e[0] * rd2 * 0.97, e[1] * rd2 * 0.95, e[2] * rd2 * 0.9];
+          } else if (trk && TU.roadPale) {   // (a pale, sun-dried track; its ruts only a shade darker)
+            e = pickTone(EARTH, 0.88 + (noise(P.N0, x, y) - 0.5) * 0.3 + (sp - 0.5) * 0.25);   // (the palest earths: the track reads pale over the grass)
+            const rd2 = 1 - 0.16 * trkRut; e = [e[0] * rd2 * 1.06, e[1] * rd2 * 1.04, e[2] * rd2 * 0.95];   // (its ruts a shade darker; sun-bleached)
+          }
+          col = [col[0] + (e[0] - col[0]) * k, col[1] + (e[1] - col[1]) * k, col[2] + (e[2] - col[2]) * k];
+          if (k > 0.8 && sp > 0.985) col = col.map((c) => c * 0.8);   // a pebble now and then
+        } else if (RA2 && SOFT) { /* (grass: as painted above) */ }
+        else if (RG && dv > 0.34) {   // (remaster: a firmer edge, about 5 px, a darker trodden rim on the grass side, then smooth earth)
           const e = pickTone(EARTH, hh * 1.25 - 0.08 + (sp - 0.5) * 0.12), k = sm(Math.min(1, (dv - 0.34) / 0.1)), wear = 1 - 0.26 * Math.sin(Math.min(1, k * 1.6) * Math.PI);
           col = [(col[0] + (e[0] - col[0]) * k) * wear, (col[1] + (e[1] - col[1]) * k) * wear, (col[2] + (e[2] - col[2]) * k) * wear];
           if (sp > 0.988 && k > 0.9) col = [col[0] * 0.78, col[1] * 0.78, col[2] * 0.8];   // a pebble now and then
         } else if (SOFT && dv > 0.3) {   // (look.js test: grass fades into dirt over a band, worn and darker at the edge)
-          const e = pickTone(EARTH, hh * 1.2 - 0.1 + (sp - 0.5) * 0.6), k = sm(Math.min(1, (dv - 0.3) / 0.2)), wear = 1 - 0.18 * Math.sin(k * Math.PI);
+          let e = pickTone(EARTH, hh * 1.2 - 0.1 + (sp - 0.5) * 0.6 + (RA2 ? (noise(P.N0, x, y) - 0.5) * 0.5 : 0));
+          const k = sm(Math.min(1, (dv - 0.3) / (RA2 ? 0.12 : 0.2))), wear = 1 - (RA2 ? 0.12 : 0.18) * Math.sin(k * Math.PI);
+          if (RA2 && k > 0.5) e = stoneOn(e, x, y, 6, 0.3, 1.05);
           col = [(col[0] + (e[0] - col[0]) * k) * wear, (col[1] + (e[1] - col[1]) * k) * wear, (col[2] + (e[2] - col[2]) * k) * wear];
-        } else if (!SOFT && dv > 0.42) col = pickTone(EARTH, hh * 1.2 - 0.1 + (sp - 0.5) * 0.6);
-        const wv = near & 2 ? bil(water, fx, fy) + (hh - 0.5) * 0.22 : 0;
+        } else if (!SOFT && dv > 0.42) col = RA2 ? stoneOn(pickTone(EARTH, hh * 1.2 - 0.1 + (sp - 0.5) * 0.6), x, y, 6, 0.3, 1.05) : pickTone(EARTH, hh * 1.2 - 0.1 + (sp - 0.5) * 0.6);
+        const wv = near & 2 ? bil(water, fx, fy) + (hh - 0.5) * 0.22 + (V6P4 ? (noise(N1, x * 1.6 % WORLD, y * 1.6 % WORLD) - 0.5) * 0.14 + (noise(N2, y * 2.3 % WORLD, x * 2.3 % WORLD) - 0.5) * 0.06 : 0) : 0;   // (V6 Phase 4: the drawn bank line wanders a little: paint only, the cells' water is the rules')
         if (wv > 0.5) {
           const crest = ((xi * 3 + yi * 7 + Math.floor(noise(N1, (x * 3) % WORLD, y) * 30 * K)) % (23 * K) === 0) && sp > 0.4;
           col = crest ? (snow ? [70, 94, 118] : marsh ? [84, 98, 86] : [150, 172, 190]) : pickTone(WATER, 0.9 - (wv - 0.5) * 1.6 + (hh - 0.5) * 0.5 + (sp - 0.5) * 0.4);
-          if (wv < 0.545) col = marsh ? (sp > 0.35 ? [74, 70, 50] : [58, 56, 40]) : sp > 0.35 ? [178, 192, 198] : [120, 140, 156];   // surf (a fen: a muddy rim)
+          if (V6 && !snow) {   // (V6: a sandy-green shallow by the shore, deepening to slate; a few slabs reaching into it)
+            const sh6 = 1 - sm(Math.min(1, (wv - 0.5) / 0.22)), sc6 = [92, 100, 92];
+            col = [col[0] + (sc6[0] - col[0]) * sh6 * 0.6, col[1] + (sc6[1] - col[1]) * sh6 * 0.6, col[2] + (sc6[2] - col[2]) * sh6 * 0.6];
+            if (crest) col = [col[0] * 0.75 + 120 * 0.25, col[1] * 0.75 + 136 * 0.25, col[2] * 0.75 + 150 * 0.25];   // (crests faint)
+          }
+          if (V6P2 && !snow && wv < 0.575) {   // (Phase 2: a dark, wet, slightly glossy edge: wet ochre stones half under water, dark wet soil between, a glint here and there)
+            const ws = roundStone(x, y, 7, 0.55, 2, 4.5, 81), e6 = 1 - (wv - 0.5) / 0.075;
+            col = ws ? ochre(ws, 0.75) : [62 - e6 * 6, 58 - e6 * 6, 50 - e6 * 4];
+            if (sp > 0.965 && (!ws || -(ws[0] + ws[1]) > 0.5)) col = [col[0] * 0.5 + 170 * 0.5, col[1] * 0.5 + 176 * 0.5, col[2] * 0.5 + 172 * 0.5];   // (a glint off the wet surface)
+            if (wv > 0.55) col = [col[0] * 0.6 + 70 * 0.4, col[1] * 0.6 + 84 * 0.4, col[2] * 0.6 + 96 * 0.4];   // (under a film of water)
+          } else if (V6 && !snow && wv < 0.56) { const sb = slabAt(x, y, 0.4); col = sb ? [sb[0] * 0.62, sb[1] * 0.64, sb[2] * 0.68] : stoneOn([70, 66, 58], x, y, 3.5, 0.6, 0.8); }   // (V6: wet slabs and stones at the edge, warm, not a grey outline)
+          else if (wv < 0.545) col = marsh ? (sp > 0.35 ? [74, 70, 50] : [58, 56, 40]) : pack && !snow ? stoneOn([52, 56, 58], x, y, 4, 0.85, 0.75) : sp > 0.35 ? [178, 192, 198] : [120, 140, 156];   // surf (a fen: a muddy rim; the pack: wet stones at the water's edge)
           if (snow && wv < 0.6 + (hh - 0.5) * 0.25) col = sp > 0.25 ? [206, 222, 234] : [168, 190, 208];   // shelf ice along the shore
           const fv = near & 4 ? bil(ford, fx, fy) + (noise(N1, x, y) - 0.5) * 1.6 + (noise(N2, x, y) - 0.5) * 1.0 : 0;   // a ragged edge
           if (fv > 0.3 && marsh) {   // the fen's shallows: peaty mud under brown water, weed and duckweed, reeds standing in it
@@ -459,6 +740,59 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas) {
             }
             col = [col[0] + (sh[0] - col[0]) * k, col[1] + (sh[1] - col[1]) * k, col[2] + (sh[2] - col[2]) * k];
           }
+        } else if (V6P2 && !snow && !marsh && ap6 < 0.5 && (wb = bankW(fx, fy) + (hh - 0.5) * 0.12 + (noise(P.N0, x, y) - 0.5) * 0.1 + (noise(N2, y * 0.6 % WORLD, x * 0.6 % WORLD) - 0.5) * 0.18) > 0.1) {
+          // V6 Phase 2: an irregular natural embankment in warm orange-ochre: big rounded stones and a few flat slabs, clustered
+          // (a slow noise), smaller stones and gravel between, bare soil showing, grass pushing in in irregular tongues; the
+          // band damp toward the water. With the V6 embankment tile (SH6) the tile carries the stones and gravel.
+          const k6 = sm(Math.min(1, (wb - 0.1) / 0.12)), wet = Math.max(0, Math.min(1, (wv - 0.36) / 0.14)), inner = sm(Math.min(1, (wb - 0.18) / 0.2));
+          const clus = noise(N1, x * 0.7 % WORLD, y * 0.7 % WORLD), soilN = noise(P.N0, y, x);
+          let g6;
+          let soil6 = 0;
+          if (SH6) { const u = ((x % 160) + 160) % 160 * SH6.w / 160, v = ((y % 160) + 160) % 160 * SH6.h / 160, q = (Math.floor(v) * SH6.w + Math.floor(u)) * 3; g6 = [SH6.d[q], SH6.d[q + 1], SH6.d[q + 2]];
+            if (V6P4) { const l6 = (g6[0] * 0.3 + g6[1] * 0.59 + g6[2] * 0.11) / 255; soil6 = Math.max(0, Math.min(1, (0.5 - l6) / 0.12)) * (g6[0] > g6[1] + 25 ? 1 : 0); }   // (the tile's dark brown soil, not its stones)
+          }
+          else {
+            g6 = soilN > 0.5 ? [178 - (soilN - 0.5) * 40, 128 - (soilN - 0.5) * 30, 78 - (soilN - 0.5) * 20] : [192, 142, 88];   // (bare soil, warm)
+            if (SCR && soilN < 0.62) { const u = ((x % 128) + 128) % 128 * SCR.w / 128, v = ((y % 128) + 128) % 128 * SCR.h / 128, q = (Math.floor(v) * SCR.w + Math.floor(u)) * 3; g6 = [SCR.d[q] * 1.06, SCR.d[q + 1] * 0.96, SCR.d[q + 2] * 0.8]; }   // (gravel, warmed)
+            const big = inner > 0.1 && clus > 0.3 ? roundStone(x, y, 13, 0.42 + inner * 0.4, 3.5, 7.5, 91) : null;
+            const sb = !big && inner > 0.3 && clus > 0.55 ? slabAt(x * 1.3, y * 0.9, 0.22) : null;
+            const mid = !big && !sb ? roundStone(x + 3, y + 1, 7, 0.35 + inner * 0.3, 1.6, 3.2, 101) : null;
+            if (big) g6 = ochre(big, wet);
+            else if (sb) { const t2 = (sb[0] + sb[1] + sb[2]) / 600; g6 = [sb[0] * 1.08, sb[1] * 0.9, sb[2] * 0.7].map((v) => v * (0.85 + t2 * 0.2) * (1 - wet * 0.3)); }
+            else if (mid) g6 = ochre(mid, wet);
+            else g6 = [g6[0] * (1 - wet * 0.25), g6[1] * (1 - wet * 0.25), g6[2] * (1 - wet * 0.22)];
+          }
+          const grassIn = (noise(N2, x * 1.4 % WORLD, y * 1.1 % WORLD) - 0.35) * 1.4 - inner * 1.3 - wet * 0.6 + (sp - 0.5) * 0.3;   // (grass in irregular tongues, more at the outer edge)
+          const kk = k6 * (1 - sm(Math.max(0, Math.min(1, grassIn / 0.25)))) * (1 - soil6 * 0.55 * (1 - wet));   // (V6 Phase 4: grass showing through the soil between the stones, away from the wet edge)
+          col = [col[0] + (g6[0] - col[0]) * kk, col[1] + (g6[1] - col[1]) * kk, col[2] + (g6[2] - col[2]) * kk];
+        } else if (V6 && !snow && !marsh && ap6 < 0.5 && (wb = bankW(fx, fy) + (hh - 0.5) * 0.12 + (noise(P.N0, x, y) - 0.5) * 0.08 + (noise(N2, y * 0.6 % WORLD, x * 0.6 % WORLD) - 0.5) * 0.14) > 0.1) {
+          // V6: a natural rocky embankment, its width varying along the bank (the broad noise above): flat warm sandstone slabs
+          // and big stones by the water, medium rocks, then pebbles and gravel (the V5 scree tile) thinning into the grass, with
+          // grass tufts through it; no outline
+          const k6 = sm(Math.min(1, (wb - 0.1) / 0.12)), wet = Math.max(0, Math.min(1, (wv - 0.34) / 0.16)), inner = sm(Math.min(1, (wb - 0.2) / 0.18));
+          let g6 = col;
+          if (SCR) { const u = ((x % 128) + 128) % 128 * SCR.w / 128, v = ((y % 128) + 128) % 128 * SCR.h / 128, q = (Math.floor(v) * SCR.w + Math.floor(u)) * 3; g6 = [SCR.d[q] * 1.02, SCR.d[q + 1] * 0.98, SCR.d[q + 2] * 0.92]; }
+          else g6 = stoneOn(pickTone(EARTH, 0.6 + (sp - 0.5) * 0.3), x, y, 2.2, 0.5, 0.95);
+          const sb = inner > 0.2 ? slabAt(x, y, 0.25 + inner * 0.35) : null;
+          if (sb) g6 = sb; else if (inner > 0.4) g6 = stoneOn(g6, x + 2.1, y + 1.3, 5, 0.25 * inner, 1.05);
+          const dk6 = 1 - wet * 0.3; g6 = [g6[0] * dk6, g6[1] * dk6, g6[2] * dk6 * 0.98];
+          const tuft = sp > 0.78 && k6 < 0.85 && !sb;   // (grass through the gravel)
+          if (!tuft) col = [col[0] + (g6[0] - col[0]) * k6, col[1] + (g6[1] - col[1]) * k6, col[2] + (g6[2] - col[2]) * k6];
+        } else if (pack && !snow && !marsh && (near & 2) && (wb = bankAt(fx, fy) + (hh - 0.5) * 0.2 + (noise(P.N0, x, y) - 0.5) * 0.12) > TU.bank0) {
+          // the pack: a rocky bank about a cell wide, damp earth and stones, darker toward the water (wb: the water field
+          // spread out a cell, bankAt)
+          const k = sm(Math.min(1, (wb - TU.bank0) / 0.14)) * (TU.bankPatchy && !TU.shoreGravel ? Math.max(wv > 0.42 ? 1 : 0, 0.35 + 0.65 * sm(Math.max(0, Math.min(1, (noise(N1, x, y) - 0.35) / 0.3)))) : 1), wet = Math.max(0, Math.min(1, (wv - 0.3) / 0.2));
+          if (TU.shoreGravel) {   // (structural pass: one continuous embankment of grey-brown stones and gravel, its edge ragged into the grass)
+            const kk = sm(Math.max(0, Math.min(1, (wb - 0.2 + (noise(N2, x, y) - 0.5) * 0.12) / 0.12)));
+            let st = stoneOn([112 - wet * 30, 104 - wet * 28, 92 - wet * 22], x, y, 3.2 + (1 - wet) * 1.6, 0.78, 0.95 - wet * 0.2);
+            st = stoneOn(st, x + 1.7, y + 0.9, 1.7, 0.5, 0.9 - wet * 0.15);
+            col = [col[0] + (st[0] - col[0]) * kk, col[1] + (st[1] - col[1]) * kk, col[2] + (st[2] - col[2]) * kk];
+          } else {
+          const e = pickTone(EARTH, hh * 0.9 - 0.25 + (sp - 0.5) * 0.4), dk = 1 - wet * 0.35;
+          let b = stoneOn([e[0] * dk, e[1] * dk, e[2] * dk], x, y, 4 + (1 - wet) * 2, 0.62 + wet * 0.33, 0.95 - wet * 0.2);
+          if (TU.shoreGravel && b[0] === e[0] * dk) b = stoneOn(b, x + 1.3, y + 0.7, 2.2, 0.55, 0.9);   // (gravel between the stones)   // (V2: denser stones, so the bank reads as one rocky edge)
+          col = [col[0] + (b[0] - col[0]) * k, col[1] + (b[1] - col[1]) * k, col[2] + (b[2] - col[2]) * k];
+          }
         } else if (SOFT && wv > 0.3) {   // (look.js test: the shore's sand fades in from the grass)
           const sd = pickTone(SANDS, (wv - 0.36) * 4 + (sp - 0.5) * 0.7 * SPK), k = sm(Math.min(1, (wv - 0.3) / 0.1));
           col = [col[0] + (sd[0] - col[0]) * k, col[1] + (sd[1] - col[1]) * k, col[2] + (sd[2] - col[2]) * k];
@@ -467,21 +801,58 @@ function groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas) {
           col = pickTone(SANDS, (wv - 0.36) * 4 + (sp - 0.5) * 0.7);
           if (sp > 0.93) col = snow ? [96, 98, 104] : [92, 86, 74];            // pebbles
         }
+        if (V5 && cliffs && !snow && !(wv > 0.5)) {   // (V5: scree and fallen stones about the cliffs' feet, on the low ground only; under the rims too)
+          if (!CF) {   // (1 on cliff cells, falling to 0 two cells out: the scree's reach; on the plateau's top none: CT)
+            CF = new Float32Array(NCELLS);
+            for (let cy = 0; cy < MAP; cy++) for (let cx = 0; cx < MAP; cx++) {
+              let d = 9; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const a = cx + i, b = cy + j; if (a >= 0 && b >= 0 && a < MAP && b < MAP && cliffs[b * MAP + a]) d = Math.min(d, Math.hypot(i, j)); }
+              CF[cy * MAP + cx] = Math.max(0, 1 - d / 2.4);
+            }
+          }
+          const cf = bil(CF, fx, fy) + (noise(N2, x, y) - 0.5) * 0.35 + (noise(N1, x * 1.9 % WORLD, y) - 0.5) * 0.2, hh0 = hgt ? bil(hgt, fx, fy) : 0;
+          if (!CB) { CB = new Float32Array(NCELLS); for (let i = 0; i < NCELLS; i++) CB[i] = cliffs[i] ? 1 : 0; }
+          const onTop = hgt && hh0 > HGT_TOP && !(CB && bil(CB, fx, fy) > 0.55);   // (not on a plateau's top: only the low ground and the rim)
+          const under = bil(CB, fx, fy) > 0.55;   // (on the cliff cells themselves; CF reaches 2.4 cells out)   // (under a rim: blocked ground, glimpsed only in a gully's floor: shaded sandstone rubble, never open-looking ground)
+          const slope3 = extra && extra.v5p3 && !under && hh0 > 7;   // (Phase 3: the walkable slope under a rim (its ground ramps up to the plateau): grass with stones, as the target, not scree)
+          if (slope3 && cf > 0.12) col = stoneOn(col, x, y, 5, 0.12, 0.95);
+          if (cf > 0.12 && !onTop && !slope3) {
+            const k = under ? 1 : sm(Math.min(1, (cf - 0.12) / 0.3)) * (extra && extra.v5p3 ? sm(Math.max(0, Math.min(1, (noise(N1, y * 0.37 % WORLD, x * 0.37 % WORLD) - 0.34) / 0.22))) : 1);   // (Phase 3: in patches along the feet, not a band along every cliff)
+            let sc = pickTone(EARTH, 0.35 + (noise(P.N0, x, y) - 0.5) * 0.4 + (sp - 0.5) * 0.3);
+            sc = under ? [sc[0] * 0.78, sc[1] * 0.62, sc[2] * 0.48] : [sc[0] * 0.86, sc[1] * 0.84, sc[2] * 0.82];
+            if (SCR) {   // (Phase 2: the scree tile, 128 world px a repeat, its own light (stones lit from the upper left); darker under a rim)
+              const u = ((x % 128) + 128) % 128 * SCR.w / 128, v = ((y % 128) + 128) % 128 * SCR.h / 128, q = (Math.floor(v) * SCR.w + Math.floor(u)) * 3, dk = under ? (extra && extra.v5p3 ? 0.92 : 0.72) : 1;   // (Phase 3: the blocked band at the foot shows as scree in light)
+              sc = [SCR.d[q] * dk, SCR.d[q + 1] * dk, SCR.d[q + 2] * dk];
+            } else {
+              sc = stoneOn(sc, x, y, 3.6, 0.45 + k * 0.4, 0.95);
+              sc = stoneOn(sc, x + 1.9, y + 1.1, 1.8, 0.4, 0.88);
+            }
+            col = [col[0] + (sc[0] - col[0]) * k, col[1] + (sc[1] - col[1]) * k, col[2] + (sc[2] - col[2]) * k];
+          }
+        }
+        if (V6P2 && BR6.length && !(wv > 0.5) && !(extra && extra.abut6)) { const ab = abutAt(x, y); if (ab) col = [col[0] + (ab[0] - col[0]) * ab[3], col[1] + (ab[1] - col[1]) * ab[3], col[2] + (ab[2] - col[2]) * ab[3]]; }   // (Phase 2: the bridges' stone abutments)
         if (hgt && !(wv > 0.5)) {   // hills (look test): slopes toward the sun (the screen's upper left) lit, the others shaded
           const h0 = bil(hgt, fx, fy), gx = (bil(hgt, fx + 0.25, fy) - bil(hgt, fx - 0.25, fy)) / (CELL * 0.5), gy = (bil(hgt, fx, fy + 0.25) - bil(hgt, fx, fy - 0.25)) / (CELL * 0.5);
           // HILL_SHADE: how strongly (1: the first version; owner 2026-11-19: "too faint"). Lit slopes a little warmer,
           // shaded ones a little cooler.
-          const HS = typeof HILL_SHADE !== 'undefined' ? HILL_SHADE : 1;
-          const lit = Math.max(-0.45 - 0.12 * (HS - 1), Math.min(0.4 + 0.1 * (HS - 1), (gx * 0.937 - gy * 0.351) * 4.2 * HS));
+          const HS = extra && extra.hs ? extra.hs : typeof HILL_SHADE !== 'undefined' ? HILL_SHADE : 1;   // (extra.hs: the terrain pack's own, 1.3)
+          let lit = Math.max(-0.45 - 0.12 * (HS - 1), Math.min(0.4 + 0.1 * (HS - 1), (gx * 0.937 - gy * 0.351) * 4.2 * HS));
+          if (TU.cliffFoot && cliffs && lit < -0.15) {   // (the tune: the steep ground under a cliff, showing between its crags, only lightly shaded: it read as black)
+            const ci = Math.min(MAP - 1, Math.max(0, Math.round(fx))), cj = Math.min(MAP - 1, Math.max(0, Math.round(fy)));
+            let nc = false; for (let j = -2; j <= 2 && !nc; j++) for (let i = -2; i <= 2; i++) { const a = ci + i, b = cj + j; if (a >= 0 && b >= 0 && a < MAP && b < MAP && cliffs[b * MAP + a]) { nc = true; break; } }
+            if (nc) lit = -0.15 + (lit + 0.15) * 0.25;
+          }
+          if (TU.cliffSolid && flushAt && lit < 0 && flushAt(x, y, true)) lit = 0;   // (structural pass: under a plateau's rim, where the crags stand, the ground unshaded: a pixel's gap between crags shows grass, not a dark line)
           const k = (1 + lit) * (1 + h0 * 0.005 * HS), wt = HS > 1 ? lit * 0.12 : 0;
           col = [col[0] * k * (1 + wt), col[1] * k, col[2] * k * (1 - wt)];
         }
         d[p] = col[0]; d[p + 1] = col[1]; d[p + 2] = col[2]; d[p + 3] = 255;
       }
     }
-    const flush = mesas && mesas.length && hgt ? (x, y) => mesas.some((m) => Math.hypot(x / CELL - m.x, y / CELL - m.y) < m.r + 1 && bil(hgt, x / CELL - 0.5, y / CELL - 0.5) >= m.T - 1.5) : null;
+    if (pads && pads.length) paintPads(d, X0, Y0, w, h, K);
+    // (a traced mesa, f: how far outside its top each cell is, maps.js mesaField)
+    const flush = flushAt;   // (the tune: none of a plateau's rim painted: its crags are the rock, and the painted ridge showed as black between them)
     if (P.cliff) paintCliffs(d, P.cliff, seed, snow, X0, Y0, w, h, flush, K);
-    if (roads && roads.length) paintRuts(d, roads, X0, Y0, w, h, K);
+    if (roads && roads.length && !TU.roadPale) paintRuts(d, roads, X0, Y0, w, h, K, TU.ruts ? TU.trackHalf * 0.45 / 5 : 1);   // (the pale track: its own faint ruts, no lines)
   }
   return { pixels };
 }
@@ -707,6 +1078,18 @@ if (HD.on && typeof sprite === 'function') {
 // grounds/manifest.json is used only if its `key` matches the battle's ground (groundKey), so a changed layout falls
 // back to painting until it is rebaked. Over http(s) and app: only, as SpriteSheets.
 const GROUND_SHEET = 1024;
+// V13 Phase 2 pilot (Copper Bluffs only, 2026-12-03; ?hdbake=0 to paint the HD ground live as before): the HD ground prebaked
+// (tools/bake-ground.js --hd: grounds-hd/<map>/<i>.webp at HD.K pixels per world pixel, the crags' shadows, soft patches and
+// dressing painted in as in the 1x bake), and on phones compressed for the GPU (tools/bake-etc.js --hd: <i>.etc, ETC2; gl.js
+// stage 6 at K). Used only where its manifest's key matches the battle's ground, so a stale bake never shows; every other map
+// paints its HD ground as before.
+const GroundSheetsHD = (() => {
+  let man = null;
+  const on = typeof location !== 'undefined' && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function' && typeof fetch === 'function'
+    && !(typeof HEADLESS !== 'undefined' && HEADLESS) && !/[?&#]hdbake=0\b/.test(location.search + location.hash) && typeof HD !== 'undefined' && HD.ground;
+  if (on) fetch('grounds-hd/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { man = m; }).catch(() => {});
+  return { get manifest() { return man; }, ok: () => on && !!man };
+})();
 const GroundSheets = (() => {
   let man = null;
   const ok = () => typeof location !== 'undefined' && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function' && typeof fetch === 'function'
@@ -726,14 +1109,14 @@ const GroundSheets = (() => {
 // Fixed maps paint the same ground every game (so it can be baked); generated maps vary it with the battle's seed.
 function groundSeed(g) { return MAPS[validMap(g.mapId)].rows ? 0x2b1d5eed : g.seed; }
 // A hash of everything the ground of battle g is painted from (the baked pictures are only used when it matches).
-function groundKey(g) {
+function groundKey(g, crag) {   // (crag: the crags' key, without what only the flat ground uses (V11 Phase 3's shade))
   let h = 0x811c9dc5 | 0;
   const num = (v) => { h = Math.imul(h ^ (v | 0), 16777619); };
   const str = (t) => { for (let i = 0; i < t.length; i++) num(t.charCodeAt(i)); };
-  str(JSON.stringify(['live-trees', validMap(g.mapId), MAP, CELL, GROUND_TILE, GROUND_SHEET, groundSeed(g), mapTheme(g.mapId), MAPS[validMap(g.mapId)].bridge || '', g.bridges || []]));
+  str(JSON.stringify(['live-trees', validMap(g.mapId), MAP, CELL, GROUND_TILE, GROUND_SHEET, groundSeed(g), mapTheme(g.mapId), MAPS[validMap(g.mapId)].bridge || '', g.bridges || []].concat(tpackMap(g.mapId) ? [mapExtra(g.mapId, true, crag)] : [])));   // (the terrain pack's maps only: others keep their keys)   // (pads, smooth grass: only maps with them)
   for (const a of [g.terr, g.road, g.cliff, g.ford]) { num(a ? a.length : -1); if (a) for (let i = 0; i < a.length; i++) num(a[i]); }
   if (g.hgt) for (let i = 0; i < g.hgt.length; i++) num(Math.round(g.hgt[i] * 16));   // (the hills: look test)
-  if (g.hgt && typeof HILL_SHADE !== 'undefined' && HILL_SHADE !== 1) num(Math.round(HILL_SHADE * 100));   // (their shading's strength)
+  { const HSk = hillShadeFor(g.mapId); if (g.hgt && HSk !== 1) num(Math.round(HSk * 100)); }   // (their shading's strength)
   if (RM_GROUND) str('remaster-ground-1');   // (?remaster=terrain: painted live, never a baked ground; off: the key as before)
   return (h >>> 0).toString(16);
 }
@@ -744,50 +1127,415 @@ function groundKey(g) {
 // bridges are prepared once, at the first paint. args: groundPixels' arguments (for the workers).
 // bridgeKind: 'concrete', or timber when not given (`bridge` in MAPS).
 // A map's mesas for groundPixels: where each is and its top's height (G.hgt units).
-function mesaTops(id) { return (MAPS[validMap(id)].mesas || []).map((m) => ({ x: m.x, y: m.y, r: m.r, T: HG_MAX * (m.h || 1) })); }
-function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeKind, hgt, mesas) {
-  const snow = theme === 'snow', px = groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas);
-  let P = null;   // scenery stamps and bridge pictures
+// (A traced mesa also carries its field, f, and top: maps.js mesaField.) mapExtra: its concrete pads and smooth grass.
+function mesaTops(id) { return (MAPS[validMap(id)].mesas || []).map((m) => (m.mask ? { x: 0, y: 0, r: m.r, top: m.top || 0, f: mesaField(m), T: HG_MAX * (m.h || 1) } : { x: m.x, y: m.y, r: m.r, T: HG_MAX * (m.h || 1) })); }
+// The composition and lighting tune (owner, 2026-11-29, toward the Copper Bluffs target picture; notes: "Terrain tune" in
+// docs/NOTES.md). Every value in one place; ?tune=0 in the address puts back the look before it (the baked ground and crags
+// are then not used, as their keys differ: painted in play).
+const TERRAIN_TUNE_SET = (() => {
+  const off = typeof location !== 'undefined' && /[?&]tune=0\b/.test(location.search);
+  // (the structural pass, owner 2026-11-29: ?struct=0 for the tune without it)
+  const st = !off && !(typeof location !== 'undefined' && /[?&]struct=0\b/.test(location.search));
+  const S = { cliffSolid: st, cliffFacets: st, cliffRim: st, rimRocks: st, roadPale: st, shoreGravel: st, grassDetail: st ? 1 : 0 };
+  return off ? { on: false, canopyW: 1, sizeGroups: false, grassGain: 1.3, grassVar: 0, moodShade: true, cliffLift: 1, cliffWarm: 0, cliffFoot: false, cliffShadowK: 1,
+    cliffRocks: false, shoreRocks: false, trackHalf: 10.5, ruts: false, offTrack: 1, bank0: 0.16, bankPatchy: false, oreScale: 1, oreDouble: false, ...S }
+    : { on: true,
+      canopyW: 0.8,       // trees' canopies 80% as wide (src/tpack.js tpackScenery)
+      sizeGroups: true,   // trees sized by a slow noise (groups of big trees, smaller ones between; art.js groundPainter)
+      grassGain: 1.38,    // the grass texture's brightness (gl.js), 6% over 1.3
+      grassVar: 0.12,     // slow light, dark and yellower drifts in the grass (gl.js), never brown
+      moodShade: false,   // no darkening shade toward the screen's bottom (look.js TPACK_MOOD)
+      cliffLift: 1.25,    // the cliff face 25% brighter (look.js cliffRock3D)
+      cliffWarm: 1,       // warm orange and tan on its lit parts
+      cliffFoot: true,    // no overhangs at the foot (they were black caves) and a lighter foot
+      cliffShadowK: 0.6,  // the crags' cast shadow at 60% (look.js CLIFF_SA)
+      cliffRocks: true,   // rock piles along cliff feet (art.js groundPainter)
+      shoreRocks: true,   // rock piles and stones along the riverbanks
+      trackHalf: 16,      // tracks' half width, world px (was 10.5)
+      ruts: true,         // two wheel ruts with grass between
+      offTrack: 0.45,     // dirt away from the tracks (plateau ramps) mostly grass
+      bank0: 0.26,        // the earthy bank narrower...
+      bankPatchy: true,   // ...and broken, so it is no brown outline
+      oreScale: 1.2,      // gold crystals drawn 1.2x
+      oreDouble: true,    // and each cell shows a second, shifted set (looks only: the ore in it is the same)
+      // The structural pass (?struct=0 leaves it out):
+      //  cliffSolid: a plateau's rim is one solid wall of rock (no grass gaps between columns; look.js cliffHeight)
+      //  cliffFacets: broad, angular blocks of rock of varied width, depth and slope, not narrow columns (look.js cliffRock3D)
+      //  cliffRim: the rim's top a mix of bare stone and the plateau's grass, not a dark green band
+      //  rimRocks: rock piles on plateau rims too (raised with the ground: ui.js onHill)
+      //  roadPale: the whole track a pale worn band, faint ruts, grass creeping in at the edges
+      //  shoreGravel: more and smaller stones and gravel along the banks, no oversized piles
+      //  grassDetail: small-scale tufts and patches in the grass, and a third layer against the repeat (gl.js)
+      ...S };
+})();
+// (this private build: the tune on the terrain pack's maps only (Copper Bluffs); every other map gets the values from before it,
+// as ?tune=0 gives. TERRAIN_TUNE_SET is the pack's own set, for what is only ever used on its maps (mapExtra, gl.js detail()).)
+const TERRAIN_TUNE_OFF = { on: false, canopyW: 1, sizeGroups: false, grassGain: 1.3, grassVar: 0, moodShade: true, cliffLift: 1, cliffWarm: 0, cliffFoot: false, cliffShadowK: 1,
+  cliffRocks: false, shoreRocks: false, trackHalf: 10.5, ruts: false, offTrack: 1, bank0: 0.16, bankPatchy: false, oreScale: 1, oreDouble: false,
+  cliffSolid: false, cliffFacets: false, cliffRim: false, rimRocks: false, roadPale: false, shoreGravel: false, grassDetail: 0 };
+const TERRAIN_TUNE = new Proxy({}, { get: (_, k) => (typeof G !== 'undefined' && G && tpackMap(G.mapId) ? TERRAIN_TUNE_SET : TERRAIN_TUNE_OFF)[k] });
+// (pack: the terrain pack's ground painting, the standard since 2026-11-29: rocky banks, narrow tracks; tune: TERRAIN_TUNE's
+// ground values, in the ground's key, so baked pictures match only the tune they were made with)
+// (V5 Phase 2: the scree tile itself rides along (the ground workers have no other way to it); groundKey uses mapExtra(id, true),
+// which names it instead)
+// (this private build: only the terrain pack's maps (Copper Bluffs, ported from claude/ra2-terrain-integration) have one;
+// every other map paints and keys its ground as before)
+const tpackMap = (id) => !!MAPS[validMap(id)].cliffTex;
+// The hills' shading strength: the terrain pack's maps 1.3 (its branch's value), every other map look.js HILL_SHADE (2.2)
+const TPACK_HILL_SHADE = (() => { const m = typeof location !== 'undefined' && (location.search || '').match(/[?&]hillshade=([0-9.]+)/); return m ? +m[1] : 1.3; })();
+const hillShadeFor = (id) => (tpackMap(id) ? TPACK_HILL_SHADE : typeof HILL_SHADE !== 'undefined' ? HILL_SHADE : 1);
+const mapExtra = (id, key, crag) => { if (!tpackMap(id)) return null; const m = MAPS[validMap(id)], T = TERRAIN_TUNE_SET, v5 = typeof tpackV5For === 'function' && tpackV5For(id), p2 = v5 && tpackV5P2(id), p3 = p2 && tpackV5P3(id), p4 = p3 && tpackV5P4(id), hd = typeof mapHillDraw === 'function' ? mapHillDraw(id) : 2.5;
+  return { ...(key ? {} : { hs: TPACK_HILL_SHADE }), pads: m.pads || null, smooth: !!m.smoothGrass, pack: true, ...(v5 ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('shore') ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}), ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('abutDecal') ? { abut6: TPACK_V6.abutDecal.length } : {}), ...(tpackV6P4(id) ? { v6p4: true } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(!crag && typeof tpackV11P3 === 'function' && tpackV11P3(id) ? { v11p3: 1 } : {}), ...(!crag && typeof tpackV11BridgeFor === 'function' && tpackV11BridgeFor(id) ? { v11bridge: 1 } : {}), ...(!key && typeof tpackV9For === 'function' && tpackV9For(id) ? { v9: 1, ...(tpackV9P3(id) ? { v9p3: 1, ...(tpackV9P4(id) ? { v9p4: 1 } : {}) } : {}) } : {}), ...(typeof tpackV8For === 'function' && tpackV8For(id) ? { v8: 1, ...(tpackV8P3(id) ? { v8p3: 1 } : {}) } : {}), ...(typeof tpackV7For === 'function' && tpackV7For(id) ? { v7: 1, ...(tpackV7P2(id) ? { v7p2: 1, ...(tpackV7P3(id) ? { v7p3: 1 } : {}) } : {}) } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
+// V7 low growth, painted into the ground in world pixels (seen from the camera, a round thing on the ground is a 2:1
+// ellipse, as a low shrub or tuft seen from 30 degrees up). The light is from the upper left (in the world: from -x, -y
+// turned by the view, near enough up the screen); each piece's look from its own draw q, so every tile paints it the same.
+function lowGrowth7(g, s) {
+  const { x, y, r, a, q } = s;
+  if (s.low === 'floor') {   // the forest floor: a soft dark, slightly olive pool
+    const gr = g.createRadialGradient(x, y, 0, x, y, r * 1.25);
+    gr.addColorStop(0, `rgba(0,52,0,${0.55 * a})`); gr.addColorStop(0.6, `rgba(0,52,0,${0.42 * a})`); gr.addColorStop(1, 'rgba(0,56,0,0)');   // (the deep green: gl.js keeps its shade, V7)
+    g.fillStyle = gr; g.fillRect(x - r * 1.3, y - r * 1.3, r * 2.6, r * 2.6); return;
+  }
+  if (s.low === 'shadow') {   // contact shadow at a tree's foot (its own painted shadow falls further off, down and right)
+    const gr = g.createRadialGradient(x + 0.6, y + 0.6, 0, x + 0.6, y + 0.6, r);
+    gr.addColorStop(0, 'rgba(0,40,0,0.6)'); gr.addColorStop(0.55, 'rgba(0,44,0,0.34)'); gr.addColorStop(1, 'rgba(0,44,0,0)');
+    g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2 + 2, r * 2 + 2); return;
+  }
+  if (s.low === 'shadow3') {   // (Phase 3) contact shadow in two parts: a tight dark core at the trunk, a soft wider pool under the crown
+    const gr = g.createRadialGradient(x + 0.4, y + 0.3, 0, x + 0.4, y + 0.3, r * 1.25);
+    gr.addColorStop(0, 'rgba(0,44,0,0.42)'); gr.addColorStop(0.6, 'rgba(0,46,0,0.26)'); gr.addColorStop(1, 'rgba(0,46,0,0)');
+    g.fillStyle = gr; g.fillRect(x - r * 1.3, y - r * 1.3, r * 2.6 + 2, r * 2.6 + 2);
+    const c2 = g.createRadialGradient(x, y, 0, x, y, 2.6);
+    c2.addColorStop(0, 'rgba(0,30,0,0.75)'); c2.addColorStop(1, 'rgba(0,34,0,0)');
+    g.fillStyle = c2; g.fillRect(x - 3, y - 3, 6, 6); return;
+  }
+  if (s.low === 'bush') {   // a shrub: a shadow, then a few overlapping leafy clumps, dark below, lit on top left
+    const h = (k) => { const v = Math.sin((q * 9301 + k * 49297) % 233280) * 43758.5453; return v - Math.floor(v); };
+    g.fillStyle = 'rgba(0,34,0,0.45)'; g.beginPath(); g.arc(x + r * 0.5, y + r * 0.5, r * 1.15, 0, 7); g.fill();
+    const tone = h(1), base = [26 + tone * 10, 54 + tone * 16, 10 + tone * 6];   // (green over red near 2: gl.js keeps a shrub's shade, V7)
+    for (let k = 0, n = 3 + Math.floor(h(2) * 3); k < n; k++) {
+      const a2 = h(k + 3) * 6.283, d = r * 0.5 * h(k + 9), px = x + Math.cos(a2) * d, py = y + Math.sin(a2) * d, rr = r * (0.55 + h(k + 15) * 0.35);
+      g.fillStyle = `rgb(${base[0] | 0},${base[1] | 0},${base[2] | 0})`; g.beginPath(); g.arc(px, py, rr, 0, 7); g.fill();
+      g.fillStyle = `rgba(${(base[0] + 36) | 0},${(base[1] + 80) | 0},${(base[2] + 14) | 0},0.9)`; g.beginPath(); g.arc(px - rr * 0.3, py - rr * 0.3, rr * 0.55, 0, 7); g.fill();
+    }
+    return;
+  }
+  // a tuft: a few short strokes of darker and lighter grass
+  const h = (k) => { const v = Math.sin((q * 7919 + k * 104729) % 233280) * 43758.5453; return v - Math.floor(v); };
+  g.lineWidth = 0.9; g.lineCap = 'round';
+  for (let k = 0; k < 5; k++) {
+    const a2 = -2.36 + (h(k) - 0.5) * 1.4, l = r * (0.6 + h(k + 7) * 0.6), bx = x + (h(k + 11) - 0.5) * r, by = y + (h(k + 13) - 0.5) * r;
+    g.strokeStyle = k % 2 ? 'rgba(70,128,22,0.8)' : 'rgba(14,52,6,0.75)';
+    g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + Math.cos(a2) * l, by + Math.sin(a2) * l); g.stroke();
+  }
+}
+function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeKind, hgt, mesas, extra) {
+  const snow = theme === 'snow', px = groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra);
+  const pack = !!(extra && extra.pack);
+  let P = null, P_rocks = [];   // scenery stamps and bridge pictures; the rock piles standing in the list
+  // (the tune's tree groups: a smooth noise over the cells, about 3.5 cells across, the same every battle of the map)
+  const sizeNoise = (cx, cy) => {
+    const h = (i, j) => { let v = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(seed | 0, 1442695041); v = Math.imul(v ^ (v >>> 13), 1274126177); return ((v ^ (v >>> 16)) >>> 0) / 4294967296; };
+    const fx = cx / 3.5, fy = cy / 3.5, i = Math.floor(fx), j = Math.floor(fy), a = fx - i, b = fy - j, s = (t) => t * t * (3 - 2 * t);
+    return (h(i, j) * (1 - s(a)) + h(i + 1, j) * s(a)) * (1 - s(b)) + (h(i, j + 1) * (1 - s(a)) + h(i + 1, j + 1) * s(a)) * s(b);
+  };
   function prepare() {
     buildScenery();
+    // (the pack: a sprite for every tree in its tables. Not with V7 (Copper Bluffs), whose woods take their own sprites: this private
+    // build never swaps the painted trees into the shared voxel ones, so other maps keep theirs)
+    if (pack && !(extra && extra.v7) && typeof tpackScenery === 'function') tpackScenery();
+    if (pack && typeof treePicFetch === 'function') treePicFetch();
     // Scenery stamps, back to front, each with the box it covers (shadow included).
-    const rs = rng(seed ^ 0x2c1b3c6d), stamps = [], trees = [];
+    const rs = rng(seed ^ 0x2c1b3c6d), stamps = [], trees = [], rocks = [];
+    const upright = pack && !snow && typeof ROCK_PICS !== 'undefined';   // (this private build: the terrain pack's maps only)   // (rock piles stand in the list: models.js ROCK_PICS)
+    const rock = (x, y, sc) => { if (upright) rocks.push({ kind: 'rockpic', v: Math.floor(rs() * 8), sc, x, y }); else sprite(scenery.rocks[Math.floor(rs() * scenery.rocks.length)], x, y); };
     const sprite = (s, x, y) => {
       const x0 = Math.min(Math.round(x + s.ox), Math.round(x + s.sox)), y0 = Math.min(Math.round(y + s.oy), Math.round(y + s.soy));
       const x1 = Math.max(Math.round(x + s.ox) + s.img.width, Math.round(x + s.sox) + s.sh.width), y1 = Math.max(Math.round(y + s.oy) + s.img.height, Math.round(y + s.soy) + s.sh.height);
       stamps.push({ s, x, y, x0, y0, x1, y1 });
     };
+    // V7 Phase 1 (Copper Bluffs, tpack.js tpackV7For): the woods as clusters. The cells that block are the same; within them a
+    // slow cluster field decides how dense each is and how big its trees: tight groups of big trees (pines in the middle,
+    // leafy trees toward the edge) with smaller ones and saplings round them, thin single small trees with undergrowth where
+    // the field is low, so a long belt reads as groups. Trees lean toward the wood's inside, leaving a ragged edge of grass
+    // inside the edge cells. Low growth (the forest floor, contact shadows, shrubs, tufts) is painted into the ground.
+    const V7 = !!(pack && !snow && extra && extra.v7 && typeof tpackV7Kinds === 'function'), r7 = rng(seed ^ 0x7e9a11c3);
+    if (typeof V11_TONE !== 'undefined') V11_TONE = !!(extra && extra.v11p3);   // (V11 Phase 3: the trees' tone for this map)
+    const W7 = (x, y) => x >= 0 && y >= 0 && x < MAP && y < MAP && terr[y * MAP + x] === 2;
+    // (V7 Phase 2, tpack.js tpackV7P2: the supplied pieces. Trees and saplings take them where their kind is on; shrubs and
+    // tufts go to the undergrowth list (lowVegDraw: drawn over the ground under every unit, in their own colours) instead of
+    // being painted into the ground. Every draw of r7 is taken whichever kinds are on, so nothing moves between tests.)
+    const V7A = V7 && !!extra.v7p2, lowList = [];
+    // (V7 Phase 3, tpack.js tpackV7P3: the woods' make-up. Species in zones of a slow field each, cut at the woods cells'
+    // own quantiles so about 65% V2 pines, 20% spruces, 15% broadleaf; compact groups with room between crowns; small
+    // trees and saplings on the edges; a two-part contact shadow; conifers a deeper green (tpack.js); undergrowth on the
+    // woods' edges and by the rock outcrops, none scattered over open grass, thin inside the woods)
+    const V7C = V7A && !!extra.v7p3;
+    let keep7 = null, zoneB = 2, zoneS = 2;
+    if (V7C) {
+      const fb = [], fs = [];
+      for (let c = 0; c < MAP * MAP; c++) if (terr[c] === 2) { const x = c % MAP, y = Math.floor(c / MAP); fb.push(sizeNoise(x * 0.75 + 87, y * 0.75 + 19)); fs.push(sizeNoise(x * 0.7 + 41, y * 0.7 + 3)); }
+      fb.sort((a, b) => a - b); fs.sort((a, b) => a - b);
+      zoneB = fb[Math.floor(fb.length * (1 - TPACK_V7_MIX.broadleaf))] || 2; zoneS = fs[Math.floor(fs.length * (1 - TPACK_V7_MIX.spruce / (1 - TPACK_V7_MIX.broadleaf)))] || 2;
+      tpackV7Deep(true);
+    }
+    const lowA = (kind, x, y, sc, u) => { if (!V7A) return; const wd = terr[Math.floor(y / CELL) * MAP + Math.floor(x / CELL)] === 2; if ((u * 9973) % 1 > (keep7 !== null ? keep7 : kind === 'bush' ? (wd ? 0.3 : 0.75) : (wd ? 0.6 : 0.25))) return;   // (thinned: shrubs mostly on the woods' edges, few hidden inside; about 8,400 pieces in all)
+      const L = tpackV7Kind(kind); if (L.length && tpackV7Cat(kind)) lowList.push({ kind, i: L[Math.floor(u * L.length) % L.length], sc: Math.round(sc * 20) / 20, x, y }); };
+    const low7 = (kind, x, y, r, a) => (V7A && (kind === 'bush' || kind === 'tuft')) ? lowA(kind === 'tuft' ? 'grass' : 'bush', x, y, kind === 'tuft' ? 0.7 + (r - 2.2) * 0.17 : 0.7 + (r - 2.6) * 0.12, r7()) : stamps.push({ low: kind, x, y, r, a: a == null ? 1 : a, q: r7(), x0: x - r * 1.6 - 2, y0: y - r * 1.6 - 2, x1: x + r * 1.6 + 3, y1: y + r * 1.6 + 3 });
+    // (no undergrowth on the concrete pads, the tracks or by a bridge: a cell within 1.2 cells of a track's line or a bridge end)
+    const bare7 = new Uint8Array(V7 ? MAP * MAP : 0);
+    if (V7) {
+      for (const [px, py, pw, ph] of (extra.pads || [])) for (let y = py - 1; y <= py + ph; y++) for (let x = px - 1; x <= px + pw; x++) if (x >= 0 && y >= 0 && x < MAP && y < MAP) bare7[y * MAP + x] = 1;
+      const near = (x, y, r) => { for (let yy = Math.floor((y - r) / CELL); yy <= Math.floor((y + r) / CELL); yy++) for (let xx = Math.floor((x - r) / CELL); xx <= Math.floor((x + r) / CELL); xx++) if (xx >= 0 && yy >= 0 && xx < MAP && yy < MAP) bare7[yy * MAP + xx] = 1; };
+      for (const road of roads || []) for (let i = 1; i < road.length; i++) { const a = road[i - 1], b = road[i], n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 6) || 1; for (let k = 0; k <= n; k++) near(a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n, CELL * 0.9); }
+      for (const b of bridges || []) { near(b.a.x, b.a.y, CELL * 2); near(b.b.x, b.b.y, CELL * 2); }
+      if (extra.v7p2 && cliffs) for (let c = 0; c < MAP * MAP; c++) if (cliffs[c]) near((c % MAP + 0.5) * CELL, (Math.floor(c / MAP) + 0.5) * CELL, CELL * 2);   // (Phase 2: none by the crags, where the raised ground can hide the ground behind)
+    }
+    // V9 Phase 2 (tpack.js tpackV9For: the V9 rocks, Copper Bluffs). Upright boulders only on rocky cells (they block): a
+    // formation over two rocky cells side by side on the screen, else a large boulder (smaller on a lone cell, so it stays on
+    // it), a medium one beside it now and then, mossy ones near woods; small flat stone clusters on the walkable cells next
+    // to them and in place of the old piles on open ground, drawn with the undergrowth (under every unit); a soft contact
+    // shade under each upright rock there too (their own cast shadows are in the pictures). A kind left out keeps the old
+    // pile. Draws of its own (r9); rs's kept.
+    const V9 = !!(pack && upright && !snow && extra && extra.v9 && typeof tpackV9Kind === 'function'), r9 = rng(seed ^ 0x9e0c4b1), used9 = new Uint8Array(V9 ? MAP * MAP : 0);
+    const V9C = V9 && !!extra.v9p3;   // (V9 Phase 3: kept pieces only, rings of flat stones, small cliff-foot boulders flat)
+    if (V9) { V9_DISP = true; V9_P3 = V9C; V9_P4 = V9C && !!extra.v9p4; tpackV9Load(); }   // (V9 Phase 4: the replacement pieces)
+    const R9 = (x, y) => x >= 0 && y >= 0 && x < MAP && y < MAP && terr[y * MAP + x] === 3 && !(cliffs && cliffs[y * MAP + x]);
+    const woodsNear9 = (cx, cy) => { for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const x = cx + i, y = cy + j; if (x >= 0 && y >= 0 && x < MAP && y < MAP && terr[y * MAP + x] === 2) return true; } return false; };
+    const pick9 = (cat) => { const L = V9C ? tpackV9Pool(cat) : tpackV9Kind(cat); return L[Math.floor(r9() * L.length) % L.length]; };
+    const W9 = { L: 44, M: 27, F: 75, ML: 44, MM: 27 };   // (view px across at size 1, for the contact shade)
+    const up9 = (cat, x, y, sc) => {
+      let v = pick9(V9C && cat === 'L' ? 'BIG' : cat), wc = W9[cat];
+      if (Array.isArray(v)) { const [i, m] = v; v = i; sc *= m; wc = m === 1 ? W9.L : W9.M; }
+      if (v === 1003) sc *= 0.92;   // (R07, the rounded one, a little smaller: it reads bulkier)   // (Phase 3: a large boulder may be a solid medium drawn larger)
+      const q = tpackV9Q(sc); rocks.push({ kind: 'rockpic', v9: true, v, sc: q, x, y }); lowList.push({ kind: 'shade', x, y, w: wc * q * 0.8, c: V9C });
+    };
+    const ring9 = (cx, cy, n, d0, d1) => {   // (Phase 3: small flat stones round a rock, on open cells, at uneven angles and distances)
+      for (let k = 0; k < n; k++) {
+        const a = r9() * 6.283, d = (d0 + r9() * (d1 - d0)) * CELL, x = (cx + 0.5) * CELL + Math.cos(a) * d, y = (cy + 0.5) * CELL + Math.sin(a) * d, fs = r9();
+        const X = Math.floor(x / CELL), Y = Math.floor(y / CELL);
+        if (X < 0 || Y < 0 || X >= MAP || Y >= MAP || terr[Y * MAP + X] !== 0 || (bare7.length && bare7[Y * MAP + X])) continue;
+        flat9(x, y, 0.5 + fs * 0.4);
+      }
+    };
+    const flat9 = (x, y, sc) => { if (tpackV9Cat('S')) lowList.push({ kind: 'stone', i: pick9('S'), sc: tpackV9Q(sc), x, y }); else r9(); };
+    function cluster9(cx, cy, x0, y0) {
+      const c = cy * MAP + cx, nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([i, j]) => R9(cx + i, cy + j)).length, moss = woodsNear9(cx, cy) && r9() < 0.6;
+      const u = r9(), right = V9C ? R9(cx - 1, cy + 1) && !used9[(cy + 1) * MAP + cx - 1] : R9(cx + 1, cy - 1) && !used9[(cy - 1) * MAP + cx + 1];   // (Phase 3: its partner to the left on the screen, a row on, not laid out yet; Phase 2 looked a row back, already laid out, so it never placed one)
+      if (!used9[c] && right && u < 0.95 && tpackV9Cat('F')) {   // a formation over this cell and the one to its right on the screen
+        if (V9C) { used9[c] = used9[(cy + 1) * MAP + cx - 1] = 1; up9('F', cx * CELL + 1 + r9() * 1.5, (cy + 1) * CELL - 2 - r9() * 1.5, 0.9 + r9() * 0.1); }   // (its foot just inside this cell, at the corner it shares with its partner: never on an open cell)
+        else { used9[c] = used9[(cy - 1) * MAP + cx + 1] = 1; up9('F', (cx + 1) * CELL + (r9() - 0.5) * 3, cy * CELL + 6 + (r9() - 0.5) * 3, 0.9 + r9() * 0.1); }
+      } else if (!used9[c]) {
+        used9[c] = 1;
+        const big = moss && tpackV9Cat('ML') ? 'ML' : tpackV9Cat('L') ? 'L' : null;
+        if (big) up9(big, x0 + 12 + (r9() - 0.5) * 3, y0 + 15 + (r9() - 0.5) * 3, (nb ? 0.92 : 0.76) + r9() * 0.08);
+        else { r9(); r9(); r9(); rocks.push({ kind: 'rockpic', v: Math.floor(r9() * 8), sc: 0.8 + r9() * 0.25, x: x0 + 12, y: y0 + 13 }); }
+      }
+      if (r9() < 0.45) { const med = moss && tpackV9Cat('MM') ? 'MM' : tpackV9Cat('M') ? 'M' : null; const mx = x0 + 12 + (r9() - 0.5) * 10, my = y0 + 17 + r9() * 4; if (med) up9(med, mx, my, 0.55 + r9() * 0.2); else r9(); }
+      if (V9C) { ring9(cx, cy, 2 + Math.floor(r9() * 3), 0.6, 1.15); return; }
+      for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {   // small flat stones on the open cells next to it
+        const x = cx + i, y = cy + j, k = r9(), fx = r9(), fy = r9(), fs = r9();
+        if (x < 0 || y < 0 || x >= MAP || y >= MAP || terr[y * MAP + x] !== 0 || (bare7.length && bare7[y * MAP + x]) || k > 0.38) continue;
+        flat9((x + 0.5 - i * 0.25) * CELL + (fx - 0.5) * 10, (y + 0.5 - j * 0.25) * CELL + (fy - 0.5) * 10, 0.7 + fs * 0.35);
+      }
+    }
+    function woods7(cx, cy, x0, y0) {
+      const K7 = tpackV7Kinds(), cl = sizeNoise(cx * 1.45 + 13, cy * 1.45 + 29), fine = sizeNoise(cx * 3.1 + 5, cy * 3.1 + 71);
+      let ix = 0, iy = 0, nb = 0;   // toward the wood's inside
+      for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) if (W7(cx + ox, cy + oy)) { ix += ox; iy += oy; nb++; }
+      const edge = nb < 8, il = Math.hypot(ix, iy) || 1;
+      const core = cl > 0.56, gap = cl < 0.4 && fine < 0.6;
+      let n = core ? (nb >= 7 ? 2 + (r7() < 0.3 ? 1 : 0) : 1 + (r7() < 0.7 ? 1 : 0)) : gap ? 1 : 1 + (r7() < 0.22 ? 1 : 0);
+      if (V7C) n = Math.min(n, core && nb >= 7 ? 2 : edge ? 2 : 1 + (fine > 0.62 ? 1 : 0));   // (Phase 3: compact groups, room between the crowns)
+      const zone = V7C ? (sizeNoise(cx * 0.75 + 87, cy * 0.75 + 19) >= zoneB ? 'b' : sizeNoise(cx * 0.7 + 41, cy * 0.7 + 3) >= zoneS ? 's' : 'p') : null;   // (about 1.35 a cell, from 1.13: within the far view's block budget)
+      let pu = 0; const pick = (arr) => arr[Math.floor((pu = r7()) * arr.length)];
+      const spruce = sizeNoise(cx * 0.8 + 41, cy * 0.8 + 3) > 0.6;   // (about a quarter of the conifers: the V2 pines' dark green leads, as in the target)   // (V7 Phase 2: conifers in stands of one kind, pine or spruce)
+      const spots = [];
+      for (let i = 0; i < n; i++) {
+        // the kind and size: the first tree of a cell by the field (big in the cores), the others smaller; saplings at the edges
+        const lu = r7(), leafy = V7C ? (zone === 'b' ? lu > 0.12 : lu < 0.03) : lu < (edge ? 0.5 : 0.28) + (fine - 0.5) * 0.3;   // (Phase 3: by zone, a stray now and then)
+        let size = i === 0 ? (core ? (nb >= 7 ? 'big' : r7() < 0.5 ? 'big' : 'mid') : gap ? 'small' : r7() < 0.55 ? 'mid' : 'small') : r7() < (edge ? 0.55 : 0.3) ? 'sap' : 'small';
+        if (V7C && edge) size = i === 0 ? (size === 'big' ? 'mid' : size) : 'sap';   // (Phase 3: the edges small: no big trees, the others saplings)
+        const [j, sc] = size === 'sap' ? pick(K7.sapling[leafy ? 'broadleaf' : 'pine']) : pick(K7[leafy ? 'broadleaf' : 'pine'][size]);
+        const sc2 = sc * (0.93 + r7() * 0.14);   // (no two quite alike; uniform scale only)
+        // where: spread in the cell, drawn toward the inside on an edge cell; not on top of the cell's other trees
+        let x, y, tries = 0;
+        do {
+          x = x0 + 3 + r7() * 18 + (edge ? ix / il * 4.5 : 0); y = y0 + 4 + r7() * 16 + (edge ? iy / il * 4.5 : 0); tries++;
+        } while (tries < 6 && spots.some((q) => Math.hypot(q[0] - x, (q[1] - y) * 1.4) < (size === 'sap' ? 6 : V7C ? 11 : 9)));
+        x = Math.max(x0 + 1, Math.min(x0 + CELL - 1, x)); y = Math.max(y0 + 2, Math.min(y0 + CELL - 1, y));
+        spots.push([x, y]);
+        let s = tpackV7Sprite(j, Math.round(sc2 * 100) / 100, (leafy ? scenery.trees : scenery.pines)[0]);
+        if (V7A) {   // the supplied piece of its kind, at its size class (uniform scale; the art is drawn at the size of a middle tree)
+          const kind = size === 'sap' ? 'sapling' : leafy ? 'broadleaf' : (V7C ? zone === 's' : spruce) ? 'spruce' : 'pine';
+          let L = tpackV7Kind(kind); if (kind === 'sapling') L = leafy ? L.slice(2) : L.slice(0, 2);   // (saplings 1-2 are conifers, 3-6 leafy)
+          if (L.length && tpackV7Cat(kind)) s = tpackV7ArtSprite(L[Math.floor(pu * L.length) % L.length], Math.round({ big: 1.12, mid: 1, small: 0.86, sap: 0.9 }[size] * (sc2 / sc) * 50) / 50, s);
+        }
+        trees.push({ s, burnt: (leafy ? scenery.burntTrees : scenery.burntPines)[j % 5], pine: !leafy, x, y, v7: size });
+        low7(V7C ? 'shadow3' : 'shadow', x, y, size === 'big' ? 7 : size === 'mid' ? 6 : size === 'small' ? 5 : 3.5, 1);   // contact shadow
+      }
+      low7('floor', x0 + 12, y0 + 12, 13 + r7() * 3, core ? 1 : 0.7);   // the forest floor: darker, damper ground under the trees
+      keep7 = V7C ? (edge ? 0.38 : 0.06) : null;
+      for (let k = 0, m = (gap ? 3 : 1) + Math.floor(r7() * 2); k < m; k++) low7('bush', x0 + 3 + r7() * 18, y0 + 3 + r7() * 18, 3.2 + r7() * (gap ? 2.8 : 1.8));
+      keep7 = V7C ? (edge ? 0.55 : 0.1) : null;
+      if (V7A) for (let k = 0, m = 1 + Math.floor(r7() * 2); k < m; k++) { const u = r7(); lowA('grass', x0 + 3 + r7() * 18, y0 + 3 + r7() * 18, 0.65 + r7() * 0.3, u); }   // (tufts in the forest floor)
+      keep7 = null;
+      if (edge && r7() < 0.07 && typeof ROCK_PICS !== 'undefined') {   // (a few rocks in with the trees; V9: a mossy or plain medium boulder, the woods cell blocks)
+        const v = Math.floor(r7() * 8), sc = 0.22 + r7() * 0.18, x = x0 + 12 + ix / il * 3 + (r7() - 0.5) * 8, y = y0 + 13 + iy / il * 3 + (r7() - 0.5) * 8, flip = r7() < 0.5;
+        const med = V9 ? (tpackV9Cat('MM') ? 'MM' : tpackV9Cat('M') ? 'M' : null) : null;
+        if (med) { up9(med, x, y, 0.38 + (sc - 0.22) * 0.8); if (V9C) ring9(cx - Math.sign(ix), cy - Math.sign(iy), 1 + Math.floor(r9() * 2), 0, 0.45); } else rocks.push({ kind: 'rockpic', v, sc, x, y, flip });   // (about the old stones' size: no clutter; Phase 3: a stone or two in the grass outside)
+      }
+    }
     for (let cy = 0; cy < MAP; cy++) {
       for (let cx = 0; cx < MAP; cx++) {
         const t = terr[cy * MAP + cx], x0 = cx * CELL, y0 = cy * CELL;
+        if (V7 && t === 0 && !bare7[cy * MAP + cx]) {   // (V7: undergrowth on the grass by a wood and a little elsewhere: shrubs and tufts, in the ground, never blocking)
+          let nw = 0; for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (W7(cx + ox, cy + oy)) nw++;
+          let nr = 0; if (V7C) for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const xx = cx + ox, yy = cy + oy; if (xx >= 0 && yy >= 0 && xx < MAP && yy < MAP && terr[yy * MAP + xx] === 3 && !(cliffs && cliffs[yy * MAP + xx])) nr++; }   // (Phase 3: by a rock outcrop)
+          keep7 = V7C ? (nw ? 0.6 : nr ? 0.5 : 0) : null;
+          if ((nw || nr) && r7() < 0.55) for (let k = 0, m = 1 + Math.floor(r7() * 2); k < m; k++) low7('bush', x0 + 2 + r7() * 20, y0 + 2 + r7() * 20, 2.6 + r7() * 2.2);
+          keep7 = V7C ? (nw ? 0.22 : nr ? 0.35 : 0) : null;
+          if (r7() < (nw || nr ? 0.7 : 0.09)) for (let k = 0, m = 2 + Math.floor(r7() * 4); k < m; k++) low7('tuft', x0 + r7() * 24, y0 + r7() * 24, 2.2 + r7() * 1.8);
+          keep7 = null;
+        }
         if (t === 2) {
-          const n = 1 + (rs() < 0.5 ? 1 : 0);
+          const n = 1 + (rs() < (pack ? 0.125 : 0.5) ? 1 : 0);   // (the pack, V2: about a quarter fewer trees in the woods; every woods cell keeps one, and the cells themselves block as before)
           for (let i = 0; i < n; i++) {
-            const pine = rs() < 0.4;
+            const pine = rs() < (pack ? 0.7 : 0.4);   // (the pack: mostly conifers, as in the target picture; V3: 70%)
             const set = snow ? scenery.snowPines : pine ? scenery.pines : scenery.trees;   // winter woods are all snowy pines
-            const v = Math.floor(rs() * set.length);
+            let v = Math.floor(rs() * set.length);
+            // (the tune: trees sized by a slow noise, so big ones stand in groups with smaller ones between them, smaller still
+            // inside a wood and the second tree in a cell always small; the same draw of rs, so the rest stays put)
+            if (pack && !snow && TERRAIN_TUNE.sizeGroups && typeof tpackTreeClass === 'function') {
+              const inner = [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([ox, oy]) => terr[(cy + oy) * MAP + cx + ox] === 2);
+              let want = sizeNoise(cx, cy) > 0.6 ? 2 : sizeNoise(cx, cy) < 0.42 ? 0 : 1;
+              if (inner) want = Math.max(0, want - 1);
+              if (i === 1) want = 0;
+              const cand = []; for (let j = 0; j < set.length; j++) if (tpackTreeClass(pine, j) === Math.min(want, pine ? 2 : 1)) cand.push(j);
+              if (cand.length) v = cand[v % cand.length];
+            }
             // Trees are not painted into the ground: they sway in the wind and can burn (treesInView, drawTree).
-            trees.push({ s: set[v], burnt: (snow || pine ? scenery.burntPines : scenery.burntTrees)[v % 5], pine: snow || pine, x: x0 + 4 + rs() * 16, y: y0 + 6 + rs() * 14 });
+            const tx = x0 + 4 + rs() * 16, ty = y0 + 6 + rs() * 14;
+            if (!V7) trees.push({ s: set[v], burnt: (snow || pine ? scenery.burntPines : scenery.burntTrees)[v % 5], pine: snow || pine, x: tx, y: ty });
           }
+          if (V7) woods7(cx, cy, x0, y0);   // (V7: the cell's trees laid out again, from a draw of their own; rs's draws above kept, so the rest of the map stays put)
         } else if (t === 5 && fords && fords[cy * MAP + cx]) {
-          if (rs() < 0.3) sprite(scenery.rocks[Math.floor(rs() * scenery.rocks.length)], x0 + 4 + rs() * 16, y0 + 4 + rs() * 16);   // a few boulders in the ford
+          if (!pack) { if (rs() < 0.3) sprite(scenery.rocks[Math.floor(rs() * scenery.rocks.length)], x0 + 4 + rs() * 16, y0 + 4 + rs() * 16); }   // a few boulders in the ford (other maps, as before)
+          else if (rs() < 0.3) { rs(); rs(); rs(); }   // (no boulders standing in the water: owner, 2026-11-28, "remove rocks from the water, those looked bad"; the draws kept so the rest of the map's scenery stays put)
         } else if (t === 3 && cliffs && cliffs[cy * MAP + cx]) {
           // painted with the ground (paintCliffs)
         } else if (t === 3) {
-          sprite(scenery.rocks[Math.floor(rs() * scenery.rocks.length)], x0 + 12 + (rs() - 0.5) * 4, y0 + 13 + (rs() - 0.5) * 4);
+          if (V9) { rs(); rs(); rs(); rs(); cluster9(cx, cy, x0, y0); }   // (V9: the old pile's draws taken, so nothing else moves)
+          else if (!pack) sprite(scenery.rocks[Math.floor(rs() * scenery.rocks.length)], x0 + 12 + (rs() - 0.5) * 4, y0 + 13 + (rs() - 0.5) * 4);   // (other maps: as before)
+          else rock(x0 + 12 + (rs() - 0.5) * 4, y0 + 13 + (rs() - 0.5) * 4, 0.8 + rs() * 0.25);
         } else if (t === 0 && rs() < 0.28 && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([ox, oy]) => terr[(cy + oy) * MAP + cx + ox] === 4)) {
-          sprite(scenery.rocks[Math.floor(rs() * scenery.rocks.length)], x0 + rs() * CELL, y0 + rs() * CELL);
+          if (V9 && tpackV9Cat('S')) { const x = x0 + rs() * CELL, y = y0 + rs() * CELL, sc = 0.32 + rs() * 0.15; rs(); flat9(x, y, 0.75 + (sc - 0.32) * 2); }   // (V9: a small flat cluster under the units, not an upright pile on open ground)
+          else if (!pack) sprite(scenery.rocks[Math.floor(rs() * scenery.rocks.length)], x0 + rs() * CELL, y0 + rs() * CELL);   // (other maps: as before)
+          else rock(x0 + rs() * CELL, y0 + rs() * CELL, 0.32 + rs() * 0.15);
         } else if (t === 0 && rs() < 0.035) {
           const x = Math.round(x0 + rs() * CELL), y = Math.round(y0 + rs() * CELL);
           stamps.push({ bush: true, x, y, x0: x - 2, y0: y - 3, x1: x + 6, y1: y + 3 });
         }
       }
     }
+    // (the tune: rock piles along the riverbanks and the cliffs' feet, from a draw of their own so nothing else moves: big and
+    // small, turned either way, with small stones between; on the water's edge or the crag's foot, never in open ground)
+    if (pack && upright && !snow && (TERRAIN_TUNE.shoreRocks || TERRAIN_TUNE.cliffRocks)) {
+      const B5 = !!(extra && extra.v5p2);   // (V5 Phase 2: the V5 boulders at the cliffs' feet and rims, tpack.js tpackBoulder)
+      let b5 = false;
+      const r6 = rng(seed ^ 0x6a6e7f12);
+      let put;
+      const r2 = rng(seed ^ 0x5eed7a11); put = (x, y, sc) => rocks.push({ kind: 'rockpic', v: Math.floor(r2() * 8), sc, x, y, flip: r2() < 0.5, ...(b5 ? { b5: true } : {}) });
+      const T4 = [[1, 0], [-1, 0], [0, 1], [0, -1]], at = (x, y) => (x < 0 || y < 0 || x >= MAP || y >= MAP ? -1 : terr[y * MAP + x]);
+      for (let cy = 1; cy < MAP - 1; cy++) for (let cx = 1; cx < MAP - 1; cx++) {
+        const c = cy * MAP + cx, t = terr[c];
+        if (TERRAIN_TUNE.shoreRocks && t === 4 && !(fords && fords[c])) {   // a water cell on the bank: rocks at its land side
+          const land = T4.filter(([ox, oy]) => { const a = at(cx + ox, cy + oy); return a >= 0 && a <= 1; });
+          const G2 = TERRAIN_TUNE.shoreGravel;   // (structural pass: a pile on most bank cells, none oversized, and more small stones)
+          const V6r = !!(extra && extra.v6);
+          if (V6r && land.length) {   // (V6: no grey piles: the V5 sandstone boulders, here and there along the bank, varied, from a draw of their own; the ground carries the rest)
+            const pk = r6(), [ox, oy] = land[Math.floor(r6() * land.length)], rr = r6(), rx = r6(), ry = r6(), fl = r6() < 0.5;
+            const P2b = !!(extra && extra.v6p2), clu6 = P2b ? sizeNoise(cx * 2.1 + 11, cy * 2.1 + 5) : 0.5;   // (Phase 2: in clusters, none elsewhere; sizes mixed wider)
+            if ((P2b ? pk < (clu6 > 0.55 ? 0.6 : 0.06) : pk < 0.28) && !(bridges || []).some((b) => Math.hypot((cx + 0.5) * CELL - b.a.x, (cy + 0.5) * CELL - b.a.y) < b.w * 1.8 || Math.hypot((cx + 0.5) * CELL - b.b.x, (cy + 0.5) * CELL - b.b.y) < b.w * 1.8))
+              rocks.push({ kind: 'rockpic', v: Math.floor(rr * 997) % 8, sc: P2b ? (rr < 0.2 ? 0.55 + rr * 0.7 : rr < 0.6 ? 0.3 + rr * 0.2 : 0.16 + (rr - 0.6) * 0.25) * (extra.v6p4 && rr < 0.6 ? 1.25 : 1) : rr < 0.25 ? 0.5 + rr * 0.6 : 0.24 + rr * 0.2, x: (cx + 0.5 + ox * 0.5) * CELL + (rx - 0.5) * (P2b ? 18 : 12), y: (cy + 0.5 + oy * 0.5) * CELL + (ry - 0.5) * (P2b ? 18 : 12), flip: fl, b5: true, ...(P2b && typeof tpackV6Has === 'function' && tpackV6Has('boulders') ? { b6: true } : {}) });
+          }
+          const put0 = put; if (V6r) put = () => { r2(); r2(); };   // (the grey piles' draws still taken, so the cliffs' rubble stays where it was)
+          if (!land.length || r2() > (G2 ? 0.78 : 0.5)) { put = put0; continue; }
+          const [ox, oy] = land[Math.floor(r2() * land.length)], ex = (cx + 0.5 + ox * 0.42) * CELL, ey = (cy + 0.5 + oy * 0.42) * CELL;
+          const big = r2() < (G2 ? 0.18 : 0.3);
+          put(ex + (r2() - 0.5) * 14 * Math.abs(oy || 0.4), ey + (r2() - 0.5) * 14 * Math.abs(ox || 0.4), big ? (G2 ? 0.48 + r2() * 0.17 : 0.55 + r2() * 0.35) : 0.26 + r2() * 0.18);
+          for (let k = 0, n = (G2 ? 2 : 1) + Math.floor(r2() * 2.5); k < n; k++) put(ex + (r2() - 0.5) * 24, ey + (r2() - 0.5) * 24, G2 ? 0.1 + r2() * 0.12 : 0.16 + r2() * 0.12);   // stones between
+          put = put0;
+        } else if (TERRAIN_TUNE.cliffRocks && t === 3 && cliffs && cliffs[c] && hgt) {   // a cliff cell: piles at its foot, on the low side
+          b5 = B5;
+          const low = T4.filter(([ox, oy]) => { const a = at(cx + ox, cy + oy); return a >= 0 && a <= 1 && !(cliffs[(cy + oy) * MAP + cx + ox]) && hgt[(cy + oy) * MAP + cx + ox] < hgt[c] - 3; });
+          const V5r = !!(extra && extra.v5), V5c = !!(extra && extra.v5p3);   // (V5: more, smaller boulders, none big enough to hide a unit)
+          // (Phase 3: talus in clusters, not along every cliff: where a slow noise is high, bigger (1.25-1.5x) and close set;
+          // elsewhere none. The same draws of r2, so nothing else moves)
+          const clu = V5c ? sizeNoise(cx * 1.6 + 7, cy * 1.6 + 3) : 1, inC = clu > 0.56, big5 = V5c && inC ? 1.25 + 0.25 * Math.min(1, (clu - 0.56) / 0.25) : 1;
+          if (low.length && r2() <= (V5r ? (V5c ? (inC ? 0.85 : 0) : 0.6) : 0.32)) {
+            const [ox, oy] = low[Math.floor(r2() * low.length)], ex = (cx + 0.5 + ox * 0.55) * CELL, ey = (cy + 0.5 + oy * 0.55) * CELL;
+            put(ex + (r2() - 0.5) * 12, ey + (r2() - 0.5) * 12, V5r ? (0.28 + r2() * 0.24) * big5 : 0.4 + r2() * 0.45);
+            if (r2() < (V5r ? 0.85 : 0.6)) put(ex + (r2() - 0.5) * 20, ey + (r2() - 0.5) * 20, V5r ? 0.12 + r2() * 0.12 : 0.18 + r2() * 0.14);
+          }
+        }
+        b5 = false;
+        if (TERRAIN_TUNE.rimRocks && t === 3 && cliffs && cliffs[c] && hgt) {   // (structural pass: piles on the rim, on the high side; raised with the ground)
+          b5 = B5;
+          const high = T4.filter(([ox, oy]) => { const a = at(cx + ox, cy + oy); return a >= 0 && a <= 1 && !(cliffs[(cy + oy) * MAP + cx + ox]) && hgt[(cy + oy) * MAP + cx + ox] > hgt[c] + 3; });
+          if (!high.length || r2() > 0.22) continue;
+          const [ox, oy] = high[Math.floor(r2() * high.length)];
+          put((cx + 0.5 + ox * 0.75) * CELL + (r2() - 0.5) * 10, (cy + 0.5 + oy * 0.75) * CELL + (r2() - 0.5) * 10, 0.3 + r2() * 0.35);
+        }
+      }
+    }
+    // (V6 Phase 2: the supplied stone abutments at each bridge end, when the V6 package has them)
+    if (pack && extra && extra.v6p2 && typeof tpackV6ArtReady === 'function' && tpackV6ArtReady() && TPACK_V6.abut) (bridges || []).forEach((b, bi) => {
+      for (const [ex, ey, dx, dy] of [[b.a.x, b.a.y, b.a.x - b.b.x, b.a.y - b.b.y], [b.b.x, b.b.y, b.b.x - b.a.x, b.b.y - b.a.y]]) { const l = Math.hypot(dx, dy) || 1; rocks.push({ kind: 'rockpic', v: bi * 2 + (dx > 0 ? 0 : 1), sc: b.w / 60, x: ex + dx / l * 6, y: ey + dy / l * 6, flip: dx < 0, ab6: true }); }
+    });
+    if (V7 && typeof treePicImg !== 'undefined' && !treePicImg) tpackV7Refill();
+    if (V7A) tpackV7ArtLoad();
+    if (V9C) for (let k = rocks.length - 1; k >= 0; k--) {   // (Phase 3: the small V5 boulders standing on open ground at the crags' feet and rims laid flat,
+      // as small stone clusters under the units; the larger ones, part of the crag's foot, stay upright)
+      const b = rocks[k]; if (!b.b5 || b.sc > 0.42) continue;
+      const c = Math.floor(b.y / CELL) * MAP + Math.floor(b.x / CELL);
+      if (terr[c] > 1) continue;
+      rocks.splice(k, 1); flat9(b.x, b.y, 0.55 + b.sc);
+    }
+    if (lowList.length) lowList.sort((a, b) => a.y - b.y || a.x - b.x);   // (the strip not in yet: the V7 trees filled when it is)
     stamps.sort((a, b) => a.y - b.y);
+    // V11 Phase 3 (tpack.js tpackV11P3; mapExtra v11p3): the static shade baked into the ground (P.shade, applied in decorate:
+    // the strongest at each pixel, never piled up) and the bridge's own room (no rock drawn over its deck, rails or ends)
+    const V11S = !!(extra && extra.v11p3), shade = [];
+    if (V11S) {
+      // (rocks by the bridges: a rock whose picture would reach over a deck is made smaller and moved to the far side of its
+      // cell, or laid flat as stones if even that would; the cell, and so what blocks, is as it was)
+      for (const b of bridges || []) {
+        const dx = b.b.x - b.a.x, dy = b.b.y - b.a.y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, hw = b.w / 2;
+        const near = (x, y, sc) => { const u = (x - b.a.x) * ux + (y - b.a.y) * uy, v = (x - b.a.x) * -uy + (y - b.a.y) * ux; return u > -CELL * 1.3 && u < L + CELL * 1.3 && Math.abs(v) < hw + 10 + 38 * sc; };
+        for (let k = rocks.length - 1; k >= 0; k--) {
+          const r = rocks[k]; if (r.ab6 || !near(r.x, r.y, r.sc || 0.5)) continue;
+          const v = (r.x - b.a.x) * -uy + (r.y - b.a.y) * ux, sgn = v >= 0 ? 1 : -1, cx = (Math.floor(r.x / CELL) + 0.5) * CELL, cy = (Math.floor(r.y / CELL) + 0.5) * CELL;
+          const x2 = cx - uy * sgn * 9, y2 = cy + ux * sgn * 9, sc2 = Math.min(r.sc || 0.5, 0.42);
+          if (!near(x2, y2, sc2)) { r.x = x2; r.y = y2; r.sc = sc2; continue; }
+          rocks.splice(k, 1); if (typeof tpackV9Pool === 'function' && V9) lowList.push({ kind: 'stone', i: tpackV9Pool('S')[0], sc: 0.8, x: x2, y: y2 });
+        }
+      }
+      const sz = { big: 1.2, mid: 1, small: 0.85, sap: 0.55 };
+      for (const t of trees) { const k = sz[t.v7] || 0.9; shade.push([t.x + 8 * k, t.y + 2 * k, 13 * k, 6 * k, 0.58], [t.x + 0.5, t.y, 4.5 * k, 3.5 * k, 0.7]); }   // (a longer, softer cast shadow down and right of the tree's own, and its foot)
+      for (const r of rocks) if (!r.ab6) { const k = (r.sc || 0.5) * (r.v9 ? 1.3 : 1); shade.push([r.x + 4 * k, r.y + 1.5 * k, 17 * k, 9 * k, 0.55]); }   // (a rock's ground)
+      const T8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]];
+      for (let cy = 1; cy < MAP - 1; cy++) for (let cx = 1; cx < MAP - 1; cx++) {
+        const c = cy * MAP + cx, t = terr[c];
+        if (t === 2) { let nb = 0; for (const [i, j] of T8) if (terr[(cy + j) * MAP + cx + i] === 2) nb++; if (nb >= 5) shade.push([(cx + 0.5) * CELL, (cy + 0.5) * CELL, 19, 19, Math.min(0.5, 0.28 + (nb - 5) * 0.07)]); }   // (the woods' interior)
+        else if (t <= 1 && cliffs && hgt) { for (const [i, j] of T8) { const d = c + j * MAP + i; if (cliffs[d] && hgt[d] > hgt[c] + 3) { shade.push([(cx + 0.5 + i * 0.35) * CELL, (cy + 0.5 + j * 0.35) * CELL, 17, 17, 0.42]); break; } } }   // (a crag's foot, the low side)
+      }
+    }
+    P_rocks = rocks;
     trees.sort((a, b) => a.y - b.y);
     // Bridges over the lakes (timber: stone abutments, plank deck, rails on posts; or concrete). Each is drawn once into its own
     // picture: drawn turned on every tile, its smoothed edges would differ a little from tile to tile.
-    const bridgePics = (bridges || []).map((b) => {
+    const bridgePics = (extra && extra.v11bridge ? [] : bridges || []).map((b) => {   // (V11 Phase 4A: none in the ground: the modular bridge is drawn over it, tpack.js)
       const dx = b.b.x - b.a.x, dy = b.b.y - b.a.y, L = Math.hypot(dx, dy), bw = b.w, ang = Math.atan2(dy, dx);
       const corners = [[-8, -bw / 2 - 5], [L + 8, -bw / 2 - 5], [-8, bw / 2 + 9], [L + 8, bw / 2 + 9]].map(([u, v]) => [b.a.x + u * Math.cos(ang) - v * Math.sin(ang), b.a.y + u * Math.sin(ang) + v * Math.cos(ang)]);
       const x0 = Math.floor(Math.min(...corners.map((c) => c[0]))) - 2, y0 = Math.floor(Math.min(...corners.map((c) => c[1]))) - 2;
@@ -797,7 +1545,43 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
       bridgeGround(g, L, bw, bridgeKind === 'concrete');   // (the deck itself stands above the water: drawBridges)
       return { c, x: x0, y: y0 };
     });
-    P = { bridges: bridgePics, stamps, trees };
+    // (V6 Phase 3: the supplied stone abutments, flat on the ground at each straight bridge's ends: each drawn into a world-space
+    // picture through the inverse of the view (toView), so it lies in the ground and is baked with it, under units and the deck)
+    const abutPics = [];
+    if (pack && extra && extra.abut6 && !extra.v11bridge && typeof TPACK_V6 !== 'undefined' && TPACK_V6.abutDecal) for (const b of bridges || []) {
+      const dx = b.b.x - b.a.x, dy = b.b.y - b.a.y, L = Math.hypot(dx, dy) || 1;
+      if (Math.abs(dy) > 0.5 && Math.abs(dx) > 0.5) continue;   // (straight bridges only, as the deck picture)
+      for (const [end, D] of [[b.a, TPACK_V6.abutDecal[0]], [b.b, TPACK_V6.abutDecal[1] || TPACK_V6.abutDecal[0]]]) {
+        const out = end === b.a ? -1 : 1, ex = end.x + dx / L * out * CELL * 0.5, ey = end.y + dy / L * out * CELL * 0.5;   // (past the deck's approach slab)
+        const src = mkCanvas(D.w, D.h), sg = src.getContext('2d'), id = sg.createImageData(D.w, D.h), raw = atob(D.b64);
+        for (let i = 0; i < raw.length; i++) id.data[i] = raw.charCodeAt(i);
+        if (extra.v6p4) {   // (Phase 4: the joints softened (dark lines pulled toward their neighbourhood), the far parts feathered out into the dirt)
+          const W = D.w, H = D.h, d = id.data, src0 = Uint8ClampedArray.from(d);
+          for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+            const p = (y * W + x) * 4; if (!d[p + 3]) continue;
+            let a = 0, n = 0; for (let j = -3; j <= 3; j += 3) for (let i = -3; i <= 3; i += 3) { const X = Math.min(W - 1, Math.max(0, x + i)), Y = Math.min(H - 1, Math.max(0, y + j)), q = (Y * W + X) * 4; if (src0[q + 3]) { a += src0[q] + src0[q + 1] + src0[q + 2]; n++; } }
+            const m = a / Math.max(1, n) / 3, l = (src0[p] + src0[p + 1] + src0[p + 2]) / 3;
+            if (l < m - 12) { const t = 0.6; d[p] += (m * src0[p] / Math.max(1, l) - d[p]) * t; d[p + 1] += (m * src0[p + 1] / Math.max(1, l) - d[p + 1]) * t; d[p + 2] += (m * src0[p + 2] / Math.max(1, l) - d[p + 2]) * t; }
+            const dist = Math.hypot((x - D.ax) / (W * 0.62), (y - D.ay) / (H * 0.62));   // (0 at the deck's edge, 1 at about 60% of the piece away)
+            d[p + 3] = d[p + 3] * Math.max(0, Math.min(1, (1 - dist) / 0.35));
+          }
+        }
+        sg.putImageData(id, 0, 0);
+        // view px per image px: the stone edge spans the deck's width as seen (a world segment W across the deck, in view)
+        const [vx, vy] = toView(dy / L * b.w, -dx / L * b.w), k = Math.hypot(vx, vy) * 1.15 / D.span * (extra.v6p4 ? 0.78 : 1);   // (Phase 4: smaller: with the feathering below, about 40% less ground)
+        // image px -> view (about the anchor) -> world: the inverse of toView: [c, s/F; -s, c/F]
+        const c = VIEW.c, s = VIEW.s, F = VIEW.F, M = [c * k, -s * k, s / F * k, c / F * k];
+        const corners = [[0, 0], [D.w, 0], [0, D.h], [D.w, D.h]].map(([u, v]) => [ex + M[0] * (u - D.ax) + M[2] * (v - D.ay), ey + M[1] * (u - D.ax) + M[3] * (v - D.ay)]);
+        const x0 = Math.floor(Math.min(...corners.map((q) => q[0]))) - 1, y0 = Math.floor(Math.min(...corners.map((q) => q[1]))) - 1;
+        const x1 = Math.ceil(Math.max(...corners.map((q) => q[0]))) + 1, y1 = Math.ceil(Math.max(...corners.map((q) => q[1]))) + 1;
+        const cv = mkCanvas((x1 - x0) * GK, (y1 - y0) * GK), g = cv.getContext('2d');
+        g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+        g.setTransform(M[0] * GK, M[1] * GK, M[2] * GK, M[3] * GK, (ex - x0 - M[0] * D.ax - M[2] * D.ay) * GK, (ey - y0 - M[1] * D.ax - M[3] * D.ay) * GK);
+        g.drawImage(src, 0, 0);
+        abutPics.push({ c: cv, x: x0, y: y0 });
+      }
+    }
+    P = { bridges: bridgePics.concat(abutPics), stamps, trees, low: lowList, shade };
   }
   // Bridges and scenery over that part of the ground, already in g at (ox, oy).
   // K (HD ground): g holds K pixels per world pixel (ox, oy, w, h stay in world pixels).
@@ -817,6 +1601,7 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
     for (const s of here) if (s.s) { g.globalAlpha = 0.45; g.drawImage(s.s.sh, Math.round(s.x + s.s.sox), Math.round(s.y + s.s.soy), picW(s.s.sh), picH(s.s.sh)); g.globalAlpha = 1; }
     for (const s of here) {
       if (s.s) { g.drawImage(s.s.img, Math.round(s.x + s.s.ox), Math.round(s.y + s.s.oy), picW(s.s.img), picH(s.s.img)); continue; }
+      if (s.low) { lowGrowth7(g, s); continue; }
       const x = s.x, y = s.y;
       g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x + 1, y + 1, 5, 2);
       g.fillStyle = '#1f2e15'; g.fillRect(x - 2, y - 2, 5, 3);
@@ -824,6 +1609,30 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
       g.fillStyle = snow ? '#ffffff' : '#46632a'; g.fillRect(x - 1, y - 3, 1, 1);
     }
     g.restore();
+    if (P.shade && P.shade.length) shadeTile(g, X0, Y0, w, h, ox, oy, K);
+  }
+  // V11 Phase 3: the baked shade in this part of the ground: each pixel takes the strongest shade reaching it (a soft
+  // ellipse, [x, y, rx, ry, strength] in world px), so overlapping shadows never pile up; darker and a touch greener (the grass
+  // shader keeps more of a deep green's light and shade: gl.js), never on water.
+  function shadeTile(g, X0, Y0, w, h, ox, oy, K) {
+    const list = P.shade.filter((e) => e[0] + e[2] > X0 && e[0] - e[2] < X0 + w && e[1] + e[3] > Y0 && e[1] - e[3] < Y0 + h);
+    if (!list.length) return;
+    const W = Math.round(w * K), H = Math.round(h * K), S = new Float32Array(W * H);
+    for (const [ex, ey, rx, ry, a] of list) {
+      const px0 = Math.max(0, Math.floor((ex - rx - X0) * K)), px1 = Math.min(W - 1, Math.ceil((ex + rx - X0) * K)), py0 = Math.max(0, Math.floor((ey - ry - Y0) * K)), py1 = Math.min(H - 1, Math.ceil((ey + ry - Y0) * K));
+      for (let py = py0; py <= py1; py++) { const fy = ((py + 0.5) / K + Y0 - ey) / ry; for (let px = px0; px <= px1; px++) {
+        const fx = ((px + 0.5) / K + X0 - ex) / rx, d = fx * fx + fy * fy; if (d >= 1) continue;
+        const f = 1 - d, v = a * f * f * (3 - 2 * f); if (v > S[py * W + px]) S[py * W + px] = v;
+      } }
+    }
+    const img = g.getImageData(Math.round(ox * K), Math.round(oy * K), W, H), D = img.data;
+    for (let i = 0, p = 0; i < S.length; i++, p += 4) {
+      const t = S[i]; if (t < 0.01) continue;
+      const r = D[p], gg = D[p + 1], b = D[p + 2]; if (b > r && b > gg - 10) continue;   // (water)
+      if (Math.abs(r - gg) < 14 && Math.abs(gg - b) < 22) continue;   // (grey: the bridge's deck and the concrete pads, as approved)
+      D[p] = r * (1 - 0.62 * t); D[p + 1] = gg * (1 - 0.45 * t); D[p + 2] = b * (1 - 0.55 * t);
+    }
+    g.putImageData(img, Math.round(ox * K), Math.round(oy * K));
   }
   function paint(g, X0, Y0, w, h, ox = 0, oy = 0, K = 1) {
     const img = g.createImageData(w * K, h * K);
@@ -831,12 +1640,12 @@ function groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeK
     g.putImageData(img, ox * K, oy * K);
     decorate(g, X0, Y0, w, h, ox, oy, K);
   }
-  return { paint, decorate, trees: () => { if (!P) prepare(); return P.trees; }, stamps: () => { if (!P) prepare(); return P.stamps; }, args: [terr, seed, roads, cliffs, fords, theme, hgt, mesas] };
+  return { paint, decorate, rocks: () => { if (!P) prepare(); return P_rocks; }, trees: () => { if (!P) prepare(); return P.trees; }, low: () => { if (!P) prepare(); return P.low; }, stamps: () => { if (!P) prepare(); return P.stamps; }, args: [terr, seed, roads, cliffs, fords, theme, hgt, mesas, extra] };
 }
 // Wheel ruts along the roads, worked out pixel by pixel (not stroked on the canvas, whose smoothing differs with
 // where a picture's edge falls) so they run on unbroken across the ground's tiles. Each rut darkens or lightens a
 // pixel once, however many of its segments cover it.
-function paintRuts(d, roads, X0, Y0, w, h, K = 1) {
+function paintRuts(d, roads, X0, Y0, w, h, K = 1, sp = 1) {   // (sp: the ruts' spread, TERRAIN_TUNE ruts)
   const W = w * K, FX = X0 * K, FY = Y0 * K, FW = (X0 + w) * K, FH = (Y0 + h) * K;   // (HD ground: the fine grid, K per world pixel)
   const mask = new Uint8Array(W * h * K);
   for (const road of roads) {
@@ -846,7 +1655,8 @@ function paintRuts(d, roads, X0, Y0, w, h, K = 1) {
     const RUTS = typeof RM_GROUND !== 'undefined' && RM_GROUND
       ? [[0, [104, 90, 66], 0.32, 20], [0, [132, 116, 86], 0.5, 15], [-5, [62, 48, 30], 0.55, 2], [5, [62, 48, 30], 0.55, 2], [-3, [176, 158, 120], 0.22, 1], [7, [176, 158, 120], 0.22, 1]]
       : [[-5, [58, 44, 26], 0.45, 2], [5, [58, 44, 26], 0.45, 2], [-4, [170, 150, 110], 0.18, 1], [6, [170, 150, 110], 0.18, 1]];
-    for (const [off, col, a, lw] of RUTS) {
+    for (const [off0, col, a, lw] of RUTS) {
+      const off = off0 * sp;
       const pts = road.map((pt, i) => {
         const A = road[Math.min(road.length - 1, i + 1)], B = road[Math.max(0, i - 1)];
         const dx = A.x - B.x, dy = A.y - B.y, l = Math.hypot(dx, dy) || 1;
@@ -866,7 +1676,8 @@ function paintRuts(d, roads, X0, Y0, w, h, K = 1) {
           }
         }
       }
-      for (const q of hit) { mask[q] = 0; const p = q * 4; d[p] += (col[0] - d[p]) * a; d[p + 1] += (col[1] - d[p + 1]) * a; d[p + 2] += (col[2] - d[p + 2]) * a; }
+      const aa = sp === 1 ? a : a * 0.6;   // (the tune's two ruts: softer lines, the ruts' earth carries them)
+      for (const q of hit) { mask[q] = 0; const p = q * 4; d[p] += (col[0] - d[p]) * aa; d[p + 1] += (col[1] - d[p + 1]) * aa; d[p + 2] += (col[2] - d[p + 2]) * aa; }
     }
   }
 }
@@ -1107,6 +1918,24 @@ function bakeWreck(tg, x, y, def, face, tface, noTurret, seed = (Math.random() *
     g.drawImage(charred(hs.img, seed), Math.round(x + hs.ox), Math.round(y + hs.oy));
     if (ts) { const [tx, ty] = liftPt(x, y, turretZ(def) * VK); g.drawImage(charred(ts.img, seed + 1), Math.round(tx + ts.ox), Math.round(ty + ts.oy)); }
   });
+}
+// An abandoned neutral vehicle (rank.js G.hulks, Vehicle Seizure prototype): the vehicle in faded grey, lying still, with a white
+// salvage mark on it and, while a Salvager works on it, a bar of how far along it is.
+const ABANDONED = { key: 'aband', main: '#77756a', light: '#8e8b7d', dark: '#55534a', deep: '#33322c' };
+function drawHulk(g, h) {
+  const def = UNIT_DEFS[h.type];
+  if (!def) return;
+  const fake = { def, face: h.face, tface: h.face + 0.4, load: 0 };
+  blit(g, hullSprite(fake, ABANDONED), h.x, h.y);
+  const ts = def.draw === 'tank' || def.draw === 'jeep' ? turretSprite(fake, ABANDONED) : null;
+  if (ts) { const [tx, ty] = liftPt(h.x, h.y, turretZ(def) * VK); g.drawImage(ts.img, Math.round(tx + ts.ox), Math.round(ty + ts.oy)); }
+  g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 1;
+  g.strokeRect(Math.round(h.x - 3) + 0.5, Math.round(h.y - 16) + 0.5, 6, 5); g.beginPath(); g.moveTo(h.x - 3, h.y - 16); g.lineTo(h.x + 3, h.y - 11); g.stroke();
+  if (h.work > 0) {
+    const sz = UNIT_DEFS.salvager.seize, k = Math.min(1, h.work / sz);
+    g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(Math.round(h.x - 10), Math.round(h.y + 10), 20, 3);
+    g.fillStyle = '#ebc878'; g.fillRect(Math.round(h.x - 10), Math.round(h.y + 10), Math.round(20 * k), 3);
+  }
 }
 // A turret blown off by a cook-off, charred, at its height above the ground and turned by rot.
 function turretImg(fx) {
@@ -1433,9 +2262,10 @@ function treeKey(x, y) { const [X, Y] = toView(x, y); return Math.floor(Y / TREE
 // The shadows of a list of trees (from treesInView / rimInView), the living tree's fading as it burns.
 function treeShadows(g, list) {
   if (DIAG.flags.noshadow) return;
+  const A = typeof V11_TONE !== 'undefined' && V11_TONE ? 0.6 : 0.45;   // (V11 Phase 3, Copper Bluffs: darker cast shadows)
   for (const { tr, p } of list) onHill(g, tr.x, tr.y, () => {   // (on the raised ground: look.js)
-    if (p < 1) { g.globalAlpha = 0.45 * (1 - p); g.drawImage(tr.s.sh, Math.round(tr.x + tr.s.sox), Math.round(tr.y + tr.s.soy)); }
-    if (p > 0) { g.globalAlpha = 0.45 * p; g.drawImage(tr.burnt.sh, Math.round(tr.x + tr.burnt.sox), Math.round(tr.y + tr.burnt.soy)); }
+    if (p < 1) { g.globalAlpha = A * (1 - p); g.drawImage(tr.s.sh, Math.round(tr.x + tr.s.sox), Math.round(tr.y + tr.s.soy)); }
+    if (p > 0) { g.globalAlpha = A * p; g.drawImage(tr.burnt.sh, Math.round(tr.x + tr.burnt.sox), Math.round(tr.y + tr.burnt.soy)); }
   });
   g.globalAlpha = 1;
 }
@@ -1502,6 +2332,76 @@ function isoTreeBlocks(g, list, rim, vx, vy, VW, VH) {
   treeShadows(g, rest);
   dropTreeBlocks(Math.max(24, shown * 2));
   return rest;
+}
+// V7 Phase 2 undergrowth (G.ground.low: shrubs and tufts, art.js groundPainter lowA; Copper Bluffs only): drawn after the
+// ground and before anything that stands (trees, units, wrecks are drawn over it), in the pieces' own colours (not through
+// the ground shader, which keeps only the light of what is painted into the grass), with a soft contact shadow under each
+// shrub. Never in the units' list, so it can not hide one; never in pathfinding. Near: one by one (crisp in HD frames);
+// far (more than LOW_FAR_N on screen): from cached blocks of the view plane, like the trees' (TREE_BLOCK px, at 1x).
+const LOW_FAR_N = 900, LOW_NEAR_N = 700;
+let lowBlk = null, lowFar = false, lowShadow = null;
+function lowVegReset() { lowBlk = null; }
+function lowShadowPic() {   // a soft dark ellipse, 2:1 as the ground is seen (32 x 16 view px at 1, drawn smaller)
+  if (lowShadow) return lowShadow;
+  const c = mkCanvas(64, 32), g = c.getContext('2d'), gr = g.createRadialGradient(32, 16, 0, 32, 16, 30);
+  gr.addColorStop(0, 'rgba(10,16,4,0.55)'); gr.addColorStop(0.6, 'rgba(10,16,4,0.3)'); gr.addColorStop(1, 'rgba(10,16,4,0)');
+  g.setTransform(1, 0, 0, 0.5, 0, 8); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return (lowShadow = c);
+}
+function lowPiece(g, p, X, Y) {   // (X, Y: the piece's foot in g's pixels, which are view px)
+  if (p.kind === 'shade') { const sh = lowShadowPic(), sw = p.w; g.drawImage(sh, X - sw * 0.5, Y - sw * 0.22, sw, sw * 0.45); if (p.c) { const s2 = sw * 0.62; g.drawImage(sh, X - s2 * 0.48, Y - s2 * 0.16, s2, s2 * 0.34); } return; }   // (Phase 3: a darker, tighter core where the rock meets the ground)   // (V9: the contact shade under an upright rock)
+  if (p.kind === 'stone') { const s = tpackV9Sprite(p.i, p.sc); if (!s) return; const w = s.img.width / (s.img._k || 1), sh = lowShadowPic(); g.drawImage(sh, X - w * 0.45, Y - w * 0.16, w * 0.9, w * 0.38); g.drawImage(s.img, Math.round(X + s.ox), Math.round(Y + s.oy), w, s.img.height / (s.img._k || 1)); return; }   // (V9: a small flat stone cluster, a faint contact shade)
+  if (typeof V7ART === 'undefined' || !V7ART) return;
+  const s = tpackV7ArtSprite(p.i, p.sc);
+  if (!s.v7done) return;
+  const w = s.img.width / (s.img._k || 1);
+  if (p.kind === 'bush') { const sh = lowShadowPic(), sw = w * 0.95; g.drawImage(sh, X - sw * 0.42, Y - sw * 0.2, sw, sw * 0.5); }
+  g.drawImage(s.img, Math.round(X + s.ox), Math.round(Y + s.oy), w, s.img.height / (s.img._k || 1));
+}
+function lowVegDraw(g, x0, y0, x1, y1, keep, vx, vy, VW, VH) {
+  const L = G.ground && G.ground.low;
+  if (!L || !L.length || (typeof V7ART === 'undefined' || !V7ART) && (typeof V9ART === 'undefined' || !V9ART)) return;
+  let lo = 0, hi = L.length; while (lo < hi) { const m = (lo + hi) >> 1; if (L[m].y < y0) lo = m + 1; else hi = m; }
+  const tf = g.getTransform(), raw = g._rawDraw || CanvasRenderingContext2D.prototype.drawImage, list = [];
+  for (let i = lo; i < L.length && L[i].y < y1; i++) { const p = L[i]; if (p.x >= x0 && p.x <= x1 && keep(p.x, p.y)) list.push(p); }
+  lowFar = lowFar ? list.length > LOW_NEAR_N : list.length > LOW_FAR_N;
+  const drawOne = (p) => { const X = tf.a * p.x + tf.c * p.y + tf.e, Y = tf.b * p.x + tf.d * p.y + tf.f - gLift(p.x, p.y); lowPiece({ drawImage: (img, ...a) => raw.call(g, img, ...a) }, p, X, Y); };
+  if (!lowFar) {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    for (const p of list) drawOne(p);
+    g.setTransform(tf); return;
+  }
+  if (!lowBlk || lowBlk.low !== L) {
+    const map = new Map();
+    for (const p of L) { const k = liftKey(p.x, p.y); let b = map.get(k); if (!b) map.set(k, b = { idx: [], c: null, used: 0 }); b.idx.push(p); }
+    lowBlk = { low: L, map };
+  }
+  const now = performance.now(), t0 = now, ready = new Set(), order = [];
+  const bx0 = Math.floor((vx - TREE_BLOCK_PAD) / TREE_BLOCK), bx1 = Math.floor((vx + VW + TREE_BLOCK_PAD) / TREE_BLOCK);
+  const by0 = Math.floor((vy - TREE_BLOCK_PAD) / TREE_BLOCK), by1 = Math.floor((vy + VH + TREE_BLOCK_PAD * 3) / TREE_BLOCK);
+  let built = 0;
+  for (let by = by0; by <= by1; by++) for (let bx = bx0; bx <= bx1; bx++) {
+    const key = by * 65536 + bx + 32768, b = lowBlk.map.get(key);
+    if (!b) continue;
+    if (!b.c) {
+      if (built >= TREE_BLOCK_BUILD && performance.now() - t0 > TREE_BLOCK_MS) continue;   // not made yet: its pieces one by one this frame
+      built++;
+      const S = TREE_BLOCK + 2 * TREE_BLOCK_PAD, ox = bx * TREE_BLOCK - TREE_BLOCK_PAD, oy = by * TREE_BLOCK - TREE_BLOCK_PAD;
+      b.c = mkCanvas(S, S);
+      const c = b.c.getContext('2d'); c.imageSmoothingEnabled = true;
+      for (const p of b.idx) { const [X, Y] = toView(p.x, p.y); lowPiece(c, p, X - ox, Y - oy - gLift(p.x, p.y, true)); }
+      b.c._ver = 1;
+    }
+    b.used = now; ready.add(key); order.push(b, bx, by);
+  }
+  g.setTransform(1, 0, 0, 1, -vx, -vy);
+  for (let k = 0; k < order.length; k += 3) raw.call(g, order[k].c, order[k + 1] * TREE_BLOCK - TREE_BLOCK_PAD, order[k + 2] * TREE_BLOCK - TREE_BLOCK_PAD);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  for (const p of list) if (!ready.has(liftKey(p.x, p.y))) drawOne(p);
+  g.setTransform(tf);
+  const made = []; for (const b of lowBlk.map.values()) if (b.c) { if (now - b.used > TREE_BLOCK_KEEP) b.c = null; else made.push(b); }
+  const most = Math.max(24, (bx1 - bx0 + 1) * (by1 - by0 + 1) * 2);
+  if (made.length > most) { made.sort((a, b) => a.used - b.used); for (let i = 0; i < made.length - most; i++) made[i].c = null; }
 }
 // Tree shadows on raised ground (look.js hills), where the trees themselves are drawn one by one: the shadows of standing
 // and burnt trees drawn once into blocks of the view plane and kept, like isoTreeBlocks's blocks (owner's co-op 24a2bd9e,
@@ -1889,7 +2789,7 @@ const markBox = (n, a) => {
 // What a mark keeps of its arguments: copies of the effects it draws (they go on changing or are thrown away),
 // and a wreck's char pattern.
 function markArgs(n, a) {
-  if (n === 'bakeWreck') { a = a.slice(); while (a.length < 6) a.push(undefined); if (a[6] === undefined) a[6] = (Math.random() * 1e6) | 0; return a; }
+  if (n === 'bakeWreck') { a = a.slice(); while (a.length < 6) a.push(undefined); if (a[6] == null) a[6] = (Math.random() * 1e6) | 0; return a; }
   if (n === 'bakeTurret') { const f = a[0]; return [{ x: f.x, y: f.y, rot: f.rot, def: f.def, tface: f.tface, seed: f.seed }]; }
   if (n === 'bakeRagdoll') {
     const f = a[0];
@@ -1983,7 +2883,7 @@ function makeGround(painter, legacy, baked) {
   const spare = [];
   let finished = 0;   // tiles finished so far
   // HD ground: a tile's canvas holds K pixels per world pixel (K = GK; baked sheets and old saves' pictures are at 1).
-  const K = legacy || baked ? 1 : GK, TK = T * K;
+  const K = legacy ? 1 : baked ? baked.k || 1 : GK, TK = T * K;   // (a baked HD sheet: at its own K)
   const tileCanvas = () => { const c = spare.pop(); if (!c) return mkCanvas(TK, TK); const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, TK, TK); return c; };
   const tileOf = (tx, ty) => ty * n + tx;
   // How many painted tiles are kept: a roomy computer all of them (HD ground too: ~1 MB a tile at 512 px, Frostlight's 441
@@ -2045,7 +2945,7 @@ function makeGround(painter, legacy, baked) {
   const finishing = new Map();
   function finishSome(k, until) {
     const f = finishing.get(k), list = index[k];
-    if (!f.dr) { f.dr = 1; if (typeof lookDress === 'function') { const [x0, y0] = at(k), tg = f.t.g.getContext('2d'); tg.save(); tg.scale(K, K); if (K > 1 && typeof cliffShadowPaint === 'function') cliffShadowPaint(tg, x0, y0, T, T); if (!(f.baked && baked.patched)) lookPatchTile(tg, x0, y0); if (!(f.baked && baked.dressed)) lookDress(tg, x0, y0); tg.restore(); } }   // (look.js: the soft patches and ground dressing, once a tile; a baked sheet may have them in)
+    if (!f.dr) { f.dr = 1; if (typeof lookDress === 'function') { const [x0, y0] = at(k), tg = f.t.g.getContext('2d'); tg.save(); tg.scale(K, K); if (K > 1 && !(f.baked && baked.shadows) && typeof cliffShadowPaint === 'function') cliffShadowPaint(tg, x0, y0, T, T); if (!(f.baked && baked.patched)) lookPatchTile(tg, x0, y0); if (!(f.baked && baked.dressed)) lookDress(tg, x0, y0); tg.restore(); } }   // (look.js: the soft patches and ground dressing, once a tile; a baked sheet may have them in)
     while (f.i < list.length) {
       const a = performance.now(), m = G.marks[list[f.i++]];
       drawOn(f.t, k, m);
@@ -2108,7 +3008,7 @@ function makeGround(painter, legacy, baked) {
     const [x0, y0] = at(k), t = { g: tileCanvas(), d: null, used: frameNo }, g = t.g.getContext('2d');
     const a = performance.now();
     if (m.bmp) {   // baked: the tile cut from its sheet, bridges and scenery included
-      g.drawImage(m.bmp, m.sx, m.sy, m.w, m.h, 0, 0, m.w, m.h);
+      g.drawImage(m.bmp, m.sx * K, m.sy * K, m.w * K, m.h * K, 0, 0, m.w * K, m.h * K);
       peak.put = Math.max(peak.put, performance.now() - a);
       finishing.set(k, { t, i: 0, baked: true });
       return;
@@ -2200,7 +3100,7 @@ function makeGround(painter, legacy, baked) {
   };
   return {
     add, tiles, missing: 0,
-    diag: () => ({ tiles: tiles.size, spare: spare.length, K, tilePx: TK, tileMB: Math.round((tiles.size * 2 + spare.length) * TK * TK * 4 / 1048576), baked: !!baked, legacy: !!legacy, keep: keepN(0) }),   // (diag.js: the ground's canvases; d layers counted as one each)
+    diag: () => ({ tiles: tiles.size, spare: spare.length, K, bakedHD: !!(baked && baked.k > 1), tilePx: TK, tileMB: Math.round((tiles.size * 2 + spare.length) * TK * TK * 4 / 1048576), baked: !!baked, legacy: !!legacy, keep: keepN(0) }),   // (diag.js: the ground's canvases; d layers counted as one each)
     get bakedOk() { return fast(); },   // (the baked sheets still load: look.js leaves the crags' shadows to them)
     // Before drawing a frame of view rect (sx, sy, sw, sh): paints what is missing on screen for up to `ms`
     // milliseconds, then (`ahead` ms) the tiles in a ring round it, so scrolling finds them ready. The first frame
@@ -2211,7 +3111,7 @@ function makeGround(painter, legacy, baked) {
     // gl.js stage 6 (the whole ground on the GPU, compressed): where the baked sheets are, a mark drawn on its own (the
     // scratch picture, its box at m[3..6]), and release(): the tiles, sheets and preview let go, nothing painted until
     // `resident` is cleared again (WebGL failed: the tiles come back as before).
-    src: baked && !legacy ? { dir: baked.dir, q: baked.q || '', per, SH, dressed: !!baked.dressed, etc: !!baked.etc } : null,
+    src: baked && !legacy ? { dir: baked.dir, q: baked.q || '', per, SH, dressed: !!baked.dressed, etc: !!baked.etc, k: baked.k || 1 } : null,
     markCanvas(m) { markPic(m); return scratch; },
     resident: false,
     release() {
@@ -2360,15 +3260,33 @@ function newGround(g, legacy) {
   // (phones and tablets: a battle of more than two sides with the ordinary sprites, SpriteSheets.setHd)
   SpriteSheets.setHd(!(typeof GROUND_ROOMY !== 'undefined' && !GROUND_ROOMY && g.teams.length > 2));
   SpriteSheets.need(['burnt'].concat(g.teams.map((t) => t.faction + (t.variant | 0))));   // this battle's colours, baked (models.js)
+  if (typeof RHVeh !== 'undefined' && RHVeh.prepare) RHVeh.prepare(g.teams);   // (V13 Phase 3: the HD vehicles in this battle's colours, made behind the loading card, not in its first seconds)
   g.marks = g.marks || [];
   g.tctx = GROUND_LAYER; g.dctx = DECAL_LAYER;
   const id = validMap(g.mapId), man = GroundSheets.manifest, bm = GroundSheets.ok() && man && man.maps && man.maps[id];
-  const baked = GK === 1 && bm && bm.key === groundKey(g) ? { dir: 'grounds/' + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : ''), patched: !!man.patched, dressed: !!bm.dressed, etc: !!bm.etc } : null;
-  const painter = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId));
+  const baked0 = GK === 1 && bm && bm.key === groundKey(g) ? { dir: 'grounds/' + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : ''), patched: !!man.patched, dressed: !!bm.dressed, etc: !!bm.etc } : null;
+  const hm = GK > 1 && GroundSheetsHD.ok() ? GroundSheetsHD.manifest : null, hb = hm && hm.maps && hm.maps[id];
+  const bakedHD = hb && hb.key === groundKey(g) && hm.k === GK ? { dir: 'grounds-hd/' + id + '/', q: '?k=' + hb.key + '.' + hm.code, patched: !!hm.patched, dressed: !!hb.dressed, shadows: !!hm.shadows, etc: !!hb.etc, k: hm.k } : null;
+  const baked = baked0 || bakedHD;
+  const painter = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId), mapExtra(g.mapId));
+  // (V5: its scree tile is in the artwork fetched only for its map: the ground made again once it is in, unless baked)
+  if (typeof tpackV6ArtFor === 'function' && tpackV6ArtFor(g.mapId) && !tpackV6ArtReady()) tpackV6Load().then(() => {
+    if (typeof G === 'undefined' || G !== g || !g.ground || g.ground.v6re) return;
+    if (!baked) { newGround(g, legacy); g.ground.v6re = true; return; }
+    // (baked ground: it was baked with the package; only the stones standing on it (boulders, abutments) made again with it)
+    const p2 = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId), mapExtra(g.mapId));
+    g.ground.rocks = p2.rocks(); g.ground.v6re = true;
+  });
+  if (!baked && typeof tpackV5P2 === 'function' && tpackV5P2(g.mapId) && !tpackV5Ready()) tpackV5Load().then(() => { if (typeof G !== 'undefined' && G === g && g.ground && !g.ground.v5re) { newGround(g, legacy); g.ground.v5re = true; } });
   g.ground = makeGround(painter, legacy, baked);
   g.ground.baked = !!baked; g.ground.painter = painter;
   // The trees, drawn live over the ground (treesInView, drawTree); an old save's ground pictures have them painted in.
   g.ground.trees = legacy || (typeof HEADLESS !== 'undefined' && HEADLESS) ? [] : painter.trees();
+  g.ground.rocks = legacy || (typeof HEADLESS !== 'undefined' && HEADLESS) || !painter.rocks ? [] : painter.rocks();
+  if (typeof tpackV10Prebuild === 'function') tpackV10Prebuild(g);   // (V11: the resource tiles made while the Loading card shows)
+  if (typeof tpackV11BridgeFor === 'function' && tpackV11BridgeFor(g.mapId) && !(typeof HEADLESS !== 'undefined' && HEADLESS)) tpackV11BridgeLoad(g);   // (V11 Phase 4A: the bridge's modules, while the Loading card shows)
+  g.ground.low = legacy || (typeof HEADLESS !== 'undefined' && HEADLESS) || !painter.low ? [] : painter.low() || [];   // (V7 Phase 2: the undergrowth, lowVegDraw)
+  if (typeof lowVegReset === 'function') lowVegReset();
   const G0 = G; G = g;   // (add reads G.marks)
   try { for (let i = 0; i < g.marks.length; i++) g.ground.add(i); } finally { G = G0; }
 }
@@ -2562,8 +3480,11 @@ function deckAt(B, t) {
   return B.top * e * e * (3 - 2 * e);
 }
 // The deck's height under a world point (0 off every bridge, and on a span that is down): what land units on it are lifted by.
+// V12 Phase 1C: a map with the V11 modular HD bridge (Copper Bluffs, tpack.js) draws its own flat deck; the released game's raised
+// deck (drawBridges) and the lift of units on it stand aside there, unless that bridge is off (?v11bridge=0) or failed to load.
+const v11BridgeOwns = () => typeof tpackV11BridgeFor === 'function' && !!G && tpackV11BridgeFor(G.mapId) && !(typeof V11B_FAIL !== 'undefined' && V11B_FAIL);
 function deckLift(x, y) {
-  if (!G || !G.bridges || !G.bridges.length) return 0;
+  if (!G || !G.bridges || !G.bridges.length || v11BridgeOwns()) return 0;
   const c = cellOfPos(Math.max(0, Math.min(WORLD - 1, x)), Math.max(0, Math.min(WORLD - 1, y)));
   if (G.terr[c] !== 5 || (G.ford && G.ford[c])) return 0;
   let best = 0;
@@ -2579,7 +3500,7 @@ function deckLift(x, y) {
 // after the ground and the ships under bridges, before everything else.
 const BRIDGE_SLICE = 4;
 function drawBridges(g, x0, y0, x1, y1) {
-  if (!G || !G.bridges || !G.bridges.length) return;
+  if (!G || !G.bridges || !G.bridges.length || v11BridgeOwns()) return;
   const LV = fromView(0, -1), up = g.upright;
   g.upright = false;
   const quad = (pts, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.closePath(); g.fill(); };
@@ -2702,6 +3623,7 @@ function drawUnitBody1(g, u, t) {
   const pal = palFor(u.faction);
   if (u.cls === 'inf') {
     if (u.chute > 0) { drawChute(g, u, pal, t); return; }
+    if (u.type === 'sigop' && u.sig && u.sig.st !== 'off' && !u.moving) blit(g, sprite('SIGT' + (u.sig.st === 'on' ? 1 : 0), () => sigTerminalModel(u.sig.st === 'on'), 0, 0), u.x + 6, u.y + 3);   // (round 17: its field terminal)
     if (u.def.setup) {   // the MG Team: carrying the gun, setting it up (or packing it), or set up on its mount
       const st = u.setup || 0, frame = st >= 1 ? 5 : st > 0 ? 4 : u.moving ? WALK[Math.floor(u.anim / 2.5) % 4] : 0;
       const rk = u.fireT > 0 && st >= 1 ? 0.6 : 0;
@@ -2711,7 +3633,8 @@ function drawUnitBody1(g, u, t) {
     }
     // As in Red Alert: a four-pose walk, the weapon brought up to the shoulder to shoot (and held
     // there a moment), dropping prone under fire through a crouch, crawling, and getting up again.
-    const prone = u.stance === 'prone', gun = u.type !== 'rocket' && u.type !== 'grenadier' && u.type !== 'pilot' && u.type !== 'technician' && u.type !== 'engineer' && u.type !== 'flamer';
+    const ty = u.def.look || u.type;   // (a Rebel type drawn as an existing figure)
+    const prone = u.stance === 'prone', gun = ty !== 'rocket' && u.type !== 'grenadier' && u.type !== 'pilot' && u.type !== 'technician' && u.type !== 'engineer' && u.type !== 'flamer';
     let a = INF_ANIM.get(u);
     if (!a) INF_ANIM.set(u, a = { prone, at: -9, aim: -9 });
     if (a.prone !== prone) { a.prone = prone; a.at = t; }
@@ -2724,9 +3647,9 @@ function drawUnitBody1(g, u, t) {
     const stance = change ? 'crouch' : prone && 'prone';
     const idle = idlePose(u, t);
     if (idle) { frame = idle.frame; if (idle.turn) u = { type: u.type, faction: u.faction, face: u.face + idle.turn, x: u.x, y: u.y }; }
-    if (u.aaUntil > G.t && frame === 0 && u.type === 'rocket') frame = 11;   // firing the RedEye at an aircraft
+    if (u.aaUntil > G.t && frame === 0 && ty === 'rocket') frame = 11;   // firing the RedEye at an aircraft
     // The kick of the shot, and the bob of the walk as one foot passes the other.
-    const rk = u.fireT > 0 && (frame === 7 || frame === 5 || (frame === 0 && u.type === 'rocket')) ? Math.min(1, u.fireT / 0.1) * 1.5 * INF_SCALE : 0;
+    const rk = u.fireT > 0 && (frame === 7 || frame === 5 || (frame === 0 && ty === 'rocket')) ? Math.min(1, u.fireT / 0.1) * 1.5 * INF_SCALE : 0;
     blit(g, infSprite(u, pal, frame), u.x - Math.cos(u.face) * rk, u.y - Math.sin(u.face) * rk - (frame === 12 || frame === 13 ? 1 : 0));
     const ik = INF_SCALE * infK;   // (the muzzle where the larger picture's gun is)
     const mh = (frame === 11 ? 20 : frame === 7 ? 13 : stance === 'prone' ? 2 : stance === 'crouch' ? 6 : 11) * ik, mr = (frame === 7 && u.type === 'sniper' ? 18 : frame === 11 || frame === 7 ? 13 : stance === 'prone' ? 12 : 10) * ik;
@@ -2813,7 +3736,7 @@ function drawUnitBody1(g, u, t) {
   const hullAt = blit(g, hullSprite(u, pal), u.x, u.y, ship && u.def.sub && !u.exposed ? false : undefined);
   const ts = turretSprite(u, pal);
   if (ts) {
-    const z = turretZ(u.def) * VK, off = u.def.draw === 'jeep' ? -3 : u.def.draw === 'apc' ? 0 : ship ? u.def.size.fwd || 0 : -1;
+    const z = turretZ(u.def) * VK, off = ship ? u.def.size.fwd || 0 : turretOff(u.def);
     const [lx, ly] = liftPt(u.x, u.y, z), tx = lx + Math.cos(u.face) * off - Math.cos(u.tface) * kick, ty = ly + Math.sin(u.face) * off - Math.sin(u.tface) * kick * 0.6;
     const fx0 = blitFx; if (fx0) blitFx = UNITVIS.fxFor(u.team, false);   // (no edge round the turret: it would be drawn over the hull)
     blit(g, ts, tx, ty, false, hullAt);
@@ -2821,7 +3744,7 @@ function drawUnitBody1(g, u, t) {
     if (u.fireT > 0) {
       const len = u.def.size.tur ? u.def.size.tur + u.def.size.barrel : 8;
       const side = u.def.weapon && u.def.weapon.stagger && u.barrel ? u.barrel * 1.6 : 0;   // a staggered twin gun: at the barrel that fired
-      flash(g, tx + Math.cos(u.tface) * len + Math.sin(u.tface) * side, ty + Math.sin(u.tface) * len - Math.cos(u.tface) * side - 1.5, u.def.draw === 'jeep' || u.def.draw === 'apc' ? 1 : 2);
+      flash(g, tx + Math.cos(u.tface) * len + Math.sin(u.tface) * side, ty + Math.sin(u.tface) * len - Math.cos(u.tface) * side - 1.5, u.def.draw === 'jeep' || u.def.draw === 'pickup' || u.def.draw === 'apc' ? 1 : 2);
     }
   }
   g.globalAlpha = a0;
@@ -2978,7 +3901,7 @@ function drawCraneHook(g, b, c, px, py, pz) {
   g.fillStyle = '#3a3c36'; g.fillRect(x1 - 2, y1 - 1, 4, 3);
   g.fillStyle = '#d8b030'; g.fillRect(x1 - 0.5, y1 + 2, 1, 2);
   if (c.busy && Math.floor(G.t * 2.5) % 2) {
-    const L = b.faction === 'soviets' ? 33 : 37, [lx, ly] = liftPt(px - ca * L, py - sa * L, (pz + 3.5) * VK);
+    const L = b.faction === 'soviets' ? 33 : b.faction === 'rebels' ? 30 : 37, [lx, ly] = liftPt(px - ca * L, py - sa * L, (pz + 3.5) * VK);
     g.fillStyle = 'rgba(255,170,40,0.95)'; g.beginPath(); g.arc(lx, ly, 1.3, 0, 7); g.fill();
     g.fillStyle = 'rgba(255,170,40,0.25)'; g.beginPath(); g.arc(lx, ly, 3.2, 0, 7); g.fill();
   }
@@ -3070,6 +3993,23 @@ function redSprite(s) {
   RED_SPR.set(s, r);
   return r;
 }
+// A camouflaged structure's owner-only marker (round 17, the Rocket Emplacement): a thin teal outline round its footprint on the
+// ground, so its owner finds it under the net beside trees and rocks; brighter and wider, with corner ticks, while selected.
+// Drawn only on the owner's own screen (drawStructure: b.team === G.me), so it never shows to an opponent or a spectator.
+const CAMP_TEAL = '#38e0c8';
+function campMark(g, b, x, y) {
+  const sel = G.selection && G.selection.includes(b), w = b.w * CELL, h = b.h * CELL, p = 1.5;
+  const pulse = sel ? 0.85 + 0.15 * Math.sin(G.t * 6) : 0.6;
+  g.save();
+  g.globalAlpha = pulse; g.strokeStyle = CAMP_TEAL; g.lineWidth = sel ? 1.6 : 0.8;
+  g.beginPath(); g.rect(x + p, y + p, w - 2 * p, h - 2 * p); g.stroke();
+  if (sel) {   // corner ticks just outside the outline
+    const q = -1.5, L = Math.min(w, h) * 0.3; g.lineWidth = 1.2; g.beginPath();
+    for (const [cx, cy, dx, dy] of [[x + q, y + q, 1, 1], [x + w - q, y + q, -1, 1], [x + q, y + h - q, 1, -1], [x + w - q, y + h - q, -1, -1]]) { g.moveTo(cx + dx * L, cy); g.lineTo(cx, cy); g.lineTo(cx, cy + dy * L); }
+    g.stroke();
+  }
+  g.restore();
+}
 function drawStructure(g, b, t) {
   drawVar = G.teams[b.team].variant | 0;
   const camo = b.type === 'pillbox' ? groundColour(b) : undefined;
@@ -3088,6 +4028,7 @@ function drawStructure(g, b, t) {
     if (g.globalAlpha > 0.01) blit(g, redSprite(body), x, y, false);
     g.globalAlpha = 1;
   }
+  if (b.type === 'route' && st < 3) drawRouteCanopy(g, b, x, y);
   if (b.type === 'factory' && b.doorAt != null) {   // the door rolls up for a new unit (world.js spawnUnit)
     const k = doorOpen(G.t - b.doorAt), step = Math.round(k * DOOR_STEPS);
     if (step > 0) blit(g, factoryDoorSprite(b.faction, step), x, y, false);
@@ -3114,6 +4055,19 @@ function drawStructure(g, b, t) {
       const m = headTip(b, Math.max(0, (b.shots || 1) - 1)); flash(g, ...liftPt(m.x, m.y + m.h, m.h), 2);
     } else if (b.fireT > 0) flash(g, hx + Math.cos(b.tface) * 14, hy + Math.sin(b.tface) * 14 - 2, 2);
   }
+  if (b.type === 'remp' && b.def.camo && st < 3) blit(g, rempNetSprite(b.faction, b.exposed ? 1 : 0), x, y, false);   // its camouflage net (models.js), spread while hidden
+  if (b.type === 'supplypad' && b.inc && b.inc.crate) {   // (round 17, income.js: the crate under its parachute, landing on the square)
+    const k = Math.max(0, Math.min(1, 1 - b.inc.crate.t / SUPPLY_FALL)), [cx, cy] = liftPt(x + 36, y + 42, (1 - k) * 70 * VK), sw = Math.sin(G.t * 3) * 1.5;
+    g.save();
+    if (k < 0.97) {
+      g.strokeStyle = 'rgba(40,40,30,0.8)'; g.lineWidth = 0.5; g.beginPath(); g.moveTo(cx - 3, cy - 4); g.lineTo(cx - 9 + sw, cy - 16); g.moveTo(cx + 3, cy - 4); g.lineTo(cx + 9 + sw, cy - 16); g.stroke();
+      g.fillStyle = '#d8d2bc'; g.beginPath(); g.ellipse(cx + sw, cy - 17, 10, 5, 0, Math.PI, 0); g.fill();
+      g.fillStyle = '#b8b098'; g.fillRect(cx + sw - 1, cy - 22, 2, 5);
+    }
+    g.fillStyle = '#5a6238'; g.fillRect(cx - 4, cy - 5, 8, 6); g.fillStyle = '#454b2b'; g.fillRect(cx - 4, cy - 5, 8, 1.5);
+    g.restore();
+  }
+  if (b.def.camo && b.team === G.me) campMark(g, b, x, y);   // (round 17: its owner's teal outline; never drawn for anyone else)
   const sp = st < 3 && SPINNERS[b.type] && SPINNERS[b.type][b.faction];   // (gone once the roof under it has come down)
   if (sp) {   // a turning part that is not a weapon (the Soviet radar's dish, the yard's crane)
     const [lx, ly] = liftPt(x + sp[1], y + sp[2], sp[3] * VK);
@@ -3137,6 +4091,44 @@ function drawStructure(g, b, t) {
   }
 }
 
+// The Route Post's canvas canopy (Rebels). Idle: still, with a short sway now and then (each post at its own moment). A squad
+// about to come out (world.js updateRoutes sets b.routeIn, the arrival time, on the exit post: an entity field, so an online
+// copy and a replay have it too, and the enemy sees it only where it sees the post): for ROUTE_CUE s before and a moment after,
+// the canopy flaps fast as air is pushed up the shaft and dust rises from the opening.
+const ROUTE_CUE = 2.2;
+const dustCache = [];
+function dustPuff(rad) {
+  if (dustCache[rad]) return dustCache[rad];
+  const D = rad * 2 + 2, c = mkCanvas(D, D), g = c.getContext('2d'), img = g.createImageData(D, D), d = img.data, r = rng(rad * 31 + 7);
+  for (let y = 0; y < D; y++) for (let x = 0; x < D; x++) {
+    const dx = x + 0.5 - D / 2, dy = y + 0.5 - D / 2, v = 1 - Math.hypot(dx, dy) / rad + (r() - 0.5) * 0.3;
+    if (v <= 0) continue;
+    const o = (y * D + x) * 4, lit = 1 + (-dx - dy) / (rad * 3);
+    d[o] = 176 * lit; d[o + 1] = 156 * lit; d[o + 2] = 118 * lit; d[o + 3] = Math.min(255, v * 330);
+  }
+  g.putImageData(img, 0, 0);
+  return (dustCache[rad] = c);
+}
+function routeCue(b) { return b.routeIn != null && G.t > b.routeIn - ROUTE_CUE && G.t < b.routeIn + 0.6 ? (G.t - (b.routeIn - ROUTE_CUE)) / (ROUTE_CUE + 0.6) : -1; }
+function drawRouteCanopy(g, b, x, y) {
+  const cue = routeCue(b);
+  let k = 0;
+  if (cue >= 0) k = [1, 3, 2, 3][Math.floor(G.t * 9) % 4];   // (wide flaps: frames 1 and 3, the lifts furthest apart)
+  else { const ph = (G.t + b.id * 1.7) % 6.5; k = ph < 0.35 ? 1 : ph < 0.6 ? 2 : ph < 0.9 ? 1 : 0; }   // the sway
+  blit(g, routeCanopySprite(b.faction, k), x, y, false);
+  if (cue < 0) return;
+  // Dust: a short puff pushed outward from the foot of the steps (review 2026-12-04), low, so the opening stays readable:
+  // thickest just before the squad comes out.
+  const a0 = g.globalAlpha, strength = Math.min(1, cue * 2.2) * (cue > 0.85 ? (1 - cue) / 0.15 : 1);
+  for (let i = 0; i < 10; i++) {
+    const p = ((G.t * 1.1 + i / 10) % 1), r = rng(b.id * 97 + i)(), rad = 3 + Math.round(p * 6);
+    const px = x + 24 + (r - 0.5) * (12 + p * 34), py = y + 38 + p * 16, [lx, ly] = liftPt(px, py, (1 + p * 4) * VK);
+    g.globalAlpha = a0 * 0.85 * strength * (1 - p * 0.85);
+    const pc = dustPuff(rad);
+    g.drawImage(pc, Math.round(lx - pc.width / 2), Math.round(ly - pc.height / 2));
+  }
+  g.globalAlpha = a0;
+}
 // A destroyed structure or house coming down (world.js fallDown): until its pieces (models.js pieceSet) start to move, its
 // model at the damage it had reached (fx.st) shuddering; then its foundation and every piece where world.js stepParts has it, back to front, each
 // at its tilt, with a shadow on the ground under those in the air. The heap fades out at the end over the rubble.
@@ -3624,7 +4616,7 @@ function spanRuin(s) {
   const g = c.getContext('2d');
   const terr = G.terr.slice();
   for (const k of s.cells) terr[k] = 4;
-  const painter = (bridges) => groundPainter(terr, groundSeed(G), G.road, bridges, G.cliff, G.ford, mapTheme(G.mapId), m.bridge, G.hgt, mesaTops(G.mapId));
+  const painter = (bridges) => groundPainter(terr, groundSeed(G), G.road, bridges, G.cliff, G.ford, mapTheme(G.mapId), m.bridge, G.hgt, mesaTops(G.mapId), mapExtra(G.mapId));
   g.save();
   g.beginPath();
   for (const k of s.cells) g.rect(cellX(k) * CELL - X0 - M, cellY(k) * CELL - Y0 - M, CELL + 2 * M, CELL + 2 * M);
@@ -3679,8 +4671,69 @@ function spanRuin(s) {
   return pic;
 }
 
+// The owner's second tree and rock sheet (ChatGPT, 2026-11-29; credited in CREDITS.md): pics/trees.webp and pics/rocks.webp
+// re-cut from it (tools/pics/cut-sheet.py; trees at ref 290 to 44 view px, rocks 270 to 38), so their tables are replaced
+// here, before the pictures load (models.js TREE_PICS, ROCK_PICS; here, not there: the sprite bake hashes models.js).
+// (Their tables are set in src/tpackpics.js and src/tpack.js, which load after this file: the Copper Bluffs port, rebels-art.)
+// A map's own fields (MAPS `fields`: { ore, gems: picture names in pics/, N, NG }; Copper Bluffs: cut from its map picture by
+// tools/pics/map-fields.py, in models.js FIELD_PICS' tiles), loaded when first wanted. (Here, not in models.js: the sprite
+// bake hashes that file.)
+const mapFieldImg = {}, mapFieldCache = new Map();
+function mapFieldLoad(k) {
+  if (k in mapFieldImg) return;
+  mapFieldImg[k] = null;
+  if (typeof PIC_ON !== 'undefined' && PIC_ON) fetch('pics/' + k + '.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error(k)))).then((b) => createImageBitmap(b)).then((im) => { mapFieldImg[k] = im; }).catch(() => {});
+}
+for (const M of Object.values(MAPS)) if (M.fields && !(M.resV10 && !(typeof location !== 'undefined' && /[?&](v10|v11p2)=0\b/.test(location.search)))) { mapFieldLoad(M.fields.ore); mapFieldLoad(M.fields.gems); }   // (fetched as the page loads; not for a map whose ore is drawn from the V10 pieces (32 MB of pictures it never shows: V11 Phase 2); ?v10=0 or ?v11p2=0 fetch them as before)
+function mapFieldSprite(mf, gem, lv, cx, cy) {
+  const k = gem ? mf.gems : mf.ore;
+  mapFieldLoad(k);
+  const im = mapFieldImg[k];
+  if (!im || typeof FIELD_PICS === 'undefined') return null;
+  const F = FIELD_PICS, N = gem ? mf.NG : mf.N, i = cx % N, j = cy % N, key = k + lv + ':' + i + ':' + j;
+  let s = mapFieldCache.get(key);
+  if (s) return s;
+  const c = mkCanvas(F.TW, F.TH), cg = c.getContext('2d');
+  const T = TERRAIN_TUNE, ore = !gem && T.on;
+  if (ore && (T.oreScale !== 1 || T.oreDouble)) {   // (the tune: the gold drawn bigger, about the cell's middle, and a second set shifted over it)
+    const mx = -F.OX * F.K, my = (CELL * Math.SQRT1_2 * 0.5 - F.OY) * F.K, sc = T.oreScale;
+    const tile = (ti, tj, dx, dy) => cg.drawImage(im, (tj * N + ti) * F.TW, lv * F.TH, F.TW, F.TH, mx - mx * sc + dx, my - my * sc + dy, F.TW * sc, F.TH * sc);
+    if (T.oreDouble) tile((i + 3) % N, (j + 5) % N, -5 * F.K, -2 * F.K);
+    tile(i, j, 0, 0);
+  } else cg.drawImage(im, (j * N + i) * F.TW, lv * F.TH, F.TW, F.TH, 0, 0, F.TW, F.TH);
+  c._k = F.K;
+  s = { img: c, ox: F.OX, oy: F.OY, pic: true };
+  mapFieldCache.set(key, s);
+  return s;
+}
+// V12 Phase 1: which of models.js's generic pictures a battle's map draws, fetched when the battle starts loading (ui.js
+// loading(): not for the paused world behind the start menu), not at page load: the ore and gem
+// fields unless the map has its own (MAPS `fields`) or V10's pieces, or snow covers them; the bridge picture on straight
+// bridges unless the map has the V11 bridge. genericPicsReady: the Loading card waits for them (a failed fetch counts as done).
+let genericPicsWait = null;
+function genericPicsFor(g) {
+  genericPicsWait = null;
+  if (typeof genericPicLoad !== 'function' || (typeof HEADLESS !== 'undefined' && HEADLESS) || !g) return;
+  const id = validMap(g.mapId), M = MAPS[id], want = [];
+  const anyOre = g.ore && g.ore.some((v) => v), anyGem = g.gem && g.gem.some((v) => v);
+  const ownFields = !!M.fields || (typeof tpackV10For === 'function' && tpackV10For(id));
+  if (!ownFields && mapTheme(id) !== 'snow') { if (anyOre) want.push('ore'); if (anyGem) want.push('gems'); }
+  const straight = (g.bridges || []).some((b) => Math.abs(b.a.x - b.b.x) < 0.5 || Math.abs(b.a.y - b.b.y) < 0.5);
+  if (straight && !(typeof tpackV11BridgeFor === 'function' && tpackV11BridgeFor(id))) want.push('bridge');
+  if (!want.length) return;
+  let left = want.length; genericPicsWait = { left };
+  const w = genericPicsWait;
+  for (const k of want) genericPicLoad(k).then(() => { w.left--; });
+}
+const genericPicsReady = () => !genericPicsWait || genericPicsWait.left <= 0;
 function drawOre(g, cx, cy, amount, gem) {
   const lv = amount >= 190 ? 3 : amount >= 120 ? 2 : amount >= 60 ? 1 : 0;   // untouched fields (up to 375) look the same as full ones
+  const mf = MAPS[validMap(G.mapId)].fields;
+  const v10 = typeof tpackV10For === 'function' && tpackV10For(G.mapId) && tpackV10Cell(gem, lv, cx, cy);   // (V10: the cell's own pieces; no enlargement or second set)
+  if (v10) { const up = g.upright; g.upright = true; blit(g, v10, cx * CELL, cy * CELL); g.upright = up; return; }
+  if (typeof V10_V11 !== 'undefined' && V10_V11 && typeof tpackV10For === 'function' && tpackV10For(G.mapId)) return;   // (V11: never the old field pictures here: the pieces are on their way; the Loading card waits for them)
+  const fp = mf ? mapFieldSprite(mf, gem, lv, cx, cy) : typeof fieldSprite === 'function' && fieldSprite(gem, lv, cx, cy);   // (the owner's painted fields: models.js FIELD_PICS)
+  if (fp) { const up = g.upright; g.upright = true; blit(g, fp, cx * CELL, cy * CELL); g.upright = up; return; }
   blit(g, (gem ? scenery.gem : scenery.ore)[lv][(cx * 7 + cy * 13) & 3], cx * CELL, cy * CELL);
 }
 
@@ -3773,6 +4826,19 @@ function drawEffect(g, fx) {
   drawVar = fx.v | 0;
   const k = fx.t / fx.life;
   switch (fx.type) {
+    case 'sweep': {   // Radar Sweep (Round 12): a green radar ring and a turning beam, for the side that swept and its allies only
+      if (fx.onlyTeam !== undefined && typeof G === 'object' && G && !alliedSides(fx.onlyTeam, G.me) && !(typeof Replay === 'object' && Replay.playing)) break;
+      const a = Math.min(1, (1 - k) * 4) * Math.min(1, fx.t * 4), r = fx.r, sw = fx.t * 2.4;
+      g.globalAlpha = a;
+      g.strokeStyle = 'rgba(120,255,150,0.75)'; g.lineWidth = 1.5;
+      g.beginPath(); g.ellipse(fx.x, fx.y, r, r * 0.75, 0, 0, 7); g.stroke();
+      g.strokeStyle = 'rgba(120,255,150,0.3)'; g.lineWidth = 1;
+      for (const q of [0.33, 0.66]) { g.beginPath(); g.ellipse(fx.x, fx.y, r * q, r * q * 0.75, 0, 0, 7); g.stroke(); }
+      g.fillStyle = 'rgba(120,255,150,0.18)';
+      g.beginPath(); g.moveTo(fx.x, fx.y); g.ellipse(fx.x, fx.y, r, r * 0.75, 0, sw, sw + 0.7); g.closePath(); g.fill();
+      g.globalAlpha = 1;
+      break;
+    }
     case 'expl': {
       const size = fx.size < 8 ? 7 : fx.size < 12 ? 11 : fx.size < 16 ? 15 : 22;
       const frames = explFrames(size), f = frames[Math.min(EXPL_FRAMES - 1, Math.floor(k * EXPL_FRAMES))];
@@ -4090,6 +5156,68 @@ function drawEffect(g, fx) {
       g.globalAlpha = 1;
       break;
     }
+    case 'warn': {
+      // A General Rank cue on the ground (rank.js genWarn): an area or corridor with the seconds left before the first hit. Drawn in
+      // ui.js's overlay pass, over the raised ground, units and the explosions of the fighting. Made to read on a phone over any ground:
+      // a dark outer edge under a solid bright edge, a turning dashed inner edge, a pulsing fill, hazard ticks pointing in, a crosshair
+      // and the count in a dark pill. Red: a strike; blue: Electronic Suppression; green: a repair; amber: a Forward Exit opening.
+      const col = fx.kind === 'heal' ? '120,230,140' : fx.kind === 'emp' ? '120,190,255' : fx.kind === 'exit' ? '235,200,120' : '255,64,40';
+      const threat = !fx.kind || fx.kind === 'emp';
+      const pulse = 0.5 + 0.5 * Math.sin(fx.t * 9), fade = Math.min(1, (fx.life - fx.t) / 0.6), left = fx.lead ? fx.lead - fx.t : 0;
+      const ca = Math.cos(fx.a || 0), sa = Math.sin(fx.a || 0), L = (fx.len || 0) / 2, W = (fx.wid || 0) / 2;
+      const shape = (k) => {   // k: 1 the edge, below 1 an inner edge
+        g.beginPath();
+        if (fx.shape === 'line') {
+          const l = L * k + (k < 1 ? 0 : 0), w = W * k;
+          g.moveTo(fx.x - ca * l + sa * w, fx.y - sa * l - ca * w); g.lineTo(fx.x + ca * l + sa * w, fx.y + sa * l - ca * w);
+          g.lineTo(fx.x + ca * l - sa * w, fx.y + sa * l + ca * w); g.lineTo(fx.x - ca * l - sa * w, fx.y - sa * l + ca * w); g.closePath();
+        } else g.ellipse(fx.x, fx.y, fx.r * k, fx.r * k, 0, 0, Math.PI * 2);
+      };
+      g.save();
+      g.globalAlpha = fade;
+      shape(1);
+      g.fillStyle = `rgba(${col},${left > 0 ? 0.16 + 0.12 * pulse : 0.1})`; g.fill();
+      g.strokeStyle = 'rgba(0,0,0,0.75)'; g.lineWidth = 5; g.stroke();
+      g.strokeStyle = `rgba(${col},${0.85 + 0.15 * pulse})`; g.lineWidth = 2.4; g.stroke();
+      if (WARN_LINE.on) {   // (round 4 A/B: a thin light line just inside the coloured edge, for brightness contrast in daylight)
+        const kIn = 1 - 2.6 / Math.max(8, fx.shape === 'line' ? W : fx.r);
+        shape(kIn); g.strokeStyle = 'rgba(255,246,232,0.95)'; g.lineWidth = 1.1; g.stroke();
+      }
+      shape(0.82);
+      g.setLineDash([7, 5]); g.lineDashOffset = -fx.t * 14;
+      g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 2.6; g.stroke();
+      g.strokeStyle = `rgba(${col},0.9)`; g.lineWidth = 1.2; g.stroke();
+      g.setLineDash([]);
+      if (threat) {   // hazard ticks pointing in, and a crosshair at the aim point
+        g.lineCap = 'round';
+        const ticks = fx.shape === 'line'
+          ? [[-L, 0, ca, sa], [L, 0, -ca, -sa], [0, -W, -sa, ca], [0, W, sa, -ca]].map(([u, w, dx, dy]) => [fx.x + ca * u - sa * w, fx.y + sa * u + ca * w, dx, dy])
+          : [0, 1, 2, 3].map((q) => { const a = q * Math.PI / 2 + Math.PI / 4; return [fx.x + Math.cos(a) * fx.r, fx.y + Math.sin(a) * fx.r, -Math.cos(a), -Math.sin(a)]; });
+        const tl = 9 + 3 * pulse;
+        for (const [tx, ty, dx, dy] of ticks) {
+          g.beginPath(); g.moveTo(tx - dx * 3, ty - dy * 3); g.lineTo(tx + dx * tl, ty + dy * tl);
+          g.strokeStyle = 'rgba(0,0,0,0.8)'; g.lineWidth = 5; g.stroke();
+          g.strokeStyle = `rgb(${col})`; g.lineWidth = 2.6; g.stroke();
+        }
+        const c = 7;
+        g.beginPath(); g.moveTo(fx.x - c, fx.y); g.lineTo(fx.x + c, fx.y); g.moveTo(fx.x, fx.y - c); g.lineTo(fx.x, fx.y + c);
+        g.strokeStyle = 'rgba(0,0,0,0.8)'; g.lineWidth = 4; g.stroke();
+        g.strokeStyle = `rgb(${col})`; g.lineWidth = 1.8; g.stroke();
+      }
+      if (left > 0) {
+        // (upright on the screen, whatever the view's turn and tilt: drawn at the aim point's place on the screen, at the view's scale)
+        const txt = String(Math.ceil(left)), m = g.getTransform(), pt = m.transformPoint(new DOMPoint(fx.x, fx.y)), k = Math.hypot(m.a, m.b) || 1;
+        g.setTransform(k, 0, 0, k, pt.x, pt.y - (threat ? 18 * k : 0));
+        g.font = 'bold 15px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        const w = Math.max(22, g.measureText(txt).width + 12);
+        g.fillStyle = 'rgba(0,0,0,0.8)';
+        g.beginPath(); if (g.roundRect) g.roundRect(-w / 2, -11, w, 22, 6); else g.rect(-w / 2, -11, w, 22); g.fill();
+        g.strokeStyle = `rgba(${col},0.95)`; g.lineWidth = 1.4; g.stroke();
+        g.fillStyle = '#fff'; g.fillText(txt, 0, 1);
+      }
+      g.restore();
+      break;
+    }
     case 'ring': {
       g.globalAlpha = 1 - k;
       g.strokeStyle = fx.color; g.lineWidth = 1;
@@ -4113,7 +5241,7 @@ function cameoURL(type, faction, variant) {
   const v = variant | 0, key = type + faction + v;
   if (cameoCache.has(key)) return cameoCache.get(key);
   if (type.startsWith('wl:')) return wallCameo(type.slice(3), faction, key);
-  if (type.startsWith('as:')) type = faction === 'allies' ? 'chinook' : 'halo';   // Air Assault: the side's transport (key kept apart)
+  if (type.startsWith('as:')) type = faction === 'soviets' ? 'halo' : 'chinook';   // Air Assault: the side's transport (key kept apart)
   const keep = drawVar; drawVar = v;
   try { return makeCameo(type, faction, key); } finally { drawVar = keep; }
 }
@@ -4122,7 +5250,11 @@ function cameoModel(type, faction, W, H) {
   const pal = palFor(faction);
   let mdl, angle = -0.55, scale;
   const power = type.startsWith('pw:') && type.slice(3);
-  if (power) {
+  if (power && POWERS[power] && POWERS[power].icon) {   // General Rank's own powers (rank.js): a unit or structure stands for it
+    const ic = POWERS[power].icon;
+    if (BUILD_DEFS[ic]) mdl = STRUCTURES[ic](pal, faction, true); else mdl = cameoModel(ic, faction, W, H).mdl;
+    scale = BUILD_DEFS[ic] ? 0.75 : 1.6;
+  } else if (power) {
     mdl = power === 'spy' ? (faction === 'soviets' ? il76Model(pal, true) : sr71Model(pal)) : power === 'para' ? (faction === 'allies' ? c130Model(pal) : il76Model(pal)) : power === 'bomb' ? (faction === 'allies' ? b1Model(pal) : tu22Model(pal)) : power === 'cas' ? (faction === 'allies' ? a10Model(pal) : su25Model(pal)) : cargoModel(pal, power === 'bomb');
     scale = power === 'spy' ? (faction === 'soviets' ? 1.05 : 1.3) : power === 'cas' ? 1.4 : 1.05;
   } else if (BUILD_DEFS[type]) {
@@ -4132,9 +5264,13 @@ function cameoModel(type, faction, W, H) {
     scale = Math.min(1.3, (W - 2) / fw, (H - 2) / fh);
   } else {
     const d = UNIT_DEFS[type];
-    if (d.cls === 'inf') mdl = infModel(pal, faction, type, d.setup ? 5 : 0);   // the MG Team shown set up
+    const rv = rebelVeh(type, faction);
+    if (rv) mdl = rv.cameo ? rv.cameo(pal) : rv.hull(pal, { def: d, load: 0 });
+    else if (d.cls === 'inf') mdl = infModel(pal, faction, d.look || type, d.setup ? 5 : 0);   // the MG Team shown set up
     else if (d.draw === 'tank') mdl = tankHull(pal, d.size);
     else if (d.draw === 'jeep') mdl = jeepModel(pal);
+    else if (d.draw === 'pickup') mdl = pickupModel(pal);
+    else if (d.draw === 'rtruck') mdl = rtruckModel(pal);
     else if (d.draw === 'apc') mdl = type === 'btr' ? btrHull(pal) : apcHull(pal);
     else if (d.draw === 'harv') mdl = harvModel(pal, true);
     else if (d.draw === 'fob') mdl = fobModel(pal);
@@ -4171,16 +5307,25 @@ function makeCameo(type, faction, key) {
   } else if (power === 'bomb') {
     g.fillStyle = '#1d1f18';
     for (const [x, y] of [[22, 34], [30, 39], [38, 44]]) { g.fillRect(x - 1, y - 3, 3, 6); g.fillStyle = '#5a5c4c'; g.fillRect(x - 1, y - 3, 1, 3); g.fillStyle = '#1d1f18'; }
+  } else if (power && POWERS[power] && POWERS[power].fac) {   // a General Rank power: a mark of what it does in the corner
+    const P = POWERS[power], col = power === 'suppress' ? '#78bfff' : power === 'erepair' || power === 'fieldshop' ? '#78e68c' : power === 'screen' ? '#a8c8a0' : power === 'tunnel' || power === 'fwdexit' ? '#ebc878' : '#ff5a3c';
+    g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(W - 17, H - 15, 15, 13);
+    g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 1.5;
+    if (power === 'erepair' || power === 'fieldshop') { g.fillRect(W - 11, H - 13, 3, 9); g.fillRect(W - 14, H - 10, 9, 3); }
+    else if (power === 'suppress') { g.beginPath(); g.moveTo(W - 10, H - 14); g.lineTo(W - 14, H - 8); g.lineTo(W - 9, H - 8); g.lineTo(W - 12, H - 3); g.stroke(); }
+    else if (power === 'screen') { g.beginPath(); g.ellipse(W - 9.5, H - 8.5, 5, 3, 0, 0, Math.PI * 2); g.stroke(); g.fillRect(W - 10.5, H - 9.5, 2, 2); }
+    else if (power === 'tunnel' || power === 'fwdexit') { g.beginPath(); g.arc(W - 9.5, H - 4, 5, Math.PI, 0); g.stroke(); if (power === 'fwdexit') { g.fillRect(W - 10.5, H - 14, 2, 5); } }
+    else { g.beginPath(); g.arc(W - 9.5, H - 8.5, 4.5, 0, Math.PI * 2); g.stroke(); g.fillRect(W - 10.5, H - 9.5, 2, 2); if (P.shells && P.shells[0] > 30) g.strokeRect(W - 16, H - 14, 13, 11); }
   } else if (power === 'spy') {
     g.strokeStyle = 'rgba(160,230,140,0.7)'; g.lineWidth = 1;
     g.beginPath(); g.arc(W / 2, H / 2 + 8, 12, 0.2, Math.PI - 0.2); g.stroke();
   }
   // Tanks get their turret in the cameo too.
   const d = !power && UNIT_DEFS[type];
-  if (d && (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'apc')) {
-    const tm = d.draw === 'tank' ? tankTurret(pal, d.size) : d.draw === 'apc' ? (type === 'btr' ? btrTurret(pal, 0) : apcTurret(pal, 0)) : mgModel(pal);
+  if (d && (rebelVeh(type, faction) ? rebelVeh(type, faction).turret : (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'pickup' || d.draw === 'rtruck' || d.draw === 'apc'))) {
+    const tm = rebelVeh(type, faction) ? rebelVeh(type, faction).turret(pal) : d.draw === 'tank' ? tankTurret(pal, d.size) : d.draw === 'apc' ? (type === 'btr' ? btrTurret(pal, 0) : apcTurret(pal, 0)) : cameoGun(d, pal);
     const ts = renderVox(tm, angle, { scale: scale * X2, shadow: false });
-    const z = turretZ(d) * VK * scale, off = (d.draw === 'jeep' ? -3 : d.draw === 'apc' ? 0 : -1) * scale;
+    const z = turretZ(d) * VK * scale, off = turretOff(d) * scale;
     const ox = dx - s.ox * scale, oy = dy - s.oy * scale, r2 = (v) => Math.round(v * X2) / X2;
     g.drawImage(ts.img, r2(ox + Math.cos(angle) * off + ts.ox * scale), r2(oy + Math.sin(angle) * off - z + ts.oy * scale), ts.img.width / X2, ts.img.height / X2);
   }
@@ -4190,6 +5335,8 @@ function makeCameo(type, faction, key) {
   return url;
 }
 
+// A cameo's turret for the light trucks: the Skirmisher's own gun, the Radar Truck's antenna, else the jeep's MG.
+const cameoGun = (d, pal) => (d.draw === 'pickup' ? pickupGunModel(pal) : d.draw === 'rtruck' ? rtruckAntennaModel(pal) : mgModel(pal));
 // The tabbed sidebar's cards (PC test build, ui.js TABS_ON): a wider, brighter picture of a unit or structure on a quiet
 // background, the model as large as the picture allows and centred, drawn at twice the size so it stays sharp shrunk to
 // the card (owner, 2026-12-04: "larger, brighter, easier to recognise"). 88 x 44: the card's picture area is about 2:1.
@@ -4217,10 +5364,10 @@ function tabCameoURL(type, faction, variant) {
     if ('filter' in g) g.filter = 'brightness(1.2) saturate(1.12) contrast(1.04)';
     g.drawImage(s.img, dx, dy, sw, shh);
     const d = UNIT_DEFS[type];
-    if (d && (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'apc')) {
-      const tm = d.draw === 'tank' ? tankTurret(pal, d.size) : d.draw === 'apc' ? (type === 'btr' ? btrTurret(pal, 0) : apcTurret(pal, 0)) : mgModel(pal);
+    if (d && (rebelVeh(type, faction) ? rebelVeh(type, faction).turret : (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'pickup' || d.draw === 'rtruck' || d.draw === 'apc'))) {
+      const tm = rebelVeh(type, faction) ? rebelVeh(type, faction).turret(pal) : d.draw === 'tank' ? tankTurret(pal, d.size) : d.draw === 'apc' ? (type === 'btr' ? btrTurret(pal, 0) : apcTurret(pal, 0)) : cameoGun(d, pal);
       const ts = renderVox(tm, angle, { scale: scale * X, shadow: false });
-      const z = turretZ(d) * VK * scale, off = (d.draw === 'jeep' ? -3 : d.draw === 'apc' ? 0 : -1) * scale;
+      const z = turretZ(d) * VK * scale, off = turretOff(d) * scale;
       const ox = dx - s.ox * scale, oy = dy - s.oy * scale, r2 = (n) => Math.round(n * X) / X;
       g.drawImage(ts.img, r2(ox + Math.cos(angle) * off + ts.ox * scale), r2(oy + Math.sin(angle) * off - z + ts.oy * scale), ts.img.width / X, ts.img.height / X);
     }

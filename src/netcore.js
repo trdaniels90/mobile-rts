@@ -53,8 +53,14 @@ const NetCore = (() => {
     return OBJ + JSON.stringify(v, rep);
   }
   // What a remote sidebar and debrief use of each side.
-  const TEAM = ['id', 'faction', 'isAI', 'ally', 'credits', 'power', 'low', 'auto', 'focusSide', 'assist', 'assistSide', 'waiting', 'queues', 'stats', 'powers', 'powerPen', 'name', 'out', 'upgrades', 'research'];
+  const TEAM = ['id', 'faction', 'isAI', 'ally', 'credits', 'power', 'low', 'auto', 'focusSide', 'assist', 'assistSide', 'waiting', 'queues', 'stats', 'powers', 'powerPen', 'name', 'out', 'upgrades', 'research', 'labs', 'gen'];
   const teamJSON = (t) => JSON.stringify(Object.fromEntries(TEAM.map((k) => [k, k === 'credits' ? Math.round(t[k]) : t[k]])), rep);
+  // To an opponent (not the side itself, not an ally, not a spectator or replay, P.all): only what that side could see of the other.
+  // General Rank: the public rank alone (no XP, unspent points, choices bought or log: gen.pub marks the stand-in); no power charges,
+  // research under way or research done. What the powers do still reaches them as effects, flights and shells they see.
+  const PRIVATE = ['powers', 'powerPen', 'upgrades', 'research', 'labs'];
+  const pubGen = (g) => ({ pub: true, rank: g ? g.rank : 1, xp: 0, pts: 0, spent: {}, pk: 0, pv: 0, sg: 0, sp: 0, sw: [], log: [] });
+  const teamPublicJSON = (t) => JSON.stringify(Object.fromEntries(TEAM.filter((k) => !PRIVATE.includes(k)).map((k) => [k, k === 'credits' ? Math.round(t[k]) : k === 'gen' ? pubGen(t.gen) : t[k]])), rep);
 
   // A remote player: side is the side they command. full: the next snapshot carries everything and
   // their copy starts afresh (after a reconnect).
@@ -81,6 +87,7 @@ const NetCore = (() => {
     const seen = (x, y) => !!view[cellOfPos(x, y)];
     function shown(x, last) {
       if (P.all || friendly(x.team, P.side)) return true;
+      if (x.kind === 'unit' && x.inHouse && x.inHouse.kind === 'bld') return false;   // a crewed post's crew (world.js): never to an opponent
       if (x.kind === 'unit' && camoHidden(x, P.side)) return !!(last && last.exposed);   // a Submarine diving: one last snapshot (exposed: false), then nothing until it surfaces
       if (camoHidden(x, P.side) && !last) return false;   // a camouflaged structure is not mentioned until it gives itself away
       if (x.kind === 'bld') return seen(x.cx * CELL + 1, x.cy * CELL + 1) || seen((x.cx + x.w) * CELL - 1, (x.cy + x.h) * CELL - 1);
@@ -94,7 +101,13 @@ const NetCore = (() => {
       if (!last) sent.set(x.id, (last = {}));
       for (const k in x) {
         if (SKIP.has(k)) continue;
-        const v = COARSE.has(k) && typeof x[k] === 'number' ? Math.round(x[k] * 10) / 10 : field(x[k]);
+        // A Route Post's arrival time: to an opponent only once its warning shows (art.js ROUTE_CUE, 2.2 s ahead), so the
+        // transfer is not known earlier than the cue shows it; to its owner, allies and spectators as it is set.
+        if (k === 'routeIn' && x[k] != null && !P.all && !friendly(x.team, P.side) && x[k] - G.t > ROUTE_CUE) continue;
+        // An income structure's timers (round 17, income.js `inc`): to an opponent only the crate falling onto a Supply pad, which
+        // they can see; never when the next payout is due.
+        const v = k === 'inc' && x[k] && !P.all && !friendly(x.team, P.side) ? field(x[k].crate ? { crate: x[k].crate } : null)
+          : COARSE.has(k) && typeof x[k] === 'number' ? Math.round(x[k] * 10) / 10 : field(x[k]);
         if (last[k] === v) continue;
         last[k] = v;
         (out || (out = {}))[k] = typeof v === 'string' && v[0] === OBJ ? JSON.parse(v.slice(1) || 'null') : v;
@@ -105,7 +118,9 @@ const NetCore = (() => {
     for (const id of sent.keys()) { const x = G.byId.get(id); if (!x || !x.alive) { r.push(id); sent.delete(id); } }
     const s = { k: 's', t: round(G.t), e, r, p: G.projectiles.filter((p) => !p.dead && seen(p.x, p.y)).map(pack) };
     if (P.full) { s.full = true; P.full = false; }
-    const near = fx.filter((f) => typeof f.x !== 'number' || seen(f.x, f.y));
+    // (a General Rank strike's target cue, `warnTeam`: also to the caster's side and friends wherever it is, rank.js genWarn)
+    // (`onlyTeam`: a Radar Sweep's ring, to that side, its allies and spectators only)
+    const near = fx.filter((f) => (f.onlyTeam === undefined || P.all || friendly(f.onlyTeam, P.side)) && (typeof f.x !== 'number' || seen(f.x, f.y) || (f.warnTeam !== undefined && friendly(f.warnTeam, P.side))));
     if (near.length) s.fx = near.map(pack);
     // Sounds and shakes where seen; announcer lines for this player only.
     const mine = ev.filter((v) => (v[0] === 's' ? seen(v[2], v[3]) : v[0] === 'k' ? seen(v[1], v[2]) : v[0] === 'e' ? !P.all && v[2] === P.side : v[0] === 'c' ? !P.all && v[4] === P.side : true));   // (no announcer for a spectator or replay)
@@ -113,10 +128,13 @@ const NetCore = (() => {
     // A replay's recorder: how long before this snapshot each event happened, in hundredths of a second (replay.js plays
     // them then; replays without `et` spread each snapshot's sounds instead).
     if (mine.length && P.times) s.et = mine.map((v) => Math.max(0, Math.round((s.t - (typeof v._t === 'number' ? v._t : s.t)) * 100)));
+    // A Rebel player's own Hidden Route (world.js routeView): to that player only, whenever it changes; never to an opponent,
+    // an ally or a spectator (the posts' own arrival cue, routeIn, goes with the post to whoever sees it).
+    if (!P.all && G.teams[P.side] && G.teams[P.side].route) { const rv = JSON.stringify(routeView(G.teams[P.side])); if (rv !== P.routeSent) { s.rt = JSON.parse(rv); P.routeSent = rv; } }
     // Their own side (and allies) whenever it changes; the others now and then.
     for (let i = 0; i < G.teams.length; i++) {
       if (!P.all && !friendly(i, P.side) && P.snapN % 20 && !G.over && s.full !== true) continue;
-      const tm = teamJSON(G.teams[i]);
+      const tm = !P.all && !friendly(i, P.side) ? teamPublicJSON(G.teams[i]) : teamJSON(G.teams[i]);
       if (tm === P.teamSent[i]) continue;
       (s.tm || (s.tm = []))[i] = JSON.parse(tm); P.teamSent[i] = tm;
     }
@@ -162,6 +180,7 @@ const NetCore = (() => {
       P.logSent = [L.samples.length, L.events.length, L.fallen.length];
     }
     if (G.over) s.over = { winner: G.over.winner, t: round(G.over.t) };
+    if (G.over && L.pt && !P.ptSent) { s.pt = L.pt; P.ptSent = true; }   // (the playtest record, rank.js: at the end only, for the debrief)
     return s;
   }
   // One round of snapshots: send(peer, snapshot) for each peer that can take one now (ready(peer)).
@@ -225,7 +244,7 @@ const NetCore = (() => {
   const COMMANDS = ['commandMove', 'commandAttack', 'commandHunt', 'commandGuard', 'commandStop', 'startProduction', 'cancelProduction',
     'placeStructure', 'launchPower', 'deployFob', 'setAuto', 'setAssist', 'recallAlly', 'setRepair', 'sellStructure', 'commandRepair', 'sendCredits',
     'setPrimary', 'setRally', 'commandAttackGround', 'commandEngineer', 'placeWalls', 'sellWall', 'commandGarrison', 'commandExit', 'startResearch', 'cancelResearch',
-    'commandBoard', 'commandAirAssault', 'commandUnload', 'commandUnloadAt', 'commandAttackMove'];
+    'commandBoard', 'commandAirAssault', 'commandUnload', 'commandUnloadAt', 'commandAttackMove', 'commandRoute', 'spendPoint', 'commandSeize', 'commandDeploy'];
   const ORIGC = {};
   for (const f of COMMANDS) ORIGC[f] = root[f];
   function applyCommand(side, m) {
@@ -241,7 +260,7 @@ const NetCore = (() => {
   }
 
   return {
-    peer, snapshots, hook, reset, applyCommand, endMsg, pack, unpack, round, isEnt, ORIG, ORIGC, COMMANDS,
+    peer, snapshots, hook, teamPublicJSON, reset, applyCommand, endMsg, pack, unpack, round, isEnt, ORIG, ORIGC, COMMANDS,
     get hosting() { return hosting; }, set hosting(v) { hosting = !!v; },
     set onOver(f) { onOver = f; },
   };

@@ -4,6 +4,23 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.12.1', date: '12 December 2026', title: 'The Rebels', groups: [
+    ['New', [
+      'A third faction, the Rebels: pick them in Skirmish, or in an online battle on the game server. They fight with cheap Militia, Rocket Crews, Skirmishers, Scrapjaw tanks and Mortar Trucks, and build without a power plant first.',
+      'Rebel Route Posts: build a linked pair and move squads between them out of sight.',
+      'A new map, Copper Bluffs.',
+      'Research: buy upgrades at your tech buildings, each building working on one at a time.',
+      'General Rank: earn rank as you fight and spend the points on your command powers.',
+      'Secondary income: the Supply Drop Pad, the Signals Bureau with its Operators, and the Trade Depot pay beside your ore.',
+    ]],
+    ['Changed', [
+      'The Hard computer fields a larger army (up to $45,000 worth, 100 units).',
+    ]],
+    ['Good to know', [
+      'The Rebels are new and their balance will keep changing: tell us what feels too strong or too weak.',
+      'Online, the Rebels need the game server; a phone-to-phone room offers Allies and Soviets.',
+    ]],
+  ] },
   { v: '2026.12.12', date: '12 December 2026', title: 'Our own web address', groups: [
     ['New', [
       'Red Horizon has its own address: playredhorizon.com. It opens the community site; tap Play there to play in your browser.',

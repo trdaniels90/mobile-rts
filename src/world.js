@@ -44,6 +44,10 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
     const n = teams.slice(0, i).filter((o) => o.ally === t.ally && o.faction === t.faction).length;
     if (n) { t.variant = Math.min(2, n); t.pal = FACTIONS[t.faction][n > 1 ? 'alt2' : 'alt']; }
   });
+  // (A third Allied teammate in a battle with Rebels: dusty rose, variant 3, as their teal is too near the Allied third teal. TEST)
+  if (teams.some((t) => t.faction === 'rebels')) for (const t of teams) if (t.variant === 2 && FACTIONS[t.faction].alt3) { t.variant = 3; t.pal = FACTIONS[t.faction].alt3; }
+  // (On a winter map the second Rebel is slate and the third ivory: ivory is lost against snow. TEST)
+  if (mapTheme(mapId) === 'snow') for (const t of teams) if (t.faction === 'rebels' && (t.variant === 1 || t.variant === 2)) { t.variant = 3 - t.variant; t.pal = FACTIONS.rebels[t.variant === 2 ? 'alt2' : 'alt']; }
   const fogFor = new Map();
   const fog = teams.map((t) => fogFor.get(t.ally) || fogFor.set(t.ally, new Uint8Array(NCELLS)).get(t.ally));
   G = {
@@ -52,6 +56,7 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
     terr: new Uint8Array(NCELLS), block: new Uint8Array(NCELLS), bld: new Int32Array(NCELLS), resv: new Uint8Array(NCELLS),
     ore: new Uint16Array(NCELLS), oreMinedT: new Float32Array(NCELLS).fill(-1e9), gem: new Uint8Array(NCELLS), oreRich: teams.length > 2 ? TEAM_ORE_RICH : 1, fog, me, seen: fog[me] || fog[0], shroudDirty: true, oreFields: [],
     selection: [], place: null, over: null, paused: false,
+    tradeUp: !pvp && typeof RESEARCH_TEST !== 'undefined' && !!RESEARCH_TEST.tradeUp,   // (round 19 private candidate, income.js)
     timers: { power: 0, shroud: 0, ore: 0, ai: 0, win: 0, log: 0 },
     log: { samples: [], events: [], fallen: [], waves: teams.map(() => 0), lastH: teams.map(() => 0), built: [] },   // for the debrief
     teams,
@@ -64,7 +69,9 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
   G.spawns = spawnPoints(mapId);
   const nh = G.spawns.length / 2;
   if (teams.length === 2 && teams[0].ally !== teams[1].ally) {
-    const pi = Math.floor(sr() * nh * 2), ei = (pi < nh ? nh : 0) + Math.floor(sr() * nh);
+    let pi = Math.floor(sr() * nh * 2), ei = (pi < nh ? nh : 0) + Math.floor(sr() * nh);
+    const ps = !pvp && typeof RESEARCH_TEST !== 'undefined' ? RESEARCH_TEST.pstart : null;   // (private ?pstart=0|1, data.js: your side's half of the starts)
+    if (ps === 0 || ps === 1) { const mine = ps * nh, theirs = (1 - ps) * nh; [pi, ei] = me === 1 ? [theirs, mine] : [mine, theirs]; }
     teams[0].start = { ...G.spawns[pi] };
     teams[1].start = { ...G.spawns[ei] };
   } else {
@@ -93,6 +100,7 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
   // return), and G.clearSky stops the passing storms (stormLevel). Winter maps keep their snowy ground.
   G.weather = null;
   G.clearSky = true;
+  G.tests = { rack: !!RESEARCH_TEST.rack };   // (Round 12 private test variants: data.js RESEARCH_TEST; saved with the battle)
 
   if (empty) { G.explore = true; for (const t of G.teams) t.isAI = false; }
   else for (const team of G.teams) {
@@ -101,12 +109,13 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
     const a = Math.atan2(MID - team.start.cy, MID - team.start.cx);   // out toward the middle
     for (let i = 0; i < 3; i++) {
       const fwd = 56, side = (i - 1) * 18;
-      const u = addUnit('rifle', team, b.x + Math.cos(a) * fwd - Math.sin(a) * side, b.y + Math.sin(a) * fwd + Math.cos(a) * side);
+      const u = addUnit(team.faction === 'rebels' ? 'militia' : 'rifle', team, b.x + Math.cos(a) * fwd - Math.sin(a) * side, b.y + Math.sin(a) * fwd + Math.cos(a) * side);
       setGuard(u);
     }
   }
   updatePower();
   revealAround();
+  if (typeof genWorld === 'function') genWorld();   // (rank.js: General Rank strikes, the prototype's abandoned vehicles)
   return G;
 }
 // Which side this device shows. Switching it redraws the map from that side's view.
@@ -212,12 +221,13 @@ function makeHeights(mapId) {
   const flats = MAPS[validMap(mapId)].flats || [];   // [x0, y0, x1, y1, ease]: level boxes (cells)
   for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) {
     const c = y * MAP + x;
-    let v = raw(x + 0.5, y + 0.5);
+    let v = MAPS[validMap(mapId)].flat ? 0 : raw(x + 0.5, y + 0.5);   // (`flat`: level low ground, Copper Bluffs)
     if (pl) {
       v *= pl.low;
       for (const p of sp) { const d = Math.hypot(x - p.cx, y - p.cy); v = Math.max(v, HG_MAX * (1 - S(Math.max(0, Math.min(1, (d - pl.r) / pl.ease))))); }
     } else for (const [fx, fy, fh] of flat) { const d = Math.hypot(x + 0.5 - fx, y + 0.5 - fy); if (d < BASE_FLAT + BASE_EASE) { const k = S(Math.max(0, Math.min(1, (d - BASE_FLAT) / BASE_EASE))); v = fh + (v - fh) * k; } }
     for (const m of mesas) {   // a map's `mesas`: high ground ringed by cliff, with a ramp (Lakeside)
+      if (m.mask) continue;   // (traced ones below, after the shores)
       const dx = x + 0.5 - m.x, dy = y + 0.5 - m.y, d = Math.hypot(dx, dy);
       const T = HG_MAX * (m.h || 1);   // the top's height
       v *= S(Math.max(0, Math.min(1, (d - m.r) / 6)));   // the low ground round its foot level, so its walls are as tall all round
@@ -231,6 +241,18 @@ function makeHeights(mapId) {
       v *= S(Math.min(1, out / ease));
     }
     v *= S(Math.min(1, (wd[c] === 255 ? 6 : wd[c]) / 5));   // down to the water's edge
+    // Plateaus of any shape (`mask`, maps.js mesaField; Copper Bluffs): flat at the top's height on it, down under the rim
+    // (its rock, out to r cells), and each ramp sloping from the edge over its length. After the shores: their cliffs can
+    // stand right over a river.
+    for (const m of mesas) {
+      if (!m.mask) continue;
+      const T = HG_MAX * (m.h || 1), d = mesaField(m)[c];
+      v = Math.max(v, T * (1 - S(Math.max(0, Math.min(1, d / m.r)))));
+      for (const [rx, ry, dx, dy, w, len] of m.ramps || []) {
+        const ux = x + 0.5 - rx, uy = y + 0.5 - ry, along = ux * dx + uy * dy, across = Math.abs(-ux * dy + uy * dx);
+        if (along > -1) v = Math.max(v, T * (1 - S(Math.max(0, Math.min(1, along / len)))) * (1 - S(Math.max(0, Math.min(1, (across - w) / 2)))));
+      }
+    }
     h[c] = G.terr[c] >= 4 ? 0 : v;
   }
   return h;
@@ -515,7 +537,7 @@ function genMap(seed) {
 function genLayoutMap(m) {
   G.cliff = new Uint8Array(NCELLS);   // rock painted as cliff ridges (art.js paintCliffs), not loose boulders
   G.ford = new Uint8Array(NCELLS);    // shallow water units can cross: walkable like a bridge, painted as a creek bed
-  const T = G.terr, code = { '.': 0, ',': 1, 'T': 2, '#': 3, '~': 4, '=': 5, 'f': 5, 'o': 0, 'W': 1 }, oreAt = [];
+  const T = G.terr, code = { '.': 0, ',': 1, 'T': 2, '#': 3, 'r': 3, '~': 4, '=': 5, 'f': 5, 'o': 0, 'W': 1 }, oreAt = [];
   m.rows.forEach((row, y) => {
     let x = 0;
     for (const [, n, ch] of row.matchAll(/(\d*)(\D)/g)) for (let k = +(n || 1); k-- > 0; x++) {
@@ -526,6 +548,12 @@ function genLayoutMap(m) {
       if (ch === 'f') G.ford[idx(x, y)] = 1;
     }
   });
+  // Ore moved off drawn rock (m.oreMove: [fromX, fromY, toX, toY], Copper Bluffs): the old cell becomes plain ground, the new one ore.
+  for (const [fx, fy, tx, ty] of m.oreMove || []) {
+    const f = idx(fx, fy), t = idx(tx, ty), i = oreAt.indexOf(f);
+    if (i < 0 || oreAt.includes(t) || T[t] > 1) continue;
+    oreAt[i] = t; T[f] = 0; T[t] = 0;
+  }
   // A ford's ends that reach past the river onto the bank (no water just up or down stream) are just bank.
   const fordOff = [];
   for (let c = 0; c < NCELLS; c++) {
@@ -556,7 +584,7 @@ function genLayoutMap(m) {
   }
   // Ground cleared for each start position's Construction Yard.
   for (const s of G.spawns) for (let y = s.cy - 3; y <= s.cy + 3; y++) for (let x = s.cx - 3; x <= s.cx + 3; x++) {
-    if (inMap(x, y) && Math.hypot(x - s.cx, y - s.cy) < 3.2 && T[idx(x, y)] <= 3) T[idx(x, y)] = 1;
+    if (inMap(x, y) && Math.hypot(x - s.cx, y - s.cy) < 3.2 && T[idx(x, y)] <= 3) T[idx(x, y)] = (m.pads || []).some(([a, b, w, h]) => x >= a && y >= b && x < a + w && y < b + h) ? 0 : 1;   // (on a concrete pad: its own ground)
   }
   for (let i = 0; i < NCELLS; i++) G.block[i] = T[i] >= 2 && T[i] <= 4 ? 1 : 0;
   // Ore: each patch of touching ore cells is a field, richest at its middle.
@@ -572,7 +600,7 @@ function genLayoutMap(m) {
     }
     const cx = cells.reduce((a, c) => a + cellX(c), 0) / cells.length, cy = cells.reduce((a, c) => a + cellY(c), 0) / cells.length;
     const far = Math.max(...cells.map((c) => Math.hypot(cellX(c) - cx, cellY(c) - cy))) + 1;
-    for (const c of cells) G.ore[c] = Math.round(Math.min(ORE_MAX * ORE_START, (60 + (1 - Math.hypot(cellX(c) - cx, cellY(c) - cy) / far) * 190) * ORE_START) * G.oreRich);
+    for (const c of cells) G.ore[c] = Math.round(Math.min(ORE_MAX * ORE_START, (60 + (m.oreFull ? 1 : 1 - Math.hypot(cellX(c) - cx, cellY(c) - cy) / far) * 190) * ORE_START) * G.oreRich);   // (`oreFull`: rich to the edge, Copper Bluffs' picture)
     G.oreFields.push({ cx, cy, r: Math.sqrt(cells.length / Math.PI) * 1.15, rich: 1, gem: false });
   }
   // Extra ore fields placed in code (MAPS ore: [x, y, radius]), on open ground only, like any traced field.
@@ -589,13 +617,22 @@ function genLayoutMap(m) {
     for (let y = Math.floor(gy - gr); y <= gy + gr; y++) for (let x = Math.floor(gx - gr); x <= gx + gr; x++) {
       const d = Math.hypot(x - gx, y - gy), c = inMap(x, y) && idx(x, y);
       if (c === false || d > gr || T[c] > 1 || G.ore[c]) continue;
-      G.ore[c] = Math.round(Math.min(ORE_MAX * ORE_START, (60 + (1 - d / gr) * 190) * ORE_START) * G.oreRich);
+      G.ore[c] = Math.round(Math.min(ORE_MAX * ORE_START, (60 + (m.oreFull ? 1 : 1 - d / gr) * 190) * ORE_START) * G.oreRich);
       G.gem[c] = 1;
     }
     G.oreFields.push({ cx: gx, cy: gy, r: gr, rich: 1, gem: true });
   }
   // Bridges: each run of bridge cells is drawn as one timber bridge along its long side.
   G.road = []; G.bridges = [];
+  // A map's tracks (MAPS `roads`, cells; Copper Bluffs): wheel ruts along each (art.js paintRuts), points every quarter cell.
+  for (const t of m.roads || []) {
+    const line = [];
+    for (let i = 0; i < t.length - 1; i++) {
+      const [ax, ay] = t[i], [bx, by] = t[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) * 4));
+      for (let k = 0; k < n + (i === t.length - 2 ? 1 : 0); k++) line.push({ x: (ax + (bx - ax) * k / n) * CELL, y: (ay + (by - ay) * k / n) * CELL });
+    }
+    G.road.push(line);
+  }
   const seenB = new Uint8Array(NCELLS);
   for (let c0 = 0; c0 < NCELLS; c0++) {
     if (T[c0] !== 5 || G.ford[c0] || seenB[c0]) continue;
@@ -939,7 +976,9 @@ const engineerJob = (u, t) => !!t && (t.kind === 'span' ? !t.alive : t.kind === 
 function captureBuilding(b, team) {
   const old = G.teams[b.team];
   if (!old || old === team || !b.alive) return;
+  if (crewPost(b)) ejectCrew(b, false);   // (a crewed post's crew walk out, still on their side)
   b.team = team.id; b.faction = team.faction;
+  b.inc = null;   // (an income source starts a fresh cycle for its new owner: income.js)
   b.rally = null; b.primary = false; b.repairing = false; b.target = null; b.doorAt = null; b.dockU = null; b.exposed = true; b.capture = 0; b.capU = null;
   if (G.doorQ) G.doorQ = G.doorQ.filter((d) => d.p !== b.id);   // (a vehicle the old owner had rolling out is lost with it)
   for (const u of G.entities) {
@@ -959,7 +998,7 @@ function captureBuilding(b, team) {
   team.stats.captured = (team.stats.captured || 0) + 1;
   if (b.type === 'cy' || b.type === 'outpost') logEvent(old.id, b.type + ' lost');
   if (b.type === 'cy') old.cyLostT = G.t;
-  if (b.type === 'tech' && old.upgrades && Object.keys(old.upgrades).length && !hasBuilt(old, 'tech')) { old.upgrades = {}; notify(old, 'upgrade', 'Upgrades lost', 4); }
+  if (!RESEARCH_KEEP && b.type === 'tech' && old.upgrades && Object.keys(old.upgrades).length && !hasBuilt(old, 'tech')) { old.upgrades = {}; notify(old, 'upgrade', 'Upgrades lost', 4); }
   updatePower();
   say(team.id, 'Building captured');
   say(old.id, 'Building lost to the enemy');
@@ -1342,8 +1381,7 @@ function leaveHouse(u) {
   const h = u.inHouse;
   if (!h) return;
   u.inHouse = null;
-  h.n = Math.max(0, (h.n || 0) - 1);
-  if (!h.n) h.team = -1;
+  if (h.kind === 'house') { h.n = Math.max(0, (h.n || 0) - 1); if (!h.n) h.team = -1; }   // (a crewed post, below, keeps no count)
   const p = houseDoor(h);
   u.x = p.x; u.y = p.y; u.dest = null; u.path = null; u.burst = null;
 }
@@ -1377,6 +1415,56 @@ function updateGarrison(u, dt) {
   if (w2 && u.cd2 <= 0 && u.cd <= 0) {   // a Rocket Soldier's anti-aircraft missile, out of the window too
     const t2 = acquire(u, wRange(u, w2) + more, [w2]);
     if (t2) { fireWeapon(u, w2, t2); u.cd2 = w2.rof * VET.reload[u.rank || 0]; u.cd = Math.max(u.cd, u.cd2); } else u.cd2 = 0.3;
+  }
+}
+
+// Crewed posts (round 11, Rebels' Rocket Emplacement): a structure with `def.crew` comes with crew.n soldiers of crew.type stationed
+// in it, made when it is finished (b.manned; the host only). They are real units kept in the post as a garrison is in a house
+// (u.inHouse = the structure, order 'post'): hidden, not selectable, not aimed at; each fires its own weapons from the pit with
+// GARRISON_REACH more range, at crew.mul of their damage (crewWeapon), and earns its own kills and rank (shoot, promote; VET.reload).
+// A shot gives the whole position away (revealT = CAMO_REVEAL, the camo timer) and turns the rack. They stay at the post; when it
+// is destroyed they are thrown out hurt (GARRISON_FALL), when it is sold they walk out, when it is captured they walk out still on
+// their own side (the captor gets an empty post). Splash that reaches them does GARRISON_COVER of its harm; hits on the post are its own.
+const crewPost = (b) => !!b && b.kind === 'bld' && !!b.def.crew;
+const crewOf = (b) => G.entities.filter((u) => u.alive && u.kind === 'unit' && u.inHouse === b);
+const CREW_W = new Map();
+function crewWeapon(w, mul) {
+  if (!w || mul === 1) return w;
+  let c = CREW_W.get(w);
+  if (!c) CREW_W.set(w, (c = Object.assign({}, w, { dmg: w.dmg * mul })));
+  return c;
+}
+function manPost(b) {
+  b.manned = true;
+  const c = b.def.crew, team = G.teams[b.team];
+  for (let i = 0; i < c.n; i++) {
+    const u = addUnit(c.type, team, b.x, b.y);
+    team.stats.units--;   // (they come with the post: not counted as trained)
+    u.inHouse = b; u.order = { type: 'post', target: b }; u.face = u.tface = b.tface || 0; u.think = i * 0.12;
+  }
+}
+function ejectCrew(b, hurt) {
+  for (const u of crewOf(b)) {
+    leaveHouse(u); setGuard(u, u.x, u.y);
+    if (hurt) { u.hp -= u.maxHp * GARRISON_FALL; u.hitT = G.t; if (u.hp <= 0) kill(u, null, 'HE'); }
+  }
+}
+function updatePostCrew(u, dt) {
+  const b = u.inHouse, mul = b.def.crew.mul, more = GARRISON_REACH + Math.max(b.w, b.h) * CELL / 2;
+  const w = crewWeapon(u.def.weapon, mul), w2 = crewWeapon(u.def.weapon2, mul);
+  u.moving = false; u.x = b.x; u.y = b.y;
+  if (b.buildT < 1 || b.sellT > 0 || b.supT > G.t) return;
+  if (u.target && (!u.target.alive || !canTarget(u, u.target) || distTo(u, u.target) > wRange(u, w) + more)) u.target = null;
+  if ((u.think -= dt) <= 0) {
+    u.think = 0.35 + Math.random() * 0.2;
+    if (!u.target || u.target.kind !== 'unit') u.target = acquire(u, wRange(u, w) + more, [w]) || u.target;
+  }
+  const aim = (t) => { u.face = Math.atan2(t.y - (t.alt || 0) - u.y, t.x - u.x); b.aimA = u.face; b.aimT = G.t + 1; b.revealT = CAMO_REVEAL; b.exposed = true; };
+  const t = u.target;
+  if (t && u.cd <= 0 && canHit(w, t) && clearShot(u, t, w)) { aim(t); shoot(u, w, t); u.cd = w.rof * VET.reload[u.rank || 0]; }
+  if (w2 && u.cd2 <= 0 && u.cd <= 0) {
+    const t2 = acquire(u, wRange(u, w2) + more, [w2]);
+    if (t2) { aim(t2); fireWeapon(u, w2, t2); u.cd2 = w2.rof * VET.reload[u.rank || 0]; u.cd = Math.max(u.cd, u.cd2); } else u.cd2 = 0.3;
   }
 }
 
@@ -2242,9 +2330,11 @@ function followPath(u, dt) {
     }
     return false;
   }
+  if (u.def.command && (u.setup > 0 || u.depWant)) { u.depWant = false; if (u.setup > 0) { u.setup = Math.max(0, u.setup - dt / u.def.pack); return false; } }   // a Command Carrier packs up before it moves
   if (u.def.setup && u.setup > 0) { u.setup = Math.max(0, u.setup - dt / u.def.pack); return false; }   // an MG Team packs its gun up (a V2 lowers its rocket) before it moves
   const want = Math.atan2(dy, dx);
   let speed = u.def.speed * VET.speed[u.rank || 0], mx, my;
+  if (u.def.scoot && G.t < (u.scootT || 0)) speed *= u.def.scoot.mul;
   // Infantry in a loose wave, and vehicles, each keep their own pace (paceMul).
   if (u.paceMul && u.paceMul !== 1 && (u.order.type === 'hunt' || u.order.type === 'attack')) speed *= u.paceMul;
   if (u.cls === 'inf' && u.stance === 'prone') speed *= CRAWL_SPEED;   // under fire: crawling
@@ -2264,7 +2354,7 @@ function followPath(u, dt) {
 // Entities
 // ---------------------------------------------------------------------------
 function addUnit(type, team, x, y) {
-  const d = UNIT_DEFS[type];
+  const d = rackDef(team, type) || UNIT_DEFS[type];
   const u = {
     id: G.nextId++, kind: 'unit', type, def: d, cls: d.cls, team: team.id, faction: team.faction,
     x, y, hp: d.hp, maxHp: d.hp, alive: true, face: team.id === PLAYER ? -0.8 : 2.35, tface: 0,
@@ -2275,8 +2365,11 @@ function addUnit(type, team, x, y) {
   u.tface = u.face; u.born = G.t;
   if (!d.harvester && !d.scripted && type !== 'pilot' && type !== 'technician') team.stats.units++;
   if (d.harvester) { u.load = 0; u.hs = 'seek'; u.hcell = -1; u.htimer = 0; }
-  if (d.cls === 'air') { u.ammo = d.weapon ? d.weapon.ammo : 0; u.aam = d.weapon2 ? d.weapon2.ammo : 0; u.guns = d.gun ? d.gun.runs : 0; u.flares = d.flares || 0; u.alt = 0; u.as = 'takeoff'; u.rt = 0; u.passT = 0; u.speedCur = 0; }
+  if (d.cls === 'air') { u.ammo = d.weapon ? d.weapon.ammo : 0; u.aam = d.weapon2 ? d.weapon2.ammo : 0; u.guns = d.gun ? d.gun.runs : 0; u.flares = flareMax(u, team); u.alt = 0; u.as = 'takeoff'; u.rt = 0; u.passT = 0; u.speedCur = 0; }
+  if (d.rack) u.rack = 1;   // (the test rocket rack: drawn on the turret, also on an online copy)
   G.entities.push(u); G.byId.set(u.id, u);
+  if (team.upgrades) researchHp(u);   // (research: more max health for this type, UPGRADES fx.hp)
+  if (team.gen && typeof genNewUnit === 'function') genNewUnit(u, team);   // (rank.js: General Rank training)
   return u;
 }
 
@@ -2294,6 +2387,7 @@ function addBuilding(type, team, cx, cy) {
   if (d.water) { const c = navExit(b); if (c >= 0) { b.exitCell = c; G.resv[c] = 1; } }   // (its ships come out here)
   if (G.tctx && !d.camo && !d.water) bibDecal(G.tctx, cx * CELL, cy * CELL, d.w * CELL, d.h * CELL, b.id * 977, b.type);   // (a camouflaged structure leaves no pad to give it away)
   if (G.tctx && d.depot) padDecal(G.tctx, cellX(b.exitCell) * CELL, cellY(b.exitCell) * CELL);
+  if (G.tctx && type === 'cy' && team.faction === 'rebels') rebelPads(cx, cy, d.w, d.h, b.id);
   G.entities.push(b); G.byId.set(b.id, b);
   team.stats.built++;
   logBuilt(team.id, type, 'bld');
@@ -2347,6 +2441,7 @@ function canHit(w, t) {
   if (w.subOnly) return t.kind === 'unit' && !!t.def.sub;   // depth charges: submarines only, seen or not
   if (w.naval) return (t.kind === 'unit' && !!t.def.naval) || (t.kind === 'bld' && !!t.def.water);   // torpedoes: ships and structures in the water
   if (t.kind === 'unit' && t.def.sub && !t.exposed) return false;   // a submerged Submarine: depth charges only
+  if (w.noInf && t.kind === 'unit' && t.cls === 'inf') return false;   // (the Scrapjaw's test rocket rack: vehicles and structures)
   if (w.tanksOnly && !missileMark(t)) return false;    // the Comanche's missiles: tanks and Ore Trucks
   if (w.spareTanks && missileMark(t)) return false;    // its chain gun leaves those to the missiles (airWeapons lifts this once they are spent)
   return w.ground !== false;
@@ -2372,12 +2467,13 @@ function liveSight(side) {
   s = liveSightOf.m[ally] = new Uint8Array(NCELLS);
   for (const e of G.entities) {
     if (!e.alive || !e.def || e.def.scripted || e.inHouse || !alliedSides(e.team, side)) continue;
-    let rad = e.kind === 'bld' ? (e.def.sight || 3) + Math.max(e.w, e.h) / 2 : e.def.sight;
+    let rad = sightOf(e);
     if (!rad) continue;
     const sh = G.hgt ? standH(e) : null;
     if (sh) rad += HG_SIGHT * sh / HG_MAX;
     revealCircle(e.x / CELL, e.y / CELL, rad, s);
   }
+  if (G.sweeps) for (const w of G.sweeps) if (w.until > G.t && alliedSides(w.team, side)) revealCircle(w.x / CELL, w.y / CELL, w.r, s);   // (a Radar Sweep: live sight there for its 5 s)
   return s;
 }
 const spottedBy = (side) => { const s = liveSight(side); return (e) => !!s[cellOfPos(e.x, e.y)]; };
@@ -2496,7 +2592,8 @@ function knownTo(tid, b) {
 const CAMO_DETECT = CELL * 3, CAMO_REVEAL = 4;
 // A Submarine (`sub`) is hidden the same way while submerged (exposed: SUB_REVEAL s after it fires or is hit, or with an enemy
 // ship that has `detect`, or a Naval Yard or Submarine Pen, within SUB_DETECT: updateSub).
-const camoHidden = (b, viewer) => (b.kind === 'bld' ? !!b.def.camo : b.kind === 'unit' && !!b.def.sub) && !alliedSides(b.team, viewer) && !b.exposed;
+// (also a unit under a Convoy Screen, rank.js: screenT, until it fires)
+const camoHidden = (b, viewer) => (b.kind === 'bld' ? !!b.def.camo : b.kind === 'unit' && (!!b.def.sub || b.screenT > G.t)) && !alliedSides(b.team, viewer) && !b.exposed;
 const targetable = (team, b) => knownTo(team, b) && !camoHidden(b, team);
 // The win rule: production buildings keep a side in the fight, and so does a Mobile Construction Yard
 // still driving. Once a side has no production building left, the enemy knows where its Mobile
@@ -3200,6 +3297,7 @@ function windowSpot(h, t, salt) {
 // Where a shot leaves a gun: (x, y) as the game has always used it, the gun's height above the ground folded into y,
 // and that height (h), so drawing (voxel.js liftPt) can put it straight up the screen.
 function muzzle(src, t) {
+  if (src.inHouse && src.inHouse.kind === 'bld') { const b = src.inHouse; return { x: b.x + ((src.id % 3) - 1) * 3, y: b.y - 6, h: 6 }; }   // (a crewed post: off the rack)
   if (src.inHouse && t && t.x !== undefined) return windowSpot(src.inHouse, t, src.id);
   if (src.kind === 'bld') {
     if (src.type === 'tesla') return { x: src.cx * CELL + 12, y: src.cy * CELL + 35 - 50 * VK, h: 50 * VK };
@@ -3266,9 +3364,15 @@ function weaponSound(src, w) {
 }
 
 // Fires a weapon. Burst weapons queue their follow-up rounds, fired by tickBurst().
+// A Rocket Crew rested for `ambush.rest` s fires a second rocket after its first (data.js `ambush`); a Mortar Truck drives
+// faster for a moment after each round (`scoot`, see moveUnit).
 function shoot(src, w, t) {
   fireWeapon(src, w, t);
   if (w.burst > 1) src.burst = { left: w.burst - 1, t: w.gap, w, target: t };
+  const d = src.def;
+  if (d && d.ambush && w === d.weapon && !(G.t - (src.shotT ?? -1e9) < d.ambush.rest)) src.burst = { left: 1, t: d.ambush.gap, w, target: t };
+  if (d && d.scoot) src.scootT = G.t + d.scoot.t;
+  src.shotT = G.t;
 }
 function tickBurst(u, dt) {
   const b = u.burst;
@@ -3335,12 +3439,14 @@ function fireWeapon(src, w, t, follow) {
     const fog = G.fog[t.team];
     if (fog && !fog[cellOfPos(src.x, src.y)]) revealCircle(src.x / CELL, src.y / CELL, SHOT_REVEAL, fog);
   }
+  if (src.type === 'mortar' && t && !G.remote) noteMortar(src, t);
   const m = muzzle(src, t);
   hooks.sfx(weaponSound(src, w), src.x, src.y);
   if (src.kind === 'bld' && (src.type === 'turret' || src.type === 'pillbox')) barrelSmoke(src, m);
   src.fireT = w.proj === 'grenade' ? 0.35 : 0.1;
   src.shots = (src.shots || 0) + 1;
   src.shotAt = G.t;   // the gun's recoil (art.js recoil)
+  if (src.screenT) src.screenT = 0;   // (a Convoy Screen breaks when the unit fires: rank.js)
   if (src.def && src.def.sub) { src.revealT = SUB_REVEAL; src.exposed = true; }   // a Submarine surfaces to fire   // online copies light their own muzzle flash when this changes (net.js)
   if (w.sound === 'redeye' && src.cls === 'inf') src.aaUntil = G.t + 1.1;
   if (src.kind === 'unit' && src.def.setup) {   // MG Team: a puff of smoke from the muzzle every round, and the hot barrel smoking on after a burst
@@ -3491,10 +3597,11 @@ function updateProjectiles(dt) {
     }
     if (p.drop > 0) { if (dropStep(p, dt)) continue; }
     const t = p.target;
+    if ((p.kind === 'missile' || p.kind === 'rocket') && !p.decoy && G.escorts && G.escorts.length && escortStep(p, t)) continue;   // (Sentinel Escort)
     if ((p.kind === 'missile' || p.kind === 'rocket') && !p.flareChecked && t.alive && t.def && t.def.flares && isAirborne(t) &&
         Math.hypot(t.x - p.x, aimY(t) - p.y) < 90) {
       p.flareChecked = true;
-      if (popFlares(t) && Math.random() < 0.45) {
+      if (popFlares(t) && Math.random() < 0.45 + researchFx(G.teams[t.team], t.type, 'decoy')) {   // (Countermeasures: +0.15)
         p.decoy = true;
         p.target = { x: t.x - Math.cos(t.face) * 30, y: t.y - Math.sin(t.face) * 30 + 16, alt: t.alt, kind: 'decoy', alive: true };
         continue;
@@ -3579,6 +3686,7 @@ function flamerBlast(e, by) {
   houseBlast(x, y, FLAMER_BLAST, FLAMER_DMG, 'FIRE', from);
 }
 function setOnFire(u, by) {
+  if (u.inHouse && crewPost(u.inHouse)) return;   // (a crewed post's crew do not burn: round 17)
   u.burnT = Math.max(u.burnT || 0, BURN_TIME);
   u.burnBy = by || null;
 }
@@ -3700,7 +3808,8 @@ function smokeBlocks(a, t) {
 
 // Flame tower fireball: a burst of fire that splashes and leaves flames burning for a moment.
 function fireBlast(p, x, y) {
-  const w = p.w, from = p.from || null;
+  const from = p.from || null, inc = from && from.type ? researchFx(G.teams[p.team], from.type, 'fire') : 0;
+  const w = inc ? Object.assign({}, p.w, { dmg: p.w.dmg * (1 + inc) }) : p.w;   // (Incendiary Feed: this flame weapon only, once a blast; not a Flamethrower's death blast)
   hooks.sfx('fireHit', x, y);
   G.effects.push({ type: 'expl', x, y: y - 3, size: 9, t: 0, life: 0.45, seed: (Math.random() * 1e6) | 0 });
   for (let i = 0; i < 5; i++) G.effects.push({ type: 'fire', x: x + (Math.random() - 0.5) * 18, y: y + (Math.random() - 0.5) * 12, t: -i * 0.05, life: 1.2 + Math.random() * 1.2 });
@@ -3815,6 +3924,8 @@ function updateTurret(fx, dt) {
 // tank's commander from his hatch sometimes. The wreck stays where it was (bakeWreck).
 // r: wheel radius (px), at: wheel places [forward, side], n: [fewest, most] thrown; crew: [forward, side, seat height, chance].
 const VEH_DEATH = {
+  pickup: { r: 2.2, at: [[4.9, -4.6], [4.9, 4.6], [-4.7, -4.6], [-4.7, 4.6]], n: [2, 3], crew: [[1.5, -2, 5, 1]] },
+  rtruck: { r: 2.2, at: [[5, -4.6], [5, 4.6], [-5.5, -4.6], [-5.5, 4.6]], n: [2, 3], crew: [[3.5, -2, 5, 1]] },
   jeep: { r: 2.5, at: [[5.5, -5], [5.5, 5], [-5.5, -5], [-5.5, 5]], n: [2, 4], crew: [[1.5, -2, 5, 1], [-2, 1.5, 8, 1]] },
   harv: { r: 3.4, at: [[6, -6], [6, 6], [-6, -6], [-6, 6]], n: [1, 3], crew: [[6, -2, 7, 0.45]] },
   v2: { r: 2.4, at: [[7, -5], [7, 5], [-3, -5], [-3, 5], [-8, -5], [-8, 5]], n: [1, 3], crew: [[8, -2, 6, 0.45]] },
@@ -3826,7 +3937,7 @@ const VEH_DEATH = {
 };
 function vehicleDeath(e, wh, from, cook, bailed) {
   const d = e.def, r = Math.random;
-  const spec = d.draw === 'jeep' || d.draw === 'harv' || d.draw === 'v2' || d.draw === 'fob' || d.draw === 'mcv' ? VEH_DEATH[d.draw]
+  const spec = d.draw === 'jeep' || d.draw === 'pickup' || d.draw === 'rtruck' || d.draw === 'harv' || d.draw === 'v2' || d.draw === 'fob' || d.draw === 'mcv' ? VEH_DEATH[d.draw]
     : e.type === 'btr' ? VEH_DEATH.btr : d.draw === 'tank' ? VEH_DEATH.tank : VEH_DEATH.tracked;
   const big = spec.track && d.size && d.size.len ? Math.max(0.9, Math.min(1.6, d.size.len / 17)) : 1, ca = Math.cos(e.face), sa = Math.sin(e.face);
   const away = from && (from.x !== e.x || from.y !== e.y) ? Math.atan2(e.y - from.y, e.x - from.x) : r() * Math.PI * 2;
@@ -3975,15 +4086,44 @@ function vetHeal(u, dt) {   // an elite unit mends itself when it has not been h
 // soldier it was aimed at), so a garrisoned soldier passes nothing on to his house. Without it, every soldier inside
 // passed the whole blast on and a house of 4 took one grenade 5 times. A Set instead: pass each house on once (events
 // with no houseBlast of their own: strafing shells, falling debris, the Flame Tower's jet).
+// A Rebel Field Headquarters on a map's concrete pad (round 17; MAPS `pads`, Copper Bluffs' start pads, baked into its ground):
+// the pad it stands on is covered with trodden earth (look.js concreteDecal `rbpad`, a mark of the ground like a structure's
+// own, so saves, replays and online guests get it too). Only a pad under a Rebel yard: the Allied and Soviet ones stay concrete.
+function rebelPads(cx, cy, w, h, seed) {
+  const m = typeof MAPS !== 'undefined' && MAPS[G.mapId], pads = m && m.pads;
+  if (!pads) return;
+  for (const [px, py, pw, ph] of pads) {
+    if (px >= cx + w || py >= cy + h || px + pw <= cx || py + ph <= cy) continue;
+    bibDecal(G.tctx, px * CELL, py * CELL, pw * CELL, ph * CELL, seed * 31 + px, 'rbpad');
+  }
+}
+// One blast, one hit on a crewed post (round 17): a blast is known by its game time and centre (`from`), or by its Set.
+function blastOnce(b, from, splashed) {
+  if (splashed instanceof Set) { if (splashed.has(b)) return false; splashed.add(b); return true; }
+  const k = G.t + ':' + (from ? Math.round(from.x) + ',' + Math.round(from.y) : '');
+  if (b.blastK === k) return false;
+  b.blastK = k; return true;
+}
 function damage(t, amount, wh, attacker, from, splashed) {
   if (!t.alive || G.remote) return;
+  if (attacker && G.log && !(G.log.pt && G.log.pt.combat)) ptCombat(t, attacker);   // (the playtest record's first combat, rank.js)
+  if (attacker && attacker.dropId && t.type === 'refinery') t.dropHit = { t: G.t, id: attacker.dropId, side: attacker.team };
   if (t.kind === 'spot') {   // a point on the ground: only a wall or gate standing there is hurt
     if (t.wall !== undefined) { if (G.wall[t.wall]) hitWall(t.wall, amount * (WARHEADS[wh].bld || 0)); if (!G.wall[t.wall]) t.alive = false; }
     return;
   }   // (a PvP guest's copy only shows the host's battle)
+  // A crewed post's crew (round 17): never hurt on their own. Direct fire, splash and fire that reach a crewman are the post's;
+  // a blast (splashed) counts once for the post however many of them, and the post itself, it reached (blastOnce: some splashes
+  // hit units only, others structures too); they fall only with it (kill, below: removed together).
+  if (t.inHouse && crewPost(t.inHouse)) {
+    const b = t.inHouse;
+    if (b.alive && (!splashed || blastOnce(b, from, splashed))) damage(b, amount, wh, attacker, from, splashed instanceof Set ? splashed : undefined);
+    return;
+  }
+  if (splashed && crewPost(t) && !blastOnce(t, from, splashed)) return;   // (its crew passed this blast on already)
   if (t.inHouse) {   // a soldier in a house: the house takes the hit, he only a share of it
-    const relay = !splashed || (splashed instanceof Set && !splashed.has(t.inHouse) && splashed.add(t.inHouse));
-    if (t.inHouse.alive && relay) damage(t.inHouse, amount, wh, attacker, from);
+    const relay = t.inHouse.kind === 'house' && (!splashed || (splashed instanceof Set && !splashed.has(t.inHouse) && splashed.add(t.inHouse)));
+    if (t.inHouse.alive && relay) damage(t.inHouse, amount, wh, attacker, from);   // (a crewed post takes its own hits)
     amount *= GARRISON_COVER;
     if (!t.alive) return;
   }
@@ -3995,6 +4135,7 @@ function damage(t, amount, wh, attacker, from, splashed) {
   const armor = armorOf(t);
   const mult = WARHEADS[wh][armor];
   if (!mult) return;
+  if (attacker && G.log && G.log.pt && G.log.pt.armor && typeof ptArmorHit === 'function') ptArmorHit(t, attacker, wh, amount * mult);   // (the rack comparison, rank.js)
   if (t.kind === 'span') {   // a bridge span: no side, no alarms
     t.hp -= amount * mult * (0.9 + Math.random() * 0.2); t.hitT = G.t;
     if (t.hp <= 0) breakSpan(t, attacker);
@@ -4119,7 +4260,9 @@ const KILL_BOUNTY = 0.1;   // share of a destroyed unit's or building's cost pai
 function kill(e, attacker, wh, from) {
   if (e.inHouse) leaveHouse(e);   // (falls in the doorway)
   e.alive = false;
+  if (e.kind === 'bld' && e.type === 'refinery') ptRefinery(e, attacker);   // (the playtest record, rank.js)
   if (e.flight && e.flight.strike) casLost(e);   // (a Close Air Support plane shot down)
+  if (e.flight && e.flight.key === 'supply') supplyLost(e);   // (a Supply plane shot down before its drop: income.js)
   const team = teamOf(e);
   if (e.cargo && e.cargo.length && e.def.apc && !G.remote && !WIPING) {   // an APC: some of those aboard get out of the wreck
     const n = e.cargo.length, out = apcEscape(e);
@@ -4137,9 +4280,11 @@ function kill(e, attacker, wh, from) {
     if (e.kind === 'unit') st.killed++; else st.bldKilled++;
     // Kill bounty (OpenRA's GivesBounty, owner 2026-12-01, both modes): the killer's side gets back a share of what it destroyed.
     // A sold building never comes here (no attacker). The host alone pays; a guest's credits arrive in a snapshot.
-    if (!G.remote && e.def.cost) { const n = Math.floor(e.def.cost * KILL_BOUNTY); G.teams[attacker.team].credits += n; if (n > 0) bountyText(attacker.team, e.x, e.y, n); }
+    // General Rank (rank.js genPays): none for units a command power made, nor for kills by command powers.
+    if (!G.remote && e.def.cost && (typeof genPays !== 'function' || genPays(e, attacker))) { const n = Math.floor(e.def.cost * KILL_BOUNTY); G.teams[attacker.team].credits += n; if (n > 0) bountyText(attacker.team, e.x, e.y, n); }
     if (attacker.kind === 'unit') { attacker.kills = (attacker.kills || 0) + 1; attacker.killWorth = (attacker.killWorth || 0) + (e.def.cost || 0); promote(attacker); }
   }
+  if (typeof genKill === 'function') genKill(e, attacker);   // (rank.js: General Rank XP, once per death)
   if (e.kind === 'unit' && e.def.deploys === 'cy' && team.isAI && typeof aiLog === 'function') aiLog(team, 'mcv lost', { why: aiMcvJob(e) });   // (ai.js: a computer's base moves)
   if (e.kind === 'bld' && e.sellT <= 0) {
     team.stats.bldLost++;
@@ -4148,8 +4293,8 @@ function kill(e, attacker, wh, from) {
     // Jets parked on a destroyed Airfield go with it; those in the air survive (see updateReserves).
     if (e.type === 'airfield' && !G.remote) for (const j of G.entities.filter((u) => u.alive && u.kind === 'unit' && u.home === e.id && u.as === 'landed' && !u.leaving)) kill(j, attacker, wh, from);
   }
-  // Owner's rule: a side whose last Tech Center falls (or is sold) loses every upgrade and must research them again.
-  if (e.kind === 'bld' && e.type === 'tech' && !G.remote && team.upgrades && Object.keys(team.upgrades).length && !hasBuilt(team, 'tech')) {
+  // Owner's 2026-11-17 rule (off since 2026-12-08, RESEARCH_KEEP): a side whose last Tech Center falls loses every upgrade.
+  if (!RESEARCH_KEEP && e.kind === 'bld' && e.type === 'tech' && !G.remote && team.upgrades && Object.keys(team.upgrades).length && !hasBuilt(team, 'tech')) {
     team.upgrades = {};
     notify(team, 'upgrade', 'Upgrades lost', 4);
   }
@@ -4158,6 +4303,7 @@ function kill(e, attacker, wh, from) {
   const seed = (Math.random() * 1e6) | 0;
   if (e.kind === 'unit') {
     team.stats.lost++;
+    if (e.type === 'mortar' && G.log && G.log.pt && G.log.pt.armor && typeof ptArm === 'function') { const S = ptArm(e.team); if (S) S.mortLost++; }   // (the rack comparison)
     if (e.cls === 'inf' && e.def.setup) {   // the MG Team: both men go down
       const ca = Math.cos(e.face), sa = Math.sin(e.face);
       for (const [f, sd] of [[3, -3], [-6, 6]]) ragdoll({ ...e, type: 'rifle', x: e.x + (f * ca - sd * sa) * INF_SCALE, y: e.y + (f * sa + sd * ca) * INF_SCALE }, wh, from);
@@ -4196,6 +4342,8 @@ function kill(e, attacker, wh, from) {
     }
     notify(team, 'lost', 'Unit lost', 4, e);
   } else {
+    // (its crew: walk out of a sold one; destroyed, the whole crew is lost with it, once (round 17: before, thrown out hurt))
+    if (crewPost(e) && !G.remote) { if (e.sellT > 0) ejectCrew(e, false); else for (const u of crewOf(e)) { u.hp = 0; kill(u, attacker, wh, from); } }
     for (let y = e.cy; y < e.cy + e.h; y++) for (let x = e.cx; x < e.cx + e.w; x++) if (G.bld[idx(x, y)] === e.id) G.bld[idx(x, y)] = 0;
     if (e.exitCell !== undefined) G.resv[e.exitCell] = 0;
     // The repair pad is painted into the ground: cover it with worn earth (the host's mark reaches a guest as an event).
@@ -4421,7 +4569,7 @@ function crewBailOut(e) {
   if (WIPING) return;   // a defeated side's wreckage leaves no survivors
   const c = nearestFreeCell(cellOfPos(Math.max(0, Math.min(WORLD - 1, e.x)), Math.max(0, Math.min(WORLD - 1, e.y))), 3);
   if (c < 0) return;
-  const p = cellCenter(c), u = addUnit('rifle', G.teams[e.team], p.x, p.y);
+  const p = cellCenter(c), u = addUnit(G.teams[e.team].faction === 'rebels' ? 'militia' : 'rifle', G.teams[e.team], p.x, p.y);
   u.face = u.tface = e.face;
   setGuard(u);
   return u;
@@ -4435,7 +4583,7 @@ function escapeSurvivors(b, sold) {
     const a = Math.random() * Math.PI * 2;
     const c = nearestFreeCell(cellOfPos(b.x + Math.cos(a) * b.w * CELL * 0.6, b.y + Math.sin(a) * b.h * CELL * 0.6), 4);
     if (c < 0) continue;
-    const p = cellCenter(c), u = addUnit(Math.random() < SURVIVOR_TECH ? 'technician' : 'rifle', team, p.x + (Math.random() - 0.5) * 8, p.y + (Math.random() - 0.5) * 8);
+    const p = cellCenter(c), u = addUnit(Math.random() < SURVIVOR_TECH ? 'technician' : team.faction === 'rebels' ? 'militia' : 'rifle', team, p.x + (Math.random() - 0.5) * 8, p.y + (Math.random() - 0.5) * 8);
     if (!sold) u.hp = Math.max(1, Math.round(u.maxHp * (0.25 + Math.random() * 0.25)));
     u.face = u.tface = a;
     setGuard(u);
@@ -4691,6 +4839,8 @@ function updateUnit(u, dt) {
     if (t && t.alive) fireWeapon(u, u.def.weapon, t, true);
   }
   if (u.rank >= VET.at.length) vetHeal(u, dt);
+  else if (u.cls === 'veh' && !G.remote && u.hp < u.maxHp && G.teams[u.team].upgrades) salvageHeal(u, dt);   // (Salvage Repairs; elite units keep their own faster mending)
+  if (u.def.command) carrierStep(u, dt);
   if (u.burnT > 0) { tickBurn(u, dt); if (!u.alive) return; }
   if (u.stance && G.t > u.stanceUntil) u.stance = null;   // quiet for a while: back on their feet
   u.moving = false;
@@ -4702,6 +4852,11 @@ function updateUnit(u, dt) {
   if (u.cls === 'air') { updateAir(u, dt); return; }
   if (u.order.type === 'repair') { updateRepairOrder(u, dt); followPath(u, dt); checkStuck(u, dt); return; }
   if (u.order.type === 'engineer') { updateEngineer(u, dt); if (u.alive) { followPath(u, dt); checkStuck(u, dt); } return; }
+  if (u.inHouse && u.inHouse.kind === 'bld') {   // crewed post: stays at it while it stands and is theirs
+    const b = u.inHouse;
+    if (b.alive && b.team === u.team) { if (u.order.type !== 'post' || u.order.target !== b) u.order = { type: 'post', target: b }; updatePostCrew(u, dt); return; }
+    leaveHouse(u); setGuard(u, u.x, u.y);
+  }
   if (u.inHouse) {   // garrisoned (village houses): fires from the windows until given another order
     if (u.order.type === 'garrison' && u.order.target === u.inHouse) { updateGarrison(u, dt); return; }
     const d = u.dest; leaveHouse(u);
@@ -4712,6 +4867,7 @@ function updateUnit(u, dt) {
   if (u.def.ferry && u.boarding && !u.unload) ferryTurn(u, dt);   // troops coming aboard: the ramp to the shore
   if (u.unload) updateUnload(u, dt);
   if (u.order.type === 'board') { updateBoard(u); if (u.alive) { followPath(u, dt); checkStuck(u, dt); } return; }
+  if (u.order.type === 'route') { updateRouteEnter(u); if (u.alive) { followPath(u, dt); checkStuck(u, dt); } return; }
   if (u.order.type === 'garrison') { updateEnterHouse(u); if (u.alive && !u.inHouse) { followPath(u, dt); checkStuck(u, dt); } return; }
   u.repairing = false;
   if (u.def.harvester) { updateHarvester(u, dt); followPath(u, dt); checkStuck(u, dt); return; }
@@ -4933,7 +5089,8 @@ function slideOut(u, t, w, dt) {
   if (u.cls === 'inf' && u.slideT === 0 && frontRank(u, t)) { u.slideT = SLIDE_MAX; return false; }   // the front rank opens fire where it stands
   u.slideT += dt;
   const want = Math.atan2(dy, dx);
-  let speed = u.def.speed * VET.speed[u.rank || 0] * (u.cls === 'inf' && u.stance === 'prone' ? CRAWL_SPEED : 1);
+  let speed = u.def.speed * VET.speed[u.rank || 0] * (u.cls === 'inf' && u.stance === 'prone' ? CRAWL_SPEED : 1)
+  if (u.def.scoot && G.t < (u.scootT || 0)) speed *= u.def.scoot.mul;   // a Mortar Truck making off after a round
   if (u.cls === 'veh') { u.face = turnToward(u.face, want, u.def.turn * dt); speed *= Math.max(0, Math.cos(angDiff(want, u.face))); }
   else u.face = want;
   speed *= slopeMul(u.x, u.y, Math.cos(u.cls === 'veh' ? u.face : want), Math.sin(u.cls === 'veh' ? u.face : want));
@@ -5332,7 +5489,7 @@ function updateRepairOrder(u, dt) {
       const team = G.teams[u.team], cost = Math.max(1, u.def.cost * 0.01);
       if (team.credits >= cost) {
         u.repairing = true; u.svcBroke = 0;
-        if ((u.repT = (u.repT || 0) + dt) >= 0.25) { u.repT = 0; team.credits -= cost; u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.02); }
+        if ((u.repT = (u.repT || 0) + dt * (1 + researchFx(team, u.type, 'repair'))) >= 0.25) { u.repT = 0; team.credits -= cost; u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.02); }
       } else {
         notify(team, 'funds', 'Insufficient funds', 30);
         // Out of money: an Ore Truck goes straight back to work (it is what brings money in), and
@@ -5367,7 +5524,7 @@ function rearmStep(u) {
   if (u.ammo < L.ammo) u.ammo++;
   else if ((u.aam || 0) < L.aam) u.aam = (u.aam || 0) + 1;
   else if ((u.guns || 0) < L.guns) u.guns = (u.guns || 0) + 1;
-  u.flares = u.def.flares || 0;
+  u.flares = flareMax(u);
 }
 // The Comanche's chain gun takes on tanks too once its missiles are spent: the same gun without `spareTanks`.
 function anyTarget(w) { return w.all || (w.all = Object.assign({}, w, { spareTanks: false, all: null })); }
@@ -5409,7 +5566,7 @@ const HELI_ALT = 20, JET_ALT = 30;
 // between the map's highest ground and the ground under it, so it cruises level just above the highest hill. The flight
 // code works on the plain height (u.altB, from 0 to JET_ALT); jetAbove adds the top-up after it runs (in full at JET_ALT,
 // less on the climb and descent, none landed), so everything drawn at its height follows (shots, lights, crashes, taps).
-const JET_HILL = 2.5;   // = look.js HILL_DRAW (the hills are drawn that many times as tall as G.hgt)
+const jetHill = () => (typeof mapHillDraw === 'function' ? mapHillDraw(G.mapId) : 2.5);   // = look.js HILL_DRAW (the hills are drawn that many times as tall as G.hgt; per map, maps.js)
 let hgtTopOf = null, hgtTop = 0;
 function hillTop() {
   const H = G.hgt;
@@ -5422,7 +5579,7 @@ function jetAbove(u, fly) {
   fly();
   const b = u.alt || 0, k = Math.max(0, Math.min(1, b / JET_ALT));
   u.altB = b;
-  u.alt = u.altD = b + (k > 0 ? Math.max(0, hillTop() - hgtAt(u.x, u.y, true)) * VK * JET_HILL * k : 0);
+  u.alt = u.altD = b + (k > 0 ? Math.max(0, hillTop() - hgtAt(u.x, u.y, true)) * VK * jetHill() * k : 0);
 }
 
 // Every aircraft has a home pad. New ones are based at whichever pad has the fewest aircraft,
@@ -5587,7 +5744,7 @@ function padRepair(u, dt) {
     const team = G.teams[u.team], cost = Math.max(1, u.def.cost * 0.01);
     if (team.credits >= cost) {
       u.repairing = true;
-      if ((u.repT = (u.repT || 0) + dt) >= 0.25) { u.repT = 0; team.credits -= cost; u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.02); }
+      if ((u.repT = (u.repT || 0) + dt * (1 + researchFx(team, u.type, 'repair'))) >= 0.25) { u.repT = 0; team.credits -= cost; u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.02); }
     } else notify(team, 'funds', 'Insufficient funds', 30);
   }
 }
@@ -5612,7 +5769,7 @@ function updateAir(u, dt) {
     if (u.roll > 0) { rollOut(u, dt); return; }   // still braking down the runway after touchdown
     u.alt = 0; u.speedCur = 0;
     if (Math.abs(angDiff(0, u.face)) > 0.02) u.face = turnToward(u.face, 0, 3 * dt);   // taxi round to face the way parked jets do
-    u.rt += dt;
+    u.rt += dt * (1 + researchFx(G.teams[u.team], u.type, 'rearm'));
     if (!airFull(u) && u.rt >= (jet ? 3.4 : 0.5)) { rearmStep(u); u.rt = 0; }   // a jet takes about 20 s to rearm fully
     // Ground crews patch up damage at the same rate and price as structure repairs: 2% of its
     // health every quarter second for 1% of its price, so a full repair costs half the price.
@@ -5666,7 +5823,7 @@ function updateAir(u, dt) {
       return;
     }
     // No pad: limp back to base and rearm slowly in the air.
-    u.rt += dt;
+    u.rt += dt * (1 + researchFx(G.teams[u.team], u.type, 'rearm'));
     if (u.rt > 6) { while (!airFull(u)) rearmStep(u); u.rt = 0; u.rearming = false; }
     const home = buildingsOf(u.team)[0] || u;
     if (jet) orbit(u, home.x, home.y, dt); else flyHeli(u, home.x, home.y, dt);
@@ -6088,6 +6245,216 @@ function apcEscape(e) {
   }
   return n;
 }
+// ---------------------------------------------------------------------------
+// Hidden Routes (Rebels, PROTOTYPE: local branch only, release hold)
+// ---------------------------------------------------------------------------
+// A Rebel side's first two Route Posts (by id) are a linked pair. Infantry and light vehicles sent to one (commandRoute) walk up
+// and go in, as soldiers climb into an APC (climbIn): each is kept as plain data (type, health, rank, kills) and its entity
+// ends (alive = false, not a loss). Those who go in within ROUTE_GATHER s of each other, up to ROUTE.room (vehicles count
+// ROUTE.veh), leave together; ROUTE.delay s later they come out round the other post, one per free cell, and the pair cannot be
+// used again until ROUTE.cool s after they left (units sent meanwhile wait by the post). Everything lives in team.route, plain
+// data with post ids, so it saves; only the side that simulates runs it (not an online guest's copy, which sees the units
+// vanish and appear through the snapshots, as with an APC; replays are snapshots too).
+// Each record leaves team.route exactly once: made again as a unit (routeEmerge) or counted lost (routeLose). The cases:
+//   exit post destroyed while they are underground: they turn back and come out of the entrance ROUTE.delay / 2 s later;
+//   entrance destroyed while gathering: those inside leave at once for the exit;
+//   exit blocked (no free, unoccupied cell within 2 of the post): those who fit come out, the rest wait; after ROUTE.hold s
+//     they turn back to the entrance (ROUTE.delay s). Back at the entrance they wait there for room for as long as it stands;
+//   both posts gone (or the side beaten) with units inside: they are lost (team.stats.lost).
+const ROUTE_GATHER = 1.2;
+const routeOf = (team) => team.route || (team.route = { ready: 0, gather: null, transit: [] });
+const routePost = (id) => { const b = G.byId.get(id); return b && b.alive && b.kind === 'bld' && b.def.route && b.sellT <= 0 ? b : null; };
+const routeSlots = (u) => (u.cls === 'veh' ? ROUTE.veh : 1);
+// Who can use a route: infantry and light, unarmoured-carrier ground vehicles (not Ore Trucks, MCVs, Outposts, ships, APCs).
+const routeUnit = (u) => !!u && u.kind === 'unit' && u.alive && !u.def.scripted && !u.inHouse && (u.cls === 'inf' ||
+  (u.cls === 'veh' && u.def.armor === 'light' && !u.def.naval && !u.def.harvester && !u.def.deploys && !u.def.apc && !u.def.ferry && !u.def.noRoute && u.type !== 'mcv'));   // (noRoute: the Radar Truck, first test)
+// The other post of the pair (the side's first two, by id), or null.
+function routePartner(team, p) {
+  const posts = buildingsOf(team.id).filter((b) => b.def.route && !b.fwd && b.sellT <= 0).sort((a, b) => a.id - b.id).slice(0, 2);
+  if (posts.length < 2 || !posts.includes(p)) return null;
+  return posts[0] === p ? posts[1] : posts[0];
+}
+function routeStatus(team, p) {
+  if (!routePartner(team, p)) return 'Route Post: build a second one to open the route';
+  const R = routeOf(team), g = R.gather, tr = (R.transit || [])[0];
+  if (tr && tr.blocked) return 'Route exit blocked';
+  if (tr) { const a = Math.max(0, Math.ceil(tr.at - G.t)); return tr.back ? `Route: units turning back, ${a} s` : `Route: units in transit, out in ${a} s`; }
+  if (g) return `Route: gathering, ${g.used !== undefined ? g.used : g.units.reduce((s, r) => s + r.slots, 0)} of ${ROUTE.room} places`;
+  const w = Math.ceil((R.ready || 0) - G.t);
+  return w > 0 ? `Route recharging: ${w} s` : 'Route ready';
+}
+// What the owner of a route sees of it on another phone (netcore sends it to that player only): the recharge, the gather and
+// each transfer by times, ends and counts. Never the units themselves (their kinds, health, ranks), and never to anyone else.
+function routeView(team) {
+  const R = team.route;
+  if (!R) return null;
+  return { ready: R.ready || 0, gather: R.gather ? { from: R.gather.from, to: R.gather.to, used: R.gather.units.reduce((s, r) => s + r.slots, 0), until: R.gather.until } : null,
+    transit: R.transit.map((tr) => ({ from: tr.from, to: tr.to, at: tr.at, back: !!tr.back, n: tr.units.length, blocked: tr.blocked || 0 })) };
+}
+// A spot for a Route Post: every cell uncovered by the side, and no enemy structure within ROUTE.clear cells.
+function routeSpotOk(team, cx, cy, d) {
+  const fog = G.fog[team.id];
+  for (let y = cy; y < cy + d.h; y++) for (let x = cx; x < cx + d.w; x++) if (!fog[idx(x, y)]) return false;
+  const R = ROUTE.clear;
+  for (const b of G.entities) if (b.alive && b.kind === 'bld' && hostile(b.team, team.id) &&
+    cx < b.cx + b.w + R && cx + d.w + R > b.cx && cy < b.cy + b.h + R && cy + d.h + R > b.cy) return false;
+  return true;
+}
+// Units selected, your own Route Post tapped: they go to it and in (when the route is ready).
+function commandRoute(units, p) {
+  if (!p || !p.alive || p.kind !== 'bld' || !p.def.route) return;
+  const team = G.teams[p.team], go = units.filter((u) => u.team === p.team && routeUnit(u));
+  if (!go.length) return;
+  if (!routePartner(team, p)) { say(team.id, 'Build a second Route Post to open the route'); return; }
+  const R = routeOf(team), rid = R.ord = (R.ord || 0) + 1;   // (one number per order: the capped gather waits for its own squad)
+  for (const u of go) {
+    u.order = { type: 'route', target: p, rid }; u.target = null; u.staged = false; u.defending = false; u.homeward = false; u.assisting = false; takeOver(u, 'move');
+    goTo(u, p.x, p.y);
+  }
+  if (G.t < routeOf(team).ready) say(team.id, routeStatus(team, p));
+}
+function updateRouteEnter(u) {
+  const p = u.order.target, team = teamOf(u);
+  if (!p || !p.alive || p.team !== u.team || !routeUnit(u)) { setGuard(u, u.x, u.y); return; }
+  const q = routePartner(team, p);
+  if (!q) { setGuard(u, u.x, u.y); return; }
+  const d = Math.hypot(p.x - u.x, p.y - u.y), settled = !u.dest && !u.needPath, reach = CELL * (Math.max(p.w, p.h) / 2 + 1.2);
+  const near = (settled || (ROUTE.stuck && u.stuckN >= 1)) && d < reach + CELL * 1.5;
+  if (d < reach || (near && routeLineClear(u, p))) { routeEnter(team, u, p, q); return; }   // (not in yet: waits by the post)
+  // Close but behind something (another building, a wall, two buildings touching at a corner): walk round to a free cell beside the post
+  // it can reach (path-finding to the post's centre can end in a pocket like that). At most every 2 s; walled in, it finds none and stays.
+  // (along the search's own steps, cell centre to cell centre: a straight hop can catch on a building's corner)
+  if (near && G.t >= (u.routeSideT || 0)) { u.routeSideT = G.t + 2; const way = routeSideWay(u, p); if (way) { u.dest = way[way.length - 1]; u.path = way; u.pathIdx = 0; u.needPath = false; u.stuckN = 0; return; } }
+  if (settled || (u.dest && Math.hypot(u.dest.x - p.x, u.dest.y - p.y) > reach)) goTo(u, p.x, p.y);
+}
+// The way to the nearest free cell touching the post (its sides or corners) that the unit can walk to: 4-way steps over free cells,
+// within 8 cells of the post, at most 600 cells looked at. The cell centres along it, or null when there is none.
+function routeSideWay(u, p) {
+  const s = cellOfPos(u.x, u.y), from = new Map([[s, -1]]), q = [s], mx = p.cx + p.w / 2, my = p.cy + p.h / 2;
+  for (let i = 0; i < q.length && i < 600; i++) {
+    const c = q[i], x = cellX(c), y = cellY(c);
+    if (c !== s && x >= p.cx - 1 && x <= p.cx + p.w && y >= p.cy - 1 && y <= p.cy + p.h) {
+      const way = []; for (let k = c; k !== s; k = from.get(k)) way.unshift(cellCenter(k));
+      return way;
+    }
+    for (const [dx, dy] of DIRS8.slice(0, 4)) {
+      const nx = x + dx, ny = y + dy;
+      if (!inMap(nx, ny) || Math.abs(nx + 0.5 - mx) > 8 || Math.abs(ny + 0.5 - my) > 8) continue;
+      const n = idx(nx, ny);
+      if (!from.has(n) && freeCell(n)) { from.set(n, c); q.push(n); }
+    }
+  }
+  return null;
+}
+// The guard on entering from beyond normal reach (a unit settled by the post, or with the stuck rule one wedged there): nothing that
+// blocks movement (a building other than the post, a wall, a cliff, water) on the straight line from the unit to the post's edge, so a unit
+// held behind an obstacle, or walled in, is not let in through it (round 10; before, a settled one was, under A as well).
+function routeLineClear(u, p) {
+  // (to the nearest point of the post's footprint, not its centre: a unit by one of its corners has another building on the line to the centre)
+  const x0 = p.cx * CELL + 1, y0 = p.cy * CELL + 1, tx = Math.min(Math.max(u.x, x0), x0 + p.w * CELL - 2), ty = Math.min(Math.max(u.y, y0), y0 + p.h * CELL - 2);
+  const dx = tx - u.x, dy = ty - u.y, n = Math.ceil(Math.hypot(dx, dy) / (CELL / 4));
+  for (let i = 1; i < n; i++) {
+    const c = cellOfPos(u.x + dx * i / n, u.y + dy * i / n);
+    if (G.bld[c] === p.id) return true;   // (reached the post's own cells)
+    if (G.block[c] || G.bld[c] || (G.wallN && softBlocks(c))) return false;
+  }
+  return true;
+}
+function routeEnter(team, u, p, q) {
+  const R = routeOf(team);
+  if (G.t < R.ready) return false;
+  let g = R.gather;
+  if (g && g.from !== p.id) return false;   // a group is gathering at the other end
+  const used = g ? g.units.reduce((s, r) => s + r.slots, 0) : 0;
+  if (used + routeSlots(u) > ROUTE.room) return false;
+  if (!g) g = R.gather = { from: p.id, to: (typeof genRouteExit === 'function' ? genRouteExit(team, q) : q).id, units: [], until: 0, t0: G.t, rid: u.order.rid || 0 };   // (a Forward Exit: rank.js)
+  g.units.push({ type: u.type, hp: u.hp, rank: u.rank || 0, kills: u.kills || 0, kw: u.killWorth || 0, born: u.born, slots: routeSlots(u), gen: !!u.gen, hitT: u.hitT, shotAt: u.shotAt });
+  g.until = G.t + ROUTE_GATHER;
+  u.alive = false;   // underground (made again when it comes out); not a loss
+  hooks.sfx('place', p.x, p.y);
+  return true;
+}
+function routeLose(team, units) {
+  if (!units.length) return;
+  team.stats.lost += units.length;
+  notify(team, 'routeLost', units.length === 1 ? 'Unit lost in the route' : `${units.length} units lost in the route`, 3);
+  units.length = 0;
+}
+// The capped gather (ROUTE.wait > 0): squad mates still worth waiting for. Units of the same route order as the first one in, still
+// ordered to this post, able to use the route, that fit in the room left, and near enough to reach the post (straight line, at their
+// speed) before the cap runs out. A unit given another order, killed, too slow or too far is not waited for. Another order's units
+// that walk up meanwhile still join while there is room, but the group does not wait for the rest of that order.
+function routeWaiting(team, g) {
+  const p = routePost(g.from); if (!p || !g.rid) return 0;
+  const left = ROUTE.room - g.units.reduce((s, r) => s + r.slots, 0), end = g.t0 + ROUTE.wait;
+  let n = 0;
+  for (const u of unitsOf(team.id)) {
+    if (u.order.type !== 'route' || u.order.target !== p || u.order.rid !== g.rid || !routeUnit(u) || routeSlots(u) > left) continue;
+    const sp = u.def.speed * VET.speed[u.rank || 0], reach = CELL * (Math.max(p.w, p.h) / 2 + 1.2);
+    if (sp > 0 && (Math.hypot(p.x - u.x, p.y - u.y) - reach) / sp <= end - G.t) n++;
+  }
+  return n;
+}
+// A free, unoccupied ground cell within 2 of the post's footprint (the first found, ring by ring), or -1.
+function routeExitCell(b, taken) {
+  for (let r = 1; r <= 2; r++) for (let y = b.cy - r; y < b.cy + b.h + r; y++) for (let x = b.cx - r; x < b.cx + b.w + r; x++) {
+    if (!inMap(x, y) || (x >= b.cx - r + 1 && x < b.cx + b.w + r - 1 && y >= b.cy - r + 1 && y < b.cy + b.h + r - 1)) continue;   // (the ring only)
+    const c = idx(x, y);
+    if (taken.has(c) || !freeCell(c) || G.terr[c] === 4) continue;
+    taken.add(c);
+    return c;
+  }
+  return -1;
+}
+function routeEmerge(team, b, r, c) {
+  const p = cellCenter(c), u = addUnit(r.type, team, p.x, p.y);
+  if (r.gen) u.gen = true; else team.stats.units--;   // (counted when it was trained; a power's militia never was: rank.js)
+  u.hp = Math.min(u.maxHp, r.hp); u.rank = r.rank || 0; u.kills = r.kills || 0; u.killWorth = r.kw || 0; u.born = r.born;
+  if (r.hitT != null) u.hitT = r.hitT; if (r.shotAt != null) u.shotAt = r.shotAt;   // (Salvage Repairs: the wait goes on underground)
+  u.face = u.tface = Math.atan2(p.y - b.y, p.x - b.x);
+  u.outT = G.t; u.outX = b.x; u.outY = b.y; u.routeOut = G.t;   // (drawn coming up out of the post: art.js drawUnit; routeOut: the computer sends them on, ai.js aiRoute)
+  setGuard(u, p.x, p.y); u.staged = false;
+  return u;
+}
+function updateRoutes(team) {
+  const R = team.route;
+  if (team.out) { for (const tr of R.transit) routeLose(team, tr.units); if (R.gather) routeLose(team, R.gather.units); R.transit = []; R.gather = null; return; }
+  const g = R.gather;
+  if (g) {
+    const from = routePost(g.from), to = routePost(g.to), used = g.units.reduce((s, r) => s + r.slots, 0);
+    // A: closes ROUTE_GATHER s after the last one in. B (ROUTE.wait): closes when full, at the cap (ROUTE.wait s after the first one
+    // in), or as soon as no squad mate of that order is still on the way.
+    const close = !ROUTE.wait || !g.t0 ? G.t >= g.until : G.t >= g.t0 + ROUTE.wait || !routeWaiting(team, g);
+    if (used >= ROUTE.room || close || !from || !to) {
+      R.gather = null;
+      if (!from && !to) routeLose(team, g.units);
+      else if (!to) R.transit.push({ from: g.to, to: g.from, at: G.t, units: g.units, back: true, blocked: 0 });   // the exit went: out where they went in
+      else { R.transit.push({ from: g.from, to: g.to, at: G.t + ROUTE.delay, units: g.units, back: false, blocked: 0 }); R.ready = G.t + ROUTE.cool; to.routeIn = G.t + ROUTE.delay; }   // (routeIn: art.js drawRouteCanopy's cue)
+    }
+  }
+  for (let i = R.transit.length - 1; i >= 0; i--) {
+    const tr = R.transit[i];
+    if (G.t < tr.at) continue;
+    const exit = routePost(tr.to), back = routePost(tr.from);
+    if (!exit) {
+      if (back) { Object.assign(tr, { from: tr.to, to: tr.from, at: G.t + ROUTE.delay / 2, back: true, blocked: 0 }); back.routeIn = tr.at; notify(team, 'routeBack', 'Route exit lost: units turning back', 3); }
+      else { routeLose(team, tr.units); R.transit.splice(i, 1); }
+      continue;
+    }
+    const taken = new Set();
+    for (const e of G.entities) if (e.alive && e.kind === 'unit' && !isAirborne(e) && Math.abs(e.x - exit.x) < CELL * 5 && Math.abs(e.y - exit.y) < CELL * 5) taken.add(cellOfPos(e.x, e.y));
+    let n = 0;
+    while (tr.units.length) {
+      const c = routeExitCell(exit, taken);
+      if (c < 0) break;
+      routeEmerge(team, exit, tr.units.shift(), c); n++;
+    }
+    if (n) { hooks.sfx('place', exit.x, exit.y); notify(team, 'routeOut', tr.back ? 'Units back from the route' : 'Reinforcements through the route', 2, exit); }
+    if (!tr.units.length) { R.transit.splice(i, 1); continue; }
+    if (!tr.blocked) { tr.blocked = G.t; notify(team, 'routeBlocked', 'Route exit blocked', 4, exit); }
+    else if (!tr.back && back && G.t - tr.blocked > ROUTE.hold) { Object.assign(tr, { from: tr.to, to: tr.from, at: G.t + ROUTE.delay, back: true, blocked: 0 }); back.routeIn = tr.at; notify(team, 'routeBack', 'Route exit blocked: units turning back', 3); }
+  }
+}
 // Air Assault: the side's idle infantry by a Barracks, as even a mix of kinds as there is, up to a transport's load.
 // prefer (the computer's personalities): kinds taken more than once a round, e.g. { rifle: 3 }.
 function assaultCrew(team, bar, n, prefer) {
@@ -6203,10 +6570,11 @@ function clampAir(u) { u.x = Math.max(8, Math.min(WORLD - 8, u.x)); u.y = Math.m
 
 // --- Airfield support powers ---------------------------------------------------
 // A power with `upgrade` (Close Air Support) is only there once that Tech Center upgrade is researched; it charges from then on.
-const hasPower = (team, key) => !POWERS[key].upgrade || hasUpgrade(team, POWERS[key].upgrade);
-function powerReady(team, key) { return hasBuilt(team, 'airfield') && hasPower(team, key) && (team.powers[key] || 0) >= POWERS[key].charge; }
+// General Rank (rank.js genPowerOk): a power in the side's tree only once bought; the new powers charge from their own building (powerBase).
+const hasPower = (team, key) => genPowerOk(team, key);
+function powerReady(team, key) { return powerBase(team, key) && hasPower(team, key) && (team.powers[key] || 0) >= POWERS[key].charge; }
 // How many close air support planes fly in: the highest tier researched (cas1 to cas3).
-const casPlanes = (team) => hasUpgrade(team, 'cas3') ? 3 : hasUpgrade(team, 'cas2') ? 2 : 1;
+const casPlanes = (team) => genActive(team) && genPowerNode(team, 'cas') ? powerTierOf(team, 'cas') : hasUpgrade(team, 'cas3') ? 3 : hasUpgrade(team, 'cas2') ? 2 : 1;   // (the Allies: Air Strike I-III)
 // Close Air Support shot down (owner, 2026-11-22, both modes): when every plane of a strike is shot down (none flies home), the
 // power takes CAS_LOST_PEN seconds longer to charge (240 s becomes 360 s from the launch). team.powerPen[key]: the extra
 // seconds this charge carries (the sidebar shows the bar over the longer time); cleared when it is ready or used.
@@ -6221,9 +6589,8 @@ function casLost(u) {
   say(team.id, 'Air support lost: it will take longer to be ready');
 }
 function updatePowers(team, dt) {
-  if (!hasBuilt(team, 'airfield')) return;
   for (const [key, p] of Object.entries(POWERS)) {
-    if (!hasPower(team, key)) continue;
+    if (!powerBase(team, key) || !hasPower(team, key)) continue;
     if ((team.powers[key] || 0) >= p.charge) continue;
     team.powers[key] = Math.min(p.charge, (team.powers[key] || 0) + dt * (team.low ? 0.5 : 1));
     if (team.powers[key] >= p.charge) { notify(team, 'pw' + key, p.ready, 1); if (team.powerPen) delete team.powerPen[key]; }
@@ -6232,22 +6599,34 @@ function updatePowers(team, dt) {
 // The plane takes off from behind its own base and flies straight over the target.
 function launchPower(team, key, x, y) {
   if (!powerReady(team, key)) return false;
-  team.powers[key] = 0;
+  if (key === 'sweep') { if (!(x >= 0 && y >= 0 && x < WORLD && y < WORLD)) return false; team.powers[key] = 0; launchSweep(team, x, y); return true; }   // (Round 12 research power)
+  if (POWERS[key].fac) { if (!genLaunch(team, key, x, y)) return false; team.powers[key] = 0; ptPower(team, key); ptStrike(team, key, x, y); return true; }   // (General Rank's own powers: rank.js)
+  team.powers[key] = 0; ptPower(team, key); ptStrike(team, key, x, y);   // (the playtest record, rank.js; ptStrike: a strike at a bridge)
   const type = key === 'spy' ? 'spyplane' : key === 'para' ? 'transport' : key === 'cas' ? CAS_PLANE[team.faction] : 'bomber';
   const hx = (team.start.cx + 0.5) * CELL, hy = (team.start.cy + 0.5) * CELL;
   const a = Math.atan2(y - hy, x - hx), back = Math.hypot(x - hx, y - hy) + 260;
   // With the Airborne division upgrade (para2) a second transport flies alongside, 70 px to one side and a little behind.
   // Close air support: 1 to 3 planes by tier, the lead in the middle and the others 60 px to either side, a little behind; each works its own part of the area.
-  const planes = key === 'para' && hasUpgrade(team, 'para2') ? [0, 1] : key === 'cas' ? [0, 1, 2].slice(0, casPlanes(team)) : [0];
-  const strike = key === 'cas' ? { team: team.id, n: planes.length, lost: 0 } : null;   // (casLost: all shot down, a longer recharge)
+  // General Rank bombers (rank.js): the Allies' Heavy Bombing Run along a marked corridor; the Soviets' Carpet Bombing, two bombers over a marked area.
+  const BP = key === 'bomb' && genActive(team) && genPowerNode(team, 'bomb') ? (team.faction === 'soviets' ? 'carpet' : 'corridor') : null;
+  const planes = key === 'para' && hasUpgrade(team, 'para2') ? [0, 1] : key === 'cas' ? [0, 1, 2].slice(0, casPlanes(team)) : BP === 'carpet' ? [0, 1] : [0];
+  const strike = key === 'cas' ? { team: team.id, n: planes.length, lost: 0, x, y, wr: 0 } : null;   // (x, y, wr: the warning ring, POWERS.cas.warn)   // (casLost: all shot down, a longer recharge)
   if (team.powerPen) delete team.powerPen[key];
   for (const i of planes) {
-    const cas = key === 'cas', side = cas ? [0, 60, -60][i] : i ? 70 : 0, lag = cas ? (i ? 45 : 0) : i ? 50 : 0, nx = -Math.sin(a) * side, ny = Math.cos(a) * side;
+    const cas = key === 'cas', side = cas ? [0, 60, -60][i] : BP === 'carpet' ? [-45, 45][i] : i ? 70 : 0, lag = cas ? (i ? 45 : 0) : i ? 50 : 0, nx = -Math.sin(a) * side, ny = Math.cos(a) * side;
     const u = addUnit(type, team, x + nx - Math.cos(a) * (back + lag), y + ny - Math.sin(a) * (back + lag));
     u.face = u.tface = a; u.alt = JET_ALT; u.as = 'fly';
     u.order = { type: 'flight' };
     u.flight = { key, tx: x + nx, ty: y + ny, done: false, bombs: 0, bombT: 0 };
+    if (BP) { const C = POWERS.bomb[BP], len = BP === 'carpet' ? C.r * 2 : C.len; Object.assign(u.flight, { n: C.bombs, from: -len / 2, gap: len / C.bombs / u.def.speed }); }
     if (cas) Object.assign(u.flight, { ax: x + nx, ay: y + ny, pass: 0, msl: u.def.msl.ammo, fired: 0, mslT: 0, gunDone: false, phase: 'in', strike });
+    // (the ring: what the plane may pick, POWERS.cas.r round its part of the area, and the gun's rounds walked up to half its walk past
+    // that target and their blast, and half a cell for the target's size)
+    if (cas) strike.wr = Math.max(strike.wr, Math.ceil(Math.abs(side) + POWERS.cas.r + u.def.gun.walk / 2 + u.def.gun.splash + CELL / 2));
+  }
+  if (BP) {   // the target cue, from now until the bombs fall
+    const C = POWERS.bomb[BP], eta = Math.max(C.warn, (Math.hypot(x - hx, y - hy) + 260 - (BP === 'carpet' ? C.r : C.len / 2)) / UNIT_DEFS.bomber.speed);
+    genWarn(team, BP === 'carpet' ? { shape: 'circle', x, y, r: C.r, life: eta + 2, lead: eta, say: 'Warning: bombers incoming' } : { shape: 'line', x, y, a, len: C.len, wid: C.wid, life: eta + 2, lead: eta, say: 'Warning: bombers incoming' });
   }
   return true;
 }
@@ -6295,19 +6674,33 @@ function updateCas(u, dt) {
   u.x += Math.cos(u.face) * d.speed * dt; u.y += Math.sin(u.face) * d.speed * dt;
   past = (u.x - f.ax) * Math.cos(u.face) + (u.y - f.ay) * Math.sin(u.face);
   if (f.phase === 'in' && !G.remote) {
+    // The A/B warning (POWERS.cas.warn, off by default): a ring over the whole area the strike's planes can hit, warn s before the first
+    // shot. Each plane of the strike works out how soon it could fire on its first run: missiles at a vehicle or building within the ring
+    // once it is within the missiles' range of its part of the area, the gun at anything within the gun's; at the latest warn s before it
+    // is over its part. (Never later than warn s; earlier when something inside the ring is still on its way into the area.) The
+    // first to come within warn s puts the ring down (sooner than warn s when the flight is shorter: at once).
+    const S = f.strike;
+    if (P.warn && S && !S.warnT && !f.pass) {
+      // (it looks for targets only once within the missiles' range of its part of the area: then missiles at once, the gun when in range)
+      const look = Math.max(0, -past - d.msl.range) / d.speed; let eta = -past / d.speed;
+      // (anything already inside the ring counts: a column walking into the area would otherwise be found too late for the full warn s)
+      for (const e of casFoes(u, S.x, S.y, S.wr)) eta = Math.min(eta, e.kind === 'bld' || e.cls === 'veh' ? look : Math.max(look, (Math.hypot(e.x - u.x, e.y - u.y) - d.gun.range) / (d.speed + (e.kind === 'unit' ? e.def.speed || 0 : 0))));   // (a unit may be walking toward it)
+      if (eta <= P.warn) { const lead = Math.max(0, eta); S.warnT = G.t; S.warnLead = lead;
+        genWarn(teamOf(u), { shape: 'circle', x: S.x, y: S.y, r: S.wr, life: lead + 1.5, lead, say: 'Warning: air strike incoming' }); }
+    }
     const foes = past > -d.msl.range && past < 40 ? casFoes(u, f.ax, f.ay, P.r) : null;
     // Missiles: perPass a run, at targets ahead of it, a different one each where it can.
     if (foes && f.msl > 0 && f.fired < d.msl.perPass && (f.mslT -= dt) <= 0) {
       const ahead = foes.filter((e) => Math.abs(angDiff(u.face, Math.atan2(e.y - u.y, e.x - u.x))) < 1.1 && Math.hypot(e.x - u.x, e.y - u.y) <= d.msl.range);
       const shot = f.shot || (f.shot = []);
       const t = casPick(u, ahead.filter((e) => e.kind === 'bld' || e.cls === 'veh'), new Set(shot.map((id) => G.byId.get(id)).filter(Boolean)));
-      if (t) { fireWeapon(u, d.msl, t); f.msl--; f.fired++; f.mslT = d.msl.rof; shot.push(t.id); if (shot.length > 6) shot.shift(); }
+      if (t) { fireWeapon(u, d.msl, t); f.msl--; f.fired++; f.mslT = d.msl.rof; shot.push(t.id); if (shot.length > 6) shot.shift(); if (S && !S.shotT) S.shotT = G.t; }
     }
     // The gun: one run a pass, at the best target nearly dead ahead and within reach.
     if (foes && !f.gunDone && !u.strafe) {
       const ahead = foes.filter((e) => { const dd = Math.hypot(e.x - u.x, e.y - u.y); return dd <= d.gun.range && dd > 40 && Math.abs(angDiff(u.face, Math.atan2(e.y - u.y, e.x - u.x))) < CAS_AHEAD; });
       const t = casPick(u, ahead);
-      if (t) { startStrafe(u, t); f.gunDone = true; }
+      if (t) { startStrafe(u, t); f.gunDone = true; if (S && !S.shotT) S.shotT = G.t; }
     }
   }
   if (f.phase === 'in' && past > CAS_OUT) {
@@ -6324,27 +6717,33 @@ function updateFlight(u, dt) {
   const past = (u.x - f.tx) * ca + (u.y - f.ty) * sa;   // distance flown beyond the target
   if (f.key === 'spy' && !f.done && past >= 0) {
     f.done = true;
-    revealCircle(f.tx / CELL, f.ty / CELL, POWERS.spy.reveal, G.fog[u.team]);
+    revealCircle(f.tx / CELL, f.ty / CELL, spyReveal(G.teams[u.team]), G.fog[u.team]);
+  } else if (f.key === 'spy' && !f.done && past > -640 && spyReveal(G.teams[u.team]) > POWERS.spy.reveal) {
+    revealCircle(u.x / CELL, u.y / CELL, 4, G.fog[u.team]);   // (Forward Observers: the run in)
+  } else if (f.key === 'supply' && !f.done && past >= -8) {   // (a Supply Drop Pad's plane over its pad: income.js)
+    f.done = true;
+    supplyDrop(u);
   } else if (f.key === 'para' && !f.done && past >= -8) {
     f.done = true;
     dropTroops(u, f.tx, f.ty);
-  } else if (f.key === 'bomb' && f.bombs < POWERS.bomb.bombs && past >= -90) {
+  } else if (f.key === 'bomb' && f.bombs < (f.n || POWERS.bomb.bombs) && past >= (f.from !== undefined ? f.from : -90)) {   // (General Rank patterns: n bombs from `from`, gap s apart)
     f.bombT -= dt;
     if (f.bombT <= 0) {
-      f.bombT = 0.085; f.bombs++;
+      f.bombT = f.gap || 0.085; f.bombs++;
       G.projectiles.push({ kind: 'bomb', team: u.team, from: u, w: POWERS.bomb.bomb, tx: u.x, ty: u.y, x: u.x, y: u.y - JET_ALT, z: JET_ALT, t: 0, dur: 0.55 });
     }
   }
   if (past > 600) u.alive = false;   // flown off: gone without a wreck
 }
 function dropTroops(plane, x, y) {
-  const team = G.teams[plane.team], squad = POWERS.para.squad[team.faction];
+  const team = G.teams[plane.team], squad = paraSquad(team);   // (General Rank tiers: rank.js)
   squad.forEach((type, i) => {
     const a = i / squad.length * Math.PI * 2, r = squad.length > 8 ? 22 : 16;
     const c = nearestFreeCell(cellOfPos(x + Math.cos(a) * r, y + Math.sin(a) * r), 5);
     if (c < 0) return;
     const p = cellCenter(c), u = addUnit(type, team, p.x + (Math.random() - 0.5) * 8, p.y + (Math.random() - 0.5) * 8);
-    u.chute = 1.3 + i * 0.14;
+    u.chute = 1.3 + i * 0.14; u.gen = true;   // (made by a power: no XP or bounty for killing them, rank.js)
+    if (team.ptDropN) u.dropId = team.ptDropN;   // (which drop: the playtest record, rank.js ptRefinery)
     setHunt(u); u.raider = true;   // once down, they wreck the nearest structures, one after another
   });
 }
@@ -6390,11 +6789,22 @@ function updateBuilding(b, dt) {
   }
   // (Power plant smoke: plantSmoke. Fire and smoke on damaged structures: structureDamageFx.)
   if (b.def.camo) b.exposed = b.buildT < 1 || (b.revealT = Math.max(0, (b.revealT || 0) - dt)) > 0;   // seen while going up, then only when it gives itself away
+  if (b.def.crew) {   // a crewed post: its crew fire (updatePostCrew); here it is manned, turns its rack and watches for enemies close by
+    if (b.buildT < 1) return;
+    if (!b.manned && !G.remote) manPost(b);
+    if (b.aimT > G.t) b.tface = turnToward(b.tface, b.aimA, 5 * dt);
+    if ((b.think -= dt) <= 0) {
+      b.think = 0.3;
+      if (b.def.camo) for (const e of G.entities) if (e.alive && e.kind === 'unit' && hostile(e.team, b.team) && !isAirborne(e) && Math.hypot(e.x - b.x, e.y - b.y) < CAMO_DETECT) { b.revealT = CAMO_REVEAL; break; }
+    }
+    return;
+  }
   const w = b.def.weapon;
   if (!w || b.buildT < 1) return;
   tickBurst(b, dt);
   b.cd = Math.max(0, b.cd - dt);
   if (w.needsPower && team.low) return;
+  if (b.supT > G.t) return;   // (Electronic Suppression, rank.js)
   b.think -= dt;
   if (b.think <= 0) {
     b.think = 0.3;
@@ -6422,7 +6832,7 @@ function flameBurn(b, w, t, dt) {
   if (b.burnT < 0) b.burnT = 0;
   const len = Math.hypot(t.x - b.x, t.y - b.y);
   if (len > w.range + 12 || G.t - (b.shotAt == null ? -99 : b.shotAt) > w.rof + 0.5) return;
-  const ca = Math.cos(b.tface), sa = Math.sin(b.tface), amt = w.jet.dps * JET_TICK;
+  const ca = Math.cos(b.tface), sa = Math.sin(b.tface), amt = w.jet.dps * JET_TICK * (G.incTower ? 1 + researchFx(G.teams[b.team], 'flamer', 'fire') : 1);   // (G.incTower: a test only, Incendiary Feed on the Flame Tower measured separately)
   const mx = b.x + ca * len / 2, my = b.y + sa * len / 2;
   let hitT = false;
   const once = new Set();
@@ -6458,8 +6868,9 @@ function canPlace(team, type, cx, cy, gap) {
     if (!b.alive || b.kind !== 'bld') continue;
     if (gap && cx < b.cx + b.w + gap && cx + d.w + gap > b.cx && cy < b.cy + b.h + gap && cy + d.h + gap > b.cy) return false;
     const reach = b.def.buildRadius || BUILD_RANGE;
-    if (b.team === team.id && cx <= b.cx + b.w + reach && cx + d.w >= b.cx - reach && cy <= b.cy + b.h + reach && cy + d.h >= b.cy - reach) near = true;
+    if (b.team === team.id && !b.fwd && cx <= b.cx + b.w + reach && cx + d.w >= b.cx - reach && cy <= b.cy + b.h + reach && cy + d.h >= b.cy - reach) near = true;
   }
+  if (d.route && !near) near = routeSpotOk(team, cx, cy, d);   // a Route Post: anywhere uncovered, away from enemy structures
   // The computer never builds where the exit is walled in (trees, rocks, water, buildings): Ore Trucks would be stuck.
   if (near && d.exit && team.isAI && !exitOpens(idx(cx + Math.floor(d.w / 2), cy + d.h), cx, cy, d.w, d.h)) return false;
   return near;
@@ -6514,46 +6925,232 @@ function available(team, type) {
   const d = defOf(type);
   if (!d.factions.includes(team.faction)) return false;
   if (d.upgrade && !hasUpgrade(team, d.upgrade)) return false;   // a unit a Tech Center upgrade unlocks (the Comanche)
+  if (d.gen && !(typeof genHas === 'function' && genHas(team, d.gen))) return false;   // a General Rank unit (rank.js)
   if (UNIT_DEFS[type]) return hasBuilt(team, d.producer) && (d.req || []).every((r) => hasBuilt(team, r));
-  return hasBuilt(team, 'cy') && d.req.every((r) => hasBuilt(team, r));
+  if (d.max && buildingsOf(team.id).filter((b) => b.type === type).length >= d.max) return false;   // (the Rebels' Route Posts: a pair)
+  return hasBuilt(team, 'cy') && reqOf(d, team.faction).every((r) => hasBuilt(team, r));
 }
 
-// --- Tech Center upgrades (UPGRADES in data.js) ------------------------------------
-// team.upgrades: { id: true } once researched (lost with the side's last Tech Center, see kill). team.research: { id, progress, spent } while one is under
-// way, paid as it goes like production (half speed on low power). Plain data: saved, and sent to online players (netcore TEAM).
+// --- Paid research (UPGRADES in data.js) ---------------------------------------------
+// team.upgrades: { id: true } once researched (kept for the battle, RESEARCH_KEEP: a building falling never takes it away).
+// team.labs: { <building id>: { id, at, progress, spent, stalled, held } }: one research at a time in each physical building that can
+// research (two Barracks can each research a different upgrade), beside that building's production and independent of it; the same
+// upgrade is under way in one building at most (per side). Paid as it goes like production (half speed on low power, the computer's
+// difficulty speed). Plain data: saved, and sent to its own side online (netcore TEAM; opponents get none of it).
+//   cancelled: the money spent comes back. Its building sold or destroyed: cancelled, money back (another building of the type may
+//   start it again). A prerequisite (`req`) lost while under way: held (no progress, no cost) until it stands again, or cancelled for
+//   the money. Too little money: it waits (stalled), as production does. Ordered again while under way: 'busy-same'; done: refused.
+// Older saves: one research in team.research (before 2026-12-08), or one per building type keyed by the type (2026-12-08): labsOf
+// moves each to a finished building of that type (the oldest free one), or refunds it if there is none.
 function hasUpgrade(team, id) { return !!(team.upgrades && team.upgrades[id]); }
-// `needs`: an upgrade researched first (the tiers of Close Air Support); `req`: a building it also needs (the Airfield).
-function canResearch(team, id) {
-  const u = UPGRADES[id];
-  return !!u && u.factions.includes(team.faction) && !hasUpgrade(team, id) && hasBuilt(team, 'tech')
-    && (!u.needs || hasUpgrade(team, u.needs)) && (!u.req || hasBuilt(team, u.req));
+function labsOf(team) {
+  if (!team.labs) team.labs = {};
+  const L = team.labs, old = team.research;
+  if (old) { team.research = null; if (UPGRADES[old.id]) L[UPGRADES[old.id].at] = old; }
+  if (G && !G.remote) for (const k of Object.keys(L)) {
+    if (!BUILD_DEFS[k]) continue;   // (keyed by a building type: an older save)
+    const r = L[k]; delete L[k];
+    if (!r || !UPGRADES[r.id]) continue;
+    const b = buildingsOf(team.id).filter((e) => e.type === k && e.buildT >= 1 && e.sellT <= 0 && !L[e.id]).sort((a, c) => a.id - c.id)[0];
+    if (b) L[b.id] = Object.assign(r, { at: k }); else team.credits += r.spent || 0;
+  }
+  return L;
 }
-function startResearch(team, id) {
-  if (!canResearch(team, id)) return 'Not available';
-  if (team.research) return team.research.id === id ? 'busy-same' : 'busy';
-  team.research = { id, progress: 0, spent: 0 };
+const labOf = (team, id) => Object.values(labsOf(team)).find((r) => r && r.id === id) || null;
+const labIn = (team, b) => (b ? labsOf(team)[b.id] || null : null);
+// The finished buildings of this type that could start a research now (no research under way in them).
+const freeLabs = (team, at) => buildingsOf(team.id).filter((b) => b.type === at && b.buildT >= 1 && b.sellT <= 0 && !labsOf(team)[b.id]).sort((a, c) => a.id - c.id);
+const researchReqOk = (team, u) => (u.req || []).every((r) => hasBuilt(team, r));
+// "a Barracks", "an Operations Compound": a building named with its article (researchBlock).
+const aName = (t, fac) => { const n = nameOf(t, fac); return (/^[AEIOU]/.test(n) ? "an " : "a ") + n; };
+// What stops a research being ordered now, or '' (the panel says this): its building, a prerequisite, an earlier tier.
+function researchBlock(team, id) {
+  const u = UPGRADES[id];
+  if (!u || !u.factions.includes(team.faction) || !researchOn(u)) return 'Not for this side';
+  if (hasUpgrade(team, id)) return 'Researched';
+  if (!hasBuiltDone(team, u.at)) return `Needs ${aName(u.at, team.faction)}`;
+  if (u.needs && !hasUpgrade(team, u.needs)) return `Needs ${UPGRADES[u.needs].name}`;
+  const miss = (u.req || []).find((r) => !hasBuilt(team, r));
+  if (miss) return `Needs ${aName(miss, team.faction)}`;
+  return '';
+}
+const hasBuiltDone = (team, type) => G.entities.some((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === type && e.sellT <= 0 && e.buildT >= 1);
+function canResearch(team, id) { return !researchBlock(team, id) && !labOf(team, id) && freeLabs(team, UPGRADES[id].at).length > 0; }
+// Order research `id` in building `bld` (one of the side's finished buildings of its type), or with no building given in the oldest
+// free one. An online command (the building travels as its id; the host checks it again).
+function startResearch(team, id, bld) {
+  const u = UPGRADES[id];
+  if (!u) return 'Not available';
+  if (labOf(team, id)) return 'busy-same';
+  const why = researchBlock(team, id);
+  if (why) return why === 'Researched' ? 'done' : 'Not available';
+  const L = labsOf(team);
+  if (bld && !(bld.alive && bld.kind === 'bld' && bld.team === team.id && bld.type === u.at && bld.buildT >= 1 && bld.sellT <= 0)) return 'Not available';
+  const b = bld || freeLabs(team, u.at)[0];
+  if (!b || L[b.id]) return 'busy';
+  L[b.id] = { id, at: u.at, progress: 0, spent: 0 };
   return null;
 }
 function cancelResearch(team, id) {
-  const r = team.research;
-  if (!r || (id && r.id !== id)) return false;
-  team.credits += r.spent; team.research = null;
-  return true;
+  const L = labsOf(team);
+  for (const k in L) {
+    const r = L[k];
+    if (!r || (id && r.id !== id)) continue;
+    team.credits += r.spent; delete L[k];
+    return true;
+  }
+  return false;
 }
 function updateResearch(team, dt) {
-  const r = team.research;
-  if (!r) return;
-  if (!hasBuilt(team, 'tech')) { cancelResearch(team); notify(team, 'research', 'Research cancelled', 4); return; }   // the last Tech Center is gone: money back
-  const up = UPGRADES[r.id], speed = (team.low ? 0.5 : 1) * (team.isAI ? diffOf(team).speed : 1);
-  const dp = Math.min(dt * speed / up.time, 1 - r.progress), cost = up.cost * dp;
-  if (team.credits < cost) { r.stalled = true; notify(team, 'funds', 'Insufficient funds', 30); return; }
-  r.stalled = false;
-  team.credits -= cost; r.spent += cost; r.progress += dp;
-  if (r.progress >= 0.9999) {
-    (team.upgrades || (team.upgrades = {}))[r.id] = true;
-    team.research = null;
-    notify(team, 'upgrade', 'Upgrade complete', 2);
+  const L = labsOf(team);
+  for (const k in L) {
+    const r = L[k];
+    if (!r) { delete L[k]; continue; }
+    const up = UPGRADES[r.id];
+    if (!up) { delete L[k]; continue; }
+    const b = G.byId.get(+k);
+    if (!b || !b.alive || b.team !== team.id || b.sellT > 0) { team.credits += r.spent; delete L[k]; notify(team, 'research', 'Research cancelled', 4); continue; }   // its building gone or going (sale started, destroyed, captured): money back, before any more progress
+    if (!researchReqOk(team, up) || (up.needs && !hasUpgrade(team, up.needs))) { if (!r.held) notify(team, 'research', 'Research on hold', 4); r.held = true; continue; }
+    r.held = false;
+    const speed = (team.low ? 0.5 : 1) * (team.isAI ? diffOf(team).speed : 1);
+    const dp = Math.min(dt * speed / up.time, 1 - r.progress), cost = up.cost * dp;
+    if (team.credits < cost) { r.stalled = true; notify(team, 'funds', 'Insufficient funds', 30); continue; }
+    r.stalled = false;
+    team.credits -= cost; r.spent += cost; r.progress += dp;
+    if (r.progress >= 0.9999) {
+      (team.upgrades || (team.upgrades = {}))[r.id] = true;
+      delete L[k];
+      applyResearch(team, r.id);
+      notify(team, 'upgrade', 'Research complete', 2);
+    }
   }
+}
+// The research effects (UPGRADES `fx`) on one unit: what it gets from everything its side has researched.
+function researchFx(team, type, key) {
+  let v = 0;
+  const done = team && team.upgrades;
+  if (!done) return 0;
+  for (const id in done) {
+    const u = UPGRADES[id];
+    if (!u || !u.fx || !u.fx[key] || !done[id] || !u.factions.includes(team.faction)) continue;
+    if (u.units ? u.units.includes(type) : researchEligible(key, type)) v += u.fx[key];
+  }
+  return v;
+}
+// Effects without a unit list: aircraft for `rearm` (armed ones), vehicles for `repair`.
+function researchEligible(key, type) {
+  const d = UNIT_DEFS[type];
+  if (!d) return false;
+  if (key === 'rearm') return d.cls === 'air' && !d.scripted && !!(d.weapon || d.weapon2 || d.gun);
+  if (key === 'repair') return d.cls === 'veh';
+  return true;
+}
+// Max health from research, keeping the damage already taken (finishing research never heals).
+function researchHp(u) {
+  const add = researchFx(G.teams[u.team], u.type, 'hp');
+  const max = Math.round(u.def.hp * (1 + add));
+  if (max === u.maxHp) return;
+  const miss = Math.max(0, u.maxHp - u.hp);
+  u.maxHp = max; u.hp = Math.max(1, max - miss);
+}
+function applyResearch(team, id) {
+  const up = UPGRADES[id];
+  if (up.power) team.powers[up.power] = POWERS[up.power].charge;   // (Radar Sweep: ready as soon as it is researched)
+  if (up.fx && (up.fx.flares || up.fx.rack)) for (const e of G.entities) {
+    if (!e.alive || e.kind !== 'unit' || e.team !== team.id) continue;
+    if (up.fx.flares && up.units.includes(e.type)) e.flares = (e.flares || 0) + up.fx.flares;   // existing jets: the extra load now
+    if (up.fx.rack) { const d = rackDef(team, e.type); if (d) { e.def = d; e.cd2 = 0; e.rack = 1; } }
+  }
+  if (!up.fx || !up.fx.hp) return;
+  for (const e of G.entities) if (e.alive && e.kind === 'unit' && e.team === team.id) researchHp(e);
+}
+
+// --- Round 12 research (private): effects beyond the hp / sight / train / rearm / repair ones above -----------------------------
+// A research with `test` (data.js RESEARCH_TEST: the Auxiliary Rocket Rack) is offered only while its test is on.
+const researchOn = (up) => !up.test || !!(RESEARCH_TEST[up.test] || (G && G.tests && G.tests[up.test]));
+// The Scrapjaw with the test rocket rack (data.js UNIT_DEFS.scrapjawR), for a side that researched it; else null.
+function rackDef(team, type) { return type === 'scrapjaw' && team && team.upgrades && researchFx(team, type, 'rack') ? UNIT_DEFS.scrapjawR : null; }
+// Flare loads a jet carries: its own, plus Countermeasures (fx.flares).
+function flareMax(u, team) { const n = u.def.flares || 0; return n ? n + researchFx(team || G.teams[u.team], u.type, 'flares') : 0; }
+// Salvage Repairs (Rebels): a Skirmisher or Scrapjaw mends fx.selfheal of its health a second once SALV_WAIT s have passed since it
+// last fired (u.shotAt, set by fireWeapon) or was hit (u.hitT, set by damage); either starts the wait again. Both are plain fields of
+// the unit, kept by a save, by a Hidden Route trip (the same unit) and by a reconnect (the host's copy is the only one that heals).
+const SALV_WAIT = 8;
+function salvageHeal(u, dt) {
+  const rate = researchFx(G.teams[u.team], u.type, 'selfheal');
+  if (!rate || G.t - Math.max(u.hitT == null ? -1e9 : u.hitT, u.shotAt == null ? -1e9 : u.shotAt) < SALV_WAIT) return;
+  u.hp = Math.min(u.maxHp, u.hp + u.maxHp * rate * dt);
+}
+// Command Carrier: DEPLOY sets it up (u.setup 0 to 1 over def.pack s) where it stands; DEPLOY again, or any move order, packs it up
+// (moveUnit) first. u.depWant: deploy wanted. Set up (u.setup 1) it heals in updateResearchFx.
+function carrierStep(u, dt) {
+  if (G.remote) return;
+  if (u.depWant && !u.dest && !u.needPath && (u.setup || 0) < 1) { u.setup = Math.min(1, (u.setup || 0) + dt / u.def.pack); if (u.setup >= 1) hooks.sfx('place', u.x, u.y); }
+  else if (!u.depWant && u.setup > 0 && !u.dest) u.setup = Math.max(0, u.setup - dt / u.def.pack);
+}
+function commandDeploy(units) {
+  const cars = (units || []).filter((u) => u && u.alive && u.kind === 'unit' && u.def.command);
+  const pack = cars.some((u) => u.depWant || u.setup > 0);   // a mixed group: all pack up if any is set up
+  for (const u of cars) {
+    u.depWant = !pack;
+    if (!pack) { u.dest = null; u.path = null; u.needPath = false; u.order = { type: 'guard', x: u.x, y: u.y }; }
+  }
+  return cars.length;
+}
+const carrierRadius = (c) => c.def.aura.r * (1 + researchFx(G.teams[c.team], c.type, 'radius'));
+// Once a frame on the host: the deployed carriers' heal (a soldier is healed once whatever the number of carriers over him: no
+// stacking), the list of Sentinels with Sentinel Escort (G.escorts, for escortStep), and Radar Sweeps running out.
+function updateResearchFx(dt) {
+  let cars = null, esc = null;
+  for (const e of G.entities) {
+    if (!e.alive || e.kind !== 'unit') continue;
+    if (e.def.command && e.setup >= 1) (cars || (cars = [])).push(e);
+    else if (e.def.intercept && researchFx(G.teams[e.team], e.type, 'intercept')) (esc || (esc = [])).push(e);
+  }
+  G.escorts = esc;
+  if (cars) {
+    const rs = cars.map(carrierRadius);
+    for (const e of G.entities) {
+      if (!e.alive || e.kind !== 'unit' || e.cls !== 'inf' || e.inHouse || e.hp >= e.maxHp || isAirborne(e)) continue;
+      for (let i = 0; i < cars.length; i++) {
+        const c = cars[i];
+        if (!alliedSides(c.team, e.team) || Math.hypot(e.x - c.x, e.y - c.y) > rs[i]) continue;
+        const h0 = e.hp; e.hp = Math.min(e.maxHp, e.hp + e.maxHp * c.def.aura.rate * dt); e.auraT = G.t; c.healed = (c.healed || 0) + e.hp - h0;   // (c.healed: the carrier's total, for tests)
+        break;
+      }
+    }
+  }
+  if (G.sweeps && G.sweeps.length && G.sweeps[0].until <= G.t) G.sweeps = G.sweeps.filter((w) => w.until > G.t);
+}
+// Sentinel Escort: a missile or rocket p closing on a friendly unit t within def.intercept.r of a Sentinel whose own reload
+// (cd s) is over is shot at: hit (chance) it bursts harmlessly. Each unit can be saved once every `lock` s whatever the number of
+// Sentinels, and a Sentinel's miss spends its reload too, so a formation is never immune to concentrated fire. True: p is gone.
+function escortStep(p, t) {
+  if (G.remote || !t || !t.alive || t.kind !== 'unit' || G.t < (t.saveT || 0)) return false;
+  for (const s of G.escorts) {
+    const I = s.def.intercept;
+    if (!s.alive || G.t < (s.icd || 0) || !alliedSides(s.team, t.team) || !hostile(p.team, s.team) || Math.hypot(p.x - s.x, p.y - s.y) > I.r) continue;
+    s.icd = G.t + I.cd; s.tface = Math.atan2(p.y - s.y, p.x - s.x); s.shotAt = G.t; s.fireT = 0.1;
+    hooks.sfx('flak', s.x, s.y);
+    (G.rfx || (G.rfx = {})).intTry = (G.rfx.intTry || 0) + 1;
+    if (Math.random() >= I.chance) continue;
+    p.dead = true; t.saveT = G.t + I.lock;
+    G.rfx.intHit = (G.rfx.intHit || 0) + 1;
+    impact('flak', p.x, p.y, true, projH(p));
+    return true;
+  }
+  return false;
+}
+// Radar Sweep: the circle is uncovered (as any sight does: G.fog stays uncovered) for the side and its allies only, and for 5 s it is
+// live sight for them (liveSight: long-range spotting). The ring on the ground is drawn only for them (effect `onlyTeam`; netcore
+// sends it to nobody else).
+function launchSweep(team, x, y) {
+  const P = POWERS.sweep;
+  for (const t of G.teams) if (alliedSides(team.id, t.id)) revealCircle(x / CELL, y / CELL, P.r, G.fog[t.id]);
+  (G.sweeps || (G.sweeps = [])).push({ team: team.id, x, y, r: P.r, until: G.t + P.dur });
+  G.effects.push({ type: 'sweep', x, y, r: P.r * CELL, t: 0, life: P.dur, onlyTeam: team.id });
+  liveSightOf = { G: null, t: -1, m: {} };
+  say(team.id, 'Radar sweep');
 }
 
 // A unit with `max` (the Sniper): how many a side has, alive (aboard a transport too) or queued.
@@ -6584,10 +7181,19 @@ function startProduction(team, type) {
   }
   const list = team.queues[cat];
   if (list.length >= QUEUE_MAX) return 'full';
-  if (UNIT_DEFS[type].max && unitCount(team, type) >= UNIT_DEFS[type].max) return 'limit';
+  if (unitMax(team, type) !== Infinity && unitCount(team, type) >= unitMax(team, type)) return 'limit';
   if (padRoom(team, UNIT_DEFS[type].producer) <= 0) return 'pads-full';
   list.push({ type, progress: 0, spent: 0 });
   return null;
+}
+
+// How many of a unit a side may have (queued counted): `max`, or for the Signals Operator `max` for each finished Signals Bureau
+// (owner, 2026-12-12). Infinity when there is no limit.
+function unitMax(team, type) {
+  const d = UNIT_DEFS[type];
+  if (!d.max) return Infinity;
+  if (d.signals) return d.max * buildingsOf(team.id).filter((b) => b.type === 'sigbureau' && b.buildT >= 1 && b.sellT <= 0).length;
+  return d.max;
 }
 
 function cancelProduction(team, type) {
@@ -6618,7 +7224,18 @@ function producerBoost(team, def, cat) {
 // after the Airfield was lost does not hold up the helicopters behind it.
 function activeItem(team, cat) {
   const list = team.queues[cat] || (team.queues[cat] = []);   // (a save from before the naval queue)
-  return list.find((i) => available(team, i.type)) || list[0];
+  return list.find((i) => available(team, i.type) && !opHeld(team, i)) || list[0];
+}
+// Round 24 (PRIVATE prototype, both modes): a Signals Operator in the queue that no longer fits under the cap (4 for each finished
+// Bureau, a Bureau lost after it was queued) is held: no progress, no cost, its progress and what was paid kept; the infantry behind
+// it train; it can be cancelled as usual (refunded what was paid), and it goes on when a Bureau is rebuilt. The Operators standing
+// count first, then the queued ones in order: the first that fit go on.
+function opHeld(team, item) {
+  const d = UNIT_DEFS[item.type];
+  if (!d || !d.signals || !d.max) return false;
+  let ahead = 0;
+  for (const i of team.queues[catOf(item.type)] || []) { if (i === item) break; if (i.type === item.type) ahead++; }
+  return unitsOf(team.id).filter((u) => u.type === item.type).length + ahead + 1 > unitMax(team, item.type);
 }
 function updateProduction(team, dt) {
   const speed = (team.low ? 0.5 : 1) * (team.isAI ? diffOf(team).speed : 1);
@@ -6626,16 +7243,17 @@ function updateProduction(team, dt) {
     const item = isBuildCat(cat) ? team.queues[cat] : activeItem(team, cat);
     if (!item || item.ready) continue;
     if (!available(team, item.type)) continue;
+    if (!isBuildCat(cat)) { const h = opHeld(team, item); if (item.held !== h) item.held = h; if (h) continue; }   // (an Operator over the cap waits)
     const def = defOf(item.type);
     if (padRoom(team, def.producer) < 0) continue;   // an Airfield was lost: queued aircraft wait for room
-    const dp = Math.min(dt * speed * producerBoost(team, def, cat) / buildTime(def), 1 - item.progress);
+    const dp = Math.min(dt * speed * producerBoost(team, def, cat) / (buildTime(def) * (1 - researchFx(team, item.type, 'train'))), 1 - item.progress);
     const cost = def.cost * dp;
     if (team.credits < cost) { item.stalled = true; notify(team, 'funds', 'Insufficient funds', 30); continue; }
     item.stalled = false;
     team.credits -= cost; item.spent += cost; item.progress += dp;
     if (item.progress >= 0.9999) {
       if (isBuildCat(cat)) { item.ready = true; item.progress = 1; notify(team, 'cc', 'Construction complete', 0.5); }
-      else { team.queues[cat].splice(team.queues[cat].indexOf(item), 1); logBuilt(team.id, item.type, 'unit'); spawnUnit(team, item.type); notify(team, 'ur', 'Unit ready', 4); }
+      else { team.queues[cat].splice(team.queues[cat].indexOf(item), 1); logBuilt(team.id, item.type, 'unit'); if (typeof ptBuy === 'function') ptBuy(team, item.type); spawnUnit(team, item.type); notify(team, 'ur', 'Unit ready', 4); }
     }
   }
 }
@@ -6740,6 +7358,13 @@ function setRally(b, x, y) {
   b.rally = x == null || y == null ? null : { x: Math.max(0, Math.min(WORLD - 1, +x || 0)), y: Math.max(0, Math.min(WORLD - 1, +y || 0)) };
 }
 
+// The Rebels run without power (no plants; their structures and defences always work), and their radar is a truck, not a dome.
+const noPower = (team) => FACTIONS[team.faction] && FACTIONS[team.faction].noPower;
+// A side's working radar: a Radar Dome built and powered, or (Rebels) at least one Radar Truck alive (not underground).
+function hasRadar(team) {
+  if (noPower(team)) return G.entities.some((e) => e.alive && e.kind === 'unit' && e.team === team.id && e.def.radar);
+  return !team.low && G.entities.some((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === 'dome' && e.buildT >= 1 && e.sellT <= 0);
+}
 function updatePower() {
   for (const team of G.teams) {
     let prod = 0, use = 0;
@@ -6749,6 +7374,7 @@ function updatePower() {
       else use -= b.def.power;
     }
     const wasLow = team.low;
+    if (noPower(team)) prod = use = 0;   // the Rebels have no power economy: never low
     team.power.prod = prod; team.power.use = use;
     team.low = use > prod;
     if (team.low && !wasLow) notify(team, 'power', 'Low power', 10);
@@ -6758,11 +7384,20 @@ function updatePower() {
 // ---------------------------------------------------------------------------
 // Shroud, ore growth, win check
 // ---------------------------------------------------------------------------
+// How far (cells) a thing sees. A lookout (Militia, data.js `lookout`) that has kept within a few pixels of one spot for
+// `still` s sees `add` cells further; any move starts the count again.
+function sightOf(e) {
+  if (e.kind === 'bld') return (e.def.sight || 3) + Math.max(e.w, e.h) / 2;
+  const lk = e.def.lookout, rs = researchFx(G.teams[e.team], e.type, 'sight');
+  if (!lk) return e.def.sight + rs;
+  if (e.lkT === undefined || Math.abs(e.x - e.lkX) > 3 || Math.abs(e.y - e.lkY) > 3) { e.lkX = e.x; e.lkY = e.y; e.lkT = G.t; }
+  return e.def.sight + rs + (G.t - e.lkT >= lk.still ? lk.add : 0);
+}
 // Both sides uncover the map the same way, each into its own G.fog; only G.seen is drawn.
 function revealAround() {
   for (const e of G.entities) {
     if (!e.alive || (e.def && e.def.scripted)) continue;   // support planes reveal nothing on the way (see damage)
-    let rad = e.kind === 'bld' ? (e.def.sight || 3) + Math.max(e.w, e.h) / 2 : e.def.sight;
+    let rad = sightOf(e);
     const sh = G.hgt ? standH(e) : null;
     if (sh) rad += HG_SIGHT * sh / HG_MAX;   // from a hilltop, further
     revealCircle(e.x / CELL, e.y / CELL, rad, G.fog[e.team]);
@@ -6841,6 +7476,35 @@ function logSample() {
 // starts with). A spectator who comes into an online battle late gets it (server.js, the message 'built'), so the observer
 // panel (replay.js Observer) shows the whole build order, as in a replay. A save from before 2026.12.03.1 has none.
 function logBuilt(team, type, kind) { if (G.log && G.log.built && G.t > 0.5) G.log.built.push([Math.round(G.t), team, type, kind]); }
+// The Rebels' mortar push (review 2026-12-04, for the timing tests): the first time two Mortar Trucks of a side, each with an
+// armed escort within MORTAR_PUSH.escort cells, fire within MORTAR_PUSH.within s of each other on a defended position (a
+// defence, or anything within reach of an enemy defence), logged once a side (G.log.events 'mortarPush'; match reports carry it)
+// with what the defender can field then: its armed units and defences by type.
+const MORTAR_PUSH = { within: 8, escort: 5 };
+function noteMortar(src, t) {
+  const L = G.log, team = teamOf(src);
+  // Two kinds, each logged once a side: 'structure', a volley straight at a defended structure (a defence, or a building in
+  // a defence's reach); 'unit', at a unit standing in a defence's reach. G.log.mortarPush[side] keeps the first of either.
+  const on = t.kind === 'bld' ? 'structure' : 'unit';
+  if (t.team === undefined || ((L.mortarPushOn || (L.mortarPushOn = {}))[team.id] || {})[on] !== undefined) return;   // (a wall or the ground: not a side)
+  const shots = team.mortarShots || (team.mortarShots = {});
+  shots[src.id] = G.t;
+  const near = (a, b, cells) => Math.hypot(a.x - b.x, a.y - b.y) <= cells * CELL;
+  const defended = (t.kind === 'bld' && t.def.defense) || buildingsOf(t.team).some((b) => b.def.defense && b.def.weapon && b.def.weapon.ground !== false && b.buildT >= 1
+    && Math.hypot(b.x - t.x, b.y - t.y) <= b.def.weapon.range + CELL);
+  if (!defended) return;
+  const mortars = unitsOf(team.id).filter((u) => u.type === 'mortar' && shots[u.id] !== undefined && G.t - shots[u.id] <= MORTAR_PUSH.within
+    && unitsOf(team.id).some((e) => e !== u && e.type !== 'mortar' && e.def.weapon && near(e, u, MORTAR_PUSH.escort)));
+  if (mortars.length < 2) return;
+  const count = (list) => list.reduce((o, e) => ((o[e.type] = (o[e.type] || 0) + 1), o), {});
+  const foes = G.teams.filter((o) => o.ally === G.teams[t.team].ally);
+  const units = count(foes.flatMap((o) => unitsOf(o.id).filter((u) => u.def.weapon && !u.def.scripted)));
+  const defences = count(foes.flatMap((o) => buildingsOf(o.id).filter((b) => b.def.defense && b.buildT >= 1)));
+  (L.mortarPushOn[team.id] || (L.mortarPushOn[team.id] = {}))[on] = Math.round(G.t);
+  const first = L.mortarPush || (L.mortarPush = {});
+  if (first[team.id] === undefined) first[team.id] = Math.round(G.t);
+  logEvent(team.id, 'mortarPush', { on, at: t.type, units, defences });
+}
 function logEvent(team, kind, more) { G.log.events.push(Object.assign({ t: Math.round(G.t), team, kind }, more)); }
 function logWave(team, big) {
   if (!G.log.waves[team]++) logEvent(team, 'first wave');
@@ -7139,13 +7803,15 @@ function update(dt) {
   if (DS) lapD('sep');
   if (!G.remote) for (const t of G.teams) if (t.wipe) tickWipe(t);
   updateProjectiles(dt);
+  if (typeof updateGen === 'function') updateGen(dt);   // (rank.js)
   if (G.smokes && G.smokes.length) updateSmokes(dt);
   if (DS) lapD('proj');
   if (DS) DS.pathN += Math.min(8, G.pathQueue.length);
   processPaths();
   if (DS) lapD('path');
-  if (!G.over) for (const team of G.teams) { updateProduction(team, dt); updateResearch(team, dt); updatePowers(team, dt); }
+  if (!G.over) for (const team of G.teams) { updateProduction(team, dt); updateResearch(team, dt); updatePowers(team, dt); updateIncome(team, dt); if (team.route && !G.remote) updateRoutes(team); }
   if (!G.over) updateDoors();
+  if (!G.remote) updateResearchFx(dt);   // (Round 12: Command Carrier auras, Sentinel escorts, Radar Sweeps)
   if (DS) lapD('prod');
   const T = G.timers;
   if ((T.power -= dt) <= 0) { T.power = 0.5; updatePower(); }

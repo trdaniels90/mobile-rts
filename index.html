@@ -62,6 +62,8 @@
 
 <div id="topstrip">
   <button id="menuBtn" class="tab" type="button">Options</button>
+  <!-- General Rank (rank.js): stars, XP to the next rank and points to spend; opens the side's command tree (ui.js openGeneral). -->
+  <button id="genBtn" class="tab gen" type="button" hidden title="General Rank: your command tree"><b class="gen-stars"></b><small class="gen-xp"></small><i class="gen-pts"></i></button>
   <div id="clock" class="clock" role="timer" aria-label="Battle time">0:00</div>
   <div id="credits" class="tab credits">0</div>
 </div>
@@ -133,6 +135,7 @@
       <button id="editorBtn" class="mm-btn" type="button">Map Editor</button>
       <button id="saveQuitBtn" class="mm-btn mm-red" type="button" hidden>Save and leave</button>
       <button id="quitBtn" class="mm-btn mm-red" type="button" hidden>Quit mission</button>
+      <button id="endPtBtn" class="mm-btn" type="button" hidden>End battle → debrief</button>
       <button id="speedBtn" class="mm-btn mm-small" type="button" hidden>Speed: 1x</button>
       <button id="mapViewBtn" class="mm-btn mm-small" type="button" aria-pressed="false" hidden>Map view: off</button>
       <button id="shareShotBtn" class="mm-btn mm-small" type="button" hidden>Share screenshot</button>
@@ -239,6 +242,7 @@
     <div class="pick sides" role="group" aria-label="Side">
       <button type="button" data-faction="allies" aria-pressed="true"><span class="crest"></span>Allies<small>Fast tanks, attack helicopters, gun turrets</small></button>
       <button type="button" data-faction="soviets" aria-pressed="false"><span class="crest"></span>Soviets<small>Heavy armour, Tesla coils, MiGs</small></button>
+      <button type="button" data-faction="rebels" aria-pressed="false"><span class="crest"></span>Rebels<small>Cheap, fast forces, hidden routes (prototype)</small></button>
     </div>
     <div class="pick diff" role="group" aria-label="Difficulty">
       <button type="button" data-diff="easy" aria-pressed="false">Easy</button>
@@ -255,12 +259,19 @@
 <script src="src/voxel.js"></script>
 <script src="src/models.js"></script>
 <script src="src/art.js"></script>
+<script src="src/tpackpics.js"></script>
+<script src="src/cliffpic.js"></script>
 <script src="src/look.js"></script>
 <script src="src/lookfx.js"></script>
 <script src="src/gl.js"></script>
+<script src="tpack/cliff.js"></script>
+<script src="tpack/cliff_v4.js"></script>
+<script src="src/tpack.js"></script>
 <script src="src/lookstorm.js"></script>
 <script src="src/lookstructs.js"></script>
 <script src="src/world.js"></script>
+<script src="src/rank.js"></script>
+<script src="src/income.js"></script>
 <script src="src/ai.js"></script>
 <script src="src/voices.js"></script>
 <script src="src/sfx.js"></script>
@@ -278,6 +289,7 @@
 <script src="src/save.js"></script>
 <script src="src/editor.js"></script>
 <script src="src/share.js"></script>
+<script src="src/genicons.js"></script>
 <script src="src/ui.js"></script>
 </body>
 </html>

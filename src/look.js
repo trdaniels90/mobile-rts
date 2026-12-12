@@ -1,4 +1,8 @@
 'use strict';
+// The terrain pack (owner, 2026-11-29: the standard look from then on; src/tpack.js): its changes to the look are marked by
+// TPACK.on. On its branch (claude/ra2-terrain-integration) always true; in this private build only on the maps that carry the
+// pack (Copper Bluffs: art.js tpackMap), so every other map keeps the look it had.
+const TPACK = { get on() { return typeof G !== 'undefined' && !!G && typeof tpackMap === 'function' && tpackMap(G.mapId); } };
 // The "Tiberian Sun look" prototype (looks only; lives only on the branch claude/ts-look, ON there unless the address has
 // ?look=off, for comparing; see "Tiberian Sun look" in docs/NOTES.md). Four parts, each with its own switch in LOOK so before/after videos can show one at a time:
 //  - light:    a colour grade, a low sun from the upper left, cloud shadows drifting over the ground, and light from
@@ -37,13 +41,15 @@ const LOOK = (() => {
 const HILL_EDGE = 160, HILL_CH = 32, HILL_LAP = 0.7;
 // HILL_DRAW: the hills are drawn this many times as tall as the rules' heights (G.hgt). The rules compare heights as a
 // share of HG_MAX (reach, sight) or by slope (speed), and none of that changes: only the picture is taller.
-const HILL_DRAW = 2.5;
+let HILL_DRAW = 2.5, HILL_DRAW_G = null;   // (per map since V5 Phase 3: maps.js mapHillDraw; hillDrawSync keeps it current)
+function hillDrawSync() { if (typeof G !== 'undefined' && G && HILL_DRAW_G !== G) { HILL_DRAW_G = G; HILL_DRAW = typeof mapHillDraw === 'function' ? mapHillDraw(G.mapId) : 2.5; } }
 let LIFT_V = null;   // the world vector that shows one view pixel straight up
 // Craters (world.js G.dig) are left out of the ground's drawn shape (noDig, hillFit): too small for its chunks. What stands
 // in one sinks DIG_SHOW view px per unit of depth (not x HILL_DRAW), into the pit lookfx.js lookCraters paints.
 const DIG_SHOW = 0.9;
 function gLift(x, y, noDig) {
   if (!LOOK.hills || !G || !G.hgt) return 0;
+  if (HILL_DRAW_G !== G) hillDrawSync();
   const m = Math.min(x, y, WORLD - x, WORLD - y);
   if (m <= 0) return 0;
   const h0 = hgtAt(x, y, true), h = h0 * VK * HILL_DRAW + (G.dig && !noDig ? (hgtAt(x, y) - h0) * DIG_SHOW : 0);
@@ -60,7 +66,7 @@ function craterSink(x, y) {
   const s = gLift(x, y, true) - gLift(x, y);
   return s > 0 ? s / VIEW.F + 2 : 0;
 }
-const hillMax = () => HG_MAX * VK * HILL_DRAW;
+const hillMax = () => (hillDrawSync(), HG_MAX * VK * HILL_DRAW);
 // The world point that shows where (x, y) does on the raised ground (for things drawn in world coordinates).
 // A structure is drawn raised by the lift under its middle (onHill), so its lights (windows, beacons, the spill on the
 // ground in front, its own glow) use that lift too: lifted by the ground under each light, they slid off it on a slope
@@ -424,6 +430,10 @@ let LOOK_STYLE = (() => {
 function nightStyle() {
   return LOOK_STYLE === 'ra2' ? { c: [26, 44, 96], a: 0.5, glow: 1.7 } : { c: [6, 12, 34], a: 0.62, glow: 1 };
 }
+// The terrain pack's grade (owner's target picture: natural olive grass, darker vegetation, muted blue water): less of a
+// colour boost, a grade a touch below white and warmer, a little more shade.
+const TPACK_MOOD = (m) => ({ sat: Math.max(m.sat, 0.03), grade: m.grade.map((v, i) => Math.round(v * [1, 1, 0.97][i])),   // (V2: brighter, as the target picture)
+  shade: [m.shade[0], m.shade[1], m.shade[2], TERRAIN_TUNE.moodShade ? m.shade[3] + 0.02 : 0] });   // (the tune: no shade toward the screen's bottom)
 function setLookStyle(s) { LOOK_STYLE = s === 'ra2' ? 'ra2' : 'ts'; moodCache = null; try { localStorage.setItem('rh-style', LOOK_STYLE); } catch (_) {} }
 let moodCache = null;
 // Maps with day and night (MAPS daynight, every one now and later): their day is lit clearly brighter than the mood's
@@ -443,6 +453,7 @@ function lookMood(t) {
   if (!moodCache || moodCache.g !== G || moodCache.s !== LOOK_STYLE) moodCache = { g: G, s: LOOK_STYLE, m: dayLift(id, LOOK_STYLE === 'ra2'
     ? { ...MOOD_BASE, ...RA2_BASE, ...(RA2_MOOD[th === 'snow' || th === 'desert' ? th : id] || {}) }
     : { ...MOOD_BASE, ...(MOOD[th === 'snow' || th === 'desert' ? th : id] || {}) }) };
+  if (TPACK.on && !moodCache.p) { moodCache.p = true; moodCache.m = { ...moodCache.m, ...TPACK_MOOD(moodCache.m) }; }
   const m = moodCache.m, w = G.weather;
   if (!w) return m;
   const o = MOOD[w.kind === 'rain' ? 'rain' : 'snowfall'], f = Math.min(1, weatherLevel(w, t)) * 0.8, out = {};
@@ -515,8 +526,9 @@ const CliffSheets = (() => {
 })();
 function cliffBakeStart(L) {
   if (L.bake !== undefined || !CliffSheets.settled) return;
+  if (G && typeof tpackV6ArtFor === 'function' && tpackV6ArtFor(G.mapId) && !tpackV6ArtReady()) { tpackV6Load(); return; }   // (the V6 package is in the ground's key: wait for it)
   const man = CliffSheets.manifest, id = validMap(G.mapId), m = man && man.maps && man.maps[id];
-  if (!m || m.key !== groundKey(G)) { L.bake = null; return; }
+  if (!m || m.key !== groundKey(G, true)) { L.bake = null; return; }
   const dir = CliffSheets.dir + id + '/', q = '?k=' + m.key + '.' + man.code, B = L.bake = { ready: false, failed: false, n: 0, of: m.files || 1 };
   const get = (f) => fetch(dir + f + q).then((r) => { if (!r.ok) throw new Error(f + ' ' + r.status); return r; });
   get('index.json').then((r) => r.json()).then((ix) => Promise.all(Array.from({ length: ix.sheets }, (_, i) => get(i + '.webp').then((r) => r.blob()).then((b) => createImageBitmap(b)).then((bmp) => { B.n++; return bmp; })))
@@ -530,6 +542,8 @@ function cliffBakeStart(L) {
 }
 // For ui.js's deploying card: the crags are in (or will be made in play).
 function cliffsReady() {
+  if (G && typeof tpackV5P2 === 'function' && tpackV5P2(G.mapId) && !tpackV5Ready()) { tpackV5Load(); return false; }
+  if (G && typeof tpackV6ArtFor === 'function' && tpackV6ArtFor(G.mapId) && !tpackV6ArtReady()) { tpackV6Load(); return false; }   // (V6's asset package still coming)   // (V5's artwork still coming)
   if (!LOOK.cliffs || !G || !G.cliff) return true;
   const L = cliffLookFor(); cliffBakeStart(L);
   return L.bake === null || (L.bake !== undefined && (L.bake.ready || L.bake.failed));
@@ -545,13 +559,23 @@ function cliffsProgress() {
 const cliffShadowsBaked = () => !!(G.ground && ((G.ground.K > 1 && !G.ground.resident) || (G.ground.baked && G.ground.bakedOk && GroundSheets.manifest && GroundSheets.manifest.shadows)));
 function cliffLookFor() {
   if (cliffLook && cliffLook.g === G) return cliffLook;
+  hillDrawSync();
   const cells = G.cliff ? cliffCells(G.terr, G.cliff) : new Map();
   let h = null;
-  cliffLook = { g: G, cells, get height() { return h || (h = cliffHeight(cells)); }, pics: new Map(), snow: mapTheme(G.mapId) === 'snow' };
+  const v4 = typeof tpackCliffFor === 'function' && tpackCliffFor(G.mapId);   // (the map's cliff face: V4 on Copper Bluffs, src/tpack.js)
+  const v5 = typeof tpackV5For === 'function' && tpackV5For(G.mapId);   // (V5 cliff geometry: Copper Bluffs, src/tpack.js)
+  let v5p2 = v5 && tpackV5P2(G.mapId);   // (V5 Phase 2: its own artwork)
+  const v5p3 = v5p2 && tpackV5P3(G.mapId), v5p4 = v5p3 && tpackV5P4(G.mapId);   // (V5 Phase 3, 4)
+  if (v5p2 && !tpackV5Ready()) {   // (the artwork not in yet: fetched now; this look made again when it is: cliffsReady waits for it)
+    const g0 = G; tpackV5Load().then(() => { if (cliffLook && cliffLook.g === g0) cliffLook = null; });
+    v5p2 = false;
+  }
+  if (v5) tpackV5Tex(v5p2);
+  cliffLook = { g: G, cells, get height() { return h || (h = cliffHeight(cells, v5 ? { p2: v5p2, p3: v5p2 && v5p3 } : null)); }, pics: new Map(), snow: mapTheme(G.mapId) === 'snow', v4, v5, v5p2, v5p3: v5p2 && v5p3, v5p4: v5p2 && v5p4, v5wait: v5 && tpackV5P2(G.mapId) && !v5p2 };
   return cliffLook;
 }
 // The height of the rock at world (x, y) (worked out only when a crag is made in play, or baked).
-function cliffHeight(cells) {
+function cliffHeight(cells, v5) {
   // paintCliffs' own mound sum with its ragged edge (where it passes 0.5 the painted ridge begins), cut from its source.
   const src = paintCliffs.toString(), cut = src.indexOf('const q = (o - 0.5) / 0.5;');
   const mk = (0, eval)('(' + src.slice(0, cut) + 'return o; }; return height; })');
@@ -583,18 +607,50 @@ function cliffHeight(cells) {
     let t = tops.get(c);
     if (t === undefined) {
       t = CLIFF_TOP;   // (a rim cell up on the top itself: only a lip, so the top stays level)
-      for (const m of mesas) if (Math.hypot(c % MAP + 0.5 - m.x, ((c / MAP) | 0) + 0.5 - m.y) < m.r + 1.5) t = (HG_MAX * (m.h || 1) - G.hgt[c]) * HILL_DRAW + 2;
+      for (const m of mesas) if (mesaDist(m, c % MAP + 0.5, ((c / MAP) | 0) + 0.5) < m.r + 1.5) t = (HG_MAX * (m.h || 1) - G.hgt[c]) * HILL_DRAW + 2;
       tops.set(c, t);
     }
     return t;
   };
   // (c: the cell whose crag is being made: its margin's samples are sized for its own foot, so its top is level.)
+  // (structural pass, TERRAIN_TUNE cliffSolid: within a plateau's rim the rock is solid to the rim's outer edge, so the crags
+  // join into one wall: the ragged ridge noise had left gaps of grassy slope between the columns)
+  const solid = TERRAIN_TUNE.cliffSolid && mesas.length ? (x, y) => mesas.some((m) => mesaDist(m, x / CELL, y / CELL) < m.r + 0.15) : null;
+  // (V13 Phase 1, Lakes; looks only: the solid rim also fades over ore and gems lying on the low ground at a plateau's foot, as
+  // the ridges do (oreFade), so its wall no longer hides them (tools/sim/map-check.js "under drawn rock"). Ore up on a top (Copper
+  // Bluffs' plateaus) is left out: its approved crags are unchanged.)
+  const lowOre = new Set();
+  if (solid) for (const c of oreCell) if (G.ore && G.ore[c] || G.gem && G.gem[c]) { const hc = G.hgt[c]; if (mesas.some((m) => hc < HG_MAX * (m.h || 1) * 0.5)) lowOre.add(c); }
+  const lowFade = (x, y) => {
+    const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL); let d = 9;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (lowOre.has((cy + j) * MAP + cx + i)) d = Math.min(d, Math.hypot(x / CELL - (cx + i + 0.5), y / CELL - (cy + j + 0.5)));
+    if (d >= 1.2) return 1;
+    const k = Math.max(0, Math.min(1, (d - 0.55) / 0.65)); return k * k * (3 - 2 * k);
+  };
   return (x, y, c) => {
     let q = (mound(x, y) - 0.5) * (oreCell.size ? oreFade(x, y) : 1);
+    if (v5 && v5.p3 && G.cliff && !G.cliff[Math.floor(y / CELL) * MAP + Math.floor(x / CELL)] && solid && solid(x, y)) return 0;   // (Phase 3: no rock over walkable cells: ramps, the shelf's open slope)
+    if (solid && solid(x, y)) {
+      // (an escarpment: the rock at the plateau's level only at its inner edge, falling away steeply across the rim to the
+      // foot, so no flat shelf of rim shows: the plateau's grass meets the rock face; never below the ground there)
+      const cc = c === undefined ? Math.floor(y / CELL) * MAP + Math.floor(x / CELL) : c, T = topOf(cc);
+      let e = 1; for (const m of mesas) e = Math.min(e, Math.max(0, (mesaDist(m, x / CELL, y / CELL) - (m.top || 0)) / (m.r + 0.15 - (m.top || 0))));
+      if (e <= 0.02) return 0;   // (on the plateau's top itself: no rock (the crags' cells include top cells beside the rim: they were a flat band))
+      const foot = (hgtAt(x, y, true) - G.hgt[cc]) * HILL_DRAW, tAbs = T - foot;   // (relative to the cell's middle; the rock's height over the ground here)
+      const lf = lowOre.size ? lowFade(x, y) : 1;
+      if (lf <= 0) return 0;
+      const hh = v5 ? v5Height(x, y, e, T, foot, v5) : Math.max(foot + 1, T - tAbs * Math.min(1, Math.pow(e, 2.4) * 1.05));   // (tall across the rim, falling at its outer edge: no holes)
+      return lf < 1 ? foot + (hh - foot) * lf : hh;
+    }
     if (bare.size) { const c = Math.floor(y / CELL) * MAP + Math.floor(x / CELL); if (bare.has(c)) q = Math.max(q, 0.12 * (1 - Math.hypot(x / CELL - (c % MAP + 0.5), y / CELL - ((c / MAP | 0) + 0.5)) / 0.75)); }
     if (q <= 0) return 0;
-    const s = Math.min(1, q / 0.22), l = cells.get(Math.floor(y / CELL) * MAP + Math.floor(x / CELL));
-    const big = Math.min(1, 0.3 + (l ? l.length / 2 : 0) / 9);   // a lone rock stays a boulder; a ridge rises full height
+    const s = Math.min(1, q / 0.22);
+    // a lone rock stays a boulder; a ridge rises full height (blended between cell middles: per cell, neighbouring tops stood
+    // at different heights and the steps showed as lines across the rock)
+    const fx = x / CELL - 0.5, fy = y / CELL - 0.5, ix = Math.floor(fx), iy = Math.floor(fy), ax = fx - ix, ay = fy - iy;
+    const bg = (i, j) => { const l = cells.get(j * MAP + i); return Math.min(1, 0.3 + (l ? l.length / 2 : 0) / 9); };
+    const big = !TPACK.on ? bg(Math.floor(x / CELL), Math.floor(y / CELL))   // (as before on every other map: the cell's own)
+      : (bg(ix, iy) * (1 - ax) + bg(ix + 1, iy) * ax) * (1 - ay) + (bg(ix, iy + 1) * (1 - ax) + bg(ix + 1, iy + 1) * ax) * ay;
     return topOf(c === undefined ? Math.floor(y / CELL) * MAP + Math.floor(x / CELL) : c) * big * s * s * (3 - 2 * s) + (hash3(x >> 2, y >> 2, 21) - 0.5) * 1.5;
   };
 }
@@ -635,15 +691,16 @@ function cliffPts(L, c, K = 1) {
     gcol = new Uint8ClampedArray(CELL * CELL * K * K * 4); L.gp.pixels(gcol, cx * CELL, cy * CELL, CELL, CELL, K);
   }
   let tAbs = 0;   // the mesa's top (drawn units)
-  if (ms) for (const m of ms) if (Math.hypot(cx + 0.5 - m.x, cy + 0.5 - m.y) < m.r + 1.5) tAbs = HG_MAX * (m.h || 1) * HILL_DRAW;
-  return { pts, top, gcol, h0: h0 * HILL_DRAW, tAbs };
+  if (ms) for (const m of ms) if (mesaDist(m, cx + 0.5, cy + 0.5) < m.r + 1.5) tAbs = HG_MAX * (m.h || 1) * HILL_DRAW;
+  return { pts, top, gcol, h0: h0 * HILL_DRAW, tAbs, sm, N, B };
 }
 // Its shadow falls away from the sun: CLIFF_SL x its height along (CLIFF_SDX, CLIFF_SDY) on the ground (world px), drawn
 // at CLIFF_SA (each crag's own: where two meet, darker).
-const CLIFF_SL = 1.1, CLIFF_SDX = 0.8, CLIFF_SDY = -0.3, CLIFF_SA = 0.45;
+const CLIFF_SL = 1.1, CLIFF_SDX = 0.8, CLIFF_SDY = -0.3;
+const CLIFF_SA_ = () => 0.45 * TERRAIN_TUNE.cliffShadowK;   // (per map: the tune's lighter shadow on the pack's maps)   // (the tune: lighter)
 // A mesa's crag (Lakeside): its shadow's ray, at height z (drawn units) over world (x, y), lands only where the ground is
 // lower, so the rim casts none over the plateau's own top.
-const mesaShade = (z, x, y) => z > hgtAt(x, y, true) * HILL_DRAW + 1;
+const mesaShade = (z, x, y) => z > hgtAt(x, y, true) * HILL_DRAW + (TERRAIN_TUNE.cliffSolid ? 10 : 1);   // (structural pass: none on ground nearly level with the rock: the plateau top behind a rim was shaded crag by crag, overlaps doubling into a grid)
 // noShadow: the crag only (its shadow is in the baked ground, or the bake: tools/bake-cliffs.js).
 // K (HD ground): the picture (and its shadow) at K pixels per view pixel (_k), its columns on the fine grid; X0, Y0, w, h
 // stay in view pixels.
@@ -652,7 +709,7 @@ function cliffPic(L, c, noShadow, K = 1) {
   const { pts, top, gcol, h0, tAbs } = cliffPts(L, c, K);
   if (!pts.length) return null;
   const up = top * CLIFF_UP * VK;
-  const lev = gcol ? 1 + (h0 + top) / HILL_DRAW * 0.005 * (typeof HILL_SHADE !== 'undefined' ? HILL_SHADE : 1) : 1;   // (groundPixels' light on level ground that high)
+  const lev = gcol ? 1 + (h0 + top) / HILL_DRAW * 0.005 * (typeof hillShadeFor === 'function' && G ? hillShadeFor(G.mapId) : typeof HILL_SHADE !== 'undefined' ? HILL_SHADE : 1) : 1;   // (groundPixels' light on level ground that high)
   const cs = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => toView(a * CELL / 2, b * CELL / 2));
   const X0 = Math.floor(Math.min(...cs.map((p) => p[0]))) - 2, X1 = Math.ceil(Math.max(...cs.map((p) => p[0]))) + 2;
   const Y0 = Math.floor(Math.min(...cs.map((p) => p[1])) - up) - 2, Y1 = Math.ceil(Math.max(...cs.map((p) => p[1]))) + 2;
@@ -706,6 +763,245 @@ function cliffPic(L, c, noShadow, K = 1) {
   if (K > 1) shp._k = K;
   return { c: pic, sh: shp, X0, Y0, w: W, h: H, k: K };
 }
+// ---- 3D rock (branch claude/ra2-models; owner: "Do proper 3D rock") -------------------------------------------------------
+// A crag cell as a real voxel model, rendered by voxel.js renderVox (its sun, normals, ambient occlusion, metal-free rock):
+// the crag's own smoothed height field (cliffPts) over the cell and a margin, each column's height warped through 3D noise
+// so the faces bulge, overhang and break into buttresses and boulders while flat tops stay flat; sandstone in strata, streaks
+// and mineral stains, the field's grass (or snow) on the tops, a ragged lip, scree at the foot. The margin's rock is
+// M_GHOST: it shades the cell's edges as if the neighbours were there, but is drawn by their own pictures, so the cells meet
+// without seams. K small voxels per world pixel (1, or 2 for HD), drawn at K pixels per world pixel.
+const CLIFF_3D = true;
+// ---- V5 cliff geometry (Copper Bluffs, Phase 1; MAPS cliffV5, ?v5=0 off; docs/NOTES.md "V5 cliff geometry") ----
+// Looks only: the crags are pictures over the rim's cells, which block as before; heights, collision and pathfinding are the
+// rules' own. The rock is built of masses: the cells of a jittered grid 44 world px apart (Voronoi, so each 30-80 px across,
+// with straight edges between them), each with its own top (a broken rim), reach (how far out its face stands), lean and
+// colour, so the face is broad angular formations running across neighbouring cells. Between some masses a gully is cut
+// back into the face (never at the rim's inner edge, so it opens no way up). The rim never shows its ground: rock or rubble
+// at least V5_FILL over it everywhere (no grassy slope that looks walkable), and at its foot a talus of rubble.
+const V5_S = 44, V5_FILL = 3;
+function v5Mass(x, y) {
+  const gx = Math.floor(x / V5_S), gy = Math.floor(y / V5_S);
+  let d1 = 1e9, d2 = 1e9, id = 0, id2 = 0, sx = 0, sy = 0;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const a = gx + i, b = gy + j, px = (a + 0.15 + hash3(a, b, 301) * 0.7) * V5_S, py = (b + 0.15 + hash3(a, b, 302) * 0.7) * V5_S;
+    const d = Math.hypot(x - px, y - py), k = a * 7919 + b;
+    if (d < d1) { d2 = d1; id2 = id; d1 = d; id = k; sx = px; sy = py; } else if (d < d2) { d2 = d; id2 = k; }
+  }
+  const gully = hash3(Math.min(id, id2), Math.max(id, id2), 304) < 0.38, gw = 5 + hash3(Math.min(id, id2), Math.max(id, id2), 305) * 5;
+  return { id, edge: (d2 - d1) / 2, sx, sy, gully, gw };
+}
+// The rock's height at world (x, y), relative to the crag's cell middle (cliffHeight's units): e 0 at the rim's inner edge
+// to 1 at its outer edge, T the plateau's top, foot the ground here.
+// Phase 2: where on the face (x, y, z) lies, for the band and relief. The face's outward direction from the plateau's own
+// smooth field (mesaDist), and two lookups along the face (u = x - y and x + y) weighted by how the face turns, so a face
+// in either diagonal direction is mapped along its length (one coordinate alone stretched faces turned the other way).
+function v5Face(x, y, TZ, z) {
+  let gx = 0.7071, gy = 0.7071;
+  const ms = MAPS[validMap(G.mapId)].mesas || [];
+  if (ms.length) {
+    const d = (a, b) => { let v = 1e9; for (const m of ms) v = Math.min(v, mesaDist(m, a / CELL, b / CELL)); return v; };
+    const ex = d(x + 6, y) - d(x - 6, y), ey = d(x, y + 6) - d(x, y - 6), l = Math.hypot(ex, ey);
+    if (l > 1e-4) { gx = ex / l; gy = ey / l; }
+  }
+  const a = (gx + gy) * 0.7071, b = (gx - gy) * 0.7071, wa = a * a, wb = b * b;
+  return { ox: gx, oy: gy, u1: (x - y) / (TZ * 4.9), u2: (x + y) / (TZ * 4.9), wa: wa / (wa + wb), v: Math.max(0, Math.min(1, 1 - z / TZ)) };
+}
+function v5Sample(T, f, ch) {   // a band (w x h, ch bytes a texel) at the face f, bilinear, its two lookups blended
+  const at = (u) => {
+    const U = ((u % 1) + 1) % 1 * (T.w - 1), V = f.v * (T.h - 1), i = Math.floor(U), j = Math.floor(V), a = U - i, b = V - j, i1 = (i + 1) % T.w, j1 = Math.min(T.h - 1, j + 1), C = T.ch || ch;
+    const out = [];
+    for (let k = 0; k < ch; k++) out.push((T.d[(j * T.w + i) * C + k] * (1 - a) + T.d[(j * T.w + i1) * C + k] * a) * (1 - b) + (T.d[(j1 * T.w + i) * C + k] * (1 - a) + T.d[(j1 * T.w + i1) * C + k] * a) * b);
+    return out;
+  };
+  const p = at(f.u1), q = f.wa > 0.98 ? p : at(f.u2);
+  return p.map((v, k) => v * f.wa + q[k] * (1 - f.wa));
+}
+function v5RimAt(x, y) {   // the rim strip laid on the rock's tops, world-fixed: 96 world px a strip's height, 4.9 x that along
+  const R = CLIFF_RIM, u = ((((x - y) / 470) % 1) + 1) % 1 * (R.w - 1), v = ((((x + y) / 96) % 1) + 1) % 1 * (R.h - 1);
+  const i = Math.floor(u), j = Math.floor(v), q = (j * R.w + i) * 3;
+  return [R.d[q], R.d[q + 1], R.d[q + 2]];
+}
+function v5Height(x, y, e, T, foot, v5o) {
+  const p2 = !!(v5o && v5o.p2), p3 = !!(v5o && v5o.p3);
+  const M = v5Mass(x, y), hm = (k) => hash3(M.id, k, 303), S = (a, b, t) => { const q = Math.max(0, Math.min(1, (t - a) / (b - a))); return q * q * (3 - 2 * q); };
+  const tAbs = T - foot;
+  // its top: at the rim's inner edge the plateau's, then down to its own level (to 30% under: the rim broken), tilted a little
+  let top = T - tAbs * (1 - (0.7 + hm(1) * 0.3)) * S(0.08, 0.38, e);
+  top += ((x - M.sx) * (hm(3) - 0.5) + (y - M.sy) * (hm(4) - 0.5)) * 0.22;
+  top = Math.min(T, top);
+  // its face: standing out to reach (0.78-1.08 of the rim), falling steeply there, its slope its own
+  // (its face turned obliquely, by up to about 25 degrees either way, so neighbouring masses' faces meet at angles and catch
+  // the light differently: an angular, faceted escarpment)
+  const ob = ((x - M.sx) * Math.cos(hm(6) * 6.28) + (y - M.sy) * Math.sin(hm(6) * 6.28)) * (hm(7) - 0.5) * 0.018;
+  const ee = e / Math.max(0.45, (p3 ? 1.04 + hm(2) * 0.22 : 0.78 + hm(2) * 0.3) + ob), fall = Math.min(1, Math.pow(ee, (p3 ? 4 : 2.6) + hm(5) * (p3 ? 3 : 2)));   // (Phase 3: faces out to the blocked cells' edge, falling steeply there)   // (Phase 3: buttresses standing further out, others set back)
+  let H = foot + (top - foot) * (1 - fall);
+  // a gully between two masses: cut back into the face below the rim's inner part (so it never opens a way up)
+  if (M.gully && M.edge < M.gw && (!p2 || p3)) H -= (H - foot - V5_FILL - 2) * (1 - M.edge / M.gw) * (p3 ? 0.6 : 0.8) * S(0.2, 0.45, e);   // (Phase 2: the relief map alone; Phase 3: Phase 1's gullies with it, a little shallower)
+  // talus: rubble heaped at the foot, rough
+  const tn = hash3(Math.floor(x / 6), Math.floor(y / 6), 306), tal = foot + (tn > 0.3 ? 2 + 6 * tn : 0) * (p3 ? S(0.8, 0.97, e) : S(0.6, 0.95, e)) * (1 - S(1.0, 1.2, e));   // (heaps, broken: not a band; Phase 3: only at the outer edge)
+  return Math.max(H, tal, foot + V5_FILL);
+}
+function rockNoise(x, y, z, s) {   // smooth 3D value noise, 0..1
+  const fx = x / s, fy = y / s, fz = z / s, x0 = Math.floor(fx), y0 = Math.floor(fy), z0 = Math.floor(fz), tx = fx - x0, ty = fy - y0, tz = fz - z0;
+  const S = (t) => t * t * (3 - 2 * t), u = S(tx), v = S(ty), w = S(tz);
+  const h = (i, j, k) => hash3(x0 + i, y0 + j, z0 + k + 977);
+  const a = h(0, 0, 0) + (h(1, 0, 0) - h(0, 0, 0)) * u, b = h(0, 1, 0) + (h(1, 1, 0) - h(0, 1, 0)) * u, c0 = h(0, 0, 1) + (h(1, 0, 1) - h(0, 0, 1)) * u, d = h(0, 1, 1) + (h(1, 1, 1) - h(0, 1, 1)) * u;
+  const e = a + (b - a) * v, f = c0 + (d - c0) * v;
+  return e + (f - e) * w;
+}
+// (structural pass: the voxel renderer's anti-aliased edge leaves part-transparent pixels black, a dark fringe where two
+// crags overlap: a dark line across a plateau's rim between every cell. Each such pixel takes its opaque neighbours' colour.)
+function cragFringe(c) {
+  const g = c.getContext('2d'), W = c.width, H = c.height, im = g.getImageData(0, 0, W, H), d = im.data;
+  for (let pass = 0; pass < 2; pass++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const p = (y * W + x) * 4;
+    if (d[p + 3] === 0 || d[p + 3] === 255) continue;
+    let r = 0, gg = 0, b = 0, n = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+      const q = (Y * W + X) * 4; if (d[q + 3] >= 254 - pass) { r += d[q]; gg += d[q + 1]; b += d[q + 2]; n++; }
+    }
+    if (n) { d[p] = r / n; d[p + 1] = gg / n; d[p + 2] = b / n; if (pass === 0) d[p + 3] = 254; }   // (254: done, and its colour seeds the next ring)
+  }
+  g.putImageData(im, 0, 0);
+}
+function cliffRock3D(ctx, L, c, K, o) {
+  const cx = c % MAP, cy = (c / MAP) | 0, N = o.hN, B = o.hB, sm = o.hsm;
+  const gx0 = cx * CELL * K - B, gy0 = cy * CELL * K - B;   // the height grid's corner (fine grid)
+  const mxK = (cx + 0.5) * CELL * K, myK = (cy + 0.5) * CELL * K;   // the cell's middle (fine grid): the model's origin
+  const hAt = (X, Y) => { const i = X - gx0, j = Y - gy0; return i < 0 || j < 0 || i >= N || j >= N ? 0 : sm[j * N + i]; };
+  const W = K * 3.4, maxZ = Math.ceil((o.top * CLIFF_UP + 2) * K) + 2;
+  const m = new VModel(gx0 - mxK, gy0 - myK, gx0 - mxK + N, gy0 - myK + N, maxZ);
+  m.vd = K;
+  const ms = G.hgt && MAPS[validMap(G.mapId)].mesas;
+  const R = o.ROCK, tone = (v) => { const q = Math.max(0, Math.min(R.length - 1.001, v)), i = Math.floor(q), a = q - i; return [R[i][0] + (R[i + 1][0] - R[i][0]) * a, R[i][1] + (R[i + 1][1] - R[i][1]) * a, R[i][2] + (R[i + 1][2] - R[i][2]) * a]; };
+  const rgb = (t) => ((Math.max(0, Math.min(255, t[0] | 0)) << 16) | (Math.max(0, Math.min(255, t[1] | 0)) << 8) | Math.max(0, Math.min(255, t[2] | 0)));
+  const cellX0 = cx * CELL * K, cellY0 = cy * CELL * K, cellX1 = cellX0 + CELL * K, cellY1 = cellY0 + CELL * K;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const X = gx0 + i, Y = gy0 + j, wx = X / K, wy = Y / K;
+    const ov = 3 * K, own = X >= cellX0 - ov && X < cellX1 + ov && Y >= cellY0 - ov && Y < cellY1 + ov;   // (overlapping the neighbours a pixel: no gaps)
+    const foot = ms ? Math.max(0, (hgtAt(wx + 0.5, wy + 0.5, true) * HILL_DRAW - o.h0)) * K : 0;
+    for (let Z = Math.floor(foot); Z < maxZ; Z++) {
+      const z = Z / K;
+      // warp: look up the height a little to the side, by 3D noise (two scales): bulges, overhangs, buttresses
+      const n1 = rockNoise(wx, wy, z * 0.4, 5) - 0.5, n2 = rockNoise(wx + 40, wy, z * 0.7, 2.2) - 0.5, n3 = rockNoise(wx, wy + 40, z * 0.4, 5) - 0.5;   // (stretched up the face: buttresses and gullies)
+      const fw = TERRAIN_TUNE.cliffFoot ? Math.min(1, z / Math.max(1, o.top * CLIFF_UP * 0.4)) : 1;   // (the tune: no overhangs low down: they showed as black caves)
+      let dx = Math.round((n1 * 1.6 + n2 * 0.6) * W * fw), dy = Math.round((n3 * 1.6 - n2 * 0.6) * W * fw);
+      let rvAO = 0.5, rvSub = 0;   // (Phase 3: the relief here, for the recesses' occlusion)
+      if (L.v5) {   // (V5: the masses carry the formations; here only a fine roughness, and the relief map when it comes)
+        dx = Math.round((n1 * 0.9 + n2 * 0.35) * W * fw); dy = Math.round((n3 * 0.9 - n2 * 0.35) * W * fw);
+        if (CLIFF_RELIEF) {   // (Phase 2: the relief map, white forward: the face looks up the height further in (forward) or out (a gully), along its own outward direction)
+          const RL = CLIFF_RELIEF, TZr = Math.max(4, o.top * CLIFF_UP), fv = v5Face(wx, wy, TZr, z);
+          let rv = v5Sample(RL, fv, 1)[0] / 255, d = (rv - 0.42) * 7.5 * K * fw;
+          if (L.v5p3) {
+            // (Phase 3: the relief in terraces (planar steps, not the rounded columns its smooth gradients gave), and each mass
+            // cut into tiers along diagonal fractures, each tier a plane of its own depth, lean and slant: stepped ledges,
+            // projecting buttresses, fractured planes)
+            rv = rv * 0.35 + (Math.round(rv * 3) / 3) * 0.65; rvAO = rv;
+            const M = v5Mass(wx, wy), ul = ((wx - wy) - (M.sx - M.sy)) / V5_S, zr = z / TZr, hb = (k) => hash3(M.id, k, 320);
+            // (Phase 4: the tier lines jagged by noise and a second, crossing fracture splitting each tier, so no block stays a rectangle)
+            const jag = L.v5p4 ? (rockNoise(wx, wy, z * 0.5, 7) - 0.5) * 0.35 : 0, zt = zr + ul * (hb(2) - 0.5) * 0.9 + jag;
+            const tiers = 2 + Math.floor(hb(1) * 2), ti = Math.floor(zt * tiers), hp = (k) => hash3(M.id * 7 + ti, k, 321);
+            const sub = L.v5p4 ? (ul * (0.8 + hp(5) * 1.6) - zr * (hp(6) - 0.5) * 3 + jag > hp(4) * 1.2 - 0.6 ? 1 : 0) : 0, hq = (k) => hash3(M.id * 13 + ti * 3 + sub, k, 322);
+            let plane = (hp(1) - 0.5) * 1.6 + (hp(2) - 0.5) * 1.2 * (zt * tiers - ti - 0.5) + (hp(3) - 0.5) * 1.4 * ul;
+            if (L.v5p4) plane += (hq(1) - 0.5) * 1.3 + (hq(2) - 0.5) * 1.1 * (ul + zr * (hq(3) - 0.5));   // (the split's two parts at their own depth and angle)
+            rvSub = sub;
+            d = ((rv - 0.42) * 6 + plane * 2.4) * K * fw;
+          }
+          dx += Math.round(-fv.ox * d); dy += Math.round(-fv.oy * d);
+        }
+      } else if (TERRAIN_TUNE.cliffFacets) {
+        // (structural pass: broad angular blocks. Along the face (u = wx - wy) the rock is cut into blocks 6-15 px wide, and up
+        // it into two or three tiers; each block is set in or out by its own depth and leans by its own slope, so the face is
+        // flat planes meeting at edges, of varied width, depth and angle, with only a little fine noise)
+        const TZf = Math.max(4, o.top * CLIFF_UP), u = wx - wy + (rockNoise(wx, wy, z * 0.2, 9) - 0.5) * 6;
+        const bw = 15, b0 = Math.floor(u / bw), bi = b0 + (u - b0 * bw > bw * (0.35 + 0.3 * hash3(b0, 7, 91)) ? 1 : 0);   // (uneven widths)
+        const tiers = 2 + Math.floor(hash3(bi, 3, 92) * 2), ti = Math.floor((z / TZf + hash3(bi, 5, 93) * 0.3) * tiers);
+        const dep = (hash3(bi, ti, 94) - 0.5) * 3.4 + (hash3(bi, 11, 95) - 0.5) * 1.8, tilt = (hash3(bi, ti, 96) - 0.5) * 2.4;
+        const d = (dep + tilt * (z / TZf - 0.5)) * W * fw + (n2 * 0.5) * W * fw;
+        dx = Math.round(d * 0.7071 + n1 * 0.4 * W * fw); dy = Math.round(d * 0.7071 + n3 * 0.4 * W * fw);
+      }
+      const h = hAt(X + dx, Y + dy) * CLIFF_UP, h0 = hAt(X, Y) * CLIFF_UP;
+      const H = Math.min(h, h0 + 1.5);   // (flat tops stay put; the warp only moves the faces)
+      if (H <= 0.4 || z >= H) continue;
+      const idx = (Z * m.h + j) * m.w + i;
+      if (!own) { m.col[idx] = 0; m.mat[idx] = M_GHOST; continue; }
+      const lipD = H - z, flat = Math.abs(hAt(X + K, Y) - hAt(X - K, Y)) + Math.abs(hAt(X, Y + K) - hAt(X, Y - K)) < 0.9;
+      let t;
+      const colH = H - foot / K;   // (V5: how tall the rock stands over its ground here)
+      if (L.v5 && !L.snow && colH < 10 && z - foot / K < 9) {   // (V5: talus and gully floors: sandstone rubble, stones lit from the upper left)
+        const n = hash3(X >> 1, Y >> 1, Z >> 1), st = hash3(X >> 2, Y >> 2, 307);
+        t = st > 0.55 ? [196 + n * 34, 150 + n * 28, 100 + n * 22] : [146 + n * 30, 106 + n * 24, 70 + n * 18];
+        if (L.v5p3) t = st > 0.5 ? [208 + n * 30, 176 + n * 26, 132 + n * 22] : [172 + n * 28, 140 + n * 24, 100 + n * 20];   // (Phase 3: pale scree, in light)
+        if (lipD < 1.2 && st > 0.8) t = [t[0] * 1.15, t[1] * 1.12, t[2] * 1.05];
+      } else if (L.v5 && !L.snow && lipD < 1 / K + 0.01 && flat && z < o.top * CLIFF_UP - 3) {   // (V5: a lowered mass's top: bare stone, a little grass)
+        const n = hash3(X, Y, 308); t = rockNoise(wx, wy, 0, 4) > 0.48 ? [128 + n * 22, 136 + n * 20, 48 + n * 10] : [196 + n * 26, 160 + n * 22, 112 + n * 18];   // (patches of grass and of pale stone)
+        if (CLIFF_RIM && (!L.v5p3 || rockNoise(wx, wy, 0, 5) > 0.5)) { const r5 = v5RimAt(wx, wy); t = [r5[0] * 1.08, r5[1] * 1.08, r5[2] * 1.08]; }   // (Phase 3: stone ledges in patches, the rest grass)   // (Phase 2: the rim strip: broken stone and grass, its own light kept: the top faces up, renderVox lights it little)
+      } else if (lipD < 1 / K + 0.01 && flat) {   // the top: the field's grass (a mesa: the ground's own colour), or snow
+        if (o.gcol && o.tAbs) { const q = ((Y - cellY0) * CELL * K + X - cellX0) * 4; t = [o.gcol[q], o.gcol[q + 1], o.gcol[q + 2]];
+          if (TERRAIN_TUNE.cliffRim) {   // (structural pass: the top as the plateau's grass looks in play (the painted ground is darker than its textured one), with bare stone breaking through near the edge)
+            t = [t[0] * 0.25 + 146 * 0.75, t[1] * 0.25 + 152 * 0.75, t[2] * 0.25 + 46 * 0.75];   // (measured: the rim top 15% darker than the plateau's grass on screen, as lit by renderVox)
+            if (hash3(X >> 1, Y >> 1, 97) > 0.62 && rockNoise(wx, wy, 0, 3) > 0.45) { const n = 0.85 + hash3(X, Y, 98) * 0.3; t = [176 * n, 158 * n, 122 * n]; }
+          } }
+        else t = L.snow ? [226, 232, 240] : [100, 116, 26];   // (the owner's grass, textures/grass-pic.webp)
+        const n = hash3(X, Y, 61); t = [t[0] * (0.88 + n * 0.2), t[1] * (0.88 + n * 0.2), t[2] * (0.88 + n * 0.2)];
+      } else if (lipD < 0.6 + hash3(X >> 1, Y >> 1, 63) * 0.9 && o.top * CLIFF_UP - z < 1.8) {   // grass (or snow) hanging over the rim
+        const n = hash3(X, Y, Z); t = L.snow ? [216 + n * 20, 222 + n * 20, 232 + n * 16] : [72 + n * 20, 90 + n * 22, 34 + n * 12];
+        if (!L.snow && TERRAIN_TUNE.cliffRim) t = hash3(X >> 1, Y >> 1, 99) > (L.v5p3 ? 0.82 : 0.4) ? [178 + n * 30, 158 + n * 26, 118 + n * 20] : [100 + n * 22, 114 + n * 22, 40 + n * 10];   // (structural pass: bare, sunlit stone at the lip, a little grass)
+        if (L.v5p2 && CLIFF_RIM && (!L.v5p3 || rockNoise(wx + 30, wy, 0, 5) > 0.55)) { const r5 = v5RimAt(wx, wy); t = [r5[0] * 1.05, r5[1] * 1.05, r5[2] * 1.05]; }   // (Phase 3: the lip broken: grass over most of it, stone breaking through)   // (Phase 2: the rim strip at the lip)
+      } else {
+        // sandstone: strata by height, streaks down the face, a stain here and there, darker toward the foot
+        let v = 3.7 + (rockNoise(wx, wy, z, 1.4) - 0.5) * 1.6 + Math.sin(z * 1.7 + rockNoise(wx, wy, 0, 6) * 5) * 0.5 + (hash3(X >> 1, Y >> 1, 67) - 0.5) * 0.6;
+        if (z < 3) v -= (3 - z) * 0.35;
+        t = tone(v);
+        if (rockNoise(wx + 90, wy, z, 4) > 0.66) t = [t[0] * 1.08, t[1] * 0.9, t[2] * 0.72];
+        if (!L.snow && typeof CLIFF_TEX !== 'undefined') {   // the owner's cliff face (src/cliffpic.js): along the face, down its height
+          const TZ = Math.max(4, o.top * CLIFF_UP), rep = TZ * 4.9, T = CLIFF_TEX;
+          // (structural pass: each block takes its own stretch of the face band, so the streaks do not run on in a repeat)
+          const ub = TERRAIN_TUNE.cliffFacets && !L.v4 && !L.v5 ? hash3(Math.floor((wx - wy) / 15), Math.floor(z / (TZ * 0.4)), 101) * 0.6 : 0;
+          const u = ((((wx - wy) / rep + ub) % 1) + 1) % 1 * (T.w - 1), vv = Math.max(0, Math.min(1, 1 - z / TZ)) * (T.h - 1);
+          const ui = Math.floor(u), vi = Math.floor(vv), ua = u - ui, va = vv - vi, u1 = (ui + 1) % T.w, v1 = Math.min(T.h - 1, vi + 1);
+          const px = (x, y, k) => T.d[(y * T.w + x) * 3 + k];
+          const sm = (k) => (px(ui, vi, k) * (1 - ua) + px(u1, vi, k) * ua) * (1 - va) + (px(ui, v1, k) * (1 - ua) + px(u1, v1, k) * ua) * va;
+          const TT = TERRAIN_TUNE, lift = 1.12 * TT.cliffLift * (TT.cliffFoot ? 1 + 0.18 * Math.max(0, 1 - z / (TZ * 0.45)) : 1);   // (the tune: brighter, the foot most)
+          t = [sm(0) * lift, sm(1) * lift, sm(2) * lift];
+          if (L.v5p2) { const c5 = v5Sample(T, v5Face(wx, wy, TZ, z), 3), l5 = 1.12 * TT.cliffLift * 0.82, cm = (c5[0] + c5[1] + c5[2]) / 3, sp5 = L.v5p3 ? 1.15 : 1.25, cs = (k) => cm + (c5[k] - cm) * sp5 + (cm - 128) * 0.22;
+            const wr = L.v5p4 ? [1.12, 1.02, 0.8] : L.v5p3 ? [1.06, 1.01, 0.86] : [1.07, 1.02, 0.8];   // (Phase 4: warmer: copper, ochre) t = [cs(0) * l5 * wr[0], cs(1) * l5 * wr[1], cs(2) * l5 * wr[2]];
+            if (L.v5p3) {   // (Phase 3: grey-violet and pale sandstone masses among the warm ones; the recesses and gullies occluded)
+              const Mq = v5Mass(wx, wy), pk = hash3(Mq.id, 9, 330), lm = (t[0] + t[1] + t[2]) / 3;
+              if (L.v5p4 ? pk < 0.09 : pk < 0.24) t = [lm * 1.12 + t[0] * 0.08, lm * 1.08 + t[1] * 0.06, lm * 1.14 + t[2] * 0.08];   // (grey-violet, light)
+              else if (L.v5p4 ? pk > 0.86 : pk > 0.74) t = L.v5p4 ? [t[0] * 0.75 + 222 * 0.3, t[1] * 0.75 + 186 * 0.3, t[2] * 0.75 + 130 * 0.3] : [t[0] * 0.55 + 218 * 0.5, t[1] * 0.55 + 190 * 0.5, t[2] * 0.55 + 150 * 0.5];
+              const ao = L.v5p4 ? (0.55 + 0.53 * Math.max(0, Math.min(1, (rvAO - 0.1) * 1.5))) * (Mq.gully && Mq.edge < Mq.gw * 1.3 ? 0.72 : 1)   // (Phase 4: deeper crevices, forward faces a little brighter)
+                : (0.7 + 0.3 * Math.max(0, Math.min(1, rvAO * 1.4))) * (Mq.gully && Mq.edge < Mq.gw * 1.3 ? 0.82 : 1);
+              if (L.v5p4 && pk >= 0.09 && pk < 0.24) t = [t[0] * 0.94 + lm * 0.08, t[1] * 0.96 + lm * 0.05, t[2] * 0.96 + lm * 0.08];   // (a hint of grey on some masses, not whole grey sections)
+              if (L.v5p4 && pk > 0.55 && pk <= 0.74) t = [t[0] * 1.08, t[1] * 0.97, t[2] * 0.82];   // (copper masses)
+              t = [t[0] * ao, t[1] * ao, t[2] * ao];
+              if (L.v5p4) { const m4 = (t[0] + t[1] + t[2]) / 3; t = [m4 + (t[0] - m4) * 1.22, m4 + (t[1] - m4) * 1.22, m4 + (t[2] - m4) * 1.22]; }   // (Phase 4: richer sandstone, as the target's)
+            } }   // (warmed and its own tones spread, toward the target's sandstone: a grade, no light)   // (Phase 2: the unlit band, by the face's own direction; its light is the geometry's)
+          if (L.v5) {   // (V5: each mass its own shade of sandstone, pale gold to deep orange; the light is the geometry's)
+            const Mc = v5Mass(wx, wy), mt = hash3(Mc.id, 9, 310), k5 = CLIFF_TEX.unlit ? 1 : 1.06, q5 = L.v5p3 ? 0.15 : L.v5p2 ? 0.35 : 1;   // (Phase 2: the band's own formation colours lead)
+            t = [t[0] * (1 + (mt * 0.16 - 0.08) * q5) * k5, t[1] * (1 + (mt * 0.18 - 0.1) * q5) * k5, t[2] * (1 + ((1 - mt) * 0.2 - 0.14) * q5) * k5];
+          } else if (TT.cliffFacets) {   // (structural pass: each block a plane of its own light, the streaks softened toward its mean tone)
+            const bI = Math.floor((wx - wy + (rockNoise(wx, wy, z * 0.2, 9) - 0.5) * 6) / 15), tI = Math.floor(z / (TZ * 0.42));
+            // (V4's face has its light and shade painted in: its blocks lit more gently and its colours kept, so nothing is darkened twice)
+            const pl = L.v4 ? 0.9 + hash3(bI, tI, 102) * 0.2 : 0.74 + hash3(bI, tI, 102) * 0.5, mt = (t[0] + t[1] + t[2]) / 3, wk = L.v4 ? 0.08 : 0.3, ok = 0.85 - wk;
+            t = [(t[0] * ok + mt * 0.15 + 196 * wk) * pl, (t[1] * ok + mt * 0.15 + 112 * wk) * pl, (t[2] * ok + mt * 0.15 + 56 * wk) * pl];
+          }
+          if (TT.cliffWarm) { const l = (t[0] * 0.3 + t[1] * 0.59 + t[2] * 0.11) / 255, w = Math.max(0, Math.min(1, (l - 0.38) / 0.3)) * TT.cliffWarm;   // warm orange and tan on the lit rock
+            t = [t[0] * (1 + 0.14 * w), t[1] * (1 + 0.05 * w), t[2] * (1 - 0.12 * w)]; }
+        }
+        if (L.snow && lipD < 1 / K + 0.01 && rockNoise(wx, wy + 90, z * 2, 2) > 0.3) { const n = hash3(X, Y, Z + 79); t = [212 + n * 24, 220 + n * 22, 232 + n * 16]; }   // snow lying on ledges (upward-facing rock only)
+        if (z < 1.6 && hash3(X, Y, Z + 71) > 0.5) { const sc = L.snow ? [196, 202, 212] : [168, 152, 124], n = 0.75 + hash3(X, Y, 73) * 0.4; t = [sc[0] * n, sc[1] * n, sc[2] * n]; }
+      }
+      m.col[idx] = rgb(t); m.mat[idx] = M_ROUGH;
+    }
+  }
+  if (L.v5) m.hard = true;   // (V5: renderVox's harder light: lit planes brighter, turned-away ones deeper, the same on average)
+  const out = renderVox(m, 0, { scale: 1, fit: true, crisp: false, shadow: false, noEdge: true });   // (noEdge: no dark outline where the cells meet)
+  if (!out || !out.img) return;
+  if (TERRAIN_TUNE.cliffSolid) cragFringe(out.img);
+  ctx.drawImage(out.img, Math.round(-o.X0 * K + out.ox), Math.round(-o.Y0 * K + out.oy));
+}
 // For tools/bake-ground.js: the crags' shadows painted into the ground at world (x0, y0, w, h) of g (at its 0, 0), as
 // cliffPic draws them on the ground in play (each crag's shadow at CLIFF_SA, lying in the world, so the ground's own hills
 // carry it). The shadows are worked out once a battle (cliffLook.shades).
@@ -728,7 +1024,7 @@ function cliffShadowPaint(g, x0, y0, w, h) {
       L.shades.push({ x: a, y: b, m });
     }
   }
-  g.save(); g.globalAlpha = CLIFF_SA;
+  g.save(); g.globalAlpha = CLIFF_SA_();
   for (const s of L.shades) if (s.x < x0 + w && s.y < y0 + h && s.x + s.m.width > x0 && s.y + s.m.height > y0) g.drawImage(s.m, s.x - x0, s.y - y0);
   g.restore();
 }
@@ -792,7 +1088,7 @@ function cliffShadow(g, e) {
   if (!g || !e.p.sh) return;
   const m = g.getTransform(), up = g.upright;
   const sx = m.a * e.x + m.c * e.y + m.e, sy = m.b * e.x + m.d * e.y + m.f;
-  g.upright = false; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = CLIFF_SA * cliffAlpha(e.p);
+  g.upright = false; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = CLIFF_SA_() * cliffAlpha(e.p);
   const k = e.p.k || 1;
   g.drawImage(e.p.sh, Math.round(sx + e.p.X0), Math.round(sy + e.p.Y0), e.p.sh.width / k, e.p.sh.height / k);
   g.globalAlpha = 1; g.setTransform(m); g.upright = up;
@@ -861,7 +1157,9 @@ function concreteDecal(tg, x, y, w, h, seed, type) {
     // Worn ground: out from the footprint as far as the noise lets it.
     const dx = Math.max(x - px, 0, px - (x + w - 1)), dy = Math.max(y - py, 0, py - (y + h - 1)), dist = Math.hypot(dx, dy);
     const n = conNoise(px, py, 22, 61) * 0.65 + conNoise(px, py, 8, 63) * 0.35;
-    const reach = M * (0.2 + 0.85 * n);
+    // (round 17, `rbpad`: a map's concrete pad under a Rebel Field Headquarters, covered whole with trodden earth, a short
+    // ragged edge past it; world.js rebelPads)
+    const reach = type === 'rbpad' ? (inside ? Infinity : 10 * (0.3 + 0.8 * n)) : M * (0.2 + 0.85 * n);
     if (dist > reach) continue;
     const edge = Math.min(1, (reach - dist) / 6), f = conNoise(px, py, 3, 65), grain = hash3(px, py, 67);
     if (typeof RM_GROUND !== 'undefined' && RM_GROUND && !snow) {   // (remaster: smooth trodden earth, a soft edge instead of a dithered one, no pale pebbles)
@@ -869,7 +1167,7 @@ function concreteDecal(tg, x, y, w, h, seed, type) {
       d[q] = t; d[q + 1] = t * 0.85; d[q + 2] = t * 0.64; d[q + 3] = a;
       continue;
     }
-    if (edge < 1 && grain > edge + 0.15) continue;   // a ragged edge
+    if (edge < 1 && grain > edge + 0.15 && !(type === 'rbpad' && inside)) continue;   // a ragged edge
     let r, gg, b;
     if (snow) { const t = 62 + f * 22 + grain * 8; r = t; gg = t - 1; b = t + 2; if (grain > 0.93) { r += 60; gg += 62; b += 66; } }   // dark wet earth, flecks of snow
     else { const t = 58 + f * 22 + grain * 8; r = t; gg = t * 0.86; b = t * 0.66; if (grain > 0.95) { r = gg = b = 96; } }          // trodden earth, pebbles
@@ -959,9 +1257,10 @@ function drawLampsOn(g, vx, vy, k, t, near) {
 // not one even carpet, and tank tracks: a ground vehicle leaves a pair of tread marks every 5 px it moves, fading over
 // TRACK_LIFE seconds (kept here, not in G: looks only, not saved).
 const TRACK_LIFE = 25, TRACK_MAX = 6000;
-let lookTracks = null, patchPic = null;
+let lookTracks = null, patchPic = null, patchPics = {};
 function patchPicMake() {
-  if (patchPic) return patchPic;
+  const PK = TPACK.on ? 1 : 0;   // (one picture with the pack's softer patches, one without)
+  if (patchPics[PK]) return (patchPic = patchPics[PK]);
     const N = 128, c = mkCanvas(N, N), x = c.getContext('2d'), img = x.createImageData(N, N);
     const hash = (i, j, p, s) => { let h = (((i % p) + p) % p) * 374761393 + (((j % p) + p) % p) * 668265263 + p * 97 + s * 1013; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
     const sm = (a) => a * a * (3 - 2 * a);
@@ -970,12 +1269,13 @@ function patchPicMake() {
       return a + (b - a) * fu + (cc - a) * fv + (a - b - cc + d) * fu * fv; };
     for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
       const l = vn(px / N * 4, py / N * 4, 4, 1) * 0.65 + vn(px / N * 8, py / N * 8, 8, 2) * 0.35;   // light or dark
-      const dry = sm(Math.max(0, Math.min(1, (vn(px / N * 3, py / N * 3, 3, 3) - 0.55) / 0.2)));      // dry patches
-      const v = 128 + (l - 0.5) * 95, i = (py * N + px) * 4;
+      // (the terrain pack, V2: no warm dry patches, and softer light and dark: they browned the grass and the concrete pads)
+      const dry = TPACK.on ? 0 : sm(Math.max(0, Math.min(1, (vn(px / N * 3, py / N * 3, 3, 3) - 0.55) / 0.2)));      // dry patches
+      const v = 128 + (l - 0.5) * (TPACK.on ? 55 : 95), i = (py * N + px) * 4;
       img.data[i] = v + dry * 30; img.data[i + 1] = v + dry * 18; img.data[i + 2] = v - dry * 22; img.data[i + 3] = 255;
     }
     x.putImageData(img, 0, 0);
-    patchPic = c;
+    patchPic = patchPics[PK] = c;
   return patchPic;
 }
 // The patches painted into a ground tile once, when it is finished (art.js makeGround finishSome; they used to be laid over
@@ -1187,6 +1487,12 @@ function waterMasks() {
   return waterLook;
 }
 const WATER_PX = 4.5;
+// Round 16 performance test flags (private, off without them): ?water=N fills the waves and foam at most N times a second
+// of battle time (default 30) and rounds their box out to whole 4-cell steps, so a moving camera does not fill them every
+// frame; ?smoke=N draws at most about N smoke puffs on screen (ui.js). The battle itself is unchanged by either.
+const PERF_Q = typeof location !== 'undefined' ? location.search : '';
+const PERF_WATER = Math.max(0, +((/[?&]water=(\d+)/.exec(PERF_Q) || [])[1] || 0));
+const PERF_SMOKE = Math.max(0, +((/[?&]smoke=(\d+)/.exec(PERF_Q) || [])[1] || 0));
 function drawWater(g, x0, y0, x1, y1, shows) {
   if (!LOOK.water || snowy() || mapTheme(G.mapId) === 'marsh') return;   // (no waves or surf on a fen's still water)
   const W = waterMasks();
@@ -1202,6 +1508,7 @@ function drawWater(g, x0, y0, x1, y1, shows) {
     if (a === Infinity) return;
     x0 = Math.max(x0, (a - 2) * CELL); y0 = Math.max(y0, (b - 2) * CELL); x1 = Math.min(x1, (c + 3) * CELL); y1 = Math.min(y1, (d + 3) * CELL);
   }
+  if (PERF_WATER) { const S = 4 * CELL; x0 = Math.floor(x0 / S) * S; y0 = Math.floor(y0 / S) * S; x1 = Math.ceil(x1 / S) * S; y1 = Math.ceil(y1 / S) * S; }
   x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(WORLD, Math.ceil(x1)); y1 = Math.min(WORLD, Math.ceil(y1));
   if (x1 <= x0 || y1 <= y0) return;
   // Resolution of the scratch canvases (px per world px): 0.5, but zoomed out on a computer no finer than a pixel per WATER_PX
@@ -1216,7 +1523,7 @@ function drawWater(g, x0, y0, x1, y1, shows) {
   // Filled again only when the battle's clock has moved on a step (1/30 s, as the battle is stepped) or the box has changed:
   // in between the canvases (and WebGL's copies of them) are drawn as they are. At 60 frames a second that halves the cost,
   // at 120 it quarters it; the ripples move a few px a second.
-  const key = x0 + ',' + y0 + ',' + x1 + ',' + y1 + ',' + R, fresh = W.key !== key || !(t >= W.t && t - W.t < 1 / 30);
+  const key = x0 + ',' + y0 + ',' + x1 + ',' + y1 + ',' + R, fresh = W.key !== key || !(t >= W.t && t - W.t < 1 / (PERF_WATER || 30));
   if (fresh) { W.key = key; W.t = t; for (const T of W.tmp) { if (T.width !== cw || T.height !== ch) { T.width = cw; T.height = ch; } T._ver++; } }
   let T = W.tmp[0], c = T.getContext('2d');
   const layer = (pat, sc, dx, dy, alpha) => {
@@ -1229,12 +1536,13 @@ function drawWater(g, x0, y0, x1, y1, shows) {
   g.save(); g.imageSmoothingEnabled = true;
   // Ripples.
   if (fresh) { c.clearRect(0, 0, tw, th); layer(W.crest, 3, t * 7, t * 2.5, 0.8); layer(W.crest, 2.2, -t * 5, t * 4, 0.55); mask(W.wm); }
-  g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.3; g.drawImage(T, 0, 0, tw, th, x0, y0, x1 - x0, y1 - y0);
+  const V6w = typeof tpackV6For === 'function' && tpackV6For(G.mapId);   // (V6: quieter crests and foam)
+  g.globalCompositeOperation = 'lighter'; g.globalAlpha = V6w ? 0.15 : 0.3; g.drawImage(T, 0, 0, tw, th, x0, y0, x1 - x0, y1 - y0);
   waterPastEdge(g, T, tw, th, x0, y0, x1, y1);
   // Foam, swelling and ebbing.
   T = W.tmp[1]; c = T.getContext('2d');
   if (fresh) { c.clearRect(0, 0, tw, th); layer(W.foam, 1.5, Math.sin(t * 0.7) * 6, t * 3, 1); mask(W.sm); }
-  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 0.45 + 0.25 * Math.sin(t * 1.3); g.drawImage(T, 0, 0, tw, th, x0, y0, x1 - x0, y1 - y0);
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = (0.45 + 0.25 * Math.sin(t * 1.3)) * (TPACK.on ? (V6w ? 0.12 : 0.3) : 1); g.drawImage(T, 0, 0, tw, th, x0, y0, x1 - x0, y1 - y0);   // (the terrain pack: rocky banks, the foam only a hint)
   waterPastEdge(g, T, tw, th, x0, y0, x1, y1);
   g.restore();
 }
@@ -1382,7 +1690,7 @@ function poolLampsFor() {
     return !villageLamps.some((p) => Math.hypot(p.x - x, p.y - y) < CELL * 3);
   };
   const colour = () => { const v = r(); return v < 0.7 ? 'warm' : v < 0.88 ? 'cool' : 'red'; };
-  for (const line of G.road || []) {
+  for (const line of MAPS[validMap(G.mapId)].roadLamps === false ? [] : G.road || []) {   // (`roadLamps: false`: none along its tracks, Copper Bluffs)
     let run = r() * POOL_GAP, side = r() < 0.5 ? 1 : -1;
     for (let i = 1; i < line.length; i++) {
       const a = line[i - 1], b = line[i], d = Math.hypot(b.x - a.x, b.y - a.y);
@@ -1511,6 +1819,7 @@ function dressFor() {
   if (dressLook && dressLook.g === G) return dressLook;
   const n = Math.ceil(WORLD / DRESS_TILE), by = Array.from({ length: n * n }, () => []), T = G.terr, snow = snowy();
   const r = rng(groundSeed(G) ^ 0xd7e55);
+  const V8d = typeof tpackV8For === 'function' && tpackV8For(G.mapId);
   const put = (it, rad) => {
     const tx0 = Math.max(0, Math.floor((it.x - rad) / DRESS_TILE)), tx1 = Math.min(n - 1, Math.floor((it.x + rad) / DRESS_TILE));
     const ty0 = Math.max(0, Math.floor((it.y - rad) / DRESS_TILE)), ty1 = Math.min(n - 1, Math.floor((it.y + rad) / DRESS_TILE));
@@ -1537,10 +1846,11 @@ function dressFor() {
     if (road) t = v < 0.12 ? 'crack' : v < 0.2 ? 'oil' : v < 0.26 ? 'gravel' : v < 0.3 && !snow ? 'puddle' : null;
     else if (dirt) t = v < 0.08 ? 'gravel' : v < 0.13 ? 'rocks' : v < 0.17 && !snow ? 'puddle' : null;
     else t = v < 0.05 ? 'rocks' : v < 0.1 ? 'gravel' : v < 0.17 ? 'bush' : v < 0.185 && !snow ? 'puddle' : null;
+    if (t && (t === 'puddle' || t === 'oil') && V8d) t = null;   // (V8, Copper Bluffs: no dark puddle ovals or oil blotches on a dry map's tracks and grass)
     if (t) put({ t, x, y, s }, 18);
   }
   // Worn paths: a wobbly line from each start position to its two nearest ore fields, cut into short pieces.
-  for (const sp of G.spawns || []) {
+  for (const sp of MAPS[validMap(G.mapId)].roads ? [] : G.spawns || []) {   // (not on a map with its own tracks: Copper Bluffs)
     const fs = (G.oreFields || []).map((f) => [Math.hypot(f.cx - sp.cx, f.cy - sp.cy), f]).sort((a, b) => a[0] - b[0]).slice(0, 2);
     for (const [d, f] of fs) {
       if (d > 40) continue;

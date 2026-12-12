@@ -17,6 +17,7 @@ const FACTIONS = {
     pal: { main: '#5b7fb0', light: '#97b4da', dark: '#36547c', deep: '#1d2f48' },
     alt: { main: '#4f9a5a', light: '#8fd09a', dark: '#2f6a3a', deep: '#173a20' },   // a teammate of the same faction: green
     alt2: { main: '#2f9e9a', light: '#72d2cc', dark: '#1d6b68', deep: '#0e3b39' },  // a third (3 v 3): teal
+    alt3: { main: '#b4677e', light: '#dc9aac', dark: '#7c3e52', deep: '#45202c', mini: '#f4b6c8' },  // the third instead when Rebels are in the battle (their teal is too near): dusty rose (TEST; review 2026-12-05: lavender sat on the gems, navy read as Allied blue, copper as Soviet amber and ore)
   },
   soviets: {
     name: 'Soviets',
@@ -24,7 +25,19 @@ const FACTIONS = {
     alt: { main: '#c98a1e', light: '#efc062', dark: '#8c5c0e', deep: '#4e3206' },   // a teammate of the same faction: amber
     alt2: { main: '#8b4a9c', light: '#c487d2', dark: '#5c2a6a', deep: '#331439' },  // a third (3 v 3): purple
   },
+  // Rebels (PROTOTYPE, release hold): a third faction of cheap, fast forces. Team colour muted teal on khaki and olive materials.
+  rebels: {
+    name: 'Rebels',
+    pal: { main: '#4e8580', light: '#7fb2ab', dark: '#2f5a56', deep: '#183230' },   // muted teal (art direction 2026-12-04)
+    noPower: true,   // no Power Plants: structures and defences always work (world.js noPower); radar from a Radar Truck
+    alt: { main: '#c9c7bd', light: '#e4e2d9', dark: '#3c3c38', deep: '#232321' },   // a teammate of the same faction: neutral ivory, charcoal edging (review 2026-12-04: the warmer ivory's highlights read as gold ore)
+    alt2: { main: '#7d848c', light: '#b6bcc2', dark: '#50565c', deep: '#2a2e32' },  // a third (3 v 3): slate
+  },
 };
+// Faction names for screens that list sides (a missing or unknown faction reads as Allies, as before).
+const factionName = (f) => (FACTIONS[f] || FACTIONS.allies).name;
+const reqOf = (d, f) => (d.reqBy && d.reqBy[f]) || d.req || [];   // a structure's prerequisites for a faction (the Rebels need no Power Plant)
+const nameOf = (type, f) => { const d = BUILD_DEFS[type] || UNIT_DEFS[type]; return (d.names && d.names[f]) || d.name; };   // a faction's own name for a shared structure
 
 // Veterancy, as in OpenRA's Red Alert: a unit is promoted when the cost of what it has destroyed reaches
 // `at` times its own cost. Each rank (index 0 = none, 4 = elite) multiplies the damage it deals (`fire`),
@@ -47,17 +60,17 @@ const VET = {
 // vehicles drive through and flatten it. gate: its own alliance passes, everyone else is stopped. Only ordered fire
 // (Attack ground) hurts them, and units on an Auto Attack that find their way walled off shoot a way through.
 const WALLS = {
-  sandbag:  { id: 1, name: 'Sandbags', cost: 25, hp: 100, factions: ['allies'], req: 'barracks', hard: true },
+  sandbag:  { id: 1, name: 'Sandbags', cost: 25, hp: 100, factions: ['allies', 'rebels'], req: 'barracks', hard: true },
   wire:     { id: 2, name: 'Barbed Wire', cost: 20, hp: 40, factions: ['soviets'], req: 'barracks', wire: true },
-  concrete: { id: 3, name: 'Concrete Wall', cost: 100, hp: 300, factions: ['allies', 'soviets'], req: 'factory', hard: true },
+  concrete: { id: 3, name: 'Concrete Wall', cost: 100, hp: 300, factions: ['allies', 'soviets', 'rebels'], req: 'factory', hard: true },
   // The Gate is three cells bought as one: its middle (id 4 lying west-east, 5 north-south, 7 north-west to south-east,
   // 8 north-east to south-west: a diagonal gate fits a diagonal wall, straight across the iso view) and an end either side (6).
   // The cells share one health and fall together (world.js gateCells). `part` kinds are never bought on their own.
-  gate:     { id: 4, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets'], req: 'factory', gate: true },
-  gateV:    { id: 5, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets'], req: 'factory', gate: true, part: true },
-  gateEnd:  { id: 6, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets'], req: 'factory', gate: true, part: true },
-  gateD:    { id: 7, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets'], req: 'factory', gate: true, part: true },
-  gateA:    { id: 8, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets'], req: 'factory', gate: true, part: true },
+  gate:     { id: 4, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets', 'rebels'], req: 'factory', gate: true },
+  gateV:    { id: 5, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets', 'rebels'], req: 'factory', gate: true, part: true },
+  gateEnd:  { id: 6, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets', 'rebels'], req: 'factory', gate: true, part: true },
+  gateD:    { id: 7, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets', 'rebels'], req: 'factory', gate: true, part: true },
+  gateA:    { id: 8, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets', 'rebels'], req: 'factory', gate: true, part: true },
 };
 const WALL_BY_ID = [null];
 for (const k in WALLS) { WALLS[k].key = k; WALL_BY_ID[WALLS[k].id] = WALLS[k]; }
@@ -150,7 +163,7 @@ const UNIT_DEFS = {
   // (world.js commandEngineer, captureBuilding). Cost, health, speed and sight
   // as Red Alert's (its speed 4 is the Rifle Infantry's).
   engineer: {
-    name: 'Engineer', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['allies', 'soviets'],
+    name: 'Engineer', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['allies', 'soviets', 'rebels'],
     cost: 500, hp: 25, armor: 'inf', speed: 32, sight: 4, r: 5, engineer: true,
   },
   // Bails out of a downed aircraft. Cannot be built.
@@ -171,6 +184,83 @@ const UNIT_DEFS = {
     cost: 300, hp: 45, armor: 'inf', speed: 32, sight: 5, r: 5,
     weapon: { dmg: 35, rof: 1.5, range: 120, wh: 'AT', proj: 'rocket' },
     weapon2: { dmg: 50, rof: 1.5, range: 180, wh: 'AT', proj: 'rocket', air: true, ground: false, fuel: 1.7, sound: 'redeye' },   // chases a little further than AA_FUEL
+  },
+  // --- Rebels (PROTOTYPE). `look`: the shared pose set a Rebel figure is built on (models.js infModel draws its own Rebel gear) ---
+  // Militia: cheaper, quicker to train and a little faster than Rifle Infantry, with less health and a lighter rifle. Scouting,
+  // screening and early pressure. `time`: its own build time (data.js buildTime), shorter than the 3 s floor everyone else has.
+  // `lookout`: a Militiaman who has stood still for `still` s sees `add` cells further (world.js sightOf): the Rebels' eyes on a
+  // map they have no radar dome for. Its own figure (models.js infModel, Rebel branch: head wrap, bandolier, short carbine).
+  militia: {
+    name: 'Militia', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['rebels'], look: 'rifle', time: 2.2, lookout: { still: 3, add: 2 },
+    cost: 75, hp: 40, armor: 'inf', speed: 36, sight: 5, r: 5,
+    weapon: { dmg: 6, rof: 1.3, range: 110, wh: 'RF', proj: 'bullet', burst: 3, gap: 0.12, splash: 12 },
+  },
+  // Rocket Crew: the Rocket Soldier's anti-armour rocket for less, but frailer, and a shorter, weaker shot at aircraft.
+  // Its own figure (models.js infModel). Ambush Salvo (PLAYTEST CANDIDATE, off in the baseline): with `ambush: { rest: 10, gap:
+  // 0.35 }` its first ground shot after `rest` s without firing is a pair of rockets (world.js shoot); RC_AMBUSH holds the values
+  // the tests switch on (tools/sim/rebels-drop.js).
+  // Signals Operator (Soviets, round 17, PRIVATE; income.js): unarmed. Standing still, they set up a field terminal (SIGNALS.setup s)
+  // and earn SIGNALS.rate credits a second while their side has a Signals Bureau and power; moving packs it up. At most 4 for
+  // each finished Signals Bureau (`max` is per Bureau: world.js unitMax), queued ones counted (owner, 2026-12-12).
+  sigop: {
+    name: 'Signals Operator', cls: 'inf', cat: 'infantry', producer: 'barracks', req: ['sigbureau'], factions: ['soviets'], look: 'signals',
+    cost: 250, hp: 40, armor: 'inf', speed: 30, sight: 5, r: 5, max: 4, signals: true,
+  },
+  rcrew: {
+    name: 'Rocket Crew', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['rebels'], look: 'rocket',
+    cost: 250, hp: 35, armor: 'inf', speed: 32, sight: 5, r: 5,
+    weapon: { dmg: 35, rof: 1.5, range: 120, wh: 'AT', proj: 'rocket' },
+    weapon2: { dmg: 40, rof: 1.7, range: 150, wh: 'AT', proj: 'rocket', air: true, ground: false, fuel: 1.5, sound: 'redeye' },
+  },
+  // Skirmisher: a fast machine-gun truck (its own model, models.js pickupModel). Quicker and cheaper than the Ranger, with less armour:
+  // for scouting and running down exposed Ore Trucks' escorts and infantry, not for a stand-up fight.
+  skirm: {
+    name: 'Skirmisher', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['rebels'], draw: 'pickup',
+    cost: 450, hp: 120, armor: 'light', speed: 112, turn: 5.5, sight: 7, r: 7, size: { len: 16, wid: 11 },
+    weapon: { dmg: 6, rof: 1.2, range: 96, wh: 'SA', proj: 'bullet', air: true, heliOnly: true, burst: 4, gap: 0.08 },
+  },
+  // Scrapjaw (working name, PLAYTEST values): the Rebels' light tank, a compact tracked hull with a fully turning turret and a
+  // short cannon, rebuilt from scrap. It escorts Militia and Mortar Trucks; Rocket Crews keep the anti-armour role. Too heavy for
+  // Hidden Routes (`noRoute`, and heavy armour). Its own model (models.js scrapjawHull, scrapjawTurret).
+  scrapjaw: {
+    name: 'Scrapjaw', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['rebels'], draw: 'tank', noRoute: true,
+    cost: 600, time: 14.4, hp: 240, armor: 'heavy', speed: 72, turn: 3.4, sight: 5, r: 8, size: { len: 16, wid: 12, tur: 3.5, barrel: 7, tz: 6 },
+    weapon: { dmg: 28, rof: 1.6, range: 104, wh: 'AP', proj: 'shell', sound: 'cannonLight' },
+  },
+  // Mortar Truck: lobs mortar rounds in a high arc: shorter reach and lighter rounds than the Artillery or V2, but cheaper and
+  // earlier (Vehicle Works + Operations Compound, no Tech Center). Fragile: it needs an escort. `scoot`: for `t` s after each
+  // round it drives `mul` times as fast (world.js moveUnit), so it can fire and get out before the reply lands. Its own model: a
+  // flatbed truck with the tube in a sandbagged bed (models.js).
+  // General Rank specialists (rank.js GEN_TREE `unit`): trained only once the side has spent a point on them.
+  // Scout Marksman (Allies, rank 3): a scoped rifle that sees far, between the Rifle Infantry and the Sniper (no Tech Center).
+  marksman: {
+    name: 'Scout Marksman', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['allies'], gen: 'marksman', look: 'marksman',
+    cost: 450, hp: 50, armor: 'inf', speed: 32, sight: 8, r: 5,
+    weapon: { dmg: 70, rof: 2.4, range: 190, wh: 'SN', proj: 'bullet', sound: 'sniper' },
+  },
+  // Salvager (Rebels, rank 3, Vehicle Seizure): a pistol and a toolbag; claims neutral abandoned vehicles (rank.js commandSeize).
+  salvager: {
+    name: 'Salvager', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['rebels'], gen: 'seize', look: 'salvager', seize: 3,
+    cost: 300, hp: 35, armor: 'inf', speed: 34, sight: 5, r: 5,
+    weapon: { dmg: 8, rof: 1.2, range: 80, wh: 'RF', proj: 'bullet' },
+  },
+  // Rocket Battery (Soviets, rank 3 doctrine): a truck with a rack of six rockets rippled at structures. Slow and fragile; the V2
+  // hits once and hard from further, the Battery a little closer with a spread salvo every 9 s.
+  rbat: {
+    name: 'Rocket Battery', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['dome', 'tech'], factions: ['soviets'], gen: 'rbat', draw: 'arty', fixed: true,
+    cost: 1000, hp: 140, armor: 'light', speed: 40, turn: 2, sight: 5, r: 9, size: { len: 20, wid: 12, tur: 0, barrel: 10, tz: 12 },
+    weapon: { dmg: 45, rof: 9, range: 300, wh: 'HE', proj: 'rocket', burst: 6, gap: 0.25, splash: 18, spread: 22 },
+  },
+  mortar: {
+    name: 'Mortar Truck', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['ops'], factions: ['rebels'], draw: 'arty', fixed: true, scoot: { t: 4, mul: 1.5 },
+    cost: 550, hp: 120, armor: 'light', speed: 60, turn: 2.4, sight: 5, r: 8, size: { len: 18, wid: 12, tur: 0, barrel: 11, tz: 14 },
+    weapon: { dmg: 60, rof: 3.2, range: 230, wh: 'ART', proj: 'artyshell', splash: 20, spread: 18 },
+  },
+  // Radar Truck (Rebels): unarmed; while one is alive (above ground) the Rebel side has its minimap. No power, no dome.
+  // Not taken through Hidden Routes (first test). The AI replaces a lost one (ai.js).
+  rtruck: {
+    name: 'Radar Truck', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['rebels'], draw: 'rtruck', radar: true, noRoute: true,
+    cost: 600, time: 14.4, hp: 140, armor: 'light', speed: 76, turn: 4, sight: 8, r: 8, size: { len: 17, wid: 11 },
   },
   ranger: {
     name: 'Ranger', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['allies'], draw: 'jeep',
@@ -213,6 +303,24 @@ const UNIT_DEFS = {
     cost: 800, hp: 250, armor: 'light', speed: 60, turn: 3, sight: 7, r: 9, size: { len: 22, wid: 14, tur: 4, barrel: 8, sam: true, tz: 6 },
     weapon: { dmg: 45, rof: 1.4, range: 190, wh: 'HE', proj: 'missile', air: true, ground: false },
   },
+  // Sentinel (Round 12, private): the Allies' mobile anti-aircraft escort, a light tracked hull with a twin quick-firing flak mount
+  // (anti-aircraft only, like the Soviet Mobile SAM). With the War Factory research Sentinel Escort (`escort`) each one can also
+  // shoot down incoming missiles and rockets aimed at friendly units nearby, one every `intercept.cd` s (world.js escortStep).
+  sentinel: {
+    name: 'Sentinel', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['allies'], draw: 'tank',
+    cost: 750, hp: 220, armor: 'light', speed: 78, turn: 4, sight: 7, r: 8, size: { len: 18, wid: 12, tur: 3.5, barrel: 8, tz: 6 },
+    weapon: { dmg: 18, rof: 0.5, range: 175, wh: 'FLAK', proj: 'flak', air: true, ground: false, burst: 2, gap: 0.1 },
+    intercept: { r: 90, cd: 3, chance: 0.75, lock: 1.5 },
+  },
+  // Command Carrier (Round 12, private): a BTR-derived Soviet command vehicle, unarmed. Deployed (DEPLOY: `pack` s to set up or pack
+  // up, and it cannot move while set up) it raises its mast and helps friendly infantry within `aura.r` px recover `aura.rate` of their
+  // health a second (world.js updateCarriers: one heal a soldier a frame however many carriers cover him). Command Relay (`relay`)
+  // widens the radius by 20%.
+  ccar: {
+    name: 'Command Carrier', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['soviets'], draw: 'ccar', command: true, pack: 2,
+    cost: 900, hp: 300, armor: 'heavy', speed: 80, turn: 3.2, sight: 7, r: 9, size: { len: 25, wid: 13, tur: 2, barrel: 0, tz: 10 },
+    aura: { r: 110, rate: 0.02 },
+  },
   mammoth: {
     name: 'Mammoth Tank', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['tech'], factions: ['soviets'], draw: 'tank',
     cost: 2000, hp: 950, armor: 'heavy', speed: 25, turn: 2, sight: 6, r: 12, size: { len: 24, wid: 22, tur: 7.5, barrel: 14, twin: true, pods: true, mammoth: true, tz: 4 },
@@ -232,13 +340,13 @@ const UNIT_DEFS = {
     weapon: { dmg: 240, rof: 7, range: 340, wh: 'HE', proj: 'v2', splash: 30, spread: 12 },
   },
   harv: {
-    name: 'Ore Truck', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['allies', 'soviets'], draw: 'harv',
+    name: 'Ore Truck', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['allies', 'soviets', 'rebels'], draw: 'harv',
     cost: 1400, hp: 600, armor: 'heavy', speed: 42, turn: 3, sight: 4, r: 10, size: { len: 24, wid: 15 },
     harvester: true, capacity: 1000,
   },
   // Drives out to a distant ore field and deploys into an Outpost, which lets its side build there.
   fob: {
-    name: 'Mobile Outpost', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['allies', 'soviets'], draw: 'fob',
+    name: 'Mobile Outpost', cls: 'veh', cat: 'vehicle', producer: 'factory', factions: ['allies', 'soviets', 'rebels'], draw: 'fob',
     cost: 1000, hp: 500, armor: 'heavy', speed: 35, turn: 2.5, sight: 5, r: 10, size: { len: 22, wid: 14 }, deploys: 'outpost',
   },
   // Armoured personnel carriers (OpenRA's APC: $850, 300 health, heavy armour, Speed 142, 5 aboard). Infantry selected, tap
@@ -258,7 +366,7 @@ const UNIT_DEFS = {
   },
   // Unpacks into a Construction Yard anywhere on the map. Needs a Service Depot.
   mcv: {
-    name: 'Mobile Construction Yard', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['depot'], factions: ['allies', 'soviets'], draw: 'mcv',
+    name: 'Mobile Construction Yard', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['depot'], factions: ['allies', 'soviets', 'rebels'], draw: 'mcv',
     cost: 2500, hp: 1200, armor: 'heavy', speed: 35, turn: 2, sight: 5, r: 12, size: { len: 28, wid: 16 }, deploys: 'cy',
   },
   // --- Ships (naval units, `naval`: cls 'veh' that moves on open water only; world.js navCells). Built at the Naval Yard (Allies) or
@@ -364,29 +472,60 @@ const UNIT_DEFS = {
 
 // w/h in cells. power: + produces, - consumes. exit: units leave from (or trucks dock at) the cell below the middle.
 const BUILD_DEFS = {
-  cy:       { name: 'Construction Yard', w: 3, h: 3, hp: 2500, power: 0,   cost: 2500, req: [], factions: [], sight: 6 },
+  cy:       { name: 'Construction Yard', w: 3, h: 3, hp: 2500, power: 0,   cost: 2500, req: [], factions: [], sight: 6, names: { rebels: 'Field Headquarters' } },
   power:    { name: 'Power Plant',  w: 2, h: 2, hp: 400,  power: 100, cost: 300,  req: ['cy'],       factions: ['allies', 'soviets'] },
   apower:   { name: 'Advanced Power Plant', w: 3, h: 3, hp: 700, power: 200, cost: 500, req: ['factory'], factions: ['allies', 'soviets'] },
   // Deployed from a Mobile Outpost; cannot be built from the sidebar. Lets its side build further around it.
   outpost:  { name: 'Outpost', w: 2, h: 2, hp: 600, power: 0, cost: 1000, req: [], factions: [], sight: 6, buildRadius: 8 },
-  refinery: { name: 'Ore Refinery', w: 3, h: 2, hp: 900,  power: -40, cost: 2000, req: ['power'],    factions: ['allies', 'soviets'], exit: true },
-  barracks: { name: 'Barracks',     w: 2, h: 2, hp: 500,  power: -20, cost: 300,  req: ['power'],    factions: ['allies', 'soviets'], exit: true },
-  factory:  { name: 'War Factory',  w: 3, h: 2, hp: 1000, power: -30, cost: 2000, req: ['refinery'], factions: ['allies', 'soviets'], exit: true },
+  refinery: { name: 'Ore Refinery', w: 3, h: 2, hp: 900,  power: -40, cost: 2000, req: ['power'],    factions: ['allies', 'soviets', 'rebels'], exit: true, reqBy: { rebels: [] }, names: { rebels: 'Ore Yard' } },
+  barracks: { name: 'Barracks',     w: 2, h: 2, hp: 500,  power: -20, cost: 300,  req: ['power'],    factions: ['allies', 'soviets', 'rebels'], exit: true, reqBy: { rebels: [] } },
+  factory:  { name: 'War Factory',  w: 3, h: 2, hp: 1000, power: -30, cost: 2000, req: ['refinery'], factions: ['allies', 'soviets', 'rebels'], exit: true, names: { rebels: 'Vehicle Works' } },
   // Four landing pads in one base (the type stays 'helipad' so the computer and saves keep working).
   helipad:  { name: 'Helicopter Base', w: 4, h: 4, hp: 800, power: -20, cost: 3000, req: ['factory'], factions: ['allies', 'soviets'] },
   // Repairs ground vehicles one at a time on its pad, the open cell in front of it, for credits.
-  depot:    { name: 'Service Depot', w: 3, h: 2, hp: 800, power: -30, cost: 1200, req: ['factory'], factions: ['allies', 'soviets'], exit: true, depot: true },
+  depot:    { name: 'Service Depot', w: 3, h: 2, hp: 800, power: -30, cost: 1200, req: ['factory'], factions: ['allies', 'soviets', 'rebels'], exit: true, depot: true },
   dome:     { name: 'Radar Dome',   w: 2, h: 2, hp: 1000, power: -40, cost: 1000, req: ['refinery'], factions: ['allies', 'soviets'], sight: 10 },
   airfield: { name: 'Airfield',     w: 4, h: 3, hp: 500,  power: -30, cost: 1000, req: ['dome'],     factions: ['allies', 'soviets'] },
   // Unlocks each side's top-tier units: the Mammoth Tank (Soviets), Artillery and the Attack Helicopter (Allies),
   // and researches UPGRADES (below).
   tech:     { name: 'Tech Center',  w: 3, h: 3, hp: 1000, power: -100, cost: 1500, req: ['dome'],    factions: ['allies', 'soviets'], sight: 5 },
+  // Route Post (Rebels, PROTOTYPE): a hidden tunnel mouth. A side's first two posts are a linked pair; infantry and light
+  // vehicles sent into one come out of the other after ROUTE.delay s (world.js Hidden Routes). Placed on any ground the side
+  // has uncovered, away from enemy structures (canPlace `route`). At most `max` a side.
+  // Operations Compound (Rebels): their tech building, in place of a Radar Dome (no radar: that is the Radar Truck); opens the Mortar Truck.
+  ops:      { name: 'Operations Compound', w: 2, h: 2, hp: 900, power: 0, cost: 900, req: ['factory'], factions: ['rebels'], sight: 6 },
+  // Secondary income (round 17, PRIVATE playtest values; income.js): ordinary credits without ore, about $600 a minute each at full
+  // operation. No limit on how many a side builds (owner, 2026-12-12: each one adds its own income, no overall ceiling). The
+  // first payout only after a full cycle. `income` is read by income.js.
+  // Supply Drop Pad (Allies): a cargo plane brings $500 every 50 s (paid when the crate lands on the pad; shot down, nothing);
+  // its timer stops while the side is short of power.
+  supplypad: { name: 'Supply Drop Pad', w: 3, h: 3, hp: 800, power: -40, cost: 2000, req: ['tech', 'airfield'], factions: ['allies'], sight: 5,
+              income: { kind: 'drop', pay: 500, every: 50 } },
+  // Signals Bureau (Soviets): trains the Signals Operators (Barracks, up to 4 for each Bureau) whose field terminals earn $2.50 a second each.
+  sigbureau: { name: 'Signals Bureau', w: 2, h: 2, hp: 700, power: -30, cost: 1200, req: ['tech'], factions: ['soviets'], sight: 6,
+              income: { kind: 'signals' } },
+  // Trade Depot (Rebels): $250 every 25 s; no power, aircraft or truck.
+  tradedepot: { name: 'Trade Depot', w: 3, h: 2, hp: 900, power: 0, cost: 2000, req: ['ops', 'depot'], factions: ['rebels'], sight: 5,
+              income: { kind: 'trade', pay: 250, every: 25 } },
+  route:    { name: 'Route Post',   w: 2, h: 2, hp: 600, power: -10, cost: 500, req: ['barracks'], factions: ['rebels'], route: true, max: 2, sight: 5 },
   turret:   { name: 'Gun Turret',   w: 1, h: 1, hp: 450,  power: -40, cost: 600,  req: ['barracks'], factions: ['allies'], defense: true,
               weapon: { dmg: 40, rof: 1.4, range: 165, wh: 'AP', proj: 'shell', needsPower: true } },
   aagun:    { name: 'AA Gun',       w: 1, h: 1, hp: 400,  power: -50, cost: 800,  req: ['barracks'], factions: ['allies'], defense: true, antiAir: true,
               weapon: { dmg: 22, rof: 0.35, range: 195, wh: 'FLAK', proj: 'flak', air: true, ground: false, needsPower: true } },
+  // Rocket Emplacement (Rebels, in place of the AA Gun and, since round 11, their only defence; TEST values): a sandbagged rocket pit
+  // under a camouflage net, crewed (world.js crewed posts). It comes with `crew.n` Rocket Crews stationed in it, real units: each
+  // fires its own weapons (air and ground, the Rocket Crew's targets and warheads) from the pit with GARRISON_REACH more range, at
+  // `crew.mul` of their damage so the three together match the old emplacement against aircraft (tools/sim/remp-crew.js measures
+  // it), and earns its own veterancy. The whole position is camouflaged (`camo`, the Pillbox's rules): its owner always sees the
+  // net, an enemy sees neither it nor its crew until it fires (CAMO_REVEAL s after the last shot), is hit, or an enemy ground unit
+  // comes within CAMO_DETECT. No power. `weapon` only describes it (range rings, threat): the crew does the firing.
+  // (round 10 and before: no crew, fired 22 FLAK every 0.35 s at aircraft only, range 195)
+  remp:     { name: 'Rocket Emplacement', w: 1, h: 1, hp: 400, power: 0, cost: 800, req: ['barracks'], factions: ['rebels'], defense: true, antiAir: true, camo: true,
+              crew: { type: 'rcrew', n: 3, mul: 0.75 },   // (measured, rank 0: helicopter 52.6 dps v 59.2 before, jet 27.3 v 23.4)
+              weapon: { dmg: 40, rof: 1.7, range: 186, wh: 'AT', proj: 'rocket', air: true, ground: true, crewed: true, sound: 'redeye' } },
   tesla:    { name: 'Tesla Coil',   w: 1, h: 2, hp: 450,  power: -100, cost: 1200, req: ['barracks'], factions: ['soviets'], defense: true,
               weapon: { dmg: 100, rof: 2.6, range: 190, wh: 'TESLA', proj: 'tesla', needsPower: true } },
+  // (the Rebels lost the Pillbox in round 11: their defence is the crewed Rocket Emplacement. An old save's or replay's Rebel Pillbox still works and draws.)
   pillbox:  { name: 'Pillbox',      w: 1, h: 1, hp: 400,  power: -15, cost: 400,  req: ['barracks'], factions: ['allies'], defense: true, camo: true,
               weapon: { dmg: 23, rof: 1.2, range: 145, wh: 'PB', proj: 'bullet', burst: 5, gap: 0.08, splash: 14, sound: 'pillbox' } },   // its own gun sound; one burst kills a Rifleman (owner, 2026-11-26)
   ftur:     { name: 'Flame Tower',  w: 1, h: 1, hp: 400,  power: -20, cost: 600,  req: ['barracks'], factions: ['soviets'], defense: true,
@@ -410,10 +549,47 @@ const POWERS = {
   bomb: { name: 'Bombing Run',  charge: 200, ready: 'Bombing run ready', bomb: { dmg: 90, wh: 'HE', splash: 26 }, bombs: 10 },
   // Close air support (Tech Center upgrade cas1, then cas2 / cas3 for 2 or 3 planes): A-10 Warthogs (Allies) or Su-25 Frogfoots (Soviets) fly in,
   // fire homing missiles at vehicles in the area (r px round the target), then make gun runs with their anti-tank cannon; `passes` runs each.
-  cas:  { name: 'Close Air Support', charge: 240, ready: 'Air support ready', upgrade: 'cas1', r: 225, passes: 2 },
+  cas:  { name: 'Close Air Support', charge: 240, ready: 'Air support ready', upgrade: 'cas1', r: 225, passes: 2, warn: 0 },   // (warn: the round 10 A/B, a ground ring warn s before the first shot; 0 = none, today's; ?caswarn in the address for 3)
 };
+// General Rank command powers (rank.js), on the same tray, charge and targeting as the Airfield's. `fac`: the side that has it (the
+// General Rank tree gives it); `needs`: the finished building it charges from; `warn`: seconds between the target cue (seen by
+// anyone who sees the spot, and by the target's side) and the first hit; `tiers`: one dimension that grows per tier.
+Object.assign(POWERS, {
+  barrage:  { name: 'Artillery Barrage', fac: 'soviets', needs: 'dome', charge: 180, ready: 'Barrage ready', warn: 3, r: 70,
+              shells: [12, 18, 24], over: 4, shell: { dmg: 70, wh: 'ART', splash: 22 }, icon: 'v2rl' },
+  erepair:  { name: 'Emergency Repair', fac: 'soviets', needs: 'factory', charge: 150, ready: 'Emergency repair ready', r: 110,
+              heal: [0.3, 0.45, 0.6], over: 6, icon: 'htank' },
+  saturate: { name: 'Saturation Barrage', fac: 'soviets', needs: 'dome', charge: 300, ready: 'Saturation barrage ready', warn: 5, r: 150,
+              shells: [60], over: 20, shell: { dmg: 70, wh: 'ART', splash: 22 }, icon: 'v2rl' },
+  suppress: { name: 'Electronic Suppression', fac: 'allies', needs: 'dome', charge: 300, ready: 'Suppression ready', warn: 3, r: 150, dur: 12, icon: 'dome' },
+  fieldshop:{ name: 'Field Workshop', fac: 'rebels', needs: 'factory', charge: 120, ready: 'Field workshop ready', r: 90, rate: 0.02, dur: 15, icon: 'skirm' },
+  tunnel:   { name: 'Tunnel Reinforcements', fac: 'rebels', needs: 'route', charge: 90, ready: 'Tunnel reinforcements ready', squad: [2, 3, 4], icon: 'route' },
+  fwdexit:  { name: 'Forward Exit', fac: 'rebels', needs: 'route', charge: 240, ready: 'Forward exit ready', life: 45, icon: 'route' },
+  screen:   { name: 'Convoy Screen', fac: 'rebels', charge: 120, ready: 'Convoy screen ready', r: 100, n: 4, dur: 5, icon: 'skirm' },
+  // Radar Sweep (Round 12 research, Rebels): `upgrade` and `rfac` (the research's power, outside General Rank); `needs: 'radar'`: a live Radar Truck.
+  sweep:    { name: 'Radar Sweep', rfac: 'rebels', upgrade: 'sweep', needs: 'radar', charge: 90, ready: 'Radar sweep ready', r: 6, dur: 5, icon: 'rtruck' },
+});
+// Tiers of the Airfield powers under General Rank: paratroopers per squad, Air Strike planes; and the bombers' patterns (Allied Heavy
+// Bombing Run: a marked corridor; Soviet Carpet Bombing: a marked area).
+POWERS.para.size = [10, 13, 16];
+POWERS.bomb.corridor = { len: 300, wid: 40, warn: 3, bombs: 14 };
+POWERS.bomb.carpet = { r: 110, warn: 3, planes: 2, bombs: 9 };
+// Hidden Routes (Rebels, PROTOTYPE): how many a transfer takes (`room`: infantry count 1, light vehicles VEH), how long they are
+// underground (`delay` s), how long before the pair can be used again (`cool` s, from departure), how far from an enemy structure a
+// post may stand (`clear` cells), and how long a blocked exit may hold units (`hold` s) before they go back to the entrance.
+// Rocket Crew Ambush Salvo, the playtest values (not in the baseline; see rcrew).
+const RC_AMBUSH = { rest: 10, gap: 0.35 };
+// wait (round 9 A/B, private): 0 = the gather closes ROUTE_GATHER s after the last unit goes in (A, today's rule); > 0 = it also waits
+// for squad mates from the same route order still on their way, at most this many s after the first went in (B; world.js routeWaiting).
+// stuck (round 9, private, C): 1 = a unit wedged in the crowd by the post (no progress for a second, within the waiting range) counts
+// as there and goes in; 0 = it must stand still first (today's rule; its path is dropped after about 6 s stuck).
+// The private Route Post candidate (round 10): B + C on. ?gather=a in the address (or ROUTE.wait = ROUTE.stuck = 0 in a test) for A,
+// today's rule, to compare. Room (6) and recharge (45 s) are the same either way.
+const ROUTE = { room: 6, veh: 2, delay: 6, cool: 45, clear: 10, hold: 20, wait: 4, stuck: 1 };
+if (typeof location !== 'undefined' && /[?&]gather=a\b/.test(location.search || '')) { ROUTE.wait = 0; ROUTE.stuck = 0; }
 // The power's plane by faction, and how many fly in (the highest close air support tier researched).
 const CAS_PLANE = { allies: 'a10', soviets: 'su25' };
+if (typeof location !== 'undefined' && /[?&]caswarn\b/.test(location.search || '')) POWERS.cas.warn = 3;   // (private A/B, round 10)
 
 // `ai`: how the computer attacks and defends.
 //   wave / big: size ranges of a normal wave and of a big push, bigChance: share of big pushes
@@ -446,17 +622,17 @@ const DIFFICULTY = {
     ai: { wave: [4, 7], big: null, bigChance: 0,
       firstWave: 720, bigFrom: 0, waveGap: 90, targets: 'cy', strike: [], defMax: 4, aa: 1, aaMax: 1, guard: [], expand: 0, armyWorth: 28000,
       pincer: 0, counter: false, adapt: false, homeGuard: 0, interceptors: 0, queue: 2, planner: false,
-      econ: { fast: false, refineries: 3, trucks: 5, truckFirst: false } } },
+      econ: { fast: false, refineries: 3, trucks: 5, truckFirst: false, incMax: 1, incRich: 5000 } } },
   normal: { label: 'Normal', income: 1.0,  speed: 1.0,  credits: 10000,
     ai: { wave: [10, 16], big: [16, 22], bigChance: 0.3,
       firstWave: 720, bigFrom: 720, waveGap: 270, targets: 'weak', strike: ['para', 'bomb'], defMax: 6, aa: 1, aaMax: 3, guard: ['outpost'], outpostGuns: 1, expand: 24, armyWorth: 45000, armyUnits: 100,
       pincer: 0.5, counter: true, adapt: true, homeGuard: 3, interceptors: 1, queue: 3, planner: true, approach: 1, gap: { short: [90, 450], long: [450, 900], chance: 0.2 },
-      econ: { fast: true, refineries: 3, trucks: 6, truckFirst: true } } },
+      econ: { fast: true, refineries: 3, trucks: 6, truckFirst: true, incMax: 2, incRich: 3500 } } },
   hard:   { label: 'Hard',   income: 1.35, speed: 1.25, credits: 12000,
     ai: { wave: [6, 12], big: [12, 16], bigChance: 0.35,
-      firstWave: 540, bigFrom: 0, waveGap: 0, targets: 'weak', strike: ['para', 'bomb'], defMax: 8, aa: 2, aaMax: 5, guard: ['outpost', 'refinery'], outpostGuns: 2, expand: 24, armyWorth: 28000,
+      firstWave: 540, bigFrom: 0, waveGap: 0, targets: 'weak', strike: ['para', 'bomb'], defMax: 8, aa: 2, aaMax: 5, guard: ['outpost', 'refinery'], outpostGuns: 2, expand: 24, armyWorth: 45000,   // (round 25, PRIVATE candidate: was 28000; Taylor to approve)
       pincer: 0.6, counter: true, adapt: true, homeGuard: 5, interceptors: 2, queue: 3, planner: true, approach: 1, gap: { short: [70, 270], long: [270, 540], chance: 0.2 },
-      econ: { fast: true, refineries: 5, trucks: 10, truckFirst: true } } },
+      econ: { fast: true, refineries: 5, trucks: 10, truckFirst: true, incMax: 3, incRich: 2500 } } },
 };
 
 // Build queues: one each for structures, infantry, vehicles, helicopters (Helipad), jets (Airfield) and ships (Naval Yard / Submarine Pen).
@@ -475,34 +651,89 @@ function setTransports(on) {
 }
 setTransports(false);
 function defOf(type) { return UNIT_DEFS[type] || BUILD_DEFS[type]; }
-// Tech Center upgrades: researched at a Tech Center (UPGRADES on its selection bar), one at a time per side, paid for as the
-// research goes like production. Kept for the rest of the battle once finished, even if every Tech Center is lost; research
-// under way when the side's last Tech Center goes is cancelled and its money given back. An upgrade either unlocks a unit (that
-// unit's `upgrade` names it) or, later, changes existing units' stats.
+// Paid research (UPGRADES; 2026-12-08, private branch): bought once per side at the building it belongs to (`at`), each building
+// type with its own research queue beside its production queue (world.js team.labs). Paid as it goes like production. `req`:
+// finished buildings needed besides `at` (the Tech Center stays a prerequisite for the advanced ones); `needs`: research done
+// first (tiers). An upgrade either unlocks a unit (that unit's `upgrade` names it) or has an effect `fx` on `units` (types; omitted:
+// every eligible unit of the side): `hp` (max health +share, existing and future units, missing health kept), `sight` (+cells),
+// `train` (training time -share, future production), `rearm` (aircraft reload faster by share at their air facility), `repair`
+// (Service Depot repair faster by share). The Tech Center's own unlocks (Artillery, Mammoth Tank, ...) stay on its units' `req`.
+// Until 2026-12-08 every upgrade here was bought at the Tech Center; they moved to the building their effect belongs to.
 const UPGRADES = {
-  comanche: { name: 'Comanche program', unlocks: 'comanche', cost: 1500, time: 60, factions: ['allies'],
+  comanche: { name: 'Comanche program', unlocks: 'comanche', cost: 1500, time: 60, factions: ['allies'], at: 'helipad', req: ['tech'],
               desc: 'Unlocks the Comanche at the Helicopter Base: a stand-off helicopter with a chain gun for infantry and light vehicles, and four anti-tank missiles fired from its side bays.' },
-  teslatank: { name: 'Tesla program', unlocks: 'ttank', cost: 1500, time: 60, factions: ['soviets'],
+  teslatank: { name: 'Tesla program', unlocks: 'ttank', cost: 1500, time: 60, factions: ['soviets'], at: 'factory', req: ['tech'],
                desc: 'Unlocks the Tesla Tank at the War Factory: a tank carrying a Tesla coil. Its bolt kills infantry outright and hurts vehicles badly at short range; it cannot hit aircraft.' },
-  sniper: { name: 'Sniper program', unlocks: 'sniper', cost: 1500, time: 60, factions: ['allies'],
+  sniper: { name: 'Sniper program', unlocks: 'sniper', cost: 1500, time: 60, factions: ['allies'], at: 'barracks', req: ['tech'],
             desc: 'Unlocks the Sniper at the Barracks: a long scoped rifle that kills most soldiers with one shot from further than any other infantry can reach. Useless against vehicles and buildings. No more than 5 at a time.' },
-  para2: { name: 'Airborne division', cost: 1500, time: 60, factions: ['allies', 'soviets'],
-           desc: 'Paratroopers come in two transport planes instead of one: twenty soldiers a drop.' },
-  // Close air support, three tiers in order (`needs` the tier before, `req` a finished building besides the Tech Center).
-  cas1: { name: 'Close air support I', cost: 2000, time: 60, factions: ['allies', 'soviets'], req: 'airfield',
-          desc: { allies: 'Adds the Close Air Support power at the Airfield: an A-10 Warthog flies in on the area you pick, fires homing missiles at vehicles there and strafes them with its 30 mm anti-tank cannon. Recharges in 240 s.',
-                  soviets: 'Adds the Close Air Support power at the Airfield: an Su-25 Frogfoot flies in on the area you pick, fires homing missiles at vehicles there and strafes them with its 30 mm anti-tank cannon. Recharges in 240 s.' } },
-  cas2: { name: 'Close air support II', cost: 3000, time: 90, factions: ['allies', 'soviets'], req: 'airfield', needs: 'cas1',
+  para2: { name: 'Airborne division', cost: 1500, time: 60, factions: ['allies', 'soviets'], at: 'airfield', req: ['tech'],
+           desc: 'Paratroopers come in two transport planes instead of one: twice the soldiers a drop.' },
+  // Close air support, three tiers in order. Soviets only since 2026-12-08: the Allies get it from General Rank (Air Strike I-III).
+  cas1: { name: 'Close air support I', cost: 2000, time: 60, factions: ['soviets'], at: 'airfield', req: ['tech'],
+          desc: 'Adds the Close Air Support power at the Airfield: an Su-25 Frogfoot flies in on the area you pick, fires homing missiles at vehicles there and strafes them with its 30 mm anti-tank cannon. Recharges in 240 s.' },
+  cas2: { name: 'Close air support II', cost: 3000, time: 90, factions: ['soviets'], at: 'airfield', req: ['tech'], needs: 'cas1',
           desc: 'Close Air Support sends two planes together.' },
-  cas3: { name: 'Close air support III', cost: 4000, time: 120, factions: ['allies', 'soviets'], req: 'airfield', needs: 'cas2',
+  cas3: { name: 'Close air support III', cost: 4000, time: 120, factions: ['soviets'], at: 'airfield', req: ['tech'], needs: 'cas2',
           desc: 'Close Air Support sends three planes together.' },
+  // New research (provisional prices: basic infantry $500 / 20 s, advanced vehicle or aircraft $800 / 30 s).
+  optics: { name: 'Infantry Optics', cost: 500, time: 20, factions: ['allies'], at: 'barracks', fx: { sight: 1 }, units: ['rifle'],
+            desc: 'Rifle Infantry see 1 cell further. Existing and future soldiers.' },
+  hulls: { name: 'Reinforced Hulls', cost: 800, time: 30, factions: ['allies'], at: 'factory', fx: { hp: 0.1 }, units: ['ltank', 'mtank'],
+           desc: 'Light and Medium Tanks get 10% more health. Existing and future tanks; damage already taken stays.' },
+  turnaround: { name: 'Fast Turnaround', cost: 800, time: 30, factions: ['allies'], at: 'airfield', fx: { rearm: 0.15 },
+                desc: 'Allied combat aircraft reload 15% faster at their Airfield or Helicopter Base. Existing and future aircraft.' },
+  reserve: { name: 'Reserve Training', cost: 500, time: 20, factions: ['soviets'], at: 'barracks', fx: { train: 0.15 }, units: ['rifle', 'grenadier'],
+             desc: 'Rifle Infantry and Grenadiers train 15% faster.' },
+  plating: { name: 'Heavy Plating', cost: 800, time: 30, factions: ['soviets'], at: 'factory', req: ['tech'], fx: { hp: 0.1 }, units: ['htank'],
+             desc: 'Heavy Tanks get 10% more health. Existing and future tanks; damage already taken stays.' },
+  fieldoptics: { name: 'Field Optics', cost: 500, time: 20, factions: ['rebels'], at: 'barracks', fx: { sight: 1 }, units: ['rcrew'],
+                 desc: 'Rocket Crews see 1 cell further. Existing and future crews.' },
+  workshop: { name: 'Workshop Reinforcement', cost: 800, time: 30, factions: ['rebels'], at: 'factory', req: ['ops'], fx: { hp: 0.1 }, units: ['skirm', 'scrapjaw'],
+              desc: 'Skirmishers and Scrapjaws get 10% more health. Existing and future vehicles; damage already taken stays.' },
+  fieldserv: { name: 'Field Servicing', cost: 600, time: 25, factions: ['rebels'], at: 'depot', fx: { repair: 0.15 },
+               desc: 'Vehicles are repaired 15% faster at the Service Depot.' },
+  // Round 12 (private, provisional prices): Generals-inspired research. Effects in world.js (researchFx keys `flares`, `decoy`, `intercept`,
+  // `fire`, `radius`, `selfheal`; Radar Sweep is a power, POWERS.sweep; the Auxiliary Rocket Rack swaps the Scrapjaw's def).
+  // `elig`: the units it changes, for the research card; `fxText`: the effect in a line.
+  counter: { name: 'Countermeasures', cost: 800, time: 30, factions: ['allies'], at: 'airfield', fx: { flares: 1, decoy: 0.15 }, units: ['jet'],
+             desc: 'Strike Jets carry 3 flare loads instead of 2, and each burning flare decoys a closing missile or rocket 60% of the time instead of 45%. Existing and future jets; unguided flak is not affected.' },
+  escort: { name: 'Sentinel Escort', cost: 800, time: 30, factions: ['allies'], at: 'factory', req: ['tech'], fx: { intercept: 1 }, units: ['sentinel'],
+            desc: 'Sentinels shoot down missiles and rockets aimed at friendly units within 90 px of them: one every 3 s per Sentinel, 75% of the time, and each unit can be saved once every 1.5 s, so massed fire still gets through.' },
+  incendiary: { name: 'Incendiary Feed', cost: 800, time: 30, factions: ['soviets'], at: 'factory', req: ['tech'], fx: { fire: 0.15 }, units: ['flamer'],
+                desc: 'Flamethrowers do 15% more flame damage (their flame weapon only: not their death blast, not the Flame Tower). Existing and future soldiers.' },
+  relay: { name: 'Command Relay', cost: 800, time: 30, factions: ['soviets'], at: 'factory', req: ['tech'], fx: { radius: 0.2 }, units: ['ccar'],
+           desc: 'Deployed Command Carriers help infantry recover over a 20% wider area. Overlapping carriers still heal a soldier only once.' },
+  salvrep: { name: 'Salvage Repairs', cost: 800, time: 30, factions: ['rebels'], at: 'factory', req: ['ops'], fx: { selfheal: 0.01 }, units: ['skirm', 'scrapjaw'],
+             desc: 'Skirmishers and Scrapjaws mend 1% of their health a second after 8 s without firing or being hit. The Service Depot stays faster; elite vehicles keep their own faster mending.' },
+  sweep: { name: 'Radar Sweep', cost: 800, time: 30, factions: ['rebels'], at: 'factory', req: ['ops'], power: 'sweep',
+           desc: 'While a Radar Truck lives, sweep a 6-cell circle anywhere. Live sight: for 5 s you and your allies see units moving there. Exploration: the ground and buildings there stay mapped for good after that (shown as last seen, as anywhere you have scouted). 90 s cooldown for the whole side; it pauses while no Radar Truck is left.' },
+  rack: { name: 'Auxiliary Rocket Rack', cost: 800, time: 30, factions: ['rebels'], at: 'factory', req: ['ops'], test: 'rack', fx: { rack: 1 }, units: ['scrapjaw'],
+          desc: 'TEST VARIANT: Scrapjaws carry a slow-reloading rocket beside the cannon, for vehicles and structures. Existing and future Scrapjaws.' },
 };
+// Completed research is kept for the battle even if its building or every Tech Center is lost (2026-12-08 brief; until then the
+// owner's 2026-11-17 rule cleared every upgrade with the last Tech Center). false brings the old rule back.
+const RESEARCH_KEEP = true;
 for (const k in UPGRADES) UPGRADES[k].id = k;
 
-function buildTime(def) { return Math.max(3, def.cost / 1000 * 24); }
+function buildTime(def) { return def.time || Math.max(3, def.cost / 1000 * 24); }   // (`time`: the Rebel Militia's own)
 // Defensive structures build in their own slot ('defense'), beside the main structure queue, like walls: a power plant and a Pillbox can go up together.
 function catOf(type) { return UNIT_DEFS[type] ? UNIT_DEFS[type].cat : BUILD_DEFS[type] && BUILD_DEFS[type].defense ? 'defense' : 'structure'; }
 const isBuildCat = (cat) => cat === 'structure' || cat === 'defense';
 
 for (const [k, d] of Object.entries(UNIT_DEFS)) d.type = k;
+// Auxiliary Rocket Rack (Round 12, PRIVATE TEST VARIANT, off unless RESEARCH_TEST.rack): the Scrapjaw with a slow-reloading rocket
+// beside its cannon (`noInf`: vehicles and structures only). Not buildable on its own: a Scrapjaw of a side that researched `rack`
+// takes this def (world.js rackDef), keeping its type, name and model. The standard cannon-only Scrapjaw stays the default.
+// Round 14: the candidate is 40 damage every 8 s (it was 60 / 6 s; research13 keeps both for comparison).
+UNIT_DEFS.scrapjawR = Object.assign({}, UNIT_DEFS.scrapjaw, { factions: [], rack: true,
+  weapon2: { dmg: 40, rof: 8, range: 130, wh: 'AT', proj: 'rocket', noInf: true } });
+UNIT_DEFS.scrapjawR.type = 'scrapjaw';
+// Private test variants of research, off by default (Taylor approves before any is on): `?rack=1` in the address turns the rack on.
+const RESEARCH_TEST = { rack: typeof location !== 'undefined' && /[?&]rack=1\b/.test(location.search || ''),
+  // Round 15 (private swapped-start playtests, skirmish against the computer only): `?pstart=0` puts you in the first half of the
+  // map's start positions (Copper Bluffs: the north-west start, cell 34,34), `?pstart=1` the second (79,82); no flag: random as ever.
+  pstart: typeof location !== 'undefined' && /[?&]pstart=[01]\b/.test(location.search || '') ? +/[?&]pstart=([01])/.exec(location.search)[1] : null,
+  // Round 19 (private candidate, Taylor decides): `?tradeup=1` gives each side a one-time 150 s trade start-up before its first
+  // Trade Depot pays (first payment 175 s after completion instead of 25 s); income.js TRADE_STARTUP. Kept by the battle (G.tradeUp).
+  tradeUp: typeof location !== 'undefined' && /[?&]tradeup=1\b/.test(location.search || '') };
 for (const [k, d] of Object.entries(BUILD_DEFS)) d.type = k;

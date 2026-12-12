@@ -21,7 +21,7 @@ const fs = require('fs');
       const a = k * Math.PI * 2 / 8, u = { def: d, type, faction, face: a, tface: a, x: i * W + W / 2, y: H / 2 + 4 };
       blit(tg, hullSprite(u, pal), u.x, u.y);
       const ts = turretSprite(u, pal);
-      if (ts) { const z = turretZ(d) * VK, off = d.draw === 'jeep' ? -3 : -1; blit(tg, ts, u.x + Math.cos(a) * off, u.y + Math.sin(a) * off - z, false); }
+      if (ts) { const z = turretZ(d) * VK, off = turretOff(d); blit(tg, ts, u.x + Math.cos(a) * off, u.y + Math.sin(a) * off - z, false); }
     });
     g.imageSmoothingEnabled = false; g.drawImage(t, 0, 0, c.width, c.height);
     return c.toDataURL('image/png');

@@ -40,7 +40,11 @@ css = (root / 'style.css').read_text()
 scripts = re.findall(r'<script src="([^"]+)"></script>', html)
 js = '\n'.join((root / src).read_text() for src in scripts)
 
-out = f'''<title>Red Horizon</title>
+# A doctype and the character set first: the page has symbols (stars, arrows) that a server sending text/html with no charset
+# would otherwise show garbled. (claude.ai sends UTF-8 itself; a plain web server, as for a local package, may not.)
+out = f'''<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Red Horizon</title>
 <meta name="description" content="Allies versus Soviets real-time strategy for iPhone and web browsers.">
 <link rel="stylesheet" href="{fonts}">
 <style>
@@ -54,5 +58,5 @@ out = f'''<title>Red Horizon</title>
 '''
 dest = pathlib.Path(args[0]) if args else root / 'dist' / 'red-horizon.html'
 dest.parent.mkdir(parents=True, exist_ok=True)
-dest.write_text(out)
+dest.write_text(out, encoding='utf-8')
 print(f'Wrote {dest} ({len(out) // 1024} KB)')

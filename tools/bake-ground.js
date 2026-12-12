@@ -13,18 +13,28 @@
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const [root, flag] = process.argv.slice(2);
-const outDir = path.join(root, 'grounds'), QUALITY = 0.8;
+// ONLY=<map> (round 9, private): bake that map alone; every other map's sheets and manifest entry are kept as they were, and the
+// manifest's shared `code` too (the map's entry records the code it was baked with). OUT=<dir>: bake into another folder (to compare).
+const ONLY = process.env.ONLY || '', outDir = process.env.OUT || path.join(root, 'grounds'), QUALITY = 0.8;
 
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage();
   await p.route(/fonts|supabase|fly\.dev/, (r) => r.abort());
-  await p.goto('file://' + path.resolve(root) + '/index.html'); await p.waitForTimeout(800);
+  // BASE=<http url of the repo> (round 9, private): load the game over http and, with ONLY, start a battle on that map and wait for its
+  // loading card first, so the terrain pack's textures and artwork are in (over file:// they fail to load: the wrong look is baked).
+  await p.goto((process.env.BASE ? process.env.BASE.replace(/\/$/, '') : 'file://' + path.resolve(root)) + '/index.html'); await p.waitForTimeout(800);
+  if (process.env.BASE && ONLY) {
+    await p.waitForFunction(() => window.__ps && __ps.startGame, null, { timeout: 60000 });
+    await p.evaluate((id) => { __ps.mapId = id; __ps.startGame(7, [{ faction: 'allies', ally: 0, ai: false }, { faction: 'soviets', ally: 1, ai: false }]); }, ONLY);
+    for (let i = 0; i < 90; i++) { await p.waitForTimeout(2000); if (await p.evaluate(() => { const d = document.getElementById('deploying'); return !d || d.hidden; })) break; }
+    await p.waitForTimeout(3000);
+  }
   // What the ground is painted with: the painting functions' source, scenery (models.js, voxel.js), and each map's key.
   const info = await p.evaluate(() => {
     const src = [rng, groundPixels, mesaTops, groundPainter, cliffCells, paintCliffs, paintRuts, fordStone, bridgeGround, bridgeTop, groundSeed, groundKey,
       cliffLookFor, cliffHeight, cliffPts, cliffShadowPaint, mesaShade, hash3, lookPatchTile, patchPicMake, dressFor, dressOne, lookDress, bakeTileLook].map(String).join('\n')
-      + JSON.stringify([CLIFF_UP, CLIFF_TOP, CLIFF_SL, CLIFF_SDX, CLIFF_SDY, CLIFF_SA, LOOK, DRESS_TILE]);
+      + JSON.stringify([CLIFF_UP, CLIFF_TOP, CLIFF_SL, CLIFF_SDX, CLIFF_SDY, typeof CLIFF_SA_ === "function" ? CLIFF_SA_() : CLIFF_SA, LOOK, DRESS_TILE]);
     const maps = {};
     // The ground dressing is baked in where it is the same in every battle (not where it depends on the village's houses).
     const dressKey = (seed, k) => { newWorld('allies', 'hard', seed, 0, false, MAPS_ID, k > 2 ? Array.from({ length: k }, (_, i) => ({ faction: i % 2 ? 'soviets' : 'allies', ally: i % 2, ai: i > 0 })) : null); dressLook = null; return JSON.stringify(dressFor().by); };
@@ -43,9 +53,12 @@ const outDir = path.join(root, 'grounds'), QUALITY = 0.8;
     console.log(stale ? 'grounds STALE: run node tools/bake-ground.js <repo>' : 'grounds up to date');
     await b.close(); process.exit(stale ? 1 : 0);
   }
-  fs.rmSync(outDir, { recursive: true, force: true });
+  let prev = null; try { prev = JSON.parse(fs.readFileSync(path.join(root, 'grounds', 'manifest.json'), 'utf8')); } catch (_) {}
+  if (ONLY) { if (!info.maps[ONLY]) throw new Error('no fixed map ' + ONLY); fs.rmSync(path.join(outDir, ONLY), { recursive: true, force: true }); }
+  else fs.rmSync(outDir, { recursive: true, force: true });
   let total = 0;
   for (const id of Object.keys(info.maps)) {
+    if (ONLY && id !== ONLY) continue;
     const dir = path.join(outDir, id); fs.mkdirSync(dir, { recursive: true });
     const n = await p.evaluate((id) => {
       newWorld('allies', 'hard', 1, 0, false, id); cliffLook = null; dressLook = null;
@@ -73,7 +86,8 @@ const outDir = path.join(root, 'grounds'), QUALITY = 0.8;
     const sz = fs.readdirSync(dir).reduce((a, f) => a + fs.statSync(path.join(dir, f)).size, 0);
     console.log(id, n * n, 'sheets +preview,', (sz / 1e6).toFixed(2), 'MB');
   }
-  fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify({ code, shadows: true, patched: true, maps: info.maps }));
+  if (ONLY && prev) { const maps = { ...prev.maps, [ONLY]: { ...info.maps[ONLY], code } }; fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify({ ...prev, maps })); }
+  else fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify({ code, shadows: true, patched: true, maps: info.maps }));
   console.log('total', (total / 1e6).toFixed(2), 'MB; code', code);
   await b.close();
 })();

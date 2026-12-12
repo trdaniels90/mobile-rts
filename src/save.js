@@ -259,6 +259,13 @@ const SaveGame = (() => {
     const fogs = new Map();
     g.fog = g.teams.map((t, i) => fogs.get(t.ally) || fogs.set(t.ally, g.fog[i]).get(t.ally));
     if (!g.log.waves || g.log.waves.length < g.teams.length) { g.log.waves = g.teams.map((t, i) => (g.log.waves && g.log.waves[i]) || 0); g.log.lastH = g.teams.map((t, i) => (g.log.lastH && g.log.lastH[i]) || 0); }
+    // General Rank (rank.js, 2026-12-08): a save from before has none: strikes and abandoned vehicles empty, and each side starts at rank 1
+    // with 1 point when its team.gen is first read (genOf); research there kept in team.research moves to its building (world.js labsOf).
+    if (!g.strikes) g.strikes = [];
+    if (!g.hulks) g.hulks = [];
+    if (!g.scenario) g.scenario = { wrecks: g.hulks.length > 0 };   // (a save from before the test-scenario gate: wrecks on the map mean that scenario)
+    g.pace = typeof genPaceSet === 'function' ? genPaceSet(g.pace || 'control') : g.pace;   // (rank.js pacing: a save from before it is control)
+    if (typeof genDropSet === 'function') g.drop = genDropSet(g.drop || '32');   // (rank.js drop rule: a save from before it is 32)
     g.seen = g.fog[g.me]; g.selection = []; g.place = null; g.paused = false; g.inFx = false; g.shroudDirty = true;
     return g;
   }

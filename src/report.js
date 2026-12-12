@@ -125,7 +125,8 @@ const Report = (() => {
     const out = { player: G.me, teams: G.teams.map((t) => ({ faction: t.faction, ai: t.isAI, ally: t.ally, style: t.isAI ? t.style || null : undefined, waves: t.waves || 0, stats: t.stats, ...(t.isAI ? { exp2: t.exp2, evac: t.evac } : null) })),
       log: { samples: G.log.samples, events: G.log.events, fallen, alive, waves: G.log.waves }, names, map: G.mapId || null };
     if (errs.length) out.errors = errs;
-    if (G.mapViewUsed) out.mapView = true;   // the owner's whole-map view was on (ui.js): not a fair game
+    if (G.mapViewUsed) out.mapView = true;
+    if (G.log.pt) out.pt = G.log.pt;   // (the private playtest record, rank.js)   // the owner's whole-map view was on (ui.js): not a fair game
     // Team battles: sides per alliance (2 for 2 v 2 and co-op, 3 for 3 v 3 and 3 v AI), so boards can tell them apart.
     if (G.teams.length > 2) out.size = G.teams.filter((t) => t.ally === G.teams[G.me].ally).length;
     // Online: the battle's id, the same on every phone in it, so the co-op board shows a team's win once.

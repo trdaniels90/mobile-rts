@@ -1,6 +1,6 @@
 # Red Horizon: notes for Claude sessions
 
-Red Horizon is a plain-JavaScript RTS homage to Red Alert 1 (Allies vs Soviets) for iPhone and the
+Red Horizon is a plain-JavaScript RTS homage to Red Alert 1 (Allies vs Soviets, plus an original third faction, the Rebels, since 2026.12.12.1) for iPhone and the
 web. No build step and no framework: `index.html` loads the scripts in `src/` in order, and they
 share globals. Read this file first (feature notes are in `docs/NOTES.md`); the commit history explains every change in detail.
 

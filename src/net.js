@@ -305,7 +305,7 @@ const Net = (() => {
     lobby = { code: null, me: 'host', gid: newId(), host: { name: myName(), faction, map: DEFAULT_MAP }, guest: null, connected: false, status: 'starting' };
     listener();
     const L = lobby;
-    viaServer({ k: 'create', faction, map: DEFAULT_MAP }, (ok, m, ws) => {
+    viaServer({ k: 'create', faction, map: DEFAULT_MAP, pace: typeof GEN_PACE !== 'undefined' ? GEN_PACE.pick : undefined, drop: typeof GEN_DROP !== 'undefined' ? GEN_DROP.pick : undefined }, (ok, m, ws) => {   // (pace: General Rank pacing, ?pace=; only a private test server takes it)
       if (lobby !== L) { if (ws) try { ws.close(); } catch (_) {} return; }
       if (ok) { wireServer(ws, m); return; }
       // No server: host phone to phone.
@@ -455,13 +455,15 @@ const Net = (() => {
     if (!lobby || lobby.me !== 'host' || !lobby.connected || !lobby.guest) return;
     const seed = (Math.random() * 1e9) | 0, match = newId();
     const map = validMap(lobby.host.map);
-    send({ k: 'start', seed, faction: lobby.host.faction, match, map });
+    send({ k: 'start', seed, faction: lobby.host.faction, match, map, pace: typeof GEN_PACE !== 'undefined' ? GEN_PACE.pick : undefined, drop: typeof GEN_DROP !== 'undefined' ? GEN_DROP.pick : undefined });
     begin('host', seed, lobby.host.faction, match, map);
   }
   // hostFaction: side 0's. me: this phone's side (given by the server; phone to phone the host is 0).
   // sides (from the server, team games): every side's { faction, ally, ai, name }; diff, mode likewise.
   // spec: a spectator (the server's): no side of their own, the whole map.
-  function begin(r, seed, hostFaction, match, map, me, sides, diff, mode, spec) {
+  // pace: the battle's General Rank pacing (rank.js GEN_PACES), the host's: from the server or the hosting phone's start; this phone's own
+  // address when it hosts phone to phone.
+  function begin(r, seed, hostFaction, match, map, me, sides, diff, mode, spec, pace, drop) {
     role = r;
     side = me !== undefined ? me : r === 'host' ? 0 : 1;
     lobby.match = match;
@@ -481,6 +483,8 @@ const Net = (() => {
     endBoot();
     UIBridge.start({ seed, faction, me: side, opponent: opp || 'Commander', partner: lobby.team ? lobby.team.mates.join(' & ') : null, map: validMap(map), sides, diff, mode,
       save: lobby.save || null, resume: lobby.resume, spec: !!spec });
+    if (typeof genPaceSet === 'function' && G) G.pace = genPaceSet(pace || (r === 'host' && !onServer() ? GEN_PACE.pick : 'control'));
+    if (typeof genDropSet === 'function' && G) G.drop = genDropSet(drop || (r === 'host' && !onServer() ? GEN_DROP.pick : '32'));   // (the drop rule, the same way)
     // A replay: the game server records its battles (a phone asks it to keep one); a phone hosting phone to phone records.
     if (onServer()) Replay.online(); else if (r === 'host') Replay.start('1v1', false); else Replay.stop();
     // Loading in the lobby: the battle waits (G.boot) while the bars fill.
@@ -585,13 +589,13 @@ const Net = (() => {
       // The server's room: who is in it, and the leader's choices.
       lobby.host = { name: String((m.host && m.host.name) || 'Commander').slice(0, 20), faction: m.faction, map: validMap(m.map) };
       lobby.guest = m.guest ? { name: String(m.guest.name || 'Commander').slice(0, 20) } : null;
-      lobby.mode = m.mode || '1v1'; lobby.diff = m.diff || 'normal'; lobby.slots = Array.isArray(m.slots) ? m.slots : null;
+      lobby.mode = m.mode || '1v1'; lobby.diff = m.diff || 'normal'; lobby.slots = Array.isArray(m.slots) ? m.slots : null; lobby.rebels = !!m.rebels;
       lobby.mine = m.mine; lobby.ready = !!m.ready; lobby.players = m.players || 0; lobby.resumeOf = m.resume || null;
       lobby.spec = !!m.spec; lobby.specs = Array.isArray(m.specs) ? m.specs.map((n) => String(n || 'Commander').slice(0, 20)) : []; lobby.specMax = m.specMax || 0;
       if (lobby.resumeOf) lobby.saves = null;
       listener();
     } else if (m.k === 'lobby' && lobby.me === 'guest') { lobby.host = Object.assign(lobby.host || { name: 'Commander' }, { faction: m.faction, map: validMap(m.map) }); listener(); }
-    else if (m.k === 'start' && (lobby.me === 'guest' || lobby.via === 'server')) { lobby.save = m.save || null; lobby.resume = m.resume; begin('guest', m.seed, m.faction, m.match, m.map, m.side, m.sides, m.diff, m.mode, !!m.spec); }
+    else if (m.k === 'start' && (lobby.me === 'guest' || lobby.via === 'server')) { lobby.save = m.save || null; lobby.resume = m.resume; begin('guest', m.seed, m.faction, m.match, m.map, m.side, m.sides, m.diff, m.mode, !!m.spec, m.pace, m.drop); }
     else if (m.k === 'replay') Replay.answered(m.ok);   // (the server kept this battle's replay, or could not)
     else if (m.k === 'boot' && boot) { boot.prog = Array.isArray(m.prog) ? m.prog : null; listener(); }   // (the server: everyone's loading)
     else if (m.k === 'run' && boot) runNow();
@@ -755,12 +759,14 @@ const Net = (() => {
     G.projectiles = s.p.map(unpack);
     if (s.fx) for (const f of s.fx) G.effects.push(unpack(f));
     if (s.tm) s.tm.forEach((t, i) => { if (t) { const shown = G.teams[i].shown; Object.assign(G.teams[i], unpack(t)); G.teams[i].shown = shown; } });
+    if (s.rt && G.teams[G.me]) G.teams[G.me].route = s.rt;   // (this player's own Hidden Route: netcore routeView; shown by routeStatus)
     if (s.fog) { const fog = G.fog[G.me]; for (const i of s.fog) fog[i] = 1; G.shroudDirty = true; }
     if (s.ore) for (let i = 0; i < s.ore.length; i += 3) { G.ore[s.ore[i]] = s.ore[i + 1]; G.gem[s.ore[i]] = s.ore[i + 2]; }
     if (s.sp) applySpans(s.sp);
     if (s.hv) applyHouses(s.hv);
     if (s.wl) applyWalls(s.wl);
     if (s.ev) for (const ev of s.ev) playEvent(ev);
+    if (s.pt && G.log) G.log.pt = s.pt;   // (the playtest record, at the end: rank.js)
     if (s.log) {   // the host's debrief log, as it grows
       const L = G.log, [a, b, c] = s.log.at;
       L.samples.length = Math.min(L.samples.length, a); L.samples.push(...s.log.s);
@@ -920,6 +926,9 @@ const Preload = (() => {
 const Online = (() => {
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const SIDE = { allies: 'Allies', soviets: 'Soviets' };
+  // The Rebels (released 2026-12-12, every battle size): offered when the room is on a game server that plays them (its lobby
+  // says `rebels`; an older server does not, and turns `rebels` into `allies`). Phone-to-phone rooms stay Allies and Soviets.
+  const sidesFor = (L) => (L.via === 'server' && L.rebels ? Object.assign({}, SIDE, { rebels: 'Rebels' }) : SIDE);
   let root = null, body = null, rlEl = null, faction = 'allies', noteMsg = null;
   // The server browser: what the server last said (null: not asked yet; 'off': it cannot be reached), refreshed every few seconds.
   let rooms = null, browseT = 0, asking = false;
@@ -1057,7 +1066,7 @@ const Online = (() => {
   }
   // o: { name (html), extra (html), you, bar (html), faction, side (html: a picker, or null for the name), colour, team (html or text), off }
   function rlRow(o) {
-    const side = o.faction ? `<span class="rl-crest" data-faction="${o.faction}"></span>${o.side || `<span class="rl-fixed">${SIDE[o.faction] || ''}</span>`}` : '';
+    const side = o.faction ? `<span class="rl-crest" data-faction="${o.faction}"></span>${o.side || `<span class="rl-fixed">${SIDE[o.faction] || (o.faction === 'rebels' ? 'Rebels' : '')}</span>`}` : '';
     const team = /^</.test(o.team || '') ? o.team : `<span class="rl-fixed">${esc(o.team || '')}</span>`;
     return `<div class="rl-row${o.you ? ' rl-me' : ''}${o.off ? ' rl-off' : ''}">
       <div class="rl-c rl-name"><div class="rl-you"><b>${o.name}</b>${o.extra || ''}${o.bar || ''}</div></div>
@@ -1125,7 +1134,8 @@ const Online = (() => {
         ? ` <button type="button" class="rl-btn rl-small" data-on="mate" data-slot="${i}">${x.mate ? 'Open for a friend' : 'Add computer'}</button>` : '';
       const pg = x.ai || !x.name ? null : you && Preload.progress !== null ? Preload.progress : x.prog;
       const bar = pg === null || pg === undefined ? '' : progBar(pg, 'Downloading', you);
-      const side = canFlip ? `<select data-on-sel="faction" data-slot="${i}" aria-label="Side">${Object.keys(SIDE).map((k) => `<option value="${k}"${k === x.faction ? ' selected' : ''}>${SIDE[k]}</option>`).join('')}</select>` : null;
+      const SD = sidesFor(L);
+      const side = canFlip ? `<select data-on-sel="faction" data-slot="${i}" aria-label="Side">${Object.keys(SD).map((k) => `<option value="${k}"${k === x.faction ? ' selected' : ''}>${SD[k]}</option>`).join('')}</select>` : null;
       const team = you && canMove ? `<select data-on-sel="team" aria-label="Team">${[0, 1].map((a) => `<option value="${a}"${a === x.ally ? ' selected' : ''}>${teamName(a)}</option>`).join('')}</select>` : teamName(x.ally);
       return rlRow({ name: who, extra: mate, you, bar, faction: x.faction, side, colour: cols[i], team, off: !x.ai && !x.name });
     }).join('');

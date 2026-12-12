@@ -1,4 +1,5 @@
 'use strict';
+const texUrl = (f) => 'textures/' + f + '.webp';   // (the terrain pack's ground textures, Copper Bluffs: detBind)
 // The WebGL renderer (branch claude/webgl; plan: plans/webgl-renderer.md). Drawing only: rules, saves and online play do not
 // change. ?gl=off (or no WebGL2, or a lost context) draws everything the 2D way as before.
 // Stage 1: the ground. The tiles makeGround paints (art.js, G.ground.gl) are textures, laid on a mesh over the world grid
@@ -107,6 +108,135 @@ void main() { vec2 s = (aP - uCam) / uSize * 2.0 - 1.0; gl_Position = vec4(s.x, 
 precision highp float; in vec2 vW; in vec2 vN; layout(location = 0) out vec4 o; layout(location = 1) out vec4 o1;
 uniform sampler2D uT, uD, uLow, uPatch, uPv; uniform vec2 uT0, uS0, uSS; uniform float uTile, uWorld, uLowOnly, uPatchK, uPatchS, uPvOn, uPvS, uFade, uRes, uQ;
 uniform sampler2D uWa, uWb; uniform float uWater, uWm, uWet, uRain, uTime, uSnowy;
+uniform highp sampler2DArray uDet; uniform float uDetK, uDetSnow; uniform sampler2D uGrassT, uDirtT, uRockyT, uCellT, uDryT, uGRockT, uSandT, uWaterT; uniform float uGrassK, uTimeG, uV6, uV7, uV8, uV11;
+float vno(vec2 p);
+const float GRASS_GAIN = ${TERRAIN_TUNE_SET.grassGain.toFixed(3)};   // (the grass texture's brightness, apart from the colour grade: art.js TERRAIN_TUNE)
+const float GRASS_VAR = ${TERRAIN_TUNE_SET.grassVar.toFixed(3)};
+const float GRASS_DETAIL = ${TERRAIN_TUNE_SET.grassDetail.toFixed(3)};   // (structural pass: small tufts and patches, and a third layer against the repeat)   // (slow, irregular light and yellower drifts in it, never brown)
+// Photo detail (textures/ground-detail.webp, CC0 photos from Poly Haven, each layer's colour averaging mid grey): the
+// painted ground multiplied by the photo of what it looks like it is (grass, earth, sand, snow, picked by its colour),
+// at two scales turned against each other so the repeat does not show.
+vec3 detail(vec3 c, vec2 w) {
+  if (uDetK <= 0.0 && uGrassK <= 0.0) return c;
+  vec4 cellV8 = uV8 > 0.5 ? texture(uCellT, w / uWorld) : vec4(0.0);   // (V8: green, tracks; blue, ramps)
+  float lum = dot(c, vec3(0.3, 0.59, 0.11)), sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+  float sn = max(smoothstep(0.5, 0.7, lum) * (1.0 - smoothstep(0.07, 0.16, sat)), uDetSnow * smoothstep(0.35, 0.55, lum));
+  float gr = smoothstep(-0.03, 0.03, c.g - c.r) * (1.0 - sn), sa = smoothstep(0.42, 0.58, lum) * (1.0 - sn) * (1.0 - gr);
+  float di = max(0.0, 1.0 - sn - gr - sa);
+  // (concrete: a grey with next to no colour, Copper Bluffs' pads, is left as painted, not taken for earth or grass)
+  float co = (1.0 - smoothstep(0.05, 0.09, sat)) * (1.0 - sn);   // (V2: wide enough for the pads' weathered grey)
+  gr *= 1.0 - co; sa *= 1.0 - co; di *= 1.0 - co;
+  // (not water: its blue, deep in the painted colour, read as grass and the pond came out as a meadow)
+  float wet = smoothstep(0.0, 0.06, c.b - max(c.r, c.g) * 0.8);
+  gr *= 1.0 - wet; sa *= 1.0 - wet; di *= 1.0 - wet; sn *= 1.0 - wet;
+  vec2 a = w / 72.0, b = mat2(0.8, -0.6, 0.6, 0.8) * w / 181.0 + 0.37;
+  vec3 d = vec3(0.0);
+  if (gr > 0.01) d += gr * mix(texture(uDet, vec3(a, 0.0)).rgb, texture(uDet, vec3(b, 0.0)).rgb, 0.4);
+  if (di > 0.01) d += di * mix(texture(uDet, vec3(a, 1.0)).rgb, texture(uDet, vec3(b, 1.0)).rgb, 0.4);
+  if (sa > 0.01) d += sa * mix(texture(uDet, vec3(a, 2.0)).rgb, texture(uDet, vec3(b, 2.0)).rgb, 0.4);
+  if (sn > 0.01) d += sn * mix(texture(uDet, vec3(a, 3.0)).rgb, texture(uDet, vec3(b, 3.0)).rgb, 0.4);
+  d += vec3(0.502) * max(0.0, 1.0 - sn - gr - sa - di);   // (water and anything else none of the four: left as painted)
+  d = mix(vec3(dot(d, vec3(0.333))), d, 0.5);   // (mostly its light and shade: the painted colour stays the map's)
+  vec3 r = c * mix(vec3(1.0), d * 1.992, uDetK);
+  // The owner's painted grass (textures/grass-pic.webp, from their own reference picture): it takes the place of the painted
+  // grass, with the painted ground's light and shade (hills, worn edges, patches) kept on it.
+  if (uGrassK > 0.0 && gr > 0.01) {
+    vec3 t = mix(texture(uGrassT, w / 60.0).rgb, texture(uGrassT, mat2(0.8, -0.6, 0.6, 0.8) * w / 137.0 + 0.31).rgb, 0.25);   // (the owner's grass tile, 2026-11-29)
+    // (V8 Phase 1, Copper Bluffs: the tile larger on the ground (96 px a repeat, not 60: at play zoom a 60 px repeat put ~7
+    // texels on each screen pixel, so its blades were averaged into a carpet), and its two turned copies switched between
+    // in patches instead of averaged (an average halves the blades' contrast))
+    if (uV8 > 1.5) t = mix(texture(uGrassT, w / 192.0).rgb, texture(uGrassT, mat2(0.8, -0.6, 0.6, 0.8) * w / 233.0 + 0.31).rgb, smoothstep(0.44, 0.56, vno(w / 300.0 + 2.9)));   // (V8 Phase 2: the supplied tile, 8 cells a repeat as drawn for)
+    else if (uV8 > 0.5) t = mix(texture(uGrassT, w / 96.0).rgb, texture(uGrassT, mat2(0.8, -0.6, 0.6, 0.8) * w / 121.0 + 0.31).rgb, smoothstep(0.44, 0.56, vno(w / 150.0 + 2.9)));
+    float sh = clamp(lum / 0.40, 0.8, 1.2);   // (narrow: the reference picture's grass is even)
+    // the owner's map picture (2026-11-28): a clear green, not olive (its grass averages (87, 100, 25)), in broad patches of
+    // lighter yellow-green meadow and deeper green, a few hundred px across
+    float mv = vno(w / 190.0) * 0.6 + vno(w / 75.0 + 7.3) * 0.4;
+    // (the owner's textures, 2026-11-29: green grass, dry grass in broad patches through it, and here and there grass with stones)
+    vec3 dry = texture(uDryT, w / 64.0 + 0.17).rgb, gro = texture(uGRockT, w / 70.0 + 0.41).rgb;
+    if (uV8 < 1.5) t = mix(t, dry, smoothstep(0.6, 0.82, mv) * (uV8 > 0.5 ? 0.22 * (1.0 - cellV8.b) : 0.6));   // (V2: dry patches fewer and fainter: less brown; V8: fainter still, none on the ramps)
+    if (uV8 > 1.5) {   // (V8 Phase 2: the dry-grass slot holds the worn grass: on the ramps, beside the tracks (uCellT green, the grass
+      // pixels there) and in a few soft patches; the stony-grass slot holds the track earth, so no stony patches here)
+      vec3 worn = texture(uDryT, w / 176.0 + 0.17).rgb;
+      t = mix(t, worn, clamp(max(max(cellV8.b * 0.38, cellV8.g * 0.45), smoothstep(0.66, 0.86, mv) * 0.25), 0.0, 0.5));
+    } else
+    t = mix(t, gro, smoothstep(0.74, 0.86, vno(w / 260.0 + 3.7) * 0.7 + vno(w / 90.0 + 1.9) * 0.3));
+    if (GRASS_DETAIL > 0.0 && uV8 < 0.5) {   // (a third, turned layer of the tile breaks its 60 px repeat; small, zero-mean tufts, darker clumps and sunlit blades)
+      t = mix(t, texture(uGrassT, mat2(-0.47, 0.88, -0.88, -0.47) * w / 97.0 + 0.53).rgb, 0.22 * GRASS_DETAIL);
+      float tf = vno(w / 7.0 + 1.7), cl = vno(w / 19.0 + 4.2);
+      t *= 1.0 + ((tf - 0.5) * 0.16 + (smoothstep(0.62, 0.8, cl) - 0.18) * -0.18 + (smoothstep(0.7, 0.85, vno(w / 4.0)) - 0.15) * 0.12) * GRASS_DETAIL;
+    }
+    if (uV8 > 0.5) {   // (V8: small clumps a few pixels across on screen: darker tufts and sunlit tips, in two sizes, from the ground's own
+      // position (no texture), with a slow change in how dense they are; and a touch richer green, less yellow)
+      float c1 = vno(w / 2.6 + 0.7), c2 = vno(w / 5.5 + 4.1), dens = 0.6 + 0.4 * vno(w / 64.0 + 8.3);
+      t *= 1.0 + ((smoothstep(0.58, 0.82, c1) - 0.2) * 0.1 - (smoothstep(0.6, 0.86, c2) - 0.18) * 0.2) * dens * (uV8 > 1.5 ? 0.4 : 1.0);   // (Phase 2: the tile has its own clumps)
+      t *= uV8 > 1.5 ? vec3(0.99, 0.97, 1.4) : vec3(0.97, 1.01, 0.86);   // (Phase 2: the supplied grass has little blue (17 of 34 asked): a little back)
+      t = mix(t, t * vec3(0.93, 0.98, 0.95), cellV8.b * 0.8);   // (the ramps: no sunny yellow)
+      if (uV8 > 2.5) {   // (Phase 3: broad, soft meadow light and shade, a few hundred px across; the darker drifts a deeper green, the
+        // lighter not yellower; about even on average)
+        float mv8 = vno(w / 430.0 + 1.3) * 0.6 + vno(w / 180.0 + 6.1) * 0.4;
+        t *= 1.0 + (mv8 - 0.5) * 0.18;
+        t = mix(t, t * vec3(0.93, 1.0, 0.9), smoothstep(0.5, 0.3, mv8) * 0.6);
+      }
+    }
+    t *= GRASS_GAIN;   // (the grass's own brightness, apart from the grade)
+    if (uV11 > 0.5) {   // (V11 Phase 3, Copper Bluffs: the grass a warm olive, not lime: a little less saturated, green down and red up;
+      // richer midtones (a gentle curve about the grass's middle) and more of the painted shade kept (sh below), so the baked shade
+      // under woods, rocks and crag feet reads as depth)
+      float lt = dot(t, vec3(0.3, 0.59, 0.11));
+      t = mix(vec3(lt), t, 0.88) * vec3(1.045, 0.955, 1.02);
+      t = 0.36 + (t - 0.36) * 1.1;
+    }
+    t *= 1.0 + (vno(w / 170.0) - 0.5) * GRASS_VAR * 2.0 + (vno(w / 47.0 + 5.1) - 0.5) * GRASS_VAR;
+    t = mix(t, t * vec3(1.06, 1.04, 0.84), smoothstep(0.55, 0.85, vno(w / 230.0 + 2.3)) * GRASS_VAR * 3.0);
+    // (V7 Phase 1, Copper Bluffs only: low growth painted in a deep green no grass has (green over red above about 1.6;
+    // grass reaches 1.43) keeps more of its painted light and shade, so shrubs, the forest floor and contact shadows show
+    // through the grass texture: darker below, lit on top, a deeper green)
+    if (uV7 > 0.5) { float lv = smoothstep(1.45, 1.62, c.g / max(c.r, 0.02)) * (1.0 - wet); sh = mix(sh, clamp(lum / 0.40, 0.38, 1.4), lv); t *= mix(vec3(1.0), vec3(0.8, 0.97, 0.7), lv); }
+    if (uV8 > 0.5) sh = min(sh, mix(1.2, 1.06, cellV8.b));   // (V8: the lit side of a ramp not bleached)
+    if (uV11 > 0.5) sh = min(sh, clamp(lum / 0.40, 0.66, 1.2));   // (V11 Phase 3: darker painted shade comes through)
+    r = mix(r, t * sh, gr * uGrassK);
+  }
+  // bare earth and sand: a photo of a trodden path (textures/dirt-pic.webp, Poly Haven CC0) in the map picture's tan, pebbles
+  // and a few tufts in it, instead of the painted earth's smooth colour
+  if (uGrassK > 0.0 && di + sa > 0.01) {
+    vec3 t = mix(texture(uDirtT, w / 64.0).rgb, texture(uSandT, w / 64.0 + 0.29).rgb, sa / max(di + sa, 1e-3));   // (the owner's dirt and sand, 2026-11-29)
+    float sh = clamp(lum / 0.50, 0.75, 1.25);
+    if (uV8 > 0.5) {   // (V8: on the tracks (uCellT green) and ramps (blue): the earth, never the bright sand; a muted brown-ochre, and
+      // more of the painted light kept, so the faint ruts and the grass creeping in show)
+      float rdk = max(cellV8.g, cellV8.b);
+      vec3 dt = uV8 > 1.5 ? mix(texture(uGRockT, w / 144.0).rgb, texture(uGRockT, mat2(0.8, -0.6, 0.6, 0.8) * w / 173.0 + 0.4).rgb, smoothstep(0.44, 0.56, vno(w / 260.0 + 5.3))) * (uV8 > 2.5 ? vec3(1.3, 1.44, 1.38) : vec3(1.2, 1.31, 1.3))   // (Phase 3: toward the target's (160, 133, 65))   // (V8 Phase 2: the supplied track earth, 6 cells a repeat)
+        : mix(texture(uDirtT, w / 72.0).rgb, texture(uSandT, mat2(0.8, -0.6, 0.6, 0.8) * w / 90.0 + 0.4).rgb, 0.5) * vec3(1.06, 1.17, 0.96);   // (the dirt tile alone is red-brown: half the sand's ochre in it, less blue)
+      t = mix(t, dt, rdk);
+      sh = mix(sh, clamp(lum / 0.5, 0.55, 1.16), rdk);
+    }
+    r = mix(r, t * sh, (di + sa) * uGrassK);
+    if (uV8 > 1.5) r = mix(r, texture(uDryT, w / 176.0 + 0.17).rgb * GRASS_GAIN * vec3(0.99, 0.97, 1.4) * clamp(lum / 0.42, 0.8, 1.06), (uV8 > 2.5 ? max(cellV8.b, cellV8.a) : cellV8.b) * (1.0 - cellV8.g) * (uV8 > 2.5 ? 0.72 : 0.6) * (di + sa) * uGrassK);   // (Phase 3: also the sandy patches a few cells from a crag's foot (uCellT alpha); the foot itself, its scree and talus, as they are)   // (V8 Phase 2: bare patches on a ramp (not its track) mostly the worn grass: a grassy slope, a little worn)
+  }
+  // open water: the owner's water texture, drifting slowly, with the painted water's light and dark (deep, shallow) kept
+  if (uGrassK > 0.0 && wet > 0.01) {
+    vec2 q = w / 90.0 + vec2(uTimeG * 0.006, uTimeG * 0.0025);
+    vec3 t = mix(texture(uWaterT, q).rgb, texture(uWaterT, mat2(0.8, -0.6, 0.6, 0.8) * w / 133.0 - vec2(uTimeG * 0.004, 0.0)).rgb, 0.35);
+    if (uV6 > 1.5 && uV6 < 2.5) {   // (V6 Phase 2: the repeat and drift damped toward the texture's own mean (its smallest mip), with a third, still, turned layer at another scale, so no repeat lines up)
+      vec3 tm = textureLod(uWaterT, w / 90.0, 9.0).rgb, t3 = texture(uWaterT, mat2(0.6, 0.8, -0.8, 0.6) * w / 211.0 + 0.17).rgb;
+      t = tm + (t - tm) * 0.45 + (t3 - tm) * 0.2;
+    }
+    r = mix(r, t * (uV6 > 2.5 ? 1.0 : 1.25) * clamp(lum / 0.3, 0.8, 1.25), wet * uGrassK * smoothstep(0.08, 0.3, c.b - c.r));
+    if (uV6 > 2.5) r = mix(r, r * vec3(1.78, 1.37, 1.23) * (1.0 + (vno(w / 41.0 + vec2(uTimeG * 0.03, uTimeG * 0.012)) - 0.5) * 0.05 + (vno(w / 13.0 - vec2(uTimeG * 0.02, 0.0)) - 0.5) * 0.02), wet * smoothstep(0.08, 0.3, c.b - c.r));   // (only real water: "wet" alone also took neutral grey (concrete) and the crags' cool stone, and tinted them; V6 Phase 4 fix)   // (the supplied tile: calibrated so it shows on screen as its own colour (the light and the scene's grade darken and cool water: measured 30,49,78 for a 54,67,96 tile), only the soft ripples)
+    else if (uV6 > 0.5) {   // (V6: the target's muted slate blue: less saturated, a touch warmer; measured (38,60,96) -> about (53,65,94))
+      vec3 sl = mix(r, vec3(dot(r, vec3(0.3, 0.59, 0.11))), 0.32) * vec3(1.27, 1.16, 1.18);
+      if (uV6 > 1.5) {   // (Phase 2: softer, broader ripples; the texture itself damped where it is sampled, above)
+        sl *= 1.0 + (vno(w / 41.0 + vec2(uTimeG * 0.03, uTimeG * 0.012)) - 0.5) * 0.05 + (vno(w / 13.0 - vec2(uTimeG * 0.02, 0.0)) - 0.5) * 0.02;
+      } else sl *= 1.0 + (vno(w / 23.0 + vec2(uTimeG * 0.05, uTimeG * 0.02)) - 0.5) * 0.06;   // (slow, faint ripples of light)
+      r = mix(r, sl, wet * smoothstep(0.08, 0.3, c.b - c.r));   // (only real water: V6 Phase 4 fix, as above)
+    }   // (the owner's second water tile, 2026-11-29, is already the deep navy of their map picture: lifted only a little; the first was darker, 2.1)
+  }
+  // rocky ground round the rock outcrops (uCellT: a texel a cell, 1 on loose rock cells), its edge ragged
+  if (uGrassK > 0.0) {
+    float rk = smoothstep(0.3, 0.6, texture(uCellT, w / uWorld).r + (vno(w / 9.0) - 0.5) * 0.35 + (vno(w / 3.5) - 0.5) * 0.12) * (1.0 - wet);
+    if (rk > 0.01) r = mix(r, texture(uRockyT, w / 52.0).rgb * clamp(lum / 0.42, 0.8, 1.2), rk * uGrassK);
+  }
+  return r;
+}
 // (a hash with no sin(): sin of large numbers loses precision on GPUs and the noise turned to speckle far into the map)
 float hsh(vec2 p) { vec3 q = fract(vec3(mod(p, 4096.0).xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vno(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
@@ -177,7 +307,7 @@ void main() {
   vec2 uv = (W - uT0) / uTile;
   if (uRes > 0.5) {   // (stage 6: the compressed sheet, uT, with the tile's overlay of marks, uD, premultiplied)
     vec3 b = texture(uT, (W - uS0) / uSS).rgb; vec4 v = texture(uD, uv);
-    vec3 g = b * (1.0 - v.a) + v.rgb; if (uWater > 0.5) g = water(g, W);
+    vec3 g = detail(b, W) * (1.0 - v.a) + v.rgb; if (uWater > 0.5) g = water(g, W);   // (detail: the terrain pack's maps only; else it returns b)
     o = vec4(g, 1.0); o1 = vec4(vN * 0.5 + 0.5, 0.0, 1.0); return;
   }
   // The stand-in for a tile not uploaded yet: the blurred preview where it is done, else a pixel a cell; a tile just in
@@ -187,6 +317,7 @@ void main() {
   vec4 d = texture(uD, uv); c.rgb = mix(c.rgb, d.rgb, d.a * (1.0 - uLowOnly));
   if (uLowOnly < 0.5 && uFade < 1.0) c.rgb = mix(lo.rgb, c.rgb, uFade);
   if (uPatchK > 0.0) { vec4 p = texture(uPatch, W / uPatchS); vec3 s = vec3(sl(c.r, p.r), sl(c.g, p.g), sl(c.b, p.b)); c.rgb = mix(c.rgb, s, p.a * uPatchK); }
+  if (uDetK > 0.0 || uGrassK > 0.0) c.rgb = mix(c.rgb, detail(c.rgb, W), 1.0 - d.a * (1.0 - uLowOnly));   // (not under the marks of battle; the terrain pack's maps)
   if (uWater > 0.5 && uLowOnly < 0.5) c.rgb = water(c.rgb, W);
   o = vec4(c.rgb, 1.0); o1 = vec4(vN * 0.5 + 0.5, 0.0, 1.0);   // (o1: the normals' layer; the ground's from the hills (stage 5): flat ground (0, 0) is lit as 2D)
 }`;
@@ -226,9 +357,9 @@ void main() {
     gl.useProgram(P);
     loc = {};
     for (const n of ['uCam', 'uSize', 'uT', 'uD', 'uLow', 'uPatch', 'uT0', 'uTile', 'uWorld', 'uLowOnly', 'uPatchK', 'uPatchS', 'uPv', 'uPvOn', 'uPvS', 'uFade', 'uRes', 'uQ', 'uS0', 'uSS',
-      'uWa', 'uWb', 'uWater', 'uWm', 'uWet', 'uRain', 'uTime', 'uSnowy']) loc[n] = gl.getUniformLocation(P, n);
+      'uWa', 'uWb', 'uWater', 'uWm', 'uWet', 'uRain', 'uTime', 'uSnowy', 'uDet', 'uDetK', 'uDetSnow', 'uGrassT', 'uDirtT', 'uRockyT', 'uCellT', 'uDryT', 'uGRockT', 'uSandT', 'uWaterT', 'uTimeG', 'uGrassK', 'uV6', 'uV7', 'uV8', 'uV11']) loc[n] = gl.getUniformLocation(P, n);
     for (const n of ['aP', 'aD', 'aW', 'aN']) loc[n] = gl.getAttribLocation(P, n);
-    gl.uniform1i(loc.uT, 0); gl.uniform1i(loc.uD, 1); gl.uniform1i(loc.uLow, 2); gl.uniform1i(loc.uPatch, 3); gl.uniform1i(loc.uPv, 4); gl.uniform1i(loc.uWa, 5); gl.uniform1i(loc.uWb, 6);
+    gl.uniform1i(loc.uT, 0); gl.uniform1i(loc.uD, 1); gl.uniform1i(loc.uLow, 2); gl.uniform1i(loc.uPatch, 3); gl.uniform1i(loc.uPv, 4); gl.uniform1i(loc.uWa, 5); gl.uniform1i(loc.uWb, 6); gl.uniform1i(loc.uDet, 7); gl.uniform1i(loc.uGrassT, 8); gl.uniform1i(loc.uDirtT, 9); gl.uniform1i(loc.uRockyT, 10); gl.uniform1i(loc.uCellT, 11); gl.uniform1i(loc.uDryT, 12); gl.uniform1i(loc.uGRockT, 13); gl.uniform1i(loc.uSandT, 14); gl.uniform1i(loc.uWaterT, 15);
     R.buf = gl.createBuffer(); R.ibuf = gl.createBuffer();
     R.none = texFrom(null);
     return true;
@@ -414,6 +545,183 @@ void main() {
     gl.uniform1f(loc.uWm, Math.max(0, Math.min(1, (G.t - WT.at) / F.dt)));
     gl.uniform1f(loc.uWet, S.wet); gl.uniform1f(loc.uRain, S.L); gl.uniform1f(loc.uTime, G.t % 1000); gl.uniform1f(loc.uSnowy, 0);
   }
+  // The hills' hollows and crests in the light pass (uHollow: strength, 0 off; uHollowR: how far apart, view px). ?hollow=k
+  const HOLLOW = { k: +(new URLSearchParams(location.search).get('hollow') || 0),   // (off: the owner's reference picture, 2026-11-28; ?hollow=3.5 to see it)
+    r: +(new URLSearchParams(location.search).get('hollowr') || 16) };
+  // The photo detail (FS detail()): four 256 px layers stacked in one picture, loaded once, mipmapped and repeating;
+  // strength 0 until it is in (and with ?det=0).
+  const DET = R.det = { k: +(new URLSearchParams(location.search).get('det') || 0.75), grass: !/[?&]grass=0\b/.test(location.search) };
+  function detBind() {
+    if (!DET.t) {
+      DET.t = gl.createTexture(); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, DET.t);
+      gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA, 1, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 255]));
+      if (DET.k > 0 && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function')   // (fetched like the baked files: not from file://, where it would taint the canvas)
+        fetch('textures/ground-detail.webp').then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) DET.img = im; }).catch(() => {});
+    }
+    if (DET.img && !DET.up) {
+      DET.up = true; gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, DET.t);
+      try { gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA, DET.img.width, DET.img.width, DET.img.height / DET.img.width, 0, gl.RGBA, gl.UNSIGNED_BYTE, DET.img); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); }
+      catch (err) { DET.k = 0; note('detail off: ' + (err && err.message)); }
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    }
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, DET.t);
+    // the owner's painted grass (detail() above): not on winter or fen maps; ?grass=0 for the painted ground's own
+    if (!DET.gt) {
+      DET.gt = gl.createTexture(); gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, DET.gt);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 64, 255]));
+      if (DET.grass && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function')
+        fetch(texUrl('grass-pic')).then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) DET.gImg = im; }).catch(() => {});
+      DET.dt = gl.createTexture(); gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, DET.dt);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([157, 130, 63, 255]));
+      if (DET.grass && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function')
+        fetch(texUrl('dirt-pic')).then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) DET.dImg = im; }).catch(() => {});
+    }
+    if (DET.dImg && !DET.dUp) {
+      DET.dUp = true; gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, DET.dt);
+      try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, DET.dImg); gl.generateMipmap(gl.TEXTURE_2D); } catch (_) {}
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);   // (the owner's seamless dirt, 2026-11-29)
+    }
+    gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, DET.dt);
+    // the owner's rocky ground (textures/rocky-pic.webp) and the map of loose rock cells it goes on
+    if (!DET.rt) {
+      DET.rt = gl.createTexture(); gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, DET.rt);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([113, 99, 65, 255]));
+      if (DET.grass && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function')
+        fetch(texUrl('rocky-pic')).then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) DET.rImg = im; }).catch(() => {});
+    }
+    if (DET.rImg && !DET.rUp) {
+      DET.rUp = true; gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, DET.rt);
+      try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, DET.rImg); gl.generateMipmap(gl.TEXTURE_2D); } catch (_) {}
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    }
+    gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, DET.rt);
+    const ck = G && G.terr ? G.mapId + ':' + NCELLS + ':' + G.terr.length + ':' + (typeof tpackV8For === 'function' && tpackV8For(G.mapId)) : '';
+    if (DET.ck !== ck) {
+      DET.ck = ck; if (!DET.ct) DET.ct = gl.createTexture();
+      const px = new Uint8Array(NCELLS * 4);
+      if (G && G.terr) for (let c = 0; c < NCELLS; c++) if (G.terr[c] === 3 && !(G.cliff && G.cliff[c])) {   // (the cell, and a skirt of rubble round it on open ground)
+        const x = c % MAP, y = (c / MAP) | 0;
+        for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+          const X = x + i, Y = y + j, k = Y * MAP + X; if (X < 0 || Y < 0 || X >= MAP || Y >= MAP || G.terr[k] >= 4) continue;
+          const v = i || j ? (Math.max(Math.abs(i), Math.abs(j)) === 1 ? 170 : 0) : 255;   // (V2: a narrower rubble skirt: less brown) if (v > px[k * 4]) { px[k * 4] = v; px[k * 4 + 3] = 255; }
+        }
+      }
+      gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, DET.ct);
+      if (G && G.terr && typeof tpackV8For === 'function' && tpackV8For(G.mapId)) {   // (V8: green, the cells a track runs through and their
+        // neighbours (fading); blue, the ramps: sloping cells that are not crags. Unused channels, so no new texture)
+        for (const line of G.road || []) for (let i = 1; i < line.length; i++) {
+          const a = line[i - 1], b = line[i], n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 6) || 1;
+          for (let k = 0; k <= n; k++) {
+            const x = (a.x + (b.x - a.x) * k / n) / CELL, y = (a.y + (b.y - a.y) * k / n) / CELL;
+            for (let j = -2; j <= 2; j++) for (let i2 = -2; i2 <= 2; i2++) {
+              const X = Math.floor(x) + i2, Y = Math.floor(y) + j; if (X < 0 || Y < 0 || X >= MAP || Y >= MAP) continue;
+              const d = Math.hypot(X + 0.5 - x, Y + 0.5 - y), v = Math.round(255 * Math.max(0, Math.min(1, (1.9 - d) / 1.1)));
+              const q = (Y * MAP + X) * 4; if (v > px[q + 1]) { px[q + 1] = v; px[q + 3] = 255; }
+            }
+          }
+        }
+        if (typeof tpackV8P3 === 'function' && tpackV8P3(G.mapId) && G.cliff) {   // (Phase 3, alpha: 2-5 cells from a crag, not next to it)
+          const dmin = new Uint8Array(NCELLS).fill(9);
+          for (let c = 0; c < NCELLS; c++) if (G.cliff[c]) { const x = c % MAP, y = (c / MAP) | 0; for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= MAP || Y >= MAP) continue; const k = Y * MAP + X, d = Math.max(Math.abs(i), Math.abs(j)); if (d < dmin[k]) dmin[k] = d; } }
+          for (let c = 0; c < NCELLS; c++) px[c * 4 + 3] = G.terr[c] < 4 && !G.cliff[c] ? (dmin[c] === 2 ? 200 : dmin[c] >= 3 && dmin[c] <= 5 ? 255 : 0) : 0;
+        }
+        if (G.hgt) for (let y = 1; y < MAP - 1; y++) for (let x = 1; x < MAP - 1; x++) {
+          const c = y * MAP + x; if (G.terr[c] >= 4 || G.cliff && (G.cliff[c] || G.cliff[c + 1] || G.cliff[c - 1] || G.cliff[c + MAP] || G.cliff[c - MAP])) continue;   // (not by a crag: the jump is not a ramp)
+          const sl = Math.max(Math.abs(G.hgt[c + 1] - G.hgt[c - 1]), Math.abs(G.hgt[c + MAP] - G.hgt[c - MAP]));
+          const v = Math.round(255 * Math.max(0, Math.min(1, (sl - 1.5) / 4))); if (v) { px[c * 4 + 2] = v; px[c * 4 + 3] = 255; }
+        }
+      }
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, MAP, MAP, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+    gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, DET.ct);
+    // more of the owner's ground textures (2026-11-29): dry grass, grass with stones, sand, water; each seamless, repeating
+    if (!DET.more) {
+      DET.more = [['drygrass-pic', 12, [150, 140, 60]], ['grassrock-pic', 13, [110, 110, 50]], ['sand-pic', 14, [180, 130, 70]], ['water-pic', 15, [20, 50, 80]]].map(([f, u, c0]) => {
+        const e = { u, t: gl.createTexture(), img: null, up: false };
+        gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, e.t);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([...c0, 255]));
+        if (DET.grass && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function')
+          fetch(texUrl(f)).then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b)).then((im) => { if (im) e.img = im; }).catch(() => {});
+        return e;
+      });
+    }
+    for (const e of DET.more) {
+      gl.activeTexture(gl.TEXTURE0 + e.u); gl.bindTexture(gl.TEXTURE_2D, e.t);
+      if (e.img && !e.up) {
+        e.up = true;
+        try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, e.img); gl.generateMipmap(gl.TEXTURE_2D); } catch (_) {}
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      }
+    }
+    gl.uniform1f(loc.uTimeG, G ? G.t % 10000 : 0);
+    if (DET.gImg && !DET.gUp) {
+      DET.gUp = true; gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, DET.gt);
+      try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, DET.gImg); gl.generateMipmap(gl.TEXTURE_2D); }
+      catch (err) { DET.grass = false; note('grass off: ' + (err && err.message)); }
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    }
+    gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, DET.gt);
+    const themed = typeof G !== 'undefined' && G && typeof mapTheme === 'function' && (mapTheme(G.mapId) === 'snow' || mapTheme(G.mapId) === 'marsh');
+    gl.uniform1f(loc.uGrassK, DET.gUp && DET.grass && !themed ? 1 : 0);
+    {   // (V8 Phase 1, Copper Bluffs: the grass and earth textures filtered anisotropically: the ground is seen squashed 2:1 and
+      // turned, so a plain mipmap blurs it across)
+      const v8 = typeof G !== 'undefined' && G && typeof tpackV8For === 'function' && tpackV8For(G.mapId);
+      gl.uniform1f(loc.uV8, v8 ? 1 : 0);
+      const AN = DET.anExt === undefined ? (DET.anExt = gl.getExtension('EXT_texture_filter_anisotropic')) : DET.anExt;
+      const anQ = /[?&]aniso=(\d+)/.exec(location.search), want = v8 && AN ? Math.max(1, Math.min(anQ ? +anQ[1] : 8, gl.getParameter(AN.MAX_TEXTURE_MAX_ANISOTROPY_EXT))) : 1;   // (?aniso=N to try another level; 1 for none)
+      const ver = want + ':' + (DET.more ? DET.more.filter((e) => e.up).length : 0) + ':' + !!DET.gUp + ':' + !!DET.dUp;
+      if (AN && DET.anVer !== ver) {
+        DET.anVer = ver;
+        for (const [u, t] of [[8, DET.gt], [9, DET.dt], ...(DET.more || []).filter((e) => e.u !== 15).map((e) => [e.u, e.t])]) if (t) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); gl.texParameterf(gl.TEXTURE_2D, AN.TEXTURE_MAX_ANISOTROPY_EXT, want); }
+        gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, DET.gt);
+      }
+    }
+    gl.uniform1f(loc.uV11, typeof G !== 'undefined' && G && typeof tpackV11P3 === 'function' && tpackV11P3(G.mapId) ? 1 : 0);   // (V11 Phase 3: the grass's grade)
+    gl.uniform1f(loc.uV7, typeof G !== 'undefined' && G && typeof tpackV7For === 'function' && tpackV7For(G.mapId) ? 1 : 0);   // (V7: low growth kept through the grass texture)
+    gl.uniform1f(loc.uV6, typeof G !== 'undefined' && G && typeof tpackV6For === 'function' && tpackV6For(G.mapId) ? (DET.w6 ? 3 : tpackV6P2(G.mapId) ? 2 : 1) : 0);   // (3: the supplied water tile, already the target's slate: not graded again)   // (V6: slate water; 2: Phase 2)
+    {   // (V6 Phase 2: the supplied water tile, on a map with the V6 package, in the water texture's own slot (15); the usual one back elsewhere)
+      const want = typeof G !== 'undefined' && G && typeof tpackV6ArtFor === 'function' && tpackV6ArtFor(G.mapId) && tpackV6Has('water'), we = DET.more && DET.more[3];
+      if (we && !!want !== !!DET.w6) {
+        gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, we.t);
+        try {
+          if (want) { const W6 = TPACK_V6.water; gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, W6.w, W6.h, 0, gl.RGB, gl.UNSIGNED_BYTE, tpackDec(W6.b64)); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); }
+          else if (we.img) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, we.img);
+          gl.generateMipmap(gl.TEXTURE_2D);
+        } catch (_) {}
+        DET.w6 = !!want;
+      }
+    }
+    {   // (V8 Phase 2: the supplied ground tiles on Copper Bluffs, in slots that are there already: the grass in the grass slot (8),
+      // the worn grass in the dry-grass slot (12), the track earth in the stony-grass slot (13). The dirt slot (9) is left as it
+      // is, as every bare earth on the map (the shores too) is drawn with it. Fetched only for the map; the usual ones put back
+      // elsewhere. uV8 2 once they are in.)
+      const want = typeof G !== 'undefined' && G && typeof tpackV8P2 === 'function' && tpackV8P2(G.mapId);
+      if (want && !DET.v8img && !DET.v8load && /^(https?|app):$/.test(location.protocol) && typeof createImageBitmap === 'function') {
+        DET.v8load = true;
+        Promise.all(['grass', 'worn', 'road'].map((f) => fetch('textures/v8/' + f + '.webp').then((r) => (r.ok ? r.blob() : Promise.reject(new Error(f)))).then((b) => createImageBitmap(b))))
+          .then((ims) => { DET.v8img = ims; }).catch(() => {});
+      }
+      const on = !!(want && DET.v8img), olds = [DET.gImg, DET.more && DET.more[0].img, DET.more && DET.more[1].img];
+      if (on !== !!DET.v8on && DET.gUp && DET.more && (on || olds.every(Boolean))) {
+        const T = [[8, DET.gt], [12, DET.more[0].t], [13, DET.more[1].t]];
+        T.forEach(([u, t], i) => {
+          gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t);
+          try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, on ? DET.v8img[i] : olds[i]); gl.generateMipmap(gl.TEXTURE_2D); } catch (_) {}
+        });
+        DET.v8on = on;
+      }
+      if (DET.v8on) gl.uniform1f(loc.uV8, typeof tpackV8P3 === 'function' && tpackV8P3(G.mapId) ? 3 : 2);   // (3: Phase 3's finish)
+    }
+    gl.activeTexture(gl.TEXTURE7);
+    gl.uniform1f(loc.uDetK, DET.up ? DET.k : 0); gl.uniform1f(loc.uDetSnow, typeof snowy === 'function' && snowy() ? 1 : 0);
+  }
   // Draws the ground of world box (sx, sy, sw, sh) into the 2D view canvas v (VW x VH, top left (vx, vy) on the view
   // plane). False when WebGL cannot: the caller draws it the 2D way.
   R.ground = (v, vx, vy, VW, VH, sx, sy, sw, sh) => {
@@ -445,6 +753,10 @@ void main() {
       if (RS > 1 && !motionSampling) { const ls = linSampler(); gl.bindSampler(0, ls); gl.bindSampler(1, ls); }   // (HD: the ground's tiles sampled smoothly, not in blocks; unbound after R.ground)
       gl.uniform2f(loc.uCam, vx, vy); gl.uniform2f(loc.uSize, VW, VH); gl.uniform1f(loc.uTile, A.T); gl.uniform1f(loc.uWorld, WORLD);
       waterBind();
+      // (this private build: the textured ground (detail(): photo detail, the owner's grass, earth and water tiles, V6-V11) on the
+      // terrain pack's maps only (Copper Bluffs); every other map draws its painted ground as before, nothing fetched for it)
+      if (typeof tpackMap === 'function' && tpackMap(G.mapId)) detBind();
+      else for (const n of ['uDetK', 'uGrassK', 'uV6', 'uV7', 'uV8', 'uV11']) gl.uniform1f(loc[n], 0);
       // The stand-in (a pixel a cell) for tiles not painted yet; the look's soft patches.
       const low = A.low();
       if (S.lowSrc !== low) { if (S.low) gl.deleteTexture(S.low); S.low = texFrom(low); S.lowSrc = low; gl.bindTexture(gl.TEXTURE_2D, S.low); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); }
@@ -1753,7 +2065,7 @@ void main() {
     if (SUN) {
       gl.uniform1f(loc3.uSunSt, SUN.st); gl.uniform1f(loc3.uGroundSt, SUN.gst); gl.uniform3f(loc3.uBakeL, ...LIGHT); gl.uniform3f(loc3.uSunL, ...SUN.l);
       gl.uniform2f(loc3.uSunG, ...SUN.g); gl.uniform2f(loc3.uRot, VIEW.c, VIEW.s); gl.uniform1f(loc3.uAmb, SUN.amb); gl.uniform3f(loc3.uSunC, ...SUN.col);
-      gl.uniform1f(loc3.uHD, typeof HILL_DRAW !== 'undefined' ? HILL_DRAW : 1); gl.uniform1f(loc3.uHS, typeof HILL_SHADE !== 'undefined' ? HILL_SHADE : 1);
+      if (typeof hillDrawSync === 'function') hillDrawSync(); gl.uniform1f(loc3.uHD, typeof HILL_DRAW !== 'undefined' ? HILL_DRAW : 1); gl.uniform1f(loc3.uHS, typeof hillShadeFor === 'function' && G ? hillShadeFor(G.mapId) : typeof HILL_SHADE !== 'undefined' ? HILL_SHADE : 1);
     }
     gl.uniform1f(loc3.uWarmK, L && DN.warm > 0.01 ? 0.32 * DN.warm : 0); gl.uniform1f(loc3.uNight, nightOn ? DN.night : 0);
     { const NS = nightStyle(); gl.uniform4f(loc3.uNightC, NS.c[0] / 255, NS.c[1] / 255, NS.c[2] / 255, NS.a); }

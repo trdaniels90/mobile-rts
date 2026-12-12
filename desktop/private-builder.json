@@ -1,0 +1,48 @@
+{
+  "appId": "io.github.trdaniels90.redhorizon.rebelstest",
+  "productName": "Red Horizon Rebels Test",
+  "extraMetadata": {
+    "name": "red-horizon-rebels-test",
+    "productName": "Red Horizon Rebels Test",
+    "version": "2026.1204.1"
+  },
+  "files": [
+    "main.js",
+    "preload.js",
+    "content-update.js",
+    "game/**/*",
+    "package.json"
+  ],
+  "directories": {
+    "output": "dist-private"
+  },
+  "publish": null,
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      },
+      {
+        "target": "zip",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "icon": "game/icons/icon-512.png",
+    "artifactName": "RedHorizonRebelsTest-${version}-${arch}.${ext}",
+    "signAndEditExecutable": false
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "deleteAppDataOnUninstall": false,
+    "shortcutName": "Red Horizon Rebels Test",
+    "artifactName": "RedHorizonRebelsTest-Setup-${version}.${ext}"
+  },
+  "afterPack": "scripts/private-afterpack.js"
+}

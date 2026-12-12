@@ -4941,3 +4941,1033 @@ and not a phone):
   retry sends only the missing chunks (19 of 31), one listing; every chunk holds 600 snapshots. 46 MB in all, the biggest
   chunk 3.5 MB (2 a second, one file: about 31 MB for a long 3 v 3). Supabase's free plan keeps 1 GB of files: about twenty
   such replays.
+
+## Rebels, a third faction (PROTOTYPE on the public branch `claude/rebels-faction-kickoff-e3qfll` for review: never merge into main, the working branch or any build until Taylor says it is done; skirmish only)
+
+- **Hold:** pushed for review only (owner, 2026-12-04); never released, deployed, merged or put in an artifact until the owner says. Online play, the
+  game server and the Field Manual's text do not offer the Rebels yet.
+- **No power, no Radar Dome (owner spec, 2026-12-04):** `FACTIONS.rebels.noPower`: no Power Plants or Radar Dome; their
+  structures and defences always work (world.js `noPower`: `updatePower` never marks them low; the power bar is hidden). The
+  Ore Yard and Barracks need only the Field Headquarters (`reqBy: { rebels: [] }`, `reqOf`). Radar: world.js `hasRadar(team)`:
+  a powered dome for the others, for the Rebels at least one **Radar Truck** alive above ground; losing the last turns the
+  minimap off, a new one turns it back on (ui.js `radarOn`).
+  - **Radar Truck** (`rtruck`, Vehicle Works): unarmed, $600, 14.4 s, 140 light HP, speed 76, sight 8; `noRoute` keeps it out
+    of Hidden Routes for the first test. The AI keeps one: a lost truck is replaced before other vehicles (ai.js, after the
+    Ore Truck check). Waves skip it (no weapon).
+  - **Operations Compound** (`ops`, $900, needs a Vehicle Works, 2x2): the Rebels' tech building. The **Mortar Truck** needs
+    it (with the Vehicle Works, its producer) instead of a Radar Dome. AI: `['ops', 1]` in its structure list where the
+    others take the dome.
+  - **Names:** `names: { rebels: ... }` on shared structures and `nameOf(type, faction)`: Field Headquarters (cy), Ore Yard
+    (refinery), Vehicle Works (factory), shown on build cards, the group heading, the selection label and placement text.
+  - **First mortar (measured 2026-12-04, Normal AI, bridge, 4 pairings x 2 seeds, tools/sim/rebels.js with PAIRS):** the
+    prototype (Radar Dome route): Vehicle Works at about 176 s, dome 224 s, first Mortar Truck median 474 s (433 to 875). Now:
+    Vehicle Works 160 s (no Power Plant first), Radar Truck about 240 s, Operations Compound median 246 s (237 to 342), first
+    Mortar Truck median 375 s (303 to 730): about 1.6 min earlier. Results otherwise alike (no errors; the Rebels lost 3 of 8
+    in both, the rest unfinished at 25 min).
+  - **Rocket Emplacement** (`remp`, review 2026-12-04, TEST values): replaces the AA Gun for the Rebels (Pillbox kept). $800,
+    400 HP, 1x1, needs a Barracks, range 195, air only, no power; the AA Gun's damage output (the same dmg 22, rof 0.35 and
+    FLAK warhead), fired as rockets. Model `rocketemp.py` (`BLENDER:remp`): a sandbagged pit, and a turning rack of four
+    tubes as its head (`HEADS.remp`, `HEAD_TIPS.remp`). The AI builds it where it built AA Guns (ai.js `aa`).
+  - **Air raid** (`tools/sim/rebels-air.js`, 2026-12-05): a Hind and a MiG sent at a structure beside the Rocket Emplacement,
+    against the powered AA Gun and the AA Gun on low power, 3 seeds. It never fires at a Heavy Tank standing in its reach, fires
+    with no power at all, and shoots down both every raid. Against the Hind its damage matches the AA Gun's (51 v 57 per second
+    in reach). Against the MiG it does about 55% (30 v 54): the jet's flares pull aside about a quarter of the rockets (flak
+    cannot be decoyed) and the slower rockets lag a fast target, so the jet dies in 16 to 18 s against 8 to 16 s. Left as it is
+    for the owner (an option: rockets the flares cannot pull, or faster ones).
+    Attack-and-egress passes (2026-12-07, 8 matched seeds each; each raider flies its own attack until its ammunition is spent,
+    then home; closest approach logged, so a pass that never came into reach is told apart from one not fired on; every pass
+    came into reach): Hind v Rocket Emplacement died 8/8, 87 damage to its target (a Barracks, 500 HP); v AA Gun died 8/8, 76.
+    MiG v Rocket Emplacement died 6/8 and escaped 2/8, home with 16 and 23 HP of 170, 275 damage to its target; v AA Gun
+    died 8/8, 223. Not "through with little risk", so no change; the A/B with the rockets 20% faster (test-only, in the
+    harness; flares unchanged): MiG died 8/8, 292 to its target, the Hind as before.
+  - **Earliest two-mortar push, scripted player v the Normal computer** (`tools/sim/rebels-rush.js`, 2026-12-07; a script
+    standing in for a person, both starts, Allies and Soviets, 2 seeds): Ore Yard, Vehicle Works, Operations Compound (up at
+    1:58), 2 Skirmishers, then the second Mortar Truck is out at 2:25. Lean (sets out at 2:25 with 2 Skirmishers and 4
+    Militia; the computer then has 8 to 11 armed units and 1 defence): first useful volley 3:33 to 3:55, at infantry
+    met in the field; both mortars lost by 3:45 to 4:04; mortarPush in 4 of 8 at 3:36 to 3:53, with 12 to 18 armed units and
+    1 to 2 defences in reach of the target. Escorted (adds 2 Pike Carriers, 2 Skirmishers, 6 Militia, 2 Rocket Crews; sets
+    out at 3:17 against 19 to 25 armed units and 2 to 3 defences): first volley 4:34 to 5:15, mostly at a defence; mortarPush in 3 of 8 at 4:36 to
+    5:11, with 19 to 25 armed units and 2 to 3 defences in reach. No push lands before the defender has a real answer on the spot,
+    so the Compound stays at $900 / 21.6 s. Human against human stays open (see the Rebel multiplayer test path below).
+  - **Private Rebel 1 v 1 online (round 6, test only):** the Rebels can be picked online only when BOTH ends allow it. Server:
+    `REBELS_TEST=1` in the environment (server.js `REBELS_TEST`; `faction()` turns `rebels` into `allies` otherwise, and in 1 v 1
+    only; the lobby message carries `rebels: true` only then). Client: `?rebels=1` in the address, honoured only in a developer's
+    copy (file://, localhost) or the diagnostics build (net.js `REBELS_ASK`), and only in a lobby on a server that offers them
+    (`sidesFor`). The public server is never started with `REBELS_TEST`, so a client switch cannot expose the Rebels there
+    (`tools/sim/server-rebels.js gate`: a raw socket asking for `rebels` on the public configuration gets `allies`). Room codes
+    as usual; host or guest may be the Rebels.
+  - **Route Post feedback for a guest:** the host sends the owner only (own side, not spectators) an `rt` field with
+    `routeView(team)`: ready time, the gather (posts, places used, until) and transfers (posts, arrival, turning back, count,
+    exit blocked); no unit kinds or health, and nothing to opponents. net.js puts it on `G.teams[G.me].route`, so `routeStatus`
+    shows gathering, in transit, exit blocked or recharging on the guest as on the host. The arrival time on the exit post
+    (`routeIn`) goes to an opponent only inside the last `ROUTE_CUE` (2.2 s) and only while the post is in their sight
+    (netcore). Tested by `server-rebels.js routes` (transfer, blocked exit, receiving post destroyed, radar lost and rebuilt).
+  - **Mortar push recorder** (world.js `noteMortar`, `MORTAR_PUSH`): the first time two Mortar Trucks of a side, each with an
+    armed escort within 5 cells, fire within 8 s of each other on a defended position (a defence, or anything within reach of
+    one), logs `mortarPush` in `G.log.events` once a side, with the defender's armed units and defences by type, and the
+    time in `G.log.mortarPush[side]`. Round 6: the event carries `on`: `structure` (a volley straight at a defended structure) or `unit` (at a unit within a defence's reach), each logged once a side (`G.log.mortarPushOn[side]`); rebels-rush.js reports both (16 games: structure 1 of 16 at 5:06, unit 4 of 16 at 3:35 to 4:59). For the paired human games (owner: if the push keeps arriving before a practical
+    response, test the Operations Compound 30 s slower). `tools/sim/rebels.js` prints it per side; `OPS_TIME=<s>` sets the
+    Compound's build time for a run.
+  - **Mortar push, computer stand-in (2026-12-04; the paired human games are still to play):** Normal AI, bridge, 4 pairings x 2
+    seeds, 25 min. Compound at its own time (21.6 s): the escorted two-mortar push on a defended position came in 4 of 8, at
+    15.9 to 24.3 min, against defenders already holding 48 to 131 armed units and 10 to 21 defences. Compound 30 s slower: 3 of
+    8, at 14.2 to 24.9 min. The computer never pushes early, so this says nothing yet about a human rush; no change made.
+  - **Building art list:** Field Headquarters, Ore Yard, Barracks, Vehicle Works, Route Post, Rocket Emplacement, Operations
+    Compound. Order: Skirmisher and Route Post first, then the Radar Truck and Vehicle Works together; then the Pike Carrier,
+    Mortar Truck, Militia and Rocket Crew. Rebel models go in `REBEL_MODELS` (models.js), which lookstructs.js uses for the
+    Rebels before anything else; others still borrow the Allied look. The Operations Compound is a hand-made placeholder.
+- **Faction:** `FACTIONS.rebels` (muted teal; teammates ivory and slate), `factionName(f)` for screens that list sides. Shared:
+  Construction Yard, Ore Refinery, Barracks, War Factory, Service Depot, Engineer,
+  Ore Truck, Mobile Outpost, MCV, Pillbox, Sandbags, Concrete Wall, Gate; the Rocket Emplacement in place of the AA Gun. No Tech Center, aircraft, ships or Airfield powers.
+  They start with 3 Militia instead of 3 Rifle Infantry.
+- **Roster** (data.js; placeholder looks: `look` names the infantry figure borrowed, vehicles use `draw` models in Rebel colours):
+  Militia $75 2.2 s (`time`, under the 3 s floor), Rocket Crew $250 6 s, Skirmisher $450 10.8 s, Scrapjaw $600 14.4 s (light tank,
+  turning turret, `AP` shells, heavy armour; round 7, replaced the Pike Carrier), Mortar Truck $550 13.2 s (needs Vehicle Works + Operations Compound; `ART` warhead), Radar Truck $600 14.4 s (unarmed, the radar).
+- **Art (local branch `rebels-art`, private until the owner authorizes publication):** a fictional army: standardized field
+  uniforms, older kit, workshop-adapted civilian vehicles; faded olive and khaki, charcoal trim, rough concrete, dusty tyres; the
+  team colour (teal; a neutral ivory with charcoal edging and slate for teammates; ochre, then a warm ivory, were dropped as
+  their highlights read as gold ore; the minimap keeps near-neutral colours neutral, ui.js `vividOf`; in a battle with Rebels a
+  third Allied teammate is a dusty rose, variant 3 `alt3`, TEST: Rebel teal is too near the Allied third teal; review 2026-12-05:
+  lavender sat on the purple gems and turned violet-blue on the minimap, navy read as Allied blue, copper as Soviet amber and ore;
+  rose is clear on the field; on the minimap, made vivid, it turned a crimson close to the Soviet red, so its palette carries its
+  own minimap colour, a pale rose `mini: '#f4b6c8'` kept as it is (ui.js drawRadar; TEST, 2026-12-07; `#f78fb0` the fallback if it
+  reads too near the ivory's white on a phone). On a winter map, `theme: 'snow'`,
+  the second Rebel is slate and the third ivory, world.js newWorld, as ivory is lost on snow; slate checked against Allied blue
+  and the shroud edge on Frost) on the broad
+  top panels the camera sees. Models are made in Blender by scripts in `tools/blender` (`skirmisher.py`, `routepost.py`; run
+  `python3 -I <script> tools/blender/rebels`, then `splice.py src/models.js tools/blender/rebels/<x>.js <block>`); the `.blend`
+  files they write are the editable sources. Paint is seeded noise in patches so the box count stays low. Drawn live (no baked
+  sheet for Rebel colours yet: the bake tool needs the rebels palettes before a release).
+  - **Skirmisher** (`BLENDER:skirm`, `pickupModel` / `pickupGunModel`, `draw: 'pickup'`; review 2026-12-04: charcoal bed and tailgate,
+    teal only on the cab roof and doors, the gun shield a voxel taller): squared cab, open dark-steel bed, canvas
+    roll behind the cab, a gap, then a shielded pedestal gun at the tail. `TURRET_Z.pickup` 4, `TURRET_OFF.pickup` -6 (`turretOff`,
+    used by art.js, the cameo and preview-unit.js). Wreck spec `VEH_DEATH.pickup`.
+  - **Radar Truck** (`BLENDER:rtruck`, `rtruckModel` / `rtruckAntennaModel`, `draw: 'rtruck'`, `radartruck.py`): a squared cab
+    and a tall closed shelter box (team colour on its roof), so its silhouette is a tall block, unlike the Skirmisher's low
+    open bed; the antenna (a long team-colour bar on a mast) turns all the time (models.js `turretSprite`, by the clock and the
+    unit's id). `TURRET_Z.rtruck` 13, `TURRET_OFF.rtruck` -2.5. Wreck spec `VEH_DEATH.rtruck`.
+  - **Vehicle Works** (`BLENDER:vworks`, `vworksModel`, `vehicleworks.py`, `REBEL_MODELS.factory`): a pitched corrugated
+    hall, team colour across the south roof slope, a welded door frame, a canvas lean-to with a bench and drums, tyres and a
+    flue. It keeps the War Factory's door opening (x 20-52, y 44-46, z 1-16), so the same rolling door and exit work.
+  - **Route Post** (`BLENDER:route`, `routeBaseModel` and `routeCanopyModel(pal, k)`, k 0 to 3 = the canopy's front lifting): the
+    base is the structure; the canopy is drawn over it (art.js `drawRouteCanopy`, sprite `RC<pal><k>`) and stamped on the cameo.
+    Idle: a short sway every 6.5 s (offset by id). Review 2026-12-04: the front lifts further (frames 0, 2, 4, 5.5 voxels) and
+    the dust is a low puff pushed outward from the foot of the steps, so the opening stays readable. Cue: world.js sets `routeIn` on the receiving post (departure + `ROUTE.delay`,
+    or the turn-back time); from `ROUTE_CUE` (2.2 s) before until 0.6 s after, the canopy flaps and dust rises from the opening.
+    `routeIn` is plain data, so saves, snapshots and replays carry it, and the cue shows only where the post is seen.
+- **Hidden Routes** (world.js, "Hidden Routes" section; `ROUTE` in data.js): a side's first two Route Posts are linked. Built on
+  any uncovered ground at least `ROUTE.clear` cells from an enemy structure (canPlace `route`), at most 2 (`max`, `available`).
+  Units selected and a post tapped (ui.js, `commandRoute`, also in netcore COMMANDS): they walk in like soldiers into an APC
+  (plain-data records, entity `alive = false`), leave as a group after 1.2 s or when full (6 slots, vehicles 2), come out round the
+  other post `ROUTE.delay` s later, and the pair recharges for `ROUTE.cool` s. Exit lost underground: back out of the entrance;
+  exit blocked: wait, then after `ROUTE.hold` s back out of the entrance; both lost: counted lost. Runs only where the battle is
+  simulated (not a guest's copy); saves, snapshots and replays carry the result. Test: `tools/sim/rebels.js`.
+- **AI:** the computer plays the Rebels (Militia and Rocket Crews; Scrapjaws, Skirmishers, Mortar Trucks; Pillboxes and AA
+  Guns) but never builds or uses Route Posts.
+- **Compatibility:** Allied and Soviet ids, saves and replays are unchanged. A save or replay with Rebels needs this branch.
+  The baked sprite hash is stale (models.js changed for the Rebel head wrap and the Route Post): rebake before any release.
+- **Lobby:** each computer has its own Side (Auto = as before: your team plays your faction, Team 2 the other one, Allies against
+  Rebels).
+  - **Rebel roster: own art and a reason to field each (round 6).** Every unit the Rebels start with, train, build or get
+    from a special path is drawn by the game's own voxel code (no other game's art). Infantry use the shared poses with Rebel
+    gear (models.js `infModel`, `RB` branches); vehicles use `REBEL_VEH` (models.js: hullSprite, turretSprite, cameoModel): the
+    Pike and Mortar always, the Ore Truck, Mobile Outpost and MCV when they are the Rebels'. Build icons come from the same
+    models. Role mechanics (data.js fields, world.js):
+    - Militia (vs Rifle Infantry): a pale checked head wrap with a tail and face scarf, brass bandoliers, khaki trousers, a
+      canvas bag, a short carbine. `lookout`: still for 3 s, sight +2 cells (`sightOf`, for the shroud and live sight).
+    - Rocket Crew (vs Rocket Soldier): a peaked cap with goggles, a three-tube launcher, spare rockets in a sling. Ambush Salvo
+      (round 7: a PLAYTEST CANDIDATE, off in the baseline; standard fire is the baseline): with `ambush: RC_AMBUSH` the first
+      ground shot after 10 s without firing is a pair of rockets 0.35 s apart (`shoot`). `tools/sim/rebels-drop.js` measures it.
+    - Scrapjaw (round 7, working name; replaced the Pike Carrier, whose fixed gun, `TD` warhead, long reach and +40% flank
+      bonus are gone): the Rebels' light tank, a compact tracked hull, a fully turning turret with a short cannon, mismatched
+      skirt plates, a stowage rack offset on the engine deck (models.js `scrapjawHull`, `scrapjawTurret`; REBEL_VEH `turret`
+      also draws its turret on the build icon). PLAYTEST values: $600 14.4 s, 240 HP, heavy armour, speed 72, range 104, `AP`
+      shells 28 every 1.6 s. `noRoute` (and heavy armour): never in Hidden Routes. Its job: escorting infantry and Mortar
+      Trucks; Rocket Crews keep anti-armour. `tools/sim/rebels-tank.js`: duels and an escort test (`SJ_HP=270` for the round-8
+      A/B, health the only change; 240 stays in data.js until Taylor decides). The runs are not exactly repeatable (the
+      no-Scrapjaw arm moved by 1 win in 12 between two runs), so read differences that small as noise.
+    - Mortar Truck (vs Artillery, V2): a civilian flatbed, the tube in a sandbag ring raised over the cab (muzzle `tz` 14).
+      `scoot`: 1.5x speed for 4 s after each round (both movement paths).
+    - Engineer (shared role, Rebel figure): a welding mask pushed up, a leather apron, a gas bottle and hose, a long wrench.
+    - Ore Truck: a rebuilt tipper, cab-over behind a mesh guard, a rust dump body with odd plates, a loader scoop (ore in it
+      when loaded). Mobile Outpost: a flatbed under a canvas tilt with a camouflage net, whip aerial and jerrycans. MCV: a
+      tractor and low-loader with shipping containers and a folded rust-orange crane. Their mechanics are unchanged.
+    - Survivors of a Rebel building are Militia (or a Technician), no longer Rifle Infantry (world.js `escapeSurvivors`).
+    - Technician (round 7, the Rebel survivor; role unchanged): a workshop mechanic in oil-stained bib overalls, a cap turned
+      backwards, rolled sleeves, a rag, a low tool satchel on a long strap at the right knee, a pistol (models.js `RT`). Round 8:
+      the cap is faded orange (`#c8742e`): dark, it read as the Engineer's welding mask in a crowd at normal zoom.
+    - Field Headquarters (round 8, the Rebels' Construction Yard, preplaced or deployed: one model, `REBEL_MODELS.cy`,
+      models.js `rbHqModel`): the MCV's rust container off its trailer, cut open into a workshop (doorway, window, the side's
+      colour along the top, a scrap container on its back end), a low cast-concrete command room (slit windows, sandbags, radio
+      mast and dish), a broad khaki canopy on poles over crates, jerrycans and a fuel drum, and at the back right the MCV's
+      rust-orange lattice crane (`RB_CRANE`) stood up on a container stub, offset from the buildings. The jib turns in the
+      battle like the other yards' (`SPINNERS.cy.rebels`, pivot (62, 12) at 33; `rbJib`; `CRANE_HOOK.rebels`; art.js lamp
+      at 30 along the jib). Footprint (3 x 3), deployment (`deployFob`), selling and the build menu are unchanged.
+    - Still shared: the Pilot (the Rebels have no aircraft, so it never appears for them). The Rebels have no support powers (no Airfield), so no paradrop squad.
+    - The baked sprite sheets do not hold these: rebake before any release (they are drawn live until then).
+
+
+## Research and General Rank (2026-12-08, PRIVATE: local branch `rebels-art` from e45f355, release hold; balance values provisional, Taylor decides)
+
+Generals-inspired research and a per-battle General Rank for Allies, Soviets and Rebels, in single player and online (both modes for now:
+ask the owner whether online battles should differ). `GENERALS` (rank.js) turns General Rank off in one place; `RESEARCH_KEEP` (data.js)
+keeps completed research when its buildings fall (replaces the owner's 2026-11-17 rule that upgrades go with the last Tech Center).
+
+- **Research** (`UPGRADES` in data.js, `at`: the building type that researches it; `req`: finished buildings it also needs; `needs`: research
+  done first; `fx`: `sight` cells, `hp` share of max health, `train` faster training, `rearm` faster aircraft rearming, `repair` faster depot
+  repair; `units`: types it applies to). One queue per physical building (`team.labs[<building id>]` `{ id, at, progress, spent, stalled,
+  held }`, round 2): two Barracks research two different upgrades at once; the same upgrade is under way in one building at most
+  (`busy-same`); beside the building's production and independent of it; paid as it goes. Cancel refunds what was spent; that building sold,
+  destroyed or captured cancels its research with a refund (another of the type can start it again; a sale counts from the moment it starts,
+  so research one tick from completion is cancelled, not completed, when the building is sold then: round 3, tested); completed research stays whatever
+  falls (RESEARCH_KEEP); a `req` lost holds it (no progress, no cost) until rebuilt; too little money stalls it. `researchHp` keeps damage
+  taken (200/300 → 230/330). Older saves (`labsOf`): one `team.research` (before 2026-12-08) or `labs` keyed by building type (the first
+  version) move to the oldest free finished building of that type with progress and money kept, or are refunded if none stands
+  (`tools/sim/old-save.js` loads a save made by the e45f355 checkout). UI: RESEARCH on a building's selection bar opens that building's
+  card (`openUpgrades(bld)`): cost in credits, time, needs, progress bar, Cancel, "Busy: one at a time here", and "Under way at another
+  <building>" for what another of the type is doing; a bar under each building while it runs. The computer: `AI_RESEARCH` per faction
+  (`aiResearch`, planner AIs, a money floor; any free building of the type).
+  - Tech Center: keeps every unit unlock (Artillery: Radar Dome + Tech Center, Flame Infantry, Spetsnaz, Tank Destroyer, Mammoth, Hind,
+    Rocket Battery). Its upgrade actions moved to their own buildings and still need a Tech Center: Comanche (Helicopter Base), Tesla Tank
+    (War Factory), Sniper (Barracks), Airborne division and Soviet close air support I-III (Airfield).
+  - New: Allies Infantry Optics (Barracks, $500/20 s, Rifle +1 sight), Reinforced Hulls (War Factory, $800/30 s, Light and Medium Tank +10%
+    health), Fast Turnaround (Airfield, $800/30 s, aircraft rearm 15% faster); Soviets Reserve Training (Barracks, $500/20 s, Rifle and
+    Grenadier train 15% faster), Heavy Plating (War Factory + Tech Center, $800/30 s, Heavy Tank +10%); Rebels Field Optics (Barracks,
+    $500/20 s, Rocket Crew +1 sight), Workshop Reinforcement (Vehicle Works + Operations Compound, $800/30 s, Skirmisher and Scrapjaw +10%),
+    Field Servicing (Service Depot, $600/25 s, depot repair 15% faster). The Rebels stay without power; the Radar Truck still gives radar;
+    the Operations Compound still unlocks the Mortar Truck ($900, 21.6 s).
+- **General Rank** (rank.js; `team.gen` `{ xp, rank, pts, spent: { id: tiers }, pk, pv, sg, sp, sw, log, fwd, seized }`, plain data: saved,
+  in snapshots (netcore `TEAM`) to its own side, allies, spectators and replays, so a reconnecting phone gets it back; an opponent's snapshot
+  has the public rank only (`teamPublicJSON`: `gen` a stand-in `{ pub: true, rank }` with nothing else, and no `powers`, `powerPen`,
+  `upgrades`, `research` or `labs`; what powers do still reaches them as effects, flights and shells they see). Rank 1 with 1 point; XP 1 per $100 of hostile units and
+  structures destroyed (`genKill` in `kill`, once per death: `e.genDone`); ranks 2-5 at 30/75/140/230 XP, 1 point each, 3 at rank 5 (7 in a
+  battle). Choices at ranks 1, 3 and 5 (`GEN_TREE`), 1 point an unlock or tier, tier II after I, III after II, points can be kept, spending
+  is final (`spendPoint`, an online command: the host checks it again). No XP and no kill bounty (`genPays`) for friendly kills, sold or
+  expired structures, units that leave (routes), units made by a power (`u.gen`: paratroopers, tunnel Militia) or kills by a power (bombs,
+  shells, scripted aircraft, close air support: counted in `pk`/`pv`). Units a power brings in earn XP with their own weapons.
+- **Powers** (`POWERS`, data.js; the tray, charge and targeting are the Airfield powers' own). `hasPower` = `genPowerOk` (bought, or a legacy
+  power outside the side's tree), `powerBase` (its building: `needs`, default Airfield; `route`: a linked Route Post pair), `launchPower`
+  sends the new ones (`fac`) to `genLaunch`; an invalid target returns false and keeps the charge. Cues: `genWarn` pushes a `warn` effect
+  (art.js: a dashed ring or corridor with a countdown, drawn over everything in ui.js's overlay pass), relayed to whoever sees the spot and
+  always to the caster's side (`warnTeam`, netcore), and the target side hears "Warning: ..." if it sees the spot.
+  - Legacy powers and how they are obtained now (report): **Allies** (air-power candidate, round 3, private): the Spy Plane and the basic
+    drop (Paratroopers tier I, 10 soldiers) come free with the Airfield, as for the Soviets; points buy Forward Observers (1★: the Spy Plane
+    uncovers radius 16 instead of 10 and the last 640 px of its run in; replaces Recon Flight, which the free plane made a dead choice),
+    Improved Drop (3★, `base: 1`: sells tiers II and III, 13 and 16 a plane; `genTierName` names tiers counting the free one), Air Strike
+    I-III (1/2/3 planes instead of the cas research) and Heavy Bombing Run (5★ only: 14 bombs along a marked 300 x 40 corridor); all need the
+    Airfield. Legacy Airborne research (para2) still sends a second transport with the same squad: 20 / 26 / 32 soldiers a drop at tiers
+    I / II / III (tested). Before round 3 the Spy Plane and the drop needed their choices (Recon Flight; Paratroopers I-III). **Soviets** keep Spy Plane and Paratroopers free
+    with the Airfield and close air support by research; their Bombing Run is now Carpet Bombing (rank 5: two bombers, 9 bombs each over a
+    marked 110 px area). **Rebels**: no Airfield powers at all.
+  - New: Artillery Barrage (Soviets, Radar Dome, 180 s, 3 s cue, 12/18/24 shells over 4 s in 70 px), Saturation Barrage (Radar Dome, 300 s,
+    5 s cue, 60 shells over 20 s in 150 px), Emergency Repair (War Factory, 150 s, own vehicles in 110 px mend 30/45/60% over 6 s),
+    Electronic Suppression (Allies, Radar Dome, 300 s, 3 s cue, known enemy defences in 150 px silent 12 s: `b.supT`, then a blue ring and
+    "Defences back online"), Field Workshop (Rebels, Vehicle Works, 120 s, own vehicles mend 30% over 15 s), Tunnel Reinforcements (Rebels,
+    a linked pair, 90 s and the route's shared recharge `R.ready`, 2/3/4 Militia out of a chosen post after its 2.2 s cue: a transit record
+    with `gen`), Forward Exit (Rebels, a linked pair, 240 s: a temporary Route Post `fwd` for 45 s on uncovered ground away from enemy
+    structures; transfers go to it (`genRouteExit`); destroyable; not part of the pair and not a building anchor; expiring mid-transit sends
+    the units back out of the entrance), Convoy Screen (Rebels, 120 s: up to 4 own units within 100 px hidden 5 s via `camoHidden`
+    `screenT`, broken by firing).
+  - Training choices start new units of their type at veterancy rank 1 (`genNewUnit`): Light Armor Training (Light Tank), Assault Training
+    (Rifle Infantry), Siege Training (V2, still needs the Radar Dome), Skirmisher Training. Units: Scout Marksman (Allies, Barracks, $450),
+    Rocket Battery (Soviets, War Factory + Radar Dome + Tech Center, $1000, `rbatModel`), Salvager (Rebels, Barracks, $300, `commandSeize`).
+  - Salvage Bounty: 5/8/12% of what the side destroys (not power kills), at most $250 in any 60 s; `sg` gross and `sp` paid recorded.
+  - Vehicle Seizure PROTOTYPE, a TEST SCENARIO only (round 3): `GEN_SCENARIO.wrecks` (rank.js; a test sets it before `newWorld`, a browser
+    with `?scenario=wrecks`), kept in `G.scenario` and saved (older saves: on if they have wrecks). Without it a battle has no wrecks and
+    Vehicle Seizure is not in the Rebel tree (a node's `scenario`), for the panel and the computer (ai.js skips plan steps not in the tree).
+    In that scenario, a battle with a Rebel side has two abandoned neutral vehicles (`G.hulks`, a Light Tank and a Ranger near
+    the middle; not entities: nothing targets them, no XP). A Salvager works on one for 3 s beside it; it becomes the side's at half health.
+    Online the guest sees them as made by its own `newWorld` (same map); the host does the claiming.
+- **UI, round 3 (Taylor disliked the parchment panel):** `#general .gr-panel` in the HUD's dark metal, the sidebar's type and the faction's
+  accent. Head: stars and RANK n, an XP bar to the next rank, the unspent points, Close. Choices are tiles (`.gr-tile`: an original icon
+  drawn on a canvas, genicons.js `genIconURL`, name, cost or tier, I / II / III pips; states `available`, `nopoint`, `locked`, `owned`) in
+  three groups, 1★ Opening, 3★ Command, 5★ Capstone: side by side on a wide screen; on a phone (`genNarrow`: under 900 x 520 CSS px) three
+  rank tabs and one group at a time, the detail area beside it. A tap selects a tile; its description, status and Unlock / Tier n go in a
+  fixed detail area (`.gr-detail`), where the confirm step also appears, so nothing moves the tiles (tested). Locked ranks can be looked at
+  (their tiles say LOCKED · n★, the action disabled). It opens on the highest unlocked group with a choice you can buy now.
+- **UI before round 3:** the General Rank button in the top strip (stars, XP to next rank, a gold badge with points) opened `#general`:
+  three columns (ranks 1, 3 and 5), each choice with what it does, tier marks, Unlock / Tier n · 1 point, a confirm step ("This is final").
+  Round 2, for phones: the card is a column with a fixed top (title, Close ✕, rank and points), ONE scrolling part (`.gen-body`, the
+  columns) and the confirm bar under it (`.gen-ask`: the question, Confirm, Back), so confirming never moves the cards and Close and the
+  confirm controls are always on screen (safe-area padding). The ground cue (art.js `warn`) was made to read over any ground and through
+  the explosions: dark outer edge under a solid bright edge, a turning dashed inner edge, a stronger pulsing fill, hazard ticks pointing
+  in, a crosshair, and the count upright in a dark pill (drawn in ui.js's overlay pass, over units and effects). Daylight (round 3,
+  SIMULATED: the same paused frame with and without it, emulated iPhone 13 and SE, Bridge, Frost and River, a flat veiling glare added):
+  the shape stays readable; the red edge leans on colour, its luminance contrast with the ground falling from 1.7-2.3 to 1.2-1.4 under
+  strong glare (against its own dark outline 3.8-4.7 to 1.5). A light inner line would raise it; not made without the owner's word.
+  The powers appear in the sidebar's power row as they are bought.
+- **Rebel computer and Route Posts (round 4; the round-3 gap closed):** ai.js `AI_ROUTE`, `aiRouteNext` (in the build order as
+  `['route', 2]`), `aiRouteSpot`, `aiRoute`. From 4:00, with a factory and 2 Refineries, it builds one post at home (within 24 cells of its
+  start), then a forward post on ground its own units have walked (a trail of their cells, every 3 s, at most 300), at least 14 cells from
+  enemy structures it knows of, at the spot nearest half the way to the enemy's start (8% either side before 12:00, 20% after). A forward
+  post destroyed: 90 s pause, that spot shunned (10 cells), the next aimed 10% nearer home (not under 30%), at most 3 rebuilds. Its home
+  post lost: the next goes at home. It counts its own posts and queue (not the build-order counts, which miss a post placed in the same
+  tick: that made it order the forward post at once, beside home, until fixed). Groups of 3 to 6 slots of staged ground units muster by
+  the home post, go in together (`commandRoute`), and on coming out (`u.routeOut`, world.js `routeEmerge`) are set hunting. Tunnel
+  Reinforcements and Forward Exit come through `aiGeneral` as before. Measured with `tools/sim/rebel-routes.js` (below).
+  Results (SIMULATED, final code, 8 ordinary matches, Hard, Bridge and River, against both factions, each side, 20 min, no staged posts):
+  home post 8/8 (median 5:23), forward post 8/8 (median 9:55, median 0.47 of the way), every one of 34 posts legal, pair linked 8/8
+  (9:58); 33 transfers, all complete (145 units out); 130/145 on the attack 5 s out, 126/145 hit an enemy within 90 s; 30/33 transfers
+  did damage, 18 killed something (7,367 damage, 53 kills); Tunnel Reinforcements bought 8/8, used 7/8 (26 uses, first 14:28); Forward
+  Exit bought 7/8, used 4/8 (5 uses, first 16:56). 19 posts lost in 6/8 sides (18 destroyed, 1 captured by an engineer, none sold):
+  forward ones at 0.30-0.54 of the way, rebuilt after a loss in 6/6. Where its base is overrun it keeps rebuilding the home post (one
+  side lost 6 home posts in 5 minutes; the rebuild limit covers forward posts only): an open point. An earlier run of the same code
+  (before the capture count) had the forward post at 0.48 and 51 transfers: matches differ from run to run (the computer uses
+  unseeded randomness), so take these as one sample.
+- **Pacing switch (round 4, private playtests):** rank.js `GEN_PACES` (`control`: 30/75/140/230 XP, every power from empty;
+  `candidate`: 30/75/180/320, rank-3 powers half charged at first purchase, capstones empty), picked with `?pace=candidate` (default
+  control), kept in `G.pace` (saved; an old save is control; `genPaceSet` on load). No menu. Online the host's pace rules the ranks; a
+  guest's XP bar reads its own address's. generals-timing.js's variants are paces (`combo` is `candidate`).
+- **Pacing, control against candidate (round 4, SIMULATED, final code, tools/sim/generals-timing.js, Hard, Bridge and River, each
+  pairing with starts swapped, 12 battles per pace, 24 sides each, paired by battle and side):** every battle but one went to 25 min
+  without a result. The battles share map, factions, starts and seed, but the computer's unseeded randomness makes them part early
+  (first combat differs by about 2 min in the Allied battles), so the times of day move both ways; the effects that hold are the
+  intervals. Rank-3 power from purchase to ready: Allies 4:00 to 2:05 (Air Strike), Soviets 3:00 to 1:30 (barrage), Rebels 1:30 to 0:45.
+  First combat to the first command strike: Allies 6:57 to 5:46, Soviets 5:14 to 3:47. Rank 3 to rank 5: Allies 0:51 to 1:05, Soviets
+  0:42 to 0:51, Rebels 2:00 to 2:40 (late battles give XP fast, so the higher thresholds add less than a minute). Allied Air Strike, per
+  match (medians): bought 11:52 against 10:02, ready 15:52 against 12:12, first used 17:10 against 13:59 (7/8 matches each); the first
+  power fired is a free one (control: Paratroopers 7, Spy Plane 1; candidate: Paratroopers 5, Spy Plane 3); the first command strike
+  control: Carpet Bombing 4, Air Strike 4; candidate: Air Strike 6, Carpet Bombing 2. So in control the later Air Strike is a slow first
+  charge (4-5 min) that the rank-5 bomb often beats; half charged, the Air Strike is usually first. (A power the computer fires in the
+  tick it fills is never sampled ready: ready is then its first use.) Pairing would be tighter with seeded randomness in the timing tool.
+- **Allied drops (round 4, SCRIPTED, tools/sim/drop-test.js, Bridge, 5 seeds, medians):** basic Paratroopers stay 10 (free with the
+  Airfield); 16 = Improved Drop II, 20 = Airborne (2 x 10), 32 = both (2 x 16). Defender: 2 SAM, a Tesla Coil, 2 Flame Towers, 8 Rifle and
+  4 Grenadiers round the yard, and an expansion a third of the way toward the Allies (Refinery, a Flame Tower, 2 Rifle). No transport is
+  ever shot down (power aircraft are scripted, and anti-air never targets scripted aircraft: an existing rule). On the yard: all three
+  wiped out by 60 s, nothing destroyed. At the base edge: 16 and 20 wiped out ($780 and $1,990 lost by the defender), 32 leaves 11 alive
+  ($2,330, a structure). On the expansion: 16 and 20 wiped out ($360, $1,000; its Refinery destroyed 1/5 and 2/5), 32 leaves 14 alive
+  ($3,820; the Refinery destroyed 5/5). Time to react, from a transport first in sight of anything of the defender's to the first landing:
+  about 8.5 s at the yard, 7.5 s at the edge, 2.7 s at the expansion (its few buildings see little).
+- **Locked tiles brighter (round 4):** `.gr-tile[data-state="locked"]` icons grayscale 0.7 and brightness 0.85, names #c9ccc3, costs
+  #aeb2a7, locked group headings and rank tabs lighter; the padlock badge dark with a light lock; the action still disabled. Emulated
+  iPhone SE landscape: generals-ui.js 81 ok.
+- **Strike warning inner line (round 4, A/B, behind `?warnline=1`, OFF by default):** art.js `WARN_LINE`: a near-white 1.1 px line just
+  inside the red edge. SIMULATED (emulated SE, p90 luminance ratio edge against ground, A / B): grass 3.16 / 4.74 (glare 0.35: 1.36 /
+  2.30), snow 5.27 / 2.90 (1.77 / 1.70), grass with explosions 3.35 / 4.03, snow with explosions 8.19 / 7.16. It helps on grass and dark
+  ground and is about even on snow (the dark outline carries it there). Kept for the real-iPhone daylight comparison; Taylor decides.
+- **Round 5 (private, release hold):** what changed, then what was measured. Kinds: SCRIPTED (staged headless or browser checks),
+  EMULATED (Playwright phone emulation), SIMULATED (computer v computer). Real-iPhone and human checks: PENDING, none done.
+  - **Pace online:** the host's `?pace=` goes with `create` (server) or the phone-to-phone `start`; the server keeps `room.pace` only with
+    `REBELS_TEST` (public: always control), sets `GEN_PACE.pick` before `newWorld` and sends `pace` with `start` and to spectators; net.js
+    `begin(..., pace)` applies it after `UIBridge.start`. Saved in `G.pace` (save.js revive calls `genPaceSet`; an old save plays control).
+    SCRIPTED (server-rebels.js generals, browser phones on the in-process private server, Rebels as host and as guest, 24 ok): pace
+    candidate on the server and both phones at the start, after the owner's phone drops and reconnects, and after a server-side save and
+    load; points spent through the panel, out-of-turn choices refused, the opponent sees the public rank only, Tunnel Reinforcements and
+    Recon Flight cast, the bombing cue on both phones. `gate` (4 ok): a `?pace=candidate` host on the public configuration plays control.
+  - **Home Route Post rule (ai.js `AI_ROUTE.homeWait` 90):** when the home post falls (`A.homeId`), the computer waits 90 s
+    (`A.homeNext`) and does not order a new one while `team.defending`; forward-post placement and transfers are unchanged. SCRIPTED
+    (generals.js): no order for 100 s while attacked; an order 9 s after the attackers die, placed at home, linked again, a squad of 4
+    through and out on the attack; with no attack, the order at 90.5 s. SIMULATED (rebel-routes.js, seeded, 8 Rebel sides, Hard, Bridge
+    and River, 20 min): every side built and linked the pair (forward post median 0.45 of the way), 43/43 transfers complete, 202 units
+    through, 165 on the attack, 138 hit an enemy; Tunnel used by 7/8, Forward Exit 3/8; 16 posts destroyed. Home posts lost 4: rebuilt 2
+    (98 s and 3:49 after the loss, 17 s and 22 s after the attack ended), never while under attack; 2 not rebuilt (one under attack to
+    the end, one lost 4 s before the end).
+  - **Drops, 32 against 24 (rank.js `PARA_BOTH`, `?drop=24`; default stays 32):** with Airborne, each transport carries at most 12, so
+    the top drop is 2 x 12 = 24 (Improved Drop II with Airborne becomes 24, not 26). Basic stays 10; 16 (Improved Drop) and 20 (Airborne
+    only) unchanged. The General Rank panel (phone) and the tooltip (PC) give the real drop (`paraDropText`: "2 transports x 16 = 32
+    soldiers"). EMULATED (drop-ui.js, iPhone 13 and 1440x900, A and B: 24 ok). SCRIPTED (drop-test.js, seeded, Bridge, 5 seeds, medians):
+    base edge, main Refinery destroyed 16: 0/5, 20: 3/5, 32: 2/5, 24: 2/5; alive at 60 s 0 / 2 / 9 / 5; value $580 / $3,580 / $2,030 /
+    $2,940. Expansion: its Refinery destroyed 0/5, 2/5, 4/5, 2/5; alive at 60 s 0 / 0 / 9 / 0; value $200 / $360 / $2,800 / $720. Warning
+    (transport first seen to first landing): about 7.5 s at the edge, 2.8 s at the expansion, the same for every size. No transport shot down.
+  - **Pacing, seeded and paired (generals-timing.js `--pair`, SIMULATED, Hard, Bridge and River, 12 battles each way, 24 sides; the
+    same random stream per battle, so the pair differs only by the pace; medians of the paired differences, candidate minus control,
+    from first combat; first combat median 9:45 in both):** rank 3 unchanged; rank 5 later (Allies +0:54, Soviets +0:32, Rebels +1:23);
+    first command strike sooner (Allies -1:47, Soviets -1:30) from the 50% charge: Air Strike ready -2:00 and used -2:03, Barrage -1:30,
+    Emergency Repair ready -1:15, Tunnel used -0:58. Capstones later: Heavy Bombing Run (Allied) bought +0:54, used +0:52; Carpet
+    Bombing (Soviet) bought +0:32, used +0:28; Forward Exit used +2:34; Screen +2:20. The Allies' first command strike: control Heavy
+    Bombing Run 5 of 8, Air Strike 3; candidate Air Strike 5, Heavy Bombing Run 3. The first power fired is the same (Paratroopers 6,
+    Spy Plane 2). Results: control 2 battles decided (both Soviets v Rebels on Bridge), candidate none in 25 min.
+- **Round 6 (private playtest setup, release hold):** kinds as in round 5; real-iPhone and human checks PENDING.
+  - **Defaults for the next private playtest:** a page of this branch's build starts at `candidate` pace and drop rule `24`;
+    `?pace=control` and `?drop=32` give the setup before. Without a page (the game server, `server/headless.js` sets `HEADLESS`) the
+    defaults stay control and 32; the server sets the room's pace and rule before each battle (`room.drop`, kept only with
+    `REBELS_TEST`; a public server: control and 32). A release would have to decide the defaults again.
+  - **Drop rule (rank.js `GEN_DROPS`, `G.drop`, `genDropSet`):** one transport 10 / 13 / 16 by Improved Drop tier under either rule;
+    with the Airborne division, per transport `24`: 10 / 11 / 12 (20 / 22 / 24 in all; both tier purchases add soldiers), `32`: 10 / 13 /
+    16 (20 / 26 / 32). Replaces round 5's `PARA_BOTH` cap. Saved (an old save is 32), sent online with `start` and to spectators like the
+    pace. `paraDropText` gives now and after the next tier ("22 → 24 soldiers with Airborne (2 transports × 11 → × 12)"; without Airborne
+    "13 → 16 soldiers; with Airborne 22 → 24"); the Improved Drop choice's description (`paraNodeDesc`) gives the rule's totals.
+    SCRIPTED (generals.js, 134 ok): both orders under both rules, soldiers landed from real drops against the panel's figure (24: tiers
+    first 10 → 13 → 16 → 24, Airborne first 10 → 20 → 22 → 24; 32: 10 → 13 → 16 → 32 and 10 → 20 → 26 → 32), the rule through a save, an
+    old save 32. EMULATED (drop-ui.js, 28 ok): panel (iPhone 13) and tooltip (1440 x 900) at every tier, with and without Airborne.
+    SCRIPTED online (server-rebels.js generals, 30 ok): rule 24 on the server and both phones; the Allied phone, as guest and as host,
+    bought Improved Drop II in its panel, showed "22 → 24 soldiers with Airborne", called a drop: 22 landed on the server and 22 on its
+    screen; the rule kept through a server save. `gate` (4 ok): public configuration plays control and 32. Phone-to-phone play sends the
+    host's rule in `start` the same way (code read; not run: tools/sim/pvp.js is out of date, it waits for a lobby button that is gone).
+  - **Playtest record (rank.js `ptRec`, `ptCombat`, `ptPower`, `ptRefinery`, `ptLines`; `G.log.pt`):** first combat, each side's first
+    rank-3 power used (a rank-3 choice the side bought; the free basic drop does not count) and first capstone used, every power use, each
+    drop's size, every Refinery destroyed with a drop's soldiers in it (killing blow, or a drop soldier hit it in the 20 s before). Saved
+    with the battle; the phones get it only at the end (netcore `s.pt`); the debrief's Scorecard shows it ("Playtest record"); the match
+    report carries it (`stats.pt`). SCRIPTED online: the record reaches both phones only at the end and both debriefs show it.
+  - **Two-player test with stand-ins (tools/sim/playtest.js, SIMULATED: Hard computer in both seats, Allies v Soviets, Bridge and River,
+    starts swapped, seeded, 25 min, 4 battles per setup; times after first combat, which came at 9:38-10:04):** candidate/24: Allied
+    first rank-3 power (Improved Drop) +3:30 to +5:30, capstone (Heavy Bombing Run) +8:37 to +11:37; Soviet first rank-3 (Artillery
+    Barrage) +4:01 to +5:02, capstone (Carpet Bombing) +7:05 to +8:58. control/32: Allied rank-3 the same, capstone +6:23 to +7:48;
+    Soviet rank-3 +5:27 to +6:32, capstone +6:13 to +7:11. Refineries destroyed by a drop: candidate/24 Allied drops 0, Soviet drops
+    (2 x 10, the Soviets have no Improved Drop) 7; control/32 Allied 1 (a 32 drop on River), Soviet 3. No battle decided in 25 min. The
+    record survived a save and load in every battle. Human results: PENDING.
+- **The computer:** `AI_GENERAL` per faction (ai.js `aiGeneral`, every 2 s from `updateGen`): the plan in order, keeping a point when the next
+  step is locked by rank; it uses the new powers (barrage at the thickest base, repair on clusters of damaged vehicles, suppression when 4+
+  of its units are near enemy defences, tunnel at the post nearest the enemy, screen on attacking groups, a forward exit ahead of its army).
+- **Tests:** `tools/sim/generals.js` (research, ranks, every power, save/load, reconnect snapshot), `tools/sim/generals-ui.js` (browser,
+  PC and emulated iPhone, each faction), `tools/sim/server-rebels.js <repo> generals` (online, Rebels as guest and host),
+  `tools/sim/generals-timing.js` (computer v computer timings). Updated for General Rank: `cas.js` (Soviets by default), `cas-careful.js`,
+  `pc-powers.js` (buy the Allied powers first), `comanche.js` (research at the Helicopter Base, held without a Tech Center).
+- **Release checklist (not done):** rebake sprites (the Rocket Battery, Marksman and Salvager are drawn live), owner sign-off on every value
+  above, the legacy power changes and RESEARCH_KEEP; the server must match the phones (a new version).
+
+## Copper Bluffs in the private build (2026-12-09, PRIVATE: local branch `rebels-art`, release hold; skirmish and the private 1 v 1)
+
+**Source.** The map and its terrain were ported from `claude/ra2-terrain-integration` at commit
+**18d672b0a5cc18188aef0345b7bf5e10b41c7851** (merge base with this branch: 48216dda). The RA2 branch itself is NOT merged
+(CLAUDE.md): only the Copper Bluffs map entry (`MAPS.bluffs` in maps.js, with `mesaField`, `mesaDist`, `mapHillDraw`), the
+layout rules it needs in world.js (`flat`, mask mesas, `r` rows, pads under the starts, `oreFull`, `m.roads`, `jetHill`), and the
+drawing it needs were brought over. Skipped from the source: addOutcrops, EXIT_V2, the wreck faction bake, plantSmoke, the V11
+HD frame and sprite atlas, the V13 changes and the source's diagnostics (gl.js hunks 2-4, 12, 26-28, 30, 36, 37, 50, 56).
+
+**Gated to the map.** Everything from the terrain pack applies only where `tpackMap(id)` (art.js: the map has `cliffTex`, today
+Copper Bluffs alone): `TERRAIN_TUNE` (a Proxy over `TERRAIN_TUNE_SET` / `TERRAIN_TUNE_OFF`), the RA2 grass/earth/water palettes,
+hill shade 1.3 (`hillShadeFor`), `mapExtra` in the ground key, `TPACK.on` (look.js, a getter), the gl.js detail textures
+(`detBind`, else the detail uniforms are 0), the rock and tree pictures, the cliff look (`CLIFF_SA_()`), water foam. Other maps:
+layouts identical to before (all 11, headless hashes) and pixels identical on Lakes and River (WebGL, 1440x900; River differs
+only in animated sparkles and radar noise).
+
+**New files:** `src/tpack.js`, `src/cliffpic.js` (both the source's), `src/tpackpics.js` (the rock and tree picture tables
+and loaders the pack needs, which the source kept in models.js: kept out of models.js so the sprite bake's hash is not
+touched), `tpack/*`, `textures/*`, `pics/` (boulders-v5/v6, res-v10, rocks-v9/v9f, rocks, veg-v7, trees, bridge-v11*),
+`maps/bluffs.png`, and the source's baked ground and crags for the map (`grounds/bluffs`, `grounds-hd/bluffs`, `cliffs/bluffs`,
+`cliffs-hd/bluffs`; manifests gained the bluffs entries). Their keys match in play (ground eb54fb7d, crags c7182481), so the
+baked pictures are used. `index.html` and `sw.js` list the new scripts and files.
+
+**The map as it is.** 120 x 120 cells, two starts (cells 34,34 and 79,82; Construction Yards at 33,33 and 78,81). ONE river
+crossing: the central bridge (27 deck cells, x 55-63, y 52-54). There is **no ford** on Copper Bluffs, in the source or in the
+design picture (`maps/designs/bluffs.png` on the RA2 branch): with the bridge closed the banks are cut apart. Adding a southern
+ford would be a map change for Taylor to decide. Plateaus (1768 cells, height 30) are reached only by ramps (294 cells); 234 cliff
+cells, all blocking. 335 ore cells, 154 gem cells.
+
+**Checks (2026-12-09):** `tools/sim/bluffs.js` (headless, 35 ok) and `tools/sim/bluffs-online.js` (browser, emulated phones:
+online host/guest/server same map for Rebels v Soviets and Allies v Rebels, save and load, replay playback). The pacing
+playtest (candidate pace, drop 24) ran Copper Bluffs beside Bridge and River (`tools/sim/playtest.js`).
+
+**Before any release:** rebake. The ground, crags and sprites report stale (`--check`); ground and sprites were already stale
+at the base commit, the crags now are too (the painter source changed). `tools/bake-ground.js` reads `CLIFF_SA_()` now.
+A single-file build loads the map's pictures from beside the page (`tpack/`, `textures/`, `pics/`, `grounds/bluffs`...): an
+artifact build must publish them too. Over `file://` the pack's pictures cannot load and the map draws with the old bridge and
+ground (a test-only case; the game is always served over http(s)).
+
+### Round 8 (2026-12-09, PRIVATE, release hold): swapped-start Rebel test, strikes at the bridge, the ore under rocks
+
+Kept as they were: Copper Bluffs bridge-only, candidate pacing, the 20 / 22 / 24 Airborne progression, the warning's inner line
+optional. Not applied: the ore correction below (a proposal) and any change to the Route Post gather (needs Taylor).
+
+**Strikes at a bridge (playtest record).** rank.js `ptStrike` (called from world.js `launchPower`, both paths) records a damaging
+strike (Bombing Run at 3 cells, Close Air Support, Artillery and Saturation Barrage at their radius) whose area touches a bridge's
+zone (`PT_BRIDGE`: the deck plus 3 cells past each end, 1 cell either side), with the caster's enemies on the ground in the zone.
+`ptStrikesTick` (every second) marks a unit crossed once it is 2 cells past the far end, and judges 30 s later: empty (nobody
+crossing), crossed (someone crossed anyway), stalled (some of those units still in the zone), cleared (all killed or turned
+back). Units that arrive later, and crew from its wrecks, do not count. In the debrief (`ptLines`), the match report and the
+playtest summary (`tools/sim/playtest.js`, which also counts each faction's own Refineries lost to drops; `SEEDS=n`).
+
+**Swapped-start Rebel test** (`tools/sim/bluffs.js` section 8, scripted player, both starts, the bridge held by 4 Soviet riflemen
+and a Heavy Tank, a Rebel picket contesting it): a Skirmisher walks to the near-bank spot that looks over the most far-bank ground
+(7-9 s) and uncovers 23-25 far-bank cells; the nearest legal far-bank Route Post is 11 cells from the bridge (Rebels at 34,34:
+cell 65,44) or 18.7 (Rebels at 79,82: 42,60), linked; the squad goes in at home and comes out on the far bank 7 s later behind the
+holders and attacks. (Round 8 reported that only the 4 Militia came out and the Rocket Crews missed the gather: wrong. The test had
+put the Rocket Crews inside the Barracks, where they could not move; on free cells all 6 go through together. Corrected in round 9.) The AI measurement (`rebel-routes.js`, `FOES=soviets SEEDS=3`):
+see the round 8 report.
+
+**The Route Post test that failed sometimes** (generals.js, about 3 runs in 16): not the wall clock but unseeded `Math.random`.
+The AI's random muster spots sometimes put 2 of 4 Militia more than `ROUTE_GATHER` (1.2 s) behind the others; they missed the
+group and waited 45 s. generals.js now seeds `Math.random` per world and holds `clockFix = 0` (134 / 134 on three seeds). A game
+fix for Taylor to decide: keep the gather open while squad mates already ordered in are still walking to the post (with a cap).
+
+**Nine resource cells under drawn rocks** (map-check): (14,48), (13,50), (88,63), (101,66), (100,67), (89,68), (90,71),
+(91,71), (92,71), all ore (375 each) on plateau tops at the crag rim; 3,375 of 125,625 credits on the map, 750 near the NW start
+and 2,625 near the SE start. Smallest Copper Bluffs-only correction (proposed, not applied): `oreClear: [...]` on `MAPS.bluffs`
+and, in world.js `genLayoutMap` after the ore is placed, `for (const [x, y] of m.oreClear || []) { const c = idx(x, y); G.ore[c] = 0;
+if (G.gem) G.gem[c] = 0; }`; then rebake the map's ground and crags.
+
+**Twin Lakes** (`bridges.js`, pre-existing, also at the round 7 base): "captures it (not repaired)" fails; "its Engineer walks
+over and rebuilds the span" failed in round 7 and passed this time.
+
+### Round 9 (2026-12-09, PRIVATE, release hold): the Route Post gather A/B, the ore moved, scripted bridge strikes, a clean package
+
+Kept as they were: Copper Bluffs bridge-only, candidate pacing, the 20 / 22 / 24 Airborne progression, the warning's inner line
+optional. Strike values unchanged.
+
+**Route Post gather, A/B** (`tools/sim/route-gather.js`, `tools/sim/route-seeds.js`). Two switches in data.js `ROUTE`, both 0 (off)
+in this build, so play is as before until Taylor picks:
+- `wait` (B): after the first unit goes in, the group also waits for squad mates **of the same route order** (world.js
+  `commandRoute` numbers each order, `team.route.ord`; the gather keeps the first unit's, `g.rid`) that are still ordered to that
+  post, can use the route, fit the room left, and can reach it at their speed before the cap (`ROUTE.wait` s after the first one
+  in, 4 tested). It leaves at once when full or when none is still coming (world.js `routeWaiting`). A unit given another order,
+  killed, too slow or too far is not waited for; another order's units still join while there is room but are not waited for.
+  Room (6) and recharge (45 s) unchanged.
+- `stuck` (C): a unit wedged in the crowd by the post (no progress for a second, within the 3.7-cell waiting range) counts as there
+  and goes in (world.js `updateRouteEnter`); today it must stand still, and its path is dropped only after about 6 s stuck.
+Results: on Copper Bluffs, a player's 4 Militia + 2 Rocket Crews squad from the south-east start splits under A (4, then 2 after
+the 45 s recharge: all out at 54.6 s) and goes in one transfer under B (9.7 s); from the north-west start A already takes all 6.
+The computer's muster (seeds 10, 13, 14) takes all 6 in one under every variant. The old failing case (generals.js, Bridge map,
+seeds 10, 13, 14: 2 of 4 Militia left behind) fails 3 of 3 under A, 2 of 3 under B (seed 10 fixed), 0 of 3 with C (with A or B):
+the 2 left behind were wedged by the post, not late, so only C reaches them. C alone can split a squad (the computer's muster from
+the south-east, seed 10: wedged Militia go in sooner and the 1.2 s window closes before the Rocket Crews come); B + C split none of
+the cases, the recommendation for Taylor (`wait: 4, stuck: 1`).
+Correction to round 8: its swapped-start test put the Rocket Crews inside the Barracks; on free cells all 6 go through (section 8).
+
+**Ore moved off the crag rims** (`MAPS.bluffs.oreMove`, world.js `genLayoutMap`): the nine cells map-check found under drawn rock
+moved to clear cells on the same plateau (height 30), next to and within their own fields, reachable by a truck, no drawn rock on
+them and no cliff within a cell: (14,48)->(15,53), (13,50)->(15,52), (88,63)->(91,62), (101,66)->(96,66), (100,67)->(98,57),
+(89,68)->(90,69), (90,71)->(91,69), (91,71)->(91,68), (92,71)->(92,70). 375 each; totals unchanged (125,625; ore by nearest start
+NW 28,500, SE 39,375); map-check: Copper Bluffs OK; bluffs.js section 9: a truck from either start mines every moved cell.
+**Not rebaked, on purpose:** the move changes no terrain cell (ore is drawn in play, not baked), so the map's ground and crag keys
+are the same and the ported bakes stay in use. A Copper Bluffs rebake on this branch (bake-ground.js / bake-cliffs.js now take
+`ONLY=<map>`, `OUT=<dir>`, `BASE=<http url>`) paints the old dark ground and plain crags: this branch's painters are not the RA2
+branch's (the port left parts out), and the HD ground has no baker here at all. Rebaking would replace the approved look.
+
+**Scripted bridge strikes** (`tools/sim/bridge-strikes.js`): Soviet CAS (cas1, 1 plane) and Artillery Barrage I (12 shells) on an
+Allied column (8 Riflemen; 4 Medium Tanks; 4 + 2) as it reaches the deck, the column told to continue or retreat at the warning,
+both starts. The bridge cannot be destroyed (no breakable span). Summary in the round 9 report.
+
+**Single-file build:** starts with a doctype and `<meta charset="utf-8">`; and it no longer registers `sw.js` or polls
+`src/version.js` (ui.js: not when `window.RH_BUILD`), neither of which it ships. On claude.ai neither ran anyway (framed page).
+
+### Round 10 (2026-12-09, PRIVATE, release hold): the Route Post candidate on, an obstacle guard, a CAS warning ring A/B
+
+**Route Post candidate (B + C) is the default** (data.js `ROUTE`: `wait: 4, stuck: 1`). A, today's rule, stays selectable: `?gather=a`
+in the address (or `ROUTE.wait = ROUTE.stuck = 0` in a test). Room 6 and recharge 45 s are unchanged.
+- **Guard on entering from beyond normal reach** (world.js `updateRouteEnter`, `routeLineClear`). Both the old settled rule and the stuck
+  rule now need a clear straight line from the unit to the nearest point of the post's footprint: no other building, wall piece, cliff or
+  water in between. Before, a settled unit was let in through a wall under A as well, and with the stuck rule so was a wedged one.
+  The line runs to the post's edge, not its centre, so a unit by a corner (another building on the line to the centre) still counts.
+- **Walking round** (`routeSideWay`). A unit in the band whose line is blocked follows a short 4-way search (within 8 cells, at most 600
+  cells, at most every 2 s) to the nearest free cell touching the post, cell centre to cell centre. Path-finding to the post's centre can
+  end in a pocket behind a building corner. Walled in, it finds none and stays out.
+- **Round 9 correction.** route-seeds.js spawned its squad at fixed offsets, and on seed 13 two Militia stood *inside* a Power Plant.
+  Round 9's "B + C passes 3/3" relied on the stuck rule letting them in through the building. The probe now spawns on free cells. With
+  valid spawns, A, B and B + C all pass seeds 10/13/14 (4 of 4 out).
+- tools/sim/route-obstacle.js (10 ok), both starts: behind wall pieces, the candidate goes in only after coming round (line clear);
+  without the guard it went in through the wall at 0.1 s. Walled in, it never goes in (without the guard, and before under A, it did).
+  Wedged with a clear line, the stuck rule still lets it in at once. Saved and loaded mid-gather (first in at 0.4 s): the gather's `t0`,
+  `rid` and `ord` survive, and all 6 leave in one transfer 2.4 / 3.3 s after the first, with a 45 s recharge.
+- route-gather.js 40/40 (unchanged from round 9). bluffs.js 53 ok, now on the candidate by default (`ROUTE_WAIT` only when set).
+  server-rebels.js checks the server (host) and both phones carry `4/1/6/45`, and the guest-ordered squad goes in one transfer.
+
+**CAS warning ring, A/B** (`POWERS.cas.warn`: 0 = today, off by default; `?caswarn` for 3; Barrage unchanged).
+- The ring goes down 3 s before the first shot. Each plane of the strike works out how soon it could fire: missiles at a vehicle or
+  building once within missile range of its part of the area, the gun at anything within gun range (allowing for the target's own
+  speed toward it). It counts anything already inside the ring, and at the latest 3 s before it is over its part. When the flight is
+  shorter it goes down at launch: Allies side 2, the far bank, 2.1 s.
+- Radius: `POWERS.cas.r` + the wingman's side offset + half the gun's walk + gun splash + half a cell: **296 px with one plane, 356 px
+  with two or three**. Drawn at `r` (225 / 285), it was wrong: hits landed up to 20 px beyond it.
+- tools/sim/cas-ring.js 54/54 (SCRIPTED). Aim points: bridge, near bank, far bank; CAS I-III; both starts. Every hit inside the ring
+  (farthest 192-292 px); 3.0 s ahead (2.1 s at launch, above); 2 passes; the same hits with the ring off. (Hits are counted only from the
+  planes: the Soviets' starting Riflemen shoot targets near their base.)
+- bridge-strikes.js (SCRIPTED), ring v today, original column / next squad health lost:
+
+| start, column | continue (either) | retreat, today | retreat at ring | next squad, today / ring (retreat) |
+|---|---|---|---|---|
+| 1 infantry | 21% | 47% | 0% | 17% / 16% |
+| 1 armour | 72% | 94% | 0% | 0% / 39% |
+| 1 mixed | 78% | 82% | 0% | 59% / 47% |
+| 2 infantry | 34% | 51% | 0% | 33% / 30% |
+| 2 armour | 65% | 94% | 0% | 10% / 37% |
+| 2 mixed | 71% | 94% | 20% | 53% / 41% |
+
+  Continue is identical with and without the ring (damage and pass count unchanged; the ring came 3.1-3.9 s before the first shot).
+  Retreating at the ring saves the column in 5 of 6. The planes then spend their passes on the next squad, ordered across when the
+  first plane is over the area (or its first shot). Barrage: as round 9.
+
+**Bakes.** The package still selects the ported Copper Bluffs ground and crag bakes: their keys match `groundKey`, and the files are
+unchanged since the port commit 4df78c8d. RA2 baker work (for the coming 2v2 / 3v3 maps) is left for a separate task.
+
+### Round 11 (2026-12-09, PRIVATE, release hold): Rebel structure models, no Pillbox, the crewed camouflaged Rocket Emplacement
+
+**Ore Yard, Barracks, Service Depot models** (models.js `rbOreYardModel`, `rbBarracksModel`, `rbDepotModel`, in `REBEL_MODELS`, so the
+battle and the build icons both use them). Same footprints, doors, roles and prices; the Field Headquarters' materials (rust and scrap
+containers, khaki canvas on wooden poles, sandbags, the side's colour in stripes). The door the game uses (`exitCell`, south of x 24..48)
+is kept clear on each.
+- Ore Yard: an open-sided sorting shed (rust roof on posts over a screen deck and a sorting table), a steel hopper on legs with ore in
+  its mouth, a conveyor from the hopper up into the shed, and the trucks' lane up the middle (ruts, hazard kerbs, a grate at its head).
+  Sorted ore heaped on the right behind a scrap wall; a container office in the side's colour.
+- Barracks: two low prefab cabins along the back, and the open muster area in front under a broad khaki canopy (rifle rack, benches,
+  a water drum, sandbags on the open side).
+- Service Depot: a rust-orange gantry straddling the drive-through lane (hoist and hook over it), scrap racks on the left (plates,
+  wheels, an engine block), an open workshop container and gas bottles on the right.
+
+**No Pillbox for the Rebels** (data.js `pillbox.factions: ['allies']`; ai.js: the Rocket Emplacement is the Rebel AI's defence,
+anti-infantry pick and base gun). Allied and Soviet defences unchanged. A Rebel Pillbox already in an older save or replay still draws
+(the Allied model in the Rebel colours), fires, saves and plays back (tools/sim/rebel-pillbox-old.js).
+
+**Crewed Rocket Emplacement** (world.js "Crewed posts"; data.js `remp.crew = { type: 'rcrew', n: 3, mul: 0.75 }`, `camo: true`).
+- Finished, it is manned with three Rocket Crews (host only; `b.manned`; not counted as trained). They are real units held in the post
+  as a garrison is in a house (`u.inHouse` = the post, order `post`): not drawn, not selectable, not aimed at. Each fires its own two
+  weapons (rockets at the ground, missiles at aircraft: the Rocket Crew's targets and warheads) from the pit with GARRISON_REACH more
+  range (156 px ground, 186 px air), at `mul` of their damage, and gets its own kills and rank (VET reload, fire etc. as any infantry).
+- The structure itself no longer fires; its `weapon` only describes it (range rings, threat). It turns its rack toward the last shot.
+- **Camouflage** (the Pillbox's rules, CAMO_REVEAL 4 s, CAMO_DETECT 3 cells): its owner always sees it, under a net (models.js
+  `rempNetModel`: spread over the whole pit and rack while hidden, rolled back along the north edge while seen). An enemy sees neither
+  the post nor its crew until it fires (each crew shot resets the 4 s timer, so sustained fire keeps it revealed), is hit, or an enemy
+  ground unit comes within 3 cells. A shot reveals it at once, the same step. Snapshots never send a stationed crew to an opponent
+  (netcore.js). As with the Pillbox, an opponent's copy keeps the post once it has seen it (drawn only while exposed).
+- Destroyed: the crew are thrown out hurt (GARRISON_FALL). Sold: they walk out. Captured by an Engineer: they walk out on their own
+  side and the captor gets an empty post. An emplacement from before round 11 (no crew) is manned on its first step after loading.
+- Selected (owner and allies): one plate per crew place under it (lit while manned, gold chevrons for rank, a star for elite, a health
+  line) and "Crew 3/3: Veteran II, Rookie, Rookie" in the name line (truncated on a narrow selection box).
+- **AA output** (remp-crew.js, rank 0, damage a second, 60 s on a hovering helicopter, 90 s of jet passes on a fixed line): old
+  emplacement 59.2 / 23.4; three crew at mul 1: 70.6 / 35.1 (1.19x, 1.50x); at **0.75**: 52.6 / 27.3 (0.89x, 1.17x). Ranks raise it
+  further (an elite crew member fires 1.33x as often and hits 1.3x as hard).
+- Pre-existing, not changed: a jet ordered to attack a target it cannot see orbits an undefined point and its position becomes NaN
+  (world.js updateAir `orbit(u, o.x, o.y)` with an attack order); the test gives the attacker sight of the ground.
+
+## Round 12 research: Generals-inspired upgrades (2026-12-09, PRIVATE: local branch `rebels-art` from 56afe3cc, release hold; prices and values provisional, Taylor decides)
+
+Seven research entries bought with credits at the existing building research (UPGRADES in data.js, team.labs), all $800 / 30 s.
+General Rank stays separate. The Tech Center and the Operations Compound are prerequisites only; their unit unlocks are unchanged
+(generals.js checks the Tech Center's list against e45f355, which is why the new Command Carrier needs only a War Factory).
+
+| Research | Side, building | Needs | Effect (world.js) |
+|---|---|---|---|
+| Countermeasures (`counter`) | Allies, Airfield | | Strike Jets: flare loads 2 → 3 (`flareMax`: addUnit, rearmStep, existing jets +1 on completion); decoy chance per burning flare 45% → 60%. Only the Strike Jet has flares on the Allied side. Unguided flak is not decoyed |
+| Sentinel Escort (`escort`) | Allies, War Factory | Tech Center | The new Sentinel (`sentinel`, mobile AA: twin flak, aircraft only) also shoots at missiles and rockets aimed at friendly units within 90 px (`escortStep`): one try per Sentinel every 3 s, 75% to hit, and a unit can be saved once every 1.5 s however many Sentinels are near |
+| Incendiary Feed (`incendiary`) | Soviets, War Factory | Tech Center | The Flamethrower's fireball +15% (`fireBlast`, once a blast). Not its death blast, not the Flame Tower (`G.incTower` turns the tower on, tests only) |
+| Command Relay (`relay`) | Soviets, War Factory | Tech Center | The new Command Carrier (`ccar`, BTR-derived, unarmed): DEPLOY sets it up in 2 s (u.setup), a move order or DEPLOY packs it up; deployed it heals friendly infantry within 110 px 2% a second (`updateResearchFx`, once a soldier a frame however many carriers). Relay: radius +20% (132 px) |
+| Salvage Repairs (`salvrep`) | Rebels, Vehicle Works | Operations Compound | Skirmisher and Scrapjaw mend 1%/s after 8 s without firing (u.shotAt) or being hit (u.hitT) (`salvageHeal`). Elite units keep only their own faster veteran mending; host only; both times ride a Hidden Route trip |
+| Radar Sweep (`sweep`) | Rebels, Vehicle Works | Operations Compound | A power (POWERS.sweep, `rfac`, `needs: 'radar'`): uncover a 6-cell circle for the side and allies, live sight there 5 s (G.sweeps, liveSight); 90 s cooldown per side, paused with no Radar Truck; ring drawn and sent only to the side and allies (`onlyTeam`) |
+| Auxiliary Rocket Rack (`rack`) | Rebels, Vehicle Works | Operations Compound | TEST VARIANT, off unless `?rack=1` (RESEARCH_TEST, saved as G.tests): Scrapjaws take UNIT_DEFS.scrapjawR (60 AT rocket every 6 s, vehicles and structures, `noInf`), drawn with a two-tube rack. The cannon-only Scrapjaw stays the default |
+
+- The research card lists, for each entry, what it changes ("Affects: ...") besides cost, time and needs.
+- AI (`AI_RESEARCH`, `aiResUseful`): the new entries after the existing ones, each only once the side has two of the units it
+  helps (Sweep: a Radar Truck); never the test rack. The Allied computer builds a couple of Sentinels (more against air), as
+  the Soviets do Mobile SAMs. The computer does not build Command Carriers yet.
+- Online: `commandDeploy` is a remote order; research stays private (PRIVATE in netcore); the sweep's fog goes out as any fog.
+- Tests: `tools/sim/research12.js` (sections counter, escort, incendiary, carrier, salvage, sweep, rack, flow, net).
+
+## Round 13: research panel, Soviet AI Command Carrier, carrier look, rack comparison (2026-12-09, PRIVATE, `rebels-art`, release hold)
+
+- **Research panel** (Taylor disliked the parchment card): ui.js `upFill`/`openUpgrades`, CSS `.rs-*` in style.css. It reuses the General
+  Rank panel's gunmetal (`.gr-panel`, `.gr-head`, `.gr-close`, `.gr-btn`) with the faction `--accent` on edges and the Research button only.
+  Head: the building, what it is doing (`Researching / Paused / Waiting for credits: name · n%` or Idle), credits, Close (always in view).
+  A list (its own scroll) of rows: icon (genicons.js `resIconURL(id, faction)`, original motifs in the `'rs:<id>'` cases), name, cost and
+  time, a state chip and a bar. States (`rsState`): done, progress, held (a prerequisite lost), credits (waiting for credits), elsewhere
+  (under way at another building of the type: the detail says where, `n cells <direction> of this one`, with Show to look there), busy (this
+  building is researching another entry), locked, available. The detail area beside the list: icon, name, cost and time, the status line,
+  the effect, Affects/Unlocks, Requires with each prerequisite ticked or missing, a bar; a fixed action area with Research and Cancel
+  (always there, enabled or not). Live numbers are set in place (`data-lt`, `data-lw`), so the markup only changes when a state changes and a
+  tap is not lost to a rebuild. Wide screens: 940 x 440 px. Narrow (`innerWidth < 900 || innerHeight < 520`): full height, the detail 46%
+  wide, Close an icon (44 x 40). Checked at 1280 x 760, iPhone 13 and iPhone SE (3rd gen) landscape (emulated): nothing clipped, Close,
+  Research and Cancel in the same place in every state, all at least 44 px tall.
+- **Radar Sweep copy:** data.js desc and manual.js `POWER_TEXT.sweep` separate the 5 s of live sight (units seen moving) from the
+  permanent exploration (ground and buildings stay mapped, as last seen). research13 `sweep` checks both.
+- **Soviet AI Command Carrier** (ai.js `aiCarrier`, called from `aiThink`): planner AIs only. One carrier, ordered when it has CAR_GROUP (4)
+  armed infantry and none is queued or behind the factory door (`G.doorQ`); after one is lost, another after 120 s. Its group: the densest
+  knot of infantry within the aura radius, kept while CAR_KEEP (3) live. It drives to the group, DEPLOYs when the group is still and it is
+  within CAR_NEAR (2.5 cells); when half the group is moving or it is further away, a move order (which packs it first, `moveUnit`). It has no
+  weapon, so attack waves never take it. Command Relay: `AI_RES_MIN.relay = 1`, so it is considered only once a carrier is on the field.
+- **Carrier look** (models.js `ccarModel`): a tall full-width cabin over the rear of the BTR hull, a pale band, a light roof, windscreen and
+  side windows, radio boxes, two tall whips, and the mast stowed along the roof when packed (raised when set up). Rebaked (all sprite sets,
+  normals).
+- **Rack comparison** (test only; round 13 kept 60 / 6 s behind `?rack=1`, cannon only by default; round 14: 40 / 8 s): research13 `rack` and `escort` swap
+  `UNIT_DEFS.scrapjawR.weapon2` dmg/rof in the test world only.
+
+## Round 14: research panel states, HUD credits, carrier group choice, rack 40 / 8 s (2026-12-10, PRIVATE, `rebels-art`, release hold)
+
+- **Primary action** in the research panel names the state when it cannot be pressed: Researching…, Paused, Waiting for credits,
+  Under way elsewhere, Building busy, Locked, Complete ✓; otherwise `Research · $cost`. The completed row's border is a quiet 1 px edge
+  (the gold COMPLETE badge stays); the selected row has a white outline and a lighter background, so it is the easiest to find.
+- **Credits:** the panel showed `team.credits` while the HUD shows the rolling counter `team.shown`, so a capture could show two totals.
+  The panel now shows the HUD's own figure: `updateSidebar` writes the same value into the panel in the same tick. Checked in a live game
+  (research started from the panel, stalled by no money, paused by losing the Operations Compound, finished by the tick) at 1280 x 760 and
+  iPhone SE landscape (emulated): equal in every capture.
+- **Carrier group choice** (ai.js `aiCarrier`): in computer battles the densest knot was often a still guard at home that never needed
+  healing. Every CAR_LOOK (8) s each knot of 4+ infantry within the aura is scored: 1 a soldier, +2 wounded (under 90%), +2 out of the base
+  (`inBase`), +1 staged for a wave; it changes group when another scores half as much again plus 2. `c.healed` (world.js) totals what a
+  carrier healed (tests). `tools/sim/carrier-matches.js` runs ordinary computer battles and samples it each second.
+- **Rack candidate:** `UNIT_DEFS.scrapjawR.weapon2` is 40 damage every 8 s (was 60 / 6 s). research13 keeps both; its `mixed` section is the
+  mixed-force playtest against heavier armour (cannon only, 40 / 8 s, 60 / 6 s, and a Rocket Crew swap).
+
+
+## Round 15: the carrier and village houses, the rack comparison record, swapped starts (2026-12-10, PRIVATE, `rebels-art`, release hold)
+
+Baseline kept: Round 14 (cdbf1108): research panel, research values, Command Carrier behaviour, Scrapjaw cannon-only by default with
+40 damage / 8 s behind `?rack=1`.
+
+- **Village carrier outlier (cause found, fixed).** Traced second by second (`carrier-matches.js` with the round-15 tracer; the battles
+  are not seeded, so "seed 1400" picks the map and starts, not the exact run). On Crossroads Village the AI's infantry garrison the
+  houses. `aiCarrier` counted soldiers in a house (or walking into one) in its groups, but the aura does not reach them (world.js skips
+  `inHouse`). So the carrier picked a full house, set up beside it and healed nobody. Garrisoned soldiers have no destination, so the
+  group never "moved" and the carrier never packed up. In one run its group of 7 was all inside a house near the map centre from 303 s
+  to 840 s, the carrier set up beside it the whole time. In the before traces, 222 of the 228 sampled moments where it was set up with
+  nobody in reach had garrisoned soldiers in its group. Fix (ai.js `aiCarrier`): soldiers in a house or ordered into one are left out
+  of the candidates and of the kept group; and when no group is left outside, a carrier set up away from the base packs up and goes to a
+  free spot at home (`scatterSpot`), where the next wave gathers. research13 `garrison` checks both (it fails on cdbf1108).
+- **Repair waits** (seen in the same traces, unchanged): a damaged carrier sent to the Service Depot waits beside a busy pad without
+  healing anyone; that is the depot queue working as for any vehicle.
+- **Rack comparison record** (rank.js `ptArm`, `ptArmorHit`, `ptBuy`, `ptArmTick`; in `G.log.pt.armor`, saved, in the debrief and the
+  match report): for each Rebel side its start cell, whether the rack test was on, when the rack finished, its first brush with enemy
+  heavy armour (the first hit either way), Rocket Crews bought before and after it, Scrapjaws, Mortars bought and lost, Skirmishers,
+  and damage to enemy heavy-armoured vehicles by weapon (the Scrapjaw cannon is AP, the rack AT: counted apart exactly).
+- **Swapped starts:** `?pstart=0|1` (data.js `RESEARCH_TEST.pstart`, skirmish against the computer only; pvp ignores it): your side's
+  half of the start list. Copper Bluffs 34,34 / 79,82; Crossroads Village 22,24 / 121,24. No flag: random as before.
+- **Human comparison:** the kit (`.chatgpt15/playtest-kit.md`, private) has 8 skirmishes per tester, Copper Bluffs and Crossroads Village
+  × both starts × cannon-only / rack, counterbalanced, plus the real-iPhone checklist (Research panel tap targets, bridge readability,
+  the strike warning). Emulated iPhone SE landscape: research rows 342×50 px with 4 px gaps, Research / Cancel 138×44, Close 44×40
+  (4 px under 44 tall; left as it is for the real-iPhone check).
+- **Terrain bakes:** the package keeps the approved ground and crag bakes (copied from the round-13/14 package). `--check` still reports
+  stale ground and crags (pre-existing); no replacement bake is adopted until it is checked against Copper Bluffs.
+
+## Round 16: PC playtests, End battle → debrief, first performance look (2026-12-11, PRIVATE, `rebels-art`, release hold)
+
+- **Real-iPhone playtest (Taylor, one game, Round 15 package served from their PC):** quit at about 20 min when the money ran
+  out; the phone ran hot, about 10 fps once fighting started. No Playtest record (Quit mission skips the debrief, and the
+  match report was refused, below), so the cannon/rack comparison is INCONCLUSIVE. The other iPhone checks are still pending.
+  Taylor prefers to playtest on PC from now on (performance work stays on the list).
+- **Match reports from Rebel games are refused:** the live `matches` table's check `matches_side_check` allows only
+  `allies`/`soviets`, so Taylor's two POSTs on 2026-12-11 got 400 and their frame stats were lost. Changing the live database
+  needs Taylor's approval (not done).
+- **End battle → debrief (private):** with `?pstart=`, `?rack=` or `?ptend=` in the address, the Options (pause) menu of a
+  single-player battle shows "End battle → debrief"; tap twice (the first tap reads "Tap again to end" for 3 s). The battle
+  ends as `G.over.how = 'pt'`, the debrief is titled "Battle ended (playtest)" ("ended early for the playtest" in its line),
+  the match report counts it as quit, and the Scorecard keeps the Playtest record. Hidden online and without those flags.
+- **Performance, first look (SCRIPTED/EMULATED: headless Chromium, 844x390 at 3x, CPU slowed 4x, SwiftShader WebGL; relative
+  only, the real iPhone is pending).** A 26 v 26 fight at the bridge, scratch `fightprof.js` (r16):
+  - Over `file://` Copper Bluffs' rock pictures cost about 8 ms a frame: `pics/rocks.webp` is never loaded there, so
+    `tpackRockFlip` makes a new canvas for each flipped rock every frame and WebGL uploads each one. Served over http (as
+    on the phone) this does not happen; still worth caching the fallback.
+  - Over http, about 7-11% of the time is `texImage2D` re-uploads: the moving water's two masks (look.js `waterMasks`,
+    256x384) every frame, on River too. Water must keep moving (owner's rule); a lower refresh rate is a candidate.
+  - Smoke: 110-250 smoke effects in a fight (G.effects up to ~380); the effects part is 7-14 ms a frame.
+  - The simulation is small (~3.9 ms a step, CPU slowed 4x); drawing and the browser's own raster work dominate.
+  - The game already steps its resolution down (ui.js `autoRes`, 2x → 1.5x → 1x on phones) when frames are slow.
+- **Test flags (Taylor: "try them behind a test flag"), private, off without them:** `?water=N` fills the waves and foam at
+  most N times a second (default 30) and rounds their box to 4-cell steps so a moving camera does not refill them each frame;
+  `?smoke=N` draws at most about N smoke puffs on screen (every k-th kept; the battle's effects are unchanged, so saves,
+  replays and online play are not affected). SCRIPTED, same fight, 3 s windows: `water=10` cut water uploads 38 → 14;
+  `smoke=60` cut effects drawn 278 → 144 a frame. Frame rates moved within the emulator's noise (6.2-7.7 fps); a real
+  comparison on Taylor's machines is pending.
+
+## Round 17: Rocket Emplacement marker and crew, Rebel HQ on dirt, secondary income (2026-12-11, PRIVATE, `rebels-art` from 7d1ae0c4, release hold; all values are private playtest values, Taylor decides)
+
+- **Rocket Emplacement (Rebels):** its owner sees a thin teal outline round the footprint (art.js `campMark`, `CAMP_TEAL`),
+  stronger with corner ticks while selected; drawn only when `b.team === G.me`, so never for an opponent or spectator. Enemy
+  camouflage is unchanged (hidden idle, seen while firing, hidden again after `CAMO_REVEAL`). The crew is protected while the
+  post stands (world.js `damage`): a hit on a crewman (direct, splash, fire) goes to the post instead, once per blast
+  (`blastOnce`); crew never burn. All three still fire and earn veterancy. When the post falls, the whole crew is removed once
+  (losses and the attacker's kills counted once); selling it still lets the crew walk out. Test: `tools/sim/remp-r17.js`.
+- **Rebel Field Headquarters on dirt:** the grey slab came from two places: the model's own `slabV` base (removed from
+  `rbHqModel`) and Copper Bluffs' `pads` (concrete squares baked into the approved ground). The pad under a Rebel yard is
+  covered with packed dirt as the yard is placed (world.js `rebelPads` → look.js `concreteDecal(..., 'rbpad')`, a ground mark,
+  so it saves and relays to guests). The bake is untouched; Allied and Soviet pads stay concrete.
+- **Secondary income (income.js; data.js `income` on the structures):** about $600 a minute each at full operation, first
+  payout only after a full cycle, host only.
+  - Allies, **Supply Drop Pad** ($2,000; Tech Center + Airfield; one a side): every 50 s a cargo plane (the `transport` with
+    `flight.key 'supply'`) takes off from the map edge behind the pad (away from the enemy) and drops a crate on it; $500 when
+    the crate lands (2.2 s). Shot down first, or the pad sold, destroyed or captured by then: nothing, a missed delivery. Low
+    power holds the timer; a crate already falling still lands.
+  - Soviets, **Signals Bureau** ($1,200; Tech Center; one a side) and **Signals Operators** ($250; Barracks; at most 4 a side,
+    queued ones counted): an operator standing still 1.5 s sets up a field terminal (3 s), then earns $2.50 a second while the
+    side has a finished Bureau and power. Moving, a transport or a house packs it up; dead, its income stops that step.
+    "Standing still" is `!moving && !dest && !needPath` (a unit's `path` keeps its last steps after arriving).
+  - Rebels, **Trade Depot** ($2,000; Operations Compound + Service Depot; one a side): $250 every 25 s; no power, no plane.
+  - Sold or destroyed: stops at once. Captured: a fresh cycle for the new owner (`b.inc` reset; a plane already flying for the
+    old owner pays nothing). Each payout is credited and recorded (`team.stats.income`) in the step that earns it, and the
+    timers, plane and crate are plain data in `G`, so a save or a reconnect never pays twice.
+  - HUD (owner only): a gunmetal plate under the structure (next drop/trade, plane inbound, crate landing, LOW POWER, delivery
+    shot down, operators active and $/min) and a mast mark over each operator (amber setting up, green on the air). Opponents'
+    snapshots carry no timers (netcore: only a falling crate). Debrief Scorecard: a row per source and "Secondary income"
+    beside Ore harvested.
+  - AI: Trade Depot after the Service Depot, Signals Bureau after the Tech Center, Supply Drop Pad after the Airfield
+    (`aiNextStructure`), operators to the cap with $500 in reserve (`aiSignals`); operators set up at the rally point.
+  - Art: original voxel models (models.js `supplyPadModel`, `sigBureauModel`, `tradeDepotModel`, the operator's radio pack
+    in `infModel` 'signals', `sigTerminalModel`), drawn live (not in the baked sheets).
+  - Tests: `income-r17.js` (rules, SCRIPTED), `income-online.js` (host and guest on a test server, EMULATED),
+    `income-ai.js` (computer battles, SIMULATED).
+- **Computer battles, Hard v Hard, 30 min, one seed, Copper Bluffs and Crossroads Village, each pairing with starts swapped,
+  with income and without (SIMULATED):** Rebels built the Trade Depot first (median 6:35, first payout 6:59, ~$12.6k a
+  battle), Soviets the Bureau at 8:25 (operators on the air 65-99% of their time, ~$8.3k), Allies the pad at 10:41 (one of
+  eight never did; ~$7.1k; 113 drops, 1 shot down). The computer harvests $120-340k of ore in that time, so income was 3-11%
+  of it. Battles without a result by 30:00: 8 of 12 with income, 6 of 12 without; decided ones lasted longer (median 24:14 v
+  21:57). A weak sign that income helps a defender; per-battle changes are not causal (one seed; any change in the build
+  diverges the battle). Not measured: human play after the ore runs out, where $600 a minute would be all of a side's income
+  (Taylor's Round 16 game ran out of ore around 20 min); that is the likelier turtling risk, behind a bridge or not.
+- **Checks:** the sprite check (`bake-sprites --check`) reads STALE since this round because its hash covers all of
+  models.js; no baked Allied or Soviet model changed (the new models are drawn live). Rebake at release time.
+
+## Round 18: validation, the cost of secondary income, the depleted-ore hold (2026-12-11, PRIVATE, `rebels-art`, release hold; nothing in the game changed)
+
+Evidence labels: SCRIPTED (staged, no computer), SIMULATED (computer v computer), EMULATED (headless Chromium, SwiftShader;
+PC 1600x900, iPhone 13 landscape). Physical PC and iPhone checks are PENDING.
+
+- **Rebel fixes in normal play (EMULATED).** A menu-started Copper Bluffs skirmish, both starts, PC and phone: a real mouse
+  click (and a touch tap) selects the idle camouflaged Rocket Emplacement beside trees and rocks; a click on empty ground and a
+  right-click deselect. The opponent never sees it idle, sees it while it fires and after it re-camouflages loses it (4 s, and
+  no enemy ground unit within 3 cells). The crew stays inside, shoots air and ground, keeps a rank from its kill, and takes no
+  damage until the post falls (then it is gone with it). The Field HQ stands on dirt at both starts and after an MCV deploys.
+  Round 17's "a PC mouse click selects nothing" was the old harness, not the game.
+- **Phone ground defect found (EMULATED, shared renderer, not fixed here):** with the resident ETC ground (`gl.js`, phones),
+  part of a new structure's pad can be grey where it lies in a 512-px tile that has taken many marks (reproduced after the
+  emplacement fight, SE start); `?gl=rgba` and `?gl=noresident` draw it right, and the ETC encoder itself keeps the colour
+  (round trip in node). Left for the renderer owner; to be confirmed on a real iPhone.
+- **Cost of income** (`tools/sim/income-r18.js`). Normal matches (SIMULATED, 12 battles): tech access Rebels 4:30-5:59, Soviets
+  6:00-8:44, Allies 8:02-10:59; first payout Rebels 5:58-7:40, Soviets 6:46-9:50, Allies 10:16-12:09; payback after the queue
+  Rebels 4:00, Allies 4:21-5:02, Soviets 4:47-14:20 (Operators replaced: 51 of 76 killed); median income by 20 min Rebels
+  $8,000, Soviets $5,578, Allies $4,500; income was 3-11% of the ore mined. One Supply plane of 114 was shot down.
+  Staged counterplay (SCRIPTED): 1 or 3 Mobile SAMs never stop a delivery (the plane drops first); 6 on the approach line cost
+  $1,500-2,000 in 4 min; moving the Operators costs about $80 and 9 s each time; killing two costs $100 and $500 to replace;
+  a destroyed Trade Depot costs $500 missed, $2,000 to rebuild and 76 s.
+- **Depleted-ore hold** (`tools/sim/bridge-hold-r18.js`, SIMULATED, 12 matched saves, 36 runs). Copper Bluffs ran out of ore at
+  7:30-13:05 (Crossroads Village not by 24 min in 5 of 6). Over the next 10 minutes income went mostly into units, little into
+  defences (+$0-400 a side on average); breakthroughs were unchanged in 10 of 12 saves (one Bluffs save broke open only at
+  $600, one Village one held only at $600); the two Bluffs stalemates stayed stalemates at every setting. The $300 rate is
+  harness-only (payouts x0.5 in the test). The human A/B package uses `tools/ab/ab-harness.js` (package only).
+- **Recommendation for Taylor:** keep $600/min; change the Rebel Trade Depot's timing, not the rate (details in the Round 18
+  report).
+- Integration preparation: `plans/rebels-integration.md`.
+
+## Round 19: Trade Depot start-up candidate, quick bridge A/B, grey-tile handoff (2026-12-11, PRIVATE, `rebels-art`, release hold; defaults unchanged, Taylor decides)
+
+Evidence labels as in Round 18: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone checks are PENDING.
+
+- **Trade Depot start-up (private candidate, off by default).** `?tradeup=1` (data.js `RESEARCH_TEST.tradeUp`, kept by the
+  battle as `G.tradeUp`, never online) gives each side a one-time 150 s trade start-up (income.js `TRADE_STARTUP`) before its
+  first depot pays: first payment 175 s after completion, then $250 every 25 s ($600/min unchanged). The start-up is per side
+  (`team.tradeUp`, counted once a tick however many depots), runs only while the side has a finished depot, and is never
+  restarted: a depot destroyed during it leaves the rest for the rebuild; once it is over, a rebuilt depot pays after the
+  standard 25 s. A captured depot runs on the new owner's start-up; the old owner keeps what it had. Plain data, so saves keep
+  it; snapshots send it (`inc.up`) to the owner only. The plate reads "Setting up trade · first m:ss".
+  Test: `tools/sim/trade-startup-r19.js` (SCRIPTED, 10 checks).
+- **AI comparison (SIMULATED,** `SEEDS=2 TRADEUP=0|1 income-r18.js ... ai bluffs,village soviets-rebels,rebels-allies 20`, 16
+  battles a setting, identical until the first payment): first payout 24-25 s against 174-175 s after completion; Rebel
+  income by 15 min median $5,000 against $3,500, by 20 min $7,750-8,000 against $6,250-6,500 (net of all depots built,
+  replacements included: $3,500-6,500 against $2,000-5,000); payback 8:41-10:43 against 11:11-13:13. Copper Bluffs: the depot
+  paid before the ore ran out in 6 of 6 games at the current timing, 3 of 6 with the candidate.
+- **Quick bridge A/B (human, PENDING):** `tools/ab/ab-r19.js` (package only): two saves from Round 18 (the Copper Bluffs
+  stalemate and a Crossroads Village control), the player in the defending (Soviet) seat, income off and $600/min in an
+  alternating order (`?game=1..4`, `&order=b`), with an on-screen 10-minute record (defence built, units bought, crossings,
+  far bank, key structures lost).
+- **Grey ground tile (EMULATED, shared renderer, handed off, not fixed):** with the phone's resident ETC ground, the part of a new
+  Construction Yard's pad that lies in ground tile (3,3) (world px 1536-2047 both ways; the pad crosses into (4,3) at x 2048)
+  can show grey after the SE-start emplacement fight on Copper Bluffs. Intermittent and transient: Round 18 2 of 2 runs,
+  Round 19 1 of 3 runs of the same steps (and 0 of 8 shorter variants: wreck, rubble, 60 craters, viewer switch, tank kill);
+  where it appears it is gone within 24 s, as later folds of that tile arrive. `?gl=rgba` and `?gl=noresident` never show it.
+  Hypothesis (unconfirmed): the async fold of a heavily marked tile (resident overlay replaced before the new compressed block is ready), not
+  at a mark type. The fix stays with the RA2 foundation renderer work; graphics defaults unchanged.
+
+## Round 20: playtest handoff (2026-12-12, PRIVATE, `rebels-art`, release hold; defaults unchanged, Taylor decides)
+
+Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone checks are PENDING.
+
+- **Bridge A/B kit validated (EMULATED).** `tools/ab/ab-r20.js` (was ab-r19.js; package only, the page `ab20.html`). All
+  eight links (`?game=1..4`, orders a and b) load the right save: map, the Soviet defending seat (Bluffs seat 0, Village seat
+  1), $2,000 each side, ore 0, the right income setting and default Trade Depot timing (`G.tradeUp` false). The record box
+  (now top left, with a `check:` line) freezes at 10:00 or when the battle ends earlier, with an outcome: HELD 10 MINUTES,
+  BROKE OUT (an enemy key structure down, or won) or OVERRUN (lost, or Construction Yard and War Factory both gone). A loss
+  first seen in the tick that passes 10:00 stays out of the record. Fast-forwarded to 10:00 with an idle defender, income ON
+  paid about $6,000 a side and OFF $0. Harvesters loaded at the save still unload (a few thousand credits, both settings).
+  Human results PENDING.
+- **Economy for Taylor (SIMULATED, Round 19 runs):** per Copper Bluffs battle, the Rebel depot's first payout from
+  completion (25 s against 175 s) and from the map's ore running out. Current timing paid 1:03-3:21 before the ore ran out
+  in all 6; the candidate paid 0:04-0:50 before it in 3 and 0:39-1:26 after it in 3: up to 1:26 with neither ore nor trade
+  income. Kept separate from the bridge A/B.
+- **Grey ground tile (EMULATED, corrected):** `tools/sim/grey-tile-r20.js` captures +1 to +30 s after the deploy. The grey
+  part of the new yard's pad in tile (3,3) shows in 2 of 3 default (resident ETC) runs at +1 and +3 s and is gone by +6 s.
+  It also shows at +1 s with `?gl=rgba` (resident, uncompressed). `?gl=noresident` and the clean-deploy control are clean at
+  every time. Round 18's "rgba is clean" and Round 19's "1 in 3" came from later single captures; Round 19's "+24 s/+60 s"
+  labels were +30 s/+90 s. So it is a resident-path problem, not ETC compression. The asynchronous tile update remains a
+  hypothesis. The fix stays with the RA2 foundation renderer work; graphics defaults unchanged.
+
+## Round 21: bridge playtest kit closed out (2026-12-12, PRIVATE, `rebels-art`, release hold; defaults unchanged)
+
+- **Kit `tools/ab/ab-r21.js`** (was ab-r20.js; package page `ab21.html`). The outcome now comes only from the frozen record
+  (10:00, or the battle's end), in this order: battle won or lost before 10:00 (BROKE OUT / OVERRUN); no Construction Yard and
+  no War Factory standing at 10:00 = OVERRUN, even after destroying an enemy key structure ("after breaking out"); an enemy
+  key structure destroyed = BROKE OUT; else HELD. The record shows Construction Yards and War Factories standing (and at
+  the load), defences lost, key losses grouped by type, and money split into cash at the load, harvester cargo at the load,
+  ore credits delivered since the load and secondary income since the load. Nothing after the freeze changes the record.
+- **Village reconciled (EMULATED):** the Soviet base in the Village save has 2 Construction Yards and 4 War Factories; the
+  idle defender lost some but never all of both in 10 minutes (4 runs), so HELD was right; Round 20's report merged two runs.
+- Balance handoff labels the timing gap "time from map ore below 10% to first trade payout". Balance iteration stops until
+  human results come back. Renderer captures (resident ETC, resident RGBA, noresident, control) handed to the RA2 renderer
+  work; the iPhone check stays PENDING.
+- **Waiting for human results (Taylor, 2026-12-12).** `rebels-r21` is the private playtest baseline; the four-game kit runs in
+  both orders. No balance changes until Taylor supplies results. Trade Depot stays 25 s / $600/min; 175 s stays offline and
+  opt-in (`?tradeup=1`). When results arrive: pair each tester's income-on and income-off games on the same map and compare
+  defences lost, rebuild spending, units bought, crossings, key structures lost, ore delivered and secondary income. On
+  Copper Bluffs say whether the added income went into a counterattack, replaced defences, or was banked. Village is a
+  separate scenario (different opponent and save), never pooled with the Bluffs. The grey tile stays with the RA2 renderer
+  work; record the physical iPhone result separately when it comes. Release hold on all pushes, merges, deploys, publishing.
+
+## Round 22: no limit on income sources (2026-12-12, owner's call after the bridge playtest; single player and online)
+
+- **Human playtest (physical PC, owner, Round 21 kit, order a, games 1-2 then stopped: "no need to do any more tests").**
+  Copper Bluffs, Soviet defender: income off held to 9:04, $6,340 of units, 37 over the river, none deep, out of money
+  ($130); income on held to 4:08, $9,230 of units, 39 over the river, none deep, $1 (spent as it came in). No defences lost
+  or rebuilt in either; no key structures lost on either side. Village not played. Results in the Round 21 handoff.
+- **Owner's rule:** players and the computer build as many income sources as they want, with no overall ceiling. Supply
+  Drop Pad, Signals Bureau and Trade Depot lost `max: 1`; every pad and depot runs its own timer (income.js already worked per
+  building). Signals Operators: 4 for each finished Bureau (`world.js unitMax`, queued counted); losing a Bureau idles the
+  extra Operators (earnings capped, the plate shows "over the Bureau cap"). Rates unchanged: Trade Depot $250 / 25 s,
+  Supply Drop Pad $500 / 50 s, Operator $150/min. The 175 s Trade Depot candidate (`?tradeup=1`) is still offline and opt-in.
+- **Computer:** once its first source stands, adds another (Rebels Trade Depot, Allies Supply Drop Pad, Soviets Signals
+  Bureau, whose 4 Operators follow) while its cash is over `econ.incRich` (Easy $5,000, Normal $3,500, Hard $2,500) and at
+  least two defences are up, to `econ.incMax` (Easy 1, Normal 2, Hard 3). data.js DIFFICULTY.
+- Online: the game server runs the same scripts, so it needs a redeploy with the release; release hold until Taylor approves.
+- Test: `tools/sim/income-stack-r22.js` (SCRIPTED checks pass; `ai` SIMULATED). income-r17.js and trade-startup-r19.js pass.
+
+## Round 23: unlimited income validated (2026-12-12, private, `rebels-art`)
+
+- **Tests:** `income-six-r23.js` (SCRIPTED: six of each source through the ordinary queue, 24 Operators, edge cases, save and
+  continue), `income-six-online-r23.js` (EMULATED: six sources a side on an in-process test server, host and guest, reconnect),
+  `ai-spend-r23.js` (SIMULATED diagnosis: every AI structure decision logged; what holds a rich side's spending back),
+  `income-stress-r23.js` (SIMULATED: Copper Bluffs bridge save, 1/3/6 sources defended or exposed, matched cash). All passed;
+  the AI never went over `incMax` in 12,604 logged decisions.
+- **Fix:** a Supply crate still falling when its pad is sold, destroyed or captured now counts as a missed delivery and gives
+  the "Supply delivery lost" notice (income.js `team.crates`, plain data). Nobody was ever paid for it; only the stat and the
+  notice were missing.
+- **Diagnosis (no change):** the late-game banked money is mostly the army cap by worth (Hard `armyWorth` 28,000, below
+  Normal's 45,000), with every structure built and income at its limit; units also wait at home for the planner's wave hold and
+  attack gap. The Easy/Normal/Hard 1/2/3 income limits are hard stops (`n(inc) < incMax`): whether they should be preferences is
+  Taylor's call.
+- **Flags, not changed:** Operators queued before a Bureau is lost still train if another Bureau stands (idle over the cap); the
+  Soviet AI can sit on low power with $0 after the ore runs out, idling its Operators.
+- **Recommendation to Taylor:** keep unlimited income and the rates; make Hard's spending ceiling the next AI change (army worth
+  cap at least Normal's) before touching the income thresholds.
+- The Round 22 human result is an early-stop comparison on the older one-source economy. Carried forward: physical iPhone check
+  PENDING, Twin Lakes capture failure, stale bake checks. Online needs a server redeploy under the release hold.
+
+
+## Round 24: Hard AI spending, the Signals queue hold, what stacking costs (2026-12-12, private, `rebels-art`)
+
+- **Signals queue hold (prototype, both modes, world.js `opHeld`):** a queued Operator that no longer fits under the cap (4 for each
+  finished Bureau, after a Bureau is lost) is held: no progress, no cost, progress and paid kept, refunded on cancel, the infantry
+  behind it train, it goes on when a Bureau is rebuilt (standing Operators count first, then the queue in order). `activeItem` skips
+  held items; the plate (income.js `incLabel`) tells "earning", "set up over the Bureau cap", "not set up" and "held in the queue"
+  apart; the cameo shows ON HOLD (ui.js, code-checked only). Test: `signals-hold-r24.js` (SCRIPTED, PASS).
+- **Hard army worth $28,000 v $45,000** (`ai-cap-r24.js`, SIMULATED, Bluffs and Village, 18 battles per cap): $45k gave +20% units
+  committed and +20% deep crossings, 9 v 5 of 18 battles decided, 11% less banked, idle army +7%; the 100-unit count cap then binds
+  (Rebels). Not changed: the recommendation to Taylor is to raise it.
+- **Bought income** (`income-buy-r24.js`, SIMULATED, Bluffs, equal cash, normal production, targets 1/3/6): army spending stayed about
+  $95k whatever the target and outcomes did not move; the extra income was banked; at six the payback ran to 16:41 and 15 sources
+  were lost in 5 of 12 runs; after payback the AI spent on army, almost nothing on defences. Rebels pay back fastest (7:30 at one),
+  Soviets often miss the target.
+- **Recommendations to Taylor:** raise Hard army worth to $45,000 (count cap next); keep the Operator hold (rendered cameo check
+  before release); let the AI go one source over its target only when it cannot spend (army at a cap, nothing to build), cash over
+  twice the price, no source under attack, Rebels first, and only after the army-cap change.
+- Report: scratchpad `r24/REPORT-r24.md` (not in the repo). Carried forward: physical iPhone PENDING, Twin Lakes capture failure, stale
+  bake checks; online needs a server redeploy under the release hold.
+
+## Round 25: Hard unit cap 100 v 120, the Operator hold on screen, bought income clarified (2026-12-12, private, `rebels-art`)
+
+- **Hard army worth $45,000** is in `data.js` as the private candidate (was $28,000; Taylor to approve).
+- **Unit cap 100 v 120** (`ai-units-r25.js`, SIMULATED, Bluffs and Village, 18 matched battles each, wave timing held at 100):
+  - What 120 changed:
+    - time at the count cap: 17% → 9%
+    - units per launch: 41 → 44
+    - deep crossings: +15%, mostly Rebels (units per launch 45 → 55)
+    - launch gap: 203 → 227 s
+    - Soviets on Bluffs: worse
+  - Battles decided: 9 at 100, 8 at 120.
+  - Headless cost: +15% ms per update late in the battle.
+  - Rendered frames (`frame-late-r25.js`, EMULATED, software 2D in headless Chromium, relative only): no difference between the caps; frame time followed the units on screen.
+  - Recommendation to Taylor: keep 100, and keep 120 test-only. A Rebels-only 120 would be the next test.
+- **Operator hold on screen** (`signals-hold-ui-r25.js`, EMULATED desktop and iPhone 13, PASS):
+  - The cameo shows ON HOLD with its progress kept while a Rifleman trains.
+  - The plate reads "(n held in the queue)".
+  - Cancel through the sidebar (right-click, or press and hold) refunds exactly what was paid.
+  - An order at the cap is refused.
+  - It trains on once a Bureau is back.
+  - On phones the ON HOLD label fills the cameo, so the progress is hard to see.
+- **Bought income**, from the Round 24 logs:
+  - Allies met the target 11 of 12 times; Rebels 12 of 12; Soviets 8 of 12. The Soviets fall short because Bureaus need Operators: some never paid back, and some lost or ran out of cash.
+  - Defences after payback: under $100 a minute for every faction.
+- **Report:** scratchpad `r25/REPORT-r25.md`.
+- **Carried forward:**
+  - physical iPhone check: PENDING, now also covering frame time with large armies
+  - Twin Lakes capture failure
+  - stale bake checks
+
+## Round 26: the held Signals Operator cameo on phones (2026-12-12, private, `rebels-art`, looks only, both modes)
+
+- **What changed (style.css, phones and the classic sidebar; the PC tabs and the remaster sidebar are untouched):**
+  - A held cameo's ON HOLD is now 9px on one line. Before, it was 13px and wrapped onto two lines in the 56 × 46 phone cameo.
+  - The saved progress is now an amber bar on a dark track just under the label, clear of the name (`.cameo.hold .clock::before/::after`, its width from `--p`).
+  - Training, queued and ready cameos look as before.
+- **Test: `signals-hold-ui-r26.js` (EMULATED, normal zoom; desktop, iPhone 13 landscape, iPhone SE landscape), PASS:**
+  - The layout is checked from the page: one line, inside the cameo, the bar as wide as the saved progress.
+  - Phones, the cancel check: press and hold cancels the held Operator and refunds exactly what was paid ($113.89, read at the cancel itself).
+  - Every screen, the resume check: a Rifleman trains behind the held Operator while it keeps its progress. Once a Bureau is rebuilt, the same queue item goes on from its saved 0.456.
+- **Pending:**
+  - physical iPhone check
+  - late-army WebGL performance
+  - Twin Lakes capture failure
+  - stale bake checks
+
+## Round 27: physical iPhone kit (2026-12-12, private, `rebels-art`; the game unchanged)
+
+- **Package:** `tools/kit/pack-r27.py` builds the single-file game (commit a5f89348: Round 26 sidebar, Hard 100 units and $45,000) with the asset folders. It adds `kit27.html`, the same build with `tools/kit/kit-r27.js` added last, and the Round 25 save `late-bluffs-1-soviets-rebels-100.json`.
+- **How Taylor opens it:** served from a computer over Wi-Fi (`py -m http.server 8000`). Nothing is published.
+- **`?case=hold`:**
+  - Staged skirmish as the Soviets: enemy off, $50,000, two Bureaus, four Operators set up.
+  - "Lose a Bureau" and "Rebuild Bureau" buttons.
+  - The box follows the first Operator queued, every frame. It reports where it was held, where the same item resumed, and "Saved progress kept".
+  - A cancel is recorded at the moment it happens: paid against refunded, EQUAL or NOT EQUAL.
+  - The buttons are never redrawn: a box redrawn 4 times a second swallowed a tap in the first emulated run.
+- **`?case=late`:**
+  - The save loads through Saved games; the camera goes to the busiest fight (both sides weighted).
+  - 5 s to settle, then 30 s counting frames actually drawn (`GLR.frames`) against the 30 fps phone target: median, p95 and worst gap, stutters over 50 ms, hitches over 100 ms.
+  - The box shows WebGL ACTIVE or NOT ACTIVE, and flags software renderers (SwiftShader and others) to be kept separate.
+  - It also shows the GPU, iOS version, screen and the Graphics menu's settings.
+- **Pre-check:** `tools/kit/check-r27.js` (EMULATED, iPhone 13 and SE profiles, the package over HTTP), 12 of 12 on each:
+  - resume within one game step of the hold (53.9% → 54.4%)
+  - cancel refund equal ($131.94 and $133.33)
+  - late case: headless reports SwiftShader and is labelled SOFTWARE; its 9 fps is not a phone result
+- **Physical results: PENDING** (Taylor).
+- **Carried forward:** Twin Lakes capture failure, stale bake checks.
+
+## Private Windows test app: Red Horizon Rebels Test (2026-12-12, private, not released)
+
+- **What it is:** a side-by-side private copy of the Windows app carrying the Rebel gameplay checkpoint `a5f89348`. Built
+  from `desktop/` with the same launcher, `main.js`.
+- **Identity** (`desktop/private-builder.json`): its own app id and name, "Red Horizon Rebels Test". So it gets its own
+  install folder and its own `%APPDATA%\Red Horizon Rebels Test`. The installed Red Horizon and its saves are never touched.
+- **Private mode** (main.js `PRIVATE`): it is on when `game/private-build.json` exists, which `scripts/prep-private.js`
+  writes. The public build never has that file. In private mode:
+  - there are no updates, since the public releases would replace it;
+  - every http, https, ws and wss request is cancelled, so it is offline and no match reports go out;
+  - the window title is fixed;
+  - `userData/gpu-check.json` is written 8 s and 90 s after load. Its `hardwareWebGL` needs the game's WebGL on with frames
+    drawn, a renderer that isn't SwiftShader, WARP or Basic Render, and Chrome's `webgl` feature enabled.
+- **Build** (from `desktop/`):
+  1. `node scripts/prep-private.js <label>`. It copies every asset folder the game loads.
+  2. `npm i --no-save resedit@2`.
+  3. `npx electron-builder --win zip --x64 --config private-builder.json --publish never`.
+- **Notes on the build:**
+  - The exe's icon and version are set by `scripts/private-afterpack.js` (resedit), because wine crashes in the cloud
+    container, which also blocks the NSIS installer there.
+  - The zip goes with `desktop/private/*.bat`: backup, install with shortcuts, and GPU report. `CHECKLIST.md` holds the
+    Windows checks W1–W10.
+- **Check:** `xvfb-run -a node tools/kit/desktop-private-check.js <linux-unpacked exe> <out>` on a `--linux dir` build of
+  the same config (EMULATED, no GPU).
+  - Covers: menu offline, Rebels v Soviets on Bluffs, save, full close, reopen, Continue, Allies and Soviets starts.
+  - Result: 14/14 on 2026-12-12.
+- **Note on the public app:** `scripts/prep.js` copies only src, music, maps, icons, sprites, sprites-hd, normals-hd,
+  grounds and cliffs-hd. The game also loads images, pics, sprites-rm, normals, normals-rm, grounds-hd, cliffs, textures
+  and tpack, so the public Windows app may be missing those. Not changed; the owner decides.
+
+## The Rebels released into the main game (2026-12-12, version 2026.12.12.1)
+
+- **Owner's decision (2026-12-12):** "Update the main build of the game with this rebels build": the release hold is lifted.
+  Target: the owner's build and the testers' build (web, Windows app, game server). Modes: single player and online.
+  Candidates: everything as tested at checkpoint `a5f89348`.
+- **What merged:** the private branch `rebels-art` (73 commits from base 13b429c0) into `claude/cross-platform-game-k2d9lb`
+  at 2026.12.12. One conflict, `aiFindSpot` in ai.js: both kept (the navy's Outpost yard, then the Rebel Route Post spot).
+  It brings the Rebels, Copper Bluffs, Research, General Rank, secondary income, and Hard at $45,000 army worth / 100 units.
+- **The notes above marked PRIVATE or "release hold" are history now.** The URL-flag experiments (`?rack=1`, `?pstart=`,
+  `?tradeup=1`, `?gather=a`, `?caswarn`) stay off unless the flag is in the address.
+- **Online:** server.js `faction` accepts `rebels` in every battle size and the lobby always says `rebels: true`; net.js
+  `sidesFor` offers them when the room is on a server that says so (an older server does not). Phone-to-phone rooms still
+  offer Allies and Soviets only (that lobby was never tested with the Rebels). `REBELS_TEST=1` now only unlocks the lobby's
+  pace and drop candidates on a private test server; the public server plays pace `control`, drop 32.
+- **Tested for the release:** `server-rebels.js gate` (rewritten as the release check: plain pages offered the Rebels on the
+  public configuration, a Rebels v Soviets battle starts on both phones, a 2 v 2 room keeps `rebels`). Not tested: an online
+  team battle with the Rebels played through, and anything on a physical phone (the iPhone kit of Round 27 was never run).
+- **Bakes:** every bake was rebaked for the release (the bake code hash covers models.js, which the Rebel models changed).

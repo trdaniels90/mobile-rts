@@ -15,7 +15,7 @@
   };
   mapPictures();
   const ui = {
-    sidebar: $('sidebar'), credits: $('credits'), powerBar: $('powerBar'), topstrip: $('topstrip'),
+    sidebar: $('sidebar'), credits: $('credits'), genBtn: $('genBtn'), powerBar: $('powerBar'), topstrip: $('topstrip'),
     stripL: $('stripL'), stripR: $('stripR'), tabBar: $('tabBar'), tabGrid: $('tabGrid'), powerRow: $('powerRow'), strips: document.querySelector('.sb-strips'),
     autoBtn: $('autoBtn'), allyBtn: $('allyBtn'), giveBtn: $('giveBtn'), returnBtn: $('returnBtn'), autoLabel: document.querySelector('#autoBtn small'), menuBtn: $('menuBtn'), clock: $('clock'),
     eva: $('eva'), selbar: $('selbar'), selName: $('selName'), selHp: $('selHp'), selBtns: $('selBtns'),
@@ -84,9 +84,10 @@
   }
   hooks.gameOver = (won) => {
     const rp = Replay.finish();   // (the recording, kept for Save replay)
-    Report.end(won);
+    const how = G.over.how;
+    if (how === 'pt') Report.quit(); else Report.end(won);   // (a playtest battle ended early: reported as quit, see endPtBtn)
     if (mission) { SaveGame.clear(); mission = false; }
-    const vs = online, how = G.over.how;
+    const vs = online;
     const ending = how === 'quit' ? (won ? ' · they surrendered' : ' · you surrendered') : how === 'left' ? (won ? ' · they left' : ' · you left') : how === 'out' ? ' · your side was beaten' : '';
     setTimeout(async () => {
       G.paused = true;
@@ -99,7 +100,8 @@
       const box = extra.length ? document.createElement('div') : null;
       if (box) box.append(...extra);
       Debrief.open(won, {
-        difficulty: vs && vs.spec ? 'Watched online · ' + G.teams.filter((t) => t.ally === G.over.winner).map((t) => t.name || (t.isAI ? 'Computer' : 'Commander')).join(' & ') + ' won' : vs ? 'Online vs ' + vs.opponent + ending : G.spectate ? 'AI vs AI · ' + FACTIONS[G.teams.find((t) => t.ally === G.over.winner).faction].name + ' won' : DIFFICULTY[diffKey].label,
+        difficulty: vs && vs.spec ? 'Watched online · ' + G.teams.filter((t) => t.ally === G.over.winner).map((t) => t.name || (t.isAI ? 'Computer' : 'Commander')).join(' & ') + ' won' : vs ? 'Online vs ' + vs.opponent + ending : G.spectate ? 'AI vs AI · ' + FACTIONS[G.teams.find((t) => t.ally === G.over.winner).faction].name + ' won' : DIFFICULTY[diffKey].label + (how === 'pt' ? ' · ended early for the playtest' : ''),
+        title: how === 'pt' ? 'Battle ended (playtest)' : null,
         // a win against the computer goes on the leaderboard: a 1 v 1 skirmish, or two-player online co-op (its own
         // board, scored as a team; three-player co-op has none yet)
         extra: box,
@@ -107,7 +109,7 @@
         onRematch: vs ? () => { Net.rematch(); startGame(); showMenu('start'); Online.open(faction); } : G.spectate ? () => { endPlace(); startWatch(); hideMenu(); } : () => { endPlace(); startMission(); hideMenu(); },
         onNew: () => { if (vs) { Net.leave(); startGame(); } showMenu('start'); },
       });
-      Sound.say(won ? 'Mission accomplished' : 'Mission failed');
+      if (how !== 'pt') Sound.say(won ? 'Mission accomplished' : 'Mission failed');
     }, 2200);
   };
   // Battle sounds are louder on screen, fade with distance and pan left or right.
@@ -618,7 +620,7 @@
     if (mission && G && !G.over && !Net.role) return SaveGame.save(saveView()).then(showContinue);
   }
   setInterval(() => { if (G && !G.paused) autosave(); }, 120 * 1000);
-  const sideName = (f) => (f === 'allies' ? 'Allies' : 'Soviets');
+  const sideName = (f) => factionName(f);
   const saveLine = (m) => `${sideName(m.faction)} vs ${sideName(m.foe)} · ${DIFFICULTY[m.diffKey] ? DIFFICULTY[m.diffKey].label : ''} · ${fmt(m.t)}`;
   let autoEntry = null;   // the autosave Continue picks up: { slot, meta, where }
   function showContinue() {
@@ -674,6 +676,27 @@
       const y = y0 - i * 3;
       g.fillStyle = '#000'; g.fillRect(x - 3, y - 1, 7, 4);
       g.fillStyle = '#ffd65a'; g.fillRect(x, y - 1, 1, 1); g.fillRect(x - 1, y, 3, 1); g.fillRect(x - 2, y + 1, 2, 1); g.fillRect(x + 1, y + 1, 2, 1);
+    }
+  }
+  // "Crew 3/3: Veteran, Rookie, Rookie" (the selection's name line)
+  const crewLine = (b) => { const c = crewOf(b).sort((p, q) => p.id - q.id); return `Crew ${c.length}/${b.def.crew.n}` + (c.length ? ': ' + c.map((u) => VET.names[u.rank || 0] || 'Rookie').join(', ') : ''); };
+  // A crewed post selected (world.js crewed posts, the Rebels' Rocket Emplacement): under it, one plate per crew place, lit while
+  // that soldier is there, with his rank (gold chevrons, a star for elite) and a small health line; an empty place is dark.
+  function drawCrew(g, b, bx) {
+    const crew = crewOf(b).sort((p, q) => p.id - q.id), n = Math.max(b.def.crew.n, crew.length), W = 9, gap = 2;
+    const x0 = Math.round((bx[0] + bx[2]) / 2 - (n * W + (n - 1) * gap) / 2), y0 = Math.round(bx[3] + 3);
+    for (let i = 0; i < n; i++) {
+      const u = crew[i], x = x0 + i * (W + gap);
+      g.fillStyle = '#000'; g.fillRect(x - 1, y0 - 1, W + 2, 12);
+      g.fillStyle = u ? '#4a5a34' : '#2a2a2a'; g.fillRect(x, y0, W, 10);
+      if (!u) continue;
+      g.fillStyle = '#d8cfa8'; g.fillRect(x + 3, y0 + 1, 3, 2); g.fillRect(x + 2, y0 + 3, 5, 3);   // (a little soldier)
+      const r = u.rank || 0;
+      g.fillStyle = '#ffd65a';
+      if (r >= VET.at.length) { g.fillRect(x + 2, y0 + 7, 5, 1); g.fillRect(x + 4, y0 + 6, 1, 3); }
+      else for (let k = 0; k < r; k++) g.fillRect(x + 1 + k * 2, y0 + 7, 1, 2);
+      const f = u.hp / u.maxHp;
+      g.fillStyle = f > 0.5 ? '#3ed04a' : f > 0.25 ? '#e8d23a' : '#e03a2a'; g.fillRect(x, y0 + 10, Math.max(1, Math.round(W * f)), 1);
     }
   }
   // Repair or Sell mode (computers, PC test build): the structure under the pointer outlined, yellow (repair), red (sell)
@@ -876,6 +899,8 @@ function draw() {
     // chunks that hide ground behind them (occ) are kept to be drawn again over the units and trees behind them.
     const warp = hillWarp(v, vx, vy);
     let ores = null, occs = null, drawCh = null;
+    if (typeof tpackV10NewFrame === 'function' && typeof V10_V11 !== 'undefined' && V10_V11) tpackV10NewFrame();   // (V11: the resource tiles' frame)
+    GLR.screenK = z * DPR; GLR.zoomNow = z; GLR.dprNow = DPR;   // (gl.js V11: the screen's pixels a view pixel, for a frame of the screen's own size)
     const glGround = GLR.ground(v, vx, vy, VW, VH, sx, sy, sw, sh);   // gl.js: the ground drawn by WebGL (stage 1), or false
     if (glGround) {
       // gl.js: from here to the end of the list, what is drawn into the view is recorded into WebGL (over its ground, in
@@ -960,13 +985,31 @@ function draw() {
         wallsHere.push({ kind: 'wall', c, cx, cy, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, id, mask, gm, open, col: tm ? tm.pal.main : '#888', hurt: G.wallHp[c] < d.hp / 2 });
       }
     }
+    // Painted bridges over the painted ones (models.js bridgeSprite; not a span that is down).
+    // (V11 Phase 4A, Copper Bluffs: the modular bridge, tpack.js tpackV11Bridge: `under` here, its near parapet's strips into the list)
+    const v11Rails = [], v11B = typeof tpackV11BridgeFor === 'function' && tpackV11BridgeFor(G.mapId);
+    if (typeof bridgeSprite === 'function' || v11B) (G.bridges || []).forEach((b, bi) => {   // (this build: no generic bridge picture; Copper Bluffs' V11 bridge)
+      if ((G.spans || []).some((s) => s.bi === bi && !s.alive)) return;
+      const b11 = v11B ? tpackV11Bridge(b) : null;
+      // (V12 Phase 1: with the V11 bridge, never the generic picture while its sheet loads (that fetched 6 MB for nothing);
+      // only if the sheet failed to load)
+      const sp = b11 ? b11.under : v11B && !(typeof V11B_FAIL !== 'undefined' && V11B_FAIL) ? null : typeof bridgeSprite === 'function' ? bridgeSprite(b) : null; if (!sp) return;
+      if (b11) { sp.at = b11.at; for (const r of b11.strips) v11Rails.push(r); }
+      if (sp.at.x > ox + bw + 400 || sp.at.y > oy + bh + 400 || Math.max(b.a.x, b.b.x) < ox - 400 || Math.max(b.a.y, b.b.y) < oy - 400) return;
+      if (glRec) GLR.listDepth(Math.max(viewDepth(b.a.x, b.a.y), viewDepth(b.b.x, b.b.y)) + b.w);   // (its nearest end: never hidden by the bank)
+      { const up = v.upright; v.upright = true; blit(v, sp, sp.at.x, sp.at.y, false); v.upright = up; }   // (a picture that stands upright, as the list's are)
+      if (glRec) GLR.listDepth(null);
+    });
     // Destroyed bridge spans: water and broken ends over the painted bridge (art.js spanRuin).
     for (const s of G.spans || []) if (!s.alive && s.x > ox - 400 && s.x < ox + bw + 400 && s.y > oy - 400 && s.y < oy + bh + 400) { const p = spanRuin(s); v.drawImage(p.c, p.x, p.y); }
     const x0 = ox - 80, y0 = oy - 80, x1 = ox + bw + 80, y1 = oy + bh + 80;
     const inView = (e) => e.x > x0 && e.x < x1 && e.y > y0 && e.y < y1 && onScr(e.x, e.y);
+    lap('gnd'); if (typeof lowVegDraw === 'function') lowVegDraw(v, ox - 20, oy - 4, ox + bw + 20, oy + bh + 40, (x, y) => onScr(x, y, 30, 20, 40), vx, vy, VW, VH);   // V7 undergrowth (art.js): over the ground, under bodies, wrecks, trees and units
+    lap('low');   // (V7: its own part of the frame's time, art.js drawParts)
     for (const fx of G.effects) if ((fx.type === 'husk' || fx.type === 'corpse') && fx.t >= 0 && onScr(fx.x, fx.y)) { if (glRec) GLR.listDepth(viewDepth(fx.x, fx.y) + 10 + craterSink(fx.x, fx.y)); onHill(v, fx.x, fx.y, () => drawEffect(v, fx)); }
     if (glRec) GLR.listDepth(null);
     const treeShows = (x, y) => onScr(x, y, 60, 30, 90);
+    if (glRec && typeof groundProps === 'function') groundProps(v, x0, y0, x1, y1, (x, y) => onScr(x, y, 12, 12, 12), cam.z);   // grass, shrubs and stones in 3D (vox3d.js)
     lap('gnd');   // the ground, ore, walls' list, wrecks and bodies
     let trees = DIAG.flags.noveg ? [] : treesInView(v, ox - 20, oy - 4, ox + bw + 20, oy + bh + 40, treeShows, true);   // (diag.js noveg: none drawn)   // swaying in the wind, burning (art.js): sorted in with the units below
     if (past && !DIAG.flags.noveg) for (const t of rimInView(v, ox - 20, oy - 4, ox + bw + 20, oy + bh + 40, treeShows, true)) trees.push(t);   // the woods past the map's edge
@@ -988,9 +1031,12 @@ function draw() {
     }
     // Village houses on explored ground (world.js genVillage), sorted in with everything else.
     for (const t of trees) ground.push(t);
+    for (const r of (G.ground && G.ground.rocks) || []) if (inView(r) && G.seen[cellOfPos(r.x, r.y)]) ground.push(r);   // painted rock piles (models.js ROCK_PICS)
     for (const w of wallsHere) ground.push(w);
     for (const h of G.houses || []) if (h.alive && houseSeen(h) && h.x > x0 - 60 && h.x < x1 + 60 && h.y > y0 - 60 && h.y < y1 + 120) ground.push(h);
     for (const p of G.props || []) if (inView(p) && G.seen[cellOfPos(p.x, p.y)]) ground.push(p);
+    for (const r of v11Rails) ground.push(r);   // (V11 Phase 4A: the bridge's near parapet, in strips)
+    for (const h of G.hulks || []) if (h.alive && inView(h) && G.seen[cellOfPos(h.x, h.y)]) ground.push(h);
     // Structures coming down (world.js fallDown), sorted in as the structure was.
     for (const fx of G.effects) if (fx.type === 'fall' && fx.t >= 0 && inView(fx) && G.seen[cellOfPos(fx.x, fx.y)]) ground.push({ kind: 'fall', fx, cx: fx.cx, cy: fx.cy, w: fx.w, h: fx.h, x: fx.x, y: fx.y });
     lap('list');
@@ -1048,10 +1094,12 @@ function draw() {
       else if (e.kind === 'house') { drawHouse(v, e); lap('bld'); DP.nBld++; }
       else if (e.kind === 'fall') { drawFall(v, e.fx); lap('bld'); }
       else if (e.kind === 'prop') { drawProp(v, e); lap('misc'); }
+      else if (e.kind === 'rockpic') { blit(v, e.v9 && typeof tpackV9Sprite === 'function' && tpackV9Sprite(e.v, e.sc) || e.b6 && typeof tpackV9Cat === 'function' && tpackV9For(G.mapId) && tpackV9Cat('R') && tpackV9Sprite(tpackV9Kind('R')[e.v % 4], Math.min(0.8, e.sc * 1.6)) || e.b6 && typeof tpackV6Sprite === 'function' && tpackV6Sprite('boulders', e.v, e.sc, e.flip) || e.ab6 && typeof tpackV6Sprite === 'function' && tpackV6Sprite('abut', e.v, e.sc, e.flip) || (e.b5 && typeof tpackBoulder === 'function' ? tpackBoulder(e.v, e.sc, e.flip) : e.flip && typeof tpackRockFlip === 'function' ? tpackRockFlip(e.v, e.sc) : rockSprite(e.v, e.sc)), e.x, e.y, false); lap('misc'); }
       else if (e.kind === 'folk') { drawFolk(v, e.v); lap('misc'); }
       else if (e.kind === 'hen') { drawHen(v, e.v); lap('misc'); }
       else if (e.kind === 'wall') { drawWallIso(v, e); lap('bld'); }
       else if (e.kind === 'cliff') { drawCliff(v, e); lap('bld'); }
+      else if (e.kind === 'hulk') { drawHulk(v, e); lap('unit'); }   // (rank.js: an abandoned vehicle)
       else { drawUnit(v, e, G.t); lap('unit'); DP.nUnit++; }
     };
     // On the raised ground, a chunk that hides ground behind it (occs) is drawn again just before the first thing standing
@@ -1073,13 +1121,20 @@ function draw() {
     // gl.js (stage 2): with the ground in WebGL, the list's pictures become WebGL quads (in this order, each tested against
     // the ground's depth at its base, so a hill hides what stands behind it: no reHill), the rest drawn on a layer above.
     const glList = glRec, lv = v;
+    // (a tree's depth margin: room below its foot for its painted shadow, which the ground just in front cut off along a straight
+    // line (the shadow seam); V11 Phase 3, Copper Bluffs: 32, else 14 as before)
+    const treeDM = typeof tpackV11P3 === 'function' && tpackV11P3(G.mapId) ? 32 : 14;
     // Crags with WebGL: a run of them in the list is drawn in screen px from one transform change (look.js drawCliffAt).
     const fastCliff = glList && !occs, WM = fastCliff ? lv.getTransform() : null;
     let scr = false, scrUp = false;
     const toList = () => { if (scr) { lv.setTransform(WM); lv.upright = scrUp; scr = false; } };
     for (const e of ground) {
       if (occs) { while (oi < occs.length && occs[oi].key - 6 <= e._key) reHill(occs[oi++]); drawn.push(drawnBox(e)); }
-      if (glList) GLR.listDepth(e._key + (big(e) ? 2 : e.kind === 'tree' ? 14 : e.kind === 'cliff' ? 16 : e.kind === 'unit' && e.def.naval ? 10 + e.def.size.len : 10 + craterSink(...hillAt(e))));   // (a ship reaches its length toward the camera from its middle: tested against the water that far in front, its near end was cut off)
+      if (e.kind === 'brail') {   // (V11 Phase 4A: a strip of the bridge's near parapet, at the bridge's depth: the bank never cuts it)
+        toList(); if (glList) GLR.listDepth(e._key + 60);
+        const up = lv.upright; lv.upright = true; blit(lv, e.sp, e.at.x, e.at.y, false); lv.upright = up; continue;
+      }
+      if (glList) GLR.listDepth(e._key + (big(e) ? 2 : e.kind === 'tree' ? treeDM : e.kind === 'cliff' ? 16 : e.kind === 'unit' && e.def.naval ? 10 + e.def.size.len : 10 + craterSink(...hillAt(e))));   // (a ship reaches its length toward the camera from its middle: tested against the water that far in front, its near end was cut off)
       if (fastCliff && e.kind === 'cliff') {
         if (!scr) { scrUp = lv.upright; lv.upright = false; lv.setTransform(1, 0, 0, 1, 0, 0); scr = true; }
         drawCliffAt(lv, e, WM); lap('bld'); continue;
@@ -1168,8 +1223,13 @@ function draw() {
         v.fillStyle = '#ff9a2a'; v.fillRect(Math.round(p.x - ca * 4), Math.round(p.y - sa * 4), 1, 1);
       }
     }
+    // (Round 16 test flag ?smoke=N, private: at most about N smoke puffs drawn on screen, every k-th kept; only what is drawn,
+    // the battle's effects are unchanged. Off without the flag.)
+    let smokeK = 1, smokeI = 0;
+    if (PERF_SMOKE) { let n = 0; for (const fx of G.effects) if (fx.type === 'smoke' && fx.t >= 0 && fx.x > x0 && fx.x < x1 && fx.y > y0 && fx.y < y1) n++; smokeK = Math.max(1, Math.ceil(n / PERF_SMOKE)); }
     for (const fx of DIAG.flags.nofx ? [] : G.effects) {   // (diag.js nofx: effects not drawn)
-      if (!(fx.t >= 0 && fx.type !== 'husk' && fx.type !== 'corpse' && fx.type !== 'fall' && fx.type !== 'ordAtk' && fx.x > x0 && fx.x < x1 && fx.y > y0 && fx.y < y1 && fxShows(fx))) continue;
+      if (!(fx.t >= 0 && fx.type !== 'husk' && fx.type !== 'corpse' && fx.type !== 'fall' && fx.type !== 'ordAtk' && fx.type !== 'warn' && fx.x > x0 && fx.x < x1 && fx.y > y0 && fx.y < y1 && fxShows(fx))) continue;
+      if (smokeK > 1 && fx.type === 'smoke' && (smokeI++ % smokeK)) continue;
       DP.nFx++;
       // Up in the air (rising smoke and flames, world.js updateEffects): drawn that high straight up the screen; and on the
       // raised ground (look.js gLift; a tracer's or bolt's far end by the ground there).
@@ -1206,7 +1266,8 @@ function draw() {
       if (fixMode) fixPreview(v); else if (fixLabel && !fixLabel.hidden) fixTag(null);
       // Attack confirmations (PC test build): over the units, with the selection brackets, so the target's sprite never hides them.
       for (const fx of G.effects) {
-        if (fx.type !== 'ordAtk' || !(fx.t >= 0) || fx.x < x0 || fx.x > x1 || fx.y < y0 || fx.y > y1) continue;
+        // (and General Rank's cues, rank.js genWarn: wide rings on the ground the raised tiles would otherwise cover; their size reaches past the view's edge)
+        if ((fx.type !== 'ordAtk' && fx.type !== 'warn') || !(fx.t >= 0) || fx.x < x0 - (fx.r || fx.len || 0) || fx.x > x1 + (fx.r || fx.len || 0) || fx.y < y0 - (fx.r || fx.len || 0) || fx.y > y1 + (fx.r || fx.len || 0)) continue;
         v.setTransform(VIEW.c, VIEW.s * VIEW.F, -VIEW.s, VIEW.c * VIEW.F, -vx, -vy);
         const gx = fx.x, gy = fx.y, L = gLift(gx, gy);
         if (L) [fx.x, fx.y] = liftPt(gx, gy, L);
@@ -1217,14 +1278,16 @@ function draw() {
       const selSet = new Set(G.selection), visK = UNITVIS.infK();   // (a big selection: includes() for every thing in view added up; visK: soldiers' drawn size)
       // (one pass over the things: the research, capture and PRIMARY bars below are picked out here and drawn after, in
       // the same order as before, when each had a pass of its own)
-      const rs = G.teams[G.me].research, techs = [], caps = [], prims = [];
+      const labs = labsOf(G.teams[G.me]), techs = [], caps = [], prims = [], incs = [], sigs = [];
       for (const e of G.entities) {
         if (!inView(e) || !visibleToPlayer(e)) continue;
         if (e.kind === 'bld' && e.alive) {
-          if (rs && e.type === 'tech' && e.team === G.me && e.buildT >= 1) techs.push(e);
+          if (labs[e.id] && e.team === G.me && e.buildT >= 1) techs.push(e);
           if (e.capture > 0) caps.push(e);
           if (e.primary && e.team === G.me) prims.push(e);
+          if (e.def.income && e.team === G.me && e.buildT >= 1) incs.push(e);   // (round 17: income.js incLabel)
         }
+        if (e.type === 'sigop' && e.team === G.me && e.sig && e.sig.st !== 'off') sigs.push(e);
         const sel = selSet.has(e);
         const recent = G.t - e.hitT < 3;
         if (e.rank && e.kind === 'unit') drawRank(v, e);
@@ -1234,6 +1297,7 @@ function draw() {
           if (sel) brackets(v, ...bx);
           if (sel && e.team === G.me && e.rally && e.exitCell !== undefined) { toWorld(); drawRally(v, e, e.rally); onView(); }
           drawHealth(v, e, (bx[0] + bx[2]) / 2, bx[1] - 6, Math.min(48, e.w * CELL - 8));
+          if (sel && e.def.crew && alliedSides(e.team, G.me)) drawCrew(v, e, bx);
         } else {
           const inf = e.cls === 'inf', ik = inf ? visK : 1, r = inf ? Math.round(e.def.r * INF_SCALE * ik) + 2 : e.def.r + 2, [xx, yy] = unitSpot(e, inf ? 8 * INF_SCALE * ik : 3);   // (brackets round what is drawn)
           if (sel) brackets(v, xx - r, yy - r - (inf ? 3 : 0), xx + r, yy + r + (inf ? 2 : 0));
@@ -1241,8 +1305,9 @@ function draw() {
         }
       }
 
-      // Research under way: a bar under each of this side's Tech Centers.
+      // Research under way: a bar under each of this side's buildings doing it.
       for (const e of techs) {
+        const rs = labs[e.id];
         const [tx, ty] = toView(...hillPt(e.cx * CELL + e.w * CELL / 2, e.cy * CELL + e.h * CELL - 3));
         v.fillStyle = 'rgba(0,0,0,0.7)'; v.fillRect(tx - 21, ty - 3, 42, 6);
         v.fillStyle = rs.stalled ? '#c98a2a' : '#5ab0ff'; v.fillRect(tx - 20, ty - 2, 40 * rs.progress, 4);
@@ -1260,6 +1325,27 @@ function draw() {
         v.font = 'bold 7px monospace'; v.textAlign = 'center'; v.textBaseline = 'middle';
         v.fillStyle = 'rgba(0,0,0,0.65)'; v.fillRect(tx - 18, ty - 4.5, 36, 9);
         v.fillStyle = '#f2d24a'; v.fillText('PRIMARY', tx, ty + 0.5);
+      }
+      // Secondary income (round 17, income.js): a gunmetal plate under each of this side's income structures, its next payout or
+      // state; and over each Signals Operator setting up (amber) or on the air (green), a small mast mark. Owner only.
+      for (const e of incs) {
+        const L = incLabel(e);
+        if (!L) continue;
+        const [tx, ty] = toView(...hillPt(e.cx * CELL + e.w * CELL / 2, e.cy * CELL + e.h * CELL - 3));
+        v.font = 'bold 7px monospace'; v.textAlign = 'center'; v.textBaseline = 'middle';
+        const w = Math.max(v.measureText(L.main).width, L.sub ? v.measureText(L.sub).width : 0) + 8, h = L.sub ? 18 : 10, y0 = ty + 2;
+        v.fillStyle = 'rgba(24,28,32,0.86)'; v.fillRect(tx - w / 2, y0, w, h);
+        v.strokeStyle = '#59646c'; v.lineWidth = 1; v.strokeRect(tx - w / 2 + 0.5, y0 + 0.5, w - 1, h - 1);
+        v.fillStyle = L.col; v.fillText(L.main, tx, y0 + 5.5);
+        if (L.sub) { v.fillStyle = '#9be36b'; v.fillText(L.sub, tx, y0 + 13.5); }
+      }
+      for (const e of sigs) {
+        const [ux, uy] = unitSpot(e, 8 * INF_SCALE * visK), on = e.sig.st === 'on', x = Math.round(ux + 5), y = Math.round(uy - 12);
+        v.fillStyle = 'rgba(0,0,0,0.7)'; v.fillRect(x - 3, y - 4, 7, 9);
+        v.fillStyle = on ? '#7dff6a' : '#ffb02e';
+        v.fillRect(x, y - 2, 1, 6); v.fillRect(x - 2, y + 3, 5, 1);   // a mast on its base
+        if (on ? Math.floor(G.t * 2) % 2 : true) { v.fillRect(x - 2, y - 3, 1, 2); v.fillRect(x + 2, y - 3, 1, 2); }   // its signal, blinking on the air
+        else { v.fillRect(x - 1, y - 3, 3, 1); }
       }
       // Kill bounties (world.js bountyText): "+$n" in green, rising and fading over 1.6 s, upright on screen.
       for (const c of CASH_FX) {
@@ -1448,8 +1534,9 @@ function draw() {
   let radarT = 0;
   // The radar needs a working Radar Dome: none built shows a blank screen, low power takes it
   // offline. Without it the minimap shows static and cannot be used to move the camera.
+  // (The Rebels: a Radar Truck instead, world.js hasRadar; losing the last one takes the radar off, a new one brings it back.)
   const radarDome = () => G.entities.some((e) => e.alive && e.kind === 'bld' && e.team === G.me && e.type === 'dome' && e.buildT >= 1 && e.sellT <= 0);
-  const radarOn = () => !!G && ((radarDome() && !G.teams[G.me].low) || G.seen !== G.fog[G.me]);   // (map view, below: the radar works without a dome)
+  const radarOn = () => !!G && (hasRadar(G.teams[G.me]) || G.seen !== G.fog[G.me]);   // (map view, below: the radar works without a dome)
   let radarWas = null, radarNoise = null;
   // Minimap units: at least MM_DOT screen points across with a dark edge, in a vivid form of their side's colour,
   // so they show on snow, rock and sand alike.
@@ -1461,7 +1548,8 @@ function draw() {
     const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
     const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
     const h = d === 0 ? 0 : mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
-    vivid.set(hex, c = `hsl(${Math.round(h * 60)},100%,60%)`);
+    // (a near-neutral colour stays neutral: the Rebels' ivory teammate white, their slate one grey; made vivid, ivory turned ore yellow)
+    vivid.set(hex, c = d < 0.12 ? (mx > 0.82 ? '#f2f2ee' : '#9aa0a8') : `hsl(${Math.round(h * 60)},100%,60%)`);
     return c;
   }
   function drawRadar(dt) {
@@ -1511,7 +1599,7 @@ function draw() {
       if (e.kind === 'bld' || !visibleToPlayer(e)) continue;
       const x = Math.round(e.x / CELL * k - dot / 2), y = Math.round(e.y / CELL * k - dot / 2);
       rctx.fillStyle = 'rgba(0,0,0,0.85)'; rctx.fillRect(x - edge, y - edge, dot + 2 * edge, dot + 2 * edge);
-      rctx.fillStyle = vividOf(G.teams[e.team].pal.light); rctx.fillRect(x, y, dot, dot);
+      rctx.fillStyle = G.teams[e.team].pal.mini || vividOf(G.teams[e.team].pal.light); rctx.fillRect(x, y, dot, dot);   // (mini: a palette's own minimap colour, kept as it is)
     }
     rctx.drawImage(shroudCanvas, 0, 0, Wr, Hr);
     Chat.drawRadar(rctx, Wr / WORLD, DPR);   // allies' map pings (chat.js)
@@ -1626,7 +1714,7 @@ function draw() {
         eva('Structure sold'); Sound.play('sell'); setFix(null); return;
       }
       sellArmed = b; fixSellAt = now; selSig = '';
-      evaCalm(`Click the ${b.def.name} again to sell it for $${sellValue(b)}`, 3);
+      evaCalm(`Click the ${nameOf(b.type, b.faction)} again to sell it for $${sellValue(b)}`, 3);
     } };
   }
   const WALL_SELL_GAP = 600;   // ms: a second tap on your own wall sooner than this is part of a double tap, not a confirmation
@@ -1696,6 +1784,12 @@ function draw() {
     }
     // A village house under the tap: infantry selected go in (if it is free or yours); your own garrison is selected
     // with nothing else to do; an enemy's is attacked.
+    // An abandoned vehicle under the tap (rank.js, Vehicle Seizure) with Salvagers selected: they go and claim it.
+    const hk = !e && typeof hulkAt === 'function' && hulkAt(w.x, w.y);
+    if (hk && G.seen[cellOfPos(hk.x, hk.y)]) {
+      const sv = mine.filter((u) => u.def.seize);
+      if (sv.length) return act('move', () => { commandSeize(sv, hk.id); marker(hk.x, hk.y, '#ebc878'); Sound.ack('inf'); });
+    }
     const hh = !e && (houseAt(w.x, w.y) || houseAt(w.x, w.y + CELL * 0.8));
     if (hh && houseSeen(hh)) {
       const inf = mine.filter((u) => canGarrison(u) && u.inHouse !== hh);
@@ -1728,10 +1822,14 @@ function draw() {
       if (e.kind === 'bld' && e.type === 'refinery' && mine.length && mine.every((u) => u.def.harvester)) {
         return act('move', () => { for (const u of mine) { u.hs = 'return'; u.dest = null; } marker(e.x, e.y, '#3ed04a'); });
       }
+      // Infantry or light vehicles selected and your own Route Post tapped (Rebels, PROTOTYPE): into the route (world.js commandRoute).
+      const via = e.kind === 'bld' && e.def.route ? mine.filter(routeUnit) : [];
+      if (via.length) return act('move', () => { commandRoute(via, e); marker(e.x, e.y, '#3ed04a'); Sound.ack(via[0].cls === 'inf' ? 'inf' : 'veh'); });
       // Damaged vehicles selected and your own Service Depot tapped: off for repairs.
       const fix = e.kind === 'bld' && e.def.depot ? mine.filter((u) => canService(u) && u.hp < u.maxHp) : [];
       if (fix.length) return act('move', () => { commandRepair(fix, e); marker(e.x, e.y, '#3ed04a'); Sound.ack('veh'); });
       return act('arrow', () => {
+        if (e.kind === 'bld' && e.def.route) evaCalm(routeStatus(G.teams[G.me], e), 3);   // (Rebels, PROTOTYPE: the route's state)
         const now = performance.now();
         const dbl = lastTap && now - lastTap.t < 350 && lastTap.type === e.type;
         lastTap = { t: now, type: e.type };
@@ -1942,7 +2040,7 @@ function draw() {
   function beginRally(b) {
     endFix();
     G.place = { rally: b };
-    ui.placeText.textContent = `${isTouch ? 'Tap' : 'Click'} where new units from this ${b.def.name} should go`;
+    ui.placeText.textContent = `${isTouch ? 'Tap' : 'Click'} where new units from this ${nameOf(b.type, b.faction)} should go`;
     ui.placeOk.hidden = true;
     ui.placebar.hidden = false;
   }
@@ -2416,7 +2514,7 @@ function draw() {
   const UNIT_ORDER = ['infantry', 'vehicle', 'heli', 'jet', 'naval'];
   function stripTypes(team, side) {
     if (side === 'L') {
-      const powers = (hasBuilt(team, 'airfield') ? Object.keys(POWERS).filter((k) => hasPower(team, k)).map((k) => 'pw:' + k) : [])   // (Close Air Support once researched)
+      const powers = Object.keys(POWERS).filter((k) => hasPower(team, k) && powerBase(team, k)).map((k) => 'pw:' + k)   // (each from its own building; General Rank: once bought, rank.js)
         .concat(unitsOf(team.id).some((u) => u.def.lift) ? ['as:assault'] : []);   // Air Assault: once the side has a transport helicopter
       // (a queued structure stays on the list after a building it needs is lost, so it can be placed or cancelled)
       const q = team.queues.structure, qd = team.queues.defense;
@@ -2444,7 +2542,7 @@ function draw() {
     const units = stripTypes(team, 'R');
     if (t === 'infantry') return units.filter((k) => UNIT_DEFS[k].cat === 'infantry');
     const veh = units.filter((k) => VEH_CATS.includes(UNIT_DEFS[k].cat)), out = [];
-    for (const p of [...new Set(veh.map((k) => UNIT_DEFS[k].producer))]) out.push('hd:' + ((BUILD_DEFS[p] && BUILD_DEFS[p].name) || p), ...veh.filter((k) => UNIT_DEFS[k].producer === p));
+    for (const p of [...new Set(veh.map((k) => UNIT_DEFS[k].producer))]) out.push('hd:' + ((BUILD_DEFS[p] && nameOf(p, team.faction)) || p), ...veh.filter((k) => UNIT_DEFS[k].producer === p));
     return out;
   }
   const tabEmpty = (team, t) => (t === 'infantry' ? 'Build a Barracks' : t === 'vehicles' ? 'Build a War Factory' : hasBuilt(team, 'cy') ? 'Nothing to build yet' : 'Construction Yard lost');
@@ -2496,6 +2594,14 @@ function draw() {
     bomb: ['Bombers drop a line of heavy bombs across the target.', 'A spot on the map: anything under the line is hit.'],
     cas: ['Ground-attack planes fire missiles and cannon at enemy vehicles.', 'Enemy vehicles round the spot you pick.'],
     assault: ['Transport helicopters fly idle infantry from a Barracks into battle.', 'The spot where the troops should land.'],
+    barrage: ['After a 3 s warning, artillery shells fall across the marked area.', 'Any spot: everything in the ring is hit, yours too if hostile fire reaches it.'],
+    saturate: ['After a 5 s warning, a long barrage falls on a wide area for 20 s.', 'Any spot: the ring shows where.'],
+    erepair: ['Your vehicles in the area mend over 6 s.', 'Your own vehicles round the spot.'],
+    fieldshop: ['Your vehicles in the area mend 30% over 15 s.', 'Your own vehicles round the spot.'],
+    suppress: ['After a 3 s warning, enemy defences in the area stop firing for 12 s.', 'Enemy defences you know of round the spot.'],
+    tunnel: ['Militia come up out of a Route Post after its 2.2 s cue. Uses the route\'s recharge.', 'One of your Route Posts.'],
+    fwdexit: ['Opens a temporary Route Post exit for 45 s: route transfers come out there.', 'Ground you have uncovered, away from enemy structures.'],
+    screen: ['Hides up to 4 of your units near the spot for 5 s, until they fire.', 'Your own units round the spot.'],
   };
   let powerPins = [];
   try { const v = JSON.parse(localStorage.getItem(PIN_KEY) || '[]'); if (Array.isArray(v)) powerPins = v.filter((k) => typeof k === 'string').slice(0, TRAY_SLOTS - 1); } catch (_) {}
@@ -2521,9 +2627,11 @@ function draw() {
     }
     const key = type.slice(3), d = POWERS[key];
     if (!d) return null;
-    const [does, aim] = POWER_TIP[key] || [d.does || '', d.target || ''];   // (a power without words here may bring its own)
-    if (!hasBuilt(team, 'airfield')) return [d.name, does, aim, 'Needs an Airfield', false];
-    if (!hasPower(team, key)) return [d.name, does, aim, 'Needs its upgrade at the Tech Center', false];
+    let [does, aim] = POWER_TIP[key] || [d.does || '', d.target || ''];   // (a power without words here may bring its own)
+    if (key === 'para') does += ` Your drop: ${paraDropText(team)}.`;   // (now → after the next tier)   // (the real count: tiers and the Airborne division, rank.js)
+    if (!powerBase(team, key)) return [d.name, does, aim, powerNeeds(key) === 'route' ? 'Needs a linked pair of Route Posts' : `Needs ${nameOf(powerNeeds(key), team.faction)}`, false];
+    if (!hasPower(team, key)) return [d.name, does, aim, genActive(team) && genPowerNode(team, key) ? 'Unlock it with a General Rank point' : 'Needs its upgrade', false];
+    if (key === 'tunnel' && G.t < routeOf(team).ready) return [d.name, does, aim, `Route recharging: ${Math.ceil(routeOf(team).ready - G.t)} s`, false];
     if (powerReady(team, key)) return [d.name, does, aim, 'Ready: click, then pick the spot', true];
     const pen = (team.powerPen && team.powerPen[key]) || 0, full = d.charge + pen, have = Math.max(0, (team.powers[key] || 0) + pen);
     const left = Math.max(0, Math.ceil((full - have) / (team.low ? 0.5 : 1)));
@@ -2657,8 +2765,9 @@ function draw() {
       const as = type.startsWith('as:'), pw = type.startsWith('pw:') || as, wl = type.startsWith('wl:'), d = as ? ASSAULT : pw ? POWERS[type.slice(3)] : wl ? WALLS[type.slice(3)] : defOf(type);
       const btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'cameo'; btn.dataset.type = type;
-      btn.title = pw ? d.name : `${d.name}: $${d.cost}`;
-      btn.innerHTML = `<img alt="" src="${(el === ui.tabGrid ? tabCameoURL : cameoURL)(type, team.faction, team.variant)}"><span class="nm">${d.name}</span><span class="cost">${pw ? '' : '$' + d.cost}</span><span class="clock"></span><span class="st"></span><span class="ct"></span>`;
+      const nm = pw || wl ? d.name : nameOf(type, team.faction);   // (a faction's own name: the Rebels' Vehicle Works)
+      btn.title = pw ? nm : `${nm}: $${d.cost}`;
+      btn.innerHTML = `<img alt="" src="${(el === ui.tabGrid ? tabCameoURL : cameoURL)(type, team.faction, team.variant)}"><span class="nm">${nm}</span><span class="cost">${pw ? '' : '$' + d.cost}</span><span class="clock"></span><span class="st"></span><span class="ct"></span>`;
       strip.appendChild(btn);
       cameoEls.set(type, { btn, clock: btn.querySelector('.clock'), st: btn.querySelector('.st'), ct: btn.querySelector('.ct') });
     }
@@ -2697,7 +2806,7 @@ function draw() {
     else if (res === 'busy') evaCalm('Unable to comply. Building in progress', 4);
     else if (res === 'busy-same') evaCalm('Building', 6);
     else if (res === 'full') evaCalm('Queue is full', 4);
-    else if (res === 'limit') evaCalm(`No more than ${UNIT_DEFS[type].max} ${UNIT_DEFS[type].name}s at a time`, 4);
+    else if (res === 'limit') evaCalm(UNIT_DEFS[type].signals ? `No more than ${UNIT_DEFS[type].max} Signals Operators for each Signals Bureau` : `No more than ${UNIT_DEFS[type].max} ${UNIT_DEFS[type].name}s at a time`, 4);
     else if (res === 'pads-full') evaCalm(UNIT_DEFS[type].producer === 'helipad' ? 'Helicopter Base full. Build another base' : 'Airfield full. Build another Airfield', 4);
     else if (res) eva(res);
     else if (!wasBusy) evaCalm(cat === 'infantry' ? 'Training' : 'Building', 6);
@@ -2750,8 +2859,8 @@ function draw() {
   });
   // The Auto Attack picker (team games): each enemy side by colour and name, only those whose base this
   // side has found (scouted) can be picked; "Nearest" leaves the choice to the units, as before.
-  const sideColour = (t) => FACTIONS[t.faction][t.variant === 2 ? 'alt2' : t.variant ? 'alt' : 'pal'].main;
-  const COLOUR_NAMES = { allies: ['blue', 'green', 'teal'], soviets: ['red', 'amber', 'purple'] };
+  const sideColour = (t) => FACTIONS[t.faction][t.variant === 3 ? 'alt3' : t.variant === 2 ? 'alt2' : t.variant ? 'alt' : 'pal'].main;
+  const COLOUR_NAMES = { allies: ['blue', 'green', 'teal', 'rose'], soviets: ['red', 'amber', 'purple'], rebels: ['teal', 'ivory', 'slate'] };
   const sideLabel = (t) => `${t.name || (t.isAI ? 'Computer' : 'Commander')} · ${FACTIONS[t.faction].name} (${COLOUR_NAMES[t.faction][t.variant | 0]})`;
   const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
   let pickerEl = null, aimWas = '';
@@ -2848,45 +2957,245 @@ function draw() {
     sendCredits(G.teams[G.me], +to, n);
     return true;
   }
-  // The Tech Center's upgrades (UPGRADES in data.js): a card listing this faction's, with Research / Cancel. One at a time per side.
-  let upEl = null, upSig = '';
-  function upFill() {
-    const me = G.teams[G.me], r = me.research, ids = Object.keys(UPGRADES).filter((k) => UPGRADES[k].factions.includes(me.faction));
-    const html = ids.map((k) => {
-      const u = UPGRADES[k], done = hasUpgrade(me, k), busy = r && r.id === k, desc = typeof u.desc === 'string' ? u.desc : u.desc[me.faction];
-      // Still locked: the tier before it, or the building it needs (Close Air Support needs an Airfield).
-      const lock = !done && !busy && (u.needs && !hasUpgrade(me, u.needs) ? `Needs ${UPGRADES[u.needs].name}` : u.req && !hasBuilt(me, u.req) ? `Needs an ${BUILD_DEFS[u.req].name}` : '');
-      const btn = done ? '<span class="up-done">Researched ✓</span>'
-        : busy ? `<span class="up-pct">${Math.floor(r.progress * 100)}%${r.stalled ? ' · on hold' : ''}</span><button type="button" class="pf-btn" data-cancel="${k}">Cancel</button>`
-        : lock ? `<span class="up-pct">${lock}</span>`
-        : `<button type="button" class="pf-btn" data-up="${k}"${r ? ' disabled' : ''}>${u.unlocks ? UNIT_DEFS[u.unlocks].name : u.name} · $${u.cost} · ${u.time} s</button>`;
-      return `<div class="up-item"><p class="up-name">${u.name}</p><p class="up-desc">${desc}</p><div class="up-row">${btn}</div></div>`;
-    }).join('') || '<p class="up-desc">No upgrades for this side yet.</p>';
-    if (html !== upSig) { upSig = html; upEl.querySelector('.up-list').innerHTML = html; }
+  // A building's research (UPGRADES in data.js, `at`). Round 13 (Taylor: the parchment card's colouring replaced): a panel in the HUD's
+  // dark gunmetal, like General Rank and the build sidebar, with the faction's accent kept to edges and the main action. Head: the
+  // building, what it is doing now, the credits, and Close (always in view). Under it a compact list (its own scroll) of this faction's
+  // research here, each row an icon (genicons.js resIconURL), the name, cost and time and a state chip; beside it the selected entry's
+  // detail: state, effect, the units it changes, each prerequisite ticked or missing, progress, and a fixed action area with Research
+  // and Cancel (always in the same place, enabled or not). One research at a time in each building (team.labs, by building id); one
+  // under way at another building of the type shows where (direction and distance from this one, Show to look there) and how far.
+  // States (rsState): done, progress, held (paused: a prerequisite was lost), credits (waiting for credits), elsewhere, busy (this
+  // building is researching something else), locked, available.
+  let upEl = null, upSig = '', upAt = null, upB = null, upSel = null;
+  const rsNarrow = () => innerWidth < 900 || innerHeight < 520;
+  const rsIds = (me) => Object.keys(UPGRADES).filter((k) => UPGRADES[k].at === upAt && UPGRADES[k].factions.includes(me.faction) && researchOn(UPGRADES[k]));
+  function rsState(me, k, r) {
+    if (hasUpgrade(me, k)) return 'done';
+    if (r && r.id === k) return r.held ? 'held' : r.stalled ? 'credits' : 'progress';
+    if (labOf(me, k)) return 'elsewhere';
+    if (researchBlock(me, k)) return 'locked';
+    return r ? 'busy' : 'available';
   }
-  function openUpgrades() {
+  // Each prerequisite and whether it is met: the research's building, its structures (req), an earlier research (needs).
+  function rsNeeds(me, u) {
+    const out = [[aName(u.at, me.faction), hasBuiltDone(me, u.at)]];
+    for (const q of u.req || []) out.push([aName(q, me.faction), hasBuilt(me, q)]);
+    if (u.needs) out.push([UPGRADES[u.needs].name, hasUpgrade(me, u.needs)]);
+    return out;
+  }
+  // The other building researching `k`: it, its record, and where it is from this one.
+  function rsWhere(me, k) {
+    const L = labsOf(me), key = Object.keys(L).find((i) => L[i] && L[i].id === k), b = key && G.entities.find((e) => e.id === +key && e.alive);
+    if (!b) return null;
+    const dx = b.x - upB.x, dy = b.y - upB.y, d = Math.round(Math.hypot(dx, dy) / CELL);
+    const dir = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'][((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8];
+    return { b, r: L[key], text: d < 2 ? 'next to this one' : `${d} cells ${dir} of this one` };
+  }
+  const RS_CHIP = { done: 'COMPLETE', progress: 'RESEARCHING', held: 'PAUSED', credits: 'NO CREDITS', elsewhere: 'ELSEWHERE', busy: 'BUILDING BUSY', locked: 'LOCKED', available: 'AVAILABLE' };
+  function upFill() {
+    const me = G.teams[G.me], r = labIn(me, upB), ids = rsIds(me), narrow = rsNarrow(), bname = nameOf(upAt, me.faction);
+    if (!upSel || !ids.includes(upSel)) upSel = (r && ids.includes(r.id) && r.id) || ids.find((k) => rsState(me, k, r) === 'available') || ids[0] || null;
+    // Live values (credits, progress) are set in place after the markup (data-lt text, data-lw width), so the markup changes only
+    // when a state does, and a tap is never lost to a rebuild under the finger.
+    const pct = (x) => Math.floor(x * 100), live = {};
+    const lt = (key, v) => { live[key] = v; return `<span data-lt="${key}"></span>`; };
+    const lw = (key, x) => { live['w' + key] = (x * 100).toFixed(1) + '%'; return `<i data-lw="${key}"></i>`; };
+    const row = (k) => {
+      const u = UPGRADES[k], st = rsState(me, k, r), o = st === 'elsewhere' ? rsWhere(me, k) : null, prog = r && r.id === k ? r.progress : o ? o.r.progress : null;
+      const chip = prog != null && st !== 'done' ? `${RS_CHIP[st]} ${lt('c' + k, pct(prog) + '%')}` : RS_CHIP[st];
+      return `<button type="button" class="rs-row" data-sel="${k}" data-state="${st}"${upSel === k ? ' aria-pressed="true"' : ''}>`
+        + `<img alt="" src="${resIconURL(k, me.faction)}"><span class="rs-nm">${u.name}</span><span class="rs-cost">$${u.cost} · ${u.time} s</span>`
+        + `<span class="rs-chip">${chip}</span>${prog != null ? `<span class="rs-bar">${lw('b' + k, prog)}</span>` : ''}</button>`;
+    };
+    const list = ids.length ? ids.map(row).join('') : '<p class="rs-none">No research here for this side.</p>';
+    let detail = '';
+    if (upSel) {
+      const k = upSel, u = UPGRADES[k], st = rsState(me, k, r), desc = typeof u.desc === 'string' ? u.desc : u.desc[me.faction];
+      const o = st === 'elsewhere' ? rsWhere(me, k) : null, needs = rsNeeds(me, u), miss = needs.filter((n) => !n[1]).map((n) => n[0]);
+      const here = r ? lt('s', pct(r.progress) + '%') : '';
+      const status = { done: 'Complete: in effect for your side', progress: `Researching here · ${here}`,
+        held: `Paused at ${here}: needs ${miss.join(', ') || 'a prerequisite'}`, credits: `Waiting for credits at ${here}: it goes on as credits come in`,
+        elsewhere: o ? `Under way at your other ${bname}, ${o.text} · ${lt('s', pct(o.r.progress) + '%')}` : 'Under way at another building',
+        busy: `This ${bname} is researching ${r ? UPGRADES[r.id].name : 'something else'}: one at a time in each building`,
+        locked: researchBlock(me, k), available: 'Available' }[st];
+      const elig = u.units ? u.units.map((t) => nameOf(t, me.faction)) : u.unlocks ? [nameOf(u.unlocks, me.faction)] : u.power ? [nameOf('rtruck', me.faction) + ' (one must be alive)'] : u.fx && u.fx.rearm ? ['armed aircraft'] : u.fx && u.fx.repair ? ['vehicles at the depot'] : null;
+      const prog = st === 'progress' || st === 'held' || st === 'credits' ? r.progress : o ? o.r.progress : null;
+      const canGo = st === 'available', canStop = st === 'progress' || st === 'held' || st === 'credits';
+      // The primary action names the state when it cannot be pressed (round 14): Paused, Waiting for credits, Researching, Locked...
+      const goTxt = { done: 'Complete ✓', progress: 'Researching…', held: 'Paused', credits: 'Waiting for credits', elsewhere: 'Under way elsewhere',
+        busy: 'Building busy', locked: 'Locked' }[st] || `Research · $${u.cost}`;
+      detail = `<div class="rs-dhead"><img alt="" src="${resIconURL(k, me.faction)}"><div><p class="rs-dname">${u.name}</p><p class="rs-dmeta">$${u.cost} credits · ${u.time} s</p></div></div>`
+        + `<div class="rs-dtext"><p class="rs-status" data-state="${st}">${status}</p>`
+        + (prog != null ? `<div class="rs-dbar">${lw('d', prog)}</div>` : '')
+        + `<p class="rs-desc">${desc}</p>`
+        + (elig ? `<p class="rs-line"><b>${u.unlocks ? 'Unlocks' : 'Affects'}</b> ${elig.join(', ')}</p>` : '')
+        + `<p class="rs-line"><b>Requires</b> ${needs.map(([t, ok]) => `<span class="rs-req${ok ? ' ok' : ''}">${ok ? '✓' : '✗'} ${t}</span>`).join(' ')}</p></div>`
+        + `<div class="rs-act">${o ? `<button type="button" class="gr-btn rs-show" data-show="${o.b.id}">Show that ${bname}</button>` : ''}<div class="gr-btns">`
+        + `<button type="button" class="gr-btn go" data-up="${k}"${canGo ? '' : ' disabled'}>${goTxt}</button>`
+        + `<button type="button" class="gr-btn" data-cancel="${k}"${canStop ? '' : ' disabled'}>Cancel</button></div></div>`;
+    }
+    const now = r ? `${r.held ? 'Paused' : r.stalled ? 'Waiting for credits' : 'Researching'}: ${UPGRADES[r.id].name} · ${lt('h', pct(r.progress) + '%')}` : 'Idle: ready to research';
+    const html = `<div class="gr-head rs-head"><div class="rs-title"><b>${bname} research</b><small>${now}</small></div>`
+      + `<div class="rs-cr"><b>${lt('cr', '$' + (ui.credits.textContent || Math.max(0, Math.floor(me.shown))))}</b><small>CREDITS</small></div>`
+      + `<button type="button" class="gr-close" data-b="close" aria-label="Close">✕ <span>CLOSE</span></button></div>`
+      + `<div class="rs-main"><div class="rs-list">${list}</div><div class="rs-detail" data-state="${upSel ? rsState(me, upSel, r) : ''}">${detail}</div></div>`;
+    if (html !== upSig) {
+      upSig = html;
+      const card = upEl.querySelector('.gr-panel'), keep = card.querySelector('.rs-list'), top = keep ? keep.scrollTop : 0;
+      card.dataset.faction = me.faction; card.classList.toggle('narrow', narrow);
+      card.innerHTML = html;
+      card.querySelector('.rs-list').scrollTop = top;
+    }
+    for (const e of upEl.querySelectorAll('[data-lt]')) { const v = String(live[e.dataset.lt]); if (e.textContent !== v) e.textContent = v; }
+    for (const e of upEl.querySelectorAll('[data-lw]')) { const v = live['w' + e.dataset.lw]; if (e.style.width !== v) e.style.width = v; }
+  }
+  // Is there research for this side at a building of this type?
+  const hasLab = (team, type) => Object.values(UPGRADES).some((u) => u.at === type && u.factions.includes(team.faction) && researchOn(u));
+  // bld: the building whose research panel this is (a building type alone, from older callers: its oldest finished building).
+  function openUpgrades(bld) {
     if (!G || G.over) return;
+    if (typeof bld === 'string') bld = buildingsOf(G.me).filter((b) => b.type === bld && b.buildT >= 1).sort((a, b) => a.id - b.id)[0];
+    if (!bld) return;
+    if (upB !== bld) upSel = null;
+    upB = bld; upAt = bld.type;
     if (!upEl) {
-      upEl = document.createElement('div'); upEl.id = 'upgrades'; upEl.className = 'nw-wrap';
-      upEl.innerHTML = '<div class="nw-card" role="dialog" aria-label="Upgrades"><p class="nw-title">Tech Center upgrades</p><div class="up-list"></div>'
-        + '<button type="button" class="pf-btn" data-b="close">Close</button></div>';
+      upEl = document.createElement('div'); upEl.id = 'upgrades';
+      upEl.innerHTML = '<div class="gr-panel rs-panel" role="dialog" aria-label="Research"></div>';
       upEl.addEventListener('click', (ev) => {
         const b = ev.target.closest('button');
-        if (ev.target !== upEl && !b) return;
+        if (ev.target === upEl) { upEl.hidden = true; return; }   // a tap outside the panel
+        if (!b) return;
         const me = G && G.teams[G.me];
-        if (b && b.dataset.up && me && !G.over) {
-          const err = startResearch(me, b.dataset.up);
-          if (err === 'busy') evaCalm('Unable to comply. Building in progress', 3); else if (err === 'Not available') evaCalm('Not available', 3); else if (!err) eva('Building');
+        if (b.dataset.sel) { upSel = b.dataset.sel; Sound.play('click'); upFill(); return; }
+        if (b.dataset.up && me && !G.over) {
+          const err = startResearch(me, b.dataset.up, upB);
+          if (err === 'busy') evaCalm('Already researching here', 3); else if (err === 'busy-same') evaCalm('Researching', 3); else if (err) evaCalm('Not available', 3); else eva('Building');
           upFill(); return;
         }
-        if (b && b.dataset.cancel && me) { cancelResearch(me, b.dataset.cancel); eva('Cancelled'); upFill(); return; }
-        upEl.hidden = true;
+        if (b.dataset.cancel && me) { cancelResearch(me, b.dataset.cancel); eva('Cancelled'); upFill(); return; }
+        if (b.dataset.show) { const e = G.entities.find((x) => x.id === +b.dataset.show); if (e) centerOn(e.x, e.y); upEl.hidden = true; return; }
+        if (b.dataset.b === 'close') upEl.hidden = true;
       });
+      addEventListener('resize', () => { if (upEl && !upEl.hidden) { upSig = ''; upFill(); } });
       document.body.append(upEl);
     }
     upSig = '';
     upFill();
     upEl.hidden = false;
+  }
+  window.openResearch = openUpgrades;
+  // General Rank (rank.js), round 3 (Taylor: the parchment dialog replaced): a panel in the HUD's own dark metal, with the build sidebar's
+  // type and the faction's accent. Top: the rank (stars), an XP bar to the next rank, the unspent points, Close. Then the choices as
+  // tiles in three groups (1★, 3★, 5★): side by side on a wide screen; on a narrow one (a phone) three rank tabs and one group at a time.
+  // A tile: its icon (genicons.js), name, and cost or tier (I / II / III pips), in one of four looks: available, no point to spend,
+  // locked (by rank) and owned (all bought). A tap selects it; its description and its Unlock action are in a fixed detail area under (on
+  // a phone: beside) the tiles, where the confirm step ("This is final") also appears, so nothing moves the grid. Locked ranks can be
+  // looked at. It opens on the highest unlocked group that has a choice you can buy now (else the highest unlocked).
+  let genEl = null, genSig = '', genAsk = null, genSel = null, genTab = null;
+  const ROMAN = ['I', 'II', 'III'];
+  const genNarrow = () => innerWidth < 900 || innerHeight < 520;
+  function genState(me, n) {
+    const g = genOf(me), t = g.spent[n.id] || 0, max = n.tiers || 1;
+    if (t >= max) return 'owned';
+    if (g.rank < n.rank) return 'locked';
+    if (g.pts < 1) return 'nopoint';
+    return 'available';
+  }
+  function genDefaultTab(me) {
+    const g = genOf(me), tree = genTree(me);
+    for (const rk of [5, 3, 1]) if (g.rank >= rk && tree.some((n) => n.rank === rk && genState(me, n) === 'available')) return rk;
+    return g.rank >= 5 ? 5 : g.rank >= 3 ? 3 : 1;
+  }
+  function genFill() {
+    const me = G.teams[G.me], g = genOf(me), tree = genTree(me), narrow = genNarrow();
+    if (!genTab) genTab = genDefaultTab(me);
+    if (!genSel || !genNode(me, genSel)) genSel = (tree.find((n) => n.rank === genTab && genState(me, n) === 'available') || tree.find((n) => n.rank === genTab) || tree[0]).id;
+    const prev = g.rank > 1 ? GEN.xp[g.rank - 2] : 0, next = g.rank < 5 ? GEN.xp[g.rank - 1] : null;
+    const pct = next ? Math.max(0, Math.min(1, (g.xp - prev) / (next - prev))) : 1;
+    const stars = [1, 2, 3, 4, 5].map((i) => `<i class="${i <= g.rank ? 'on' : ''}">★</i>`).join('');
+    const head = `<div class="gr-rank"><span class="gr-stars" aria-label="General rank ${g.rank}">${stars}</span><b>RANK ${g.rank}</b></div>`
+      + `<div class="gr-xp"><div class="gr-xpbar"><i style="width:${(pct * 100).toFixed(1)}%"></i></div><small>${next ? `${Math.floor(g.xp)} / ${next} XP` : `${Math.floor(g.xp)} XP · highest rank`}</small></div>`
+      + `<div class="gr-pts${g.pts ? ' has' : ''}"><b>${g.pts}</b><small>POINT${g.pts === 1 ? '' : 'S'}</small></div>`;
+    const pips = (n, t) => (n.tiers ? `<span class="gr-pips">${ROMAN.slice(0, n.tiers + (n.base || 0)).map((r, i) => `<i class="${i < t + (n.base || 0) ? 'on' : ''}${i < (n.base || 0) ? ' free' : ''}">${r}</i>`).join('')}</span>` : '');
+    const tile = (n) => {
+      const st = genState(me, n), t = g.spent[n.id] || 0;
+      const cost = st === 'owned' ? (n.tiers ? 'ALL TIERS' : 'OWNED') : st === 'locked' ? `LOCKED · ${n.rank}★` : n.tiers ? `TIER ${genTierName(n, t + 1)} · 1 PT` : '1 POINT';
+      return `<button type="button" class="gr-tile" data-node="${n.id}" data-state="${st}"${genSel === n.id ? ' aria-pressed="true"' : ''}>`
+        + `<img alt="" src="${genIconURL(n.id, me.faction)}"><span class="gr-nm">${n.name}</span>${pips(n, t)}<span class="gr-cost">${cost}</span></button>`;
+    };
+    const TITLE = { 1: 'Opening', 3: 'Command', 5: 'Capstone' };
+    const groups = [1, 3, 5].map((rk) => {
+      const lock = g.rank < rk;
+      return `<section class="gr-group${lock ? ' locked' : ''}${narrow && genTab !== rk ? ' off' : ''}" data-rank="${rk}"><h4>${rk}★ ${TITLE[rk]}${lock ? ` <small>unlocks at rank ${rk}</small>` : ''}</h4>`
+        + `<div class="gr-tiles">${tree.filter((n) => n.rank === rk).map(tile).join('')}</div></section>`;
+    }).join('');
+    const tabs = narrow ? `<div class="gr-tabs" role="tablist">${[1, 3, 5].map((rk) => {
+      const lock = g.rank < rk, can = tree.filter((n) => n.rank === rk && genState(me, n) === 'available').length;
+      return `<button type="button" role="tab" data-tab="${rk}" aria-selected="${genTab === rk}" class="${lock ? 'locked' : ''}">${rk}★${lock ? ' <i class="gr-lock">LOCKED</i>' : can ? ` <i class="gr-dot">${can}</i>` : ''}</button>`;
+    }).join('')}</div>` : '';
+    // The detail area: the selected choice, its action and the confirm step (fixed size: it never moves the tiles).
+    const n = genNode(me, genSel), st = genState(me, n), t = g.spent[n.id] || 0, why = genBlock(me, n.id);
+    const what = n.tiers ? `Tier ${genTierName(n, Math.min(t + 1, n.tiers))}` : 'Unlock';
+    const status = st === 'owned' ? (n.tiers ? 'All tiers owned' : 'Owned') : st === 'locked' ? `Needs General rank ${n.rank}` : st === 'nopoint' ? 'No point to spend yet: earn XP to rank up' : n.tiers && (t || n.base) ? `Tier ${genTierName(n, t) || 'I'} owned${!t ? ' (free with the Airfield)' : ''}` : 'Available';
+    const act = genAsk === n.id && !why
+      ? `<p class="gr-ask">Spend 1 point on ${n.name}${n.tiers ? ' ' + genTierName(n, t + 1) : ''}? This is final.</p><div class="gr-btns"><button type="button" class="gr-btn go" data-yes="${n.id}">Confirm</button><button type="button" class="gr-btn" data-no="1">Back</button></div>`
+      : `<div class="gr-btns"><button type="button" class="gr-btn go" data-gen="${n.id}"${why ? ' disabled' : ''}>${st === 'owned' ? (n.tiers ? 'All tiers owned' : 'Owned') : `${what} · 1 point`}</button></div>`;
+    const detail = `<img alt="" src="${genIconURL(n.id, me.faction)}"><div class="gr-dtext"><p class="gr-dname">${n.name} ${pips(n, t)}</p><p class="gr-dmeta">${n.rank}★ choice · <span data-state="${st}">${status}</span></p>`
+      + `<p class="gr-ddesc">${n.desc}${n.power === 'para' && hasPower(me, 'para') ? ` <b class="gr-now">Your drop now: ${paraDropText(me)}.</b>` : ''}</p></div><div class="gr-act">${act}</div>`;
+    const foot = `XP: 1 for every $100 of enemy units and structures destroyed. Command-power kills: ${g.pk} (no XP).${g.sg ? ` Salvage: $${Math.round(g.sp)} paid of $${Math.round(g.sg)}.` : ''}`;
+    const html = `<div class="gr-head">${head}<button type="button" class="gr-close" data-b="close" aria-label="Close">✕ <span>CLOSE</span></button></div>`
+      + `<div class="gr-main">${tabs}<div class="gr-groups">${groups}</div><div class="gr-detail" data-state="${st}">${detail}</div></div><p class="gr-foot">${foot}</p>`;
+    if (html !== genSig) {
+      genSig = html;
+      const card = genEl.querySelector('.gr-panel');
+      card.dataset.faction = me.faction; card.classList.toggle('narrow', narrow);
+      card.innerHTML = html;
+    }
+  }
+  function openGeneral() {
+    if (!G || G.over || !genActive(G.teams[G.me])) return;
+    if (!genEl) {
+      genEl = document.createElement('div'); genEl.id = 'general';
+      genEl.innerHTML = '<div class="gr-panel" role="dialog" aria-label="General Rank"></div>';
+      genEl.addEventListener('click', (ev) => {
+        const b = ev.target.closest('button');
+        if (ev.target === genEl) { genAsk = null; genEl.hidden = true; return; }   // a tap outside the panel
+        if (!b) return;
+        const me = G && G.teams[G.me];
+        if (b.dataset.tab) { genTab = +b.dataset.tab; genAsk = null; const f = genTree(me).find((n) => n.rank === genTab && genState(me, n) === 'available') || genTree(me).find((n) => n.rank === genTab); genSel = f && f.id; Sound.play('click'); genFill(); return; }
+        if (b.dataset.node) { genSel = b.dataset.node; genAsk = null; Sound.play('click'); genFill(); return; }
+        if (b.dataset.gen) { genAsk = b.dataset.gen; Sound.play('click'); genFill(); return; }
+        if (b.dataset.no) { genAsk = null; genFill(); return; }
+        if (b.dataset.yes && me && !G.over) {
+          const err = spendPoint(me, b.dataset.yes);
+          genAsk = null;
+          if (err && !G.remote) evaCalm(err, 3); else eva('Upgrade complete');
+          genFill(); return;
+        }
+        if (b.dataset.b === 'close') { genAsk = null; genEl.hidden = true; }
+      });
+      addEventListener('resize', () => { if (genEl && !genEl.hidden) { genSig = ''; genFill(); } });
+      document.body.append(genEl);
+    }
+    genSig = ''; genAsk = null; genSel = null; genTab = null;
+    genFill();
+    genEl.hidden = false;
+  }
+  window.openGeneral = openGeneral;
+  ui.genBtn.addEventListener('click', () => { if (genEl && !genEl.hidden) genEl.hidden = true; else openGeneral(); });
+  let genBtnSig = '';
+  function genHud(team) {
+    const on = genActive(team) && !G.spectate;
+    if (ui.genBtn.hidden === on) ui.genBtn.hidden = !on;
+    if (!on) return;
+    const g = genOf(team), next = g.rank < 5 ? GEN.xp[g.rank - 1] : null;
+    const sig = g.rank + '|' + Math.floor(g.xp) + '|' + g.pts;
+    if (sig === genBtnSig) return;
+    genBtnSig = sig;
+    ui.genBtn.querySelector('.gen-stars').textContent = '★'.repeat(g.rank) + '☆'.repeat(5 - g.rank);
+    ui.genBtn.querySelector('.gen-xp').textContent = next ? `${Math.floor(g.xp)}/${next}` : 'MAX';
+    ui.genBtn.querySelector('.gen-pts').textContent = g.pts ? String(g.pts) : '';
+    ui.genBtn.title = `General rank ${g.rank}: ${g.pts} point${g.pts === 1 ? '' : 's'} to spend`;
   }
   ui.giveBtn.addEventListener('click', () => {
     if (!G || G.over) return;
@@ -2936,6 +3245,8 @@ function draw() {
     const team = G.teams[G.me];
     const shown = Math.max(0, Math.floor(team.shown));
     ui.credits.textContent = String(shown);
+    // The research panel's credits: the HUD's own figure, written in the same tick (it showed the unrolled total before, round 14).
+    if (upEl && !upEl.hidden) { const c = upEl.querySelector('[data-lt="cr"]'); if (c && c.textContent !== '$' + shown) c.textContent = '$' + shown; }
     const clock = battleClock(G.t);
     if (ui.clock.textContent !== clock) ui.clock.textContent = clock;
     // Tick while the counter rolls, like the classic sidebar.
@@ -2944,7 +3255,9 @@ function draw() {
     const autoLabel = team.auto ? `AUTO ${Math.min(team.waiting || 0, GROUP_SIZE)}/${GROUP_SIZE}` : 'AUTO OFF';
     if (ui.autoLabel.textContent !== autoLabel) ui.autoLabel.textContent = autoLabel;
     if (giveEl && !giveEl.hidden && (G.over || team.out)) giveEl.hidden = true;
-    if (upEl && !upEl.hidden) { if (G.over || team.out || !hasBuilt(team, 'tech')) upEl.hidden = true; else upFill(); }
+    if (upEl && !upEl.hidden) { if (G.over || team.out || !upB || !upB.alive || upB.team !== G.me) upEl.hidden = true; else upFill(); }
+    genHud(team);
+    if (genEl && !genEl.hidden) { if (G.over || team.out) genEl.hidden = true; else genFill(); }
     if (ui.allyBtn.getAttribute('aria-pressed') !== String(!!team.assist)) ui.allyBtn.setAttribute('aria-pressed', String(!!team.assist));
     if (ui.autoBtn.getAttribute('aria-pressed') !== String(!!team.auto)) ui.autoBtn.setAttribute('aria-pressed', String(!!team.auto));
     // The picked enemy's colour along the button's edge.
@@ -2957,6 +3270,8 @@ function draw() {
     ui.powerBar.style.setProperty('--d', use / top);
     ui.powerBar.title = `Power ${use} used of ${prod}`;
     ui.powerBar.dataset.state = team.low ? 'low' : use > prod * 0.85 ? 'warn' : 'ok';
+    const pwOff = noPower(team) ? 'hidden' : '';   // (the Rebels: no power bar; its place in the sidebar kept, so the layout holds)
+    if (ui.powerBar.style.visibility !== pwOff) ui.powerBar.style.visibility = pwOff;
 
     if (TABS_ON) updateTabs(team);
     else for (const side of ['L', 'R']) {
@@ -2986,11 +3301,13 @@ function draw() {
         const list = team.queues[cat];
         count = list.filter((i) => i.type === type).length;
         const cur = activeItem(team, cat);
-        if (cur && cur.type === type) { p = cur.progress; st = cur.stalled ? 'ON HOLD' : ''; }
+        const held = count && list.some((i) => i.type === type && opHeld(team, i));   // (Operators over the Bureau cap wait: round 24)
+        if (cur && cur.type === type && !held) { p = cur.progress; st = cur.stalled ? 'ON HOLD' : ''; }
+        else if (held) { const h = list.find((i) => i.type === type); p = h.progress; st = 'ON HOLD'; }
         else if (count) st = available(team, type) ? 'QUEUED' : 'ON HOLD';   // (its producer is lost)
         else if (list.length && !TABS_ON) dim = true;
         // (the tabbed sidebar: another unit in the queue is no reason to dim; only what cannot be ordered now is, with why)
-        if (TABS_ON && !st) { const why = list.length >= QUEUE_MAX ? 'QUEUE FULL' : UNIT_DEFS[type].max && unitCount(team, type) >= UNIT_DEFS[type].max ? 'MAX' : padRoom(team, UNIT_DEFS[type].producer) <= 0 ? 'PADS FULL' : ''; if (why) { st = why; dim = true; } }
+        if (TABS_ON && !st) { const why = list.length >= QUEUE_MAX ? 'QUEUE FULL' : unitCount(team, type) >= unitMax(team, type) ? 'MAX' : padRoom(team, UNIT_DEFS[type].producer) <= 0 ? 'PADS FULL' : ''; if (why) { st = why; dim = true; } }
       }
       el.clock.style.setProperty('--p', p);
       el.clock.hidden = !(p > 0 && p < 1);
@@ -3023,6 +3340,7 @@ function draw() {
     const btns = [];
     if (!sel.length) return btns;
     if (own.some((e) => e.kind === 'unit' && e.def.deploys)) btns.push(['deploy', 'DEPLOY']);
+    else if (own.some((e) => e.kind === 'unit' && e.def.command)) btns.push(['deploy', own.some((e) => e.def.command && (e.depWant || e.setup > 0)) ? 'PACK UP' : 'DEPLOY']);   // (Command Carrier)
     if (fighters.length) btns.push(['hunt', 'ATTACK'], ['guard', 'GUARD']);
     if (fighters.length) btns.push(['span', 'ATTACK GROUND']);
     if (own.some((e) => e.kind === 'unit')) btns.push(['stop', 'STOP']);
@@ -3036,7 +3354,7 @@ function draw() {
         btns.push(['rally', 'RALLY']);
         if (bld.rally) btns.push(['norally', 'NO RALLY']);
       }
-      if (bld.type === 'tech' && bld.buildT >= 1) { const r = G.teams[G.me].research; btns.push(['upgrades', r ? `UPGRADES ${Math.floor(r.progress * 100)}%` : 'UPGRADES']); }
+      if (bld.buildT >= 1 && hasLab(G.teams[G.me], bld.type)) { const r = labIn(G.teams[G.me], bld); btns.push(['upgrades', r ? `RESEARCH ${Math.floor(r.progress * 100)}%` : 'RESEARCH']); }
       if (!FIX_UI) {   // (computers, PC test build: REPAIR and SELL are the buttons under the radar)
         btns.push(['repair', bld.repairing ? 'REPAIRING' : 'REPAIR']);
         if (bld.type !== 'cy') btns.push(['sell', sellArmed === bld ? 'CONFIRM' : 'SELL']);
@@ -3052,7 +3370,7 @@ function draw() {
     ui.selbar.hidden = false;
     if (!selOn) { selOn = true; document.body.classList.add('sel-on'); selMore(); }
     const one = sel.length === 1 ? sel[0] : null;
-    ui.selName.textContent = one ? (one.def.name + (one.def.carry ? ` · ${(one.cargo || []).length}/${one.def.carry} aboard` : '') + (one.rank ? ' · ' + VET.names[one.rank] : '') + (hostile(one.team, G.me) ? ' · enemy' : one.team !== G.me ? ' · ally' : '')) : `${sel.length} units`;
+    ui.selName.textContent = one ? ((one.kind === 'bld' ? nameOf(one.type, one.faction) : one.def.name) + (one.def.carry ? ` · ${(one.cargo || []).length}/${one.def.carry} aboard` : '') + (one.def.crew && alliedSides(one.team, G.me) ? ' · ' + crewLine(one) : '') + (one.rank ? ' · ' + VET.names[one.rank] : '') + (hostile(one.team, G.me) ? ' · enemy' : one.team !== G.me ? ' · ally' : '')) : `${sel.length} units`;
     const hp = one ? one.hp / one.maxHp : sel.reduce((s, e) => s + e.hp / e.maxHp, 0) / sel.length;
     ui.selHp.style.setProperty('--p', Math.max(0, hp));
     ui.selHp.dataset.state = hp > 0.5 ? 'ok' : hp > 0.25 ? 'warn' : 'low';
@@ -3117,6 +3435,8 @@ function draw() {
     if (act === 'deploy') {
       const made = own.filter((u) => u.kind === 'unit' && u.def.deploys).map(deployFob).filter(Boolean);
       if (made.length) select(made.length === 1 ? [made[0]] : []);
+      const cars = own.filter((u) => u.kind === 'unit' && u.def.command);
+      if (cars.length) { commandDeploy(cars); Sound.ack('veh'); }
     } else if (act === 'hunt') {
       if (!enemyBaseKnown()) evaCalm('Enemy base not located', 4);   // pick a target, or scout first
       else { commandHunt(own.filter((u) => u.kind === 'unit' && (u.def.weapon || u.cls === 'air'))); eva('Attacking enemy base'); Sound.ack('attack'); }
@@ -3135,7 +3455,7 @@ function draw() {
     else if (act === 'stop') commandStop(own.filter((u) => u.kind === 'unit'));
     else if (act === 'svc') { commandRepair(own.filter((u) => canService(u) && u.hp < u.maxHp)); eva('To the Service Depot'); Sound.ack('veh'); }
     else if (act === 'primary' && bld) { setPrimary(bld); eva('Primary building set'); }
-    else if (act === 'upgrades' && bld) openUpgrades();
+    else if (act === 'upgrades' && bld) openUpgrades(bld);
     else if (act === 'rally' && bld) beginRally(bld);
     else if (act === 'norally' && bld) setRally(bld, null, null);
     else if (act === 'repair' && bld) setRepair(bld, !bld.repairing);
@@ -3165,6 +3485,7 @@ function draw() {
     menuView('main');
     ui.resumeBtn.hidden = mode !== 'pause';
     ui.quitBtn.hidden = mode !== 'pause';
+    $('endPtBtn').hidden = mode !== 'pause' || !PT_END || !mission || !!Net.role || !G || !!G.over;
     $('editorBtn').hidden = mode === 'pause';   // (testing a map from the editor would end the battle)
     $('replaysBtn').hidden = mode === 'pause';
     $('shareShotBtn').hidden = mode !== 'pause' || !G;   // (Share screenshot: during a battle, replay or watch)
@@ -3457,6 +3778,20 @@ function draw() {
     endPlace();
     startGame();
     showMenu('start');
+  });
+  // End battle → debrief (round 16, PRIVATE playtests only: shown when the address has ?pstart=, ?rack= or ?ptend=1): ends a
+  // skirmish now, undecided (G.over.how 'pt', reported as quit), and opens the debrief with its Playtest record, so a playtest can
+  // stop at any time without losing the record. Tap twice, as Quit mission.
+  const PT_END = /[?&](pstart|rack|ptend)=/.test(location.search);
+  let endPtArmed = null;
+  const endPtBtn = $('endPtBtn');
+  const disarmEndPt = () => { clearTimeout(endPtArmed); endPtArmed = null; endPtBtn.textContent = 'End battle → debrief'; };
+  endPtBtn.addEventListener('click', () => {
+    if (!endPtArmed) { endPtBtn.textContent = 'Tap again to end'; endPtArmed = setTimeout(disarmEndPt, 3000); return; }
+    disarmEndPt();
+    if (!G || G.over || !mission || Net.role) return;
+    hideMenu();
+    endBattle(otherAlly(G.me), 'pt');
   });
   // Online co-op on the game server: save the battle and end it for everyone, to continue later (tap twice).
   let saveArmed = null;
@@ -3773,7 +4108,8 @@ function draw() {
     if (now - loadFor.at > 250 && !document.hidden) { loadFor.slow = now; loadFor.nSlow++; }
     loadFor.at = now;
     const rs = typeof GLR === 'object' && GLR && GLR.resident ? GLR.resident() : null;   // (gl.js stage 6: the whole ground, compressed)
-    const t = now - loadFor.since, ready = SpriteSheets.ready() && G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)) && (typeof cliffsReady !== 'function' || cliffsReady()) && t > LOAD_MIN;
+    const t = now - loadFor.since, ready = SpriteSheets.ready() && G.ground && (rs === 'ready' || (rs !== 'building' && G.ground.missing === 0)) && (typeof cliffsReady !== 'function' || cliffsReady())
+      && (typeof tpackV10Ready !== 'function' || tpackV10Ready()) && (typeof tpackV11BridgeReady !== 'function' || tpackV11BridgeReady()) && t > LOAD_MIN;   // (Copper Bluffs: its resource tiles and bridge too)
     const most = rs === 'building' ? RES_LOAD_MAX : LOAD_MAX;
     const hook = BattleBoot.hook;   // (loading in a lobby: its bar, not the card)
     const F = loadFor;
@@ -3983,7 +4319,7 @@ function draw() {
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
   const diagStart = (map, seed) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { set mapId(v) { mapId = v; }, setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
+  window.__ps = { set mapId(v) { mapId = v; }, w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have
@@ -4080,7 +4416,8 @@ function draw() {
   Account.onChange(profileLabel);
   profileLabel();
 
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http') && window.top === window) {
+  // (not in the single-file build, window.RH_BUILD: it ships neither sw.js nor src/version.js, so both were requests for missing files)
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http') && window.top === window && !window.RH_BUILD) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
     // Installed on a phone, the game can stay open in the background for days: whenever it comes
     // back to the front (and every ten minutes), look for a newer version and offer a restart

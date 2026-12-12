@@ -15,7 +15,7 @@ const BURNT = { key: 'burnt', main: '#3b3631', light: '#4b453d', dark: '#26231f'
 // alternate colours (and its own sprite caches, through the palette's key); 2 for a third such teammate (3 v 3).
 let drawVar = 0;
 function palFor(faction) {
-  const f = FACTIONS[faction], alt = drawVar === 2 ? f.alt2 : drawVar ? f.alt : null, p = alt || f.pal;
+  const f = FACTIONS[faction], alt = drawVar === 3 ? f.alt3 || f.alt2 : drawVar === 2 ? f.alt2 : drawVar ? f.alt : null, p = alt || f.pal;
   p.key = p.key || (alt ? faction + (drawVar + 1) : faction);
   return p;
 }
@@ -1670,6 +1670,14 @@ function su25Model(pal) {
 // 10 stretching, 11 RedEye at the shoulder, 12-13 the passing poses of the walk (one foot off the
 // ground), 14-15 crawling.
 function infModel(pal, faction, type, frame) {
+  if (type === 'signals') {   // Signals Operator (round 17): the unarmed Engineer figure with a field radio on its back and a whip aerial
+    const m = infModel(pal, faction, 'engineer', frame), pr = frame === 5 || frame === 14 || frame === 15;
+    if (!pr) {
+      m.box(-7, -2.5, 9, -3.5, 2.5, 16, '#4a5440', M_METAL); m.box(-7, -2.5, 15, -3.5, 2.5, 16, '#2f352a', M_METAL);
+      m.set(-6, 2, 16.5, '#d8d0a0', M_MATTE); m.line(-6, 1.5, 16, -7.5, 3, m.d - 1, '#2a2a26', M_METAL);
+    } else m.box(-4, -2.5, 3, 0, 2.5, 6, '#4a5440', M_METAL);
+    return m;
+  }
   if (type === 'hmg') return hmgModel(pal, faction, frame);
   if (frame === 5 || frame === 14 || frame === 15) return proneModel(pal, faction, type, frame === 5 ? 0 : frame - 13);
   if (frame === 4) return crouched(infModel(pal, faction, type, 0));
@@ -1681,8 +1689,16 @@ function infModel(pal, faction, type, frame) {
   const step = frame === 1 ? 1.5 : frame === 2 ? -1.5 : 0, throwing = frame === 3;
   const pose = frame === 6 ? 'rest' : frame === 7 ? 'aim' : frame === 10 ? 'stretch' : frame === 11 ? 'sam' : null;
   const TC = type === 'technician';   // Technician: a civilian in a shirt of the side's colour, work trousers, bare-headed, a pistol
-  const K = TC ? { ...infKit(pal, faction), pants: '#3e4d66' } : infKit(pal, faction), tunic = pal.main, sleeve = shadeInt(pal.main, 0.84), hi = shadeInt(pal.main, 1.12);
-  const R = type === 'rifle', wood = '#6a4426';
+  // Rebels (their own figures on the shared poses): RB. Militia (look 'rifle'): a pale checked head wrap with a tail and a face
+  // scarf, a brass bandolier across the chest, khaki trousers, a canvas bag in place of a pack, a short carbine. Rocket Crew
+  // (look 'rocket'): a peaked cap with goggles, a three-tube launcher, a sling of spare rockets. Engineer: a welding mask pushed
+  // up, a leather apron, a gas bottle on the back and a long wrench in place of the toolbox.
+  // Technician (survivor): a workshop mechanic in oil-stained bib overalls over a shirt of the side's colour, a cap turned
+  // backwards, sleeves rolled up, a rag in the back pocket and a low tool satchel on a long strap at the right knee (no mask, no bottle:
+  // the Engineer's look).
+  const RB = faction === 'rebels', RM = RB && type === 'rifle', RR = RB && type === 'rocket', RT = RB && TC, wrap = '#cbb68c';
+  const K = RT ? { ...infKit(pal, faction), pants: '#5b5644' } : TC ? { ...infKit(pal, faction), pants: '#3e4d66' } : RM || RR ? { ...infKit(pal, faction), pants: RM ? '#6b5e45' : '#4d4a3c' } : infKit(pal, faction), tunic = pal.main, sleeve = shadeInt(pal.main, 0.84), hi = shadeInt(pal.main, 1.12);
+  const R = type === 'rifle' && !RB, wood = '#6a4426';
   const E = type === 'engineer', vest = '#5a6b3a';   // Engineer: an olive tactical vest with pouches, knee pads, a toolbox, no weapon   // Rifle Infantry: long coat, shoulder plates, knee pads, hip satchel, wooden-furniture rifle
   // Boots and trousers, legs apart with a gap between them, swinging when walking.
   for (const [y0, s, up] of [[-3, step, frame === 12 ? 1 : 0], [1, -step, frame === 13 ? 1 : 0]]) {
@@ -1706,7 +1722,13 @@ function infModel(pal, faction, type, frame) {
   m.box(-2, -3, 9, 2, 3, 14, tunic);
   m.box(1, -2, 9, 2, 2, 13, hi);
   m.box(-2, -4, 12, 2, 4, 14, tunic);                                               // shoulders
-  if (TC) { m.set(2, -2, 12, '#e8e4d8'); m.set(2, -2, 13, '#2a2a24'); }   // a breast pocket with a pen
+  if (RT) {
+    m.box(1, -2, 8, 2, 2, 12, K.pants); m.box(-2, -2, 8, -1, 2, 12, K.pants);            // the overalls' bib, front and back
+    for (const y of [-2, 1]) m.box(-2, y, 12, 2, y + 1, 14, shadeInt(rgbInt(K.pants), 0.85));   // its straps over the shoulders
+    m.set(2, -1, 9, '#3a3630'); m.set(2, 1, 10, '#3a3630');                               // oil stains
+    m.set(-2, 2, 7, '#a8261c'); m.set(-2, 2, 6, '#a8261c');                               // a rag in the back pocket
+  } else if (TC) { m.set(2, -2, 12, '#e8e4d8'); m.set(2, -2, 13, '#2a2a24'); }   // a breast pocket with a pen
+  else if (RM) m.paint(-2, -3, 9, 2, 3, 14, (x, y, z) => (x === 1 || x === -2) && (y === z - 12 || y === 11 - z) ? ((y + z) % 2 ? '#c9a227' : '#4a3a22') : undefined);   // crossed bandoliers, brass rounds
   else m.paint(-2, -3, 9, 2, 3, 14, (x, y, z) => (x === 1 && y === z - 12) ? K.web : undefined);   // strap across the chest
   m.box(-1, -1, 14, 2, 2, 14.5, shadeInt(tunic, 0.72));                             // collar
   if (R) {
@@ -1714,7 +1736,10 @@ function infModel(pal, faction, type, frame) {
     for (const y of [-5, 4]) { m.box(-2, y, 13, 2, y + 1, 15, shadeInt(tunic, 1.25), M_METAL); m.box(-1, y, 15, 1, y + 1, 16, shadeInt(tunic, 1.1), M_METAL); }   // shoulder plates
     m.box(2, -2, 10, 3, 0, 12, K.pouch); m.box(2, 1, 10, 3, 2, 12, K.pouch);        // chest ammo pouches
   }
-  if (E) {
+  if (E && RB) {
+    m.box(1, -2, 6, 3, 3, 13, '#6a4a2e'); m.box(2, -2, 6, 3, 3, 7, '#57391f');    // a long leather apron over the front
+    m.set(2, 2, 12, '#c9a227', M_METAL);                                            // its buckle
+  } else if (E) {
     m.box(-2, -3, 9, 2, 3, 13, vest);                                               // the vest over the tunic, shoulders left in the side's colour
     m.box(2, -2, 11, 3, 2, 13, shadeInt(vest, 1.15));                               // chest plate
     for (const y of [-3, -1, 1]) m.box(2, y, 9, 3, y + 2, 11, shadeInt(vest, y === -1 ? 0.78 : 0.88));   // a row of pouches
@@ -1756,6 +1781,15 @@ function infModel(pal, faction, type, frame) {
       m.set(1, y0 + 1, 6, '#c9a227', M_METAL);
     }
     m.box(-3, -2, 9, -2, 2, 13, '#6e6338');
+  } else if (E && RB) {
+    m.cylZ(-4.5, 0.5, 8, 17, 1.7, '#8a3a2a', M_METAL); m.ellipsoid(-4.5, 0.5, 17, 1.2, 1.2, 1, '#3a3a36', M_METAL);   // a gas bottle on the back
+    m.line(-4, 2, 17, -1, 4, 9, '#2a2a24');                                        // its hose
+  } else if (RM) {
+    m.box(-1, -6, 6, 2, -4, 10, '#8a7d55'); m.box(-1, -6, 9, 2, -4, 10, '#6f6440'); // a canvas bag on the left hip, its flap
+    m.line(1, -4, 10, 1, 2, 14, '#5a4a30');                                         // the strap over the right shoulder
+  } else if (RR) {
+    for (const y of [-1.5, 1.5]) { m.cylZ(-4.5, y, 9, 18, 1, '#7a6a48', M_METAL); m.ellipsoid(-4.5, y, 18.6, 1.2, 1.2, 1.3, '#4a4434', M_METAL); m.set(-4.5, y, 19.5, '#c8281e'); }   // spare rockets in a sling
+    m.box(-3, -3, 10, -2, 3, 11, K.web);
   } else if (E) {
     m.box(-5, -2, 9, -3, 3, 13, K.pack); m.box(-5, -2, 12, -3, 3, 13, shadeInt(K.pack, 0.8));   // a slim tool pack
     m.box(-6, 0, 9, -5, 1, 15, '#8a8f94', M_METAL); m.box(-6, -1, 14, -5, 2, 15, '#8a8f94', M_METAL);   // a spanner strapped to it
@@ -1769,6 +1803,10 @@ function infModel(pal, faction, type, frame) {
     for (const y of [-3, 1]) { m.box(-5, y, 8, -2, y + 2, 13, '#8a7a4a'); m.box(-5, y, 12, -3, y + 2, 13, '#6e6038'); m.set(-5, y + 1, 10, '#c8281e', M_METAL); }
     m.box(-6, -3, 10, -5, 3, 11, K.web);
     m.line(-4, -2, 13, -6, -3, 20, '#2a2a24', M_METAL);
+  } else if (RT) {
+    m.box(-1, 4, 3, 3, 7, 7, '#7a5a34'); m.box(-1, 4, 6, 3, 7, 7, '#5e4426');           // the low tool satchel at the right knee, its flap
+    m.set(1, 6, 7, '#8a8f94', M_METAL); m.set(1, 6, 8, '#8a8f94', M_METAL); m.set(0, 5, 7, '#c8281e');   // a spanner and a screwdriver sticking out
+    m.line(1, 4, 7, 1, -2, 14, '#3a2a1a');                                                // the long strap across the body
   } else if (TC) {
     // no pack
   } else if (type === 'pilot') {
@@ -1786,12 +1824,36 @@ function infModel(pal, faction, type, frame) {
   m.set(1, -1, 16, '#2a1e18'); m.set(1, 1, 16, '#2a1e18');
   m.set(1, 0, 14, shadeInt(K.skin, 0.8));
   // Headgear: a big helmet so the head reads at phone scale.
-  if (type === 'spec') {
+  if (RM) {
+    m.box(-2, -2, 16, 2, 3, 18, wrap); m.box(-1, -1, 18, 2, 2, 19, wrap);                       // the head wrap
+    m.paint(-2, -2, 16, 2, 3, 19, (x, y, z) => (x + y + z) % 3 === 0 ? '#9a6a48' : undefined);   // its check
+    m.box(-4, 0, 15, -2, 2, 17, wrap); m.set(-5, 1, 15, wrap); m.set(-5, 1, 14, '#9a6a48');      // the tail hanging at the back
+    m.box(2, -1, 14, 3, 2, 15.5, wrap);                                                          // a scarf over the mouth
+  } else if (RR) {
+    m.box(-2, -2, 16, 2, 3, 18, '#5b5442'); m.box(-1, -1, 18, 1, 2, 18.5, '#5b5442');          // soft peaked cap
+    m.box(2, -2, 16, 4, 3, 16.6, '#4a4434');                                                     // its peak
+    m.box(1, -2, 17, 2, 3, 18, '#2a2a24'); m.set(2, -1, 17, '#9fc4c8', M_GLASS); m.set(2, 1, 17, '#9fc4c8', M_GLASS);   // goggles up on the cap
+    m.box(2, -1, 14, 3, 2, 15, pal.dark);                                                        // a scarf over the mouth
+  } else if (E && RB) {
+    m.box(-2, -2, 16, 2, 3, 18, '#4a3a2a'); m.box(-1, -1, 18, 1, 2, 18.5, '#4a3a2a');          // bare head
+    m.box(-1, -2, 18, 3, 3, 20, '#3a3a36', M_METAL); m.box(2, -1, 19, 3, 2, 20, '#5d8a6a', M_GLASS);   // welding mask pushed up
+  } else if (type === 'spec') {
     // A beret pulled to one side (Allies green, Soviets maroon) over dark glasses: no helmet, so he stands out in a squad.
     const ber = sov ? '#7a1e24' : '#2f5a2a';
     m.box(-2, -2, 17, 2, 3, 18, ber); m.box(-1, -3, 17, 1, 1, 18.5, shadeInt(ber, 1.15)); m.box(-2, -3, 18, 0, 0, 19, ber);
     m.set(2, 2, 17, '#d8c070', M_METAL);   // cap badge
     m.box(2, -1, 15, 3, 2, 16, '#1a1c1e', M_GLASS);   // dark glasses
+  } else if (type === 'marksman') {
+    // Scout Marksman (General Rank, Allies): a soft patrol cap with a short peak and a pair of field glasses on the chest; no helmet.
+    const cap = '#55603a';
+    m.box(-2, -2, 16, 2, 3, 18, cap); m.box(-1, -1, 18, 1, 2, 18.6, shadeInt(cap, 1.1)); m.box(2, -2, 16, 4, 3, 16.6, shadeInt(cap, 0.8));
+    m.box(2, -1, 11, 3, 1, 12, '#1f211c', M_METAL); m.set(3, -1, 11, '#7fb0c8', M_GLASS); m.set(3, 0, 11, '#7fb0c8', M_GLASS);
+  } else if (type === 'salvager') {
+    // Salvager (General Rank, Rebels): a dented rust-orange hard hat with a headlamp, a scarf, and a bag of tools at the hip.
+    m.box(-2, -2, 16, 2, 3, 18, '#b0602c', M_METAL); m.box(-1, -1, 18, 1, 2, 19, '#c06c30', M_METAL); m.box(-3, -3, 16, 3, 4, 16.5, '#8a4a22', M_METAL);
+    m.set(2, 0, 17, '#fff2b0', M_GLASS);
+    m.box(2, -1, 14, 3, 2, 15, '#6b5e45');
+    m.box(-1, 4, 5, 2, 6, 8, '#4a3a2a'); m.set(1, 5, 8, '#9a9a90', M_METAL);
   } else if (type === 'sniper') {
     // A soft boonie hat with a wide floppy brim and scraps of scrim, the face streaked with camouflage paint.
     const hat = '#6b6a42';
@@ -1808,6 +1870,11 @@ function infModel(pal, faction, type, frame) {
   } else if (type === 'grenadier') {
     m.box(-2, -2, 16, 2, 3, 18, '#5d6236'); m.box(-1, -1, 18, 2, 2, 18.5, '#5d6236');
     m.box(2, -2, 16, 3, 3, 16.5, '#474a28'); m.set(2, 0, 17, '#c8281e');                       // field cap, red star
+  } else if (RT) {
+    m.box(-2, -2, 16, 2, 3, 18, '#4a3a2a');                                                // short hair
+    m.box(-2, -2, 17.5, 2, 3, 19, '#c8742e'); m.box(-5, -1, 17, -2, 2, 18, '#9a5420');   // a faded orange cap turned backwards (round 8: a dark cap read as the Engineer's mask in a crowd)
+    for (const y of [-4, 3]) m.box(0, y, 9, 1, y + 1, 11, K.skin);                        // rolled sleeves: bare forearms
+    m.box(3, 2, 10, 6, 3, 11, C.gun, M_METAL);                                             // pistol
   } else if (TC) {
     m.box(-2, -2, 16, 1, 3, 18, '#4a3a2a'); m.box(-1, -1, 18, 1, 2, 18.5, '#4a3a2a'); m.box(1, -2, 17, 2, 3, 18, '#4a3a2a');   // short hair, no helmet
     m.box(3, 2, 10, 6, 3, 11, C.gun, M_METAL);                                                 // pistol
@@ -1826,7 +1893,10 @@ function infModel(pal, faction, type, frame) {
     m.ellipsoid(0.5, 0.5, 17, 2.1, 2.1, 2, K.helm, M_METAL);                                   // crown
     m.box(-1, -1, 18, 2, 2, 19, K.helm, M_METAL);
   }
-  if (E) {
+  if (E && RB) {
+    const wz = pose === 'stretch' ? 0 : 6;                                          // a long wrench, in the right hand (on the ground when stretching)
+    m.line(1, 4, wz, 1, 4, wz + 8, '#8a8f94', M_METAL); m.box(0, 4, wz + 7, 3, 5, wz + 9, '#8a8f94', M_METAL);
+  } else if (E) {
     for (const y of [-5, 4]) m.set(0, y, 13, '#c8281e');                             // red shoulder patches
     // The toolbox: carried in the right hand, set down at the feet when stretching.
     const tz = pose === 'stretch' ? 0 : 4;
@@ -1834,7 +1904,7 @@ function infModel(pal, faction, type, frame) {
     m.set(0, 6, tz + 2, '#2a2a24');                                          // latch
   }
   // Weapons.
-  const RIF = !['rocket', 'grenadier', 'pilot', 'technician', 'engineer', 'hmgG', 'hmgL', 'flamer'].includes(type), SN = type === 'sniper';
+  const RIF = !['rocket', 'grenadier', 'pilot', 'technician', 'engineer', 'hmgG', 'hmgL', 'flamer'].includes(type), SN = type === 'sniper' || type === 'marksman';
   const tube = sovRk ? '#5f6a3c' : '#c3c4b8', tubeD = sovRk ? '#2f3520' : '#5d5f58';   // Soviet: olive RPG-style launcher
   if (pose === 'stretch') {                                                  // slung on the back
     if (type === 'rocket') { m.cylY(-6, 6, -6, 13, 1.4, tube); m.box(-7, 5, 12, -5, 6, 15, tubeD); }
@@ -1894,6 +1964,10 @@ function infModel(pal, faction, type, frame) {
       seg(at(0.84, 0, 2.3), at(0.84, -2.2, 2.3), 0.5, dk, M_METAL);                  // sight frame on the right
       seg(at(0.78, -2.2, 2.3), at(0.9, -2.2, 2.3), 0.5, dk, M_METAL);
     }
+  } else if (RR) {
+    // A three-tube launcher on the right shoulder (the pair it fires from cover), the warheads showing at the front.
+    for (const [y, z] of [[2.6, 15], [4.4, 15], [3.5, 16.6]]) { m.cylX(-7, 6, y, z, 0.95, '#6f6a4e', M_METAL); m.cylX(6, 8, y, z, 1.05, '#4a4434', M_METAL); m.set(8, Math.floor(y), Math.floor(z), '#c8281e'); }
+    m.box(-7, 2, 14, -5, 5, 17, '#2a2a24', M_METAL); m.box(1, 3, 12, 2, 4, 14, '#6a4426'); m.box(-2, 2, 14, -1, 5, 17, '#9a6a48');   // breech, grip, a lashing
   } else if (type === 'rocket') {
     m.cylX(-7, 7, 3.5, 15.5, 1.5, tube);                                      // launcher tube on the right shoulder
     m.box(7, 2, 14, 9, 5, 17, tubeD); m.box(-8, 2, 14, -7, 5, 17, tubeD);    // muzzle and exhaust
@@ -1919,6 +1993,7 @@ function infModel(pal, faction, type, frame) {
     m.line(0, 2.5, 10.5, R ? 11 : 9, -1.5, R ? 12.9 : 12.5, C.gun, M_METAL);
     m.box(-1, 2, 9, 2, 4, 11, wood);                                         // stock at the hip
     if (R) { m.line(3, 1.2, 10, 7, -0.6, 11.4, wood); m.line(3, 1.2, 11, 7, -0.6, 12.4, wood); m.box(4, 0, 8, 5, 1, 10.5, C.gun, M_METAL); m.box(5, 0, 8, 6, 1, 9, C.gun, M_METAL); }   // wooden handguard, curved magazine
+    else if (RM) { m.box(4, 0, 9, 5, 1, 10.5, C.gun, M_METAL); m.set(5, 0, 8, C.gun, M_METAL); m.box(-1, 2, 9, 2, 4, 11, C.gun, M_METAL); m.set(-2, 3, 10, C.gun, M_METAL); }   // a curved magazine, a folding wire stock (no wood)
     else m.box(4, 0, 9, 5, 1, 10.5, C.gun, M_METAL);                        // magazine
   }
   return m;
@@ -2011,7 +2086,7 @@ function infKit(pal, faction) {
   return {
     pants: shadeInt(pal.main, 0.74), web: '#3b3324', pouch: '#4a4630', skin: '#d6a07a',
     pack: mixHex(pal.dark, sov ? '#5e5644' : '#55603f', 0.6),
-    helm: sov ? 0x52663a : mixHex(pal.main, '#6f7e4a', 0.3),
+    helm: sov ? 0x52663a : faction === 'rebels' ? mixHex(pal.dark, '#2e2a22', 0.55) : mixHex(pal.main, '#6f7e4a', 0.3),   // (Rebels: a dark head wrap)
   };
 }
 
@@ -2925,6 +3000,13 @@ const STRUCTURES = {
   // BLENDER:tesla end
   // Camouflaged hexagonal bunker: a turf-and-netting roof with the side's emblem, concrete buttresses
   // at the six corners and dark firing slits between them.
+  // Route Post (Rebels): tools/blender/routepost.py (BLENDER:route below). The canopy is drawn on its own over the base
+  // (art.js drawRouteCanopy), so it can move; the sidebar picture has it stamped on.
+  route(pal, faction, cameo) {
+    const m = routeBaseModel(pal);
+    if (cameo) stampModel(m, routeCanopyModel(pal, 0), 0, 0);
+    return m;
+  },
   pillbox(pal) {
     const m = new VModel(-2, -2, 26, 26, 12);
     const R = 10.6, H = 0.866, CX = 12, CY = 12;
@@ -5325,10 +5407,11 @@ const SPINNERS = {
   cy: {   // the tower crane's jib; art.js craneState swings it and hangs the hook (CRANE_HOOK)
     allies: [(pal) => { const m = new VModel(-40, -4, 6, 4, 6); towerJib(m, 0, 0, 0, false); return m; }, 66, 9.5, 42],
     soviets: [(pal) => { const m = new VModel(-40, -4, 6, 4, 6); towerJib(m, 0, 0, 0, true); return m; }, 64, 3.5, 43],
+    rebels: [(pal) => { const m = new VModel(-34, -5, 10, 5, 6); rbJib(m, 0, 0, 1); return m; }, 62, 12, 33],
   },
 };
 // The crane's hook: [distance out along the jib, hook height at rest, lowest over the yard's own roof] in model voxels.
-const CRANE_HOOK = { allies: [34, 20, 29], soviets: [28, 24, 28] };
+const CRANE_HOOK = { allies: [34, 20, 29], soviets: [28, 24, 28], rebels: [26, 16, 21] };
 function spinnerSprite(type, faction, angle, stage) {
   const pal = palFor(faction), h = SPINNERS[type][faction], key = 'P' + type + pal.key;
   if (stage) return facingSprite(key + 'd' + stage, () => scorchModel(model(key, () => h[0](pal)), stage, type), angle, FACINGS, { shadow: false });
@@ -5801,11 +5884,2045 @@ function dropBuildSprites() {
     spriteCache2.delete(k); modelCache.delete(k.slice(0, -2)); spriteAny.delete(k.slice(0, -2));
   }
 }
+// Rebel Skirmisher (pickup with a pedestal gun at the tail): tools/blender/skirmisher.py, spliced by tools/blender/splice.py.
+// BLENDER:skirm begin
+function pickupModel(pal) {
+  const m = new VModel(-8, -6, 8, 6, 10);
+  m.box(-6, -6, 0, -3, -4, 2, '#6f6450', M_ROUGH);
+  m.box(3, -6, 0, 6, -4, 2, '#6f6450', M_ROUGH);
+  m.box(-6, 4, 0, -3, 6, 2, '#6f6450', M_ROUGH);
+  m.box(3, 4, 0, 6, 6, 2, '#6f6450', M_ROUGH);
+  m.box(-7, -6, 1, -6, -4, 2, '#6f6450', M_ROUGH);
+  m.box(-3, -6, 1, -2, -4, 2, '#6f6450', M_ROUGH);
+  m.box(2, -6, 1, 3, -4, 2, '#6f6450', M_ROUGH);
+  m.box(6, -6, 1, 7, -4, 2, '#6f6450', M_ROUGH);
+  m.box(-7, 4, 1, -6, 6, 2, '#6f6450', M_ROUGH);
+  m.box(-3, 4, 1, -2, 6, 2, '#6f6450', M_ROUGH);
+  m.box(2, 4, 1, 3, 6, 3, '#6f6450', M_ROUGH);
+  m.box(6, 4, 1, 7, 6, 2, '#6f6450', M_ROUGH);
+  m.box(-7, -6, 2, -4, -5, 3, '#2c2a25', M_ROUGH);
+  m.box(-4, -6, 2, -2, -5, 3, '#6f6450', M_ROUGH);
+  m.box(2, -6, 2, 5, -5, 3, '#2c2a25', M_ROUGH);
+  m.box(5, -6, 2, 7, -5, 3, '#6f6450', M_ROUGH);
+  m.box(-7, -5, 2, -6, -4, 3, '#6f6450', M_ROUGH);
+  m.box(-6, -5, 2, -2, -4, 3, '#2c2a25', M_ROUGH);
+  m.box(2, -5, 2, 3, -4, 3, '#2c2a25', M_ROUGH);
+  m.box(3, -5, 2, 5, -4, 3, '#6f6450', M_ROUGH);
+  m.box(5, -5, 2, 7, -4, 3, '#2c2a25', M_ROUGH);
+  m.box(7, -5, 2, 8, 5, 3, '#2a2a27', M_METAL);
+  m.box(-8, -4, 2, 7, 4, 3, '#2a2a27', M_METAL);
+  m.box(-7, 4, 2, -6, 6, 3, '#2c2a25', M_ROUGH);
+  m.box(-6, 4, 2, -5, 6, 3, '#6f6450', M_ROUGH);
+  m.box(-5, 4, 2, -3, 6, 3, '#2c2a25', M_ROUGH);
+  m.box(-3, 4, 2, -2, 5, 3, '#6f6450', M_ROUGH);
+  m.box(3, 4, 2, 7, 5, 3, '#2c2a25', M_ROUGH);
+  m.box(-3, 5, 2, -2, 6, 3, '#2c2a25', M_ROUGH);
+  m.box(3, 5, 2, 4, 6, 3, '#6f6450', M_ROUGH);
+  m.box(4, 5, 2, 7, 6, 3, '#2c2a25', M_ROUGH);
+  m.box(-6, -6, 3, -4, -5, 4, '#2c2a25', M_ROUGH);
+  m.box(-4, -6, 3, -3, -5, 4, '#6f6450', M_ROUGH);
+  m.box(3, -6, 3, 4, -5, 4, '#6f6450', M_ROUGH);
+  m.box(4, -6, 3, 6, -5, 4, '#2c2a25', M_ROUGH);
+  m.box(-8, -5, 3, -1, -4, 6, '#2a2a27', M_METAL);
+  m.box(-1, -5, 3, 0, -1, 4, '#6b6a45', M_METAL);
+  m.box(0, -5, 3, 1, -3, 4, '#6f6450', M_METAL);
+  m.box(1, -5, 3, 4, -4, 4, '#6b6a45', M_METAL);
+  m.box(4, -5, 3, 5, -4, 4, '#6f6450', M_METAL);
+  m.box(5, -5, 3, 8, -4, 5, '#6b6a45', M_METAL);
+  m.box(-8, -4, 3, -1, 4, 4, '#43443f', M_METAL);
+  m.box(1, -4, 3, 2, -3, 4, '#6f6450', M_METAL);
+  m.box(2, -4, 3, 5, -3, 4, '#6b6a45', M_METAL);
+  m.box(5, -4, 3, 6, 3, 4, '#6f6450', M_METAL);
+  m.box(6, -4, 3, 7, -3, 4, '#55543a', M_METAL);
+  m.box(7, -4, 3, 8, -3, 4, '#6f6450', M_METAL);
+  m.box(0, -3, 3, 1, -1, 4, '#6b6a45', M_METAL);
+  m.box(1, -3, 3, 2, -2, 5, '#55543a', M_METAL);
+  m.box(2, -3, 3, 4, -2, 4, '#6f6450', M_METAL);
+  m.box(4, -3, 3, 5, -2, 5, '#6b6a45', M_METAL);
+  m.box(6, -3, 3, 7, -2, 4, '#6b6a45', M_METAL);
+  m.box(7, -3, 3, 8, 3, 5, '#2a2a27', M_METAL);
+  m.box(1, -2, 3, 2, 0, 4, '#6f6450', M_METAL);
+  m.box(2, -2, 3, 3, -1, 6, '#6b6a45', M_METAL);
+  m.box(3, -2, 3, 4, -1, 4, '#55543a', M_METAL);
+  m.box(4, -2, 3, 5, -1, 4, '#6f6450', M_METAL);
+  m.box(6, -2, 3, 7, 0, 4, '#6f6450', M_METAL);
+  m.box(-1, -1, 3, 1, 0, 4, '#6f6450', M_METAL);
+  m.box(2, -1, 3, 3, 0, 4, '#6f6450', M_METAL);
+  m.box(3, -1, 3, 5, 0, 4, '#6b6a45', M_METAL);
+  m.box(-1, 0, 3, 0, 1, 6, '#6b6a45', M_METAL);
+  m.box(0, 0, 3, 1, 4, 4, '#6f6450', M_METAL);
+  m.box(1, 0, 3, 3, 1, 8, '#6b6a45', M_METAL);
+  m.box(3, 0, 3, 5, 1, 4, '#6f6450', M_METAL);
+  m.box(6, 0, 3, 7, 1, 4, '#55543a', M_METAL);
+  m.box(-1, 1, 3, 0, 3, 4, '#6f6450', M_METAL);
+  m.box(1, 1, 3, 3, 2, 4, '#6f6450', M_METAL);
+  m.box(3, 1, 3, 4, 2, 4, '#55543a', M_METAL);
+  m.box(4, 1, 3, 5, 5, 4, '#6b6a45', M_METAL);
+  m.box(6, 1, 3, 7, 2, 5, '#6b6a45', M_METAL);
+  m.box(1, 2, 3, 2, 5, 4, '#6b6a45', M_METAL);
+  m.box(2, 2, 3, 4, 3, 4, '#6f6450', M_METAL);
+  m.box(6, 2, 3, 7, 3, 4, '#6f6450', M_METAL);
+  m.box(-1, 3, 3, 0, 4, 5, '#6b6a45', M_METAL);
+  m.box(2, 3, 3, 3, 5, 4, '#6b6a45', M_METAL);
+  m.box(3, 3, 3, 4, 4, 4, '#6f6450', M_METAL);
+  m.box(5, 3, 3, 6, 5, 4, '#55543a', M_METAL);
+  m.box(6, 3, 3, 7, 4, 4, '#6b6a45', M_METAL);
+  m.box(7, 3, 3, 8, 5, 4, '#6f6450', M_METAL);
+  m.box(-8, 4, 3, -1, 5, 6, '#2a2a27', M_METAL);
+  m.box(-1, 4, 3, 0, 5, 4, '#6f6450', M_METAL);
+  m.box(0, 4, 3, 1, 5, 4, '#6b6a45', M_METAL);
+  m.box(3, 4, 3, 4, 5, 6, '#6b6a45', M_METAL);
+  m.box(6, 4, 3, 7, 5, 4, '#6f6450', M_METAL);
+  m.box(-6, 5, 3, -4, 6, 4, '#2c2a25', M_ROUGH);
+  m.box(-4, 5, 3, -3, 6, 4, '#6f6450', M_ROUGH);
+  m.box(3, 5, 3, 5, 6, 4, '#2c2a25', M_ROUGH);
+  m.box(5, 5, 3, 6, 6, 4, '#6f6450', M_ROUGH);
+  m.box(-1, -5, 4, 3, -4, 5, pal.main, M_MATTE);
+  m.box(3, -5, 4, 5, -3, 5, '#6b6a45', M_METAL);
+  m.box(-8, -4, 4, -7, 4, 6, '#2a2a27', M_METAL);
+  m.box(-3, -4, 4, -1, -3, 5, '#b2a27a', M_ROUGH);
+  m.box(-1, -4, 4, 2, -3, 7, '#6b6a45', M_METAL);
+  m.box(2, -4, 4, 3, -3, 5, '#7b7954', M_METAL);
+  m.box(5, -4, 4, 6, -3, 5, '#55543a', M_METAL);
+  m.box(6, -4, 4, 7, -3, 5, '#6b6a45', M_METAL);
+  m.box(7, -4, 4, 8, -3, 5, '#e8dca0', M_GLOW);
+  m.box(-3, -3, 4, -1, -2, 6, '#4a3f2c', M_ROUGH);
+  m.box(-1, -3, 4, 1, -2, 5, '#6b6a45', M_METAL);
+  m.box(2, -3, 4, 3, -2, 5, '#6b6a45', M_METAL);
+  m.box(3, -3, 4, 4, -2, 5, '#55543a', M_METAL);
+  m.box(5, -3, 4, 6, 1, 5, '#6b6a45', M_METAL);
+  m.box(6, -3, 4, 7, -2, 5, '#7b7954', M_METAL);
+  m.box(-3, -2, 4, -1, 1, 5, '#b2a27a', M_ROUGH);
+  m.box(-1, -2, 4, 0, -1, 5, '#55543a', M_METAL);
+  m.box(0, -2, 4, 1, -1, 5, '#7b7954', M_METAL);
+  m.box(1, -2, 4, 2, -1, 7, '#6b6a45', M_METAL);
+  m.box(3, -2, 4, 5, -1, 5, '#6b6a45', M_METAL);
+  m.box(6, -2, 4, 7, 1, 5, '#6b6a45', M_METAL);
+  m.box(-7, -1, 4, -5, 1, 5, '#2f302b', M_METAL);
+  m.box(-1, -1, 4, 1, 0, 5, '#6b6a45', M_METAL);
+  m.box(1, -1, 4, 2, 0, 5, '#7b7954', M_METAL);
+  m.box(2, -1, 4, 3, 0, 5, '#6b6a45', M_METAL);
+  m.box(3, -1, 4, 4, 0, 5, '#7b7954', M_METAL);
+  m.box(4, -1, 4, 5, 0, 5, '#55543a', M_METAL);
+  m.box(0, 0, 4, 1, 1, 7, '#6b6a45', M_METAL);
+  m.box(3, 0, 4, 5, 2, 5, '#6b6a45', M_METAL);
+  m.box(-3, 1, 4, -1, 2, 6, '#4a3f2c', M_ROUGH);
+  m.box(-1, 1, 4, 0, 2, 5, '#55543a', M_METAL);
+  m.box(0, 1, 4, 1, 2, 5, '#7b7954', M_METAL);
+  m.box(1, 1, 4, 3, 2, 5, '#55543a', M_METAL);
+  m.box(5, 1, 4, 6, 2, 5, '#55543a', M_METAL);
+  m.box(-3, 2, 4, -2, 3, 6, '#b2a27a', M_ROUGH);
+  m.box(-2, 2, 4, -1, 3, 6, '#958562', M_ROUGH);
+  m.box(-1, 2, 4, 0, 3, 6, '#6b6a45', M_METAL);
+  m.box(0, 2, 4, 1, 3, 5, '#55543a', M_METAL);
+  m.box(1, 2, 4, 4, 3, 6, '#6b6a45', M_METAL);
+  m.box(4, 2, 4, 5, 3, 5, '#7b7954', M_METAL);
+  m.box(5, 2, 4, 7, 3, 5, '#6b6a45', M_METAL);
+  m.box(-3, 3, 4, -2, 4, 5, '#958562', M_ROUGH);
+  m.box(-2, 3, 4, -1, 4, 6, '#b2a27a', M_ROUGH);
+  m.box(0, 3, 4, 2, 4, 6, '#6b6a45', M_METAL);
+  m.box(2, 3, 4, 3, 4, 5, '#55543a', M_METAL);
+  m.box(3, 3, 4, 6, 4, 5, '#6b6a45', M_METAL);
+  m.box(6, 3, 4, 7, 5, 5, '#7b7954', M_METAL);
+  m.box(7, 3, 4, 8, 4, 5, '#e8dca0', M_GLOW);
+  m.box(-1, 4, 4, 0, 5, 5, pal.dark, M_MATTE);
+  m.box(0, 4, 4, 3, 5, 5, pal.main, M_MATTE);
+  m.box(4, 4, 4, 5, 5, 5, '#7b7954', M_METAL);
+  m.box(5, 4, 4, 6, 5, 5, '#6b6a45', M_METAL);
+  m.box(7, 4, 4, 8, 5, 5, '#6b6a45', M_METAL);
+  m.box(-1, -5, 5, 0, -4, 6, pal.light, M_MATTE);
+  m.box(0, -5, 5, 1, -4, 6, pal.main, M_MATTE);
+  m.box(1, -5, 5, 3, -4, 6, pal.light, M_MATTE);
+  m.box(3, -5, 5, 4, 2, 6, '#6b6a45', M_METAL);
+  m.box(-3, -4, 5, -2, -3, 6, '#958562', M_ROUGH);
+  m.box(-2, -4, 5, -1, -3, 6, '#b2a27a', M_ROUGH);
+  m.box(2, -4, 5, 3, -3, 6, '#6b6a45', M_METAL);
+  m.box(4, -4, 5, 8, 4, 6, '#7b7954', M_MATTE);
+  m.box(-1, -3, 5, 0, -1, 6, '#6b6a45', M_METAL);
+  m.box(0, -3, 5, 1, -2, 6, '#7b7954', M_METAL);
+  m.box(1, -3, 5, 2, -2, 6, '#6b6a45', M_METAL);
+  m.box(2, -3, 5, 3, -2, 6, '#55543a', M_METAL);
+  m.box(-3, -2, 5, -2, 0, 6, '#b2a27a', M_ROUGH);
+  m.box(-2, -2, 5, -1, -1, 6, '#958562', M_ROUGH);
+  m.box(0, -2, 5, 1, 0, 6, '#6b6a45', M_METAL);
+  m.box(-2, -1, 5, -1, 1, 6, '#b2a27a', M_ROUGH);
+  m.box(-1, -1, 5, 0, 0, 6, '#7b7954', M_METAL);
+  m.box(1, -1, 5, 2, 0, 6, '#6b6a45', M_METAL);
+  m.box(2, -1, 5, 3, 0, 8, '#7b7954', M_METAL);
+  m.box(-3, 0, 5, -2, 1, 6, '#958562', M_ROUGH);
+  m.box(-1, 1, 5, 2, 2, 6, '#6b6a45', M_METAL);
+  m.box(2, 1, 5, 3, 2, 6, '#55543a', M_METAL);
+  m.box(0, 2, 5, 1, 3, 6, '#7b7954', M_METAL);
+  m.box(-3, 3, 5, -2, 4, 6, '#b2a27a', M_ROUGH);
+  m.box(-1, 3, 5, 0, 4, 7, '#7b7954', M_METAL);
+  m.box(2, 3, 5, 4, 4, 6, '#6b6a45', M_METAL);
+  m.box(-1, 4, 5, 1, 5, 6, pal.main, M_MATTE);
+  m.box(1, 4, 5, 3, 5, 6, pal.light, M_MATTE);
+  m.box(-1, -5, 6, 0, -4, 7, '#6b6a45', M_METAL);
+  m.box(0, -5, 6, 3, -4, 8, '#1b232a', M_GLASS);
+  m.box(3, -5, 6, 4, -4, 8, '#7b7954', M_METAL);
+  m.box(2, -4, 6, 3, -3, 8, '#7b7954', M_METAL);
+  m.box(3, -4, 6, 4, 4, 8, '#1b232a', M_GLASS);
+  m.box(-1, -3, 6, 0, 3, 7, '#1b232a', M_GLASS);
+  m.box(0, -3, 6, 1, -2, 7, '#55543a', M_METAL);
+  m.box(1, -3, 6, 2, -2, 7, '#7b7954', M_METAL);
+  m.box(2, -3, 6, 3, -2, 7, '#6b6a45', M_METAL);
+  m.box(0, -2, 6, 1, -1, 7, '#6b6a45', M_METAL);
+  m.box(2, -2, 6, 3, -1, 8, '#7b7954', M_METAL);
+  m.box(0, -1, 6, 2, 0, 8, '#7b7954', M_METAL);
+  m.box(0, 1, 6, 1, 2, 7, '#7b7954', M_METAL);
+  m.box(1, 1, 6, 2, 4, 7, '#6b6a45', M_METAL);
+  m.box(2, 1, 6, 3, 2, 7, '#7b7954', M_METAL);
+  m.box(0, 2, 6, 1, 3, 7, '#6b6a45', M_METAL);
+  m.box(2, 2, 6, 3, 3, 7, '#55543a', M_METAL);
+  m.box(0, 3, 6, 1, 4, 7, '#55543a', M_METAL);
+  m.box(2, 3, 6, 3, 4, 8, '#6b6a45', M_METAL);
+  m.box(-1, 4, 6, 0, 5, 7, '#55543a', M_METAL);
+  m.box(0, 4, 6, 3, 5, 8, '#1b232a', M_GLASS);
+  m.box(3, 4, 6, 4, 5, 7, '#7b7954', M_METAL);
+  m.box(-1, -5, 7, 0, -3, 8, '#7b7954', M_METAL);
+  m.box(0, -4, 7, 1, -2, 8, '#6b6a45', M_METAL);
+  m.box(1, -4, 7, 2, -3, 8, '#7b7954', M_METAL);
+  m.box(-1, -3, 7, 0, -2, 8, '#6b6a45', M_METAL);
+  m.box(1, -3, 7, 2, -2, 8, '#55543a', M_METAL);
+  m.box(2, -3, 7, 3, -2, 8, '#7b7954', M_METAL);
+  m.box(-1, -2, 7, 0, -1, 8, '#55543a', M_METAL);
+  m.box(0, -2, 7, 2, -1, 8, '#7b7954', M_METAL);
+  m.box(-1, -1, 7, 0, 1, 8, '#7b7954', M_METAL);
+  m.box(0, 0, 7, 1, 1, 8, '#7b7954', M_METAL);
+  m.box(-1, 1, 7, 0, 2, 8, '#55543a', M_METAL);
+  m.box(0, 1, 7, 3, 2, 8, '#6b6a45', M_METAL);
+  m.box(-1, 2, 7, 3, 3, 8, '#7b7954', M_METAL);
+  m.box(-1, 3, 7, 0, 4, 8, '#6b6a45', M_METAL);
+  m.box(0, 3, 7, 1, 4, 8, '#7b7954', M_METAL);
+  m.box(1, 3, 7, 2, 4, 8, '#6b6a45', M_METAL);
+  m.box(-1, 4, 7, 0, 5, 8, '#7b7954', M_METAL);
+  m.box(3, 4, 7, 4, 5, 8, '#6b6a45', M_METAL);
+  m.box(-1, -5, 8, 4, -4, 9, pal.main, M_MATTE);
+  m.box(-1, -4, 8, 0, -3, 9, pal.main, M_MATTE);
+  m.box(0, -4, 8, 1, -3, 9, pal.light, M_MATTE);
+  m.box(1, -4, 8, 3, 0, 9, pal.main, M_MATTE);
+  m.box(3, -4, 8, 4, -3, 9, pal.light, M_MATTE);
+  m.box(-1, -3, 8, 0, -2, 9, pal.dark, M_MATTE);
+  m.box(0, -3, 8, 1, -1, 9, pal.main, M_MATTE);
+  m.box(3, -3, 8, 4, -2, 9, pal.main, M_MATTE);
+  m.box(-1, -2, 8, 0, 5, 9, pal.main, M_MATTE);
+  m.box(3, -2, 8, 4, -1, 9, pal.dark, M_MATTE);
+  m.box(0, -1, 8, 1, 0, 9, pal.light, M_MATTE);
+  m.box(3, -1, 8, 4, 3, 9, pal.main, M_MATTE);
+  m.box(0, 0, 8, 2, 1, 9, pal.main, M_MATTE);
+  m.box(2, 0, 8, 3, 1, 9, pal.light, M_MATTE);
+  m.box(0, 1, 8, 1, 4, 9, pal.main, M_MATTE);
+  m.box(1, 1, 8, 2, 2, 9, pal.light, M_MATTE);
+  m.box(2, 1, 8, 3, 5, 9, pal.main, M_MATTE);
+  m.box(1, 2, 8, 2, 4, 9, pal.main, M_MATTE);
+  m.box(3, 3, 8, 4, 4, 9, pal.light, M_MATTE);
+  m.box(0, 4, 8, 2, 5, 9, pal.light, M_MATTE);
+  m.box(3, 4, 8, 4, 5, 9, pal.main, M_MATTE);
+  m.box(0, 4, 9, 1, 5, 10, '#2a2a27', M_METAL);
+  return m;
+}
+function pickupGunModel(pal) {
+  const m = new VModel(-3, -3, 7, 3, 6);
+  m.box(-1, -1, 0, 1, 1, 2, '#2f302b', M_METAL);
+  m.box(-1, -3, 1, 1, -1, 3, '#55543a', M_MATTE);
+  m.box(1, -3, 2, 2, 2, 3, pal.main, M_MATTE);
+  m.box(-2, -1, 2, 1, 1, 4, '#5a5b54', M_METAL);
+  m.box(2, -1, 2, 3, 1, 4, '#5a5b54', M_METAL);
+  m.box(3, -1, 2, 6, 0, 3, '#2f302b', M_METAL);
+  m.box(6, -1, 2, 7, 1, 4, '#2a2a27', M_METAL);
+  m.box(1, 2, 2, 2, 3, 3, pal.light, M_MATTE);
+  m.box(1, -3, 3, 2, 0, 4, pal.main, M_MATTE);
+  m.box(-3, -1, 3, -2, 1, 4, '#2a2a27', M_METAL);
+  m.box(1, 0, 3, 2, 1, 4, pal.light, M_MATTE);
+  m.box(1, 1, 3, 2, 3, 4, pal.main, M_MATTE);
+  m.box(1, -3, 4, 2, -2, 6, pal.main, M_MATTE);
+  m.box(1, -2, 4, 2, -1, 6, pal.dark, M_MATTE);
+  m.box(1, -1, 4, 2, 1, 6, pal.main, M_MATTE);
+  m.box(1, 1, 4, 2, 2, 5, pal.dark, M_MATTE);
+  m.box(1, 2, 4, 2, 3, 6, pal.main, M_MATTE);
+  m.box(1, 1, 5, 2, 2, 6, pal.main, M_MATTE);
+  return m;
+}
+// BLENDER:skirm end
+// Rebel Route Post: tools/blender/routepost.py.
+// BLENDER:route begin
+function routeBaseModel(pal) {
+  const m = new VModel(0, 0, 48, 48, 17);
+  m.box(2, 2, 0, 4, 4, 1, '#7c6c50', M_ROUGH);
+  m.box(4, 2, 0, 8, 8, 1, '#66583f', M_ROUGH);
+  m.box(8, 2, 0, 20, 4, 1, '#7c6c50', M_ROUGH);
+  m.box(20, 2, 0, 24, 4, 1, '#66583f', M_ROUGH);
+  m.box(24, 2, 0, 28, 8, 1, '#7c6c50', M_ROUGH);
+  m.box(28, 2, 0, 32, 4, 1, '#66583f', M_ROUGH);
+  m.box(32, 2, 0, 46, 4, 1, '#7c6c50', M_ROUGH);
+  m.box(2, 4, 0, 4, 24, 1, '#66583f', M_ROUGH);
+  m.box(8, 4, 0, 12, 8, 3, '#a39d8e', M_ROUGH);
+  m.box(12, 4, 0, 24, 8, 2, '#7c6c50', M_ROUGH);
+  m.box(28, 4, 0, 32, 10, 2, '#7c6c50', M_ROUGH);
+  m.box(32, 4, 0, 36, 8, 3, '#a39d8e', M_ROUGH);
+  m.box(36, 4, 0, 40, 8, 2, '#7c6c50', M_ROUGH);
+  m.box(40, 4, 0, 44, 16, 1, '#66583f', M_ROUGH);
+  m.box(44, 4, 0, 46, 24, 1, '#7c6c50', M_ROUGH);
+  m.box(4, 8, 0, 16, 10, 1, '#7c6c50', M_ROUGH);
+  m.box(16, 8, 0, 20, 10, 3, '#6f6a5f', M_ROUGH);
+  m.box(20, 8, 0, 24, 10, 2, '#7c6c50', M_ROUGH);
+  m.box(24, 8, 0, 28, 10, 3, '#6f6a5f', M_ROUGH);
+  m.box(32, 8, 0, 36, 10, 2, '#7c6c50', M_ROUGH);
+  m.box(36, 8, 0, 40, 16, 3, '#6f6a5f', M_ROUGH);
+  m.box(4, 10, 0, 14, 16, 1, '#7c6c50', M_ROUGH);
+  m.box(14, 10, 0, 16, 22, 3, '#1d1a16', M_ROUGH);
+  m.box(16, 10, 0, 32, 18, 3, '#100e0c', M_ROUGH);
+  m.box(32, 10, 0, 34, 22, 3, '#1d1a16', M_ROUGH);
+  m.box(34, 10, 0, 36, 16, 2, '#7c6c50', M_ROUGH);
+  m.box(4, 16, 0, 8, 20, 1, '#7c6c50', M_ROUGH);
+  m.box(8, 16, 0, 14, 20, 3, '#6f6a5f', M_ROUGH);
+  m.box(34, 16, 0, 36, 20, 3, '#a39d8e', M_ROUGH);
+  m.box(36, 16, 0, 44, 26, 1, '#7c6c50', M_ROUGH);
+  m.box(16, 18, 0, 32, 22, 3, '#1d1a16', M_ROUGH);
+  m.box(4, 20, 0, 8, 24, 1, '#66583f', M_ROUGH);
+  m.box(8, 20, 0, 12, 28, 2, '#7c6c50', M_ROUGH);
+  m.box(12, 20, 0, 14, 24, 3, '#6f6a5f', M_ROUGH);
+  m.box(34, 20, 0, 36, 28, 2, '#7c6c50', M_ROUGH);
+  m.box(14, 22, 0, 16, 24, 1, '#8d877a', M_ROUGH);
+  m.box(16, 22, 0, 20, 24, 2, '#7c6c50', M_ROUGH);
+  m.box(20, 22, 0, 28, 24, 1, '#8d877a', M_ROUGH);
+  m.box(28, 22, 0, 34, 28, 2, '#7c6c50', M_ROUGH);
+  m.box(2, 24, 0, 8, 26, 1, '#7c6c50', M_ROUGH);
+  m.box(12, 24, 0, 28, 28, 3, '#a39d8e', M_ROUGH);
+  m.box(44, 24, 0, 46, 26, 1, '#66583f', M_ROUGH);
+  m.box(2, 26, 0, 8, 44, 1, '#6e654c', M_ROUGH);
+  m.box(36, 26, 0, 40, 28, 2, '#7c6c50', M_ROUGH);
+  m.box(40, 26, 0, 46, 44, 1, '#6e654c', M_ROUGH);
+  m.box(8, 28, 0, 12, 34, 3, '#6f6a5f', M_ROUGH);
+  m.box(12, 28, 0, 16, 32, 2, '#7c6c50', M_ROUGH);
+  m.box(16, 28, 0, 24, 30, 2, '#a39d8e', M_ROUGH);
+  m.box(24, 28, 0, 28, 36, 1, '#7c6c50', M_ROUGH);
+  m.box(28, 28, 0, 34, 30, 2, '#a39d8e', M_ROUGH);
+  m.box(34, 28, 0, 40, 32, 3, '#6f6a5f', M_ROUGH);
+  m.box(16, 30, 0, 24, 32, 3, '#8d877a', M_ROUGH);
+  m.box(28, 30, 0, 34, 32, 3, '#8d877a', M_ROUGH);
+  m.box(12, 32, 0, 14, 34, 6, '#6f6a5f', M_ROUGH);
+  m.box(14, 32, 0, 20, 34, 3, '#8d877a', M_ROUGH);
+  m.box(20, 32, 0, 24, 40, 1, '#7c6c50', M_ROUGH);
+  m.box(28, 32, 0, 32, 36, 1, '#a39d8e', M_ROUGH);
+  m.box(32, 32, 0, 36, 34, 2, '#7c6c50', M_ROUGH);
+  m.box(36, 32, 0, 40, 34, 3, '#a39d8e', M_ROUGH);
+  m.box(8, 34, 0, 14, 36, 1, '#7c6c50', M_ROUGH);
+  m.box(14, 34, 0, 20, 36, 1, '#6f6a5f', M_ROUGH);
+  m.box(32, 34, 0, 34, 38, 1, '#7c6c50', M_ROUGH);
+  m.box(34, 34, 0, 36, 46, 1, '#66583f', M_ROUGH);
+  m.box(36, 34, 0, 40, 46, 1, '#7c6c50', M_ROUGH);
+  m.box(8, 36, 0, 12, 40, 1, '#66583f', M_ROUGH);
+  m.box(12, 36, 0, 16, 46, 1, '#7c6c50', M_ROUGH);
+  m.box(16, 36, 0, 20, 38, 1, '#a39d8e', M_ROUGH);
+  m.box(24, 36, 0, 28, 38, 1, '#a39d8e', M_ROUGH);
+  m.box(28, 36, 0, 32, 38, 1, '#7c6c50', M_ROUGH);
+  m.box(16, 38, 0, 20, 46, 1, '#7c6c50', M_ROUGH);
+  m.box(24, 38, 0, 28, 46, 1, '#7c6c50', M_ROUGH);
+  m.box(28, 38, 0, 34, 40, 1, '#66583f', M_ROUGH);
+  m.box(8, 40, 0, 12, 46, 1, '#7c6c50', M_ROUGH);
+  m.box(20, 40, 0, 24, 44, 1, '#66583f', M_ROUGH);
+  m.box(28, 40, 0, 32, 46, 1, '#7c6c50', M_ROUGH);
+  m.box(32, 40, 0, 34, 46, 1, '#66583f', M_ROUGH);
+  m.box(2, 44, 0, 4, 46, 1, '#66583f', M_ROUGH);
+  m.box(4, 44, 0, 8, 46, 1, '#7c6c50', M_ROUGH);
+  m.box(20, 44, 0, 24, 46, 1, '#7c6c50', M_ROUGH);
+  m.box(40, 44, 0, 44, 46, 1, '#66583f', M_ROUGH);
+  m.box(44, 44, 0, 46, 46, 1, '#7c6c50', M_ROUGH);
+  m.box(24, 4, 1, 28, 8, 2, '#7c6c50', M_ROUGH);
+  m.box(8, 8, 1, 16, 10, 2, '#7c6c50', M_ROUGH);
+  m.box(8, 10, 1, 14, 16, 2, '#7c6c50', M_ROUGH);
+  m.box(36, 16, 1, 40, 26, 2, '#7c6c50', M_ROUGH);
+  m.box(14, 22, 1, 16, 24, 3, '#6f6a5f', M_ROUGH);
+  m.box(20, 22, 1, 28, 24, 3, '#6f6a5f', M_ROUGH);
+  m.box(2, 26, 1, 8, 44, 2, '#8e8466', M_ROUGH);
+  m.box(40, 26, 1, 46, 44, 2, '#8e8466', M_ROUGH);
+  m.box(24, 28, 1, 28, 34, 2, '#7c6c50', M_ROUGH);
+  m.box(20, 32, 1, 24, 34, 2, '#7c6c50', M_ROUGH);
+  m.box(28, 32, 1, 32, 34, 3, '#a39d8e', M_ROUGH);
+  m.box(12, 4, 2, 32, 8, 3, '#6f6a5f', M_ROUGH);
+  m.box(36, 4, 2, 40, 8, 3, '#6f6a5f', M_ROUGH);
+  m.box(8, 8, 2, 16, 10, 3, '#6f6a5f', M_ROUGH);
+  m.box(20, 8, 2, 24, 10, 3, '#6f6a5f', M_ROUGH);
+  m.box(28, 8, 2, 36, 10, 3, '#6f6a5f', M_ROUGH);
+  m.box(8, 10, 2, 14, 16, 3, '#6f6a5f', M_ROUGH);
+  m.box(34, 10, 2, 36, 16, 3, '#6f6a5f', M_ROUGH);
+  m.box(36, 16, 2, 40, 28, 3, '#6f6a5f', M_ROUGH);
+  m.box(8, 20, 2, 12, 28, 3, '#6f6a5f', M_ROUGH);
+  m.box(34, 20, 2, 36, 28, 3, '#6f6a5f', M_ROUGH);
+  m.box(16, 22, 2, 20, 24, 3, '#6f6a5f', M_ROUGH);
+  m.box(28, 22, 2, 34, 30, 3, '#6f6a5f', M_ROUGH);
+  m.box(2, 26, 2, 8, 44, 3, '#6e654c', M_ROUGH);
+  m.box(40, 26, 2, 46, 44, 3, '#6e654c', M_ROUGH);
+  m.box(12, 28, 2, 28, 30, 3, '#6f6a5f', M_ROUGH);
+  m.box(12, 30, 2, 14, 32, 6, '#6f6a5f', M_ROUGH);
+  m.box(14, 30, 2, 16, 32, 3, '#8d877a', M_ROUGH);
+  m.box(24, 30, 2, 28, 32, 3, '#8d877a', M_ROUGH);
+  m.box(20, 32, 2, 24, 34, 3, '#8d877a', M_ROUGH);
+  m.box(24, 32, 2, 28, 34, 3, '#6f6a5f', M_ROUGH);
+  m.box(32, 32, 2, 34, 34, 3, '#8d877a', M_ROUGH);
+  m.box(34, 32, 2, 36, 34, 3, '#6f6a5f', M_ROUGH);
+  m.box(8, 4, 3, 32, 5, 6, '#8d877a', M_ROUGH);
+  m.box(32, 4, 3, 36, 8, 6, '#6f6a5f', M_ROUGH);
+  m.box(36, 4, 3, 40, 5, 9, '#8d877a', M_ROUGH);
+  m.box(8, 5, 3, 9, 34, 6, '#8d877a', M_ROUGH);
+  m.box(9, 5, 3, 10, 6, 15, '#3a3833', M_METAL);
+  m.box(10, 5, 3, 32, 8, 6, '#8d877a', M_ROUGH);
+  m.box(36, 5, 3, 38, 8, 9, '#8d877a', M_ROUGH);
+  m.box(38, 5, 3, 39, 6, 15, '#3a3833', M_METAL);
+  m.box(39, 5, 3, 40, 8, 9, '#8d877a', M_ROUGH);
+  m.box(9, 6, 3, 10, 30, 6, '#8d877a', M_ROUGH);
+  m.box(38, 6, 3, 39, 8, 9, '#8d877a', M_ROUGH);
+  m.box(10, 8, 3, 28, 10, 6, '#8d877a', M_ROUGH);
+  m.box(28, 8, 3, 32, 10, 10, '#a39d8e', M_ROUGH);
+  m.box(32, 8, 3, 36, 10, 6, '#8d877a', M_ROUGH);
+  m.box(36, 8, 3, 40, 12, 6, '#a39d8e', M_ROUGH);
+  m.box(10, 10, 3, 14, 24, 6, '#8d877a', M_ROUGH);
+  m.box(34, 10, 3, 36, 32, 6, '#8d877a', M_ROUGH);
+  m.box(36, 12, 3, 40, 16, 8, '#8d877a', M_ROUGH);
+  m.box(36, 16, 3, 40, 20, 6, '#6f6a5f', M_ROUGH);
+  m.box(36, 20, 3, 40, 28, 6, '#8d877a', M_ROUGH);
+  m.box(10, 24, 3, 12, 34, 6, '#8d877a', M_ROUGH);
+  m.box(12, 24, 3, 14, 30, 6, '#6f6a5f', M_ROUGH);
+  m.box(2, 26, 3, 8, 38, 4, '#8e8466', M_ROUGH);
+  m.box(40, 26, 3, 46, 38, 4, '#8e8466', M_ROUGH);
+  m.box(36, 28, 3, 40, 30, 6, '#6f6a5f', M_ROUGH);
+  m.box(9, 30, 3, 10, 31, 15, '#3a3833', M_METAL);
+  m.box(36, 30, 3, 38, 34, 6, '#6f6a5f', M_ROUGH);
+  m.box(38, 30, 3, 39, 31, 15, '#3a3833', M_METAL);
+  m.box(39, 30, 3, 40, 34, 6, '#6f6a5f', M_ROUGH);
+  m.box(9, 31, 3, 10, 34, 6, '#8d877a', M_ROUGH);
+  m.box(38, 31, 3, 39, 34, 6, '#6f6a5f', M_ROUGH);
+  m.box(34, 32, 3, 36, 34, 6, '#a39d8e', M_ROUGH);
+  m.box(2, 26, 4, 8, 32, 5, '#6e654c', M_ROUGH);
+  m.box(40, 26, 4, 46, 32, 5, '#6e654c', M_ROUGH);
+  m.box(8, 4, 6, 12, 5, 9, '#6f6a5f', M_ROUGH);
+  m.box(12, 4, 6, 24, 8, 9, '#8d877a', M_ROUGH);
+  m.box(24, 4, 6, 28, 10, 9, '#a39d8e', M_ROUGH);
+  m.box(28, 4, 6, 32, 8, 9, '#8d877a', M_ROUGH);
+  m.box(32, 4, 6, 36, 10, 10, '#a39d8e', M_ROUGH);
+  m.box(8, 5, 6, 9, 8, 9, '#6f6a5f', M_ROUGH);
+  m.box(10, 5, 6, 12, 8, 9, '#6f6a5f', M_ROUGH);
+  m.box(9, 6, 6, 10, 8, 9, '#6f6a5f', M_ROUGH);
+  m.box(8, 8, 6, 12, 12, 8, '#8d877a', M_ROUGH);
+  m.box(12, 8, 6, 16, 10, 9, '#6f6a5f', M_ROUGH);
+  m.box(16, 8, 6, 24, 10, 9, '#8d877a', M_ROUGH);
+  m.box(36, 8, 6, 40, 12, 8, '#8d877a', M_ROUGH);
+  m.box(12, 10, 6, 14, 12, 8, '#6f6a5f', M_ROUGH);
+  m.box(34, 10, 6, 36, 20, 8, '#a39d8e', M_ROUGH);
+  m.box(8, 12, 6, 12, 16, 8, '#a39d8e', M_ROUGH);
+  m.box(12, 12, 6, 14, 26, 8, '#8d877a', M_ROUGH);
+  m.box(8, 16, 6, 12, 20, 8, '#8d877a', M_ROUGH);
+  m.box(36, 16, 6, 40, 24, 8, '#8d877a', M_ROUGH);
+  m.box(8, 20, 6, 12, 26, 8, '#6f6a5f', M_ROUGH);
+  m.box(34, 20, 6, 36, 26, 8, '#8d877a', M_ROUGH);
+  m.box(36, 24, 6, 40, 26, 8, '#a39d8e', M_ROUGH);
+  m.box(8, 8, 8, 12, 10, 9, '#8d877a', M_ROUGH);
+  m.box(36, 8, 8, 40, 10, 9, '#8d877a', M_ROUGH);
+  m.box(8, 4, 9, 20, 5, 10, '#a39d8e', M_ROUGH);
+  m.box(20, 4, 9, 24, 8, 10, '#6f6a5f', M_ROUGH);
+  m.box(24, 4, 9, 32, 8, 10, '#a39d8e', M_ROUGH);
+  m.box(36, 4, 9, 40, 5, 10, '#a39d8e', M_ROUGH);
+  m.box(8, 5, 9, 9, 10, 10, '#a39d8e', M_ROUGH);
+  m.box(10, 5, 9, 20, 10, 10, '#a39d8e', M_ROUGH);
+  m.box(36, 5, 9, 38, 10, 10, '#a39d8e', M_ROUGH);
+  m.box(39, 5, 9, 40, 10, 10, '#a39d8e', M_ROUGH);
+  m.box(9, 6, 9, 10, 10, 10, '#a39d8e', M_ROUGH);
+  m.box(38, 6, 9, 39, 10, 10, '#a39d8e', M_ROUGH);
+  m.box(20, 8, 9, 24, 10, 10, '#a39d8e', M_ROUGH);
+  m.box(24, 8, 9, 28, 10, 10, '#6f6a5f', M_ROUGH);
+  return m;
+}
+function routeCanopyModel(pal, k) {
+  const m = new VModel(0, 0, 48, 48, 17);
+  if (k === 0) {
+    m.box(7, 33, 10, 41, 34, 12, '#978763', M_ROUGH);
+    m.box(7, 31, 11, 8, 33, 12, '#b4a47c', M_ROUGH);
+    m.box(8, 31, 11, 9, 33, 12, '#978763', M_ROUGH);
+    m.box(9, 31, 11, 16, 33, 12, '#b4a47c', M_ROUGH);
+    m.box(16, 31, 11, 17, 33, 12, '#978763', M_ROUGH);
+    m.box(17, 31, 11, 31, 32, 12, pal.main, M_MATTE);
+    m.box(31, 31, 11, 32, 33, 12, '#b4a47c', M_ROUGH);
+    m.box(32, 31, 11, 36, 33, 12, '#978763', M_ROUGH);
+    m.box(36, 31, 11, 40, 33, 12, '#b4a47c', M_ROUGH);
+    m.box(40, 31, 11, 41, 33, 12, '#978763', M_ROUGH);
+    m.box(17, 32, 11, 20, 33, 12, pal.light, M_MATTE);
+    m.box(20, 32, 11, 31, 33, 12, pal.main, M_MATTE);
+    m.box(7, 27, 12, 9, 28, 13, '#978763', M_ROUGH);
+    m.box(9, 27, 12, 16, 31, 13, '#b4a47c', M_ROUGH);
+    m.box(16, 27, 12, 17, 31, 13, '#978763', M_ROUGH);
+    m.box(17, 27, 12, 20, 28, 13, pal.light, M_MATTE);
+    m.box(20, 27, 12, 31, 31, 13, pal.main, M_MATTE);
+    m.box(31, 27, 12, 32, 31, 13, '#b4a47c', M_ROUGH);
+    m.box(32, 27, 12, 33, 31, 13, '#978763', M_ROUGH);
+    m.box(33, 27, 12, 40, 31, 13, '#b4a47c', M_ROUGH);
+    m.box(40, 27, 12, 41, 31, 13, '#978763', M_ROUGH);
+    m.box(7, 28, 12, 8, 31, 13, '#b4a47c', M_ROUGH);
+    m.box(8, 28, 12, 9, 31, 13, '#978763', M_ROUGH);
+    m.box(17, 28, 12, 20, 31, 13, pal.main, M_MATTE);
+    m.box(7, 23, 13, 8, 24, 14, '#b4a47c', M_ROUGH);
+    m.box(8, 23, 13, 9, 27, 14, '#978763', M_ROUGH);
+    m.box(9, 23, 13, 16, 27, 14, '#b4a47c', M_ROUGH);
+    m.box(16, 23, 13, 17, 27, 14, '#978763', M_ROUGH);
+    m.box(17, 23, 13, 24, 24, 14, pal.main, M_MATTE);
+    m.box(24, 23, 13, 28, 24, 14, pal.light, M_MATTE);
+    m.box(28, 23, 13, 31, 27, 14, pal.main, M_MATTE);
+    m.box(31, 23, 13, 32, 27, 14, '#b4a47c', M_ROUGH);
+    m.box(32, 23, 13, 33, 27, 14, '#978763', M_ROUGH);
+    m.box(33, 23, 13, 36, 27, 14, '#b4a47c', M_ROUGH);
+    m.box(36, 23, 13, 41, 24, 14, '#978763', M_ROUGH);
+    m.box(7, 24, 13, 8, 27, 14, '#978763', M_ROUGH);
+    m.box(17, 24, 13, 20, 27, 14, pal.light, M_MATTE);
+    m.box(20, 24, 13, 28, 27, 14, pal.main, M_MATTE);
+    m.box(36, 24, 13, 40, 27, 14, '#b4a47c', M_ROUGH);
+    m.box(40, 24, 13, 41, 27, 14, '#978763', M_ROUGH);
+    m.box(7, 11, 14, 8, 18, 15, '#b4a47c', M_ROUGH);
+    m.box(8, 11, 14, 9, 18, 15, '#978763', M_ROUGH);
+    m.box(9, 11, 14, 16, 18, 15, '#b4a47c', M_ROUGH);
+    m.box(16, 11, 14, 17, 18, 15, '#978763', M_ROUGH);
+    m.box(17, 11, 14, 31, 18, 15, pal.main, M_MATTE);
+    m.box(31, 11, 14, 32, 18, 15, '#b4a47c', M_ROUGH);
+    m.box(32, 11, 14, 33, 18, 15, '#978763', M_ROUGH);
+    m.box(33, 11, 14, 40, 12, 15, '#b4a47c', M_ROUGH);
+    m.box(40, 11, 14, 41, 18, 15, '#978763', M_ROUGH);
+    m.box(33, 12, 14, 36, 16, 15, '#978763', M_ROUGH);
+    m.box(36, 12, 14, 40, 18, 15, '#b4a47c', M_ROUGH);
+    m.box(33, 16, 14, 36, 18, 15, '#b4a47c', M_ROUGH);
+    m.box(7, 18, 14, 41, 20, 16, '#5a4c34', M_ROUGH);
+    m.box(7, 20, 14, 8, 23, 15, '#b4a47c', M_ROUGH);
+    m.box(8, 20, 14, 9, 23, 15, '#978763', M_ROUGH);
+    m.box(9, 20, 14, 16, 23, 15, '#b4a47c', M_ROUGH);
+    m.box(16, 20, 14, 17, 23, 15, '#978763', M_ROUGH);
+    m.box(17, 20, 14, 24, 23, 15, pal.main, M_MATTE);
+    m.box(24, 20, 14, 28, 23, 15, pal.light, M_MATTE);
+    m.box(28, 20, 14, 31, 23, 15, pal.main, M_MATTE);
+    m.box(31, 20, 14, 32, 23, 15, '#b4a47c', M_ROUGH);
+    m.box(32, 20, 14, 33, 23, 15, '#978763', M_ROUGH);
+    m.box(33, 20, 14, 36, 23, 15, '#b4a47c', M_ROUGH);
+    m.box(36, 20, 14, 41, 23, 15, '#978763', M_ROUGH);
+    m.box(7, 3, 15, 9, 4, 16, '#978763', M_ROUGH);
+    m.box(9, 3, 15, 16, 4, 16, '#b4a47c', M_ROUGH);
+    m.box(16, 3, 15, 17, 11, 16, '#978763', M_ROUGH);
+    m.box(17, 3, 15, 20, 8, 16, pal.light, M_MATTE);
+    m.box(20, 3, 15, 31, 4, 16, pal.main, M_MATTE);
+    m.box(31, 3, 15, 32, 11, 16, '#b4a47c', M_ROUGH);
+    m.box(32, 3, 15, 33, 11, 16, '#978763', M_ROUGH);
+    m.box(33, 3, 15, 40, 8, 16, '#b4a47c', M_ROUGH);
+    m.box(40, 3, 15, 41, 11, 16, '#978763', M_ROUGH);
+    m.box(7, 4, 15, 8, 11, 16, '#b4a47c', M_ROUGH);
+    m.box(8, 4, 15, 9, 11, 16, '#978763', M_ROUGH);
+    m.box(9, 4, 15, 12, 8, 16, '#b4a47c', M_ROUGH);
+    m.box(12, 4, 15, 16, 8, 16, '#978763', M_ROUGH);
+    m.box(20, 4, 15, 24, 8, 16, pal.light, M_MATTE);
+    m.box(24, 4, 15, 31, 11, 16, pal.main, M_MATTE);
+    m.box(9, 8, 15, 12, 11, 16, '#978763', M_ROUGH);
+    m.box(12, 8, 15, 16, 11, 16, '#b4a47c', M_ROUGH);
+    m.box(17, 8, 15, 24, 11, 16, pal.main, M_MATTE);
+    m.box(33, 8, 15, 36, 11, 16, '#b4a47c', M_ROUGH);
+    m.box(36, 8, 15, 40, 11, 16, '#978763', M_ROUGH);
+  }
+  if (k === 1) {
+    m.box(7, 33, 12, 41, 34, 14, '#978763', M_ROUGH);
+    m.box(7, 27, 13, 9, 28, 14, '#978763', M_ROUGH);
+    m.box(9, 27, 13, 16, 32, 14, '#b4a47c', M_ROUGH);
+    m.box(16, 27, 13, 17, 33, 14, '#978763', M_ROUGH);
+    m.box(17, 27, 13, 20, 28, 14, pal.light, M_MATTE);
+    m.box(20, 27, 13, 31, 32, 14, pal.main, M_MATTE);
+    m.box(31, 27, 13, 32, 33, 14, '#b4a47c', M_ROUGH);
+    m.box(32, 27, 13, 33, 33, 14, '#978763', M_ROUGH);
+    m.box(33, 27, 13, 40, 33, 14, '#b4a47c', M_ROUGH);
+    m.box(40, 27, 13, 41, 33, 14, '#978763', M_ROUGH);
+    m.box(7, 28, 13, 8, 32, 14, '#b4a47c', M_ROUGH);
+    m.box(8, 28, 13, 9, 33, 14, '#978763', M_ROUGH);
+    m.box(17, 28, 13, 20, 33, 14, pal.main, M_MATTE);
+    m.box(7, 32, 13, 8, 33, 14, '#978763', M_ROUGH);
+    m.box(9, 32, 13, 12, 33, 14, '#b4a47c', M_ROUGH);
+    m.box(12, 32, 13, 16, 33, 14, '#978763', M_ROUGH);
+    m.box(20, 32, 13, 24, 33, 14, pal.main, M_MATTE);
+    m.box(24, 32, 13, 28, 33, 14, pal.light, M_MATTE);
+    m.box(28, 32, 13, 31, 33, 14, pal.main, M_MATTE);
+    m.box(7, 11, 14, 8, 18, 15, '#b4a47c', M_ROUGH);
+    m.box(8, 11, 14, 9, 18, 15, '#978763', M_ROUGH);
+    m.box(9, 11, 14, 16, 18, 15, '#b4a47c', M_ROUGH);
+    m.box(16, 11, 14, 17, 18, 15, '#978763', M_ROUGH);
+    m.box(17, 11, 14, 31, 18, 15, pal.main, M_MATTE);
+    m.box(31, 11, 14, 32, 18, 15, '#b4a47c', M_ROUGH);
+    m.box(32, 11, 14, 33, 18, 15, '#978763', M_ROUGH);
+    m.box(33, 11, 14, 40, 12, 15, '#b4a47c', M_ROUGH);
+    m.box(40, 11, 14, 41, 18, 15, '#978763', M_ROUGH);
+    m.box(33, 12, 14, 36, 16, 15, '#978763', M_ROUGH);
+    m.box(36, 12, 14, 40, 18, 15, '#b4a47c', M_ROUGH);
+    m.box(33, 16, 14, 36, 18, 15, '#b4a47c', M_ROUGH);
+    m.box(7, 18, 14, 41, 20, 16, '#5a4c34', M_ROUGH);
+    m.box(7, 20, 14, 8, 24, 15, '#b4a47c', M_ROUGH);
+    m.box(8, 20, 14, 9, 27, 15, '#978763', M_ROUGH);
+    m.box(9, 20, 14, 16, 27, 15, '#b4a47c', M_ROUGH);
+    m.box(16, 20, 14, 17, 27, 15, '#978763', M_ROUGH);
+    m.box(17, 20, 14, 24, 24, 15, pal.main, M_MATTE);
+    m.box(24, 20, 14, 28, 24, 15, pal.light, M_MATTE);
+    m.box(28, 20, 14, 31, 27, 15, pal.main, M_MATTE);
+    m.box(31, 20, 14, 32, 27, 15, '#b4a47c', M_ROUGH);
+    m.box(32, 20, 14, 33, 27, 15, '#978763', M_ROUGH);
+    m.box(33, 20, 14, 36, 27, 15, '#b4a47c', M_ROUGH);
+    m.box(36, 20, 14, 41, 24, 15, '#978763', M_ROUGH);
+    m.box(7, 24, 14, 8, 27, 15, '#978763', M_ROUGH);
+    m.box(17, 24, 14, 20, 27, 15, pal.light, M_MATTE);
+    m.box(20, 24, 14, 28, 27, 15, pal.main, M_MATTE);
+    m.box(36, 24, 14, 40, 27, 15, '#b4a47c', M_ROUGH);
+    m.box(40, 24, 14, 41, 27, 15, '#978763', M_ROUGH);
+    m.box(7, 3, 15, 9, 4, 16, '#978763', M_ROUGH);
+    m.box(9, 3, 15, 16, 4, 16, '#b4a47c', M_ROUGH);
+    m.box(16, 3, 15, 17, 11, 16, '#978763', M_ROUGH);
+    m.box(17, 3, 15, 20, 8, 16, pal.light, M_MATTE);
+    m.box(20, 3, 15, 31, 4, 16, pal.main, M_MATTE);
+    m.box(31, 3, 15, 32, 11, 16, '#b4a47c', M_ROUGH);
+    m.box(32, 3, 15, 33, 11, 16, '#978763', M_ROUGH);
+    m.box(33, 3, 15, 40, 8, 16, '#b4a47c', M_ROUGH);
+    m.box(40, 3, 15, 41, 11, 16, '#978763', M_ROUGH);
+    m.box(7, 4, 15, 8, 11, 16, '#b4a47c', M_ROUGH);
+    m.box(8, 4, 15, 9, 11, 16, '#978763', M_ROUGH);
+    m.box(9, 4, 15, 12, 8, 16, '#b4a47c', M_ROUGH);
+    m.box(12, 4, 15, 16, 8, 16, '#978763', M_ROUGH);
+    m.box(20, 4, 15, 24, 8, 16, pal.light, M_MATTE);
+    m.box(24, 4, 15, 31, 11, 16, pal.main, M_MATTE);
+    m.box(9, 8, 15, 12, 11, 16, '#978763', M_ROUGH);
+    m.box(12, 8, 15, 16, 11, 16, '#b4a47c', M_ROUGH);
+    m.box(17, 8, 15, 24, 11, 16, pal.main, M_MATTE);
+    m.box(33, 8, 15, 36, 11, 16, '#b4a47c', M_ROUGH);
+    m.box(36, 8, 15, 40, 11, 16, '#978763', M_ROUGH);
+  }
+  if (k === 2) {
+    m.box(7, 11, 14, 8, 18, 15, '#b4a47c', M_ROUGH);
+    m.box(8, 11, 14, 9, 18, 15, '#978763', M_ROUGH);
+    m.box(9, 11, 14, 16, 18, 15, '#b4a47c', M_ROUGH);
+    m.box(16, 11, 14, 17, 18, 15, '#978763', M_ROUGH);
+    m.box(17, 11, 14, 31, 18, 15, pal.main, M_MATTE);
+    m.box(31, 11, 14, 32, 18, 15, '#b4a47c', M_ROUGH);
+    m.box(32, 11, 14, 33, 18, 15, '#978763', M_ROUGH);
+    m.box(33, 11, 14, 40, 12, 15, '#b4a47c', M_ROUGH);
+    m.box(40, 11, 14, 41, 18, 15, '#978763', M_ROUGH);
+    m.box(33, 12, 14, 36, 16, 15, '#978763', M_ROUGH);
+    m.box(36, 12, 14, 40, 18, 15, '#b4a47c', M_ROUGH);
+    m.box(33, 16, 14, 36, 18, 15, '#b4a47c', M_ROUGH);
+    m.box(7, 18, 14, 41, 20, 16, '#5a4c34', M_ROUGH);
+    m.box(7, 20, 14, 8, 24, 15, '#b4a47c', M_ROUGH);
+    m.box(8, 20, 14, 9, 27, 15, '#978763', M_ROUGH);
+    m.box(9, 20, 14, 16, 27, 15, '#b4a47c', M_ROUGH);
+    m.box(16, 20, 14, 17, 27, 15, '#978763', M_ROUGH);
+    m.box(17, 20, 14, 24, 24, 15, pal.main, M_MATTE);
+    m.box(24, 20, 14, 28, 24, 15, pal.light, M_MATTE);
+    m.box(28, 20, 14, 31, 27, 15, pal.main, M_MATTE);
+    m.box(31, 20, 14, 32, 27, 15, '#b4a47c', M_ROUGH);
+    m.box(32, 20, 14, 33, 27, 15, '#978763', M_ROUGH);
+    m.box(33, 20, 14, 36, 27, 15, '#b4a47c', M_ROUGH);
+    m.box(36, 20, 14, 41, 24, 15, '#978763', M_ROUGH);
+    m.box(7, 24, 14, 8, 27, 15, '#978763', M_ROUGH);
+    m.box(17, 24, 14, 20, 27, 15, pal.light, M_MATTE);
+    m.box(20, 24, 14, 28, 27, 15, pal.main, M_MATTE);
+    m.box(36, 24, 14, 40, 27, 15, '#b4a47c', M_ROUGH);
+    m.box(40, 24, 14, 41, 27, 15, '#978763', M_ROUGH);
+    m.box(7, 33, 14, 41, 34, 16, '#978763', M_ROUGH);
+    m.box(7, 3, 15, 9, 4, 16, '#978763', M_ROUGH);
+    m.box(9, 3, 15, 16, 4, 16, '#b4a47c', M_ROUGH);
+    m.box(16, 3, 15, 17, 11, 16, '#978763', M_ROUGH);
+    m.box(17, 3, 15, 20, 8, 16, pal.light, M_MATTE);
+    m.box(20, 3, 15, 31, 4, 16, pal.main, M_MATTE);
+    m.box(31, 3, 15, 32, 11, 16, '#b4a47c', M_ROUGH);
+    m.box(32, 3, 15, 33, 11, 16, '#978763', M_ROUGH);
+    m.box(33, 3, 15, 40, 8, 16, '#b4a47c', M_ROUGH);
+    m.box(40, 3, 15, 41, 11, 16, '#978763', M_ROUGH);
+    m.box(7, 4, 15, 8, 11, 16, '#b4a47c', M_ROUGH);
+    m.box(8, 4, 15, 9, 11, 16, '#978763', M_ROUGH);
+    m.box(9, 4, 15, 12, 8, 16, '#b4a47c', M_ROUGH);
+    m.box(12, 4, 15, 16, 8, 16, '#978763', M_ROUGH);
+    m.box(20, 4, 15, 24, 8, 16, pal.light, M_MATTE);
+    m.box(24, 4, 15, 31, 11, 16, pal.main, M_MATTE);
+    m.box(9, 8, 15, 12, 11, 16, '#978763', M_ROUGH);
+    m.box(12, 8, 15, 16, 11, 16, '#b4a47c', M_ROUGH);
+    m.box(17, 8, 15, 24, 11, 16, pal.main, M_MATTE);
+    m.box(33, 8, 15, 36, 11, 16, '#b4a47c', M_ROUGH);
+    m.box(36, 8, 15, 40, 11, 16, '#978763', M_ROUGH);
+    m.box(7, 27, 15, 8, 33, 16, '#b4a47c', M_ROUGH);
+    m.box(8, 27, 15, 12, 28, 16, '#978763', M_ROUGH);
+    m.box(12, 27, 15, 16, 33, 16, '#b4a47c', M_ROUGH);
+    m.box(16, 27, 15, 17, 33, 16, '#978763', M_ROUGH);
+    m.box(17, 27, 15, 20, 33, 16, pal.main, M_MATTE);
+    m.box(20, 27, 15, 24, 28, 16, pal.light, M_MATTE);
+    m.box(24, 27, 15, 31, 28, 16, pal.main, M_MATTE);
+    m.box(31, 27, 15, 32, 32, 16, '#b4a47c', M_ROUGH);
+    m.box(32, 27, 15, 33, 33, 16, '#978763', M_ROUGH);
+    m.box(33, 27, 15, 40, 33, 16, '#b4a47c', M_ROUGH);
+    m.box(40, 27, 15, 41, 33, 16, '#978763', M_ROUGH);
+    m.box(8, 28, 15, 9, 33, 16, '#978763', M_ROUGH);
+    m.box(9, 28, 15, 12, 33, 16, '#b4a47c', M_ROUGH);
+    m.box(20, 28, 15, 24, 33, 16, pal.main, M_MATTE);
+    m.box(24, 28, 15, 28, 32, 16, pal.light, M_MATTE);
+    m.box(28, 28, 15, 31, 32, 16, pal.main, M_MATTE);
+    m.box(24, 32, 15, 28, 33, 16, pal.main, M_MATTE);
+    m.box(28, 32, 15, 31, 33, 16, pal.light, M_MATTE);
+    m.box(31, 32, 15, 32, 33, 16, '#978763', M_ROUGH);
+  }
+  if (k === 3) {
+    m.box(7, 11, 14, 8, 18, 15, '#b4a47c', M_ROUGH);
+    m.box(8, 11, 14, 9, 18, 15, '#978763', M_ROUGH);
+    m.box(9, 11, 14, 16, 18, 15, '#b4a47c', M_ROUGH);
+    m.box(16, 11, 14, 17, 18, 15, '#978763', M_ROUGH);
+    m.box(17, 11, 14, 31, 18, 15, pal.main, M_MATTE);
+    m.box(31, 11, 14, 32, 18, 15, '#b4a47c', M_ROUGH);
+    m.box(32, 11, 14, 33, 18, 15, '#978763', M_ROUGH);
+    m.box(33, 11, 14, 40, 12, 15, '#b4a47c', M_ROUGH);
+    m.box(40, 11, 14, 41, 18, 15, '#978763', M_ROUGH);
+    m.box(33, 12, 14, 36, 16, 15, '#978763', M_ROUGH);
+    m.box(36, 12, 14, 40, 18, 15, '#b4a47c', M_ROUGH);
+    m.box(33, 16, 14, 36, 18, 15, '#b4a47c', M_ROUGH);
+    m.box(7, 18, 14, 41, 20, 16, '#5a4c34', M_ROUGH);
+    m.box(7, 20, 14, 8, 23, 15, '#b4a47c', M_ROUGH);
+    m.box(8, 20, 14, 9, 23, 15, '#978763', M_ROUGH);
+    m.box(9, 20, 14, 16, 23, 15, '#b4a47c', M_ROUGH);
+    m.box(16, 20, 14, 17, 23, 15, '#978763', M_ROUGH);
+    m.box(17, 20, 14, 24, 23, 15, pal.main, M_MATTE);
+    m.box(24, 20, 14, 28, 23, 15, pal.light, M_MATTE);
+    m.box(28, 20, 14, 31, 23, 15, pal.main, M_MATTE);
+    m.box(31, 20, 14, 32, 23, 15, '#b4a47c', M_ROUGH);
+    m.box(32, 20, 14, 33, 23, 15, '#978763', M_ROUGH);
+    m.box(33, 20, 14, 36, 23, 15, '#b4a47c', M_ROUGH);
+    m.box(36, 20, 14, 41, 23, 15, '#978763', M_ROUGH);
+    m.box(7, 3, 15, 9, 4, 16, '#978763', M_ROUGH);
+    m.box(9, 3, 15, 16, 4, 16, '#b4a47c', M_ROUGH);
+    m.box(16, 3, 15, 17, 11, 16, '#978763', M_ROUGH);
+    m.box(17, 3, 15, 20, 8, 16, pal.light, M_MATTE);
+    m.box(20, 3, 15, 31, 4, 16, pal.main, M_MATTE);
+    m.box(31, 3, 15, 32, 11, 16, '#b4a47c', M_ROUGH);
+    m.box(32, 3, 15, 33, 11, 16, '#978763', M_ROUGH);
+    m.box(33, 3, 15, 40, 8, 16, '#b4a47c', M_ROUGH);
+    m.box(40, 3, 15, 41, 11, 16, '#978763', M_ROUGH);
+    m.box(7, 4, 15, 8, 11, 16, '#b4a47c', M_ROUGH);
+    m.box(8, 4, 15, 9, 11, 16, '#978763', M_ROUGH);
+    m.box(9, 4, 15, 12, 8, 16, '#b4a47c', M_ROUGH);
+    m.box(12, 4, 15, 16, 8, 16, '#978763', M_ROUGH);
+    m.box(20, 4, 15, 24, 8, 16, pal.light, M_MATTE);
+    m.box(24, 4, 15, 31, 11, 16, pal.main, M_MATTE);
+    m.box(9, 8, 15, 12, 11, 16, '#978763', M_ROUGH);
+    m.box(12, 8, 15, 16, 11, 16, '#b4a47c', M_ROUGH);
+    m.box(17, 8, 15, 24, 11, 16, pal.main, M_MATTE);
+    m.box(33, 8, 15, 36, 11, 16, '#b4a47c', M_ROUGH);
+    m.box(36, 8, 15, 40, 11, 16, '#978763', M_ROUGH);
+    m.box(7, 23, 15, 8, 29, 16, '#b4a47c', M_ROUGH);
+    m.box(8, 23, 15, 9, 29, 16, '#978763', M_ROUGH);
+    m.box(9, 23, 15, 16, 24, 16, '#b4a47c', M_ROUGH);
+    m.box(16, 23, 15, 17, 29, 16, '#978763', M_ROUGH);
+    m.box(17, 23, 15, 31, 24, 16, pal.main, M_MATTE);
+    m.box(31, 23, 15, 32, 29, 16, '#b4a47c', M_ROUGH);
+    m.box(32, 23, 15, 36, 24, 16, '#978763', M_ROUGH);
+    m.box(36, 23, 15, 40, 29, 16, '#b4a47c', M_ROUGH);
+    m.box(40, 23, 15, 41, 29, 16, '#978763', M_ROUGH);
+    m.box(9, 24, 15, 12, 28, 16, '#978763', M_ROUGH);
+    m.box(12, 24, 15, 16, 29, 16, '#b4a47c', M_ROUGH);
+    m.box(17, 24, 15, 20, 29, 16, pal.main, M_MATTE);
+    m.box(20, 24, 15, 24, 28, 16, pal.light, M_MATTE);
+    m.box(24, 24, 15, 31, 28, 16, pal.main, M_MATTE);
+    m.box(32, 24, 15, 33, 29, 16, '#978763', M_ROUGH);
+    m.box(33, 24, 15, 36, 29, 16, '#b4a47c', M_ROUGH);
+    m.box(9, 28, 15, 12, 29, 16, '#b4a47c', M_ROUGH);
+    m.box(20, 28, 15, 24, 29, 16, pal.main, M_MATTE);
+    m.box(24, 28, 15, 28, 29, 16, pal.light, M_MATTE);
+    m.box(28, 28, 15, 31, 29, 16, pal.main, M_MATTE);
+    m.box(7, 33, 15, 41, 34, 17, '#978763', M_ROUGH);
+    m.box(7, 29, 16, 8, 33, 17, '#b4a47c', M_ROUGH);
+    m.box(8, 29, 16, 9, 33, 17, '#978763', M_ROUGH);
+    m.box(9, 29, 16, 16, 33, 17, '#b4a47c', M_ROUGH);
+    m.box(16, 29, 16, 17, 33, 17, '#978763', M_ROUGH);
+    m.box(17, 29, 16, 24, 33, 17, pal.main, M_MATTE);
+    m.box(24, 29, 16, 28, 32, 17, pal.light, M_MATTE);
+    m.box(28, 29, 16, 31, 32, 17, pal.main, M_MATTE);
+    m.box(31, 29, 16, 32, 32, 17, '#b4a47c', M_ROUGH);
+    m.box(32, 29, 16, 33, 33, 17, '#978763', M_ROUGH);
+    m.box(33, 29, 16, 40, 33, 17, '#b4a47c', M_ROUGH);
+    m.box(40, 29, 16, 41, 33, 17, '#978763', M_ROUGH);
+    m.box(24, 32, 16, 28, 33, 17, pal.main, M_MATTE);
+    m.box(28, 32, 16, 31, 33, 17, pal.light, M_MATTE);
+    m.box(31, 32, 16, 32, 33, 17, '#978763', M_ROUGH);
+  }
+  return m;
+}
+// BLENDER:route end
+// BLENDER:rtruck begin
+function rtruckModel(pal) {
+  const m = new VModel(-10, -6, 9, 6, 13);
+  m.box(-7, -6, 0, -4, -4, 2, '#6f6450', M_ROUGH);
+  m.box(4, -6, 0, 6, -4, 2, '#6f6450', M_ROUGH);
+  m.box(-7, 4, 0, -4, 6, 2, '#6f6450', M_ROUGH);
+  m.box(4, 4, 0, 6, 6, 3, '#6f6450', M_ROUGH);
+  m.box(-8, -6, 1, -7, -4, 2, '#6f6450', M_ROUGH);
+  m.box(-4, -6, 1, -3, -4, 3, '#6f6450', M_ROUGH);
+  m.box(3, -6, 1, 4, -4, 2, '#6f6450', M_ROUGH);
+  m.box(6, -6, 1, 7, -4, 2, '#6f6450', M_ROUGH);
+  m.box(-8, 4, 1, -7, 6, 2, '#6f6450', M_ROUGH);
+  m.box(-4, 4, 1, -3, 6, 2, '#6f6450', M_ROUGH);
+  m.box(3, 4, 1, 4, 6, 3, '#6f6450', M_ROUGH);
+  m.box(6, 4, 1, 7, 6, 3, '#6f6450', M_ROUGH);
+  m.box(-8, -6, 2, -6, -4, 3, '#2c2a25', M_ROUGH);
+  m.box(-6, -6, 2, -4, -4, 3, '#6f6450', M_ROUGH);
+  m.box(3, -6, 2, 7, -4, 3, '#2c2a25', M_ROUGH);
+  m.box(8, -5, 2, 9, 5, 3, '#2a2a27', M_METAL);
+  m.box(-9, -4, 2, 8, 4, 3, '#2a2a27', M_METAL);
+  m.box(-8, 4, 2, -3, 6, 3, '#2c2a25', M_ROUGH);
+  m.box(-7, -6, 3, -6, -5, 4, '#2c2a25', M_ROUGH);
+  m.box(-6, -6, 3, -4, -5, 4, '#6f6450', M_ROUGH);
+  m.box(4, -6, 3, 6, -5, 4, '#2c2a25', M_ROUGH);
+  m.box(-9, -5, 3, -6, 5, 4, '#6b6a45', M_METAL);
+  m.box(-6, -5, 3, 3, 0, 4, '#6f6450', M_METAL);
+  m.box(3, -5, 3, 6, 0, 5, '#6b6a45', M_METAL);
+  m.box(6, -4, 3, 9, -3, 4, '#6b6a45', M_METAL);
+  m.box(6, -3, 3, 8, 3, 4, '#6b6a45', M_METAL);
+  m.box(8, -3, 3, 9, 3, 5, '#2a2a27', M_METAL);
+  m.box(-6, 0, 3, 0, 5, 4, '#6f6450', M_METAL);
+  m.box(0, 0, 3, 3, 3, 8, '#6b6a45', M_METAL);
+  m.box(3, 0, 3, 6, 5, 5, '#6f6450', M_METAL);
+  m.box(0, 3, 3, 3, 5, 5, '#6f6450', M_METAL);
+  m.box(6, 3, 3, 9, 4, 4, '#6f6450', M_METAL);
+  m.box(-7, 5, 3, -4, 6, 4, '#2c2a25', M_ROUGH);
+  m.box(4, 5, 3, 6, 6, 4, '#6f6450', M_ROUGH);
+  m.box(-8, -6, 4, -7, 6, 10, '#55543a', M_METAL);
+  m.box(-6, -6, 4, -4, -5, 9, '#2a2a27', M_METAL);
+  m.box(-3, -6, 4, -2, 6, 10, '#55543a', M_METAL);
+  m.box(-9, -5, 4, -8, 5, 5, '#6f6450', M_METAL);
+  m.box(-7, -5, 4, -6, 5, 5, '#6f6450', M_METAL);
+  m.box(-6, -5, 4, -3, 0, 8, '#6b6a45', M_METAL);
+  m.box(-2, -5, 4, 0, 0, 8, '#6b6a45', M_METAL);
+  m.box(0, -5, 4, 3, 0, 5, '#6f6450', M_METAL);
+  m.box(6, -4, 4, 8, 0, 5, '#6b6a45', M_METAL);
+  m.box(8, -4, 4, 9, -3, 5, '#e8dca0', M_GLOW);
+  m.box(-10, -2, 4, -9, 2, 9, '#43443f', M_METAL);
+  m.box(-6, 0, 4, -3, 5, 5, '#6f6450', M_METAL);
+  m.box(-2, 0, 4, 0, 5, 5, '#6f6450', M_METAL);
+  m.box(6, 0, 4, 8, 4, 5, '#6f6450', M_METAL);
+  m.box(8, 3, 4, 9, 4, 5, '#e8dca0', M_GLOW);
+  m.box(-6, 5, 4, -4, 6, 9, '#2a2a27', M_METAL);
+  m.box(-9, -5, 5, -8, 0, 8, '#6b6a45', M_METAL);
+  m.box(-7, -5, 5, -6, 0, 8, '#6b6a45', M_METAL);
+  m.box(0, -5, 5, 3, 0, 8, '#6b6a45', M_METAL);
+  m.box(3, -5, 5, 5, -4, 7, '#1b232a', M_GLASS);
+  m.box(5, -5, 5, 6, -4, 8, '#6b6a45', M_METAL);
+  m.box(3, -4, 5, 5, 3, 8, '#6b6a45', M_METAL);
+  m.box(5, -4, 5, 6, 4, 8, '#1b232a', M_GLASS);
+  m.box(-9, 0, 5, -8, 3, 6, '#7b7954', M_METAL);
+  m.box(-7, 0, 5, -6, 3, 6, '#7b7954', M_METAL);
+  m.box(-6, 0, 5, -3, 5, 10, '#6b6a45', M_METAL);
+  m.box(-2, 0, 5, 0, 5, 10, '#6b6a45', M_METAL);
+  m.box(-9, 3, 5, -8, 5, 8, '#6b6a45', M_METAL);
+  m.box(-7, 3, 5, -6, 5, 8, '#6b6a45', M_METAL);
+  m.box(0, 3, 5, 3, 5, 8, '#6b6a45', M_METAL);
+  m.box(3, 3, 5, 5, 4, 6, '#7b7954', M_METAL);
+  m.box(3, 4, 5, 5, 5, 7, '#1b232a', M_GLASS);
+  m.box(5, 4, 5, 6, 5, 6, '#7b7954', M_METAL);
+  m.box(-9, 0, 6, -8, 3, 8, '#6b6a45', M_METAL);
+  m.box(-7, 0, 6, -6, 3, 8, '#6b6a45', M_METAL);
+  m.box(3, 3, 6, 5, 4, 8, '#6b6a45', M_METAL);
+  m.box(5, 4, 6, 6, 5, 8, '#6b6a45', M_METAL);
+  m.box(3, -5, 7, 5, -4, 8, '#6b6a45', M_METAL);
+  m.box(3, 4, 7, 5, 5, 8, '#6b6a45', M_METAL);
+  m.box(0, -6, 8, 1, -5, 10, '#2a2a27', M_METAL);
+  m.box(-9, -5, 8, -8, 5, 10, '#7b7954', M_METAL);
+  m.box(-7, -5, 8, -3, 0, 11, '#7b7954', M_METAL);
+  m.box(-2, -5, 8, 2, 0, 11, '#7b7954', M_METAL);
+  m.box(2, -5, 8, 3, 0, 9, '#958562', M_ROUGH);
+  m.box(3, -5, 8, 6, 5, 9, '#b2a27a', M_ROUGH);
+  m.box(-7, 0, 8, -6, 5, 10, '#7b7954', M_METAL);
+  m.box(0, 0, 8, 2, 5, 10, '#6b6a45', M_METAL);
+  m.box(2, 0, 8, 3, 5, 9, '#b2a27a', M_ROUGH);
+  m.box(0, 5, 8, 1, 6, 10, '#2a2a27', M_METAL);
+  m.box(-9, -5, 10, -7, 0, 11, '#7b7954', M_METAL);
+  m.box(-3, -5, 10, -2, 3, 11, '#7b7954', M_METAL);
+  m.box(-9, 0, 10, -6, 5, 11, '#6b6a45', M_METAL);
+  m.box(-6, 0, 10, -3, 3, 11, '#7b7954', M_METAL);
+  m.box(-2, 0, 10, 2, 3, 11, '#7b7954', M_METAL);
+  m.box(-6, 3, 10, 0, 5, 11, '#55543a', M_METAL);
+  m.box(0, 3, 10, 2, 5, 11, '#6b6a45', M_METAL);
+  m.box(-9, -5, 11, 0, 0, 12, pal.light, M_MATTE);
+  m.box(0, -5, 11, 2, 5, 12, pal.main, M_MATTE);
+  m.box(-9, 0, 11, -6, 5, 12, pal.main, M_MATTE);
+  m.box(-6, 0, 11, 0, 3, 12, pal.light, M_MATTE);
+  m.box(-6, 3, 11, 0, 5, 12, pal.dark, M_MATTE);
+  m.box(-3, -1, 12, -2, 1, 13, '#2a2a27', M_METAL);
+  return m;
+}
+function rtruckAntennaModel(pal) {
+  const m = new VModel(-7, -2, 7, 2, 6);
+  m.box(-1, -1, 0, 1, 1, 3, '#3a3b36', M_METAL);
+  m.box(-1, -2, 3, 1, 2, 4, '#43443f', M_METAL);
+  m.box(-7, -1, 4, 3, 0, 5, pal.main, M_MATTE);
+  m.box(3, -1, 4, 6, 1, 5, pal.light, M_MATTE);
+  m.box(6, -1, 4, 7, 1, 5, pal.main, M_MATTE);
+  m.box(-7, 0, 4, -6, 1, 5, pal.light, M_MATTE);
+  m.box(-6, 0, 4, 3, 1, 5, pal.main, M_MATTE);
+  m.box(-6, -2, 5, -5, 2, 6, '#2a2a27', M_METAL);
+  m.box(-3, -2, 5, -2, 2, 6, '#2a2a27', M_METAL);
+  m.box(2, -2, 5, 3, 2, 6, '#2a2a27', M_METAL);
+  m.box(5, -2, 5, 6, 2, 6, '#2a2a27', M_METAL);
+  return m;
+}
+// BLENDER:rtruck end
+// BLENDER:vworks begin
+function vworksModel(pal) {
+  const m = new VModel(-2, -2, 74, 50, 30);
+  m.box(0, 0, 0, 6, 48, 1, '#6f6a5f', M_ROUGH);
+  m.box(6, 0, 0, 12, 6, 1, '#8d877a', M_ROUGH);
+  m.box(12, 0, 0, 30, 12, 1, '#6f6a5f', M_ROUGH);
+  m.box(30, 0, 0, 36, 6, 1, '#8d877a', M_ROUGH);
+  m.box(36, 0, 0, 66, 6, 1, '#6f6a5f', M_ROUGH);
+  m.box(66, 0, 0, 72, 6, 1, '#8d877a', M_ROUGH);
+  m.box(6, 6, 0, 12, 12, 1, '#6f6a5f', M_ROUGH);
+  m.box(30, 6, 0, 54, 12, 1, '#6f6a5f', M_ROUGH);
+  m.box(54, 6, 0, 60, 12, 1, '#8d877a', M_ROUGH);
+  m.box(60, 6, 0, 72, 24, 1, '#6f6a5f', M_ROUGH);
+  m.box(6, 12, 0, 12, 18, 1, '#8d877a', M_ROUGH);
+  m.box(12, 12, 0, 18, 18, 1, '#6f6a5f', M_ROUGH);
+  m.box(18, 12, 0, 24, 18, 1, '#8d877a', M_ROUGH);
+  m.box(24, 12, 0, 30, 42, 1, '#6f6a5f', M_ROUGH);
+  m.box(30, 12, 0, 42, 18, 1, '#8d877a', M_ROUGH);
+  m.box(42, 12, 0, 60, 24, 1, '#6f6a5f', M_ROUGH);
+  m.box(6, 18, 0, 12, 30, 1, '#6f6a5f', M_ROUGH);
+  m.box(12, 18, 0, 18, 24, 1, '#8d877a', M_ROUGH);
+  m.box(18, 18, 0, 24, 42, 1, '#6f6a5f', M_ROUGH);
+  m.box(30, 18, 0, 42, 24, 1, '#6f6a5f', M_ROUGH);
+  m.box(12, 24, 0, 18, 36, 1, '#6f6a5f', M_ROUGH);
+  m.box(30, 24, 0, 36, 42, 1, '#6f6a5f', M_ROUGH);
+  m.box(36, 24, 0, 42, 42, 1, '#8d877a', M_ROUGH);
+  m.box(42, 24, 0, 48, 30, 1, '#6f6a5f', M_ROUGH);
+  m.box(48, 24, 0, 54, 36, 1, '#8d877a', M_ROUGH);
+  m.box(54, 24, 0, 60, 30, 1, '#6f6a5f', M_ROUGH);
+  m.box(60, 24, 0, 72, 30, 1, '#8d877a', M_ROUGH);
+  m.box(6, 30, 0, 12, 36, 1, '#8d877a', M_ROUGH);
+  m.box(42, 30, 0, 48, 36, 1, '#8d877a', M_ROUGH);
+  m.box(54, 30, 0, 60, 48, 1, '#8d877a', M_ROUGH);
+  m.box(60, 30, 0, 72, 42, 1, '#6f6a5f', M_ROUGH);
+  m.box(6, 36, 0, 12, 48, 1, '#6f6a5f', M_ROUGH);
+  m.box(12, 36, 0, 18, 42, 1, '#8d877a', M_ROUGH);
+  m.box(42, 36, 0, 54, 48, 1, '#6f6a5f', M_ROUGH);
+  m.box(12, 42, 0, 18, 48, 1, '#6f6a5f', M_ROUGH);
+  m.box(18, 42, 0, 36, 48, 1, '#8d877a', M_ROUGH);
+  m.box(36, 42, 0, 42, 48, 1, '#6f6a5f', M_ROUGH);
+  m.box(60, 42, 0, 66, 48, 1, '#6f6a5f', M_ROUGH);
+  m.box(66, 42, 0, 72, 48, 1, '#8d877a', M_ROUGH);
+  m.box(4, 6, 1, 6, 12, 4, '#6b6a45', M_METAL);
+  m.box(6, 6, 1, 12, 18, 3, '#6f6450', M_METAL);
+  m.box(12, 6, 1, 30, 12, 4, '#6b6a45', M_METAL);
+  m.box(30, 6, 1, 36, 12, 4, '#55543a', M_METAL);
+  m.box(36, 6, 1, 48, 12, 4, '#6b6a45', M_METAL);
+  m.box(48, 6, 1, 54, 12, 4, '#55543a', M_METAL);
+  m.box(54, 6, 1, 60, 12, 3, '#6f6450', M_METAL);
+  m.box(1, 10, 1, 3, 14, 7, '#2c2a25', M_ROUGH);
+  m.box(70, 10, 1, 71, 11, 12, '#2a2a27', M_METAL);
+  m.box(0, 11, 1, 1, 13, 7, '#2c2a25', M_ROUGH);
+  m.box(3, 11, 1, 4, 13, 7, '#2c2a25', M_ROUGH);
+  m.box(4, 12, 1, 6, 30, 3, '#6f6450', M_METAL);
+  m.box(12, 12, 1, 48, 18, 3, '#6f6450', M_METAL);
+  m.box(48, 12, 1, 60, 18, 17, '#6b6a45', M_METAL);
+  m.box(62, 14, 1, 68, 18, 5, '#43443f', M_METAL);
+  m.box(1, 18, 1, 3, 22, 5, '#2c2a25', M_ROUGH);
+  m.box(6, 18, 1, 12, 24, 4, '#6b6a45', M_METAL);
+  m.box(12, 18, 1, 24, 24, 3, '#6f6450', M_METAL);
+  m.box(24, 18, 1, 36, 24, 8, '#6b6a45', M_METAL);
+  m.box(36, 18, 1, 48, 42, 3, '#6f6450', M_METAL);
+  m.box(48, 18, 1, 54, 24, 12, '#6b6a45', M_METAL);
+  m.box(54, 18, 1, 60, 46, 3, '#6f6450', M_METAL);
+  m.box(0, 19, 1, 1, 21, 5, '#2c2a25', M_ROUGH);
+  m.box(3, 19, 1, 4, 21, 5, '#2c2a25', M_ROUGH);
+  m.box(6, 24, 1, 18, 30, 3, '#6f6450', M_METAL);
+  m.box(18, 24, 1, 24, 30, 4, '#55543a', M_METAL);
+  m.box(24, 24, 1, 30, 30, 3, '#6f6450', M_METAL);
+  m.box(30, 24, 1, 36, 30, 4, '#6b6a45', M_METAL);
+  m.box(48, 24, 1, 54, 42, 3, '#6f6450', M_METAL);
+  m.box(70, 26, 1, 71, 27, 12, '#2a2a27', M_METAL);
+  m.box(1, 28, 1, 3, 32, 9, '#2c2a25', M_ROUGH);
+  m.box(0, 29, 1, 1, 31, 9, '#2c2a25', M_ROUGH);
+  m.box(3, 29, 1, 4, 31, 9, '#2c2a25', M_ROUGH);
+  m.box(4, 30, 1, 6, 36, 4, '#55543a', M_METAL);
+  m.box(6, 30, 1, 12, 42, 3, '#6f6450', M_METAL);
+  m.box(12, 30, 1, 18, 36, 8, '#6b6a45', M_METAL);
+  m.box(18, 30, 1, 24, 36, 3, '#6f6450', M_METAL);
+  m.box(24, 30, 1, 30, 42, 8, '#6b6a45', M_METAL);
+  m.box(30, 30, 1, 36, 36, 4, '#55543a', M_METAL);
+  m.box(64, 30, 1, 66, 38, 7, '#4f5a4b', M_METAL);
+  m.box(63, 31, 1, 64, 33, 7, '#4f5a4b', M_METAL);
+  m.box(66, 31, 1, 67, 33, 7, '#4f5a4b', M_METAL);
+  m.box(67, 32, 1, 70, 36, 7, '#7a4a2c', M_METAL);
+  m.box(63, 35, 1, 64, 37, 7, '#4f5a4b', M_METAL);
+  m.box(66, 35, 1, 67, 37, 7, '#4f5a4b', M_METAL);
+  m.box(4, 36, 1, 6, 46, 3, '#6b6a45', M_METAL);
+  m.box(12, 36, 1, 18, 46, 3, '#6f6450', M_METAL);
+  m.box(18, 36, 1, 24, 42, 8, '#55543a', M_METAL);
+  m.box(30, 36, 1, 36, 42, 17, '#6b6a45', M_METAL);
+  m.box(6, 42, 1, 12, 46, 4, '#55543a', M_METAL);
+  m.box(18, 42, 1, 42, 44, 3, '#6f6450', M_METAL);
+  m.box(42, 42, 1, 54, 44, 4, '#55543a', M_METAL);
+  m.box(70, 42, 1, 71, 43, 12, '#2a2a27', M_METAL);
+  m.box(18, 44, 1, 20, 47, 18, '#43443f', M_METAL);
+  m.box(52, 44, 1, 54, 47, 18, '#43443f', M_METAL);
+  m.box(6, 5, 2, 7, 6, 17, '#55543a', M_METAL);
+  m.box(14, 5, 2, 15, 6, 17, '#55543a', M_METAL);
+  m.box(22, 5, 2, 23, 6, 17, '#55543a', M_METAL);
+  m.box(30, 5, 2, 31, 6, 17, '#55543a', M_METAL);
+  m.box(38, 5, 2, 39, 6, 17, '#55543a', M_METAL);
+  m.box(46, 5, 2, 47, 6, 17, '#55543a', M_METAL);
+  m.box(54, 5, 2, 55, 6, 17, '#55543a', M_METAL);
+  m.box(6, 6, 3, 12, 12, 17, '#6b6a45', M_METAL);
+  m.box(54, 6, 3, 60, 12, 4, '#7b7954', M_METAL);
+  m.box(4, 12, 3, 6, 30, 4, '#6b6a45', M_METAL);
+  m.box(6, 12, 3, 12, 18, 4, '#7b7954', M_METAL);
+  m.box(12, 12, 3, 18, 18, 17, '#6b6a45', M_METAL);
+  m.box(18, 12, 3, 24, 18, 8, '#7b7954', M_METAL);
+  m.box(24, 12, 3, 30, 18, 4, '#6b6a45', M_METAL);
+  m.box(30, 12, 3, 42, 18, 4, '#7b7954', M_METAL);
+  m.box(42, 12, 3, 48, 30, 4, '#6b6a45', M_METAL);
+  m.box(12, 18, 3, 18, 24, 4, '#7b7954', M_METAL);
+  m.box(18, 18, 3, 24, 24, 12, '#6b6a45', M_METAL);
+  m.box(36, 18, 3, 42, 24, 4, '#6b6a45', M_METAL);
+  m.box(54, 18, 3, 60, 36, 4, '#6b6a45', M_METAL);
+  m.box(6, 24, 3, 18, 30, 8, '#6b6a45', M_METAL);
+  m.box(24, 24, 3, 30, 30, 17, '#6b6a45', M_METAL);
+  m.box(36, 24, 3, 42, 42, 4, '#7b7954', M_METAL);
+  m.box(48, 24, 3, 54, 30, 17, '#6b6a45', M_METAL);
+  m.box(6, 30, 3, 12, 36, 4, '#7b7954', M_METAL);
+  m.box(18, 30, 3, 24, 36, 17, '#6b6a45', M_METAL);
+  m.box(42, 30, 3, 54, 36, 4, '#7b7954', M_METAL);
+  m.box(4, 36, 3, 12, 42, 4, '#6b6a45', M_METAL);
+  m.box(12, 36, 3, 18, 42, 8, '#7b7954', M_METAL);
+  m.box(42, 36, 3, 54, 42, 8, '#6b6a45', M_METAL);
+  m.box(54, 36, 3, 60, 45, 4, '#7b7954', M_METAL);
+  m.box(4, 42, 3, 6, 45, 17, '#6b6a45', M_METAL);
+  m.box(12, 42, 3, 18, 45, 17, '#6b6a45', M_METAL);
+  m.box(18, 42, 3, 24, 44, 4, '#7b7954', M_METAL);
+  m.box(24, 42, 3, 30, 44, 4, '#6b6a45', M_METAL);
+  m.box(30, 42, 3, 36, 44, 4, '#7b7954', M_METAL);
+  m.box(36, 42, 3, 42, 44, 12, '#6b6a45', M_METAL);
+  m.box(4, 45, 3, 5, 46, 18, '#55543a', M_METAL);
+  m.box(5, 45, 3, 6, 46, 17, '#6b6a45', M_METAL);
+  m.box(12, 45, 3, 13, 46, 17, '#55543a', M_METAL);
+  m.box(13, 45, 3, 16, 46, 17, '#6b6a45', M_METAL);
+  m.box(16, 45, 3, 17, 46, 17, '#55543a', M_METAL);
+  m.box(17, 45, 3, 18, 46, 17, '#6b6a45', M_METAL);
+  m.box(54, 45, 3, 56, 46, 4, '#7b7954', M_METAL);
+  m.box(56, 45, 3, 57, 46, 17, '#55543a', M_METAL);
+  m.box(57, 45, 3, 60, 46, 4, '#7b7954', M_METAL);
+  m.box(4, 6, 4, 6, 12, 8, '#7b7954', M_METAL);
+  m.box(12, 6, 4, 30, 12, 8, '#7b7954', M_METAL);
+  m.box(30, 6, 4, 36, 12, 17, '#6b6a45', M_METAL);
+  m.box(36, 6, 4, 42, 12, 12, '#7b7954', M_METAL);
+  m.box(42, 6, 4, 48, 12, 8, '#55543a', M_METAL);
+  m.box(48, 6, 4, 60, 12, 17, '#6b6a45', M_METAL);
+  m.box(4, 12, 4, 6, 18, 12, '#55543a', M_METAL);
+  m.box(6, 12, 4, 12, 18, 12, '#6b6a45', M_METAL);
+  m.box(24, 12, 4, 30, 18, 8, '#55543a', M_METAL);
+  m.box(30, 12, 4, 36, 18, 8, '#7b7954', M_METAL);
+  m.box(36, 12, 4, 42, 18, 8, '#6b6a45', M_METAL);
+  m.box(42, 12, 4, 48, 18, 8, '#7b7954', M_METAL);
+  m.box(4, 18, 4, 6, 30, 12, '#6b6a45', M_METAL);
+  m.box(6, 18, 4, 12, 24, 8, '#7b7954', M_METAL);
+  m.box(12, 18, 4, 18, 24, 8, '#55543a', M_METAL);
+  m.box(36, 18, 4, 42, 24, 8, '#7b7954', M_METAL);
+  m.box(42, 18, 4, 48, 24, 17, '#6b6a45', M_METAL);
+  m.box(54, 18, 4, 60, 30, 17, '#6b6a45', M_METAL);
+  m.box(18, 24, 4, 24, 30, 17, '#6b6a45', M_METAL);
+  m.box(30, 24, 4, 36, 30, 8, '#7b7954', M_METAL);
+  m.box(36, 24, 4, 42, 42, 12, '#6b6a45', M_METAL);
+  m.box(42, 24, 4, 48, 30, 8, '#7b7954', M_METAL);
+  m.box(4, 30, 4, 6, 36, 12, '#7b7954', M_METAL);
+  m.box(6, 30, 4, 12, 36, 16, '#6b6a45', M_METAL);
+  m.box(30, 30, 4, 36, 36, 8, '#6b6a45', M_METAL);
+  m.box(42, 30, 4, 48, 36, 12, '#55543a', M_METAL);
+  m.box(48, 30, 4, 54, 36, 12, '#6b6a45', M_METAL);
+  m.box(54, 30, 4, 60, 36, 8, '#7b7954', M_METAL);
+  m.box(4, 36, 4, 6, 42, 8, '#55543a', M_METAL);
+  m.box(6, 36, 4, 12, 42, 8, '#7b7954', M_METAL);
+  m.box(54, 36, 4, 60, 45, 17, '#6b6a45', M_METAL);
+  m.box(6, 42, 4, 12, 45, 12, '#6b6a45', M_METAL);
+  m.box(18, 42, 4, 30, 44, 8, '#55543a', M_METAL);
+  m.box(30, 42, 4, 36, 44, 12, '#6b6a45', M_METAL);
+  m.box(42, 42, 4, 48, 44, 12, '#6b6a45', M_METAL);
+  m.box(48, 42, 4, 54, 44, 8, '#55543a', M_METAL);
+  m.box(6, 45, 4, 8, 46, 12, '#6b6a45', M_METAL);
+  m.box(8, 45, 4, 9, 46, 17, '#55543a', M_METAL);
+  m.box(9, 45, 4, 12, 46, 12, '#6b6a45', M_METAL);
+  m.box(54, 45, 4, 56, 46, 17, '#6b6a45', M_METAL);
+  m.box(57, 45, 4, 60, 46, 17, '#6b6a45', M_METAL);
+  m.box(63, 15, 5, 66, 17, 6, '#2a2a27', M_METAL);
+  m.box(4, 6, 8, 6, 12, 17, '#6b6a45', M_METAL);
+  m.box(12, 6, 8, 30, 12, 12, '#6b6a45', M_METAL);
+  m.box(42, 6, 8, 48, 12, 12, '#7b7954', M_METAL);
+  m.box(18, 12, 8, 36, 18, 12, '#6b6a45', M_METAL);
+  m.box(36, 12, 8, 42, 18, 12, '#55543a', M_METAL);
+  m.box(42, 12, 8, 48, 18, 17, '#6b6a45', M_METAL);
+  m.box(6, 18, 8, 12, 30, 16, '#6b6a45', M_METAL);
+  m.box(12, 18, 8, 18, 24, 16, '#7b7954', M_METAL);
+  m.box(24, 18, 8, 30, 24, 12, '#7b7954', M_METAL);
+  m.box(30, 18, 8, 42, 24, 12, '#6b6a45', M_METAL);
+  m.box(12, 24, 8, 18, 42, 12, '#55543a', M_METAL);
+  m.box(30, 24, 8, 36, 30, 12, '#6b6a45', M_METAL);
+  m.box(42, 24, 8, 48, 30, 12, '#55543a', M_METAL);
+  m.box(24, 30, 8, 36, 36, 12, '#55543a', M_METAL);
+  m.box(54, 30, 8, 60, 36, 12, '#55543a', M_METAL);
+  m.box(4, 36, 8, 6, 42, 17, '#6b6a45', M_METAL);
+  m.box(6, 36, 8, 12, 42, 12, '#55543a', M_METAL);
+  m.box(18, 36, 8, 30, 44, 12, '#6b6a45', M_METAL);
+  m.box(42, 36, 8, 48, 42, 12, '#6b6a45', M_METAL);
+  m.box(48, 36, 8, 54, 42, 12, '#7b7954', M_METAL);
+  m.box(48, 42, 8, 54, 44, 17, '#6b6a45', M_METAL);
+  m.box(12, 6, 12, 18, 12, 16, '#7b7954', M_METAL);
+  m.box(18, 6, 12, 24, 12, 16, '#55543a', M_METAL);
+  m.box(24, 6, 12, 30, 12, 16, '#7b7954', M_METAL);
+  m.box(36, 6, 12, 48, 12, 17, '#6b6a45', M_METAL);
+  m.box(70, 8, 12, 72, 12, 13, '#b4a47c', M_ROUGH);
+  m.box(4, 12, 12, 12, 18, 16, '#7b7954', M_METAL);
+  m.box(18, 12, 12, 24, 18, 16, '#6b6a45', M_METAL);
+  m.box(24, 12, 12, 30, 18, 16, '#55543a', M_METAL);
+  m.box(30, 12, 12, 42, 18, 17, '#6b6a45', M_METAL);
+  m.box(70, 12, 12, 72, 22, 13, '#978763', M_ROUGH);
+  m.box(4, 18, 12, 6, 24, 16, '#7b7954', M_METAL);
+  m.box(18, 18, 12, 24, 24, 17, '#7b7954', M_METAL);
+  m.box(24, 18, 12, 30, 24, 17, '#6b6a45', M_METAL);
+  m.box(30, 18, 12, 42, 24, 16, '#7b7954', M_METAL);
+  m.box(48, 18, 12, 54, 24, 16, '#7b7954', M_METAL);
+  m.box(70, 22, 12, 72, 24, 13, pal.light, M_MATTE);
+  m.box(4, 24, 12, 6, 36, 17, '#6b6a45', M_METAL);
+  m.box(12, 24, 12, 18, 42, 16, '#6b6a45', M_METAL);
+  m.box(30, 24, 12, 36, 30, 16, '#55543a', M_METAL);
+  m.box(36, 24, 12, 48, 30, 17, '#6b6a45', M_METAL);
+  m.box(70, 24, 12, 72, 30, 13, pal.main, M_MATTE);
+  m.box(24, 30, 12, 42, 36, 17, '#6b6a45', M_METAL);
+  m.box(42, 30, 12, 48, 36, 16, '#7b7954', M_METAL);
+  m.box(48, 30, 12, 54, 36, 16, '#55543a', M_METAL);
+  m.box(54, 30, 12, 60, 36, 16, '#6b6a45', M_METAL);
+  m.box(70, 30, 12, 72, 44, 13, '#b4a47c', M_ROUGH);
+  m.box(6, 36, 12, 12, 45, 17, '#7b7954', M_METAL);
+  m.box(18, 36, 12, 24, 42, 16, '#55543a', M_METAL);
+  m.box(24, 36, 12, 30, 44, 17, '#6b6a45', M_METAL);
+  m.box(36, 36, 12, 42, 44, 16, '#7b7954', M_METAL);
+  m.box(42, 36, 12, 48, 42, 17, '#55543a', M_METAL);
+  m.box(48, 36, 12, 54, 42, 17, '#6b6a45', M_METAL);
+  m.box(18, 42, 12, 24, 44, 17, '#6b6a45', M_METAL);
+  m.box(30, 42, 12, 36, 44, 16, '#7b7954', M_METAL);
+  m.box(42, 42, 12, 48, 44, 16, '#7b7954', M_METAL);
+  m.box(6, 45, 12, 8, 46, 17, '#7b7954', M_METAL);
+  m.box(9, 45, 12, 12, 46, 17, '#7b7954', M_METAL);
+  m.box(68, 8, 13, 70, 12, 14, '#b4a47c', M_ROUGH);
+  m.box(68, 12, 13, 70, 22, 14, '#978763', M_ROUGH);
+  m.box(68, 22, 13, 70, 24, 14, pal.light, M_MATTE);
+  m.box(68, 24, 13, 70, 30, 14, pal.main, M_MATTE);
+  m.box(68, 30, 13, 70, 44, 14, '#b4a47c', M_ROUGH);
+  m.box(62, 8, 14, 68, 12, 15, '#b4a47c', M_ROUGH);
+  m.box(62, 12, 14, 66, 22, 15, '#b4a47c', M_ROUGH);
+  m.box(66, 12, 14, 68, 22, 15, '#978763', M_ROUGH);
+  m.box(62, 22, 14, 64, 44, 15, '#b4a47c', M_ROUGH);
+  m.box(64, 22, 14, 66, 30, 15, pal.main, M_MATTE);
+  m.box(66, 22, 14, 68, 24, 15, pal.light, M_MATTE);
+  m.box(66, 24, 14, 68, 30, 15, pal.main, M_MATTE);
+  m.box(64, 30, 14, 68, 44, 15, '#b4a47c', M_ROUGH);
+  m.box(60, 8, 15, 62, 44, 16, '#b4a47c', M_ROUGH);
+  m.box(12, 6, 16, 30, 12, 17, '#6b6a45', M_METAL);
+  m.box(4, 12, 16, 12, 24, 17, '#6b6a45', M_METAL);
+  m.box(18, 12, 16, 30, 18, 17, '#7b7954', M_METAL);
+  m.box(12, 18, 16, 18, 24, 17, '#6b6a45', M_METAL);
+  m.box(30, 18, 16, 42, 24, 17, '#6b6a45', M_METAL);
+  m.box(48, 18, 16, 54, 24, 17, '#6b6a45', M_METAL);
+  m.box(6, 24, 16, 12, 30, 17, '#7b7954', M_METAL);
+  m.box(12, 24, 16, 18, 30, 17, '#55543a', M_METAL);
+  m.box(30, 24, 16, 36, 30, 17, '#6b6a45', M_METAL);
+  m.box(6, 30, 16, 12, 36, 17, '#55543a', M_METAL);
+  m.box(12, 30, 16, 18, 42, 17, '#6b6a45', M_METAL);
+  m.box(42, 30, 16, 48, 36, 17, '#6b6a45', M_METAL);
+  m.box(48, 30, 16, 60, 36, 17, '#7b7954', M_METAL);
+  m.box(18, 36, 16, 24, 42, 17, '#6b6a45', M_METAL);
+  m.box(36, 36, 16, 42, 42, 17, '#6b6a45', M_METAL);
+  m.box(30, 42, 16, 36, 44, 17, '#6b6a45', M_METAL);
+  m.box(36, 42, 16, 42, 44, 17, '#7b7954', M_METAL);
+  m.box(42, 42, 16, 48, 44, 17, '#6b6a45', M_METAL);
+  m.box(20, 44, 16, 52, 47, 18, '#43443f', M_METAL);
+  m.box(3, 4, 17, 6, 6, 18, '#7a4a2c', M_METAL);
+  m.box(6, 4, 17, 12, 6, 18, '#5d5f58', M_METAL);
+  m.box(12, 4, 17, 24, 6, 18, '#4b4d47', M_METAL);
+  m.box(24, 4, 17, 60, 6, 18, '#5d5f58', M_METAL);
+  m.box(60, 4, 17, 61, 6, 18, '#4b4d47', M_METAL);
+  m.box(4, 6, 17, 5, 45, 18, '#6b6a45', M_METAL);
+  m.box(59, 6, 17, 60, 30, 18, '#6b6a45', M_METAL);
+  m.box(59, 30, 17, 60, 36, 20, '#7b7954', M_METAL);
+  m.box(59, 36, 17, 60, 46, 18, '#6b6a45', M_METAL);
+  m.box(3, 46, 17, 6, 48, 18, '#5d5f58', M_METAL);
+  m.box(6, 46, 17, 12, 48, 18, '#4b4d47', M_METAL);
+  m.box(12, 46, 17, 18, 48, 18, '#5d5f58', M_METAL);
+  m.box(54, 46, 17, 61, 48, 18, '#5d5f58', M_METAL);
+  m.box(18, 47, 17, 36, 48, 18, '#5d5f58', M_METAL);
+  m.box(36, 47, 17, 42, 48, 18, '#4b4d47', M_METAL);
+  m.box(42, 47, 17, 54, 48, 18, '#5d5f58', M_METAL);
+  m.box(3, 6, 18, 48, 10, 19, '#5d5f58', M_METAL);
+  m.box(48, 6, 18, 54, 10, 19, '#4b4d47', M_METAL);
+  m.box(54, 6, 18, 61, 10, 19, '#5d5f58', M_METAL);
+  m.box(4, 10, 18, 5, 42, 19, '#6b6a45', M_METAL);
+  m.box(59, 10, 18, 60, 30, 19, '#6b6a45', M_METAL);
+  m.box(59, 36, 18, 60, 42, 19, '#6b6a45', M_METAL);
+  m.box(3, 42, 18, 6, 46, 19, '#5d5f58', M_METAL);
+  m.box(6, 42, 18, 12, 46, 19, '#4b4d47', M_METAL);
+  m.box(12, 42, 18, 14, 46, 19, '#5d5f58', M_METAL);
+  m.box(14, 42, 18, 36, 44, 19, pal.main, M_MATTE);
+  m.box(36, 42, 18, 42, 44, 19, pal.light, M_MATTE);
+  m.box(42, 42, 18, 50, 44, 19, pal.main, M_MATTE);
+  m.box(50, 42, 18, 61, 46, 19, '#5d5f58', M_METAL);
+  m.box(14, 44, 18, 36, 46, 19, '#5d5f58', M_METAL);
+  m.box(36, 44, 18, 42, 46, 19, '#4b4d47', M_METAL);
+  m.box(42, 44, 18, 50, 46, 19, '#5d5f58', M_METAL);
+  m.box(24, 46, 18, 36, 47, 20, pal.main, M_MATTE);
+  m.box(36, 46, 18, 42, 47, 20, pal.light, M_MATTE);
+  m.box(42, 46, 18, 48, 47, 20, pal.main, M_MATTE);
+  m.box(3, 10, 19, 48, 12, 20, '#5d5f58', M_METAL);
+  m.box(48, 10, 19, 54, 12, 20, '#4b4d47', M_METAL);
+  m.box(54, 10, 19, 61, 14, 20, '#5d5f58', M_METAL);
+  m.box(3, 12, 19, 18, 14, 20, '#5d5f58', M_METAL);
+  m.box(18, 12, 19, 30, 14, 20, '#4b4d47', M_METAL);
+  m.box(30, 12, 19, 54, 14, 20, '#5d5f58', M_METAL);
+  m.box(4, 14, 19, 5, 38, 20, '#6b6a45', M_METAL);
+  m.box(59, 14, 19, 60, 30, 20, '#6b6a45', M_METAL);
+  m.box(59, 36, 19, 60, 38, 20, '#6b6a45', M_METAL);
+  m.box(3, 38, 19, 12, 42, 20, '#4b4d47', M_METAL);
+  m.box(12, 38, 19, 14, 42, 20, '#5d5f58', M_METAL);
+  m.box(14, 38, 19, 50, 42, 20, pal.main, M_MATTE);
+  m.box(50, 38, 19, 54, 42, 20, '#5d5f58', M_METAL);
+  m.box(54, 38, 19, 60, 42, 20, '#4b4d47', M_METAL);
+  m.box(60, 38, 19, 61, 42, 20, '#5d5f58', M_METAL);
+  m.box(45, 13, 20, 47, 15, 29, '#2a2a27', M_METAL);
+  m.box(3, 14, 20, 12, 18, 21, '#5d5f58', M_METAL);
+  m.box(12, 14, 20, 18, 18, 21, '#4b4d47', M_METAL);
+  m.box(18, 14, 20, 36, 18, 21, '#5d5f58', M_METAL);
+  m.box(36, 14, 20, 42, 18, 21, '#4b4d47', M_METAL);
+  m.box(42, 14, 20, 45, 18, 21, '#5d5f58', M_METAL);
+  m.box(47, 14, 20, 60, 18, 21, '#5d5f58', M_METAL);
+  m.box(60, 14, 20, 61, 18, 21, '#4b4d47', M_METAL);
+  m.box(45, 15, 20, 47, 18, 21, '#5d5f58', M_METAL);
+  m.box(4, 18, 20, 5, 24, 21, '#7b7954', M_METAL);
+  m.box(59, 18, 20, 60, 24, 21, '#7b7954', M_METAL);
+  m.box(4, 24, 20, 5, 34, 21, '#6b6a45', M_METAL);
+  m.box(59, 24, 20, 60, 34, 21, '#6b6a45', M_METAL);
+  m.box(3, 34, 20, 6, 38, 21, '#5d5f58', M_METAL);
+  m.box(6, 34, 20, 12, 36, 21, '#7a4a2c', M_METAL);
+  m.box(12, 34, 20, 14, 36, 21, '#5d5f58', M_METAL);
+  m.box(14, 34, 20, 48, 36, 21, pal.main, M_MATTE);
+  m.box(48, 34, 20, 50, 36, 21, pal.light, M_MATTE);
+  m.box(50, 34, 20, 60, 36, 21, '#4b4d47', M_METAL);
+  m.box(60, 34, 20, 61, 36, 21, '#5d5f58', M_METAL);
+  m.box(6, 36, 20, 14, 38, 21, '#4b4d47', M_METAL);
+  m.box(14, 36, 20, 18, 38, 21, pal.light, M_MATTE);
+  m.box(18, 36, 20, 50, 38, 21, pal.main, M_MATTE);
+  m.box(50, 36, 20, 60, 38, 21, '#5d5f58', M_METAL);
+  m.box(60, 36, 20, 61, 38, 21, '#4b4d47', M_METAL);
+  m.box(3, 18, 21, 12, 20, 22, '#4b4d47', M_METAL);
+  m.box(12, 18, 21, 18, 20, 22, '#5d5f58', M_METAL);
+  m.box(18, 18, 21, 24, 20, 22, '#7a4a2c', M_METAL);
+  m.box(24, 18, 21, 30, 20, 22, '#5d5f58', M_METAL);
+  m.box(30, 18, 21, 36, 20, 22, '#7a4a2c', M_METAL);
+  m.box(36, 18, 21, 42, 20, 22, '#5d5f58', M_METAL);
+  m.box(42, 18, 21, 60, 20, 22, '#4b4d47', M_METAL);
+  m.box(60, 18, 21, 61, 20, 22, '#5d5f58', M_METAL);
+  m.box(4, 20, 21, 5, 24, 22, '#7b7954', M_METAL);
+  m.box(59, 20, 21, 60, 24, 22, '#7b7954', M_METAL);
+  m.box(4, 24, 21, 5, 32, 22, '#6b6a45', M_METAL);
+  m.box(59, 24, 21, 60, 32, 22, '#6b6a45', M_METAL);
+  m.box(3, 32, 21, 6, 34, 22, '#5d5f58', M_METAL);
+  m.box(6, 32, 21, 12, 34, 22, '#7a4a2c', M_METAL);
+  m.box(12, 32, 21, 14, 34, 22, '#5d5f58', M_METAL);
+  m.box(14, 32, 21, 48, 34, 22, pal.main, M_MATTE);
+  m.box(48, 32, 21, 50, 34, 22, pal.light, M_MATTE);
+  m.box(50, 32, 21, 60, 34, 22, '#4b4d47', M_METAL);
+  m.box(60, 32, 21, 61, 34, 22, '#5d5f58', M_METAL);
+  m.box(3, 20, 22, 12, 24, 23, '#4b4d47', M_METAL);
+  m.box(12, 20, 22, 18, 24, 23, '#5d5f58', M_METAL);
+  m.box(18, 20, 22, 24, 24, 23, '#7a4a2c', M_METAL);
+  m.box(24, 20, 22, 30, 24, 23, '#5d5f58', M_METAL);
+  m.box(30, 20, 22, 36, 24, 23, '#7a4a2c', M_METAL);
+  m.box(36, 20, 22, 42, 24, 23, '#5d5f58', M_METAL);
+  m.box(42, 20, 22, 60, 24, 23, '#4b4d47', M_METAL);
+  m.box(60, 20, 22, 61, 24, 23, '#5d5f58', M_METAL);
+  m.box(4, 24, 22, 5, 28, 23, '#6b6a45', M_METAL);
+  m.box(59, 24, 22, 60, 28, 23, '#6b6a45', M_METAL);
+  m.box(3, 28, 22, 12, 30, 23, '#5d5f58', M_METAL);
+  m.box(12, 28, 22, 14, 30, 23, '#4b4d47', M_METAL);
+  m.box(14, 28, 22, 50, 30, 23, pal.main, M_MATTE);
+  m.box(50, 28, 22, 61, 30, 23, '#5d5f58', M_METAL);
+  m.box(3, 30, 22, 6, 32, 23, '#5d5f58', M_METAL);
+  m.box(6, 30, 22, 12, 32, 23, '#7a4a2c', M_METAL);
+  m.box(12, 30, 22, 14, 32, 23, '#5d5f58', M_METAL);
+  m.box(14, 30, 22, 48, 32, 23, pal.main, M_MATTE);
+  m.box(48, 30, 22, 50, 32, 23, pal.light, M_MATTE);
+  m.box(50, 30, 22, 60, 32, 23, '#4b4d47', M_METAL);
+  m.box(60, 30, 22, 61, 32, 23, '#5d5f58', M_METAL);
+  m.box(3, 24, 23, 12, 25, 24, '#5d5f58', M_METAL);
+  m.box(12, 24, 23, 18, 25, 24, '#4b4d47', M_METAL);
+  m.box(18, 24, 23, 24, 25, 24, '#5d5f58', M_METAL);
+  m.box(24, 24, 23, 36, 25, 24, '#7a4a2c', M_METAL);
+  m.box(36, 24, 23, 61, 25, 24, '#5d5f58', M_METAL);
+  m.box(3, 25, 23, 61, 27, 24, '#2a2a27', M_METAL);
+  m.box(3, 27, 23, 12, 28, 24, '#5d5f58', M_METAL);
+  m.box(12, 27, 23, 18, 28, 24, '#4b4d47', M_METAL);
+  m.box(18, 27, 23, 24, 28, 24, '#5d5f58', M_METAL);
+  m.box(24, 27, 23, 36, 28, 24, '#7a4a2c', M_METAL);
+  m.box(36, 27, 23, 61, 28, 24, '#5d5f58', M_METAL);
+  m.box(44, 12, 29, 48, 16, 30, '#43443f', M_METAL);
+  return m;
+}
+// BLENDER:vworks end
+// BLENDER:remp begin
+function rempBaseModel(pal) {
+  const m = new VModel(-2, -2, 26, 26, 7);
+  m.box(1, 1, 0, 23, 2, 1, '#7c6c50', M_ROUGH);
+  m.box(1, 2, 0, 2, 23, 1, '#7c6c50', M_ROUGH);
+  m.box(2, 2, 0, 22, 5, 1, '#6e654c', M_ROUGH);
+  m.box(22, 2, 0, 23, 23, 1, '#7c6c50', M_ROUGH);
+  m.box(2, 5, 0, 5, 22, 1, '#6e654c', M_ROUGH);
+  m.box(5, 5, 0, 9, 12, 1, '#6f6a5f', M_ROUGH);
+  m.box(9, 5, 0, 12, 6, 1, '#7c6c50', M_ROUGH);
+  m.box(12, 5, 0, 18, 12, 1, '#6f6a5f', M_ROUGH);
+  m.box(18, 5, 0, 19, 6, 1, '#7c6c50', M_ROUGH);
+  m.box(19, 5, 0, 22, 22, 1, '#6e654c', M_ROUGH);
+  m.box(9, 6, 0, 12, 9, 1, '#6f6a5f', M_ROUGH);
+  m.box(18, 6, 0, 19, 18, 1, '#6f6a5f', M_ROUGH);
+  m.box(9, 9, 0, 12, 12, 1, '#7c6c50', M_ROUGH);
+  m.box(5, 12, 0, 6, 15, 1, '#7c6c50', M_ROUGH);
+  m.box(6, 12, 0, 15, 15, 1, '#6f6a5f', M_ROUGH);
+  m.box(15, 12, 0, 18, 15, 1, '#7c6c50', M_ROUGH);
+  m.box(5, 15, 0, 9, 19, 1, '#6f6a5f', M_ROUGH);
+  m.box(9, 15, 0, 15, 18, 1, '#7c6c50', M_ROUGH);
+  m.box(15, 15, 0, 18, 18, 1, '#6f6a5f', M_ROUGH);
+  m.box(9, 18, 0, 15, 19, 1, '#6f6a5f', M_ROUGH);
+  m.box(15, 18, 0, 19, 19, 1, '#7c6c50', M_ROUGH);
+  m.box(5, 19, 0, 9, 22, 1, '#6e654c', M_ROUGH);
+  m.box(9, 19, 0, 15, 23, 1, '#7c6c50', M_ROUGH);
+  m.box(15, 19, 0, 19, 22, 1, '#6e654c', M_ROUGH);
+  m.box(2, 22, 0, 9, 23, 1, '#7c6c50', M_ROUGH);
+  m.box(15, 22, 0, 22, 23, 1, '#7c6c50', M_ROUGH);
+  m.box(2, 2, 1, 22, 5, 2, '#8e8466', M_ROUGH);
+  m.box(2, 5, 1, 5, 22, 2, '#8e8466', M_ROUGH);
+  m.box(19, 5, 1, 22, 22, 2, '#8e8466', M_ROUGH);
+  m.box(15, 6, 1, 19, 9, 2, '#5f5a3e', M_ROUGH);
+  m.box(9, 9, 1, 15, 15, 2, '#8d877a', M_ROUGH);
+  m.box(6, 15, 1, 9, 18, 4, '#5f5a3e', M_ROUGH);
+  m.box(9, 15, 1, 10, 18, 2, '#4b472f', M_ROUGH);
+  m.box(5, 19, 1, 9, 22, 2, '#8e8466', M_ROUGH);
+  m.box(15, 19, 1, 19, 22, 2, '#8e8466', M_ROUGH);
+  m.box(2, 2, 2, 22, 5, 3, '#6e654c', M_ROUGH);
+  m.box(2, 5, 2, 5, 22, 3, '#6e654c', M_ROUGH);
+  m.box(19, 5, 2, 22, 22, 3, '#6e654c', M_ROUGH);
+  m.box(15, 6, 2, 18, 9, 4, '#4b472f', M_ROUGH);
+  m.box(18, 6, 2, 19, 9, 4, '#5f5a3e', M_ROUGH);
+  m.box(9, 15, 2, 10, 18, 4, '#5f5a3e', M_ROUGH);
+  m.box(5, 19, 2, 9, 22, 3, '#6e654c', M_ROUGH);
+  m.box(15, 19, 2, 19, 22, 3, '#6e654c', M_ROUGH);
+  m.box(2, 2, 3, 22, 5, 4, '#8e8466', M_ROUGH);
+  m.box(2, 5, 3, 5, 22, 4, '#8e8466', M_ROUGH);
+  m.box(19, 5, 3, 22, 22, 4, '#8e8466', M_ROUGH);
+  m.box(5, 19, 3, 9, 22, 4, '#8e8466', M_ROUGH);
+  m.box(15, 19, 3, 19, 22, 4, '#8e8466', M_ROUGH);
+  m.box(2, 2, 4, 22, 5, 5, '#6e654c', M_ROUGH);
+  m.box(15, 6, 4, 19, 9, 5, pal.main, M_MATTE);
+  m.box(6, 15, 4, 10, 18, 5, pal.light, M_MATTE);
+  return m;
+}
+function rempHeadModel(pal) {
+  const m = new VModel(-6, -6, 9, 6, 14);
+  m.box(-1, -2, 0, 1, 2, 3, '#43443f', M_METAL);
+  m.box(-2, -1, 0, -1, 1, 3, '#43443f', M_METAL);
+  m.box(1, -1, 0, 2, 1, 3, '#43443f', M_METAL);
+  m.box(-2, -4, 3, 2, -3, 4, '#2a2a27', M_METAL);
+  m.box(-2, -3, 3, -1, -1, 7, '#55574e', M_METAL);
+  m.box(-1, -3, 3, 2, 4, 4, '#2a2a27', M_METAL);
+  m.box(-2, -1, 3, -1, 1, 5, '#2a2a27', M_METAL);
+  m.box(-2, 1, 3, -1, 3, 7, '#55574e', M_METAL);
+  m.box(-2, 3, 3, -1, 4, 4, '#2a2a27', M_METAL);
+  m.box(-2, -4, 4, 0, -3, 6, pal.main, M_MATTE);
+  m.box(0, -4, 4, 2, 4, 5, '#2a2a27', M_METAL);
+  m.box(-3, -3, 4, -2, -1, 5, '#55574e', M_METAL);
+  m.box(-1, -3, 4, 0, -1, 8, '#55574e', M_METAL);
+  m.box(-1, -1, 4, 0, 1, 5, '#2a2a27', M_METAL);
+  m.box(-3, 1, 4, -2, 3, 5, '#55574e', M_METAL);
+  m.box(-1, 1, 4, 0, 3, 8, '#55574e', M_METAL);
+  m.box(-2, 3, 4, 0, 4, 7, pal.main, M_MATTE);
+  m.box(0, -3, 5, 1, -1, 9, '#55574e', M_METAL);
+  m.box(0, 1, 5, 1, 3, 9, '#55574e', M_METAL);
+  m.box(-2, -4, 6, 2, -3, 7, pal.light, M_MATTE);
+  m.box(-3, -3, 6, -2, -1, 7, '#55574e', M_METAL);
+  m.box(1, -3, 6, 3, -1, 9, '#55574e', M_METAL);
+  m.box(-3, 1, 6, -2, 3, 7, '#55574e', M_METAL);
+  m.box(1, 1, 6, 3, 3, 9, '#55574e', M_METAL);
+  m.box(0, 3, 6, 2, 4, 8, pal.main, M_MATTE);
+  m.box(0, -4, 7, 3, -3, 9, pal.light, M_MATTE);
+  m.box(3, -4, 7, 4, -3, 8, pal.main, M_MATTE);
+  m.box(3, -3, 7, 4, -1, 11, '#55574e', M_METAL);
+  m.box(3, 1, 7, 4, 3, 11, '#55574e', M_METAL);
+  m.box(2, 3, 7, 4, 4, 8, pal.main, M_MATTE);
+  m.box(3, -4, 8, 4, -3, 10, pal.light, M_MATTE);
+  m.box(4, -3, 8, 6, -1, 11, '#55574e', M_METAL);
+  m.box(4, 1, 8, 6, 3, 11, '#55574e', M_METAL);
+  m.box(0, 3, 8, 4, 4, 9, pal.light, M_MATTE);
+  m.box(2, -4, 9, 3, -3, 10, pal.light, M_MATTE);
+  m.box(4, -4, 9, 6, -3, 10, pal.light, M_MATTE);
+  m.box(2, -3, 9, 3, -1, 10, '#55574e', M_METAL);
+  m.box(6, -3, 9, 7, -1, 10, '#55574e', M_METAL);
+  m.box(2, 1, 9, 3, 3, 10, '#55574e', M_METAL);
+  m.box(6, 1, 9, 7, 3, 10, '#55574e', M_METAL);
+  m.box(2, 3, 9, 6, 4, 10, pal.light, M_MATTE);
+  m.box(4, -4, 10, 8, -3, 12, pal.main, M_MATTE);
+  m.box(4, 3, 10, 8, 4, 12, pal.main, M_MATTE);
+  m.box(5, -3, 11, 7, -1, 12, '#55574e', M_METAL);
+  m.box(5, 1, 11, 7, 3, 12, '#55574e', M_METAL);
+  m.box(6, -4, 12, 8, -3, 13, pal.main, M_MATTE);
+  m.box(6, 3, 12, 8, 4, 13, pal.main, M_MATTE);
+  return m;
+}
+// BLENDER:remp end
+// Rocket Emplacement (Rebels): the pit is the structure, the rack its turning head (HEADS, as the AA Gun's).
+// Round 11: crewed and under a camouflage net (world.js crewed posts). The net is drawn on its own over the pit and rack
+// (art.js drawStructure): spread over the whole position while it lies hidden (k 0), rolled back along the north edge while it
+// is firing or seen (k 1). The build icon shows it spread, the rack's tubes poking through.
+const NET_C = ['#56603a', '#6b6a44', '#7d6c4e', '#4a5232', '#8a7d55'], netC = (i) => NET_C[((i % NET_C.length) + NET_C.length) % NET_C.length];
+function rempNetModel(k) {
+  const m = new VModel(-3, -3, 28, 28, 18);
+  for (const [x, y] of [[-1, -1], [25, -1], [-1, 25], [25, 25]]) m.line(x, y, 0, x, y, k ? 6 : 4, RB_C.wood);   // the corner poles
+  if (k) {   // rolled back: a fat roll of netting along the north edge, tied to the poles
+    for (let x = -1; x <= 25; x++) for (let a = 0; a < 12; a++) {
+      const t = a / 12 * Math.PI * 2, y = 0 + Math.cos(t) * 1.6, z = 6.5 + Math.sin(t) * 1.6;
+      m.set(x, y, z, netC(x * 3 + a), M_ROUGH);
+    }
+    for (const x of [6, 18]) m.line(x, -1, 5, x, 2, 4, '#3a3428');   // ties
+    return m;
+  }
+  // Spread: high over the rack in the middle, pegged down at the edges, sagging between; strips of scrim and gaps in it.
+  for (let x = -2; x <= 26; x++) for (let y = -2; y <= 26; y++) {
+    const d = Math.max(Math.abs(x - 12), Math.abs(y - 12)) / 14, r = Math.hypot(x - 12, y - 12) / 14;
+    const z = Math.round(2 + 13 * Math.max(0, 1 - (0.55 * d + 0.45 * r)) ** 0.8 + 0.8 * Math.sin(x * 0.9) * Math.sin(y * 0.7));
+    const h = hash3(x, y, 77);
+    if (h > 0.9 && d < 0.9) continue;   // gaps in the mesh
+    m.set(x, y, Math.max(1, z), h < 0.12 ? '#3c4428' : NET_C[Math.floor(hash3(Math.floor(x / 3), Math.floor(y / 3), 5) * NET_C.length)], M_ROUGH);
+    if (h > 0.78) m.set(x, y, Math.max(1, z) + 1, netC(x + y), M_ROUGH);   // tufts of scrim
+  }
+  return m;
+}
+function rempNetSprite(faction, k) { return sprite('RN' + k, () => rempNetModel(k), 0, 0); }
+STRUCTURES.remp = (pal, faction, cameo) => {
+  const m = rempBaseModel(pal);
+  if (cameo) { stampModel(m, rempHeadModel(pal), 12, 12, 2); stampModel(m, rempNetModel(0), 0, 0); }
+  return m;
+};
+HEADS.remp = [(pal) => rempHeadModel(pal), 12, 12, 2];
+HEAD_TIPS.remp = [7, 2, 10];   // (the rack's mouths, up and out along the tubes)
+// Operations Compound (Rebels): a PLACEHOLDER until its Blender model (the art list's last structure): a walled concrete yard,
+// a low block with the team colour on its roof, sandbags and a mast.
+function opsPlaceholderModel(pal) {
+  const m = new VModel(0, 0, 48, 48, 22);
+  m.box(1, 1, 0, 47, 47, 1, '#6f6a5f', M_ROUGH);
+  for (const [x0, y0, x1, y1] of [[2, 2, 46, 4], [2, 2, 4, 46], [44, 2, 46, 46], [2, 44, 18, 46], [30, 44, 46, 46]]) m.box(x0, y0, 1, x1, y1, 5, '#8d877a', M_ROUGH);
+  m.box(10, 8, 1, 38, 30, 10, '#7b7954', M_ROUGH);
+  m.box(10, 8, 10, 38, 30, 11, pal.main, M_MATTE);
+  m.box(30, 12, 11, 32, 14, 21, '#2a2a27', M_METAL);
+  m.box(26, 12, 20, 36, 14, 21, '#2a2a27', M_METAL);
+  m.box(8, 34, 1, 16, 40, 4, '#8e8466', M_ROUGH); m.box(32, 34, 1, 40, 40, 4, '#8e8466', M_ROUGH);
+  return m;
+}
+// The Rebels' own structure models, used for them by lookstructs.js (before the Tiberian Sun look and in place of the Allied ones).
+const REBEL_MODELS = {
+  cy: (pal, cameo) => rbHqModel(pal, cameo),   // Field Headquarters (the deployed or preplaced Construction Yard)
+  factory: (pal) => vworksModel(pal),   // Vehicle Works
+  refinery: (pal) => rbOreYardModel(pal),   // Ore Yard (round 11)
+  barracks: (pal) => rbBarracksModel(pal),   // Barracks (round 11)
+  depot: (pal) => rbDepotModel(pal),   // Service Depot (round 11)
+  ops: (pal) => opsPlaceholderModel(pal),
+};
+STRUCTURES.ops = (pal, faction, cameo) => REBEL_MODELS.ops(pal, cameo);
+
+// ---------------------------------------------------------------------------
+// Secondary income structures (round 17, PRIVATE playtest; world rules in income.js). Original models in the game's own voxel code.
+// ---------------------------------------------------------------------------
+// Supply Drop Pad (Allies): a 3x3 cargo apron. A painted landing square with a cross and corner chevrons in the middle (where the
+// crate comes down: art.js drawCrate), floodlight masts at three corners, pallets of stacked supply crates under netting along
+// the back, a small cargo office in the side's colour and a windsock.
+function supplyPadModel(pal) {
+  const m = new VModel(-2, -2, 74, 74, 34), AP = '#6f7274', APD = '#5c5f61', WH = '#d8d6cc';
+  m.box(0, 0, 0, 72, 72, 1, AP, M_ROUGH);
+  m.paintTop(0, 0, 72, 72, (x, y) => ((x % 18 === 0 || y % 18 === 0) ? APD : hash3(x, y, 17) < 0.08 ? '#64676a' : undefined));
+  // the landing square: a white border, a cross, the corner chevrons, hazard kerbs on two sides
+  m.paintTop(16, 22, 56, 62, (x, y) => {
+    const ex = x === 16 || x === 55 || y === 22 || y === 61, cr = (Math.abs(x - 35.5) < 1.2 && Math.abs(y - 41.5) < 12) || (Math.abs(y - 41.5) < 1.2 && Math.abs(x - 35.5) < 12);
+    const cv = [[18, 24, 1, 1], [53, 24, -1, 1], [18, 59, 1, -1], [53, 59, -1, -1]].some(([cx, cy, dx, dy]) => { const u = (x - cx) * dx, v = (y - cy) * dy; return u >= 0 && v >= 0 && u + v >= 4 && u + v <= 5.5; });
+    return ex || cr ? WH : cv ? C.yellow : '#7b7e80';
+  });
+  hazardV(m, 16, 62, 1, 56, 64, 1.6); hazardV(m, 16, 20, 1, 56, 22, 1.6);
+  // floodlight masts: a pole, a head of three lamps turned toward the square
+  for (const [x, y] of [[5, 22], [66, 22], [66, 66]]) {
+    m.box(x - 1.5, y - 1.5, 1, x + 1.5, y + 1.5, 2, '#3c3e3c', M_METAL);
+    m.line(x, y, 2, x, y, 24, C.steel, M_METAL);
+    m.box(x - 2.5, y - 1, 23, x + 2.5, y + 1, 26, '#3a3c3a', M_METAL);
+    for (const dx of [-1.5, 0, 1.5]) m.set(x + dx, y + (y < 40 ? 1.2 : -1.2), 24.5, C.glow, M_GLOW);
+  }
+  // stacked supplies along the back: pallets of olive and tan crates, a net over one stack, fuel drums
+  for (const [x, y, n, col] of [[4, 3, 3, C.olive], [16, 3, 2, C.tan], [26, 3, 3, C.olive], [38, 3, 2, '#7a6a4a']]) {
+    m.box(x, y, 1, x + 9, y + 9, 2, '#6a5238');
+    for (let k = 0; k < n; k++) { m.box(x + 0.5, y + 0.5, 2 + k * 4, x + 8.5, y + 8.5, 5.6 + k * 4, k % 2 ? shadeInt(rgbInt(col), 0.86) : col, M_ROUGH); m.paint(x + 0.5, y + 0.5, 2 + k * 4, x + 8.5, y + 8.5, 5.6 + k * 4, (xx, yy) => ((xx - x) % 4 < 0.6 || (yy - y) % 4 < 0.6 ? '#3a3a2c' : undefined)); }
+  }
+  m.paint(26, 3, 9, 35, 12, 15, (x, y, z) => ((x + y + z) % 3 === 0 ? '#2c2c24' : undefined));   // cargo net
+  for (const [x, y] of [[4, 14], [7.5, 14], [4, 17.5]]) m.cylZ(x, y, 1, 7, 1.6, '#4a5a3a', M_METAL);
+  // the cargo office: a low block in the side's colour with a window, a radio aerial and a windsock
+  panelBox(m, 50, 2, 1, 70, 16, 10);
+  flatRoof(m, 50, 2, 70, 16, 10, pal);
+  m.box(53, 16, 4, 66, 16.6, 7, C.glass, M_GLASS);
+  m.line(66, 5, 11, 66, 5, 22, C.steel, M_METAL);
+  m.line(4, 68, 1, 4, 68, 16, C.steel, M_METAL);
+  for (let i = 0; i < 6; i++) m.box(4.5 + i, 67.5, 14.5 - i * 0.2, 5.5 + i, 68.5, 16 - i * 0.2, i % 2 ? C.white : '#e05a1a', M_MATTE);
+  return m;
+}
+// Signals Bureau (Soviets): a 2x2 concrete radio station. A tall block with a stepped roof, a lattice mast with four guyed arms
+// and a cage aerial in the side's colour, a row of whip antennas on the roof edge, a parabolic link dish on a bracket and a
+// cable reel; the silhouette reads as a radio post, not a radar.
+function sigBureauModel(pal) {
+  const m = new VModel(-2, -2, 50, 50, 56), ST = typeof SV !== 'undefined' ? SV.steel : C.steel;
+  slabV(m, 0, 0, 48, 48);
+  panelBox(m, 6, 16, 1, 34, 44, 15);
+  flatRoof(m, 6, 16, 34, 44, 15, pal);
+  panelBox(m, 10, 24, 15, 26, 40, 20); flatRoof(m, 10, 24, 26, 40, 20, pal);   // the upper storey: the operators' room
+  stripWin(m, 8, 32, 43, 6, 10);
+  for (const x of [8, 12, 16, 20, 24, 28, 32]) m.line(x, 17, 16, x, 17, 24 + (x % 8 ? 2 : 6), '#2a2a26', M_METAL);   // whip antennas
+  // the mast: a lattice tower at the back right, four arms with insulators near the top, a cage aerial
+  latticeV(m, 39, 8, 1, 50, ST);
+  for (const z of [30, 44]) for (const [dx, dy] of [[-5, 0], [5, 0], [0, -5], [0, 5]]) m.line(40, 9, z, 40 + dx, 9 + dy, z, ST, M_METAL);
+  for (const [dx, dy] of [[-5, 0], [5, 0], [0, -5], [0, 5]]) m.set(40 + dx, 9 + dy, 44, pal.main, M_MATTE);
+  for (let z = 46; z < 54; z++) for (const [dx, dy] of [[-1.5, 0], [1.5, 0], [0, -1.5], [0, 1.5]]) m.set(40 + dx, 9 + dy, z, z % 2 ? pal.main : '#c8c8c0', M_METAL);
+  m.set(40, 9, 54, '#ff4030', M_GLOW);
+  // a link dish on a bracket over the door
+  m.box(36, 30, 10, 38, 32, 18, ST, M_METAL);
+  for (let a = 0; a < 12; a++) { const r = 3.5, an = a / 12 * Math.PI * 2; m.set(38.6, 31 + Math.cos(an) * r, 20 + Math.sin(an) * r, '#c8c8c0', M_METAL); }
+  m.box(38, 29, 18, 39, 33, 22, '#a8aaa4', M_METAL);
+  // a cable reel and a generator box by the door
+  m.cylX(38, 42, 40, 4, 3, '#6a4a2a', M_ROUGH);
+  m.box(36, 36, 1, 44, 44, 6, '#4a5040', M_METAL);
+  return m;
+}
+// Trade Depot (Rebels): a 3x2 market yard of converted containers. Two containers side by side with their ends cut open under
+// a patched canvas awning on scaffold poles, a third set crosswise as the trading counter, crates and sacks in the yard, a heap
+// of spare wheels and parts, a hand-painted sign board in the side's colour and a hand cart.
+function tradeDepotModel(pal) {
+  const m = new VModel(-2, -2, 74, 50, 30);
+  slabV(m, 0, 0, 72, 48, '#7a6a50');
+  rbDirt(m, 0, 0, 72, 48, [20, 52]);
+  rbBox(m, 3, 3, 1, 21, 13, 11, RB_C.rust);   // the containers, ends open
+  rbBox(m, 3, 15, 1, 21, 25, 11, '#3f5a6a');
+  m.clear(20, 4, 1, 22, 12, 10); m.clear(20, 16, 1, 22, 24, 10);
+  m.box(19, 4, 1, 20, 12, 10, '#231e18'); m.box(19, 16, 1, 20, 24, 10, '#231e18');
+  rbBox(m, 46, 4, 1, 56, 26, 10, RB_C.scrap);   // the counter container, crosswise, with a hatch cut in its side
+  m.clear(45, 9, 4, 47, 21, 9); m.box(46, 9, 4, 47, 21, 4.6, '#6a5238');
+  m.box(44, 8, 9, 47, 22, 9.6, pal.main, M_MATTE);   // its hatch flap in the side's colour
+  // the canvas awning on scaffold poles between them, patched
+  rbCanopy(m, 22, 4, 44, 26, 15, [[23, 5], [43, 5], [23, 25], [43, 25]]);
+  m.paint(28, 10, 12, 33, 15, 16, () => '#7a6a48'); m.paint(36, 18, 12, 40, 22, 16, () => pal.dark || pal.main);
+  // goods in the yard: crates, sacks, drums
+  for (const [x, y, h, col] of [[26, 30, 5, '#8a6a42'], [32, 31, 4, '#7a5a38'], [26, 36, 3, '#9a7a4a'], [58, 30, 6, RB_C.can]]) m.box(x, y, 1, x + 5, y + 5, 1 + h, col, M_ROUGH);
+  rbBags(m, [[40, 33], [43, 33], [41.5, 36], [44, 36]], 1.8);
+  for (const [x, y] of [[62, 6], [66, 6]]) m.cylZ(x, y, 1, 8, 1.8, '#4a5a3a', M_METAL);
+  // spare wheels and parts on the left
+  for (const [x, y, n] of [[6, 36, 3], [12, 40, 2]]) for (let z = 0; z < n; z++) m.cylZ(x, y, 1 + z * 2, 3 + z * 2, 3, '#2a2a26', M_ROUGH);
+  m.box(4, 28, 1, 14, 32, 3, RB_C.scrap, M_METAL); m.box(15, 42, 1, 20, 46, 4, '#4a4c46', M_METAL);
+  // the sign board on two posts in the side's colour, a white stripe of lettering, and a hand cart
+  m.line(60, 40, 1, 60, 40, 14, RB_C.wood); m.line(70, 40, 1, 70, 40, 14, RB_C.wood);
+  m.box(59, 39.5, 9, 71, 40.5, 14, pal.main, M_MATTE);
+  m.paint(60, 39.5, 11, 70, 40.5, 12, (x) => (x % 2 ? C.white : undefined));
+  m.box(50, 36, 2, 56, 40, 4, RB_C.wood); m.cylY(35.5, 36.5, 53, 2, 1.8, '#2a2a26', M_ROUGH); m.cylY(39.5, 40.5, 53, 2, 1.8, '#2a2a26', M_ROUGH);
+  return m;
+}
+// A Signals Operator's field terminal (art.js, beside an operator set up or setting up): a radio case on the ground with a small
+// dish on a tripod; `on`, its lamp lit.
+function sigTerminalModel(on) {
+  const m = new VModel(-6, -6, 6, 6, 12);
+  m.box(-3, -2, 0, 2, 2, 3, '#4a5440', M_METAL); m.box(-3, -2, 3, 2, 2, 3.5, '#2f352a', M_METAL);
+  m.set(1, -2.2, 2.5, on ? '#7dff6a' : '#6a3a2a', on ? M_GLOW : M_MATTE);
+  for (const [x, y] of [[3, -3], [5, 1], [2, 2]]) m.line(x, y, 0, 3.5, -0.5, 7, '#2a2a26', M_METAL);
+  for (let a = 0; a < 10; a++) { const an = a / 10 * Math.PI * 2; m.set(4 + Math.cos(an) * 0.6, -0.5 + Math.cos(an) * 2.2, 9 + Math.sin(an) * 2.2, '#c8c8c0', M_METAL); }
+  return m;
+}
+REBEL_MODELS.tradedepot = (pal) => tradeDepotModel(pal);
+STRUCTURES.supplypad = (pal) => supplyPadModel(pal);
+STRUCTURES.sigbureau = (pal) => sigBureauModel(pal);
+STRUCTURES.tradedepot = (pal, faction, cameo) => REBEL_MODELS.tradedepot(pal, cameo);
+// The Route Post's canopy, frame k (0 still, 3 lifted furthest): drawn at the structure's corner like the War Factory's door.
+function routeCanopySprite(faction, k) {
+  const pal = palFor(faction);
+  return sprite('RC' + pal.key + k, () => routeCanopyModel(pal, k), 0, 0);
+}
+// ---------------------------------------------------------------------------
+// Rebel vehicles (their own models, drawn in the game's own voxel code; no other game's art). The Rebel look: civilian and
+// captured chassis rebuilt by hand, mismatched welded plates (rust, scrap grey, the side's colour), sandbags, canvas and
+// jerrycans. hullSprite / turretSprite / cameoModel use REBEL_VEH: the Scrapjaw and Mortar Truck
+// always (Rebel-only), the Ore Truck, Mobile Outpost and MCV when the unit is the Rebels'.
+// ---------------------------------------------------------------------------
+const RB_C = { rust: '#7a4a2c', rustD: '#5a3420', scrap: '#8f8a74', bag: '#b09a6a', bagD: '#94805a', tarp: '#8a7d55', wood: '#6a5238', can: '#5a6238' };
+function rbWheels(m, xs, hw, r, w = 2) {
+  for (const x of xs) for (const y0 of [-hw, hw - w]) {
+    m.cylY(y0, y0 + w, x, r, r, C.track, M_ROUGH);
+    m.cylY(y0 < 0 ? y0 : y0 + w - 1, y0 < 0 ? y0 + 1 : y0 + w, x, r, r * 0.45, C.wheel, M_METAL);
+  }
+}
+function rbBags(m, pts, z) { for (const [x, y] of pts) { m.ellipsoid(x, y, z, 1.5, 1.1, 0.9, RB_C.bag, M_ROUGH); m.set(x, y, z + 0.5, RB_C.bagD, M_ROUGH); } }
+// Scrapjaw (Rebel light tank): a compact tracked hull rebuilt from scrap. Mismatched skirt plates over the tracks (rust, scrap
+// grey and the side's colour, gaps between them), spare track links on the glacis, and a stowage rack offset to the right of the
+// engine deck (a jerrycan, a crate, a rolled tarp). The turret (scrapjawTurret) stands on the deck at tz 6.
+function scrapjawHull(pal) {
+  const hl = 8, hw = 6, tw = 3, m = new VModel(-hl - 2, -hw - 2, hl + 3, hw + 2, 11);
+  for (const side of [-1, 1]) {                                                        // tracks, road wheels
+    const y0 = side < 0 ? -hw : hw - tw, y1 = y0 + tw;
+    m.box(-hl, y0, 0, hl, y1, 4, C.track, M_ROUGH);
+    m.clear(-hl, y0, 0, -hl + 1, y1, 1); m.clear(hl - 1, y0, 0, hl, y1, 1);
+    for (let x = -hl; x < hl; x += 2) m.box(x, y0, 3, x + 1, y1, 4, C.trackHi, M_ROUGH);
+    const outer = side < 0 ? -hw : hw - 1;
+    for (let x = -hl + 2; x < hl - 2; x += 3) m.box(x, outer, 1, x + 2, outer + 1, 3, C.wheel, M_METAL);
+  }
+  m.box(-hl + 1, -hw + tw, 1, hl - 1, hw - tw, 4, pal.dark);
+  m.box(-hl + 1, -hw + 1, 4, hl - 1, hw - 1, 6, pal.main, M_METAL);                     // the deck
+  m.box(hl - 3, -hw + 1, 4, hl, hw - 1, 5, RB_C.scrap, M_METAL); m.box(hl - 2, -hw + 1, 3, hl, hw - 1, 4, RB_C.scrap, M_METAL);   // a sloped scrap glacis
+  for (let y = -3; y < 3; y += 2) m.box(hl - 3, y, 5, hl - 1, y + 1, 5.6, '#3a3c38', M_METAL);   // spare track links on it
+  m.box(hl - 1, -hw + 1, 4, hl, -hw + 2, 5, C.glow, M_GLASS);                           // one headlight (the other lost)
+  // Skirts: odd plates hung over the tracks, a gap or two between them.
+  const plates = [[-1, -7, -3, RB_C.rust], [-1, -2, 2, RB_C.scrap], [-1, 3, 6, pal.main], [1, -7, -1, pal.main], [1, 0, 6, RB_C.rust]];
+  for (const [side, x0, x1, col] of plates) { const y = side < 0 ? -hw - 1 : hw; m.box(x0, y, 2, x1, y + 1, side < 0 && col === RB_C.scrap ? 5 : 4.5, col, M_METAL); m.set(x0, y, 4, RB_C.rustD, M_METAL); }
+  // The stowage rack, offset to the right of the engine deck.
+  m.box(-hl, 1, 6, -hl + 5, hw, 6.5, '#3a3c38', M_METAL);
+  m.box(-hl, 3, 6, -hl + 2, hw - 1, 9, RB_C.can); m.box(-hl + 2, 2, 6, -hl + 5, hw - 1, 8, C.olive); m.box(-hl + 2, 2, 8, -hl + 5, hw - 1, 8.5, C.oliveD);
+  m.cylX(-hl + 1, -hl + 5, hw - 0.5, 7, 1.1, RB_C.tarp, M_ROUGH);
+  m.box(-hl, -hw + 1, 5, -hl + 1, -1, 6, '#2a2a26');                                    // exhaust on the left
+  return m;
+}
+// Its turret: a low welded box with a cut-off front, a short cannon with a thick sleeve, a commander's hatch and a whip aerial.
+function scrapjawTurret(pal) {
+  const r = 3.5, bl = 7, m = new VModel(-6, -5, r + bl + 2, 5, 8);
+  m.box(-4, -3, 0, 3, 3, 3, pal.main, M_METAL); m.box(-5, -2, 0, -4, 2, 2.5, RB_C.scrap, M_METAL);   // the welded box, a bustle plate
+  m.box(2, -3, 0, 4, 3, 2, pal.dark, M_METAL);                                          // cut-off front, mantlet
+  m.box(-1, -3, 0, 1, -2, 3, RB_C.rust, M_METAL);                                       // a patch on the left cheek
+  m.cylX(r, r + bl, 0, 1.3, 0.9, C.gun, M_METAL); m.cylX(r, r + 2.5, 0, 1.3, 1.3, '#3a3c38', M_METAL);   // the short cannon and its sleeve
+  m.cylX(r + bl - 1, r + bl, 0, 1.3, 1.15, '#2a2a26', M_METAL);
+  m.cylZ(-1.5, 1, 3, 4, 1.3, pal.dark, M_METAL);                                        // commander's hatch
+  m.line(-3, -2, 3, -3, -2, 8, C.black);                                                // aerial
+  return m;
+}
+// Mortar Truck: a light civilian flatbed with the cab painted in the side's colour; in the bed, a mortar on its baseplate in a
+// ring of sandbags, the tube raised steeply forward so its mouth stands over the cab roof (world.js muzzle: tz 14, 8 ahead);
+// ammunition crates and a jerrycan in the corners.
+function mortarModel(pal) {
+  const m = new VModel(-11, -7, 12, 7, 19), hw = 6;
+  rbWheels(m, [-5, 5], hw, 2.4);
+  m.box(-9, -4, 2, 10, 4, 4, C.metal, M_METAL);                                       // chassis
+  m.box(7, -5, 4, 11, 5, 7, pal.main, M_METAL); m.box(10, -4, 4, 11, 4, 6, '#2a2a24');   // hood, grille
+  m.box(10, -4, 5, 11, -3, 6, C.glow, M_GLASS); m.box(10, 3, 5, 11, 4, 6, C.glow, M_GLASS);
+  m.box(2, -5, 4, 7, 5, 10, pal.main, M_METAL);                                       // cab
+  m.box(6, -4, 7, 7, 4, 9.5, C.glass, M_GLASS); m.box(3, -5, 7, 6, -4, 9.5, C.glass, M_GLASS); m.box(3, 4, 7, 6, 5, 9.5, C.glass, M_GLASS);
+  m.box(2, -5, 10, 7, 5, 11, pal.dark, M_METAL);
+  m.box(-9, -5, 4, 2, 5, 5, RB_C.wood);                                               // the bed's wooden floor
+  m.box(-9, -5, 5, 2, -4, 6.5, RB_C.rust, M_METAL); m.box(-9, 4, 5, 2, 5, 6.5, RB_C.scrap, M_METAL); m.box(-9, -5, 5, -8, 5, 6.5, RB_C.rust, M_METAL);   // low sides, odd plates
+  rbBags(m, [[-6, -2.5], [-6, 2.5], [-3.5, -3], [-3.5, 3], [-1, -2.5], [-1, 2.5]], 6);
+  m.cylZ(-3.5, 0, 5, 6, 2.4, '#3a3c38', M_METAL);                                      // baseplate
+  const A = [-3.5, 6], B = [6.5, 16];                                                  // the tube, from the baseplate up over the cab
+  for (let k = 0; k <= 1; k += 0.04) m.ellipsoid(A[0] + (B[0] - A[0]) * k, 0, A[1] + (B[1] - A[1]) * k, 1.25, 1.25, 1.25, k > 0.9 ? '#2a2a26' : C.gun, M_METAL);
+  for (const y of [-2.5, 2.5]) m.line(0, y, 5, 1.5, 0, 10.5, '#3a3c38', M_METAL);     // bipod
+  m.box(-8, -4, 5, -6, -1, 8, C.olive); m.box(-8, -4, 8, -6, -1, 8.6, C.oliveD);      // ammunition crates
+  m.box(-8, 1, 5, -6, 4, 7, C.olive); m.set(-7, 2, 7, '#c9a227');
+  m.box(-1, 3, 5, 1, 4, 8, RB_C.can);                                                 // jerrycan
+  return m;
+}
+// Ore Truck (Rebels): a worn tipper rebuilt for ore. A cab-over in the side's colour behind a welded mesh guard, a rust dump body
+// patched with odd plates, and a loader scoop on arms out in front (it carries a heap of ore when the truck is loaded).
+function rbHarvModel(pal, loaded) {
+  const m = new VModel(-14, -9, 18, 9, 15), hw = 7;
+  rbWheels(m, [-8, -3.5, 6], hw, 3, 2.5);
+  m.box(-12, -5, 3, 10, 5, 5, C.metal, M_METAL);                                      // chassis
+  m.box(4, -6, 5, 10, 6, 12, pal.main, M_METAL);                                      // cab-over
+  m.box(9, -5, 8, 10, 5, 11, C.glass, M_GLASS);
+  m.paint(9, -5, 8, 10, 5, 11, (x, y) => (y % 2 === 0 ? '#2a2a24' : undefined));      // the mesh guard over the windscreen
+  m.box(4, -6, 12, 10, 6, 13, pal.dark, M_METAL);
+  m.box(9, -5, 5, 10, -4, 6, C.glow, M_GLASS); m.box(9, 4, 5, 10, 5, 6, C.glow, M_GLASS);
+  for (const y of [-5.5, 4.5]) m.line(8, y, 7, 13.5, y, 3, '#3a3c38', M_METAL);       // the loader arms
+  m.box(13, -6, 1, 16, 6, 4, '#6f6a5a', M_METAL); m.box(13, -6, 1, 16, 6, 2, '#5a564a', M_METAL);   // the scoop
+  for (let y = -6; y < 6; y += 2) m.set(16, y, 1, '#3a3c38', M_METAL);                 // its teeth
+  if (loaded) m.box(13, -5, 4, 15, 5, 5, C.ore[1], M_ROUGH);
+  m.box(-12, -6, 5, 3, 6, 12, RB_C.rust, M_METAL); m.clear(-11, -5, 7, 2, 5, 12);     // the dump body
+  m.box(-11, -5, 6, 2, 5, 7, RB_C.rustD, M_METAL);
+  m.paint(-12, -6, 5, 3, 6, 12, (x, y, z) => ((y === -6 || y === 5) && x >= -7 && x < -2 && z < 10) ? RB_C.scrap : (x % 4 === 0 ? RB_C.rustD : undefined));   // a patch plate and ribs
+  m.box(-12, -6, 11, 3, -5, 12, pal.main, M_METAL); m.box(-12, 5, 11, 3, 6, 12, pal.main, M_METAL);   // a band in the side's colour along the top
+  m.box(-13, -5, 5, -12, 5, 11, RB_C.scrap, M_METAL);                                 // tailgate
+  if (loaded) for (let x = -11; x < 2; x++) for (let y = -5; y < 5; y++) {             // a heap of ore
+    const h = 7 + Math.round(3.5 - Math.hypot((x + 4.5) / 2.6, y / 2.4) + ((x * 7 + y * 3) & 1) * 0.5);
+    for (let z = 7; z < Math.min(12, h); z++) m.set(x, y, z, C.ore[(x * 3 + y + z) & 3], M_ROUGH);
+  }
+  return m;
+}
+// Mobile Outpost (Rebels): a six-wheeled flatbed under a canvas tilt hung with a camouflage net, a long whip aerial and a mast,
+// jerrycans racked along the side; the cab in the side's colour, a banner in it on the canvas.
+function rbFobModel(pal) {
+  const m = new VModel(-13, -9, 14, 9, 22), hw = 7;
+  rbWheels(m, [-8, -3, 6], hw, 2.3);
+  m.box(-11, -5, 2, 11, 5, 4, C.metal, M_METAL);
+  m.box(5, -6, 4, 10, 6, 10, pal.main, M_METAL); m.box(10, -5, 4, 12, 5, 7, pal.dark, M_METAL);   // cab, short hood
+  m.box(9, -5, 7, 10, 5, 9.5, C.glass, M_GLASS); m.box(5, -6, 10, 10, 6, 11, pal.dark, M_METAL);
+  m.box(11, -5, 5, 12, -4, 6, C.glow, M_GLASS); m.box(11, 4, 5, 12, 5, 6, C.glow, M_GLASS);
+  m.box(-11, -6, 4, 4, 6, 5, RB_C.wood);                                              // bed
+  for (let x = -11; x < 4; x++) for (let y = -6; y < 6; y++) for (let z = 5; z < 13; z++) {   // the canvas tilt, rounded over hoops
+    if (((y + 0.5) / 6.2) ** 2 + ((z - 5) / 7.6) ** 2 > 1) continue;
+    const net = ((x * 5 + y * 3 + z * 7) % 9) < 3 && z > 8;                            // the camouflage net over the top
+    m.set(x, y, z, net ? (((x + y) & 1) ? '#4f5a33' : '#6b6a42') : (x + 11) % 4 === 0 ? shadeInt(rgbInt(RB_C.tarp), 0.82) : RB_C.tarp, M_ROUGH);
+  }
+  m.paint(-8, -7, 6, -2, 7, 10, (x, y) => (y === -6 || y === 5) ? pal.main : undefined);   // the banner on each side
+  m.box(-12, -5, 4, -11, 5, 9, RB_C.tarp, M_ROUGH);                                   // the rear flap
+  for (const x of [-9, -6, -3, 0]) m.box(x, -7, 3, x + 2, -6, 6, RB_C.can);           // jerrycans in a rack
+  m.line(-10, 5, 9, -10, 5, 21, '#2a2a24', M_METAL); m.line(2, -5, 10, 2, -5, 17, C.steel, M_METAL);   // whip aerial, mast
+  m.box(1, -6, 16, 3, -4, 17, C.steel, M_METAL);
+  return m;
+}
+// MCV (Rebels): a tractor unit pulling a low-loader stacked with shipping containers (one rust, one in the side's colour, a grey
+// one on top), a rust-orange lattice crane folded along the stack on its turntable, sandbags at the front of the deck.
+function rbMcvModel(pal) {
+  const m = new VModel(-18, -11, 19, 11, 22), hw = 9;
+  rbWheels(m, [-14, -10.5, 4, 13], hw, 2.6, 2.5);
+  m.box(-17, -8, 3, 9, 8, 5, '#4d4a42', M_METAL);                                     // the trailer deck
+  m.box(9, -5, 3, 16, 5, 5, C.metal, M_METAL);
+  m.box(10, -7, 5, 16, 7, 13, pal.main, M_METAL);                                     // the tractor's cab
+  m.box(15, -6, 9, 16, 6, 12, C.glass, M_GLASS); m.box(10, -7, 13, 16, 7, 14, pal.dark, M_METAL);
+  m.box(15, -6, 5, 16, 6, 8, '#2a2a24'); m.box(15, -6, 6, 16, -5, 7, C.glow, M_GLASS); m.box(15, 5, 6, 16, 6, 7, C.glow, M_GLASS);
+  for (const y of [-7.5, 6.5]) m.cylZ(10.5, y, 8, 16, 0.6, C.steel, M_METAL);          // exhaust stacks
+  const box = (x0, y0, z0, x1, y1, z1, col) => {                                       // a ribbed container
+    m.box(x0, y0, z0, x1, y1, z1, col, M_METAL);
+    m.paint(x0, y0, z0, x1, y1, z1, (x, y, z) => (x % 2 === 0 ? shadeInt(rgbInt(col), 0.84) : undefined));
+    m.box(x0, y0, z1 - 1, x1, y1, z1, shadeInt(rgbInt(col), 0.75), M_METAL);
+  };
+  box(-16, -8, 5, -2, 0, 12, RB_C.rust); box(-16, 0, 5, -2, 8, 12, pal.main);
+  box(-14, -5, 12, -5, 5, 16, RB_C.scrap);
+  const crane = '#b0602a';
+  m.cylZ(3, 0, 5, 8, 3, crane, M_METAL); m.box(1, -2, 8, 6, 2, 11, crane, M_METAL);   // turntable and cab of the crane
+  for (const y of [-1.5, 1]) m.line(3, y, 11, -15, y, 17.5, crane, M_METAL);          // the lattice boom laid back along the stack
+  for (let x = 1; x > -15; x -= 3) m.line(x, -1.5, 11 + (3 - x) * 0.36, x - 1.5, 1, 11 + (4.5 - x) * 0.36, '#7a4220', M_METAL);
+  rbBags(m, [[7, -6], [7, -3], [7, 3], [7, 6]], 5.8);
+  return m;
+}
+// Field Headquarters (the Rebels' Construction Yard, 3 x 3): what the MCV unloads. The rust shipping container off its trailer,
+// cut open into a workshop (door and window holes, the side's colour along its top), a low cast-concrete command room with slit
+// windows, sandbags and a radio mast, a broad khaki canopy on poles over the work area with crates and jerrycans under it, and
+// at the back right the MCV's rust-orange lattice crane stood up on a container stub, offset from the buildings (SPINNERS.cy
+// rebels turns its jib in the battle; the cameo shows it still). Same footprint as every yard.
+const RB_CRANE = '#b0602a', RB_CRANE_D = '#7a4220';
+function rbJib(m, px, py, pz) {   // the crane's lattice jib out along -x from the pivot, a rust counterweight behind it
+  for (const y of [py - 1.5, py + 1.5]) { m.line(px - 30, y, pz + 2, px + 1, y, pz + 2, RB_CRANE, M_METAL); m.line(px - 28, y, pz, px + 1, y, pz, RB_CRANE, M_METAL); }
+  for (let x = px - 28; x < px; x += 3) { m.line(x, py - 1.5, pz, x + 1.5, py - 1.5, pz + 2, RB_CRANE_D, M_METAL); m.line(x, py + 1.5, pz, x + 1.5, py + 1.5, pz + 2, RB_CRANE_D, M_METAL); m.line(x, py - 1.5, pz + 2, x, py + 1.5, pz + 2, RB_CRANE_D, M_METAL); }
+  m.box(px - 31, py - 1.5, pz, px - 29, py + 1.5, pz + 3, RB_CRANE, M_METAL);                  // the tip, the trolley's stop
+  m.box(px - 2, py - 2.5, pz - 1, px + 3, py + 2.5, pz + 3, RB_CRANE, M_METAL);                // the slewing cab
+  m.box(px + 2, py - 1.5, pz + 1, px + 3, py + 1.5, pz + 2.5, C.glass, M_GLASS);
+  m.box(px + 3, py - 3, pz - 1, px + 8, py + 3, pz + 3, RB_C.rust, M_METAL);                   // counterweight: a cut-down container end
+  m.paint(px + 3, py - 3, pz - 1, px + 8, py + 3, pz + 3, (x) => (x % 2 === 0 ? RB_C.rustD : undefined));
+}
+// (round 17: no grey concrete slab under it: it stands on the ground itself, the trodden earth round every structure (art.js
+// bibDecal / look.js concreteDecal), which takes the map's own colours; the Allied and Soviet yards keep their slabs)
+function rbHqModel(pal, cameo) {
+  const m = new VModel(-2, -2, 76, 76, 48);
+  const box = (x0, y0, z0, x1, y1, z1, col) => {                                          // a ribbed container, as on the MCV
+    m.box(x0, y0, z0, x1, y1, z1, col, M_METAL);
+    m.paint(x0, y0, z0, x1, y1, z1, (x, y, z) => ((x1 - x0 > y1 - y0 ? x : y) % 2 === 0 ? shadeInt(rgbInt(col), 0.84) : undefined));
+    m.box(x0, y0, z1 - 1, x1, y1, z1, shadeInt(rgbInt(col), 0.75), M_METAL);
+  };
+  // The command room: low cast concrete, slit windows, sandbagged, a flat roof with a radio mast and a dish
+  const CON = '#9d998c', COND = '#7c786d';
+  m.box(4, 8, 1, 30, 34, 13, CON, M_ROUGH);
+  m.paint(4, 8, 1, 30, 34, 13, (x, y, z) => (z === 6 || (x - 4) % 9 === 0 || (y - 8) % 9 === 0 ? COND : hash3(x, y, z) > 0.9 ? '#8a8578' : undefined));
+  m.box(3, 7, 13, 31, 35, 14, '#6e6a60', M_ROUGH);
+  m.box(8, 34, 8, 26, 35, 10, '#1d1f1e', M_GLASS); m.box(30, 12, 8, 31, 30, 10, '#1d1f1e', M_GLASS);   // slit windows
+  m.clear(12, 34, 1, 18, 35, 8); m.box(12, 34, 1, 18, 34.6, 8, '#3e3a32', M_METAL);       // the steel door
+  m.box(4, 8, 14, 30, 11, 15, pal.main, M_MATTE);                                         // the side's colour round the parapet
+  m.box(4, 31, 14, 30, 34, 15, pal.main, M_MATTE);
+  rbBags(m, [[6, 37], [9, 37], [21, 37], [24, 37], [27, 37], [33, 31], [33, 28], [33, 15], [33, 12]], 1.8);
+  rbBags(m, [[7.5, 37], [22.5, 37], [25.5, 37], [33, 29.5], [33, 13.5]], 3.4);
+  m.line(8, 12, 15, 8, 12, 34, '#2a2a24', M_METAL); m.line(9, 12, 15, 9, 12, 26, '#2a2a24', M_METAL);   // radio mast and whip
+  m.box(7, 11, 33, 10, 13, 34, C.glow, M_GLASS);
+  m.ellipsoid(22, 26, 17, 3.2, 3.2, 1.2, C.steel, M_METAL); m.box(21.5, 25.5, 14, 22.5, 26.5, 16, C.gun);
+  m.box(14, 16, 14, 20, 22, 16, '#5d5e58', M_METAL);                                      // roof plant
+  // The broad khaki canopy over the work area between the room and the container, on poles, sagging between them
+  const KH = '#a08a5c', KHD = '#86724a';
+  for (const [x, y] of [[33, 4], [52, 4], [33, 24], [52, 24], [42.5, 4], [42.5, 24]]) m.line(x, y, 1, x, y, 18, RB_C.wood);
+  for (let x = 32; x <= 54; x++) for (let y = 2; y <= 27; y++) {
+    const sag = Math.round(1.6 * Math.sin(((x - 32) / 10.5) * Math.PI) ** 2 + 1.2 * Math.sin(((y - 2) / 25) * Math.PI));
+    m.set(x, y, 19 - sag, ((x - 32) % 5 === 0 ? KHD : (x * 7 + y * 3) % 23 === 0 ? '#b49c6a' : KH), M_ROUGH);
+  }
+  m.paint(32, 2, 15, 55, 3, 20, (x, y, z) => (y === 2 ? RB_C.tarp : undefined));
+  for (const [x, y] of [[36, 7], [40, 9], [36, 12]]) m.box(x, y, 1, x + 3, y + 3, 4, RB_C.wood);   // crates and a workbench under it
+  m.box(44, 16, 1, 51, 19, 5, RB_C.wood); m.box(44, 16, 5, 51, 19, 6, '#4a3a28');
+  for (const x of [45, 47.5, 50]) m.box(x, 8, 1, x + 2, 10, 5, RB_C.can);                  // jerrycans
+  m.box(38, 18, 1, 41, 21, 6, '#7d2c22', M_METAL);                                        // a fuel drum
+  // The converted container: the MCV's rust container off its trailer, cut open into a workshop, a second one on its back end
+  box(36, 40, 1, 66, 52, 12, RB_C.rust);
+  m.clear(44, 51, 1, 52, 53, 10); m.box(44, 51.5, 1, 52, 52, 10, '#2a241e');              // the doorway, dark inside
+  m.box(55, 51, 5, 62, 52, 9, '#1d1f1e', M_GLASS);                                        // a window cut in
+  m.box(52, 52, 1, 53, 56, 10, RB_C.rustD, M_METAL);                                      // the door swung open
+  m.box(36, 40, 12, 66, 42, 13, pal.main, M_MATTE);                                       // the side's colour along the top
+  box(54, 40, 12, 66, 52, 18, RB_C.scrap);
+  m.box(38, 43, 12, 50, 51, 13, KHD, M_ROUGH);                                            // tarp over the roof
+  rbBags(m, [[38, 55], [41, 55], [60, 55], [63, 55], [68, 44], [68, 47]], 1.8);
+  m.box(68, 52, 1, 70, 58, 5, RB_C.can);                                                  // spare jerrycans
+  // The crane: a rust-orange lattice mast on a container stub at the back right (pivot (62, 12) at 34)
+  box(56, 6, 1, 69, 18, 8, RB_C.rust);
+  m.cylZ(62, 12, 8, 10, 4, RB_CRANE, M_METAL);
+  latticeV(m, 61, 11, 10, 33, RB_CRANE);
+  m.box(60.5, 10.5, 32, 63.5, 13.5, 33, RB_CRANE_D, M_METAL);
+  hazardV(m, 56, 17, 1, 69, 18, 3);
+  if (cameo) {
+    rbJib(m, 62, 12, 33);
+    m.line(36, 12, 32, 36, 12, 21, C.black);
+    m.box(34, 10, 19, 38, 14, 21, C.gun, M_METAL);
+  }
+  return m;
+}
+// --- Rebel Ore Yard, Barracks and Service Depot (round 11): their own models in the Field Headquarters' style (rust and scrap
+// containers, khaki canvas on wooden poles, sandbags, the side's colour in stripes), on the same footprints, with the door the game
+// uses (exitCell: the cell south of the middle column, the left of the two for a 2-wide one counted from 0, i.e. x 24..48) kept open.
+function rbBox(m, x0, y0, z0, x1, y1, z1, col) {   // a ribbed container panel, as on the Field Headquarters
+  m.box(x0, y0, z0, x1, y1, z1, col, M_METAL);
+  m.paint(x0, y0, z0, x1, y1, z1, (x, y) => ((x1 - x0 > y1 - y0 ? x : y) % 2 === 0 ? shadeInt(rgbInt(col), 0.84) : undefined));
+  m.box(x0, y0, z1 - 1, x1, y1, z1, shadeInt(rgbInt(col), 0.75), M_METAL);
+}
+function rbCanopy(m, x0, y0, x1, y1, z, poles) {   // the broad khaki canopy, sagging between its poles
+  const KH = '#a08a5c', KHD = '#86724a';
+  for (const [x, y] of poles) m.line(x, y, 1, x, y, z - 1, RB_C.wood);
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+    const sag = Math.round(1.4 * Math.sin(((x - x0) / ((x1 - x0) / 2)) * Math.PI) ** 2 + 1.0 * Math.sin(((y - y0) / (y1 - y0)) * Math.PI));
+    m.set(x, y, z - sag, ((x - x0) % 5 === 0 ? KHD : (x * 7 + y * 3) % 23 === 0 ? '#b49c6a' : KH), M_ROUGH);
+  }
+  m.paint(x0, y1, z - 4, x1 + 1, y1 + 1, z + 1, () => RB_C.tarp);   // the hem along the front
+}
+function rbDirt(m, x0, y0, x1, y1, ruts) {   // packed dirt, with tyre ruts down a lane (x of each rut)
+  m.paintTop(x0, y0, x1, y1, (x, y) => (ruts && ruts.some((r) => Math.abs(x - r) < 1.2) ? '#5c4f3c' : hash3(x, y, 31) < 0.3 ? '#7d6c52' : hash3(x, y, 37) > 0.9 ? '#6a5a44' : undefined));
+}
+// Ore Yard: an open-sided sorting yard. The trucks back up the marked lane in the middle to a grate (their dock is the cell south of
+// it); the ore drops into a steel hopper, a conveyor carries it up into the sorting shed on the left (a rust roof on posts over
+// screens and piles); sorted ore is heaped on the right behind a scrap wall, with a container office in the side's colour.
+function rbOreYardModel(pal) {
+  const m = new VModel(-2, -2, 74, 50, 34), ORE = '#b8913c', ORED = '#8a6a2a', STEEL = '#5d5e58';
+  slabV(m, 0, 0, 72, 48, '#7a6a50');
+  rbDirt(m, 0, 0, 72, 48);
+  // The lane: ruts up the middle column, kerbs in hazard stripes, the grate at its head
+  m.paintTop(26, 26, 46, 48, (x, y) => (Math.abs(x - 31) < 1.2 || Math.abs(x - 41) < 1.2 ? '#4e4334' : '#86765a'));
+  hazardV(m, 24, 28, 1, 26, 48, 2); hazardV(m, 46, 28, 1, 48, 48, 2);
+  m.box(28, 30, 1, 44, 38, 1.6, '#2c2a26', M_METAL);
+  m.paint(28, 30, 1, 44, 38, 1.6, (x, y) => ((x % 2 === 0 || y % 3 === 0) ? '#4a4840' : undefined));
+  // The hopper: a steel funnel on legs behind the grate, ore heaped in its mouth
+  for (const [x, y] of [[29, 18], [43, 18], [29, 28], [43, 28]]) m.box(x - 1, y - 1, 1, x + 1, y + 1, 8, STEEL, M_METAL);
+  for (let z = 8; z <= 16; z++) { const w = (z - 8) * 0.9; m.box(32 - w, 20 - w * 0.6, z, 40 + w, 27 + w * 0.6, z + 1, z === 16 ? RB_C.rustD : RB_C.rust, M_METAL); }
+  m.clear(26, 17, 16, 46, 31, 17); m.box(26, 15, 16, 46, 32, 17, RB_C.rustD, M_METAL); m.clear(27, 16, 16, 45, 31, 17);
+  m.ellipsoid(36, 23.5, 16, 7, 5, 1.8, ORE, M_ROUGH);
+  m.box(26, 31, 13, 46, 32, 16, pal.main, M_MATTE);                                        // the side's colour along its front lip
+  // The conveyor: a belt on a lattice from the hopper's foot up into the shed
+  for (let i = 0; i <= 20; i++) {
+    const t = i / 20, x = 30 - t * 14, y = 20 - t * 6, z = 6 + t * 16;
+    m.box(x - 1.5, y - 2, z, x + 1.5, y + 2, z + 1, STEEL, M_METAL);
+    m.box(x - 1.5, y - 1.4, z + 1, x + 1.5, y + 1.4, z + 1.5, i % 3 ? '#2c2a26' : ORED, M_ROUGH);   // the belt, ore on it
+    if (i % 5 === 0 && i < 20) m.line(x, y, 1, x, y, z, STEEL, M_METAL);
+  }
+  // The sorting shed: open-sided, a corrugated rust roof on posts over a screen deck, a sorting table and piles
+  for (const [x, y] of [[2, 3], [22, 3], [2, 24], [22, 24], [12, 3], [12, 24]]) m.box(x, y, 1, x + 1.5, y + 1.5, 22, RB_C.wood);
+  for (let x = 1; x <= 24; x++) for (let y = 1; y <= 27; y++) m.set(x, y, 22 + Math.round((y - 1) / 9), x % 3 === 0 ? RB_C.rustD : (hash3(x, y, 9) > 0.92 ? RB_C.scrap : RB_C.rust), M_METAL);
+  m.box(5, 7, 1, 19, 15, 9, STEEL, M_METAL); m.paint(5, 7, 8, 19, 15, 9, (x, y) => ((x + y) % 2 ? '#2c2a26' : undefined));   // the screen deck
+  m.box(5, 17, 1, 17, 21, 5, RB_C.wood); m.box(5, 17, 5, 17, 21, 6, '#4a3a28');                                         // sorting table
+  m.ellipsoid(8, 34, 1, 5, 4, 3, ORE, M_ROUGH); m.ellipsoid(17, 37, 1, 4, 3.5, 2.5, ORED, M_ROUGH);                      // what fell through
+  rbBags(m, [[3, 30], [3, 33], [3, 36], [3, 39]], 1.8);
+  // Sorted ore heaped on the right behind a scrap wall; the container office in the side's colour
+  for (const [x, y, rx, ry, rz] of [[58, 10, 8, 6, 6], [66, 18, 5, 5, 4], [55, 22, 5, 4, 3.5]]) m.ellipsoid(x, y, 1, rx, ry, rz, ORE, M_ROUGH);
+  m.paint(48, 3, 1, 72, 28, 8, (x, y, z) => (hash3(x, y, z) > 0.8 ? '#d6b25a' : hash3(x, y, z) < 0.2 ? ORED : undefined));
+  for (let x = 49; x <= 71; x += 3) m.box(x, 28, 1, x + 2.6, 29.5, 6 + (x % 2), x % 6 ? RB_C.scrap : RB_C.rust, M_METAL);   // the scrap wall
+  rbBox(m, 52, 34, 1, 70, 44, 10, RB_C.rust);
+  m.box(52, 34, 10, 70, 36, 11, pal.main, M_MATTE);
+  m.box(56, 44, 4, 62, 44.6, 8, '#1d1f1e', M_GLASS); m.box(64, 44, 1, 68, 44.6, 8, '#3e3a32', M_METAL);
+  for (const x of [50, 52.5]) m.box(x, 45, 1, x + 2, 47, 5, RB_C.can);
+  m.box(70, 42, 1, 72, 46, 6, '#7d2c22', M_METAL);
+  return m;
+}
+// Barracks: low prefab quarters along the back (two cabins of ribbed panels, a stove pipe, a radio whip), and in front of them
+// the open muster area under a broad khaki canopy: packed ground, a rifle rack, benches, sandbags on the left. Its door (exitCell,
+// south of x 24..48) opens onto the muster ground; nothing stands in front of it.
+function rbBarracksModel(pal) {
+  const m = new VModel(-2, -2, 50, 50, 22), PRE = '#8f8a74', PRED = '#77725f';
+  slabV(m, 0, 0, 48, 48, '#7a6a50');
+  rbDirt(m, 0, 0, 48, 48);
+  m.paintTop(10, 22, 47, 47, (x, y) => (hash3(x, y, 41) < 0.4 ? '#8a7a5c' : '#80704f'));   // the stamped muster ground
+  // The quarters: two prefab cabins on blocks
+  for (const [x0, y0, x1, y1, col] of [[2, 3, 26, 16, PRE], [28, 3, 46, 19, RB_C.scrap]]) {
+    m.box(x0, y0, 0, x1, y1, 1.5, '#5a5448', M_ROUGH);
+    rbBox(m, x0, y0, 1.5, x1, y1, 10, col);
+    m.box(x0 - 0.5, y0 - 0.5, 10, x1 + 0.5, y1 + 0.5, 11, PRED, M_METAL);
+    for (let x = x0 + 3; x < x1 - 3; x += 6) m.box(x, y1, 5, x + 3, y1 + 0.5, 8, '#1d1f1e', M_GLASS);   // windows
+  }
+  m.box(2, 14, 10, 26, 16, 11, pal.main, M_MATTE); m.box(28, 17, 10, 46, 19, 11, pal.main, M_MATTE);   // the side's colour on the eaves
+  m.clear(34, 19, 1.5, 40, 20, 8); m.box(34, 19, 1.5, 40, 19.5, 8, '#3e3a32', M_METAL);             // the door to the muster area
+  m.box(33, 20, 1, 41, 22, 1.6, '#5a5448', M_ROUGH);                                                 // its step
+  m.line(8, 8, 11, 8, 8, 16, '#3a3a36', M_METAL); m.box(7.5, 7.5, 16, 8.5, 8.5, 17, '#2a2a26');      // stove pipe
+  m.line(42, 6, 11, 42, 6, 21, '#2a2a24', M_METAL); m.box(41.5, 5.5, 20, 42.5, 6.5, 21, C.glow, M_GLASS);   // radio whip
+  // The muster area under the canopy: rifle rack, benches, a water drum, sandbags on the open left side
+  rbCanopy(m, 9, 21, 47, 44, 15, [[10, 22], [28, 22], [46, 22], [10, 43], [28, 43], [46, 43]]);
+  m.box(13, 26, 1, 15, 34, 6, RB_C.wood); for (let y = 27; y < 34; y += 2) m.line(13.5, y, 6, 14.5, y, 9, C.gun);   // rifle rack
+  for (const y of [28, 34]) { m.box(18, y, 1, 26, y + 2, 3, RB_C.wood); }                                            // benches
+  m.cylZ(42, 27, 1, 6, 2.2, '#4a5a3a', M_METAL);                                                                     // water drum
+  rbBags(m, [[3, 22], [3, 25], [3, 28], [3, 31], [3, 34], [3, 37], [3, 40], [6, 44], [9, 46]], 1.8);
+  rbBags(m, [[3, 23.5], [3, 29.5], [3, 35.5]], 3.4);
+  for (const x of [4, 6.5]) m.box(x, 18, 1, x + 2, 20, 5, RB_C.can);
+  return m;
+}
+// Service Depot: an open repair bay. A rust-orange gantry straddles the drive-through lane in the middle column (a vehicle runs in
+// from the south, where its repair spot is, and out of the north side), with a hoist and hook over the lane; scrap racks on the
+// left (plates, wheels, an engine block), the workshop container and gas bottles on the right.
+function rbDepotModel(pal) {
+  const m = new VModel(-2, -2, 74, 50, 34), STEEL = '#5d5e58';
+  slabV(m, 0, 0, 72, 48, '#7a6a50');
+  rbDirt(m, 0, 0, 72, 48);
+  // The lane: oil-stained concrete through the middle column, painted edges
+  m.paintTop(25, 0, 47, 48, (x, y) => (x === 25 || x === 46 ? '#c8b44a' : hash3(x, y, 51) < 0.12 ? '#3a352c' : '#8a8578'));
+  // The gantry: two A-frame legs either side of the lane, a box beam over it, a trolley and hook
+  for (const lx of [22, 48]) {
+    latticeV(m, lx, 10, 1, 26, RB_CRANE); latticeV(m, lx, 34, 1, 26, RB_CRANE);
+    m.line(lx + 1, 12, 26, lx + 1, 34, 26, RB_CRANE, M_METAL); m.line(lx + 1, 12, 14, lx + 1, 34, 14, RB_CRANE_D, M_METAL);
+    m.box(lx - 1, 9, 0, lx + 4, 14, 1.5, STEEL, M_METAL); m.box(lx - 1, 33, 0, lx + 4, 38, 1.5, STEEL, M_METAL);   // feet
+  }
+  m.box(22, 21, 26, 51, 25, 29, RB_CRANE, M_METAL);
+  m.paint(22, 21, 26, 51, 25, 29, (x) => (x % 4 === 0 ? RB_CRANE_D : undefined));
+  hazardV(m, 22, 25, 26, 51, 25.6, 28);
+  m.box(33, 20, 23, 39, 26, 26, '#3a3a36', M_METAL);                                                // the trolley
+  m.line(36, 23, 23, 36, 23, 12, '#2a2a24', M_METAL); m.box(35, 22, 10, 37, 24, 12, C.yellow, M_METAL);   // cable and hook block
+  m.box(22, 21, 29, 51, 22, 30, pal.main, M_MATTE);                                                 // the side's colour on the beam
+  // Scrap racks on the left: two shelves of plates and parts, wheels stacked, an engine block
+  for (const y0 of [4, 20]) {
+    for (const x of [2, 10, 18]) m.box(x, y0, 1, x + 1, y0 + 10, 14, RB_C.wood);
+    for (const z of [5, 10]) m.box(2, y0, z, 19, y0 + 10, z + 1, '#5a4a36');
+    for (let x = 3; x < 18; x += 3) { m.box(x, y0 + 1, 1, x + 2.2, y0 + 9, 4.5, x % 2 ? RB_C.scrap : RB_C.rust, M_METAL); m.box(x, y0 + 2, 6, x + 2.4, y0 + 8, 9.5, x % 3 ? RB_C.rustD : '#6a6858', M_METAL); }
+  }
+  for (const [x, y] of [[6, 38], [6, 42]]) for (let z = 0; z < 3; z++) m.cylZ(x, y, 1 + z * 2, 3 + z * 2, 3, '#2a2a26', M_ROUGH);   // stacked wheels
+  m.box(12, 36, 1, 20, 44, 6, '#4a4c46', M_METAL); m.box(13, 37, 6, 19, 43, 8, '#3a3c38', M_METAL);   // an engine block
+  // The workshop on the right: an open-fronted container, a tool wall, gas bottles, a welding cart
+  rbBox(m, 52, 4, 1, 70, 20, 12, RB_C.rust);
+  m.clear(53, 19, 1, 69, 21, 11); m.box(53, 12, 1, 69, 13, 11, '#2a241e');                            // open front, dark inside
+  m.box(52, 4, 12, 70, 6, 13, pal.main, M_MATTE);
+  for (const x of [55, 59, 63]) m.box(x, 13, 6, x + 2, 13.5, 9, '#8a8a80', M_METAL);                   // tools on the wall
+  for (const x of [55, 58]) m.cylZ(x, 26, 1, 10, 1.2, x === 55 ? '#3a6a4a' : '#7d2c22', M_METAL);      // gas bottles
+  m.box(60, 24, 1, 66, 28, 4, '#3e3a32', M_METAL);                                                     // welding cart
+  rbBox(m, 54, 34, 1, 70, 44, 7, RB_C.scrap);                                                          // parts crate
+  rbBags(m, [[51, 46], [54, 46], [66, 46], [69, 46]], 1.8);
+  for (const x of [64, 66.5]) m.box(x, 30, 1, x + 2, 32, 5, RB_C.can);
+  return m;
+}
+// Rocket Battery (Soviets, General Rank doctrine): a six-wheeled army truck in the side's colour with a boxed rack of six rocket tubes raised
+// over the bed, blast shields either side of the cab; against the V2's single long missile on a trailer.
+function rbatModel(pal) {
+  const m = new VModel(-11, -7, 12, 7, 18), hw = 6;
+  rbWheels(m, [-7, -2.5, 7], hw, 2.4);
+  m.box(-10, -4, 2, 10, 4, 4, C.metal, M_METAL);                                     // chassis
+  m.box(5, -5, 4, 11, 5, 10, pal.main, M_METAL); m.box(10, -4, 7, 11, 4, 9.5, C.glass, M_GLASS);   // cab
+  m.box(5, -5, 10, 11, 5, 11, pal.dark, M_METAL); m.box(10, -4, 4, 11, 4, 6, '#2a2a24');
+  m.box(-10, -5, 4, 4, 5, 6, pal.dark, M_METAL);                                    // the bed
+  m.box(-7, -2, 6, -3, 2, 8, '#3a3c38', M_METAL);                                   // the turntable
+  for (let i = 0; i < 6; i++) {                                                     // the rack: two rows of three tubes, raised toward the front
+    const y = -3 + (i % 3) * 3, z = i < 3 ? 0 : 2.2;
+    m.line(-9, y, 8 + z, 3, y, 13 + z, i < 3 ? C.gun : '#4a4c44', M_METAL);
+    m.set(3, y, 13 + z, '#c8c4b0', M_METAL);                                          // a warhead's tip
+  }
+  m.box(-10, -5, 7, -8, 5, 12, pal.main, M_METAL);                                  // the rack's back frame
+  return m;
+}
+// --- Round 12 (private) units: original models ------------------------------------------------------------------------------
+// Sentinel (Allies): a light tracked AA escort. Low hull with side skirts and a rear engine deck; a round turret with a box radar on
+// its back and twin quick-firing flak barrels raised steeply forward.
+function sentinelHull(pal) {
+  const hl = 9, hw = 6, tw = 3, m = new VModel(-hl - 2, -hw - 2, hl + 3, hw + 2, 10);
+  for (const side of [-1, 1]) {
+    const y0 = side < 0 ? -hw : hw - tw, y1 = y0 + tw;
+    m.box(-hl, y0, 0, hl, y1, 3, C.track, M_ROUGH);
+    m.clear(-hl, y0, 0, -hl + 1, y1, 1); m.clear(hl - 1, y0, 0, hl, y1, 1);
+    for (let x = -hl; x < hl; x += 2) m.box(x, y0, 2, x + 1, y1, 3, C.trackHi, M_ROUGH);
+    m.box(-hl + 1, side < 0 ? -hw - 1 : hw - 1, 2, hl - 2, side < 0 ? -hw : hw, 4, pal.dark, M_METAL);   // side skirt
+  }
+  m.box(-hl, -hw + 1, 3, hl - 2, hw - 1, 6, pal.main, M_METAL);                         // hull
+  m.box(hl - 2, -hw + 1, 3, hl, hw - 1, 5, pal.dark, M_METAL);                          // sloped glacis
+  m.box(-hl, -hw + 2, 6, -hl + 5, hw - 2, 7, pal.dark, M_METAL);                        // engine deck
+  for (let y = -hw + 3; y < hw - 2; y += 2) m.box(-hl + 1, y, 7, -hl + 4, y + 1, 7.4, '#2c2e2a', M_METAL);   // its grille
+  m.box(hl - 3, -1, 6, hl - 2, 1, 6.6, C.glass, M_GLASS);                               // driver's block
+  for (const y of [-hw + 1, hw - 2]) m.box(hl - 1, y, 4, hl, y + 1, 5, C.glow, M_GLASS);
+  return m;
+}
+function sentinelTurret(pal) {
+  const m = new VModel(-7, -6, 12, 6, 12);
+  m.cylZ(0, 0, 0, 3, 4.2, pal.main, M_METAL); m.cylZ(0, 0, 3, 3.6, 3.4, pal.light, M_METAL);   // round turret
+  m.box(-7, -3, 1, -3, 3, 6, pal.dark, M_METAL);                                        // radar box on the bustle
+  m.box(-6.5, -2.5, 6, -3.5, 2.5, 6.6, '#3a3e36', M_METAL);
+  m.box(-5.5, -0.5, 6.6, -4.5, 0.5, 9, '#3a3e36', M_METAL);                             // its mast and a flat search plate
+  m.box(-6, -3, 9, -4, 3, 10.5, '#56604a', M_METAL);
+  const up = 0.5, cx = Math.cos(up), cz = Math.sin(up);
+  for (const y of [-2, 2]) {                                                            // twin flak barrels, raised
+    for (let t = 0; t <= 10; t += 0.25) m.set(2 + t * cx, y, 3 + t * cz, t > 9 ? '#2a2a26' : C.gun, M_METAL);
+    m.box(1, y - 0.8, 2, 3, y + 0.8, 4, pal.dark, M_METAL);
+  }
+  m.box(2, -0.6, 3.6, 3, 0.6, 4.4, C.glass, M_GLASS);                                    // gunner's sight
+  return m;
+}
+// Command Carrier (Soviets): the eight-wheeled BTR hull without its gun turret, a raised command cabin with radio boxes, whip aerials,
+// and a telescopic mast that rises with a crossed antenna head when it is deployed (dep 0 to 1). A small red-starred pennant plate.
+function ccarModel(pal, dep) {
+  const m = btrHull(pal);
+  const base = new VModel(m.x0, m.y0, m.x0 + m.w, m.y0 + m.h, 28), o = base;
+  for (let z = 0; z < m.d; z++) for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {   // the BTR hull, copied into a taller box
+    const si = (z * m.h + y) * m.w + x; if (m.col[si] < 0) continue;
+    const di = (z * o.h + y) * o.w + x; o.col[di] = m.col[si]; o.mat[di] = m.mat[si];
+  }
+  // Round 13 (Taylor: the packed carrier read as a BTR): a tall full-width command cabin over the rear two thirds, a light roof, a pale
+  // band round it, a windscreen, a stowed mast lying along the roof and two tall whips: a box-van outline no BTR has.
+  o.box(-14, -5.5, 10, -1, 5.5, 16, pal.main, M_METAL);                                                     // command cabin
+  o.box(-14.3, -5.8, 12.6, -0.7, 5.8, 13.4, '#d9d4bf', M_METAL);                                            // pale band
+  o.box(-14, -5.5, 16, -1, 5.5, 16.8, '#c9bf96', M_METAL);                                                  // light roof
+  for (const [y0, y1] of [[-4.5, -0.8], [0.8, 4.5]]) o.box(-1.1, y0, 13.8, -0.6, y1, 15.4, C.glass, M_GLASS);   // windscreen
+  for (const y of [-5.6, 5.1]) o.box(-11, y, 13.9, -4, y + 0.5, 15.2, C.glass, M_GLASS);                     // side windows
+  o.box(-13.5, -5, 16.8, -11, -2.5, 18.2, '#4a4e40', M_METAL); o.box(-13.5, 2.5, 16.8, -11, 5, 18.2, '#4a4e40', M_METAL);   // radio boxes
+  o.line(-13, -5, 18, -13, -5, 25, C.black); o.line(-13, 5, 18, -13, 5, 24, C.black);                        // whip aerials
+  if (dep < 0.3) {                                                                                           // the mast stowed along the roof
+    o.line(-10, 0, 17.4, 0, 0, 17.4, '#3a3e36', M_METAL); o.box(-1, -0.6, 16.8, 0.4, 0.6, 18, '#3a3e36', M_METAL);
+  } else {
+    const top = 17 + Math.round(dep * 9);
+    o.box(-7, -0.5, 16.8, -6, 0.5, top, '#3a3e36', M_METAL);
+    o.line(-9.5, 0, top, -3.5, 0, top, '#3a3e36', M_METAL); o.line(-6.5, -3, top, -6.5, 3, top, '#3a3e36', M_METAL); o.set(-6.5, 0, top + 1, '#e04030', M_GLOW);
+  }
+  o.box(2, -2, 10, 4, 2, 10.6, pal.dark, M_METAL);                                                           // closed turret ring
+  return o;
+}
+// The Scrapjaw's test rocket rack (Round 12, Auxiliary Rocket Rack): a welded two-tube launcher on the turret's left side.
+function scrapjawRackTurret(pal) {
+  const m = scrapjawTurret(pal);
+  m.box(-3, -5, 2, 3, -3, 3, RB_C.rust, M_METAL);                                       // bracket
+  m.cylX(-3, 5, -4.5, 4, 0.9, '#4a4c44', M_METAL); m.cylX(-3, 5, -3.2, 4, 0.9, '#4a4c44', M_METAL);   // two tubes
+  m.set(5, -4.5, 4, '#c8c4b0', M_METAL); m.set(5, -3.2, 4, '#c8c4b0', M_METAL);
+  return m;
+}
+const REBEL_VEH = {
+  sentinel: { any: true, hull: (pal) => sentinelHull(pal), turret: (pal) => sentinelTurret(pal) },
+  ccar: { any: true, hull: (pal, u) => ccarModel(pal, ccarStep(u)), key: (u) => ccarStep(u), cameo: (pal) => ccarModel(pal, 1) },
+  rbat: { any: true, hull: (pal) => rbatModel(pal) },
+  scrapjaw: { any: true, hull: (pal) => scrapjawHull(pal), turret: (pal, u) => (u && u.rack ? scrapjawRackTurret(pal) : scrapjawTurret(pal)), tkey: (u) => (u && u.rack ? 'r' : '') },
+  mortar: { any: true, hull: (pal) => mortarModel(pal) },
+  harv: { hull: (pal, u) => rbHarvModel(pal, (u.load || 0) > u.def.capacity * 0.3), key: (u) => (u.load || 0) > u.def.capacity * 0.3, cameo: (pal) => rbHarvModel(pal, true) },
+  fob: { hull: (pal) => rbFobModel(pal) },
+  mcv: { hull: (pal) => rbMcvModel(pal) },
+};
+// The Rebel model for a unit (or a type and faction, for a cameo), or null.
+const ccarStep = (u) => Math.round(Math.min(1, Math.max(0, (u && u.setup) || 0)) * 4) / 4;   // (the Command Carrier's mast: 5 heights)
+const rebelVeh = (type, faction) => { const r = REBEL_VEH[type]; return r && (r.any || faction === 'rebels') ? r : null; };
 function hullSprite(u, pal) {
   const d = u.def;
   const key = d.type + pal.key;
+  const rv = rebelVeh(d.type, u.faction);
+  if (rv) return facingSprite('Rb' + key + (rv.key ? rv.key(u) : ''), () => rv.hull(pal, u), u.face);
   if (d.draw === 'tank') return facingSprite('T' + key, () => tankHull(pal, d.size), u.face);
   if (d.draw === 'jeep') return facingSprite('J' + key, () => jeepModel(pal), u.face);
+  if (d.draw === 'pickup') return facingSprite('P' + key, () => pickupModel(pal), u.face);
+  if (d.draw === 'rtruck') return facingSprite('#rt' + key, () => rtruckModel(pal), u.face);
   if (d.draw === 'apc') return facingSprite('Q' + key, () => d.type === 'btr' ? btrHull(pal) : apcHull(pal), u.face);
   if (d.draw === 'fob') return facingSprite('F' + key, () => fobModel(pal), u.face);
   if (d.draw === 'mcv') return facingSprite('M' + key, () => mcvModel(pal), u.face);
@@ -5889,8 +8006,13 @@ function tiltModel(src, pitch, roll) {
 }
 function turretSprite(u, pal) {
   const d = u.def;
+  const rv = rebelVeh(d.type, u.faction);
+  if (rv) return rv.turret ? facingSprite('Rbt' + d.type + pal.key + (rv.tkey ? rv.tkey(u) : ''), () => rv.turret(pal, u), u.tface, FACINGS, { shadow: false }) : null;
   if (d.draw === 'tank') return facingSprite('t' + d.type + pal.key, () => tankTurret(pal, d.size), u.tface, FACINGS, { shadow: false });
   if (d.draw === 'jeep') return facingSprite('m' + pal.key, () => mgModel(pal), u.tface, FACINGS, { shadow: false });
+  if (d.draw === 'pickup') return facingSprite('k' + pal.key, () => pickupGunModel(pal), u.tface, FACINGS, { shadow: false });
+  // The Radar Truck's antenna turns all the time (a real unit: by the clock, offset by its id; a cameo or warm-up: as given).
+  if (d.draw === 'rtruck') return facingSprite('#ra' + pal.key, () => rtruckAntennaModel(pal), u.id !== undefined && typeof G === 'object' && G ? G.t * 1.3 + u.id : u.tface || 0, FACINGS, { shadow: false });
   if (d.draw === 'apc') { const f = apcFrame(u); return facingSprite('q' + d.type + pal.key + f, () => d.type === 'btr' ? btrTurret(pal, f) : apcTurret(pal, f), u.tface, FACINGS, { shadow: false }); }
   if (d.draw === 'ship' && d.size.tur) return facingSprite('n' + d.type + pal.key, () => shipTurret(pal, d.type), u.tface, FACINGS, { shadow: false });
   return null;
@@ -5954,9 +8076,13 @@ function pushupModel(pal, faction, type, up) {
   return m;
 }
 function infSprite(u, pal, frame) {
-  return facingSprite(`I${u.type}${pal.key}${frame}`, () => infModel(pal, u.faction, u.type, frame), u.face, 16, { crisp: true, scale: INF_SCALE, fit: true });
+  const look = (UNIT_DEFS[u.type] && UNIT_DEFS[u.type].look) || u.type;   // (a Rebel type drawn with an existing figure: data.js `look`)
+  return facingSprite(`I${u.type}${pal.key}${frame}`, () => infModel(pal, u.faction, look, frame), u.face, 16, { crisp: true, scale: INF_SCALE, fit: true });
 }
-const TURRET_Z = { tank: 7, jeep: 7, arty: 9, v2: 12, apc: 11 };
+const TURRET_Z = { tank: 7, jeep: 7, pickup: 4, rtruck: 13, arty: 9, v2: 12, apc: 11 };
+// Where a turret sits along the hull, forward of the middle (negative: behind), by model kind (art.js drawUnitBody1, cameos).
+const TURRET_OFF = { jeep: -3, apc: 0, pickup: -6, rtruck: -2.5 };
+const turretOff = (d) => (d.draw in TURRET_OFF ? TURRET_OFF[d.draw] : -1);
 // The APC's gun kicks back on alternate rounds of a burst (`shots` is synced, so an online copy shows it too).
 const apcFrame = (u) => (u.fireT > 0 && (u.shots || 0) % 2 ? 1 : 0);
 function turretZ(d) { return d.size && d.size.tz !== undefined ? d.size.tz : TURRET_Z[d.draw]; }   // a def can sit its turret lower (Heavy Tank)

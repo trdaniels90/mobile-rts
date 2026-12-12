@@ -7,8 +7,10 @@ const Debrief = (() => {
   // The sides compared: you (with your allies in a team game) against every enemy side.
   let mine = [], foes = [], lMe = 'You', lFoe = 'Enemy';
   const total = (arr, ids) => ids.reduce((a, i) => a + (arr[i] || 0), 0);
-  const stat = (ids, k) => ids.reduce((a, i) => a + G.teams[i].stats[k], 0);
-  const SIDE = { allies: '#5f8fd6', soviets: '#e0584a' };   // checked for colour-blind contrast on the panel
+  const incOf = (st) => (st.income ? st.income.supply + st.income.signals + st.income.trade : 0);   // (round 17: income.js)
+  const statOf = (st, k) => (k === 'incAll' ? incOf(st) : k.startsWith('inc:') ? (st.income ? st.income[k.slice(4)] : 0) : st[k]);
+  const stat = (ids, k) => ids.reduce((a, i) => a + statOf(G.teams[i].stats, k), 0);
+  const SIDE = { allies: '#5f8fd6', soviets: '#e0584a', rebels: '#6fb0a8' };   // checked for colour-blind contrast on the panel
   const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
   const money = (v) => '$' + (v >= 10000 ? (v / 1000).toFixed(v >= 100000 ? 0 : 1) + 'k' : Math.round(v).toLocaleString('en-US'));
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -32,6 +34,7 @@ const Debrief = (() => {
       <div class="db-grid" data-page="score" hidden>
         <section class="db-panel"><table class="db-table"></table></section>
         <section class="db-panel"><p class="db-ptitle">Kills made by your units</p><div class="db-bytype"></div></section>
+        <section class="db-panel db-pt" hidden><p class="db-ptitle">Playtest record</p><div class="db-ptlog"></div></section>
       </div>
       <div class="db-extra"></div>
       <div class="db-buttons"><button type="button" class="db-rematch">Rematch</button><button type="button" class="db-new">Main Menu</button></div>
@@ -55,11 +58,11 @@ const Debrief = (() => {
     mine = G.teams.filter((t) => alliedSides(G.me, t.id)).map((t) => t.id); foes = foesOf(G.me);
     lMe = team ? 'Your team' : 'You'; lFoe = team ? 'Enemy team' : 'Enemy';
     const cMe = SIDE[me.faction], cFoe = SIDE[foe.faction];
-    const sideName = (t) => (t.faction === 'allies' ? 'Allies' : 'Soviets');
+    const sideName = (t) => factionName(t.faction);
     root.querySelector('.db-kick').textContent = `${sideName(me)} vs ${sideName(foe)} · ${opts.difficulty}`;
     const title = root.querySelector('#dbTitle');
-    title.textContent = won ? 'Mission Accomplished' : 'Mission Failed';
-    title.className = won ? 'won' : 'lost';
+    title.textContent = opts.title || (won ? 'Mission Accomplished' : 'Mission Failed');
+    title.className = opts.title ? '' : won ? 'won' : 'lost';
     root.querySelector('.db-time').textContent = fmt(G.t);
     root.querySelector('.db-legend').innerHTML = `<span><i style="background:${cMe}"></i>${lMe}${team ? '' : ` (${sideName(me)})`}</span><span><i style="background:${cFoe}"></i>${lFoe}${team ? '' : ` (${sideName(foe)})`}</span>`;
 
@@ -74,9 +77,12 @@ const Debrief = (() => {
 
     // Scorecard.
     const rows = [['Units built', 'units'], ['Units lost', 'lost', true], ['Enemies destroyed', 'killed'], ['Buildings destroyed', 'bldKilled'], ['Buildings lost', 'bldLost', true], ['Ore harvested', 'harvested']];
+    // Secondary income beside the ore (round 17, income.js): each source either side earned from, then the two added up.
+    const INC_ROWS = [['Supply drops', 'inc:supply'], ['Signals operators', 'inc:signals'], ['Trade depot', 'inc:trade']].filter(([, k]) => stat(mine, k) || stat(foes, k));
+    if (INC_ROWS.length) rows.push(...INC_ROWS.map(([l, k]) => ['· ' + l, k]), ['Secondary income', 'incAll']);
     root.querySelector('.db-table').innerHTML = `<thead><tr><th></th><th><i style="background:${cMe}"></i>${lMe}</th><th><i style="background:${cFoe}"></i>${lFoe}</th></tr></thead><tbody>` +
       rows.map(([label, k, low]) => {
-        const a = stat(mine, k), b = stat(foes, k), f = k === 'harvested' ? money : (v) => v;
+        const a = stat(mine, k), b = stat(foes, k), f = k === 'harvested' || k.startsWith('inc') ? money : (v) => v;
         return `<tr><td>${label}</td><td class="${(low ? a < b : a > b) ? 'lead' : ''}">${f(a)}</td><td class="${(low ? b < a : b > a) ? 'lead' : ''}">${f(b)}</td></tr>`;
       }).join('') + '</tbody>';
     const byType = {};
@@ -85,6 +91,9 @@ const Debrief = (() => {
     root.querySelector('.db-bytype').innerHTML = bt.length ? bt.map(([t, k]) => `<div class="db-bt"><span>${esc(UNIT_DEFS[t].name)}</span><div class="db-bar" style="width:${(k / most * 100).toFixed(1)}%;background:${cMe}"></div><b>${k}</b></div>`).join('')
       : '<p class="db-call">No kills recorded.</p>';
 
+    const pt = typeof ptLines === 'function' && G.log && G.log.pt ? ptLines(G.log.pt) : [];   // (the private playtest record, rank.js)
+    root.querySelector('.db-pt').hidden = !pt.length;
+    root.querySelector('.db-ptlog').innerHTML = pt.map((l) => `<p class="db-call">${esc(l)}</p>`).join('');
     const extra = root.querySelector('.db-extra');   // e.g. the leaderboard name box after a win
     extra.replaceChildren(...(opts.extra ? [opts.extra] : []));
     extra.hidden = !opts.extra;

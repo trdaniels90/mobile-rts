@@ -15,13 +15,22 @@
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const args = process.argv.slice(2), HDK = args.includes('--hd') ? 2 : 1, [root, flag] = args.filter((a) => a !== '--hd');
-const outDir = path.join(root, HDK > 1 ? 'cliffs-hd' : 'cliffs'), SHEET = HDK > 1 ? 2048 : 1024, BLOCK = 24, QUALITY = 1;
+// ONLY=<map>, OUT=<dir> (round 9, private): as tools/bake-ground.js: that map alone, the others and the shared code kept.
+const ONLY = process.env.ONLY || '', base = HDK > 1 ? 'cliffs-hd' : 'cliffs', outDir = process.env.OUT || path.join(root, base), SHEET = HDK > 1 ? 2048 : 1024, BLOCK = 24, QUALITY = 1;
 
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage();
   await p.route(/fonts|supabase|fly\.dev/, (r) => r.abort());
-  await p.goto('file://' + path.resolve(root) + '/index.html'); await p.waitForTimeout(800);
+  // BASE=<http url of the repo> (round 9, private): load the game over http and, with ONLY, start a battle on that map and wait for its
+  // loading card first, so the terrain pack's textures and artwork are in (over file:// they fail to load: the wrong look is baked).
+  await p.goto((process.env.BASE ? process.env.BASE.replace(/\/$/, '') : 'file://' + path.resolve(root)) + '/index.html'); await p.waitForTimeout(800);
+  if (process.env.BASE && ONLY) {
+    await p.waitForFunction(() => window.__ps && __ps.startGame, null, { timeout: 60000 });
+    await p.evaluate((id) => { __ps.mapId = id; __ps.startGame(7, [{ faction: 'allies', ally: 0, ai: false }, { faction: 'soviets', ally: 1, ai: false }]); }, ONLY);
+    for (let i = 0; i < 90; i++) { await p.waitForTimeout(2000); if (await p.evaluate(() => { const d = document.getElementById('deploying'); return !d || d.hidden; })) break; }
+    await p.waitForTimeout(3000);
+  }
   const info = await p.evaluate(() => {
     const src = [cliffLookFor, cliffHeight, cliffPts, cliffPic, mesaShade, paintCliffs, cliffCells, groundPixels, hash3, toView, viewDepth, groundSeed, groundKey, mkCanvas].map(String).join('\n')
       + JSON.stringify([VIEW, VK, CLIFF_UP, CLIFF_TOP, CLIFF_SL, CLIFF_SDX, CLIFF_SDY, CELL]);
@@ -37,9 +46,12 @@ const outDir = path.join(root, HDK > 1 ? 'cliffs-hd' : 'cliffs'), SHEET = HDK > 
     console.log(stale ? `${HDK > 1 ? 'cliffs-hd' : 'cliffs'} STALE: run node tools/bake-cliffs.js <repo>${HDK > 1 ? ' --hd' : ''}` : `${HDK > 1 ? 'cliffs-hd' : 'cliffs'} up to date`);
     await b.close(); process.exit(stale ? 1 : 0);
   }
-  fs.rmSync(outDir, { recursive: true, force: true });
+  let prev = null; try { prev = JSON.parse(fs.readFileSync(path.join(root, base, 'manifest.json'), 'utf8')); } catch (_) {}
+  if (ONLY) { if (!info.maps[ONLY]) throw new Error('no map with crags ' + ONLY); fs.rmSync(path.join(outDir, ONLY), { recursive: true, force: true }); }
+  else fs.rmSync(outDir, { recursive: true, force: true });
   let total = 0;
   for (const id of Object.keys(info.maps)) {
+    if (ONLY && id !== ONLY) continue;
     const dir = path.join(outDir, id); fs.mkdirSync(dir, { recursive: true });
     // Every crag, trimmed, packed into shelves: the cells a BLOCK x BLOCK cell region at a time (so a sheet covers one part
     // of the map), tallest first within a region; a new sheet when SHEET px high is reached.
@@ -84,7 +96,8 @@ const outDir = path.join(root, HDK > 1 ? 'cliffs-hd' : 'cliffs'), SHEET = HDK > 
     info.maps[id].files = res.files.length;
     console.log(id, res.files.length, 'sheets,', res.pics.length / 8, 'crags,', (res.px * 4 / 1e6).toFixed(1), 'MB decoded,', (sz / 1e6).toFixed(2), 'MB of files');
   }
-  fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(HDK > 1 ? { code, k: HDK, maps: info.maps } : { code, maps: info.maps }));
+  if (ONLY && prev) fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify({ ...prev, maps: { ...prev.maps, [ONLY]: { ...info.maps[ONLY], code } } }));
+  else fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(HDK > 1 ? { code, k: HDK, maps: info.maps } : { code, maps: info.maps }));
   console.log('total', (total / 1e6).toFixed(2), 'MB; code', code);
   await b.close();
 })();
