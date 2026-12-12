@@ -585,7 +585,9 @@ const RC_AMBUSH = { rest: 10, gap: 0.35 };
 // as there and goes in; 0 = it must stand still first (today's rule; its path is dropped after about 6 s stuck).
 // The private Route Post candidate (round 10): B + C on. ?gather=a in the address (or ROUTE.wait = ROUTE.stuck = 0 in a test) for A,
 // today's rule, to compare. Room (6) and recharge (45 s) are the same either way.
-const ROUTE = { room: 6, veh: 2, delay: 6, cool: 45, clear: 10, hold: 20, wait: 4, stuck: 1 };
+// wait 20 (Taylor, 2026-12-12; was 4): a squad sent together goes through together. With 4 s the fast units of a mixed order (a
+// Skirmisher, a Mortar Truck) went in alone and the infantry behind them waited out the 45 s recharge by the post.
+const ROUTE = { room: 6, veh: 2, delay: 6, cool: 45, clear: 10, hold: 20, wait: 20, stuck: 1 };
 if (typeof location !== 'undefined' && /[?&]gather=a\b/.test(location.search || '')) { ROUTE.wait = 0; ROUTE.stuck = 0; }
 // The power's plane by faction, and how many fly in (the highest close air support tier researched).
 const CAS_PLANE = { allies: 'a10', soviets: 'su25' };

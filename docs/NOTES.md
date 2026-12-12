@@ -5435,6 +5435,9 @@ both starts. The bridge cannot be destroyed (no breakable span). Summary in the 
 
 **Route Post candidate (B + C) is the default** (data.js `ROUTE`: `wait: 4, stuck: 1`). A, today's rule, stays selectable: `?gather=a`
 in the address (or `ROUTE.wait = ROUTE.stuck = 0` in a test). Room 6 and recharge 45 s are unchanged.
+**2026-12-12 (Taylor): the cap is 20 s** (`wait: 20`, was 4). With 4 s a mixed order split: the Skirmisher and Mortar Truck went in
+alone and the Rocket Crews behind them waited out the 45 s recharge (also one Rocket Crew of a 6-man squad sent from 25 cells). With
+20 s all of those go in one trip; the group still leaves at once when full or when no squad mate is still on the way.
 - **Guard on entering from beyond normal reach** (world.js `updateRouteEnter`, `routeLineClear`). Both the old settled rule and the stuck
   rule now need a clear straight line from the unit to the nearest point of the post's footprint: no other building, wall piece, cliff or
   water in between. Before, a settled unit was let in through a wall under A as well, and with the stuck rule so was a wedged one.
