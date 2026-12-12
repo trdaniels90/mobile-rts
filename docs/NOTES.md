@@ -6070,3 +6070,50 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
   with Arm the Uprising 3/4); beat a Ranger 4/4 and 3 Grenadiers 4/4; grown to 10 beat a Light Tank 4/4 (35 s), lose to an
   Artillery 0/4 and 10 Rifle Infantry 0/4; 5 lose to a Medium Tank. An Allied Power Plant falls in 39 s (6 Militia 90 s). 8 grown
   squads and 80 rifles: 2.4 ms a simulation step; squad upkeep 0.002 ms.
+
+## Tunnel Network: the Route Posts' overhaul (2026-12-12, both modes; Rebel expansion)
+
+Taylor's brief: a visible rotating machine gun on top (ground only, good against infantry and light vehicles, weak against tanks, no power);
+all standard Rebel units in, vehicles included; one shared network of about 10 places with heavier costs for big vehicles; no duplication,
+blocked exits handled, no cooldown resets, units kept while one tunnel stands, a clear rule for the last one; a panel; research ideas
+evaluated; AI use. The building keeps its id `route` (saves, replays, AI, art), shown as "Tunnel Network".
+
+- **Network** (world.js "Tunnel Network", data.js `ROUTE`): every finished tunnel of a side opens on `team.route.net`, a list of records
+  (one per unit: type, health and max health, rank, kills, squad, reload end times, Salvage Repairs timer). `cap` 10 places (`more` +6
+  with Expanded Network); infantry 1, vehicles 2, `tunnel: 3` (Scrapjaw, Sandstorm) or heavy armour 3. A unit may come out `travel` 3 s
+  after going in. `commandTunnelOut(team, post, 'all' | [n...])` queues records at a tunnel (`r.go`); the tunnel lets one out every `gap`
+  0.35 s on the first free cell within 2 of its footprint, front first. No free cell: `R.blk[post]` (EXIT OBSTRUCTED on the panel, EVA
+  once) and they wait underground. `commandTunnelHold` takes a queued record back. Both are netcore COMMANDS.
+- **Rules:** a record leaves the list once (emerge or lost), so nothing is doubled. Reload kept as end times (`cdEnd`, `cd2End`). A tunnel
+  destroyed: its queue goes back underground. The last tunnel gone (finished, going up or being sold): everyone underground is lost (stats
+  lost, EVA). Selling the last finished tunnel: the network empties at it first (no trip wait). Side beaten: all lost. Max 4 tunnels
+  (a Forward Exit not counted). Old saves: a Route Post gather or transfer becomes records queued at their exit (`routeOf` migrates).
+- **Gun:** `weapon` on BUILD_DEFS.route, warhead `TMG` (inf 1, light 0.4, heavy 0.1), 12 x 4 every 1.1 s, range 150; fired by
+  updateBuilding like any defence (not `defense`: it builds in the structure queue). Model: models.js `tunnelGunModel`, a turning head
+  (`HEADS.route`, pivot on the roof, x 24 y 9 z 16); the cameo stamps it on. Measured (tools/sim/rebel-expansion.js tunnel, unkillable
+  targets): 21.6 dps on infantry, 17.2 on a Ranger, 4.3 on a Medium Tank; a lone tunnel beats 2 Rangers 4/4, 5 Riflemen 2/4, loses to one
+  Light Tank.
+- **Research** (at a tunnel): Expanded Network $800 (+6 places, needs the Operations Compound), Heavy Gun Mount $600 (+35% gun damage),
+  Fortified Entrances $600 (tunnels take 25% less damage). Evaluated: Rapid Deployment and Underground Repairs became General Rank
+  doctrines (rank 2 and 4); Surprise Offensive was left out (Tunnel Reinforcements and Forward Exit already cover it).
+- **Panel** (ui.js openTunnel, TUNNEL n/cap on a selected tunnel): every record with picture, rank, health, places and state; DEPLOY HERE /
+  HOLD; EVACUATE ALL HERE; places bar; this tunnel's health and EXIT OBSTRUCTED. A guest reads its own side's `routeView` (netcore `s.rt`).
+- **AI** (ai.js aiRoute): home and forward tunnels as before; a group musters at home and goes in with `to` = the forward tunnel (they come
+  out there and hunt); hurt units (under 35%) near the forward tunnel go home underground; a raid on its base (4+ raiders) calls everyone
+  out at home (at most once a minute). Researches Fortified Entrances, Expanded Network, Heavy Gun Mount. 20-minute hard AI runs: groups
+  of 5 to 16 sent forward every 20 to 60 s, withdrawals of hurt units, no recall loops.
+- Older route tests (tools/sim/rebels.js, rebels-drop.js, rebel-routes.js, server-rebels.js route parts, generals.js tunnel parts) test the
+  linked pair and are superseded by `tools/sim/rebel-expansion.js tunnel`.
+
+## General Rank overhaul (2026-12-12, both modes; Rebel expansion)
+
+- Choices at every rank 1 to 5, 13 a side (the Rebels 13 plus Vehicle Seizure in the wrecks test); still 7 points a battle (ranks 2-4 one
+  each, rank 5 three), so a general takes about half. Rebels: no power, aircraft or navy powers (ambush, salvage, mass infantry, mobility,
+  reinforcements, improvised siege).
+- New node kinds: `fx` + `units` (doctrines, read by world.js researchFx through rank.js genFx: hp, sight, train, dmg, selfheal; hp applies
+  to existing units on purchase), and flags read where they act (`rapid`: trip 1.5 s, exit gap 40%; `undergr`: 2% health a second
+  underground, GEN_MEND). damage() now applies the `dmg` fx to every unit attacker (was squads only).
+- Panel: "General's Command" board (ui.js genFill, style.css `.gr-panel.cmd`): a band per rank with an insignia plate (stars, RANK I-V,
+  title, LOCKED / n TAKEN), the choices across; the dossier of the selected choice on the right; narrow screens keep rank tabs (I-V).
+- AI: AI_GENERAL lists one doctrine per rank in order, then the capstones. Icons: genicons.js cases for each new id.
+- Tests: `node tools/sim/rebel-expansion.js <repo> general`. tools/sim/generals-ui.js expects the old 1/3/5 layout.

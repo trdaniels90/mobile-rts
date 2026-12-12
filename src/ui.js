@@ -2673,8 +2673,8 @@ function draw() {
     erepair: ['Your vehicles in the area mend over 6 s.', 'Your own vehicles round the spot.'],
     fieldshop: ['Your vehicles in the area mend 30% over 15 s.', 'Your own vehicles round the spot.'],
     suppress: ['After a 3 s warning, enemy defences in the area stop firing for 12 s.', 'Enemy defences you know of round the spot.'],
-    tunnel: ['Militia come up out of a Route Post after its 2.2 s cue. Uses the route\'s recharge.', 'One of your Route Posts.'],
-    fwdexit: ['Opens a temporary Route Post exit for 45 s: route transfers come out there.', 'Ground you have uncovered, away from enemy structures.'],
+    tunnel: ['Militia come up out of a tunnel after its 2.2 s cue. They take no places in the network.', 'One of your tunnels.'],
+    fwdexit: ['Opens a temporary tunnel on your network for 45 s: bring units out of it.', 'Ground you have uncovered, away from enemy structures.'],
     screen: ['Hides up to 4 of your units near the spot for 5 s, until they fire.', 'Your own units round the spot.'],
   };
   let powerPins = [];
@@ -2864,7 +2864,7 @@ function draw() {
     }
     if (type.startsWith('pw:')) {
       const key = type.slice(3);
-      if (powerReady(team, key)) beginTarget(key); else if (!powerBase(team, key) && powerNeeds(key) === 'route') evaCalm('Needs a linked pair of Route Posts', 4); else eva('Not available');
+      if (powerReady(team, key)) beginTarget(key); else if (!powerBase(team, key) && powerNeeds(key) === 'route') evaCalm('Needs a Tunnel Network', 4); else eva('Not available');
       return;
     }
     if (type.startsWith('wl:')) {   // walls and gates: straight to laying a line, paid for by the piece

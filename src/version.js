@@ -4,6 +4,25 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.12.5', date: '12 December 2026', title: 'Rebel expansion', groups: [
+    ['New', [
+      'Tunnel Network: the Rebels\' Route Posts are now Tunnel Networks. Every tunnel you build opens on one shared network underground: send infantry or vehicles in at one tunnel and bring them out at any other, one by one or all at once, from the tunnel\'s panel. 10 places (infantry 1, vehicles 2, Scrapjaws and Sandstorm Launchers 3). Each tunnel has a machine gun on its roof. If your last tunnel falls, everyone underground is lost.',
+      'Tunnel research: Expanded Network (16 places), Heavy Gun Mount and Fortified Entrances.',
+      'Sandstorm Launcher: a Rebel long-range missile truck. Slow to set up and reload, it cannot hit anything close, but its blast is wide and sets infantry on fire.',
+      'Rebel Uprising: a Rebel squad of 5 that grows to 10 between fights, with old rifles and fire bottles. One selection, shared veterancy. Research Arm the Uprising for more damage.',
+      'The Sentinel joins the Rebels: a gun truck with twin machine guns that shoots down missiles and rockets aimed at units around it. The Allies no longer build it. Interceptor Tuning is now Rebel research.',
+      'General Rank overhaul: new choices at every rank, about thirteen a side, and a new General\'s Command board.',
+      'Computers: the radar fills the whole sidebar width, drawn turned and tilted like the battlefield.',
+    ]],
+    ['Changed', [
+      'Scrapjaws and Radar Trucks can now go through the tunnels.',
+      'Tunnel Reinforcements and Forward Exit work with the Tunnel Network: they need one tunnel, not a pair.',
+      'The computer uses the Tunnel Network: it sends groups to its forward tunnel, brings hurt units home underground and calls everyone out when its base is attacked.',
+    ]],
+    ['Good to know', [
+      'Saved games from before this update load: units that were underground in a Route Post come out of the network.',
+    ]],
+  ] },
   { v: '2026.12.12.4', date: '12 December 2026', title: 'Rebel fixes', groups: [
     ['New', [
       'Rebels: the Auxiliary Rocket Rack research is in the game. Research it at the Vehicle Works once you have an Operations Compound, and your Scrapjaws carry a slow-reloading rocket beside the cannon for vehicles and structures. The computer researches it too.',

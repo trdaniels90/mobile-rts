@@ -315,9 +315,41 @@ function tunnel() {
   }
 }
 
+function general() {
+  console.log('\n== General Rank overhaul ==');
+  const { run, step } = world(5);
+  for (const f of ['allies', 'soviets', 'rebels']) {
+    const o = run(`(() => { const t = GEN_TREE['${f}'].filter((n) => !n.scenario), by = [1, 2, 3, 4, 5].map((r) => t.filter((n) => n.rank === r).length);
+      const bad = t.filter((n) => (n.power && !POWERS[n.power]) || (n.unit && !UNIT_DEFS[n.unit]) || (n.vet || n.units || []).some((k) => !UNIT_DEFS[k] || !(UNIT_DEFS[k].factions || []).includes('${f}'))).map((n) => n.id);
+      return { n: t.length, by, bad, ids: new Set(t.map((n) => n.id)).size === t.length }; })()`);
+    check(o.n >= 12 && o.n <= 16 && o.by.every((k) => k >= 2) && !o.bad.length && o.ids, `${f}: ${o.n} choices, by rank ${o.by.join('/')}${o.bad.length ? ', bad: ' + o.bad : ''}`);
+  }
+  check(run(`!GEN_TREE.rebels.some((n) => n.power && ['bomb', 'cas', 'para', 'spy', 'carpet'].includes(n.power))`), 'Rebels: no air powers in their tree');
+  run(`genXp(R, 400); var sk = addUnit('skirm', R, 300, 300), mh0 = sk.maxHp; sk.hp = mh0 - 20; 0`);
+  check(run(`genOf(R).rank === 5 && genOf(R).pts === 7`), 'rank 5 gives 7 points in all');
+  run(`spendPoint(R, 'skirmtrain'); spendPoint(R, 'ambush'); spendPoint(R, 'tunnel'); 0`);
+  check(run(`spendPoint(R, 'scrapplate') === null && sk.maxHp === Math.round(mh0 * 1.15) && sk.maxHp - sk.hp === 20`), 'Scrap Plating: existing vehicles get 15% more health, damage kept');
+  check(run(`researchFx(R, 'sandstorm', 'dmg') === 0 && (spendPoint(R, 'siegecrews'), researchFx(R, 'sandstorm', 'dmg') === 0.15)`), 'Improvised Siege: +15% damage for Sandstorms');
+  run(`spendPoint(R, 'rapid'); spendPoint(R, 'undergr'); var T = addBuilding('route', R, spot[0] + 2, spot[1] + 2); T.buildT = 1; var m = group(['militia'], R, 2, 7, 0)[0]; m.hp = 20; commandRoute([m], T); 0`);
+  step(4);
+  const r = run(`(() => { const x = routeOf(R).net[0]; return x ? { trip: +(x.at - x.t0).toFixed(2), hp: Math.round(x.hp) } : null; })()`);
+  check(r && r.trip === 1.5, `Rapid Deployment: 1.5 s underground before coming out (${r && r.trip})`);
+  step(10);
+  const h = run(`Math.round(routeOf(R).net[0].hp)`);
+  check(h > r.hp + 5, `Underground Repairs: health ${r.hp} -> ${h} while underground`);
+  // the computer spends its points across the ranks
+  for (const f of ['allies', 'soviets', 'rebels']) {
+    const w = world(6, f === 'rebels' ? 'allies' : f), side = f === 'rebels' ? 'R' : 'A';
+    w.run(`${side}.isAI = true; genXp(${side}, 400); for (let i = 0; i < 10; i++) aiGeneral(${side}); 0`);
+    const sp = w.run(`JSON.stringify(Object.keys(genOf(${side}).spent).map((k) => k + ':' + genNode(${side}, k).rank))`);
+    console.log(`  ${f} computer at rank 5: ${sp}`);
+  }
+}
+
 if (part === 'sentinel' || part === 'all') sentinel();
 if (part === 'uprising' || part === 'all') uprising();
 if (part === 'sandstorm' || part === 'all') sandstorm();
 if (part === 'tunnel' || part === 'all') tunnel();
+if (part === 'general' || part === 'all') general();
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);

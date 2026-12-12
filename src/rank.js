@@ -77,6 +77,7 @@ const GEN_TREE = {
     { id: 'rapid', rank: 2, name: 'Rapid Deployment', desc: 'The Tunnel Network moves faster: units can come out after 1.5 s underground instead of 3, and a tunnel lets them out more than twice as fast.' },
     { id: 'tunnel', rank: 3, tiers: 3, name: 'Tunnel Reinforcements', power: 'tunnel', desc: 'Militia come up out of one of your tunnels after its 2.2 s cue. Tier I 2, II 3, III 4. They take no places in the network.' },
     { id: 'salvage', rank: 3, tiers: 3, name: 'Salvage Bounty', salvage: true, desc: 'Credits for what you destroy: tier I 5%, II 8%, III 12% of its value, at most $250 a minute.' },
+    { id: 'mobvets', rank: 3, name: 'Hardened Fighters', vet: ['mob'], desc: 'New Rebel Uprising squads leave the Barracks as Veterans (rank 1), and their recruits join at that rank.' },
     { id: 'seize', rank: 3, name: 'Vehicle Seizure', unit: 'salvager', scenario: 'wrecks', desc: 'Train the Salvager at the Barracks: claims abandoned neutral vehicles.' },
     { id: 'scrapplate', rank: 4, name: 'Scrap Plating', fx: { hp: 0.15 }, units: ['skirm', 'scrapjaw', 'sentinel', 'mortar', 'sandstorm', 'rtruck'], desc: 'Every Rebel vehicle gets 15% more health. Existing and future; damage already taken stays.' },
     { id: 'undergr', rank: 4, name: 'Underground Repairs', desc: 'Units in the Tunnel Network mend 2% of their health a second while they are underground.' },
@@ -187,7 +188,7 @@ function genPowerOk(team, key) {
   if (P.fac || team.faction === 'rebels') return false;   // (the Rebels: no Airfield powers at all)
   return !P.upgrade || hasUpgrade(team, P.upgrade);
 }
-// The building a power charges from ('route': a linked pair of Route Posts).
+// The building a power charges from ('route': a finished Tunnel Network).
 const powerNeeds = (key) => (POWERS[key].needs !== undefined ? POWERS[key].needs : POWERS[key].fac ? null : 'airfield');
 function powerBase(team, key) {
   const n = powerNeeds(key);

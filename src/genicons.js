@@ -283,6 +283,7 @@ function genIconPaint(g, id, acc) {
       for (const r of [10, 18, 26]) { g.beginPath(); g.arc(60, 39, r, -0.7, 0.7); g.strokeStyle = '#08090a'; g.lineWidth = 5; g.stroke(); g.strokeStyle = '#e9c35a'; g.lineWidth = 2.4; g.stroke(); }
       break;
     }
+    case 'mobvets': soldier(30, 62, 0.7); soldier(54, 60, 0.7); fire(76, 66, 9); chevrons(74, 20, 2); break;
     case 'ambush': soldier(40, 62, 1.0); smoke(66, 66, 12, 0.7); chevrons(74, 20, 2); break;
     case 'rapid': { arch(30, 78, 34, 34); arch(72, 78, 34, 34); arrow(30, 40, 72, 40, '#e9c35a'); arrow(30, 52, 72, 52, '#e9c35a'); break; }
     case 'siegecrews': { truck(44, 66, 1.0); for (const [x, y] of [[62, 20], [78, 30]]) shell(x, y, 0.8, 2.4); fire(74, 52, 12); break; }

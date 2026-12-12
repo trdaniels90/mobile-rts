@@ -515,7 +515,8 @@ function aiFindSpot(team, type, at) {
   return null;
 }
 
-// Hidden Routes for the computer (Rebels, round 4: before this it built no Route Posts, so it never had a pair and its Tunnel
+// The Tunnel Network for the computer (2026-12-12: the shared network; groups go in at home with r.go set to the forward tunnel, hurt units
+// near the forward tunnel go home underground, a real raid on its base calls everyone underground out at home). Before: Hidden Routes (Rebels, round 4: before this it built no Route Posts, so it never had a pair and its Tunnel
 // Reinforcements and Forward Exit choices were passed over). From AI_ROUTE.from s, with its War Factory and two refineries up: a first
 // post at home (aiFindSpot as for any building), then a forward post on ground its own units have walked (`trail`, coarse cells sampled
 // every 3 s: scouted and reachable), as far toward the enemy's base as it can be while at least AI_ROUTE.gap cells from the home post,
@@ -2564,7 +2565,7 @@ function aiResearch(team, c, money) {
 const AI_GENERAL = {   // (2026-12-12: a choice at every rank; the order follows the ranks so no point waits long)
   allies: ['lightarmor', 'logistics', 'airstrike', 'composite', 'heavybomb', 'suppress', 'airstrike', 'para', 'drills', 'aces', 'rangefind', 'airstrike', 'para'],
   soviets: ['siege', 'ironwill', 'barrage', 'hulls', 'carpet', 'saturate', 'barrage', 'erepair', 'massprod', 'assault', 'agitprop', 'barrage'],
-  rebels: ['fieldshop', 'rapid', 'tunnel', 'undergr', 'fwdexit', 'screen', 'tunnel', 'salvage', 'scrapplate', 'recruit', 'siegecrews', 'seize', 'tunnel', 'salvage'],
+  rebels: ['fieldshop', 'rapid', 'tunnel', 'undergr', 'fwdexit', 'screen', 'tunnel', 'salvage', 'scrapplate', 'recruit', 'siegecrews', 'mobvets', 'seize', 'tunnel', 'salvage'],
 };
 // Every 2 s (rank.js updateGen): spend a point when one can go, then use the General Rank powers that are ready. (The Airfield powers
 // keep their own logic above: aiStrike, bomb, cas, para.)
