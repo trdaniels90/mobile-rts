@@ -224,6 +224,11 @@ body.pc-tabs { --sbw: 200px; --tab-name: 24px; --tab-row: 67px; }
 body.pc-tabs #sidebar, body.pc-tabs.pc-fix #sidebar { grid-template-rows: auto auto auto minmax(0, 1fr) auto auto; grid-template-areas: "radar" "fix" "tabs" "strips" "buttons" "arrows"; }
 /* The radar: square like the map, about two thirds of the sidebar wide (click and drag work on its box, ui.js). */
 body.pc-tabs .sb-radar { width: min(100%, 15vh, 150px); justify-self: center; }
+/* 2026-12-12 (Taylor): the radar takes the sidebar's whole width, the map drawn as the battlefield shows it (turned and tilted:
+   a diamond 1 / sin(33.4 deg) = 1.8166 times as wide as tall; ui.js drawRadarIso). Same box with or without radar. Spectating
+   and replays keep the square. */
+body.pc-tabs:not(.spectate):not(.rp-wide) .sb-radar { width: auto; justify-self: stretch; }
+body.pc-tabs:not(.spectate):not(.rp-wide) #radar { aspect-ratio: 1.8166; }
 .sb-tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 2px; background: #0c0d0e; border: 1px solid #000; }
 .sb-tabs[hidden] { display: none; }
 .sb-tabs button { position: relative; height: 26px; padding: 0 1px; overflow: hidden; background: #2a2d30; border: 0; border-radius: 2px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.07); }

@@ -1581,6 +1581,7 @@ function draw() {
       rctx.fillText(radarDome() ? 'RADAR OFFLINE' : 'NO RADAR', Wr / 2, Hr / 2);
       return;
     }
+    if (radarIso()) { drawRadarIso(Wr, Hr); return; }
     rctx.imageSmoothingEnabled = false;
     rctx.drawImage(miniTerrain, 0, 0, Wr, Hr);
     for (let i = 0; i < NCELLS; i++) if (G.ore[i] && G.seen[i]) { rctx.fillStyle = G.gem[i] ? '#a58cff' : '#c9a227'; rctx.fillRect(cellX(i) * k, cellY(i) * k, Math.ceil(k), Math.ceil(k)); }
@@ -1606,6 +1607,74 @@ function draw() {
     rctx.strokeStyle = '#f2f2ea'; rctx.lineWidth = Math.max(1, DPR);
     rctx.beginPath();   // what the screen shows: a diamond on the map in the iso view
     [[0, 0], [W, 0], [W, H], [0, H]].forEach(([sx, sy], i) => { const p = s2w(sx, sy); rctx[i ? 'lineTo' : 'moveTo'](p.x / CELL * k, p.y / CELL * k); });
+    rctx.closePath(); rctx.stroke();
+  }
+
+  // The radar on computers (tabbed sidebar, 2026-12-12, Taylor: "fill the available horizontal space ... while preserving the
+  // map's correct aspect ratio"): the map drawn as the battlefield shows it, turned 45 degrees and tilted (toView), a diamond
+  // 1 / VIEW.F (1.82) times as wide as tall, so it fills the sidebar's width at about the old square's height and the screen's
+  // outline is a true rectangle on it. The canvas is that shape (style.css); a square canvas (touch screens, spectating) keeps
+  // the square map. The corners round the diamond are the CRT's glass with a faint grid.
+  const radarIso = () => radar.width > radar.height * 1.3;
+  const isoQ = (Wr, Hr) => [Wr / (WORLD * (VIEW.c + VIEW.s)), Hr / (WORLD * (VIEW.c + VIEW.s) * VIEW.F)];
+  // World point to radar pixels, and a point in the radar's box (CSS px) back to the world, for either shape.
+  function radarPt(x, y, Wr, Hr) {
+    if (!radarIso()) return [x / WORLD * Wr, y / WORLD * Hr];
+    const [qx, qy] = isoQ(Wr, Hr), [X, Y] = toView(x, y);
+    return [Wr / 2 + X * qx, Y * qy];
+  }
+  function radarWorld(px, py, w, h) {
+    if (!radarIso()) return [px / w * WORLD, py / h * WORLD];
+    const [qx, qy] = isoQ(w, h), [x, y] = fromView((px - w / 2) / qx, py / qy);
+    return [Math.max(0, Math.min(WORLD, x)), Math.max(0, Math.min(WORLD, y))];
+  }
+  let radarFlat = null, radarGlass = null;
+  function drawRadarIso(Wr, Hr) {
+    // The flat map first, a pixel a cell (terrain, ore, walls, houses, structures, the shroud), then turned onto the radar.
+    if (!radarFlat || radarFlat.width !== MAP) radarFlat = mkCanvas(MAP, MAP);
+    const f = radarFlat.getContext('2d');
+    f.imageSmoothingEnabled = false;
+    f.drawImage(miniTerrain, 0, 0);
+    for (let i = 0; i < NCELLS; i++) if (G.ore[i] && G.seen[i]) { f.fillStyle = G.gem[i] ? '#a58cff' : '#c9a227'; f.fillRect(cellX(i), cellY(i), 1, 1); }
+    if (G.wallN) for (let i = 0; i < NCELLS; i++) if (G.wall[i] && G.seen[i]) { f.fillStyle = WALL_BY_ID[G.wall[i]].gate ? '#d8b024' : '#9a9c98'; f.fillRect(cellX(i), cellY(i), 1, 1); }
+    for (const h of G.houses || []) {
+      if (!h.alive || !houseSeen(h)) continue;
+      f.fillStyle = h.n && G.teams[h.team] ? G.teams[h.team].pal.main : '#b9ab8e'; f.fillRect(h.cx, h.cy, h.w, h.h);
+    }
+    for (const e of G.entities) if (e.kind === 'bld' && visibleToPlayer(e)) { f.fillStyle = G.teams[e.team].pal.main; f.fillRect(e.cx, e.cy, e.w, e.h); }
+    f.drawImage(shroudCanvas, 0, 0);
+    // The glass: made once per size.
+    if (!radarGlass || radarGlass.width !== Wr || radarGlass.height !== Hr) {
+      radarGlass = mkCanvas(Wr, Hr); const g = radarGlass.getContext('2d'), step = Math.max(6, Math.round(Hr / 8));
+      g.fillStyle = '#060c08'; g.fillRect(0, 0, Wr, Hr);
+      g.strokeStyle = 'rgba(110,210,130,0.08)'; g.lineWidth = 1; g.beginPath();
+      for (let x = (Wr / 2) % step; x < Wr; x += step) { g.moveTo(Math.round(x) + 0.5, 0); g.lineTo(Math.round(x) + 0.5, Hr); }
+      for (let y = (Hr / 2) % step; y < Hr; y += step) { g.moveTo(0, Math.round(y) + 0.5); g.lineTo(Wr, Math.round(y) + 0.5); }
+      g.stroke();
+    }
+    rctx.setTransform(1, 0, 0, 1, 0, 0);
+    rctx.drawImage(radarGlass, 0, 0);
+    const [qx, qy] = isoQ(Wr, Hr), u = WORLD / MAP;   // canvas px per world px across and down; world px per cell
+    rctx.setTransform(VIEW.c * qx * u, VIEW.s * VIEW.F * qy * u, -VIEW.s * qx * u, VIEW.c * VIEW.F * qy * u, Wr / 2, 0);
+    rctx.imageSmoothingEnabled = true;
+    rctx.drawImage(radarFlat, 0, 0);
+    rctx.setTransform(1, 0, 0, 1, 0, 0);
+    // The map's rim, dim green, like the screen's edge on the battlefield.
+    rctx.strokeStyle = 'rgba(120,220,140,0.35)'; rctx.lineWidth = Math.max(1, DPR * 0.75); rctx.beginPath();
+    [[0, 0], [WORLD, 0], [WORLD, WORLD], [0, WORLD]].forEach(([x, y], i) => { const [px, py] = radarPt(x, y, Wr, Hr); rctx[i ? 'lineTo' : 'moveTo'](px, py); });
+    rctx.closePath(); rctx.stroke();
+    // Units: upright dots with a dark edge (Minimap units), sized as on the square radar of the same width.
+    const k = Wr / (MAP * Math.SQRT2), dot = Math.max(MM_DOT * DPR, k * 1.2), edge = Math.max(1, Math.round(DPR * 0.4));
+    for (const e of G.entities) {
+      if (e.kind === 'bld' || !visibleToPlayer(e)) continue;
+      const [px, py] = radarPt(e.x, e.y, Wr, Hr), x = Math.round(px - dot / 2), y = Math.round(py - dot / 2);
+      rctx.fillStyle = 'rgba(0,0,0,0.85)'; rctx.fillRect(x - edge, y - edge, dot + 2 * edge, dot + 2 * edge);
+      rctx.fillStyle = G.teams[e.team].pal.mini || vividOf(G.teams[e.team].pal.light); rctx.fillRect(x, y, dot, dot);
+    }
+    Chat.drawRadar(rctx, (x, y) => radarPt(x, y, Wr, Hr), DPR);
+    rctx.strokeStyle = '#f2f2ea'; rctx.lineWidth = Math.max(1, DPR);
+    rctx.beginPath();   // what the screen shows: a rectangle here
+    [[0, 0], [W, 0], [W, H], [0, H]].forEach(([sx, sy], i) => { const p = s2w(sx, sy), [px, py] = radarPt(p.x, p.y, Wr, Hr); rctx[i ? 'lineTo' : 'moveTo'](px, py); });
     rctx.closePath(); rctx.stroke();
   }
 
@@ -2430,12 +2499,12 @@ function draw() {
   function radarJump(e) {
     if (!radarOn()) return;
     const r = radar.getBoundingClientRect();
-    centerOn((e.clientX - r.left) / r.width * WORLD, (e.clientY - r.top) / r.height * WORLD);
+    centerOn(...radarWorld(e.clientX - r.left, e.clientY - r.top, r.width, r.height));
   }
   radar.addEventListener('pointerdown', (e) => {
     if (G && radarOn() && (Chat.armed || (e.altKey && Chat.canPing))) {   // a ping on the radar (chat.js)
       e.preventDefault(); const r = radar.getBoundingClientRect();
-      Chat.ping((e.clientX - r.left) / r.width * WORLD, (e.clientY - r.top) / r.height * WORLD); return;
+      Chat.ping(...radarWorld(e.clientX - r.left, e.clientY - r.top, r.width, r.height)); return;
     }
     e.preventDefault(); radarDrag = true; try { radar.setPointerCapture(e.pointerId); } catch (_) {} radarJump(e); });
   radar.addEventListener('pointermove', (e) => { if (radarDrag) radarJump(e); });

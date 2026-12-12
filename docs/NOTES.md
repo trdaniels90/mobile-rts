@@ -5992,3 +5992,17 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
 - **Guard:** both bake tools now hold terrain-pack maps (art.js `tpackMap`) unless `BASE=<http url> ONLY=<map>`: files and
   manifest entry kept, left out of `--check`. Test: `tools/sim/terrain-bakes.js` (keys against play, crag sheets loaded, no 2x
   resident ground, drawn water against `G.terr` at the starts and bridges, every map, HD off and on); FAILs on 2026.12.12.2.
+
+## PC radar fills the sidebar (2026-12-12, not released, computers only, both modes, looks and input only; Gate 1 of the Rebel expansion)
+
+- **Taylor's ask:** the radar should fill the width above the build sidebar, keep the map's aspect ratio, and be the same box with
+  and without radar. Before: a square `min(100%, 15vh, 150px)` wide, centred (108 px at 1280x720, 150 px at 1920x1080).
+- **Now (tabbed sidebar, not spectating or replays):** the radar box is the sidebar's full width and 1 / sin(33.4 deg) = 1.8166
+  times as wide as tall (style.css), so about the old height (187x107 at 1280x720, 223x127 with the 236 px sidebar). The map is
+  drawn as the battlefield shows it, turned and tilted (ui.js `drawRadarIso`: a flat map a pixel a cell, then `toView` as a canvas
+  transform), so it is a diamond with a dim green rim, the screen's outline is a rectangle, and the corners are CRT glass with a
+  faint grid. NO RADAR / RADAR OFFLINE static fills the whole box. Units stay upright dots (Minimap units).
+- **Input:** `radarWorld` turns a click or drag in the box back into the world (`fromView`, clamped to the map); chat pings use
+  it too (`Chat.drawRadar` takes a mapping function). A square canvas (touch screens, spectating) keeps the old drawing and maths.
+- **Measured:** clicks at five map points put the screen's centre on the aimed point (0 px off) at 1280x720 and after a resize to
+  1920x1080; cards in view unchanged (11). A full-width square was also tried: 187x187 at 1280x720, one card row fewer (10).

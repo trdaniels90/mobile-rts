@@ -192,10 +192,10 @@ const Chat = (() => {
       v.restore();
     }
   }
-  function drawRadar(g, k, dpr) {   // k: radar pixels a world pixel
+  function drawRadar(g, k, dpr) {   // k: radar pixels a world pixel, or a function from a world point to radar pixels
     const now = performance.now();
     for (const p of pings) {
-      const age = (now - p.t) / 1000, x = p.x * k, y = p.y * k, r = (3 + (age * 1.5 % 1) * 9) * dpr;
+      const [x, y] = typeof k === 'function' ? k(p.x, p.y) : [p.x * k, p.y * k], age = (now - p.t) / 1000, r = (3 + (age * 1.5 % 1) * 9) * dpr;
       g.save();
       g.strokeStyle = colorOf(p.side); g.lineWidth = 1.5 * dpr;
       g.globalAlpha = 1 - (age * 1.5 % 1);
