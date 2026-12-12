@@ -2297,6 +2297,8 @@ function arriveRadius(u, p, d) {
 // Follows the current path. Returns true once there is nowhere left to go.
 const CORNER_R = CELL * 1.5;
 const SQUEEZE_AFTER = 1.5, SQUEEZE_FOR = 3;
+// Hold Position (the player's own units): the spot is the player's, so a crowd never moves it. The unit shoved off it walks back when there is room.
+function holdsSpot(u) { return !teamOf(u).isAI && stanceOf(u) === 'hold'; }
 function followPath(u, dt) {
   if (!u.dest) return true;
   if (u.needPath || !u.path) return false;
@@ -2321,7 +2323,8 @@ function followPath(u, dt) {
     if (!pr || pr.i !== u.pathIdx || d < pr.d - 4) u.prog = { i: u.pathIdx, d, t: G.t };
     else if (G.t - pr.t > SQUEEZE_AFTER) {
       // A waiting unit (guard order) that cannot get into the crowd at its spot settles where it is instead.
-      if (u.order.type === 'guard' && !u.defending && !u.target && Math.hypot(u.dest.x - u.x, u.dest.y - u.y) < CELL * 4) {   // (not one chasing a target: its spot crept after it)
+      if (u.order.type === 'guard' && !u.defending && !u.target && !holdsSpot(u) && Math.hypot(u.dest.x - u.x, u.dest.y - u.y) < CELL * 4 &&
+          Math.hypot(u.dest.x - u.order.x, u.dest.y - u.order.y) < CELL * 2) {   // (only on its way to its own spot: after a chase the way it was going is not its spot, which crept after its targets)
       u.order.x = u.x; u.order.y = u.y; u.dest = null; u.prog = null; return true; }
       u.squeezeT = G.t + SQUEEZE_FOR; u.prog = { i: u.pathIdx, d, t: G.t };
     }
@@ -2330,7 +2333,7 @@ function followPath(u, dt) {
     u.pathIdx++; u.prog = null;
     if (u.pathIdx >= u.path.length) {
       // Settled short of the exact point (beside a crowd): guard from here, not from the point.
-      if (d > 3 && u.order.type === 'guard' && Math.hypot(u.order.x - p.x, u.order.y - p.y) < CELL) { u.order.x = u.x; u.order.y = u.y; }
+      if (d > 3 && u.order.type === 'guard' && !holdsSpot(u) && Math.hypot(u.order.x - p.x, u.order.y - p.y) < CELL) { u.order.x = u.x; u.order.y = u.y; }
       u.dest = null; return true;
     }
     return false;
@@ -4948,6 +4951,10 @@ function updateUnit(u, dt) {
       // second (they ran back and forth without getting anywhere).
       const told = u.defending && u.target && u.target.kind === 'unit' && (teamOf(u).raiders || []).includes(u.target.id);
       if (u.target && !told && distTo(u, u.target) > reach) u.target = null;
+      // The player's units: a shooter that keeps firing and falling back is followed only so far from the unit's spot (review
+      // Round 2: it had no leash at all while it was being answered, so a retreating gun could draw a guard across the map).
+      if (avenging && !told && o.type === 'guard' && !o.amove && !teamOf(u).isAI &&
+          Math.hypot(u.target.x - o.x, u.target.y - o.y) > Math.max(sight * (stAgg ? 3 : 2.4), o.hold ? guardReach(u) : 0, ((u.target.def.weapon && u.target.def.weapon.range) || 0) + CELL * 3)) { u.target = null; u.avenge = null; }
       if (o.type === 'guard' && !o.amove && u.target && !avenging && !told && !stHold && Math.hypot(u.target.x - o.x, u.target.y - o.y) > (o.hold ? guardReach(u) : spotted ? Math.max(sight * (stAgg ? 2.5 : 1.6), wRange(u, w)) : sight * (stAgg ? 2.5 : 1.6))) u.target = null;
       if (!u.target || u.target.kind === 'bld') {
         const t = stHold ? acquire(u, holdReach(u), [w, u.def.weapon2]) : far ? acquire(u, wRange(u, w), [w, u.def.weapon2], teamOf(u).isAI ? null : inViewOf(u.team)) :
@@ -4969,7 +4976,7 @@ function updateUnit(u, dt) {
         } else if (!u.dest && !u.needPath && Math.hypot(u.x - o.x, u.y - o.y) > 24) {
           // Shoved off its spot by friends: if one of them stands there now, it guards from where it is (walking back shoved that one
           // off in turn, and a crowd of waiting units ran back and forth for minutes: 234 such units in a 30-minute 2 v 2).
-          if (spotTaken(u, o.x, o.y)) { o.x = u.x; o.y = u.y; } else goTo(u, o.x, o.y);
+          if (spotTaken(u, o.x, o.y)) { if (!holdsSpot(u)) { o.x = u.x; o.y = u.y; } } else goTo(u, o.x, o.y);   // (Hold Position keeps its spot and waits for room)
         }
       }
     }

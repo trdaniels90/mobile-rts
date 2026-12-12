@@ -27,7 +27,7 @@ function world(opt = {}) {
     var step = (s) => { for (let i = 0; i < Math.round(s * 30); i++) update(1 / 30); };
     // A spot on open ground: k of the way from our base to theirs.
     var spot = (k, side = 0) => { for (let s = 0; s < 14; s++) for (const sg of [1, -1]) { const x = cy0.x + (cy1.x - cy0.x) * k + sg * s * CELL, y = cy0.y + (cy1.y - cy0.y) * k + sg * s * CELL * 0.5; if (passableAt(x, y)) return { x, y }; } return { x: cy0.x, y: cy0.y }; };
-    var mk = (type, side, n, at) => Array.from({ length: n }, (_, i) => { const u = addUnit(type, G.teams[side], at.x + (i % 4) * 14, at.y + Math.floor(i / 4) * 14); setGuard(u, u.x, u.y); u.staged = side === 0; return u; });
+    var mk = (type, side, n, at) => Array.from({ length: n }, (_, i) => { const u = addUnit(type, G.teams[side], at.x + (i % 4) * (UNIT_DEFS[type].cls === 'inf' ? 14 : 34), at.y + Math.floor(i / 4) * (UNIT_DEFS[type].cls === 'inf' ? 14 : 34)); setGuard(u, u.x, u.y); u.staged = side === 0; return u; });
     // Watch units for the game taking them over: the first time each changes to an order the player did not give.
     var watch = (units, keepAt, leash) => { const log = []; const was = new Map(units.map((u) => [u, u.order])); return {
       tick: () => { for (const u of units) { if (!u.alive) continue; const o = u.order;
@@ -110,6 +110,63 @@ T.guards = () => {
   const r = world()(`(() => { G.teams[1].isAI = true; const e = mk('mtank', 1, 1, spot(0.6))[0], h = mk('harv', 0, 1, scatterSpot(me))[0], u = mk('mtank', 0, 1, spot(0.4))[0];
     setStance([e, h], 'holdfire'); setStance([u], 'nonsense'); return { ai: stanceOf(e), harv: stanceOf(h), bad: stanceOf(u) }; })()`);
   check(r.ai === 'guard' && r.harv === 'guard' && r.bad === 'guard', `7 no stance for the computer's units (${r.ai}) or harvesters (${r.harv}); a bad name ignored (${r.bad})`);
+};
+// ---- Review Round 2, section 13 ----
+// 8 Hold Position against every automatic movement, one by one, 90 s each: never more than a step from its spot.
+T.holdEverything = () => {
+  const W = world();
+  W(`${foe} var held = (name, setup) => { for (const u of G.entities) if (u.kind === 'unit') u.alive = false; G.entities = G.entities.filter((e) => e.alive); me.auto = false; me.assist = false;
+      const p = spot(0.25), us = mk('mtank', 0, 3, p); setStance(us, 'hold'); const at = us.map((u) => [u.x, u.y]); setup(us, p); let off = 0, hunts = 0;
+      for (let i = 0; i < 90; i++) { step(1); us.forEach((u, k) => { if (u.alive) off = Math.max(off, Math.hypot(u.x - at[k][0], u.y - at[k][1])); if (u.order.type === 'hunt') hunts++; }); }
+      const end = Math.max(...us.map((u, k) => (u.alive ? Math.hypot(u.x - at[k][0], u.y - at[k][1]) : 0)));
+      return { name, off: Math.round(off), end: Math.round(end), hunts, stance: us.every((u) => !u.alive || stanceOf(u) === 'hold') }; }; 0`);
+  const C = W('CELL');
+  const cases = [
+    ['Auto Dispatch switched on, and a full wave waiting beside them', `(us, p) => { mk('rifle', 0, 10, { x: p.x, y: p.y + 40 }); setAuto(me, true); }`],
+    ['the base raided (base defence)', `(us, p) => { const r = mk('ltank', 1, 3, { x: cy0.x - 6 * CELL, y: cy0.y + 4 * CELL }); for (const e of r) { e.hp = 1e6; e.staged = false; } commandAttack(r, cy0); }`],
+    ['shot at again and again from beyond their reach (retaliation)', `(us, p) => { for (const [dx, dy] of [[9, 0], [-9, 0], [0, 9]]) foeAt(p, dx, dy, true); }`],
+    ['an enemy walking past just out of reach (pursuit)', `(us, p) => { const e = foeAt(p, 8, -6); e.order.hold = false; commandMove([e], p.x + 8 * CELL, p.y + 8 * CELL); }`],
+    ['ATTACK pressed with no enemy base known, then nothing (the old walk home)', `(us, p) => { G.fog[0].fill(0); commandHunt(us); step(2); G.fog[0].fill(1); }`],
+    ['Release to Auto Dispatch while on Hold Position, Auto Dispatch on', `(us, p) => { setAuto(me, true); for (const u of us) takeOver(u, 'move'); commandRelease(us); }`],
+  ];
+  for (const [name, setup] of cases) { const r = W(`held(${JSON.stringify(name)}, ${setup})`); check(r.off <= C * 3 && r.end <= C && r.hunts === 0 && r.stance, `8 Hold Position, ${r.name}: ${r.end} px from their spots after 90 s (${r.off} px at most, nudged by passing allies), never sent hunting, stance kept`); }
+  // An explicit move is still obeyed, and the stance is kept at the new place.
+  const r = W(`(() => { for (const u of G.entities) if (u.kind === 'unit') u.alive = false; G.entities = G.entities.filter((e) => e.alive); me.auto = false;
+    const p = spot(0.25), u = mk('mtank', 0, 1, p)[0]; setStance([u], 'hold'); const to = { x: p.x + 5 * CELL, y: p.y }; commandMove([u], to.x, to.y); step(25);
+    const arrived = Math.hypot(u.x - to.x, u.y - to.y) < CELL * 2, at = [u.x, u.y]; const e = foeAt(to, 8, 0, true); step(40);
+    return { arrived, stance: stanceOf(u), off: Math.round(Math.hypot(u.x - at[0], u.y - at[1])), ctl: unitControl(u) }; })()`);
+  check(r.arrived && r.stance === 'hold' && r.off <= C && r.ctl === 'manual', `8 Hold Position and an explicit move: obeyed (arrived ${r.arrived}), the stance is kept at the new spot (shot at from afar there: moved ${r.off} px)`);
+};
+// 9 Hold Fire: the paths a shot could still come from.
+T.holdFireAll = () => {
+  const r = world({ faction: 'soviets' })(`(() => { ${foe} const p = spot(0.3), u = mk('mammoth', 0, 1, p)[0]; setStance([u], 'holdfire');
+    const g = foeAt(p, 3, 0), h = addUnit('heli', G.teams[1], p.x + 60, p.y - 40); h.as = 'air'; h.alt = 40; h.hp = h.maxHp = 1e6; h.def = Object.assign({}, h.def, { weapon: null, weapon2: null }); setGuard(h, h.x, h.y); h.order.hold = true;
+    const s0 = u.shots || 0; step(20); const quiet = (u.shots || 0) === s0 && g.hp === g.maxHp && h.hp === h.maxHp;
+    setAuto(me, true); u.staged = true; const r2 = mk('ltank', 1, 2, { x: cy0.x - 6 * CELL, y: cy0.y + 4 * CELL }); for (const e of r2) e.hp = 1e6; commandAttack(r2, cy0); step(20);
+    const still = (u.shots || 0) === s0 && u.order.type === 'guard' && Math.hypot(u.x - p.x, u.y - p.y) < CELL;
+    commandAttack([u], g); step(8); const fired = (u.shots || 0) > s0;
+    return { quiet, still, fired, stance: stanceOf(u) }; })()`);
+  check(r.quiet && r.still && r.fired && r.stance === 'holdfire', `9 Hold Fire (Mammoth Tank, two weapons): 20 s beside a soldier and under a helicopter, neither weapon fired (${r.quiet}); Auto Dispatch on and the base raided: not sent, not firing (${r.still}); an attack order: fires (${r.fired})`);
+};
+// 10 The Aggressive leash holds whatever the enemy does.
+T.leash = () => {
+  const W = world();
+  const lim = (sight) => sight * 2.5 + 2;
+  let r = W(`(() => { ${foe} const p = spot(0.35), u = mk('mtank', 0, 1, p)[0]; setStance([u], 'aggressive'); u.hp = u.maxHp = 1e7; let far = 0, spotOff = 0;
+    for (let k = 0; k < 6; k++) { const e = foeAt({ x: u.x, y: u.y }, 3, (k % 2 ? 1 : -1), true); e.hp = e.maxHp = 1e7; for (let i = 0; i < 25; i++) { e.x += CELL * 0.7; step(1); far = Math.max(far, Math.hypot(u.x - p.x, u.y - p.y) / CELL); spotOff = Math.max(spotOff, u.order.type === 'guard' ? Math.hypot(u.order.x - p.x, u.order.y - p.y) / CELL : 0); } e.alive = false; }
+    return { far: +far.toFixed(1), spotOff: +spotOff.toFixed(1), sight: u.def.sight, bound: +(Math.max(u.def.sight * CELL * 3, UNIT_DEFS.arty.weapon.range + CELL * 3) / CELL).toFixed(1) }; })()`);
+  check(r.far > 4 && r.far <= r.bound + 2 && r.spotOff <= 2, `10 Aggressive, six enemies in a row each shooting and falling back across the map (repeated retaliation, consecutive engagements): never more than ${r.far} cells from its spot (the leash on answering fire: ${r.bound} cells, 3x sight or the shooter's range + 3); its spot moved ${r.spotOff} cells`);
+  r = W(`(() => { ${foe} for (const u of G.entities) if (u.kind === 'unit') u.alive = false; G.entities = G.entities.filter((e) => e.alive);
+    const p = spot(0.35), u = mk('mtank', 0, 1, p)[0]; setStance([u], 'aggressive'); commandGuard([u], p.x, p.y); u.hp = u.maxHp = 1e7; const e = foeAt(p, 3, 0, true); e.hp = e.maxHp = 1e7; let far = 0;
+    for (let i = 0; i < 60; i++) { e.x += CELL * 0.6; step(1); far = Math.max(far, Math.hypot(u.x - p.x, u.y - p.y) / CELL); }
+    const bound = Math.max(u.def.sight * 3, ((e.def.weapon && e.def.weapon.range) || 0) + CELL * 3) / CELL; e.alive = false; for (let i = 0; i < 40; i++) step(1);
+    return { far: +far.toFixed(1), bound: +bound.toFixed(1), back: +(Math.hypot(u.x - p.x, u.y - p.y) / CELL).toFixed(1), spot: +(Math.hypot(u.order.x - p.x, u.order.y - p.y) / CELL).toFixed(1) }; })()`);
+  check(r.far <= r.bound + 2 && r.back <= 1.5 && r.spot < 0.1, `10 Aggressive on a Guard order (an assigned defensive post), a target that keeps retreating: the chase stops at the leash (${r.far} cells out, bound ${r.bound}), and the unit goes back to the post (${r.back} cells from it, the post itself moved ${r.spot})`);
+};
+// 11 Aircraft take no stance (their rules are the airfield's): the command leaves them out, so none is shown for them.
+T.aircraft = () => {
+  const r = world()(`(() => { const p = spot(0.3), h = addUnit('heli', me, p.x, p.y), t = mk('mtank', 0, 1, p)[0]; setStance([h, t], 'holdfire'); return { heli: stanceOf(h), raw: h.cstance === undefined, tank: stanceOf(t) }; })()`);
+  check(r.heli === 'guard' && r.raw && r.tank === 'holdfire', `11 aircraft: a stance command leaves the helicopter as it was (${r.heli}), the tank beside it takes it (${r.tank}); the STANCE button is only offered for ground fighters (ui.js)`);
 };
 for (const [k, f] of Object.entries(T)) if (!only.length || only.includes(k)) { try { f(); } catch (e) { check(false, k + ': ' + e.stack.split('\n').slice(0, 3).join(' ')); } }
 console.log(ok ? 'PASS' : 'FAIL');

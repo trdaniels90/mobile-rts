@@ -7,4 +7,15 @@ ok   4 Auto Attack sends the Guard units (4/4) but none on Hold Position or Hold
 ok   5 Hold Fire overridden by orders: Attack move fires on the way true, quiet once arrived true; Smart Area Attack assigns 2/2 and fires true
 ok   6 a future unit from data takes all four stances and holds fire {"aggressive":"aggressive","guard":"guard","hold":"hold","holdfire":"holdfire","quiet":true}
 ok   7 no stance for the computer's units (guard) or harvesters (guard); a bad name ignored (guard)
+ok   8 Hold Position, Auto Dispatch switched on, and a full wave waiting beside them: 17 px from their spots after 90 s (35 px at most, nudged by passing allies), never sent hunting, stance kept
+ok   8 Hold Position, the base raided (base defence): 0 px from their spots after 90 s (0 px at most, nudged by passing allies), never sent hunting, stance kept
+ok   8 Hold Position, shot at again and again from beyond their reach (retaliation): 0 px from their spots after 90 s (0 px at most, nudged by passing allies), never sent hunting, stance kept
+ok   8 Hold Position, an enemy walking past just out of reach (pursuit): 0 px from their spots after 90 s (0 px at most, nudged by passing allies), never sent hunting, stance kept
+ok   8 Hold Position, ATTACK pressed with no enemy base known, then nothing (the old walk home): 0 px from their spots after 90 s (0 px at most, nudged by passing allies), never sent hunting, stance kept
+ok   8 Hold Position, Release to Auto Dispatch while on Hold Position, Auto Dispatch on: 0 px from their spots after 90 s (0 px at most, nudged by passing allies), never sent hunting, stance kept
+ok   8 Hold Position and an explicit move: obeyed (arrived true), the stance is kept at the new spot (shot at from afar there: moved 0 px)
+ok   9 Hold Fire (Mammoth Tank, two weapons): 20 s beside a soldier and under a helicopter, neither weapon fired (true); Auto Dispatch on and the base raided: not sent, not firing (true); an attack order: fires (true)
+ok   10 Aggressive, six enemies in a row each shooting and falling back across the map (repeated retaliation, consecutive engagements): never more than 8.9 cells from its spot (the leash on answering fire: 15 cells, 3x sight or the shooter's range + 3); its spot moved 0 cells
+ok   10 Aggressive on a Guard order (an assigned defensive post), a target that keeps retreating: the chase stops at the leash (17 cells out, bound 15), and the unit goes back to the post (0.1 cells from it, the post itself moved 0)
+ok   11 aircraft: a stance command leaves the helicopter as it was (guard), the tank beside it takes it (holdfire); the STANCE button is only offered for ground fighters (ui.js)
 PASS
