@@ -15,7 +15,7 @@
 //
 //  Sold or destroyed: a source stops at once; its timer is gone (a new one starts a fresh cycle). Captured (Engineer): it works
 //  for its new owner from a fresh cycle; a Supply plane already flying for the old owner finds the pad no longer its own and pays
-//  nothing. Low power: the Supply timer stops (a crate already falling still lands) and the Operators earn nothing; the Trade
+//  nothing; a crate still falling when its pad is sold, destroyed or captured pays nobody and counts as a missed delivery (round 23). Low power: the Supply timer stops (a crate already falling still lands) and the Operators earn nothing; the Trade
 //  Depot needs none.
 //
 //  Round 19 PRIVATE candidate (`?tradeup=1`, data.js RESEARCH_TEST.tradeUp, kept by the battle as G.tradeUp; off by default): each
@@ -66,6 +66,7 @@ function supplyDrop(u) {
   if (!b || !b.alive || b.team !== u.team || b.sellT > 0 || !b.inc) { supplyMissed(team, null, 'gone'); return; }
   b.inc.plane = null;
   b.inc.crate = { t: SUPPLY_FALL };
+  (team.crates || (team.crates = [])).push(b.id);   // (round 23: a crate whose pad is lost before it lands is a missed delivery too)
 }
 // Shot down before its drop (world.js kill).
 function supplyLost(plane) {
@@ -93,6 +94,12 @@ function sigTick(u, dt) {
 // Each side, each step (world.js update).
 function updateIncome(team, dt) {
   if (G.remote) return;
+  if (team.crates && team.crates.length) team.crates = team.crates.filter((id) => {   // crates under their parachutes
+    const b = G.byId.get(id);
+    if (b && b.alive && b.team === team.id && b.sellT <= 0 && b.inc && b.inc.crate) return true;
+    if (!(b && b.alive && b.team === team.id && b.inc && !b.inc.crate && b.sellT <= 0)) supplyMissed(team, null, 'gone');   // (pad sold, destroyed or captured under it)
+    return false;
+  });
   for (const b of buildingsOf(team.id)) {
     const I = b.def.income;
     if (!I || b.buildT < 1 || b.sellT > 0) continue;
