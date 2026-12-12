@@ -4,6 +4,12 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.12.3', date: '12 December 2026', title: 'Copper Bluffs fix', groups: [
+    ['Fixed', [
+      'Copper Bluffs drew water across dry land on computers with HD graphics (under the bases, with the bridge on dry grass). The river is back where it belongs. Units, building and the bridge always followed the real river.',
+      'Copper Bluffs\' cliffs are rocky copper bluffs again, not plain green blocks.',
+    ]],
+  ] },
   { v: '2026.12.12.2', date: '12 December 2026', title: 'PC app fix', groups: [
     ['Fixed', [
       'The Windows and Mac apps opened to a black screen with only the radar after the last update: they were missing some of the new game files. The menu is back.',
