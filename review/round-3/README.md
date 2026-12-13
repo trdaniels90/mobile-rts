@@ -88,8 +88,8 @@ All of it on this candidate's final code, in this cloud container (Node 22, head
    settings. Gameplay state is identical (the isolation proof).
 7. A unit list containing a dead unit is accepted and the dead unit dropped; a list with a repeat is refused whole.
 8. Smart Area Attack scores are not cached between passes (each pass builds and drops its own table), so there is no
-9. The isolation proof switches off the end-of-battle screen (`hooks.gameOver`) inside its scenarios, as well as standing the clock still. Both are written in the test's header.
    "warm cache" and no stale-cache risk; the cost is paid every quarter second while an engagement runs.
+9. The isolation proof switches off the end-of-battle screen (`hooks.gameOver`) inside its scenarios, as well as standing the clock still. Both are written in the test's header.
 
 ## Remaining risks
 
