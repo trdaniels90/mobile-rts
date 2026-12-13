@@ -6030,6 +6030,12 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
   Alt+click ping, ask for the aimed world point exactly (0 px); resolution forced 1.5 -> 1.25 -> 1 during a drag: the radar
   redrawn in the same task (no blank frame), a unit's marker still within 0.01 CSS px, the requested point within 3 world px
   (the backing sizes are whole pixels); 11 and 8 cards; iPhone 13 and iPad Mini unchanged.
+- **Release check (2026-12-13):** `layout` resizes the radar's backing store only with room: `radarHasRoom = rr.width >= 2 &&
+  (isTouch || rr.height >= 2)` (a hidden radar's content box on a computer is -4 x -4). Checked: resizing at the main menu, with
+  the in-game menu open (1280x720 -> 1024x600 -> 1680x950: redrawn at the new size while the menu is up, right on Resume),
+  the radar hidden -> resized -> shown, the fold button on a computer; no errors, no stale size, no blank radar. The test scenes
+  before this check spawned no tanks (a War Factory's vehicles wait for its door, which never opens while paused): the
+  formations were soldiers only. Tanks are now spawned through the factory (`spawnUnit(team, type, factory)`).
 - **Preview `?radar=shapes`** (not the default): soldiers 2 x 2 CSS px, other units 3 x 2. Compared with the same scene
   (two groups at the bridge, three soldiers and a tank on the east bank), it made the small group no easier to spot (smaller at
   125% and 150%, the same at 100%); kept as a switch until the owner decides.

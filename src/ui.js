@@ -170,7 +170,9 @@
     // Resizing a canvas wipes it: in a busy battle the automatic resolution (below) steps down and the radar went black until
     // its next redraw (most of a second on a struggling phone). Only resize when the size changes, and keep the picture.
     const rw = Math.max(1, Math.round(rr.width * DPR)), rh = Math.max(1, Math.round(rr.height * DPR));
-    if (rr.width >= 2 && (rw !== radar.width || rh !== radar.height)) {   // (not while folded away: setFold)
+    // (not while folded away, setFold, or with no room: on computers both sides of the content box must be 2 px or more)
+    const radarHasRoom = rr.width >= 2 && (isTouch || rr.height >= 2);
+    if (radarHasRoom && (rw !== radar.width || rh !== radar.height)) {
       let old = null;
       if (radar.width > 1 && radar.height > 1) { old = mkCanvas(radar.width, radar.height); old.getContext('2d').drawImage(radar, 0, 0); }
       radar.width = rw; radar.height = rh;
