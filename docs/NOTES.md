@@ -6007,6 +6007,26 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
 - **Measured:** clicks at five map points put the screen's centre on the aimed point (0 px off) at 1280x720 and after a resize to
   1920x1080; cards in view unchanged (11). A full-width square was also tried: 187x187 at 1280x720, one card row fewer (10).
 
+## PC radar, version C (2026-12-13, not released, computers only, both modes, looks and input only)
+
+- **Owner's pick** after comparing A (as it was), B (3:2 box, 20% taller) and C on Copper Bluffs: C. B drew the same size
+  diamond with 10 px of empty glass above and below and cost a row of build cards at 1280x720 (11 -> 10).
+- **C (ui.js `drawRadarIso`):** the compact box (177 x 97 CSS px at 1280x720, border box), unit markers 2.4 CSS px, a quieter camera
+  rectangle (a 0.6 px soft line, alpha 0.62, on a faint dark edge 2.5x as wide). Markers are whole backing pixels
+  (`radarBS()`: the canvas's own backing px per CSS px, which the automatic resolution can lower), so 2.4 px is 2 px at 100%,
+  3 at 125%, 4 at 150%; their edge is black at 0.80, at least one backing pixel; all edges are drawn before all colours.
+- **One scale:** `isoQ` fits the whole diamond with the same scale both ways, centred.
+- **Content box (computers):** the canvas is sized to its content box (inside the 2 px frame) and clicks, drags and pings are
+  mapped on it (`radarBox()`); before, the bitmap was sized to the border box and squeezed into the content box (a little
+  non-uniform) while clicks used the border box. Touch screens keep the border box (unchanged; checked on an iPhone 13 and an iPad
+  Mini: same size, backing and tap result as before).
+- **Preview `?radar=shapes`** (not the default): soldiers 2 x 2 CSS px, other units 3 x 2. Compared with the same scene
+  (two groups at the bridge, three soldiers and a tank on the east bank), it made the small group no easier to spot (smaller at
+  125% and 150%, the same at 100%); kept as a switch until the owner decides.
+- **Measured** (1280x720 and 1280x600 at 100%, 1280x720 at 125% and 150%): clicks on the four diamond tips ask for the map's
+  corners to within 18 world px (under a cell: the mouse lands on whole pixels), the camera then clamped as before; cards in view
+  11 and 8, as before; no page errors.
+
 ## The Sentinel moves to the Rebels (2026-12-12, not released, both modes; Rebel expansion)
 
 - **Taylor:** "the Sentinel belongs to the Rebel faction", "no replacement AA for allies yet, the rebel one should shoot ground
