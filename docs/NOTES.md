@@ -6117,3 +6117,26 @@ evaluated; AI use. The building keeps its id `route` (saves, replays, AI, art), 
   title, LOCKED / n TAKEN), the choices across; the dossier of the selected choice on the right; narrow screens keep rank tabs (I-V).
 - AI: AI_GENERAL lists one doctrine per rank in order, then the capstones. Icons: genicons.js cases for each new id.
 - Tests: `node tools/sim/rebel-expansion.js <repo> general`. tools/sim/generals-ui.js expects the old 1/3/5 layout.
+
+## Structures only on level ground (2026-12-13, after 2026.12.12.5, not released, both modes; the server must match)
+
+Owner: "like red alert 2 and other c&c games make it so buildings can only be placed if the ground is flat. if its on a hill thats fine
+as long as its flat. we have building that add ramps and platforms if theyre built on slopes and non flat ground. i dont like that anymore."
+Taylor picked both modes.
+- world.js `levelSite(cx, cy, w, h)`: every cell corner of the footprint (the outer ones pushed out `LEVEL_M` 3 px, the footing's
+  margin) within `LEVEL_TOL` 0.5 height units of each other, at any height (hgtAt with noDig: a crater does not refuse a spot; the
+  structure fills it). 0.5 units is about 1 view px drawn (x VK x HILL_DRAW), under look.js `drawFoundation`'s 1 px and well under
+  `RAMP_DROP` 3, so a new structure never gets a footing or a door ramp. Maps without hills: always level. Naval structures skip it.
+- `canPlace` (player, computer, online orders, Tunnel Network forward spots) and `deploySpot` (MCV and Mobile Outpost unpacking)
+  both use it. Walls and gates are not checked: they follow the ground (Taylor picked "Walls follow the ground", 2026-12-13).
+- ui.js: the outline is red off level ground, and the place bar says "The ground is not level here: structures need flat ground".
+- look.js footing and ramp code stays, for structures in older saves that stand on slopes.
+- Measured (all maps, 3x3 footprints on open land): most land is exactly level (the hills' smoothstep has flat tops and floors);
+  share passing 0.5 units: Bridge 89%, City 73%, Bluffs 89%, the rolling maps 42-61%. Bases are level out to BASE_FLAT anyway.
+- ai.js `aiScanSpot`: when aiFindSpot's random tries all miss (on Copper Bluffs they often landed on the plateau slopes beside the
+  base, and a ready structure waited 40 s), a scan nearest the anchor out to `AI_SCAN_R` 18 cells, inside the wall ring first; at most
+  every `AI_SCAN_T` 3 s per type while it finds nothing (team.aiScan). Not for defences (they keep their own sites).
+- Test: `node tools/sim/level-ground.js <repo> [minutes=10] [maps]` (rules on every map, an MCV on a slope, a Hard computer-only battle
+  at full team size: no structure on a slope, every side builds). About 2 minutes a map; split the maps over processes.
+- Computer check (tools: a 10 minute Hard computer-only battle at full team size on every map, before and after): structures built
+  and time spent holding a ready structure match the old rules within run-to-run noise; no structure on a slope after.

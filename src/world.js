@@ -4561,6 +4561,7 @@ function deploySpot(u) {
       const c = idx(x, y);
       if (G.block[c] || G.bld[c] || G.ore[c] > 0 || G.resv[c] || G.terr[c] === 5) ok = false;   // (never on a bridge deck or a ford)
     }
+    if (ok && !levelSite(cx, cy, d.w, d.h)) ok = false;   // level ground only, as canPlace
     for (const e of G.entities) if (ok && e !== u && e.alive && e.kind === 'unit' && !isAirborne(e) && e.x > cx * CELL - 2 && e.x < (cx + d.w) * CELL + 2 && e.y > cy * CELL - 2 && e.y < (cy + d.h) * CELL + 2) ok = false;
     if (ok) return { cx, cy };
   }
@@ -6897,6 +6898,25 @@ function flameBurn(b, w, t, dt) {
   if (!hitT && t.alive && hostile(b.team, t.team) && !isAirborne(t)) damage(t, amt, w.wh, b, null, once);
 }
 
+// Structures stand only on level ground (owner, 2026-12-13: "like red alert 2 and other c&c games make it so buildings can only be
+// placed if the ground is flat. if its on a hill thats fine as long as its flat"; both modes): every corner of every footprint cell,
+// out to the footing's margin (look.js FOUND_M), within LEVEL_TOL of the others, at any height. The ground before craters (noDig):
+// a structure fills a crater it stands on (addBuilding). LEVEL_TOL 0.5 is about 1 view px drawn, under what look.js drawFoundation
+// shows (1) and far under a door ramp (RAMP_DROP 3), so a new structure never gets a footing or a ramp (both stay for older saves).
+// A naval structure (open water, height 0) is level anyway. No hills (G.hgt null): everywhere is level.
+const LEVEL_TOL = 0.5, LEVEL_M = 3;
+function levelSite(cx, cy, w, h) {
+  if (!G.hgt) return true;
+  let lo = Infinity, hi = -Infinity;
+  for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) {
+    const x = (cx + i) * CELL + (i === 0 ? -LEVEL_M : i === w ? LEVEL_M : 0), y = (cy + j) * CELL + (j === 0 ? -LEVEL_M : j === h ? LEVEL_M : 0);
+    const v = hgtAt(x, y, true);
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+    if (hi - lo > LEVEL_TOL) return false;
+  }
+  return true;
+}
 // How far (in cells) from one of its own structures a side may place a new one; Outposts reach further.
 const BUILD_RANGE = 6;
 function canPlace(team, type, cx, cy, gap) {
@@ -6910,6 +6930,7 @@ function canPlace(team, type, cx, cy, gap) {
     if (G.block[c] || G.bld[c] || G.ore[c] > 0 || G.resv[c] || G.wall[c] || G.terr[c] === 5) return false;   // (not on a bridge deck or a ford: a Mobile Outpost unpacked onto one, blocking the crossing)
   }
   if (d.exit) { const c = idx(cx + Math.floor(d.w / 2), cy + d.h); if (G.block[c] || G.bld[c]) return false; }
+  if (!d.water && !levelSite(cx, cy, d.w, d.h)) return false;   // level ground only (levelSite)
   const x0 = cx * CELL, y0 = cy * CELL, x1 = (cx + d.w) * CELL, y1 = (cy + d.h) * CELL;
   for (const e of G.entities) {
     if (e.alive && e.kind === 'unit' && !isAirborne(e) && e.x > x0 - 2 && e.x < x1 + 2 && e.y > y0 - 2 && e.y < y1 + 2) return false;

@@ -505,14 +505,35 @@ function aiFindSpot(team, type, at) {
     if (r === 2) return { cx, cy: cy2 };
     spare = { cx, cy: cy2 };
   }
-  if (spare || !home) return spare;
+  if (spare) return spare;
   // Inside full and nothing found outside close in: further out, clear of the ring.
-  for (let i = 0; i < 120; i++) {
+  if (home) for (let i = 0; i < 120; i++) {
     const a = Math.random() * Math.PI * 2, rad = 4 + (home.box[2] - home.box[0] + home.box[3] - home.box[1]) / 4 + i * 0.08;
     const cx = Math.round(anchor.cx + 1 + Math.cos(a) * rad - d.w / 2), cy2 = Math.round(anchor.cy + 1 + Math.sin(a) * rad - d.h / 2);
     if (ringPlace(cx, cy2) && canPlace(team, type, cx, cy2, 1)) return { cx, cy: cy2 };
   }
-  return null;
+  return guard || d.defense ? null : aiScanSpot(team, type, anchor, rings.length ? ringPlace : null);
+}
+// Structures stand only on level ground (world.js levelSite), so on a tight, hilly base (Copper Bluffs) the random tries above can all
+// land on slopes while level room is left. Then a scan, nearest the anchor first, out to AI_SCAN_R cells (inside the ring first, as
+// above); at most every AI_SCAN_T s per type while it finds nothing (team.aiScan, plain data).
+const AI_SCAN_R = 18, AI_SCAN_T = 3;
+function aiScanSpot(team, type, anchor, ringPlace) {
+  const S = team.aiScan || (team.aiScan = {});
+  if (G.t - (S[type] || -99) < AI_SCAN_T) return null;
+  const d = BUILD_DEFS[type], ax = anchor.cx + 1 - Math.floor(d.w / 2), ay = anchor.cy + 1 - Math.floor(d.h / 2);
+  let spare = null;
+  for (let r = 1; r <= AI_SCAN_R; r++) {
+    for (let oy = -r; oy <= r; oy++) for (let ox = -r; ox <= r; ox++) {
+      if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
+      const cx = ax + ox, cy = ay + oy, k = ringPlace ? ringPlace(cx, cy) : 2;
+      if (!k || (k === 1 && spare) || !canPlace(team, type, cx, cy, 1)) continue;
+      if (k === 2) return { cx, cy };
+      spare = { cx, cy };
+    }
+  }
+  if (!spare) S[type] = G.t;
+  return spare;
 }
 
 // The Tunnel Network for the computer (2026-12-12: the shared network; groups go in at home with r.go set to the forward tunnel, hurt units

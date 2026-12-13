@@ -2083,7 +2083,7 @@ function draw() {
     G.place = { type };
     select([]);
     const d = BUILD_DEFS[type];
-    ui.placeText.textContent = `${isTouch ? 'Tap' : 'Click'} ${d.water ? 'open water' : ''} near your base to place the ${d.name}`.replace('  ', ' ');
+    ui.placeText.textContent = placeHint(d);
     ui.placeOk.hidden = !isTouch;
     ui.placebar.hidden = false;
     refreshPlaceBtn();
@@ -2150,8 +2150,11 @@ function draw() {
     G.place.cx = Math.round(w.x / CELL - d.w / 2);
     G.place.cy = Math.round(w.y / CELL - d.h / 2);
     G.place.ok = canPlace(G.teams[G.me], G.place.type, G.place.cx, G.place.cy, 0);
+    // Structures stand only on level ground (world.js levelSite): say so when the slope is what refuses this spot.
+    ui.placeText.textContent = !G.place.ok && !d.water && !levelSite(G.place.cx, G.place.cy, d.w, d.h) ? 'The ground is not level here: structures need flat ground (high or low)' : placeHint(d);
     refreshPlaceBtn();
   }
+  function placeHint(d) { return `${isTouch ? 'Tap' : 'Click'} ${d.water ? 'open water' : 'level ground'} near your base to place the ${d.name}`; }
   function refreshPlaceBtn() { ui.placeOk.disabled = !(G.place && G.place.ok); }
   function confirmPlace() {
     const p = G.place;
