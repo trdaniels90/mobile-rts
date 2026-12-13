@@ -660,7 +660,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
           sim: x.steps ? { steps: x.steps, msPerStep: +(x.sim / x.steps).toFixed(2), worstStep: Math.round(x.simMax), pathMsPerStep: +(x.path / x.steps).toFixed(3), pathsFound: x.pathN } : null,
           drawCalls: x.callsN ? { avg: Math.round(x.calls / x.callsN), max: x.callsMax } : null, peaks: x.peak }));
         return {
-          build: { app: window.RH_BUILD.private, version: window.RH_BUILD.version, game: gv(() => VERSION), commit: window.RH_BUILD.commit },
+          build: { app: window.RH_BUILD.private, appVersion: window.RH_BUILD.app, version: window.RH_BUILD.version, game: gv(() => VERSION), commit: window.RH_BUILD.commit },
           machine: { os, ua, cores: d.cores, gpu: gl.renderer || 'no WebGL', gpuVendor: gl.vendor, graphicsApi: gl.v ? 'WebGL ' + gl.v + (/Direct3D11|D3D11/i.test(gl.renderer || '') ? ' (ANGLE, Direct3D 11)' : /Vulkan/i.test(gl.renderer || '') ? ' (ANGLE, Vulkan)' : '') : 'none',
             hardwareAcceleration: gl.renderer ? (soft ? 'NO (software rendering)' : 'yes') : 'unknown', screen: d.screen, viewport: [innerWidth, innerHeight], dpr: devicePixelRatio || 1,
             renderScale: gv(() => (GLR.on ? GLR.rs : '2D')), canvas: gv(() => { const c = document.getElementById('game'); return [c.width, c.height]; }),
@@ -786,7 +786,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         if (B.private) {
           saaWrap();
           const c = document.getElementById('game'), gl = SAA.gl || (SAA.gl = (D.device() || {}).gl || {}), live = typeof GLR === 'object' && GLR.on;
-          lines.unshift(`${B.private} ${B.version || (typeof VERSION === 'string' ? VERSION : '')} ${B.commit || ''}`);
+          lines.unshift(`${B.private} ${B.app ? 'app ' + B.app + ' ' : ''}game ${B.version || (typeof VERSION === 'string' ? VERSION : '')} ${(B.commit || '').slice(0, 8)}`);
           lines.push(`${String(gl.renderer || 'no WebGL').slice(0, 70)}${live === false ? ' (2D)' : ''}`);
           lines.push(`window ${innerWidth}x${innerHeight} dpr ${(devicePixelRatio || 1).toFixed(2)} frame ${c ? c.width + 'x' + c.height : '?'} zoom ${typeof __ps === 'object' && __ps.cam ? __ps.cam.z.toFixed(2) : '?'}`);
           const SM = D.sim; if (SM && SM.steps) lines.push(`sim ${(SM.all / SM.steps).toFixed(2)} ms a step, worst ${SM.max.toFixed(1)}`);
