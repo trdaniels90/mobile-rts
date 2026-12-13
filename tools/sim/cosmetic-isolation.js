@@ -61,6 +61,9 @@ const PAGE = () => {
     rebels: () => { I.world('lake', 'rebels', [{ faction: 'rebels', ally: 0 }, { faction: 'soviets', ally: 1 }]); const f = I.field(); const a = I.put('militia', 0, 20, f, -110, -20).concat(I.put('scrapjaw', 0, 6, f, -120, 40), I.put('mortar', 0, 4, f, -160, 0)), b = I.put('rifle', 1, 16, f, 70, -20).concat(I.put('htank', 1, 6, f, 80, 40)); commandAttackMove(a, f.x + 80, f.y); commandAttackMove(b, f.x - 80, f.y); },
   };
   I.run = (name, level, sec) => {
+    // (a scenario can end the battle: one side wiped out. The game's end-of-battle screen is not part of what is measured, and its
+    // delayed part ran after the next scenario had reset the world and threw. The battle itself is still compared to its last second.)
+    hooks.gameOver = () => {};
     const sp = document.getElementById('splash'); if (sp) sp.remove();
     document.getElementById('menu').hidden = true;
     amSetLevel(level === 'cycle' ? CYCLE[0] : level); if (typeof cosReset === 'function') cosReset();
