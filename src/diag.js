@@ -643,7 +643,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         const c = gv(() => GLR.calls); if (c != null) { w.calls += c; w.callsN++; if (c > w.callsMax) w.callsMax = c; }
         if (typeof G === 'object' && G) {
           const P = w.peak, mx = (n, v) => { if (v > P[n]) P[n] = v; };
-          mx('units', (G.units || []).length); mx('effects', (G.effects || []).length); mx('marks', (G.marks || []).length); mx('projectiles', (G.projectiles || G.proj || []).length);
+          let un = 0; for (const e of G.entities || []) if (e.alive && e.kind === 'unit') un++; mx('units', un); mx('effects', (G.effects || []).length); mx('marks', (G.marks || []).length); mx('projectiles', (G.projectiles || []).length);
           let a = 0, sc = 0; for (const x of G.aftermath || []) { a++; if (x.k === 'scar' || x.k === 'pit') sc++; } mx('aftermath', a); mx('scars', sc);
         }
       }, 1000);

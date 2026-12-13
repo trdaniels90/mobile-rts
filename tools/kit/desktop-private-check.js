@@ -59,7 +59,7 @@ async function battle(p, mine, theirs, map) {
   await s.p.screenshot({ path: path.join(out, '2-bluffs-battle.png') });
   // 2a. private-app defaults, hidden online parts, blocked navigation, and the diagnostics export (Round 4)
   const def = await s.p.evaluate(() => ({ effects: amLevel, mouse: localStorage.getItem('rh-mouse') === 'legacy' ? 'legacy' : 'modern', autoDispatch: !!G.teams[G.me].auto, renderScale: typeof GLR === 'object' && GLR.on ? GLR.rs : '2D', hdK: typeof HD === 'object' ? HD.K : null,
-    stances: [...new Set(G.units.filter((u) => u.side === G.me).map((u) => u.cstance || 'guard'))], build: window.RH_BUILD,
+    stances: [...new Set(G.entities.filter((u) => u.alive && u.kind === 'unit' && u.team === G.me).map((u) => u.cstance || 'guard'))], build: window.RH_BUILD,
     online: ['onlineBtn', 'boardBtn', 'profileBtn', 'communityBtn'].map((id) => { const e = document.getElementById(id); return e ? getComputedStyle(e).display : 'absent'; }) }));
   ok('defaults: Standard effects, modern mouse, Auto Dispatch off, guard stance', def.effects === 'standard' && def.mouse === 'modern' && !def.autoDispatch && def.stances.every((x) => x === 'guard'), def);
   ok('online, leaderboard, profile and community hidden', def.online.every((d) => d === 'none' || d === 'absent'), def.online);
