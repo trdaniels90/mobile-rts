@@ -83,7 +83,7 @@ All of it on this candidate's final code, in this cloud container (Node 22, head
    ground changing in an area it has not uncovered once it gets there; nothing is shown while it is covered.
 3. Phones: STOP still releases to automatic management (there is no Release button on touch).
 4. Aircraft: Stop returns them to their pad as automatic units, as before.
-5. Weapon scars are items drawn each frame now, not paint: up to 360 more small pictures on screen in the worst case.
+5. Deaths and weapon scars are items drawn each frame now, not paint baked into the ground: up to 360 more small pictures for scars alone. Measured: about twice the draw calls of upstream in the five-minute battle (106 against 54 on average), and the lowest software-rendered frame rate of the three at 250 units (4.1 against 4.5 and 4.8 fps). See `PERFORMANCE.md`.
 6. At Low fewer weapon scars are kept than at High, and at "off" (tests only) none: the ground looks different between
    settings. Gameplay state is identical (the isolation proof).
 7. A unit list containing a dead unit is accepted and the dead unit dropped; a list with a repeat is refused whole.
