@@ -29,6 +29,16 @@ let hooks = { eva() {}, evaFor() {}, cashFor() {}, gameOver() {}, sfx() {}, shak
 // same `ally` fight together and share what they have uncovered (their G.fog entries are one array).
 // Without it: the classic 1 v 1, this device's side (me) against the computer (or, pvp, a person).
 // empty: the map explorer (ui.js startExplore): no starting bases or units, and no battle to win or lose (G.explore).
+// Each side's escort at the start of a battle (owner's pick, 2026-12-13: 4 riflemen and 2 tanks), and the old start with the
+// Construction Yard already standing, which the tests in tools/sim were written for: START_BUILT in a headless context
+// (server/headless.js: on unless the server asks otherwise), a page opened from a file (no player's copy is: the
+// Windows app is app://), or ?start=built in the address. ?start=mcv gives the real start on a file page.
+const START_FORCE = { inf: 4, tanks: 2, allies: ['rifle', 'mtank'], soviets: ['rifle', 'htank'], rebels: ['militia', 'scrapjaw'] };
+const BUILT_START = (() => {
+  if (typeof START_BUILT !== 'undefined') return !!START_BUILT;
+  const q = (typeof location !== 'undefined' && location.search) || '';
+  return /[?&]start=built\b/.test(q) || (typeof location !== 'undefined' && location.protocol === 'file:' && !/[?&]start=mcv\b/.test(q));
+})();
 function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId = DEFAULT_MAP, sides = null, empty = false) {
   seed = seed || (Math.random() * 1e9) | 0;
   mapId = validMap(mapId);
@@ -104,14 +114,20 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
 
   if (empty) { G.explore = true; for (const t of G.teams) t.isAI = false; }
   else for (const team of G.teams) {
-    const b = addBuilding('cy', team, team.start.cx - 1, team.start.cy - 1);
-    b.buildT = 1;
+    // The start, as in C&C (owner, 2026-12-13, both modes): a person's side begins with a Mobile Construction Yard to drive
+    // and DEPLOY where they like; a computer unpacks its own on the spot. Every side has an escort of START_FORCE.
+    const sx = (team.start.cx + 0.5) * CELL, sy = (team.start.cy + 0.5) * CELL;
     const a = Math.atan2(MID - team.start.cy, MID - team.start.cx);   // out toward the middle
-    for (let i = 0; i < 3; i++) {
-      const fwd = 56, side = (i - 1) * 18;
-      const u = addUnit(team.faction === 'rebels' ? 'militia' : 'rifle', team, b.x + Math.cos(a) * fwd - Math.sin(a) * side, b.y + Math.sin(a) * fwd + Math.cos(a) * side);
-      setGuard(u);
+    if (team.isAI || BUILT_START) addBuilding('cy', team, team.start.cx - 1, team.start.cy - 1).buildT = 1;
+    else {
+      const m = addUnit('mcv', team, sx, sy);
+      m.face = m.tface = a;
+      if (team.id === G.me && !G.remote) G.selection = [m];   // selected, so DEPLOY is on screen from the first moment
     }
+    const out = (type, fwd, side) => { const u = addUnit(type, team, sx + Math.cos(a) * fwd - Math.sin(a) * side, sy + Math.sin(a) * fwd + Math.cos(a) * side); u.face = u.tface = a; setGuard(u); };
+    const f = START_FORCE[team.faction] || START_FORCE.allies;
+    for (let i = 0; i < START_FORCE.inf; i++) out(f[0], 76, (i - (START_FORCE.inf - 1) / 2) * 18);
+    for (let i = 0; i < START_FORCE.tanks; i++) out(f[1], 108, (i - (START_FORCE.tanks - 1) / 2) * 44);
   }
   updatePower();
   revealAround();

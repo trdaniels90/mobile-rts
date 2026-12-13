@@ -233,7 +233,7 @@ const across = (f, cur) => (f === 'rebels' ? (cur && cur !== 'rebels' ? cur : 'a
 // ---------------------------------------------------------------------------
 // A room: seats (index 0 is the leader, who picks the battle and map), slots, and a battle once started.
 function makeRoom(code) {
-  const ctx = headless.load();
+  const ctx = headless.load({ mcvStart: true });
   const run = (s) => vm.runInContext(s, ctx);
   run(`for (const [t, v] of Object.entries(${DMG_SPOTS})) { const s = v.s; s.maxZ = v.maxZ; dmgSpotCache.set(t, s); } 0`);
   const NetCore = ctx.get('NetCore');

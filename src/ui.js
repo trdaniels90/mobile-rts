@@ -2430,7 +2430,7 @@ function draw() {
       else if (Keys.NEW && (aimSpan || aimDrop || aimMove)) { aimSpan = null; aimDrop = null; setAimMove(false); selSig = ''; }
       else if (G.place) endPlace(); else select([]);
     }
-    else if (act === 'home') { const cy = G.entities.find((b) => b.team === G.me && b.type === 'cy') || buildingsOf(G.me)[0]; if (cy) centerOn(cy.x, cy.y); }
+    else if (act === 'home') { const cy = G.entities.find((b) => b.team === G.me && b.type === 'cy') || buildingsOf(G.me)[0] || mcvsOf(G.me)[0]; if (cy) centerOn(cy.x, cy.y); }
     else if (act === 'pause') { e.preventDefault(); togglePause(); }
     else if (act === 'speed') { e.preventDefault(); const o = ['slow', 'normal', 'fast']; panPref = o[(o.indexOf(panPref) + 1) % 3]; try { localStorage.setItem('rh-pan-speed', panPref); } catch (_) {} }
     else if (act === 'testFight' && PC_PROTO) { e.preventDefault(); testFight(); }
@@ -2622,7 +2622,7 @@ function draw() {
     for (const p of [...new Set(veh.map((k) => UNIT_DEFS[k].producer))]) out.push('hd:' + ((BUILD_DEFS[p] && nameOf(p, team.faction)) || p), ...veh.filter((k) => UNIT_DEFS[k].producer === p));
     return out;
   }
-  const tabEmpty = (team, t) => (t === 'infantry' ? 'Build a Barracks' : t === 'vehicles' ? 'Build a War Factory' : hasBuilt(team, 'cy') ? 'Nothing to build yet' : 'Construction Yard lost');
+  const tabEmpty = (team, t) => (t === 'infantry' ? 'Build a Barracks' : t === 'vehicles' ? 'Build a War Factory' : hasBuilt(team, 'cy') ? 'Nothing to build yet' : mcvsOf(team.id).length ? 'Deploy your Construction Yard' : 'Construction Yard lost');
   // A tab's queue: '' (idle), 'busy', 'hold' or 'ready' (a structure to place), and its progress.
   function tabState(team, t) {
     if (t === 'build' || t === 'defense') {

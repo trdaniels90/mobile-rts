@@ -6140,3 +6140,21 @@ Taylor picked both modes.
   at full team size: no structure on a slope, every side builds). About 2 minutes a map; split the maps over processes.
 - Computer check (tools: a 10 minute Hard computer-only battle at full team size on every map, before and after): structures built
   and time spent holding a ready structure match the old rules within run-to-run noise; no structure on a slope after.
+
+## C&C-style start: a Mobile Construction Yard and an escort (2026-12-13, not released, both modes; the server must be redeployed)
+
+Owner: "game starts are more like C&C your construction yard starts unpacked and youre able to move it around and deploy it
+where you want. you also start with some basic riflemen and tanks". Picks: normal game, both modes, 4 riflemen + 2 tanks.
+
+- world.js `newWorld`: a person's side starts with an `mcv` on its start cell (selected on this device, so DEPLOY shows at
+  once; deployed where it stands it lands on the old yard's cells). A computer side gets its yard built on the spot, as
+  before, so the AI's opening is unchanged.
+- Every side (people and computers) gets `START_FORCE`: 4 infantry (`rifle`; rebels `militia`) and 2 tanks (allies `mtank`,
+  soviets `htank`, rebels `scrapjaw`), on guard out toward the middle of the map. Before: 3 riflemen.
+- Nothing else changed: a side with only an MCV is already "in the fight" (`inTheFight`), and DEPLOY is the existing
+  `deployFob` (an online guest's order goes through netcore).
+- The old start (yard standing) is kept for the tests in `tools/sim`, which were written for it: `BUILT_START` is on in a
+  headless context (`server/headless.js` `START_BUILT`; the server loads with `{ mcvStart: true }`), on a page opened from a
+  file, and with `?start=built`. A test of the real start: `headless.load({ mcvStart: true })` or `index.html?start=mcv`.
+- Checked: headless, all three factions on three seeds (deploys on the old yard cells, nobody is out while the MCV waits,
+  the computer builds on); in the browser, a skirmish starts with the MCV selected and DEPLOY builds the yard.
