@@ -591,7 +591,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
       const W = {}, changes = [], orders = [], up = { n: 0, ms: 0, max: 0, over2: 0, over8: 0 };
       const started = Date.now();
       const gv = (f) => { try { return f(); } catch (_) { return undefined; } };
-      const keyOf = () => 'effects ' + gv(() => amLevel) + ' | scale ' + gv(() => (GLR.on ? GLR.rs : '2D')) + ' | ' + innerWidth + 'x' + innerHeight;
+      const keyOf = () => typeof amLevel !== 'string' ? 'loading' : 'effects ' + gv(() => amLevel) + ' | scale ' + gv(() => (GLR.on ? GLR.rs : '2D')) + ' | ' + innerWidth + 'x' + innerHeight;
       const win = (k) => W[k] || (W[k] = { key: k, from: new Date().toISOString(), seconds: 0, frames: 0, sum: 0, bins: new Uint32Array(256), worst: [], stalls: 0,
         gfr: 0, upd: 0, updMax: 0, drw: 0, drwMax: 0, steps: 0, sim: 0, simMax: 0, path: 0, pathN: 0, calls: 0, callsN: 0, callsMax: 0,
         peak: { units: 0, effects: 0, aftermath: 0, scars: 0, marks: 0, projectiles: 0 } });
@@ -636,9 +636,9 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         wrapSaa();
         w.seconds++;
         const k = keyOf();
-        if (k !== cur) { simTake(false); changes.push({ at: new Date().toISOString(), gameTime: gv(() => Math.round(G.t)), setting: 'window', from: cur, to: k }); event('pc-window', k); cur = k; w = win(k); }
+        if (k !== cur) { simTake(false); if (cur !== 'loading') changes.push({ at: new Date().toISOString(), gameTime: gv(() => Math.round(G.t)), setting: 'window', from: cur, to: k }); event('pc-window', k); cur = k; w = win(k); }
         const o = other();
-        for (const n in o) if (o[n] !== last[n]) { changes.push({ at: new Date().toISOString(), gameTime: gv(() => Math.round(G.t)), setting: n, from: last[n], to: o[n] }); event('pc-setting', n + ' ' + o[n]); }
+        for (const n in o) if (o[n] !== last[n] && last[n] !== undefined && o[n] !== undefined) { changes.push({ at: new Date().toISOString(), gameTime: gv(() => Math.round(G.t)), setting: n, from: last[n], to: o[n] }); event('pc-setting', n + ' ' + o[n]); }
         last = o;
         const c = gv(() => GLR.calls); if (c != null) { w.calls += c; w.callsN++; if (c > w.callsMax) w.callsMax = c; }
         if (typeof G === 'object' && G) {
@@ -653,7 +653,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         const ua = navigator.userAgent, d = gv(() => device()) || {}, gl = d.gl || {};
         const os = /Windows NT 10\.0/.test(ua) ? 'Windows 10 or 11' : (/Windows NT [\d.]+/.exec(ua) || /Mac OS X [\d_]+/.exec(ua) || /Linux[^;)]*/.exec(ua) || ['?'])[0];
         const soft = /swiftshader|llvmpipe|basic render|software/i.test(gl.renderer || '');
-        const windows = Object.values(W).filter((x) => x.frames).map((x) => ({ setting: x.key, firstSeen: x.from, seconds: x.seconds, frames: x.frames,
+        const windows = Object.values(W).filter((x) => x.frames && x.key !== 'loading').map((x) => ({ setting: x.key, firstSeen: x.from, seconds: x.seconds, frames: x.frames,
           avgFps: +(x.frames / Math.max(0.001, x.sum / 1000)).toFixed(1), frameMs: { mean: +(x.sum / x.frames).toFixed(2), p50: pct(x.bins, x.frames, 0.5), p95: pct(x.bins, x.frames, 0.95), p99: pct(x.bins, x.frames, 0.99) },
           worstFrames: x.worst, stallsOver250ms: x.stalls, over33ms: x.bins.slice(34).reduce((a, b) => a + b, 0),
           gameFrame: x.gfr ? { updateMs: +(x.upd / x.gfr).toFixed(2), updateMax: Math.round(x.updMax), drawMs: +(x.drw / x.gfr).toFixed(2), drawMax: Math.round(x.drwMax) } : null,

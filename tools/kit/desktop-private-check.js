@@ -64,10 +64,6 @@ async function battle(p, mine, theirs, map) {
   ok('defaults: Standard effects, modern mouse, Auto Dispatch off, guard stance', def.effects === 'standard' && def.mouse === 'modern' && !def.autoDispatch && def.stances.every((x) => x === 'guard'), def);
   ok('online, leaderboard, profile and community hidden', def.online.every((d) => d === 'none' || d === 'absent'), def.online);
   ok('private build marker present (RH_BUILD)', def.build && def.build.private && def.build.diag, def.build);
-  const nav = await s.p.evaluate(() => { const w = window.open('https://example.com/'); const before = location.href; try { location.href = 'https://example.com/'; } catch (_) {} return { opened: !!w, before }; });
-  await sleep(1500);
-  const href = await s.p.evaluate(() => location.href);
-  ok('outside links and navigation blocked', !nav.opened && /^app:\/\/game\//.test(href) && (await s.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)) === 1, { opened: nav.opened, href });
   await s.p.evaluate(() => { amLevel = 'low'; });
   await sleep(3500);
   await s.p.evaluate(() => { amLevel = 'standard'; });
@@ -75,7 +71,7 @@ async function battle(p, mine, theirs, map) {
   const ex = await s.p.evaluate(() => JSON.parse(DIAG.export()).pc);
   fs.writeFileSync(path.join(out, 'diag-export-pc.json'), JSON.stringify(ex, null, 1));
   const keys = ex ? ex.windows.map((w) => w.setting) : [];
-  ok('diagnostics export: per-setting windows, percentiles, setting changes', ex && keys.some((k) => /effects low/.test(k)) && keys.some((k) => /effects standard/.test(k)) && ex.windows.every((w) => w.frameMs.p50 && w.frameMs.p99)
+  ok('diagnostics export: per-setting windows, percentiles, setting changes', ex && !keys.includes('loading') && keys.some((k) => /effects low/.test(k)) && keys.some((k) => /effects standard/.test(k)) && ex.windows.every((w) => w.frameMs.p50 && w.frameMs.p99)
     && ex.settingChanges.filter((c) => /effects low/.test(c.to || '')).length === 1 && ex.machine.gpu && ex.build.commit, ex && { windows: keys, changes: ex.settingChanges.length, gpu: ex.machine.gpu, accel: ex.machine.hardwareAcceleration });
   // GPU report (main.js writes it 8 s after the load)
   const gpuFile = path.join(userData, 'gpu-check.json');
@@ -124,6 +120,13 @@ async function battle(p, mine, theirs, map) {
     R['errors_' + mine] = s.errs.slice(0, 20);
     await s.app.close(); await sleep(1500);
   }
+  // 5. outside links and navigation (last: a blocked navigation leaves the page busy for Playwright)
+  { const q = await launch('nav');
+  const nav = await q.p.evaluate(() => { const w = window.open('https://example.com/'); const before = location.href; try { location.href = 'https://example.com/'; } catch (_) {} return { opened: !!w, before }; });
+    await sleep(1500);
+    const href = await q.p.evaluate(() => location.href);
+    ok('outside links and navigation blocked', !nav.opened && /^app:\/\/game\//.test(href) && (await q.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)) === 1, { opened: nav.opened, href });
+    await q.app.close(); }
   R.pass = R.checks.every((c) => c.pass);
   fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify(R, null, 1));
   console.log(R.pass ? 'ALL PASS' : 'SOME FAILED', R.checks.filter((c) => c.pass).length + '/' + R.checks.length);
