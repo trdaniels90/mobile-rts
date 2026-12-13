@@ -6020,6 +6020,16 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
   mapped on it (`radarBox()`); before, the bitmap was sized to the border box and squeezed into the content box (a little
   non-uniform) while clicks used the border box. Touch screens keep the border box (unchanged; checked on an iPhone 13 and an iPad
   Mini: same size, backing and tap result as before).
+- **Final pass (owner, 2026-12-13):** marker rule kept (`Math.max(1, Math.round(2.4 * bs))`, 2 backing px at 100%), with
+  `bs` from the content box. Clicks, drags and chat pings: the pointer's place in the content box (CSS px) is turned into backing
+  px and handed to `radarWorld` with `radar.width` x `radar.height` (`radarAt`), the same numbers the drawing uses; touch
+  screens keep their CSS-px path. A new backing size (`layout`, e.g. the automatic resolution) is redrawn from the new geometry
+  at once (`radarFresh`), so the stretched copy is never painted; the 0.2 s rhythm restarts from there. Drawing order: map,
+  rim, camera rectangle, all unit edges, all unit colours, chat pings. Test hook `__ps.forceRes(k)` (as autoRes sets a step).
+  Measured (1280x720 and 1280x600 at 100%, 1280x720 at 125% and 150%): the four tips, the centre and the bridge, and an
+  Alt+click ping, ask for the aimed world point exactly (0 px); resolution forced 1.5 -> 1.25 -> 1 during a drag: the radar
+  redrawn in the same task (no blank frame), a unit's marker still within 0.01 CSS px, the requested point within 3 world px
+  (the backing sizes are whole pixels); 11 and 8 cards; iPhone 13 and iPad Mini unchanged.
 - **Preview `?radar=shapes`** (not the default): soldiers 2 x 2 CSS px, other units 3 x 2. Compared with the same scene
   (two groups at the bridge, three soldiers and a tank on the east bank), it made the small group no easier to spot (smaller at
   125% and 150%, the same at 100%); kept as a switch until the owner decides.
