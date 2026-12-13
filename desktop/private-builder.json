@@ -4,7 +4,8 @@
   "extraMetadata": {
     "name": "red-horizon-rebels-test",
     "productName": "Red Horizon Rebels Test",
-    "version": "2026.1204.1"
+    "version": "2026.1204.1",
+    "rhPrivate": "rebels-test"
   },
   "files": [
     "main.js",

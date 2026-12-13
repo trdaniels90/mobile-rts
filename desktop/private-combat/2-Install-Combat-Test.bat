@@ -3,7 +3,7 @@ rem Installs the private Red Horizon Combat Test app beside the existing Red Hor
 rem unpacks the zip next to this file into %LOCALAPPDATA%\Programs\Red Horizon Combat Test and adds Desktop and Start menu shortcuts.
 rem Its saves go to %APPDATA%\Red Horizon Combat Test. It never updates itself and never goes online.
 setlocal
-set ZIP=%~dp0RedHorizonCombatTest-2026.1213.3-x64.zip
+set ZIP=%~dp0RedHorizonCombatTest-2026.1213.4-x64.zip
 set DEST=%LOCALAPPDATA%\Programs\Red Horizon Combat Test
 if not exist "%ZIP%" ( echo Cannot find "%ZIP%". Keep this file in the same folder as the zip. & pause & exit /b 1 )
 tasklist /FI "IMAGENAME eq Red Horizon Combat Test.exe" | find /I "Red Horizon Combat Test.exe" >nul && ( echo Close Red Horizon Combat Test first. & pause & exit /b 1 )

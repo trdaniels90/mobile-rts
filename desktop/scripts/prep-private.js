@@ -14,11 +14,13 @@ fs.writeFileSync(path.join(out, 'private-build.json'), JSON.stringify({ label, t
 // Optional: `--diag` turns the game's own diagnostics on in this private copy (src/diag.js: the DIAG button and its readout;
 // nothing is uploaded, the app is offline), `--pctest` the PC test switches, `--commit=<id>` is shown on the readout.
 const opt = process.argv.slice(3), commit = (opt.find((a) => a.startsWith('--commit=')) || '').slice(9);
-if (opt.includes('--diag') || opt.includes('--pctest')) {
+{   // (every private copy: its build details for the page, and the online-only menu items hidden)
   const build = { private: label, version: v.game, commit, diag: opt.includes('--diag'), pctest: opt.includes('--pctest') };
   fs.writeFileSync(path.join(out, 'private-build.js'), 'window.RH_BUILD = ' + JSON.stringify(build) + ';\n');
   const page = path.join(out, 'index.html'), html = fs.readFileSync(page, 'utf8'), tag = '<script src="src/diag.js"></script>';
   if (!html.includes(tag)) throw new Error('index.html: the diag.js script tag was not found');
-  fs.writeFileSync(page, html.replace(tag, '<script src="private-build.js"></script>\n' + tag));
+  // (offline: what needs the internet is not offered: online play, leaderboard, profile and sign-in, the community site)
+  const hide = '<style>#onlineBtn,#boardBtn,#profileBtn,#communityBtn{display:none!important}</style>';
+  fs.writeFileSync(page, html.replace(tag, '<script src="private-build.js"></script>\n' + hide + '\n' + tag));
 }
 console.log('private game copied:', label, 'app version', version, 'folders', DIRS.filter((d) => fs.existsSync(path.join(out, d))).length);
