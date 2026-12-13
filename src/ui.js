@@ -200,6 +200,7 @@
   function radarAt(e) {
     const r = radarBox();
     if (isTouch) return radarWorld(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
+    if (r.width < 2 || r.height < 2) return null;   // (no room: the radar collapsed, e.g. in the middle of a drag; nothing happens)
     return radarWorld((e.clientX - r.left) * radar.width / r.width, (e.clientY - r.top) * radar.height / r.height, radar.width, radar.height);
   }
   // Phones (and computers, PC_STEPS): the drawing resolution follows how smoothly the battle runs (owner, 2026-11-21: "Do the automatic resolution on
@@ -2552,12 +2553,14 @@ function draw() {
   let radarDrag = false, radarAim = null;
   function radarJump(e) {
     if (!radarOn()) return;
-    radarAim = radarAt(e);   // (before the camera's clamp: test hook)
-    centerOn(...radarAim);
+    const at = radarAt(e);
+    if (!at) return;
+    radarAim = at;   // (before the camera's clamp: test hook)
+    centerOn(...at);
   }
   radar.addEventListener('pointerdown', (e) => {
     if (G && radarOn() && (Chat.armed || (e.altKey && Chat.canPing))) {   // a ping on the radar (chat.js)
-      e.preventDefault(); Chat.ping(...radarAt(e)); return;
+      e.preventDefault(); const at = radarAt(e); if (at) Chat.ping(...at); return;
     }
     e.preventDefault(); radarDrag = true; try { radar.setPointerCapture(e.pointerId); } catch (_) {} radarJump(e); });
   radar.addEventListener('pointermove', (e) => { if (radarDrag) radarJump(e); });

@@ -6036,6 +6036,14 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
   the radar hidden -> resized -> shown, the fold button on a computer; no errors, no stale size, no blank radar. The test scenes
   before this check spawned no tanks (a War Factory's vehicles wait for its door, which never opens while paused): the
   formations were soldiers only. Tanks are now spawned through the factory (`spawnUnit(team, type, factory)`).
+- **Input guard (2026-12-13):** on a computer `radarAt` returns null when the content box is under 2 CSS px either way;
+  `radarJump` and the Alt+click ping then do nothing (a radar collapsed mid-drag cannot move the camera or ping). Smoke test
+  (headless Chromium, not Windows): fullscreen (a real request, and a 1280x800 screen emulated), Ctrl zoom 125% / 80% / reset,
+  a 150% monitor emulated by a scale change alone, spectating, a replay: backing store, projection, a click on the bridge.
+  Found, not changed: (1) a scale change with no change of CSS size (another monitor) fires no resize here, so neither the radar
+  nor the battlefield canvas re-sizes until the next resize (no listener on devicePixelRatio); (2) on a computer, spectating and
+  replays squeeze the sidebar's radar to about 16 CSS px (the square radar in the narrow spectator column), already so on
+  4f68225, before the radar work.
 - **Preview `?radar=shapes`** (not the default): soldiers 2 x 2 CSS px, other units 3 x 2. Compared with the same scene
   (two groups at the bridge, three soldiers and a tank on the east bank), it made the small group no easier to spot (smaller at
   125% and 150%, the same at 100%); kept as a switch until the owner decides.
