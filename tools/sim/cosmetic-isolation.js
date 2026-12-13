@@ -80,7 +80,7 @@ const PAGE = () => {
   let names = null;
   for (const level of LEVELS) {
     const p = await b.newPage({ viewport: { width: 1000, height: 700 } });
-    const errs = []; p.on('pageerror', (e) => errs.push(e.message + (process.env.STACK ? ' ' + String(e.stack).split('\n').slice(1, 5).join(' ') : '')));
+    const errs = []; p.on('pageerror', (e) => errs.push(e.message + ' ' + String(e.stack).split('\n').slice(1, 4).join(' ')));
     await p.goto('file://' + root + '/index.html');
     await p.waitForFunction(() => window.__ps && __ps.startGame, null, { timeout: 60000 });
     await p.addScriptTag({ content: CANON_SRC.replace(/\n0$/, '\n') + ';var CYCLE = ' + JSON.stringify(CYCLE) + ';' });
@@ -105,7 +105,7 @@ const PAGE = () => {
     ok = ok && good;
     console.log(`${good ? 'ok  ' : 'BAD '} ${n}: ${SEC} checkpoints x ${Object.keys(ref.sums[SEC - 1]).length} sections of state ${good ? 'identical at off, low, standard, high and cycling' : 'DIFFER'}; lost ${ref.lost.join(' + ')}; game draws ${ref.draws}; aftermath items ${LEVELS.map((l) => res[n][l].aftermath).join(' / ')}; effects at most ${LEVELS.map((l) => res[n][l].fx).join(' / ')}; marks ${LEVELS.map((l) => res[n][l].marks).join(' / ')}; trees burnt ${ref.treesBurnt}${ref.note ? '; ' + ref.note : ''}`);
     for (const b of bad) console.log('     ' + b);
-    for (const l of LEVELS) if (res[n][l].errs) console.log('     errors at ' + l + ': ' + res[n][l].errs.slice(0, 2).join(' | '));
+    for (const l of LEVELS) if (res[n][l].errs) console.log('     errors at ' + l + ': ' + res[n][l].errs.slice(0, 2).join(' | ').slice(0, 900));
   }
   console.log('sections compared: ' + Object.keys(res[names[0]].off.sums[SEC - 1]).sort().join(' '));
   console.log(JSON.stringify(Object.fromEntries(names.map((n) => [n, Object.fromEntries(LEVELS.map((l) => [l, { last: Object.values(res[n][l].sums[SEC - 1]).join('').length, draws: res[n][l].draws, lost: res[n][l].lost, am: res[n][l].am, marks: res[n][l].marks }]))]))));

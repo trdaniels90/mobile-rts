@@ -12,7 +12,8 @@ const os = require('os');
 const [exe, out] = process.argv.slice(2);
 if (!exe || !out) { console.log('usage: node desktop-private-check.js <app exe> <out dir>'); process.exit(2); }
 fs.mkdirSync(out, { recursive: true });
-const userData = process.platform === 'win32' ? path.join(process.env.APPDATA, 'Red Horizon Rebels Test') : path.join(os.homedir(), '.config', 'Red Horizon Rebels Test');
+const APP_NAME = process.env.APP_NAME || 'Red Horizon Rebels Test';   // (another private app: APP_NAME="Red Horizon Combat Test")
+const userData = process.platform === 'win32' ? path.join(process.env.APPDATA, APP_NAME) : path.join(os.homedir(), '.config', APP_NAME);
 const R = { userData, checks: [] };
 const ok = (name, pass, info) => { R.checks.push({ name, pass: !!pass, info }); console.log((pass ? 'PASS ' : 'FAIL ') + name + (info !== undefined ? '  ' + JSON.stringify(info) : '')); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -44,7 +45,7 @@ async function battle(p, mine, theirs, map) {
   // 1. first start: menu, offline, GPU report
   let s = await launch('first');
   ok('starts to the main menu', s.menu);
-  ok('window title', /Rebels Test/.test(await s.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle())), await s.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle()));
+  ok('window title', new RegExp(APP_NAME.replace(/^Red Horizon /, '')).test(await s.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle())), await s.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle()));
   const net = await s.p.evaluate(async () => { const r = {}; for (const u of ['https://example.com/', 'https://yorrgemlhoxbxvyvzcwe.supabase.co/rest/v1/']) { try { await fetch(u, { cache: 'no-store' }); r[u] = 'reached'; } catch (e) { r[u] = 'blocked'; } } return r; });
   ok('offline: outside requests blocked', Object.values(net).every((v) => v === 'blocked'), net);
   await s.p.screenshot({ path: path.join(out, '1-menu.png') });
