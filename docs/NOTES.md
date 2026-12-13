@@ -6166,9 +6166,16 @@ Taylor picked both modes.
 Owner: "game starts are more like C&C your construction yard starts unpacked and youre able to move it around and deploy it
 where you want. you also start with some basic riflemen and tanks". Picks: normal game, both modes, 4 riflemen + 2 tanks.
 
-- world.js `newWorld`: a person's side starts with an `mcv` on its start cell (selected on this device, so DEPLOY shows at
-  once; deployed where it stands it lands on the old yard's cells). A computer side gets its yard built on the spot, as
-  before, so the AI's opening is unchanged.
+- world.js `newWorld`: every side starts with an `mcv` on its start cell. A person's is selected on this device, so DEPLOY
+  shows at once (deployed where it stands, it lands on the old yard's cells).
+- **Computers move by personality** (owner, 2026-12-13, both modes; ai.js `aiOpening`, `aiOpeningSite`): the MCV has
+  `opening` set, and drives to open, level ground within `OPEN_R` (6) cells before it unpacks. Rusher: forward toward the
+  nearest enemy start (at least 3 cells). Turtle: higher ground if any is in reach (start areas are flat, so in practice
+  never), else back 3+ cells away from the nearest enemy start. Raider: 2+ cells closer to its nearest ore field (staying 3
+  cells off it). Balanced and every Easy computer (no planner, no personality): where it stands. Past `OPEN_MAX` (15 s) or
+  stuck, it unpacks wherever it got to; if it cannot, it carries on as a rebuilding MCV (back to its start). After it
+  unpacks, `team.start` moves to the yard, so the base is planned around it. Measured (Hard, 2 game minutes, all 12 maps):
+  rushers, turtles and raiders move 4 to 7 cells and unpack 3 to 5 seconds in; none failed.
 - Every side (people and computers) gets `START_FORCE`: 4 infantry (`rifle`; rebels `militia`) and 2 tanks (allies `mtank`,
   soviets `htank`, rebels `scrapjaw`), on guard out toward the middle of the map. Before: 3 riflemen.
 - Nothing else changed: a side with only an MCV is already "in the fight" (`inTheFight`), and DEPLOY is the existing

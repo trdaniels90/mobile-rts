@@ -115,14 +115,15 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
   if (empty) { G.explore = true; for (const t of G.teams) t.isAI = false; }
   else for (const team of G.teams) {
     // The start, as in C&C (owner, 2026-12-13, both modes): a person's side begins with a Mobile Construction Yard to drive
-    // and DEPLOY where they like; a computer unpacks its own on the spot. Every side has an escort of START_FORCE.
+    // and DEPLOY where they like; a computer drives its own a few cells by its personality, then unpacks (ai.js aiOpening). Every side has an escort of START_FORCE.
     const sx = (team.start.cx + 0.5) * CELL, sy = (team.start.cy + 0.5) * CELL;
     const a = Math.atan2(MID - team.start.cy, MID - team.start.cx);   // out toward the middle
-    if (team.isAI || BUILT_START) addBuilding('cy', team, team.start.cx - 1, team.start.cy - 1).buildT = 1;
+    if (BUILT_START) addBuilding('cy', team, team.start.cx - 1, team.start.cy - 1).buildT = 1;
     else {
       const m = addUnit('mcv', team, sx, sy);
       m.face = m.tface = a;
-      if (team.id === G.me && !G.remote) G.selection = [m];   // selected, so DEPLOY is on screen from the first moment
+      if (team.isAI) m.opening = true;   // a computer drives it a few cells first if its personality wants a better spot (ai.js aiOpening)
+      else if (team.id === G.me && !G.remote) G.selection = [m];   // selected, so DEPLOY is on screen from the first moment
     }
     const out = (type, fwd, side) => { const u = addUnit(type, team, sx + Math.cos(a) * fwd - Math.sin(a) * side, sy + Math.sin(a) * fwd + Math.cos(a) * side); u.face = u.tface = a; setGuard(u); };
     const f = START_FORCE[team.faction] || START_FORCE.allies;
@@ -4570,18 +4571,21 @@ function deploySpot(u) {
   const d = BUILD_DEFS[u.def.deploys], c0x = Math.floor(u.x / CELL) - 1, c0y = Math.floor(u.y / CELL) - 1;
   for (let r = 0; r <= 3; r++) for (let oy = -r; oy <= r; oy++) for (let ox = -r; ox <= r; ox++) {
     if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
-    const cx = c0x + ox, cy = c0y + oy;
-    if (cx < 1 || cy < 1 || cx + d.w > MAP - 1 || cy + d.h > MAP - 1) continue;
-    let ok = true;
-    for (let y = cy; y < cy + d.h && ok; y++) for (let x = cx; x < cx + d.w && ok; x++) {
-      const c = idx(x, y);
-      if (G.block[c] || G.bld[c] || G.ore[c] > 0 || G.resv[c] || G.terr[c] === 5) ok = false;   // (never on a bridge deck or a ford)
-    }
-    if (ok && !levelSite(cx, cy, d.w, d.h)) ok = false;   // level ground only, as canPlace
-    for (const e of G.entities) if (ok && e !== u && e.alive && e.kind === 'unit' && !isAirborne(e) && e.x > cx * CELL - 2 && e.x < (cx + d.w) * CELL + 2 && e.y > cy * CELL - 2 && e.y < (cy + d.h) * CELL + 2) ok = false;
-    if (ok) return { cx, cy };
+    if (deployFits(d, c0x + ox, c0y + oy, u)) return { cx: c0x + ox, cy: c0y + oy };
   }
   return null;
+}
+// Whether structure d may unpack with its top-left cell at (cx, cy): open, level ground, no ore, no bridge deck or ford, and
+// (with `u`, the vehicle unpacking) no other ground unit in the way. Without `u` units are not looked at (ai.js aiOpeningSite).
+function deployFits(d, cx, cy, u) {
+  if (cx < 1 || cy < 1 || cx + d.w > MAP - 1 || cy + d.h > MAP - 1) return false;
+  for (let y = cy; y < cy + d.h; y++) for (let x = cx; x < cx + d.w; x++) {
+    const c = idx(x, y);
+    if (G.block[c] || G.bld[c] || G.ore[c] > 0 || G.resv[c] || G.terr[c] === 5) return false;   // (never on a bridge deck or a ford)
+  }
+  if (!levelSite(cx, cy, d.w, d.h)) return false;   // level ground only, as canPlace
+  if (u) for (const e of G.entities) if (e !== u && e.alive && e.kind === 'unit' && !isAirborne(e) && e.x > cx * CELL - 2 && e.x < (cx + d.w) * CELL + 2 && e.y > cy * CELL - 2 && e.y < (cy + d.h) * CELL + 2) return false;
+  return true;
 }
 function deployFob(u) {
   if (!u.alive || !u.def.deploys) return null;
