@@ -255,15 +255,70 @@ function aiFobDeploy(team, u) {
 // 'escape blocked' (why: no factory, no money; once a battle each) when it rolled the escape and was about to be beaten.
 // Each side's rolls for the battle (exp2: a second base, evac: the escape) are in the report's teams.
 function aiLog(team, kind, more) { if (G.log && !G.remote) logEvent(team.id, kind, Object.assign({ ai: 1 }, more)); }
-const aiMcvJob = (u) => (u.evac != null ? 'escape' : u.expand ? (G.teams[u.team].expField && G.teams[u.team].expField.fwd ? 'forward base' : 'second base') : 'rebuild');
+const aiMcvJob = (u) => (u.opening ? 'opening' : u.evac != null ? 'escape' : u.expand ? (G.teams[u.team].expField && G.teams[u.team].expField.fwd ? 'forward base' : 'second base') : 'rebuild');
 function aiDeploy(team, u) {
   const job = aiMcvJob(u), b = deployFob(u);
   if (b) aiLog(team, 'base set up', { why: job, at: [b.cx, b.cy] });
+  if (b && job === 'opening') { team.start = Object.assign({}, team.start, { cx: b.cx + 1, cy: b.cy + 1 }); u.opening = false; }   // the base is planned around where it stands
   return b;
+}
+// The start of a battle (owner, 2026-12-13, both modes): a computer's Mobile Construction Yard drives a few cells by its
+// personality before it unpacks, as a person may: a rusher forward toward the nearest enemy start, a turtle up onto higher
+// ground (start areas are mostly flat, so usually back, away from the nearest enemy start), a raider closer to its nearest ore field; a balanced one (and every Easy computer, which has no personality) unpacks
+// where it stands. The site is open, level ground within OPEN_R cells; past OPEN_MAX seconds it unpacks wherever it got to.
+// If it cannot, it goes on as a rebuilding MCV (aiDriveMcv), back to its start. team.start follows the yard.
+const OPEN_R = 6, OPEN_MAX = 15, OPEN_FWD = 3, OPEN_UP = 6, OPEN_ORE = 2;
+function aiOpeningSite(team) {
+  if (!aiOf(team).planner) return null;
+  const style = aiStyle(team), s = team.start, d = BUILD_DEFS.cy, fits = (cx, cy) => deployFits(d, cx - 1, cy - 1);
+  const score = (() => {
+    if (style === 'rusher' || style === 'turtle') {
+      let foe = null, fd = Infinity;
+      for (const f of foesOf(team.id)) { const t = G.teams[f].start; if (!t) continue; const k = Math.hypot(t.cx - s.cx, t.cy - s.cy); if (k < fd) { fd = k; foe = t; } }
+      if (!foe) return null;
+      const ux = (foe.cx - s.cx) / fd, uy = (foe.cy - s.cy) / fd, sg = style === 'rusher' ? 1 : -1;
+      const h0 = hgtAt((s.cx + 0.5) * CELL, (s.cy + 0.5) * CELL, true);
+      // A turtle: higher ground if there is any in reach (scored above any pull-back), else back away from the enemy.
+      return (cx, cy) => {
+        const f = sg * ((cx - s.cx) * ux + (cy - s.cy) * uy);
+        if (sg < 0) { const h = hgtAt((cx + 0.5) * CELL, (cy + 0.5) * CELL, true); if (h >= h0 + OPEN_UP) return 100 + h - Math.hypot(cx - s.cx, cy - s.cy) * 0.5; }
+        return f >= OPEN_FWD ? f : null;
+      };
+    }
+    if (style === 'raider') {
+      let field = null, fd = Infinity;
+      for (const f of G.oreFields || []) { if (f.gem) continue; const k = Math.hypot(f.cx - s.cx, f.cy - s.cy) - f.r; if (k < fd) { fd = k; field = f; } }
+      if (!field) return null;
+      return (cx, cy) => { const k = Math.hypot(field.cx - cx, field.cy - cy) - field.r; return k >= 3 && k <= fd - OPEN_ORE ? -k : null; };
+    }
+    return null;
+  })();
+  if (!score) return null;
+  let best = null, bs = -Infinity;
+  for (let cy = s.cy - OPEN_R; cy <= s.cy + OPEN_R; cy++) for (let cx = s.cx - OPEN_R; cx <= s.cx + OPEN_R; cx++) {
+    if (Math.hypot(cx - s.cx, cy - s.cy) > OPEN_R) continue;
+    const v = score(cx, cy);
+    if (v != null && v > bs && fits(cx, cy)) { bs = v; best = { cx, cy }; }
+  }
+  return best;
+}
+function aiOpening(team, u) {
+  if (!u.aiGoal) {
+    const site = u.openT === undefined ? aiOpeningSite(team) : null;
+    u.openT = G.t;
+    if (site) { u.aiGoal = { x: (site.cx + 0.5) * CELL, y: (site.cy + 0.5) * CELL }; commandMove([u], u.aiGoal.x, u.aiGoal.y); return; }
+    if (!aiDeploy(team, u)) u.opening = false;   // (nowhere here: it looks around its start as a rebuilding MCV does)
+    return;
+  }
+  const d = Math.hypot(u.x - u.aiGoal.x, u.y - u.aiGoal.y);
+  if (d < CELL * 0.8 || (u.order.type === 'guard' && d < CELL * 6) || G.t - u.openT > OPEN_MAX || aiDriveStalled(u)) {
+    if (!aiDeploy(team, u)) { u.opening = false; u.aiGoal = null; commandStop([u]); }
+  }
 }
 // A Mobile Construction Yard rebuilds a lost yard: it drives to where the first one stood (or near it,
 // further out after each failed try) and unpacks there.
 function aiDriveMcv(team, u) {
+  if (u.opening) { aiOpening(team, u); return; }   // the start of the battle
   if (u.evac === undefined && team.evacFor != null) { u.evac = team.evacFor; team.evacFor = null; u.expand = false; }   // the escape MCV (aiEvac)
   if (u.evac != null) { aiDriveEvac(team, u); return; }
   if (u.expand === undefined) u.expand = !!aiMainYard(team);   // built while the main yard stands: it is for a second base
