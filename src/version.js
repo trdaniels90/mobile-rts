@@ -4,6 +4,16 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.13.1', date: '13 December 2026', title: 'Deploy your base', groups: [
+    ['New', [
+      'Battles start as in the classic games: your Construction Yard arrives on wheels. It is selected when the battle begins: tap DEPLOY to set up where it stands, or drive it somewhere better first. Nothing can be built until it is deployed.',
+      'Every side starts with an escort of four infantry and two tanks (Allies: Medium Tanks, Soviets: Heavy Tanks, Rebels: militia and Scrapjaws).',
+    ]],
+    ['Good to know', [
+      'Computer opponents set up their base on the spot, as before.',
+      'This applies to skirmish and online battles alike.',
+    ]],
+  ] },
   { v: '2026.12.13', date: '13 December 2026', title: 'Level ground', groups: [
     ['Changed', [
       'Structures can only be placed on level ground, as in other classic RTS games. A flat hilltop is fine; a slope is not. The outline turns red and the bar tells you when the ground is not level.',
