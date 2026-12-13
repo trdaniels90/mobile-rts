@@ -585,6 +585,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
     D.export = () => JSON.stringify({ session: sessionDoc, postmortem, snaps: queue.filter((s) => !s.kind) }, null, 1);
     D.setFlags = (f, keepOn = true) => { try { localStorage.setItem('rh-diag', JSON.stringify({ on: keepOn, flags: f })); } catch (_) {} };
     D.savedFlags = () => (saved && saved.flags) || {};
+    D.device = device; D.errCount = () => errN;   // (for the private PC app's readout, drawn by panel())
     setTimeout(() => { try { panel(D); } catch (e) { err('diag-panel', e); } }, 500);
     return D;
   }
@@ -690,18 +691,18 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         const B = window.RH_BUILD || {};
         if (B.private) {
           saaWrap();
-          const c = document.getElementById('game'), gl = SAA.gl || (SAA.gl = (device() || {}).gl || {}), live = typeof GLR === 'object' && GLR.on;
+          const c = document.getElementById('game'), gl = SAA.gl || (SAA.gl = (D.device() || {}).gl || {}), live = typeof GLR === 'object' && GLR.on;
           lines.unshift(`${B.private} ${B.version || (typeof VERSION === 'string' ? VERSION : '')} ${B.commit || ''}`);
           lines.push(`${String(gl.renderer || 'no WebGL').slice(0, 70)}${live === false ? ' (2D)' : ''}`);
           lines.push(`window ${innerWidth}x${innerHeight} dpr ${(devicePixelRatio || 1).toFixed(2)} frame ${c ? c.width + 'x' + c.height : '?'} zoom ${typeof __ps === 'object' && __ps.cam ? __ps.cam.z.toFixed(2) : '?'}`);
-          if (SIM.steps) lines.push(`sim ${(SIM.all / SIM.steps).toFixed(2)} ms a step, worst ${SIM.max.toFixed(1)}`);
+          const SM = D.sim; if (SM && SM.steps) lines.push(`sim ${(SM.all / SM.steps).toFixed(2)} ms a step, worst ${SM.max.toFixed(1)}`);
           if (typeof G === 'object' && G) {
             const am = {}; let nA = 0; for (const a of G.aftermath || []) { nA++; am[a.k] = (am[a.k] || 0) + 1; }
             lines.push(`aftermath ${typeof amLevel === 'string' ? amLevel : '?'} ${nA}: ${Object.keys(am).map((k) => k + ' ' + am[k]).join(' ') || 'none'}`);
             lines.push(`marks ${(G.marks || []).length} effects ${(G.effects || []).length}`);
             lines.push(`SAA engagements ${Object.keys(G.saa || {}).length}  order ${SAA.n ? SAA.last.toFixed(2) + ' ms (worst ' + SAA.max.toFixed(2) + ', ' + SAA.n + ')' : 'none yet'}  upkeep worst ${SAA.mMax.toFixed(2)} ms`);
           }
-          lines.push(`errors ${errN}`);
+          lines.push(`errors ${D.errCount()}`);
         }
         lines.push(`up ${st.sent} q ${st.queue}${st.flags.length ? '  flags ' + st.flags.join(',') : ''}`);
         hud.textContent = lines.join('\n');
