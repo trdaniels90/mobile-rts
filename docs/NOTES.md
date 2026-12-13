@@ -6283,3 +6283,16 @@ A stabilisation round after the second independent review (Round 2 candidate `29
   differ between two runs on a busy machine; the tests stand the clock still (`clockFix = 0`). Dug craters are sent to a
   guest wherever they fall. Low shows fewer weapon scars than High (it is a looks setting). Ironford and Slate Basin are
   not on this branch.
+
+## Round 4 Checkpoint A: the private PC app fails closed (2026-12-13, branch `claude/aftermath-smart-attack`, not released)
+
+- **Private mode needs two markers that agree:** `rhPrivate` in the packaged `package.json` (builder `extraMetadata`) and
+  `game/private-build.json` with the same `label` (prep-private.js). A missing or unreadable manifest, no label, a mismatch, a
+  manifest in an unmarked package, or the public name stops the app (error box, exit 2) before any window, data folder or
+  request. `RH_FAULT_CHECK=1` skips the box for `tools/kit/desktop-fault-check.js`. Prep labels: `combat-r4` (Combat Test),
+  `rebels-test` (Rebels Test).
+- Private mode: `userData` = `%APPDATA%\<productName>`, every non-local request cancelled, DNS mapped to nothing, non-proxied
+  WebRTC off, no outside links or navigation, no updates; Online, Leaderboard, Profile and Community hidden in every private copy.
+- Diagnostics in the private app (`D.pc` in diag.js): windows per effects level × render scale × window size (p50/p95/p99 from
+  1 ms bins, worst frames, stalls, sim and path cost, draw calls, peaks), a setting-change log, Smart Area Attack order and
+  upkeep times with the next frame's gap; DIAG → Save to file. Build notes: `review/round-4/PRIVATE-PC-BUILD.md`.
