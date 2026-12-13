@@ -11,21 +11,19 @@
 // Left out, and why:
 //   G.effects, G.aftermath, G.marks, G.keepMarks   what is drawn after the fact (the subject of the test)
 //   G.ground, G.tctx, G.dctx, G.props, G.birds, G.folk, G.hens, G.weather, G.clearSky, G.stormT   the picture of the ground
-//       and its wildlife (canvases and lists the drawing owns). The trees' own gameplay state (burnt, felled: what blocks a
-//       shot or a path) is compared: G.block, G.terr and the section "trees" (each tree's place and alive flag)
-//   G.treeFire        which trees are alight: flames only (a burning tree blocks exactly as a standing one; G.block is compared)
+//       and its wildlife (canvases and lists the drawing owns). The trees' own gameplay state (alight, burnt) is compared: G.treeFire, G.treeHot, G.block, G.terr
+//       and the section "trees" (each tree's place and state)
 //   G.selection, G.place, G.me, G.seen, G.shroudDirty, G.paused, G.groups   this device's view and its control groups
 //       (G.seen is G.fog[G.me]; every side's G.fog is compared)
 //   G.byId            an index of G.entities (a Map)
-//   G.tests, G.inFx, G.pathBudget  test switches and a flag that is only set inside one call
-//   per entity: anim, fireT, flash, recoil, shake, trail, puff, lastPuff, smokeT, bob, wob, tread, amT, hullFace2
-//       (animation clocks the drawing reads; none is read by update: listed in COSMETIC_FIELDS and checked by the test, which
-//       fails if a field named here is read by the rules of a scenario, since the rest would then differ)
+//   G.tests, G.inFx   test switches and a flag that is only set inside one call
+//   per entity: only `def` (the entity's data.js table; its `type` names it and is compared). Every other field of every unit
+//       and structure is compared, animation clocks included.
 // Functions, canvases, Maps and Sets inside anything are skipped (not data).
 const CANON_SRC = `
 var CANON_SKIP = new Set(['effects', 'aftermath', 'marks', 'keepMarks', 'ground', 'tctx', 'dctx', 'props', 'birds', 'folk', 'hens', 'weather', 'clearSky', 'stormT',
   'selection', 'place', 'me', 'seen', 'shroudDirty', 'paused', 'groups', 'byId', 'tests', 'inFx', 'entities']);
-var COSMETIC_FIELDS = new Set(['anim', 'def']);
+var COSMETIC_FIELDS = new Set(['def']);
 var canonHash = (s) => { let h = 2166136261 | 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
 var canonVal = (v, depth, seen) => {
   if (v === null || v === undefined) return 'n';

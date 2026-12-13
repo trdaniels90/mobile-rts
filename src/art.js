@@ -2812,6 +2812,7 @@ for (const n of MARK_FNS) {
     // fade (aftermath.js amScar, Round 3). Kept for good as before: a crater that dug the ground (it changed its shape), the
     // scorch of a ruin or a burnt tree (the last argument), rubble, pads and aprons.
     if (typeof amScar === 'function' && amScar(n, a)) return;
+    if (typeof amMarkFull === 'function' && amMarkFull(n, a)) return;   // (a dug crater's picture where the patch is full of them: the ground is still dug)
     if (typeof HEADLESS !== 'undefined' && HEADLESS) return;   // the game server draws nothing
     const args = markArgs(n, a), m = [tg.layer, n, args, ...markBox(n, args)];
     G.marks.push(m);

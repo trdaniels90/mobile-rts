@@ -113,7 +113,8 @@ function amList() { return G.aftermath || (G.aftermath = []); }
 // Where nothing may lie: open water (and a broken span, which is water), a ford's shallows, under a structure. A bridge's
 // deck (terr 5 that is not a ford) is ground like any other: blood, scorch and scrap lie on it, and now and then a wreck.
 const amDeck = (c) => G.terr[c] === 5 && !(G.ford && G.ford[c]);
-const amWater = (x, y) => { if (x < 0 || y < 0 || x >= WORLD || y >= WORLD) return true; const c = cellOfPos(x, y); return (G.terr[c] >= 4 && !amDeck(c)) || !!G.bld[c]; };
+// (also nothing on a cliff's own face, G.cliff: no unit stands there, and scattered metal landing on one hung in the air)
+const amWater = (x, y) => { if (x < 0 || y < 0 || x >= WORLD || y >= WORLD) return true; const c = cellOfPos(x, y); return (G.terr[c] >= 4 && !amDeck(c)) || !!G.bld[c] || !!(G.cliff && G.cliff[c]); };
 // The budget's books: for each kind, the items alive (oldest first) over the map and in each patch, and the ones on their
 // way out (retired: fading for 2 s). Kept as items come and go, so a new item costs no pass over the list; made again from
 // the list after the half-second sweep (amTick) and whenever the list itself is another one (a loaded game, a replay's jump).
@@ -309,6 +310,23 @@ function amScar(n, a) {
   if (n === 'scorch') amPut('scar', x, y, G.t, r(), { life: amBetween(r(), big ? AM_TUNE.scar.big : AM_TUNE.scar.life), r: +(+rad).toFixed(1), s: seed });
   else amPut('pit', x, y, G.t, r(), { life: amBetween(r(), big ? AM_TUNE.pit.big : AM_TUNE.pit.life), r: +(+rad).toFixed(1), s: seed });
   return true;
+}
+
+// A crater that DUG the ground stays for good, but its picture is only painted where the patch (MARK_PATCH cells square) does
+// not already hold AM_DUG of them: the ground there is dug to its limit long before (world.js DIG_MAX), and a ten-minute fight
+// at one crossing painted thousands on top of each other. The digging itself (world.js digCrater) is never skipped: this is
+// only the picture. Every copy applies the same rule to the same marks, so they agree.
+const AM_DUG = 3, MARK_PATCH = 2;
+let amMarkOf = null, amMarkN = 0, amMarkGrid = null;
+function amMarkFull(n, a) {
+  if (n !== 'crater' || !a[4] || typeof G === 'undefined' || !G || !G.marks) return false;
+  const P = MARK_PATCH * CELL, W = Math.ceil(WORLD / P) + 1, key = (x, y) => Math.floor(y / P) * W + Math.floor(x / P);
+  if (amMarkOf !== G || !amMarkGrid || amMarkN > G.marks.length) { amMarkOf = G; amMarkN = 0; amMarkGrid = new Map(); }
+  for (; amMarkN < G.marks.length; amMarkN++) {   // (marks added since: counted once each)
+    const m = G.marks[amMarkN]; if (!m || m[1] !== 'crater' || !m[2][4]) continue;
+    const k = key(m[2][0], m[2][1]); amMarkGrid.set(k, (amMarkGrid.get(k) || 0) + 1);
+  }
+  return (amMarkGrid.get(key(a[0], a[1])) || 0) >= AM_DUG;
 }
 
 // ---------------------------------------------------------------------------
