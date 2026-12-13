@@ -1618,16 +1618,27 @@ function draw() {
   // outline is a true rectangle on it. The canvas is that shape (style.css); a square canvas (touch screens, spectating) keeps
   // the square map. The corners round the diamond are the CRT's glass with a faint grid.
   const radarIso = () => radar.width > radar.height * 1.3;
-  const isoQ = (Wr, Hr) => [Wr / (WORLD * (VIEW.c + VIEW.s)), Hr / (WORLD * (VIEW.c + VIEW.s) * VIEW.F)];
+  // Radar preview for the owner's pick (2026-12-13, computers only, not the default): ?radar=b is a 3:2 box (about 20% taller,
+  // the diamond fitted whole at its own proportions, centred), ?radar=c the current box with larger unit dots and a quieter
+  // camera rectangle. Any other value, or none, is the current radar. Body class pc-radar-b sets the box (style.css).
+  const RADAR_PV = (() => { try { const v = new URLSearchParams(location.search).get('radar'); return !isTouch && (v === 'b' || v === 'c') ? v : ''; } catch (_) { return ''; } })();
+  if (RADAR_PV === 'b') document.body.classList.add('pc-radar-b');
+  // Canvas px per view px across and down, and where the diamond's top corner sits (x, y).
+  const isoQ = (Wr, Hr) => {
+    const qx = Wr / (WORLD * (VIEW.c + VIEW.s)), qy = Hr / (WORLD * (VIEW.c + VIEW.s) * VIEW.F);
+    if (RADAR_PV !== 'b') return [qx, qy, Wr / 2, 0];
+    const q = Math.min(qx, qy);   // one scale both ways: the map keeps its shape, the spare height split above and below
+    return [q, q, Wr / 2, (Hr - WORLD * (VIEW.c + VIEW.s) * VIEW.F * q) / 2];
+  };
   // World point to radar pixels, and a point in the radar's box (CSS px) back to the world, for either shape.
   function radarPt(x, y, Wr, Hr) {
     if (!radarIso()) return [x / WORLD * Wr, y / WORLD * Hr];
-    const [qx, qy] = isoQ(Wr, Hr), [X, Y] = toView(x, y);
-    return [Wr / 2 + X * qx, Y * qy];
+    const [qx, qy, ox, oy] = isoQ(Wr, Hr), [X, Y] = toView(x, y);
+    return [ox + X * qx, oy + Y * qy];
   }
   function radarWorld(px, py, w, h) {
     if (!radarIso()) return [px / w * WORLD, py / h * WORLD];
-    const [qx, qy] = isoQ(w, h), [x, y] = fromView((px - w / 2) / qx, py / qy);
+    const [qx, qy, ox, oy] = isoQ(w, h), [x, y] = fromView((px - ox) / qx, (py - oy) / qy);
     return [Math.max(0, Math.min(WORLD, x)), Math.max(0, Math.min(WORLD, y))];
   }
   let radarFlat = null, radarGlass = null;
@@ -1656,8 +1667,8 @@ function draw() {
     }
     rctx.setTransform(1, 0, 0, 1, 0, 0);
     rctx.drawImage(radarGlass, 0, 0);
-    const [qx, qy] = isoQ(Wr, Hr), u = WORLD / MAP;   // canvas px per world px across and down; world px per cell
-    rctx.setTransform(VIEW.c * qx * u, VIEW.s * VIEW.F * qy * u, -VIEW.s * qx * u, VIEW.c * VIEW.F * qy * u, Wr / 2, 0);
+    const [qx, qy, ox, oy] = isoQ(Wr, Hr), u = WORLD / MAP;   // canvas px per world px across and down; world px per cell
+    rctx.setTransform(VIEW.c * qx * u, VIEW.s * VIEW.F * qy * u, -VIEW.s * qx * u, VIEW.c * VIEW.F * qy * u, ox, oy);
     rctx.imageSmoothingEnabled = true;
     rctx.drawImage(radarFlat, 0, 0);
     rctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1666,7 +1677,7 @@ function draw() {
     [[0, 0], [WORLD, 0], [WORLD, WORLD], [0, WORLD]].forEach(([x, y], i) => { const [px, py] = radarPt(x, y, Wr, Hr); rctx[i ? 'lineTo' : 'moveTo'](px, py); });
     rctx.closePath(); rctx.stroke();
     // Units: upright dots with a dark edge (Minimap units), sized as on the square radar of the same width.
-    const k = Wr / (MAP * Math.SQRT2), dot = Math.max(MM_DOT * DPR, k * 1.2), edge = Math.max(1, Math.round(DPR * 0.4));
+    const k = Wr / (MAP * Math.SQRT2), dot = Math.max((RADAR_PV === 'c' ? 2.4 : MM_DOT) * DPR, k * 1.2), edge = Math.max(1, Math.round(DPR * 0.4));
     for (const e of G.entities) {
       if (e.kind === 'bld' || !visibleToPlayer(e)) continue;
       const [px, py] = radarPt(e.x, e.y, Wr, Hr), x = Math.round(px - dot / 2), y = Math.round(py - dot / 2);
@@ -1674,10 +1685,14 @@ function draw() {
       rctx.fillStyle = G.teams[e.team].pal.mini || vividOf(G.teams[e.team].pal.light); rctx.fillRect(x, y, dot, dot);
     }
     Chat.drawRadar(rctx, (x, y) => radarPt(x, y, Wr, Hr), DPR);
-    rctx.strokeStyle = '#f2f2ea'; rctx.lineWidth = Math.max(1, DPR);
     rctx.beginPath();   // what the screen shows: a rectangle here
     [[0, 0], [W, 0], [W, H], [0, H]].forEach(([sx, sy], i) => { const p = s2w(sx, sy), [px, py] = radarPt(p.x, p.y, Wr, Hr); rctx[i ? 'lineTo' : 'moveTo'](px, py); });
-    rctx.closePath(); rctx.stroke();
+    rctx.closePath();
+    if (RADAR_PV === 'c') {   // quieter: a thin soft line on a faint dark edge, so it still reads on pale ground and in the shroud
+      const lw = Math.max(1, DPR * 0.6);
+      rctx.strokeStyle = 'rgba(0,0,0,0.45)'; rctx.lineWidth = lw * 2.5; rctx.stroke();
+      rctx.strokeStyle = 'rgba(236,240,226,0.62)'; rctx.lineWidth = lw; rctx.stroke();
+    } else { rctx.strokeStyle = '#f2f2ea'; rctx.lineWidth = Math.max(1, DPR); rctx.stroke(); }
   }
 
   // ---------------------------------------------------------------------------

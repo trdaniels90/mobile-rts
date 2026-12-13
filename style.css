@@ -263,6 +263,8 @@ body.pc-tabs .sb-radar { width: min(100%, 15vh, 150px); justify-self: center; }
    and replays keep the square. */
 body.pc-tabs:not(.spectate):not(.rp-wide) .sb-radar { width: auto; justify-self: stretch; }
 body.pc-tabs:not(.spectate):not(.rp-wide) #radar { aspect-ratio: 1.8166; }
+/* Radar preview B (?radar=b, computers, not the default): a 3:2 box at the same width, about 20% taller (ui.js isoQ). */
+body.pc-tabs.pc-radar-b:not(.spectate):not(.rp-wide) #radar { aspect-ratio: 1.5; }
 .sb-tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 2px; background: #0c0d0e; border: 1px solid #000; }
 .sb-tabs[hidden] { display: none; }
 .sb-tabs button { position: relative; height: 26px; padding: 0 1px; overflow: hidden; background: #2a2d30; border: 0; border-radius: 2px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.07); }
