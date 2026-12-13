@@ -4,6 +4,17 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.13', date: '13 December 2026', title: 'Level ground', groups: [
+    ['Changed', [
+      'Structures can only be placed on level ground, as in other classic RTS games. A flat hilltop is fine; a slope is not. The outline turns red and the bar tells you when the ground is not level.',
+      'Construction Yards and Mobile Outposts unpack only onto level ground too.',
+      'New structures no longer stand on earth footings or get ramps down from their doors. Walls and gates still go down on any ground.',
+      'The computer finds level spots for its base on every map.',
+    ]],
+    ['Good to know', [
+      'Saved games load as before: structures already on slopes keep their footings.',
+    ]],
+  ] },
   { v: '2026.12.12.5', date: '12 December 2026', title: 'Rebel expansion', groups: [
     ['New', [
       'Tunnel Network: the Rebels\' Route Posts are now Tunnel Networks. Every tunnel you build opens on one shared network underground: send infantry or vehicles in at one tunnel and bring them out at any other, one by one or all at once, from the tunnel\'s panel. 10 places (infantry 1, vehicles 2, Scrapjaws and Sandstorm Launchers 3). Each tunnel has a machine gun on its roof. If your last tunnel falls, everyone underground is lost.',
