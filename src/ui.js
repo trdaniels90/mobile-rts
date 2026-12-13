@@ -165,7 +165,7 @@
     canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
     document.documentElement.style.setProperty('--gw', W + 'px');
     document.documentElement.style.setProperty('--gh', H + 'px');
-    const rr = radar.getBoundingClientRect();
+    const rr = radarBox();
     // Resizing a canvas wipes it: in a busy battle the automatic resolution (below) steps down and the radar went black until
     // its next redraw (most of a second on a struggling phone). Only resize when the size changes, and keep the picture.
     const rw = Math.max(1, Math.round(rr.width * DPR)), rh = Math.max(1, Math.round(rr.height * DPR));
@@ -178,6 +178,16 @@
     clampCam();
   }
   window.addEventListener('resize', layout);
+  // The radar's drawable box in CSS px. Computers: the content box (inside its frame), which the canvas's pixels fill, so drawing
+  // and clicks share one mapping. Touch screens keep the border box as before.
+  function radarBox() {
+    const r = radar.getBoundingClientRect();
+    if (isTouch) return { left: r.left, top: r.top, width: r.width, height: r.height };
+    const cs = getComputedStyle(radar), bl = parseFloat(cs.borderLeftWidth) || 0, bt = parseFloat(cs.borderTopWidth) || 0;
+    return { left: r.left + bl, top: r.top + bt, width: r.width - bl - (parseFloat(cs.borderRightWidth) || 0), height: r.height - bt - (parseFloat(cs.borderBottomWidth) || 0) };
+  }
+  // Backing px per CSS px of the radar canvas as it is (the game's resolution steps change it).
+  const radarBS = () => { const w = radar.clientWidth; return w > 0 ? radar.width / w : DPR; };
   // Phones (and computers, PC_STEPS): the drawing resolution follows how smoothly the battle runs (owner, 2026-11-21: "Do the automatic resolution on
   // phones", after a hot iPhone fell to 15-19 fps late in a 3 v 3 and everything filled in slowly). Over each AUTO_WIN ms of
   // battle (not paused, not loading), if more than AUTO_SLOW of the frames came over SLOW_MS apart it steps down a notch
@@ -1618,16 +1628,14 @@ function draw() {
   // outline is a true rectangle on it. The canvas is that shape (style.css); a square canvas (touch screens, spectating) keeps
   // the square map. The corners round the diamond are the CRT's glass with a faint grid.
   const radarIso = () => radar.width > radar.height * 1.3;
-  // Radar preview for the owner's pick (2026-12-13, computers only, not the default): ?radar=b is a 3:2 box (about 20% taller,
-  // the diamond fitted whole at its own proportions, centred), ?radar=c the current box with larger unit dots and a quieter
-  // camera rectangle. Any other value, or none, is the current radar. Body class pc-radar-b sets the box (style.css).
-  const RADAR_PV = (() => { try { const v = new URLSearchParams(location.search).get('radar'); return !isTouch && (v === 'b' || v === 'c') ? v : ''; } catch (_) { return ''; } })();
-  if (RADAR_PV === 'b') document.body.classList.add('pc-radar-b');
-  // Canvas px per view px across and down, and where the diamond's top corner sits (x, y).
+  // PC radar, version C (owner, 2026-12-13, after comparing A, B and C on Copper Bluffs): the compact box, unit markers 2.4 CSS px
+  // snapped to backing pixels and a quieter camera rectangle. The whole diamond fits with one scale both ways, centred.
+  // Preview for the owner (computers only, not the default): ?radar=shapes draws soldiers as 2 x 2 CSS px squares and every
+  // other unit as a 3 x 2 block.
+  const RADAR_MK = (() => { try { return !isTouch && new URLSearchParams(location.search).get('radar') === 'shapes' ? 'shapes' : ''; } catch (_) { return ''; } })();
+  // Canvas px per view px (the same both ways) and where the diamond's top corner sits (x, y).
   const isoQ = (Wr, Hr) => {
-    const qx = Wr / (WORLD * (VIEW.c + VIEW.s)), qy = Hr / (WORLD * (VIEW.c + VIEW.s) * VIEW.F);
-    if (RADAR_PV !== 'b') return [qx, qy, Wr / 2, 0];
-    const q = Math.min(qx, qy);   // one scale both ways: the map keeps its shape, the spare height split above and below
+    const q = Math.min(Wr / (WORLD * (VIEW.c + VIEW.s)), Hr / (WORLD * (VIEW.c + VIEW.s) * VIEW.F));
     return [q, q, Wr / 2, (Hr - WORLD * (VIEW.c + VIEW.s) * VIEW.F * q) / 2];
   };
   // World point to radar pixels, and a point in the radar's box (CSS px) back to the world, for either shape.
@@ -1673,26 +1681,34 @@ function draw() {
     rctx.drawImage(radarFlat, 0, 0);
     rctx.setTransform(1, 0, 0, 1, 0, 0);
     // The map's rim, dim green, like the screen's edge on the battlefield.
-    rctx.strokeStyle = 'rgba(120,220,140,0.35)'; rctx.lineWidth = Math.max(1, DPR * 0.75); rctx.beginPath();
+    rctx.strokeStyle = 'rgba(120,220,140,0.35)'; rctx.lineWidth = Math.max(1, radarBS() * 0.75); rctx.beginPath();
     [[0, 0], [WORLD, 0], [WORLD, WORLD], [0, WORLD]].forEach(([x, y], i) => { const [px, py] = radarPt(x, y, Wr, Hr); rctx[i ? 'lineTo' : 'moveTo'](px, py); });
     rctx.closePath(); rctx.stroke();
-    // Units: upright dots with a dark edge (Minimap units), sized as on the square radar of the same width.
-    const k = Wr / (MAP * Math.SQRT2), dot = Math.max((RADAR_PV === 'c' ? 2.4 : MM_DOT) * DPR, k * 1.2), edge = Math.max(1, Math.round(DPR * 0.4));
+    // Units: upright markers with a dark edge (Minimap units), in whole backing pixels (bs: backing px per CSS px, the canvas's
+    // own scale, so 100%, 125% and 150% Windows scaling each get crisp squares). All the edges first, then all the colours, so
+    // a unit's edge never covers a neighbour's colour.
+    const bs = radarBS(), edge = Math.max(1, Math.round(bs * 0.5)), px1 = (v) => Math.max(1, Math.round(v * bs));
+    const dot = px1(2.4), infW = px1(2), vehW = px1(3), mkH = px1(2), marks = [];
     for (const e of G.entities) {
       if (e.kind === 'bld' || !visibleToPlayer(e)) continue;
-      const [px, py] = radarPt(e.x, e.y, Wr, Hr), x = Math.round(px - dot / 2), y = Math.round(py - dot / 2);
-      rctx.fillStyle = 'rgba(0,0,0,0.85)'; rctx.fillRect(x - edge, y - edge, dot + 2 * edge, dot + 2 * edge);
-      rctx.fillStyle = G.teams[e.team].pal.mini || vividOf(G.teams[e.team].pal.light); rctx.fillRect(x, y, dot, dot);
+      const w = RADAR_MK ? (e.cls === 'inf' ? infW : vehW) : dot, h = RADAR_MK ? mkH : dot;
+      const [px, py] = radarPt(e.x, e.y, Wr, Hr);
+      marks.push(Math.round(px - w / 2), Math.round(py - h / 2), w, h, e.team);
+    }
+    rctx.fillStyle = 'rgba(0,0,0,0.8)';
+    for (let i = 0; i < marks.length; i += 5) rctx.fillRect(marks[i] - edge, marks[i + 1] - edge, marks[i + 2] + 2 * edge, marks[i + 3] + 2 * edge);
+    for (let i = 0; i < marks.length; i += 5) {
+      const t = G.teams[marks[i + 4]];
+      rctx.fillStyle = t.pal.mini || vividOf(t.pal.light); rctx.fillRect(marks[i], marks[i + 1], marks[i + 2], marks[i + 3]);
     }
     Chat.drawRadar(rctx, (x, y) => radarPt(x, y, Wr, Hr), DPR);
     rctx.beginPath();   // what the screen shows: a rectangle here
     [[0, 0], [W, 0], [W, H], [0, H]].forEach(([sx, sy], i) => { const p = s2w(sx, sy), [px, py] = radarPt(p.x, p.y, Wr, Hr); rctx[i ? 'lineTo' : 'moveTo'](px, py); });
     rctx.closePath();
-    if (RADAR_PV === 'c') {   // quieter: a thin soft line on a faint dark edge, so it still reads on pale ground and in the shroud
-      const lw = Math.max(1, DPR * 0.6);
-      rctx.strokeStyle = 'rgba(0,0,0,0.45)'; rctx.lineWidth = lw * 2.5; rctx.stroke();
-      rctx.strokeStyle = 'rgba(236,240,226,0.62)'; rctx.lineWidth = lw; rctx.stroke();
-    } else { rctx.strokeStyle = '#f2f2ea'; rctx.lineWidth = Math.max(1, DPR); rctx.stroke(); }
+    // quieter: a thin soft line on a faint dark edge, so it still reads on pale ground and in the shroud
+    const lw = Math.max(1, bs * 0.6);
+    rctx.strokeStyle = 'rgba(0,0,0,0.45)'; rctx.lineWidth = lw * 2.5; rctx.stroke();
+    rctx.strokeStyle = 'rgba(236,240,226,0.62)'; rctx.lineWidth = lw; rctx.stroke();
   }
 
   // ---------------------------------------------------------------------------
@@ -2517,15 +2533,16 @@ function draw() {
   });
   window.addEventListener('blur', () => keys.clear());
 
-  let radarDrag = false;
+  let radarDrag = false, radarAim = null;
   function radarJump(e) {
     if (!radarOn()) return;
-    const r = radar.getBoundingClientRect();
-    centerOn(...radarWorld(e.clientX - r.left, e.clientY - r.top, r.width, r.height));
+    const r = radarBox();
+    radarAim = radarWorld(e.clientX - r.left, e.clientY - r.top, r.width, r.height);   // (before the camera's clamp: test hook)
+    centerOn(...radarAim);
   }
   radar.addEventListener('pointerdown', (e) => {
     if (G && radarOn() && (Chat.armed || (e.altKey && Chat.canPing))) {   // a ping on the radar (chat.js)
-      e.preventDefault(); const r = radar.getBoundingClientRect();
+      e.preventDefault(); const r = radarBox();
       Chat.ping(...radarWorld(e.clientX - r.left, e.clientY - r.top, r.width, r.height)); return;
     }
     e.preventDefault(); radarDrag = true; try { radar.setPointerCapture(e.pointerId); } catch (_) {} radarJump(e); });
@@ -4470,7 +4487,7 @@ function draw() {
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
   const diagStart = (map, seed) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { set mapId(v) { mapId = v; }, w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
+  window.__ps = { set mapId(v) { mapId = v; }, get radarAim() { return radarAim; }, radarBox: () => radarBox(), radarBS: () => radarBS(), radarPt: (x, y) => radarPt(x, y, radar.width, radar.height), w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have
