@@ -12,6 +12,7 @@
 // The wall clock is stood still for the run (world.js clockFix, the game's own switch for "the same battle on every machine"):
 // path finding stops for the step once it has used PATH_MS of real time, so on a busy machine two runs of one battle can
 // differ whatever the effects setting. That budget is upstream's and is not changed here.
+// The end-of-battle screen (hooks.gameOver) is switched off in the page: a scenario that wipes a side out would start it.
 // Prints, per scenario: agreement, deaths, what was left at each setting; on a difference, the second and the sections.
 const { chromium } = require('playwright');
 const root = process.argv[2], only = (process.argv[3] || '').split(',').filter(Boolean), SEC = +(process.argv[4] || 75);
