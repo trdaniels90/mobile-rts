@@ -596,7 +596,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         gfr: 0, upd: 0, updMax: 0, drw: 0, drwMax: 0, steps: 0, sim: 0, simMax: 0, path: 0, pathN: 0, calls: 0, callsN: 0, callsMax: 0,
         peak: { units: 0, effects: 0, aftermath: 0, scars: 0, marks: 0, projectiles: 0 } });
       let cur = keyOf(), w = win(cur), lt = 0, pend = null;
-      const other = () => ({ mouse: gv(() => mouseScheme), autoDispatch: gv(() => !!G.teams[G.me].auto), hdPref: gv(() => HD.pref), gl: gv(() => !!GLR.on), map: gv(() => G.mapId) });
+      const other = () => ({ mouse: gv(() => localStorage.getItem('rh-mouse') === 'legacy' ? 'legacy' : 'modern'), autoDispatch: gv(() => !!G.teams[G.me].auto), hdPref: gv(() => HD.pref), gl: gv(() => !!GLR.on), map: gv(() => G.mapId) });
       let last = other();
       const seen = {}; for (const k in SIM) seen[k] = 0;
       function simTake(reset) {   // (the simulation's time since the last take, into the window in force)
