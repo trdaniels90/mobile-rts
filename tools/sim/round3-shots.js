@@ -44,7 +44,7 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   let p = await open();
   // 01-03 a shelled crossing, then the fighting stops
   await p.evaluate(() => { const o = S.open; S.look(o.x, o.y); let s = 7; const r = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
-    for (let i = 0; i < 600 * 3; i++) { __ps.update(1 / 3 / 10); G.t += 1 / 3 - 1 / 30; amTick(1 / 3); const x = o.x + (r() - 0.5) * 520, y = o.y + (r() - 0.5) * 300, big = i % 6 === 0;
+    for (let i = 0; i < 600 * 3; i++) { __ps.update(1 / 3 / 10); G.t += 1 / 3 - 1 / 30; amTick(1 / 3); const x = o.x + (r() - 0.5) * 520, y = o.y + (r() - 0.5) * 300, big = i % 40 === 0;
       if (big) craterAt(x, y, 9); else { scorch(G.tctx, x, y, 5 + r() * 5, (r() * 1e6) | 0); if (i % 2) crater(G.tctx, x + 3, y, 2 + r() * 2.5, (r() * 1e6) | 0, 0); } } });
   const cnt = () => p.evaluate(() => { const k = {}; for (const a of G.aftermath) if (G.t < a.t0 + a.life) k[a.k] = (k[a.k] || 0) + 1; return { items: k, marks: G.marks.length }; });
   console.log('after ten minutes of shelling', JSON.stringify(await cnt())); await shot(p, '01-shelled-crossing-at-once');
