@@ -59,4 +59,15 @@ ok(r.hs0 === 'manual' && r.hs1 === 'seek' && r.harvWorks, `special case, an Ore 
 ok(r.heli === 'auto/guard/pad/staged', `special case, an aircraft: it cannot wait in the air, so Stop sends it home to its pad as before (${r.heli})`);
 ok(r.onPad && r.freed && r.tctl === 'manual' && r.tord === 'guard' && r.tNear && !r.tRep, `special case, a tank being repaired on the depot's pad: Stop frees the pad, the repair ends, the tank stays beside the depot, the player's (${r.tctl}/${r.tord})`);
 ok(r.ai === 'guard/staged/going/auto', `special case, the computer's own unit: Stop still sends it back to its base (${r.ai}): the computer's planning is unchanged`);
+// Traffic: a column stopped on a bridge, and then an Auto Dispatch wave of its own side has to drive through it. Friends still shove
+// each other (the game's crowd rules: a stopped column must not close a bridge to its own army), so the stopped tanks give way; they
+// must stay the player's, keep their spots and be back on them afterwards, and the wave must get through.
+run = world({ map: 'bluffs' });
+r = J(run, `const br = G.bridges[0], ux = br.b.x - br.a.x, uy = br.b.y - br.a.y, L = Math.hypot(ux, uy), dx = ux / L, dy = uy / L;
+  const us = mk('mtank', 0, 6, { x: br.a.x - dx * 200, y: br.a.y - dy * 200 }, 18); const w = mk('mtank', 0, 10, { x: cy0.x + 80, y: cy0.y + 120 }); w.forEach((u) => { u.staged = true; u.manual = false; });
+  commandMove(us, br.b.x + dx * 300, br.b.y + dy * 300); step(7); commandStop(us); const at = us.map((u) => [u.x, u.y]); const onDeck = us.filter((u) => G.terr[cellOfPos(u.x, u.y)] === 5).length; setAuto(me, true, null);
+  let worst = 0; for (let s = 0; s < 220; s++) { step(1); worst = Math.max(worst, ...us.map((u, i) => Math.hypot(u.x - at[i][0], u.y - at[i][1]) / CELL)); }
+  return { onDeck, worst, end: Math.max(...us.map((u, i) => Math.hypot(u.x - at[i][0], u.y - at[i][1]) / CELL)), anchor: Math.max(...us.map((u, i) => Math.hypot(u.order.x - at[i][0], u.order.y - at[i][1]) / CELL)),
+    states: [...new Set(us.map(unitControl))].join(), wave: w.filter((u) => far(u, cy0) > 12).length };`);
+ok(r.onDeck >= 4 && r.anchor < 0.01 && r.end < 1.5 && r.states === 'manual' && r.wave === 10, `a column stopped on the bridge (${r.onDeck} of 6 on the deck) with an Auto Dispatch wave of 10 driving through it: the wave gets through (${r.wave} of 10 out), the stopped tanks are shoved up to ${r.worst.toFixed(1)} cells aside while it passes, their spots do not move (${r.anchor.toFixed(2)} cells) and after 220 s they are back within ${r.end.toFixed(1)} cells of them, still ${r.states}`);
 console.log(fails ? 'FAIL' : 'PASS'); process.exit(fails ? 1 : 0);

@@ -2298,6 +2298,18 @@ function arriveRadius(u, p, d) {
 const CORNER_R = CELL * 1.5;
 const SQUEEZE_AFTER = 1.5, SQUEEZE_FOR = 3;
 // Hold Position (the player's own units): the spot is the player's, so a crowd never moves it. The unit shoved off it walks back when there is room.
+function stoppedSpot(u) { return u.manual && u.manualFrom === 'stop' && !teamOf(u).isAI; }
+// Is a stopped unit's spot free to walk back to? A friend standing on it counts only if that friend is where it means to be:
+// one that was shoved there itself (off its own guard spot) is about to leave, and two such units would wait for each other for ever.
+function homeFree(u, x, y) {
+  for (const b of nearBuckets(x, y, CELL)) for (const e of b) {
+    if (e === u || !e.alive || e.kind !== 'unit' || e.cls === 'air' || e.dest || !alliedSides(e.team, u.team)) continue;
+    if (Math.hypot(e.x - x, e.y - y) >= (e.def.r + u.def.r) * 0.9) continue;   // (tighter than spotTaken: a column stopped in mid-march stands closer than waiting units do, and each was standing on its spot)
+    if (e.order.type === 'guard' && Math.hypot(e.x - e.order.x, e.y - e.order.y) > 24) continue;
+    return false;
+  }
+  return true;
+}
 function holdsSpot(u) { return !teamOf(u).isAI && stanceOf(u) === 'hold'; }
 function followPath(u, dt) {
   if (!u.dest) return true;
@@ -2323,7 +2335,7 @@ function followPath(u, dt) {
     if (!pr || pr.i !== u.pathIdx || d < pr.d - 4) u.prog = { i: u.pathIdx, d, t: G.t };
     else if (G.t - pr.t > SQUEEZE_AFTER) {
       // A waiting unit (guard order) that cannot get into the crowd at its spot settles where it is instead.
-      if (u.order.type === 'guard' && !u.defending && !u.target && !holdsSpot(u) && Math.hypot(u.dest.x - u.x, u.dest.y - u.y) < CELL * 4 &&
+      if (u.order.type === 'guard' && !u.defending && !u.target && !holdsSpot(u) && !stoppedSpot(u) && Math.hypot(u.dest.x - u.x, u.dest.y - u.y) < CELL * 4 &&
           Math.hypot(u.dest.x - u.order.x, u.dest.y - u.order.y) < CELL * 2) {   // (only on its way to its own spot: after a chase the way it was going is not its spot, which crept after its targets)
       u.order.x = u.x; u.order.y = u.y; u.dest = null; u.prog = null; return true; }
       u.squeezeT = G.t + SQUEEZE_FOR; u.prog = { i: u.pathIdx, d, t: G.t };
@@ -2333,7 +2345,7 @@ function followPath(u, dt) {
     u.pathIdx++; u.prog = null;
     if (u.pathIdx >= u.path.length) {
       // Settled short of the exact point (beside a crowd): guard from here, not from the point.
-      if (d > 3 && u.order.type === 'guard' && !holdsSpot(u) && Math.hypot(u.order.x - p.x, u.order.y - p.y) < CELL) { u.order.x = u.x; u.order.y = u.y; }
+      if (d > 3 && u.order.type === 'guard' && !holdsSpot(u) && !stoppedSpot(u) && Math.hypot(u.order.x - p.x, u.order.y - p.y) < CELL) { u.order.x = u.x; u.order.y = u.y; }
       u.dest = null; return true;
     }
     return false;
@@ -4991,7 +5003,10 @@ function updateUnit(u, dt) {
         } else if (!u.dest && !u.needPath && Math.hypot(u.x - o.x, u.y - o.y) > 24) {
           // Shoved off its spot by friends: if one of them stands there now, it guards from where it is (walking back shoved that one
           // off in turn, and a crowd of waiting units ran back and forth for minutes: 234 such units in a 30-minute 2 v 2).
-          if (spotTaken(u, o.x, o.y)) { if (!holdsSpot(u)) { o.x = u.x; o.y = u.y; } } else goTo(u, o.x, o.y);   // (Hold Position keeps its spot and waits for room)
+          // A unit the player stopped (Round 3): the spot is where the player stopped it. It gives way to traffic like any Guard unit
+          // (a column of its own side can still get past it on a bridge) and walks back once its spot is free.
+          if (stoppedSpot(u)) { if (G.t >= (u.backT || 0) && (homeFree(u, o.x, o.y) || Math.hypot(u.x - o.x, u.y - o.y) > CELL * 1.5)) { u.backT = G.t + 3; goTo(u, o.x, o.y); } }   // (its spot taken by a neighbour of the same column: as near as it can get, a try every 3 s)
+          else if (spotTaken(u, o.x, o.y)) { if (!holdsSpot(u)) { o.x = u.x; o.y = u.y; } } else goTo(u, o.x, o.y);   // (Hold Position keeps its spot and waits for room)
         }
       }
     }

@@ -687,6 +687,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         if (DiagStress.note && DiagStress.running) lines.push(DiagStress.note);
         if (typeof UNITVIS === 'object') lines.push(`units look ${UNITVIS.mode} inf ${Math.round(UNITVIS.P.inf * 100)}%  calls ${typeof GLR === 'object' ? GLR.calls : '?'}`);
         // (private PC test app, RH_BUILD.private: the build, what draws it, the simulation's cost, the aftermath and Smart Area Attack)
+        const B = window.RH_BUILD || {};
         if (B.private) {
           saaWrap();
           const c = document.getElementById('game'), gl = SAA.gl || (SAA.gl = (device() || {}).gl || {}), live = typeof GLR === 'object' && GLR.on;

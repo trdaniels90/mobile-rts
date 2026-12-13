@@ -52,7 +52,19 @@ Round 3 started from `290df72a` (confirmed). Upstream `claude/cross-platform-gam
 
 Each test was run with each checkout's own copy of the script, on a quiet machine.
 
-REGRESSION-TABLE
+| Test | Candidate | Upstream `a82a1384` | Baseline `1e4e48c` | Classification |
+|---|---|---|---|---|
+| `pc-sidebar.js`: "the Rifleman card shows count" | fails | fails | fails | **Upstream**: the same check fails the same way on all three. Not fixed (unrelated to this work) |
+| `pc-sidebar.js`: "cards start production ... five Riflemen" (the sidebar queue count) | passes on a quiet machine, failed once while another test was running | failed on a quiet machine | passed quiet, failed once under load | **Harness timing**: intermittent on every checkout, more often when the machine is busy (the test clicks five times and reads the queue after a fixed wait). Not a candidate regression |
+| `pc-buildings.js`: "compact: 340 x 64 px" (compact building bar) | fails | fails | fails | **Upstream**: identical on all three |
+| `pc-buildings.js`: "switching: Sell then REPAIR" | passes | failed once | passes | **Harness timing** on upstream; not seen on the candidate |
+| `ground-tiles.js`: tiles at 256 v 512 px, and against one picture (first map pass) | differs (max 246 / 235) | differs (246 / 235) | differs (246 / 235) | **Upstream / harness**: the same maximum difference on all three checkouts on all three maps; the second pass is 0 on all. On the candidate the "one picture" second pass is 0 where upstream has 1,228 to 1,685 differing values (baked wrecks; the candidate no longer bakes them) |
+| `ground-tiles.js`: save and continue, ground hash before and after | hash differs | hash differs | hash differs | **Upstream / harness**: differs on all three; mark counts are equal before and after on each |
+| `pc-controls.js` | 20 of 20 | 20 checks, one pan reading 677 px/s at 5 frames a second | 20 of 20 | **Harness** (see finding 15): the candidate's own `camera-pan.js` is the controlled measurement |
+
+No remaining failure is a candidate regression. Nothing upstream was fixed to make the report green.
+The candidate paints far fewer permanent marks than upstream in `ground-tiles.js` (44 to 76 against 568 to 850) because
+deaths and weapon scars are aging items now; that is the intended change, not a failure.
 
 ## Section 22: provisional directions
 
