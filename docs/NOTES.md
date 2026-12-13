@@ -6224,3 +6224,62 @@ so nothing was pushed after the Round 2 brief; the owner decides when.
   copy makes them from its own effects).
 - **Tests:** see `tools/sim/README.md` (`cosmetic-isolation`, `aftermath-budget`, `mouse-scheme`, `online-commands`,
   `replay-round2`, `save-round2`, `future-units`, `round2-shots`).
+
+## Round 3 of the combat and battlefield update (2026-12-13, branch `claude/aftermath-smart-attack`, not released, both modes unless said)
+
+A stabilisation round after the second independent review (Round 2 candidate `290df72a`). No new features. Tests are in
+`tools/sim/README.md`; each change below names its test.
+
+- **Online commands have contracts** (netcore.js `CMD`, `checkCommand`, `applyCommand`): every command on the `COMMANDS` list
+  has one entry saying what each argument must be (`T`: own units, own building, a place inside the map, a target the side
+  can see, a known stance...). The check only reads. A refused order changes nothing; a command with no contract stops the
+  load. A list of units with a repeat, with another side's unit or with something that is not a unit is refused whole;
+  units that died on the way are dropped (an honest race). Places are finite and inside the map. A command that throws is
+  caught and logged. An enemy-held village house in uncovered ground may be attacked (Round 2 refused it for guests).
+  Test: `command-contract.js`; real session: `online-commands.js`.
+- **Visibility, as the game has it:** shroud only. `G.fog[side]` is the ground a side has uncovered; it never closes
+  again, and allies share it. Everything on uncovered ground is drawn, sent to a guest and targetable. There is no
+  dynamic fog. Three things hide on uncovered ground: camouflaged structures, submerged submarines and a Convoy Screen
+  (`camoHidden` until `exposed`), and the crew of a crewed post is never shown. `sideSees(side, e)` (world.js) is that one
+  rule; orders (`fairTarget`), Smart Area Attack (`saaEligible`) and the snapshots use it. Aftermath, weapon scorches and
+  small craters outside a guest's uncovered ground are not sent; craters that dig are (they change the ground: upstream
+  behaviour, see the limits below). Test: `fog-fairness.js`.
+- **Stop** (`commandStop`): cancels the order; the unit stays where it is and stays the player's (`takeOver`, a guard
+  anchor on the spot). It no longer releases anything; Release (R) is the only way back to Auto Dispatch. Ore Trucks go
+  back to work, aircraft go back to their pad as before, a unit on a depot pad leaves it free, AI units keep the old
+  behaviour. Phones have no Release button, so the touch STOP button still stops and releases (ui.js). Test:
+  `stop-command.js`.
+- **Control kept through contextual orders:** repair (`commandRepair(units, depot, byPlayer)`: held units come off the
+  pad beside the depot and wait there, the AI passes `false`), tunnels (`routeEmerge`), transports (cargo keeps its
+  stance, `unloadOne`), deploy and unload all go through `takeOver`. Test: `contextual-control.js`.
+- **Combat roles from data** (`combatRole(def)`, `offensive(u)`): `role` on a unit's definition if given, else transport
+  (carries units), support (radar, command aura, engineer, harvester, deploys, seizes), combat (a weapon, demolition, an
+  aircraft), none. Auto Dispatch, `launchAll`, Release with Auto Dispatch on and mixed Smart Area Attack orders take only
+  offensive units on player sides; no unit ids are listed anywhere. A new unit sets `role` only if the rule reads it
+  wrong. Test: `roles-rally.js` (six made-up units).
+- **Rally reserves:** Auto Dispatch and base defence never take them; clearing a rally point changes later units only.
+- **Smart Area Attack's clock** is `G.saaT` (saved, new per world), so a save in mid-engagement continues the same.
+  Test: `saa-timing.js`.
+- **Weapon scars age** (aftermath.js `amScar`): scorches and small craters that do not dig are aftermath items now
+  (`scar`, `pit`), not paint: lives 90 to 180 s (big blasts 180 to 300 s), caps 220 and 140 a map, 10 and 6 a patch.
+  Ruins' and burnt trees' scorches stay for good (`scorch(..., 1)`). **Craters that dig are untouched** (`digCrater`,
+  `DIG_MAX`: the owner's terrain rule); only the number of their pictures a patch is capped (`AM_DUG = 3`,
+  `amMarkFull`). Nothing is kept on a cliff's face. Test: `aftermath-round3.js`.
+- **Changing Battlefield effects in a battle** (`amSetLevel`, `amTrim`): what is over the new caps starts to fade
+  oldest first, at most max(12, a tenth of the excess) each half second; raising the setting takes nothing away.
+- **Camera:** the Round 2 report of slower keyboard panning was not reproduced. `camera-pan.js` measures 875 px/s at
+  every frame rate on this code, Round 2, upstream and the baseline, run for run. Two things read as "slower" in a
+  headless measurement: a frame longer than half a second only counts as half a second (by design, so a stall is not a
+  leap), and a long pan from the middle reaches the map's edge, where the camera stops.
+- **The ten-minute crash** (a Guard unit's leash check with a target that had just died): `leash-crash.js` keeps it
+  fixed and fails when the guard is taken out.
+- **Private PC test app** ("Red Horizon Combat Test"): `desktop/private-combat-builder.json` and
+  `desktop/private-combat/`, built like the Rebels Test above with
+  `node scripts/prep-private.js combat-r3 "--title=Red Horizon Combat Test" --diag --pctest --commit=<id>`. `--diag` turns
+  the game's diagnostics on in that copy (the DIAG button; the readout also shows the build and commit, the GPU, the
+  window and frame size, the simulation's cost, aftermath counts and Smart Area Attack timing). Offline, never updated,
+  its own folders; the public app and its saves are not touched.
+- **Known limits:** path finding stops for the step after `PATH_MS` of real time (upstream), so the same battle can
+  differ between two runs on a busy machine; the tests stand the clock still (`clockFix = 0`). Dug craters are sent to a
+  guest wherever they fall. Low shows fewer weapon scars than High (it is a looks setting). Ironford and Slate Basin are
+  not on this branch.

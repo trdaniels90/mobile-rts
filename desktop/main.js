@@ -61,7 +61,7 @@ ipcMain.handle('rh-fullscreen', (e, on) => {
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 800, minWidth: 800, minHeight: 500, fullscreen: loadFull(),
-    backgroundColor: '#000000', autoHideMenuBar: true, title: PRIVATE ? 'Red Horizon Rebels Test (private)' : 'Red Horizon',
+    backgroundColor: '#000000', autoHideMenuBar: true, title: PRIVATE ? (PRIVATE.title || 'Red Horizon Rebels Test') + ' (private)' : 'Red Horizon',
     icon: path.join(__dirname, 'game', 'icons', 'icon-512.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, autoplayPolicy: 'no-user-gesture-required' },
   });

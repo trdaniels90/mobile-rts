@@ -663,6 +663,15 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
     });
     for (const ev of ['pointerdown', 'touchstart', 'mousedown']) { box.addEventListener(ev, (e) => e.stopPropagation()); btn.addEventListener(ev, (e) => e.stopPropagation()); }
     // The HUD: twice a second, from the last snapshot and the live counters.
+    // Smart Area Attack timing (private PC test app only): the order itself and its quarter-second upkeep, timed from outside.
+    const SAA = { n: 0, last: 0, max: 0, mMax: 0, done: false };
+    const saaWrap = () => {
+      if (SAA.done || typeof commandAreaAttack !== 'function' || typeof saaManage !== 'function') return;
+      SAA.done = true;
+      const o = commandAreaAttack, m = saaManage;
+      window.commandAreaAttack = function () { const t = performance.now(); try { return o.apply(this, arguments); } finally { SAA.last = performance.now() - t; SAA.max = Math.max(SAA.max, SAA.last); SAA.n++; } };
+      window.saaManage = function () { const t = performance.now(); try { return m.apply(this, arguments); } finally { SAA.mMax = Math.max(SAA.mMax, performance.now() - t); } };
+    };
     let n = 0, sum = 0, worst = 0, t0 = performance.now(), lt = 0;
     const tick = (t) => {
       requestAnimationFrame(tick);
@@ -677,6 +686,22 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         lines.push(`est GPU tex ${(m.texBytes / 1048576).toFixed(0)} MB rb ${(m.rbBytes / 1048576).toFixed(0)} MB  canvas ${s ? s.mem.estimated.canvas.MB : '?'} MB`);
         if (DiagStress.note && DiagStress.running) lines.push(DiagStress.note);
         if (typeof UNITVIS === 'object') lines.push(`units look ${UNITVIS.mode} inf ${Math.round(UNITVIS.P.inf * 100)}%  calls ${typeof GLR === 'object' ? GLR.calls : '?'}`);
+        // (private PC test app, RH_BUILD.private: the build, what draws it, the simulation's cost, the aftermath and Smart Area Attack)
+        if (B.private) {
+          saaWrap();
+          const c = document.getElementById('game'), gl = SAA.gl || (SAA.gl = (device() || {}).gl || {}), live = typeof GLR === 'object' && GLR.on;
+          lines.unshift(`${B.private} ${B.version || (typeof VERSION === 'string' ? VERSION : '')} ${B.commit || ''}`);
+          lines.push(`${String(gl.renderer || 'no WebGL').slice(0, 70)}${live === false ? ' (2D)' : ''}`);
+          lines.push(`window ${innerWidth}x${innerHeight} dpr ${(devicePixelRatio || 1).toFixed(2)} frame ${c ? c.width + 'x' + c.height : '?'} zoom ${typeof __ps === 'object' && __ps.cam ? __ps.cam.z.toFixed(2) : '?'}`);
+          if (SIM.steps) lines.push(`sim ${(SIM.all / SIM.steps).toFixed(2)} ms a step, worst ${SIM.max.toFixed(1)}`);
+          if (typeof G === 'object' && G) {
+            const am = {}; let nA = 0; for (const a of G.aftermath || []) { nA++; am[a.k] = (am[a.k] || 0) + 1; }
+            lines.push(`aftermath ${typeof amLevel === 'string' ? amLevel : '?'} ${nA}: ${Object.keys(am).map((k) => k + ' ' + am[k]).join(' ') || 'none'}`);
+            lines.push(`marks ${(G.marks || []).length} effects ${(G.effects || []).length}`);
+            lines.push(`SAA engagements ${Object.keys(G.saa || {}).length}  order ${SAA.n ? SAA.last.toFixed(2) + ' ms (worst ' + SAA.max.toFixed(2) + ', ' + SAA.n + ')' : 'none yet'}  upkeep worst ${SAA.mMax.toFixed(2)} ms`);
+          }
+          lines.push(`errors ${errN}`);
+        }
         lines.push(`up ${st.sent} q ${st.queue}${st.flags.length ? '  flags ' + st.flags.join(',') : ''}`);
         hud.textContent = lines.join('\n');
       }

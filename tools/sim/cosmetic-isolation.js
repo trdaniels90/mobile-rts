@@ -9,6 +9,9 @@
 // every key of G that is not listed there as cosmetic (with the reason), every field of every entity (one hash per field, so
 // a difference names the field), the trees, and the game's random generator (how many draws, and its internal state).
 // Settings: off, Low, Standard, High, and "cycle" (the setting changed every 6 s in mid-battle: High, Low, Standard, off...).
+// The wall clock is stood still for the run (world.js clockFix, the game's own switch for "the same battle on every machine"):
+// path finding stops for the step once it has used PATH_MS of real time, so on a busy machine two runs of one battle can
+// differ whatever the effects setting. That budget is upstream's and is not changed here.
 // Prints, per scenario: agreement, deaths, what was left at each setting; on a difference, the second and the sections.
 const { chromium } = require('playwright');
 const root = process.argv[2], only = (process.argv[3] || '').split(',').filter(Boolean), SEC = +(process.argv[4] || 75);
@@ -18,7 +21,7 @@ const PAGE = () => {
   window.__iso = {};
   const I = window.__iso;
   I.sum = () => { const c = canon(); c.rng = I.draws + ':' + I.rngState(); return c; };
-  I.seed = (s) => { I.draws = 0; I.rngState = () => s; Math.random = () => { I.draws++; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+  I.seed = (s) => { clockFix = 0;   /* path finding's time budget is by the wall clock (world.js PATH_MS): stood still, a busy machine cannot move a path to a later step */ I.draws = 0; I.rngState = () => s; Math.random = () => { I.draws++; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
   I.world = (map, faction, sides) => {
     newWorld(faction || 'allies', 'normal', 5, 0, false, map || 'lake', sides || null);
     for (const t of G.teams) { t.isAI = false; t.auto = false; }
@@ -77,7 +80,7 @@ const PAGE = () => {
   let names = null;
   for (const level of LEVELS) {
     const p = await b.newPage({ viewport: { width: 1000, height: 700 } });
-    const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+    const errs = []; p.on('pageerror', (e) => errs.push(e.message + (process.env.STACK ? ' ' + String(e.stack).split('\n').slice(1, 5).join(' ') : '')));
     await p.goto('file://' + root + '/index.html');
     await p.waitForFunction(() => window.__ps && __ps.startGame, null, { timeout: 60000 });
     await p.addScriptTag({ content: CANON_SRC.replace(/\n0$/, '\n') + ';var CYCLE = ' + JSON.stringify(CYCLE) + ';' });

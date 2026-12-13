@@ -7,7 +7,7 @@ function make(root) {
   return function world(opt = {}) {
     const ctx = headless.load(), run = (s) => vm.runInContext(s, ctx);
     run(CANON);
-    run(`var DRAWS = 0; (() => { let s = ${opt.seed || 4242}; Math.random = () => { DRAWS++; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })()`);
+    run(`clockFix = 0; var DRAWS = 0; (() => { let s = ${opt.seed || 4242}; Math.random = () => { DRAWS++; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })()`);
     if (opt.defs) run(opt.defs);
     run(`var fresh = () => { newWorld('${opt.faction || 'allies'}', 'normal', 5, 0, false, '${opt.map || 'lake'}', ${JSON.stringify(opt.sides || null)});
       for (const t of G.teams) { t.isAI = false; t.auto = false; t.credits = 50000; }
