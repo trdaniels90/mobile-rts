@@ -671,6 +671,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
           smartAreaAttack: { orders, upkeep: { passes: up.n, avgMs: up.n ? +(up.ms / up.n).toFixed(3) : null, worstMs: +up.max.toFixed(2), over2ms: up.over2, over8ms: up.over8 },
             note: 'ms = the order itself (initial assignment); nextFrameMs = the gap to the next frame (an input stall shows as a long one). Upkeep = the quarter-second reassignment pass.' },
           memory: performance.memory ? { heapMB: MB(performance.memory.usedJSHeapSize), limitMB: MB(performance.memory.jsHeapSizeLimit) } : 'not exposed',
+          aftermath: gv(() => amStats()),
           errors: { count: errN }, note: 'Diagnostics only read the game; they change nothing in it. Software-rendered or other-machine numbers are not comparable with these.' };
       }
       return { simTake, report };

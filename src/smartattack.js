@@ -218,6 +218,9 @@ function saaPick(u, A, cands, promised, best, near, all) {
 function saaAssign(u, t, A) {
   commandAttack([u], t);
   if (u.order.type !== 'attack' || u.order.target !== t) return false;
+  // A direct order (Round 4 PC feedback #1): no Auto Dispatch lane (the sideways offset a wave's units keep on the way in) and
+  // no wave pace (a wave's units each walk a little under their speed so the wave strings out): straight in at the unit's speed.
+  u.lane = 0; u.paceMul = 1;
   u.order.area = A.id; u.saaT = u.saaT0 = G.t; u.saaD = distTo(u, t); u.saaProg = G.t; u.saaShots = u.shots || 0;
   if (u.saaBan && u.saaBan.a !== A.id) u.saaBan = null;   // (bans end with their engagement)
   return true;
@@ -286,6 +289,26 @@ function saaNext(u, E) {
   if (u.cls === 'air') setGuard(u); else setGuard(u, u.x, u.y);
   return false;
 }
+// A designated enemy already in reach of u (not its target t), taken over at once (saaManage). true if it took one.
+function saaInReach(u, A, E, t, id) {
+  const best = saaBestDps(u);
+  if (best <= 0) return false;
+  let bt = null, bd = Infinity, bw = null;
+  for (const x of E.cands) {
+    if (x === t || !saaValid(A, u, x)) continue;
+    const { dps, w } = saaDps(u, x);
+    if (dps <= 0 || dps / best < 0.5) continue;
+    const d = saaDist(u, x);
+    if (d > saaRange(u, w) || (w && w.minRange && d < w.minRange) || d >= bd) continue;
+    bt = x; bd = d; bw = w;
+  }
+  if (!bt || (bw && !clearShot(u, bt, bw))) return false;
+  const pr = E.promised;
+  if (t && pr.has(t.id)) pr.set(t.id, pr.get(t.id) - saaDps(u, t).dps * SAA.horizon);
+  if (!saaAssign(u, bt, A)) { if (t) pr.set(t.id, (pr.get(t.id) || 0) + saaDps(u, t).dps * SAA.horizon); return false; }
+  pr.set(bt.id, (pr.get(bt.id) || 0) + saaDps(u, bt).dps * SAA.horizon);
+  return true;
+}
 // An engagement's state for one step: its live candidates, the damage its units have promised each, splash counts.
 function saaState(A, members) {
   const cands = [];
@@ -340,6 +363,10 @@ function saaManage() {
         if (!u.saaBan || u.saaBan.a !== id) u.saaBan = { a: id, t: {} };
         u.saaBan.t[t.id] = G.t + SAA.ban; saaNext(u, E); continue;
       }
+      // Out of reach of its own target with another designated enemy already in reach (Round 4 PC feedback #1): that one now,
+      // rather than walking past it (it stops and fires; the far one is someone else's or the next). Only a target it hurts at
+      // half its best or better, not inside a dead zone, and with a clear shot.
+      if (!inReach && u.def.speed && saaInReach(u, A, E, t, id)) continue;
       // Now and then (its turn: id spread over the recheck time): a much better target, once committed SAA.commit s; one
       // already firing at its target keeps at it.
       if ((u.id + slot) % slots || G.t - (u.saaT0 || 0) < SAA.commit || (inReach && u.fireT > 0)) continue;

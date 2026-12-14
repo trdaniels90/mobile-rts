@@ -27,17 +27,19 @@
 // A vehicle whose model cannot be drawn burnt gets a heap of scrap instead of a wrong picture (amPic fallback).
 
 // Provisional tuning (Taylor decides). p: chance per casualty at Standard, life: seconds [min, max].
+// Round 4 PC feedback #1 (Taylor's play: bodies gone at once, no wrecks or gibs noticed): more kept and for longer at Standard;
+// the Round 3 values are in the comments. Measured by tools/sim/aftermath-visible.js.
 const AM_TUNE = {
   deckWreck: 0.4,                           // on a bridge's deck a wreck is this much less likely
-  body:   { p: 0.15, life: [30, 60] },      // a whole body left lying
-  blood:  { p: 0.70, life: [120, 240] },    // its pool of blood (a bullet or blade death; blasts throw it as spatter)
-  gib:    { p: 0.35, life: [60, 120] },     // small scraps after an explosive death (only blasts)
-  gear:   { p: 0.15, life: [60, 120] },     // the dropped weapon (infantry debris)
-  wreck:  { light: { p: 0.20, life: [120, 240] }, medium: { p: 0.30, life: [180, 300] }, heavy: { p: 0.45, life: [180, 300] } },
-  burn:   { p: 0.30, life: [15, 30] },      // a kept wreck still burning
+  body:   { p: 0.35, life: [60, 120] },     // a whole body left lying                       (was 0.15, 30-60 s)
+  blood:  { p: 0.85, life: [150, 300] },    // its pool of blood (bullets; blasts: spatter)   (was 0.70, 120-240 s)
+  gib:    { p: 0.50, life: [90, 180] },     // remains after an explosive death (only blasts) (was 0.35, 60-120 s)
+  gear:   { p: 0.25, life: [90, 180] },     // the dropped weapon or helmet                   (was 0.15, 60-120 s)
+  wreck:  { light: { p: 0.35, life: [180, 300] }, medium: { p: 0.50, life: [240, 360] }, heavy: { p: 0.65, life: [240, 420] } },   // (was 0.20/0.30/0.45, 2-4/3-5/3-5 min)
+  burn:   { p: 0.40, life: [20, 40] },      // a kept wreck still burning                     (was 0.30, 15-30 s)
   turret: { p: 0.45, life: [180, 300] },    // a turret blown off by a cook-off
   scorch: { p: 0.80, life: [180, 300] },    // the scorch under a destroyed vehicle
-  debris: { p: 0.60, life: [60, 150] },     // each piece of scattered metal
+  debris: { p: 0.60, life: [90, 180] },     // each piece of scattered metal                  (was 60-150 s)
   scar:   { p: 1, life: [90, 180], big: [180, 300] },   // a weapon's scorch on the ground (big: a blast of 11 px or more)
   pit:    { p: 1, life: [60, 120], big: [150, 240] },   // a small crater that does not dig the ground
 };
@@ -45,8 +47,9 @@ const AM_TUNE = {
 // (off: nothing kept at all; for tests and comparisons, not offered in Options)
 const AM_LEVELS = { off: { mul: 0, life: 1, cap: 1 }, low: { mul: 0.5, life: 0.6, cap: 0.35 }, standard: { mul: 1, life: 1, cap: 1 }, high: { mul: 1.4, life: 1.5, cap: 2 } };
 // Caps at Standard: over the whole map, and per patch (AM_PATCH cells square).
-const AM_CAP = { body: 40, blood: 160, gib: 60, gear: 50, wreck: 36, turret: 12, scorch: 120, debris: 140, scar: 220, pit: 140 };
-const AM_AREA = { body: 5, blood: 12, gib: 6, gear: 6, wreck: 3, turret: 2, scorch: 5, debris: 10, scar: 10, pit: 6 };
+// (Round 4 feedback #1: bodies 40/5, blood 160/12, gibs 60/6, gear 50/6, wrecks 36/3 before)
+const AM_CAP = { body: 60, blood: 220, gib: 90, gear: 70, wreck: 48, turret: 12, scorch: 120, debris: 140, scar: 220, pit: 140 };
+const AM_AREA = { body: 7, blood: 16, gib: 8, gear: 8, wreck: 6, turret: 2, scorch: 5, debris: 10, scar: 10, pit: 6 };
 const AM_PATCH = 6;
 const AM_FADE = 6;   // seconds of fading at the end of a life (less for short lives: a quarter of it)
 const AM_FLAT = { blood: 1, gib: 1, gear: 1, scorch: 1, debris: 1, scar: 1, pit: 1 };   // drawn flat on the ground, under bodies and wrecks
@@ -143,21 +146,35 @@ function amCount(k, x, y) {
 // a kind never holds more than its cap alive plus this many going, however fast things die.
 const amFadeCap = (k) => Math.max(2, Math.round(AM_CAP[k] * AM_LEVELS[amLevel].cap * 0.15));
 // The chance a candidate is kept here and now: the setting, then fewer where many already lie (half as likely once the patch
-// holds half its cap).
+// is full).
 function amChance(k, p, n) {
   const L = AM_LEVELS[amLevel], cap = Math.max(1, Math.round(AM_AREA[k] * L.cap));
-  return Math.min(1, p * L.mul) / (1 + 2 * n.here / cap);
+  return Math.min(1, p * L.mul) / (1 + n.here / cap);   // (Round 4 feedback #1: was 1 + 2 * here / cap, a third of the wrecks where tanks died together)
 }
 // An item goes: it fades over a couple of seconds from now (a cap made room for a newer one).
 function amRetire(a) {
   if (!a || a.retired) return;
   const I = amIndex(), end = Math.min(a.t0 + a.life, G.t + 2);
   a.life = Math.max(0.01, end - a.t0); a.retired = true;
+  { const S = amStat(a.k); S.retired++; S.lived += a.life; S.livedN++; }
   const drop = (q) => { const i = q ? q.indexOf(a) : -1; if (i >= 0) q.splice(i, 1); };
   drop(I.kind[a.k]); drop(I.patch.get(amKey(a.k, a.x, a.y)));
   const F = I.fading[a.k] || (I.fading[a.k] = []);
   F.push(a);
   while (F.length > amFadeCap(a.k)) { const o = F.shift(); o.life = Math.min(o.life, Math.max(0.01, G.t - o.t0)); }   // (over the budget: gone now)
+}
+// Counters for the private app's diagnostics (Round 4 feedback #1): this device's own, never saved or sent, read by nothing in
+// the game. Per kind: tries, kept, turned down by chance, by ground (water, a structure, a cliff), already over (a replay's jump),
+// made room for (retired by a cap), ended by age, lives actually lived; deaths seen; wreck pictures that fell back to scrap.
+const AM_STATS = { deaths: { inf: 0, blast: 0, burnt: 0, light: 0, medium: 0, heavy: 0 }, kinds: {}, fallback: 0, burning: 0, since: 0 };
+function amStat(k) { return AM_STATS.kinds[k] || (AM_STATS.kinds[k] = { tries: 0, kept: 0, chance: 0, ground: 0, late: 0, retired: 0, expired: 0, lived: 0, livedN: 0, peak: 0 }); }
+function amStats() {
+  const out = { level: amLevel, deaths: AM_STATS.deaths, burningWrecks: AM_STATS.burning, wreckFallback: AM_STATS.fallback, kinds: {} }, I = G && G.aftermath ? amIndex() : null;
+  for (const k in AM_STATS.kinds) {
+    const S = AM_STATS.kinds[k], now = I && I.kind[k] ? I.kind[k].length : 0;
+    out.kinds[k] = { tries: S.tries, kept: S.kept, noChance: S.chance, noGround: S.ground, replayLate: S.late, retiredByCap: S.retired, expired: S.expired, active: now, peak: Math.max(S.peak, now), avgLifeS: S.livedN ? Math.round(S.lived / S.livedN) : null };
+  }
+  return out;
 }
 // One candidate item: kind, where, its birth (battle time), the roll (0-1) that decides it against the chance, its data.
 // Returns the item kept, or null. The online host's calls are relayed to every copy (netcore DECALS): keep it a plain call.
@@ -169,13 +186,14 @@ function amPut(k, x, y, t0, roll, d) {
   if (!T && k !== 'wreck') return null;
   d = d || {};
   amDue();
-  if (amWater(x, y)) return null;   // nothing on open water, in a ford or under a structure (a bridge's deck is ground)
+  const ST = amStat(k); ST.tries++;
+  if (amWater(x, y)) { ST.ground++; return null; }   // nothing on open water, in a ford or under a structure (a bridge's deck is ground)
   const n = amCount(k, x, y), L = AM_LEVELS[amLevel];
   let p = d.p !== undefined ? d.p : T.p;
   if (k === 'wreck' && amDeck(cellOfPos(x, y))) p *= AM_TUNE.deckWreck;   // a bridge: a wreck only now and then (it blocks nothing, but the deck is narrow)
-  if (!(roll < amChance(k, p, n))) return null;
+  if (!(roll < amChance(k, p, n))) { ST.chance++; return null; }
   const life = (d.life || amBetween(d.lr !== undefined ? d.lr : 0.5, (T && T.life) || [120, 240])) * L.life;
-  if (G.t - t0 >= life) return null;   // (a replay's jump: already gone by now)
+  if (G.t - t0 >= life) { ST.late++; return null; }   // (a replay's jump: already gone by now)
   const capA = Math.max(1, Math.round(AM_AREA[k] * L.cap)), capG = Math.max(1, Math.round(AM_CAP[k] * L.cap));
   // Hard limits: the patch and the map each hold their cap at most; the oldest makes room, as often as it takes (a lower
   // setting chosen mid-battle leaves more than the new cap for a moment).
@@ -186,6 +204,7 @@ function amPut(k, x, y, t0, roll, d) {
   const all = amList(), I = amIndex();
   all.push(a); I.n = all.length; amIdxAdd(I, a);
   if (all.length > AM_HARD) amSweep();   // (the list itself never grows past this between sweeps)
+  ST.kept++; if (I.kind[k] && I.kind[k].length > ST.peak) ST.peak = I.kind[k].length; if (k === 'wreck' && a.burn > 0) AM_STATS.burning++;
   amKindle(a);
   return a;
 }
@@ -204,14 +223,14 @@ function amRekindle() {
   for (const a of G.aftermath || []) amKindle(a);
 }
 // Every 0.5 s (from updateEffects, on every copy): drop what has gone.
-const AM_HARD = 2400;   // items in the list at most, alive, fading and just ended (the caps of every kind at High, plus those fading, come to 2,249)
+const AM_HARD = 2800;   // items in the list at most, alive, fading and just ended (the caps of every kind at High, plus those fading, come to 2,576; Round 4 feedback #1, was 2,400)
 function amSweep() {
   const L = G.aftermath;
   amSweptAt = G.t;
   if (!L || !L.length) return;
   let j = 0;
   // (An item whose ground has gone, a bridge span shot down under it, goes with it.)
-  for (let i = 0; i < L.length; i++) { const a = L[i]; if (G.t < a.t0 + a.life && !amWater(a.x, a.y)) L[j++] = a; else amPics.delete(a); }
+  for (let i = 0; i < L.length; i++) { const a = L[i]; if (G.t < a.t0 + a.life && !amWater(a.x, a.y)) L[j++] = a; else { amPics.delete(a); if (!a.retired) { const S = amStat(a.k); S.expired++; S.lived += Math.min(a.life, G.t - a.t0); S.livedN++; } } }
   L.length = j;
   amIdx = null;
   // Still over the list's limit (a High battle of many hundreds dead): the oldest go, whatever their kind.
@@ -249,6 +268,7 @@ function amTick(dt) { amDue(); }
 function amVehicleDeath(e, cook) {
   const d = e.def, pr = amProfile(d), r = amRand, t0 = G.t;
   if (d.naval) return;
+  AM_STATS.deaths[pr.weight] = (AM_STATS.deaths[pr.weight] || 0) + 1;
   const sc = pr.scale;
   amSpawn('scorch', e.x, e.y, t0, r(), { p: pr.scorch, lr: r(), r: Math.round(12 * sc), s: (r() * 1e6) | 0 });
   if (pr.wreck > 0) {
@@ -274,10 +294,11 @@ function amTurret(fx) {
 // A soldier's ragdoll has come to rest (world.js updateRagdoll, every copy: its own choice). Returns what happens to it:
 // 'keep' (it lies on as an item: the effect ends), 'fade' (the effect fades out over AM_SINK s), with blood, scraps and the
 // weapon left as their own items. Called when the pool of blood has spread (or at once for a burnt body: no blood).
-const AM_SINK = 1.4;
+const AM_SINK = 4;   // (Round 4 feedback #1: was 1.4 s, a body seemed to vanish as soon as it fell)
 function amRagdollDone(fx) {
   const r = amRand, t0 = G.t, P = fx.P, x = P[6], y = P[7];
   const def = UNIT_DEFS[fx.unitType] || {}, pr = amProfile(def), blast = AM_BLAST[fx.wh];
+  AM_STATS.deaths.inf++; if (blast) AM_STATS.deaths.blast++; if (fx.burnt) AM_STATS.deaths.burnt++;
   // Blood: the pool as it spread (blasts: spatter instead), or a scorched patch under a burnt body.
   if (fx.pool) {
     const pl = fx.pool, s = pl.r;
@@ -349,13 +370,14 @@ function amPic(a) {
   let p = amPics.get(a);
   if (p !== undefined) return p;
   if (a.k === 'blood') {
-    const s = Math.max(1.5, Math.round(a.s * 2) / 2);
+    // (Round 4 feedback #1: drawn 1.6 times the pool's size with a brighter middle: at play zoom it was a few dark pixels)
+    const s = Math.max(2.5, Math.round(a.s * 1.6 * 2) / 2);
     return amSharedPic('b' + a.vr + ':' + s + ':' + (a.sp | 0), s * 2 + 6, (g) => {
       const r = amRng(a.vr * 7919 + 3), blots = [];
       for (let i = 0; i < (a.sp ? 3 : 6); i++) blots.push([(r() - 0.5) * s * 1.1, (r() - 0.5) * s * 0.7, s * (a.sp ? 0.3 : 0.45) + s * r() * 0.4]);
-      for (const [col, grow] of [['rgba(54,6,6,0.85)', 0.7], ['rgba(100,14,10,0.88)', 0]]) {
+      for (const [col, grow] of [['rgba(48,5,5,0.9)', 0.9], ['rgba(112,14,10,0.92)', 0], ['rgba(150,22,14,0.75)', -s * 0.22]]) {
         g.fillStyle = col;
-        for (const [ox, oy, rr] of blots) { g.beginPath(); g.ellipse(ox, oy, rr + grow, (rr + grow) * 0.62, 0, 0, 7); g.fill(); }
+        for (const [ox, oy, rr] of blots) { if (rr + grow <= 0.4) continue; g.beginPath(); g.ellipse(ox, oy, rr + grow, (rr + grow) * 0.62, 0, 0, 7); g.fill(); }
       }
       g.fillStyle = 'rgba(80,10,8,0.8)';   // scattered drops round it
       for (let i = 0, n = a.sp ? 9 : 4; i < n; i++) { const an = r() * 6.28, d = s * (0.9 + r() * (a.sp ? 1.6 : 0.8)); g.fillRect(Math.round(Math.cos(an) * d), Math.round(Math.sin(an) * d * 0.7), 1, 1); }
@@ -374,13 +396,18 @@ function amPic(a) {
     return amSharedPic('p' + rad + ':' + v, rad * 1.9 + 4, (g) => MARK_DRAW.crater(g, 0, 0, rad, v * 173 + rad, 0));
   }
   if (a.k === 'gib') {
+    // Remains after a blast (Round 4 feedback #1: they were 1-2 px specks): a splash of blood, a few torn pieces of uniform and
+    // flesh, and now and then the helmet. Stylised, small, not gory close up.
     const pal = (FACTIONS[a.f] || FACTIONS.allies).pal;
-    return amSharedPic('g' + a.f + ':' + a.vr, 9, (g) => {
+    return amSharedPic('g' + a.f + ':' + a.vr, 13, (g) => {
       const r = amRng(a.vr * 977 + 11);
-      g.fillStyle = 'rgba(70,10,8,0.75)';
-      for (let i = 0; i < 7; i++) g.fillRect(Math.round((r() - 0.5) * 12), Math.round((r() - 0.5) * 8), 1, 1);
-      const cols = [pal.dark || '#3b3a36', '#5a1410', '#6e1a12', '#3a3d2c', pal.main || '#555'];
-      for (let i = 0; i < 4; i++) { g.fillStyle = cols[(r() * cols.length) | 0]; g.fillRect(Math.round((r() - 0.5) * 9), Math.round((r() - 0.5) * 6), r() < 0.5 ? 2 : 1, 1); }
+      g.fillStyle = 'rgba(70,8,6,0.8)'; g.beginPath(); g.ellipse((r() - 0.5) * 2, 0.5, 5 + r() * 2, 3 + r(), 0, 0, 7); g.fill();
+      g.fillStyle = 'rgba(120,16,10,0.85)'; g.beginPath(); g.ellipse((r() - 0.5) * 3, 0, 2.5 + r(), 1.6, 0, 0, 7); g.fill();
+      g.fillStyle = 'rgba(80,10,8,0.8)';
+      for (let i = 0; i < 9; i++) g.fillRect(Math.round((r() - 0.5) * 18), Math.round((r() - 0.5) * 11), 1, 1);
+      const cols = [pal.dark || '#3b3a36', pal.main || '#555', '#6e1a12', '#8a3a2a', '#3a3d2c'];
+      for (let i = 0; i < 5; i++) { g.fillStyle = cols[(r() * cols.length) | 0]; g.fillRect(Math.round((r() - 0.5) * 12), Math.round((r() - 0.5) * 8), 2 + (r() < 0.4 ? 1 : 0), 2); }
+      if (a.vr % 2 === 0) { const hx = Math.round((r() - 0.5) * 10), hy = Math.round((r() - 0.5) * 6); g.fillStyle = pal.dark || '#3b3a36'; g.fillRect(hx - 1, hy - 1, 3, 2); g.fillStyle = 'rgba(200,190,170,0.5)'; g.fillRect(hx - 1, hy - 1, 1, 1); }
     });
   }
   if (a.k === 'gear') {
@@ -409,7 +436,13 @@ function amPic(a) {
     if (a.k === 'wreck') {
       const def = UNIT_DEFS[a.ty];
       const R = Math.round(Math.max(22, ((def && def.size && def.size.len) || 18) * 1.2 + 10));
-      p = def && (def.cls === 'veh' || def.cls === 'air') ? amCanvas(R, (g) => MARK_DRAW.bakeWreck(g, 0, 0, def, a.face, a.tface, !!a.nt, a.s)) : null;
+      // (Round 4 feedback #1: the burnt hull was near black and read as one more scorch mark at play zoom. The picture is added
+      // onto itself once more, brightening every part in proportion: the hull's own light and dark stay apart, so its shape and
+      // turret show, and its shadow, black, stays as it was)
+      p = def && (def.cls === 'veh' || def.cls === 'air') ? amCanvas(R, (g) => {
+        MARK_DRAW.bakeWreck(g, 0, 0, def, a.face, a.tface, !!a.nt, a.s);
+        g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.6; g.drawImage(g.canvas, 0, 0); g.restore();
+      }) : null;
     } else if (a.k === 'turret') {
       const def = UNIT_DEFS[a.ty];
       p = def ? amCanvas(24, (g) => MARK_DRAW.bakeTurret(g, { x: 0, y: 0, rot: a.rot, def, tface: a.tface, seed: a.s })) : null;
@@ -419,6 +452,7 @@ function amPic(a) {
       p = amCanvas(24, (g) => MARK_DRAW.bakeRagdoll(g, { v: a.v, P: Q, pool: null, burnt: !!a.burnt, faction: a.f, unitType: a.u, gun }));
     }
   } catch (_) { p = null; }
+  if (!p && a.k === 'wreck') AM_STATS.fallback++;
   if (!p && a.k === 'wreck') p = amSharedPic('scrap' + ((a.s >>> 0) % 4), 14, (g) => {   // fallback: a heap of burnt scrap
     const r = amRng((a.s >>> 0) % 4 + 99);
     g.fillStyle = 'rgba(20,16,12,0.45)'; g.beginPath(); g.ellipse(0, 1, 11, 7, 0, 0, 7); g.fill();

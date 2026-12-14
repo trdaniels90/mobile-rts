@@ -6296,3 +6296,13 @@ A stabilisation round after the second independent review (Round 2 candidate `29
 - Diagnostics in the private app (`D.pc` in diag.js): windows per effects level × render scale × window size (p50/p95/p99 from
   1 ms bins, worst frames, stalls, sim and path cost, draw calls, peaks), a setting-change log, Smart Area Attack order and
   upkeep times with the next frame's gap; DIAG → Save to file. Build notes: `review/round-4/PRIVATE-PC-BUILD.md`.
+
+## Round 4 PC feedback #1: Smart Area Attack fires first, a fuller aftermath (2026-12-14, not released)
+
+- Smart Area Attack orders (`order.area`) no longer take the Auto Dispatch lane and wave pace (`saaAssign`), close in on 30% of
+  the fan until held up for 1.5 s (`approachSpot`), skip the infantry slide before the first shot (`engage`), and take over a
+  designated enemy already in reach when their own is out of reach (`saaInReach`, every manager tick). Measured by
+  `tools/sim/saa-engage.js` (12 scenes; scene 12 shows an Auto Dispatch wave unchanged).
+- Aftermath at Standard: more bodies, blood, gibs, gear and wrecks kept and for longer, gentler crowding, bigger blood, visible
+  gibs, brighter wreck hulls, a body fading over 4 s; counters `amStats()` in the private app's export. Tables, pictures and
+  causes: `review/round-4/FEEDBACK-1.md`; scenes: `tools/sim/aftermath-visible.js`.

@@ -5095,7 +5095,9 @@ function engage(u, t, dt) {
     if (u.cls === 'veh') u.tface = turnToward(u.tface, ang, 3 * dt);
   } else if (d <= wRange(u, w)) {
     u.dest = null; u.path = null;
-    if (!inCover && !(u.def.setup && u.setup > 0) && slideOut(u, t, w, dt) && u.cls === 'inf') return;   // infantry find their place first, then fire (an MG Team setting up stays put)
+    // infantry find their place first, then fire (an MG Team setting up stays put). Not on a Smart Area Attack order (Round 4 PC
+    // feedback #1): the player's direct order fires as soon as it is in reach; the crowd rules still part units that stand too close.
+    if (!inCover && !(u.def.setup && u.setup > 0) && !(u.order && u.order.area) && slideOut(u, t, w, dt) && u.cls === 'inf') return;
     let aligned = true;
     if (u.def.fixed) { u.face = u.tface = turnToward(u.face, ang, u.def.turn * dt); aligned = Math.abs(angDiff(ang, u.face)) < 0.08; }   // no turret: turn the vehicle
     else if (u.cls === 'veh') { u.tface = turnToward(u.tface, ang, 5 * dt); aligned = Math.abs(angDiff(ang, u.tface)) < 0.12; }
@@ -5121,7 +5123,11 @@ function approachSpot(u, t, w) {
   const d = Math.hypot(u.x - t.x, u.y - t.y);
   if (d < R + CELL) return t;   // already about there: just step in until it is in reach
   const direct = Math.atan2(u.y - t.y, u.x - t.x);
-  for (const k of [1, 0.5, 0]) {   // its own spot; if that is water or rock, nearer its straight line in
+  // (a Smart Area Attack order, Round 4 PC feedback #1: only a little of the fan, so a unit closes in nearly straight rather than
+  // walking round the target to its place on the arc first; the whole fan once it has not got nearer for 1.5 s, held up behind
+  // friends that are already firing: then it goes round them to a spot with room)
+  const tight = u.order && u.order.area && G.t - (u.saaProg ?? G.t) <= 1.5;
+  for (const k of (tight ? [0.3, 0] : [1, 0.5, 0])) {   // its own spot; if that is water or rock, nearer its straight line in
     const ang = direct + angDiff(u.apA, direct) * k;
     const x = t.x + Math.cos(ang) * R, y = t.y + Math.sin(ang) * R;
     if (x > 0 && y > 0 && x < WORLD && y < WORLD && passableAt(x, y)) return { x, y };
