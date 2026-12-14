@@ -6411,3 +6411,22 @@ A stabilisation round after the second independent review (Round 2 candidate `29
 - Aftermath at Standard: more bodies, blood, gibs, gear and wrecks kept and for longer, gentler crowding, bigger blood, visible
   gibs, brighter wreck hulls, a body fading over 4 s; counters `amStats()` in the private app's export. Tables, pictures and
   causes: `review/round-4/FEEDBACK-1.md`; scenes: `tools/sim/aftermath-visible.js`.
+
+## Copper Bay (contribution by JGFortanelli, 2026-12-13, skirmish and online 1v1)
+
+`copperbay` uses the fixed layout in maps.js. The southern bay has no crossing. Two tracks lead around its north
+shore. The two sides have different coastlines and four plateau masks in total, each with two ramps. Flat lowlands,
+daylight and clear skies. No changes to faction rules. The dedicated server supports all three factions. The
+existing phone-to-phone fallback offers Allies and Soviets.
+
+Each side has two nearby, two inland and two elevated ore fields (radius 4) and a radius-5 gem field. The game’s
+usual falloff applies. Per side at the start, that is 66,138 ore and 14,715 gems, with gems worth twice as much.
+Run `node tools/sim/copperbay.js <repo>` for deployment, routes, field totals and distances. The map card is
+from tools/make-map-previews.js.
+
+Keep the supplied terrain-pack sheets when baking other maps, as with Copper Bluffs. These were generated locally
+over HTTP for Copper Bay only. The ground bake passed mapExtra(id) to groundPainter as in play, at 1x and 2x
+(with scaled shadows and dressing), plus tools/bake-etc.js for standard mobile ground. The cliff bake sampled the
+existing TPACK_CLIFF_V4 colour band on the V5 heights for both resolutions and used groundKey(G, true). The
+stock bakers alone omit those texture steps. Check `node tools/sim/terrain-bakes.js <repo> copperbay` and
+inspect the ramps and shore in Explore Map after any rebake.

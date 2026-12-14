@@ -60,6 +60,10 @@ Loaded from Google Fonts under the [SIL Open Font License 1.1](https://openfontl
 
 ## Maps
 
+"Copper Bay" is an original layout by JGFortanelli with OpenAI Codex, based on an AI-generated
+concept image supplied by JGFortanelli. It uses Red Horizon’s existing Copper Bluffs terrain art.
+The reference image is not included in the game.
+
 The layout of "Three Crossings" is traced from a pixel map design supplied by the owner
 (`maps/designs/river.png`) with `tools/map-from-image.py`.
 
