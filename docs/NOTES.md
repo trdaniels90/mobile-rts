@@ -3733,6 +3733,19 @@ Owner's pick, 2026-11-30, passed on by the contributor: "I think the raider pers
   structures; the other lost its Transports to the first side's warships), and a Hard 2 v 2 (all four built yards and Transports by
   minute 9; two had landed 12 and 9 units).
 
+- **Copper Bluffs graphics** (contributor's change by JGFortanelli, branch `friend/twin-isles-revamp`, looks only): `MAPS.isles`
+  carries Copper Bluffs' look flags (`cliffTex`, `cliffV5`, `shoreV6`, `v6Art`, `vegV7`, `vegArt`, `groundV8`, `groundV8Art`,
+  `rockV9`, `resV10`, `smoothGrass`, `fields`), so art.js `tpackMap('isles')` is true. Not `flat`, `outcrops`, `oreFull` or
+  `pads`: those change the ground or the ore. Layout, heights, ore, gems and blocked cells hash the same as before (headless, 1 v 1
+  and 2 v 2). Ground and crags rebaked over http (`BASE=<url> ONLY=isles`, then bake-etc); no HD ground bake (painted live, as before).
+  The baked ground was compared with `?lookoff=bake` (live paint) in four views: mean pixel difference under 2.5 of 255.
+  Two baker fixes made that possible: bake-ground.js passes `mapExtra(id)` to groundPainter as play does, and bake-cliffs.js
+  records the crags' key `groundKey(G, true)` as look.js cliffBakeStart compares it (both no-ops off the terrain pack).
+  Its tracks are terrain cells, not MAPS `roads` lines, so they draw as worn patches rather than Bluffs' smooth ruts (adding
+  `roads` would fill `G.road`, which placement and lamps read).
+- **map-check.js** treats it as an island map: the starts' islands share one navigable sea, so routes, gaps, pockets and ore are
+  checked within each island holding a start. Twin Isles passes; every other map's output is unchanged.
+
 ## A big navy on Hard, Twin Isles (contributor's change by JGFortanelli, branch `friend/isles-hard-navy`, released 2026.12.04.2; single player skirmish; the owner's OK: update both builds, 2026-12-04)
 
 - **Single player only (merged 2026-12-04, release 2026.12.04.2):** `bigNavy` also needs at most one human side, so an online

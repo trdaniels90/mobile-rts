@@ -1785,6 +1785,12 @@ const MAPS = {
     // A fixed layout, made by python3 tools/make-isles-map.py (mirrored both ways, so the four starts are alike).
     spawns: [[20,30],[20,113],[123,30],[123,113]],
     gems: [[56,66,2.6],[56,77,2.6],[87,66,2.6],[87,77,2.6]],
+    // Copper Bluffs' artwork (contributor's change, branch `friend/twin-isles-revamp`): the same look flags as MAPS.bluffs, so the
+    // terrain pack's ground, shores, water, woods, rocks, crags and V10 ore and gems draw here too (art.js tpackMap). Looks only:
+    // the layout, ore and gems are as before (no `flat`, `outcrops`, `oreFull` or `pads`, which change the ground or the ore).
+    fields: { ore: 'ore-bluffs', gems: 'gems-pack2', N: 8, NG: 8 },
+    cliffTex: 'v4', cliffV5: true, shoreV6: true, v6Art: true, vegV7: true, vegArt: true,
+    groundV8: true, groundV8Art: true, rockV9: true, resV10: true, smoothGrass: true,
     rows: [
       '144~',
       '144~',
