@@ -647,6 +647,12 @@ const MAPS = {
     size: 132,   // cells a side (setMapSize); the 75-cell design at 1.76
     breakable: true,   // its bridge spans can be destroyed and rebuilt (world.js addSpan)
     bridge: 'concrete',   // concrete bridges (art.js concreteDeck) instead of timber
+    // Copper Bluffs' artwork (contributor's change, branch `friend/twin-lakes-reskin`): the same look flags as MAPS.bluffs, so the
+    // terrain pack's ground, shores, water, woods, rocks, crags and V10 ore and gems draw here too (art.js tpackMap). Looks only:
+    // the layout, ore and gems are as before (no `flat`, `outcrops`, `oreFull` or `pads`, which change the ground or the ore).
+    fields: { ore: 'ore-bluffs', gems: 'gems-pack2', N: 8, NG: 8 },
+    cliffTex: 'v4', cliffV5: true, shoreV6: true, v6Art: true, vegV7: true, vegArt: true,
+    groundV8: true, groundV8Art: true, rockV9: true, resV10: true, smoothGrass: true,
     // The north-east (start positions 0-1) against the south-west (2-3), each alliance on its own side of the lakes
     // (newWorld): a 1 v 1 starts one player on each. (The tool lists starts west first; they are reordered here.)
     teams: [[0, 1], [2, 3]],

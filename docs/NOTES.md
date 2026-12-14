@@ -931,6 +931,18 @@ recorder usage at the top of record.js).
 - Its id is `twinlakes` because the owner's Lakeside already uses `lakes`.
 - Its south-east bridge's lower span is as long as it is wide (7 x 7 cells), and `genLayoutMap` drew a square run west-east. A square run now
   runs north-south when the water is to its west and east (world.js; the other maps have no square runs, their bakes are unchanged).
+- **Copper Bluffs graphics** (contributor's change by JGFortanelli, branch `friend/twin-lakes-reskin`, looks only): `MAPS.twinlakes`
+  carries the same look flags as Twin Isles (`cliffTex`, `cliffV5`, `shoreV6`, `v6Art`, `vegV7`, `vegArt`, `groundV8`, `groundV8Art`,
+  `rockV9`, `resV10`, `smoothGrass`, `fields`), so art.js `tpackMap('twinlakes')` is true. Not `flat`, `outcrops`, `oreFull` or `pads`.
+  Layout, heights, cliffs, ore, gems, bridges and starts hash the same as before (headless, three seeds). Ground and crags rebaked over
+  http (`BASE=<url> ONLY=twinlakes` for bake-ground and bake-cliffs, with and without `--hd`, then bake-etc); no HD ground bake
+  (painted live, as Twin Isles). Baked against live paint (`?lookoff=bake`) in four views: mean pixel difference under 4.5 of 255.
+- **Bridge ends:** V6's apron, stone abutments and supplied abutment decal fit Copper Bluffs' narrow bridge. On Twin Lakes' 7-cell
+  concrete decks they painted a sand slab with a seam across the small islands (and `?v6abut=0` gave cobbles instead), so art.js
+  `mapExtra` leaves them out for any map with `bridge: 'concrete'` (no `abut6`, an empty `bridges` list). Only mapExtra changed, which
+  the bakers do not hash, so every other map's baked ground and crags stay current. The baker fixes are the same two lines as Twin Isles.
+- Known gaps, as on Twin Isles: its tracks are terrain cells, so on the grass they mostly fade out; the menu picture
+  (`maps/twinlakes.png`) is the old one.
 
 ## Map "Rivergate City" (contributor's map by JGFortanelli, branch `friend/city-map`, needs the owner's OK, not released)
 
