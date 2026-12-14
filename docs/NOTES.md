@@ -6053,6 +6053,10 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
   the spectator grid, so it made two implicit columns and squeezed the radar's to 26 px. `body.pc-tabs.spectate #sidebar .sb-tabs
   { display: none; }`: one column the sidebar's width, the square radar 94 CSS px (108 px box) spectating, 156 px in a replay
   with the wide panel; bridge clicks exact, the camera moves; back in a battle the compact diamond returns.
+- **Closed out (2026-12-14), release candidate 9a0f6ef:** narrow replays (below `WIDE`: 1200x700 and 1024x640) keep one 187 px
+  column, a square radar (91 and 82 CSS px) and the observer stats; bridge clicks exact, the camera moves; the diamond returns in
+  the next battle. No fix needed. Open: a native mixed-DPI Windows monitor move (does Chrome/Edge deliver the resolution query's
+  'change' or a 'resize'?) is untested; the watcher was proven only with a test-delivered event.
 - **Preview `?radar=shapes`** (not the default): soldiers 2 x 2 CSS px, other units 3 x 2. Compared with the same scene
   (two groups at the bridge, three soldiers and a tank on the east bank), it made the small group no easier to spot (smaller at
   125% and 150%, the same at 100%); kept as a switch until the owner decides.
