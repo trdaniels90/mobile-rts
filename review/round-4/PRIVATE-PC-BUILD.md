@@ -13,7 +13,15 @@
 
 Not published anywhere, not on GitHub Releases, no update feed.
 
-## Install, back up, uninstall (no developer tools needed)
+## Easiest: the one-file installer
+
+**`RedHorizonCombatTest-Setup-2026.1213.4.exe`** (337 MB, SHA-256 `f05b7e2176cf505a0a4f21be88613c3e9fbe1eb1bd87077c022b55ba6afdcc9a`):
+double-click it. It installs for you only (no admin) to `%LOCALAPPDATA%\Programs\Red Horizon Combat Test`, adds Desktop and
+Start menu shortcuts, and starts the game. SmartScreen: *More info* → *Run anyway*. To remove it: Settings → Apps → "Red Horizon
+Combat Test (private test)" → Uninstall (keeps the saves in `%APPDATA%\Red Horizon Combat Test`). Same app as the zip below
+(source `843c5b5c`). Built with NSIS directly (`desktop/private-combat/installer.nsi`), not run on Windows by me.
+
+## Install, back up, uninstall with the zip (alternative)
 
 Put the zip and the four `.bat` files in one folder (for example `Downloads\Combat Test`).
 

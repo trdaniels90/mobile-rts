@@ -38,12 +38,15 @@
     "signAndEditExecutable": false
   },
   "nsis": {
-    "oneClick": false,
+    "oneClick": true,
     "perMachine": false,
-    "allowToChangeInstallationDirectory": true,
+    "allowToChangeInstallationDirectory": false,
     "deleteAppDataOnUninstall": false,
     "shortcutName": "Red Horizon Combat Test",
-    "artifactName": "RedHorizonCombatTest-Setup-${version}.${ext}"
+    "artifactName": "RedHorizonCombatTest-Setup-${version}.${ext}",
+    "createDesktopShortcut": "always",
+    "createStartMenuShortcut": true,
+    "runAfterFinish": true
   },
   "afterPack": "scripts/private-afterpack.js"
 }
