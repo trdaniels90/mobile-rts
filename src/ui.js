@@ -185,6 +185,13 @@
     if (radarFresh && G) { radarFresh = false; radarT = 0; drawRadar(0); }
   }
   window.addEventListener('resize', layout);
+  // Computers: a change of scale alone (the window moved to a monitor with other scaling) need not fire 'resize'. Watch the
+  // screen's resolution itself, re-armed at each new value; layout() applies the usual cap and automatic resolution step.
+  if (!isTouch && typeof matchMedia === 'function') (function watchDpr() {
+    const mq = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    const on = () => { mq.removeEventListener ? mq.removeEventListener('change', on) : mq.removeListener(on); watchDpr(); layout(); };
+    if (mq.addEventListener) mq.addEventListener('change', on); else mq.addListener(on);
+  })();
   // The radar's drawable box in CSS px. Computers: the content box (inside its frame), which the canvas's pixels fill, so drawing
   // and clicks share one mapping. Touch screens keep the border box as before.
   function radarBox() {
@@ -2566,6 +2573,9 @@ function draw() {
   radar.addEventListener('pointermove', (e) => { if (radarDrag) radarJump(e); });
   radar.addEventListener('pointerup', () => { radarDrag = false; });
   radar.addEventListener('pointercancel', () => { radarDrag = false; });
+  // Computers: the drag also ends when the radar loses the pointer (it collapsed, or the capture was taken), so a later move over
+  // the radar shown again does nothing until a new press.
+  if (!isTouch) radar.addEventListener('lostpointercapture', () => { radarDrag = false; });
 
   // One-tap squads (touch screens, #squadBar): every unit of yours in the class, wherever it is on the map. Local
   // selection only: orders then go through tap / the selection bar as usual (online: the normal command path).
