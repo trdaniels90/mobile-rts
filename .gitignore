@@ -3,6 +3,7 @@ desktop/node_modules/
 desktop/game/
 desktop/dist/
 desktop/dist-private/
+desktop/dist-combat/
 __pycache__/
 
 # Blender backup copies

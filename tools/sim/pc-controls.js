@@ -32,7 +32,9 @@ const scr = (p, wx, wy) => p.evaluate(({ wx, wy }) => { const r = document.getEl
 async function order(p, at, did, mods) {
   await p.mouse.move(at.x - 6, at.y - 6); await p.mouse.move(at.x, at.y); await p.waitForTimeout(250);
   const look = await p.evaluate((at) => { const r = document.getElementById('game').getBoundingClientRect(); return { pred: __ps.resolveTap(at.x - r.left, at.y - r.top, false, false).cur, shown: __ps.cursorName() }; }, at);
-  await p.mouse.click(at.x, at.y); await p.waitForTimeout(60);
+  // (the modern mouse, the default: an order is a right click; a command waiting for its spot, and a selection, a left click)
+  const armed = await p.evaluate(() => __ps.aimArmed());
+  await p.mouse.click(at.x, at.y, { button: !armed && ['move', 'attack', 'harvest', 'attackGround'].includes(look.shown) ? 'right' : 'left' }); await p.waitForTimeout(60);
   look.did = await p.evaluate(did);
   return look;
 }

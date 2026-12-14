@@ -390,25 +390,25 @@ const binds = (p, id) => p.evaluate((id) => Keys.binds(id), id);
   const ctxA = await newCtx(b, true);
   let A = await open(ctxA, '?pcproto=1');
   await A.waitForTimeout(500);
-  await openControls(A); await slot(A, 'stop'); await key(A, 'v');
+  await openControls(A); await slot(A, 'stop'); await key(A, 'i');
   await A.waitForTimeout(600);
-  check(cloudOf(UA).binds && cloudOf(UA).binds.stop[0] === 'v' && cloudOf(UA).at > 0, `computer A: Stop to V is sent to the account (${JSON.stringify(cloudOf(UA).binds)})`);
+  check(cloudOf(UA).binds && cloudOf(UA).binds.stop[0] === 'i' && cloudOf(UA).at > 0, `computer A: Stop to I is sent to the account (${JSON.stringify(cloudOf(UA).binds)})`);
   const st = await A.evaluate(() => document.getElementById('kbStatus').textContent);
   check(/in your account/.test(st), `the page says so ("${st}")`);
   const ctxB = await newCtx(b, true);
   let B = await open(ctxB, '?pcproto=1', false);
   await B.waitForTimeout(1200);
-  check((await binds(B, 'stop'))[0] === 'v', 'computer B, signed in: picks up Stop V from the account');
+  check((await binds(B, 'stop'))[0] === 'i', 'computer B, signed in: picks up Stop I from the account');
   // B edits later: newer, so A takes it at its next sign-in check (a reload)
   await B.evaluate(() => { __ps.startGame(7); document.getElementById('menu').hidden = true; }); await B.waitForTimeout(1500);
   await openControls(B); await slot(B, 'home'); await key(B, 'k'); await B.waitForTimeout(600);
   await A.reload(); await A.waitForFunction(() => window.__ps && __ps.startGame); await A.waitForTimeout(1200);
-  check((await binds(A, 'home'))[0] === 'k' && (await binds(A, 'stop'))[0] === 'v', 'B\'s newer change (Home K) reaches A; A\'s own (Stop V) stays');
+  check((await binds(A, 'home'))[0] === 'k' && (await binds(A, 'stop'))[0] === 'i', 'B\'s newer change (Home K) reaches A; A\'s own (Stop I) stays');
   // A has an older local copy: the account's newer one wins; a newer local copy is sent up
   await A.waitForFunction(() => Keys.status === 'synced', null, { timeout: 10000 });
   await relog(A, JSON.stringify({ at: 5, binds: { stop: ['b', ''] } }));
   await A.waitForTimeout(1200);
-  check((await binds(A, 'stop'))[0] === 'v' && cloudOf(UA).binds.stop[0] === 'v', 'an older copy on the computer gives way to the account\'s newer one');
+  check((await binds(A, 'stop'))[0] === 'i' && cloudOf(UA).binds.stop[0] === 'i', 'an older copy on the computer gives way to the account\'s newer one');
   await A.waitForFunction(() => Keys.status === 'synced', null, { timeout: 10000 });   // (the last check's sync done: its save would overwrite the copy below)
   const future = Date.now() + 1500;
   await relog(A, JSON.stringify({ at: future, binds: { stop: ['n', ''] } }));
@@ -456,18 +456,18 @@ const binds = (p, id) => p.evaluate((id) => Keys.binds(id), id);
   await signOut(A); await signIn(A, 'b@example.com'); await A.waitForTimeout(500);
   h.release(); await A.waitForTimeout(900);
   const bNow = { scope: await A.evaluate(() => Keys.scope), stop: (await binds(A, 'stop'))[0] };
-  const leakB = ['o', 't', 'l', 'm', 'n', 'v'].filter((k) => has(cloudOf(UB).sets, k));
+  const leakB = ['o', 't', 'l', 'm', 'n', 'i'].filter((k) => has(cloudOf(UB).sets, k));
   check(stopA === 'o' && bNow.scope === UB && bNow.stop === 'x' && !leakB.length,
     `A to B with A's answer late: A had its own Stop O; B starts from its own (Stop ${bNow.stop}), A's answer is dropped, none of A's or the signed-out keys reach B (${leakB.join(',') || 'none'})`);
   await slot(A, 'stop'); await key(A, 'b'); await A.waitForTimeout(600);
   check(cloudOf(UB).binds && cloudOf(UB).binds.stop[0] === 'b' && cloudOf(UA).binds.stop[0] === 't', 'B\'s edit (Stop B) goes to B only; A\'s account keeps its own');
   // switching back from B to A while B's save is under way
   h = holdFor('set_keybinds', UB);
-  await slot(A, 'stop'); await key(A, 'r'); await seen(h);
+  await slot(A, 'stop'); await key(A, 'z'); await seen(h);
   await signOut(A); await signIn(A, 'a@example.com'); await A.waitForTimeout(800);
   h.release(); await A.waitForTimeout(800);
   const aBack = { scope: await A.evaluate(() => Keys.scope), stop: (await binds(A, 'stop'))[0], local: await A.evaluate((u) => JSON.parse(localStorage.getItem('rh-keys:' + u) || '{}'), UA) };
-  check(aBack.scope === UA && aBack.stop === 't' && aBack.local.binds.stop[0] === 't' && !has(cloudOf(UA).sets, 'r') && !has(cloudOf(UA).sets, 'b'),
+  check(aBack.scope === UA && aBack.stop === 't' && aBack.local.binds.stop[0] === 't' && !has(cloudOf(UA).sets, 'z') && !has(cloudOf(UA).sets, 'b'),
     `B to A with B's save late: A's own keys (Stop ${aBack.stop}, from its account), B's answer dropped, nothing of B's sent to A`);
   await signOut(A); await A.waitForTimeout(300);
   check((await binds(A, 'stop'))[0] === 'l', 'signed out again: the signed-out keys (Stop L) are back');
@@ -498,10 +498,10 @@ const binds = (p, id) => p.evaluate((id) => Keys.binds(id), id);
   net.refuse = false;
   check(/refused/.test(refMsg) && c.length === 1 && c[0][0] === 'commandStop' && cloudOf(UC).binds.stop[0] === 'y', `refused save: "${refMsg}"; Stop on C works`);
   net.fail = 500;
-  await openControls(N); await slot(N, 'stop'); await key(N, 'v'); await N.waitForTimeout(700);
+  await openControls(N); await slot(N, 'stop'); await key(N, 'i'); await N.waitForTimeout(700);
   const errMsg = await N.evaluate(() => document.getElementById('kbStatus').textContent);
   net.fail = 0;
-  check(/error 500/.test(errMsg) && (await binds(N, 'stop'))[0] === 'v', `server error: "${errMsg}"; Stop on V kept here`);
+  check(/error 500/.test(errMsg) && (await binds(N, 'stop'))[0] === 'i', `server error: "${errMsg}"; Stop on I kept here`);
   for (const P of [F, N]) if (P.errs.length) check(false, 'page errors: ' + P.errs.slice(0, 2).join(' | '));
   await ctxF.close(); await ctxN.close();
   await ctxA.close(); await ctxB.close();

@@ -6222,3 +6222,192 @@ where you want. you also start with some basic riflemen and tanks". Picks: norma
   file, and with `?start=built`. A test of the real start: `headless.load({ mcvStart: true })` or `index.html?start=mcv`.
 - Checked: headless, all three factions on three seeds (deploys on the old yard cells, nobody is out while the MCV waits,
   the computer builds on); in the browser, a skirmish starts with the MCV selected and DEPLOY builds the yard.
+
+## Battlefield aftermath and Smart Area Attack (2026-12-12, branch `claude/aftermath-smart-attack`, not released, both modes)
+
+Built from the owner's brief "Combat Controls & Battlefield Detail Update", on its own branch from 1e4e48c (the PC radar build).
+Nothing merged, released or deployed; the review package is `review/aftermath-smart-attack/`.
+
+### Aftermath (`src/aftermath.js`; looks only)
+- **Before:** every vehicle death baked a wreck and a scorch into the ground tiles for good (`bakeWreck`, `scorch` on
+  `G.dctx`/`G.tctx`), and every infantry ragdoll ended as a permanent body (`bakeRagdoll`). A long battle became a carpet:
+  1692 marks after 90 s of 100 units, 2338 after the land fight, never fewer.
+- **Now:** each death rolls for a short list of items, each with its own lifetime, kept in `G.aftermath` and drawn each frame
+  over the ground (ui.js, the old husk layer: `amDraw`). `AM_TUNE` holds the brief's provisional table (body 15% 30–60 s,
+  blood 70% 2–4 min, gear 15%, gibs 35% of blast deaths, wrecks light/medium/heavy 20/30/45% 2–4/3–5/3–5 min, burning
+  wrecks 30% for 15–30 s, scorch 80% 3–5 min, debris 60%). Items fade over their last `AM_FADE` s.
+- **Density:** the chance falls as a patch (`AM_PATCH` = 6 cells) fills (`p / (1 + 2 * here / cap)`), and per-patch and
+  global caps (`AM_AREA`, `AM_CAP`) retire the oldest. Permanent scorch and non-dug craters are capped per 2x2-cell patch
+  (`amMarkFull`, art.js MARK wrapper), so a long fight no longer blackens the ground.
+- **Terrain:** nothing on water, bridges or building cells (`amSpawn`); items stand on hills like the old marks (`onHill`).
+- **Per-unit data:** `amProfile(def)` works out weight (light, medium, heavy) and the rest from the unit's stats; an optional
+  `aftermath: { weight, wreck, wreckLife, scale, debris, scorch, secondary, gibs }` on a def overrides it. A new unit needs nothing.
+- **Randomness:** `amRand`, its own generator, never `Math.random` or the battle's: the battle is the same with or without
+  aftermath, at every setting.
+- **Options → Battlefield effects:** Low (half the chance, 60% of the life, a third of the caps), Standard, High (more and longer),
+  kept on the device (`rh-aftermath`). Looks only: online players can have different settings.
+- **Online and replays:** `amSpawn` is a relayed decal (netcore `DECALS`), so guests and replays get the host's rolls; a replay
+  jump skips items already expired. Saves keep `G.aftermath`; an old save has none and keeps its old permanent marks.
+- **Ragdolls:** a body that is not kept sinks and fades (`ragdollRest`, `fx.sink`, `AM_SINK` s) instead of being baked.
+
+### Smart Area Attack (`src/smartattack.js`; gameplay, both modes)
+- **Controls (computers):** drag with the right button over enemies. A right-click that does not move still clears the
+  selection, as before (this game's orders are on the left button; the brief assumed right-click orders, and the owner decides
+  whether to change that). The drag starts past 12 px, only on the battlefield (never under the HUD), and the box stops at
+  the battlefield's edge; Esc while dragging calls it off. A red box, red brackets on each enemy it takes in, a count, the
+  attack-area cursor (`PIX` `attackArea`). On release: the box flashes, the attack brackets on the targets, the units answer;
+  or a grey box with "No targets in that area", "No targets these units can hit" or "No units selected". Options →
+  Assignment lines (off by default, `rh-saa-lines`): a dashed line from each selected unit to its target. Phones unchanged.
+- **Who takes part:** units with a weapon (`saaCombat`); engineers, medics, mechanics, harvesters, transports and the like keep
+  their orders. A unit with nothing worth hitting in the box keeps its order too.
+- **What is a target:** enemies this side knows: units on explored ground, not camouflaged, submerged or screened
+  (`camoHidden`), known structures (`knownTo`); not garrisoned, parachuting or being sold (`saaEligible`). The host checks again.
+- **Scoring** (`saaScore`): damage per second against that target (`saaDps`: the real `WARHEADS[wh][armour]`, burst, rate of
+  fire, veterancy, research `dmg` and `fire`, `canHit`/`canTarget` rules (air, naval, subs, tanks only...), vehicles' two
+  weapons summed) as a share of the unit's best against anything in the box (below `minEff` 12%: not a target), times the
+  target's worth (cost, more for what threatens), over the health still to take (health minus damage already promised by
+  others over `horizon` 4 s), less for travel time, none inside a minimum range. A target already promised its death scores a
+  quarter (overkill), so fire spreads once a kill is covered, but focus fire stays where one unit cannot kill alone. Splash
+  weapons favour clusters. A blocked shot halves the score.
+- **Sharing out:** pickiest units first (fewest targets they can hurt), then by id; each takes its best and adds its promised
+  damage. Deterministic: ids only, no randomness.
+- **Keeping at it** (`saaStep`, every 0.25 s, host only): a dead or no longer valid target, the next best in the area; every
+  3 s (spread by id) a unit not firing may switch, only to one 1.5x better and only after 2.5 s on its target; no getting
+  nearer for 8 s, banned for that unit 30 s (unreachable). Targets that leave the box (plus 6 cells) are let go; with nothing
+  left the unit holds where it is (guard): no hunt across the map. A new order of any kind replaces it.
+- **Research:** a new upgrade only needs `fx: { dmg: x }` (new generic multiplier in `damage()`; no current upgrade has it) or
+  a def swap (the Rebels' rack), and the scoring follows.
+- **Online:** `commandAreaAttack` is in netcore `COMMANDS`: a guest sends its units and the targets it saw, the host filters both.
+  The guest's lines show only if its copy carries the order's area (it does not today).
+- **Tests:** `tools/sim/smart-attack.js` (the brief's scenarios, headless), `tools/sim/area-attack-ui.js` (the mouse, in the
+  browser), `tools/sim/aftermath-perf.js` (aftermath counts and frame times, base vs candidate).
+
+### Combat stances and the automation audit (same branch)
+- Audit of every automatic combat system and the brief's manual-priority scenarios: `review/combat-automation/AUDIT.md`.
+- Stances (`setStance`, `u.cstance`): Guard (default, unchanged), Aggressive, Hold Position, Hold Fire; explicit orders
+  override (`explicitFire`); Auto Attack, base defence, scrambles and the Ally button skip Hold units (`stanceKeeps`). PC:
+  STANCE button (selection panel) and V. Phones: none yet. Online: `setStance` is a command. Tests: `tools/sim/stances.js`.
+- Fixed: a guarding unit chasing a target no longer re-anchors its guard spot where the chase stalled (`followPath`).
+
+
+## Round 2 of the combat and battlefield update (2026-12-12, branch `claude/aftermath-smart-attack`, not released, both modes unless said)
+
+The independent review of `32e8deb` asked for changes; this is what was done. Package: `review/round-2/` (`ROUND-2-CHANGES.md`
+has every finding with its source location, test and status). Nothing merged, deployed or released. The repository is public,
+so nothing was pushed after the Round 2 brief; the owner decides when.
+
+- **Looks cannot change the game.** Looks-only effects use their own generators in aftermath.js (`cosRand`, `cosSeeded(seed)`,
+  `cosReset`), never `Math.random`. Vehicle secondaries (`kill()`) and tree fires (`igniteTrees`) are seeded from the event, so
+  they are identical at every Battlefield effects setting. A new looks-only effect must use these. Test: `cosmetic-isolation.js`.
+- **Hard budgets.** `amIndex` keeps per-kind, per-patch and fading lists as items come and go; `amSpawn` retires the oldest until
+  the caps hold; `AM_HARD` (1500) bounds the list. `AM_LEVELS.off` exists for tests only.
+- **Bridges.** `amDeck`: a deck (terr 5, not a ford) takes items; wrecks at `AM_TUNE.deckWreck` (0.4) of the usual chance. Open
+  water, fords and ground under structures take none; `amSweep` drops items whose ground has become water.
+- **Mouse (computers only).** `mouseScheme` in ui.js: `'modern'` (default; left click and drag select, right click orders, right
+  drag is Smart Area Attack) or `'legacy'` (localStorage `rh-mouse`; Options, Mouse). `resolveTap(sx, sy, shift, alt, mode)` with
+  mode `'both' | 'select' | 'order'` serves both. No order queue exists, so Shift queues nothing. Touch is untouched.
+- **Who commands a unit.** `unitControl(u)`: `lifecycle`, `manual` (`u.manual`), `reserve` (`u.reserve`: made to a rally point the
+  player set) or `auto`. `playerHeld(u)` is what every automatic system checks (`launchAll`, `launchGroups`, `idleGround`,
+  `defendBase`, `standDown`). The 3-minute return (`releaseIdle`) is for aircraft only now. The transitions are written above
+  `playerHeld` in world.js: read them before touching Auto Dispatch.
+- **Release to Auto Dispatch.** `commandRelease(units)` (online command too), RELEASE button and key R on computers.
+- **Auto Dispatch (computers).** The AUTO button's name on computers (`PC_DISPATCH`, body class `pc-dispatch`), off by default,
+  dim when off. `matchRule('noAutoDispatch')` (`G.rules`) keeps it off for human sides; nothing sets it yet. Phones keep AUTO.
+- **Stances.** Hold Position keeps its spot even when shoved by a crowd (`holdsSpot`) and walks back; a guard spot no longer
+  creeps after a chase (the squeeze rule only on the way to its own spot); a unit answering fire is leashed to its post (this
+  also applies to the player's units on plain Guard: owner to confirm). Aircraft take no stance (`setStance` skips them).
+- **Smart Area Attack.** Engagements are plain data in `G.saa[id]`, `u.order.area` is the id; bans are per engagement and per
+  unit (`u.saaBan`), 30 s; a unit neither closing nor firing for 8 s moves on. Cost: weapon worth memoised per unit kind,
+  `standHCache` in world.js during an order. 150 v 150: about 19 ms (was 90).
+- **Online.** `applyCommand` in netcore.js validates every remote order (`CMD_ARGS`, `CMD_LIST`, `CMD_STR`, `CMD_NUM`,
+  `fairTarget`); a new command's numeric arguments go in `CMD_NUM`. Fields in `OWN` (`cstance`, `manual`, `manualFrom`, `reserve`,
+  `staged`) go to a unit's own side only; `saa*` bookkeeping is never sent. `amSpawn` events go only to sides that have uncovered
+  that ground.
+- **Replays.** A jump puts each aftermath event back at its own time (`marks` in replay.js sets `G.t` per mark), and the fade
+  sweep follows the battle clock (`amDue`: on every spawn and tick, 0.5 s of `G.t` since the last sweep), so the list is as the
+  battle had it on any route; `amRekindle` then re-times wreck fires. Bodies and blood from before a jump are not shown (each
+  copy makes them from its own effects).
+- **Tests:** see `tools/sim/README.md` (`cosmetic-isolation`, `aftermath-budget`, `mouse-scheme`, `online-commands`,
+  `replay-round2`, `save-round2`, `future-units`, `round2-shots`).
+
+## Round 3 of the combat and battlefield update (2026-12-13, branch `claude/aftermath-smart-attack`, not released, both modes unless said)
+
+A stabilisation round after the second independent review (Round 2 candidate `290df72a`). No new features. Tests are in
+`tools/sim/README.md`; each change below names its test.
+
+- **Online commands have contracts** (netcore.js `CMD`, `checkCommand`, `applyCommand`): every command on the `COMMANDS` list
+  has one entry saying what each argument must be (`T`: own units, own building, a place inside the map, a target the side
+  can see, a known stance...). The check only reads. A refused order changes nothing; a command with no contract stops the
+  load. A list of units with a repeat, with another side's unit or with something that is not a unit is refused whole;
+  units that died on the way are dropped (an honest race). Places are finite and inside the map. A command that throws is
+  caught and logged. An enemy-held village house in uncovered ground may be attacked (Round 2 refused it for guests).
+  Test: `command-contract.js`; real session: `online-commands.js`.
+- **Visibility, as the game has it:** shroud only. `G.fog[side]` is the ground a side has uncovered; it never closes
+  again, and allies share it. Everything on uncovered ground is drawn, sent to a guest and targetable. There is no
+  dynamic fog. Three things hide on uncovered ground: camouflaged structures, submerged submarines and a Convoy Screen
+  (`camoHidden` until `exposed`), and the crew of a crewed post is never shown. `sideSees(side, e)` (world.js) is that one
+  rule; orders (`fairTarget`), Smart Area Attack (`saaEligible`) and the snapshots use it. Aftermath, weapon scorches and
+  small craters outside a guest's uncovered ground are not sent; craters that dig are (they change the ground: upstream
+  behaviour, see the limits below). Test: `fog-fairness.js`.
+- **Stop** (`commandStop`): cancels the order; the unit stays where it is and stays the player's (`takeOver`, a guard
+  anchor on the spot). It no longer releases anything; Release (R) is the only way back to Auto Dispatch. Ore Trucks go
+  back to work, aircraft go back to their pad as before, a unit on a depot pad leaves it free, AI units keep the old
+  behaviour. Phones have no Release button, so the touch STOP button still stops and releases (ui.js). Test:
+  `stop-command.js`.
+- **Control kept through contextual orders:** repair (`commandRepair(units, depot, byPlayer)`: held units come off the
+  pad beside the depot and wait there, the AI passes `false`), tunnels (`routeEmerge`), transports (cargo keeps its
+  stance, `unloadOne`), deploy and unload all go through `takeOver`. Test: `contextual-control.js`.
+- **Combat roles from data** (`combatRole(def)`, `offensive(u)`): `role` on a unit's definition if given, else transport
+  (carries units), support (radar, command aura, engineer, harvester, deploys, seizes), combat (a weapon, demolition, an
+  aircraft), none. Auto Dispatch, `launchAll`, Release with Auto Dispatch on and mixed Smart Area Attack orders take only
+  offensive units on player sides; no unit ids are listed anywhere. A new unit sets `role` only if the rule reads it
+  wrong. Test: `roles-rally.js` (six made-up units).
+- **Rally reserves:** Auto Dispatch and base defence never take them; clearing a rally point changes later units only.
+- **Smart Area Attack's clock** is `G.saaT` (saved, new per world), so a save in mid-engagement continues the same.
+  Test: `saa-timing.js`.
+- **Weapon scars age** (aftermath.js `amScar`): scorches and small craters that do not dig are aftermath items now
+  (`scar`, `pit`), not paint: lives 90 to 180 s (big blasts 180 to 300 s), caps 220 and 140 a map, 10 and 6 a patch.
+  Ruins' and burnt trees' scorches stay for good (`scorch(..., 1)`). **Craters that dig are untouched** (`digCrater`,
+  `DIG_MAX`: the owner's terrain rule); only the number of their pictures a patch is capped (`AM_DUG = 3`,
+  `amMarkFull`). Nothing is kept on a cliff's face. Test: `aftermath-round3.js`.
+- **Changing Battlefield effects in a battle** (`amSetLevel`, `amTrim`): what is over the new caps starts to fade
+  oldest first, at most max(12, a tenth of the excess) each half second; raising the setting takes nothing away.
+- **Camera:** the Round 2 report of slower keyboard panning was not reproduced. `camera-pan.js` measures 875 px/s at
+  every frame rate on this code, Round 2, upstream and the baseline, run for run. Two things read as "slower" in a
+  headless measurement: a frame longer than half a second only counts as half a second (by design, so a stall is not a
+  leap), and a long pan from the middle reaches the map's edge, where the camera stops.
+- **The ten-minute crash** (a Guard unit's leash check with a target that had just died): `leash-crash.js` keeps it
+  fixed and fails when the guard is taken out.
+- **Private PC test app** ("Red Horizon Combat Test"): `desktop/private-combat-builder.json` and
+  `desktop/private-combat/`, built like the Rebels Test above with
+  `node scripts/prep-private.js combat-r3 "--title=Red Horizon Combat Test" --diag --pctest --commit=<id>`. `--diag` turns
+  the game's diagnostics on in that copy (the DIAG button; the readout also shows the build and commit, the GPU, the
+  window and frame size, the simulation's cost, aftermath counts and Smart Area Attack timing). Offline, never updated,
+  its own folders; the public app and its saves are not touched.
+- **Known limits:** path finding stops for the step after `PATH_MS` of real time (upstream), so the same battle can
+  differ between two runs on a busy machine; the tests stand the clock still (`clockFix = 0`). Dug craters are sent to a
+  guest wherever they fall. Low shows fewer weapon scars than High (it is a looks setting). Ironford and Slate Basin are
+  not on this branch.
+
+## Round 4 Checkpoint A: the private PC app fails closed (2026-12-13, branch `claude/aftermath-smart-attack`, not released)
+
+- **Private mode needs two markers that agree:** `rhPrivate` in the packaged `package.json` (builder `extraMetadata`) and
+  `game/private-build.json` with the same `label` (prep-private.js). A missing or unreadable manifest, no label, a mismatch, a
+  manifest in an unmarked package, or the public name stops the app (error box, exit 2) before any window, data folder or
+  request. `RH_FAULT_CHECK=1` skips the box for `tools/kit/desktop-fault-check.js`. Prep labels: `combat-r4` (Combat Test),
+  `rebels-test` (Rebels Test).
+- Private mode: `userData` = `%APPDATA%\<productName>`, every non-local request cancelled, DNS mapped to nothing, non-proxied
+  WebRTC off, no outside links or navigation, no updates; Online, Leaderboard, Profile and Community hidden in every private copy.
+- Diagnostics in the private app (`D.pc` in diag.js): windows per effects level × render scale × window size (p50/p95/p99 from
+  1 ms bins, worst frames, stalls, sim and path cost, draw calls, peaks), a setting-change log, Smart Area Attack order and
+  upkeep times with the next frame's gap; DIAG → Save to file. Build notes: `review/round-4/PRIVATE-PC-BUILD.md`.
+
+## Round 4 PC feedback #1: Smart Area Attack fires first, a fuller aftermath (2026-12-14, not released)
+
+- Smart Area Attack orders (`order.area`) no longer take the Auto Dispatch lane and wave pace (`saaAssign`), close in on 30% of
+  the fan until held up for 1.5 s (`approachSpot`), skip the infantry slide before the first shot (`engage`), and take over a
+  designated enemy already in reach when their own is out of reach (`saaInReach`, every manager tick). Measured by
+  `tools/sim/saa-engage.js` (12 scenes; scene 12 shows an Auto Dispatch wave unchanged).
+- Aftermath at Standard: more bodies, blood, gibs, gear and wrecks kept and for longer, gentler crowding, bigger blood, visible
+  gibs, brighter wreck hulls, a body fading over 4 s; counters `amStats()` in the private app's export. Tables, pictures and
+  causes: `review/round-4/FEEDBACK-1.md`; scenes: `tools/sim/aftermath-visible.js`.

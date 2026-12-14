@@ -1039,6 +1039,9 @@ function draw() {
     lap('gnd'); if (typeof lowVegDraw === 'function') lowVegDraw(v, ox - 20, oy - 4, ox + bw + 20, oy + bh + 40, (x, y) => onScr(x, y, 30, 20, 40), vx, vy, VW, VH);   // V7 undergrowth (art.js): over the ground, under bodies, wrecks, trees and units
     lap('low');   // (V7: its own part of the frame's time, art.js drawParts)
     for (const fx of G.effects) if ((fx.type === 'husk' || fx.type === 'corpse') && fx.t >= 0 && onScr(fx.x, fx.y)) { if (glRec) GLR.listDepth(viewDepth(fx.x, fx.y) + 10 + craterSink(fx.x, fx.y)); onHill(v, fx.x, fx.y, () => drawEffect(v, fx)); }
+    // What fights leave lying for a while (aftermath.js): blood, scraps, weapons, metal and scorch flat on the ground, then
+    // wrecks and bodies, on explored ground only, at the ground's height, sorted into the WebGL list like the old husks.
+    amDraw(v, x0 - 40, y0 - 40, x1 + 40, y1 + 40, (x, y) => onScr(x, y, 40, 40, 40), (x, y, dz, fn) => { if (glRec) GLR.listDepth(viewDepth(x, y) + dz + craterSink(x, y)); onHill(v, x, y, fn); });
     if (glRec) GLR.listDepth(null);
     const treeShows = (x, y) => onScr(x, y, 60, 30, 90);
     if (glRec && typeof groundProps === 'function') groundProps(v, x0, y0, x1, y1, (x, y) => onScr(x, y, 12, 12, 12), cam.z);   // grass, shrubs and stones in 3D (vox3d.js)
@@ -1491,6 +1494,7 @@ function draw() {
     lookStorm.flash(ctx, k, G.paused || !!G.over, cam.x, cam.y);
     lap('wthr');
     }
+    if (!isTouch && G) drawArea(ctx);
     if (gesture && gesture.type === 'box' && gesture.moved) {
       const bx = Math.min(gesture.sx, gesture.ex) * DPR, by = Math.min(gesture.sy, gesture.ey) * DPR;
       ctx.strokeStyle = '#f2f2ea'; ctx.lineWidth = DPR;
@@ -1851,10 +1855,28 @@ function draw() {
   // comes from the very same decision as the click. cur: 'arrow' (select or nothing), 'move', 'harvest' (Ore Trucks to ore),
   // 'attack', 'attackGround' (aimed at a spot or a wall), 'invalid' (refused). Outside the PC test build harvest shows the
   // move cursor and attackGround the attack one.
-  function tap(sx, sy, shift, alt) { resolveTap(sx, sy, shift, alt).run(); }
+  // The mouse scheme (computers; Options "Mouse", rh-mouse, review Round 2): MODERN, the default, selects with the left button
+  // and orders with the right (move, attack, the contextual actions; a right drag is Smart Area Attack); LEGACY is the
+  // classic way, the left button for both and a right click to clear the selection. Both go through resolveTap, so the same
+  // commands are given either way. Touch is always the one-finger way (mode 'both').
+  let mouseScheme = 'modern';
+  try { if (localStorage.getItem('rh-mouse') === 'legacy') mouseScheme = 'legacy'; } catch (_) {}
+  const modernMouse = () => mouseScheme === 'modern';
+  // A command waiting for its spot (attack move, unload at, attack ground, a ping): called off. True when there was one.
+  function cancelAim() {
+    if (Chat.armed) { Chat.disarm(); return true; }
+    if (aimSpan || aimDrop || aimMove) { aimSpan = null; aimDrop = null; setAimMove(false); selSig = ''; return true; }
+    return false;
+  }
+  const aimArmed = () => !!(Chat.armed || (G && G.place) || fixMode || aimMove || aimDrop || aimSpan);
+  function tap(sx, sy, shift, alt, mode) { resolveTap(sx, sy, shift, alt, mode).run(); }
   const NOOP = () => {};
-  function resolveTap(sx, sy, shift, alt) {
+  // mode: 'both' (touch, the legacy mouse: one tap selects or orders), 'select' (the modern left button: picks, and gives a
+  // waiting command its spot), 'order' (the modern right button: orders the selection, never selects).
+  function resolveTap(sx, sy, shift, alt, mode) {
     if (!G || G.over) return { cur: 'arrow', run: NOOP };
+    const sel = mode === 'select', ord = mode === 'order';
+    if (ord && (aimArmed() || !canOrder())) return { cur: 'arrow', run: NOOP };   // (a right click calls a waiting command off: pointerdown)
     const w = s2w(sx, sy);
     if (Chat.armed || (alt && Chat.canPing)) return { cur: 'arrow', run: () => Chat.ping(w.x, w.y) };   // a map ping for allies (chat.js)
     if (G.place) return { cur: 'arrow', run: () => placeTap(w) };
@@ -1889,7 +1911,7 @@ function draw() {
     // Engineers: tap a destroyed bridge span to rebuild it, a damaged structure of your side or an ally's to repair it, or an
     // enemy structure to capture it (the rest of the selection attacks it meanwhile).
     const engs = G.selection.filter((u) => u.alive && u.kind === 'unit' && u.team === G.me && u.def.engineer);
-    if (engs.length) {
+    if (engs.length && !sel) {
       const down = spanAt(w.x, w.y), bld = pick(w.x, w.y, (isTouch ? 16 : 6) / cam.z);
       const job = down && !down.alive ? down : bld && bld.kind === 'bld' && engineerJob(engs[0], bld) ? bld : null;
       if (job) {
@@ -1906,7 +1928,7 @@ function draw() {
     const e = pick(w.x, w.y, slop);
     const mine = ownUnits();
     // Your own transport under the tap with infantry selected: they board it (it comes down beside them).
-    if (e && e.kind === 'unit' && e.alive && e.team === G.me && (e.def.lift || e.def.apc || e.def.ferry)) {
+    if (!sel && e && e.kind === 'unit' && e.alive && e.team === G.me && (e.def.lift || e.def.apc || e.def.ferry)) {
       const inf = mine.filter((u) => u !== e && boards(u, e));   // (a naval Transport takes vehicles too)
       if (inf.length) return act('move', () => { commandBoard(inf, e); marker(e.x, e.y, '#3ed04a'); Sound.ack('inf'); });
     }
@@ -1914,20 +1936,20 @@ function draw() {
     // with nothing else to do; an enemy's is attacked.
     // An abandoned vehicle under the tap (rank.js, Vehicle Seizure) with Salvagers selected: they go and claim it.
     const hk = !e && typeof hulkAt === 'function' && hulkAt(w.x, w.y);
-    if (hk && G.seen[cellOfPos(hk.x, hk.y)]) {
+    if (!sel && hk && G.seen[cellOfPos(hk.x, hk.y)]) {
       const sv = mine.filter((u) => u.def.seize);
       if (sv.length) return act('move', () => { commandSeize(sv, hk.id); marker(hk.x, hk.y, '#ebc878'); Sound.ack('inf'); });
     }
     const hh = !e && (houseAt(w.x, w.y) || houseAt(w.x, w.y + CELL * 0.8));
     if (hh && houseSeen(hh)) {
       const inf = mine.filter((u) => canGarrison(u) && u.inHouse !== hh);
-      if (inf.length && (!hh.n || hh.team === G.me)) {
+      if (!sel && inf.length && (!hh.n || hh.team === G.me)) {
         if (houseOpen(hh, G.me)) return act('move', () => { commandGarrison(inf, hh); marker(hh.x, hh.y, '#3ed04a'); Sound.ack('inf'); });
         return act('invalid', () => evaCalm('Building full', 3));
       }
-      if (hh.n && hh.team === G.me) return act('arrow', () => { select(garrisonOf(hh)); Sound.play('click'); });
+      if (hh.n && hh.team === G.me && !ord) return act('arrow', () => { select(garrisonOf(hh)); Sound.play('click'); });
       const able = mine.filter((u) => !u.def.harvester && canTarget(u, hh));
-      if (hh.n && hostile(hh.team, G.me) && able.length) return act('attack', () => { commandAttack(able, hh); marker(hh.x, hh.y, '#ff4a3a'); Sound.ack(able[0].cls === 'inf' ? 'attack' : able[0].cls); });
+      if (!sel && hh.n && hostile(hh.team, G.me) && able.length) return act('attack', () => { commandAttack(able, hh); marker(hh.x, hh.y, '#ff4a3a'); Sound.ack(able[0].cls === 'inf' ? 'attack' : able[0].cls); });
     }
     // A wall or gate under the tap (and nothing else): an enemy's is attacked by the selected fighters; your own,
     // with nothing selected, is taken down on a second tap for half its price.
@@ -1936,8 +1958,8 @@ function draw() {
       const wd = WALL_BY_ID[G.wall[wc]];
       if (hostile(G.wallTeam[wc], G.me) || G.wallTeam[wc] === WALL_NEUTRAL) {   // (the map's own wall belongs to nobody)
         const able = mine.filter((u) => !u.def.harvester && (u.def.weapon || u.cls === 'air'));
-        if (able.length) return act('attackGround', () => { commandAttackGround(able, w.x, w.y); confirmMark('attack', (cellX(wc) + 0.5) * CELL, (cellY(wc) + 0.5) * CELL); Sound.ack(able[0].cls === 'inf' ? 'attack' : able[0].cls); });
-      } else if (G.wallTeam[wc] === G.me && !mine.length) {
+        if (able.length && !sel) return act('attackGround', () => { commandAttackGround(able, w.x, w.y); confirmMark('attack', (cellX(wc) + 0.5) * CELL, (cellY(wc) + 0.5) * CELL); Sound.ack(able[0].cls === 'inf' ? 'attack' : able[0].cls); });
+      } else if (G.wallTeam[wc] === G.me && !mine.length && !ord) {
         return act('arrow', () => {
           const now = performance.now();
           if (wallArmed && wallArmed.c === wc && now - wallArmed.t < WALL_SELL_GAP) return;   // a double tap or double click never sells: the second tap must be on its own
@@ -1946,7 +1968,7 @@ function draw() {
         });
       }
     }
-    if (e && e.team === G.me) {
+    if (e && e.team === G.me && !sel) {
       if (e.kind === 'bld' && e.type === 'refinery' && mine.length && mine.every((u) => u.def.harvester)) {
         return act('move', () => { for (const u of mine) { u.hs = 'return'; u.dest = null; } marker(e.x, e.y, '#3ed04a'); });
       }
@@ -1956,6 +1978,8 @@ function draw() {
       // Damaged vehicles selected and your own Service Depot tapped: off for repairs.
       const fix = e.kind === 'bld' && e.def.depot ? mine.filter((u) => canService(u) && u.hp < u.maxHp) : [];
       if (fix.length) return act('move', () => { commandRepair(fix, e); marker(e.x, e.y, '#3ed04a'); Sound.ack('veh'); });
+    }
+    if (e && e.team === G.me && !ord) {
       return act('arrow', () => {
         if (e.kind === 'bld' && e.def.route) evaCalm(routeStatus(G.teams[G.me], e), 3);   // (Rebels: the network's state)
         const now = performance.now();
@@ -1977,7 +2001,7 @@ function draw() {
         select([e]);
       });
     }
-    if (mine.length) {
+    if (mine.length && !sel) {
       if (e && e.team !== undefined && hostile(e.team, G.me)) {
         const able = mine.filter((u) => canTarget(u, e));
         if (able.length) return act('attack', () => { commandAttack(able, e); confirmMark('attack', e.x, e.y - (e.alt || 0), e); Sound.ack(able[0].cls === 'inf' ? 'attack' : able[0].cls); });
@@ -1987,6 +2011,7 @@ function draw() {
       const harvest = mine.every((u) => u.def.harvester) && G.ore[oc] > 0 && G.seen[oc];
       return act(harvest ? 'harvest' : 'move', () => { commandMove(mine, w.x, w.y); Sound.ack(mine[0].cls); confirmMark('move', w.x, w.y); });
     }
+    if (ord) return { cur: 'arrow', run: NOOP };   // (nothing selected: a right click orders nobody)
     return act('arrow', () => select(e ? [e] : []));
   }
 
@@ -2075,6 +2100,12 @@ function draw() {
         P.path([[22, 9], [19, 6.5], [13, 6.5], [10, 9.5], [11, 13], [21, 18], [22, 22], [19, 25.5], [13, 25.5], [9.5, 22.5]], 'y', 3);
         P.line(16, 3, 16, 29, 'y', 2); P.line(15, 4, 15, 8, 'Y', 1);
       }],
+      // attack area (Smart Area Attack, a right-drag): the corners of a red box round a small crosshair.
+      attackArea: [16, 16, (P) => {
+        for (const [x, y, dx, dy] of [[3, 3, 1, 1], [29, 3, -1, 1], [3, 29, 1, -1], [29, 29, -1, -1]]) P.path([[x, y + dy * 7], [x, y], [x + dx * 7, y]], 'r', 2);
+        P.line(16, 9, 16, 13, 'r'); P.line(16, 19, 16, 23, 'r'); P.line(9, 16, 13, 16, 'r'); P.line(19, 16, 23, 16, 'r');
+        P.rect(15, 15, 2, 2, 'y');
+      }],
       invalid: [16, 16, (P) => { P.ring(16, 16, 10, 's', 3); P.line(9, 9, 23, 23, 'r', 3); P.ring(16, 16, 10, 'S', 1, (t) => t < 3.4 || t > 4.4); }],
     };
     const url = (cv, k) => { if (k === 1) return cv.toDataURL('image/png'); const c = document.createElement('canvas'); c.width = c.height = cv.width * k; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(cv, 0, 0, c.width, c.height); return c.toDataURL('image/png'); };
@@ -2114,7 +2145,9 @@ function draw() {
   let cursorNow = '';
   function hoverCursor() {
     let cur = 'arrow';
-    if (hover.in && !gesture && G && ui.menu.hidden) cur = resolveTap(hover.x, hover.y, hover.shift, hover.alt).cur;
+    // (the modern mouse: with units selected and no command waiting for its spot, the cursor shows what a right click would do)
+    if (hover.in && !gesture && G && ui.menu.hidden) cur = resolveTap(hover.x, hover.y, hover.shift, hover.alt, !modernMouse() ? 'both' : !aimArmed() && canOrder() && ownUnits().length ? 'order' : 'select').cur;
+    else if (gesture && gesture.type === 'area') cur = 'attackArea';
     if (isTouch) cur = cur === 'harvest' || cur === 'unload' ? 'move' : cur === 'attackGround' ? 'attack' : cur;
     const css = cursorCss[cur] || '';
     if (css !== cursorNow) { cursorNow = css; canvas.style.cursor = css; }
@@ -2128,6 +2161,88 @@ function draw() {
     const chosen = fighters.length ? fighters : inBox;
     if (add) select(Array.from(new Set(ownUnits().concat(chosen))));
     else if (chosen.length) select(chosen);
+  }
+
+  // Smart Area Attack (computers; smartattack.js): drag with the right button over enemies and the selected units share
+  // them out by what each does best. A right-click that does not move still clears the selection (as before); the drag
+  // starts past AREA_DRAG pixels. Esc while dragging calls it off. While dragging: a red box, red brackets on every enemy
+  // it would take in (what this side can see: saaEligible), the attack-area cursor. On release: the box flashes, the
+  // targets get the attack brackets and the units answer; with no enemy in the box, or none the selection can hurt, a grey
+  // box and a word saying so. Options "Assignment lines" (off by default): a faint line from each selected unit on such an
+  // order to its target.
+  const AREA_DRAG = 12;
+  let areaFx = null, areaSaid = '', saaLines = false;   // (areaSaid: the last word given, for tests)
+  try { saaLines = localStorage.getItem('rh-saa-lines') === '1'; } catch (_) {}
+  function areaRect(g) {
+    const v = (sx, sy) => ({ x: cam.x + sx / cam.z, y: cam.y + sy / cam.z });   // (on the view plane, as boxSelect)
+    const a = v(Math.min(g.sx, g.ex), Math.min(g.sy, g.ey)), b = v(Math.max(g.sx, g.ex), Math.max(g.sy, g.ey));
+    return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
+  }
+  function areaTargets(g) {
+    const r = areaRect(g), out = [];
+    for (const e of G.entities) {
+      if (!e.alive || (e.kind !== 'unit' && e.kind !== 'bld') || !hostile(G.me, e.team) || !saaEligible(G.me, e)) continue;
+      const [x, y] = unitSpot(e);
+      const hw = e.kind === 'bld' ? (e.w || 1) * CELL / 2 : 0, hh = e.kind === 'bld' ? (e.h || e.w || 1) * CELL / 2 : 0;   // (a structure: any of it)
+      if (x + hw > r.x0 && x - hw < r.x1 && y + hh > r.y0 && y - hh < r.y1) out.push(e);
+    }
+    return out;
+  }
+  function areaRelease(g) {
+    const r = areaRect(g), now = performance.now(), units = ownUnits(), tg = areaTargets(g);
+    const no = (msg) => { areaFx = { ...r, t: now, ok: false, msg }; areaSaid = msg; Sound.play('denied'); };
+    if (!units.length) return no('No units selected');
+    if (!tg.length) return no('No targets in that area');
+    const res = commandAreaAttack(units, tg);   // (a guest: sent to the host, nothing back)
+    if (res && !res.assigned) return no('No targets these units can hit');
+    areaFx = { ...r, t: now, ok: true };
+    const hit = res ? Array.from(new Set(units.filter((u) => u.alive && u.order && u.order.area && u.order.target).map((u) => u.order.target))) : tg;
+    for (const t of hit.slice(0, 10)) confirmMark('attack', t.x, t.y - (t.alt || 0), t);
+    const u0 = units.find((u) => u.order && u.order.area) || units[0];
+    Sound.ack(u0.cls === 'inf' ? 'attack' : u0.cls);
+  }
+  // Drawn over the battlefield (draw, after the weather), on the screen in device pixels.
+  function drawArea(ctx) {
+    const k = cam.z * DPR, sp = (e) => { const [x, y] = unitSpot(e); return [(x - cam.x) * k, (y - cam.y) * k]; };
+    const corners = (x, y, r, col) => {
+      const q = Math.max(3, r * 0.45);
+      ctx.strokeStyle = col; ctx.beginPath();
+      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { ctx.moveTo(x + dx * r, y + dy * (r - q)); ctx.lineTo(x + dx * r, y + dy * r); ctx.lineTo(x + dx * (r - q), y + dy * r); }
+      ctx.stroke();
+    };
+    if (saaLines) {
+      ctx.save(); ctx.setLineDash([4 * DPR, 4 * DPR]); ctx.lineWidth = DPR; ctx.strokeStyle = 'rgba(255,80,60,0.55)'; ctx.beginPath();
+      for (const u of ownUnits()) {
+        const t = u.order && u.order.area && u.order.target;
+        if (!t || !t.alive || !visibleToPlayer(t)) continue;
+        const [ax, ay] = sp(u), [bx, by] = sp(t); ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
+      }
+      ctx.stroke(); ctx.restore();
+    }
+    if (gesture && gesture.type === 'area') {
+      const x = Math.min(gesture.sx, gesture.ex) * DPR, y = Math.min(gesture.sy, gesture.ey) * DPR, w = Math.abs(gesture.ex - gesture.sx) * DPR, h = Math.abs(gesture.ey - gesture.sy) * DPR;
+      ctx.fillStyle = 'rgba(255,48,36,0.13)'; ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = '#ff4a3a'; ctx.lineWidth = DPR; ctx.strokeRect(x + 0.5, y + 0.5, w, h);
+      ctx.lineWidth = 2 * DPR;
+      const tg = areaTargets(gesture);
+      for (const t of tg) { const [tx, ty] = sp(t); corners(tx, ty, (t.kind === 'bld' ? (t.w || 1) * CELL * 0.5 : (t.def.r || 6) + 4) * k, '#ff4a3a'); }
+      ctx.font = `bold ${11 * DPR}px sans-serif`; ctx.textBaseline = 'bottom'; ctx.fillStyle = tg.length ? '#ffd0c4' : '#c9c7bb';
+      ctx.fillText(tg.length ? `${tg.length} target${tg.length > 1 ? 's' : ''}` : 'No targets', x + 3 * DPR, y - 2 * DPR);
+    }
+    if (areaFx) {
+      const age = (performance.now() - areaFx.t) / 1000, life = areaFx.msg ? 1.4 : 0.6;
+      if (age > life) { areaFx = null; return; }
+      const a = 1 - age / life, x = (areaFx.x0 - cam.x) * k, y = (areaFx.y0 - cam.y) * k, w = (areaFx.x1 - areaFx.x0) * k, h = (areaFx.y1 - areaFx.y0) * k;
+      ctx.globalAlpha = a; ctx.lineWidth = 2 * DPR; ctx.strokeStyle = areaFx.ok ? '#ff4a3a' : '#a9a79c';
+      const grow = (1 - a) * 4 * DPR; ctx.strokeRect(x - grow, y - grow, w + 2 * grow, h + 2 * grow);
+      if (areaFx.ok) { ctx.fillStyle = 'rgba(255,48,36,0.18)'; ctx.fillRect(x, y, w, h); }
+      if (areaFx.msg) {
+        ctx.font = `bold ${12 * DPR}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.lineWidth = 3 * DPR; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText(areaFx.msg, x + w / 2, y + h / 2);
+        ctx.fillStyle = '#f2f0e4'; ctx.fillText(areaFx.msg, x + w / 2, y + h / 2); ctx.textAlign = 'left';
+      }
+      ctx.globalAlpha = 1;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -2385,6 +2500,9 @@ function draw() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) resetPointers(); });
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  // A right drag let go over the sidebar or the radar: the browser's menu must not open there either.
+  let rightT = -1e9;
+  document.addEventListener('contextmenu', (e) => { if (gesture || performance.now() - rightT < 600) e.preventDefault(); }, true);
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     // The first finger of a new touch: nothing else can be down, so anything still held is stale.
@@ -2393,7 +2511,17 @@ function draw() {
     const p = local(e);
     pointers.set(e.pointerId, p);
     if (e.pointerType === 'mouse') {
-      if (e.button === 2) { if (fixMode) setFix(null); else if (G && G.place) endPlace(); else if (G) select([]); return; }
+      if (e.button === 2) {
+        rightT = performance.now();
+        if (fixMode) setFix(null); else if (G && G.place) endPlace();
+        else if (G && modernMouse() && cancelAim()) { /* a waiting command called off: nothing else from this click */ }
+        else if (G) {   // a drag: Smart Area Attack (on the battlefield only, not under the HUD); a click: clear the selection, on release
+          const f = fieldRect();
+          if (canOrder() && p.x >= f.x0 && p.x < f.x1 && p.y >= f.y0 && p.y < f.y1) gesture = { type: 'maybeArea', id: e.pointerId, sx: p.x, sy: p.y, ex: p.x, ey: p.y, moved: false };
+          else if (!modernMouse()) select([]);   // (modern: a right click on the HUD's part of the view orders nothing)
+        }
+        return;
+      }
       if (e.button === 1) { gesture = { type: 'pan', id: e.pointerId, sx: p.x, sy: p.y, moved: true }; return; }
       gesture = { type: 'maybeBox', id: e.pointerId, sx: p.x, sy: p.y, ex: p.x, ey: p.y, moved: false, shift: e.shiftKey, alt: e.altKey };
       return;
@@ -2426,6 +2554,12 @@ function draw() {
       return;
     }
     if (e.pointerId !== gesture.id) return;
+    if (gesture.type === 'maybeArea' || gesture.type === 'area') {   // (Smart Area Attack: kept to the battlefield, never over the sidebar or radar)
+      const f = fieldRect();
+      gesture.ex = Math.max(f.x0, Math.min(f.x1 - 1, p.x)); gesture.ey = Math.max(f.y0, Math.min(f.y1 - 1, p.y));
+      if (gesture.type === 'maybeArea' && Math.hypot(p.x - gesture.sx, p.y - gesture.sy) > AREA_DRAG) { gesture.type = 'area'; gesture.moved = true; }
+      return;
+    }
     if (Math.hypot(p.x - gesture.sx, p.y - gesture.sy) > 9) gesture.moved = true;
     gesture.ex = p.x; gesture.ey = p.y;
     if (gesture.type === 'touch' && gesture.moved) { clearTimeout(longPress); gesture.type = 'pan'; }
@@ -2441,8 +2575,10 @@ function draw() {
     const g = gesture;
     gesture = null;
     if (cancelled || !G) return;
-    if (g.type === 'box' && g.moved) boxSelect(g.sx, g.sy, g.ex, g.ey, g.shift);
-    else if (!g.moved) tap(g.sx, g.sy, g.shift, g.alt);
+    if (g.type === 'area') { if (canOrder()) areaRelease(g); }
+    else if (g.type === 'maybeArea') { if (modernMouse()) { if (canOrder()) tap(g.sx, g.sy, e.shiftKey, e.altKey, 'order'); } else select([]); }
+    else if (g.type === 'box' && g.moved) boxSelect(g.sx, g.sy, g.ex, g.ey, g.shift);
+    else if (!g.moved) tap(g.sx, g.sy, g.shift, g.alt, e.pointerType === 'mouse' && modernMouse() ? 'select' : 'both');
   }
   canvas.addEventListener('pointerup', (e) => endPointer(e, false));
   canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hover.in = false; });
@@ -2479,7 +2615,8 @@ function draw() {
     if (PAN_IDS.includes(act) && !keys.has(k) && !panHeld()) panFrom = performance.now();   // (a pan starts now, not a frame back)
     keys.add(k);
     if (act === 'cancel') {
-      if (Chat.armed) Chat.disarm();
+      if (gesture && (gesture.type === 'area' || gesture.type === 'maybeArea')) gesture = { type: 'dead' };   // (a Smart Area Attack drag called off)
+      else if (Chat.armed) Chat.disarm();
       else if (TABS_ON && moreOpen) openMore(false);
       else if (fixMode) setFix(null);
       else if (Keys.NEW && (aimSpan || aimDrop || aimMove)) { aimSpan = null; aimDrop = null; setAimMove(false); selSig = ''; }
@@ -2495,7 +2632,7 @@ function draw() {
   // The order keys (keys.js): the same paths as the command buttons, and only when that button is offered for the selection
   // (selButtons); Attack move as the AUTO picker's (the selection's units, or every unit with none selected); Select all
   // on screen as a drag box over the whole battlefield (boxSelect).
-  const ORDER_KEYS = ['stop', 'guard', 'amove', 'span', 'dropat', 'selScreen'];
+  const ORDER_KEYS = ['stop', 'guard', 'amove', 'span', 'dropat', 'selScreen', 'stance', 'release'];
   const canOrder = () => G && !G.over && ui.menu.hidden && !G.spectate && !(typeof Replay === 'object' && Replay.playing);
   function orderKey(act) {
     if (act === 'selScreen') { const f = fieldRect(); boxSelect(f.x0, f.y0, f.x1, f.y1, false); return; }
@@ -2981,14 +3118,22 @@ function draw() {
     if (b) cameoCancel(b.dataset.type);
   });
 
+  // Computers (review Round 2, section 14): the AUTO button is "Auto Dispatch", smaller and dim while off, its tooltip says
+  // what it does and what stays on without it. The same switch and the same rules as the phones' AUTO (world.js setAuto).
+  const PC_DISPATCH = !isTouch, AUTO_NAME = PC_DISPATCH ? 'Auto Dispatch' : 'Auto attack';
+  if (PC_DISPATCH) {
+    document.body.classList.add('pc-dispatch');
+    ui.autoBtn.title = 'Auto Dispatch: sends your idle units against the enemy base, then new ground units in groups of 10 and aircraft as soon as they are ready. Off (the default): you decide when to attack; units still fire, answer fire and defend the base. Units you have ordered yourself, and units at a rally point you set, are never taken: select them and press RELEASE to hand them over.';
+  }
   ui.autoBtn.addEventListener('click', () => {
     if (!G) return;
     const team = G.teams[G.me];
+    if (!autoDispatchAllowed(team)) { evaCalm('Auto Dispatch is not allowed in this match', 4); return; }
     if (aimMove) { setAimMove(false); evaCalm('Attack move cancelled', 3); return; }   // waiting for the spot: a second press calls it off
     // On with one enemy side: a press turns it off. Otherwise a picker: Auto Attack (whom to attack, in a team game
     // with more than one enemy side) or a one-off Attack move.
     if (team.auto && G.teams.filter((t) => hostile(team.id, t.id)).length === 1) {
-      setAuto(team, false); ui.autoBtn.setAttribute('aria-pressed', 'false'); eva('Auto attack off. New units guard the base'); return;
+      setAuto(team, false); ui.autoBtn.setAttribute('aria-pressed', 'false'); eva(AUTO_NAME + ' off. New units guard the base'); return;
     }
     autoPicker(team);
   });
@@ -3010,9 +3155,9 @@ function draw() {
         if (!G || G.over) return;
         const me = G.teams[G.me], v = b.dataset.pick;
         if (v === 'amove') { setAimMove(true); evaCalm('Tap the map: every unit attack-moves there', 5); return; }
-        if (v === 'off') { setAuto(me, false); eva('Auto attack off. New units guard the base'); }
-        else if (v === 'near') { setAuto(me, true, null); eva('Auto attack on'); }
-        else if (v !== 'cancel') { const t = G.teams[+v]; setAuto(me, true, t.id); eva(`Auto attack on: ${sideLabel(t)}`); }
+        if (v === 'off') { setAuto(me, false); eva(AUTO_NAME + ' off. New units guard the base'); }
+        else if (v === 'near') { setAuto(me, true, null); eva(AUTO_NAME + ' on'); }
+        else if (v !== 'cancel') { const t = G.teams[+v]; setAuto(me, true, t.id); eva(`${AUTO_NAME} on: ${sideLabel(t)}`); }
         ui.autoBtn.setAttribute('aria-pressed', String(!!me.auto));
       });
       document.body.append(pickerEl);
@@ -3027,11 +3172,11 @@ function draw() {
     };
     const any = enemyBaseKnown(team.id), one = foes.length === 1;
     pickerEl.innerHTML = '<div class="nw-card" role="dialog" aria-label="Auto attack"><p class="nw-title">Attack</p>'
-      + `<p class="nw-sub">${one ? 'Auto attack keeps sending units; Attack move sends them all once.' : any ? 'Choose the enemy to attack.' : 'No enemy base located yet: scout first.'}</p><div class="ap-list">`
+      + `<p class="nw-sub">${one ? AUTO_NAME + ' keeps sending idle units; Attack move sends them all once.' : any ? 'Choose the enemy to attack.' : 'No enemy base located yet: scout first.'}</p><div class="ap-list">`
       + (one ? '' : foes.map(row).join(''))
-      + `<button type="button" class="pf-btn ap-row${cur === 'near' ? ' on' : ''}" data-pick="near"${any ? '' : ' disabled'}><i class="ap-any"></i>${one ? 'Auto attack' : 'Nearest enemy'}${any ? '' : '<small>Not scouted</small>'}</button>`
+      + `<button type="button" class="pf-btn ap-row${cur === 'near' ? ' on' : ''}" data-pick="near"${any ? '' : ' disabled'}><i class="ap-any"></i>${one ? AUTO_NAME : 'Nearest enemy'}${any ? '' : '<small>Not scouted</small>'}</button>`
       + '<button type="button" class="pf-btn ap-row" data-pick="amove"><i class="ap-move"></i>Attack move<small>Tap a spot, once</small></button>'
-      + (team.auto ? '<button type="button" class="pf-btn ap-row" data-pick="off">Auto attack off</button>' : '')
+      + (team.auto ? `<button type="button" class="pf-btn ap-row" data-pick="off">${AUTO_NAME} off</button>` : '')
       + '<button type="button" class="pf-btn ap-row ap-cancel" data-pick="cancel">Cancel</button></div></div>';
     pickerEl.hidden = false;
   }
@@ -3443,7 +3588,9 @@ function draw() {
     // Tick while the counter rolls, like the classic sidebar.
     if (lastCredits !== null && shown !== lastCredits && !G.paused && !(Replay.playing && Replay.paused)) Sound.play(shown > lastCredits ? 'cashUp' : 'cashDown');
     lastCredits = shown;
-    const autoLabel = team.auto ? `AUTO ${Math.min(team.waiting || 0, GROUP_SIZE)}/${GROUP_SIZE}` : 'AUTO OFF';
+    // (computers: named Auto Dispatch, and quieter while it is off; phones keep AUTO as it was)
+    const autoLabel = PC_DISPATCH ? (!autoDispatchAllowed(team) ? 'DISPATCH: NOT IN THIS MATCH' : team.auto ? `AUTO DISPATCH: ON ${Math.min(team.waiting || 0, GROUP_SIZE)}/${GROUP_SIZE}` : 'AUTO DISPATCH: OFF')
+      : team.auto ? `AUTO ${Math.min(team.waiting || 0, GROUP_SIZE)}/${GROUP_SIZE}` : 'AUTO OFF';
     if (ui.autoLabel.textContent !== autoLabel) ui.autoLabel.textContent = autoLabel;
     if (giveEl && !giveEl.hidden && (G.over || team.out)) giveEl.hidden = true;
     if (upEl && !upEl.hidden) { if (G.over || team.out || !upB || !upB.alive || upB.team !== G.me) upEl.hidden = true; else upFill(); }
@@ -3524,6 +3671,16 @@ function draw() {
   // Context buttons for the current selection.
   let selSig = '', sellArmed = null, selOn = false;
   // The buttons the selection offers: [act, label] (updateSelbar draws them; the order keys check them).
+  const STANCE_UI = !isTouch;   // (phones: no stance control yet, owner's brief: no mobile redesign in this phase)
+  const STANCE_NAME = { guard: 'Guard', aggressive: 'Aggressive', hold: 'Hold position', holdfire: 'Hold fire' };
+  const STANCE_ORDER = ['guard', 'aggressive', 'hold', 'holdfire'];
+  const STANCE_TIP = 'Stance (V): Guard fights what comes near and keeps to its spot; Aggressive follows further, never across the map; '
+    + 'Hold position fires at what comes into range and never moves to engage; Hold fire shoots only when ordered (ambushes). '
+    + 'Hold position and Hold fire units are never sent off by Auto Dispatch or base defence.';
+  const SEL_TIP = { stance: STANCE_TIP,
+    release: 'Release to Auto Dispatch (R): hand the selected units back to automatic army management. With Auto Dispatch off they go and wait at the base; with it on, these units head out now. Units on Hold Position or Hold Fire keep their stance and stay put.',
+    norally: 'Remove this rally point: new units from this building go back to automatic management (they wait round the base, and Auto Dispatch may send them).',
+    rally: 'Set a rally point: new units from this building gather there and stay yours to command (Auto Dispatch never takes them).' };
   function selButtons() {
     const sel = G.selection.filter((e) => e.alive);
     const one = sel.length === 1 ? sel[0] : null;
@@ -3536,7 +3693,12 @@ function draw() {
     else if (own.some((e) => e.kind === 'unit' && e.def.command)) btns.push(['deploy', own.some((e) => e.def.command && (e.depWant || e.setup > 0)) ? 'PACK UP' : 'DEPLOY']);   // (Command Carrier)
     if (fighters.length) btns.push(['hunt', 'ATTACK'], ['guard', 'GUARD']);
     if (fighters.length) btns.push(['span', 'ATTACK GROUND']);
+    // Stance (computers; world.js setStance): how the selected ground units fight on their own. One button cycles it.
+    const stancers = STANCE_UI ? fighters.filter((e) => e.cls !== 'air') : [];
+    if (stancers.length) { const ss = new Set(stancers.map(stanceOf)); btns.push(['stance', 'STANCE: ' + (ss.size > 1 ? 'MIXED' : STANCE_NAME[[...ss][0]].toUpperCase())]); }
     if (own.some((e) => e.kind === 'unit')) btns.push(['stop', 'STOP']);
+    // Release to Auto Dispatch (computers; world.js commandRelease): only while something selected is the player's to release.
+    if (STANCE_UI && own.some(releasable)) btns.push(['release', 'RELEASE']);
     if (own.some((e) => e.inHouse)) btns.push(['exit', 'EXIT']);
     if (own.some((e) => e.kind === 'unit' && e.def.carry && (e.cargo || []).length)) btns.push(['unload', 'UNLOAD HERE']);
     if (own.some((e) => e.kind === 'unit' && e.def.ferry && (e.cargo || []).length)) btns.push(['dropat', 'UNLOAD AT']);
@@ -3575,7 +3737,7 @@ function draw() {
     if (sig !== selSig) {
       selSig = sig;
       const ico = (a) => (!isTouch && BTN_ICON[a] ? ` class="cmd-ico-${BTN_ICON[a]}${armed[a] ? ' cmd-armed' : ''}"` : '');
-      ui.selBtns.innerHTML = btns.map(([a, l]) => `<button type="button" data-act="${a}"${ico(a)}${(a === 'repair' && bld && bld.repairing) || armed[a] ? ' aria-pressed="true"' : ''}>${l}</button>`).join('');
+      ui.selBtns.innerHTML = btns.map(([a, l]) => `<button type="button" data-act="${a}"${SEL_TIP[a] ? ` title="${SEL_TIP[a]}"` : ''}${ico(a)}${(a === 'repair' && bld && bld.repairing) || armed[a] ? ' aria-pressed="true"' : ''}>${l}</button>`).join('');
     }
     selMore();
   }
@@ -3646,7 +3808,22 @@ function draw() {
     else if (act === 'dropat') { endFix(); aimDrop = own.filter((x) => x.kind === 'unit' && x.def.ferry && (x.cargo || []).length); evaCalm('Tap where to unload', 5); }
     else if (act === 'span') { endFix(); aimSpan = own.filter((u) => u.kind === 'unit' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.cls === 'air')); evaCalm('Tap the ground to attack', 5); }
     else if (act === 'guard') beginGuard(own.filter((u) => u.kind === 'unit' && !u.def.harvester));
-    else if (act === 'stop') commandStop(own.filter((u) => u.kind === 'unit'));
+    else if (act === 'stop') {
+      // Stop: stay where you are, still mine (world.js commandStop). Touch screens have no Release button, so there the STOP
+      // button also releases, as it always has: the units go back to the base and to the game's care (two orders, same rules).
+      const us = own.filter((u) => u.kind === 'unit');
+      commandStop(us); if (!STANCE_UI) commandRelease(us.filter(releasable));
+    }
+    else if (act === 'release') {
+      const n = commandRelease(own.filter(releasable)), T = G.teams[G.me];
+      if (n) { evaCalm(`${n} unit${n > 1 ? 's' : ''} released to Auto Dispatch` + (T.auto && autoDispatchAllowed(T) ? '' : ': it is off, so they wait at the base'), 4); Sound.play('click'); selSig = ''; }
+    }
+    else if (act === 'stance') {
+      const us = own.filter((u) => u.kind === 'unit' && u.cls !== 'air' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.def.demo));
+      const ss = new Set(us.map(stanceOf)), cur = ss.size === 1 ? [...ss][0] : null;
+      const next = cur ? STANCE_ORDER[(STANCE_ORDER.indexOf(cur) + 1) % STANCE_ORDER.length] : 'guard';
+      if (us.length) { setStance(us, next); Sound.play('click'); }
+    }
     else if (act === 'svc') { commandRepair(own.filter((u) => canService(u) && u.hp < u.maxHp)); eva('To the Service Depot'); Sound.ack('veh'); }
     else if (act === 'primary' && bld) { setPrimary(bld); eva('Primary building set'); }
     else if (act === 'upgrades' && bld) openUpgrades(bld);
@@ -3706,6 +3883,9 @@ function draw() {
     syncMenuChoices();
   });
   // Scroll speed (computers, mouse-only): keyboard panning in screen pixels a second; Slow is the speed before 2026-12-02.
+  $('aftermathBtn').addEventListener('click', () => { const o = ['low', 'standard', 'high']; amSetLevel(o[(o.indexOf(amLevel) + 1) % 3]); syncMenuChoices(); });
+  $('saaLinesBtn').addEventListener('click', () => { saaLines = !saaLines; try { localStorage.setItem('rh-saa-lines', saaLines ? '1' : '0'); } catch (_) {} syncMenuChoices(); });
+  $('mouseBtn').addEventListener('click', () => { mouseScheme = modernMouse() ? 'legacy' : 'modern'; try { localStorage.setItem('rh-mouse', mouseScheme); } catch (_) {} syncMenuChoices(); });
   $('edgeBtn').addEventListener('click', () => { edgeOn = !edgeOn; try { localStorage.setItem('rh-edge-scroll', edgeOn ? '1' : '0'); } catch (_) {} syncMenuChoices(); });
   $('panBtn').addEventListener('click', () => {
     const order = ['slow', 'normal', 'fast'];
@@ -3808,6 +3988,9 @@ function draw() {
     $('audioStatus').textContent = 'Sound: ' + Sound.status();
     syncFps(); syncHd(); syncStyle();
     $('panBtn').textContent = 'Scroll speed: ' + panPref[0].toUpperCase() + panPref.slice(1);
+    $('aftermathBtn').textContent = 'Battlefield effects: ' + amLevel[0].toUpperCase() + amLevel.slice(1);
+    $('saaLinesBtn').textContent = 'Assignment lines: ' + (saaLines ? 'on' : 'off'); $('saaLinesBtn').setAttribute('aria-pressed', String(saaLines));
+    $('mouseBtn').textContent = 'Mouse: ' + (modernMouse() ? 'modern (right click orders)' : 'legacy (left click orders)'); $('mouseBtn').setAttribute('aria-pressed', String(modernMouse()));
     $('edgeBtn').textContent = 'Edge scroll: ' + (edgeOn ? 'on' : 'off'); $('edgeBtn').setAttribute('aria-pressed', String(edgeOn));
     for (const b of setupEl.querySelectorAll('[data-faction]')) b.setAttribute('aria-pressed', String(b.dataset.faction === faction));
     for (const b of setupEl.querySelectorAll('[data-diff]')) b.setAttribute('aria-pressed', String(b.dataset.diff === diffKey));
@@ -4514,7 +4697,7 @@ function draw() {
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
   const diagStart = (map, seed) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { set mapId(v) { mapId = v; }, get radarAim() { return radarAim; }, forceRes: (k) => { dprStep = k; layout(); }, radarBox: () => radarBox(), radarBS: () => radarBS(), radarPt: (x, y) => radarPt(x, y, radar.width, radar.height), w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
+  window.__ps = { set mapId(v) { mapId = v; }, get areaSaid() { return areaSaid; }, gestureType: () => (gesture ? gesture.type : null), aimArmed: () => aimArmed(), get mouseScheme() { return mouseScheme; }, get radarAim() { return radarAim; }, forceRes: (k) => { dprStep = k; layout(); }, radarBox: () => radarBox(), radarBS: () => radarBS(), radarPt: (x, y) => radarPt(x, y, radar.width, radar.height), w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have

@@ -12,7 +12,8 @@ const os = require('os');
 const [exe, out] = process.argv.slice(2);
 if (!exe || !out) { console.log('usage: node desktop-private-check.js <app exe> <out dir>'); process.exit(2); }
 fs.mkdirSync(out, { recursive: true });
-const userData = process.platform === 'win32' ? path.join(process.env.APPDATA, 'Red Horizon Rebels Test') : path.join(os.homedir(), '.config', 'Red Horizon Rebels Test');
+const APP_NAME = process.env.APP_NAME || 'Red Horizon Rebels Test';   // (another private app: APP_NAME="Red Horizon Combat Test")
+const userData = process.platform === 'win32' ? path.join(process.env.APPDATA, APP_NAME) : path.join(os.homedir(), '.config', APP_NAME);
 const R = { userData, checks: [] };
 const ok = (name, pass, info) => { R.checks.push({ name, pass: !!pass, info }); console.log((pass ? 'PASS ' : 'FAIL ') + name + (info !== undefined ? '  ' + JSON.stringify(info) : '')); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -44,7 +45,7 @@ async function battle(p, mine, theirs, map) {
   // 1. first start: menu, offline, GPU report
   let s = await launch('first');
   ok('starts to the main menu', s.menu);
-  ok('window title', /Rebels Test/.test(await s.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle())), await s.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle()));
+  ok('window title', new RegExp(APP_NAME.replace(/^Red Horizon /, '')).test(await s.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle())), await s.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle()));
   const net = await s.p.evaluate(async () => { const r = {}; for (const u of ['https://example.com/', 'https://yorrgemlhoxbxvyvzcwe.supabase.co/rest/v1/']) { try { await fetch(u, { cache: 'no-store' }); r[u] = 'reached'; } catch (e) { r[u] = 'blocked'; } } return r; });
   ok('offline: outside requests blocked', Object.values(net).every((v) => v === 'blocked'), net);
   await s.p.screenshot({ path: path.join(out, '1-menu.png') });
@@ -56,6 +57,22 @@ async function battle(p, mine, theirs, map) {
   ok('Copper Bluffs is on the map list', true);
   await until(s.p, () => G.t > 45, 90000);
   await s.p.screenshot({ path: path.join(out, '2-bluffs-battle.png') });
+  // 2a. private-app defaults, hidden online parts, blocked navigation, and the diagnostics export (Round 4)
+  const def = await s.p.evaluate(() => ({ effects: amLevel, mouse: localStorage.getItem('rh-mouse') === 'legacy' ? 'legacy' : 'modern', autoDispatch: !!G.teams[G.me].auto, renderScale: typeof GLR === 'object' && GLR.on ? GLR.rs : '2D', hdK: typeof HD === 'object' ? HD.K : null,
+    stances: [...new Set(G.entities.filter((u) => u.alive && u.kind === 'unit' && u.team === G.me).map((u) => u.cstance || 'guard'))], build: window.RH_BUILD,
+    online: ['onlineBtn', 'boardBtn', 'profileBtn', 'communityBtn'].map((id) => { const e = document.getElementById(id); return e ? getComputedStyle(e).display : 'absent'; }) }));
+  ok('defaults: Standard effects, modern mouse, Auto Dispatch off, guard stance', def.effects === 'standard' && def.mouse === 'modern' && !def.autoDispatch && def.stances.every((x) => x === 'guard'), def);
+  ok('online, leaderboard, profile and community hidden', def.online.every((d) => d === 'none' || d === 'absent'), def.online);
+  ok('private build marker present (RH_BUILD)', def.build && def.build.private && def.build.diag, def.build);
+  await s.p.evaluate(() => { amLevel = 'low'; });
+  await sleep(3500);
+  await s.p.evaluate(() => { amLevel = 'standard'; });
+  await sleep(2500);
+  const ex = await s.p.evaluate(() => JSON.parse(DIAG.export()).pc);
+  fs.writeFileSync(path.join(out, 'diag-export-pc.json'), JSON.stringify(ex, null, 1));
+  const keys = ex ? ex.windows.map((w) => w.setting) : [];
+  ok('diagnostics export: per-setting windows, percentiles, setting changes', ex && !keys.includes('loading') && keys.some((k) => /effects low/.test(k)) && keys.some((k) => /effects standard/.test(k)) && ex.windows.every((w) => w.frameMs.p50 && w.frameMs.p99)
+    && ex.settingChanges.filter((c) => /effects low/.test(c.to || '')).length === 1 && ex.machine.gpu && ex.build.commit, ex && { windows: keys, changes: ex.settingChanges.length, gpu: ex.machine.gpu, accel: ex.machine.hardwareAcceleration });
   // GPU report (main.js writes it 8 s after the load)
   const gpuFile = path.join(userData, 'gpu-check.json');
   for (let i = 0; i < 240; i++) { if (fs.existsSync(gpuFile) && JSON.parse(fs.readFileSync(gpuFile, 'utf8')).page.inBattle) break; await sleep(500); }
@@ -103,6 +120,13 @@ async function battle(p, mine, theirs, map) {
     R['errors_' + mine] = s.errs.slice(0, 20);
     await s.app.close(); await sleep(1500);
   }
+  // 5. outside links and navigation (last: a blocked navigation leaves the page busy for Playwright)
+  { const q = await launch('nav');
+  const nav = await q.p.evaluate(() => { const w = window.open('https://example.com/'); const before = location.href; try { location.href = 'https://example.com/'; } catch (_) {} return { opened: !!w, before }; });
+    await sleep(1500);
+    const href = await q.p.evaluate(() => location.href);
+    ok('outside links and navigation blocked', !nav.opened && /^app:\/\/game\//.test(href) && (await q.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)) === 1, { opened: nav.opened, href });
+    await q.app.close(); }
   R.pass = R.checks.every((c) => c.pass);
   fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify(R, null, 1));
   console.log(R.pass ? 'ALL PASS' : 'SOME FAILED', R.checks.filter((c) => c.pass).length + '/' + R.checks.length);

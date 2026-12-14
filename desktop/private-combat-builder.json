@@ -1,0 +1,52 @@
+{
+  "appId": "io.github.trdaniels90.redhorizon.combattest",
+  "productName": "Red Horizon Combat Test",
+  "extraMetadata": {
+    "name": "red-horizon-combat-test",
+    "productName": "Red Horizon Combat Test",
+    "version": "2026.1214.1",
+    "rhPrivate": "combat-r4"
+  },
+  "files": [
+    "main.js",
+    "preload.js",
+    "content-update.js",
+    "game/**/*",
+    "package.json"
+  ],
+  "directories": {
+    "output": "dist-combat"
+  },
+  "publish": null,
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      },
+      {
+        "target": "zip",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "icon": "game/icons/icon-512.png",
+    "artifactName": "RedHorizonCombatTest-${version}-${arch}.${ext}",
+    "signAndEditExecutable": false
+  },
+  "nsis": {
+    "oneClick": true,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": false,
+    "deleteAppDataOnUninstall": false,
+    "shortcutName": "Red Horizon Combat Test",
+    "artifactName": "RedHorizonCombatTest-Setup-${version}.${ext}",
+    "createDesktopShortcut": "always",
+    "createStartMenuShortcut": true,
+    "runAfterFinish": true
+  },
+  "afterPack": "scripts/private-afterpack.js"
+}

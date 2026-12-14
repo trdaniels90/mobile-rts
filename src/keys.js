@@ -37,6 +37,8 @@ const Keys = (() => {
     { id: 'span', name: 'Attack ground', group: 'Orders', keys: ['f'], isNew: true },
     { id: 'dropat', name: 'Unload at', group: 'Orders', keys: ['u'], isNew: true },
     { id: 'selScreen', name: 'Select all units on screen', group: 'Orders', keys: ['e'], isNew: true },
+    { id: 'stance', name: 'Stance: Guard, Aggressive, Hold position, Hold fire', group: 'Orders', keys: ['v'], isNew: true },
+    { id: 'release', name: 'Release to Auto Dispatch', group: 'Orders', keys: ['r'], isNew: true },
     { id: 'pause', name: 'Pause', group: 'Game', keys: ['p', ' '] },
     { id: 'cancel', name: 'Cancel or deselect', group: 'Game', keys: ['Escape'], fixed: true },
     { id: 'testFight', name: 'Test fight (PC test build)', group: 'Game', keys: ['F9'], test: true },
@@ -207,8 +209,11 @@ const Keys = (() => {
     if (NEW) h += '<h3 class="kb-group">Control groups</h3><table class="kb-table"><tr><td>Keep the selection as group 1 to 9</td><td colspan="2"><span class="kb-key kb-fixed">Ctrl+1</span> … <span class="kb-key kb-fixed">Ctrl+9</span></td></tr>'
       + '<tr><td>Select the group (twice quickly: go to it)</td><td colspan="2"><span class="kb-key kb-fixed">1</span> … <span class="kb-key kb-fixed">9</span></td></tr></table>';
     h += '<h3 class="kb-group">Mouse (fixed)</h3><table class="kb-table">'
-      + [['Select', 'Left click a unit, or drag a box'], ['Order', 'Left click the ground or a target (the pointer shows the order)'], ['Add to selection', 'Shift + click or drag'],
-        ['Deselect', 'Right click'], ['Cancel production', 'Right click the build icon'], ['Primary building', 'Double click'], ['Scroll', 'Hold the middle button and drag; rest the pointer at the edge'],
+      + [['Select', 'Left click a unit, or drag a box'], ...((() => { try { return localStorage.getItem('rh-mouse') === 'legacy'; } catch (_) { return false; } })()
+        ? [['Order (legacy mouse)', 'Left click the ground or a target (the pointer shows the order)'], ['Deselect', 'Right click']]
+        : [['Order', 'Right click: the ground to move, an enemy to attack, or a transport, building, ore field or depot for its own action (the pointer shows the order)'], ['Deselect', 'Left click empty ground, or Esc'], ['Call off a waiting command', 'Right click, or Esc']]),
+        ['Add to selection', 'Shift + click or drag'], ['Mouse scheme', 'Options: Mouse (modern or legacy)'],
+        ['Smart Area Attack', 'Drag with the right button over enemies'], ['Cancel production', 'Right click the build icon'], ['Primary building', 'Double click'], ['Scroll', 'Hold the middle button and drag; rest the pointer at the edge'],
         ['Radar', 'Click or drag on the radar'], ['Zoom', 'Mouse wheel (towards the pointer)'], ['Map ping (team games)', 'Alt + click'], ['Chat', 'Enter (Shift + Enter: everyone)']]
         .map(([a, b]) => `<tr><td>${a}</td><td colspan="2">${b}</td></tr>`).join('') + '</table>';
     const st = !scope ? 'Kept on this computer, for playing signed out (each account keeps its own). Sign in (Profile) to keep them in your account.'

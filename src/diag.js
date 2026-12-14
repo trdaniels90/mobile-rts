@@ -480,6 +480,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
       prevUp.b = M.upBytes; prevUp.n = M.upN;
       prevM.cvMade = M.cvMade; prevM.imgMade = M.imgMade; prevM.texMade = M.texMade; prevM.texDel = M.texDel; prevM.srcMade = M.srcMade;
       for (const k in F) F[k] = Array.isArray(F[k]) ? [] : 0;
+      if (D.pc) D.pc.simTake(true);
       for (const k in SIM) SIM[k] = 0;
       stalls = []; wkMsg = []; errNew = []; evNew = [];
       last = s;
@@ -582,9 +583,103 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
     const pr = setInterval(() => { if (patchReport()) clearInterval(pr); }, 50);
     // ---------------- the panel ----------------
     D.status = () => ({ sid, db: dbState, queue: queue.length, sent, failed, worker: wk ? 'on' : 'off', flags: Object.keys(flags) });
-    D.export = () => JSON.stringify({ session: sessionDoc, postmortem, snaps: queue.filter((s) => !s.kind) }, null, 1);
+    // ---------------- private PC test app (RH_BUILD.private): performance windows per setting ----------------
+    // Read only: it watches frames, the simulation's own timings and a few counts, and never changes the game. Frame gaps go
+    // into 1 ms bins (exact p50/p95/p99 without keeping every frame), one window per effects level, render scale and window
+    // size, so Low, Standard and High after the same battle are never mixed. Every setting change is logged with its time.
+    if (window.RH_BUILD && window.RH_BUILD.private) D.pc = (() => {
+      const W = {}, changes = [], orders = [], up = { n: 0, ms: 0, max: 0, over2: 0, over8: 0 };
+      const started = Date.now();
+      const gv = (f) => { try { return f(); } catch (_) { return undefined; } };
+      const keyOf = () => typeof amLevel !== 'string' ? 'loading' : 'effects ' + gv(() => amLevel) + ' | scale ' + gv(() => (GLR.on ? GLR.rs : '2D')) + ' | ' + innerWidth + 'x' + innerHeight;
+      const win = (k) => W[k] || (W[k] = { key: k, from: new Date().toISOString(), seconds: 0, frames: 0, sum: 0, bins: new Uint32Array(256), worst: [], stalls: 0,
+        gfr: 0, upd: 0, updMax: 0, drw: 0, drwMax: 0, steps: 0, sim: 0, simMax: 0, path: 0, pathN: 0, calls: 0, callsN: 0, callsMax: 0,
+        peak: { units: 0, effects: 0, aftermath: 0, scars: 0, marks: 0, projectiles: 0 } });
+      let cur = keyOf(), w = win(cur), lt = 0, pend = null;
+      const other = () => ({ mouse: gv(() => localStorage.getItem('rh-mouse') === 'legacy' ? 'legacy' : 'modern'), autoDispatch: gv(() => !!G.teams[G.me].auto), hdPref: gv(() => HD.pref), gl: gv(() => !!GLR.on), map: gv(() => G.mapId) });
+      let last = other();
+      const seen = {}; for (const k in SIM) seen[k] = 0;
+      function simTake(reset) {   // (the simulation's time since the last take, into the window in force)
+        w.steps += SIM.steps - seen.steps; w.sim += SIM.all - seen.all; w.path += SIM.path - seen.path; w.pathN += SIM.pathN - seen.pathN;
+        if (SIM.max > w.simMax) w.simMax = SIM.max;
+        for (const k in SIM) seen[k] = reset ? 0 : SIM[k];
+      }
+      function frame(t) {
+        requestAnimationFrame(frame);
+        if (lt && !document.hidden) {
+          const g = t - lt; w.frames++; w.sum += g; w.bins[Math.min(255, Math.floor(g))]++;
+          if (g > 250) w.stalls++;
+          if (w.worst.length < 5 || g > w.worst[4][0]) { w.worst.push([Math.round(g), new Date().toISOString().slice(11, 19)]); w.worst.sort((a, b) => b[0] - a[0]); w.worst.length = Math.min(5, w.worst.length); }
+          if (pend) { pend.nextFrameMs = Math.round(g); pend = null; }   // (the frame that carried a Smart Area Attack order: an input stall shows here)
+        }
+        lt = t;
+      }
+      requestAnimationFrame(frame);
+      document.addEventListener('visibilitychange', () => { lt = 0; });
+      const df = D.frame;
+      D.frame = function (t, upd, drw) { w.gfr++; w.upd += upd; w.drw += drw; if (upd > w.updMax) w.updMax = upd; if (drw > w.drwMax) w.drwMax = drw; return df.apply(this, arguments); };
+      let wrapped = false;
+      const wrapSaa = () => {
+        if (wrapped || typeof commandAreaAttack !== 'function' || typeof saaManage !== 'function') return;
+        wrapped = true;
+        const o = commandAreaAttack, m = saaManage;
+        window.commandAreaAttack = function (units, targets) {
+          const t = performance.now();
+          try { return o.apply(this, arguments); } finally {
+            const r = { at: new Date().toISOString().slice(11, 19), units: (units || []).length, targets: (targets || []).length, ms: +(performance.now() - t).toFixed(2), nextFrameMs: null };
+            orders.push(r); if (orders.length > 60) orders.shift(); pend = r;
+          }
+        };
+        window.saaManage = function () { const t = performance.now(); try { return m.apply(this, arguments); } finally { const d = performance.now() - t; up.n++; up.ms += d; if (d > up.max) up.max = d; if (d > 2) up.over2++; if (d > 8) up.over8++; } };
+      };
+      setInterval(() => {
+        wrapSaa();
+        w.seconds++;
+        const k = keyOf();
+        if (k !== cur) { simTake(false); if (cur !== 'loading') changes.push({ at: new Date().toISOString(), gameTime: gv(() => Math.round(G.t)), setting: 'window', from: cur, to: k }); event('pc-window', k); cur = k; w = win(k); }
+        const o = other();
+        for (const n in o) if (o[n] !== last[n] && last[n] !== undefined && o[n] !== undefined) { changes.push({ at: new Date().toISOString(), gameTime: gv(() => Math.round(G.t)), setting: n, from: last[n], to: o[n] }); event('pc-setting', n + ' ' + o[n]); }
+        last = o;
+        const c = gv(() => GLR.calls); if (c != null) { w.calls += c; w.callsN++; if (c > w.callsMax) w.callsMax = c; }
+        if (typeof G === 'object' && G) {
+          const P = w.peak, mx = (n, v) => { if (v > P[n]) P[n] = v; };
+          let un = 0; for (const e of G.entities || []) if (e.alive && e.kind === 'unit') un++; mx('units', un); mx('effects', (G.effects || []).length); mx('marks', (G.marks || []).length); mx('projectiles', (G.projectiles || []).length);
+          let a = 0, sc = 0; for (const x of G.aftermath || []) { a++; if (x.k === 'scar' || x.k === 'pit') sc++; } mx('aftermath', a); mx('scars', sc);
+        }
+      }, 1000);
+      const pct = (b, n, q) => { let want = Math.ceil(n * q), s = 0; for (let i = 0; i < 256; i++) { s += b[i]; if (s >= want) return i === 255 ? '255+' : i + 1; } return null; };
+      function report() {
+        simTake(false);
+        const ua = navigator.userAgent, d = gv(() => device()) || {}, gl = d.gl || {};
+        const os = /Windows NT 10\.0/.test(ua) ? 'Windows 10 or 11' : (/Windows NT [\d.]+/.exec(ua) || /Mac OS X [\d_]+/.exec(ua) || /Linux[^;)]*/.exec(ua) || ['?'])[0];
+        const soft = /swiftshader|llvmpipe|basic render|software/i.test(gl.renderer || '');
+        const windows = Object.values(W).filter((x) => x.frames && x.key !== 'loading').map((x) => ({ setting: x.key, firstSeen: x.from, seconds: x.seconds, frames: x.frames,
+          avgFps: +(x.frames / Math.max(0.001, x.sum / 1000)).toFixed(1), frameMs: { mean: +(x.sum / x.frames).toFixed(2), p50: pct(x.bins, x.frames, 0.5), p95: pct(x.bins, x.frames, 0.95), p99: pct(x.bins, x.frames, 0.99) },
+          worstFrames: x.worst, stallsOver250ms: x.stalls, over33ms: x.bins.slice(34).reduce((a, b) => a + b, 0),
+          gameFrame: x.gfr ? { updateMs: +(x.upd / x.gfr).toFixed(2), updateMax: Math.round(x.updMax), drawMs: +(x.drw / x.gfr).toFixed(2), drawMax: Math.round(x.drwMax) } : null,
+          sim: x.steps ? { steps: x.steps, msPerStep: +(x.sim / x.steps).toFixed(2), worstStep: Math.round(x.simMax), pathMsPerStep: +(x.path / x.steps).toFixed(3), pathsFound: x.pathN } : null,
+          drawCalls: x.callsN ? { avg: Math.round(x.calls / x.callsN), max: x.callsMax } : null, peaks: x.peak }));
+        return {
+          build: { app: window.RH_BUILD.private, appVersion: window.RH_BUILD.app, version: window.RH_BUILD.version, game: gv(() => VERSION), commit: window.RH_BUILD.commit },
+          machine: { os, ua, cores: d.cores, gpu: gl.renderer || 'no WebGL', gpuVendor: gl.vendor, graphicsApi: gl.v ? 'WebGL ' + gl.v + (/Direct3D11|D3D11/i.test(gl.renderer || '') ? ' (ANGLE, Direct3D 11)' : /Vulkan/i.test(gl.renderer || '') ? ' (ANGLE, Vulkan)' : '') : 'none',
+            hardwareAcceleration: gl.renderer ? (soft ? 'NO (software rendering)' : 'yes') : 'unknown', screen: d.screen, viewport: [innerWidth, innerHeight], dpr: devicePixelRatio || 1,
+            renderScale: gv(() => (GLR.on ? GLR.rs : '2D')), canvas: gv(() => { const c = document.getElementById('game'); return [c.width, c.height]; }),
+            frameLimit: 'none set by the game: frames follow the display (vsync); a 60/120/144 Hz screen caps the frame rate there' },
+          settingsNow: Object.assign({ effects: gv(() => amLevel) }, last),
+          startedAt: new Date(started).toISOString(), exportedAt: new Date().toISOString(),
+          windows, settingChanges: changes,
+          smartAreaAttack: { orders, upkeep: { passes: up.n, avgMs: up.n ? +(up.ms / up.n).toFixed(3) : null, worstMs: +up.max.toFixed(2), over2ms: up.over2, over8ms: up.over8 },
+            note: 'ms = the order itself (initial assignment); nextFrameMs = the gap to the next frame (an input stall shows as a long one). Upkeep = the quarter-second reassignment pass.' },
+          memory: performance.memory ? { heapMB: MB(performance.memory.usedJSHeapSize), limitMB: MB(performance.memory.jsHeapSizeLimit) } : 'not exposed',
+          aftermath: gv(() => amStats()),
+          errors: { count: errN }, note: 'Diagnostics only read the game; they change nothing in it. Software-rendered or other-machine numbers are not comparable with these.' };
+      }
+      return { simTake, report };
+    })();
+    D.export = () => JSON.stringify({ session: sessionDoc, postmortem, pc: D.pc ? D.pc.report() : undefined, snaps: queue.filter((s) => !s.kind) }, null, 1);
     D.setFlags = (f, keepOn = true) => { try { localStorage.setItem('rh-diag', JSON.stringify({ on: keepOn, flags: f })); } catch (_) {} };
     D.savedFlags = () => (saved && saved.flags) || {};
+    D.device = device; D.errCount = () => errN;   // (for the private PC app's readout, drawn by panel())
     setTimeout(() => { try { panel(D); } catch (e) { err('diag-panel', e); } }, 500);
     return D;
   }
@@ -626,7 +721,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         h += '</p>';
       }
       h += '<p><b>Stress test</b><br><small>AI against AI on Copper Bluffs (if this device has it, else the map named), units added every 45 s: 10, 20, 40, 60, 80, 100 a side. Leave it running about 5 minutes.</small><br><button data-a="stress">Start stress test</button></p>';
-      h += '<p><button data-a="flush">Upload now</button> <button data-a="hud">HUD on/off</button> <button data-a="export">Export (copy)</button> <button data-a="close">Close</button></p>';
+      h += '<p><button data-a="flush">Upload now</button> <button data-a="hud">HUD on/off</button> <button data-a="export">Export (copy)</button>' + (window.RH_BUILD && window.RH_BUILD.private ? ' <button data-a="save">Save to file</button>' : '') + ' <button data-a="close">Close</button></p>';
       h += '<p><button data-a="off">Turn diagnostics off on this device</button></p>';
       box.innerHTML = h;
       for (const b of box.querySelectorAll('button')) b.style.cssText = 'font:13px sans-serif;padding:6px 10px;margin:2px;color:#fff;background:#345;border:1px solid #8ab;border-radius:4px';
@@ -658,11 +753,21 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
       else if (k === 'flush') { D.flush(); setTimeout(draw, 1500); }
       else if (k === 'hud') { hudOn = !hudOn; try { localStorage.setItem('rh-diag-hud', hudOn ? '1' : '0'); } catch (_) {} }
       else if (k === 'export') { const t = D.export(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => say('Copied ' + Math.round(t.length / 1024) + ' KB')).catch(() => { const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'width:100%;height:200px'; box.append(ta); ta.select(); }); }
+      else if (k === 'save') { const t = D.export(), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'application/json' })); a.download = 'red-horizon-diag-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json'; document.body.append(a); a.click(); a.remove(); say('Saved ' + Math.round(t.length / 1024) + ' KB (Downloads)'); }
       else if (k === 'close') box.hidden = true;
       else if (k === 'off') { try { localStorage.setItem('rh-diag', JSON.stringify({ on: false })); } catch (_) {} say('Diagnostics off after reload (the diagnostics build keeps it on).'); }
     });
     for (const ev of ['pointerdown', 'touchstart', 'mousedown']) { box.addEventListener(ev, (e) => e.stopPropagation()); btn.addEventListener(ev, (e) => e.stopPropagation()); }
     // The HUD: twice a second, from the last snapshot and the live counters.
+    // Smart Area Attack timing (private PC test app only): the order itself and its quarter-second upkeep, timed from outside.
+    const SAA = { n: 0, last: 0, max: 0, mMax: 0, done: false };
+    const saaWrap = () => {
+      if (SAA.done || typeof commandAreaAttack !== 'function' || typeof saaManage !== 'function') return;
+      SAA.done = true;
+      const o = commandAreaAttack, m = saaManage;
+      window.commandAreaAttack = function () { const t = performance.now(); try { return o.apply(this, arguments); } finally { SAA.last = performance.now() - t; SAA.max = Math.max(SAA.max, SAA.last); SAA.n++; } };
+      window.saaManage = function () { const t = performance.now(); try { return m.apply(this, arguments); } finally { SAA.mMax = Math.max(SAA.mMax, performance.now() - t); } };
+    };
     let n = 0, sum = 0, worst = 0, t0 = performance.now(), lt = 0;
     const tick = (t) => {
       requestAnimationFrame(tick);
@@ -677,6 +782,23 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         lines.push(`est GPU tex ${(m.texBytes / 1048576).toFixed(0)} MB rb ${(m.rbBytes / 1048576).toFixed(0)} MB  canvas ${s ? s.mem.estimated.canvas.MB : '?'} MB`);
         if (DiagStress.note && DiagStress.running) lines.push(DiagStress.note);
         if (typeof UNITVIS === 'object') lines.push(`units look ${UNITVIS.mode} inf ${Math.round(UNITVIS.P.inf * 100)}%  calls ${typeof GLR === 'object' ? GLR.calls : '?'}`);
+        // (private PC test app, RH_BUILD.private: the build, what draws it, the simulation's cost, the aftermath and Smart Area Attack)
+        const B = window.RH_BUILD || {};
+        if (B.private) {
+          saaWrap();
+          const c = document.getElementById('game'), gl = SAA.gl || (SAA.gl = (D.device() || {}).gl || {}), live = typeof GLR === 'object' && GLR.on;
+          lines.unshift(`${B.private} ${B.app ? 'app ' + B.app + ' ' : ''}game ${B.version || (typeof VERSION === 'string' ? VERSION : '')} ${(B.commit || '').slice(0, 8)}`);
+          lines.push(`${String(gl.renderer || 'no WebGL').slice(0, 70)}${live === false ? ' (2D)' : ''}`);
+          lines.push(`window ${innerWidth}x${innerHeight} dpr ${(devicePixelRatio || 1).toFixed(2)} frame ${c ? c.width + 'x' + c.height : '?'} zoom ${typeof __ps === 'object' && __ps.cam ? __ps.cam.z.toFixed(2) : '?'}`);
+          const SM = D.sim; if (SM && SM.steps) lines.push(`sim ${(SM.all / SM.steps).toFixed(2)} ms a step, worst ${SM.max.toFixed(1)}`);
+          if (typeof G === 'object' && G) {
+            const am = {}; let nA = 0; for (const a of G.aftermath || []) { nA++; am[a.k] = (am[a.k] || 0) + 1; }
+            lines.push(`aftermath ${typeof amLevel === 'string' ? amLevel : '?'} ${nA}: ${Object.keys(am).map((k) => k + ' ' + am[k]).join(' ') || 'none'}`);
+            lines.push(`marks ${(G.marks || []).length} effects ${(G.effects || []).length}`);
+            lines.push(`SAA engagements ${Object.keys(G.saa || {}).length}  order ${SAA.n ? SAA.last.toFixed(2) + ' ms (worst ' + SAA.max.toFixed(2) + ', ' + SAA.n + ')' : 'none yet'}  upkeep worst ${SAA.mMax.toFixed(2)} ms`);
+          }
+          lines.push(`errors ${D.errCount()}`);
+        }
         lines.push(`up ${st.sent} q ${st.queue}${st.flags.length ? '  flags ' + st.flags.join(',') : ''}`);
         hud.textContent = lines.join('\n');
       }

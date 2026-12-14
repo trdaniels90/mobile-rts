@@ -44,6 +44,10 @@ const NetCore = (() => {
   // cycle) the remote copy keeps itself.
   const SKIP = new Set(['def', 'c4By', 'plantT', 'demoAt', 'rehunt', 'smokeT', 'clearT', 'burnBy', 'burnTick', 'unloadT', 'capU', 'raidCrew', 'apcBack', 'liftWait', 'cover', 'coverBan', 'healT', 'lowT', 'strafe', 'path', 'pathIdx', 'needPath', 'lastX', 'lastY', 'stuckN', 'stuckT', 'think', 'cd', 'cd2', 'extT', 'sent', 'fan', 'apT', 'apA', 'slideT', 'dockU', 'qSpot', 'qRef', 'dockBest', 'dockBan', 'aiMove', 'stallN', 'pathT', 'waitLeader', 'waitSince', 'waitBan',
     'smokeT', 'revealT', 'dmgSeen', 'dmgHp', 'dropT', 'dmgFxT', 'popK', 'popHold', 'anim', 'htimer', 'hcell', 'crowdT', 'cornerT', 'prog', 'squeezeT', 'nearBest', 'clankT', 'final', 'roll', 'rollTo', 'fireT', 'shotAt', 'twinNext', 'twinTarget', 'plumeT', 'flareT', 'jetOn', 'jetD', 'jetSeen', 'burnT', 'bayHold', 'lockOn', 'bayN', 'lock', 'detT', 'spotted', 'boardT']);   // fireT: the copy lights the flash itself from `shots`
+  // Round 2: Smart Area Attack's bookkeeping stays on the host; a unit's stance and who commands it (the player or Auto Dispatch)
+  // go to its owner, allies and spectators only, so an opponent cannot read them off a unit it sees.
+  for (const k of ['saaBan', 'saaD', 'saaProg', 'saaShots', 'saaT']) SKIP.add(k);
+  const OWN = new Set(['cstance', 'manual', 'manualFrom', 'reserve', 'staged']);
   const COARSE = new Set(['x', 'y', 'alt']);   // to a tenth of a pixel
   const OBJ = '\u0000';   // marks an object field, kept as JSON for comparing
   function field(v) {
@@ -103,6 +107,7 @@ const NetCore = (() => {
         if (SKIP.has(k)) continue;
         // A Route Post's arrival time: to an opponent only once its warning shows (art.js ROUTE_CUE, 2.2 s ahead), so the
         // transfer is not known earlier than the cue shows it; to its owner, allies and spectators as it is set.
+        if (OWN.has(k) && !P.all && !friendly(x.team, P.side)) continue;
         if (k === 'routeIn' && x[k] != null && !P.all && !friendly(x.team, P.side) && x[k] - G.t > ROUTE_CUE) continue;
         // An income structure's timers (round 17, income.js `inc`): to an opponent only the crate falling onto a Supply pad, which
         // they can see; never when the next payout is due.
@@ -123,7 +128,7 @@ const NetCore = (() => {
     const near = fx.filter((f) => (f.onlyTeam === undefined || P.all || friendly(f.onlyTeam, P.side)) && (typeof f.x !== 'number' || seen(f.x, f.y) || (f.warnTeam !== undefined && friendly(f.warnTeam, P.side))));
     if (near.length) s.fx = near.map(pack);
     // Sounds and shakes where seen; announcer lines for this player only.
-    const mine = ev.filter((v) => (v[0] === 's' ? seen(v[2], v[3]) : v[0] === 'k' ? seen(v[1], v[2]) : v[0] === 'e' ? !P.all && v[2] === P.side : v[0] === 'c' ? !P.all && v[4] === P.side : true));   // (no announcer for a spectator or replay)
+    const mine = ev.filter((v) => (v[0] === 's' ? seen(v[2], v[3]) : v[0] === 'k' ? seen(v[1], v[2]) : v[0] === 'e' ? !P.all && v[2] === P.side : v[0] === 'c' ? !P.all && v[4] === P.side : v[0] === 'd' && (v[1] === 'amSpawn' || ((v[1] === 'scorch' || v[1] === 'crater') && !v[2][5])) ? P.all || seen(Math.max(0, Math.min(WORLD - 1, v[2][1])), Math.max(0, Math.min(WORLD - 1, v[2][2]))) : true));   // (and a weapon's scorch or small crater, which age and fade like the rest since Round 3; a crater that dug the ground always goes out: it changed the ground's shape)   // (what a death leaves: only in ground this side has uncovered, so it tells nothing of fights it never saw)   // (no announcer for a spectator or replay)
     if (mine.length) s.ev = mine.map((v) => (v[0] === 'e' ? (v.length > 3 ? ['e', v[1], v[3], v[4]] : ['e', v[1]]) : v[0] === 'c' ? ['c', v[1], v[2], v[3]] : v));
     // A replay's recorder: how long before this snapshot each event happened, in hundredths of a second (replay.js plays
     // them then; replays without `et` spread each snapshot's sounds instead).
@@ -209,7 +214,7 @@ const NetCore = (() => {
   // recorder (a peer with `times`) writes them as `et`, so a replay plays each sound at its moment, not all at its snapshot.
   const queueEv = (ev) => { if (hosting && G && !G.inFx && events.length < 400) { ev._t = G.t; events.push(ev); } };
   const KEEP_MARKS = 8000;
-  const DECALS = ['scorch', 'crater', 'rubble', 'bakeWreck', 'bibDecal', 'padDecal'];
+  const DECALS = ['scorch', 'crater', 'rubble', 'bakeWreck', 'bibDecal', 'padDecal', 'amSpawn'];   // (amSpawn: aftermath.js, the host's candidates for what a death leaves)
   const ORIG = {};
   const root = typeof window !== 'undefined' ? window : globalThis;
   for (const n of DECALS) {
@@ -244,23 +249,145 @@ const NetCore = (() => {
   const COMMANDS = ['commandMove', 'commandAttack', 'commandHunt', 'commandGuard', 'commandStop', 'startProduction', 'cancelProduction',
     'placeStructure', 'launchPower', 'deployFob', 'setAuto', 'setAssist', 'recallAlly', 'setRepair', 'sellStructure', 'commandRepair', 'sendCredits',
     'setPrimary', 'setRally', 'commandAttackGround', 'commandEngineer', 'placeWalls', 'sellWall', 'commandGarrison', 'commandExit', 'startResearch', 'cancelResearch',
-    'commandBoard', 'commandAirAssault', 'commandUnload', 'commandUnloadAt', 'commandAttackMove', 'commandRoute', 'spendPoint', 'commandSeize', 'commandDeploy', 'commandTunnelOut', 'commandTunnelHold'];
+    'commandBoard', 'commandAirAssault', 'commandUnload', 'commandUnloadAt', 'commandAttackMove', 'commandRoute', 'spendPoint', 'commandSeize', 'commandDeploy', 'commandTunnelOut', 'commandTunnelHold',
+    'commandAreaAttack', 'setStance', 'commandRelease'];   // (smartattack.js: the host checks the targets again, saaEligible)
   const ORIGC = {};
   for (const f of COMMANDS) ORIGC[f] = root[f];
-  function applyCommand(side, m) {
-    if (!m || !COMMANDS.includes(m.f) || !Array.isArray(m.a)) return;
-    const un = (v) => (Array.isArray(v) ? v.map(un).filter((x) => x !== null) : v && typeof v === 'object' ? (v.$t !== undefined ? G.teams[side] : v.$e !== undefined ? G.byId.get(v.$e) || null : null) : v);
-    const a = m.a.map(un);
-    const mine = (e) => e && e.alive && e.team === side;
-    if (Array.isArray(a[0])) a[0] = a[0].filter(mine);                     // units: only their own
-    else if (a[0] && a[0].kind && !mine(a[0])) return;                      // one unit or structure: their own
-    else if (a[0] && a[0].queues && a[0] !== G.teams[side]) return;
-    if (m.f === 'commandAttack' && !(a[1] && a[1].alive)) return;
-    try { ORIGC[m.f](...a); } catch (_) {}
+  // WHAT A REMOTE PLAYER'S ORDER IS CHECKED FOR (Round 3, "strict online command validation"). Every command has a contract
+  // (CMD: one entry per argument); the whole message is checked against it BEFORE anything in the game is touched, and an
+  // order that fails is dropped whole, without an error back (a modified client learns nothing from it). No command function
+  // runs on arguments its contract did not pass, so a refused order changes nothing (tools/sim/online-commands.js compares the
+  // whole game state before and after each). The rules are the game's own (the same functions the host's own orders go
+  // through); the contract only refuses what an honest client never sends.
+  //   units   a list of 1..CMD_LIST entity references, each a different id; every one that still exists must be a unit of the
+  //           sender's side (anything else, a structure or another player's unit: refused). Ones that died on the way are
+  //           left out (an honest race), and with none left the order is refused.
+  //   x, y    finite numbers on the map (a cell's width of slack past the edge, then clamped onto it)
+  //   foe     something the sender may attack: an enemy unit or structure its side is shown (fairTarget: the snapshots' rule),
+  //           or a village house an enemy holds, on ground it has uncovered
+  //   others  see each kind below. An argument the contract marks optional may be left out or null; no extra arguments.
+  const CMD_LIST = 600, CMD_STR = 48;
+  const sees = (side, x, y) => { const f = G.fog[side]; return !!f && Number.isFinite(x) && Number.isFinite(y) && !!f[cellOfPos(Math.max(0, Math.min(WORLD - 1, x)), Math.max(0, Math.min(WORLD - 1, y)))]; };
+  // An enemy unit or structure the side is shown: the one rule for orders (here), Smart Area Attack (saaEligible) and the
+  // snapshots (shown, above), world.js sideSees.
+  function fairTarget(side, x) {
+    return !!x && !!x.alive && (x.kind === 'unit' || x.kind === 'bld') && x.team !== undefined && hostile(side, x.team) && sideSees(side, x);
   }
+  const BAD = {};   // (the one value a check returns for "refuse the order")
+  const ent = (v) => (v && typeof v === 'object' && !Array.isArray(v) && Number.isInteger(v.$e) ? G.byId.get(v.$e) || null : BAD);   // null: no such entity any more
+  const str = (v) => (typeof v === 'string' && v.length > 0 && v.length <= CMD_STR ? v : BAD);
+  const key = (table) => (side, v) => (str(v) !== BAD && typeof table() === 'object' && table() && Object.prototype.hasOwnProperty.call(table(), v) ? v : BAD);
+  const T = {
+    team: (side, v) => (v && typeof v === 'object' && !Array.isArray(v) && v.$t !== undefined ? G.teams[side] : BAD),
+    units: (side, v) => {
+      if (!Array.isArray(v) || !v.length || v.length > CMD_LIST) return BAD;
+      const out = [], had = new Set();
+      for (const r of v) {
+        const e = ent(r);
+        if (e === BAD || had.has(r.$e)) return BAD;
+        had.add(r.$e);
+        if (!e || !e.alive) continue;
+        if (e.kind !== 'unit' || e.team !== side) return BAD;
+        out.push(e);
+      }
+      return out.length ? out : BAD;
+    },
+    unit: (side, v) => { const e = ent(v); return e && e !== BAD && e.alive && e.kind === 'unit' && e.team === side ? e : BAD; },
+    bld: (side, v) => { const e = ent(v); return e && e !== BAD && e.alive && e.kind === 'bld' && e.team === side ? e : BAD; },
+    x: (side, v) => (typeof v === 'number' && Number.isFinite(v) && v >= -CELL && v <= WORLD + CELL ? Math.max(0, Math.min(WORLD - 1, v)) : BAD),
+    cell: (side, v) => (Number.isInteger(v) && v >= 0 && v < MAP ? v : BAD),
+    int: (side, v) => (Number.isInteger(v) && Math.abs(v) < 1e9 ? v : BAD),
+    amount: (side, v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1e9 ? v : BAD),
+    bool: (side, v) => (typeof v === 'boolean' ? v : BAD),
+    foe: (side, v) => {
+      const e = ent(v);
+      if (!e || e === BAD) return BAD;
+      if (e.kind === 'house') return e.alive && e.n > 0 && e.team >= 0 && hostile(side, e.team) && sees(side, e.x, e.y) ? e : BAD;
+      return fairTarget(side, e) ? e : BAD;
+    },
+    foes: (side, v) => {   // Smart Area Attack's list: every entry a real reference, each once; those not (or no longer) fair are left out
+      if (!Array.isArray(v) || !v.length || v.length > CMD_LIST) return BAD;
+      const out = [], had = new Set();
+      for (const r of v) { const e = ent(r); if (e === BAD || had.has(r.$e)) return BAD; had.add(r.$e); if (fairTarget(side, e)) out.push(e); }
+      return out.length ? out : BAD;
+    },
+    // An Engineer's job: a structure (its own to repair, an enemy's it is shown to capture) or a bridge span on uncovered ground.
+    job: (side, v) => {
+      const e = ent(v);
+      if (!e || e === BAD) return BAD;
+      if (e.kind === 'span') return sees(side, e.x, e.y) ? e : BAD;
+      if (e.kind !== 'bld' || !e.alive) return BAD;
+      return friendly(e.team, side) || fairTarget(side, e) ? e : BAD;
+    },
+    house: (side, v) => { const e = ent(v); return e && e !== BAD && e.alive && e.kind === 'house' && sees(side, e.x, e.y) ? e : BAD; },
+    carrier: (side, v) => { const e = ent(v); return e && e !== BAD && e.alive && e.kind === 'unit' && e.team === side && (e.def.lift || e.def.apc || e.def.ferry) ? e : BAD; },
+    tunnel: (side, v) => { const e = ent(v); return e && e !== BAD && e.alive && e.kind === 'bld' && e.team === side && !!e.def.route ? e : BAD; },
+    tunnelId: (side, v) => { const e = Number.isInteger(v) ? G.byId.get(v) : null; return e && e.alive && e.kind === 'bld' && e.team === side && !!e.def.route ? v : BAD; },
+    depot: (side, v) => { const e = ent(v); return e && e !== BAD && e.alive && e.kind === 'bld' && e.team === side && !!e.def.depot ? e : BAD; },
+    hulk: (side, v) => (Number.isInteger(v) && (G.hulks || []).some((h) => h.id === v && h.alive && sees(side, h.x, h.y)) ? v : BAD),
+    side: (side, v) => (Number.isInteger(v) && !!G.teams[v] && v !== side ? v : BAD),
+    which: (side, v) => {
+      if (v === 'all') return v;
+      if (!Array.isArray(v) || !v.length || v.length > CMD_LIST) return BAD;
+      const had = new Set();
+      for (const n of v) { if (!Number.isInteger(n) || n < 0 || had.has(n)) return BAD; had.add(n); }
+      return v.slice();
+    },
+    stance: (side, v) => (typeof STANCES !== 'undefined' && STANCES.includes(v) ? v : BAD),
+    // something a side can put in a queue: a unit or structure of data.js that any faction may build (the game's own
+    // startProduction then decides whether THIS side can: available)
+    build: (side, v) => { if (str(v) === BAD) return BAD; const own = (t) => Object.prototype.hasOwnProperty.call(t, v) && Array.isArray(t[v].factions); return own(UNIT_DEFS) || own(BUILD_DEFS) ? v : BAD; },
+    structure: (side, v) => (str(v) !== BAD && Object.prototype.hasOwnProperty.call(BUILD_DEFS, v) ? v : BAD),
+    power: key(() => POWERS), wall: key(() => WALLS), upgrade: key(() => UPGRADES), id: (side, v) => str(v),
+  };
+  // (a trailing ? marks an argument that may be left out or null)
+  const CMD = {
+    commandMove: ['units', 'x', 'x'], commandAttackMove: ['units', 'x', 'x'], commandGuard: ['units', 'x', 'x'], commandAttackGround: ['units', 'x', 'x'],
+    commandUnloadAt: ['units', 'x', 'x'], commandAttack: ['units', 'foe'], commandAreaAttack: ['units', 'foes'],
+    commandHunt: ['units'], commandStop: ['units'], commandExit: ['units'], commandUnload: ['units'], commandDeploy: ['units'], commandRelease: ['units'],
+    setStance: ['units', 'stance'], commandRepair: ['units', 'depot?'], commandEngineer: ['units', 'job'], commandGarrison: ['units', 'house'],
+    commandBoard: ['units', 'carrier'], commandRoute: ['units', 'tunnel', 'int?'], commandSeize: ['units', 'hulk'],
+    startProduction: ['team', 'build'], cancelProduction: ['team', 'build'], placeStructure: ['team', 'structure', 'cell', 'cell'],
+    launchPower: ['team', 'power', 'x?', 'x?'], commandAirAssault: ['team', 'x', 'x'], deployFob: ['unit'],
+    setAuto: ['team', 'bool', 'side?'], setAssist: ['team', 'bool', 'side?'], recallAlly: ['team', 'bool?'],
+    setRepair: ['bld', 'bool'], sellStructure: ['bld'], setPrimary: ['bld'], setRally: ['bld', 'x?', 'x?'],
+    sendCredits: ['team', 'side', 'amount'], placeWalls: ['team', 'wall', 'cell', 'cell', 'cell', 'cell'], sellWall: ['team', 'cell', 'cell'],
+    startResearch: ['team', 'upgrade', 'bld?'], cancelResearch: ['team', 'upgrade'], spendPoint: ['team', 'id'],
+    commandTunnelOut: ['team', 'tunnelId', 'which'], commandTunnelHold: ['team', 'tunnelId', 'which'],
+  };
+  // The checked arguments of an order, or null when it is refused. Reads the game, changes nothing.
+  function checkCommand(side, m) {
+    if (!m || typeof m !== 'object' || typeof m.f !== 'string' || !Object.prototype.hasOwnProperty.call(CMD, m.f) || !Array.isArray(m.a) || !G || !G.teams[side] || G.teams[side].out) return null;
+    const spec = CMD[m.f];
+    if (m.a.length > spec.length) return null;
+    const a = [];
+    for (let i = 0; i < spec.length; i++) {
+      const opt = spec[i].endsWith('?'), kind = opt ? spec[i].slice(0, -1) : spec[i], v = m.a[i];
+      if (v === undefined || v === null) { if (!opt) return null; a.push(v === null ? null : undefined); continue; }
+      const r = T[kind](side, v);
+      if (r === BAD) return null;
+      a.push(r);
+    }
+    // a place is both numbers or neither (a rally point cleared, a power with no aim)
+    for (let i = 0; i + 1 < spec.length; i++) if (spec[i] === 'x?' && spec[i + 1] === 'x?' && (a[i] == null) !== (a[i + 1] == null)) return null;
+    if (m.f === 'setAuto' && a[2] != null && !hostile(side, a[2])) return null;
+    if (m.f === 'setAssist' && a[2] != null && !friendly(a[2], side)) return null;
+    while (a.length && a[a.length - 1] === undefined) a.pop();
+    return a;
+  }
+  function applyCommand(side, m) {
+    let a = null;
+    try { a = checkCommand(side, m); } catch (_) { a = null; }
+    if (!a) return false;
+    // (the contract passed: the game's own function runs, as for the host's own orders. A fault inside it would be a bug of the
+    // game, not of the message; it is caught so that one player's order cannot stop the battle for everyone, and reported.)
+    try { ORIGC[m.f](...a); } catch (err) { if (typeof console !== 'undefined') console.error('order failed: ' + m.f + ': ' + (err && err.message)); return false; }
+    return true;
+  }
+  for (const f of COMMANDS) if (!CMD[f]) throw new Error('netcore: no contract for ' + f);   // a new remote command must say what it takes
 
   return {
-    peer, snapshots, hook, teamPublicJSON, reset, applyCommand, endMsg, pack, unpack, round, isEnt, ORIG, ORIGC, COMMANDS,
+    peer, snapshots, hook, teamPublicJSON, reset, applyCommand, checkCommand, fairTarget, CMD, endMsg, pack, unpack, round, isEnt, ORIG, ORIGC, COMMANDS,
     get hosting() { return hosting; }, set hosting(v) { hosting = !!v; },
     set onOver(f) { onOver = f; },
   };

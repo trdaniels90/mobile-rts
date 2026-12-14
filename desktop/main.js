@@ -17,10 +17,43 @@ const MAC = process.platform === 'darwin';
 // app id, name, install folder and userData, so the installed Red Horizon and its saves are untouched): no updates (the public
 // releases would replace it), no network at all (offline; match reports and sign-in stay out of the shared tables), and a GPU
 // report in userData/gpu-check.json at each start (hardware WebGL or not).
-const PRIVATE = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'game', 'private-build.json'), 'utf8')); } catch (_) { return null; } })();
+//
+// Private mode fails CLOSED (review Round 4): it is on when the packaged package.json carries `rhPrivate` (set by the private
+// builder's extraMetadata, so it is part of the app's identity) OR the game folder holds private-build.json. If either says
+// private, both must be present, valid and agree, and the app's name must not be the public one; otherwise the app shows a
+// message and quits before it opens a window or touches the network, instead of starting as the public game.
+const PKG = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')); } catch (_) { return {}; } })();
+const PRIVATE_FILE = path.join(__dirname, 'game', 'private-build.json');
+const PRIVATE_FAULT = { why: null };
+const PRIVATE = (() => {
+  const marked = typeof PKG.rhPrivate === 'string' && PKG.rhPrivate.length > 0, has = fs.existsSync(PRIVATE_FILE);
+  if (!marked && !has) return null;   // the public app
+  let m = null;
+  try { m = JSON.parse(fs.readFileSync(PRIVATE_FILE, 'utf8')); } catch (e) { PRIVATE_FAULT.why = has ? 'its private-build.json cannot be read (' + e.message + ')' : 'its private-build.json is missing'; }
+  if (!PRIVATE_FAULT.why && (!m || typeof m !== 'object' || typeof m.label !== 'string')) PRIVATE_FAULT.why = 'its private-build.json is not valid';
+  else if (!PRIVATE_FAULT.why && !marked) PRIVATE_FAULT.why = 'it has a private-build.json but its package is not marked private';
+  else if (!PRIVATE_FAULT.why && m.label !== PKG.rhPrivate) PRIVATE_FAULT.why = 'its package (' + PKG.rhPrivate + ') and private-build.json (' + m.label + ') name different builds';
+  else if (!PRIVATE_FAULT.why && (!PKG.productName || PKG.productName === 'Red Horizon' || PKG.name === 'red-horizon')) PRIVATE_FAULT.why = 'it carries the public app’s name';
+  return m || { label: PKG.rhPrivate || 'private', broken: true };
+})();
+if (PRIVATE_FAULT.why) {
+  // (fail closed: no window, no network, no updates; the message box is the only thing shown)
+  app.whenReady().then(() => {
+    process.stderr.write('PRIVATE BUILD FAULT: ' + PRIVATE_FAULT.why + '\n');
+    if (!process.env.RH_FAULT_CHECK) dialog.showErrorBox('Private test build cannot start', 'This private Red Horizon test build is incomplete: ' + PRIVATE_FAULT.why + '.\n\nIt will not start, so that it never runs as the public game. Reinstall the test build from the zip.');
+    app.exit(2);
+  });
+}
+if (PRIVATE && !PRIVATE_FAULT.why) {
+  // Its own folders, set explicitly (not left to the product name): saves, settings, cache, logs, crash dumps.
+  app.setPath('userData', path.join(app.getPath('appData'), PKG.productName));
+  // No name resolves (defence in depth under the request filter below): nothing can reach the internet, WebRTC included.
+  app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND');
+  app.commandLine.appendSwitch('force-webrtc-ip-handling-policy', 'disable_non_proxied_udp');
+}
 const content = MAC && !PRIVATE ? require('./content-update') : null;
 
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!PRIVATE_FAULT.why && !app.requestSingleInstanceLock()) app.quit();
 
 let win = null;
 // Crash log (2026.11.20.4): a tester's RTX 5080 took the window black a minute into battles. Which process died (the
@@ -61,7 +94,7 @@ ipcMain.handle('rh-fullscreen', (e, on) => {
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 800, minWidth: 800, minHeight: 500, fullscreen: loadFull(),
-    backgroundColor: '#000000', autoHideMenuBar: true, title: PRIVATE ? 'Red Horizon Rebels Test (private)' : 'Red Horizon',
+    backgroundColor: '#000000', autoHideMenuBar: true, title: PRIVATE ? (PRIVATE.title || 'Red Horizon Rebels Test') + ' (private)' : 'Red Horizon',
     icon: path.join(__dirname, 'game', 'icons', 'icon-512.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, autoplayPolicy: 'no-user-gesture-required' },
   });
@@ -83,7 +116,13 @@ function createWindow() {
     setTimeout(() => { if (!win.isDestroyed()) win.loadURL('app://game/index.html'); }, 500);
   });
   win.on('unresponsive', () => logCrash({ kind: 'page', reason: 'unresponsive' }));
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  // (private test app: nothing opens in a browser, and the window never leaves the game's own files)
+  win.webContents.setWindowOpenHandler(({ url }) => { if (!PRIVATE && /^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  if (PRIVATE) {
+    win.webContents.on('will-navigate', (e, url) => { if (!/^app:\/\/game\//.test(url)) e.preventDefault(); });
+    win.webContents.on('will-redirect', (e, url) => { if (!/^app:\/\/game\//.test(url)) e.preventDefault(); });
+    win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
+  }
   win.webContents.on('before-input-event', (e, i) => {
     if (i.type !== 'keyDown') return;
     const mod = MAC ? i.meta : i.control; // Cmd on a Mac, Ctrl elsewhere
@@ -116,7 +155,7 @@ function gpuCheck() {
 }
 
 function setupUpdates() {
-  if (PRIVATE) return;   // (private test app: never updated from the public releases)
+  if (PRIVATE || PRIVATE_FAULT.why) return;   // (private test app: never updated from the public releases)
   if (MAC) { content.start(win); return; }
   if (!app.isPackaged) return;
   const { autoUpdater } = require('electron-updater');
@@ -135,8 +174,9 @@ function setupUpdates() {
 
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.whenReady().then(() => {
+  if (PRIVATE_FAULT.why) return;   // (fail closed: see PRIVATE above)
   // (private test app: offline; only the game's own app:// files load)
-  if (PRIVATE) session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (d, cb) => cb({ cancel: true }));
+  if (PRIVATE) session.defaultSession.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (d, cb) => cb({ cancel: !/^(app|file|data|blob|devtools):/.test(d.url) }));
   let base = path.join(__dirname, 'game');
   if (content) base = content.pickBase(base);
   protocol.handle('app', (req) => {
