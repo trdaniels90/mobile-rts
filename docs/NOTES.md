@@ -916,6 +916,18 @@ recorder usage at the top of record.js).
 - Checked: all six starts connect (flood fill from each base); `node tools/sim/teams.js <repo> 1 8 berlin 3v3`: no errors, 38 s CPU,
   ~700 units by minute 6 (no waves yet by minute 8, as on Frostlight Valley). Ground baked (`grounds/berlin/`, ~6 MB), crags baked
   (`cliffs/berlin/`, `cliffs-hd/berlin/`), picture `maps/berlin.png` (make-map-previews.js), both in `ART`/`FILES` in sw.js.
+- **Copper Bluffs graphics** (contributor's change by JGFortanelli, branch `friend/berlin-reskin`, looks only): `MAPS.berlin` carries
+  the same look flags as Twin Isles (`cliffTex`, `cliffV5`, `shoreV6`, `v6Art`, `vegV7`, `vegArt`, `groundV8`, `groundV8Art`, `rockV9`,
+  `resV10`, `smoothGrass`, `fields`), so art.js `tpackMap('berlin')` is true. Not `flat`, `outcrops`, `oreFull` or `pads`.
+  - **Streets:** this look draws road cells away from a track as worn patches in the grass (art.js groundPixels, "dirt away from
+    the tracks"), which broke the districts' street grids and the roads up. So the map now has `roads` (tracks with wheel ruts, as
+    Copper Bluffs'): `make-berlin-map.py` prints one down the middle of every road in `ROADS`, every district street and lane (the main
+    streets stop at the square's fountain) and the airfield's runway. Tracks change no cell (`G.road` is drawn only); `roadLamps: false`
+    keeps the look's pools of light off them, as the streets have their own lamps.
+  - Terrain, heights, cliffs, blocked cells, ore, gems, fields, bridges, starts, houses and props hash the same as before (headless,
+    three seeds); only `G.road` changed. Ground and crags rebaked over http (`BASE=<url> ONLY=berlin` for bake-ground and bake-cliffs,
+    with and without `--hd`, then bake-etc); no HD ground bake (painted live, as Twin Isles). Concrete bridges skip V6's stone bridge
+    ends (art.js `mapExtra`, the same lines as Twin Lakes). Known: by day the street lamps are dark posts against the bright grass.
 
 ## Map "Twin Lakes" (contributor's map by JGFortanelli, owner OK'd, not released)
 
