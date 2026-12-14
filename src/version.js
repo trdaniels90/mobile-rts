@@ -4,6 +4,18 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.14.1', date: '14 December 2026', title: 'Combat controls and battlefield detail', groups: [
+    ['New', [
+      'Battles leave their mark: fallen soldiers, blood, scattered gear and vehicle wrecks stay on the field for a while, then fade. Options, Battlefield effects: Low, Standard or High. Looks only: it never changes a battle.',
+      'Computers: Smart Area Attack. Drag with the right mouse button over enemies, and your selected units share them out, each firing at what it hits hardest. Units already in range open fire straight away.',
+      'Computers: right click now gives orders (move, attack, or a transport, depot, ore field or building for its own action) and left click selects, as in most modern RTS games. Options, Mouse: legacy puts orders back on the left button.',
+      'Computers: stances (key V: Guard, Aggressive, Hold position, Hold fire), Stop, and Release to Auto Dispatch (key R) hands units back to the automatic army.',
+    ]],
+    ['Changed', [
+      'Computers: the AUTO button is called Auto Dispatch, and it is off until you turn it on. Units you give orders to stay yours until you release them; units made at a rally point wait there.',
+      'Hold position keeps its spot even when pushed by a crowd, and units on Guard no longer wander far from their post.',
+    ]],
+  ] },
   { v: '2026.12.14', date: '14 December 2026', title: 'Clearer radar', groups: [
     ['Changed', [
       'Computers: units on the radar are a little larger and easier to pick out, and your camera box sits under them instead of covering your army.',
