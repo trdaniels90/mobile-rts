@@ -1604,6 +1604,9 @@ body.spectate #sidebar .sb-squad { display: none; }
 #obsPanel[hidden] { display: none; }
 body.spectate #sidebar .sb-strips, body.spectate #sidebar .sb-arrows, body.spectate #sidebar .sb-buttons { display: none; }
 body.spectate #sidebar { grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "radar" "strips"; }
+/* Computers (tabbed sidebar): the tab bar has no place in this grid; only hidden (visibility), it made two extra columns and
+   squeezed the radar's to 26 px. Out of the layout, the single column takes the sidebar's width (the radar square, centred). */
+body.pc-tabs.spectate #sidebar .sb-tabs { display: none; }
 body.spectate.touch { --cons-h: 176px; }   /* (portrait: no command or squad rows over the console) */
 body.spectate #credits { visibility: hidden; }   /* (one side's money: the cards show every side's) */
 @media (max-height: 500px) { #obsPanel .ob-row.ob-small span:first-child { display: none; }   /* (a short screen: the ore stays, the losses go) */

@@ -6044,6 +6044,15 @@ Evidence labels as before: SCRIPTED, SIMULATED, EMULATED. Physical PC and iPhone
   nor the battlefield canvas re-sizes until the next resize (no listener on devicePixelRatio); (2) on a computer, spectating and
   replays squeeze the sidebar's radar to about 16 CSS px (the square radar in the narrow spectator column), already so on
   4f68225, before the radar work.
+- **Follow-up (2026-12-14):** computers end a radar drag on `lostpointercapture` too (collapse -> release -> reopen: the camera
+  moves only on a new press). A PC-only watcher on `matchMedia('(resolution: <raw dpr>dppx)')`, re-armed at each change, calls
+  `layout()` (cap and automatic step as usual): a scale change with no resize (another monitor) now re-sizes the battlefield and
+  the radar. Headless Chromium's scale emulation (CDP) fires neither 'change' nor 'resize', so the test delivers the change
+  event itself; a real mixed-scaling Windows monitor move is untested.
+- **Spectating and replays on computers (fixed 2026-12-14):** the tab bar was only `visibility: hidden` there and has no area in
+  the spectator grid, so it made two implicit columns and squeezed the radar's to 26 px. `body.pc-tabs.spectate #sidebar .sb-tabs
+  { display: none; }`: one column the sidebar's width, the square radar 94 CSS px (108 px box) spectating, 156 px in a replay
+  with the wide panel; bridge clicks exact, the camera moves; back in a battle the compact diamond returns.
 - **Preview `?radar=shapes`** (not the default): soldiers 2 x 2 CSS px, other units 3 x 2. Compared with the same scene
   (two groups at the bridge, three soldiers and a tank on the east bank), it made the small group no easier to spot (smaller at
   125% and 150%, the same at 100%); kept as a switch until the owner decides.
