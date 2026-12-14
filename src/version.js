@@ -4,6 +4,11 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.14.2', date: '14 December 2026', title: 'Copper Bay', groups: [
+    ['New', [
+      'New 1 v 1 map, Copper Bay, by JGFortanelli: mine the gem fields near home, then climb the bluffs for ore. Two dirt roads run along the north shore, and the bay opens to the south.',
+    ]],
+  ] },
   { v: '2026.12.14.1', date: '14 December 2026', title: 'Combat controls and battlefield detail', groups: [
     ['New', [
       'Battles leave their mark: fallen soldiers, blood, scattered gear and vehicle wrecks stay on the field for a while, then fade. Options, Battlefield effects: Low, Standard or High. Looks only: it never changes a battle.',
