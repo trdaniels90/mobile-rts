@@ -4,6 +4,16 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.14', date: '14 December 2026', title: 'Clearer radar', groups: [
+    ['Changed', [
+      'Computers: units on the radar are a little larger and easier to pick out, and your camera box sits under them instead of covering your army.',
+      'Computers: clicks and drags on the radar land exactly where you aim, at any Windows scaling or browser zoom, and the radar stays sharp when the window moves to another screen.',
+      'Computer opponents now drive their Construction Yard a short way before setting up, depending on their style: rushers move forward, turtles pull back, raiders head toward ore.',
+    ]],
+    ['Fixed', [
+      'Computers: when watching a battle or a replay, the radar was squeezed to a tiny square. It is full size again.',
+    ]],
+  ] },
   { v: '2026.12.13.1', date: '13 December 2026', title: 'Deploy your base', groups: [
     ['New', [
       'Battles start as in the classic games: your Construction Yard arrives on wheels. It is selected when the battle begins: tap DEPLOY to set up where it stands, or drive it somewhere better first. Nothing can be built until it is deployed.',
