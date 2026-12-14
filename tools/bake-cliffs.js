@@ -35,7 +35,7 @@ const ONLY = process.env.ONLY || '', base = HDK > 1 ? 'cliffs-hd' : 'cliffs', ou
     const src = [cliffLookFor, cliffHeight, cliffPts, cliffPic, mesaShade, paintCliffs, cliffCells, groundPixels, hash3, toView, viewDepth, groundSeed, groundKey, mkCanvas].map(String).join('\n')
       + JSON.stringify([VIEW, VK, CLIFF_UP, CLIFF_TOP, CLIFF_SL, CLIFF_SDX, CLIFF_SDY, CELL]);
     const maps = {};
-    for (const id of Object.keys(MAPS)) if (MAPS[id].rows) { newWorld('allies', 'hard', 1, 0, false, id); if (G.cliff && G.cliff.some((v) => v)) maps[id] = { key: groundKey(G) }; }
+    for (const id of Object.keys(MAPS)) if (MAPS[id].rows) { newWorld('allies', 'hard', 1, 0, false, id); if (G.cliff && G.cliff.some((v) => v)) maps[id] = { key: groundKey(G, true) }; }   // (the crags' key, as look.js cliffBakeStart; the same as the ground's off the terrain pack)
     const tp = Object.keys(maps).filter((id) => typeof tpackMap === 'function' && tpackMap(id));
     return { src, maps, tp };
   });

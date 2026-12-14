@@ -966,6 +966,15 @@ const MAPS = {
     teamSize: 2,
     breakable: true,      // its bridge spans can be destroyed and rebuilt (world.js addSpan)
     bridge: 'concrete',   // concrete bridges (art.js concreteBridge)
+    // Copper Bluffs' artwork (contributor's change, branch `friend/rivergate-reskin`): the same look flags as MAPS.bluffs, so the
+    // terrain pack's ground, shores, water, woods, rocks, crags and V10 ore and gems draw here too (art.js tpackMap). Looks only:
+    // the layout, ore, gems and city blocks are as before (no `flat`, `outcrops`, `oreFull` or `pads`, which change the ground or the ore).
+    fields: { ore: 'ore-bluffs', gems: 'gems-pack2', N: 8, NG: 8 },
+    cliffTex: 'v4', cliffV5: true, shoreV6: true, v6Art: true, vegV7: true, vegArt: true,
+    groundV8: true, groundV8Art: true, rockV9: true, resV10: true, smoothGrass: true,
+    // The city's streets and plazas (its dirt cells inside the city) paved with the terrain pack's concrete slabs (art.js mapExtra
+    // `pads`, paintPads): looks only, unlike `pads`, which also clear the start positions' ground (world.js).
+    streets: [[62,14,6,116],[76,14,6,116],[49,58,13,28],[82,58,13,28],[36,14,3,116],[105,14,3,116],[39,29,23,6],[82,29,23,6],[39,109,23,6],[82,109,23,6],[39,68,10,8],[95,68,10,8],[39,14,23,3],[82,14,23,3],[49,35,3,23],[92,35,3,23],[49,86,3,23],[92,86,3,23],[39,127,23,3],[82,127,23,3],[49,17,3,12],[92,17,3,12],[49,115,3,12],[92,115,3,12],[39,45,10,3],[52,45,10,3],[82,45,10,3],[95,45,10,3],[39,58,10,3],[95,58,10,3],[39,83,10,3],[95,83,10,3],[39,96,10,3],[52,96,10,3],[82,96,10,3],[95,96,10,3],[34,69,2,6],[108,69,2,6],[34,30,2,3],[108,30,2,3],[34,111,2,3],[108,111,2,3],[34,14,2,2],[108,14,2,2],[34,46,2,2],[108,46,2,2],[34,96,2,2],[108,96,2,2],[34,128,2,2],[108,128,2,2],[35,48,1,1],[108,48,1,1],[35,95,1,1],[108,95,1,1]],
     // The city's buildings (world.js genVillage): rolled from the battle's seed on the blocks in `lots`, so every battle has
     // its own city; a fountain and a church by each plaza in `squares`. Neutral; they block, burn and fall like Crossroads Village's.
     village: true,
