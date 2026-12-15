@@ -647,6 +647,7 @@ const MAPS = {
     size: 132,   // cells a side (setMapSize); the 75-cell design at 1.76
     breakable: true,   // its bridge spans can be destroyed and rebuilt (world.js addSpan)
     bridge: 'concrete',   // concrete bridges (art.js concreteDeck) instead of timber
+    bridgeV11: true,   // Copper Bluffs' modular bridge, its lanes side by side to fill these wider bridges (tpack.js tpackV11Bridge)
     // Copper Bluffs' artwork (contributor's change, branch `friend/twin-lakes-reskin`): the same look flags as MAPS.bluffs, so the
     // terrain pack's ground, shores, water, woods, rocks, crags and V10 ore and gems draw here too (art.js tpackMap). Looks only:
     // the layout, ore and gems are as before (no `flat`, `outcrops`, `oreFull` or `pads`, which change the ground or the ore).
