@@ -1562,6 +1562,7 @@ const MAPS = {
     teams: [[0, 1, 2], [3, 4, 5]],
     teamSize: 3,
     bridge: 'concrete',   // concrete bridges (art.js concreteBridge)
+    bridgeV11: true,      // Copper Bluffs' modular bridge, its lanes side by side to fill these wider bridges (tpack.js tpackV11Bridge)
     // Copper Bluffs' artwork (contributor's change, branch `friend/berlin-reskin`): the same look flags as MAPS.bluffs, so the
     // terrain pack's ground, shores, water, woods, rocks, crags and V10 ore and gems draw here too (art.js tpackMap). Looks only:
     // the layout, ore and gems are as before (no `flat`, `outcrops`, `oreFull` or `pads`, which change the ground or the ore).
