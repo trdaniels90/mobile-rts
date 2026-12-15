@@ -75,13 +75,15 @@ const fail = (m) => { fails++; console.log('  FAIL', m); }, ok = (m) => console.
         const near = (c, d, f2) => { for (let j = -d; j <= d; j++) for (let i = -d; i <= d; i++) { const x0 = cellX(c) + i, y0 = cellY(c) + j; if (inMap(x0, y0) && f2(idx(x0, y0))) return true; } return false; };
         // blueness of the 5x5 pixels round a cell's middle: (blue - red) over brightness, their median
         const score = (sx, sy) => { const v = []; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const o = ((Math.round(sy * sc) + j) * c.width + Math.round(sx * sc) + i) * 4; v.push((px[o + 2] - px[o]) / Math.max(20, (px[o] + px[o + 1] + px[o + 2]) / 3)); } v.sort((p, q) => p - q); return v[12]; };
+        // (cells on a concrete pad, art.js mapExtra `pads`: Copper Bluffs' start pads, Rivergate City's paved streets, are grey on purpose)
+        const pads = (typeof mapExtra === 'function' && (mapExtra(G.mapId, true) || {}).pads) || [], onPad = (x0, y0) => pads.some(([a, b, w, h]) => x0 >= a - 1 && y0 >= b - 1 && x0 <= a + w && y0 <= b + h);
         const W = [], D = [];
         for (let cI = 0; cI < NCELLS; cI++) {
           const t = G.terr[cI]; if (busy.has(cI)) continue;
           const [sx, sy] = EditorHooks.w2s((cellX(cI) + 0.5) * CELL, (cellY(cI) + 0.5) * CELL);
           if (sx < f.x0 + 20 || sy < f.y0 + 20 || sx > f.x1 - 20 || sy > f.y1 - 20) continue;
           if (t === 4) { if (near(cI, 1, (d) => G.terr[d] !== 4)) continue; W.push(score(sx, sy)); }
-          else if (t === 0 || t === 1) { if (near(cI, 2, (d) => G.terr[d] >= 2 || G.block[d] || (G.hgt && Math.abs(G.hgt[d] - G.hgt[cI]) > 0.5))) continue; D.push(score(sx, sy)); }
+          else if (t === 0 || t === 1) { if (onPad(cellX(cI), cellY(cI)) || near(cI, 2, (d) => G.terr[d] >= 2 || G.block[d] || (G.hgt && Math.abs(G.hgt[d] - G.hgt[cI]) > 0.5))) continue; D.push(score(sx, sy)); }
         }
         return { W, D };
       }, png.toString('base64'));

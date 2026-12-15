@@ -965,6 +965,18 @@ recorder usage at the top of record.js).
   byte-identical), picture `maps/city.png` (`make-map-previews.js`), both in sw.js.
 - Checked: all four starts connect; `node tools/sim/map-check.js <repo>` OK; `node tools/sim/teams.js <repo> 1 10 city` (computer 2 v 2:
   about 580 units by minute 8, first kills around minute 8-10, no errors); Explore this map in a browser, no page errors.
+- **Copper Bluffs graphics** (contributor's change by JGFortanelli, branch `friend/rivergate-reskin`, looks only): `MAPS.city` carries the
+  same look flags as Twin Isles and Twin Lakes (`cliffTex`, `cliffV5`, `shoreV6`, `v6Art`, `vegV7`, `vegArt`, `groundV8`, `groundV8Art`,
+  `rockV9`, `resV10`, `smoothGrass`, `fields`), so art.js `tpackMap('city')` is true; concrete bridges skip V6's bridge ends (art.js
+  `mapExtra`, as on Twin Lakes). Layout, heights, ore, gems, bridges, starts, houses and props hash the same as before (headless, three seeds).
+- **Paved streets:** the terrain pack paints dirt away from its tracks (`G.road`) as patches in the grass, which broke the city's street
+  grid into meadow. `MAPS.city.streets` lists the city's dirt cells (inside the flats box) as 54 rectangles, and `mapExtra` passes them
+  to the ground as `pads` (`m.pads || m.streets`), so they get the pack's concrete slabs (art.js `paintPads`). Looks only: `streets` is
+  not `pads`, which also clears the start positions' ground (world.js) and is used by `rebelPads`. Where two rectangles meet, the
+  later one's dusty rim shows as a thin seam (paintPads is in the bakers' code hash, so it was left alone). The dirt roads out in the
+  country keep the pack's patchy look, as on Twin Isles.
+- Ground rebaked over http (`BASE=<url> ONLY=city`, then bake-etc); the city has no crags. `tools/sim/terrain-bakes.js` leaves out
+  cells under a pad (grey on purpose: the paved streets read as "blue" against its cut); Copper Bluffs still passes.
 
 ## Attack ground, bridges that can be destroyed, Engineers (contributor's change by JGFortanelli, not released, both modes, needs the owner's OK)
 
