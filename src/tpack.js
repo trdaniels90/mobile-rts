@@ -769,7 +769,7 @@ function tpackV11Bridge(b) {
     // (the steel art keeps its pale paved slab, as the owner's concept, and lays more of it on the land past each end, fading into
     // the ground: APRON world px out, ragged)
     const steelArt = /steel/.test(V11B.name || ''), APRON = steelArt && offs.length > 1 ? 34 : 0;
-    const TRIM = offs.length > 1 && !steelArt ? 14 : 0;
+    const TRIM = offs.length > 1 ? 14 : 0;   // (steel: the apron below takes the slab's place, flat, so the end has no step)
     if (APRON) for (const uu of [-APRON, u + APRON]) for (const vv of [offs[0] - W / 2 - 6, offs[offs.length - 1] + W / 2 + 6]) {
       const [X, Y] = wv(uu, vv); minX = Math.min(minX, X); minY = Math.min(minY, Y); maxX = Math.max(maxX, X); maxY = Math.max(maxY, Y);
     }
@@ -778,14 +778,14 @@ function tpackV11Bridge(b) {
       const r = rng(Math.round(b.a.x * 13 + b.a.y * 29 + b.b.x * 3 + b.b.y * 5)), total = u;
       const va = offs[0] - W / 2 + 1, vb = offs[offs.length - 1] + W / 2 - 1;
       for (const end of [0, 1]) {
-        const U = (x) => (end ? total - x : x), [ax, ay] = P0(U(14), 0), [bx, by] = P0(U(-APRON), 0);
+        const U = (x) => (end ? total - x : x), [ax, ay] = P0(U(TRIM + 2), 0), [bx, by] = P0(U(-APRON), 0);
         // ragged outer edge, in strips across the road, each its own length
         const fl = (x) => Math.max(0, -x) / APRON * 7;   // (it widens a little onto the land)
         for (let v0 = va; v0 < vb; v0 += 2) {
           const v1 = Math.min(vb, v0 + 2), out = APRON * (0.6 + r() * 0.4), sideK = (v) => (v < (va + vb) / 2 ? -1 : 1) * (Math.abs(v - (va + vb) / 2) / ((vb - va) / 2));
-          const q4 = [P0(U(14), v0), P0(U(-out), v0 + sideK(v0) * fl(-out)), P0(U(-out), v1 + sideK(v1) * fl(-out)), P0(U(14), v1)];
+          const q4 = [P0(U(TRIM + 2), v0), P0(U(-out), v0 + sideK(v0) * fl(-out)), P0(U(-out), v1 + sideK(v1) * fl(-out)), P0(U(TRIM + 2), v1)];
           const [ox, oy] = P0(U(-out), 0), gr = g.createLinearGradient(ax, ay, ox, oy);
-          gr.addColorStop(0, 'rgba(178, 172, 158, 0.95)'); gr.addColorStop(0.5, 'rgba(174, 166, 148, 0.85)'); gr.addColorStop(0.8, 'rgba(170, 156, 126, 0.45)'); gr.addColorStop(1, 'rgba(160, 138, 100, 0)');
+          gr.addColorStop(0, 'rgb(178, 172, 158)'); gr.addColorStop(0.3, 'rgba(176, 170, 155, 0.95)'); gr.addColorStop(0.55, 'rgba(174, 166, 148, 0.85)'); gr.addColorStop(0.8, 'rgba(170, 156, 126, 0.45)'); gr.addColorStop(1, 'rgba(160, 138, 100, 0)');
           g.fillStyle = gr; g.beginPath(); g.moveTo(...q4[0]); for (const q of q4.slice(1)) g.lineTo(...q); g.closePath(); g.fill();
         }
         // joints across every 6 px and along the middle, faint and fading with it
@@ -811,7 +811,8 @@ function tpackV11Bridge(b) {
         // (two side by side: the far one's near parapet and the near one's far parapet left out, each deck cut at the middle)
         if (offs.length > 1 && ((L2 === 'railnear' && li === 0) || (L2 === 'railfar' && li > 0))) continue;
         const cut = offs.length > 1 && L2 === 'deck';
-        if (TRIM && L2 === 'deck') { const t4 = [P0(TRIM, -999), P0(u - TRIM, -999), P0(u - TRIM, 999), P0(TRIM, 999)]; g.save(); g.beginPath(); g.moveTo(...t4[0]); for (const q of t4.slice(1)) g.lineTo(...q); g.closePath(); g.clip(); }
+        const trimL = TRIM && (L2 === 'deck' || (steelArt && (L2 === 'shadow' || L2 === 'supports')));
+        if (trimL) { const t4 = [P0(TRIM, -999), P0(u - TRIM, -999), P0(u - TRIM, 999), P0(TRIM, 999)]; g.save(); g.beginPath(); g.moveTo(...t4[0]); for (const q of t4.slice(1)) g.lineTo(...q); g.closePath(); g.clip(); }
         if (cut) {
           const [va, vb] = li === 0 ? [-999, 0] : [0, 999], q4 = [P0(-999, va), P0(u + 999, va), P0(u + 999, vb), P0(-999, vb)];
           g.save(); g.beginPath(); g.moveTo(...q4[0]); for (const q of q4.slice(1)) g.lineTo(...q); g.closePath(); g.clip();
@@ -822,7 +823,7 @@ function tpackV11Bridge(b) {
         g.drawImage(q.info.sheet === 'ends' ? V11B.imgEnds[run] : img, sx, sy, w, h, (q.x0 + dx * S - minX) * K, (q.y0 + dy * S - minY) * K, w * S * K, h * S * K);
         }
         if (cut) g.restore();
-        if (TRIM && L2 === 'deck') g.restore();
+        if (trimL) g.restore();
       }
       c._k = K; return c;
     };
