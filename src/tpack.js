@@ -731,10 +731,16 @@ function tpackV11Bridge(b) {
   const alongX = Math.abs(b.a.y - b.b.y) < 0.5, alongY = Math.abs(b.a.x - b.b.x) < 0.5, run = alongX ? 'x' : 'y';
   const L = alongX ? Math.abs(b.b.x - b.a.x) : Math.abs(b.b.y - b.a.y), n = Math.round(L / CELL), T = V11B.t, R = T.runs[run], img = V11B.img[run];
   sp = null;
-  // (supported: straight bridges of whole cells, 2 or more, three cells wide (w 81.6, the artwork's width); others keep the
+  // (supported: straight bridges of whole cells, 2 or more, at least three cells wide (w 81.6, the artwork's width); others keep the
   // old picture)
-  if ((alongX || alongY) && img && R && n >= 2 && Math.abs(n * CELL - L) < 0.5 && Math.abs(b.w - 81.6) < 1) {
+  if ((alongX || alongY) && img && R && n >= 2 && Math.abs(n * CELL - L) < 0.5 && b.w > 80.6) {
     const a0 = alongX ? (b.a.x < b.b.x ? b.a : b.b) : (b.a.y < b.b.y ? b.a : b.b), E = CELL * 0.5, W = 81.6;
+    // (contributor's change by JGFortanelli: a bridge wider than the artwork (Twin Lakes, Rivergate City, Berlin) is
+    // the artwork's lanes side by side, evenly spread across it and overlapping: the far parapet on the farthest, the near one
+    // on the nearest; offs: each lane's centre across the bridge, far to near)
+    const BW = Math.max(W, b.w), nl = Math.ceil((BW - 1) / W), offs = [];
+    for (let i = 0; i < nl; i++) offs.push(nl > 1 ? -(BW - W) / 2 + (BW - W) * i / (nl - 1) : 0);
+    const vN = offs[offs.length - 1];
     const at = alongX ? { x: a0.x - E, y: a0.y } : { x: a0.x, y: a0.y - E };   // (the START module's origin: the outer end of its slab)
     const S = 1 / T.scale, K = 2, wv = (u, v) => (alongX ? toView(u, v) : toView(v, u));   // (view px from `at`, zoom 1)
     const seq = tpackV11BridgeSeq(n), mods = [];
@@ -743,17 +749,20 @@ function tpackV11Bridge(b) {
     const ph = (36 + CELL * (n - 2)) % 96;
     if (ph !== 12 && R['end-p' + ph] && V11B.imgEnds && V11B.imgEnds[run]) seq[seq.length - 1] = 'end-p' + ph;
     let u = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const m of seq) {
-      const info = R[m], [X, Y] = wv(u, 0);
-      const x0 = X - info.ox * S, y0 = Y - info.oy * S;
-      mods.push({ m, info, x0, y0 }); minX = Math.min(minX, x0); minY = Math.min(minY, y0); maxX = Math.max(maxX, x0 + info.w * S); maxY = Math.max(maxY, y0 + info.h * S);
-      u += info.len;
+    for (const [li, off] of offs.entries()) {   // (lane by lane, far to near, so a nearer lane's deck lies over the one behind it)
+      u = 0;
+      for (const m of seq) {
+        const info = R[m], [X, Y] = wv(u, off);
+        const x0 = X - info.ox * S, y0 = Y - info.oy * S;
+        mods.push({ m, info, x0, y0, far: li === 0, near: li === offs.length - 1 }); minX = Math.min(minX, x0); minY = Math.min(minY, y0); maxX = Math.max(maxX, x0 + info.w * S); maxY = Math.max(maxY, y0 + info.h * S);
+        u += info.len;
+      }
     }
     const cw = Math.ceil((maxX - minX) * K), ch = Math.ceil((maxY - minY) * K);
     const layer = (lays) => {
       const c = mkCanvas(cw, ch), g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
       for (const L2 of lays) for (const q of mods) {
-        const pt = q.info.parts[L2]; if (!pt) continue;
+        const pt = q.info.parts[L2]; if (!pt || (L2 === 'railfar' && !q.far) || (L2 === 'railnear' && !q.near)) continue;
         const [sx, sy, w, h, dx, dy] = pt;
         g.drawImage(q.info.sheet === 'ends' ? V11B.imgEnds[run] : img, sx, sy, w, h, (q.x0 + dx * S - minX) * K, (q.y0 + dy * S - minY) * K, w * S * K, h * S * K);
       }
@@ -764,7 +773,7 @@ function tpackV11Bridge(b) {
     const under = layer(V11B_SHADOW_FIRST ? ['shadow', 'supports', 'deck', 'railfar'] : ['supports', 'shadow', 'deck', 'railfar']), near = layer(['railnear']);
     // The near parapet in strips 6 world px long, cut on the screen's columns along the near edge (v = +W/2 - 1).
     const strips = [], STEP = 6, total = u;
-    const colAt = (uu) => (wv(uu, W / 2 - 1)[0] - minX) * K;
+    const colAt = (uu) => (wv(uu, vN + W / 2 - 1)[0] - minX) * K;
     for (let s0 = 0; s0 < total; s0 += STEP) {
       const s1 = Math.min(total, s0 + STEP);
       let c0 = Math.round(Math.min(colAt(s0), colAt(s1))), c1 = Math.round(Math.max(colAt(s0), colAt(s1)));
@@ -776,7 +785,7 @@ function tpackV11Bridge(b) {
       // reaches over the strips beside it, is drawn before them too; V11 Phase 4B: at its own far end a tank hard against
       // the parapet was drawn over the strips to its left)
       const kd = V11B_NAME === 'bridge-v11' ? 0 : CELL;   // (?v11bridge2=0: Phase 4A's place exactly)
-      const [kx, ky] = alongX ? [at.x + s1 + kd, at.y + W / 2] : [at.x + W / 2, at.y + s1 + kd];
+      const [kx, ky] = alongX ? [at.x + s1 + kd, at.y + vN + W / 2] : [at.x + vN + W / 2, at.y + s1 + kd];
       strips.push({ kind: 'brail', x: kx, y: ky, sp: { img: c, ox: minX + c0 / K, oy: minY }, at });
     }
     sp = { under: { img: under, ox: minX, oy: minY }, strips, at, seq };
