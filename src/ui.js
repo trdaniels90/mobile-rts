@@ -1022,6 +1022,9 @@ function draw() {
     const v11Rails = [], v11B = typeof tpackV11BridgeFor === 'function' && tpackV11BridgeFor(G.mapId);
     // (contributor's change by JGFortanelli: with the V11 bridge, a ship under a deck is drawn before the bridge, so the deck
     // covers it; the list's order decides in WebGL too)
+    // (contributor's change by JGFortanelli: Rivergate City's quay walls, tpack.js tpackQuays, over the water's edge, under ships and bridges)
+    const quays = typeof tpackQuays === 'function' ? tpackQuays() : null;
+    if (quays) { if (glRec) GLR.listDepth(null); for (const q of quays) if (q.at.x < ox + bw + 400 && q.at.y < oy + bh + 400 && q.at.x + 16 * CELL > ox - 400 && q.at.y + 16 * CELL > oy - 400) { const up = v.upright; v.upright = true; blit(v, q, q.at.x, q.at.y, false); v.upright = up; } }
     const shipsUnder = new Set();
     if (v11B) for (const e of G.entities) if (e.alive && e.kind === 'unit' && e.def.naval && e.x > ox - 80 && e.x < ox + bw + 80 && e.y > oy - 80 && e.y < oy + bh + 80 && visibleToPlayer(e) && decksOver(e)) {
       shipsUnder.add(e); if (glRec) GLR.listDepth(viewDepth(e.x, e.y) + 10 + e.def.size.len); onHill(v, e.x, e.y, () => drawUnit(v, e, G.t));

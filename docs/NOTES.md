@@ -6495,7 +6495,13 @@ inspect the ramps and shore in Explore Map after any rebake.
   into the land") and tpack.js `apron()` lays an approach `APRON` (34 px) out onto the land at each end, widening a little,
   its outer edge ragged and fading into the ground; Jamie then asked for gravel and dirt like the maps' trails (tan, with ruts and
   pale and grey stones) instead of pale paving. Rivergate City has `bridgeApron: false` (dirt on its cobbled streets looked wrong): there the asphalt
-  runs on past each end (a MID module's deck drawn again, `FADE` 12 px) and fades out ragged into the streets. The art's own slab, its shadow and the abutment
+  runs on past each end (a MID module's deck drawn again, `FADE` 12 px) and fades out ragged into the streets.
+- **Rivergate City's quay walls** (`MAPS.city.quays: 12`, tpack.js `tpackQuays`, drawn in ui.js before ships and bridges; `?quays=0`
+  for none): Jamie asked for the river to sit lower like a bank. Water is height 0 to the game and heights carry rules (range, speed),
+  so raising the city would change play; Jamie chose looks only: on banks whose edge faces the viewer (land west or north of the
+  water) a dressed-stone wall 12 units tall is drawn over the water's edge (coping, two courses, wet weedy foot, lapping line, its
+  shadow on the water); the other banks get a coping and a dark band on the water under the lip. The bridges' trestles already
+  reach down to a water 8 units below the deck. The art's own slab, its shadow and the abutment
   are trimmed (TRIM) so the paving lies flat against the asphalt: the shaded slab read as a step ("it still has the bump").
 - **Destroyed span:** `ruin()` keeps a ragged stub at each end and drops broken pieces of the deck and rails into the gap; with the
   steel art the trestle columns stand broken in the water and the guard rails hang bent from each stub into it. art.js `spanRuin`

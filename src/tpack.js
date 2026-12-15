@@ -966,3 +966,77 @@ function tpackV11Bridge(b) {
   v11bCache.set(b, sp);
   return sp;
 }
+
+// (contributor's change by JGFortanelli, Rivergate City, MAPS `quays`: looks only) Stone quay walls along a river, so its water reads
+// as lying lower than the streets: on each bank whose edge faces the viewer (land to the west or north of the water) a wall face
+// `quays` world units tall is drawn over the water's edge (dressed blocks, a pale coping, a dark wet foot with weed); on the far
+// edges a thin shade on the water under the bank. The water, the heights and every rule are as before (water is height 0 to the
+// game); the walls are pictures over the ground, in chunks of 16 cells, drawn before the bridges (ui.js).
+const quayCache = new WeakMap();
+function tpackQuays() {
+  const m = G && MAPS[validMap(G.mapId)];
+  if (!m || !m.quays || /[?&]quays=0\b/.test(typeof location !== 'undefined' ? location.search : '')) return null;
+  let out = quayCache.get(G);
+  if (out) return out;
+  const H = m.quays * VK, K = 2, CH = 16, water = (x, y) => x >= 0 && y >= 0 && x < MAP && y < MAP && G.terr[y * MAP + x] >= 4;
+  const groups = new Map();
+  for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) {
+    if (water(x, y)) continue;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= MAP || ny >= MAP || !water(nx, ny)) continue;
+      // the edge between them, in world px, from A to B
+      const ex = dx > 0 ? x + 1 : dx < 0 ? x : null, ey = dy > 0 ? y + 1 : dy < 0 ? y : null;
+      const A = ex !== null ? [ex * CELL, y * CELL] : [x * CELL, ey * CELL], B = ex !== null ? [ex * CELL, (y + 1) * CELL] : [(x + 1) * CELL, ey * CELL];
+      const k = ((x / CH) | 0) + ',' + ((y / CH) | 0);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push({ A, B, face: dx * VIEW.s + dy * VIEW.c > 0, x, y });
+    }
+  }
+  out = [];
+  const rnd = (a, b) => { let v = Math.imul(a, 374761393) ^ Math.imul(b, 668265263); v = Math.imul(v ^ (v >>> 13), 1274126177); return ((v ^ (v >>> 16)) >>> 0) / 4294967296; };
+  for (const [k, edges] of groups) {
+    const [gx, gy] = k.split(',').map(Number), at = { x: gx * CH * CELL, y: gy * CH * CELL };
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const V = (p) => toView(p[0] - at.x, p[1] - at.y);
+    for (const e of edges) for (const p of [e.A, e.B]) { const [X, Y] = V(p); minX = Math.min(minX, X - 2); maxX = Math.max(maxX, X + 2); minY = Math.min(minY, Y - 6); maxY = Math.max(maxY, Y + H + 6); }
+    const c = mkCanvas(Math.ceil((maxX - minX) * K), Math.ceil((maxY - minY) * K)), g = c.getContext('2d');
+    const P = (p, dz) => { const [X, Y] = V(p); return [(X - minX) * K, (Y - minY + (dz || 0)) * K]; };
+    const quad = (a, b, d, e2) => { g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.lineTo(...d); g.lineTo(...e2); g.closePath(); };
+    // the far banks' shade first (on the water just past the edge), then the walls
+    for (const e of edges) if (!e.face) {
+      // (the water lies above this edge on the screen: the bank's lip hides its near strip, so a dark band up from the edge)
+      const a = P(e.A), b = P(e.B), my = Math.min(a[1], b[1]), gr = g.createLinearGradient(0, my + 0.5 * K, 0, my - 4 * K);
+      gr.addColorStop(0, 'rgba(14, 22, 34, 0.6)'); gr.addColorStop(1, 'rgba(14, 22, 34, 0)');
+      g.fillStyle = gr; quad([a[0], a[1] + 0.5 * K], [b[0], b[1] + 0.5 * K], [b[0], b[1] - 4 * K], [a[0], a[1] - 4 * K]); g.fill();
+      g.fillStyle = 'rgb(176, 170, 158)'; quad([a[0], a[1] - 0.6 * K], [b[0], b[1] - 0.6 * K], [b[0], b[1] + 0.6 * K], [a[0], a[1] + 0.6 * K]); g.fill();   // (its coping)
+    }
+    for (const e of edges) if (e.face) {
+      const len = Math.hypot(e.B[0] - e.A[0], e.B[1] - e.A[1]), n = Math.round(len / 6), lerp = (t) => [e.A[0] + (e.B[0] - e.A[0]) * t, e.A[1] + (e.B[1] - e.A[1]) * t];
+      const lit = e.A[0] === e.B[0] ? 1 : 0.86;   // (faces turned east a little brighter than those turned south)
+      for (const row of [0, 1]) for (let i = 0; i < n; i++) {   // two courses of blocks, the upper offset half a block
+        const sh = row ? 0.5 : 0, t0 = Math.max(0, (i - sh) / n), t1 = Math.min(1, (i + 1 - sh) / n), z0 = row ? H * 0.5 : 0, z1 = row ? H : H * 0.5;
+        const r = rnd(e.x * 7 + i + row * 101, e.y * 13 + (e.face ? 1 : 0)), tone = (138 + r * 30) * lit;
+        g.fillStyle = `rgb(${tone | 0}, ${(tone * 0.97) | 0}, ${(tone * 0.9) | 0})`;
+        quad(P(lerp(t0), z0), P(lerp(t1), z0), P(lerp(t1), z1), P(lerp(t0), z1)); g.fill();
+      }
+      g.strokeStyle = 'rgba(40, 38, 34, 0.6)'; g.lineWidth = 0.5 * K;   // joints
+      for (let i = 0; i <= n; i++) for (const row of [0, 1]) { const t = Math.min(1, Math.max(0, (i - (row ? 0.5 : 0)) / n)), z0 = row ? H * 0.5 : 0, z1 = row ? H : H * 0.5; g.beginPath(); g.moveTo(...P(lerp(t), z0)); g.lineTo(...P(lerp(t), z1)); g.stroke(); }
+      g.beginPath(); g.moveTo(...P(e.A, H * 0.5)); g.lineTo(...P(e.B, H * 0.5)); g.stroke();
+      // shading down the face, the wet foot with weed, the coping along the top, and a dark line where the water meets it
+      let gr = g.createLinearGradient(0, P(e.A)[1], 0, P(e.A, H)[1]);
+      gr.addColorStop(0, 'rgba(0, 0, 0, 0)'); gr.addColorStop(0.6, 'rgba(10, 14, 18, 0.1)'); gr.addColorStop(0.8, 'rgba(40, 48, 32, 0.45)'); gr.addColorStop(1, 'rgba(24, 30, 22, 0.75)');
+      g.fillStyle = gr; quad(P(e.A), P(e.B), P(e.B, H), P(e.A, H)); g.fill();
+      g.fillStyle = 'rgb(176, 170, 158)'; quad(P(e.A, -0.6), P(e.B, -0.6), P(e.B, 1.1), P(e.A, 1.1)); g.fill();
+      g.fillStyle = 'rgba(60, 56, 50, 0.7)'; quad(P(e.A, 1.1), P(e.B, 1.1), P(e.B, 1.6), P(e.A, 1.6)); g.fill();
+      g.fillStyle = 'rgba(200, 214, 224, 0.35)'; quad(P(e.A, H - 0.4), P(e.B, H - 0.4), P(e.B, H + 0.5), P(e.A, H + 0.5)); g.fill();   // (the water lapping)
+      gr = g.createLinearGradient(0, P(e.A, H)[1], 0, P(e.A, H + 5)[1]);   // (its shadow on the water)
+      gr.addColorStop(0, 'rgba(12, 20, 32, 0.45)'); gr.addColorStop(1, 'rgba(12, 20, 32, 0)');
+      g.fillStyle = gr; quad(P(e.A, H + 0.5), P(e.B, H + 0.5), P(e.B, H + 5), P(e.A, H + 5)); g.fill();
+    }
+    c._k = K;
+    out.push({ at, img: c, ox: minX, oy: minY });
+  }
+  quayCache.set(G, out);
+  return out;
+}
