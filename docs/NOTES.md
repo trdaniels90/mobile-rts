@@ -6475,7 +6475,7 @@ inspect the ramps and shore in Explore Map after any rebake.
   minute of every PC match: the widest the PC allows (`zMin`, two wheel notches out, 2026-11-25). The game starts closer (z 2.67 at that
   screen, z 3 at 1080p) and Taylor zooms all the way out. So "too close" means the widest zoom is too close.
 - **Why 15/25/35% cannot be picked today.** `snapIn` keeps a whole number of screen pixels per game pixel. At DPR 1.5, z 2 is 3 device
-  px; the next step out is 2 device px (z 1.33, 50% farther). With HD on, gl.js draws the scene into a frame of up to 4x and then scales
+  px; the next step out is 2 device px (z 1.33, 50% farther). With HD on, gl.js draws the scene into a frame of 2x (`HD.K`) and then scales
   it to the screen, so a fractional zoom only resamples a detailed frame: in the 1:1 crops it is clean (no shimmer or stair-steps). The
   snap was for the 1x art on phones; it need not apply on a PC with HD on.
 - **Measured** (`tools/sim/zoom-compare.js`, Hard 2 v 2 on A Bridge Too Far at 9:00, 300-425 units on the map). Cells on screen
@@ -6496,3 +6496,28 @@ inspect the ramps and shore in Explore Map after any rebake.
   specks, and the Rebels' teal is weak on green grass at any zoom. Sidebar and HUD do not change with the zoom (already independent).
 - **Proposal, awaiting Taylor:** on a computer with HD on, let the zoom take any value (no snap); start a battle at 25% farther than today's
   widest (z 1.6) and let the wheel go out to 35% farther (z 1.48); zoom in unchanged (to 3.5). Maps unchanged until this is settled.
+
+## PC wide view (TEST CANDIDATE, 2026-12-15, not released; computers with HD graphics on, both modes, view only)
+
+Taylor's pick after the zoom comparison: start 25% farther out than the old widest PC zoom, zoom out to 35% farther, closest zoom kept.
+- **ui.js:** `zMinOld` is the old widest (two wheel notches out: z 2 at DPR 1 and 1.5). `wideOn()`: a computer (`!isTouch`), HD on
+  (`HD.on`), Options "Wide view" on (`rh-wide`, on unless '0'), not the map editor. Then `zMin` = old widest / 1.35, a battle starts at
+  old widest / 1.25 (`wideStart`), and the wheel (`wheelZ`) steps old widest / 1.15, / 1.25, / 1.35 below the old widest. These are
+  z 1.74, 1.60, 1.48 at DPR 1 and 1.5, and they follow the old widest at other scalings, e.g. browser zoom. Below the old widest there
+  is no whole-pixel snap (`snapZ`): the HD frame is drawn at 2x and scaled to the screen, which at Taylor's 4K is less of a stretch at
+  1.6 (1.2x) than at z 2 (1.5x). From the old widest in, everything is as before. `clampCam`'s edge cap grows with the view, so no more
+  of the haze past the map shows than at the old widest. Wide view off: the old start and limit at once, kept on the device.
+  Unchanged: phones and tablets, HD off, the editor, UI sizes, maps, gameplay.
+- **Limitations:** if the HD frame steps down to 1x on slow graphics (gl.js `frameTick`), a fractional zoom is a non-whole stretch of a
+  1x frame, so it is softer. Right after a battle starts, a fading overlay takes the first wheel notches (seen with HD off too, not
+  part of this change).
+- **Tests** (`tools/sim/wide-view.js`, 1080p at 100% and 4K at 150%). zoom and settings: all pass. input through the real mouse at z 1.6 and 1.48
+  (one soldier, overlapping soldiers, box select of 26, right-click attack, sidebar placement, Barracks rally, radar click): 32 of 32
+  pass. Edges: the share of the screen past the map is the same at all three zooms (1080p: 25% at an edge, 45-48% in a corner; 4K:
+  30%, 52-54%). It was already that large before, because the map is a diamond.
+- **1080p readability:** at z 1.6 soldiers are about 14-16 px tall: readable on dirt, weak on grass (the Rebels' teal); at 1.48 near
+  specks. Proposed alternative for Taylor (not applied): start at the 15% stop (z 1.74) when the battlefield is under about 1100 CSS px tall.
+- **Real hardware:** the diagnostics build's DIAG panel, "Start zoom test" (diag.js `DiagZoom`): a fixed Hard 2 v 2 (seed 20261215)
+  on A Bridge Too Far fast-forwarded to 18:00, the camera on the biggest army, the old widest, 25% and 35% in turns (5 s each, 4
+  rounds). It records fps, 1% low, worst frame, frames over 50 ms, GPU ms, draw calls, quads, simulation ms a step, render scale and JS
+  heap, then uploads them (`zoom-bench` event) and shows them in the panel.

@@ -266,13 +266,36 @@
     return Math.max(1, Math.round(z * ZDPR)) / ZDPR;
   }
   const wheelStep = (z) => Math.max(1 / ZDPR, z * 0.12);   // one wheel notch
-  function zMin() {
+  function zMinOld() {
     if (isTouch || (G && G.editing)) return Z_MIN_TOUCH;   // (the map editor keeps the full range on a computer too)
     let z = snapIn(Z_MAX, Z_MIN_TOUCH);
     for (let i = 0; i < PC_WHEEL_OUT; i++) z = snapIn(z - wheelStep(z), Z_MIN_TOUCH);
     return z;
   }
-  function snapZ(z) { return snapIn(z, zMin()); }
+  // PC wide view (TEST CANDIDATE, owner 2026-12-15, item 10 of the PC list; docs/NOTES.md "PC wide view"): on a computer with HD
+  // graphics on, the zoom goes out past the old widest (zMinOld: z 2 at DPR 1 and 1.5) to three stops at 15, 25 and 35% farther
+  // (z 1.74, 1.60, 1.48 there), fractional: the HD frame is drawn at up to 4x and scaled to the screen, so no whole-pixel snap is
+  // needed there. A battle starts at the 25% stop. From the old widest in, the zoom and its steps are as before. Options "Wide view"
+  // (rh-wide '0') gives the previous view back. Phones, tablets, the map editor and HD off: unchanged.
+  const WIDE_STOPS = [1 / 1.35, 1 / 1.25, 1 / 1.15], WIDE_START = 1;   // (35, 25, 15% farther; the start: 25%)
+  let wideView = true;
+  try { wideView = localStorage.getItem('rh-wide') !== '0'; } catch (_) {}
+  const wideOn = () => !isTouch && wideView && typeof HD !== 'undefined' && HD.on && !(G && G.editing);
+  function zMin() { const o = zMinOld(); return wideOn() ? o * WIDE_STOPS[0] : o; }
+  function snapZ(z) {
+    if (wideOn()) { const o = zMinOld(); if (z < o - 1e-6) return Math.max(o * WIDE_STOPS[0], z); }   // (below the old widest: as asked, no snap)
+    return snapIn(z, zMin());
+  }
+  // One wheel notch: dir 1 in, -1 out. In the wide range it moves between the stops (and the old widest).
+  function wheelZ(z, dir) {
+    if (!wideOn()) return snapZ(z + dir * wheelStep(z));
+    const o = zMinOld(), stops = WIDE_STOPS.map((k) => o * k).concat([o]), eps = 1e-4;
+    if (dir < 0 && z <= o + eps) { const lower = stops.filter((v) => v < z - eps); return lower.length ? lower[lower.length - 1] : stops[0]; }
+    if (dir > 0 && z < o - eps) return stops.find((v) => v > z + eps);
+    const n = snapZ(z + dir * wheelStep(z));
+    return dir < 0 ? Math.max(o, n) : n;   // (from above the old widest, a notch out stops there first)
+  }
+  const wideStart = () => zMinOld() * WIDE_STOPS[WIDE_START];
   const EDGE_KEEP = 8;
   function clampCam() {
     cam.z = snapZ(cam.z);
@@ -283,7 +306,8 @@
     let [x, y] = fromView(cam.x + vw / 2, cam.y + vh / 2);
     // Keep the middle of the screen a little inside the map (more when zoomed out), so less of the haze past the
     // edge shows; at most EDGE_KEEP cells, so a base by the edge can still be centred.
-    const m = Math.min(EDGE_KEEP * CELL, 0.22 * Math.min(vw, vh / VIEW.F), WORLD / 2);
+    // (Wide view: the cap grows as the view widens past the old widest, so no more of the haze past the edge shows than there.)
+    const m = Math.min(EDGE_KEEP * CELL * (wideOn() ? Math.max(1, zMinOld() / cam.z) : 1), 0.22 * Math.min(vw, vh / VIEW.F), WORLD / 2);
     x = Math.max(m, Math.min(WORLD - m, x)); y = Math.max(m - top, Math.min(WORLD - m, y));
     const [X, Y] = toView(x, y);
     cam.x = X - vw / 2; cam.y = Y - vh / 2;
@@ -538,7 +562,7 @@
     layout();
     if (resumed) return;
     const cy = G.entities.find((e) => e.team === G.me && e.type === 'cy') || { x: (G.teams[G.me].start.cx + 0.5) * CELL, y: (G.teams[G.me].start.cy + 0.5) * CELL };   // (the map explorer: no base, its start)
-    cam.z = Math.max(1, Math.min(2.5, Math.round((W / (CELL * 18)) * 4) / 4));
+    cam.z = wideOn() ? wideStart() : Math.max(1, Math.min(2.5, Math.round((W / (CELL * 18)) * 4) / 4));
     centerOn(cy.x + 40, cy.y - 30);
   }
 
@@ -2586,7 +2610,7 @@ function draw() {
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     const p = local(e), w = { x: cam.x + p.x / cam.z, y: cam.y + p.y / cam.z };   // (on the view plane)
-    cam.z = snapZ(cam.z + Math.sign(-e.deltaY) * wheelStep(cam.z));
+    cam.z = wheelZ(cam.z, Math.sign(-e.deltaY));
     cam.x = w.x - p.x / cam.z; cam.y = w.y - p.y / cam.z;
     clampCam();
   }, { passive: false });
@@ -3911,6 +3935,13 @@ function draw() {
   });
   // HD ground (art.js HD.ground, GK): the ground painted at twice the detail with HD on; on by default on a computer, off on a
   // phone (rh-hd-ground '1' / '0'). Chosen at launch, as HD graphics.
+  // Wide view (the PC wide view, above): on by default with HD on a computer; off gives the previous zoom range and start. At once.
+  $('wideBtn').addEventListener('click', () => {
+    wideView = !wideView;
+    try { localStorage.setItem('rh-wide', wideView ? '1' : '0'); } catch (_) {}
+    if (G) { if (wideView && cam.z <= zMinOld() + 1e-4) cam.z = wideStart(); clampCam(); }
+    syncMenuChoices();
+  });
   $('hdGroundBtn').addEventListener('click', () => {
     HD.groundPref = !HD.groundPref;
     try { localStorage.setItem('rh-hd-ground', HD.groundPref ? '1' : '0'); } catch (_) {}
@@ -3937,6 +3968,9 @@ function draw() {
       r.hidden = !want || (typeof WebGL2RenderingContext === 'undefined');
       r.disabled = online;
       r.textContent = online ? 'Restart after this battle to use it' : mission && G && !G.over && !G.spectate ? 'Restart now (your battle is saved: Continue)' : 'Restart now'; }
+    { const w = $('wideBtn'); w.hidden = $('wideStatus').hidden = isTouch || !HD.on;
+      w.setAttribute('aria-pressed', String(wideView)); w.textContent = 'Wide view: ' + (wideView ? 'on (test)' : 'off');
+      $('wideStatus').textContent = wideView ? 'The battlefield from farther out: starts 25% wider than before and zooms out to 35%. Zoom in as before.' : 'The previous view: the closer start and zoom-out limit.'; }
     const g = $('hdGroundBtn');
     g.hidden = $('hdGroundStatus').hidden = !HD.pref;
     g.setAttribute('aria-pressed', String(HD.groundPref));
@@ -4696,8 +4730,8 @@ function draw() {
     if (b) centerOn(b.x, b.y);
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
-  const diagStart = (map, seed) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { set mapId(v) { mapId = v; }, get areaSaid() { return areaSaid; }, gestureType: () => (gesture ? gesture.type : null), aimArmed: () => aimArmed(), get mouseScheme() { return mouseScheme; }, get radarAim() { return radarAim; }, forceRes: (k) => { dprStep = k; layout(); }, radarBox: () => radarBox(), radarBS: () => radarBS(), radarPt: (x, y) => radarPt(x, y, radar.width, radar.height), w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
+  const diagStart = (map, seed, sides) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, sides || [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
+  window.__ps = { set mapId(v) { mapId = v; }, get areaSaid() { return areaSaid; }, gestureType: () => (gesture ? gesture.type : null), aimArmed: () => aimArmed(), get mouseScheme() { return mouseScheme; }, get radarAim() { return radarAim; }, forceRes: (k) => { dprStep = k; layout(); }, radarBox: () => radarBox(), radarBS: () => radarBS(), radarPt: (x, y) => radarPt(x, y, radar.width, radar.height), w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, zoom: { oldMin: () => zMinOld(), min: () => zMin(), start: () => wideStart(), wide: () => wideOn(), get pref() { return wideView; } }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have
