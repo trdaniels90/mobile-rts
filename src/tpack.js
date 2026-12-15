@@ -757,7 +757,39 @@ function tpackV11Bridge(b) {
         u += info.len;
       }
     }
+    // (contributor's change by JGFortanelli, the owner's note "looks like the road is blocked off": on a wide bridge the road
+    // runs on past each end onto the land, a middle module's deck over the end slab and two cells beyond, fading out into the
+    // ground, so the end's pale apron and abutment wall do not show across the road)
+    const appr = [];
+    if (offs.length > 1) for (const [li, off] of offs.entries()) for (const [side, us] of [[0, [-2 * CELL, -CELL, 0]], [1, [u - CELL, u, u + CELL]]]) for (const ua of us) {
+      const info = R.mid1, [X, Y] = wv(ua, off), x0 = X - info.ox * S, y0 = Y - info.oy * S;
+      appr.push({ info, x0, y0, li, side }); minX = Math.min(minX, x0); minY = Math.min(minY, y0); maxX = Math.max(maxX, x0 + info.w * S); maxY = Math.max(maxY, y0 + info.h * S);
+    }
     const cw = Math.ceil((maxX - minX) * K), ch = Math.ceil((maxY - minY) * K);
+    let apprPic = null;
+    const approaches = () => {
+      if (apprPic || !appr.length) return apprPic;
+      const P1 = (uu, vv) => { const [X, Y] = wv(uu, vv); return [(X - minX) * K, (Y - minY) * K]; };
+      apprPic = mkCanvas(cw, ch);
+      for (const side of [0, 1]) {
+        const c = mkCanvas(cw, ch), g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+        for (const [li] of offs.entries()) {
+          const [va, vb] = li === 0 ? [-999, 0] : [0, 999], q4 = [P1(-999, va), P1(u + 999, va), P1(u + 999, vb), P1(-999, vb)];
+          g.save(); g.beginPath(); g.moveTo(...q4[0]); for (const q of q4.slice(1)) g.lineTo(...q); g.closePath(); g.clip();
+          for (const q of appr) if (q.li === li && q.side === side) {
+            const [sx, sy, w, h, dx, dy] = q.info.parts.deck;
+            g.drawImage(img, sx, sy, w, h, (q.x0 + dx * S - minX) * K, (q.y0 + dy * S - minY) * K, w * S * K, h * S * K);
+          }
+          g.restore();
+        }
+        // (faded out along the road: solid from a little inside the bridge's end to just past it, gone two cells out)
+        const [f0, f1] = side ? [P1(u + CELL * 1.8, 0), P1(u - CELL * 0.1, 0)] : [P1(-CELL * 1.8, 0), P1(CELL * 0.1, 0)];
+        const gr = g.createLinearGradient(f0[0], f0[1], f1[0], f1[1]); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.85)'); gr.addColorStop(1, 'rgba(0,0,0,1)');
+        g.globalCompositeOperation = 'destination-in'; g.fillStyle = gr; g.fillRect(0, 0, cw, ch);
+        apprPic.getContext('2d').drawImage(c, 0, 0);
+      }
+      return apprPic;
+    };
     const layer = (lays, lane) => {   // (lane: that one's parts alone; else both, far to near)
       const c = mkCanvas(cw, ch), g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
       const P0 = (uu, vv) => { const [X, Y] = wv(uu, vv); return [(X - minX) * K, (Y - minY) * K]; };
@@ -775,6 +807,7 @@ function tpackV11Bridge(b) {
         g.drawImage(q.info.sheet === 'ends' ? V11B.imgEnds[run] : img, sx, sy, w, h, (q.x0 + dx * S - minX) * K, (q.y0 + dy * S - minY) * K, w * S * K, h * S * K);
         }
         if (cut) g.restore();
+        if (L2 === 'deck' && lane === undefined && li === offs.length - 1 && approaches()) g.drawImage(apprPic, 0, 0);   // (the road on past each end)
       }
       c._k = K; return c;
     };
