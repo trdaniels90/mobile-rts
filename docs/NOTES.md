@@ -6430,3 +6430,17 @@ over HTTP for Copper Bay only. The ground bake passed mapExtra(id) to groundPain
 existing TPACK_CLIFF_V4 colour band on the V5 heights for both resolutions and used groundKey(G, true). The
 stock bakers alone omit those texture steps. Check `node tools/sim/terrain-bakes.js <repo> copperbay` and
 inspect the ramps and shore in Explore Map after any rebake.
+
+## Any faction against any faction, Random sides, no Rebel walls (2026-12-15, not released, both modes; the server must match)
+
+- **Owner (2026-12-15):** "make it so any faction can play together and in the lobby i can select random instead of auto ... also
+  remove walls from rebels".
+- **Mixing:** any faction on any team, the same one on both sides too. Skirmish already let computers pick a faction; online 1 v 1
+  forced the other side to a different faction (server.js `across`, gone): now each player keeps what they pick (a new room's
+  second side still starts on the other faction). Colours (world.js `newWorld`, maps.js `colours`, net.js `slotColours` and
+  `Preload.names`) now count earlier sides of the same faction on either team, not just teammates, so Allies v Allies get two colours.
+- **Random:** the skirmish lobby offers Random for you and every computer (it replaced the computers' Auto; a lobby saved with Auto
+  loads as the faction Auto gave). maps.js `sides` picks the faction at Start; the row shows a grey colour until then. Online on the
+  server the lobby offers Random too (the lobby says `random: true`); server.js `start` picks it (`resolveFaction`).
+  Phone-to-phone rooms are unchanged (Allies or Soviets).
+- **Walls:** the Rebels build no walls or gates (data.js `WALLS` factions); their AI skips walls through `wallAvailable`.
