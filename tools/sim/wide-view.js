@@ -204,6 +204,7 @@ const look = (p, wx, wy, z) => p.evaluate(({ wx, wy, z }) => { const cam = __ps.
     // a pointer left at the window's corner edge-scrolls, and a running battle moves between slow software frames)
     await p.evaluate(() => { G.paused = true; }); { const m = await mid(p); await p.mouse.move(m.x, m.y); }
     for (const [k, f] of [['old-widest', 1], ['25', 1 / 1.25], ['35', 1 / 1.35]]) {
+      if (process.env.WV_KEEP && fs.existsSync(path.join(out, `pan-${k}.mp4`))) continue; // (WV_KEEP=1: keep clips already made)
       const dir = path.join(out, 'pan-' + k); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir);
       await look(p, at[0], at[1], 2 * f); await frames(p, 4);
       for (let i = 0; i < 90; i++) { await p.evaluate(() => { __ps.cam.x += 0.55 / __ps.cam.z * 2; __ps.cam.y += 0.21 / __ps.cam.z * 2; }); await frames(p, 1); await p.screenshot({ path: path.join(dir, String(i).padStart(3, '0') + '.png'), clip }); }
