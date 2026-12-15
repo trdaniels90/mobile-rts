@@ -766,11 +766,47 @@ function tpackV11Bridge(b) {
     }
     // (contributor's change by JGFortanelli, the owner's note "looks like the road is blocked off": on a wide bridge each end's
     // pale apron is trimmed off the deck, TRIM world px in from the end, so no slab lies across the road where it meets the land)
-    const TRIM = offs.length > 1 ? 14 : 0;
+    // (the steel art keeps its pale paved slab, as the owner's concept, and lays more of it on the land past each end, fading into
+    // the ground: APRON world px out, ragged)
+    const steelArt = /steel/.test(V11B.name || ''), APRON = steelArt && offs.length > 1 ? 34 : 0;
+    const TRIM = offs.length > 1 && !steelArt ? 14 : 0;
+    if (APRON) for (const uu of [-APRON, u + APRON]) for (const vv of [offs[0] - W / 2 - 6, offs[offs.length - 1] + W / 2 + 6]) {
+      const [X, Y] = wv(uu, vv); minX = Math.min(minX, X); minY = Math.min(minY, Y); maxX = Math.max(maxX, X); maxY = Math.max(maxY, Y);
+    }
     const cw = Math.ceil((maxX - minX) * K), ch = Math.ceil((maxY - minY) * K);
+    const apron = (g, P0) => {   // (pale worn concrete: slabs with joints, road dust, its outer edge broken up into the ground)
+      const r = rng(Math.round(b.a.x * 13 + b.a.y * 29 + b.b.x * 3 + b.b.y * 5)), total = u;
+      const va = offs[0] - W / 2 + 1, vb = offs[offs.length - 1] + W / 2 - 1;
+      for (const end of [0, 1]) {
+        const U = (x) => (end ? total - x : x), [ax, ay] = P0(U(14), 0), [bx, by] = P0(U(-APRON), 0);
+        // ragged outer edge, in strips across the road, each its own length
+        const fl = (x) => Math.max(0, -x) / APRON * 7;   // (it widens a little onto the land)
+        for (let v0 = va; v0 < vb; v0 += 2) {
+          const v1 = Math.min(vb, v0 + 2), out = APRON * (0.6 + r() * 0.4), sideK = (v) => (v < (va + vb) / 2 ? -1 : 1) * (Math.abs(v - (va + vb) / 2) / ((vb - va) / 2));
+          const q4 = [P0(U(14), v0), P0(U(-out), v0 + sideK(v0) * fl(-out)), P0(U(-out), v1 + sideK(v1) * fl(-out)), P0(U(14), v1)];
+          const [ox, oy] = P0(U(-out), 0), gr = g.createLinearGradient(ax, ay, ox, oy);
+          gr.addColorStop(0, 'rgba(178, 172, 158, 0.95)'); gr.addColorStop(0.5, 'rgba(174, 166, 148, 0.85)'); gr.addColorStop(0.8, 'rgba(170, 156, 126, 0.45)'); gr.addColorStop(1, 'rgba(160, 138, 100, 0)');
+          g.fillStyle = gr; g.beginPath(); g.moveTo(...q4[0]); for (const q of q4.slice(1)) g.lineTo(...q); g.closePath(); g.fill();
+        }
+        // joints across every 6 px and along the middle, faint and fading with it
+        g.lineWidth = 0.6 * K;
+        for (let x = 8; x > -APRON; x -= 6) {
+          const a = Math.max(0, 0.35 * (x + APRON) / (APRON + 8)); g.strokeStyle = `rgba(110, 104, 94, ${a})`;
+          g.beginPath(); g.moveTo(...P0(U(x), va + 2)); g.lineTo(...P0(U(x), vb - 2)); g.stroke();
+        }
+        // dust and darker wear blotches
+        for (let k = 0; k < 220; k++) {
+          const x = 14 - r() * (APRON + 14), v = va + r() * (vb - va), [X, Y] = P0(U(x), v), fade = Math.min(1, (x + APRON) / APRON);
+          g.fillStyle = r() < 0.6 ? `rgba(150, 126, 90, ${0.35 * fade})` : `rgba(120, 114, 104, ${0.3 * fade})`;
+          g.fillRect(X, Y, (1 + r() * 3) * K, (0.6 + r() * 1.4) * K);
+        }
+        void bx; void by;
+      }
+    };
     const layer = (lays, lane) => {   // (lane: that one's parts alone; else both, far to near)
       const c = mkCanvas(cw, ch), g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
       const P0 = (uu, vv) => { const [X, Y] = wv(uu, vv); return [(X - minX) * K, (Y - minY) * K]; };
+      if (APRON && lane === undefined && lays.includes('deck')) apron(g, P0);
       for (const L2 of lays) for (const [li] of offs.entries()) if (lane === undefined || lane === li) {   // (layer by layer: neither's supports or shadow over the other's deck)
         // (two side by side: the far one's near parapet and the near one's far parapet left out, each deck cut at the middle)
         if (offs.length > 1 && ((L2 === 'railnear' && li === 0) || (L2 === 'railfar' && li > 0))) continue;
@@ -846,7 +882,7 @@ function tpackV11Bridge(b) {
       const mids = mods.filter((q) => q.u > reaches[0] && q.u + q.info.len < total - reaches[1]);
       // (contributor's change by JGFortanelli: the steel bridge's wreck (Twin Lakes, Rivergate City, Berlin): its trestles stay
       // standing in the gap, and the guard rails hang from each broken end down into the water, bent)
-      const steel = /steel/.test(V11B.name || '');
+      const steel = steelArt;
       if (steel) {
         for (const q of mids) {   // (each trestle's four columns, broken off a little under the deck's height)
           if (!q.m.startsWith('midp')) continue;
