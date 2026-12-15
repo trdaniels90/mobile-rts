@@ -245,6 +245,20 @@ def main():
         for side in (-1, 1):
             px = xw + side * 3.2
             if 0 <= int(px) < N and grid[int(yc)][int(px)] in '.,' and not in_gap(yc): lamps += [(px, yc), P((px, yc))]
+    # Tracks (MAPS `roads`, cells: world.js lays them as G.road): the Copper Bluffs look draws road cells away from a track as
+    # worn patches in the grass, so every road and street gets a track down its middle (wheel ruts, art.js paintRuts). Looks
+    # only: tracks change no cell. The districts' streets stop at the square (its fountain), the airfield gets its runway.
+    tracks = [pts for pts, w in ROADS]
+    for v in DISTRICTS:
+        cx, cy, hf, sq = v['c'][0], v['c'][1], v['half'] - 1, v['sq']
+        for a, b in [(-hf, -sq), (sq, hf)]:   # the main streets, either side of the square
+            tracks += [[(cx + a, cy), (cx + b, cy)], [(cx, cy + a), (cx, cy + b)]]
+        for a, b in v['lanes']:
+            for s in (-1, 1):
+                m = s * (a + b) / 2
+                tracks += [[(cx - hf, cy + m), (cx + hf, cy + m)], [(cx + m, cy - hf), (cx + m, cy + hf)]]
+    for (cx, cy, rx, ry) in FIELDS: tracks.append([(cx - rx + 2.5, cy), (cx + rx - 2.5, cy)])
+    print('    roads: ' + str([[[round(x, 1), round(y, 1)] for x, y in t] for t in tracks]).replace(' ', '') + ',')
     print('    squares: ' + str(squares).replace(' ', '') + ',')
     print('    lamps: ' + str([[round(x, 2), round(y, 2)] for x, y in lamps]).replace(' ', '') + ',')
     print('    spawns: ' + str([list(s) for s in SPAWNS]).replace(' ', '') + ',')
