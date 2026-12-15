@@ -281,7 +281,7 @@ const UNIT_DEFS = {
   // V2 too). Light armour. Vehicle Works + Operations Compound + Service Depot.
   sandstorm: {
     name: 'Sandstorm Launcher', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['ops', 'depot'], factions: ['rebels'], draw: 'sandstorm', fixed: true, setup: 3, pack: 2, tunnel: 3,
-    cost: 1200, time: 24, hp: 170, armor: 'light', speed: 44, turn: 1.8, sight: 5, r: 11, size: { len: 26, wid: 13, tur: 0, barrel: 14 },
+    cost: 1200, time: 24, hp: 170, armor: 'light', speed: 44, turn: 1.8, sight: 5, r: 11, size: { len: 26, wid: 13, tur: 0, barrel: 14, tz: 13 },   // (tz, 2026-12-15: the launch rail's height; without it the missile's height was NaN, so it was never drawn in flight and its trail lay along the ground)
     weapon: { dmg: 220, rof: 13, range: 380, minRange: 150, wh: 'HE', proj: 'scud', splash: 54, spread: 46, falloff: 0.6, burn: 0.7 },
   },
   // Radar Truck (Rebels): unarmed; while one is alive (above ground) the Rebel side has its minimap. No power, no dome.

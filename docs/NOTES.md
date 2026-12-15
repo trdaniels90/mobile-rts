@@ -6444,3 +6444,27 @@ inspect the ramps and shore in Explore Map after any rebake.
   server the lobby offers Random too (the lobby says `random: true`); server.js `start` picks it (`resolveFaction`).
   Phone-to-phone rooms are unchanged (Allies or Soviets).
 - **Walls:** the Rebels build no walls or gates (data.js `WALLS` factions); their AI skips walls through `wallAvailable`.
+
+## Owner's list of 2026-12-15, items 13, 15 and 16: private playtest record, Sandstorm missile, Sandstorm Attack move (not released, both modes; the server must match)
+
+- **Playtest record is private (item 13).** rank.js `ptOn()`: the record (`G.log.pt`: pace, first combat, first rank-3 power and capstone,
+  drops, the rack comparison, bridge strikes, damage by weapon) is only kept in the diagnostics build (`DIAG.on`), the private PC test
+  app (`RH_BUILD.private`) and a developer's own copy (file or localhost) with `?playtest=1`. Everywhere else `ptRec` makes none, so
+  public matches do none of the work, the match report carries no `stats.pt`, and debrief.js hides the Playtest record even for an old
+  save that has one. The game server never keeps it now (it has no address to read), so an online two-player playtest gets no record:
+  if Taylor wants it back for online tests it needs a room flag. Tests that read the record set `PT_ON = true` (playtest.js,
+  bluffs.js, research13.js); server-rebels.js now checks that no phone gets one.
+- **The Sandstorm's missile in flight (item 15).** The Sandstorm had no launch height (`turretZ`: no `TURRET_Z.sandstorm`, no `size.tz`),
+  so `muzzle` gave NaN: the projectile's height was NaN, the missile was never drawn, and its smoke trail lay in a straight line along
+  the ground. That was the "straight line". `size.tz: 13` on the def (data.js, not models.js, so the baked sprites stay current) gives
+  it the arc it always had in the simulation: higher (h = 30 + 0.7 d against the V2's 0.5 d) and slower than the V2, a thicker,
+  longer-lasting trail, a bigger launch cloud and blast. Damage, range and balance unchanged. No other vehicle lacked a height.
+- **Attack move (item 16).** `LOBBED` (world.js) had `v2` but not `scud`, so the Sandstorm was not a spotter: it only picked targets
+  inside its own sight (5 cells, 120 px), all of which lie inside its 150 px dead zone, so it never acquired anything itself and drove
+  past enemies on Attack move (in a mixed group it fired 0 shots: the tanks did the work). Now it fires at whatever its side sees in
+  reach, as the V2. And a launcher with a dead zone on Attack move or a hunt that sees an enemy unit only inside the dead zone backs off
+  to firing distance and keeps that target (`u.dzT`, kept to minRange + 4 cells), as it already did when ordered at it, instead of
+  driving on past. Test: `node tools/sim/scud-amove.js <repo> [types]` (Sandstorm and V2, alone and with two tanks; manual attack
+  inside the dead zone). Before: lone Sandstorm 0 kills, mixed group 0 shots. After: both pass, no shot inside 150 px.
+- Pre-existing failures seen while testing (same on the code before): bluffs.js 3 (the Rebel squad crossing, an Ore Truck on start 2),
+  research13.js 1 ("cannon only: the record says which test it was": the rack has been on for everyone since 2026-12-12).

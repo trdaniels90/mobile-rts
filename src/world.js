@@ -2487,7 +2487,7 @@ function canHit(w, t) {
 // shooter to the target (a structure: its nearest edge) that crosses a ridge cell of G.cliff is blocked; lone boulders
 // (a cliff cell with under 2 cliff neighbours) are not. Lobbed rounds (artillery, V2 rockets, grenades) go over, and
 // nothing to or from the air is blocked. acquire skips blocked targets; engage walks round to a clear shot.
-const LOBBED = { artyshell: 1, v2: 1, grenade: 1 };
+const LOBBED = { artyshell: 1, v2: 1, scud: 1, grenade: 1 };   // (scud, 2026-12-15: the Sandstorm was left out, so it never spotted: its own sight lies inside its dead zone and it drove past everything on Attack move)
 // Spotting (owner, 2026-11-22, both modes): Artillery and V2s (lobbed rounds reaching past their own sight) pick targets
 // anywhere in reach that their side or a teammate has in sight right now (liveSight), not only within their own sight.
 const spotter = (u) => !!(u.def.weapon && LOBBED[u.def.weapon.proj] && u.def.weapon.range > u.def.sight * CELL);
@@ -4998,7 +4998,8 @@ function updateUnit(u, dt) {
       // dropping it here and taking a nearer enemy, then being given the raider again a second later, turned defenders round every
       // second (they ran back and forth without getting anywhere).
       const told = u.defending && u.target && u.target.kind === 'unit' && (teamOf(u).raiders || []).includes(u.target.id);
-      if (u.target && !told && distTo(u, u.target) > reach) u.target = null;
+      const dz = u.dzT && u.target && u.target.id === u.dzT && distTo(u, u.target) <= w.minRange + CELL * 4;   // (backing off a target in its dead zone: kept, see below)
+      if (u.target && !told && !dz && distTo(u, u.target) > reach) u.target = null;
       // The player's units: a shooter that keeps firing and falling back is followed only so far from the unit's spot (review
       // Round 2: it had no leash at all while it was being answered, so a retreating gun could draw a guard across the map).
       if (avenging && u.target && !told && o.type === 'guard' && !o.amove && !teamOf(u).isAI &&
@@ -5008,7 +5009,14 @@ function updateUnit(u, dt) {
         const t = stHold ? acquire(u, holdReach(u), [w, u.def.weapon2]) : far ? acquire(u, wRange(u, w), [w, u.def.weapon2], teamOf(u).isAI ? null : inViewOf(u.team)) :
           (spot && acquire(u, sight, [w, u.def.weapon2])) || (spot ? acquire(u, wRange(u, w), [w], spottedBy(u.team)) : acquire(u, sight, [w, u.def.weapon2]));
         if (t && (!u.target || t.kind === 'unit') && !(stAgg && Math.hypot(t.x - o.x, t.y - o.y) > Math.max(sight * 2.5, wRange(u, w)))) u.target = t;   // (Aggressive: nothing past its leash, or it crept forward a target at a time)
+        // A launcher with a dead zone (the Sandstorm) on Attack move or a hunt that sees an enemy too close to fire at: it backs off to
+        // firing distance (engage) instead of driving on past it, as it does when ordered at it (owner's list 2026-12-15, item 16).
+        if (!u.target && w && w.minRange && (o.amove || o.type === 'hunt') && !stHold) {
+          const near = acquire(u, Math.min(sight, w.minRange), [{ ...w, minRange: 0 }]);
+          if (near && near.kind === 'unit') { u.target = near; u.dzT = near.id; }
+        }
       }
+      if (!u.target) u.dzT = 0;
       if (!u.target) {
         if ((o.type === 'hunt' || o.amove) && aaOnly(u) && trailArmy(u, o)) {
           // (an anti-aircraft unit keeping to the back of the army: trailArmy moves it)
@@ -5097,7 +5105,7 @@ function engage(u, t, dt) {
   // In reach but behind a cliff: a unit that picked it itself lets it go; ordered at it (or at a structure), it goes round
   // (u.round: the target it is going round to, so the way round taking it out of reach does not turn it back).
   if (w.minRange && d < w.minRange) {   // inside its dead zone (the Sandstorm): ordered at it, it backs off to firing distance; else it lets it go
-    if (!(u.order && u.order.type === 'attack' && u.order.target === t)) { u.target = null; return; }
+    if (!(u.order && u.order.type === 'attack' && u.order.target === t) && u.dzT !== t.id) { u.target = null; return; }
     const a = Math.atan2(u.y - t.y, u.x - t.x), R = w.minRange + CELL * 2;
     for (const k of [0, 0.6, -0.6, 1.2, -1.2]) {
       const x = t.x + Math.cos(a + k) * R, y = t.y + Math.sin(a + k) * R;

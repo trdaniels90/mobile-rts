@@ -424,15 +424,13 @@ const { chromium, devices } = require('playwright');
     // A save and load of the battle on the server (as a saved co-op battle is made again: SaveGame.freeze, SaveGame.adopt): the pace kept.
     const sv = run(`(() => { const st = SaveGame.freeze(G), xp = G.teams[${rs}].gen.xp; genPaceSet('control'); SaveGame.adopt(st, MAP); return G.pace + ' ' + GEN.xp.join('/') + ' ' + GEN.startCharge[3] + ' ' + (G.teams[${rs}].gen.xp === xp) + ' ' + G.drop; })()`);
     ok(sv === CAND + ' true 24', `${tag}: saved and loaded on the server: the pace is still candidate and the drop rule 24 (${sv})`);
-    // (round 6) The playtest record (rank.js ptRec): kept on the server; the phones get it only when the battle ends (none of the other
-    // side's powers before), and both debriefs show it.
-    const before = await Promise.all([A, B].map((P) => P.evaluate(() => (G.log.pt ? G.log.pt.uses.length : 0))));
-    const srvPt = JSON.parse(run('JSON.stringify(G.log.pt)'));
+    // (round 6, changed 2026-12-15) The playtest record is private now (rank.js ptOn): the server never keeps it, so no phone gets one
+    // and neither debrief shows a Playtest record.
+    const srvPt = run('JSON.stringify(G.log.pt || null)');
     run(`endBattle(G.teams[${as}].ally, 'quit'); 0`);
     await A.waitForTimeout(8000);
-    const after = await Promise.all([A, B].map((P) => P.evaluate(() => { const d = document.querySelector('#debrief .db-pt'); return { uses: G.log.pt ? G.log.pt.uses.length : 0, drops: G.log.pt ? G.log.pt.drops.map((x) => x.n).join() : '', combat: !!(G.log.pt && G.log.pt.combat), shown: !!d && !d.hidden && !document.getElementById('debrief').hidden, text: d ? d.textContent : '' }; })));
-    ok(before.every((n) => n === 0) && srvPt.uses.length >= 3 && after.every((x) => x.uses === srvPt.uses.length && x.drops === srvPt.drops.map((d) => d.n).join() && x.shown && /Drops: .*22 at/.test(x.text)),
-      `${tag}: the playtest record (${srvPt.uses.length} power uses: ${srvPt.uses.map((u) => u.key).join(', ')}; drops ${srvPt.drops.map((d) => d.n).join(', ')}) reaches both phones only at the end (before: ${before.join('/')}) and both debriefs show it ${JSON.stringify(after.map((x) => x.text.slice(0, 200)))}`);
+    const after = await Promise.all([A, B].map((P) => P.evaluate(() => { const d = document.querySelector('#debrief .db-pt'); return { pt: !!G.log.pt, shown: !!d && !d.hidden }; })));
+    ok(srvPt === 'null' && after.every((x) => !x.pt && !x.shown), `${tag}: no playtest record on the server or either phone, none in either debrief (${srvPt.slice(0, 40)} ${JSON.stringify(after)})`);
     ok(!A.errs.length && !B.errs.length, `${tag}: no page errors${A.errs.length + B.errs.length ? ' ' + JSON.stringify([...A.errs, ...B.errs].slice(0, 2)) : ''}`);
     await close(A, B);
   }

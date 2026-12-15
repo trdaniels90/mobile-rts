@@ -235,8 +235,22 @@ const paraNodeDesc = () => { const a = GEN_DROPS[genDropRule()]; return `Bigger 
 // used (a power from a rank-3 choice the side bought: the basic drop, free with the Airfield, does not count) and first capstone (rank 5)
 // used, every power use, and each Refinery destroyed with a drop's soldiers in it (the killing blow, or a drop soldier hit it in the 20 s
 // before). The debrief's Scorecard shows it; the match report carries it (stats.pt).
+// Private only (owner's list, 2026-12-15: "remove this from the normal player-facing post-match screen"): kept in the diagnostics
+// build (DIAG.on), the private PC test app (RH_BUILD.private) and a developer's own copy with ?playtest=1. Everywhere else nothing is
+// recorded, so public matches do none of this work and their debrief has no Playtest record. (The game server never records it.)
+let PT_ON = null;
+function ptOn() {
+  if (PT_ON !== null) return PT_ON;
+  PT_ON = false;
+  try {
+    if (typeof DIAG !== 'undefined' && DIAG.on) PT_ON = true;
+    else if (typeof window !== 'undefined' && window.RH_BUILD && window.RH_BUILD.private) PT_ON = true;
+    else if (typeof location !== 'undefined' && (location.protocol === 'file:' || /^(localhost|127\.\d+\.\d+\.\d+)$/.test(location.hostname)) && /[?&]playtest=1/.test(location.search)) PT_ON = true;
+  } catch (_) {}
+  return PT_ON;
+}
 function ptRec() {
-  if (!G || !G.log) return null;
+  if (!G || !G.log || (!G.log.pt && !ptOn())) return null;
   return G.log.pt || (G.log.pt = { pace: G.pace || 'control', drop: G.drop || '32', map: G.mapId || null, sides: G.teams.map((t) => t.faction),
     combat: null, first: G.teams.map(() => ({ r3: null, cap: null })), uses: [], drops: [], refineries: [], strikes: [] });
 }
