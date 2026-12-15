@@ -752,7 +752,7 @@ function tpackV11Bridge(b) {
       for (const m of seq) {
         const info = R[m], [X, Y] = wv(u, off);
         const x0 = X - info.ox * S, y0 = Y - info.oy * S;
-        mods.push({ m, info, x0, y0, li }); minX = Math.min(minX, x0); minY = Math.min(minY, y0); maxX = Math.max(maxX, x0 + info.w * S); maxY = Math.max(maxY, y0 + info.h * S);
+        mods.push({ m, info, x0, y0, li, u }); minX = Math.min(minX, x0); minY = Math.min(minY, y0); maxX = Math.max(maxX, x0 + info.w * S); maxY = Math.max(maxY, y0 + info.h * S);
         u += info.len;
       }
     }
@@ -788,7 +788,62 @@ function tpackV11Bridge(b) {
         strips.push({ kind: 'brail', x: kx, y: ky, sp: { img: c, ox: minX + c0 / K, oy: minY }, at });
       }
     }
-    sp = { under: { img: under, ox: minX, oy: minY }, strips, at, seq };
+    // (contributor's change by JGFortanelli: the bridge destroyed (a span down, world.js breakSpan): a stub of deck left at
+    // each end, broken off on a ragged line across it, and slabs of deck and parapet lying tilted in the water between, half
+    // under it. Made the first time it is wanted; ui.js draws it in place of the bridge.)
+    let ruinPic = null;
+    const ruin = () => {
+      if (ruinPic) return ruinPic;
+      const r = rng(Math.round(b.a.x * 31 + b.a.y * 17 + b.b.x * 7 + b.b.y));
+      const c = mkCanvas(cw, ch), stubs = mkCanvas(cw, ch); let g = stubs.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+      const full = layer(V11B_SHADOW_FIRST ? ['shadow', 'supports', 'deck', 'railfar', 'railnear'] : ['supports', 'shadow', 'deck', 'railfar', 'railnear']);
+      const P = (uu, vv) => { const [X, Y] = wv(uu, vv); return [(X - minX) * K, (Y - minY) * K]; };
+      const v0 = offs[0] - W / 2 - 4, v1 = offs[offs.length - 1] + W / 2 + 4;
+      // The stubs: each end up to a ragged edge (cut in the ground plane, the clip raised to take in the parapets above it).
+      const reaches = [];
+      for (const end of [0, 1]) {
+        const reach = CELL * 0.5 + total * (0.1 + r() * 0.08), edge = [];
+        for (let vv = v0; vv <= v1 + 0.1; vv += 5) edge.push([vv, reach + (r() - 0.5) * CELL * 0.9]);
+        const U = (uu) => (end ? total - uu : uu); reaches.push(reach + CELL * 0.5);
+        g.save(); g.beginPath();
+        for (let lift = 0; lift <= 16 * K; lift += 2 * K) {
+          const pts = [P(U(-CELL), v0), ...edge.map(([vv, uu]) => P(U(uu), vv)), P(U(-CELL), v1)];
+          g.moveTo(pts[0][0], pts[0][1] - lift); for (const q of pts.slice(1)) g.lineTo(q[0], q[1] - lift); g.closePath();
+        }
+        g.clip('nonzero'); g.drawImage(full, 0, 0); g.restore();   // (on its own canvas: the wreckage goes under the stubs)
+        // A dark broken edge of rubble along the break.
+        g.fillStyle = 'rgba(40, 38, 36, 0.6)';
+        for (const [vv, uu] of edge) if (r() < 0.6) { const q = P(U(uu), vv); g.fillRect(q[0] - K, q[1] - 2 * K, (1 + r() * 2) * K, (1 + r() * 2) * K); }
+      }
+      // Wreckage in the water: pieces of the deck's middle modules (and of its parapets), each a broken part of one, tilted,
+      // sunk to the water's level and half under it.
+      g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+      const mids = mods.filter((q) => q.u > reaches[0] && q.u + q.info.len < total - reaches[1]);
+      const nPieces = Math.max(4, Math.round(total / CELL * offs.length * 0.45));
+      for (let i = 0; i < nPieces && mids.length; i++) {
+        const q = mids[(r() * mids.length) | 0], rail = i % 3 === 2, part = q.info.parts[rail ? (r() < 0.5 ? 'railfar' : 'railnear') : 'deck'];
+        if (!part) continue;
+        const [sx, sy, w, h, dx, dy] = part, fw = w * (rail ? 0.5 + r() * 0.4 : 0.35 + r() * 0.35), fh = h * (rail ? 0.9 : 0.35 + r() * 0.35);
+        const fx = sx + r() * (w - fw), fy = sy + r() * (h - fh);
+        const pw = Math.ceil(fw * S * K) + 4, ph = Math.ceil(fh * S * K) + 4, pc = mkCanvas(pw, ph), pg = pc.getContext('2d');
+        pg.filter = 'brightness(0.8)'; pg.drawImage(q.info.sheet === 'ends' ? V11B.imgEnds[run] : img, fx, fy, fw, fh, 2, 2, fw * S * K, fh * S * K);
+        // (the water over its lower side)
+        pg.filter = 'none'; pg.globalCompositeOperation = 'source-atop';
+        const wg = pg.createLinearGradient(0, ph * 0.3, 0, ph); wg.addColorStop(0, 'rgba(30, 52, 84, 0)'); wg.addColorStop(0.6, 'rgba(30, 52, 84, 0.35)'); wg.addColorStop(1, 'rgba(28, 50, 82, 0.85)');
+        pg.fillStyle = wg; pg.fillRect(0, 0, pw, ph);
+        // where: under where it was, along the bridge and across it, dropped from the deck's height to the water
+        const cx = (q.x0 + (dx + (fx - sx) + fw / 2) * S - minX) * K, cy = (q.y0 + (dy + (fy - sy) + fh / 2) * S - minY) * K + (14 + r() * 8) * K;
+        g.save(); g.translate(cx + (r() - 0.5) * 14 * K, cy); g.rotate((r() - 0.5) * (rail ? 0.9 : 0.5));
+        g.drawImage(pc, -pw / 2, -ph / 2);
+        g.fillStyle = 'rgba(225, 235, 245, 0.6)';   // (foam where it meets the water)
+        for (let k = 0; k < 6; k++) g.fillRect(-pw / 2 + r() * pw, ph * (0.05 + r() * 0.3), 1.5 * K, 1 * K);
+        g.restore();
+      }
+      g.drawImage(stubs, 0, 0);
+      c._k = K;
+      return (ruinPic = { img: c, ox: minX, oy: minY });
+    };
+    sp = { under: { img: under, ox: minX, oy: minY }, strips, at, seq, ruin };
     v11bStats.built++; v11bStats.bytes += (cw * ch * 4) * 2; v11bStats.ms += performance.now() - t0;
   }
   v11bCache.set(b, sp);
