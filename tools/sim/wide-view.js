@@ -200,6 +200,9 @@ const look = (p, wx, wy, z) => p.evaluate(({ wx, wy, z }) => { const cam = __ps.
     await p.evaluate(() => { G.paused = false; for (const t of G.teams) t.isAI = true; clockFix = 0; for (let i = 0; i < 30 * 60 * 6; i++) __ps.update(1 / 30); clockFix = null; for (const f of G.fog) f.fill(1); G.seen = G.fog[G.me]; G.shroudDirty = true; });
     const at = await p.evaluate(() => { const b = G.entities.find((e) => e.alive && e.kind === 'bld' && e.team === G.me); return [b.x + 80, b.y]; });
     const clip = { x: 400, y: 240, width: 1280, height: 720 };
+    // (the battle paused and the pointer in the middle of the field: only the camera moves, by the same small step each frame;
+    // a pointer left at the window's corner edge-scrolls, and a running battle moves between slow software frames)
+    await p.evaluate(() => { G.paused = true; }); { const m = await mid(p); await p.mouse.move(m.x, m.y); }
     for (const [k, f] of [['old-widest', 1], ['25', 1 / 1.25], ['35', 1 / 1.35]]) {
       const dir = path.join(out, 'pan-' + k); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir);
       await look(p, at[0], at[1], 2 * f); await frames(p, 4);
