@@ -212,7 +212,7 @@ const look = (p, wx, wy, z) => p.evaluate(({ wx, wy, z }) => { const cam = __ps.
       fs.rmSync(dir, { recursive: true, force: true });
     }
     execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', path.join(out, 'pan-old-widest.mp4'), '-i', path.join(out, 'pan-25.mp4'), '-i', path.join(out, 'pan-35.mp4'), '-filter_complex',
-      '[0]scale=960:-2,drawtext=text=old widest z 2.00:x=10:y=10:fontsize=28:fontcolor=yellow:box=1:boxcolor=black[a];[1]scale=960:-2,drawtext=text=25%% farther z 1.60:x=10:y=10:fontsize=28:fontcolor=yellow:box=1:boxcolor=black[b2];[2]scale=960:-2,drawtext=text=35%% farther z 1.48:x=10:y=10:fontsize=28:fontcolor=yellow:box=1:boxcolor=black[c];[a][b2][c]vstack=inputs=3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', path.join(out, 'pan-compare.mp4')]);
+      '[0]scale=960:-2,drawtext=text=old widest z 2.00:x=10:y=10:fontsize=28:fontcolor=yellow:box=1:boxcolor=black[a];[1]scale=960:-2,drawtext=text=25 pct farther z 1.60:x=10:y=10:fontsize=28:fontcolor=yellow:box=1:boxcolor=black[b2];[2]scale=960:-2,drawtext=text=35 pct farther z 1.48:x=10:y=10:fontsize=28:fontcolor=yellow:box=1:boxcolor=black[c];[a][b2][c]vstack=inputs=3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', path.join(out, 'pan-compare.mp4')]);
     // wheel zoom through every stop and back, as the mouse does it (each notch held for 12 frames)
     const dir = path.join(out, 'wheel'); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir);
     await look(p, at[0], at[1], 8 / 3); await frames(p, 3); let n = 0; const m = await mid(p); await p.mouse.move(m.x, m.y);
