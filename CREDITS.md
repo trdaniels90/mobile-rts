@@ -64,6 +64,10 @@ Loaded from Google Fonts under the [SIL Open Font License 1.1](https://openfontl
 concept image supplied by JGFortanelli. It uses Red Horizon’s existing Copper Bluffs terrain art.
 The reference image is not included in the game.
 
+The steel bridge on Twin Lakes, Rivergate City and Berlin (`pics/bridge-steel-*`) is an original Blender model
+(`tools/blender/bridge-steel.py`, contributed by JGFortanelli with Claude), built on the owner's V11 bridge script and following
+the owner's concept picture. The concept picture is not included in the game.
+
 The layout of "Three Crossings" is traced from a pixel map design supplied by the owner
 (`maps/designs/river.png`) with `tools/map-from-image.py`.
 

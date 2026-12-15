@@ -6479,3 +6479,20 @@ over HTTP for Copper Bay only. The ground bake passed mapExtra(id) to groundPain
 existing TPACK_CLIFF_V4 colour band on the V5 heights for both resolutions and used groundKey(G, true). The
 stock bakers alone omit those texture steps. Check `node tools/sim/terrain-bakes.js <repo> copperbay` and
 inspect the ramps and shore in Explore Map after any rebake.
+
+## Steel bridges on Twin Lakes, Rivergate City and Berlin (contributor's change by JGFortanelli, branch `friend/maps-bluffs-reskin`, looks only, not released)
+
+- **Art:** the maps' wide bridges use the V11 modular bridge (`MAPS.<id>.bridgeV11`) with their own artwork, `bridgeArt: 'bridge-steel'`
+  (tpack.js loads `tpack/<bridgeArt>.json` and `pics/<bridgeArt>-{x,y}(-ends).webp`; maps without it keep `bridge-v11r4`, so Copper
+  Bluffs is unchanged). The artwork follows the owner's "target reference" concept from the revision 1-3 sheet: silver guard rails
+  (a sill girder, two rails and two top tubes on posts), a steel Warren-truss side girder, steel trestles on concrete footings, a
+  lighter worn asphalt with the centre line only. Made by `tools/blender/bridge-steel.py` (the owner's `bridge-v11r4.py` with new
+  parts and materials; `python bridge-steel.py <out> 64`, pip `bpy`), packed with the owner's `tools/pics/pack-bridge-v11.py` as
+  `bridge-steel`.
+- **Wide bridges** (wider than the art's 81.6 px): two copies side by side as one road, no parapets down the middle, each deck cut
+  `CURB` (10 px) at the middle line; each end's pale apron trimmed (`TRIM` 14 px) so the road runs onto the land (owner: "looks like
+  the road is blocked off").
+- **Destroyed span:** `ruin()` keeps a ragged stub at each end and drops broken pieces of the deck and rails into the gap; with the
+  steel art the trestle columns stand broken in the water and the guard rails hang bent from each stub into it. art.js `spanRuin`
+  is skipped where the V11 bridge is drawn.
+- **Ships under a deck** are drawn before the bridge (ui.js `shipsUnder`): the GL list order decides, so they were drawn over it.

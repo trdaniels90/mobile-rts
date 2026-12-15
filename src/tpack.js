@@ -701,21 +701,28 @@ const V11B_NAME = /[?&]v11bridge2=0\b/.test(V11B_Q) ? 'bridge-v11' : /[?&]v11bri
   : /[?&]v11bridge4=0\b/.test(V11B_Q) ? 'bridge-v11r3' : 'bridge-v11r4';
 const V11B_SHADOW_FIRST = V11B_NAME === 'bridge-v11r3' || V11B_NAME === 'bridge-v11r4';   // (the shadow under the supports: it darkens the water, not the piers)
 const v11bCache = new WeakMap();
+// (contributor's change by JGFortanelli: a map's own bridge artwork, MAPS `bridgeArt` (the steel-rail bridge on the reskinned
+// maps, tools/blender/bridge-steel.py); the loaded artwork remembers its name, so a battle on another map loads its own.)
+const v11bName = (id) => (MAPS[validMap(id)] && MAPS[validMap(id)].bridgeArt) || V11B_NAME;
+let V11B_PN = null;
+const v11bOk = () => !!V11B && !!G && V11B.name === v11bName(G.mapId);
 function tpackV11BridgeLoad(g) {   // (g: the battle's world, for which runs its bridges need: one sheet each, about 4 MB decoded)
-  if (V11B_P) return V11B_P;
-  const sheet = (r) => fetch('pics/' + V11B_NAME + '-' + r + '.webp').then((x) => (x.ok ? x.blob() : Promise.reject(new Error('bridge-v11')))).then((b) => createImageBitmap(b));
+  const NM = v11bName((g || (typeof G !== 'undefined' && G) || {}).mapId);
+  if (V11B_P && V11B_PN === NM) return V11B_P;
+  V11B = null; V11B_FAIL = false; V11B_PN = NM;
+  const sheet = (r) => fetch('pics/' + NM + '-' + r + '.webp').then((x) => (x.ok ? x.blob() : Promise.reject(new Error('bridge-v11')))).then((b) => createImageBitmap(b));
   const W0 = g || (typeof G !== 'undefined' && G) || {}, runs = [...new Set((W0.bridges || []).map((b) => (Math.abs(b.a.y - b.b.y) < 0.5 ? 'x' : 'y')))];
-  return (V11B_P = fetch('tpack/' + V11B_NAME + '.json').then((r) => r.json())
+  return (V11B_P = fetch('tpack/' + NM + '.json').then((r) => r.json())
     .then((t) => {
       // (revision 4: a run's END variants are in a sheet of their own, fetched only if a bridge on this map needs one)
       const endsFor = new Set((W0.bridges || []).filter((b) => { const ax = Math.abs(b.a.y - b.b.y) < 0.5, n = Math.round((ax ? Math.abs(b.b.x - b.a.x) : Math.abs(b.b.y - b.a.y)) / CELL), ph = (36 + CELL * (n - 2)) % 96, R = t.runs[ax ? 'x' : 'y'];
         return ph !== 12 && R && R['end-p' + ph]; }).map((b) => (Math.abs(b.a.y - b.b.y) < 0.5 ? 'x' : 'y')));
       return Promise.all([...runs.map((r) => sheet(r).then((im) => ['m', r, im])), ...[...endsFor].map((r) => sheet(r + '-ends').then((im) => ['e', r, im]))])
-        .then((l) => { V11B = { t, img: {}, imgEnds: {} }; for (const [k, r, im] of l) (k === 'm' ? V11B.img : V11B.imgEnds)[r] = im; return V11B; });
+        .then((l) => { if (V11B_PN !== NM) return null; V11B = { t, img: {}, imgEnds: {}, name: NM }; for (const [k, r, im] of l) (k === 'm' ? V11B.img : V11B.imgEnds)[r] = im; return V11B; });
     })
-    .catch(() => { V11B_FAIL = true; return null; }));
+    .catch(() => { if (V11B_PN === NM) V11B_FAIL = true; return null; }));
 }
-const tpackV11BridgeReady = () => !(typeof G !== 'undefined' && G && tpackV11BridgeFor(G.mapId)) || !!V11B || V11B_FAIL;
+const tpackV11BridgeReady = () => !(typeof G !== 'undefined' && G && tpackV11BridgeFor(G.mapId)) || v11bOk() || V11B_FAIL;
 // The modules of a bridge n cells long: START, n - 2 middles (MID, MID-P alternating; variants 1, 1, 2, 2, ...), END.
 function tpackV11BridgeSeq(n) {
   const s = ['start'];
@@ -724,7 +731,7 @@ function tpackV11BridgeSeq(n) {
 }
 const v11bStats = { built: 0, bytes: 0, ms: 0 };
 function tpackV11Bridge(b) {
-  if (!V11B) { if (!V11B_FAIL) tpackV11BridgeLoad(G); return null; }
+  if (!v11bOk()) { if (!V11B_FAIL || V11B_PN !== v11bName(G.mapId)) tpackV11BridgeLoad(G); return null; }
   let sp = v11bCache.get(b);
   if (sp !== undefined) return sp;
   const t0 = performance.now();
@@ -818,11 +825,11 @@ function tpackV11Bridge(b) {
       const P = (uu, vv) => { const [X, Y] = wv(uu, vv); return [(X - minX) * K, (Y - minY) * K]; };
       const v0 = offs[0] - W / 2 - 4, v1 = offs[offs.length - 1] + W / 2 + 4;
       // The stubs: each end up to a ragged edge (cut in the ground plane, the clip raised to take in the parapets above it).
-      const reaches = [];
+      const reaches = [], edges = [];
       for (const end of [0, 1]) {
         const reach = CELL * 0.5 + total * (0.1 + r() * 0.08), edge = [];
         for (let vv = v0; vv <= v1 + 0.1; vv += 5) edge.push([vv, reach + (r() - 0.5) * CELL * 0.9]);
-        const U = (uu) => (end ? total - uu : uu); reaches.push(reach + CELL * 0.5);
+        const U = (uu) => (end ? total - uu : uu); reaches.push(reach + CELL * 0.5); edges.push(edge);
         g.save(); g.beginPath();
         for (let lift = 0; lift <= 16 * K; lift += 2 * K) {
           const pts = [P(U(-CELL), v0), ...edge.map(([vv, uu]) => P(U(uu), vv)), P(U(-CELL), v1)];
@@ -837,6 +844,22 @@ function tpackV11Bridge(b) {
       // sunk to the water's level and half under it.
       g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
       const mids = mods.filter((q) => q.u > reaches[0] && q.u + q.info.len < total - reaches[1]);
+      // (contributor's change by JGFortanelli: the steel bridge's wreck (Twin Lakes, Rivergate City, Berlin): its trestles stay
+      // standing in the gap, and the guard rails hang from each broken end down into the water, bent)
+      const steel = /steel/.test(V11B.name || '');
+      if (steel) {
+        for (const q of mids) {   // (each trestle's four columns, broken off a little under the deck's height)
+          if (!q.m.startsWith('midp')) continue;
+          const pu = q.u + q.info.len / 2, off = offs[q.li];
+          for (const dv of [-W / 2 + 3, -W / 2 + 14, W / 2 - 14, W / 2 - 3]) {
+            const [X, Y] = P(pu, off + dv), top = Y + (2 + r() * 4) * K, bot = Y + 9 * K, hw = 1.3 * K;
+            g.fillStyle = 'rgb(160, 166, 172)'; g.fillRect(X - hw, top, hw, bot - top);
+            g.fillStyle = 'rgb(92, 96, 102)'; g.fillRect(X, top + 0.5 * K, hw, bot - top - 0.5 * K);
+            g.fillStyle = 'rgb(60, 62, 66)'; g.beginPath(); g.moveTo(X - hw, top); g.lineTo(X - hw * 0.3, top - (1 + r()) * K); g.lineTo(X + hw, top + 0.6 * K); g.closePath(); g.fill();   // (the torn top)
+            g.fillStyle = 'rgba(225, 235, 245, 0.65)'; g.fillRect(X - hw * 1.6, bot - 0.4 * K, hw * 3.2, 0.8 * K);
+          }
+        }
+      }
       const nPieces = Math.max(4, Math.round(total / CELL * offs.length * 0.45));
       for (let i = 0; i < nPieces && mids.length; i++) {
         const q = mids[(r() * mids.length) | 0], rail = i % 3 === 2, part = q.info.parts[rail ? (r() < 0.5 ? 'railfar' : 'railnear') : 'deck'];
@@ -858,6 +881,24 @@ function tpackV11Bridge(b) {
         g.restore();
       }
       g.drawImage(stubs, 0, 0);
+      if (steel) for (const [end, edge] of edges.entries()) {   // (the bent rails, over the stubs: they hang from their ends)
+        const U = (uu) => (end ? total - uu : uu);
+        for (const vv of [offs[0] - W / 2 + 1.8, offs[offs.length - 1] + W / 2 - 1.8]) {
+          const eu = edge.reduce((best, e) => (Math.abs(e[0] - vv) < Math.abs(best[0] - vv) ? e : best))[1] - 1;
+          const len = 14 + r() * 10, sag = (r() - 0.5) * 6, pts = [];
+          for (let t = 0; t <= 1.001; t += 0.125) {   // (from the rail's height at the break, out over the gap and down under the water)
+            const [X, Y] = P(U(eu + len * t), vv + sag * t * t);
+            pts.push([X, Y - 7 * K + (Math.pow(t, 2.2) * 19 + (t > 0.4 ? r() * 1.5 : 0)) * K]);
+          }
+          for (const [col, wd, oy] of [['rgba(52, 54, 58, 0.9)', 2.6, 0.8], ['rgb(178, 184, 190)', 1.6, 0], ['rgba(235, 240, 245, 0.8)', 0.6, -0.5]]) {
+            g.strokeStyle = col; g.lineWidth = wd * K; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath();
+            pts.forEach(([X, Y], k) => (k ? g.lineTo(X, Y + oy * K) : g.moveTo(X, Y + oy * K))); g.stroke();
+          }
+          const [fx, fy] = pts[pts.length - 2];   // (foam where it goes in)
+          g.fillStyle = 'rgba(225, 235, 245, 0.7)';
+          for (let k = 0; k < 5; k++) g.fillRect(fx - 3 * K + r() * 6 * K, fy + r() * 1.5 * K, 1.5 * K, 0.8 * K);
+        }
+      }
       c._k = K;
       return (ruinPic = { img: c, ox: minX, oy: minY });
     };
