@@ -736,9 +736,10 @@ function tpackV11Bridge(b) {
   if ((alongX || alongY) && img && R && n >= 2 && Math.abs(n * CELL - L) < 0.5 && b.w > 80.6) {
     const a0 = alongX ? (b.a.x < b.b.x ? b.a : b.b) : (b.a.y < b.b.y ? b.a : b.b), E = CELL * 0.5, W = 81.6;
     // (contributor's change by JGFortanelli: a bridge wider than the artwork (Twin Lakes, Rivergate City, Berlin) is two of
-    // them side by side, each whole with both parapets, meeting in the middle; offs: each one's centre across the bridge, far
-    // to near)
-    const offs = b.w > W + 1 ? [-W / 2, W / 2] : [0];
+    // them side by side as one road: no parapets down the middle, and each deck overlaps the other by its curb and is cut at
+    // the middle line, so the asphalt runs on across; offs: each one's centre across the bridge, far to near)
+    const CURB = 10;   // (world px of each deck's inner side cut away: its curb, with the edge's dark line)
+    const offs = b.w > W + 1 ? [-(W / 2 - CURB), W / 2 - CURB] : [0];
     const at = alongX ? { x: a0.x - E, y: a0.y } : { x: a0.x, y: a0.y - E };   // (the START module's origin: the outer end of its slab)
     const S = 1 / T.scale, K = 2, wv = (u, v) => (alongX ? toView(u, v) : toView(v, u));   // (view px from `at`, zoom 1)
     const seq = tpackV11BridgeSeq(n), mods = [];
@@ -757,21 +758,33 @@ function tpackV11Bridge(b) {
       }
     }
     const cw = Math.ceil((maxX - minX) * K), ch = Math.ceil((maxY - minY) * K);
-    const layer = (lays, lane) => {   // (lane: that one's parts alone; else every one's, far to near)
+    const layer = (lays, lane) => {   // (lane: that one's parts alone; else both, far to near)
       const c = mkCanvas(cw, ch), g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-      for (const [li] of offs.entries()) if (lane === undefined || lane === li) for (const L2 of lays) for (const q of mods) {
+      const P0 = (uu, vv) => { const [X, Y] = wv(uu, vv); return [(X - minX) * K, (Y - minY) * K]; };
+      for (const L2 of lays) for (const [li] of offs.entries()) if (lane === undefined || lane === li) {   // (layer by layer: neither's supports or shadow over the other's deck)
+        // (two side by side: the far one's near parapet and the near one's far parapet left out, each deck cut at the middle)
+        if (offs.length > 1 && ((L2 === 'railnear' && li === 0) || (L2 === 'railfar' && li > 0))) continue;
+        const cut = offs.length > 1 && L2 === 'deck';
+        if (cut) {
+          const [va, vb] = li === 0 ? [-999, 0] : [0, 999], q4 = [P0(-999, va), P0(u + 999, va), P0(u + 999, vb), P0(-999, vb)];
+          g.save(); g.beginPath(); g.moveTo(...q4[0]); for (const q of q4.slice(1)) g.lineTo(...q); g.closePath(); g.clip();
+        }
+        for (const q of mods) {
         const pt = q.info.parts[L2]; if (!pt || q.li !== li) continue;
         const [sx, sy, w, h, dx, dy] = pt;
         g.drawImage(q.info.sheet === 'ends' ? V11B.imgEnds[run] : img, sx, sy, w, h, (q.x0 + dx * S - minX) * K, (q.y0 + dy * S - minY) * K, w * S * K, h * S * K);
+        }
+        if (cut) g.restore();
       }
       c._k = K; return c;
     };
     // (revision 3: the shadow under the supports, so it darkens the water and not the piers' lit faces; it covers them all at
     // about 44%)
     const under = layer(V11B_SHADOW_FIRST ? ['shadow', 'supports', 'deck', 'railfar'] : ['supports', 'shadow', 'deck', 'railfar']);
-    // Each one's near parapet in strips 6 world px long, cut on the screen's columns along its near edge (v = off + W/2 - 1).
+    // The near parapet in strips 6 world px long, cut on the screen's columns along its near edge (v = off + W/2 - 1).
     const strips = [], STEP = 6, total = u;
     for (const [li, off] of offs.entries()) {
+      if (li < offs.length - 1) continue;   // (side by side: only the near one's)
       const near = layer(['railnear'], li), colAt = (uu) => (wv(uu, off + W / 2 - 1)[0] - minX) * K;
       for (let s0 = 0; s0 < total; s0 += STEP) {
         const s1 = Math.min(total, s0 + STEP);
