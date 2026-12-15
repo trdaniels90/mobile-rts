@@ -768,9 +768,10 @@ function tpackV11Bridge(b) {
     // pale apron is trimmed off the deck, TRIM world px in from the end, so no slab lies across the road where it meets the land)
     // (the steel art keeps its pale paved slab, as the owner's concept, and lays more of it on the land past each end, fading into
     // the ground: APRON world px out, ragged)
-    const steelArt = /steel/.test(V11B.name || ''), APRON = steelArt && offs.length > 1 ? 34 : 0;
+    const steelArt = /steel/.test(V11B.name || ''), noApron = MAPS[validMap(G.mapId)] && MAPS[validMap(G.mapId)].bridgeApron === false;
+    const APRON = steelArt && offs.length > 1 && !noApron ? 34 : 0, FADE = steelArt && offs.length > 1 && noApron ? 12 : 0;
     const TRIM = offs.length > 1 ? 14 : 0;   // (steel: the apron below takes the slab's place, flat, so the end has no step)
-    if (APRON) for (const uu of [-APRON, u + APRON]) for (const vv of [offs[0] - W / 2 - 6, offs[offs.length - 1] + W / 2 + 6]) {
+    if (APRON || FADE) for (const uu of [-(APRON || FADE), u + (APRON || FADE)]) for (const vv of [offs[0] - W / 2 - 6, offs[offs.length - 1] + W / 2 + 6]) {
       const [X, Y] = wv(uu, vv); minX = Math.min(minX, X); minY = Math.min(minY, Y); maxX = Math.max(maxX, X); maxY = Math.max(maxY, Y);
     }
     const cw = Math.ceil((maxX - minX) * K), ch = Math.ceil((maxY - minY) * K);
@@ -819,6 +820,31 @@ function tpackV11Bridge(b) {
         }
         if (cut) g.restore();
         if (trimL) g.restore();
+        if (FADE && lane === undefined && L2 === 'deck' && li === offs.length - 1) {   // (no approach: the asphalt runs on past each end, over the
+          // trimmed slab, and fades out into the ground under it, ragged; a MID module's deck drawn again there)
+          const r = rng(Math.round(b.a.x * 7 + b.a.y * 11 + b.b.x * 13 + b.b.y * 3)), total = u, mi = R.mid1, t = mkCanvas(cw, ch), tg = t.getContext('2d');
+          tg.imageSmoothingEnabled = true; tg.imageSmoothingQuality = 'high';
+          const poly = (gg, q4) => { gg.beginPath(); gg.moveTo(...q4[0]); for (const q of q4.slice(1)) gg.lineTo(...q); gg.closePath(); };
+          for (const end of [0, 1]) for (const [lj, off] of offs.entries()) {
+            const pt = mi && mi.parts.deck; if (!pt) continue;
+            const [sx, sy, w, h, dx, dy] = pt, at0 = end ? total - TRIM - 2 : TRIM + 2 - mi.len, [X, Y] = wv(at0, off), x0 = X - mi.ox * S, y0 = Y - mi.oy * S;
+            const ua = end ? total - TRIM - 1 : -FADE, ub = end ? total + FADE : TRIM + 1, [va, vb] = offs.length > 1 ? (lj === 0 ? [-999, 0] : [0, 999]) : [-999, 999];
+            tg.save(); poly(tg, [P0(ua, va), P0(ub, va), P0(ub, vb), P0(ua, vb)]); tg.clip();
+            tg.drawImage(img, sx, sy, w, h, (x0 + dx * S - minX) * K, (y0 + dy * S - minY) * K, w * S * K, h * S * K);
+            tg.restore();
+          }
+          tg.globalCompositeOperation = 'destination-out';
+          const v0a = offs[0] - W / 2 - 6, v1a = offs[offs.length - 1] + W / 2 + 6;
+          for (const end of [0, 1]) {
+            const U = (x) => (end ? total - x : x);
+            for (let v0 = v0a; v0 < v1a; v0 += 2) {
+              const v1 = Math.min(v1a, v0 + 2), inn = 2 + r() * 4, [ax, ay] = P0(U(-FADE), 0), [ix, iy] = P0(U(inn), 0), gr = tg.createLinearGradient(ax, ay, ix, iy);
+              gr.addColorStop(0, 'rgba(0, 0, 0, 1)'); gr.addColorStop(1, 'rgba(0, 0, 0, 0)');
+              tg.fillStyle = gr; poly(tg, [P0(U(-CELL), v0), P0(U(inn), v0), P0(U(inn), v1), P0(U(-CELL), v1)]); tg.fill();
+            }
+          }
+          g.drawImage(t, 0, 0);
+        }
       }
       c._k = K; return c;
     };
