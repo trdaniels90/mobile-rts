@@ -6492,8 +6492,9 @@ inspect the ramps and shore in Explore Map after any rebake.
 - **Wide bridges** (wider than the art's 81.6 px): two copies side by side as one road, no parapets down the middle, each deck cut
   `CURB` (10 px) at the middle line; each end's pale apron trimmed (`TRIM` 14 px) so the road runs onto the land (owner: "looks like
   the road is blocked off"). With the steel art the slab stays instead (the owner's concept, which Jamie pointed to: "it lightens up the road
-  into the land") and tpack.js `apron()` lays more pale paving `APRON` (34 px) out onto the land at each end, widening a little,
-  its outer edge ragged and fading into the ground, with faint joints and road dust. The art's own slab, its shadow and the abutment
+  into the land") and tpack.js `apron()` lays an approach `APRON` (34 px) out onto the land at each end, widening a little,
+  its outer edge ragged and fading into the ground; Jamie then asked for gravel and dirt like the maps' trails (tan, with ruts and
+  pale and grey stones) instead of pale paving. The art's own slab, its shadow and the abutment
   are trimmed (TRIM) so the paving lies flat against the asphalt: the shaded slab read as a step ("it still has the bump").
 - **Destroyed span:** `ruin()` keeps a ragged stub at each end and drops broken pieces of the deck and rails into the gap; with the
   steel art the trestle columns stand broken in the water and the guard rails hang bent from each stub into it. art.js `spanRuin`

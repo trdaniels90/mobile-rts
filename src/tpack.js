@@ -774,7 +774,7 @@ function tpackV11Bridge(b) {
       const [X, Y] = wv(uu, vv); minX = Math.min(minX, X); minY = Math.min(minY, Y); maxX = Math.max(maxX, X); maxY = Math.max(maxY, Y);
     }
     const cw = Math.ceil((maxX - minX) * K), ch = Math.ceil((maxY - minY) * K);
-    const apron = (g, P0) => {   // (pale worn concrete: slabs with joints, road dust, its outer edge broken up into the ground)
+    const apron = (g, P0) => {   // (Jamie: gravel and dirt like the maps' trails, its outer edge broken up into the ground)
       const r = rng(Math.round(b.a.x * 13 + b.a.y * 29 + b.b.x * 3 + b.b.y * 5)), total = u;
       const va = offs[0] - W / 2 + 1, vb = offs[offs.length - 1] + W / 2 - 1;
       for (const end of [0, 1]) {
@@ -785,20 +785,15 @@ function tpackV11Bridge(b) {
           const v1 = Math.min(vb, v0 + 2), out = APRON * (0.6 + r() * 0.4), sideK = (v) => (v < (va + vb) / 2 ? -1 : 1) * (Math.abs(v - (va + vb) / 2) / ((vb - va) / 2));
           const q4 = [P0(U(TRIM + 2), v0), P0(U(-out), v0 + sideK(v0) * fl(-out)), P0(U(-out), v1 + sideK(v1) * fl(-out)), P0(U(TRIM + 2), v1)];
           const [ox, oy] = P0(U(-out), 0), gr = g.createLinearGradient(ax, ay, ox, oy);
-          gr.addColorStop(0, 'rgb(178, 172, 158)'); gr.addColorStop(0.3, 'rgba(176, 170, 155, 0.95)'); gr.addColorStop(0.55, 'rgba(174, 166, 148, 0.85)'); gr.addColorStop(0.8, 'rgba(170, 156, 126, 0.45)'); gr.addColorStop(1, 'rgba(160, 138, 100, 0)');
+          gr.addColorStop(0, 'rgb(186, 156, 90)'); gr.addColorStop(0.3, 'rgba(190, 158, 88, 0.95)'); gr.addColorStop(0.55, 'rgba(186, 154, 82, 0.85)'); gr.addColorStop(0.8, 'rgba(180, 148, 76, 0.45)'); gr.addColorStop(1, 'rgba(172, 140, 70, 0)');
           g.fillStyle = gr; g.beginPath(); g.moveTo(...q4[0]); for (const q of q4.slice(1)) g.lineTo(...q); g.closePath(); g.fill();
         }
-        // joints across every 6 px and along the middle, faint and fading with it
-        g.lineWidth = 0.6 * K;
-        for (let x = 8; x > -APRON; x -= 6) {
-          const a = Math.max(0, 0.35 * (x + APRON) / (APRON + 8)); g.strokeStyle = `rgba(110, 104, 94, ${a})`;
-          g.beginPath(); g.moveTo(...P0(U(x), va + 2)); g.lineTo(...P0(U(x), vb - 2)); g.stroke();
-        }
         // dust and darker wear blotches
-        for (let k = 0; k < 220; k++) {
-          const x = 14 - r() * (APRON + 14), v = va + r() * (vb - va), [X, Y] = P0(U(x), v), fade = Math.min(1, (x + APRON) / APRON);
-          g.fillStyle = r() < 0.6 ? `rgba(150, 126, 90, ${0.35 * fade})` : `rgba(120, 114, 104, ${0.3 * fade})`;
-          g.fillRect(X, Y, (1 + r() * 3) * K, (0.6 + r() * 1.4) * K);
+        for (let k = 0; k < 520; k++) {   // (gravel and dirt, as the maps' trails: dark ruts and wear, pale and grey stones)
+          const x = TRIM + 2 - r() * (APRON + TRIM), v = va + r() * (vb - va), [X, Y] = P0(U(x), v), fade = Math.max(0, Math.min(1, (x + APRON * 0.85) / APRON)), t = r();
+          g.fillStyle = t < 0.4 ? `rgba(112, 88, 44, ${0.5 * fade})` : t < 0.6 ? `rgba(190, 162, 96, ${0.6 * fade})` : t < 0.8 ? `rgba(206, 194, 168, ${0.55 * fade})` : `rgba(132, 126, 116, ${0.55 * fade})`;
+          const big = t < 0.4 ? 1 + r() * 2.5 : 0.5 + r() * 0.8;
+          g.fillRect(X, Y, big * K, big * 0.6 * K);
         }
         void bx; void by;
       }
