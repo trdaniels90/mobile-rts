@@ -6521,3 +6521,10 @@ Taylor's pick after the zoom comparison: start 25% farther out than the old wide
   on A Bridge Too Far fast-forwarded to 18:00, the camera on the biggest army, the old widest, 25% and 35% in turns (5 s each, 4
   rounds). It records fps, 1% low, worst frame, frames over 50 ms, GPU ms, draw calls, quads, simulation ms a step, render scale and JS
   heap, then uploads them (`zoom-bench` event) and shows them in the panel.
+- **Software numbers (headless, no GPU: only the relative cost means anything):** same battle, camera and render scale 2.
+  1080p: old widest 2.88 fps, 451 calls, 9413 quads; 25%: 1.85 fps, 508, 10836; 35%: 1.60 fps, 524, 11106. 4K at 150%: old widest
+  1.48 fps, 415 calls, 5717 quads; 25%: 1.15 fps, 490, 6721; 35%: 1.00 fps, 521, 7148. Simulation ms a step does not change with zoom.
+  So 25% costs about 13-18% more draw calls and quads than today's widest, 35% about 18-25% more.
+- **Motion** (`wide-view.js motion`, 4K at 150%, the battle paused and the pointer mid-field): pan clips at the three zooms and a wheel
+  zoom through the stops. No stair-stepping, shimmer or soft frames seen at 1.6 or 1.48; the sidebar keeps its size. Software frames
+  take seconds each, so this shows the picture, not the smoothness: smoothness needs the hardware test.
