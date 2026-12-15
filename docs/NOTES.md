@@ -6468,3 +6468,31 @@ inspect the ramps and shore in Explore Map after any rebake.
   inside the dead zone). Before: lone Sandstorm 0 kills, mixed group 0 shots. After: both pass, no shot inside 150 px.
 - Pre-existing failures seen while testing (same on the code before): bluffs.js 3 (the Rebel squad crossing, an Ore Truck on start 2),
   research13.js 1 ("cannon only: the record says which test it was": the rack has been on for everyone since 2026-12-12).
+
+## PC camera zoom comparison (owner's list of 2026-12-15, item 10; measurement only, nothing in the game changed)
+
+- **What "current" is.** Taylor's match reports (RTX 5080, 2560 x 1440 CSS at DPR 1.5, so 3840 x 2160 at 150% scaling) show z 2 in every
+  minute of every PC match: the widest the PC allows (`zMin`, two wheel notches out, 2026-11-25). The game starts closer (z 2.67 at that
+  screen, z 3 at 1080p) and Taylor zooms all the way out. So "too close" means the widest zoom is too close.
+- **Why 15/25/35% cannot be picked today.** `snapIn` keeps a whole number of screen pixels per game pixel. At DPR 1.5, z 2 is 3 device
+  px; the next step out is 2 device px (z 1.33, 50% farther). With HD on, gl.js draws the scene into a frame of up to 4x and then scales
+  it to the screen, so a fractional zoom only resamples a detailed frame: in the 1:1 crops it is clean (no shimmer or stair-steps). The
+  snap was for the 1x art on phones; it need not apply on a PC with HD on.
+- **Measured** (`tools/sim/zoom-compare.js`, Hard 2 v 2 on A Bridge Too Far at 9:00, 300-425 units on the map). Cells on screen
+  (base / army scene):
+  | Zoom | z | 1080p (DPR 1) | 1440p (DPR 1) and Taylor's 4K at 150% | soldier tap radius | Medium Tank length |
+  |---|---|---|---|---|---|
+  | current | 2.00 | 1262 / 1383 | 2202 / 2078-2167 | 10 px | 48 px |
+  | 15% farther | 1.74 | 1642 / 1742 | 2800 / 2653-2761 | 8.7 px | 42 px |
+  | 25% farther | 1.60 | 1881 / 2032 | 3197 / 3093-3167 | 8 px | 38 px |
+  | 35% farther | 1.48 | 2146 / 2324 | 3654 / 3467-3667 | 7.4 px | 36 px |
+  (CSS px.) The zoom is in CSS pixels, so the view depends on Windows scaling as well as resolution: 1080p at 100% shows 60% of what
+  Taylor's screen shows at the same z. Software-rendered frame time grows about in step with the area (4K army: 567 → 750 → 850 →
+  967 ms median): drawing cost scales with what is on screen; the real cost on Taylor's GPU must be measured there (item 14).
+- **Against Red Alert 2** (geometry, not Taylor's screenshot, which is not in the repository): an RA2 cell is a 60 x 30 diamond (900 px²),
+  so RA2 shows about 715 cells at 1024 x 768, 2100 at 1920 x 1080 and 3800 at 2560 x 1440. Taylor's screen at z 2 already shows about as
+  much as RA2 at 1080p; 25-35% farther matches RA2 at about 1440p. The resolution of Taylor's RA2 screenshot decides which is "right".
+- **Readability.** At 35% farther infantry are about 18 device px tall on Taylor's 4K and still read as soldiers; at 1080p they become
+  specks, and the Rebels' teal is weak on green grass at any zoom. Sidebar and HUD do not change with the zoom (already independent).
+- **Proposal, awaiting Taylor:** on a computer with HD on, let the zoom take any value (no snap); start a battle at 25% farther than today's
+  widest (z 1.6) and let the wheel go out to 35% farther (z 1.48); zoom in unchanged (to 3.5). Maps unchanged until this is settled.
