@@ -1413,7 +1413,10 @@ void main() {
   function nrmPic(img) {
     const V = img._vox;
     if (!V || typeof renderVox !== 'function') return null;
-    const m = V.m || model(V.mkey, V.build), s = m.surf || (m.surf = surfaceOf(m)), opts = V.opts || {};
+    let m = V.m || (V.mw && V.mw.deref());   // (held weakly: a picture must not keep its model, art.js MODEL_CAP)
+    if (!m || !m.col) m = V.mkey ? model(V.mkey, V.build) : null;
+    if (!m || !m.col) return null;
+    const s = m.surf || (m.surf = surfaceOf(m)), opts = V.opts || {};
     let angle = V.angle;
     const scale = opts.scale || 1, SS = SUPER * scale;
     if (!opts.flat) angle += VIEW.rot;
@@ -1461,13 +1464,16 @@ void main() {
   // baked sprites' check hashes them), so its normal map can be worked out later; baked sprites get it when first asked for.
   if (typeof renderVox === 'function') {   // every voxel picture: its model, facing and options
     const origR = renderVox;
-    renderVox = function (m, angle, opts) { const out = origR(m, angle, opts); if (out && out.img && !(opts && opts.normal)) { out.img._vox = { m, angle, opts }; if (out.sh) out.sh._shade = true; } return out; };   // (_shade: a cast shadow, flat: no normal map)
+    renderVox = function (m, angle, opts) { const out = origR(m, angle, opts); if (out && out.img && !(opts && opts.normal)) { out.img._vox = typeof WeakRef === 'function' ? { mw: new WeakRef(m), angle, opts } : { m, angle, opts }; if (out.sh) out.sh._shade = true; } return out; };   // (_shade: a cast shadow, flat: no normal map)
   }
   if (typeof sprite === 'function') {
     const orig = sprite;
     sprite = function (mkey, build, angle, fkey, opts) {
       const s2 = orig(mkey, build, angle, fkey, opts);
-      if (s2 && s2.img && !s2.img._vox && !(s2.img._k > 1)) {   // (an HD picture not rendered here: its normals come baked, normals-hd/, or none)
+      if (s2 && s2.img && s2.img._vox && s2.img._vox.mw && !s2.img._vox.mkey) {   // (made just now from a model: how to build it again)
+        const flat = FLAT_PASS, k = (flat ? mkey + '~flat' : mkey) + '|' + fkey;
+        if (spriteCache2.get(k) === s2) Object.assign(s2.img._vox, { mkey: flat ? mkey + '~flat' : mkey, build });
+      } else if (s2 && s2.img && !s2.img._vox && !(s2.img._k > 1)) {   // (an HD picture not rendered here: its normals come baked, normals-hd/, or none)
         const flat = FLAT_PASS, k = (flat ? mkey + '~flat' : mkey) + '|' + fkey;
         if (spriteCache2.get(k) === s2) s2.img._vox = { mkey: flat ? mkey + '~flat' : mkey, build, angle, opts: flat ? Object.assign({}, opts, { flat: true }) : opts };
       }
