@@ -6784,3 +6784,15 @@ late battle of the zoom test, now repeatable to the bit.
   - Found on the way (not changed): water drawn past the map's edge (look.js `waterPastEdge`) goes onto the layer and is cut out
     at the next flush, with the depth set then; with `trk` on, the first kept group flushes it straight after the water, so the
     sea past the edge showed in one moment where round 4 showed brown stripes.
+- **Taylor's Compare builds, round 5 (2026-12-16, RTX 5080, full screen 2560x1440 at 150%; every window 3486x2127, WebGL
+  3486x2127, render scale 2, light held full; the saved battle; 5 builds twice each).** Round 4 (84e752a) against round 5
+  (7bbbc20), fps (1% low; p50/p95/p99; frames over 16.7 ms; drawing ms):
+  - old widest: 68.8 (40; 16.6/16.8/25; 7.3%; 10.05) to 78.3 (40.2; 16.6/16.7/24.9; 4.6%; 9.23) (runs 72/84: noisy);
+  - 15%: 57.7 (39.8; 16.7/25/25.1; 13%; 12.32) to 64.3 (40; 16.7/16.8/25; 8.2%; 11.05);
+  - 25% (z 1.60): 57.4 (39.8; 16.7/25/25.1; 14.2%; 13.65) to 59.8 (40; 16.7/16.8/25; 10.7%; 12.49);
+  - 35%: 54.3 (39.8; 16.7/25.1/25.1; 26.6%; 14.96) to 57.4 (39.8; 16.7/25/25.1; 15.8%; 13.77).
+  Almost all of it in the crags part (25%: 3.12 to 2.28 ms). Hand-over at 25%: gRes 0.89, gFill 0.85, gCall 0.51, gLit 0.35
+  (= gpu 2.62). Allocation 107 to 103 MB/s. Each switch off at 25% (drawing; crags; gCall), against round 5's 12.49; 2.28; 0.51:
+  `trk` 12.87; 2.64; 0.51 (35%: 14.32, 1% low 30: the clear gain); `fan` 12.25; 1.76; 0.54 (faster without it: with `fan`
+  the bridges have half the quads and so fail `IMP_AREA`, and are put in quad by quad again); `imp` 12.48; 2.35; 0.26 (no net
+  gain: its quads saved, but about 0.25 ms more in draw calls, the page's texture breaking runs of the white atlas).
