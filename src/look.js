@@ -172,7 +172,16 @@ function drawRamp(g, e, r, snow) {
     if (viewDepth(x - (r.xa + r.xb) / 2, 0) <= 0) continue;   // (only the side toward the camera shows)
     const [vx] = toView(x - (r.xa + r.xb) / 2, 0), lit = vx < 0 ? 0.92 : 0.62;
     g.fillStyle = `rgb(${base.map((v) => Math.round(v * lit)).join(',')})`;
-    const pts = side(x); g.beginPath(); g.moveTo(...pts[0]); for (const p of pts.slice(1)) g.lineTo(...p); g.closePath(); g.fill();
+    const pts = side(x);
+    if (g._shear && GLR.opt.found) {   // (recorded for WebGL: as N four-sided strips, each convex, not one 14-sided outline, which
+      // was a cut-out of the layer every frame and kept the footing from being kept: gl.js R.keep. Shared edges: no seams)
+      const M = pts.length / 2;
+      for (let i = 0; i < M - 1; i++) {
+        const a0 = pts[i], a1 = pts[i + 1], b1 = pts[pts.length - 2 - i], b0 = pts[pts.length - 1 - i];
+        if (Math.hypot(b0[0] - a0[0], b0[1] - a0[1]) < 0.01 && Math.hypot(b1[0] - a1[0], b1[1] - a1[1]) < 0.01) continue;
+        g.beginPath(); g.moveTo(a0[0], a0[1]); g.lineTo(a1[0], a1[1]); g.lineTo(b1[0], b1[1]); g.lineTo(b0[0], b0[1]); g.closePath(); g.fill();
+      }
+    } else { g.beginPath(); g.moveTo(...pts[0]); for (const p of pts.slice(1)) g.lineTo(...p); g.closePath(); g.fill(); }
   }
   // The deck: steel plate, a ridge across every 5 world px, yellow and black edges.
   const a = dn(r.xa, r.y0, 0), b = dn(r.xb, r.y0, 0), c = dn(r.xb, r.y1, L - r.Le), d = dn(r.xa, r.y1, L - r.Le);

@@ -6665,3 +6665,46 @@ late battle of the zoom test, now repeatable to the bit.
   drawing 17.1, simulation 1.9, outside JS 2.5-5 (the browser's work and collections). Drawing must come down by about 7 ms for
   60 fps with headroom. Parts at 25%, round 3: crags 2.4-3.1, trees 2.8, the hand-over 2.7, ground 2.1, buildings 1.6, effects 1.4,
   units 1.2, HUD 1.0. GPU 0.6 ms. Heap growth 77-100 MB/s (original 220-230).
+- **Round 4 (2026-12-16, not released; baseline round 3, 75e9616).** Taylor: trees, the hand-over, cliffs and ground; less work
+  redone every frame for scenery that does not change; each change measurable on its own. Each is a switch in gl.js `R.opt`:
+  - `tree` (a fix): round 1's tree fast path was never taken in the main view. The main list is drawn upright (`v.upright`, ui.js),
+    and `_shear` refused upright layers, so all ~1,040 trees on screen took the slow path (two transforms set a tree) in every
+    round: Taylor's trees stayed at 2.8 ms. The slow path sets upright aside for trees itself, so the test was dropped. Pictures: 33 px
+    beyond the noise.
+  - `found`: a structure's footing and ramp (look.js drawFoundation, drawRamp) are kept as quads (R.keep), owner an object per
+    structure (ui.js `FOUND_OWN`, a WeakMap: let go with the structure). Key (ui.js `foundKey`): its height, built or not (the ramp
+    shows once built), snow, its cell, and the ground's height at the footing's corners and along both sides of the ramp (a crater
+    dug beside it, world.js digCrater, changes the key, so it is drawn again). A new map is a new G with new structures; a
+    structure under the fog is not drawn (and its kept quads wait, unchanged). The ramp's side, one 14-sided outline and a cut-out
+    of the layer every frame (the last one left), is drawn as six four-sided strips when recorded for WebGL (each convex: quads;
+    shared edges, no seams; 2D unchanged). R.keep now also puts back the depth a drawing leaves set (drawRamp sets its own).
+  - `mat`: the recorder's `getTransform` hands back the matrix it keeps (`mCache`) instead of a new DOMMatrix from the canvas at
+    each onHill, blit, standAt and the like (thousands a frame). Read only: every hook replaces `mCache`, never changes it in place.
+    A plain `{a..f}`, so no DOMMatrix methods: the one user of `transformPoint` (art.js, the countdown) works it out itself.
+  - `am`: wrecks, bodies and stains (aftermath.js amDraw) drawn with onHill's lift added to the picture's corner, instead of a
+    closure, a transform read, moved and put back per item. The same quad.
+  - `aref`: a picture's place in an atlas kept on the picture (`img._ae`), read without a WeakMap once per quad (atlasFor); the atlas
+    page's generation still checked.
+  - `idx`: quads written as 4 corners (36 floats) with a fixed index buffer (two triangles each, 0 1 2, 1 3 2), not 6 corners (54
+    floats): a third less written and uploaded every frame. The same triangles in the same order.
+  Checked with `ab` at 25% and 35% (all six switches, the moment held): the battlefield the same (the overlay's fps text aside; 18 and
+  189 px of sub-pixel edges).
+- **Software, one switch at a time** (`frame-bench.js parts`: the moment held, base and candidate blocks of 8 frames alternated, 4
+  each; headless SwiftShader over HTTP, the ground fully painted first; drawing ms a frame at 25%; a part moves by up to about 1 ms
+  between blocks with nothing changed): `tree` trees 4.9 to 1.9; `found` buildings 7.7 to 4.0; `mat` hand-over -1.2, units -0.5,
+  effects -0.4; `am` ground -1.25; `aref` hand-over -0.4; `idx` nothing beyond the noise in software (its saving is in the upload,
+  on the GPU process). Whole held frame (CPU profile): drawing 44.4 ms to 34.6 (-22%).
+- **Benchmark corrections (round 4):**
+  - gl.js has two automatic steps of its own besides ui.js's resolution: the lighter light (`R.lite`, on when frames average over
+    24 ms for 2 s) and the HD frame's step down (`frameTick`). Taylor's 25% and 35% windows ran near 24 ms, so the light may have
+    switched within a run. Now held while measuring (`R.held`, set by `__ps.holdRes`, the light full) and logged per frame (`dims`:
+    " lite"); `bench-versions.py` patches the hold into older builds.
+  - The frame interval is now split three ways: the game's JS (simulation, drawing, the rest), `late` (from the frame's start to
+    the game's code: the browser's own work in that frame before it, input, timers, collections) and `idle` (after the game's code
+    until the next frame: the browser putting the frame up and waiting for the screen, which JS cannot tell apart).
+  - `growMBs` is the allocation rate (every rise of the heap added up a second), now also `allocMBs`; `floor` is what stays: the
+    lowest heap in the first and last third of each window. The long check of what stays is `frame-bench.js retain`.
+  - Compare builds can run one build several times with switches off (versions.json `off`, `?off=`; bench-versions.py
+    `--variant id=a,b`), so each change is measured on Taylor's PC against the same build.
+  - Headless: `frame-bench.js --http` (a hosted page, as on Taylor's PC) and the wait for the ground (A Bridge Too Far has no baked
+    ground: painted in workers after loading, its preview uploaded again twice a second until done; minutes in software).

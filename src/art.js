@@ -5235,7 +5235,7 @@ function drawEffect(g, fx) {
       }
       if (left > 0) {
         // (upright on the screen, whatever the view's turn and tilt: drawn at the aim point's place on the screen, at the view's scale)
-        const txt = String(Math.ceil(left)), m = g.getTransform(), pt = m.transformPoint(new DOMPoint(fx.x, fx.y)), k = Math.hypot(m.a, m.b) || 1;
+        const txt = String(Math.ceil(left)), m = g.getTransform(), pt = { x: m.a * fx.x + m.c * fx.y + m.e, y: m.b * fx.x + m.d * fx.y + m.f }, k = Math.hypot(m.a, m.b) || 1;
         g.setTransform(k, 0, 0, k, pt.x, pt.y - (threat ? 18 * k : 0));
         g.font = 'bold 15px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
         const w = Math.max(22, g.measureText(txt).width + 12);

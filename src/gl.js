@@ -1261,7 +1261,7 @@ void main() {
   function atlasFor(img) {
     if (img.width > PIC_MAX || img.height > PIC_MAX || img._own) return null;   // (_own: changes often or is stretched smooth: a texture of its own)
     if (!atl) atl = [];
-    let e = place.get(img);
+    let e = R.opt.aref ? img._ae : place.get(img);   // (aref: the place kept on the picture too, read without a WeakMap: once per quad)
     if (e && atl[e.a] && atl[e.a].gen === e.gen && e.w === img.width && e.h === img.height) { atl[e.a].used = S.frame; return e; }
     const w = img.width, h = img.height;
     let a = atl.findIndex((A) => A && fits(A, w, h));
@@ -1284,7 +1284,7 @@ void main() {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, gl.RGBA, gl.UNSIGNED_BYTE, img);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    A.used = S.frame; place.set(img, e);
+    A.used = S.frame; place.set(img, e); img._ae = e;
     return e;
   }
   // ?gl=ringprobe (a test only, tools/look/unit-vis.js probe): pictures 5 px apart, and solid magenta painted 3 texels out
@@ -1647,7 +1647,8 @@ void main() {
     const shear = (img, c, fy, x, y) => {
       if (!R.opt.tree || !img || !img.width || !img.height || img.complete === false) return false;
       const b = BLENDS[lctx.globalCompositeOperation];
-      if (b === undefined || lctx.upright) return false;
+      if (b === undefined) return false;   // (upright or not: rawDraw sets upright aside for a tree too. The upright test here kept every tree
+      // of the main view on the slow path, 2026-12-16 to round 4: Taylor's trees stayed at 2.8 ms a frame)
       const K = img._k > 1 ? img._k : 1, w = img.width / K, h = img.height / K, y1 = y + h, e = -c * fy;
       flush();
       const r = nq(), q = r.q;
@@ -1803,6 +1804,10 @@ void main() {
         else if (arguments.length === 1 && a && typeof a.a === 'number') { mCache = { a: a.a, b: a.b, c: a.c, d: a.d, e: a.e, f: a.f }; lctx.setTransform(a); }   // (a matrix put back: onHill, drawCliff)
         else { mCache = null; lctx.setTransform(...arguments); }
       },
+      // (R.opt.mat, round 4: the matrix the recorder keeps, handed back as it is, not a new DOMMatrix from the canvas at every
+      // onHill, blit and the like, thousands a frame. Read only: every hook replaces mCache, never changes it in place. A plain
+      // { a..f } when set here: no DOMMatrix methods (art.js's countdown works it out itself).)
+      getTransform() { return R.opt.mat ? curM() : lctx.getTransform(); },
       resetTransform() { mCache = null; lctx.resetTransform(); },
       transform(...a) { mCache = null; lctx.transform(...a); },
       translate(x, y) { const m = mCache; if (m) mCache = { a: m.a, b: m.b, c: m.c, d: m.d, e: m.e + m.a * x + m.c * y, f: m.f + m.b * x + m.d * y }; lctx.translate(x, y); },
@@ -1837,7 +1842,9 @@ void main() {
   // depth set now where they had the depth set then. Kept only when fn made quads alone: no cut-outs of the layer (bits), no
   // units' marks (x), no subpixel units, no pictures that change (_own), not while units2x draws a unit. The same quads in
   // the same order, so nothing looks different. R.opt.keep false (diag.js frame benchmark: the old way): fn every frame.
-  R.opt = { keep: true, tree: true, text: true, pool: true, cut: true };
+  // (round 4, 2026-12-16: found: structures' footings and ramps kept (ui.js drawOne); idx: quads as 4 corners and an index
+  // buffer, not 6, drawQuads; aref: a picture's atlas place read from the picture, not a WeakMap, atlasFor)
+  R.opt = { keep: true, tree: true, text: true, pool: true, cut: true, found: true, idx: true, aref: true, mat: true, am: true };
   let recG = null;
   const KEPT = new WeakMap();
   const keepable = (r) => r.atlas === undefined && !r.x && !r.fractional && !(r.img && r.img._own);
@@ -1857,13 +1864,14 @@ void main() {
         rec.push(o);
       }
       R.kept = (R.kept || 0) + e.q.length;
+      if (e.dEnd !== e.d) depth = e.dEnd;   // (fn left another depth set (drawRamp): set it again, as fn would have)
       return;
     }
-    const n0 = rec.length, bits0 = R.bits || 0;
+    const n0 = rec.length, bits0 = R.bits || 0, d0 = depth;
     fn();
     flush();
     const made = rec.slice(n0);
-    if (ga > 0 && made.length && (R.bits || 0) === bits0 && made.every(keepable)) KEPT.set(owner, { k, vx, vy, ga, d: depth, q: made.map(keepCopy) });
+    if (ga > 0 && made.length && (R.bits || 0) === bits0 && made.every(keepable)) KEPT.set(owner, { k, vx, vy, ga, d: d0, dEnd: depth, q: made.map(keepCopy) });
     else KEPT.delete(owner);
   };
   R.listDepth = (d) => { if (!rec) return; flush(); depth = d === null ? -1 : 1 - 2 * (d + DPAD) / (2 * WORLD + 2 * DPAD); };
@@ -1949,11 +1957,31 @@ void main() {
   const VQ = 54;   // floats a quad: 6 corners of position, uv, depth, alpha, colour
   let qbuf = new Float32Array(VQ * 512);
   let vcap = 0;   // (floats vbuf2 holds)
+  // (R.opt.idx, round 4: each quad as its 4 corners, 36 floats, and a fixed index buffer for its two triangles (0 1 2, 1 3 2),
+  // instead of 6 corners, 54 floats: a third less written and uploaded every frame, the same triangles in the same order)
+  let ibuf = null, icap = 0;
+  function quadIndex(n) {
+    if (n <= icap) return;
+    icap = Math.max(n, Math.ceil(icap * 1.5), 4096);
+    const ix = new Uint32Array(icap * 6);
+    for (let i = 0, o = 0; i < icap; i++, o += 6) { const b = i * 4; ix[o] = b; ix[o + 1] = b + 1; ix[o + 2] = b + 2; ix[o + 3] = b + 1; ix[o + 4] = b + 3; ix[o + 5] = b + 2; }
+    if (!ibuf) ibuf = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW);
+  }
   function drawQuads(list, normals) {
     if (qbuf.length < list.length * VQ) qbuf = new Float32Array(Math.ceil(list.length * 1.5) * VQ);   // (kept from frame to frame)
-    const f = qbuf;
+    const f = qbuf, idx = R.opt.idx;
     let o = 0;
-    for (let j = 0, n = list.length; j < n; j++) {   // (written out in full: a closure per quad cost a good part of this loop)
+    if (idx) for (let j = 0, n = list.length; j < n; j++) {
+      const r = list[j], Q = r.q, d = r.d, a = r.a, C = r.col, X = r.x, cr = C ? C[0] : X ? -1 : 1, cg = C ? C[1] : X ? Math.min(7, X.team) : 1, cb = C ? C[2] : X ? X.edge : 1;
+      const u0 = r.u0, v0 = r.v0, u1 = r.u1, v1 = r.v1;
+      f[o] = Q[0]; f[o + 1] = Q[1]; f[o + 2] = u0; f[o + 3] = v0; f[o + 4] = d; f[o + 5] = a; f[o + 6] = cr; f[o + 7] = cg; f[o + 8] = cb;
+      f[o + 9] = Q[2]; f[o + 10] = Q[3]; f[o + 11] = u1; f[o + 12] = v0; f[o + 13] = d; f[o + 14] = a; f[o + 15] = cr; f[o + 16] = cg; f[o + 17] = cb;
+      f[o + 18] = Q[4]; f[o + 19] = Q[5]; f[o + 20] = u0; f[o + 21] = v1; f[o + 22] = d; f[o + 23] = a; f[o + 24] = cr; f[o + 25] = cg; f[o + 26] = cb;
+      f[o + 27] = Q[6]; f[o + 28] = Q[7]; f[o + 29] = u1; f[o + 30] = v1; f[o + 31] = d; f[o + 32] = a; f[o + 33] = cr; f[o + 34] = cg; f[o + 35] = cb;
+      o += 36;
+    }
+    else for (let j = 0, n = list.length; j < n; j++) {   // (written out in full: a closure per quad cost a good part of this loop)
       const r = list[j], Q = r.q, d = r.d, a = r.a, C = r.col, X = r.x, cr = C ? C[0] : X ? -1 : 1, cg = C ? C[1] : X ? Math.min(7, X.team) : 1, cb = C ? C[2] : X ? X.edge : 1;
       const u0 = r.u0, v0 = r.v0, u1 = r.u1, v1 = r.v1;
       f[o] = Q[0]; f[o + 1] = Q[1]; f[o + 2] = u0; f[o + 3] = v0; f[o + 4] = d; f[o + 5] = a; f[o + 6] = cr; f[o + 7] = cg; f[o + 8] = cb;
@@ -1970,6 +1998,7 @@ void main() {
     if (vcap < o) { vcap = Math.max(o, f.length); gl.bufferData(gl.ARRAY_BUFFER, vcap * 4, gl.DYNAMIC_DRAW); }
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, f, 0, o);
     for (const n of ['aP', 'aUV', 'aD', 'aA', 'aC']) gl.enableVertexAttribArray(loc2[n]);
+    if (idx) { quadIndex(list.length); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibuf); }
     gl.vertexAttribPointer(loc2.aP, 2, gl.FLOAT, false, 36, 0); gl.vertexAttribPointer(loc2.aUV, 2, gl.FLOAT, false, 36, 8); gl.vertexAttribPointer(loc2.aD, 1, gl.FLOAT, false, 36, 16); gl.vertexAttribPointer(loc2.aA, 1, gl.FLOAT, false, 36, 20); gl.vertexAttribPointer(loc2.aC, 3, gl.FLOAT, false, 36, 24);
     gl.uniform1i(loc2.uNrm, 1); gl.uniform1f(loc2.uShowN, normals && SHOW_N ? 1 : 0);
     if (!R.linS) { R.linS = gl.createSampler(); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.samplerParameteri(R.linS, k, gl.LINEAR); gl.samplerParameteri(R.linS, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.samplerParameteri(R.linS, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
@@ -1988,7 +2017,8 @@ void main() {
       if (nt !== cN) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nt); gl.activeTexture(gl.TEXTURE0); cN = nt; }
       if (hn !== cHN) { gl.uniform1f(loc2.uHasN, hn); cHN = hn; }
       if (a.tex !== cT) { gl.bindTexture(gl.TEXTURE_2D, a.tex); cT = a.tex; }
-      gl.drawArrays(gl.TRIANGLES, start * 6, (i - start) * 6); calls++;
+      if (idx) gl.drawElements(gl.TRIANGLES, (i - start) * 6, gl.UNSIGNED_INT, start * 24); else gl.drawArrays(gl.TRIANGLES, start * 6, (i - start) * 6);
+      calls++;
       start = i;
     }
     gl.bindSampler(0, null);
@@ -2303,11 +2333,11 @@ void main() { o = texture(uLit, vUV); }`;
   // next wait out (up to 4 minutes), so it does not switch back and forth. ?gl=full: never; ?gl=lite: always.
   const LITE_ON = 24, LITE_OFF = 18, LITE_IN = 2, LITE_OUT = 8;
   const liteQ = /[?&]gl=(full|lite)\b/.exec(q);
-  R.lite = !!liteQ && liteQ[1] === 'lite'; R.liteN = 0;
+  R.lite = !!liteQ && liteQ[1] === 'lite'; R.liteN = 0; R.held = false;
   let liteAt = 0, liteEma = 16, liteSince = 0, liteOut = LITE_OUT, liteLeft = -1e9;
   function liteTick(now) {
     const gap = liteAt ? now - liteAt : 16; liteAt = now;
-    if (liteQ || gap > 250) return;   // (a pause or the app put away: not a slow frame)
+    if (liteQ || R.held || gap > 250) return;   // (a pause or the app put away: not a slow frame; R.held: the frame benchmark holds the light as it is, ui.js holdRes)
     liteEma += (gap - liteEma) * 0.1;
     const want = R.lite ? liteEma < LITE_OFF : liteEma > LITE_ON;
     if (!want) { liteSince = now; return; }
@@ -2324,7 +2354,7 @@ void main() { o = texture(uLit, vUV); }`;
   const FR_SLOW = 30, FR_SLOW_NT = 45, FR_GPU = 18, FR_IN = 10, FR_START = 20;
   let rsG = null, fSlow = 0, gpuEma = 0;
   function frameTick(now) {
-    if (RS === 1 || liteQ) return;
+    if (RS === 1 || liteQ || R.held) return;
     if (R.gpuMs != null) gpuEma += (R.gpuMs - gpuEma) * 0.05;
     if (!G || G.t < FR_START || G.paused) { fSlow = now; return; }   // (loading and the first seconds run slow anyway)
     const slow = R.lite && (R.gpuMs != null ? liteEma > FR_SLOW && gpuEma > FR_GPU : liteEma > FR_SLOW_NT);

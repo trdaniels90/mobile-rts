@@ -3,9 +3,11 @@
 # Each commit is taken whole (git archive) into a scratch folder; only the benchmark is brought up to date there:
 #   - src/diag.js from the working tree (the benchmark itself);
 #   - ui.js: __ps.dpr, __ps.field and __ps.holdRes (the resolution held while measuring), when the commit lacks them;
-#   - save.js: SaveGame.revive exported, when it is not.
+#   - save.js: SaveGame.revive exported, when it is not;
+#   - gl.js: its own steps (the lighter light, the HD frame's step down) held with holdRes (R.held), when not.
 # Nothing that draws is changed. Each is built with its own scripts/build-single-file.py --diag to <out>/v-<id>.html.
 # --current <id>: the working tree's own build, which the caller builds as <out>/index.html, listed under that id.
+# --variant <id>=<a,b>: that build again with gl.js R.opt switches a and b off (?off=), to measure one change at a time.
 # Writes <out>/bench/versions.json: [{ id, file, commit, patched }].
 import json, os, re, subprocess, sys, tempfile, pathlib
 
@@ -15,6 +17,9 @@ out = pathlib.Path(args.pop(0)).resolve()
 cur = None
 if '--current' in args:
     i = args.index('--current'); cur = args[i + 1]; del args[i:i + 2]
+variants = []   # (--variant <id>=<a,b>: the current build again with those gl.js R.opt switches off: one change at a time)
+while '--variant' in args:
+    i = args.index('--variant'); vid, offs = args[i + 1].split('=', 1); variants.append((vid, offs.split(','))); del args[i:i + 2]
 (out / 'bench').mkdir(parents=True, exist_ok=True)
 diag = (repo / 'src' / 'diag.js').read_text()
 vers = []
@@ -31,13 +36,30 @@ def patch_ui(s):
     if 'get dpr()' not in s: add.append('get dpr() { return DPR; }')
     if 'get field()' not in s: add.append('get field() { return { W, H }; }')
     if 'holdRes:' not in s:
-        add.append('holdRes: (on) => { on = !!on; if (on === resHeld) return; autoT0 = 0; if (on) { resPrev = dprStep; resHeld = true; if (dprStep !== 0) { dprStep = 0; layout(); } } else { resHeld = false; if (dprStep !== resPrev) { dprStep = resPrev; layout(); } } }, get resHeld() { return resHeld; }')
+        add.append('holdRes: (on) => { on = !!on; if (on === resHeld) return; autoT0 = 0; ' + GLHOLD + ' if (on) { resPrev = dprStep; resHeld = true; if (dprStep !== 0) { dprStep = 0; layout(); } } else { resHeld = false; if (dprStep !== resPrev) { dprStep = resPrev; layout(); } } }, get resHeld() { return resHeld; }')
+    elif 'GLR.held = true' not in s:   # (holdRes without gl.js's own steps held: 75e9616 and before)
+        a = 'holdRes: (on) => { on = !!on; if (on === resHeld) return; autoT0 = 0;'
+        assert s.count(a) == 1, 'holdRes not found'
+        s = s.replace(a, a + ' ' + GLHOLD); done.append('holdRes light')
+    if 'resLite' not in s:
+        s = s.replace('  let resHeld = false, resPrev = 0', '  let resLite = false;   // (benchmark patch)\n  let resHeld = false, resPrev = 0', 1)
     if add:
         a = '  window.__ps = { '
         assert s.count(a) == 1, '__ps not found'
         s = s.replace(a, a + ', '.join(add) + ', ')
         done.append('__ps ' + str(len(add)))
     return s, done
+
+
+GLHOLD = "if (typeof GLR === 'object' && GLR) { if (on) { resLite = GLR.lite; GLR.lite = false; GLR.held = true; } else { GLR.held = false; GLR.lite = resLite; } }"
+
+
+def patch_gl(s):
+    # gl.js's own steps (the lighter light, the HD frame's step down) held while the benchmark measures (R.held)
+    if 'R.held' in s: return s, []
+    a, b = '    if (liteQ || gap > 250) return;', '    if (RS === 1 || liteQ) return;'
+    assert s.count(a) == 1 and s.count(b) == 1, 'gl.js steps not found'
+    return s.replace(a, '    if (liteQ || R.held || gap > 250) return;').replace(b, '    if (RS === 1 || liteQ || R.held) return;'), ['light held']
 
 
 def patch_save(s):
@@ -57,6 +79,7 @@ for a in args:
         (t / 'src' / 'diag.js').write_text(diag)
         ui, d1 = patch_ui((t / 'src' / 'ui.js').read_text()); (t / 'src' / 'ui.js').write_text(ui)
         sv, d2 = patch_save((t / 'src' / 'save.js').read_text()); (t / 'src' / 'save.js').write_text(sv)
+        gs, d3 = patch_gl((t / 'src' / 'gl.js').read_text()); (t / 'src' / 'gl.js').write_text(gs); d2 = d2 + d3
         f = f'v-{vid}.html'
         subprocess.run([sys.executable, str(t / 'scripts' / 'build-single-file.py'), str(out / f), '--diag'], check=True, cwd=td)
         for js in (t / 'src').glob('*.js'):
@@ -67,5 +90,7 @@ if cur:
     commit = subprocess.check_output(['git', '-C', str(repo), 'rev-parse', '--short', 'HEAD'], text=True).strip()
     dirty = subprocess.run(['git', '-C', str(repo), 'diff', '--quiet', 'HEAD', '--', 'src'], cwd=repo).returncode != 0
     vers.append({'id': cur, 'file': 'index.html', 'commit': commit + ('+changes' if dirty else ''), 'patched': []})
+    for vid, offs in variants:
+        vers.append({'id': vid, 'file': 'index.html', 'commit': commit + ('+changes' if dirty else ''), 'patched': [], 'off': offs})
 (out / 'bench' / 'versions.json').write_text(json.dumps(vers, indent=1))
 print('wrote', out / 'bench' / 'versions.json')

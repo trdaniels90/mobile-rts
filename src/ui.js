@@ -232,7 +232,7 @@
   }
   const DPR_STEPS = [2, 1.5, 1], PC_STEPS = [3, 1.25, 1], AUTO_WIN = 3000, SLOW_MS = 45, PC_SLOW_MS = 25, AUTO_SLOW = 0.25, AUTO_OK = 0.03, AUTO_UP = 20000;
   let touchScr = false, dprStep = 0, autoG = null, autoT0 = 0, autoN = 0, autoSlow = 0, autoGood = 0, autoUpAt = -1e9, upWait = AUTO_UP, autoPrev = 0;
-  let resHeld = false, resPrev = 0;   // (diag.js frame benchmark: the full resolution held while it measures, __ps.holdRes; the step before it, put back after)
+  let resHeld = false, resPrev = 0, resLite = false;   // (diag.js frame benchmark: the full resolution held while it measures, __ps.holdRes; the step before it, put back after; and gl.js's own steps, the lighter light and the HD frame's step down, held with the light full)
   function autoRes(now, running) {
     const gap = now - autoPrev; autoPrev = now;
     if (resHeld) return;
@@ -858,6 +858,21 @@ function trimSprites() {
   const old = [...spriteUsed].filter((e) => spriteNow - e[1] > SPRITE_IDLE).sort((a, b) => a[1] - b[1]);
   for (let i = 0; i < old.length && spriteUsed.size > SPRITE_KEEP * 0.8; i++) { spriteCache2.delete(old[i][0]); spriteUsed.delete(old[i][0]); }
 }
+// (round 4: a structure's footing and ramp, look.js drawFoundation, kept as quads while what they are drawn from stays the same:
+// gl.js R.keep. The key: the structure's height, built or not (the ramp shows once built), snow, its place; the owner an object
+// of its own per structure (KEPT is a WeakMap: let go with the structure; a new map is a new G with new structures).)
+const FOUND_OWN = new WeakMap();
+const foundOwner = (e) => { let o = FOUND_OWN.get(e); if (!o) FOUND_OWN.set(e, (o = {})); return o; };
+// The ground's height where the footing and the ramp meet it is in the key too: a crater dug beside a structure (world.js
+// digCrater, G.dig) changes them, and they are drawn again.
+const foundKey = (e) => {
+  if (!LOOK.hills || typeof bldLift !== 'function') return 'flat';
+  const M = FOUND_M, x0 = e.cx * CELL - M, y0 = e.cy * CELL - M, x1 = (e.cx + e.w) * CELL + M, y1 = (e.cy + e.h) * CELL + M;
+  let h = gLift(x0, y0) + 3 * gLift(x1, y0) + 7 * gLift(x1, y1) + 13 * gLift(x0, y1);
+  const r = typeof rampOf === 'function' && rampOf(e);
+  if (r) for (let i = 0; i <= 6; i++) { const y = r.y0 + (r.y1 - r.y0) * i / 6; h += (17 + i) * gLift(r.xa, y) + (29 + i) * gLift(r.xb, y); }
+  return `${bldLift(e)}|${e.buildT >= 1 ? 1 : 0}|${typeof snowy === 'function' && snowy() ? 1 : 0}|${e.cx},${e.cy}|${h.toFixed(2)}`;
+};
 const CASH_PICS = new Map();   // (bounty labels as pictures: hud's cashPic in draw)
 function draw() {
     spriteSpend = 0;   // (models.js: sprites made this frame)
@@ -1068,7 +1083,7 @@ function draw() {
     for (const fx of G.effects) if ((fx.type === 'husk' || fx.type === 'corpse') && fx.t >= 0 && onScr(fx.x, fx.y)) { if (glRec) GLR.listDepth(viewDepth(fx.x, fx.y) + 10 + craterSink(fx.x, fx.y)); onHill(v, fx.x, fx.y, () => drawEffect(v, fx)); }
     // What fights leave lying for a while (aftermath.js): blood, scraps, weapons, metal and scorch flat on the ground, then
     // wrecks and bodies, on explored ground only, at the ground's height, sorted into the WebGL list like the old husks.
-    amDraw(v, x0 - 40, y0 - 40, x1 + 40, y1 + 40, (x, y) => onScr(x, y, 40, 40, 40), (x, y, dz, fn) => { if (glRec) GLR.listDepth(viewDepth(x, y) + dz + craterSink(x, y)); onHill(v, x, y, fn); });
+    amDraw(v, x0 - 40, y0 - 40, x1 + 40, y1 + 40, (x, y) => onScr(x, y, 40, 40, 40), (x, y, dz, fn) => { if (glRec) GLR.listDepth(viewDepth(x, y) + dz + craterSink(x, y)); onHill(v, x, y, fn); }, glRec ? (x, y, dz) => GLR.listDepth(viewDepth(x, y) + dz + craterSink(x, y)) : null);
     if (glRec) GLR.listDepth(null);
     const treeShows = (x, y) => onScr(x, y, 60, 30, 90);
     if (glRec && typeof groundProps === 'function') groundProps(v, x0, y0, x1, y1, (x, y) => onScr(x, y, 12, 12, 12), cam.z);   // grass, shrubs and stones in 3D (vox3d.js)
@@ -1154,7 +1169,7 @@ function draw() {
     // Each on the raised ground (look.js onHill): a structure or house at the middle of its footprint.
     const hillAt = (e) => (big(e) ? [(e.cx + e.w / 2) * CELL, (e.cy + e.h / 2) * CELL] : [posOf(e).x, posOf(e).y]);
     const drawOne = (e, v) => {   // (v: the view canvas, or gl.js's recorder while WebGL draws the list)
-      if (e.kind === 'bld') { if (!e.def.camo) drawFoundation(v, e); drawStructure(v, e, G.t); lookAlive(v, e); lap('bld'); DP.nBld++; }   // (lookAlive: lookfx.js, living structures)
+      if (e.kind === 'bld') { if (!e.def.camo) { if (glRec && GLR.opt.found) GLR.keep(v, foundOwner(e), foundKey(e), () => drawFoundation(v, e)); else drawFoundation(v, e); } drawStructure(v, e, G.t); lookAlive(v, e); lap('bld'); DP.nBld++; }   // (lookAlive: lookfx.js, living structures)
       else if (e.kind === 'house') { drawHouse(v, e); lap('bld'); DP.nBld++; }
       else if (e.kind === 'fall') { drawFall(v, e.fx); lap('bld'); }
       else if (e.kind === 'prop') { drawProp(v, e); lap('misc'); }
@@ -4751,7 +4766,7 @@ function draw() {
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
   const diagStart = (map, seed, sides) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, sides || [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { set mapId(v) { mapId = v; }, get areaSaid() { return areaSaid; }, gestureType: () => (gesture ? gesture.type : null), aimArmed: () => aimArmed(), get mouseScheme() { return mouseScheme; }, get radarAim() { return radarAim; }, forceRes: (k) => { dprStep = k; layout(); }, radarBox: () => radarBox(), radarBS: () => radarBS(), radarPt: (x, y) => radarPt(x, y, radar.width, radar.height), w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, get dpr() { return DPR; }, holdRes: (on) => { on = !!on; if (on === resHeld) return; autoT0 = 0; if (on) { resPrev = dprStep; resHeld = true; if (dprStep !== 0) { dprStep = 0; layout(); } } else { resHeld = false; if (dprStep !== resPrev) { dprStep = resPrev; layout(); } } }, get resHeld() { return resHeld; }, get field() { return { W, H }; }, zoom: { oldMin: () => zMinOld(), min: () => zMin(), start: () => wideStart(), wide: () => wideOn(), get pref() { return wideView; } }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
+  window.__ps = { set mapId(v) { mapId = v; }, get areaSaid() { return areaSaid; }, gestureType: () => (gesture ? gesture.type : null), aimArmed: () => aimArmed(), get mouseScheme() { return mouseScheme; }, get radarAim() { return radarAim; }, forceRes: (k) => { dprStep = k; layout(); }, radarBox: () => radarBox(), radarBS: () => radarBS(), radarPt: (x, y) => radarPt(x, y, radar.width, radar.height), w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, get dpr() { return DPR; }, holdRes: (on) => { on = !!on; if (on === resHeld) return; autoT0 = 0; if (typeof GLR === 'object' && GLR) { if (on) { resLite = GLR.lite; GLR.lite = false; GLR.held = true; } else { GLR.held = false; GLR.lite = resLite; } } if (on) { resPrev = dprStep; resHeld = true; if (dprStep !== 0) { dprStep = 0; layout(); } } else { resHeld = false; if (dprStep !== resPrev) { dprStep = resPrev; layout(); } } }, get resHeld() { return resHeld; }, get field() { return { W, H }; }, zoom: { oldMin: () => zMinOld(), min: () => zMin(), start: () => wideStart(), wide: () => wideOn(), get pref() { return wideView; } }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have

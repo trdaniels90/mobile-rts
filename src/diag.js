@@ -963,18 +963,22 @@ const DiagZoom = (() => {
   // One window of frames (ui.js frame -> DIAG.frame: gap, update, drawing, the rest of the script; drawParts; GPU; heap).
   function measure(s) {
     return new Promise((res) => {
-      const F = { gap: [], upd: [], drw: [], oth: [], gpu: [], calls: [], quads: [], heap: [], dims: {}, parts: Object.fromEntries(PARTS.map((k) => [k, 0])) };
+      const F = { gap: [], upd: [], drw: [], oth: [], late: [], gpu: [], calls: [], quads: [], heap: [], dims: {}, parts: Object.fromEntries(PARTS.map((k) => [k, 0])) };
       const gc = document.getElementById('game'), glc = document.getElementById('gl');
       const of = DIAG.frame; let last = 0, t0 = 0;
       DIAG.frame = function (t, upd, drw, oth) {
         if (!t0) t0 = t;
         else {
           F.gap.push(t - last); F.upd.push(upd || 0); F.drw.push(drw || 0); F.oth.push(oth || 0);
+          // (late: from the frame's start (the rAF time) to the game's own work, less that work: the browser's own work in this frame
+          // before the game's code ran (input, timers, collections). The rest of the interval after the game's code (idle below):
+          // the browser putting the frame on the screen and waiting for the next one, which JS cannot tell apart.)
+          F.late.push(Math.max(0, performance.now() - t - (upd || 0) - (drw || 0) - (oth || 0)));
           if (typeof drawParts === 'object') for (const k of PARTS) F.parts[k] += drawParts[k] || 0;
           if (typeof GLR === 'object' && GLR) { if (GLR.gpuMs != null) F.gpu.push(GLR.gpuMs); F.calls.push(GLR.calls || 0); F.quads.push(GLR.quads || 0); }
           if (performance.memory) F.heap.push(performance.memory.usedJSHeapSize / 1048576);
           // (the canvases' backing size at every frame: game and WebGL, and the render scale: one key per frame, counted)
-          const dk = (gc ? gc.width + 'x' + gc.height : '-') + ' gl ' + (glc ? glc.width + 'x' + glc.height : '-') + ' rs ' + (typeof GLR === 'object' && GLR ? GLR.rs : '-');
+          const dk = (gc ? gc.width + 'x' + gc.height : '-') + ' gl ' + (glc ? glc.width + 'x' + glc.height : '-') + ' rs ' + (typeof GLR === 'object' && GLR ? GLR.rs + (GLR.lite ? ' lite' : '') : '-');   // (lite: gl.js's lighter light, held off while measuring)
           F.dims[dk] = (F.dims[dk] || 0) + 1;
         }
         last = t;
@@ -995,9 +999,13 @@ const DiagZoom = (() => {
     return { frames: gap.length, fps: r2(1000 / avg(gap)), low1: r2(1000 / pct(srt, 0.99)), low1avg: r2(1000 / avg(worst)),
       ms: { avg: r2(avg(gap)), p50: r2(pct(srt, 0.5)), p90: r2(pct(srt, 0.9)), p95: r2(pct(srt, 0.95)), p99: r2(pct(srt, 0.99)), p999: r2(pct(srt, 0.999)), max: r2(srt[srt.length - 1] || 0) },
       over: { '16.7': over(16.7), '20': over(20), '25': over(25), '33.3': over(33.3), '50': over(50) },
-      main: { sim: r2(avg(cat('upd'))), draw: r2(avg(cat('drw'))), rest: r2(avg(cat('oth'))), outside: r2(avg(gap) - avg(cat('upd')) - avg(cat('drw')) - avg(cat('oth'))) },
+      main: { sim: r2(avg(cat('upd'))), draw: r2(avg(cat('drw'))), rest: r2(avg(cat('oth'))), outside: r2(avg(gap) - avg(cat('upd')) - avg(cat('drw')) - avg(cat('oth'))),
+        late: r2(avg(cat('late'))), idle: r2(avg(gap) - avg(cat('upd')) - avg(cat('drw')) - avg(cat('oth')) - avg(cat('late'))) },
       parts, gpuMs: r2(avg(cat('gpu'))), gpuP95: r2(pct(cat('gpu').sort((a, b) => a - b), 0.95)), calls: Math.round(avg(cat('calls')) || 0), quads: Math.round(avg(cat('quads')) || 0),
-      heap: { min: r2(Math.min(...cat('heap'))), max: r2(Math.max(...cat('heap'))), drops, growMBs: r2(grow / (sum / 1000)) },
+      // (growMBs is the allocation rate: every rise of the heap between frames added up, a second; the collections take it back.
+      // floor: the lowest heap in the first and in the last third of each window, averaged: what stays, start and end)
+      heap: { min: r2(Math.min(...cat('heap'))), max: r2(Math.max(...cat('heap'))), drops, growMBs: r2(grow / (sum / 1000)), allocMBs: r2(grow / (sum / 1000)),
+        floor: (() => { const fl = heaps.filter((h) => h.length >= 6).map((h) => { const k = Math.floor(h.length / 3); return [Math.min(...h.slice(0, k)), Math.min(...h.slice(-k))]; }); return fl.length ? [r2(avg(fl.map((x) => x[0]))), r2(avg(fl.map((x) => x[1])))] : null; })() },
       dims: Fs.reduce((o, F) => { for (const k in F.dims || {}) o[k] = (o[k] || 0) + F.dims[k]; return o; }, {}),
       gaps: gap.map((g) => Math.round(g * 10) / 10) };
   }
@@ -1034,7 +1042,7 @@ const DiagZoom = (() => {
       try {
         for (let r = 0; r < rounds; r++) for (let j = 0; j < zis.length; j++) {
           const i = (j + r * modes.length + r + (o.offset || 0)) % zis.length, zi = zis[i];
-          setOpt(mds[i] !== 'before');
+          if (mds[i]) setOpt(mds[i] !== 'before');   // (no modes, a build compared: its switches as the page set them, ?off=)
           Z.note = `Frame benchmark: round ${r + 1} of ${rounds}, ${ZS[zi][0]}${mds[i] ? ', ' + mds[i] : ''}`;
           zr[i] = restoreLook(zi); await warm();
           if (Z.cancelReq) throw new Error('cancelled');
@@ -1085,7 +1093,7 @@ const DiagZoom = (() => {
           const tm = setTimeout(() => done({ error: 'timeout' }), 12 * 60000);
           addEventListener('message', f); fr.addEventListener('killed', () => done({ error: 'cancelled' }));
         });
-        fr.src = v.file + '?vbench=' + encodeURIComponent(v.id) + '&offset=' + k;
+        fr.src = v.file + '?vbench=' + encodeURIComponent(v.id) + '&offset=' + k + (v.off && v.off.length ? '&off=' + v.off.join(',') : '');   // (off: gl.js R.opt switches turned off in that run: one change at a time)
         document.body.append(fr);
         const r = await got; cmpKill();
         runs.push({ id: v.id, commit: v.commit, k, result: r.result || null, error: r.error || null });
@@ -1112,9 +1120,11 @@ const DiagZoom = (() => {
       rows.push({ id: v.id, commit: v.commit, zoom: zn, frames: n, fps: +(1000 / avg).toFixed(2), low1: +(1000 / pct(gap, 0.99)).toFixed(2),
         ms: { avg: +avg.toFixed(2), p50: pct(gap, 0.5), p95: pct(gap, 0.95), p99: pct(gap, 0.99), max: gap[n - 1] }, over167: +(gap.filter((g) => g > 16.7).length / n * 100).toFixed(1),
         draw: w((x) => x.main.draw), sim: w((x) => x.main.sim), heapMin: Math.min(...rs.map((x) => x.heap.min)), heapMax: Math.max(...rs.map((x) => x.heap.max)), growMBs: w((x) => x.heap.growMBs),
+        rest: w((x) => x.main.rest), late: w((x) => x.main.late || 0), idle: w((x) => x.main.idle || 0), allocMBs: w((x) => x.heap.growMBs), floor: rs.map((x) => x.heap.floor || null),
+        parts: (() => { const o = {}; for (const x of rs) for (const k in x.parts || {}) o[k] = (o[k] || 0) + x.parts[k] * x.frames; const nf = rs.reduce((p, x) => p + x.frames, 0); for (const k in o) o[k] = +(o[k] / nf).toFixed(2); return o; })(),
         dims, runFps: rs.map((x) => x.fps) });
     }
-    const text = rows.map((r) => `${r.id.padEnd(10)} ${r.zoom.padEnd(12)} ${r.fps} fps  1% low ${r.low1}  p50/p95/p99 ${r.ms.p50}/${r.ms.p95}/${r.ms.p99}  >16.7 ${r.over167}%  draw ${r.draw}  sim ${r.sim}  runs ${r.runFps.join('/')}  ${Object.keys(r.dims).join(', ')}`).join('\n');
+    const text = rows.map((r) => `${r.id.padEnd(10)} ${r.zoom.padEnd(12)} ${r.fps} fps  1% low ${r.low1}  p50/p95/p99 ${r.ms.p50}/${r.ms.p95}/${r.ms.p99}  >16.7 ${r.over167}%  draw ${r.draw}  sim ${r.sim}  rest ${r.rest}  browser-before ${r.late}  after-JS ${r.idle}  alloc ${r.allocMBs} MB/s  runs ${r.runFps.join('/')}  ${Object.keys(r.dims).join(', ')}`).join('\n');
     return { rows, text };
   }
   Z.compare = compare;
@@ -1125,7 +1135,9 @@ const DiagZoom = (() => {
       for (let i = 0; i < 900 && !(window.__ps && __ps.zoom && document.readyState === 'complete'); i++) await wait(100);
       await wait(2000);
       let result = null, error = null;
-      try { result = await start({ noFull: true, rounds: 1, ab: false, offset }); if (!result) error = Z.note || Z.text || 'no result'; } catch (e) { error = String((e && e.message) || e); }
+      const off = (/[?&]off=([^&]*)/.exec(location.search) || [])[1];
+      if (off && typeof GLR === 'object' && GLR && GLR.opt) for (const k of decodeURIComponent(off).split(',')) if (k in GLR.opt) GLR.opt[k] = false;
+      try { result = await start({ noFull: true, rounds: 1, ab: false, offset }); if (result && off) result.off = decodeURIComponent(off); if (!result) error = Z.note || Z.text || 'no result'; } catch (e) { error = String((e && e.message) || e); }
       try { parent.postMessage({ vbench: id, result, error }, '*'); } catch (_) {}
     })();
   }
