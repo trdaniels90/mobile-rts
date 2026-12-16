@@ -1489,6 +1489,7 @@ void main() {
   // its default here, the caller writes the corners into r.q and the rest. Records are only used within their frame (R.keep
   // keeps copies), and the pool starts again at each frame's main list.
   const POOL = []; let poolN = 0;
+  R.cacheSizes = () => ({ pool: POOL.length });   // (memory checks: frame-bench.js retain)
   function nq() {
     let r = R.opt.pool ? POOL[poolN] : null;
     if (!r) { r = { img: null, x: null, q: [0, 0, 0, 0, 0, 0, 0, 0], u0: 0, v0: 0, u1: 1, v1: 1, a: 1, b: 0, d: 0, fractional: false, s: 0, col: null, atlas: undefined, tex: null, ntex: null, u2: false }; if (R.opt.pool) POOL[poolN] = r; }

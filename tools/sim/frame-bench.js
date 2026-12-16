@@ -8,6 +8,7 @@
 //           builds' shots: the same battle at the same moment, so a missing sprite or a wrong order shows as a difference)
 //  --reuse  load <out>/scene.json from an earlier run instead of running the battle on (made by every run that runs it on)
 //  ab       per zoom one held moment drawn new / old / new / old (GLR.opt on, off, on, off): <out>/ab-<tag>-z<i>-*.png, for tools/sim/frame-diff.py
+//  retain   memory kept by the caches: the battle run on with the camera panned, heap after full collections (--steps, --off)
 //  video    the snapshot at one zoom (--zooms, first), the battle stepped 1/30 s a frame: <out>/video-<tag>.mp4 (30 fps of game time)
 // zooms: 0 the old widest (z 2 at 1440p), 1 15% farther, 2 25%, 3 35%.
 const { chromium } = require('playwright'); const path = require('path'); const fs = require('fs'); const { execFileSync } = require('child_process');
@@ -100,6 +101,22 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         log(`alloc z${zi}: ${(total / nf / 1048576).toFixed(2)} MB a frame`);
         await p.evaluate(() => { for (const k in GLR.opt) GLR.opt[k] = true; DiagZoom.hold(false); });
       }
+    } else if (mode === 'retain') {
+      // Memory kept by the drawing caches (Taylor, 2026-12-16: less churn must not hide a growing cache). The battle runs on
+      // (--steps game seconds, 1 s a drawn frame) with the camera panned round the map, caches on (and with --off, off); every
+      // 20 frames a full collection (CDP) and the heap left, plus the caches' sizes: <out>/retain-<tag>.json
+      const cdp = await ctx.newCDPSession(p); await cdp.send('HeapProfiler.enable');
+      const off = process.argv.includes('--off'), steps = +arg('steps', 300), pts = [];
+      await p.evaluate(([off]) => { if (off) for (const k in GLR.opt) GLR.opt[k] = false; DiagZoom.restoreLook(2); return DiagZoom.warm(); }, [off]);
+      for (let i = 0; i <= steps; i++) {
+        await p.evaluate((i) => { DiagZoom.step(30); const c = __ps.cam, a = i / 40; c.x = Math.max(0, c.x + Math.cos(a) * 60); c.y = Math.max(0, c.y + Math.sin(a) * 40); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }, i);
+        if (i % 20 === 0) {
+          await cdp.send('HeapProfiler.collectGarbage'); await cdp.send('HeapProfiler.collectGarbage');
+          const m = await p.evaluate(() => ({ t: Math.round(G.t || 0), heap: +(performance.memory.usedJSHeapSize / 1048576).toFixed(1), ents: G.entities.length, pool: GLR.cacheSizes ? GLR.cacheSizes().pool : 0, kept: GLR.kept || 0, cash: typeof CASH_PICS === 'object' ? CASH_PICS.size : 0 }));
+          pts.push(m); log('retain ' + JSON.stringify(m));
+        }
+      }
+      fs.writeFileSync(path.join(out, `retain-${tag}.json`), JSON.stringify({ off, steps, pts }, null, 1));
     } else if (mode === 'probe') {
       // --probe <file.js>: the file is the body of an async function run in the page once per zoom, after the warm-up; its
       // result is printed (e.g. GLR.bitLog = []; await a frame; return GLR.bitLog).

@@ -6623,3 +6623,31 @@ late battle of the zoom test, now repeatable to the bit.
   2.8, ground 2.2, HUD 1.1, units 1.2; simulation 1.7. Heap growth about halved (200 to 90-100 MB/s). The 60 fps target at 25% is
   not met in this spot. The benchmark now holds the full resolution while it measures (`__ps.holdRes`) and records each
   window's DPR.
+- **Provisional (Taylor, 2026-12-16).** Both of Taylor's runs above, and every headless run before round 3, were measured at mixed
+  or lowered resolution (the game's own `autoRes` stepped it down mid-run; headless drew 2324x1418 against 3486x2127). Their gains,
+  the second run's 14% less drawing at 25% among them, are provisional until the corrected benchmark repeats them.
+- **The corrected benchmark (round 3):**
+  - the game's resolution step is held at full while it measures (`__ps.holdRes(true)`) and put back as it was afterwards, also when a
+    run fails or is cancelled (a `finally`); each window logs both canvases' backing sizes and the render scale for every frame
+    (`dims`: one entry per size seen, so a change shows as two);
+  - every window starts from the same saved battle (`bench/scene.json`, put back with `restoreLook`), the same camera and zoom; one
+    unmeasured warm-up window first; the order of zooms and of before/after turns rotates (`offset`);
+  - **Compare builds** (diagnostics panel): the exact commits' own builds, made by `tools/sim/bench-versions.py` with the current
+    benchmark patched in (diag.js, holdRes, `__ps` getters, `SaveGame.revive` where missing), listed in `bench/versions.json`, each
+    run in turn in a full-screen frame, in the order A B C C B A, each with the drawing as it was in that commit (no switches).
+    Result per build and zoom: fps, 1% low, p50/p95/p99, share over 16.7 ms, drawing and simulation ms, heap, sizes, each run's fps.
+- **Round 3 changes** (commit 31108fb):
+  - cut-outs: rectangle outlines (the camp marks) and dashed lines (the ramps) went to the 2D layer and were copied to an atlas every
+    frame (12.6 ms a frame of `drawImage` in software); now quads (gl.js `R.opt.cut`; dashes cut into segments, thin lines' alpha
+    scaled by coverage so they look as bright as before). One small cut-out a frame left (a ramp's side fill, 440 px);
+  - burnt trees (148 in the battle) take the fast path too (art.js `drawTree`, `p === 1`).
+  - Pictures (`ab` with the resolution held): 2,352 px of 7.4 million differ beyond the noise, all on the camp marks' anti-aliased
+    edges, at the same brightness.
+- **Software comparison of the exact builds** (headless SwiftShader, full screen 2560x1440 at DPR 1.5, both canvases 3486x2127 in
+  every window, render scale 2; A B C C B A; about 1 fps, 6 frames a window: only drawing ms means anything, not fps). Drawing ms a
+  frame, original (a71737f) / round 2 (4c70ce6) / round 3 (31108fb): old widest 88 / 72 / 71; 15% 111 / 112 / 67; 25% 115 / 106 / 94;
+  35% 150 / 137 / 132. Simulation 11-15 ms in all.
+- **Memory kept by the caches** (`frame-bench.js retain`: the battle run on 5.5 game minutes with the camera panned, heap after a
+  full collection every 20 frames): caches on 105 to 184 MB, off 114 to 181 MB; the two rise together with the battle (its own
+  state), on ending 2.5 MB above off. The quad pool stays at 16,627 records (about 2 MB); kept quads rise and fall (0 to 6,400) with
+  what is on screen; the label pictures are capped at 120 and the chunk overlaps at one set per ground chunk. No cache grows.
