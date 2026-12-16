@@ -6651,3 +6651,17 @@ late battle of the zoom test, now repeatable to the bit.
   full collection every 20 frames): caches on 105 to 184 MB, off 114 to 181 MB; the two rise together with the battle (its own
   state), on ending 2.5 MB above off. The quad pool stays at 16,627 records (about 2 MB); kept quads rise and fall (0 to 6,400) with
   what is on screen; the label pictures are capped at 120 and the chunk overlaps at one set per ground chunk. No cache grows.
+- **Taylor's Compare builds run (2026-12-16, RTX 5080, full screen 2560x1440 at 150%; every window 3486x2127, WebGL 3486x2127,
+  render scale 2; the saved battle from the file, signature as headless; A B C C B A, 6 s a window).** The confirmed baseline. Averages of
+  the two runs each, fps (1% low; p50/p95/p99 ms; frames over 16.7 ms; drawing ms; simulation ms), original a71737f / round 2
+  4c70ce6 / round 3 75e9616:
+  - old widest: 46.6 (29.9; 24.9/25.1/33.4; 58%; 17.0; 1.8) / 56.5 (39.8; 16.7/25/25.1; 20%; 14.1; 1.4) / 58.3 (40; 16.7/24.9/25; 13%; 13.7; 1.3);
+  - 15%: 38.1 (24.0; 25/33.4/41.6; 99%; 20.8; 2.3) / 45.3 (29.9; 24.9/25.1/33.4; 64%; 17.0; 1.9) / 50.2 (39.8; 16.7/25.1/25.1; 43%; 16.0; 1.5);
+  - 25%: 36.1 (24.0; 25/33.4/41.6; 100%; 23.0; 2.1) / 41.7 (30.0; 25/25.1/33.3; 88%; 18.7; 1.8) / 42.7 (29.9; 25/25.1/33.4; 80%; 17.1; 1.9);
+  - 35%: 30.7 (24.0; 33.3/33.5/41.7; 100%; 25.8; 2.6) / 38.9 (24.0; 25/33.3/41.7; 98%; 21.3; 1.9) / 40.7 (24.0; 25/29.2/41.6; 90%; 18.9; 2.1).
+  The run-to-run spread within one build is 1-4 fps. Round 2's drawing gain at 25% is confirmed (23.0 to 18.7 ms, 19%; the
+  provisional 14% was low); round 3 adds 1.6 ms, mostly buildings (the camp marks: 2.9 to 1.6 ms). Frame times step by 8.3 ms
+  here, so a frame that misses 16.7 ms shows for 25. **The gap at 25%:** a 23.4 ms average frame against 16.7: the main thread's
+  drawing 17.1, simulation 1.9, outside JS 2.5-5 (the browser's work and collections). Drawing must come down by about 7 ms for
+  60 fps with headroom. Parts at 25%, round 3: crags 2.4-3.1, trees 2.8, the hand-over 2.7, ground 2.1, buildings 1.6, effects 1.4,
+  units 1.2, HUD 1.0. GPU 0.6 ms. Heap growth 77-100 MB/s (original 220-230).
