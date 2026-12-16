@@ -1334,8 +1334,10 @@ function lookGround(g, x0, y0, x1, y1, shows) {
     if (x < x0 - 10 || x > x1 + 10 || y < y0 - 10 || y > y1 + 10) continue;
     bands[Math.min(B - 1, Math.max(0, Math.floor((1 - (G.t - tr[4]) / TRACK_LIFE) * B)))].push(tr);
   }
+  const kept = typeof GLR === 'object' && GLR && GLR.opt.trk && GLR.recOn(g);   // (WebGL: kept from frame to frame, tracksKept)
+  if (kept) tracksKept(g, T, x0, y0, x1, y1, snow, B);
   g.save(); g.lineWidth = 2.2; g.lineCap = 'butt';
-  for (let b = 0; b < B; b++) {
+  for (let b = 0; b < B && !kept; b++) {
     if (!bands[b].length) continue;
     g.strokeStyle = snow ? `rgba(60,70,92,${(0.18 + b * 0.12).toFixed(2)})` : `rgba(22,17,10,${(0.2 + b * 0.13).toFixed(2)})`;
     const L = bands[b];
@@ -1582,6 +1584,52 @@ function waterPastEdge(g, T, tw, th, x0, y0, x1, y1) {
     g.setTransform(m);
   }
   g.upright = up;
+}
+
+// Tracks with WebGL (gl.js R.opt.trk, round 5 of the faster drawing, 2026-12-16): the same strokes as below, but kept from frame
+// to frame (gl.js R.keep) in groups: the tracks laid in one second of the battle on one TRK_BOX block of the map. A group whose
+// tracks are all in one fade band is stroked once and its quads put in again while it stays in that band; the group still being
+// laid, and one whose tracks straddle a band's edge, are stroked every frame, each track in its own band, as before. Drawn band by
+// band, faintest first, and in each band the groups oldest first: the order of the strokes below. A group is left out when its
+// block is off the screen (one partly on it is drawn whole). Its key: its band, how many tracks it holds, snow, and the craters
+// dug on its block so far (lookfx.js lookDigAt: a crater sinks the ground under a track). The groups go with their tracks (TRACK_LIFE) and
+// with the battle (lookTracks.g); KEPT in gl.js is a WeakMap, so a forgotten group's quads go too.
+const TRK_BOX = 384;
+function tracksKept(g, T, x0, y0, x1, y1, snow, B) {
+  if (!T.grp || T.grpN !== T.list.length || T.grpHead !== T.list[0]) {   // (the groups rebuilt when the list has changed)
+    const old = T.grp || new Map(), m = new Map();
+    for (const tr of T.list) {
+      const k = Math.floor(tr[4]) * 4096 + Math.floor(tr[1] / TRK_BOX) * 64 + Math.floor(tr[0] / TRK_BOX);
+      let gr = m.get(k);
+      if (!gr) { gr = old.get(k) || { s: Math.floor(tr[4]), bx: Math.floor(tr[0] / TRK_BOX) * TRK_BOX, by: Math.floor(tr[1] / TRK_BOX) * TRK_BOX, L: [] }; gr.L = []; m.set(k, gr); }
+      gr.L.push(tr);
+    }
+    T.grp = m; T.grpN = T.list.length; T.grpHead = T.list[0];
+    T.grpList = [...m.values()].sort((a, b) => a.s - b.s || a.L[0][4] - b.L[0][4]);
+  }
+  const band = (t) => Math.min(B - 1, Math.max(0, Math.floor((1 - (G.t - t) / TRACK_LIFE) * B)));
+  const now = Math.floor(G.t), digAt = typeof lookDigAt === 'object' ? lookDigAt : null;
+  const stroke = (L, b) => {
+    g.beginPath();
+    for (const [x, y, a, w, t] of L) {
+      if (b >= 0 && band(t) !== b) continue;
+      const c = Math.cos(a), s = Math.sin(a), [hx, hy] = hillPt(x, y), lx = hx - x, ly = hy - y;
+      for (const o of [-w, w]) { const px = x - s * o + lx, py = y + c * o + ly; g.moveTo(px - c * 3, py - s * 3); g.lineTo(px + c * 3, py + s * 3); }
+    }
+    g.stroke();
+  };
+  g.save(); g.lineWidth = 2.2; g.lineCap = 'butt';
+  for (let b = 0; b < B; b++) {
+    g.strokeStyle = snow ? `rgba(60,70,92,${(0.18 + b * 0.12).toFixed(2)})` : `rgba(22,17,10,${(0.2 + b * 0.13).toFixed(2)})`;
+    for (const gr of T.grpList) {
+      if (gr.bx > x1 + 10 || gr.bx + TRK_BOX < x0 - 10 || gr.by > y1 + 10 || gr.by + TRK_BOX < y0 - 10) continue;
+      const L = gr.L, b0 = band(L[0][4]), b1 = band(L[L.length - 1][4]);
+      if (b > b1 || b < b0) continue;   // (bands rise with age's fall: the oldest track's band is the lowest)
+      if (b0 === b1 && gr.s < now) GLR.keep(g, gr, b + ',' + L.length + ',' + snow + ',' + (digAt ? digAt.get((gr.by / TRK_BOX) * 64 + gr.bx / TRK_BOX) || 0 : 0), () => stroke(L, -1));
+      else stroke(L, b);
+    }
+  }
+  g.restore();
 }
 
 // ---- Bigger smoke and fires ---------------------------------------------------------------------------------------

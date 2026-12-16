@@ -88,9 +88,16 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       for (const zi of zooms) {
         await p.evaluate((zi) => { DiagZoom.restoreLook(zi); return DiagZoom.warm(); }, zi);
         await p.evaluate(() => DiagZoom.hold(true));
+        // (--moments m: m held moments 2 game seconds apart, the battle drawn frame by frame in between (tracks are laid as
+        // frames are drawn), so kept drawings that change over time are compared too: <tag>m<i>)
+        const moments = +arg('moments', 1);
+        for (let mi = 0; mi < moments; mi++) {
+        if (mi) await p.evaluate(async () => { for (let i = 0; i < 60; i++) { DiagZoom.step(1); await new Promise((r) => requestAnimationFrame(r)); } });
+        const mtag = moments > 1 ? tag + 'm' + mi : tag;
         for (const [nm, on] of [['new', true], ['old', false], ['old2', false], ['new2', true]]) {
-          await p.evaluate(([on, only]) => { for (const k in GLR.opt) GLR.opt[k] = on || (only.length > 0 && !only.includes(k)); return new Promise((r) => { let n = 0; const f = () => (++n >= 3 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }); }, [on, onlyOpts]);
-          await p.screenshot({ path: path.join(out, `ab-${tag}-z${zi}-${nm}.png`) });
+          await p.evaluate(([on, only, fixed]) => { for (const k in GLR.opt) GLR.opt[k] = (on || (only.length > 0 && !only.includes(k))) && !fixed.includes(k); return new Promise((r) => { let n = 0; const f = () => (++n >= 3 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }); }, [on, onlyOpts, arg('fixed-off', '') ? arg('fixed-off', '').split(',') : []]);   // (--fixed-off a,b: off in all four)
+          await p.screenshot({ path: path.join(out, `ab-${mtag}-z${zi}-${nm}.png`) });
+        }
         }
         await p.evaluate(() => { for (const k in GLR.opt) GLR.opt[k] = true; });
         log('ab z' + zi + ' kept quads ' + (await p.evaluate(() => GLR.kept)));
@@ -198,7 +205,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     } else if (mode === 'video') {
       const zi = zooms[0], dir = path.join(out, `video-${tag}`); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir);
       // (--off: the drawing as before the 2026-12-16 speed-ups, gl.js R.opt all off: the 'before' footage)
-      await p.evaluate(([zi, off]) => { if (off) for (const k in GLR.opt) GLR.opt[k] = false; DiagZoom.restoreLook(zi); DiagZoom.hold(true); }, [zi, process.argv.includes('--off')]); await wait(1500);
+      // (--off-opts a,b: only those switched off, e.g. one round's)
+      await p.evaluate(([zi, off, only]) => { if (off) for (const k in GLR.opt) if (!only.length || only.includes(k)) GLR.opt[k] = false; DiagZoom.restoreLook(zi); DiagZoom.hold(true); }, [zi, process.argv.includes('--off') || !!arg('off-opts', ''), arg('off-opts', '') ? arg('off-opts', '').split(',') : []]); await wait(1500);
       // (--move: the camera pans and the zoom sweeps from 35% out to the old widest and back while the battle runs, the same path
       // in every run, so a before and an after clip can be compared frame by frame: tools/sim/frame-diff-video.py)
       const move = process.argv.includes('--move');

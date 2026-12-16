@@ -6735,3 +6735,52 @@ late battle of the zoom test, now repeatable to the bit.
   180-590 MB with the collector's timing: no use for memory kept; the long `retain` run is the check. **Left at 25%:** crags
   2.7, the hand-over 2.6, effects 1.3, ground 1.2, HUD 1.0, buildings 1.0, units 1.0, trees 0.6. For 60 fps with headroom the
   game's work wants to be about 12-13 ms: drawing about 2.5 ms less at 25%, 4 ms at 35%.
+- **Round 5 (2026-12-16): tracks, polygons, impostors.** Three more switches in `GLR.opt` (each can be turned off with `?off=`):
+  - `trk` (look.js `tracksKept`): vehicles' tracks, with WebGL, kept from frame to frame (`R.keep`) in groups: the tracks laid in
+    one second of the battle on one 384 px block of the map (`TRK_BOX`). A group whose tracks all sit in one fade band is stroked
+    once and put in again while it stays in that band; the group still being laid, and one straddling a band's edge, are stroked
+    each frame, track by track in its own band, as before. Drawn band by band, faintest first, the groups oldest first in each (the
+    old order of the strokes). A group off the screen is left out; one partly on it is drawn whole. Key: band, track count, snow,
+    and the craters dug on its block so far (lookfx.js `lookDigAt`, counted per 384 px block in `lookDug`: a crater sinks the
+    ground under a track; one count for the whole map re-recorded every group at each crater). Invalidation: a group
+    goes with its tracks (`TRACK_LIFE`; its key changes as its oldest tracks expire), with the battle (`lookTracks.g`); a new map is
+    a new `G`. The 2D way (`?gl=off`) and rain's wet ruts are unchanged.
+  - `fan` (gl.js `fill`): a convex polygon (circles, ellipses: blood pools, dots, rings) was one quad per triangle of its fan, the
+    quad's second triangle empty; now two of the fan's triangles a quad, `(Pi, P0, Pi+1)` and `(P0, Pi+2, Pi+1)`, the quad's own
+    two triangles sharing the edge `P0 Pi+1`: the same triangles, half the quads. No cache.
+  - `imp` (gl.js impostors, `impCheck`, `impMake`): a kept drawing (`R.keep`) of at least 8 quads, all solid colours or pictures
+    without a normal map, source-over, one depth, no smooth sampling (a body lying still, a blood pool spread, a bridge, a track
+    group) is drawn once into a page of its own (`impPage`, a 2048 px framebuffer texture, 1024 on phones) at the frame's scale RS,
+    and then put in as one quad of that page instead of its hundreds. The same pixels: the camera pans in whole view pixels, the
+    page is drawn at RS and sampled to the nearest texel, the quads laid in order and the result laid over what is under it as one
+    (source-over composes). Made at the start of the hand-over (`listEnd`, at most 40 a frame), used from the next frame.
+    **Invalidation:** the kept drawing's key changes (a new entry: a body sinking, a bridge span destroyed, a track group's band);
+    the frame's scale changes (`I.rs`); the drawing's alpha differs from the alpha it was kept at (a body fading out goes quad by
+    quad again: overlapping squares faded one by one darken where they overlap, which one quad would not); the page is full (no
+    new impostors; it is emptied at the next frame's start, `R.listBegin` -> `impWipe`, at most once every 2 s, all impostors
+    forgotten at once, `impGen`, `R.impWipes`, and made again as they are next drawn). Not emptied in the middle of a hand-over:
+    the first try did, after that frame's list already held impostors of the page, and they were drawn from an empty page
+    (tracks went missing in the moving check, `ab --moments`). Only dense drawings: a box of at most 600 frame px a quad
+    (`IMP_AREA`): bodies (about 8), bridges (about 150) pass; a track group (a few lines over a 384 px block, thousands) does not,
+    as they filled the page every frame. Not used for what goes over the
+    light (`R.ufxOk` false: units2x draws that at another scale). A destroyed entity's kept drawing goes with it (KEPT is a
+    WeakMap); a new map is a new `G` with new owners.
+  - Hand-over timed in parts for the benchmark (`drawParts` `gRes`: drawRec's pass over the quads; `gFill`: drawQuads filling and
+    uploading the vertex buffer; `gCall`: its draw calls; `gLit`: the light pass, its own quads included). Parts of `gpu`, not
+    added to it.
+  - Quads at 25% (software, the saved battle): about 15,500 a frame to about 13,900 after 2 s of play (`fan`, and `imp`: about
+    60 impostors, 2 bridges, bodies and pools, wrecks' wheels), no page emptied in 10 frames. Effects were the most quads: bodies
+    lying still about 450 each (limbs as rows of pixel squares, drawn twice for the outline), a blood pool spreading about 450
+    (12 ellipses), not kept until spread.
+  - The picture the same: `ab --moments 4` (four held moments 2 s of play apart, so tracks laid and groups changing bands are
+    compared too): 0-117 px beyond the noise each, all flickering flames. Drawing in software (`parts`, alternated blocks of 32
+    frames; noisy, 1-2 ms between blocks): `trk` crags -0.6 ms; `imp` hand-over -0.5; `trk`+`fan`+`imp` 26.2 to 24.5 ms (crags
+    -0.9, hand-over -0.4 to -1.8 between runs). Tried and dropped: `tref` (a picture's own texture read from the picture, not a
+    Map): no measurable gain.
+  - Moving play (`video --move --keep`, round 5's three switches off against on, `--off-opts trk,fan,imp`): a median of 20,264 px
+    a frame differ (two runs of the same code: 20-21,000), the tracks where they were. Input untouched (no change to ui.js).
+  - The hand-over's own parts (`gRes`, `gFill`, `gCall`, `gLit`) are in Compare builds' parts from this build on, to see on
+    Taylor's PC what the 2.6 ms of `gpu` is made of.
+  - Found on the way (not changed): water drawn past the map's edge (look.js `waterPastEdge`) goes onto the layer and is cut out
+    at the next flush, with the depth set then; with `trk` on, the first kept group flushes it straight after the water, so the
+    sea past the edge showed in one moment where round 4 showed brown stripes.

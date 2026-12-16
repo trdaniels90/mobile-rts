@@ -893,7 +893,7 @@ const DiagZoom = (() => {
   const SEED = 20261215, SNAP_T = 1150, WIN_S = 6, WARM_S = 1.5, ROUNDS = 3;
   const ZS = [['old widest', 1], ['15% farther', 1 / 1.15], ['25% farther', 1 / 1.25], ['35% farther', 1 / 1.35]];
   const SIDES = [{ faction: 'rebels', ally: 0, ai: true, diff: 'hard' }, { faction: 'soviets', ally: 1, ai: true, diff: 'hard' }, { faction: 'allies', ally: 0, ai: true, diff: 'hard' }, { faction: 'allies', ally: 1, ai: true, diff: 'hard' }];
-  const PARTS = ['gnd', 'low', 'tsh', 'crag', 'list', 'sort', 'tree', 'bld', 'unit', 'misc', 'edge', 'fx', 'air', 'gpu', 'bars', 'blit', 'night', 'wthr'];
+  const PARTS = ['gnd', 'low', 'tsh', 'crag', 'list', 'sort', 'tree', 'bld', 'unit', 'misc', 'edge', 'fx', 'air', 'gpu', 'bars', 'blit', 'night', 'wthr', 'gRes', 'gFill', 'gCall', 'gLit'];   // (g...: parts of gpu and bars, gl.js drawRec, drawQuads, lightPass)
   const Z = { note: '', text: '', result: null, running: false, scene: null, ZS, start, prepare, restoreLook, measure, summary, warm: () => warm(), resolution: () => resolution(), hold: (h) => { hold = h; }, step: (n = 1) => { for (let i = 0; i < n; i++) step(1 / 30); } };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // The battle's own random numbers while the benchmark runs (the drawing keeps Math.random: it does not change the battle).
