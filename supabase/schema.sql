@@ -49,7 +49,8 @@ $$;
 -- after the page died reports into the same row, and used to wipe it (2026-11-28).
 create or replace function public.keep_crash(p_old jsonb, p_new jsonb)
 returns jsonb language sql immutable set search_path = '' as $$
-  select case when p_old ? 'crash' and not (p_new ? 'crash') then p_new || jsonb_build_object('crash', p_old->'crash') else p_new end;
+  select (case when p_old ? 'crash' and not (p_new ? 'crash') then p_new || jsonb_build_object('crash', p_old->'crash') else p_new end)
+    || (case when p_old ? 'crashes' and not (p_new ? 'crashes') then jsonb_build_object('crashes', p_old->'crashes') else '{}'::jsonb end);
 $$;
 
 -- Progress while a match runs: the heartbeat plus the debrief numbers so far, so a match the
@@ -164,8 +165,15 @@ revoke all on function public.team_score(jsonb, integer, text) from public, anon
 -- sent at the next launch, kept under stats.crash. Only the device that played it; at most 20 KB.
 create or replace function public.match_crash(p_id uuid, p_device uuid, p_crash jsonb)
 returns void language sql security definer set search_path = '' as $$
+  -- stats.crash is the latest; stats.crashes keeps every one, oldest first, the last 12 (2026-12-16: a battle continued
+  -- after each crash reported into the same row and each report replaced the one before).
   update public.matches
-  set stats = coalesce(stats, '{}'::jsonb) || jsonb_build_object('crash', p_crash)
+  set stats = coalesce(stats, '{}'::jsonb) || jsonb_build_object('crash', p_crash, 'crashes',
+    (select coalesce(jsonb_agg(e order by o), '[]'::jsonb) from (
+      select e, o from jsonb_array_elements(
+        case when jsonb_typeof(stats->'crashes') = 'array' then stats->'crashes'
+             when stats ? 'crash' then jsonb_build_array(stats->'crash') else '[]'::jsonb end || jsonb_build_array(p_crash))
+        with ordinality as x(e, o) order by o desc limit 12) y))
   where id = p_id and device_id = p_device and octet_length(p_crash::text) <= 20000;
 $$;
 revoke all on function public.match_crash(uuid, uuid, jsonb) from public;

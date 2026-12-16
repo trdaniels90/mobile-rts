@@ -2880,6 +2880,46 @@ const GROUND_ROOMY = typeof navigator !== 'undefined' && (navigator.deviceMemory
   (navigator.deviceMemory === undefined && !(navigator.maxTouchPoints > 0) && !/iPhone|iPad|iPod|Android/.test(navigator.userAgent) && (navigator.hardwareConcurrency || 0) >= 4));
 // A tile that comes in on screen fades in over its stand-in for this long (ms), rather than popping in.
 const GROUND_FADE = 250;
+
+// The voxel models kept for making pictures (models.js modelCache) are capped (2026-12-16). Every structure, house, damage
+// stage and collapse step had its model (often 1-2 MB with its surface, voxel.js surfaceOf) kept for the whole session,
+// also across battles: on an emulated iPhone, Berlin 3 v 3 with all three factions, the cache was 104 MB at 8 minutes and
+// 371 MB at 24 (1,288 models, most of the JS heap), and a tester's iPhone 17 Pro Max died again and again late in that
+// battle. Past MODEL_CAP the models used longest ago go (least recently asked for a picture first), down to 3/4 of it; a
+// small stand-in keeps the few numbers read straight from the cache (height, chimney, fountain, part centre), and a model
+// gone is built again when a picture needs it. Wrapped here, not in models.js: the baked sprites' check hashes models.js.
+const MODEL_CAP = (GROUND_ROOMY ? 192 : 48) * 1048576;
+const modelStats = { trims: 0, dropped: 0, rebuilt: 0, bytes: 0 };
+(() => {
+  if (typeof model !== 'function' || typeof modelCache === 'undefined') return;
+  const orig = model, BIG = { col: 1, mat: 1, surf: 1 };
+  const size = (m) => (m && m.col ? m.col.byteLength + (m.mat ? m.mat.byteLength : 0) + (m.surf && m.surf.n ? m.surf.n * 100 : 0) : 0);
+  const stub = (m) => { const o = { stub: true }; for (const k in m) if (!BIG[k] && typeof m[k] !== 'function' && !ArrayBuffer.isView(m[k])) o[k] = m[k]; return o; };
+  let n = 0;
+  function trim() {
+    let tot = 0;
+    for (const m of modelCache.values()) tot += size(m);
+    modelStats.bytes = tot;
+    if (tot <= MODEL_CAP) return;
+    modelStats.trims++;
+    for (const [k, m] of modelCache) {
+      if (tot <= MODEL_CAP * 0.75) break;
+      const sz = size(m);
+      if (!sz) continue;
+      modelCache.set(k, stub(m)); tot -= sz; modelStats.dropped++;
+    }
+    modelStats.bytes = tot;
+  }
+  model = function (key, build) {
+    const had = modelCache.get(key);
+    if (had && !had.stub) { modelCache.delete(key); modelCache.set(key, had); return had; }   // (used: to the back of the line)
+    if (had) { modelCache.delete(key); modelStats.rebuilt++; }
+    const m = orig(key, build);
+    if (++n % 16 === 0) trim();
+    return m;
+  };
+  window.trimModels = trim;
+})();
 function makeGround(painter, legacy, baked) {
   const T = GROUND_TILE, n = Math.ceil(WORLD / T), STRIP = 32;
   const tiles = new Map();            // tile number -> { g: canvas, d: canvas or null, used }, painted
