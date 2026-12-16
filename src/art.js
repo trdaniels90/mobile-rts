@@ -2227,6 +2227,7 @@ function drawTree(g, e) {
   const fx = Math.round(tf.a * tr.x + tf.c * tr.y + tf.e), fy = Math.round(tf.b * tr.x + tf.d * tr.y + tf.f - gLift(tr.x, tr.y));   // (on the raised ground: look.js)
   // A standing tree in the WebGL list: its sheared quad straight in (gl.js _shear), the transform untouched.
   if (p === 0 && g._shear && g.globalAlpha === 1 && g._shear(tr.s.img, c, fy, fx + Math.round(tr.s.ox), fy + Math.round(tr.s.oy))) return;
+  if (p === 1 && g._shear && g.globalAlpha === 1 && g._shear(tr.burnt.img, c, fy, fx + Math.round(tr.burnt.ox), fy + Math.round(tr.burnt.oy))) return;   // (burnt: its burnt picture alone, alpha 1)
   const draw = (img, ox, oy, dy) => (g._rawDraw || CanvasRenderingContext2D.prototype.drawImage).call(g, img, fx + Math.round(ox), fy + Math.round(oy) + (dy || 0));   // (_rawDraw: gl.js's recorder)
   // (No save() / restore(): thousands of trees show zoomed out on a big screen. What is changed is put back below.)
   g.setTransform(1, 0, c, 1, -c * fy, 0);

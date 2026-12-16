@@ -1655,6 +1655,34 @@ void main() {
       rec.push(r);
       return true;
     };
+    // Straight segments (screen px, x0 y0 x1 y1 ...) cut into the dashes of pattern D (user units, as setLineDash) from offset
+    // off, as the canvas does: the dashes measured in the path's own units (m: the transform), started again at each subpath.
+    function dashSegs(S, D, off, m) {
+      if (D.length % 2) D = D.concat(D);
+      let tot = 0; for (const v of D) tot += v;
+      const det = m.a * m.d - m.b * m.c;
+      if (!(tot > 0) || !det) return S;
+      const out = []; let px = NaN, py = NaN, k = 0, rem = 0;
+      for (let i = 0; i < S.length; i += 4) {
+        const x0 = S[i], y0 = S[i + 1], x1 = S[i + 2], y1 = S[i + 3], dx = x1 - x0, dy = y1 - y0;
+        if (x0 !== px || y0 !== py) {   // a new subpath: the pattern from its offset
+          let ph = ((off % tot) + tot) % tot; k = 0;
+          while (ph >= D[k] && D[k] < tot) { ph -= D[k]; k = (k + 1) % D.length; }
+          rem = D[k] - ph;
+        }
+        px = x1; py = y1;
+        const ux = (m.d * dx - m.c * dy) / det, uy = (-m.b * dx + m.a * dy) / det, UL = Math.hypot(ux, uy);
+        if (!(UL > 0)) continue;
+        let t = 0;
+        while (t < UL) {
+          const e = Math.min(UL, t + rem);
+          if (k % 2 === 0 && e > t) out.push(x0 + dx * t / UL, y0 + dy * t / UL, x0 + dx * e / UL, y0 + dy * e / UL);
+          if (t + rem <= UL) { k = (k + 1) % D.length; rem = D[k]; } else rem -= e - t;
+          t = e;
+        }
+      }
+      return out;
+    }
     // What a drawing call covers on the layer (screen px), so it can be cut out.
     const lw = () => (lctx.lineWidth || 1) * scl() / 2 + 2;
     const hooks = {
@@ -1668,7 +1696,8 @@ void main() {
       // a part of one is a curve (the layer).
       arc(x, y, r, ...k) { segOk = false; if (!whole(x, y, r, r, 0, k[0], k[1])) curved = true; const [X, Y] = tp(x, y); pathBox = grow(pathBox, X, Y, r * scl()); lctx.arc(x, y, r, ...k); },
       ellipse(x, y, rx, ry, ...k) { segOk = false; if (!whole(x, y, rx, ry, k[0], k[1], k[2])) curved = true; const [X, Y] = tp(x, y); pathBox = grow(pathBox, X, Y, Math.max(rx, ry) * scl()); lctx.ellipse(x, y, rx, ry, ...k); },
-      rect(x, y, w, h) { segOk = false; { const P = []; for (const [p2, q2] of [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]) P.push(...tp(p2, q2)); subs.push(P); last = null; } for (const [p, q] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) { const [X, Y] = tp(p, q); pathBox = grow(pathBox, X, Y, 0); } lctx.rect(x, y, w, h); },
+      // (ring, R.opt.cut: stroke() draws a rectangle's outline as lines, not a cut-out: campMark)
+      rect(x, y, w, h) { segOk = false; { const P = []; for (const [p2, q2] of [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]) P.push(...tp(p2, q2)); if (R.opt.cut) { P.ring = true; P.rect = true; } subs.push(P); last = null; } for (const [p, q] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) { const [X, Y] = tp(p, q); pathBox = grow(pathBox, X, Y, 0); } lctx.rect(x, y, w, h); },
       fill(...a) {
         // (stage 5) Straight-sided shapes, each convex (walls' faces, prisms, flags), in one colour and a blend WebGL does,
         // not clipped: WebGL triangles in their place in the order, not a cut-out.
@@ -1691,15 +1720,22 @@ void main() {
         // each a thin coloured quad, not a cut-out of the box round them all (rain's was the whole view, every frame).
         // Whole circles and ellipses (whole(): rings of blasts, the fountains' ripples, the walls' stones) as their 24 sides,
         // not a cut-out of the layer: they were most of the layer's area in a big battle zoomed out (2026-11-22).
+        // (thin: lines newly drawn here that were cut-outs before, rectangles' outlines and dashes: one thinner than a pixel is
+        // drawn a pixel wide at its coverage's alpha, as the canvas's antialiased line looked; the others as they were)
+        let thin = false;
         if (!a.length && !segOk && !curved && !clipped && subs.length && subs.every((P) => P.ring)) {
+          thin = subs.every((P) => P.rect);
           segs = []; for (const P of subs) { const n = P.length; for (let i = 0; i < n; i += 2) segs.push(P[i], P[i + 1], P[(i + 2) % n], P[(i + 3) % n]); }
           segOk = true;
         }
         const C = !a.length && segOk && !clipped && segs.length ? solid(lctx.strokeStyle) : null, b = BLENDS[lctx.globalCompositeOperation];
         const hw = Math.max(0.5, (lctx.lineWidth || 1) * scl() / 4);   // (half the width)
-        if (C && b !== undefined && segs.length <= 16000 && !lctx.getLineDash().length) {
+        // (dashed straight lines, the ramps' yellow edges: cut into their dashes here, as quads; they were cut-outs)
+        let dash = lctx.getLineDash();
+        if (dash.length && R.opt.cut && C && segs.length <= 4000) { segs = dashSegs(segs, dash, lctx.lineDashOffset || 0, curM()); dash = null; thin = true; }
+        if (C && b !== undefined && segs.length <= 16000 && !(dash && dash.length)) {
           flush();
-          const hw2 = hw, al = lctx.globalAlpha * C[3];   // (scl: the sum of both axes' scales)
+          const hw2 = hw, al = lctx.globalAlpha * C[3] * (thin ? Math.min(1, (lctx.lineWidth || 1) * scl() / 4 / 0.5) : 1);   // (scl: the sum of both axes' scales)
           for (let i = 0; i < segs.length; i += 4) {
             const x0 = segs[i], y0 = segs[i + 1], x1 = segs[i + 2], y1 = segs[i + 3], L = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / L * hw, ny = (x1 - x0) / L * hw;
             const r = nq(), q = r.q;
@@ -1800,7 +1836,7 @@ void main() {
   // depth set now where they had the depth set then. Kept only when fn made quads alone: no cut-outs of the layer (bits), no
   // units' marks (x), no subpixel units, no pictures that change (_own), not while units2x draws a unit. The same quads in
   // the same order, so nothing looks different. R.opt.keep false (diag.js frame benchmark: the old way): fn every frame.
-  R.opt = { keep: true, tree: true, text: true, pool: true };
+  R.opt = { keep: true, tree: true, text: true, pool: true, cut: true };
   let recG = null;
   const KEPT = new WeakMap();
   const keepable = (r) => r.atlas === undefined && !r.x && !r.fractional && !(r.img && r.img._own);

@@ -38,6 +38,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     if (reuse) await p.evaluate((sc) => DiagZoom.prepare({ scene: sc }), JSON.parse(fs.readFileSync(sf, 'utf8')));
     else { await p.evaluate(() => DiagZoom.prepare()); fs.writeFileSync(sf, JSON.stringify(await p.evaluate(() => DiagZoom.scene))); }
     log('battle ready' + (reuse ? ' (kept scene)' : '') + ': ' + JSON.stringify(await p.evaluate(() => DiagZoom.scene.sig)));
+    // (the game's own resolution held at the full step: at a software frame a second it steps down mid-test, ui.js autoRes, and
+    // every picture after it differs; DiagZoom.start holds it itself in the 'run' mode)
+    log('resolution held: ' + JSON.stringify(await p.evaluate(() => { __ps.holdRes(true); return DiagZoom.resolution(); })));
     if (mode === 'profile') {
       const cdp = await ctx.newCDPSession(p);
       await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 1000 });
