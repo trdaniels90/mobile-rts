@@ -6583,3 +6583,15 @@ late battle of the zoom test, now repeatable to the bit.
 - **Not yet measured on real hardware.** The software run cannot show whether 25% reaches 60 fps on Taylor's RTX 5080: the diagnostics
   build's Frame benchmark gives before and after per zoom on their PC in one run. Footage: `frame-bench.js video` with and without
   `--off` (the same 3 s at 25%, stepped 1/30 s a frame); `wide-view.js zoom,input` passes after the changes.
+- **Taylor's RTX 5080 (2026-12-16, diagnostics build, full screen 2560x1440 at 150%, canvas 3486x2127, render scale 2, HD 2x; 3
+  rounds of 6 s, before and after in turns).** fps before to after (1% low, p50/p95/p99 ms, share over 16.7 ms):
+  - old widest (z 2.00): 66.6 to 72.1 (47.9 both; 16.6/20.8/20.9 to 12.5/16.7/20.9; 22% to 11%);
+  - 15% (1.74): 57.4 to 62.5 (40 both; 46% to 29%);
+  - 25% (1.60): 52.3 to 55.7 (34 both; p50 20.7 to 16.7; 70% to 56%);
+  - 35% (1.48): 49.6 to 52.4 (34 to 40; 82% to 69%).
+  Drawing at 25%: 16.5 to 15.4 ms (crags 3.4 to 2.4, effects 0.9 to 0.5; trees 2.8 to 3.0, the hand-over 3.0, HUD 1.7, ground 1.6),
+  simulation 1.4, outside JS 1.1; GPU 0.74 ms. Worst frame 33-37 ms, none over 50. Frame times fall on 4.17 ms steps (a 240 Hz
+  display): a frame that misses 16.7 ms shows for 20.8. **The 60 fps target at 25% is not met** (about 1.5-2 ms a frame short).
+  JS heap grows 140-200 MB/s in every window (about 3 MB a frame) and is collected often (100-170 drops a window): allocation is the
+  next target, with the trees' per-item cost and the hand-over. The battle on Taylor's PC (units 367, alive 539) is not the one
+  headless (320, 496): the seeded run is not yet identical across computers, though every window on one computer is the same.
