@@ -6525,6 +6525,10 @@ Taylor's pick after the zoom comparison: start 25% farther out than the old wide
   1080p: old widest 2.88 fps, 451 calls, 9413 quads; 25%: 1.85 fps, 508, 10836; 35%: 1.60 fps, 524, 11106. 4K at 150%: old widest
   1.48 fps, 415 calls, 5717 quads; 25%: 1.15 fps, 490, 6721; 35%: 1.00 fps, 521, 7148. Simulation ms a step does not change with zoom.
   So 25% costs about 13-18% more draw calls and quads than today's widest, 35% about 18-25% more.
+- **Taylor's RTX 5080 (2026-12-16, diagnostics build zoom test, full screen 2560x1440 at 150%, HD 2x, 18:00, 354 units):** old widest
+  60.8 fps (1% low 34, worst 38 ms), 25%: 47.9 fps (34, 42 ms), 35%: 45.5 fps (27, 46 ms); no frame over 50 ms; GPU 0.5 / 0.8 / 0.9 ms a
+  frame, quads 13.1k / 18.8k / 19.1k. The cost is all on the CPU side (building the frame's quads), not the GPU. The same test in the
+  claude.ai side panel (1185x1311): 71.7 / 64.0 / 60.3 fps.
 - **Motion** (`wide-view.js motion`, 4K at 150%, the battle paused and the pointer mid-field): pan clips at the three zooms and a wheel
   zoom through the stops. No stair-stepping, shimmer or soft frames seen at 1.6 or 1.48; the sidebar keeps its size. Software frames
   take seconds each, so this shows the picture, not the smoothness: smoothness needs the hardware test.
