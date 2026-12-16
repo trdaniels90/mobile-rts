@@ -6480,30 +6480,29 @@ existing TPACK_CLIFF_V4 colour band on the V5 heights for both resolutions and u
 stock bakers alone omit those texture steps. Check `node tools/sim/terrain-bakes.js <repo> copperbay` and
 inspect the ramps and shore in Explore Map after any rebake.
 
-## Steel bridges on Twin Lakes, Rivergate City and Berlin (contributor's change by JGFortanelli, branch `friend/maps-bluffs-reskin`, looks only, not released)
+## Guardrail bridges on Twin Lakes, Rivergate City and Berlin (contributor's change by JGFortanelli, branch `friend/maps-bluffs-reskin`, looks only, not released)
 
-- **Art:** the maps' wide bridges use the V11 modular bridge (`MAPS.<id>.bridgeV11`) with their own artwork, `bridgeArt: 'bridge-steel'`
-  (tpack.js loads `tpack/<bridgeArt>.json` and `pics/<bridgeArt>-{x,y}(-ends).webp`; maps without it keep `bridge-v11r4`, so Copper
-  Bluffs is unchanged). The artwork follows the owner's "target reference" concept from the revision 1-3 sheet: silver guard rails
-  (a sill girder, two rails and two top tubes on posts), a steel Warren-truss side girder, steel trestles on concrete footings, a
-  lighter worn asphalt with the centre line only. Made by `tools/blender/bridge-steel.py` (the owner's `bridge-v11r4.py` with new
-  parts and materials; `python bridge-steel.py <out> 64`, pip `bpy`), packed with the owner's `tools/pics/pack-bridge-v11.py` as
-  `bridge-steel`.
-- **Wide bridges** (wider than the art's 81.6 px): two copies side by side as one road, no parapets down the middle, each deck cut
-  `CURB` (10 px) at the middle line; each end's pale apron trimmed (`TRIM` 14 px) so the road runs onto the land (owner: "looks like
-  the road is blocked off"). With the steel art the slab stays instead (the owner's concept, which Jamie pointed to: "it lightens up the road
-  into the land") and tpack.js `apron()` lays an approach `APRON` (34 px) out onto the land at each end, widening a little,
-  its outer edge ragged and fading into the ground; Jamie then asked for gravel and dirt like the maps' trails (tan, with ruts and
-  pale and grey stones) instead of pale paving. Rivergate City has `bridgeApron: false` (dirt on its cobbled streets looked wrong): there the asphalt
-  runs on past each end (a MID module's deck drawn again, `FADE` 12 px) and fades out ragged into the streets.
+A stand-in until the owner's own bridge art goes in; it replaced an earlier steel-truss Blender render (`bridge-steel`, removed).
+
+- **Gating:** `MAPS.<id>.bridgeConcept: true` (with `bridgeV11`) on `twinlakes`, `city` and `berlin` only; tpack.js `v11bConcept`
+  also refuses editor maps (`m.custom`). Every other map, Copper Bluffs included, draws exactly as before (checked pixel for pixel).
+- **Art:** Copper Bluffs' revision 4 sheets (`bridge-v11r4`) at native scale, never stretched: a wide bridge is three deck modules
+  across (centre plus two overlapping ones, offset `(b.w - 81.6) / 2`), the outer ones' centre paint covered with nearby asphalt and
+  one worn centre line painted along the middle (`finishRoad`). The parapets are not the sheet's: `bridgeGuard` draws silver twin-beam
+  guardrails on posts every 12 units with a 5.6-unit fascia, projected box by box into the far and near layers (no canvas `filter`,
+  so iPhone Safari matches). No shadow or pier ink under the last 16 units of each end.
+- **Ends:** one continuous alpha mask per end (smooth noise along the edge). Twin Lakes and Berlin: a worn concrete slab 13 units
+  long, then dust and gravel fading into the dirt road over `APRON` (34). Rivergate City (`bridgeApron: false`): the asphalt fades into
+  the cobbles over 12 units, no dirt; its quay walls are unchanged.
+- **Loading:** on these maps every bridge is assembled while the Loading card shows (`prepareBridgeBatch`, one per tick), then the
+  decoded sheets are closed (about 8 MB). Twin Lakes: about 115 ms and 6.3 MB of canvases on a desktop. The cache is keyed by the
+  battle's `G.bridges`, so switching maps never reuses another map's bridges. sw.js keeps the r4 x, y and end sheets in the install
+  set for offline play.
 - **Rivergate City's quay walls** (`MAPS.city.quays: 12`, tpack.js `tpackQuays`, drawn in ui.js before ships and bridges; `?quays=0`
   for none): Jamie asked for the river to sit lower like a bank. Water is height 0 to the game and heights carry rules (range, speed),
   so raising the city would change play; Jamie chose looks only: on banks whose edge faces the viewer (land west or north of the
   water) a dressed-stone wall 12 units tall is drawn over the water's edge (coping, two courses, wet weedy foot, lapping line, its
-  shadow on the water); the other banks get a coping and a dark band on the water under the lip. The bridges' trestles already
-  reach down to a water 8 units below the deck. The art's own slab, its shadow and the abutment
-  are trimmed (TRIM) so the paving lies flat against the asphalt: the shaded slab read as a step ("it still has the bump").
-- **Destroyed span:** `ruin()` keeps a ragged stub at each end and drops broken pieces of the deck and rails into the gap; with the
-  steel art the trestle columns stand broken in the water and the guard rails hang bent from each stub into it. art.js `spanRuin`
-  is skipped where the V11 bridge is drawn.
+  shadow on the water); the other banks get a coping and a dark band on the water under the lip.
+- **Destroyed span:** `ruin()` keeps a ragged stub at each end (with its guardrails) and drops fractured slabs cut from the finished
+  road into the gap, sunk and shaded into the water. art.js `spanRuin` is skipped where the V11 bridge is drawn.
 - **Ships under a deck** are drawn before the bridge (ui.js `shipsUnder`): the GL list order decides, so they were drawn over it.

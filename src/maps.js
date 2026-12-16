@@ -647,7 +647,7 @@ const MAPS = {
     size: 132,   // cells a side (setMapSize); the 75-cell design at 1.76
     breakable: true,   // its bridge spans can be destroyed and rebuilt (world.js addSpan)
     bridge: 'concrete',   // concrete bridges (art.js concreteDeck) instead of timber
-    bridgeV11: true, bridgeArt: 'bridge-steel',   // the modular bridge (tpack.js tpackV11Bridge), two side by side as one road, in the steel-rail artwork (tools/blender/bridge-steel.py)
+    bridgeV11: true, bridgeConcept: true,   // steel guardrails and a feathered road approach
     // Copper Bluffs' artwork (contributor's change, branch `friend/twin-lakes-reskin`): the same look flags as MAPS.bluffs, so the
     // terrain pack's ground, shores, water, woods, rocks, crags and V10 ore and gems draw here too (art.js tpackMap). Looks only:
     // the layout, ore and gems are as before (no `flat`, `outcrops`, `oreFull` or `pads`, which change the ground or the ore).
@@ -973,7 +973,7 @@ const MAPS = {
     teamSize: 2,
     breakable: true,      // its bridge spans can be destroyed and rebuilt (world.js addSpan)
     bridge: 'concrete',   // concrete bridges (art.js concreteBridge)
-    bridgeV11: true, bridgeArt: 'bridge-steel',   // the modular bridge (tpack.js tpackV11Bridge), two side by side as one road, in the steel-rail artwork (tools/blender/bridge-steel.py)
+    bridgeV11: true, bridgeConcept: true,   // steel guardrails and a feathered road approach
     quays: 12,   // stone quay walls 12 units tall along the river, so it reads as lying lower (tpack.js tpackQuays; looks only)
     bridgeApron: false,   // (no dirt approach: the bridge ends fade into the paved streets instead; Jamie, 2026-12-15)
     // Copper Bluffs' artwork (contributor's change, branch `friend/rivergate-reskin`): the same look flags as MAPS.bluffs, so the
@@ -1581,7 +1581,7 @@ const MAPS = {
     teams: [[0, 1, 2], [3, 4, 5]],
     teamSize: 3,
     bridge: 'concrete',   // concrete bridges (art.js concreteBridge)
-    bridgeV11: true, bridgeArt: 'bridge-steel',   // the modular bridge (tpack.js tpackV11Bridge), two side by side as one road, in the steel-rail artwork (tools/blender/bridge-steel.py)
+    bridgeV11: true, bridgeConcept: true,   // steel guardrails and a feathered road approach
     // Copper Bluffs' artwork (contributor's change, branch `friend/berlin-reskin`): the same look flags as MAPS.bluffs, so the
     // terrain pack's ground, shores, water, woods, rocks, crags and V10 ore and gems draw here too (art.js tpackMap). Looks only:
     // the layout, ore and gems are as before (no `flat`, `outcrops`, `oreFull` or `pads`, which change the ground or the ore).
