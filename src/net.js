@@ -589,7 +589,7 @@ const Net = (() => {
       // The server's room: who is in it, and the leader's choices.
       lobby.host = { name: String((m.host && m.host.name) || 'Commander').slice(0, 20), faction: m.faction, map: validMap(m.map) };
       lobby.guest = m.guest ? { name: String(m.guest.name || 'Commander').slice(0, 20) } : null;
-      lobby.mode = m.mode || '1v1'; lobby.diff = m.diff || 'normal'; lobby.slots = Array.isArray(m.slots) ? m.slots : null; lobby.rebels = !!m.rebels;
+      lobby.mode = m.mode || '1v1'; lobby.diff = m.diff || 'normal'; lobby.slots = Array.isArray(m.slots) ? m.slots : null; lobby.rebels = !!m.rebels; lobby.random = !!m.random;
       lobby.mine = m.mine; lobby.ready = !!m.ready; lobby.players = m.players || 0; lobby.resumeOf = m.resume || null;
       lobby.spec = !!m.spec; lobby.specs = Array.isArray(m.specs) ? m.specs.map((n) => String(n || 'Commander').slice(0, 20)) : []; lobby.specMax = m.specMax || 0;
       if (lobby.resumeOf) lobby.saves = null;
@@ -884,8 +884,12 @@ const Preload = (() => {
   // faction takes the next colour), and the wrecks.
   function names(L) {
     const out = new Set(['burnt']);
-    // (a Random side in the skirmish lobby: either faction)
-    if (L.slots) L.slots.forEach((x, i) => { const n = L.slots.slice(0, i).filter((o) => o.ally === x.ally && o.faction === x.faction).length; for (const f of x.faction === 'random' ? ['allies', 'soviets'] : [x.faction]) out.add(f + Math.min(2, n)); });
+    // (a Random side in the skirmish lobby: any faction, and as an earlier Random side may take any faction, the colours it
+    // could push a later side to as well)
+    if (L.slots) L.slots.forEach((x, i) => {
+      const n = L.slots.slice(0, i).filter((o) => o.faction === x.faction).length, r = L.slots.slice(0, i).filter((o) => o.faction === 'random').length;
+      for (const f of x.faction === 'random' ? ['allies', 'soviets', 'rebels'] : [x.faction]) for (let v = x.faction === 'random' ? 0 : n; v <= Math.min(2, (x.faction === 'random' ? i : n + r)); v++) out.add(f + v);
+    });
     else { const f = (L.host && L.host.faction) || 'allies'; out.add(f + '0'); out.add((f === 'allies' ? 'soviets' : 'allies') + '0'); }
     return [...out].sort();
   }
@@ -928,7 +932,7 @@ const Online = (() => {
   const SIDE = { allies: 'Allies', soviets: 'Soviets' };
   // The Rebels (released 2026-12-12, every battle size): offered when the room is on a game server that plays them (its lobby
   // says `rebels`; an older server does not, and turns `rebels` into `allies`). Phone-to-phone rooms stay Allies and Soviets.
-  const sidesFor = (L) => (L.via === 'server' && L.rebels ? Object.assign({}, SIDE, { rebels: 'Rebels' }) : SIDE);
+  const sidesFor = (L) => (L.via === 'server' && L.rebels ? Object.assign({}, SIDE, { rebels: 'Rebels' }, L.random ? { random: 'Random' } : {}) : SIDE);
   let root = null, body = null, rlEl = null, faction = 'allies', noteMsg = null;
   // The server browser: what the server last said (null: not asked yet; 'off': it cannot be reached), refreshed every few seconds.
   let rooms = null, browseT = 0, asking = false;
@@ -1066,7 +1070,7 @@ const Online = (() => {
   }
   // o: { name (html), extra (html), you, bar (html), faction, side (html: a picker, or null for the name), colour, team (html or text), off }
   function rlRow(o) {
-    const side = o.faction ? `<span class="rl-crest" data-faction="${o.faction}"></span>${o.side || `<span class="rl-fixed">${SIDE[o.faction] || (o.faction === 'rebels' ? 'Rebels' : '')}</span>`}` : '';
+    const side = o.faction ? `<span class="rl-crest" data-faction="${o.faction}"></span>${o.side || `<span class="rl-fixed">${SIDE[o.faction] || (o.faction === 'rebels' ? 'Rebels' : o.faction === 'random' ? 'Random' : '')}</span>`}` : '';
     const team = /^</.test(o.team || '') ? o.team : `<span class="rl-fixed">${esc(o.team || '')}</span>`;
     return `<div class="rl-row${o.you ? ' rl-me' : ''}${o.off ? ' rl-off' : ''}">
       <div class="rl-c rl-name"><div class="rl-you"><b>${o.name}</b>${o.extra || ''}${o.bar || ''}</div></div>
@@ -1078,9 +1082,9 @@ const Online = (() => {
   // The bars: this phone's downloads (Preload), and a progress figure (0-100) under another name.
   const progBar = (p, word, mine) => `<div class="on-prog rl-prog${p >= 100 ? ' on-prog-done' : ''}"${mine ? ' data-prog-mine' : ''}><i style="width:${p}%"></i><small>${p >= 100 ? 'Ready' : word + ' ' + p + '%'}</small></div>`;
   const mineBar = () => Preload.progress === null ? '' : progBar(Preload.progress, 'Downloading', true);
-  // Each slot's colours as newWorld gives them (a teammate of an earlier teammate's faction takes the next).
+  // Each slot's colours as newWorld gives them (a side of an earlier side's faction takes the next).
   const slotColours = (slots) => slots.map((x, i) => {
-    const n = slots.slice(0, i).filter((o) => o.ally === x.ally && o.faction === x.faction).length, F = FACTIONS[x.faction];
+    const n = slots.slice(0, i).filter((o) => o.faction === x.faction).length, F = FACTIONS[x.faction];
     return F ? (n === 0 ? F.pal : n === 1 ? F.alt : F.alt2).main : null;
   });
   function roomsHtml() {

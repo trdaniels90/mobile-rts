@@ -6506,3 +6506,17 @@ A stand-in until the owner's own bridge art goes in; it replaced an earlier stee
 - **Destroyed span:** `ruin()` keeps a ragged stub at each end (with its guardrails) and drops fractured slabs cut from the finished
   road into the gap, sunk and shaded into the water. art.js `spanRuin` is skipped where the V11 bridge is drawn.
 - **Ships under a deck** are drawn before the bridge (ui.js `shipsUnder`): the GL list order decides, so they were drawn over it.
+
+## Any faction against any faction, Random sides, no Rebel walls (2026-12-15, not released, both modes; the server must match)
+
+- **Owner (2026-12-15):** "make it so any faction can play together and in the lobby i can select random instead of auto ... also
+  remove walls from rebels".
+- **Mixing:** any faction on any team, the same one on both sides too. Skirmish already let computers pick a faction; online 1 v 1
+  forced the other side to a different faction (server.js `across`, gone): now each player keeps what they pick (a new room's
+  second side still starts on the other faction). Colours (world.js `newWorld`, maps.js `colours`, net.js `slotColours` and
+  `Preload.names`) now count earlier sides of the same faction on either team, not just teammates, so Allies v Allies get two colours.
+- **Random:** the skirmish lobby offers Random for you and every computer (it replaced the computers' Auto; a lobby saved with Auto
+  loads as the faction Auto gave). maps.js `sides` picks the faction at Start; the row shows a grey colour until then. Online on the
+  server the lobby offers Random too (the lobby says `random: true`); server.js `start` picks it (`resolveFaction`).
+  Phone-to-phone rooms are unchanged (Allies or Soviets).
+- **Walls:** the Rebels build no walls or gates (data.js `WALLS` factions); their AI skips walls through `wallAvailable`.

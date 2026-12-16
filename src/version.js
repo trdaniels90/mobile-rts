@@ -4,6 +4,16 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.15', date: '15 December 2026', title: 'Any side, any match-up', groups: [
+    ['New', [
+      'Any faction can face any other, the same one too: Allies against Allies, Rebels against Rebels, in skirmish and online. Each side gets its own colours.',
+      'Random side: in the Skirmish lobby pick Random for yourself or any computer, and a faction is chosen when the game starts. It replaces Auto. Online battles on the game server offer Random too.',
+    ]],
+    ['Changed', [
+      'The Rebels no longer build walls or gates.',
+      'Online 1 v 1: each player keeps the side they pick; the other side is no longer switched to a different faction.',
+    ]],
+  ] },
   { v: '2026.12.14.2', date: '14 December 2026', title: 'Copper Bay', groups: [
     ['New', [
       'New 1 v 1 map, Copper Bay, by JGFortanelli: mine the gem fields near home, then climb the bluffs for ore. Two dirt roads run along the north shore, and the bay opens to the south.',

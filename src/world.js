@@ -48,10 +48,10 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
     sides = [0, 1].map((i) => (i === me ? { faction: playerFaction, ally: i, ai: false } : { faction: enemyFaction, ally: i, ai: !pvp }));
   }
   const teams = sides.map((d, i) => Object.assign(makeTeam(i, d.faction, !!d.ai), { ally: d.ally, name: d.name || null, diffKey: d.diff && DIFFICULTY[d.diff] ? d.diff : null }));
-  // A teammate of the same faction as an earlier teammate gets the faction's alternate colours (a third, in
-  // 3 v 3, the second alternate).
+  // A side of the same faction as an earlier side (on either team: any factions may meet, owner 2026-12-15) gets the
+  // faction's alternate colours (a third, the second alternate).
   teams.forEach((t, i) => {
-    const n = teams.slice(0, i).filter((o) => o.ally === t.ally && o.faction === t.faction).length;
+    const n = teams.slice(0, i).filter((o) => o.faction === t.faction).length;
     if (n) { t.variant = Math.min(2, n); t.pal = FACTIONS[t.faction][n > 1 ? 'alt2' : 'alt']; }
   });
   // (A third Allied teammate in a battle with Rebels: dusty rose, variant 3, as their teal is too near the Allied third teal. TEST)
