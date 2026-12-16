@@ -1868,7 +1868,7 @@ void main() {
   // quad by quad: overlapping squares faded one by one darken where they overlap). Made at the start of the frame's hand-over
   // (listEnd, at most IMP_PER_FRAME a frame), used from the next frame. Forgotten with the kept drawing (a new key: a new entry;
   // KEPT is a WeakMap), when the frame's scale changes (I.rs), and all at once when the page is full (impGen: the page emptied).
-  const IMP_MIN = 8, IMP_AREA = 600, IMP_WIPE_MS = 2000, IMP_PER_FRAME = 40, IMP_PAGE = typeof GROUND_ROOMY !== 'undefined' && !GROUND_ROOMY ? 1024 : 2048;
+  const IMP_MIN = 48, IMP_COVER = 0.2, IMP_WIPE_MS = 2000, IMP_PER_FRAME = 40, IMP_PAGE = typeof GROUND_ROOMY !== 'undefined' && !GROUND_ROOMY ? 1024 : 2048;
   let impPage = null, impGen = 0, impQ = [], impWiped = 0;
   // The page emptied when full, at a frame's start (R.listBegin: before any impostor is put in that frame's list), at most once
   // every IMP_WIPE_MS (until then no new impostors: those drawings go quad by quad, as without).
@@ -1882,13 +1882,19 @@ void main() {
     const Q = e.q;
     if (Q.length < IMP_MIN) return e;
     const d = Q[0].d;
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    let cover = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const r of Q) {
       if (r.b !== 0 || r.s || r.d !== d || (!r.col && !r.img)) return e;
       const q = r.q;
       for (let i = 0; i < 8; i += 2) { if (q[i] < x0) x0 = q[i]; if (q[i] > x1) x1 = q[i]; if (q[i + 1] < y0) y0 = q[i + 1]; if (q[i + 1] > y1) y1 = q[i + 1]; }
+      // (the area the quad's two triangles (0 1 2, 1 3 2) cover, overlaps counted twice: what the drawing fills, however many quads)
+      cover += Math.abs((q[2] - q[0]) * (q[5] - q[1]) - (q[4] - q[0]) * (q[3] - q[1])) / 2 + Math.abs((q[6] - q[2]) * (q[5] - q[3]) - (q[4] - q[2]) * (q[7] - q[3])) / 2;
     }
     if (!(x1 > x0 && y1 > y0)) return e;
+    // Only dense drawings: what the quads fill at least IMP_COVER of their box (bodies, pools, bridges, wheels), not a few lines over a
+    // wide box (a track group), which would fill the page for little. (Measured on the area filled, not on the number of quads: a
+    // count halved by R.opt.fan left the bridges out, round 5 on Taylor's PC.)
+    if (cover < IMP_COVER * (x1 - x0) * (y1 - y0)) return e;
     e.impOk = true; e.qd = d; e.box = [x0, y0, x1, y1];
     return e;
   }
@@ -1912,7 +1918,7 @@ void main() {
       if (impPage.full) break;
       if (e.imp && e.imp.gen === impGen && e.imp.rs === RS) continue;
       const [bx0, by0, bx1, by1] = e.box, X0 = Math.floor(bx0 * RS) - 1, Y0 = Math.floor(by0 * RS) - 1, W = Math.ceil(bx1 * RS) + 1 - X0, H = Math.ceil(by1 * RS) + 1 - Y0;
-      if (W > IMP_PAGE || H > IMP_PAGE / 2 || W * H > IMP_AREA * e.q.length) { e.impOk = false; continue; }   // (IMP_AREA: a sparse drawing, a few lines over a wide box, would fill the page for little)
+      if (W > IMP_PAGE || H > IMP_PAGE / 2) { e.impOk = false; continue; }
       // The drawing's quads moved to the page's corner (in view px: X0 / RS, Y0 / RS at the region's top left), drawn into it
       // as drawRec would draw them into the frame (no depth: one depth for all), upside down as the frame is.
       // Pictures: from their atlas place or own texture, as drawRec puts them; only those without a normal map (one with a

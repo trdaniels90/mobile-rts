@@ -6760,9 +6760,12 @@ late battle of the zoom test, now repeatable to the bit.
     new impostors; it is emptied at the next frame's start, `R.listBegin` -> `impWipe`, at most once every 2 s, all impostors
     forgotten at once, `impGen`, `R.impWipes`, and made again as they are next drawn). Not emptied in the middle of a hand-over:
     the first try did, after that frame's list already held impostors of the page, and they were drawn from an empty page
-    (tracks went missing in the moving check, `ab --moments`). Only dense drawings: a box of at most 600 frame px a quad
-    (`IMP_AREA`): bodies (about 8), bridges (about 150) pass; a track group (a few lines over a 384 px block, thousands) does not,
-    as they filled the page every frame. Not used for what goes over the
+    (tracks went missing in the moving check, `ab --moments`). Only dense drawings of at least 48 quads (`IMP_MIN`): what their
+    quads fill (each quad's two triangles' area) at least a fifth of their box (`IMP_COVER`): bodies (3-4x: squares overlap),
+    bridges (1.35) pass; a track group (a few lines over a 384 px block, about 0.01-0.05) does not, as they filled the page every
+    frame. (Round 5 as first measured on Taylor's PC counted quads instead, at most 600 frame px a quad, with `IMP_MIN` 8: `fan`
+    halved the bridges' quads, so they failed it and went quad by quad, and about 60 small impostors each split a run of draw
+    calls, 0.25 ms more. Fixed after: see round 5b.) Not used for what goes over the
     light (`R.ufxOk` false: units2x draws that at another scale). A destroyed entity's kept drawing goes with it (KEPT is a
     WeakMap); a new map is a new `G` with new owners.
   - Hand-over timed in parts for the benchmark (`drawParts` `gRes`: drawRec's pass over the quads; `gFill`: drawQuads filling and
@@ -6796,6 +6799,14 @@ late battle of the zoom test, now repeatable to the bit.
   `trk` 12.87; 2.64; 0.51 (35%: 14.32, 1% low 30: the clear gain); `fan` 12.25; 1.76; 0.54 (faster without it: with `fan`
   the bridges have half the quads and so fail `IMP_AREA`, and are put in quad by quad again); `imp` 12.48; 2.35; 0.26 (no net
   gain: its quads saved, but about 0.25 ms more in draw calls, the page's texture breaking runs of the white atlas).
+- **Round 5b (2026-12-16, after Taylor's round 5 run): `fan` and `imp` no longer work against each other.** An impostor now needs
+  at least 48 quads (`IMP_MIN`) whose triangles fill at least a fifth of their box (`IMP_COVER`), measured on the area, not the
+  quad count. Held frame at 25% (software): 10,360 quads with all on, 11,455 with `fan` off, 12,078 with `imp` off; 6 impostors
+  (the two bridges, 674 quads each, and small dense drawings), 447 draw calls against 442 without (round 5: 26 impostors, about
+  50 calls more). Bodies lying still are not used as impostors in the benchmark: they sink and fade, so their alpha is not the
+  one they were kept at. `ab --moments 4`: 21-147 px beyond the noise, all flickering flames. `parts` (software, noisy): `imp`
+  hand-over -0.45 ms (draw calls -0.12, not +); `fan` hand-over -0.61.
+
 ## Black box false crashes; a tester's iPhone crash (2026-12-16, not released, reporting only, both modes)
 Owner: a player said the game crashed several times on their phone. Supabase `matches`, last 30 days: most `stats.crash` rows
 were false. The black box (report.js `saveCrumb`) stopped writing when a match ended, leaving `open: true` from a second
