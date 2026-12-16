@@ -6720,3 +6720,18 @@ late battle of the zoom test, now repeatable to the bit.
     `Runtime.getHeapUsage`), then levels off; the caches add nothing that grows. Not the replay recording (the benchmark's battle is
     not recorded) and not the ground tiles (canvases: outside the JS heap; 133 to 196 tiles, the heap unchanged). The 77-100 MB/s
     of the benchmark is the allocation rate, not memory kept.
+- **Taylor's Compare builds, round 4 (2026-12-16, RTX 5080, full screen 2560x1440 at 150%; every window 3486x2127, WebGL
+  3486x2127, render scale 2, light held full; the saved battle; 6 builds twice each, A..F F..A).** fps (1% low; p50/p95/p99;
+  frames over 16.7 ms; drawing ms), round 3 75e9616 against round 4 (b204e70, built as 84e752a):
+  - old widest: 56.1 (39.8; 16.7/25/25.1; 22%; 14.0) to 69.5 (40; 16.6/16.7/25; 4%; 10.5);
+  - 15%: 45.0 (29.9; 25/25.1/33.4; 67%; 16.7) to 62.2 (39.8; 16.7/16.8/25.1; 12%; 11.9);
+  - 25%: 42.0 (30.0; 25/25.1/33.3; 85%; 17.6) to 57.8 (34.3; 16.7/25/29.2; 14%; 13.0);
+  - 35%: 40.1 (29.9; 25/33.3/33.4; 93%; 19.6) to 54.1 (39.8; 16.7/25/25.1; 28%; 14.9).
+  Each change at 25%, drawing ms with it off against round 4's 13.0 (the two runs of one build agree within 0.2-0.4 ms):
+  `tree` 14.7 (+1.6; trees 2.8 to 0.6), `mat`+`am` 14.7 (+1.6; ground 2.1 to 1.2), `found` 13.7 (+0.7; buildings 1.3 to 1.0),
+  `idx`+`aref` 13.2 (+0.2: within the spread). The frame at 25%, round 4: 17.3 ms on average = the game's JS 14.5 (drawing 13.0,
+  simulation 1.4) + the browser before it 1.2 + after it 1.6 (putting the frame up and waiting for the screen). Allocation 105
+  MB/s at 58 fps = 1.8 MB a frame (round 3: 87 MB/s at 42 fps = 2.1 MB a frame). The per-window heap floor (`floor`) swings
+  180-590 MB with the collector's timing: no use for memory kept; the long `retain` run is the check. **Left at 25%:** crags
+  2.7, the hand-over 2.6, effects 1.3, ground 1.2, HUD 1.0, buildings 1.0, units 1.0, trees 0.6. For 60 fps with headroom the
+  game's work wants to be about 12-13 ms: drawing about 2.5 ms less at 25%, 4 ms at 35%.
