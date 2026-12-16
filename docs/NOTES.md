@@ -6807,6 +6807,17 @@ late battle of the zoom test, now repeatable to the bit.
   one they were kept at. `ab --moments 4`: 21-147 px beyond the noise, all flickering flames. `parts` (software, noisy): `imp`
   hand-over -0.45 ms (draw calls -0.12, not +); `fan` hand-over -0.61.
 
+- **Taylor's Compare builds, round 5b (2026-12-16, same setup; every window 3486x2127, WebGL 3486x2127, render scale 2, light
+  held; 6 builds twice each).** At 25% (z 1.60), fps (1% low; p50/p95/p99; over 16.7 ms; drawing ms): round 4 59.0 (40;
+  16.7/16.8/25; 12%; 13.40), round 5 61.1 (39.8; 16.7/20.8/25.1; 12.5%; 11.92), round 5b 60.2 (39.8; 16.7/24.9/25.1; 11.8%;
+  12.06). At 35%: 53.8 (30; 16.7/25/33.3; 25.8%; 14.72), 57.0 (17.1%; 13.81), 57.7 (39.8; 16.7/25/25.1; 14.1%; 13.73). (This
+  run's machine was about 1.5 fps faster all round than the round 5 run: compare within a run.) Each switch off at 25%, drawing
+  against round 5b's 12.06: `trk` 13.13 (+1.07; crags 1.78 to 3.01; 35%: +0.68, 1% low 30), `fan` 12.66 (+0.60; crags 2.30,
+  gFill 0.97 against 0.83; 35%: -0.07), `imp` 12.08 (none: gCall 0.26 against 0.51 with it, the quads it saves worth about as
+  much; the same in round 5). Hand-over at 25%: gRes 0.87, gFill 0.83, gCall 0.51, gLit 0.38. Allocation 112 to 85 MB/s (1.9 to
+  1.4 MB a frame). Proposed: turn `imp` off by default (its code kept), keep `trk` and `fan`; awaiting Taylor's
+  decision. Left at 25%: hand-over 2.6, crags 1.8, effects 1.25, ground 1.2, HUD 1.0, buildings 1.0, units 1.0, trees 0.65; the
+  frame 16.6 ms = JS 13.4 + browser before 1.6 + after 1.5, so steady 60 still wants about 1.5 ms less.
 ## Black box false crashes; a tester's iPhone crash (2026-12-16, not released, reporting only, both modes)
 Owner: a player said the game crashed several times on their phone. Supabase `matches`, last 30 days: most `stats.crash` rows
 were false. The black box (report.js `saveCrumb`) stopped writing when a match ended, leaving `open: true` from a second
