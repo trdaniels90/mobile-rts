@@ -916,6 +916,7 @@ const DiagZoom = (() => {
   }
   async function start() {
     if (Z.running) return;
+    if (!__ps.zoom.wide()) { Z.text = 'The zoom test needs HD graphics and Wide view on (Options), on a computer.'; Z.note = 'Zoom test: turn HD graphics and Wide view on first'; return; }
     Z.running = true; Z.result = null; Z.text = '';
     try {
       __ps.diagStart('bridge', SEED, SIDES);
@@ -936,16 +937,17 @@ const DiagZoom = (() => {
         const W = win[(i + r) % win.length];
         Z.note = `Zoom test: round ${r + 1} of ${ROUNDS}, ${W.k} (z ${W.z.toFixed(2)})`;
         look(at, W.z); await wait(SKIP_S * 1000);
+        W.zReal = __ps.cam.z;   // (the zoom actually drawn, in case anything clamped it)
         W.w.push(await measure(WIN_S));
       }
       const sum = (W) => { const a = (k) => { const v = W.w.map((x) => x[k]).filter((x) => x != null); return v.length ? +(v.reduce((p, q) => p + q, 0) / v.length).toFixed(2) : null; };
-        return { zoom: W.k, z: W.z, fps: a('fps'), low1: Math.min(...W.w.map((x) => x.low1)), msP99: Math.max(...W.w.map((x) => x.msP99)), msMax: Math.max(...W.w.map((x) => x.msMax)),
+        return { zoom: W.k, z: W.z, zReal: +W.zReal.toFixed(3), fps: a('fps'), low1: Math.min(...W.w.map((x) => x.low1)), msP99: Math.max(...W.w.map((x) => x.msP99)), msMax: Math.max(...W.w.map((x) => x.msMax)),
           spikes50: W.w.reduce((p, x) => p + x.spikes50, 0), gpuMs: a('gpuMs'), calls: a('calls'), quads: a('quads'), simMs: a('simMs'), heapMB: a('heapMB'), rs: [...new Set(W.w.map((x) => x.rs))].join(',') }; };
       const gl = (DIAG.device && DIAG.device()) || {};
       Z.result = { seed: SEED, gameT: Math.round(G.t), units, armyN: at.n, at: [Math.round(at.x), Math.round(at.y)], window: [innerWidth, innerHeight], dpr: devicePixelRatio || 1,
-        gpu: (gl.gl && gl.gl.renderer) || null, rows: win.map(sum), windows: win.map((W) => ({ zoom: W.k, w: W.w })) };
+        gpu: (gl.gl && gl.gl.renderer) || null, hd: typeof HD === 'object' ? { on: HD.on, K: HD.K } : null, rows: win.map(sum), windows: win.map((W) => ({ zoom: W.k, w: W.w })) };
       Z.text = `Zoom test at ${Math.floor(G.t / 60)} min, ${units} units, ${innerWidth}x${innerHeight} dpr ${devicePixelRatio}:\n` +
-        Z.result.rows.map((r) => `${r.zoom.padEnd(12)} z ${r.z.toFixed(2)}  ${r.fps} fps  1% low ${r.low1}  worst ${r.msMax} ms  GPU ${r.gpuMs ?? '?'} ms  calls ${r.calls}  sim ${r.simMs ?? '?'} ms`).join('\n');
+        Z.result.rows.map((r) => `${r.zoom.padEnd(12)} z ${r.zReal.toFixed(2)}  ${r.fps} fps  1% low ${r.low1}  worst ${r.msMax} ms  GPU ${r.gpuMs ?? '?'} ms  calls ${r.calls}  sim ${r.simMs ?? '?'} ms`).join('\n');
       DIAG.event && DIAG.event('zoom-bench', Z.result); DIAG.flush && DIAG.flush();
       Z.note = 'Zoom test done: open DIAG for the results';
       look(at, o * ZS[1][1]);
