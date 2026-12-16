@@ -1006,6 +1006,9 @@ const DiagZoom = (() => {
       // The scene: the battle saved at 19:10 (bench/scene.json beside the page, made headless by tools/sim/frame-bench.js), so every
       // computer draws exactly the same moment; run on here only without it (fast-forwarding on each computer gave a different
       // battle on Taylor's PC from the headless one, 2026-12-16).
+      // (the game's own resolution held at the full step while it measures: ui.js lowers it when frames are slow, and did during
+      // Taylor's second run, so its windows were drawn at different resolutions)
+      if (__ps.holdRes) __ps.holdRes(true);
       let scene = o.scene || null;
       if (!scene) { Z.note = 'Frame benchmark: loading the battle'; try { const r = await fetch('bench/scene.json', { cache: 'no-store' }); if (r.ok) scene = await r.json(); } catch (_) { scene = null; } }
       Z.sceneFrom = o.scene ? 'given' : scene ? 'file' : 'run';
@@ -1023,20 +1026,20 @@ const DiagZoom = (() => {
           setOpt(mds[i] !== 'before');
           Z.note = `Frame benchmark: round ${r + 1} of ${rounds}, ${ZS[zi][0]}${mds[i] ? ', ' + mds[i] : ''}`;
           zr[i] = restoreLook(zi); await warm();
-          got[i].push(await measure(win));
+          const F = await measure(win); F.dpr = __ps.dpr; got[i].push(F);
         }
       } finally { setOpt(true); }
       hold = true;
       const res = resolution();
       Z.result = { v: 3, sceneFrom: Z.sceneFrom, seed: SEED, snapT: SNAP_T, sig: Z.scene.sig, at: Z.scene.at, win, rounds, res, gpu: ((DIAG.device && DIAG.device()) || {}).gl ? DIAG.device().gl.renderer : null,
-        rows: zis.map((zi, i) => ({ zoom: ZS[zi][0], z: +zr[i].toFixed(3), drawing: mds[i], ...summary(got[i]), perWindow: got[i].map((F) => { const s = summary([F]); return { fps: s.fps, low1: s.low1, p99: s.ms.p99 }; }) })) };
+        rows: zis.map((zi, i) => ({ zoom: ZS[zi][0], z: +zr[i].toFixed(3), drawing: mds[i], ...summary(got[i]), perWindow: got[i].map((F) => { const s = summary([F]); return { fps: s.fps, low1: s.low1, p99: s.ms.p99, dpr: F.dpr }; }) })) };
       const R = Z.result.rows;
       Z.text = `Frame benchmark ${res.css[0]}x${res.css[1]} dpr ${res.dpr}, ${res.full ? 'full screen' : 'NOT full screen'}, canvas ${res.glCanvas && res.glCanvas.join('x')}, render scale ${res.rs}; battle ${Z.scene.sig.units} units, sig ${Z.scene.sig.h}:\n` +
         R.map((r) => `${r.zoom.padEnd(12)} z ${r.z.toFixed(2)} ${(r.drawing || '').padEnd(6)}  ${r.fps} fps  1% low ${r.low1}  p50/p95/p99 ${r.ms.p50}/${r.ms.p95}/${r.ms.p99} ms  >16.7ms ${r.over['16.7']}%  sim ${r.main.sim}  draw ${r.main.draw}  rest ${r.main.rest}  GPU ${r.gpuMs ?? '?'} ms`).join('\n');
       DIAG.event && DIAG.event('frame-bench', Z.result); DIAG.flush && DIAG.flush();
       Z.note = 'Frame benchmark done: open DIAG for the results';
     } catch (e) { Z.note = 'Frame benchmark stopped: ' + (e && e.message); DIAG.err && DIAG.err('frame-bench', e); }
-    unhook();
+    unhook(); if (__ps.holdRes) __ps.holdRes(false);
     Z.running = false;
     return Z.result;
   }

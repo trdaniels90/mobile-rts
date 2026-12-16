@@ -6611,3 +6611,15 @@ late battle of the zoom test, now repeatable to the bit.
     diagnostics build; `sceneFrom` in the result says file or run). Headless now also draws the game canvas at the page's DPR
     (3486x2127, as on Taylor's PC); the earlier headless runs drew 2324x1418.
   - Pictures (`ab`, all switches): the same as before except the "+$" labels' sub-pixel placement.
+- **Taylor's second run (RTX 5080, the saved battle: 314 units, camera at 924, 2172; full screen 2560x1440 at 150%).** Not the
+  same moment as the first run (a heavier spot: 22,000 quads at 25% against 15,000), so only before and after within it compare.
+  The game's own resolution had come down to 1x by the end (ui.js `autoRes`: over 25% of frames slower than 25 ms in 3 s steps it
+  down), so the windows were not all drawn at the same resolution. fps before to after (1% low; share of frames over 16.7 ms):
+  - old widest 50.0 to 58.5 (30 to 40; 74% to 42%);
+  - 15% 41.9 to 49.4 (30 to 40; 100% to 81%);
+  - 25% 38.4 to 44.5 (27 to 34; 100% to 97%);
+  - 35% 35.0 to 40.0 (27 to 30; 100% to 100%).
+  Drawing at 25%: 22.8 to 19.7 ms (crags 5.3 to 3.2, effects 2.3 to 1.6); left: buildings and cliffs 3.2, the hand-over 3.1, trees
+  2.8, ground 2.2, HUD 1.1, units 1.2; simulation 1.7. Heap growth about halved (200 to 90-100 MB/s). The 60 fps target at 25% is
+  not met in this spot. The benchmark now holds the full resolution while it measures (`__ps.holdRes`) and records each
+  window's DPR.
