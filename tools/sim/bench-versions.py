@@ -41,7 +41,7 @@ def patch_ui(s):
         a = 'holdRes: (on) => { on = !!on; if (on === resHeld) return; autoT0 = 0;'
         assert s.count(a) == 1, 'holdRes not found'
         s = s.replace(a, a + ' ' + GLHOLD); done.append('holdRes light')
-    if 'resLite' not in s:
+    if 'let resLite' not in s and 'resLite = false' not in s:
         s = s.replace('  let resHeld = false, resPrev = 0', '  let resLite = false;   // (benchmark patch)\n  let resHeld = false, resPrev = 0', 1)
     if add:
         a = '  window.__ps = { '

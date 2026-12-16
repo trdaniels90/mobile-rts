@@ -6708,3 +6708,15 @@ late battle of the zoom test, now repeatable to the bit.
     `--variant id=a,b`), so each change is measured on Taylor's PC against the same build.
   - Headless: `frame-bench.js --http` (a hosted page, as on Taylor's PC) and the wait for the ground (A Bridge Too Far has no baked
     ground: painted in workers after loading, its preview uploaded again twice a second until done; minutes in software).
+- **Round 4 checks (software):**
+  - Moving play: `video --move --keep` (the camera pans and the zoom sweeps from 35% to the old widest and back, the battle running,
+    120 frames) with the drawing as originally (`--off`) and as now, compared frame by frame (`frame-diff-video.py`): a median of
+    20,000 px a frame differ, the same as two runs of the round 4 code against each other (21,000): sparks, flicker and the light
+    that follow the real clock. No missing scenery, overlap or flicker found. Footage: before above, after below.
+  - Input (`wide-view.js zoom,input`): PASS, 60 checks.
+  - Memory kept (`retain --http`, 300 frames of one game second each, the camera panned; after full collections): round 4 with the
+    caches on ended at 268.5 MB, off at 265.4 MB (the quad pool's 19,859 records the difference); a third run 191 MB. The battle
+    goes a little differently in each run, and the rise follows its fighting (V8 objects and ArrayBuffer storage together, from
+    `Runtime.getHeapUsage`), then levels off; the caches add nothing that grows. Not the replay recording (the benchmark's battle is
+    not recorded) and not the ground tiles (canvases: outside the JS heap; 133 to 196 tiles, the heap unchanged). The 77-100 MB/s
+    of the benchmark is the allocation rate, not memory kept.

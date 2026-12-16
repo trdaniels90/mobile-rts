@@ -126,12 +126,14 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       // (--trace-from n: from step n to the end, the sampling heap profiler on, objects collected left out: what was made then and is
       // still held at the end, by function: <out>/retain-<tag>-held.json)
       const traceFrom = +arg('trace-from', -1);
+      if (process.argv.includes('--noreplay')) log('replay recording stopped: ' + await p.evaluate(() => { const was = Replay.recording; Replay.stop(); return was; }));   // (is the battle's own recording what grows?)
       for (let i = 0; i <= steps; i++) {
         if (i === traceFrom) await cdp.send('HeapProfiler.startSampling', { samplingInterval: 65536 });
         await p.evaluate((i) => { DiagZoom.step(30); const c = __ps.cam, a = i / 40; c.x = Math.max(0, c.x + Math.cos(a) * 60); c.y = Math.max(0, c.y + Math.sin(a) * 40); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }, i);
         if (i % 20 === 0) {
           await cdp.send('HeapProfiler.collectGarbage'); await cdp.send('HeapProfiler.collectGarbage');
           const m = await p.evaluate(() => ({ t: Math.round(G.t || 0), heap: +(performance.memory.usedJSHeapSize / 1048576).toFixed(1), ents: G.entities.length, pool: GLR.cacheSizes ? GLR.cacheSizes().pool : 0, kept: GLR.kept || 0, cash: typeof CASH_PICS === 'object' ? CASH_PICS.size : 0 }));
+          try { const u = await cdp.send('Runtime.getHeapUsage'); m.v8 = +(u.usedSize / 1048576).toFixed(1); m.buffers = +((u.backingStorageSize || 0) / 1048576).toFixed(1); m.dom = +((u.embedderHeapUsedSize || 0) / 1048576).toFixed(1); } catch (_) {}   // (V8's objects, ArrayBuffers' storage, the DOM's heap)
           pts.push(m); log('retain ' + JSON.stringify(m));
         }
       }
