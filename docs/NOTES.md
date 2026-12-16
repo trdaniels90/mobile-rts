@@ -6573,3 +6573,13 @@ late battle of the zoom test, now repeatable to the bit.
   tree path differ from before in about 150 px of 4.9 million, all inside flames and explosions (the floor with nothing switched is
   32 px); bounty labels shift by under a pixel. One mistake found and fixed this way: the glow's fade had become squared. Cut-out area
   at 25%: 194,000 px a frame before, 2,400 after.
+- **Software numbers** (headless SwiftShader, 2560x1440 at DPR 1.5, battlefield 2324x1418 CSS, WebGL canvas 2324x1418, render scale
+  2, HD 2x; 2 rounds of 15 s; about 1 fps, so 85-90% of each frame is the software GPU outside JS: only the main thread's drawing ms
+  means anything). Drawing ms a frame, before to after: old widest 91 to 74, 15% 78 to 72, 25% 82 to 81, 35% 99 to 87. The crags'
+  part (bridges, water) fell 30-45% and effects about 20%. Trees did not change in software: the fast path is taken (2,832 of 2,952),
+  and what is left is each tree's place in the sorted list. A first run showed the HUD part up 2-5x from cutting the labels' box into
+  pieces; replaced by the label pictures. Heap: no growth trend beyond the before runs (max 240-320 MB, collections every
+  1-2 s in both).
+- **Not yet measured on real hardware.** The software run cannot show whether 25% reaches 60 fps on Taylor's RTX 5080: the diagnostics
+  build's Frame benchmark gives before and after per zoom on their PC in one run. Footage: `frame-bench.js video` with and without
+  `--off` (the same 3 s at 25%, stepped 1/30 s a frame); `wide-view.js zoom,input` passes after the changes.
