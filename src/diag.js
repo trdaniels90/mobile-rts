@@ -720,7 +720,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         h += `<button data-ell="1"${on(UNITVIS.P.ell > 0)}>Ground rings</button>`;
         h += '</p>';
       }
-      h += '<p><b>Zoom test</b> (PC wide view)<br><small>A fixed Hard 2 v 2 (Rebels and Allies against Soviets and Allies) on A Bridge Too Far, fast-forwarded to about 18 minutes, then the same camera on the biggest army at the old widest zoom, 25% and 35% farther, in turns (5 s each, 4 rounds): frame rate, 1% lows, GPU time, draw calls, simulation time. Takes 2-4 minutes. Results upload with the diagnostics and show here.</small><br><button data-a="zoombench">Start zoom test</button>' + (DiagZoom.text ? '<br><small style="white-space:pre">' + DiagZoom.text + '</small>' : '') + '</p>';
+      h += '<p><b>Zoom test</b> (PC wide view)<br><small>A fixed Hard 2 v 2 (Rebels and Allies against Soviets and Allies) on A Bridge Too Far, fast-forwarded to about 18 minutes, then the same camera on the biggest army at the old widest zoom, 25% and 35% farther, in turns (5 s each, 4 rounds): frame rate, 1% lows, GPU time, draw calls, simulation time. It switches to full screen first (Esc leaves). Takes 2-4 minutes. Results upload with the diagnostics and show here.</small><br><button data-a="zoombench">Start zoom test</button>' + (DiagZoom.text ? '<br><small style="white-space:pre">' + DiagZoom.text + '</small>' : '') + '</p>';
       h += '<p><b>Stress test</b><br><small>AI against AI on Copper Bluffs (if this device has it, else the map named), units added every 45 s: 10, 20, 40, 60, 80, 100 a side. Leave it running about 5 minutes.</small><br><button data-a="stress">Start stress test</button></p>';
       h += '<p><button data-a="flush">Upload now</button> <button data-a="hud">HUD on/off</button> <button data-a="export">Export (copy)</button>' + (window.RH_BUILD && window.RH_BUILD.private ? ' <button data-a="save">Save to file</button>' : '') + ' <button data-a="close">Close</button></p>';
       h += '<p><button data-a="off">Turn diagnostics off on this device</button></p>';
@@ -918,7 +918,12 @@ const DiagZoom = (() => {
     if (Z.running) return;
     if (!__ps.zoom.wide()) { Z.text = 'The zoom test needs HD graphics and Wide view on (Options), on a computer.'; Z.note = 'Zoom test: turn HD graphics and Wide view on first'; return; }
     Z.running = true; Z.result = null; Z.text = '';
+    // Full screen first (called from the button's click, which the artifact frame needs for it): in the claude.ai panel the game
+    // is only part of the screen, and the cost depends on how much battlefield is drawn. A refusal still runs, and says so.
+    let fsAsk = null;
+    try { const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) fsAsk = el.requestFullscreen().then(() => true, () => false); } catch (_) { fsAsk = null; }
     try {
+      if (fsAsk) { await fsAsk; await wait(1500); }
       __ps.diagStart('bridge', SEED, SIDES);
       DIAG.battle && DIAG.battle('zoom-bench');
       await wait(3000);
@@ -944,9 +949,9 @@ const DiagZoom = (() => {
         return { zoom: W.k, z: W.z, zReal: +W.zReal.toFixed(3), fps: a('fps'), low1: Math.min(...W.w.map((x) => x.low1)), msP99: Math.max(...W.w.map((x) => x.msP99)), msMax: Math.max(...W.w.map((x) => x.msMax)),
           spikes50: W.w.reduce((p, x) => p + x.spikes50, 0), gpuMs: a('gpuMs'), calls: a('calls'), quads: a('quads'), simMs: a('simMs'), heapMB: a('heapMB'), rs: [...new Set(W.w.map((x) => x.rs))].join(',') }; };
       const gl = (DIAG.device && DIAG.device()) || {};
-      Z.result = { seed: SEED, gameT: Math.round(G.t), units, armyN: at.n, at: [Math.round(at.x), Math.round(at.y)], window: [innerWidth, innerHeight], dpr: devicePixelRatio || 1,
+      Z.result = { seed: SEED, gameT: Math.round(G.t), units, armyN: at.n, at: [Math.round(at.x), Math.round(at.y)], window: [innerWidth, innerHeight], screen: [screen.width, screen.height], full: !!document.fullscreenElement, dpr: devicePixelRatio || 1,
         gpu: (gl.gl && gl.gl.renderer) || null, hd: typeof HD === 'object' ? { on: HD.on, K: HD.K } : null, rows: win.map(sum), windows: win.map((W) => ({ zoom: W.k, w: W.w })) };
-      Z.text = `Zoom test at ${Math.floor(G.t / 60)} min, ${units} units, ${innerWidth}x${innerHeight} dpr ${devicePixelRatio}:\n` +
+      Z.text = `Zoom test at ${Math.floor(G.t / 60)} min, ${units} units, ${innerWidth}x${innerHeight} dpr ${devicePixelRatio}, ${document.fullscreenElement ? 'full screen' : 'NOT full screen (screen ' + screen.width + 'x' + screen.height + ')'}:\n` +
         Z.result.rows.map((r) => `${r.zoom.padEnd(12)} z ${r.zReal.toFixed(2)}  ${r.fps} fps  1% low ${r.low1}  worst ${r.msMax} ms  GPU ${r.gpuMs ?? '?'} ms  calls ${r.calls}  sim ${r.simMs ?? '?'} ms`).join('\n');
       DIAG.event && DIAG.event('zoom-bench', Z.result); DIAG.flush && DIAG.flush();
       Z.note = 'Zoom test done: open DIAG for the results';
