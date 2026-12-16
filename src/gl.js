@@ -1484,6 +1484,18 @@ void main() {
   // The stand-in's transform, read from the canvas once until it is changed through the stand-in (getTransform makes a new
   // matrix each time: it was a good part of the cost of recording each unit).
   let mCache = null;
+  // A quad's record, reused from frame to frame (R.opt.pool): the list was about 15,000 new objects and corner arrays a frame
+  // zoomed out over a big battle, about 3 MB a frame for the collector (Taylor's RTX 5080, 2026-12-16). Every field is set to
+  // its default here, the caller writes the corners into r.q and the rest. Records are only used within their frame (R.keep
+  // keeps copies), and the pool starts again at each frame's main list.
+  const POOL = []; let poolN = 0;
+  function nq() {
+    let r = R.opt.pool ? POOL[poolN] : null;
+    if (!r) { r = { img: null, x: null, q: [0, 0, 0, 0, 0, 0, 0, 0], u0: 0, v0: 0, u1: 1, v1: 1, a: 1, b: 0, d: 0, fractional: false, s: 0, col: null, atlas: undefined, tex: null, ntex: null, u2: false }; if (R.opt.pool) POOL[poolN] = r; }
+    else { r.img = null; r.x = null; r.u0 = 0; r.v0 = 0; r.u1 = 1; r.v1 = 1; r.fractional = false; r.s = 0; r.col = null; r.atlas = undefined; r.tex = null; r.ntex = null; r.u2 = false; if (r.q.length !== 8) r.q = [0, 0, 0, 0, 0, 0, 0, 0]; }
+    if (R.opt.pool) poolN++;
+    return r;
+  }
   const curM = () => mCache || (mCache = lctx.getTransform());
   const tp = (x, y) => { const m = curM(); return [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]; };
   const rnd = (v) => RS > 1 ? Math.round(v * RS) / RS : Math.round(v);
@@ -1590,40 +1602,44 @@ void main() {
     if (over) { lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.upright = false; } else { lctx.setTransform(v.getTransform()); lctx.upright = v.upright; }   // (over: screen px of the canvas) lctx.imageSmoothingEnabled = false; lctx.globalAlpha = 1; lctx.globalCompositeOperation = 'source-over';
     lctx.fillStyle = '#000'; lctx.strokeStyle = '#000'; lctx.lineWidth = 1;
     R.ufxOk = !over; R.ufx = null;   // (art.js marks units' pictures only while the list is recorded here)
-    rec = []; if (U2 && !over) rec.push = pushU2; dirty = null; dirtyOp = 'source-over'; pathBox = null; shelf = null; depth = -1; if (!over) { R.bits = 0; R.bitPx = 0; R.kept = 0; softN = 0; }
+    rec = []; if (U2 && !over) rec.push = pushU2; dirty = null; dirtyOp = 'source-over'; pathBox = null; shelf = null; depth = -1; if (!over) { poolN = 0; R.bits = 0; R.bitPx = 0; R.kept = 0; softN = 0; }
     for (const a of atlases) a.used = false;
-    const draw = (img, ...a) => {
+    // (fixed arguments, not ...a: an array per picture drawn, thousands a frame)
+    const draw = function (img, a0, a1, a2, a3, a4, a5, a6, a7) {
       if (!img || !img.width || !img.height || (img.complete === false)) return;
+      const n = arguments.length - 1;
       // (K: an HD picture's pixels per world pixel (art.js hdArgs): sizes and the source rectangle in world pixels, its
       // texture coordinates in its own)
       const K = img._k > 1 ? img._k : 1, IW = img.width / K, IH = img.height / K;
-      const n = a.length, j = n === 8 ? 4 : 0, dx = a[j], dy = a[j + 1];
-      const w = n === 2 ? IW : a[j + 2], h = n === 2 ? IH : a[j + 3];
-      const sx = n === 8 ? a[0] : 0, sy = n === 8 ? a[1] : 0, sw = n === 8 ? a[2] : IW, sh = n === 8 ? a[3] : IH;
+      const n8 = n === 8, dx = n8 ? a4 : a0, dy = n8 ? a5 : a1;
+      const w = n === 2 ? IW : n8 ? a6 : a2, h = n === 2 ? IH : n8 ? a7 : a3;
+      const sx = n8 ? a0 : 0, sy = n8 ? a1 : 0, sw = n8 ? a2 : IW, sh = n8 ? a3 : IH;
       const m = curM(), sprite = img._ox !== undefined;
       const fractional = R.unitSubpixel && sprite && !lctx.upright && n !== 8;
-      let q;
+      const r = nq(), q = r.q;
       if (!sprite && !lctx.upright) {
         const x1 = dx + w, y1 = dy + h;
-        q = [m.a * dx + m.c * dy + m.e, m.b * dx + m.d * dy + m.f, m.a * x1 + m.c * dy + m.e, m.b * x1 + m.d * dy + m.f,
-          m.a * dx + m.c * y1 + m.e, m.b * dx + m.d * y1 + m.f, m.a * x1 + m.c * y1 + m.e, m.b * x1 + m.d * y1 + m.f];
+        q[0] = m.a * dx + m.c * dy + m.e; q[1] = m.b * dx + m.d * dy + m.f; q[2] = m.a * x1 + m.c * dy + m.e; q[3] = m.b * x1 + m.d * dy + m.f;
+        q[4] = m.a * dx + m.c * y1 + m.e; q[5] = m.b * dx + m.d * y1 + m.f; q[6] = m.a * x1 + m.c * y1 + m.e; q[7] = m.b * x1 + m.d * y1 + m.f;
       } else {
         const ax = sprite ? dx - img._ox - sx : dx + w / 2, ay = sprite ? dy - img._oy - sy : dy + h / 2;
         const x = m.a * ax + m.c * ay + m.e + dx - ax, y = m.b * ax + m.d * ay + m.f + dy - ay, rr = R.u2on ? rndU : rnd;
         const X = fractional ? x : rr(x), Y = fractional ? y : rr(y);
-        q = [X, Y, X + w, Y, X, Y + h, X + w, Y + h];
+        q[0] = X; q[1] = Y; q[2] = X + w; q[3] = Y; q[4] = X; q[5] = Y + h; q[6] = X + w; q[7] = Y + h;
       }
       const op = lctx.globalCompositeOperation, b = BLENDS[op];
       if (b === undefined) {   // a blend WebGL is not asked to do: drawn on the layer, cut out in order like the other bits
         mark([Math.min(q[0], q[2], q[4], q[6]), Math.min(q[1], q[3], q[5], q[7]), Math.max(q[0], q[2], q[4], q[6]), Math.max(q[1], q[3], q[5], q[7])]);
-        lctx.drawImage(img, ...a);
+        if (n8) lctx.drawImage(img, a0, a1, a2, a3, a4, a5, a6, a7); else if (n === 4) lctx.drawImage(img, a0, a1, a2, a3); else lctx.drawImage(img, a0, a1);
         return;
       }
       flush();
-      rec.push({ img, x: R.ufx, q, u0: sx / IW, v0: sy / IH, u1: (sx + sw) / IW, v1: (sy + sh) / IH, a: lctx.globalAlpha, b, d: depth, fractional, s: lctx.imageSmoothingEnabled && (Math.abs(w) !== sw || Math.abs(h) !== sh) ? 1 : 0 });   // (s: stretched with smoothing on, as the haze past the edge: sampled smooth)
+      r.img = img; r.x = R.ufx; r.u0 = sx / IW; r.v0 = sy / IH; r.u1 = (sx + sw) / IW; r.v1 = (sy + sh) / IH; r.a = lctx.globalAlpha; r.b = b; r.d = depth; r.fractional = fractional;
+      r.s = lctx.imageSmoothingEnabled && (Math.abs(w) !== sw || Math.abs(h) !== sh) ? 1 : 0;
+      rec.push(r);   // (s: stretched with smoothing on, as the haze past the edge: sampled smooth)
     };
     // The canvas's own drawImage (trees, with their sway's shear): through the transform as it is, no upright anchor.
-    const rawDraw = function (img, ...a) { const up = lctx.upright, ox = img._ox; lctx.upright = false; if (ox !== undefined) img._ox = undefined; try { draw(img, ...a); } finally { lctx.upright = up; if (ox !== undefined) img._ox = ox; } };
+    const rawDraw = function (img) { const up = lctx.upright, ox = img._ox; lctx.upright = false; if (ox !== undefined) img._ox = undefined; try { draw.apply(null, arguments); } finally { lctx.upright = up; if (ox !== undefined) img._ox = ox; } };
     // A tree standing (art.js drawTree): its picture whole at x, y in the view, sheared about its foot's height fy by c (the
     // transform (1, 0, c, 1, -c fy, 0), as drawTree sets it), put straight in the list: the same quad rawDraw makes, without
     // setting the transform on the layer and back for each of thousands of trees. false: not done (drawTree draws it as before).
@@ -1633,7 +1649,10 @@ void main() {
       if (b === undefined || lctx.upright) return false;
       const K = img._k > 1 ? img._k : 1, w = img.width / K, h = img.height / K, y1 = y + h, e = -c * fy;
       flush();
-      rec.push({ img, x: R.ufx, q: [x + c * y + e, y, x + w + c * y + e, y, x + c * y1 + e, y1, x + w + c * y1 + e, y1], u0: 0, v0: 0, u1: 1, v1: 1, a: lctx.globalAlpha, b, d: depth, fractional: false, s: 0 });
+      const r = nq(), q = r.q;
+      q[0] = x + c * y + e; q[1] = y; q[2] = x + w + c * y + e; q[3] = y; q[4] = x + c * y1 + e; q[5] = y1; q[6] = x + w + c * y1 + e; q[7] = y1;
+      r.img = img; r.x = R.ufx; r.a = lctx.globalAlpha; r.b = b; r.d = depth;
+      rec.push(r);
       return true;
     };
     // What a drawing call covers on the layer (screen px), so it can be cut out.
@@ -1657,7 +1676,11 @@ void main() {
         if (C && b !== undefined && subs.every(convex)) {
           flush();
           const al = lctx.globalAlpha * C[3];
-          for (const P of subs) for (let i = 2; i + 3 < P.length; i += 2) rec.push({ q: [P[0], P[1], P[i], P[i + 1], P[i + 2], P[i + 3], P[i + 2], P[i + 3]], u0: 0, v0: 0, u1: 1, v1: 1, a: al, b, d: depth, col: C });
+          for (const P of subs) for (let i = 2; i + 3 < P.length; i += 2) {
+            const r = nq(), q = r.q;
+            q[0] = P[0]; q[1] = P[1]; q[2] = P[i]; q[3] = P[i + 1]; q[4] = P[i + 2]; q[5] = P[i + 3]; q[6] = P[i + 2]; q[7] = P[i + 3];
+            r.a = al; r.b = b; r.d = depth; r.col = C; rec.push(r);
+          }
           R.polys = (R.polys || 0) + subs.length;
           return;
         }
@@ -1679,7 +1702,9 @@ void main() {
           const hw2 = hw, al = lctx.globalAlpha * C[3];   // (scl: the sum of both axes' scales)
           for (let i = 0; i < segs.length; i += 4) {
             const x0 = segs[i], y0 = segs[i + 1], x1 = segs[i + 2], y1 = segs[i + 3], L = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / L * hw, ny = (x1 - x0) / L * hw;
-            rec.push({ q: [x0 + nx, y0 + ny, x1 + nx, y1 + ny, x0 - nx, y0 - ny, x1 - nx, y1 - ny], u0: 0, v0: 0, u1: 1, v1: 1, a: al, b, d: depth, col: C });
+            const r = nq(), q = r.q;
+            q[0] = x0 + nx; q[1] = y0 + ny; q[2] = x1 + nx; q[3] = y1 + ny; q[4] = x0 - nx; q[5] = y0 - ny; q[6] = x1 - nx; q[7] = y1 - ny;
+            r.a = al; r.b = b; r.d = depth; r.col = C; rec.push(r);
           }
           // Thick lines: their joins and round caps as small round fans, square caps carried on by half the width.
           if (hw > 1.5) {
@@ -1702,10 +1727,10 @@ void main() {
         const C = clipped ? null : solid(lctx.fillStyle), b = BLENDS[lctx.globalCompositeOperation];
         if (C && b !== undefined && w && h) {
           flush();
-          let q;
-          if (lctx.upright) { const m = curM(), cx = x + w / 2, cy = y + h / 2, X = m.a * cx + m.c * cy + m.e, Y = m.b * cx + m.d * cy + m.f, hw = Math.abs(w) / 2, hh = Math.abs(h) / 2; q = [X - hw, Y - hh, X + hw, Y - hh, X - hw, Y + hh, X + hw, Y + hh]; }
-          else q = [...tp(x, y), ...tp(x + w, y), ...tp(x, y + h), ...tp(x + w, y + h)];
-          rec.push({ q, u0: 0, v0: 0, u1: 1, v1: 1, a: lctx.globalAlpha * C[3], b, d: depth, col: C });
+          const r = nq(), q = r.q, m = curM();
+          if (lctx.upright) { const cx = x + w / 2, cy = y + h / 2, X = m.a * cx + m.c * cy + m.e, Y = m.b * cx + m.d * cy + m.f, hw = Math.abs(w) / 2, hh = Math.abs(h) / 2; q[0] = X - hw; q[1] = Y - hh; q[2] = X + hw; q[3] = Y - hh; q[4] = X - hw; q[5] = Y + hh; q[6] = X + hw; q[7] = Y + hh; }
+          else { const x1 = x + w, y1 = y + h; q[0] = m.a * x + m.c * y + m.e; q[1] = m.b * x + m.d * y + m.f; q[2] = m.a * x1 + m.c * y + m.e; q[3] = m.b * x1 + m.d * y + m.f; q[4] = m.a * x + m.c * y1 + m.e; q[5] = m.b * x + m.d * y1 + m.f; q[6] = m.a * x1 + m.c * y1 + m.e; q[7] = m.b * x1 + m.d * y1 + m.f; }
+          r.a = lctx.globalAlpha * C[3]; r.b = b; r.d = depth; r.col = C; rec.push(r);
           R.rects = (R.rects || 0) + 1;
           return;
         }
@@ -1775,7 +1800,7 @@ void main() {
   // depth set now where they had the depth set then. Kept only when fn made quads alone: no cut-outs of the layer (bits), no
   // units' marks (x), no subpixel units, no pictures that change (_own), not while units2x draws a unit. The same quads in
   // the same order, so nothing looks different. R.opt.keep false (diag.js frame benchmark: the old way): fn every frame.
-  R.opt = { keep: true, tree: true, text: true };
+  R.opt = { keep: true, tree: true, text: true, pool: true };
   let recG = null;
   const KEPT = new WeakMap();
   const keepable = (r) => r.atlas === undefined && !r.x && !r.fractional && !(r.img && r.img._own);
@@ -1789,7 +1814,10 @@ void main() {
       const dx = e.vx - vx, dy = e.vy - vy, f = ga / e.ga, d0 = e.d;
       for (const r of e.q) {
         const Q = r.q;
-        rec.push({ img: r.img, q: [Q[0] + dx, Q[1] + dy, Q[2] + dx, Q[3] + dy, Q[4] + dx, Q[5] + dy, Q[6] + dx, Q[7] + dy], u0: r.u0, v0: r.v0, u1: r.u1, v1: r.v1, a: f === 1 ? r.a : r.a * f, b: r.b, d: r.d === d0 ? depth : r.d, col: r.col, s: r.s });
+        const o = nq(), q = o.q;
+        q[0] = Q[0] + dx; q[1] = Q[1] + dy; q[2] = Q[2] + dx; q[3] = Q[3] + dy; q[4] = Q[4] + dx; q[5] = Q[5] + dy; q[6] = Q[6] + dx; q[7] = Q[7] + dy;
+        o.img = r.img; o.u0 = r.u0; o.v0 = r.v0; o.u1 = r.u1; o.v1 = r.v1; o.a = f === 1 ? r.a : r.a * f; o.b = r.b; o.d = r.d === d0 ? depth : r.d; o.col = r.col; o.s = r.s;
+        rec.push(o);
       }
       R.kept = (R.kept || 0) + e.q.length;
       return;

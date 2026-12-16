@@ -6595,3 +6595,19 @@ late battle of the zoom test, now repeatable to the bit.
   JS heap grows 140-200 MB/s in every window (about 3 MB a frame) and is collected often (100-170 drops a window): allocation is the
   next target, with the trees' per-item cost and the hand-over. The battle on Taylor's PC (units 367, alive 539) is not the one
   headless (320, 496): the seeded run is not yet identical across computers, though every window on one computer is the same.
+- **Second round (2026-12-16, not released):**
+  - **Allocation.** Measured with `frame-bench.js alloc` (CDP sampling heap profiler, collected objects counted). In software at
+    25%: 20 MB a frame with the drawing as before, 12 MB now. Changes:
+    - quad records reused from frame to frame (gl.js `nq`, `R.opt.pool`; ~15,000 objects and corner arrays a frame);
+    - `hillLaps` worked out once per ground chunk (it was the largest single source, 1.8 MB a frame, from the fog in the HUD);
+    - the recorder's `drawImage` takes fixed arguments (no array per picture);
+    - drawTree makes its closure only for burning trees.
+    What is left: the main draw function's per-item arrays and closures, the light pass's splats, the fog chunks' lists.
+  - **The same battle on every computer.** Two causes:
+    - the headless page opened as a file got the old start (world.js); `frame-bench.js` now adds `start=mcv`;
+    - fast-forwarding gave another battle on each computer (Taylor's 367 units against 314 headless with the real start): something
+      outside the simulation step depends on how many frames are drawn between steps (not found).
+    So the benchmark now loads the saved battle from `bench/scene.json` beside the page (made headless, published with the
+    diagnostics build; `sceneFrom` in the result says file or run). Headless now also draws the game canvas at the page's DPR
+    (3486x2127, as on Taylor's PC); the earlier headless runs drew 2324x1418.
+  - Pictures (`ab`, all switches): the same as before except the "+$" labels' sub-pixel placement.

@@ -22,7 +22,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('fb')) { sessionStorage.setItem('fb', '1'); localStorage.setItem('rh-hd', '1'); localStorage.removeItem('rh-wide'); } } catch (_) {} });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.route(/fonts|supabase\.co|fly\.dev/, (r) => r.abort());
-  await p.goto('file://' + root + '/index.html?debug=1');
+  await p.goto('file://' + root + '/index.html?debug=1&start=mcv'   /* (the real start, as a hosted page: a file page gets the old start, world.js, and another battle) */);
   await p.waitForFunction(() => window.__ps && __ps.startGame && typeof DiagZoom === 'object', null, { timeout: 60000 });
   await wait(3000);
   const t0 = Date.now(), log = (m) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s] ${m}`);
@@ -75,6 +75,27 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         }
         await p.evaluate(() => { for (const k in GLR.opt) GLR.opt[k] = true; });
         log('ab z' + zi + ' kept quads ' + (await p.evaluate(() => GLR.kept)));
+      }
+    } else if (mode === 'alloc') {
+      // Where the JS heap is allocated while the moment is held (CDP sampling heap profiler, every 32 KB): MB a frame by
+      // function, with the drawing as now (and with --off, as before). <out>/alloc-<tag>-z<i>.json
+      const cdp = await ctx.newCDPSession(p);
+      await cdp.send('HeapProfiler.enable');
+      for (const zi of zooms) {
+        await p.evaluate(([zi, off]) => { if (off) for (const k in GLR.opt) GLR.opt[k] = false; DiagZoom.restoreLook(zi); return DiagZoom.warm().then(() => DiagZoom.hold(true)); }, [zi, process.argv.includes('--off')]);
+        await cdp.send('HeapProfiler.startSampling', { samplingInterval: 32768, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
+        const nf = +arg('frames', 20);
+        await p.evaluate((n) => new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), nf);
+        const { profile } = await cdp.send('HeapProfiler.stopSampling');
+        const by = new Map(); let total = 0;
+        const walk = (n, st) => { const cf = n.callFrame, k = `${cf.functionName || '(anon)'} ${(cf.url || '').split('/').pop()}:${cf.lineNumber + 1}`, path = st.concat(k);
+          if (n.selfSize) { total += n.selfSize; const key = path.slice(-3).reverse().join(' < '); by.set(key, (by.get(key) || 0) + n.selfSize); }
+          for (const c of n.children || []) walk(c, path); };
+        walk(profile.head, []);
+        const top = [...by].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, v]) => [+(v / nf / 1048576).toFixed(3), k]);
+        fs.writeFileSync(path.join(out, `alloc-${tag}-z${zi}.json`), JSON.stringify({ frames: nf, mbPerFrame: +(total / nf / 1048576).toFixed(2), top }, null, 1));
+        log(`alloc z${zi}: ${(total / nf / 1048576).toFixed(2)} MB a frame`);
+        await p.evaluate(() => { for (const k in GLR.opt) GLR.opt[k] = true; DiagZoom.hold(false); });
       }
     } else if (mode === 'probe') {
       // --probe <file.js>: the file is the body of an async function run in the page once per zoom, after the warm-up; its

@@ -1003,7 +1003,13 @@ const DiagZoom = (() => {
     try { const el = document.documentElement; if (!o.noFull && !document.fullscreenElement && el.requestFullscreen) fsAsk = el.requestFullscreen().then(() => true, () => false); } catch (_) { fsAsk = null; }
     try {
       if (fsAsk) { await fsAsk; await wait(1500); }
-      await prepare({ scene: o.scene });
+      // The scene: the battle saved at 19:10 (bench/scene.json beside the page, made headless by tools/sim/frame-bench.js), so every
+      // computer draws exactly the same moment; run on here only without it (fast-forwarding on each computer gave a different
+      // battle on Taylor's PC from the headless one, 2026-12-16).
+      let scene = o.scene || null;
+      if (!scene) { Z.note = 'Frame benchmark: loading the battle'; try { const r = await fetch('bench/scene.json', { cache: 'no-store' }); if (r.ok) scene = await r.json(); } catch (_) { scene = null; } }
+      Z.sceneFrom = o.scene ? 'given' : scene ? 'file' : 'run';
+      await prepare({ scene });
       // Each zoom with the drawing as before the 2026-12-16 speed-ups (gl.js R.opt all off) and with them, in turns: matched
       // before and after in one run on the same computer (o.ab === false: only as the game draws now).
       const rounds = o.rounds || ROUNDS, win = o.win || WIN_S, zis0 = o.zooms || ZS.map((_, i) => i);
@@ -1022,7 +1028,7 @@ const DiagZoom = (() => {
       } finally { setOpt(true); }
       hold = true;
       const res = resolution();
-      Z.result = { v: 3, seed: SEED, snapT: SNAP_T, sig: Z.scene.sig, at: Z.scene.at, win, rounds, res, gpu: ((DIAG.device && DIAG.device()) || {}).gl ? DIAG.device().gl.renderer : null,
+      Z.result = { v: 3, sceneFrom: Z.sceneFrom, seed: SEED, snapT: SNAP_T, sig: Z.scene.sig, at: Z.scene.at, win, rounds, res, gpu: ((DIAG.device && DIAG.device()) || {}).gl ? DIAG.device().gl.renderer : null,
         rows: zis.map((zi, i) => ({ zoom: ZS[zi][0], z: +zr[i].toFixed(3), drawing: mds[i], ...summary(got[i]), perWindow: got[i].map((F) => { const s = summary([F]); return { fps: s.fps, low1: s.low1, p99: s.ms.p99 }; }) })) };
       const R = Z.result.rows;
       Z.text = `Frame benchmark ${res.css[0]}x${res.css[1]} dpr ${res.dpr}, ${res.full ? 'full screen' : 'NOT full screen'}, canvas ${res.glCanvas && res.glCanvas.join('x')}, render scale ${res.rs}; battle ${Z.scene.sig.units} units, sig ${Z.scene.sig.h}:\n` +
