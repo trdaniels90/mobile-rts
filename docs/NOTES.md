@@ -6532,3 +6532,44 @@ Taylor's pick after the zoom comparison: start 25% farther out than the old wide
 - **Motion** (`wide-view.js motion`, 4K at 150%, the battle paused and the pointer mid-field): pan clips at the three zooms and a wheel
   zoom through the stops. No stair-stepping, shimmer or soft frames seen at 1.6 or 1.48; the sidebar keeps its size. Software frames
   take seconds each, so this shows the picture, not the smoothness: smoothness needs the hardware test.
+
+## Faster drawing for the wide view (2026-12-16, not released; WebGL drawing, both modes, nothing in the battle changes)
+
+Taylor: speed up drawing first, with 25% farther as the intended default and 35% as the optional maximum. The benchmark is the
+late battle of the zoom test, now repeatable to the bit.
+- **The benchmark** (diag.js `DiagZoom`, now the "Frame benchmark" in the diagnostics build's DIAG panel; headless:
+  `tools/sim/frame-bench.js`). A Hard 2 v 2 on A Bridge Too Far, seed 20261215, run on to 19:10 with seeded random numbers and the path
+  search's time budget off (`clockFix = 0`), so every computer gets the same battle (signature `{t: 34501, alive: 496, units: 320,
+  blds: 176}`; the "354 units" of the earlier zoom test counted differently). Saved as a snapshot (`SaveGame.freeze`), put back before
+  each window (`restoreLook`), the camera on the biggest army. For each zoom (old widest, 15%, 25%, 35% farther) it runs one window with
+  the drawing as before these changes (gl.js `R.opt` all off) and one as now, in turns, 3 rounds. It records fps, 1% low (1000/p99) and
+  the mean of the slowest 1%, frame-time percentiles (p50 to p99.9, worst), the share of frames over 16.7/20/25/33/50 ms, the main
+  thread's split (simulation, drawing, the rest of the frame, outside JS), the drawing's parts (ui.js `lap`: now also `sort`), GPU ms,
+  draw calls, quads, and the JS heap (min, max, drops = collections, growth MB/s). It also records the resolution: CSS size, DPR, full
+  screen, the battlefield (`__ps.field`), the game's DPR, both canvases' sizes, the render scale and HD.
+- **What the GPU timer measures** (gl.js `gpuBegin` and `gpuEnd`, `EXT_disjoint_timer_query_webgl2` TIME_ELAPSED): the GPU's own time
+  for the battlefield's WebGL work, from the start of `R.ground` to the end of `R.present`. It leaves out all CPU time, the HUD and
+  sidebar (2D canvases), and the browser's compositing. Taylor's 0.5-0.9 ms says the GPU is idle most of the frame. The cost is on
+  the main thread, building the frame.
+- **Where the time went** (CPU profile, `frame-bench.js profile`; Taylor's frame parts at 25%: crag 3.3 ms, handing over to WebGL
+  ('gpu') 3.0, trees 2.7, effects 1.9, ground 1.7): about 19,600 quads a frame, of which only 4,800 were pictures. The rest were drawings
+  recorded through gl.js's hooks every frame although they had not changed:
+  - bridges (2,300);
+  - discs under wheels and tracks (3,500);
+  - big fires' glow (1,400);
+  - blood pools (1,100) and still bodies (pixel limbs and dots, 3,700).
+  Also the bounty labels ("+$n") were text, cut out of the 2D layer, and labels far apart made one box round them all: up to 190,000 px
+  copied to an atlas and uploaded a frame.
+- **The changes** (each behind a switch in gl.js `R.opt`, all on; the benchmark turns them off for "before"):
+  - `keep`: gl.js `R.keep(g, owner, key, fn)` keeps the quads a drawing made and puts them in again, moved by the camera's pan, while
+    its key stays the same. Used for still bodies and settled pools (art.js ragdoll), flat wheel discs, big fires' glow (its fade now in
+    the alpha: the same shape every frame) and bridges (keyed by the spans standing and the picture). Not kept: anything that made a
+    cut-out, a fractional or units-at-2x quad, or a picture of its own.
+  - `tree`: a standing tree goes straight into the list as its sheared quad (gl.js `_shear`), without setting the transform on the
+    layer and back for each tree. Burning trees are drawn as before.
+  - `text`: bounty labels are made once as pictures (ui.js `cashPic`, `CASH_PICS`) and drawn as quads. On the 2D renderer they are text as before.
+  - The recorder's plain-picture quads no longer build temporary arrays.
+- **Checks:** `ab` screenshots (on, off, off, on, the moment held) and `tools/sim/frame-diff.py`. At the 25% zoom the cache and
+  tree path differ from before in about 150 px of 4.9 million, all inside flames and explosions (the floor with nothing switched is
+  32 px); bounty labels shift by under a pixel. One mistake found and fixed this way: the glow's fade had become squared. Cut-out area
+  at 25%: 194,000 px a frame before, 2,400 after.

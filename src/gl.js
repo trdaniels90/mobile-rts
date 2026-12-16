@@ -45,7 +45,7 @@ const GLR = (() => {
   // (#glstats too: a claude.ai artifact passes only the address's #name to the page. A button switches the same battle
   // between WebGL and the 2D way, GLR.paused, to compare on one phone.)
   if (/[?&]gl=stats\b/.test(q) || /[?&]glstats\b/.test(q) || (typeof location !== 'undefined' && /glstats/.test(location.hash)) || (typeof GL_STATS !== 'undefined' && GL_STATS)) {
-    const T = ['gnd', 'tsh', 'crag', 'list', 'tree', 'bld', 'unit', 'misc', 'edge', 'fx', 'air', 'gpu', 'bars', 'blit', 'night', 'wthr'];
+    const T = ['gnd', 'tsh', 'crag', 'list', 'sort', 'tree', 'bld', 'unit', 'misc', 'edge', 'fx', 'air', 'gpu', 'bars', 'blit', 'night', 'wthr'];
     let box = null, n = 0, ms = 0, worst = 0, t0 = performance.now();
     const tick = () => {
       requestAnimationFrame(tick);
@@ -725,6 +725,7 @@ void main() {
   // Draws the ground of world box (sx, sy, sw, sh) into the 2D view canvas v (VW x VH, top left (vx, vy) on the view
   // plane). False when WebGL cannot: the caller draws it the 2D way.
   R.ground = (v, vx, vy, VW, VH, sx, sy, sw, sh) => {
+    R.viewX = vx; R.viewY = vy;   // (the view's top left this frame: R.keep moves kept drawings by the camera's pan)
     R.lit = false; R.waterOn = false;   // (set again by listEnd when this frame's light pass ran; by waterBind when the water is drawn)
     if (typeof FRAME_RS !== 'undefined') { FRAME_RS = 1; FRAME_ART = 1; }   // (the 2D way, unless WebGL draws this frame)
     if (failed || R.paused || !G || !G.ground || !G.ground.gl) return false;   // (paused: tools draw a frame the 2D way to compare)
@@ -1537,6 +1538,7 @@ void main() {
     const op = lctx.globalCompositeOperation;
     if (BLENDS[op] === undefined) R.unsupported[op] = (R.unsupported[op] || 0) + 1;
     else if (op !== dirtyOp) { if (dirty) flush(); dirtyOp = op; }
+    if (R.bitLog && !dirty) R.bitWhy = (new Error().stack || '').split('\n').slice(3, 7).map((l) => l.trim().replace(/^at /, '').replace(/\(.*\/([^/]+)\)$/, '$1')).join(' < ');   // (tools/sim/frame-bench.js probe: who made each cut-out)
     dirty = dirty ? grow(grow(dirty, b[0], b[1], 0), b[2], b[3], 0) : b.slice();
   };
   function atlasSpot(w, h) {
@@ -1562,6 +1564,8 @@ void main() {
     const x1 = Math.min(W, Math.ceil(dirty[2]) + 1), y1 = Math.min(H, Math.ceil(dirty[3]) + 1), w = x1 - x0, h = y1 - y0;
     dirty = null;
     if (w <= 0 || h <= 0) return;
+    R.bitPx = (R.bitPx || 0) + w * h;   // (the area cut out this frame: each px copied to an atlas and uploaded)
+    if (R.bitLog && R.bitLog.length < 400) R.bitLog.push({ w, h, op: dirtyOp, why: R.bitWhy });
     const raw = layer.getContext('2d'), PC = 512;   // (a big box in pieces)
     for (let py = y0; py < y1; py += PC) for (let px = x0; px < x1; px += PC) {
       const pw = Math.min(PC, x1 - px), ph = Math.min(PC, y1 - py), at = atlasSpot(pw, ph);
@@ -1586,7 +1590,7 @@ void main() {
     if (over) { lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.upright = false; } else { lctx.setTransform(v.getTransform()); lctx.upright = v.upright; }   // (over: screen px of the canvas) lctx.imageSmoothingEnabled = false; lctx.globalAlpha = 1; lctx.globalCompositeOperation = 'source-over';
     lctx.fillStyle = '#000'; lctx.strokeStyle = '#000'; lctx.lineWidth = 1;
     R.ufxOk = !over; R.ufx = null;   // (art.js marks units' pictures only while the list is recorded here)
-    rec = []; if (U2 && !over) rec.push = pushU2; dirty = null; dirtyOp = 'source-over'; pathBox = null; shelf = null; depth = -1; if (!over) { R.bits = 0; softN = 0; }
+    rec = []; if (U2 && !over) rec.push = pushU2; dirty = null; dirtyOp = 'source-over'; pathBox = null; shelf = null; depth = -1; if (!over) { R.bits = 0; R.bitPx = 0; R.kept = 0; softN = 0; }
     for (const a of atlases) a.used = false;
     const draw = (img, ...a) => {
       if (!img || !img.width || !img.height || (img.complete === false)) return;
@@ -1600,8 +1604,9 @@ void main() {
       const fractional = R.unitSubpixel && sprite && !lctx.upright && n !== 8;
       let q;
       if (!sprite && !lctx.upright) {
-        const P = (x, y) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
-        q = [...P(dx, dy), ...P(dx + w, dy), ...P(dx, dy + h), ...P(dx + w, dy + h)];
+        const x1 = dx + w, y1 = dy + h;
+        q = [m.a * dx + m.c * dy + m.e, m.b * dx + m.d * dy + m.f, m.a * x1 + m.c * dy + m.e, m.b * x1 + m.d * dy + m.f,
+          m.a * dx + m.c * y1 + m.e, m.b * dx + m.d * y1 + m.f, m.a * x1 + m.c * y1 + m.e, m.b * x1 + m.d * y1 + m.f];
       } else {
         const ax = sprite ? dx - img._ox - sx : dx + w / 2, ay = sprite ? dy - img._oy - sy : dy + h / 2;
         const x = m.a * ax + m.c * ay + m.e + dx - ax, y = m.b * ax + m.d * ay + m.f + dy - ay, rr = R.u2on ? rndU : rnd;
@@ -1619,6 +1624,18 @@ void main() {
     };
     // The canvas's own drawImage (trees, with their sway's shear): through the transform as it is, no upright anchor.
     const rawDraw = function (img, ...a) { const up = lctx.upright, ox = img._ox; lctx.upright = false; if (ox !== undefined) img._ox = undefined; try { draw(img, ...a); } finally { lctx.upright = up; if (ox !== undefined) img._ox = ox; } };
+    // A tree standing (art.js drawTree): its picture whole at x, y in the view, sheared about its foot's height fy by c (the
+    // transform (1, 0, c, 1, -c fy, 0), as drawTree sets it), put straight in the list: the same quad rawDraw makes, without
+    // setting the transform on the layer and back for each of thousands of trees. false: not done (drawTree draws it as before).
+    const shear = (img, c, fy, x, y) => {
+      if (!R.opt.tree || !img || !img.width || !img.height || img.complete === false) return false;
+      const b = BLENDS[lctx.globalCompositeOperation];
+      if (b === undefined || lctx.upright) return false;
+      const K = img._k > 1 ? img._k : 1, w = img.width / K, h = img.height / K, y1 = y + h, e = -c * fy;
+      flush();
+      rec.push({ img, x: R.ufx, q: [x + c * y + e, y, x + w + c * y + e, y, x + c * y1 + e, y1, x + w + c * y1 + e, y1], u0: 0, v0: 0, u1: 1, v1: 1, a: lctx.globalAlpha, b, d: depth, fractional: false, s: 0 });
+      return true;
+    };
     // What a drawing call covers on the layer (screen px), so it can be cut out.
     const lw = () => (lctx.lineWidth || 1) * scl() / 2 + 2;
     const hooks = {
@@ -1741,13 +1758,49 @@ void main() {
     }
     const bound = new Map();   // (the canvas's own methods, bound once a frame, not at every call)
     clipped = false; clipStack.length = 0; mCache = null; segs = []; segOk = true; subs = []; curved = false; last = null;
-    return new Proxy(lctx, {
-      get(t, k) { if (k === 'drawImage') return draw; if (k === '_rawDraw') return rawDraw; if (hooks[k]) return hooks[k]; const x = t[k]; if (typeof x !== 'function') return x; let f = bound.get(k); if (!f) bound.set(k, f = x.bind(t)); return f; },
+    return (recG = new Proxy(lctx, {
+      get(t, k) { if (k === 'drawImage') return draw; if (k === '_rawDraw') return rawDraw; if (k === '_shear') return shear; if (hooks[k]) return hooks[k]; const x = t[k]; if (typeof x !== 'function') return x; let f = bound.get(k); if (!f) bound.set(k, f = x.bind(t)); return f; },
       set(t, k, val) { t[k] = val; return true; },
-    });
+    }));
   };
   // The depth of what follows: a viewDepth (tested against the ground), or null: drawn over the ground wherever it is
   // (marks on the ground drawn before the list: tracks, shadows, fog).
+  // ---- Drawings kept from frame to frame (2026-12-16, frame benchmark; docs/NOTES.md "Faster drawing for the wide view") ----
+  // Some drawings do not change from one frame to the next but were recorded again every frame through the hooks above: a body
+  // lying still (each limb a row of pixel squares, each dot a 24-sided shape) and its blood pool once spread (12 ellipses), the
+  // bridges' piers and edges, a big fire's glow. R.keep(g, owner, key, fn): the first time (or when key changes), fn draws as
+  // before and the quads it made are kept, with the view's top left then. While key stays the same, the kept quads are put in
+  // again instead: moved by the camera's pan (whole view pixels: the layer is the view at zoom 1, so the zoom does not matter;
+  // the HD frame's scale is in the key), their alpha scaled by globalAlpha now against then (a body fading away), and at the
+  // depth set now where they had the depth set then. Kept only when fn made quads alone: no cut-outs of the layer (bits), no
+  // units' marks (x), no subpixel units, no pictures that change (_own), not while units2x draws a unit. The same quads in
+  // the same order, so nothing looks different. R.opt.keep false (diag.js frame benchmark: the old way): fn every frame.
+  R.opt = { keep: true, tree: true, text: true };
+  let recG = null;
+  const KEPT = new WeakMap();
+  const keepable = (r) => r.atlas === undefined && !r.x && !r.fractional && !(r.img && r.img._own);
+  const keepCopy = (r) => ({ img: r.img, q: r.q.slice(), u0: r.u0, v0: r.v0, u1: r.u1, v1: r.v1, a: r.a, b: r.b, d: r.d, col: r.col, s: r.s });
+  R.keep = (g, owner, key, fn) => {
+    if (!rec || g !== recG || !R.opt.keep || key == null || u2on || !owner) { fn(); return; }
+    const ga = lctx.globalAlpha, vx = R.viewX, vy = R.viewY, k = key + '|' + (typeof FRAME_ART !== 'undefined' ? FRAME_ART : 1);
+    const e = KEPT.get(owner);
+    flush();
+    if (e && e.k === k && ga > 0) {
+      const dx = e.vx - vx, dy = e.vy - vy, f = ga / e.ga, d0 = e.d;
+      for (const r of e.q) {
+        const Q = r.q;
+        rec.push({ img: r.img, q: [Q[0] + dx, Q[1] + dy, Q[2] + dx, Q[3] + dy, Q[4] + dx, Q[5] + dy, Q[6] + dx, Q[7] + dy], u0: r.u0, v0: r.v0, u1: r.u1, v1: r.v1, a: f === 1 ? r.a : r.a * f, b: r.b, d: r.d === d0 ? depth : r.d, col: r.col, s: r.s });
+      }
+      R.kept = (R.kept || 0) + e.q.length;
+      return;
+    }
+    const n0 = rec.length, bits0 = R.bits || 0;
+    fn();
+    flush();
+    const made = rec.slice(n0);
+    if (ga > 0 && made.length && (R.bits || 0) === bits0 && made.every(keepable)) KEPT.set(owner, { k, vx, vy, ga, d: depth, q: made.map(keepCopy) });
+    else KEPT.delete(owner);
+  };
   R.listDepth = (d) => { if (!rec) return; flush(); depth = d === null ? -1 : 1 - 2 * (d + DPAD) / (2 * WORLD + 2 * DPAD); };
   // Draws the recorded quads (into the bound framebuffer: the scene's, tested against the ground's depth; or the canvas,
   // without depth, for what goes over the light pass).

@@ -856,6 +856,7 @@ function trimSprites() {
   const old = [...spriteUsed].filter((e) => spriteNow - e[1] > SPRITE_IDLE).sort((a, b) => a[1] - b[1]);
   for (let i = 0; i < old.length && spriteUsed.size > SPRITE_KEEP * 0.8; i++) { spriteCache2.delete(old[i][0]); spriteUsed.delete(old[i][0]); }
 }
+const CASH_PICS = new Map();   // (bounty labels as pictures: hud's cashPic in draw)
 function draw() {
     spriteSpend = 0;   // (models.js: sprites made this frame)
     spriteNow = performance.now();
@@ -1143,7 +1144,9 @@ function draw() {
         if (viewDepth(p.x, p.y) > viewDepth(nx, ny)) e._key = b._key + 0.01;
       }
     }
+    lap('list');
     depthSort(ground);
+    lap('sort');   // (the depth sort alone: diag.js frame benchmark)
     v.upright = true;   // from here on, pictures, pixels and labels stand upright (art.js uprightCtx)
     lap('list');   // tree shadows, the lists and the sort
     // Each on the raised ground (look.js onHill): a structure or house at the middle of its footprint.
@@ -1308,6 +1311,16 @@ function draw() {
     if (G.birds) drawBirds(v, true, x0, y0, x1, y1);   // pigeons in the air and on the church roof
     // The HUD (stage 5: with WebGL, recorded after the light and the weather, so the view and the screen's canvas need not
     // be cleared and scaled up over the whole screen for it: see the light pass's over() above).
+    // A bounty label ("+$n", black shadow under green) as a picture, centred, for the WebGL list (hud below; made once each, CASH_PICS).
+    const cashPic = (n) => {
+      let c = CASH_PICS.get(n); if (c) return c;
+      const t = '+$' + n, font = 'bold 10px monospace', m = mkCanvas(1, 1).getContext('2d'); m.font = font;
+      c = mkCanvas(Math.ceil(m.measureText(t).width) + 6, 20);
+      const x = c.getContext('2d'); x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillStyle = '#000'; x.fillText(t, c.width / 2 + 1, c.height / 2 + 1); x.fillStyle = '#7dff6a'; x.fillText(t, c.width / 2, c.height / 2);
+      if (CASH_PICS.size > 120) CASH_PICS.clear();
+      CASH_PICS.set(n, c); return c;
+    };
     const hud = () => {
       // Bars, brackets and labels are drawn flat on the view plane (screen pixels), at their things' projected spots.
       v.upright = false;
@@ -1413,10 +1426,15 @@ function draw() {
         const a = G.t - c.t0;
         if (a < 0 || a > 1.6) continue;
         const [tx, ty] = toView(...hillPt(c.x, c.y));
-        v.font = 'bold 10px monospace'; v.textAlign = 'center'; v.textBaseline = 'middle';
         v.globalAlpha = a < 1 ? 1 : 1.6 - a > 0 ? (1.6 - a) / 0.6 : 0;
-        v.fillStyle = '#000'; v.fillText('+$' + c.n, tx + 1, ty - 16 - a * 14 + 1);
-        v.fillStyle = '#7dff6a'; v.fillText('+$' + c.n, tx, ty - 16 - a * 14);
+        // (WebGL: the label as a picture made once (cashPic), a quad like any other; as text it was cut out of the layer every
+        // frame, and labels far apart made one box round them all: up to 190,000 px copied and uploaded a frame zoomed out)
+        if (typeof v._shear === 'function' && GLR.opt.text) { const P = cashPic(c.n); v.drawImage(P, tx - P.width / 2, ty - 16 - a * 14 - P.height / 2); }
+        else {
+          v.font = 'bold 10px monospace'; v.textAlign = 'center'; v.textBaseline = 'middle';
+          v.fillStyle = '#000'; v.fillText('+$' + c.n, tx + 1, ty - 16 - a * 14 + 1);
+          v.fillStyle = '#7dff6a'; v.fillText('+$' + c.n, tx, ty - 16 - a * 14);
+        }
         v.globalAlpha = 1;
       }
 
@@ -4731,7 +4749,7 @@ function draw() {
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
   const diagStart = (map, seed, sides) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, sides || [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { set mapId(v) { mapId = v; }, get areaSaid() { return areaSaid; }, gestureType: () => (gesture ? gesture.type : null), aimArmed: () => aimArmed(), get mouseScheme() { return mouseScheme; }, get radarAim() { return radarAim; }, forceRes: (k) => { dprStep = k; layout(); }, radarBox: () => radarBox(), radarBS: () => radarBS(), radarPt: (x, y) => radarPt(x, y, radar.width, radar.height), w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, zoom: { oldMin: () => zMinOld(), min: () => zMin(), start: () => wideStart(), wide: () => wideOn(), get pref() { return wideView; } }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
+  window.__ps = { set mapId(v) { mapId = v; }, get areaSaid() { return areaSaid; }, gestureType: () => (gesture ? gesture.type : null), aimArmed: () => aimArmed(), get mouseScheme() { return mouseScheme; }, get radarAim() { return radarAim; }, forceRes: (k) => { dprStep = k; layout(); }, radarBox: () => radarBox(), radarBS: () => radarBS(), radarPt: (x, y) => radarPt(x, y, radar.width, radar.height), w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, get dpr() { return DPR; }, get field() { return { W, H }; }, zoom: { oldMin: () => zMinOld(), min: () => zMin(), start: () => wideStart(), wide: () => wideOn(), get pref() { return wideView; } }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have

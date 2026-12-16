@@ -1,0 +1,109 @@
+// Frame benchmark headless (owner, 2026-12-16; docs/NOTES.md "Faster drawing for the wide view"): diag.js DiagZoom in Chromium with
+// HD graphics on. Software rendering (SwiftShader): compare runs of this tool with each other only, never with real hardware.
+//   node tools/sim/frame-bench.js <repo> <out dir> <mode> [--size 2560x1440] [--dpr 1.5] [--zooms 0,1,2,3] [--rounds 1] [--win 6] [--tag x]
+//  run      the whole benchmark (DiagZoom.start): <out>/bench-<tag>.json
+//  profile  the battle made once, then per zoom one window with Chrome's CPU profiler on (1 ms samples): self time by function
+//           and by file, garbage collection, idle; <out>/profile-<tag>-z<i>.json (+ .cpuprofile for DevTools)
+//  shots    per zoom the snapshot put back, the battle held, 3 frames drawn, a screenshot: <out>/shot-<tag>-z<i>.png (compare two
+//           builds' shots: the same battle at the same moment, so a missing sprite or a wrong order shows as a difference)
+//  --reuse  load <out>/scene.json from an earlier run instead of running the battle on (made by every run that runs it on)
+//  ab       per zoom one held moment drawn new / old / new / old (GLR.opt on, off, on, off): <out>/ab-<tag>-z<i>-*.png, for tools/sim/frame-diff.py
+//  video    the snapshot at one zoom (--zooms, first), the battle stepped 1/30 s a frame: <out>/video-<tag>.mp4 (30 fps of game time)
+// zooms: 0 the old widest (z 2 at 1440p), 1 15% farther, 2 25%, 3 35%.
+const { chromium } = require('playwright'); const path = require('path'); const fs = require('fs'); const { execFileSync } = require('child_process');
+const [root0, out0, mode] = process.argv.slice(2); const root = path.resolve(root0), out = path.resolve(out0); fs.mkdirSync(out, { recursive: true });
+const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
+const [W, H] = arg('size', '2560x1440').split('x').map(Number), DPR = +arg('dpr', '1.5'), zooms = arg('zooms', '0,1,2,3').split(',').map(Number);
+const rounds = +arg('rounds', '1'), win = +arg('win', '6'), tag = arg('tag', 'x'), frames = +arg('frames', '90');
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-precise-memory-info'] });
+  const ctx = await b.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: DPR });
+  await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('fb')) { sessionStorage.setItem('fb', '1'); localStorage.setItem('rh-hd', '1'); localStorage.removeItem('rh-wide'); } } catch (_) {} });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  await p.route(/fonts|supabase\.co|fly\.dev/, (r) => r.abort());
+  await p.goto('file://' + root + '/index.html?debug=1');
+  await p.waitForFunction(() => window.__ps && __ps.startGame && typeof DiagZoom === 'object', null, { timeout: 60000 });
+  await wait(3000);
+  const t0 = Date.now(), log = (m) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s] ${m}`);
+  if (mode === 'run') {
+    const sf = path.join(out, 'scene.json'), scene = process.argv.includes('--reuse') && fs.existsSync(sf) ? JSON.parse(fs.readFileSync(sf, 'utf8')) : null;
+    const r = await p.evaluate((o) => DiagZoom.start(o), { noFull: true, rounds, win, zooms, scene });
+    fs.writeFileSync(path.join(out, `bench-${tag}.json`), JSON.stringify(r));
+    console.log(await p.evaluate(() => DiagZoom.text));
+  } else {
+    // (--reuse: the scene kept in <out>/scene.json by an earlier run: the battle is only simulation state, so builds that change
+    // the drawing alone can share it, and the battle is not run on again)
+    const sf = path.join(out, 'scene.json'), reuse = process.argv.includes('--reuse') && fs.existsSync(sf);
+    if (reuse) await p.evaluate((sc) => DiagZoom.prepare({ scene: sc }), JSON.parse(fs.readFileSync(sf, 'utf8')));
+    else { await p.evaluate(() => DiagZoom.prepare()); fs.writeFileSync(sf, JSON.stringify(await p.evaluate(() => DiagZoom.scene))); }
+    log('battle ready' + (reuse ? ' (kept scene)' : '') + ': ' + JSON.stringify(await p.evaluate(() => DiagZoom.scene.sig)));
+    if (mode === 'profile') {
+      const cdp = await ctx.newCDPSession(p);
+      await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 1000 });
+      for (const zi of zooms) {
+        await p.evaluate((zi) => { DiagZoom.restoreLook(zi); return DiagZoom.warm(); }, zi);
+        await cdp.send('Profiler.start');
+        const F = await p.evaluate((w) => DiagZoom.measure(w).then((F) => DiagZoom.summary([F])), win);
+        const { profile } = await cdp.send('Profiler.stop');
+        fs.writeFileSync(path.join(out, `profile-${tag}-z${zi}.cpuprofile`), JSON.stringify(profile));
+        // self time by function and by file
+        const dt = new Map(); profile.samples.forEach((id, i) => dt.set(id, (dt.get(id) || 0) + (profile.timeDeltas[i] || 0)));
+        const byFn = new Map(), byFile = new Map(); let total = 0;
+        for (const n of profile.nodes) {
+          const us = dt.get(n.id) || 0; if (!us) continue; total += us;
+          const cf = n.callFrame, file = cf.url ? cf.url.split('/').pop() : cf.functionName || '(native)';
+          const k = `${cf.functionName || '(anon)'} ${file}:${cf.lineNumber + 1}`;
+          byFn.set(k, (byFn.get(k) || 0) + us); byFile.set(file, (byFile.get(file) || 0) + us);
+        }
+        const top = (m, n) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => [k, +(v / 1000).toFixed(1), +((v / total) * 100).toFixed(1)]);
+        const res = { zoom: zi, frames: F.frames, fps: F.fps, ms: F.ms, main: F.main, parts: F.parts, heap: F.heap, totalMs: +(total / 1000).toFixed(0), byFile: top(byFile, 25), byFn: top(byFn, 60) };
+        fs.writeFileSync(path.join(out, `profile-${tag}-z${zi}.json`), JSON.stringify(res, null, 1));
+        log(`z${zi}: ${F.frames} frames, ${F.fps} fps, main ${JSON.stringify(F.main)}`);
+      }
+    } else if (mode === 'ab') {
+      // (--opts keep,tree: only those switched off for the old pictures; the others stay on)
+      const onlyOpts = arg('opts', '') ? arg('opts', '').split(',') : [];
+      // The same held moment drawn with the new drawing (GLR.opt on), the old (off), and the new again, per zoom: <out>/ab-<tag>-z<i>-{new,old,new2,old2}.png.
+      // tools/sim/frame-diff.py compares them (new against new2 is the noise floor: what changes between two frames anyway).
+      for (const zi of zooms) {
+        await p.evaluate((zi) => { DiagZoom.restoreLook(zi); return DiagZoom.warm(); }, zi);
+        await p.evaluate(() => DiagZoom.hold(true));
+        for (const [nm, on] of [['new', true], ['old', false], ['old2', false], ['new2', true]]) {
+          await p.evaluate(([on, only]) => { for (const k in GLR.opt) GLR.opt[k] = on || (only.length > 0 && !only.includes(k)); return new Promise((r) => { let n = 0; const f = () => (++n >= 3 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }); }, [on, onlyOpts]);
+          await p.screenshot({ path: path.join(out, `ab-${tag}-z${zi}-${nm}.png`) });
+        }
+        await p.evaluate(() => { for (const k in GLR.opt) GLR.opt[k] = true; });
+        log('ab z' + zi + ' kept quads ' + (await p.evaluate(() => GLR.kept)));
+      }
+    } else if (mode === 'probe') {
+      // --probe <file.js>: the file is the body of an async function run in the page once per zoom, after the warm-up; its
+      // result is printed (e.g. GLR.bitLog = []; await a frame; return GLR.bitLog).
+      const body = fs.readFileSync(arg('probe', ''), 'utf8');
+      for (const zi of zooms) {
+        await p.evaluate((zi) => { DiagZoom.restoreLook(zi); return DiagZoom.warm(); }, zi);
+        log('probe z' + zi + ': ' + JSON.stringify(await p.evaluate(`(async () => { ${body} })()`)));
+      }
+    } else if (mode === 'shots') {
+      for (const zi of zooms) {
+        await p.evaluate((zi) => { DiagZoom.restoreLook(zi); DiagZoom.hold(true); }, zi);
+        await p.evaluate(() => new Promise((r) => { let k = 0; const f = () => (++k >= 3 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }));
+        await wait(800);
+        await p.screenshot({ path: path.join(out, `shot-${tag}-z${zi}.png`) });
+        log('shot z' + zi);
+      }
+    } else if (mode === 'video') {
+      const zi = zooms[0], dir = path.join(out, `video-${tag}`); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir);
+      // (--off: the drawing as before the 2026-12-16 speed-ups, gl.js R.opt all off: the 'before' footage)
+      await p.evaluate(([zi, off]) => { if (off) for (const k in GLR.opt) GLR.opt[k] = false; DiagZoom.restoreLook(zi); DiagZoom.hold(true); }, [zi, process.argv.includes('--off')]); await wait(1500);
+      for (let i = 0; i < frames; i++) {
+        await p.evaluate(() => { DiagZoom.step(1); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); });
+        await p.screenshot({ path: path.join(dir, String(i).padStart(3, '0') + '.png'), type: 'png' });
+      }
+      execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-framerate', '30', '-i', path.join(dir, '%03d.png'), '-vf', 'scale=1920:-2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', path.join(out, `video-${tag}.mp4`)]);
+      fs.rmSync(dir, { recursive: true, force: true }); log('video done');
+    }
+  }
+  console.log(errs.length ? 'page errors: ' + errs.slice(0, 5).join(' | ') : 'no page errors');
+  await b.close();
+})().catch((e) => { console.error(e); process.exit(1); });

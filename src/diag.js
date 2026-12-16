@@ -720,7 +720,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         h += `<button data-ell="1"${on(UNITVIS.P.ell > 0)}>Ground rings</button>`;
         h += '</p>';
       }
-      h += '<p><b>Zoom test</b> (PC wide view)<br><small>A fixed Hard 2 v 2 (Rebels and Allies against Soviets and Allies) on A Bridge Too Far, fast-forwarded to about 18 minutes, then the same camera on the biggest army at the old widest zoom, 25% and 35% farther, in turns (5 s each, 4 rounds): frame rate, 1% lows, GPU time, draw calls, simulation time. It switches to full screen first (Esc leaves). Takes 2-4 minutes. Results upload with the diagnostics and show here.</small><br><button data-a="zoombench">Start zoom test</button>' + (DiagZoom.text ? '<br><small style="white-space:pre">' + DiagZoom.text + '</small>' : '') + '</p>';
+      h += '<p><b>Frame benchmark</b> (PC wide view)<br><small>The same Hard 2 v 2 on A Bridge Too Far on every computer (run on to 19:10), the camera on its biggest army at the old widest zoom, 15%, 25% and 35% farther, in turns (6 s each, 3 rounds, the battle put back each time), each with the drawing as before the 2026-12-16 speed-ups and as now: frame times, 1% lows, where the main thread\'s time goes, GPU time, memory. It switches to full screen first (Esc leaves). Takes 6-9 minutes. Results upload with the diagnostics and show here.</small><br><button data-a="zoombench">Start frame benchmark</button>' + (DiagZoom.text ? '<br><small style="white-space:pre">' + DiagZoom.text + '</small>' : '') + '</p>';
       h += '<p><b>Stress test</b><br><small>AI against AI on Copper Bluffs (if this device has it, else the map named), units added every 45 s: 10, 20, 40, 60, 80, 100 a side. Leave it running about 5 minutes.</small><br><button data-a="stress">Start stress test</button></p>';
       h += '<p><button data-a="flush">Upload now</button> <button data-a="hud">HUD on/off</button> <button data-a="export">Export (copy)</button>' + (window.RH_BUILD && window.RH_BUILD.private ? ' <button data-a="save">Save to file</button>' : '') + ' <button data-a="close">Close</button></p>';
       h += '<p><button data-a="off">Turn diagnostics off on this device</button></p>';
@@ -872,94 +872,167 @@ const DiagStress = (() => {
   }
   return { start, get running() { return !!run; } };
 })();
-// Zoom test (owner's PC list of 2026-12-15, item 10: the PC wide view's cost on real hardware). One fixed battle, one camera
-// position, the zooms in turns, so the battle's drift is shared between them. Also run headless by tools/sim/wide-view.js (software
-// rendering: its numbers are reported apart from real hardware). DiagZoom.result holds the last result; DIAG.event('zoom-bench').
+// Frame benchmark (owner, 2026-12-16; grew out of the zoom test of 2026-12-15): one repeatable late battle measured at the PC wide
+// view's zooms, frame by frame, with where each frame's main-thread time went. Also run headless by tools/sim/frame-bench.js
+// (software rendering: compare runs with each other only, never with real hardware).
+// - The battle: seed 20261215 on A Bridge Too Far, Rebels and Allies against Soviets and Allies, all Hard computer players. Run on
+//   to SNAP_T in fixed steps with Math.random seeded and the path search's clock pinned (clockFix), so every computer makes the
+//   same battle (Z.scene.sig says so: compare it between runs). The game's own loop takes no steps meanwhile.
+// - Each window: the battle put back to that moment (SaveGame.revive into the same G: ground, renderer and caches kept), the camera
+//   on the same spot (the densest army at that moment) at one zoom, WARM_S to settle, then WIN_S measured while the battle plays on
+//   (seeded, so it plays out the same in every window). Zooms in turns, ROUNDS times.
+// - Per frame (from ui.js frame via DIAG.frame): the gap between frames, the simulation (update), the drawing (art.js drawParts by
+//   part, 'sort' the depth sort, 'gpu' handing the list to WebGL), the rest of the frame's script (sidebar, radar, cursor), the GPU's
+//   own time (gl.js timer query: from the ground pass to the end of R.present, the battlefield only: not the page's own 2D canvas
+//   nor the browser putting the page on the screen) and the JS heap (coarse in Chrome; its drops are garbage collections).
+// DiagZoom.result holds the last result; DIAG.event('frame-bench').
 const DiagZoom = (() => {
-  const SEED = 20261215, FF_S = 18 * 60, WIN_S = 5, ROUNDS = 4, SKIP_S = 1;
-  const ZS = [['old widest', 1], ['25% farther', 1 / 1.25], ['35% farther', 1 / 1.35]];
+  const SEED = 20261215, SNAP_T = 1150, WIN_S = 6, WARM_S = 1.5, ROUNDS = 3;
+  const ZS = [['old widest', 1], ['15% farther', 1 / 1.15], ['25% farther', 1 / 1.25], ['35% farther', 1 / 1.35]];
   const SIDES = [{ faction: 'rebels', ally: 0, ai: true, diff: 'hard' }, { faction: 'soviets', ally: 1, ai: true, diff: 'hard' }, { faction: 'allies', ally: 0, ai: true, diff: 'hard' }, { faction: 'allies', ally: 1, ai: true, diff: 'hard' }];
-  const Z = { note: '', text: '', result: null, running: false, start };
+  const PARTS = ['gnd', 'low', 'tsh', 'crag', 'list', 'sort', 'tree', 'bld', 'unit', 'misc', 'edge', 'fx', 'air', 'gpu', 'bars', 'blit', 'night', 'wthr'];
+  const Z = { note: '', text: '', result: null, running: false, scene: null, ZS, start, prepare, restoreLook, measure, summary, warm: () => warm(), resolution: () => resolution(), hold: (h) => { hold = h; }, step: (n = 1) => { for (let i = 0; i < n; i++) step(1 / 30); } };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const pct = (a, q) => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(q * b.length))] : 0; };
+  // The battle's own random numbers while the benchmark runs (the drawing keeps Math.random: it does not change the battle).
+  let rs = SEED, upd0 = null, hold = false;
+  const rnd = () => { let t = (rs = (rs + 0x6D2B79F5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const step = (dt) => { const mr = Math.random, cf = clockFix; Math.random = rnd; clockFix = 0; try { return upd0(dt); } finally { Math.random = mr; clockFix = cf; } };
+  function hook() {   // (ui.js frame calls the global update: while hooked, its steps are seeded too, or held)
+    if (upd0) return;
+    upd0 = window.update;
+    window.update = (dt) => (hold ? undefined : step(dt));
+  }
+  function unhook() { if (upd0) window.update = upd0; upd0 = null; hold = false; }
   function densest() {
     const us = G.entities.filter((e) => e.alive && e.kind === 'unit' && !e.def.harvester && e.cls !== 'air');
     let best = us[0], bn = -1;
     for (const u of us) { let n = 0; for (const v of us) if (Math.abs(v.x - u.x) < 240 && Math.abs(v.y - u.y) < 240) n++; if (n > bn) { bn = n; best = u; } }
-    return best ? { x: best.x, y: best.y, n: bn } : { x: WORLD / 2, y: WORLD / 2, n: 0 };
+    return best ? { x: Math.round(best.x), y: Math.round(best.y), n: bn } : { x: WORLD / 2, y: WORLD / 2, n: 0 };
+  }
+  function sig() {   // (the battle at the snapshot: the same numbers on every computer)
+    let a = 0, b = 0;
+    for (const e of G.entities) if (e.alive) { a = (a + Math.round(e.x) * 7 + Math.round(e.y) * 13 + (e.hp | 0)) % 1000000007; b++; }
+    return { t: Math.round(G.t * 30), alive: b, units: G.entities.filter((e) => e.alive && e.kind === 'unit').length, blds: G.entities.filter((e) => e.alive && e.kind === 'bld').length, h: a };
   }
   function look(at, z) {
     const cam = __ps.cam, c = document.getElementById('game');
     cam.z = z; const [X, Y] = toView(at.x, at.y); cam.x = X - c.clientWidth / z / 2; cam.y = Y - c.clientHeight / z / 2;
   }
-  // One window: frame gaps from requestAnimationFrame, GPU time and draw calls each frame, simulation time from DIAG.sim.
+  function resolution() {
+    const gc = document.getElementById('game'), gl = document.getElementById('gl'), f = __ps.field;
+    return { css: [innerWidth, innerHeight], dpr: devicePixelRatio || 1, screen: [screen.width, screen.height], full: !!document.fullscreenElement,
+      field: [f.W, f.H], gameDpr: __ps.dpr, gameCanvas: gc ? [gc.width, gc.height] : null, glCanvas: gl ? [gl.width, gl.height] : null,
+      rs: typeof GLR === 'object' && GLR ? GLR.rs : null, frameRS: typeof FRAME_RS !== 'undefined' ? FRAME_RS : null, hd: typeof HD === 'object' ? { on: HD.on, K: HD.K } : null };
+  }
+  // The battle made and run on to SNAP_T, then kept (Z.scene).
+  // (o.scene: a scene kept from an earlier run, tools/sim/frame-bench.js --reuse: the battle is not run on again)
+  async function prepare(o = {}) {
+    hook(); hold = true; rs = SEED;
+    const mr = Math.random; Math.random = rnd;
+    try { __ps.diagStart('bridge', SEED, SIDES); } finally { Math.random = mr; }
+    DIAG.battle && DIAG.battle('frame-bench');
+    if (o.scene) { Z.scene = o.scene; restoreLook(0); hold = true; await wait(3000); for (let i = 0; i < 100 && typeof GLR === 'object' && GLR.resident && GLR.resident() === 'building'; i++) await wait(200); return Z.scene; }
+    const g = G;
+    while (G === g && G.t < SNAP_T) {
+      const t1 = performance.now();
+      while (performance.now() - t1 < 500 && G.t < SNAP_T) step(1 / 30);
+      Z.note = `Frame benchmark: running the battle on ${Math.floor(G.t / 60)}:${String(Math.floor(G.t % 60)).padStart(2, '0')} of ${Math.floor(SNAP_T / 60)}:${String(SNAP_T % 60).padStart(2, '0')}`;
+      await wait(16);
+    }
+    if (G !== g) throw new Error('the battle changed');
+    for (let i = 0; i < 100 && typeof GLR === 'object' && GLR.resident && GLR.resident() === 'building'; i++) await wait(200);
+    Z.scene = { snap: SaveGame.freeze(G), rs, size: MAP, at: densest(), sig: sig() };
+    return Z.scene;
+  }
+  // The battle put back to the snapshot (in the same G: the ground, the renderer and its caches stay) and the camera on it.
+  function restoreLook(zi) {
+    const S = Z.scene, g = SaveGame.revive(S.snap, S.size);
+    for (const k of Object.keys(g)) if (k !== 'ground' && k !== 'tctx' && k !== 'dctx') G[k] = g[k];
+    G.grid = null; G.spectate = true; G.seen = G.fog[G.me]; G.shroudDirty = true;
+    rs = S.rs; hold = false;
+    look(S.at, +(__ps.zoom.oldMin() * ZS[zi][1]).toFixed(3));
+    return __ps.cam.z;
+  }
+  // Settling after a restore: WARM_S and at least 30 frames (pictures of the restored wrecks and bodies are made again in the
+  // first frames; a slow software renderer shows only a few frames in WARM_S).
+  const warm = () => new Promise((r) => { const t0 = performance.now(); let n = 0; const f = () => (++n >= 30 && performance.now() - t0 >= WARM_S * 1000 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+  const pct = (b, q) => (b.length ? b[Math.min(b.length - 1, Math.floor(q * b.length))] : 0);
+  // One window of frames (ui.js frame -> DIAG.frame: gap, update, drawing, the rest of the script; drawParts; GPU; heap).
   function measure(s) {
     return new Promise((res) => {
-      const gaps = [], gpu = [], calls = [], quads = [], rs = new Set(); let last = 0, t0 = 0;
-      const S = DIAG.sim, s0 = S ? { steps: S.steps, all: S.all } : null;
-      const f = (t) => {
+      const F = { gap: [], upd: [], drw: [], oth: [], gpu: [], calls: [], quads: [], heap: [], parts: Object.fromEntries(PARTS.map((k) => [k, 0])) };
+      const of = DIAG.frame; let last = 0, t0 = 0;
+      DIAG.frame = function (t, upd, drw, oth) {
         if (!t0) t0 = t;
-        if (last) { gaps.push(t - last); if (typeof GLR === 'object' && GLR) { if (GLR.gpuMs != null) gpu.push(GLR.gpuMs); calls.push(GLR.calls || 0); quads.push(GLR.quads || 0); rs.add(GLR.rs); } }
-        last = t;
-        if (t - t0 < s * 1000) requestAnimationFrame(f);
         else {
-          const ft = gaps.reduce((a, b) => a + b, 0) / Math.max(1, gaps.length), avg = (a) => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
-          const p99 = pct(gaps, 0.99);
-          res({ frames: gaps.length, fps: +(1000 / ft).toFixed(1), low1: +(1000 / p99).toFixed(1), msAvg: +ft.toFixed(2), msP99: +p99.toFixed(1), msMax: +Math.max(0, ...gaps).toFixed(1),
-            spikes50: gaps.filter((g) => g > 50).length, gpuMs: gpu.length ? +avg(gpu).toFixed(2) : null, calls: Math.round(avg(calls) || 0), quads: Math.round(avg(quads) || 0), rs: [...rs].join('/'),
-            simMs: S && s0 && S.steps > s0.steps ? +((S.all - s0.all) / (S.steps - s0.steps)).toFixed(2) : null,
-            heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null });
+          F.gap.push(t - last); F.upd.push(upd || 0); F.drw.push(drw || 0); F.oth.push(oth || 0);
+          if (typeof drawParts === 'object') for (const k of PARTS) F.parts[k] += drawParts[k] || 0;
+          if (typeof GLR === 'object' && GLR) { if (GLR.gpuMs != null) F.gpu.push(GLR.gpuMs); F.calls.push(GLR.calls || 0); F.quads.push(GLR.quads || 0); }
+          if (performance.memory) F.heap.push(performance.memory.usedJSHeapSize / 1048576);
         }
+        last = t;
+        if (t - t0 >= s * 1000) { DIAG.frame = of; res(F); }
+        return of.apply(this, arguments);
       };
-      requestAnimationFrame(f);
     });
   }
-  async function start() {
+  // Frames of one zoom (from one or more windows) summed up.
+  function summary(Fs) {
+    const cat = (k) => [].concat(...Fs.map((F) => F[k])), gap = cat('gap'), n = gap.length || 1, srt = gap.slice().sort((a, b) => a - b);
+    const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null), r2 = (v) => (v == null ? null : +v.toFixed(2)), sum = avg(gap) * n;
+    const worst = srt.slice(Math.floor(srt.length * 0.99));
+    const over = (ms) => +((gap.filter((g) => g > ms).length / n) * 100).toFixed(1);
+    const parts = {}; for (const k of PARTS) { const v = Fs.reduce((p, F) => p + F.parts[k], 0) / n; if (v >= 0.005) parts[k] = r2(v); }
+    const heaps = Fs.map((F) => F.heap), drops = heaps.reduce((p, h) => p + h.filter((v, i) => i && h[i - 1] - v > 1).length, 0);
+    const grow = heaps.reduce((p, h) => p + h.reduce((q, v, i) => q + (i && v > h[i - 1] ? v - h[i - 1] : 0), 0), 0);
+    return { frames: gap.length, fps: r2(1000 / avg(gap)), low1: r2(1000 / pct(srt, 0.99)), low1avg: r2(1000 / avg(worst)),
+      ms: { avg: r2(avg(gap)), p50: r2(pct(srt, 0.5)), p90: r2(pct(srt, 0.9)), p95: r2(pct(srt, 0.95)), p99: r2(pct(srt, 0.99)), p999: r2(pct(srt, 0.999)), max: r2(srt[srt.length - 1] || 0) },
+      over: { '16.7': over(16.7), '20': over(20), '25': over(25), '33.3': over(33.3), '50': over(50) },
+      main: { sim: r2(avg(cat('upd'))), draw: r2(avg(cat('drw'))), rest: r2(avg(cat('oth'))), outside: r2(avg(gap) - avg(cat('upd')) - avg(cat('drw')) - avg(cat('oth'))) },
+      parts, gpuMs: r2(avg(cat('gpu'))), gpuP95: r2(pct(cat('gpu').sort((a, b) => a - b), 0.95)), calls: Math.round(avg(cat('calls')) || 0), quads: Math.round(avg(cat('quads')) || 0),
+      heap: { min: r2(Math.min(...cat('heap'))), max: r2(Math.max(...cat('heap'))), drops, growMBs: r2(grow / (sum / 1000)) },
+      gaps: gap.map((g) => Math.round(g * 10) / 10) };
+  }
+  async function start(o = {}) {
     if (Z.running) return;
-    if (!__ps.zoom.wide()) { Z.text = 'The zoom test needs HD graphics and Wide view on (Options), on a computer.'; Z.note = 'Zoom test: turn HD graphics and Wide view on first'; return; }
+    if (!__ps.zoom.wide()) { Z.text = 'The frame benchmark needs HD graphics and Wide view on (Options), on a computer.'; Z.note = 'Frame benchmark: turn HD graphics and Wide view on first'; return; }
     Z.running = true; Z.result = null; Z.text = '';
     // Full screen first (called from the button's click, which the artifact frame needs for it): in the claude.ai panel the game
     // is only part of the screen, and the cost depends on how much battlefield is drawn. A refusal still runs, and says so.
     let fsAsk = null;
-    try { const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) fsAsk = el.requestFullscreen().then(() => true, () => false); } catch (_) { fsAsk = null; }
+    try { const el = document.documentElement; if (!o.noFull && !document.fullscreenElement && el.requestFullscreen) fsAsk = el.requestFullscreen().then(() => true, () => false); } catch (_) { fsAsk = null; }
     try {
       if (fsAsk) { await fsAsk; await wait(1500); }
-      __ps.diagStart('bridge', SEED, SIDES);
-      DIAG.battle && DIAG.battle('zoom-bench');
-      await wait(3000);
-      const g = G;
-      while (G === g && G.t < FF_S) {   // (fast-forward: game time as fast as this computer runs it, the screen still drawn)
-        const t1 = performance.now(); clockFix = 0;
-        while (performance.now() - t1 < 200 && G.t < FF_S) __ps.update(1 / 30);
-        clockFix = null;
-        Z.note = `Zoom test: fast-forward ${Math.floor(G.t / 60)}:${String(Math.floor(G.t % 60)).padStart(2, '0')} of 18:00`;
-        await wait(16);
-      }
-      if (G !== g) throw new Error('the battle changed');
-      const at = densest(), o = __ps.zoom.oldMin(), units = G.entities.filter((e) => e.alive && e.kind === 'unit').length;
-      const win = ZS.map(([k, f]) => ({ k, z: +(o * f).toFixed(3), w: [] }));
-      for (let r = 0; r < ROUNDS; r++) for (let i = 0; i < win.length; i++) {
-        const W = win[(i + r) % win.length];
-        Z.note = `Zoom test: round ${r + 1} of ${ROUNDS}, ${W.k} (z ${W.z.toFixed(2)})`;
-        look(at, W.z); await wait(SKIP_S * 1000);
-        W.zReal = __ps.cam.z;   // (the zoom actually drawn, in case anything clamped it)
-        W.w.push(await measure(WIN_S));
-      }
-      const sum = (W) => { const a = (k) => { const v = W.w.map((x) => x[k]).filter((x) => x != null); return v.length ? +(v.reduce((p, q) => p + q, 0) / v.length).toFixed(2) : null; };
-        return { zoom: W.k, z: W.z, zReal: +W.zReal.toFixed(3), fps: a('fps'), low1: Math.min(...W.w.map((x) => x.low1)), msP99: Math.max(...W.w.map((x) => x.msP99)), msMax: Math.max(...W.w.map((x) => x.msMax)),
-          spikes50: W.w.reduce((p, x) => p + x.spikes50, 0), gpuMs: a('gpuMs'), calls: a('calls'), quads: a('quads'), simMs: a('simMs'), heapMB: a('heapMB'), rs: [...new Set(W.w.map((x) => x.rs))].join(',') }; };
-      const gl = (DIAG.device && DIAG.device()) || {};
-      Z.result = { seed: SEED, gameT: Math.round(G.t), units, armyN: at.n, at: [Math.round(at.x), Math.round(at.y)], window: [innerWidth, innerHeight], screen: [screen.width, screen.height], full: !!document.fullscreenElement, dpr: devicePixelRatio || 1,
-        gpu: (gl.gl && gl.gl.renderer) || null, hd: typeof HD === 'object' ? { on: HD.on, K: HD.K } : null, rows: win.map(sum), windows: win.map((W) => ({ zoom: W.k, w: W.w })) };
-      Z.text = `Zoom test at ${Math.floor(G.t / 60)} min, ${units} units, ${innerWidth}x${innerHeight} dpr ${devicePixelRatio}, ${document.fullscreenElement ? 'full screen' : 'NOT full screen (screen ' + screen.width + 'x' + screen.height + ')'}:\n` +
-        Z.result.rows.map((r) => `${r.zoom.padEnd(12)} z ${r.zReal.toFixed(2)}  ${r.fps} fps  1% low ${r.low1}  worst ${r.msMax} ms  GPU ${r.gpuMs ?? '?'} ms  calls ${r.calls}  sim ${r.simMs ?? '?'} ms`).join('\n');
-      DIAG.event && DIAG.event('zoom-bench', Z.result); DIAG.flush && DIAG.flush();
-      Z.note = 'Zoom test done: open DIAG for the results';
-      look(at, o * ZS[1][1]);
-    } catch (e) { Z.note = 'Zoom test stopped: ' + (e && e.message); DIAG.err && DIAG.err('zoom-bench', e); }
+      await prepare({ scene: o.scene });
+      // Each zoom with the drawing as before the 2026-12-16 speed-ups (gl.js R.opt all off) and with them, in turns: matched
+      // before and after in one run on the same computer (o.ab === false: only as the game draws now).
+      const rounds = o.rounds || ROUNDS, win = o.win || WIN_S, zis0 = o.zooms || ZS.map((_, i) => i);
+      const opt = typeof GLR === 'object' && GLR && GLR.opt, modes = opt && o.ab !== false ? ['before', 'after'] : [null];
+      const zis = [], mds = []; for (const zi of zis0) for (const md of modes) { zis.push(zi); mds.push(md); }
+      const setOpt = (on) => { if (opt) for (const k in opt) opt[k] = on; };
+      const got = zis.map(() => []), zr = [];
+      try {
+        for (let r = 0; r < rounds; r++) for (let j = 0; j < zis.length; j++) {
+          const i = (j + r * modes.length + r) % zis.length, zi = zis[i];
+          setOpt(mds[i] !== 'before');
+          Z.note = `Frame benchmark: round ${r + 1} of ${rounds}, ${ZS[zi][0]}${mds[i] ? ', ' + mds[i] : ''}`;
+          zr[i] = restoreLook(zi); await warm();
+          got[i].push(await measure(win));
+        }
+      } finally { setOpt(true); }
+      hold = true;
+      const res = resolution();
+      Z.result = { v: 3, seed: SEED, snapT: SNAP_T, sig: Z.scene.sig, at: Z.scene.at, win, rounds, res, gpu: ((DIAG.device && DIAG.device()) || {}).gl ? DIAG.device().gl.renderer : null,
+        rows: zis.map((zi, i) => ({ zoom: ZS[zi][0], z: +zr[i].toFixed(3), drawing: mds[i], ...summary(got[i]), perWindow: got[i].map((F) => { const s = summary([F]); return { fps: s.fps, low1: s.low1, p99: s.ms.p99 }; }) })) };
+      const R = Z.result.rows;
+      Z.text = `Frame benchmark ${res.css[0]}x${res.css[1]} dpr ${res.dpr}, ${res.full ? 'full screen' : 'NOT full screen'}, canvas ${res.glCanvas && res.glCanvas.join('x')}, render scale ${res.rs}; battle ${Z.scene.sig.units} units, sig ${Z.scene.sig.h}:\n` +
+        R.map((r) => `${r.zoom.padEnd(12)} z ${r.z.toFixed(2)} ${(r.drawing || '').padEnd(6)}  ${r.fps} fps  1% low ${r.low1}  p50/p95/p99 ${r.ms.p50}/${r.ms.p95}/${r.ms.p99} ms  >16.7ms ${r.over['16.7']}%  sim ${r.main.sim}  draw ${r.main.draw}  rest ${r.main.rest}  GPU ${r.gpuMs ?? '?'} ms`).join('\n');
+      DIAG.event && DIAG.event('frame-bench', Z.result); DIAG.flush && DIAG.flush();
+      Z.note = 'Frame benchmark done: open DIAG for the results';
+    } catch (e) { Z.note = 'Frame benchmark stopped: ' + (e && e.message); DIAG.err && DIAG.err('frame-bench', e); }
+    unhook();
     Z.running = false;
     return Z.result;
   }
   return Z;
 })();
-
