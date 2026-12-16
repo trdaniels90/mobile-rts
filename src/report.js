@@ -110,6 +110,7 @@ const Report = (() => {
     const m = match;
     if (!m || m.ended) return Promise.resolve(null);
     m.ended = true;
+    m.endedAt = Date.now(); saveCrumb(true);
     const send = () => post('rpc/match_end', { p_id: m.id, p_device: device, p_result: result, p_duration: Math.max(0, Math.round(seconds || 0)), p_stats: stats || null });
     // Started offline? Save the start now, so the result still counts.
     return (m.done = m.saved.then((ok) => (ok ? send() : insert(m).then((ok2) => (ok2 ? send() : null)))));
@@ -301,7 +302,7 @@ const Report = (() => {
   // with the debrief numbers so far.
   // A co-op battle saved to be continued: stop following it without a result (resume picks it up again).
   function park() {
-    try { if (match && !match.ended) { progress(true); match = null; } } catch (_) {}
+    try { if (match && !match.ended) { progress(true); saveCrumb(false); match = null; } } catch (_) {}
   }
   function quit() {
     try {
@@ -384,14 +385,19 @@ const Report = (() => {
       saveCrumb(true);
     } catch (_) {}
   }
+  // After the match ends the box is still kept (2026-12-16): it used to stop with open: true still in it, so every
+  // finished match the app was then closed on came back as a crash at the next launch (21 of the owner's 22 "crashes",
+  // most of the phones'). Now it says when the match ended (`after`: seconds since), so a page that dies on the debrief
+  // or the menu is still caught and told apart from one that died in battle.
   function saveCrumb(open) {
     try {
-      if (!match || match.ended) return;
+      if (!match) return;
       const g = typeof GLR === 'object' && GLR ? GLR : {};
       let mem = null; try { mem = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null; } catch (_) {}
       const c = { id: match.id, v: typeof VERSION === 'string' ? VERSION : null, at: Date.now(), open: open && !document.hidden, t: G ? Math.round(G.t) : null,
         gl: g.on ? 1 : 0, lit: g.lit ? 1 : 0, glFrames: g.frames || 0, gpu: g.gpu || null, glq: g.quads || 0, glc: g.calls || 0, glms: g.ms || null,
         w: innerWidth, h: innerHeight, dpr: devicePixelRatio || 1, mem, ents: G ? G.entities.length : null, ev: crumbs, set: settings() };
+      if (match.ended) c.after = Math.round((Date.now() - (match.endedAt || Date.now())) / 1000);
       store('rh-crumb', JSON.stringify(c));
     } catch (_) {}
   }

@@ -6796,3 +6796,13 @@ late battle of the zoom test, now repeatable to the bit.
   `trk` 12.87; 2.64; 0.51 (35%: 14.32, 1% low 30: the clear gain); `fan` 12.25; 1.76; 0.54 (faster without it: with `fan`
   the bridges have half the quads and so fail `IMP_AREA`, and are put in quad by quad again); `imp` 12.48; 2.35; 0.26 (no net
   gain: its quads saved, but about 0.25 ms more in draw calls, the page's texture breaking runs of the white atlas).
+## Black box false crashes; a tester's iPhone crash (2026-12-16, not released, reporting only, both modes)
+Owner: a player said the game crashed several times on their phone. Supabase `matches`, last 30 days: most `stats.crash` rows
+were false. The black box (report.js `saveCrumb`) stopped writing when a match ended, leaving `open: true` from a second
+before, so closing the app after any finished match reported a crash at the next launch (owner's PC 21 of 22, phones most of
+theirs: crash `t` within 2 s of `duration_s` and a result set). Fix: the box keeps going after the end with `after` (seconds
+since the match ended), so a death on the debrief or menu is still caught; `park` closes it (`open: false`).
+- To find real crashes in old rows: no result, or `t` far from `duration_s`, or `crash.glNow.crashed` (gl.js crash guard).
+- Real ones: the 2026-11-29 to 12-02 co-op deaths (`d.type` draw error, see "Co-op crash loop"), and one iPhone
+  (device c36a3638, 440 x 894, standard sprites, 30 fps) on 2026-12-16: Berlin skirmish continued from a save, lost at 43 min with
+  604 entities, then the page died with WebGL drawing (debrief or menu). Not reproduced.
