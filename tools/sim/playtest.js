@@ -17,7 +17,7 @@ const rows = [];
 let errors = 0;
 games.forEach((g, gi) => {
   if (gi % pn !== pi) return;
-  const ctx = headless.load(), run = (x) => vm.runInContext(x, ctx);
+  const ctx = headless.load(), run = (x) => vm.runInContext(x, ctx); run('PT_ON = true');   // (the playtest record is private since 2026-12-15: switched on for this test)
   const rs = (4100 * 7919 + (g.k ? gi + 1000 * g.k : gi) * 104729 + (g.map === 'river' ? 17 : 0)) >>> 0;   // (k 0: the seeds used before SEEDS)
   run(`clockFix = 0; (() => { let t = ${rs}; Math.random = () => { t = (t + 0x6D2B79F5) | 0; let x = Math.imul(t ^ (t >>> 15), t | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; })();
     GEN_PACE.pick = '${pace}'; GEN_DROP.pick = '${drop}';

@@ -2674,29 +2674,35 @@ const BattleBoot = { hook: null };
 // them, side 0 yours. Kept for tests: #maps [data-mode] (fill the places for a 1 v 1, 2 v 2 or 3 v 3), [data-map], [data-map-go].
 const MapSelect = (() => {
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-  const SIDES = [['allies', 'Allies'], ['soviets', 'Soviets'], ['rebels', 'Rebels']];
-  // A computer's side (Rebels PROTOTYPE): Auto follows yours as before (your team plays your faction, Team 2 the other one: Allies
-  // against Soviets, Allies against Rebels), or a faction picked for it.
-  const AI_SIDES = [['auto', 'Auto']].concat(SIDES);
-  const isFaction = (f) => SIDES.some(([k]) => k === f);
+  const FACTION_SIDES = [['allies', 'Allies'], ['soviets', 'Soviets'], ['rebels', 'Rebels']];
+  // Any faction on any team, the same one on both sides too (owner, 2026-12-15: "any faction can play together"). Random (for
+  // you or a computer; it replaced the computers' Auto) picks a faction when the game starts (`sides`).
+  const SIDES = FACTION_SIDES.concat([['random', 'Random']]);
+  const isFaction = (f) => FACTION_SIDES.some(([k]) => k === f);
+  const isPick = (f) => isFaction(f) || f === 'random';
+  const otherOf = (f) => (f === 'allies' ? 'soviets' : 'allies');
   const WHO = [['closed', 'Closed'], ['easy', 'Easy Computer'], ['normal', 'Normal Computer'], ['hard', 'Hard Computer']];
   const PRESETS = ['1v1', '2v2', '3v3'];
   const MAX = 6, KEY = 'rh-lobby';
   let root = null, chosen = DEFAULT_MAP, go = null, busy = false;
-  // slots[0] is you: { faction }; the rest { who: 'closed' | difficulty, ally }. A computer's side follows yours (owner,
-  // 2026-11-30: "the ai always start on the opposite side"): your team plays your faction, Team 2 the other (`factionOf`).
+  // slots[0] is you: { faction }; the rest { who: 'closed' | difficulty, ally, faction }. New computers start as Auto did (owner,
+  // 2026-11-30: "the ai always start on the opposite side"): your team your faction, Team 2 the other.
   let slots = null;
   function fresh() {
     const s = [{ faction: 'allies', ally: 0 }];
-    for (let i = 1; i < MAX; i++) s.push({ who: i === 1 ? 'normal' : 'closed', ally: i % 2 });
+    for (let i = 1; i < MAX; i++) s.push({ who: i === 1 ? 'normal' : 'closed', ally: i % 2, faction: i % 2 ? 'soviets' : 'allies' });
     return s;
   }
   function loadSaved() {
     try {
       const o = JSON.parse(localStorage.getItem(KEY));
-      if (o && Array.isArray(o.slots) && o.slots.length === MAX) return o.slots.map((x, i) => ({
-        faction: i === 0 ? (isFaction(x.faction) ? x.faction : 'allies') : isFaction(x.faction) ? x.faction : 'auto',
-        who: i ? (WHO.some(([k]) => k === x.who) ? x.who : 'closed') : undefined, ally: i ? (x.ally ? 1 : 0) : 0 }));
+      if (o && Array.isArray(o.slots) && o.slots.length === MAX) {
+        const you = isPick(o.slots[0].faction) ? o.slots[0].faction : 'allies', yf = isFaction(you) ? you : 'allies';
+        // (a computer kept on Auto from before Random: the faction Auto gave it)
+        return o.slots.map((x, i) => ({
+          faction: i === 0 ? you : isPick(x.faction) ? x.faction : x.ally ? otherOf(yf) : yf,
+          who: i ? (WHO.some(([k]) => k === x.who) ? x.who : 'closed') : undefined, ally: i ? (x.ally ? 1 : 0) : 0 }));
+      }
     } catch (_) {}
     return null;
   }
@@ -2705,7 +2711,7 @@ const MapSelect = (() => {
   const teamMax = (id) => { const m = MAPS[validMap(id)], half = m.spawns ? m.spawns.length / 2 : 4; return ANY_BATTLE ? half : Math.min(half, m.teamSize || 1); };
   const places = (id) => Math.min(MAX, teamMax(id) * 2);
   const open1 = (x, i) => i === 0 || x.who !== 'closed';
-  const factionOf = (x, i) => { const f = slots[0].faction; if (i > 0 && isFaction(x.faction)) return x.faction; return i === 0 || x.ally === 0 ? f : f === 'allies' ? 'soviets' : 'allies'; };
+  const factionOf = (x) => (isPick(x.faction) ? x.faction : 'allies');
   // The places in play on this map (closed ones and those past the map's room left out), as [slot, index].
   const inPlay = () => slots.map((x, i) => [x, i]).filter(([x, i]) => i < places(chosen) && open1(x, i));
   function problem() {
@@ -2720,8 +2726,10 @@ const MapSelect = (() => {
   function colours() {
     const out = {}, seen = [];
     for (const [x, i] of inPlay()) {
-      const f = factionOf(x, i), n = seen.filter((o) => o.ally === x.ally && o.f === f).length;
-      seen.push({ ally: x.ally, f });
+      const f = factionOf(x, i);
+      if (!isFaction(f)) { out[i] = '#8a8a8a'; continue; }   // (Random: known when the game starts)
+      const n = seen.filter((o) => o.f === f).length;
+      seen.push({ f });
       const F = FACTIONS[f];
       out[i] = (n === 0 ? F.pal : n === 1 ? F.alt : F.alt2).main;
     }
@@ -2737,7 +2745,7 @@ const MapSelect = (() => {
     const f = factionOf(x, i);
     return `<div class="rl-row${off ? ' rl-off' : ''}${i === 0 ? ' rl-me' : ''}">
       <div class="rl-c rl-name">${name}</div>
-      <div class="rl-c">${off ? '' : `<span class="rl-crest" data-faction="${f}"></span>${i === 0 ? sel('faction', i, SIDES, f, busy) : sel('faction', i, AI_SIDES, isFaction(x.faction) ? x.faction : 'auto', busy)}`}</div>
+      <div class="rl-c">${off ? '' : `<span class="rl-crest" data-faction="${f}"></span>${sel('faction', i, SIDES, f, busy)}`}</div>
       <div class="rl-c">${c}</div>
       <div class="rl-c">${off ? '' : i === 0 ? '<span class="rl-fixed">Team 1</span>' : sel('ally', i, [['0', 'Team 1'], ['1', 'Team 2']], String(x.ally), busy)}</div>
     </div>`;
@@ -2794,9 +2802,10 @@ const MapSelect = (() => {
       s.faction = was[i].faction;
     }
   }
-  // The battle as newWorld takes it.
+  // The battle as newWorld takes it, a Random side given its faction now.
   function sides(allAI) {
-    return inPlay().map(([x, i]) => i === 0 ? { faction: factionOf(x, i), ally: 0, ai: !!allAI, diff: allAI ? 'normal' : undefined } : { faction: factionOf(x, i), ally: x.ally, ai: true, diff: x.who });
+    const pick = (x, i) => { const f = factionOf(x, i); return isFaction(f) ? f : FACTION_SIDES[(Math.random() * FACTION_SIDES.length) | 0][0]; };
+    return inPlay().map(([x, i]) => i === 0 ? { faction: pick(x, i), ally: 0, ai: !!allAI, diff: allAI ? 'normal' : undefined } : { faction: pick(x, i), ally: x.ally, ai: true, diff: x.who });
   }
   function build() {
     root = document.createElement('div');
@@ -2825,7 +2834,7 @@ const MapSelect = (() => {
       if (!t || busy) return;
       const x = slots[+t.dataset.slot];
       if (t.dataset.k === 'who') x.who = t.value;
-      else if (t.dataset.k === 'faction') x.faction = isFaction(t.value) ? t.value : +t.dataset.slot === 0 ? 'allies' : 'auto';
+      else if (t.dataset.k === 'faction') x.faction = isPick(t.value) ? t.value : 'allies';
       else if (t.dataset.k === 'ally') x.ally = +t.value;
       keep(); render();
     });
@@ -2865,7 +2874,7 @@ const MapSelect = (() => {
     // While the battle loads behind the lobby (BattleBoot): 0..1.
     progress(f) { loadP = Math.max(loadP, f); showProg(); },
     // The side you last played (online uses it).
-    get faction() { return slots ? slots[0].faction : null; },
-    set faction(f) { if (slots && f) { slots[0].faction = f; keep(); } },
+    get faction() { return slots && isFaction(slots[0].faction) ? slots[0].faction : null; },   // (Random: none)
+    set faction(f) { if (slots && isFaction(f)) { slots[0].faction = f; keep(); } },
   };
 })();

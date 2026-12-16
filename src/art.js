@@ -6,7 +6,7 @@ const WARN_LINE = { on: typeof location !== 'undefined' && /[?&]warnline=1\b/.te
 
 // The last frame's drawing time by part (ms) and how many trees, units and effects it drew: set by ui.js draw, read by
 // the match report (report.js noteFrame) for each minute's average and its slowest drawing frame.
-const drawParts = { gnd: 0, tsh: 0, crag: 0, list: 0, tree: 0, bld: 0, unit: 0, misc: 0, edge: 0, fx: 0, air: 0, gpu: 0, bars: 0, blit: 0, night: 0, wthr: 0, nTree: 0, nUnit: 0, nFx: 0, nBld: 0 };
+const drawParts = { gnd: 0, tsh: 0, crag: 0, list: 0, sort: 0, tree: 0, bld: 0, unit: 0, misc: 0, edge: 0, fx: 0, air: 0, gpu: 0, bars: 0, blit: 0, night: 0, wthr: 0, gRes: 0, gFill: 0, gCall: 0, gLit: 0, nTree: 0, nUnit: 0, nFx: 0, nBld: 0 };
 function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 // Rendered pictures (voxel.js renderVox) are kept in ordinary memory, not on the graphics chip (willReadFrequently, chosen at
 // a canvas's first getContext): a graphics driver reset wipes the canvases Chrome keeps on the GPU (owner, 2026-12-02: York's
@@ -2225,6 +2225,9 @@ function drawTree(g, e) {
   // A shear on the screen about the tree's foot: the top moves, the foot stays. Drawn with the canvas's own drawImage,
   // so the shear is kept (uprightCtx would set it aside).
   const fx = Math.round(tf.a * tr.x + tf.c * tr.y + tf.e), fy = Math.round(tf.b * tr.x + tf.d * tr.y + tf.f - gLift(tr.x, tr.y));   // (on the raised ground: look.js)
+  // A standing tree in the WebGL list: its sheared quad straight in (gl.js _shear), the transform untouched.
+  if (p === 0 && g._shear && g.globalAlpha === 1 && g._shear(tr.s.img, c, fy, fx + Math.round(tr.s.ox), fy + Math.round(tr.s.oy))) return;
+  if (p === 1 && g._shear && g.globalAlpha === 1 && g._shear(tr.burnt.img, c, fy, fx + Math.round(tr.burnt.ox), fy + Math.round(tr.burnt.oy))) return;   // (burnt: its burnt picture alone, alpha 1)
   const draw = (img, ox, oy, dy) => (g._rawDraw || CanvasRenderingContext2D.prototype.drawImage).call(g, img, fx + Math.round(ox), fy + Math.round(oy) + (dy || 0));   // (_rawDraw: gl.js's recorder)
   // (No save() / restore(): thousands of trees show zoomed out on a big screen. What is changed is put back below.)
   g.setTransform(1, 0, c, 1, -c * fy, 0);
@@ -3510,9 +3513,16 @@ function drawBridges(g, x0, y0, x1, y1) {
   g.upright = false;
   const quad = (pts, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.closePath(); g.fill(); };
   try {
+    // (each bridge the same every frame while its spans stand: gl.js R.keep puts in the same quads again)
+    const spans = (G.spans || []).map((s) => (s.alive ? 1 : 0)).join('');
     for (const b of G.bridges) {
       const B = bridgeOf(b);
       if (!B.pic || B.x1 < x0 || B.x0 > x1 || B.y1 < y0 || B.y0 > y1) continue;
+      if (typeof GLR === 'object' && GLR.keep) GLR.keep(g, B, spans + ':' + (B.pic._kid || (B.pic._kid = ++bridgeKid)), () => oneBridge(b, B)); else oneBridge(b, B);
+    }
+  } finally { g.upright = up; }
+  function oneBridge(b, B) {
+    {
       const at = (t, v, h) => [b.a.x + B.ux * t - B.uy * v + LV[0] * h, b.a.y + B.uy * t + B.ux * v + LV[1] * h];
       const standing = (t) => { const p = at(t, 0, 0), c = cellOfPos(Math.max(0, Math.min(WORLD - 1, p[0])), Math.max(0, Math.min(WORLD - 1, p[1]))); return G.terr[c] !== 4; };   // (not over a span that is down)
       const hw = B.bw / 2;
@@ -3556,8 +3566,9 @@ function drawBridges(g, x0, y0, x1, y1) {
         g.setTransform(m);
       }
     }
-  } finally { g.upright = up; }
+  }
 }
+let bridgeKid = 0;
 // Whether a ship is under a bridge now (a deck cell within its length, and the deck's height, of it). ui.js draw takes such a ship
 // out of the sorted list and draws it with the ground, then the raised bridges over it (drawBridges), then everything else as
 // usual, so a tank on the bridge still stands on top.
@@ -4902,10 +4913,12 @@ function drawEffect(g, fx) {
       const f = flameFrames[(Math.floor(fx.t * 12 + (fx.x | 0)) % 4 + 4) % 4], sc = fx.s || 1;   // (x can be below 0 once lifted up the screen)
       g.globalAlpha = Math.min(1, (1 - k) * 3);
       if (sc > 1.3) {   // a big blaze lights up what is around it
-        g.globalCompositeOperation = 'lighter';
-        g.fillStyle = `rgba(255,120,30,${0.12 * Math.min(1, (1 - k) * 3)})`;
-        g.beginPath(); g.arc(...liftPt(fx.x, fx.y, 4 * sc), 6 * sc, 0, 7); g.fill();
-        g.globalCompositeOperation = 'source-over';
+        // (its fading in the alpha, not the colour: the same shape every frame, which gl.js R.keep puts in again; 0.12 * m as before)
+        const m = Math.min(1, (1 - k) * 3), ga = g.globalAlpha;
+        g.globalCompositeOperation = 'lighter'; g.globalAlpha = ga * m;
+        const glow = () => { g.fillStyle = 'rgba(255,120,30,0.12)'; g.beginPath(); g.arc(...liftPt(fx.x, fx.y, 4 * sc), 6 * sc, 0, 7); g.fill(); };
+        if (typeof GLR === 'object' && GLR.keep) GLR.keep(g, fx, fx.x + ',' + fx.y + ',' + sc, glow); else glow();
+        g.globalCompositeOperation = 'source-over'; g.globalAlpha = ga;
       }
       // The flame's foot on its spot: placed by its middle (art.js uprightCtx), half its height up the screen.
       const w = sc === 1 ? f.width : Math.round(7 * sc * (1 - k * 0.4)), h = sc === 1 ? f.height : Math.round(12 * sc * (1 - k * 0.5)), foot = sc === 1 ? 11 - f.height : -1;
@@ -4969,9 +4982,14 @@ function drawEffect(g, fx) {
       }
       const z = fx.P[8], ga = g.globalAlpha;
       if (fx.sink) g.globalAlpha = ga * Math.max(0, Math.min(1, (fx.life - fx.t) / AM_SINK));   // (aftermath.js: fading away)
-      if (fx.pool) drawPool(g, fx, Math.min(1, fx.pool.t / fx.pool.dur));
-      else { g.fillStyle = `rgba(0,0,0,${0.3 / (1 + z / 20)})`; g.beginPath(); g.ellipse(fx.P[6], fx.P[7] + 1, 6, 2.5, 0, 0, 7); g.fill(); }
-      drawRagBody(g, fx);
+      const body = () => {
+        if (fx.pool) drawPool(g, fx, Math.min(1, fx.pool.t / fx.pool.dur));
+        else { g.fillStyle = `rgba(0,0,0,${0.3 / (1 + z / 20)})`; g.beginPath(); g.ellipse(fx.P[6], fx.P[7] + 1, 6, 2.5, 0, 0, 7); g.fill(); }
+        drawRagBody(g, fx);
+      };
+      // Lying still (its pool spread, or fading away: world.js updateRagdoll no longer moves it): gl.js R.keep puts in the same
+      // quads again, faded by globalAlpha.
+      if ((fx.sink || (fx.pool && fx.pool.t >= fx.pool.dur)) && typeof GLR === 'object' && GLR.keep) GLR.keep(g, fx, fx.pool ? 'p' : 'n', body); else body();
       g.globalAlpha = ga;
       break;
     }
@@ -5079,6 +5097,9 @@ function drawEffect(g, fx) {
       // lean), so it shows round when side-on and thin when edge-on; a lighter hub and one bolt that turns as it rolls.
       const fade = Math.min(1, (fx.life - fx.t) / 2), R = fx.r, hgt = fx.z / VK;
       g.globalAlpha = fade;
+      const fl = fx.burn > 0 && Math.random() < 0.5;
+      // (lying flat and not burning, it no longer changes but for its fade: gl.js R.keep puts in the same quads again)
+      const wheelBody = () => {
       const [shx, shy] = fromView(hgt * SHADOW_DX, hgt * SHADOW_DY * VIEW.F);
       g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(fx.x + shx, fx.y + shy + 0.5, R * 0.9, R * 0.5, 0, 0, 7); g.fill();
       const ch = Math.cos(fx.hd), sh = Math.sin(fx.hd), cl = Math.cos(fx.lean), sl = Math.sin(fx.lean);
@@ -5094,7 +5115,6 @@ function drawEffect(g, fx) {
         }
         g.fill();
       };
-      const fl = fx.burn > 0 && Math.random() < 0.5;
       disc(R + 0.5, '#121210');                                       // dark outline, so it reads against the ground
       disc(R, fx.burn > 0 ? '#24221f' : '#3a3833');
       const on = (rr, q) => { const c = Math.cos(q) * rr, s2 = Math.sin(q) * rr; return liftPt(fx.x + ux * c + vx * s2, fx.y + uy * c + vy * s2, fx.z + vz * s2); };
@@ -5110,6 +5130,8 @@ function drawEffect(g, fx) {
         const [bx, by] = on(R * 0.3, fx.roll);
         g.fillStyle = '#9a9a90'; g.fillRect(Math.round(bx), Math.round(by), 1, 1);
       }
+      };
+      if (fx.flat && !(fx.burn > 0) && typeof GLR === 'object' && GLR.keep) GLR.keep(g, fx, 'flat', wheelBody); else wheelBody();
       if (fl) { const [fx2, fy2] = liftPt(fx.x, fx.y, fx.z + R); g.fillStyle = Math.random() < 0.5 ? 'rgba(255,170,60,0.85)' : 'rgba(255,110,30,0.85)'; g.fillRect(Math.round(fx2 - 1), Math.round(fy2 - 1), 2, 2); }
       g.globalAlpha = 1;
       break;
@@ -5213,7 +5235,7 @@ function drawEffect(g, fx) {
       }
       if (left > 0) {
         // (upright on the screen, whatever the view's turn and tilt: drawn at the aim point's place on the screen, at the view's scale)
-        const txt = String(Math.ceil(left)), m = g.getTransform(), pt = m.transformPoint(new DOMPoint(fx.x, fx.y)), k = Math.hypot(m.a, m.b) || 1;
+        const txt = String(Math.ceil(left)), m = g.getTransform(), pt = { x: m.a * fx.x + m.c * fx.y + m.e, y: m.b * fx.x + m.d * fx.y + m.f }, k = Math.hypot(m.a, m.b) || 1;
         g.setTransform(k, 0, 0, k, pt.x, pt.y - (threat ? 18 * k : 0));
         g.font = 'bold 15px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
         const w = Math.max(22, g.measureText(txt).width + 12);

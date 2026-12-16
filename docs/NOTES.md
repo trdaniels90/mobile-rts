@@ -6431,6 +6431,359 @@ existing TPACK_CLIFF_V4 colour band on the V5 heights for both resolutions and u
 stock bakers alone omit those texture steps. Check `node tools/sim/terrain-bakes.js <repo> copperbay` and
 inspect the ramps and shore in Explore Map after any rebake.
 
+## Any faction against any faction, Random sides, no Rebel walls (2026-12-15, not released, both modes; the server must match)
+
+- **Owner (2026-12-15):** "make it so any faction can play together and in the lobby i can select random instead of auto ... also
+  remove walls from rebels".
+- **Mixing:** any faction on any team, the same one on both sides too. Skirmish already let computers pick a faction; online 1 v 1
+  forced the other side to a different faction (server.js `across`, gone): now each player keeps what they pick (a new room's
+  second side still starts on the other faction). Colours (world.js `newWorld`, maps.js `colours`, net.js `slotColours` and
+  `Preload.names`) now count earlier sides of the same faction on either team, not just teammates, so Allies v Allies get two colours.
+- **Random:** the skirmish lobby offers Random for you and every computer (it replaced the computers' Auto; a lobby saved with Auto
+  loads as the faction Auto gave). maps.js `sides` picks the faction at Start; the row shows a grey colour until then. Online on the
+  server the lobby offers Random too (the lobby says `random: true`); server.js `start` picks it (`resolveFaction`).
+  Phone-to-phone rooms are unchanged (Allies or Soviets).
+- **Walls:** the Rebels build no walls or gates (data.js `WALLS` factions); their AI skips walls through `wallAvailable`.
+
+## Owner's list of 2026-12-15, items 13, 15 and 16: private playtest record, Sandstorm missile, Sandstorm Attack move (not released, both modes; the server must match)
+
+- **Playtest record is private (item 13).** rank.js `ptOn()`: the record (`G.log.pt`: pace, first combat, first rank-3 power and capstone,
+  drops, the rack comparison, bridge strikes, damage by weapon) is only kept in the diagnostics build (`DIAG.on`), the private PC test
+  app (`RH_BUILD.private`) and a developer's own copy (file or localhost) with `?playtest=1`. Everywhere else `ptRec` makes none, so
+  public matches do none of the work, the match report carries no `stats.pt`, and debrief.js hides the Playtest record even for an old
+  save that has one. The game server never keeps it now (it has no address to read), so an online two-player playtest gets no record:
+  if Taylor wants it back for online tests it needs a room flag. Tests that read the record set `PT_ON = true` (playtest.js,
+  bluffs.js, research13.js); server-rebels.js now checks that no phone gets one.
+- **The Sandstorm's missile in flight (item 15).** The Sandstorm had no launch height (`turretZ`: no `TURRET_Z.sandstorm`, no `size.tz`),
+  so `muzzle` gave NaN: the projectile's height was NaN, the missile was never drawn, and its smoke trail lay in a straight line along
+  the ground. That was the "straight line". `size.tz: 13` on the def (data.js, not models.js, so the baked sprites stay current) gives
+  it the arc it always had in the simulation: higher (h = 30 + 0.7 d against the V2's 0.5 d) and slower than the V2, a thicker,
+  longer-lasting trail, a bigger launch cloud and blast. Damage, range and balance unchanged. No other vehicle lacked a height.
+- **Attack move (item 16).** `LOBBED` (world.js) had `v2` but not `scud`, so the Sandstorm was not a spotter: it only picked targets
+  inside its own sight (5 cells, 120 px), all of which lie inside its 150 px dead zone, so it never acquired anything itself and drove
+  past enemies on Attack move (in a mixed group it fired 0 shots: the tanks did the work). Now it fires at whatever its side sees in
+  reach, as the V2. And a launcher with a dead zone on Attack move or a hunt that sees an enemy unit only inside the dead zone backs off
+  to firing distance and keeps that target (`u.dzT`, kept to minRange + 4 cells), as it already did when ordered at it, instead of
+  driving on past. Test: `node tools/sim/scud-amove.js <repo> [types]` (Sandstorm and V2, alone and with two tanks; manual attack
+  inside the dead zone). Before: lone Sandstorm 0 kills, mixed group 0 shots. After: both pass, no shot inside 150 px.
+- Pre-existing failures seen while testing (same on the code before): bluffs.js 3 (the Rebel squad crossing, an Ore Truck on start 2),
+  research13.js 1 ("cannon only: the record says which test it was": the rack has been on for everyone since 2026-12-12).
+
+## PC camera zoom comparison (owner's list of 2026-12-15, item 10; measurement only, nothing in the game changed)
+
+- **What "current" is.** Taylor's match reports (RTX 5080, 2560 x 1440 CSS at DPR 1.5, so 3840 x 2160 at 150% scaling) show z 2 in every
+  minute of every PC match: the widest the PC allows (`zMin`, two wheel notches out, 2026-11-25). The game starts closer (z 2.67 at that
+  screen, z 3 at 1080p) and Taylor zooms all the way out. So "too close" means the widest zoom is too close.
+- **Why 15/25/35% cannot be picked today.** `snapIn` keeps a whole number of screen pixels per game pixel. At DPR 1.5, z 2 is 3 device
+  px; the next step out is 2 device px (z 1.33, 50% farther). With HD on, gl.js draws the scene into a frame of 2x (`HD.K`) and then scales
+  it to the screen, so a fractional zoom only resamples a detailed frame: in the 1:1 crops it is clean (no shimmer or stair-steps). The
+  snap was for the 1x art on phones; it need not apply on a PC with HD on.
+- **Measured** (`tools/sim/zoom-compare.js`, Hard 2 v 2 on A Bridge Too Far at 9:00, 300-425 units on the map). Cells on screen
+  (base / army scene):
+  | Zoom | z | 1080p (DPR 1) | 1440p (DPR 1) and Taylor's 4K at 150% | soldier tap radius | Medium Tank length |
+  |---|---|---|---|---|---|
+  | current | 2.00 | 1262 / 1383 | 2202 / 2078-2167 | 10 px | 48 px |
+  | 15% farther | 1.74 | 1642 / 1742 | 2800 / 2653-2761 | 8.7 px | 42 px |
+  | 25% farther | 1.60 | 1881 / 2032 | 3197 / 3093-3167 | 8 px | 38 px |
+  | 35% farther | 1.48 | 2146 / 2324 | 3654 / 3467-3667 | 7.4 px | 36 px |
+  (CSS px.) The zoom is in CSS pixels, so the view depends on Windows scaling as well as resolution: 1080p at 100% shows 60% of what
+  Taylor's screen shows at the same z. Software-rendered frame time grows about in step with the area (4K army: 567 → 750 → 850 →
+  967 ms median): drawing cost scales with what is on screen; the real cost on Taylor's GPU must be measured there (item 14).
+- **Against Red Alert 2** (geometry, not Taylor's screenshot, which is not in the repository): an RA2 cell is a 60 x 30 diamond (900 px²),
+  so RA2 shows about 715 cells at 1024 x 768, 2100 at 1920 x 1080 and 3800 at 2560 x 1440. Taylor's screen at z 2 already shows about as
+  much as RA2 at 1080p; 25-35% farther matches RA2 at about 1440p. The resolution of Taylor's RA2 screenshot decides which is "right".
+- **Readability.** At 35% farther infantry are about 18 device px tall on Taylor's 4K and still read as soldiers; at 1080p they become
+  specks, and the Rebels' teal is weak on green grass at any zoom. Sidebar and HUD do not change with the zoom (already independent).
+- **Proposal, awaiting Taylor:** on a computer with HD on, let the zoom take any value (no snap); start a battle at 25% farther than today's
+  widest (z 1.6) and let the wheel go out to 35% farther (z 1.48); zoom in unchanged (to 3.5). Maps unchanged until this is settled.
+
+## PC wide view (TEST CANDIDATE, 2026-12-15, not released; computers with HD graphics on, both modes, view only)
+
+Taylor's pick after the zoom comparison: start 25% farther out than the old widest PC zoom, zoom out to 35% farther, closest zoom kept.
+- **ui.js:** `zMinOld` is the old widest (two wheel notches out: z 2 at DPR 1 and 1.5). `wideOn()`: a computer (`!isTouch`), HD on
+  (`HD.on`), Options "Wide view" on (`rh-wide`, on unless '0'), not the map editor. Then `zMin` = old widest / 1.35, a battle starts at
+  old widest / 1.25 (`wideStart`), and the wheel (`wheelZ`) steps old widest / 1.15, / 1.25, / 1.35 below the old widest. These are
+  z 1.74, 1.60, 1.48 at DPR 1 and 1.5, and they follow the old widest at other scalings, e.g. browser zoom. Below the old widest there
+  is no whole-pixel snap (`snapZ`): the HD frame is drawn at 2x and scaled to the screen, which at Taylor's 4K is less of a stretch at
+  1.6 (1.2x) than at z 2 (1.5x). From the old widest in, everything is as before. `clampCam`'s edge cap grows with the view, so no more
+  of the haze past the map shows than at the old widest. Wide view off: the old start and limit at once, kept on the device.
+  Unchanged: phones and tablets, HD off, the editor, UI sizes, maps, gameplay.
+- **Limitations:** if the HD frame steps down to 1x on slow graphics (gl.js `frameTick`), a fractional zoom is a non-whole stretch of a
+  1x frame, so it is softer. Right after a battle starts, a fading overlay takes the first wheel notches (seen with HD off too, not
+  part of this change).
+- **Tests** (`tools/sim/wide-view.js`, 1080p at 100% and 4K at 150%). zoom and settings: all pass. input through the real mouse at z 1.6 and 1.48
+  (one soldier, overlapping soldiers, box select of 26, right-click attack, sidebar placement, Barracks rally, radar click): 32 of 32
+  pass. Edges: the share of the screen past the map is the same at all three zooms (1080p: 25% at an edge, 45-48% in a corner; 4K:
+  30%, 52-54%). It was already that large before, because the map is a diamond.
+- **1080p readability:** at z 1.6 soldiers are about 14-16 px tall: readable on dirt, weak on grass (the Rebels' teal); at 1.48 near
+  specks. Proposed alternative for Taylor (not applied): start at the 15% stop (z 1.74) when the battlefield is under about 1100 CSS px tall.
+- **Real hardware:** the diagnostics build's DIAG panel, "Start zoom test" (diag.js `DiagZoom`): a fixed Hard 2 v 2 (seed 20261215)
+  on A Bridge Too Far fast-forwarded to 18:00, the camera on the biggest army, the old widest, 25% and 35% in turns (5 s each, 4
+  rounds). It records fps, 1% low, worst frame, frames over 50 ms, GPU ms, draw calls, quads, simulation ms a step, render scale and JS
+  heap, then uploads them (`zoom-bench` event) and shows them in the panel.
+- **Software numbers (headless, no GPU: only the relative cost means anything):** same battle, camera and render scale 2.
+  1080p: old widest 2.88 fps, 451 calls, 9413 quads; 25%: 1.85 fps, 508, 10836; 35%: 1.60 fps, 524, 11106. 4K at 150%: old widest
+  1.48 fps, 415 calls, 5717 quads; 25%: 1.15 fps, 490, 6721; 35%: 1.00 fps, 521, 7148. Simulation ms a step does not change with zoom.
+  So 25% costs about 13-18% more draw calls and quads than today's widest, 35% about 18-25% more.
+- **Taylor's RTX 5080 (2026-12-16, diagnostics build zoom test, full screen 2560x1440 at 150%, HD 2x, 18:00, 354 units):** old widest
+  60.8 fps (1% low 34, worst 38 ms), 25%: 47.9 fps (34, 42 ms), 35%: 45.5 fps (27, 46 ms); no frame over 50 ms; GPU 0.5 / 0.8 / 0.9 ms a
+  frame, quads 13.1k / 18.8k / 19.1k. The cost is all on the CPU side (building the frame's quads), not the GPU. The same test in the
+  claude.ai side panel (1185x1311): 71.7 / 64.0 / 60.3 fps.
+- **Motion** (`wide-view.js motion`, 4K at 150%, the battle paused and the pointer mid-field): pan clips at the three zooms and a wheel
+  zoom through the stops. No stair-stepping, shimmer or soft frames seen at 1.6 or 1.48; the sidebar keeps its size. Software frames
+  take seconds each, so this shows the picture, not the smoothness: smoothness needs the hardware test.
+
+## Faster drawing for the wide view (2026-12-16, not released; WebGL drawing, both modes, nothing in the battle changes)
+
+Taylor: speed up drawing first, with 25% farther as the intended default and 35% as the optional maximum. The benchmark is the
+late battle of the zoom test, now repeatable to the bit.
+- **The benchmark** (diag.js `DiagZoom`, now the "Frame benchmark" in the diagnostics build's DIAG panel; headless:
+  `tools/sim/frame-bench.js`). A Hard 2 v 2 on A Bridge Too Far, seed 20261215, run on to 19:10 with seeded random numbers and the path
+  search's time budget off (`clockFix = 0`), so every computer gets the same battle (signature `{t: 34501, alive: 496, units: 320,
+  blds: 176}`; the "354 units" of the earlier zoom test counted differently). Saved as a snapshot (`SaveGame.freeze`), put back before
+  each window (`restoreLook`), the camera on the biggest army. For each zoom (old widest, 15%, 25%, 35% farther) it runs one window with
+  the drawing as before these changes (gl.js `R.opt` all off) and one as now, in turns, 3 rounds. It records fps, 1% low (1000/p99) and
+  the mean of the slowest 1%, frame-time percentiles (p50 to p99.9, worst), the share of frames over 16.7/20/25/33/50 ms, the main
+  thread's split (simulation, drawing, the rest of the frame, outside JS), the drawing's parts (ui.js `lap`: now also `sort`), GPU ms,
+  draw calls, quads, and the JS heap (min, max, drops = collections, growth MB/s). It also records the resolution: CSS size, DPR, full
+  screen, the battlefield (`__ps.field`), the game's DPR, both canvases' sizes, the render scale and HD.
+- **What the GPU timer measures** (gl.js `gpuBegin` and `gpuEnd`, `EXT_disjoint_timer_query_webgl2` TIME_ELAPSED): the GPU's own time
+  for the battlefield's WebGL work, from the start of `R.ground` to the end of `R.present`. It leaves out all CPU time, the HUD and
+  sidebar (2D canvases), and the browser's compositing. Taylor's 0.5-0.9 ms says the GPU is idle most of the frame. The cost is on
+  the main thread, building the frame.
+- **Where the time went** (CPU profile, `frame-bench.js profile`; Taylor's frame parts at 25%: crag 3.3 ms, handing over to WebGL
+  ('gpu') 3.0, trees 2.7, effects 1.9, ground 1.7): about 19,600 quads a frame, of which only 4,800 were pictures. The rest were drawings
+  recorded through gl.js's hooks every frame although they had not changed:
+  - bridges (2,300);
+  - discs under wheels and tracks (3,500);
+  - big fires' glow (1,400);
+  - blood pools (1,100) and still bodies (pixel limbs and dots, 3,700).
+  Also the bounty labels ("+$n") were text, cut out of the 2D layer, and labels far apart made one box round them all: up to 190,000 px
+  copied to an atlas and uploaded a frame.
+- **The changes** (each behind a switch in gl.js `R.opt`, all on; the benchmark turns them off for "before"):
+  - `keep`: gl.js `R.keep(g, owner, key, fn)` keeps the quads a drawing made and puts them in again, moved by the camera's pan, while
+    its key stays the same. Used for still bodies and settled pools (art.js ragdoll), flat wheel discs, big fires' glow (its fade now in
+    the alpha: the same shape every frame) and bridges (keyed by the spans standing and the picture). Not kept: anything that made a
+    cut-out, a fractional or units-at-2x quad, or a picture of its own.
+  - `tree`: a standing tree goes straight into the list as its sheared quad (gl.js `_shear`), without setting the transform on the
+    layer and back for each tree. Burning trees are drawn as before.
+  - `text`: bounty labels are made once as pictures (ui.js `cashPic`, `CASH_PICS`) and drawn as quads. On the 2D renderer they are text as before.
+  - The recorder's plain-picture quads no longer build temporary arrays.
+- **Checks:** `ab` screenshots (on, off, off, on, the moment held) and `tools/sim/frame-diff.py`. At the 25% zoom the cache and
+  tree path differ from before in about 150 px of 4.9 million, all inside flames and explosions (the floor with nothing switched is
+  32 px); bounty labels shift by under a pixel. One mistake found and fixed this way: the glow's fade had become squared. Cut-out area
+  at 25%: 194,000 px a frame before, 2,400 after.
+- **Software numbers** (headless SwiftShader, 2560x1440 at DPR 1.5, battlefield 2324x1418 CSS, WebGL canvas 2324x1418, render scale
+  2, HD 2x; 2 rounds of 15 s; about 1 fps, so 85-90% of each frame is the software GPU outside JS: only the main thread's drawing ms
+  means anything). Drawing ms a frame, before to after: old widest 91 to 74, 15% 78 to 72, 25% 82 to 81, 35% 99 to 87. The crags'
+  part (bridges, water) fell 30-45% and effects about 20%. Trees did not change in software: the fast path is taken (2,832 of 2,952),
+  and what is left is each tree's place in the sorted list. A first run showed the HUD part up 2-5x from cutting the labels' box into
+  pieces; replaced by the label pictures. Heap: no growth trend beyond the before runs (max 240-320 MB, collections every
+  1-2 s in both).
+- **Not yet measured on real hardware.** The software run cannot show whether 25% reaches 60 fps on Taylor's RTX 5080: the diagnostics
+  build's Frame benchmark gives before and after per zoom on their PC in one run. Footage: `frame-bench.js video` with and without
+  `--off` (the same 3 s at 25%, stepped 1/30 s a frame); `wide-view.js zoom,input` passes after the changes.
+- **Taylor's RTX 5080 (2026-12-16, diagnostics build, full screen 2560x1440 at 150%, canvas 3486x2127, render scale 2, HD 2x; 3
+  rounds of 6 s, before and after in turns).** fps before to after (1% low, p50/p95/p99 ms, share over 16.7 ms):
+  - old widest (z 2.00): 66.6 to 72.1 (47.9 both; 16.6/20.8/20.9 to 12.5/16.7/20.9; 22% to 11%);
+  - 15% (1.74): 57.4 to 62.5 (40 both; 46% to 29%);
+  - 25% (1.60): 52.3 to 55.7 (34 both; p50 20.7 to 16.7; 70% to 56%);
+  - 35% (1.48): 49.6 to 52.4 (34 to 40; 82% to 69%).
+  Drawing at 25%: 16.5 to 15.4 ms (crags 3.4 to 2.4, effects 0.9 to 0.5; trees 2.8 to 3.0, the hand-over 3.0, HUD 1.7, ground 1.6),
+  simulation 1.4, outside JS 1.1; GPU 0.74 ms. Worst frame 33-37 ms, none over 50. Frame times fall on 4.17 ms steps (a 240 Hz
+  display): a frame that misses 16.7 ms shows for 20.8. **The 60 fps target at 25% is not met** (about 1.5-2 ms a frame short).
+  JS heap grows 140-200 MB/s in every window (about 3 MB a frame) and is collected often (100-170 drops a window): allocation is the
+  next target, with the trees' per-item cost and the hand-over. The battle on Taylor's PC (units 367, alive 539) is not the one
+  headless (320, 496): the seeded run is not yet identical across computers, though every window on one computer is the same.
+- **Second round (2026-12-16, not released):**
+  - **Allocation.** Measured with `frame-bench.js alloc` (CDP sampling heap profiler, collected objects counted). In software at
+    25%: 20 MB a frame with the drawing as before, 12 MB now. Changes:
+    - quad records reused from frame to frame (gl.js `nq`, `R.opt.pool`; ~15,000 objects and corner arrays a frame);
+    - `hillLaps` worked out once per ground chunk (it was the largest single source, 1.8 MB a frame, from the fog in the HUD);
+    - the recorder's `drawImage` takes fixed arguments (no array per picture);
+    - drawTree makes its closure only for burning trees.
+    What is left: the main draw function's per-item arrays and closures, the light pass's splats, the fog chunks' lists.
+  - **The same battle on every computer.** Two causes:
+    - the headless page opened as a file got the old start (world.js); `frame-bench.js` now adds `start=mcv`;
+    - fast-forwarding gave another battle on each computer (Taylor's 367 units against 314 headless with the real start): something
+      outside the simulation step depends on how many frames are drawn between steps (not found).
+    So the benchmark now loads the saved battle from `bench/scene.json` beside the page (made headless, published with the
+    diagnostics build; `sceneFrom` in the result says file or run). Headless now also draws the game canvas at the page's DPR
+    (3486x2127, as on Taylor's PC); the earlier headless runs drew 2324x1418.
+  - Pictures (`ab`, all switches): the same as before except the "+$" labels' sub-pixel placement.
+- **Taylor's second run (RTX 5080, the saved battle: 314 units, camera at 924, 2172; full screen 2560x1440 at 150%).** Not the
+  same moment as the first run (a heavier spot: 22,000 quads at 25% against 15,000), so only before and after within it compare.
+  The game's own resolution had come down to 1x by the end (ui.js `autoRes`: over 25% of frames slower than 25 ms in 3 s steps it
+  down), so the windows were not all drawn at the same resolution. fps before to after (1% low; share of frames over 16.7 ms):
+  - old widest 50.0 to 58.5 (30 to 40; 74% to 42%);
+  - 15% 41.9 to 49.4 (30 to 40; 100% to 81%);
+  - 25% 38.4 to 44.5 (27 to 34; 100% to 97%);
+  - 35% 35.0 to 40.0 (27 to 30; 100% to 100%).
+  Drawing at 25%: 22.8 to 19.7 ms (crags 5.3 to 3.2, effects 2.3 to 1.6); left: buildings and cliffs 3.2, the hand-over 3.1, trees
+  2.8, ground 2.2, HUD 1.1, units 1.2; simulation 1.7. Heap growth about halved (200 to 90-100 MB/s). The 60 fps target at 25% is
+  not met in this spot. The benchmark now holds the full resolution while it measures (`__ps.holdRes`) and records each
+  window's DPR.
+- **Provisional (Taylor, 2026-12-16).** Both of Taylor's runs above, and every headless run before round 3, were measured at mixed
+  or lowered resolution (the game's own `autoRes` stepped it down mid-run; headless drew 2324x1418 against 3486x2127). Their gains,
+  the second run's 14% less drawing at 25% among them, are provisional until the corrected benchmark repeats them.
+- **The corrected benchmark (round 3):**
+  - the game's resolution step is held at full while it measures (`__ps.holdRes(true)`) and put back as it was afterwards, also when a
+    run fails or is cancelled (a `finally`); each window logs both canvases' backing sizes and the render scale for every frame
+    (`dims`: one entry per size seen, so a change shows as two);
+  - every window starts from the same saved battle (`bench/scene.json`, put back with `restoreLook`), the same camera and zoom; one
+    unmeasured warm-up window first; the order of zooms and of before/after turns rotates (`offset`);
+  - **Compare builds** (diagnostics panel): the exact commits' own builds, made by `tools/sim/bench-versions.py` with the current
+    benchmark patched in (diag.js, holdRes, `__ps` getters, `SaveGame.revive` where missing), listed in `bench/versions.json`, each
+    run in turn in a full-screen frame, in the order A B C C B A, each with the drawing as it was in that commit (no switches).
+    Result per build and zoom: fps, 1% low, p50/p95/p99, share over 16.7 ms, drawing and simulation ms, heap, sizes, each run's fps.
+- **Round 3 changes** (commit 31108fb):
+  - cut-outs: rectangle outlines (the camp marks) and dashed lines (the ramps) went to the 2D layer and were copied to an atlas every
+    frame (12.6 ms a frame of `drawImage` in software); now quads (gl.js `R.opt.cut`; dashes cut into segments, thin lines' alpha
+    scaled by coverage so they look as bright as before). One small cut-out a frame left (a ramp's side fill, 440 px);
+  - burnt trees (148 in the battle) take the fast path too (art.js `drawTree`, `p === 1`).
+  - Pictures (`ab` with the resolution held): 2,352 px of 7.4 million differ beyond the noise, all on the camp marks' anti-aliased
+    edges, at the same brightness.
+- **Software comparison of the exact builds** (headless SwiftShader, full screen 2560x1440 at DPR 1.5, both canvases 3486x2127 in
+  every window, render scale 2; A B C C B A; about 1 fps, 6 frames a window: only drawing ms means anything, not fps). Drawing ms a
+  frame, original (a71737f) / round 2 (4c70ce6) / round 3 (31108fb): old widest 88 / 72 / 71; 15% 111 / 112 / 67; 25% 115 / 106 / 94;
+  35% 150 / 137 / 132. Simulation 11-15 ms in all.
+- **Memory kept by the caches** (`frame-bench.js retain`: the battle run on 5.5 game minutes with the camera panned, heap after a
+  full collection every 20 frames): caches on 105 to 184 MB, off 114 to 181 MB; the two rise together with the battle (its own
+  state), on ending 2.5 MB above off. The quad pool stays at 16,627 records (about 2 MB); kept quads rise and fall (0 to 6,400) with
+  what is on screen; the label pictures are capped at 120 and the chunk overlaps at one set per ground chunk. No cache grows.
+- **Taylor's Compare builds run (2026-12-16, RTX 5080, full screen 2560x1440 at 150%; every window 3486x2127, WebGL 3486x2127,
+  render scale 2; the saved battle from the file, signature as headless; A B C C B A, 6 s a window).** The confirmed baseline. Averages of
+  the two runs each, fps (1% low; p50/p95/p99 ms; frames over 16.7 ms; drawing ms; simulation ms), original a71737f / round 2
+  4c70ce6 / round 3 75e9616:
+  - old widest: 46.6 (29.9; 24.9/25.1/33.4; 58%; 17.0; 1.8) / 56.5 (39.8; 16.7/25/25.1; 20%; 14.1; 1.4) / 58.3 (40; 16.7/24.9/25; 13%; 13.7; 1.3);
+  - 15%: 38.1 (24.0; 25/33.4/41.6; 99%; 20.8; 2.3) / 45.3 (29.9; 24.9/25.1/33.4; 64%; 17.0; 1.9) / 50.2 (39.8; 16.7/25.1/25.1; 43%; 16.0; 1.5);
+  - 25%: 36.1 (24.0; 25/33.4/41.6; 100%; 23.0; 2.1) / 41.7 (30.0; 25/25.1/33.3; 88%; 18.7; 1.8) / 42.7 (29.9; 25/25.1/33.4; 80%; 17.1; 1.9);
+  - 35%: 30.7 (24.0; 33.3/33.5/41.7; 100%; 25.8; 2.6) / 38.9 (24.0; 25/33.3/41.7; 98%; 21.3; 1.9) / 40.7 (24.0; 25/29.2/41.6; 90%; 18.9; 2.1).
+  The run-to-run spread within one build is 1-4 fps. Round 2's drawing gain at 25% is confirmed (23.0 to 18.7 ms, 19%; the
+  provisional 14% was low); round 3 adds 1.6 ms, mostly buildings (the camp marks: 2.9 to 1.6 ms). Frame times step by 8.3 ms
+  here, so a frame that misses 16.7 ms shows for 25. **The gap at 25%:** a 23.4 ms average frame against 16.7: the main thread's
+  drawing 17.1, simulation 1.9, outside JS 2.5-5 (the browser's work and collections). Drawing must come down by about 7 ms for
+  60 fps with headroom. Parts at 25%, round 3: crags 2.4-3.1, trees 2.8, the hand-over 2.7, ground 2.1, buildings 1.6, effects 1.4,
+  units 1.2, HUD 1.0. GPU 0.6 ms. Heap growth 77-100 MB/s (original 220-230).
+- **Round 4 (2026-12-16, not released; baseline round 3, 75e9616).** Taylor: trees, the hand-over, cliffs and ground; less work
+  redone every frame for scenery that does not change; each change measurable on its own. Each is a switch in gl.js `R.opt`:
+  - `tree` (a fix): round 1's tree fast path was never taken in the main view. The main list is drawn upright (`v.upright`, ui.js),
+    and `_shear` refused upright layers, so all ~1,040 trees on screen took the slow path (two transforms set a tree) in every
+    round: Taylor's trees stayed at 2.8 ms. The slow path sets upright aside for trees itself, so the test was dropped. Pictures: 33 px
+    beyond the noise.
+  - `found`: a structure's footing and ramp (look.js drawFoundation, drawRamp) are kept as quads (R.keep), owner an object per
+    structure (ui.js `FOUND_OWN`, a WeakMap: let go with the structure). Key (ui.js `foundKey`): its height, built or not (the ramp
+    shows once built), snow, its cell, and the ground's height at the footing's corners and along both sides of the ramp (a crater
+    dug beside it, world.js digCrater, changes the key, so it is drawn again). A new map is a new G with new structures; a
+    structure under the fog is not drawn (and its kept quads wait, unchanged). The ramp's side, one 14-sided outline and a cut-out
+    of the layer every frame (the last one left), is drawn as six four-sided strips when recorded for WebGL (each convex: quads;
+    shared edges, no seams; 2D unchanged). R.keep now also puts back the depth a drawing leaves set (drawRamp sets its own).
+  - `mat`: the recorder's `getTransform` hands back the matrix it keeps (`mCache`) instead of a new DOMMatrix from the canvas at
+    each onHill, blit, standAt and the like (thousands a frame). Read only: every hook replaces `mCache`, never changes it in place.
+    A plain `{a..f}`, so no DOMMatrix methods: the one user of `transformPoint` (art.js, the countdown) works it out itself.
+  - `am`: wrecks, bodies and stains (aftermath.js amDraw) drawn with onHill's lift added to the picture's corner, instead of a
+    closure, a transform read, moved and put back per item. The same quad.
+  - `aref`: a picture's place in an atlas kept on the picture (`img._ae`), read without a WeakMap once per quad (atlasFor); the atlas
+    page's generation still checked.
+  - `idx`: quads written as 4 corners (36 floats) with a fixed index buffer (two triangles each, 0 1 2, 1 3 2), not 6 corners (54
+    floats): a third less written and uploaded every frame. The same triangles in the same order.
+  Checked with `ab` at 25% and 35% (all six switches, the moment held): the battlefield the same (the overlay's fps text aside; 18 and
+  189 px of sub-pixel edges).
+- **Software, one switch at a time** (`frame-bench.js parts`: the moment held, base and candidate blocks of 8 frames alternated, 4
+  each; headless SwiftShader over HTTP, the ground fully painted first; drawing ms a frame at 25%; a part moves by up to about 1 ms
+  between blocks with nothing changed): `tree` trees 4.9 to 1.9; `found` buildings 7.7 to 4.0; `mat` hand-over -1.2, units -0.5,
+  effects -0.4; `am` ground -1.25; `aref` hand-over -0.4; `idx` nothing beyond the noise in software (its saving is in the upload,
+  on the GPU process). Whole held frame (CPU profile): drawing 44.4 ms to 34.6 (-22%).
+- **Benchmark corrections (round 4):**
+  - gl.js has two automatic steps of its own besides ui.js's resolution: the lighter light (`R.lite`, on when frames average over
+    24 ms for 2 s) and the HD frame's step down (`frameTick`). Taylor's 25% and 35% windows ran near 24 ms, so the light may have
+    switched within a run. Now held while measuring (`R.held`, set by `__ps.holdRes`, the light full) and logged per frame (`dims`:
+    " lite"); `bench-versions.py` patches the hold into older builds.
+  - The frame interval is now split three ways: the game's JS (simulation, drawing, the rest), `late` (from the frame's start to
+    the game's code: the browser's own work in that frame before it, input, timers, collections) and `idle` (after the game's code
+    until the next frame: the browser putting the frame up and waiting for the screen, which JS cannot tell apart).
+  - `growMBs` is the allocation rate (every rise of the heap added up a second), now also `allocMBs`; `floor` is what stays: the
+    lowest heap in the first and last third of each window. The long check of what stays is `frame-bench.js retain`.
+  - Compare builds can run one build several times with switches off (versions.json `off`, `?off=`; bench-versions.py
+    `--variant id=a,b`), so each change is measured on Taylor's PC against the same build.
+  - Headless: `frame-bench.js --http` (a hosted page, as on Taylor's PC) and the wait for the ground (A Bridge Too Far has no baked
+    ground: painted in workers after loading, its preview uploaded again twice a second until done; minutes in software).
+- **Round 4 checks (software):**
+  - Moving play: `video --move --keep` (the camera pans and the zoom sweeps from 35% to the old widest and back, the battle running,
+    120 frames) with the drawing as originally (`--off`) and as now, compared frame by frame (`frame-diff-video.py`): a median of
+    20,000 px a frame differ, the same as two runs of the round 4 code against each other (21,000): sparks, flicker and the light
+    that follow the real clock. No missing scenery, overlap or flicker found. Footage: before above, after below.
+  - Input (`wide-view.js zoom,input`): PASS, 60 checks.
+  - Memory kept (`retain --http`, 300 frames of one game second each, the camera panned; after full collections): round 4 with the
+    caches on ended at 268.5 MB, off at 265.4 MB (the quad pool's 19,859 records the difference); a third run 191 MB. The battle
+    goes a little differently in each run, and the rise follows its fighting (V8 objects and ArrayBuffer storage together, from
+    `Runtime.getHeapUsage`), then levels off; the caches add nothing that grows. Not the replay recording (the benchmark's battle is
+    not recorded) and not the ground tiles (canvases: outside the JS heap; 133 to 196 tiles, the heap unchanged). The 77-100 MB/s
+    of the benchmark is the allocation rate, not memory kept.
+- **Taylor's Compare builds, round 4 (2026-12-16, RTX 5080, full screen 2560x1440 at 150%; every window 3486x2127, WebGL
+  3486x2127, render scale 2, light held full; the saved battle; 6 builds twice each, A..F F..A).** fps (1% low; p50/p95/p99;
+  frames over 16.7 ms; drawing ms), round 3 75e9616 against round 4 (b204e70, built as 84e752a):
+  - old widest: 56.1 (39.8; 16.7/25/25.1; 22%; 14.0) to 69.5 (40; 16.6/16.7/25; 4%; 10.5);
+  - 15%: 45.0 (29.9; 25/25.1/33.4; 67%; 16.7) to 62.2 (39.8; 16.7/16.8/25.1; 12%; 11.9);
+  - 25%: 42.0 (30.0; 25/25.1/33.3; 85%; 17.6) to 57.8 (34.3; 16.7/25/29.2; 14%; 13.0);
+  - 35%: 40.1 (29.9; 25/33.3/33.4; 93%; 19.6) to 54.1 (39.8; 16.7/25/25.1; 28%; 14.9).
+  Each change at 25%, drawing ms with it off against round 4's 13.0 (the two runs of one build agree within 0.2-0.4 ms):
+  `tree` 14.7 (+1.6; trees 2.8 to 0.6), `mat`+`am` 14.7 (+1.6; ground 2.1 to 1.2), `found` 13.7 (+0.7; buildings 1.3 to 1.0),
+  `idx`+`aref` 13.2 (+0.2: within the spread). The frame at 25%, round 4: 17.3 ms on average = the game's JS 14.5 (drawing 13.0,
+  simulation 1.4) + the browser before it 1.2 + after it 1.6 (putting the frame up and waiting for the screen). Allocation 105
+  MB/s at 58 fps = 1.8 MB a frame (round 3: 87 MB/s at 42 fps = 2.1 MB a frame). The per-window heap floor (`floor`) swings
+  180-590 MB with the collector's timing: no use for memory kept; the long `retain` run is the check. **Left at 25%:** crags
+  2.7, the hand-over 2.6, effects 1.3, ground 1.2, HUD 1.0, buildings 1.0, units 1.0, trees 0.6. For 60 fps with headroom the
+  game's work wants to be about 12-13 ms: drawing about 2.5 ms less at 25%, 4 ms at 35%.
+- **Round 5 (2026-12-16): tracks, polygons, impostors.** Three more switches in `GLR.opt` (each can be turned off with `?off=`):
+  - `trk` (look.js `tracksKept`): vehicles' tracks, with WebGL, kept from frame to frame (`R.keep`) in groups: the tracks laid in
+    one second of the battle on one 384 px block of the map (`TRK_BOX`). A group whose tracks all sit in one fade band is stroked
+    once and put in again while it stays in that band; the group still being laid, and one straddling a band's edge, are stroked
+    each frame, track by track in its own band, as before. Drawn band by band, faintest first, the groups oldest first in each (the
+    old order of the strokes). A group off the screen is left out; one partly on it is drawn whole. Key: band, track count, snow,
+    and the craters dug on its block so far (lookfx.js `lookDigAt`, counted per 384 px block in `lookDug`: a crater sinks the
+    ground under a track; one count for the whole map re-recorded every group at each crater). Invalidation: a group
+    goes with its tracks (`TRACK_LIFE`; its key changes as its oldest tracks expire), with the battle (`lookTracks.g`); a new map is
+    a new `G`. The 2D way (`?gl=off`) and rain's wet ruts are unchanged.
+  - `fan` (gl.js `fill`): a convex polygon (circles, ellipses: blood pools, dots, rings) was one quad per triangle of its fan, the
+    quad's second triangle empty; now two of the fan's triangles a quad, `(Pi, P0, Pi+1)` and `(P0, Pi+2, Pi+1)`, the quad's own
+    two triangles sharing the edge `P0 Pi+1`: the same triangles, half the quads. No cache.
+  - `imp` (gl.js impostors, `impCheck`, `impMake`): a kept drawing (`R.keep`) of at least 8 quads, all solid colours or pictures
+    without a normal map, source-over, one depth, no smooth sampling (a body lying still, a blood pool spread, a bridge, a track
+    group) is drawn once into a page of its own (`impPage`, a 2048 px framebuffer texture, 1024 on phones) at the frame's scale RS,
+    and then put in as one quad of that page instead of its hundreds. The same pixels: the camera pans in whole view pixels, the
+    page is drawn at RS and sampled to the nearest texel, the quads laid in order and the result laid over what is under it as one
+    (source-over composes). Made at the start of the hand-over (`listEnd`, at most 40 a frame), used from the next frame.
+    **Invalidation:** the kept drawing's key changes (a new entry: a body sinking, a bridge span destroyed, a track group's band);
+    the frame's scale changes (`I.rs`); the drawing's alpha differs from the alpha it was kept at (a body fading out goes quad by
+    quad again: overlapping squares faded one by one darken where they overlap, which one quad would not); the page is full (no
+    new impostors; it is emptied at the next frame's start, `R.listBegin` -> `impWipe`, at most once every 2 s, all impostors
+    forgotten at once, `impGen`, `R.impWipes`, and made again as they are next drawn). Not emptied in the middle of a hand-over:
+    the first try did, after that frame's list already held impostors of the page, and they were drawn from an empty page
+    (tracks went missing in the moving check, `ab --moments`). Only dense drawings: a box of at most 600 frame px a quad
+    (`IMP_AREA`): bodies (about 8), bridges (about 150) pass; a track group (a few lines over a 384 px block, thousands) does not,
+    as they filled the page every frame. Not used for what goes over the
+    light (`R.ufxOk` false: units2x draws that at another scale). A destroyed entity's kept drawing goes with it (KEPT is a
+    WeakMap); a new map is a new `G` with new owners.
+  - Hand-over timed in parts for the benchmark (`drawParts` `gRes`: drawRec's pass over the quads; `gFill`: drawQuads filling and
+    uploading the vertex buffer; `gCall`: its draw calls; `gLit`: the light pass, its own quads included). Parts of `gpu`, not
+    added to it.
+  - Quads at 25% (software, the saved battle): about 15,500 a frame to about 13,900 after 2 s of play (`fan`, and `imp`: about
+    60 impostors, 2 bridges, bodies and pools, wrecks' wheels), no page emptied in 10 frames. Effects were the most quads: bodies
+    lying still about 450 each (limbs as rows of pixel squares, drawn twice for the outline), a blood pool spreading about 450
+    (12 ellipses), not kept until spread.
+  - The picture the same: `ab --moments 4` (four held moments 2 s of play apart, so tracks laid and groups changing bands are
+    compared too): 0-117 px beyond the noise each, all flickering flames. Drawing in software (`parts`, alternated blocks of 32
+    frames; noisy, 1-2 ms between blocks): `trk` crags -0.6 ms; `imp` hand-over -0.5; `trk`+`fan`+`imp` 26.2 to 24.5 ms (crags
+    -0.9, hand-over -0.4 to -1.8 between runs). Tried and dropped: `tref` (a picture's own texture read from the picture, not a
+    Map): no measurable gain.
+  - Moving play (`video --move --keep`, round 5's three switches off against on, `--off-opts trk,fan,imp`): a median of 20,264 px
+    a frame differ (two runs of the same code: 20-21,000), the tracks where they were. Input untouched (no change to ui.js).
+  - The hand-over's own parts (`gRes`, `gFill`, `gCall`, `gLit`) are in Compare builds' parts from this build on, to see on
+    Taylor's PC what the 2.6 ms of `gpu` is made of.
+  - Found on the way (not changed): water drawn past the map's edge (look.js `waterPastEdge`) goes onto the layer and is cut out
+    at the next flush, with the depth set then; with `trk` on, the first kept group flushes it straight after the water, so the
+    sea past the edge showed in one moment where round 4 showed brown stripes.
 ## Black box false crashes; a tester's iPhone crash (2026-12-16, not released, reporting only, both modes)
 Owner: a player said the game crashed several times on their phone. Supabase `matches`, last 30 days: most `stats.crash` rows
 were false. The black box (report.js `saveCrumb`) stopped writing when a match ended, leaving `open: true` from a second

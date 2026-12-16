@@ -463,10 +463,13 @@ function amPic(a) {
 }
 // Draws the items in view on explored ground. put(x, y, dz, fn): ui.js places a drawing at the ground's height there and sorts
 // it into the WebGL list (dz: in front of its spot by so much). Flat items first, then wrecks and bodies.
-function amDraw(v, x0, y0, x1, y1, shows, put) {
+// dep(x, y, dz) (WebGL, round 4, gl.js R.opt.am): only the depth set, the lift worked out here (look.js onHill's translate).
+function amDraw(v, x0, y0, x1, y1, shows, put, dep) {
   const L = G.aftermath;
   amNewLeft = AM_NEW;
   if (!L || !L.length) return 0;
+  const fast = !!(dep && v._shear && typeof GLR === 'object' && GLR && GLR.opt.am && typeof LOOK === 'object' && LOOK.hills);
+  if (fast && !LIFT_V) LIFT_V = fromView(0, -1);
   let n = 0;
   for (let pass = 0; pass < 2; pass++) for (const a of L) {
     if (!AM_FLAT[a.k] !== !!pass) continue;
@@ -478,7 +481,13 @@ function amDraw(v, x0, y0, x1, y1, shows, put) {
     if (!p) continue;
     const fade = Math.min(AM_FADE, a.life / 4, a.retired ? 2 : AM_FADE), al = Math.min(1, left / fade, age / 0.3 + (a.k === 'body' ? 1 : 0));
     if (al <= 0.01) continue;
-    put(a.x, a.y, pass ? 10 : 0, () => {
+    if (fast) {   // (the same picture at the same place: onHill's lift added to its corner, not set on the transform and back)
+      dep(a.x, a.y, pass ? 10 : 0);
+      const Lh = gLift(a.x, a.y), ga = v.globalAlpha;
+      v.globalAlpha = ga * al;
+      v.drawImage(p.c, a.x - p.R + LIFT_V[0] * Lh, a.y - p.R + LIFT_V[1] * Lh, p.R * 2, p.R * 2);
+      v.globalAlpha = ga;
+    } else put(a.x, a.y, pass ? 10 : 0, () => {
       const ga = v.globalAlpha;
       v.globalAlpha = ga * al;
       v.drawImage(p.c, a.x - p.R, a.y - p.R, p.R * 2, p.R * 2);

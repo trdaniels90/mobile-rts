@@ -91,7 +91,7 @@ const Debrief = (() => {
     root.querySelector('.db-bytype').innerHTML = bt.length ? bt.map(([t, k]) => `<div class="db-bt"><span>${esc(UNIT_DEFS[t].name)}</span><div class="db-bar" style="width:${(k / most * 100).toFixed(1)}%;background:${cMe}"></div><b>${k}</b></div>`).join('')
       : '<p class="db-call">No kills recorded.</p>';
 
-    const pt = typeof ptLines === 'function' && G.log && G.log.pt ? ptLines(G.log.pt) : [];   // (the private playtest record, rank.js)
+    const pt = typeof ptLines === 'function' && typeof ptOn === 'function' && ptOn() && G.log && G.log.pt ? ptLines(G.log.pt) : [];   // (the private playtest record, rank.js)
     root.querySelector('.db-pt').hidden = !pt.length;
     root.querySelector('.db-ptlog').innerHTML = pt.map((l) => `<p class="db-call">${esc(l)}</p>`).join('');
     const extra = root.querySelector('.db-extra');   // e.g. the leaderboard name box after a win
