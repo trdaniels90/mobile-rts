@@ -6430,3 +6430,14 @@ over HTTP for Copper Bay only. The ground bake passed mapExtra(id) to groundPain
 existing TPACK_CLIFF_V4 colour band on the V5 heights for both resolutions and used groundKey(G, true). The
 stock bakers alone omit those texture steps. Check `node tools/sim/terrain-bakes.js <repo> copperbay` and
 inspect the ramps and shore in Explore Map after any rebake.
+
+## Black box false crashes; a tester's iPhone crash (2026-12-16, not released, reporting only, both modes)
+Owner: a player said the game crashed several times on their phone. Supabase `matches`, last 30 days: most `stats.crash` rows
+were false. The black box (report.js `saveCrumb`) stopped writing when a match ended, leaving `open: true` from a second
+before, so closing the app after any finished match reported a crash at the next launch (owner's PC 21 of 22, phones most of
+theirs: crash `t` within 2 s of `duration_s` and a result set). Fix: the box keeps going after the end with `after` (seconds
+since the match ended), so a death on the debrief or menu is still caught; `park` closes it (`open: false`).
+- To find real crashes in old rows: no result, or `t` far from `duration_s`, or `crash.glNow.crashed` (gl.js crash guard).
+- Real ones: the 2026-11-29 to 12-02 co-op deaths (`d.type` draw error, see "Co-op crash loop"), and one iPhone
+  (device c36a3638, 440 x 894, standard sprites, 30 fps) on 2026-12-16: Berlin skirmish continued from a save, lost at 43 min with
+  604 entities, then the page died with WebGL drawing (debrief or menu). Not reproduced.
