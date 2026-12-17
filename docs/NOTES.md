@@ -6929,6 +6929,8 @@ Taylor, 2026-12-17: stop the drawing rounds and review the wide camera in play b
   p95 12-17 ms, p99 17-21 ms, worst 21-37 ms, no frame over 50 ms. The sprite atlas emptied a page every 1-4 s (`atlas-evict`;
   3 pages cycling at 7-17k quads), far more often than in the side panel: a lead for the slow frames and worth checking against
   the Command Carrier glitch (a picture drawn from a reused page), not a finding yet.
+  Taylor's verdict (2026-12-17): it looked fine at both zooms, z 1.60 and 1.48, with no glitches. The review's play check is
+  passed; nothing is released until Taylor says so.
 - **Vehicle drawing bug (tracked, not fixed):** Taylor's screenshot (2026-12-17) is kept as `docs/evidence/2026-12-17-floating-vehicle.webp`.
   The floating part, in the upper middle among orange infantry, is a **Command Carrier** (`ccar`, Soviet; models.js `ccarModel`): the
   command cabin in the side's colour (orange here), the pale band, the light roof, the radio boxes and the two whip aerials all
