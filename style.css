@@ -1872,7 +1872,7 @@ body.hud2 #sidebar .sb-arrows button { min-height: calc(26 * var(--hu)); font-si
    Who is selected (portrait, name, rank or cargo, health), then the types in the selection (click: only those; right-click or
    Shift+click: drop them) or the structure's production, then the commands (greyed when they do not apply) and the stance. */
 #cmdStrip { position: fixed; z-index: 6; left: 0; bottom: 0; width: var(--gw); height: calc(var(--cs-h) + var(--safe-b)); padding: calc(6 * var(--hu)) 8px calc(6 * var(--hu) + var(--safe-b)) calc(8px + var(--safe-l));
-  display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); align-items: stretch; gap: 10px;
+  display: grid; grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 0.7fr); grid-template-rows: minmax(0, 1fr); align-items: stretch; gap: calc(12 * var(--hu));
   font-family: var(--font-ui); color: var(--f-ink);
   background: var(--f-brush), linear-gradient(180deg, var(--f-bg), var(--f-bg2)); border-top: 2px solid var(--f-acc);
   box-shadow: inset 0 1px 0 var(--f-lo), inset 0 2px 0 color-mix(in srgb, var(--f-hi) 45%, transparent), 0 -3px 10px rgba(0,0,0,0.6), 0 -1px 8px var(--f-glow); }
@@ -1926,3 +1926,62 @@ body.hud2 #sidebar .sb-arrows button { min-height: calc(26 * var(--hu)); font-si
 #csTip { position: fixed; z-index: 30; max-width: 280px; padding: 5px 8px; pointer-events: none; font: 12px/1.3 var(--font-ui); color: var(--f-ink, #ddd);
   background: rgba(10,12,14,0.96); border: 1px solid var(--f-acc, #888); border-radius: 3px; box-shadow: 0 2px 8px rgba(0,0,0,0.6); }
 #csTip[hidden] { display: none; }
+
+/* Round 2 (2026-12-17): three zones. Left the selection (quiet: a darker well), the middle the orders (the largest, brightest
+   buttons), the right stances and special abilities. Type tiles are smaller than the orders so the two no longer compete. */
+#cmdStrip .cs-left { display: flex; align-items: stretch; gap: 8px; min-width: 0; padding: 2px 6px 2px 2px; background: rgba(0,0,0,0.28); border: 1px solid color-mix(in srgb, var(--f-edge) 70%, transparent); border-radius: 3px; }
+#cmdStrip .cs-who { flex: none; max-width: calc(230 * var(--hu)); }
+#cmdStrip .cs-mid { flex: 1; padding: calc(4 * var(--hu)) 0; scrollbar-width: none; }
+#cmdStrip .cs-mid::-webkit-scrollbar { display: none; }
+#cmdStrip .cs-type { aspect-ratio: 1.15; opacity: 0.92; border-color: color-mix(in srgb, var(--f-edge) 80%, #000); }
+#cmdStrip .cs-type:hover { opacity: 1; }
+#cmdStrip .cs-more { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; color: var(--f-ink); background: rgba(0,0,0,0.5); }
+#cmdStrip .cs-more b { position: static; background: none; font-size: calc(14 * var(--hu)); }
+#cmdStrip .cs-more small { font-size: calc(9 * var(--hu)); color: var(--f-dim); }
+#cmdStrip .cs-cmds { justify-self: center; gap: 5px; }
+#cmdStrip .cs-gap { width: 6px; flex: none; }
+#cmdStrip .cs-right { justify-self: end; display: flex; align-items: stretch; gap: 8px; min-width: 0; }
+#cmdStrip .cs-stance, #cmdStrip .cs-sps { display: flex; gap: 3px; margin: 0; padding: 0; border: 0; }
+#cmdStrip .cs-sps { padding-left: 8px; border-left: 1px solid var(--f-edge); }
+#cmdStrip .cs-stance { position: relative; padding: calc(12 * var(--hu)) 3px 3px; background: rgba(0,0,0,0.28); border: 1px solid color-mix(in srgb, var(--f-edge) 70%, transparent); border-radius: 3px; }
+#cmdStrip .cs-lab { position: absolute; left: 6px; top: 1px; font: 700 calc(8 * var(--hu)) / 1.2 var(--font-ui); letter-spacing: 0.14em; color: var(--f-dim); font-style: normal; }
+/* the orders: the main four larger and brighter; Repair and Release narrower; stances smaller, icon first */
+#cmdStrip .cs-b.cs-main { min-width: calc(var(--cs-h) - 4 * var(--hu)); }
+#cmdStrip .cs-b.cs-main svg { width: calc(26 * var(--hu)); height: calc(26 * var(--hu)); }
+#cmdStrip .cs-b.cs-main small { font-size: calc(11 * var(--hu)); }
+#cmdStrip .cs-b.cs-sub2 { min-width: calc(var(--cs-h) - 22 * var(--hu)); }
+#cmdStrip .cs-b.cs-sub2 svg { width: calc(20 * var(--hu)); height: calc(20 * var(--hu)); }
+#cmdStrip .cs-b.cs-st { min-width: calc(var(--cs-h) - 26 * var(--hu)); padding: 1px 4px; }
+#cmdStrip .cs-b.cs-st svg { width: calc(18 * var(--hu)); height: calc(18 * var(--hu)); }
+#cmdStrip .cs-b.cs-st small { font-size: calc(9 * var(--hu)); }
+#cmdStrip .cs-b:disabled { opacity: 0.38; filter: grayscale(1); background: repeating-linear-gradient(135deg, rgba(255,255,255,0.03) 0 3px, transparent 3px 7px), linear-gradient(180deg, #1a1c1e, #101112); border-color: #2a2c2e; box-shadow: none; }
+#cmdStrip .cs-b[aria-pressed="true"]::after { content: ''; position: absolute; left: 4px; right: 4px; bottom: -4px; height: 2px; background: var(--f-acc); box-shadow: 0 0 6px var(--f-glow); }
+
+/* The radar, offline: a quiet glass (ui.js draws only a faint grid and the map's rim) and a line on how to restore it. */
+body.hud2 #sidebar .sb-radar { position: relative; }
+.rd-off { display: none; }
+body.hud2 #sidebar .sb-radar.off .rd-off { position: absolute; left: 10%; right: 10%; top: 50%; transform: translateY(-50%); z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; pointer-events: none; }
+body.hud2 #sidebar .sb-radar.off .rd-off b { font: 700 calc(12 * var(--hu)) / 1 var(--font-ui); letter-spacing: 0.2em; color: color-mix(in srgb, var(--f-acc) 75%, #888); }
+body.hud2 #sidebar .sb-radar.off .rd-off span { font: calc(11 * var(--hu)) / 1.3 var(--font-ui); color: var(--f-dim); }
+body.hud2 #sidebar .sb-radar.off { box-shadow: inset 0 0 0 1px var(--f-edge), 0 0 0 1px var(--f-lo); }
+body.hud2 #sidebar .sb-radar.off::before, body.hud2 #sidebar .sb-radar.off::after, body.hud2 #sidebar .sb-radar.off #lkStatic { display: none; }
+
+/* Faction identity: the same places, different metal. Allies: smooth brushed steel, rounded corners, a cool blue light.
+   Soviets: heavy plate, square corners, thick bevels and rivets, red. Rebels: worn metal, cut corners, sand edging, teal. */
+body.hud2 #sidebar[data-faction="allies"] .icon, body.hud2 #sidebar[data-faction="allies"] .tab, body.hud2 #sidebar[data-faction="allies"] .sb-tabs button, #cmdStrip[data-faction="allies"] .cs-b { border-radius: 5px; }
+#cmdStrip[data-faction="allies"] .cs-b svg { stroke-width: 1.7; }
+body.hud2 #sidebar[data-faction="soviets"] .icon, body.hud2 #sidebar[data-faction="soviets"] .tab, body.hud2 #sidebar[data-faction="soviets"] .sb-tabs button, body.hud2 #sidebar[data-faction="soviets"] #genBtn, #cmdStrip[data-faction="soviets"] .cs-b:not(:disabled) {
+  border-radius: 0; border-width: 2px; border-color: #77706a #050505 #050505 #5d5752;
+  background: radial-gradient(circle, #9a948c 0 1px, #2a2826 1.6px, transparent 2.2px) left 3px top 3px / 5px 5px no-repeat, radial-gradient(circle, #9a948c 0 1px, #2a2826 1.6px, transparent 2.2px) right 3px top 3px / 5px 5px no-repeat,
+    var(--f-brush), linear-gradient(180deg, #4a4643, #2a2826 50%, #181716); }
+#cmdStrip[data-faction="soviets"] .cs-b svg { stroke-width: 2.4; }
+#cmdStrip[data-faction="soviets"] .cs-b[aria-pressed="true"], body.hud2 #sidebar[data-faction="soviets"] .sb-tabs button[aria-selected="true"] { background: repeating-linear-gradient(135deg, rgba(0,0,0,0.18) 0 4px, transparent 4px 8px) left top / 100% 3px no-repeat, linear-gradient(180deg, #f05a48, #c8281e 60%, #8a1a12); border-color: #ff8a76 #5a0d08 #5a0d08 #ff8a76; }
+#cmdStrip[data-faction="soviets"] .cs-b[aria-pressed="true"] small, #cmdStrip[data-faction="soviets"] .cs-b[aria-pressed="true"] svg { color: #fff; }
+body.hud2 #sidebar[data-faction="soviets"] .sb-tabs button[aria-selected="true"] small { color: #fff; text-shadow: 0 1px 0 #000; }
+body.hud2 #sidebar[data-faction="rebels"] .icon, body.hud2 #sidebar[data-faction="rebels"] .tab, body.hud2 #sidebar[data-faction="rebels"] .sb-tabs button, #cmdStrip[data-faction="rebels"] .cs-b {
+  border-radius: 1px; clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); border-color: #a08a5c #120f0a #120f0a #8a774f; }
+#cmdStrip[data-faction="rebels"] .cs-b svg { stroke-width: 2; color: #f0e2c0; }
+#cmdStrip[data-faction="rebels"] .cs-b[aria-pressed="true"] svg { color: #06090c; }
+body.hud2 #sidebar[data-faction="rebels"] .sb-tabs button[aria-selected="true"] small { color: #04100e; }
+/* (Rebels: clipped plates lose the outer glow; the hover reads from the sand edge turning teal) */
+#cmdStrip[data-faction="rebels"] .cs-b:hover:not(:disabled), body.hud2 #sidebar[data-faction="rebels"] .icon:hover, body.hud2 #sidebar[data-faction="rebels"] .tab:hover { border-color: var(--f-acc); }

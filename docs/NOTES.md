@@ -6920,6 +6920,17 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
   Repair, Release (greyed when they do not apply), context ones (deploy, unload, unload at, exit) and the four stances with the
   current one lit (dashed: part of a mixed selection). Structures: Rally, No rally, Primary, Research, Tunnel, Deploy.
   Tooltips (`#csTip`) give the name and key. No close button: it follows the selection.
+- **Round 2 (2026-12-17, owner):** the strip in three zones (`.cs-left` selection and types, `.cs-cmds` the orders in the
+  middle: Attack, Guard, Attack ground, Stop large, Repair and Release smaller; `.cs-right` the stance group and specials;
+  columns 1.3fr / auto / 0.7fr). Types that do not fit fold into a `+N` tile (click: only those). Multi-selections count their
+  veterans; one unit shows `VET.names`. Disabled buttons are hatched and grey; the active one lit with an underline.
+  Radar offline (HUD2): a dark glass with a faint grid and the map's dashed rim in the faction colour (nothing from the map),
+  and `.rd-off` saying why and how to restore it (Rebels: a Radar Truck from the Vehicle Works; others: a Radar Dome, or more
+  power when the dome is starved). Faction metal: Allies rounded brushed plates and thin icon lines; Soviets square riveted
+  heavy plates, thick lines, red pressed with a hazard stripe; Rebels cut corners, sand edges, teal. Width checked against a
+  narrower sidebar (`clamp(256px, 24vh, 360px)`): +2% battlefield, but at 1080p credits touch the clock, the rank line and the
+  Vehicles tab clip and cards shrink to 105x80, so the width stays. Review captures: `tools/sim/pc-hud-review.js` (modes
+  shots, radar, width, clips, cost).
 - **Screenshots:** `node tools/sim/pc-hud-shots.js <repo> <out> [sizes] [factions] [query]` (served over http, WebGL on, fog
   lifted): army, structure and Objectives per size and faction, with sizes and overflowing buttons printed.
 
