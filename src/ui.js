@@ -299,6 +299,8 @@
   }
   const wideStart = () => zMinOld() * WIDE_STOPS[WIDE_START];
   const EDGE_KEEP = 8;
+  const EDGE_TRY = (/[?&]edge=(dark|clamp|both)\b/.exec(location.search) || [])[1] || '';
+
   function clampCam() {
     cam.z = snapZ(cam.z);
     // cam.x, cam.y: the top left of the screen on the view plane (voxel.js toView). The middle of the screen is kept
@@ -309,7 +311,8 @@
     // Keep the middle of the screen a little inside the map (more when zoomed out), so less of the haze past the
     // edge shows; at most EDGE_KEEP cells, so a base by the edge can still be centred.
     // (Wide view: the cap grows as the view widens past the old widest, so no more of the haze past the edge shows than there.)
-    const m = Math.min(EDGE_KEEP * CELL * (wideOn() ? Math.max(1, zMinOld() / cam.z) : 1), 0.22 * Math.min(vw, vh / VIEW.F), WORLD / 2);
+    const m = (EDGE_TRY === 'clamp' || EDGE_TRY === 'both') && wideOn() && cam.z < zMinOld() - 1e-6 ? Math.min(0.42 * Math.min(vw, vh / VIEW.F), WORLD / 2)
+      : Math.min(EDGE_KEEP * CELL * (wideOn() ? Math.max(1, zMinOld() / cam.z) : 1), 0.22 * Math.min(vw, vh / VIEW.F), WORLD / 2);
     x = Math.max(m, Math.min(WORLD - m, x)); y = Math.max(m - top, Math.min(WORLD - m, y));
     const [X, Y] = toView(x, y);
     cam.x = X - vw / 2; cam.y = Y - vh / 2;
@@ -379,7 +382,9 @@
   // strip from VEIL0 to VEIL1 cells (edgeVeil); the screen past the picture is the haze too. Made once a battle.
   // (Until 2026-12-03 it was a band of woods 7 cells deep all round, on a darkened floor: owner, "it looks like a fence".)
   const EDGE_PAD = 24, RIM = 8, FADE0 = 3, FADE1 = RIM + 3, VEIL0 = 3.5, VEIL1 = RIM + 1.5;
-  const hazeRGB = () => (snowy() ? [196, 204, 214] : [104, 116, 124]);
+  // ?edge=dark|clamp|both (PC HUD round 3, a comparison only; the default is unchanged): dark, the haze in a deep dark slate;
+  // clamp, the camera's middle kept farther inside the map in the wide view (every edge still in reach: at most 42% of the view).
+  const hazeRGB = () => (EDGE_TRY === 'dark' || EDGE_TRY === 'both' ? (snowy() ? [58, 64, 72] : [14, 17, 20]) : snowy() ? [196, 204, 214] : [104, 116, 124]);
   let edgeFor = null, edgeCv = null, rimFor = null, rimList = null, veilCv = null;
   // The trees past the map's edge: the map's own trees within RIM cells of an edge, reflected across it (and across both
   // edges by a corner), each moved up to half a cell, thinner the farther out (so a wood frays into clumps), and given a
@@ -1884,6 +1889,23 @@ function draw() {
       rctx.fillStyle = t.pal.mini || vividOf(t.pal.light); rctx.fillRect(marks[i], marks[i + 1], marks[i + 2], marks[i + 3]);
     }
     Chat.drawRadar(rctx, (x, y) => radarPt(x, y, Wr, Hr), DPR);
+    if (HUD2) radarAlerts(Wr, Hr, bs);
+  }
+  // PC HUD: combat alerts on the radar (G.alertLog, this side's own: Jump to alert), for 6 s: a red diamond pulsing out from a
+  // base or structure under attack, an amber one, smaller, from forces under attack or lost. Interface only: the voice and
+  // the alert rules are the notification work's (world.js notify).
+  const RADAR_PING_S = 6;
+  function radarAlerts(Wr, Hr, bs) {
+    for (const a of G.alertLog || []) {
+      const age = G.t - a.t;
+      if (!(age >= 0 && age < RADAR_PING_S) || a.x == null) continue;
+      const base = /base|structure|charge/i.test(a.msg || ''), [px, py] = radarPt(a.x, a.y, Wr, Hr);
+      const ph = (age % 1.2) / 1.2, fade = age < RADAR_PING_S - 1 ? 1 : RADAR_PING_S - age, col = base ? '255,74,58' : '255,196,52';
+      const dia = (r, lw, a) => { rctx.strokeStyle = `rgba(${col},${a.toFixed(3)})`; rctx.lineWidth = lw; rctx.beginPath(); rctx.moveTo(px, py - r * 0.55); rctx.lineTo(px + r, py); rctx.lineTo(px, py + r * 0.55); rctx.lineTo(px - r, py); rctx.closePath(); rctx.stroke(); };
+      const r0 = (base ? 7 : 5) * bs;
+      dia(r0, Math.max(1.5, bs * 2.6), 0.55 * fade); dia(r0, Math.max(1, bs * 1.4), 0.95 * fade);   // the mark on the spot: a soft glow under the line
+      dia(r0 + ph * (base ? 16 : 11) * bs, Math.max(1, bs * 1.3), 0.9 * (1 - ph) * fade);       // the pulse going out from it
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -3730,6 +3752,7 @@ function draw() {
     return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
   }
   let hudT = 0, lastCredits = null;
+  const hudCost = { n: 0, ms: 0, max: 0 };
   function updateSidebar(dt) {
     hudT -= dt;
     if (hudT > 0 || !G) return;
@@ -3975,7 +3998,7 @@ function draw() {
     stop: 'Stop: stay where you are', svc: 'Repair: drive damaged vehicles to the Service Depot', deploy: 'Deploy', unload: 'Unload here', dropat: 'Unload at: pick where to land the cargo',
     exit: 'Leave the building', primary: 'Set primary: new units come out of this building', upgrades: 'Research: upgrades made in this building', tunnel: 'Tunnel Network' };
   const keyOf = (act) => { const id = act.startsWith('st_') ? 'stance' : CMD_KEY[act]; if (!id || typeof Keys !== 'object') return ''; const k = Keys.binds(id)[0]; return k ? Keys.label(k) : ''; };
-  let cmdEl = null, cmdSig = '';
+  let cmdEl = null, cmdSig = '', cmdKey = '', cmdT = 0;
   function cmdInit() {
     cmdEl = document.createElement('div'); cmdEl.id = 'cmdStrip'; cmdEl.hidden = true;
     // Three zones, left to right: the selection (who, then its types or the structure's production), the common orders (the
@@ -3986,8 +4009,7 @@ function draw() {
     const tipOf = (b) => b.dataset.tip;
     cmdEl.addEventListener('click', (e) => {
       if (!G) return;
-      const mt = e.target.closest('[data-types]');
-      if (mt) { const set = new Set(mt.dataset.types.split(',')), keep = G.selection.filter((x) => x.alive && set.has(x.type)); if (keep.length) select(keep); Sound.play('click'); return; }
+      if (e.target.closest('[data-more]')) { typesOpen(!typesEl || typesEl.hidden); Sound.play('click'); return; }
       const t = e.target.closest('[data-type]');
       if (t) { pickType(t.dataset.type, e.shiftKey); Sound.play('click'); return; }
       const b = e.target.closest('[data-act]');
@@ -4021,11 +4043,110 @@ function draw() {
     return `<button type="button" data-act="${act}" data-tip="${esc2(tip)}"${on ? '' : ' disabled'}${pressed ? ' aria-pressed="true"' : ''} class="cs-b${extra ? ' ' + extra : ''}">`
       + `<svg viewBox="0 0 24 24" aria-hidden="true">${CMD_SVG[act] || ''}</svg><small>${esc2(label)}</small>${k ? `<kbd>${esc2(k)}</kbd>` : ''}</button>`;
   }
+  // Rank insignia (original): one to three gold chevrons for Veteran I-III, a star over two chevrons for Elite (VET.names).
+  function insignia(r) {
+    if (!r) return '';
+    const chev = (y) => `<path d="M4 ${y}l8 -4 8 4" />`;
+    const body = r >= VET.at.length ? '<path d="M12 2.5l1.6 3.4 3.7.4-2.8 2.5.8 3.6L12 10.6 8.7 12.4l.8-3.6-2.8-2.5 3.7-.4z" fill="currentColor" stroke="none"/>' + chev(17) + chev(21.5)
+      : [10, 15, 20].slice(0, r).map(chev).join('');
+    return `<svg class="cs-ins" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+  }
+  // The weapon a unit card reports: its main gun (a support unit with none: its second).
+  const cardWeapon = (u) => u.def.weapon || u.def.weapon2 || u.def.gun || null;
+  // Research done for this unit type (UPGRADES with an effect on it).
+  const unitUpgrades = (u) => { const T = G.teams[u.team]; if (!T || !T.upgrades) return []; return Object.keys(T.upgrades).filter((id) => UPGRADES[id] && UPGRADES[id].fx && (UPGRADES[id].units || []).includes(u.type)).map((id) => UPGRADES[id]); };
+  // One unit: its combat record (kills, rank progress), its numbers, research and states. Every value from the world as it stands.
+  function unitCard(u) {
+    const w = cardWeapon(u), r = u.rank || 0, ranked = typeof gainsRank === 'function' && gainsRank(u);
+    const S = u.sq && typeof squadOf === 'function' ? squadOf(u) : null, worth = S ? S.kw : (u.killWorth || 0);
+    let rec = `<span class="cc-k" data-tip="Confirmed kills: enemy units and structures this ${u.cls === 'inf' ? 'soldier' : 'unit'} destroyed"><em>KILLS</em><b>${u.kills || 0}</b></span>`;
+    if (ranked) {
+      if (r < VET.at.length) {
+        const lo = r ? VET.at[r - 1] * u.def.cost : 0, hi = VET.at[r] * u.def.cost, f = Math.max(0, Math.min(1, (worth - lo) / (hi - lo)));
+        rec += `<span class="cc-xp" data-tip="${esc2(`Rank progress: $${Math.floor(worth)} of enemies destroyed; ${VET.names[r + 1]} at $${hi}${S ? ' (shared by the squad)' : ''}`)}"><em>NEXT ${esc2(VET.names[r + 1].toUpperCase())}</em><i style="--p:${f.toFixed(3)}"></i></span>`;
+      } else rec += `<span class="cc-xp cc-max" data-tip="Elite: the top rank; it mends itself when out of combat"><em>ELITE · SELF-REPAIR</em><i style="--p:1"></i></span>`;
+    }
+    let stats = '';
+    if (w) {
+      const dmg = Math.round(w.dmg * VET.fire[r] * 10) / 10, burst = w.burst > 1 ? `×${w.burst}` : '', rng = Math.round(wRange(u, w) / CELL * 10) / 10;
+      stats = `<span data-tip="${esc2(`Damage a shot${burst ? `, ${w.burst} shots a burst` : ''}${r ? ` (rank bonus included; base ${w.dmg})` : ''}. Warhead ${w.wh}`)}"><em>DMG</em><b>${dmg}${burst}</b></span>`
+        + `<span data-tip="${esc2(`Attack range in cells${r ? ` (rank bonus included; base ${Math.round(w.range / CELL * 10) / 10})` : ''}`)}"><em>RANGE</em><b>${rng}</b></span>`;
+    }
+    stats += `<span data-tip="Armour class: what its warheads are weighed against"><em>ARMOR</em><b>${esc2(u.def.armor || '-')}</b></span>`;
+    const tags = [];
+    for (const up of unitUpgrades(u)) tags.push(['up', up.name, `${up.name}: ${up.desc || 'researched'}`]);
+    if (u.def.carry) tags.push(['st', `${(u.cargo || []).length}/${u.def.carry} aboard`, 'Passengers aboard']);
+    if (u.inHouse) tags.push(['st', 'Garrisoned', 'Firing from a building']);
+    if (u.burnT > 0) tags.push(['bad', 'Burning', 'On fire: losing health']);
+    if (u.stance === 'prone') tags.push(['st', 'Prone', 'Under fire: crawling']);
+    if (u.def.radar) tags.push(['st', 'Radar', 'Keeps your radar online']);
+    if (u.def.deploys) tags.push(['st', 'Deployable', 'Can set up as a structure']);
+    if (u.hp < u.maxHp * 0.5 && u.cls === 'veh') tags.push(['bad', 'Needs repair', 'Below half health: a Service Depot repairs it']);
+    const tg = tags.slice(0, 4).map(([k, t, tip]) => `<span class="cc-tag cc-${k}" data-tip="${esc2(tip)}">${esc2(t)}</span>`).join('');
+    return `<div class="cs-card"><div class="cc-rec">${rec}</div><div class="cc-stats">${stats}</div>${tg ? `<div class="cc-tags">${tg}</div>` : ''}</div>`;
+  }
+  // One structure of yours: what it makes (with the queue), its research, and its standing (primary, rally, power).
+  function bldCard(b, prod) {
+    const T = G.teams[G.me], fac = T.faction, v = T.variant;
+    let html = '';
+    if (prod && !prod.research) {
+      const q = prod.queue || [], groups = [];
+      for (const it of q.slice(1)) { const g = groups.find((x) => x.type === it.type); if (g) g.n++; else groups.push({ type: it.type, n: 1 }); }
+      const thumbs = groups.slice(0, 5).map((g) => `<span class="cc-q" data-tip="${esc2(`${nameOf(g.type, fac)} × ${g.n} queued`)}"><img src="${tabCameoURL(g.type, fac, v)}" alt="">${g.n > 1 ? `<b>${g.n}</b>` : ''}</span>`).join('');
+      html += `<div class="cs-prod"><img src="${tabCameoURL(prod.type, fac, v)}" alt=""><span>${esc2(nameOf(prod.type, fac))}${prod.hold ? ' <small>ON HOLD</small>' : ''}</span><i style="--p:${prod.p.toFixed(3)}"${prod.hold ? ' data-hold' : ''}></i><em>${prod.ready ? 'READY' : Math.floor(prod.p * 100) + '%'}</em></div>`;
+      if (thumbs) html += `<div class="cc-queue" data-tip="Queued here"><em>QUEUE</em>${thumbs}</div>`;
+    }
+    const r = typeof labIn === 'function' && typeof hasLab === 'function' && hasLab(T, b.type) ? labIn(T, b) : null;
+    if (r) { const up = UPGRADES[r.id] || {}; html += `<div class="cs-prod cs-res" data-tip="${esc2(up.desc || 'Research')}"><svg viewBox="0 0 24 24" aria-hidden="true">${CMD_SVG.upgrades}</svg><span>${esc2(up.name || 'Research')}</span><i style="--p:${(r.progress || 0).toFixed(3)}"></i><em>${Math.floor((r.progress || 0) * 100)}%</em></div>`; }
+    if (!html) html = b.buildT < 1 ? `<div class="cs-prod"><span>Under construction</span><i style="--p:${b.buildT.toFixed(3)}"></i><em>${Math.floor(b.buildT * 100)}%</em></div>`
+      : (b.type === 'cy' || Object.values(UNIT_DEFS).some((d) => d.producer === b.type)) ? '<div class="cs-stats cs-idle">Nothing in production</div>' : '';
+    const tags = [];
+    if (b.primary || (producersOfType(b).length > 1 && activeProducer(b) === b)) tags.push(['up', 'Primary', 'New units come out of this building']);
+    if (b.rally) tags.push(['st', 'Rally set', 'New units gather at its rally point']);
+    if (b.def.power < 0 && T.low) tags.push(['bad', 'Low power', 'Not enough power: production and defences are slowed']);
+    if (b.def.power > 0) tags.push(['st', `+${b.def.power} power`, 'Power it supplies']);
+    if (b.sellT > 0) tags.push(['bad', 'Selling', 'Being sold']);
+    const tg = tags.slice(0, 3).map(([k, t, tip]) => `<span class="cc-tag cc-${k}" data-tip="${esc2(tip)}">${esc2(t)}</span>`).join('');
+    return `<div class="cs-card cs-bcard">${html}${tg ? `<div class="cc-tags">${tg}</div>` : ''}</div>`;
+  }
+  // Every type in a large selection, in a list over the strip (the +N tile): click a row for only those units, right-click or
+  // Shift+click to drop them. Follows the selection while open; closes when the selection has one type or none.
+  let typesEl = null, typesSig = '';
+  function typesOpen(on) {
+    if (!on) { if (typesEl) typesEl.hidden = true; return; }
+    if (!typesEl) {
+      typesEl = document.createElement('div'); typesEl.id = 'csTypes'; typesEl.hidden = true;
+      const pick = (e, drop) => { const r = e.target.closest('[data-type]'); if (!r || !G) return false; e.preventDefault(); pickType(r.dataset.type, drop); Sound.play('click'); return true; };
+      typesEl.addEventListener('click', (e) => { if (e.target.closest('[data-x]')) { typesOpen(false); return; } pick(e, e.shiftKey); });
+      typesEl.addEventListener('contextmenu', (e) => { e.preventDefault(); pick(e, true); });
+      document.body.append(typesEl);
+    }
+    typesSig = ''; typesEl.hidden = false; typesFill();
+  }
+  function typesFill() {
+    if (!typesEl || typesEl.hidden) return;
+    const sel = G && !G.over ? G.selection.filter((e) => e.alive) : [];
+    const types = new Map(); for (const e of sel) { const t = types.get(e.type) || { type: e.type, faction: e.faction, n: 0, hp: 0, vets: 0 }; t.n++; t.hp += e.hp / e.maxHp; if (e.rank) t.vets++; types.set(e.type, t); }
+    if (types.size < 2) { typesOpen(false); return; }
+    const list = [...types.values()].sort((a, b) => b.n - a.n), v = G.teams[G.me] && G.teams[G.me].variant;
+    const sig = list.map((t) => t.type + t.n + Math.round(t.hp / t.n * 20) + t.vets).join();
+    if (sig === typesSig) return;
+    typesSig = sig;
+    typesEl.dataset.faction = G.teams[G.me] ? G.teams[G.me].faction : '';
+    typesEl.innerHTML = `<p class="ct-head"><b>${sel.length} units · ${list.length} types</b><small>Click: only these · Right-click: drop</small><button type="button" data-x aria-label="Close">✕</button></p><div class="ct-list">`
+      + list.map((t) => { const h = t.hp / t.n; return `<button type="button" class="ct-row" data-type="${t.type}"><img src="${tabCameoURL(t.type, t.faction, v)}" alt=""><span>${esc2(nameOf(t.type, t.faction))}${t.vets ? `<small>${t.vets} veteran${t.vets > 1 ? 's' : ''}</small>` : ''}</span><b>×${t.n}</b><i style="--p:${h.toFixed(3)}" data-state="${h > 0.5 ? 'ok' : h > 0.25 ? 'warn' : 'low'}"></i></button>`; }).join('') + '</div>';
+  }
   function updateCmdStrip() {
     if (!cmdEl) cmdInit();
     const sel = G && !G.over ? G.selection.filter((e) => e.alive) : [];
-    if (!sel.length || G.spectate || (typeof Replay === 'object' && Replay.playing)) { if (!cmdEl.hidden) { cmdEl.hidden = true; document.body.classList.remove('cs-on'); } cmdSig = ''; return; }
+    if (typesEl && !typesEl.hidden) typesFill();
+    if (!sel.length || G.spectate || (typeof Replay === 'object' && Replay.playing)) { if (!cmdEl.hidden) { cmdEl.hidden = true; document.body.classList.remove('cs-on'); } cmdSig = ''; typesOpen(false); return; }
     if (cmdEl.hidden) { cmdEl.hidden = false; document.body.classList.add('cs-on'); }
+    // At most 10 full refreshes a second while the selection stays the same (health, production and kills change slowly);
+    // a new selection, an order from the strip (cmdSig cleared) or an aim mode refreshes at once.
+    const now = performance.now(), selKey = sel.length + ':' + (sel[0] && sel[0].id) + ':' + (sel[sel.length - 1] && sel[sel.length - 1].id) + ':' + !!aimSpan + !!aimDrop;
+    if (cmdSig && selKey === cmdKey && now - cmdT < 100) return;
+    cmdKey = selKey; cmdT = now;
     cmdEl.dataset.faction = G.teams[G.me] ? G.teams[G.me].faction : '';
     const one = sel.length === 1 ? sel[0] : null, own = sel.filter((e) => e.team === G.me);
     const bld = one && one.kind === 'bld' ? one : null, mine = !!own.length;
@@ -4036,7 +4157,7 @@ function draw() {
     const types = new Map(); for (const e of sel) { const t = types.get(e.type) || { type: e.type, faction: e.faction, n: 0, hp: 0, kind: e.kind }; t.n++; t.hp += e.hp / e.maxHp; types.set(e.type, t); }
     const name = one ? (one.kind === 'bld' ? nameOf(one.type, one.faction) : one.def.name) : `${sel.length} selected`;
     let sub = '';
-    if (one && one.kind === 'unit') sub = (one.rank ? VET.names[one.rank] || `Rank ${one.rank}` : '') + (one.def.carry ? `${one.rank ? ' · ' : ''}${(one.cargo || []).length}/${one.def.carry} aboard` : '');
+    if (one && one.kind === 'unit') sub = one.rank ? VET.names[one.rank] || `Rank ${one.rank}` : (typeof gainsRank === 'function' && gainsRank(one) ? 'Recruit' : '');
     else if (!one) { const vets = sel.filter((e) => e.rank).length; sub = `${types.size} type${types.size > 1 ? 's' : ''}` + (vets ? ` · ${vets} veteran${vets > 1 ? 's' : ''}` : '') + (sel.some((e) => e.team !== G.me) ? ' · not yours' : ''); }
     if (one && one.team !== G.me) sub = (sub ? sub + ' · ' : '') + (alliedSides(one.team, G.me) ? 'Ally' : 'Enemy');
     // production in a selected structure of yours: what it makes now and its progress
@@ -4046,10 +4167,10 @@ function draw() {
       if (bld.type === 'cy') { const q = T.queues.structure || T.queues.defense; if (q) prod = { type: q.type, p: q.progress, n: 1, ready: q.ready }; }
       else for (const cat of ['infantry', 'vehicle', 'heli', 'jet', 'naval']) {
         const list = T.queues[cat] || []; const it = list.length ? activeItem(T, cat) : null;
-        if (it && UNIT_DEFS[it.type] && UNIT_DEFS[it.type].producer === bld.type && activeProducer(bld) === bld) { prod = { type: it.type, p: it.progress, n: list.length }; break; }
+        if (it && UNIT_DEFS[it.type] && UNIT_DEFS[it.type].producer === bld.type && activeProducer(bld) === bld) { prod = { type: it.type, p: it.progress, n: list.length, queue: list, hold: !!(it.held || it.stalled) }; break; }
       }
       const r = typeof labIn === 'function' && hasLab(T, bld.type) ? labIn(T, bld) : null;
-      if (r && !prod) prod = { research: true, p: r.progress, name: r.name || 'Research' };
+      if (r) prod = prod || { research: true, p: r.progress || 0 };
     }
     // the commands: units (one fixed set, greyed when it does not apply) or a structure's
     let cmds = '', right = '';
@@ -4080,6 +4201,10 @@ function draw() {
       const list = [...types.values()].sort((a, b) => b.n - a.n);
       mid = list.map((t) => { const h = t.hp / t.n; return `<button type="button" class="cs-type" data-type="${t.type}" data-tip="${esc2(`${nameOf(t.type, t.faction)} × ${t.n}: click for only these, right-click or Shift+click to drop them`)}">`
         + `<img src="${tabCameoURL(t.type, t.faction, G.teams[G.me] && G.teams[G.me].variant)}" alt=""><b>×${t.n}</b><i style="--p:${h.toFixed(3)}" data-state="${h > 0.5 ? 'ok' : h > 0.25 ? 'warn' : 'low'}"></i></button>`; }).join('');
+    } else if (bld && bld.team === G.me) {
+      mid = bldCard(bld, prod);
+    } else if (one && one.kind === 'unit') {
+      mid = unitCard(one);
     } else if (prod) {
       mid = prod.research ? `<div class="cs-prod"><span>${esc2(prod.name)}</span><i style="--p:${prod.p.toFixed(3)}"></i><em>${Math.floor(prod.p * 100)}%</em></div>`
         : `<div class="cs-prod"><img src="${tabCameoURL(prod.type, G.teams[G.me].faction, G.teams[G.me].variant)}" alt=""><span>${esc2(nameOf(prod.type, G.teams[G.me].faction))}${prod.n > 1 ? ` <small>+${prod.n - 1} queued</small>` : ''}</span><i style="--p:${prod.p.toFixed(3)}"></i><em>${prod.ready ? 'READY' : Math.floor(prod.p * 100) + '%'}</em></div>`;
@@ -4091,13 +4216,13 @@ function draw() {
       const w = one.def.weapon; mid = `<div class="cs-stats"><span>Range <b>${Math.round(w.range / CELL * 10) / 10}</b></span><span>Damage <b>${w.dmg}</b></span><span>Armour <b>${one.def.armor || '-'}</b></span></div>`;
     }
     const all = cmds + right;
-    const sig = [name, sub, Math.round(hp * 100), one ? one.type : '', [...types.values()].map((t) => t.type + t.n + Math.round(t.hp / t.n * 20)).join(), all.length, all.split('aria-pressed').length, all.split('disabled').length, all.split('cs-part').length, mid.length, prod ? Math.floor(prod.p * 100) : '', bld ? Math.floor(bld.buildT * 100) : '', !!aimSpan, !!aimDrop].join('|');
+    const sig = [name, sub, Math.round(hp * 100), one ? one.type : '', [...types.values()].map((t) => t.type + t.n + Math.round(t.hp / t.n * 20)).join(), all.length, all.split('aria-pressed').length, all.split('disabled').length, all.split('cs-part').length, mid, prod ? Math.floor(prod.p * 100) : '', bld ? Math.floor(bld.buildT * 100) : '', !!aimSpan, !!aimDrop].join('|');
     if (sig === cmdSig) return;
     cmdSig = sig;
     const pic = cmdEl.querySelector('.cs-pic'), src = tabCameoURL(lead.type, lead.faction, G.teams[G.me] && G.teams[G.me].variant);
     if (pic.getAttribute('src') !== src) pic.src = src;
     cmdEl.querySelector('.cs-name').textContent = name;
-    cmdEl.querySelector('.cs-sub').textContent = sub;
+    cmdEl.querySelector('.cs-sub').innerHTML = (one && one.kind === 'unit' ? insignia(one.rank || 0) : '') + esc2(sub);
     const hpEl = cmdEl.querySelector('.cs-hp'); hpEl.style.setProperty('--p', Math.max(0, hp).toFixed(3)); hpEl.dataset.state = hp > 0.5 ? 'ok' : hp > 0.25 ? 'warn' : 'low';
     hpEl.querySelector('em').textContent = one ? `${Math.ceil(one.hp)} / ${one.maxHp}` : `${Math.round(hp * 100)}%`;
     const midEl = cmdEl.querySelector('.cs-mid');
@@ -4112,10 +4237,10 @@ function draw() {
       while (tiles.length > 1 && midEl.scrollWidth > midEl.clientWidth + 1) { const t = tiles.pop(); hid.unshift(t); t.remove(); }
       const n = hid.reduce((a, t) => a + (+t.querySelector('b').textContent.slice(1) || 0), 0);
       more.innerHTML = `<b>+${hid.length}</b><small>${n} units</small>`;
-      more.dataset.types = hid.map((t) => t.dataset.type).join(',');
-      more.dataset.tip = `${hid.length} more types, ${n} units: ` + hid.map((t) => t.dataset.tip.split(' × ')[0]).join(', ') + ' (click: select only these)';
+      more.dataset.more = '1'; more.setAttribute('aria-expanded', String(!!typesEl && !typesEl.hidden));
+      more.dataset.tip = `${hid.length} more types, ${n} units: click for the whole list`;
     }
-    cmdEl.classList.toggle('cs-bld', !!bld);
+    cmdEl.classList.toggle('cs-bld', !!bld); cmdEl.classList.toggle('cs-one', !!one && !bld);
   }
   // The PC HUD's sidebar head (HUD2): credits and the battle clock on top, Menu and Objectives, then the General Rank plate
   // with its XP bar, all above the radar. The top strip is emptied (style.css body.hud2 hides it) so the battlefield runs to
@@ -4989,8 +5114,8 @@ function draw() {
     }
     const d1 = performance.now();
     if (!still) {   // (hidden under the menu: the sidebar and radar wait until it closes)
-      guard('sidebar', () => updateSidebar(1 / 60));
-      guard('radar', () => drawRadar(1 / 60));
+      guard('sidebar', () => { const t0 = performance.now(); updateSidebar(1 / 60); const d = performance.now() - t0; hudCost.n++; hudCost.ms += d; if (d > hudCost.max) hudCost.max = d; });   // (hudCost: the HUD's script time, pc-hud-review.js cost)
+      guard('radar', () => { const t0 = performance.now(); drawRadar(1 / 60); hudCost.radar = (hudCost.radar || 0) + performance.now() - t0; });
     }
     guard('chat', Chat.tick);
     if (!isTouch) guard('cursor', hoverCursor);
@@ -5097,7 +5222,7 @@ function draw() {
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
   const diagStart = (map, seed, sides) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, sides || [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { set mapId(v) { mapId = v; }, get areaSaid() { return areaSaid; }, gestureType: () => (gesture ? gesture.type : null), aimArmed: () => aimArmed(), get mouseScheme() { return mouseScheme; }, get radarAim() { return radarAim; }, forceRes: (k) => { dprStep = k; layout(); }, radarBox: () => radarBox(), radarBS: () => radarBS(), radarPt: (x, y) => radarPt(x, y, radar.width, radar.height), w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, get dpr() { return DPR; }, holdRes: (on) => { on = !!on; if (on === resHeld) return; autoT0 = 0; if (typeof GLR === 'object' && GLR) { if (on) { resLite = GLR.lite; GLR.lite = false; GLR.held = true; } else { GLR.held = false; GLR.lite = resLite; } } if (on) { resPrev = dprStep; resHeld = true; if (dprStep !== 0) { dprStep = 0; layout(); } } else { resHeld = false; if (dprStep !== resPrev) { dprStep = resPrev; layout(); } } }, get resHeld() { return resHeld; }, get field() { return { W, H }; }, zoom: { oldMin: () => zMinOld(), min: () => zMin(), start: () => wideStart(), wide: () => wideOn(), get pref() { return wideView; } }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
+  window.__ps = { set mapId(v) { mapId = v; }, get areaSaid() { return areaSaid; }, gestureType: () => (gesture ? gesture.type : null), aimArmed: () => aimArmed(), get mouseScheme() { return mouseScheme; }, get radarAim() { return radarAim; }, forceRes: (k) => { dprStep = k; layout(); }, radarBox: () => radarBox(), radarBS: () => radarBS(), radarPt: (x, y) => radarPt(x, y, radar.width, radar.height), w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, get dpr() { return DPR; }, holdRes: (on) => { on = !!on; if (on === resHeld) return; autoT0 = 0; if (typeof GLR === 'object' && GLR) { if (on) { resLite = GLR.lite; GLR.lite = false; GLR.held = true; } else { GLR.held = false; GLR.lite = resLite; } } if (on) { resPrev = dprStep; resHeld = true; if (dprStep !== 0) { dprStep = 0; layout(); } } else { resHeld = false; if (dprStep !== resPrev) { dprStep = resPrev; layout(); } } }, get resHeld() { return resHeld; }, get field() { return { W, H }; }, zoom: { oldMin: () => zMinOld(), min: () => zMin(), start: () => wideStart(), wide: () => wideOn(), get pref() { return wideView; } }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices(), hudCost, radarNow: () => { radarT = 0; drawRadar(0); } };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have

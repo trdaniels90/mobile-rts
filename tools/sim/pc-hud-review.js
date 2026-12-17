@@ -29,7 +29,7 @@ function setup(arg) {
   team.credits = 30000;
   let cy = buildingsOf(G.me).find((e) => e.type === 'cy');
   if (!cy) { const m = G.entities.find((e) => e.team === G.me && e.alive && e.def && e.def.deploys === 'cy'); m.alive = false; cy = addBuilding('cy', team, Math.floor(m.x / CELL) - 1, Math.floor(m.y / CELL) - 1); cy.buildT = 1; }
-  const plan = ['power', 'power', 'power', 'barracks', 'refinery', 'factory', 'dome', 'helipad', 'tech'];
+  const plan = ['power', 'power', 'power', 'barracks', 'refinery', 'factory', 'dome', 'helipad', 'tech', 'ops'];
   for (const t of plan) {
     if (!BUILD_DEFS[t] || (BUILD_DEFS[t].factions || []).length && !BUILD_DEFS[t].factions.includes(team.faction)) continue;
     const at = __ps.aiFindSpot(team, t); if (!at) continue; const e = addBuilding(t, team, at.cx, at.cy); if (e) e.buildT = 1; }
@@ -42,13 +42,21 @@ function setup(arg) {
   const large = spawn(team, big, cy.x - 380, cy.y + 220, 14);
   for (const u of large) u.rank = (u.id % 7 === 0) ? 2 : (u.id % 5 === 0) ? 1 : 0;
   if (noPower(team) && UNIT_DEFS.rtruck) addUnit('rtruck', team, cy.x - 90, cy.y + 90);   // (the Rebels' radar)
-  const one = mixed.find((u) => u.cls === 'veh') || mixed[0]; one.rank = 2;
+  // round 3's single units: a veteran tank with a combat record, a soldier, an artillery piece; research done for the tank
+  const TANK = { allies: 'mtank', soviets: 'htank', rebels: 'scrapjaw' }[team.faction], ARTY = { allies: 'arty', soviets: 'rbat', rebels: 'mortar' }[team.faction];
+  const INF = { allies: 'rifle', soviets: 'rifle', rebels: 'militia' }[team.faction];
+  const one = addUnit(TANK, team, cy.x + 120, cy.y - 70); one.rank = 2; one.kills = 7; one.killWorth = Math.round(VET.at[1] * one.def.cost + 0.45 * (VET.at[2] - VET.at[1]) * one.def.cost); one.hp = one.maxHp * 0.72;
+  const inf1 = addUnit(INF, team, cy.x + 150, cy.y - 60); inf1.rank = 1; inf1.kills = 3; inf1.killWorth = Math.round(VET.at[0] * inf1.def.cost * 1.3);
+  const arty1 = addUnit(ARTY, team, cy.x + 90, cy.y - 90); arty1.kills = 2; arty1.killWorth = Math.round(arty1.def.cost * 0.8);
+  const UP = { allies: 'hulls', soviets: 'plating', rebels: 'workshop' }[team.faction]; if (UPGRADES[UP]) { team.upgrades = team.upgrades || {}; team.upgrades[UP] = true; }
+  const RES = { allies: 'optics', soviets: 'reserve', rebels: 'fieldoptics' }[team.faction], bar = buildingsOf(G.me).find((e) => e.type === 'barracks');
+  if (bar && UPGRADES[RES] && typeof startResearch === 'function') { try { startResearch(team, RES, bar); const L = labsOf(team)[bar.id]; if (L) L.progress = 0.38; } catch (e) {} }
   if (veh[0]) { __ps.startProduction(team, veh[0]); __ps.startProduction(team, veh[0]); if (team.queues.vehicle && team.queues.vehicle[0]) team.queues.vehicle[0].progress = 0.45; }
   if (inf[0]) { __ps.startProduction(team, inf[0]); if (team.queues.infantry && team.queues.infantry[0]) team.queues.infantry[0].progress = 0.7; }
   for (const f of G.fog) if (f && f.fill) f.fill(1); G.shroudDirty = true;
   for (const t of G.teams) { t.isAI = false; t.auto = false; }
   G.paused = false;
-  window.__R = { mixed, large, one, cy, team, foeT, avail, spawn,
+  window.__R = { mixed, large, one, inf1, arty1, cy, team, foeT, avail, spawn,
     cam(x, y, z) { if (z) __ps.cam.z = z; __ps.centerOn(x, y); },
     sel(list) { G.selection = list.filter((e) => e.alive); },
   };
@@ -102,6 +110,11 @@ let base;
       await p.evaluate(() => { __ps.setTab('vehicles'); });
       await shot('bld', zk, () => { const f = buildingsOf(G.me).find((e) => e.type === 'factory'); __R.cam(f.x, f.y + 60); __R.sel([f]); });
       await shot('unit', zk, () => { __R.cam(__R.one.x, __R.one.y); __R.sel([__R.one]); });
+      if (zk === 'n') {
+        await shot('inf', zk, () => { __R.cam(__R.inf1.x, __R.inf1.y); __R.sel([__R.inf1]); });
+        await shot('arty', zk, () => { __R.cam(__R.arty1.x, __R.arty1.y); __R.sel([__R.arty1]); });
+        await shot('research', zk, () => { const f = buildingsOf(G.me).find((e) => e.type === 'barracks'); __R.cam(f.x, f.y + 60); __R.sel([f]); });
+      }
       await shot('mixed', zk, () => { __R.cam(__R.mixed[0].x + 60, __R.mixed[0].y + 40); __R.sel(__R.mixed); });
       await shot('large', zk, () => { const u = __R.large[Math.floor(__R.large.length / 2)]; __R.cam(u.x, u.y); __R.sel(__R.large); });
       if (zk === 'n') {
@@ -141,7 +154,7 @@ let base;
     const { w, h, dpr } = sizes[0];
     const { ctx, p } = await open(b, w, h, dpr, fac, query);
     const stage = async (name, fn) => {
-      await p.evaluate(fn); await p.waitForTimeout(1200);
+      await p.evaluate(fn); await p.waitForTimeout(600); await p.evaluate(() => __ps.radarNow()); await p.waitForTimeout(100);
       const r = await p.evaluate(() => { const b = document.querySelector('#sidebar .sb-radar').getBoundingClientRect(); return { x: b.x - 4, y: b.y - 4, width: b.width + 8, height: b.height + 8 }; });
       await p.screenshot({ path: `${out}/radar-${fac}-${name}.png`, clip: r });
     };
@@ -167,6 +180,8 @@ let base;
         __R.spawn(tm, __R.avail(tm, 'inf').slice(0, 2).map((t) => [t, 10]).concat(__R.avail(tm, 'veh').slice(0, 2).map((t) => [t, 6])), x * M, y * M, 8);
       G.shroudDirty = true; __R.cam(M * 0.45, M * 0.55);
     });
+    // alerts: a base and a force under attack (G.alertLog, as notify fills it): the radar's pings
+    await stage('alerts', () => { const M = MAP * CELL; G.alertLog = [{ x: __R.cy.x, y: __R.cy.y, t: G.t - 0.5, msg: 'Our base is under attack' }, { x: M * 0.5, y: M * 0.5, t: G.t - 0.3, msg: 'Unit lost' }]; });
     await ctx.close();
   }
 
@@ -203,12 +218,93 @@ let base;
     for (let i = 0; i < 24; i++) { await p.evaluate(() => { __ps.cam.x += 9; __ps.cam.y += 3; }); await p.waitForTimeout(60); }
     await p.evaluate(() => { const f = buildingsOf(G.me).find((e) => e.type === 'factory'); __R.cam(f.x, f.y + 60); __R.sel([f]); }); await p.waitForTimeout(1200);
     await glide(await at('#cmdStrip [data-act="rally"]'));
+    for (let i = 0; i < 2; i++) { const c = await at('#tabGrid .cameo:not(.dim)'); if (c) { await glide(c); await p.mouse.click(c[0], c[1]); await p.waitForTimeout(500); } }
+    await p.evaluate(() => { __R.sel([__R.one]); __R.cam(__R.one.x, __R.one.y); }); await p.waitForTimeout(1500);
+    await glide(await at('#cmdStrip .cc-k')); await glide(await at('#cmdStrip .cc-xp'));
+    await p.evaluate(() => { const f = __R.foeT, e = __R.spawn(f, __R.avail(f, 'veh').slice(0, 2).map((t) => [t, 4]), __R.mixed[0].x + 240, __R.mixed[0].y - 30, 4); __R.sel(__R.mixed.concat([__R.one])); __R.cam(__R.mixed[0].x + 120, __R.mixed[0].y); });
+    await p.waitForTimeout(500); const hb = await at('#cmdStrip [data-act="hunt"]'); if (hb) { await glide(hb); await p.mouse.click(hb[0], hb[1]); }
+    await p.waitForTimeout(3500);
     await glide(await at('#objBtn')); const ob = await at('#objBtn'); await p.mouse.click(ob[0], ob[1]); await p.waitForTimeout(1500); await p.mouse.click(ob[0], ob[1]);
     await glide(await at('#radar')); const rd = await at('#radar'); await p.mouse.click(rd[0] + 20, rd[1] - 8); await p.waitForTimeout(1200);
     await ctx.close();
     const f = fs.readdirSync(vdir).find((n) => n.endsWith('.webm')); console.log('clip', fac, zk, path.join(vdir, f));
   }
 
+  // input: the HUD must not take battlefield input it should not, nor drop any it should (round 3, item 9)
+  if (mode === 'input') for (const { w, h, dpr } of sizes) {
+    const { ctx, p, errs } = await open(b, w, h, dpr, factions[0], query);
+    const res = [], ok = (name, pass, note) => res.push(`${pass ? 'PASS' : 'FAIL'}  ${name}${note ? ': ' + note : ''}`);
+    const geo = () => p.evaluate(() => { const s = document.getElementById('cmdStrip'), sb = document.getElementById('sidebar').getBoundingClientRect(), sr = s && !s.hidden ? s.getBoundingClientRect() : null; return { stripTop: sr ? sr.top : innerHeight, sideLeft: sb.left, cam: { x: __ps.cam.x, y: __ps.cam.y } }; });
+    const w2s = (ex) => p.evaluate((sel) => { const u = eval(sel); const q = __ps.w2s(u.x, u.y), r = document.getElementById('game').getBoundingClientRect(); return [q.x + r.left, q.y + r.top]; }, ex);
+    await p.evaluate(() => { __ps.cam.z = __ps.zoom.start(); const u = __R.mixed[0]; __R.cam(u.x, u.y); __R.sel([]); }); await p.waitForTimeout(600);
+    // 1. a drag from the battlefield ending over the strip: selects what the box covers, nothing in the strip is pressed
+    let g = await geo();
+    const box = await p.evaluate(() => { const r = document.getElementById('game').getBoundingClientRect(); const pts = __R.mixed.map((u) => { const q = __ps.w2s(u.x, u.y); return [q.x + r.left, q.y + r.top]; }); return [Math.min(...pts.map((q) => q[0])) - 30, Math.min(...pts.map((q) => q[1])) - 30]; });
+    await p.mouse.move(box[0], box[1]); await p.mouse.down(); await p.mouse.move(box[0] + 300, h - 20, { steps: 15 }); await p.waitForTimeout(150); await p.mouse.up(); await p.waitForTimeout(500);
+    let st = await p.evaluate(() => ({ n: G.selection.length, stance: G.selection.filter((u) => u.kind === 'unit').map((u) => stanceOf(u)).join() }));
+    ok('drag from battlefield to over the strip selects', st.n > 0, `${st.n} selected`);
+    // 2. a right-click order just above the strip moves; a right-click on the strip itself orders nothing
+    g = await geo();
+    const before = await p.evaluate(() => G.selection.map((u) => (u.dest ? Math.round(u.dest.x) : 'none')).join());
+    await p.mouse.click(w * 0.3, g.stripTop + 20, { button: 'right' }); await p.waitForTimeout(300);
+    const onStrip = await p.evaluate(() => G.selection.map((u) => (u.dest ? Math.round(u.dest.x) : 'none')).join());
+    ok('right-click on the strip gives no order', before === onStrip);
+    await p.mouse.click(w * 0.3, g.stripTop - 12, { button: 'right' }); await p.waitForTimeout(400);
+    const moved = await p.evaluate(() => G.selection.filter((u) => u.dest || u.path).length);
+    ok('right-click just above the strip orders a move', moved > 0, `${moved} moving`);
+    // 3. a left click on a strip button does not also reach the battlefield (selection kept, stance changed)
+    const ag = await p.$('#cmdStrip [data-act="st_aggressive"]'); const nSel = (await p.evaluate(() => G.selection.length));
+    if (ag) await ag.click(); await p.waitForTimeout(300);
+    st = await p.evaluate(() => ({ n: G.selection.length, s: [...new Set(G.selection.filter((u) => u.kind === 'unit').map((u) => stanceOf(u)))].join() }));
+    ok('stance button sets the stance and keeps the selection', st.n === nSel && st.s === 'aggressive', `${st.n} kept, stance ${st.s}`);
+    for (const a of ['stop', 'hunt']) { const bt = await p.$(`#cmdStrip [data-act="${a}"]:not([disabled])`); if (bt) { await bt.click(); await p.waitForTimeout(200); } }
+    const hunt = await p.evaluate(() => G.selection.filter((u) => u.order && /hunt|attack/.test(u.order.type)).length);
+    ok('Stop then Attack from the strip order the selection', hunt > 0, `${hunt} attacking`);
+    // 4. placement: the ghost over the strip does not place; a click on open ground does
+    await p.evaluate(() => { __R.sel([]); __ps.setTab('build'); const t = __R.team; __ps.startProduction(t, 'power'); const q = t.queues.structure; if (q) { q.progress = 1; q.ready = true; } __R.cam(__R.cy.x, __R.cy.y + 200); });
+    await p.waitForTimeout(500); const card = await p.$('#tabGrid .cameo.ready'); if (card) await card.click(); await p.waitForTimeout(300);
+    const nPow = () => p.evaluate(() => buildingsOf(G.me).filter((e) => e.type === 'power').length);
+    const p0 = await nPow();
+    await p.mouse.click(g.sideLeft + 20, h * 0.5); await p.waitForTimeout(300);
+    ok('placement: a click on the sidebar does not place', (await nPow()) === p0);
+    // 5. edge scrolling over the strip's edge (bottom) and the sidebar's (right), and WASD
+    await p.keyboard.press('Escape'); await p.evaluate(() => { __R.sel(__R.mixed); __R.cam(__R.cy.x, __R.cy.y); }); await p.waitForTimeout(400);
+    for (const [name, x, y] of [['bottom edge, over the strip', w * 0.4, h - 1], ['right edge, over the sidebar', w - 1, h * 0.4]]) {
+      g = await geo(); await p.mouse.move(x, y); await p.waitForTimeout(900); const g2 = await geo();
+      ok('edge scroll at the ' + name, Math.hypot(g2.cam.x - g.cam.x, g2.cam.y - g.cam.y) > 5, `moved ${Math.round(Math.hypot(g2.cam.x - g.cam.x, g2.cam.y - g.cam.y))} px`);
+      await p.mouse.move(w * 0.4, h * 0.4); await p.waitForTimeout(200);
+    }
+    for (const k of ['w', 'd']) { g = await geo(); await p.keyboard.down(k); await p.waitForTimeout(600); await p.keyboard.up(k); const g2 = await geo(); ok(`key ${k.toUpperCase()} scrolls`, Math.hypot(g2.cam.x - g.cam.x, g2.cam.y - g.cam.y) > 5, `moved ${Math.round(Math.hypot(g2.cam.x - g.cam.x, g2.cam.y - g.cam.y))} px`); }
+    // 6. radar navigation: a click on the radar moves the camera
+    g = await geo(); const rb = await (await p.$('#radar')).boundingBox(); await p.mouse.click(rb.x + rb.width * 0.7, rb.y + rb.height * 0.5); await p.waitForTimeout(400); const g3 = await geo();
+    ok('radar click moves the camera', Math.hypot(g3.cam.x - g.cam.x, g3.cam.y - g.cam.y) > 20);
+    // 7. rapid switching: 60 changes of selection, a frame apart; the strip follows the last one
+    const sw = await p.evaluate(() => new Promise((res) => { const sets = [[__R.one], __R.mixed, [buildingsOf(G.me).find((e) => e.type === 'factory')], __R.large, [__R.inf1]]; let i = 0; const f = () => { __R.sel(sets[i % sets.length]); if (++i < 60) requestAnimationFrame(f); else setTimeout(() => res(document.querySelector('#cmdStrip .cs-name').textContent), 2500); }; f(); }));
+    ok('rapid selection changes: the strip ends on the last selection', /Rifle|Militia|Infantry/.test(sw) || sw.includes(await p.evaluate(() => __R.inf1.def.name)), sw);
+    // 8. a large army by box: every unit in the box
+    await p.evaluate(() => { const u = __R.large[Math.floor(__R.large.length / 2)]; __ps.cam.z = __ps.zoom.min(); __R.cam(u.x, u.y); __R.sel([]); }); await p.waitForTimeout(600);
+    const lb = await p.evaluate(() => { const r = document.getElementById('game').getBoundingClientRect(); const pts = __R.large.map((u) => { const q = __ps.w2s(u.x, u.y); return [q.x + r.left, q.y + r.top]; }); return [Math.min(...pts.map((q) => q[0])) - 20, Math.min(...pts.map((q) => q[1])) - 20, Math.max(...pts.map((q) => q[0])) + 20, Math.max(...pts.map((q) => q[1])) + 20]; });
+    await p.mouse.move(lb[0], lb[1]); await p.mouse.down(); await p.mouse.move(lb[2], lb[3], { steps: 12 }); await p.mouse.up(); await p.waitForTimeout(500);
+    const big = await p.evaluate(() => ({ n: G.selection.filter((u) => __R.large.includes(u)).length, of: __R.large.filter((u) => u.alive).length }));
+    ok('box-select of the large army', big.n >= big.of * 0.95, `${big.n} of ${big.of}`);
+    const more = await p.$('#cmdStrip .cs-more'); if (more) { await more.click(); await p.waitForTimeout(300); }
+    const rows = await p.$$('#csTypes .ct-row'); ok('the +N tile opens the type list', rows.length > 6, `${rows.length} types listed`);
+    if (rows.length) { await rows[rows.length - 1].click({ button: 'right' }); await p.waitForTimeout(300); }
+    const after = await p.evaluate(() => new Set(G.selection.map((u) => u.type)).size); ok('right-click in the list drops that type', after === rows.length - 1, `${after} types left`);
+    console.log(`input ${w}x${h}@${dpr}\n  ` + res.join('\n  ') + '\n  errors: ' + (errs.length ? errs.slice(0, 3) : 'none'));
+    await ctx.close();
+  }
+
+  // edge: the land past the map at the wide view's widest, as it is and with ?edge=dark|clamp|both (round 3, item 10)
+  if (mode === 'edge') for (const e of ['', 'edge=dark', 'edge=clamp', 'edge=both']) {
+    const { w, h, dpr } = sizes[0];
+    const { ctx, p } = await open(b, w, h, dpr, factions[0], [query, e].filter(Boolean).join('&'));
+    await p.evaluate(() => { __ps.cam.z = __ps.zoom.min(); __R.sel([]); __R.cam(__R.cy.x - 600, __R.cy.y + 400); __ps.layout(); }); await p.waitForTimeout(1500);
+    await p.screenshot({ path: `${out}/edge-${e ? e.slice(5) : 'now'}.png` });
+    const c = await p.evaluate(() => { const g = __ps.cam, f = __ps.field; return { z: +g.z.toFixed(3), x: Math.round(g.x), y: Math.round(g.y) }; });
+    console.log('edge', e || 'now', JSON.stringify(c));
+    await ctx.close();
+  }
   if (mode === 'cost') for (const q of ['', 'hud=old']) {
     const { w, h, dpr } = sizes[0];
     const { ctx, p } = await open(b, w, h, dpr, factions[0], q);
@@ -216,8 +312,8 @@ let base;
       __R.sel(__R.large); const f = __R.foeT; __R.spawn(f, __R.avail(f, 'veh').slice(0, 3).map((t) => [t, 12]), __R.large[0].x + 300, __R.large[0].y, 8);
       const u = __R.large[40]; __R.cam(u.x, u.y); __ps.commandMove(__R.large, u.x + 260, u.y);
       let muts = 0; const mo = new MutationObserver((l) => { muts += l.length; }); mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
-      const ft = []; let last = performance.now(), n = 0;
-      const step = (t) => { ft.push(t - last); last = t; if (++n < 300) requestAnimationFrame(step); else { mo.disconnect(); ft.sort((a, b) => a - b); res({ frames: n, muts, mutsPerFrame: +(muts / n).toFixed(2), medianMs: +ft[n >> 1].toFixed(1), p95Ms: +ft[Math.floor(n * 0.95)].toFixed(1) }); } };
+      const ft = []; let last = performance.now(), n = 0; const hc = __ps.hudCost; hc.n = 0; hc.ms = 0; hc.max = 0; hc.radar = 0;
+      const step = (t) => { ft.push(t - last); last = t; if (++n < 120) requestAnimationFrame(step); else { mo.disconnect(); ft.sort((a, b) => a - b); res({ frames: n, muts, mutsPerFrame: +(muts / n).toFixed(2), medianMs: +ft[n >> 1].toFixed(1), p95Ms: +ft[Math.floor(n * 0.95)].toFixed(1), hudTicks: hc.n, hudMsPerTick: +(hc.ms / Math.max(1, hc.n)).toFixed(3), hudMaxMs: +hc.max.toFixed(2), radarMsPerTick: +((hc.radar || 0) / Math.max(1, hc.n)).toFixed(3) }); } };
       requestAnimationFrame(step);
     }));
     console.log('cost', q || 'hud2', JSON.stringify(r));
