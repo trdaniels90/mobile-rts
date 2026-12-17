@@ -6877,6 +6877,21 @@ late battle of the zoom test, now repeatable to the bit.
   over, the run's spread 62.6 to 65.5). So `shr` gives the gain (-0.6 to -0.75 ms of drawing at 25% and 35%); `kres` none
   (gRes 0.92 with it, 0.88 without: reading the place back costs as much as finding it). Heap 170 to 540 MB, no growth;
   allocation 65 to 73 MB/s. `kres` turned off by default (Taylor's pick; code kept), `shr` stays.
+- **Round 8 (2026-12-17, after Taylor's round 7 run; `kres` off by default, Taylor's pick).** Probes at z 1.60 (software): of
+  ~11,200 quads a frame, ~1,550 were the fog (one per 32 px chunk, all of them kept), and the hand-over wrote 36 floats a quad.
+  - `shrm` (ui.js `shroudKept`): along each row of a block, chunks with the same plane (equal `hillFit` Lx, Ly, F0: set() gives
+    the same transform, no overlap between them) are one quad of the fog picture over their joined rectangle: the same mapping,
+    so the same pixels; a chunk explored all round ends a run. And each block's key is its own explored cells, a cell's margin
+    round it (count and a hash of the explored cells), not the whole map's `shroudCanvas._ver`: a cell explored anywhere had
+    made every block record again, most frames in a big battle (found when the first try of `shrm` read slower in software).
+    11,188 to 10,319 quads.
+  - `inst` (gl.js `drawQuadsI`, program `P2i`, `useP2`): each quad one instance of 17 floats (corners, picture corners, depth,
+    alpha, colour), the corner picked by a static attribute `aK`, indices 0 1 2, 1 3 2 (the same triangles); runs as before,
+    each drawn with `drawElementsInstanced` after pointing the instance attributes at its first quad (or the base-instance
+    extension where there is one: not in SwiftShader); divisors put back to 0 after.
+  Parts (software, 32 frames each): `shrm` -1.8 ms drawing (gRes -0.39, gFill -0.21); `shrm` and `inst` together -0.56 (gFill
+  +0.24: `inst` no better in software, where instancing is emulated). `ab --moments 4`: `shrm,inst` 34 to 59 px beyond the
+  noise, `shrm` alone 21 to 103 (a flame; 8 px of fog edge at one spot).
 ## Black box false crashes; a tester's iPhone crash (2026-12-16, not released, reporting only, both modes)
 Owner: a player said the game crashed several times on their phone. Supabase `matches`, last 30 days: most `stats.crash` rows
 were false. The black box (report.js `saveCrumb`) stopped writing when a match ended, leaving `open: true` from a second

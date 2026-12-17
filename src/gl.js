@@ -1177,6 +1177,14 @@ void main() { ivec2 p = ivec2(gl_FragCoord.xy); vec4 b = texelFetch(uB, p + uOff
   const VS2 = `#version 300 es
 in vec2 aP; in vec2 aUV; in float aD; in float aA; in vec3 aC; uniform vec2 uSize; out vec2 vUV; out float vA; out vec3 vC;
 void main() { vec2 s = aP / uSize * 2.0 - 1.0; gl_Position = vec4(s.x, -s.y, aD, 1.0); vUV = aUV; vA = aA; vC = aC; }`;
+  // (round 8, R.opt.inst) Each quad one instance of 17 floats (its 4 corners, its picture's corners, depth, alpha, colour), its
+  // corner picked by aK (0 to 3, a buffer of its own): the same triangles (0 1 2, 1 3 2) and the same values at each corner as
+  // VS2 gets, from under half the data written and uploaded a frame (36 floats a quad there).
+  const VS2I = `#version 300 es
+in float aK; in vec4 aQ0; in vec4 aQ1; in vec4 aR; in vec2 aDA; in vec3 aC; uniform vec2 uSize; out vec2 vUV; out float vA; out vec3 vC;
+void main() { int k = int(aK + 0.5); vec2 p = k == 0 ? aQ0.xy : k == 1 ? aQ0.zw : k == 2 ? aQ1.xy : aQ1.zw;
+  vUV = vec2((k & 1) == 1 ? aR.z : aR.x, k >= 2 ? aR.w : aR.y);
+  vec2 s = p / uSize * 2.0 - 1.0; gl_Position = vec4(s.x, -s.y, aDA.x, 1.0); vA = aDA.y; vC = aC; }`;
   const FS2 = `#version 300 es
 precision mediump float; in highp vec2 vUV; in float vA; in vec3 vC; layout(location = 0) out vec4 o; layout(location = 1) out vec4 o1;
 uniform sampler2D uTex, uNrm; uniform float uShowN, uHasN, uOver;
@@ -1224,15 +1232,26 @@ void main() {
   // what is under them write it; added, multiplied and screened ones leave it as it is.
   o1 = uOver > 0.5 ? vec4(has ? nn.rgb : vec3(0.0), 1.0) * (c.a * vA) : vec4(0.0);
 }`;
-  let P2 = null, loc2 = null, layer = null, lctx = null, rec = null, depth = 0, texOf = new Map(), vbuf2 = null;
+  let P2 = null, loc2 = null, P2i = null, loc2i = null, loc2o = null, kbuf = null, kix = null, baseInst = null, layer = null, lctx = null, rec = null, depth = 0, texOf = new Map(), vbuf2 = null;
   function init2() {
     const mk = (t, src) => { const h = gl.createShader(t); gl.shaderSource(h, src); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); return h; };
     P2 = gl.createProgram(); gl.attachShader(P2, mk(gl.VERTEX_SHADER, VS2)); gl.attachShader(P2, mk(gl.FRAGMENT_SHADER, FS2)); gl.linkProgram(P2);
     if (!gl.getProgramParameter(P2, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P2));
     loc2 = {}; for (const n of ['uSize', 'uTex', 'uNrm', 'uShowN', 'uHasN', 'uOver', 'uU', 'uUEdge', 'uTeamC', 'uProbe']) loc2[n] = gl.getUniformLocation(P2, n); for (const n of ['aP', 'aUV', 'aD', 'aA', 'aC']) loc2[n] = gl.getAttribLocation(P2, n);
     vbuf2 = gl.createBuffer();
+    loc2o = loc2;
+    try {   // (round 8, R.opt.inst: the same fragment shader with the quads as instances, VS2I)
+      P2i = gl.createProgram(); gl.attachShader(P2i, mk(gl.VERTEX_SHADER, VS2I)); gl.attachShader(P2i, mk(gl.FRAGMENT_SHADER, FS2)); gl.linkProgram(P2i);
+      if (!gl.getProgramParameter(P2i, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P2i));
+      loc2i = { inst: true }; for (const n of ['uSize', 'uTex', 'uNrm', 'uShowN', 'uHasN', 'uOver', 'uU', 'uUEdge', 'uTeamC', 'uProbe']) loc2i[n] = gl.getUniformLocation(P2i, n); for (const n of ['aK', 'aQ0', 'aQ1', 'aR', 'aDA', 'aC']) loc2i[n] = gl.getAttribLocation(P2i, n);
+      kbuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, kbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 1, 2, 3]), gl.STATIC_DRAW);
+      kix = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, kix); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array([0, 1, 2, 1, 3, 2]), gl.STATIC_DRAW);
+      baseInst = gl.getExtension('WEBGL_draw_instanced_base_vertex_base_instance');
+    } catch (err) { P2i = null; loc2i = null; note('instanced quads off: ' + (err && err.message)); }
     layer = mkCanvas(64, 64); lctx = uprightCtx(layer.getContext('2d'));
   }
+  // The program for the quads: P2, or (R.opt.inst) P2i; loc2 is then its locations, set before its uniforms are.
+  function useP2() { const i = R.opt.inst && P2i; gl.useProgram(i ? P2i : P2); loc2 = i ? loc2i : loc2o; }
   function spriteTex(img) {
     let e = texOf.get(img);
     const w = img.width, h = img.height;
@@ -1880,7 +1899,9 @@ void main() {
   // ellipses with fewer sides (whole))
   // (round 7, 2026-12-17: shr: the fog over the raised ground kept in blocks (ui.js shroudKept); kres: a kept quad's place in
   // its atlas read back, not found again every frame (drawRec))
-  R.opt = { keep: true, tree: true, text: true, pool: true, cut: true, found: true, idx: true, aref: true, mat: true, am: true, trk: true, fan: true, imp: false, pxl: true, bpool: true, sides: true, shr: true, kres: false };   // kres off by default (Taylor, 2026-12-17: no gain in round 7; GLR.opt.kres = true to try it)   // imp off by default (Taylor, 2026-12-16: no net gain in round 5b; GLR.opt.imp = true to try it)
+  // (round 8, 2026-12-17: shrm: the fog's chunks on one plane drawn as one quad, and each fog block kept by its own explored
+  // cells (ui.js shroudKept); inst: each quad one instance of P2i (drawQuadsI))
+  R.opt = { keep: true, tree: true, text: true, pool: true, cut: true, found: true, idx: true, aref: true, mat: true, am: true, trk: true, fan: true, imp: false, pxl: true, bpool: true, sides: true, shr: true, kres: false, shrm: true, inst: true };   // kres off by default (Taylor, 2026-12-17: no gain in round 7; GLR.opt.kres = true to try it)   // imp off by default (Taylor, 2026-12-16: no net gain in round 5b; GLR.opt.imp = true to try it)
   R.recN = () => rec ? rec.length : 0;
   R.recOn = (g) => !!rec && g === recG;   // (g records into WebGL now: look.js tracksKept)
   let recG = null;
@@ -1940,7 +1961,7 @@ void main() {
     }
     if (!R.white) { R.white = texFrom(null); gl.bindTexture(gl.TEXTURE_2D, R.white); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255])); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, impPage.f); gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
-    gl.useProgram(P2); gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
+    useP2(); gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
     gl.uniform1i(loc2.uTex, 0); gl.activeTexture(gl.TEXTURE0);
     if (impPage.wipe) { gl.viewport(0, 0, IMP_PAGE, IMP_PAGE); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); impPage.wipe = false; }
     for (const e of list) {
@@ -2021,7 +2042,7 @@ void main() {
   // without depth, for what goes over the light pass).
   let drawK = 0;   // (units2x: the over pass drawn into the units' layer, at its scale)
   function drawRec(useDepth, only) {
-    gl.useProgram(P2); gl.viewport(0, 0, FW * (drawK || RS), FH * (drawK || RS));
+    useP2(); gl.viewport(0, 0, FW * (drawK || RS), FH * (drawK || RS));
     if (useDepth) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); } else gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false); gl.enable(gl.BLEND);
     gl.uniform2f(loc2.uSize, FW, FH); gl.uniform1i(loc2.uTex, 0); gl.activeTexture(gl.TEXTURE0);
@@ -2123,7 +2144,58 @@ void main() {
     if (!ibuf) ibuf = gl.createBuffer();
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW);
   }
+  // (round 8, R.opt.inst: P2i in use (useP2): each quad one instance, IQ floats, drawn in the same runs)
+  const IQ = 17;
+  let ibufI = new Float32Array(IQ * 1024);
+  const INST_ATTR = [['aQ0', 4, 0], ['aQ1', 4, 16], ['aR', 4, 32], ['aDA', 2, 48], ['aC', 3, 56]];
+  function drawQuadsI(list, normals) {
+    const tF = performance.now();
+    if (ibufI.length < list.length * IQ) ibufI = new Float32Array(Math.ceil(list.length * 1.5) * IQ);
+    const f = ibufI;
+    let o = 0;
+    for (let j = 0, n = list.length; j < n; j++) {
+      const r = list[j], Q = r.q, C = r.col, X = r.x;
+      f[o] = Q[0]; f[o + 1] = Q[1]; f[o + 2] = Q[2]; f[o + 3] = Q[3]; f[o + 4] = Q[4]; f[o + 5] = Q[5]; f[o + 6] = Q[6]; f[o + 7] = Q[7];
+      f[o + 8] = r.u0; f[o + 9] = r.v0; f[o + 10] = r.u1; f[o + 11] = r.v1; f[o + 12] = r.d; f[o + 13] = r.a;
+      f[o + 14] = C ? C[0] : X ? -1 : 1; f[o + 15] = C ? C[1] : X ? Math.min(7, X.team) : 1; f[o + 16] = C ? C[2] : X ? X.edge : 1;
+      o += IQ;
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbuf2);
+    if (vcap < o) { vcap = Math.max(o, f.length); gl.bufferData(gl.ARRAY_BUFFER, vcap * 4, gl.DYNAMIC_DRAW); }
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, f, 0, o);
+    const tC = performance.now(), L = loc2;
+    gl.bindBuffer(gl.ARRAY_BUFFER, kbuf); gl.enableVertexAttribArray(L.aK); gl.vertexAttribPointer(L.aK, 1, gl.FLOAT, false, 4, 0); gl.vertexAttribDivisor(L.aK, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbuf2);
+    const point = (start) => { for (const [n, k, off] of INST_ATTR) gl.vertexAttribPointer(L[n], k, gl.FLOAT, false, IQ * 4, start * IQ * 4 + off); };
+    for (const [n] of INST_ATTR) { gl.enableVertexAttribArray(L[n]); gl.vertexAttribDivisor(L[n], 1); }
+    point(0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, kix);
+    gl.uniform1i(L.uNrm, 1); gl.uniform1f(L.uShowN, normals && SHOW_N ? 1 : 0);
+    if (!R.linS) { R.linS = gl.createSampler(); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.samplerParameteri(R.linS, k, gl.LINEAR); gl.samplerParameteri(R.linS, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.samplerParameteri(R.linS, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
+    const BF = [[gl.ONE, gl.ONE_MINUS_SRC_ALPHA], [gl.ONE, gl.ONE], [gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA], [gl.ONE, gl.ONE_MINUS_SRC_COLOR], [gl.ZERO, gl.ONE_MINUS_SRC_ALPHA]];
+    let start = 0, calls = 0, cS = -1, cB = -2, cO = -1, cN, cHN = -1, cT;
+    for (let i = 1; i <= list.length; i++) {
+      const a = list[start], r = list[i];
+      if (r && r.tex === a.tex && r.b === a.b && r.ntex === a.ntex && (r.s | 0) === (a.s | 0)) continue;
+      const s1 = a.s ? 1 : 0, ov = (a.b === 0 || a.b === 4) && normals ? 1 : 0, nt = (normals && a.ntex) || R.none, hn = normals && a.ntex ? 1 : 0;
+      if (s1 !== cS) { gl.bindSampler(0, s1 ? R.linS : null); cS = s1; }
+      if (a.b >= 0 && a.b !== cB) { gl.blendFunc(BF[a.b][0], BF[a.b][1]); cB = a.b; }
+      if (ov !== cO) { gl.uniform1f(L.uOver, ov); cO = ov; }
+      if (nt !== cN) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nt); gl.activeTexture(gl.TEXTURE0); cN = nt; }
+      if (hn !== cHN) { gl.uniform1f(L.uHasN, hn); cHN = hn; }
+      if (a.tex !== cT) { gl.bindTexture(gl.TEXTURE_2D, a.tex); cT = a.tex; }
+      if (baseInst) baseInst.drawElementsInstancedBaseVertexBaseInstanceWEBGL(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0, i - start, 0, start);
+      else { point(start); gl.drawElementsInstanced(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0, i - start); }
+      calls++;
+      start = i;
+    }
+    gl.bindSampler(0, null);
+    for (const [n] of INST_ATTR) gl.vertexAttribDivisor(L[n], 0);   // (the divisor belongs to the attribute's slot, which other programs use too)
+    if (typeof drawParts === 'object') { const t = performance.now(); drawParts.gFill += tC - tF; drawParts.gCall += t - tC; }
+    return calls;
+  }
   function drawQuads(list, normals) {
+    if (loc2 && loc2.inst) return drawQuadsI(list, normals);
     const tF = performance.now();
     if (qbuf.length < list.length * VQ) qbuf = new Float32Array(Math.ceil(list.length * 1.5) * VQ);   // (kept from frame to frame)
     const f = qbuf, idx = R.opt.idx;
@@ -2343,7 +2415,7 @@ void main() {
     const nightArg = dnMap ? DN.night : undefined, dn = nightArg === undefined ? 1 : 1 - nightArg, nightOn = !!L && dnMap && DN.night >= 0.01;
     const M = look ? lookMood(G.t) : null, dayL = look ? lookDayLights(L.vx, L.vy, W, H, nightArg) : [], nL = nightOn ? nightLights(L.vx, L.vy, W, H, DN.night) : [];
     R.lights = dayL.length + nL.length; R.lightQuads = 0;
-    gl.useProgram(P2); gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.viewport(0, 0, hw, hh);
+    useP2(); gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.viewport(0, 0, hw, hh);
     const Lp = look ? lookPics : null, sc = 0.5 * hw / Math.max(1, W / 2);
     const to = (i, r, g2, b2, a2) => { gl.bindFramebuffer(gl.FRAMEBUFFER, B.b[i].f); gl.clearColor(r, g2, b2, a2); gl.clear(gl.COLOR_BUFFER_BIT); };
     // 0: holes (red: drawLook's shade; green: the night), each light keeping (1 - its share): dst x (1 - src alpha)
@@ -2579,7 +2651,7 @@ void main() { o = texture(uLit, vUV); }`;
     gl.blitFramebuffer(0, 0, SC.w, SC.h, 0, 0, w, h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, SC2.f); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.disable(gl.SCISSOR_TEST); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.useProgram(P2); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); gl.enable(gl.BLEND);
+    useP2(); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); gl.enable(gl.BLEND);
     gl.uniform2f(loc2.uSize, FW, FH); gl.uniform1i(loc2.uTex, 0); gl.activeTexture(gl.TEXTURE0);
     unitUniforms();
     R.calls += drawQuads(list, true); R.quads += list.length; R.u2Quads = list.length;

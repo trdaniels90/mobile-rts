@@ -822,7 +822,32 @@
       const id = (by / SHR_B) * 64 + bx / SHR_B;
       let B = shrBlocks.m.get(id);
       if (!B) shrBlocks.m.set(id, B = { id });
-      GLR.keep(v, B, ver + ',' + ((dig && dig.get(id)) || 0), () => {
+      // (round 8: the block's own explored cells, with a cell's margin round it (shroudClear and the fog's soft edge reach one
+      // cell out), as its key, not the whole map's _ver: a cell explored anywhere made every block record its fog again, which
+      // in a big battle was most frames. The kept quads still show the fog picture as it is now (gl.js spriteTex follows _ver).)
+      const c0 = Math.max(0, Math.floor(bx / CELL) - 1), c1 = Math.min(MAP, Math.ceil((bx + SHR_B) / CELL) + 1), r0 = Math.max(0, Math.floor(by / CELL) - 1), r1 = Math.min(MAP, Math.ceil((by + SHR_B) / CELL) + 1);
+      let sn = 0, sw = 0;
+      for (let r = r0; r < r1; r++) for (let c = c0, i = r * MAP + c0; c < c1; c++, i++) if (G.seen[i]) { sn++; sw = (sw + i * 2654435761) >>> 0; }
+      GLR.keep(v, B, (GLR.opt.shrm ? sn + ':' + sw : ver) + ',' + ((dig && dig.get(id)) || 0) + (GLR.opt.shrm ? 'm' : ''), () => {
+        if (GLR.opt.shrm) {
+          // (round 8, GLR.opt.shrm: along each row, chunks on the same plane (the same hillFit numbers, so set() gives the same
+          // transform and no overlap lies between them) drawn as one quad of the fog picture: the same mapping, so the same
+          // pixels; a run all explored round about is left out. Flat ground is most of a map: ~1,550 quads a frame to ~300.)
+          for (let cy = by; cy < Math.min(WORLD, by + SHR_B); cy += N) {
+            let run = null;
+            const put = () => { if (run && run.dark) { warp.set({ X0: run.x0, Y0: cy }); v.drawImage(shroudCanvas, run.x0 / CELL, cy / CELL, (run.x1 - run.x0) / CELL, (run.y1 - cy) / CELL, run.x0 - run.l, cy - run.t, run.x1 - run.x0 + run.l + run.r, run.y1 - cy + run.t + run.b); } };
+            for (let cx = bx; cx < Math.min(WORLD, bx + SHR_B); cx += N) {
+              const X1 = Math.min(WORLD, cx + N), Y1 = Math.min(WORLD, cy + N);
+              if (shroudClear(cx, cy, X1, Y1)) { put(); run = null; continue; }   // (explored all round: ends a run, as it draws nothing)
+              const f = warp.fitOf({ X0: cx, Y0: cy }), L = hillLaps(cx, cy, X1, Y1);
+              if (run && f.Lx === run.f.Lx && f.Ly === run.f.Ly && f.F0 === run.f.F0 && L[1] === run.t && L[3] === run.b && !run.r && !L[0] && Y1 === run.y1) { run.x1 = X1; run.r = L[2]; continue; }
+              put();
+              run = { x0: cx, x1: X1, y1: Y1, f, l: L[0], t: L[1], r: L[2], b: L[3], dark: true };
+            }
+            put();
+          }
+          return;
+        }
         for (let cy = by; cy < Math.min(WORLD, by + SHR_B); cy += N) for (let cx = bx; cx < Math.min(WORLD, bx + SHR_B); cx += N) {
           const X1 = Math.min(WORLD, cx + N), Y1 = Math.min(WORLD, cy + N);
           if (shroudClear(cx, cy, X1, Y1)) continue;
