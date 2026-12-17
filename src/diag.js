@@ -721,6 +721,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         h += '</p>';
       }
       h += '<p><b>Frame benchmark</b> (PC wide view)<br><small>The same Hard 2 v 2 on A Bridge Too Far on every computer (run on to 19:10), the camera on its biggest army at the old widest zoom, 15%, 25% and 35% farther, in turns (6 s each, 3 rounds, the battle put back each time), each with the drawing as before the 2026-12-16 speed-ups and as now: frame times, 1% lows, where the main thread\'s time goes, GPU time, memory. It switches to full screen first (Esc leaves). Takes 6-9 minutes. Results upload with the diagnostics and show here.</small><br><button data-a="zoombench">Start frame benchmark</button>' + (DiagZoom.text ? '<br><small style="white-space:pre">' + DiagZoom.text + '</small>' : '') + '</p>'
+        + '<p><b>Late battle (PC gameplay check)</b><br><small>The benchmark\'s battle at 19:10 (Hard 2 v 2, A Bridge Too Far, about 350 units), yours to play as the Rebels at 25% farther (z 1.60); the wheel goes out once more to 35% (z 1.48). Takes a minute or two to set up the first time.</small><br><button data-a="zoomplay">Play late battle</button></p>'
         + '<p><b>Compare builds</b><br><small>The same benchmark in each build listed with this one (the original drawing, Round 2, Round 3), one after another in the order A B C C B A, each from a fresh load, full screen. About 15 minutes; a Cancel button sits in the bottom right corner. Results upload with the diagnostics.</small><br><button data-a="zoomcmp">Compare builds</button>' + (DiagZoom.running ? ' <button data-a="zoomcancel">Cancel</button>' : '') + (DiagZoom.cmpText ? '<br><small style="white-space:pre">' + DiagZoom.cmpText + '</small>' : '') + '</p>';
       h += '<p><b>Stress test</b><br><small>AI against AI on Copper Bluffs (if this device has it, else the map named), units added every 45 s: 10, 20, 40, 60, 80, 100 a side. Leave it running about 5 minutes.</small><br><button data-a="stress">Start stress test</button></p>';
       h += '<p><button data-a="flush">Upload now</button> <button data-a="hud">HUD on/off</button> <button data-a="export">Export (copy)</button>' + (window.RH_BUILD && window.RH_BUILD.private ? ' <button data-a="save">Save to file</button>' : '') + ' <button data-a="close">Close</button></p>';
@@ -748,6 +749,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
       if (k === 'apply' || k === 'clear') { const f = k === 'clear' ? {} : Object.fromEntries(Object.entries(fl).filter(([, v]) => v)); D.setFlags(f); D.event('flags-set', Object.keys(f).join(',')); D.flush(); setTimeout(() => { location.hash = ''; location.reload(); }, 600); }
       else if (k === 'stress') { box.hidden = true; DiagStress.start(); }
       else if (k === 'zoombench') { box.hidden = true; DiagZoom.start(); }
+      else if (k === 'zoomplay') { box.hidden = true; DiagZoom.play(); }
       else if (k === 'zoomcmp') { box.hidden = true; DiagZoom.compare(); }
       else if (k === 'zoomcancel') { DiagZoom.cancel(); }
       else if (k === 'glitch') {
@@ -893,6 +895,7 @@ const DiagZoom = (() => {
   const SEED = 20261215, SNAP_T = 1150, WIN_S = 6, WARM_S = 1.5, ROUNDS = 3;
   const ZS = [['old widest', 1], ['15% farther', 1 / 1.15], ['25% farther', 1 / 1.25], ['35% farther', 1 / 1.35]];
   const SIDES = [{ faction: 'rebels', ally: 0, ai: true, diff: 'hard' }, { faction: 'soviets', ally: 1, ai: true, diff: 'hard' }, { faction: 'allies', ally: 0, ai: true, diff: 'hard' }, { faction: 'allies', ally: 1, ai: true, diff: 'hard' }];
+  const SPIKE = 18;   // (ms: a gap past two refreshes of a 120 Hz screen (16.7) and its timing jitter (up to 0.3 ms): a real missed refresh)
   const PARTS = ['gnd', 'low', 'tsh', 'crag', 'list', 'sort', 'tree', 'bld', 'unit', 'misc', 'edge', 'fx', 'air', 'gpu', 'bars', 'blit', 'night', 'wthr', 'gRes', 'gFill', 'gCall', 'gLit'];   // (g...: parts of gpu and bars, gl.js drawRec, drawQuads, lightPass)
   const Z = { note: '', text: '', result: null, running: false, scene: null, ZS, start, prepare, restoreLook, measure, summary, warm: () => warm(), resolution: () => resolution(), hold: (h) => { hold = h; }, step: (n = 1) => { for (let i = 0; i < n; i++) step(1 / 30); } };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -961,6 +964,26 @@ const DiagZoom = (() => {
     look(S.at, +(__ps.zoom.oldMin() * ZS[zi][1]).toFixed(3));
     return __ps.cam.z;
   }
+  // The PC gameplay check (Taylor, 2026-12-17: "inspect it in motion at z=1.60 and z=1.48, including camera panning and a late-game
+  // battle"): the benchmark's battle at 19:10, the camera on its biggest army at 25% farther (z 1.60 at 1440p), handed over to the
+  // player as the Rebels (side 0: their computer player off, fog of war on, everything selectable); the ally and both enemies play on.
+  // The wheel goes on to 35% (z 1.48). Not measured and not seeded: an ordinary battle from there.
+  async function play() {
+    if (Z.running) return;
+    if (!__ps.zoom.wide()) { Z.note = 'Late battle: turn HD graphics and Wide view on first (Options), on a computer'; return; }
+    Z.running = true;
+    try {
+      await prepare(Z.scene ? { scene: Z.scene } : {});
+      restoreLook(2); unhook();
+      G.spectate = false; G.me = 0; G.teams[0].isAI = false; G.teams[0].auto = false; G.speed = 1;
+      if (typeof setViewer === 'function') setViewer(0);
+      G.seen = G.fog[0]; G.shroudDirty = true; document.body.classList.remove('spectate');
+      DIAG.event && DIAG.event('late-battle', { z: __ps.cam.z, res: resolution() });
+      Z.note = 'Late battle: you are the Rebels at z ' + __ps.cam.z.toFixed(2) + ' (wheel out once more for 35%)';
+    } catch (e) { Z.note = 'Late battle stopped: ' + (e && e.message); DIAG.err && DIAG.err('late-battle', e); }
+    finally { Z.running = false; }
+  }
+  Z.play = play;
   // Settling after a restore: WARM_S and at least 30 frames (pictures of the restored wrecks and bodies are made again in the
   // first frames; a slow software renderer shows only a few frames in WARM_S).
   const warm = () => new Promise((r) => { const t0 = performance.now(); let n = 0; const f = () => (++n >= 30 && performance.now() - t0 >= WARM_S * 1000 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
@@ -968,7 +991,11 @@ const DiagZoom = (() => {
   // One window of frames (ui.js frame -> DIAG.frame: gap, update, drawing, the rest of the script; drawParts; GPU; heap).
   function measure(s) {
     return new Promise((res) => {
-      const F = { gap: [], upd: [], drw: [], oth: [], late: [], gpu: [], calls: [], quads: [], heap: [], dims: {}, parts: Object.fromEntries(PARTS.map((k) => [k, 0])) };
+      const F = { gap: [], upd: [], drw: [], oth: [], late: [], gpu: [], calls: [], quads: [], heap: [], dims: {}, parts: Object.fromEntries(PARTS.map((k) => [k, 0])), tr: [], spk: [] };
+      // (trace, 2026-12-17, Taylor: "investigate the remaining frames over 16.7 ms using frame-time traces": every frame's gap and
+      // its parts; a gap is the time from the previous frame's start to this one's, so the work that made it long is the previous
+      // frame's (pv): for every gap over SPIKE ms both frames' drawing parts are kept)
+      let pv = null;
       const gc = document.getElementById('game'), glc = document.getElementById('gl');
       const of = DIAG.frame; let last = 0, t0 = 0;
       DIAG.frame = function (t, upd, drw, oth) {
@@ -985,6 +1012,13 @@ const DiagZoom = (() => {
           // (the canvases' backing size at every frame: game and WebGL, and the render scale: one key per frame, counted)
           const dk = (gc ? gc.width + 'x' + gc.height : '-') + ' gl ' + (glc ? glc.width + 'x' + glc.height : '-') + ' rs ' + (typeof GLR === 'object' && GLR ? GLR.rs + (GLR.lite ? ' lite' : '') : '-');   // (lite: gl.js's lighter light, held off while measuring)
           F.dims[dk] = (F.dims[dk] || 0) + 1;
+          const r1 = (v) => Math.round((v || 0) * 10) / 10, g1 = t - last, hp = F.heap.length > 1 ? F.heap[F.heap.length - 1] - F.heap[F.heap.length - 2] : 0;
+          const cur = { upd: r1(upd), drw: r1(drw), oth: r1(oth), late: r1(F.late[F.late.length - 1]), gpu: typeof GLR === 'object' && GLR && GLR.gpuMs != null ? r1(GLR.gpuMs) : null, heapD: r1(hp),
+            parts: typeof drawParts === 'object' ? Object.fromEntries(PARTS.filter((k) => (drawParts[k] || 0) >= 0.3).map((k) => [k, r1(drawParts[k])])) : null,
+            t: r1(t - t0), G: typeof G === 'object' && G ? { units: G.units ? G.units.length : null, fx: G.effects ? G.effects.length : null } : null };
+          F.tr.push([r1(g1), cur.upd, cur.drw, cur.oth, cur.late, cur.gpu, cur.heapD]);
+          if (g1 > SPIKE && F.spk.length < 60) F.spk.push({ i: F.tr.length - 1, gap: r1(g1), prev: pv, cur });
+          pv = cur;
         }
         last = t;
         if (t - t0 >= s * 1000) { DIAG.frame = of; res(F); }
@@ -1012,7 +1046,9 @@ const DiagZoom = (() => {
       heap: { min: r2(Math.min(...cat('heap'))), max: r2(Math.max(...cat('heap'))), drops, growMBs: r2(grow / (sum / 1000)), allocMBs: r2(grow / (sum / 1000)),
         floor: (() => { const fl = heaps.filter((h) => h.length >= 6).map((h) => { const k = Math.floor(h.length / 3); return [Math.min(...h.slice(0, k)), Math.min(...h.slice(-k))]; }); return fl.length ? [r2(avg(fl.map((x) => x[0]))), r2(avg(fl.map((x) => x[1])))] : null; })() },
       dims: Fs.reduce((o, F) => { for (const k in F.dims || {}) o[k] = (o[k] || 0) + F.dims[k]; return o; }, {}),
-      gaps: gap.map((g) => Math.round(g * 10) / 10) };
+      gaps: gap.map((g) => Math.round(g * 10) / 10),
+      // (per frame [gap, sim, drawing, rest, browser-before, GPU, heap change] and the slow frames with their parts, see measure)
+      trace: Fs.map((F) => F.tr), spikes: [].concat(...Fs.map((F, w) => F.spk.map((x) => Object.assign({ w }, x)))) };
   }
   async function start(o = {}) {
     if (Z.running) return;
@@ -1123,13 +1159,13 @@ const DiagZoom = (() => {
       const w = (f) => +(rs.reduce((p, x) => p + f(x) * x.frames, 0) / rs.reduce((p, x) => p + x.frames, 0)).toFixed(2);
       const dims = {}; for (const x of rs) for (const k in x.dims || {}) dims[k] = (dims[k] || 0) + x.dims[k];
       rows.push({ id: v.id, commit: v.commit, zoom: zn, frames: n, fps: +(1000 / avg).toFixed(2), low1: +(1000 / pct(gap, 0.99)).toFixed(2),
-        ms: { avg: +avg.toFixed(2), p50: pct(gap, 0.5), p95: pct(gap, 0.95), p99: pct(gap, 0.99), max: gap[n - 1] }, over167: +(gap.filter((g) => g > 16.7).length / n * 100).toFixed(1),
+        ms: { avg: +avg.toFixed(2), p50: pct(gap, 0.5), p95: pct(gap, 0.95), p99: pct(gap, 0.99), max: gap[n - 1] }, over167: +(gap.filter((g) => g > 16.7).length / n * 100).toFixed(1), over18: +(gap.filter((g) => g > SPIKE).length / n * 100).toFixed(1),
         draw: w((x) => x.main.draw), sim: w((x) => x.main.sim), heapMin: Math.min(...rs.map((x) => x.heap.min)), heapMax: Math.max(...rs.map((x) => x.heap.max)), growMBs: w((x) => x.heap.growMBs),
         rest: w((x) => x.main.rest), late: w((x) => x.main.late || 0), idle: w((x) => x.main.idle || 0), allocMBs: w((x) => x.heap.growMBs), floor: rs.map((x) => x.heap.floor || null),
         parts: (() => { const o = {}; for (const x of rs) for (const k in x.parts || {}) o[k] = (o[k] || 0) + x.parts[k] * x.frames; const nf = rs.reduce((p, x) => p + x.frames, 0); for (const k in o) o[k] = +(o[k] / nf).toFixed(2); return o; })(),
         dims, runFps: rs.map((x) => x.fps) });
     }
-    const text = rows.map((r) => `${r.id.padEnd(10)} ${r.zoom.padEnd(12)} ${r.fps} fps  1% low ${r.low1}  p50/p95/p99 ${r.ms.p50}/${r.ms.p95}/${r.ms.p99}  >16.7 ${r.over167}%  draw ${r.draw}  sim ${r.sim}  rest ${r.rest}  browser-before ${r.late}  after-JS ${r.idle}  alloc ${r.allocMBs} MB/s  runs ${r.runFps.join('/')}  ${Object.keys(r.dims).join(', ')}`).join('\n');
+    const text = rows.map((r) => `${r.id.padEnd(10)} ${r.zoom.padEnd(12)} ${r.fps} fps  1% low ${r.low1}  p50/p95/p99 ${r.ms.p50}/${r.ms.p95}/${r.ms.p99}  >16.7 ${r.over167}% (missed refresh ${r.over18}%)  draw ${r.draw}  sim ${r.sim}  rest ${r.rest}  browser-before ${r.late}  after-JS ${r.idle}  alloc ${r.allocMBs} MB/s  runs ${r.runFps.join('/')}  ${Object.keys(r.dims).join(', ')}`).join('\n');
     return { rows, text };
   }
   Z.compare = compare;

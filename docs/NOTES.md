@@ -6899,6 +6899,30 @@ late battle of the zoom test, now repeatable to the bit.
   pointing the instance attributes at each run costs what the smaller fill saves; the base-instance extension is not there).
   fps at 25%: 73.8 (round 7), 75.9, 75.5, 77.8, run spread up to 9 fps. So `shrm` about -0.1 to -0.15 ms, `inst` none.
   `inst` turned off by default (Taylor's pick; code kept), `shrm` stays.
+## Wide view review (2026-12-17, not released; review open, computers with HD graphics, both modes)
+
+Taylor, 2026-12-17: stop the drawing rounds and review the wide camera in play before anything is released.
+- **Review candidate:** commit `d756a12` on `claude/cross-platform-game-k2d9lb` (gl.js `R.opt`: imp, kres and inst off; shrm and
+  the rest on). Neither the wide camera nor the drawing changes go to `main` while the review is open.
+- **Frames "over 16.7 ms" (Taylor's round 8 Compare builds, 15,567 frames):** Taylor's screen refreshes at 120 Hz, so frame gaps
+  come in steps of 8.3 ms: 8.3 (52.8%), 16.7 (46.1%), 25 (0.9%), 33 or more (0.12%). The table's "over 16.7" (3.6-5.6% at 25%) counts
+  mostly two-refresh frames whose timestamps read 16.8-16.9 (2.8% of all frames): timing jitter, not a missed refresh. Real
+  misses (a third refresh, 25 ms) are 1.4% of frames at 25% and 2.1% at 35%; 33 ms or more 0.16-0.18%; one 58 ms frame in all.
+  They come one at a time (152 single, 14 pairs, 3 triples, one run of 8) and many land at the same moment of the 6 s window in
+  several runs (25%: 4.75 s in 7 of 8 runs), which is the same seeded battle: so battle events (a burst of deaths or explosions,
+  new bodies and wrecks drawn the first time) make most of them, not garbage collection (about 7 small collections a second, no
+  pattern). The bigger effect on smoothness is the steady pace: at 25% the frame takes about 13 ms, so the frames alternate 8.3 and
+  16.7 ms (75 fps on a 120 Hz screen), an uneven pace a 60 fps cap would make even. Not changed; for Taylor to judge in play.
+- **Trace (diag.js `measure`):** the benchmark now keeps every frame's [gap, simulation, drawing, rest, browser-before, GPU, heap
+  change] (`trace`) and, for every gap over 18 ms (`SPIKE`), the drawing parts of that frame and the one before it with the unit and
+  effect counts (`spikes`); the Compare table adds "missed refresh" (gaps over 18 ms). The next Compare run says what each miss was.
+- **Late battle (DIAG panel, "Play late battle", `DiagZoom.play`):** the benchmark's battle at 19:10 handed to the player as the
+  Rebels (side 0, its computer player off, fog of war on) at 25% farther; the wheel goes on to 35%. For the PC gameplay check in motion.
+- **Vehicle drawing bug (tracked, not fixed):** Taylor reported a vehicle whose upper part floats while its body is invisible or
+  drawn detached behind it. The screenshot did not reach the 2026-12-15/17 session (no image from Taylor in it, none in the diag
+  `glitches` collection), so the vehicle is not identified yet. Next: Taylor attaches the screenshot again (or uses the diag glitch
+  capture); keep it in `docs/evidence/`, identify the vehicle, then fix.
+
 ## Black box false crashes; a tester's iPhone crash (2026-12-16, not released, reporting only, both modes)
 Owner: a player said the game crashed several times on their phone. Supabase `matches`, last 30 days: most `stats.crash` rows
 were false. The black box (report.js `saveCrumb`) stopped writing when a match ended, leaving `open: true` from a second
