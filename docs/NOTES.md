@@ -6846,6 +6846,15 @@ late battle of the zoom test, now repeatable to the bit.
   `sides` 0.88 (35%: 1.62, 1.18, 1.52, 1.16, 1.19). So `bpool` gives the effects' gain (-0.3 to -0.35 ms); `pxl` and `sides`
   are within the noise (they cut quads, but the bodies were kept already). `imp` off: draw calls 0.52 to 0.26 ms. Round 6 against
   5b: about -0.4 ms of drawing at 25% and 35% once the crags are set aside.
+- **Taylor's Compare builds, round 6 again with the benchmark fixed (2026-12-17 02:25, same setup; every window 3486x2127, WebGL
+  3486x2127, render scale 2, light held; no errors).** The crags now read the same in every window (0.73 to 0.91 ms; fewer tracks
+  than a long battle has: each window makes its own, about 7 s of them). Drawing ms at 15% / 25% / 35%: round 5b 10.01 / 10.70 /
+  11.86, round 6 9.32 / 9.99 / 11.20, no `pxl` 9.13 / 10.26 / 11.37, no `bpool` 9.62 / 10.48 / 11.63, no `sides` 9.43 / 10.12 /
+  11.36. At 25%: 68.2 to 70.0 fps, 1% low 40 to 48, over 16.7 ms 8.4% to 6.5%; at 35%: 61.5 to 65.0 fps, 8.4% to 6.1%. Round 6
+  against 5b: -0.7 ms of drawing at every zoom. With each switch off (25% / 35%): `bpool` +0.49 / +0.43 (effects 0.80 to 1.12,
+  1.12 to 1.48), `pxl` +0.27 / +0.17, `sides` +0.13 / +0.16 (both small, within a run's spread at 15%); the rest is `imp` off
+  (draw calls 0.42 to 0.22). Allocation 71 to 66 MB/s at 25%; heap 190 to 440 MB, no growth. Left at 25% (round 6): hand-over
+  2.1, ground 1.2, HUD 1.0, buildings 1.0, units 1.0, crags 0.8, effects 0.8, trees 0.65.
 ## Black box false crashes; a tester's iPhone crash (2026-12-16, not released, reporting only, both modes)
 Owner: a player said the game crashed several times on their phone. Supabase `matches`, last 30 days: most `stats.crash` rows
 were false. The black box (report.js `saveCrumb`) stopped writing when a match ended, leaving `open: true` from a second
