@@ -2922,10 +2922,12 @@ const GROUND_FADE = 250;
 // battle. Past MODEL_CAP the models used longest ago go (least recently asked for a picture first), down to 3/4 of it; a
 // small stand-in keeps the few numbers read straight from the cache (height, chimney, fountain, part centre), and a model
 // gone is built again when a picture needs it. Wrapped here, not in models.js: the baked sprites' check hashes models.js.
-// Phones only (owner, 2026-12-17: the PC version as good as it can be, only phones scaled back): computers keep every model.
-const MODEL_CAP = (() => {   // (?modelcap=<MB> in the address: a test-only cap for one load, e.g. to measure one on a computer)
+// Phones at 48 MB, computers at 300 MB (owner, 2026-12-17: first phones only, then "Turn on PC limits" once the rebuilds measured free of hitches).
+// Computers too since 2026-12-17 (owner: "Turn on PC limits"), at 300 MB: a 45-minute Berlin 3 v 3 with HD went 785 -> 499 MB
+// of heap, 137 rebuilds from minute 21 on, none over a frame (0.2 s in all); nothing on screen changes (phone-memory.js BUILDT=1).
+const MODEL_CAP = (() => {   // (?modelcap=<MB> in the address: another cap for one load, 0 none, for measuring)
   const q = typeof location !== 'undefined' && /[?&]modelcap=(\d+)/.exec(location.search);
-  return q ? +q[1] * 1048576 : GROUND_ROOMY ? Infinity : 48 * 1048576;
+  return q ? (+q[1] ? +q[1] * 1048576 : Infinity) : (GROUND_ROOMY ? 300 : 48) * 1048576;
 })();
 const modelStats = { trims: 0, dropped: 0, rebuilt: 0, bytes: 0 };
 const MODEL_MADE = typeof WeakSet === 'function' ? new WeakSet() : null;   // (models the cap looks after: gl.js holds only these weakly)
@@ -2962,11 +2964,11 @@ const MODEL_MADE = typeof WeakSet === 'function' ? new WeakSet() : null;   // (m
 })();
 // The pieces structures break into (models.js pieceSets: one set per type, colours and damage stage, a dozen or more
 // piece models with their surfaces) were kept for good too: after the model cap, the rest of the growth on a phone (Berlin
-// 3 v 3, emulated iPhone: +140 MB of the heap's +147 MB from minute 12 to 30). Phones only (computers keep every set): past
+// 3 v 3, emulated iPhone: +140 MB of the heap's +147 MB from minute 12 to 30). Phones (24 MB) and, since 2026-12-17, computers (96 MB): past
 // PIECE_CAP, sets nobody has asked for in PIECE_IDLE ms go, least lately asked for first. A falling structure and a damaged
 // one in view ask for theirs every frame, so a set in use is never dropped; one needed again is made again in the
 // background (drawFall: the structure shudders until its pieces are ready, as for one destroyed unhurt).
-const PIECE_CAP = GROUND_ROOMY ? Infinity : 24 * 1048576, PIECE_IDLE = 30000;
+const PIECE_CAP = MODEL_CAP === Infinity ? Infinity : (GROUND_ROOMY ? 96 : 24) * 1048576, PIECE_IDLE = 30000;   // (computers 96 MB since 2026-12-17; built in the background, so never a hitch)
 const pieceStats = { trims: 0, dropped: 0, bytes: 0 };
 (() => {
   if (PIECE_CAP === Infinity || typeof pieceSet !== 'function' || typeof pieceSets === 'undefined') return;

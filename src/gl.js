@@ -1473,9 +1473,9 @@ void main() {
     const t0 = performance.now(), fresh = img._nrm === undefined, c = fresh ? (img._nrm = nrmPic(img)) : img._nrm;
     nrmSpend += performance.now() - t0;
     e.n = true;
-    // Phones: the normal map is worked out once and kept on the picture (_nrm), so how to make it is let go: _vox's build
+    // With the caps on (phones and computers): the normal map is worked out once and kept on the picture (_nrm), so how to make it is let go: _vox's build
     // closure held the model (a collapse piece, a damage stage's base) and kept it from art.js's caps (2026-12-17).
-    if (fresh && img._vox && !GROUND_ROOMY) img._vox = c ? { mkey: img._vox.mkey || null } : { mkey: img._vox.mkey || null, gone: true };
+    if (fresh && img._vox && MODEL_CAP !== Infinity) img._vox = c ? { mkey: img._vox.mkey || null } : { mkey: img._vox.mkey || null, gone: true };
     if (!c) { e.none = true; if (img._vox) R.nrmMismatch = (R.nrmMismatch || 0) + 1; else if (!img._shade) R.nrmNone = (R.nrmNone || 0) + 1; return; }   // (counts: a model's picture that did not line up; a picture not from a model)
     gl.bindTexture(gl.TEXTURE_2D, atl[e.a].n); gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, gl.RGBA, gl.UNSIGNED_BYTE, c);
     R.normals = (R.normals || 0) + 1;
@@ -1485,7 +1485,7 @@ void main() {
   // Phones (art.js MODEL_CAP): a picture holds its model weakly, so the cap can let it go. nrmPic reads `m` (unchanged: the
   // baked sheets' checks hash its text): the model while it lives, else built again from mkey and build (set by the sprite
   // wrapper below), else an empty model, whose size never matches a picture, so no normal map.
-  // Phones: a collapse piece's picture rebuilds its model from the piece set found by name (art.js PIECE_CAP), not through
+  // With the caps on (phones and computers): a collapse piece's picture rebuilds its model from the piece set found by name (art.js PIECE_CAP), not through
   // models.js's closure, which held the piece (and so its set) for as long as the picture lived (2026-12-17).
   const pieceBuild = (mkey) => {
     const r = /^(P.*s\d+)(?:p(\d+)t(\d+)|(base))$/.exec(mkey);
@@ -1507,7 +1507,7 @@ void main() {
       const s2 = orig(mkey, build, angle, fkey, opts);
       if (s2 && s2.img && s2.img._vox && s2.img._vox.mw && !s2.img._vox.mkey) {   // (made just now from a model: how to build it again)
         const flat = FLAT_PASS, k = (flat ? mkey + '~flat' : mkey) + '|' + fkey;
-        if (spriteCache2.get(k) === s2) Object.assign(s2.img._vox, { mkey: flat ? mkey + '~flat' : mkey, build: GROUND_ROOMY ? build : pieceBuild(mkey) || build });
+        if (spriteCache2.get(k) === s2) Object.assign(s2.img._vox, { mkey: flat ? mkey + '~flat' : mkey, build: MODEL_CAP === Infinity ? build : pieceBuild(mkey) || build });
       } else if (s2 && s2.img && !s2.img._vox && !(s2.img._k > 1)) {   // (an HD picture not rendered here: its normals come baked, normals-hd/, or none)
         const flat = FLAT_PASS, k = (flat ? mkey + '~flat' : mkey) + '|' + fkey;
         if (spriteCache2.get(k) === s2) s2.img._vox = { mkey: flat ? mkey + '~flat' : mkey, build, angle, opts: flat ? Object.assign({}, opts, { flat: true }) : opts };
