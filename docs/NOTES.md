@@ -6918,10 +6918,14 @@ Taylor, 2026-12-17: stop the drawing rounds and review the wide camera in play b
   effect counts (`spikes`); the Compare table adds "missed refresh" (gaps over 18 ms). The next Compare run says what each miss was.
 - **Late battle (DIAG panel, "Play late battle", `DiagZoom.play`):** the benchmark's battle at 19:10 handed to the player as the
   Rebels (side 0, its computer player off, fog of war on) at 25% farther; the wheel goes on to 35%. For the PC gameplay check in motion.
-- **Vehicle drawing bug (tracked, not fixed):** Taylor reported a vehicle whose upper part floats while its body is invisible or
-  drawn detached behind it. The screenshot did not reach the 2026-12-15/17 session (no image from Taylor in it, none in the diag
-  `glitches` collection), so the vehicle is not identified yet. Next: Taylor attaches the screenshot again (or uses the diag glitch
-  capture); keep it in `docs/evidence/`, identify the vehicle, then fix.
+- **Vehicle drawing bug (tracked, not fixed):** Taylor's screenshot (2026-12-17) is kept as `docs/evidence/2026-12-17-floating-vehicle.webp`.
+  The floating part, in the upper middle among orange infantry, is a **Command Carrier** (`ccar`, Soviet; models.js `ccarModel`): the
+  command cabin in the side's colour (orange here), the pale band, the light roof, the radio boxes and the two whip aerials all
+  match. Its eight-wheeled BTR hull (`btrHull`, copied into the lower part of the same model) does not show, so only the cabin
+  (z 10 and up) is seen, above the ground. Not yet known: why the lower part is missing (the depth test against the ground,
+  the baked or HD sprite for that team colour, or the hull copy), whether it is the same in `?gl=off`, and in which build and zoom.
+  A Command Carrier drawn alone in the late battle (teal) shows its hull. Next, before a fix: reproduce with a Command Carrier
+  in an orange side, deployed and packed, on flat ground and craters, with WebGL and `?gl=off`.
 
 ## Black box false crashes; a tester's iPhone crash (2026-12-16, not released, reporting only, both modes)
 Owner: a player said the game crashed several times on their phone. Supabase `matches`, last 30 days: most `stats.crash` rows

@@ -197,6 +197,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     } else if (mode === 'shots') {
       for (const zi of zooms) {
         await p.evaluate((zi) => { DiagZoom.restoreLook(zi); DiagZoom.hold(true); }, zi);
+        // (--probe <file.js> here: run in the page after the restore, before the picture, e.g. to place units for a lineup)
+        if (arg('probe', '')) log('probe z' + zi + ': ' + JSON.stringify(await p.evaluate(`(async () => { ${fs.readFileSync(arg('probe', ''), 'utf8')} })()`)));
         await p.evaluate(() => new Promise((r) => { let k = 0; const f = () => (++k >= 3 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }));
         await wait(800);
         await p.screenshot({ path: path.join(out, `shot-${tag}-z${zi}.png`) });
