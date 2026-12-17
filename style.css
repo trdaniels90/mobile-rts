@@ -2097,3 +2097,195 @@ body.hud2.pc-tabs #sidebar[data-faction="soviets"] { border-left: 4px solid #7a1
 body.hud2.pc-tabs #sidebar[data-faction="rebels"] { border-left-color: #b9a274; box-shadow: inset 1px 0 0 #0d0c08, inset 2px 0 0 rgba(47,212,190,0.55), -3px 0 10px rgba(0,0,0,0.65); }
 #cmdStrip[data-faction="rebels"] { border-top-color: #b9a274; box-shadow: inset 0 1px 0 rgba(47,212,190,0.55), 0 -3px 10px rgba(0,0,0,0.6); }
 #cmdStrip[data-faction="soviets"] { border-top: 3px solid #7a1810; }
+
+/* ---------- PC HUD round 4 (2026-12-17, private: diagnostics build or ?hud=r4; ?hud=r3 for round 3) ----------
+   A 1989 command console built from authored pictures, not CSS gradients: tools/bake-hud.js bakes each faction's materials
+   and frames into hud/<faction>/ (2x, nine-slice), drawn here with border-image. Frames are drawn over the padding
+   (border-image-width, the layout's borders unchanged), so the battlefield keeps round 3's share of the screen.
+   Phase 1: the Soviets (heavy blackened steel, worn oxblood paint, bolts, amber instruments, a brass-rimmed insignia). */
+@font-face { font-family: 'RH Barlow Cond'; src: url(fonts/barlow-condensed-latin-500-normal.woff2) format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'RH Barlow Cond'; src: url(fonts/barlow-condensed-latin-600-normal.woff2) format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'RH Barlow Cond'; src: url(fonts/barlow-condensed-latin-700-normal.woff2) format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'RH Barlow Semi'; src: url(fonts/barlow-semi-condensed-latin-500-normal.woff2) format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'RH Barlow Semi'; src: url(fonts/barlow-semi-condensed-latin-600-normal.woff2) format('woff2'); font-weight: 600; font-display: swap; }
+body.hud4 { --h4-head: 'RH Barlow Cond', 'Archivo Narrow', 'Arial Narrow', sans-serif; --h4-text: 'RH Barlow Semi', 'Archivo Narrow', 'Arial Narrow', sans-serif; }
+.sh-emb { display: none; }
+/* below 1080 CSS px of height (1440p at 150%: 960) the HUD shrinks a little further than round 3's, so the battlefield keeps
+   round 3's share at 1080p: 79% of the screen with a selection, 84% without */
+body.hud4.hud2 { --hu: clamp(0.86px, 0.0926vh, 1.4px); --sbw: clamp(262px, 28vh, 420px); }
+
+/* -- Soviets: the palette -- */
+body.hud4.hud2 #sidebar[data-faction="soviets"], body.hud4 #cmdStrip[data-faction="soviets"], body.hud4:has(#sidebar[data-faction="soviets"]) #objPop, body.hud4:has(#sidebar[data-faction="soviets"]) #csTip, body.hud4 #csTypes[data-faction="soviets"] {
+  --f-ink: #eadfc8; --f-dim: #a39580; --f-acc: #d63a2a; --f-glow: rgba(214,58,42,0.45); --f-edge: #4a403a; --f-lo: #050404; --f-stat: #f4ae32;
+  --s4-amber: #f4ae32; --s4-ivory: #eadfc8; --s4-ivory-dim: #a39580; --s4-red: #d63a2a;
+  font-family: var(--h4-text);
+}
+/* the sidebar: blackened steel inside a worn crimson rim with a bolt at each corner */
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] {
+  background: url(hud/soviets/steel.webp) 0 0 / 128px 128px; border: 0; box-shadow: -4px 0 12px rgba(0,0,0,0.75);
+  border-image: url(hud/soviets/rim.webp) 16 / 8px / 0 round;
+  padding: calc(10 * var(--hu)) calc(var(--safe-r) + 11px) calc(var(--safe-b) + 10px) 12px;
+}
+/* buttons: raised steel slabs; hover warms the edge, a press sinks it, the active one is lit crimson, unavailable goes flat */
+body.hud4.hud2 #sidebar[data-faction="soviets"] :is(.tab, .icon, .sb-arrows button, .sb-tabs button),
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-b {
+  background: none; border: 1px solid transparent; border-radius: 0; box-shadow: none; clip-path: none;
+  border-image: url(hud/soviets/btn.webp) 12 fill / 6px / 0 stretch;
+  color: var(--s4-ivory); text-shadow: 0 1px 0 rgba(0,0,0,0.9); font-family: var(--h4-head); font-weight: 600;
+}
+body.hud4.hud2 #sidebar[data-faction="soviets"] :is(.tab, .icon, .sb-arrows button, .sb-tabs button):hover:not(:disabled),
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-b:hover:not(:disabled) { border-image-source: url(hud/soviets/btn-hover.webp); box-shadow: none; color: #fff6e4; }
+body.hud4.hud2 #sidebar[data-faction="soviets"] :is(.tab, .icon, .sb-arrows button, .sb-tabs button):active:not(:disabled),
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-b:active:not(:disabled) { border-image-source: url(hud/soviets/btn-down.webp); transform: translateY(1px); }
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-tabs button[aria-selected="true"],
+body.hud4.hud2 #sidebar[data-faction="soviets"] :is(.icon, .tab)[aria-pressed="true"],
+body.hud4.hud2 #sidebar[data-faction="soviets"] #objBtn[aria-expanded="true"],
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-b[aria-pressed="true"] { border-image-source: url(hud/soviets/btn-on.webp); color: #fff3e6; box-shadow: none; text-shadow: 0 1px 1px rgba(40,0,0,0.9); }
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-tabs button[aria-selected="true"] small, body.hud4 #cmdStrip[data-faction="soviets"] .cs-b[aria-pressed="true"] :is(small, svg, kbd) { color: #fff3e6; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-b[aria-pressed="true"]::after { display: none; }
+body.hud4.hud2 #sidebar[data-faction="soviets"] :is(.icon, .tab, .sb-arrows button):disabled,
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-b:disabled { border-image-source: url(hud/soviets/btn-off.webp); background: none; filter: none; opacity: 1; color: #5d554c; text-shadow: none; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-b:disabled svg { opacity: 0.55; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-b.cs-part:not([aria-pressed="true"]) { border-image-source: url(hud/soviets/btn-hover.webp); border-style: solid; }
+
+/* the head: the insignia on a crimson plate, the instrument glass (credits, clock), Menu and Objectives, the rank plate */
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-head { display: grid; grid-template-columns: calc(78 * var(--hu)) minmax(0, 1fr); grid-template-areas: "e c" "e r" "g g"; gap: calc(5 * var(--hu)) calc(6 * var(--hu)); }
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sh-emb { grid-area: e; display: block; border: 0; border-image: url(hud/soviets/rim.webp) 16 / 6px / 0 round;
+  background: url(hud/soviets/emblem.webp) center / 84% auto no-repeat, radial-gradient(circle at 50% 45%, #2a0907, #0e0403 75%); box-shadow: inset 0 0 8px rgba(0,0,0,0.85); }
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sh-cred { grid-area: c; height: calc(36 * var(--hu)); padding: 0 4px 0 8px; gap: 6px; background: none; border: 0; box-shadow: none;
+  border-image: url(hud/soviets/glass.webp) 12 fill / 6px / 0 stretch; }
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sh-cred small { font: 600 calc(10 * var(--hu)) / 1 var(--h4-head); letter-spacing: 0.14em; color: var(--s4-ivory-dim); }
+body.hud4.hud2 #sidebar[data-faction="soviets"] #credits { font: 700 calc(25 * var(--hu)) / 1 var(--h4-head); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: var(--s4-amber); text-shadow: 0 0 7px rgba(255,150,30,0.5), 0 0 1px rgba(255,200,120,0.6); }
+body.hud4.hud2 #sidebar[data-faction="soviets"] #clock { margin-left: auto; padding: calc(3 * var(--hu)) 6px; font: 700 calc(19 * var(--hu)) / 1 var(--h4-head); font-variant-numeric: tabular-nums; letter-spacing: 0.06em; color: var(--s4-amber); text-shadow: 0 0 6px rgba(255,150,30,0.45);
+  border-left: 1px solid rgba(255,255,255,0.06); box-shadow: -1px 0 0 #000; }
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sh-row { grid-area: r; }
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sh-row .tab { height: calc(32 * var(--hu)); font: 600 calc(14 * var(--hu)) / 1 var(--h4-head); letter-spacing: 0.1em; }
+body.hud4.hud2 #sidebar[data-faction="soviets"] #genBtn { background: none; border: 1px solid transparent; border-radius: 0; box-shadow: none; color: var(--s4-ivory); grid-area: g; border-image-outset: 0; border-image-repeat: stretch; padding: calc(6 * var(--hu)) 10px calc(7 * var(--hu)); border-image-source: url(hud/soviets/bay.webp); border-image-slice: 14 fill; border-image-width: 7px; }
+body.hud4.hud2 #sidebar[data-faction="soviets"] #genBtn:hover { border-image-source: url(hud/soviets/bay.webp); filter: brightness(1.15); }
+body.hud4.hud2 #sidebar[data-faction="soviets"] #genBtn .gen-stars { color: var(--s4-amber); text-shadow: 0 0 5px rgba(255,160,40,0.55); }
+body.hud4.hud2 #sidebar[data-faction="soviets"] #genBtn .gen-rk { font: 600 calc(13 * var(--hu)) / 1 var(--h4-head); letter-spacing: 0.08em; color: var(--s4-ivory); }
+body.hud4.hud2 #sidebar[data-faction="soviets"] #genBtn .gen-pts { font: 700 calc(12 * var(--hu)) / 1 var(--h4-head); }
+body.hud4.hud2 #sidebar[data-faction="soviets"] #genBtn .gen-bar { height: calc(4 * var(--hu)); border: 0; box-shadow: inset 0 1px 0 #000, 0 1px 0 rgba(255,255,255,0.05); background: #050404; }
+body.hud4.hud2 #sidebar[data-faction="soviets"] #genBtn .gen-bar u { background: linear-gradient(90deg, #8a5a10, var(--s4-amber)); box-shadow: 0 0 5px rgba(255,160,40,0.5); }
+
+/* the radar in a bolted housing */
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-radar { padding: calc(9 * var(--hu)); background: none; border: 0; box-shadow: none; border-radius: 0;
+  border-image: url(hud/soviets/panel.webp) 18 fill / 9px / 0 stretch; }
+body.hud4.hud2 #sidebar[data-faction="soviets"] #radar { border: 1px solid #000; box-shadow: 0 0 0 1px rgba(255,255,255,0.05); }
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-radar.off .rd-off b { font: 700 calc(14 * var(--hu)) / 1 var(--h4-head); letter-spacing: 0.22em; color: #c8473a; text-shadow: 0 0 6px rgba(200,60,40,0.5); }
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-radar.off .rd-off span { font: 500 calc(12 * var(--hu)) / 1.3 var(--h4-text); color: var(--s4-ivory-dim); }
+
+/* Repair, Sell, Auto Dispatch: an indicator lamp on each (dark when off, lit when on) */
+body.hud4.hud2 #sidebar[data-faction="soviets"] :is(.sb-fix .icon, .sb-buttons .icon) { position: relative; padding-left: calc(24 * var(--hu)); }
+body.hud4.hud2 #sidebar[data-faction="soviets"] :is(.sb-fix .icon, .sb-buttons .icon)::before { content: ''; position: absolute; left: calc(9 * var(--hu)); top: 50%; width: calc(13 * var(--hu)); height: calc(13 * var(--hu)); transform: translateY(-50%);
+  background: url(hud/soviets/lamp-off.webp) center / contain no-repeat; }
+body.hud4.hud2 #sidebar[data-faction="soviets"] :is(.sb-fix .icon, .sb-buttons .icon)[aria-pressed="true"]::before { background-image: url(hud/soviets/lamp-on.webp); }
+body.hud4.hud2 #sidebar[data-faction="soviets"] #autoBtn[aria-pressed="true"]::before { background-image: url(hud/soviets/lamp-amber.webp); }
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-fix .icon small, body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-buttons .icon small { font: 600 calc(14 * var(--hu)) / 1 var(--h4-head); letter-spacing: 0.1em; color: inherit; }
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-fix .icon span { color: var(--s4-ivory); opacity: 0.9; }
+
+/* the production tabs */
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-tabs { gap: 4px; padding: 0; background: none; border: 0; }
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-tabs button small { font: 600 calc(13 * var(--hu)) / calc(32 * var(--hu)) var(--h4-head); letter-spacing: 0.08em; text-transform: uppercase; color: inherit; }
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-tabs button b { font-family: var(--h4-head); }
+
+/* the production grid: one bolted panel; each card a thin steel frame around its picture, the name on a dark plate */
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid, body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #powerRow {
+  padding: calc(7 * var(--hu)) 7px; gap: 5px; background: none; border: 0; box-shadow: none; border-radius: 0; border-image: url(hud/soviets/panel.webp) 18 fill / 9px / 0 stretch; }
+body.hud4.hud2 #sidebar[data-faction="soviets"] #tabGrid .grp { display: flex; align-items: center; gap: 6px; padding: 2px 2px 3px; font: 600 calc(14 * var(--hu)) / 1.1 var(--h4-head); letter-spacing: 0.08em; text-transform: uppercase; color: var(--s4-ivory);
+  border-bottom: 1px solid #000; box-shadow: 0 1px 0 rgba(255,255,255,0.05); }
+body.hud4.hud2 #sidebar[data-faction="soviets"] #tabGrid .grp::before { content: ''; flex: none; width: calc(14 * var(--hu)); height: calc(14 * var(--hu)); background: var(--s4-red);
+  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); filter: drop-shadow(0 1px 0 #000); }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo { background: radial-gradient(ellipse at 50% 40%, #2a2522, #0d0b0a 75%); border: 1px solid transparent; border-radius: 0; box-shadow: none;
+  border-image: url(hud/soviets/card.webp) 10 / 5px / 0 stretch; }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo img { inset: 3px 3px var(--tab-name) 3px; width: calc(100% - 6px); object-fit: cover; filter: saturate(0.92) contrast(1.04); }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo .nm { left: 3px; right: 3px; bottom: 3px; font: 600 calc(13 * var(--hu)) / 1.05 var(--h4-head); letter-spacing: 0.05em; text-transform: uppercase; color: var(--s4-ivory);
+  background: linear-gradient(180deg, #1c1a18, #0c0b0a); border-top: 1px solid #000; box-shadow: inset 0 1px 0 rgba(255,255,255,0.06); }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo .cost { top: 3px; right: 3px; padding: 1px 5px 1px 7px; font: 700 calc(13 * var(--hu)) / 1.15 var(--h4-head); letter-spacing: 0.02em; color: var(--s4-amber);
+  background: linear-gradient(90deg, rgba(8,7,6,0), rgba(8,7,6,0.88) 22%); border-radius: 0 0 0 4px; text-shadow: 0 0 5px rgba(255,150,30,0.35); }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo .ct:not(:empty) { top: 3px; left: 3px; min-width: 1.4em; text-align: center; font: 700 calc(12 * var(--hu)) / 1.3 var(--h4-head); color: #fff3e6; background: linear-gradient(180deg, #b52a1e, #6c140f); border: 1px solid #000; border-radius: 0 0 3px 0; }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo:hover { border-image-source: url(hud/soviets/card.webp); box-shadow: 0 0 0 1px rgba(234,200,150,0.55), 0 0 8px rgba(255,170,90,0.25); }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo:hover img { filter: saturate(1) contrast(1.06) brightness(1.08); }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo .clock::before { left: 3px; right: 3px; height: calc(5 * var(--hu)); background: rgba(0,0,0,0.8); }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo .clock::after { left: 3px; max-width: calc(100% - 6px); height: calc(5 * var(--hu)); background: linear-gradient(180deg, #ffcf6a, #d88a12); box-shadow: 0 0 6px rgba(255,170,40,0.55); }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo.busy:not(.hold) { box-shadow: 0 0 0 1px rgba(244,174,50,0.5); }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo.ready { box-shadow: 0 0 0 1px var(--s4-amber), 0 0 10px rgba(255,160,40,0.45); }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo.ready .st { background: var(--s4-amber); color: #1a0e02; font-family: var(--h4-head); font-weight: 700; letter-spacing: 0.1em; }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo.hold { box-shadow: 0 0 0 1px #8a6a20; }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo.hold .clock::after { background: repeating-linear-gradient(135deg, #d8a030 0 4px, #6a4a10 4px 8px); box-shadow: none; }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo .st:not(:empty) { font-family: var(--h4-head); font-weight: 600; letter-spacing: 0.06em; }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo.dim img { filter: grayscale(0.85) brightness(0.55); }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo.dim .nm { color: #7a6f62; opacity: 1; }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo.dim .cost { color: #8a6a3a; }
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-arrows button { font-size: calc(13 * var(--hu)); color: var(--s4-amber); }
+/* the power gauge: a recessed column with a segmented fill and a brass load marker */
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #powerBar { border-radius: 0; background: #050404; border: 1px solid #000; box-shadow: 0 0 0 1px #3a332e, inset 0 0 4px rgba(0,0,0,0.9); }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #powerBar i { background: repeating-linear-gradient(0deg, transparent 0 4px, rgba(0,0,0,0.45) 4px 5px), linear-gradient(90deg, #2a7a24, #6ad050 60%, #2a7a24); }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #powerBar[data-state="warn"] i { background: repeating-linear-gradient(0deg, transparent 0 4px, rgba(0,0,0,0.45) 4px 5px), linear-gradient(90deg, #8a6010, #f0b832 60%, #8a6010); }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #powerBar[data-state="low"] i { background: repeating-linear-gradient(0deg, transparent 0 4px, rgba(0,0,0,0.45) 4px 5px), linear-gradient(90deg, #7a1810, #e8432c 60%, #7a1810); }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #powerBar b { background: #d8b060; box-shadow: 0 0 3px rgba(255,200,100,0.6); }
+
+/* the command strip: steel inside the crimson rim, three bolted bays (the selection, the orders, the stances) */
+body.hud4 #cmdStrip[data-faction="soviets"] { border: 0; box-shadow: 0 -4px 12px rgba(0,0,0,0.7);
+  background: url(hud/soviets/steel.webp) 0 0 / 128px 128px; border-image: url(hud/soviets/rim.webp) 16 / 8px 0 0 8px / 0 round;
+  padding-top: calc(13 * var(--hu)); padding-bottom: calc(6 * var(--hu) + var(--safe-b)); padding-left: calc(16px + var(--safe-l)); padding-right: 12px; gap: calc(16 * var(--hu)); }
+body.hud4 #cmdStrip[data-faction="soviets"] :is(.cs-left, .cs-cmds, .cs-stance) { background: none; border: 0; border-radius: 0;
+  border-image: url(hud/soviets/bay.webp) 14 fill / 7px / 4px stretch; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-cmds { padding: 0 2px; gap: 4px; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-right { gap: 14px; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-stance { padding: calc(13 * var(--hu)) 2px 0; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-sps { border-left: 0; padding-left: 0; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-lab { left: 50%; top: calc(-5 * var(--hu)); transform: translateX(-50%); padding: 1px 8px; font: 600 calc(10 * var(--hu)) / 1.2 var(--h4-head); letter-spacing: 0.18em; color: var(--s4-ivory);
+  background: #141210; border: 1px solid #000; box-shadow: inset 0 1px 0 rgba(255,255,255,0.08); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-b svg { stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; filter: drop-shadow(0 1px 0 rgba(0,0,0,0.9)); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-b small { font: 600 calc(12 * var(--hu)) / 1.05 var(--h4-head); letter-spacing: 0.06em; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-b.cs-st small { font-size: calc(11 * var(--hu)); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-b kbd { font-family: var(--h4-head); color: #7d7062; }
+/* the selection: portrait (the focal point), name, crew rank, health */
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-left { padding: 1px 8px 1px 1px; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-who { max-width: calc(250 * var(--hu)); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-pic { aspect-ratio: 1.45; border: 1px solid transparent; border-radius: 0; box-shadow: 0 0 0 1px #000, inset 0 0 10px rgba(0,0,0,0.8);
+  border-image: url(hud/soviets/card.webp) 10 / 4px / 0 stretch; background: radial-gradient(ellipse at 50% 40%, #2a2522, #0d0b0a 75%); }
+body.hud4 #cmdStrip[data-faction="soviets"].cs-one .cs-pic, body.hud4 #cmdStrip[data-faction="soviets"].cs-bld .cs-pic { aspect-ratio: 1.45; filter: none; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-name { font: 700 calc(17 * var(--hu)) / 1 var(--h4-head); letter-spacing: 0.04em; text-transform: uppercase; color: var(--s4-ivory); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-sub { font: 600 calc(12 * var(--hu)) / 1 var(--h4-head); letter-spacing: 0.08em; color: #cdbf9f; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-ins { stroke: var(--s4-amber); color: var(--s4-amber); filter: drop-shadow(0 1px 0 #000); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-hp { height: calc(13 * var(--hu)); border: 1px solid #000; box-shadow: 0 1px 0 rgba(255,255,255,0.06), inset 0 1px 2px rgba(0,0,0,0.9); background: #070605; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-hp i { background: repeating-linear-gradient(90deg, transparent 0 5px, rgba(0,0,0,0.28) 5px 6px), linear-gradient(180deg, #8ee06a, #3a9a2a 55%, #24701a); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-hp[data-state="warn"] i { background: repeating-linear-gradient(90deg, transparent 0 5px, rgba(0,0,0,0.28) 5px 6px), linear-gradient(180deg, #f8dc6a, #c09a1e 55%, #8a6a10); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-hp[data-state="low"] i { background: repeating-linear-gradient(90deg, transparent 0 5px, rgba(0,0,0,0.28) 5px 6px), linear-gradient(180deg, #ff7a5a, #c0301e 55%, #801a10); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-hp em { font: 600 calc(11 * var(--hu)) / calc(11 * var(--hu)) var(--h4-head); letter-spacing: 0.04em; }
+/* its record and numbers: labels in dim ivory, values in ivory, kills in amber; separated by engraved grooves */
+body.hud4 #cmdStrip[data-faction="soviets"] :is(.cc-k em, .cc-xp em, .cc-stats em, .cc-queue em) { font: 600 calc(11 * var(--hu)) / 1 var(--h4-head); letter-spacing: 0.1em; color: var(--s4-ivory-dim); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cc-k b { font: 700 calc(26 * var(--hu)) / 0.9 var(--h4-head); color: var(--s4-amber); text-shadow: 0 0 8px rgba(255,150,30,0.4); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cc-xp i { height: calc(4 * var(--hu)); border: 0; background: #050404; box-shadow: inset 0 1px 0 #000, 0 1px 0 rgba(255,255,255,0.06); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cc-xp i::after { background: linear-gradient(90deg, #8a5a10, var(--s4-amber)); box-shadow: 0 0 4px rgba(255,160,40,0.5); }
+body.hud4 #cmdStrip[data-faction="soviets"] :is(.cc-stats, .cc-rec) { border-left: 1px solid #000; box-shadow: inset 1px 0 0 rgba(255,255,255,0.05); padding-left: calc(10 * var(--hu)); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cc-stats b { font: 600 calc(15 * var(--hu)) / 1 var(--h4-head); color: var(--s4-ivory); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cc-tag { font: 600 calc(11 * var(--hu)) / 1.45 var(--h4-head); letter-spacing: 0.08em; text-transform: uppercase; border-radius: 2px; background: rgba(0,0,0,0.45); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cc-up { border-color: #a8362a; color: #ff8a72; box-shadow: inset 0 0 6px rgba(200,50,30,0.25); }
+/* group selection: each type a small framed portrait with its count and health */
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-type { border: 1px solid transparent; border-radius: 0; opacity: 1; border-image: url(hud/soviets/card.webp) 10 / 4px / 0 stretch; background: radial-gradient(ellipse at 50% 40%, #2a2522, #0d0b0a 75%); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-type img { inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-type:hover { box-shadow: 0 0 0 1px rgba(234,200,150,0.55); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-type b { top: 3px; right: 3px; font: 700 calc(13 * var(--hu)) / 1.2 var(--h4-head); color: var(--s4-ivory); background: rgba(8,7,6,0.85); border-radius: 0 0 0 3px; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-type i { left: 3px; right: 3px; bottom: 3px; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-more { border-image-source: url(hud/soviets/btn.webp); border-image-slice: 12 fill; border-image-width: 6px; background: none; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-more b { font: 700 calc(16 * var(--hu)) / 1 var(--h4-head); color: var(--s4-amber); background: none; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-more small { font: 600 calc(10 * var(--hu)) / 1 var(--h4-head); letter-spacing: 0.08em; color: var(--s4-ivory-dim); }
+/* a structure: production on a recessed display, the queue, research */
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-prod { background: #080706; border: 1px solid #000; border-radius: 2px; box-shadow: inset 0 1px 3px rgba(0,0,0,0.9), 0 1px 0 rgba(255,255,255,0.05); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-prod img { border: 1px solid #000; box-shadow: 0 0 0 1px #3a332e; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-prod span { font: 700 calc(15 * var(--hu)) / 1.1 var(--h4-head); letter-spacing: 0.04em; text-transform: uppercase; color: var(--s4-ivory); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-prod span small { font-weight: 600; color: var(--s4-amber); letter-spacing: 0.1em; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-prod em { font: 700 calc(16 * var(--hu)) / 1 var(--h4-head); color: var(--s4-amber); text-shadow: 0 0 6px rgba(255,150,30,0.4); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-prod i { height: calc(7 * var(--hu)); border: 1px solid #000; background: #040303; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-prod i::after { background: repeating-linear-gradient(90deg, transparent 0 6px, rgba(0,0,0,0.3) 6px 7px), linear-gradient(180deg, #ffcf6a, #d88a12); box-shadow: 0 0 6px rgba(255,170,40,0.5); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-prod i[data-hold]::after { background: repeating-linear-gradient(135deg, #d8a030 0 5px, #5a3e0e 5px 10px); box-shadow: none; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cc-q { border: 1px solid #000; box-shadow: 0 0 0 1px #3a332e; border-radius: 0; background: #0d0b0a; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-res svg { stroke: var(--s4-amber); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-idle { font: italic 500 calc(13 * var(--hu)) / 1 var(--h4-text); color: var(--s4-ivory-dim); }
+/* pop-ups in the same steel */
+body.hud4:has(#sidebar[data-faction="soviets"]) #objPop, body.hud4 #csTypes[data-faction="soviets"] { background: url(hud/soviets/steel.webp) 0 0 / 128px 128px; border: 0; border-radius: 0; border-image: url(hud/soviets/rim.webp) 16 / 6px / 0 round; box-shadow: 0 6px 20px rgba(0,0,0,0.75); }
+body.hud4:has(#sidebar[data-faction="soviets"]) #objPop .ob-title, body.hud4 #csTypes[data-faction="soviets"] .ct-head b { font: 700 15px/1.1 var(--h4-head); letter-spacing: 0.12em; color: var(--s4-ivory); }
+body.hud4:has(#sidebar[data-faction="soviets"]) #csTip { font: 500 13px/1.3 var(--h4-text); background: rgba(14,12,11,0.97); border: 1px solid #5a2a22; color: var(--s4-ivory); }

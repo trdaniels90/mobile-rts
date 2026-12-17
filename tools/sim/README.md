@@ -180,6 +180,8 @@ Supabase.
 | `frame-diff-video.py` | 2026-12-16: two `frame-bench.js video --keep` clips (e.g. `--move` with and without `--off`) compared frame by frame: pixels that differ per frame, the worst frame side by side. `python3 tools/sim/frame-diff-video.py <dirA> <dirB> <out.png>` |
 | `frame-diff.py` | Compares the `ab` screenshots: pixels where new and old differ in both pairs while each draws the same twice (the battlefield only; the radar repaints in strips). `python3 tools/sim/frame-diff.py <outDir> <tag> [zooms] [field width px]`; PASS at 50 px or fewer |
 
+| `pc-hud-review.js` | The PC HUD review (rounds 2-4): `node tools/sim/pc-hud-review.js <repo> <out> <mode> [sizes] [factions] [query]`, sizes in CSS px with a scale (`1707x960@1.5` is 1440p at 150%). Modes: `shots` (every card and state, normal and wide zoom, with the battlefield's share and clipped text), `radar`, `clips`, `input` (drag, orders, edge scroll, keys, radar, large army), `rclick` (the right-click above the strip traced), `cost` (HUD script time; a query list compares: `hud=r3,hud=r4`), `edge`, `width`. |
+
 **Starts.** These tests get the old start (a standing Construction Yard): headless loads and pages opened from a file do
 by default. For the real start (a Mobile Construction Yard to deploy) use `headless.load({ mcvStart: true })` or
 `index.html?start=mcv`. See "C&C-style start" in `docs/NOTES.md`.

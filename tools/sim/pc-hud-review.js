@@ -51,7 +51,7 @@ function setup(arg) {
   const UP = { allies: 'hulls', soviets: 'plating', rebels: 'workshop' }[team.faction]; if (UPGRADES[UP]) { team.upgrades = team.upgrades || {}; team.upgrades[UP] = true; }
   const RES = { allies: 'optics', soviets: 'reserve', rebels: 'fieldoptics' }[team.faction], bar = buildingsOf(G.me).find((e) => e.type === 'barracks');
   if (bar && UPGRADES[RES] && typeof startResearch === 'function') { try { startResearch(team, RES, bar); const L = labsOf(team)[bar.id]; if (L) L.progress = 0.38; } catch (e) {} }
-  if (veh[0]) { __ps.startProduction(team, veh[0]); __ps.startProduction(team, veh[0]); if (team.queues.vehicle && team.queues.vehicle[0]) team.queues.vehicle[0].progress = 0.45; }
+  { const Q = [TANK, TANK, ARTY].filter((t) => UNIT_DEFS[t] && UNIT_DEFS[t].producer === 'factory'); for (const t of Q) __ps.startProduction(team, t); if (team.queues.vehicle && team.queues.vehicle[0]) team.queues.vehicle[0].progress = 0.45; }   // (the factory's queue: what it really builds)
   if (inf[0]) { __ps.startProduction(team, inf[0]); if (team.queues.infantry && team.queues.infantry[0]) team.queues.infantry[0].progress = 0.7; }
   for (const f of G.fog) if (f && f.fill) f.fill(1); G.shroudDirty = true;
   for (const t of G.teams) { t.isAI = false; t.auto = false; }
@@ -296,6 +296,28 @@ let base;
   }
 
   // edge: the land past the map at the wide view's widest, as it is and with ?edge=dark|clamp|both (round 3, item 10)
+  // rclick: the right-click just above the strip, traced (round 4, item 13): what the press lands on, what the game makes of
+  // it, and the units' orders over the next 6 s, at several distances above the strip and with a second try.
+  if (mode === 'rclick') for (const { w, h, dpr } of sizes) {
+    const { ctx, p, errs } = await open(b, w, h, dpr, factions[0], query);
+    await p.evaluate(() => { __ps.cam.z = __ps.zoom.start(); const u = __R.mixed[0]; __R.cam(u.x, u.y); __R.sel(__R.mixed.slice()); }); await p.waitForTimeout(1500);
+    await p.evaluate(() => { window.__ev = []; for (const t of ['pointerdown', 'pointerup', 'contextmenu']) window.addEventListener(t, (e) => __ev.push(t + ':' + (e.target.id || e.target.className || e.target.tagName) + ':b' + e.button + ':' + e.clientX.toFixed(0) + ',' + e.clientY.toFixed(0)), true); });
+    const st = () => p.evaluate(() => ({ sel: G.selection.length, moving: G.selection.filter((u) => u.dest || u.path).length, aim: __ps.aimArmed(), gesture: __ps.gestureType(), t: +G.t.toFixed(2) }));
+    for (const dy of [-12, -4, -30, -12]) {
+      await p.evaluate(() => { for (const u of G.selection) { u.dest = null; u.path = null; } __ev.length = 0; });
+      const top = await p.evaluate(() => { const s = document.getElementById('cmdStrip'); return s && !s.hidden ? s.getBoundingClientRect().top : innerHeight; });
+      const x = Math.round(w * 0.3), y = Math.round(top + dy);
+      const at = await p.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); const W = __ps.G && (() => { const r = document.getElementById('game').getBoundingClientRect(); return [x - r.left, y - r.top]; })(); return (e.id || e.className || e.tagName) + ' local ' + W; }, [x, y]);
+      const t0 = Date.now(); await p.mouse.click(x, y, { button: 'right' });
+      const trace = [];
+      for (let i = 0; i < 12; i++) { const s = await st(); trace.push(`${Date.now() - t0}ms g${s.t} moving ${s.moving}/${s.sel} aim ${s.aim} gest ${s.gesture}`); if (s.moving) break; await p.waitForTimeout(500); }
+      console.log(`rclick ${w}x${h}@${dpr} strip ${top.toFixed(1)} dy ${dy} at (${x},${y}) on ${at}`);
+      console.log('   events', JSON.stringify(await p.evaluate(() => __ev)));
+      for (const l of trace) console.log('   ' + l);
+    }
+    console.log('   errors:', errs.length ? errs.join(' | ') : 'none');
+    await ctx.close();
+  }
   if (mode === 'edge') for (const e of ['', 'edge=dark', 'edge=clamp', 'edge=both']) {
     const { w, h, dpr } = sizes[0];
     const { ctx, p } = await open(b, w, h, dpr, factions[0], [query, e].filter(Boolean).join('&'));
@@ -305,7 +327,7 @@ let base;
     console.log('edge', e || 'now', JSON.stringify(c));
     await ctx.close();
   }
-  if (mode === 'cost') for (const q of ['', 'hud=old']) {
+  if (mode === 'cost') for (const q of (query ? query.split(',') : ['', 'hud=old'])) {   // (a query list compares those: hud=r3,hud=r4)
     const { w, h, dpr } = sizes[0];
     const { ctx, p } = await open(b, w, h, dpr, factions[0], q);
     const r = await p.evaluate(() => new Promise((res) => {

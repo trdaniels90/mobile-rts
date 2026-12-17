@@ -58,6 +58,19 @@ Loaded from Google Fonts under the [SIL Open Font License 1.1](https://openfontl
 | [VT323](https://fonts.google.com/specimen/VT323) | Peter Hull |
 | [Archivo Narrow](https://fonts.google.com/specimen/Archivo+Narrow) | Omnibus-Type |
 
+Hosted with the game (`fonts/`, the PC HUD's round 4 lettering), SIL Open Font License 1.1 (`fonts/OFL-Barlow.txt`):
+
+| Font | Designer |
+|---|---|
+| [Barlow Condensed](https://github.com/jpt/barlow) (500, 600, 700) | Jeremy Tribby |
+| [Barlow Semi Condensed](https://github.com/jpt/barlow) (500, 600) | Jeremy Tribby |
+
+## PC HUD artwork (round 4)
+
+The HUD's materials, frames, lamps and the Soviet insignia (`hud/`) are original, drawn in code by `tools/bake-hud.js`.
+The temporary portraits in `portraits/` (marked `concept-crop` in its manifest) are cut from the owner's own concept images
+for Red Horizon.
+
 ## Maps
 
 "Copper Bay" is an original layout by JGFortanelli with OpenAI Codex, based on an AI-generated

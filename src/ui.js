@@ -2045,7 +2045,10 @@ function draw() {
   // Esc, a right-click or the lit button again calls a mode off; any other aimed order (attack ground, unload at, attack
   // move, rally, placing, a power) ends it. Both go through setRepair and sellStructure, as the touch panel's buttons.
   const FIX_UI = !isTouch, SELL_WAIT = 2500;
-  const HUD2 = FIX_UI && !/[?&]hud=old\b/.test(location.search);   // (the PC HUD, version 2: wide sidebar and the command strip, below; ?hud=old for the HUD as it was)   // (computers: the structure panel, Repair and Sell modes, the tabbed sidebar; on for every computer since 2026.12.04.1)
+  const HUD2 = FIX_UI && !/[?&]hud=old\b/.test(location.search);
+  // The PC HUD, round 4 (2026-12-17, private: the diagnostics build, or ?hud=r4): authored materials (hud/<faction>/, baked by
+  // tools/bake-hud.js), illustrated portraits (portraits/), crew rank titles. ?hud=r3 shows round 3 for comparison.
+  const HUD4 = HUD2 && !/[?&]hud=r3\b/.test(location.search) && (!!(window.RH_BUILD && RH_BUILD.diag) || /[?&]hud=r4\b/.test(location.search));   // (the PC HUD, version 2: wide sidebar and the command strip, below; ?hud=old for the HUD as it was)   // (computers: the structure panel, Repair and Sell modes, the tabbed sidebar; on for every computer since 2026.12.04.1)
   let fixMode = null, fixSellAt = 0;
   function endFix() { if (fixMode) setFix(null); }
   function setFix(mode) {
@@ -3280,7 +3283,7 @@ function draw() {
       btn.type = 'button'; btn.className = 'cameo'; btn.dataset.type = type;
       const nm = pw || wl ? d.name : nameOf(type, team.faction);   // (a faction's own name: the Rebels' Vehicle Works)
       btn.title = pw ? nm : `${nm}: $${d.cost}`;
-      btn.innerHTML = `<img alt="" src="${(el === ui.tabGrid ? tabCameoURL : cameoURL)(type, team.faction, team.variant)}"><span class="nm">${nm}</span><span class="cost">${pw ? '' : '$' + d.cost}</span><span class="clock"></span><span class="st"></span><span class="ct"></span>`;
+      btn.innerHTML = `<img alt="" src="${(el === ui.tabGrid ? pcPic : cameoURL)(type, team.faction, team.variant)}"><span class="nm">${nm}</span><span class="cost">${pw ? '' : '$' + d.cost}</span><span class="clock"></span><span class="st"></span><span class="ct"></span>`;
       strip.appendChild(btn);
       cameoEls.set(type, { btn, clock: btn.querySelector('.clock'), st: btn.querySelector('.st'), ct: btn.querySelector('.ct') });
     }
@@ -4115,6 +4118,21 @@ function draw() {
       + `<svg viewBox="0 0 24 24" aria-hidden="true">${CMD_SVG[act] || ''}</svg><small>${esc2(label)}</small>${k ? `<kbd>${esc2(k)}</kbd>` : ''}</button>`;
   }
   // Rank insignia (original): one to three gold chevrons for Veteran I-III, a star over two chevrons for Elite (VET.names).
+  // Portraits (round 4): illustrated pictures for the HUD only, independent of the battlefield's drawing. portraits/manifest.json
+  // names what exists, by "<faction>/<type>" (or "<faction>/<type>-strip" for the selection strip's wider crop); anything not
+  // listed falls back to the production picture (tabCameoURL). See portraits/README.md for the naming and sizes.
+  const Portraits = { map: null, url(type, fac, use) { const m = this.map; if (!m) return null; const e = (use && m[fac + '/' + type + '-' + use]) || m[fac + '/' + type] || m['any/' + type]; return e ? 'portraits/' + e.file : null; } };
+  if (HUD4) fetch('portraits/manifest.json').then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.items) { Portraits.map = j.items; cameoSig.T = ''; cmdSig = ''; } }).catch(() => {});
+  const pcPic = (type, fac, v, use) => (HUD4 && Portraits.url(type, fac, use)) || tabCameoURL(type, fac, v);
+  // Crew rank titles (round 4, presentation only): each veterancy level (VET: Recruit, Veteran, Veteran II, Veteran III, Elite)
+  // shown as a rank, by faction and by who serves: infantry, a vehicle or ship's crew (its commander's rank), aircraft pilots.
+  // Thresholds, bonuses and kill credit are VET's, unchanged.
+  const RANK_TITLES = {
+    allies: { inf: ['Private', 'Corporal', 'Sergeant', 'Staff Sergeant', 'Master Sergeant'], veh: ['Corporal', 'Sergeant', 'Staff Sergeant', 'Sergeant First Class', 'Master Sergeant'], air: ['Second Lieutenant', 'First Lieutenant', 'Captain', 'Major', 'Lieutenant Colonel'] },
+    soviets: { inf: ['Private', 'Lance Corporal', 'Junior Sergeant', 'Sergeant', 'Senior Sergeant'], veh: ['Junior Sergeant', 'Sergeant', 'Senior Sergeant', 'Sergeant Major', 'Warrant Officer'], air: ['Lieutenant', 'Senior Lieutenant', 'Captain', 'Major', 'Lieutenant Colonel'] },
+    rebels: { inf: ['Recruit', 'Fighter', 'Veteran Fighter', 'Squad Leader', 'Partisan Chief'], veh: ['Driver', 'Gunner', 'Crew Chief', 'Section Leader', 'Partisan Chief'], air: ['Pilot', 'Flight Pilot', 'Flight Leader', 'Squadron Leader', 'Partisan Ace'] },
+  };
+  const rankTitle = (u, r) => { const t = RANK_TITLES[u.faction] || RANK_TITLES.allies, k = u.cls === 'inf' ? 'inf' : u.cls === 'air' ? 'air' : 'veh'; return t[k][Math.max(0, Math.min(4, r))]; };
   function insignia(r) {
     if (!r) return '';
     const chev = (y) => `<path d="M4 ${y}l8 -4 8 4" />`;
@@ -4134,8 +4152,8 @@ function draw() {
     if (ranked) {
       if (r < VET.at.length) {
         const lo = r ? VET.at[r - 1] * u.def.cost : 0, hi = VET.at[r] * u.def.cost, f = Math.max(0, Math.min(1, (worth - lo) / (hi - lo)));
-        rec += `<span class="cc-xp" data-tip="${esc2(`Rank progress: $${Math.floor(worth)} of enemies destroyed; ${VET.names[r + 1]} at $${hi}${S ? ' (shared by the squad)' : ''}`)}"><em>NEXT ${esc2(VET.names[r + 1].toUpperCase())}</em><i style="--p:${f.toFixed(3)}"></i></span>`;
-      } else rec += `<span class="cc-xp cc-max" data-tip="Elite: the top rank; it mends itself when out of combat"><em>ELITE · SELF-REPAIR</em><i style="--p:1"></i></span>`;
+        rec += `<span class="cc-xp" data-tip="${esc2(`Rank progress: $${Math.floor(worth)} of enemies destroyed; ${HUD4 ? `${rankTitle(u, r + 1)} (${VET.names[r + 1]})` : VET.names[r + 1]} at $${hi}${S ? ' (shared by the squad)' : ''}`)}"><em>NEXT ${esc2((HUD4 ? rankTitle(u, r + 1) : VET.names[r + 1]).toUpperCase())}</em><i style="--p:${f.toFixed(3)}"></i></span>`;
+      } else rec += `<span class="cc-xp cc-max" data-tip="Elite: the top rank; it mends itself when out of combat"><em>${HUD4 ? esc2(rankTitle(u, 4).toUpperCase()) + ' · ' : ''}ELITE · SELF-REPAIR</em><i style="--p:1"></i></span>`;
     }
     let stats = '';
     if (w) {
@@ -4163,8 +4181,8 @@ function draw() {
     if (prod && !prod.research) {
       const q = prod.queue || [], groups = [];
       for (const it of q.slice(1)) { const g = groups.find((x) => x.type === it.type); if (g) g.n++; else groups.push({ type: it.type, n: 1 }); }
-      const thumbs = groups.slice(0, 5).map((g) => `<span class="cc-q" data-tip="${esc2(`${nameOf(g.type, fac)} × ${g.n} queued`)}"><img src="${tabCameoURL(g.type, fac, v)}" alt="">${g.n > 1 ? `<b>${g.n}</b>` : ''}</span>`).join('');
-      html += `<div class="cs-prod"><img src="${tabCameoURL(prod.type, fac, v)}" alt=""><span>${esc2(nameOf(prod.type, fac))}${prod.hold ? ' <small>ON HOLD</small>' : ''}</span><i style="--p:${prod.p.toFixed(3)}"${prod.hold ? ' data-hold' : ''}></i><em>${prod.ready ? 'READY' : Math.floor(prod.p * 100) + '%'}</em></div>`;
+      const thumbs = groups.slice(0, 5).map((g) => `<span class="cc-q" data-tip="${esc2(`${nameOf(g.type, fac)} × ${g.n} queued`)}"><img src="${pcPic(g.type, fac, v)}" alt="">${g.n > 1 ? `<b>${g.n}</b>` : ''}</span>`).join('');
+      html += `<div class="cs-prod"><img src="${pcPic(prod.type, fac, v)}" alt=""><span>${esc2(nameOf(prod.type, fac))}${prod.hold ? ' <small>ON HOLD</small>' : ''}</span><i style="--p:${prod.p.toFixed(3)}"${prod.hold ? ' data-hold' : ''}></i><em>${prod.ready ? 'READY' : Math.floor(prod.p * 100) + '%'}</em></div>`;
       if (thumbs) html += `<div class="cc-queue" data-tip="Queued here"><em>QUEUE</em>${thumbs}</div>`;
     }
     const r = typeof labIn === 'function' && typeof hasLab === 'function' && hasLab(T, b.type) ? labIn(T, b) : null;
@@ -4205,7 +4223,7 @@ function draw() {
     typesSig = sig;
     typesEl.dataset.faction = G.teams[G.me] ? G.teams[G.me].faction : '';
     typesEl.innerHTML = `<p class="ct-head"><b>${sel.length} units · ${list.length} types</b><small>Click: only these · Right-click: drop</small><button type="button" data-x aria-label="Close">✕</button></p><div class="ct-list">`
-      + list.map((t) => { const h = t.hp / t.n; return `<button type="button" class="ct-row" data-type="${t.type}"><img src="${tabCameoURL(t.type, t.faction, v)}" alt=""><span>${esc2(nameOf(t.type, t.faction))}${t.vets ? `<small>${t.vets} veteran${t.vets > 1 ? 's' : ''}</small>` : ''}</span><b>×${t.n}</b><i style="--p:${h.toFixed(3)}" data-state="${h > 0.5 ? 'ok' : h > 0.25 ? 'warn' : 'low'}"></i></button>`; }).join('') + '</div>';
+      + list.map((t) => { const h = t.hp / t.n; return `<button type="button" class="ct-row" data-type="${t.type}"><img src="${pcPic(t.type, t.faction, v)}" alt=""><span>${esc2(nameOf(t.type, t.faction))}${t.vets ? `<small>${t.vets} veteran${t.vets > 1 ? 's' : ''}</small>` : ''}</span><b>×${t.n}</b><i style="--p:${h.toFixed(3)}" data-state="${h > 0.5 ? 'ok' : h > 0.25 ? 'warn' : 'low'}"></i></button>`; }).join('') + '</div>';
   }
   function updateCmdStrip() {
     if (!cmdEl) cmdInit();
@@ -4228,7 +4246,7 @@ function draw() {
     const types = new Map(); for (const e of sel) { const t = types.get(e.type) || { type: e.type, faction: e.faction, n: 0, hp: 0, kind: e.kind }; t.n++; t.hp += e.hp / e.maxHp; types.set(e.type, t); }
     const name = one ? (one.kind === 'bld' ? nameOf(one.type, one.faction) : one.def.name) : `${sel.length} selected`;
     let sub = '';
-    if (one && one.kind === 'unit') sub = one.rank ? VET.names[one.rank] || `Rank ${one.rank}` : (typeof gainsRank === 'function' && gainsRank(one) ? 'Recruit' : '');
+    if (one && one.kind === 'unit') sub = typeof gainsRank === 'function' && gainsRank(one) && HUD4 ? rankTitle(one, one.rank || 0) : one.rank ? VET.names[one.rank] || `Rank ${one.rank}` : (typeof gainsRank === 'function' && gainsRank(one) ? 'Recruit' : '');
     else if (!one) { const vets = sel.filter((e) => e.rank).length; sub = `${types.size} type${types.size > 1 ? 's' : ''}` + (vets ? ` · ${vets} veteran${vets > 1 ? 's' : ''}` : '') + (sel.some((e) => e.team !== G.me) ? ' · not yours' : ''); }
     if (one && one.team !== G.me) sub = (sub ? sub + ' · ' : '') + (alliedSides(one.team, G.me) ? 'Ally' : 'Enemy');
     // production in a selected structure of yours: what it makes now and its progress
@@ -4271,14 +4289,14 @@ function draw() {
     if (!one) {
       const list = [...types.values()].sort((a, b) => b.n - a.n);
       mid = list.map((t) => { const h = t.hp / t.n; return `<button type="button" class="cs-type" data-type="${t.type}" data-tip="${esc2(`${nameOf(t.type, t.faction)} × ${t.n}: click for only these, right-click or Shift+click to drop them`)}">`
-        + `<img src="${tabCameoURL(t.type, t.faction, G.teams[G.me] && G.teams[G.me].variant)}" alt=""><b>×${t.n}</b><i style="--p:${h.toFixed(3)}" data-state="${h > 0.5 ? 'ok' : h > 0.25 ? 'warn' : 'low'}"></i></button>`; }).join('');
+        + `<img src="${pcPic(t.type, t.faction, G.teams[G.me] && G.teams[G.me].variant)}" alt=""><b>×${t.n}</b><i style="--p:${h.toFixed(3)}" data-state="${h > 0.5 ? 'ok' : h > 0.25 ? 'warn' : 'low'}"></i></button>`; }).join('');
     } else if (bld && bld.team === G.me) {
       mid = bldCard(bld, prod);
     } else if (one && one.kind === 'unit') {
       mid = unitCard(one);
     } else if (prod) {
       mid = prod.research ? `<div class="cs-prod"><span>${esc2(prod.name)}</span><i style="--p:${prod.p.toFixed(3)}"></i><em>${Math.floor(prod.p * 100)}%</em></div>`
-        : `<div class="cs-prod"><img src="${tabCameoURL(prod.type, G.teams[G.me].faction, G.teams[G.me].variant)}" alt=""><span>${esc2(nameOf(prod.type, G.teams[G.me].faction))}${prod.n > 1 ? ` <small>+${prod.n - 1} queued</small>` : ''}</span><i style="--p:${prod.p.toFixed(3)}"></i><em>${prod.ready ? 'READY' : Math.floor(prod.p * 100) + '%'}</em></div>`;
+        : `<div class="cs-prod"><img src="${pcPic(prod.type, G.teams[G.me].faction, G.teams[G.me].variant)}" alt=""><span>${esc2(nameOf(prod.type, G.teams[G.me].faction))}${prod.n > 1 ? ` <small>+${prod.n - 1} queued</small>` : ''}</span><i style="--p:${prod.p.toFixed(3)}"></i><em>${prod.ready ? 'READY' : Math.floor(prod.p * 100) + '%'}</em></div>`;
     } else if (bld && bld.team === G.me && bld.buildT >= 1 && (bld.type === 'cy' || Object.values(UNIT_DEFS).some((d) => d.producer === bld.type))) {
       mid = '<div class="cs-stats cs-idle">Nothing in production</div>';
     } else if (bld && bld.team === G.me && bld.buildT < 1) {
@@ -4290,7 +4308,7 @@ function draw() {
     const sig = [name, sub, Math.round(hp * 100), one ? one.type : '', [...types.values()].map((t) => t.type + t.n + Math.round(t.hp / t.n * 20)).join(), all.length, all.split('aria-pressed').length, all.split('disabled').length, all.split('cs-part').length, mid, prod ? Math.floor(prod.p * 100) : '', bld ? Math.floor(bld.buildT * 100) : '', !!aimSpan, !!aimDrop].join('|');
     if (sig === cmdSig) return;
     cmdSig = sig;
-    const pic = cmdEl.querySelector('.cs-pic'), src = tabCameoURL(lead.type, lead.faction, G.teams[G.me] && G.teams[G.me].variant);
+    const pic = cmdEl.querySelector('.cs-pic'), src = pcPic(lead.type, lead.faction, G.teams[G.me] && G.teams[G.me].variant, 'strip');
     if (pic.getAttribute('src') !== src) pic.src = src;
     cmdEl.querySelector('.cs-name').textContent = name;
     cmdEl.querySelector('.cs-sub').innerHTML = (one && one.kind === 'unit' ? insignia(one.rank || 0) : '') + esc2(sub);
@@ -4319,7 +4337,9 @@ function draw() {
   let objEl = null, objBtn = null, objSig = '';
   function hud2Init() {
     document.body.classList.add('hud2');
+    if (HUD4) document.body.classList.add('hud4');
     const head = document.createElement('div'); head.className = 'sb-head';
+    if (HUD4) { const emb = document.createElement('div'); emb.className = 'sh-emb'; emb.setAttribute('aria-hidden', 'true'); head.append(emb); }   // (the faction's insignia: style.css draws it)
     const cred = document.createElement('div'); cred.className = 'sh-cred';
     cred.innerHTML = '<small>CREDITS</small>'; cred.append(ui.credits, ui.clock);
     const row = document.createElement('div'); row.className = 'sh-row';

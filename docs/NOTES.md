@@ -7032,6 +7032,35 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
     `pc-hud-review.js cost`. Input checks: `pc-hud-review.js input`.
 - **Screenshots:** `node tools/sim/pc-hud-shots.js <repo> <out> [sizes] [factions] [query]` (served over http, WebGL on, fog
   lifted): army, structure and Objectives per size and faction, with sizes and overflowing buttons printed.
+- **Round 4 (2026-12-17, owner's "1989 Cold War military command interface", PRIVATE: diagnostics build or `?hud=r4`;
+  `?hud=r3` for round 3; phase 1 is the Soviets, the Allies and Rebels keep round 3's look until phase 2):**
+  - **Switch:** ui.js `HUD4` (HUD2, and `RH_BUILD.diag` or `?hud=r4`, not `?hud=r3`) adds `body.hud4`; style.css's round 4
+    block is scoped `body.hud4 ... [data-faction="soviets"]`. A public build never gets it unless asked for.
+  - **Authored artwork:** `tools/bake-hud.js <repo> [--check]` draws each faction's materials (tileable steel, plate, worn
+    paint with chips), nine-slice frames (the crimson rim with bolts, bolted panels for the radar and the production grid,
+    strip bays, wells, display glass, card frames, buttons in normal/hover/down/on/off), lamps (off, red, amber) and the
+    insignia (a faceted star on a riveted brass roundel, hammer and sickle; original) into `hud/<faction>/*.webp` at 2x.
+    style.css draws them with `border-image` whose width is not the layout border's, so frames sit over the padding and no
+    panel grew: the battlefield keeps 79% of the screen with a selection, 84% without (as round 3).
+  - **Lettering:** Barlow Condensed (headings, buttons, numbers with tabular figures) and Barlow Semi Condensed (text), SIL
+    OFL, hosted in `fonts/` (`@font-face` 'RH Barlow Cond' / 'RH Barlow Semi'). The rest of the game still uses Google Fonts.
+  - **Portraits:** `portraits/` with `manifest.json` (`<faction>/<type>`, an optional `-strip` crop, `any/<type>`); ui.js
+    `Portraits`/`pcPic` use one when listed, else the production picture. Used by the production cards, the strip's portrait,
+    type tiles, queue and type list. Spec and naming: `portraits/README.md`; roster: `portraits/STATUS.md`
+    (`tools/portrait-status.js`). The 27 present are temporary crops of the owner's concept images (`src: concept-crop`).
+  - **Crew rank titles** (`RANK_TITLES`, `rankTitle`): presentation only, the five VET levels named per faction and per
+    service (infantry, vehicle crew by its commander, aircraft pilot). Allies: Private, Corporal, Sergeant, Staff Sergeant,
+    Master Sergeant (crews from Corporal to Master Sergeant; pilots Second Lieutenant to Lieutenant Colonel). Soviets:
+    Private, Lance Corporal, Junior Sergeant, Sergeant, Senior Sergeant (crews Junior Sergeant to Warrant Officer; pilots
+    Lieutenant to Lieutenant Colonel). Rebels: Recruit, Fighter, Veteran Fighter, Squad Leader, Partisan Chief (crews
+    Driver to Partisan Chief; pilots Pilot to Partisan Ace). The tooltip keeps the Veteran name; thresholds, bonuses and
+    kill credit unchanged. General Rank is separate.
+  - **Right-click above the strip (round 3's open item):** traced with `pc-hud-review.js rclick` (what the press lands on,
+    the units' orders over the next seconds): the press reaches the battlefield canvas 4, 12 and 30 px above the strip and
+    all 24 units move, at 2560x1440 100% and 150% and at 1440p 150% (1707x960 CSS). Round 3's failure was the test reading
+    too soon: an order is carried out on the next game tick, 0.8-1.6 s in a headless browser at those sizes.
+  - **Sizes:** `pc-hud-review.js` sizes are CSS pixels with a scale: 1440p at 150% is `1707x960@1.5`; `2560x1440@1.5` is a
+    4K screen at 150% (round 3 called it "1440p at 150%").
 
 ## Wide view review (2026-12-17, not released; review open, computers with HD graphics, both modes)
 
