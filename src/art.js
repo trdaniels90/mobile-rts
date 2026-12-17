@@ -2013,8 +2013,8 @@ function drawRagBody(g, fx) {
 }
 // A pool of blood spreading from under the chest: a few overlapping blots, darker at the edge,
 // with a glint of wet highlight. k runs from 0 (just started) to 1 (full size).
-function drawPool(g, fx, k) {
-  const P = fx.P, pl = fx.pool, r = rng(pl.seed), s = pl.r * (1 - (1 - k) * (1 - k));
+function drawPool(g, fx, k, sq) {   // (sq: the size given, to a quarter of a pixel: drawEffect 'ragdoll', GLR.opt.bpool)
+  const P = fx.P, pl = fx.pool, r = rng(pl.seed), s = sq !== undefined ? sq : pl.r * (1 - (1 - k) * (1 - k));
   if (s < 0.6) return;
   // Centred under the chest but running out to one side, as blood pools away from a body.
   const cx = (P[3] + P[6]) / 2 * 0.6 + P[6] * 0.4 + Math.cos(pl.a) * s * 0.75, cy = (P[4] + P[7]) / 2 * 0.6 + P[7] * 0.4 + Math.sin(pl.a) * s * 0.55;
@@ -2032,6 +2032,40 @@ function drawPool(g, fx, k) {
 function pxLine(g, x0, y0, x1, y1, w, col) {
   g.fillStyle = col;
   const rs = FRAME_ART, n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * rs));
+  // (round 6, 2026-12-16, GLR.opt.pxl: a body's limbs were about 150 quads each, a quarter of a big battle's frame. Lying on
+  // the ground's plane, squares in a row or a column that touch are drawn as the one rectangle they cover, the same pixels.
+  // Only when nothing shows through where they overlap: an opaque colour at full alpha)
+  const merge = g.globalAlpha === 1 && col.length === 7 && col[0] === '#' && typeof GLR === 'object' && GLR.opt && GLR.opt.pxl !== false;
+  if (merge && g.upright && !g._px && GLR.recOn && GLR.recOn(g)) {
+    // Standing up (g.upright: each square drawn unscaled at the screen spot its middle projects to; bodies, as effects are): the
+    // squares no longer line up in rows, so the shape they sweep from the first to the last is filled as one polygon instead,
+    // the hull of the two end squares (2 quads, not one a half pixel). The same outline but for the half-pixel steps along a
+    // slanted limb, which the HD frame was meant to smooth anyway.
+    const m = g.getTransform(), h = w / 2, ax = artRound(x0 - h) + h, ay = artRound(y0 - h) + h, bx = artRound(x1 - h) + h, by = artRound(y1 - h) + h;
+    const AX = m.a * ax + m.c * ay + m.e, AY = m.b * ax + m.d * ay + m.f, BX = m.a * bx + m.c * by + m.e, BY = m.b * bx + m.d * by + m.f;
+    const pts = [[AX - h, AY - h], [AX + h, AY - h], [AX + h, AY + h], [AX - h, AY + h], [BX - h, BY - h], [BX + h, BY - h], [BX + h, BY + h], [BX - h, BY + h]];
+    pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], hi = [];
+    for (const p of pts) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (hi.length > 1 && cr(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
+    const H = lo.slice(0, -1).concat(hi.slice(0, -1));
+    g.upright = false; g.setTransform(1, 0, 0, 1, 0, 0);
+    g.beginPath(); g.moveTo(H[0][0], H[0][1]); for (let i = 1; i < H.length; i++) g.lineTo(H[i][0], H[i][1]); g.closePath(); g.fill();
+    g.setTransform(m); g.upright = true;
+    return;
+  }
+  if (merge && !g.upright) {
+    let ax = 0, ay = 0, bx = 0, by = 0;
+    for (let k = 0; k <= n; k++) {
+      const x = x0 + (x1 - x0) * k / n, y = y0 + (y1 - y0) * k / n, sx = artRound(x - w / 2), sy = artRound(y - w / 2);
+      if (k && sy === ay && sy + w === by && sx <= bx && sx + w >= ax) { if (sx < ax) ax = sx; if (sx + w > bx) bx = sx + w; continue; }
+      if (k && sx === ax && sx + w === bx && sy <= by && sy + w >= ay) { if (sy < ay) ay = sy; if (sy + w > by) by = sy + w; continue; }
+      if (k) g.fillRect(ax, ay, bx - ax, by - ay);
+      ax = sx; ay = sy; bx = sx + w; by = sy + w;
+    }
+    g.fillRect(ax, ay, bx - ax, by - ay);
+    return;
+  }
   for (let k = 0; k <= n; k++) {
     const x = x0 + (x1 - x0) * k / n, y = y0 + (y1 - y0) * k / n;
     g.fillRect(artRound(x - w / 2), artRound(y - w / 2), w, w);
@@ -4989,7 +5023,14 @@ function drawEffect(g, fx) {
       };
       // Lying still (its pool spread, or fading away: world.js updateRagdoll no longer moves it): gl.js R.keep puts in the same
       // quads again, faded by globalAlpha.
-      if ((fx.sink || (fx.pool && fx.pool.t >= fx.pool.dur)) && typeof GLR === 'object' && GLR.keep) GLR.keep(g, fx, fx.pool ? 'p' : 'n', body); else body();
+      if ((fx.sink || (fx.pool && fx.pool.t >= fx.pool.dur)) && typeof GLR === 'object' && GLR.keep) GLR.keep(g, fx, fx.pool ? 'p' : 'n', body);
+      else if (fx.pool && typeof GLR === 'object' && GLR.keep && GLR.opt && GLR.opt.bpool) {
+        // (round 6, GLR.opt.bpool: the body lies still while its pool spreads: the body kept, and the pool kept too while its
+        // size stays the same to a quarter of a pixel, so its 12 ellipses are recorded again only as it grows by that)
+        const k = Math.min(1, fx.pool.t / fx.pool.dur), q = Math.round(fx.pool.r * (1 - (1 - k) * (1 - k)) * 4);
+        GLR.keep(g, fx.pool, q, () => drawPool(g, fx, k, q / 4));
+        GLR.keep(g, fx, 'b', () => drawRagBody(g, fx));
+      } else body();
       g.globalAlpha = ga;
       break;
     }

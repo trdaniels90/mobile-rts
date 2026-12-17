@@ -6818,6 +6818,21 @@ late battle of the zoom test, now repeatable to the bit.
   1.4 MB a frame). Proposed: turn `imp` off by default (its code kept), keep `trk` and `fan`; awaiting Taylor's
   decision. Left at 25%: hand-over 2.6, crags 1.8, effects 1.25, ground 1.2, HUD 1.0, buildings 1.0, units 1.0, trees 0.65; the
   frame 16.6 ms = JS 13.4 + browser before 1.6 + after 1.5, so steady 60 still wants about 1.5 ms less.
+- **Round 6 (2026-12-17, after Taylor's round 5b run; `imp` now off by default, Taylor's pick).** Measured at z 1.60 (software,
+  headless probes): the 12 soldiers' bodies were 2,882 of 12,087 quads, and the 6 whose pool was still spreading 1.2 ms of
+  recording (drawn afresh every frame). Three switches, all on:
+  - `pxl` (art.js pxLine): a limb was a square every half pixel. Standing up (`g.upright`, while recording for WebGL) it is now
+    filled as one polygon, the hull of its two end squares (2 quads). Lying on the ground's plane, squares in a row or column that
+    touch are one rectangle (the same pixels). Only for an opaque colour at full alpha; the 2D way unchanged but for the merge.
+    A first try merged in world coordinates while upright too: wrong, upright squares are placed in screen space (ab found it).
+  - `bpool` (drawEffect 'ragdoll'): while the pool spreads the body is kept (`R.keep`, it no longer moves) and the pool kept
+    while its size is the same to a quarter of a world pixel (`drawPool(..., sq)`).
+  - `sides` (gl.js whole): a whole circle or ellipse gets as many sides as keep its edge within a quarter of a frame pixel of
+    the curve, 8 to 24 in fours (was always 24): the pools' 12 ellipses were 132 of a body's ~200 quads.
+  Held frame: 12,075 quads all off, 11,265 with `pxl` off, 11,546 with `sides` off, 10,738 all on (`bpool` saves recording, not
+  quads). Parts (software, noisy): `pxl` alone -2.2 ms drawing, `bpool` alone -1.5 (fx -1.1), all three -1.3 (fx -1.3);
+  `sides` alone read +2.3 (gpu +1.0, against fewer quads: taken as noise, Taylor's run to settle). `ab --moments 4` with all
+  three off and on: 9 to 313 px beyond the noise, single edge pixels on lying bodies and a flame.
 ## Black box false crashes; a tester's iPhone crash (2026-12-16, not released, reporting only, both modes)
 Owner: a player said the game crashed several times on their phone. Supabase `matches`, last 30 days: most `stats.crash` rows
 were false. The black box (report.js `saveCrumb`) stopped writing when a match ended, leaving `open: true` from a second

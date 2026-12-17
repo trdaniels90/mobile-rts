@@ -1509,13 +1509,16 @@ void main() {
   let dirtyOp = 'source-over';
   // A fill style that is one colour: [r, g, b, a] in 0..1 (the canvas gives it back as #rrggbb or rgba(...)), else null.
   let clipped = false, segs = [], segOk = true, last = null, softN = 0, subs = [], curved = false, shut = false;
+  // (round 6, 2026-12-16, R.opt.sides: a small one with fewer sides, as many as keep its edge within a quarter of a pixel of the
+  // frame (RS) of the true curve, 8 to 24 in fours: a blood pool's 12 ellipses were 132 quads of a body's 200)
+  const sidesFor = (r) => { const e = 0.25 / Math.max(1e-6, r * RS); if (e >= 1) return 8; const n = Math.ceil(Math.PI / Math.acos(1 - e) / 4) * 4; return n < 8 ? 8 : n > 24 ? 24 : n; };
   // A whole ellipse (centre, radii, turn, start and end angles) as a new subpath of 24 sides, if it starts one; else false.
   function whole(x, y, rx, ry, rot, a0, a1) {
     if (!(Math.abs(a1 - a0) >= Math.PI * 2 - 1e-6) || !(rx > 0 && ry > 0)) return false;
     const L = subs[subs.length - 1];
     if (L && (L.length > 2 || shut)) return false;   // (joined to what came before)
     if (L) subs.pop();
-    const P = [], c = Math.cos(rot || 0), sn = Math.sin(rot || 0), N = 24;
+    const P = [], c = Math.cos(rot || 0), sn = Math.sin(rot || 0), N = R.opt.sides ? sidesFor(Math.max(rx, ry) * scl()) : 24;
     for (let i = 0; i < N; i++) { const t = i / N * Math.PI * 2, ex = Math.cos(t) * rx, ey = Math.sin(t) * ry; P.push(...tp(x + ex * c - ey * sn, y + ex * sn + ey * c)); }
     P.ring = true;   // (a closed outline: stroke() draws it as lines too)
     subs.push(P); shut = true; last = null;
@@ -1851,7 +1854,10 @@ void main() {
   // buffer, not 6, drawQuads; aref: a picture's atlas place read from the picture, not a WeakMap, atlasFor)
   // (round 5, 2026-12-16: trk: vehicles' tracks kept in groups (look.js tracksKept); fan: a polygon's fan two triangles a quad
   // (fill); imp: kept drawings of many solid shapes drawn once into a page and put in as one quad (impostors, below))
-  R.opt = { keep: true, tree: true, text: true, pool: true, cut: true, found: true, idx: true, aref: true, mat: true, am: true, trk: true, fan: true, imp: true };
+  // (round 6, 2026-12-17: pxl: a body's limbs as a few shapes, not a square every half pixel (art.js pxLine); bpool: a body
+  // kept while its pool spreads, the pool kept to a quarter of a pixel (art.js drawEffect 'ragdoll'); sides: small circles and
+  // ellipses with fewer sides (whole))
+  R.opt = { keep: true, tree: true, text: true, pool: true, cut: true, found: true, idx: true, aref: true, mat: true, am: true, trk: true, fan: true, imp: false, pxl: true, bpool: true, sides: true };   // imp off by default (Taylor, 2026-12-16: no net gain in round 5b; GLR.opt.imp = true to try it)
   R.recN = () => rec ? rec.length : 0;
   R.recOn = (g) => !!rec && g === recG;   // (g records into WebGL now: look.js tracksKept)
   let recG = null;
