@@ -1901,7 +1901,7 @@ void main() {
   // its atlas read back, not found again every frame (drawRec))
   // (round 8, 2026-12-17: shrm: the fog's chunks on one plane drawn as one quad, and each fog block kept by its own explored
   // cells (ui.js shroudKept); inst: each quad one instance of P2i (drawQuadsI))
-  R.opt = { keep: true, tree: true, text: true, pool: true, cut: true, found: true, idx: true, aref: true, mat: true, am: true, trk: true, fan: true, imp: false, pxl: true, bpool: true, sides: true, shr: true, kres: false, shrm: true, inst: true };   // kres off by default (Taylor, 2026-12-17: no gain in round 7; GLR.opt.kres = true to try it)   // imp off by default (Taylor, 2026-12-16: no net gain in round 5b; GLR.opt.imp = true to try it)
+  R.opt = { keep: true, tree: true, text: true, pool: true, cut: true, found: true, idx: true, aref: true, mat: true, am: true, trk: true, fan: true, imp: false, pxl: true, bpool: true, sides: true, shr: true, kres: false, shrm: true, inst: false };   // inst off by default (Taylor, 2026-12-17: no gain in round 8; GLR.opt.inst = true to try it)   // kres off by default (Taylor, 2026-12-17: no gain in round 7; GLR.opt.kres = true to try it)   // imp off by default (Taylor, 2026-12-16: no net gain in round 5b; GLR.opt.imp = true to try it)
   R.recN = () => rec ? rec.length : 0;
   R.recOn = (g) => !!rec && g === recG;   // (g records into WebGL now: look.js tracksKept)
   let recG = null;

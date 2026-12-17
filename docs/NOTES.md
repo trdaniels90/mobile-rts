@@ -6892,6 +6892,45 @@ late battle of the zoom test, now repeatable to the bit.
   Parts (software, 32 frames each): `shrm` -1.8 ms drawing (gRes -0.39, gFill -0.21); `shrm` and `inst` together -0.56 (gFill
   +0.24: `inst` no better in software, where instancing is emulated). `ab --moments 4`: `shrm,inst` 34 to 59 px beyond the
   noise, `shrm` alone 21 to 103 (a flame; 8 px of fog edge at one spot).
+- **Taylor's Compare builds, round 8 (2026-12-17 04:19, same setup; every window 3486x2127, WebGL 3486x2127, render scale 2,
+  light held; no errors).** Drawing ms at 15% / 25% / 35%: round 7 8.66 / 9.47 / 10.41, round 8 8.56 / 9.43 / 10.37, no `shrm`
+  8.70 / 9.52 / 10.50, no `inst` 8.55 / 9.28 / 10.26: all within a run's spread. Hand-over at 25%: `shrm` gRes 0.90 to 0.78
+  (35%: 1.04 to 0.90), gpu 2.17 to 2.00; `inst` gFill 0.67 to 0.58 but draw calls 0.21 to 0.29 (35%: fill -0.07, calls +0.11:
+  pointing the instance attributes at each run costs what the smaller fill saves; the base-instance extension is not there).
+  fps at 25%: 73.8 (round 7), 75.9, 75.5, 77.8, run spread up to 9 fps. So `shrm` about -0.1 to -0.15 ms, `inst` none.
+  `inst` turned off by default (Taylor's pick; code kept), `shrm` stays.
+## Wide view review (2026-12-17, not released; review open, computers with HD graphics, both modes)
+
+Taylor, 2026-12-17: stop the drawing rounds and review the wide camera in play before anything is released.
+- **Review candidate:** commit `d756a12` on `claude/cross-platform-game-k2d9lb` (gl.js `R.opt`: imp, kres and inst off; shrm and
+  the rest on). Neither the wide camera nor the drawing changes go to `main` while the review is open.
+- **Frames "over 16.7 ms" (Taylor's round 8 Compare builds, 15,567 frames):** Taylor's screen refreshes at 120 Hz, so frame gaps
+  come in steps of 8.3 ms: 8.3 (52.8%), 16.7 (46.1%), 25 (0.9%), 33 or more (0.12%). The table's "over 16.7" (3.6-5.6% at 25%) counts
+  mostly two-refresh frames whose timestamps read 16.8-16.9 (2.8% of all frames): timing jitter, not a missed refresh. Real
+  misses (a third refresh, 25 ms) are 1.4% of frames at 25% and 2.1% at 35%; 33 ms or more 0.16-0.18%; one 58 ms frame in all.
+  They come one at a time (152 single, 14 pairs, 3 triples, one run of 8) and many land at the same moment of the 6 s window in
+  several runs (25%: 4.75 s in 7 of 8 runs), which is the same seeded battle: so battle events (a burst of deaths or explosions,
+  new bodies and wrecks drawn the first time) make most of them, not garbage collection (about 7 small collections a second, no
+  pattern). The bigger effect on smoothness is the steady pace: at 25% the frame takes about 13 ms, so the frames alternate 8.3 and
+  16.7 ms (75 fps on a 120 Hz screen), an uneven pace a 60 fps cap would make even. Not changed; for Taylor to judge in play.
+- **Trace (diag.js `measure`):** the benchmark now keeps every frame's [gap, simulation, drawing, rest, browser-before, GPU, heap
+  change] (`trace`) and, for every gap over 18 ms (`SPIKE`), the drawing parts of that frame and the one before it with the unit and
+  effect counts (`spikes`); the Compare table adds "missed refresh" (gaps over 18 ms). The next Compare run says what each miss was.
+- **Late battle (DIAG panel, "Play late battle", `DiagZoom.play`):** the benchmark's battle at 19:10 handed to the player as the
+  Rebels (side 0, its computer player off, fog of war on) at 25% farther; the wheel goes on to 35%. For the PC gameplay check in motion.
+- **Vehicle drawing bug (tracked, not fixed):** Taylor's screenshot (2026-12-17) is kept as `docs/evidence/2026-12-17-floating-vehicle.webp`.
+  The floating part, in the upper middle among orange infantry, is a **Command Carrier** (`ccar`, Soviet; models.js `ccarModel`): the
+  command cabin in the side's colour (orange here), the pale band, the light roof, the radio boxes and the two whip aerials all
+  match. Its eight-wheeled BTR hull (`btrHull`, copied into the lower part of the same model) does not show, so only the cabin
+  (z 10 and up) is seen, above the ground. Not yet known: why the lower part is missing (the depth test against the ground,
+  the baked or HD sprite for that team colour, or the hull copy), whether it is the same in `?gl=off`, and in which build and zoom.
+  Taylor (2026-12-17): on the PC with HD on, late in a battle; the hull was drawn well behind the cabin, apart from it. The two
+  dark parallel lines from the cabin down to the left in the screenshot are most likely the long cast shadows of the two whip
+  aerials, so the shadow was drawn with the cabin. The carrier is one picture (no turret; models.js `REBEL_VEH.ccar`, art.js `blit`
+  draws its shadow and picture together), so a hull apart from the cabin is not the normal drawing path: something drew part of it
+  elsewhere or drew over it. A Command Carrier drawn alone in the late battle (teal) shows its hull. Next, before a fix: reproduce with a Command Carrier
+  in an orange side, deployed and packed, on flat ground and craters, with WebGL and `?gl=off`.
+
 ## Black box false crashes; a tester's iPhone crash (2026-12-16, not released, reporting only, both modes)
 Owner: a player said the game crashed several times on their phone. Supabase `matches`, last 30 days: most `stats.crash` rows
 were false. The black box (report.js `saveCrumb`) stopped writing when a match ended, leaving `open: true` from a second
