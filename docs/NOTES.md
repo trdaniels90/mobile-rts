@@ -6922,6 +6922,13 @@ Taylor, 2026-12-17: stop the drawing rounds and review the wide camera in play b
   battle there (as the benchmark found on 2026-12-16), and ended at about 17:50, so the hand-over at 19:10 gave a finished, paused
   game in the side panel. Fixed: it loads the saved battle (`bench/scene.json`, as Compare builds does), goes full screen first,
   and clears any end state at the hand-over.
+  Taylor's second try (session e068e390, 0781243): the saved battle loaded in about a second, full screen 2560x1440, z 1.6, about
+  80 s of play (19:10 to 20:32, 337 down to 266 units), no script errors (two AI soldiers idle on an order: the stuck-unit check).
+  First 10 s: one 746 ms stall at the hand-over and 33 frames over 50 ms while the pictures of the battle were made; the game's
+  resolution stepped down to 2905x1773 then (ui.js autoRes) and was back at 3486x2127 by 30 s. After that, every 10 s: 89-117 fps,
+  p95 12-17 ms, p99 17-21 ms, worst 21-37 ms, no frame over 50 ms. The sprite atlas emptied a page every 1-4 s (`atlas-evict`;
+  3 pages cycling at 7-17k quads), far more often than in the side panel: a lead for the slow frames and worth checking against
+  the Command Carrier glitch (a picture drawn from a reused page), not a finding yet.
 - **Vehicle drawing bug (tracked, not fixed):** Taylor's screenshot (2026-12-17) is kept as `docs/evidence/2026-12-17-floating-vehicle.webp`.
   The floating part, in the upper middle among orange infantry, is a **Command Carrier** (`ccar`, Soviet; models.js `ccarModel`): the
   command cabin in the side's colour (orange here), the pale band, the light roof, the radio boxes and the two whip aerials all
