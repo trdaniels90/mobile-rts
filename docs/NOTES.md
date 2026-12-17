@@ -6931,6 +6931,29 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
   narrower sidebar (`clamp(256px, 24vh, 360px)`): +2% battlefield, but at 1080p credits touch the clock, the rank line and the
   Vehicles tab clip and cards shrink to 105x80, so the width stays. Review captures: `tools/sim/pc-hud-review.js` (modes
   shots, radar, width, clips, cost).
+- **Round 3 (2026-12-17, owner):**
+  - **Kills:** already recorded by the simulation (world.js `kill`: the attacker's `kills` and `killWorth`, the cost of what it
+    destroyed, which drives `promote`). Splash (`blast`), projectiles (`p.from`), fire (`burnBy`, credited while the burner lives)
+    and garrisoned crews pass their attacker; deaths with no attacker (falls, wipes, selling) credit no one. Plain fields on the
+    unit, so saves, snapshots (netcore copies every field but `SKIP`), replays and cargo (`kills`/`kw`) carry them. Nothing
+    changed in the simulation.
+  - **Unit card** (`unitCard`): portrait (the production cameo, `tabCameoURL`, framed 1.25:1), name, rank insignia (`insignia`:
+    one to three gold chevrons for Veteran I-III, a star over two for Elite; original SVG), health; KILLS, progress to the next
+    rank (`killWorth` against `VET.at[r] * cost`; a squad's shared `kw`), DMG (rank bonus in; ×burst), RANGE (`wRange`, cells),
+    ARMOR; tags for research done for its type (UPGRADES with `fx` and `units`), cargo, garrisoned, burning, prone, radar,
+    deployable, needs repair. Tooltips give the base values and how each is worked out.
+  - **Structure card** (`bldCard`): production with its queue as thumbnails (grouped), ON HOLD, research in the building
+    (`labIn`), construction, idle; tags Primary, Rally set, Low power, power supplied, Selling.
+  - **Large selections:** the `+N` tile opens `#csTypes`, every type with count, veterans and health (click: only those;
+    right-click or Shift+click: drop). The strip refreshes at most 10 times a second while the selection is unchanged.
+  - **Radar:** scanlines and sweep halved (HUD2); combat alerts (`G.alertLog`, Jump to alert's list) drawn for 6 s
+    (`radarAlerts`): red diamond and pulse for a base or structure, amber for forces. `__ps.radarNow()` for tests.
+  - **Faction materials:** Allies brushed aluminium plates on navy with tick scales; Soviets charcoal with rivet rows, a
+    hazard band, amber readouts, heavy red edge; Rebels olive and sand with scratches, sand edging and teal corner brackets.
+  - **Map edge:** `?edge=dark|clamp|both` is a comparison only (default unchanged): dark haze; the wide view's camera middle
+    kept up to 42% of the view inside the map.
+  - **HUD cost:** `__ps.hudCost` (script time of the sidebar and strip each HUD tick, and the radar), read by
+    `pc-hud-review.js cost`. Input checks: `pc-hud-review.js input`.
 - **Screenshots:** `node tools/sim/pc-hud-shots.js <repo> <out> [sizes] [factions] [query]` (served over http, WebGL on, fog
   lifted): army, structure and Objectives per size and faction, with sizes and overflowing buttons printed.
 

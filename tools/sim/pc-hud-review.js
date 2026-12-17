@@ -253,16 +253,16 @@ let base;
     const moved = await p.evaluate(() => G.selection.filter((u) => u.dest || u.path).length);
     ok('right-click just above the strip orders a move', moved > 0, `${moved} moving`);
     // 3. a left click on a strip button does not also reach the battlefield (selection kept, stance changed)
-    const ag = await p.$('#cmdStrip [data-act="st_aggressive"]'); const nSel = (await p.evaluate(() => G.selection.length));
-    if (ag) await ag.click(); await p.waitForTimeout(300);
+    const nSel = (await p.evaluate(() => G.selection.length)), tap = (sel, o) => p.locator(sel).first().click(Object.assign({ timeout: 8000 }, o || {})).catch((e) => console.log('  (click failed: ' + sel + ')'));
+    await tap('#cmdStrip [data-act="st_aggressive"]'); await p.waitForTimeout(300);
     st = await p.evaluate(() => ({ n: G.selection.length, s: [...new Set(G.selection.filter((u) => u.kind === 'unit').map((u) => stanceOf(u)))].join() }));
     ok('stance button sets the stance and keeps the selection', st.n === nSel && st.s === 'aggressive', `${st.n} kept, stance ${st.s}`);
-    for (const a of ['stop', 'hunt']) { const bt = await p.$(`#cmdStrip [data-act="${a}"]:not([disabled])`); if (bt) { await bt.click(); await p.waitForTimeout(200); } }
+    for (const a of ['stop', 'hunt']) { await tap(`#cmdStrip [data-act="${a}"]:not([disabled])`); await p.waitForTimeout(300); }
     const hunt = await p.evaluate(() => G.selection.filter((u) => u.order && /hunt|attack/.test(u.order.type)).length);
     ok('Stop then Attack from the strip order the selection', hunt > 0, `${hunt} attacking`);
     // 4. placement: the ghost over the strip does not place; a click on open ground does
     await p.evaluate(() => { __R.sel([]); __ps.setTab('build'); const t = __R.team; __ps.startProduction(t, 'power'); const q = t.queues.structure; if (q) { q.progress = 1; q.ready = true; } __R.cam(__R.cy.x, __R.cy.y + 200); });
-    await p.waitForTimeout(500); const card = await p.$('#tabGrid .cameo.ready'); if (card) await card.click(); await p.waitForTimeout(300);
+    await p.waitForTimeout(500); await tap('#tabGrid .cameo.ready'); await p.waitForTimeout(300);
     const nPow = () => p.evaluate(() => buildingsOf(G.me).filter((e) => e.type === 'power').length);
     const p0 = await nPow();
     await p.mouse.click(g.sideLeft + 20, h * 0.5); await p.waitForTimeout(300);
@@ -287,9 +287,9 @@ let base;
     await p.mouse.move(lb[0], lb[1]); await p.mouse.down(); await p.mouse.move(lb[2], lb[3], { steps: 12 }); await p.mouse.up(); await p.waitForTimeout(500);
     const big = await p.evaluate(() => ({ n: G.selection.filter((u) => __R.large.includes(u)).length, of: __R.large.filter((u) => u.alive).length }));
     ok('box-select of the large army', big.n >= big.of * 0.95, `${big.n} of ${big.of}`);
-    const more = await p.$('#cmdStrip .cs-more'); if (more) { await more.click(); await p.waitForTimeout(300); }
+    await tap('#cmdStrip .cs-more'); await p.waitForTimeout(600);
     const rows = await p.$$('#csTypes .ct-row'); ok('the +N tile opens the type list', rows.length > 6, `${rows.length} types listed`);
-    if (rows.length) { await rows[rows.length - 1].click({ button: 'right' }); await p.waitForTimeout(300); }
+    if (rows.length) { await p.locator('#csTypes .ct-row').last().click({ button: 'right', timeout: 8000 }); await p.waitForTimeout(600); }
     const after = await p.evaluate(() => new Set(G.selection.map((u) => u.type)).size); ok('right-click in the list drops that type', after === rows.length - 1, `${after} types left`);
     console.log(`input ${w}x${h}@${dpr}\n  ` + res.join('\n  ') + '\n  errors: ' + (errs.length ? errs.slice(0, 3) : 'none'));
     await ctx.close();
