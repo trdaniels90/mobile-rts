@@ -1513,8 +1513,8 @@ void main() {
   R.cacheSizes = () => ({ pool: POOL.length });   // (memory checks: frame-bench.js retain)
   function nq() {
     let r = R.opt.pool ? POOL[poolN] : null;
-    if (!r) { r = { img: null, x: null, q: [0, 0, 0, 0, 0, 0, 0, 0], u0: 0, v0: 0, u1: 1, v1: 1, a: 1, b: 0, d: 0, fractional: false, s: 0, col: null, atlas: undefined, tex: null, ntex: null, u2: false, glt: null }; if (R.opt.pool) POOL[poolN] = r; }
-    else { r.img = null; r.x = null; r.u0 = 0; r.v0 = 0; r.u1 = 1; r.v1 = 1; r.fractional = false; r.s = 0; r.col = null; r.atlas = undefined; r.tex = null; r.ntex = null; r.u2 = false; r.glt = null; if (r.q.length !== 8) r.q = [0, 0, 0, 0, 0, 0, 0, 0]; }
+    if (!r) { r = { img: null, x: null, q: [0, 0, 0, 0, 0, 0, 0, 0], u0: 0, v0: 0, u1: 1, v1: 1, a: 1, b: 0, d: 0, fractional: false, s: 0, col: null, atlas: undefined, tex: null, ntex: null, u2: false, glt: null, src: null }; if (R.opt.pool) POOL[poolN] = r; }
+    else { r.img = null; r.x = null; r.u0 = 0; r.v0 = 0; r.u1 = 1; r.v1 = 1; r.fractional = false; r.s = 0; r.col = null; r.atlas = undefined; r.tex = null; r.ntex = null; r.u2 = false; r.glt = null; r.src = null; if (r.q.length !== 8) r.q = [0, 0, 0, 0, 0, 0, 0, 0]; }
     if (R.opt.pool) poolN++;
     return r;
   }
@@ -1878,12 +1878,14 @@ void main() {
   // (round 6, 2026-12-17: pxl: a body's limbs as a few shapes, not a square every half pixel (art.js pxLine); bpool: a body
   // kept while its pool spreads, the pool kept to a quarter of a pixel (art.js drawEffect 'ragdoll'); sides: small circles and
   // ellipses with fewer sides (whole))
-  R.opt = { keep: true, tree: true, text: true, pool: true, cut: true, found: true, idx: true, aref: true, mat: true, am: true, trk: true, fan: true, imp: false, pxl: true, bpool: true, sides: true };   // imp off by default (Taylor, 2026-12-16: no net gain in round 5b; GLR.opt.imp = true to try it)
+  // (round 7, 2026-12-17: shr: the fog over the raised ground kept in blocks (ui.js shroudKept); kres: a kept quad's place in
+  // its atlas read back, not found again every frame (drawRec))
+  R.opt = { keep: true, tree: true, text: true, pool: true, cut: true, found: true, idx: true, aref: true, mat: true, am: true, trk: true, fan: true, imp: false, pxl: true, bpool: true, sides: true, shr: true, kres: true };   // imp off by default (Taylor, 2026-12-16: no net gain in round 5b; GLR.opt.imp = true to try it)
   R.recN = () => rec ? rec.length : 0;
   R.recOn = (g) => !!rec && g === recG;   // (g records into WebGL now: look.js tracksKept)
   let recG = null;
   const KEPT = new WeakMap();
-  const keepable = (r) => r.atlas === undefined && !r.x && !r.fractional && !(r.img && r.img._own);
+  const keepable = (r) => r.atlas === undefined && !r.x && !r.fractional && !(r.img && r.img._own && !r.img._keepOk);   // (_keepOk: a picture that changes, kept only by a caller whose key follows it: ui.js shroudKept)
   const keepCopy = (r) => ({ img: r.img, q: r.q.slice(), u0: r.u0, v0: r.v0, u1: r.u1, v1: r.v1, a: r.a, b: r.b, d: r.d, col: r.col, s: r.s });
   // ---- Impostors (R.opt.imp, round 5 of the faster drawing, 2026-12-16) ----
   // A kept drawing made of many solid-coloured shapes (a body lying still: limbs as rows of pixel squares; a track group,
@@ -2000,7 +2002,7 @@ void main() {
         const Q = r.q;
         const o = nq(), q = o.q;
         q[0] = Q[0] + dx; q[1] = Q[1] + dy; q[2] = Q[2] + dx; q[3] = Q[3] + dy; q[4] = Q[4] + dx; q[5] = Q[5] + dy; q[6] = Q[6] + dx; q[7] = Q[7] + dy;
-        o.img = r.img; o.u0 = r.u0; o.v0 = r.v0; o.u1 = r.u1; o.v1 = r.v1; o.a = f === 1 ? r.a : r.a * f; o.b = r.b; o.d = r.d === d0 ? depth : r.d; o.col = r.col; o.s = r.s;
+        o.img = r.img; o.u0 = r.u0; o.v0 = r.v0; o.u1 = r.u1; o.v1 = r.v1; o.a = f === 1 ? r.a : r.a * f; o.b = r.b; o.d = r.d === d0 ? depth : r.d; o.col = r.col; o.s = r.s; o.src = r;
         rec.push(o);
       }
       R.kept = (R.kept || 0) + e.q.length;
@@ -2043,6 +2045,12 @@ void main() {
       prev = r;
       if (r.atlas !== undefined) { r.tex = atlases[r.atlas].t; continue; }
       if (r.col) { if (!R.white) { R.white = texFrom(null); gl.bindTexture(gl.TEXTURE_2D, R.white); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255])); } r.tex = R.white; continue; }
+      const sr = r.src;
+      if (sr && sr.re && R.opt.kres && !capImgs) {   // (round 7, kres: a kept quad's place in its atlas as worked out the frame before)
+        const E = sr.re, A = atl[E.a];
+        if (A && A.gen === E.gen && r.img._ae === E && E.w === r.img.width && E.h === r.img.height) { A.used = S.frame; r.tex = A.t; r.ntex = A.n; r.u0 = sr.ru0; r.u1 = sr.ru1; r.v0 = sr.rv0; r.v1 = sr.rv1; continue; }
+        sr.re = null;
+      }
       const e = atlasFor(r.img);
       if (capImgs && e) capImgs.add(r.img);
       if (e) {
@@ -2050,6 +2058,10 @@ void main() {
         const iw = r.img.width, ih = r.img.height;
         r.tex = atl[e.a].t; r.ntex = atl[e.a].n;
         r.u0 = (e.x + r.u0 * iw) / ATL; r.u1 = (e.x + r.u1 * iw) / ATL; r.v0 = (e.y + r.v0 * ih) / ATL; r.v1 = (e.y + r.v1 * ih) / ATL;
+        // (kres: a kept quad (no unit's marks, never subpixel: gl.js keepable) remembers its place once its normal map is settled,
+        // so the next frames read it back instead of finding the place and working out its corners again: R.keep's replays are
+        // most of a big battle's quads)
+        if (r.src && e.n && R.opt.kres && !r.fractional && !r.x) { const sr = r.src; sr.re = e; sr.ru0 = r.u0; sr.ru1 = r.u1; sr.rv0 = r.v0; sr.rv1 = r.v1; }
         const Q = r.q;
         if (r.fractional) {
           if (!r.x) r.x = UNITVIS.plainSharp;
