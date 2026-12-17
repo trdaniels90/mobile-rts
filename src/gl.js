@@ -1880,7 +1880,7 @@ void main() {
   // ellipses with fewer sides (whole))
   // (round 7, 2026-12-17: shr: the fog over the raised ground kept in blocks (ui.js shroudKept); kres: a kept quad's place in
   // its atlas read back, not found again every frame (drawRec))
-  R.opt = { keep: true, tree: true, text: true, pool: true, cut: true, found: true, idx: true, aref: true, mat: true, am: true, trk: true, fan: true, imp: false, pxl: true, bpool: true, sides: true, shr: true, kres: true };   // imp off by default (Taylor, 2026-12-16: no net gain in round 5b; GLR.opt.imp = true to try it)
+  R.opt = { keep: true, tree: true, text: true, pool: true, cut: true, found: true, idx: true, aref: true, mat: true, am: true, trk: true, fan: true, imp: false, pxl: true, bpool: true, sides: true, shr: true, kres: false };   // kres off by default (Taylor, 2026-12-17: no gain in round 7; GLR.opt.kres = true to try it)   // imp off by default (Taylor, 2026-12-16: no net gain in round 5b; GLR.opt.imp = true to try it)
   R.recN = () => rec ? rec.length : 0;
   R.recOn = (g) => !!rec && g === recG;   // (g records into WebGL now: look.js tracksKept)
   let recG = null;

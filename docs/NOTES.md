@@ -6876,7 +6876,7 @@ late battle of the zoom test, now repeatable to the bit.
   with `shr`. At 25%: 70.6 to 74.9 fps (no `kres` 76.8), over 16.7 ms 6.4% to 4.7% (3.2%); at 35%: 64.7 to 64.1 fps (9.4%
   over, the run's spread 62.6 to 65.5). So `shr` gives the gain (-0.6 to -0.75 ms of drawing at 25% and 35%); `kres` none
   (gRes 0.92 with it, 0.88 without: reading the place back costs as much as finding it). Heap 170 to 540 MB, no growth;
-  allocation 65 to 73 MB/s. Proposed: `kres` off by default (code kept), awaiting Taylor's decision.
+  allocation 65 to 73 MB/s. `kres` turned off by default (Taylor's pick; code kept), `shr` stays.
 ## Black box false crashes; a tester's iPhone crash (2026-12-16, not released, reporting only, both modes)
 Owner: a player said the game crashed several times on their phone. Supabase `matches`, last 30 days: most `stats.crash` rows
 were false. The black box (report.js `saveCrumb`) stopped writing when a match ended, leaving `open: true` from a second
