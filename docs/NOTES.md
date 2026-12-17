@@ -6840,7 +6840,7 @@ since the match ended), so a death on the debrief or menu is still caught; `park
   parts `P...s#p#t#`, damage stages), each with its surface arrays (voxel.js `surfaceOf`), never let go, across battles too;
   and every picture held its model (gl.js `img._vox.m`, for normal maps).
 - **Fix (art.js `MODEL_CAP`, gl.js):** `model` wrapped in art.js (models.js unchanged: the baked sprites' check hashes it):
-  least recently asked for first, past 48 MB on phones (192 MB on computers) down to 3/4; an evicted model leaves a small
+  least recently asked for first, past 48 MB on phones down to 3/4 (computers: no cap and the model wrapper is not installed, owner 2026-12-17: "i want to pc version to be the best it can be while if needed downgrading the mobile version only"; pictures look the same either way, a model built again is identical); an evicted model leaves a small
   stand-in with its numbers (height, chimney, fountain, part centre) for the code that reads the cache directly, and is built
   again when a picture needs it (`modelStats`: trims, dropped, rebuilt, bytes). Pictures hold their model weakly (`_vox.mw`,
   WeakRef) plus how to build it again (`mkey`, `build`); `nrmPic` rebuilds it if it has gone.
