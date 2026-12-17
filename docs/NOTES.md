@@ -6855,6 +6855,21 @@ late battle of the zoom test, now repeatable to the bit.
   1.12 to 1.48), `pxl` +0.27 / +0.17, `sides` +0.13 / +0.16 (both small, within a run's spread at 15%); the rest is `imp` off
   (draw calls 0.42 to 0.22). Allocation 71 to 66 MB/s at 25%; heap 190 to 440 MB, no growth. Left at 25% (round 6): hand-over
   2.1, ground 1.2, HUD 1.0, buildings 1.0, units 1.0, crags 0.8, effects 0.8, trees 0.65.
+- **Round 7 (2026-12-17, after the fixed round 6 run): the HUD's fog, and the hand-over.** Probes at z 1.60 (software): the fog
+  over the raised ground (ui.js hud, `warp.each`) visited ~5,400 chunks of 32 px a frame and drew ~1,100 of them (the benchmark's
+  side has 44% of the map unexplored), each with its own transform, overlaps and recording: ~2.8 ms in software, most of the HUD
+  part. Two switches, both on:
+  - `shr` (ui.js `shroudKept`): recording for WebGL, the fog drawn in blocks of 384 world px, each kept (`R.keep`) while
+    `shroudCanvas._ver` and the block's craters (`lookDigAt`) stay the same; whole chunks, those past the view too (a chunk all
+    explored round about draws nothing; the fog is one colour, so overlap order does not matter). gl.js `keepable` lets a
+    changing picture be kept when it has `_keepOk` (only the fog: its version is in the key).
+  - `kres` (gl.js drawRec): a kept quad (`R.keep` replays now carry `src`) remembers its atlas place and corners once its
+    normal map is settled; later frames check the place is still valid and read them back instead of `atlasFor`,
+    `withNormal` and the corner sums.
+  Parts (software, 32 frames each): `shr` HUD -1.96 ms; `kres` small (gRes -0.14, the rest noise); all three switches
+  measured with a third below: HUD -1.40. `ab --moments 4` (shr, kres): 7 to 123 px beyond the noise (flames, edge pixels).
+  Tried and dropped: `amk`, the ground's leftovers (aftermath.js) kept in blocks of 384 px: two wrecks overlapping across a
+  block's edge came out in the other order (a whole wreck on top of the other: 8,240 px), and no gain (ground +1.2 ms, noisy).
 ## Black box false crashes; a tester's iPhone crash (2026-12-16, not released, reporting only, both modes)
 Owner: a player said the game crashed several times on their phone. Supabase `matches`, last 30 days: most `stats.crash` rows
 were false. The black box (report.js `saveCrumb`) stopped writing when a match ended, leaving `open: true` from a second

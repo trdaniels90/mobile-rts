@@ -807,6 +807,33 @@
     for (let y = r0; y <= r1; y++) for (let x = c0; x <= c1; x++) if (!G.seen[y * MAP + x]) return false;
     return true;
   };
+  // (round 7, 2026-12-17, GLR.opt.shr: the fog over the raised ground (hud) recorded for WebGL in blocks of SHR_B world px, each
+  // kept (gl.js R.keep) while the explored map (shroudCanvas._ver) and the craters in it (look.js lookDigAt: they change the
+  // ground's planes) stay the same. Each block draws its whole chunks, those past the view too (off the screen); a chunk
+  // that is all explored round about draws nothing, so drawing one more changes no pixel; the fog is one colour, so the order
+  // the chunks overlap in does not matter. Zoomed out it was ~1,100 chunks a frame, each set up and recorded again.)
+  const SHR_B = 384;
+  let shrBlocks = null;
+  const shroudKept = (v, warp, fx0, fy0, fx1, fy1) => {
+    if (!shrBlocks || shrBlocks.g !== G || shrBlocks.f !== hillFits) shrBlocks = { g: G, f: hillFits, m: new Map() };
+    const ver = shroudCanvas._ver || 0, N = HILL_CH, dig = typeof lookDigAt !== 'undefined' ? lookDigAt : null;
+    shroudCanvas._keepOk = true;   // (gl.js keepable: a picture of its own, but kept here only while its _ver is the key)
+    for (let by = Math.floor(fy0 / SHR_B) * SHR_B; by < fy1; by += SHR_B) for (let bx = Math.floor(fx0 / SHR_B) * SHR_B; bx < fx1; bx += SHR_B) {
+      const id = (by / SHR_B) * 64 + bx / SHR_B;
+      let B = shrBlocks.m.get(id);
+      if (!B) shrBlocks.m.set(id, B = { id });
+      GLR.keep(v, B, ver + ',' + ((dig && dig.get(id)) || 0), () => {
+        for (let cy = by; cy < Math.min(WORLD, by + SHR_B); cy += N) for (let cx = bx; cx < Math.min(WORLD, bx + SHR_B); cx += N) {
+          const X1 = Math.min(WORLD, cx + N), Y1 = Math.min(WORLD, cy + N);
+          if (shroudClear(cx, cy, X1, Y1)) continue;
+          warp.set({ X0: cx, Y0: cy });
+          const [l, t, r, b] = hillLaps(cx, cy, X1, Y1);
+          v.drawImage(shroudCanvas, cx / CELL, cy / CELL, (X1 - cx) / CELL, (Y1 - cy) / CELL, cx - l, cy - t, X1 - cx + l + r, Y1 - cy + t + b);
+        }
+      });
+    }
+    warp.flat();
+  };
   const houseSeen = (h) => G.seen[idx(h.cx, h.cy)] || G.seen[idx(h.cx + h.w - 1, h.cy + h.h - 1)];
   const visibleToPlayer = (e) => !e.inHouse && (alliedSides(e.team, G.me) || (!camoHidden(e, G.me) && (e.kind === 'bld' ? (G.seen[idx(e.cx, e.cy)] || G.seen[idx(e.cx + e.w - 1, e.cy + e.h - 1)]) : seenAt(e.x, e.y))));
 
@@ -1476,7 +1503,8 @@ function draw() {
         if (warp) {   // on the raised ground, in chunks (look.js hillWarp); only where some of it is dark
           // Overlapping only where a neighbouring chunk's plane does not meet this one's (look.js hillLaps): an overlap
           // of the soft, part see-through fog is darkened twice, which drew a diamond grid of lines.
-          warp.each(fx0, fy0, fx1, fy1, (X0, Y0, X1, Y1) => {
+          if (typeof GLR === 'object' && GLR.opt && GLR.opt.shr && GLR.recOn(v)) shroudKept(v, warp, fx0, fy0, fx1, fy1);
+          else warp.each(fx0, fy0, fx1, fy1, (X0, Y0, X1, Y1) => {
             const [l, t, r, b] = hillLaps(X0, Y0, X1, Y1);
             v.drawImage(shroudCanvas, X0 / CELL, Y0 / CELL, (X1 - X0) / CELL, (Y1 - Y0) / CELL, X0 - l, Y0 - t, X1 - X0 + l + r, Y1 - Y0 + t + b);
           }, shroudClear);
