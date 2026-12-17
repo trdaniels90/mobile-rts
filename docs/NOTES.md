@@ -6937,3 +6937,15 @@ since the match ended), so a death on the debrief or menu is still caught; `park
   - Same test: heap at 12 / 18 / 24 / 30 min 91 / 111 / 117 / 121 MB (was 106 / 157 / 210 / 253 after the model cap, and
     246 / 425 / 523 / 633 before it). Left between 12 and 30: the two caps filling, the pathfinding memo (+1 MB), baked
     pictures. Phone and PC smoke tests: normal maps made, none mismatched, no errors; bake checks unchanged (nrmPic untouched).
+- **Computers get the caps too (2026-12-17, after 2026.12.17.1, not released; owner: "Turn on PC limits").** Measured first, at
+  the owner's ask (do rebuilds cost frames?): `PC=1 BUILDT=1 node tools/sim/phone-memory.js "<url>?hd=1" 45 39 3` (1920 x 1080,
+  HD, the same Berlin 3 v 3, save and continue at 39). No caps: heap 582 MB at minute 30 and 785 at 45, still climbing ~20 MB a
+  game minute; the model cache 656 MB (village houses ~200 MB, collapse pieces and power plants most of the rest). A model
+  build takes 5-10 ms (village houses up to ~25-30 ms) on this machine; a rebuild costs the same as the first build.
+  - `?modelcap=<MB>` in the address sets the model cap for one load (`0` none), for measuring. Model cap alone at 300 MB: 499 MB
+    at 45, 137 rebuilds from minute 21, none over a frame (16.7 ms), 0.2 s in all.
+  - Now on computers: `MODEL_CAP` 300 MB, `PIECE_CAP` 96 MB, and gl.js's `_vox` release and `pieceBuild` wherever the caps are
+    on (`MODEL_CAP !== Infinity`, not `!GROUND_ROOMY`). Same run: heap 300-400 MB from minute 18 on, 347 MB at 45 (was 785);
+    149 rebuilds, 2 over a frame, 0.3 s in all; 0 normal-map mismatches, nothing on screen changes. First builds over a frame
+    (15) happen with or without the caps.
+  - Still growing on computers: the pictures (live canvases, outside the JS heap), 82 -> 750 MB over the 45 minutes.
