@@ -13,16 +13,17 @@ const { chromium } = require('playwright');
 (async () => {
   const [url, mins = '45', saveAt = '39', every = '3', map = 'berlin', seed = '777'] = process.argv.slice(2);
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--js-flags=--expose-gc', '--enable-precise-memory-info'] });
-  const ctx = await b.newContext({ viewport: { width: 440, height: 894 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true,
+  const pc = !!process.env.PC;   // PC=1: a computer instead (1920 x 1080, DPR 1, mouse, deviceMemory kept, so GROUND_ROOMY); add ?hd=1 to the url for HD
+  const ctx = await b.newContext(pc ? { viewport: { width: 1920, height: 1080 } } : { viewport: { width: 440, height: 894 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true,
     userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1' });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await p.addInitScript(() => {
-    try { Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => undefined }); } catch (_) {}   // (Safari has none: else headless Chromium's 8 GB makes it a computer, GROUND_ROOMY)
+  await p.addInitScript((pc) => {
+    if (!pc) try { Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => undefined }); } catch (_) {}   // (Safari has none: else headless Chromium's 8 GB makes it a computer, GROUND_ROOMY)
     const live = []; window.__cv = live;
     const ce = Document.prototype.createElement;
     Document.prototype.createElement = function (t, o) { const e = ce.call(this, t, o); if (String(t).toLowerCase() === 'canvas') live.push(new WeakRef(e)); return e; };
     if (typeof OffscreenCanvas === 'function') { const O = OffscreenCanvas; window.OffscreenCanvas = function (w, h) { const c = new O(w, h); live.push(new WeakRef(c)); return c; }; window.OffscreenCanvas.prototype = O.prototype; }
-  });
+  }, pc);
   await p.route(/fonts|supabase\.co|fly\.dev/, (r) => r.abort());
   await p.goto(url);
   await p.waitForFunction(() => window.__ps && __ps.startGame, null, { timeout: 60000 });
