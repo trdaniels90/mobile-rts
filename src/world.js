@@ -1591,10 +1591,12 @@ function flyBirds(dt) {
 // Villagers (looks only, like the pigeons): a dozen or so walk the lanes from lamp to lamp (the lamps stand in the
 // streets, so the lines between them in a row are streets), stop to chat, and run into the nearest house that is still
 // standing and not held when soldiers, shots or blasts come near; they come out again once it has been calm a while.
-let folkNet = null, folkNetFor = null;
+// (kept per battle in a WeakMap, 2026-12-17: a plain `folkNetFor = G` held the old battle, its 361 MB of HD ground on a PC
+// included, for good after a continue, whose villagers come from the save and never ask again)
+const folkNets = new WeakMap();
 const FOLK_SHIRTS = ['#a33a2a', '#3a5a8a', '#d8cfa8', '#5a7a3a', '#8a5a8a', '#c9a227', '#e2ddd0', '#6b4a2a'];
 function streetNet() {
-  if (folkNetFor === G && folkNet) return folkNet;
+  { const had = folkNets.get(G); if (had) return had; }
   const pts = (G.props || []).filter((p) => p.k === 'lamp').map((p) => ({ x: p.x, y: p.y + 6, n: [] }));
   // The square: a ring round the fountain and points along its edges, so people cross it and stroll round.
   for (const [a, b, c, d] of villageSquares(MAPS[G.mapId])) {
@@ -1608,7 +1610,7 @@ function streetNet() {
     const dd = Math.hypot(dx, dy);
     if ((((dx < 40 || dy < 40) && dd < CELL * 17) || dd < CELL * 6) && clear(a, b)) { a.n.push(j); b.n.push(i); }
   }
-  folkNet = pts; folkNetFor = G;
+  folkNets.set(G, pts);
   return pts;
 }
 function villagers() {
@@ -1765,9 +1767,9 @@ const freeCell = (c) => (MOVER && MOVER.def && MOVER.def.naval ? navFree(c) : !G
 //   water is in. A ship can reach a target when the target is near water of its own body (shipReach).
 // MOVER (the unit a path or a step is for) being a ship turns freeCell, and so findPath, tryMove and nearestFreeCell, to water.
 const NAV_NEAR = 16;
-let NAV = null;
+const NAVS = new WeakMap();   // (per battle, weakly: a plain `NAV = { G, ... }` held the old battle after a continue, 2026-12-17)
 function navCells() {
-  if (NAV && NAV.G === G && NAV.n === NCELLS) return NAV;
+  { const had = NAVS.get(G); if (had && had.n === NCELLS) return had; }
   const cells = new Uint8Array(NCELLS), body = new Int16Array(NCELLS), near = new Uint8Array(NCELLS).fill(255), nearBody = new Int16Array(NCELLS), sizes = [0];
   for (let y = 1; y < MAP - 1; y++) for (let x = 1; x < MAP - 1; x++) {
     const c = y * MAP + x, t = G.terr[c];
@@ -1801,8 +1803,9 @@ function navCells() {
       near[n] = d + 1; nearBody[n] = nearBody[c]; q.push(n);
     }
   }
-  NAV = { G, n: NCELLS, cells, body, sizes, near, nearBody };
-  return NAV;
+  const nav = { n: NCELLS, cells, body, sizes, near, nearBody };
+  NAVS.set(G, nav);
+  return nav;
 }
 // A bridge's piers (concrete) or bents of piles (timber): where they stand along it, t px from its end a, PIER_GAP cells apart
 // (an opening of PIER_GAP - 1 cells between two), spread evenly, only over water and clear of the abutments. Ships cannot sail
