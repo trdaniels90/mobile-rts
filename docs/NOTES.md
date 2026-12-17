@@ -6843,3 +6843,23 @@ since the match ended), so a death on the debrief or menu is still caught; `park
 - Real ones: the 2026-11-29 to 12-02 co-op deaths (`d.type` draw error, see "Co-op crash loop"), and one iPhone
   (device c36a3638, 440 x 894, standard sprites, 30 fps) on 2026-12-16: Berlin skirmish continued from a save, lost at 43 min with
   604 entities, then the page died with WebGL drawing (debrief or menu). Not reproduced.
+- **Tester's account** (owner, 2026-12-16, iPhone 17 Pro Max, that match): it crashed mid-battle several times; each time they
+  continued the save ("it would take 1-2 minutes to load then I was back at it until it crashed, the last stretch it got
+  really glitchy"). Only the last report survived: `match_crash` replaced `stats.crash` each time. **Now (applied to Supabase,
+  migration keep_every_crash, schema.sql):** `stats.crashes` keeps every report, oldest first, the last 12; `stats.crash` is
+  still the latest; `keep_crash` keeps both. Server-side only, so released copies use it at once.
+- **Cause found: the voxel model cache.** `tools/sim/phone-memory.js` (Berlin, the same six sides, emulated iPhone; headless
+  Chromium reports 8 GB `deviceMemory`, which made it a computer, `GROUND_ROOMY`, until the script hid it): the JS heap grew
+  ~15 MB a game minute to 778 MB at 45 min, and did not fall when the battle was saved and continued. A heap snapshot: models.js
+  `modelCache` held 665 MB at 45 min (3,205 models: Berlin's houses with damage and fire stages, every structure's collapse
+  parts `P...s#p#t#`, damage stages), each with its surface arrays (voxel.js `surfaceOf`), never let go, across battles too;
+  and every picture held its model (gl.js `img._vox.m`, for normal maps).
+- **Fix (art.js `MODEL_CAP`, gl.js):** `model` wrapped in art.js (models.js unchanged: the baked sprites' check hashes it):
+  least recently asked for first, past 48 MB on phones down to 3/4 (computers: no cap and the model wrapper is not installed, owner 2026-12-17: "i want to pc version to be the best it can be while if needed downgrading the mobile version only"; pictures look the same either way, a model built again is identical); an evicted model leaves a small
+  stand-in with its numbers (height, chimney, fountain, part centre) for the code that reads the cache directly, and is built
+  again when a picture needs it (`modelStats`: trims, dropped, rebuilt, bytes). Pictures hold their model weakly (`_vox.mw`,
+  WeakRef) plus how to build it again (`mkey`, `build`), but only models the cap looks after (`MODEL_MADE`): a model made outside the cache and held weakly was thrown away before its normal map was made (32 pictures without one in a phone smoke test). `nrmPic` is unchanged (the HD sprite and normal-map checks hash its text): `_vox.m` is a getter that gives the model while it lives, else builds it again, else an empty model (no normal map). Released in 2026.12.17 (only these crash fixes, on top of 2026.12.15).
+- **Measured (same script, both at once):** heap at 12 / 24 / 36 / 45 min 246 / 523 / 694 / 778 MB before, 100 / 167 / 262 /
+  301 MB after; cache 38 MB (2,418 entries, mostly stand-ins), 864 rebuilt over 45 min; run time 829 s before, 865 s after
+  (two runs side by side: noise); no errors. Still some growth (~5-7 MB a minute after the fix), not looked into yet. After
+  the continue the resident ground took 19 s against 6-7 s on a fresh start, in both runs (the tester's phone logged 59 s).
