@@ -37,6 +37,17 @@ const { chromium } = require('playwright');
   await p.waitForFunction(() => { const d = document.getElementById('deploying'); return !d || d.hidden; }, null, { timeout: 300000, polling: 500 });
   const aiAll = () => p.evaluate(() => { for (const t of G.teams) { t.isAI = true; t.auto = true; if (!t.diffKey) t.diffKey = 'normal'; } G.paused = false; Replay.recording || Replay.start('skirmish'); });
   await aiAll();
+  // BUILDT=1: time every model build (first builds and rebuilds of models the cap dropped) and count the slow ones
+  if (process.env.BUILDT) await p.evaluate(() => {
+    const B = window.__bt = { builds: 0, rebuilds: 0, over16: 0, rebOver16: 0, max: 0, rebMs: 0 };
+    const o = model; model = function (key, build) {
+      const had = modelCache.get(key); if (had && !had.stub) return o(key, build);
+      const t = performance.now(), m = o(key, build), d = performance.now() - t;
+      if (had) { B.rebuilds++; B.rebMs += d; if (d > 16.7) B.rebOver16++; } else B.builds++;
+      if (d > 16.7) B.over16++; if (d > B.max) B.max = +d.toFixed(1);
+      return m;
+    };
+  });
   const measure = () => p.evaluate(async () => {
     if (window.gc) { window.gc(); await new Promise((r) => setTimeout(r, 50)); window.gc(); }
     let n = 0, px = 0; for (const r of __cv) { const c = r.deref(); if (c && c.width * c.height > 0) { n++; px += c.width * c.height; } }
@@ -44,7 +55,7 @@ const { chromium } = require('playwright');
     return { min: +(G.t / 60).toFixed(1), ents: G.entities.length, alive: G.entities.filter((e) => e.alive).length, marks: G.marks ? G.marks.length : null,
       heapMB: Math.round(performance.memory.usedJSHeapSize / 1048576), canvases: n, canvasMB: Math.round(px * 4 / 1048576),
       tex: d.texOf, texMB: d.texOfMB, atlPages: d.atlPages, atlEmptied: d.atlEmptied, groundTex: d.groundTex,
-      gl: typeof GLR === 'object' ? !!GLR.on : null, res: typeof GLR === 'object' && GLR.resStats ? GLR.resStats() : null, replayMB: rc ? +(rc.bytes / 1048576).toFixed(1) : null, chunks: rc ? rc.k + 1 : null, dpr: __ps.dpr, roomy: GROUND_ROOMY };
+      gl: typeof GLR === 'object' ? !!GLR.on : null, res: typeof GLR === 'object' && GLR.resStats ? GLR.resStats() : null, replayMB: rc ? +(rc.bytes / 1048576).toFixed(1) : null, chunks: rc ? rc.k + 1 : null, dpr: __ps.dpr, roomy: GROUND_ROOMY, bt: window.__bt ? { ...window.__bt, rebMs: Math.round(window.__bt.rebMs) } : undefined, modelMB: typeof modelStats === "object" ? +(modelStats.bytes / 1048576).toFixed(0) : undefined };
   });
   const rows = []; let cpu0 = Date.now(), lastMin = 0;
   const log = (o) => { rows.push(o); console.log(JSON.stringify(o)); };
