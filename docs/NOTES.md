@@ -6898,7 +6898,7 @@ late battle of the zoom test, now repeatable to the bit.
   (35%: 1.04 to 0.90), gpu 2.17 to 2.00; `inst` gFill 0.67 to 0.58 but draw calls 0.21 to 0.29 (35%: fill -0.07, calls +0.11:
   pointing the instance attributes at each run costs what the smaller fill saves; the base-instance extension is not there).
   fps at 25%: 73.8 (round 7), 75.9, 75.5, 77.8, run spread up to 9 fps. So `shrm` about -0.1 to -0.15 ms, `inst` none.
-  Proposed: `inst` off by default (code kept), `shrm` stays; awaiting Taylor's decision.
+  `inst` turned off by default (Taylor's pick; code kept), `shrm` stays.
 ## Black box false crashes; a tester's iPhone crash (2026-12-16, not released, reporting only, both modes)
 Owner: a player said the game crashed several times on their phone. Supabase `matches`, last 30 days: most `stats.crash` rows
 were false. The black box (report.js `saveCrumb`) stopped writing when a match ended, leaving `open: true` from a second
