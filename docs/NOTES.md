@@ -6863,3 +6863,18 @@ since the match ended), so a death on the debrief or menu is still caught; `park
   301 MB after; cache 38 MB (2,418 entries, mostly stand-ins), 864 rebuilt over 45 min; run time 829 s before, 865 s after
   (two runs side by side: noise); no errors. Still some growth (~5-7 MB a minute after the fix), not looked into yet. After
   the continue the resident ground took 19 s against 6-7 s on a fresh start, in both runs (the tester's phone logged 59 s).
+- **The rest of the growth (2026-12-17, after 2026.12.17, not released, phones only; owner: the PC as good as it can be).**
+  `phone-memory.js` with `HEAPAT=12,30 HEAPDIR=<dir>` (heap snapshots at those minutes) and a scratch diff of the two by
+  retainer path: after the model cap the heap still grew 106 -> 253 MB from minute 12 to 30, +140 MB of it collapse pieces.
+  1. **Piece sets** (models.js `pieceSets`, one per type, colours and damage stage, made when a structure is first hit) were
+     kept for good. art.js `PIECE_CAP` (24 MB): past it, sets nobody asked for in `PIECE_IDLE` (30 s) go, least lately asked
+     for first (`pieceSet` wrapped; `pieceStats`). A falling structure and a damaged one in view ask every frame, so a set in
+     use stays; one needed again is made again in the background (drawFall waits, shuddering, as for one destroyed unhurt).
+     Alone: 253 -> 238 MB, because the pictures still held the pieces:
+  2. **Pictures held their models through `_vox.build`** (models.js's closures, e.g. `() => tipModel(p.m, ...)`, kept for
+     the normal map). gl.js `withNormal`: once a picture's normal map is worked out (kept on it, `_nrm`, never redone), its
+     `_vox` is cut to `{ mkey }`. And pieces' pictures made ahead (often never drawn) rebuild from the set found by name
+     (gl.js `pieceBuild`: `P<type><colours>s<stage>p<i>t<step>` and `...base`; set gone: an empty model, no normal map).
+  - Same test: heap at 12 / 18 / 24 / 30 min 91 / 111 / 117 / 121 MB (was 106 / 157 / 210 / 253 after the model cap, and
+    246 / 425 / 523 / 633 before it). Left between 12 and 30: the two caps filling, the pathfinding memo (+1 MB), baked
+    pictures. Phone and PC smoke tests: normal maps made, none mismatched, no errors; bake checks unchanged (nrmPic untouched).

@@ -47,6 +47,14 @@ const { chromium } = require('playwright');
   });
   const rows = []; let cpu0 = Date.now(), lastMin = 0;
   const log = (o) => { rows.push(o); console.log(JSON.stringify(o)); };
+  // HEAPAT=12,30 HEAPDIR=<dir>: heap snapshots at those game minutes (the first measurement at or past each), to compare.
+  const heapAt = (process.env.HEAPAT || '').split(',').filter(Boolean).map(Number);
+  async function heapSnap(file) {
+    const cdp = await ctx.newCDPSession(p), fs = require('fs'), fd = fs.openSync(file, 'w');
+    cdp.on('HeapProfiler.addHeapSnapshotChunk', (e) => fs.writeSync(fd, e.chunk));
+    await cdp.send('HeapProfiler.collectGarbage'); await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
+    fs.closeSync(fd); await cdp.detach();
+  }
   log({ ...(await measure()), cpuS: 0 });
   let step = 0, saved = false;
   while (true) {
@@ -78,7 +86,10 @@ const { chromium } = require('playwright');
     }, step % 3 === 0);
     for (let i = 0; i < 6; i++) await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())));
     const m = await p.evaluate(() => Math.floor(G.t / 60));
-    if (m >= lastMin + +every) { lastMin = m - (m % +every); log({ ...(await measure()), cpuS: Math.round((Date.now() - cpu0) / 1000) }); }
+    if (m >= lastMin + +every) {
+      lastMin = m - (m % +every); log({ ...(await measure()), cpuS: Math.round((Date.now() - cpu0) / 1000) });
+      while (heapAt.length && m >= heapAt[0]) { const f = require('path').join(process.env.HEAPDIR || '.', 'h' + heapAt.shift() + '.heapsnapshot'); await heapSnap(f); console.log('heap snapshot', f); }
+    }
   }
   log({ ...(await measure()), note: 'end', errors: errs.length, firstErrors: errs.slice(0, 3) });
   // MODELS=1: the voxel model cache (models.js modelCache) by key pattern: count and MB.
@@ -86,7 +97,7 @@ const { chromium } = require('playwright');
     const g = new Map(); let tot = 0, n = 0;
     for (const [k, m] of modelCache) { const sz = m && m.col ? m.col.byteLength + m.mat.byteLength + (m.surf ? (m.surf.xs || []).length * 60 : 0) : 0; tot += sz; n++;
       const pat = String(k).replace(/-?\d+(\.\d+)?/g, '#').slice(0, 50); const a = g.get(pat) || [0, 0, String(k).slice(0, 60)]; a[0] += sz; a[1]++; g.set(pat, a); }
-    return JSON.stringify(typeof modelStats === 'object' ? modelStats : null) + ' modelCache ' + n + ' entries, ' + (tot / 1048576).toFixed(0) + ' MB\n' + [...g].sort((x, y) => y[1][0] - x[1][0]).slice(0, 15).map(([p, [sz, c, ex]]) => (sz / 1048576).toFixed(1) + ' MB ' + c + ' ' + p + '   e.g. ' + ex).join('\n');
+    return JSON.stringify(typeof modelStats === 'object' ? modelStats : null) + ' pieces ' + JSON.stringify(typeof pieceStats === 'object' ? pieceStats : null) + ' sets ' + (typeof pieceSets === 'object' ? pieceSets.size : null) + ' modelCache ' + n + ' entries, ' + (tot / 1048576).toFixed(0) + ' MB\n' + [...g].sort((x, y) => y[1][0] - x[1][0]).slice(0, 15).map(([p, [sz, c, ex]]) => (sz / 1048576).toFixed(1) + ' MB ' + c + ' ' + p + '   e.g. ' + ex).join('\n');
   }));
   // HEAP=1: what the heap holds at the end, by constructor (self size), from a heap snapshot.
   if (process.env.HEAP) {

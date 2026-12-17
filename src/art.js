@@ -2957,6 +2957,43 @@ const MODEL_MADE = typeof WeakSet === 'function' ? new WeakSet() : null;   // (m
   };
   window.trimModels = trim;
 })();
+// The pieces structures break into (models.js pieceSets: one set per type, colours and damage stage, a dozen or more
+// piece models with their surfaces) were kept for good too: after the model cap, the rest of the growth on a phone (Berlin
+// 3 v 3, emulated iPhone: +140 MB of the heap's +147 MB from minute 12 to 30). Phones only (computers keep every set): past
+// PIECE_CAP, sets nobody has asked for in PIECE_IDLE ms go, least lately asked for first. A falling structure and a damaged
+// one in view ask for theirs every frame, so a set in use is never dropped; one needed again is made again in the
+// background (drawFall: the structure shudders until its pieces are ready, as for one destroyed unhurt).
+const PIECE_CAP = GROUND_ROOMY ? Infinity : 24 * 1048576, PIECE_IDLE = 30000;
+const pieceStats = { trims: 0, dropped: 0, bytes: 0 };
+(() => {
+  if (PIECE_CAP === Infinity || typeof pieceSet !== 'function' || typeof pieceSets === 'undefined') return;
+  const orig = pieceSet, used = new Map();
+  const msz = (m) => (m && m.col ? m.col.byteLength + (m.mat ? m.mat.byteLength : 0) + (m.surf && m.surf.n ? m.surf.n * 100 : 0) : 0);
+  const size = (set) => { let t = msz(set.base); for (const p of set.parts || []) t += msz(p.m); return t; };
+  let n = 0;
+  function trim() {
+    let tot = 0;
+    const ready = [];
+    for (const [k, set] of pieceSets) { const sz = size(set); tot += sz; if (set.ready) ready.push([k, sz, used.get(k) || 0]); }
+    pieceStats.bytes = tot;
+    if (tot <= PIECE_CAP) return;
+    pieceStats.trims++;
+    const now = performance.now();
+    ready.sort((a, b) => a[2] - b[2]);
+    for (const [k, sz, t] of ready) {
+      if (tot <= PIECE_CAP * 0.75 || now - t < PIECE_IDLE) break;
+      pieceSets.delete(k); used.delete(k); tot -= sz; pieceStats.dropped++;
+    }
+    pieceStats.bytes = tot;
+  }
+  pieceSet = function (...a) {
+    const set = orig.apply(this, a);
+    if (set) used.set(set.key, performance.now());
+    if (++n % 240 === 0) trim();
+    return set;
+  };
+  window.trimPieces = trim;
+})();
 function makeGround(painter, legacy, baked) {
   const T = GROUND_TILE, n = Math.ceil(WORLD / T), STRIP = 32;
   const tiles = new Map();            // tile number -> { g: canvas, d: canvas or null, used }, painted
