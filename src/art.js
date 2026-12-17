@@ -2923,7 +2923,10 @@ const GROUND_FADE = 250;
 // small stand-in keeps the few numbers read straight from the cache (height, chimney, fountain, part centre), and a model
 // gone is built again when a picture needs it. Wrapped here, not in models.js: the baked sprites' check hashes models.js.
 // Phones only (owner, 2026-12-17: the PC version as good as it can be, only phones scaled back): computers keep every model.
-const MODEL_CAP = GROUND_ROOMY ? Infinity : 48 * 1048576;
+const MODEL_CAP = (() => {   // (?modelcap=<MB> in the address: a test-only cap for one load, e.g. to measure one on a computer)
+  const q = typeof location !== 'undefined' && /[?&]modelcap=(\d+)/.exec(location.search);
+  return q ? +q[1] * 1048576 : GROUND_ROOMY ? Infinity : 48 * 1048576;
+})();
 const modelStats = { trims: 0, dropped: 0, rebuilt: 0, bytes: 0 };
 const MODEL_MADE = typeof WeakSet === 'function' ? new WeakSet() : null;   // (models the cap looks after: gl.js holds only these weakly)
 (() => {
