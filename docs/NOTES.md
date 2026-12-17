@@ -6833,6 +6833,19 @@ late battle of the zoom test, now repeatable to the bit.
   quads). Parts (software, noisy): `pxl` alone -2.2 ms drawing, `bpool` alone -1.5 (fx -1.1), all three -1.3 (fx -1.3);
   `sides` alone read +2.3 (gpu +1.0, against fewer quads: taken as noise, Taylor's run to settle). `ab --moments 4` with all
   three off and on: 9 to 313 px beyond the noise, single edge pixels on lying bodies and a flame.
+- **Taylor's Compare builds, round 6 (2026-12-17 00:46, same setup; every window 3486x2127, WebGL 3486x2127, render scale 2,
+  light held; 5 builds twice each, no errors).** At 25% (z 1.60), fps (1% low; p95; over 16.7 ms; drawing): round 5b 59.3 (40;
+  20.8; 10.7%; 12.44), round 6 60.1 (39.8; 16.8; 11.6%; 12.16), no `pxl` 62.2 (40; 16.8; 10.6%; 11.58), no `bpool` 60.9 (40;
+  16.8; 8.3%; 11.81), no `sides` 59.6 (39.8; 20.8; 9.8%; 12.17). At 35%: 57.1, 56.7, 58.1, 57.7, 58.1. **A fault in the benchmark
+  swamped it:** the crags read about 1.3 ms in each run's first window and 2.2 to 2.5 in every later one, whatever the build,
+  so which zoom came first (the run's offset) moved each build's average by up to 1 ms. Cause: look.js keeps the tracks per G,
+  and the benchmark puts the battle back into the same G (`restoreLook`), so every window kept the last one's tracks, stamped
+  ahead of the clock that had been put back: never faded, never kept. Fixed in diag.js (`lookTracks = null` in
+  `restoreLook`); not a fault in play (the clock never goes back there). Without the crags, at 25%: round 5b 10.15, round 6
+  9.77, no `pxl` 9.76, no `bpool` 9.96, no `sides` 9.82 ms. Effects: 1.21 (5b), 0.84 (6), no `bpool` 1.14, no `pxl` 0.88, no
+  `sides` 0.88 (35%: 1.62, 1.18, 1.52, 1.16, 1.19). So `bpool` gives the effects' gain (-0.3 to -0.35 ms); `pxl` and `sides`
+  are within the noise (they cut quads, but the bodies were kept already). `imp` off: draw calls 0.52 to 0.26 ms. Round 6 against
+  5b: about -0.4 ms of drawing at 25% and 35% once the crags are set aside.
 ## Black box false crashes; a tester's iPhone crash (2026-12-16, not released, reporting only, both modes)
 Owner: a player said the game crashed several times on their phone. Supabase `matches`, last 30 days: most `stats.crash` rows
 were false. The black box (report.js `saveCrumb`) stopped writing when a match ended, leaving `open: true` from a second

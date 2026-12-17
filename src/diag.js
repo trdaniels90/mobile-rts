@@ -952,6 +952,11 @@ const DiagZoom = (() => {
     const S = Z.scene, g = SaveGame.revive(S.snap, S.size);
     for (const k of Object.keys(g)) if (k !== 'ground' && k !== 'tctx' && k !== 'dctx') G[k] = g[k];
     G.grid = null; G.spectate = true; G.seen = G.fog[G.me]; G.shroudDirty = true;
+    // (round 6, 2026-12-17: the vehicles' tracks start again from none in every window. look.js keeps them per G, and G stays
+    // the same object, so each window kept the last one's, with times ahead of the clock put back: they never faded and were
+    // never kept (tracksKept: only past seconds), and the crags read about 1 ms more in every window but a run's first, which
+    // depended on which zoom came first: Taylor's round 6 Compare builds)
+    if (typeof lookTracks !== 'undefined') lookTracks = null;
     rs = S.rs; hold = false;
     look(S.at, +(__ps.zoom.oldMin() * ZS[zi][1]).toFixed(3));
     return __ps.cam.z;
