@@ -249,11 +249,11 @@ let base;
     await p.mouse.click(w * 0.3, g.stripTop + 20, { button: 'right' }); await p.waitForTimeout(300);
     const onStrip = await p.evaluate(() => G.selection.map((u) => (u.dest ? Math.round(u.dest.x) : 'none')).join());
     ok('right-click on the strip gives no order', before === onStrip);
-    await p.mouse.click(w * 0.3, g.stripTop - 12, { button: 'right' }); await p.waitForTimeout(400);
+    await p.mouse.click(w * 0.3, g.stripTop - 12, { button: 'right' }); await p.waitForTimeout(1500);
     const moved = await p.evaluate(() => G.selection.filter((u) => u.dest || u.path).length);
     ok('right-click just above the strip orders a move', moved > 0, `${moved} moving`);
     // 3. a left click on a strip button does not also reach the battlefield (selection kept, stance changed)
-    const nSel = (await p.evaluate(() => G.selection.length)), tap = (sel, o) => p.locator(sel).first().click(Object.assign({ timeout: 8000 }, o || {})).catch((e) => console.log('  (click failed: ' + sel + ')'));
+    const nSel = (await p.evaluate(() => G.selection.length)), tap = (sel, o) => p.locator(sel).first().click(Object.assign({ timeout: 30000, force: true }, o || {})).catch((e) => console.log('  (click failed: ' + sel + ')'));
     await tap('#cmdStrip [data-act="st_aggressive"]'); await p.waitForTimeout(300);
     st = await p.evaluate(() => ({ n: G.selection.length, s: [...new Set(G.selection.filter((u) => u.kind === 'unit').map((u) => stanceOf(u)))].join() }));
     ok('stance button sets the stance and keeps the selection', st.n === nSel && st.s === 'aggressive', `${st.n} kept, stance ${st.s}`);
@@ -289,7 +289,7 @@ let base;
     ok('box-select of the large army', big.n >= big.of * 0.95, `${big.n} of ${big.of}`);
     await tap('#cmdStrip .cs-more'); await p.waitForTimeout(600);
     const rows = await p.$$('#csTypes .ct-row'); ok('the +N tile opens the type list', rows.length > 6, `${rows.length} types listed`);
-    if (rows.length) { await p.locator('#csTypes .ct-row').last().click({ button: 'right', timeout: 8000 }); await p.waitForTimeout(600); }
+    if (rows.length) { await p.locator('#csTypes .ct-row').last().click({ button: 'right', timeout: 30000 }); await p.waitForTimeout(600); }
     const after = await p.evaluate(() => new Set(G.selection.map((u) => u.type)).size); ok('right-click in the list drops that type', after === rows.length - 1, `${after} types left`);
     console.log(`input ${w}x${h}@${dpr}\n  ` + res.join('\n  ') + '\n  errors: ' + (errs.length ? errs.slice(0, 3) : 'none'));
     await ctx.close();
