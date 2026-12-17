@@ -4,6 +4,12 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.17', date: '17 December 2026', title: 'Fewer crashes on phones', groups: [
+    ['Fixed', [
+      'Phones: long, crowded battles (big maps, 3 v 3) could run out of memory and close the game. Phones now let go of building pictures they no longer need, and use far less memory late in a battle. Computers are unchanged.',
+      'Crash reports no longer count a finished battle as a crash, and keep every crash in a battle you continue.',
+    ]],
+  ] },
   { v: '2026.12.15', date: '15 December 2026', title: 'Any side, any match-up', groups: [
     ['New', [
       'Any faction can face any other, the same one too: Allies against Allies, Rebels against Rebels, in skirmish and online. Each side gets its own colours.',

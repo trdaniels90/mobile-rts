@@ -2888,6 +2888,7 @@ const GROUND_FADE = 250;
 // Phones only (owner, 2026-12-17: the PC version as good as it can be, only phones scaled back): computers keep every model.
 const MODEL_CAP = GROUND_ROOMY ? Infinity : 48 * 1048576;
 const modelStats = { trims: 0, dropped: 0, rebuilt: 0, bytes: 0 };
+const MODEL_MADE = typeof WeakSet === 'function' ? new WeakSet() : null;   // (models the cap looks after: gl.js holds only these weakly)
 (() => {
   if (MODEL_CAP === Infinity || typeof model !== 'function' || typeof modelCache === 'undefined') return;
   const orig = model, BIG = { col: 1, mat: 1, surf: 1 };
@@ -2913,6 +2914,7 @@ const modelStats = { trims: 0, dropped: 0, rebuilt: 0, bytes: 0 };
     if (had && !had.stub) { modelCache.delete(key); modelCache.set(key, had); return had; }   // (used: to the back of the line)
     if (had) { modelCache.delete(key); modelStats.rebuilt++; }
     const m = orig(key, build);
+    if (MODEL_MADE && m && typeof m === 'object') MODEL_MADE.add(m);
     if (++n % 16 === 0) trim();
     return m;
   };
