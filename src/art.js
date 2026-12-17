@@ -2885,10 +2885,11 @@ const GROUND_FADE = 250;
 // battle. Past MODEL_CAP the models used longest ago go (least recently asked for a picture first), down to 3/4 of it; a
 // small stand-in keeps the few numbers read straight from the cache (height, chimney, fountain, part centre), and a model
 // gone is built again when a picture needs it. Wrapped here, not in models.js: the baked sprites' check hashes models.js.
-const MODEL_CAP = (GROUND_ROOMY ? 192 : 48) * 1048576;
+// Phones only (owner, 2026-12-17: the PC version as good as it can be, only phones scaled back): computers keep every model.
+const MODEL_CAP = GROUND_ROOMY ? Infinity : 48 * 1048576;
 const modelStats = { trims: 0, dropped: 0, rebuilt: 0, bytes: 0 };
 (() => {
-  if (typeof model !== 'function' || typeof modelCache === 'undefined') return;
+  if (MODEL_CAP === Infinity || typeof model !== 'function' || typeof modelCache === 'undefined') return;
   const orig = model, BIG = { col: 1, mat: 1, surf: 1 };
   const size = (m) => (m && m.col ? m.col.byteLength + (m.mat ? m.mat.byteLength : 0) + (m.surf && m.surf.n ? m.surf.n * 100 : 0) : 0);
   const stub = (m) => { const o = { stub: true }; for (const k in m) if (!BIG[k] && typeof m[k] !== 'function' && !ArrayBuffer.isView(m[k])) o[k] = m[k]; return o; };

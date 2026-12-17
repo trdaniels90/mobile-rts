@@ -1464,7 +1464,7 @@ void main() {
   // baked sprites' check hashes them), so its normal map can be worked out later; baked sprites get it when first asked for.
   if (typeof renderVox === 'function') {   // every voxel picture: its model, facing and options
     const origR = renderVox;
-    renderVox = function (m, angle, opts) { const out = origR(m, angle, opts); if (out && out.img && !(opts && opts.normal)) { out.img._vox = typeof WeakRef === 'function' ? { mw: new WeakRef(m), angle, opts } : { m, angle, opts }; if (out.sh) out.sh._shade = true; } return out; };   // (_shade: a cast shadow, flat: no normal map)
+    renderVox = function (m, angle, opts) { const out = origR(m, angle, opts); if (out && out.img && !(opts && opts.normal)) { out.img._vox = typeof WeakRef === 'function' && !GROUND_ROOMY ? { mw: new WeakRef(m), angle, opts } : { m, angle, opts }; if (out.sh) out.sh._shade = true; } return out; };   // (_shade: a cast shadow, flat: no normal map)
   }
   if (typeof sprite === 'function') {
     const orig = sprite;
