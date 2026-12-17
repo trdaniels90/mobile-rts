@@ -37,6 +37,7 @@ const { chromium } = require('playwright');
   await p.waitForFunction(() => { const d = document.getElementById('deploying'); return !d || d.hidden; }, null, { timeout: 300000, polling: 500 });
   const aiAll = () => p.evaluate(() => { for (const t of G.teams) { t.isAI = true; t.auto = true; if (!t.diffKey) t.diffKey = 'normal'; } G.paused = false; Replay.recording || Replay.start('skirmish'); });
   await aiAll();
+  if (process.env.PICS) await p.evaluate(() => { window.__pics = 1; });
   // BUILDT=1: time every model build (first builds and rebuilds of models the cap dropped) and count the slow ones
   if (process.env.BUILDT) await p.evaluate(() => {
     const B = window.__bt = { builds: 0, rebuilds: 0, over16: 0, rebOver16: 0, max: 0, rebMs: 0 };
@@ -52,10 +53,19 @@ const { chromium } = require('playwright');
     if (window.gc) { window.gc(); await new Promise((r) => setTimeout(r, 50)); window.gc(); }
     let n = 0, px = 0; for (const r of __cv) { const c = r.deref(); if (c && c.width * c.height > 0) { n++; px += c.width * c.height; } }
     const d = typeof GLR === 'object' && GLR.diag ? GLR.diag() : {}, rc = Replay.rec;
+    // (PICS=1: what the sprite pictures, spriteCache2, hold: pictures, their normal maps and cast shadows, by kind of key)
+    let pics; if (window.__pics) { const sz = (c) => (c && c.width ? c.width * c.height * 4 : 0), byK = new Map(); let img = 0, nrm = 0, sh = 0, bmp = 0;
+      for (const [k, v] of spriteCache2) { if (!v || !v.img) continue; const isB = typeof ImageBitmap !== 'undefined' && v.img instanceof ImageBitmap;
+        const a = isB ? 0 : sz(v.img), b = sz(v.img._nrm), c = sz(v.sh); if (isB) bmp++; img += a; nrm += b; sh += c;
+        const cl = String(k).replace(/\|.*/, '').replace(/^(S|P)hv:house.*/, '$1house').replace(/\d+/g, '#').slice(0, 24); const o = byK.get(cl) || [0, 0]; o[0]++; o[1] += a + b + c; byK.set(cl, o); }
+      const M = (x) => Math.round(x / 1048576);
+      const dims = new Map(); for (const r of __cv) { const c = r.deref(); if (c && c.width * c.height > 0) { const k = c.width + 'x' + c.height; const o = dims.get(k) || [0, 0]; o[0]++; o[1] += c.width * c.height * 4; dims.set(k, o); } }
+      window.__dims = [...dims].sort((x, y) => y[1][1] - x[1][1]).slice(0, 8).map(([k, o]) => k + ' ' + o[0] + ' ' + M(o[1]));
+      pics = { dims: window.__dims, n: spriteCache2.size, bitmaps: bmp, imgMB: M(img), nrmMB: M(nrm), shMB: M(sh), top: [...byK].sort((x, y) => y[1][1] - x[1][1]).slice(0, 8).map(([c, o]) => c + ' ' + o[0] + ' ' + M(o[1])) }; }
     return { min: +(G.t / 60).toFixed(1), ents: G.entities.length, alive: G.entities.filter((e) => e.alive).length, marks: G.marks ? G.marks.length : null,
       heapMB: Math.round(performance.memory.usedJSHeapSize / 1048576), canvases: n, canvasMB: Math.round(px * 4 / 1048576),
       tex: d.texOf, texMB: d.texOfMB, atlPages: d.atlPages, atlEmptied: d.atlEmptied, groundTex: d.groundTex,
-      gl: typeof GLR === 'object' ? !!GLR.on : null, res: typeof GLR === 'object' && GLR.resStats ? GLR.resStats() : null, replayMB: rc ? +(rc.bytes / 1048576).toFixed(1) : null, chunks: rc ? rc.k + 1 : null, dpr: __ps.dpr, roomy: GROUND_ROOMY, bt: window.__bt ? { ...window.__bt, rebMs: Math.round(window.__bt.rebMs) } : undefined, modelMB: typeof modelStats === "object" ? +(modelStats.bytes / 1048576).toFixed(0) : undefined };
+      gl: typeof GLR === 'object' ? !!GLR.on : null, res: typeof GLR === 'object' && GLR.resStats ? GLR.resStats() : null, replayMB: rc ? +(rc.bytes / 1048576).toFixed(1) : null, chunks: rc ? rc.k + 1 : null, dpr: __ps.dpr, roomy: GROUND_ROOMY, pics, bt: window.__bt ? { ...window.__bt, rebMs: Math.round(window.__bt.rebMs) } : undefined, modelMB: typeof modelStats === "object" ? +(modelStats.bytes / 1048576).toFixed(0) : undefined };
   });
   const rows = []; let cpu0 = Date.now(), lastMin = 0;
   const log = (o) => { rows.push(o); console.log(JSON.stringify(o)); };

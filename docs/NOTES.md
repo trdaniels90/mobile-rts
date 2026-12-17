@@ -7001,3 +7001,14 @@ since the match ended), so a death on the debrief or menu is still caught; `park
     149 rebuilds, 2 over a frame, 0.3 s in all; 0 normal-map mismatches, nothing on screen changes. First builds over a frame
     (15) happen with or without the caps.
   - Still growing on computers: the pictures (live canvases, outside the JS heap), 82 -> 750 MB over the 45 minutes.
+- **A continued battle kept the old one (2026-12-17, after 2026.12.17.2, not released; both modes, every device).** The PC's
+  pictures (`PICS=1`: sprite pictures, normal maps, shadows, and live canvases by size) level off at ~530 MB without a save:
+  ~360 MB of it the HD ground (361 tiles of 512 x 512 on Berlin, every tile kept on a computer by design), ~220 MB sprite
+  pictures growing slowly (houses most). After a save and continue they climbed to 750-900 MB: the old battle's 361 tiles
+  were never let go, so the new ground was painted on top (722 tiles), and each further continue (or new battle) would add
+  another map's worth. Found with a heap snapshot after a continue (a marker class put on the old G and its ground, the
+  retainers listed): caches that remembered "the battle they were made for" in a plain variable and were not asked again
+  in a continued battle: world.js `folkNetFor` (villagers' streets; a continued battle's villagers come from the save),
+  world.js `NAV` (water bodies) and ai.js `landmassOf`. All three are WeakMaps keyed by G now. After: the old G and its
+  ground are freed (WeakRef check), and a continue at minute 12 has 337 tiles at 18 and 531 MB of pictures at 21 (was 722
+  and 902). Other caches holding `{ g: G }` refresh as soon as the new battle draws or runs, so they hold it only briefly.
