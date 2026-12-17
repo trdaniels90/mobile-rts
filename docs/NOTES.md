@@ -6918,6 +6918,10 @@ Taylor, 2026-12-17: stop the drawing rounds and review the wide camera in play b
   effect counts (`spikes`); the Compare table adds "missed refresh" (gaps over 18 ms). The next Compare run says what each miss was.
 - **Late battle (DIAG panel, "Play late battle", `DiagZoom.play`):** the benchmark's battle at 19:10 handed to the player as the
   Rebels (side 0, its computer player off, fog of war on) at 25% farther; the wheel goes on to 35%. For the PC gameplay check in motion.
+  Taylor's first try (2026-12-17, session 7b494d20): the battle was fast-forwarded on the PC instead of loaded, turned out another
+  battle there (as the benchmark found on 2026-12-16), and ended at about 17:50, so the hand-over at 19:10 gave a finished, paused
+  game in the side panel. Fixed: it loads the saved battle (`bench/scene.json`, as Compare builds does), goes full screen first,
+  and clears any end state at the hand-over.
 - **Vehicle drawing bug (tracked, not fixed):** Taylor's screenshot (2026-12-17) is kept as `docs/evidence/2026-12-17-floating-vehicle.webp`.
   The floating part, in the upper middle among orange infantry, is a **Command Carrier** (`ccar`, Soviet; models.js `ccarModel`): the
   command cabin in the side's colour (orange here), the pale band, the light roof, the radio boxes and the two whip aerials all

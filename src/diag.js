@@ -973,12 +973,18 @@ const DiagZoom = (() => {
     if (!__ps.zoom.wide()) { Z.note = 'Late battle: turn HD graphics and Wide view on first (Options), on a computer'; return; }
     Z.running = true;
     try {
-      await prepare(Z.scene ? { scene: Z.scene } : {});
+      // (the saved battle, bench/scene.json, as Compare builds uses: fast-forwarding here gives another battle on each computer, and
+      // on Taylor's PC (2026-12-17, the first try) one that ended at 17:50, so the hand-over came after the end: paused and over)
+      try { const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) { await el.requestFullscreen().catch(() => {}); await wait(1000); } } catch (_) {}
+      let scene = Z.scene;
+      if (!scene) { Z.note = 'Late battle: loading the battle'; try { const r = await fetch('bench/scene.json', { cache: 'no-store' }); if (r.ok) scene = await r.json(); } catch (_) { scene = null; } }
+      await prepare(scene ? { scene } : {});
       restoreLook(2); unhook();
+      G.over = null; G.paused = false;
       G.spectate = false; G.me = 0; G.teams[0].isAI = false; G.teams[0].auto = false; G.speed = 1;
       if (typeof setViewer === 'function') setViewer(0);
       G.seen = G.fog[0]; G.shroudDirty = true; document.body.classList.remove('spectate');
-      DIAG.event && DIAG.event('late-battle', { z: __ps.cam.z, res: resolution() });
+      DIAG.event && DIAG.event('late-battle', { z: __ps.cam.z, res: resolution(), from: scene ? 'file' : 'run', sig: Z.scene && Z.scene.sig });
       Z.note = 'Late battle: you are the Rebels at z ' + __ps.cam.z.toFixed(2) + ' (wheel out once more for 35%)';
     } catch (e) { Z.note = 'Late battle stopped: ' + (e && e.message); DIAG.err && DIAG.err('late-battle', e); }
     finally { Z.running = false; }
