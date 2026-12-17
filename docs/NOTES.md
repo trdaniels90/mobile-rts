@@ -6924,7 +6924,11 @@ Taylor, 2026-12-17: stop the drawing rounds and review the wide camera in play b
   match. Its eight-wheeled BTR hull (`btrHull`, copied into the lower part of the same model) does not show, so only the cabin
   (z 10 and up) is seen, above the ground. Not yet known: why the lower part is missing (the depth test against the ground,
   the baked or HD sprite for that team colour, or the hull copy), whether it is the same in `?gl=off`, and in which build and zoom.
-  A Command Carrier drawn alone in the late battle (teal) shows its hull. Next, before a fix: reproduce with a Command Carrier
+  Taylor (2026-12-17): on the PC with HD on, late in a battle; the hull was drawn well behind the cabin, apart from it. The two
+  dark parallel lines from the cabin down to the left in the screenshot are most likely the long cast shadows of the two whip
+  aerials, so the shadow was drawn with the cabin. The carrier is one picture (no turret; models.js `REBEL_VEH.ccar`, art.js `blit`
+  draws its shadow and picture together), so a hull apart from the cabin is not the normal drawing path: something drew part of it
+  elsewhere or drew over it. A Command Carrier drawn alone in the late battle (teal) shows its hull. Next, before a fix: reproduce with a Command Carrier
   in an orange side, deployed and packed, on flat ground and craters, with WebGL and `?gl=off`.
 
 ## Black box false crashes; a tester's iPhone crash (2026-12-16, not released, reporting only, both modes)
