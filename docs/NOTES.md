@@ -6892,6 +6892,13 @@ late battle of the zoom test, now repeatable to the bit.
   Parts (software, 32 frames each): `shrm` -1.8 ms drawing (gRes -0.39, gFill -0.21); `shrm` and `inst` together -0.56 (gFill
   +0.24: `inst` no better in software, where instancing is emulated). `ab --moments 4`: `shrm,inst` 34 to 59 px beyond the
   noise, `shrm` alone 21 to 103 (a flame; 8 px of fog edge at one spot).
+- **Taylor's Compare builds, round 8 (2026-12-17 04:19, same setup; every window 3486x2127, WebGL 3486x2127, render scale 2,
+  light held; no errors).** Drawing ms at 15% / 25% / 35%: round 7 8.66 / 9.47 / 10.41, round 8 8.56 / 9.43 / 10.37, no `shrm`
+  8.70 / 9.52 / 10.50, no `inst` 8.55 / 9.28 / 10.26: all within a run's spread. Hand-over at 25%: `shrm` gRes 0.90 to 0.78
+  (35%: 1.04 to 0.90), gpu 2.17 to 2.00; `inst` gFill 0.67 to 0.58 but draw calls 0.21 to 0.29 (35%: fill -0.07, calls +0.11:
+  pointing the instance attributes at each run costs what the smaller fill saves; the base-instance extension is not there).
+  fps at 25%: 73.8 (round 7), 75.9, 75.5, 77.8, run spread up to 9 fps. So `shrm` about -0.1 to -0.15 ms, `inst` none.
+  Proposed: `inst` off by default (code kept), `shrm` stays; awaiting Taylor's decision.
 ## Black box false crashes; a tester's iPhone crash (2026-12-16, not released, reporting only, both modes)
 Owner: a player said the game crashed several times on their phone. Supabase `matches`, last 30 days: most `stats.crash` rows
 were false. The black box (report.js `saveCrumb`) stopped writing when a match ended, leaving `open: true` from a second
