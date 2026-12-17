@@ -4,6 +4,11 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.17.3', date: '17 December 2026', title: 'Lighter continued battles', groups: [
+    ['Fixed', [
+      'Continuing a saved battle no longer keeps the old one in memory as well. On computers with HD graphics that was a few hundred MB more after each continue; phones gain too.',
+    ]],
+  ] },
   { v: '2026.12.17.2', date: '17 December 2026', title: 'Steadier long battles on computers', groups: [
     ['Fixed', [
       'Computers: memory now stays level in long battles instead of climbing all game, less than half of what it reached before in a 45-minute 3 v 3. Nothing on screen changes.',
