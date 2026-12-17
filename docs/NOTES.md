@@ -6899,6 +6899,30 @@ late battle of the zoom test, now repeatable to the bit.
   pointing the instance attributes at each run costs what the smaller fill saves; the base-instance extension is not there).
   fps at 25%: 73.8 (round 7), 75.9, 75.5, 77.8, run spread up to 9 fps. So `shrm` about -0.1 to -0.15 ms, `inst` none.
   `inst` turned off by default (Taylor's pick; code kept), `shrm` stays.
+## PC HUD, version 2 (2026-12-17, owner's items 7 and 8)
+
+Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it was). Body class `hud2`; styles at the end of
+`style.css` ("PC HUD, version 2"), with selectors that outrank lookfx.js's steel sidebar.
+- **Sidebar:** full height (the top strip is hidden, `--ts: 0`); width `clamp(288px, 28vh, 420px)` and a HUD unit `--hu`
+  (1 px at 1080p, 1.33 at 1440p, capped at 1.4) that scales type and controls. Top down: credits and clock (`.sh-cred`),
+  Menu (was Options) and Objectives, the General Rank plate (`#genBtn` moved here: stars, RANK n · xp/next XP, points badge,
+  an XP bar `--xp`), the diamond radar at full width, Repair/Sell, the tabs, two-column cards (`--tab-row` from the width),
+  then Auto Dispatch on its own row with Ally/Give/Return under it (icon and word side by side, ellipsis instead of overflow).
+- **Faction styles:** variables `--f-*` on `#sidebar[data-faction]`, `#cmdStrip[data-faction]`, `#objPop` and `#csTip`.
+  Allies brushed steel, navy, lit blue; Soviets heavy steel, charcoal, red; Rebels weathered metal, sand edges, teal.
+  `#sidebar`'s data-faction now comes from the side shown (`G.teams[G.me].faction`), not the menu's pick.
+- **Objectives** (`objOpen`/`objFill`): the win rule (world.js `checkWin`: production buildings and Mobile Construction Yards)
+  and each side's state: yours and allies' production count, enemies only "Base located" / "Not scouted" / "Defeated".
+- **Command strip** (`#cmdStrip`, `updateCmdStrip`; the old `#selbar` stays hidden): along the foot of the battlefield
+  (`--gw` wide). Portrait, name, rank or cargo, health; then the types in the selection with counts and health (click: only
+  those; right-click or Shift+click: drop them), or a structure's production (or research, construction, "Nothing in
+  production"), or one unit's range/damage/armour; then the commands. Units always show Attack, Guard, Attack ground, Stop,
+  Repair, Release (greyed when they do not apply), context ones (deploy, unload, unload at, exit) and the four stances with the
+  current one lit (dashed: part of a mixed selection). Structures: Rally, No rally, Primary, Research, Tunnel, Deploy.
+  Tooltips (`#csTip`) give the name and key. No close button: it follows the selection.
+- **Screenshots:** `node tools/sim/pc-hud-shots.js <repo> <out> [sizes] [factions] [query]` (served over http, WebGL on, fog
+  lifted): army, structure and Objectives per size and faction, with sizes and overflowing buttons printed.
+
 ## Wide view review (2026-12-17, not released; review open, computers with HD graphics, both modes)
 
 Taylor, 2026-12-17: stop the drawing rounds and review the wide camera in play before anything is released.

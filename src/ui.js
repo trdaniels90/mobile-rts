@@ -551,7 +551,7 @@
       mtctx.fillStyle = terrainMini()[G.terr[i]];
       mtctx.fillRect(cellX(i), cellY(i), 1, 1);
     }
-    ui.sidebar.dataset.faction = faction;
+    ui.sidebar.dataset.faction = (G.teams[G.me] && G.teams[G.me].faction) || faction;   // (the side shown: also right for a start not made from the menu)
     cameoSig = { L: '', R: '', T: '', P: '' }; selSig = ''; lastCredits = null;
     // Auto attack starts off (new units spread out and guard the base): it can only be switched on
     // once an enemy building has been uncovered.
@@ -1918,7 +1918,8 @@ function draw() {
   // click picks a structure (shown with its price), a second click on it within SELL_WAIT sells it, then the mode ends.
   // Esc, a right-click or the lit button again calls a mode off; any other aimed order (attack ground, unload at, attack
   // move, rally, placing, a power) ends it. Both go through setRepair and sellStructure, as the touch panel's buttons.
-  const FIX_UI = !isTouch, SELL_WAIT = 2500;   // (computers: the structure panel, Repair and Sell modes, the tabbed sidebar; on for every computer since 2026.12.04.1)
+  const FIX_UI = !isTouch, SELL_WAIT = 2500;
+  const HUD2 = FIX_UI && !/[?&]hud=old\b/.test(location.search);   // (the PC HUD, version 2: wide sidebar and the command strip, below; ?hud=old for the HUD as it was)   // (computers: the structure panel, Repair and Sell modes, the tabbed sidebar; on for every computer since 2026.12.04.1)
   let fixMode = null, fixSellAt = 0;
   function endFix() { if (fixMode) setFix(null); }
   function setFix(mode) {
@@ -3644,6 +3645,14 @@ function draw() {
     ui.genBtn.querySelector('.gen-xp').textContent = next ? `${Math.floor(g.xp)}/${next}` : 'MAX';
     ui.genBtn.querySelector('.gen-pts').textContent = g.pts ? String(g.pts) : '';
     ui.genBtn.title = `General rank ${g.rank}: ${g.pts} point${g.pts === 1 ? '' : 's'} to spend`;
+    if (HUD2) {
+      const prev = g.rank > 1 ? GEN.xp[g.rank - 2] : 0, f = next ? Math.max(0, Math.min(1, (g.xp - prev) / (next - prev))) : 1;
+      ui.genBtn.style.setProperty('--xp', f.toFixed(3));
+      ui.genBtn.querySelector('.gen-stars').innerHTML = '★'.repeat(g.rank) + `<s>${'★'.repeat(5 - g.rank)}</s>`;
+      ui.genBtn.querySelector('.gen-rk').textContent = `RANK ${g.rank}` + (next ? ` · ${Math.floor(g.xp)}/${next} XP` : ' · TOP RANK');
+      if (g.pts) ui.genBtn.querySelector('.gen-pts').textContent = `${g.pts} PT${g.pts === 1 ? '' : 'S'}`;
+      ui.genBtn.classList.toggle('has-pts', !!g.pts);
+    }
   }
   ui.giveBtn.addEventListener('click', () => {
     if (!G || G.over) return;
@@ -3708,6 +3717,7 @@ function draw() {
     if (upEl && !upEl.hidden) { if (G.over || team.out || !upB || !upB.alive || upB.team !== G.me) upEl.hidden = true; else upFill(); }
     if (tnEl && !tnEl.hidden) { if (G.over || team.out || !tnB || !tnB.alive || tnB.team !== G.me) tnEl.hidden = true; else tnFill(); }
     genHud(team);
+    if (HUD2) hud2Tick();
     if (genEl && !genEl.hidden) { if (G.over || team.out) genEl.hidden = true; else genFill(); }
     if (ui.allyBtn.getAttribute('aria-pressed') !== String(!!team.assist)) ui.allyBtn.setAttribute('aria-pressed', String(!!team.assist));
     if (ui.autoBtn.getAttribute('aria-pressed') !== String(!!team.auto)) ui.autoBtn.setAttribute('aria-pressed', String(!!team.auto));
@@ -3832,6 +3842,7 @@ function draw() {
     return btns;
   }
   function updateSelbar() {
+    if (HUD2) { if (!ui.selbar.hidden) ui.selbar.hidden = true; updateCmdStrip(); return; }
     const sel = G.selection.filter((e) => e.alive);
     // body.sel-on: portrait touch screens show the panel in the console, in place of the squad row (style.css).
     if (!sel.length) { ui.selbar.hidden = true; selSig = ''; if (selOn) { selOn = false; document.body.classList.remove('sel-on'); } return; }
@@ -3895,6 +3906,217 @@ function draw() {
     if (!b || !G) return;
     runSelAct(b.dataset.act);
   });
+  // ---- PC HUD, version 2 (owner's list of 2026-12-15, items 7 and 8; computers, both modes, looks and input only) ----------
+  // The bottom command strip (#cmdStrip) replaces the floating selection panel on computers: one bar along the foot of the
+  // battlefield, the same for a structure, one unit or an army. Left: a portrait, the name, health. Middle (several units):
+  // a picture per unit type with its count (click: only that type; right-click or Shift+click: drop that type). Right: the
+  // commands, every one always in its place and greyed when it does not apply, the active stance lit, a tooltip with the
+  // command's name and key. ?hud=old: the panel as it was. The orders are the panel's own (runSelAct, setStance).
+  const CMD_SVG = {
+    hunt: '<circle cx="12" cy="12" r="6.5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>',
+    guard: '<path d="M12 3l7 3v5c0 4.6-3 8-7 10-4-2-7-5.4-7-10V6z"/>',
+    span: '<path d="M2.5 15l9.5-4.5 9.5 4.5-9.5 4.5z"/><path d="M12 2v6M9 13l6 3M15 13l-6 3"/>',
+    stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
+    svc: '<path d="M14.5 4.5a4.5 4.5 0 0 0-4.2 6l-6.8 6.8 2.2 2.2 6.8-6.8a4.5 4.5 0 0 0 6-4.2l-2.6 2.6-2.4-.6-.6-2.4z"/>',
+    release: '<path d="M4 12h11M11 7l5 5-5 5"/><path d="M19 4v16"/>',
+    deploy: '<path d="M4 18h16M7 18V10l5-4 5 4v8"/><path d="M10 18v-4h4v4"/>',
+    unload: '<path d="M12 3v11M7 9l5 5 5-5"/><path d="M4 19h16"/>',
+    dropat: '<path d="M12 3v9M8 8l4 4 4-4"/><path d="M3 17l9-4 9 4-9 4z"/>',
+    exit: '<path d="M10 4H5v16h5"/><path d="M11 12h9M16 8l4 4-4 4"/>',
+    rally: '<path d="M6 21V3"/><path d="M6 4h11l-3 4 3 4H6"/>',
+    norally: '<path d="M6 21V3"/><path d="M6 4h11l-3 4 3 4H6"/><path d="M3 21L21 3"/>',
+    primary: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',
+    upgrades: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/>',
+    tunnel: '<path d="M3 20V12a9 9 0 0 1 18 0v8"/><path d="M8 20v-7a4 4 0 0 1 8 0v7"/>',
+    st_guard: '<path d="M12 3l7 3v5c0 4.6-3 8-7 10-4-2-7-5.4-7-10V6z"/>',
+    st_aggressive: '<path d="M4 20L20 4M14 4h6v6"/><path d="M4 14l6 6"/>',
+    st_hold: '<path d="M7 21V4M7 4h10v7H7"/><path d="M4 21h6"/>',
+    st_holdfire: '<circle cx="12" cy="12" r="8"/><path d="M6.5 17.5l11-11"/>',
+  };
+  const CMD_KEY = { guard: 'guard', span: 'span', stop: 'stop', release: 'release', dropat: 'dropat' };
+  const CMD_NAME = { hunt: 'Attack', guard: 'Guard', span: 'Attack ground', stop: 'Stop', svc: 'Repair', release: 'Release', deploy: 'Deploy', unload: 'Unload',
+    dropat: 'Unload at', exit: 'Exit', rally: 'Rally point', norally: 'Remove rally point', primary: 'Set primary', upgrades: 'Research', tunnel: 'Tunnel' };
+  const CMD_TIP = { hunt: 'Attack: send the selected units at the enemy base', guard: 'Guard: pick a spot or a unit to protect', span: 'Attack ground: fire at the ground you pick',
+    stop: 'Stop: stay where you are', svc: 'Repair: drive damaged vehicles to the Service Depot', deploy: 'Deploy', unload: 'Unload here', dropat: 'Unload at: pick where to land the cargo',
+    exit: 'Leave the building', primary: 'Set primary: new units come out of this building', upgrades: 'Research: upgrades made in this building', tunnel: 'Tunnel Network' };
+  const keyOf = (act) => { const id = act.startsWith('st_') ? 'stance' : CMD_KEY[act]; if (!id || typeof Keys !== 'object') return ''; const k = Keys.binds(id)[0]; return k ? Keys.label(k) : ''; };
+  let cmdEl = null, cmdSig = '';
+  function cmdInit() {
+    cmdEl = document.createElement('div'); cmdEl.id = 'cmdStrip'; cmdEl.hidden = true;
+    cmdEl.innerHTML = '<div class="cs-who"><img class="cs-pic" alt=""><div class="cs-id"><b class="cs-name"></b><span class="cs-sub"></span><span class="cs-hp"><i></i><em></em></span></div></div>'
+      + '<div class="cs-mid"></div><div class="cs-cmds" role="group" aria-label="Commands"></div>';
+    document.body.append(cmdEl);
+    const tipOf = (b) => b.dataset.tip;
+    cmdEl.addEventListener('click', (e) => {
+      if (!G) return;
+      const t = e.target.closest('[data-type]');
+      if (t) { pickType(t.dataset.type, e.shiftKey); Sound.play('click'); return; }
+      const b = e.target.closest('[data-act]');
+      if (!b || b.disabled) return;
+      const a = b.dataset.act;
+      if (a.startsWith('st_')) { const us = stanceUnits(); if (us.length) { setStance(us, a.slice(3)); Sound.play('click'); } }
+      else runSelAct(a);
+      cmdSig = '';
+    });
+    cmdEl.addEventListener('contextmenu', (e) => { e.preventDefault(); const t = e.target.closest('[data-type]'); if (t && G) { pickType(t.dataset.type, true); Sound.play('click'); } });
+    const tip = document.createElement('div'); tip.id = 'csTip'; tip.hidden = true; document.body.append(tip);
+    cmdEl.addEventListener('mouseover', (e) => {
+      const b = e.target.closest('[data-tip]'); if (!b) return;
+      tip.textContent = tipOf(b); tip.hidden = false;
+      const r = b.getBoundingClientRect();
+      tip.style.left = Math.round(Math.max(4, Math.min(window.innerWidth - tip.offsetWidth - 4, r.left + r.width / 2 - tip.offsetWidth / 2))) + 'px';
+      tip.style.top = Math.round(r.top - tip.offsetHeight - 6) + 'px';
+    });
+    cmdEl.addEventListener('mouseout', (e) => { if (e.target.closest('[data-tip]') && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('[data-tip]') === e.target.closest('[data-tip]'))) tip.hidden = true; });
+    cmdEl.addEventListener('click', () => { tip.hidden = true; }, true);
+  }
+  const stanceUnits = () => G.selection.filter((u) => u.alive && u.team === G.me && u.kind === 'unit' && u.cls !== 'air' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.def.demo));
+  // A unit type picked out of the selection: only it (drop false) or all but it (drop true).
+  function pickType(type, drop) {
+    const sel = G.selection.filter((e) => e.alive), keep = sel.filter((e) => (e.type === type) !== !!drop);
+    if (keep.length) select(keep);
+  }
+  const esc2 = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  function cmdBtn(act, label, on, pressed, extra) {
+    const k = keyOf(act), tip = (CMD_TIP[act] || label) + (k ? ` (${k})` : '') + (on ? '' : ' — not available for this selection');
+    return `<button type="button" data-act="${act}" data-tip="${esc2(tip)}"${on ? '' : ' disabled'}${pressed ? ' aria-pressed="true"' : ''} class="cs-b${extra ? ' ' + extra : ''}">`
+      + `<svg viewBox="0 0 24 24" aria-hidden="true">${CMD_SVG[act] || ''}</svg><small>${esc2(label)}</small>${k ? `<kbd>${esc2(k)}</kbd>` : ''}</button>`;
+  }
+  function updateCmdStrip() {
+    if (!cmdEl) cmdInit();
+    const sel = G && !G.over ? G.selection.filter((e) => e.alive) : [];
+    if (!sel.length || G.spectate || (typeof Replay === 'object' && Replay.playing)) { if (!cmdEl.hidden) { cmdEl.hidden = true; document.body.classList.remove('cs-on'); } cmdSig = ''; return; }
+    if (cmdEl.hidden) { cmdEl.hidden = false; document.body.classList.add('cs-on'); }
+    cmdEl.dataset.faction = G.teams[G.me] ? G.teams[G.me].faction : '';
+    const one = sel.length === 1 ? sel[0] : null, own = sel.filter((e) => e.team === G.me);
+    const bld = one && one.kind === 'bld' ? one : null, mine = !!own.length;
+    const btns = selButtons(), has = new Map(btns.map(([a, l]) => [a, l]));
+    // who: portrait, name, sub line, health
+    const hp = one ? one.hp / one.maxHp : sel.reduce((s, e) => s + e.hp / e.maxHp, 0) / sel.length;
+    const lead = one || sel.reduce((m, e) => (sel.filter((x) => x.type === e.type).length > sel.filter((x) => x.type === m.type).length ? e : m), sel[0]);
+    const types = new Map(); for (const e of sel) { const t = types.get(e.type) || { type: e.type, faction: e.faction, n: 0, hp: 0, kind: e.kind }; t.n++; t.hp += e.hp / e.maxHp; types.set(e.type, t); }
+    const name = one ? (one.kind === 'bld' ? nameOf(one.type, one.faction) : one.def.name) : `${sel.length} selected`;
+    let sub = '';
+    if (one && one.kind === 'unit') sub = (one.rank ? ['', 'Veteran', 'Elite', 'Heroic'][one.rank] || `Rank ${one.rank}` : '') + (one.def.carry ? `${one.rank ? ' · ' : ''}${(one.cargo || []).length}/${one.def.carry} aboard` : '');
+    else if (!one) sub = `${types.size} type${types.size > 1 ? 's' : ''}` + (sel.some((e) => e.team !== G.me) ? ' · not yours' : '');
+    if (one && one.team !== G.me) sub = (sub ? sub + ' · ' : '') + (alliedSides(one.team, G.me) ? 'Ally' : 'Enemy');
+    // production in a selected structure of yours: what it makes now and its progress
+    let prod = null;
+    if (bld && bld.team === G.me && bld.buildT >= 1) {
+      const T = G.teams[G.me];
+      if (bld.type === 'cy') { const q = T.queues.structure || T.queues.defense; if (q) prod = { type: q.type, p: q.progress, n: 1, ready: q.ready }; }
+      else for (const cat of ['infantry', 'vehicle', 'heli', 'jet', 'naval']) {
+        const list = T.queues[cat] || []; const it = list.length ? activeItem(T, cat) : null;
+        if (it && UNIT_DEFS[it.type] && UNIT_DEFS[it.type].producer === bld.type && activeProducer(bld) === bld) { prod = { type: it.type, p: it.progress, n: list.length }; break; }
+      }
+      const r = typeof labIn === 'function' && hasLab(T, bld.type) ? labIn(T, bld) : null;
+      if (r && !prod) prod = { research: true, p: r.progress, name: r.name || 'Research' };
+    }
+    // the commands: units (one fixed set, greyed when it does not apply) or a structure's
+    let cmds = '';
+    if (bld) {
+      const isMine = bld.team === G.me, built = bld.buildT >= 1;
+      cmds += cmdBtn('rally', 'Rally', isMine && has.has('rally'));
+      if (has.has('norally')) cmds += cmdBtn('norally', 'No rally', true);
+      cmds += cmdBtn('primary', 'Primary', isMine && has.has('primary'), has.get('primary') === 'PRIMARY ✓');
+      cmds += cmdBtn('upgrades', 'Research', isMine && built && has.has('upgrades'));
+      if (has.has('tunnel')) cmds += cmdBtn('tunnel', has.get('tunnel').replace('TUNNEL', 'Tunnel'), true);
+      if (has.has('deploy')) cmds += cmdBtn('deploy', has.get('deploy') === 'PACK UP' ? 'Pack up' : 'Deploy', true);
+    } else {
+      cmds += cmdBtn('hunt', 'Attack', mine && has.has('hunt')) + cmdBtn('guard', 'Guard', mine && has.has('guard')) + cmdBtn('span', 'Attack ground', mine && has.has('span'), !!aimSpan)
+        + cmdBtn('stop', 'Stop', mine && has.has('stop')) + cmdBtn('svc', 'Repair', mine && has.has('svc')) + cmdBtn('release', 'Release', mine && has.has('release'));
+      for (const a of ['deploy', 'unload', 'dropat', 'exit']) if (has.has(a)) cmds += cmdBtn(a, a === 'deploy' ? (has.get(a) === 'PACK UP' ? 'Pack up' : 'Deploy') : CMD_NAME[a], true, a === 'dropat' && !!aimDrop);
+      const su = STANCE_UI ? stanceUnits() : [], ss = new Set(su.map(stanceOf)), cur = ss.size === 1 ? [...ss][0] : null;
+      cmds += '<span class="cs-stance" role="group" aria-label="Stance">' + STANCE_ORDER.map((k) => {
+        const tip = STANCE_NAME[k] + (keyOf('st_' + k) ? ` (${keyOf('st_' + k)} cycles)` : '') + (su.length ? (ss.size > 1 && ss.has(k) ? ' — some of the selection' : '') : ' — not available for this selection');
+        return `<button type="button" data-act="st_${k}" data-tip="${esc2(tip)}"${su.length ? '' : ' disabled'}${cur === k ? ' aria-pressed="true"' : ''} class="cs-b cs-st${ss.size > 1 && ss.has(k) ? ' cs-part' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${CMD_SVG['st_' + k]}</svg><small>${STANCE_NAME[k].replace('Hold position', 'Hold')}</small></button>`;
+      }).join('') + '</span>';
+    }
+    // the middle: unit types with counts (several selected), or a structure's production
+    let mid = '';
+    if (!one) {
+      const list = [...types.values()].sort((a, b) => b.n - a.n);
+      mid = list.map((t) => { const h = t.hp / t.n; return `<button type="button" class="cs-type" data-type="${t.type}" data-tip="${esc2(`${nameOf(t.type, t.faction)} × ${t.n}: click for only these, right-click or Shift+click to drop them`)}">`
+        + `<img src="${tabCameoURL(t.type, t.faction, G.teams[G.me] && G.teams[G.me].variant)}" alt=""><b>×${t.n}</b><i style="--p:${h.toFixed(3)}" data-state="${h > 0.5 ? 'ok' : h > 0.25 ? 'warn' : 'low'}"></i></button>`; }).join('');
+    } else if (prod) {
+      mid = prod.research ? `<div class="cs-prod"><span>${esc2(prod.name)}</span><i style="--p:${prod.p.toFixed(3)}"></i><em>${Math.floor(prod.p * 100)}%</em></div>`
+        : `<div class="cs-prod"><img src="${tabCameoURL(prod.type, G.teams[G.me].faction, G.teams[G.me].variant)}" alt=""><span>${esc2(nameOf(prod.type, G.teams[G.me].faction))}${prod.n > 1 ? ` <small>+${prod.n - 1} queued</small>` : ''}</span><i style="--p:${prod.p.toFixed(3)}"></i><em>${prod.ready ? 'READY' : Math.floor(prod.p * 100) + '%'}</em></div>`;
+    } else if (bld && bld.team === G.me && bld.buildT >= 1 && (bld.type === 'cy' || Object.values(UNIT_DEFS).some((d) => d.producer === bld.type))) {
+      mid = '<div class="cs-stats cs-idle">Nothing in production</div>';
+    } else if (bld && bld.team === G.me && bld.buildT < 1) {
+      mid = `<div class="cs-prod"><span>Under construction</span><i style="--p:${bld.buildT.toFixed(3)}"></i><em>${Math.floor(bld.buildT * 100)}%</em></div>`;
+    } else if (one && one.kind === 'unit' && one.def.weapon) {
+      const w = one.def.weapon; mid = `<div class="cs-stats"><span>Range <b>${Math.round(w.range / CELL * 10) / 10}</b></span><span>Damage <b>${w.dmg}</b></span><span>Armour <b>${one.def.armor || '-'}</b></span></div>`;
+    }
+    const sig = [name, sub, Math.round(hp * 100), one ? one.type : '', [...types.values()].map((t) => t.type + t.n + Math.round(t.hp / t.n * 20)).join(), cmds.length, cmds.split('aria-pressed').length, cmds.split('disabled').length, mid.length, prod ? Math.floor(prod.p * 100) : '', bld ? Math.floor(bld.buildT * 100) : '', !!aimSpan, !!aimDrop].join('|');
+    if (sig === cmdSig) return;
+    cmdSig = sig;
+    const pic = cmdEl.querySelector('.cs-pic'), src = tabCameoURL(lead.type, lead.faction, G.teams[G.me] && G.teams[G.me].variant);
+    if (pic.getAttribute('src') !== src) pic.src = src;
+    cmdEl.querySelector('.cs-name').textContent = name;
+    cmdEl.querySelector('.cs-sub').textContent = sub;
+    const hpEl = cmdEl.querySelector('.cs-hp'); hpEl.style.setProperty('--p', Math.max(0, hp).toFixed(3)); hpEl.dataset.state = hp > 0.5 ? 'ok' : hp > 0.25 ? 'warn' : 'low';
+    hpEl.querySelector('em').textContent = one ? `${Math.ceil(one.hp)} / ${one.maxHp}` : `${Math.round(hp * 100)}%`;
+    cmdEl.querySelector('.cs-mid').innerHTML = mid;
+    cmdEl.querySelector('.cs-cmds').innerHTML = cmds;
+    cmdEl.classList.toggle('cs-bld', !!bld);
+  }
+  // The PC HUD's sidebar head (HUD2): credits and the battle clock on top, Menu and Objectives, then the General Rank plate
+  // with its XP bar, all above the radar. The top strip is emptied (style.css body.hud2 hides it) so the battlefield runs to
+  // the top of the screen.
+  let objEl = null, objBtn = null, objSig = '';
+  function hud2Init() {
+    document.body.classList.add('hud2');
+    const head = document.createElement('div'); head.className = 'sb-head';
+    const cred = document.createElement('div'); cred.className = 'sh-cred';
+    cred.innerHTML = '<small>CREDITS</small>'; cred.append(ui.credits, ui.clock);
+    const row = document.createElement('div'); row.className = 'sh-row';
+    ui.menuBtn.textContent = 'Menu'; ui.menuBtn.title = 'Menu: pause, options, save and quit (Esc)';
+    objBtn = document.createElement('button'); objBtn.type = 'button'; objBtn.id = 'objBtn'; objBtn.className = 'tab';
+    objBtn.textContent = 'Objectives'; objBtn.title = 'Objectives: how this battle is won, and where each side stands';
+    objBtn.setAttribute('aria-expanded', 'false');
+    objBtn.addEventListener('click', () => { objOpen(!objEl || objEl.hidden); Sound.play('click'); });
+    row.append(ui.menuBtn, objBtn);
+    const plate = ui.genBtn;
+    plate.insertAdjacentHTML('beforeend', '<span class="gen-rk"></span><span class="gen-bar"><u></u></span>');
+    head.append(cred, row, plate);
+    ui.sidebar.insertBefore(head, ui.sidebar.querySelector('.sb-radar'));
+  }
+  function objOpen(on) {
+    if (!on) { if (objEl) objEl.hidden = true; if (objBtn) objBtn.setAttribute('aria-expanded', 'false'); return; }
+    if (!objEl) {
+      objEl = document.createElement('div'); objEl.id = 'objPop'; objEl.hidden = true;
+      objEl.addEventListener('click', (e) => { if (e.target.closest('[data-x]')) objOpen(false); });
+      document.body.append(objEl);
+    }
+    objSig = ''; objFill(); objEl.hidden = false; objBtn.setAttribute('aria-expanded', 'true');
+  }
+  function objFill() {
+    if (!objEl || !G) return;
+    const me = G.teams[G.me]; if (!me) return;
+    const prod = (tid) => G.entities.filter((e) => e.alive && e.kind === 'bld' && e.team === tid && PRODUCTION.includes(e.type)).length;
+    const rows = G.teams.map((t) => {
+      const out = t.out || !inTheFight(t.id), mine = t.id === G.me, friend = !mine && !hostile(G.me, t.id);
+      let st;
+      if (out) st = 'Defeated';
+      else if (mine || friend) { const n = prod(t.id), m = mcvsOf(t.id).length; st = `${n} production building${n === 1 ? '' : 's'}${m ? `, ${m} MCY on the move` : ''}`; }
+      else st = enemyBaseKnown(G.me, t.id) ? 'Base located' : 'Not scouted';
+      return { t, out, st, who: mine ? 'You' : friend ? 'Ally' : 'Enemy' };
+    });
+    const sig = rows.map((r) => r.t.id + r.st).join('|');
+    if (sig === objSig) return;
+    objSig = sig;
+    objEl.innerHTML = '<p class="ob-title">Objectives<button type="button" data-x aria-label="Close">✕</button></p>'
+      + '<p class="ob-goal">Destroy every enemy production building (Construction Yard, Barracks, War Factory, Helipad, Airfield) and any Mobile Construction Yard on the move.</p>'
+      + '<p class="ob-goal ob-keep">Keep at least one of yours standing.</p><ul>'
+      + rows.map((r) => `<li class="${r.out ? 'out' : ''}"><i style="background:${sideColour(r.t)}"></i><b>${esc(sideLabel(r.t))}</b><small>${r.who}</small><em>${r.st}</em></li>`).join('')
+      + '</ul>';
+  }
+  function hud2Tick() {
+    if (objEl && !objEl.hidden) { if (!G || G.over) objOpen(false); else objFill(); }
+  }
+  if (HUD2) hud2Init();
+  window.__cmdStrip = () => (cmdEl ? { hidden: cmdEl.hidden, sig: cmdSig } : null);
   // A command button's order (the button, or its key: keys.js).
   function runSelAct(act) {
     const sel = G.selection.filter((x) => x.alive);
