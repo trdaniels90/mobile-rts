@@ -305,7 +305,11 @@ function lookFxLights(add) {
 // lookDug: the raised ground's cached shape (look.js hillFits, per HILL_CH chunk) is forgotten round a new crater, so the
 // ground there is drawn dipping. lookCraters (from lookFxGround, under the units): each crater in G.craters as a shaded bowl
 // (the wall facing the low sun lit, the near wall in shadow, a raised lip of thrown earth), at the height of its rim.
+// (lookDigAt: craters dug so far on each 384 px block of the map (look.js TRK_BOX): the kept track groups there, look.js
+// tracksKept, are drawn again after one, as their ground may have sunk)
+const lookDigAt = new Map();
 function lookDug(x, y, r) {
+  for (let by = Math.floor((y - r) / 384); by <= Math.floor((y + r) / 384); by++) for (let bx = Math.floor((x - r) / 384); bx <= Math.floor((x + r) / 384); bx++) { const k = by * 64 + bx; lookDigAt.set(k, (lookDigAt.get(k) || 0) + 1); }
   return;   // (the drawn ground's shape now leaves craters out: look.js gLift noDig; kept for world.js's call)
   if (typeof hillFits === 'undefined' || !hillFits || hillFits.g !== G) return;
   const N = HILL_CH;

@@ -4,6 +4,47 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.17.3', date: '17 December 2026', title: 'Lighter continued battles', groups: [
+    ['Fixed', [
+      'Continuing a saved battle no longer keeps the old one in memory as well. On computers with HD graphics that was a few hundred MB more after each continue; phones gain too.',
+    ]],
+  ] },
+  { v: '2026.12.17.2', date: '17 December 2026', title: 'Steadier long battles on computers', groups: [
+    ['Fixed', [
+      'Computers: memory now stays level in long battles instead of climbing all game, less than half of what it reached before in a 45-minute 3 v 3. Nothing on screen changes.',
+    ]],
+    ['Changed', [
+      'Faster drawing of the fog over raised ground.',
+    ]],
+  ] },
+  { v: '2026.12.17.1', date: '17 December 2026', title: 'Steadier phones, wider PC view', groups: [
+    ['New', [
+      'Computers with HD graphics: Wide view. Battles start farther out and you can zoom out further. Options, Wide view turns it off.',
+    ]],
+    ['Changed', [
+      'Faster drawing, most of all when zoomed out over big battles.',
+    ]],
+    ['Fixed', [
+      'Phones: memory now stays level in long, crowded battles, about half of what the last update used, so the game should no longer close late in a big battle. Computers are unchanged.',
+      'The Sandstorm: its missile is drawn flying its arc again, it fires at enemies its side can see, and on Attack move it backs off from enemies too close to hit instead of driving past them.',
+    ]],
+  ] },
+  { v: '2026.12.17', date: '17 December 2026', title: 'Fewer crashes on phones', groups: [
+    ['Fixed', [
+      'Phones: long, crowded battles (big maps, 3 v 3) could run out of memory and close the game. Phones now let go of building pictures they no longer need, and use far less memory late in a battle. Computers are unchanged.',
+      'Crash reports no longer count a finished battle as a crash, and keep every crash in a battle you continue.',
+    ]],
+  ] },
+  { v: '2026.12.15', date: '15 December 2026', title: 'Any side, any match-up', groups: [
+    ['New', [
+      'Any faction can face any other, the same one too: Allies against Allies, Rebels against Rebels, in skirmish and online. Each side gets its own colours.',
+      'Random side: in the Skirmish lobby pick Random for yourself or any computer, and a faction is chosen when the game starts. It replaces Auto. Online battles on the game server offer Random too.',
+    ]],
+    ['Changed', [
+      'The Rebels no longer build walls or gates.',
+      'Online 1 v 1: each player keeps the side they pick; the other side is no longer switched to a different faction.',
+    ]],
+  ] },
   { v: '2026.12.14.2', date: '14 December 2026', title: 'Copper Bay', groups: [
     ['New', [
       'New 1 v 1 map, Copper Bay, by JGFortanelli: mine the gem fields near home, then climb the bluffs for ore. Two dirt roads run along the north shore, and the bay opens to the south.',

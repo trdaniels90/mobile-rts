@@ -22,7 +22,7 @@ let failed = 0, passed = 0;
 const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (c) passed++; else failed++; };
 const FAC = ['allies', 'soviets', 'rebels'];
 function world(f0, f1, me = 0, seed = 7, map = 'bluffs') {
-  const ctx = headless.load(), run = (s) => vm.runInContext(s, ctx);
+  const ctx = headless.load(), run = (s) => vm.runInContext(s, ctx); run('PT_ON = true');   // (the playtest record is private since 2026-12-15: switched on for this test)
   run(`${process.env.ROUTE_WAIT != null ? 'ROUTE.wait = ' + (+process.env.ROUTE_WAIT) + ';' : ''} newWorld('${me ? f1 : f0}', 'normal', ${seed}, ${me}, false, '${map}', [{ faction: '${f0}', ally: 0, ai: false }, { faction: '${f1}', ally: 1, ai: false }]);
     for (const t of G.teams) { t.isAI = false; t.auto = false; } var A = G.teams[0], B = G.teams[1];
     var step = (s) => { for (let i = 0; i < Math.round(s * 30); i++) update(1 / 30); };

@@ -48,10 +48,10 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
     sides = [0, 1].map((i) => (i === me ? { faction: playerFaction, ally: i, ai: false } : { faction: enemyFaction, ally: i, ai: !pvp }));
   }
   const teams = sides.map((d, i) => Object.assign(makeTeam(i, d.faction, !!d.ai), { ally: d.ally, name: d.name || null, diffKey: d.diff && DIFFICULTY[d.diff] ? d.diff : null }));
-  // A teammate of the same faction as an earlier teammate gets the faction's alternate colours (a third, in
-  // 3 v 3, the second alternate).
+  // A side of the same faction as an earlier side (on either team: any factions may meet, owner 2026-12-15) gets the
+  // faction's alternate colours (a third, the second alternate).
   teams.forEach((t, i) => {
-    const n = teams.slice(0, i).filter((o) => o.ally === t.ally && o.faction === t.faction).length;
+    const n = teams.slice(0, i).filter((o) => o.faction === t.faction).length;
     if (n) { t.variant = Math.min(2, n); t.pal = FACTIONS[t.faction][n > 1 ? 'alt2' : 'alt']; }
   });
   // (A third Allied teammate in a battle with Rebels: dusty rose, variant 3, as their teal is too near the Allied third teal. TEST)
@@ -1591,10 +1591,12 @@ function flyBirds(dt) {
 // Villagers (looks only, like the pigeons): a dozen or so walk the lanes from lamp to lamp (the lamps stand in the
 // streets, so the lines between them in a row are streets), stop to chat, and run into the nearest house that is still
 // standing and not held when soldiers, shots or blasts come near; they come out again once it has been calm a while.
-let folkNet = null, folkNetFor = null;
+// (kept per battle in a WeakMap, 2026-12-17: a plain `folkNetFor = G` held the old battle, its 361 MB of HD ground on a PC
+// included, for good after a continue, whose villagers come from the save and never ask again)
+const folkNets = new WeakMap();
 const FOLK_SHIRTS = ['#a33a2a', '#3a5a8a', '#d8cfa8', '#5a7a3a', '#8a5a8a', '#c9a227', '#e2ddd0', '#6b4a2a'];
 function streetNet() {
-  if (folkNetFor === G && folkNet) return folkNet;
+  { const had = folkNets.get(G); if (had) return had; }
   const pts = (G.props || []).filter((p) => p.k === 'lamp').map((p) => ({ x: p.x, y: p.y + 6, n: [] }));
   // The square: a ring round the fountain and points along its edges, so people cross it and stroll round.
   for (const [a, b, c, d] of villageSquares(MAPS[G.mapId])) {
@@ -1608,7 +1610,7 @@ function streetNet() {
     const dd = Math.hypot(dx, dy);
     if ((((dx < 40 || dy < 40) && dd < CELL * 17) || dd < CELL * 6) && clear(a, b)) { a.n.push(j); b.n.push(i); }
   }
-  folkNet = pts; folkNetFor = G;
+  folkNets.set(G, pts);
   return pts;
 }
 function villagers() {
@@ -1765,9 +1767,9 @@ const freeCell = (c) => (MOVER && MOVER.def && MOVER.def.naval ? navFree(c) : !G
 //   water is in. A ship can reach a target when the target is near water of its own body (shipReach).
 // MOVER (the unit a path or a step is for) being a ship turns freeCell, and so findPath, tryMove and nearestFreeCell, to water.
 const NAV_NEAR = 16;
-let NAV = null;
+const NAVS = new WeakMap();   // (per battle, weakly: a plain `NAV = { G, ... }` held the old battle after a continue, 2026-12-17)
 function navCells() {
-  if (NAV && NAV.G === G && NAV.n === NCELLS) return NAV;
+  { const had = NAVS.get(G); if (had && had.n === NCELLS) return had; }
   const cells = new Uint8Array(NCELLS), body = new Int16Array(NCELLS), near = new Uint8Array(NCELLS).fill(255), nearBody = new Int16Array(NCELLS), sizes = [0];
   for (let y = 1; y < MAP - 1; y++) for (let x = 1; x < MAP - 1; x++) {
     const c = y * MAP + x, t = G.terr[c];
@@ -1801,8 +1803,9 @@ function navCells() {
       near[n] = d + 1; nearBody[n] = nearBody[c]; q.push(n);
     }
   }
-  NAV = { G, n: NCELLS, cells, body, sizes, near, nearBody };
-  return NAV;
+  const nav = { n: NCELLS, cells, body, sizes, near, nearBody };
+  NAVS.set(G, nav);
+  return nav;
 }
 // A bridge's piers (concrete) or bents of piles (timber): where they stand along it, t px from its end a, PIER_GAP cells apart
 // (an opening of PIER_GAP - 1 cells between two), spread evenly, only over water and clear of the abutments. Ships cannot sail
@@ -2487,7 +2490,7 @@ function canHit(w, t) {
 // shooter to the target (a structure: its nearest edge) that crosses a ridge cell of G.cliff is blocked; lone boulders
 // (a cliff cell with under 2 cliff neighbours) are not. Lobbed rounds (artillery, V2 rockets, grenades) go over, and
 // nothing to or from the air is blocked. acquire skips blocked targets; engage walks round to a clear shot.
-const LOBBED = { artyshell: 1, v2: 1, grenade: 1 };
+const LOBBED = { artyshell: 1, v2: 1, scud: 1, grenade: 1 };   // (scud, 2026-12-15: the Sandstorm was left out, so it never spotted: its own sight lies inside its dead zone and it drove past everything on Attack move)
 // Spotting (owner, 2026-11-22, both modes): Artillery and V2s (lobbed rounds reaching past their own sight) pick targets
 // anywhere in reach that their side or a teammate has in sight right now (liveSight), not only within their own sight.
 const spotter = (u) => !!(u.def.weapon && LOBBED[u.def.weapon.proj] && u.def.weapon.range > u.def.sight * CELL);
@@ -5007,7 +5010,8 @@ function updateUnit(u, dt) {
       // dropping it here and taking a nearer enemy, then being given the raider again a second later, turned defenders round every
       // second (they ran back and forth without getting anywhere).
       const told = u.defending && u.target && u.target.kind === 'unit' && (teamOf(u).raiders || []).includes(u.target.id);
-      if (u.target && !told && distTo(u, u.target) > reach) u.target = null;
+      const dz = u.dzT && u.target && u.target.id === u.dzT && distTo(u, u.target) <= w.minRange + CELL * 4;   // (backing off a target in its dead zone: kept, see below)
+      if (u.target && !told && !dz && distTo(u, u.target) > reach) u.target = null;
       // The player's units: a shooter that keeps firing and falling back is followed only so far from the unit's spot (review
       // Round 2: it had no leash at all while it was being answered, so a retreating gun could draw a guard across the map).
       if (avenging && u.target && !told && o.type === 'guard' && !o.amove && !teamOf(u).isAI &&
@@ -5017,7 +5021,14 @@ function updateUnit(u, dt) {
         const t = stHold ? acquire(u, holdReach(u), [w, u.def.weapon2]) : far ? acquire(u, wRange(u, w), [w, u.def.weapon2], teamOf(u).isAI ? null : inViewOf(u.team)) :
           (spot && acquire(u, sight, [w, u.def.weapon2])) || (spot ? acquire(u, wRange(u, w), [w], spottedBy(u.team)) : acquire(u, sight, [w, u.def.weapon2]));
         if (t && (!u.target || t.kind === 'unit') && !(stAgg && Math.hypot(t.x - o.x, t.y - o.y) > Math.max(sight * 2.5, wRange(u, w)))) u.target = t;   // (Aggressive: nothing past its leash, or it crept forward a target at a time)
+        // A launcher with a dead zone (the Sandstorm) on Attack move or a hunt that sees an enemy too close to fire at: it backs off to
+        // firing distance (engage) instead of driving on past it, as it does when ordered at it (owner's list 2026-12-15, item 16).
+        if (!u.target && w && w.minRange && (o.amove || o.type === 'hunt') && !stHold) {
+          const near = acquire(u, Math.min(sight, w.minRange), [{ ...w, minRange: 0 }]);
+          if (near && near.kind === 'unit') { u.target = near; u.dzT = near.id; }
+        }
       }
+      if (!u.target) u.dzT = 0;
       if (!u.target) {
         if ((o.type === 'hunt' || o.amove) && aaOnly(u) && trailArmy(u, o)) {
           // (an anti-aircraft unit keeping to the back of the army: trailArmy moves it)
@@ -5106,7 +5117,7 @@ function engage(u, t, dt) {
   // In reach but behind a cliff: a unit that picked it itself lets it go; ordered at it (or at a structure), it goes round
   // (u.round: the target it is going round to, so the way round taking it out of reach does not turn it back).
   if (w.minRange && d < w.minRange) {   // inside its dead zone (the Sandstorm): ordered at it, it backs off to firing distance; else it lets it go
-    if (!(u.order && u.order.type === 'attack' && u.order.target === t)) { u.target = null; return; }
+    if (!(u.order && u.order.type === 'attack' && u.order.target === t) && u.dzT !== t.id) { u.target = null; return; }
     const a = Math.atan2(u.y - t.y, u.x - t.x), R = w.minRange + CELL * 2;
     for (const k of [0, 0.6, -0.6, 1.2, -1.2]) {
       const x = t.x + Math.cos(a + k) * R, y = t.y + Math.sin(a + k) * R;

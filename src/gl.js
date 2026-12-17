@@ -45,7 +45,7 @@ const GLR = (() => {
   // (#glstats too: a claude.ai artifact passes only the address's #name to the page. A button switches the same battle
   // between WebGL and the 2D way, GLR.paused, to compare on one phone.)
   if (/[?&]gl=stats\b/.test(q) || /[?&]glstats\b/.test(q) || (typeof location !== 'undefined' && /glstats/.test(location.hash)) || (typeof GL_STATS !== 'undefined' && GL_STATS)) {
-    const T = ['gnd', 'tsh', 'crag', 'list', 'tree', 'bld', 'unit', 'misc', 'edge', 'fx', 'air', 'gpu', 'bars', 'blit', 'night', 'wthr'];
+    const T = ['gnd', 'tsh', 'crag', 'list', 'sort', 'tree', 'bld', 'unit', 'misc', 'edge', 'fx', 'air', 'gpu', 'bars', 'blit', 'night', 'wthr'];
     let box = null, n = 0, ms = 0, worst = 0, t0 = performance.now();
     const tick = () => {
       requestAnimationFrame(tick);
@@ -725,6 +725,7 @@ void main() {
   // Draws the ground of world box (sx, sy, sw, sh) into the 2D view canvas v (VW x VH, top left (vx, vy) on the view
   // plane). False when WebGL cannot: the caller draws it the 2D way.
   R.ground = (v, vx, vy, VW, VH, sx, sy, sw, sh) => {
+    R.viewX = vx; R.viewY = vy;   // (the view's top left this frame: R.keep moves kept drawings by the camera's pan)
     R.lit = false; R.waterOn = false;   // (set again by listEnd when this frame's light pass ran; by waterBind when the water is drawn)
     if (typeof FRAME_RS !== 'undefined') { FRAME_RS = 1; FRAME_ART = 1; }   // (the 2D way, unless WebGL draws this frame)
     if (failed || R.paused || !G || !G.ground || !G.ground.gl) return false;   // (paused: tools draw a frame the 2D way to compare)
@@ -1176,6 +1177,14 @@ void main() { ivec2 p = ivec2(gl_FragCoord.xy); vec4 b = texelFetch(uB, p + uOff
   const VS2 = `#version 300 es
 in vec2 aP; in vec2 aUV; in float aD; in float aA; in vec3 aC; uniform vec2 uSize; out vec2 vUV; out float vA; out vec3 vC;
 void main() { vec2 s = aP / uSize * 2.0 - 1.0; gl_Position = vec4(s.x, -s.y, aD, 1.0); vUV = aUV; vA = aA; vC = aC; }`;
+  // (round 8, R.opt.inst) Each quad one instance of 17 floats (its 4 corners, its picture's corners, depth, alpha, colour), its
+  // corner picked by aK (0 to 3, a buffer of its own): the same triangles (0 1 2, 1 3 2) and the same values at each corner as
+  // VS2 gets, from under half the data written and uploaded a frame (36 floats a quad there).
+  const VS2I = `#version 300 es
+in float aK; in vec4 aQ0; in vec4 aQ1; in vec4 aR; in vec2 aDA; in vec3 aC; uniform vec2 uSize; out vec2 vUV; out float vA; out vec3 vC;
+void main() { int k = int(aK + 0.5); vec2 p = k == 0 ? aQ0.xy : k == 1 ? aQ0.zw : k == 2 ? aQ1.xy : aQ1.zw;
+  vUV = vec2((k & 1) == 1 ? aR.z : aR.x, k >= 2 ? aR.w : aR.y);
+  vec2 s = p / uSize * 2.0 - 1.0; gl_Position = vec4(s.x, -s.y, aDA.x, 1.0); vA = aDA.y; vC = aC; }`;
   const FS2 = `#version 300 es
 precision mediump float; in highp vec2 vUV; in float vA; in vec3 vC; layout(location = 0) out vec4 o; layout(location = 1) out vec4 o1;
 uniform sampler2D uTex, uNrm; uniform float uShowN, uHasN, uOver;
@@ -1223,15 +1232,26 @@ void main() {
   // what is under them write it; added, multiplied and screened ones leave it as it is.
   o1 = uOver > 0.5 ? vec4(has ? nn.rgb : vec3(0.0), 1.0) * (c.a * vA) : vec4(0.0);
 }`;
-  let P2 = null, loc2 = null, layer = null, lctx = null, rec = null, depth = 0, texOf = new Map(), vbuf2 = null;
+  let P2 = null, loc2 = null, P2i = null, loc2i = null, loc2o = null, kbuf = null, kix = null, baseInst = null, layer = null, lctx = null, rec = null, depth = 0, texOf = new Map(), vbuf2 = null;
   function init2() {
     const mk = (t, src) => { const h = gl.createShader(t); gl.shaderSource(h, src); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); return h; };
     P2 = gl.createProgram(); gl.attachShader(P2, mk(gl.VERTEX_SHADER, VS2)); gl.attachShader(P2, mk(gl.FRAGMENT_SHADER, FS2)); gl.linkProgram(P2);
     if (!gl.getProgramParameter(P2, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P2));
     loc2 = {}; for (const n of ['uSize', 'uTex', 'uNrm', 'uShowN', 'uHasN', 'uOver', 'uU', 'uUEdge', 'uTeamC', 'uProbe']) loc2[n] = gl.getUniformLocation(P2, n); for (const n of ['aP', 'aUV', 'aD', 'aA', 'aC']) loc2[n] = gl.getAttribLocation(P2, n);
     vbuf2 = gl.createBuffer();
+    loc2o = loc2;
+    try {   // (round 8, R.opt.inst: the same fragment shader with the quads as instances, VS2I)
+      P2i = gl.createProgram(); gl.attachShader(P2i, mk(gl.VERTEX_SHADER, VS2I)); gl.attachShader(P2i, mk(gl.FRAGMENT_SHADER, FS2)); gl.linkProgram(P2i);
+      if (!gl.getProgramParameter(P2i, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P2i));
+      loc2i = { inst: true }; for (const n of ['uSize', 'uTex', 'uNrm', 'uShowN', 'uHasN', 'uOver', 'uU', 'uUEdge', 'uTeamC', 'uProbe']) loc2i[n] = gl.getUniformLocation(P2i, n); for (const n of ['aK', 'aQ0', 'aQ1', 'aR', 'aDA', 'aC']) loc2i[n] = gl.getAttribLocation(P2i, n);
+      kbuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, kbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 1, 2, 3]), gl.STATIC_DRAW);
+      kix = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, kix); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array([0, 1, 2, 1, 3, 2]), gl.STATIC_DRAW);
+      baseInst = gl.getExtension('WEBGL_draw_instanced_base_vertex_base_instance');
+    } catch (err) { P2i = null; loc2i = null; note('instanced quads off: ' + (err && err.message)); }
     layer = mkCanvas(64, 64); lctx = uprightCtx(layer.getContext('2d'));
   }
+  // The program for the quads: P2, or (R.opt.inst) P2i; loc2 is then its locations, set before its uniforms are.
+  function useP2() { const i = R.opt.inst && P2i; gl.useProgram(i ? P2i : P2); loc2 = i ? loc2i : loc2o; }
   function spriteTex(img) {
     let e = texOf.get(img);
     const w = img.width, h = img.height;
@@ -1260,7 +1280,7 @@ void main() {
   function atlasFor(img) {
     if (img.width > PIC_MAX || img.height > PIC_MAX || img._own) return null;   // (_own: changes often or is stretched smooth: a texture of its own)
     if (!atl) atl = [];
-    let e = place.get(img);
+    let e = R.opt.aref ? img._ae : place.get(img);   // (aref: the place kept on the picture too, read without a WeakMap: once per quad)
     if (e && atl[e.a] && atl[e.a].gen === e.gen && e.w === img.width && e.h === img.height) { atl[e.a].used = S.frame; return e; }
     const w = img.width, h = img.height;
     let a = atl.findIndex((A) => A && fits(A, w, h));
@@ -1283,7 +1303,7 @@ void main() {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, gl.RGBA, gl.UNSIGNED_BYTE, img);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    A.used = S.frame; place.set(img, e);
+    A.used = S.frame; place.set(img, e); img._ae = e;
     return e;
   }
   // ?gl=ringprobe (a test only, tools/look/unit-vis.js probe): pictures 5 px apart, and solid magenta painted 3 texels out
@@ -1450,24 +1470,45 @@ void main() {
   R.nrmPic = nrmPic;   // (tools/bake-normals.js)
   function withNormal(img, e) {
     if (e.n || nrmSpend > NRM_MS) return;
-    const t0 = performance.now(), c = img._nrm !== undefined ? img._nrm : (img._nrm = nrmPic(img));
+    const t0 = performance.now(), fresh = img._nrm === undefined, c = fresh ? (img._nrm = nrmPic(img)) : img._nrm;
     nrmSpend += performance.now() - t0;
     e.n = true;
+    // With the caps on (phones and computers): the normal map is worked out once and kept on the picture (_nrm), so how to make it is let go: _vox's build
+    // closure held the model (a collapse piece, a damage stage's base) and kept it from art.js's caps (2026-12-17).
+    if (fresh && img._vox && MODEL_CAP !== Infinity) img._vox = c ? { mkey: img._vox.mkey || null } : { mkey: img._vox.mkey || null, gone: true };
     if (!c) { e.none = true; if (img._vox) R.nrmMismatch = (R.nrmMismatch || 0) + 1; else if (!img._shade) R.nrmNone = (R.nrmNone || 0) + 1; return; }   // (counts: a model's picture that did not line up; a picture not from a model)
     gl.bindTexture(gl.TEXTURE_2D, atl[e.a].n); gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, gl.RGBA, gl.UNSIGNED_BYTE, c);
     R.normals = (R.normals || 0) + 1;
   }
   // Which picture each sprite came from (models.js sprite, wrapped here: models.js and voxel.js are not changed, as the
   // baked sprites' check hashes them), so its normal map can be worked out later; baked sprites get it when first asked for.
+  // Phones (art.js MODEL_CAP): a picture holds its model weakly, so the cap can let it go. nrmPic reads `m` (unchanged: the
+  // baked sheets' checks hash its text): the model while it lives, else built again from mkey and build (set by the sprite
+  // wrapper below), else an empty model, whose size never matches a picture, so no normal map.
+  // With the caps on (phones and computers): a collapse piece's picture rebuilds its model from the piece set found by name (art.js PIECE_CAP), not through
+  // models.js's closure, which held the piece (and so its set) for as long as the picture lived (2026-12-17).
+  const pieceBuild = (mkey) => {
+    const r = /^(P.*s\d+)(?:p(\d+)t(\d+)|(base))$/.exec(mkey);
+    if (!r || typeof pieceSets === 'undefined') return null;
+    const sk = r[1], i = +r[2], step = +r[3], base = !!r[4], none = () => new VModel(0, 0, 1, 1, 1);
+    return () => { const set = pieceSets.get(sk); if (!set) return none(); if (base) return set.base; const q = set.parts[i]; return q ? tipModel(q.m, q.ax, q.ay, step) : none(); };
+  };
+  const weakVox = (m, angle, opts) => {
+    const w = new WeakRef(m);
+    return { mw: w, angle, opts, get m() { const x = w.deref(); return x && x.col ? x : this.mkey ? model(this.mkey, this.build) : new VModel(0, 0, 1, 1, 1); } };
+  };
   if (typeof renderVox === 'function') {   // every voxel picture: its model, facing and options
     const origR = renderVox;
-    renderVox = function (m, angle, opts) { const out = origR(m, angle, opts); if (out && out.img && !(opts && opts.normal)) { out.img._vox = { m, angle, opts }; if (out.sh) out.sh._shade = true; } return out; };   // (_shade: a cast shadow, flat: no normal map)
+    renderVox = function (m, angle, opts) { const out = origR(m, angle, opts); if (out && out.img && !(opts && opts.normal)) { out.img._vox = typeof WeakRef === 'function' && MODEL_MADE && MODEL_MADE.has(m) ? weakVox(m, angle, opts) : { m, angle, opts }; if (out.sh) out.sh._shade = true; } return out; };   // (_shade: a cast shadow, flat: no normal map)
   }
   if (typeof sprite === 'function') {
     const orig = sprite;
     sprite = function (mkey, build, angle, fkey, opts) {
       const s2 = orig(mkey, build, angle, fkey, opts);
-      if (s2 && s2.img && !s2.img._vox && !(s2.img._k > 1)) {   // (an HD picture not rendered here: its normals come baked, normals-hd/, or none)
+      if (s2 && s2.img && s2.img._vox && s2.img._vox.mw && !s2.img._vox.mkey) {   // (made just now from a model: how to build it again)
+        const flat = FLAT_PASS, k = (flat ? mkey + '~flat' : mkey) + '|' + fkey;
+        if (spriteCache2.get(k) === s2) Object.assign(s2.img._vox, { mkey: flat ? mkey + '~flat' : mkey, build: MODEL_CAP === Infinity ? build : pieceBuild(mkey) || build });
+      } else if (s2 && s2.img && !s2.img._vox && !(s2.img._k > 1)) {   // (an HD picture not rendered here: its normals come baked, normals-hd/, or none)
         const flat = FLAT_PASS, k = (flat ? mkey + '~flat' : mkey) + '|' + fkey;
         if (spriteCache2.get(k) === s2) s2.img._vox = { mkey: flat ? mkey + '~flat' : mkey, build, angle, opts: flat ? Object.assign({}, opts, { flat: true }) : opts };
       }
@@ -1483,6 +1524,19 @@ void main() {
   // The stand-in's transform, read from the canvas once until it is changed through the stand-in (getTransform makes a new
   // matrix each time: it was a good part of the cost of recording each unit).
   let mCache = null;
+  // A quad's record, reused from frame to frame (R.opt.pool): the list was about 15,000 new objects and corner arrays a frame
+  // zoomed out over a big battle, about 3 MB a frame for the collector (Taylor's RTX 5080, 2026-12-16). Every field is set to
+  // its default here, the caller writes the corners into r.q and the rest. Records are only used within their frame (R.keep
+  // keeps copies), and the pool starts again at each frame's main list.
+  const POOL = []; let poolN = 0;
+  R.cacheSizes = () => ({ pool: POOL.length });   // (memory checks: frame-bench.js retain)
+  function nq() {
+    let r = R.opt.pool ? POOL[poolN] : null;
+    if (!r) { r = { img: null, x: null, q: [0, 0, 0, 0, 0, 0, 0, 0], u0: 0, v0: 0, u1: 1, v1: 1, a: 1, b: 0, d: 0, fractional: false, s: 0, col: null, atlas: undefined, tex: null, ntex: null, u2: false, glt: null, src: null }; if (R.opt.pool) POOL[poolN] = r; }
+    else { r.img = null; r.x = null; r.u0 = 0; r.v0 = 0; r.u1 = 1; r.v1 = 1; r.fractional = false; r.s = 0; r.col = null; r.atlas = undefined; r.tex = null; r.ntex = null; r.u2 = false; r.glt = null; r.src = null; if (r.q.length !== 8) r.q = [0, 0, 0, 0, 0, 0, 0, 0]; }
+    if (R.opt.pool) poolN++;
+    return r;
+  }
   const curM = () => mCache || (mCache = lctx.getTransform());
   const tp = (x, y) => { const m = curM(); return [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]; };
   const rnd = (v) => RS > 1 ? Math.round(v * RS) / RS : Math.round(v);
@@ -1495,13 +1549,16 @@ void main() {
   let dirtyOp = 'source-over';
   // A fill style that is one colour: [r, g, b, a] in 0..1 (the canvas gives it back as #rrggbb or rgba(...)), else null.
   let clipped = false, segs = [], segOk = true, last = null, softN = 0, subs = [], curved = false, shut = false;
+  // (round 6, 2026-12-16, R.opt.sides: a small one with fewer sides, as many as keep its edge within a quarter of a pixel of the
+  // frame (RS) of the true curve, 8 to 24 in fours: a blood pool's 12 ellipses were 132 quads of a body's 200)
+  const sidesFor = (r) => { const e = 0.25 / Math.max(1e-6, r * RS); if (e >= 1) return 8; const n = Math.ceil(Math.PI / Math.acos(1 - e) / 4) * 4; return n < 8 ? 8 : n > 24 ? 24 : n; };
   // A whole ellipse (centre, radii, turn, start and end angles) as a new subpath of 24 sides, if it starts one; else false.
   function whole(x, y, rx, ry, rot, a0, a1) {
     if (!(Math.abs(a1 - a0) >= Math.PI * 2 - 1e-6) || !(rx > 0 && ry > 0)) return false;
     const L = subs[subs.length - 1];
     if (L && (L.length > 2 || shut)) return false;   // (joined to what came before)
     if (L) subs.pop();
-    const P = [], c = Math.cos(rot || 0), sn = Math.sin(rot || 0), N = 24;
+    const P = [], c = Math.cos(rot || 0), sn = Math.sin(rot || 0), N = R.opt.sides ? sidesFor(Math.max(rx, ry) * scl()) : 24;
     for (let i = 0; i < N; i++) { const t = i / N * Math.PI * 2, ex = Math.cos(t) * rx, ey = Math.sin(t) * ry; P.push(...tp(x + ex * c - ey * sn, y + ex * sn + ey * c)); }
     P.ring = true;   // (a closed outline: stroke() draws it as lines too)
     subs.push(P); shut = true; last = null;
@@ -1537,6 +1594,7 @@ void main() {
     const op = lctx.globalCompositeOperation;
     if (BLENDS[op] === undefined) R.unsupported[op] = (R.unsupported[op] || 0) + 1;
     else if (op !== dirtyOp) { if (dirty) flush(); dirtyOp = op; }
+    if (R.bitLog && !dirty) R.bitWhy = (new Error().stack || '').split('\n').slice(3, 7).map((l) => l.trim().replace(/^at /, '').replace(/\(.*\/([^/]+)\)$/, '$1')).join(' < ');   // (tools/sim/frame-bench.js probe: who made each cut-out)
     dirty = dirty ? grow(grow(dirty, b[0], b[1], 0), b[2], b[3], 0) : b.slice();
   };
   function atlasSpot(w, h) {
@@ -1562,6 +1620,8 @@ void main() {
     const x1 = Math.min(W, Math.ceil(dirty[2]) + 1), y1 = Math.min(H, Math.ceil(dirty[3]) + 1), w = x1 - x0, h = y1 - y0;
     dirty = null;
     if (w <= 0 || h <= 0) return;
+    R.bitPx = (R.bitPx || 0) + w * h;   // (the area cut out this frame: each px copied to an atlas and uploaded)
+    if (R.bitLog && R.bitLog.length < 400) R.bitLog.push({ w, h, op: dirtyOp, why: R.bitWhy });
     const raw = layer.getContext('2d'), PC = 512;   // (a big box in pieces)
     for (let py = y0; py < y1; py += PC) for (let px = x0; px < x1; px += PC) {
       const pw = Math.min(PC, x1 - px), ph = Math.min(PC, y1 - py), at = atlasSpot(pw, ph);
@@ -1579,46 +1639,95 @@ void main() {
   Object.defineProperty(R, 'u2on', { get: () => u2on, set: (v) => { v = !!v; if (v !== u2on && rec && U2) flush(); u2on = v; } });
   R.listBegin = (v, over) => {
     if (failed || !gl) return null;
-    if (!over) R.lit = false;
+    if (!over) { R.lit = false; impWipe(); }
     try { if (!P2) init2(); } catch (err) { failed = true; lose('list: ' + (err && err.message)); console.warn('WebGL list off:', err); note('list off: ' + (err && err.message)); return null; }
     if (layer.width !== FW || layer.height !== FH) { layer.width = FW; layer.height = FH; lctx = uprightCtx(layer.getContext('2d')); }
     lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.clearRect(0, 0, layer.width, layer.height);
     if (over) { lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.upright = false; } else { lctx.setTransform(v.getTransform()); lctx.upright = v.upright; }   // (over: screen px of the canvas) lctx.imageSmoothingEnabled = false; lctx.globalAlpha = 1; lctx.globalCompositeOperation = 'source-over';
     lctx.fillStyle = '#000'; lctx.strokeStyle = '#000'; lctx.lineWidth = 1;
     R.ufxOk = !over; R.ufx = null;   // (art.js marks units' pictures only while the list is recorded here)
-    rec = []; if (U2 && !over) rec.push = pushU2; dirty = null; dirtyOp = 'source-over'; pathBox = null; shelf = null; depth = -1; if (!over) { R.bits = 0; softN = 0; }
+    rec = []; if (U2 && !over) rec.push = pushU2; dirty = null; dirtyOp = 'source-over'; pathBox = null; shelf = null; depth = -1; if (!over) { poolN = 0; R.bits = 0; R.bitPx = 0; R.kept = 0; softN = 0; }
     for (const a of atlases) a.used = false;
-    const draw = (img, ...a) => {
+    // (fixed arguments, not ...a: an array per picture drawn, thousands a frame)
+    const draw = function (img, a0, a1, a2, a3, a4, a5, a6, a7) {
       if (!img || !img.width || !img.height || (img.complete === false)) return;
+      const n = arguments.length - 1;
       // (K: an HD picture's pixels per world pixel (art.js hdArgs): sizes and the source rectangle in world pixels, its
       // texture coordinates in its own)
       const K = img._k > 1 ? img._k : 1, IW = img.width / K, IH = img.height / K;
-      const n = a.length, j = n === 8 ? 4 : 0, dx = a[j], dy = a[j + 1];
-      const w = n === 2 ? IW : a[j + 2], h = n === 2 ? IH : a[j + 3];
-      const sx = n === 8 ? a[0] : 0, sy = n === 8 ? a[1] : 0, sw = n === 8 ? a[2] : IW, sh = n === 8 ? a[3] : IH;
+      const n8 = n === 8, dx = n8 ? a4 : a0, dy = n8 ? a5 : a1;
+      const w = n === 2 ? IW : n8 ? a6 : a2, h = n === 2 ? IH : n8 ? a7 : a3;
+      const sx = n8 ? a0 : 0, sy = n8 ? a1 : 0, sw = n8 ? a2 : IW, sh = n8 ? a3 : IH;
       const m = curM(), sprite = img._ox !== undefined;
       const fractional = R.unitSubpixel && sprite && !lctx.upright && n !== 8;
-      let q;
+      const r = nq(), q = r.q;
       if (!sprite && !lctx.upright) {
-        const P = (x, y) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
-        q = [...P(dx, dy), ...P(dx + w, dy), ...P(dx, dy + h), ...P(dx + w, dy + h)];
+        const x1 = dx + w, y1 = dy + h;
+        q[0] = m.a * dx + m.c * dy + m.e; q[1] = m.b * dx + m.d * dy + m.f; q[2] = m.a * x1 + m.c * dy + m.e; q[3] = m.b * x1 + m.d * dy + m.f;
+        q[4] = m.a * dx + m.c * y1 + m.e; q[5] = m.b * dx + m.d * y1 + m.f; q[6] = m.a * x1 + m.c * y1 + m.e; q[7] = m.b * x1 + m.d * y1 + m.f;
       } else {
         const ax = sprite ? dx - img._ox - sx : dx + w / 2, ay = sprite ? dy - img._oy - sy : dy + h / 2;
         const x = m.a * ax + m.c * ay + m.e + dx - ax, y = m.b * ax + m.d * ay + m.f + dy - ay, rr = R.u2on ? rndU : rnd;
         const X = fractional ? x : rr(x), Y = fractional ? y : rr(y);
-        q = [X, Y, X + w, Y, X, Y + h, X + w, Y + h];
+        q[0] = X; q[1] = Y; q[2] = X + w; q[3] = Y; q[4] = X; q[5] = Y + h; q[6] = X + w; q[7] = Y + h;
       }
       const op = lctx.globalCompositeOperation, b = BLENDS[op];
       if (b === undefined) {   // a blend WebGL is not asked to do: drawn on the layer, cut out in order like the other bits
         mark([Math.min(q[0], q[2], q[4], q[6]), Math.min(q[1], q[3], q[5], q[7]), Math.max(q[0], q[2], q[4], q[6]), Math.max(q[1], q[3], q[5], q[7])]);
-        lctx.drawImage(img, ...a);
+        if (n8) lctx.drawImage(img, a0, a1, a2, a3, a4, a5, a6, a7); else if (n === 4) lctx.drawImage(img, a0, a1, a2, a3); else lctx.drawImage(img, a0, a1);
         return;
       }
       flush();
-      rec.push({ img, x: R.ufx, q, u0: sx / IW, v0: sy / IH, u1: (sx + sw) / IW, v1: (sy + sh) / IH, a: lctx.globalAlpha, b, d: depth, fractional, s: lctx.imageSmoothingEnabled && (Math.abs(w) !== sw || Math.abs(h) !== sh) ? 1 : 0 });   // (s: stretched with smoothing on, as the haze past the edge: sampled smooth)
+      r.img = img; r.x = R.ufx; r.u0 = sx / IW; r.v0 = sy / IH; r.u1 = (sx + sw) / IW; r.v1 = (sy + sh) / IH; r.a = lctx.globalAlpha; r.b = b; r.d = depth; r.fractional = fractional;
+      r.s = lctx.imageSmoothingEnabled && (Math.abs(w) !== sw || Math.abs(h) !== sh) ? 1 : 0;
+      rec.push(r);   // (s: stretched with smoothing on, as the haze past the edge: sampled smooth)
     };
     // The canvas's own drawImage (trees, with their sway's shear): through the transform as it is, no upright anchor.
-    const rawDraw = function (img, ...a) { const up = lctx.upright, ox = img._ox; lctx.upright = false; if (ox !== undefined) img._ox = undefined; try { draw(img, ...a); } finally { lctx.upright = up; if (ox !== undefined) img._ox = ox; } };
+    const rawDraw = function (img) { const up = lctx.upright, ox = img._ox; lctx.upright = false; if (ox !== undefined) img._ox = undefined; try { draw.apply(null, arguments); } finally { lctx.upright = up; if (ox !== undefined) img._ox = ox; } };
+    // A tree standing (art.js drawTree): its picture whole at x, y in the view, sheared about its foot's height fy by c (the
+    // transform (1, 0, c, 1, -c fy, 0), as drawTree sets it), put straight in the list: the same quad rawDraw makes, without
+    // setting the transform on the layer and back for each of thousands of trees. false: not done (drawTree draws it as before).
+    const shear = (img, c, fy, x, y) => {
+      if (!R.opt.tree || !img || !img.width || !img.height || img.complete === false) return false;
+      const b = BLENDS[lctx.globalCompositeOperation];
+      if (b === undefined) return false;   // (upright or not: rawDraw sets upright aside for a tree too. The upright test here kept every tree
+      // of the main view on the slow path, 2026-12-16 to round 4: Taylor's trees stayed at 2.8 ms a frame)
+      const K = img._k > 1 ? img._k : 1, w = img.width / K, h = img.height / K, y1 = y + h, e = -c * fy;
+      flush();
+      const r = nq(), q = r.q;
+      q[0] = x + c * y + e; q[1] = y; q[2] = x + w + c * y + e; q[3] = y; q[4] = x + c * y1 + e; q[5] = y1; q[6] = x + w + c * y1 + e; q[7] = y1;
+      r.img = img; r.x = R.ufx; r.a = lctx.globalAlpha; r.b = b; r.d = depth;
+      rec.push(r);
+      return true;
+    };
+    // Straight segments (screen px, x0 y0 x1 y1 ...) cut into the dashes of pattern D (user units, as setLineDash) from offset
+    // off, as the canvas does: the dashes measured in the path's own units (m: the transform), started again at each subpath.
+    function dashSegs(S, D, off, m) {
+      if (D.length % 2) D = D.concat(D);
+      let tot = 0; for (const v of D) tot += v;
+      const det = m.a * m.d - m.b * m.c;
+      if (!(tot > 0) || !det) return S;
+      const out = []; let px = NaN, py = NaN, k = 0, rem = 0;
+      for (let i = 0; i < S.length; i += 4) {
+        const x0 = S[i], y0 = S[i + 1], x1 = S[i + 2], y1 = S[i + 3], dx = x1 - x0, dy = y1 - y0;
+        if (x0 !== px || y0 !== py) {   // a new subpath: the pattern from its offset
+          let ph = ((off % tot) + tot) % tot; k = 0;
+          while (ph >= D[k] && D[k] < tot) { ph -= D[k]; k = (k + 1) % D.length; }
+          rem = D[k] - ph;
+        }
+        px = x1; py = y1;
+        const ux = (m.d * dx - m.c * dy) / det, uy = (-m.b * dx + m.a * dy) / det, UL = Math.hypot(ux, uy);
+        if (!(UL > 0)) continue;
+        let t = 0;
+        while (t < UL) {
+          const e = Math.min(UL, t + rem);
+          if (k % 2 === 0 && e > t) out.push(x0 + dx * t / UL, y0 + dy * t / UL, x0 + dx * e / UL, y0 + dy * e / UL);
+          if (t + rem <= UL) { k = (k + 1) % D.length; rem = D[k]; } else rem -= e - t;
+          t = e;
+        }
+      }
+      return out;
+    }
     // What a drawing call covers on the layer (screen px), so it can be cut out.
     const lw = () => (lctx.lineWidth || 1) * scl() / 2 + 2;
     const hooks = {
@@ -1632,7 +1741,8 @@ void main() {
       // a part of one is a curve (the layer).
       arc(x, y, r, ...k) { segOk = false; if (!whole(x, y, r, r, 0, k[0], k[1])) curved = true; const [X, Y] = tp(x, y); pathBox = grow(pathBox, X, Y, r * scl()); lctx.arc(x, y, r, ...k); },
       ellipse(x, y, rx, ry, ...k) { segOk = false; if (!whole(x, y, rx, ry, k[0], k[1], k[2])) curved = true; const [X, Y] = tp(x, y); pathBox = grow(pathBox, X, Y, Math.max(rx, ry) * scl()); lctx.ellipse(x, y, rx, ry, ...k); },
-      rect(x, y, w, h) { segOk = false; { const P = []; for (const [p2, q2] of [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]) P.push(...tp(p2, q2)); subs.push(P); last = null; } for (const [p, q] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) { const [X, Y] = tp(p, q); pathBox = grow(pathBox, X, Y, 0); } lctx.rect(x, y, w, h); },
+      // (ring, R.opt.cut: stroke() draws a rectangle's outline as lines, not a cut-out: campMark)
+      rect(x, y, w, h) { segOk = false; { const P = []; for (const [p2, q2] of [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]) P.push(...tp(p2, q2)); if (R.opt.cut) { P.ring = true; P.rect = true; } subs.push(P); last = null; } for (const [p, q] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) { const [X, Y] = tp(p, q); pathBox = grow(pathBox, X, Y, 0); } lctx.rect(x, y, w, h); },
       fill(...a) {
         // (stage 5) Straight-sided shapes, each convex (walls' faces, prisms, flags), in one colour and a blend WebGL does,
         // not clipped: WebGL triangles in their place in the order, not a cut-out.
@@ -1640,7 +1750,16 @@ void main() {
         if (C && b !== undefined && subs.every(convex)) {
           flush();
           const al = lctx.globalAlpha * C[3];
-          for (const P of subs) for (let i = 2; i + 3 < P.length; i += 2) rec.push({ q: [P[0], P[1], P[i], P[i + 1], P[i + 2], P[i + 3], P[i + 2], P[i + 3]], u0: 0, v0: 0, u1: 1, v1: 1, a: al, b, d: depth, col: C });
+          // (fan, round 5: two of the fan's triangles a quad, (Pi, P0, Pi+1) and (P0, Pi+2, Pi+1), the quad's own two (0 1 2,
+          // 1 3 2), sharing the edge P0 Pi+1; before, each triangle was a quad of its own with its second triangle empty. The
+          // same triangles: half the quads for a circle, an ellipse or any polygon of many sides)
+          const two = R.opt.fan;
+          for (const P of subs) for (let i = 2; i + 3 < P.length; i += two ? 4 : 2) {
+            const r = nq(), q = r.q;
+            if (two && i + 5 < P.length) { q[0] = P[i]; q[1] = P[i + 1]; q[2] = P[0]; q[3] = P[1]; q[4] = P[i + 2]; q[5] = P[i + 3]; q[6] = P[i + 4]; q[7] = P[i + 5]; }
+            else { q[0] = P[0]; q[1] = P[1]; q[2] = P[i]; q[3] = P[i + 1]; q[4] = P[i + 2]; q[5] = P[i + 3]; q[6] = P[i + 2]; q[7] = P[i + 3]; }
+            r.a = al; r.b = b; r.d = depth; r.col = C; rec.push(r);
+          }
           R.polys = (R.polys || 0) + subs.length;
           return;
         }
@@ -1651,18 +1770,27 @@ void main() {
         // each a thin coloured quad, not a cut-out of the box round them all (rain's was the whole view, every frame).
         // Whole circles and ellipses (whole(): rings of blasts, the fountains' ripples, the walls' stones) as their 24 sides,
         // not a cut-out of the layer: they were most of the layer's area in a big battle zoomed out (2026-11-22).
+        // (thin: lines newly drawn here that were cut-outs before, rectangles' outlines and dashes: one thinner than a pixel is
+        // drawn a pixel wide at its coverage's alpha, as the canvas's antialiased line looked; the others as they were)
+        let thin = false;
         if (!a.length && !segOk && !curved && !clipped && subs.length && subs.every((P) => P.ring)) {
+          thin = subs.every((P) => P.rect);
           segs = []; for (const P of subs) { const n = P.length; for (let i = 0; i < n; i += 2) segs.push(P[i], P[i + 1], P[(i + 2) % n], P[(i + 3) % n]); }
           segOk = true;
         }
         const C = !a.length && segOk && !clipped && segs.length ? solid(lctx.strokeStyle) : null, b = BLENDS[lctx.globalCompositeOperation];
         const hw = Math.max(0.5, (lctx.lineWidth || 1) * scl() / 4);   // (half the width)
-        if (C && b !== undefined && segs.length <= 16000 && !lctx.getLineDash().length) {
+        // (dashed straight lines, the ramps' yellow edges: cut into their dashes here, as quads; they were cut-outs)
+        let dash = lctx.getLineDash();
+        if (dash.length && R.opt.cut && C && segs.length <= 4000) { segs = dashSegs(segs, dash, lctx.lineDashOffset || 0, curM()); dash = null; thin = true; }
+        if (C && b !== undefined && segs.length <= 16000 && !(dash && dash.length)) {
           flush();
-          const hw2 = hw, al = lctx.globalAlpha * C[3];   // (scl: the sum of both axes' scales)
+          const hw2 = hw, al = lctx.globalAlpha * C[3] * (thin ? Math.min(1, (lctx.lineWidth || 1) * scl() / 4 / 0.5) : 1);   // (scl: the sum of both axes' scales)
           for (let i = 0; i < segs.length; i += 4) {
             const x0 = segs[i], y0 = segs[i + 1], x1 = segs[i + 2], y1 = segs[i + 3], L = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / L * hw, ny = (x1 - x0) / L * hw;
-            rec.push({ q: [x0 + nx, y0 + ny, x1 + nx, y1 + ny, x0 - nx, y0 - ny, x1 - nx, y1 - ny], u0: 0, v0: 0, u1: 1, v1: 1, a: al, b, d: depth, col: C });
+            const r = nq(), q = r.q;
+            q[0] = x0 + nx; q[1] = y0 + ny; q[2] = x1 + nx; q[3] = y1 + ny; q[4] = x0 - nx; q[5] = y0 - ny; q[6] = x1 - nx; q[7] = y1 - ny;
+            r.a = al; r.b = b; r.d = depth; r.col = C; rec.push(r);
           }
           // Thick lines: their joins and round caps as small round fans, square caps carried on by half the width.
           if (hw > 1.5) {
@@ -1685,10 +1813,10 @@ void main() {
         const C = clipped ? null : solid(lctx.fillStyle), b = BLENDS[lctx.globalCompositeOperation];
         if (C && b !== undefined && w && h) {
           flush();
-          let q;
-          if (lctx.upright) { const m = curM(), cx = x + w / 2, cy = y + h / 2, X = m.a * cx + m.c * cy + m.e, Y = m.b * cx + m.d * cy + m.f, hw = Math.abs(w) / 2, hh = Math.abs(h) / 2; q = [X - hw, Y - hh, X + hw, Y - hh, X - hw, Y + hh, X + hw, Y + hh]; }
-          else q = [...tp(x, y), ...tp(x + w, y), ...tp(x, y + h), ...tp(x + w, y + h)];
-          rec.push({ q, u0: 0, v0: 0, u1: 1, v1: 1, a: lctx.globalAlpha * C[3], b, d: depth, col: C });
+          const r = nq(), q = r.q, m = curM();
+          if (lctx.upright) { const cx = x + w / 2, cy = y + h / 2, X = m.a * cx + m.c * cy + m.e, Y = m.b * cx + m.d * cy + m.f, hw = Math.abs(w) / 2, hh = Math.abs(h) / 2; q[0] = X - hw; q[1] = Y - hh; q[2] = X + hw; q[3] = Y - hh; q[4] = X - hw; q[5] = Y + hh; q[6] = X + hw; q[7] = Y + hh; }
+          else { const x1 = x + w, y1 = y + h; q[0] = m.a * x + m.c * y + m.e; q[1] = m.b * x + m.d * y + m.f; q[2] = m.a * x1 + m.c * y + m.e; q[3] = m.b * x1 + m.d * y + m.f; q[4] = m.a * x + m.c * y1 + m.e; q[5] = m.b * x + m.d * y1 + m.f; q[6] = m.a * x1 + m.c * y1 + m.e; q[7] = m.b * x1 + m.d * y1 + m.f; }
+          r.a = lctx.globalAlpha * C[3]; r.b = b; r.d = depth; r.col = C; rec.push(r);
           R.rects = (R.rects || 0) + 1;
           return;
         }
@@ -1724,6 +1852,10 @@ void main() {
         else if (arguments.length === 1 && a && typeof a.a === 'number') { mCache = { a: a.a, b: a.b, c: a.c, d: a.d, e: a.e, f: a.f }; lctx.setTransform(a); }   // (a matrix put back: onHill, drawCliff)
         else { mCache = null; lctx.setTransform(...arguments); }
       },
+      // (R.opt.mat, round 4: the matrix the recorder keeps, handed back as it is, not a new DOMMatrix from the canvas at every
+      // onHill, blit and the like, thousands a frame. Read only: every hook replaces mCache, never changes it in place. A plain
+      // { a..f } when set here: no DOMMatrix methods (art.js's countdown works it out itself).)
+      getTransform() { return R.opt.mat ? curM() : lctx.getTransform(); },
       resetTransform() { mCache = null; lctx.resetTransform(); },
       transform(...a) { mCache = null; lctx.transform(...a); },
       translate(x, y) { const m = mCache; if (m) mCache = { a: m.a, b: m.b, c: m.c, d: m.d, e: m.e + m.a * x + m.c * y, f: m.f + m.b * x + m.d * y }; lctx.translate(x, y); },
@@ -1741,19 +1873,176 @@ void main() {
     }
     const bound = new Map();   // (the canvas's own methods, bound once a frame, not at every call)
     clipped = false; clipStack.length = 0; mCache = null; segs = []; segOk = true; subs = []; curved = false; last = null;
-    return new Proxy(lctx, {
-      get(t, k) { if (k === 'drawImage') return draw; if (k === '_rawDraw') return rawDraw; if (hooks[k]) return hooks[k]; const x = t[k]; if (typeof x !== 'function') return x; let f = bound.get(k); if (!f) bound.set(k, f = x.bind(t)); return f; },
+    return (recG = new Proxy(lctx, {
+      get(t, k) { if (k === 'drawImage') return draw; if (k === '_rawDraw') return rawDraw; if (k === '_shear') return shear; if (hooks[k]) return hooks[k]; const x = t[k]; if (typeof x !== 'function') return x; let f = bound.get(k); if (!f) bound.set(k, f = x.bind(t)); return f; },
       set(t, k, val) { t[k] = val; return true; },
-    });
+    }));
   };
   // The depth of what follows: a viewDepth (tested against the ground), or null: drawn over the ground wherever it is
   // (marks on the ground drawn before the list: tracks, shadows, fog).
+  // ---- Drawings kept from frame to frame (2026-12-16, frame benchmark; docs/NOTES.md "Faster drawing for the wide view") ----
+  // Some drawings do not change from one frame to the next but were recorded again every frame through the hooks above: a body
+  // lying still (each limb a row of pixel squares, each dot a 24-sided shape) and its blood pool once spread (12 ellipses), the
+  // bridges' piers and edges, a big fire's glow. R.keep(g, owner, key, fn): the first time (or when key changes), fn draws as
+  // before and the quads it made are kept, with the view's top left then. While key stays the same, the kept quads are put in
+  // again instead: moved by the camera's pan (whole view pixels: the layer is the view at zoom 1, so the zoom does not matter;
+  // the HD frame's scale is in the key), their alpha scaled by globalAlpha now against then (a body fading away), and at the
+  // depth set now where they had the depth set then. Kept only when fn made quads alone: no cut-outs of the layer (bits), no
+  // units' marks (x), no subpixel units, no pictures that change (_own), not while units2x draws a unit. The same quads in
+  // the same order, so nothing looks different. R.opt.keep false (diag.js frame benchmark: the old way): fn every frame.
+  // (round 4, 2026-12-16: found: structures' footings and ramps kept (ui.js drawOne); idx: quads as 4 corners and an index
+  // buffer, not 6, drawQuads; aref: a picture's atlas place read from the picture, not a WeakMap, atlasFor)
+  // (round 5, 2026-12-16: trk: vehicles' tracks kept in groups (look.js tracksKept); fan: a polygon's fan two triangles a quad
+  // (fill); imp: kept drawings of many solid shapes drawn once into a page and put in as one quad (impostors, below))
+  // (round 6, 2026-12-17: pxl: a body's limbs as a few shapes, not a square every half pixel (art.js pxLine); bpool: a body
+  // kept while its pool spreads, the pool kept to a quarter of a pixel (art.js drawEffect 'ragdoll'); sides: small circles and
+  // ellipses with fewer sides (whole))
+  // (round 7, 2026-12-17: shr: the fog over the raised ground kept in blocks (ui.js shroudKept); kres: a kept quad's place in
+  // its atlas read back, not found again every frame (drawRec))
+  // (round 8, 2026-12-17: shrm: the fog's chunks on one plane drawn as one quad, and each fog block kept by its own explored
+  // cells (ui.js shroudKept); inst: each quad one instance of P2i (drawQuadsI))
+  R.opt = { keep: true, tree: true, text: true, pool: true, cut: true, found: true, idx: true, aref: true, mat: true, am: true, trk: true, fan: true, imp: false, pxl: true, bpool: true, sides: true, shr: true, kres: false, shrm: true, inst: false };   // inst off by default (Taylor, 2026-12-17: no gain in round 8; GLR.opt.inst = true to try it)   // kres off by default (Taylor, 2026-12-17: no gain in round 7; GLR.opt.kres = true to try it)   // imp off by default (Taylor, 2026-12-16: no net gain in round 5b; GLR.opt.imp = true to try it)
+  R.recN = () => rec ? rec.length : 0;
+  R.recOn = (g) => !!rec && g === recG;   // (g records into WebGL now: look.js tracksKept)
+  let recG = null;
+  const KEPT = new WeakMap();
+  const keepable = (r) => r.atlas === undefined && !r.x && !r.fractional && !(r.img && r.img._own && !r.img._keepOk);   // (_keepOk: a picture that changes, kept only by a caller whose key follows it: ui.js shroudKept)
+  const keepCopy = (r) => ({ img: r.img, q: r.q.slice(), u0: r.u0, v0: r.v0, u1: r.u1, v1: r.v1, a: r.a, b: r.b, d: r.d, col: r.col, s: r.s });
+  // ---- Impostors (R.opt.imp, round 5 of the faster drawing, 2026-12-16) ----
+  // A kept drawing made of many solid-coloured shapes (a body lying still: limbs as rows of pixel squares; a track group,
+  // look.js tracksKept), drawn into a page of its own (impPage, a framebuffer texture) once, at the frame's scale RS, and then
+  // put in as one quad of that page instead of its hundreds: the quads still in the same order, at the same depth, laid over
+  // what is under them (source-over) as one: the same pixels, as the page's texels line up with the frame's (the camera pans in
+  // whole view pixels, the page is drawn at RS, sampled to the nearest texel). Only for drawings that are all solid colours,
+  // source-over, one depth and smooth sampling off; while the drawing's alpha is the one it was kept at (a body fading is put in
+  // quad by quad: overlapping squares faded one by one darken where they overlap). Made at the start of the frame's hand-over
+  // (listEnd, at most IMP_PER_FRAME a frame), used from the next frame. Forgotten with the kept drawing (a new key: a new entry;
+  // KEPT is a WeakMap), when the frame's scale changes (I.rs), and all at once when the page is full (impGen: the page emptied).
+  const IMP_MIN = 48, IMP_COVER = 0.2, IMP_WIPE_MS = 2000, IMP_PER_FRAME = 40, IMP_PAGE = typeof GROUND_ROOMY !== 'undefined' && !GROUND_ROOMY ? 1024 : 2048;
+  let impPage = null, impGen = 0, impQ = [], impWiped = 0;
+  // The page emptied when full, at a frame's start (R.listBegin: before any impostor is put in that frame's list), at most once
+  // every IMP_WIPE_MS (until then no new impostors: those drawings go quad by quad, as without).
+  function impWipe() {
+    const P = impPage;
+    if (!P || !P.full || performance.now() - impWiped < IMP_WIPE_MS) return;
+    impGen++; P.x = 0; P.y = 0; P.h = 0; P.full = false; P.wipe = true; impWiped = performance.now(); R.impWipes = (R.impWipes || 0) + 1;
+  }
+  R.impStats = () => ({ gen: impGen, page: impPage ? IMP_PAGE : 0, used: impPage ? impPage.y + impPage.h : 0 });
+  function impCheck(e) {
+    const Q = e.q;
+    if (Q.length < IMP_MIN) return e;
+    const d = Q[0].d;
+    let cover = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const r of Q) {
+      if (r.b !== 0 || r.s || r.d !== d || (!r.col && !r.img)) return e;
+      const q = r.q;
+      for (let i = 0; i < 8; i += 2) { if (q[i] < x0) x0 = q[i]; if (q[i] > x1) x1 = q[i]; if (q[i + 1] < y0) y0 = q[i + 1]; if (q[i + 1] > y1) y1 = q[i + 1]; }
+      // (the area the quad's two triangles (0 1 2, 1 3 2) cover, overlaps counted twice: what the drawing fills, however many quads)
+      cover += Math.abs((q[2] - q[0]) * (q[5] - q[1]) - (q[4] - q[0]) * (q[3] - q[1])) / 2 + Math.abs((q[6] - q[2]) * (q[5] - q[3]) - (q[4] - q[2]) * (q[7] - q[3])) / 2;
+    }
+    if (!(x1 > x0 && y1 > y0)) return e;
+    // Only dense drawings: what the quads fill at least IMP_COVER of their box (bodies, pools, bridges, wheels), not a few lines over a
+    // wide box (a track group), which would fill the page for little. (Measured on the area filled, not on the number of quads: a
+    // count halved by R.opt.fan left the bridges out, round 5 on Taylor's PC.)
+    if (cover < IMP_COVER * (x1 - x0) * (y1 - y0)) return e;
+    e.impOk = true; e.qd = d; e.box = [x0, y0, x1, y1];
+    return e;
+  }
+  function impMake() {
+    if (!impQ.length) return;
+    const list = impQ; impQ = [];
+    if (!R.opt.imp) return;
+    if (!impPage) {
+      const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, IMP_PAGE, IMP_PAGE);
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+      impPage = { t, f, x: 0, y: 0, h: 0, wipe: true };
+    }
+    if (!R.white) { R.white = texFrom(null); gl.bindTexture(gl.TEXTURE_2D, R.white); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255])); }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, impPage.f); gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    useP2(); gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
+    gl.uniform1i(loc2.uTex, 0); gl.activeTexture(gl.TEXTURE0);
+    if (impPage.wipe) { gl.viewport(0, 0, IMP_PAGE, IMP_PAGE); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); impPage.wipe = false; }
+    for (const e of list) {
+      if (impPage.full) break;
+      if (e.imp && e.imp.gen === impGen && e.imp.rs === RS) continue;
+      const [bx0, by0, bx1, by1] = e.box, X0 = Math.floor(bx0 * RS) - 1, Y0 = Math.floor(by0 * RS) - 1, W = Math.ceil(bx1 * RS) + 1 - X0, H = Math.ceil(by1 * RS) + 1 - Y0;
+      if (W > IMP_PAGE || H > IMP_PAGE / 2) { e.impOk = false; continue; }
+      // The drawing's quads moved to the page's corner (in view px: X0 / RS, Y0 / RS at the region's top left), drawn into it
+      // as drawRec would draw them into the frame (no depth: one depth for all), upside down as the frame is.
+      // Pictures: from their atlas place or own texture, as drawRec puts them; only those without a normal map (one with a
+      // normal map lights its own way: drawn quad by quad), and only once that is known (withNormal works them out a few a frame).
+      let wait = false, own = false;
+      const ox = X0 / RS, oy = Y0 / RS, quads = e.q.map((r) => {
+        const o = { q: [r.q[0] - ox, r.q[1] - oy, r.q[2] - ox, r.q[3] - oy, r.q[4] - ox, r.q[5] - oy, r.q[6] - ox, r.q[7] - oy], u0: 0.5, v0: 0.5, u1: 0.5, v1: 0.5, d: 0, a: r.a, b: 0, col: r.col, s: 0, tex: R.white, ntex: null };
+        if (r.col) return o;
+        const img = r.img, A = atlasFor(img);
+        if (A) {
+          withNormal(img, A);
+          if (!A.n) wait = true; else if (!A.none) own = true;
+          const iw = img.width, ih = img.height;
+          o.tex = atl[A.a].t; o.u0 = (A.x + r.u0 * iw) / ATL; o.u1 = (A.x + r.u1 * iw) / ATL; o.v0 = (A.y + r.v0 * ih) / ATL; o.v1 = (A.y + r.v1 * ih) / ATL;
+        } else { o.tex = spriteTex(img); o.u0 = r.u0; o.u1 = r.u1; o.v0 = r.v0; o.v1 = r.v1; }
+        return o;
+      });
+      if (own) { e.impOk = false; continue; }
+      if (wait) continue;
+      const P = impPage;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, P.f);   // (atlasFor may have bound another)
+      if (P.x + W > IMP_PAGE) { P.y += P.h + 1; P.x = 0; P.h = 0; }
+      if (P.y + H > IMP_PAGE) { P.full = true; break; }   // (full: emptied at the next frame's start, impWipe; not now: this frame's list already holds impostors of it)
+      const px = P.x, py = P.y;
+      P.x += W + 1; P.h = Math.max(P.h, H);
+      gl.viewport(px, py, W, H); gl.uniform2f(loc2.uSize, W / RS, H / RS);
+      drawQuads(quads, false);
+      e.imp = { gen: impGen, rs: RS, x0: ox, y0: oy, x1: ox + W / RS, y1: oy + H / RS, u0: px / IMP_PAGE, u1: (px + W) / IMP_PAGE, v0: (py + H) / IMP_PAGE, v1: py / IMP_PAGE };
+      R.impMade = (R.impMade || 0) + 1;
+    }
+  }
+  R.keep = (g, owner, key, fn) => {
+    if (!rec || g !== recG || !R.opt.keep || key == null || u2on || !owner) { fn(); return; }
+    const ga = lctx.globalAlpha, vx = R.viewX, vy = R.viewY, k = key + '|' + (typeof FRAME_ART !== 'undefined' ? FRAME_ART : 1);
+    const e = KEPT.get(owner);
+    flush();
+    if (e && e.k === k && ga > 0) {
+      const dx = e.vx - vx, dy = e.vy - vy, f = ga / e.ga, d0 = e.d;
+      const I = e.imp;
+      if (I && I.gen === impGen && I.rs === RS && f === 1 && R.opt.imp && R.ufxOk) {   // (ufxOk: the main list, drawn at RS; not what goes over the light)
+   // (one quad: the group's picture, impostors below)
+        const o = nq(), q = o.q, x0 = I.x0 + dx, y0 = I.y0 + dy, x1 = I.x1 + dx, y1 = I.y1 + dy;
+        q[0] = x0; q[1] = y0; q[2] = x1; q[3] = y0; q[4] = x0; q[5] = y1; q[6] = x1; q[7] = y1;
+        o.glt = impPage.t; o.u0 = I.u0; o.u1 = I.u1; o.v0 = I.v0; o.v1 = I.v1; o.a = 1; o.b = 0; o.d = e.qd === d0 ? depth : e.qd;
+        rec.push(o);
+        R.kept = (R.kept || 0) + e.q.length; R.impUsed = (R.impUsed || 0) + 1;
+        if (e.dEnd !== e.d) depth = e.dEnd;
+        return;
+      }
+      if (e.impOk && R.opt.imp && R.ufxOk && f === 1 && impQ.length < IMP_PER_FRAME && !impQ.includes(e)) impQ.push(e);
+      for (const r of e.q) {
+        const Q = r.q;
+        const o = nq(), q = o.q;
+        q[0] = Q[0] + dx; q[1] = Q[1] + dy; q[2] = Q[2] + dx; q[3] = Q[3] + dy; q[4] = Q[4] + dx; q[5] = Q[5] + dy; q[6] = Q[6] + dx; q[7] = Q[7] + dy;
+        o.img = r.img; o.u0 = r.u0; o.v0 = r.v0; o.u1 = r.u1; o.v1 = r.v1; o.a = f === 1 ? r.a : r.a * f; o.b = r.b; o.d = r.d === d0 ? depth : r.d; o.col = r.col; o.s = r.s; o.src = r;
+        rec.push(o);
+      }
+      R.kept = (R.kept || 0) + e.q.length;
+      if (e.dEnd !== e.d) depth = e.dEnd;   // (fn left another depth set (drawRamp): set it again, as fn would have)
+      return;
+    }
+    const n0 = rec.length, bits0 = R.bits || 0, d0 = depth;
+    fn();
+    flush();
+    const made = rec.slice(n0);
+    if (ga > 0 && made.length && (R.bits || 0) === bits0 && made.every(keepable)) KEPT.set(owner, impCheck({ k, vx, vy, ga, d: d0, dEnd: depth, q: made.map(keepCopy) }));
+    else KEPT.delete(owner);
+  };
   R.listDepth = (d) => { if (!rec) return; flush(); depth = d === null ? -1 : 1 - 2 * (d + DPAD) / (2 * WORLD + 2 * DPAD); };
   // Draws the recorded quads (into the bound framebuffer: the scene's, tested against the ground's depth; or the canvas,
   // without depth, for what goes over the light pass).
   let drawK = 0;   // (units2x: the over pass drawn into the units' layer, at its scale)
   function drawRec(useDepth, only) {
-    gl.useProgram(P2); gl.viewport(0, 0, FW * (drawK || RS), FH * (drawK || RS));
+    useP2(); gl.viewport(0, 0, FW * (drawK || RS), FH * (drawK || RS));
     if (useDepth) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); } else gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false); gl.enable(gl.BLEND);
     gl.uniform2f(loc2.uSize, FW, FH); gl.uniform1i(loc2.uTex, 0); gl.activeTexture(gl.TEXTURE0);
@@ -1768,13 +2057,21 @@ void main() {
     nrmSpend = 0;
     // Where each quad's picture is: an atlas (with its normal map), a texture of its own, or this frame's bits.
     let prev = null;
+    const tRes = performance.now();   // (round 5: the hand-over timed in parts for the frame benchmark: drawParts gRes, gFill, gCall, gLit)
     if (useDepth) R.ufxTeams = [0, 0, 0, 0, 0, 0, 0, 0];   // (units' own pictures drawn this frame, by team: tests)
     for (const r of rec) {
+      if (r.glt) { r.tex = r.glt; prev = r; continue; }   // (an impostor: its page)
       if (r.x && useDepth && !(r.x.edge & 4)) R.ufxTeams[r.x.team & 7]++;
       if (r.col && prev && whiteAt.has(prev.tex) && !prev.s) { const w2 = whiteAt.get(prev.tex); r.tex = prev.tex; r.ntex = prev.ntex; r.u0 = r.u1 = w2[0]; r.v0 = r.v1 = w2[1]; prev = r; continue; }
       prev = r;
       if (r.atlas !== undefined) { r.tex = atlases[r.atlas].t; continue; }
       if (r.col) { if (!R.white) { R.white = texFrom(null); gl.bindTexture(gl.TEXTURE_2D, R.white); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255])); } r.tex = R.white; continue; }
+      const sr = r.src;
+      if (sr && sr.re && R.opt.kres && !capImgs) {   // (round 7, kres: a kept quad's place in its atlas as worked out the frame before)
+        const E = sr.re, A = atl[E.a];
+        if (A && A.gen === E.gen && r.img._ae === E && E.w === r.img.width && E.h === r.img.height) { A.used = S.frame; r.tex = A.t; r.ntex = A.n; r.u0 = sr.ru0; r.u1 = sr.ru1; r.v0 = sr.rv0; r.v1 = sr.rv1; continue; }
+        sr.re = null;
+      }
       const e = atlasFor(r.img);
       if (capImgs && e) capImgs.add(r.img);
       if (e) {
@@ -1782,6 +2079,10 @@ void main() {
         const iw = r.img.width, ih = r.img.height;
         r.tex = atl[e.a].t; r.ntex = atl[e.a].n;
         r.u0 = (e.x + r.u0 * iw) / ATL; r.u1 = (e.x + r.u1 * iw) / ATL; r.v0 = (e.y + r.v0 * ih) / ATL; r.v1 = (e.y + r.v1 * ih) / ATL;
+        // (kres: a kept quad (no unit's marks, never subpixel: gl.js keepable) remembers its place once its normal map is settled,
+        // so the next frames read it back instead of finding the place and working out its corners again: R.keep's replays are
+        // most of a big battle's quads)
+        if (r.src && e.n && R.opt.kres && !r.fractional && !r.x) { const sr = r.src; sr.re = e; sr.ru0 = r.u0; sr.ru1 = r.u1; sr.rv0 = r.v0; sr.rv1 = r.v1; }
         const Q = r.q;
         if (r.fractional) {
           if (!r.x) r.x = UNITVIS.plainSharp;
@@ -1806,6 +2107,7 @@ void main() {
         if (r.x && (r.x.edge & 1)) { const f = r.x.edge & 6, i = r.x.team * 8 + f; r.x = UFX_NOEDGE[i] || (UFX_NOEDGE[i] = { team: r.x.team, edge: f }); }
       }
     }
+    if (typeof drawParts === 'object') drawParts.gRes += performance.now() - tRes;
     if (useDepth) unitUniforms();
     const list = only || rec, calls = drawQuads(list, true);
     gl.bindSampler(0, null);
@@ -1831,11 +2133,83 @@ void main() {
   const VQ = 54;   // floats a quad: 6 corners of position, uv, depth, alpha, colour
   let qbuf = new Float32Array(VQ * 512);
   let vcap = 0;   // (floats vbuf2 holds)
-  function drawQuads(list, normals) {
-    if (qbuf.length < list.length * VQ) qbuf = new Float32Array(Math.ceil(list.length * 1.5) * VQ);   // (kept from frame to frame)
-    const f = qbuf;
+  // (R.opt.idx, round 4: each quad as its 4 corners, 36 floats, and a fixed index buffer for its two triangles (0 1 2, 1 3 2),
+  // instead of 6 corners, 54 floats: a third less written and uploaded every frame, the same triangles in the same order)
+  let ibuf = null, icap = 0;
+  function quadIndex(n) {
+    if (n <= icap) return;
+    icap = Math.max(n, Math.ceil(icap * 1.5), 4096);
+    const ix = new Uint32Array(icap * 6);
+    for (let i = 0, o = 0; i < icap; i++, o += 6) { const b = i * 4; ix[o] = b; ix[o + 1] = b + 1; ix[o + 2] = b + 2; ix[o + 3] = b + 1; ix[o + 4] = b + 3; ix[o + 5] = b + 2; }
+    if (!ibuf) ibuf = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW);
+  }
+  // (round 8, R.opt.inst: P2i in use (useP2): each quad one instance, IQ floats, drawn in the same runs)
+  const IQ = 17;
+  let ibufI = new Float32Array(IQ * 1024);
+  const INST_ATTR = [['aQ0', 4, 0], ['aQ1', 4, 16], ['aR', 4, 32], ['aDA', 2, 48], ['aC', 3, 56]];
+  function drawQuadsI(list, normals) {
+    const tF = performance.now();
+    if (ibufI.length < list.length * IQ) ibufI = new Float32Array(Math.ceil(list.length * 1.5) * IQ);
+    const f = ibufI;
     let o = 0;
-    for (let j = 0, n = list.length; j < n; j++) {   // (written out in full: a closure per quad cost a good part of this loop)
+    for (let j = 0, n = list.length; j < n; j++) {
+      const r = list[j], Q = r.q, C = r.col, X = r.x;
+      f[o] = Q[0]; f[o + 1] = Q[1]; f[o + 2] = Q[2]; f[o + 3] = Q[3]; f[o + 4] = Q[4]; f[o + 5] = Q[5]; f[o + 6] = Q[6]; f[o + 7] = Q[7];
+      f[o + 8] = r.u0; f[o + 9] = r.v0; f[o + 10] = r.u1; f[o + 11] = r.v1; f[o + 12] = r.d; f[o + 13] = r.a;
+      f[o + 14] = C ? C[0] : X ? -1 : 1; f[o + 15] = C ? C[1] : X ? Math.min(7, X.team) : 1; f[o + 16] = C ? C[2] : X ? X.edge : 1;
+      o += IQ;
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbuf2);
+    if (vcap < o) { vcap = Math.max(o, f.length); gl.bufferData(gl.ARRAY_BUFFER, vcap * 4, gl.DYNAMIC_DRAW); }
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, f, 0, o);
+    const tC = performance.now(), L = loc2;
+    gl.bindBuffer(gl.ARRAY_BUFFER, kbuf); gl.enableVertexAttribArray(L.aK); gl.vertexAttribPointer(L.aK, 1, gl.FLOAT, false, 4, 0); gl.vertexAttribDivisor(L.aK, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbuf2);
+    const point = (start) => { for (const [n, k, off] of INST_ATTR) gl.vertexAttribPointer(L[n], k, gl.FLOAT, false, IQ * 4, start * IQ * 4 + off); };
+    for (const [n] of INST_ATTR) { gl.enableVertexAttribArray(L[n]); gl.vertexAttribDivisor(L[n], 1); }
+    point(0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, kix);
+    gl.uniform1i(L.uNrm, 1); gl.uniform1f(L.uShowN, normals && SHOW_N ? 1 : 0);
+    if (!R.linS) { R.linS = gl.createSampler(); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.samplerParameteri(R.linS, k, gl.LINEAR); gl.samplerParameteri(R.linS, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.samplerParameteri(R.linS, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
+    const BF = [[gl.ONE, gl.ONE_MINUS_SRC_ALPHA], [gl.ONE, gl.ONE], [gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA], [gl.ONE, gl.ONE_MINUS_SRC_COLOR], [gl.ZERO, gl.ONE_MINUS_SRC_ALPHA]];
+    let start = 0, calls = 0, cS = -1, cB = -2, cO = -1, cN, cHN = -1, cT;
+    for (let i = 1; i <= list.length; i++) {
+      const a = list[start], r = list[i];
+      if (r && r.tex === a.tex && r.b === a.b && r.ntex === a.ntex && (r.s | 0) === (a.s | 0)) continue;
+      const s1 = a.s ? 1 : 0, ov = (a.b === 0 || a.b === 4) && normals ? 1 : 0, nt = (normals && a.ntex) || R.none, hn = normals && a.ntex ? 1 : 0;
+      if (s1 !== cS) { gl.bindSampler(0, s1 ? R.linS : null); cS = s1; }
+      if (a.b >= 0 && a.b !== cB) { gl.blendFunc(BF[a.b][0], BF[a.b][1]); cB = a.b; }
+      if (ov !== cO) { gl.uniform1f(L.uOver, ov); cO = ov; }
+      if (nt !== cN) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nt); gl.activeTexture(gl.TEXTURE0); cN = nt; }
+      if (hn !== cHN) { gl.uniform1f(L.uHasN, hn); cHN = hn; }
+      if (a.tex !== cT) { gl.bindTexture(gl.TEXTURE_2D, a.tex); cT = a.tex; }
+      if (baseInst) baseInst.drawElementsInstancedBaseVertexBaseInstanceWEBGL(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0, i - start, 0, start);
+      else { point(start); gl.drawElementsInstanced(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0, i - start); }
+      calls++;
+      start = i;
+    }
+    gl.bindSampler(0, null);
+    for (const [n] of INST_ATTR) gl.vertexAttribDivisor(L[n], 0);   // (the divisor belongs to the attribute's slot, which other programs use too)
+    if (typeof drawParts === 'object') { const t = performance.now(); drawParts.gFill += tC - tF; drawParts.gCall += t - tC; }
+    return calls;
+  }
+  function drawQuads(list, normals) {
+    if (loc2 && loc2.inst) return drawQuadsI(list, normals);
+    const tF = performance.now();
+    if (qbuf.length < list.length * VQ) qbuf = new Float32Array(Math.ceil(list.length * 1.5) * VQ);   // (kept from frame to frame)
+    const f = qbuf, idx = R.opt.idx;
+    let o = 0;
+    if (idx) for (let j = 0, n = list.length; j < n; j++) {
+      const r = list[j], Q = r.q, d = r.d, a = r.a, C = r.col, X = r.x, cr = C ? C[0] : X ? -1 : 1, cg = C ? C[1] : X ? Math.min(7, X.team) : 1, cb = C ? C[2] : X ? X.edge : 1;
+      const u0 = r.u0, v0 = r.v0, u1 = r.u1, v1 = r.v1;
+      f[o] = Q[0]; f[o + 1] = Q[1]; f[o + 2] = u0; f[o + 3] = v0; f[o + 4] = d; f[o + 5] = a; f[o + 6] = cr; f[o + 7] = cg; f[o + 8] = cb;
+      f[o + 9] = Q[2]; f[o + 10] = Q[3]; f[o + 11] = u1; f[o + 12] = v0; f[o + 13] = d; f[o + 14] = a; f[o + 15] = cr; f[o + 16] = cg; f[o + 17] = cb;
+      f[o + 18] = Q[4]; f[o + 19] = Q[5]; f[o + 20] = u0; f[o + 21] = v1; f[o + 22] = d; f[o + 23] = a; f[o + 24] = cr; f[o + 25] = cg; f[o + 26] = cb;
+      f[o + 27] = Q[6]; f[o + 28] = Q[7]; f[o + 29] = u1; f[o + 30] = v1; f[o + 31] = d; f[o + 32] = a; f[o + 33] = cr; f[o + 34] = cg; f[o + 35] = cb;
+      o += 36;
+    }
+    else for (let j = 0, n = list.length; j < n; j++) {   // (written out in full: a closure per quad cost a good part of this loop)
       const r = list[j], Q = r.q, d = r.d, a = r.a, C = r.col, X = r.x, cr = C ? C[0] : X ? -1 : 1, cg = C ? C[1] : X ? Math.min(7, X.team) : 1, cb = C ? C[2] : X ? X.edge : 1;
       const u0 = r.u0, v0 = r.v0, u1 = r.u1, v1 = r.v1;
       f[o] = Q[0]; f[o + 1] = Q[1]; f[o + 2] = u0; f[o + 3] = v0; f[o + 4] = d; f[o + 5] = a; f[o + 6] = cr; f[o + 7] = cg; f[o + 8] = cb;
@@ -1851,7 +2225,9 @@ void main() {
     gl.bindBuffer(gl.ARRAY_BUFFER, vbuf2);
     if (vcap < o) { vcap = Math.max(o, f.length); gl.bufferData(gl.ARRAY_BUFFER, vcap * 4, gl.DYNAMIC_DRAW); }
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, f, 0, o);
+    const tC = performance.now();
     for (const n of ['aP', 'aUV', 'aD', 'aA', 'aC']) gl.enableVertexAttribArray(loc2[n]);
+    if (idx) { quadIndex(list.length); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibuf); }
     gl.vertexAttribPointer(loc2.aP, 2, gl.FLOAT, false, 36, 0); gl.vertexAttribPointer(loc2.aUV, 2, gl.FLOAT, false, 36, 8); gl.vertexAttribPointer(loc2.aD, 1, gl.FLOAT, false, 36, 16); gl.vertexAttribPointer(loc2.aA, 1, gl.FLOAT, false, 36, 20); gl.vertexAttribPointer(loc2.aC, 3, gl.FLOAT, false, 36, 24);
     gl.uniform1i(loc2.uNrm, 1); gl.uniform1f(loc2.uShowN, normals && SHOW_N ? 1 : 0);
     if (!R.linS) { R.linS = gl.createSampler(); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.samplerParameteri(R.linS, k, gl.LINEAR); gl.samplerParameteri(R.linS, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.samplerParameteri(R.linS, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
@@ -1870,10 +2246,12 @@ void main() {
       if (nt !== cN) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nt); gl.activeTexture(gl.TEXTURE0); cN = nt; }
       if (hn !== cHN) { gl.uniform1f(loc2.uHasN, hn); cHN = hn; }
       if (a.tex !== cT) { gl.bindTexture(gl.TEXTURE_2D, a.tex); cT = a.tex; }
-      gl.drawArrays(gl.TRIANGLES, start * 6, (i - start) * 6); calls++;
+      if (idx) gl.drawElements(gl.TRIANGLES, (i - start) * 6, gl.UNSIGNED_INT, start * 24); else gl.drawArrays(gl.TRIANGLES, start * 6, (i - start) * 6);
+      calls++;
       start = i;
     }
     gl.bindSampler(0, null);
+    if (typeof drawParts === 'object') { const t = performance.now(); drawParts.gFill += tC - tF; drawParts.gCall += t - tC; }
     return calls;
   }
   // ---- Stage 4: the light pass -------------------------------------------------------------------------------------
@@ -2037,7 +2415,7 @@ void main() {
     const nightArg = dnMap ? DN.night : undefined, dn = nightArg === undefined ? 1 : 1 - nightArg, nightOn = !!L && dnMap && DN.night >= 0.01;
     const M = look ? lookMood(G.t) : null, dayL = look ? lookDayLights(L.vx, L.vy, W, H, nightArg) : [], nL = nightOn ? nightLights(L.vx, L.vy, W, H, DN.night) : [];
     R.lights = dayL.length + nL.length; R.lightQuads = 0;
-    gl.useProgram(P2); gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.viewport(0, 0, hw, hh);
+    useP2(); gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.viewport(0, 0, hw, hh);
     const Lp = look ? lookPics : null, sc = 0.5 * hw / Math.max(1, W / 2);
     const to = (i, r, g2, b2, a2) => { gl.bindFramebuffer(gl.FRAMEBUFFER, B.b[i].f); gl.clearColor(r, g2, b2, a2); gl.clear(gl.COLOR_BUFFER_BIT); };
     // 0: holes (red: drawLook's shade; green: the night), each light keeping (1 - its share): dst x (1 - src alpha)
@@ -2185,11 +2563,11 @@ void main() { o = texture(uLit, vUV); }`;
   // next wait out (up to 4 minutes), so it does not switch back and forth. ?gl=full: never; ?gl=lite: always.
   const LITE_ON = 24, LITE_OFF = 18, LITE_IN = 2, LITE_OUT = 8;
   const liteQ = /[?&]gl=(full|lite)\b/.exec(q);
-  R.lite = !!liteQ && liteQ[1] === 'lite'; R.liteN = 0;
+  R.lite = !!liteQ && liteQ[1] === 'lite'; R.liteN = 0; R.held = false;
   let liteAt = 0, liteEma = 16, liteSince = 0, liteOut = LITE_OUT, liteLeft = -1e9;
   function liteTick(now) {
     const gap = liteAt ? now - liteAt : 16; liteAt = now;
-    if (liteQ || gap > 250) return;   // (a pause or the app put away: not a slow frame)
+    if (liteQ || R.held || gap > 250) return;   // (a pause or the app put away: not a slow frame; R.held: the frame benchmark holds the light as it is, ui.js holdRes)
     liteEma += (gap - liteEma) * 0.1;
     const want = R.lite ? liteEma < LITE_OFF : liteEma > LITE_ON;
     if (!want) { liteSince = now; return; }
@@ -2206,7 +2584,7 @@ void main() { o = texture(uLit, vUV); }`;
   const FR_SLOW = 30, FR_SLOW_NT = 45, FR_GPU = 18, FR_IN = 10, FR_START = 20;
   let rsG = null, fSlow = 0, gpuEma = 0;
   function frameTick(now) {
-    if (RS === 1 || liteQ) return;
+    if (RS === 1 || liteQ || R.held) return;
     if (R.gpuMs != null) gpuEma += (R.gpuMs - gpuEma) * 0.05;
     if (!G || G.t < FR_START || G.paused) { fSlow = now; return; }   // (loading and the first seconds run slow anyway)
     const slow = R.lite && (R.gpuMs != null ? liteEma > FR_SLOW && gpuEma > FR_GPU : liteEma > FR_SLOW_NT);
@@ -2223,10 +2601,12 @@ void main() { o = texture(uLit, vUV); }`;
       sync(null);
       const t0 = performance.now();
       flush(); sync('wFlush');
+      impMake();
       const u2 = U2 ? rec.findIndex((r) => r.u2) : -1;
       sceneFb(FW * RS, FH * RS); drawRec(true, u2 >= 0 ? rec.filter((r) => !r.u2) : null); sync('wScene');
       const t1 = performance.now();
       lightPass(L || null); sync('wLight');
+      if (typeof drawParts === 'object') drawParts.gLit += performance.now() - t1;
       R.u2Frame = false;
       if (u2 >= 0) { unitLayer(u2); sync('wU2'); }
       const t2 = performance.now();
@@ -2271,7 +2651,7 @@ void main() { o = texture(uLit, vUV); }`;
     gl.blitFramebuffer(0, 0, SC.w, SC.h, 0, 0, w, h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, SC2.f); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.disable(gl.SCISSOR_TEST); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.useProgram(P2); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); gl.enable(gl.BLEND);
+    useP2(); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); gl.enable(gl.BLEND);
     gl.uniform2f(loc2.uSize, FW, FH); gl.uniform1i(loc2.uTex, 0); gl.activeTexture(gl.TEXTURE0);
     unitUniforms();
     R.calls += drawQuads(list, true); R.quads += list.length; R.u2Quads = list.length;

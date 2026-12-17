@@ -225,10 +225,10 @@ const other = (f) => (f === 'allies' ? 'soviets' : 'allies');
 // The Rebels: released 2026-12-12 (owner: single player and online, every battle size). REBELS_TEST=1 still marks a private
 // test server (its lobby can pick the General Rank pacing and drop candidates below).
 const REBELS_TEST = process.env.REBELS_TEST === '1';
-const faction = (f) => (f === 'soviets' ? 'soviets' : f === 'rebels' ? 'rebels' : 'allies');
-// 1 v 1: the side across from a new choice. Allies and Soviets face each other as before; the Rebels may face either (a
-// side that already differs stays), and two of the same faction are never matched.
-const across = (f, cur) => (f === 'rebels' ? (cur && cur !== 'rebels' ? cur : 'allies') : cur === 'rebels' ? 'rebels' : other(f));
+// Any faction may meet any other, the same one too (owner, 2026-12-15); 'random' is given a faction when the battle starts.
+const FACTION_KEYS = ['allies', 'soviets', 'rebels'];
+const faction = (f) => (FACTION_KEYS.includes(f) || f === 'random' ? f : 'allies');
+const resolveFaction = (f) => (FACTION_KEYS.includes(f) ? f : FACTION_KEYS[(Math.random() * FACTION_KEYS.length) | 0]);
 
 // ---------------------------------------------------------------------------
 // A room: seats (index 0 is the leader, who picks the battle and map), slots, and a battle once started.
@@ -291,7 +291,7 @@ function setMode(R, mode, f) {
   R.slots = [];
   for (let i = 0; i < n; i++) {
     const ally = i % 2, ai = !!B.coop && ally === 1;
-    R.slots.push({ ally, faction: old[i] && mode !== '1v1' ? faction(old[i].faction, mode) : ally ? (mode === '1v1' ? across(f, old[i] && old[i].faction) : other(f)) : f, ai });
+    R.slots.push({ ally, faction: old[i] && mode !== '1v1' ? faction(old[i].faction, mode) : ally ? (mode === '1v1' && old[i] && R.mode === '1v1' && R.seats.length > 1 ? faction(old[i].faction) : other(f)) : f, ai });   // (1 v 1: the other side starts on the other faction, then keeps what its player picks)
   }
   R.mode = mode;
   // Seat the players again, in the order they came.
@@ -332,7 +332,7 @@ function lobbyMsg(R, me) {
     slots: R.slots.map((x, i) => ({ ally: x.ally, faction: x.faction, ai: x.ai, mate: !!x.mate, name: by(i) ? by(i).name : null, had: x.had || null, prog: by(i) && by(i).prog !== undefined ? by(i).prog : null })),
     mine: me && !me.spec ? me.slot : null, players: R.seats.length, ready: ready(R),
     spec: !!(me && me.spec), specs: R.specs.map((x) => x.name), specMax: SPEC_MAX,
-    resume: R.resume ? { id: R.resume.id, t: R.resume.t } : null, rebels: true };
+    resume: R.resume ? { id: R.resume.id, t: R.resume.t } : null, rebels: true, random: true };
 }
 function sendLobby(R) { for (const s of R.seats.concat(R.specs)) send(s.ws, lobbyMsg(R, s)); }
 function removeSpec(R, s) { R.specs = R.specs.filter((x) => x !== s); try { s.ws && s.ws.close(); } catch (_) {} s.ws = null; if (R.phase === 'lobby') sendLobby(R); }
@@ -345,7 +345,7 @@ function start(R) {
   const seat = (i) => R.seats.find((x) => x.slot === i);
   const name = (i) => { const s = seat(i); return s ? s.name : null; };
   // human: a player's side the computer plays this time (they could not come); it stays theirs in the save.
-  const sides = R.slots.map((x, i) => ({ faction: x.faction, ally: x.ally, ai: x.ai, mate: !!x.mate, name: name(i) || (x.ai && x.had) || null,
+  const sides = R.slots.map((x, i) => ({ faction: resolveFaction(x.faction), ally: x.ally, ai: x.ai, mate: !!x.mate, name: name(i) || (x.ai && x.had) || null,
     human: !!(rs && x.ai && x.human), pids: (seat(i) && seat(i).pids.length ? seat(i).pids : x.pids) || [] }));
   const diff = BATTLES[R.mode].coop ? R.diff : 'normal';
   if (rs) {
@@ -821,7 +821,7 @@ function onMessage(ws, m, st) {
   }
   if (m.k === 'lobby' && lead && lobby) {
     // (1 v 1, as phone to phone: side 0's faction and the map)
-    R.slots[0].faction = faction(m.faction, R.mode); R.slots[1].faction = R.mode === '1v1' ? across(R.slots[0].faction, R.slots[1].faction) : other(R.slots[0].faction);
+    R.slots[0].faction = faction(m.faction, R.mode); if (R.mode !== '1v1') R.slots[1].faction = other(R.slots[0].faction);
     for (let i = 2; i < R.slots.length; i++) R.slots[i].faction = R.slots[i % 2].faction;
     const map = R.ctx.get('validMap')(m.map);
     if (fits(R, R.mode, map)) R.map = map;
@@ -837,7 +837,6 @@ function onMessage(ws, m, st) {
     const i = +m.slot, x = R.slots[i];
     if (x && (s.slot === i || (lead && x.ai))) {
       x.faction = faction(m.faction, R.mode);
-      if (R.mode === '1v1') R.slots[1 - i].faction = across(x.faction, R.slots[1 - i].faction);
       sendLobby(R);
     }
   } else if (m.k === 'prog' && lobby) {

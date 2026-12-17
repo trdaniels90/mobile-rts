@@ -321,5 +321,5 @@ const SaveGame = (() => {
     return Promise.all([localClear(slot), cloudGone(slot)]);
   }
 
-  return { save, load, info, list, clear, remove, wipeCloud, freeze, thaw, adopt, get synced() { return CANZ && Account.signedIn; }, get canSync() { return CANZ; } };
+  return { save, load, info, list, clear, remove, wipeCloud, freeze, thaw, adopt, revive, get synced() { return CANZ && Account.signedIn; }, get canSync() { return CANZ; } };
 })();

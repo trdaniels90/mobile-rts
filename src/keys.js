@@ -30,7 +30,7 @@ const Keys = (() => {
     { id: 'panRight', name: 'Scroll right', group: 'Camera', keys: ['d', 'ArrowRight'] },
     { id: 'home', name: 'Centre on home', group: 'Camera', keys: ['h'] },
     { id: 'alert', name: 'Jump to attack alert (again: the next one)', group: 'Camera', keys: ['j'], isNew: true,
-      tip: 'Goes to the latest attack on your base or forces; press again to go round the others still going on. The alert lines at the top and the pings on the radar can be clicked too.' },
+      tip: 'Goes to the latest attack on your base or forces; press again to go round the others still going on. The attack pings on the radar can be clicked too.' },
     { id: 'speed', name: 'Scroll speed (Slow, Normal, Fast)', group: 'Camera', keys: ['F6'] },
     { id: 'stop', name: 'Stop', group: 'Orders', keys: ['x'], isNew: true },
     { id: 'guard', name: 'Guard', group: 'Orders', keys: ['g'], isNew: true },
@@ -213,7 +213,7 @@ const Keys = (() => {
       + [['Select', 'Left click a unit, or drag a box'], ...((() => { try { return localStorage.getItem('rh-mouse') === 'legacy'; } catch (_) { return false; } })()
         ? [['Order (legacy mouse)', 'Left click the ground or a target (the pointer shows the order)'], ['Deselect', 'Right click']]
         : [['Order', 'Right click: the ground to move, an enemy to attack, or a transport, building, ore field or depot for its own action (the pointer shows the order)'], ['Deselect', 'Left click empty ground, or Esc'], ['Call off a waiting command', 'Right click, or Esc']]),
-        ['Add to selection', 'Shift + click or drag'], ['Go to an attack', 'Click its line at the top, its arrow at the edge or its ping on the radar'], ['Mouse scheme', 'Options: Mouse (modern or legacy)'],
+        ['Add to selection', 'Shift + click or drag'], ['Go to an attack', 'Click its ping on the radar'], ['Mouse scheme', 'Options: Mouse (modern or legacy)'],
         ['Smart Area Attack', 'Drag with the right button over enemies'], ['Cancel production', 'Right click the build icon'], ['Primary building', 'Double click'], ['Scroll', 'Hold the middle button and drag; rest the pointer at the edge'],
         ['Radar', 'Click or drag on the radar'], ['Zoom', 'Mouse wheel (towards the pointer)'], ['Map ping (team games)', 'Alt + click'], ['Chat', 'Enter (Shift + Enter: everyone)']]
         .map(([a, b]) => `<tr><td>${a}</td><td colspan="2">${b}</td></tr>`).join('') + '</table>';

@@ -8,7 +8,7 @@ const root = process.argv[2];
 const want = process.argv.slice(3);
 const on = (k) => !want.length || want.includes(k);
 const headless = require(root + '/server/headless.js');
-const ctx = headless.load(), run = (s) => vm.runInContext(s, ctx);
+const ctx = headless.load(), run = (s) => vm.runInContext(s, ctx); run('PT_ON = true');   // (the playtest record is private since 2026-12-15: switched on for this test)
 let fails = 0;
 const ok = (c, msg) => { console.log((c ? 'ok   ' : 'FAIL ') + msg); if (!c) fails++; };
 const M = (name, v) => console.log('M ' + name + ' ' + JSON.stringify(v));

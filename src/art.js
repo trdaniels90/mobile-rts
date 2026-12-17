@@ -6,7 +6,7 @@ const WARN_LINE = { on: typeof location !== 'undefined' && /[?&]warnline=1\b/.te
 
 // The last frame's drawing time by part (ms) and how many trees, units and effects it drew: set by ui.js draw, read by
 // the match report (report.js noteFrame) for each minute's average and its slowest drawing frame.
-const drawParts = { gnd: 0, tsh: 0, crag: 0, list: 0, tree: 0, bld: 0, unit: 0, misc: 0, edge: 0, fx: 0, air: 0, gpu: 0, bars: 0, blit: 0, night: 0, wthr: 0, nTree: 0, nUnit: 0, nFx: 0, nBld: 0 };
+const drawParts = { gnd: 0, tsh: 0, crag: 0, list: 0, sort: 0, tree: 0, bld: 0, unit: 0, misc: 0, edge: 0, fx: 0, air: 0, gpu: 0, bars: 0, blit: 0, night: 0, wthr: 0, gRes: 0, gFill: 0, gCall: 0, gLit: 0, nTree: 0, nUnit: 0, nFx: 0, nBld: 0 };
 function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 // Rendered pictures (voxel.js renderVox) are kept in ordinary memory, not on the graphics chip (willReadFrequently, chosen at
 // a canvas's first getContext): a graphics driver reset wipes the canvases Chrome keeps on the GPU (owner, 2026-12-02: York's
@@ -2013,8 +2013,8 @@ function drawRagBody(g, fx) {
 }
 // A pool of blood spreading from under the chest: a few overlapping blots, darker at the edge,
 // with a glint of wet highlight. k runs from 0 (just started) to 1 (full size).
-function drawPool(g, fx, k) {
-  const P = fx.P, pl = fx.pool, r = rng(pl.seed), s = pl.r * (1 - (1 - k) * (1 - k));
+function drawPool(g, fx, k, sq) {   // (sq: the size given, to a quarter of a pixel: drawEffect 'ragdoll', GLR.opt.bpool)
+  const P = fx.P, pl = fx.pool, r = rng(pl.seed), s = sq !== undefined ? sq : pl.r * (1 - (1 - k) * (1 - k));
   if (s < 0.6) return;
   // Centred under the chest but running out to one side, as blood pools away from a body.
   const cx = (P[3] + P[6]) / 2 * 0.6 + P[6] * 0.4 + Math.cos(pl.a) * s * 0.75, cy = (P[4] + P[7]) / 2 * 0.6 + P[7] * 0.4 + Math.sin(pl.a) * s * 0.55;
@@ -2032,6 +2032,40 @@ function drawPool(g, fx, k) {
 function pxLine(g, x0, y0, x1, y1, w, col) {
   g.fillStyle = col;
   const rs = FRAME_ART, n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * rs));
+  // (round 6, 2026-12-16, GLR.opt.pxl: a body's limbs were about 150 quads each, a quarter of a big battle's frame. Lying on
+  // the ground's plane, squares in a row or a column that touch are drawn as the one rectangle they cover, the same pixels.
+  // Only when nothing shows through where they overlap: an opaque colour at full alpha)
+  const merge = g.globalAlpha === 1 && col.length === 7 && col[0] === '#' && typeof GLR === 'object' && GLR.opt && GLR.opt.pxl !== false;
+  if (merge && g.upright && !g._px && GLR.recOn && GLR.recOn(g)) {
+    // Standing up (g.upright: each square drawn unscaled at the screen spot its middle projects to; bodies, as effects are): the
+    // squares no longer line up in rows, so the shape they sweep from the first to the last is filled as one polygon instead,
+    // the hull of the two end squares (2 quads, not one a half pixel). The same outline but for the half-pixel steps along a
+    // slanted limb, which the HD frame was meant to smooth anyway.
+    const m = g.getTransform(), h = w / 2, ax = artRound(x0 - h) + h, ay = artRound(y0 - h) + h, bx = artRound(x1 - h) + h, by = artRound(y1 - h) + h;
+    const AX = m.a * ax + m.c * ay + m.e, AY = m.b * ax + m.d * ay + m.f, BX = m.a * bx + m.c * by + m.e, BY = m.b * bx + m.d * by + m.f;
+    const pts = [[AX - h, AY - h], [AX + h, AY - h], [AX + h, AY + h], [AX - h, AY + h], [BX - h, BY - h], [BX + h, BY - h], [BX + h, BY + h], [BX - h, BY + h]];
+    pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], hi = [];
+    for (const p of pts) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (hi.length > 1 && cr(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
+    const H = lo.slice(0, -1).concat(hi.slice(0, -1));
+    g.upright = false; g.setTransform(1, 0, 0, 1, 0, 0);
+    g.beginPath(); g.moveTo(H[0][0], H[0][1]); for (let i = 1; i < H.length; i++) g.lineTo(H[i][0], H[i][1]); g.closePath(); g.fill();
+    g.setTransform(m); g.upright = true;
+    return;
+  }
+  if (merge && !g.upright) {
+    let ax = 0, ay = 0, bx = 0, by = 0;
+    for (let k = 0; k <= n; k++) {
+      const x = x0 + (x1 - x0) * k / n, y = y0 + (y1 - y0) * k / n, sx = artRound(x - w / 2), sy = artRound(y - w / 2);
+      if (k && sy === ay && sy + w === by && sx <= bx && sx + w >= ax) { if (sx < ax) ax = sx; if (sx + w > bx) bx = sx + w; continue; }
+      if (k && sx === ax && sx + w === bx && sy <= by && sy + w >= ay) { if (sy < ay) ay = sy; if (sy + w > by) by = sy + w; continue; }
+      if (k) g.fillRect(ax, ay, bx - ax, by - ay);
+      ax = sx; ay = sy; bx = sx + w; by = sy + w;
+    }
+    g.fillRect(ax, ay, bx - ax, by - ay);
+    return;
+  }
   for (let k = 0; k <= n; k++) {
     const x = x0 + (x1 - x0) * k / n, y = y0 + (y1 - y0) * k / n;
     g.fillRect(artRound(x - w / 2), artRound(y - w / 2), w, w);
@@ -2225,6 +2259,9 @@ function drawTree(g, e) {
   // A shear on the screen about the tree's foot: the top moves, the foot stays. Drawn with the canvas's own drawImage,
   // so the shear is kept (uprightCtx would set it aside).
   const fx = Math.round(tf.a * tr.x + tf.c * tr.y + tf.e), fy = Math.round(tf.b * tr.x + tf.d * tr.y + tf.f - gLift(tr.x, tr.y));   // (on the raised ground: look.js)
+  // A standing tree in the WebGL list: its sheared quad straight in (gl.js _shear), the transform untouched.
+  if (p === 0 && g._shear && g.globalAlpha === 1 && g._shear(tr.s.img, c, fy, fx + Math.round(tr.s.ox), fy + Math.round(tr.s.oy))) return;
+  if (p === 1 && g._shear && g.globalAlpha === 1 && g._shear(tr.burnt.img, c, fy, fx + Math.round(tr.burnt.ox), fy + Math.round(tr.burnt.oy))) return;   // (burnt: its burnt picture alone, alpha 1)
   const draw = (img, ox, oy, dy) => (g._rawDraw || CanvasRenderingContext2D.prototype.drawImage).call(g, img, fx + Math.round(ox), fy + Math.round(oy) + (dy || 0));   // (_rawDraw: gl.js's recorder)
   // (No save() / restore(): thousands of trees show zoomed out on a big screen. What is changed is put back below.)
   g.setTransform(1, 0, c, 1, -c * fy, 0);
@@ -2877,6 +2914,91 @@ const GROUND_ROOMY = typeof navigator !== 'undefined' && (navigator.deviceMemory
   (navigator.deviceMemory === undefined && !(navigator.maxTouchPoints > 0) && !/iPhone|iPad|iPod|Android/.test(navigator.userAgent) && (navigator.hardwareConcurrency || 0) >= 4));
 // A tile that comes in on screen fades in over its stand-in for this long (ms), rather than popping in.
 const GROUND_FADE = 250;
+
+// The voxel models kept for making pictures (models.js modelCache) are capped (2026-12-16). Every structure, house, damage
+// stage and collapse step had its model (often 1-2 MB with its surface, voxel.js surfaceOf) kept for the whole session,
+// also across battles: on an emulated iPhone, Berlin 3 v 3 with all three factions, the cache was 104 MB at 8 minutes and
+// 371 MB at 24 (1,288 models, most of the JS heap), and a tester's iPhone 17 Pro Max died again and again late in that
+// battle. Past MODEL_CAP the models used longest ago go (least recently asked for a picture first), down to 3/4 of it; a
+// small stand-in keeps the few numbers read straight from the cache (height, chimney, fountain, part centre), and a model
+// gone is built again when a picture needs it. Wrapped here, not in models.js: the baked sprites' check hashes models.js.
+// Phones at 48 MB, computers at 300 MB (owner, 2026-12-17: first phones only, then "Turn on PC limits" once the rebuilds measured free of hitches).
+// Computers too since 2026-12-17 (owner: "Turn on PC limits"), at 300 MB: a 45-minute Berlin 3 v 3 with HD went 785 -> 499 MB
+// of heap, 137 rebuilds from minute 21 on, none over a frame (0.2 s in all); nothing on screen changes (phone-memory.js BUILDT=1).
+const MODEL_CAP = (() => {   // (?modelcap=<MB> in the address: another cap for one load, 0 none, for measuring)
+  const q = typeof location !== 'undefined' && /[?&]modelcap=(\d+)/.exec(location.search);
+  return q ? (+q[1] ? +q[1] * 1048576 : Infinity) : (GROUND_ROOMY ? 300 : 48) * 1048576;
+})();
+const modelStats = { trims: 0, dropped: 0, rebuilt: 0, bytes: 0 };
+const MODEL_MADE = typeof WeakSet === 'function' ? new WeakSet() : null;   // (models the cap looks after: gl.js holds only these weakly)
+(() => {
+  if (MODEL_CAP === Infinity || typeof model !== 'function' || typeof modelCache === 'undefined') return;
+  const orig = model, BIG = { col: 1, mat: 1, surf: 1 };
+  const size = (m) => (m && m.col ? m.col.byteLength + (m.mat ? m.mat.byteLength : 0) + (m.surf && m.surf.n ? m.surf.n * 100 : 0) : 0);
+  const stub = (m) => { const o = { stub: true }; for (const k in m) if (!BIG[k] && typeof m[k] !== 'function' && !ArrayBuffer.isView(m[k])) o[k] = m[k]; return o; };
+  let n = 0;
+  function trim() {
+    let tot = 0;
+    for (const m of modelCache.values()) tot += size(m);
+    modelStats.bytes = tot;
+    if (tot <= MODEL_CAP) return;
+    modelStats.trims++;
+    for (const [k, m] of modelCache) {
+      if (tot <= MODEL_CAP * 0.75) break;
+      const sz = size(m);
+      if (!sz) continue;
+      modelCache.set(k, stub(m)); tot -= sz; modelStats.dropped++;
+    }
+    modelStats.bytes = tot;
+  }
+  model = function (key, build) {
+    const had = modelCache.get(key);
+    if (had && !had.stub) { modelCache.delete(key); modelCache.set(key, had); return had; }   // (used: to the back of the line)
+    if (had) { modelCache.delete(key); modelStats.rebuilt++; }
+    const m = orig(key, build);
+    if (MODEL_MADE && m && typeof m === 'object') MODEL_MADE.add(m);
+    if (++n % 16 === 0) trim();
+    return m;
+  };
+  window.trimModels = trim;
+})();
+// The pieces structures break into (models.js pieceSets: one set per type, colours and damage stage, a dozen or more
+// piece models with their surfaces) were kept for good too: after the model cap, the rest of the growth on a phone (Berlin
+// 3 v 3, emulated iPhone: +140 MB of the heap's +147 MB from minute 12 to 30). Phones (24 MB) and, since 2026-12-17, computers (96 MB): past
+// PIECE_CAP, sets nobody has asked for in PIECE_IDLE ms go, least lately asked for first. A falling structure and a damaged
+// one in view ask for theirs every frame, so a set in use is never dropped; one needed again is made again in the
+// background (drawFall: the structure shudders until its pieces are ready, as for one destroyed unhurt).
+const PIECE_CAP = MODEL_CAP === Infinity ? Infinity : (GROUND_ROOMY ? 96 : 24) * 1048576, PIECE_IDLE = 30000;   // (computers 96 MB since 2026-12-17; built in the background, so never a hitch)
+const pieceStats = { trims: 0, dropped: 0, bytes: 0 };
+(() => {
+  if (PIECE_CAP === Infinity || typeof pieceSet !== 'function' || typeof pieceSets === 'undefined') return;
+  const orig = pieceSet, used = new Map();
+  const msz = (m) => (m && m.col ? m.col.byteLength + (m.mat ? m.mat.byteLength : 0) + (m.surf && m.surf.n ? m.surf.n * 100 : 0) : 0);
+  const size = (set) => { let t = msz(set.base); for (const p of set.parts || []) t += msz(p.m); return t; };
+  let n = 0;
+  function trim() {
+    let tot = 0;
+    const ready = [];
+    for (const [k, set] of pieceSets) { const sz = size(set); tot += sz; if (set.ready) ready.push([k, sz, used.get(k) || 0]); }
+    pieceStats.bytes = tot;
+    if (tot <= PIECE_CAP) return;
+    pieceStats.trims++;
+    const now = performance.now();
+    ready.sort((a, b) => a[2] - b[2]);
+    for (const [k, sz, t] of ready) {
+      if (tot <= PIECE_CAP * 0.75 || now - t < PIECE_IDLE) break;
+      pieceSets.delete(k); used.delete(k); tot -= sz; pieceStats.dropped++;
+    }
+    pieceStats.bytes = tot;
+  }
+  pieceSet = function (...a) {
+    const set = orig.apply(this, a);
+    if (set) used.set(set.key, performance.now());
+    if (++n % 240 === 0) trim();
+    return set;
+  };
+  window.trimPieces = trim;
+})();
 function makeGround(painter, legacy, baked) {
   const T = GROUND_TILE, n = Math.ceil(WORLD / T), STRIP = 32;
   const tiles = new Map();            // tile number -> { g: canvas, d: canvas or null, used }, painted
@@ -3510,9 +3632,16 @@ function drawBridges(g, x0, y0, x1, y1) {
   g.upright = false;
   const quad = (pts, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.closePath(); g.fill(); };
   try {
+    // (each bridge the same every frame while its spans stand: gl.js R.keep puts in the same quads again)
+    const spans = (G.spans || []).map((s) => (s.alive ? 1 : 0)).join('');
     for (const b of G.bridges) {
       const B = bridgeOf(b);
       if (!B.pic || B.x1 < x0 || B.x0 > x1 || B.y1 < y0 || B.y0 > y1) continue;
+      if (typeof GLR === 'object' && GLR.keep) GLR.keep(g, B, spans + ':' + (B.pic._kid || (B.pic._kid = ++bridgeKid)), () => oneBridge(b, B)); else oneBridge(b, B);
+    }
+  } finally { g.upright = up; }
+  function oneBridge(b, B) {
+    {
       const at = (t, v, h) => [b.a.x + B.ux * t - B.uy * v + LV[0] * h, b.a.y + B.uy * t + B.ux * v + LV[1] * h];
       const standing = (t) => { const p = at(t, 0, 0), c = cellOfPos(Math.max(0, Math.min(WORLD - 1, p[0])), Math.max(0, Math.min(WORLD - 1, p[1]))); return G.terr[c] !== 4; };   // (not over a span that is down)
       const hw = B.bw / 2;
@@ -3556,8 +3685,9 @@ function drawBridges(g, x0, y0, x1, y1) {
         g.setTransform(m);
       }
     }
-  } finally { g.upright = up; }
+  }
 }
+let bridgeKid = 0;
 // Whether a ship is under a bridge now (a deck cell within its length, and the deck's height, of it). ui.js draw takes such a ship
 // out of the sorted list and draws it with the ground, then the raised bridges over it (drawBridges), then everything else as
 // usual, so a tank on the bridge still stands on top.
@@ -4902,10 +5032,12 @@ function drawEffect(g, fx) {
       const f = flameFrames[(Math.floor(fx.t * 12 + (fx.x | 0)) % 4 + 4) % 4], sc = fx.s || 1;   // (x can be below 0 once lifted up the screen)
       g.globalAlpha = Math.min(1, (1 - k) * 3);
       if (sc > 1.3) {   // a big blaze lights up what is around it
-        g.globalCompositeOperation = 'lighter';
-        g.fillStyle = `rgba(255,120,30,${0.12 * Math.min(1, (1 - k) * 3)})`;
-        g.beginPath(); g.arc(...liftPt(fx.x, fx.y, 4 * sc), 6 * sc, 0, 7); g.fill();
-        g.globalCompositeOperation = 'source-over';
+        // (its fading in the alpha, not the colour: the same shape every frame, which gl.js R.keep puts in again; 0.12 * m as before)
+        const m = Math.min(1, (1 - k) * 3), ga = g.globalAlpha;
+        g.globalCompositeOperation = 'lighter'; g.globalAlpha = ga * m;
+        const glow = () => { g.fillStyle = 'rgba(255,120,30,0.12)'; g.beginPath(); g.arc(...liftPt(fx.x, fx.y, 4 * sc), 6 * sc, 0, 7); g.fill(); };
+        if (typeof GLR === 'object' && GLR.keep) GLR.keep(g, fx, fx.x + ',' + fx.y + ',' + sc, glow); else glow();
+        g.globalCompositeOperation = 'source-over'; g.globalAlpha = ga;
       }
       // The flame's foot on its spot: placed by its middle (art.js uprightCtx), half its height up the screen.
       const w = sc === 1 ? f.width : Math.round(7 * sc * (1 - k * 0.4)), h = sc === 1 ? f.height : Math.round(12 * sc * (1 - k * 0.5)), foot = sc === 1 ? 11 - f.height : -1;
@@ -4969,9 +5101,21 @@ function drawEffect(g, fx) {
       }
       const z = fx.P[8], ga = g.globalAlpha;
       if (fx.sink) g.globalAlpha = ga * Math.max(0, Math.min(1, (fx.life - fx.t) / AM_SINK));   // (aftermath.js: fading away)
-      if (fx.pool) drawPool(g, fx, Math.min(1, fx.pool.t / fx.pool.dur));
-      else { g.fillStyle = `rgba(0,0,0,${0.3 / (1 + z / 20)})`; g.beginPath(); g.ellipse(fx.P[6], fx.P[7] + 1, 6, 2.5, 0, 0, 7); g.fill(); }
-      drawRagBody(g, fx);
+      const body = () => {
+        if (fx.pool) drawPool(g, fx, Math.min(1, fx.pool.t / fx.pool.dur));
+        else { g.fillStyle = `rgba(0,0,0,${0.3 / (1 + z / 20)})`; g.beginPath(); g.ellipse(fx.P[6], fx.P[7] + 1, 6, 2.5, 0, 0, 7); g.fill(); }
+        drawRagBody(g, fx);
+      };
+      // Lying still (its pool spread, or fading away: world.js updateRagdoll no longer moves it): gl.js R.keep puts in the same
+      // quads again, faded by globalAlpha.
+      if ((fx.sink || (fx.pool && fx.pool.t >= fx.pool.dur)) && typeof GLR === 'object' && GLR.keep) GLR.keep(g, fx, fx.pool ? 'p' : 'n', body);
+      else if (fx.pool && typeof GLR === 'object' && GLR.keep && GLR.opt && GLR.opt.bpool) {
+        // (round 6, GLR.opt.bpool: the body lies still while its pool spreads: the body kept, and the pool kept too while its
+        // size stays the same to a quarter of a pixel, so its 12 ellipses are recorded again only as it grows by that)
+        const k = Math.min(1, fx.pool.t / fx.pool.dur), q = Math.round(fx.pool.r * (1 - (1 - k) * (1 - k)) * 4);
+        GLR.keep(g, fx.pool, q, () => drawPool(g, fx, k, q / 4));
+        GLR.keep(g, fx, 'b', () => drawRagBody(g, fx));
+      } else body();
       g.globalAlpha = ga;
       break;
     }
@@ -5079,6 +5223,9 @@ function drawEffect(g, fx) {
       // lean), so it shows round when side-on and thin when edge-on; a lighter hub and one bolt that turns as it rolls.
       const fade = Math.min(1, (fx.life - fx.t) / 2), R = fx.r, hgt = fx.z / VK;
       g.globalAlpha = fade;
+      const fl = fx.burn > 0 && Math.random() < 0.5;
+      // (lying flat and not burning, it no longer changes but for its fade: gl.js R.keep puts in the same quads again)
+      const wheelBody = () => {
       const [shx, shy] = fromView(hgt * SHADOW_DX, hgt * SHADOW_DY * VIEW.F);
       g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(fx.x + shx, fx.y + shy + 0.5, R * 0.9, R * 0.5, 0, 0, 7); g.fill();
       const ch = Math.cos(fx.hd), sh = Math.sin(fx.hd), cl = Math.cos(fx.lean), sl = Math.sin(fx.lean);
@@ -5094,7 +5241,6 @@ function drawEffect(g, fx) {
         }
         g.fill();
       };
-      const fl = fx.burn > 0 && Math.random() < 0.5;
       disc(R + 0.5, '#121210');                                       // dark outline, so it reads against the ground
       disc(R, fx.burn > 0 ? '#24221f' : '#3a3833');
       const on = (rr, q) => { const c = Math.cos(q) * rr, s2 = Math.sin(q) * rr; return liftPt(fx.x + ux * c + vx * s2, fx.y + uy * c + vy * s2, fx.z + vz * s2); };
@@ -5110,6 +5256,8 @@ function drawEffect(g, fx) {
         const [bx, by] = on(R * 0.3, fx.roll);
         g.fillStyle = '#9a9a90'; g.fillRect(Math.round(bx), Math.round(by), 1, 1);
       }
+      };
+      if (fx.flat && !(fx.burn > 0) && typeof GLR === 'object' && GLR.keep) GLR.keep(g, fx, 'flat', wheelBody); else wheelBody();
       if (fl) { const [fx2, fy2] = liftPt(fx.x, fx.y, fx.z + R); g.fillStyle = Math.random() < 0.5 ? 'rgba(255,170,60,0.85)' : 'rgba(255,110,30,0.85)'; g.fillRect(Math.round(fx2 - 1), Math.round(fy2 - 1), 2, 2); }
       g.globalAlpha = 1;
       break;
@@ -5213,7 +5361,7 @@ function drawEffect(g, fx) {
       }
       if (left > 0) {
         // (upright on the screen, whatever the view's turn and tilt: drawn at the aim point's place on the screen, at the view's scale)
-        const txt = String(Math.ceil(left)), m = g.getTransform(), pt = m.transformPoint(new DOMPoint(fx.x, fx.y)), k = Math.hypot(m.a, m.b) || 1;
+        const txt = String(Math.ceil(left)), m = g.getTransform(), pt = { x: m.a * fx.x + m.c * fx.y + m.e, y: m.b * fx.x + m.d * fx.y + m.f }, k = Math.hypot(m.a, m.b) || 1;
         g.setTransform(k, 0, 0, k, pt.x, pt.y - (threat ? 18 * k : 0));
         g.font = 'bold 15px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
         const w = Math.max(22, g.measureText(txt).width + 12);

@@ -1345,9 +1345,9 @@ function aiRebuild(team, c) {
 // they can reach from the water. No Transports.
 const NAVAL_BODY = 300, NAVAL_REACH = 32, NAVAL_FOE = 14, NAVAL_ISLE = 40, NAVAL_CREEP = 4, NAVAL_SAIL = 3;
 // Which piece of land each cell is on (0: water): kept per battle off G (not saved), for telling islands apart.
-let landmassOf = null;
+const landmassOf = new WeakMap();   // (per battle, weakly: holding G kept the old battle after a continue, 2026-12-17)
 function aiLandmass() {
-  if (landmassOf && landmassOf.G === G && landmassOf.n === NCELLS) return landmassOf.a;
+  { const had = landmassOf.get(G); if (had && had.n === NCELLS) return had.a; }
   const a = new Int16Array(NCELLS);
   let id = 0;
   for (let c0 = 0; c0 < NCELLS; c0++) {
@@ -1361,7 +1361,7 @@ function aiLandmass() {
       if (!a[n] && G.terr[n] !== 4) { a[n] = id; q.push(n); }
     }
   }
-  landmassOf = { G, n: NCELLS, a };
+  landmassOf.set(G, { n: NCELLS, a });
   return a;
 }
 const shipYardOf = (team) => (team.faction === 'allies' ? 'navyard' : 'subpen');

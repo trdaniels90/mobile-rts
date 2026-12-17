@@ -1,13 +1,12 @@
 // Attack alerts in the browser (Playwright), on a computer layout (1400 x 800), with the game's own sound recorded:
 //   node tools/sim/alerts-ui.js <repo> [out.mp4] [query]
 // A skirmish on the default map with a Radar Dome; the camera kept away from the fighting. In order:
-//  1. Enemy tanks shell the base: "Base under attack" (voice log), a line at the top, a ping on the radar.
+//  1. Enemy tanks shell the base: "Base under attack" (voice log) and a ping on the radar; no text on the screen (owner).
 //  2. Two seconds later our army is attacked across the map: "Forces under attack" after the gap, never over the other.
 //  3. Units selected, then J three times: newest attack, the other, round again; the selection and its orders unchanged.
-//  4. A click on an alert line and a click on a radar ping each go to that attack.
+//  4. A click on a radar ping goes to that attack.
 //  5. Ten routine units off the line (chimes) and two important ones (announced), during the attacks.
-//  6. The Radar Dome lost: radar offline; a new attack elsewhere still gets its warning, its line and an edge arrow
-//     (the arrow clicked goes there); the radar shows no pings (it shows static).
+//  6. The Radar Dome lost: radar offline; a new attack elsewhere still gets its warning, and J still goes there.
 //  7. The fog: what this side has uncovered is the same before and after all the jumps.
 //  8. No page errors. With out.mp4: the run as a video with its sound (the page's mix, recorded from the game's master bus).
 // Ends PASS or FAIL.
@@ -81,12 +80,12 @@ const waitG = async (sec) => { const t0 = await p.evaluate(() => G.t); await p.w
   await p.evaluate(() => { const m = __T.mid, c = cellCenter(nearestFreeCell(cellOfPos(m.x + 9 * CELL, m.y), 8));
     window.__amb = Array.from({ length: 4 }, (_, i) => { const u = addUnit('htank', G.teams[1 - G.me], c.x + (i % 2) * 30, c.y + Math.floor(i / 2) * 30); u.hp = u.maxHp = u.maxHp * 30; commandAttack([u], G.byId.get(__T.army[0])); return u.id; }); });
   await waitG(7);
-  let r = await p.evaluate(() => ({ v: __voice.filter((x) => x.alert), chips: [...document.querySelectorAll('.al-chip')].filter((c) => !c.hidden).map((c) => c.textContent), inc: Alerts.list.map((i) => i.kind) }));
+  let r = await p.evaluate(() => ({ v: __voice.filter((x) => x.alert), shown: document.querySelectorAll('#alerts, .al-chip, .al-edge').length, inc: Alerts.list.map((i) => i.kind) }));
   const said = r.v.filter((x) => x.started !== false).map((x) => x.msg);
   check(said[0] === 'Base under attack' && said.includes('Forces under attack') && said.length === 2, `warnings: ${JSON.stringify(r.v)}`);
   const vgap = r.v.length >= 2 ? (r.v[1].t - r.v[0].t) / 1000 : 0;
   check(vgap >= 1.6, `the second warning ${vgap.toFixed(1)} s after the first (no overlap: a line lasts 1.3 to 1.6 s)`);
-  check(r.chips.some((c) => /^Base under attack/.test(c)) && r.chips.some((c) => /^Forces under attack/.test(c)), `lines at the top: ${JSON.stringify(r.chips)}`);
+  check(r.shown === 0 && r.inc.includes('base') && r.inc.includes('forces'), `incidents ${r.inc} (pinged on the radar); alert text or arrows on the screen: ${r.shown}`);
   // 5. production during the attacks: routine chimes, important ones announced
   await p.evaluate(async () => { const me = G.teams[G.me]; const g = (s) => new Promise((r) => { const t = G.t + s, f = () => (G.t >= t ? r() : setTimeout(f, 50)); f(); }); for (let i = 0; i < 10; i++) { readyCue(me, 'rifle'); await g(0.4); } readyCue(me, 'mammoth'); await g(4.5); readyCue(me, 'engineer'); });
   await waitG(2);
@@ -103,12 +102,7 @@ const waitG = async (sec) => { const t0 = await p.evaluate(() => G.t); await p.w
   const centred = (j) => Math.abs(j.dx) < 80 && Math.abs(j.dy) < 80;
   check(jumps.length === 3 && jumps[0].id !== jumps[1].id && jumps[2].id === jumps[0].id && jumps.every(centred), `J x3: ${JSON.stringify(jumps)} (newest, the other, round again; each on the screen's centre)`);
   check(ord0 === ord1, 'J leaves the selection and its orders alone');
-  // 4. a click on a line, then on a radar ping
-  await p.evaluate(() => __ps.centerOn(__T.away.x, __T.away.y)); await wait(600);
-  const chip = await p.evaluate(() => { const c = [...document.querySelectorAll('.al-chip')].find((c) => !c.hidden && /^Forces/.test(c.textContent)); const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
-  await p.mouse.click(chip.x, chip.y); await wait(1200);
-  r = await p.evaluate(() => { const inc = Alerts.list.find((i) => i.id === Alerts.selected.id), w = __ps.w2s(inc.x, inc.y), cv = document.getElementById('game'); return { kind: inc.kind, dx: Math.round(w.x - cv.clientWidth / 2), dy: Math.round(w.y - cv.clientHeight / 2) }; });
-  check(r.kind === 'forces' && centred(r), `a click on the Forces line goes there (${JSON.stringify(r)})`);
+  // 4. a click on a radar ping
   await p.evaluate(() => __ps.centerOn(__T.away.x, __T.away.y)); await wait(600);
   const ping = await p.evaluate(() => { const inc = Alerts.list.find((i) => i.kind === 'base'), b = __ps.radarBox(), bs = __ps.radarBS(), [x, y] = __ps.radarPt(inc.x, inc.y); return { x: b.left + x / bs, y: b.top + y / bs, id: inc.id }; });
   await p.mouse.click(ping.x, ping.y); await wait(1200);
@@ -123,15 +117,11 @@ const waitG = async (sec) => { const t0 = await p.evaluate(() => G.t); await p.w
     for (let i = 0; i < 3; i++) { const u = addUnit('rifle', G.teams[1 - G.me], c.x + 7 * CELL, c.y + i * 20); commandAttack([u], ours[0]); } });
   await waitG(7);
   r = await p.evaluate(() => { const v = __voice.filter((x) => x.alert); const third = Alerts.list.filter((i) => i.kind === 'forces').sort((a, b) => b.t0 - a.t0)[0];
-    const edge = [...document.querySelectorAll('.al-edge')].filter((e) => !e.hidden).map((e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
-    return { radarOn: hasRadar(G.teams[G.me]), last: v[v.length - 1], third: third && Math.hypot(third.x - __T.side.x, third.y - __T.side.y) / CELL, edge, n: v.length }; });
-  check(!r.radarOn && r.last && r.last.msg === 'Forces under attack' && r.third < 6 && r.edge.length >= 1, `radar offline: a new attack ${r.third && r.third.toFixed(1)} cells from the third spot still warned (${JSON.stringify(r.last)}), ${r.edge.length} edge arrows`);
-  if (r.edge.length) {
-    const before = await p.evaluate(() => [__ps.cam.x, __ps.cam.y]);
-    await p.mouse.click(r.edge[0].x, r.edge[0].y); await wait(1500);
-    const after = await p.evaluate(() => { const inc = Alerts.list.find((i) => i.id === Alerts.selected.id), w = __ps.w2s(inc.x, inc.y), cv = document.getElementById('game'); return { dx: Math.round(w.x - cv.clientWidth / 2), dy: Math.round(w.y - cv.clientHeight / 2), cam: [__ps.cam.x, __ps.cam.y] }; });
-    check(centred(after) && after.cam[0] !== before[0], `a click on an edge arrow (radar offline) goes there (${JSON.stringify(after)})`);
-  }
+    return { radarOn: hasRadar(G.teams[G.me]), last: v[v.length - 1], third: third && Math.hypot(third.x - __T.side.x, third.y - __T.side.y) / CELL, id: third && third.id }; });
+  check(!r.radarOn && r.last && r.last.msg === 'Forces under attack' && r.third < 6, `radar offline: a new attack ${r.third && r.third.toFixed(1)} cells from the third spot still warned (${JSON.stringify(r.last)})`);
+  await p.keyboard.press('j'); await wait(1200);
+  const j6 = await p.evaluate(() => { const inc = Alerts.list.find((i) => i.id === Alerts.selected.id), w = __ps.w2s(inc.x, inc.y), cv = document.getElementById('game'); return { id: inc.id, dx: Math.round(w.x - cv.clientWidth / 2), dy: Math.round(w.y - cv.clientHeight / 2) }; });
+  check(j6.id === r.id && centred(j6), `radar offline: J goes to the newest attack (${JSON.stringify(j6)})`);
   await p.keyboard.press('j'); await wait(1500);
   // 7. the fog
   r = await p.evaluate(() => ({ fog: G.fog[G.me].reduce((a, v) => a + v, 0) }));

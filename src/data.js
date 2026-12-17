@@ -60,17 +60,17 @@ const VET = {
 // vehicles drive through and flatten it. gate: its own alliance passes, everyone else is stopped. Only ordered fire
 // (Attack ground) hurts them, and units on an Auto Attack that find their way walled off shoot a way through.
 const WALLS = {
-  sandbag:  { id: 1, name: 'Sandbags', cost: 25, hp: 100, factions: ['allies', 'rebels'], req: 'barracks', hard: true },
+  sandbag:  { id: 1, name: 'Sandbags', cost: 25, hp: 100, factions: ['allies'], req: 'barracks', hard: true },
   wire:     { id: 2, name: 'Barbed Wire', cost: 20, hp: 40, factions: ['soviets'], req: 'barracks', wire: true },
-  concrete: { id: 3, name: 'Concrete Wall', cost: 100, hp: 300, factions: ['allies', 'soviets', 'rebels'], req: 'factory', hard: true },
+  concrete: { id: 3, name: 'Concrete Wall', cost: 100, hp: 300, factions: ['allies', 'soviets'], req: 'factory', hard: true },
   // The Gate is three cells bought as one: its middle (id 4 lying west-east, 5 north-south, 7 north-west to south-east,
   // 8 north-east to south-west: a diagonal gate fits a diagonal wall, straight across the iso view) and an end either side (6).
   // The cells share one health and fall together (world.js gateCells). `part` kinds are never bought on their own.
-  gate:     { id: 4, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets', 'rebels'], req: 'factory', gate: true },
-  gateV:    { id: 5, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets', 'rebels'], req: 'factory', gate: true, part: true },
-  gateEnd:  { id: 6, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets', 'rebels'], req: 'factory', gate: true, part: true },
-  gateD:    { id: 7, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets', 'rebels'], req: 'factory', gate: true, part: true },
-  gateA:    { id: 8, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets', 'rebels'], req: 'factory', gate: true, part: true },
+  gate:     { id: 4, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets'], req: 'factory', gate: true },
+  gateV:    { id: 5, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets'], req: 'factory', gate: true, part: true },
+  gateEnd:  { id: 6, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets'], req: 'factory', gate: true, part: true },
+  gateD:    { id: 7, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets'], req: 'factory', gate: true, part: true },
+  gateA:    { id: 8, name: 'Gate', cost: 500, hp: 600, factions: ['allies', 'soviets'], req: 'factory', gate: true, part: true },
 };
 const WALL_BY_ID = [null];
 for (const k in WALLS) { WALLS[k].key = k; WALL_BY_ID[WALLS[k].id] = WALLS[k]; }
@@ -281,7 +281,7 @@ const UNIT_DEFS = {
   // V2 too). Light armour. Vehicle Works + Operations Compound + Service Depot.
   sandstorm: {
     name: 'Sandstorm Launcher', cls: 'veh', cat: 'vehicle', producer: 'factory', req: ['ops', 'depot'], factions: ['rebels'], draw: 'sandstorm', fixed: true, setup: 3, pack: 2, tunnel: 3,
-    cost: 1200, time: 24, hp: 170, armor: 'light', speed: 44, turn: 1.8, sight: 5, r: 11, size: { len: 26, wid: 13, tur: 0, barrel: 14 },
+    cost: 1200, time: 24, hp: 170, armor: 'light', speed: 44, turn: 1.8, sight: 5, r: 11, size: { len: 26, wid: 13, tur: 0, barrel: 14, tz: 13 },   // (tz, 2026-12-15: the launch rail's height; without it the missile's height was NaN, so it was never drawn in flight and its trail lay along the ground)
     weapon: { dmg: 220, rof: 13, range: 380, minRange: 150, wh: 'HE', proj: 'scud', splash: 54, spread: 46, falloff: 0.6, burn: 0.7 },
   },
   // Radar Truck (Rebels): unarmed; while one is alive (above ground) the Rebel side has its minimap. No power, no dome.

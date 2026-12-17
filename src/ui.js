@@ -95,17 +95,12 @@
     alertJT = now;
     centerOn(l[alertStep].x, l[alertStep].y);
   }
-  // ---- Attack alerts on the screen (alerts.js holds the incidents) ----
-  // A short line for each incident going on (at most three, newest first, under the top strip), an arrow at the edge of the
-  // battlefield towards each one off the screen (with the radar offline too: they point at our own things, nothing more),
-  // a ping on the radar (drawRadar) and a ring on the battlefield (drawAlertRings). Lines and arrows are buttons: a click goes
-  // there, as J does. The one just gone to flashes for SEL_FLASH ms.
+  // ---- Attack alerts (alerts.js holds the incidents) ----
+  // Heard and on the radar only (owner, 2026-12-17: "i dont want alert text at the top of the screen just audio and the radar
+  // ping"): no lines or arrows on the battlefield. A ping on the radar (drawRadar) per incident; J or a press on a ping goes
+  // there, and the one gone to flashes for SEL_FLASH ms on the radar and on the battlefield (drawAlertRings).
   const alertsOn = () => !!(G && !G.over && !G.spectate && !G.editing && !(typeof Replay === 'object' && Replay.playing) && G.teams[G.me]);
   const SEL_FLASH = 1600;
-  const alertBox = document.createElement('div');
-  alertBox.id = 'alerts';
-  document.body.appendChild(alertBox);
-  const alertEls = new Map();   // incident id -> { chip, edge }
   function goAlert(inc) {
     Alerts.pick(inc);
     centerOn(inc.x, inc.y);
@@ -115,51 +110,8 @@
     Sound.say(msg, { pri, alert: true });
     return true;
   }
-  const keyHint = () => { const k = Keys.binds('alert').filter(Boolean)[0]; return k ? Keys.label(k) : ''; };
   function alertUi() {
-    const show = alertsOn() && ui.menu.hidden;
     Alerts.tick({ me: G ? G.me : 0, on: alertsOn(), say: alertSay });
-    const list = show ? Alerts.list : [], now = performance.now(), sel = Alerts.selected;
-    // the lines: incidents still under fire, newest first
-    const live = list.filter((i) => Alerts.active(i)).sort((a, b) => b.t0 - a.t0).slice(0, 3);
-    const keep = new Set();
-    let row = 0;
-    for (const inc of list) {
-      let el = alertEls.get(inc.id);
-      if (!el) {
-        const chip = document.createElement('button'); chip.type = 'button'; chip.className = 'al-chip al-' + inc.kind;
-        const edge = document.createElement('button'); edge.type = 'button'; edge.className = 'al-edge al-' + inc.kind; edge.innerHTML = '<i></i>';
-        const go = (e) => { e.preventDefault(); e.stopPropagation(); goAlert(inc); };
-        chip.addEventListener('click', go); edge.addEventListener('click', go);
-        chip.addEventListener('pointerdown', (e) => e.stopPropagation()); edge.addEventListener('pointerdown', (e) => e.stopPropagation());
-        alertBox.append(chip, edge);
-        alertEls.set(inc.id, el = { chip, edge, txt: '' });
-      }
-      keep.add(inc.id);
-      const flash = sel && sel.id === inc.id && now - sel.at < SEL_FLASH;
-      // the line
-      const i = live.indexOf(inc);
-      if (i >= 0) {
-        const k = keyHint(), txt = Alerts.line(inc) + (inc.hits > 1 ? ' ×' + Math.min(inc.hits, 99) : '');
-        if (el.txt !== txt) { el.chip.textContent = txt; el.txt = txt; }
-        el.chip.title = 'Go there' + (k && !isTouch ? ' (or press ' + k + ')' : '');
-        el.chip.style.top = (6 + row++ * 30) + 'px';
-        el.chip.hidden = false;
-      } else el.chip.hidden = true;
-      el.chip.classList.toggle('al-sel', !!flash);
-      // the edge arrow: off the screen, while it is going on or picked
-      const [X, Y] = toView(inc.x, inc.y), sx = (X - cam.x) * cam.z, sy = (Y - cam.y) * cam.z, m = 22;
-      const off = sx < 0 || sy < 0 || sx > W || sy > H;
-      if (off && (Alerts.active(inc) || flash)) {
-        const cx = W / 2, cy = H / 2, dx = sx - cx, dy = sy - cy;
-        const k = Math.min(Math.abs((W / 2 - m) / (dx || 1e-6)), Math.abs((H / 2 - m) / (dy || 1e-6)));
-        el.edge.style.transform = `translate(${Math.round(cx + dx * k)}px, ${Math.round(cy + dy * k)}px) rotate(${Math.atan2(dy, dx)}rad)`;
-        el.edge.title = Alerts.line(inc) + ': go there';
-        el.edge.hidden = false;
-        el.edge.classList.toggle('al-old', !Alerts.active(inc));
-      } else el.edge.hidden = true;
-    }
-    for (const [id, el] of alertEls) if (!keep.has(id)) { el.chip.remove(); el.edge.remove(); alertEls.delete(id); }
   }
   // On the radar (both shapes): pt(x, y) -> radar pixels. Rings spread from each incident going on; a dim dot marks one that
   // has gone quiet (still in J's cycle); the one just gone to gets a bright square.
@@ -185,22 +137,15 @@
       g.restore();
     }
   }
-  // On the battlefield (the view's pixels, proj: world -> view): a red or amber ring under fire, a white one just gone to.
+  // On the battlefield (the view's pixels, proj: world -> view): only a white ring on the incident just gone to (J or a ping).
   function drawAlertRings(v, proj) {
-    if (!alertsOn() || !Alerts.list.length) return;
-    const now = performance.now(), sel = Alerts.selected;
-    for (const inc of Alerts.list) {
-      const flash = sel && sel.id === inc.id && now - sel.at < SEL_FLASH, on = Alerts.active(inc);
-      if (!on && !flash) continue;
-      const [x, y] = proj(inc.x, inc.y), col = flash ? '255,255,255' : inc.kind === 'base' ? '255,70,50' : '255,190,40';
-      const k = ((now - inc.seenAt) / 1200) % 1;
-      v.save();
-      v.lineWidth = flash ? 2.5 : 1.5;
-      v.strokeStyle = `rgba(${col},${flash ? 0.95 : (1 - k) * 0.8})`;
-      const r = flash ? 30 + 6 * Math.sin((now - sel.at) / 120) : 14 + k * 40;
-      v.beginPath(); v.ellipse(x, y, r, r * 0.6, 0, 0, 7); v.stroke();
-      v.restore();
-    }
+    const sel = Alerts.selected, now = performance.now();
+    if (!alertsOn() || !sel || now - sel.at >= SEL_FLASH) return;
+    const inc = Alerts.list.find((i) => i.id === sel.id);
+    if (!inc) return;
+    const [x, y] = proj(inc.x, inc.y), r = 30 + 6 * Math.sin((now - sel.at) / 120);
+    v.save(); v.lineWidth = 2.5; v.strokeStyle = 'rgba(255,255,255,0.95)';
+    v.beginPath(); v.ellipse(x, y, r, r * 0.6, 0, 0, 7); v.stroke(); v.restore();
   }
   hooks.gameOver = (won) => {
     const rp = Replay.finish();   // (the recording, kept for Save replay)
@@ -352,8 +297,10 @@
   }
   const DPR_STEPS = [2, 1.5, 1], PC_STEPS = [3, 1.25, 1], AUTO_WIN = 3000, SLOW_MS = 45, PC_SLOW_MS = 25, AUTO_SLOW = 0.25, AUTO_OK = 0.03, AUTO_UP = 20000;
   let touchScr = false, dprStep = 0, autoG = null, autoT0 = 0, autoN = 0, autoSlow = 0, autoGood = 0, autoUpAt = -1e9, upWait = AUTO_UP, autoPrev = 0;
+  let resHeld = false, resPrev = 0, resLite = false;   // (diag.js frame benchmark: the full resolution held while it measures, __ps.holdRes; the step before it, put back after; and gl.js's own steps, the lighter light and the HD frame's step down, held with the light full)
   function autoRes(now, running) {
     const gap = now - autoPrev; autoPrev = now;
+    if (resHeld) return;
     if (G !== autoG) { autoG = G; upWait = AUTO_UP; autoGood = 0; autoT0 = 0; const f = resFloor(); if (dprStep !== f) { dprStep = f; layout(); } }
     if (!running || document.hidden || gap > 1000) { autoT0 = 0; return; }
     if (!autoT0) { autoT0 = now; autoN = 0; autoSlow = 0; return; }
@@ -386,13 +333,36 @@
     return Math.max(1, Math.round(z * ZDPR)) / ZDPR;
   }
   const wheelStep = (z) => Math.max(1 / ZDPR, z * 0.12);   // one wheel notch
-  function zMin() {
+  function zMinOld() {
     if (isTouch || (G && G.editing)) return Z_MIN_TOUCH;   // (the map editor keeps the full range on a computer too)
     let z = snapIn(Z_MAX, Z_MIN_TOUCH);
     for (let i = 0; i < PC_WHEEL_OUT; i++) z = snapIn(z - wheelStep(z), Z_MIN_TOUCH);
     return z;
   }
-  function snapZ(z) { return snapIn(z, zMin()); }
+  // PC wide view (TEST CANDIDATE, owner 2026-12-15, item 10 of the PC list; docs/NOTES.md "PC wide view"): on a computer with HD
+  // graphics on, the zoom goes out past the old widest (zMinOld: z 2 at DPR 1 and 1.5) to three stops at 15, 25 and 35% farther
+  // (z 1.74, 1.60, 1.48 there), fractional: the HD frame is drawn at up to 4x and scaled to the screen, so no whole-pixel snap is
+  // needed there. A battle starts at the 25% stop. From the old widest in, the zoom and its steps are as before. Options "Wide view"
+  // (rh-wide '0') gives the previous view back. Phones, tablets, the map editor and HD off: unchanged.
+  const WIDE_STOPS = [1 / 1.35, 1 / 1.25, 1 / 1.15], WIDE_START = 1;   // (35, 25, 15% farther; the start: 25%)
+  let wideView = true;
+  try { wideView = localStorage.getItem('rh-wide') !== '0'; } catch (_) {}
+  const wideOn = () => !isTouch && wideView && typeof HD !== 'undefined' && HD.on && !(G && G.editing);
+  function zMin() { const o = zMinOld(); return wideOn() ? o * WIDE_STOPS[0] : o; }
+  function snapZ(z) {
+    if (wideOn()) { const o = zMinOld(); if (z < o - 1e-6) return Math.max(o * WIDE_STOPS[0], z); }   // (below the old widest: as asked, no snap)
+    return snapIn(z, zMin());
+  }
+  // One wheel notch: dir 1 in, -1 out. In the wide range it moves between the stops (and the old widest).
+  function wheelZ(z, dir) {
+    if (!wideOn()) return snapZ(z + dir * wheelStep(z));
+    const o = zMinOld(), stops = WIDE_STOPS.map((k) => o * k).concat([o]), eps = 1e-4;
+    if (dir < 0 && z <= o + eps) { const lower = stops.filter((v) => v < z - eps); return lower.length ? lower[lower.length - 1] : stops[0]; }
+    if (dir > 0 && z < o - eps) return stops.find((v) => v > z + eps);
+    const n = snapZ(z + dir * wheelStep(z));
+    return dir < 0 ? Math.max(o, n) : n;   // (from above the old widest, a notch out stops there first)
+  }
+  const wideStart = () => zMinOld() * WIDE_STOPS[WIDE_START];
   const EDGE_KEEP = 8;
   function clampCam() {
     cam.z = snapZ(cam.z);
@@ -403,7 +373,8 @@
     let [x, y] = fromView(cam.x + vw / 2, cam.y + vh / 2);
     // Keep the middle of the screen a little inside the map (more when zoomed out), so less of the haze past the
     // edge shows; at most EDGE_KEEP cells, so a base by the edge can still be centred.
-    const m = Math.min(EDGE_KEEP * CELL, 0.22 * Math.min(vw, vh / VIEW.F), WORLD / 2);
+    // (Wide view: the cap grows as the view widens past the old widest, so no more of the haze past the edge shows than there.)
+    const m = Math.min(EDGE_KEEP * CELL * (wideOn() ? Math.max(1, zMinOld() / cam.z) : 1), 0.22 * Math.min(vw, vh / VIEW.F), WORLD / 2);
     x = Math.max(m, Math.min(WORLD - m, x)); y = Math.max(m - top, Math.min(WORLD - m, y));
     const [X, Y] = toView(x, y);
     cam.x = X - vw / 2; cam.y = Y - vh / 2;
@@ -645,7 +616,7 @@
       mtctx.fillStyle = terrainMini()[G.terr[i]];
       mtctx.fillRect(cellX(i), cellY(i), 1, 1);
     }
-    ui.sidebar.dataset.faction = faction;
+    ui.sidebar.dataset.faction = (G.teams[G.me] && G.teams[G.me].faction) || faction;   // (the side shown: also right for a start not made from the menu)
     cameoSig = { L: '', R: '', T: '', P: '' }; selSig = ''; lastCredits = null;
     // Auto attack starts off (new units spread out and guard the base): it can only be switched on
     // once an enemy building has been uncovered.
@@ -658,7 +629,7 @@
     layout();
     if (resumed) return;
     const cy = G.entities.find((e) => e.team === G.me && e.type === 'cy') || { x: (G.teams[G.me].start.cx + 0.5) * CELL, y: (G.teams[G.me].start.cy + 0.5) * CELL };   // (the map explorer: no base, its start)
-    cam.z = Math.max(1, Math.min(2.5, Math.round((W / (CELL * 18)) * 4) / 4));
+    cam.z = wideOn() ? wideStart() : Math.max(1, Math.min(2.5, Math.round((W / (CELL * 18)) * 4) / 4));
     centerOn(cy.x + 40, cy.y - 30);
   }
 
@@ -901,6 +872,58 @@
     for (let y = r0; y <= r1; y++) for (let x = c0; x <= c1; x++) if (!G.seen[y * MAP + x]) return false;
     return true;
   };
+  // (round 7, 2026-12-17, GLR.opt.shr: the fog over the raised ground (hud) recorded for WebGL in blocks of SHR_B world px, each
+  // kept (gl.js R.keep) while the explored map (shroudCanvas._ver) and the craters in it (look.js lookDigAt: they change the
+  // ground's planes) stay the same. Each block draws its whole chunks, those past the view too (off the screen); a chunk
+  // that is all explored round about draws nothing, so drawing one more changes no pixel; the fog is one colour, so the order
+  // the chunks overlap in does not matter. Zoomed out it was ~1,100 chunks a frame, each set up and recorded again.)
+  const SHR_B = 384;
+  let shrBlocks = null;
+  const shroudKept = (v, warp, fx0, fy0, fx1, fy1) => {
+    if (!shrBlocks || shrBlocks.g !== G || shrBlocks.f !== hillFits) shrBlocks = { g: G, f: hillFits, m: new Map() };
+    const ver = shroudCanvas._ver || 0, N = HILL_CH, dig = typeof lookDigAt !== 'undefined' ? lookDigAt : null;
+    shroudCanvas._keepOk = true;   // (gl.js keepable: a picture of its own, but kept here only while its _ver is the key)
+    for (let by = Math.floor(fy0 / SHR_B) * SHR_B; by < fy1; by += SHR_B) for (let bx = Math.floor(fx0 / SHR_B) * SHR_B; bx < fx1; bx += SHR_B) {
+      const id = (by / SHR_B) * 64 + bx / SHR_B;
+      let B = shrBlocks.m.get(id);
+      if (!B) shrBlocks.m.set(id, B = { id });
+      // (round 8: the block's own explored cells, with a cell's margin round it (shroudClear and the fog's soft edge reach one
+      // cell out), as its key, not the whole map's _ver: a cell explored anywhere made every block record its fog again, which
+      // in a big battle was most frames. The kept quads still show the fog picture as it is now (gl.js spriteTex follows _ver).)
+      const c0 = Math.max(0, Math.floor(bx / CELL) - 1), c1 = Math.min(MAP, Math.ceil((bx + SHR_B) / CELL) + 1), r0 = Math.max(0, Math.floor(by / CELL) - 1), r1 = Math.min(MAP, Math.ceil((by + SHR_B) / CELL) + 1);
+      let sn = 0, sw = 0;
+      for (let r = r0; r < r1; r++) for (let c = c0, i = r * MAP + c0; c < c1; c++, i++) if (G.seen[i]) { sn++; sw = (sw + i * 2654435761) >>> 0; }
+      GLR.keep(v, B, (GLR.opt.shrm ? sn + ':' + sw : ver) + ',' + ((dig && dig.get(id)) || 0) + (GLR.opt.shrm ? 'm' : ''), () => {
+        if (GLR.opt.shrm) {
+          // (round 8, GLR.opt.shrm: along each row, chunks on the same plane (the same hillFit numbers, so set() gives the same
+          // transform and no overlap lies between them) drawn as one quad of the fog picture: the same mapping, so the same
+          // pixels; a run all explored round about is left out. Flat ground is most of a map: ~1,550 quads a frame to ~300.)
+          for (let cy = by; cy < Math.min(WORLD, by + SHR_B); cy += N) {
+            let run = null;
+            const put = () => { if (run && run.dark) { warp.set({ X0: run.x0, Y0: cy }); v.drawImage(shroudCanvas, run.x0 / CELL, cy / CELL, (run.x1 - run.x0) / CELL, (run.y1 - cy) / CELL, run.x0 - run.l, cy - run.t, run.x1 - run.x0 + run.l + run.r, run.y1 - cy + run.t + run.b); } };
+            for (let cx = bx; cx < Math.min(WORLD, bx + SHR_B); cx += N) {
+              const X1 = Math.min(WORLD, cx + N), Y1 = Math.min(WORLD, cy + N);
+              if (shroudClear(cx, cy, X1, Y1)) { put(); run = null; continue; }   // (explored all round: ends a run, as it draws nothing)
+              const f = warp.fitOf({ X0: cx, Y0: cy }), L = hillLaps(cx, cy, X1, Y1);
+              if (run && f.Lx === run.f.Lx && f.Ly === run.f.Ly && f.F0 === run.f.F0 && L[1] === run.t && L[3] === run.b && !run.r && !L[0] && Y1 === run.y1) { run.x1 = X1; run.r = L[2]; continue; }
+              put();
+              run = { x0: cx, x1: X1, y1: Y1, f, l: L[0], t: L[1], r: L[2], b: L[3], dark: true };
+            }
+            put();
+          }
+          return;
+        }
+        for (let cy = by; cy < Math.min(WORLD, by + SHR_B); cy += N) for (let cx = bx; cx < Math.min(WORLD, bx + SHR_B); cx += N) {
+          const X1 = Math.min(WORLD, cx + N), Y1 = Math.min(WORLD, cy + N);
+          if (shroudClear(cx, cy, X1, Y1)) continue;
+          warp.set({ X0: cx, Y0: cy });
+          const [l, t, r, b] = hillLaps(cx, cy, X1, Y1);
+          v.drawImage(shroudCanvas, cx / CELL, cy / CELL, (X1 - cx) / CELL, (Y1 - cy) / CELL, cx - l, cy - t, X1 - cx + l + r, Y1 - cy + t + b);
+        }
+      });
+    }
+    warp.flat();
+  };
   const houseSeen = (h) => G.seen[idx(h.cx, h.cy)] || G.seen[idx(h.cx + h.w - 1, h.cy + h.h - 1)];
   const visibleToPlayer = (e) => !e.inHouse && (alliedSides(e.team, G.me) || (!camoHidden(e, G.me) && (e.kind === 'bld' ? (G.seen[idx(e.cx, e.cy)] || G.seen[idx(e.cx + e.w - 1, e.cy + e.h - 1)]) : seenAt(e.x, e.y))));
 
@@ -952,6 +975,22 @@ function trimSprites() {
   const old = [...spriteUsed].filter((e) => spriteNow - e[1] > SPRITE_IDLE).sort((a, b) => a[1] - b[1]);
   for (let i = 0; i < old.length && spriteUsed.size > SPRITE_KEEP * 0.8; i++) { spriteCache2.delete(old[i][0]); spriteUsed.delete(old[i][0]); }
 }
+// (round 4: a structure's footing and ramp, look.js drawFoundation, kept as quads while what they are drawn from stays the same:
+// gl.js R.keep. The key: the structure's height, built or not (the ramp shows once built), snow, its place; the owner an object
+// of its own per structure (KEPT is a WeakMap: let go with the structure; a new map is a new G with new structures).)
+const FOUND_OWN = new WeakMap();
+const foundOwner = (e) => { let o = FOUND_OWN.get(e); if (!o) FOUND_OWN.set(e, (o = {})); return o; };
+// The ground's height where the footing and the ramp meet it is in the key too: a crater dug beside a structure (world.js
+// digCrater, G.dig) changes them, and they are drawn again.
+const foundKey = (e) => {
+  if (!LOOK.hills || typeof bldLift !== 'function') return 'flat';
+  const M = FOUND_M, x0 = e.cx * CELL - M, y0 = e.cy * CELL - M, x1 = (e.cx + e.w) * CELL + M, y1 = (e.cy + e.h) * CELL + M;
+  let h = gLift(x0, y0) + 3 * gLift(x1, y0) + 7 * gLift(x1, y1) + 13 * gLift(x0, y1);
+  const r = typeof rampOf === 'function' && rampOf(e);
+  if (r) for (let i = 0; i <= 6; i++) { const y = r.y0 + (r.y1 - r.y0) * i / 6; h += (17 + i) * gLift(r.xa, y) + (29 + i) * gLift(r.xb, y); }
+  return `${bldLift(e)}|${e.buildT >= 1 ? 1 : 0}|${typeof snowy === 'function' && snowy() ? 1 : 0}|${e.cx},${e.cy}|${h.toFixed(2)}`;
+};
+const CASH_PICS = new Map();   // (bounty labels as pictures: hud's cashPic in draw)
 function draw() {
     spriteSpend = 0;   // (models.js: sprites made this frame)
     spriteNow = performance.now();
@@ -1161,7 +1200,7 @@ function draw() {
     for (const fx of G.effects) if ((fx.type === 'husk' || fx.type === 'corpse') && fx.t >= 0 && onScr(fx.x, fx.y)) { if (glRec) GLR.listDepth(viewDepth(fx.x, fx.y) + 10 + craterSink(fx.x, fx.y)); onHill(v, fx.x, fx.y, () => drawEffect(v, fx)); }
     // What fights leave lying for a while (aftermath.js): blood, scraps, weapons, metal and scorch flat on the ground, then
     // wrecks and bodies, on explored ground only, at the ground's height, sorted into the WebGL list like the old husks.
-    amDraw(v, x0 - 40, y0 - 40, x1 + 40, y1 + 40, (x, y) => onScr(x, y, 40, 40, 40), (x, y, dz, fn) => { if (glRec) GLR.listDepth(viewDepth(x, y) + dz + craterSink(x, y)); onHill(v, x, y, fn); });
+    amDraw(v, x0 - 40, y0 - 40, x1 + 40, y1 + 40, (x, y) => onScr(x, y, 40, 40, 40), (x, y, dz, fn) => { if (glRec) GLR.listDepth(viewDepth(x, y) + dz + craterSink(x, y)); onHill(v, x, y, fn); }, glRec ? (x, y, dz) => GLR.listDepth(viewDepth(x, y) + dz + craterSink(x, y)) : null);
     if (glRec) GLR.listDepth(null);
     const treeShows = (x, y) => onScr(x, y, 60, 30, 90);
     if (glRec && typeof groundProps === 'function') groundProps(v, x0, y0, x1, y1, (x, y) => onScr(x, y, 12, 12, 12), cam.z);   // grass, shrubs and stones in 3D (vox3d.js)
@@ -1239,13 +1278,15 @@ function draw() {
         if (viewDepth(p.x, p.y) > viewDepth(nx, ny)) e._key = b._key + 0.01;
       }
     }
+    lap('list');
     depthSort(ground);
+    lap('sort');   // (the depth sort alone: diag.js frame benchmark)
     v.upright = true;   // from here on, pictures, pixels and labels stand upright (art.js uprightCtx)
     lap('list');   // tree shadows, the lists and the sort
     // Each on the raised ground (look.js onHill): a structure or house at the middle of its footprint.
     const hillAt = (e) => (big(e) ? [(e.cx + e.w / 2) * CELL, (e.cy + e.h / 2) * CELL] : [posOf(e).x, posOf(e).y]);
     const drawOne = (e, v) => {   // (v: the view canvas, or gl.js's recorder while WebGL draws the list)
-      if (e.kind === 'bld') { if (!e.def.camo) drawFoundation(v, e); drawStructure(v, e, G.t); lookAlive(v, e); lap('bld'); DP.nBld++; }   // (lookAlive: lookfx.js, living structures)
+      if (e.kind === 'bld') { if (!e.def.camo) { if (glRec && GLR.opt.found) GLR.keep(v, foundOwner(e), foundKey(e), () => drawFoundation(v, e)); else drawFoundation(v, e); } drawStructure(v, e, G.t); lookAlive(v, e); lap('bld'); DP.nBld++; }   // (lookAlive: lookfx.js, living structures)
       else if (e.kind === 'house') { drawHouse(v, e); lap('bld'); DP.nBld++; }
       else if (e.kind === 'fall') { drawFall(v, e.fx); lap('bld'); }
       else if (e.kind === 'prop') { drawProp(v, e); lap('misc'); }
@@ -1404,6 +1445,16 @@ function draw() {
     if (G.birds) drawBirds(v, true, x0, y0, x1, y1);   // pigeons in the air and on the church roof
     // The HUD (stage 5: with WebGL, recorded after the light and the weather, so the view and the screen's canvas need not
     // be cleared and scaled up over the whole screen for it: see the light pass's over() above).
+    // A bounty label ("+$n", black shadow under green) as a picture, centred, for the WebGL list (hud below; made once each, CASH_PICS).
+    const cashPic = (n) => {
+      let c = CASH_PICS.get(n); if (c) return c;
+      const t = '+$' + n, font = 'bold 10px monospace', m = mkCanvas(1, 1).getContext('2d'); m.font = font;
+      c = mkCanvas(Math.ceil(m.measureText(t).width) + 6, 20);
+      const x = c.getContext('2d'); x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillStyle = '#000'; x.fillText(t, c.width / 2 + 1, c.height / 2 + 1); x.fillStyle = '#7dff6a'; x.fillText(t, c.width / 2, c.height / 2);
+      if (CASH_PICS.size > 120) CASH_PICS.clear();
+      CASH_PICS.set(n, c); return c;
+    };
     const hud = () => {
       // Bars, brackets and labels are drawn flat on the view plane (screen pixels), at their things' projected spots.
       v.upright = false;
@@ -1509,10 +1560,15 @@ function draw() {
         const a = G.t - c.t0;
         if (a < 0 || a > 1.6) continue;
         const [tx, ty] = toView(...hillPt(c.x, c.y));
-        v.font = 'bold 10px monospace'; v.textAlign = 'center'; v.textBaseline = 'middle';
         v.globalAlpha = a < 1 ? 1 : 1.6 - a > 0 ? (1.6 - a) / 0.6 : 0;
-        v.fillStyle = '#000'; v.fillText('+$' + c.n, tx + 1, ty - 16 - a * 14 + 1);
-        v.fillStyle = '#7dff6a'; v.fillText('+$' + c.n, tx, ty - 16 - a * 14);
+        // (WebGL: the label as a picture made once (cashPic), a quad like any other; as text it was cut out of the layer every
+        // frame, and labels far apart made one box round them all: up to 190,000 px copied and uploaded a frame zoomed out)
+        if (typeof v._shear === 'function' && GLR.opt.text) { const P = cashPic(c.n); v.drawImage(P, tx - P.width / 2, ty - 16 - a * 14 - P.height / 2); }
+        else {
+          v.font = 'bold 10px monospace'; v.textAlign = 'center'; v.textBaseline = 'middle';
+          v.fillStyle = '#000'; v.fillText('+$' + c.n, tx + 1, ty - 16 - a * 14 + 1);
+          v.fillStyle = '#7dff6a'; v.fillText('+$' + c.n, tx, ty - 16 - a * 14);
+        }
         v.globalAlpha = 1;
       }
 
@@ -1537,7 +1593,8 @@ function draw() {
         if (warp) {   // on the raised ground, in chunks (look.js hillWarp); only where some of it is dark
           // Overlapping only where a neighbouring chunk's plane does not meet this one's (look.js hillLaps): an overlap
           // of the soft, part see-through fog is darkened twice, which drew a diamond grid of lines.
-          warp.each(fx0, fy0, fx1, fy1, (X0, Y0, X1, Y1) => {
+          if (typeof GLR === 'object' && GLR.opt && GLR.opt.shr && GLR.recOn(v)) shroudKept(v, warp, fx0, fy0, fx1, fy1);
+          else warp.each(fx0, fy0, fx1, fy1, (X0, Y0, X1, Y1) => {
             const [l, t, r, b] = hillLaps(X0, Y0, X1, Y1);
             v.drawImage(shroudCanvas, X0 / CELL, Y0 / CELL, (X1 - X0) / CELL, (Y1 - Y0) / CELL, X0 - l, Y0 - t, X1 - X0 + l + r, Y1 - Y0 + t + b);
           }, shroudClear);
@@ -1697,6 +1754,24 @@ function draw() {
   const radarDome = () => G.entities.some((e) => e.alive && e.kind === 'bld' && e.team === G.me && e.type === 'dome' && e.buildT >= 1 && e.sellT <= 0);
   const radarOn = () => !!G && (hasRadar(G.teams[G.me]) || G.seen !== G.fog[G.me]);   // (map view, below: the radar works without a dome)
   let radarWas = null, radarNoise = null;
+  // PC HUD: the radar's offline line: why it is down, and how this side brings it back.
+  let radarOffEl = null, radarOffSig = '';
+  function radarOffBox(on) {
+    const box = ui.sidebar.querySelector('.sb-radar');
+    if (!radarOffEl) { radarOffEl = document.createElement('div'); radarOffEl.className = 'rd-off'; box.append(radarOffEl); }
+    box.classList.toggle('off', !on);
+    if (on) return;
+    const T = G.teams[G.me], fac = T.faction;
+    let head = 'RADAR OFFLINE', how;
+    if (G.spectate) how = '';
+    else if (noPower(T)) { head = 'NO RADAR'; how = `Build a ${UNIT_DEFS.rtruck ? UNIT_DEFS.rtruck.name : 'Radar Truck'} at the ${nameOf('factory', fac)} to bring the radar online.`; }
+    else if (!radarDome()) { head = 'NO RADAR'; how = `Build a ${nameOf('dome', fac)} to bring the radar online.`; }
+    else how = `Low power. Build more ${nameOf('power', fac)}s or sell structures to restore the radar.`;
+    const sig = head + how;
+    if (sig === radarOffSig) return;
+    radarOffSig = sig;
+    radarOffEl.innerHTML = `<b>${head}</b>${how ? `<span>${how}</span>` : ''}`;
+  }
   // Minimap units: at least MM_DOT screen points across with a dark edge, in a vivid form of their side's colour,
   // so they show on snow, rock and sand alike.
   const MM_DOT = 1.6;
@@ -1719,6 +1794,23 @@ function draw() {
     if (radarWas !== null && on !== radarWas && !G.over) eva(on ? 'Radar online' : 'Radar offline');
     radarWas = on;
     lookRadar(on);   // lookfx.js: the steel sidebar's static when the radar comes online
+    if (HUD2) radarOffBox(on);
+    if (!on && HUD2 && radarIso()) {
+      // PC HUD: a quiet dark glass, a faint grid and the map's outer rim (its shape is no secret: every map is the same diamond)
+      // in the faction's colour, and a line under it on how to bring the radar back (radarOffBox). Nothing from the map.
+      rctx.setTransform(1, 0, 0, 1, 0, 0);
+      rctx.fillStyle = '#05080a'; rctx.fillRect(0, 0, Wr, Hr);
+      const acc = getComputedStyle(ui.sidebar).getPropertyValue('--f-acc').trim() || '#6a8';
+      const step = Math.max(6, Math.round(Hr / 8));
+      rctx.globalAlpha = 0.07; rctx.strokeStyle = acc; rctx.lineWidth = 1; rctx.beginPath();
+      for (let x = (Wr / 2) % step; x < Wr; x += step) { rctx.moveTo(Math.round(x) + 0.5, 0); rctx.lineTo(Math.round(x) + 0.5, Hr); }
+      for (let y = (Hr / 2) % step; y < Hr; y += step) { rctx.moveTo(0, Math.round(y) + 0.5); rctx.lineTo(Wr, Math.round(y) + 0.5); }
+      rctx.stroke();
+      rctx.globalAlpha = 0.28; rctx.lineWidth = Math.max(1, radarBS() * 0.75); rctx.setLineDash([4 * DPR, 4 * DPR]); rctx.beginPath();
+      [[0, 0], [WORLD, 0], [WORLD, WORLD], [0, WORLD]].forEach(([x, y], i) => { const [px, py] = radarPt(x, y, Wr, Hr); rctx[i ? 'lineTo' : 'moveTo'](px, py); });
+      rctx.closePath(); rctx.stroke(); rctx.setLineDash([]); rctx.globalAlpha = 1;
+      return;
+    }
     if (!on) {
       // The static: four frames made once per radar size and cycled. (Drawn speck by speck every 0.2 s, with a new
       // colour string each, it took tens of milliseconds a time on a phone, and made the start menu slow to answer.)
@@ -1929,7 +2021,8 @@ function draw() {
   // click picks a structure (shown with its price), a second click on it within SELL_WAIT sells it, then the mode ends.
   // Esc, a right-click or the lit button again calls a mode off; any other aimed order (attack ground, unload at, attack
   // move, rally, placing, a power) ends it. Both go through setRepair and sellStructure, as the touch panel's buttons.
-  const FIX_UI = !isTouch, SELL_WAIT = 2500;   // (computers: the structure panel, Repair and Sell modes, the tabbed sidebar; on for every computer since 2026.12.04.1)
+  const FIX_UI = !isTouch, SELL_WAIT = 2500;
+  const HUD2 = FIX_UI && !/[?&]hud=old\b/.test(location.search);   // (the PC HUD, version 2: wide sidebar and the command strip, below; ?hud=old for the HUD as it was)   // (computers: the structure panel, Repair and Sell modes, the tabbed sidebar; on for every computer since 2026.12.04.1)
   let fixMode = null, fixSellAt = 0;
   function endFix() { if (fixMode) setFix(null); }
   function setFix(mode) {
@@ -2709,7 +2802,7 @@ function draw() {
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     const p = local(e), w = { x: cam.x + p.x / cam.z, y: cam.y + p.y / cam.z };   // (on the view plane)
-    cam.z = snapZ(cam.z + Math.sign(-e.deltaY) * wheelStep(cam.z));
+    cam.z = wheelZ(cam.z, Math.sign(-e.deltaY));
     cam.x = w.x - p.x / cam.z; cam.y = w.y - p.y / cam.z;
     clampCam();
   }, { passive: false });
@@ -3657,6 +3750,14 @@ function draw() {
     ui.genBtn.querySelector('.gen-xp').textContent = next ? `${Math.floor(g.xp)}/${next}` : 'MAX';
     ui.genBtn.querySelector('.gen-pts').textContent = g.pts ? String(g.pts) : '';
     ui.genBtn.title = `General rank ${g.rank}: ${g.pts} point${g.pts === 1 ? '' : 's'} to spend`;
+    if (HUD2) {
+      const prev = g.rank > 1 ? GEN.xp[g.rank - 2] : 0, f = next ? Math.max(0, Math.min(1, (g.xp - prev) / (next - prev))) : 1;
+      ui.genBtn.style.setProperty('--xp', f.toFixed(3));
+      ui.genBtn.querySelector('.gen-stars').innerHTML = '★'.repeat(g.rank) + `<s>${'★'.repeat(5 - g.rank)}</s>`;
+      ui.genBtn.querySelector('.gen-rk').textContent = `RANK ${g.rank}` + (next ? ` · ${Math.floor(g.xp)}/${next} XP` : ' · TOP RANK');
+      if (g.pts) ui.genBtn.querySelector('.gen-pts').textContent = `${g.pts} PT${g.pts === 1 ? '' : 'S'}`;
+      ui.genBtn.classList.toggle('has-pts', !!g.pts);
+    }
   }
   ui.giveBtn.addEventListener('click', () => {
     if (!G || G.over) return;
@@ -3721,6 +3822,7 @@ function draw() {
     if (upEl && !upEl.hidden) { if (G.over || team.out || !upB || !upB.alive || upB.team !== G.me) upEl.hidden = true; else upFill(); }
     if (tnEl && !tnEl.hidden) { if (G.over || team.out || !tnB || !tnB.alive || tnB.team !== G.me) tnEl.hidden = true; else tnFill(); }
     genHud(team);
+    if (HUD2) hud2Tick();
     if (genEl && !genEl.hidden) { if (G.over || team.out) genEl.hidden = true; else genFill(); }
     if (ui.allyBtn.getAttribute('aria-pressed') !== String(!!team.assist)) ui.allyBtn.setAttribute('aria-pressed', String(!!team.assist));
     if (ui.autoBtn.getAttribute('aria-pressed') !== String(!!team.auto)) ui.autoBtn.setAttribute('aria-pressed', String(!!team.auto));
@@ -3845,6 +3947,7 @@ function draw() {
     return btns;
   }
   function updateSelbar() {
+    if (HUD2) { if (!ui.selbar.hidden) ui.selbar.hidden = true; updateCmdStrip(); return; }
     const sel = G.selection.filter((e) => e.alive);
     // body.sel-on: portrait touch screens show the panel in the console, in place of the squad row (style.css).
     if (!sel.length) { ui.selbar.hidden = true; selSig = ''; if (selOn) { selOn = false; document.body.classList.remove('sel-on'); } return; }
@@ -3908,6 +4011,238 @@ function draw() {
     if (!b || !G) return;
     runSelAct(b.dataset.act);
   });
+  // ---- PC HUD, version 2 (owner's list of 2026-12-15, items 7 and 8; computers, both modes, looks and input only) ----------
+  // The bottom command strip (#cmdStrip) replaces the floating selection panel on computers: one bar along the foot of the
+  // battlefield, the same for a structure, one unit or an army. Left: a portrait, the name, health. Middle (several units):
+  // a picture per unit type with its count (click: only that type; right-click or Shift+click: drop that type). Right: the
+  // commands, every one always in its place and greyed when it does not apply, the active stance lit, a tooltip with the
+  // command's name and key. ?hud=old: the panel as it was. The orders are the panel's own (runSelAct, setStance).
+  const CMD_SVG = {
+    hunt: '<circle cx="12" cy="12" r="6.5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>',
+    guard: '<path d="M12 3l7 3v5c0 4.6-3 8-7 10-4-2-7-5.4-7-10V6z"/>',
+    span: '<path d="M2.5 15l9.5-4.5 9.5 4.5-9.5 4.5z"/><path d="M12 2v6M9 13l6 3M15 13l-6 3"/>',
+    stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
+    svc: '<path d="M14.5 4.5a4.5 4.5 0 0 0-4.2 6l-6.8 6.8 2.2 2.2 6.8-6.8a4.5 4.5 0 0 0 6-4.2l-2.6 2.6-2.4-.6-.6-2.4z"/>',
+    release: '<path d="M4 12h11M11 7l5 5-5 5"/><path d="M19 4v16"/>',
+    deploy: '<path d="M4 18h16M7 18V10l5-4 5 4v8"/><path d="M10 18v-4h4v4"/>',
+    unload: '<path d="M12 3v11M7 9l5 5 5-5"/><path d="M4 19h16"/>',
+    dropat: '<path d="M12 3v9M8 8l4 4 4-4"/><path d="M3 17l9-4 9 4-9 4z"/>',
+    exit: '<path d="M10 4H5v16h5"/><path d="M11 12h9M16 8l4 4-4 4"/>',
+    rally: '<path d="M6 21V3"/><path d="M6 4h11l-3 4 3 4H6"/>',
+    norally: '<path d="M6 21V3"/><path d="M6 4h11l-3 4 3 4H6"/><path d="M3 21L21 3"/>',
+    primary: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',
+    upgrades: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/>',
+    tunnel: '<path d="M3 20V12a9 9 0 0 1 18 0v8"/><path d="M8 20v-7a4 4 0 0 1 8 0v7"/>',
+    st_guard: '<path d="M12 3l7 3v5c0 4.6-3 8-7 10-4-2-7-5.4-7-10V6z"/>',
+    st_aggressive: '<path d="M4 20L20 4M14 4h6v6"/><path d="M4 14l6 6"/>',
+    st_hold: '<path d="M7 21V4M7 4h10v7H7"/><path d="M4 21h6"/>',
+    st_holdfire: '<circle cx="12" cy="12" r="8"/><path d="M6.5 17.5l11-11"/>',
+  };
+  const CMD_KEY = { guard: 'guard', span: 'span', stop: 'stop', release: 'release', dropat: 'dropat' };
+  const CMD_NAME = { hunt: 'Attack', guard: 'Guard', span: 'Attack ground', stop: 'Stop', svc: 'Repair', release: 'Release', deploy: 'Deploy', unload: 'Unload',
+    dropat: 'Unload at', exit: 'Exit', rally: 'Rally point', norally: 'Remove rally point', primary: 'Set primary', upgrades: 'Research', tunnel: 'Tunnel' };
+  const CMD_TIP = { hunt: 'Attack: send the selected units at the enemy base', guard: 'Guard: pick a spot or a unit to protect', span: 'Attack ground: fire at the ground you pick',
+    stop: 'Stop: stay where you are', svc: 'Repair: drive damaged vehicles to the Service Depot', deploy: 'Deploy', unload: 'Unload here', dropat: 'Unload at: pick where to land the cargo',
+    exit: 'Leave the building', primary: 'Set primary: new units come out of this building', upgrades: 'Research: upgrades made in this building', tunnel: 'Tunnel Network' };
+  const keyOf = (act) => { const id = act.startsWith('st_') ? 'stance' : CMD_KEY[act]; if (!id || typeof Keys !== 'object') return ''; const k = Keys.binds(id)[0]; return k ? Keys.label(k) : ''; };
+  let cmdEl = null, cmdSig = '';
+  function cmdInit() {
+    cmdEl = document.createElement('div'); cmdEl.id = 'cmdStrip'; cmdEl.hidden = true;
+    // Three zones, left to right: the selection (who, then its types or the structure's production), the common orders (the
+    // middle, the largest buttons), then stances and special abilities.
+    cmdEl.innerHTML = '<div class="cs-left"><div class="cs-who"><img class="cs-pic" alt=""><div class="cs-id"><b class="cs-name"></b><span class="cs-sub"></span><span class="cs-hp"><i></i><em></em></span></div></div>'
+      + '<div class="cs-mid"></div></div><div class="cs-cmds" role="group" aria-label="Orders"></div><div class="cs-right" role="group" aria-label="Stance and abilities"></div>';
+    document.body.append(cmdEl);
+    const tipOf = (b) => b.dataset.tip;
+    cmdEl.addEventListener('click', (e) => {
+      if (!G) return;
+      const mt = e.target.closest('[data-types]');
+      if (mt) { const set = new Set(mt.dataset.types.split(',')), keep = G.selection.filter((x) => x.alive && set.has(x.type)); if (keep.length) select(keep); Sound.play('click'); return; }
+      const t = e.target.closest('[data-type]');
+      if (t) { pickType(t.dataset.type, e.shiftKey); Sound.play('click'); return; }
+      const b = e.target.closest('[data-act]');
+      if (!b || b.disabled) return;
+      const a = b.dataset.act;
+      if (a.startsWith('st_')) { const us = stanceUnits(); if (us.length) { setStance(us, a.slice(3)); Sound.play('click'); } }
+      else runSelAct(a);
+      cmdSig = '';
+    });
+    cmdEl.addEventListener('contextmenu', (e) => { e.preventDefault(); const t = e.target.closest('[data-type]'); if (t && G) { pickType(t.dataset.type, true); Sound.play('click'); } });
+    const tip = document.createElement('div'); tip.id = 'csTip'; tip.hidden = true; document.body.append(tip);
+    cmdEl.addEventListener('mouseover', (e) => {
+      const b = e.target.closest('[data-tip]'); if (!b) return;
+      tip.textContent = tipOf(b); tip.hidden = false;
+      const r = b.getBoundingClientRect();
+      tip.style.left = Math.round(Math.max(4, Math.min(window.innerWidth - tip.offsetWidth - 4, r.left + r.width / 2 - tip.offsetWidth / 2))) + 'px';
+      tip.style.top = Math.round(r.top - tip.offsetHeight - 6) + 'px';
+    });
+    cmdEl.addEventListener('mouseout', (e) => { if (e.target.closest('[data-tip]') && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('[data-tip]') === e.target.closest('[data-tip]'))) tip.hidden = true; });
+    cmdEl.addEventListener('click', () => { tip.hidden = true; }, true);
+  }
+  const stanceUnits = () => G.selection.filter((u) => u.alive && u.team === G.me && u.kind === 'unit' && u.cls !== 'air' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.def.demo));
+  // A unit type picked out of the selection: only it (drop false) or all but it (drop true).
+  function pickType(type, drop) {
+    const sel = G.selection.filter((e) => e.alive), keep = sel.filter((e) => (e.type === type) !== !!drop);
+    if (keep.length) select(keep);
+  }
+  const esc2 = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  function cmdBtn(act, label, on, pressed, extra) {
+    const k = keyOf(act), tip = (CMD_TIP[act] || label) + (k ? ` (${k})` : '') + (on ? '' : ' — not available for this selection');
+    return `<button type="button" data-act="${act}" data-tip="${esc2(tip)}"${on ? '' : ' disabled'}${pressed ? ' aria-pressed="true"' : ''} class="cs-b${extra ? ' ' + extra : ''}">`
+      + `<svg viewBox="0 0 24 24" aria-hidden="true">${CMD_SVG[act] || ''}</svg><small>${esc2(label)}</small>${k ? `<kbd>${esc2(k)}</kbd>` : ''}</button>`;
+  }
+  function updateCmdStrip() {
+    if (!cmdEl) cmdInit();
+    const sel = G && !G.over ? G.selection.filter((e) => e.alive) : [];
+    if (!sel.length || G.spectate || (typeof Replay === 'object' && Replay.playing)) { if (!cmdEl.hidden) { cmdEl.hidden = true; document.body.classList.remove('cs-on'); } cmdSig = ''; return; }
+    if (cmdEl.hidden) { cmdEl.hidden = false; document.body.classList.add('cs-on'); }
+    cmdEl.dataset.faction = G.teams[G.me] ? G.teams[G.me].faction : '';
+    const one = sel.length === 1 ? sel[0] : null, own = sel.filter((e) => e.team === G.me);
+    const bld = one && one.kind === 'bld' ? one : null, mine = !!own.length;
+    const btns = selButtons(), has = new Map(btns.map(([a, l]) => [a, l]));
+    // who: portrait, name, sub line, health
+    const hp = one ? one.hp / one.maxHp : sel.reduce((s, e) => s + e.hp / e.maxHp, 0) / sel.length;
+    const lead = one || sel.reduce((m, e) => (sel.filter((x) => x.type === e.type).length > sel.filter((x) => x.type === m.type).length ? e : m), sel[0]);
+    const types = new Map(); for (const e of sel) { const t = types.get(e.type) || { type: e.type, faction: e.faction, n: 0, hp: 0, kind: e.kind }; t.n++; t.hp += e.hp / e.maxHp; types.set(e.type, t); }
+    const name = one ? (one.kind === 'bld' ? nameOf(one.type, one.faction) : one.def.name) : `${sel.length} selected`;
+    let sub = '';
+    if (one && one.kind === 'unit') sub = (one.rank ? VET.names[one.rank] || `Rank ${one.rank}` : '') + (one.def.carry ? `${one.rank ? ' · ' : ''}${(one.cargo || []).length}/${one.def.carry} aboard` : '');
+    else if (!one) { const vets = sel.filter((e) => e.rank).length; sub = `${types.size} type${types.size > 1 ? 's' : ''}` + (vets ? ` · ${vets} veteran${vets > 1 ? 's' : ''}` : '') + (sel.some((e) => e.team !== G.me) ? ' · not yours' : ''); }
+    if (one && one.team !== G.me) sub = (sub ? sub + ' · ' : '') + (alliedSides(one.team, G.me) ? 'Ally' : 'Enemy');
+    // production in a selected structure of yours: what it makes now and its progress
+    let prod = null;
+    if (bld && bld.team === G.me && bld.buildT >= 1) {
+      const T = G.teams[G.me];
+      if (bld.type === 'cy') { const q = T.queues.structure || T.queues.defense; if (q) prod = { type: q.type, p: q.progress, n: 1, ready: q.ready }; }
+      else for (const cat of ['infantry', 'vehicle', 'heli', 'jet', 'naval']) {
+        const list = T.queues[cat] || []; const it = list.length ? activeItem(T, cat) : null;
+        if (it && UNIT_DEFS[it.type] && UNIT_DEFS[it.type].producer === bld.type && activeProducer(bld) === bld) { prod = { type: it.type, p: it.progress, n: list.length }; break; }
+      }
+      const r = typeof labIn === 'function' && hasLab(T, bld.type) ? labIn(T, bld) : null;
+      if (r && !prod) prod = { research: true, p: r.progress, name: r.name || 'Research' };
+    }
+    // the commands: units (one fixed set, greyed when it does not apply) or a structure's
+    let cmds = '', right = '';
+    if (bld) {
+      const isMine = bld.team === G.me, built = bld.buildT >= 1;
+      cmds += cmdBtn('rally', 'Rally', isMine && has.has('rally'), false, 'cs-main');
+      if (has.has('norally')) cmds += cmdBtn('norally', 'No rally', true, false, 'cs-main');
+      cmds += cmdBtn('primary', 'Primary', isMine && has.has('primary'), has.get('primary') === 'PRIMARY ✓', 'cs-main');
+      right += cmdBtn('upgrades', 'Research', isMine && built && has.has('upgrades'), false, 'cs-sp');
+      if (has.has('tunnel')) right += cmdBtn('tunnel', has.get('tunnel').replace('TUNNEL', 'Tunnel'), true, false, 'cs-sp');
+      if (has.has('deploy')) right += cmdBtn('deploy', has.get('deploy') === 'PACK UP' ? 'Pack up' : 'Deploy', true, false, 'cs-sp');
+    } else {
+      // the common orders: the four most used first and largest, then the two support orders, smaller
+      cmds += cmdBtn('hunt', 'Attack', mine && has.has('hunt'), false, 'cs-main') + cmdBtn('guard', 'Guard', mine && has.has('guard'), false, 'cs-main')
+        + cmdBtn('span', 'Attack ground', mine && has.has('span'), !!aimSpan, 'cs-main') + cmdBtn('stop', 'Stop', mine && has.has('stop'), false, 'cs-main')
+        + '<span class="cs-gap"></span>' + cmdBtn('svc', 'Repair', mine && has.has('svc'), false, 'cs-sub2') + cmdBtn('release', 'Release', mine && has.has('release'), false, 'cs-sub2');
+      for (const a of ['deploy', 'unload', 'dropat', 'exit']) if (has.has(a)) right += cmdBtn(a, a === 'deploy' ? (has.get(a) === 'PACK UP' ? 'Pack up' : 'Deploy') : CMD_NAME[a], true, a === 'dropat' && !!aimDrop, 'cs-sp');
+      const su = STANCE_UI ? stanceUnits() : [], ss = new Set(su.map(stanceOf)), cur = ss.size === 1 ? [...ss][0] : null;
+      right = '<span class="cs-stance" role="group" aria-label="Stance"><em class="cs-lab">STANCE</em>' + STANCE_ORDER.map((k) => {
+        const tip = STANCE_NAME[k] + (keyOf('st_' + k) ? ` (${keyOf('st_' + k)} cycles)` : '') + (su.length ? (ss.size > 1 && ss.has(k) ? ' — some of the selection' : '') : ' — not available for this selection');
+        return `<button type="button" data-act="st_${k}" data-tip="${esc2(tip)}"${su.length ? '' : ' disabled'}${cur === k ? ' aria-pressed="true"' : ''} class="cs-b cs-st${ss.size > 1 && ss.has(k) ? ' cs-part' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${CMD_SVG['st_' + k]}</svg><small>${STANCE_NAME[k].replace('Hold position', 'Hold')}</small></button>`;
+      }).join('') + '</span>' + (right ? '<span class="cs-sps">' + right + '</span>' : '');
+    }
+    if (bld && right) right = '<span class="cs-sps">' + right + '</span>';
+    // the middle: unit types with counts (several selected), or a structure's production
+    let mid = '';
+    if (!one) {
+      const list = [...types.values()].sort((a, b) => b.n - a.n);
+      mid = list.map((t) => { const h = t.hp / t.n; return `<button type="button" class="cs-type" data-type="${t.type}" data-tip="${esc2(`${nameOf(t.type, t.faction)} × ${t.n}: click for only these, right-click or Shift+click to drop them`)}">`
+        + `<img src="${tabCameoURL(t.type, t.faction, G.teams[G.me] && G.teams[G.me].variant)}" alt=""><b>×${t.n}</b><i style="--p:${h.toFixed(3)}" data-state="${h > 0.5 ? 'ok' : h > 0.25 ? 'warn' : 'low'}"></i></button>`; }).join('');
+    } else if (prod) {
+      mid = prod.research ? `<div class="cs-prod"><span>${esc2(prod.name)}</span><i style="--p:${prod.p.toFixed(3)}"></i><em>${Math.floor(prod.p * 100)}%</em></div>`
+        : `<div class="cs-prod"><img src="${tabCameoURL(prod.type, G.teams[G.me].faction, G.teams[G.me].variant)}" alt=""><span>${esc2(nameOf(prod.type, G.teams[G.me].faction))}${prod.n > 1 ? ` <small>+${prod.n - 1} queued</small>` : ''}</span><i style="--p:${prod.p.toFixed(3)}"></i><em>${prod.ready ? 'READY' : Math.floor(prod.p * 100) + '%'}</em></div>`;
+    } else if (bld && bld.team === G.me && bld.buildT >= 1 && (bld.type === 'cy' || Object.values(UNIT_DEFS).some((d) => d.producer === bld.type))) {
+      mid = '<div class="cs-stats cs-idle">Nothing in production</div>';
+    } else if (bld && bld.team === G.me && bld.buildT < 1) {
+      mid = `<div class="cs-prod"><span>Under construction</span><i style="--p:${bld.buildT.toFixed(3)}"></i><em>${Math.floor(bld.buildT * 100)}%</em></div>`;
+    } else if (one && one.kind === 'unit' && one.def.weapon) {
+      const w = one.def.weapon; mid = `<div class="cs-stats"><span>Range <b>${Math.round(w.range / CELL * 10) / 10}</b></span><span>Damage <b>${w.dmg}</b></span><span>Armour <b>${one.def.armor || '-'}</b></span></div>`;
+    }
+    const all = cmds + right;
+    const sig = [name, sub, Math.round(hp * 100), one ? one.type : '', [...types.values()].map((t) => t.type + t.n + Math.round(t.hp / t.n * 20)).join(), all.length, all.split('aria-pressed').length, all.split('disabled').length, all.split('cs-part').length, mid.length, prod ? Math.floor(prod.p * 100) : '', bld ? Math.floor(bld.buildT * 100) : '', !!aimSpan, !!aimDrop].join('|');
+    if (sig === cmdSig) return;
+    cmdSig = sig;
+    const pic = cmdEl.querySelector('.cs-pic'), src = tabCameoURL(lead.type, lead.faction, G.teams[G.me] && G.teams[G.me].variant);
+    if (pic.getAttribute('src') !== src) pic.src = src;
+    cmdEl.querySelector('.cs-name').textContent = name;
+    cmdEl.querySelector('.cs-sub').textContent = sub;
+    const hpEl = cmdEl.querySelector('.cs-hp'); hpEl.style.setProperty('--p', Math.max(0, hp).toFixed(3)); hpEl.dataset.state = hp > 0.5 ? 'ok' : hp > 0.25 ? 'warn' : 'low';
+    hpEl.querySelector('em').textContent = one ? `${Math.ceil(one.hp)} / ${one.maxHp}` : `${Math.round(hp * 100)}%`;
+    const midEl = cmdEl.querySelector('.cs-mid');
+    midEl.innerHTML = mid;
+    cmdEl.querySelector('.cs-cmds').innerHTML = cmds;
+    cmdEl.querySelector('.cs-right').innerHTML = right;
+    // more types than fit: the last ones folded into a +N tile (click: select only the folded types)
+    const tiles = [...midEl.querySelectorAll('.cs-type')];
+    if (tiles.length > 1 && midEl.scrollWidth > midEl.clientWidth + 1) {
+      const more = document.createElement('button'); more.type = 'button'; more.className = 'cs-type cs-more'; midEl.append(more);
+      const hid = [];
+      while (tiles.length > 1 && midEl.scrollWidth > midEl.clientWidth + 1) { const t = tiles.pop(); hid.unshift(t); t.remove(); }
+      const n = hid.reduce((a, t) => a + (+t.querySelector('b').textContent.slice(1) || 0), 0);
+      more.innerHTML = `<b>+${hid.length}</b><small>${n} units</small>`;
+      more.dataset.types = hid.map((t) => t.dataset.type).join(',');
+      more.dataset.tip = `${hid.length} more types, ${n} units: ` + hid.map((t) => t.dataset.tip.split(' × ')[0]).join(', ') + ' (click: select only these)';
+    }
+    cmdEl.classList.toggle('cs-bld', !!bld);
+  }
+  // The PC HUD's sidebar head (HUD2): credits and the battle clock on top, Menu and Objectives, then the General Rank plate
+  // with its XP bar, all above the radar. The top strip is emptied (style.css body.hud2 hides it) so the battlefield runs to
+  // the top of the screen.
+  let objEl = null, objBtn = null, objSig = '';
+  function hud2Init() {
+    document.body.classList.add('hud2');
+    const head = document.createElement('div'); head.className = 'sb-head';
+    const cred = document.createElement('div'); cred.className = 'sh-cred';
+    cred.innerHTML = '<small>CREDITS</small>'; cred.append(ui.credits, ui.clock);
+    const row = document.createElement('div'); row.className = 'sh-row';
+    ui.menuBtn.textContent = 'Menu'; ui.menuBtn.title = 'Menu: pause, options, save and quit (Esc)';
+    objBtn = document.createElement('button'); objBtn.type = 'button'; objBtn.id = 'objBtn'; objBtn.className = 'tab';
+    objBtn.textContent = 'Objectives'; objBtn.title = 'Objectives: how this battle is won, and where each side stands';
+    objBtn.setAttribute('aria-expanded', 'false');
+    objBtn.addEventListener('click', () => { objOpen(!objEl || objEl.hidden); Sound.play('click'); });
+    row.append(ui.menuBtn, objBtn);
+    const plate = ui.genBtn;
+    plate.insertAdjacentHTML('beforeend', '<span class="gen-rk"></span><span class="gen-bar"><u></u></span>');
+    head.append(cred, row, plate);
+    ui.sidebar.insertBefore(head, ui.sidebar.querySelector('.sb-radar'));
+  }
+  function objOpen(on) {
+    if (!on) { if (objEl) objEl.hidden = true; if (objBtn) objBtn.setAttribute('aria-expanded', 'false'); return; }
+    if (!objEl) {
+      objEl = document.createElement('div'); objEl.id = 'objPop'; objEl.hidden = true;
+      objEl.addEventListener('click', (e) => { if (e.target.closest('[data-x]')) objOpen(false); });
+      document.body.append(objEl);
+    }
+    objSig = ''; objFill(); objEl.hidden = false; objBtn.setAttribute('aria-expanded', 'true');
+  }
+  function objFill() {
+    if (!objEl || !G) return;
+    const me = G.teams[G.me]; if (!me) return;
+    const prod = (tid) => G.entities.filter((e) => e.alive && e.kind === 'bld' && e.team === tid && PRODUCTION.includes(e.type)).length;
+    const rows = G.teams.map((t) => {
+      const out = t.out || !inTheFight(t.id), mine = t.id === G.me, friend = !mine && !hostile(G.me, t.id);
+      let st;
+      if (out) st = 'Defeated';
+      else if (mine || friend) { const n = prod(t.id), m = mcvsOf(t.id).length; st = `${n} production building${n === 1 ? '' : 's'}${m ? `, ${m} MCY on the move` : ''}`; }
+      else st = enemyBaseKnown(G.me, t.id) ? 'Base located' : 'Not scouted';
+      return { t, out, st, who: mine ? 'You' : friend ? 'Ally' : 'Enemy' };
+    });
+    const sig = rows.map((r) => r.t.id + r.st).join('|');
+    if (sig === objSig) return;
+    objSig = sig;
+    objEl.innerHTML = '<p class="ob-title">Objectives<button type="button" data-x aria-label="Close">✕</button></p>'
+      + '<p class="ob-goal">Destroy every enemy production building (Construction Yard, Barracks, War Factory, Helipad, Airfield) and any Mobile Construction Yard on the move.</p>'
+      + '<p class="ob-goal ob-keep">Keep at least one of yours standing.</p><ul>'
+      + rows.map((r) => `<li class="${r.out ? 'out' : ''}"><i style="background:${sideColour(r.t)}"></i><b>${esc(sideLabel(r.t))}</b><small>${r.who}</small><em>${r.st}</em></li>`).join('')
+      + '</ul>';
+  }
+  function hud2Tick() {
+    if (objEl && !objEl.hidden) { if (!G || G.over) objOpen(false); else objFill(); }
+  }
+  if (HUD2) hud2Init();
+  window.__cmdStrip = () => (cmdEl ? { hidden: cmdEl.hidden, sig: cmdSig } : null);
   // A command button's order (the button, or its key: keys.js).
   function runSelAct(act) {
     const sel = G.selection.filter((x) => x.alive);
@@ -4036,6 +4371,13 @@ function draw() {
   });
   // HD ground (art.js HD.ground, GK): the ground painted at twice the detail with HD on; on by default on a computer, off on a
   // phone (rh-hd-ground '1' / '0'). Chosen at launch, as HD graphics.
+  // Wide view (the PC wide view, above): on by default with HD on a computer; off gives the previous zoom range and start. At once.
+  $('wideBtn').addEventListener('click', () => {
+    wideView = !wideView;
+    try { localStorage.setItem('rh-wide', wideView ? '1' : '0'); } catch (_) {}
+    if (G) { if (wideView && cam.z <= zMinOld() + 1e-4) cam.z = wideStart(); clampCam(); }
+    syncMenuChoices();
+  });
   $('hdGroundBtn').addEventListener('click', () => {
     HD.groundPref = !HD.groundPref;
     try { localStorage.setItem('rh-hd-ground', HD.groundPref ? '1' : '0'); } catch (_) {}
@@ -4062,6 +4404,9 @@ function draw() {
       r.hidden = !want || (typeof WebGL2RenderingContext === 'undefined');
       r.disabled = online;
       r.textContent = online ? 'Restart after this battle to use it' : mission && G && !G.over && !G.spectate ? 'Restart now (your battle is saved: Continue)' : 'Restart now'; }
+    { const w = $('wideBtn'); w.hidden = $('wideStatus').hidden = isTouch || !HD.on;
+      w.setAttribute('aria-pressed', String(wideView)); w.textContent = 'Wide view: ' + (wideView ? 'on (test)' : 'off');
+      $('wideStatus').textContent = wideView ? 'The battlefield from farther out: starts 25% wider than before and zooms out to 35%. Zoom in as before.' : 'The previous view: the closer start and zoom-out limit.'; }
     const g = $('hdGroundBtn');
     g.hidden = $('hdGroundStatus').hidden = !HD.pref;
     g.setAttribute('aria-pressed', String(HD.groundPref));
@@ -4824,8 +5169,8 @@ function draw() {
     if (b) centerOn(b.x, b.y);
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
-  const diagStart = (map, seed) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { set mapId(v) { mapId = v; }, get areaSaid() { return areaSaid; }, gestureType: () => (gesture ? gesture.type : null), aimArmed: () => aimArmed(), get mouseScheme() { return mouseScheme; }, get radarAim() { return radarAim; }, forceRes: (k) => { dprStep = k; layout(); }, radarBox: () => radarBox(), radarBS: () => radarBS(), radarPt: (x, y) => radarPt(x, y, radar.width, radar.height), w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
+  const diagStart = (map, seed, sides) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, sides || [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
+  window.__ps = { set mapId(v) { mapId = v; }, get areaSaid() { return areaSaid; }, gestureType: () => (gesture ? gesture.type : null), aimArmed: () => aimArmed(), get mouseScheme() { return mouseScheme; }, get radarAim() { return radarAim; }, forceRes: (k) => { dprStep = k; layout(); }, radarBox: () => radarBox(), radarBS: () => radarBS(), radarPt: (x, y) => radarPt(x, y, radar.width, radar.height), w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, get dpr() { return DPR; }, holdRes: (on) => { on = !!on; if (on === resHeld) return; autoT0 = 0; if (typeof GLR === 'object' && GLR) { if (on) { resLite = GLR.lite; GLR.lite = false; GLR.held = true; } else { GLR.held = false; GLR.lite = resLite; } } if (on) { resPrev = dprStep; resHeld = true; if (dprStep !== 0) { dprStep = 0; layout(); } } else { resHeld = false; if (dprStep !== resPrev) { dprStep = resPrev; layout(); } } }, get resHeld() { return resHeld; }, get field() { return { W, H }; }, zoom: { oldMin: () => zMinOld(), min: () => zMin(), start: () => wideStart(), wide: () => wideOn(), get pref() { return wideView; } }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices() };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have

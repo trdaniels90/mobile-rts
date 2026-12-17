@@ -172,7 +172,16 @@ function drawRamp(g, e, r, snow) {
     if (viewDepth(x - (r.xa + r.xb) / 2, 0) <= 0) continue;   // (only the side toward the camera shows)
     const [vx] = toView(x - (r.xa + r.xb) / 2, 0), lit = vx < 0 ? 0.92 : 0.62;
     g.fillStyle = `rgb(${base.map((v) => Math.round(v * lit)).join(',')})`;
-    const pts = side(x); g.beginPath(); g.moveTo(...pts[0]); for (const p of pts.slice(1)) g.lineTo(...p); g.closePath(); g.fill();
+    const pts = side(x);
+    if (g._shear && GLR.opt.found) {   // (recorded for WebGL: as N four-sided strips, each convex, not one 14-sided outline, which
+      // was a cut-out of the layer every frame and kept the footing from being kept: gl.js R.keep. Shared edges: no seams)
+      const M = pts.length / 2;
+      for (let i = 0; i < M - 1; i++) {
+        const a0 = pts[i], a1 = pts[i + 1], b1 = pts[pts.length - 2 - i], b0 = pts[pts.length - 1 - i];
+        if (Math.hypot(b0[0] - a0[0], b0[1] - a0[1]) < 0.01 && Math.hypot(b1[0] - a1[0], b1[1] - a1[1]) < 0.01) continue;
+        g.beginPath(); g.moveTo(a0[0], a0[1]); g.lineTo(a1[0], a1[1]); g.lineTo(b1[0], b1[1]); g.lineTo(b0[0], b0[1]); g.closePath(); g.fill();
+      }
+    } else { g.beginPath(); g.moveTo(...pts[0]); for (const p of pts.slice(1)) g.lineTo(...p); g.closePath(); g.fill(); }
   }
   // The deck: steel plate, a ridge across every 5 world px, yellow and black edges.
   const a = dn(r.xa, r.y0, 0), b = dn(r.xb, r.y0, 0), c = dn(r.xb, r.y1, L - r.Le), d = dn(r.xa, r.y1, L - r.Le);
@@ -274,17 +283,28 @@ function hillWarp(g, vx, vy) {
 // whose neighbouring chunk's plane does not meet this one's (on slopes, where a crack could open between them); none
 // where they meet (flat ground at one level, 72% of Twin Bridges' chunks). The fog is part see-through at its soft edge,
 // so an overlap drawn twice showed as a dark line along every chunk edge: a diamond grid. [left, top, right, bottom].
+// (Each chunk's four overlaps worked out once while its ground stays the same (hillLapsC, with hillFits), and the answer put in
+// one array used again: ui.js takes it apart at once. They were worked out again for every chunk every frame, with arrays and
+// closures: the largest single allocation of a frame zoomed out, 2026-12-16.)
+let hillLapsC = null;
+const HILL_LAPS_OUT = [0, 0, 0, 0];
 function hillLaps(X0, Y0, X1, Y1) {
-  const N = HILL_CH, cx = Math.floor(X0 / N), cy = Math.floor(Y0 / N), n = Math.ceil(WORLD / N), f = hillFit(cx, cy);
-  const at = (q, x, y) => q.F0 + q.Lx * x + q.Ly * y;
-  const meets = (nx, ny, pts) => nx < 0 || ny < 0 || nx >= n || ny >= n || pts.every(([x, y]) => Math.abs(at(f, x, y) - at(hillFit(nx, ny), x, y)) < 0.05);
-  const x0 = cx * N, y0 = cy * N, x1 = x0 + N, y1 = y0 + N, L = HILL_LAP;
-  return [
-    X0 === x0 && !meets(cx - 1, cy, [[x0, y0], [x0, y1]]) ? L : 0,
-    Y0 === y0 && !meets(cx, cy - 1, [[x0, y0], [x1, y0]]) ? L : 0,
-    X1 === x1 && !meets(cx + 1, cy, [[x1, y0], [x1, y1]]) ? L : 0,
-    Y1 === y1 && !meets(cx, cy + 1, [[x0, y1], [x1, y1]]) ? L : 0,
-  ];
+  const N = HILL_CH, cx = Math.floor(X0 / N), cy = Math.floor(Y0 / N), f = hillFit(cx, cy);
+  const x0 = cx * N, y0 = cy * N, x1 = x0 + N, y1 = y0 + N;
+  if (!hillLapsC || hillLapsC.f !== hillFits) hillLapsC = { f: hillFits, m: new Map() };
+  const id = cy * 4096 + cx;
+  let B = hillLapsC.m.get(id);
+  if (!B) {
+    const n = Math.ceil(WORLD / N), L = HILL_LAP;
+    const at = (q, x, y) => q.F0 + q.Lx * x + q.Ly * y;
+    const meets = (nx, ny, pts) => nx < 0 || ny < 0 || nx >= n || ny >= n || pts.every(([x, y]) => Math.abs(at(f, x, y) - at(hillFit(nx, ny), x, y)) < 0.05);
+    B = [!meets(cx - 1, cy, [[x0, y0], [x0, y1]]) ? L : 0, !meets(cx, cy - 1, [[x0, y0], [x1, y0]]) ? L : 0,
+      !meets(cx + 1, cy, [[x1, y0], [x1, y1]]) ? L : 0, !meets(cx, cy + 1, [[x0, y1], [x1, y1]]) ? L : 0];
+    hillLapsC.m.set(id, B);
+  }
+  const o = HILL_LAPS_OUT;
+  o[0] = X0 === x0 ? B[0] : 0; o[1] = Y0 === y0 ? B[1] : 0; o[2] = X1 === x1 ? B[2] : 0; o[3] = Y1 === y1 ? B[3] : 0;
+  return o;
 }
 // The soft patches of the ground (lookGround), for one chunk of it (drawn with the ground's warp, after its tile).
 function hillPatch(g, x0, y0, x1, y1) {   // (no longer used: the patches are in the tiles, lookPatchTile)
@@ -1314,8 +1334,10 @@ function lookGround(g, x0, y0, x1, y1, shows) {
     if (x < x0 - 10 || x > x1 + 10 || y < y0 - 10 || y > y1 + 10) continue;
     bands[Math.min(B - 1, Math.max(0, Math.floor((1 - (G.t - tr[4]) / TRACK_LIFE) * B)))].push(tr);
   }
+  const kept = typeof GLR === 'object' && GLR && GLR.opt.trk && GLR.recOn(g);   // (WebGL: kept from frame to frame, tracksKept)
+  if (kept) tracksKept(g, T, x0, y0, x1, y1, snow, B);
   g.save(); g.lineWidth = 2.2; g.lineCap = 'butt';
-  for (let b = 0; b < B; b++) {
+  for (let b = 0; b < B && !kept; b++) {
     if (!bands[b].length) continue;
     g.strokeStyle = snow ? `rgba(60,70,92,${(0.18 + b * 0.12).toFixed(2)})` : `rgba(22,17,10,${(0.2 + b * 0.13).toFixed(2)})`;
     const L = bands[b];
@@ -1562,6 +1584,52 @@ function waterPastEdge(g, T, tw, th, x0, y0, x1, y1) {
     g.setTransform(m);
   }
   g.upright = up;
+}
+
+// Tracks with WebGL (gl.js R.opt.trk, round 5 of the faster drawing, 2026-12-16): the same strokes as below, but kept from frame
+// to frame (gl.js R.keep) in groups: the tracks laid in one second of the battle on one TRK_BOX block of the map. A group whose
+// tracks are all in one fade band is stroked once and its quads put in again while it stays in that band; the group still being
+// laid, and one whose tracks straddle a band's edge, are stroked every frame, each track in its own band, as before. Drawn band by
+// band, faintest first, and in each band the groups oldest first: the order of the strokes below. A group is left out when its
+// block is off the screen (one partly on it is drawn whole). Its key: its band, how many tracks it holds, snow, and the craters
+// dug on its block so far (lookfx.js lookDigAt: a crater sinks the ground under a track). The groups go with their tracks (TRACK_LIFE) and
+// with the battle (lookTracks.g); KEPT in gl.js is a WeakMap, so a forgotten group's quads go too.
+const TRK_BOX = 384;
+function tracksKept(g, T, x0, y0, x1, y1, snow, B) {
+  if (!T.grp || T.grpN !== T.list.length || T.grpHead !== T.list[0]) {   // (the groups rebuilt when the list has changed)
+    const old = T.grp || new Map(), m = new Map();
+    for (const tr of T.list) {
+      const k = Math.floor(tr[4]) * 4096 + Math.floor(tr[1] / TRK_BOX) * 64 + Math.floor(tr[0] / TRK_BOX);
+      let gr = m.get(k);
+      if (!gr) { gr = old.get(k) || { s: Math.floor(tr[4]), bx: Math.floor(tr[0] / TRK_BOX) * TRK_BOX, by: Math.floor(tr[1] / TRK_BOX) * TRK_BOX, L: [] }; gr.L = []; m.set(k, gr); }
+      gr.L.push(tr);
+    }
+    T.grp = m; T.grpN = T.list.length; T.grpHead = T.list[0];
+    T.grpList = [...m.values()].sort((a, b) => a.s - b.s || a.L[0][4] - b.L[0][4]);
+  }
+  const band = (t) => Math.min(B - 1, Math.max(0, Math.floor((1 - (G.t - t) / TRACK_LIFE) * B)));
+  const now = Math.floor(G.t), digAt = typeof lookDigAt === 'object' ? lookDigAt : null;
+  const stroke = (L, b) => {
+    g.beginPath();
+    for (const [x, y, a, w, t] of L) {
+      if (b >= 0 && band(t) !== b) continue;
+      const c = Math.cos(a), s = Math.sin(a), [hx, hy] = hillPt(x, y), lx = hx - x, ly = hy - y;
+      for (const o of [-w, w]) { const px = x - s * o + lx, py = y + c * o + ly; g.moveTo(px - c * 3, py - s * 3); g.lineTo(px + c * 3, py + s * 3); }
+    }
+    g.stroke();
+  };
+  g.save(); g.lineWidth = 2.2; g.lineCap = 'butt';
+  for (let b = 0; b < B; b++) {
+    g.strokeStyle = snow ? `rgba(60,70,92,${(0.18 + b * 0.12).toFixed(2)})` : `rgba(22,17,10,${(0.2 + b * 0.13).toFixed(2)})`;
+    for (const gr of T.grpList) {
+      if (gr.bx > x1 + 10 || gr.bx + TRK_BOX < x0 - 10 || gr.by > y1 + 10 || gr.by + TRK_BOX < y0 - 10) continue;
+      const L = gr.L, b0 = band(L[0][4]), b1 = band(L[L.length - 1][4]);
+      if (b > b1 || b < b0) continue;   // (bands rise with age's fall: the oldest track's band is the lowest)
+      if (b0 === b1 && gr.s < now) GLR.keep(g, gr, b + ',' + L.length + ',' + snow + ',' + (digAt ? digAt.get((gr.by / TRK_BOX) * 64 + gr.bx / TRK_BOX) || 0 : 0), () => stroke(L, -1));
+      else stroke(L, b);
+    }
+  }
+  g.restore();
 }
 
 // ---- Bigger smoke and fires ---------------------------------------------------------------------------------------
