@@ -6866,8 +6866,8 @@ late battle of the zoom test, now repeatable to the bit.
   - `kres` (gl.js drawRec): a kept quad (`R.keep` replays now carry `src`) remembers its atlas place and corners once its
     normal map is settled; later frames check the place is still valid and read them back instead of `atlasFor`,
     `withNormal` and the corner sums.
-  Parts (software, 32 frames each): `shr` HUD -1.96 ms; `kres` small (gRes -0.14, the rest noise); all three switches
-  measured with a third below: HUD -1.40. `ab --moments 4` (shr, kres): 7 to 123 px beyond the noise (flames, edge pixels).
+  Parts (software, 32 frames each): `shr` HUD -1.96 ms; `kres` small (gRes -0.14, the rest noise); `shr`, `kres` and
+  `amk` (below) together: HUD -1.40. `ab --moments 4` (shr, kres): 7 to 123 px beyond the noise (flames, edge pixels).
   Tried and dropped: `amk`, the ground's leftovers (aftermath.js) kept in blocks of 384 px: two wrecks overlapping across a
   block's edge came out in the other order (a whole wreck on top of the other: 8,240 px), and no gain (ground +1.2 ms, noisy).
 ## Black box false crashes; a tester's iPhone crash (2026-12-16, not released, reporting only, both modes)
