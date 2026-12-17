@@ -1,5 +1,6 @@
 // Checks every map's ground (rules and pictures): node tools/sim/map-check.js <repo> [seeds for generated maps, default 8]
-//  - routes: every start position reaches every other over open ground (8-way, no corner cutting, as findPath), also with
+//  - routes: every start position reaches every other over open ground (on an island map, where the starts' islands share
+//    one sea, every other start on its own island) (8-way, no corner cutting, as findPath), also with
 //    the breakable bridges down; no start reaches the others only through one-cell gaps; open pockets nothing reaches
 //    (noted: forest, creek or cliff edges), one-cell gaps beside cliffs;
 //  - ore and gems: every cell on open ground, not on a cliff or under drawn rock, reachable by a harvester from a start;
@@ -34,26 +35,41 @@ const { chromium } = require('playwright');
       const sp = G.spawns.map((s) => at(s.cx, s.cy));
       // Routes between the start positions.
       const reg = regions(free), main = reg[sp[0]];
-      sp.forEach((c, i) => { if (reg[c] !== main) r.problems.push(`start ${i} (${X(c)},${Y(c)}) cannot reach start 0 over ground`); });
+      // Island maps (Twin Isles): the starts stand on separate pieces of land that share one navigable sea (world.js navCells),
+      // so the way across is by sea or air. Then routes, gaps, pockets and ore are checked within each island that holds a
+      // start (its "home"), against the first start on the same island; teammates (MAPS[id].teams) must share an island.
+      const homeRegs = [...new Set(sp.map((c) => reg[c]))];
+      let isle = false;
+      if (homeRegs.length > 1 && typeof navCells === 'function') {
+        const nav = navCells(), seas = homeRegs.map((k) => { const s = new Set(); for (let c = 0; c < N * N; c++) if (reg[c] === k) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = X(c) + dx, y = Y(c) + dy; if (inM(x, y) && nav.cells[at(x, y)]) s.add(nav.body[at(x, y)]); } return s; });
+        const shared = [...seas[0]].filter((b) => seas.every((s) => s.has(b)));
+        if (shared.length) {
+          isle = true;
+          r.notes.push(`island map: the starts stand on ${homeRegs.length} islands (${homeRegs.map((k) => sp.map((c, i) => reg[c] === k ? i : -1).filter((i) => i >= 0).join('+')).join(', ')}), linked only by sea (a water body of ${Math.max(...shared.map((b) => nav.sizes[b]))} cells) or air; checked within each island`);
+          for (const tm of MAPS[id].teams || []) if (new Set(tm.filter((i) => i < sp.length).map((i) => reg[sp[i]])).size > 1) r.problems.push(`team ${tm.join('+')} is split across islands`);
+        }
+      }
+      const home = new Set(isle ? homeRegs : [main]), first = (c) => sp.find((s) => !isle || reg[s] === reg[c]);
+      sp.forEach((c, i) => { if (!home.has(reg[c])) r.problems.push(`start ${i} (${X(c)},${Y(c)}) cannot reach start 0 over ground`); });
       if (G.spans && G.spans.length) {   // breakable bridges down
         const down = new Set(G.spans.flatMap((s) => s.cells)), reg2 = regions((c) => free(c) && !down.has(c));
-        const cut = sp.filter((c) => reg2[c] !== reg2[sp[0]]).length;
+        const cut = sp.filter((c) => reg2[c] !== reg2[first(c)]).length;
         r.notes.push(`with every bridge down, ${cut ? cut + ' of ' + sp.length + ' starts are cut off from start 0' : 'every start still reaches every other'}`);
       }
       // Pockets: open cells (not water's islands of one cell) nothing reaches.
       const size = new Map(); for (let c = 0; c < N * N; c++) if (reg[c]) size.set(reg[c], (size.get(reg[c]) || 0) + 1);
-      const pockets = [...size].filter(([k, n]) => k !== main && n >= 4);
+      const pockets = [...size].filter(([k, n]) => !home.has(k) && n >= 4);
       for (const [k, n] of pockets) { let c = reg.indexOf(k); const byCliff = (() => { for (let i = 0; i < N * N; i++) if (reg[i] === k) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = X(i) + dx, y = Y(i) + dy; if (inM(x, y) && G.cliff && G.cliff[at(x, y)]) return true; } return false; })();
         r.notes.push(`an open pocket of ${n} cells at (${X(c)},${Y(c)}) nothing reaches${byCliff ? ' (a cliff on its edge)' : ''}`); }   // (no start or ore in it: those are checked below)
       // One-cell gaps on the routes: an open cell with blocked cells on both sides (left/right or up/down), where widening
       // the routes by a cell (an open cell needs an open neighbour each way) would cut a start off.
       const wide = (c) => { if (!free(c)) return false; const x = X(c), y = Y(c); const o = (dx, dy) => inM(x + dx, y + dy) && free(at(x + dx, y + dy)); return (o(1, 0) || o(-1, 0)) && (o(0, 1) || o(0, -1)) && !((!o(1, 0) && !o(-1, 0)) || (!o(0, 1) && !o(0, -1))); };
       const regW = regions((c) => free(c) && !(((X(c) > 0 && !free(c - 1)) && (X(c) < N - 1 && !free(c + 1))) || ((Y(c) > 0 && !free(c - N)) && (Y(c) < N - 1 && !free(c + N)))));
-      const cutW = sp.filter((c) => regW[c] !== regW[sp[0]]);
-      if (cutW.length) r.problems.push(`${cutW.length} start(s) reach start 0 only through one-cell gaps`);
+      const cutW = sp.filter((c) => regW[c] !== regW[first(c)]);
+      if (cutW.length) r.problems.push(`${cutW.length} start(s) reach ${isle ? 'their island\'s first start' : 'start 0'} only through one-cell gaps`);
       let gaps = 0, cliffGaps = [];
       for (let c = 0; c < N * N; c++) { if (!free(c)) continue; const x = X(c), y = Y(c), bl = (dx, dy) => !inM(x + dx, y + dy) || !free(at(x + dx, y + dy)), cl = (dx, dy) => inM(x + dx, y + dy) && G.cliff && G.cliff[at(x + dx, y + dy)];
-        if ((bl(1, 0) && bl(-1, 0)) || (bl(0, 1) && bl(0, -1))) { gaps++; if ((cl(1, 0) || cl(-1, 0) || cl(0, 1) || cl(0, -1)) && reg[c] === main) cliffGaps.push(`${x},${y}`); } }
+        if ((bl(1, 0) && bl(-1, 0)) || (bl(0, 1) && bl(0, -1))) { gaps++; if ((cl(1, 0) || cl(-1, 0) || cl(0, 1) || cl(0, -1)) && home.has(reg[c])) cliffGaps.push(`${x},${y}`); } }
       r.notes.push(`${gaps} one-cell-wide open cells; ${cliffGaps.length} of them beside a cliff on the main ground${cliffGaps.length ? ': ' + cliffGaps.slice(0, 12).join(' ') + (cliffGaps.length > 12 ? '...' : '') : ''}`);
       // Ore and gems.
       let ore = 0, gems = 0; const bad = [];
@@ -62,7 +78,7 @@ const { chromium } = require('playwright');
         G.gem[c] ? gems++ : ore++;
         const x = X(c), y = Y(c);
         if (G.terr[c] > 1 || G.block[c] || (G.cliff && G.cliff[c])) bad.push(`${G.gem[c] ? 'gem' : 'ore'} on blocked ground at ${x},${y}`);
-        else if (reg[c] !== main) bad.push(`${G.gem[c] ? 'gem' : 'ore'} unreachable at ${x},${y}`);
+        else if (!home.has(reg[c])) bad.push(`${G.gem[c] ? 'gem' : 'ore'} unreachable at ${x},${y}`);
       }
       if (bad.length) r.problems.push(`${bad.length} ore/gem cells wrong: ` + bad.slice(0, 8).join('; '));
       const fields = G.oreFields.map((f) => ({ ...f, n: 0 }));

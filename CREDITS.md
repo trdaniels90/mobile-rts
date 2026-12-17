@@ -64,6 +64,10 @@ Loaded from Google Fonts under the [SIL Open Font License 1.1](https://openfontl
 concept image supplied by JGFortanelli. It uses Red Horizon’s existing Copper Bluffs terrain art.
 The reference image is not included in the game.
 
+The guardrail bridges on Twin Lakes, Rivergate City and Berlin reuse the owner's V11 bridge sheets; their guardrails, end
+slabs and approaches are drawn in code (`src/tpack.js`, contributed by JGFortanelli with OpenAI Codex and Claude), following the
+owner's concept picture. The concept picture is not included in the game.
+
 The layout of "Three Crossings" is traced from a pixel map design supplied by the owner
 (`maps/designs/river.png`) with `tools/map-from-image.py`.
 
