@@ -4,6 +4,18 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.17.1', date: '17 December 2026', title: 'Steadier phones, wider PC view', groups: [
+    ['New', [
+      'Computers with HD graphics: Wide view. Battles start farther out and you can zoom out further. Options, Wide view turns it off.',
+    ]],
+    ['Changed', [
+      'Faster drawing, most of all when zoomed out over big battles.',
+    ]],
+    ['Fixed', [
+      'Phones: memory now stays level in long, crowded battles, about half of what the last update used, so the game should no longer close late in a big battle. Computers are unchanged.',
+      'The Sandstorm: its missile is drawn flying its arc again, it fires at enemies its side can see, and on Attack move it backs off from enemies too close to hit instead of driving past them.',
+    ]],
+  ] },
   { v: '2026.12.17', date: '17 December 2026', title: 'Fewer crashes on phones', groups: [
     ['Fixed', [
       'Phones: long, crowded battles (big maps, 3 v 3) could run out of memory and close the game. Phones now let go of building pictures they no longer need, and use far less memory late in a battle. Computers are unchanged.',
