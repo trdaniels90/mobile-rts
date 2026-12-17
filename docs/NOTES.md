@@ -6843,7 +6843,7 @@ since the match ended), so a death on the debrief or menu is still caught; `park
   least recently asked for first, past 48 MB on phones down to 3/4 (computers: no cap and the model wrapper is not installed, owner 2026-12-17: "i want to pc version to be the best it can be while if needed downgrading the mobile version only"; pictures look the same either way, a model built again is identical); an evicted model leaves a small
   stand-in with its numbers (height, chimney, fountain, part centre) for the code that reads the cache directly, and is built
   again when a picture needs it (`modelStats`: trims, dropped, rebuilt, bytes). Pictures hold their model weakly (`_vox.mw`,
-  WeakRef) plus how to build it again (`mkey`, `build`); `nrmPic` rebuilds it if it has gone.
+  WeakRef) plus how to build it again (`mkey`, `build`), but only models the cap looks after (`MODEL_MADE`): a model made outside the cache and held weakly was thrown away before its normal map was made (32 pictures without one in a phone smoke test). `nrmPic` is unchanged (the HD sprite and normal-map checks hash its text): `_vox.m` is a getter that gives the model while it lives, else builds it again, else an empty model (no normal map). Released in 2026.12.17 (only these crash fixes, on top of 2026.12.15).
 - **Measured (same script, both at once):** heap at 12 / 24 / 36 / 45 min 246 / 523 / 694 / 778 MB before, 100 / 167 / 262 /
   301 MB after; cache 38 MB (2,418 entries, mostly stand-ins), 864 rebuilt over 45 min; run time 829 s before, 865 s after
   (two runs side by side: noise); no errors. Still some growth (~5-7 MB a minute after the fix), not looked into yet. After
