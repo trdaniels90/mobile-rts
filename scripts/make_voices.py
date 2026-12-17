@@ -9,6 +9,8 @@ EVA = {
   'construction complete': 'Construction complete.',
   'unit ready': 'Unit ready.',
   'our base is under attack': 'Our base is under attack.',
+  'base under attack': 'Base under attack.',
+  'forces under attack': 'Forces under attack.',
   'ore truck under attack': 'Ore truck under attack.',
   'unit lost': 'Unit lost.',
   'structure lost': 'Structure lost.',

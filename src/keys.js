@@ -29,7 +29,8 @@ const Keys = (() => {
     { id: 'panLeft', name: 'Scroll left', group: 'Camera', keys: ['a', 'ArrowLeft'] },
     { id: 'panRight', name: 'Scroll right', group: 'Camera', keys: ['d', 'ArrowRight'] },
     { id: 'home', name: 'Centre on home', group: 'Camera', keys: ['h'] },
-    { id: 'alert', name: 'Jump to combat alert (again: older ones)', group: 'Camera', keys: ['j'], isNew: true },
+    { id: 'alert', name: 'Jump to attack alert (again: the next one)', group: 'Camera', keys: ['j'], isNew: true,
+      tip: 'Goes to the latest attack on your base or forces; press again to go round the others still going on. The alert lines at the top and the pings on the radar can be clicked too.' },
     { id: 'speed', name: 'Scroll speed (Slow, Normal, Fast)', group: 'Camera', keys: ['F6'] },
     { id: 'stop', name: 'Stop', group: 'Orders', keys: ['x'], isNew: true },
     { id: 'guard', name: 'Guard', group: 'Orders', keys: ['g'], isNew: true },
@@ -203,7 +204,7 @@ const Keys = (() => {
     }
     for (const g of groups) {
       h += `<h3 class="kb-group">${esc(g.name)}</h3><table class="kb-table"><tr><th>Action</th><th>Key</th><th>Alternate</th></tr>`;
-      for (const a of g.list) h += `<tr><td>${esc(a.name)}${a.fixed ? ' <small>(always Esc)</small>' : ''}</td><td>${slot(a, 0)}</td><td>${slot(a, 1)}</td></tr>`;
+      for (const a of g.list) h += `<tr${a.tip ? ` title="${esc(a.tip).replace(/"/g, '&quot;')}"` : ''}><td>${esc(a.name)}${a.tip ? ` <small class="kb-tip">${esc(a.tip)}</small>` : ''}${a.fixed ? ' <small>(always Esc)</small>' : ''}</td><td>${slot(a, 0)}</td><td>${slot(a, 1)}</td></tr>`;
       h += '</table>';
     }
     if (NEW) h += '<h3 class="kb-group">Control groups</h3><table class="kb-table"><tr><td>Keep the selection as group 1 to 9</td><td colspan="2"><span class="kb-key kb-fixed">Ctrl+1</span> … <span class="kb-key kb-fixed">Ctrl+9</span></td></tr>'
@@ -212,7 +213,7 @@ const Keys = (() => {
       + [['Select', 'Left click a unit, or drag a box'], ...((() => { try { return localStorage.getItem('rh-mouse') === 'legacy'; } catch (_) { return false; } })()
         ? [['Order (legacy mouse)', 'Left click the ground or a target (the pointer shows the order)'], ['Deselect', 'Right click']]
         : [['Order', 'Right click: the ground to move, an enemy to attack, or a transport, building, ore field or depot for its own action (the pointer shows the order)'], ['Deselect', 'Left click empty ground, or Esc'], ['Call off a waiting command', 'Right click, or Esc']]),
-        ['Add to selection', 'Shift + click or drag'], ['Mouse scheme', 'Options: Mouse (modern or legacy)'],
+        ['Add to selection', 'Shift + click or drag'], ['Go to an attack', 'Click its line at the top, its arrow at the edge or its ping on the radar'], ['Mouse scheme', 'Options: Mouse (modern or legacy)'],
         ['Smart Area Attack', 'Drag with the right button over enemies'], ['Cancel production', 'Right click the build icon'], ['Primary building', 'Double click'], ['Scroll', 'Hold the middle button and drag; rest the pointer at the edge'],
         ['Radar', 'Click or drag on the radar'], ['Zoom', 'Mouse wheel (towards the pointer)'], ['Map ping (team games)', 'Alt + click'], ['Chat', 'Enter (Shift + Enter: everyone)']]
         .map(([a, b]) => `<tr><td>${a}</td><td colspan="2">${b}</td></tr>`).join('') + '</table>';

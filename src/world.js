@@ -4234,10 +4234,9 @@ function damage(t, amount, wh, attacker, from, splashed) {
   t.hp -= amount * mult * cover * (0.9 + Math.random() * 0.2);
   t.hitT = G.t;
   const team = teamOf(t);
-  if (attacker) {
-    if (t.kind === 'bld') notify(team, 'base', 'Our base is under attack', 15, t);
-    else if (t.def.harvester) notify(team, 'harv', 'Ore Truck under attack', 15, t);
-  }
+  // (Base under attack, Forces under attack and Ore Truck under attack are no longer said from here: each player's own
+  // device notices its things being hit (t.hitT, above) and gives the warnings itself, grouped by place, with a radar ping
+  // (alerts.js, 2026-12-17). The same in single player, on a hosting phone, as an online guest and against the server.)
   // Either side: an Ore Truck under fire calls nearby units to its aid.
   if (t.def && t.def.harvester && attacker && attacker.kind === 'unit') team.harvHit = { x: t.x, y: t.y, until: G.t + 8 };
   if (t.def && t.def.harvester && attacker && hostile(attacker.team, t.team)) truckRetreat(t, attacker);
@@ -4283,6 +4282,16 @@ function say(side, msg, at) {
   const x = at ? Math.round(at.x) : undefined, y = at ? Math.round(at.y) : undefined;
   if (side === G.me) hooks.eva(msg, x, y);
   else if (!G.teams[side].isAI) hooks.evaFor(side, msg, x, y);
+}
+// A unit off the line (2026-12-17, Taylor's design): the important or unusual ones are still announced ("Unit ready"); the
+// routine ones a side turns out over and over get a short chime instead ('cue:ready': ui.js eva plays the sound, says nothing).
+// Voiced: anything of VOICED_COST credits or more (heavy armour, artillery batteries, the Ore Truck, MCV and Outpost, warships,
+// aircraft, the Specialist), every aircraft, and the special roles below. Every faction keeps voiced units.
+const VOICED_COST = 1000, VOICED = new Set(['engineer', 'rtruck', 'sniper', 'spec', 'mob']);
+const unitVoiced = (type) => { const d = UNIT_DEFS[type]; return !!d && (d.cost >= VOICED_COST || d.cls === 'air' || VOICED.has(type)); };
+function readyCue(team, type) {
+  if (unitVoiced(type)) notify(team, 'ur', 'Unit ready', 4);
+  else notify(team, 'urq', 'cue:ready', 0.35);
 }
 function notify(team, key, msg, cooldown, at) {
   if (team.isAI) return;
@@ -7500,7 +7509,7 @@ function updateProduction(team, dt) {
     team.credits -= cost; item.spent += cost; item.progress += dp;
     if (item.progress >= 0.9999) {
       if (isBuildCat(cat)) { item.ready = true; item.progress = 1; notify(team, 'cc', 'Construction complete', 0.5); }
-      else { team.queues[cat].splice(team.queues[cat].indexOf(item), 1); logBuilt(team.id, item.type, 'unit'); if (typeof ptBuy === 'function') ptBuy(team, item.type); spawnUnit(team, item.type); notify(team, 'ur', 'Unit ready', 4); }
+      else { team.queues[cat].splice(team.queues[cat].indexOf(item), 1); logBuilt(team.id, item.type, 'unit'); if (typeof ptBuy === 'function') ptBuy(team, item.type); spawnUnit(team, item.type); readyCue(team, item.type); }
     }
   }
 }

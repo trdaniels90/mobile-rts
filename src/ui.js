@@ -47,9 +47,18 @@
   // EVA messages
   // ---------------------------------------------------------------------------
   // x, y: a combat alert's spot (world.js say, or the host's 'e' event online): kept for Jump to alert (keys.js 'alert').
+  // Voice priorities (audio.js playClip): 3 the end of the battle and a charge on our base; 2 losses and trouble; 0 the
+  // queue's "Training" / "Building"; 1 everything else. Base / Forces under attack come from alerts.js with 3 and 2.
+  const EVA_PRI = { 'mission accomplished': 3, 'mission failed': 3, 'explosive charge planted on our base': 3, 'unit lost': 2, 'structure lost': 2,
+    'low power': 2, 'radar offline': 2, 'enemy defeated': 2, 'ally defeated': 2, training: 0, building: 0 };
   function eva(msg, x, y) {
+    // A short sound in place of a line (world.js readyCue: a routine unit off the line). Older copies say nothing for it
+    // and still chime (the 'ready' test below).
+    if (msg.startsWith('cue:')) { Sound.play(msg.slice(4)); return; }
+    // The attack warnings are this device's own now (alerts.js): an older host or server still sends its lines; dropped.
+    if (/^(our base is|ore truck) under attack$/i.test(msg)) return;
     if (x != null && y != null && G) noteAlert(msg, x, y);
-    Sound.say(msg);
+    Sound.say(msg, { pri: EVA_PRI[msg.toLowerCase()] ?? 1 });
     if (/complete|ready/i.test(msg)) Sound.play('ready');
     // No text on screen (owner, 2026-12-02): the announcer is heard only. The #eva line stays hidden.
   }
@@ -74,6 +83,10 @@
     alertStep = -1;
   }
   function jumpAlert() {
+    // Attack incidents first (alerts.js: Base / Forces under attack, the newest, then each press the next); with none
+    // going on, the other located alerts as before (Unit lost, Structure lost, a charge planted).
+    const inc = Alerts.next();
+    if (inc) { goAlert(inc); return; }
     const l = G.alertLog || [];
     if (!l.length) { evaCalm('No combat alerts', 3); return; }
     const now = performance.now();
@@ -81,6 +94,113 @@
     alertStep = alertStep < 0 || now - alertJT > ALERT_STEP_MS ? 0 : (alertStep + 1) % l.length;
     alertJT = now;
     centerOn(l[alertStep].x, l[alertStep].y);
+  }
+  // ---- Attack alerts on the screen (alerts.js holds the incidents) ----
+  // A short line for each incident going on (at most three, newest first, under the top strip), an arrow at the edge of the
+  // battlefield towards each one off the screen (with the radar offline too: they point at our own things, nothing more),
+  // a ping on the radar (drawRadar) and a ring on the battlefield (drawAlertRings). Lines and arrows are buttons: a click goes
+  // there, as J does. The one just gone to flashes for SEL_FLASH ms.
+  const alertsOn = () => !!(G && !G.over && !G.spectate && !G.editing && !(typeof Replay === 'object' && Replay.playing) && G.teams[G.me]);
+  const SEL_FLASH = 1600;
+  const alertBox = document.createElement('div');
+  alertBox.id = 'alerts';
+  document.body.appendChild(alertBox);
+  const alertEls = new Map();   // incident id -> { chip, edge }
+  function goAlert(inc) {
+    Alerts.pick(inc);
+    centerOn(inc.x, inc.y);
+  }
+  function alertSay(msg, pri) {
+    if (Sound.speaking >= pri) return false;   // a line as important is speaking: try again in a moment (alerts.js GAP)
+    Sound.say(msg, { pri, alert: true });
+    return true;
+  }
+  const keyHint = () => { const k = Keys.binds('alert').filter(Boolean)[0]; return k ? Keys.label(k) : ''; };
+  function alertUi() {
+    const show = alertsOn() && ui.menu.hidden;
+    Alerts.tick({ me: G ? G.me : 0, on: alertsOn(), say: alertSay });
+    const list = show ? Alerts.list : [], now = performance.now(), sel = Alerts.selected;
+    // the lines: incidents still under fire, newest first
+    const live = list.filter((i) => Alerts.active(i)).sort((a, b) => b.t0 - a.t0).slice(0, 3);
+    const keep = new Set();
+    let row = 0;
+    for (const inc of list) {
+      let el = alertEls.get(inc.id);
+      if (!el) {
+        const chip = document.createElement('button'); chip.type = 'button'; chip.className = 'al-chip al-' + inc.kind;
+        const edge = document.createElement('button'); edge.type = 'button'; edge.className = 'al-edge al-' + inc.kind; edge.innerHTML = '<i></i>';
+        const go = (e) => { e.preventDefault(); e.stopPropagation(); goAlert(inc); };
+        chip.addEventListener('click', go); edge.addEventListener('click', go);
+        chip.addEventListener('pointerdown', (e) => e.stopPropagation()); edge.addEventListener('pointerdown', (e) => e.stopPropagation());
+        alertBox.append(chip, edge);
+        alertEls.set(inc.id, el = { chip, edge, txt: '' });
+      }
+      keep.add(inc.id);
+      const flash = sel && sel.id === inc.id && now - sel.at < SEL_FLASH;
+      // the line
+      const i = live.indexOf(inc);
+      if (i >= 0) {
+        const k = keyHint(), txt = Alerts.line(inc) + (inc.hits > 1 ? ' ×' + Math.min(inc.hits, 99) : '');
+        if (el.txt !== txt) { el.chip.textContent = txt; el.txt = txt; }
+        el.chip.title = 'Go there' + (k && !isTouch ? ' (or press ' + k + ')' : '');
+        el.chip.style.top = (6 + row++ * 30) + 'px';
+        el.chip.hidden = false;
+      } else el.chip.hidden = true;
+      el.chip.classList.toggle('al-sel', !!flash);
+      // the edge arrow: off the screen, while it is going on or picked
+      const [X, Y] = toView(inc.x, inc.y), sx = (X - cam.x) * cam.z, sy = (Y - cam.y) * cam.z, m = 22;
+      const off = sx < 0 || sy < 0 || sx > W || sy > H;
+      if (off && (Alerts.active(inc) || flash)) {
+        const cx = W / 2, cy = H / 2, dx = sx - cx, dy = sy - cy;
+        const k = Math.min(Math.abs((W / 2 - m) / (dx || 1e-6)), Math.abs((H / 2 - m) / (dy || 1e-6)));
+        el.edge.style.transform = `translate(${Math.round(cx + dx * k)}px, ${Math.round(cy + dy * k)}px) rotate(${Math.atan2(dy, dx)}rad)`;
+        el.edge.title = Alerts.line(inc) + ': go there';
+        el.edge.hidden = false;
+        el.edge.classList.toggle('al-old', !Alerts.active(inc));
+      } else el.edge.hidden = true;
+    }
+    for (const [id, el] of alertEls) if (!keep.has(id)) { el.chip.remove(); el.edge.remove(); alertEls.delete(id); }
+  }
+  // On the radar (both shapes): pt(x, y) -> radar pixels. Rings spread from each incident going on; a dim dot marks one that
+  // has gone quiet (still in J's cycle); the one just gone to gets a bright square.
+  function drawAlertPings(g, pt, bs) {
+    if (!alertsOn()) return;
+    const now = performance.now(), sel = Alerts.selected;
+    for (const inc of Alerts.list) {
+      const [x, y] = pt(inc.x, inc.y), on = Alerts.active(inc), col = inc.kind === 'base' ? '255,70,50' : '255,190,40';
+      g.save();
+      if (on) {
+        for (let r = 0; r < 2; r++) {
+          const k = ((now - inc.seenAt) / 1100 + r * 0.5) % 1;
+          g.strokeStyle = `rgba(${col},${(1 - k) * 0.95})`; g.lineWidth = Math.max(1, 1.5 * bs);
+          g.beginPath(); g.arc(x, y, (3 + k * 11) * bs, 0, 7); g.stroke();
+        }
+      }
+      g.fillStyle = `rgba(${col},${on ? 1 : 0.5})`; g.strokeStyle = 'rgba(0,0,0,0.85)'; g.lineWidth = Math.max(1, bs * 0.6);
+      g.beginPath(); g.moveTo(x, y - 3.2 * bs); g.lineTo(x + 3.2 * bs, y); g.lineTo(x, y + 3.2 * bs); g.lineTo(x - 3.2 * bs, y); g.closePath(); g.fill(); g.stroke();
+      if (sel && sel.id === inc.id && now - sel.at < SEL_FLASH) {
+        g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(1, 1.5 * bs);
+        const r = (7 + 3 * Math.sin((now - sel.at) / 90)) * bs; g.strokeRect(x - r, y - r, 2 * r, 2 * r);
+      }
+      g.restore();
+    }
+  }
+  // On the battlefield (the view's pixels, proj: world -> view): a red or amber ring under fire, a white one just gone to.
+  function drawAlertRings(v, proj) {
+    if (!alertsOn() || !Alerts.list.length) return;
+    const now = performance.now(), sel = Alerts.selected;
+    for (const inc of Alerts.list) {
+      const flash = sel && sel.id === inc.id && now - sel.at < SEL_FLASH, on = Alerts.active(inc);
+      if (!on && !flash) continue;
+      const [x, y] = proj(inc.x, inc.y), col = flash ? '255,255,255' : inc.kind === 'base' ? '255,70,50' : '255,190,40';
+      const k = ((now - inc.seenAt) / 1200) % 1;
+      v.save();
+      v.lineWidth = flash ? 2.5 : 1.5;
+      v.strokeStyle = `rgba(${col},${flash ? 0.95 : (1 - k) * 0.8})`;
+      const r = flash ? 30 + 6 * Math.sin((now - sel.at) / 120) : 14 + k * 40;
+      v.beginPath(); v.ellipse(x, y, r, r * 0.6, 0, 0, 7); v.stroke();
+      v.restore();
+    }
   }
   hooks.gameOver = (won) => {
     const rp = Replay.finish();   // (the recording, kept for Save replay)
@@ -109,7 +229,7 @@
         onRematch: vs ? () => { Net.rematch(); startGame(); showMenu('start'); Online.open(faction); } : G.spectate ? () => { endPlace(); startWatch(); hideMenu(); } : () => { endPlace(); startMission(); hideMenu(); },
         onNew: () => { if (vs) { Net.leave(); startGame(); } showMenu('start'); },
       });
-      if (how !== 'pt') Sound.say(won ? 'Mission accomplished' : 'Mission failed');
+      if (how !== 'pt') Sound.say(won ? 'Mission accomplished' : 'Mission failed', { pri: 3 });
     }, 2200);
   };
   // Battle sounds are louder on screen, fade with distance and pan left or right.
@@ -1425,6 +1545,7 @@ function draw() {
       }
       v.imageSmoothingEnabled = false;
       if (Chat.busy) { onView(); Chat.drawView(v, (x, y) => toView(...hillPt(x, y))); toWorld(); }   // allies' map pings (chat.js)
+      if (Alerts.list.length) { onView(); drawAlertRings(v, (x, y) => toView(...hillPt(x, y))); toWorld(); }   // attack alerts (alerts.js)
 
   drawPlacement(v);
     };
@@ -1593,7 +1714,7 @@ function draw() {
   function drawRadar(dt) {
     radarT -= dt;
     if (radarT > 0 || !G) return;
-    radarT = 0.2;
+    radarT = !isTouch && alertsOn() && Alerts.list.length ? 0.1 : 0.2;   // (attack pings pulse more smoothly on a computer)
     const Wr = radar.width, Hr = radar.height, k = Wr / MAP, on = radarOn();
     if (radarWas !== null && on !== radarWas && !G.over) eva(on ? 'Radar online' : 'Radar offline');
     radarWas = on;
@@ -1642,6 +1763,7 @@ function draw() {
     }
     rctx.drawImage(shroudCanvas, 0, 0, Wr, Hr);
     Chat.drawRadar(rctx, Wr / WORLD, DPR);   // allies' map pings (chat.js)
+    drawAlertPings(rctx, (x, y) => [x * Wr / WORLD, y * Hr / WORLD], DPR);   // attack alerts (alerts.js)
     rctx.strokeStyle = '#f2f2ea'; rctx.lineWidth = Math.max(1, DPR);
     rctx.beginPath();   // what the screen shows: a diamond on the map in the iso view
     [[0, 0], [W, 0], [W, H], [0, H]].forEach(([sx, sy], i) => { const p = s2w(sx, sy); rctx[i ? 'lineTo' : 'moveTo'](p.x / CELL * k, p.y / CELL * k); });
@@ -1737,6 +1859,7 @@ function draw() {
       rctx.fillStyle = t.pal.mini || vividOf(t.pal.light); rctx.fillRect(marks[i], marks[i + 1], marks[i + 2], marks[i + 3]);
     }
     Chat.drawRadar(rctx, (x, y) => radarPt(x, y, Wr, Hr), DPR);
+    drawAlertPings(rctx, (x, y) => radarPt(x, y, Wr, Hr), bs);   // attack alerts (alerts.js)
   }
 
   // ---------------------------------------------------------------------------
@@ -2695,10 +2818,12 @@ function draw() {
   window.addEventListener('blur', () => keys.clear());
 
   let radarDrag = false, radarAim = null;
-  function radarJump(e) {
+  function radarJump(e, press) {
     if (!radarOn()) return;
     const at = radarAt(e);
     if (!at) return;
+    // A press on an attack ping (within about 9 CSS px on the radar) goes to its incident exactly.
+    if (press && alertsOn()) { const inc = Alerts.near(at[0], at[1], 9 * WORLD / Math.max(60, radarBox().width)); if (inc) { radarAim = [inc.x, inc.y]; goAlert(inc); return; } }
     radarAim = at;   // (before the camera's clamp: test hook)
     centerOn(...at);
   }
@@ -2706,7 +2831,7 @@ function draw() {
     if (G && radarOn() && (Chat.armed || (e.altKey && Chat.canPing))) {   // a ping on the radar (chat.js)
       e.preventDefault(); const at = radarAt(e); if (at) Chat.ping(...at); return;
     }
-    e.preventDefault(); radarDrag = true; try { radar.setPointerCapture(e.pointerId); } catch (_) {} radarJump(e); });
+    e.preventDefault(); radarDrag = true; try { radar.setPointerCapture(e.pointerId); } catch (_) {} radarJump(e, true); });
   radar.addEventListener('pointermove', (e) => { if (radarDrag) radarJump(e); });
   radar.addEventListener('pointerup', () => { radarDrag = false; });
   radar.addEventListener('pointercancel', () => { radarDrag = false; });
@@ -3976,13 +4101,15 @@ function draw() {
       : 'Cooler and lighter on the battery. Switch to 60 fps for smoother scrolling.';
   }
   $('trackBtn').addEventListener('click', () => { Sound.init(); Sound.setOption('music', true); Sound.music.skip(); syncMenuChoices(); });
-  for (const [id, key] of [['musicVol', 'musicVol'], ['sfxVol', 'sfxVol']]) {
-    $(id).addEventListener('input', (e) => { Sound.init(); Sound.setVolume(key, e.target.value / 100); });
-    // Let go of the effects slider and a sample plays, so the level can be judged.
-    if (id === 'sfxVol') $(id).addEventListener('change', () => Sound.play && Sound.play('rifle'));
+  // Let go of a slider and a sample plays, so the level can be judged (2026-12-17: effects, voices, attack alerts and the
+  // interface each have their own).
+  const VOL_SAMPLE = { sfxVol: () => Sound.play('rifle'), voiceVol: () => Sound.say('Unit ready', { pri: 1 }), alertVol: () => Sound.say('Base under attack', { pri: 3, alert: true }), uiVol: () => Sound.play('ready') };
+  for (const id of ['musicVol', 'sfxVol', 'voiceVol', 'alertVol', 'uiVol']) {
+    $(id).addEventListener('input', (e) => { Sound.init(); Sound.setVolume(id, e.target.value / 100); });
+    if (VOL_SAMPLE[id]) $(id).addEventListener('change', () => VOL_SAMPLE[id]());
   }
   function syncMenuChoices() {
-    $('musicVol').value = Math.round(Sound.settings.musicVol * 100); $('sfxVol').value = Math.round(Sound.settings.sfxVol * 100);
+    for (const id of ['musicVol', 'sfxVol', 'voiceVol', 'alertVol', 'uiVol']) $(id).value = Math.round(Sound.settings[id] * 100);
     for (const b of ui.menu.querySelectorAll('[data-audio]')) b.setAttribute('aria-pressed', String(!!Sound.settings[b.dataset.audio]));
     $('trackName').textContent = '· ' + Sound.music.name;
     $('audioStatus').textContent = 'Sound: ' + Sound.status();
@@ -4593,6 +4720,7 @@ function draw() {
       guard('radar', () => drawRadar(1 / 60));
     }
     guard('chat', Chat.tick);
+    guard('alerts', alertUi);
     if (!isTouch) guard('cursor', hoverCursor);
     if (FIX_UI) guard('selbar', placeSelbar);
     if (PC_PROTO) guard('probe', () => pcProbe(now));

@@ -6430,3 +6430,57 @@ over HTTP for Copper Bay only. The ground bake passed mapExtra(id) to groundPain
 existing TPACK_CLIFF_V4 colour band on the V5 heights for both resolutions and used groundKey(G, true). The
 stock bakers alone omit those texture steps. Check `node tools/sim/terrain-bakes.js <repo> copperbay` and
 inspect the ramps and shore in Explore Map after any rebake.
+
+## Battle audio alerts: attack warnings, radar pings, production chimes, voice priority (2026-12-17, not released, private test build only, both modes; the server needs no change)
+
+Taylor's design: keep the RTS voice, make crowded battles easier to follow. Not released: on the owner's private test
+artifact for listening first. New file `src/alerts.js` (in `index.html` and `sw.js`; client only, not loaded by the server).
+
+- **What spoke before (measured in code):** "Unit ready" for every unit (at most once every 4 s), "Construction complete"
+  for every structure, "Training"/"Building" when a queue starts (6 s calm), unit replies on every order (1.5 s apart),
+  "Our base is under attack" (one 15 s cooldown per side for the whole map) and "Ore Truck under attack" (15 s), nothing
+  for other units under fire. Every announcer line cut the one before it off, and unit replies could play over her.
+- **Attack warnings (alerts.js):** each device watches its own side's units and structures for new hits (`hitT`, set by
+  `damage`; sent in snapshots, so the same code works in single player, hosting, as an online guest and against the game
+  server). Kinds: a structure hit, or a unit hit within `BASE_R` 7 cells of one of our structures, is **Base under attack**;
+  any other unit (aircraft too) is **Forces under attack**; an Ore Truck starting a forces incident says the old **Ore Truck
+  under attack**. Hits within `GROUP_R` 9 cells of an incident of the same kind still active (hit in the last `ACTIVE` 6 s)
+  join it (its spot follows the fighting, no new voice); otherwise a new incident.
+  A new incident speaks unless: within `COOL` 15 s of the last warning of its kind and less than `FAR` 26 cells from an
+  incident of its kind that warned in that time (the same fight: silent, but it still gets its ping and line); or within
+  `GAP` 4 s of any warning (`BASE_GAP` 1.7 s when a base warning follows a forces one). One held back by the gap speaks
+  later only while still under fire (a hit in the last 1.5 s) and within `LATE` 6 s of its start. Incidents stay in the list
+  (dim ping, J) until `KEEP` 15 s after their last hit. All times are battle seconds (a pause stops them).
+- **On screen:** a clickable line under the top strip per incident under fire (newest first, at most three, hit count),
+  an arrow at the battlefield's edge towards each one off the screen (also with the radar offline), a ping on the radar
+  (pulsing rings, red base / amber forces, a dim diamond once quiet; the radar redraws every 0.1 s on a computer while
+  there are pings), a ring on the battlefield, and a white flash on the one just gone to. Only our own things' spots are
+  used: nothing about the attackers, nothing the fog hides. Radar offline: no pings (the static stays), the lines and arrows
+  still work; jumping moves the camera only.
+- **Jump to alert (J, `Keys` 'alert'):** the incident with the newest hit first; presses within 8 s go on down that order and
+  round again, skipping incidents that have gone; a new incident starts again from the newest. With no incidents, the old
+  behaviour over `G.alertLog` (Unit lost, Structure lost, charges). **Space** was asked for but is already Pause's second key,
+  so J stays (Options → Controls can bind Space to it, swapping it off Pause). A press on a radar ping (within about 9 CSS
+  px), an alert line or an edge arrow goes to that incident.
+- **Production:** units of 1000 credits or more, every aircraft, the Engineer, Sniper, Rebel Uprising and Radar Truck are
+  still announced (world.js `unitVoiced`, `VOICED_COST`, `VOICED`); every other unit gets the short 'ready' chime
+  (`readyCue` sends 'cue:ready' through `notify`; ui.js `eva` plays the sound; an older copy hears no clip and still chimes).
+  Each faction keeps voiced units (tested). "Construction complete" and order replies unchanged.
+- **One voice channel (audio.js `playClip`):** priorities 3 (Base under attack, a charge on our base, the end of the battle),
+  2 (Forces/Ore Truck under attack, Unit/Structure lost, Low power, Radar offline, Enemy/Ally defeated), 1 (other
+  announcements), 0 (unit replies, "Training"/"Building"). A higher line cuts the speaking one off (15 ms fade); an equal
+  routine line replaces a routine one; a warning is never cut by an equal or lower one; a lower line is dropped, never
+  queued; a line whose clip decodes more than 0.8 s late is dropped. Replies never start over an announcement.
+- **Volumes (Options):** Effects (battle sounds, `sfxVol`), Voice (`voiceVol`, announcements and replies), Attack alert
+  (`alertVol`), Interface (`uiVol`: clicks, chimes, credits; its own bus, not muted by the Effects switch). New switch
+  **Attack alerts** (`settings.alerts`); the Voice switch now mutes routine voices only, so warnings can be kept with the
+  chatter off. On the update each new slider starts where the old Game sound slider was. Let go of a slider: a sample.
+- **Voices:** "Base under attack" and "Forces under attack" rendered with the same Kokoro voice (af_heart, 0.93, EVA_FX,
+  `scripts/make_voices.py`; re-rendering the old base line gave the shipped clip's exact length, 1.593 s); no old clip
+  changed. world.js no longer says the attack lines; ui.js drops them if an older host or server still sends them.
+- **Tests:** `tools/sim/alerts-test.js` (headless, 8 cases incl. a 40 v 40 battle for 120 s with a raid) and
+  `tools/sim/alerts-ui.js <repo> [out.mp4] [?gl=off]` (browser, with the sound recorded into an MP4).
+- **Known cases:** an equal-priority line is dropped, not delayed (Radar offline is lost under the Structure lost of the
+  dome itself); a second attack within 26 cells and 15 s of an announced one is silent (ping and line only); one held by
+  the gap stays silent if it stops being hit within 1.5 s or lasts past 6 s first; damage from our own splash or a falling
+  house counts as an attack (the client cannot tell who fired); a structure killed by its first hit gives only Structure lost.
