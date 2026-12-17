@@ -5,15 +5,21 @@
 // src/voices.js.
 
 const Sound = (() => {
-  const settings = { music: true, sfx: true, voice: true, musicVol: 1, sfxVol: 1, mix: false };   // mix: play over the phone's own music (see mixSession)   // volumes 0 to 1; 1 is the mix the game was balanced at
+  // mix: play over the phone's own music (see mixSession). Volumes 0 to 1; 1 is the mix the game was balanced at.
+  // (2026-12-17) voice: routine voices (announcements and units' replies); alerts: attack warnings, heard even with voice
+  // off. sfxVol is now the battle's effects; voiceVol, alertVol and uiVol (clicks and chimes) have their own sliders, each
+  // starting where the one Game sound slider was, so nothing changes loudness on the update.
+  const settings = { music: true, sfx: true, voice: true, alerts: true, musicVol: 1, sfxVol: 1, mix: false };
   try { Object.assign(settings, JSON.parse(localStorage.getItem('ps-audio') || '{}')); } catch (_) {}
+  for (const k of ['voiceVol', 'alertVol', 'uiVol']) if (!(typeof settings[k] === 'number')) settings[k] = settings.sfxVol;
   // Slider position to gain: squared, so the lower half of the slider is not all loud.
   const volOf = (k) => { const v = Math.min(1, Math.max(0, +settings[k])); return v * v; };
   const musicLevel = () => settings.music ? 0.26 * volOf('musicVol') : 0;
   const sfxLevel = () => settings.sfx ? 0.85 * volOf('sfxVol') : 0;
+  const uiLevel = () => 0.85 * volOf('uiVol');   // clicks, chimes, the credits ticking (UI_SOUNDS): their own bus since 2026-12-17
   const save = () => { try { localStorage.setItem('ps-audio', JSON.stringify(settings)); } catch (_) {} };
 
-  let ctx = null, recIn, master, sfxBus, farBus, musicBus, verb, verbIn, delayIn, noise, shaperHeavy, shaperSoft;
+  let ctx = null, uiBus, recIn, master, sfxBus, farBus, musicBus, verb, verbIn, delayIn, noise, shaperHeavy, shaperSoft;
   const lastPlayed = new Map();
   // Live effect voices, each {pri, t, out, far}. A busy battle fills the budget; a more important
   // sound then takes over the least important (or oldest) voice instead of being dropped.
@@ -88,6 +94,7 @@ const Sound = (() => {
     comp.connect(ctx.destination);
     master = gain(0.75, comp);
     sfxBus = gain(sfxLevel(), master);
+    uiBus = gain(uiLevel(), master);
     // Distant battles share one muffled, roomy bus: the far-off rumble of fighting elsewhere.
     const farLp = ctx.createBiquadFilter(); farLp.type = 'lowpass'; farLp.frequency.value = 1700; farLp.Q.value = 0.4;
     farBus = gain(1, farLp); farLp.connect(sfxBus);
@@ -422,6 +429,7 @@ const Sound = (() => {
   // dist: screens from the camera (1 = screen edge). Near and far sounds have separate voice
   // budgets, so a big fight on screen never silences one across the map, and vice versa.
   function play(name, vol, pan, dist) {
+    if (ctx && UI_SOUNDS.has(name)) { playUi(name, vol); return; }
     if (!ctx || !settings.sfx || ctx.state !== 'running') return;
     if (vol === undefined) vol = 1;
     const far = dist > 1.6 && !UI_SOUNDS.has(name);
@@ -482,6 +490,19 @@ const Sound = (() => {
       into = pre;
     }
     FX[name](now + 0.005, into, s);
+  }
+
+  // The interface's sounds (UI_SOUNDS) on their own bus and slider (uiVol), whatever the Effects switch: plain nodes, a few
+  // at most (no voice budget), the rendered take once it is ready.
+  function playUi(name, vol) {
+    if (ctx.state !== 'running' || !(settings.uiVol > 0)) return;
+    const now = ctx.currentTime, last = lastPlayed.get(name) || 0;
+    if (now - last < Math.max(0.05, (THROTTLE[name] || 0.02) * 0.6)) return;
+    lastPlayed.set(name, now);
+    const out = gain((vol === undefined ? 1 : vol) * (LEVEL[name] || 1), uiBus);
+    const r = synthBufs(name);
+    if (r && r.length) { const src = ctx.createBufferSource(); src.buffer = r[Math.floor(Math.random() * r.length)].buf; src.connect(out); src.start(); return; }
+    FX[name](now + 0.005, out, { send() {} });
   }
 
   // Recorded effects (src/sfx.js). Each play picks a random take and nudges its pitch
@@ -635,7 +656,14 @@ registerProcessor('sfx-mix', SfxMix);
   // line, and the music dips while she speaks. Lines without a clip stay silent.
   // ---------------------------------------------------------------------------
   const decoded = new Map();
-  let evaSrc = null, lastAck = 0, ackBusyUntil = 0;
+  // One voice channel (2026-12-17): never two lines at once and no queue. A line has a priority (0 a unit's
+  // acknowledgement or "Training", 1 a routine announcement, 2 a warning such as Forces under attack or Unit lost, 3 Base
+  // under attack and the end of the battle). While a line is speaking, a higher one cuts it off at once (a short fade); an
+  // equal one replaces a routine line (as before: the newer news) but never a warning; a lower one is dropped, not kept
+  // for later. A line whose clip is still being decoded is dropped if it would start more than STALE s late.
+  // alert: an attack warning, on the Alerts volume and heard even with routine voices (the Voice switch) off.
+  const STALE = 0.8;
+  let cur = null, lastAck = 0;   // cur: { src, g, pri, end }
   function clipBuffer(b64, cb) {
     if (decoded.has(b64)) { cb(decoded.get(b64)); return; }
     const bin = atob(b64), bytes = new Uint8Array(bin.length);
@@ -644,21 +672,39 @@ registerProcessor('sfx-mix', SfxMix);
       ctx.decodeAudioData(bytes.buffer, (buf) => { decoded.set(b64, buf); cb(buf); }, () => {});
     } catch (_) {}
   }
-  function playClip(b64, vol, isEva) {
-    if (!ctx || !settings.voice || ctx.state !== 'running') return;
+  const speaking = () => !!cur && ctx && ctx.currentTime < cur.end;
+  function stopCur() {
+    if (!cur) return;
+    const c = cur; cur = null;
+    try { c.g.gain.setTargetAtTime(0, ctx.currentTime, 0.015); c.src.stop(ctx.currentTime + 0.06); } catch (_) {}
+  }
+  // May a line of priority pri start now? (Stops the line speaking when the new one wins.)
+  function claim(pri) {
+    if (!speaking()) return true;
+    if (pri > cur.pri || (pri === cur.pri && pri === 1)) { stopCur(); return true; }
+    return false;
+  }
+  function playClip(b64, vol, pri, alert) {
+    if (!ctx || ctx.state !== 'running') return false;
+    if (alert ? !settings.alerts : !settings.voice) return false;
+    if (!claim(pri)) return false;
+    const asked = ctx.currentTime;
     clipBuffer(b64, (buf) => {
+      if (ctx.currentTime - asked > STALE) return;   // decoded too late: the news is old
+      if (!claim(pri)) return;
       const src = ctx.createBufferSource(); src.buffer = buf;
-      const g = gain(vol * volOf('sfxVol'), master); src.connect(g);
-      if (isEva) {
-        if (evaSrc) try { evaSrc.stop(); } catch (_) {}
-        evaSrc = src;
-        const now = ctx.currentTime;
+      const g = gain(vol * volOf(alert ? 'alertVol' : 'voiceVol'), master); src.connect(g);
+      const now = ctx.currentTime;
+      cur = { src, g, pri, end: now + buf.duration };
+      src.onended = () => { if (cur && cur.src === src) cur = null; };
+      if (pri > 0) {   // the music dips under an announcement
         musicBus.gain.cancelScheduledValues(now);
         musicBus.gain.setTargetAtTime(musicLevel() * 0.52, now, 0.05);
         musicBus.gain.setTargetAtTime(musicLevel(), now + buf.duration, 0.3);
-      } else ackBusyUntil = ctx.currentTime + buf.duration;
+      }
       src.start();
     });
+    return true;
   }
   const clips = typeof VOICE_CLIPS !== 'undefined' ? VOICE_CLIPS : {};
   // Warm up the most frequent lines so the first announcement is not delayed by decoding.
@@ -666,7 +712,7 @@ registerProcessor('sfx-mix', SfxMix);
   // the menu up for a long moment on iPhones and iPads. The soundtrack's instruments only when there is a soundtrack.
   function preload() {
     const todo = [];
-    for (const k of ['eva:building', 'eva:construction complete', 'eva:unit ready', 'eva:our base is under attack']) if (clips[k]) todo.push(clips[k]);
+    for (const k of ['eva:base under attack', 'eva:forces under attack', 'eva:building', 'eva:construction complete', 'eva:unit ready', 'eva:ore truck under attack', 'eva:unit lost']) if (clips[k]) todo.push(clips[k]);
     for (const list of Object.values(RECORDED)) for (const b64 of list) todo.push(b64);
     let i = 0;
     const step = () => {
@@ -677,16 +723,17 @@ registerProcessor('sfx-mix', SfxMix);
     };
     setTimeout(step, 300);
   }
-  function say(msg) {
+  // o: { pri, alert } (see playClip; default a routine line). True if the line starts (or is being decoded to start).
+  function say(msg, o) {
     const b64 = clips['eva:' + msg.toLowerCase().replace(/[.!]$/, '')];
-    if (b64) playClip(b64, 1.0, true);
+    return b64 ? playClip(b64, 1.0, o && o.pri != null ? o.pri : 1, !!(o && o.alert)) : false;
   }
   function ack(kind) {
     if (!ctx) return;
     const now = performance.now(), list = clips['ack:' + kind] || clips['ack:inf'];
-    if (!list || now - lastAck < 1500 || ctx.currentTime < ackBusyUntil) return;
+    if (!list || now - lastAck < 1500 || speaking()) return;   // (never over an announcement, nor over the last reply)
     lastAck = now;
-    playClip(list[Math.floor(Math.random() * list.length)], 0.8, false);
+    playClip(list[Math.floor(Math.random() * list.length)], 0.8, 0, false);
   }
 
   // ---------------------------------------------------------------------------
@@ -1010,13 +1057,15 @@ registerProcessor('sfx-mix', SfxMix);
     },
   };
 
-  // Volume sliders: 'musicVol' is the soundtrack, 'sfxVol' is effects and voices together.
+  // Volume sliders: 'musicVol' the soundtrack, 'sfxVol' the battle's effects, 'voiceVol' routine voices, 'alertVol' attack
+  // warnings, 'uiVol' the interface (voices take their level as each line starts).
   function setVolume(key, v) {
     settings[key] = Math.min(1, Math.max(0, v));
     save();
     if (!ctx) return;
     if (key === 'musicVol') musicBus.gain.setTargetAtTime(musicLevel(), ctx.currentTime, 0.05);
     if (key === 'sfxVol') sfxBus.gain.setTargetAtTime(sfxLevel(), ctx.currentTime, 0.05);
+    if (key === 'uiVol') uiBus.gain.setTargetAtTime(uiLevel(), ctx.currentTime, 0.05);
   }
 
   function setOption(key, on) {
@@ -1026,10 +1075,10 @@ registerProcessor('sfx-mix', SfxMix);
     if (!ctx) return;
     if (key === 'music') musicBus.gain.setTargetAtTime(musicLevel(), ctx.currentTime, 0.1);
     if (key === 'sfx') sfxBus.gain.setTargetAtTime(sfxLevel(), ctx.currentTime, 0.05);
-    if (key === 'voice' && !on && evaSrc) try { evaSrc.stop(); } catch (_) {}
+    if ((key === 'voice' || key === 'alerts') && !on && cur) stopCur();
   }
 
   // Every effect voice still ringing stops (a replay paused or moved to another moment: replay.js hushAll).
   function hush() { for (const x of live.splice(0)) { try { x.stop(); } catch (_) {} } }
-  return { init: unlock, unlock, status, play, say, ack, hush, settings, setOption, setVolume, music: Music, newMatch: () => Music.newMatch(), get debug() { return { ctx, master, mixer: !!mixer, musicClips: Object.values(MBUF).reduce((n, l) => n + l.filter(Boolean).length, 0) }; } };
+  return { init: unlock, unlock, status, play, say, ack, get speaking() { return speaking() ? cur.pri : -1; }, hush, settings, setOption, setVolume, music: Music, newMatch: () => Music.newMatch(), get debug() { return { ctx, master, mixer: !!mixer, musicClips: Object.values(MBUF).reduce((n, l) => n + l.filter(Boolean).length, 0) }; } };
 })();

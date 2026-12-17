@@ -638,6 +638,7 @@ body.rm-side .cameo .nm { background: linear-gradient(180deg, transparent, rgba(
 .kb-group { font-size: 13px; margin: 12px 0 4px; color: #d9c27a; }
 .kb-table { width: 100%; border-collapse: collapse; }
 .kb-table td, .kb-table th { padding: 3px 4px; border-bottom: 1px solid rgba(255,255,255,0.08); text-align: left; font-weight: normal; }
+.kb-tip { display: block; opacity: 0.7; font-size: 0.85em; }
 .kb-table th { opacity: 0.6; font-size: 11px; }
 .kb-key { display: inline-block; min-width: 64px; padding: 3px 8px; font: 600 12px system-ui, sans-serif; color: #f1e8c8; background: #2e3032; border: 1px solid #6c6f72; border-radius: 3px; text-align: center; cursor: pointer; }
 .kb-key.kb-none { opacity: 0.5; }

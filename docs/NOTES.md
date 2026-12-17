@@ -916,6 +916,18 @@ recorder usage at the top of record.js).
 - Checked: all six starts connect (flood fill from each base); `node tools/sim/teams.js <repo> 1 8 berlin 3v3`: no errors, 38 s CPU,
   ~700 units by minute 6 (no waves yet by minute 8, as on Frostlight Valley). Ground baked (`grounds/berlin/`, ~6 MB), crags baked
   (`cliffs/berlin/`, `cliffs-hd/berlin/`), picture `maps/berlin.png` (make-map-previews.js), both in `ART`/`FILES` in sw.js.
+- **Copper Bluffs graphics** (contributor's change by JGFortanelli, branch `friend/berlin-reskin`, looks only): `MAPS.berlin` carries
+  the same look flags as Twin Isles (`cliffTex`, `cliffV5`, `shoreV6`, `v6Art`, `vegV7`, `vegArt`, `groundV8`, `groundV8Art`, `rockV9`,
+  `resV10`, `smoothGrass`, `fields`), so art.js `tpackMap('berlin')` is true. Not `flat`, `outcrops`, `oreFull` or `pads`.
+  - **Streets:** this look draws road cells away from a track as worn patches in the grass (art.js groundPixels, "dirt away from
+    the tracks"), which broke the districts' street grids and the roads up. So the map now has `roads` (tracks with wheel ruts, as
+    Copper Bluffs'): `make-berlin-map.py` prints one down the middle of every road in `ROADS`, every district street and lane (the main
+    streets stop at the square's fountain) and the airfield's runway. Tracks change no cell (`G.road` is drawn only); `roadLamps: false`
+    keeps the look's pools of light off them, as the streets have their own lamps.
+  - Terrain, heights, cliffs, blocked cells, ore, gems, fields, bridges, starts, houses and props hash the same as before (headless,
+    three seeds); only `G.road` changed. Ground and crags rebaked over http (`BASE=<url> ONLY=berlin` for bake-ground and bake-cliffs,
+    with and without `--hd`, then bake-etc); no HD ground bake (painted live, as Twin Isles). Concrete bridges skip V6's stone bridge
+    ends (art.js `mapExtra`, the same lines as Twin Lakes). Known: by day the street lamps are dark posts against the bright grass.
 
 ## Map "Twin Lakes" (contributor's map by JGFortanelli, owner OK'd, not released)
 
@@ -931,6 +943,18 @@ recorder usage at the top of record.js).
 - Its id is `twinlakes` because the owner's Lakeside already uses `lakes`.
 - Its south-east bridge's lower span is as long as it is wide (7 x 7 cells), and `genLayoutMap` drew a square run west-east. A square run now
   runs north-south when the water is to its west and east (world.js; the other maps have no square runs, their bakes are unchanged).
+- **Copper Bluffs graphics** (contributor's change by JGFortanelli, branch `friend/twin-lakes-reskin`, looks only): `MAPS.twinlakes`
+  carries the same look flags as Twin Isles (`cliffTex`, `cliffV5`, `shoreV6`, `v6Art`, `vegV7`, `vegArt`, `groundV8`, `groundV8Art`,
+  `rockV9`, `resV10`, `smoothGrass`, `fields`), so art.js `tpackMap('twinlakes')` is true. Not `flat`, `outcrops`, `oreFull` or `pads`.
+  Layout, heights, cliffs, ore, gems, bridges and starts hash the same as before (headless, three seeds). Ground and crags rebaked over
+  http (`BASE=<url> ONLY=twinlakes` for bake-ground and bake-cliffs, with and without `--hd`, then bake-etc); no HD ground bake
+  (painted live, as Twin Isles). Baked against live paint (`?lookoff=bake`) in four views: mean pixel difference under 4.5 of 255.
+- **Bridge ends:** V6's apron, stone abutments and supplied abutment decal fit Copper Bluffs' narrow bridge. On Twin Lakes' 7-cell
+  concrete decks they painted a sand slab with a seam across the small islands (and `?v6abut=0` gave cobbles instead), so art.js
+  `mapExtra` leaves them out for any map with `bridge: 'concrete'` (no `abut6`, an empty `bridges` list). Only mapExtra changed, which
+  the bakers do not hash, so every other map's baked ground and crags stay current. The baker fixes are the same two lines as Twin Isles.
+- Known gaps, as on Twin Isles: its tracks are terrain cells, so on the grass they mostly fade out; the menu picture
+  (`maps/twinlakes.png`) is the old one.
 
 ## Map "Rivergate City" (contributor's map by JGFortanelli, branch `friend/city-map`, needs the owner's OK, not released)
 
@@ -953,6 +977,18 @@ recorder usage at the top of record.js).
   byte-identical), picture `maps/city.png` (`make-map-previews.js`), both in sw.js.
 - Checked: all four starts connect; `node tools/sim/map-check.js <repo>` OK; `node tools/sim/teams.js <repo> 1 10 city` (computer 2 v 2:
   about 580 units by minute 8, first kills around minute 8-10, no errors); Explore this map in a browser, no page errors.
+- **Copper Bluffs graphics** (contributor's change by JGFortanelli, branch `friend/rivergate-reskin`, looks only): `MAPS.city` carries the
+  same look flags as Twin Isles and Twin Lakes (`cliffTex`, `cliffV5`, `shoreV6`, `v6Art`, `vegV7`, `vegArt`, `groundV8`, `groundV8Art`,
+  `rockV9`, `resV10`, `smoothGrass`, `fields`), so art.js `tpackMap('city')` is true; concrete bridges skip V6's bridge ends (art.js
+  `mapExtra`, as on Twin Lakes). Layout, heights, ore, gems, bridges, starts, houses and props hash the same as before (headless, three seeds).
+- **Paved streets:** the terrain pack paints dirt away from its tracks (`G.road`) as patches in the grass, which broke the city's street
+  grid into meadow. `MAPS.city.streets` lists the city's dirt cells (inside the flats box) as 54 rectangles, and `mapExtra` passes them
+  to the ground as `pads` (`m.pads || m.streets`), so they get the pack's concrete slabs (art.js `paintPads`). Looks only: `streets` is
+  not `pads`, which also clears the start positions' ground (world.js) and is used by `rebelPads`. Where two rectangles meet, the
+  later one's dusty rim shows as a thin seam (paintPads is in the bakers' code hash, so it was left alone). The dirt roads out in the
+  country keep the pack's patchy look, as on Twin Isles.
+- Ground rebaked over http (`BASE=<url> ONLY=city`, then bake-etc); the city has no crags. `tools/sim/terrain-bakes.js` leaves out
+  cells under a pad (grey on purpose: the paved streets read as "blue" against its cut); Copper Bluffs still passes.
 
 ## Attack ground, bridges that can be destroyed, Engineers (contributor's change by JGFortanelli, not released, both modes, needs the owner's OK)
 
@@ -3733,6 +3769,19 @@ Owner's pick, 2026-11-30, passed on by the contributor: "I think the raider pers
   structures; the other lost its Transports to the first side's warships), and a Hard 2 v 2 (all four built yards and Transports by
   minute 9; two had landed 12 and 9 units).
 
+- **Copper Bluffs graphics** (contributor's change by JGFortanelli, branch `friend/twin-isles-revamp`, looks only): `MAPS.isles`
+  carries Copper Bluffs' look flags (`cliffTex`, `cliffV5`, `shoreV6`, `v6Art`, `vegV7`, `vegArt`, `groundV8`, `groundV8Art`,
+  `rockV9`, `resV10`, `smoothGrass`, `fields`), so art.js `tpackMap('isles')` is true. Not `flat`, `outcrops`, `oreFull` or
+  `pads`: those change the ground or the ore. Layout, heights, ore, gems and blocked cells hash the same as before (headless, 1 v 1
+  and 2 v 2). Ground and crags rebaked over http (`BASE=<url> ONLY=isles`, then bake-etc); no HD ground bake (painted live, as before).
+  The baked ground was compared with `?lookoff=bake` (live paint) in four views: mean pixel difference under 2.5 of 255.
+  Two baker fixes made that possible: bake-ground.js passes `mapExtra(id)` to groundPainter as play does, and bake-cliffs.js
+  records the crags' key `groundKey(G, true)` as look.js cliffBakeStart compares it (both no-ops off the terrain pack).
+  Its tracks are terrain cells, not MAPS `roads` lines, so they draw as worn patches rather than Bluffs' smooth ruts (adding
+  `roads` would fill `G.road`, which placement and lamps read).
+- **map-check.js** treats it as an island map: the starts' islands share one navigable sea, so routes, gaps, pockets and ore are
+  checked within each island holding a start. Twin Isles passes; every other map's output is unchanged.
+
 ## A big navy on Hard, Twin Isles (contributor's change by JGFortanelli, branch `friend/isles-hard-navy`, released 2026.12.04.2; single player skirmish; the owner's OK: update both builds, 2026-12-04)
 
 - **Single player only (merged 2026-12-04, release 2026.12.04.2):** `bigNavy` also needs at most one human side, so an online
@@ -6431,6 +6480,33 @@ existing TPACK_CLIFF_V4 colour band on the V5 heights for both resolutions and u
 stock bakers alone omit those texture steps. Check `node tools/sim/terrain-bakes.js <repo> copperbay` and
 inspect the ramps and shore in Explore Map after any rebake.
 
+## Guardrail bridges on Twin Lakes, Rivergate City and Berlin (contributor's change by JGFortanelli, branch `friend/maps-bluffs-reskin`, looks only, not released)
+
+A stand-in until the owner's own bridge art goes in; it replaced an earlier steel-truss Blender render (`bridge-steel`, removed).
+
+- **Gating:** `MAPS.<id>.bridgeConcept: true` (with `bridgeV11`) on `twinlakes`, `city` and `berlin` only; tpack.js `v11bConcept`
+  also refuses editor maps (`m.custom`). Every other map, Copper Bluffs included, draws exactly as before (checked pixel for pixel).
+- **Art:** Copper Bluffs' revision 4 sheets (`bridge-v11r4`) at native scale, never stretched: a wide bridge is three deck modules
+  across (centre plus two overlapping ones, offset `(b.w - 81.6) / 2`), the outer ones' centre paint covered with nearby asphalt and
+  one worn centre line painted along the middle (`finishRoad`). The parapets are not the sheet's: `bridgeGuard` draws silver twin-beam
+  guardrails on posts every 12 units with a 5.6-unit fascia, projected box by box into the far and near layers (no canvas `filter`,
+  so iPhone Safari matches). No shadow or pier ink under the last 16 units of each end.
+- **Ends:** one continuous alpha mask per end (smooth noise along the edge). Twin Lakes and Berlin: a worn concrete slab 13 units
+  long, then dust and gravel fading into the dirt road over `APRON` (34). Rivergate City (`bridgeApron: false`): the asphalt fades into
+  the cobbles over 12 units, no dirt; its quay walls are unchanged.
+- **Loading:** on these maps every bridge is assembled while the Loading card shows (`prepareBridgeBatch`, one per tick), then the
+  decoded sheets are closed (about 8 MB). Twin Lakes: about 115 ms and 6.3 MB of canvases on a desktop. The cache is keyed by the
+  battle's `G.bridges`, so switching maps never reuses another map's bridges. sw.js keeps the r4 x, y and end sheets in the install
+  set for offline play.
+- **Rivergate City's quay walls** (`MAPS.city.quays: 12`, tpack.js `tpackQuays`, drawn in ui.js before ships and bridges; `?quays=0`
+  for none): Jamie asked for the river to sit lower like a bank. Water is height 0 to the game and heights carry rules (range, speed),
+  so raising the city would change play; Jamie chose looks only: on banks whose edge faces the viewer (land west or north of the
+  water) a dressed-stone wall 12 units tall is drawn over the water's edge (coping, two courses, wet weedy foot, lapping line, its
+  shadow on the water); the other banks get a coping and a dark band on the water under the lip.
+- **Destroyed span:** `ruin()` keeps a ragged stub at each end (with its guardrails) and drops fractured slabs cut from the finished
+  road into the gap, sunk and shaded into the water. art.js `spanRuin` is skipped where the V11 bridge is drawn.
+- **Ships under a deck** are drawn before the bridge (ui.js `shipsUnder`): the GL list order decides, so they were drawn over it.
+
 ## Any faction against any faction, Random sides, no Rebel walls (2026-12-15, not released, both modes; the server must match)
 
 - **Owner (2026-12-15):** "make it so any faction can play together and in the lobby i can select random instead of auto ... also
@@ -6946,8 +7022,8 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
     (`labIn`), construction, idle; tags Primary, Rally set, Low power, power supplied, Selling.
   - **Large selections:** the `+N` tile opens `#csTypes`, every type with count, veterans and health (click: only those;
     right-click or Shift+click: drop). The strip refreshes at most 10 times a second while the selection is unchanged.
-  - **Radar:** scanlines and sweep halved (HUD2); combat alerts (`G.alertLog`, Jump to alert's list) drawn for 6 s
-    (`radarAlerts`): red diamond and pulse for a base or structure, amber for forces. `__ps.radarNow()` for tests.
+  - **Radar:** scanlines and sweep halved (HUD2); attack pings are the battle audio alerts' (`drawAlertPings`,
+    alerts.js; round 3's own `radarAlerts` was dropped at the merge so there is one implementation). `__ps.radarNow()` for tests.
   - **Faction materials:** Allies brushed aluminium plates on navy with tick scales; Soviets charcoal with rivet rows, a
     hazard band, amber readouts, heavy red edge; Rebels olive and sand with scratches, sand edging and teal corner brackets.
   - **Map edge:** `?edge=dark|clamp|both` is a comparison only (default unchanged): dark haze; the wide view's camera middle
@@ -7070,3 +7146,60 @@ since the match ended), so a death on the debrief or menu is still caught; `park
   world.js `NAV` (water bodies) and ai.js `landmassOf`. All three are WeakMaps keyed by G now. After: the old G and its
   ground are freed (WeakRef check), and a continue at minute 12 has 337 tiles at 18 and 531 MB of pictures at 21 (was 722
   and 902). Other caches holding `{ g: G }` refresh as soon as the new battle draws or runs, so they hold it only briefly.
+
+## Battle audio alerts: attack warnings, radar pings, production chimes, voice priority (2026-12-17, not released, private test build only, both modes; the server needs no change)
+
+Taylor's design: keep the RTS voice, make crowded battles easier to follow. Not released: on the owner's private test
+artifact for listening first. New file `src/alerts.js` (in `index.html` and `sw.js`; client only, not loaded by the server).
+
+- **What spoke before (measured in code):** "Unit ready" for every unit (at most once every 4 s), "Construction complete"
+  for every structure, "Training"/"Building" when a queue starts (6 s calm), unit replies on every order (1.5 s apart),
+  "Our base is under attack" (one 15 s cooldown per side for the whole map) and "Ore Truck under attack" (15 s), nothing
+  for other units under fire. Every announcer line cut the one before it off, and unit replies could play over her.
+- **Attack warnings (alerts.js):** each device watches its own side's units and structures for new hits (`hitT`, set by
+  `damage`; sent in snapshots, so the same code works in single player, hosting, as an online guest and against the game
+  server). Kinds: a structure hit, or a unit hit within `BASE_R` 7 cells of one of our structures, is **Base under attack**;
+  any other unit (aircraft too) is **Forces under attack**; an Ore Truck starting a forces incident says the old **Ore Truck
+  under attack**. Hits within `GROUP_R` 9 cells of an incident of the same kind still active (hit in the last `ACTIVE` 6 s)
+  join it (its spot follows the fighting, no new voice); otherwise a new incident.
+  A new incident speaks unless: within `COOL` 15 s of the last warning of its kind and less than `FAR` 26 cells from an
+  incident of its kind that warned in that time (the same fight: silent, but it still gets its ping and line); or within
+  `GAP` 4 s of any warning (`BASE_GAP` 1.7 s when a base warning follows a forces one). One held back by the gap speaks
+  later only while still under fire (a hit in the last 1.5 s) and within `LATE` 6 s of its start. Incidents stay in the list
+  (dim ping, J) until `KEEP` 15 s after their last hit. All times are battle seconds (a pause stops them).
+- **On screen: audio and the radar ping only** (owner, 2026-12-17: "i dont want alert text at the top of the screen just
+  audio and the radar ping"; the first version's lines at the top, edge arrows and battlefield rings were taken out before
+  it shipped). A ping per incident on the radar (pulsing rings, red base / amber forces, a dim diamond once quiet; the radar
+  redraws every 0.1 s on a computer while there are pings). The incident gone to (J or a press on its ping) flashes for
+  1.6 s: a white square on the radar and a white ring on the battlefield. Only our own things' spots are used: nothing
+  about the attackers, nothing the fog hides. Radar offline: no pings (the static stays); the voice and J still work, and
+  jumping moves the camera only.
+- **Jump to alert (J, `Keys` 'alert'):** the incident with the newest hit first; presses within 8 s go on down that order and
+  round again, skipping incidents that have gone; a new incident starts again from the newest. With no incidents, the old
+  behaviour over `G.alertLog` (Unit lost, Structure lost, charges). **Space** was asked for but is already Pause's second key,
+  so J stays (Options → Controls can bind Space to it, swapping it off Pause). A press on a radar ping (within about 9 CSS
+  px) goes to that incident.
+- **Production:** units of 1000 credits or more, every aircraft, the Engineer, Sniper, Rebel Uprising and Radar Truck are
+  still announced (world.js `unitVoiced`, `VOICED_COST`, `VOICED`); every other unit gets the short 'ready' chime
+  (`readyCue` sends 'cue:ready' through `notify`; ui.js `eva` plays the sound; an older copy hears no clip and still chimes).
+  Each faction keeps voiced units (tested). "Construction complete" and order replies unchanged.
+- **One voice channel (audio.js `playClip`):** priorities 3 (Base under attack, a charge on our base, the end of the battle),
+  2 (Forces/Ore Truck under attack, Unit/Structure lost, Low power, Radar offline, Enemy/Ally defeated), 1 (other
+  announcements), 0 (unit replies, "Training"/"Building"). A higher line cuts the speaking one off (15 ms fade); an equal
+  routine line replaces a routine one; a warning is never cut by an equal or lower one; a lower line is dropped, never
+  queued; a line whose clip decodes more than 0.8 s late is dropped. Replies never start over an announcement.
+- **Volumes (Options):** Effects (battle sounds, `sfxVol`), Voice (`voiceVol`, announcements and replies), Attack alert
+  (`alertVol`), Interface (`uiVol`: clicks, chimes, credits; its own bus, not muted by the Effects switch). New switch
+  **Attack alerts** (`settings.alerts`); the Voice switch now mutes routine voices only, so warnings can be kept with the
+  chatter off. On the update each new slider starts where the old Game sound slider was. Let go of a slider: a sample.
+- **Voices:** "Base under attack" and "Forces under attack" rendered with the same Kokoro voice (af_heart, 0.93, EVA_FX,
+  `scripts/make_voices.py`; re-rendering the old base line gave the shipped clip's exact length, 1.593 s); no old clip
+  changed. world.js no longer says the attack lines; ui.js drops them if an older host or server still sends them.
+- **Tests:** `tools/sim/alerts-test.js` (headless, 8 cases incl. a 40 v 40 battle for 120 s with a raid) and
+  `tools/sim/alerts-ui.js <repo> [out.mp4] [?gl=off]` (browser: no alert text on the screen, J, a ping clicked, radar
+  offline; the sound recorded into an MP4).
+- **Radar offline:** with no pings, an attack is only heard; J (and the old alert log) is the way to find it.
+- **Known cases:** an equal-priority line is dropped, not delayed (Radar offline is lost under the Structure lost of the
+  dome itself); a second attack within 26 cells and 15 s of an announced one is silent (ping only); one held by
+  the gap stays silent if it stops being hit within 1.5 s or lasts past 6 s first; damage from our own splash or a falling
+  house counts as an attack (the client cannot tell who fired); a structure killed by its first hit gives only Structure lost.

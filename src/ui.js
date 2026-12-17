@@ -47,9 +47,18 @@
   // EVA messages
   // ---------------------------------------------------------------------------
   // x, y: a combat alert's spot (world.js say, or the host's 'e' event online): kept for Jump to alert (keys.js 'alert').
+  // Voice priorities (audio.js playClip): 3 the end of the battle and a charge on our base; 2 losses and trouble; 0 the
+  // queue's "Training" / "Building"; 1 everything else. Base / Forces under attack come from alerts.js with 3 and 2.
+  const EVA_PRI = { 'mission accomplished': 3, 'mission failed': 3, 'explosive charge planted on our base': 3, 'unit lost': 2, 'structure lost': 2,
+    'low power': 2, 'radar offline': 2, 'enemy defeated': 2, 'ally defeated': 2, training: 0, building: 0 };
   function eva(msg, x, y) {
+    // A short sound in place of a line (world.js readyCue: a routine unit off the line). Older copies say nothing for it
+    // and still chime (the 'ready' test below).
+    if (msg.startsWith('cue:')) { Sound.play(msg.slice(4)); return; }
+    // The attack warnings are this device's own now (alerts.js): an older host or server still sends its lines; dropped.
+    if (/^(our base is|ore truck) under attack$/i.test(msg)) return;
     if (x != null && y != null && G) noteAlert(msg, x, y);
-    Sound.say(msg);
+    Sound.say(msg, { pri: EVA_PRI[msg.toLowerCase()] ?? 1 });
     if (/complete|ready/i.test(msg)) Sound.play('ready');
     // No text on screen (owner, 2026-12-02): the announcer is heard only. The #eva line stays hidden.
   }
@@ -74,6 +83,10 @@
     alertStep = -1;
   }
   function jumpAlert() {
+    // Attack incidents first (alerts.js: Base / Forces under attack, the newest, then each press the next); with none
+    // going on, the other located alerts as before (Unit lost, Structure lost, a charge planted).
+    const inc = Alerts.next();
+    if (inc) { goAlert(inc); return; }
     const l = G.alertLog || [];
     if (!l.length) { evaCalm('No combat alerts', 3); return; }
     const now = performance.now();
@@ -81,6 +94,58 @@
     alertStep = alertStep < 0 || now - alertJT > ALERT_STEP_MS ? 0 : (alertStep + 1) % l.length;
     alertJT = now;
     centerOn(l[alertStep].x, l[alertStep].y);
+  }
+  // ---- Attack alerts (alerts.js holds the incidents) ----
+  // Heard and on the radar only (owner, 2026-12-17: "i dont want alert text at the top of the screen just audio and the radar
+  // ping"): no lines or arrows on the battlefield. A ping on the radar (drawRadar) per incident; J or a press on a ping goes
+  // there, and the one gone to flashes for SEL_FLASH ms on the radar and on the battlefield (drawAlertRings).
+  const alertsOn = () => !!(G && !G.over && !G.spectate && !G.editing && !(typeof Replay === 'object' && Replay.playing) && G.teams[G.me]);
+  const SEL_FLASH = 1600;
+  function goAlert(inc) {
+    Alerts.pick(inc);
+    centerOn(inc.x, inc.y);
+  }
+  function alertSay(msg, pri) {
+    if (Sound.speaking >= pri) return false;   // a line as important is speaking: try again in a moment (alerts.js GAP)
+    Sound.say(msg, { pri, alert: true });
+    return true;
+  }
+  function alertUi() {
+    Alerts.tick({ me: G ? G.me : 0, on: alertsOn(), say: alertSay });
+  }
+  // On the radar (both shapes): pt(x, y) -> radar pixels. Rings spread from each incident going on; a dim dot marks one that
+  // has gone quiet (still in J's cycle); the one just gone to gets a bright square.
+  function drawAlertPings(g, pt, bs) {
+    if (!alertsOn()) return;
+    const now = performance.now(), sel = Alerts.selected;
+    for (const inc of Alerts.list) {
+      const [x, y] = pt(inc.x, inc.y), on = Alerts.active(inc), col = inc.kind === 'base' ? '255,70,50' : '255,190,40';
+      g.save();
+      if (on) {
+        for (let r = 0; r < 2; r++) {
+          const k = ((now - inc.seenAt) / 1100 + r * 0.5) % 1;
+          g.strokeStyle = `rgba(${col},${(1 - k) * 0.95})`; g.lineWidth = Math.max(1, 1.5 * bs);
+          g.beginPath(); g.arc(x, y, (3 + k * 11) * bs, 0, 7); g.stroke();
+        }
+      }
+      g.fillStyle = `rgba(${col},${on ? 1 : 0.5})`; g.strokeStyle = 'rgba(0,0,0,0.85)'; g.lineWidth = Math.max(1, bs * 0.6);
+      g.beginPath(); g.moveTo(x, y - 3.2 * bs); g.lineTo(x + 3.2 * bs, y); g.lineTo(x, y + 3.2 * bs); g.lineTo(x - 3.2 * bs, y); g.closePath(); g.fill(); g.stroke();
+      if (sel && sel.id === inc.id && now - sel.at < SEL_FLASH) {
+        g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(1, 1.5 * bs);
+        const r = (7 + 3 * Math.sin((now - sel.at) / 90)) * bs; g.strokeRect(x - r, y - r, 2 * r, 2 * r);
+      }
+      g.restore();
+    }
+  }
+  // On the battlefield (the view's pixels, proj: world -> view): only a white ring on the incident just gone to (J or a ping).
+  function drawAlertRings(v, proj) {
+    const sel = Alerts.selected, now = performance.now();
+    if (!alertsOn() || !sel || now - sel.at >= SEL_FLASH) return;
+    const inc = Alerts.list.find((i) => i.id === sel.id);
+    if (!inc) return;
+    const [x, y] = proj(inc.x, inc.y), r = 30 + 6 * Math.sin((now - sel.at) / 120);
+    v.save(); v.lineWidth = 2.5; v.strokeStyle = 'rgba(255,255,255,0.95)';
+    v.beginPath(); v.ellipse(x, y, r, r * 0.6, 0, 0, 7); v.stroke(); v.restore();
   }
   hooks.gameOver = (won) => {
     const rp = Replay.finish();   // (the recording, kept for Save replay)
@@ -109,7 +174,7 @@
         onRematch: vs ? () => { Net.rematch(); startGame(); showMenu('start'); Online.open(faction); } : G.spectate ? () => { endPlace(); startWatch(); hideMenu(); } : () => { endPlace(); startMission(); hideMenu(); },
         onNew: () => { if (vs) { Net.leave(); startGame(); } showMenu('start'); },
       });
-      if (how !== 'pt') Sound.say(won ? 'Mission accomplished' : 'Mission failed');
+      if (how !== 'pt') Sound.say(won ? 'Mission accomplished' : 'Mission failed', { pri: 3 });
     }, 2200);
   };
   // Battle sounds are louder on screen, fade with distance and pan left or right.
@@ -1119,9 +1184,27 @@ function draw() {
     // Painted bridges over the painted ones (models.js bridgeSprite; not a span that is down).
     // (V11 Phase 4A, Copper Bluffs: the modular bridge, tpack.js tpackV11Bridge: `under` here, its near parapet's strips into the list)
     const v11Rails = [], v11B = typeof tpackV11BridgeFor === 'function' && tpackV11BridgeFor(G.mapId);
+    // (contributor's change by JGFortanelli: with the V11 bridge, a ship under a deck is drawn before the bridge, so the deck
+    // covers it; the list's order decides in WebGL too)
+    // (contributor's change by JGFortanelli: Rivergate City's quay walls, tpack.js tpackQuays, over the water's edge, under ships and bridges)
+    const quays = typeof tpackQuays === 'function' ? tpackQuays() : null;
+    if (quays) { if (glRec) GLR.listDepth(null); for (const q of quays) if (q.at.x < ox + bw + 400 && q.at.y < oy + bh + 400 && q.at.x + 16 * CELL > ox - 400 && q.at.y + 16 * CELL > oy - 400) { const up = v.upright; v.upright = true; blit(v, q, q.at.x, q.at.y, false); v.upright = up; } }
+    const shipsUnder = new Set();
+    if (v11B) for (const e of G.entities) if (e.alive && e.kind === 'unit' && e.def.naval && e.x > ox - 80 && e.x < ox + bw + 80 && e.y > oy - 80 && e.y < oy + bh + 80 && visibleToPlayer(e) && decksOver(e)) {
+      shipsUnder.add(e); if (glRec) GLR.listDepth(viewDepth(e.x, e.y) + 10 + e.def.size.len); onHill(v, e.x, e.y, () => drawUnit(v, e, G.t));
+    }
+    if (glRec) GLR.listDepth(null);
     if (typeof bridgeSprite === 'function' || v11B) (G.bridges || []).forEach((b, bi) => {   // (this build: no generic bridge picture; Copper Bluffs' V11 bridge)
-      if ((G.spans || []).some((s) => s.bi === bi && !s.alive)) return;
+      const down = (G.spans || []).some((s) => s.bi === bi && !s.alive);
+      if (down && !v11B) return;
       const b11 = v11B ? tpackV11Bridge(b) : null;
+      if (down) {   // (contributor's change by JGFortanelli: the V11 bridge destroyed, its broken ends and wreckage, tpack.js)
+        const r = b11 && b11.ruin ? b11.ruin() : null; if (!r) return;
+        if (glRec) GLR.listDepth(Math.max(viewDepth(b.a.x, b.a.y), viewDepth(b.b.x, b.b.y)) + b.w);
+        { const up = v.upright; v.upright = true; blit(v, r, b11.at.x, b11.at.y, false); v.upright = up; }
+        if (glRec) GLR.listDepth(null);
+        return;
+      }
       // (V12 Phase 1: with the V11 bridge, never the generic picture while its sheet loads (that fetched 6 MB for nothing);
       // only if the sheet failed to load)
       const sp = b11 ? b11.under : v11B && !(typeof V11B_FAIL !== 'undefined' && V11B_FAIL) ? null : typeof bridgeSprite === 'function' ? bridgeSprite(b) : null; if (!sp) return;
@@ -1132,7 +1215,7 @@ function draw() {
       if (glRec) GLR.listDepth(null);
     });
     // Destroyed bridge spans: water and broken ends over the painted bridge (art.js spanRuin).
-    for (const s of G.spans || []) if (!s.alive && s.x > ox - 400 && s.x < ox + bw + 400 && s.y > oy - 400 && s.y < oy + bh + 400) { const p = spanRuin(s); v.drawImage(p.c, p.x, p.y); }
+    for (const s of G.spans || []) if (!s.alive && !(v11B && G.bridges[s.bi] && tpackV11Bridge(G.bridges[s.bi])) && s.x > ox - 400 && s.x < ox + bw + 400 && s.y > oy - 400 && s.y < oy + bh + 400) { const p = spanRuin(s); v.drawImage(p.c, p.x, p.y); }
     const x0 = ox - 80, y0 = oy - 80, x1 = ox + bw + 80, y1 = oy + bh + 80;
     const inView = (e) => e.x > x0 && e.x < x1 && e.y > y0 && e.y < y1 && onScr(e.x, e.y);
     lap('gnd'); if (typeof lowVegDraw === 'function') lowVegDraw(v, ox - 20, oy - 4, ox + bw + 20, oy + bh + 40, (x, y) => onScr(x, y, 30, 20, 40), vx, vy, VW, VH);   // V7 undergrowth (art.js): over the ground, under bodies, wrecks, trees and units
@@ -1157,7 +1240,7 @@ function draw() {
       : onScr(fx.x, fx.y, fx.type === 'bolt' ? 360 : 120, 100, 400);
     const ground = [], air = [], underDeck = [];
     for (const e of G.entities) {
-      if (!inView(e) || !visibleToPlayer(e)) continue;
+      if (!inView(e) || !visibleToPlayer(e) || shipsUnder.has(e)) continue;
       // Parked aircraft too, so they show on top of their Helipad or Airfield.
       if (e.kind === 'unit' && e.cls === 'air') air.push(e);
       else if (e.kind === 'unit' && e.def.naval && decksOver(e)) underDeck.push(e);   // (a ship under a bridge: below)
@@ -1428,7 +1511,7 @@ function draw() {
       // the same order as before, when each had a pass of its own)
       const labs = labsOf(G.teams[G.me]), techs = [], caps = [], prims = [], incs = [], sigs = [];
       for (const e of G.entities) {
-        if (!inView(e) || !visibleToPlayer(e)) continue;
+        if (!inView(e) || !visibleToPlayer(e) || shipsUnder.has(e)) continue;
         if (e.kind === 'bld' && e.alive) {
           if (labs[e.id] && e.team === G.me && e.buildT >= 1) techs.push(e);
           if (e.capture > 0) caps.push(e);
@@ -1542,6 +1625,7 @@ function draw() {
       }
       v.imageSmoothingEnabled = false;
       if (Chat.busy) { onView(); Chat.drawView(v, (x, y) => toView(...hillPt(x, y))); toWorld(); }   // allies' map pings (chat.js)
+      if (Alerts.list.length) { onView(); drawAlertRings(v, (x, y) => toView(...hillPt(x, y))); toWorld(); }   // attack alerts (alerts.js)
 
   drawPlacement(v);
     };
@@ -1728,7 +1812,7 @@ function draw() {
   function drawRadar(dt) {
     radarT -= dt;
     if (radarT > 0 || !G) return;
-    radarT = 0.2;
+    radarT = !isTouch && alertsOn() && Alerts.list.length ? 0.1 : 0.2;   // (attack pings pulse more smoothly on a computer)
     const Wr = radar.width, Hr = radar.height, k = Wr / MAP, on = radarOn();
     if (radarWas !== null && on !== radarWas && !G.over) eva(on ? 'Radar online' : 'Radar offline');
     radarWas = on;
@@ -1794,6 +1878,7 @@ function draw() {
     }
     rctx.drawImage(shroudCanvas, 0, 0, Wr, Hr);
     Chat.drawRadar(rctx, Wr / WORLD, DPR);   // allies' map pings (chat.js)
+    drawAlertPings(rctx, (x, y) => [x * Wr / WORLD, y * Hr / WORLD], DPR);   // attack alerts (alerts.js)
     rctx.strokeStyle = '#f2f2ea'; rctx.lineWidth = Math.max(1, DPR);
     rctx.beginPath();   // what the screen shows: a diamond on the map in the iso view
     [[0, 0], [W, 0], [W, H], [0, H]].forEach(([sx, sy], i) => { const p = s2w(sx, sy); rctx[i ? 'lineTo' : 'moveTo'](p.x / CELL * k, p.y / CELL * k); });
@@ -1889,23 +1974,7 @@ function draw() {
       rctx.fillStyle = t.pal.mini || vividOf(t.pal.light); rctx.fillRect(marks[i], marks[i + 1], marks[i + 2], marks[i + 3]);
     }
     Chat.drawRadar(rctx, (x, y) => radarPt(x, y, Wr, Hr), DPR);
-    if (HUD2) radarAlerts(Wr, Hr, bs);
-  }
-  // PC HUD: combat alerts on the radar (G.alertLog, this side's own: Jump to alert), for 6 s: a red diamond pulsing out from a
-  // base or structure under attack, an amber one, smaller, from forces under attack or lost. Interface only: the voice and
-  // the alert rules are the notification work's (world.js notify).
-  const RADAR_PING_S = 6;
-  function radarAlerts(Wr, Hr, bs) {
-    for (const a of G.alertLog || []) {
-      const age = G.t - a.t;
-      if (!(age >= 0 && age < RADAR_PING_S) || a.x == null) continue;
-      const base = /base|structure|charge/i.test(a.msg || ''), [px, py] = radarPt(a.x, a.y, Wr, Hr);
-      const ph = (age % 1.2) / 1.2, fade = age < RADAR_PING_S - 1 ? 1 : RADAR_PING_S - age, col = base ? '255,74,58' : '255,196,52';
-      const dia = (r, lw, a) => { rctx.strokeStyle = `rgba(${col},${a.toFixed(3)})`; rctx.lineWidth = lw; rctx.beginPath(); rctx.moveTo(px, py - r * 0.55); rctx.lineTo(px + r, py); rctx.lineTo(px, py + r * 0.55); rctx.lineTo(px - r, py); rctx.closePath(); rctx.stroke(); };
-      const r0 = (base ? 7 : 5) * bs;
-      dia(r0, Math.max(1.5, bs * 2.6), 0.55 * fade); dia(r0, Math.max(1, bs * 1.4), 0.95 * fade);   // the mark on the spot: a soft glow under the line
-      dia(r0 + ph * (base ? 16 : 11) * bs, Math.max(1, bs * 1.3), 0.9 * (1 - ph) * fade);       // the pulse going out from it
-    }
+    drawAlertPings(rctx, (x, y) => radarPt(x, y, Wr, Hr), bs);   // attack alerts (alerts.js)
   }
 
   // ---------------------------------------------------------------------------
@@ -2865,10 +2934,12 @@ function draw() {
   window.addEventListener('blur', () => keys.clear());
 
   let radarDrag = false, radarAim = null;
-  function radarJump(e) {
+  function radarJump(e, press) {
     if (!radarOn()) return;
     const at = radarAt(e);
     if (!at) return;
+    // A press on an attack ping (within about 9 CSS px on the radar) goes to its incident exactly.
+    if (press && alertsOn()) { const inc = Alerts.near(at[0], at[1], 9 * WORLD / Math.max(60, radarBox().width)); if (inc) { radarAim = [inc.x, inc.y]; goAlert(inc); return; } }
     radarAim = at;   // (before the camera's clamp: test hook)
     centerOn(...at);
   }
@@ -2876,7 +2947,7 @@ function draw() {
     if (G && radarOn() && (Chat.armed || (e.altKey && Chat.canPing))) {   // a ping on the radar (chat.js)
       e.preventDefault(); const at = radarAt(e); if (at) Chat.ping(...at); return;
     }
-    e.preventDefault(); radarDrag = true; try { radar.setPointerCapture(e.pointerId); } catch (_) {} radarJump(e); });
+    e.preventDefault(); radarDrag = true; try { radar.setPointerCapture(e.pointerId); } catch (_) {} radarJump(e, true); });
   radar.addEventListener('pointermove', (e) => { if (radarDrag) radarJump(e); });
   radar.addEventListener('pointerup', () => { radarDrag = false; });
   radar.addEventListener('pointercancel', () => { radarDrag = false; });
@@ -4501,13 +4572,15 @@ function draw() {
       : 'Cooler and lighter on the battery. Switch to 60 fps for smoother scrolling.';
   }
   $('trackBtn').addEventListener('click', () => { Sound.init(); Sound.setOption('music', true); Sound.music.skip(); syncMenuChoices(); });
-  for (const [id, key] of [['musicVol', 'musicVol'], ['sfxVol', 'sfxVol']]) {
-    $(id).addEventListener('input', (e) => { Sound.init(); Sound.setVolume(key, e.target.value / 100); });
-    // Let go of the effects slider and a sample plays, so the level can be judged.
-    if (id === 'sfxVol') $(id).addEventListener('change', () => Sound.play && Sound.play('rifle'));
+  // Let go of a slider and a sample plays, so the level can be judged (2026-12-17: effects, voices, attack alerts and the
+  // interface each have their own).
+  const VOL_SAMPLE = { sfxVol: () => Sound.play('rifle'), voiceVol: () => Sound.say('Unit ready', { pri: 1 }), alertVol: () => Sound.say('Base under attack', { pri: 3, alert: true }), uiVol: () => Sound.play('ready') };
+  for (const id of ['musicVol', 'sfxVol', 'voiceVol', 'alertVol', 'uiVol']) {
+    $(id).addEventListener('input', (e) => { Sound.init(); Sound.setVolume(id, e.target.value / 100); });
+    if (VOL_SAMPLE[id]) $(id).addEventListener('change', () => VOL_SAMPLE[id]());
   }
   function syncMenuChoices() {
-    $('musicVol').value = Math.round(Sound.settings.musicVol * 100); $('sfxVol').value = Math.round(Sound.settings.sfxVol * 100);
+    for (const id of ['musicVol', 'sfxVol', 'voiceVol', 'alertVol', 'uiVol']) $(id).value = Math.round(Sound.settings[id] * 100);
     for (const b of ui.menu.querySelectorAll('[data-audio]')) b.setAttribute('aria-pressed', String(!!Sound.settings[b.dataset.audio]));
     $('trackName').textContent = '· ' + Sound.music.name;
     $('audioStatus').textContent = 'Sound: ' + Sound.status();
@@ -5118,6 +5191,7 @@ function draw() {
       guard('radar', () => { const t0 = performance.now(); drawRadar(1 / 60); hudCost.radar = (hudCost.radar || 0) + performance.now() - t0; });
     }
     guard('chat', Chat.tick);
+    guard('alerts', alertUi);
     if (!isTouch) guard('cursor', hoverCursor);
     if (FIX_UI) guard('selbar', placeSelbar);
     if (PC_PROTO) guard('probe', () => pcProbe(now));

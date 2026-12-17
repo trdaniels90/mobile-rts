@@ -155,9 +155,13 @@
       <div class="audio" role="group" aria-label="Sound">
         <button type="button" data-audio="music" aria-pressed="true" hidden>Music</button>
         <button type="button" data-audio="sfx" aria-pressed="true">Effects</button>
-        <button type="button" data-audio="voice" aria-pressed="true">Voice</button>
+        <button type="button" data-audio="voice" aria-pressed="true" title="The announcer's routine lines and your units' replies">Voice</button>
+        <button type="button" data-audio="alerts" aria-pressed="true" title="Base under attack and Forces under attack: heard even with Voice off">Attack alerts</button>
         <label class="vol" hidden>Music volume <input type="range" id="musicVol" min="0" max="100" step="5" aria-label="Music volume"></label>
-        <label class="vol">Game sound volume <input type="range" id="sfxVol" min="0" max="100" step="5" aria-label="Game sound volume (effects and voice)"></label>
+        <label class="vol">Effects volume <input type="range" id="sfxVol" min="0" max="100" step="5" aria-label="Battle effects volume"></label>
+        <label class="vol">Voice volume <input type="range" id="voiceVol" min="0" max="100" step="5" aria-label="Voice volume (announcements and unit replies)"></label>
+        <label class="vol">Attack alert volume <input type="range" id="alertVol" min="0" max="100" step="5" aria-label="Attack alert volume"></label>
+        <label class="vol">Interface volume <input type="range" id="uiVol" min="0" max="100" step="5" aria-label="Interface sounds volume (clicks and chimes)"></label>
         <button type="button" id="trackBtn" class="track" hidden>Next track <span id="trackName"></span></button>
         <button type="button" data-audio="mix" class="track" aria-pressed="false">Play over my music</button>
         <p class="audio-status">On: your music app keeps playing during the game. Game sounds then follow the phone's silent switch.</p>
@@ -294,6 +298,7 @@
 <script src="src/netcore.js"></script>
 <script src="src/net.js"></script>
 <script src="src/chat.js"></script>
+<script src="src/alerts.js"></script>
 <script src="src/replay.js"></script>
 <script src="src/save.js"></script>
 <script src="src/editor.js"></script>
