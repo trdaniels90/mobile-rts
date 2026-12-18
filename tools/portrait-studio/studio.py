@@ -28,7 +28,8 @@ PAL = {'allies': {'main': '#5b7fb0', 'light': '#97b4da', 'dark': '#36547c', 'dee
        'soviets': {'main': '#ad3128', 'light': '#dd6c5c', 'dark': '#781d18', 'deep': '#45100c'},
        'rebels': {'main': '#4e8580', 'light': '#7fb2ab', 'dark': '#2f5a56', 'deep': '#183230'}}
 # subject: source, and the camera (az: degrees round from the nose toward the left side; el: degrees above; fill: the
-# subject's share of the picture's width and height; face: the model's facing in radians)
+# subject's share of the picture's width and height; face: the model's facing in radians). Buildings are seen from the
+# game's own direction (az -45, face 0: the side the battlefield shows), lower than the game's 33 degrees.
 V = dict(az=36, el=14, fill=(0.78, 0.68), face=0.0)
 SUBJECTS = {
     'soviets/htank':   dict(V, rh='htank_hd'),
@@ -38,9 +39,9 @@ SUBJECTS = {
     'soviets/harv':    dict(V, rh='harv_sov_hd', az=38),
     'allies/apc':      dict(V, rh='apc_hd'),
     'soviets/ccar':    dict(V, rh='btr_hd', comms=True, az=34),           # design proof: BTR chassis, unarmed comms superstructure
-    'soviets/power':   dict(blend=['tools/blender/saved/refinery/power_soviets.blend'], az=40, el=22, fill=(0.8, 0.74), face=math.pi / 2, bldg=True),
-    'rebels/factory':  dict(blend=['tools/blender/rebels/vehicleworks.blend'], az=40, el=22, fill=(0.8, 0.74), face=math.pi / 2, bldg=True),
-    'rebels/skirm':    dict(V, blend=['tools/blender/rebels/skirmisher_hull.blend', ('tools/blender/rebels/skirmisher_gun.blend', (-6, 0, 4), 1.0)], az=48, el=24),   # (the gun turned toward the camera)   # (higher: the gun on the open bed shows over the cab)
+    'soviets/power':   dict(blend=['tools/blender/saved/refinery/power_soviets.blend'], az=-45, el=24, fill=(0.8, 0.76), face=0.0, bldg=True, hide=('steam',)),   # (the voxel steam puffs read as white blocks)
+    'rebels/factory':  dict(blend=['tools/blender/rebels/vehicleworks.blend'], az=-45, el=24, fill=(0.8, 0.76), face=0.0, bldg=True),
+    'rebels/skirm':    dict(V, blend=['tools/blender/rebels/skirmisher_hull.blend', ('tools/blender/rebels/skirmisher_gun.blend', (-6, 0, 4), 2.4)], az=48, el=24),   # (the gun turned across the view so the barrel shows)   # (higher: the gun on the open bed shows over the cab)
 }
 C = SUBJECTS[subject]; faction, utype = subject.split('/')
 os.makedirs(outdir, exist_ok=True); tmp = os.path.join(outdir, '_studio_tmp_' + utype); os.makedirs(tmp, exist_ok=True)
@@ -130,7 +131,7 @@ else:
         with bpy.data.libraries.load(os.path.join(REPO, path), link=False) as (src, dst): dst.objects = src.objects
         piv = bpy.data.objects.new('piv', None); sc.collection.objects.link(piv); piv.parent = root; piv.location = at; piv.rotation_euler = (0, 0, turn)
         for o in dst.objects:
-            if o is None or o.type != 'MESH': continue
+            if o is None or o.type != 'MESH' or o.name.split('.')[0] in C.get('hide', ()): continue
             sc.collection.objects.link(o); o.parent = piv
             o.data.materials[0] = studio_mat(o.data.materials[0], o.name) if o.data.materials else None
             b = o.modifiers.new('bevel', 'BEVEL'); b.width = 0.12; b.segments = 2; b.limit_method = 'ANGLE'; b.use_clamp_overlap = True

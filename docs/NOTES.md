@@ -7109,6 +7109,26 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
     `tools/portrait-studio/` (reads the approved HD models from `claude/ra2` with `git show`, never merges).
   - **Single-file build:** `build-single-file.py` puts the HUD pictures (`hud/<faction>/*.webp`, about 110 KB) in the page as data
     URLs, so an artifact needs no `hud/` files (the diagnostics artifact was at its 512-file limit; its `hud/soviets/` files went).
+- **Phase 2.1 (2026-12-18; Taylor approved the Phase 2 layout and the studio approach; private, local):**
+  - **Sources:** `portraits/MODELS.md`, every approved model with its branch and revision (read-only `git show`; the Allied Light
+    Tank is approved, Revision 2, integration `56d79e9`).
+  - **Studio revision 2** (`tools/portrait-studio/studio.py`, `studio.sh <repo> <out> <faction/type>...`): lower camera (14° vehicles,
+    22° buildings), a stronger warm key, a cool rim and a weaker back kicker for metal edges, a soft top light for a soft contact
+    shadow, a faint studio dome for reflections, the subject framed larger (78% x 68%, a few thin parts such as aerials left out of
+    the fit), local contrast and a light sharpen, a restrained atmospheric backdrop (haze behind the subject, floor gradient,
+    grain). Also renders the normal game's `.blend` models (team colours remapped to the faction, materials given tonal noise and
+    rounded-edge shading). Writes the 1600 x 1000 PNG and the 640 x 400 WebP. About 6 minutes a vehicle at 48 samples on 4 cores.
+  - **Command Carrier:** a separate design proof, the approved BTR chassis with its gun mount off and an unarmed radio cabin,
+    stowed mast, folded dish, whip aerials, generator and cable reels (`studio.py soviets/ccar`). Not a model of record.
+  - **Wrong crops removed:** the 13 concept crops showing the wrong vehicle are gone from `portraits/`; the game's picture shows.
+  - **Defences:** the HUD 4 portrait fallback (`tabCameoURL(..., head)`, only from `pcPic`) draws the weapon head on the base
+    (Gun Turret, AA Gun, Flame Tower), projected as `renderVox` does. The battlefield and the ordinary build pictures are unchanged.
+  - **HUD materials:** Allies' rims, fasteners and ticks brighter blue steel; Rebels greener olive worn to sand, brass rivets and
+    ticks, the jackal insignia (a stencilled head in profile), stripes on the Auto Dispatch plate; the chosen tab lit for every
+    faction (outer glow, a lit bar under the name, glowing lettering). Soviets' pictures unchanged (byte-identical).
+  - **Infantry:** all 20 reserved for illustrated portraits; the brief, faction kit and file names are `portraits/INFANTRY.md`.
+  - **Review fixture:** the "120 units" group is 120 for every faction now (72 infantry, 48 vehicles over the available types; the
+    Rebels had 88). The log prints each portrait box's size (card, strip, tile) for proofs at true size.
 
 ## Wide view review (2026-12-17, not released; review open, computers with HD graphics, both modes)
 
