@@ -4121,8 +4121,8 @@ function draw() {
   // Portraits (round 4): illustrated pictures for the HUD only, independent of the battlefield's drawing. portraits/manifest.json
   // names what exists, by "<faction>/<type>" (or "<faction>/<type>-strip" for the selection strip's wider crop); anything not
   // listed falls back to the production picture (tabCameoURL). See portraits/README.md for the naming and sizes.
-  const Portraits = { map: null, url(type, fac, use) { const m = this.map; if (!m) return null; const e = (use && m[fac + '/' + type + '-' + use]) || m[fac + '/' + type] || m['any/' + type]; return e ? 'portraits/' + e.file : null; } };
-  if (HUD4) fetch('portraits/manifest.json').then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.items) { Portraits.map = j.items; cameoSig.T = ''; cmdSig = ''; } }).catch(() => {});
+  const Portraits = { map: null, url(type, fac, use) { const m = this.map; if (!m) return null; const e = (use && m[fac + '/' + type + '-' + use]) || m[fac + '/' + type] || m['any/' + type]; return e ? 'portraits/' + e.file + (e.v ? '?v=' + e.v : '') : null; } };   // (v: a replaced picture's stamp, tools/portraits.js)
+  if (HUD4) fetch('portraits/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.items) { Portraits.map = j.items; cameoSig.T = ''; cmdSig = ''; } }).catch(() => {});
   const pcPic = (type, fac, v, use) => (HUD4 && Portraits.url(type, fac, use)) || tabCameoURL(type, fac, v);
   // Crew rank titles (round 4, presentation only): each veterancy level (VET: Recruit, Veteran, Veteran II, Veteran III, Elite)
   // shown as a rank, by faction and by who serves: infantry, a vehicle or ship's crew (its commander's rank), aircraft pilots.
@@ -4130,7 +4130,7 @@ function draw() {
   const RANK_TITLES = {
     allies: { inf: ['Private', 'Corporal', 'Sergeant', 'Staff Sergeant', 'Master Sergeant'], veh: ['Corporal', 'Sergeant', 'Staff Sergeant', 'Sergeant First Class', 'Master Sergeant'], air: ['Second Lieutenant', 'First Lieutenant', 'Captain', 'Major', 'Lieutenant Colonel'] },
     soviets: { inf: ['Private', 'Lance Corporal', 'Junior Sergeant', 'Sergeant', 'Senior Sergeant'], veh: ['Junior Sergeant', 'Sergeant', 'Senior Sergeant', 'Sergeant Major', 'Warrant Officer'], air: ['Lieutenant', 'Senior Lieutenant', 'Captain', 'Major', 'Lieutenant Colonel'] },
-    rebels: { inf: ['Recruit', 'Fighter', 'Veteran Fighter', 'Squad Leader', 'Partisan Chief'], veh: ['Driver', 'Gunner', 'Crew Chief', 'Section Leader', 'Partisan Chief'], air: ['Pilot', 'Flight Pilot', 'Flight Leader', 'Squadron Leader', 'Partisan Ace'] },
+    rebels: { inf: ['Fighter', 'Senior Fighter', 'Team Leader', 'Squad Leader', 'Veteran Commander'], veh: ['Driver', 'Gunner', 'Crew Leader', 'Section Leader', 'Veteran Commander'], air: ['Pilot', 'Senior Pilot', 'Flight Leader', 'Squadron Leader', 'Veteran Commander'] },   // (4.1, Taylor: grounded paramilitary ranks)
   };
   const rankTitle = (u, r) => { const t = RANK_TITLES[u.faction] || RANK_TITLES.allies, k = u.cls === 'inf' ? 'inf' : u.cls === 'air' ? 'air' : 'veh'; return t[k][Math.max(0, Math.min(4, r))]; };
   function insignia(r) {

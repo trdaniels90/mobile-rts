@@ -2122,15 +2122,16 @@ body.hud4.hud2 #sidebar[data-faction="soviets"], body.hud4 #cmdStrip[data-factio
 }
 /* the sidebar: blackened steel inside a worn crimson rim with a bolt at each corner */
 body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] {
-  background: url(hud/soviets/steel.webp) 0 0 / 128px 128px; border: 0; box-shadow: -4px 0 12px rgba(0,0,0,0.75);
+  background: linear-gradient(160deg, rgba(255,236,210,0.05), rgba(0,0,0,0) 30%, rgba(0,0,0,0.32)), linear-gradient(rgba(0,0,0,0.5), rgba(0,0,0,0.5)), url(hud/soviets/steel.webp) 0 0 / 128px 128px;
+  border: 0; box-shadow: -4px 0 12px rgba(0,0,0,0.75);
   border-image: url(hud/soviets/rim.webp) 16 / 8px / 0 round;
-  padding: calc(10 * var(--hu)) calc(var(--safe-r) + 11px) calc(var(--safe-b) + 10px) 12px;
+  padding: calc(10 * var(--hu)) calc(var(--safe-r) + 11px) calc(var(--safe-b) + 10px) 12px; gap: calc(9 * var(--hu));
 }
 /* buttons: raised steel slabs; hover warms the edge, a press sinks it, the active one is lit crimson, unavailable goes flat */
 body.hud4.hud2 #sidebar[data-faction="soviets"] :is(.tab, .icon, .sb-arrows button, .sb-tabs button),
 body.hud4 #cmdStrip[data-faction="soviets"] .cs-b {
   background: none; border: 1px solid transparent; border-radius: 0; box-shadow: none; clip-path: none;
-  border-image: url(hud/soviets/btn.webp) 12 fill / 6px / 0 stretch;
+  border-image: url(hud/soviets/btn.webp) 14 fill / 7px / 0 stretch;
   color: var(--s4-ivory); text-shadow: 0 1px 0 rgba(0,0,0,0.9); font-family: var(--h4-head); font-weight: 600;
 }
 body.hud4.hud2 #sidebar[data-faction="soviets"] :is(.tab, .icon, .sb-arrows button, .sb-tabs button):hover:not(:disabled),
@@ -2169,11 +2170,22 @@ body.hud4.hud2 #sidebar[data-faction="soviets"] #genBtn .gen-bar { height: calc(
 body.hud4.hud2 #sidebar[data-faction="soviets"] #genBtn .gen-bar u { background: linear-gradient(90deg, #8a5a10, var(--s4-amber)); box-shadow: 0 0 5px rgba(255,160,40,0.5); }
 
 /* the radar in a bolted housing */
-body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-radar { padding: calc(9 * var(--hu)); background: none; border: 0; box-shadow: none; border-radius: 0;
-  border-image: url(hud/soviets/panel.webp) 18 fill / 9px / 0 stretch; }
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-radar { padding: 11px; background: none; border: 0; box-shadow: none; border-radius: 0;
+  border-image: url(hud/soviets/radar.webp) 28 fill / 14px / 3px round; }
 body.hud4.hud2 #sidebar[data-faction="soviets"] #radar { border: 1px solid #000; box-shadow: 0 0 0 1px rgba(255,255,255,0.05); }
-body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-radar.off .rd-off b { font: 700 calc(14 * var(--hu)) / 1 var(--h4-head); letter-spacing: 0.22em; color: #c8473a; text-shadow: 0 0 6px rgba(200,60,40,0.5); }
-body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-radar.off .rd-off span { font: 500 calc(12 * var(--hu)) / 1.3 var(--h4-text); color: var(--s4-ivory-dim); }
+/* the screen's glass: a faint reflection from the upper left and a darker rim (over the radar, under the offline notice) */
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-radar::after { content: ''; position: absolute; inset: 11px; z-index: 3; pointer-events: none;
+  background: linear-gradient(150deg, rgba(255,238,215,0.08), rgba(255,238,215,0.025) 28%, rgba(255,238,215,0) 42%), radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 62%, rgba(0,0,0,0.32));
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,0.9), inset 0 2px 5px rgba(0,0,0,0.6); }
+/* offline: a faint tactical grid on the dark screen, and the warning on its own lit plate */
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-radar.off::before { content: ''; position: absolute; inset: 11px; z-index: 2; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(214,180,130,0.09) 0 1px, rgba(0,0,0,0) 1px calc(100% / 8)), repeating-linear-gradient(90deg, rgba(214,180,130,0.09) 0 1px, rgba(0,0,0,0) 1px calc(100% / 8)),
+    linear-gradient(rgba(214,180,130,0.16), rgba(214,180,130,0.16)) center / 100% 1px no-repeat, linear-gradient(rgba(214,180,130,0.16), rgba(214,180,130,0.16)) center / 1px 100% no-repeat; }
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-radar.off .rd-off { left: 12%; right: 12%; gap: calc(6 * var(--hu)); }
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-radar.off .rd-off b { display: flex; align-items: center; gap: 7px; padding: calc(5 * var(--hu)) 10px calc(5 * var(--hu)) 8px; font: 700 calc(15 * var(--hu)) / 1 var(--h4-head); letter-spacing: 0.2em; color: #ff7a5e;
+  text-shadow: 0 0 6px rgba(255,80,50,0.55); background: linear-gradient(180deg, #2a0a07, #160504); border: 1px solid #000; box-shadow: 0 0 0 1px #5a1a12, inset 0 1px 0 rgba(255,140,110,0.18), 0 2px 6px rgba(0,0,0,0.7); }
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-radar.off .rd-off b::before { content: ''; flex: none; width: calc(12 * var(--hu)); height: calc(12 * var(--hu)); background: url(hud/soviets/lamp-on.webp) center / contain no-repeat; }
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-radar.off .rd-off span { font: 600 calc(12.5 * var(--hu)) / 1.3 var(--h4-text); color: #e4d8bf; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
 
 /* Repair, Sell, Auto Dispatch: an indicator lamp on each (dark when off, lit when on) */
 body.hud4.hud2 #sidebar[data-faction="soviets"] :is(.sb-fix .icon, .sb-buttons .icon) { position: relative; padding-left: calc(24 * var(--hu)); }
@@ -2214,9 +2226,10 @@ body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo.ready .s
 body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo.hold { box-shadow: 0 0 0 1px #8a6a20; }
 body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo.hold .clock::after { background: repeating-linear-gradient(135deg, #d8a030 0 4px, #6a4a10 4px 8px); box-shadow: none; }
 body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo .st:not(:empty) { font-family: var(--h4-head); font-weight: 600; letter-spacing: 0.06em; }
-body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo.dim img { filter: grayscale(0.85) brightness(0.55); }
-body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo.dim .nm { color: #7a6f62; opacity: 1; }
-body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo.dim .cost { color: #8a6a3a; }
+/* unavailable: the picture greyed and darkened, the name and price still easy to read (4.1: lighter than before) */
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo.dim img { filter: grayscale(0.75) brightness(0.68) contrast(0.95); }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo.dim .nm { color: #b9ad97; opacity: 1; }
+body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #tabGrid .cameo.dim .cost { color: #c99a58; opacity: 1; text-shadow: none; }
 body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-arrows button { font-size: calc(13 * var(--hu)); color: var(--s4-amber); }
 /* the power gauge: a recessed column with a segmented fill and a brass load marker */
 body.hud4.hud2.pc-tabs #sidebar[data-faction="soviets"] #powerBar { border-radius: 0; background: #050404; border: 1px solid #000; box-shadow: 0 0 0 1px #3a332e, inset 0 0 4px rgba(0,0,0,0.9); }
@@ -2270,7 +2283,7 @@ body.hud4 #cmdStrip[data-faction="soviets"] .cs-type img { inset: 3px; width: ca
 body.hud4 #cmdStrip[data-faction="soviets"] .cs-type:hover { box-shadow: 0 0 0 1px rgba(234,200,150,0.55); }
 body.hud4 #cmdStrip[data-faction="soviets"] .cs-type b { top: 3px; right: 3px; font: 700 calc(13 * var(--hu)) / 1.2 var(--h4-head); color: var(--s4-ivory); background: rgba(8,7,6,0.85); border-radius: 0 0 0 3px; }
 body.hud4 #cmdStrip[data-faction="soviets"] .cs-type i { left: 3px; right: 3px; bottom: 3px; }
-body.hud4 #cmdStrip[data-faction="soviets"] .cs-more { border-image-source: url(hud/soviets/btn.webp); border-image-slice: 12 fill; border-image-width: 6px; background: none; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-more { border-image-source: url(hud/soviets/btn.webp); border-image-slice: 14 fill; border-image-width: 7px; background: none; }
 body.hud4 #cmdStrip[data-faction="soviets"] .cs-more b { font: 700 calc(16 * var(--hu)) / 1 var(--h4-head); color: var(--s4-amber); background: none; }
 body.hud4 #cmdStrip[data-faction="soviets"] .cs-more small { font: 600 calc(10 * var(--hu)) / 1 var(--h4-head); letter-spacing: 0.08em; color: var(--s4-ivory-dim); }
 /* a structure: production on a recessed display, the queue, research */
@@ -2289,3 +2302,49 @@ body.hud4 #cmdStrip[data-faction="soviets"] .cs-idle { font: italic 500 calc(13 
 body.hud4:has(#sidebar[data-faction="soviets"]) #objPop, body.hud4 #csTypes[data-faction="soviets"] { background: url(hud/soviets/steel.webp) 0 0 / 128px 128px; border: 0; border-radius: 0; border-image: url(hud/soviets/rim.webp) 16 / 6px / 0 round; box-shadow: 0 6px 20px rgba(0,0,0,0.75); }
 body.hud4:has(#sidebar[data-faction="soviets"]) #objPop .ob-title, body.hud4 #csTypes[data-faction="soviets"] .ct-head b { font: 700 15px/1.1 var(--h4-head); letter-spacing: 0.12em; color: var(--s4-ivory); }
 body.hud4:has(#sidebar[data-faction="soviets"]) #csTip { font: 500 13px/1.3 var(--h4-text); background: rgba(14,12,11,0.97); border: 1px solid #5a2a22; color: var(--s4-ivory); }
+
+/* -- Soviets, round 4.1 (2026-12-17): deeper construction. Each row of the sidebar is its own bolted equipment plate on a darker
+   chassis (plate.webp round the row, drawn just outside it), machined keys in recessed seats, a heavier portrait bezel, an
+   ORDERS plate like STANCE's, lit stances, lighter secondary lettering, and wide screens' empty stretches taken up by the orders. -- */
+body.hud4.hud2 #sidebar[data-faction="soviets"] :is(.sb-head, .sb-fix, .sb-tabs, .sb-buttons, .sb-arrows) {
+  background: linear-gradient(160deg, rgba(255,240,220,0.1), rgba(255,240,220,0) 45%, rgba(0,0,0,0.12)), url(hud/soviets/steel.webp) 0 0 / 128px 128px;
+  border-image: url(hud/soviets/plate.webp) 10 / 5px / 4px 4px round; box-shadow: 0 2px 4px 3px rgba(0,0,0,0.45); }
+body.hud4.hud2 #sidebar[data-faction="soviets"] .sb-tabs { gap: 5px; }
+/* the selection's portrait in a riveted bezel (padding, so the picture sits inside the bezel rather than over it) */
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-pic, body.hud4 #cmdStrip[data-faction="soviets"]:is(.cs-one, .cs-bld) .cs-pic { aspect-ratio: 1.6; padding: 4px; border: 0; border-image: url(hud/soviets/port.webp) 14 / 6px / 0 stretch; box-shadow: 0 2px 4px rgba(0,0,0,0.6);
+  background: radial-gradient(ellipse at 50% 40%, #2a2522, #0d0b0a 75%) content-box; }
+/* the orders: a label plate on the bay's upper edge, as the stances have; the order keys grow with a wide screen */
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-cmds { position: relative; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-cmds::before { content: 'ORDERS'; position: absolute; z-index: 1; left: 50%; top: calc(-11 * var(--hu)); transform: translateX(-50%); padding: 1px 8px;
+  font: 600 calc(10 * var(--hu)) / 1.2 var(--h4-head); letter-spacing: 0.18em; color: var(--s4-ivory); background: #141210; border: 1px solid #000; box-shadow: inset 0 1px 0 rgba(255,255,255,0.08); pointer-events: none; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-lab { top: calc(-11 * var(--hu)); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-stance { padding-top: 2px; }
+/* wide screens (4K at 100%): the keys widen with the screen (never below round 4's size, and shrinking back to it when a
+   large group needs the room); a group's or a structure's bay takes the free width (more type tiles, a longer production
+   bar); one unit's bay keeps a third of the strip, its record and numbers spaced out, the orders centred in what is left */
+body.hud4 #cmdStrip[data-faction="soviets"] { grid-template-columns: minmax(0, 1fr) minmax(min-content, auto) auto; }
+body.hud4 #cmdStrip[data-faction="soviets"].cs-one { grid-template-columns: fit-content(50%) minmax(min-content, 1fr) auto; }
+body.hud4 #cmdStrip[data-faction="soviets"].cs-one .cs-left { min-width: min(31vw, 100%); }
+/* a structure: its production gauge runs the width of the bay (the reading beside the name), the queue at the bay's end */
+body.hud4 #cmdStrip[data-faction="soviets"].cs-bld .cs-prod { grid-template-columns: auto auto minmax(0, 1fr); }
+body.hud4 #cmdStrip[data-faction="soviets"].cs-bld .cs-prod em { justify-self: start; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-cmds { max-width: 100%; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-cmds .cs-b.cs-main { width: 4.8vw; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-cmds .cs-b:not(.cs-main) { width: 3.4vw; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-stance .cs-b { width: 4.1vw; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-card { gap: clamp(calc(10 * var(--hu)), 1.9vw, 80px); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-prod { max-width: none; }
+/* icons: ivory, cut sharper (a dark shadow below, a faint light edge above) */
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-b svg { color: #f1e6cf; stroke-width: 2.2; filter: drop-shadow(0 1.5px 0 rgba(0,0,0,0.95)) drop-shadow(0 -0.5px 0 rgba(255,240,220,0.18)); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-b:disabled svg { color: #6a6157; filter: none; opacity: 1; }
+/* stances: each a lamp, dark until chosen; the chosen one lit red and glowing */
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-st::before { content: ''; position: absolute; left: 4px; top: 4px; width: calc(9 * var(--hu)); height: calc(9 * var(--hu)); background: url(hud/soviets/lamp-off.webp) center / contain no-repeat; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-st[aria-pressed="true"]::before { background-image: url(hud/soviets/lamp-on.webp); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-st.cs-part:not([aria-pressed="true"])::before { background-image: url(hud/soviets/lamp-amber.webp); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-b[aria-pressed="true"] { box-shadow: 0 0 10px rgba(255,70,40,0.5), 0 0 2px rgba(255,120,90,0.6); }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-b[aria-pressed="true"] svg { color: #fff6ea; filter: drop-shadow(0 1px 0 rgba(40,0,0,0.9)) drop-shadow(0 0 4px rgba(255,150,110,0.55)); }
+/* secondary lettering: lighter and a touch larger */
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-sub { color: #e0d3b4; }
+body.hud4 #cmdStrip[data-faction="soviets"] :is(.cc-k em, .cc-xp em, .cc-stats em, .cc-queue em) { font-size: calc(11.5 * var(--hu)); color: #c2b49a; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-b small { color: #ece1ca; }
+body.hud4 #cmdStrip[data-faction="soviets"] .cs-b:disabled small { color: #6f665b; }

@@ -7052,15 +7052,46 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
     service (infantry, vehicle crew by its commander, aircraft pilot). Allies: Private, Corporal, Sergeant, Staff Sergeant,
     Master Sergeant (crews from Corporal to Master Sergeant; pilots Second Lieutenant to Lieutenant Colonel). Soviets:
     Private, Lance Corporal, Junior Sergeant, Sergeant, Senior Sergeant (crews Junior Sergeant to Warrant Officer; pilots
-    Lieutenant to Lieutenant Colonel). Rebels: Recruit, Fighter, Veteran Fighter, Squad Leader, Partisan Chief (crews
-    Driver to Partisan Chief; pilots Pilot to Partisan Ace). The tooltip keeps the Veteran name; thresholds, bonuses and
-    kill credit unchanged. General Rank is separate.
+    Lieutenant to Lieutenant Colonel). Rebels (4.1, Taylor: grounded paramilitary ranks): Fighter, Senior Fighter, Team
+    Leader, Squad Leader, Veteran Commander (crews Driver, Gunner, Crew Leader, Section Leader, Veteran Commander; pilots
+    Pilot to Veteran Commander). The tooltip keeps the Veteran name; thresholds, bonuses and kill credit unchanged. General
+    Rank is separate.
   - **Right-click above the strip (round 3's open item):** traced with `pc-hud-review.js rclick` (what the press lands on,
     the units' orders over the next seconds): the press reaches the battlefield canvas 4, 12 and 30 px above the strip and
     all 24 units move, at 2560x1440 100% and 150% and at 1440p 150% (1707x960 CSS). Round 3's failure was the test reading
     too soon: an order is carried out on the next game tick, 0.8-1.6 s in a headless browser at those sizes.
   - **Sizes:** `pc-hud-review.js` sizes are CSS pixels with a scale: 1440p at 150% is `1707x960@1.5`; `2560x1440@1.5` is a
     4K screen at 150% (round 3 called it "1440p at 150%").
+- **Round 4.1 (2026-12-17, Soviets only, before phase 2; Taylor approved round 4's direction and asked for deeper construction):**
+  - **Construction (bake-hud.js):** a shared machined `chamfer` (a bright facet top and left, a dark one bottom and right) and a
+    hex `bolt` on a washer. The rim: scuffs along the outer edge, a stepped inner lip, a steel gusset and bolt in each corner and a
+    rivet half way along each side (repeated every 112 CSS px with `round`). Paint wear restrained (`wear` 0.745, was 0.69).
+    New `plate` (each sidebar row, head, Repair/Sell, tabs, Auto Dispatch, arrows, drawn 4 px outside it with
+    `border-image-outset` on a darker chassis; the sidebar's gap 6 to 9 `--hu` makes room), `radar` (a heavy bezel, two steps
+    down, graduation ticks, bolted corners, 14 px wide, 3 px outside), `port` (the strip portrait's riveted bezel). Keys:
+    a recessed seat lit along its lower edge, a chamfered cap with a specular top line and a dark lip (slice 14, 7 px); pushed,
+    the cap sits lower. `paint.webp` and `well.webp` went (unused).
+  - **Radar:** glass over the screen (`.sb-radar::after`: a faint reflection from the upper left, a darker rim; under the offline
+    notice, clicks pass through). Offline: a faint 8 x 8 tactical grid with centre lines (`.sb-radar.off::before`) and the
+    warning on its own dark plate with a red lamp; the advice in lighter ivory.
+  - **Strip:** the portrait inside a riveted bezel (padding, so the picture no longer covers the frame; 16:10, the portraits'
+    shape); an ORDERS label plate on the orders' bay like STANCE's; stances each carry a lamp (dark, red when chosen, amber
+    when only some of the selection hold it) and the chosen one glows; icons ivory with a cut shadow; secondary lettering
+    lighter. Wide screens: the keys widen with the screen (`width` in vw, shrinking back to round 4's minimum when a large
+    group needs the room); one unit's or a structure's bay keeps 31% of the screen width with its record and numbers spaced
+    out (gap up to 80 px) and the orders centred in the rest; a group's bay takes the free width. The strip's height is
+    unchanged.
+  - **Unavailable cards:** names #b9ad97 and prices #c99a58 (were #7a6f62 and #8a6a3a), the picture less dark.
+  - **Insignia:** placeholder kept; the replacement spec is `hud/INSIGNIA.md` (1024 x 1024 transparent PNG, safe circle 860 px,
+    runtime 256 x 256 WebP). A finished one goes in `art/insignia/<faction>.png`; `bake-hud.js` then uses it as `emblem.webp`.
+  - **Portraits one at a time:** `tools/portraits.js <repo> add <picture> <faction>/<type>` (16:10 crop, 640 x 400 WebP, marked
+    final with a version stamp `v` that ui.js appends to the address, STATUS.md rewritten); the manifest is fetched with
+    `cache: 'no-cache'`. Publishing a new portrait is that file and `manifest.json`; no HUD rebuild.
+  - **Identical comparisons:** `pc-hud-review.js same` sets the battle up once, saves it (slots 3 and 2) and loads the save in
+    every variant with the game paused, the same camera numbers and selection, so the battlefield is pixel for pixel the same;
+    combat runs 150 seeded steps from the saved start in each (the units' hash printed matches). Variants as
+    `label=dir?query;...`, a dir overlaying this checkout (round 4 was compared from `git archive 0f196a7` of style.css, ui.js,
+    hud/ and portraits/). `cost` takes the same `label=dir?query` form.
 
 ## Wide view review (2026-12-17, not released; review open, computers with HD graphics, both modes)
 

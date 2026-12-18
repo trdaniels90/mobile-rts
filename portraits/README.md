@@ -14,8 +14,21 @@ listed in `STATUS.md` (`node tools/portrait-status.js <repo>` rewrites it).
   - `src` is `final` for finished art, `concept-crop` for the temporary pictures cut from the concept images.
 - Anything not listed falls back to the production picture the game draws itself (`tabCameoURL` in `src/art.js`), so a
   missing portrait never breaks the HUD.
-- File: `portraits/<faction>/<type>.webp`. After adding files, add them to `manifest.json` and run
-  `node tools/portrait-status.js <repo>`.
+- File: `portraits/<faction>/<type>.webp`.
+
+## Adding a finished portrait (one at a time, no HUD rebuild)
+
+```
+node tools/portraits.js <repo> add <picture.png> <faction>/<type>
+```
+
+It crops the picture to 16:10 from its centre if needed, scales it to 640 x 400, writes `portraits/<faction>/<type>.webp`,
+marks it `final` in `manifest.json` with a version stamp (`v`: browsers then fetch the new picture, not a cached one) and
+rewrites `STATUS.md`. To publish it, send only that `.webp` and `manifest.json`; the game code and the HUD stay as they are,
+and the next battle shows it. `node tools/portraits.js <repo> remove <faction>/<type>` returns to the fallback.
+
+First batch (Taylor, round 4.1): `soviets/rifle` (Rifle Infantry), `soviets/htank` (Heavy Tank), `soviets/mammoth`
+(Mammoth Tank), `soviets/factory` (War Factory). The other ids are in `STATUS.md`.
 
 ## The art (for whoever produces it)
 

@@ -6,6 +6,7 @@
 //   mode radar : radar crops of an early, a mid and a late battle (allies, rebels; 1920x1080)
 //   mode width : the same placement and combat scenes with the sidebar as it is and narrower (--sbw override)
 //   mode clips : two motion clips (webm, convert with ffmpeg): normal zoom and wide zoom
+//   mode same  : identical saved states for before/after comparisons (round 4.1): variants as label=dir?query;...
 //   mode cost  : the HUD's DOM work in a large battle, new HUD against ?hud=old
 //   sizes: e.g. 1920x1080@1,2560x1440@1,2560x1440@1.5 (the last: a 4K screen at 150% Windows scaling)
 // Served on localhost (WebGL on); the fog is lifted so the battlefield shows behind the HUD (radar-off keeps its rules).
@@ -63,13 +64,13 @@ function setup(arg) {
   return { inf: inf.slice(0, 3), veh: veh.slice(0, 3), n: { mixed: mixed.length, large: large.length } };
 }
 
-async function open(b, w, h, dpr, fac, q, video) {
+async function open(b, w, h, dpr, fac, q, video, pre = '') {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, recordVideo: video ? { dir: video, size: { width: w, height: h } } : undefined });
   await ctx.route(/fonts\.(googleapis|gstatic)/, (r) => r.abort());
   await ctx.route(/supabase\.co|fly\.dev/, (r) => r.abort());
   const p = await ctx.newPage(), errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto(base + '/index.html?' + ['hd=1', q].filter(Boolean).join('&'));   // (HD graphics on, as on Taylor's PC: the wide view needs it)
+  await p.goto(base + pre + '/index.html?' + ['hd=1', q].filter(Boolean).join('&'));   // (HD graphics on, as on Taylor's PC: the wide view needs it)
   await p.waitForFunction(() => window.__ps && __ps.startGame, null, { timeout: 60000 });
   await p.evaluate((fac) => {
     const foe = fac === 'soviets' ? 'allies' : 'soviets';
@@ -90,9 +91,12 @@ const dims = (p) => p.evaluate(() => {
     fieldPct: Math.round(field.W * (field.H - (cs && !cs.hidden ? cs.offsetHeight : 0)) / (innerWidth * innerHeight) * 100), clipped: clip };
 });
 let base;
+const overlays = {};   // (mode same: a variant's own files)
 (async () => {
   const T = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.css': 'text/css' };
-  const srv = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (!f.startsWith(root)) { r.writeHead(403); r.end(); return; } fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': T[path.extname(f)] || 'application/octet-stream' }); r.end(d); }); });
+  const srv = http.createServer((q, r) => { let u = decodeURIComponent(q.url.split('?')[0]), f;
+    const m = /^\/v\/([^/]+)(\/.*)$/.exec(u); if (m) { u = m[2]; const o = overlays[m[1]]; if (o && fs.existsSync(path.join(o, u))) { f = path.join(o, u); fs.readFile(f, (e, d) => { r.writeHead(200, { 'content-type': T[path.extname(f)] || 'application/octet-stream' }); r.end(d); }); return; } }
+    f = path.join(root, u); if (!f.startsWith(root)) { r.writeHead(403); r.end(); return; } fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': T[path.extname(f)] || 'application/octet-stream' }); r.end(d); }); });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r)); srv.unref();
   base = 'http://127.0.0.1:' + srv.address().port;
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
@@ -327,9 +331,78 @@ let base;
     console.log('edge', e || 'now', JSON.stringify(c));
     await ctx.close();
   }
-  if (mode === 'cost') for (const q of (query ? query.split(',') : ['', 'hud=old'])) {   // (a query list compares those: hud=r3,hud=r4)
+  // same (round 4.1): identical states for before/after comparisons. One battle is set up once and saved (slots 3 and 2: the
+  // scenes, and the combat's start); every variant loads that save with the game paused, the same camera numbers and the same
+  // selection, so only the HUD differs. Combat: the save of its start, then the same seeded steps of the battle in each variant.
+  // variants (argument 7): label=dir?query;label=dir?query... dir '.' is this checkout; another dir overlays it (its files
+  // first, the rest from here), all served from one origin so the saved game is shared.
+  if (mode === 'same') for (const { w, h, dpr } of sizes) for (const fac of factions) {
+    const vs = (query || 'now=.?hud=r4').split(';').map((s) => { const i = s.indexOf('='), label = s.slice(0, i), rest = s.slice(i + 1), j = rest.indexOf('?'), dir = j < 0 ? rest : rest.slice(0, j), q = j < 0 ? '' : rest.slice(j + 1); return { label, dir, q: q || '' }; });
+    for (const v of vs) overlays[v.label] = v.dir === '.' ? null : path.resolve(v.dir);
+    const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr });
+    await ctx.route(/fonts\.(googleapis|gstatic)/, (r) => r.abort()); await ctx.route(/supabase\.co|fly\.dev/, (r) => r.abort());
+    const p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message));
+    const url = (v) => `${base}/v/${v.label}/index.html?${['hd=1', v.q].filter(Boolean).join('&')}`;
+    // the battle, made once (in the first variant) and saved
+    await p.goto(url(vs[0])); await p.waitForFunction(() => window.__ps && __ps.startGame, null, { timeout: 60000 });
+    await p.evaluate((fac) => { const foe = fac === 'soviets' ? 'allies' : 'soviets'; __ps.startGame(7, [{ faction: fac, ally: 0, ai: false }, { faction: foe, ally: 1, ai: true, diff: 'easy' }]); document.getElementById('menu').hidden = true; const s = document.getElementById('splash'); if (s) s.remove(); }, fac);
+    await p.waitForTimeout(1500); await loaded(p);
+    await p.evaluate(setup, { fac });
+    const zs = await p.evaluate(async (fac) => {
+      G.paused = true;
+      const ids = { one: __R.one.id, inf1: __R.inf1.id, arty1: __R.arty1.id, mixed: __R.mixed.map((u) => u.id), large: __R.large.map((u) => u.id),
+        factory: buildingsOf(G.me).find((e) => e.type === 'factory').id, barracks: (buildingsOf(G.me).find((e) => e.type === 'barracks') || {}).id };
+      localStorage.setItem('__same', JSON.stringify(ids));
+      await SaveGame.save({ faction: fac, diffKey: 'easy', cam: { x: __ps.cam.x, y: __ps.cam.y, z: __ps.cam.z, view: 1 } }, '3');
+      // the combat's start: the mixed army against an enemy force, then saved
+      const f = __R.foeT, e = __R.spawn(f, __R.avail(f, 'inf').slice(0, 2).map((t) => [t, 8]).concat(__R.avail(f, 'veh').slice(0, 2).map((t) => [t, 4])), __R.mixed[0].x + 220, __R.mixed[0].y - 40, 6);
+      for (const u of e) u.target = __R.mixed[0];
+      __ps.commandMove(__R.mixed, __R.mixed[0].x + 200, __R.mixed[0].y - 20);
+      await SaveGame.save({ faction: fac, diffKey: 'easy', cam: { x: __ps.cam.x, y: __ps.cam.y, z: __ps.cam.z, view: 1 } }, '2');
+      return { n: __ps.zoom.oldMin() };
+    }, fac);
+    const tag = `${fac}-${w}x${h}@${dpr}`;
+    for (const v of vs) {
+      await p.goto(url(v)); await p.waitForFunction(() => window.__ps && __ps.continueMission, null, { timeout: 60000 });
+      const go = async (slot) => { await p.evaluate(async (slot) => { document.getElementById('menu').hidden = true; const s = document.getElementById('splash'); if (s) s.remove(); await __ps.continueMission(slot); G.paused = true; for (const t of G.teams) t.isAI = false; }, slot); await p.waitForTimeout(800); await loaded(p); await p.evaluate(() => { G.paused = true; }); };
+      await go('3');
+      const only = process.env.SCENES ? process.env.SCENES.split(',') : null;   // (SCENES=bld,unit: just those)
+      const scene = async (name, fn, arg) => {
+        if (only && !only.includes(name)) return;
+        await p.evaluate(([fn, arg, z]) => {
+          const ids = JSON.parse(localStorage.getItem('__same')), by = (id) => G.entities.find((e) => e.id === id), many = (l) => l.map(by).filter((e) => e && e.alive);
+          const S = { one: by(ids.one), inf1: by(ids.inf1), arty1: by(ids.arty1), mixed: many(ids.mixed), large: many(ids.large), factory: by(ids.factory), barracks: by(ids.barracks) };
+          __ps.cam.z = z; const at = (e, dx = 0, dy = 0) => { __ps.centerOn(e.x + dx, e.y + dy); __ps.cam.x = Math.round(__ps.cam.x); __ps.cam.y = Math.round(__ps.cam.y); };
+          (0, eval)('(' + fn + ')')(S, at, arg);
+          __ps.radarNow && __ps.radarNow();
+        }, [fn.toString(), arg, zs.n]);
+        await p.waitForTimeout(900); await p.mouse.move(w * 0.35, h * 0.4); await p.waitForTimeout(200);
+        await p.screenshot({ path: `${out}/${tag}-${name}-${v.label}.png` });
+        const d = await dims(p); console.log(`  ${tag} ${v.label} ${name}: ${d.fieldPct}% clear, sidebar ${d.sidebar} strip ${d.strip} clipped [${d.clipped}]`);
+      };
+      await scene('bld', (S, at) => { __ps.setTab('vehicles'); at(S.factory, 0, 60); G.selection = [S.factory]; });
+      await scene('research', (S, at) => { at(S.barracks, 0, 60); G.selection = [S.barracks]; });
+      await scene('unit', (S, at) => { at(S.one); G.selection = [S.one]; });
+      await scene('inf', (S, at) => { __ps.setTab('infantry'); at(S.inf1); G.selection = [S.inf1]; });
+      await scene('mixed', (S, at) => { __ps.setTab('vehicles'); at(S.mixed[0], 60, 40); G.selection = S.mixed; });
+      await scene('large', (S, at) => { const u = S.large[Math.floor(S.large.length / 2)]; at(u); G.selection = S.large; });
+      await scene('radaroff', (S, at) => { for (const e of G.entities) if (e.team === G.me && e.alive && (e.type === 'dome' || (e.def && e.def.radar))) e.alive = false; G.entities = G.entities.filter((e) => e.alive); at(S.one); G.selection = []; });
+      await go('2');
+      const pos = await p.evaluate(() => {
+        const mr = Math.random; let seed = 7; Math.random = () => { let t = (seed = (seed + 0x6D2B79F5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+        G.paused = false; try { for (let i = 0; i < 150; i++) __ps.update(1 / 30); } finally { Math.random = mr; G.paused = true; }
+        let hsh = 0; for (const e of G.entities) if (e.alive && e.kind === 'unit') hsh = (hsh * 31 + Math.round(e.x) * 7 + Math.round(e.y) + Math.round(e.hp)) | 0; return { t: +G.t.toFixed(2), hsh };
+      });
+      await scene('combat', (S, at) => { at(S.mixed[0], 120, 0); G.selection = S.mixed; });
+      console.log(`  ${tag} ${v.label} combat state: t ${pos.t} units hash ${pos.hsh}`);
+    }
+    console.log('  errors:', errs.length ? errs.slice(0, 3) : 'none');
+    await ctx.close();
+  }
+  if (mode === 'cost') for (let q of (query ? query.split(',') : ['', 'hud=old'])) {   // (a query list compares those: hud=r3,hud=r4; label=dir?query serves dir over this checkout, as in mode same)
     const { w, h, dpr } = sizes[0];
-    const { ctx, p } = await open(b, w, h, dpr, factions[0], q);
+    let pre = ''; const m = /^([a-z0-9]+)=([^?]+)\?(.*)$/i.exec(q); if (m) { overlays[m[1]] = m[2] === '.' ? null : path.resolve(m[2]); pre = '/v/' + m[1]; q = m[3]; }
+    const { ctx, p } = await open(b, w, h, dpr, factions[0], q, null, pre);
     const r = await p.evaluate(() => new Promise((res) => {
       __R.sel(__R.large); const f = __R.foeT; __R.spawn(f, __R.avail(f, 'veh').slice(0, 3).map((t) => [t, 12]), __R.large[0].x + 300, __R.large[0].y, 8);
       const u = __R.large[40]; __R.cam(u.x, u.y); __ps.commandMove(__R.large, u.x + 260, u.y);
@@ -338,7 +411,7 @@ let base;
       const step = (t) => { ft.push(t - last); last = t; if (++n < 120) requestAnimationFrame(step); else { mo.disconnect(); ft.sort((a, b) => a - b); res({ frames: n, muts, mutsPerFrame: +(muts / n).toFixed(2), medianMs: +ft[n >> 1].toFixed(1), p95Ms: +ft[Math.floor(n * 0.95)].toFixed(1), hudTicks: hc.n, hudMsPerTick: +(hc.ms / Math.max(1, hc.n)).toFixed(3), hudMaxMs: +hc.max.toFixed(2), radarMsPerTick: +((hc.radar || 0) / Math.max(1, hc.n)).toFixed(3) }); } };
       requestAnimationFrame(step);
     }));
-    console.log('cost', q || 'hud2', JSON.stringify(r));
+    console.log('cost', (pre ? pre.slice(3) + ' ' : '') + (q || 'hud2'), JSON.stringify(r));
     await ctx.close();
   }
   await b.close();
