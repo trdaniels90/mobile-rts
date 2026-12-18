@@ -4123,7 +4123,7 @@ function draw() {
   // listed falls back to the production picture (tabCameoURL). See portraits/README.md for the naming and sizes.
   const Portraits = { map: null, url(type, fac, use) { const m = this.map; if (!m) return null; const e = (use && m[fac + '/' + type + '-' + use]) || m[fac + '/' + type] || m['any/' + type]; return e ? 'portraits/' + e.file + (e.v ? '?v=' + e.v : '') : null; } };   // (v: a replaced picture's stamp, tools/portraits.js)
   if (HUD4) fetch('portraits/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.items) { Portraits.map = j.items; cameoSig.T = ''; cmdSig = ''; } }).catch(() => {});
-  const pcPic = (type, fac, v, use) => (HUD4 && Portraits.url(type, fac, use)) || tabCameoURL(type, fac, v);
+  const pcPic = (type, fac, v, use) => (HUD4 && Portraits.url(type, fac, use)) || tabCameoURL(type, fac, v, HUD4);
   // Crew rank titles (round 4, presentation only): each veterancy level (VET: Recruit, Veteran, Veteran II, Veteran III, Elite)
   // shown as a rank, by faction and by who serves: infantry, a vehicle or ship's crew (its commander's rank), aircraft pilots.
   // Thresholds, bonuses and kill credit are VET's, unchanged.

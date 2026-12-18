@@ -301,11 +301,17 @@ const RECIPE = (L, S) => {
         const sh = g.createRadialGradient(cx - 24, cy - 28, 6, cx, cy, 74); sh.addColorStop(0, 'rgba(255,240,200,0.12)'); sh.addColorStop(1, 'rgba(0,0,0,0.35)'); g.fillStyle = sh; g.fillRect(0, 0, N, N);
         g.restore();
         for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5 + Math.PI / 10; rivet(g, cx + Math.cos(a) * 77.5, cy + Math.sin(a) * 77.5, 3.4); }
-        // the spearhead, stencil-cut (bridges left in the paint), sand on the olive
-        g.save(); g.translate(cx, cy); g.shadowColor = 'rgba(0,0,0,0.55)'; g.shadowOffsetX = 2; g.shadowOffsetY = 2; g.fillStyle = '#d6c08c';
-        g.beginPath(); g.moveTo(0, -56); g.lineTo(22, -12); g.lineTo(9, -16); g.lineTo(9, 40); g.lineTo(-9, 40); g.lineTo(-9, -16); g.lineTo(-22, -12); g.closePath(); g.fill();
-        g.shadowColor = 'transparent'; g.fillStyle = '#3e3f28'; g.fillRect(-10, -6, 20, 3); g.fillRect(-10, 22, 20, 3);   // the stencil's bridges
-        g.fillRect(-26, 40, 52, 6); g.fillStyle = '#d6c08c'; g.fillRect(-24, 46, 48, 5);
+        // the jackal (Phase 2.1, the Rebels' concept): a jackal's head in profile, stencil-cut in sand on the olive, bridges
+        // left in the paint across the ears and the neck. Original drawing.
+        g.save(); g.translate(cx - 4, cy - 2); g.shadowColor = 'rgba(0,0,0,0.55)'; g.shadowOffsetX = 2; g.shadowOffsetY = 2; g.fillStyle = '#d6c08c';
+        const J = [[-30, 46], [-36, 14], [-30, -14], [-24, -22], [-30, -60], [-12, -30], [-4, -31], [4, -58], [10, -27], [18, -19], [34, -12], [48, -6], [54, 0], [52, 6],
+          [38, 8], [26, 12], [16, 18], [8, 30], [6, 46]];
+        g.beginPath(); J.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.closePath(); g.fill();
+        g.shadowColor = 'transparent'; g.fillStyle = '#3e4128';
+        g.beginPath(); g.moveTo(10, -14); g.lineTo(22, -11); g.lineTo(11, -8); g.closePath(); g.fill();                  // the eye
+        g.save(); g.rotate(-0.12); g.fillRect(-27, -33, 13, 3); g.fillRect(-2, -36, 12, 3); g.restore();               // bridges: the ears
+        g.fillRect(-36, 28, 46, 3);                                                                                 // and the neck
+        g.fillStyle = '#d6c08c'; g.fillRect(-34, 50, 44, 4);                                                        // a stencilled bar under it
         g.restore();
         return c; },
     };
@@ -355,19 +361,20 @@ const STYLES = {
   // precision equipment: dark navy steel, a brushed aluminium rim, flush cross-head screws, cool blue lit keys and lamps
   allies: { emblem: 'allies',
     steel: { base: '#151c26', mottle: 0.05, grain: 0.06, stain: 0.06, scratches: 25, seed: 21, tint: [0.9, 1, 1.2] },
-    plate: { base: '#1e2733', mottle: 0.05, grain: 0.07, stain: 0.05, scratches: 30, seed: 22, tint: [0.9, 1, 1.2] },
-    rimMetal: { base: '#77818c', mottle: 0.05, grain: 0.16, stain: 0.04, scratches: 40, seed: 23 },
-    fast: { type: 'flush', hi: '#e8edf2', mid: '#8e98a3', lo: '#3a424b' }, tick: 'rgba(170,210,255,0.6)', glassTint: 'rgba(140,200,255,0.1)',
+    plate: { base: '#222d3b', mottle: 0.05, grain: 0.08, stain: 0.05, scratches: 30, seed: 22, tint: [0.9, 1, 1.2] },
+    rimMetal: { base: '#8794a3', mottle: 0.05, grain: 0.2, stain: 0.03, scratches: 40, seed: 23, tint: [0.96, 1, 1.08] },   // (2.1: brighter machined blue steel)
+    fast: { type: 'flush', hi: '#f2f6fa', mid: '#9faab6', lo: '#3e4752' }, tick: 'rgba(185,222,255,0.72)', glassTint: 'rgba(140,200,255,0.1)',
     btn: { n: ['#33414f', '#222c38', '#161d26', 0.34, null], hover: ['#3e4f60', '#2a3644', '#1a232d', 0.4, 'rgba(120,190,255,0.55)'], down: ['#10161d', '#161d26', '#1f2833', -1, 'rgba(0,0,0,0.6)'],
       on: ['#2f78c8', '#1a4f8e', '#0d2d55', 0.4, 'rgba(150,210,255,0.7)', 'rgba(120,200,255,0.35)'], off: ['#1a2029', '#161b22', '#12161c', 0.07, null] },
     lampOn: ['#e0f2ff', '#2e8ae6', 'rgba(60,150,255,0.55)'], lampOff: ['#3a5068', '#0f1c2a'] },
   // weathered field equipment: olive paint worn to sand, exposed domed rivets, khaki keys, teal lamps
+  // (2.1: closer to the field-radio concept: greener olive worn to sand, brass rivets and ticks, the jackal)
   rebels: { emblem: 'rebels',
-    steel: { base: '#2a2b1e', mottle: 0.12, grain: 0.03, stain: 0.24, scratches: 60, seed: 31 },
-    plate: { base: '#3a3b28', mottle: 0.12, grain: 0.03, stain: 0.22, scratches: 70, seed: 32 },
-    paint: { paint: '#4b4c30', metal: '#8a7a56', mottle: 0.24, wear: 0.7, seed: 33 },
-    fast: { type: 'rivet', hi: '#d8c79a', mid: '#7d6c45', lo: '#2a2414' }, tick: 'rgba(214,196,150,0.6)', glassTint: 'rgba(120,230,210,0.08)',
-    btn: { n: ['#57583c', '#3d3e2a', '#28291c', 0.3, null], hover: ['#66684a', '#474832', '#2e2f20', 0.36, 'rgba(110,230,210,0.5)'], down: ['#1c1d14', '#24251a', '#2e2f21', -1, 'rgba(0,0,0,0.6)'],
+    steel: { base: '#2b2d1e', mottle: 0.12, grain: 0.03, stain: 0.24, scratches: 60, seed: 31 },
+    plate: { base: '#3c3f29', mottle: 0.13, grain: 0.03, stain: 0.22, scratches: 70, seed: 32 },
+    paint: { paint: '#4c5031', metal: '#a48f5f', mottle: 0.24, wear: 0.71, seed: 33 },   // (2.1: olive worn to sand)
+    fast: { type: 'rivet', hi: '#f0d590', mid: '#a07c3a', lo: '#3a2a10' }, tick: 'rgba(222,196,130,0.66)', glassTint: 'rgba(120,230,210,0.08)',
+    btn: { n: ['#5b5f3e', '#41442c', '#2a2c1d', 0.3, null], hover: ['#6a6e4b', '#4a4d33', '#303221', 0.36, 'rgba(110,230,210,0.5)'], down: ['#1c1d14', '#24251a', '#2e2f21', -1, 'rgba(0,0,0,0.6)'],
       on: ['#2a9a8c', '#17675d', '#0b3a34', 0.36, 'rgba(140,255,235,0.6)', 'rgba(110,240,220,0.35)'], off: ['#26271c', '#212218', '#1b1c14', 0.07, null] },
     lampOn: ['#d8fff6', '#22c2ac', 'rgba(40,220,190,0.5)'], lampOff: ['#3a5a52', '#0f2420'] },
 };

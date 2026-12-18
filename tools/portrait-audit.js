@@ -36,8 +36,8 @@ for (const list of Object.values(rows)) list.sort((a, b) => ORDER.indexOf(a.kind
     const items = [];
     for (const r of list) {
       const e = man[`${fac}/${r.k}`] || man[`any/${r.k}`];
-      const cur = e ? base + '/portraits/' + e.file : await p.evaluate(([t, f]) => tabCameoURL(t, f, 0), [r.k, fac]);
-      const ref = await p.evaluate(([t, f]) => __big(t, f, 0), [r.k, fac]);
+      const cur = e ? base + '/portraits/' + e.file : await p.evaluate(([t, f]) => tabCameoURL(t, f, 0, true), [r.k, fac]);
+      const ref = await p.evaluate(([t, f]) => __big(t, f, 0, true), [r.k, fac]);
       const sf = studio && path.join(studio, `${fac}-${r.k}.png`);
       const st = sf && fs.existsSync(sf) ? 'data:image/png;base64,' + fs.readFileSync(sf).toString('base64') : null;
       items.push({ ...r, cur, ref, st, status: !e ? 'missing' : e.src === 'final' ? 'final' : 'temporary' });

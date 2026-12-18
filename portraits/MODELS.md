@@ -1,0 +1,48 @@
+# Approved model sources for HUD portraits (Phase 2.1 inventory, checked 2026-12-18, read-only)
+
+Branches checked with `git fetch` and `git show` only (nothing checked out, merged or changed): every `origin/*` branch.
+The HD vehicle scripts exist on `claude/ra2` and `claude/ra2-terrain-integration` (which contains all of `claude/ra2` and
+233 later commits); `claude/diagnostics` has an older subset. The only differences between the two RA2 branches in these
+scripts are the vehicle template's 30-degree game camera (b878fef, 4bea742) and the construction yards' later gates: no
+geometry or material change to an approved model. **The portraits read `origin/claude/ra2`**, where each approval is
+recorded (its `docs/NOTES.md`). The studio's camera replaces the game camera, so the elevation change does not matter here.
+
+## HD vehicles (RA2 build, `tools/blender/<script>.py` with the shared `rh_vehicle.py`)
+
+| Faction | Unit (`id`) | Script | Approved state (RA2 NOTES) | Approval commit | Script's last change on `claude/ra2` |
+|---|---|---|---|---|---|
+| Allies | Medium Tank (`mtank`) | `mtank.py` | Revision 7 approved and in the game (2026-11-29); the vehicle standard locked 2026-11-30 | (the pilot; standard locked) | `8515a00` |
+| Allies | Light Tank (`ltank`) | `ltank_hd.py` | **Revision 2 approved as the production model; integration approved and locked (2026-11-30)** | **`56d79e9` (verified: "Allied Light Tank in production ... Revision 2 the production model", on `claude/ra2`)** | `67ec889` (Revision 2) |
+| Allies | Ranger (`ranger`) | `ranger_hd.py` | Revision 2, armour B: accepted and locked (2026-12-01) | `02d1432` | `08f0dda` |
+| Allies | APC (`apc`) | `apc_hd.py` | Gate 2 Revision 2: approved and locked (2026-12-01) | `4031023` | `4ab68e7` |
+| Allies | Ore Truck (`harv`) | `harv_hd.py` | approved and locked (2026-12-02) | `23306f1` | `23306f1` |
+| Allies | Mobile Construction Yard (`mcv`) | `mcv_hd.py` | Gate 2 approved (`8a739f5`); Gate 3 awaiting approval | not final | `4e947b8` |
+| Soviets | Heavy Tank (`htank`) | `htank_hd.py` | Revision 2: approved and locked (2026-11-30) | (Revision 2, production `55b1cce`) | `55b1cce` |
+| Soviets | Mammoth Tank (`mammoth`) | `mammoth_hd.py` | approved and locked (2026-12-01): Revision 2 geometry `320d61c` | `a5ae3f4` | `3dd8b18` |
+| Soviets | Wheeled APC (`btr`) | `btr_hd.py` | approved and locked (2026-12-02) | `e1ddb10` | `4096f86` |
+| Soviets | tracked Ore Truck (`harv`, Soviet art) | `harv_sov_hd.py` | approved and locked (2026-12-03) | `79a6ec4` | `5387702` |
+| Soviets | Mobile Construction Yard (`mcv`, Soviet art) | `mcv_sov_hd.py` | Gate 2 approved (`8a739f5`); Gate 3 awaiting approval | not final | `4e947b8` |
+
+Correction to the Phase 2 audit: the Allied Light Tank is approved (Revision 2), not awaiting approval.
+
+## The normal game's Blender models (this branch, read from the checkout)
+
+These are the sources of the normal game's voxel models: block models built on the voxel grid, flat colours, no HD
+finish. The studio can render them, but they look like what they are (see the proofs); an HD model is the long-term source.
+
+| Faction | Model (`id`) | Source | Last change |
+|---|---|---|---|
+| Soviets | Power Plant (`power`) | `tools/blender/power_soviet.py` → `saved/refinery/power_soviets.blend` | `ed089d1` |
+| Soviets | Advanced Power Plant (`apower`) | `apower_soviet.py` → `saved/refinery/apower_soviets.blend` | |
+| Allies, Soviets | Ore Refinery (`refinery`) | `refinery.py` → `saved/refinery/refinery_*.blend` | |
+| Soviets | Tesla Coil, Flame Tower | `tesla.py`, `ftur.py` (the .blend is written when run) | |
+| Allies | AA Gun (`aagun`) | `aagun.py` | |
+| Rebels | Vehicle Works (`factory`) | `vehicleworks.py` → `rebels/vehicleworks.blend` | `05ce554` |
+| Rebels | Skirmisher (`skirm`) | `skirmisher.py` → `rebels/skirmisher_hull.blend`, `skirmisher_gun.blend` | `05ce554` |
+| Rebels | Radar Truck, Tunnel Network, Rocket Emplacement | `radartruck.py`, `routepost.py`, `rocketemp.py` → `rebels/*.blend` | |
+| Soviets, Allies | Heavy and Light Tank, Ranger (voxel versions) | `htank.py`, `ltank.py`, `ranger.py` | superseded by the HD models above |
+
+## Not modelled
+
+Every other unit and structure has only its voxel model in `src/models.js`. Command Carrier: a design proof on the approved
+BTR chassis (`studio.py soviets/ccar`), not a model of record; it needs Taylor's approval before a portrait.

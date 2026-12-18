@@ -5500,9 +5500,9 @@ const cameoGun = (d, pal) => (d.draw === 'pickup' ? pickupGunModel(pal) : d.draw
 // background, the model as large as the picture allows and centred, drawn at twice the size so it stays sharp shrunk to
 // the card (owner, 2026-12-04: "larger, brighter, easier to recognise"). 88 x 44: the card's picture area is about 2:1.
 // Walls and powers keep the ordinary cameo.
-function tabCameoURL(type, faction, variant) {
+function tabCameoURL(type, faction, variant, head) {
   if (!BUILD_DEFS[type] && !UNIT_DEFS[type]) return cameoURL(type, faction, variant);
-  const v = variant | 0, key = 'tab:' + type + faction + v;
+  const v = variant | 0, key = 'tab:' + type + faction + v + (head ? 'h' : '');
   if (cameoCache.has(key)) return cameoCache.get(key);
   const keep = drawVar; drawVar = v;
   try {
@@ -5522,6 +5522,14 @@ function tabCameoURL(type, faction, variant) {
     g.fillStyle = 'rgba(0,0,0,0.32)'; g.beginPath(); g.ellipse(W / 2, dy + shh * 0.86, sw * 0.42, Math.max(3, shh * 0.14), 0, 0, Math.PI * 2); g.fill();
     if ('filter' in g) g.filter = 'brightness(1.2) saturate(1.12) contrast(1.04)';
     g.drawImage(s.img, dx, dy, sw, shh);
+    // (head: a defence's turning weapon head on its base, as the battlefield draws it; the PC HUD round 4's portrait fallback
+    // only, Phase 2.1: the plain picture showed the Gun Turret's and AA Gun's bases alone)
+    const hd = head && BUILD_DEFS[type] && typeof HEADS !== 'undefined' && type !== 'sam' && HEADS[type];
+    if (hd) {
+      const hs = renderVox(hd[0](pal), 0.5, { scale: scale * X, shadow: false }), ox = dx - s.ox * scale, oy = dy - s.oy * scale;
+      const r = angle + VIEW.rot, px = (hd[1] * Math.cos(r) - hd[2] * Math.sin(r)) * scale, py = ((hd[1] * Math.sin(r) + hd[2] * Math.cos(r)) * VIEW.F - hd[3] * VK) * scale;   // (the pivot, projected as renderVox does)
+      g.drawImage(hs.img, Math.round((ox + px + hs.ox * scale) * X) / X, Math.round((oy + py + hs.oy * scale) * X) / X, hs.img.width / X, hs.img.height / X);
+    }
     const d = UNIT_DEFS[type];
     if (d && (rebelVeh(type, faction) ? rebelVeh(type, faction).turret : (d.draw === 'tank' || d.draw === 'jeep' || d.draw === 'pickup' || d.draw === 'rtruck' || d.draw === 'apc'))) {
       const tm = rebelVeh(type, faction) ? rebelVeh(type, faction).turret(pal) : d.draw === 'tank' ? tankTurret(pal, d.size) : d.draw === 'apc' ? (type === 'btr' ? btrTurret(pal, 0) : apcTurret(pal, 0)) : cameoGun(d, pal);

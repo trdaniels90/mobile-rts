@@ -39,7 +39,10 @@ function setup(arg) {
   const spawn = (tm, list, x0, y0, cols) => { const a = []; let i = 0; for (const [t, n] of list) for (let k = 0; k < n; k++, i++) { const u = addUnit(t, tm, x0 + (i % cols) * 24, y0 + Math.floor(i / cols) * 24); if (u.hp) u.hp = u.maxHp * (0.35 + 0.65 * ((i * 37) % 10) / 10); a.push(u); } return a; };
   const mixed = spawn(team, [[inf[0], 8], [inf[1], 4], [inf[2], 2], [veh[0], 5], [veh[1], 3], [veh[2], 2]].filter(([t]) => t), cy.x + 160, cy.y + 60, 6);
   const big = [];
-  inf.slice(0, 6).forEach((t) => big.push([t, 12])); veh.slice(0, 6).forEach((t) => big.push([t, 8]));
+  // 120 units for every faction (72 infantry, 48 vehicles, shared over up to six types each; the Rebels have fewer types,
+  // which gave them only 88 before Phase 2.1)
+  const share = (types, n) => types.map((t, i) => [t, Math.floor(n / types.length) + (i < n % types.length ? 1 : 0)]);
+  share(inf.slice(0, 6), 72).forEach((x) => big.push(x)); share(veh.slice(0, 6), 48).forEach((x) => big.push(x));
   const large = spawn(team, big, cy.x - 380, cy.y + 220, 14);
   for (const u of large) u.rank = (u.id % 7 === 0) ? 2 : (u.id % 5 === 0) ? 1 : 0;
   if (noPower(team) && UNIT_DEFS.rtruck) addUnit('rtruck', team, cy.x - 90, cy.y + 90);   // (the Rebels' radar)
@@ -87,7 +90,11 @@ const dims = (p) => p.evaluate(() => {
   const clip = [...document.querySelectorAll('#sidebar button, #cmdStrip button, #cmdStrip small, #sidebar small, #objPop *')]
     .filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1 && !/^(svg|i|u)$/i.test(e.tagName)).map((e) => (e.id || e.dataset.act || e.dataset.tab || e.textContent).trim().slice(0, 20));
   const cs = document.getElementById('cmdStrip'), field = __ps.field;
-  return { sidebar: r('#sidebar'), radar: r('#radar'), strip: r('#cmdStrip'), card: r('#tabGrid .cameo'), field: [field.W, field.H],
+  // the portrait boxes as drawn (content box, CSS px): production card, strip portrait, a group's type tile (Phase 2.1 proofs)
+  const pic = (sel) => { const e = document.querySelector(sel); if (!e || !e.offsetParent) return null; const b = e.getBoundingClientRect(), st = getComputedStyle(e);
+    const px = (k) => parseFloat(st[k]) || 0; return [+(b.width - px('paddingLeft') - px('paddingRight') - px('borderLeftWidth') - px('borderRightWidth')).toFixed(1), +(b.height - px('paddingTop') - px('paddingBottom') - px('borderTopWidth') - px('borderBottomWidth')).toFixed(1)]; };
+  const pics = { card: pic('#tabGrid .cameo img'), strip: pic('#cmdStrip .cs-pic'), tile: pic('#cmdStrip .cs-type img') };
+  return { sidebar: r('#sidebar'), radar: r('#radar'), strip: r('#cmdStrip'), card: r('#tabGrid .cameo'), field: [field.W, field.H], pics,
     fieldPct: Math.round(field.W * (field.H - (cs && !cs.hidden ? cs.offsetHeight : 0)) / (innerWidth * innerHeight) * 100), clipped: clip };
 });
 let base;
@@ -378,7 +385,7 @@ const overlays = {};   // (mode same: a variant's own files)
         }, [fn.toString(), arg, zs.n]);
         await p.waitForTimeout(900); await p.mouse.move(w * 0.35, h * 0.4); await p.waitForTimeout(200);
         await p.screenshot({ path: `${out}/${tag}-${name}-${v.label}.png` });
-        const d = await dims(p); console.log(`  ${tag} ${v.label} ${name}: ${d.fieldPct}% clear, sidebar ${d.sidebar} strip ${d.strip} clipped [${d.clipped}]`);
+        const d = await dims(p); console.log(`  ${tag} ${v.label} ${name}: ${d.fieldPct}% clear, sidebar ${d.sidebar} strip ${d.strip} clipped [${d.clipped}] pics ${JSON.stringify(d.pics)}`);
       };
       await scene('bld', (S, at) => { __ps.setTab('vehicles'); at(S.factory, 0, 60); G.selection = [S.factory]; });
       await scene('research', (S, at) => { at(S.barracks, 0, 60); G.selection = [S.barracks]; });

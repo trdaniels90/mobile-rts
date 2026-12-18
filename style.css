@@ -2165,6 +2165,16 @@ body.hud4.hud2 #sidebar[data-faction] :is(.icon, .tab)[aria-pressed="true"],
 body.hud4.hud2 #sidebar[data-faction] #objBtn[aria-expanded="true"],
 body.hud4 #cmdStrip[data-faction] .cs-b[aria-pressed="true"] { border-image-source: var(--h4-btn-on); color: var(--h4-ink-hi); box-shadow: none; text-shadow: 0 1px 1px rgba(var(--h4-acc-deep-rgb),0.9); }
 body.hud4.hud2 #sidebar[data-faction] .sb-tabs button[aria-selected="true"] small, body.hud4 #cmdStrip[data-faction] .cs-b[aria-pressed="true"] :is(small, svg, kbd) { color: var(--h4-ink-hi); }
+/* Phase 2.1: the chosen tab lit from inside: an outer glow in the faction's light, a lit bar under the name and a glow on the
+   lettering, so the active tab reads at a glance (every faction) */
+body.hud4.hud2 #sidebar[data-faction] .sb-tabs button[aria-selected="true"] { position: relative; z-index: 1;
+  box-shadow: 0 0 10px rgba(var(--h4-acc-rgb),0.5), 0 0 2px rgba(var(--h4-acc-hi-rgb),0.7); }
+body.hud4.hud2 #sidebar[data-faction] .sb-tabs button[aria-selected="true"]::after { content: ''; position: absolute; left: 16%; right: 16%; bottom: calc(4 * var(--hu)); height: 2px;
+  border-radius: 1px; background: rgba(var(--h4-acc-hi-rgb),0.95); box-shadow: 0 0 6px 1px rgba(var(--h4-acc-rgb),0.85); pointer-events: none; }
+body.hud4.hud2 #sidebar[data-faction] .sb-tabs button[aria-selected="true"] small { text-shadow: 0 0 7px rgba(var(--h4-acc-hi-rgb),0.65), 0 1px 1px rgba(0,0,0,0.8); }
+/* Rebels: the same stencilled stripes at the end of the Auto Dispatch plate, as on their concept */
+body.hud4.hud2 #sidebar[data-faction="rebels"] #autoBtn::after { content: ''; position: absolute; right: calc(12 * var(--hu)); top: 50%; transform: translateY(-50%); width: calc(30 * var(--hu)); height: calc(9 * var(--hu)); opacity: 0.75;
+  background: repeating-linear-gradient(-55deg, #c9ad6a 0 calc(3 * var(--hu)), transparent calc(3 * var(--hu)) calc(6.5 * var(--hu))); pointer-events: none; }
 body.hud4 #cmdStrip[data-faction] .cs-b[aria-pressed="true"]::after { display: none; }
 body.hud4.hud2 #sidebar[data-faction] :is(.icon, .tab, .sb-arrows button):disabled,
 body.hud4 #cmdStrip[data-faction] .cs-b:disabled { border-image-source: var(--h4-btn-off); background: none; filter: none; opacity: 1; color: var(--h4-ink-lo); text-shadow: none; }

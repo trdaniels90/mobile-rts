@@ -2,24 +2,6 @@
  "version": 1,
  "note": "HUD portraits (round 4). Keys: <faction>/<type> (production card and default), <faction>/<type>-strip (selection strip, when its crop differs), any/<type> (every faction). src: final | concept-crop (temporary: cut from the owner's concept images at low resolution, to be replaced). See README.md.",
  "items": {
-  "allies/apc": {
-   "file": "allies/apc.webp",
-   "w": 236,
-   "h": 120,
-   "src": "concept-crop"
-  },
-  "allies/arty": {
-   "file": "allies/arty.webp",
-   "w": 236,
-   "h": 122,
-   "src": "concept-crop"
-  },
-  "allies/fob": {
-   "file": "allies/fob.webp",
-   "w": 236,
-   "h": 120,
-   "src": "concept-crop"
-  },
   "allies/harv": {
    "file": "allies/harv.webp",
    "w": 236,
@@ -32,20 +14,8 @@
    "h": 136,
    "src": "concept-crop"
   },
-  "allies/ltank": {
-   "file": "allies/ltank.webp",
-   "w": 236,
-   "h": 122,
-   "src": "concept-crop"
-  },
   "allies/mtank": {
    "file": "allies/mtank.webp",
-   "w": 236,
-   "h": 122,
-   "src": "concept-crop"
-  },
-  "allies/ranger": {
-   "file": "allies/ranger.webp",
    "w": 236,
    "h": 122,
    "src": "concept-crop"
@@ -54,12 +24,6 @@
    "file": "allies/rifle.webp",
    "w": 158,
    "h": 152,
-   "src": "concept-crop"
-  },
-  "allies/tdest": {
-   "file": "allies/tdest.webp",
-   "w": 236,
-   "h": 122,
    "src": "concept-crop"
   },
   "rebels/factory": {
@@ -92,20 +56,8 @@
    "h": 136,
    "src": "concept-crop"
   },
-  "rebels/scrapjaw": {
-   "file": "rebels/scrapjaw.webp",
-   "w": 242,
-   "h": 134,
-   "src": "concept-crop"
-  },
   "rebels/sentinel": {
    "file": "rebels/sentinel.webp",
-   "w": 244,
-   "h": 134,
-   "src": "concept-crop"
-  },
-  "rebels/skirm": {
-   "file": "rebels/skirm.webp",
    "w": 244,
    "h": 134,
    "src": "concept-crop"
@@ -116,22 +68,10 @@
    "h": 116,
    "src": "concept-crop"
   },
-  "soviets/ccar": {
-   "file": "soviets/ccar.webp",
-   "w": 242,
-   "h": 116,
-   "src": "concept-crop"
-  },
   "soviets/fob": {
    "file": "soviets/fob.webp",
    "w": 242,
    "h": 116,
-   "src": "concept-crop"
-  },
-  "soviets/harv": {
-   "file": "soviets/harv.webp",
-   "w": 240,
-   "h": 118,
    "src": "concept-crop"
   },
   "soviets/hind": {
@@ -140,34 +80,10 @@
    "h": 124,
    "src": "concept-crop"
   },
-  "soviets/htank": {
-   "file": "soviets/htank.webp",
-   "w": 242,
-   "h": 116,
-   "src": "concept-crop"
-  },
-  "soviets/htank-strip": {
-   "file": "soviets/htank-strip.webp",
-   "w": 252,
-   "h": 118,
-   "src": "concept-crop"
-  },
-  "soviets/mammoth": {
-   "file": "soviets/mammoth.webp",
-   "w": 240,
-   "h": 116,
-   "src": "concept-crop"
-  },
   "soviets/msam": {
    "file": "soviets/msam.webp",
    "w": 240,
    "h": 116,
-   "src": "concept-crop"
-  },
-  "soviets/v2rl": {
-   "file": "soviets/v2rl.webp",
-   "w": 242,
-   "h": 118,
    "src": "concept-crop"
   }
  }
