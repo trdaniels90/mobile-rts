@@ -4,6 +4,15 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.18', date: '18 December 2026', title: 'Sniper by General Rank', groups: [
+    ['Changed', [
+      'Allied Sniper: now a General Rank 3 choice (where the Scout Marksman was) instead of the Sniper program research. No Tech Center needed, and no limit on how many you can train.',
+      'Saved games: a side that had finished the Sniper program keeps the Sniper; research still under way is refunded.',
+    ]],
+    ['Removed', [
+      'The Scout Marksman. The Sniper is the Allies\' only marksman now. A Marksman in a saved game comes back as a Sniper.',
+    ]],
+  ] },
   { v: '2026.12.17.3', date: '17 December 2026', title: 'Lighter continued battles', groups: [
     ['Fixed', [
       'Continuing a saved battle no longer keeps the old one in memory as well. On computers with HD graphics that was a few hundred MB more after each continue; phones gain too.',
