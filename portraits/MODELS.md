@@ -83,3 +83,17 @@ Proofs for review, rendered with `tools/portrait-studio/studio.sh` (masters 1600
 | rebels/sentinel, rebels/sentinel_truck | sentinel_hd, sentinel_truck_hd | the tracked design refined; the game's current gun truck (owner to choose) |
 | allies/fob, soviets/fob, rebels/fob | fob_allies_hd, fob_soviets_hd, fob_rebels_hd | three faction designs (fob_hd.py no longer used) |
 | allies/refinery, soviets/refinery, soviets/tesla, soviets/ftur, allies/aagun, rebels/remp | bldg24.py, markings24.py | Priority 1 structure detailing |
+
+## Studio portraits (Phase 2.5)
+
+The Phase 2.4 proofs above were approved and imported (the Sentinel as the gun truck, sentinel_truck_hd; the tracked one archived as
+`rebels/sentinel_tracked`). New proofs:
+
+| Subject | Model | Change |
+|---|---|---|
+| soviets/power, rebels/factory | original scenes + bldg25a.py | battlefield orientation (imported) |
+| allies/heli, soviets/hind | heli_hd, hind_hd (+ dkit.py) | final refinement: attack-helicopter and heavy gunship references, original designs |
+| soviets/ftur | bldg25a.py | recessed lit openings, fuel tanks, soot and weathering |
+| allies/power, barracks, factory, turret, pillbox | bldg25a.py | new, on the game's designs |
+| soviets/barracks, factory, sam; rebels/barracks, refinery | bldg25b.py | new, on the game's designs |
+| soviets/ttank | ttank_hd.py | new |

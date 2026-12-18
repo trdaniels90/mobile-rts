@@ -24,7 +24,10 @@ fs.mkdirSync(out, { recursive: true });
 const loaded = (p) => p.waitForFunction(() => {
   const d = document.getElementById('deploying'), vis = !!d && !d.hidden && getComputedStyle(d).display !== 'none', now = performance.now();
   const why = [vis && 'card', typeof SpriteSheets !== 'undefined' && SpriteSheets.pending > 0 && 'sheets ' + SpriteSheets.pending, typeof G !== 'undefined' && G.ground && G.ground.missing > 0 && 'ground ' + G.ground.missing,
-    typeof cliffsProgress === 'function' && cliffsProgress() < 1 && 'crags', [...document.querySelectorAll('#sidebar img, #cmdStrip img')].some((i) => !i.complete) && 'hud pictures'].filter(Boolean);
+    typeof cliffsProgress === 'function' && cliffsProgress() < 1 && 'crags', [...document.querySelectorAll('#sidebar img, #cmdStrip img')].some((i) => !i.complete) && 'hud pictures',
+    // (Phase 2.5: the radar's 1.1 s "coming online" static, lookfx.js lookRadar; setup()'s dome brings the radar online the moment
+    // loading ends, and at software-GL frame rates the burst lasts about 2 s; shots taken in it showed static)
+    (() => { const c = document.getElementById('lkStatic'); if (!c) return false; const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data; for (let j = 3; j < d.length; j += 64) if (d[j]) return true; return false; })() && 'radar static'].filter(Boolean);
   const busy = why.length > 0; window.__loadWhy = why.join(', ');
   if (busy || window.__loadOkT === undefined) window.__loadOkT = now;
   return !busy && now - window.__loadOkT > 1500;

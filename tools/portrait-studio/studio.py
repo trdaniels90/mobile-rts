@@ -50,8 +50,8 @@ SUBJECTS = {
     'soviets/ccar':    dict(V, rh='btr_hd', ccar=2, az=36, el=16, fill=(0.86, 0.7), trim=0.12, fitz=12.6),   # design proof, revision 2 (unarmed)
     'soviets/ccar1':   dict(V, rh='btr_hd', ccar=1, az=34),                     # (the Phase 2.1 proof, for comparison)
     'rebels/skirm':    dict(V, model='skirm_hd', az=46, el=20, tface=-2.0, fill=(0.8, 0.7), trim=0.12),   # the portrait model; gun turned across the view
-    'soviets/power':   dict(B_, blend=['tools/blender/saved/refinery/power_soviets.blend'], hide=('steam',), detail='power'),   # (the voxel steam puffs read as white blocks)
-    'rebels/factory':  dict(B_, blend=['tools/blender/rebels/vehicleworks.blend'], detail='factory'),
+    'soviets/power':   dict(B_, blend=['tools/blender/saved/refinery/power_soviets.blend'], hide=('steam',), detail='power25'),   # (the voxel steam puffs read as white blocks; Phase 2.5: battlefield orientation, models/bldg25a.py)
+    'rebels/factory':  dict(B_, blend=['tools/blender/rebels/vehicleworks.blend'], detail='factory25'),   # (Phase 2.5: battlefield orientation, models/bldg25a.py)
     # Phase 2.3: the next batch, the standard vehicle menus (the studio's own portrait models, models/*_hd.py on kit.py)
     'soviets/msam':    dict(V, model='msam_hd', tface=0.0, pitch=0.32),
     'soviets/v2rl':    dict(V, model='v2rl_hd', trim=0.12, az=40, el=18),   # (Phase 2.4: a little higher, the erector and bed show)
@@ -63,8 +63,8 @@ SUBJECTS = {
     'allies/fob':      dict(V, model='fob_allies_hd', fill=(0.84, 0.7), trim=0.01, fitz=13.4),   # Phase 2.4: one model per faction (the Western field command vehicle)
     'rebels/fob':      dict(V, model='fob_rebels_hd', fill=(0.84, 0.66), trim=0.01, fitz=11.6),   # Phase 2.4: the converted civilian truck; framed on the body, the scavenged mast above
     'rebels/scrapjaw': dict(V, model='scrapjaw_hd', trim=0.12, tface=0.0),
-    'rebels/sentinel': dict(V, model='sentinel_hd', trim=0.12, tface=0.0, pitch=0.9),
-    'rebels/sentinel_truck': dict(V, model='sentinel_truck_hd', az=44, el=18, tface=0.0, pitch=0.35, fill=(0.84, 0.7), trim=0.01, fitz=11.2),   # Phase 2.4 proof: the game's current Rebel Sentinel (six-wheeled gun truck), for the owner's choice
+    'rebels/sentinel_tracked': dict(V, model='sentinel_hd', trim=0.12, tface=0.0, pitch=0.9),   # archived (owner, Phase 2.5): the old tracked design, kept for possible future use
+    'rebels/sentinel': dict(V, model='sentinel_truck_hd', az=44, el=18, tface=0.0, pitch=0.35, fill=(0.84, 0.7), trim=0.01, fitz=11.2),   # approved Phase 2.5: the game's Rebel Sentinel (six-wheeled gun truck)
     'rebels/mortar':   dict(V, model='mortar_hd', az=50, el=24, fill=(0.78, 0.72)),   # higher: the mortar in its sandbag ring shows over the cab
     'rebels/rtruck':   dict(V, model='rtruck_hd', az=48, el=18, tface=0.5, fill=(0.86, 0.62), trim=0.01, fitz=13.4),   # Phase 2.4: larger, framed on the truck's body; the array rises above it
     'rebels/harv':     dict(V, model='rbharv_hd', az=38),
@@ -73,9 +73,22 @@ SUBJECTS = {
     'allies/refinery': dict(B_, blend=['tools/blender/saved/refinery/refinery_allies.blend'], detail='refinery_allies'),
     'soviets/refinery': dict(B_, blend=['tools/blender/saved/refinery/refinery_soviets.blend'], hide=('chim1_smoke', 'chim2_smoke'), detail='refinery_soviets'),
     'soviets/tesla':   dict(B_, blend=[], detail='tesla', fill=(0.6, 0.86)),
-    'soviets/ftur':    dict(B_, blend=[], detail='ftur', fill=(0.66, 0.86)),
+    'soviets/ftur':    dict(B_, blend=[], detail='ftur25', fill=(0.66, 0.86)),   # (Phase 2.5: the quality pass, models/bldg25a.py)
     'allies/aagun':    dict(B_, blend=[], detail='aagun', el=26),
     'rebels/remp':     dict(B_, blend=[], detail='remp', el=28),
+    # Phase 2.5 (agent S): the Allied Priority 1 structures, new portrait models on the game's designs (models/bldg25a.py)
+    'allies/power':    dict(B_, blend=[], detail='allies_power'),
+    'allies/barracks': dict(B_, blend=[], detail='allies_barracks'),
+    'allies/factory':  dict(B_, blend=[], detail='allies_factory', el=34),   # (higher: the saw-tooth roof's slopes, which face away, still catch the light)
+    'allies/turret':   dict(B_, blend=[], detail='allies_turret', el=26, fill=(0.8, 0.8)),
+    'allies/pillbox':  dict(B_, blend=[], detail='allies_pillbox', el=28, fill=(0.8, 0.8)),
+    # Phase 2.5 (agent T): structures built from the game's own designs (models/bldg25b.py, mirrored to the battlefield's side), the Tesla Tank
+    'soviets/barracks': dict(B_, blend=[], detail='barracks_soviets'),
+    'soviets/factory': dict(B_, blend=[], detail='factory_soviets'),
+    'soviets/sam':     dict(B_, blend=[], detail='sam', el=28),
+    'rebels/barracks': dict(B_, blend=[], detail='barracks_rebels'),
+    'rebels/refinery': dict(B_, blend=[], detail='oreyard_rebels'),
+    'soviets/ttank':   dict(V, model='ttank_hd', tface=0.0, fill=(0.8, 0.7), trim=0.01, fitz=15.2),   # framed on the hull and dome; the emitter rises into the margin
 }
 C = SUBJECTS[subject]; faction, utype = subject.split('/')
 if 'model' in C: C['rh'] = C['model']

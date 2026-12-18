@@ -7211,6 +7211,30 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
     (models/bldg24.py, markings24.py). Tesla, Flame Tower and AA Gun run the game's generator scripts (tools/blender/*.py) into a
     temporary folder, read-only. These six are mirrored (`scale.y = -1`) to match the battlefield's view; the approved Power Plant
     and Vehicle Works proofs are the mirror image of the battlefield (owner to decide).
+- **Phase 2.5 (2026-12-18; private, local; no simulation, gameplay, balance or battlefield change):**
+  - **Imported (owner-approved):** 20 studio portraits: the corrections (rebels/skirm, soviets/power, rebels/factory), Allies tdest,
+    arty, fob, refinery, aagun; Soviets msam, v2rl, fob, refinery, tesla; Rebels scrapjaw, mortar, rtruck, harv, fob, remp and the
+    Sentinel gun truck (`rebels/sentinel`, from sentinel_truck_hd). The tracked Sentinel is archived
+    (`art/portraits/archive/rebels-sentinel-tracked.png`; studio subject `rebels/sentinel_tracked`). Masters in
+    `art/portraits/studio/`. The HUD has 49 final portraits; the only concept crops left are allies/heli and soviets/hind (proofs).
+  - **Orientation:** every structure portrait now faces as on the battlefield (the game's view is Blender's mirror image:
+    `scale.y = -1`). The Power Plant and Vehicle Works were re-rendered from their original scenes that way; details that sat on the
+    faces now visible were rebuilt there (models/bldg25a.py), the designs unchanged.
+  - **Infantry tiles:** `-tile` keys in `portraits.js add` (`<faction>/<type>-tile`, 320 x 274, from the master with a per-soldier
+    crop) feed group tiles, queue thumbnails and type rows (`pcImg(..., 'tile')`); cards keep the 16:10 portrait. Masters untouched;
+    no repaint or tint. A contrast enhancement was only compared (A/B sheet for the owner), not applied.
+  - **Blank group tile (Phase 2.4 Allied mixed selection):** the selection panel rebuilt `.cs-mid` on every health or progress change,
+    so new imgs were blank until decoded; ui.js now keeps the decoded imgs across the rebuild.
+  - **Radar static:** intentional. lookfx.js `lookRadar` plays a 1.1 s static burst when the radar comes online; review captures
+    caught it because `setup()` adds the radar dome during loading. `loaded()` in pc-hud-review now waits for it.
+  - **Sniper:** an upgrade unit (`upgrade: 'sniper'`): hidden until the Tech Center research "Sniper program" finishes (researched
+    at the Barracks), then buildable, max 5. It is not a General Rank point. Verified: hidden, researching, available, queued, MAX,
+    portrait in the card and group tile.
+  - **Proofs for review (not imported):** allies/heli, soviets/hind (refined, models/heli_hd.py, hind_hd.py), soviets/ftur (recessed lit
+    doorways, fuel tanks, soot), Allies power, barracks, factory, turret, pillbox (models/bldg25a.py), Soviets barracks, factory, sam,
+    Rebels barracks, refinery (models/bldg25b.py) and the Tesla Tank (models/ttank_hd.py).
+  - **Checked:** 1080p, 1440p, 4K x 100/125/150, three factions, seven scenes: 189 captures, 0 blank portraits, 0 wrong faction,
+    0 clipped, all queue pictures present. Plan: 51% final, 66% with the proofs (`portraits/PLAN.md`).
 
 ## Wide view review (2026-12-17, not released; review open, computers with HD graphics, both modes)
 

@@ -4123,6 +4123,8 @@ function draw() {
   // listed falls back to the production picture (tabCameoURL). See portraits/README.md for the naming and sizes.
   const Portraits = { map: null, get(type, fac, use) { const m = this.map; return m ? (use && m[fac + '/' + type + '-' + use]) || m[fac + '/' + type] || m['any/' + type] : null; },
     url(type, fac, use) { const e = this.get(type, fac, use); return e ? 'portraits/' + e.file + (e.v ? '?v=' + e.v : '') : null; },
+    // ('tile', Phase 2.5: group tiles, queue thumbnails and the type list use <key>-tile, a closer crop of the face and kit, where
+    // portraits/ has one; otherwise the picture itself)
     // focus (Phase 2.4, illustrated infantry: the lead face, fractions of the picture): boxes narrower than its 16:10 (group
     // tiles, queue thumbnails: about 1.15:1, so 72% of the width shows) slide their crop to put the face at 42% across, left
     // of the count badge in their top-right corner
@@ -4188,7 +4190,7 @@ function draw() {
     if (prod && !prod.research) {
       const q = prod.queue || [], groups = [];
       for (const it of q.slice(1)) { const g = groups.find((x) => x.type === it.type); if (g) g.n++; else groups.push({ type: it.type, n: 1 }); }
-      const thumbs = groups.slice(0, 5).map((g) => `<span class="cc-q" data-tip="${esc2(`${nameOf(g.type, fac)} × ${g.n} queued`)}">${pcImg(g.type, fac, v)}${g.n > 1 ? `<b>${g.n}</b>` : ''}</span>`).join('');
+      const thumbs = groups.slice(0, 5).map((g) => `<span class="cc-q" data-tip="${esc2(`${nameOf(g.type, fac)} × ${g.n} queued`)}">${pcImg(g.type, fac, v, 'tile')}${g.n > 1 ? `<b>${g.n}</b>` : ''}</span>`).join('');
       html += `<div class="cs-prod">${pcImg(prod.type, fac, v)}<span>${esc2(nameOf(prod.type, fac))}${prod.hold ? ' <small>ON HOLD</small>' : ''}</span><i style="--p:${prod.p.toFixed(3)}"${prod.hold ? ' data-hold' : ''}></i><em>${prod.ready ? 'READY' : Math.floor(prod.p * 100) + '%'}</em></div>`;
       if (thumbs) html += `<div class="cc-queue" data-tip="Queued here"><em>QUEUE</em>${thumbs}</div>`;
     }
@@ -4230,7 +4232,7 @@ function draw() {
     typesSig = sig;
     typesEl.dataset.faction = G.teams[G.me] ? G.teams[G.me].faction : '';
     typesEl.innerHTML = `<p class="ct-head"><b>${sel.length} units · ${list.length} types</b><small>Click: only these · Right-click: drop</small><button type="button" data-x aria-label="Close">✕</button></p><div class="ct-list">`
-      + list.map((t) => { const h = t.hp / t.n; return `<button type="button" class="ct-row" data-type="${t.type}">${pcImg(t.type, t.faction, v)}<span>${esc2(nameOf(t.type, t.faction))}${t.vets ? `<small>${t.vets} veteran${t.vets > 1 ? 's' : ''}</small>` : ''}</span><b>×${t.n}</b><i style="--p:${h.toFixed(3)}" data-state="${h > 0.5 ? 'ok' : h > 0.25 ? 'warn' : 'low'}"></i></button>`; }).join('') + '</div>';
+      + list.map((t) => { const h = t.hp / t.n; return `<button type="button" class="ct-row" data-type="${t.type}">${pcImg(t.type, t.faction, v, 'tile')}<span>${esc2(nameOf(t.type, t.faction))}${t.vets ? `<small>${t.vets} veteran${t.vets > 1 ? 's' : ''}</small>` : ''}</span><b>×${t.n}</b><i style="--p:${h.toFixed(3)}" data-state="${h > 0.5 ? 'ok' : h > 0.25 ? 'warn' : 'low'}"></i></button>`; }).join('') + '</div>';
   }
   function updateCmdStrip() {
     if (!cmdEl) cmdInit();
@@ -4296,7 +4298,7 @@ function draw() {
     if (!one) {
       const list = [...types.values()].sort((a, b) => b.n - a.n);
       mid = list.map((t) => { const h = t.hp / t.n; return `<button type="button" class="cs-type" data-type="${t.type}" data-tip="${esc2(`${nameOf(t.type, t.faction)} × ${t.n}: click for only these, right-click or Shift+click to drop them`)}">`
-        + `${pcImg(t.type, t.faction, G.teams[G.me] && G.teams[G.me].variant)}<b>×${t.n}</b><i style="--p:${h.toFixed(3)}" data-state="${h > 0.5 ? 'ok' : h > 0.25 ? 'warn' : 'low'}"></i></button>`; }).join('');
+        + `${pcImg(t.type, t.faction, G.teams[G.me] && G.teams[G.me].variant, 'tile')}<b>×${t.n}</b><i style="--p:${h.toFixed(3)}" data-state="${h > 0.5 ? 'ok' : h > 0.25 ? 'warn' : 'low'}"></i></button>`; }).join('');
     } else if (bld && bld.team === G.me) {
       mid = bldCard(bld, prod);
     } else if (one && one.kind === 'unit') {
@@ -4323,7 +4325,11 @@ function draw() {
     const hpEl = cmdEl.querySelector('.cs-hp'); hpEl.style.setProperty('--p', Math.max(0, hp).toFixed(3)); hpEl.dataset.state = hp > 0.5 ? 'ok' : hp > 0.25 ? 'warn' : 'low';
     hpEl.querySelector('em').textContent = one ? `${Math.ceil(one.hp)} / ${one.maxHp}` : `${Math.round(hp * 100)}%`;
     const midEl = cmdEl.querySelector('.cs-mid');
+    // (Phase 2.4 fix: the middle is rebuilt whenever health or progress moves; fresh <img>s could show blank until decoded, so
+    // a picture already shown is carried over into the new markup rather than loaded again)
+    const keep = new Map(); for (const im of midEl.querySelectorAll('img')) { const k = im.getAttribute('src'); if (!keep.has(k)) keep.set(k, []); keep.get(k).push(im); }
     midEl.innerHTML = mid;
+    if (keep.size) for (const im of midEl.querySelectorAll('img')) { const old = keep.get(im.getAttribute('src')); const o = old && old.shift(); if (o) { o.style.cssText = im.style.cssText; im.replaceWith(o); } }
     cmdEl.querySelector('.cs-cmds').innerHTML = cmds;
     cmdEl.querySelector('.cs-right').innerHTML = right;
     // more types than fit: the last ones folded into a +N tile (click: select only the folded types)

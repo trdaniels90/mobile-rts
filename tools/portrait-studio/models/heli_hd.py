@@ -1,15 +1,16 @@
-"""Allied Attack Helicopter, HUD portrait model (Phase 2.4 quality pass). Offline only: the game's helicopter stays models.js
+"""Allied Attack Helicopter, HUD portrait model (Phase 2.5 quality pass). Offline only: the game's helicopter stays models.js
 heliModel.
 
-The game's design, detailed: a slim tandem two-seat gunship. A narrow body with avionics bays (cheeks) along its sides, a
-stepped two-seat cockpit (the gunner low in front, the pilot behind and above) under framed canopies, the sensor turret on
-the nose, the chin cannon under the cockpit with its ammunition chute, engine nacelles on either side of the body behind the
-rotor (intakes forward with lips, exhaust suppressors turned out), stub wings with missile racks (four missiles) inboard and
-rocket pods outboard, the tail boom, the low stabilator, the swept fin with its tail rotor; the radar dome over the rotor.
-Phase 2.4: every curved body is a smooth loft (dkit.sloft) with panel joints, a framed canopy with bows, a spine and sills,
-a real rotor head (swashplate, pitch links, grips, dampers, aerofoil blades), trailing-arm main gear with shock struts,
-detailed weapons (finned missiles on rails, 19-tube rocket pods). The Allies' blue-grey with cobalt team panels; posed
-hovering, its shadow on the studio's floor. About 112 design units long, the rotor 92 across.
+The game's design, detailed: a slim tandem two-seat gunship (a general nod to the modern Western attack helicopter, an
+original Red Horizon design). A narrow, flat-sided forward fuselage with boxy avionics sponsons along its sides; a stepped
+flat-panel canopy (the gunner low in front, the pilot behind and above, framed, the blast shield between them); the nose
+sensor turret (two sight heads either side of a drum, the night sensor above), the chin cannon under the cockpit with its
+ammunition chute; podded engines either side behind the cockpit (intake lips, cowls with hinges and latches, turned-out
+exhaust suppressors, heat stains); stub wings with missile racks inboard and rocket pods outboard; the tail boom, the low
+stabilator, the swept fin with its tail rotor, the tail wheel; the radar dome over the rotor.
+Phase 2.5: a darker Allied blue-grey with a second panel tone and a matte anti-glare nose; large cobalt team panels that
+follow the skin (sponsons, cowls, boom band, fin, stabilator, pod bands); panel seams and rivet rows along the body; a
+faceted canopy with real bows and rails. Posed hovering, its shadow on the studio's floor. About 118 units long, rotor 92.
 """
 import math, os, sys
 sys.path.insert(0, os.environ.get('RH_SRC', os.path.dirname(os.path.abspath(__file__))))
@@ -17,58 +18,101 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rh_vehicle import *
 import rh_vehicle as RH
 import kit, dkit
-from dkit import sloft, band, strut, tube, section
+from dkit import sloft, band, strut, tube, section, patch, seam_line, rivets, canopy
 from mathutils import Vector, Matrix
 import bpy
 
 M = kit.setup('allies')
+# the airframe: a darker Allied blue-grey than the tanks' silver (an aircraft's low-visibility paint), a second panel tone,
+# a matte anti-glare black-grey, soot for the exhausts
+RH.MATS[0] = pbr('heli_arm', (0.2, 0.22, 0.265), ST['metal'] - 0.18, ST['rough'] + 0.1, brushed=0, edge=ST['edge'] * 0.95, dark=ST['dark'],
+                 mottle=ST['mottle'] * 1.2, grain=ST['grain'], ao=ST['ao'], panel=0.16, grad=ST['grad'], bump=ST['bump'] * 0.6, wear=ST['wear'] * 0.7)
+def _add(name, *a, **k):
+    RH.MATS.append(pbr(name, *a, **k)); return len(RH.MATS) - 1
+M.ARM2 = _add('heli_arm2', (0.15, 0.163, 0.195), ST['metal'] - 0.2, ST['rough'] + 0.16, edge=ST['edge'] * 0.9, dark=ST['dark'], mottle=ST['mottle'] * 1.4,
+              grain=ST['grain'] * 1.1, ao=ST['ao'], panel=0.12, grad=ST['grad'], wear=ST['wear'] * 0.6)
+M.MATT = _add('heli_matt', (0.032, 0.034, 0.04), 0.1, 0.82, edge=ST['edge'] * 0.4, mottle=ST['mottle'] * 1.2, grain=ST['grain'], ao=ST['ao'])
+M.SOOT = _add('heli_soot', (0.03, 0.022, 0.018), 0.3, 0.75, edge=ST['edge'] * 0.3, mottle=ST['mottle'] * 2.2, grain=ST['grain'] * 2, ao=ST['ao'])
 Z0 = 18.0
 H = Part('hull')
 T = lambda *a: Matrix.Translation(a)
+SIDE = lambda sg, a0, a1: (a0, a1) if sg > 0 else (math.pi - a1, math.pi - a0)   # angles round a body, mirrored to the -y side
 
-# ---- the fuselage: a narrow, rounded-box body from the nose to the boom ---------------------------------------------------
-BODY = [(51.0, Z0 + 5.0, 1.8, 1.8, 1.8, 2.6), (47.5, Z0 + 5.2, 3.4, 3.2, 3.6, 3.0), (41.0, Z0 + 5.8, 4.4, 3.8, 4.6, 3.4), (31.0, Z0 + 6.6, 4.9, 4.4, 5.6, 3.6),
-        (19.0, Z0 + 7.4, 5.2, 5.0, 6.2, 3.6), (6.0, Z0 + 8.2, 5.4, 6.2, 6.6, 3.6), (-6.0, Z0 + 9.0, 5.0, 6.0, 6.0, 3.4), (-16.0, Z0 + 11.0, 3.4, 4.2, 3.8, 3.0),
-        (-28.0, Z0 + 12.2, 2.5, 2.9, 2.6, 2.6), (-46.0, Z0 + 13.2, 1.9, 2.1, 1.9, 2.4), (-60.0, Z0 + 13.8, 1.5, 1.8, 1.4, 2.2)]
-sloft(H, BODY, M.ARM, n=36, sub=6)
-for x in (44.0, 26.0, 11.0, -2.0, -14.0, -24.0, -36.0, -48.0): band(H, BODY, x, 0.35, M.DK, grow=0.06, n=36)   # panel joints
-for x in range(-56, -18, 5):                                                                                # the boom's top stiffener
-    s = section(BODY, x); H.box((x, 0, s[1] + s[3] + 0.15), (4.6, 0.7, 0.5), M.ARM)
-# the avionics bays (cheeks) along the sides, below and behind the cockpit
+# ---- the fuselage: a narrow, flat-sided forward body (a rounded box), the boom tapering behind ----------------------------
+BODY = [(53.0, Z0 + 5.2, 1.6, 1.6, 1.6, 2.6), (50.0, Z0 + 5.4, 3.2, 3.0, 3.4, 3.2), (46.0, Z0 + 5.8, 3.9, 3.3, 4.2, 4.0), (40.0, Z0 + 6.2, 4.2, 3.3, 4.8, 4.6),
+        (30.0, Z0 + 6.8, 4.5, 3.6, 5.4, 4.6), (20.0, Z0 + 7.6, 4.8, 4.0, 6.2, 4.4), (8.0, Z0 + 8.4, 5.0, 5.2, 6.6, 4.0), (-4.0, Z0 + 9.2, 4.8, 5.2, 6.0, 3.6),
+        (-16.0, Z0 + 11.0, 3.4, 4.2, 3.8, 3.0), (-28.0, Z0 + 12.2, 2.5, 2.9, 2.6, 2.6), (-46.0, Z0 + 13.2, 1.9, 2.1, 1.9, 2.4), (-60.0, Z0 + 13.8, 1.5, 1.8, 1.4, 2.2)]
+sloft(H, BODY, M.ARM, n=44, sub=6)
+for x in (47.0, 33.0, 26.0, 11.0, -2.0, -14.0, -24.0, -36.0, -48.0): band(H, BODY, x, 0.3, M.DK, grow=0.05, n=44)   # panel joints
+for ang in (0.62, math.pi - 0.62, -0.7, math.pi + 0.7):                                                  # longitudinal joints (shoulders, chines)
+    seam_line(H, M, BODY, 46.0, -12.0, ang, n=24)
+for ang in (0.35, math.pi - 0.35): rivets(H, M, BODY, 44.0, 14.0, ang, 26)
+patch(H, BODY, 45.6, 51.6, 0.95, math.pi - 0.95, M.MATT, grow=0.04, t=0.12, nx=6, na=6)                   # anti-glare panel on the nose
 for sg in (1, -1):
-    CH = [(33.0, Z0 + 6.0, 0.6, 1.2, 1.6, 4), (29.0, Z0 + 6.0, 2.0, 2.4, 2.8, 4), (8.0, Z0 + 6.4, 2.4, 2.8, 3.0, 4), (0.0, Z0 + 6.8, 2.0, 2.6, 2.8, 4), (-5.0, Z0 + 7.4, 0.6, 1.4, 1.6, 4)]
-    sloft(H, CH, M.ARM, n=28, sub=4, F=T(0, sg * 5.4, 0))
-    band(H, CH, 18.0, 0.3, M.DK, grow=0.05, n=28, F=T(0, sg * 5.4, 0))
-    dkit.plate(H, M, (22.0, sg * 8.0, Z0 + 6.6), (8.0, 0.4, 3.4), M.ARM, nb=(4, 2), axis='Y' if sg > 0 else '-Y', br=0.22)   # access doors
-    dkit.plate(H, M, (12.0, sg * 8.05, Z0 + 6.6), (6.0, 0.4, 3.4), M.TEAM, nb=(3, 2), axis='Y' if sg > 0 else '-Y', br=0.22)
-    H.box((4.0, sg * 7.9, Z0 + 7.8), (2.0, 0.5, 1.0), M.GMET); H.box((4.0, sg * 8.15, Z0 + 7.8), (1.2, 0.2, 0.5), M.BLK)   # a vent
-    for x in (30.0, 2.0): H.box((x, sg * 7.6, Z0 + 4.4), (1.2, 0.6, 0.6), M.LENS)                          # warning sensors
+    patch(H, BODY, 43.0, 35.0, *SIDE(sg, -0.25, 0.5), M.ARM2, grow=0.05, t=0.14, nx=5, na=4)               # the gunner's side access door
+    patch(H, BODY, -18.0, -24.0, *SIDE(sg, -0.6, 0.6), M.ARM2, grow=0.04, t=0.14, nx=4, na=5)              # the boom's access panel
+for x in range(-56, -18, 5):                                                                              # the boom's top stiffener
+    s = section(BODY, x); H.box((x, 0, s[1] + s[3] + 0.15), (4.6, 0.7, 0.5), M.ARM2)
+# cobalt: a broad band round the boom (the star rides behind it)
+patch(H, BODY, -36.6, -42.0, 0.0, 2 * math.pi, M.TEAM, grow=0.06, t=0.16, nx=4, na=32)
+# the avionics sponsons along the sides, below and behind the cockpit: boxy, with access doors and a large cobalt panel
+CH = [(35.0, Z0 + 6.2, 0.6, 1.2, 1.6, 4), (31.0, Z0 + 6.2, 2.2, 2.6, 3.0, 5), (8.0, Z0 + 6.6, 2.7, 3.0, 3.2, 5), (-1.0, Z0 + 7.0, 2.3, 2.8, 3.0, 5), (-6.0, Z0 + 7.6, 0.6, 1.4, 1.6, 4)]
+for sg in (1, -1):
+    F = T(0, sg * 5.4, 0)
+    sloft(H, CH, M.ARM, n=32, sub=4, F=F)
+    for x in (28.0, 4.0): band(H, CH, x, 0.3, M.DK, grow=0.05, n=32, F=F)
+    patch(H, CH, 25.5, 13.0, *SIDE(sg, -0.75, 0.85), M.TEAM, grow=0.06, t=0.18, F=F, nx=6, na=6)          # cobalt panel
+    patch(H, CH, 11.0, 5.0, *SIDE(sg, -0.6, 0.7), M.ARM2, grow=0.05, t=0.16, F=F, nx=4, na=5)              # avionics door
+    for (x, z) in ((10.6, 1.2), (10.6, -0.8)): H.box((x, sg * 8.25, Z0 + 6.6 + z), (0.6, 0.3, 0.9), M.DK)  # its hinges
+    H.box((5.6, sg * 8.25, Z0 + 6.8), (0.6, 0.3, 1.2), M.PARK)                                             # latch
+    seam_line(H, M, CH, 30.0, -3.0, *SIDE(sg, 1.2, 1.2)[:1], F=F, n=14)                                     # the top joint
+    H.box((1.0, sg * 7.9, Z0 + 8.6), (2.2, 0.5, 1.0), M.GMET); H.box((1.0, sg * 8.15, Z0 + 8.6), (1.4, 0.2, 0.6), M.BLK)   # a vent
+    for x in (32.0, 0.0): H.box((x, sg * 7.5, Z0 + 4.4), (1.2, 0.6, 0.6), M.LENS)                          # warning sensors
+    for x in (29.6, 20.0, 9.0): H.box((x, sg * 6.0, Z0 + 3.4), (1.6, 1.0, 0.3), M.DK)                      # drain / step plates
 
-# ---- the cockpit: two stepped canopies, framed (bows, a centre spine, sills), the blast shield between -------------------
-GUN = [(45.0, Z0 + 8.4, 1.6, 0.4, 0.3, 3), (41.0, Z0 + 8.9, 3.6, 2.6, 0.3, 3.4), (35.0, Z0 + 9.4, 4.2, 3.6, 0.3, 3.6), (30.0, Z0 + 9.7, 4.3, 3.6, 0.3, 3.6), (28.0, Z0 + 9.8, 4.2, 2.4, 0.3, 3.4)]
-PIL = [(31.0, Z0 + 10.0, 2.6, 0.6, 0.3, 3), (27.0, Z0 + 10.4, 4.4, 4.6, 0.3, 3.6), (21.0, Z0 + 10.8, 4.6, 6.4, 0.3, 3.8), (16.0, Z0 + 11.0, 4.5, 6.0, 0.3, 3.8),
-       (12.0, Z0 + 11.2, 4.0, 4.2, 0.3, 3.4), (9.0, Z0 + 11.4, 2.6, 1.2, 0.3, 3)]
-sloft(H, GUN, M.GLASS, n=36, sub=5); sloft(H, PIL, M.GLASS, n=36, sub=5)
-for (K, xs) in ((GUN, (43.6, 39.0, 33.0, 28.6)), (PIL, (29.0, 24.0, 18.2, 13.0))):
-    for x in xs: band(H, K, x, 0.45, M.DK, grow=0.12, n=36)
-    for x in [K[0][0] - 0.6 - i * 0.9 for i in range(int((K[0][0] - K[-1][0]) / 0.9))]:                 # the centre spine
-        s = section(K, x); H.box((x, 0, s[1] + s[3] + 0.05), (1.0, 0.5, 0.36), M.DK)
-    for sg in (1, -1):                                                                                     # the sills
-        H.box(((K[0][0] + K[-1][0]) / 2, sg * (max(k[2] for k in K) - 0.1), K[1][1] + 0.35), (K[0][0] - K[-1][0] - 1.0, 0.6, 0.6), M.DK)
-H.box((29.2, 0, Z0 + 12.0), (0.6, 8.0, 2.8), M.DK)                                                       # the blast shield between seats
+# ---- the cockpit: a stepped flat-panel canopy (gunner low in front, pilot high behind), framed; the blast shield between ------
+G = lambda pts: [(y, Z0 + z) for (y, z) in pts]
+GUN_ST = [(45.2, G([(3.0, 8.9), (2.5, 9.5), (1.0, 9.8), (-1.0, 9.8), (-2.5, 9.5), (-3.0, 8.9)])),
+          (40.8, G([(3.8, 9.2), (3.5, 12.0), (1.5, 13.0), (-1.5, 13.0), (-3.5, 12.0), (-3.8, 9.2)])),
+          (36.6, G([(4.0, 9.5), (3.8, 12.4), (1.6, 13.4), (-1.6, 13.4), (-3.8, 12.4), (-4.0, 9.5)])),
+          (32.8, G([(4.2, 9.8), (3.9, 12.6), (1.6, 13.6), (-1.6, 13.6), (-3.9, 12.6), (-4.2, 9.8)]))]
+PIL_ST = [(32.4, G([(4.2, 12.8), (3.9, 13.4), (1.6, 13.9), (-1.6, 13.9), (-3.9, 13.4), (-4.2, 12.8)])),
+          (28.6, G([(4.5, 10.3), (4.3, 14.8), (1.8, 16.2), (-1.8, 16.2), (-4.3, 14.8), (-4.5, 10.3)])),
+          (23.6, G([(4.7, 10.8), (4.5, 15.0), (1.9, 16.4), (-1.9, 16.4), (-4.5, 15.0), (-4.7, 10.8)])),
+          (18.6, G([(4.8, 11.4), (4.5, 14.9), (1.9, 16.2), (-1.9, 16.2), (-4.5, 14.9), (-4.8, 11.4)])),
+          (14.6, G([(4.6, 12.2), (4.1, 14.4), (1.6, 15.2), (-1.6, 15.2), (-4.1, 14.4), (-4.6, 12.2)]))]
+canopy(H, M, GUN_ST, M.GLASS, M.DK, fr=0.24)
+canopy(H, M, PIL_ST, M.GLASS, M.DK, fr=0.24)
+H.hull([(x, y, Z0 + z) for x in (33.2, 31.8) for (y, z) in ((4.1, 9.8), (-4.1, 9.8), (3.8, 13.2), (-3.8, 13.2), (1.6, 13.9), (-1.6, 13.9))], M.DK)   # the frame between the seats
+H.box((32.5, 0, Z0 + 11.8), (0.25, 7.2, 3.4), M.GLASS)                                                     # the blast shield (glass)
 for sg in (1, -1):
-    strut(H, (36.0, sg * 3.6, Z0 + 12.6), (32.0, sg * 3.9, Z0 + 13.2), 0.12, M.PARK, seg=6)                # door handles / grab bars
-    H.box((24.0, sg * 4.62, Z0 + 13.2), (0.4, 0.15, 2.6), M.DK)                                            # the pilot's door post
-H.box((48.0, 0, Z0 + 9.2), (3.0, 0.5, 2.0), M.DK, ry=-0.5)                                               # the upper wire cutter
-H.box((44.0, 0, Z0 + 0.3), (3.0, 0.5, 1.6), M.DK, ry=0.4)                                                # the lower wire cutter
+    H.box((30.0, sg * 4.2, Z0 + 9.8), (34.0, 0.7, 0.7), M.DK)                                               # the canopy sill rail
+    H.box((26.0, sg * 4.85, Z0 + 12.4), (0.5, 0.25, 2.4), M.PARK)                                           # the pilot's door handle
+    for x in (38.6, 26.0): H.box((x, sg * 4.1, Z0 + 10.3), (1.2, 0.25, 0.4), M.CHROME)                      # hinges
+    strut(H, (36.0, sg * 4.3, Z0 + 9.6), (33.4, sg * 4.4, Z0 + 9.6), 0.14, M.PARK, seg=6)                   # grab bars
+H.box((49.0, 0, Z0 + 9.4), (3.4, 0.45, 2.0), M.DK, ry=-0.55)                                              # the upper wire cutter
+H.box((44.0, 0, Z0 + 0.6), (3.0, 0.45, 1.6), M.DK, ry=0.4)                                                # the lower wire cutter
+strut(H, (45.0, 0, Z0 + 9.8), (46.6, 0, Z0 + 10.6), 0.18, M.DK, seg=6)                                     # the windscreen wiper
 
-# ---- the sensor turret on the nose: a drum with two sight windows, its shroud ------------------------------------------
-sloft(H, [(50.0, Z0 + 4.2, 2.6, 2.4, 2.4, 2), (52.4, Z0 + 4.2, 3.0, 2.8, 2.8, 2), (54.4, Z0 + 4.2, 2.4, 2.4, 2.4, 2), (55.2, Z0 + 4.2, 0.8, 0.8, 0.8, 2)], M.ARM, n=28, sub=4)
+# ---- the nose sensors: the targeting turret (a drum across the nose, a sight head either side with its windows), the night
+# sensor's small turret above it, the air-data probe ---------------------------------------------------------------------
+H.hull([(x, y, Z0 + z) for x in (50.0, 51.4) for (y, z) in ((2.4, 6.4), (-2.4, 6.4), (2.0, 2.2), (-2.0, 2.2))], M.GMET)   # the turret's yoke
+H.cyl((53.0, 0, Z0 + 4.2), 2.7, 4.2, M.ARM2, 'Y', seg=36)                                                 # the drum
 for sg in (1, -1):
-    H.cyl((53.2, sg * 2.6, Z0 + 4.2), 2.0, 1.4, M.GMET, 'Y', seg=24)
-    H.box((55.2, sg * 2.6, Z0 + 4.6), (1.2, 1.2, 1.4), M.GMET); H.box((55.9, sg * 2.6, Z0 + 4.6), (0.15, 0.9, 1.0), M.LENS)
-    H.box((55.4, sg * 2.6, Z0 + 3.0), (0.8, 1.0, 0.8), M.GMET); H.box((55.85, sg * 2.6, Z0 + 3.0), (0.15, 0.7, 0.55), M.GLASS)
-strut(H, (49.0, 2.4, Z0 + 8.0), (56.0, 2.4, Z0 + 8.6), 0.16, M.STEEL, seg=6)                             # the air-data probe
+    H.cyl((53.0, sg * 2.6, Z0 + 4.2), 2.85, 0.5, M.DK, 'Y', seg=36)                                          # its bearing ring
+    SH = T(53.4, sg * 3.9, Z0 + 4.2)                                                                       # the sight head
+    H.cyl((0, 0, 0), 2.4, 2.2, M.ARM, 'Y', seg=32, F=SH)
+    H.box((1.4, 0, 0), (2.4, 2.2, 3.4), M.ARM, F=SH)
+    H.box((2.66, 0, 0.75), (0.2, 1.7, 1.3), M.DK, F=SH); H.box((2.78, 0, 0.75), (0.1, 1.4, 1.05), M.LENS, F=SH)    # the day sight
+    H.box((2.66, 0, -0.95), (0.2, 1.7, 1.0), M.DK, F=SH); H.box((2.78, 0, -0.95), (0.1, 1.4, 0.75), M.GLASS, F=SH)  # the laser window
+    H.cyl((0, sg * 1.15, 0), 1.6, 0.2, M.DK, 'Y', seg=24, F=SH)
+    for k in range(6):
+        a_ = k * math.pi / 3
+        H.cyl((1.9 * math.cos(a_), sg * 1.2, 1.9 * math.sin(a_)), 0.16, 0.2, M.GMET, 'Y', seg=6, F=SH)
+sloft(H, [(49.4, Z0 + 8.6, 1.0, 1.0, 1.0, 2), (50.4, Z0 + 8.6, 1.6, 1.5, 1.5, 2), (52.2, Z0 + 8.6, 1.6, 1.5, 1.5, 2), (52.9, Z0 + 8.6, 1.1, 1.1, 1.1, 2)], M.ARM2, n=24, sub=3)
+H.box((52.8, 0, Z0 + 8.6), (0.3, 1.6, 1.0), M.GLASS)                                                     # the night sensor's window
+strut(H, (48.0, 2.8, Z0 + 7.6), (57.0, 2.8, Z0 + 8.2), 0.15, M.STEEL, seg=6)                              # the air-data probe
+H.box((47.0, 2.8, Z0 + 7.5), (1.6, 0.6, 0.6), M.DK)
 
 # ---- the chin cannon: a turret under the cockpit, the gun and its ammunition chute ------------------------------------------
 H.cyl((36.0, 0, Z0 + 0.6), 2.4, 1.8, M.GMET, 'Z', seg=24); H.cyl((36.0, 0, Z0 - 0.5), 1.8, 0.8, M.DK, 'Z', seg=20)
@@ -96,9 +140,12 @@ for sg in (1, -1):
     for x in (8.0, -4.0): band(H, NAC, x, 0.3, M.DK, grow=0.05, n=32, F=F)
     H.cyl((13.2, sg * 8.6, Z0 + 12.6), 2.6, 0.9, M.GMET, 'X', seg=28)                                     # the intake lip
     H.cyl((13.4, sg * 8.6, Z0 + 12.6), 1.9, 0.9, M.BLK, 'X', seg=24); H.cyl((13.6, sg * 8.6, Z0 + 12.6), 0.8, 1.0, M.GMET, 'X', seg=16, r2=0.2)   # the bullet
-    H.box((3.0, sg * (8.6 + 3.5), Z0 + 13.2), (10.0, 0.3, 3.6), M.TEAM)                                    # cowl panel (team)
-    for x in (-1.6, 7.6): H.box((x, sg * (8.6 + 3.62), Z0 + 15.0), (1.2, 0.3, 0.5), M.DK)                  # its hinges
-    H.box((3.0, sg * (8.6 + 3.66), Z0 + 11.6), (1.4, 0.3, 0.5), M.PARK)                                    # latch
+    patch(H, NAC, 9.6, -6.6, *SIDE(sg, -0.75, 1.05), M.TEAM, grow=0.06, t=0.18, F=F, nx=8, na=8)            # the cobalt cowl door
+    patch(H, NAC, -8.0, -13.4, *SIDE(sg, -0.3, 1.6), M.SOOT, grow=0.03, t=0.1, F=F, nx=4, na=6)               # heat stain at the tail of the cowl
+    seam_line(H, M, NAC, 11.0, -12.0, SIDE(sg, 1.25, 1.25)[0], F=F, n=12)
+    rivets(H, M, NAC, 10.4, -6.0, SIDE(sg, 1.15, 1.15)[0], 12, F=F)
+    for x in (-2.0, 6.0): H.box((x, sg * (8.6 + 3.2), Z0 + 15.6), (1.2, 0.5, 0.5), M.DK)                    # its hinges
+    for x in (-2.0, 6.0): H.box((x, sg * (8.6 + 3.5), Z0 + 10.6), (1.0, 0.4, 0.5), M.PARK)                  # latches
     # the pylon down to the body, the exhaust suppressor turned out and down
     H.hull([(x, sg * y, z) for x in (8.0, -8.0) for (y, z) in ((5.0, Z0 + 11.0), (5.0, Z0 + 14.0), (6.4, Z0 + 10.8), (6.4, Z0 + 14.2))], M.ARM)
     EF = T(-16.0, sg * 9.6, Z0 + 12.2) @ Matrix.Rotation(sg * 0.5, 4, 'Z')
@@ -131,7 +178,7 @@ for sg in (1, -1):
     H.box((1.0, y2, Z0 + 6.0), (4.6, 1.0, 2.4), M.GMET)
     POD = [(-6.0, Z0 + 2.4, 2.3, 2.3, 2.3, 2), (-5.0, Z0 + 2.4, 2.7, 2.7, 2.7, 2), (6.0, Z0 + 2.4, 2.7, 2.7, 2.7, 2), (7.6, Z0 + 2.4, 2.45, 2.45, 2.45, 2)]
     sloft(H, POD, M.ARM, n=28, sub=3, F=T(0, y2, 0))
-    band(H, POD, 0.5, 1.2, M.TEAM, grow=0.05, n=28, F=T(0, y2, 0)); band(H, POD, -3.5, 0.3, M.DK, grow=0.05, n=28, F=T(0, y2, 0))
+    band(H, POD, 0.5, 2.6, M.TEAM, grow=0.05, n=28, F=T(0, y2, 0)); band(H, POD, -3.5, 0.3, M.DK, grow=0.05, n=28, F=T(0, y2, 0))
     H.cyl((7.65, y2, Z0 + 2.4), 2.2, 0.1, M.GMET, 'X', seg=28)
     for (rr, nn) in ((0.0, 1), (0.85, 6), (1.65, 12)):
         for k in range(nn):
@@ -141,7 +188,7 @@ for sg in (1, -1):
 # ---- the tail: a swept fin with a thick leading edge, the tail rotor (scissor, four blades), the stabilator, the tail wheel ----
 H.hull([(x, y, z) for (x, z, t) in [(-50.0, Z0 + 13.0, 1.0), (-58.6, Z0 + 13.0, 0.5), (-65.0, Z0 + 30.0, 0.4), (-60.6, Z0 + 30.0, 0.8)] for y in (-t, t)] +
        [(-51.6, 0, Z0 + 15.0), (-61.8, 0, Z0 + 30.6)], M.ARM)
-H.box((-62.4, 0, Z0 + 23.0), (4.6, 1.6, 2.4), M.TEAM, ry=-0.36)
+H.hull([(x, y, Z0 + z) for (x, z) in ((-57.6, 25.2), (-63.3, 25.2), (-60.5, 30.25), (-65.15, 30.25)) for y in (-0.95, 0.95)], M.TEAM)   # the cobalt fin tip
 H.cyl((-63.0, 1.4, Z0 + 26.0), 1.3, 2.4, M.GMET, 'Y', seg=16)                                           # the tail rotor gearbox
 H.cyl((-63.0, 2.8, Z0 + 26.0), 0.8, 1.4, M.DK, 'Y', seg=12)
 for k, a in enumerate((0.35, 0.35 + math.pi, 1.2, 1.2 + math.pi)):                                       # scissor: two pairs at 55 degrees
@@ -149,7 +196,7 @@ for k, a in enumerate((0.35, 0.35 + math.pi, 1.2, 1.2 + math.pi)):              
     H.hull([tuple(F @ Vector(p)) for p in [(1.2, 0, -0.7), (1.2, 0, 0.7), (7.6, 0, -0.55), (7.6, 0, 0.55), (1.2, 0.18, 0), (7.6, 0.14, 0)]], M.PARK)
     H.box((7.0, 0.05, 0), (1.2, 0.3, 1.16), M.HAZ, F=F)
 H.hull([(x, y, Z0 + 12.6 + dz) for (x, y) in ((-54.0, 1.2), (-60.6, 1.2), (-55.0, 9.6), (-59.8, 9.6), (-54.0, -1.2), (-60.6, -1.2), (-55.0, -9.6), (-59.8, -9.6)) for dz in (-0.3, 0.3)], M.ARM)   # stabilator
-for sg in (1, -1): H.box((-57.4, sg * 9.6, Z0 + 12.6), (5.0, 0.4, 1.4), M.TEAM)
+for sg in (1, -1): H.box((-57.4, sg * 9.7, Z0 + 12.6), (5.4, 0.6, 1.8), M.TEAM)
 strut(H, (-55.0, 0, Z0 + 12.0), (-56.2, 0, Z0 + 7.0), 0.5, M.DK); H.box((-56.2, 0, Z0 + 6.6), (1.6, 2.6, 0.6), M.DK)   # tail wheel and fork
 for sg in (1, -1): H.box((-56.6, sg * 1.1, Z0 + 5.6), (0.8, 0.4, 2.2), M.DK)
 dkit.gear_wheel(H, M, (-57.0, 0, Z0 + 4.6), 1.9, 1.4, s=1)
@@ -165,7 +212,7 @@ for sg in (1, -1):
     H.cyl((20.4, sg * 9.0, Z0 - 2.8), 1.4, 0.6, M.GMET, 'Y', seg=16)                                     # the brake
 
 # ---- the rotor (four blades) and the radar dome over it ---------------------------------------------------------------------
-dkit.rotor_hd(H, M, (2.0, 0, Z0 + 21.0), 46.0, 4, chord=2.8, phase=0.5, mast=5.4)
+dkit.rotor_hd(H, M, (2.0, 0, Z0 + 21.0), 46.0, 4, chord=2.8, phase=1.05, mast=5.4)
 H.cyl((2.0, 0, Z0 + 23.6), 0.9, 2.4, M.GMET, 'Z', seg=14)
 DOME = [(-2.0, Z0 + 26.4, 2.6, 0.4, 0.4, 2), (-0.6, Z0 + 26.4, 4.4, 2.2, 1.8, 2), (2.0, Z0 + 26.4, 4.8, 2.6, 2.0, 2), (5.0, Z0 + 26.4, 4.4, 2.2, 1.8, 2), (6.4, Z0 + 26.4, 2.6, 0.4, 0.4, 2)]
 sloft(H, DOME, M.GREY, n=32, sub=4)

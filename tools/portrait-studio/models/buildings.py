@@ -354,3 +354,22 @@ def _p24(name):
     return run
 for _n in ('refinery_allies', 'refinery_soviets', 'tesla', 'ftur', 'aagun', 'remp'): DETAIL[_n] = _p24(_n)
 
+
+
+# Phase 2.5 (agent T): Soviet Barracks, War Factory, SAM Site; Rebel Barracks and Ore Yard (models/bldg25b.py)
+def _p25b(name):
+    def run(parent, objs):
+        import bldg25b
+        return bldg25b.DETAIL[name](parent, objs)
+    return run
+for _n in ('barracks_soviets', 'factory_soviets', 'sam', 'barracks_rebels', 'oreyard_rebels'): DETAIL[_n] = _p25b(_n)
+
+
+# Phase 2.5 (agent S): models/bldg25a.py (the battlefield-oriented Power Plant and Vehicle Works, the Flame Tower's pass, the
+# Allied Priority 1 structures)
+def _p25a(name):
+    def run(parent, objs):
+        import bldg25a
+        return bldg25a.DETAIL[name](parent, objs)
+    return run
+for _n in ('power25', 'factory25', 'ftur25', 'allies_power', 'allies_barracks', 'allies_factory', 'allies_turret', 'allies_pillbox'): DETAIL[_n] = _p25a(_n)

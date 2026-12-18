@@ -201,3 +201,72 @@ def smoke_rack(P, M, c, rz, n=3, F=None):
     for i in range(n):
         Fi = R @ Matrix.Translation((0.6, (i - (n - 1) / 2) * 1.25, 0.9)) @ Matrix.Rotation(-0.7, 4, 'Y')
         P.cyl((0, 0, 0), 0.55, 2.4, M.GMET, 'X', seg=12, F=Fi); P.cyl((1.25, 0, 0), 0.42, 0.1, M.BLK, 'X', seg=10, F=Fi)
+
+
+# ---- Phase 2.5 additions (helicopters): points on a lofted body, curved panels that follow it, faceted framed canopies ----
+def surf(keys, x, ang, grow=0.0, F=None):
+    """The point on a lofted body's surface at x, round angle ang (0 = +y side, pi/2 = top, pi = -y side, 3pi/2 = bottom)."""
+    x_, cz, ry, rt, rb, pe = section(keys, x, sub=48)
+    e = 2.0 / max(pe, 0.5); c, s = math.cos(ang), math.sin(ang)
+    p = Vector((x, (ry + grow) * math.copysign(abs(c) ** e, c), cz + ((rt if s >= 0 else rb) + grow) * math.copysign(abs(s) ** e, s)))
+    return F @ p if F is not None else p
+
+
+def patch(P, keys, x0, x1, a0, a1, mi, grow=0.1, t=0.22, F=None, nx=8, na=8):
+    """A curved panel laid on a lofted body: x0..x1 along it, a0..a1 round it, standing grow off the skin, t thick. Its edges
+    are square, so the bevel and the edge shading draw a clean panel outline (team panels, access doors, armour)."""
+    bm = P.bm
+    def grid(g):
+        return [[bm.verts.new(tuple(surf(keys, x0 + (x1 - x0) * i / nx, a0 + (a1 - a0) * j / na, g, F))) for j in range(na + 1)] for i in range(nx + 1)]
+    o = grid(grow + t); n = grid(grow)
+    faces = []
+    for i in range(nx):
+        for j in range(na):
+            faces.append(bm.faces.new((o[i][j], o[i + 1][j], o[i + 1][j + 1], o[i][j + 1])))
+            faces.append(bm.faces.new((n[i][j + 1], n[i + 1][j + 1], n[i + 1][j], n[i][j])))
+    for i in range(nx):
+        faces.append(bm.faces.new((n[i][0], n[i + 1][0], o[i + 1][0], o[i][0])))
+        faces.append(bm.faces.new((o[i][na], o[i + 1][na], n[i + 1][na], n[i][na])))
+    for j in range(na):
+        faces.append(bm.faces.new((o[0][j], o[0][j + 1], n[0][j + 1], n[0][j])))
+        faces.append(bm.faces.new((n[nx][j], n[nx][j + 1], o[nx][j + 1], o[nx][j])))
+    bmesh.ops.recalc_face_normals(bm, faces=faces)
+    p = __import__('random').random()
+    for f in faces: f.material_index = mi; f.smooth = True; f[P.pl] = p
+    return faces
+
+
+def seam_line(P, M, keys, x0, x1, ang, grow=0.04, w=0.32, h=0.16, mi=None, F=None, n=8):
+    """A panel joint along a lofted body at a fixed angle, from x0 to x1 (short dark strips laid on the skin)."""
+    pts = [surf(keys, x0 + (x1 - x0) * i / n, ang, grow, F) for i in range(n + 1)]
+    for i, (a, b) in enumerate(zip(pts, pts[1:])):
+        d = b - a; c = (a + b) / 2
+        nrm = c - surf(keys, x0 + (x1 - x0) * (i + 0.5) / n, ang, grow - 1.0, F)
+        X = d.normalized(); Z = (nrm - X * nrm.dot(X)).normalized(); Y = Z.cross(X)
+        Fm = Matrix.Translation(c) @ Matrix((X, Y, Z)).transposed().to_4x4()
+        P.box((0, 0, 0), (d.length + 0.1, w, h), mi if mi is not None else M.BLK, F=Fm)
+
+
+def rivets(P, M, keys, x0, x1, ang, n, grow=0.08, r=0.16, mi=None, F=None):
+    """A row of flush rivet heads along a lofted body at angle ang."""
+    for i in range(n):
+        p = surf(keys, x0 + (x1 - x0) * (i + 0.5) / n, ang, grow, F)
+        P.cyl(tuple(p), r, 0.25, mi if mi is not None else M.GMET, 'Z', seg=6)
+
+
+def canopy(P, M, stations, glass, frame, fr=0.22, rails=None, bows=None):
+    """A faceted glazed canopy: stations [(x, [(y, z), ...]), ...], each a cross-section polygon (open at the sill: listed
+    from one sill over the top to the other). The glass is the convex hull of each pair of stations (flat panes); frames run
+    round every station (the bows) and along every polygon vertex (the rails), fr thick. rails / bows: indices to frame
+    (default all)."""
+    for (xa, pa), (xb, pb) in zip(stations, stations[1:]):
+        P.hull([(xa, y, z) for (y, z) in pa] + [(xb, y, z) for (y, z) in pb], glass)
+    for k, (x, poly) in enumerate(stations):
+        if bows is not None and k not in bows: continue
+        for (ya, za), (yb, zb) in zip(poly, poly[1:]): strut(P, (x, ya, za), (x, yb, zb), fr, frame, seg=6)
+        for (y, z) in poly: P.cyl((x, y, z), fr * 1.15, fr * 2.3, frame, 'X', seg=8)
+    nv = len(stations[0][1])
+    for j in range(nv):
+        if rails is not None and j not in rails: continue
+        for (xa, pa), (xb, pb) in zip(stations, stations[1:]):
+            strut(P, (xa,) + tuple(pa[j]), (xb,) + tuple(pb[j]), fr, frame, seg=6)
