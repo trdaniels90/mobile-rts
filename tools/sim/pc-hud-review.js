@@ -347,6 +347,7 @@ const overlays = {};   // (mode same: a variant's own files)
     const vs = (query || 'now=.?hud=r4').split(';').map((s) => { const i = s.indexOf('='), label = s.slice(0, i), rest = s.slice(i + 1), j = rest.indexOf('?'), dir = j < 0 ? rest : rest.slice(0, j), q = j < 0 ? '' : rest.slice(j + 1); return { label, dir, q: q || '' }; });
     for (const v of vs) overlays[v.label] = v.dir === '.' ? null : path.resolve(v.dir);
     const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr });
+    if (process.env.HUDSCALE) await ctx.addInitScript((v) => { try { localStorage.setItem('rh-hud-scale', v); } catch (_) {} }, process.env.HUDSCALE);   // (Options → Interface scale: auto, 100, 125, 150)
     await ctx.route(/fonts\.(googleapis|gstatic)/, (r) => r.abort()); await ctx.route(/supabase\.co|fly\.dev/, (r) => r.abort());
     const p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message));
     const url = (v) => `${base}/v/${v.label}/index.html?${['hd=1', v.q].filter(Boolean).join('&')}`;

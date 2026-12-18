@@ -7151,6 +7151,39 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
   - **Plan:** `node tools/portrait-plan.js <repo>` writes `portraits/PLAN.md`: every roster entry's source class (approved HD,
     needs detailing, new model, awaiting approval, infantry), priority (1 start menus, 2 mid tier, 3 tech and naval), studio
     state, and the completion counts.
+- **Phase 2.3 (2026-12-18; private, local; no simulation, gameplay, mobile or battlefield change):**
+  - **Imported** (`node tools/portraits.js <repo> add`, marked final): Heavy Tank, Mammoth, Medium Tank, APC, tracked Soviet Ore
+    Truck (Phase 2.1 renders); Ranger (enlarged), Light Tank Revision 2, Allied Ore Truck, BTR, Command Carrier Revision 2 (Phase
+    2.2). They replace the temporary crops of the Medium Tank, the Allied Ore Truck and the BTR (11 temporary crops remain).
+  - **Corrections:** the Skirmisher (`skirm_hd.py`): a lower cab (roof 31.6, was 34) set back on a longer hood, the windscreen raked
+    back 4.2 units with framed panes and the wipers on the rake, and the gun on a taller pedestal (5 units higher, gusset plates, a
+    yoke) so it and its shield show over the cab; posed turned to the rear quarter (`tface` -2.0) so the receiver, feed and barrel
+    read in profile. The Power Plant (`buildings.open_tower`): the game's tower is a stack of solid discs, so its top read as a
+    capped cylinder; in the portrait only, the rings' caps above z 28 are cut away, a concrete throat lines the inside down to a dark
+    floor and a concrete rim sits on the lip (the aviation light moved onto it). The game's model is unchanged.
+  - **Insignia** (owner: the jackal is temporary and must not become part of any vehicle, structure or portrait; no replacement to
+    be designed): removed from the Skirmisher's doors and the Vehicle Works sign (the sign is a bare olive plate with its teal
+    border). Both are now insignia slots (`models/insignia.py`): a picture in `tools/portrait-studio/insignia/` (`<faction>-<slot>.png`,
+    else `<faction>.png`; slots `door` and `sign`; or another folder with `RH_INSIGNIA`) is painted on as a decal; with none the
+    slot stays bare. The HUD's emblem is separate and already replaceable on its own: `art/insignia/<faction>.png` (hud/INSIGNIA.md),
+    baked by `tools/bake-hud.js` into `hud/<faction>/emblem.webp`; the portraits never read it.
+  - **Next batch, the standard vehicle menus** (14 new portrait models, `models/<unit>_hd.py`, on the shared kit `models/kit.py`:
+    faction materials as the approved HD vehicles, tracks and running gear, tyres and wheels, hatches, periscopes, lamps, jerry cans,
+    aerials, grilles, raked panes, lofted bodies, rotors, camouflage paint, ray-cast markings): Soviets Mobile SAM (`msam_hd`),
+    V2 Rocket Launcher (`v2rl_hd`: one large rocket on an erector, partly raised), Mobile Outpost and Hind (`hind_hd`: camouflage of
+    the dark armour and red, hovering); Allies Tank Destroyer (`tdest_hd`: a fixed casemate gun), Artillery (`arty_hd`), Mobile
+    Outpost, Attack Helicopter (`heli_hd`, Longbow dome); Rebels Scrapjaw (`scrapjaw_hd`: tracked, scrap skirts), Mortar Truck
+    (`mortar_hd`), Radar Truck (`rtruck_hd`, from radartruck.py's design), Sentinel (`sentinel_hd`), Ore Truck (`rbharv_hd`) and
+    Mobile Outpost (`fob_hd.py`, one design for all three factions, the faction from `RH_FACTION`). Each follows its game model's
+    design comment in models.js; nothing in the game changes. Studio: `pitch` in a subject raises the gun layer (radians), the
+    model gets the faction in `RH_FACTION`; helicopters are framed on the body (`fitz`) with the rotor running out of the picture.
+  - **Interface scale** (PC HUD round 4 only, `?hud=r4` or the diagnostics build; ui.js `hudScale`, Options → "Interface scale",
+    saved as `rh-hud-scale`): Auto, 100%, 125%, 150%. The HUD's caps (`--hu` 1.4 px and `--sbw` 420 px) are multiplied by `--hk`
+    (style.css), which ui.js sets to the chosen size over the screen's own scaling, so 100/125/150 give the HUD a 4K screen shows at
+    that Windows display scaling, whatever the display scaling is. Auto is 125% on a native 4K screen at 100% display scaling (the
+    recommended size there) and unchanged everywhere else. The battlefield's zoom and drawing scale follow the display scaling only,
+    so they never move with this setting. Measured at 3840x2160@1 (`HUDSCALE=100|125|150|auto` in `pc-hud-review.js`): sidebar 420,
+    525, 605 and 525 px; vehicle card 174x109, 227x142, 266x167; no clipping, no errors. Phones and the older HUDs are not touched.
 
 ## Wide view review (2026-12-17, not released; review open, computers with HD graphics, both modes)
 

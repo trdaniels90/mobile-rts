@@ -6,7 +6,7 @@ on the voxel grid, flat colours) are appended read-only; this module gives them
     walls, worn and dusty edges, dust rising from the ground, rust on bare steel, cracks and stains in concrete, the ribs
     of corrugated sheet, roughness that varies;
   - industrial detail and faction markings placed on the model's own coordinates (detail_power, detail_factory): pipe
-    runs, cabinets, a caged ladder, lamps, stowage and clutter, and the faction's insignia painted on (decals).
+    runs, cabinets, a caged ladder, lamps, stowage and clutter, and the faction's insignia painted on (decals; the Rebels' from insignia/ only, Phase 2.3).
 Model units are the .blend's own (one voxel each; the Soviet Power Plant's pad is 48 x 48, the Vehicle Works' 72 x 48).
 """
 import math
@@ -173,7 +173,8 @@ def star_rgba(n=256, red='#b3261e', edge='#d9b25a'):
 JACKAL = [(-30, 46), (-36, 14), (-30, -14), (-24, -22), (-30, -60), (-12, -30), (-4, -31), (4, -58), (10, -27), (18, -19), (34, -12), (48, -6), (54, 0), (52, 6),
           (38, 8), (26, 12), (16, 18), (8, 30), (6, 46)]
 def jackal_rgba(n=256, fill='#c9b07a', ground=None, border=None):
-    """The Rebels' jackal (the HUD's insignia, original), stencil-cut: optionally on a ground with a border."""
+    """The Rebels' temporary jackal (the HUD's insignia, original), stencil-cut. Not used on any model since Phase 2.3 (owner:
+    the jackal is temporary and must not become part of a vehicle, structure or portrait); kept only to compare old proofs."""
     from PIL import Image, ImageDraw
     im = Image.new('RGBA', (n, n), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
     if ground: d.rectangle((0, 0, n - 1, n - 1), fill=border or ground); bw = n * 0.05; d.rectangle((bw, bw, n - 1 - bw, n - 1 - bw), fill=ground)
@@ -183,6 +184,13 @@ def jackal_rgba(n=256, fill='#c9b07a', ground=None, border=None):
     d.rectangle((c - 27 * k, c - 31 * k, c - 14 * k, c - 28 * k), fill=cut); d.rectangle((c - 2 * k, c - 34 * k, c + 10 * k, c - 31 * k), fill=cut)
     d.rectangle((c - 36 * k, c + 28 * k, c + 10 * k, c + 31 * k), fill=cut); d.rectangle((c - 34 * k, c + 50 * k, c + 10 * k, c + 54 * k), fill=fill)
     return im
+
+
+def plate_rgba(n=256, ground='#4f5233', border='#3f7570', aspect=1.0):
+    """A painted sign plate with a border and nothing on it (the insignia, if any, is its own decal on top)."""
+    from PIL import Image, ImageDraw
+    w = round(n * aspect); im = Image.new('RGBA', (w, n), border); d = ImageDraw.Draw(im); bw = n * 0.05
+    d.rectangle((bw, bw, w - 1 - bw, n - 1 - bw), fill=ground); return im
 
 
 def hazard_rgba(n=128):
@@ -242,11 +250,52 @@ def detail_power(parent, objs):
         top = Vector((14.0, 14.0, rings[-1][0])) + u * (rings[-1][1] + 0.55)
         K.box(tuple(top + Vector((0, 0, 0.2))), (2.2, 2.2, 0.15), dark, rz=a, bevel=0.02)
         # soot round the tower's lip and a red aviation light on it
-        K.cyl((14.0 + u.x * rings[-1][1], 14.0 + u.y * rings[-1][1], rings[-1][0] + 0.9), 0.35, 0.6, K.mat('pp_avn', '#ff3020', 'lamp'), 'Z', seg=10)
+        K.cyl((14.0 + u.x * rings[-1][1], 14.0 + u.y * rings[-1][1], rings[-1][0] + 2.0), 0.35, 0.6, K.mat('pp_avn', '#ff3020', 'lamp'), 'Z', seg=10)
+        open_tower(K, objs, rings)
     # lamps on the hall's end wall and the seen wall
     for (x, y, nx, ny) in ((46.2, 31.0, 1, 0), (46.2, 43.0, 1, 0), (33.0, 27.8, 0, -1), (41.0, 27.8, 0, -1)):
         K.box((x + nx * 0.4, y + ny * 0.4, 10.6), (0.4 + 0.4 * abs(nx), 0.4 + 0.4 * abs(ny), 0.4), dark); K.box((x + nx * 0.9, y + ny * 0.9, 10.3), (0.9, 0.9, 0.3), lamp, bevel=0.02)
     return K.objs
+
+
+def open_tower(K, objs, rings, cx=14.0, cy=14.0, z_open=28.0, wall=0.75, seg=64):
+    """Phase 2.3: the cooling tower open at the top (the game's voxel tower is a stack of solid discs, which reads as a capped
+    tower at portrait size): the shell rings' caps above z_open are cut away, a concrete wall lines the throat (a hollow
+    hyperboloid, wall thick) down to a dark floor, and a concrete rim sits on the lip. The game's model is not changed."""
+    import bmesh as _bm
+    for o in objs:
+        if not o.name.startswith('shell') or o.name.startswith('shell_foot'): continue
+        ws = [o.matrix_world @ v.co for v in o.data.vertices]
+        if min(v.z for v in ws) < z_open - 0.5: continue
+        bm = _bm.new(); bm.from_mesh(o.data)
+        _bm.ops.delete(bm, geom=[f for f in bm.faces if abs(f.normal.z) > 0.9], context='FACES')
+        bm.to_mesh(o.data); bm.free()
+    def r_out(z):   # the shell's outer radius at height z, from the rings (centre z, radius)
+        if z <= rings[0][0]: return rings[0][1]
+        for (z0, r0), (z1, r1) in zip(rings, rings[1:]):
+            if z <= z1: return r0 + (r1 - r0) * (z - z0) / (z1 - z0)
+        return rings[-1][1]
+    top = max(z for z, _ in rings) + 1.05
+    zs = [z_open + (top - z_open) * k / 12 for k in range(13)]
+    def tube(prof, name, m, cap_lo=False):
+        bm = _bm.new(); loops = []
+        for (z, r) in prof: loops.append([bm.verts.new((cx + r * math.cos(2 * math.pi * i / seg), cy + r * math.sin(2 * math.pi * i / seg), z)) for i in range(seg)])
+        for a, b in zip(loops, loops[1:]):
+            for i in range(seg): bm.faces.new((a[i], a[(i + 1) % seg], b[(i + 1) % seg], b[i]))
+        if cap_lo: bm.faces.new(loops[0])
+        _bm.ops.recalc_face_normals(bm, faces=bm.faces)
+        for f in bm.faces: f.smooth = True
+        return K._obj(bm, name, m, bevel=0)
+    inner = K.mat('pp_throat', '#2a2622', 'wall', k_age=2.4, soot=(z_open, top + 0.5))
+    rim = K.mat('pp_rim', '#8e897e', 'wall', k_age=1.9, soot=(top - 3.0, top + 1.0))
+    floor = K.mat('pp_floor', '#0d0c0b', 'ground')
+    # the throat: the inner face, down from the lip; a dark floor deep below the lip (seen only near the far wall)
+    tube([(z, r_out(z) - wall) for z in reversed(zs)], 'throat', inner)
+    bm = _bm.new(); _bm.ops.create_circle(bm, cap_ends=True, segments=seg, radius=r_out(z_open) - wall + 0.05,
+                                           matrix=Matrix.Translation((cx, cy, z_open + 0.02))); K._obj(bm, 'throat_floor', floor, bevel=0)
+    # the rim: a concrete lip, a little proud of the shell, its top flat, its inner edge rounded down into the throat
+    ro, ri = r_out(top - 1.0) + 0.3, r_out(top - 1.0) - wall
+    tube([(top - 0.9, ro), (top + 0.25, ro), (top + 0.55, ro - 0.25), (top + 0.55, ri + 0.25), (top + 0.25, ri), (top - 0.6, ri)], 'rim', rim)
 
 
 # ---- Rebel Vehicle Works (vehicleworks.blend): the pad 72 x 48; the hall x 4..60, y 6..46, 17 high, gables to 24; the
@@ -258,9 +307,13 @@ def detail_factory(parent, objs):
     dark = K.mat('vw_dark', '#2a2a26', 'metal'); sand = K.mat('vw_sand', '#a89060', 'cloth'); wood = K.mat('vw_wood', '#7a5a34', 'wood')
     teal = K.mat('vw_teal', '#4e8580', 'paint', is_team=True); lamp = K.mat('vw_lamp', '#ffcf80', 'lamp'); brass = K.mat('vw_brass', '#9a7a3a', 'metal')
     red = K.mat('vw_red', '#8a2c22', 'paint'); green = K.mat('vw_green', '#3d5a44', 'paint')
-    # the workshop's sign: a steel plate bolted across the stiffeners, the jackal stencilled in sand on olive, a teal border
+    # the workshop's sign: a steel plate bolted across the stiffeners, olive with a teal border, and the insignia slot (Phase 2.3:
+    # no mark is part of the model; a picture in insignia/, rebels-sign.png or rebels.png, is painted on, else the plate is bare)
     K.box((30.0, 4.7, 10.0), (12.0, 0.25, 9.6), olive, bevel=0.05)
-    K.decal(jackal_rgba(512, fill='#cdb27a', ground='#4f5233', border='#3f7570'), 'vw_jackal', (30.0, 4.55, 10.0), (0, -1, 0), 9.0, aspect=1.25)
+    K.decal(plate_rgba(512, ground='#4f5233', border='#3f7570', aspect=1.25), 'vw_plate', (30.0, 4.56, 10.0), (0, -1, 0), 9.0, aspect=1.25)
+    from insignia import insignia_rgba
+    mark = insignia_rgba('rebels', 'sign')
+    if mark is not None: K.decal(mark, 'vw_insignia', (30.0, 4.5, 10.0), (0, -1, 0), 7.2, aspect=mark.size[0] / mark.size[1])
     for x in (24.4, 35.6):
         for z in (5.6, 14.4): K.cyl((x, 4.5, z), 0.25, 0.3, brass, 'Y', seg=8)
     # patched panels with rivets, rust run down from the roof edge (the material streaks), a teal stripe along the foot

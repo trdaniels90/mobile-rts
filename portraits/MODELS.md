@@ -58,4 +58,15 @@ BTR chassis (`studio.py soviets/ccar`), not a model of record; it needs Taylor's
 | Rebels Skirmisher | `tools/portrait-studio/models/skirm_hd.py`: a detailed portrait model on the shared HD module, the voxel model's proportions and identity | proof (offline; the battlefield keeps its model) |
 | Soviets Power Plant, Rebels Vehicle Works | the game's `.blend` models + `tools/portrait-studio/models/buildings.py` (weathered finish, details, markings) | proofs (offline) |
 
+## Studio portraits (Phase 2.3)
+
+| Subject | Source | State |
+|---|---|---|
+| The ten above (Heavy Tank, Mammoth, Medium Tank, APC, Soviet Ore Truck; Ranger, Light Tank, Allied Ore Truck, BTR, Command Carrier) | as above | imported, final |
+| Rebels Skirmisher, Soviets Power Plant, Rebels Vehicle Works | `skirm_hd.py`; `buildings.py` (`open_tower`; the sign's insignia slot) | corrected proofs |
+| Soviets Mobile SAM, V2 Rocket Launcher, Hind; Allies Tank Destroyer, Artillery, Attack Helicopter; Rebels Scrapjaw, Mortar Truck, Radar Truck, Sentinel, Ore Truck | `tools/portrait-studio/models/<unit>_hd.py` on `kit.py`, each from its game model's design | proofs (offline portrait models) |
+| Mobile Outpost (all three factions) | `fob_hd.py` (one design, the faction's finish) | proofs |
+
+Insignia are decals in slots, never part of a model: `tools/portrait-studio/insignia/README.md`.
+
 Every other entry and its source class: `portraits/PLAN.md`.

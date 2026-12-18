@@ -4,9 +4,10 @@
  "items": {
   "allies/harv": {
    "file": "allies/harv.webp",
-   "w": 236,
-   "h": 122,
-   "src": "concept-crop"
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "74bd6899"
   },
   "allies/heli": {
    "file": "allies/heli.webp",
@@ -16,9 +17,10 @@
   },
   "allies/mtank": {
    "file": "allies/mtank.webp",
-   "w": 236,
-   "h": 122,
-   "src": "concept-crop"
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "d0305323"
   },
   "allies/rifle": {
    "file": "allies/rifle.webp",
@@ -64,9 +66,10 @@
   },
   "soviets/btr": {
    "file": "soviets/btr.webp",
-   "w": 240,
-   "h": 116,
-   "src": "concept-crop"
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "ec98f8d8"
   },
   "soviets/fob": {
    "file": "soviets/fob.webp",
@@ -85,6 +88,55 @@
    "w": 240,
    "h": 116,
    "src": "concept-crop"
+  },
+  "soviets/htank": {
+   "file": "soviets/htank.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "1f1472a5"
+  },
+  "soviets/mammoth": {
+   "file": "soviets/mammoth.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "2be0609a"
+  },
+  "allies/apc": {
+   "file": "allies/apc.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "4b221c4f"
+  },
+  "soviets/harv": {
+   "file": "soviets/harv.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "e2fcb02d"
+  },
+  "allies/ranger": {
+   "file": "allies/ranger.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "01d003f7"
+  },
+  "allies/ltank": {
+   "file": "allies/ltank.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "0456e31c"
+  },
+  "soviets/ccar": {
+   "file": "soviets/ccar.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "9ae4988a"
   }
  }
 }

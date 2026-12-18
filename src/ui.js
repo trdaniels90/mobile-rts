@@ -4335,9 +4335,30 @@ function draw() {
   // with its XP bar, all above the radar. The top strip is emptied (style.css body.hud2 hides it) so the battlefield runs to
   // the top of the screen.
   let objEl = null, objBtn = null, objSig = '';
+  // Interface scale (PC HUD round 4, Phase 2.3, computers only): the HUD's size in the screen's own pixels, apart from the
+  // operating system's display scaling, so the battlefield's zoom and drawing scale never move with it (only the HUD's caps,
+  // --hu and --sbw, change: style.css multiplies them by --hk). 'auto' keeps the HUD as before, except on a native 4K screen
+  // at 100% display scaling, where it is 125% (the recommended size there). 100/125/150 are the HUD a 4K screen would show at
+  // that display scaling; on smaller screens the HUD follows the window's height as before, so they change little.
+  let hudScale = 'auto';
+  try { hudScale = localStorage.getItem('rh-hud-scale') || 'auto'; } catch (_) {}
+  function hudScaleK() {
+    const dpr = window.devicePixelRatio || 1, devH = Math.max(screen.height, screen.width * 9 / 16) * dpr;
+    if (hudScale === 'auto') return devH >= 2000 && dpr < 1.2 ? 1.25 : 1;   // (otherwise unchanged: k 1 is round 4 as it was)
+    return (+hudScale / 100) / dpr;
+  }
+  function hudScaleApply() {
+    if (!HUD4) return;
+    document.documentElement.style.setProperty('--hk', String(Math.round(hudScaleK() * 1000) / 1000));
+    try { layout(); } catch (_) {}
+  }
+  function hudScaleLabel() {
+    const k = hudScale === 'auto' ? 'Auto (' + Math.round(hudScaleK() * (window.devicePixelRatio || 1) * 100) + '%)' : hudScale + '%';
+    return 'Interface scale: ' + k + (hudScale === '125' ? ' (recommended for 4K)' : '');
+  }
   function hud2Init() {
     document.body.classList.add('hud2');
-    if (HUD4) document.body.classList.add('hud4');
+    if (HUD4) { document.body.classList.add('hud4'); hudScaleApply(); addEventListener('resize', hudScaleApply); }   // (a window moved to a screen with other scaling)
     const head = document.createElement('div'); head.className = 'sb-head';
     if (HUD4) { const emb = document.createElement('div'); emb.className = 'sh-emb'; emb.setAttribute('aria-hidden', 'true'); head.append(emb); }   // (the faction's insignia: style.css draws it)
     const cred = document.createElement('div'); cred.className = 'sh-cred';
@@ -4499,6 +4520,12 @@ function draw() {
     try { localStorage.setItem('rh-pan-speed', panPref); } catch (_) {}
     syncMenuChoices();
   });
+  $('hudScaleBtn').addEventListener('click', () => {
+    const order = ['auto', '100', '125', '150'];
+    hudScale = order[(order.indexOf(hudScale) + 1) % order.length];
+    try { localStorage.setItem('rh-hud-scale', hudScale); } catch (_) {}
+    hudScaleApply(); syncMenuChoices();
+  });
   $('fpsBtn').addEventListener('click', () => { full60 = !full60; try { localStorage.setItem('rh-full60', full60 ? '1' : ''); } catch (_) {} syncMenuChoices(); });
   // HD graphics (art.js HD): kept in rh-hd, used from the next launch (the sheets and the frame's size are chosen at load).
   // From the start menu, with no battle running, the game reloads at once.
@@ -4609,6 +4636,7 @@ function draw() {
     $('aftermathBtn').textContent = 'Battlefield effects: ' + amLevel[0].toUpperCase() + amLevel.slice(1);
     $('saaLinesBtn').textContent = 'Assignment lines: ' + (saaLines ? 'on' : 'off'); $('saaLinesBtn').setAttribute('aria-pressed', String(saaLines));
     $('mouseBtn').textContent = 'Mouse: ' + (modernMouse() ? 'modern (right click orders)' : 'legacy (left click orders)'); $('mouseBtn').setAttribute('aria-pressed', String(modernMouse()));
+    $('hudScaleBtn').hidden = $('hudScaleStatus').hidden = !HUD4; $('hudScaleBtn').textContent = hudScaleLabel();
     $('edgeBtn').textContent = 'Edge scroll: ' + (edgeOn ? 'on' : 'off'); $('edgeBtn').setAttribute('aria-pressed', String(edgeOn));
     for (const b of setupEl.querySelectorAll('[data-faction]')) b.setAttribute('aria-pressed', String(b.dataset.faction === faction));
     for (const b of setupEl.querySelectorAll('[data-diff]')) b.setAttribute('aria-pressed', String(b.dataset.diff === diffKey));

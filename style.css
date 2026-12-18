@@ -2112,7 +2112,7 @@ body.hud4 { --h4-head: 'RH Barlow Cond', 'Archivo Narrow', 'Arial Narrow', sans-
 .sh-emb { display: none; }
 /* below 1080 CSS px of height (1440p at 150%: 960) the HUD shrinks a little further than round 3's, so the battlefield keeps
    round 3's share at 1080p: 79% of the screen with a selection, 84% without */
-body.hud4.hud2 { --hu: clamp(0.86px, 0.0926vh, 1.4px); --sbw: clamp(262px, 28vh, 420px); }
+body.hud4.hud2 { --hu: clamp(0.86px, 0.0926vh, calc(1.4px * var(--hk, 1))); --sbw: clamp(262px, 28vh, calc(420px * var(--hk, 1))); }   /* --hk: Options → Interface scale (ui.js hudScaleK) */
 
 /* -- the factions' palettes and pictures (phase 2: one set of rules below draws all three; each faction's look is its
    pictures, hud/<faction>/, from tools/bake-hud.js's STYLES, and these colours) -- */

@@ -49,9 +49,24 @@ SUBJECTS = {
     'soviets/btr':     dict(V, rh='btr_hd', trim=0.12),
     'soviets/ccar':    dict(V, rh='btr_hd', ccar=2, az=36, el=16, fill=(0.86, 0.7), trim=0.12, fitz=12.6),   # design proof, revision 2 (unarmed)
     'soviets/ccar1':   dict(V, rh='btr_hd', ccar=1, az=34),                     # (the Phase 2.1 proof, for comparison)
-    'rebels/skirm':    dict(V, model='skirm_hd', az=46, el=20, tface=-2.8, fill=(0.8, 0.7), trim=0.12),   # the portrait model; gun turned across the view
+    'rebels/skirm':    dict(V, model='skirm_hd', az=46, el=20, tface=-2.0, fill=(0.8, 0.7), trim=0.12),   # the portrait model; gun turned across the view
     'soviets/power':   dict(B_, blend=['tools/blender/saved/refinery/power_soviets.blend'], hide=('steam',), detail='power'),   # (the voxel steam puffs read as white blocks)
     'rebels/factory':  dict(B_, blend=['tools/blender/rebels/vehicleworks.blend'], detail='factory'),
+    # Phase 2.3: the next batch, the standard vehicle menus (the studio's own portrait models, models/*_hd.py on kit.py)
+    'soviets/msam':    dict(V, model='msam_hd', tface=0.0, pitch=0.32),
+    'soviets/v2rl':    dict(V, model='v2rl_hd', trim=0.12),
+    'soviets/hind':    dict(V, model='hind_hd', az=40, el=18, fill=(0.84, 0.7), fitz=10.0),   # hovering: framed on the body, the rotor runs out
+    'allies/tdest':    dict(V, model='tdest_hd', trim=0.12),
+    'allies/arty':     dict(V, model='arty_hd', tface=0.0, pitch=0.31),
+    'allies/heli':     dict(V, model='heli_hd', az=40, el=18, fill=(0.84, 0.7), fitz=9.0),
+    'soviets/fob':     dict(V, model='fob_hd', trim=0.12),
+    'allies/fob':      dict(V, model='fob_hd', trim=0.12),
+    'rebels/fob':      dict(V, model='fob_hd', trim=0.12),
+    'rebels/scrapjaw': dict(V, model='scrapjaw_hd', trim=0.12, tface=0.0),
+    'rebels/sentinel': dict(V, model='sentinel_hd', trim=0.12, tface=0.0, pitch=0.9),
+    'rebels/mortar':   dict(V, model='mortar_hd', az=50, el=24, fill=(0.78, 0.72)),   # higher: the mortar in its sandbag ring shows over the cab
+    'rebels/rtruck':   dict(V, model='rtruck_hd', tface=0.5),
+    'rebels/harv':     dict(V, model='rbharv_hd', az=38),
     'rebels/skirm1':   dict(V, blend=['tools/blender/rebels/skirmisher_hull.blend', ('tools/blender/rebels/skirmisher_gun.blend', (-6, 0, 4), 2.4)], az=48, el=24),   # (the Phase 2.1 voxel-source render)
 }
 C = SUBJECTS[subject]; faction, utype = subject.split('/')
@@ -70,10 +85,11 @@ if 'rh' in C:
     # shared module rh_vehicle.py, run in a mode that builds the model and renders nothing
     model = os.path.join(MODELS, C['model'] + '.py') if 'model' in C else os.path.join(SRC, C['rh'] + '.py')
     os.environ['RH_SRC'] = SRC
+    os.environ['RH_FACTION'] = faction   # (the studio's shared models, e.g. the Mobile Outpost, take the faction's finish)
     sys.argv = [model, tmp, 'studio-build-only']; sys.path.insert(0, SRC); sys.path.insert(0, MODELS)
     runpy.run_path(model, run_name='__main__')
     import rh_vehicle as RH
-    RH.pose(C['face'], C['face'] + C['tface'] if 'tface' in C else None)
+    RH.pose(C['face'], C['face'] + C['tface'] if 'tface' in C else None, pitch=C.get('pitch', 0.0))   # (pitch: the gun raised, radians)
     subject_objs = [o for objs in RH.PARTS.values() for o in objs]
     for o in subject_objs: o.hide_render = False; o.visible_camera = True
     if C.get('ccar'):   # the Command Carrier design proof: the btr unarmed, a command superstructure (models/ccar.py)

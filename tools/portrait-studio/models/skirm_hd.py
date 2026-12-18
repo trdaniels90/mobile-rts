@@ -8,7 +8,8 @@ skirmisher.py at 4 design units a voxel (one game pixel): length 64, wheels at x
 Detail added for the portrait: proper off-road tyres with tread, steel wheels with hubs and wheel nuts, a framed two-pane
 windscreen with wipers, door seams, handles and mirrors, body panels with a creased hood and front fenders, a barred grille,
 round headlights in bezels, a welded bumper, stake pockets, jerry cans, and the gun's receiver, perforated barrel jacket,
-flash hider, ammunition can and belt, and spade grips. The jackal stencil (the Rebels' insignia, original) on the doors.
+flash hider, ammunition can and belt, and spade grips. Phase 2.3: a lower cab on a longer hood, the windscreen raked, the gun
+raised on a taller pedestal so it shows over the cab; no insignia in the model (a decal slot on the doors, models/insignia.py).
 
 Run by the portrait studio (studio.py) on the shared module rh_vehicle.py read from the RA2 branch, with the mode
 'studio-build-only' (no render here):  <python with bpy> -I skirm_hd.py <out> studio-build-only
@@ -61,12 +62,13 @@ H.cyl((-6.0, -14.0, 9.0), 1.0, 30.0, PARK, 'X', seg=10); H.cyl((-21.5, -14.0, 9.
 
 # Nose: the engine compartment (x 16..31), the hood with a centre crease, the front fenders over the wheels
 HT0, HT1 = 23.6, 22.6                           # hood top at the windscreen and at the grille
-H.hull([(x, s * y, z) for s in (1, -1) for (x, y, z) in [(16.0, 14.0, 12.0), (30.4, 14.0, 12.0), (16.0, 14.0, HT0 - 1.0), (30.4, 14.0, HT1 - 1.0),
-                                                       (16.0, 12.6, HT0), (30.0, 12.6, HT1)]], 0)
-H.hull([(x, y, z) for (x, y, z) in [(16.0, -1.2, HT0), (16.0, 1.2, HT0), (30.0, -1.2, HT1), (30.0, 1.2, HT1), (16.0, 0, HT0 + 0.5), (30.0, 0, HT1 + 0.45)]], 0)   # crease
+HX0 = 14.0                                      # the hood's back edge: the cab's front (Phase 2.3: a longer hood)
+H.hull([(x, s * y, z) for s in (1, -1) for (x, y, z) in [(HX0, 14.0, 12.0), (30.4, 14.0, 12.0), (HX0, 14.0, HT0 - 1.0), (30.4, 14.0, HT1 - 1.0),
+                                                       (HX0, 12.6, HT0), (30.0, 12.6, HT1)]], 0)
+H.hull([(x, y, z) for (x, y, z) in [(HX0, -1.2, HT0), (HX0, 1.2, HT0), (30.0, -1.2, HT1), (30.0, 1.2, HT1), (HX0, 0, HT0 + 0.5), (30.0, 0, HT1 + 0.45)]], 0)   # crease
 for s in (1, -1):
     H.box((23.0, s * 8.0, (HT0 + HT1) / 2 + 0.25), (8.0, 0.5, 0.3), DK)              # hood hinge line / louvre strip
-    for k in range(5): H.box((18.6 + k * 1.3, s * 10.6, HT0 - 0.1), (0.5, 3.2, 0.2), BLK)   # louvres by the windscreen
+    for k in range(5): H.box((16.8 + k * 1.3, s * 10.6, HT0 - 0.1), (0.5, 3.2, 0.2), BLK)   # louvres by the windscreen
     H.box((29.2, s * 5.0, HT1 + 0.15), (1.4, 1.2, 0.5), PARK)                      # hood latches
     # front fender: an arch over the tyre, its top running back into the cab's foot
     fx = WX
@@ -90,32 +92,42 @@ for s in (1, -1):
     H.box((33.6, s * 8.0, 15.0), (1.6, 1.6, 6.0), CHAR); H.cyl((35.2, s * 8.0, 9.6), 1.0, 1.2, PARK, 'Y', seg=10)
     for y in (-15.0, -9.0, 9.0, 15.0): H.cyl((35.1, y, 12.0), 0.35, 0.4, PARK, 'X', seg=6)   # weld bolts
 
-# Cab: square and upright, x -4..16, olive sides, the team-colour roof and door panels, a framed two-pane windscreen
-CB0, CB1, ROOF = -4.0, 16.0, 34.0
-H.hull([(x, s * y, z) for s in (1, -1) for (x, y, z) in [(CB0, YB, 12.0), (CB1, YB, 12.0), (CB0, YB, ROOF), (CB1 - 1.2, YB, ROOF),
-                                                       (CB0, YB - 1.0, ROOF + 0.6), (CB1 - 1.6, YB - 1.0, ROOF + 0.6)]], 0)
-H.hull([(x, s * y, z) for s in (1, -1) for (x, y, z) in [(CB0 - 0.4, YB - 0.4, ROOF + 0.4), (CB1 - 1.2, YB - 0.4, ROOF + 0.4),
-                                                       (CB0, YB - 1.4, ROOF + 2.0), (CB1 - 2.0, YB - 1.4, ROOF + 2.0)]], TEAM_IDX)   # roof panel
-for s in (1, -1): H.box((CB0 + 9.2, s * (YB - 0.6), ROOF + 0.9), (20.0, 0.6, 0.6), CHAR)   # drip rails
-# windscreen: two flat panes, a centre post, a frame, wipers at rest
-WS0, WS1 = 25.0, ROOF - 0.6
-H.box((CB1 - 0.4, 0, (WS0 + WS1) / 2), (0.9, 2 * YB - 3.0, WS1 - WS0 + 1.2), 0)
-for s in (1, -1): H.box((CB1 + 0.2, s * 8.6, (WS0 + WS1) / 2), (0.6, 14.6, WS1 - WS0 - 1.0), GLASS)
-H.box((CB1 + 0.35, 0, (WS0 + WS1) / 2), (0.5, 1.0, WS1 - WS0), DK)
-for s in (1, -1): H.box((CB1 + 0.6, s * 8.0, WS0 + 1.0), (0.3, 9.0, 0.35), PARK, rx=s * 0.25)
-# side windows, the door seams, handles, team-colour door panels (the voxel model's), mirrors
+# Cab (Phase 2.3): lower and set back on a longer hood, the windscreen raked back, so it reads as a pickup rather than a box;
+# olive sides, the team-colour roof and door panels (the voxel model's), the doors as before
+CB0, CB1, ROOF = -3.0, 14.0, 31.6
+BELT = 24.6                                     # the waist: the windscreen's foot and the side windows' sills
+RK = 4.2                                        # the windscreen's rake (its top this far behind its foot)
+H.hull([(x, s * y, z) for s in (1, -1) for (x, y, z) in [(CB0, YB, 12.0), (CB1, YB, 12.0), (CB1, YB, BELT), (CB0, YB, ROOF), (CB1 - RK, YB, ROOF),
+                                                       (CB0, YB - 1.0, ROOF + 0.6), (CB1 - RK - 0.4, YB - 1.0, ROOF + 0.6)]], 0)
+H.hull([(x, s * y, z) for s in (1, -1) for (x, y, z) in [(CB0 - 0.4, YB - 0.4, ROOF + 0.4), (CB1 - RK + 0.2, YB - 0.4, ROOF + 0.4),
+                                                       (CB0, YB - 1.4, ROOF + 1.8), (CB1 - RK - 0.6, YB - 1.4, ROOF + 1.8)]], TEAM_IDX)   # roof panel
+for s in (1, -1): H.box(((CB0 + CB1 - RK) / 2, s * (YB - 0.6), ROOF + 0.9), (CB1 - RK - CB0 + 0.4, 0.6, 0.6), CHAR)   # drip rails
+# windscreen: two flat panes on the rake, a centre post, a frame, wipers at rest
+WS0, WS1 = BELT + 0.6, ROOF - 0.8
+def onrake(z): return CB1 - RK * (z - BELT) / (ROOF - BELT)   # the cab's front face at height z
+tilt = math.atan2(RK, ROOF - BELT)
+for s in (1, -1):
+    H.hull([(onrake(z) + 0.25, s * y, z) for z in (WS0, WS1) for y in (1.3, YB - 2.2)], GLASS)
+    H.hull([(onrake(z) + 0.35, s * y, z) for z in (WS0 - 0.6, WS1 + 0.4) for y in (YB - 2.2, YB - 1.0)], 0)   # the frame's sides
+H.hull([(onrake(z) + 0.45, y, z) for z in (WS0, WS1) for y in (-0.6, 0.6)], DK)                             # centre post
+H.hull([(onrake(z) + 0.35, y, z) for z in (WS1 + 0.1, WS1 + 0.8) for y in (-YB + 1.0, YB - 1.0)], 0)          # top rail
+H.hull([(onrake(z) + 0.35, y, z) for z in (WS0 - 0.9, WS0 - 0.1) for y in (-YB + 1.0, YB - 1.0)], 0)          # scuttle
+for s in (1, -1): H.box((onrake(WS0 + 1.0) + 0.7, s * 8.0, WS0 + 1.0), (0.3, 9.0, 0.35), PARK, rx=s * 0.25, ry=tilt)   # wipers
+# side windows (the front one cut to the rake), the door seams, handles, team-colour door panels, mirrors
 for s in (1, -1):
     yo = s * (YB + 0.05)
-    H.box((7.2, yo, 29.6), (11.0, 0.4, 7.0), GLASS); H.box((-1.2, yo, 29.6), (4.0, 0.4, 7.0), GLASS)
-    H.box((2.0, yo, 29.6), (1.2, 0.5, 7.6), 0)
-    H.box((6.0, s * (YB + 0.12), 19.8), (17.0, 0.3, 8.8), TEAM_IDX)                 # door panel (team colour)
-    for x in (-3.2, 15.0): H.box((x, s * (YB + 0.15), 22.0), (0.3, 0.3, 19.0), BLK) # door seams
-    H.box((6.0, s * (YB + 0.15), 25.6), (17.6, 0.3, 0.3), BLK)
-    H.box((12.0, s * (YB + 0.45), 24.2), (2.4, 0.5, 0.6), CHROME)                   # handle
-    H.box((15.8, s * (YB + 2.2), 27.0), (0.5, 4.0, 0.5), PARK)                     # mirror arm
-    H.box((16.0, s * (YB + 4.0), 28.0), (0.8, 2.4, 3.8), PARK); H.box((15.5, s * (YB + 4.0), 28.0), (0.2, 2.0, 3.2), GLASS)
-H.box((CB0 - 0.1, 0, 29.0), (0.4, 20.0, 5.6), GLASS)                                # rear window
-H.box((CB0 - 0.4, 0, 33.0), (0.4, 0.4, 0.4), DK)
+    H.hull([(x, yo + s * dy, z) for dy in (-0.2, 0.2) for (x, z) in [(1.8, BELT + 1.4), (onrake(BELT + 1.4) - 1.2, BELT + 1.4),
+                                                                     (1.8, ROOF - 1.0), (onrake(ROOF - 1.0) - 1.2, ROOF - 1.0)]], GLASS)
+    H.box((-1.0, yo, (BELT + ROOF) / 2 + 0.2), (2.8, 0.4, ROOF - BELT - 2.4), GLASS)
+    H.box((0.9, yo, (BELT + ROOF) / 2 + 0.2), (1.0, 0.5, ROOF - BELT - 1.4), 0)
+    H.box((5.4, s * (YB + 0.12), 18.4), (15.6, 0.3, 8.6), TEAM_IDX)                 # door panel (team colour): the insignia slot
+    for x in (-2.2, 13.4): H.box((x, s * (YB + 0.15), 18.8), (0.3, 0.3, 13.6), BLK) # door seams
+    H.box((5.6, s * (YB + 0.15), BELT - 0.2), (15.6, 0.3, 0.3), BLK)
+    H.box((10.6, s * (YB + 0.45), BELT - 1.4), (2.4, 0.5, 0.6), CHROME)             # handle
+    H.box((13.6, s * (YB + 2.2), BELT + 1.6), (0.5, 4.0, 0.5), PARK)               # mirror arm
+    H.box((13.8, s * (YB + 4.0), BELT + 2.6), (0.8, 2.4, 3.8), PARK); H.box((13.3, s * (YB + 4.0), BELT + 2.6), (0.2, 2.0, 3.2), GLASS)
+H.box((CB0 - 0.1, 0, (BELT + ROOF) / 2 + 0.2), (0.4, 20.0, ROOF - BELT - 2.6), GLASS)                                # rear window
+H.box((CB0 - 0.4, 0, ROOF - 1.0), (0.4, 0.4, 0.4), DK)
 
 # Bed: charcoal steel, x -32..-4, an open box with ribs, stake pockets, a tailgate with chains
 BF, BS = 14.0, 25.0                             # floor top, top of the sides
@@ -146,7 +158,7 @@ H.box((-24.0, 0, BF + 1.0), (8.0, 8.0, 2.0), PARK)                              
 for x in (-27.0, -21.0):
     for y in (-3.0, 3.0): H.cyl((x, y, BF + 2.1), 0.6, 0.4, DK, 'Z', seg=6)
 # aerial base on the cab roof's rear corner (the voxel model's), with a whip antenna
-H.box((-1.0, 16.0, ROOF + 2.6), (2.4, 2.4, 1.4), PARK); H.cyl((-1.0, 16.0, ROOF + 15.0), 0.3, 24.0, PARK, 'Z', seg=6)
+H.box((-0.4, 16.0, ROOF + 2.4), (2.4, 2.4, 1.4), PARK); H.cyl((-0.4, 16.0, ROOF + 14.8), 0.3, 24.0, PARK, 'Z', seg=6)
 
 # Wheels: off-road tyres with chunky tread, painted steel wheels with a hub and six nuts
 for s in (1, -1):
@@ -169,51 +181,44 @@ for s in (1, -1):
         H.cyl((xc, yo + s * 1.15, WZ), 0.9, 0.5, DK, 'Y', seg=12)
 hull = H.finish(0.45)
 
-# The jackal stencil on the doors (sand on the team colour), the HUD's Rebel insignia drawn again here as a decal.
-J = [(-30, 46), (-36, 14), (-30, -14), (-24, -22), (-30, -60), (-12, -30), (-4, -31), (4, -58), (10, -27), (18, -19), (34, -12), (48, -6), (54, 0), (52, 6),
-     (38, 8), (26, 12), (16, 18), (8, 30), (6, 46)]
-def jackal_image(name, n=256):
-    from PIL import Image, ImageDraw
-    im = Image.new('L', (n, n), 0); d = ImageDraw.Draw(im); k = n / 130; c = n / 2
-    d.polygon([(c + x * k, c + y * k) for x, y in J], fill=255)
-    d.polygon([(c + 10 * k, c - 14 * k), (c + 22 * k, c - 11 * k), (c + 11 * k, c - 8 * k)], fill=0)          # the eye
-    d.rectangle((c - 27 * k, c - 31 * k, c - 14 * k, c - 28 * k), fill=0); d.rectangle((c - 2 * k, c - 34 * k, c + 10 * k, c - 31 * k), fill=0)   # bridges
-    d.rectangle((c - 36 * k, c + 28 * k, c + 10 * k, c + 31 * k), fill=0)
-    d.rectangle((c - 34 * k, c + 50 * k, c + 10 * k, c + 54 * k), fill=255)
-    img = bpy.data.images.new(name, n, n, alpha=True); px = []
-    a = im.transpose(Image.FLIP_TOP_BOTTOM).load()
-    for y in range(n):
-        for x in range(n): v = a[x, y] / 255; px += [0.62, 0.52, 0.33, v]
-    img.pixels = px; return img
-JIMG = jackal_image('jackal_sk')
-jm = bpy.data.materials.new('jackal_sk'); jm.use_nodes = True; jm.blend_method = 'HASHED'
-Nn = jm.node_tree.nodes; Ll = jm.node_tree.links; bs = Nn['Principled BSDF']; tx = Nn.new('ShaderNodeTexImage'); tx.image = JIMG
-Ll.new(tx.outputs['Color'], bs.inputs['Base Color']); Ll.new(tx.outputs['Alpha'], bs.inputs['Alpha']); bs.inputs['Roughness'].default_value = 0.75
+# The insignia slot on the doors (Phase 2.3): no mark is part of the model. A picture in tools/portrait-studio/insignia/
+# (rebels-door.png, else rebels.png) is painted on as a decal; with none (the Rebels' case now) the doors stay bare paint.
+from insignia import insignia_rgba
 DECALS = []
-for s in (1, -1):
-    bpy.ops.mesh.primitive_plane_add(size=1); d = bpy.context.active_object; d.name = 'jackal_door'
-    d.rotation_euler = (math.pi / 2, 0, math.pi if s > 0 else 0)   # upright on the door, facing out
-    d.scale = (-7.4 if s > 0 else 7.4, 7.4, 1)                     # (mirrored on the left, so the jackal faces forward on both)
-    d.location = (6.0, s * (YB + 0.32), 20.0)
-    d.visible_diffuse = d.visible_glossy = d.visible_shadow = d.visible_transmission = d.visible_volume_scatter = False   # (a decal: seen, never an occluder)
-    d.data.materials.append(jm); DECALS.append(d)
+INS = insignia_rgba('rebels', 'door')
+if INS is not None:
+    w, h = INS.size; img = bpy.data.images.new('ins_door', w, h, alpha=True)
+    img.pixels = [v / 255 for p in INS.transpose(1).getdata() for v in p]
+    jm = bpy.data.materials.new('ins_door'); jm.use_nodes = True; jm.blend_method = 'HASHED'
+    Nn = jm.node_tree.nodes; Ll = jm.node_tree.links; bs = Nn['Principled BSDF']; tx = Nn.new('ShaderNodeTexImage'); tx.image = img
+    Ll.new(tx.outputs['Color'], bs.inputs['Base Color']); Ll.new(tx.outputs['Alpha'], bs.inputs['Alpha']); bs.inputs['Roughness'].default_value = 0.75
+    for s in (1, -1):
+        bpy.ops.mesh.primitive_plane_add(size=1); d = bpy.context.active_object; d.name = 'ins_door'
+        d.rotation_euler = (math.pi / 2, 0, math.pi if s > 0 else 0)   # upright on the door, facing out
+        d.scale = ((-1 if s > 0 else 1) * 7.0 * w / h, 7.0, 1)         # (mirrored on the left, so it faces forward on both)
+        d.location = (5.4, s * (YB + 0.32), 18.4)
+        d.visible_diffuse = d.visible_glossy = d.visible_shadow = d.visible_transmission = d.visible_volume_scatter = False   # (a decal: seen, never an occluder)
+        d.data.materials.append(jm); DECALS.append(d)
 
 # ---- The gun: a pedestal heavy machine gun with a broad welded team-colour shield, its own layer (as the voxel model) --
 PIV = (-24.0, 0.0, BF + 2.0)
 T = Part('turret')
-T.cyl((0, 0, 3.6), 1.6, 7.2, PARK, 'Z', seg=16); T.cyl((0, 0, 0.6), 3.0, 1.2, DK, 'Z', seg=20)
-T.cyl((0, 0, 7.6), 2.2, 1.0, DK, 'Z', seg=16)
-T.box((1.2, 0, 8.6), (3.4, 2.6, 1.2), PARK)                               # cradle
+# Phase 2.3: a taller pedestal (the gun 5 units higher than in Phase 2.2) so the gun and its shield stand clear over the cab
+T.cyl((0, 0, 6.0), 1.6, 12.0, PARK, 'Z', seg=16); T.cyl((0, 0, 0.6), 3.0, 1.2, DK, 'Z', seg=20)
+for k in range(3): T.box((0, 0, 3.0), (0.5, 6.4, 4.0), PARK, rz=k * math.pi / 3)   # gusset plates at the pedestal's foot
+T.cyl((0, 0, 12.4), 2.2, 1.0, DK, 'Z', seg=16)
+T.box((1.2, 0, 13.4), (3.4, 2.6, 1.2), PARK)                              # cradle
+for y in (-1.9, 1.9): T.box((1.2, y, 15.4), (1.6, 0.5, 3.4), PARK)        # the yoke's cheeks
 # the shield: a broad welded plate, team colour, bevelled top corners, a view slot, bracing behind it
 SX = 4.6
-T.hull([(SX + dx, y, z) for dx in (-0.35, 0.35) for (y, z) in [(-12.0, 9.0), (12.0, 9.0), (-12.0, 21.0), (12.0, 21.0), (-9.0, 24.0), (9.0, 24.0)]], TEAM_IDX)
-T.box((SX + 0.45, 0, 17.6), (0.3, 4.0, 1.4), BLK)                          # view slot
-for y in (-7.0, 7.0): T.box((SX - 1.4, y, 11.0), (2.4, 0.6, 3.6), PARK)    # braces
-for y in (-10.5, -3.5, 3.5, 10.5):
-    for z in (10.2, 22.0): T.cyl((SX + 0.45, y, z), 0.35, 0.3, PARK, 'X', seg=6)   # weld bolts
-T.box((SX + 0.4, 0, 9.0), (0.5, 24.0, 0.6), CHAR)                          # the plate's lower weld bead
+T.hull([(SX + dx, y, z) for dx in (-0.35, 0.35) for (y, z) in [(-11.0, 12.0), (11.0, 12.0), (-11.0, 24.0), (11.0, 24.0), (-8.2, 26.6), (8.2, 26.6)]], TEAM_IDX)
+T.box((SX + 0.45, 0, 21.6), (0.3, 4.0, 1.2), BLK)                          # view slot
+for y in (-6.5, 6.5): T.box((SX - 1.4, y, 14.0), (2.4, 0.6, 3.6), PARK)    # braces
+for y in (-9.6, -3.2, 3.2, 9.6):
+    for z in (13.2, 24.8): T.cyl((SX + 0.45, y, z), 0.35, 0.3, PARK, 'X', seg=6)   # weld bolts
+T.box((SX + 0.4, 0, 12.0), (0.5, 22.0, 0.6), CHAR)                         # the plate's lower weld bead
 turret = T.finish(0.3)
-GA = (1.2, 0.0, 12.0)
+GA = (1.2, 0.0, 17.0)
 B = Part('barrel')
 B.box((-1.2, 0, 0), (8.4, 3.2, 3.4), PARK); B.box((-1.2, 0, 1.9), (7.6, 2.8, 0.5), GMET)   # receiver and its top cover
 B.box((1.8, 2.4, -0.4), (3.0, 1.6, 2.4), PARK)                            # feed tray

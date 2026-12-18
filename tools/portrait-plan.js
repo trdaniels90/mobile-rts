@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The HUD portrait production plan (Phase 2.2): every entry of the roster (src/data.js, as tools/portrait-status.js) with
+// The HUD portrait production plan (Phase 2.2, updated Phase 2.3): every entry of the roster (src/data.js, as tools/portrait-status.js) with
 // its source class, its priority and its state, and the completion counts. Writes portraits/PLAN.md.
 //   node tools/portrait-plan.js <repo>
 // Source classes (the owner's, Phase 2.2):
@@ -18,19 +18,24 @@ const man = JSON.parse(fs.readFileSync(path.join(root, 'portraits/manifest.json'
 
 const HD = { 'allies/mtank': 'mtank.py (Revision 7)', 'allies/ltank': 'ltank_hd.py (Revision 2)', 'allies/ranger': 'ranger_hd.py (Revision 2, armour B)',
   'allies/apc': 'apc_hd.py (Gate 2 Revision 2)', 'allies/harv': 'harv_hd.py', 'soviets/htank': 'htank_hd.py (Revision 2)',
-  'soviets/mammoth': 'mammoth_hd.py (Revision 2 geometry)', 'soviets/btr': 'btr_hd.py', 'soviets/harv': 'harv_sov_hd.py (tracked)' };
-const APPROVAL = { 'soviets/ccar': 'design proof, Revision 2 (btr_hd.py chassis, unarmed command superstructure: models/ccar.py)',
-  'allies/mcv': 'mcv_hd.py: Gate 2 approved, Gate 3 awaiting approval', 'soviets/mcv': 'mcv_sov_hd.py: Gate 2 approved, Gate 3 awaiting approval' };
+  'soviets/mammoth': 'mammoth_hd.py (Revision 2 geometry)', 'soviets/btr': 'btr_hd.py', 'soviets/harv': 'harv_sov_hd.py (tracked)',
+  'soviets/ccar': 'Revision 2 (btr_hd.py chassis, unarmed command superstructure: models/ccar.py; approved Phase 2.3)' };
+const APPROVAL = { 'allies/mcv': 'mcv_hd.py: Gate 2 approved, Gate 3 awaiting approval', 'soviets/mcv': 'mcv_sov_hd.py: Gate 2 approved, Gate 3 awaiting approval' };
 const DETAIL = { 'soviets/power': 'power_soviet.py (saved/refinery/power_soviets.blend)', 'soviets/apower': 'apower_soviet.py (saved/refinery/apower_soviets.blend)',
   'allies/refinery': 'refinery.py (saved/refinery/refinery_allies.blend)', 'soviets/refinery': 'refinery.py (saved/refinery/refinery_soviets.blend)',
   'soviets/tesla': 'tesla.py', 'soviets/ftur': 'ftur.py', 'allies/aagun': 'aagun.py', 'rebels/factory': 'rebels/vehicleworks.blend (vehicleworks.py)',
   'rebels/skirm': 'rebels/skirmisher_*.blend (skirmisher.py)', 'rebels/rtruck': 'rebels/radartruck_*.blend (radartruck.py)',
   'rebels/route': 'rebels/routepost_*.blend (routepost.py)', 'rebels/remp': 'rebels/rocketemp_*.blend (rocketemp.py)' };
-// Studio work so far: 'kept' (Phase 2.1 render kept by the owner), 'proof' (Phase 2.2 render for review), 'design' (design proof)
-const STUDIO = { 'soviets/htank': 'kept', 'soviets/mammoth': 'kept', 'allies/mtank': 'kept', 'allies/apc': 'kept', 'soviets/harv': 'kept',
-  'allies/ranger': 'proof (enlarged)', 'allies/ltank': 'proof', 'allies/harv': 'proof', 'soviets/btr': 'proof',
-  'soviets/ccar': 'design proof (Revision 2)', 'rebels/skirm': 'proof (new detailed portrait model)',
-  'soviets/power': 'proof (detailed: finish, details, markings)', 'rebels/factory': 'proof (detailed: finish, details, markings)' };
+// Studio work so far: 'imported' (approved and in the HUD), 'proof' (a render for the owner's review), with the phase
+const STUDIO = { 'soviets/htank': 'imported (Phase 2.3)', 'soviets/mammoth': 'imported (Phase 2.3)', 'allies/mtank': 'imported (Phase 2.3)',
+  'allies/apc': 'imported (Phase 2.3)', 'soviets/harv': 'imported (Phase 2.3)', 'allies/ranger': 'imported (Phase 2.3)', 'allies/ltank': 'imported (Phase 2.3)',
+  'allies/harv': 'imported (Phase 2.3)', 'soviets/btr': 'imported (Phase 2.3)', 'soviets/ccar': 'imported (Phase 2.3)',
+  'rebels/skirm': 'proof (Phase 2.3: windscreen, proportions, gun)', 'soviets/power': 'proof (Phase 2.3: open cooling tower)',
+  'rebels/factory': 'proof (Phase 2.3: insignia removed)',
+  'soviets/msam': 'proof (Phase 2.3 model)', 'soviets/v2rl': 'proof (Phase 2.3 model)', 'soviets/fob': 'proof (Phase 2.3 model)', 'soviets/hind': 'proof (Phase 2.3 model)',
+  'allies/tdest': 'proof (Phase 2.3 model)', 'allies/arty': 'proof (Phase 2.3 model)', 'allies/fob': 'proof (Phase 2.3 model)', 'allies/heli': 'proof (Phase 2.3 model)',
+  'rebels/scrapjaw': 'proof (Phase 2.3 model)', 'rebels/mortar': 'proof (Phase 2.3 model)', 'rebels/rtruck': 'proof (Phase 2.3 model)',
+  'rebels/sentinel': 'proof (Phase 2.3 model)', 'rebels/harv': 'proof (Phase 2.3 model)', 'rebels/fob': 'proof (Phase 2.3 model)' };
 const NOTE = { 'soviets/v2rl': 'one large rocket (the game model; the old crop was wrong)', 'rebels/scrapjaw': 'a tracked light tank (the game model)',
   'rebels/skirm': 'an armed pickup', 'soviets/htank': 'twin cannons', 'soviets/mammoth': 'twin cannons and missile pods',
   'allies/harv': 'the Allied HD truck; the normal battlefield truck differs', 'soviets/harv': 'tracked (owner)',
@@ -59,25 +64,26 @@ for (const [kk, defs] of [['unit', UNIT_DEFS], ['bld', BUILD_DEFS]])
 const CLS = { HD: 'Approved HD source available', DETAIL: 'Existing model requires detailing', NEW: 'New portrait model required', APPROVAL: 'Awaiting owner design approval', INFANTRY: 'Illustrated infantry reserved for ChatGPT' };
 const ORDER = ['HD', 'APPROVAL', 'DETAIL', 'NEW', 'INFANTRY'];
 const count = (f) => rows.filter(f).length;
-let md = `# HUD portrait production plan (Phase 2.2)\n\nGenerated by \`node tools/portrait-plan.js <repo>\` from \`src/data.js\`, \`portraits/manifest.json\` and the tables in the script.
+let md = `# HUD portrait production plan (Phase 2.3)\n\nGenerated by \`node tools/portrait-plan.js <repo>\` from \`src/data.js\`, \`portraits/manifest.json\` and the tables in the script.
 Private work: nothing here is published or in a build. "Final" counts only portraits the owner has approved into \`portraits/\`.\n\n`;
 const fin = count((r) => r.hud === 'final'), tmp = count((r) => r.hud === 'temporary crop'), pic = count((r) => r.hud === 'game picture');
-const kept = count((r) => r.studio === 'kept'), proof = count((r) => r.studio && r.studio !== 'kept');
+const imp = count((r) => /^imported/.test(r.studio)), proof = count((r) => /^proof/.test(r.studio));
 md += `## Completion\n\n| | Count |\n|---|---|\n| Roster entries (3 factions) | ${rows.length} |\n| Final (approved, in the HUD) | ${fin} |\n`
-  + `| Studio portraits kept by the owner (Phase 2.1), awaiting import | ${kept} |\n| Studio proofs for review (Phase 2.2) | ${proof} |\n`
+  + `| of which studio portraits imported (Phase 2.3) | ${imp} |\n| Studio proofs for review (Phase 2.3) | ${proof} |\n`
   + `| Temporary concept crops still in the HUD (to be replaced) | ${tmp} |\n| Showing the game picture (no portrait yet) | ${pic} |\n`
   + `| Wrong concept crops removed (Phase 2.1; they stay removed) | 13 (14 files: the Heavy Tank had two) |\n\n`;
 md += `| Source class | All | Priority 1 | Priority 2 | Priority 3 | Studio work done |\n|---|---|---|---|---|---|\n`;
 for (const c of ORDER) md += `| ${CLS[c]} | ${count((r) => r.cls === c)} | ${count((r) => r.cls === c && r.prio === 1)} | ${count((r) => r.cls === c && r.prio === 2)} | ${count((r) => r.cls === c && r.prio === 3)} | ${count((r) => r.cls === c && r.studio)} |\n`;
 md += `\nPriority 1: in the standard production menus from the start; 2: after a mid-tier building (radar, depot, operations compound,
 helipad, airfield); 3: tech tier, and naval (water maps only). Work order: priority 1 first in every class.\n`;
-md += `\n## Production order\n\n1. Import the kept and approved studio portraits (\`node tools/portraits.js <repo> add ...\`), replacing their temporary crops.
-2. Priority 1 detailing: Ore Refinery (both), Tesla Coil, Flame Tower, AA Gun, Rocket Emplacement, Radar Truck; the same finish and
-   detail pass as the Power Plant and Vehicle Works (models/buildings.py), or an offline portrait model as the Skirmisher.
-3. Priority 1 new portrait models (no source beyond the voxel model): the remaining menu units and structures, faction by faction.
-   Each is designed from its game model and its owner-approved identity; designs that change a unit's look go to the owner first.
-4. The owner's decisions: the Command Carrier design, the two Construction Yards (Gate 3), the Allied Ore Truck (HD versus battlefield).
-5. Priority 2, then 3. Infantry arrive from ChatGPT (INFANTRY.md) and go through \`tools/portraits.js\` unchanged.\n`;
+md += `\n## Production order\n\n1. Done (Phase 2.3): the ten approved studio portraits imported; their temporary crops replaced.
+2. The owner's review of the Phase 2.3 proofs (the next batch: the standard vehicle menus; the three corrections). Approved ones are
+   imported with \`node tools/portraits.js <repo> add ...\`.
+3. Priority 1 detailing: Ore Refinery (both), Tesla Coil, Flame Tower, AA Gun, Rocket Emplacement; the same finish and detail pass
+   as the Power Plant and Vehicle Works (models/buildings.py).
+4. Priority 1 new portrait models still to build: the remaining menu units and structures, faction by faction, on models/kit.py.
+5. The owner's decisions: the two Construction Yards (Gate 3), the Allied Ore Truck (HD versus battlefield).
+6. Priority 2, then 3. Infantry arrive from ChatGPT (INFANTRY.md) and go through \`tools/portraits.js\` unchanged.\n`;
 for (const c of ORDER) {
   const rs = rows.filter((r) => r.cls === c).sort((a, b) => a.prio - b.prio || a.fac.localeCompare(b.fac) || a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
   md += `\n## ${CLS[c]} (${rs.length})\n\n| P | Faction | Entry | Kind | Source | Studio | HUD now | Note |\n|---|---|---|---|---|---|---|---|\n`;
