@@ -270,6 +270,13 @@ const SaveGame = (() => {
     if (!g.scenario) g.scenario = { wrecks: g.hulks.length > 0 };   // (a save from before the test-scenario gate: wrecks on the map mean that scenario)
     g.pace = typeof genPaceSet === 'function' ? genPaceSet(g.pace || 'control') : g.pace;   // (rank.js pacing: a save from before it is control)
     if (typeof genDropSet === 'function') g.drop = genDropSet(g.drop || '32');   // (rank.js drop rule: a save from before it is 32)
+    // The Sniper program (research) went on 2026-12-18 for the General Rank 3 choice `sniper`: a side that had finished it keeps the
+    // Sniper (the choice, free); one still researching it gets its money back.
+    for (const t of g.teams) {
+      if (t.upgrades && t.upgrades.sniper) { delete t.upgrades.sniper; if (typeof genOf === 'function') genOf(t).spent.sniper = 1; }
+      if (t.research && t.research.id === 'sniper') { t.credits += t.research.spent || 0; t.research = null; }
+      for (const k in t.labs || {}) if (t.labs[k] && t.labs[k].id === 'sniper') { t.credits += t.labs[k].spent || 0; delete t.labs[k]; }
+    }
     g.seen = g.fog[g.me]; g.selection = []; g.place = null; g.paused = false; g.inFx = false; g.shroudDirty = true;
     return g;
   }

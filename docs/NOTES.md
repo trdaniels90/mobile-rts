@@ -1825,6 +1825,13 @@ frame-time maths everywhere, so it is not deterministic.
 
 ## Sniper (Allies) and Flamethrower (Soviets) (after 2026.11.23, not released, owner's picks for both modes; the server must match)
 
+- **2026-12-18 (owner): the Sniper is the Allies' General Rank 3 choice, with no limit.** It took the Scout Marksman's place (the
+  Marksman is gone). Owner: "put the sniper in the allied general rank 3 slot" and "remove its training limit". The research "Sniper
+  program" is gone (no Tech Center needed): UNIT_DEFS.sniper has `gen: 'sniper'` and no `upgrade` or `max`; rank.js GEN_TREE.allies
+  node `sniper` (rank 3, `unit`); genicons.js `sniper` (a scope's sight). Old saves (save.js revive): the research finished becomes the
+  choice, free; under way, refunded. The computer: no longer researches it; AI_GENERAL.allies buys it with its 7th point (after the
+  rank-5 powers, so their timing is unchanged). Applies to both modes (the owner gave no mode; the default was both). What follows
+  about the research, the cap of 5 and the computer researching it is history.
 - **Sniper** (`sniper` in UNIT_DEFS, Allies, Barracks, $700, 60 health, speed 30, sight 9; `upgrade: 'sniper'`, research "Sniper program"
   $1500, 60 s at the Tech Center). Owner: at most 5 on the map at a time: `max: 5` on the def, `unitCount` (world.js) counts alive ones,
   those aboard a transport and those queued; `startProduction` answers `'limit'` (ui.js: "No more than 5 Snipers at a time"). Weapon:
@@ -6212,8 +6219,8 @@ evaluated; AI use. The building keeps its id `route` (saves, replays, AI, art), 
 
 ## General Rank overhaul (2026-12-12, both modes; Rebel expansion)
 
-- Choices at every rank 1 to 5, 13 a side (the Allies 12 since 2026-12-18, when the owner removed the Scout Marksman: the Sniper is the
-  only Allied marksman unit; the Rebels 13 plus Vehicle Seizure in the wrecks test); still 7 points a battle (ranks 2-4 one
+- Choices at every rank 1 to 5, 13 a side (the Allies' rank-3 Scout Marksman became the Sniper on 2026-12-18: see the Sniper
+  section; the Rebels 13 plus Vehicle Seizure in the wrecks test); still 7 points a battle (ranks 2-4 one
   each, rank 5 three), so a general takes about half. Rebels: no power, aircraft or navy powers (ambush, salvage, mass infantry, mobility,
   reinforcements, improvised siege).
 - New node kinds: `fx` + `units` (doctrines, read by world.js researchFx through rank.js genFx: hp, sight, train, dmg, selfheal; hp applies
