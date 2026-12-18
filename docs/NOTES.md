@@ -1825,8 +1825,11 @@ frame-time maths everywhere, so it is not deterministic.
 
 ## Sniper (Allies) and Flamethrower (Soviets) (after 2026.11.23, not released, owner's picks for both modes; the server must match)
 
-- **Sniper** (`sniper` in UNIT_DEFS, Allies, Barracks, $700, 60 health, speed 30, sight 9; `upgrade: 'sniper'`, research "Sniper program"
-  $1500, 60 s at the Tech Center). Owner: at most 5 on the map at a time: `max: 5` on the def, `unitCount` (world.js) counts alive ones,
+- **Sniper** (`sniper` in UNIT_DEFS, Allies, Barracks, $700, 60 health, speed 30, sight 9). **Since 2026-12-18 (owner,
+  Phase 2.6, both modes; the server must match): a General Rank choice**, `gen: 'sniper'` (rank.js GEN_TREE.allies `sniper`, rank 3,
+  1 point, in place of the Scout Marksman, which left the Allied tree; its unit stays defined), unlocked by the existing `unit` node
+  mechanism (world.js `available`: `d.gen`). The Tech Center research "Sniper program" ($1500, 60 s at the Barracks, `req: tech`) is
+  gone; a save that had it gets the choice free, research under way is refunded (save.js revive). Owner: at most 5 on the map at a time: `max: 5` on the def, `unitCount` (world.js) counts alive ones,
   those aboard a transport and those queued; `startProduction` answers `'limit'` (ui.js: "No more than 5 Snipers at a time"). Weapon:
   one round of 125 `SN` (new warhead: infantry 1, light 0.1, heavy 0.03, buildings 0.03, no aircraft) every 3 s, range 230 (past the MG
   Team's 150 and the Rocket Soldier's 180), sound `sniper` (audio.js COMBO: the rifle pitched down over a light cannon thump; synthesised
@@ -1841,7 +1844,7 @@ frame-time maths everywhere, so it is not deterministic.
 - **Looks:** models.js `infModel`: Sniper with a boonie hat, painted face, a long rifle with a scope (aim pose to the shoulder); Flamethrower
   with a gas mask, two fuel tanks with red bands on a back frame, a fire wand with a pilot flame. Idle poses in art.js `IDLES`. Sprites,
   normals and ground key rebaked.
-- **Computer** (ai.js): researches the Sniper program like other upgrades; when it can, 12% of infantry picks (30% against infantry) are
+- **Computer** (ai.js): takes Sniper Program in AI_GENERAL after Composite Armor (its 5th point; it no longer researches it); when it can, 12% of infantry picks (30% against infantry) are
   Snipers (Allies, while under the cap) or Flamethrowers (Soviets).
 - Field Manual entries. `node tools/sim/sniper-flamer.js <repo>`: locks and factions, the cap (queue, alive, room after a loss), a
   rifleman one-shot at 215 px, 12 damage to a Heavy Tank in 9 s, blast rate about 0.3 over 60 deaths, burns both sides and not at 80 px,
@@ -7227,8 +7230,8 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
     so new imgs were blank until decoded; ui.js now keeps the decoded imgs across the rebuild.
   - **Radar static:** intentional. lookfx.js `lookRadar` plays a 1.1 s static burst when the radar comes online; review captures
     caught it because `setup()` adds the radar dome during loading. `loaded()` in pc-hud-review now waits for it.
-  - **Sniper:** an upgrade unit (`upgrade: 'sniper'`): hidden until the Tech Center research "Sniper program" finishes (researched
-    at the Barracks), then buildable, max 5. It is not a General Rank point. Verified: hidden, researching, available, queued, MAX,
+  - **Sniper:** at the time an upgrade unit (Tech Center research "Sniper program" at the Barracks); since Phase 2.6 a General Rank
+    choice (see "Sniper (Allies) and Flamethrower"). Verified: hidden, researching, available, queued, MAX,
     portrait in the card and group tile.
   - **Proofs for review (not imported):** allies/heli, soviets/hind (refined, models/heli_hd.py, hind_hd.py), soviets/ftur (recessed lit
     doorways, fuel tanks, soot), Allies power, barracks, factory, turret, pillbox (models/bldg25a.py), Soviets barracks, factory, sam,

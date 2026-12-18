@@ -1,4 +1,4 @@
-// The Allied Sniper and the Soviet Flamethrower. Sniper: locked until the Sniper program is researched (Allies only), at most
+// The Allied Sniper and the Soviet Flamethrower. Sniper: locked until the General Rank choice Sniper Program (rank 3, Allies only), at most
 // 5 alive or queued, one-shots a rifleman at long range, outranges rifles, barely hurts a tank. Flamethrower: needs a Tech
 // Center (Soviets only), no cap, burns infantry; killed, his tanks go up about 1 time in 3 and set nearby infantry (either
 // side) on fire. Headless. node tools/sim/sniper-flamer.js <repo>
@@ -18,13 +18,13 @@ const r = JSON.parse(run(`(() => {
   };
   const A = base(me), S = base(foe);
   updatePower(); me.credits = foe.credits = 50000;
-  r.sovietsCannotResearch = !canResearch(foe, 'sniper');
+  r.sovietsCannotResearch = !genNode(foe, 'sniper') && !UPGRADES.sniper;
   r.sovietNoFlamerBeforeTech = !available(foe, 'flamer');
   r.alliesNoFlamer = !available(me, 'flamer');
   A.place('tech'); S.place('tech'); updatePower();
   r.sniperLocked = startProduction(me, 'sniper') === 'Not available';
   r.flamerAvailable = available(foe, 'flamer');
-  startResearch(me, 'sniper'); step(61);
+  const g = genOf(me); r.needsRank = spendPoint(me, 'sniper') === 'Needs rank 3'; g.rank = 3; g.pts = 1; r.spent = spendPoint(me, 'sniper') === null && g.pts === 0;
   r.unlocked = available(me, 'sniper');
   const res = []; for (let i = 0; i < 6; i++) res.push(startProduction(me, 'sniper'));
   r.capQueue = res.slice(0, 5).every((x) => x === null) && res[5] === 'limit';
@@ -71,7 +71,7 @@ const r = JSON.parse(run(`(() => {
   return JSON.stringify(r);
 })()`));
 console.log(JSON.stringify(r));
-const ok = r.sovietsCannotResearch && r.sovietNoFlamerBeforeTech && r.alliesNoFlamer && r.sniperLocked && r.flamerAvailable && r.unlocked && r.capQueue && r.capAlive && r.roomAfterLoss
+const ok = r.needsRank && r.spent && r.sovietsCannotResearch && r.sovietNoFlamerBeforeTech && r.alliesNoFlamer && r.sniperLocked && r.flamerAvailable && r.unlocked && r.capQueue && r.capAlive && r.roomAfterLoss
   && r.oneShotAtRange && r.tankDamage < 150 && r.blastRate > 0.15 && r.blastRate < 0.55 && r.burnedBothSides && !r.farBurned && r.burnEnds !== false && r.flamerKills >= 2;
 console.log(ok ? 'PASS' : 'FAIL');
 process.exit(ok ? 0 : 1);

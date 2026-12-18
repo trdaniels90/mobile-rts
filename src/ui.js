@@ -3283,7 +3283,7 @@ function draw() {
       btn.type = 'button'; btn.className = 'cameo'; btn.dataset.type = type;
       const nm = pw || wl ? d.name : nameOf(type, team.faction);   // (a faction's own name: the Rebels' Vehicle Works)
       btn.title = pw ? nm : `${nm}: $${d.cost}`;
-      btn.innerHTML = `<img alt="" src="${(el === ui.tabGrid ? pcPic : cameoURL)(type, team.faction, team.variant)}"><span class="nm">${nm}</span><span class="cost">${pw ? '' : '$' + d.cost}</span><span class="clock"></span><span class="st"></span><span class="ct"></span>`;
+      btn.innerHTML = `<img alt="" decoding="sync" src="${(el === ui.tabGrid ? pcPic : cameoURL)(type, team.faction, team.variant)}"><span class="nm">${nm}</span><span class="cost">${pw ? '' : '$' + d.cost}</span><span class="clock"></span><span class="st"></span><span class="ct"></span>`;
       strip.appendChild(btn);
       cameoEls.set(type, { btn, clock: btn.querySelector('.clock'), st: btn.querySelector('.st'), ct: btn.querySelector('.ct') });
     }
@@ -4077,7 +4077,7 @@ function draw() {
     cmdEl = document.createElement('div'); cmdEl.id = 'cmdStrip'; cmdEl.hidden = true;
     // Three zones, left to right: the selection (who, then its types or the structure's production), the common orders (the
     // middle, the largest buttons), then stances and special abilities.
-    cmdEl.innerHTML = '<div class="cs-left"><div class="cs-who"><img class="cs-pic" alt=""><div class="cs-id"><b class="cs-name"></b><span class="cs-sub"></span><span class="cs-hp"><i></i><em></em></span></div></div>'
+    cmdEl.innerHTML = '<div class="cs-left"><div class="cs-who"><img class="cs-pic" decoding="sync" alt=""><div class="cs-id"><b class="cs-name"></b><span class="cs-sub"></span><span class="cs-hp"><i></i><em></em></span></div></div>'
       + '<div class="cs-mid"></div></div><div class="cs-cmds" role="group" aria-label="Orders"></div><div class="cs-right" role="group" aria-label="Stance and abilities"></div>';
     document.body.append(cmdEl);
     const tipOf = (b) => b.dataset.tip;
@@ -4129,10 +4129,16 @@ function draw() {
     // tiles, queue thumbnails: about 1.15:1, so 72% of the width shows) slide their crop to put the face at 42% across, left
     // of the count badge in their top-right corner
     pos(type, fac, use) { const e = HUD4 && this.get(type, fac, use); if (!e || !e.focus) return ''; const v = 0.72, x = Math.min(1, Math.max(0, (e.focus[0] - 0.42 * v) / (1 - v)));
-      return `${Math.round(x * 100)}% ${Math.round(e.focus[1] * 100)}%`; } };   // (v: a replaced picture's stamp, tools/portraits.js)
-  if (HUD4) fetch('portraits/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.items) { Portraits.map = j.items; cameoSig.T = ''; cmdSig = ''; } }).catch(() => {});
-  const pcPic = (type, fac, v, use) => (HUD4 && Portraits.url(type, fac, use)) || tabCameoURL(type, fac, v, HUD4);
-  const pcImg = (type, fac, v, use) => { const o = Portraits.pos(type, fac, use); return `<img src="${pcPic(type, fac, v, use)}"${o ? ` style="object-position:${o}"` : ''} alt="">`; };
+      return `${Math.round(x * 100)}% ${Math.round(e.focus[1] * 100)}%`; },   // (v: a replaced picture's stamp, tools/portraits.js)
+    // Phase 2.6 (the blank group tiles): a side's portraits are fetched and decoded once, as soon as its faction is first shown
+    // (battle start, a faction change), and kept, so a tile, queue picture or card made later never waits on the network or a decode.
+    // The <img>s the HUD makes also say decoding="sync": a picture is painted with the tile it is in, never a frame after it.
+    warm: new Set(), held: [],
+    warmUp(fac) { if (!this.map || !fac || this.warm.has(fac)) return; this.warm.add(fac);
+      for (const k of Object.keys(this.map)) if (k.startsWith(fac + '/') || k.startsWith('any/')) { const e = this.map[k], im = new Image(); im.decoding = 'async'; im.src = 'portraits/' + e.file + (e.v ? '?v=' + e.v : ''); if (im.decode) im.decode().catch(() => {}); this.held.push(im); } } };
+  if (HUD4) fetch('portraits/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.items) { Portraits.map = j.items; if (typeof G !== 'undefined' && G && G.teams && G.teams[G.me]) Portraits.warmUp(G.teams[G.me].faction); cameoSig.T = ''; cmdSig = ''; } }).catch(() => {});
+  const pcPic = (type, fac, v, use) => { if (HUD4 && Portraits.map) Portraits.warmUp(fac); return (HUD4 && Portraits.url(type, fac, use)) || tabCameoURL(type, fac, v, HUD4); };
+  const pcImg = (type, fac, v, use) => { const o = Portraits.pos(type, fac, use); return `<img src="${pcPic(type, fac, v, use)}"${o ? ` style="object-position:${o}"` : ''} decoding="sync" alt="">`; };
   // Crew rank titles (round 4, presentation only): each veterancy level (VET: Recruit, Veteran, Veteran II, Veteran III, Elite)
   // shown as a rank, by faction and by who serves: infantry, a vehicle or ship's crew (its commander's rank), aircraft pilots.
   // Thresholds, bonuses and kill credit are VET's, unchanged.

@@ -42,12 +42,13 @@ const GEN_TREE = {
   allies: [
     { id: 'observers', rank: 1, name: 'Forward Observers', observers: true, desc: 'The Spy Plane (free with the Airfield) uncovers a wider area (radius 16 instead of 10) and the last stretch of its route.' },
     { id: 'lightarmor', rank: 1, name: 'Light Armor Training', vet: ['ltank'], desc: 'New Light Tanks leave the factory as Veterans (rank 1).' },
-    { id: 'drills', rank: 1, name: 'Combat Drills', fx: { hp: 0.1 }, units: ['rifle', 'hmg', 'rocket', 'sniper', 'marksman'], desc: 'Riflemen, Machine Gunners, Rocket Soldiers, Snipers and Marksmen get 10% more health. Existing and future soldiers.' },
+    { id: 'drills', rank: 1, name: 'Combat Drills', fx: { hp: 0.1 }, units: ['rifle', 'hmg', 'rocket', 'sniper', 'marksman'], desc: 'Riflemen, Machine Gunners, Rocket Soldiers and Snipers get 10% more health. Existing and future soldiers.' },
     { id: 'rangefind', rank: 2, name: 'Laser Rangefinders', fx: { sight: 1 }, units: ['ltank', 'mtank', 'tdest', 'arty', 'ranger'], desc: 'Rangers, tanks, Tank Destroyers and Artillery see 1 cell further.' },
     { id: 'logistics', rank: 2, name: 'Rapid Logistics', fx: { train: 0.15 }, units: ['ranger', 'ltank', 'mtank', 'tdest', 'arty', 'apc'], desc: 'Vehicles roll out of the War Factory 15% faster.' },
     { id: 'para', rank: 3, tiers: 2, base: 1, name: 'Improved Drop', power: 'para', get desc() { return paraNodeDesc(); } },
     { id: 'airstrike', rank: 3, tiers: 3, name: 'Air Strike', power: 'cas', desc: 'Ground-attack planes from the Airfield hit enemy vehicles. Tier I 1, II 2, III 3 planes.' },
-    { id: 'marksman', rank: 3, name: 'Scout Marksman', unit: 'marksman', desc: 'Train the Scout Marksman at the Barracks: a scoped rifle that sees far.' },
+    // (2026-12-18, owner: the Sniper is a General Rank choice, in place of the Scout Marksman, which left the Allied tree; its unit stays defined.)
+    { id: 'sniper', rank: 3, name: 'Sniper Program', unit: 'sniper', desc: 'Train the Sniper at the Barracks ($700): a long scoped rifle that kills most soldiers with one shot from further than any other infantry can reach. Useless against vehicles and buildings. No more than 5 at a time.' },
     { id: 'composite', rank: 4, name: 'Composite Armor', fx: { hp: 0.12 }, units: ['mtank', 'tdest'], desc: 'Medium Tanks and Tank Destroyers get 12% more health. Existing and future; damage already taken stays.' },
     { id: 'aces', rank: 4, name: 'Ace Pilots', vet: ['heli', 'comanche', 'jet'], desc: 'New helicopters and Strike Jets leave the pad as Veterans (rank 1).' },
     { id: 'fieldcrews', rank: 4, name: 'Mobile Repair Crews', fx: { selfheal: 0.006 }, units: ['ranger', 'ltank', 'mtank', 'tdest', 'arty', 'apc'], desc: 'Vehicles mend 0.6% of their health a second after 8 s without firing or being hit.' },

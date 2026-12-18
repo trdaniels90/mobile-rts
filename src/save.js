@@ -266,6 +266,13 @@ const SaveGame = (() => {
     if (!g.scenario) g.scenario = { wrecks: g.hulks.length > 0 };   // (a save from before the test-scenario gate: wrecks on the map mean that scenario)
     g.pace = typeof genPaceSet === 'function' ? genPaceSet(g.pace || 'control') : g.pace;   // (rank.js pacing: a save from before it is control)
     if (typeof genDropSet === 'function') g.drop = genDropSet(g.drop || '32');   // (rank.js drop rule: a save from before it is 32)
+    // The Sniper (2026-12-18): a General Rank choice now, no longer the Tech Center research "Sniper program". A save that had researched
+    // it (or had it under way) gets the choice without spending a point, and research under way is refunded (world.js labsOf no longer knows it).
+    for (const t of g.teams) {
+      if (t.upgrades && t.upgrades.sniper) { delete t.upgrades.sniper; if (t.gen) t.gen.spent.sniper = 1; else t.gen = { xp: 0, rank: 1, pts: 1, spent: { sniper: 1 }, pk: 0, pv: 0, sg: 0, sp: 0, sw: [], log: [] }; }
+      for (const [k, r] of Object.entries(t.labs || {})) if (r && r.id === 'sniper') { t.credits += r.spent || 0; delete t.labs[k]; }
+      if (t.research && t.research.id === 'sniper') { t.credits += t.research.spent || 0; t.research = null; }
+    }
     g.seen = g.fog[g.me]; g.selection = []; g.place = null; g.paused = false; g.inFx = false; g.shroudDirty = true;
     return g;
   }

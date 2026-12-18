@@ -11,9 +11,11 @@
   },
   "allies/heli": {
    "file": "allies/heli.webp",
-   "w": 254,
-   "h": 136,
-   "src": "concept-crop"
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "e0d94b88",
+   "master": "art/portraits/studio/allies-heli.png"
   },
   "allies/mtank": {
    "file": "allies/mtank.webp",
@@ -27,12 +29,13 @@
    "w": 640,
    "h": 400,
    "src": "final",
-   "v": "0d49b826",
+   "v": "9b0b4edf",
+   "grade": "c12",
+   "master": "art/portraits/infantry/allies-rifle.png",
    "focus": [
     0.35,
     0.3
-   ],
-   "master": "art/portraits/infantry/allies-rifle.png"
+   ]
   },
   "rebels/factory": {
    "file": "rebels/factory.webp",
@@ -99,9 +102,11 @@
   },
   "soviets/hind": {
    "file": "soviets/hind.webp",
-   "w": 258,
-   "h": 124,
-   "src": "concept-crop"
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "d1ea8f1e",
+   "master": "art/portraits/studio/soviets-hind.png"
   },
   "soviets/msam": {
    "file": "soviets/msam.webp",
@@ -165,31 +170,35 @@
    "w": 640,
    "h": 400,
    "src": "final",
-   "v": "c7342b08",
+   "v": "59d17853",
+   "grade": "c12",
+   "master": "art/portraits/infantry/allies-rocket.png",
    "focus": [
     0.35,
     0.26
-   ],
-   "master": "art/portraits/infantry/allies-rocket.png"
+   ]
   },
   "allies/engineer": {
    "file": "allies/engineer.webp",
    "w": 640,
    "h": 400,
    "src": "final",
-   "v": "a721977d",
+   "v": "f648391c",
+   "grade": "c12",
+   "master": "art/portraits/infantry/allies-engineer.png",
    "focus": [
     0.56,
     0.18
-   ],
-   "master": "art/portraits/infantry/allies-engineer.png"
+   ]
   },
   "allies/hmg": {
    "file": "allies/hmg.webp",
    "w": 640,
    "h": 400,
    "src": "final",
-   "v": "85a4004f",
+   "v": "833d9d97",
+   "grade": "c12",
+   "master": "art/portraits/infantry/allies-hmg.png",
    "crop": [
     0.6,
     0.4,
@@ -198,188 +207,202 @@
    "focus": [
     0.62,
     0.23
-   ],
-   "master": "art/portraits/infantry/allies-hmg.png"
+   ]
   },
   "allies/sniper": {
    "file": "allies/sniper.webp",
    "w": 640,
    "h": 400,
    "src": "final",
-   "v": "88ef5b3d",
+   "v": "6baf4af5",
+   "grade": "c12",
+   "master": "art/portraits/infantry/allies-sniper.png",
    "focus": [
     0.22,
     0.36
-   ],
-   "master": "art/portraits/infantry/allies-sniper.png"
+   ]
   },
   "allies/spec": {
    "file": "allies/spec.webp",
    "w": 640,
    "h": 400,
    "src": "final",
-   "v": "90733553",
+   "v": "5b1d93b7",
+   "grade": "c12",
+   "master": "art/portraits/infantry/allies-spec.png",
    "focus": [
     0.3,
     0.2
-   ],
-   "master": "art/portraits/infantry/allies-spec.png"
+   ]
   },
   "soviets/rifle": {
    "file": "soviets/rifle.webp",
    "w": 640,
    "h": 400,
    "src": "final",
-   "v": "336e6b7c",
+   "v": "bf9357bb",
+   "grade": "c12",
+   "master": "art/portraits/infantry/soviets-rifle.png",
    "focus": [
     0.36,
     0.24
-   ],
-   "master": "art/portraits/infantry/soviets-rifle.png"
+   ]
   },
   "soviets/rocket": {
    "file": "soviets/rocket.webp",
    "w": 640,
    "h": 400,
    "src": "final",
-   "v": "53da02da",
+   "v": "bbe88c97",
+   "grade": "c12",
+   "master": "art/portraits/infantry/soviets-rocket.png",
    "focus": [
     0.47,
     0.24
-   ],
-   "master": "art/portraits/infantry/soviets-rocket.png"
+   ]
   },
   "soviets/engineer": {
    "file": "soviets/engineer.webp",
    "w": 640,
    "h": 400,
    "src": "final",
-   "v": "babae1f5",
+   "v": "a0f339c2",
+   "grade": "c12",
+   "master": "art/portraits/infantry/soviets-engineer.png",
    "focus": [
     0.45,
     0.24
-   ],
-   "master": "art/portraits/infantry/soviets-engineer.png"
+   ]
   },
   "soviets/hmg": {
    "file": "soviets/hmg.webp",
    "w": 640,
    "h": 400,
    "src": "final",
-   "v": "07305f74",
+   "v": "62b49462",
+   "grade": "c12",
+   "master": "art/portraits/infantry/soviets-hmg.png",
    "focus": [
     0.55,
     0.26
-   ],
-   "master": "art/portraits/infantry/soviets-hmg.png"
+   ]
   },
   "soviets/flamer": {
    "file": "soviets/flamer.webp",
    "w": 640,
    "h": 400,
    "src": "final",
-   "v": "8bb68258",
+   "v": "0b83375c",
+   "grade": "c12",
+   "master": "art/portraits/infantry/soviets-flamer.png",
    "focus": [
     0.46,
     0.26
-   ],
-   "master": "art/portraits/infantry/soviets-flamer.png"
+   ]
   },
   "soviets/grenadier": {
    "file": "soviets/grenadier.webp",
    "w": 640,
    "h": 400,
    "src": "final",
-   "v": "46bdd69c",
+   "v": "10b99011",
+   "grade": "c12",
+   "master": "art/portraits/infantry/soviets-grenadier.png",
    "focus": [
     0.34,
     0.26
-   ],
-   "master": "art/portraits/infantry/soviets-grenadier.png"
+   ]
   },
   "soviets/sigop": {
    "file": "soviets/sigop.webp",
    "w": 640,
    "h": 400,
    "src": "final",
-   "v": "2f28c65f",
+   "v": "8cec4b12",
+   "grade": "c12",
+   "master": "art/portraits/infantry/soviets-sigop.png",
    "focus": [
     0.59,
     0.32
-   ],
-   "master": "art/portraits/infantry/soviets-sigop.png"
+   ]
   },
   "soviets/spec": {
    "file": "soviets/spec.webp",
    "w": 640,
    "h": 400,
    "src": "final",
-   "v": "5aee7974",
+   "v": "cd59bbdb",
+   "grade": "c12",
+   "master": "art/portraits/infantry/soviets-spec.png",
    "focus": [
     0.32,
     0.32
-   ],
-   "master": "art/portraits/infantry/soviets-spec.png"
+   ]
   },
   "rebels/militia": {
    "file": "rebels/militia.webp",
    "w": 640,
    "h": 400,
    "src": "final",
-   "v": "9820ba37",
+   "v": "10e28621",
+   "grade": "c12",
+   "master": "art/portraits/infantry/rebels-militia.png",
    "focus": [
     0.44,
     0.24
-   ],
-   "master": "art/portraits/infantry/rebels-militia.png"
+   ]
   },
   "rebels/rcrew": {
    "file": "rebels/rcrew.webp",
    "w": 640,
    "h": 400,
    "src": "final",
-   "v": "d826aa3c",
+   "v": "61d0041b",
+   "grade": "c12",
+   "master": "art/portraits/infantry/rebels-rcrew.png",
    "focus": [
     0.36,
     0.2
-   ],
-   "master": "art/portraits/infantry/rebels-rcrew.png"
+   ]
   },
   "rebels/engineer": {
    "file": "rebels/engineer.webp",
    "w": 640,
    "h": 400,
    "src": "final",
-   "v": "e8e257fd",
+   "v": "aead949e",
+   "grade": "c12",
+   "master": "art/portraits/infantry/rebels-engineer.png",
    "focus": [
     0.5,
     0.2
-   ],
-   "master": "art/portraits/infantry/rebels-engineer.png"
+   ]
   },
   "rebels/salvager": {
    "file": "rebels/salvager.webp",
    "w": 640,
    "h": 400,
    "src": "final",
-   "v": "d7d4b57e",
+   "v": "ad857ac6",
+   "grade": "c12",
+   "master": "art/portraits/infantry/rebels-salvager.png",
    "focus": [
     0.41,
     0.3
-   ],
-   "master": "art/portraits/infantry/rebels-salvager.png"
+   ]
   },
   "rebels/mob": {
    "file": "rebels/mob.webp",
    "w": 640,
    "h": 400,
    "src": "final",
-   "v": "f80fa5b9",
+   "v": "10806230",
+   "grade": "c12",
+   "master": "art/portraits/infantry/rebels-mob.png",
    "focus": [
     0.38,
     0.32
-   ],
-   "master": "art/portraits/infantry/rebels-mob.png"
+   ]
   },
   "rebels/skirm": {
    "file": "rebels/skirm.webp",
@@ -474,7 +497,8 @@
    "w": 320,
    "h": 274,
    "src": "final",
-   "v": "31fd29ff",
+   "v": "1b2c87dc",
+   "grade": "c12",
    "crop": [
     0.45,
     0.4,
@@ -486,7 +510,8 @@
    "w": 320,
    "h": 274,
    "src": "final",
-   "v": "6d0b9f9f",
+   "v": "03bd6b91",
+   "grade": "c12",
    "crop": [
     0.46,
     0.42,
@@ -498,7 +523,8 @@
    "w": 320,
    "h": 274,
    "src": "final",
-   "v": "15f6a11d",
+   "v": "b3993301",
+   "grade": "c12",
    "crop": [
     0.55,
     0.33,
@@ -510,7 +536,8 @@
    "w": 320,
    "h": 274,
    "src": "final",
-   "v": "59a2ddb5",
+   "v": "102d269b",
+   "grade": "c12",
    "crop": [
     0.64,
     0.34,
@@ -522,7 +549,8 @@
    "w": 320,
    "h": 274,
    "src": "final",
-   "v": "9fdaefd7",
+   "v": "8fbc655a",
+   "grade": "c12",
    "crop": [
     0.38,
     0.42,
@@ -534,7 +562,8 @@
    "w": 320,
    "h": 274,
    "src": "final",
-   "v": "b4fa8e23",
+   "v": "109b6530",
+   "grade": "c12",
    "crop": [
     0.4,
     0.4,
@@ -546,7 +575,8 @@
    "w": 320,
    "h": 274,
    "src": "final",
-   "v": "dcd4a32a",
+   "v": "f274f556",
+   "grade": "c12",
    "crop": [
     0.45,
     0.42,
@@ -558,7 +588,8 @@
    "w": 320,
    "h": 274,
    "src": "final",
-   "v": "0a4c8d24",
+   "v": "1c607d49",
+   "grade": "c12",
    "crop": [
     0.48,
     0.45,
@@ -570,7 +601,8 @@
    "w": 320,
    "h": 274,
    "src": "final",
-   "v": "65fafeb0",
+   "v": "b8db3a42",
+   "grade": "c12",
    "crop": [
     0.45,
     0.42,
@@ -582,7 +614,8 @@
    "w": 320,
    "h": 274,
    "src": "final",
-   "v": "6d864d1f",
+   "v": "521049ee",
+   "grade": "c12",
    "crop": [
     0.52,
     0.45,
@@ -594,7 +627,8 @@
    "w": 320,
    "h": 274,
    "src": "final",
-   "v": "1d4c850c",
+   "v": "e37cff56",
+   "grade": "c12",
    "crop": [
     0.47,
     0.41,
@@ -606,7 +640,8 @@
    "w": 320,
    "h": 274,
    "src": "final",
-   "v": "5c5e93cb",
+   "v": "312a0ab3",
+   "grade": "c12",
    "crop": [
     0.38,
     0.4,
@@ -618,7 +653,8 @@
    "w": 320,
    "h": 274,
    "src": "final",
-   "v": "7e87b554",
+   "v": "b0dd9b62",
+   "grade": "c12",
    "crop": [
     0.5,
     0.45,
@@ -630,7 +666,8 @@
    "w": 320,
    "h": 274,
    "src": "final",
-   "v": "c27aff81",
+   "v": "cdcd4c9b",
+   "grade": "c12",
    "crop": [
     0.45,
     0.45,
@@ -642,7 +679,8 @@
    "w": 320,
    "h": 274,
    "src": "final",
-   "v": "9db1aa82",
+   "v": "d37d49ac",
+   "grade": "c12",
    "crop": [
     0.47,
     0.45,
@@ -654,7 +692,8 @@
    "w": 320,
    "h": 274,
    "src": "final",
-   "v": "3411c758",
+   "v": "ed52a426",
+   "grade": "c12",
    "crop": [
     0.45,
     0.42,
@@ -666,7 +705,8 @@
    "w": 320,
    "h": 274,
    "src": "final",
-   "v": "b60441d8",
+   "v": "9d7ac253",
+   "grade": "c12",
    "crop": [
     0.45,
     0.42,
@@ -678,7 +718,8 @@
    "w": 320,
    "h": 274,
    "src": "final",
-   "v": "6d152be6",
+   "v": "a2c48238",
+   "grade": "c12",
    "crop": [
     0.52,
     0.4,
@@ -690,7 +731,8 @@
    "w": 320,
    "h": 274,
    "src": "final",
-   "v": "4fecdf84",
+   "v": "bc98e331",
+   "grade": "c12",
    "crop": [
     0.38,
     0.4,
@@ -704,6 +746,94 @@
    "src": "final",
    "v": "f98b062f",
    "master": "art/portraits/studio/soviets-power.png"
+  },
+  "soviets/ftur": {
+   "file": "soviets/ftur.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "9f0f5c03",
+   "master": "art/portraits/studio/soviets-ftur.png"
+  },
+  "allies/power": {
+   "file": "allies/power.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "41a094a5",
+   "master": "art/portraits/studio/allies-power.png"
+  },
+  "allies/barracks": {
+   "file": "allies/barracks.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "64614a42",
+   "master": "art/portraits/studio/allies-barracks.png"
+  },
+  "allies/factory": {
+   "file": "allies/factory.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "ba67328b",
+   "master": "art/portraits/studio/allies-factory.png"
+  },
+  "allies/turret": {
+   "file": "allies/turret.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "0b8f49ab",
+   "master": "art/portraits/studio/allies-turret.png"
+  },
+  "soviets/barracks": {
+   "file": "soviets/barracks.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "2ed0a8de",
+   "master": "art/portraits/studio/soviets-barracks.png"
+  },
+  "soviets/factory": {
+   "file": "soviets/factory.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "b088da73",
+   "master": "art/portraits/studio/soviets-factory.png"
+  },
+  "soviets/sam": {
+   "file": "soviets/sam.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "b9638269",
+   "master": "art/portraits/studio/soviets-sam.png"
+  },
+  "soviets/ttank": {
+   "file": "soviets/ttank.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "226510a8",
+   "master": "art/portraits/studio/soviets-ttank.png"
+  },
+  "rebels/barracks": {
+   "file": "rebels/barracks.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "ee0a9170",
+   "master": "art/portraits/studio/rebels-barracks.png"
+  },
+  "rebels/refinery": {
+   "file": "rebels/refinery.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "c326699d",
+   "master": "art/portraits/studio/rebels-refinery.png"
   }
  },
  "removed": {
