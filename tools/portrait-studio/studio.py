@@ -21,6 +21,7 @@ subject, outdir = args[0], os.path.abspath(args[1])
 opt = lambda k, d: type(d)(args[args.index(k) + 1]) if k in args else d
 SAMPLES, SRC, REPO = opt('--samples', 48), opt('--src', ''), os.path.abspath(opt('--repo', '.'))
 W, H = 1600, 1000
+if '--draft' in args: W, H, SAMPLES = 800, 500, min(SAMPLES, 16)   # (quick looks while working; masters are never drafts)
 BACK = {'soviets': ((0x2a, 0x25, 0x22), (0x0d, 0x0b, 0x0a), (0x5a, 0x40, 0x34)),     # centre, edge, haze tint
         'allies': ((0x1e, 0x28, 0x36), (0x0a, 0x0e, 0x14), (0x3a, 0x52, 0x70)),
         'rebels': ((0x3a, 0x35, 0x26), (0x12, 0x11, 0x0c), (0x6a, 0x5e, 0x40))}
@@ -31,19 +32,30 @@ PAL = {'allies': {'main': '#5b7fb0', 'light': '#97b4da', 'dark': '#36547c', 'dee
 # subject's share of the picture's width and height; face: the model's facing in radians). Buildings are seen from the
 # game's own direction (az -45, face 0: the side the battlefield shows), lower than the game's 33 degrees.
 V = dict(az=36, el=14, fill=(0.78, 0.68), face=0.0)
+B_ = dict(az=-45, el=24, fill=(0.86, 0.82), face=0.0, bldg=True)
+# trim: frame the body, not thin parts that stand above it (whip antennas, masts): the highest slices of the subject
+# narrower than this share of its widest are left out of the fit (they may run out of the top of the picture).
 SUBJECTS = {
+    # Phase 2.1, kept as they are (owner, Phase 2.2)
     'soviets/htank':   dict(V, rh='htank_hd'),
     'soviets/mammoth': dict(V, rh='mammoth_hd', fill=(0.8, 0.7)),
-    'allies/ranger':   dict(V, rh='ranger_hd', az=34, fill=(0.74, 0.7)),
     'allies/mtank':    dict(V, rh='mtank'),
     'soviets/harv':    dict(V, rh='harv_sov_hd', az=38),
     'allies/apc':      dict(V, rh='apc_hd'),
-    'soviets/ccar':    dict(V, rh='btr_hd', comms=True, az=34),           # design proof: BTR chassis, unarmed comms superstructure
-    'soviets/power':   dict(blend=['tools/blender/saved/refinery/power_soviets.blend'], az=-45, el=24, fill=(0.8, 0.76), face=0.0, bldg=True, hide=('steam',)),   # (the voxel steam puffs read as white blocks)
-    'rebels/factory':  dict(blend=['tools/blender/rebels/vehicleworks.blend'], az=-45, el=24, fill=(0.8, 0.76), face=0.0, bldg=True),
-    'rebels/skirm':    dict(V, blend=['tools/blender/rebels/skirmisher_hull.blend', ('tools/blender/rebels/skirmisher_gun.blend', (-6, 0, 4), 2.4)], az=48, el=24),   # (the gun turned across the view so the barrel shows)   # (higher: the gun on the open bed shows over the cab)
+    # Phase 2.2
+    'allies/ranger':   dict(V, rh='ranger_hd', az=34, fill=(0.8, 0.72), trim=0.12),   # larger: the antenna no longer sets the size
+    'allies/ltank':    dict(V, rh='ltank_hd', trim=0.12),
+    'allies/harv':     dict(V, rh='harv_hd', az=38, trim=0.12),
+    'soviets/btr':     dict(V, rh='btr_hd', trim=0.12),
+    'soviets/ccar':    dict(V, rh='btr_hd', ccar=2, az=36, el=16, fill=(0.86, 0.7), trim=0.12, fitz=12.6),   # design proof, revision 2 (unarmed)
+    'soviets/ccar1':   dict(V, rh='btr_hd', ccar=1, az=34),                     # (the Phase 2.1 proof, for comparison)
+    'rebels/skirm':    dict(V, model='skirm_hd', az=46, el=20, tface=-2.8, fill=(0.8, 0.7), trim=0.12),   # the portrait model; gun turned across the view
+    'soviets/power':   dict(B_, blend=['tools/blender/saved/refinery/power_soviets.blend'], hide=('steam',), detail='power'),   # (the voxel steam puffs read as white blocks)
+    'rebels/factory':  dict(B_, blend=['tools/blender/rebels/vehicleworks.blend'], detail='factory'),
+    'rebels/skirm1':   dict(V, blend=['tools/blender/rebels/skirmisher_hull.blend', ('tools/blender/rebels/skirmisher_gun.blend', (-6, 0, 4), 2.4)], az=48, el=24),   # (the Phase 2.1 voxel-source render)
 }
 C = SUBJECTS[subject]; faction, utype = subject.split('/')
+if 'model' in C: C['rh'] = C['model']
 os.makedirs(outdir, exist_ok=True); tmp = os.path.join(outdir, '_studio_tmp_' + utype); os.makedirs(tmp, exist_ok=True)
 
 import bpy
@@ -52,34 +64,21 @@ from bpy_extras.object_utils import world_to_camera_view
 from PIL import Image, ImageFilter, ImageEnhance, ImageChops
 
 # ---- 1. The subject ----------------------------------------------------------------------------------------------------
+MODELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'models')
 if 'rh' in C:
-    model = os.path.join(SRC, C['rh'] + '.py')
-    sys.argv = [model, tmp, 'studio-build-only']; sys.path.insert(0, SRC)
+    # an approved HD vehicle script from the RA2 branch, or one of the studio's own portrait models (models/), both on the
+    # shared module rh_vehicle.py, run in a mode that builds the model and renders nothing
+    model = os.path.join(MODELS, C['model'] + '.py') if 'model' in C else os.path.join(SRC, C['rh'] + '.py')
+    os.environ['RH_SRC'] = SRC
+    sys.argv = [model, tmp, 'studio-build-only']; sys.path.insert(0, SRC); sys.path.insert(0, MODELS)
     runpy.run_path(model, run_name='__main__')
     import rh_vehicle as RH
-    RH.pose(C['face'])
+    RH.pose(C['face'], C['face'] + C['tface'] if 'tface' in C else None)
     subject_objs = [o for objs in RH.PARTS.values() for o in objs]
     for o in subject_objs: o.hide_render = False; o.visible_camera = True
-    if C.get('comms'):   # the Command Carrier proof: the btr's gun mount off, a communications superstructure on its roof
-        for k in [k for k in RH.PARTS if k != 'hull']:
-            for o in RH.PARTS[k]: o.hide_render = True
-        subject_objs = list(RH.PARTS['hull'])
-        P = RH.Part('comms'); A, GM, TEAM, BLK, GL, RIM = 0, 1, 2, 7, 8, 9
-        R0 = 30.0                                                              # btr_hd's main roof (design units)
-        P.box((-8, 0, R0 + 5), (40, 30, 10), A)                                # armoured radio cabin on the troop deck
-        P.hull([(14, -13, R0), (14, 13, R0), (20, -10, R0), (20, 10, R0), (14, -13, R0 + 8), (14, 13, R0 + 8)], A)   # sloped cabin front
-        P.box((-8, 0, R0 + 10.6), (36, 26, 1.2), GM)                           # roof plate
-        P.box((-8, 15.2, R0 + 5), (34, 0.8, 3), TEAM); P.box((-8, -15.2, R0 + 5), (34, 0.8, 3), TEAM)   # red bands round the cabin
-        for y in (-9, 9): P.box((15.5, y, R0 + 6), (0.6, 5, 2.4), GL)        # vision blocks
-        P.cyl((-22, 0, R0 + 13.5), 2.2, 30, GM, axis='X')                      # telescopic mast, stowed along the roof
-        P.box((-36, 0, R0 + 13.5), (4, 6, 5), GM); P.box((-6, 0, R0 + 12.2), (3, 5, 2.4), GM)   # mast cradle and pivot
-        P.cyl((-26, 0, R0 + 15.5), 7.5, 1.4, RIM, axis='Z', seg=40)          # folded dish on top of the mast's base
-        P.cyl((-26, 0, R0 + 16.6), 1.2, 3.5, GM, axis='Z')
-        for x, y in ((6, 12), (6, -12), (-22, 12)): P.cyl((x, y, R0 + 24), 0.45, 26, GM, axis='Z', seg=8)   # whip antennas
-        P.box((-40, 0, R0 - 2), (10, 26, 8), A)                                # generator box at the rear
-        for y in (-7, 0, 7): P.box((-45.2, y, R0 - 2), (0.6, 5, 5), BLK)      # its vents
-        P.cyl((-14, 17.5, R0 + 3), 3, 4, GM, axis='Y'); P.cyl((-2, 17.5, R0 + 3), 3, 4, GM, axis='Y')   # cable reels
-        comms = P.finish(bevel=0.5); comms.parent = RH.hroot; subject_objs.append(comms)
+    if C.get('ccar'):   # the Command Carrier design proof: the btr unarmed, a command superstructure (models/ccar.py)
+        import ccar
+        subject_objs = list(RH.PARTS['hull']) + ccar.build(RH, C['ccar'])
     bgnode = RH.bg; catcher = RH.catcher
     for o in list(bpy.context.scene.objects):
         if o.type in ('LIGHT', 'CAMERA'): o.hide_render = True
@@ -126,6 +125,15 @@ else:
         bump = N.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.05 if kind in ('metal',) else 0.25; bump.inputs['Distance'].default_value = 0.05
         L.new(nf.outputs['Fac'], bump.inputs['Height']); L.new(bv.outputs['Normal'], bump.inputs['Normal']); L.new(bump.outputs['Normal'], bsdf.inputs['Normal'])
         return m
+    sys.path.insert(0, MODELS); import buildings
+    def bldg_mat(src, name):   # structures: the weathered finish (models/buildings.py), team colours remapped
+        c = tuple(src.diffuse_color[:3]); h = '#%02x%02x%02x' % tuple(round(v * 255) for v in c)
+        is_team = h in team; c = hexrgb(team[h]) if is_team else tuple(v ** 2.2 for v in c)
+        n = name.split('.')[0].lower(); kind = buildings.kind_of(n)
+        if is_team and kind in ('wall', 'metal'): kind = 'paint'
+        rib = 'X' if (n == 'roof' and faction == 'soviets') or (faction == 'rebels' and n in ('hall', 'gable')) else None
+        age = dict(k_age=1.9, soot=(26.0, 39.5)) if n == 'shell' else {}
+        return buildings.make_mat(c, name, kind, is_team=is_team, corrugate=rib, **age)
     for item in C['blend']:
         path, at, turn = (tuple(item) + (0.0,))[:3] if isinstance(item, tuple) else (item, (0, 0, 0), 0.0)
         with bpy.data.libraries.load(os.path.join(REPO, path), link=False) as (src, dst): dst.objects = src.objects
@@ -133,9 +141,11 @@ else:
         for o in dst.objects:
             if o is None or o.type != 'MESH' or o.name.split('.')[0] in C.get('hide', ()): continue
             sc.collection.objects.link(o); o.parent = piv
-            o.data.materials[0] = studio_mat(o.data.materials[0], o.name) if o.data.materials else None
+            o.data.materials[0] = (bldg_mat if C.get('bldg') else studio_mat)(o.data.materials[0], o.name) if o.data.materials else None
             b = o.modifiers.new('bevel', 'BEVEL'); b.width = 0.12; b.segments = 2; b.limit_method = 'ANGLE'; b.use_clamp_overlap = True
             subject_objs.append(o)
+    if C.get('detail'):
+        bpy.context.view_layer.update(); subject_objs += buildings.DETAIL[C['detail']](root, subject_objs)
     bpy.ops.mesh.primitive_plane_add(size=2000); catcher = bpy.context.active_object; catcher.is_shadow_catcher = True
 sc = bpy.context.scene
 bpy.context.view_layer.update()
@@ -146,8 +156,20 @@ for o in subject_objs:
     if o.type != 'MESH' or o.hide_render: continue
     dg = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); me = dg.to_mesh()
     mw = o.matrix_world; pts += [mw @ v.co for v in me.vertices]; dg.to_mesh_clear()
-lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
-hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+if C.get('trim'):   # leave thin parts standing above the body (antennas, masts) out of the fit
+    zs = sorted(p.z for p in pts); z0, z1 = zs[0], zs[-1]; nb = 60; span = [None] * nb
+    for p in pts:
+        i = min(nb - 1, int((p.z - z0) / (z1 - z0 + 1e-9) * nb)); b = span[i]
+        span[i] = (min(b[0], p.x), max(b[1], p.x), min(b[2], p.y), max(b[3], p.y)) if b else (p.x, p.x, p.y, p.y)
+    wid = [max(b[1] - b[0], b[3] - b[2]) if b else 0 for b in span]; top = nb
+    while top > 1 and wid[top - 1] < C['trim'] * max(wid): top -= 1
+    zcut = z0 + (z1 - z0) * top / nb
+    if C.get('fitz'): zcut = min(zcut, C['fitz'])   # (or a set height: the body, with a dish or mast above it free to rise into the margin)
+    fitpts = [p for p in pts if p.z <= zcut]
+    print('trim: fit up to z', round(zcut, 2), 'of', round(z1, 2))
+else: fitpts = pts
+lo = Vector((min(p.x for p in fitpts), min(p.y for p in fitpts), min(p.z for p in fitpts)))
+hi = Vector((max(p.x for p in fitpts), max(p.y for p in fitpts), max(p.z for p in fitpts)))
 mid = (lo + hi) / 2
 cam_d = bpy.data.cameras.new('studio'); cam_d.lens = 70; cam_d.sensor_width = 36; cam_d.clip_start = 0.1; cam_d.clip_end = 1e5
 cam = bpy.data.objects.new('studio', cam_d); sc.collection.objects.link(cam); sc.camera = cam
@@ -158,7 +180,7 @@ def q(vals, a): v = sorted(vals); return v[min(len(v) - 1, int(a * len(v)))]
 def place(dist):
     cam.location = mid + dirv * dist
     cam.rotation_mode = 'QUATERNION'; cam.rotation_quaternion = (-dirv).to_track_quat('-Z', 'Y'); bpy.context.view_layer.update()
-    vs = [world_to_camera_view(sc, cam, p) for p in pts]
+    vs = [world_to_camera_view(sc, cam, p) for p in fitpts]
     xs, ys = [v.x for v in vs], [v.y for v in vs]
     return (q(xs, 0.004), q(xs, 0.996), q(ys, 0.004), q(ys, 0.996))
 d = (hi - lo).length * 3

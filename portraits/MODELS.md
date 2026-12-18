@@ -46,3 +46,16 @@ finish. The studio can render them, but they look like what they are (see the pr
 
 Every other unit and structure has only its voxel model in `src/models.js`. Command Carrier: a design proof on the approved
 BTR chassis (`studio.py soviets/ccar`), not a model of record; it needs Taylor's approval before a portrait.
+
+## Studio portraits (Phase 2.2)
+
+| Subject | Source | State |
+|---|---|---|
+| Soviets Heavy Tank, Mammoth; Allies Medium Tank, APC; Soviets tracked Ore Truck | the HD scripts above | Phase 2.1 renders kept (owner) |
+| Allies Ranger | `ranger_hd.py` | re-rendered larger: thin parts (the antenna) no longer set the framing |
+| Allies Light Tank (Revision 2), Allies Ore Truck, Soviets BTR | `ltank_hd.py`, `harv_hd.py`, `btr_hd.py` | new proofs |
+| Soviets Command Carrier | `btr_hd.py` + `tools/portrait-studio/models/ccar.py` (Revision 2) | design proof, awaiting approval |
+| Rebels Skirmisher | `tools/portrait-studio/models/skirm_hd.py`: a detailed portrait model on the shared HD module, the voxel model's proportions and identity | proof (offline; the battlefield keeps its model) |
+| Soviets Power Plant, Rebels Vehicle Works | the game's `.blend` models + `tools/portrait-studio/models/buildings.py` (weathered finish, details, markings) | proofs (offline) |
+
+Every other entry and its source class: `portraits/PLAN.md`.

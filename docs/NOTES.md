@@ -7129,6 +7129,28 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
   - **Infantry:** all 20 reserved for illustrated portraits; the brief, faction kit and file names are `portraits/INFANTRY.md`.
   - **Review fixture:** the "120 units" group is 120 for every faction now (72 infantry, 48 vehicles over the available types; the
     Rebels had 88). The log prints each portrait box's size (card, strip, tile) for proofs at true size.
+- **Phase 2.2 (2026-12-18; the Phase 2.1 layout accepted as the working layout; private, local):**
+  - **Kept as rendered in 2.1:** Heavy Tank, Mammoth, Medium Tank, APC, tracked Soviet Ore Truck.
+  - **Studio:** `trim` in a subject frames the body: the highest slices of the subject narrower than 12% of its widest (whip
+    antennas, masts) are left out of the fit, so they no longer set the size (the Ranger is larger now); `--draft` (env `DRAFT`)
+    renders 800 x 500 at 16 samples for quick looks; new subjects: Light Tank (Revision 2), the Allied Ore Truck, the BTR.
+  - **Portrait models** (`tools/portrait-studio/models/`, offline only; the battlefield keeps its own models):
+    `skirm_hd.py`, the Rebel Skirmisher detailed to the HD standard on the shared `rh_vehicle.py` (the voxel model's proportions at
+    4 design units a voxel: tyres with tread, steel wheels, hubs and nuts, a framed two-pane windscreen, body panels and fenders, a
+    barred grille, headlights in bezels, a welded bumper, the bed with stowage, the shielded machine gun with its receiver,
+    perforated jacket, ammunition and grips; the jackal stencilled on the doors); `ccar.py`, the Command Carrier design proof,
+    Revision 2 (a raised command compartment on the BTR, a folding dish on a hinged arm with its empty travel cradle, four whips
+    and a telescopic mast, radio sets, tuners and cables, stowage bins, a tarpaulin and jerry cans, red bands and red stars; no
+    weapon; Revision 1 stays as `soviets/ccar1`); `buildings.py`, a weathered finish for the normal game's structure models (grime
+    in recesses, rain streaks, worn edges, ground dust, rust, cracked and stained concrete, corrugated sheet, soot on the cooling
+    tower) and extra detail with the faction's markings: the Power Plant (a Soviet star on the hall's end wall, red bands, a steam
+    main on brackets, cabinets with a hazard sign, trench covers, safety lines, drums, a cable reel, a caged ladder up the tower,
+    an aviation light, lamps), the Vehicle Works (a workshop sign with the jackal, patched panels, a teal stripe, lamps, gas
+    bottles, jerry cans, crates, sandbags, an engine on a stand under a chain hoist). Decals are seen but never occlude (no false
+    ambient-occlusion shadow), and sit where a ray meets the surface.
+  - **Plan:** `node tools/portrait-plan.js <repo>` writes `portraits/PLAN.md`: every roster entry's source class (approved HD,
+    needs detailing, new model, awaiting approval, infantry), priority (1 start menus, 2 mid tier, 3 tech and naval), studio
+    state, and the completion counts.
 
 ## Wide view review (2026-12-17, not released; review open, computers with HD graphics, both modes)
 

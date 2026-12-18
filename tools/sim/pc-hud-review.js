@@ -388,6 +388,7 @@ const overlays = {};   // (mode same: a variant's own files)
         const d = await dims(p); console.log(`  ${tag} ${v.label} ${name}: ${d.fieldPct}% clear, sidebar ${d.sidebar} strip ${d.strip} clipped [${d.clipped}] pics ${JSON.stringify(d.pics)}`);
       };
       await scene('bld', (S, at) => { __ps.setTab('vehicles'); at(S.factory, 0, 60); G.selection = [S.factory]; });
+      await scene('bldtab', (S, at) => { __ps.setTab('build'); at(S.factory, 0, 60); G.selection = []; });   // (the structures tab)
       await scene('research', (S, at) => { at(S.barracks, 0, 60); G.selection = [S.barracks]; });
       await scene('unit', (S, at) => { at(S.one); G.selection = [S.one]; });
       await scene('inf', (S, at) => { __ps.setTab('infantry'); at(S.inf1); G.selection = [S.inf1]; });
