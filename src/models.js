@@ -1850,11 +1850,6 @@ function infModel(pal, faction, type, frame) {
     m.box(-2, -2, 17, 2, 3, 18, ber); m.box(-1, -3, 17, 1, 1, 18.5, shadeInt(ber, 1.15)); m.box(-2, -3, 18, 0, 0, 19, ber);
     m.set(2, 2, 17, '#d8c070', M_METAL);   // cap badge
     m.box(2, -1, 15, 3, 2, 16, '#1a1c1e', M_GLASS);   // dark glasses
-  } else if (type === 'marksman') {
-    // Scout Marksman (General Rank, Allies): a soft patrol cap with a short peak and a pair of field glasses on the chest; no helmet.
-    const cap = '#55603a';
-    m.box(-2, -2, 16, 2, 3, 18, cap); m.box(-1, -1, 18, 1, 2, 18.6, shadeInt(cap, 1.1)); m.box(2, -2, 16, 4, 3, 16.6, shadeInt(cap, 0.8));
-    m.box(2, -1, 11, 3, 1, 12, '#1f211c', M_METAL); m.set(3, -1, 11, '#7fb0c8', M_GLASS); m.set(3, 0, 11, '#7fb0c8', M_GLASS);
   } else if (type === 'salvager') {
     // Salvager (General Rank, Rebels): a dented rust-orange hard hat with a headlamp, a scarf, and a bag of tools at the hip.
     m.box(-2, -2, 16, 2, 3, 18, '#b0602c', M_METAL); m.box(-1, -1, 18, 1, 2, 19, '#c06c30', M_METAL); m.box(-3, -3, 16, 3, 4, 16.5, '#8a4a22', M_METAL);
@@ -1916,7 +1911,7 @@ function infModel(pal, faction, type, frame) {
     m.set(0, 6, tz + 2, '#2a2a24');                                          // latch
   }
   // Weapons.
-  const RIF = (UP && !throwing) || !['rocket', 'grenadier', 'pilot', 'technician', 'engineer', 'hmgG', 'hmgL', 'flamer'].includes(type), SN = type === 'sniper' || type === 'marksman';
+  const RIF = (UP && !throwing) || !['rocket', 'grenadier', 'pilot', 'technician', 'engineer', 'hmgG', 'hmgL', 'flamer'].includes(type), SN = type === 'sniper';
   const tube = sovRk ? '#5f6a3c' : '#c3c4b8', tubeD = sovRk ? '#2f3520' : '#5d5f58';   // Soviet: olive RPG-style launcher
   if (pose === 'stretch') {                                                  // slung on the back
     if (type === 'rocket') { m.cylY(-6, 6, -6, 13, 1.4, tube); m.box(-7, 5, 12, -5, 6, 15, tubeD); }

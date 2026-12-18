@@ -5169,8 +5169,7 @@ keeps completed research when its buildings fall (replaces the owner's 2026-11-1
     the units back out of the entrance), Convoy Screen (Rebels, 120 s: up to 4 own units within 100 px hidden 5 s via `camoHidden`
     `screenT`, broken by firing).
   - Training choices start new units of their type at veterancy rank 1 (`genNewUnit`): Light Armor Training (Light Tank), Assault Training
-    (Rifle Infantry), Siege Training (V2, still needs the Radar Dome), Skirmisher Training. Units: Scout Marksman (Allies, Barracks, $450),
-    Rocket Battery (Soviets, War Factory + Radar Dome + Tech Center, $1000, `rbatModel`), Salvager (Rebels, Barracks, $300, `commandSeize`).
+    (Rifle Infantry), Siege Training (V2, still needs the Radar Dome), Skirmisher Training. Units: Rocket Battery (Soviets, War Factory + Radar Dome + Tech Center, $1000, `rbatModel`), Salvager (Rebels, Barracks, $300, `commandSeize`).
   - Salvage Bounty: 5/8/12% of what the side destroys (not power kills), at most $250 in any 60 s; `sg` gross and `sp` paid recorded.
   - Vehicle Seizure PROTOTYPE, a TEST SCENARIO only (round 3): `GEN_SCENARIO.wrecks` (rank.js; a test sets it before `newWorld`, a browser
     with `?scenario=wrecks`), kept in `G.scenario` and saved (older saves: on if they have wrecks). Without it a battle has no wrecks and
@@ -5313,7 +5312,7 @@ keeps completed research when its buildings fall (replaces the owner's 2026-11-1
   PC and emulated iPhone, each faction), `tools/sim/server-rebels.js <repo> generals` (online, Rebels as guest and host),
   `tools/sim/generals-timing.js` (computer v computer timings). Updated for General Rank: `cas.js` (Soviets by default), `cas-careful.js`,
   `pc-powers.js` (buy the Allied powers first), `comanche.js` (research at the Helicopter Base, held without a Tech Center).
-- **Release checklist (not done):** rebake sprites (the Rocket Battery, Marksman and Salvager are drawn live), owner sign-off on every value
+- **Release checklist (not done):** rebake sprites (the Rocket Battery and Salvager are drawn live), owner sign-off on every value
   above, the legacy power changes and RESEARCH_KEEP; the server must match the phones (a new version).
 
 ## Copper Bluffs in the private build (2026-12-09, PRIVATE: local branch `rebels-art`, release hold; skirmish and the private 1 v 1)
@@ -6164,7 +6163,8 @@ evaluated; AI use. The building keeps its id `route` (saves, replays, AI, art), 
 
 ## General Rank overhaul (2026-12-12, both modes; Rebel expansion)
 
-- Choices at every rank 1 to 5, 13 a side (the Rebels 13 plus Vehicle Seizure in the wrecks test); still 7 points a battle (ranks 2-4 one
+- Choices at every rank 1 to 5, 13 a side (the Allies 12 since 2026-12-18, when the owner removed the Scout Marksman: the Sniper is the
+  only Allied marksman unit; the Rebels 13 plus Vehicle Seizure in the wrecks test); still 7 points a battle (ranks 2-4 one
   each, rank 5 three), so a general takes about half. Rebels: no power, aircraft or navy powers (ambush, salvage, mass infantry, mobility,
   reinforcements, improvised siege).
 - New node kinds: `fx` + `units` (doctrines, read by world.js researchFx through rank.js genFx: hp, sight, train, dmg, selfheal; hp applies
