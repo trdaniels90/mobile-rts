@@ -7184,6 +7184,33 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
     recommended size there) and unchanged everywhere else. The battlefield's zoom and drawing scale follow the display scaling only,
     so they never move with this setting. Measured at 3840x2160@1 (`HUDSCALE=100|125|150|auto` in `pc-hud-review.js`): sidebar 420,
     525, 605 and 525 px; vehicle card 174x109, 227x142, 266x167; no clipping, no errors. Phones and the older HUDs are not touched.
+- **Phase 2.4 (2026-12-18; private, local; no simulation, gameplay, balance or battlefield change):**
+  - **Infantry:** the owner's 19 illustrated portraits (Red_Horizon_Infantry_19_R4: 6 Allies, 8 Soviets, 5 Rebels) imported with
+    `tools/portraits.js`, unaltered (no repaint or tint); masters kept byte for byte in `art/portraits/infantry/` (47 MB), runtime
+    640 x 400 WebP (19 files, 1.1 MB). `portraits.js add` takes `--crop cx,cy,zoom` (only `allies/hmg`: 1.25x so both faces clear the
+    price tag), `--focus fx,fy` (the lead face) and `--master <dir>`. ui.js `Portraits.pos`/`pcImg`: boxes narrower than 16:10 (group
+    tiles, queue thumbnails, about 1.15:1) slide their crop so the face sits at 42% across, left of the count badge. Cards (16:10)
+    are unaffected. The Scout Marksman is off the portrait roster (`removed` in portraits/manifest.json; the plan and status
+    scripts skip it): 96 entries. The unit itself is still in the game (removing it is a gameplay change, not made).
+  - **Checked:** 1920x1080, 2560x1440 and 3840x2160 at interface 100/125/150%, three factions, three scenes (barracks queue, one
+    soldier, mixed infantry): 81 captures, no clipped text, no errors. The setting only changes the 4K HUD: at 1080p and 1440p
+    `--hu` is already capped by the screen height (0.0926vh), so 100/125/150 measure the same (cards 115x72 and 166x103).
+  - **Capture timing (the Phase 2.3 "flat green ground, Allied buildings missing, floating lights"):** not a rendering
+    regression. pc-hud-review waited only for the loading card, which had not yet appeared, and the buildings `setup()` adds
+    load their sheets afterwards: the shots came at clock 0:00 with 36 ground tiles and 3 sprite sheets still loading. All in
+    after about 30 s. `loaded()` now also waits for `SpriteSheets.pending`, `G.ground.missing`, the crags and the HUD's pictures,
+    after `setup()` and before every shot, and names what is missing if it gives up (180 s; a warning, the shot is still taken).
+    Open question: in mode `same` (a save continued and paused) two sprite sheets stayed queued for 180 s; unexplained, not seen in
+    a live battle.
+  - **Vehicle quality pass (proofs, not imported):** all 14 Phase 2.3 models reworked toward the HD benchmark (models/dkit.py: smooth
+    lofts and parts for the helicopters; kit.py gained rod, bar, weld, plate, leaf_spring, mirror, tarp, insignia). The three Mobile
+    Outposts are now three designs (fob_allies_hd, fob_soviets_hd, fob_rebels_hd; fob_hd.py unused). Sentinel: the portrait model was
+    the old tracked design, but the Rebels' Sentinel has been a six-wheeled gun truck since 2026-12-12; both are rendered
+    (`rebels/sentinel`, `rebels/sentinel_truck`) for the owner to choose.
+  - **Structures (Priority 1, proofs):** both Ore Refineries, Tesla Coil, Flame Tower, AA Gun, Rocket Emplacement (`remp`)
+    (models/bldg24.py, markings24.py). Tesla, Flame Tower and AA Gun run the game's generator scripts (tools/blender/*.py) into a
+    temporary folder, read-only. These six are mirrored (`scale.y = -1`) to match the battlefield's view; the approved Power Plant
+    and Vehicle Works proofs are the mirror image of the battlefield (owner to decide).
 
 ## Wide view review (2026-12-17, not released; review open, computers with HD graphics, both modes)
 

@@ -1,0 +1,203 @@
+"""Detail kit for the Phase 2.4 portrait quality pass (the studio's own portrait models; offline only, never in the game).
+Additions on top of kit.py, kept in their own module so kit.py's helpers stay exactly as other models use them:
+
+  sloft    a smooth lofted body (Catmull-Rom between key sections, super-ellipse cross-sections, smooth shading): fuselages,
+           nacelles, canopies, rockets, without the flat-faceted look of kit.loft
+  section  the interpolated key section at a given x (for canopy frames, bands, seams that follow a lofted body)
+  band     a thin ring that follows a lofted body at x (canopy bows, panel joints, rocket bands)
+  strut    a cylinder between two points; ram: a hydraulic ram (barrel, chrome rod, end eyes) between two points
+  tube     a pipe along a polyline (hydraulic lines, hand rails, exhausts)
+  plate    an applique plate with bolts round its edge; seam: a recessed joint line; weld: a bead of weld along a line
+  rotor_hd a main rotor with a mast, swashplate, pitch links, blade grips and dampers, tapered blades with tip caps
+  gear_wheel an aircraft wheel (tyre, hub, brake)
+Design units as in kit.py: x forward, +y left, z up.
+"""
+import math
+import bmesh
+from mathutils import Vector, Matrix
+
+
+def _cr(p0, p1, p2, p3, t):
+    t2, t3 = t * t, t * t * t
+    return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
+
+
+def _samples(keys, sub):
+    keys = [tuple(list(k) + [2.0] * (6 - len(k))) for k in keys]
+    out = []
+    for i in range(len(keys) - 1):
+        k0 = keys[max(0, i - 1)]; k1 = keys[i]; k2 = keys[i + 1]; k3 = keys[min(len(keys) - 1, i + 2)]
+        for j in range(sub):
+            t = j / sub
+            out.append(tuple(_cr(k0[c], k1[c], k2[c], k3[c], t) for c in range(6)))
+    out.append(keys[-1])
+    return out
+
+
+def section(keys, x, sub=24):
+    """The lofted body's section (x, cz, ry, rt, rb, pe) nearest x."""
+    ss = _samples(keys, sub)
+    return min(ss, key=lambda s: abs(s[0] - x))
+
+
+def _ring(s, n, grow=0.0, half=None):
+    x, cz, ry, rt, rb, pe = s
+    e = 2.0 / max(pe, 0.5); pts = []
+    for k in range(n):
+        t = 2 * math.pi * k / n; c, sn = math.cos(t), math.sin(t)
+        y = (ry + grow) * math.copysign(abs(c) ** e, c)
+        z = cz + ((rt if sn >= 0 else rb) + grow) * math.copysign(abs(sn) ** e, sn)
+        pts.append((x, y, z))
+    return pts
+
+
+def sloft(P, keys, mi, n=32, sub=4, F=None, caps=True, grow=0.0, smooth=True):
+    """A smooth body through key sections [(x, cz, ry, rt, rb[, pe]), ...] (pe: the cross-section's super-ellipse power, 2 an
+    ellipse, 3..5 a rounded box). Catmull-Rom between keys (sub samples each), n points round; shaded smooth."""
+    bm = P.bm; ss = _samples(keys, sub)
+    rings = []
+    for s in ss:
+        pts = _ring(s, n, grow)
+        if F is not None: pts = [tuple(F @ Vector(p)) for p in pts]
+        rings.append([bm.verts.new(p) for p in pts])
+    faces = []
+    for a, b in zip(rings, rings[1:]):
+        for k in range(n):
+            faces.append(bm.faces.new((a[k], a[(k + 1) % n], b[(k + 1) % n], b[k])))
+    if caps:
+        faces.append(bm.faces.new(rings[0][::-1])); faces.append(bm.faces.new(rings[-1]))
+    bmesh.ops.recalc_face_normals(bm, faces=faces)
+    p = __import__('random').random()
+    for f in faces: f.material_index = mi; f.smooth = smooth; f[P.pl] = p
+    if caps:
+        faces[-1].smooth = faces[-2].smooth = False
+    return faces
+
+
+def band(P, keys, x, w, mi, grow=0.25, n=32, F=None):
+    """A thin ring round a lofted body at x, w long (x - w/2 .. x + w/2), standing grow proud of it."""
+    s0 = section(keys, x - w / 2); s1 = section(keys, x + w / 2)
+    s0 = (x - w / 2,) + s0[1:]; s1 = (x + w / 2,) + s1[1:]
+    sloft(P, [s0, s1], mi, n=n, sub=1, F=F, grow=grow, smooth=True)
+
+
+def strut(P, a, b, r, mi, seg=12, r2=None):
+    a, b = Vector(a), Vector(b); d = b - a
+    F = Matrix.Translation((a + b) / 2) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4()
+    P.cyl((0, 0, 0), r, d.length, mi, 'Z', seg=seg, F=F, r2=r2)
+
+
+def ram(P, M, a, b, r=0.9, ext=0.5):
+    """A hydraulic ram from a (its barrel's end) to b (the rod's eye): the barrel, the chrome rod, eyes at both ends."""
+    a, b = Vector(a), Vector(b); m = a.lerp(b, ext)
+    strut(P, a, m, r, M.PARK, seg=16); strut(P, m - (b - a).normalized() * 0.4, b, r * 0.55, M.CHROME, seg=12)
+    strut(P, m - (b - a).normalized() * 0.5, m + (b - a).normalized() * 0.3, r * 1.18, M.DK, seg=16)   # the gland
+    for p in (a, b): P.cyl(tuple(p), r * 1.05, r * 1.6, M.DK, 'Y', seg=12)
+
+
+def tube(P, pts, r, mi, seg=10):
+    for a, b in zip(pts, pts[1:]): strut(P, a, b, r, mi, seg=seg)
+    for p in pts[1:-1]: P.cyl(tuple(p), r * 1.02, r * 2.04, mi, 'Z', seg=seg)   # (a joint, hides the mitre)
+
+
+def plate(P, M, c, size, mi, F=None, rz=0.0, ry=0.0, rx=0.0, nb=(4, 2), br=0.32, axis='Z'):
+    """An applique plate: a box with a row of bolt heads round its face (its +z face by default; axis 'Y' / '-Y' for a side)."""
+    x, y, z = c; lx, ly, lz = size
+    P.box(c, size, mi, rz=rz, ry=ry, rx=rx, F=F)
+    R = Matrix.Translation(Vector(c)) @ Matrix.Rotation(rz, 4, 'Z') @ Matrix.Rotation(ry, 4, 'Y') @ Matrix.Rotation(rx, 4, 'X')
+    if F is not None: R = F @ R
+    nx, ny = nb
+    if axis == 'Z':
+        pts = [((i / (nx - 1) - 0.5) * (lx - 1.2), s * (ly / 2 - 0.6), lz / 2 + 0.12) for i in range(nx) for s in (1, -1)]
+        if ny > 2: pts += [(s * (lx / 2 - 0.6), (j / (ny - 1) - 0.5) * (ly - 1.2), lz / 2 + 0.12) for j in range(1, ny - 1) for s in (1, -1)]
+        for p in pts: P.cyl(p, br, 0.4, M.DK, 'Z', seg=8, F=R)
+    else:
+        sg = 1 if axis == 'Y' else -1
+        pts = [((i / (nx - 1) - 0.5) * (lx - 1.2), sg * (ly / 2 + 0.12), s * (lz / 2 - 0.6)) for i in range(nx) for s in (1, -1)]
+        for p in pts: P.cyl(p, br, 0.4, M.DK, 'Y', seg=8, F=R)
+
+
+def seam(P, M, a, b, w=0.35, d=0.22, mi=None):
+    """A panel joint: a thin dark strip laid from a to b."""
+    a, b = Vector(a), Vector(b); dd = b - a
+    F = Matrix.Translation((a + b) / 2) @ dd.to_track_quat('X', 'Z').to_matrix().to_4x4()
+    P.box((0, 0, 0), (dd.length, w, d), mi if mi is not None else M.BLK, F=F)
+
+
+def weld(P, M, a, b, r=0.28, step=0.55, mi=None):
+    """A weld bead: small overlapping lumps from a to b."""
+    a, b = Vector(a), Vector(b); n = max(2, int((b - a).length / step))
+    for i in range(n + 1):
+        p = a.lerp(b, i / n); P.cyl(tuple(p), r * (0.85 + 0.3 * ((i * 7) % 3) / 2), r * 1.4, mi if mi is not None else M.GREY, 'Z', seg=6)
+
+
+def gear_wheel(P, M, c, r, w, axis='Y', s=1):
+    x, y, z = c
+    P.cyl(c, r, w, M.RUB, axis, seg=36)
+    o = Vector((0, s * (w / 2 + 0.05), 0)) if axis == 'Y' else Vector((s * (w / 2 + 0.05), 0, 0))
+    P.cyl(tuple(Vector(c) + o * 0.9), r * 0.6, 0.5, M.RIM, axis, seg=28)
+    P.cyl(tuple(Vector(c) + o * 1.1), r * 0.36, 0.6, M.GMET, axis, seg=20)
+    for k in range(5):
+        a = k * 2 * math.pi / 5
+        d = Vector((r * 0.47 * math.cos(a), 0, r * 0.47 * math.sin(a))) if axis == 'Y' else Vector((0, r * 0.47 * math.cos(a), r * 0.47 * math.sin(a)))
+        P.cyl(tuple(Vector(c) + o * 1.15 + d), 0.22, 0.4, M.DK, axis, seg=6)
+
+
+def rotor_hd(P, M, c, r, blades, chord=2.6, phase=0.2, droop=0.035, mast=4.0, mi=None, tip=None):
+    """A main rotor, stopped: the mast and its fairing, a swashplate (two discs) with pitch links up to each blade's horn, a
+    hub with blade grips, elastomeric dampers, and tapered blades (a thin aerofoil with a darker leading edge) with tip caps."""
+    x, y, z = c
+    P.cyl((x, y, z - mast / 2 - 0.6), 1.25, mast, M.GMET, 'Z', seg=20)                       # the mast
+    P.cyl((x, y, z - mast + 0.2), 2.9, 0.7, M.DK, 'Z', seg=28); P.cyl((x, y, z - mast + 0.8), 2.5, 0.5, M.CHROME, 'Z', seg=28)   # swashplate
+    P.cyl((x, y, z - 0.2), 2.0, 1.6, M.GMET, 'Z', seg=24); P.cyl((x, y, z + 0.9), 1.3, 1.2, M.DK, 'Z', seg=16)   # the hub and its cap
+    P.cyl((x, y, z + 1.7), 0.7, 0.6, M.CHROME, 'Z', seg=12)
+    for k in range(blades):
+        a = phase + k * 2 * math.pi / blades
+        F = Matrix.Translation((x, y, z)) @ Matrix.Rotation(a, 4, 'Z')
+        Fd = F @ Matrix.Rotation(droop, 4, 'Y')
+        P.box((2.4, 0, 0), (2.6, 1.6, 1.3), M.GMET, F=F)                                      # the hub arm
+        P.box((4.6, 0, 0), (2.6, 1.9, 1.1), M.DK, F=F)                                        # the grip (cuff)
+        for dz in (0.75, -0.75): P.cyl((4.0, 0, dz), 0.3, 0.3, M.CHROME, 'Z', seg=8, F=F)
+        P.cyl((3.0, 1.6, 0.2), 0.45, 2.4, M.PARK, 'X', seg=10, F=F)                          # the lead-lag damper
+        P.box((3.2, -1.3, -0.3), (0.6, 1.2, 0.4), M.DK, F=F)                                  # pitch horn
+        # pitch link: from the swashplate's rim up to the horn
+        hp = F @ Vector((3.2, -1.7, -0.3)); bp = Matrix.Translation((x, y, z - mast + 0.8)) @ Matrix.Rotation(a, 4, 'Z') @ Vector((2.4, -1.7, 0.3))
+        strut(P, bp, hp, 0.2, M.CHROME, seg=6)
+        # the blade: a thin aerofoil, tapering a little, a dark leading-edge strip, the tip cap
+        L = r - 5.6; x0 = 5.6
+        prof = [(0.0, 0.0), (0.18, 0.16), (0.5, 0.12), (1.0, 0.0)]                          # (chord fraction, half thickness)
+        pts = []
+        for xx in (x0, x0 + L):
+            ch = chord if xx == x0 else chord * 0.86
+            for (u, t) in prof:
+                for sg in (1, -1): pts.append((xx, ch * 0.3 - u * ch, sg * t * 1.4))   # (leading edge at +y: turning anticlockwise)
+        P.hull([tuple(Fd @ Vector(p)) for p in pts], mi if mi is not None else M.PARK)
+        P.box((x0 + L / 2, chord * 0.28, 0.0), (L, 0.32, 0.36), M.GREY, F=Fd)               # leading-edge strip
+        P.box((x0 + L - 1.2, -chord * 0.08, 0.02), (2.2, chord * 0.92, 0.46), tip if tip is not None else M.HAZ, F=Fd)   # tip band
+        P.box((x0 + L + 0.2, -chord * 0.1, 0.0), (0.5, chord * 0.82, 0.34), M.DK, F=Fd)     # tip cap
+
+
+def slab(P, quad, t, mi, inset=0.0):
+    """A plate laid on a face: the quad (four corners, in order round it) and the same quad t out along its normal (the side
+    away from the origin's centre is not assumed: the normal follows the corners' winding, right-handed)."""
+    q = [Vector(p) for p in quad]; n = (q[1] - q[0]).cross(q[3] - q[0]).normalized()
+    c = sum(q, Vector()) / 4
+    if inset: q = [p + (c - p).normalized() * inset for p in q]
+    P.hull([tuple(p) for p in q] + [tuple(p + n * t) for p in q], mi)
+    return n
+
+
+def bolt_line(P, M, a, b, n, axis, r=0.3, mi=None):
+    a, b = Vector(a), Vector(b)
+    for i in range(n): P.cyl(tuple(a.lerp(b, (i + 0.5) / n)), r, 0.4, mi if mi is not None else M.DK, axis, seg=8)
+
+
+def smoke_rack(P, M, c, rz, n=3, F=None):
+    """Smoke dischargers: a bracket and n short tubes angled up and out."""
+    x, y, z = c
+    R = Matrix.Translation((x, y, z)) @ Matrix.Rotation(rz, 4, 'Z')
+    if F is not None: R = F @ R
+    P.box((0, 0, 0), (2.6, 1.2 * n + 0.6, 0.8), M.DK, F=R)
+    for i in range(n):
+        Fi = R @ Matrix.Translation((0.6, (i - (n - 1) / 2) * 1.25, 0.9)) @ Matrix.Rotation(-0.7, 4, 'Y')
+        P.cyl((0, 0, 0), 0.55, 2.4, M.GMET, 'X', seg=12, F=Fi); P.cyl((1.25, 0, 0), 0.42, 0.1, M.BLK, 'X', seg=10, F=Fi)

@@ -1,4 +1,10 @@
-# Infantry portraits: the brief (20 entries, reserved for illustration)
+# Infantry portraits: the brief (19 entries, delivered)
+
+**Phase 2.4 (owner):** all 19 owner-approved illustrated portraits (Red_Horizon_Infantry_19_R4) are imported through
+`tools/portraits.js`. The untouched originals are kept byte for byte in `art/portraits/infantry/` (1586 x 992 PNG); the HUD uses
+640 x 400 WebP cut from them (no repainting or tinting; only `allies/hmg` is cropped, 1.25x, so the two faces clear the price tag).
+Each manifest entry has a `focus` (the lead face) that narrower HUD boxes centre on. The Scout Marksman (row 5) is off the
+roster (being removed): no portrait is made for it.
 
 Taylor, Phase 2.1: all 20 infantry portraits are original illustrated military portraits developed with ChatGPT. Nothing is
 rendered or cropped for these entries; until a portrait arrives the HUD shows the game's own picture.
@@ -34,7 +40,7 @@ rendered or cropped for these entries; until a portrait arrives the HUD shows th
 | 2 | Allies | `rocket` | Rocket Soldier | a tube anti-tank launcher over the right shoulder, its end in frame | `allies-rocket.png` |
 | 3 | Allies | `engineer` | Engineer | no rifle; a tool satchel, wire cutters or a demolition bag, ear defenders round the neck, rolled sleeves | `allies-engineer.png` |
 | 4 | Allies | `hmg` | MG Team | a two-soldier team: the gunner in front with a belt-fed machine gun and an ammunition belt over the shoulder; the loader half-seen behind | `allies-hmg.png` |
-| 5 | Allies | `marksman` | Scout Marksman | a light scout: boonie hat instead of the helmet, face paint, a scoped rifle, binoculars on the chest | `allies-marksman.png` |
+| ~~5~~ | Allies | `marksman` | ~~Scout Marksman~~ (removed, Phase 2.4) | a light scout: boonie hat instead of the helmet, face paint, a scoped rifle, binoculars on the chest | `allies-marksman.png` |
 | 6 | Allies | `sniper` | Sniper | a ghillie hood of burlap strips, face paint, a long bolt-action rifle with a large scope | `allies-sniper.png` |
 | 7 | Allies | `spec` | Specialist | an elite operator: a dark wool cap or bump helmet, headset, smoke grenades and demolition charges on the webbing, a compact automatic rifle | `allies-spec.png` |
 | 8 | Soviets | `rifle` | Rifle Infantry | standard rifleman: steel helmet, chest rig, rifle | `soviets-rifle.png` |

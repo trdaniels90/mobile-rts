@@ -344,3 +344,13 @@ def detail_factory(parent, objs):
 
 
 DETAIL = {'power': detail_power, 'factory': detail_factory}
+
+
+# Phase 2.4: the Priority 1 structures (models/bldg24.py), looked up when a subject asks for one
+def _p24(name):
+    def run(parent, objs):
+        import bldg24
+        return bldg24.DETAIL[name](parent, objs)
+    return run
+for _n in ('refinery_allies', 'refinery_soviets', 'tesla', 'ftur', 'aagun', 'remp'): DETAIL[_n] = _p24(_n)
+

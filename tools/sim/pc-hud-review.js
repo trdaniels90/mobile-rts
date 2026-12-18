@@ -17,11 +17,18 @@ const sizes = (process.argv[5] || '1920x1080@1,2560x1440@1,2560x1440@1.5').split
 const factions = (process.argv[6] || 'allies,soviets,rebels').split(',');
 const query = process.argv[7] || '';
 fs.mkdirSync(out, { recursive: true });
+// Fully loaded (Phase 2.4): the loading card gone AND every sprite sheet, ground tile and crag in, and the HUD's pictures
+// decoded, steady for 1.5 s. (Before, only the card was watched: it had not yet appeared when the wait began, and the
+// buildings setup() adds load their sheets afterwards, so early shots showed flat green ground and floating lights where
+// buildings had not loaded.) Call it again after setup().
 const loaded = (p) => p.waitForFunction(() => {
   const d = document.getElementById('deploying'), vis = !!d && !d.hidden && getComputedStyle(d).display !== 'none', now = performance.now();
-  if (vis || window.__loadOkT === undefined) window.__loadOkT = now;
-  return !vis && now - window.__loadOkT > 1500;
-}, null, { timeout: 180000, polling: 100 });
+  const why = [vis && 'card', typeof SpriteSheets !== 'undefined' && SpriteSheets.pending > 0 && 'sheets ' + SpriteSheets.pending, typeof G !== 'undefined' && G.ground && G.ground.missing > 0 && 'ground ' + G.ground.missing,
+    typeof cliffsProgress === 'function' && cliffsProgress() < 1 && 'crags', [...document.querySelectorAll('#sidebar img, #cmdStrip img')].some((i) => !i.complete) && 'hud pictures'].filter(Boolean);
+  const busy = why.length > 0; window.__loadWhy = why.join(', ');
+  if (busy || window.__loadOkT === undefined) window.__loadOkT = now;
+  return !busy && now - window.__loadOkT > 1500;
+}, null, { timeout: 180000, polling: 100 }).catch(async () => { console.warn('  WARNING: not fully loaded after 180 s (' + await p.evaluate(() => window.__loadWhy).catch(() => '?') + '); shot taken anyway'); });   // (a battle continued from a save and paused, mode same, can leave two sprite sheets queued: unexplained, Phase 2.4)
 
 // In the page: a base, armies, an enemy force; helpers on window.__R.
 function setup(arg) {
@@ -83,6 +90,7 @@ async function open(b, w, h, dpr, fac, q, video, pre = '') {
   }, fac);
   await p.waitForTimeout(1500); await loaded(p);
   const info = await p.evaluate(setup, { fac });
+  await p.waitForTimeout(500); await loaded(p);   // (the buildings and units setup() adds bring their own sheets)
   return { ctx, p, errs, info };
 }
 const dims = (p) => p.evaluate(() => {
@@ -113,7 +121,7 @@ const overlays = {};   // (mode same: a variant's own files)
     const tag = `${fac}-${w}x${h}@${dpr}`, report = {};
     const zs = await p.evaluate(() => ({ n: __ps.zoom.oldMin(), w: __ps.zoom.min() }));
     const shot = async (name, zoom, fn, settle = 700) => {
-      await p.evaluate(fn); await p.waitForTimeout(settle); await p.mouse.move(w * 0.35, h * 0.4);
+      await p.evaluate(fn); await p.waitForTimeout(settle); await loaded(p); await p.mouse.move(w * 0.35, h * 0.4);
       await p.screenshot({ path: `${out}/${tag}-${name}-${zoom}.png` }); report[name + '-' + zoom] = await dims(p);
     };
     for (const zk of ['n', 'w']) {
@@ -384,7 +392,7 @@ const overlays = {};   // (mode same: a variant's own files)
           (0, eval)('(' + fn + ')')(S, at, arg);
           __ps.radarNow && __ps.radarNow();
         }, [fn.toString(), arg, zs.n]);
-        await p.waitForTimeout(900); await p.mouse.move(w * 0.35, h * 0.4); await p.waitForTimeout(200);
+        await p.waitForTimeout(900); await loaded(p); await p.mouse.move(w * 0.35, h * 0.4); await p.waitForTimeout(200);
         await p.screenshot({ path: `${out}/${tag}-${name}-${v.label}.png` });
         const d = await dims(p); console.log(`  ${tag} ${v.label} ${name}: ${d.fieldPct}% clear, sidebar ${d.sidebar} strip ${d.strip} clipped [${d.clipped}] pics ${JSON.stringify(d.pics)}`);
       };

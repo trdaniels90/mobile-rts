@@ -70,3 +70,16 @@ BTR chassis (`studio.py soviets/ccar`), not a model of record; it needs Taylor's
 Insignia are decals in slots, never part of a model: `tools/portrait-studio/insignia/README.md`.
 
 Every other entry and its source class: `portraits/PLAN.md`.
+
+## Studio portraits (Phase 2.4)
+
+Proofs for review, rendered with `tools/portrait-studio/studio.sh` (masters 1600 x 1000, 48 samples; not imported):
+
+| Subject | Model | Change |
+|---|---|---|
+| allies/tdest, allies/arty, allies/heli | tdest_hd, arty_hd, heli_hd (+ dkit.py) | quality pass; the helicopter rebuilt on smooth lofts |
+| soviets/msam, soviets/v2rl, soviets/hind | msam_hd, v2rl_hd, hind_hd (+ dkit.py) | quality pass; the Hind with a tandem stepped cockpit |
+| rebels/scrapjaw, mortar, rtruck, harv | scrapjaw_hd, mortar_hd, rtruck_hd, rbharv_hd | quality pass; Ore Truck grille and loader reworked; Radar Truck larger in frame |
+| rebels/sentinel, rebels/sentinel_truck | sentinel_hd, sentinel_truck_hd | the tracked design refined; the game's current gun truck (owner to choose) |
+| allies/fob, soviets/fob, rebels/fob | fob_allies_hd, fob_soviets_hd, fob_rebels_hd | three faction designs (fob_hd.py no longer used) |
+| allies/refinery, soviets/refinery, soviets/tesla, soviets/ftur, allies/aagun, rebels/remp | bldg24.py, markings24.py | Priority 1 structure detailing |

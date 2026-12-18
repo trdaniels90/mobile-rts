@@ -305,3 +305,92 @@ def camo(name, c1, c2, c3=None, scale=0.09, metal=0.35, rough=0.5):
     b.inputs['Metallic'].default_value = metal; b.inputs['Roughness'].default_value = rough
     ao = N.new('ShaderNodeAmbientOcclusion'); ao.inputs['Distance'].default_value = 3.0
     RH.MATS.append(m); return len(RH.MATS) - 1
+
+
+# ---- Phase 2.4 additions (Rebel vehicles and the Mobile Outposts): bars between points, weld beads, bolted plates,
+# leaf springs, mirrors, tarps, the insignia slot as a decal. Existing helpers above are unchanged. -------------------------
+def rod(P, a, b, r, mi, seg=10, r2=None):
+    """A round bar from point a to point b (radius r; r2 at b for a taper)."""
+    a = Vector(a); b = Vector(b); d = b - a
+    if d.length < 1e-6: return
+    F = Matrix.Translation((a + b) / 2) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4()
+    P.cyl((0, 0, 0), r, d.length, mi, 'Z', seg=seg, F=F, r2=r2)
+
+
+def bar(P, a, b, w, h, mi, up=(0, 0, 1)):
+    """A square bar from a to b, w wide and h deep (h along up)."""
+    a = Vector(a); b = Vector(b); d = b - a; L = d.length
+    if L < 1e-6: return
+    x = d / L; u = Vector(up); z = (u - x * u.dot(x)); z = z.normalized() if z.length > 1e-6 else Vector((0, 0, 1)); y = z.cross(x)
+    R = Matrix((x, y, z)).transposed().to_4x4(); P.box((0, 0, 0), (L, w, h), mi, F=Matrix.Translation((a + b) / 2) @ R)
+
+
+def weld(P, M, a, b, r=0.32, step=0.55, mi=None, seed=0):
+    """A weld bead from a to b: a row of small overlapping lumps (the ripple of a hand weld)."""
+    import random as _r
+    g = _r.Random(seed); a = Vector(a); b = Vector(b); d = b - a; n = max(2, int(d.length / step))
+    for i in range(n + 1):
+        p = a + d * (i / n)
+        P.box(tuple(p), (r * 2.2, r * 2.2, r * 1.6), mi if mi is not None else M.DK, rz=g.uniform(0, 1.5), ry=g.uniform(-0.4, 0.4), rx=g.uniform(-0.4, 0.4))
+
+
+def plate(P, M, c, size, mi, face='Y', s=1, bolt=True, inset=0.9, br=0.32, nb=(2, 2), bmi=None):
+    """An applied plate (size lx, ly, lz) centred c, bolted on its outer face: face 'Y' (outer side s*y), 'Z' (top) or 'X'
+    (front s*x); nb bolts along its two face directions (corners and between)."""
+    P.box(c, size, mi)
+    if not bolt: return
+    x, y, z = c; lx, ly, lz = size
+    def spread(L, n): return [-L / 2 + inset + k * (L - 2 * inset) / max(1, n - 1) for k in range(n)] if n > 1 else [0.0]
+    if face == 'Y':
+        pts = [(x + u, y + s * (ly / 2 + 0.1), z + v) for u in spread(lx, nb[0]) for v in spread(lz, nb[1]) if abs(u) > lx / 2 - inset - 0.01 or abs(v) > lz / 2 - inset - 0.01]
+        bolts(P, M, pts, 'Y', br, bmi)
+    elif face == 'Z':
+        pts = [(x + u, y + v, z + lz / 2 + 0.1) for u in spread(lx, nb[0]) for v in spread(ly, nb[1]) if abs(u) > lx / 2 - inset - 0.01 or abs(v) > ly / 2 - inset - 0.01]
+        bolts(P, M, pts, 'Z', br, bmi)
+    else:
+        pts = [(x + s * (lx / 2 + 0.1), y + u, z + v) for u in spread(ly, nb[0]) for v in spread(lz, nb[1]) if abs(u) > ly / 2 - inset - 0.01 or abs(v) > lz / 2 - inset - 0.01]
+        bolts(P, M, pts, 'X', br, bmi)
+
+
+def leaf_spring(P, M, x, y, z, L, leaves=4, t=0.55, w=2.4, arch=1.2, mi=None):
+    """A truck's leaf spring along x centred (x, y, z) (its top leaf L long, arched up arch), the axle's U-bolts at its middle
+    and shackles at its ends."""
+    mi = mi if mi is not None else M.PARK
+    for k in range(leaves):
+        l = L * (1 - 0.18 * k); zz = z - k * t
+        for sgn in (1, -1):   # each half a slight slope (the arch)
+            a = (x, y, zz); b = (x + sgn * l / 2, y, zz + arch * (1 - 0.2 * k))
+            bar(P, a, b, w, t * 0.9, mi)
+    for dy in (-w / 2 - 0.2, w / 2 + 0.2): P.box((x, y + dy, z - leaves * t / 2), (0.5, 0.4, leaves * t + 2.2), M.STEEL)   # U-bolts
+    for sgn in (1, -1): P.box((x + sgn * L / 2, y, z + arch + 0.6), (1.0, w + 0.6, 2.2), M.DK)                           # shackles
+
+
+def mirror(P, M, base, s, arm=4.0, h=4.0, w=2.2, mi=None):
+    """A side mirror: a bar out from base (toward side s) and a framed glass."""
+    x, y, z = base
+    rod(P, (x, y, z), (x + 0.4, y + s * arm, z + 1.0), 0.22, mi if mi is not None else M.PARK, seg=6)
+    rod(P, (x + 0.4, y + s * arm, z + 1.0 - h * 0.45), (x + 0.4, y + s * arm, z + 1.0 + h * 0.6), 0.2, mi if mi is not None else M.PARK, seg=6)
+    P.box((x + 0.2, y + s * (arm + 0.2), z + 1.0), (0.6, w, h), mi if mi is not None else M.PARK)
+    P.box((x - 0.15, y + s * (arm + 0.2), z + 1.0), (0.15, w * 0.85, h * 0.85), M.GLASS)
+
+
+def tarp(P, mi, lo, hi, sag=0.6, n=5, seed=1):
+    """A lashed tarpaulin over a box lo..hi (x, y, z): a lumpy top (convex pieces, a little sag between the lumps)."""
+    import random as _r
+    g = _r.Random(seed); (x0, y0, z0), (x1, y1, z1) = lo, hi
+    for i in range(n):
+        xa = x0 + (x1 - x0) * i / n; xb = x0 + (x1 - x0) * (i + 1) / n
+        P.hull([(x, y, z) for x in (xa - 0.3, xb + 0.3) for y in (y0, y1) for z in (z0,)] +
+               [(x, y, z1 - g.uniform(0, sag)) for x in (xa + 0.4, xb - 0.4) for y in (y0 + 0.6, y1 - 0.6)] +
+               [(x, y, z1 - sag - 0.4) for x in (xa, xb) for y in (y0, y1)], mi)
+
+
+def insignia(objs, faction, slot, origin, direction, size, lift=0.12):
+    """The faction's insignia in this slot (models/insignia.py), painted on as a decal; None (a bare slot) when there is no
+    picture for it. Never draw a mark into a model: this is the only way one goes on."""
+    from insignia import insignia_rgba
+    im = insignia_rgba(faction, slot)
+    if im is None: return None
+    w, h = im.size; img = bpy.data.images.new('ins_' + slot, w, h, alpha=True)
+    img.pixels = [v / 255 for p in im.transpose(1).getdata() for v in p]
+    return decal_on(objs, img, 'ins_' + slot, origin, direction, size, lift=lift, rough=0.75, aspect=w / h)
