@@ -1114,9 +1114,27 @@ function draw() {
     // Painted bridges over the painted ones (models.js bridgeSprite; not a span that is down).
     // (V11 Phase 4A, Copper Bluffs: the modular bridge, tpack.js tpackV11Bridge: `under` here, its near parapet's strips into the list)
     const v11Rails = [], v11B = typeof tpackV11BridgeFor === 'function' && tpackV11BridgeFor(G.mapId);
+    // (contributor's change by JGFortanelli: with the V11 bridge, a ship under a deck is drawn before the bridge, so the deck
+    // covers it; the list's order decides in WebGL too)
+    // (contributor's change by JGFortanelli: Rivergate City's quay walls, tpack.js tpackQuays, over the water's edge, under ships and bridges)
+    const quays = typeof tpackQuays === 'function' ? tpackQuays() : null;
+    if (quays) { if (glRec) GLR.listDepth(null); for (const q of quays) if (q.at.x < ox + bw + 400 && q.at.y < oy + bh + 400 && q.at.x + 16 * CELL > ox - 400 && q.at.y + 16 * CELL > oy - 400) { const up = v.upright; v.upright = true; blit(v, q, q.at.x, q.at.y, false); v.upright = up; } }
+    const shipsUnder = new Set();
+    if (v11B) for (const e of G.entities) if (e.alive && e.kind === 'unit' && e.def.naval && e.x > ox - 80 && e.x < ox + bw + 80 && e.y > oy - 80 && e.y < oy + bh + 80 && visibleToPlayer(e) && decksOver(e)) {
+      shipsUnder.add(e); if (glRec) GLR.listDepth(viewDepth(e.x, e.y) + 10 + e.def.size.len); onHill(v, e.x, e.y, () => drawUnit(v, e, G.t));
+    }
+    if (glRec) GLR.listDepth(null);
     if (typeof bridgeSprite === 'function' || v11B) (G.bridges || []).forEach((b, bi) => {   // (this build: no generic bridge picture; Copper Bluffs' V11 bridge)
-      if ((G.spans || []).some((s) => s.bi === bi && !s.alive)) return;
+      const down = (G.spans || []).some((s) => s.bi === bi && !s.alive);
+      if (down && !v11B) return;
       const b11 = v11B ? tpackV11Bridge(b) : null;
+      if (down) {   // (contributor's change by JGFortanelli: the V11 bridge destroyed, its broken ends and wreckage, tpack.js)
+        const r = b11 && b11.ruin ? b11.ruin() : null; if (!r) return;
+        if (glRec) GLR.listDepth(Math.max(viewDepth(b.a.x, b.a.y), viewDepth(b.b.x, b.b.y)) + b.w);
+        { const up = v.upright; v.upright = true; blit(v, r, b11.at.x, b11.at.y, false); v.upright = up; }
+        if (glRec) GLR.listDepth(null);
+        return;
+      }
       // (V12 Phase 1: with the V11 bridge, never the generic picture while its sheet loads (that fetched 6 MB for nothing);
       // only if the sheet failed to load)
       const sp = b11 ? b11.under : v11B && !(typeof V11B_FAIL !== 'undefined' && V11B_FAIL) ? null : typeof bridgeSprite === 'function' ? bridgeSprite(b) : null; if (!sp) return;
@@ -1127,7 +1145,7 @@ function draw() {
       if (glRec) GLR.listDepth(null);
     });
     // Destroyed bridge spans: water and broken ends over the painted bridge (art.js spanRuin).
-    for (const s of G.spans || []) if (!s.alive && s.x > ox - 400 && s.x < ox + bw + 400 && s.y > oy - 400 && s.y < oy + bh + 400) { const p = spanRuin(s); v.drawImage(p.c, p.x, p.y); }
+    for (const s of G.spans || []) if (!s.alive && !(v11B && G.bridges[s.bi] && tpackV11Bridge(G.bridges[s.bi])) && s.x > ox - 400 && s.x < ox + bw + 400 && s.y > oy - 400 && s.y < oy + bh + 400) { const p = spanRuin(s); v.drawImage(p.c, p.x, p.y); }
     const x0 = ox - 80, y0 = oy - 80, x1 = ox + bw + 80, y1 = oy + bh + 80;
     const inView = (e) => e.x > x0 && e.x < x1 && e.y > y0 && e.y < y1 && onScr(e.x, e.y);
     lap('gnd'); if (typeof lowVegDraw === 'function') lowVegDraw(v, ox - 20, oy - 4, ox + bw + 20, oy + bh + 40, (x, y) => onScr(x, y, 30, 20, 40), vx, vy, VW, VH);   // V7 undergrowth (art.js): over the ground, under bodies, wrecks, trees and units
@@ -1152,7 +1170,7 @@ function draw() {
       : onScr(fx.x, fx.y, fx.type === 'bolt' ? 360 : 120, 100, 400);
     const ground = [], air = [], underDeck = [];
     for (const e of G.entities) {
-      if (!inView(e) || !visibleToPlayer(e)) continue;
+      if (!inView(e) || !visibleToPlayer(e) || shipsUnder.has(e)) continue;
       // Parked aircraft too, so they show on top of their Helipad or Airfield.
       if (e.kind === 'unit' && e.cls === 'air') air.push(e);
       else if (e.kind === 'unit' && e.def.naval && decksOver(e)) underDeck.push(e);   // (a ship under a bridge: below)
@@ -1423,7 +1441,7 @@ function draw() {
       // the same order as before, when each had a pass of its own)
       const labs = labsOf(G.teams[G.me]), techs = [], caps = [], prims = [], incs = [], sigs = [];
       for (const e of G.entities) {
-        if (!inView(e) || !visibleToPlayer(e)) continue;
+        if (!inView(e) || !visibleToPlayer(e) || shipsUnder.has(e)) continue;
         if (e.kind === 'bld' && e.alive) {
           if (labs[e.id] && e.team === G.me && e.buildT >= 1) techs.push(e);
           if (e.capture > 0) caps.push(e);

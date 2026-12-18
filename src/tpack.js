@@ -701,21 +701,96 @@ const V11B_NAME = /[?&]v11bridge2=0\b/.test(V11B_Q) ? 'bridge-v11' : /[?&]v11bri
   : /[?&]v11bridge4=0\b/.test(V11B_Q) ? 'bridge-v11r3' : 'bridge-v11r4';
 const V11B_SHADOW_FIRST = V11B_NAME === 'bridge-v11r3' || V11B_NAME === 'bridge-v11r4';   // (the shadow under the supports: it darkens the water, not the piers)
 const v11bCache = new WeakMap();
-function tpackV11BridgeLoad(g) {   // (g: the battle's world, for which runs its bridges need: one sheet each, about 4 MB decoded)
-  if (V11B_P) return V11B_P;
-  const sheet = (r) => fetch('pics/' + V11B_NAME + '-' + r + '.webp').then((x) => (x.ok ? x.blob() : Promise.reject(new Error('bridge-v11')))).then((b) => createImageBitmap(b));
-  const W0 = g || (typeof G !== 'undefined' && G) || {}, runs = [...new Set((W0.bridges || []).map((b) => (Math.abs(b.a.y - b.b.y) < 0.5 ? 'x' : 'y')))];
-  return (V11B_P = fetch('tpack/' + V11B_NAME + '.json').then((r) => r.json())
+// Native-scale box faces, like the steel model: a 5.6-unit fascia,
+// independent 12-unit post bays and two flanged silver beams. Rasterize
+// directly into the near/far sprite layers at the deck's projection.
+function bridgeGuard(g, point, near, length, half, K) {
+  const edge = (near ? 1 : -1) * (half - 1.8);
+  const P = (x, v, z) => {
+    const p = point(x, edge + v);
+    p[1] -= z * VK * K;
+    return p;
+  };
+  function face(color, a, b, c, d) {
+    g.fillStyle = color; g.beginPath(); g.moveTo(...a);
+    g.lineTo(...b); g.lineTo(...c); g.lineTo(...d); g.closePath(); g.fill();
+  }
+  function box(x, y, w, bottom, top, side, cap, end) {
+    const a = P(x, w, top), b = P(y, w, top), c = P(y, -w, top);
+    face(side, a, b, P(y, w, bottom), P(x, w, bottom));
+    face(end, b, c, P(y, -w, bottom), P(y, w, bottom));
+    face(cap, a, b, c, P(x, -w, top));
+  }
+  const lo = 13, hi = length - lo;
+  if (near) {
+    box(lo, hi, 2, -5.6, 0, '#515967', '#abb2b9', '#343943');
+    box(lo, hi, 2.2, -5.9, -5.1, '#272f39', '#757e87', '#333b45');
+    for (let x = lo + 6; x < hi - 1; x += 12)
+      box(x, x + 1, 2.15, -5.1, -0.4, '#89919a', '#adb2b6', '#373f4c');
+  }
+  box(lo, hi, 2.1, 0, 1.3, '#636d79', '#bfc4c6', '#474e57');
+  for (let x = lo + 3; x < hi; x += 12) {
+    box(x - 1.4, x + 1.4, 1.6, 1, 2, '#39414a', '#909ba4', '#303944');
+    box(x - 1, x + 1, 1, 2, 8.9, '#596777', '#dde0e1', '#35404d');
+  }
+  for (const z of [3.0, 7.6]) {
+    box(lo, hi, 1.1, z, z + 1.45, '#78838e', '#dfe4e6', '#495260');
+    box(lo, hi, 1.23, z - 0.45, z, '#343e48', '#aeb9c4', '#384351');
+  }
+  for (const x of [lo, hi - 2.5])
+    box(x, x + 2.5, 1.8, 1, 9.6, '#8e99a3', '#edf0eb', '#414956');
+}
+
+const v11bConcept = id => {
+  const m = MAPS[validMap(id)];
+  return !!(m && m.bridgeConcept && !m.custom);
+};
+const v11bName = id => v11bConcept(id) ? 'bridge-v11r4' : V11B_NAME;
+const v11bBatches = new WeakMap();
+let v11bBatch = null;
+const v11bOk = () => !!V11B && !!G && V11B.batch === v11bBatches.get(G.bridges) && V11B.batch.mapId === G.mapId;
+
+async function prepareBridgeBatch(batch, pack, bridges) {
+  for (const b of bridges) {
+    // Let the Loading card paint between spans. A later battle supersedes us.
+    await new Promise(resolve => setTimeout(resolve, 0));
+    if (batch !== v11bBatch) break;
+    buildV11Bridge(b, pack, batch.mapId);
+  }
+  // Stubs and debris sample the finished road, so release both decoded
+  // sheets (about 8 MB) once all crossings have been assembled.
+  for (const bitmap of [...Object.values(pack.img), ...Object.values(pack.imgEnds)]) bitmap.close();
+  batch.pending = false;
+}
+function tpackV11BridgeLoad(g) {
+  const world = g || G, mapId = world.mapId;
+  if (v11bBatch && v11bBatches.get(world.bridges) === v11bBatch && v11bBatch.mapId === mapId) return V11B_P;
+  const NM = v11bName(mapId);
+  const batch = v11bBatch = { mapId, pending: v11bConcept(mapId) };
+  v11bBatches.set(world.bridges, batch);
+  V11B = null; V11B_FAIL = false;
+  const sheet = (r) => fetch('pics/' + NM + '-' + r + '.webp').then((x) => (x.ok ? x.blob() : Promise.reject(new Error('bridge-v11')))).then((b) => createImageBitmap(b));
+  const runs = [...new Set((world.bridges || []).map((b) => (Math.abs(b.a.y - b.b.y) < 0.5 ? 'x' : 'y')))];
+  return (V11B_P = fetch('tpack/' + NM + '.json').then((r) => r.json())
     .then((t) => {
       // (revision 4: a run's END variants are in a sheet of their own, fetched only if a bridge on this map needs one)
-      const endsFor = new Set((W0.bridges || []).filter((b) => { const ax = Math.abs(b.a.y - b.b.y) < 0.5, n = Math.round((ax ? Math.abs(b.b.x - b.a.x) : Math.abs(b.b.y - b.a.y)) / CELL), ph = (36 + CELL * (n - 2)) % 96, R = t.runs[ax ? 'x' : 'y'];
+      const endsFor = new Set((world.bridges || []).filter((b) => { const ax = Math.abs(b.a.y - b.b.y) < 0.5, n = Math.round((ax ? Math.abs(b.b.x - b.a.x) : Math.abs(b.b.y - b.a.y)) / CELL), ph = (36 + CELL * (n - 2)) % 96, R = t.runs[ax ? 'x' : 'y'];
         return ph !== 12 && R && R['end-p' + ph]; }).map((b) => (Math.abs(b.a.y - b.b.y) < 0.5 ? 'x' : 'y')));
       return Promise.all([...runs.map((r) => sheet(r).then((im) => ['m', r, im])), ...[...endsFor].map((r) => sheet(r + '-ends').then((im) => ['e', r, im]))])
-        .then((l) => { V11B = { t, img: {}, imgEnds: {} }; for (const [k, r, im] of l) (k === 'm' ? V11B.img : V11B.imgEnds)[r] = im; return V11B; });
+        .then(async l => {
+          if (batch !== v11bBatch) {
+            for (const [, , bitmap] of l) bitmap.close();
+            return null;
+          }
+          const pack = V11B = { t, img: {}, imgEnds: {}, batch };
+          for (const [k, r, im] of l) (k === 'm' ? pack.img : pack.imgEnds)[r] = im;
+          if (batch.pending) await prepareBridgeBatch(batch, pack, world.bridges);
+          return pack;
+        });
     })
-    .catch(() => { V11B_FAIL = true; return null; }));
+    .catch(() => { if (batch === v11bBatch) { V11B = null; V11B_FAIL = true; } return null; }));
 }
-const tpackV11BridgeReady = () => !(typeof G !== 'undefined' && G && tpackV11BridgeFor(G.mapId)) || !!V11B || V11B_FAIL;
+const tpackV11BridgeReady = () => !(typeof G !== 'undefined' && G && tpackV11BridgeFor(G.mapId)) || (v11bOk() && !v11bBatch.pending) || V11B_FAIL;
 // The modules of a bridge n cells long: START, n - 2 middles (MID, MID-P alternating; variants 1, 1, 2, 2, ...), END.
 function tpackV11BridgeSeq(n) {
   const s = ['start'];
@@ -724,64 +799,325 @@ function tpackV11BridgeSeq(n) {
 }
 const v11bStats = { built: 0, bytes: 0, ms: 0 };
 function tpackV11Bridge(b) {
-  if (!V11B) { if (!V11B_FAIL) tpackV11BridgeLoad(G); return null; }
+  if (!v11bOk()) {
+    if (!v11bBatch || v11bBatch.mapId !== G.mapId || v11bBatches.get(G.bridges) !== v11bBatch) tpackV11BridgeLoad(G);
+    return null;
+  }
+  if (v11bBatch.pending) return v11bCache.get(b) || null;
+  return buildV11Bridge(b, V11B, G.mapId);
+}
+function buildV11Bridge(b, pack, mapId) {
   let sp = v11bCache.get(b);
   if (sp !== undefined) return sp;
   const t0 = performance.now();
   const alongX = Math.abs(b.a.y - b.b.y) < 0.5, alongY = Math.abs(b.a.x - b.b.x) < 0.5, run = alongX ? 'x' : 'y';
-  const L = alongX ? Math.abs(b.b.x - b.a.x) : Math.abs(b.b.y - b.a.y), n = Math.round(L / CELL), T = V11B.t, R = T.runs[run], img = V11B.img[run];
+  const L = alongX ? Math.abs(b.b.x - b.a.x) : Math.abs(b.b.y - b.a.y), n = Math.round(L / CELL), T = pack.t, R = T.runs[run], img = pack.img[run];
   sp = null;
-  // (supported: straight bridges of whole cells, 2 or more, three cells wide (w 81.6, the artwork's width); others keep the
+  // (supported: straight bridges of whole cells, 2 or more, at least the native artwork width; others keep the
   // old picture)
-  if ((alongX || alongY) && img && R && n >= 2 && Math.abs(n * CELL - L) < 0.5 && Math.abs(b.w - 81.6) < 1) {
+  if ((alongX || alongY) && img && R && n >= 2 && Math.abs(n * CELL - L) < 0.5 && b.w > 80.6) {
     const a0 = alongX ? (b.a.x < b.b.x ? b.a : b.b) : (b.a.y < b.b.y ? b.a : b.b), E = CELL * 0.5, W = 81.6;
+    // Keep the native centre module and overlap two side modules. The three
+    // opted-in layouts all fit within three widths including the curb overlap.
+    const concept = v11bConcept(mapId), offset = (b.w - W) / 2;
+    const offs = concept ? [-offset, 0, offset] : [0];
     const at = alongX ? { x: a0.x - E, y: a0.y } : { x: a0.x, y: a0.y - E };   // (the START module's origin: the outer end of its slab)
     const S = 1 / T.scale, K = 2, wv = (u, v) => (alongX ? toView(u, v) : toView(v, u));   // (view px from `at`, zoom 1)
     const seq = tpackV11BridgeSeq(n), mods = [];
     // (revision 4: its materials repeat every 4 cells, and its END was rendered for one place in that repeat; for other lengths
     // the END rendered at the matching place, end-p36 / end-p60 / end-p84, so its join is exact too)
     const ph = (36 + CELL * (n - 2)) % 96;
-    if (ph !== 12 && R['end-p' + ph] && V11B.imgEnds && V11B.imgEnds[run]) seq[seq.length - 1] = 'end-p' + ph;
+    if (ph !== 12 && R['end-p' + ph] && pack.imgEnds && pack.imgEnds[run]) seq[seq.length - 1] = 'end-p' + ph;
     let u = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const m of seq) {
-      const info = R[m], [X, Y] = wv(u, 0);
-      const x0 = X - info.ox * S, y0 = Y - info.oy * S;
-      mods.push({ m, info, x0, y0 }); minX = Math.min(minX, x0); minY = Math.min(minY, y0); maxX = Math.max(maxX, x0 + info.w * S); maxY = Math.max(maxY, y0 + info.h * S);
-      u += info.len;
+    for (const [li, off] of offs.entries()) {
+      u = 0;
+      for (const m of seq) {
+        const info = R[m], [X, Y] = wv(u, off);
+        const x0 = X - info.ox * S, y0 = Y - info.oy * S;
+        mods.push({ m, info, x0, y0, li, u }); minX = Math.min(minX, x0); minY = Math.min(minY, y0); maxX = Math.max(maxX, x0 + info.w * S); maxY = Math.max(maxY, y0 + info.h * S);
+        u += info.len;
+      }
+    }
+    const noApron = MAPS[validMap(mapId)].bridgeApron === false;
+    const APRON = concept ? (noApron ? 12 : 34) : 0;
+    if (APRON) for (const uu of [-(APRON), u + (APRON)]) for (const vv of [offs[0] - W / 2 - 6, offs[offs.length - 1] + W / 2 + 6]) {
+      const [X, Y] = wv(uu, vv); minX = Math.min(minX, X); minY = Math.min(minY, Y); maxX = Math.max(maxX, X); maxY = Math.max(maxY, Y);
     }
     const cw = Math.ceil((maxX - minX) * K), ch = Math.ceil((maxY - minY) * K);
-    const layer = (lays) => {
+    // The reference has one weathered centre stripe across the full roadway.
+    // Replace each outside tile's paint with adjacent asphalt, without scaling.
+    const finishRoad = (g) => {
+      const r = rng(Math.round(b.a.x * 13 + b.a.y * 29 + b.b.x * 3 + b.b.y * 5));
+      const [ax, ay] = wv(1, 0), [bx, by] = wv(0, 1), half = b.w / 2;
+      const road = () => g.setTransform(ax * K, ay * K, bx * K, by * K, -minX * K, -minY * K);
+      for (const off of [offs[0], offs[2]]) {
+        g.save(); road();
+        g.beginPath(); g.rect(14, off - 4, u - 28, 8); g.clip();
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.drawImage(g.canvas, Math.round(bx * 10 * K), Math.round(by * 10 * K));
+        g.restore();
+      }
+      g.save(); road();
+      for (let x = 14; x < u - 14; x++) {
+        if ((x - 14) % 18 < 16) {
+          g.fillStyle = r() < 0.18 ? '#ba925599' : '#e4bc6bbf';
+          g.fillRect(x, -1.2, 1.15, 2.1 + r() * 0.55);
+        }
+      }
+      for (const side of [-1, 1]) {
+        g.fillStyle = '#e1d8b55c';
+        g.fillRect(14, side * (half - 10), u - 28, 1);
+        for (let i = 0; i < u; i++) {
+          g.fillStyle = r() < 0.5 ? '#17181b16' : '#cab69212';
+          g.fillRect(14 + r() * (u - 44), side * (6 + r() * (half - 18)), 3 + r() * 13, 0.8);
+        }
+      }
+      // A continuous alpha field for the entire approach. Vary the boundary
+      // smoothly across the road, never erasing individual rows into shadow.
+      const depth = noApron ? 12 : 34, width = Math.ceil(b.w) + 12;
+      const mask = mkCanvas(depth + 32, width), mg = mask.getContext('2d');
+      const pixels = mg.createImageData(mask.width, width);
+      for (const end of [0, 1]) {
+        g.save();
+        if (end) { g.translate(u, 0); g.scale(-1, 1); }
+        const phase = r() * 6.28;
+        if (!noApron) {
+          // Worn concrete at the abutment, with dust spilling over its lip.
+          g.fillStyle = '#b7b3a4'; g.fillRect(0, -half, 13, b.w);
+          for (let v = -half; v < half; v += 13) {
+            g.fillStyle = '#706f6c99'; g.fillRect(0, v, 13, 0.65);
+            g.fillStyle = '#e6dfc880'; g.fillRect(0, v + 0.65, 13, 0.6);
+          }
+          const dust = g.createLinearGradient(-depth, 0, 30, 0);
+          dust.addColorStop(0, '#b99457'); dust.addColorStop(0.48, '#c2a065dc');
+          dust.addColorStop(0.72, '#c8ae794d'); dust.addColorStop(1, '#c8ae7900');
+          g.fillStyle = dust; g.fillRect(-depth, -half, depth + 30, b.w);
+          for (let i = 0; i < b.w * 6; i++) {
+            const x = r() * (depth + 26) - depth, v = (r() - 0.5) * b.w;
+            g.fillStyle = r() < 0.5 ? '#51432f4d' : '#ffedc863';
+            g.fillRect(x, v, 0.6 + r() * 2, 0.5 + r());
+          }
+        }
+        for (let j = 0; j < width; j++) {
+          const v = j - width / 2;
+          const noise = Math.sin(v * 0.17 + phase) + 0.46 * Math.sin(v * 0.39) + 0.19 * Math.cos(v * 0.81);
+          const start = noApron ? 5 + noise : -29 + noise * 4;
+          for (let i = 0; i < mask.width; i++) {
+            const x = i - depth;
+            const t = Math.min(1, Math.max(0, (x - start) / (noApron ? 14 : 36)));
+            const edge = Math.max(0, Math.min(1, (half - Math.abs(v) + 1) / 10));
+            const shoulder = noApron ? 1 : edge + (1 - edge) * Math.min(1, Math.max(0, x / 12));
+            pixels.data[(j * mask.width + i) * 4 + 3] = 255 * (1 - t * t * (3 - 2 * t) * shoulder);
+          }
+        }
+        mg.putImageData(pixels, 0, 0);
+        g.globalCompositeOperation = 'destination-out';
+        g.drawImage(mask, -depth, -width / 2);
+        g.restore();
+      }
+      g.restore();
+    };
+    const layer = (lays, lane) => {   // (lane: that one's parts alone; else both, far to near)
       const c = mkCanvas(cw, ch), g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-      for (const L2 of lays) for (const q of mods) {
-        const pt = q.info.parts[L2]; if (!pt) continue;
-        const [sx, sy, w, h, dx, dy] = pt;
-        g.drawImage(q.info.sheet === 'ends' ? V11B.imgEnds[run] : img, sx, sy, w, h, (q.x0 + dx * S - minX) * K, (q.y0 + dy * S - minY) * K, w * S * K, h * S * K);
+      const P0 = (uu, vv) => { const [X, Y] = wv(uu, vv); return [(X - minX) * K, (Y - minY) * K]; };
+      for (const L2 of lays) {
+        if (concept && (L2 === 'railnear' || L2 === 'railfar')) {
+          bridgeGuard(g, P0, L2 === 'railnear', u, b.w / 2, K);
+          continue;
+        }
+        for (const [li] of offs.entries()) if (lane === undefined || lane === li) {
+          if (concept) {
+            // No shadow or pier ink under the feathered ends. The deck clips
+            // overlap by a pixel so antialiasing cannot leave a hairline gap.
+            const deck = L2 === 'deck', inset = deck ? 0 : 16;
+            const va = !deck || li === 0 ? -999 : offs[li] - offset / 2 - 0.5;
+            const vb = !deck || li === 2 ? 999 : offs[li] + offset / 2 + 0.5;
+            g.save(); g.beginPath(); g.moveTo(...P0(inset, va)); g.lineTo(...P0(u - inset, va));
+            g.lineTo(...P0(u - inset, vb)); g.lineTo(...P0(inset, vb)); g.closePath(); g.clip();
+          }
+          for (const q of mods) {
+          const pt = q.info.parts[L2]; if (!pt || q.li !== li) continue;
+          const [sx, sy, w, h, dx, dy] = pt;
+          g.drawImage(q.info.sheet === 'ends' ? pack.imgEnds[run] : img, sx, sy, w, h, (q.x0 + dx * S - minX) * K, (q.y0 + dy * S - minY) * K, w * S * K, h * S * K);
+          }
+          if (concept) g.restore();
+        }
+        if (concept && L2 === 'deck') finishRoad(g);
       }
       c._k = K; return c;
     };
     // (revision 3: the shadow under the supports, so it darkens the water and not the piers' lit faces; it covers them all at
     // about 44%)
-    const under = layer(V11B_SHADOW_FIRST ? ['shadow', 'supports', 'deck', 'railfar'] : ['supports', 'shadow', 'deck', 'railfar']), near = layer(['railnear']);
-    // The near parapet in strips 6 world px long, cut on the screen's columns along the near edge (v = +W/2 - 1).
+    const under = layer(concept || V11B_SHADOW_FIRST ? ['shadow', 'supports', 'deck', 'railfar'] : ['supports', 'shadow', 'deck', 'railfar']);
+    // The near parapet in strips 6 world px long, cut on the screen's columns along its near edge (v = off + W/2 - 1).
     const strips = [], STEP = 6, total = u;
-    const colAt = (uu) => (wv(uu, W / 2 - 1)[0] - minX) * K;
-    for (let s0 = 0; s0 < total; s0 += STEP) {
-      const s1 = Math.min(total, s0 + STEP);
-      let c0 = Math.round(Math.min(colAt(s0), colAt(s1))), c1 = Math.round(Math.max(colAt(s0), colAt(s1)));
-      if (s0 === 0) { if (alongX) c0 = 0; else c1 = cw; }   // (the first and last strips take the parapets' end blocks to the canvas edge)
-      if (s1 >= total) { if (alongX) c1 = cw; else c0 = 0; }
-      if (c1 <= c0) continue;
-      const c = mkCanvas(c1 - c0, ch); c.getContext('2d').drawImage(near, c0, 0, c1 - c0, ch, 0, 0, c1 - c0, ch); c._k = K;
-      // (its place in the list: the near edge a cell past its far end, so a unit standing against the parapet, whose picture
-      // reaches over the strips beside it, is drawn before them too; V11 Phase 4B: at its own far end a tank hard against
-      // the parapet was drawn over the strips to its left)
-      const kd = V11B_NAME === 'bridge-v11' ? 0 : CELL;   // (?v11bridge2=0: Phase 4A's place exactly)
-      const [kx, ky] = alongX ? [at.x + s1 + kd, at.y + W / 2] : [at.x + W / 2, at.y + s1 + kd];
-      strips.push({ kind: 'brail', x: kx, y: ky, sp: { img: c, ox: minX + c0 / K, oy: minY }, at });
+    for (const [li, off] of offs.entries()) {
+      if (li < offs.length - 1) continue;   // (side by side: only the near one's)
+      const near = layer(['railnear'], li), colAt = (uu) => (wv(uu, off + W / 2 - 1)[0] - minX) * K;
+      for (let s0 = 0; s0 < total; s0 += STEP) {
+        const s1 = Math.min(total, s0 + STEP);
+        let c0 = Math.round(Math.min(colAt(s0), colAt(s1))), c1 = Math.round(Math.max(colAt(s0), colAt(s1)));
+        if (s0 === 0) { if (alongX) c0 = 0; else c1 = cw; }   // (the first and last strips take the parapets' end blocks to the canvas edge)
+        if (s1 >= total) { if (alongX) c1 = cw; else c0 = 0; }
+        if (c1 <= c0) continue;
+        // Keep only the narrow band occupied by each foreground rail.
+        const row = t => (wv(t, off + W / 2)[1] - minY) * K;
+        const y0 = concept ? Math.max(0, Math.floor(row(s0) - 18 * K)) : 0;
+        const y1 = concept ? Math.min(ch, Math.ceil(row(s1) + 12 * K)) : ch;
+        const c = mkCanvas(c1 - c0, y1 - y0);
+        c.getContext('2d').drawImage(near, c0, y0, c.width, c.height, 0, 0, c.width, c.height); c._k = K;
+        // (its place in the list: the near edge a cell past its far end, so a unit standing against the parapet, whose picture
+        // reaches over the strips beside it, is drawn before them too; V11 Phase 4B: at its own far end a tank hard against
+        // the parapet was drawn over the strips to its left)
+        const kd = V11B_NAME === 'bridge-v11' ? 0 : CELL;   // (?v11bridge2=0: Phase 4A's place exactly)
+        const [kx, ky] = alongX ? [at.x + s1 + kd, at.y + off + W / 2] : [at.x + off + W / 2, at.y + s1 + kd];
+        strips.push({ kind: 'brail', x: kx, y: ky, sp: { img: c, ox: minX + c0 / K, oy: minY + y0 / K }, at });
+      }
     }
-    sp = { under: { img: under, ox: minX, oy: minY }, strips, at, seq };
-    v11bStats.built++; v11bStats.bytes += (cw * ch * 4) * 2; v11bStats.ms += performance.now() - t0;
+    // (contributor's change by JGFortanelli: the bridge destroyed (a span down, world.js breakSpan): a stub of deck left at
+    // each end, broken off on a ragged line across it, and slabs of deck and parapet lying tilted in the water between, half
+    // under it. Made the first time it is wanted; ui.js draws it in place of the bridge.)
+    let ruinPic = null;
+    const ruin = () => {
+      if (ruinPic) return ruinPic;
+      const r = rng(Math.round(b.a.x * 31 + b.a.y * 17 + b.b.x * 7 + b.b.y));
+      const c = mkCanvas(cw, ch), stubs = mkCanvas(cw, ch); let g = stubs.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+      const full = concept ? under : layer(V11B_SHADOW_FIRST ? ['shadow', 'supports', 'deck', 'railfar', 'railnear'] : ['supports', 'shadow', 'deck', 'railfar', 'railnear']);
+      const P = (uu, vv) => { const [X, Y] = wv(uu, vv); return [(X - minX) * K, (Y - minY) * K]; };
+      const v0 = offs[0] - W / 2 - 4, v1 = offs[offs.length - 1] + W / 2 + 4;
+      // The stubs: each end up to a ragged edge (cut in the ground plane, the clip raised to take in the parapets above it).
+      const reaches = [];
+      for (const end of [0, 1]) {
+        const reach = CELL * 0.5 + total * (0.1 + r() * 0.08), edge = [];
+        for (let vv = v0; vv <= v1 + 0.1; vv += 5) edge.push([vv, reach + (r() - 0.5) * CELL * 0.9]);
+        const U = (uu) => (end ? total - uu : uu); reaches.push(reach + CELL * 0.5);
+        g.save(); g.beginPath();
+        for (let lift = 0; lift <= 16 * K; lift += 2 * K) {
+          const pts = [P(U(-CELL), v0), ...edge.map(([vv, uu]) => P(U(uu), vv)), P(U(-CELL), v1)];
+          g.moveTo(pts[0][0], pts[0][1] - lift); for (const q of pts.slice(1)) g.lineTo(q[0], q[1] - lift); g.closePath();
+        }
+        g.clip('nonzero'); g.drawImage(full, 0, 0);
+        if (concept) for (const { sp } of strips)
+          g.drawImage(sp.img, Math.round((sp.ox - minX) * K), Math.round((sp.oy - minY) * K));
+        g.restore();
+        // A dark broken edge of rubble along the break.
+        g.fillStyle = 'rgba(40, 38, 36, 0.6)';
+        for (const [vv, uu] of edge) if (r() < 0.6) { const q = P(U(uu), vv); g.fillRect(q[0] - K, q[1] - 2 * K, (1 + r() * 2) * K, (1 + r() * 2) * K); }
+      }
+      // Wreckage in the water: pieces of the deck's middle modules (and of its parapets), each a broken part of one, tilted,
+      // sunk to the water's level and half under it.
+      g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+      const mids = mods.filter((q) => q.u > reaches[0] && q.u + q.info.len < total - reaches[1]);
+      const nPieces = Math.max(4, Math.round(total / CELL * offs.length * 0.45));
+      for (let i = 0; i < nPieces && mids.length; i++) {
+        const q = mids[(r() * mids.length) | 0], rail = !concept && i % 3 === 2, part = q.info.parts[rail ? (r() < 0.5 ? 'railfar' : 'railnear') : 'deck'];
+        if (!part) continue;
+        const [sx, sy, w, h, dx, dy] = part, fw = w * (rail ? 0.5 + r() * 0.4 : 0.35 + r() * 0.35), fh = h * (rail ? 0.9 : 0.35 + r() * 0.35);
+        const fx = sx + r() * (w - fw), fy = sy + r() * (h - fh);
+        const pw = Math.ceil(fw * S * K) + 4, ph = Math.ceil(fh * S * K) + 4, pc = mkCanvas(pw, ph), pg = pc.getContext('2d');
+        if (concept) {
+          // Cut a fractured slab from this module's position on the cached road.
+          const px = (q.x0 + (dx + fx - sx) * S - minX) * K;
+          const py = (q.y0 + (dy + fy - sy) * S - minY) * K;
+          pg.beginPath(); pg.moveTo(2, ph * 0.3); pg.lineTo(pw * 0.58, 2);
+          pg.lineTo(pw - 2, ph * 0.4); pg.lineTo(pw * 0.7, ph - 2);
+          pg.lineTo(pw * 0.22, ph * 0.83); pg.closePath(); pg.clip();
+          pg.drawImage(under, px, py, pw - 4, ph - 4, 2, 2, pw - 4, ph - 4);
+        } else pg.drawImage(q.info.sheet === 'ends' ? pack.imgEnds[run] : img, fx, fy, fw, fh, 2, 2, fw * S * K, fh * S * K);
+        // Bake the submerged slab's shading into the pixels, including on iOS.
+        pg.globalCompositeOperation = 'source-atop';
+        pg.fillStyle = 'rgba(0,0,0,0.2)'; pg.fillRect(0, 0, pw, ph);
+        const wg = pg.createLinearGradient(0, ph * 0.3, 0, ph); wg.addColorStop(0, 'rgba(30, 52, 84, 0)'); wg.addColorStop(0.6, 'rgba(30, 52, 84, 0.35)'); wg.addColorStop(1, 'rgba(28, 50, 82, 0.85)');
+        pg.fillStyle = wg; pg.fillRect(0, 0, pw, ph);
+        // where: under where it was, along the bridge and across it, dropped from the deck's height to the water
+        const cx = (q.x0 + (dx + (fx - sx) + fw / 2) * S - minX) * K, cy = (q.y0 + (dy + (fy - sy) + fh / 2) * S - minY) * K + (14 + r() * 8) * K;
+        g.save(); g.translate(cx + (r() - 0.5) * 14 * K, cy); g.rotate((r() - 0.5) * (rail ? 0.9 : 0.5));
+        g.drawImage(pc, -pw / 2, -ph / 2);
+        g.fillStyle = 'rgba(225, 235, 245, 0.6)';   // (foam where it meets the water)
+        for (let k = 0; k < 6; k++) g.fillRect(-pw / 2 + r() * pw, ph * (0.05 + r() * 0.3), 1.5 * K, 1 * K);
+        g.restore();
+      }
+      g.drawImage(stubs, 0, 0);
+      c._k = K;
+      return (ruinPic = { img: c, ox: minX, oy: minY });
+    };
+    sp = { under: { img: under, ox: minX, oy: minY }, strips, at, seq, ruin };
+    v11bStats.built++; v11bStats.bytes += 4 * (cw * ch + strips.reduce((n, r) => n + r.sp.img.width * r.sp.img.height, 0)); v11bStats.ms += performance.now() - t0;
   }
   v11bCache.set(b, sp);
   return sp;
+}
+
+// (contributor's change by JGFortanelli, Rivergate City, MAPS `quays`: looks only) Stone quay walls along a river, so its water reads
+// as lying lower than the streets: on each bank whose edge faces the viewer (land to the west or north of the water) a wall face
+// `quays` world units tall is drawn over the water's edge (dressed blocks, a pale coping, a dark wet foot with weed); on the far
+// edges a thin shade on the water under the bank. The water, the heights and every rule are as before (water is height 0 to the
+// game); the walls are pictures over the ground, in chunks of 16 cells, drawn before the bridges (ui.js).
+const quayCache = new WeakMap();
+function tpackQuays() {
+  const m = G && MAPS[validMap(G.mapId)];
+  if (!m || !m.quays || /[?&]quays=0\b/.test(typeof location !== 'undefined' ? location.search : '')) return null;
+  let out = quayCache.get(G);
+  if (out) return out;
+  const H = m.quays * VK, K = 2, CH = 16, water = (x, y) => x >= 0 && y >= 0 && x < MAP && y < MAP && G.terr[y * MAP + x] >= 4;
+  const groups = new Map();
+  for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) {
+    if (water(x, y)) continue;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= MAP || ny >= MAP || !water(nx, ny)) continue;
+      // the edge between them, in world px, from A to B
+      const ex = dx > 0 ? x + 1 : dx < 0 ? x : null, ey = dy > 0 ? y + 1 : dy < 0 ? y : null;
+      const A = ex !== null ? [ex * CELL, y * CELL] : [x * CELL, ey * CELL], B = ex !== null ? [ex * CELL, (y + 1) * CELL] : [(x + 1) * CELL, ey * CELL];
+      const k = ((x / CH) | 0) + ',' + ((y / CH) | 0);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push({ A, B, face: dx * VIEW.s + dy * VIEW.c > 0, x, y });
+    }
+  }
+  out = [];
+  const rnd = (a, b) => { let v = Math.imul(a, 374761393) ^ Math.imul(b, 668265263); v = Math.imul(v ^ (v >>> 13), 1274126177); return ((v ^ (v >>> 16)) >>> 0) / 4294967296; };
+  for (const [k, edges] of groups) {
+    const [gx, gy] = k.split(',').map(Number), at = { x: gx * CH * CELL, y: gy * CH * CELL };
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const V = (p) => toView(p[0] - at.x, p[1] - at.y);
+    for (const e of edges) for (const p of [e.A, e.B]) { const [X, Y] = V(p); minX = Math.min(minX, X - 2); maxX = Math.max(maxX, X + 2); minY = Math.min(minY, Y - 6); maxY = Math.max(maxY, Y + H + 6); }
+    const c = mkCanvas(Math.ceil((maxX - minX) * K), Math.ceil((maxY - minY) * K)), g = c.getContext('2d');
+    const P = (p, dz) => { const [X, Y] = V(p); return [(X - minX) * K, (Y - minY + (dz || 0)) * K]; };
+    const quad = (a, b, d, e2) => { g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.lineTo(...d); g.lineTo(...e2); g.closePath(); };
+    // the far banks' shade first (on the water just past the edge), then the walls
+    for (const e of edges) if (!e.face) {
+      // (the water lies above this edge on the screen: the bank's lip hides its near strip, so a dark band up from the edge)
+      const a = P(e.A), b = P(e.B), my = Math.min(a[1], b[1]), gr = g.createLinearGradient(0, my + 0.5 * K, 0, my - 4 * K);
+      gr.addColorStop(0, 'rgba(14, 22, 34, 0.6)'); gr.addColorStop(1, 'rgba(14, 22, 34, 0)');
+      g.fillStyle = gr; quad([a[0], a[1] + 0.5 * K], [b[0], b[1] + 0.5 * K], [b[0], b[1] - 4 * K], [a[0], a[1] - 4 * K]); g.fill();
+      g.fillStyle = 'rgb(176, 170, 158)'; quad([a[0], a[1] - 0.6 * K], [b[0], b[1] - 0.6 * K], [b[0], b[1] + 0.6 * K], [a[0], a[1] + 0.6 * K]); g.fill();   // (its coping)
+    }
+    for (const e of edges) if (e.face) {
+      const len = Math.hypot(e.B[0] - e.A[0], e.B[1] - e.A[1]), n = Math.round(len / 6), lerp = (t) => [e.A[0] + (e.B[0] - e.A[0]) * t, e.A[1] + (e.B[1] - e.A[1]) * t];
+      const lit = e.A[0] === e.B[0] ? 1 : 0.86;   // (faces turned east a little brighter than those turned south)
+      for (const row of [0, 1]) for (let i = 0; i < n; i++) {   // two courses of blocks, the upper offset half a block
+        const sh = row ? 0.5 : 0, t0 = Math.max(0, (i - sh) / n), t1 = Math.min(1, (i + 1 - sh) / n), z0 = row ? H * 0.5 : 0, z1 = row ? H : H * 0.5;
+        const r = rnd(e.x * 7 + i + row * 101, e.y * 13 + (e.face ? 1 : 0)), tone = (138 + r * 30) * lit;
+        g.fillStyle = `rgb(${tone | 0}, ${(tone * 0.97) | 0}, ${(tone * 0.9) | 0})`;
+        quad(P(lerp(t0), z0), P(lerp(t1), z0), P(lerp(t1), z1), P(lerp(t0), z1)); g.fill();
+      }
+      g.strokeStyle = 'rgba(40, 38, 34, 0.6)'; g.lineWidth = 0.5 * K;   // joints
+      for (let i = 0; i <= n; i++) for (const row of [0, 1]) { const t = Math.min(1, Math.max(0, (i - (row ? 0.5 : 0)) / n)), z0 = row ? H * 0.5 : 0, z1 = row ? H : H * 0.5; g.beginPath(); g.moveTo(...P(lerp(t), z0)); g.lineTo(...P(lerp(t), z1)); g.stroke(); }
+      g.beginPath(); g.moveTo(...P(e.A, H * 0.5)); g.lineTo(...P(e.B, H * 0.5)); g.stroke();
+      // shading down the face, the wet foot with weed, the coping along the top, and a dark line where the water meets it
+      let gr = g.createLinearGradient(0, P(e.A)[1], 0, P(e.A, H)[1]);
+      gr.addColorStop(0, 'rgba(0, 0, 0, 0)'); gr.addColorStop(0.6, 'rgba(10, 14, 18, 0.1)'); gr.addColorStop(0.8, 'rgba(40, 48, 32, 0.45)'); gr.addColorStop(1, 'rgba(24, 30, 22, 0.75)');
+      g.fillStyle = gr; quad(P(e.A), P(e.B), P(e.B, H), P(e.A, H)); g.fill();
+      g.fillStyle = 'rgb(176, 170, 158)'; quad(P(e.A, -0.6), P(e.B, -0.6), P(e.B, 1.1), P(e.A, 1.1)); g.fill();
+      g.fillStyle = 'rgba(60, 56, 50, 0.7)'; quad(P(e.A, 1.1), P(e.B, 1.1), P(e.B, 1.6), P(e.A, 1.6)); g.fill();
+      g.fillStyle = 'rgba(200, 214, 224, 0.35)'; quad(P(e.A, H - 0.4), P(e.B, H - 0.4), P(e.B, H + 0.5), P(e.A, H + 0.5)); g.fill();   // (the water lapping)
+      gr = g.createLinearGradient(0, P(e.A, H)[1], 0, P(e.A, H + 5)[1]);   // (its shadow on the water)
+      gr.addColorStop(0, 'rgba(12, 20, 32, 0.45)'); gr.addColorStop(1, 'rgba(12, 20, 32, 0)');
+      g.fillStyle = gr; quad(P(e.A, H + 0.5), P(e.B, H + 0.5), P(e.B, H + 5), P(e.A, H + 5)); g.fill();
+    }
+    c._k = K;
+    out.push({ at, img: c, ox: minX, oy: minY });
+  }
+  quayCache.set(G, out);
+  return out;
 }
