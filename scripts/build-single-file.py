@@ -37,6 +37,9 @@ fonts = re.search(r'<link rel="stylesheet" href="(https://fonts[^"]+)">', html).
 import base64
 body = body.replace('src="images/loading.jpg"', 'src="data:image/jpeg;base64,' + base64.b64encode((root / 'images' / 'loading.jpg').read_bytes()).decode() + '"')
 css = (root / 'style.css').read_text()
+# The PC HUD's small pictures (hud/<faction>/*.webp, about 110 KB in all) go in the page as data URLs: a hosted copy then
+# needs none of them as separate files (the owner's artifacts are near their file limit).
+css = re.sub(r'url\((hud/[a-z]+/[a-z0-9-]+\.webp)\)', lambda m: 'url(data:image/webp;base64,' + base64.b64encode((root / m.group(1)).read_bytes()).decode() + ')', css)
 scripts = re.findall(r'<script src="([^"]+)"></script>', html)
 js = '\n'.join((root / src).read_text() for src in scripts)
 

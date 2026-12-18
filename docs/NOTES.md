@@ -7107,6 +7107,8 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
     the Heavy Tank's one barrel, the Mammoth that reads as a Heavy Tank, the V2's rack...), `tools/portrait-audit.js` (contact
     sheets: current, game model, studio render), and the studio-render proposal `portraits/STUDIO.md` with
     `tools/portrait-studio/` (reads the approved HD models from `claude/ra2` with `git show`, never merges).
+  - **Single-file build:** `build-single-file.py` puts the HUD pictures (`hud/<faction>/*.webp`, about 110 KB) in the page as data
+    URLs, so an artifact needs no `hud/` files (the diagnostics artifact was at its 512-file limit; its `hud/soviets/` files went).
 
 ## Wide view review (2026-12-17, not released; review open, computers with HD graphics, both modes)
 
