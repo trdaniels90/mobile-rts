@@ -7092,6 +7092,21 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
     combat runs 150 seeded steps from the saved start in each (the units' hash printed matches). Variants as
     `label=dir?query;...`, a dir overlaying this checkout (round 4 was compared from `git archive 0f196a7` of style.css, ui.js,
     hud/ and portraits/). `cost` takes the same `label=dir?query` form.
+- **Phase 2 (2026-12-18, Allies and Rebels; Taylor approved 4.1; still private):**
+  - **One recipe, three looks:** `bake-hud.js` has one `RECIPE(L, S)` and a `STYLES` entry per faction (steel, plate, rim metal
+    or paint over wear, fasteners `hex` / `flush` / `rivet`, ticks, glass tint, key and lamp colours) and an emblem each. Soviets
+    bake byte-identical to 4.1 (`--check`). Allies: dark navy steel, brushed aluminium rims, flush screws, cool white lettering,
+    blue keys and lamps, a compass-star emblem. Rebels: weathered olive paint over sand wear, rivets, khaki keys, teal lamps and
+    selection, a stencil spearhead emblem on a brass-rimmed disc. Files: `hud/<faction>/` (18 each).
+  - **CSS:** the round 4 block is one rule set on `[data-faction]`: pictures through `--h4-<name>` and colours through
+    `--s4-*` / `--h4-*` variables, set per faction. Every control sits in the same place for every faction. Amber (credits,
+    prices) and the red offline warning are shared. Rebels keep no fake controls, and the radar still needs power and a Radar Truck.
+  - **Checks:** 5 sizes x 2 factions, round 3 against Phase 2 (`same` mode): nothing clipped, no errors. The combat hash compare
+    is not valid for Rebels: two identical variants already differ (something in a Rebel battle is not seeded; not the HUD).
+  - **Portraits:** `portraits/AUDIT.md` (all 97, the current picture against the real unit, 13 concept crops wrong:
+    the Heavy Tank's one barrel, the Mammoth that reads as a Heavy Tank, the V2's rack...), `tools/portrait-audit.js` (contact
+    sheets: current, game model, studio render), and the studio-render proposal `portraits/STUDIO.md` with
+    `tools/portrait-studio/` (reads the approved HD models from `claude/ra2` with `git show`, never merges).
 
 ## Wide view review (2026-12-17, not released; review open, computers with HD graphics, both modes)
 

@@ -67,7 +67,8 @@ Hosted with the game (`fonts/`, the PC HUD's round 4 lettering), SIL Open Font L
 
 ## PC HUD artwork (round 4)
 
-The HUD's materials, frames, lamps and the Soviet insignia (`hud/`) are original, drawn in code by `tools/bake-hud.js`.
+The HUD's materials, frames, lamps and the three faction insignia (`hud/soviets/`, `hud/allies/`, `hud/rebels/`) are original, drawn in code by `tools/bake-hud.js`.
+Studio portraits rendered by `tools/portrait-studio/` (proposal) come from Red Horizon's own original Blender models.
 The temporary portraits in `portraits/` (marked `concept-crop` in its manifest) are cut from the owner's own concept images
 for Red Horizon.
 

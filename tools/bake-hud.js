@@ -94,12 +94,13 @@ function pageLib() {
   return { S, rng, cv, metalTile, paintTile, pat, rr, screw, bevel, frame, hex };
 }
 
-// Recipes, per faction. Each entry: name -> function (lib, tiles) returning a canvas. Sizes in image pixels (2x).
-const RECIPES = {
-  soviets: (L) => {
-    const steel = L.metalTile({ base: '#1d1c1b', mottle: 0.09, grain: 0.035, stain: 0.18, scratches: 70, seed: 11 });
-    const plate = L.metalTile({ base: '#262422', mottle: 0.1, grain: 0.04, stain: 0.2, scratches: 90, seed: 12 });
-    const paint = L.paintTile({ paint: '#4e130f', metal: '#2a2724', mottle: 0.2, wear: 0.745, seed: 13 });   // (4.1: wear restrained, 0.69 before)
+// One recipe for every faction, its look set by a style (STYLES, below): the same pictures at the same sizes and slices, so
+// style.css draws every faction with one set of rules. Sizes in image pixels (2x).
+const RECIPE = (L, S) => {
+  {
+    const steel = L.metalTile(S.steel);
+    const plate = L.metalTile(S.plate);
+    const paint = S.rimMetal ? L.metalTile(S.rimMetal) : L.paintTile(S.paint);
     const T = {};
     T.steel = steel;
     // a machined chamfer round a rectangle: a bright facet on the top and left, a dark one on the bottom and right, and a
@@ -111,11 +112,28 @@ const RECIPES = {
       g.strokeStyle = `rgba(0,0,0,${loA})`; g.beginPath(); g.moveTo(x + w - lw / 2, y + lw); g.lineTo(x + w - lw / 2, y + h - lw / 2); g.lineTo(x + lw, y + h - lw / 2); g.stroke();
       g.restore(); };
     // a hex bolt on a washer, lit from the upper left
+    // the faction's fasteners. bolt: the big one (corners); small: screws and rivets along edges and in bezels.
+    // hex: a hex bolt on a washer (Soviets); flush: a countersunk cross-head screw (Allies); rivet: a domed rivet (Rebels)
+    const F = S.fast;
+    const flush = (g, x, y, r) => { g.save();
+      g.fillStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(x, y, r * 1.12, 0, 7); g.fill();
+      const d = g.createLinearGradient(x - r, y - r, x + r, y + r); d.addColorStop(0, F.hi); d.addColorStop(0.5, F.mid); d.addColorStop(1, F.lo);
+      g.fillStyle = d; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.25)'; g.lineWidth = 0.6; g.beginPath(); g.arc(x, y, r - 0.4, Math.PI * 1.05, Math.PI * 1.75); g.stroke();
+      g.strokeStyle = 'rgba(0,0,0,0.85)'; g.lineWidth = Math.max(0.9, r * 0.22); g.beginPath(); g.moveTo(x - r * 0.55, y); g.lineTo(x + r * 0.55, y); g.moveTo(x, y - r * 0.55); g.lineTo(x, y + r * 0.55); g.stroke();
+      g.restore(); };
+    const rivet = (g, x, y, r) => { g.save();
+      g.fillStyle = 'rgba(0,0,0,0.6)'; g.beginPath(); g.arc(x + r * 0.35, y + r * 0.45, r * 1.15, 0, 7); g.fill();
+      const d = g.createRadialGradient(x - r * 0.4, y - r * 0.45, r * 0.08, x, y, r); d.addColorStop(0, F.hi); d.addColorStop(0.5, F.mid); d.addColorStop(1, F.lo);
+      g.fillStyle = d; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,0.7)'; g.lineWidth = 0.7; g.stroke(); g.restore(); };
     const bolt = (g, x, y, r) => {
+      if (F.type === 'flush') return flush(g, x, y, r * 1.1);
+      if (F.type === 'rivet') return rivet(g, x, y, r * 1.15);
       g.save(); g.fillStyle = 'rgba(0,0,0,0.6)'; g.beginPath(); g.arc(x + r * 0.3, y + r * 0.4, r * 1.45, 0, 7); g.fill();
       const w = g.createLinearGradient(x - r, y - r, x + r, y + r); w.addColorStop(0, '#9b9184'); w.addColorStop(1, '#2b2723');
       g.fillStyle = w; g.beginPath(); g.arc(x, y, r * 1.3, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,0.75)'; g.lineWidth = 0.8; g.stroke();
       g.restore(); L.screw(g, x, y, r * 0.95, { hex: true, hi: '#c7bdae', mid: '#5c554c', lo: '#1a1714' }); };
+    const small = (g, x, y, r, o) => (F.type === 'flush' ? flush(g, x, y, r) : F.type === 'rivet' ? rivet(g, x, y, r) : L.screw(g, x, y, r, o));
     // the outer rim: worn crimson paint over heavy steel, a machined chamfer outside and a stepped lip inside, a steel gusset
     // with a bolt in each corner, a rivet half way along each side (repeated along the edge). Slice 16 = 8 CSS px.
     T.rim = L.frame({ size: 256, draw(g, N) {
@@ -135,7 +153,7 @@ const RECIPES = {
         g.fillStyle = L.pat(g, plate); g.fillRect(x + 1, y + 1, s - 2, s - 2); chamfer(g, x + 1, y + 1, s - 2, s - 2, 1.2, 0.35, 0.8);
         bolt(g, x + s / 2, y + s / 2, 3.6); }
       // a rivet half way along each side: with 'round' the sides repeat, so a rivet comes every side length (112 CSS px)
-      for (const [x, y] of [[N / 2, s / 2], [N / 2, N - s / 2], [s / 2, N / 2], [N - s / 2, N / 2]]) L.screw(g, x, y, 2.4, { hex: false, a: 0.7, hi: '#b0a493', mid: '#5a3a30', lo: '#1a0c08' });
+      for (const [x, y] of [[N / 2, s / 2], [N / 2, N - s / 2], [s / 2, N / 2], [N - s / 2, N / 2]]) small(g, x, y, 2.4, { hex: false, a: 0.7, hi: '#b0a493', mid: '#5a3a30', lo: '#1a0c08' });
     } });
     // an equipment plate (the head, Repair and Sell, the tabs, Auto Dispatch, the arrows): raised steel, a machined chamfer,
     // a faint sheen from the upper left. Drawn round its row (border-image-outset) so each row reads as its own plate.
@@ -159,7 +177,7 @@ const RECIPES = {
       chamfer(g, i1, i1, N - 2 * i1, N - 2 * i1, 2, 0.08, 0.9);
       g.strokeStyle = 'rgba(255,236,210,0.16)'; g.lineWidth = 1; g.beginPath(); g.moveTo(i1 + 2, N - i1 - 1.5); g.lineTo(N - i1 - 1.5, N - i1 - 1.5); g.lineTo(N - i1 - 1.5, i1 + 2); g.stroke();
       // graduation ticks on the inner bezel, every 8 px, a long one every 32
-      g.fillStyle = 'rgba(234,223,200,0.55)';
+      g.fillStyle = S.tick;
       for (let t = s; t < N - s; t += 8) { const l = (t - s) % 32 === 0 ? 4 : 2; g.fillRect(t, i1 + 4, 1, l); g.fillRect(t, N - i1 - 4 - l, 1, l); g.fillRect(i1 + 4, t, l, 1); g.fillRect(N - i1 - 4 - l, t, l, 1); }
       // the screen's own seat: black, with a hard inner shadow
       const i2 = 22; g.fillStyle = '#020101'; g.fillRect(i2, i2, N - 2 * i2, N - 2 * i2);
@@ -176,7 +194,7 @@ const RECIPES = {
       const ig = g.createLinearGradient(0, 9, 0, 24); ig.addColorStop(0, 'rgba(0,0,0,0.85)'); ig.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = ig; g.fillRect(9, 9, N - 18, 15);
       chamfer(g, 8, 8, N - 16, N - 16, 1.4, 0.05, 0.95);
       g.strokeStyle = 'rgba(255,236,210,0.14)'; g.lineWidth = 1; g.beginPath(); g.moveTo(10, N - 8.5); g.lineTo(N - 8.5, N - 8.5); g.lineTo(N - 8.5, 10); g.stroke();
-      for (const [x, y] of [[5, 5], [N - 5, 5], [5, N - 5], [N - 5, N - 5]]) L.screw(g, x, y, 2.6, { a: 0.3 + (x + y) * 0.01, hi: '#c0b6a8' });
+      for (const [x, y] of [[5, 5], [N - 5, 5], [5, N - 5], [N - 5, N - 5]]) small(g, x, y, 2.6, { a: 0.3 + (x + y) * 0.01, hi: '#c0b6a8' });
     } });
     // a recessed module (the production grid): a steel bezel with a chamfer and a bolt in each corner, a dark recess.
     // Slice 18 = 9 CSS px.
@@ -195,7 +213,7 @@ const RECIPES = {
       g.fillStyle = '#030202'; L.rr(g, 0, 0, N, N, 4); g.fill();
       g.fillStyle = L.pat(g, plate); L.rr(g, 1, 1, N - 2, N - 2, 3.5); g.fill(); chamfer(g, 1, 1, N - 2, N - 2, 1.6, 0.34, 0.85);
       g.fillStyle = '#030202'; L.rr(g, 5, 5, N - 10, N - 10, 2.5); g.fill(); chamfer(g, 4.5, 4.5, N - 9, N - 9, 1.4, 0.16, 1);
-      const rf = g.createLinearGradient(0, 6, 0, 20); rf.addColorStop(0, 'rgba(255,200,140,0.09)'); rf.addColorStop(1, 'rgba(255,190,120,0)'); g.fillStyle = rf; g.fillRect(6, 6, N - 12, 14);
+      const rf = g.createLinearGradient(0, 6, 0, 20); rf.addColorStop(0, S.glassTint); rf.addColorStop(1, S.glassEnd || S.glassTint.replace(/[\d.]+\)$/, '0)')); g.fillStyle = rf; g.fillRect(6, 6, N - 12, 14);
     } });
     // buttons: a machined key in a recessed seat. The seat: a dark ring, lit along its lower edge (it is sunk into the plate);
     // the key: a chamfered cap, a bright line along its top edge, a darker lip below. Slice 14 = 7 CSS px.
@@ -216,11 +234,11 @@ const RECIPES = {
       } else chamfer(g, o, o, N - o - ob, N - o - ob, 1.6, 0.04, 0.9);
       if (edge) { g.strokeStyle = edge; g.lineWidth = 1.2; L.rr(g, o + 0.6, o + 0.6, N - o - ob - 1.2, N - o - ob - 1.2, r); g.stroke(); }
     } });
-    T['btn'] = slab('#46423d', '#2c2a27', '#1b1918', 0.3, null);
-    T['btn-hover'] = slab('#55504a', '#36332f', '#211f1d', 0.36, 'rgba(240,180,110,0.5)');
-    T['btn-down'] = slab('#141312', '#1c1a18', '#262421', -1, 'rgba(0,0,0,0.6)', null, true);
-    T['btn-on'] = slab('#b42c20', '#74160f', '#400a07', 0.36, 'rgba(255,130,100,0.6)', 'rgba(255,120,80,0.38)');
-    T['btn-off'] = slab('#201f1d', '#1b1a19', '#161514', 0.07, null);
+    T['btn'] = slab(...S.btn.n);
+    T['btn-hover'] = slab(...S.btn.hover);
+    T['btn-down'] = slab(...S.btn.down, null, true);
+    T['btn-on'] = slab(...S.btn.on);
+    T['btn-off'] = slab(...S.btn.off);
     // a production card: a thin steel frame with a chamfer; the picture shows through the middle. Slice 10 = 5 CSS px.
     T.card = L.frame({ size: 40, draw(g, N) {
       const r = 4; g.fillStyle = '#030202'; L.rr(g, 0, 0, N, N, r + 1); g.fill();
@@ -237,7 +255,7 @@ const RECIPES = {
       g.clearRect(9, 9, N - 18, N - 18);
       g.strokeStyle = '#000'; g.lineWidth = 2; g.strokeRect(8, 8, N - 16, N - 16);
       g.strokeStyle = 'rgba(255,236,210,0.16)'; g.lineWidth = 1; g.beginPath(); g.moveTo(7, N - 6.5); g.lineTo(N - 6.5, N - 6.5); g.lineTo(N - 6.5, 7); g.stroke();
-      for (const [x, y] of [[4.6, 4.6], [N - 4.6, 4.6], [4.6, N - 4.6], [N - 4.6, N - 4.6]]) L.screw(g, x, y, 2.3, { hex: false, a: 0.5, hi: '#c6bcae' });
+      for (const [x, y] of [[4.6, 4.6], [N - 4.6, 4.6], [4.6, N - 4.6], [N - 4.6, N - 4.6]]) small(g, x, y, 2.3, { hex: false, a: 0.5, hi: '#c6bcae' });
     } });
     // indicator lamps: 28 x 28 (14 CSS px): a domed lens in a steel ring
     const lamp = (core, mid, glow, lit) => { const c = L.cv(28, 28), g = c.getContext('2d');
@@ -247,12 +265,53 @@ const RECIPES = {
       const lens = g.createRadialGradient(11.5, 11, 1, 14, 14, 8.5); lens.addColorStop(0, core); lens.addColorStop(0.55, mid); lens.addColorStop(1, '#0a0303'); g.fillStyle = lens; g.beginPath(); g.arc(14, 14, 8.5, 0, 7); g.fill();
       g.fillStyle = 'rgba(255,255,255,0.55)'; g.beginPath(); g.ellipse(11, 10.2, 2.6, 1.6, -0.5, 0, 7); g.fill();
       return c; };
-    T['lamp-on'] = lamp('#ffd2b8', '#e8261a', 'rgba(255,60,40,0.55)', true);
-    T['lamp-off'] = lamp('#7a3a32', '#3c0c09', null, false);
+    T['lamp-on'] = lamp(...S.lampOn, true);
+    T['lamp-off'] = lamp(...S.lampOff, null, false);
     T['lamp-amber'] = lamp('#fff0c0', '#f0a020', 'rgba(255,180,40,0.5)', true);
+    // placeholder insignia for the Allies and the Rebels (original drawings; hud/INSIGNIA.md for the finished ones). 192 x 192.
+    const EMBLEMS = {
+      // Allies: a four-pointed compass star, faceted white and steel blue, on a navy field inside a brushed aluminium ring
+      // with countersunk screws, a thin inner ring of graduations
+      allies: () => { const N = 192, c = L.cv(N, N), g = c.getContext('2d'), cx = N / 2, cy = N / 2 + 1;
+        g.fillStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(cx + 2, cy + 4, 86, 0, 7); g.fill();
+        const al = g.createLinearGradient(0, 10, N, N - 10); al.addColorStop(0, '#e4e9ee'); al.addColorStop(0.4, '#9aa4ae'); al.addColorStop(0.75, '#5d6670'); al.addColorStop(1, '#2c333a');
+        g.fillStyle = al; g.beginPath(); g.arc(cx, cy, 84, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,0.7)'; g.lineWidth = 2; g.stroke();
+        const field = g.createRadialGradient(cx - 22, cy - 26, 8, cx, cy, 72); field.addColorStop(0, '#1d3450'); field.addColorStop(1, '#08111d');
+        g.fillStyle = field; g.beginPath(); g.arc(cx, cy, 70, 0, 7); g.fill();
+        g.strokeStyle = 'rgba(190,220,255,0.45)'; g.lineWidth = 1; for (let k = 0; k < 48; k++) { const a = k * Math.PI / 24, r0 = k % 4 ? 64 : 60; g.beginPath(); g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); g.lineTo(cx + Math.cos(a) * 67, cy + Math.sin(a) * 67); g.stroke(); }
+        for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + Math.PI / 8; flush(g, cx + Math.cos(a) * 77.5, cy + Math.sin(a) * 77.5, 3.2); }
+        const star = (R1, R0, rot, light, dark) => { for (let k = 0; k < 4; k++) { const a = rot + k * Math.PI / 2, tip = [cx + Math.cos(a) * R1, cy + Math.sin(a) * R1];
+          const l = [cx + Math.cos(a - Math.PI / 4) * R0, cy + Math.sin(a - Math.PI / 4) * R0], r = [cx + Math.cos(a + Math.PI / 4) * R0, cy + Math.sin(a + Math.PI / 4) * R0];
+          g.fillStyle = light; g.beginPath(); g.moveTo(cx, cy); g.lineTo(l[0], l[1]); g.lineTo(tip[0], tip[1]); g.closePath(); g.fill();
+          g.fillStyle = dark; g.beginPath(); g.moveTo(cx, cy); g.lineTo(tip[0], tip[1]); g.lineTo(r[0], r[1]); g.closePath(); g.fill(); } };
+        g.save(); g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowOffsetX = 2; g.shadowOffsetY = 3; g.shadowBlur = 3;
+        star(40, 11, -Math.PI / 4, '#6f8fb4', '#34506e'); g.restore();
+        star(58, 13, -Math.PI / 2, '#f4f7fa', '#aab8c6');
+        g.fillStyle = '#0d1a2a'; g.beginPath(); g.arc(cx, cy, 6, 0, 7); g.fill(); g.strokeStyle = '#dfe6ee'; g.lineWidth = 1.5; g.stroke();
+        return c; },
+      // Rebels: a stencilled spearhead in sand on a worn olive disc, a brass rim with domed rivets, a teal band behind the
+      // spear (the faction's signal colour)
+      rebels: () => { const N = 192, c = L.cv(N, N), g = c.getContext('2d'), cx = N / 2, cy = N / 2 + 1;
+        g.fillStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(cx + 2, cy + 4, 86, 0, 7); g.fill();
+        const br = g.createLinearGradient(0, 10, 0, N - 10); br.addColorStop(0, '#c9ab6a'); br.addColorStop(0.4, '#8a7140'); br.addColorStop(1, '#3a2e16');
+        g.fillStyle = br; g.beginPath(); g.arc(cx, cy, 84, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,0.7)'; g.lineWidth = 2; g.stroke();
+        g.save(); g.beginPath(); g.arc(cx, cy, 70, 0, 7); g.clip();
+        g.fillStyle = L.pat(g, L.paintTile({ paint: '#4a4b30', metal: '#8c7b57', mottle: 0.22, wear: 0.7, seed: 71, size: 128 })); g.fillRect(0, 0, N, N);
+        g.fillStyle = 'rgba(31,140,128,0.85)'; g.fillRect(0, cy + 10, N, 18); g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(0, cy + 28, N, 2);
+        const sh = g.createRadialGradient(cx - 24, cy - 28, 6, cx, cy, 74); sh.addColorStop(0, 'rgba(255,240,200,0.12)'); sh.addColorStop(1, 'rgba(0,0,0,0.35)'); g.fillStyle = sh; g.fillRect(0, 0, N, N);
+        g.restore();
+        for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5 + Math.PI / 10; rivet(g, cx + Math.cos(a) * 77.5, cy + Math.sin(a) * 77.5, 3.4); }
+        // the spearhead, stencil-cut (bridges left in the paint), sand on the olive
+        g.save(); g.translate(cx, cy); g.shadowColor = 'rgba(0,0,0,0.55)'; g.shadowOffsetX = 2; g.shadowOffsetY = 2; g.fillStyle = '#d6c08c';
+        g.beginPath(); g.moveTo(0, -56); g.lineTo(22, -12); g.lineTo(9, -16); g.lineTo(9, 40); g.lineTo(-9, 40); g.lineTo(-9, -16); g.lineTo(-22, -12); g.closePath(); g.fill();
+        g.shadowColor = 'transparent'; g.fillStyle = '#3e3f28'; g.fillRect(-10, -6, 20, 3); g.fillRect(-10, 22, 20, 3);   // the stencil's bridges
+        g.fillRect(-26, 40, 52, 6); g.fillStyle = '#d6c08c'; g.fillRect(-24, 46, 48, 5);
+        g.restore();
+        return c; },
+    };
     // the insignia: a five-pointed star, each arm cut in a light and a dark facet, on a brass roundel riveted to the plate,
     // a hammer and sickle in brass at its heart. Original drawing. 192 x 192 (96 CSS px).
-    T.emblem = (() => { const N = 192, c = L.cv(N, N), g = c.getContext('2d'), cx = N / 2, cy = N / 2 + 2;
+    T.emblem = S.emblem !== 'soviets' ? EMBLEMS[S.emblem]() : (() => { const N = 192, c = L.cv(N, N), g = c.getContext('2d'), cx = N / 2, cy = N / 2 + 2;
       g.fillStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(cx + 2, cy + 4, 86, 0, 7); g.fill();
       const brass = g.createLinearGradient(0, 10, 0, N - 10); brass.addColorStop(0, '#d8b46a'); brass.addColorStop(0.35, '#9c7a3a'); brass.addColorStop(0.7, '#6a4e22'); brass.addColorStop(1, '#3a2a12');
       g.fillStyle = brass; g.beginPath(); g.arc(cx, cy, 84, 0, 7); g.fill();
@@ -278,24 +337,56 @@ const RECIPES = {
       g.restore();
       return c; })();
     return T;
-  },
+  }
+};
+
+// The factions' looks. steel and plate: the sidebar's material and the frames' (metalTile); paint or rimMetal: the outer rim;
+// fast: fasteners; btn: the key colours per state [top, middle, bottom, highlight, edge, inner glow]; lamps [core, middle, glow].
+const STYLES = {
+  // heavy blackened steel, worn oxblood paint, hex bolts, crimson keys, red lamps (rounds 4 and 4.1)
+  soviets: { emblem: 'soviets',
+    steel: { base: '#1d1c1b', mottle: 0.09, grain: 0.035, stain: 0.18, scratches: 70, seed: 11 },
+    plate: { base: '#262422', mottle: 0.1, grain: 0.04, stain: 0.2, scratches: 90, seed: 12 },
+    paint: { paint: '#4e130f', metal: '#2a2724', mottle: 0.2, wear: 0.745, seed: 13 },
+    fast: { type: 'hex' }, tick: 'rgba(234,223,200,0.55)', glassTint: 'rgba(255,200,140,0.09)', glassEnd: 'rgba(255,190,120,0)',
+    btn: { n: ['#46423d', '#2c2a27', '#1b1918', 0.3, null], hover: ['#55504a', '#36332f', '#211f1d', 0.36, 'rgba(240,180,110,0.5)'], down: ['#141312', '#1c1a18', '#262421', -1, 'rgba(0,0,0,0.6)'],
+      on: ['#b42c20', '#74160f', '#400a07', 0.36, 'rgba(255,130,100,0.6)', 'rgba(255,120,80,0.38)'], off: ['#201f1d', '#1b1a19', '#161514', 0.07, null] },
+    lampOn: ['#ffd2b8', '#e8261a', 'rgba(255,60,40,0.55)'], lampOff: ['#7a3a32', '#3c0c09'] },
+  // precision equipment: dark navy steel, a brushed aluminium rim, flush cross-head screws, cool blue lit keys and lamps
+  allies: { emblem: 'allies',
+    steel: { base: '#151c26', mottle: 0.05, grain: 0.06, stain: 0.06, scratches: 25, seed: 21, tint: [0.9, 1, 1.2] },
+    plate: { base: '#1e2733', mottle: 0.05, grain: 0.07, stain: 0.05, scratches: 30, seed: 22, tint: [0.9, 1, 1.2] },
+    rimMetal: { base: '#77818c', mottle: 0.05, grain: 0.16, stain: 0.04, scratches: 40, seed: 23 },
+    fast: { type: 'flush', hi: '#e8edf2', mid: '#8e98a3', lo: '#3a424b' }, tick: 'rgba(170,210,255,0.6)', glassTint: 'rgba(140,200,255,0.1)',
+    btn: { n: ['#33414f', '#222c38', '#161d26', 0.34, null], hover: ['#3e4f60', '#2a3644', '#1a232d', 0.4, 'rgba(120,190,255,0.55)'], down: ['#10161d', '#161d26', '#1f2833', -1, 'rgba(0,0,0,0.6)'],
+      on: ['#2f78c8', '#1a4f8e', '#0d2d55', 0.4, 'rgba(150,210,255,0.7)', 'rgba(120,200,255,0.35)'], off: ['#1a2029', '#161b22', '#12161c', 0.07, null] },
+    lampOn: ['#e0f2ff', '#2e8ae6', 'rgba(60,150,255,0.55)'], lampOff: ['#3a5068', '#0f1c2a'] },
+  // weathered field equipment: olive paint worn to sand, exposed domed rivets, khaki keys, teal lamps
+  rebels: { emblem: 'rebels',
+    steel: { base: '#2a2b1e', mottle: 0.12, grain: 0.03, stain: 0.24, scratches: 60, seed: 31 },
+    plate: { base: '#3a3b28', mottle: 0.12, grain: 0.03, stain: 0.22, scratches: 70, seed: 32 },
+    paint: { paint: '#4b4c30', metal: '#8a7a56', mottle: 0.24, wear: 0.7, seed: 33 },
+    fast: { type: 'rivet', hi: '#d8c79a', mid: '#7d6c45', lo: '#2a2414' }, tick: 'rgba(214,196,150,0.6)', glassTint: 'rgba(120,230,210,0.08)',
+    btn: { n: ['#57583c', '#3d3e2a', '#28291c', 0.3, null], hover: ['#66684a', '#474832', '#2e2f20', 0.36, 'rgba(110,230,210,0.5)'], down: ['#1c1d14', '#24251a', '#2e2f21', -1, 'rgba(0,0,0,0.6)'],
+      on: ['#2a9a8c', '#17675d', '#0b3a34', 0.36, 'rgba(140,255,235,0.6)', 'rgba(110,240,220,0.35)'], off: ['#26271c', '#212218', '#1b1c14', 0.07, null] },
+    lampOn: ['#d8fff6', '#22c2ac', 'rgba(40,220,190,0.5)'], lampOff: ['#3a5a52', '#0f2420'] },
 };
 
 (async () => {
   const b = await chromium.launch(), p = await b.newPage();
   const lib = pageLib.toString();
   let changed = 0, wrote = 0;
-  for (const fac of Object.keys(RECIPES)) {
+  for (const fac of Object.keys(STYLES)) {
     if (only.length && !only.includes(fac)) continue;
     // A finished insignia (art/insignia/<faction>.png, hud/INSIGNIA.md) takes the drawn placeholder's place as emblem.webp.
     const ins = path.join(root, 'art/insignia', fac + '.png'), insUrl = fs.existsSync(ins) ? 'data:image/png;base64,' + fs.readFileSync(ins).toString('base64') : null;
-    const out = await p.evaluate(async ([lib, recipe, insUrl]) => {
-      const L = (0, eval)('(' + lib + ')')(), T = (0, eval)('(' + recipe + ')')(L), res = {};
+    const out = await p.evaluate(async ([lib, recipe, style, insUrl]) => {
+      const L = (0, eval)('(' + lib + ')')(), T = (0, eval)('(' + recipe + ')')(L, style), res = {};
       if (insUrl) { const im = new Image(); im.src = insUrl; await im.decode(); const c = L.cv(256, 256), g = c.getContext('2d'), k = Math.min(256 / im.width, 256 / im.height);
         g.imageSmoothingQuality = 'high'; g.drawImage(im, (256 - im.width * k) / 2, (256 - im.height * k) / 2, im.width * k, im.height * k); T.emblem = c; }
       for (const [k, c] of Object.entries(T)) res[k] = c.toDataURL('image/webp', /^(steel|plate|paint)$/.test(k) ? 0.86 : 0.95);
       return res;
-    }, [lib, RECIPES[fac].toString(), insUrl]);
+    }, [lib, RECIPE.toString(), STYLES[fac], insUrl]);
     if (insUrl) console.log(fac, 'insignia from', path.relative(root, ins));
     const dir = path.join(root, 'hud', fac); fs.mkdirSync(dir, { recursive: true });
     for (const [k, url] of Object.entries(out)) {
