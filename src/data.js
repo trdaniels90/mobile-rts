@@ -247,12 +247,6 @@ const UNIT_DEFS = {
   // round it drives `mul` times as fast (world.js moveUnit), so it can fire and get out before the reply lands. Its own model: a
   // flatbed truck with the tube in a sandbagged bed (models.js).
   // General Rank specialists (rank.js GEN_TREE `unit`): trained only once the side has spent a point on them.
-  // Scout Marksman (Allies, rank 3): a scoped rifle that sees far, between the Rifle Infantry and the Sniper (no Tech Center).
-  marksman: {
-    name: 'Scout Marksman', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['allies'], gen: 'marksman', look: 'marksman',
-    cost: 450, hp: 50, armor: 'inf', speed: 32, sight: 8, r: 5,
-    weapon: { dmg: 70, rof: 2.4, range: 190, wh: 'SN', proj: 'bullet', sound: 'sniper' },
-  },
   // Salvager (Rebels, rank 3, Vehicle Seizure): a pistol and a toolbag; claims neutral abandoned vehicles (rank.js commandSeize).
   salvager: {
     name: 'Salvager', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['rebels'], gen: 'seize', look: 'salvager', seize: 3,

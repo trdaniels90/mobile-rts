@@ -11,7 +11,6 @@ In all: 0 final, 27 temporary, 70 missing.
 | `allies/hmg.webp` | MG Team | Infantry | missing |
 | `allies/rifle.webp` | Rifle Infantry | Infantry | temporary |
 | `allies/rocket.webp` | Rocket Soldier | Infantry | missing |
-| `allies/marksman.webp` | Scout Marksman | Infantry | missing |
 | `allies/sniper.webp` | Sniper | Infantry | missing |
 | `allies/spec.webp` | Specialist | Infantry | missing |
 | `allies/apc.webp` | APC | Vehicle | temporary |

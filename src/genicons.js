@@ -150,15 +150,6 @@ function genIconPaint(g, id, acc) {
       plane(34, 34, 0.95, -Math.PI * 0.25 + Math.PI / 2 + Math.PI, 'jet');
       break;
     }
-    case 'marksman': {   // a scope's sight on a target
-      circle(48, 48, 30); fillInk(metal(18, 78, '#1d2224', '#0a0c0d'), 3);
-      ring(48, 48, 30, '#c9ccc2');
-      g.beginPath(); g.moveTo(18, 48); g.lineTo(40, 48); g.moveTo(56, 48); g.lineTo(78, 48); g.moveTo(48, 18); g.lineTo(48, 40); g.moveTo(48, 56); g.lineTo(48, 78);
-      g.strokeStyle = '#e8402a'; g.lineWidth = 2; g.stroke();
-      circle(48, 48, 2.4); g.fillStyle = '#e8402a'; g.fill();
-      for (const t of [-14, -7, 7, 14]) { g.beginPath(); g.moveTo(48 + t, 45); g.lineTo(48 + t, 51); g.strokeStyle = '#e8402a'; g.lineWidth = 1.2; g.stroke(); }
-      break;
-    }
     case 'heavybomb': {   // a bomber and a line of bombs along a marked corridor
       g.setLineDash([5, 4]); g.beginPath(); g.rect(16, 54, 64, 22); g.strokeStyle = 'rgba(255,90,60,0.9)'; g.lineWidth = 1.6; g.stroke(); g.setLineDash([]);
       for (let i = 0; i < 4; i++) fire(24 + i * 16, 66, 8 + (i % 2) * 2);
