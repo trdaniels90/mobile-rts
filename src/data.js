@@ -133,11 +133,11 @@ const UNIT_DEFS = {
     cost: 400, hp: 150, armor: 'inf', speed: 26, sight: 7, r: 7, setup: 1.5, pack: 1.0,
     weapon: { dmg: 12, rof: 1.4, range: 150, wh: 'SA', proj: 'bullet', burst: 6, gap: 0.09, splash: 10, air: true, heliOnly: true, sound: 'hmg' },
   },
-  // Sniper (Allies, after the Tech Center upgrade `sniper`): a long scoped rifle that kills most soldiers with one shot from
-  // further than anything else on foot can reach, but slowly and one at a time, and does next to nothing to vehicles or
-  // buildings. `max`: no more than this many alive at once per side (world.js unitCap; queued ones count).
+  // Sniper (Allies, General Rank 3 choice `sniper`, rank.js; until 2026-12-18 the Tech Center research `sniper`, at most 5 alive): a long
+  // scoped rifle that kills most soldiers with one shot from further than anything else on foot can reach, but slowly and one at a time,
+  // and does next to nothing to vehicles or buildings. No limit on how many.
   sniper: {
-    name: 'Sniper', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['allies'], upgrade: 'sniper', max: 5,
+    name: 'Sniper', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['allies'], gen: 'sniper',
     cost: 700, hp: 60, armor: 'inf', speed: 30, sight: 9, r: 5,
     weapon: { dmg: 125, rof: 3.0, range: 230, wh: 'SN', proj: 'bullet', sound: 'sniper' },
   },
@@ -686,8 +686,6 @@ const UPGRADES = {
               desc: 'Unlocks the Comanche at the Helicopter Base: a stand-off helicopter with a chain gun for infantry and light vehicles, and four anti-tank missiles fired from its side bays.' },
   teslatank: { name: 'Tesla program', unlocks: 'ttank', cost: 1500, time: 60, factions: ['soviets'], at: 'factory', req: ['tech'],
                desc: 'Unlocks the Tesla Tank at the War Factory: a tank carrying a Tesla coil. Its bolt kills infantry outright and hurts vehicles badly at short range; it cannot hit aircraft.' },
-  sniper: { name: 'Sniper program', unlocks: 'sniper', cost: 1500, time: 60, factions: ['allies'], at: 'barracks', req: ['tech'],
-            desc: 'Unlocks the Sniper at the Barracks: a long scoped rifle that kills most soldiers with one shot from further than any other infantry can reach. Useless against vehicles and buildings. No more than 5 at a time.' },
   para2: { name: 'Airborne division', cost: 1500, time: 60, factions: ['allies', 'soviets'], at: 'airfield', req: ['tech'],
            desc: 'Paratroopers come in two transport planes instead of one: twice the soldiers a drop.' },
   // Close air support, three tiers in order. Soviets only since 2026-12-08: the Allies get it from General Rank (Air Strike I-III).

@@ -34,7 +34,7 @@ const SALVAGE = { pct: [0.05, 0.08, 0.12], cap: 250, win: 60 };
 // the side has without buying (the Allies' drop: tier I comes free with the Airfield, so the node sells tiers II and III); `vet`: unit types
 // that start one veterancy rank up (rank 1, "Veteran"); `unit`: the unit it lets the side train; `salvage`: Salvage Bounty.
 const GEN_TREE = {
-  // The General Rank overhaul (2026-12-12): choices at every rank, 13 a side (the Allies 12 since the Scout Marksman went on 2026-12-18; the Rebels 14 with the wrecks test's Vehicle Seizure), and
+  // The General Rank overhaul (2026-12-12): choices at every rank, 13 a side (the Rebels 14 with the wrecks test's Vehicle Seizure), and
   // 7 points in a battle, so a general picks about half: one doctrine per rank. `fx` + `units`: a doctrine, the same effects as research
   // (world.js researchFx keys: hp, sight, train, dmg, selfheal), on those unit types; a flag (`rapid`, `undergr`) is read where it acts.
   // References only (Allies: technology and air power; Soviets: mass, armour and artillery; Rebels: ambush, salvage, mass infantry,
@@ -47,6 +47,7 @@ const GEN_TREE = {
     { id: 'logistics', rank: 2, name: 'Rapid Logistics', fx: { train: 0.15 }, units: ['ranger', 'ltank', 'mtank', 'tdest', 'arty', 'apc'], desc: 'Vehicles roll out of the War Factory 15% faster.' },
     { id: 'para', rank: 3, tiers: 2, base: 1, name: 'Improved Drop', power: 'para', get desc() { return paraNodeDesc(); } },
     { id: 'airstrike', rank: 3, tiers: 3, name: 'Air Strike', power: 'cas', desc: 'Ground-attack planes from the Airfield hit enemy vehicles. Tier I 1, II 2, III 3 planes.' },
+    { id: 'sniper', rank: 3, name: 'Sniper', unit: 'sniper', desc: 'Train the Sniper at the Barracks: a long scoped rifle that kills most soldiers with one shot from further than any other infantry can reach. Useless against vehicles and buildings.' },
     { id: 'composite', rank: 4, name: 'Composite Armor', fx: { hp: 0.12 }, units: ['mtank', 'tdest'], desc: 'Medium Tanks and Tank Destroyers get 12% more health. Existing and future; damage already taken stays.' },
     { id: 'aces', rank: 4, name: 'Ace Pilots', vet: ['heli', 'comanche', 'jet'], desc: 'New helicopters and Strike Jets leave the pad as Veterans (rank 1).' },
     { id: 'fieldcrews', rank: 4, name: 'Mobile Repair Crews', fx: { selfheal: 0.006 }, units: ['ranger', 'ltank', 'mtank', 'tdest', 'arty', 'apc'], desc: 'Vehicles mend 0.6% of their health a second after 8 s without firing or being hit.' },

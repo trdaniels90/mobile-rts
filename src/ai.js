@@ -1951,7 +1951,7 @@ function aiThink(team) {
     const sovRockets = anti ? 0.45 : k.armor ? 0.3 : k.inf ? 0 : 0.15;
     // MG Teams against infantry-heavy enemies (and a few always): every difficulty.
     const mgs = k.inf ? 0.3 : 0.12;
-    // Snipers (Allies, after the Sniper program, at most UNIT_DEFS.sniper.max) and Flamethrowers (Soviets, with a Tech Center): more against infantry.
+    // Snipers (Allies, once the General Rank 3 choice is bought) and Flamethrowers (Soviets, with a Tech Center): more against infantry.
     const elite = sov ? 'flamer' : 'sniper';
     if (team.faction === 'rebels') {   // (Rebel Uprising, 2026-12-12: now and then a squad, at most 3 alive or queued; more against a turtle)
       const mobs = new Set(unitsOf(team.id).filter((u) => u.sq).map((u) => u.sq)).size + (team.queues.infantry || []).filter((i) => i.type === 'mob').length;
@@ -2555,7 +2555,7 @@ function aiWaveTarget(team, from) {
 // spare (Easy never; Normal over $1500; Hard over $1000), several at once only at different buildings. The old Tech Center
 // programmes (Comanche, Tesla Tank, Airborne division, Close Air Support) come after the cheaper upgrades, as before at $2500.
 const AI_RESEARCH = {
-  allies: ['optics', 'hulls', 'turnaround', 'counter', 'sniper', 'comanche', 'para2'],
+  allies: ['optics', 'hulls', 'turnaround', 'counter', 'comanche', 'para2'],
   soviets: ['reserve', 'plating', 'incendiary', 'relay', 'teslatank', 'cas1', 'para2', 'cas2', 'cas3'],
   rebels: ['fieldoptics', 'workshop', 'salvrep', 'sweep', 'rack', 'armup', 'escort', 'tunnelfort', 'fieldserv', 'tunnelx', 'tunnelgun'],
 };
@@ -2639,7 +2639,7 @@ function aiResearch(team, c, money) {
 // Each faction's command build, in order (tiers repeat the id; a step its rank does not allow yet keeps the point for it): one doctrine
 // for each rank as it comes, the capstones at rank 5, then what is left.
 const AI_GENERAL = {   // (2026-12-12: a choice at every rank; the order follows the ranks so no point waits long)
-  allies: ['lightarmor', 'logistics', 'airstrike', 'composite', 'heavybomb', 'suppress', 'airstrike', 'para', 'drills', 'aces', 'rangefind', 'airstrike', 'para'],
+  allies: ['lightarmor', 'logistics', 'airstrike', 'composite', 'heavybomb', 'suppress', 'sniper', 'airstrike', 'para', 'drills', 'aces', 'rangefind', 'airstrike', 'para'],
   soviets: ['siege', 'ironwill', 'barrage', 'hulls', 'carpet', 'saturate', 'barrage', 'erepair', 'massprod', 'assault', 'agitprop', 'barrage'],
   rebels: ['fieldshop', 'rapid', 'tunnel', 'undergr', 'fwdexit', 'screen', 'tunnel', 'salvage', 'scrapplate', 'recruit', 'siegecrews', 'mobvets', 'seize', 'tunnel', 'salvage'],
 };

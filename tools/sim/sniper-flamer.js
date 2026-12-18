@@ -1,5 +1,5 @@
-// The Allied Sniper and the Soviet Flamethrower. Sniper: locked until the Sniper program is researched (Allies only), at most
-// 5 alive or queued, one-shots a rifleman at long range, outranges rifles, barely hurts a tank. Flamethrower: needs a Tech
+// The Allied Sniper and the Soviet Flamethrower. Sniper: locked until the General Rank 3 choice is bought (Allies only; the Sniper
+// program research went on 2026-12-18), no limit on how many, one-shots a rifleman at long range, outranges rifles, barely hurts a tank. Flamethrower: needs a Tech
 // Center (Soviets only), no cap, burns infantry; killed, his tanks go up about 1 time in 3 and set nearby infantry (either
 // side) on fire. Headless. node tools/sim/sniper-flamer.js <repo>
 const vm = require('vm');
@@ -18,16 +18,16 @@ const r = JSON.parse(run(`(() => {
   };
   const A = base(me), S = base(foe);
   updatePower(); me.credits = foe.credits = 50000;
-  r.sovietsCannotResearch = !canResearch(foe, 'sniper');
+  r.sovietsCannotResearch = !UPGRADES.sniper && !genTree(foe).some((n) => n.unit === 'sniper');
   r.sovietNoFlamerBeforeTech = !available(foe, 'flamer');
   r.alliesNoFlamer = !available(me, 'flamer');
   A.place('tech'); S.place('tech'); updatePower();
   r.sniperLocked = startProduction(me, 'sniper') === 'Not available';
   r.flamerAvailable = available(foe, 'flamer');
-  startResearch(me, 'sniper'); step(61);
-  r.unlocked = available(me, 'sniper');
-  const res = []; for (let i = 0; i < 6; i++) res.push(startProduction(me, 'sniper'));
-  r.capQueue = res.slice(0, 5).every((x) => x === null) && res[5] === 'limit';
+  const g = genOf(me); g.rank = 3; g.pts = 3; r.bought = spendPoint(me, 'sniper') === null;
+  r.unlocked = r.bought && available(me, 'sniper');
+  const res = []; for (let i = 0; i < 8; i++) res.push(startProduction(me, 'sniper'));
+  r.capQueue = res.every((x) => x === null);
   me.queues.infantry.length = 0;
   let fx = 0, fy = 0;
   search: for (let dy = -40; dy <= 40; dy++) for (let dx = -40; dx <= 40; dx++) {
@@ -35,10 +35,9 @@ const r = JSON.parse(run(`(() => {
     let ok = Math.hypot(dx, dy) > 14; for (let k = -2; k < 12 && ok; k++) for (const oy of [-2, -1, 0, 1, 2]) if (!passableAt(bx + k * CELL, by + oy * CELL)) ok = false;
     if (ok) { fx = bx; fy = by; break search; }
   }
-  const sn = []; for (let i = 0; i < 5; i++) sn.push(addUnit('sniper', me, fx - 200, fy + i * 30));
-  r.capAlive = startProduction(me, 'sniper') === 'limit';
-  sn[4].alive = false; r.roomAfterLoss = startProduction(me, 'sniper') === null; me.queues.infantry.length = 0;
-  for (let i = 1; i < 4; i++) sn[i].alive = false;
+  const sn = []; for (let i = 0; i < 8; i++) sn.push(addUnit('sniper', me, fx - 200, fy + i * 30));
+  r.capAlive = startProduction(me, 'sniper') === null; r.roomAfterLoss = true; me.queues.infantry.length = 0;
+  for (let i = 1; i < 8; i++) sn[i].alive = false;
   const s = sn[0]; s.x = fx; s.y = fy; setGuard(s, fx, fy);
   const dummy = (type, team, x, y) => { const d = addUnit(type, team, x, y); d.def = Object.assign({}, d.def, { weapon: null, weapon2: null, speed: 0 }); setGuard(d, x, y); return d; };
   const inf = dummy('rifle', foe, fx + 215, fy); const s0 = s.shots || 0;
