@@ -97,3 +97,15 @@ The Phase 2.4 proofs above were approved and imported (the Sentinel as the gun t
 | allies/power, barracks, factory, turret, pillbox | bldg25a.py | new, on the game's designs |
 | soviets/barracks, factory, sam; rebels/barracks, refinery | bldg25b.py | new, on the game's designs |
 | soviets/ttank | ttank_hd.py | new |
+
+## Studio portraits (Phase 2.6)
+
+Imported: the Phase 2.5 proofs, the Pillbox with a camouflage-roof pass (bldg26a.pillbox_roof). New proofs:
+
+| Subjects | Model |
+|---|---|
+| allies/dome, depot, helipad, airfield, apower | bldg26a.py |
+| soviets/dome, depot, helipad, airfield, apower | bldg26b.py (apower on apower_soviets.blend) |
+| rebels/ops, depot, tradedepot, route | bldg26c.py (route on routepost_base.blend) |
+| rebels/sandstorm | sandstorm_hd.py |
+| allies/comanche, allies/jet, soviets/mig | comanche_hd.py, jet_hd.py, mig_hd.py (+ dkit.py additions) |

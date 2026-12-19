@@ -7238,6 +7238,19 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
     Rebels barracks, refinery (models/bldg25b.py) and the Tesla Tank (models/ttank_hd.py).
   - **Checked:** 1080p, 1440p, 4K x 100/125/150, three factions, seven scenes: 189 captures, 0 blank portraits, 0 wrong faction,
     0 clipped, all queue pictures present. Plan: 51% final, 66% with the proofs (`portraits/PLAN.md`).
+- **Phase 2.6 (2026-12-19; private, local):**
+  - **Sniper as a General Rank choice** (owner; both modes, the server must match): see "Sniper (Allies) and Flamethrower".
+  - **Contrast B** on the 19 infantry cards and tiles (`portraits.js --grade c12`: x1.12 contrast about the mean luminance, clarity
+    0.15 x (picture - blur of 1.5% of the width)); masters untouched; the manifest notes `grade`.
+  - **Blank tiles:** pictures complete but not decoded were painted as nothing for a frame or more (seconds at software-GL frame rates).
+    ui.js `Portraits.warmUp(fac)` fetches and decodes a faction's portraits once, when first shown; HUD imgs say `decoding="sync"`.
+    Checked by a pixel test of every on-screen portrait (1962 in the matrix, 0 blank) and a stress run (cold start, rapid selection,
+    queues, faction changes).
+  - **Imported:** the 13 Phase 2.5 proofs and the Pillbox with its roof pass. 63/96 final.
+  - **Proofs (models/bldg26a.py, bldg26b.py, bldg26c.py, sandstorm_hd.py, comanche_hd.py, jet_hd.py, mig_hd.py):** Allied and Soviet
+    Radar Dome, Service Depot, Helicopter Base, Airfield, Advanced Power Plant; Rebel Operations Compound, Service Depot, Trade Depot,
+    Tunnel Network, Sandstorm Launcher; Comanche, Strike Jet, MiG.
+  - **Checked:** 1080p/1440p/4K x 100/125/150, three factions, seven scenes: 189 captures, 0 blank, 0 wrong faction, 0 clipped.
 
 ## Wide view review (2026-12-17, not released; review open, computers with HD graphics, both modes)
 
