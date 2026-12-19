@@ -7181,12 +7181,14 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
     design comment in models.js; nothing in the game changes. Studio: `pitch` in a subject raises the gun layer (radians), the
     model gets the faction in `RH_FACTION`; helicopters are framed on the body (`fitz`) with the rotor running out of the picture.
   - **Interface scale** (PC HUD round 4 only, `?hud=r4` or the diagnostics build; ui.js `hudScale`, Options → "Interface scale",
-    saved as `rh-hud-scale`): Auto, 100%, 125%, 150%. The HUD's caps (`--hu` 1.4 px and `--sbw` 420 px) are multiplied by `--hk`
-    (style.css), which ui.js sets to the chosen size over the screen's own scaling, so 100/125/150 give the HUD a 4K screen shows at
-    that Windows display scaling, whatever the display scaling is. Auto is 125% on a native 4K screen at 100% display scaling (the
-    recommended size there) and unchanged everywhere else. The battlefield's zoom and drawing scale follow the display scaling only,
-    so they never move with this setting. Measured at 3840x2160@1 (`HUDSCALE=100|125|150|auto` in `pc-hud-review.js`): sidebar 420,
-    525, 605 and 525 px; vehicle card 174x109, 227x142, 266x167; no clipping, no errors. Phones and the older HUDs are not touched.
+    saved as `rh-hud-scale`): Auto, 100%, 125%, 150%. **Option C since Phase 2.8** (owner): `--hk` multiplies the whole HUD size
+    (style.css `body.hud4.hud2`: `--hu` = clamp(0.86 px, 0.0926vh, 1.4 px) x `--hk`, `--sbw` = clamp(262 px, 28vh, 420 px) x `--hk`),
+    so 125% and 150% are larger on every screen. Above 100% the sidebar is held to 22% of the window's width (ui.js `SB_MAX`): the
+    factor stops growing there, never below 100%. The base size follows the window height in CSS pixels, so Windows display scaling
+    and browser zoom are honoured; Auto is 100% except on a native 4K screen at 100% display scaling, where it is 125% (owner's
+    defaults: 1080p 100%, 1440p 100%, 4K 125%). Recalculated on every resize (fullscreen, moving screens, zoom). The battlefield's zoom
+    and drawing scale never move with it. Phones and the older HUDs are not touched. (Before Phase 2.8 `--hk` multiplied only the
+    caps, so 1080p and 1440p never changed: "Interface scale (finding...)" under Phase 2.7.)
 - **Phase 2.4 (2026-12-18; private, local; no simulation, gameplay, balance or battlefield change):**
   - **Infantry:** the owner's 19 illustrated portraits (Red_Horizon_Infantry_19_R4: 6 Allies, 8 Soviets, 5 Rebels) imported with
     `tools/portraits.js`, unaltered (no repaint or tint); masters kept byte for byte in `art/portraits/infantry/` (47 MB), runtime
@@ -7266,7 +7268,27 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
     (the whole clamp times `--hk`) was captured for the owner: 1080p sidebar 302/378/454 px, 4K unchanged at 100 and 125%.
   - **Memory:** the warmed portraits of one faction decode to about 21 (Rebels) to 32 MB (Soviets) of bitmaps; JS heap within noise
     of a run with the manifest blocked. Portrait files 3.5 MB in all (98 WebPs).
-
+- **Phase 2.8 (2026-12-19/20; private, local):**
+  - **Roster complete: 96/96 final** (0 temporary crops, 0 fallbacks, 0 missing): the 17 Phase 2.7 proofs imported, the Operations
+    Compound (doorway glow ~35% dimmer, amber), Signals Bureau (whips 1.3x, steel grey) and Submarine (cool rim light, waterline)
+    after the owner's refinements (portraits/MODELS.md). All three MCVs approved (Gate 3).
+  - **Allied Ore Truck:** the HD truck stays (owner). The battlefield-design version is archived
+    (`art/portraits/archive/allies-harv-battlefield-design.png`). **Known mismatch, for a future battlefield graphics pass:** the
+    battlefield's own Allied Ore Truck (models.js `harvModel`: four wheels, domed bin) differs from the portrait (harv_hd: six wheels,
+    front rollers, open hopper). Not changed in this phase.
+  - **Interface scale Option C** (see "Interface scale" under the PC HUD round 4 notes): measured sidebar 302/378/422 px at 1080p
+    100/125/150% (150% held at 22% = factor 1.397), 403/504/563 at 1440p, 420/525/630 at 4K. The command keys keep their widths
+    (4.8/3.4/4.1vw) and grow only where a scaled label needs it, so the selection bay keeps its tiles at 150%. Production cards that
+    overflow scroll (wheel and the sidebar's arrows; checked to the last card of every tab).
+  - **Memory:** ui.js `Portraits.keepOnly`: a new battle lets go of other factions' warmed portraits and warms its own at once.
+    Measured (headless, software GL): one faction decoded 23 (Rebels) to 40 MB (Soviets), never more than one faction after six
+    faction changes and six restarts; JS heap flat at about 78 MB over the restarts. Warm decode 0.7-0.9 s, asynchronous; first-battle
+    transfer 1.5-3.1 MB. HUD cost: selection change and tab switch no slower with portraits than with the manifest blocked.
+  - **Sniper:** unchanged (validated in Phase 2.7: `tools/sim/sniper-general.js` PASS). **Release requirement:** `VERSION` and the game
+    server go out together, because the server matches phones on `VERSION` and the Sniper's unlock is in the simulation.
+  - **Tests:** generals.js reads the Tunnel Network's deleted `transit` list safely; it then reaches 99 ok, and a later check ("the
+    route's own recharge is shared") fails and a further step throws: Tunnel Network tests out of date with world.js, not from this
+    phase's changes (no simulation change here). Left for a separate fix.
 ## Wide view review (2026-12-17, not released; review open, computers with HD graphics, both modes)
 
 Taylor, 2026-12-17: stop the drawing rounds and review the wide camera in play before anything is released.
