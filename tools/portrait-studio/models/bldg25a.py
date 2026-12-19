@@ -1021,25 +1021,17 @@ def detail_allies_pillbox(root, objs):
     # the roof: a thick slab with a drip edge, earth heaped on it and turfed, camouflage, the side's disc and broken ring
     prism(hexpts(R + 0.6), hexpts(R + 0.6), 8.0, 8.9, M.cap, bevel=0.15)
     prism(hexpts(R - 0.2), hexpts(R - 2.6), 8.9, 10.2, earth, bevel=0.6)
-    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=4, radius=1.0)
+    # (Phase 2.6, owner: "a small material-detail pass to reduce the smooth appearance": the turfed mound, sod edge, stones, leaf
+    # litter, tufts and a little netting are made in bldg26a.pillbox_roof; the disc and the broken ring are kept)
+    import bldg26a
+    surf = bldg26a.pillbox_roof(K, M, CX, CY, R, turf, turf2, earth)
     rnd = random.Random(3)
-    for v in bm.verts:
-        x, y, z = v.co; z = max(z, 0.0); n = 1 + 0.05 * math.sin(x * 9 + y * 7) * math.sin(y * 11)
-        v.co = Vector((CX + x * (R - 2.0) * n, CY + y * (R - 2.0) * n, 9.6 + z * 1.4 * n))
-    for f in bm.faces: f.smooth = True
-    K._obj(bm, 'mound', turf, bevel=0)
-    K.decal(net_like_camo(), 'pb_camo', (CX, CY, 11.08), (0, 0, 1), 15.0)
     torus(K, (CX, CY, 10.85), 4.2, 0.28, K.mat('pb_ring', '#2c3a1e', 'ground'), seg=48, rseg=8)
     K.cyl((CX, CY, 11.06), 1.8, 0.24, M.blue, 'Z', seg=32, bevel=0.05)
     torus(K, (CX, CY, 11.08), 1.9, 0.12, M.steeld, seg=40, rseg=6)
     for k in range(3):   # the ring is broken by three gaps: little cut-outs of turf
-        a = k * 2 * math.pi / 3; K.box((CX + 4.2 * math.cos(a), CY + 4.2 * math.sin(a), 10.95), (0.9, 1.2, 0.5), turf, rz=a, bevel=0.1)
-    # tufts of grass on the roof and at the foot, a periscope and a vent pipe through the roof, sandbags by the entrance
-    for k in range(26):
-        a = rnd.uniform(0, 2 * math.pi); r = rnd.uniform(2.5, R - 1.8)
-        x, y = CX + r * math.cos(a), CY + r * math.sin(a); z = 9.6 + 1.4 * max(0.0, 1 - (r / (R - 2.0)) ** 2) ** 0.5
-        for j in range(4):
-            b = rnd.uniform(0, 6.3); K.rod((x, y, z - 0.1), (x + 0.4 * math.cos(b), y + 0.4 * math.sin(b), z + rnd.uniform(0.4, 0.9)), 0.05, turf2 if j % 2 else turf)
+        a = k * 2 * math.pi / 3; K.box((CX + 4.2 * math.cos(a), CY + 4.2 * math.sin(a), 10.95), (0.9, 1.2, 0.5), bldg26a.turf_mat('pb_gap%d' % k, seed=5.0 + k), rz=a, bevel=0.18)
+    # a periscope and a vent pipe through the roof, sandbags by the entrance
     K.cyl((CX - 2.6, CY + 1.8, 11.4), 0.3, 1.6, M.steeld, 'Z', seg=10); K.box((CX - 2.6, CY + 1.8, 12.3), (0.7, 0.5, 0.4), M.steeld, bevel=0.03)
     K.cyl((CX + 2.2, CY - 2.8, 11.2), 0.35, 1.4, M.steeld, 'Z', seg=10); K.cyl((CX + 2.2, CY - 2.8, 12.0), 0.6, 0.3, M.steeld, 'Z', seg=10, r2=0.3)
     for (x, y, z, rz) in ((CX - 9.6, CY - 3.8, 1.5, 1.1), (CX - 9.0, CY - 5.4, 1.5, 1.1), (CX - 9.3, CY - 4.6, 2.2, 1.1)): sandbag(K, (x, y, z), rz, M.sand)

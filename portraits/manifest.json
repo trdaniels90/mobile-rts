@@ -834,6 +834,14 @@
    "src": "final",
    "v": "c326699d",
    "master": "art/portraits/studio/rebels-refinery.png"
+  },
+  "allies/pillbox": {
+   "file": "allies/pillbox.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "0f9ab650",
+   "master": "art/portraits/studio/allies-pillbox.png"
   }
  },
  "removed": {

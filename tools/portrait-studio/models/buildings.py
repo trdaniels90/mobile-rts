@@ -373,3 +373,30 @@ def _p25a(name):
         return bldg25a.DETAIL[name](parent, objs)
     return run
 for _n in ('power25', 'factory25', 'ftur25', 'allies_power', 'allies_barracks', 'allies_factory', 'allies_turret', 'allies_pillbox'): DETAIL[_n] = _p25a(_n)
+
+
+# Phase 2.6 (agent C): the Rebels' Operations Compound, Service Depot, Trade Depot and Tunnel Network (models/bldg26c.py)
+def _p26c(name):
+    def run(parent, objs):
+        import bldg26c
+        return bldg26c.DETAIL[name](parent, objs)
+    return run
+for _n in ('ops', 'depot_rebels', 'tradedepot', 'route26'): DETAIL[_n] = _p26c(_n)
+
+
+# Phase 2.6 (agent A): the Allied Priority 2 structures (models/bldg26a.py)
+def _p26a(name):
+    def run(parent, objs):
+        import bldg26a
+        return bldg26a.DETAIL[name](parent, objs)
+    return run
+for _n in ('allies_dome', 'allies_depot', 'allies_helipad', 'allies_airfield', 'allies_apower'): DETAIL[_n] = _p26a(_n)
+
+
+# Phase 2.6 (agent B): the Soviet Priority 2 structures (models/bldg26b.py)
+def _p26b(name):
+    def run(parent, objs):
+        import bldg26b
+        return bldg26b.DETAIL[name](parent, objs)
+    return run
+for _n in ('dome26', 'depot26', 'helipad26', 'airfield26', 'apower26'): DETAIL[_n] = _p26b(_n)

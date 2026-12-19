@@ -56,9 +56,12 @@ SUBJECTS = {
     'soviets/msam':    dict(V, model='msam_hd', tface=0.0, pitch=0.32),
     'soviets/v2rl':    dict(V, model='v2rl_hd', trim=0.12, az=40, el=18),   # (Phase 2.4: a little higher, the erector and bed show)
     'soviets/hind':    dict(V, model='hind_hd', az=46, el=17, fill=(0.8, 0.56), trim=0.01, fitz=11.4),   # hovering: framed on the body, the rotor runs out
+    'soviets/mig':     dict(V, model='mig_hd', az=40, el=20, fill=(0.84, 0.7)),   # Phase 2.6 (agent D): the MiG Fighter in level flight, wings swept, gear up
     'allies/tdest':    dict(V, model='tdest_hd', trim=0.12),
     'allies/arty':     dict(V, model='arty_hd', tface=0.0, pitch=0.31, az=54, el=19),   # (Phase 2.4: more from the side, so the open mount and its crew positions show)
     'allies/heli':     dict(V, model='heli_hd', az=48, el=17, fill=(0.8, 0.56), trim=0.01, fitz=9.0),   # (trim on so fitz applies: the body fills the frame)
+    'allies/comanche': dict(V, model='comanche_hd', az=48, el=17, fill=(0.8, 0.56), trim=0.01, fitz=8.4),   # Phase 2.6 (agent D): hovering, bays open; framed on the body, the rotor and T-tail checked in frame
+    'allies/jet':      dict(V, model='jet_hd', az=40, el=20, fill=(0.84, 0.7)),   # Phase 2.6 (agent D): the Strike Jet in level flight, gear up
     'soviets/fob':     dict(V, model='fob_soviets_hd', fill=(0.84, 0.7), trim=0.01, fitz=14.6),   # Phase 2.4: the heavy Soviet command truck
     'allies/fob':      dict(V, model='fob_allies_hd', fill=(0.84, 0.7), trim=0.01, fitz=13.4),   # Phase 2.4: one model per faction (the Western field command vehicle)
     'rebels/fob':      dict(V, model='fob_rebels_hd', fill=(0.84, 0.66), trim=0.01, fitz=11.6),   # Phase 2.4: the converted civilian truck; framed on the body, the scavenged mast above
@@ -89,6 +92,24 @@ SUBJECTS = {
     'rebels/barracks': dict(B_, blend=[], detail='barracks_rebels'),
     'rebels/refinery': dict(B_, blend=[], detail='oreyard_rebels'),
     'soviets/ttank':   dict(V, model='ttank_hd', tface=0.0, fill=(0.8, 0.7), trim=0.01, fitz=15.2),   # framed on the hull and dome; the emitter rises into the margin
+    # Phase 2.6 (agent C): the Rebels' Priority 2 structures (models/bldg26c.py, mirrored to the battlefield's side) and the Sandstorm Launcher
+    'rebels/ops':      dict(B_, blend=[], detail='ops', el=26),
+    'rebels/depot':    dict(B_, blend=[], detail='depot_rebels'),
+    'rebels/tradedepot': dict(B_, blend=[], detail='tradedepot'),
+    'rebels/route':    dict(B_, blend=[], detail='route26', el=26),   # (the game's routepost_*.blend appended read-only inside the detail)
+    'rebels/sandstorm': dict(V, model='sandstorm_hd', az=40, el=17, tface=0.0, fill=(0.84, 0.74)),   # the erector two-thirds raised, as the game's cameo
+    # Phase 2.6 (agent A): the Allied Priority 2 structures (models/bldg26a.py, on STRUCTURES in src/models.js, mirrored to the battlefield's side)
+    'allies/dome':     dict(B_, blend=[], detail='allies_dome', el=26, fill=(0.8, 0.78)),
+    'allies/depot':    dict(B_, blend=[], detail='allies_depot', el=28),
+    'allies/helipad':  dict(B_, blend=[], detail='allies_helipad', el=32, fill=(0.78, 0.74)),   # (higher: the four pads on the flat apron read)
+    'allies/airfield': dict(B_, blend=[], detail='allies_airfield', el=32, fill=(0.78, 0.74)),
+    'allies/apower':   dict(B_, blend=[], detail='allies_apower'),
+    # Phase 2.6 (agent B): the Soviet Priority 2 structures (models/bldg26b.py, on the game's designs, mirrored to the battlefield's side)
+    'soviets/dome':    dict(B_, blend=[], detail='dome26', el=26),
+    'soviets/depot':   dict(B_, blend=[], detail='depot26', el=28),
+    'soviets/helipad': dict(B_, blend=[], detail='helipad26', el=32, fill=(0.88, 0.84)),   # (higher: the four pads on the flat apron read)
+    'soviets/airfield': dict(B_, blend=[], detail='airfield26', el=32, fill=(0.88, 0.84)),
+    'soviets/apower':  dict(B_, blend=['tools/blender/saved/refinery/apower_soviets.blend'], hide=('ct1_steam', 'ct2_steam', 'ct1_shell', 'ct2_shell', 'ct1_band', 'ct2_band', 'ct1_foot', 'ct2_foot', 'flag'), detail='apower26'),   # (the game's scene read-only; smooth open cooling towers and cloth flags here)
 }
 C = SUBJECTS[subject]; faction, utype = subject.split('/')
 if 'model' in C: C['rh'] = C['model']

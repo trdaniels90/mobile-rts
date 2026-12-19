@@ -270,3 +270,101 @@ def canopy(P, M, stations, glass, frame, fr=0.22, rails=None, bows=None):
         if rails is not None and j not in rails: continue
         for (xa, pa), (xb, pb) in zip(stations, stations[1:]):
             strut(P, (xa,) + tuple(pa[j]), (xb,) + tuple(pb[j]), fr, frame, seg=6)
+
+
+# ---- Phase 2.6 additions (fixed-wing aircraft, the Comanche's faceted body); new helpers only, nothing above changes -------
+def _aero_half(u, t):
+    """Half thickness of a symmetric aerofoil (NACA 4-digit form) at chord fraction u, t the thickness ratio."""
+    u = min(max(u, 0.0), 1.0)
+    return 5 * t * (0.2969 * math.sqrt(u) - 0.126 * u - 0.3516 * u * u + 0.2843 * u ** 3 - 0.1036 * u ** 4)
+
+
+def wing(P, root, tip, mi, t=0.06, n=9, F=None, te=0.12):
+    """A straight tapered wing panel: root and tip are (x_le, y, z, chord) (x forward: the leading edge at x_le, the trailing
+    edge at x_le - chord); t: thickness / chord; te: the trailing edge's thickness (design units). One convex hull. Returns
+    top(u, v, grow=0): the point on the upper skin at chord fraction u (0 leading edge .. 1 trailing edge), span fraction v
+    (0 root .. 1 tip), for laying seams, panels and markings on it."""
+    us = [0.5 * (1 - math.cos(math.pi * k / n)) for k in range(n + 1)]
+    pts = []
+    for (x0, y, z, c) in (root, tip):
+        for u in us:
+            h = max(_aero_half(u, t) * c, te / 2)
+            pts += [(x0 - u * c, y, z + h), (x0 - u * c, y, z - h)]
+    if F is not None: pts = [tuple(F @ Vector(p)) for p in pts]
+    P.hull(pts, mi)
+    def top(u, v, grow=0.0, side=1):
+        x0 = root[0] + (tip[0] - root[0]) * v; y = root[1] + (tip[1] - root[1]) * v; z = root[2] + (tip[2] - root[2]) * v
+        c = root[3] + (tip[3] - root[3]) * v; h = max(_aero_half(u, t) * c, te / 2)
+        p = Vector((x0 - u * c, y, z + side * (h + grow)))
+        return F @ p if F is not None else p
+    return top
+
+
+def wing_line(P, M, top, u0, v0, u1, v1, w=0.28, h=0.14, mi=None, n=6, side=1):
+    """A panel joint (or a control surface's hinge line) on a wing's skin from (u0, v0) to (u1, v1)."""
+    pts = [top(u0 + (u1 - u0) * i / n, v0 + (v1 - v0) * i / n, 0.02, side) for i in range(n + 1)]
+    for a, b in zip(pts, pts[1:]):
+        d = b - a; X = d.normalized(); Z = Vector((0, 0, side)); Z = (Z - X * Z.dot(X)).normalized(); Y = Z.cross(X)
+        Fm = Matrix.Translation((a + b) / 2) @ Matrix((X, Y, Z)).transposed().to_4x4()
+        P.box((0, 0, 0), (d.length + 0.08, w, h), mi if mi is not None else M.BLK, F=Fm)
+
+
+def faceted(P, stations, mi, F=None):
+    """A faceted (stealth) body: stations [(x, [(y, z), ...]), ...], each a closed convex cross-section polygon; each pair of
+    neighbouring stations is one convex hull, so every facet stays flat and its edges crisp."""
+    for (xa, pa), (xb, pb) in zip(stations, stations[1:]):
+        pts = [(xa, y, z) for (y, z) in pa] + [(xb, y, z) for (y, z) in pb]
+        if F is not None: pts = [tuple(F @ Vector(p)) for p in pts]
+        P.hull(pts, mi)
+
+
+def ring(P, c, ri, ro, w, mi, n=24, axis='Y', a0=0.0, F=None):
+    """A thick ring (a duct, a fan shroud) round axis at c: inner radius ri, outer ro, w deep; n flat segments."""
+    cx, cy, cz = c
+    for k in range(n):
+        pts = []
+        for a in (a0 + 2 * math.pi * k / n, a0 + 2 * math.pi * (k + 1) / n):
+            for r in (ri, ro):
+                for d in (-w / 2, w / 2):
+                    u, v = r * math.cos(a), r * math.sin(a)
+                    pts.append((cx + u, cy + d, cz + v) if axis == 'Y' else (cx + d, cy + u, cz + v) if axis == 'X' else (cx + u, cy + v, cz + d))
+        if F is not None: pts = [tuple(F @ Vector(p)) for p in pts]
+        P.hull(pts, mi)
+
+
+def nozzle(P, M, c, r, L, n=14, mi=None, F=None):
+    """A jet engine's exhaust nozzle pointing aft (-x) from c: the turkey-feather petals round a dark throat, a burner can and
+    flame holder rings deep inside, a heat-tinted shroud ring at the front."""
+    x, y, z = c
+    G = Matrix.Translation((x, y, z)) if F is None else F @ Matrix.Translation((x, y, z))
+    P.cyl((0.4, 0, 0), r * 1.03, 1.2, M.GMET, 'X', seg=32, F=G)                                     # the shroud ring
+    for k in range(n):
+        a = 2 * math.pi * k / n
+        R = G @ Matrix.Rotation(a, 4, 'X')
+        sw = math.sin(math.pi / n) * 1.08
+        pet = [(0, -r * sw, r * 0.98), (0, r * sw, r * 0.98), (-L, -r * 0.86 * sw, r * 0.86), (-L, r * 0.86 * sw, r * 0.86), (0, 0, r * 0.84), (-L, 0, r * 0.74)]
+        P.hull([tuple(R @ Vector(p)) for p in pet], mi if mi is not None else M.GMET)
+        P.box((-L * 0.5, 0, r * 0.97), (L * 0.9, 0.16, 0.14), M.BLK, F=R @ Matrix.Rotation(math.pi / n, 4, 'X'))   # the gap between petals
+    P.cyl((-L * 0.5, 0, 0), r * 0.8, L * 1.0, M.BLK, 'X', seg=28, F=G)                              # the throat
+    P.cyl((-L + 0.3, 0, 0), r * 0.42, 0.4, M.SOOT if hasattr(M, 'SOOT') else M.DK, 'X', seg=20, F=G)   # the flame holder
+    P.cyl((-L + 0.2, 0, 0), r * 0.2, 0.6, M.GMET, 'X', seg=12, F=G)
+
+
+def missile_hd(P, M, c, L, r, body, nose=None, band_mi=None, fins=(0.785, 2.356, 3.927, 5.498), canards=False, F=None, seeker=None):
+    """A finned missile pointing forward (+x), its tail at c: a body, an ogive nose (a seeker window when seeker), a coloured
+    band, tail fins (and small canards up front when canards)."""
+    x, y, z = c
+    G = Matrix.Translation((x, y, z)) if F is None else F @ Matrix.Translation((x, y, z))
+    keys = [(0.0, 0, r * 0.9, r * 0.9, r * 0.9, 2), (0.6, 0, r, r, r, 2), (L * 0.8, 0, r, r, r, 2), (L * 0.93, 0, r * 0.62, r * 0.62, r * 0.62, 2), (L, 0, r * 0.12, r * 0.12, r * 0.12, 2)]
+    sloft(P, keys, body, n=18, sub=3, F=G)
+    if seeker is not None: P.cyl((L * 0.86, 0, 0), r * 0.82, L * 0.06, seeker, 'X', seg=18, F=G)
+    if band_mi is not None: band(P, keys, L * 0.62, r * 1.2, band_mi, grow=0.04, n=18, F=G)
+    band(P, keys, L * 0.3, 0.18, M.DK, grow=0.04, n=18, F=G)
+    for a in fins:
+        R = G @ Matrix.Rotation(a, 4, 'X')
+        fin = [(0.1, -0.07, r * 0.9), (0.1, 0.07, r * 0.9), (L * 0.16, -0.07, r * 0.9), (L * 0.16, 0.07, r * 0.9), (0.3, -0.06, r * 2.6), (0.3, 0.06, r * 2.6), (0.9, -0.06, r * 2.6), (0.9, 0.06, r * 2.6)]
+        P.hull([tuple(R @ Vector(p)) for p in fin], body)
+        if canards:
+            cn = [(L * 0.7, -0.06, r * 0.9), (L * 0.7, 0.06, r * 0.9), (L * 0.78, -0.06, r * 0.9), (L * 0.78, 0.06, r * 0.9), (L * 0.72, -0.05, r * 1.9), (L * 0.72, 0.05, r * 1.9), (L * 0.74, -0.05, r * 1.9), (L * 0.74, 0.05, r * 1.9)]
+            P.hull([tuple(R @ Vector(p)) for p in cn], body)
+    return keys
