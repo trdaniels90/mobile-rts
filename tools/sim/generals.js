@@ -248,7 +248,12 @@ console.log('4 Powers');
   run(`var n0 = unitsOf(0).filter((u) => u.type === 'militia').length, t0 = G.t; launchPower(A, 'tunnel', P2.x, P2.y); var cue = P2.routeIn; step(1); var mid = unitsOf(0).filter((u) => u.type === 'militia').length; step(3); 0`);
   ok(run(`cue - t0 > 2.1 && cue - t0 < 2.3 && mid === n0`), 'Tunnel: the post\'s 2.2 s cue, nobody out before it');
   ok(run(`unitsOf(0).filter((u) => u.type === 'militia').length - n0 === 2 && unitsOf(0).filter((u) => u.gen).length === 2 && !(A.route.transit || []).length`), 'Tunnel I: 2 Militia out, once, marked as made by a power');
-  ok(run(`A.route.ready > G.t && (() => { const sq = [addUnit('militia', A, P1.x, P1.y + 40)]; commandRoute(sq, P1); step(3); return !A.route.gather; })()`), 'the route\'s own recharge is shared: a transfer has to wait');
+  // (Until 2026-12-12 the Route Posts were a linked pair with one shared recharge between transfers; the Tunnel Network has none: a unit
+  // waits ROUTE.travel s underground, and the power has its own charge. Checked here against the network: rebel-expansion.js tunnel and
+  // tunnel-network.js cover the rest.)
+  ok(run(`!routeOf(A).net.length && tunnelUsed(A) === 0 && !powerReady(A, 'tunnel') && !launchPower(A, 'tunnel', P2.x, P2.y)`), 'the power\'s militia took no place and left the network; Tunnel again at once: refused (recharging)');
+  run(`var tm = addUnit('militia', A, P1.x, P1.y + 40); setGuard(tm, tm.x, tm.y); commandRoute([tm], P1, P2.id); var tIn = null; for (let i = 0; i < 300 && tIn === null; i++) { update(1 / 30); if (!tm.alive) tIn = G.t; } step(2.5); var early = unitsOf(0).filter((u) => u.type === 'militia' && u.routeOut > tIn).length; step(1.5); 0`);
+  ok(run(`tIn !== null && early === 0 && unitsOf(0).filter((u) => u.type === 'militia' && u.routeOut > tIn && Math.hypot(u.x - P2.x, u.y - P2.y) < CELL * 4).length === 1`), 'a unit sent through goes in, waits out the trip underground (no shared recharge), and comes out at the other tunnel once');
   run(`genXp(A, 65); spendPoint(A, 'tunnel'); 0`);
   ok(run(`POWERS.tunnel.squad[powerTierOf(A, 'tunnel') - 1] === 3`), 'Tunnel II: 3 Militia');
   // Salvage Bounty
@@ -257,15 +262,17 @@ console.log('4 Powers');
   run(`step(61); kill(addUnit('mtank', B, o.x + 40, o.y + 300), sh); 0`);
   ok(run(`genOf(A).sp === 250 + Math.floor(UNIT_DEFS.mtank.cost * 0.05)`), 'a minute later the cap has room again');
   // Forward Exit
-  run(`genXp(A, 200); spendPoint(A, 'fwdexit'); spendPoint(A, 'screen'); A.powers.fwdexit = POWERS.fwdexit.charge; A.route.ready = 0; 0`);
+  run(`genXp(A, 200); spendPoint(A, 'fwdexit'); spendPoint(A, 'screen'); A.powers.fwdexit = POWERS.fwdexit.charge; 0`);
   ok(run(`!launchPower(A, 'fwdexit', buildingsOf(1)[0].x, buildingsOf(1)[0].y) && A.powers.fwdexit === POWERS.fwdexit.charge`), 'Forward Exit next to enemy structures: refused, charge kept');
   run(`var fx = o.x + 250, fy = o.y - 150; var okL = launchPower(A, 'fwdexit', fx, fy); var F = G.byId.get(genOf(A).fwd); 0`);
-  ok(run(`okL && F && F.fwd && F.alive && routePartner(A, P1) === P2`), 'Forward Exit opens; the linked pair is unchanged');
+  ok(run(`okL && F && F.fwd && F.alive && tunnelsOf(A).length === 3 && tunnelsOf(A).includes(F) && buildingsOf(0).filter((b) => b.def.route && !b.fwd).length === 2`), 'Forward Exit opens as one more tunnel on the network (the two built tunnels unchanged)');
   ok(run(`!canPlace(A, 'power', F.cx + 3, F.cy, 0) || buildingsOf(0).some((b) => b !== F && Math.hypot(b.x - F.x, b.y - F.y) < CELL * 9)`), 'it does not anchor construction');
-  run(`var sq = [0, 1, 2].map((i) => addUnit('militia', A, P1.x + i * 12, P1.y + 40)); var ids = new Set(sq.map((u) => u.id)); commandRoute(sq, P1); step(4); 0`);
-  ok(run(`A.route.transit.length === 1 && A.route.transit[0].to === F.id`), 'a transfer goes to the Forward Exit');
-  run(`F.expire = G.t + 1; step(8); 0`);
-  ok(run(`!F.alive && unitsOf(0).filter((u) => u.type === 'militia' && Math.hypot(u.x - P1.x, u.y - P1.y) < CELL * 4).length >= 3 && !(A.route.transit || []).length`), 'the exit expires mid-transit: they come back out of the entrance, once');
+  run(`var sq = [0, 1, 2].map((i) => addUnit('militia', A, P1.x + i * 12, P1.y + 40)); sq.forEach((u) => setGuard(u, u.x, u.y)); commandRoute(sq, P1, F.id); for (let i = 0; i < 300 && sq.some((u) => u.alive); i++) update(1 / 30); 0`);
+  ok(run(`sq.every((u) => !u.alive) && routeOf(A).net.length === 3 && routeOf(A).net.every((r) => r.go === F.id)`), 'units sent to the Forward Exit go in at a built tunnel, queued to come out at the exit');
+  run(`F.expire = G.t + 1; var lost0 = A.stats.lost; step(3); 0`);
+  ok(run(`!F.alive && routeOf(A).net.length === 3 && routeOf(A).net.every((r) => !r.go) && A.stats.lost === lost0`), 'the exit expires mid-trip: their queue goes back underground, nobody lost');
+  run(`commandTunnelOut(A, P1.id, 'all'); step(4); 0`);
+  ok(run(`!routeOf(A).net.length && unitsOf(0).filter((u) => u.type === 'militia' && u.routeOut && Math.hypot(u.x - P1.x, u.y - P1.y) < CELL * 4).length >= 3`), 'deployed at the entrance instead: all three out, once');
   run(`A.powers.fwdexit = POWERS.fwdexit.charge; launchPower(A, 'fwdexit', fx, fy); F = G.byId.get(genOf(A).fwd); kill(F, addUnit('ltank', B, F.x + 40, F.y)); 0`);
   ok(run(`!F.alive`), 'a Forward Exit can be destroyed');
   // Convoy Screen
@@ -303,7 +310,7 @@ console.log('4 Powers');
 // The wrecks test scenario gate, and a staged Rebel computer with a linked Route Post pair (round 3)
 {
   const { run, step } = world('rebels', 'allies');
-  ok(run(`G.hulks.length === 0 && !genNode(A, 'seize') && genTree(A).filter((n) => n.rank === 3).length === 2 && !G.scenario.wrecks`), 'a normal Rebel battle: no abandoned vehicles, no Vehicle Seizure in the tree (test scenario only)');
+  ok(run(`G.hulks.length === 0 && !genNode(A, 'seize') && genTree(A).filter((n) => n.rank === 3).length === GEN_TREE.rebels.filter((n) => n.rank === 3).length - 1 && GEN_TREE.rebels.filter((n) => n.scenario).map((n) => n.id).join() === 'seize' && !G.scenario.wrecks`), 'a normal Rebel battle: no abandoned vehicles, no Vehicle Seizure in the tree (test scenario only)');
   run(`for (const t of ['barracks', 'refinery', 'factory']) place(A, t); A.credits = 9000; A.isAI = true; var o = open(A);
     var P1 = place(A, 'route'); var P2 = addBuilding('route', A, Math.floor(o.x / CELL), Math.floor(o.y / CELL)); P2.buildT = 1; updatePower();
     var used = []; var lp0 = launchPower; launchPower = function (team, key) { const r = lp0.apply(this, arguments); if (r && team === A) used.push([key, Math.round(G.t)]); return r; };
@@ -311,7 +318,7 @@ console.log('4 Powers');
   const bought = JSON.parse(run(`JSON.stringify(genOf(A).spent)`));
   ok(run(`routePartner(A, P1) === P2 && genTier(A, 'tunnel') >= 2 && genHas(A, 'fwdexit') && genOf(A).pts === 0`), `staged Rebel computer with a linked pair, rank 5: buys Tunnel Reinforcements and Forward Exit, every point spent, Vehicle Seizure passed over ${JSON.stringify(bought)}`);
   run(`var fx = (B.start.cx + 0.5) * CELL, fy = (B.start.cy + 0.5) * CELL; var sq = [0, 1, 2, 3].map((i) => addUnit('militia', A, fx + (o.x - fx) * 0.3 + i * 14, fy + (o.y - fy) * 0.3)); sq.forEach((u) => { u.hold = true; });
-    A.powers.tunnel = POWERS.tunnel.charge; A.powers.fwdexit = POWERS.fwdexit.charge; routeOf(A).ready = 0; var n0 = unitsOf(0).filter((u) => u.type === 'militia').length; aiGeneral(A); step(4); 0`);
+    A.powers.tunnel = POWERS.tunnel.charge; A.powers.fwdexit = POWERS.fwdexit.charge; var n0 = unitsOf(0).filter((u) => u.type === 'militia').length; aiGeneral(A); step(4); 0`);
   ok(run(`used.some((u) => u[0] === 'tunnel') && unitsOf(0).filter((u) => u.type === 'militia').length >= n0 + POWERS.tunnel.squad[genTier(A, 'tunnel') - 1]`), 'it uses Tunnel Reinforcements: militia come up out of a Route Post ' + run(`JSON.stringify(used)`));
   run(`A.powers.fwdexit = POWERS.fwdexit.charge; aiGeneral(A); 0`);
   ok(run(`used.some((u) => u[0] === 'fwdexit') && !!(G.byId.get(genOf(A).fwd) && G.byId.get(genOf(A).fwd).fwd)`), 'it uses Forward Exit: a temporary exit opens ahead of its army ' + run(`JSON.stringify(used)`));
@@ -342,7 +349,7 @@ console.log('4 Powers');
   ok(run(`orderT !== null && !A.defending && !!H && homes().length === 1 && homes()[0] === H`), `the attack over: a new home post ordered ${run('orderT === null ? "never" : Math.round(orderT - clearT) + " s after the attackers were gone"')}, and placed at home`);
   ok(run(`!!H && P2.alive && routePartner(A, H) === P2`), 'the new home post is linked to the forward post again');
   run(`var sent0 = A.routeAi.sent || 0; var sq = [0, 1, 2, 3].map((i) => { const u = addUnit('militia', A, H.x + 30 + i * 12, H.y + 50); setGuard(u, u.x, u.y); u.staged = true; return u; });
-    routeOf(A).ready = 0; var outs = () => unitsOf(0).filter((u) => u.type === 'militia' && u.routeOut); tick(60, () => outs().length > 0); tick(6); 0`);
+    var outs = () => unitsOf(0).filter((u) => u.type === 'militia' && u.routeOut); tick(60, () => outs().length > 0); tick(6); 0`);
   ok(run(`(A.routeAi.sent || 0) > sent0 && sq.every((u) => !u.alive) && outs().length >= 1 && outs().every((u) => Math.hypot(u.x - P2.x, u.y - P2.y) < 14 * CELL || u.order.type === 'hunt') && outs().some((u) => u.order.type === 'hunt')`),
     `it uses the pair again: a squad sent through (${run('(A.routeAi.sent || 0) - sent0')} sent), ${run('outs().length')} out at the forward post, on the attack (${run('JSON.stringify(outs().map((u) => u.order.type))')})`);
 }

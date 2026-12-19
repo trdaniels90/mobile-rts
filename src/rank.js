@@ -429,18 +429,13 @@ function fwdSpotOk(team, cx, cy) {
   for (const e of G.entities) if (e.alive && e.kind === 'unit' && !isAirborne(e) && e.x > cx * CELL - 2 && e.x < (cx + d.w) * CELL + 2 && e.y > cy * CELL - 2 && e.y < (cy + d.h) * CELL + 2) return false;
   return routeSpotOk(team, cx, cy, d);
 }
-// The exit's time is up (or a new one replaces it): it folds away (not a loss, no XP). Units on their way to it turn back (world.js
-// updateRoutes: exit lost) and come out where they went in.
+// The exit's time is up (or a new one replaces it): it folds away (not a loss, no XP). Units queued to come out of it go back
+// underground and stay in the network (world.js updateRoutes: a tunnel gone), to be called out at another tunnel.
 function fwdClose(b) {
   for (let y = b.cy; y < b.cy + b.h; y++) for (let x = b.cx; x < b.cx + b.w; x++) if (G.bld[idx(x, y)] === b.id) G.bld[idx(x, y)] = 0;
   b.alive = false; b.genDone = true;
   G.effects.push({ type: 'expl', x: b.x, y: b.y - 2, size: 6, t: 0, life: 0.5, seed: b.id });
   notify(G.teams[b.team], 'genfwd', 'Forward exit closed', 2, b);
-}
-// world.js routeEnter: where a group going in at post p comes out (the side's open Forward Exit, else the pair's other post).
-function genRouteExit(team, q) {
-  const f = team.gen && G.byId.get(team.gen.fwd);
-  return f && f.alive && f.fwd && f.team === team.id ? f : q;
 }
 
 // --- Neutral abandoned vehicles (Vehicle Seizure, PROTOTYPE) -----------------------------------------------------------

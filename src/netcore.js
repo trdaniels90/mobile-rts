@@ -346,7 +346,7 @@ const NetCore = (() => {
     commandUnloadAt: ['units', 'x', 'x'], commandAttack: ['units', 'foe'], commandAreaAttack: ['units', 'foes'],
     commandHunt: ['units'], commandStop: ['units'], commandExit: ['units'], commandUnload: ['units'], commandDeploy: ['units'], commandRelease: ['units'],
     setStance: ['units', 'stance'], commandRepair: ['units', 'depot?'], commandEngineer: ['units', 'job'], commandGarrison: ['units', 'house'],
-    commandBoard: ['units', 'carrier'], commandRoute: ['units', 'tunnel', 'int?'], commandSeize: ['units', 'hulk'],
+    commandBoard: ['units', 'carrier'], commandRoute: ['units', 'tunnel', 'tunnelId?'], commandSeize: ['units', 'hulk'],
     startProduction: ['team', 'build'], cancelProduction: ['team', 'build'], placeStructure: ['team', 'structure', 'cell', 'cell'],
     launchPower: ['team', 'power', 'x?', 'x?'], commandAirAssault: ['team', 'x', 'x'], deployFob: ['unit'],
     setAuto: ['team', 'bool', 'side?'], setAssist: ['team', 'bool', 'side?'], recallAlly: ['team', 'bool?'],

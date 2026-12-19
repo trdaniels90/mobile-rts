@@ -6514,7 +6514,7 @@ function routeEnter(team, u, p) {
     if (G.t >= (R.fullT || 0)) { R.fullT = G.t + 8; notify(team, 'routeFull', 'Tunnel Network full', 6, p); }
     return false;
   }
-  const to = u.order.to && u.order.to !== p.id ? u.order.to : 0;
+  const to = u.order.to && u.order.to !== p.id && ROUTE_TYPES(G.byId.get(u.order.to)) && G.byId.get(u.order.to).team === team.id ? u.order.to : 0;   // (only another tunnel of this side)
   R.net.push({ n: ++R.n, type: u.type, hp: u.hp, mh: u.maxHp, rank: u.rank || 0, kills: u.kills || 0, kw: u.killWorth || 0, born: u.born, slots, gen: !!u.gen,
     hitT: u.hitT, shotAt: u.shotAt, sq: u.sq || 0, cst: u.cstance, cdEnd: G.t + Math.max(0, u.cd || 0), cd2End: G.t + Math.max(0, u.cd2 || 0), ammo: u.ammo,
     salvT: u.salvT, from: p.id, at: G.t + ROUTE.travel * (genFlag(team, 'rapid') ? 0.5 : 1), go: to, t0: G.t });   // (Rapid Deployment: rank.js)
