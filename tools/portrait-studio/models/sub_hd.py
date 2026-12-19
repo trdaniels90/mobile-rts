@@ -27,7 +27,8 @@ M.SUBH = N.add_mat('sub_hull', tuple(v * 0.7 for v in N.lin('#262b2f')), 0.12, 0
                    grain=ST['grain'] * 1.4, ao=ST['ao'], panel=0.12, grad=ST['grad'], wear=ST['wear'] * 0.25)
 M.SUBC = N.add_mat('sub_casing', tuple(v * 0.72 for v in N.lin('#363c41')), 0.25, 0.56, edge=ST['edge'] * 0.65, dark=ST['dark'], mottle=ST['mottle'] * 1.4,
                    grain=ST['grain'] * 1.3, ao=ST['ao'], panel=0.1, grad=ST['grad'], wear=ST['wear'] * 0.4)
-M.SUBW = N.add_mat('sub_wet', tuple(v * 0.55 for v in N.lin('#262b2f')), 0.2, 0.28, edge=ST['edge'] * 0.4, mottle=ST['mottle'] * 1.2, grain=ST['grain'], ao=ST['ao'])
+M.SUBW = N.add_mat('sub_wet', tuple(v * 0.55 for v in N.lin('#262b2f')), 0.2, 0.2,   # (Phase 2.8: glossier, 0.28 -> 0.2)
+                   edge=ST['edge'] * 0.4, mottle=ST['mottle'] * 1.2, grain=ST['grain'], ao=ST['ao'])
 P = Part('hull')
 CZ = -5.0; SINK = 1.6                     # (the model is built with its axis at CZ, then set SINK lower: decks awash)
 HULL = [(-66.0, CZ + 1.2, 0.5, 0.5, 0.5, 2), (-62.0, CZ + 1.0, 3.6, 3.6, 3.6, 2), (-52.0, CZ + 0.5, 7.6, 7.6, 7.6, 2), (-36.0, CZ, 10.8, 10.8, 10.8, 2),
@@ -136,5 +137,6 @@ outline = [(out[0][0] - 1.0, 0.0)] + out + [(out[-1][0] + 1.5, 0.0)] + [(x, -y) 
 class _H: pass
 Hs = _H(); Hs.x0, Hs.x1, Hs.hw = -66.0, 61.0, 12.2
 # (outline counter-clockwise from the stern: up the port side to the bow, back down the starboard side)
-N.afloat(Hs, FAC, a=90.0, b=58.0, cx=-2.0, foam_w=2.4, foam_k=(3.2, 2.6), outline=outline, strength=0.95)
+N.afloat(Hs, FAC, a=90.0, b=58.0, cx=-2.0, foam_w=2.7, foam_k=(3.3, 2.7), outline=outline, strength=1.15, sheen_k=2.15)   # (Phase 2.8: foam
+# 0.95 -> 1.15 and a little wider, the water's sheen 1.7 -> 2.15: the waterline and the reflections a touch stronger)
 RH.run([], prod=None)

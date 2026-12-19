@@ -46,7 +46,7 @@ SUBJECTS = {
     'allies/ranger':   dict(V, rh='ranger_hd', az=34, fill=(0.8, 0.72), trim=0.12),   # larger: the antenna no longer sets the size
     'allies/ltank':    dict(V, rh='ltank_hd', trim=0.12),
     'allies/harv':     dict(V, rh='harv_hd', az=38, trim=0.12),
-    'allies/harvbf':   dict(V, model='harvbf_hd', az=38, trim=0.12),   # Phase 2.7 Ore Truck comparison proof, battlefield design (models/harvbf_hd.py)
+    'allies/harvbf':   dict(V, model='harvbf_hd', az=38, trim=0.12),   # Phase 2.7 Ore Truck comparison, battlefield design: ARCHIVED (owner chose the HD truck, Phase 2.8; art/portraits/archive/allies-harv-battlefield-design.png)
     'allies/mcv':      dict(V, rh='mcv_hd', az=38, trim=0.12),        # Phase 2.7: Gate 3 comparison proof (owner to decide)
     'soviets/mcv':     dict(V, rh='mcv_sov_hd', az=38, trim=0.12),    # Phase 2.7: Gate 3 comparison proof (owner to decide)
     'soviets/btr':     dict(V, rh='btr_hd', trim=0.12),
@@ -107,7 +107,7 @@ SUBJECTS = {
     'allies/destroyer': dict(V, model='destroyer_hd', az=50, el=20, fill=(0.74, 0.58), trim=0.01, fitz=15.0),   # framed on the hull and bridge; the mast rises into the margin
     'allies/gunboat':  dict(V, model='gunboat_hd', az=48, el=20, fill=(0.74, 0.58), trim=0.01, fitz=9.0),
     'allies/lst':      dict(V, model='lst_hd', az=46, el=24, fill=(0.74, 0.6), trim=0.01, fitz=12.0),   # (higher: the open well deck reads)
-    'soviets/sub':     dict(V, model='sub_hd', az=48, el=18, fill=(0.76, 0.5), trim=0.01, fitz=9.0),   # surfaced, decks awash; the masts rise into the margin
+    'soviets/sub':     dict(V, model='sub_hd', az=48, el=18, fill=(0.76, 0.5), trim=0.01, fitz=9.0, xrim=[(0.95, -0.7, 0.3, 3.3, 2, (0.7, 0.83, 1.0))]),   # surfaced, decks awash; the masts rise into the margin
     'soviets/lcu':     dict(V, model='lcu_hd', az=44, el=24, fill=(0.7, 0.56), trim=0.01, fitz=14.0),   # (higher: the well deck reads)
     # Phase 2.6 (agent A): the Allied Priority 2 structures (models/bldg26a.py, on STRUCTURES in src/models.js, mirrored to the battlefield's side)
     'allies/dome':     dict(B_, blend=[], detail='allies_dome', el=26, fill=(0.8, 0.78)),
@@ -278,6 +278,10 @@ sun('r', right * 0.9 - dirv * 1.0 + Vector((0, 0, 0.45)), 3.4, 3, (0.74, 0.84, 1
 sun('r2', -right * 0.7 - dirv * 1.0 + Vector((0, 0, 0.3)), 1.3, 3, (1.0, 0.9, 0.8), False)   # a weaker kicker behind left
 sun('t', Vector((0.05, 0.05, 1)), 1.1, 40, (0.95, 0.97, 1.0))                              # soft top light: contact shadow
 sun('f', dirv + Vector((0, 0, 0.2)), 0.35, 40, (0.85, 0.9, 1.0), False)                    # a faint fill from the camera
+for i, (vr, vd, vu, e, ang, col) in enumerate(C.get('xrim', ())):   # (opt-in per subject, Phase 2.8: an extra edge light on the subject alone)
+    sun('xr%d' % i, right * vr + dirv * vd + Vector((0, 0, vu)), e, ang, col, False)
+    rc = bpy.data.collections.new('xr_recv%d' % i); [rc.objects.link(o) for o in subject_objs if o.type == 'MESH']
+    bpy.data.objects['xr%d' % i].light_linking.receiver_collection = rc   # (light linking: the water and floor get none of it)
 # reflections: a dim studio dome with a brighter horizon band for the metal to pick up
 w = sc.world; wn = w.node_tree.nodes; wl = w.node_tree.links
 for n in list(wn):

@@ -346,12 +346,15 @@ def detail_sig(root, objs):
     for x in (8.0, 14.0): bx(K, (x, 38.0, 15.9), (x + 1.4, 41.0, 16.4), M.dark, bevel=0.03)
     # the whip antennas along the north edge: a mounting rail, base insulators, tapered whips with tip balls
     bx(K, (7.0, 16.4, 15.8), (33.0, 17.6, 16.3), M.steel, bevel=0.04)
+    # (Phase 2.8: the whips WT x thicker, their insulators WK x, so the row still reads on the smallest production card; the whips
+    # in a mid steel grey that stands out against the dark backdrop rather than the near-black they were)
+    WT, WK = 1.3, 1.15; whipm = K.mat('sb_whip', WHIP_HEX, 'metal')
     for x in (8, 12, 16, 20, 24, 28, 32):
         top = 16.0 + 8.0 + (2 if x % 8 else 6)
-        K.cyl((x, 17.0, 16.8), 0.32, 1.0, M.ins, 'Z', seg=10)
-        for z in (16.5, 16.9, 17.2): K.cyl((x, 17.0, z), 0.42, 0.1, M.ins, 'Z', seg=10, bevel=0)
-        K.cyl((x, 17.0, (17.3 + top) / 2), 0.26, top - 17.3, M.dark, 'Z', seg=8, r2=0.1)
-        sphere(K, (x, 17.0, top), 0.22, M.dark, seg=8, rings=4)
+        K.cyl((x, 17.0, 16.8), 0.32 * WK, 1.0, M.ins, 'Z', seg=10)
+        for z in (16.5, 16.9, 17.2): K.cyl((x, 17.0, z), 0.42 * WK, 0.1, M.ins, 'Z', seg=10, bevel=0)
+        K.cyl((x, 17.0, (17.3 + top) / 2), 0.26 * WT, top - 17.3, whipm, 'Z', seg=10, r2=0.1 * WT)
+        sphere(K, (x, 17.0, top), 0.22 * WT, whipm, seg=8, rings=4)
         K.rod((x, 17.4, 16.3), (x, 18.6, 15.9), 0.06, M.dark, seg=4)
     pipe_run(K, [(8.0, 18.6, 15.95), (32.0, 18.6, 15.95)], 0.12, M.dark, elbow=False)
     # roof plant: an air unit, a hatch, a cable tray from the room to the antennas
@@ -592,4 +595,5 @@ def detail_subpen(root, objs):
     return K.objs
 
 
+WHIP_HEX = __import__('os').environ.get('SB_WHIP', '#5a5e58')   # (Phase 2.8 whip colour, a steel grey; they were M.dark, '#2e302c')
 DETAIL = {'tech27': detail_tech, 'sigbureau27': detail_sig, 'subpen27': detail_subpen}

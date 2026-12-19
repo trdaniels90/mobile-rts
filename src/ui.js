@@ -609,6 +609,7 @@
     else if (sides) newWorld(faction, diffKey, seed, 0, false, mapId, sides);
     else newWorld(faction, diffKey, seed, mySide, false, mapId);
     online = null; mission = false;
+    if (HUD4 && G.teams && G.teams[G.me]) { Portraits.keepOnly(G.teams[G.me].faction); Portraits.warmUp(G.teams[G.me].faction); }   // (Phase 2.8: other factions' portraits let go, this battle's ready before its first card)
     if (watch) { G.spectate = true; G.mapViewUsed = true; G.speed = 1; G.seen = new Uint8Array(NCELLS).fill(1); }
     afterNewWorld(faction);
   }
@@ -4133,9 +4134,14 @@ function draw() {
     // Phase 2.6 (the blank group tiles): a side's portraits are fetched and decoded once, as soon as its faction is first shown
     // (battle start, a faction change), and kept, so a tile, queue picture or card made later never waits on the network or a decode.
     // The <img>s the HUD makes also say decoding="sync": a picture is painted with the tile it is in, never a frame after it.
-    warm: new Set(), held: [],
-    warmUp(fac) { if (!this.map || !fac || this.warm.has(fac)) return; this.warm.add(fac);
-      for (const k of Object.keys(this.map)) if (k.startsWith(fac + '/') || k.startsWith('any/')) { const e = this.map[k], im = new Image(); im.decoding = 'async'; im.src = 'portraits/' + e.file + (e.v ? '?v=' + e.v : ''); if (im.decode) im.decode().catch(() => {}); this.held.push(im); } } };
+    // Phase 2.8 (memory): what is kept is by faction, and a new battle (startGame, also the menu's backdrop after a mission) lets
+    // go of every other faction's pictures, so at most the factions on screen in one battle stay decoded (some 20 to 32 MB each),
+    // not all three for the rest of the session. Pictures let go come back from the browser's cache when next needed.
+    warm: new Set(), held: {},
+    warmUp(fac) { if (!this.map || !fac || this.warm.has(fac)) return; this.warm.add(fac); const list = this.held[fac] = [];
+      for (const k of Object.keys(this.map)) if (k.startsWith(fac + '/') || k.startsWith('any/')) { const e = this.map[k], im = new Image(); im.decoding = 'async'; im.src = 'portraits/' + e.file + (e.v ? '?v=' + e.v : ''); if (im.decode) im.decode().catch(() => {}); list.push(im); } },
+    keepOnly(fac) { for (const f of [...this.warm]) if (f !== fac) { this.warm.delete(f); for (const im of this.held[f] || []) im.src = ''; delete this.held[f]; } },
+    get decoded() { let n = 0; for (const f in this.held) for (const im of this.held[f]) n += im.naturalWidth * im.naturalHeight * 4; return n; } };
   if (HUD4) fetch('portraits/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.items) { Portraits.map = j.items; if (typeof G !== 'undefined' && G && G.teams && G.teams[G.me]) Portraits.warmUp(G.teams[G.me].faction); cameoSig.T = ''; cmdSig = ''; } }).catch(() => {});
   const pcPic = (type, fac, v, use) => { if (HUD4 && Portraits.map) Portraits.warmUp(fac); return (HUD4 && Portraits.url(type, fac, use)) || tabCameoURL(type, fac, v, HUD4); };
   const pcImg = (type, fac, v, use) => { const o = Portraits.pos(type, fac, use); return `<img src="${pcPic(type, fac, v, use)}"${o ? ` style="object-position:${o}"` : ''} decoding="sync" alt="">`; };
@@ -4355,25 +4361,36 @@ function draw() {
   // with its XP bar, all above the radar. The top strip is emptied (style.css body.hud2 hides it) so the battlefield runs to
   // the top of the screen.
   let objEl = null, objBtn = null, objSig = '';
-  // Interface scale (PC HUD round 4, Phase 2.3, computers only): the HUD's size in the screen's own pixels, apart from the
-  // operating system's display scaling, so the battlefield's zoom and drawing scale never move with it (only the HUD's caps,
-  // --hu and --sbw, change: style.css multiplies them by --hk). 'auto' keeps the HUD as before, except on a native 4K screen
-  // at 100% display scaling, where it is 125% (the recommended size there). 100/125/150 are the HUD a 4K screen would show at
-  // that display scaling; on smaller screens the HUD follows the window's height as before, so they change little.
+  // Interface scale (PC HUD round 4, Phase 2.3; Option C, Phase 2.8, computers only): one factor, --hk, multiplies the whole HUD
+  // (style.css body.hud4.hud2: the HUD unit --hu and the sidebar width --sbw, which every HUD size is drawn from), so 125% and 150%
+  // are larger on every screen (before Phase 2.8 --hk only raised their caps, which 1080p and 1440p never reach). The base size still
+  // follows the window's height in CSS pixels, so the operating system's display scaling and the browser's zoom are honoured as
+  // they were; the battlefield's zoom and drawing scale never move with it. 'auto' is 100%, except on a native 4K screen at 100%
+  // display scaling, where it is 125% (the owner's defaults: 1080p 100%, 1440p 100%, 4K 125%). Above 100% the sidebar never takes
+  // more than SB_MAX (22%) of the window's width: past that the factor stops growing, so the battlefield keeps its share in narrow
+  // or small windows (1080p and 1440p at 150% come out at about 140%). Recalculated on every resize (fullscreen, a window moved to a
+  // screen with other scaling, browser zoom).
   let hudScale = 'auto';
   try { hudScale = localStorage.getItem('rh-hud-scale') || 'auto'; } catch (_) {}
-  function hudScaleK() {
+  const SB_MAX = 0.22;
+  function hudScaleAuto() {
     const dpr = window.devicePixelRatio || 1, devH = Math.max(screen.height, screen.width * 9 / 16) * dpr;
-    if (hudScale === 'auto') return devH >= 2000 && dpr < 1.2 ? 1.25 : 1;   // (otherwise unchanged: k 1 is round 4 as it was)
-    return (+hudScale / 100) / dpr;
+    return devH >= 2000 && dpr < 1.2 ? 1.25 : 1;
+  }
+  function hudScaleK() {
+    const k = hudScale === 'auto' ? hudScaleAuto() : +hudScale / 100 || 1;
+    if (k <= 1) return k;
+    const sbw = Math.min(420, Math.max(262, 0.28 * innerHeight));   // (the sidebar at 100%: style.css --sbw before --hk)
+    return Math.max(1, Math.min(k, SB_MAX * innerWidth / sbw));
   }
   function hudScaleApply() {
     if (!HUD4) return;
-    document.documentElement.style.setProperty('--hk', String(Math.round(hudScaleK() * 1000) / 1000));
+    const k = Math.round(hudScaleK() * 1000) / 1000;
+    if (document.documentElement.style.getPropertyValue('--hk') !== String(k)) document.documentElement.style.setProperty('--hk', String(k));
     try { layout(); } catch (_) {}
   }
   function hudScaleLabel() {
-    const k = hudScale === 'auto' ? 'Auto (' + Math.round(hudScaleK() * (window.devicePixelRatio || 1) * 100) + '%)' : hudScale + '%';
+    const k = hudScale === 'auto' ? 'Auto (' + Math.round(hudScaleAuto() * 100) + '%)' : hudScale + '%';
     return 'Interface scale: ' + k + (hudScale === '125' ? ' (recommended for 4K)' : '');
   }
   function hud2Init() {
@@ -5364,7 +5381,7 @@ function draw() {
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
   const diagStart = (map, seed, sides) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, sides || [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { set mapId(v) { mapId = v; }, get areaSaid() { return areaSaid; }, gestureType: () => (gesture ? gesture.type : null), aimArmed: () => aimArmed(), get mouseScheme() { return mouseScheme; }, get radarAim() { return radarAim; }, forceRes: (k) => { dprStep = k; layout(); }, radarBox: () => radarBox(), radarBS: () => radarBS(), radarPt: (x, y) => radarPt(x, y, radar.width, radar.height), w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, get dpr() { return DPR; }, holdRes: (on) => { on = !!on; if (on === resHeld) return; autoT0 = 0; if (typeof GLR === 'object' && GLR) { if (on) { resLite = GLR.lite; GLR.lite = false; GLR.held = true; } else { GLR.held = false; GLR.lite = resLite; } } if (on) { resPrev = dprStep; resHeld = true; if (dprStep !== 0) { dprStep = 0; layout(); } } else { resHeld = false; if (dprStep !== resPrev) { dprStep = resPrev; layout(); } } }, get resHeld() { return resHeld; }, get field() { return { W, H }; }, zoom: { oldMin: () => zMinOld(), min: () => zMin(), start: () => wideStart(), wide: () => wideOn(), get pref() { return wideView; } }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices(), hudCost, radarNow: () => { radarT = 0; drawRadar(0); } };
+  window.__ps = { portraits: Portraits, set mapId(v) { mapId = v; }, get areaSaid() { return areaSaid; }, gestureType: () => (gesture ? gesture.type : null), aimArmed: () => aimArmed(), get mouseScheme() { return mouseScheme; }, get radarAim() { return radarAim; }, forceRes: (k) => { dprStep = k; layout(); }, radarBox: () => radarBox(), radarBS: () => radarBS(), radarPt: (x, y) => radarPt(x, y, radar.width, radar.height), w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, get dpr() { return DPR; }, holdRes: (on) => { on = !!on; if (on === resHeld) return; autoT0 = 0; if (typeof GLR === 'object' && GLR) { if (on) { resLite = GLR.lite; GLR.lite = false; GLR.held = true; } else { GLR.held = false; GLR.lite = resLite; } } if (on) { resPrev = dprStep; resHeld = true; if (dprStep !== 0) { dprStep = 0; layout(); } } else { resHeld = false; if (dprStep !== resPrev) { dprStep = resPrev; layout(); } } }, get resHeld() { return resHeld; }, get field() { return { W, H }; }, zoom: { oldMin: () => zMinOld(), min: () => zMin(), start: () => wideStart(), wide: () => wideOn(), get pref() { return wideView; } }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices(), hudCost, radarNow: () => { radarT = 0; drawRadar(0); } };
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have

@@ -20,7 +20,7 @@ const HD = { 'allies/mtank': 'mtank.py (Revision 7)', 'allies/ltank': 'ltank_hd.
   'allies/apc': 'apc_hd.py (Gate 2 Revision 2)', 'allies/harv': 'harv_hd.py', 'soviets/htank': 'htank_hd.py (Revision 2)',
   'soviets/mammoth': 'mammoth_hd.py (Revision 2 geometry)', 'soviets/btr': 'btr_hd.py', 'soviets/harv': 'harv_sov_hd.py (tracked)',
   'soviets/ccar': 'Revision 2 (btr_hd.py chassis, unarmed command superstructure: models/ccar.py; approved Phase 2.3)' };
-const APPROVAL = { 'allies/mcv': 'mcv_hd.py: Gate 2 approved, Gate 3 awaiting approval', 'soviets/mcv': 'mcv_sov_hd.py: Gate 2 approved, Gate 3 awaiting approval' };
+const APPROVAL = { 'allies/mcv': 'mcv_hd.py: Gate 2 approved, Gate 3 approved (Phase 2.8)', 'soviets/mcv': 'mcv_sov_hd.py: Gate 2 approved, Gate 3 approved (Phase 2.8)' };
 const DETAIL = { 'soviets/power': 'power_soviet.py (saved/refinery/power_soviets.blend)', 'soviets/apower': 'apower_soviet.py (saved/refinery/apower_soviets.blend)',
   'allies/refinery': 'refinery.py (saved/refinery/refinery_allies.blend)', 'soviets/refinery': 'refinery.py (saved/refinery/refinery_soviets.blend)',
   'soviets/tesla': 'tesla.py', 'soviets/ftur': 'ftur.py', 'allies/aagun': 'aagun.py', 'rebels/factory': 'rebels/vehicleworks.blend (vehicleworks.py)',
@@ -40,15 +40,15 @@ const STUDIO = { 'soviets/htank': 'imported (Phase 2.3)', 'soviets/mammoth': 'im
   'allies/power': 'imported (Phase 2.6)', 'allies/barracks': 'imported (Phase 2.6)', 'allies/factory': 'imported (Phase 2.6)', 'allies/turret': 'imported (Phase 2.6)',
   'allies/pillbox': 'imported (Phase 2.6, roof pass)', 'soviets/barracks': 'imported (Phase 2.6)', 'soviets/factory': 'imported (Phase 2.6)', 'soviets/sam': 'imported (Phase 2.6)',
   'soviets/ttank': 'imported (Phase 2.6)', 'rebels/barracks': 'imported (Phase 2.6)', 'rebels/refinery': 'imported (Phase 2.6)',
-  'allies/dome': 'imported (Phase 2.7)', 'allies/depot': 'imported (Phase 2.7)', 'allies/helipad': 'imported (Phase 2.7)', 'allies/airfield': 'imported (Phase 2.7)', 'allies/apower': 'imported (Phase 2.7)', 'allies/comanche': 'imported (Phase 2.7)', 'allies/jet': 'imported (Phase 2.7)', 'soviets/dome': 'imported (Phase 2.7)', 'soviets/depot': 'imported (Phase 2.7)', 'soviets/helipad': 'imported (Phase 2.7)', 'soviets/airfield': 'imported (Phase 2.7)', 'soviets/apower': 'imported (Phase 2.7)', 'soviets/mig': 'proof (Phase 2.7, Revision 2)', 'rebels/ops': 'proof (Phase 2.7, Revision 2)', 'rebels/depot': 'imported (Phase 2.7)', 'rebels/tradedepot': 'imported (Phase 2.7)', 'rebels/route': 'imported (Phase 2.7)', 'rebels/sandstorm': 'imported (Phase 2.7)' };
-// Phase 2.7 proofs (owner review; not imported): the priority batch and the Gate 3 Construction Yards
-for (const k of ['allies/tech', 'allies/supplypad', 'allies/navyard', 'soviets/tech', 'soviets/sigbureau', 'soviets/subpen', 'soviets/rbat', 'allies/destroyer', 'allies/gunboat', 'allies/lst', 'soviets/sub', 'soviets/lcu', 'allies/mcv', 'soviets/mcv', 'rebels/mcv']) if (!STUDIO[k]) STUDIO[k] = 'proof (Phase 2.7)';
+  'allies/dome': 'imported (Phase 2.7)', 'allies/depot': 'imported (Phase 2.7)', 'allies/helipad': 'imported (Phase 2.7)', 'allies/airfield': 'imported (Phase 2.7)', 'allies/apower': 'imported (Phase 2.7)', 'allies/comanche': 'imported (Phase 2.7)', 'allies/jet': 'imported (Phase 2.7)', 'soviets/dome': 'imported (Phase 2.7)', 'soviets/depot': 'imported (Phase 2.7)', 'soviets/helipad': 'imported (Phase 2.7)', 'soviets/airfield': 'imported (Phase 2.7)', 'soviets/apower': 'imported (Phase 2.7)', 'soviets/mig': 'imported (Phase 2.8, Revision 2)', 'rebels/ops': 'imported (Phase 2.8, Revision 2)', 'rebels/depot': 'imported (Phase 2.7)', 'rebels/tradedepot': 'imported (Phase 2.7)', 'rebels/route': 'imported (Phase 2.7)', 'rebels/sandstorm': 'imported (Phase 2.7)' };
+// Phase 2.7 proofs, approved and imported in Phase 2.8 (the Operations Compound, Signals Bureau and Submarine after refinements)
+for (const k of ['allies/tech', 'allies/supplypad', 'allies/navyard', 'soviets/tech', 'soviets/sigbureau', 'soviets/subpen', 'soviets/rbat', 'allies/destroyer', 'allies/gunboat', 'allies/lst', 'soviets/sub', 'soviets/lcu', 'allies/mcv', 'soviets/mcv', 'rebels/mcv']) if (!STUDIO[k]) STUDIO[k] = ['rebels/ops', 'soviets/sigbureau', 'soviets/sub'].includes(k) ? 'imported (Phase 2.8, refined)' : 'imported (Phase 2.8)';
 for (const t of ['rifle', 'rocket', 'engineer', 'hmg', 'sniper', 'spec']) STUDIO['allies/' + t] = 'imported (Phase 2.4, illustrated)';
 for (const t of ['rifle', 'rocket', 'engineer', 'hmg', 'flamer', 'grenadier', 'sigop', 'spec']) STUDIO['soviets/' + t] = 'imported (Phase 2.4, illustrated)';
 for (const t of ['militia', 'rcrew', 'engineer', 'salvager', 'mob']) STUDIO['rebels/' + t] = 'imported (Phase 2.4, illustrated)';
 const NOTE = { 'soviets/v2rl': 'one large rocket (the game model; the old crop was wrong)', 'rebels/scrapjaw': 'a tracked light tank (the game model)',
   'rebels/skirm': 'an armed pickup', 'soviets/htank': 'twin cannons', 'soviets/mammoth': 'twin cannons and missile pods',
-  'allies/harv': 'the Allied HD truck; the normal battlefield truck differs', 'soviets/harv': 'tracked (owner)',
+  'allies/harv': 'the HD truck (owner, Phase 2.8); the battlefield truck differs (future graphics pass); battlefield-design version archived', 'soviets/harv': 'tracked (owner)',
   'allies/aagun': 'the HUD fallback now shows the gun head', 'allies/turret': 'the HUD fallback now shows the gun head' };
 
 const KIND = (d, k) => (k === 'bld' ? (d.defense || /turret|tesla|pillbox|ftur|sam|aagun|remp/.test(d.id || '') ? 'Defence' : 'Structure') : d.naval ? 'Naval' : d.cls === 'inf' ? 'Infantry' : d.cls === 'air' ? 'Aircraft' : 'Vehicle');
@@ -79,7 +79,7 @@ Private work: nothing here is published or in a build. "Final" counts only portr
 const fin = count((r) => r.hud === 'final'), tmp = count((r) => r.hud === 'temporary crop'), pic = count((r) => r.hud === 'game picture');
 const imp = count((r) => /^imported/.test(r.studio)), proof = count((r) => /^proof/.test(r.studio));
 md += `## Completion\n\n| | Count |\n|---|---|\n| Roster entries (3 factions) | ${rows.length} |\n| Final (approved, in the HUD) | ${fin} |\n`
-  + `| of which imported (studio Phases 2.3 and 2.5 to 2.7; illustrated infantry Phase 2.4, Contrast B Phase 2.6) | ${imp} |\n| Studio proofs for review (Phase 2.7) | ${proof} |\n`
+  + `| of which imported (studio Phases 2.3 and 2.5 to 2.8; illustrated infantry Phase 2.4, Contrast B Phase 2.6) | ${imp} |\n| Studio proofs for review | ${proof} |\n`
   + `| Temporary concept crops still in the HUD (to be replaced) | ${tmp} |\n| Showing the game picture (no portrait yet) | ${pic} |\n`
   + `| Wrong concept crops removed (Phase 2.1; they stay removed) | 13 (14 files: the Heavy Tank had two) |\n\n`;
 md += `| Source class | All | Priority 1 | Priority 2 | Priority 3 | Studio work done |\n|---|---|---|---|---|---|\n`;
@@ -87,11 +87,12 @@ for (const c of ORDER) md += `| ${CLS[c]} | ${count((r) => r.cls === c)} | ${cou
 md += `\nPriority 1: in the standard production menus from the start; 2: after a mid-tier building (radar, depot, operations compound,
 helipad, airfield); 3: tech tier, and naval (water maps only). Work order: priority 1 first in every class.\n`;
 md += `\n**Completion: ${Math.round(100 * fin / rows.length)}% of the roster has its final portrait; ${Math.round(100 * (fin + proof) / rows.length)}% with the proofs awaiting review.**\n`;
-md += `\n## Production order\n\n1. Done: Phase 2.3's ten, the 19 illustrated infantry (Phase 2.4; Contrast B in Phase 2.6), 20 in Phase 2.5, 14 in Phase 2.6 and 16 in Phase 2.7 imported.
-2. The owner's review of the Phase 2.7 proofs: MiG and Rebel Operations Compound (Revision 2); Tech Centers (both), Supply Drop Pad,
-   Signals Bureau, Rocket Battery, Naval Yard, Submarine Pen; Destroyer, Gunboat, Allied Transport, Submarine, Soviet Transport.
-3. The owner's decisions: the three Mobile Construction Yards (Gate 3 comparison sheet, Phase 2.7), the Allied Ore Truck (HD truck imported; a battlefield-design proof, models/harvbf_hd.py, for comparison).
-4. After that: every roster entry has a final or a proof; only revisions the owner asks for remain.\n`;
+md += `\n## Production order\n\n1. Done: all 96. Phase 2.3's ten, the 19 illustrated infantry (Phase 2.4; Contrast B in Phase 2.6), 20 in Phase 2.5, 14 in Phase 2.6,
+   16 in Phase 2.7 and 17 in Phase 2.8 imported.
+2. The Allied Ore Truck: the HD truck (harv_hd) is final (owner, Phase 2.8); the battlefield-design truck is archived
+   (art/portraits/archive/allies-harv-battlefield-design.png, models/harvbf_hd.py). The battlefield's own Ore Truck model still
+   differs from the portrait: for a future battlefield graphics pass, not changed here.
+3. Next: only revisions the owner asks for.\n`;
 for (const c of ORDER) {
   const rs = rows.filter((r) => r.cls === c).sort((a, b) => a.prio - b.prio || a.fac.localeCompare(b.fac) || a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
   md += `\n## ${CLS[c]} (${rs.length})\n\n| P | Faction | Entry | Kind | Source | Studio | HUD now | Note |\n|---|---|---|---|---|---|---|---|\n`;

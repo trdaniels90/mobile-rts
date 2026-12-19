@@ -970,6 +970,142 @@
    "src": "final",
    "v": "d4f78f61",
    "master": "art/portraits/studio/soviets-helipad.png"
+  },
+  "allies/tech": {
+   "file": "allies/tech.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "f137d7dc",
+   "master": "art/portraits/studio/allies-tech.png"
+  },
+  "allies/supplypad": {
+   "file": "allies/supplypad.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "59df1126",
+   "master": "art/portraits/studio/allies-supplypad.png"
+  },
+  "allies/navyard": {
+   "file": "allies/navyard.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "d4914b7f",
+   "master": "art/portraits/studio/allies-navyard.png"
+  },
+  "allies/destroyer": {
+   "file": "allies/destroyer.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "05662437",
+   "master": "art/portraits/studio/allies-destroyer.png"
+  },
+  "allies/gunboat": {
+   "file": "allies/gunboat.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "d4a41445",
+   "master": "art/portraits/studio/allies-gunboat.png"
+  },
+  "allies/lst": {
+   "file": "allies/lst.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "c199f1ef",
+   "master": "art/portraits/studio/allies-lst.png"
+  },
+  "soviets/mig": {
+   "file": "soviets/mig.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "16d2f3d8",
+   "master": "art/portraits/studio/soviets-mig.png"
+  },
+  "soviets/tech": {
+   "file": "soviets/tech.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "6ee36dfd",
+   "master": "art/portraits/studio/soviets-tech.png"
+  },
+  "soviets/rbat": {
+   "file": "soviets/rbat.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "afb5005a",
+   "master": "art/portraits/studio/soviets-rbat.png"
+  },
+  "soviets/subpen": {
+   "file": "soviets/subpen.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "c6f43606",
+   "master": "art/portraits/studio/soviets-subpen.png"
+  },
+  "soviets/lcu": {
+   "file": "soviets/lcu.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "2ef29a27",
+   "master": "art/portraits/studio/soviets-lcu.png"
+  },
+  "rebels/mcv": {
+   "file": "rebels/mcv.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "f46aeeb4",
+   "master": "art/portraits/studio/rebels-mcv.png"
+  },
+  "allies/mcv": {
+   "file": "allies/mcv.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "11cbfac9",
+   "master": "art/portraits/studio/allies-mcv.png"
+  },
+  "soviets/mcv": {
+   "file": "soviets/mcv.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "f63a1837",
+   "master": "art/portraits/studio/soviets-mcv.png"
+  },
+  "rebels/ops": {
+   "file": "rebels/ops.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "b349febe",
+   "master": "art/portraits/studio/rebels-ops.png"
+  },
+  "soviets/sigbureau": {
+   "file": "soviets/sigbureau.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "0354ed47",
+   "master": "art/portraits/studio/soviets-sigbureau.png"
+  },
+  "soviets/sub": {
+   "file": "soviets/sub.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "b68d4cd3",
+   "master": "art/portraits/studio/soviets-sub.png"
   }
  },
  "removed": {

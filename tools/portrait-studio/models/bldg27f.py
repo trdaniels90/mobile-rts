@@ -28,6 +28,8 @@ from buildings import Kit, make_mat, lin
 from bldg24 import mirror, ladder, lampbox, drum, sandbag, sandbag_ring, bolt_row, cable, net_mat, net_rgba, sheet, torus, rock
 from bldg25b import bx, khull, precast, riveted, concertina, RB
 from bldg26c import rb_mats, insignia_plate, crate, jerrycans, stones, lattice_leg, hang_lamp
+import os
+INSIDE_GLOW = tuple(float(v) for v in os.environ.get("OPS_GLOW", "0.7,0.38").split(","))   # (Phase 2.8: the hall's emission strength, bottom to top, on the amber #a87a46; was a flat 3.0 on #8c5c2a)
 
 
 # ---- small helpers ---------------------------------------------------------------------------------------------------------
@@ -110,6 +112,16 @@ def detail_ops27(root, objs):
     pale = K.mat('f_pale', '#c8c0a8', 'paint'); plast = K.mat('f_plast', '#d4cfc2', 'paint'); ply = K.mat('f_ply', '#9a7c52', 'wood')
     blacktank = K.mat('f_btank', '#262624', 'rubber'); beigetank = K.mat('f_ytank', '#b9ae90', 'paint')
     door = K.mat('f_door', '#4a4c3a', 'metal'); inside = K.mat('f_in', '#8c5c2a', 'lamp'); dishm = K.mat('f_dish', '#a9a598', 'paint', k_age=1.6)
+    # (Phase 2.8: the lit hall toned down about 35% and warmed: a dim incandescent amber rather than a bright orange, brightest
+    # low down under the hanging lamp, falling off toward the top of the doorway)
+    _n = inside.node_tree.nodes; _l = inside.node_tree.links; _b = _n['Principled BSDF']
+    _b.inputs['Emission Color'].default_value = (*lin('#a87a46'), 1)
+    _tc = _n.new('ShaderNodeTexCoord'); _sz = _n.new('ShaderNodeSeparateXYZ'); _l.new(_tc.outputs['Generated'], _sz.inputs[0])
+    _mr = _n.new('ShaderNodeMapRange'); _mr.clamp = True; _l.new(_sz.outputs['Z'], _mr.inputs['Value'])
+    _mr.inputs['To Min'].default_value, _mr.inputs['To Max'].default_value = INSIDE_GLOW
+    _l.new(_mr.outputs['Result'], _b.inputs['Emission Strength'])
+    for _k in [k for k in _l if k.to_socket == _b.inputs['Base Color']]: _l.remove(_k)
+    _b.inputs['Base Color'].default_value = (*lin('#4a3626'), 1)   # (the hall's own colour, dim: the glow carries it)
 
     # ---- the ground: dirt outside, a cracked slab inside, the track through the gate, oil stains, stones ----------------------
     bx(K, (0, 0, 0), (48, 48, 1.0), M.dirt, bevel=0.3)

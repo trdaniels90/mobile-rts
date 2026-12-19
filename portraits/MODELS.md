@@ -126,3 +126,16 @@ each on its game model's design (battlefield orientation for structures; ships a
 | allies/mcv, soviets/mcv (Gate 3 comparison) | the RA2 branch's mcv_hd.py and mcv_sov_hd.py (read with `git show`, as studio.sh does) |
 | rebels/mcv (Gate 3 comparison) | rbmcv_hd.py |
 | allies/harvbf (Ore Truck comparison: the normal battlefield truck, not a roster key) | harvbf_hd.py |
+
+## Studio portraits (Phase 2.8): the roster complete, 96/96
+
+Imported: all 17 Phase 2.7 proofs (owner), three after refinements:
+- **rebels/ops** (bldg27f.py `INSIDE_GLOW`): the doorway's glow amber #a87a46 instead of orange, about 35% dimmer
+  (doorway luma 0.587 to 0.377), falling off from the floor; everything else unchanged.
+- **soviets/sigbureau** (bldg27h.py `WHIP_HEX`): roof whips 1.30x thicker (radius 0.26 to 0.338), insulators 1.15x, steel grey
+  #5a5e58 instead of near-black so they read on the dark ground at 174x109.
+- **soviets/sub** (studio.py `xrim`, light-linked to the submarine only; navkit.py `sheen_k`, default unchanged for the other
+  ships): a cool rim light from behind-right, water sheen 1.7 to 2.15, foam 0.95 to 1.15 and a little wider, glossier wet band.
+
+The Allied Ore Truck stays the HD truck (harv_hd, owner). The battlefield-design truck is archived:
+`art/portraits/archive/allies-harv-battlefield-design.png` (models/harvbf_hd.py, studio key `allies/harvbf`).

@@ -247,7 +247,7 @@ console.log('4 Powers');
   ok(run(`!launchPower(A, 'tunnel', o.x + 300, o.y + 300) && A.powers.tunnel === POWERS.tunnel.charge`), 'Tunnel Reinforcements away from a Route Post: refused, charge kept');
   run(`var n0 = unitsOf(0).filter((u) => u.type === 'militia').length, t0 = G.t; launchPower(A, 'tunnel', P2.x, P2.y); var cue = P2.routeIn; step(1); var mid = unitsOf(0).filter((u) => u.type === 'militia').length; step(3); 0`);
   ok(run(`cue - t0 > 2.1 && cue - t0 < 2.3 && mid === n0`), 'Tunnel: the post\'s 2.2 s cue, nobody out before it');
-  ok(run(`unitsOf(0).filter((u) => u.type === 'militia').length - n0 === 2 && unitsOf(0).filter((u) => u.gen).length === 2 && !A.route.transit.length`), 'Tunnel I: 2 Militia out, once, marked as made by a power');
+  ok(run(`unitsOf(0).filter((u) => u.type === 'militia').length - n0 === 2 && unitsOf(0).filter((u) => u.gen).length === 2 && !(A.route.transit || []).length`), 'Tunnel I: 2 Militia out, once, marked as made by a power');
   ok(run(`A.route.ready > G.t && (() => { const sq = [addUnit('militia', A, P1.x, P1.y + 40)]; commandRoute(sq, P1); step(3); return !A.route.gather; })()`), 'the route\'s own recharge is shared: a transfer has to wait');
   run(`genXp(A, 65); spendPoint(A, 'tunnel'); 0`);
   ok(run(`POWERS.tunnel.squad[powerTierOf(A, 'tunnel') - 1] === 3`), 'Tunnel II: 3 Militia');
@@ -265,7 +265,7 @@ console.log('4 Powers');
   run(`var sq = [0, 1, 2].map((i) => addUnit('militia', A, P1.x + i * 12, P1.y + 40)); var ids = new Set(sq.map((u) => u.id)); commandRoute(sq, P1); step(4); 0`);
   ok(run(`A.route.transit.length === 1 && A.route.transit[0].to === F.id`), 'a transfer goes to the Forward Exit');
   run(`F.expire = G.t + 1; step(8); 0`);
-  ok(run(`!F.alive && unitsOf(0).filter((u) => u.type === 'militia' && Math.hypot(u.x - P1.x, u.y - P1.y) < CELL * 4).length >= 3 && !A.route.transit.length`), 'the exit expires mid-transit: they come back out of the entrance, once');
+  ok(run(`!F.alive && unitsOf(0).filter((u) => u.type === 'militia' && Math.hypot(u.x - P1.x, u.y - P1.y) < CELL * 4).length >= 3 && !(A.route.transit || []).length`), 'the exit expires mid-transit: they come back out of the entrance, once');
   run(`A.powers.fwdexit = POWERS.fwdexit.charge; launchPower(A, 'fwdexit', fx, fy); F = G.byId.get(genOf(A).fwd); kill(F, addUnit('ltank', B, F.x + 40, F.y)); 0`);
   ok(run(`!F.alive`), 'a Forward Exit can be destroyed');
   // Convoy Screen

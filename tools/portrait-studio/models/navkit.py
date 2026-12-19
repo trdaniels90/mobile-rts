@@ -271,7 +271,7 @@ def _water_mat(name, a, b, faction, fade=0.72, sheen_k=1.7):
     return m
 
 
-def water(a, b, cx=0.0, faction='allies', fade=0.72, n=72, rings=36):
+def water(a, b, cx=0.0, faction='allies', fade=0.72, n=72, rings=36, sheen_k=1.7):
     """The studio's water: an ellipse (semi-axes a along the ship, b across, design units) at the waterline, centred at cx.
     Parented to the model's root (so it scales with the design units); not in RH.PARTS, so the camera frames the ship."""
     bm = bmesh.new(); c = bm.verts.new((cx, 0, 0)); prev = None
@@ -288,7 +288,7 @@ def water(a, b, cx=0.0, faction='allies', fade=0.72, n=72, rings=36):
         if f.normal.z < 0: f.normal_flip()
     me = bpy.data.meshes.new('studio_water'); bm.to_mesh(me); bm.free()
     o = bpy.data.objects.new('studio_water', me); bpy.context.scene.collection.objects.link(o)
-    me.materials.append(_water_mat('studio_water', a, b, faction, fade))
+    me.materials.append(_water_mat('studio_water', a, b, faction, fade, sheen_k))
     o.location = (0, 0, 0); o.parent = RH.root   # (local coordinates: design units; afloat() centres the ellipse on cx)
     o.visible_shadow = False
     return o
@@ -346,12 +346,13 @@ def foam(H, width=2.2, bow=2.2, stern=2.0, strength=0.8, n=90, outline=None):
     return o
 
 
-def afloat(H, faction, a=None, b=None, cx=None, fade=0.72, foam_w=2.0, foam_k=(2.4, 2.0), outline=None, strength=0.8):
-    """The water and the foam for a ship: the patch about 1.3 x its length and 3 x its beam, unless given."""
+def afloat(H, faction, a=None, b=None, cx=None, fade=0.72, foam_w=2.0, foam_k=(2.4, 2.0), outline=None, strength=0.8, sheen_k=1.7):
+    """The water and the foam for a ship: the patch about 1.3 x its length and 3 x its beam, unless given. sheen_k: the water's
+    sheen (reflections), 1.7 as every approved ship (Phase 2.8: opt-in, the submarine's a little stronger)."""
     L = H.x1 - H.x0
     a = a if a is not None else L * 0.66; b = b if b is not None else max(H.hw * 3.2, L * 0.34)
     cx = cx if cx is not None else (H.x0 + H.x1) / 2
-    w = water(a, b, cx, faction, fade)
+    w = water(a, b, cx, faction, fade, sheen_k=sheen_k)
     mw = w.data
     if cx:   # (the ellipse in the material is centred on the object's origin: move the mesh's verts back, the object forward)
         mw.transform(Matrix.Translation((-cx, 0, 0))); w.location = (cx, 0, 0)
