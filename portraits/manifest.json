@@ -842,6 +842,134 @@
    "src": "final",
    "v": "0f9ab650",
    "master": "art/portraits/studio/allies-pillbox.png"
+  },
+  "allies/airfield": {
+   "file": "allies/airfield.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "c8e74ea9",
+   "master": "art/portraits/studio/allies-airfield.png"
+  },
+  "allies/apower": {
+   "file": "allies/apower.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "4437c2a7",
+   "master": "art/portraits/studio/allies-apower.png"
+  },
+  "allies/comanche": {
+   "file": "allies/comanche.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "7aa7acaf",
+   "master": "art/portraits/studio/allies-comanche.png"
+  },
+  "allies/depot": {
+   "file": "allies/depot.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "4173f0a4",
+   "master": "art/portraits/studio/allies-depot.png"
+  },
+  "allies/dome": {
+   "file": "allies/dome.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "a6d750aa",
+   "master": "art/portraits/studio/allies-dome.png"
+  },
+  "allies/helipad": {
+   "file": "allies/helipad.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "d6cac34f",
+   "master": "art/portraits/studio/allies-helipad.png"
+  },
+  "allies/jet": {
+   "file": "allies/jet.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "c1a6cf63",
+   "master": "art/portraits/studio/allies-jet.png"
+  },
+  "rebels/depot": {
+   "file": "rebels/depot.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "3a6b0699",
+   "master": "art/portraits/studio/rebels-depot.png"
+  },
+  "rebels/route": {
+   "file": "rebels/route.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "840b9e86",
+   "master": "art/portraits/studio/rebels-route.png"
+  },
+  "rebels/sandstorm": {
+   "file": "rebels/sandstorm.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "a817ac7e",
+   "master": "art/portraits/studio/rebels-sandstorm.png"
+  },
+  "rebels/tradedepot": {
+   "file": "rebels/tradedepot.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "2b49829c",
+   "master": "art/portraits/studio/rebels-tradedepot.png"
+  },
+  "soviets/airfield": {
+   "file": "soviets/airfield.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "93a9ede7",
+   "master": "art/portraits/studio/soviets-airfield.png"
+  },
+  "soviets/apower": {
+   "file": "soviets/apower.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "959443c0",
+   "master": "art/portraits/studio/soviets-apower.png"
+  },
+  "soviets/depot": {
+   "file": "soviets/depot.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "d8dc48b5",
+   "master": "art/portraits/studio/soviets-depot.png"
+  },
+  "soviets/dome": {
+   "file": "soviets/dome.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "ab04ddd8",
+   "master": "art/portraits/studio/soviets-dome.png"
+  },
+  "soviets/helipad": {
+   "file": "soviets/helipad.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "d4f78f61",
+   "master": "art/portraits/studio/soviets-helipad.png"
   }
  },
  "removed": {

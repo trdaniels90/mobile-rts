@@ -109,3 +109,20 @@ Imported: the Phase 2.5 proofs, the Pillbox with a camouflage-roof pass (bldg26a
 | rebels/ops, depot, tradedepot, route | bldg26c.py (route on routepost_base.blend) |
 | rebels/sandstorm | sandstorm_hd.py |
 | allies/comanche, allies/jet, soviets/mig | comanche_hd.py, jet_hd.py, mig_hd.py (+ dkit.py additions) |
+
+## Studio portraits (Phase 2.7)
+
+Imported: 16 of the 18 Phase 2.6 proofs (all but the MiG and the Rebel Operations Compound, sent back for Revision 2). New proofs,
+each on its game model's design (battlefield orientation for structures; ships and yards afloat in a small patch of calm water):
+
+| Subjects | Model |
+|---|---|
+| soviets/mig (Revision 2: wider blended body, hollow raked intakes, wing-root extensions, framed canopy, detailed nozzle) | mig_hd.py (Revision 1 kept in the Phase 2.7 review package) |
+| soviets/rbat | rbat_hd.py |
+| rebels/ops (Revision 2: established improvised command post) | bldg27f.py (`ops27`) |
+| allies/tech, supplypad, navyard | bldg27g.py |
+| soviets/tech, sigbureau, subpen | bldg27h.py |
+| allies/destroyer, gunboat, lst; soviets/sub, lcu | destroyer_hd.py, gunboat_hd.py, lst_hd.py, sub_hd.py, lcu_hd.py on navkit.py (shared water, foam, hull and fittings) |
+| allies/mcv, soviets/mcv (Gate 3 comparison) | the RA2 branch's mcv_hd.py and mcv_sov_hd.py (read with `git show`, as studio.sh does) |
+| rebels/mcv (Gate 3 comparison) | rbmcv_hd.py |
+| allies/harvbf (Ore Truck comparison: the normal battlefield truck, not a roster key) | harvbf_hd.py |

@@ -8,33 +8,33 @@ Private work: nothing here is published or in a build. "Final" counts only portr
 | | Count |
 |---|---|
 | Roster entries (3 factions) | 96 |
-| Final (approved, in the HUD) | 63 |
-| of which imported (studio Phases 2.3, 2.5 and 2.6; illustrated infantry Phase 2.4, Contrast B Phase 2.6) | 63 |
-| Studio proofs for review (Phase 2.6) | 18 |
+| Final (approved, in the HUD) | 79 |
+| of which imported (studio Phases 2.3 and 2.5 to 2.7; illustrated infantry Phase 2.4, Contrast B Phase 2.6) | 79 |
+| Studio proofs for review (Phase 2.7) | 17 |
 | Temporary concept crops still in the HUD (to be replaced) | 0 |
-| Showing the game picture (no portrait yet) | 33 |
+| Showing the game picture (no portrait yet) | 17 |
 | Wrong concept crops removed (Phase 2.1; they stay removed) | 13 (14 files: the Heavy Tank had two) |
 
 | Source class | All | Priority 1 | Priority 2 | Priority 3 | Studio work done |
 |---|---|---|---|---|---|
 | Approved HD source available | 10 | 9 | 0 | 1 | 10 |
-| Awaiting owner design approval | 2 | 0 | 2 | 0 | 0 |
+| Awaiting owner design approval | 2 | 0 | 2 | 0 | 2 |
 | Existing model requires detailing | 12 | 10 | 2 | 0 | 12 |
-| New portrait model required | 53 | 17 | 21 | 15 | 40 |
+| New portrait model required | 53 | 17 | 21 | 15 | 53 |
 | Illustrated infantry (owner-approved) | 19 | 14 | 1 | 4 | 19 |
 
 Priority 1: in the standard production menus from the start; 2: after a mid-tier building (radar, depot, operations compound,
 helipad, airfield); 3: tech tier, and naval (water maps only). Work order: priority 1 first in every class.
 
-**Completion: 66% of the roster has its final portrait; 84% with the proofs awaiting review.**
+**Completion: 82% of the roster has its final portrait; 100% with the proofs awaiting review.**
 
 ## Production order
 
-1. Done: Phase 2.3's ten, the 19 illustrated infantry (Phase 2.4; Contrast B in Phase 2.6), 20 in Phase 2.5 and 14 in Phase 2.6 imported.
-2. The owner's review of the Phase 2.6 proofs: Priority 2 structures (Allies and Soviets: Radar Dome, Service Depot, Helicopter Base, Airfield,
-   Advanced Power Plant; Rebels: Operations Compound, Service Depot, Trade Depot, Tunnel Network), the Sandstorm Launcher, Comanche, Strike Jet, MiG.
-3. The owner's decisions: the three Mobile Construction Yards (Gate 3), the Allied Ore Truck (HD versus battlefield).
-4. Priority 3 after that: Tech Centers, Supply Drop Pad, Signals Bureau, Rocket Battery, the naval units and yards.
+1. Done: Phase 2.3's ten, the 19 illustrated infantry (Phase 2.4; Contrast B in Phase 2.6), 20 in Phase 2.5, 14 in Phase 2.6 and 16 in Phase 2.7 imported.
+2. The owner's review of the Phase 2.7 proofs: MiG and Rebel Operations Compound (Revision 2); Tech Centers (both), Supply Drop Pad,
+   Signals Bureau, Rocket Battery, Naval Yard, Submarine Pen; Destroyer, Gunboat, Allied Transport, Submarine, Soviet Transport.
+3. The owner's decisions: the three Mobile Construction Yards (Gate 3 comparison sheet, Phase 2.7), the Allied Ore Truck (HD truck imported; a battlefield-design proof, models/harvbf_hd.py, for comparison).
+4. After that: every roster entry has a final or a proof; only revisions the owner asks for remain.
 
 ## Approved HD source available (10)
 
@@ -55,8 +55,8 @@ helipad, airfield); 3: tech tier, and naval (water maps only). Work order: prior
 
 | P | Faction | Entry | Kind | Source | Studio | HUD now | Note |
 |---|---|---|---|---|---|---|---|
-| 2 | allies | Mobile Construction Yard (`mcv`) | Vehicle | mcv_hd.py: Gate 2 approved, Gate 3 awaiting approval | - | game picture |  |
-| 2 | soviets | Mobile Construction Yard (`mcv`) | Vehicle | mcv_sov_hd.py: Gate 2 approved, Gate 3 awaiting approval | - | game picture |  |
+| 2 | allies | Mobile Construction Yard (`mcv`) | Vehicle | mcv_hd.py: Gate 2 approved, Gate 3 awaiting approval | proof (Phase 2.7) | game picture |  |
+| 2 | soviets | Mobile Construction Yard (`mcv`) | Vehicle | mcv_sov_hd.py: Gate 2 approved, Gate 3 awaiting approval | proof (Phase 2.7) | game picture |  |
 
 ## Existing model requires detailing (12)
 
@@ -72,8 +72,8 @@ helipad, airfield); 3: tech tier, and naval (water maps only). Work order: prior
 | 1 | soviets | Tesla Coil (`tesla`) | Defence | tesla.py | imported (Phase 2.5) | final |  |
 | 1 | soviets | Ore Refinery (`refinery`) | Structure | refinery.py (saved/refinery/refinery_soviets.blend) | imported (Phase 2.5) | final |  |
 | 1 | soviets | Power Plant (`power`) | Structure | power_soviet.py (saved/refinery/power_soviets.blend) | imported (Phase 2.5, battlefield orientation) | final |  |
-| 2 | rebels | Tunnel Network (`route`) | Structure | rebels/routepost_*.blend (routepost.py) | proof (Phase 2.6) | game picture |  |
-| 2 | soviets | Advanced Power Plant (`apower`) | Structure | apower_soviet.py (saved/refinery/apower_soviets.blend) | proof (Phase 2.6) | game picture |  |
+| 2 | rebels | Tunnel Network (`route`) | Structure | rebels/routepost_*.blend (routepost.py) | imported (Phase 2.7) | final |  |
+| 2 | soviets | Advanced Power Plant (`apower`) | Structure | apower_soviet.py (saved/refinery/apower_soviets.blend) | imported (Phase 2.7) | final |  |
 
 ## New portrait model required (53)
 
@@ -96,42 +96,42 @@ helipad, airfield); 3: tech tier, and naval (water maps only). Work order: prior
 | 1 | soviets | Mobile Outpost (`fob`) | Vehicle | voxel model only (src/models.js) | imported (Phase 2.5) | final |  |
 | 1 | soviets | Mobile SAM (`msam`) | Vehicle | voxel model only (src/models.js) | imported (Phase 2.5) | final |  |
 | 1 | soviets | Tesla Tank (`ttank`) | Vehicle | voxel model only (src/models.js) | imported (Phase 2.6) | final |  |
-| 2 | allies | Comanche (`comanche`) | Aircraft | voxel model only (src/models.js) | proof (Phase 2.6) | game picture |  |
-| 2 | allies | Strike Jet (`jet`) | Aircraft | voxel model only (src/models.js) | proof (Phase 2.6) | game picture |  |
-| 2 | allies | Advanced Power Plant (`apower`) | Structure | voxel model only (src/models.js) | proof (Phase 2.6) | game picture |  |
-| 2 | allies | Airfield (`airfield`) | Structure | voxel model only (src/models.js) | proof (Phase 2.6) | game picture |  |
-| 2 | allies | Helicopter Base (`helipad`) | Structure | voxel model only (src/models.js) | proof (Phase 2.6) | game picture |  |
-| 2 | allies | Radar Dome (`dome`) | Structure | voxel model only (src/models.js) | proof (Phase 2.6) | game picture |  |
-| 2 | allies | Service Depot (`depot`) | Structure | voxel model only (src/models.js) | proof (Phase 2.6) | game picture |  |
-| 2 | rebels | Operations Compound (`ops`) | Structure | voxel model only (src/models.js) | proof (Phase 2.6) | game picture |  |
-| 2 | rebels | Service Depot (`depot`) | Structure | voxel model only (src/models.js) | proof (Phase 2.6) | game picture |  |
-| 2 | rebels | Trade Depot (`tradedepot`) | Structure | voxel model only (src/models.js) | proof (Phase 2.6) | game picture |  |
-| 2 | rebels | Mobile Construction Yard (`mcv`) | Vehicle | voxel model only (src/models.js) | - | game picture |  |
+| 2 | allies | Comanche (`comanche`) | Aircraft | voxel model only (src/models.js) | imported (Phase 2.7) | final |  |
+| 2 | allies | Strike Jet (`jet`) | Aircraft | voxel model only (src/models.js) | imported (Phase 2.7) | final |  |
+| 2 | allies | Advanced Power Plant (`apower`) | Structure | voxel model only (src/models.js) | imported (Phase 2.7) | final |  |
+| 2 | allies | Airfield (`airfield`) | Structure | voxel model only (src/models.js) | imported (Phase 2.7) | final |  |
+| 2 | allies | Helicopter Base (`helipad`) | Structure | voxel model only (src/models.js) | imported (Phase 2.7) | final |  |
+| 2 | allies | Radar Dome (`dome`) | Structure | voxel model only (src/models.js) | imported (Phase 2.7) | final |  |
+| 2 | allies | Service Depot (`depot`) | Structure | voxel model only (src/models.js) | imported (Phase 2.7) | final |  |
+| 2 | rebels | Operations Compound (`ops`) | Structure | voxel model only (src/models.js) | proof (Phase 2.7, Revision 2) | game picture |  |
+| 2 | rebels | Service Depot (`depot`) | Structure | voxel model only (src/models.js) | imported (Phase 2.7) | final |  |
+| 2 | rebels | Trade Depot (`tradedepot`) | Structure | voxel model only (src/models.js) | imported (Phase 2.7) | final |  |
+| 2 | rebels | Mobile Construction Yard (`mcv`) | Vehicle | voxel model only (src/models.js) | proof (Phase 2.7) | game picture |  |
 | 2 | rebels | Mortar Truck (`mortar`) | Vehicle | voxel model only (src/models.js) | imported (Phase 2.5) | final |  |
-| 2 | rebels | Sandstorm Launcher (`sandstorm`) | Vehicle | voxel model only (src/models.js) | proof (Phase 2.6) | game picture |  |
+| 2 | rebels | Sandstorm Launcher (`sandstorm`) | Vehicle | voxel model only (src/models.js) | imported (Phase 2.7) | final |  |
 | 2 | rebels | Sentinel (`sentinel`) | Vehicle | voxel model only (src/models.js) | imported (Phase 2.5, gun truck; tracked design archived) | final |  |
 | 2 | soviets | Hind Gunship (`hind`) | Aircraft | voxel model only (src/models.js) | imported (Phase 2.6) | final |  |
-| 2 | soviets | MiG Fighter (`mig`) | Aircraft | voxel model only (src/models.js) | proof (Phase 2.6) | game picture |  |
-| 2 | soviets | Airfield (`airfield`) | Structure | voxel model only (src/models.js) | proof (Phase 2.6) | game picture |  |
-| 2 | soviets | Helicopter Base (`helipad`) | Structure | voxel model only (src/models.js) | proof (Phase 2.6) | game picture |  |
-| 2 | soviets | Radar Dome (`dome`) | Structure | voxel model only (src/models.js) | proof (Phase 2.6) | game picture |  |
-| 2 | soviets | Service Depot (`depot`) | Structure | voxel model only (src/models.js) | proof (Phase 2.6) | game picture |  |
+| 2 | soviets | MiG Fighter (`mig`) | Aircraft | voxel model only (src/models.js) | proof (Phase 2.7, Revision 2) | game picture |  |
+| 2 | soviets | Airfield (`airfield`) | Structure | voxel model only (src/models.js) | imported (Phase 2.7) | final |  |
+| 2 | soviets | Helicopter Base (`helipad`) | Structure | voxel model only (src/models.js) | imported (Phase 2.7) | final |  |
+| 2 | soviets | Radar Dome (`dome`) | Structure | voxel model only (src/models.js) | imported (Phase 2.7) | final |  |
+| 2 | soviets | Service Depot (`depot`) | Structure | voxel model only (src/models.js) | imported (Phase 2.7) | final |  |
 | 2 | soviets | V2 Rocket Launcher (`v2rl`) | Vehicle | voxel model only (src/models.js) | imported (Phase 2.5) | final | one large rocket (the game model; the old crop was wrong) |
 | 3 | allies | Attack Helicopter (`heli`) | Aircraft | voxel model only (src/models.js) | imported (Phase 2.6) | final |  |
-| 3 | allies | Destroyer (`destroyer`) | Naval | voxel model only (src/models.js) | - | game picture |  |
-| 3 | allies | Gunboat (`gunboat`) | Naval | voxel model only (src/models.js) | - | game picture |  |
-| 3 | allies | Transport (`lst`) | Naval | voxel model only (src/models.js) | - | game picture |  |
-| 3 | allies | Naval Yard (`navyard`) | Structure | voxel model only (src/models.js) | - | game picture |  |
-| 3 | allies | Supply Drop Pad (`supplypad`) | Structure | voxel model only (src/models.js) | - | game picture |  |
-| 3 | allies | Tech Center (`tech`) | Structure | voxel model only (src/models.js) | - | game picture |  |
+| 3 | allies | Destroyer (`destroyer`) | Naval | voxel model only (src/models.js) | proof (Phase 2.7) | game picture |  |
+| 3 | allies | Gunboat (`gunboat`) | Naval | voxel model only (src/models.js) | proof (Phase 2.7) | game picture |  |
+| 3 | allies | Transport (`lst`) | Naval | voxel model only (src/models.js) | proof (Phase 2.7) | game picture |  |
+| 3 | allies | Naval Yard (`navyard`) | Structure | voxel model only (src/models.js) | proof (Phase 2.7) | game picture |  |
+| 3 | allies | Supply Drop Pad (`supplypad`) | Structure | voxel model only (src/models.js) | proof (Phase 2.7) | game picture |  |
+| 3 | allies | Tech Center (`tech`) | Structure | voxel model only (src/models.js) | proof (Phase 2.7) | game picture |  |
 | 3 | allies | Artillery (`arty`) | Vehicle | voxel model only (src/models.js) | imported (Phase 2.5) | final |  |
 | 3 | allies | Tank Destroyer (`tdest`) | Vehicle | voxel model only (src/models.js) | imported (Phase 2.5) | final |  |
-| 3 | soviets | Submarine (`sub`) | Naval | voxel model only (src/models.js) | - | game picture |  |
-| 3 | soviets | Transport (`lcu`) | Naval | voxel model only (src/models.js) | - | game picture |  |
-| 3 | soviets | Signals Bureau (`sigbureau`) | Structure | voxel model only (src/models.js) | - | game picture |  |
-| 3 | soviets | Submarine Pen (`subpen`) | Structure | voxel model only (src/models.js) | - | game picture |  |
-| 3 | soviets | Tech Center (`tech`) | Structure | voxel model only (src/models.js) | - | game picture |  |
-| 3 | soviets | Rocket Battery (`rbat`) | Vehicle | voxel model only (src/models.js) | - | game picture |  |
+| 3 | soviets | Submarine (`sub`) | Naval | voxel model only (src/models.js) | proof (Phase 2.7) | game picture |  |
+| 3 | soviets | Transport (`lcu`) | Naval | voxel model only (src/models.js) | proof (Phase 2.7) | game picture |  |
+| 3 | soviets | Signals Bureau (`sigbureau`) | Structure | voxel model only (src/models.js) | proof (Phase 2.7) | game picture |  |
+| 3 | soviets | Submarine Pen (`subpen`) | Structure | voxel model only (src/models.js) | proof (Phase 2.7) | game picture |  |
+| 3 | soviets | Tech Center (`tech`) | Structure | voxel model only (src/models.js) | proof (Phase 2.7) | game picture |  |
+| 3 | soviets | Rocket Battery (`rbat`) | Vehicle | voxel model only (src/models.js) | proof (Phase 2.7) | game picture |  |
 
 ## Illustrated infantry (owner-approved) (19)
 

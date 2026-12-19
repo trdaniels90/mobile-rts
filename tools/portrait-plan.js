@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The HUD portrait production plan (Phase 2.2, updated Phases 2.3 to 2.6): every entry of the roster (src/data.js, as tools/portrait-status.js) with
+// The HUD portrait production plan (Phase 2.2, updated Phases 2.3 to 2.7): every entry of the roster (src/data.js, as tools/portrait-status.js) with
 // its source class, its priority and its state, and the completion counts. Writes portraits/PLAN.md.
 //   node tools/portrait-plan.js <repo>
 // Source classes (the owner's, Phase 2.2):
@@ -40,7 +40,9 @@ const STUDIO = { 'soviets/htank': 'imported (Phase 2.3)', 'soviets/mammoth': 'im
   'allies/power': 'imported (Phase 2.6)', 'allies/barracks': 'imported (Phase 2.6)', 'allies/factory': 'imported (Phase 2.6)', 'allies/turret': 'imported (Phase 2.6)',
   'allies/pillbox': 'imported (Phase 2.6, roof pass)', 'soviets/barracks': 'imported (Phase 2.6)', 'soviets/factory': 'imported (Phase 2.6)', 'soviets/sam': 'imported (Phase 2.6)',
   'soviets/ttank': 'imported (Phase 2.6)', 'rebels/barracks': 'imported (Phase 2.6)', 'rebels/refinery': 'imported (Phase 2.6)',
-  'allies/dome': 'proof (Phase 2.6)', 'allies/depot': 'proof (Phase 2.6)', 'allies/helipad': 'proof (Phase 2.6)', 'allies/airfield': 'proof (Phase 2.6)', 'allies/apower': 'proof (Phase 2.6)', 'allies/comanche': 'proof (Phase 2.6)', 'allies/jet': 'proof (Phase 2.6)', 'soviets/dome': 'proof (Phase 2.6)', 'soviets/depot': 'proof (Phase 2.6)', 'soviets/helipad': 'proof (Phase 2.6)', 'soviets/airfield': 'proof (Phase 2.6)', 'soviets/apower': 'proof (Phase 2.6)', 'soviets/mig': 'proof (Phase 2.6)', 'rebels/ops': 'proof (Phase 2.6)', 'rebels/depot': 'proof (Phase 2.6)', 'rebels/tradedepot': 'proof (Phase 2.6)', 'rebels/route': 'proof (Phase 2.6)', 'rebels/sandstorm': 'proof (Phase 2.6)' };
+  'allies/dome': 'imported (Phase 2.7)', 'allies/depot': 'imported (Phase 2.7)', 'allies/helipad': 'imported (Phase 2.7)', 'allies/airfield': 'imported (Phase 2.7)', 'allies/apower': 'imported (Phase 2.7)', 'allies/comanche': 'imported (Phase 2.7)', 'allies/jet': 'imported (Phase 2.7)', 'soviets/dome': 'imported (Phase 2.7)', 'soviets/depot': 'imported (Phase 2.7)', 'soviets/helipad': 'imported (Phase 2.7)', 'soviets/airfield': 'imported (Phase 2.7)', 'soviets/apower': 'imported (Phase 2.7)', 'soviets/mig': 'proof (Phase 2.7, Revision 2)', 'rebels/ops': 'proof (Phase 2.7, Revision 2)', 'rebels/depot': 'imported (Phase 2.7)', 'rebels/tradedepot': 'imported (Phase 2.7)', 'rebels/route': 'imported (Phase 2.7)', 'rebels/sandstorm': 'imported (Phase 2.7)' };
+// Phase 2.7 proofs (owner review; not imported): the priority batch and the Gate 3 Construction Yards
+for (const k of ['allies/tech', 'allies/supplypad', 'allies/navyard', 'soviets/tech', 'soviets/sigbureau', 'soviets/subpen', 'soviets/rbat', 'allies/destroyer', 'allies/gunboat', 'allies/lst', 'soviets/sub', 'soviets/lcu', 'allies/mcv', 'soviets/mcv', 'rebels/mcv']) if (!STUDIO[k]) STUDIO[k] = 'proof (Phase 2.7)';
 for (const t of ['rifle', 'rocket', 'engineer', 'hmg', 'sniper', 'spec']) STUDIO['allies/' + t] = 'imported (Phase 2.4, illustrated)';
 for (const t of ['rifle', 'rocket', 'engineer', 'hmg', 'flamer', 'grenadier', 'sigop', 'spec']) STUDIO['soviets/' + t] = 'imported (Phase 2.4, illustrated)';
 for (const t of ['militia', 'rcrew', 'engineer', 'salvager', 'mob']) STUDIO['rebels/' + t] = 'imported (Phase 2.4, illustrated)';
@@ -77,7 +79,7 @@ Private work: nothing here is published or in a build. "Final" counts only portr
 const fin = count((r) => r.hud === 'final'), tmp = count((r) => r.hud === 'temporary crop'), pic = count((r) => r.hud === 'game picture');
 const imp = count((r) => /^imported/.test(r.studio)), proof = count((r) => /^proof/.test(r.studio));
 md += `## Completion\n\n| | Count |\n|---|---|\n| Roster entries (3 factions) | ${rows.length} |\n| Final (approved, in the HUD) | ${fin} |\n`
-  + `| of which imported (studio Phases 2.3, 2.5 and 2.6; illustrated infantry Phase 2.4, Contrast B Phase 2.6) | ${imp} |\n| Studio proofs for review (Phase 2.6) | ${proof} |\n`
+  + `| of which imported (studio Phases 2.3 and 2.5 to 2.7; illustrated infantry Phase 2.4, Contrast B Phase 2.6) | ${imp} |\n| Studio proofs for review (Phase 2.7) | ${proof} |\n`
   + `| Temporary concept crops still in the HUD (to be replaced) | ${tmp} |\n| Showing the game picture (no portrait yet) | ${pic} |\n`
   + `| Wrong concept crops removed (Phase 2.1; they stay removed) | 13 (14 files: the Heavy Tank had two) |\n\n`;
 md += `| Source class | All | Priority 1 | Priority 2 | Priority 3 | Studio work done |\n|---|---|---|---|---|---|\n`;
@@ -85,11 +87,11 @@ for (const c of ORDER) md += `| ${CLS[c]} | ${count((r) => r.cls === c)} | ${cou
 md += `\nPriority 1: in the standard production menus from the start; 2: after a mid-tier building (radar, depot, operations compound,
 helipad, airfield); 3: tech tier, and naval (water maps only). Work order: priority 1 first in every class.\n`;
 md += `\n**Completion: ${Math.round(100 * fin / rows.length)}% of the roster has its final portrait; ${Math.round(100 * (fin + proof) / rows.length)}% with the proofs awaiting review.**\n`;
-md += `\n## Production order\n\n1. Done: Phase 2.3's ten, the 19 illustrated infantry (Phase 2.4; Contrast B in Phase 2.6), 20 in Phase 2.5 and 14 in Phase 2.6 imported.
-2. The owner's review of the Phase 2.6 proofs: Priority 2 structures (Allies and Soviets: Radar Dome, Service Depot, Helicopter Base, Airfield,
-   Advanced Power Plant; Rebels: Operations Compound, Service Depot, Trade Depot, Tunnel Network), the Sandstorm Launcher, Comanche, Strike Jet, MiG.
-3. The owner's decisions: the three Mobile Construction Yards (Gate 3), the Allied Ore Truck (HD versus battlefield).
-4. Priority 3 after that: Tech Centers, Supply Drop Pad, Signals Bureau, Rocket Battery, the naval units and yards.\n`;
+md += `\n## Production order\n\n1. Done: Phase 2.3's ten, the 19 illustrated infantry (Phase 2.4; Contrast B in Phase 2.6), 20 in Phase 2.5, 14 in Phase 2.6 and 16 in Phase 2.7 imported.
+2. The owner's review of the Phase 2.7 proofs: MiG and Rebel Operations Compound (Revision 2); Tech Centers (both), Supply Drop Pad,
+   Signals Bureau, Rocket Battery, Naval Yard, Submarine Pen; Destroyer, Gunboat, Allied Transport, Submarine, Soviet Transport.
+3. The owner's decisions: the three Mobile Construction Yards (Gate 3 comparison sheet, Phase 2.7), the Allied Ore Truck (HD truck imported; a battlefield-design proof, models/harvbf_hd.py, for comparison).
+4. After that: every roster entry has a final or a proof; only revisions the owner asks for remain.\n`;
 for (const c of ORDER) {
   const rs = rows.filter((r) => r.cls === c).sort((a, b) => a.prio - b.prio || a.fac.localeCompare(b.fac) || a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
   md += `\n## ${CLS[c]} (${rs.length})\n\n| P | Faction | Entry | Kind | Source | Studio | HUD now | Note |\n|---|---|---|---|---|---|---|---|\n`;

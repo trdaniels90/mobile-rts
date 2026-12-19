@@ -7251,6 +7251,21 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
     Radar Dome, Service Depot, Helicopter Base, Airfield, Advanced Power Plant; Rebel Operations Compound, Service Depot, Trade Depot,
     Tunnel Network, Sandstorm Launcher; Comanche, Strike Jet, MiG.
   - **Checked:** 1080p/1440p/4K x 100/125/150, three factions, seven scenes: 189 captures, 0 blank, 0 wrong faction, 0 clipped.
+- **Phase 2.7 (2026-12-19; private, local):**
+  - **Imported:** 16 of the 18 Phase 2.6 proofs (owner); the MiG and the Rebel Operations Compound went back for Revision 2. 79/96 final.
+  - **Proofs for the owner (17, not imported):** MiG and Operations Compound Revision 2; Allied and Soviet Tech Center, Supply Drop
+    Pad, Signals Bureau, Rocket Battery, Naval Yard, Submarine Pen; Destroyer, Gunboat, Allied Transport, Submarine, Soviet Transport;
+    the three MCVs (Gate 3 comparison sheet). With them every roster entry has a final or a proof. Models: portraits/MODELS.md.
+  - **Allied Ore Truck:** the imported portrait is the HD truck (harv_hd); a proof of the normal battlefield truck (harvbf_hd,
+    studio key `allies/harvbf`) was made for the owner's choice at card sizes. Nothing changes until the owner picks.
+  - **Sniper validation:** `tools/sim/sniper-general.js` (single player and online parity through `NetCore.applyCommand`, AI order,
+    five-unit limit with queued units, old-save migration, no research references). **Release note:** the Sniper change is in the
+    simulation, so `VERSION` and the game server must be released together (the server matches phones on `VERSION`).
+  - **Interface scale (finding, nothing changed):** style.css `body.hud4.hud2` multiplies only the caps of `--hu` and `--sbw` by
+    `--hk`, so at 1080p and 1440p (height-based size below the cap) 100/125/150% look the same; only a 4K screen responds. Option B
+    (the whole clamp times `--hk`) was captured for the owner: 1080p sidebar 302/378/454 px, 4K unchanged at 100 and 125%.
+  - **Memory:** the warmed portraits of one faction decode to about 21 (Rebels) to 32 MB (Soviets) of bitmaps; JS heap within noise
+    of a run with the manifest blocked. Portrait files 3.5 MB in all (98 WebPs).
 
 ## Wide view review (2026-12-17, not released; review open, computers with HD graphics, both modes)
 

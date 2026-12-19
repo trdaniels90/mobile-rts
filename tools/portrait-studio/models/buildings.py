@@ -400,3 +400,30 @@ def _p26b(name):
         return bldg26b.DETAIL[name](parent, objs)
     return run
 for _n in ('dome26', 'depot26', 'helipad26', 'airfield26', 'apower26'): DETAIL[_n] = _p26b(_n)
+
+
+# Phase 2.7 (agent F): the Rebels' Operations Compound, revision 2 (models/bldg27f.py)
+def _p27f(name):
+    def run(parent, objs):
+        import bldg27f
+        return bldg27f.DETAIL[name](parent, objs)
+    return run
+for _n in ('ops27',): DETAIL[_n] = _p27f(_n)
+
+
+# Phase 2.7 (agent H): the Soviet Tech Center, Signals Bureau and Submarine Pen (models/bldg27h.py)
+def _p27h(name):
+    def run(parent, objs):
+        import bldg27h
+        return bldg27h.DETAIL[name](parent, objs)
+    return run
+for _n in ('tech27', 'sigbureau27', 'subpen27'): DETAIL[_n] = _p27h(_n)
+
+
+# Phase 2.7 (agent G): the Allied Tech Center, Supply Drop Pad and Naval Yard (models/bldg27g.py)
+def _p27g(name):
+    def run(parent, objs):
+        import bldg27g
+        return bldg27g.DETAIL[name](parent, objs)
+    return run
+for _n in ('allies_tech', 'allies_supplypad', 'allies_navyard'): DETAIL[_n] = _p27g(_n)

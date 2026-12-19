@@ -46,6 +46,9 @@ SUBJECTS = {
     'allies/ranger':   dict(V, rh='ranger_hd', az=34, fill=(0.8, 0.72), trim=0.12),   # larger: the antenna no longer sets the size
     'allies/ltank':    dict(V, rh='ltank_hd', trim=0.12),
     'allies/harv':     dict(V, rh='harv_hd', az=38, trim=0.12),
+    'allies/harvbf':   dict(V, model='harvbf_hd', az=38, trim=0.12),   # Phase 2.7 Ore Truck comparison proof, battlefield design (models/harvbf_hd.py)
+    'allies/mcv':      dict(V, rh='mcv_hd', az=38, trim=0.12),        # Phase 2.7: Gate 3 comparison proof (owner to decide)
+    'soviets/mcv':     dict(V, rh='mcv_sov_hd', az=38, trim=0.12),    # Phase 2.7: Gate 3 comparison proof (owner to decide)
     'soviets/btr':     dict(V, rh='btr_hd', trim=0.12),
     'soviets/ccar':    dict(V, rh='btr_hd', ccar=2, az=36, el=16, fill=(0.86, 0.7), trim=0.12, fitz=12.6),   # design proof, revision 2 (unarmed)
     'soviets/ccar1':   dict(V, rh='btr_hd', ccar=1, az=34),                     # (the Phase 2.1 proof, for comparison)
@@ -56,7 +59,8 @@ SUBJECTS = {
     'soviets/msam':    dict(V, model='msam_hd', tface=0.0, pitch=0.32),
     'soviets/v2rl':    dict(V, model='v2rl_hd', trim=0.12, az=40, el=18),   # (Phase 2.4: a little higher, the erector and bed show)
     'soviets/hind':    dict(V, model='hind_hd', az=46, el=17, fill=(0.8, 0.56), trim=0.01, fitz=11.4),   # hovering: framed on the body, the rotor runs out
-    'soviets/mig':     dict(V, model='mig_hd', az=40, el=20, fill=(0.84, 0.7)),   # Phase 2.6 (agent D): the MiG Fighter in level flight, wings swept, gear up
+    'soviets/mig':     dict(V, model='mig_hd', az=40, el=20, fill=(0.84, 0.7)),   # Phase 2.6 (agent D): the MiG Fighter in level flight, wings swept, gear up (Phase 2.7 agent E: revision 2, wide blended body)
+    'soviets/rbat':    dict(V, model='rbat_hd', trim=0.12, az=40, el=18),   # Phase 2.7 (agent E): the Rocket Battery, six-tube rack raised over the bed
     'allies/tdest':    dict(V, model='tdest_hd', trim=0.12),
     'allies/arty':     dict(V, model='arty_hd', tface=0.0, pitch=0.31, az=54, el=19),   # (Phase 2.4: more from the side, so the open mount and its crew positions show)
     'allies/heli':     dict(V, model='heli_hd', az=48, el=17, fill=(0.8, 0.56), trim=0.01, fitz=9.0),   # (trim on so fitz applies: the body fills the frame)
@@ -71,6 +75,7 @@ SUBJECTS = {
     'rebels/mortar':   dict(V, model='mortar_hd', az=50, el=24, fill=(0.78, 0.72)),   # higher: the mortar in its sandbag ring shows over the cab
     'rebels/rtruck':   dict(V, model='rtruck_hd', az=48, el=18, tface=0.5, fill=(0.86, 0.62), trim=0.01, fitz=13.4),   # Phase 2.4: larger, framed on the truck's body; the array rises above it
     'rebels/harv':     dict(V, model='rbharv_hd', az=38),
+    'rebels/mcv':      dict(V, model='rbmcv_hd', az=50, el=18, fill=(0.84, 0.76), trim=0.12),   # Phase 2.7 (agent J): the game's Rebel MCV (tractor, container low-loader, folded lattice crane)
     'rebels/skirm1':   dict(V, blend=['tools/blender/rebels/skirmisher_hull.blend', ('tools/blender/rebels/skirmisher_gun.blend', (-6, 0, 4), 2.4)], az=48, el=24),   # (the Phase 2.1 voxel-source render)
     # Phase 2.4: Priority 1 structures (models/bldg24.py: mirrored to the battlefield's side, the game's models read-only)
     'allies/refinery': dict(B_, blend=['tools/blender/saved/refinery/refinery_allies.blend'], detail='refinery_allies'),
@@ -93,11 +98,17 @@ SUBJECTS = {
     'rebels/refinery': dict(B_, blend=[], detail='oreyard_rebels'),
     'soviets/ttank':   dict(V, model='ttank_hd', tface=0.0, fill=(0.8, 0.7), trim=0.01, fitz=15.2),   # framed on the hull and dome; the emitter rises into the margin
     # Phase 2.6 (agent C): the Rebels' Priority 2 structures (models/bldg26c.py, mirrored to the battlefield's side) and the Sandstorm Launcher
-    'rebels/ops':      dict(B_, blend=[], detail='ops', el=26),
+    'rebels/ops':      dict(B_, blend=[], detail='ops27', el=26),   # (Phase 2.7 revision 2: models/bldg27f.py; Phase 2.6's was 'ops' in bldg26c.py)
     'rebels/depot':    dict(B_, blend=[], detail='depot_rebels'),
     'rebels/tradedepot': dict(B_, blend=[], detail='tradedepot'),
     'rebels/route':    dict(B_, blend=[], detail='route26', el=26),   # (the game's routepost_*.blend appended read-only inside the detail)
     'rebels/sandstorm': dict(V, model='sandstorm_hd', az=40, el=17, tface=0.0, fill=(0.84, 0.74)),   # the erector two-thirds raised, as the game's cameo
+    # Phase 2.7 (agent I): the naval units, afloat in the studio's water (models/navkit.py: water, foam, hulls and fittings)
+    'allies/destroyer': dict(V, model='destroyer_hd', az=50, el=20, fill=(0.74, 0.58), trim=0.01, fitz=15.0),   # framed on the hull and bridge; the mast rises into the margin
+    'allies/gunboat':  dict(V, model='gunboat_hd', az=48, el=20, fill=(0.74, 0.58), trim=0.01, fitz=9.0),
+    'allies/lst':      dict(V, model='lst_hd', az=46, el=24, fill=(0.74, 0.6), trim=0.01, fitz=12.0),   # (higher: the open well deck reads)
+    'soviets/sub':     dict(V, model='sub_hd', az=48, el=18, fill=(0.76, 0.5), trim=0.01, fitz=9.0),   # surfaced, decks awash; the masts rise into the margin
+    'soviets/lcu':     dict(V, model='lcu_hd', az=44, el=24, fill=(0.7, 0.56), trim=0.01, fitz=14.0),   # (higher: the well deck reads)
     # Phase 2.6 (agent A): the Allied Priority 2 structures (models/bldg26a.py, on STRUCTURES in src/models.js, mirrored to the battlefield's side)
     'allies/dome':     dict(B_, blend=[], detail='allies_dome', el=26, fill=(0.8, 0.78)),
     'allies/depot':    dict(B_, blend=[], detail='allies_depot', el=28),
@@ -110,6 +121,14 @@ SUBJECTS = {
     'soviets/helipad': dict(B_, blend=[], detail='helipad26', el=32, fill=(0.88, 0.84)),   # (higher: the four pads on the flat apron read)
     'soviets/airfield': dict(B_, blend=[], detail='airfield26', el=32, fill=(0.88, 0.84)),
     'soviets/apower':  dict(B_, blend=['tools/blender/saved/refinery/apower_soviets.blend'], hide=('ct1_steam', 'ct2_steam', 'ct1_shell', 'ct2_shell', 'ct1_band', 'ct2_band', 'ct1_foot', 'ct2_foot', 'flag'), detail='apower26'),   # (the game's scene read-only; smooth open cooling towers and cloth flags here)
+    # Phase 2.7 (agent H): Soviet Tech Center, Signals Bureau, Submarine Pen (models/bldg27h.py, mirrored to the battlefield's side)
+    'soviets/tech':    dict(B_, blend=[], detail='tech27', el=26),
+    'soviets/sigbureau': dict(B_, blend=[], detail='sigbureau27', el=26, fill=(0.88, 0.86)),   # (the mast sets the height: a little fuller)
+    'soviets/subpen':  dict(B_, blend=[], detail='subpen27', el=28),   # (at a quay edge, a little calm dark water)
+    # Phase 2.7 (agent G): Allied Tech Center, Supply Drop Pad, Naval Yard (models/bldg27g.py, mirrored to the battlefield's side)
+    'allies/tech':     dict(B_, blend=[], detail='allies_tech', el=26),
+    'allies/supplypad': dict(B_, blend=[], detail='allies_supplypad', el=32, fill=(0.82, 0.78)),   # (higher: the painted square on the flat apron reads)
+    'allies/navyard':  dict(B_, blend=[], detail='allies_navyard', el=30),   # (in a small patch of calm dark water, its edge fading out)
 }
 C = SUBJECTS[subject]; faction, utype = subject.split('/')
 if 'model' in C: C['rh'] = C['model']
