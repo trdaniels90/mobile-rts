@@ -7289,6 +7289,7 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
   - **Tests:** generals.js reads the Tunnel Network's deleted `transit` list safely; it then reaches 99 ok, and a later check ("the
     route's own recharge is shared") fails and a further step throws: Tunnel Network tests out of date with world.js, not from this
     phase's changes (no simulation change here). Left for a separate fix.
+
 ## Wide view review (2026-12-17, not released; review open, computers with HD graphics, both modes)
 
 Taylor, 2026-12-17: stop the drawing rounds and review the wide camera in play before anything is released.
