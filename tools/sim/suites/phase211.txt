@@ -1,4 +1,17 @@
-# Phase 2.11 additions (not in the 29-suite release list). Same format as release.txt.
-# no-public-selftest MUST fail (exit 1): it is the deliberate offender that proves the safeguard stops a run.
+# Phase 2.11 additions, run after release.txt in the final run (tools/sim/run-suite.js). $C is the candidate tree under its
+# release version, $W the folder with the old checkouts (wt-main, wt-base, wt-p29), $P the release scratch folder (wt-old: public
+# 2026.12.18; wt-rollback: 2026.12.18 with a 2026.12.20.1 rollback entry), $V the kept previous-release folder, $O an output folder.
 no-public-selftest | 300  | node tools/sim/no-public-selftest.js $R
 server-drop        | 3600 | node tools/sim/server-drop.js $R --repeat 20
+tunnel-online2     | 1500 | node tools/sim/tunnel-online2.js $R
+loading-end        | 1500 | node tools/sim/loading-end.js $R
+release-version    | 3000 | node tools/sim/release-version.js --cand $C --old $P/wt-old --from 2026.12.18=$P/wt-old --from 2026.12.17.3=$W/wt-base --from p2.9=$W/wt-p29
+rollback-rehearsal | 3000 | node tools/sim/rollback-rehearsal.js --rollback $P/wt-rollback --cand $C --prev $V --out $O/rollback-out --old $P/wt-old
+bake-sprites       | 900  | node tools/bake-sprites.js $R --check
+bake-sprites-hd    | 900  | node tools/bake-sprites.js $R --hd --check
+bake-sprites-rm    | 900  | node tools/bake-sprites.js $R --rm --check
+bake-ground        | 900  | node tools/bake-ground.js $R --check
+bake-etc           | 900  | node tools/bake-etc.js $R --check
+bake-cliffs        | 900  | node tools/bake-cliffs.js $R --check
+bake-cliffs-hd     | 900  | node tools/bake-cliffs.js $R --hd --check
+bake-normals       | 900  | node tools/bake-normals.js $R --check
