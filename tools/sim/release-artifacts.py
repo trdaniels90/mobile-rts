@@ -129,11 +129,12 @@ def zips(name, items):   # items: (path on disk, name in zip); parts under the l
                 z.writestr(zi, pathlib.Path(src).read_bytes())
         out.append(zp)
     return out
+for old in Z.glob(f'RedHorizon-{label}-{ver}-*.zip'): old.unlink()   # (a rebuild replaces this version's zips)
 made = zips(f'RedHorizon-{label}-{ver}-web', [(tree / f, f'web/{f}') for f in web])
 made += zips(f'RedHorizon-{label}-{ver}-builds', [(p, str(p.relative_to(A))) for p in sorted(A.rglob('*')) if p.is_file()])
 big = [p for p in made if p.stat().st_size >= 19_000_000]
 ok(not big, f'{len(made)} zip(s), each under 19 MB, {sum(p.stat().st_size for p in made)} bytes in all' + (f': too big {[(p.name, p.stat().st_size) for p in big]}' if big else ''))
-with open(Z / 'ZIPS.sha256', 'a') as f:
-    for p in made: f.write(f'{sha(p)}  {p.name}  ({p.stat().st_size} bytes)\n')
+(Z / 'ZIPS.sha256').write_text(''.join(f'{sha(p)}  {p.name}  ({p.stat().st_size} bytes)\n' for p in sorted(Z.glob('*.zip'))))
+shutil.copy2(pathlib.Path(__file__).with_name('assemble-artifacts.py'), Z / 'assemble-artifacts.py')
 print('FAIL (%d)' % len(fails) if fails else 'PASS')
 sys.exit(1 if fails else 0)
