@@ -5,6 +5,26 @@ const { chromium, devices } = require('playwright');
 // the Signals Bureau and Operations Compound, a unit a research unlocks (Comanche, Tesla Tank: the upgrade given as done) and a
 // General Rank choice (Sniper, Rocket Battery, Salvager: rank 5 given, the point spent). Vehicles wait for the War Factory's door
 // (world.js spawnOne: the first call returns nothing and queues G.doorQ, 2026-12-02), so only a null with no door queued is an issue.
+// Coverage (Phase 2.11): the units a faction can train in a normal battle are derived from the game's data, not a hand list: every
+// UNIT_DEFS entry whose `factions` holds the faction, with a `producer` and a `cat` in CATEGORIES. Each must be produced here (land
+// and air on the default map; ships in a second battle on Twin Lakes, with a Naval Yard or Submarine Pen in its open water), or be in
+// EXCLUDED below with its reason, and that reason is checked too (a unit no faction can train must have factions [] in the data; a
+// scenario-only one must really be outside a normal battle's tree). Any other unit, a new one included, is an issue.
+// Deliberately excluded, and why (also in the run's notes):
+const EXCLUDED = {
+  pilot: 'not trainable by anyone (factions []): bails out of a downed aircraft (data.js)',
+  technician: 'not trainable by anyone (factions []): comes out of a structure sold or destroyed (world.js escapeSurvivors)',
+  chinook: 'not trainable by anyone while transport helicopters are on hold (owner 2026-11-17; data.js TRANSPORTS false, setTransports)',
+  halo: 'not trainable by anyone while transport helicopters are on hold (owner 2026-11-17; data.js TRANSPORTS false, setTransports)',
+  spyplane: 'not trainable by anyone (factions []): support aircraft called in by a power (POWERS), flies a set route',
+  transport: 'not trainable by anyone (factions []): support aircraft called in by a power (POWERS), flies a set route',
+  a10: 'not trainable by anyone (factions []): close air support plane called in by a power (POWERS.cas)',
+  su25: 'not trainable by anyone (factions []): close air support plane called in by a power (POWERS.cas)',
+  bomber: 'not trainable by anyone (factions []): support aircraft called in by a power (POWERS)',
+  scrapjawR: 'not a unit of its own (factions []): the def a Rebel Scrapjaw takes once the Auto Rocket Rack is researched (world.js rackDef); the Scrapjaw is produced',
+  salvager: 'scenario-only: its General Rank choice (Vehicle Seizure, seize) is in the Rebel tree only in the wrecks test scenario (rank.js GEN_SCENARIO); not trainable in a normal battle',
+};
+const SCENARIO_ONLY = ['salvager'];
 const all = process.argv[3] ? [process.argv[3]] : ['allies', 'soviets', 'rebels'];
 let failed = 0;
 (async () => { for (const faction of all) await one(faction); console.log(failed ? `FAIL (${failed} with issues)` : 'PASS'); process.exit(failed ? 1 : 0); })();
@@ -12,9 +32,9 @@ async function one(faction) {
   const root = process.argv[2];
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13 landscape'] })).newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await p.route(/fonts/, (r) => r.abort());
-  await p.goto('file://' + root + '/index.html'); await p.tap('#startBtn'); await p.tap('#maps [data-map-go]'); await p.waitForTimeout(600);
-  const r = await p.evaluate((faction) => {
+  await p.route(/^(https?|wss?):/, (r) => r.abort());   // (private, Phase 2.11: nothing leaves the machine: no fonts, Supabase or game server)
+  await p.goto('file://' + root + '/index.html?server=off'); await p.tap('#startBtn'); await p.tap('#maps [data-map-go]'); await p.waitForTimeout(600);
+  const r = await p.evaluate(([faction, EXCLUDED, SCENARIO_ONLY]) => {
     window.__over = () => G.over;
     const out = { issues: [], notes: [] };
     const bad = (m) => out.issues.push(m), note = (m) => out.notes.push(m);
@@ -49,6 +69,19 @@ async function one(faction) {
     window.spawnUnit = function (team, type, from) { const dq = (G.doorQ || []).length; const u = realSpawn(team, type, from); if (u && team.id === 0) spawned.push({ type, u, t: G.t, x: u.x, y: u.y }); if (!u && !((G.doorQ || []).length > dq)) bad('spawnUnit returned nothing for ' + type); return u; };
     const types = Object.keys(UNIT_DEFS).filter((k) => UNIT_DEFS[k].factions && UNIT_DEFS[k].factions.includes(faction) && ['barracks', 'factory', 'helipad', 'airfield'].includes(UNIT_DEFS[k].producer) && !scen.includes(k));
     out.types = types;
+    // Coverage (see the top): what the data says this faction trains, against what is produced here or excluded with a checked reason.
+    const trainable = Object.keys(UNIT_DEFS).filter((k) => UNIT_DEFS[k].factions && UNIT_DEFS[k].factions.includes(faction) && UNIT_DEFS[k].producer && CATEGORIES.includes(UNIT_DEFS[k].cat));
+    out.trainable = trainable;
+    out.naval = trainable.filter((k) => UNIT_DEFS[k].cat === 'naval');   // (produced in the Twin Lakes battle, below)
+    for (const k of trainable) if (!types.includes(k) && !out.naval.includes(k) && !(SCENARIO_ONLY.includes(k) && EXCLUDED[k])) bad(k + ': trainable by the data but neither produced by this test nor excluded with a reason');
+    for (const k of Object.keys(UNIT_DEFS)) {
+      const d = UNIT_DEFS[k];
+      if (EXCLUDED[k] && !SCENARIO_ONLY.includes(k) && d.factions && d.factions.length) bad(k + ': excluded as untrainable, but the data now gives it factions ' + d.factions.join());
+      if ((!d.factions || !d.factions.length) && !EXCLUDED[k]) bad(k + ': no faction trains it, and it is not documented in EXCLUDED');
+    }
+    for (const k of SCENARIO_ONLY) if (trainable.includes(k) && !scen.includes(k)) bad(k + ': excluded as scenario-only, but its General Rank choice is in this normal battle\'s tree');
+    for (const k of scen) if (!SCENARIO_ONLY.includes(k)) bad(k + ': outside the normal tree but not documented in EXCLUDED');
+    for (const k of Object.keys(EXCLUDED)) if (trainable.includes(k) || !UNIT_DEFS[k].factions.length) note(k + ': excluded: ' + EXCLUDED[k]);
     for (const t of types) { if (!available(me, t)) bad(t + ' not available with all producers built'); const e = startProduction(me, t); if (e) bad('startProduction(' + t + '): ' + e); }
     // (300 s, then on while a queue is still busy, to 900 s: with the Tech Center's vehicles the Soviet vehicle queue takes longer.)
     step(300); for (let i = 0; i < 60 && (['infantry', 'vehicle', 'heli', 'jet'].some((c) => me.queues[c] && me.queues[c].length) || (G.doorQ || []).length); i++) step(10);
@@ -125,7 +158,48 @@ async function one(faction) {
     out.notes.push('barracks being sold: infantry queue ' + (me.queues.infantry.length ? 'kept' : 'emptied'));
     if (G.over) bad('game ended during the test');
     return out;
-  }, faction);
+  }, [faction, EXCLUDED, SCENARIO_ONLY]);
+  // Ships: a second battle on Twin Lakes (open water near side 0's start), as tools/sim/naval.js places a yard: a Power Plant on the
+  // shore, the faction's yard in a 3 x 3 of the biggest water touching land, nearest the Construction Yard. Each ship the data gives
+  // the faction is queued and must come out alive, on the water.
+  if (r.naval && r.naval.length) {
+    const nv = await p.evaluate(([faction, naval]) => {
+      const out = { issues: [], notes: [], made: [] }, bad = (m) => out.issues.push(m);
+      newWorld(faction, 'normal', 7, 0, false, 'twinlakes');
+      const me = G.teams[0]; G.teams[1].isAI = false; me.auto = false; me.credits = 1e6; G.paused = true;
+      for (const e of G.entities) if (e.team === 1 && e.kind === 'unit') e.alive = false;
+      const step = (secs) => { for (let i = 0; i < secs * 30; i++) { G.paused = false; update(1 / 30); G.paused = true; } };
+      const N = navCells(), big = N.sizes.indexOf(Math.max(...N.sizes.slice(1))), cy0 = buildingsOf(0).find((b) => b.type === 'cy');
+      let spot = null, bd = Infinity;
+      for (let y = 2; y < MAP - 5; y++) for (let x = 2; x < MAP - 5; x++) {
+        let ok = true; for (let j = 0; j < 3 && ok; j++) for (let i = 0; i < 3; i++) if (!N.cells[idx(x + i, y + j)] || N.body[idx(x + i, y + j)] !== big) ok = false;
+        if (!ok) continue;
+        let shore = false; for (let j = -2; j < 5; j++) for (let i = -2; i < 5; i++) if (inMap(x + i, y + j) && !N.cells[idx(x + i, y + j)] && !G.block[idx(x + i, y + j)]) shore = true;
+        const d = Math.hypot(x - cy0.cx, y - cy0.cy); if (shore && d < bd) { bd = d; spot = { x, y }; }
+      }
+      if (!spot) { bad('no water for a yard on Twin Lakes'); return out; }
+      for (let k = 0; k < 400; k++) { const a = Math.random() * 7, rr = 3 + Math.random() * 5, x = Math.round(spot.x + Math.cos(a) * rr), y = Math.round(spot.y + Math.sin(a) * rr);
+        if (inMap(x, y) && x > 1 && y > 1 && canPlace(me, 'power', x, y, 0)) { const pw = addBuilding('power', me, x, y); pw.buildT = 1; break; } }
+      updatePower();
+      const yards = [...new Set(naval.map((k) => UNIT_DEFS[k].producer))];
+      for (const y of yards) { if (!canPlace(me, y, spot.x, spot.y, 0)) { bad('could not place ' + y + ' in the water'); continue; } const yd = addBuilding(y, me, spot.x, spot.y); yd.buildT = 1; }
+      step(1);
+      const spawned = [], realSpawn = spawnUnit;
+      window.spawnUnit = function (team, type, from) { const u = realSpawn(team, type, from); if (u && team.id === 0) spawned.push(u); return u; };
+      for (const k of naval) { if (!available(me, k)) bad(k + ' not available with its yard built'); const e = startProduction(me, k); if (e) bad('startProduction(' + k + '): ' + e); }
+      step(200); for (let i = 0; i < 40 && me.queues.naval && me.queues.naval.length; i++) step(10);
+      window.spawnUnit = realSpawn;
+      for (const k of naval) {
+        const u = spawned.find((s) => s.type === k);
+        if (!u) { bad(k + ' was never produced'); continue; }
+        out.made.push(k);
+        if (!u.alive) bad(k + ' died on its own');
+        else if (N.cells[cellOfPos(u.x, u.y)] !== 1) bad(k + ' is not on the water');
+      }
+      return out;
+    }, [faction, r.naval]);
+    r.issues.push(...nv.issues); r.notes.push(...nv.notes, 'ships produced on Twin Lakes: ' + (nv.made.join(', ') || 'none'));
+  }
   console.log(faction.toUpperCase(), JSON.stringify(r, null, 1), 'page errors:', errs.slice(0, 3)); await b.close();
   if (r.issues.length || errs.length) failed++;
 }
