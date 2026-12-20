@@ -101,13 +101,15 @@ const TXT = () => { const r = document.querySelector('.on-error, .on-code') ? do
     const A = await page(W, S.url, tag + '-A'), B = await page(W, S.url, tag + '-B');
     await A.click('[data-on=host]'); await settle(A, () => Net.lobby && Net.lobby.code && Net.lobby.connected, 30000);
     const code = await A.evaluate(() => Net.lobby.code);
-    await B.click(`[data-on=joinroom][data-v="${code}"]`, { timeout: 20000 }).catch(() => {});
-    await A.waitForSelector('[data-on=start]', { timeout: 20000 }).catch(() => {}); await A.evaluate(() => { const s = document.querySelector('[data-on=start]'); if (s) s.click(); });
+    for (let i = 0; i < 12 && !(await B.evaluate(() => !!(Net.lobby && Net.lobby.connected))); i++) {   // (the room list refreshes every few seconds)
+      await B.click(`[data-on=joinroom][data-v="${code}"]`, { timeout: 5000 }).catch(() => B.click('[data-on=refresh]', { timeout: 2000 }).catch(() => {})); await B.waitForTimeout(2000); }
+    // Start once the host's page shows the guest (the button is enabled); pressed again every 10 s until the battle loads
+    for (let i = 0; i < 18 && !(await A.evaluate(() => !!Net.role)); i++) { await A.evaluate(() => { const s = document.querySelector('[data-on=start]'); if (s && !s.disabled) s.click(); }); await A.waitForTimeout(10000); }
     const ran = await Promise.all([A, B].map((P) => settle(P, () => Net.role && G && G.entities.length > 0 && G.t > 3, 180000)));
     return { A, B, code, ran: ran.every(Boolean) };
   };
-  const watch = async (P, secs) => { const seen = []; for (let i = 0; i < secs; i++) { const s = await P.evaluate(() => ({ t: G ? Math.round(G.t) : null, hold: !!(G && G.hold), over: !!(G && G.over), wait: [...document.querySelectorAll('.nw-title')].filter((e) => e.offsetParent !== null).map((e) => e.innerText.trim()).join(' / '),
-      connected: !!(Net.lobby && Net.lobby.connected), role: Net.role || null, end: [...document.querySelectorAll('#debrief h1, #debrief h2, .db-title, .db-result, #gameover, .end-title')].filter((e) => e.offsetParent !== null).map((e) => e.innerText.trim()).join(' / ').slice(0, 120) }));
+  const watch = async (P, secs) => { const seen = []; for (let i = 0; i < secs; i++) { const s = await P.evaluate(() => ({ t: G ? Math.round(G.t) : null, hold: !!(G && G.hold), over: G && G.over ? { how: G.over.how || null, won: G.over.winner === G.teams[G.me].ally } : false, wait: [...document.querySelectorAll('.nw-title')].filter((e) => e.offsetParent !== null).map((e) => e.innerText.trim()).join(' / '),
+      connected: !!(Net.lobby && Net.lobby.connected), role: Net.role || null, end: ((document.body.innerText.match(/(VICTORY|DEFEAT|Victory|Defeat)[^\n]*/) || [''])[0] + ' ' + (document.body.innerText.match(/Online vs[^\n]*/) || [''])[0]).trim().slice(0, 160) }));
     const k = JSON.stringify(Object.assign({}, s, { t: undefined })); if (!seen.length || seen[seen.length - 1].k !== k) seen.push({ at: i, k, s }); await P.waitForTimeout(1000); } return seen.map((x) => `${x.at}s ${JSON.stringify(x.s)}`); };
   if (ONLY.includes('swap')) {
     head(`swap: the ${V.cand} server replaces the ${V.old} server while two ${V.old} clients are in a battle`);
@@ -119,8 +121,9 @@ const TXT = () => { const r = document.querySelector('.on-error, .on-code') ? do
     const SN = await server(CAND, port, 'cand-swap');
     const [wa, wb] = await Promise.all([watch(A, 40), watch(B, 40)]);
     say(`${V.old} client A after the swap:\n       ` + wa.join('\n       ')); say(`${V.old} client B after the swap:\n       ` + wb.join('\n       '));
-    const end = await Promise.all([A, B].map((P) => P.evaluate(() => ({ over: !!(G && G.over), hold: !!(G && G.hold), connected: !!(Net.lobby && Net.lobby.connected) }))));
-    ok(end.every((e) => !e.connected), `after the swap neither ${V.old} client is back on the server (${JSON.stringify(end)}): a server deploy ends battles in progress`);
+    const end = await Promise.all([A, B].map((P) => P.evaluate(() => ({ over: G && G.over ? G.over.how : null, hold: !!(G && G.hold), connected: !!(Net.lobby && Net.lobby.connected) }))));
+    say(`server log of the new server: ${fs.readFileSync(path.join(OUT, 'server-cand-swap.log'), 'utf8').trim().split('\n').slice(0, 8).join(' | ')}`);
+    ok(ran && end.every((e) => !e.connected), `after the swap neither ${V.old} client is back on the server (${JSON.stringify(end)}): a server deploy ends battles in progress`);
     for (const P of [A, B]) await P.ctx.close();
     SN.stop();
   }
@@ -134,6 +137,8 @@ const TXT = () => { const r = document.querySelector('.on-error, .on-code') ? do
     const SR = await server(RB, port, 'rb');
     const [wa] = await Promise.all([watch(A, 40), watch(B, 40)]);
     say(`${V.cand} client A after the rollback:\n       ` + wa.join('\n       '));
+    const endR = await Promise.all([A, B].map((P) => P.evaluate(() => ({ over: G && G.over ? G.over.how : null, connected: !!(Net.lobby && Net.lobby.connected) }))));
+    ok(ran && endR.every((e) => !e.connected), `after the rollback deploy neither ${V.cand} client is back on the server (${JSON.stringify(endR)})`);
     for (const P of [A, B]) await P.ctx.close();
     const C = await page(WC, SR.url, 'cand-after'); const tc = await online(C); show(`${V.cand} Play online page on the ${V.rb} server`, tc);
     const th = await hostPage(C); show(`${V.cand} host page on the ${V.rb} server`, th);

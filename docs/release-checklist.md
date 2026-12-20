@@ -57,6 +57,27 @@ the owner and diagnostics builds' folder layout and the desktop copy (app versio
 **Known gap (Phase 2.11):** a portrait the manifest names but whose file is missing shows a blank card (no per-picture fallback);
 only a missing manifest or folder falls back to the production pictures. Every release artifact is checked to carry all 115.
 
+## Artifacts: built for real, with SHA-256 (Phase 2.12)
+
+`python3 tools/sim/release-artifacts.py <tree> <label> <outdir>` builds every artifact of one version from one tree and writes the
+SHA-256 of every file; run it on the exact release commit (candidate) and on the rollback tree (below). Each version gets:
+
+| Artifact | What it is | Check |
+|---|---|---|
+| Web copy (`web/`) | every tracked file Pages serves for the game (all but art/ plans/ tools/ docs/ desktop/ server/ supabase/ scripts/ ts/ .github/ .claude/, root `*.md`, Dockerfile, fly.toml) | `web-MANIFEST.sha256` |
+| Owner build (`owner.html`) | `scripts/build-single-file.py` | RELEASES entry, `RH_BUILD` |
+| Diagnostics build (`diag.html`) | `--diag` | `RH_BUILD.diag` true |
+| Desktop copy (`desktop/`) | `desktop/scripts/prep.js` as CI runs it: the app files and the app version; `desktop/game` listed in `desktop-game-MANIFEST.sha256`, every file byte-identical to the web copy's | app version above the previous |
+| Server (`server-<label>-<ver>.tar.gz`) | exactly the Dockerfile's files (`.dockerignore` leaves out src/music.js, sfx.js, voices.js) plus `npm ci --omit=dev`; Docker is not available here, so no image | started from the tarball, health version |
+
+The zips (`<outdir>/artifacts/`, each under 19 MB, `ZIPS.sha256`) are unpacked and checked with `assemble-artifacts.py`
+(every hash; desktop/game rebuilt from the web copy) and started with `node tools/sim/artifact-run.js <assembled dir>`. Build the
+single-file HTML once and publish that file: `RH_BUILD` carries the build minute, so two builds of one commit never have the same
+SHA-256 (the rest is identical). **Correction to Phase 2.11:** the normal build was *not* byte-identical between `d53b5954` and
+`56b218ac`: `src/diag.js` is part of every build (inert unless `RH_BUILD.diag`), so the 15 changed lines of the extended benchmark
+are in the normal build too; with diag.js's text taken out (and `RH_BUILD` normalised) the two are identical. The same holds for
+every later diag.js change.
+
 ## Before
 
 - [ ] `node --check` every script in `src/`, `server/`, `desktop/`, `tools/sim/`.
