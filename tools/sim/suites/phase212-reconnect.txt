@@ -1,0 +1,4 @@
+# Phase 2.12, immediate reconnection on the game server (docs/NOTES.md "Immediate reconnection on the game server").
+# server-reconnect: 30 trials per scenario (close, silent x lobby host, joiner), about 50 s a trial on a loaded machine.
+server-reconnect   | 9000 | TEST_PORT=18601 node tools/sim/server-reconnect.js $R --trials 30 --modes close,silent --per 8
+server-rejoin-raw  | 1800 | TEST_PORT=18611 node tools/sim/server-rejoin-raw.js $R --trials 30 --modes close,srvclose,stall

@@ -7559,8 +7559,10 @@ artifact for listening first. New file `src/alerts.js` (in `index.html` and `sw.
 - **`tools/sim/server-drop.js`**: the drop that server.js could not hold (a dropped page rejoins at once). The test routes each
   page's WebSocket through Playwright (`routeWebSocket` + `connectToServer`) and shuts that gate to drop a page (`close` or
   `silent`), refusing every reconnection try until it opens the gate again. Measured on 8467cbc0 (20 of 20 passed, 10 close, 10
-  silent, each page dropped 10 times): the server held 0.47-1.09 s after a close (the close passes through the page's route) and
-  5.7-6.5 s after a silent cut (SILENT, 6 s from the last word heard); the server's G.t, entities, credits and queues did not move
+  silent, each page dropped 10 times): the hold began 0.47-1.09 s after a close (the close passes through the page's route) and
+  5.7-6.5 s after a silent cut (SILENT, 6 s from the last word heard). (Corrected in Phase 2.12: these are the times from the cut to
+  the server's first held tick, the table's "server held after the cut" column, not how long a hold lasts; every hold in this test
+  lasts the 8 s the test keeps the page off the network, `--hold`.) The server's G.t, entities, credits and queues did not move
   through the 8 s hold; the remaining page showed its waiting card 0.4-1.3 s after the hold and its clock stood still (a copy's
   clock runs on between snapshots, net.js guestStep, until held: it stops within a snapshot or so of the server's); the dropped
   page was back on its own next try (rejoinServer, every 2 s) and the battle resumed 0.9-5.1 s after the network returned. Commands sent while cut are not queued or resent by net.js
@@ -7594,3 +7596,79 @@ artifact for listening first. New file `src/alerts.js` (in `index.html` and `sw.
   the server as the Dockerfile packages it with `npm ci --omit=dev`, SHA-256 of every file, zips under 19 MB),
   `assemble-artifacts.py` (unzip and check every hash; desktop/game rebuilt from the web copy, whose files it carries byte for
   byte), `artifact-run.js` (start each assembled artifact), `deploy-order.js` (mixed versions and interrupted deployments).
+
+## Immediate reconnection on the game server (Phase 2.12, 2026-12-20, tests only, no game change)
+
+Why: `tools/sim/server.js` "a dropped phone: the other waits and the server holds" passed twice in Phase 2.10 and failed 3 of 3
+in Phase 2.11 (the other page waited, the test's poll never saw the server's `G.hold`). Phase 2.12 had to say whether that was a
+missed observation or a real fault, with coverage of the immediate reconnection that `server-drop.js` (which keeps a dropped page
+off the network for 8 s) does not give.
+
+**What happens on a drop, step by step (server/server.js, net.js), as the trace shows it:**
+- A connection closes (either end): the server's `close` handler calls `drop()` at once: the seat's `ws` is cleared, `R.held` set
+  and `'away'` sent to the others (their waiting card). A silent connection: the server's tick finds the seat quiet for `SILENT`
+  (6 s from the last word, normally a ping a second) and calls the same `drop()`; the page finds the server quiet after its own
+  `SILENT` (6 s, checked every second), so in practice the server notices first (about 6.0 s after the cut) and the page 6.5-7.5 s.
+- `G.hold` is written by every server tick (33 ms timer): true while a seat is missing, and the tick then returns before
+  `R.update`. So the simulation never steps while a seat is missing, however short the absence.
+- The page (`net.js lost()`) closes its socket and `rejoinServer()` opens a new one at once; its `join` (same gid) puts the new
+  socket in the seat (`reattach`), with a new snapshot peer (`full`: the next snapshot carries everything) and `'run'`. The next
+  tick finds nobody missing: `G.hold` false, `R.held` false, `'resume'` to everyone, and the dropped page gets the full snapshot.
+- **So a drop always holds the battle (`R.held`, `'away'`, no simulation step) until the seat is back, but `G.hold` is only set
+  if a tick falls inside the absence.** When the page is back in under one tick, which a fast immediate rejoin is, `G.hold` is
+  never true at all.
+
+**Findings (Phase 2.12, logs in the Phase 2.12 report):**
+- `tools/sim/server-rejoin-raw.js` (no browser, the fastest rejoin there is), 120 trials (close and server-side close, each
+  client dropped 30 times): all passed; the seat was missing 0.14-35 ms (median 0.6 ms) and `R.held` lasted 0.75-67 ms;
+  `G.hold` was set on no tick in 106 of 120 trials and on one tick in 14; no simulation step while a seat was missing in any
+  trial; the other client always got `'away'` then `'resume'`; a 20 ms poll of `G.hold` in the same process saw it only in the
+  14 one-tick trials. This is the Phase 2.11 failure: the drop was held, but there was nothing in `G.hold` for the poll to see
+  (or one tick, ~33 ms, falling between reads made 200-1400 ms apart by the poll's page calls). In the three Phase 2.11 runs the
+  battle clock (29 s at the end) equals the wall time from loading to the end within 0.2 s, so the hold there was under ~0.2 s.
+  **Missed observation, not a game fault.**
+- In browser tests the rejoin is much slower than on a phone, because under the private-test safeguard every page WebSocket
+  goes through Playwright's WebSocket mock (`routeWebSocket` in `no-public.js` makes Playwright replace the page's WebSocket; a
+  new socket waits for a round trip to the test process before it connects) and the machine was heavily loaded (load average
+  25-50 on 4 CPUs): reconnection took 1-9 s, so those holds were 1.8-9 s long and the old poll saw every one of them. How long
+  a hold is depends only on how fast the page gets back.
+- `tools/sim/server-reconnect.js` (browser pages, immediate rejoin, nothing in the path but the safeguard), 120 trials, 30 per
+  scenario (close and silent, each page dropped): 116 passed. The 4 failures (all silent, page A) were in the test's own
+  secondary check that the moved unit reached its spot (it stopped 54-94 px away among the soldiers the earlier trials had
+  built); in each the move was carried out exactly once and every reconnection check passed. Holds: close 0.5-6.8 s, silent
+  1.0-30.8 s (the server found the silence 5.98-6.04 s after the cut; the rest is the page's own detection and its slow
+  reconnection on that machine); the old poll saw G.hold in 60 of 60 close trials. Orders given during the cut: close 0 sent,
+  silent 30 sent on the dead socket, none carried out, none sent again. Every hold was a hold (R.held on at the loss, off at the first tick after the return, no
+  simulation step in between, the server's `G.t` the same at the loss and the return), the other page always waited, the dropped
+  page always got back by itself (one attempt, except where the machine stalled a page for more than 6 s), the full snapshot it
+  applied matched the server's state of its side at that very step (unit ids, types, health, credits, queues), nothing was lost,
+  the soldier queued before the drop was built and paid once and the move given before it carried out once.
+- `server.js`'s check is now made from the trace (B's loss, `R.held` set by the drop, `'away'` to A, A's waiting card on and
+  off, B's seat back with `G.t` unchanged and no simulation step, B's own reconnection and resync); the old poll still runs and
+  prints what it saw (`info`), so the history stays visible. Phase 2.12 runs: the hold lasted 709, 417, 472 and 155 ms (lighter
+  load, faster rejoin: 4 ticks in the last), all passed; three earlier attempts stopped at the lobby under load average ~50.
+
+**Orders given while disconnected (known behaviour, unchanged):**
+- net.js `send` drops a message when the connection is not open: nothing is queued and nothing is sent again after the
+  reconnection, so an order can never run twice; it is simply lost. Once the page knows it is disconnected its waiting card
+  (`#netWait`, the whole screen) is up, so only keys could give an order then.
+- An order given while the connection is silently dead (before either end notices, up to 6-7 s) goes out on the dead socket and
+  is lost the same way.
+- An order given just as the server closes the connection may still reach the server before the close (then it is carried out
+  once) or be lost; never twice.
+- Production, research and their cancels are also shown at once on the page's copy (net.js `order`); one given while
+  disconnected shows in the sidebar until the resync's full snapshot takes it off; nothing is paid for it.
+- **Orders that reach the server while the battle is held are refused** (server.js: a `'c'` is carried out only when
+  `!R.G.hold`), from either player: nothing is queued or carried out later. After a silent drop `G.hold` is set in the same
+  tick that finds the silence, so an order the stalled page sends on its old socket when it wakes (before it has seen the close)
+  is received during the hold and refused; one it gives after it has seen the close is dropped by net.js `send`. Measured
+  (`server-rejoin-raw.js --modes stall`, 30 trials): the old-socket order was received during the hold and refused in 18,
+  not sent (socket already closing or closed) in 12, carried out in 0; the other client's order given at the same moment was
+  received during the hold and refused in 30 of 30. (Only after a close is there a gap of up to one tick, 33 ms, between the
+  drop and `G.hold`; an order arriving in it would be carried out once, with no simulation step until the seat is back.)
+  This is what lost a General Rank point order in a loaded Phase 2.12 run of sniper-online.js (the server dropped a stalled page
+  by silence; the order went into the hold or into the closed socket).
+- server-reconnect.js checks all of these (the move given during the cut; with `--cut-prod` a second soldier too).
+
+**Tools:** `tools/sim/net-trace.js` (the trace: server room and pages, no game code changed), `tools/sim/server-reconnect.js`,
+`tools/sim/server-rejoin-raw.js` (tools/sim/README.md). server-drop.js is unchanged and still covers the 8 s held drop.
