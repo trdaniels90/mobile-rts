@@ -9,7 +9,8 @@ const { chromium } = require('playwright');
 // node tools/sim/online-commands.js <repo>
 (async () => {
   const [root] = process.argv.slice(2);
-  process.env.PORT = '18473'; process.env.WAIT_LIMIT = '60';
+  const PORT = process.env.TEST_PORT || '18473';   // (TEST_PORT: another free port when 18473 is taken)
+  process.env.PORT = PORT; process.env.WAIT_LIMIT = '60';
   const { rooms } = require(root + '/server/server.js');
   const R = () => [...rooms.values()][0];
   const b = await chromium.launch();
@@ -17,7 +18,7 @@ const { chromium } = require('playwright');
     const p = await (await b.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
     p.errs = []; p.on('pageerror', (e) => p.errs.push(tag + ': ' + e.message));
     await p.route(/fonts|supabase\.co/, (r) => r.abort());
-    await p.goto('file://' + root + '/index.html?server=' + encodeURIComponent('ws://localhost:18473'));
+    await p.goto('file://' + root + '/index.html?server=' + encodeURIComponent('ws://localhost:' + PORT));
     await p.evaluate(() => { const s = document.getElementById('splash'); if (s) s.remove(); });
     await p.click('#onlineBtn');
     return p;
@@ -30,7 +31,12 @@ const { chromium } = require('playwright');
   await B.click(`[data-on=joinroom][data-v="${code}"]`, { timeout: 15000 });
   await A.waitForSelector('[data-on=start]', { timeout: 15000 });
   await A.click('[data-on=start]');
-  for (const P of [A, B]) await P.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0, null, { timeout: 15000 });
+  // (The battle is held until both pages have loaded its art, net.js boot / server.js R.boot, BOOT_LIMIT 60 s: headless loading
+  // takes 10-25 s, more under load, so wait 90 s. Then each deploys its Mobile Construction Yard: the server gives the real start,
+  // 2026-12-13, "C&C-style start" in docs/NOTES.md; DEPLOY is deployFob, a guest order through netcore. The scene needs the yards.)
+  for (const P of [A, B]) await P.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0, null, { timeout: 90000 });
+  for (const P of [A, B]) await P.evaluate(() => { const m = G.entities.find((e) => e.alive && e.team === G.me && e.type === 'mcv'); if (m) deployFob(m); });
+  for (const P of [A, B]) await P.waitForFunction(() => G.entities.some((e) => e.alive && e.team === G.me && e.type === 'cy'), null, { timeout: 30000 });
   const sa = await A.evaluate(() => G.me), sb = await B.evaluate(() => G.me);
   check(sa !== sb && await A.evaluate(() => Net.lobby.via) === 'server', `a real session: two clients in one battle through the game server (sides ${sa} and ${sb}; each page is a guest of the server's world)`);
   const run = (s) => R().run(s), wait = (ms = 700) => A.waitForTimeout(ms);
@@ -108,11 +114,17 @@ const { chromium } = require('playwright');
   check(st(sc.mine.slice(0, 3)).every((u) => u.o !== 'attack') && run('Object.keys(G.saa || {}).length') <= 1, 'dead units: an order for a unit that just died, and attacks on a target that just died: nothing');
   // Aftermath on a guest: tanks die on the server where the guest sees them; its copy gets what they leave, and it expires there.
   const made = run(`(() => { const cyB = G.entities.find((e) => e.alive && e.team === ${sb} && e.type === 'cy'); const us = []; for (let i = 0; i < 8; i++) { const p = cellCenter(nearestFreeCell(cellOfPos(cyB.x + 40 + i * 28, cyB.y + 200), 10)); us.push(addUnit('mtank', G.teams[${sa}], p.x, p.y)); } return us.map((u) => u.id); })()`);
-  await wait(900); run(`(${JSON.stringify(made)}).forEach((id) => kill(G.byId.get(id), null))`); await wait(1500);
+  await wait(900); const killT = run('G.t'); run(`(${JSON.stringify(made)}).forEach((id) => kill(G.byId.get(id), null))`); await wait(1500);
   const amS = run('(G.aftermath || []).length');
-  const amG = await B.evaluate(() => { const L = G.aftermath || [], n = L.length, wrecks = L.filter((a) => a.k === 'wreck').length, lives = L.every((a) => a.life > 0 && a.life < 2000 && Math.abs(a.t0 - G.t) < 30);
-    const keep = G.t; G.t = Math.max(...L.map((a) => a.t0 + a.life), 0) + 1; amSweep(); const left = (G.aftermath || []).length; G.t = keep; return { n, wrecks, lives, left }; });
-  check(amS > 0 && amG.n > 0 && amG.lives && amG.left === 0, `aftermath on the guest: eight tanks destroyed in its sight leave ${amS} things on the server and ${amG.n} on the guest's copy (${amG.wrecks} wrecks; the guest applies its own detail setting), each with its birth time and a life; past that life the guest's copy drops them all (${amG.left} left)`);
+  // (Every item: a life, and a birth time on the battle clock, not after now. The list also holds older things than the eight
+  // tanks' since weapon fire leaves aging scars and pits, 22c59364 Round 3, after this check was written: the first version
+  // required every birth time within 30 s of now, which the scars of the fighting earlier in the test are not.)
+  const amG = await B.evaluate((killT) => { const L = G.aftermath || [], n = L.length, wrecks = L.filter((a) => a.k === 'wreck').length;
+    const ok = (a) => a.life > 0 && a.life < 2000 && a.t0 >= 0 && a.t0 <= G.t + 0.5, lives = L.every(ok), fresh = L.filter((a) => Math.abs(a.t0 - killT) < 5).length;
+    const odd = L.filter((a) => !ok(a)).map((a) => `${a.k}@${(+a.t0).toFixed(1)}+${Math.round(a.life)}`), now = +G.t.toFixed(1);
+    const keep = G.t; G.t = Math.max(...L.map((a) => a.t0 + a.life), 0) + 1; amSweep(); const left = (G.aftermath || []).length; G.t = keep; return { n, wrecks, lives, left, odd, now, fresh }; }, killT);
+  if (!amG.lives) console.log(`     outside the check at t ${amG.now}: ${amG.odd.length}: ${amG.odd.slice(0, 20).join(' ')}`);
+  check(amS > 0 && amG.n > 0 && amG.fresh > 0 && amG.wrecks > 0 && amG.lives && amG.left === 0, `aftermath on the guest: eight tanks destroyed in its sight leave ${amS} things on the server and ${amG.n} on the guest's copy (${amG.fresh} born at the kill, ${amG.wrecks} wrecks; the guest applies its own detail setting), each with its birth time and a life; past that life the guest's copy drops them all (${amG.left} left)`);
   const hidAt = run(`(() => { const u = G.byId.get(${sc.hid}), p = { x: u.x, y: u.y, fog: G.fog[${sb}][cellOfPos(u.x, u.y)], n0: (G.aftermath || []).length }; u.hp = u.maxHp = 100; kill(u, null); return p; })()`); await wait(1500);
   const hidS = run(`(G.aftermath || []).filter((a) => Math.hypot(a.x - ${hidAt.x}, a.y - ${hidAt.y}) < 60).length`), hidG = await B.evaluate((p) => (G.aftermath || []).filter((a) => Math.hypot(a.x - p.x, a.y - p.y) < 60).length, hidAt);
   const hidA = await A.evaluate((p) => (G.aftermath || []).filter((a) => Math.hypot(a.x - p.x, a.y - p.y) < 60).length, hidAt);
