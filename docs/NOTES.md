@@ -7193,7 +7193,10 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
     factor stops growing there, never below 100%. The base size follows the window height in CSS pixels, so Windows display scaling
     and browser zoom are honoured; Auto is 100% except on a native 4K screen at 100% display scaling, where it is 125% (owner's
     defaults: 1080p 100%, 1440p 100%, 4K 125%). Recalculated on every resize (fullscreen, moving screens, zoom). The battlefield's zoom
-    and drawing scale never move with it. Phones and the older HUDs are not touched. (Before Phase 2.8 `--hk` multiplied only the
+    and drawing scale never move with it. **Phase 2.12:** a second limit, `SB_TALL` (1.2): the factor also stops where the production
+    grid would show fewer than three complete rows of cards (under a group heading, with the support powers row up); so native 1080p and
+    1440p (and 4K at Windows 150%, 2560x1440 CSS) give 120% for both 125% and 150%, 4K at Windows 125% 137% for 150%, native 4K the full
+    150%, and a 720-pixel window (1080p at Windows 150%) 100% (see "Phase 2.12" below). Phones and the older HUDs are not touched. (Before Phase 2.8 `--hk` multiplied only the
     caps, so 1080p and 1440p never changed: "Interface scale (finding...)" under Phase 2.7.)
 - **Phase 2.4 (2026-12-18; private, local; no simulation, gameplay, balance or battlefield change):**
   - **Infantry:** the owner's 19 illustrated portraits (Red_Horizon_Infantry_19_R4: 6 Allies, 8 Soviets, 5 Rebels) imported with
@@ -7365,6 +7368,40 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
     PRIMARY/RALLY reach no battlefield click), pc-sidebar 7b (Windows sizes and scales). Found, not changed (layout is the owner's):
     HUD4 at 1920x1080 150% shows 2 complete rows of cards once the support powers row is up (3.4 before), HUD3 there 1-2 and its
     stance group covers RELEASE. The old panel's "compact" stays failing (two rows since RESEARCH, never recorded as intended).
+    (Correction, Phase 2.12: "1920x1080 150%" there is Windows display scaling, 1280x720 CSS at DPR 1.5, not the game's Interface
+    scale.)
+- **Phase 2.12 (display scaling and HUD3; private, local, nothing released):**
+  - **Two scalings, kept apart.** Windows display scaling changes the CSS viewport and the device pixel ratio (a 1080p screen at
+    Windows 150% is 1280x720 CSS at 1.5); the game's Interface scale (Options; Auto, 100, 125, 150%; ui.js `hudScale`) multiplies the
+    HUD (`--hk`, Option C). `tools/sim/hud-scaling.js` measures every combination: 9 screen configurations (native 1920x1080, 1280x720
+    at 1.5, 1536x864 at 1.25, 1366x768, native 2560x1440, 2048x1152 at 1.25, 3072x1728 at 1.25, 2560x1440 at 1.5, native 3840x2160)
+    x the four Interface scales x the three factions, in a late battle (every structure, every General Rank choice, support powers
+    ready, full queues, limited units at their limit, a mixed selection): complete rows per tab, card and grid size, every card
+    reachable, the real wheel and arrows to the final card and a real click on it, the first wheel as the loading card goes, every
+    command clear, RELEASE on (and working) and off. Matrix and screenshots in the Phase 2.12 evidence.
+  - **Finding:** native 1080p at Interface scale 125% and 150% showed only two complete rows (150%: one on Vehicles, under its
+    heading), and so did every window of the same proportions (native 1440p, 1440p at Windows 125%, 4K at Windows 150%) and 4K at
+    Windows 125% at 150%; the whole sidebar grows with `--hk`, so at a factor over 1.2 of the HUD's base size three rows of the larger
+    cards no longer fit under the larger radar and head. Options considered (owner: keep HUD4, Option C, themes and portraits, no
+    global portrait shrink): (a) the factor stops at 1.2 of the base size, like the existing 22% width limit (chosen: nothing changes
+    shape, 125%/150% on those screens look like 120%, cards 153x118 at 1080p instead of 161x124/183x140, every 100% and native 4K
+    unchanged); (b) the radar kept at its 100% size above 100% plus a cap at about 1.27 (radar visibly smaller than the sidebar, a
+    layout change); (c) only the cards grow, the radar, head and buttons held (more visible, against Option C). No change to the
+    portraits, the faction themes or anything at 100%.
+  - **720-pixel windows** (1080p at Windows 150%): two complete rows at 100% (the owner's allowance there), every card and command
+    reachable. At 125%/150% (1.075 before) the Vehicles tab kept one row and the command strip's +N type tile lay under ATTACK: they
+    now stay at 100%.
+  - **HUD3 (`?hud=r3`):** the stance group no longer covers REPAIR and RELEASE at 1280x720 (the strip's right column is never narrower
+    than its buttons); under 1170 CSS px of strip (1280x720 and 1366x768 measured; 1440x900 falls under it too, not measured) the strip packs tighter so the selection keeps its
+    type tiles clear (the name panel may shrink, a several-unit selection drops the lead portrait, ATTACK GROUND on two lines, stance
+    icons only with their names in the tooltip); the radar is at most 31vh wide, giving two complete rows on every tab at 720 CSS px
+    (Vehicles had one). HUD3 at 1080p: unchanged. Before, a real click on RELEASE at 1280x720 and 1536x864 hit the Guard stance
+    button and released nothing.
+  - **Old HUD (`?hud=old`):** pc-buildings "compact" now checks the owner's revised criterion (two rows allowed if every command is
+    visible, functional and clear; RESEARCH clicked too); the historical one-row rule and its failures are kept in the test's comment
+    and README.
+  - **Tests changed:** pc-sidebar 7b (two rows accepted at 1280x720 CSS at 1.5), pc-hud-audit 3 (expectations follow `SB_TALL`; the
+    reload check on a 4K window). New suite list `tools/sim/suites/phase212-hud.txt`.
 
 ## Wide view review (2026-12-17, not released; review open, computers with HD graphics, both modes)
 
