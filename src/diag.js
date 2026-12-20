@@ -721,6 +721,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         h += '</p>';
       }
       h += '<p><b>Frame benchmark</b> (PC wide view)<br><small>The same Hard 2 v 2 on A Bridge Too Far on every computer (run on to 19:10), the camera on its biggest army at the old widest zoom, 15%, 25% and 35% farther, in turns (6 s each, 3 rounds, the battle put back each time), each with the drawing as before the 2026-12-16 speed-ups and as now: frame times, 1% lows, where the main thread\'s time goes, GPU time, memory. It switches to full screen first (Esc leaves). Takes 6-9 minutes. Results upload with the diagnostics and show here.</small><br><button data-a="zoombench">Start frame benchmark</button>' + (DiagZoom.text ? '<br><small style="white-space:pre">' + DiagZoom.text + '</small>' : '') + '</p>'
+        + '<p><b>PC HUD benchmark</b> (release candidate)<br><small>For each faction a fresh late battle (about 310 units fighting): the fight, the camera moving, rapid selection, the largest mixed selection, full production queues; then the interface scales 100/125/150%, three restarts and the menu. Frame times, 1% lows, stalls, selection response, portrait decoding and memory. Full screen (Esc leaves). About 4 minutes; leave the mouse still.</small><br><button data-a="hudbench">Start PC HUD benchmark</button>' + (DiagHud.running ? ' <button data-a="hudcancel">Cancel</button>' : '') + (DiagHud.text ? ' <button data-a="hudcopy">Copy results</button><br><small style="white-space:pre">' + DiagHud.text.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</small>' : DiagHud.note ? '<br><small>' + DiagHud.note + '</small>' : '') + '</p>'
         + '<p><b>Late battle (PC gameplay check)</b><br><small>The benchmark\'s battle at 19:10 (Hard 2 v 2, A Bridge Too Far, about 350 units), yours to play as the Rebels at 25% farther (z 1.60); the wheel goes out once more to 35% (z 1.48). Takes a minute or two to set up the first time.</small><br><button data-a="zoomplay">Play late battle</button></p>'
         + '<p><b>Compare builds</b><br><small>The same benchmark in each build listed with this one (the original drawing, Round 2, Round 3), one after another in the order A B C C B A, each from a fresh load, full screen. About 15 minutes; a Cancel button sits in the bottom right corner. Results upload with the diagnostics.</small><br><button data-a="zoomcmp">Compare builds</button>' + (DiagZoom.running ? ' <button data-a="zoomcancel">Cancel</button>' : '') + (DiagZoom.cmpText ? '<br><small style="white-space:pre">' + DiagZoom.cmpText + '</small>' : '') + '</p>';
       h += '<p><b>Stress test</b><br><small>AI against AI on Copper Bluffs (if this device has it, else the map named), units added every 45 s: 10, 20, 40, 60, 80, 100 a side. Leave it running about 5 minutes.</small><br><button data-a="stress">Start stress test</button></p>';
@@ -750,6 +751,9 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
       else if (k === 'stress') { box.hidden = true; DiagStress.start(); }
       else if (k === 'zoombench') { box.hidden = true; DiagZoom.start(); }
       else if (k === 'zoomplay') { box.hidden = true; DiagZoom.play(); }
+      else if (k === 'hudbench') { box.hidden = true; DiagHud.start().then(() => { box.hidden = false; draw(); }); }
+      else if (k === 'hudcancel') { DiagHud.cancel(); }
+      else if (k === 'hudcopy') { const t = DiagHud.text; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => say('Results copied: paste them to Claude')).catch(() => { const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'width:100%;height:240px;font:11px monospace'; box.append(ta); ta.select(); }); }
       else if (k === 'zoomcmp') { box.hidden = true; DiagZoom.compare(); }
       else if (k === 'zoomcancel') { DiagZoom.cancel(); }
       else if (k === 'glitch') {
@@ -1189,4 +1193,158 @@ const DiagZoom = (() => {
     })();
   }
   return Z;
+})();
+// PC HUD benchmark (Phase 2.9, 2026-12-19; private, the diagnostics build only): the release candidate's PC HUD (the 96 portraits,
+// Option C interface scale) measured on the owner's own computer, with a summary to copy. For each faction in turn (a fresh battle
+// each time: a faction change and a restart), a staged late battle (own base; some 160 units of the player's against 150 of the
+// enemy's, fighting), then 6 s windows: the fight with nothing selected, the camera moving all the time, rapid selection changes,
+// the largest mixed selection, every production queue full. Then the interface scales 100/125/150% (the fight and rapid selection),
+// three more restarts (load time, memory after each), and the menu (memory kept after leaving). Per window: average FPS, 1% low,
+// frame time p50/p95/p99, frames over 33 and 50 ms, stalls over 100 ms. Selection response: the sidebar's own script time in the
+// frame after a change, and the time from the change to the next frame. Portraits: time to decode a faction's set, memory held.
+// The JS heap where the browser gives it (Chrome, Edge). Software rendering (no GPU) is reported as such: not a real result.
+const DiagHud = (() => {
+  const WIN = 6, WARM = 1, FACS = ['allies', 'soviets', 'rebels'], FOE = { allies: 'soviets', soviets: 'rebels', rebels: 'allies' };
+  const H = { running: false, note: '', text: '', result: null, start, summary: null, cancel: () => { H.stop = true; }, battle: (f, s) => battle(f, s) };   // (battle: tests)
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)), raf = () => new Promise((r) => requestAnimationFrame(r));
+  const pct = (b, q) => (b.length ? b[Math.min(b.length - 1, Math.floor(q * b.length))] : 0), r1 = (v) => Math.round(v * 10) / 10;
+  const heap = () => (performance.memory ? r1(performance.memory.usedJSHeapSize / 1048576) : null);
+  // The heap's floor: its lowest over s seconds (the browser collects garbage when it likes, and cannot be made to here: the lowest
+  // reading is the nearest to what is really kept).
+  const floor = async (s) => { if (!performance.memory) return null; let m = Infinity; const t0 = performance.now(); while (performance.now() - t0 < s * 1000) { m = Math.min(m, performance.memory.usedJSHeapSize); await wait(100); } return r1(m / 1048576); };
+  function gpu() {
+    try { const c = document.createElement('canvas'), g = c.getContext('webgl'); const e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : g ? g.getParameter(g.RENDERER) : 'no WebGL'; } catch (_) { return 'unknown'; }
+  }
+  // Frames for s seconds (each a gap between animation frames); each(t) runs every frame (camera, selection).
+  async function frames(s, each) {
+    const gaps = []; let last = 0; const t0 = performance.now();
+    while (performance.now() - t0 < s * 1000) { const t = await raf(); if (last) gaps.push(t - last); last = t; if (each) each(t - t0); if (H.stop) break; }
+    const g = gaps.slice().sort((a, b) => a - b), avg = g.reduce((a, b) => a + b, 0) / (g.length || 1);
+    return { n: g.length, fps: r1(1000 / avg), low1: r1(1000 / (g.slice(Math.floor(g.length * 0.99)).reduce((a, b) => a + b, 0) / Math.max(1, g.length - Math.floor(g.length * 0.99)))),
+      p50: r1(pct(g, 0.5)), p95: r1(pct(g, 0.95)), p99: r1(pct(g, 0.99)), max: r1(g[g.length - 1] || 0), o33: g.filter((x) => x > 33.4).length, o50: g.filter((x) => x > 50).length, stalls: g.filter((x) => x > 100).length, heap: heap() };
+  }
+  // The battle on screen: the loading card (ui.js, shown after 120 ms when the art is not ready) has come and gone, or never came
+  // within 1.5 s.
+  async function loaded() { let seen = false; const t0 = performance.now();
+    for (let i = 0; i < 2400; i++) { const d = document.getElementById('deploying'), up = !!d && !d.hidden; if (up) seen = true; else if ((seen || performance.now() - t0 > 1500) && G && !G.paused) return; await wait(50); } }
+  // A fresh battle as fac (the player), staged late: base, armies fighting, the enemy's base known.
+  async function battle(fac, seed) {
+    const t0 = performance.now(), ps = window.__ps;
+    ps.startGame(seed, [{ faction: fac, ally: 0, ai: false }, { faction: FOE[fac], ally: 1, ai: true, diff: 'hard' }]);
+    const menu = document.getElementById('menu'); if (menu) menu.hidden = true;
+    const held = ps.portraits.held[fac] || [], tDec0 = performance.now();
+    const dec = Promise.all(held.map((im) => (im.decode ? im.decode().catch(() => {}) : null))).then(() => performance.now() - tDec0);
+    await loaded();
+    const tLoad = performance.now() - t0;
+    const team = G.teams[G.me], foe = G.teams.find((t) => t.id !== G.me);
+    team.credits = 60000; G.teams.forEach((t) => (t.isAI = t.id !== G.me)); team.auto = false;
+    let cy = buildingsOf(G.me).find((e) => e.type === 'cy');
+    if (!cy) { const m = G.entities.find((e) => e.team === G.me && e.alive && e.def && e.def.deploys === 'cy'); if (m) { m.alive = false; cy = addBuilding('cy', team, Math.floor(m.x / CELL) - 1, Math.floor(m.y / CELL) - 1); cy.buildT = 1; } }
+    for (const t of ['power', 'power', 'power', 'power', 'barracks', 'refinery', 'factory', 'dome', 'helipad', 'airfield', 'tech', 'ops', 'depot', 'route']) {
+      if (!BUILD_DEFS[t] || ((BUILD_DEFS[t].factions || []).length && !BUILD_DEFS[t].factions.includes(team.faction))) continue;
+      const at = ps.aiFindSpot(team, t); if (!at) continue; const e = addBuilding(t, team, at.cx, at.cy); if (e) e.buildT = 1;
+    }
+    const kinds = (tm, cls) => Object.keys(UNIT_DEFS).filter((k) => (UNIT_DEFS[k].factions || []).includes(tm.faction) && !UNIT_DEFS[k].naval && UNIT_DEFS[k].cls === cls && !UNIT_DEFS[k].harvester && !UNIT_DEFS[k].deploys && UNIT_DEFS[k].weapon && !UNIT_DEFS[k].scripted);
+    const army = (tm, n, x0, y0) => { const ty = kinds(tm, 'inf').slice(0, 6).concat(kinds(tm, 'veh').slice(0, 6)), out = [];
+      for (let i = 0; i < n; i++) { let c = cellOfPos(x0 + (i % 16) * 22, y0 + Math.floor(i / 16) * 22); if (!freeCell(c) && typeof nearestFreeCell === 'function') c = nearestFreeCell(c, 10); if (c < 0) continue;
+        const u = addUnit(ty[i % ty.length], tm, (cellX(c) + 0.5) * CELL, (cellY(c) + 0.5) * CELL); u.rank = i % 7 === 0 ? 2 : i % 5 === 0 ? 1 : 0; out.push(u); } return out; };
+    const mx = (cy.x + WORLD / 2) / 2, my = (cy.y + WORLD / 2) / 2, ang = Math.atan2(WORLD / 2 - cy.y, WORLD / 2 - cy.x);
+    const mine = army(team, 160, mx - 170, my - 80), theirs = army(foe, 150, mx + Math.cos(ang) * 420 - 170, my + Math.sin(ang) * 420 - 80);
+    if (typeof commandAttackMove === 'function') { commandAttackMove(theirs, mx, my); commandAttackMove(mine.slice(0, 80), mx + Math.cos(ang) * 300, my + Math.sin(ang) * 300); }
+    for (const f of G.fog) if (f && f.fill) f.fill(1); G.shroudDirty = true;
+    ps.centerOn(mx + Math.cos(ang) * 150, my + Math.sin(ang) * 150);
+    const decMs = await Promise.race([dec, wait(15000).then(() => null)]);
+    return { tLoad: Math.round(tLoad), decMs: decMs == null ? null : Math.round(decMs), mine, team, at: { x: mx + Math.cos(ang) * 150, y: my + Math.sin(ang) * 150 } };
+  }
+  // Selection changes: each one, the sidebar's script time over the next two frames and the time until the second (the change shown).
+  async function rapid(list, n) {
+    const hc = window.__ps.hudCost, hud = [], resp = [];
+    for (let i = 0; i < n && !H.stop; i++) {
+      const k = 1 + ((i * 37) % Math.min(list.length, 40)), pick = list.filter((u, j) => u.alive && (j + i) % 3 && j < k * 3).slice(0, k);
+      const ms0 = hc.ms, t0 = performance.now(); G.selection = pick.length ? pick : [list[i % list.length]];
+      await raf(); await raf(); resp.push(performance.now() - t0); hud.push(hc.ms - ms0);   // (two frames: the sidebar is redrawn on the first or, when it skipped that one, the next)
+      await wait(60);
+    }
+    const s = (a) => a.slice().sort((x, y) => x - y);
+    return { n: resp.length, sidebarP50: r1(pct(s(hud), 0.5)), sidebarP95: r1(pct(s(hud), 0.95)), nextFrameP50: r1(pct(s(resp), 0.5)), nextFrameP95: r1(pct(s(resp), 0.95)) };
+  }
+  function fillQueues(team) {
+    const ps = window.__ps;
+    for (const t of ps.stripTypes(team, 'R').filter((k) => UNIT_DEFS[k])) for (let i = 0; i < 5; i++) ps.startProduction(team, t);
+    for (const t of ps.stripTypes(team, 'L').filter((k) => BUILD_DEFS[k])) { ps.startProduction(team, t); break; }
+  }
+  async function scenes(B, label, out) {
+    const ps = window.__ps, at = B.at, z0 = ps.cam.z;
+    const look = () => { ps.cam.z = z0; ps.centerOn(at.x, at.y); };
+    look(); G.selection = []; ps.setTab('build'); await wait(WARM * 1000);
+    out.push(Object.assign({ scene: label + ' fight' }, await frames(WIN)));
+    out.push(Object.assign({ scene: label + ' camera moving' }, await frames(WIN, (t) => { const a = t / 1000 * 0.9; ps.centerOn(at.x + Math.cos(a) * 520, at.y + Math.sin(a) * 340); })));
+    look(); await wait(WARM * 1000);
+    let sel = null;
+    const fr = frames(WIN); sel = await rapid(B.mine, 40); const rf = await fr;
+    out.push(Object.assign({ scene: label + ' rapid selection', sel }, rf));
+    G.selection = B.mine.filter((u) => u.alive); await wait(WARM * 1000);
+    out.push(Object.assign({ scene: label + ` max mixed selection (${G.selection.length})` }, await frames(WIN)));
+    fillQueues(B.team); ps.setTab('vehicles'); await wait(WARM * 1000);
+    out.push(Object.assign({ scene: label + ' full queues' }, await frames(WIN)));
+    G.selection = []; ps.setTab('build');
+  }
+  function format(R) {
+    const L = [];
+    L.push(`Red Horizon PC HUD benchmark  ${R.version}  ${R.when}`);
+    L.push(`Screen ${R.screen}  window ${R.window}  devicePixelRatio ${R.dpr}  ${R.full ? 'full screen' : 'not full screen'}  scale setting ${R.scaleSetting}`);
+    L.push(`GPU: ${R.gpu}${R.software ? '   ** SOFTWARE RENDERING: these numbers are not real hardware performance **' : ''}`);
+    L.push(`Browser: ${R.ua}`);
+    L.push('');
+    L.push('scene                                         fps   1%low  p50   p95   p99   >33ms >50ms stalls>100ms  heapMB');
+    for (const w of R.windows) L.push(`${w.scene.padEnd(44)} ${String(w.fps).padStart(5)} ${String(w.low1).padStart(6)} ${String(w.p50).padStart(5)} ${String(w.p95).padStart(5)} ${String(w.p99).padStart(5)} ${String(w.o33).padStart(5)} ${String(w.o50).padStart(5)} ${String(w.stalls).padStart(6)}       ${w.heap == null ? '-' : w.heap}`
+      + (w.sel ? `\n${''.padEnd(46)}selection: sidebar script ${w.sel.sidebarP50}/${w.sel.sidebarP95} ms (p50/p95), change shown after ${w.sel.nextFrameP50}/${w.sel.nextFrameP95} ms` : ''));
+    L.push('');
+    for (const f of R.factions) L.push(`${f.fac.padEnd(8)} battle ready in ${f.tLoad} ms; its ${f.pics} portraits decoded in ${f.decMs == null ? '?' : f.decMs} ms; portraits held ${f.portraitMB} MB; heap ${f.heap == null ? '-' : f.heap} MB`);
+    L.push(`restarts (load time / lowest heap over 5 s / portraits held): ${R.restarts.map((r) => `${r.tLoad} ms / heap ${r.heap == null ? '-' : r.heap} MB / portraits ${r.portraitMB} MB`).join(';  ')}`);
+    L.push(`after leaving to the menu: lowest heap over 8 s ${R.menu.heap == null ? '-' : R.menu.heap} MB, portraits held ${R.menu.portraitMB} MB (${R.menu.warm.join(', ') || 'none'})`);
+    L.push(`errors during the run: ${R.errors}`);
+    return L.join('\n');
+  }
+  async function start() {
+    if (H.running) return;
+    H.running = true; H.stop = false; H.note = 'PC HUD benchmark: starting';
+    const ps = window.__ps; let errors = 0; const onErr = () => errors++;
+    window.addEventListener('error', onErr);
+    try {
+      try { const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) { await el.requestFullscreen().catch(() => {}); await wait(1200); } } catch (_) {}
+      const scale0 = ps.hudScale, g = gpu();
+      const R = { version: typeof VERSION !== 'undefined' ? VERSION : '?', when: new Date().toISOString().slice(0, 16).replace('T', ' '), screen: `${screen.width}x${screen.height}`, window: `${innerWidth}x${innerHeight}`, dpr: devicePixelRatio || 1,
+        full: !!document.fullscreenElement, scaleSetting: scale0, gpu: g, software: /swiftshader|llvmpipe|software|basic render/i.test(g), ua: navigator.userAgent, windows: [], factions: [], restarts: [], menu: null };
+      for (let i = 0; i < FACS.length && !H.stop; i++) {
+        const fac = FACS[i]; H.note = `PC HUD benchmark: ${fac} (${i + 1} of 3)`;
+        const B = await battle(fac, 20261219 + i);
+        R.factions.push({ fac, tLoad: B.tLoad, decMs: B.decMs, pics: (ps.portraits.held[fac] || []).length, portraitMB: r1(ps.portraits.decoded / 1048576), heap: heap() });
+        await scenes(B, fac, R.windows);
+      }
+      for (const s of ['100', '125', '150']) {
+        if (H.stop) break;
+        H.note = `PC HUD benchmark: interface scale ${s}%`; ps.setHudScale(s); await wait(1500);
+        const B = { at: { x: ps.cam.x, y: ps.cam.y }, mine: unitsOf(G.me) };
+        const fr = frames(WIN); const sel = await rapid(B.mine, 40); const f = await fr;
+        R.windows.push(Object.assign({ scene: `scale ${s}% (sidebar ${Math.round(document.getElementById('sidebar') ? document.getElementById('sidebar').getBoundingClientRect().width : 0)} px) selection`, sel }, f));
+      }
+      ps.setHudScale(scale0);
+      for (let i = 0; i < 3 && !H.stop; i++) {
+        H.note = `PC HUD benchmark: restart ${i + 1} of 3`;
+        const t0 = performance.now(); ps.startGame(424242 + i, [{ faction: 'allies', ally: 0, ai: false }, { faction: 'soviets', ally: 1, ai: true, diff: 'hard' }]);
+        await loaded(); const tl = Math.round(performance.now() - t0);
+        R.restarts.push({ tLoad: tl, heap: await floor(5), portraitMB: r1(ps.portraits.decoded / 1048576) });
+      }
+      H.note = 'PC HUD benchmark: back to the menu';
+      ps.startGame(); { const m = document.getElementById('menu'); if (m) m.hidden = false; } await wait(1000);   // (as the Quit button: a backdrop battle behind the menu)
+      R.menu = { heap: await floor(8), portraitMB: r1(ps.portraits.decoded / 1048576), warm: [...ps.portraits.warm] };
+      R.errors = errors;
+      H.result = R; H.text = format(R); H.note = 'PC HUD benchmark done: DIAG > Copy results';
+      DIAG.event && DIAG.event('pc-hud-bench', R); DIAG.flush && DIAG.flush();
+      return R;
+    } catch (e) { H.note = 'PC HUD benchmark stopped: ' + (e && e.message); DIAG.err && DIAG.err('pc-hud-bench', e); return null; }
+    finally { window.removeEventListener('error', onErr); H.running = false; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (_) {} }
+  }
+  return H;
 })();

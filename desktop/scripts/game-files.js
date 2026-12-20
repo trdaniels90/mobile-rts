@@ -8,7 +8,7 @@ const path = require('path');
 const root = path.join(__dirname, '..', '..');
 const FILES = ['index.html', 'style.css', 'manifest.webmanifest'];
 const DIRS = ['src', 'music', 'maps', 'icons', 'images', 'pics', 'sprites', 'sprites-hd', 'sprites-rm', 'normals', 'normals-hd', 'normals-rm',
-  'grounds', 'grounds-hd', 'cliffs', 'cliffs-hd', 'textures', 'tpack'];
+  'grounds', 'grounds-hd', 'cliffs', 'cliffs-hd', 'textures', 'tpack', 'portraits'];   // (portraits: the PC HUD's, Phase 2.9)
 
 function copyGame(out) {
   fs.rmSync(out, { recursive: true, force: true });
