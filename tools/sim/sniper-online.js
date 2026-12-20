@@ -23,7 +23,9 @@ const { chromium } = require('playwright');
     const p = await (await b.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
     p.errs = []; p.on('pageerror', (e) => p.errs.push(tag + ': ' + e.message));
     await p.route(/^(https?|wss?):/, (r) => (/^(https?|wss?):\/\/(127\.0\.0\.1|localhost):\d+/.test(r.request().url()) ? r.continue() : r.abort()));   // (only the local server)
-    await p.goto('file://' + root + '/index.html?server=' + encodeURIComponent('ws://127.0.0.1:' + PORT));
+    // (?gl=off: the 2D renderer. Under heavy shared CPU load the WebGL pages went silent over 30 s while loading the battle and the server
+    // dropped them, server.js SILENT_START; what is tested here is the server's rule, which no renderer touches.)
+    await p.goto('file://' + root + '/index.html?gl=off&server=' + encodeURIComponent('ws://127.0.0.1:' + PORT));
     await p.evaluate(() => { const s = document.getElementById('splash'); if (s) s.remove(); });
     await p.click('#onlineBtn');
     return p;
