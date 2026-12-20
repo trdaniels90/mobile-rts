@@ -134,7 +134,7 @@ if (on('tuning')) {
   // between them) whose first shots are staggered over one reload (rof 1.5 s), so rockets come in all the time: far more come within
   // the Sentinel's intercept.r than one try every `cd` s can answer, so the reload is the limit. (Unstaggered, 15 soldiers placed
   // together fire in volleys every 1.5 s, and a 3 s and a 2.2 s reload both come round on every second volley: the same tries. That
-  // case is measured too, as 'volley' rows, not asserted: it is how the cooldown meets synchronised fire.) The same seed unresearched, researched, and researched with the chance held at the unresearched one (only `cd` changes),
+  // case is measured too, as 'volley' rows, and since Phase 2.12 asserted as known behaviour: it is how the cooldown meets synchronised fire.) The same seed unresearched, researched, and researched with the chance held at the unresearched one (only `cd` changes),
   // 120 s each. escortStep is wrapped (counting only, the original decides) to count the rockets the Sentinel could have shot at:
   // within intercept.r of it, aimed at a unit of its side not under its post-save `lock`, and how many of those found it reloading.
   const T = 120;
@@ -172,7 +172,7 @@ if (on('tuning')) {
   };
   const seed = 680, base = fight('base', seed), up = fight('up', seed), cdo = fight('cdonly', seed);
   for (const r of [base, up, cdo]) M('tuning.row', r);
-  for (const mode of ['base', 'up']) M('tuning.volley', fight(mode, seed, false));
+  const vol = {}; for (const mode of ['base', 'up']) M('tuning.volley', vol[mode] = fight(mode, seed, false));
   const I = JSON.parse(run('JSON.stringify(UNIT_DEFS.sentinel.intercept)')), ratio = I.cd / I.up.cd;
   M('tuning.summary', { window: T, cd: I.cd, cdUp: I.up.cd, ratio: +ratio.toFixed(3), triesRatio: +(up.tries / base.tries).toFixed(3), cdOnlyTriesRatio: +(cdo.tries / base.tries).toFixed(3), hitsRatio: +(up.hits / base.hits).toFixed(3), cdOnlyHitsRatio: +(cdo.hits / base.hits).toFixed(3) });
   // Pressure: the reload is the limit (most rockets in reach find the Sentinel reloading, and it tries nearly as often as its cd allows).
@@ -186,6 +186,14 @@ if (on('tuning')) {
   ok(Math.abs(cdo.tries / base.tries - ratio) / ratio < 0.08, `reload alone (chance held at ${I.chance}): ${base.tries} -> ${cdo.tries} tries (x${(cdo.tries / base.tries).toFixed(2)})`);
   ok(cdo.hits > base.hits && up.hits > cdo.hits, `interceptions: ${base.hits} unresearched, ${cdo.hits} with the shorter reload alone, ${up.hits} researched (reload and chance ${I.chance} -> ${I.up.chance})`);
   ok(up.dmg < base.dmg, `damage that got through: ${base.dmg} -> ${up.dmg}`);
+  // Phase 2.12: the synchronised-volley case asserted as known behaviour (owner informed in Phase 2.11, no change): 15 identical
+  // Rocket Soldiers firing together send a volley every rof (1.5 s); a 3 s and a 2.2 s reload both come round on every second volley,
+  // so the research gives the SAME number of tries (T / 3 = 40), and its only effect there is the higher hit chance.
+  const vb = vol.base, vu = vol.up, rof = run('UNIT_DEFS.rocket.weapon.rof'), volleyTries = Math.floor(T / (Math.ceil(I.up.cd / rof) * rof));
+  ok(vb.tries === vu.tries && Math.abs(vb.tries - Math.floor(T / I.cd)) <= 1 && Math.abs(vu.tries - volleyTries) <= 1,
+    `synchronised volleys (known behaviour): the same tries with and without Interceptor Tuning (${vb.tries} -> ${vu.tries}; volleys every ${rof} s, both reloads take every second one: ${volleyTries} in ${T} s)`);
+  ok(vu.hits > vb.hits && vu.passedUntried > 2 * vu.tries && vb.passedUntried > 2 * vb.tries, `synchronised volleys: the research adds hit chance only: interceptions ${vb.hits} -> ${vu.hits} (chance ${I.chance} -> ${I.up.chance}); under pressure (${vb.passedUntried} / ${vu.passedUntried} rockets passed while reloading)`);
+  ok(up.tries > base.tries && vu.tries === vb.tries, `staggered fire: more tries with the research (${base.tries} -> ${up.tries}); synchronised: equal (${vb.tries} = ${vu.tries})`);
 }
 
 // --- 3. Incendiary Feed -------------------------------------------------------------------------------------------------------

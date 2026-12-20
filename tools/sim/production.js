@@ -10,19 +10,19 @@ const { chromium, devices } = require('playwright');
 // and air on the default map; ships in a second battle on Twin Lakes, with a Naval Yard or Submarine Pen in its open water), or be in
 // EXCLUDED below with its reason, and that reason is checked too (a unit no faction can train must have factions [] in the data; a
 // scenario-only one must really be outside a normal battle's tree). Any other unit, a new one included, is an issue.
-// Deliberately excluded, and why (also in the run's notes):
+// Deliberately excluded, and why, and which test covers each the way it does enter a battle (Phase 2.12; also in the run's notes):
 const EXCLUDED = {
-  pilot: 'not trainable by anyone (factions []): bails out of a downed aircraft (data.js)',
-  technician: 'not trainable by anyone (factions []): comes out of a structure sold or destroyed (world.js escapeSurvivors)',
-  chinook: 'not trainable by anyone while transport helicopters are on hold (owner 2026-11-17; data.js TRANSPORTS false, setTransports)',
-  halo: 'not trainable by anyone while transport helicopters are on hold (owner 2026-11-17; data.js TRANSPORTS false, setTransports)',
-  spyplane: 'not trainable by anyone (factions []): support aircraft called in by a power (POWERS), flies a set route',
-  transport: 'not trainable by anyone (factions []): support aircraft called in by a power (POWERS), flies a set route',
-  a10: 'not trainable by anyone (factions []): close air support plane called in by a power (POWERS.cas)',
-  su25: 'not trainable by anyone (factions []): close air support plane called in by a power (POWERS.cas)',
-  bomber: 'not trainable by anyone (factions []): support aircraft called in by a power (POWERS)',
-  scrapjawR: 'not a unit of its own (factions []): the def a Rebel Scrapjaw takes once the Auto Rocket Rack is researched (world.js rackDef); the Scrapjaw is produced',
-  salvager: 'scenario-only: its General Rank choice (Vehicle Seizure, seize) is in the Rebel tree only in the wrecks test scenario (rank.js GEN_SCENARIO); not trainable in a normal battle',
+  pilot: 'not trainable by anyone (factions []): bails out of a downed aircraft (data.js); tested by production-exclusions.js part 2 (heli and jet shot down: pilot lands, recovered); no other test',
+  technician: 'not trainable by anyone (factions []): comes out of a structure sold or destroyed (world.js escapeSurvivors); tested by production-exclusions.js part 3 (structures sold, Allies and Rebels); tunnel-online2.js and server-rebels.js (tunnel survivors)',
+  chinook: 'not trainable by anyone while transport helicopters are on hold (owner 2026-11-17; data.js TRANSPORTS false, setTransports); tested by production-exclusions.js parts 1 and 6 (on hold; setTransports(true) trains it); transport.js, ai-lift.js (behaviour)',
+  halo: 'not trainable by anyone while transport helicopters are on hold (owner 2026-11-17; data.js TRANSPORTS false, setTransports); tested by production-exclusions.js parts 1 and 6 (on hold; setTransports(true) trains it); transport.js (behaviour)',
+  spyplane: 'not trainable by anyone (factions []): support aircraft called in by a power (POWERS), flies a set route; tested by production-exclusions.js part 4 (the spy power sends it); generals.js (powers)',
+  transport: 'not trainable by anyone (factions []): support aircraft called in by a power (POWERS), flies a set route; tested by production-exclusions.js part 4 (the para power sends it); drop-test.js, generals.js, pc-powers.js',
+  a10: 'not trainable by anyone (factions []): close air support plane called in by a power (POWERS.cas); tested by production-exclusions.js part 4 (Allied cas power); cas.js, cas-careful.js, cas-ring.js',
+  su25: 'not trainable by anyone (factions []): close air support plane called in by a power (POWERS.cas); tested by production-exclusions.js part 4 (Soviet cas power); cas.js',
+  bomber: 'not trainable by anyone (factions []): support aircraft called in by a power (POWERS); tested by production-exclusions.js part 4 (bomb power: Heavy Bombing Run / Carpet Bombing); generals.js, generals-timing.js',
+  scrapjawR: 'not a unit of its own (factions []): the def a Rebel Scrapjaw takes once the Auto Rocket Rack is researched (world.js rackDef); the Scrapjaw is produced; tested by production-exclusions.js part 5 (a Scrapjaw trained after the rack has the scrapjawR def); research13.js, smart-attack.js, research12.js (saves)',
+  salvager: 'scenario-only: its General Rank choice (Vehicle Seizure, seize) is in the Rebel tree only in the wrecks test scenario (rank.js GEN_SCENARIO); not trainable in a normal battle; tested by production-exclusions.js part 1 (not in the normal tree, not trainable); generals.js (wrecks scenario: bought, seizes a hulk)',
 };
 const SCENARIO_ONLY = ['salvager'];
 const all = process.argv[3] ? [process.argv[3]] : ['allies', 'soviets', 'rebels'];
