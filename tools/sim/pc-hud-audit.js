@@ -80,7 +80,7 @@ const T = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'applicatio
     // (Phase 2.12: on a 1080p or 1440p window the factor now also stops where three complete rows of cards would no longer fit,
     // ui.js SB_TALL, 1.2 there; so the reload check is made on a 4K window, where 150% and 125% are both had in full, and the
     // resize sequence is checked against the two limits: expK mirrors ui.js hudScaleK.)
-    const expK = (k, w, h) => { const sbw = Math.min(420, Math.max(262, 0.28 * h)), hu = Math.min(1.4, Math.max(0.86, 0.000926 * h)), rel = Math.max(sbw / (0.28 * h), hu / (0.000926 * h)); return Math.max(1, Math.min(k, 0.22 * w / sbw, rel <= 1.2 ? 1.2 / rel : Infinity)); };
+    const expK = (k, w, h) => { const sbw = Math.min(420, Math.max(262, 0.28 * h)), hu = Math.min(1.4, Math.max(0.86, 0.000926 * h)), rel = Math.max(sbw / (0.28 * h), hu / (0.000926 * h)); return Math.max(1, Math.min(k, 0.22 * w / sbw, 1.2 / rel)); };
     const { p, ctx } = await page({ scale: '150', w: 3840, h: 2160 });
     const s1 = await state(p);
     await p.evaluate(() => { localStorage.setItem('rh-hud-scale', '125'); }); await p.reload(); await p.waitForFunction(() => window.__ps && __ps.startGame, null, { timeout: 60000 });

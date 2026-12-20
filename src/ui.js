@@ -4385,7 +4385,8 @@ function draw() {
   // 1920x1080, three rows on every tab of every faction up to 1.2 (1.225 leaves two on Vehicles). SB_TALL is that size relative to the
   // HUD's own base size; where --hu and --sbw sit on their caps (a tall window: 4K at 100% display scaling) the HUD is smaller than its
   // base, so more of the factor fits; where they sit on their floors (720 CSS pixels: 1080p at Windows 150%) it is larger than SB_TALL
-  // already at 100%, three rows cannot be had at any factor, and this limit is left out (the owner accepts two rows there). Nothing
+  // already at 100%, so 125% and 150% stay at 100% there (above it, 1.075, the Vehicles tab kept one complete row and the command
+  // strip's +N type tile lay under ATTACK; at 100% two rows, the owner's allowance for that screen, and every command clear). Nothing
   // changes where the HUD already fits (4K) or at 100%.
   const SB_MAX = 0.22;
   const SB_TALL = 1.2;
@@ -4399,7 +4400,7 @@ function draw() {
     const sbw = Math.min(420, Math.max(262, 0.28 * innerHeight));   // (the sidebar at 100%: style.css --sbw before --hk)
     const hu = Math.min(1.4, Math.max(0.86, 0.000926 * innerHeight));   // (the HUD unit at 100%: style.css --hu before --hk)
     const rel = Math.max(sbw / (0.28 * innerHeight), hu / (0.000926 * innerHeight));   // (the HUD's size against the window's height, 1 between the clamps)
-    return Math.max(1, Math.min(k, SB_MAX * innerWidth / sbw, rel <= SB_TALL ? SB_TALL / rel : Infinity));   // (a window too short for three rows even at 100%: the limit cannot help there, and is not applied)
+    return Math.max(1, Math.min(k, SB_MAX * innerWidth / sbw, SB_TALL / rel));
   }
   function hudScaleApply() {
     if (!HUD4) return;
