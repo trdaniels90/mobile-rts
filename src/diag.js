@@ -1378,7 +1378,7 @@ const DiagHud = (() => {
 const DiagHudX = (() => {
   const KEY = 'rh-hudx', LAST = 'rh-hudx-last', QT = /[?&]diagquick=1\b/.test(location.search);
   const SCENE = QT ? 2 : 30, WARMS = QT ? 0.3 : 2, FACS = ['allies', 'soviets', 'rebels'], SEED = 20261220;
-  const X = { running: false, note: '', text: '', result: null, start, cancel, download, copy, clickTest, quickTest: QT, minutes: QT ? 3 : 26 };
+  const X = { running: false, note: '', text: '', result: null, start, cancel, download, copy, clickTest, quickTest: QT, minutes: QT ? 3 : 27 };
   const L = () => DiagHud.lib, wait = (ms) => new Promise((r) => setTimeout(r, ms)), raf = () => new Promise((r) => requestAnimationFrame(r));
   const r1 = (v) => Math.round(v * 10) / 10, MB = (b) => (b == null ? null : r1(b / 1048576));
   const sortN = (a) => a.slice().sort((x, y) => x - y), pct = (b, q) => (b.length ? b[Math.min(b.length - 1, Math.floor(q * b.length))] : null);
@@ -1532,7 +1532,7 @@ const DiagHudX = (() => {
     const E = await env();
     try { if (window.caches) for (const k of await caches.keys()) await caches.delete(k); } catch (_) {}
     plan = { active: true, v: 1, i: 0, nonce: Math.random().toString(36).slice(2, 10), search: location.search, env: E, startHud: hudNow(), t0: Date.now(),
-      steps: [{ k: 'cold', hud: 'r4', cold: true }, { k: 'run', hud: 'r4' }, { k: 'run', hud: 'r3' }, { k: 'done' }], loads: {}, huds: {}, errors: {} };
+      steps: [{ k: 'cold', hud: 'r4', cold: true }, { k: 'prime', hud: 'r4' }, { k: 'run', hud: 'r4' }, { k: 'run', hud: 'r3' }, { k: 'done' }], loads: {}, huds: {}, errors: {} };
     go();
   }
   function cancel() { DiagHud.stop = true; if (plan) { plan.active = false; plan.cancelled = true; save(); } X.note = 'Extended benchmark cancelled'; try { sessionStorage.removeItem(KEY); } catch (_) {} }
@@ -1558,10 +1558,19 @@ const DiagHudX = (() => {
           save(); await sceneSet(st.hud, out);
         }
       }
+      // (Phase 2.11) The warm-up: the cold load fetched every asset under a unique address, so the normal addresses were not in
+      // the HTTP cache yet and the first "warm" load fetched the battle's pictures from the network (seen in the package test:
+      // 54 network requests cold, 55 "warm"). This step loads the same first battle under the normal addresses, unmeasured, so
+      // the warm loads that follow are warm.
+      if (st.k === 'prime') {
+        await wait(QT ? 300 : 1500);
+        X.note = 'Extended benchmark: warming the HTTP cache (not measured)';
+        await L().battle('allies', SEED, { mine: 200, theirs: 200, air: 16 });
+      }
       if (st.k === 'done') {
         ET.on = false;
         const R = { kind: 'pc-hud-bench-extended', v: 1, quickTest: QT, env: plan.env, startHud: plan.startHud, endHud: hudNow(), loads: plan.loads, huds: plan.huds, errors: plan.errors, latency: plan.latency || null,
-          minutes: r1((Date.now() - plan.t0) / 60000), order: 'cold (HUD 4), then HUD 4, then HUD 3' };
+          minutes: r1((Date.now() - plan.t0) / 60000), order: 'cold (HUD 4), an unmeasured warm-up, then HUD 4, then HUD 3' };
         plan.active = false; save(); try { sessionStorage.removeItem(KEY); } catch (_) {}
         X.result = R; X.text = format(R); try { localStorage.setItem(LAST, JSON.stringify(R)); } catch (_) {}
         X.note = 'Extended benchmark done: DIAG > Copy / Download';

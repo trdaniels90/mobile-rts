@@ -24,7 +24,7 @@ Keep the browser zoom at 100% (Ctrl+0).
 RUNNING THE BENCHMARKS
 - Click the red DIAG button (top right corner).
 - Quick: "Start PC HUD benchmark", about 4 minutes.
-- Extended: "Start extended benchmark", about 26 minutes. It measures the PC, then reloads the page by itself a few times
+- Extended: "Start extended benchmark", about 27 minutes. It measures the PC, then reloads the page by itself a few times
   (a cold load, then the same battles with HUD 4 and with HUD 3). Do not touch the mouse or keys while it runs
   ("Cancel benchmark" sits in the bottom right corner if you must stop it). The results open on screen at the end.
 - Click test (20 s, optional): "Click test" starts a battle; click and drag-select units for 20 seconds. This is the only
