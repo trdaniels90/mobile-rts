@@ -131,7 +131,12 @@ every later diag.js change.
 
 ## Interrupted deployment (what each side sees, and recovery)
 
-- **Server replaced mid-battle** (any deploy: Fly stops the one machine): SWAP_RESULT
+- **Server replaced mid-battle** (any deploy: Fly stops the one machine; observed with two 2026.12.18 clients in a server battle when
+  the 2026.12.20 server took the address): both pages showed **"Reconnecting to the game server…"** with the battle held, and within
+  5 s the battle **ended for both as a defeat by leaving** (`G.over.how` = 'left', "Online vs ... · you left"). The rejoin is
+  refused because the new server has no such room (`{"k":"err","why":"none"}`; for an old client also `"why":"version"`), and
+  net.js ends a battle on any refusal (rejoinServer). Same for a same-version redeploy: rooms live in memory only. **So: deploy when
+  `battles` is 0, or tell testers first.** (Whether a co-op battle the server autosaved can be continued after a deploy was not tested.)
 - **`main` pushed, server deploy failed or not done:** updated clients are refused ("different version", phone to phone); old clients
   keep the old server until they update, then are refused too. Recover: deploy the server from the **same commit**
   (`flyctl deploy --remote-only --depot=false --ha=false`); if the build itself fails, roll everything back (below) rather than
@@ -141,7 +146,11 @@ every later diag.js change.
   back (`flyctl deploy --image <previous image id>`), which matches the clients still on the old version, and try the release again.
 - **CI desktop build failed:** the Windows app stays on the old version and is refused by the new server (phone to phone works
   between app players of that version). Re-run the workflow; nothing else to undo.
-- **Server rolled back mid-way** (the rollback server replaces the candidate's during battles): ROLLBACK_RESULT
+- **Server rolled back mid-way** (observed: two 2026.12.20 clients in a server battle, the 2026.12.20.1 rollback server takes the
+  address): the same as above, "Reconnecting to the game server…" then within 6 s each battle ends as "you left". Afterwards
+  2026.12.20 clients read "The game server runs a different version of the game. Restart the game to update. ..." and hosting falls
+  back to a code ("The game server runs a different version of the game, so this game is phone to phone: ..."); 2026.12.20.1 clients
+  use the server. Clients pick up 2026.12.20.1 when Pages serves it and they restart.
 
 ## Rollback initiation
 
