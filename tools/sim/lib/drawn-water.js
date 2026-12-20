@@ -42,7 +42,7 @@ const BOUND_W = 0.85, BOUND_D = 0.15, MIN_W = 10, MIN_D = 50;
 
 // Runs in the page: takes the screenshot (base64 png), returns the original's scores and the new samples of every eligible cell.
 // (Self-contained: passed to page.evaluate.)
-async function sampleInPage([b64, patch]) {
+async function sampleInPage([b64, patch, shoreK, shorePatch]) {
   const im = new Image(); im.src = 'data:image/png;base64,' + b64; await im.decode();
   const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0);
   const px = x.getImageData(0, 0, c.width, c.height).data, f = __ps.fieldRect(), sc = c.width / innerWidth;
@@ -79,7 +79,34 @@ async function sampleInPage([b64, patch]) {
   const b = hit(allPts); st.remove();
   const covers = {};
   cells.forEach((q, i) => { let hud = false; for (let j = 0; j < 9; j++) if (!a[i * 9 + j] || !b[i * 9 + j]) { hud = true; const e = document.elementFromPoint(q.p[j][0], q.p[j][1]); const n = e ? e.tagName + (e.id ? '#' + e.id : '') : '-'; covers[n] = (covers[n] || 0) + 1; break; } q.hud = hud; delete q.p; });
-  return { W, D, cells, covers, field: f };
+  // SHORELINE (Phase 2.12): every cell on screen sampled on a shoreK x shoreK grid of points (a shorePatch px per-channel
+  // median at each), for shoreJudge. A point is left out when the HUD covers it (both probes, as above), when its cell is a
+  // tree, rock, bridge, building or crag cell, when something busy stands within 2 cells (as above), or when a tree, rock,
+  // building or crag stands 1-2 cells south of it (drawn standing up, it covers this cell on screen).
+  let shore = null;
+  if (shoreK) {
+    const sp = shorePatch >> 1, P = { u: [], v: [], r: [], g: [], b: [], x: [], y: [] };
+    const tall = (d) => G.terr[d] === 2 || G.terr[d] === 3 || G.bld[d] || (G.cliff && G.cliff[d]);
+    for (let cI = 0; cI < NCELLS; cI++) {
+      const t = G.terr[cI], X = cellX(cI), Y = cellY(cI);
+      if (t === 2 || t === 3 || t === 5 || G.bld[cI] || (G.cliff && G.cliff[cI]) || busy.has(cI)) continue;
+      let cover = false; for (let j = 1; j <= 2 && !cover; j++) for (let i = -1; i <= 1; i++) if (inMap(X + i, Y + j) && tall(idx(X + i, Y + j))) { cover = true; break; }
+      if (cover) continue;
+      for (let j = 0; j < shoreK; j++) for (let i = 0; i < shoreK; i++) {
+        const [sx, sy] = EditorHooks.w2s((X + (i + 0.5) / shoreK) * CELL, (Y + (j + 0.5) / shoreK) * CELL);
+        if (sx < f.x0 + 20 || sy < f.y0 + 20 || sx > f.x1 - 20 || sy > f.y1 - 20) continue;
+        const cx = Math.round(sx * sc), cy = Math.round(sy * sc), hs = Math.round(sp * sc), R = [], Gc = [], B = [];
+        for (let jj = -hs; jj <= hs; jj++) for (let ii = -hs; ii <= hs; ii++) { const o = ((cy + jj) * c.width + cx + ii) * 4; R.push(px[o]); Gc.push(px[o + 1]); B.push(px[o + 2]); }
+        const m = (a) => { a.sort((p, q) => p - q); return a[a.length >> 1]; };
+        P.u.push(X * shoreK + i); P.v.push(Y * shoreK + j); P.r.push(m(R)); P.g.push(m(Gc)); P.b.push(m(B)); P.x.push(sx); P.y.push(sy);
+      }
+    }
+    const pl = P.x.map((x, i) => [x, P.y[i]]), a2 = hit(pl), st2 = document.createElement('style'); st2.textContent = '*{pointer-events:auto!important}'; document.head.appendChild(st2);
+    const b2 = hit(pl); st2.remove();
+    const keep = pl.map((_, i) => a2[i] && b2[i]);
+    shore = { K: shoreK, u: P.u.filter((_, i) => keep[i]), v: P.v.filter((_, i) => keep[i]), rgb: P.r.flatMap((r, i) => (keep[i] ? [r, P.g[i], P.b[i]] : [])), hud: keep.filter((k) => !k).length };
+  }
+  return { W, D, cells, covers, field: f, shore };
 }
 
 const med = (a) => { const v = a.slice().sort((p, q) => p - q); return v.length ? v[v.length >> 1] : 0; };
@@ -106,4 +133,70 @@ function judge(cells) {
   return { nW: Wc.length, nD: Dc.length, hud: cells.length - use.length, dRel, wRel, sep, wr, lr, judged, fail, isWater };
 }
 
-module.exports = { OFFSETS, PATCH, HUE_LO, HUE_HI, CHROMA_MIN, REL_MIN, MIN_SEP, BOUND_W, BOUND_D, sampleInPage, original, judge, hsv, rel, med };
+// ---- Shoreline alignment (Phase 2.12) ----
+// The two checks above judge cells at least one cell from the shore (open water) or two (dry ground), so a ground drawn
+// one cell off the map hides inside those margins: a 1-cell shift of Lakeside's ground passed both (Phase 2.11 drill D4).
+// This one looks AT the shore. Every point of shoreK x shoreK per cell (sampleInPage, shore) within SHORE_BAND cells of
+// the map's shoreline (open water, terr 4, against land, terr 0-3; bridges, terr 5, are neither) is read as water or not
+// by the framing's own classifier (judge().isWater: hue, chroma, blueness against dry). The map's water (G.terr) is then
+// slid over what is drawn, in 1/shoreK-cell steps up to SHORE_R cells each way, and the shift whose water best matches the
+// drawn water (balanced accuracy: the mean of water-read-as-water and land-read-as-land over the band) is where the
+// ground is drawn. Pass: that shift is within SHORE_TOL (less than one cell) on each axis that the shoreline in view
+// constrains, and the match there is at least SHORE_BA_MIN (else the shore is not drawn where the map has it at all).
+// Too few points of either side, or no axis constrained (one straight shore constrains only its normal): SKIP.
+// A sand beach or foam drawn on one side of the line moves it uniformly inward or outward, which over a lake or a river
+// cancels out and along one straight shore is a fraction of a cell; a shifted ground moves every shore the same way.
+const SHORE_K = 6, SHORE_PATCH = 5, SHORE_R = 4, SHORE_BAND = 5, SHORE_TOL = 0.5, SHORE_MIN = 150, SHORE_AXIS = 0.01, SHORE_TIE = 0.002;
+const SHORE_BA_MIN = 0.80;   // (fixed from the unmodified tree before any drill: Phase 2.12 report)
+
+// terr: G.terr (array), M: MAP; returns per cell the Chebyshev distance to the nearest cell of the other side (water vs land), bridges ignored
+function shoreDist(terr, M) {
+  const N = M * M, side = (c) => (terr[c] === 4 ? 1 : terr[c] === 5 ? -1 : 0), d = new Int16Array(N).fill(32767), q = [];
+  for (let c = 0; c < N; c++) { const s = side(c); if (s < 0) continue; const x = c % M, y = (c / M) | 0; let b = false;
+    for (let j = -1; j <= 1 && !b; j++) for (let i = -1; i <= 1; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= M || Y >= M) continue; const s2 = side(Y * M + X); if (s2 >= 0 && s2 !== s) { b = true; break; } }
+    if (b) { d[c] = 0; q.push(c); } }
+  for (let k = 0; k < q.length; k++) { const c = q[k], x = c % M, y = (c / M) | 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= M || Y >= M) continue; const e = Y * M + X; if (d[e] > d[c] + 1) { d[e] = d[c] + 1; q.push(e); } } }
+  return d;
+}
+
+// pts: [{ K, u, v, rgb }] (one or more views' shore samples of one framing); isWater: that framing's classifier
+function shoreJudge(pts, terr, M, isWater, dist) {
+  dist = dist || shoreDist(terr, M);
+  const K = pts.length ? pts[0].K : SHORE_K, U = [], V = [], O = [];
+  for (const p of pts) for (let i = 0; i < p.u.length; i++) {
+    const c = ((p.v[i] / K) | 0) * M + ((p.u[i] / K) | 0); if (dist[c] > SHORE_BAND) continue;
+    U.push(p.u[i]); V.push(p.v[i]); O.push(isWater({ rgb: [p.rgb[3 * i], p.rgb[3 * i + 1], p.rgb[3 * i + 2]] }) ? 1 : 0);
+  }
+  const n = U.length, R = SHORE_R * K, side = 2 * R + 1, ba = new Float64Array(side * side).fill(NaN);
+  let nW0 = 0, nL0 = 0;
+  for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) {
+    let pw = 0, pwo = 0, pl = 0, plo = 0;
+    for (let i = 0; i < n; i++) {
+      const x = Math.floor((U[i] - a) / K), y = Math.floor((V[i] - b) / K);
+      if (x < 0 || y < 0 || x >= M || y >= M) continue;
+      const t = terr[y * M + x]; if (t === 5) continue;
+      if (t === 4) { pw++; pwo += O[i]; } else { pl++; plo += 1 - O[i]; }
+    }
+    if (a === 0 && b === 0) { nW0 = pw; nL0 = pl; }
+    if (pw >= SHORE_MIN && pl >= SHORE_MIN) ba[(b + R) * side + a + R] = (pwo / pw + plo / pl) / 2;
+  }
+  const at = (a, b) => (Math.abs(a) > R || Math.abs(b) > R ? NaN : ba[(b + R) * side + a + R]);
+  const base = { n, nW: nW0, nL: nL0, K };
+  if (nW0 < SHORE_MIN || nL0 < SHORE_MIN) return Object.assign(base, { verdict: 'SKIP', why: `too little shoreline in view (${nW0} water and ${nL0} land points by the map, ${SHORE_MIN} of each needed)` });
+  let mx = -1; for (const v of ba) if (v > mx) mx = v;
+  let best = null, bd = Infinity;
+  for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) { const v = at(a, b); if (!(v >= mx - SHORE_TIE)) continue; const d = Math.hypot(a, b); if (d < bd) { bd = d; best = [a, b]; } }
+  const [a0, b0] = best, v0 = at(a0, b0);
+  const drop = (da, db) => { const p = at(a0 + da, b0 + db), m = at(a0 - da, b0 - db); const ds = [p, m].filter((x) => !isNaN(x)).map((x) => v0 - x); return ds.length ? Math.min(...ds) : 0; };
+  const dx = drop(K, 0), dy = drop(0, K), cx = dx >= SHORE_AXIS, cy = dy >= SHORE_AXIS;
+  const sx = a0 / K, sy = b0 / K, out = Object.assign(base, { sx, sy, ba: v0, ba0: at(0, 0), dropX: dx, dropY: dy, consX: cx, consY: cy });
+  if (!cx && !cy) return Object.assign(out, { verdict: 'SKIP', why: 'the shoreline in view constrains neither axis' });
+  const off = (cx && Math.abs(sx) > SHORE_TOL) || (cy && Math.abs(sy) > SHORE_TOL), poor = v0 < SHORE_BA_MIN;
+  return Object.assign(out, { verdict: off || poor ? 'FAIL' : 'PASS', why: [off ? `drawn ${sx.toFixed(2)},${sy.toFixed(2)} cells off the map (tolerance ${SHORE_TOL})` : '', poor ? `best match ${v0.toFixed(3)} below ${SHORE_BA_MIN}` : ''].filter(Boolean).join('; ') });
+}
+
+// Verdict words for a judged framing set: PASS, FAIL or SKIP (never a SKIP counted as a PASS)
+function verdictOf(list) { return list.some((v) => v === 'FAIL') ? 'FAIL' : list.some((v) => v === 'PASS') ? 'PASS' : 'SKIP'; }
+
+module.exports = { SHORE_K, SHORE_PATCH, SHORE_R, SHORE_BAND, SHORE_TOL, SHORE_MIN, SHORE_AXIS, SHORE_BA_MIN, shoreDist, shoreJudge, verdictOf, OFFSETS, PATCH, HUE_LO, HUE_HI, CHROMA_MIN, REL_MIN, MIN_SEP, BOUND_W, BOUND_D, MIN_W, MIN_D, sampleInPage, original, judge, hsv, rel, med };
