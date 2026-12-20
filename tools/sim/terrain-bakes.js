@@ -65,15 +65,26 @@ const fbSpec = process.env.TB_FALLBACK === undefined ? 'marsh:sd' : process.env.
   const modes = (process.env.TB_MODES || 'sd,hd').split(',');
   for (const id of maps) for (const hd of [false, true]) if (modes.includes(hd ? 'hd' : 'sd')) runs.push({ id, hd, fallback: false });
   if (!inject) for (const spec of fbSpec.split(',').filter(Boolean)) { const [id, m] = spec.split(':'); if (maps.includes(id)) runs.push({ id, hd: m === 'hd', fallback: true }); }
-  for (const { id, hd, fallback } of runs) {
+  // (a stalled page, a crashed renderer: that map and mode is a FAIL, "could not be measured", and the run goes on; never a
+  // pass and never a hang of the whole suite. Seen on a machine loaded far past its cores: Twin Lakes HD made no frame for 18 min)
+  const limit = (pr, ms, what) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error(what + ' took over ' + ms / 1000 + ' s')), ms))]);
+  for (const run of runs) {
+    let ctxR = null;
+    try { await measure(run, (c) => { ctxR = c; }); }
+    catch (e) { const tag = `${run.id} ${run.hd ? 'HD' : 'standard'}${run.fallback ? ' FALLBACK' : ''}`;
+      if (run.fallback) console.log(`  ${tag} could not be measured (not counted): ${e.message}`);
+      else { fail(`${tag} could not be measured: ${e.message}`); rows.push({ map: run.id, mode: run.hd ? 'HD' : 'SD', bake: 'FAIL', water: 'FAIL', shore: 'FAIL', pool: 'FAIL', views: {}, orig: '-', lr: '-', shoreTxt: 'not measured: ' + e.message }); for (const k of ['bake', 'water', 'shore']) tally[k].FAIL++; } }
+    if (ctxR) await limit(ctxR.close(), 60000, 'closing the page').catch(() => {});
+  }
+  async function measure({ id, hd, fallback }, keep) {
     const tag = `${id} ${hd ? 'HD' : 'standard'}`;
     console.log(fallback ? `${tag} FALLBACK (known limitation, not counted): the baked ground sheets fail to load (404), so the game paints the ground live` : tag);
-    const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } }); keep(ctx);
     await ctx.addInitScript((hd) => { localStorage.setItem('rh-hd', hd ? '1' : ''); let s = 7; Math.random = () => ((s = Math.imul(s, 1103515245) + 12345 >>> 0) / 4294967296); }, hd);
     await ctx.route(/fonts\.(googleapis|gstatic)|supabase\.co|fly\.dev/, (r) => r.abort());
     if (fallback) await ctx.route(new RegExp(`/grounds(-hd)?/${id}/\\d+\\.(webp|etc)`), (r) => r.fulfill({ status: 404, body: '' }));
     const p = await ctx.newPage(), errs = [], net = { ok: 0, bad: [] };
-    p.on('pageerror', (e) => errs.push(e.message));
+    p.on('pageerror', (e) => errs.push(e.message)); p.on('crash', () => console.log('    (the page crashed)'));
     p.on('response', (r) => { const u = new URL(r.url()).pathname; if (/^\/(grounds|grounds-hd|cliffs|cliffs-hd)\/[^/]+\/[^/]+$/.test(u)) { if (r.ok()) net.ok++; else net.bad.push(u + ' ' + r.status()); } });
     await p.goto(base);
     await p.waitForFunction(() => window.__ps && __ps.startGame, null, { timeout: 60000 });
@@ -133,9 +144,9 @@ const fbSpec = process.env.TB_FALLBACK === undefined ? 'marsh:sd' : process.env.
         await p.waitForTimeout(oi === 0 ? 3500 : 1500);
         // (and every ground tile on screen painted, not a stand-in: a loaded machine can be slower than the waits)
         await p.waitForFunction(() => !G.ground || !(G.ground.missing > 0), null, { timeout: 30000, polling: 100 }).catch(() => console.log('    (ground tiles still missing after 30 s)'));
-        const png = await p.screenshot();
+        const png = await p.screenshot({ timeout: 180000 });
         if (shots) fs.writeFileSync(path.join(shots, `${id}-${hd ? 'hd' : 'sd'}${fallback ? '-fallback' : ''}-${name}${oi ? `-o${ox}_${oy}` : ''}.png`), png);
-        const r = await p.evaluate(DW.sampleInPage, [png.toString('base64'), DW.PATCH, DW.SHORE_K, DW.SHORE_PATCH]);
+        const r = await limit(p.evaluate(DW.sampleInPage, [png.toString('base64'), DW.PATCH, DW.SHORE_K, DW.SHORE_PATCH]), 300000, `sampling ${name}`);
         if (oi === 0 && name !== 'water0') { W.push(...r.W); D.push(...r.D); }
         for (const q of r.cells) { q.view = name; byOff[oi].push(q); }
         r.shore.view = name; shoreBy[oi].push(r.shore);
@@ -229,7 +240,6 @@ const fbSpec = process.env.TB_FALLBACK === undefined ? 'marsh:sd' : process.env.
     if (errs.length) { if (fallback) console.log('  page errors (fallback): ' + errs.slice(0, 3).join(' | ')); else fail('page errors: ' + errs.slice(0, 3).join(' | ')); }
     if (fallback) fallbackRows.push(row);
     else { rows.push(row); for (const k of ['bake', 'water', 'shore']) if (row[k]) tally[k][row[k]]++; }
-    await ctx.close();
   }
   await b.close(); server.close();
   if (inject) console.log('INJECTED FAULT DRILL: ' + process.env.TB_INJECT + ' (not the game as shipped)');
