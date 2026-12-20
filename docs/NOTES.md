@@ -7289,6 +7289,42 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
   - **Tests:** generals.js reads the Tunnel Network's deleted `transit` list safely; it then reaches 99 ok, and a later check ("the
     route's own recharge is shared") fails and a further step throws: Tunnel Network tests out of date with world.js, not from this
     phase's changes (no simulation change here). Left for a separate fix.
+- **Phase 2.9 (2026-12-20; release candidate preparation, private, local, nothing released):**
+  - **Tunnel Network tests.** generals.js stopped at 99 checks after release 2026.12.12.5 (commit 727bd5eb turned the linked pair
+    of Route Posts into one shared network per side; design: "Tunnel Network" above). The design has no shared recharge, no
+    pair and no `transit` list: the tests were out of date, the simulation was not broken (rebel-expansion.js `tunnel` passed all
+    along). generals.js now checks the network (the power's militia take no place, Tunnel again at once is refused, a trip waits
+    out `ROUTE.travel` and comes out once, the Forward Exit is one more tunnel, a queue at a lost Forward Exit goes back underground
+    with none lost and comes out at another tunnel) and counts the Rebel rank-3 nodes from `GEN_TREE` (Hardened Fighters was added in
+    12.12.5): 136 passed, 0 failed. New `tools/sim/tunnel-network.js` (35 checks): entry, trip and exit; recharge; three Rebel sides
+    with a network each; destroyed entrances and destinations, units underground when the last tunnel falls; invalid destinations;
+    ownership and capture; save and load mid-trip against the same battle unsaved; determinism (two runs hash alike) and the snapshot
+    `rt` going only to the owner.
+  - **One fix (online only, cosmetic):** world.js `routeEnter` kept any entity id as the destination, so a modified client could
+    name an enemy tunnel and set its arrival cue. The destination is now kept only if it is another tunnel of the same side, and
+    netcore's contract checks it as a `tunnel` (was `int?`). Honest players never send it. rank.js: the unused `genRouteExit` removed.
+  - **First wheel over the production grid:** not a grid bug. The first wheel in the Phase 2.8 failures came while the loading card
+    (`#deploying`, full screen, shown while a battle's art loads) was still up and took the input. After the card: 36 fresh starts
+    (Allies, Soviets, Rebels; 1080p 150% x15 each faction mix, 1080p 100%, 1440p 125%, 4K 125%, and 6 Rebel starts on Build and
+    Vehicles), 26 with an overflowing grid: 0 failures, 0 battlefield zooms from the grid, the last card reachable, the arrows
+    working, the battlefield wheel still zooming. A scripted glide tried on the way was taken out: under load it lagged (4 failures
+    in 30) where the browser's own compositor scrolling does not. No game change kept.
+  - **PC HUD benchmark** (diag.js `DiagHud`; diagnostics build only, DIAG panel "Start PC HUD benchmark", about 4 minutes, then
+    "Copy results"): per faction a staged late battle (own base, ~160 units against ~150 fighting), 6 s windows of the fight, a moving
+    camera, rapid selection, the largest mixed selection and full queues; scale 100/125/150; three restarts; the menu. Reports FPS,
+    1% low, p50/p95/p99, frames over 33/50 ms, stalls over 100 ms, selection response, portrait decode time and memory, heap; names
+    software rendering. Headless (SwiftShader) runs at six screen and scale settings: 0 errors, the sidebar's script for a selection
+    p95 at most 22 ms, portraits held 23 (Rebels) to 40 MB (Soviets), one faction at a time; frame rates there (1-4 fps) are software
+    rendering and say nothing about real hardware. Memory: heap after a forced collection at the menu 91-101 MB after the whole run;
+    staged battles of one faction level off (40/50/57/48 MB), rotating factions grows with each faction's sprite caches and stops.
+  - **Release audit:** `tools/sim/pc-hud-audit.js` (19 checks: portraits for every buildable unit and structure per faction, cards
+    showing their own faction's portraits, scale kept over a reload, Auto by screen, Windows scaling and browser zoom, resize).
+    The Windows and Mac apps did not copy `portraits/` (desktop/scripts/game-files.js): fixed. The PC HUD (HUD4) is on only in the
+    diagnostics build or with `?hud=r4`: turning it on for players is an owner decision. The service worker does not precache
+    portraits (they load on first use). **Conflict:** `main` has release 2026.12.18 "Sniper by General Rank" (no training limit, Scout
+    Marksman removed), this branch keeps the five-Sniper limit (Phase 2.6); this branch is behind `main` and its own remote by those
+    commits, and they conflict (rank.js, save.js, data.js, ai.js, generals.js, sniper-flamer.js and others). The owner decides
+    before any merge. Checklist and rollback: `docs/release-checklist.md`.
 
 ## Wide view review (2026-12-17, not released; review open, computers with HD graphics, both modes)
 

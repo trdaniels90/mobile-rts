@@ -30,6 +30,16 @@ controlled A/B tests, without lowering quality blindly or changing gameplay. Not
    Map editor > Import, paste, save. Until then the stress test uses A Bridge Too Far, and says so on the HUD.
 6. Tell Claude roughly when each test happened. Every session is in the database already.
 
+## PC HUD benchmark (computers; 2026-12-20, Phase 2.9)
+
+On a computer, open the diagnostics build in Chrome or Edge, full screen (F11), with nothing else heavy running. Open DIAG
+(the button in the corner) and press **Start PC HUD benchmark**. It runs about 4 minutes on its own: for each faction a staged
+late battle (a base, about 160 of your units against 150 fighting), then the camera moving, rapid selection, the largest mixed
+selection and full queues, then interface scale 100/125/150%, three restarts and the menu. Do not touch the mouse or keys while
+it runs (Cancel stops it). Then press **Copy results** and paste the text where it is wanted. It names the GPU: a line saying
+SOFTWARE RENDERING means the numbers are not real hardware performance (headless runs, remote desktops, a disabled GPU).
+It is for computers only (like the frame benchmark beside it on the panel); do not run it on a phone; the phone game is not changed by it.
+
 ## Isolation flags (DIAG panel; one at a time)
 
 | Flag | What it changes | Kind |
