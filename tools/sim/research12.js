@@ -86,7 +86,9 @@ if (on('escort')) {
   // Six Medium Tanks (weapons off) parked in a block; `n` Sentinels among them; `k` hostile Rocket Soldiers 100 px away firing
   // rockets for 60 s (health topped up each frame, damage summed). With and without Sentinel Escort.
   const fight = (n, k, up, seed) => {
-    world('allies', 'soviets', seed);
+    // The Sentinel and Interceptor Tuning (`escort`) are Rebel since 2026-12-12 (docs/NOTES.md "The Sentinel moves to the Rebels":
+    // interception built in, `intercept.always`; the research brings `intercept.up`, and researchFx ignores it for other factions).
+    world('rebels', 'soviets', seed);
     return JSON.parse(run(`(() => {
       ${up ? "research(A, 'escort');" : ''}
       const tanks = [], esc = [], foes = [];
@@ -106,22 +108,24 @@ if (on('escort')) {
   const rows = [];
   for (const [n, k] of [[0, 6], [1, 6], [2, 6], [4, 6], [4, 12], [8, 12]]) {
     const base = fight(n, k, false, 600 + n * 10 + k), up = fight(n, k, true, 600 + n * 10 + k);
-    rows.push({ escorts: n, rocketeers: k, dmgBase: base.dmg, dmgEscort: up.dmg, cut: base.dmg ? +(1 - up.dmg / base.dmg).toFixed(2) : 0, intercepts: up.hits, attempts: up.tries });
+    rows.push({ escorts: n, rocketeers: k, dmgBase: base.dmg, dmgEscort: up.dmg, cut: base.dmg ? +(1 - up.dmg / base.dmg).toFixed(2) : 0, intercepts: up.hits, attempts: up.tries, intercepts0: base.hits, attempts0: base.tries });
   }
   for (const r of rows) M('escort.row', r);
   const r0 = rows[0], r1 = rows[1], r4 = rows[3], r8 = rows[5];
   ok(r0.dmgBase > 0 && Math.abs(r0.dmgEscort - r0.dmgBase) / r0.dmgBase < 0.25, 'no Sentinel: the research changes nothing');
-  ok(rows.every((r) => !r.escorts || r.dmgBase === 0 || r.intercepts > 0) && r1.dmgEscort < r1.dmgBase, `one Sentinel: ${r1.intercepts} intercepts, damage ${r1.dmgBase} -> ${r1.dmgEscort}`);
+  ok(rows.every((r) => !r.escorts || r.dmgBase === 0 || r.intercepts0 > 0), `interception built in, without the research: ${rows.map((r) => r.escorts + ':' + r.intercepts0).join(' ')} intercepts (Sentinels:hits)`);
+  ok(rows.every((r) => !r.escorts || r.dmgBase === 0 || r.intercepts > 0) && r1.dmgEscort < r1.dmgBase, `one Sentinel, Interceptor Tuning: ${r1.intercepts0} -> ${r1.intercepts} intercepts, damage ${r1.dmgBase} -> ${r1.dmgEscort}`);
   ok(r4.dmgEscort < r1.dmgEscort, `overlapping Sentinels help more (4: ${r4.dmgEscort} v 1: ${r1.dmgEscort})`);
   ok(rows.every((r) => r.dmgEscort > r.dmgBase * 0.2), `never immune: the most cut is ${Math.max(...rows.map((r) => r.cut)) * 100}% (8 Sentinels v 12 Rocket Soldiers: ${r8.dmgEscort} of ${r8.dmgBase} still lands)`);
   // Finite rate: a Sentinel intercepts at most one every intercept.cd s.
-  const cd = run('UNIT_DEFS.sentinel.intercept.cd');
-  ok(r1.attempts <= Math.ceil(60 / cd) + 1, `one Sentinel tried ${r1.attempts} times in 60 s (cap ${Math.ceil(60 / cd)} at one per ${cd} s)`);
-  // Base weapon: flak that hits aircraft only.
-  world('allies', 'soviets', 650);
+  const cd = run('UNIT_DEFS.sentinel.intercept.cd'), cdUp = run('UNIT_DEFS.sentinel.intercept.up.cd');
+  ok(r1.attempts0 <= Math.ceil(60 / cd) + 1 && r1.attempts <= Math.ceil(60 / cdUp) + 1, `one Sentinel tried ${r1.attempts0} times in 60 s (cap ${Math.ceil(60 / cd)} at one per ${cd} s), tuned ${r1.attempts} (cap ${Math.ceil(60 / cdUp)} at one per ${cdUp} s)`);
+  // Weapons (since 2026-12-12, "The Sentinel moves to the Rebels": "the rebel one should shoot ground units also"): twin machine guns
+  // (weapon) for ground units, the flak burst (weapon2) at aircraft only.
+  world('rebels', 'soviets', 650);
   const w = JSON.parse(run(`(() => { const s = addUnit('sentinel', A, SX, SY), h = addUnit('heli', B, SX + 80, SY), t = addUnit('ltank', B, SX + 60, SY + 30); h.alt = HELI_ALT; h.as = 'fly';
-    return JSON.stringify({ air: canHit(s.def.weapon, h), ground: canHit(s.def.weapon, t) }); })()`));
-  ok(w.air && !w.ground, 'the Sentinel\'s flak targets aircraft, not ground units');
+    return JSON.stringify({ air: canHit(s.def.weapon2, h), ground: canHit(s.def.weapon2, t), gunGround: canHit(s.def.weapon, t), gunAir: canHit(s.def.weapon, h) }); })()`));
+  ok(w.air && !w.ground && w.gunGround && !w.gunAir, `the Sentinel's flak targets aircraft, not ground units; its machine guns ground units, not aircraft (${JSON.stringify(w)})`);
 }
 
 // --- 3. Incendiary Feed -------------------------------------------------------------------------------------------------------
@@ -260,21 +264,23 @@ if (on('salvage')) {
   ok(r.depotRate > r.ratePerS * 5, `Service Depot ${r.depotRate}/s v Salvage ${r.ratePerS}/s`);
   ok(r.saveEarly === 0 && Math.abs(r.saveRate - 0.01) < 0.0005, `save and continue mid-wait: no early heal (${r.saveEarly}), then 1%/s (${r.saveRate})`);
   ok(r.remoteHeal === 0, 'a guest\'s copy does not heal (host only: no double heal on reconnect)');
-  // Hidden Route: a Skirmisher hit just before going underground comes out still waiting.
+  // Through the Tunnel Network (the Hidden Route's linked pair became one shared network on 2026-12-12, NOTES "Tunnel Network": a
+  // record keeps hitT, shotAt and salvT): a Skirmisher hit just before going underground comes out still waiting. Sent with `to` = the
+  // second tunnel so it comes out there by itself (without it, it stays underground until called out).
   world('rebels', 'allies', 901);
   const rt = JSON.parse(run(`(() => {
     research(A, 'salvrep');
     const p = addBuilding('route', A, spot[0] - 8, spot[1] - 2); p.buildT = 1; const q = addBuilding('route', A, spot[0] + 8, spot[1] - 2); q.buildT = 1;
     step(1);
     const sk = addUnit('skirm', A, p.x + 30, p.y + 30); sk.hp = sk.maxHp * 0.5; sk.hitT = G.t;
-    commandRoute([sk], p); const id0 = sk.id; let out = null, under = 0;
+    commandRoute([sk], p, q.id); const id0 = sk.id; let out = null, under = 0;
     step(40, () => { if (!sk.alive) under++; const u = G.entities.find((e) => e.alive && e.type === 'skirm' && e.team === A.id && e.routeOut); if (u) { out = u; return true; } return false; });
     if (!out) return JSON.stringify({ err: 'never came out' });
     const since = G.t - out.hitT, hp = out.hp; step(Math.max(0, 7.5 - since)); const early = out.hp - hp;
     return JSON.stringify({ hitCarried: out.hitT === sk.hitT, sinceAtExit: +since.toFixed(2), underground: +(under / 30).toFixed(1), healedEarly: +early.toFixed(3) });
   })()`));
   M('salvage.route', rt);
-  ok(!rt.err && rt.hitCarried && (rt.sinceAtExit >= 8 || rt.healedEarly === 0), `Hidden Route: the hit time comes out with it (${rt.sinceAtExit} s since the hit at the exit, ${rt.underground} s underground), no early heal`);
+  ok(!rt.err && rt.hitCarried && (rt.sinceAtExit >= 8 || rt.healedEarly === 0), `Tunnel Network: the hit time comes out with it (${rt.sinceAtExit} s since the hit at the exit, ${rt.underground} s underground), no early heal`);
 }
 
 // --- 6. Radar Sweep ----------------------------------------------------------------------------------------------------------
@@ -373,7 +379,7 @@ if (on('rack')) {
 // --- 8. The research flow for the new entries: cancel (refund), building lost, completed kept, AI picks -------------------------
 if (on('flow')) {
   const rows = [];
-  for (const [fac, id, at, req] of [['allies', 'counter', 'airfield', null], ['allies', 'escort', 'factory', 'tech'], ['soviets', 'incendiary', 'factory', 'tech'], ['soviets', 'relay', 'factory', 'tech'], ['rebels', 'salvrep', 'factory', 'ops'], ['rebels', 'sweep', 'factory', 'ops']]) {
+  for (const [fac, id, at, req] of [['allies', 'counter', 'airfield', null], ['rebels', 'escort', 'factory', 'ops'], ['soviets', 'incendiary', 'factory', 'tech'], ['soviets', 'relay', 'factory', 'tech'], ['rebels', 'salvrep', 'factory', 'ops'], ['rebels', 'sweep', 'factory', 'ops']]) {
     world(fac, fac === 'allies' ? 'soviets' : 'allies', 1200);
     const r = JSON.parse(run(`(() => {
       const out = {}; A.credits = 10000;
@@ -401,7 +407,11 @@ if (on('flow')) {
   // AI: research lists hold the new ids (not the test rack); with units it would research them.
   const ai = JSON.parse(run(`JSON.stringify({ allies: AI_RESEARCH.allies, soviets: AI_RESEARCH.soviets, rebels: AI_RESEARCH.rebels })`));
   M('ai.research', ai);
-  ok(ai.allies.includes('counter') && ai.allies.includes('escort') && ai.soviets.includes('incendiary') && ai.rebels.includes('salvrep') && ai.rebels.includes('sweep') && !ai.rebels.includes('rack'), 'AI research plans include the new entries, not the test rack');
+  // Since 2026-12-12 the Rocket Rack is in the normal game and the Rebel computer buys it (NOTES "Round 12" table, `rack` row; ai.js
+  // AI_RESEARCH), and Interceptor Tuning moved with the Sentinel to the Rebels. Still never a test variant (an UPGRADES entry with `test`).
+  const testIds = JSON.parse(run(`JSON.stringify(Object.keys(UPGRADES).filter((k) => UPGRADES[k].test))`));
+  ok(ai.allies.includes('counter') && !ai.allies.includes('escort') && ai.soviets.includes('incendiary') && ai.rebels.includes('salvrep') && ai.rebels.includes('sweep') && ai.rebels.includes('escort') && ai.rebels.includes('rack')
+    && ![].concat(ai.allies, ai.soviets, ai.rebels).some((id) => testIds.includes(id)), `AI research plans include the new entries (Interceptor Tuning and the Rocket Rack with the Rebels), no test variant (${testIds.join() || 'none'})`);
 }
 
 // --- 9. Private multiplayer (the host's side of an online battle, headless): a guest's orders and what each peer is sent ------------

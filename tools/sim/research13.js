@@ -296,7 +296,9 @@ if (on('record')) {
     })()`));
     M('record', r);
     const tag = w ? 'rack 40 / 8 s' : 'cannon only';
-    ok(r.rack === !!w && r.lines[0].includes(w ? 'rack offered (40 damage / 8 s)' : 'cannon only'), `${tag}: the record says which test it was`);
+    // The rack has been offered in every battle since 2026-12-12 (world.js newWorld: G.tests = { rack: true }; docs/NOTES.md, Round 12
+    // table, `rack` row), so the record's header says "rack offered" in both runs; a cannon-only side shows as "rack not researched".
+    ok(r.rack === true && r.lines[0].includes('rack offered (40 damage / 8 s)') && r.lines[1].includes(w ? 'rack researched' : 'rack not researched'), `${tag}: the record says which test it was (${r.lines[0]}; ${r.lines[1].split(';')[0]})`);
     ok(w ? r.S.rackDone !== null : r.S.rackDone === null, `${tag}: the rack's research time ${w ? 'recorded' : 'absent'} (${r.S.rackDone})`);
     ok(r.S.met !== null && r.S.buy.rcrew === 2 && r.S.rcAfter === 1 && r.S.buy.mortar === 1, `${tag}: first brush with armour at ${r.S.met} s; Rocket Crews bought before and after it counted apart`);
     ok(r.S.mortLost === r.mortDead, `${tag}: Mortars lost ${r.S.mortLost} (dead ${r.mortDead})`);
