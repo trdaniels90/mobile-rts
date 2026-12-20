@@ -722,6 +722,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
       }
       h += '<p><b>Frame benchmark</b> (PC wide view)<br><small>The same Hard 2 v 2 on A Bridge Too Far on every computer (run on to 19:10), the camera on its biggest army at the old widest zoom, 15%, 25% and 35% farther, in turns (6 s each, 3 rounds, the battle put back each time), each with the drawing as before the 2026-12-16 speed-ups and as now: frame times, 1% lows, where the main thread\'s time goes, GPU time, memory. It switches to full screen first (Esc leaves). Takes 6-9 minutes. Results upload with the diagnostics and show here.</small><br><button data-a="zoombench">Start frame benchmark</button>' + (DiagZoom.text ? '<br><small style="white-space:pre">' + DiagZoom.text + '</small>' : '') + '</p>'
         + '<p><b>PC HUD benchmark</b> (release candidate)<br><small>For each faction a fresh late battle (about 310 units fighting): the fight, the camera moving, rapid selection, the largest mixed selection, full production queues; then the interface scales 100/125/150%, three restarts and the menu. Frame times, 1% lows, stalls, selection response, portrait decoding and memory. Full screen (Esc leaves). About 4 minutes; leave the mouse still.</small><br><button data-a="hudbench">Start PC HUD benchmark</button>' + (DiagHud.running ? ' <button data-a="hudcancel">Cancel</button>' : '') + (DiagHud.text ? ' <button data-a="hudcopy">Copy results</button><br><small style="white-space:pre">' + DiagHud.text.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</small>' : DiagHud.note ? '<br><small>' + DiagHud.note + '</small>' : '') + '</p>'
+        + '<p><b>PC HUD benchmark: extended</b> (about ' + DiagHudX.minutes + ' minutes; press F11 for full screen first)<br><small>Measures this computer (GPU, browser, refresh rate), then reloads itself: a cold load, then the same scenes under HUD 4 (portraits) and HUD 3: for each faction 30 s each of a large late battle, the camera panning across the map, rapid selection, the largest mixed selection (infantry, vehicles, aircraft) and full production queues; six restarts switching faction; memory. Leave the mouse and keys alone (a Cancel button sits bottom right). The results open by themselves at the end. Click test: 20 s of your own clicks, for the measured presentation latency.</small><br><button data-a="hudxbench">Start extended benchmark</button> <button data-a="hudxclick">Click test (20 s)</button>' + (DiagHudX.text ? ' <button data-a="hudxcopy">Copy report</button> <button data-a="hudxjson">Download JSON</button> <button data-a="hudxcsv">Download CSV</button> <button data-a="hudxshow">Show</button>' : '') + (DiagHudX.note ? '<br><small>' + DiagHudX.note + '</small>' : '') + '</p>'
         + '<p><b>Late battle (PC gameplay check)</b><br><small>The benchmark\'s battle at 19:10 (Hard 2 v 2, A Bridge Too Far, about 350 units), yours to play as the Rebels at 25% farther (z 1.60); the wheel goes out once more to 35% (z 1.48). Takes a minute or two to set up the first time.</small><br><button data-a="zoomplay">Play late battle</button></p>'
         + '<p><b>Compare builds</b><br><small>The same benchmark in each build listed with this one (the original drawing, Round 2, Round 3), one after another in the order A B C C B A, each from a fresh load, full screen. About 15 minutes; a Cancel button sits in the bottom right corner. Results upload with the diagnostics.</small><br><button data-a="zoomcmp">Compare builds</button>' + (DiagZoom.running ? ' <button data-a="zoomcancel">Cancel</button>' : '') + (DiagZoom.cmpText ? '<br><small style="white-space:pre">' + DiagZoom.cmpText + '</small>' : '') + '</p>';
       h += '<p><b>Stress test</b><br><small>AI against AI on Copper Bluffs (if this device has it, else the map named), units added every 45 s: 10, 20, 40, 60, 80, 100 a side. Leave it running about 5 minutes.</small><br><button data-a="stress">Start stress test</button></p>';
@@ -753,6 +754,12 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
       else if (k === 'zoomplay') { box.hidden = true; DiagZoom.play(); }
       else if (k === 'hudbench') { box.hidden = true; DiagHud.start().then(() => { box.hidden = false; draw(); }); }
       else if (k === 'hudcancel') { DiagHud.cancel(); }
+      else if (k === 'hudxbench') { box.hidden = true; DiagHudX.start(); }
+      else if (k === 'hudxclick') { box.hidden = true; DiagHudX.clickTest().then(() => { box.hidden = false; draw(); }); }
+      else if (k === 'hudxcopy') { DiagHudX.copy().then(() => say('Report copied')).catch(() => { const ta = document.createElement('textarea'); ta.value = DiagHudX.text; ta.style.cssText = 'width:100%;height:240px;font:11px monospace'; box.append(ta); ta.select(); }); }
+      else if (k === 'hudxjson') DiagHudX.download('json');
+      else if (k === 'hudxcsv') DiagHudX.download('csv');
+      else if (k === 'hudxshow') { box.hidden = true; DiagHudX.show(); }
       else if (k === 'hudcopy') { const t = DiagHud.text; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => say('Results copied: paste them to Claude')).catch(() => { const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'width:100%;height:240px;font:11px monospace'; box.append(ta); ta.select(); }); }
       else if (k === 'zoomcmp') { box.hidden = true; DiagZoom.compare(); }
       else if (k === 'zoomcancel') { DiagZoom.cancel(); }
@@ -793,6 +800,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         lines.push(`est GPU tex ${(m.texBytes / 1048576).toFixed(0)} MB rb ${(m.rbBytes / 1048576).toFixed(0)} MB  canvas ${s ? s.mem.estimated.canvas.MB : '?'} MB`);
         if (DiagStress.note && DiagStress.running) lines.push(DiagStress.note);
         if (DiagZoom.note) lines.push(DiagZoom.note);
+        if (DiagHudX.running && DiagHudX.note) lines.push(DiagHudX.note);
         if (typeof UNITVIS === 'object') lines.push(`units look ${UNITVIS.mode} inf ${Math.round(UNITVIS.P.inf * 100)}%  calls ${typeof GLR === 'object' ? GLR.calls : '?'}`);
         // (private PC test app, RH_BUILD.private: the build, what draws it, the simulation's cost, the aftermath and Smart Area Attack)
         const B = window.RH_BUILD || {};
@@ -1228,7 +1236,8 @@ const DiagHud = (() => {
   async function loaded() { let seen = false; const t0 = performance.now();
     for (let i = 0; i < 2400; i++) { const d = document.getElementById('deploying'), up = !!d && !d.hidden; if (up) seen = true; else if ((seen || performance.now() - t0 > 1500) && G && !G.paused) return; await wait(50); } }
   // A fresh battle as fac (the player), staged late: base, armies fighting, the enemy's base known.
-  async function battle(fac, seed) {
+  // o (extended mode only; the quick benchmark passes none): { mine, theirs, air } army sizes and aircraft added to ours.
+  async function battle(fac, seed, o) {
     const t0 = performance.now(), ps = window.__ps;
     ps.startGame(seed, [{ faction: fac, ally: 0, ai: false }, { faction: FOE[fac], ally: 1, ai: true, diff: 'hard' }]);
     const menu = document.getElementById('menu'); if (menu) menu.hidden = true;
@@ -1249,7 +1258,8 @@ const DiagHud = (() => {
       for (let i = 0; i < n; i++) { let c = cellOfPos(x0 + (i % 16) * 22, y0 + Math.floor(i / 16) * 22); if (!freeCell(c) && typeof nearestFreeCell === 'function') c = nearestFreeCell(c, 10); if (c < 0) continue;
         const u = addUnit(ty[i % ty.length], tm, (cellX(c) + 0.5) * CELL, (cellY(c) + 0.5) * CELL); u.rank = i % 7 === 0 ? 2 : i % 5 === 0 ? 1 : 0; out.push(u); } return out; };
     const mx = (cy.x + WORLD / 2) / 2, my = (cy.y + WORLD / 2) / 2, ang = Math.atan2(WORLD / 2 - cy.y, WORLD / 2 - cy.x);
-    const mine = army(team, 160, mx - 170, my - 80), theirs = army(foe, 150, mx + Math.cos(ang) * 420 - 170, my + Math.sin(ang) * 420 - 80);
+    const mine = army(team, o ? o.mine : 160, mx - 170, my - 80), theirs = army(foe, o ? o.theirs : 150, mx + Math.cos(ang) * 420 - 170, my + Math.sin(ang) * 420 - 80);
+    if (o && o.air) { const ak = kinds(team, 'air'); for (let i = 0; i < o.air && ak.length; i++) { const u = addUnit(ak[i % ak.length], team, mx - 170 + (i % 8) * 30, my - 140 - Math.floor(i / 8) * 30); if (u) mine.push(u); } }
     if (typeof commandAttackMove === 'function') { commandAttackMove(theirs, mx, my); commandAttackMove(mine.slice(0, 80), mx + Math.cos(ang) * 300, my + Math.sin(ang) * 300); }
     for (const f of G.fog) if (f && f.fill) f.fill(1); G.shroudDirty = true;
     ps.centerOn(mx + Math.cos(ang) * 150, my + Math.sin(ang) * 150);
@@ -1346,5 +1356,330 @@ const DiagHud = (() => {
     } catch (e) { H.note = 'PC HUD benchmark stopped: ' + (e && e.message); DIAG.err && DIAG.err('pc-hud-bench', e); return null; }
     finally { window.removeEventListener('error', onErr); H.running = false; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (_) {} }
   }
+  H.lib = { frames: (s, each) => frames(s, each), battle: (f, s, o) => battle(f, s, o), loaded: () => loaded(), fillQueues: (t) => fillQueues(t), gpu: () => gpu(), heap: () => heap(), floor: (s) => floor(s), wait, raf, pct, r1, FOE };   // (DiagHudX, the extended mode)
   return H;
+})();
+// ---------------- PC HUD benchmark, extended mode (Phase 2.10; diagnostics build only) ----------------
+// The owner's Windows PC (private package, tools/windows-diag/). Over about 25 minutes, with reloads in between (results kept in
+// sessionStorage 'rh-hudx'; the last full result in localStorage 'rh-hudx-last'):
+//   1. this page: the environment (GPU by WebGL and WebGPU, browser, screen, window, devicePixelRatio, interface scale, the rAF
+//      rate, i.e. the display refresh / vsync cap), then a reload with every same-origin asset address made unique (a COLD load:
+//      the HTTP cache cannot answer; Cache Storage cleared too), its load times and the first battle's;
+//   2. a reload with HUD round 4 (?hud=r4): the WARM load, then the scene set;
+//   3. a reload with HUD round 3 (?hud=r3): the same scene set, same seeds;
+//   4. a reload back to the address it started from: the report, side by side.
+// The scene set: for each faction a staged late battle (about 220 of ours with aircraft against 200), 30 s each of the fight, the
+// camera panning across the map, rapid selection (a new selection every 100-250 ms, a structure now and then), the largest mixed
+// selection and full production queues (every tab shown in turn); then six restarts switching faction (load time, heap floor,
+// portraits held) and the menu. ?diagquick=1 (tests only) makes every window 2 s.
+// Latency: the scripted selections give an ESTIMATED next-frame latency (selection change to the second animation frame after it,
+// by when the sidebar has been redrawn and the frame committed; not when it reached the screen). MEASURED presentation latency
+// comes only from real input (the browser's Event Timing: input to the next paint), so it is the separate click test.
+const DiagHudX = (() => {
+  const KEY = 'rh-hudx', LAST = 'rh-hudx-last', QT = /[?&]diagquick=1\b/.test(location.search);
+  const SCENE = QT ? 2 : 30, WARMS = QT ? 0.3 : 2, FACS = ['allies', 'soviets', 'rebels'], SEED = 20261220;
+  const X = { running: false, note: '', text: '', result: null, start, cancel, download, copy, clickTest, quickTest: QT, minutes: QT ? 3 : 26 };
+  const L = () => DiagHud.lib, wait = (ms) => new Promise((r) => setTimeout(r, ms)), raf = () => new Promise((r) => requestAnimationFrame(r));
+  const r1 = (v) => Math.round(v * 10) / 10, MB = (b) => (b == null ? null : r1(b / 1048576));
+  const sortN = (a) => a.slice().sort((x, y) => x - y), pct = (b, q) => (b.length ? b[Math.min(b.length - 1, Math.floor(q * b.length))] : null);
+  let plan = null;
+  try { plan = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (_) {}
+  const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(plan)); } catch (_) {} };
+  try { const j = localStorage.getItem(LAST); if (j) { X.result = JSON.parse(j); X.text = format(X.result); } } catch (_) {}
+  const step = () => (plan && plan.active ? plan.steps[plan.i] : null);
+  // A cold load: every same-origin asset address this page asks for (pictures, fetches) gets ?rhcold=<nonce>, so the HTTP cache
+  // has none of them. (Pictures written into the HUD's HTML repeat addresses already fetched; those were fetched cold first.)
+  if (DIAG.on && step() && step().cold) {
+    const nonce = plan.nonce, cold = (u) => { try { if (typeof u !== 'string' || !u || /^(data|blob|about):/.test(u)) return u; const a = new URL(u, location.href); if (a.origin !== location.origin) return u; a.searchParams.set('rhcold', nonce); return a.href; } catch (_) { return u; } };
+    try { const d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src'); Object.defineProperty(HTMLImageElement.prototype, 'src', { configurable: true, enumerable: d.enumerable, get() { return d.get.call(this); }, set(v) { d.set.call(this, cold(v)); } }); } catch (_) {}
+    try { const f = window.fetch; window.fetch = function (u, o) { return f.call(this, typeof u === 'string' ? cold(u) : u, o); }; } catch (_) {}
+    try { const op = XMLHttpRequest.prototype.open; XMLHttpRequest.prototype.open = function (m, u) { arguments[1] = cold(u); return op.apply(this, arguments); }; } catch (_) {}
+  }
+  if (DIAG.on && step()) try { performance.setResourceTimingBufferSize(20000); } catch (_) {}
+  // Real input, whenever it comes (Event Timing: duration = input to the next paint after its handlers, 8 ms steps, only events of
+  // 16 ms or more are reported; interactions counted by our own listener, so the rest are known to be under 16 ms).
+  const ET = { list: [], n: 0, on: false };
+  try {
+    if (DIAG.on && typeof PerformanceObserver === 'function' && (PerformanceObserver.supportedEntryTypes || []).includes('event')) {
+      new PerformanceObserver((l) => { if (ET.on) for (const e of l.getEntries()) if (e.interactionId) ET.list.push({ id: e.interactionId, name: e.name, dur: e.duration, delay: e.processingStart - e.startTime, proc: e.processingEnd - e.processingStart }); }).observe({ type: 'event', durationThreshold: 16, buffered: false });
+      for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, (e) => { if (ET.on && e.isTrusted) ET.n++; }, true);
+    }
+  } catch (_) {}
+  const etSummary = () => {
+    const by = new Map(); for (const e of ET.list) { const k = e.name; if (!by.has(k)) by.set(k, []); by.get(k).push(e); }
+    const per = new Map(); for (const e of ET.list) per.set(e.id, Math.max(per.get(e.id) || 0, e.dur));   // (an interaction: its longest event, as INP counts it)
+    const d = sortN([...per.values()]);
+    return { method: 'PerformanceEventTiming: input to the next paint per interaction (its longest event), 8 ms granularity; the browser reports only those of 16 ms or more', interactions: ET.n, over16: d.length,
+      p50: d.length ? pct(d, 0.5) : null, p95: d.length ? pct(d, 0.95) : null, max: d.length ? d[d.length - 1] : null,
+      byEvent: [...by].map(([k, a]) => ({ event: k, n: a.length, p95: pct(sortN(a.map((e) => e.dur)), 0.95), delayP95: r1(pct(sortN(a.map((e) => e.delay)), 0.95)), procP95: r1(pct(sortN(a.map((e) => e.proc)), 0.95)) })) };
+  };
+  // ---- the environment ----
+  async function env() {
+    const E = { version: typeof VERSION !== 'undefined' ? VERSION : '?', build: window.RH_BUILD ? { commit: RH_BUILD.commit, branch: RH_BUILD.branch, built: RH_BUILD.built } : null, when: new Date().toISOString(),
+      screen: `${screen.width}x${screen.height}`, avail: `${screen.availWidth}x${screen.availHeight}`, window: `${innerWidth}x${innerHeight}`, dpr: devicePixelRatio || 1,
+      physical: `${Math.round(screen.width * (devicePixelRatio || 1))}x${Math.round(screen.height * (devicePixelRatio || 1))}`,
+      fullscreen: !!document.fullscreenElement || (innerWidth >= screen.width - 1 && innerHeight >= screen.height - 1),
+      cores: navigator.hardwareConcurrency || null, deviceMemory: navigator.deviceMemory || null, crossOriginIsolated: !!window.crossOriginIsolated, protocol: location.protocol };
+    E.windowsScale = Math.round((devicePixelRatio || 1) * 100) + '% (devicePixelRatio; includes browser zoom)';
+    try { const c = document.createElement('canvas'), g = c.getContext('webgl2') || c.getContext('webgl'), x = g && g.getExtension('WEBGL_debug_renderer_info');
+      E.webgl = g ? { renderer: x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER), vendor: x ? g.getParameter(x.UNMASKED_VENDOR_WEBGL) : g.getParameter(g.VENDOR), version: g.getParameter(g.VERSION), maxTexture: g.getParameter(g.MAX_TEXTURE_SIZE) } : null;
+      const lc = g && g.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); } catch (_) { E.webgl = null; }
+    E.webgpu = null;
+    try { if (navigator.gpu) { const a = await Promise.race([navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }), wait(4000).then(() => null)]);
+      if (a) { let i = a.info || null; if (!i && a.requestAdapterInfo) i = await a.requestAdapterInfo().catch(() => null); E.webgpu = { vendor: i && i.vendor, architecture: i && i.architecture, device: i && i.device, description: i && i.description, fallback: !!(a.isFallbackAdapter || (i && i.isFallbackAdapter)) }; } else E.webgpu = { none: true }; } } catch (_) {}
+    E.browser = navigator.userAgent;
+    try { if (navigator.userAgentData) { const h = await navigator.userAgentData.getHighEntropyValues(['fullVersionList', 'platformVersion', 'architecture', 'bitness']);
+      E.browserName = (h.fullVersionList || navigator.userAgentData.brands || []).filter((b) => !/not.a.brand/i.test(b.brand)).map((b) => b.brand + ' ' + b.version).join(', ');
+      E.platform = `${navigator.userAgentData.platform} ${h.platformVersion || ''} ${h.architecture || ''} ${h.bitness ? h.bitness + '-bit' : ''}`.trim(); } } catch (_) {}
+    if (!E.browserName) { const m = navigator.userAgent.match(/(Edg|OPR|Firefox|Chrome|Version)\/([\d.]+)/); E.browserName = m ? (m[1] === 'Edg' ? 'Edge' : m[1] === 'Version' ? 'Safari' : m[1]) + ' ' + m[2] : '?'; }
+    const r = E.webgl ? E.webgl.renderer + ' ' + E.webgl.vendor : '';
+    E.software = /swiftshader|llvmpipe|softpipe|lavapipe|software|basic render|microsoft basic|mesa offscreen/i.test(r) || !!(E.webgpu && E.webgpu.fallback) || !E.webgl;
+    E.gpu = E.webgl ? E.webgl.renderer : 'no WebGL';
+    // The display's refresh as the browser paces animation frames (vsync): 2 s of rAF gaps at the menu.
+    const gaps = []; let last = 0; const t0 = performance.now();
+    while (performance.now() - t0 < (QT ? 800 : 2000)) { const t = await raf(); if (last) gaps.push(t - last); last = t; }
+    const g = sortN(gaps), med = pct(g, 0.5) || 16.7, p10 = pct(g, 0.1) || med;
+    const common = [30, 50, 60, 75, 90, 100, 120, 144, 165, 170, 175, 180, 200, 240, 280, 300, 360, 480, 500], hz = 1000 / med, near = common.find((c) => Math.abs(c - hz) / c < 0.04);
+    E.refresh = { medianMs: r1(med), estimateHz: r1(hz), nearest: near || null, ceilingHz: r1(1000 / p10), frames: gaps.length,
+      note: 'estimated from requestAnimationFrame at the menu: browsers pace frames to the display (vsync), so this is the frame-rate limit; the game adds no cap on a computer' + (DIAG.flags && DIAG.flags.fps30 ? ' (EXCEPT: the 30 FPS cap flag is ON)' : '') };
+    E.frameLimit = `${near || r1(hz)} FPS (browser vsync cap; measured rAF ceiling ${r1(1000 / p10)} FPS)` + (DIAG.flags && DIAG.flags.fps30 ? '; DIAG 30 FPS cap flag ON' : '');
+    E.flags = Object.keys(DIAG.flags || {}).filter((k) => DIAG.flags[k]);
+    return E;
+  }
+  function hudNow() {
+    const ps = window.__ps, b = document.body.classList;
+    return { hud: b.contains('hud4') ? 'r4' : b.contains('hud2') ? 'r3' : 'old', scaleSetting: ps ? ps.hudScale : null,
+      scaleK: (getComputedStyle(document.documentElement).getPropertyValue('--hk') || '').trim() || null, gl: typeof GLR === 'object' && !!GLR,
+      sidebarPx: (() => { const s = document.getElementById('sidebar'); return s ? Math.round(s.getBoundingClientRect().width) : null; })(), window: `${innerWidth}x${innerHeight}`, dpr: devicePixelRatio || 1 };
+  }
+  // Load times of this page: navigation, the menu ready (the loading screen gone), and what came from the network or a cache.
+  function loads(tReady) {
+    const n = performance.getEntriesByType('navigation')[0] || {}, rs = performance.getEntriesByType('resource').filter((e) => e.name.startsWith(location.origin));
+    const net = rs.filter((e) => e.transferSize > 0), cache = rs.filter((e) => e.transferSize === 0 && (e.decodedBodySize > 0 || e.encodedBodySize > 0)), por = rs.filter((e) => /\/portraits\//.test(e.name));
+    return { pageMs: Math.round(n.responseEnd || 0), domReadyMs: Math.round(n.domContentLoadedEventEnd || 0), loadEventMs: Math.round(n.loadEventEnd || 0), menuReadyMs: tReady == null ? null : Math.round(tReady),
+      requests: rs.length, fromNetwork: net.length, fromCache: cache.length, networkMB: MB(net.reduce((a, e) => a + e.transferSize, 0)), bodyMB: MB(rs.reduce((a, e) => a + (e.decodedBodySize || 0), 0)),
+      portraits: { requests: por.length, fromNetwork: por.filter((e) => e.transferSize > 0).length, fetchMsP50: por.length ? Math.round(pct(sortN(por.map((e) => e.duration)), 0.5)) : null, fetchMsMax: por.length ? Math.round(Math.max(...por.map((e) => e.duration))) : null } };
+  }
+  async function menuReady() {
+    for (let i = 0; i < 1200; i++) { const s = document.getElementById('splash'); if (window.__ps && (!s || s.classList.contains('gone')) && typeof G !== 'undefined' && G) return performance.now(); await wait(50); }
+    return null;
+  }
+  async function uaMemory() {
+    if (!(window.crossOriginIsolated && performance.measureUserAgentSpecificMemory)) return { method: 'n/a (needs a cross-origin isolated page in Chrome or Edge)' };
+    try { const m = await Promise.race([performance.measureUserAgentSpecificMemory(), wait(QT ? 6000 : 30000).then(() => null)]); return m ? { method: 'measureUserAgentSpecificMemory', MB: MB(m.bytes) } : { method: 'measureUserAgentSpecificMemory (timed out)' }; } catch (e) { return { method: 'n/a (measureUserAgentSpecificMemory not available in this browser)' }; }
+  }
+  const memNow = () => (performance.memory ? { usedMB: MB(performance.memory.usedJSHeapSize), totalMB: MB(performance.memory.totalJSHeapSize), limitMB: MB(performance.memory.jsHeapSizeLimit) } : null);
+  // Selection changes every 100-250 ms for s seconds: the sidebar's script time and the ESTIMATED next-frame latency of each.
+  async function rapidFor(list, s) {
+    const ps = window.__ps, hc = ps.hudCost, hud = [], resp = [], first = [], t0 = performance.now();
+    const blds = G.entities.filter((e) => e.alive && e.kind === 'bld' && e.team === G.me);
+    for (let i = 0; performance.now() - t0 < s * 1000 && !DiagHud.stop; i++) {
+      const live = list.filter((u) => u.alive);
+      let pick; if (i % 6 === 5 && blds.length) pick = [blds[i % blds.length]];   // (a structure: selected on its own in this game)
+      else { const k = 1 + ((i * 37) % Math.max(1, Math.min(live.length, 60))); pick = live.filter((u, j) => (j + i) % 3 && j < k * 3).slice(0, k); if (!pick.length && live.length) pick = [live[i % live.length]]; }
+      const ms0 = hc.ms, ta = performance.now(); G.selection = pick;
+      await raf(); first.push(performance.now() - ta); await raf(); resp.push(performance.now() - ta); hud.push(hc.ms - ms0);
+      await wait(100 + ((i * 53) % 151) - Math.min(100, performance.now() - ta));
+    }
+    const s1 = sortN(hud), s2 = sortN(resp), s3 = sortN(first);
+    return { n: resp.length, sidebarP50: r1(pct(s1, 0.5)), sidebarP95: r1(pct(s1, 0.95)), nextFrameP50: r1(pct(s2, 0.5)), nextFrameP95: r1(pct(s2, 0.95)), nextFrameMax: r1(s2[s2.length - 1] || 0), firstFrameP50: r1(pct(s3, 0.5)) };
+  }
+  async function sceneSet(hud, out) {
+    const ps = window.__ps, lib = L();
+    for (let i = 0; i < FACS.length && !DiagHud.stop; i++) {
+      const fac = FACS[i]; X.note = `Extended benchmark (HUD ${hud === 'r4' ? 4 : 3}): ${fac}, setting up`; X.save();
+      const B = await lib.battle(fac, SEED + i, { mine: 200, theirs: 200, air: 16 });
+      out.factions.push({ fac, tLoad: B.tLoad, decMs: B.decMs, pics: (ps.portraits.held[fac] || []).length, portraitMB: r1(ps.portraits.decoded / 1048576), heap: lib.heap(), units: G.entities.filter((e) => e.alive && e.kind === 'unit').length });
+      const at = B.at, z0 = ps.cam.z, look = () => { ps.cam.z = z0; ps.centerOn(at.x, at.y); };
+      const win = async (scene, fn) => { X.note = `Extended benchmark (HUD ${hud === 'r4' ? 4 : 3}): ${fac}, ${scene}`; const r = await fn(); out.windows.push(Object.assign({ hud, fac, scene, seconds: SCENE }, r)); };
+      look(); G.selection = []; ps.setTab('build'); await wait(WARMS * 1000);
+      await win('large battle', () => lib.frames(SCENE));
+      await win('camera across the map', () => lib.frames(SCENE, (t) => { const a = t / 1000 * (QT ? 2 : 0.35); ps.centerOn(WORLD * (0.5 + 0.4 * Math.sin(a)), WORLD * (0.5 + 0.4 * Math.sin(a * 1.31 + 1))); }));
+      look(); await wait(WARMS * 1000);
+      await win('rapid selection', async () => { const fr = lib.frames(SCENE), sel = await rapidFor(B.mine, SCENE); return Object.assign({ sel }, await fr); });
+      G.selection = B.mine.filter((u) => u.alive); await wait(WARMS * 1000);
+      const mix = { inf: 0, veh: 0, air: 0 }; for (const u of G.selection) mix[u.cls] = (mix[u.cls] || 0) + 1; const noAir = !Object.keys(UNIT_DEFS).some((k) => UNIT_DEFS[k].cls === 'air' && !UNIT_DEFS[k].scripted && (UNIT_DEFS[k].factions || []).includes(fac));
+      await win(`max mixed selection`, async () => Object.assign({ mix: `${G.selection.length} (${mix.inf} infantry, ${mix.veh} vehicles, ${mix.air} aircraft${noAir ? ': this faction makes none' : ''})` }, await lib.frames(SCENE)));
+      lib.fillQueues(B.team);
+      for (const t of ps.stripTypes(B.team, 'L').filter((k) => BUILD_DEFS[k])) ps.startProduction(B.team, t);
+      G.selection = []; const tabs = ['build', 'defense', 'infantry', 'vehicles']; ps.setTab(tabs[0]); await wait(WARMS * 1000);
+      await win('full queues (every tab)', () => lib.frames(SCENE, (t) => ps.setTab(tabs[Math.min(3, Math.floor(t / (SCENE * 250)))])));
+      G.selection = []; ps.setTab('build');
+    }
+    // Restarts, switching faction each time: load, the heap's floor, portraits held.
+    const order = QT ? ['allies', 'rebels'] : ['allies', 'soviets', 'rebels', 'allies', 'soviets', 'rebels'];
+    for (let i = 0; i < order.length && !DiagHud.stop; i++) {
+      const fac = order[i]; X.note = `Extended benchmark (HUD ${hud === 'r4' ? 4 : 3}): restart ${i + 1} of ${order.length} (${fac})`;
+      const t0 = performance.now(); ps.startGame(424242 + i, [{ faction: fac, ally: 0, ai: false }, { faction: L().FOE[fac], ally: 1, ai: true, diff: 'hard' }]);
+      { const m = document.getElementById('menu'); if (m) m.hidden = true; }
+      await lib.loaded(); const tl = Math.round(performance.now() - t0);
+      out.restarts.push({ fac, tLoad: tl, heap: await lib.floor(QT ? 1 : 4), portraitMB: r1(ps.portraits.decoded / 1048576) });
+    }
+    ps.startGame(); { const m = document.getElementById('menu'); if (m) m.hidden = false; } await wait(1000);
+    out.menu = { heap: await lib.floor(QT ? 1 : 6), portraitMB: r1(ps.portraits.decoded / 1048576) };
+    out.mem = memNow(); out.uaMem = await uaMemory();
+  }
+  // ---- the run, across reloads ----
+  function go(extra) {   // (reload into the next step: its HUD in the address, the test switch kept)
+    const st = step(), q = new URLSearchParams(plan.search.replace(/^\?/, '')); q.delete('rhcold');
+    if (st && st.hud) q.set('hud', st.hud);
+    const s = q.toString(); X.save(); setTimeout(() => location.replace(location.pathname + (s ? '?' + s : '') + (extra || '')), 300);
+  }
+  X.save = () => { if (plan) { plan.note = X.note; save(); } };
+  async function start() {
+    if (X.running || DiagHud.running) return;
+    X.running = true; DiagHud.stop = false; X.note = 'Extended benchmark: measuring this computer';
+    const E = await env();
+    try { if (window.caches) for (const k of await caches.keys()) await caches.delete(k); } catch (_) {}
+    plan = { active: true, v: 1, i: 0, nonce: Math.random().toString(36).slice(2, 10), search: location.search, env: E, startHud: hudNow(), t0: Date.now(),
+      steps: [{ k: 'cold', hud: 'r4', cold: true }, { k: 'run', hud: 'r4' }, { k: 'run', hud: 'r3' }, { k: 'done' }], loads: {}, huds: {}, errors: {} };
+    go();
+  }
+  function cancel() { DiagHud.stop = true; if (plan) { plan.active = false; plan.cancelled = true; save(); } X.note = 'Extended benchmark cancelled'; try { sessionStorage.removeItem(KEY); } catch (_) {} }
+  async function resume() {
+    const st = step(); if (!st) return;
+    X.running = true; DiagHud.stop = false; let errors = 0; const onErr = () => errors++;
+    addEventListener('error', onErr); addEventListener('unhandledrejection', onErr);
+    const stop = document.createElement('button'); stop.textContent = 'Cancel benchmark'; stop.style.cssText = 'position:fixed;right:4px;bottom:4px;z-index:2147483647;font:11px sans-serif;opacity:0.6';
+    stop.onclick = () => { cancel(); stop.remove(); location.replace(location.pathname + plan.search); };
+    try {
+      const tReady = await menuReady(); if (!plan.active) return;
+      document.body.append(stop);
+      ET.on = true;
+      if (st.k === 'cold' || st.k === 'run') {
+        await wait(QT ? 300 : 1500);
+        const key = st.k === 'cold' ? 'cold' : 'warm-' + st.hud, ld = loads(tReady), h = hudNow();
+        // the first battle: the same in every step (Allies, the first seed), its load timed
+        X.note = `Extended benchmark: ${key} load, first battle`;
+        const B = await L().battle('allies', SEED, { mine: 200, theirs: 200, air: 16 });
+        plan.loads[key] = Object.assign({ hud: h.hud, battleMs: B.tLoad, portraitDecodeMs: B.decMs, portraitsHeld: (window.__ps.portraits.held.allies || []).length }, ld, { afterBattle: loads(tReady) });
+        if (st.k === 'run') {
+          const out = plan.huds[st.hud] = { hud: hudNow(), windows: [], factions: [], restarts: [], menu: null };
+          save(); await sceneSet(st.hud, out);
+        }
+      }
+      if (st.k === 'done') {
+        ET.on = false;
+        const R = { kind: 'pc-hud-bench-extended', v: 1, quickTest: QT, env: plan.env, startHud: plan.startHud, endHud: hudNow(), loads: plan.loads, huds: plan.huds, errors: plan.errors, latency: plan.latency || null,
+          minutes: r1((Date.now() - plan.t0) / 60000), order: 'cold (HUD 4), then HUD 4, then HUD 3' };
+        plan.active = false; save(); try { sessionStorage.removeItem(KEY); } catch (_) {}
+        X.result = R; X.text = format(R); try { localStorage.setItem(LAST, JSON.stringify(R)); } catch (_) {}
+        X.note = 'Extended benchmark done: DIAG > Copy / Download';
+        DIAG.event && DIAG.event('pc-hud-bench-extended', R); DIAG.flush && DIAG.flush();
+        stop.remove(); X.running = false; show(); return;
+      }
+      if (DiagHud.stop || !plan.active) return;
+      plan.errors[st.k + (st.hud ? '-' + st.hud : '')] = errors;
+      const lat = etSummary(); if (lat.interactions) plan.latency = lat;   // (someone touched it: kept, and the report says so)
+      plan.i++; go();
+    } catch (e) {
+      X.note = 'Extended benchmark stopped: ' + (e && e.message); plan.active = false; plan.error = String(e && e.stack || e); save();
+      DIAG.err && DIAG.err('pc-hud-bench-extended', e); X.running = false; stop.remove();
+    } finally { removeEventListener('error', onErr); removeEventListener('unhandledrejection', onErr); }
+  }
+  // ---- measured presentation latency: the click test (real input only) ----
+  async function clickTest(secs) {
+    if (X.running) return null;
+    X.running = true; ET.list = []; ET.n = 0;
+    const s = secs || (QT ? 3 : 20), ban = document.createElement('div');
+    ban.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:2147483647;font:bold 14px sans-serif;color:#fff;background:rgba(150,20,20,.9);padding:6px 12px;border-radius:4px;pointer-events:none';
+    try {
+      X.note = 'Click test: setting up'; await L().battle('allies', SEED, { mine: 200, theirs: 200, air: 16 });
+      document.body.append(ban); ET.on = true;
+      for (let t = s; t > 0; t--) { ban.textContent = `Click test: click and drag-select your units, use group keys, for ${t} s`; await wait(1000); }
+      ET.on = false; ban.remove();
+      const lat = etSummary();
+      if (X.result) { X.result.latency = lat; X.text = format(X.result); try { localStorage.setItem(LAST, JSON.stringify(X.result)); } catch (_) {} }
+      else { X.result = { kind: 'click-test', env: await env(), latency: lat, huds: {}, loads: {} }; X.text = format(X.result); }
+      X.note = 'Click test done'; return lat;
+    } finally { ET.on = false; ban.remove(); X.running = false; }
+  }
+  // ---- the report ----
+  const f = (v, w) => String(v == null ? '-' : v).padStart(w);
+  function format(R) {
+    const E = R.env || {}, T = [];
+    if (E.software) T.push('*** SOFTWARE RENDERING (' + E.gpu + '): THESE NUMBERS ARE NOT REAL GAMING-HARDWARE PERFORMANCE ***', '');
+    if (R.quickTest) T.push('*** TEST RUN (?diagquick=1: 2 s windows): not a benchmark ***', '');
+    T.push(`Red Horizon PC HUD benchmark, EXTENDED  ${E.version || ''}  ${(E.when || '').slice(0, 16).replace('T', ' ')}  (${R.minutes == null ? '?' : R.minutes} min)`);
+    if (E.build) T.push(`Build ${E.build.commit} (${E.build.branch}) built ${E.build.built}`);
+    T.push(`GPU (WebGL): ${E.webgl ? E.webgl.renderer + ' / ' + E.webgl.vendor : 'none'}`);
+    T.push(`GPU (WebGPU): ${!E.webgpu ? 'not available' : E.webgpu.none ? 'no adapter' : [E.webgpu.vendor, E.webgpu.architecture, E.webgpu.device, E.webgpu.description].filter(Boolean).join(' / ') + (E.webgpu.fallback ? ' (FALLBACK adapter: software)' : '')}`);
+    T.push(`Rendering: ${E.software ? 'SOFTWARE' : 'hardware'}`);
+    T.push(`Browser: ${E.browserName || '?'}${E.platform ? '  on ' + E.platform : ''}`);
+    T.push(`Screen ${E.screen} (x DPR = ${E.physical} physical)  window ${E.window}  devicePixelRatio ${E.dpr} = Windows scale ${E.windowsScale}  ${E.fullscreen ? 'full screen' : 'NOT full screen (press F11)'}`);
+    if (E.refresh) T.push(`Display refresh (estimate): ${E.refresh.estimateHz} Hz${E.refresh.nearest ? ` (~${E.refresh.nearest} Hz)` : ''}; frame-rate limit: ${E.frameLimit}`);
+    T.push(`CPU threads ${E.cores || '?'}, deviceMemory ${E.deviceMemory || '?'} GB, cross-origin isolated ${E.crossOriginIsolated ? 'yes' : 'no'}${E.flags && E.flags.length ? ', DIAG flags ON: ' + E.flags.join(',') : ''}`);
+    const hs = Object.keys(R.huds || {});
+    for (const k of hs) { const h = R.huds[k].hud || {}; T.push(`HUD ${k === 'r4' ? '4 (portraits)' : '3'}: in-game interface scale setting ${h.scaleSetting} (factor ${h.scaleK || '-'}), sidebar ${h.sidebarPx} px, renderer ${h.gl ? 'WebGL' : '2D canvas'}`); }
+    const Ls = R.loads || {};
+    if (Object.keys(Ls).length) {
+      T.push('', 'LOADING                 page   DOM ready  menu ready  first battle  portraits decoded   requests: network/cache  network MB');
+      for (const [k, l] of Object.entries(Ls)) T.push(`${k.padEnd(20)} ${f(l.pageMs, 6)} ${f(l.domReadyMs, 10)} ${f(l.menuReadyMs, 11)} ${f(l.battleMs, 13)} ${f(l.portraitDecodeMs == null ? null : l.portraitDecodeMs + ' (' + l.portraitsHeld + ')', 18)}   ${f((l.afterBattle || l).fromNetwork + '/' + (l.afterBattle || l).fromCache, 22)} ${f((l.afterBattle || l).networkMB, 11)}`);
+      T.push('(ms from navigation start; cold = every asset address unique so the HTTP cache cannot answer, Cache Storage cleared; the OS file cache and GPU shader cache may still be warm: restart Windows for a truly cold start)');
+    }
+    const W = (k) => ((R.huds[k] || {}).windows || []);
+    if (hs.length) {
+      T.push('', ('SCENES (each ' + (W(hs[0])[0] ? W(hs[0])[0].seconds : '?') + ' s; frame times in ms)').padEnd(36) + ' HUD avgFPS 1%low   p50   p95   p99   max >33ms >50ms >100ms heapMB');
+      const keys = []; for (const k of hs) for (const w of W(k)) { const id = w.fac + ' ' + w.scene; if (!keys.includes(id)) keys.push(id); }
+      for (const id of keys) for (const k of hs) { const w = W(k).find((x) => x.fac + ' ' + x.scene === id); if (!w) continue;
+        T.push(`${(k === hs[0] ? id : '').padEnd(36)} ${k === 'r4' ? '  4' : '  3'} ${f(w.fps, 6)} ${f(w.low1, 5)} ${f(w.p50, 5)} ${f(w.p95, 5)} ${f(w.p99, 5)} ${f(w.max, 5)} ${f(w.o33, 5)} ${f(w.o50, 5)} ${f(w.stalls, 5)} ${f(w.heap, 6)}`
+          + (w.mix ? `   selected ${w.mix}` : '') + (w.sel ? `\n${''.padEnd(41)}selection changes ${w.sel.n}: sidebar script p50/p95 ${w.sel.sidebarP50}/${w.sel.sidebarP95} ms; ESTIMATED next-frame latency p50/p95/max ${w.sel.nextFrameP50}/${w.sel.nextFrameP95}/${w.sel.nextFrameMax} ms` : '')); }
+      if (hs.length > 1) {
+        T.push('', 'HUD 4 against HUD 3 (same scenes, same seeds): average over all scenes');
+        for (const k of hs) { const w = W(k), av = (p) => r1(w.reduce((a, x) => a + (x[p] || 0), 0) / (w.length || 1)), sm = (p) => w.reduce((a, x) => a + (x[p] || 0), 0), sel = w.filter((x) => x.sel);
+          T.push(`  HUD ${k === 'r4' ? 4 : 3}: avg FPS ${av('fps')}, 1% low ${av('low1')}, p99 ${av('p99')} ms; frames >33 ms ${sm('o33')}, >50 ms ${sm('o50')}, stalls >100 ms ${sm('stalls')}; sidebar script p95 ${sel.length ? r1(Math.max(...sel.map((x) => x.sel.sidebarP95))) : '-'} ms (worst scene)`); }
+      }
+      for (const k of hs) { const H = R.huds[k];
+        T.push('', `HUD ${k === 'r4' ? 4 : 3}: battles ready in ${H.factions.map((x) => `${x.fac} ${x.tLoad} ms (portraits ${x.decMs == null ? '-' : x.decMs + ' ms, ' + x.pics + ' pictures, ' + x.portraitMB + ' MB held'}; ${x.units} units)`).join('; ')}`);
+        T.push(`  restarts with faction switching (load / heap floor / portraits held): ${H.restarts.map((r) => `${r.fac} ${r.tLoad} ms / ${r.heap == null ? '-' : r.heap + ' MB'} / ${r.portraitMB} MB`).join('; ')}`);
+        const hp = H.restarts.map((r) => r.heap).filter((v) => v != null); if (hp.length > 1) T.push(`  heap floor change over the restarts: ${r1(hp[hp.length - 1] - hp[0])} MB (first ${hp[0]}, last ${hp[hp.length - 1]})`);
+        T.push(`  menu afterwards: heap floor ${H.menu && H.menu.heap != null ? H.menu.heap + ' MB' : '-'}, portraits held ${H.menu ? H.menu.portraitMB : '-'} MB; JS heap ${H.mem ? `${H.mem.usedMB} used / ${H.mem.totalMB} total / ${H.mem.limitMB} limit MB (performance.memory)` : 'n/a (performance.memory: Chrome/Edge only)'}; whole page ${H.uaMem && H.uaMem.MB != null ? H.uaMem.MB + ' MB (' + H.uaMem.method + ')' : (H.uaMem ? H.uaMem.method : 'n/a')}`);
+      }
+    }
+    T.push('', 'LATENCY');
+    T.push('  Estimated next-frame latency: the scripted selection changes above (change -> second animation frame, when the sidebar has been redrawn; NOT when it reached the screen).');
+    const lt = R.latency;
+    if (lt && lt.interactions) T.push(`  MEASURED presentation latency (${lt.method}): ${lt.interactions} interactions, ${lt.over16} took 16 ms or more` + (lt.over16 ? `; of those p50 ${lt.p50} / p95 ${lt.p95} / max ${lt.max} ms` : ' (all of them under 16 ms)') + (lt.byEvent.length ? '; ' + lt.byEvent.map((b) => `${b.event} n ${b.n} p95 ${b.p95} (input delay p95 ${b.delayP95}, handlers p95 ${b.procP95})`).join('; ') : ''));
+    else T.push('  MEASURED presentation latency: not measured (only real clicks and keys can be measured: run the Click test).');
+    const er = R.errors || {}; T.push('', `Errors during the run: ${Object.keys(er).length ? Object.entries(er).map(([k, v]) => k + ' ' + v).join(', ') : 'none recorded'}`);
+    return T.join('\n');
+  }
+  function csv(R) {
+    const E = R.env || {}, cols = ['hud', 'faction', 'scene', 'seconds', 'frames', 'avg_fps', 'low1_fps', 'p50_ms', 'p95_ms', 'p99_ms', 'max_ms', 'over33', 'over50', 'stalls_over100', 'heap_mb', 'sel_changes', 'sidebar_p50_ms', 'sidebar_p95_ms', 'est_next_frame_p50_ms', 'est_next_frame_p95_ms', 'est_next_frame_max_ms', 'selected',
+      'version', 'gpu', 'software', 'browser', 'screen', 'window', 'dpr', 'refresh_hz', 'scale_setting'];
+    const q = (v) => (v == null ? '' : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v)), rows = [cols.join(',')];
+    for (const k of Object.keys(R.huds || {})) for (const w of R.huds[k].windows) {
+      const s = w.sel || {};
+      rows.push([k, w.fac, w.scene, w.seconds, w.n, w.fps, w.low1, w.p50, w.p95, w.p99, w.max, w.o33, w.o50, w.stalls, w.heap, s.n, s.sidebarP50, s.sidebarP95, s.nextFrameP50, s.nextFrameP95, s.nextFrameMax, w.mix,
+        E.version, E.gpu, E.software ? 'SOFTWARE' : 'hardware', E.browserName, E.screen, E.window, E.dpr, E.refresh && E.refresh.estimateHz, (R.huds[k].hud || {}).scaleSetting].map(q).join(','));
+    }
+    return rows.join('\r\n') + '\r\n';
+  }
+  function download(kind) {
+    const R = X.result; if (!R) return;
+    const E = R.env || {}, name = `red-horizon-hud-bench-${(E.when || new Date().toISOString()).slice(0, 16).replace(/[:T]/g, '-')}-${E.screen || ''}@${E.dpr || ''}`;
+    const one = (data, ext, type) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name + '.' + ext; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+    if (kind !== 'csv') one(JSON.stringify(R, null, 1), 'json', 'application/json');
+    if (kind !== 'json') one(csv(R), 'csv', 'text/csv');
+  }
+  function copy() { return navigator.clipboard ? navigator.clipboard.writeText(X.text) : Promise.reject(new Error('no clipboard')); }
+  // The results on screen at the end (the DIAG panel shows them too).
+  function show() {
+    const o = document.createElement('div'); o.id = 'rhHudxOut';
+    o.style.cssText = 'position:fixed;inset:20px;z-index:2147483647;background:rgba(14,16,20,.97);border:1px solid #c55;border-radius:6px;padding:10px;display:flex;flex-direction:column;gap:6px;font:13px sans-serif;color:#eee';
+    o.innerHTML = '<b>Red Horizon: extended PC HUD benchmark results</b><textarea readonly style="flex:1;font:11px/1.3 monospace;white-space:pre;background:#000;color:#dfe"></textarea><div><button data-k="copy">Copy report</button> <button data-k="json">Download JSON</button> <button data-k="csv">Download CSV</button> <button data-k="close">Close</button> <span></span></div>';
+    o.querySelector('textarea').value = X.text;
+    for (const b of o.querySelectorAll('button')) b.style.cssText = 'font:13px sans-serif;padding:6px 10px;color:#fff;background:#345;border:1px solid #8ab;border-radius:4px';
+    o.addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (!b) return; e.stopPropagation(); const k = b.dataset.k, msg = o.querySelector('span');
+      if (k === 'copy') copy().then(() => { msg.textContent = 'Copied'; }).catch(() => { const t = o.querySelector('textarea'); t.focus(); t.select(); msg.textContent = 'Press Ctrl+C'; });
+      else if (k === 'close') o.remove(); else download(k); });
+    for (const ev of ['pointerdown', 'mousedown', 'wheel', 'keydown']) o.addEventListener(ev, (e) => e.stopPropagation());
+    document.body.append(o);
+  }
+  X.csv = csv; X.format = format; X.show = show;
+  if (DIAG.on && step()) {
+    const go2 = () => resume();
+    if (document.readyState === 'complete') setTimeout(go2, 0); else addEventListener('load', go2, { once: true });
+  }
+  return X;
 })();
