@@ -17,13 +17,37 @@ let run, r;
 // Repair (the review's finding: commandRepair did not take the unit over, so endRepair handed it to Auto Dispatch).
 run = world(); run(LIB);
 r = J(run, `const d = addBuilding('depot', me, cy0.cx + 6, cy0.cy + 8); d.buildT = 1; d.hp = d.maxHp = 1e9;
-  const a = autoUnits('mtank', 3, { x: cy0.x + 150, y: cy0.y + 150 }), others = autoUnits('mtank', GROUP_SIZE, { x: cy0.x - 140, y: cy0.y + 120 }); for (const u of a) u.hp = Math.round(u.maxHp * 0.3); setStance([a[2]], 'aggressive');
+  const res0 = {}; const a = autoUnits('mtank', 3, { x: cy0.x + 150, y: cy0.y + 150 }), others = autoUnits('mtank', GROUP_SIZE, { x: cy0.x - 140, y: cy0.y + 120 }); for (const u of a) u.hp = Math.round(u.maxHp * 0.3); setStance([a[2]], 'aggressive');
+  /* Where each one waits after its repair, checked against the rule the game uses, not a radius (Phase 2.11): endRepair sends a
+     unit the player holds to scatterSpot(team, u), called from where the unit stands as it leaves the pad. scatterSpot (world.js)
+     picks a cell centre round one of the side's non-defence buildings within BASE_REACH of that place (all of them if none is),
+     (half the building's larger side + 1 to + 5 cells) from its centre, in the map, free, off ore, not reserved, roomy, not within
+     2.5 cells of a factory's exit, or else the rally point. The call is wrapped (counting only: the original picks) and its answer
+     checked against those criteria in the same moment, from the same state; then the unit must be guarding exactly that spot and
+     standing on it (within 1.5 cells) 200 s later. */
+  const waits = new Map(), scatter0 = scatterSpot, inEnd = { u: null }, endRepair0 = endRepair;
+  endRepair = function (u) { inEnd.u = u; try { return endRepair0(u); } finally { inEnd.u = null; } };
+  scatterSpot = function (team, near) {
+    const out = scatter0(team, near), u = inEnd.u;
+    if (u && near === u) {
+      let mine = buildingsOf(team.id).filter((b) => !b.def.defense); const local = mine.filter((b) => Math.hypot(b.x - near.x, b.y - near.y) < BASE_REACH); if (local.length) mine = local;
+      const c = cellOfPos(out.x, out.y), rp = rallyPoint(team), half = CELL * Math.SQRT1_2 + 0.01;
+      const ring = mine.filter((b) => { const r = Math.hypot(out.x - b.x, out.y - b.y), lo = (Math.max(b.w, b.h) / 2 + 1) * CELL, hi = (Math.max(b.w, b.h) / 2 + 5) * CELL; return r >= lo - half && r <= hi + half; });
+      const atExit = mine.some((e) => e.def.exit && e.exitCell !== undefined && Math.hypot(cellX(c) - cellX(e.exitCell), cellY(c) - cellY(e.exitCell)) < 2.5);
+      const centre = cellCenter(c), isCentre = centre.x === out.x && centre.y === out.y;
+      const why = !isCentre ? 'not a cell centre' : !ring.length ? 'not round a building of this base' : !inMap(cellX(c), cellY(c)) ? 'off the map' : !freeCell(c) ? 'not free' : G.ore[c] ? 'on ore' : G.resv[c] ? 'reserved' : !roomyCell(c) ? 'not roomy' : atExit ? 'by an exit' : '';
+      const fallback = out.x === rp.x && out.y === rp.y;
+      waits.set(u, { x: out.x, y: out.y, valid: !why || fallback, why: why || 'ok', round: ring.map((b) => b.type).join('/'), fallback });
+    }
+    return out;
+  };
   const was = a.map(unitControl).join(); me.auto = true; commandRepair(a, d); const now = a.map(unitControl).join();
   let done = -1; for (let s = 0; s < 400 && done < 0; s++) { step(1); if (a.every((u) => u.hp >= u.maxHp && u.order.type !== 'repair')) done = s; }
-  const res = after(a); res.was = was; res.now = now; res.done = done; res.nearDepot = a.filter((u) => buildingsOf(0).some((b) => far(b, d) < BASE_REACH / CELL + 2 && far(u, b) < Math.max(b.w, b.h) / 2 + 6)).length; /* (endRepair: a held unit waits at scatterSpot(team, u) from the pad: round any of the buildings within BASE_REACH of it, up to 5 cells out: Round 3, 22c59364. Was "< 9 cells of the depot", which the random pick of the Construction Yard 9.6 cells away can miss) */ res.pad = !d.svc; res.farthest = Math.max(...a.map((u) => far(u, d))).toFixed(1); res.othersOut = others.filter((u) => u.order.type === 'hunt' || !inBase(me, u)).length;
+  scatterSpot = scatter0; endRepair = endRepair0; res0.spots = a.map((u) => { const w = waits.get(u); return w ? w.round + (w.fallback ? ' (rally point)' : '') : 'none'; }).join(', ');
+  const res = after(a); Object.assign(res, res0); res.was = was; res.now = now; res.done = done; res.nearDepot = a.filter((u) => { const w = waits.get(u); return !!w && w.valid && u.order.type === 'guard' && u.order.x === w.x && u.order.y === w.y && Math.hypot(u.x - w.x, u.y - w.y) <= CELL * 1.5; }).length; res.why = a.map((u) => { const w = waits.get(u); return w ? (w.valid ? 'ok' : w.why) + '@' + Math.round(Math.hypot(u.x - w.x, u.y - w.y) / CELL * 10) / 10 + (u.order.x === w.x && u.order.y === w.y ? '' : ',moved-order') : 'no-endRepair-spot'; }).join(' '); res.pad = !d.svc; res.farthest = Math.max(...a.map((u) => far(u, d))).toFixed(1); res.othersOut = others.filter((u) => u.order.type === 'hunt' || !inBase(me, u)).length;
   res.st2 = stanceOf(a[2]); res.rel = release(a.slice(0, 1)); res.keptAfter = a.slice(1).map(unitControl).join(); return res;`);
 ok(r.was === 'auto,auto,auto' && r.now === 'manual,manual,manual' && r.done >= 0 && kept(r, 3) && r.nearDepot === 3 && r.pad && r.othersOut >= 8 && r.st2 === 'aggressive',
-  `repair: three damaged tanks the game held (${r.was}), ordered to the Service Depot with Auto Dispatch on: the player's from the order (${r.now}); repaired after ${r.done} s; 200 s later still ${r.ctl}, hunting ${r.hunt}, staged ${r.staged}, all three waiting by the depot's base (${r.nearDepot}; at most ${r.farthest} cells from the depot), the pad free, the stance one of them had kept (${r.st2}); meanwhile ${r.othersOut} other waiting tanks went out with the waves`);
+  `repair: three damaged tanks the game held (${r.was}), ordered to the Service Depot with Auto Dispatch on: the player's from the order (${r.now}); repaired after ${r.done} s; 200 s later still ${r.ctl}, hunting ${r.hunt}, staged ${r.staged}, all three waiting on a spot the game's own rule (endRepair -> scatterSpot from the pad) could pick (${r.nearDepot}: ${r.why}; round ${r.spots}; at most ${r.farthest} cells from the depot), the pad free, the stance one of them had kept (${r.st2}); meanwhile ${r.othersOut} other waiting tanks went out with the waves`);
 ok(r.rel.n === 1 && r.rel.ctl === 'auto' && r.rel.ord === 'hunt' && r.keptAfter === 'manual,manual', `repair: afterwards RELEASE on one of them hands it back (${r.rel.ctl}, ${r.rel.ord}); the other two stay the player's`);
 run = world(); run(LIB);
 r = J(run, `const d = addBuilding('depot', me, cy0.cx + 6, cy0.cy + 8); d.buildT = 1; d.hp = d.maxHp = 1e9; const a = autoUnits('mtank', 2, { x: cy0.x + 150, y: cy0.y + 150 }); for (const u of a) u.hp = Math.round(u.maxHp * 0.5);

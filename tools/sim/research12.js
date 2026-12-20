@@ -1,6 +1,6 @@
 // Round 12 research (private): Countermeasures, Sentinel Escort, Incendiary Feed, Command Relay (Command Carrier), Salvage Repairs,
 // Radar Sweep, Auxiliary Rocket Rack (test variant). Headless. node tools/sim/research12.js <repo> [section ...]
-// Sections: counter escort incendiary carrier salvage sweep rack flow. With none given, all of them. Measurements are printed as JSON
+// Sections: counter escort tuning incendiary carrier salvage sweep rack flow. With none given, all of them. Measurements are printed as JSON
 // lines starting "M " (the report's tables); checks as ok/FAIL.
 const vm = require('vm');
 const root = process.argv[2];
@@ -126,6 +126,66 @@ if (on('escort')) {
   const w = JSON.parse(run(`(() => { const s = addUnit('sentinel', A, SX, SY), h = addUnit('heli', B, SX + 80, SY), t = addUnit('ltank', B, SX + 60, SY + 30); h.alt = HELI_ALT; h.as = 'fly';
     return JSON.stringify({ air: canHit(s.def.weapon2, h), ground: canHit(s.def.weapon2, t), gunGround: canHit(s.def.weapon, t), gunAir: canHit(s.def.weapon, h) }); })()`));
   ok(w.air && !w.ground && w.gunGround && !w.gunAir, `the Sentinel's flak targets aircraft, not ground units; its machine guns ground units, not aircraft (${JSON.stringify(w)})`);
+}
+
+// --- 2b. Interceptor Tuning under sustained pressure (Phase 2.11) ---------------------------------------------------------------
+if (on('tuning')) {
+  // One Sentinel among 12 parked Medium Tanks (weapons off, health topped up), 15 hostile Rocket Soldiers (10 rockets a second
+  // between them) whose first shots are staggered over one reload (rof 1.5 s), so rockets come in all the time: far more come within
+  // the Sentinel's intercept.r than one try every `cd` s can answer, so the reload is the limit. (Unstaggered, 15 soldiers placed
+  // together fire in volleys every 1.5 s, and a 3 s and a 2.2 s reload both come round on every second volley: the same tries. That
+  // case is measured too, as 'volley' rows, not asserted: it is how the cooldown meets synchronised fire.) The same seed unresearched, researched, and researched with the chance held at the unresearched one (only `cd` changes),
+  // 120 s each. escortStep is wrapped (counting only, the original decides) to count the rockets the Sentinel could have shot at:
+  // within intercept.r of it, aimed at a unit of its side not under its post-save `lock`, and how many of those found it reloading.
+  const T = 120;
+  const fight = (mode, seed, stagger = true) => {
+    world('rebels', 'soviets', seed);
+    return JSON.parse(run(`(() => {
+      ${mode !== 'base' ? "research(A, 'escort');" : ''}
+      const tanks = [], foes = [];
+      for (let i = 0; i < 12; i++) { const t = unarmed(addUnit('mtank', A, SX - 44 + (i % 4) * 26, SY - 26 + Math.floor(i / 4) * 26)); setGuard(t, t.x, t.y); tanks.push(t); }
+      const s = addUnit('sentinel', A, SX, SY); setGuard(s, s.x, s.y);
+      ${mode === 'cdonly' ? "s.def = Object.assign({}, s.def, { intercept: Object.assign({}, s.def.intercept, { up: Object.assign({}, s.def.intercept.up, { chance: s.def.intercept.chance }) }) });" : ''}
+      for (let i = 0; i < 15; i++) { const f = addUnit('rocket', B, SX + 110 + (i % 5) * 9, SY - 40 + Math.floor(i / 5) * 40); f.def = Object.assign({}, f.def, { speed: 0 }); setGuard(f, f.x, f.y); ${stagger ? 'f.cd = 0.1 * i;' : ''} foes.push(f); }
+      const seen = new Set(), denied = new Set(), tried = new Set(), orig = escortStep; let rockets = 0, frames = 0;
+      escortStep = function (p, t) {
+        if (t && t.alive && t.team === s.team && G.t >= (t.saveT || 0) && s.alive && Math.hypot(p.x - s.x, p.y - s.y) <= s.def.intercept.r) {
+          if (!seen.has(p)) seen.add(p);
+          if (G.t < (s.icd || 0)) denied.add(p); else tried.add(p);
+        }
+        return orig(p, t);
+      };
+      G.rfx = {};
+      let dmg = 0; const all = tanks.concat([s]), hp0 = all.map((u) => u.maxHp), cd0 = [];
+      let lastIcd = 0;
+      for (let i = 0; i < ${T} * 30; i++) {
+        update(1 / 30);
+        if ((s.icd || 0) !== lastIcd) { cd0.push(+(s.icd - G.t).toFixed(2)); lastIcd = s.icd; }
+        all.forEach((u, j) => { if (u.hp < hp0[j]) dmg += hp0[j] - u.hp; u.hp = hp0[j]; u.alive = true; });
+        for (const f of foes) { f.hp = f.maxHp; f.alive = true; }
+      }
+      escortStep = orig;
+      const gaps = cd0.slice(0, 5);
+      const untried = [...denied].filter((p) => !tried.has(p)).length;
+      return JSON.stringify({ mode: '${mode}', stagger: ${stagger}, dmg: Math.round(dmg), tries: G.rfx.intTry || 0, hits: G.rfx.intHit || 0, inRange: seen.size, foundReloading: denied.size, passedUntried: untried, reloads: gaps });
+    })()`));
+  };
+  const seed = 680, base = fight('base', seed), up = fight('up', seed), cdo = fight('cdonly', seed);
+  for (const r of [base, up, cdo]) M('tuning.row', r);
+  for (const mode of ['base', 'up']) M('tuning.volley', fight(mode, seed, false));
+  const I = JSON.parse(run('JSON.stringify(UNIT_DEFS.sentinel.intercept)')), ratio = I.cd / I.up.cd;
+  M('tuning.summary', { window: T, cd: I.cd, cdUp: I.up.cd, ratio: +ratio.toFixed(3), triesRatio: +(up.tries / base.tries).toFixed(3), cdOnlyTriesRatio: +(cdo.tries / base.tries).toFixed(3), hitsRatio: +(up.hits / base.hits).toFixed(3), cdOnlyHitsRatio: +(cdo.hits / base.hits).toFixed(3) });
+  // Pressure: the reload is the limit (most rockets in reach find the Sentinel reloading, and it tries nearly as often as its cd allows).
+  for (const r of [base, up, cdo]) {
+    const cd = r.mode === 'base' ? I.cd : I.up.cd, most = Math.floor(T / cd);
+    ok(r.passedUntried > 2 * r.tries, `${r.mode}: sustained pressure: ${r.inRange} rockets came within reach, ${r.passedUntried} passed while it reloaded, ${r.tries} tries`);
+    ok(r.tries >= 0.9 * most && r.tries <= most + 1, `${r.mode}: the reload sets the pace: ${r.tries} tries in ${T} s (one per ${cd} s allows ${most})`);
+  }
+  // The research's shorter reload gives more chances to intercept, in proportion to cd / up.cd.
+  ok(Math.abs(up.tries / base.tries - ratio) / ratio < 0.08, `Interceptor Tuning: ${base.tries} -> ${up.tries} interception tries (x${(up.tries / base.tries).toFixed(2)}; cd ${I.cd} -> ${I.up.cd} s is x${ratio.toFixed(2)})`);
+  ok(Math.abs(cdo.tries / base.tries - ratio) / ratio < 0.08, `reload alone (chance held at ${I.chance}): ${base.tries} -> ${cdo.tries} tries (x${(cdo.tries / base.tries).toFixed(2)})`);
+  ok(cdo.hits > base.hits && up.hits > cdo.hits, `interceptions: ${base.hits} unresearched, ${cdo.hits} with the shorter reload alone, ${up.hits} researched (reload and chance ${I.chance} -> ${I.up.chance})`);
+  ok(up.dmg < base.dmg, `damage that got through: ${base.dmg} -> ${up.dmg}`);
 }
 
 // --- 3. Incendiary Feed -------------------------------------------------------------------------------------------------------
