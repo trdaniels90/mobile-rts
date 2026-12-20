@@ -7357,6 +7357,14 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
   - **Diagnostics:** `src/diag.js` `DiagHudX`, the extended PC HUD benchmark (HUD4 against HUD3, cold and warm loads, scenes of 30 s);
     `tools/windows-diag/` makes the private Windows package (local PowerShell server, no deployment). docs/diagnostics.md.
   - **Release:** docs/release-checklist.md (intended version 2026.12.20; client and server matching tested locally).
+  - **Phase 2.11 (UI and test coverage):** ui.js `loading` hides the Loading card when the battle is over (it returned at once
+    once `G.over`, leaving a card already up over the debrief; `tools/sim/loading-end.js`). Tests: research12 `tuning` (one Sentinel
+    under sustained rocket fire: tries follow `cd`/`up.cd`, 40 -> 54 in 120 s; against Rocket Soldiers firing in sync, volleys every
+    1.5 s, both reloads give 40), contextual-control (repair spots checked against `scatterSpot`'s own criteria), production
+    (trainable units derived from the data, exclusions with checked reasons, ships on Twin Lakes), pc-buildings 1b (command strip
+    PRIMARY/RALLY reach no battlefield click), pc-sidebar 7b (Windows sizes and scales). Found, not changed (layout is the owner's):
+    HUD4 at 1920x1080 150% shows 2 complete rows of cards once the support powers row is up (3.4 before), HUD3 there 1-2 and its
+    stance group covers RELEASE. The old panel's "compact" stays failing (two rows since RESEARCH, never recorded as intended).
 
 ## Wide view review (2026-12-17, not released; review open, computers with HD graphics, both modes)
 
