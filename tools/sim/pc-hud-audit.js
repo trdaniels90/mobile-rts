@@ -23,7 +23,7 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
       const u = Object.keys(UNIT_DEFS).filter((k) => (UNIT_DEFS[k].factions || []).includes(f) && !UNIT_DEFS[k].scripted && UNIT_DEFS[k].cost > 0 && (!UNIT_DEFS[k].gen || (GEN_TREE[f] || []).some((n) => n.unit === k)));   // (a General Rank unit only while its choice is in the tree: the Scout Marksman left it, Phase 2.6)
       const b = Object.keys(BUILD_DEFS).filter((k) => (BUILD_DEFS[k].factions || ['allies', 'soviets', 'rebels']).includes(f) && BUILD_DEFS[k].cost > 0 && !BUILD_DEFS[k].wall && !BUILD_DEFS[k].hidden);
       o[f] = u.concat(b); } return o; })())`));
-  check(run(`!(GEN_TREE.allies || []).some((n) => n.unit === 'marksman') && !!UNIT_DEFS.marksman`) && !items['allies/marksman'], 'the Scout Marksman is out of the Allied tree (no way to train it) and off the portrait roster, as decided in Phase 2.4/2.6');
+  check(run(`!(GEN_TREE.allies || []).some((n) => n.unit === 'marksman') && !UNIT_DEFS.marksman`) && !items['allies/marksman'], 'the Scout Marksman is removed: not in the Allied tree, no unit, off the portrait roster (Phase 2.4/2.6; removed from the game in 2026.12.18, kept removed by the owner for release candidate 2.10)');
   let total = 0;
   for (const f of Object.keys(need)) {
     const own = need[f].filter((k) => items[f + '/' + k]), shared = need[f].filter((k) => !items[f + '/' + k] && items['any/' + k]), none = need[f].filter((k) => !items[f + '/' + k] && !items['any/' + k]);
