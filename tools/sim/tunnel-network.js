@@ -1,4 +1,4 @@
-// The Rebel Tunnel Network, the release audit's checks (Phase 2.9, 2026-12-19): node tools/sim/tunnel-network.js <repo>
+// The Rebel Tunnel Network, the release audit's checks (Phase 2.9, 2026-12-19): node tools/sim/tunnel-network.js <repo> (section 10: release candidate 2.10 coverage)
 // The mechanics as they are since the Route Posts' overhaul (2026-12-12; docs/NOTES.md "Tunnel Network"): one shared network per side,
 // records in team.route.net, ROUTE.travel s underground, one out every ROUTE.gap s. rebel-expansion.js tunnel covers places, the full
 // network, Evacuate All, an obstructed exit, the gun and an old save; this script covers the rest of the audit list: entry and exit of a
@@ -230,6 +230,88 @@ function hashRun() {
     if (kind === 'enclosed') check(!r.wentIn, `walled in all round: never goes in, 30 s ${where}`);
     if (kind === 'wedged') check(!!e && e.clear && !e.inReach && e.t <= 1.5, `wedged with a clear line, beyond normal reach: the stuck rule lets it in at once ${where}`);
   }
+}
+
+// 10. Release candidate 2.10 coverage (owner, 2026-12-20): capacity and costs, mixed groups over capacity, two tunnels at once,
+// cancelled and repeated orders, stragglers, a captured tunnel used by its captor, the destination lost on the way in, the
+// entrance changing hands before the order is carried out, and a save in the middle of a capacity-limited transfer.
+{
+  console.log('\n== 10. Capacity, orders and changes of hands ==');
+  // Capacity: 10 places, 16 with Expanded Network; infantry 1, vehicles 2, heavy (Scrapjaw, Sandstorm) 3.
+  {
+    const { run } = world(10);
+    check(run(`routeSlots(addUnit('militia', R, 0, 0)) === 1 && routeSlots(addUnit('skirm', R, 0, 0)) === 2 && routeSlots(addUnit('mortar', R, 0, 0)) === 2 && routeSlots(addUnit('scrapjaw', R, 0, 0)) === 3 && routeSlots(addUnit('sandstorm', R, 0, 0)) === 3 && (G.entities.forEach((e) => { if (e.kind === 'unit') e.alive = false; }), G.entities = G.entities.filter((e) => e.alive), true)`), 'places: infantry 1, Skirmisher and Mortar Truck 2, Scrapjaw and Sandstorm Launcher 3');
+    run(`var T1 = tun(R, 2, 2), T2 = tun(R, 30, 2); var g = group(Array(11).fill('militia'), R, 2, 7); commandRoute(g, T1); step(14); 0`);
+    check(run(`tunnelCap(R) === 10 && tunnelUsed(R) === 10 && routeOf(R).net.length === 10 && g.filter((u) => u.alive).length === 1`), `standard network: 10 of 11 soldiers in, used ${run('tunnelUsed(R)')}/${run('tunnelCap(R)')}`);
+    check(run(`(() => { const w = g.find((u) => u.alive); return w.order.type === 'route' && near(w, T1, 6); })()`), 'the 11th waits by the tunnel, still on its way in');
+    run(`R.upgrades = Object.assign(R.upgrades || {}, { tunnelx: true }); var g2 = group(Array(6).fill('militia'), R, 6, 9); commandRoute(g2, T1); step(14); 0`);
+    check(run(`tunnelCap(R) === 16 && tunnelUsed(R) === 16 && routeOf(R).net.length === 16 && g.concat(g2).filter((u) => u.alive).length === 1`), `Expanded Network: 16 places; the waiting soldier and 5 of 6 more go in, used ${run('tunnelUsed(R)')}/16`);
+    run(`commandTunnelOut(R, T2.id, routeOf(R).net.slice(0, 2).map((r) => r.n)); step(5); 0`);
+    check(run(`tunnelUsed(R) === 15 && g.concat(g2).filter((u) => u.alive && u.order.type === 'route').length === 0 && outs.length === 2`), `two called out at the other tunnel free two places, and the last waiting soldier takes one of them (${run('tunnelUsed(R)')}/16)`);
+  }
+  // A mixed group over capacity: 4 soldiers (4), 2 Skirmishers (4), a Scrapjaw (3) = 11 for 10 places.
+  {
+    const { run } = world(11);
+    run(`var T1 = tun(R, 2, 2), T2 = tun(R, 30, 2); var mix = group(['militia', 'militia', 'militia', 'militia', 'skirm', 'skirm', 'scrapjaw'], R, 2, 7); var need = mix.reduce((s, u) => s + routeSlots(u), 0); commandRoute(mix, T1); step(16); 0`);
+    check(run(`need === 11 && tunnelUsed(R) <= 10 && routeOf(R).net.length + mix.filter((u) => u.alive).length === 7 && mix.some((u) => u.alive && u.order.type === 'route')`), `mixed group of 11 places: never over 10 (${run('tunnelUsed(R)')} used), the rest wait by the tunnel (${run('mix.filter((u) => u.alive).map((u) => u.type).join()')})`);
+    run(`for (let i = 0; i < 6; i++) { commandTunnelOut(R, T2.id, 'all'); step(4); } stepUntil(() => mix.every((u) => !u.alive) && !routeOf(R).net.length, 40); 0`);
+    check(run(`outs.length === 7 && outs.every((o) => o[2] === T2.id) && mine(R).length === 7`), 'called out at the other tunnel, places free and the rest go in; all 7 come out there in the end, none doubled');
+  }
+  // Two tunnels at once: groups enter at two tunnels in the same moments; the one network never goes over.
+  {
+    const { run } = world(12);
+    run(`var T1 = tun(R, 2, 2), T2 = tun(R, 30, 2); var a = group(Array(7).fill('militia'), R, 2, 7), b = group(Array(7).fill('militia'), R, 30, 7); var peak = 0;
+      commandRoute(a, T1); commandRoute(b, T2); for (let i = 0; i < 14 * 30; i++) { update(1 / 30); peak = Math.max(peak, tunnelUsed(R)); } 0`);
+    check(run(`peak === 10 && tunnelUsed(R) === 10 && a.concat(b).filter((u) => u.alive).length === 4 && routeOf(R).net.filter((r) => r.from === T1.id).length + routeOf(R).net.filter((r) => r.from === T2.id).length === 10`), `7 + 7 soldiers at two tunnels together: 10 in, never more (peak ${run('peak')}), 4 waiting (from ${run('routeOf(R).net.filter((r) => r.from === T1.id).length')} and ${run('routeOf(R).net.filter((r) => r.from === T2.id).length')})`);
+  }
+  // Cancelled orders, repeated orders, a distant straggler.
+  {
+    const { run } = world(13);
+    run(`var T1 = tun(R, 2, 2), T2 = tun(R, 30, 2); var c = group(['militia', 'militia', 'skirm'], R, 12, 9); commandRoute(c, T1, T2.id); step(0.6); commandMove(c, c[0].x + 40, c[0].y + 30); step(10); 0`);
+    check(run(`c.every((u) => u.alive && u.order.type !== 'route') && !routeOf(R).net.length && !outs.length`), 'an order to go in, then a move before they reach the tunnel: cancelled, nobody goes in');
+    run(`var rep = group(['militia', 'militia', 'militia'], R, 2, 7); for (let i = 0; i < 6; i++) { commandRoute(rep, T1, T2.id); update(1 / 30); } stepUntil(() => rep.every((u) => !u.alive), 12); step(1); for (let i = 0; i < 3; i++) commandRoute(rep, T1, T2.id); 0`);
+    check(run(`routeOf(R).net.length === 3 && new Set(routeOf(R).net.map((r) => r.n)).size === 3 && tunnelUsed(R) === 3`), 'the same order six times in a row (and again once they are underground): 3 records, no duplicates, 3 places');
+    run(`stepUntil(() => !routeOf(R).net.length, 20); var far = group(['militia'], R, 2, 12)[0]; far.x = at(-0, 12).x; var fp = nearestFreeCell(cellOfPos(T1.x + CELL * 26, T1.y + CELL * 10), 8); far.x = cellCenter(fp).x; far.y = cellCenter(fp).y;
+      var near2 = group(['militia', 'militia'], R, 2, 7); var o0 = outs.length; commandRoute(near2.concat(far), T1, T2.id); stepUntil(() => near2.every((u) => !u.alive), 12); var farWhen = far.alive; 0`);
+    check(run(`farWhen && far.order.type === 'route' && Math.hypot(far.x - T1.x, far.y - T1.y) > CELL * 4`), `a straggler ${run('Math.round(Math.hypot(far.x - T1.x, far.y - T1.y) / CELL)')} cells off is still walking when the others are in`);
+    run(`stepUntil(() => !far.alive, 40); stepUntil(() => !routeOf(R).net.length, 20); 0`);
+    check(run(`!far.alive && outs.length - o0 === 3 && outs.slice(o0).every((o) => o[2] === T2.id) && outs.slice(o0).some((o) => o[3] && G.byId.get(o[3]) && G.byId.get(o[3]).type === 'militia')`), 'it reaches the tunnel later, goes in, and comes out at the same destination as the others');
+  }
+  // A captured tunnel works for its new owner: its units go in, are on its own network, and come out there.
+  {
+    const { run } = world(14);
+    run(`var T1 = tun(R, 2, 2), T2 = tun(R, 30, 2); captureBuilding(T2, E); var cap = group(['rifle', 'rifle'], E, 26, 8); commandRoute(cap, T2); stepUntil(() => cap.every((u) => !u.alive), 12); 0`);
+    check(run(`T2.team === E.id && routeOf(E).net.length === 2 && !routeOf(R).net.length && tunnelUsed(E) === 2`), 'the captor sends two riflemen into the captured tunnel: on its own network (2/10), not the Rebels\'');
+    run(`commandTunnelOut(E, T2.id, 'all'); stepUntil(() => !routeOf(E).net.length, 12); 0`);
+    check(run(`!routeOf(E).net.length && outs.filter((o) => o[2] === T2.id).length === 2 && unitsOf(E.id).filter((u) => u.type === 'rifle' && near(u, T2)).length === 2`), 'and brings them out there again');
+    run(`var rb = group(['militia'], R, 2, 7)[0]; commandRoute([rb], T1, T2.id); stepUntil(() => !rb.alive, 10); step(5); 0`);
+    check(run(`routeOf(R).net.length === 1 && !routeOf(R).net[0].go && outs.length === 2`), 'the Rebels can no longer send anyone out at the tunnel they lost (the destination refused: underground, waiting)');
+  }
+  // The destination destroyed while they are still walking to the entrance; the entrance changing hands between the order and arrival.
+  {
+    const { run } = world(15);
+    run(`var T1 = tun(R, 2, 2), T2 = tun(R, 30, 2); var w = group(['militia', 'militia'], R, 12, 9); commandRoute(w, T1, T2.id); step(0.5); kill(T2, null); stepUntil(() => w.every((u) => !u.alive), 15); step(5); 0`);
+    check(run(`!T2.alive && routeOf(R).net.length === 2 && routeOf(R).net.every((r) => !r.go) && !outs.length`), 'the destination destroyed while they walk to the entrance: they still go in, and wait underground (no exit chosen), nobody lost');
+    run(`var T3 = tun(R, 30, 2); var v = group(['militia', 'skirm'], R, 12, 9); commandRoute(v, T1, T3.id); step(0.5); captureBuilding(T1, E); step(8); 0`);
+    check(run(`T1.team === E.id && v.every((u) => u.alive && u.order.type !== 'route') && routeOf(R).net.length === 2 && !(E.route && E.route.net && E.route.net.length)`), 'the entrance captured between the order and their arrival: they stop above ground, nobody goes into the captor\'s network');
+    run(`var g3 = group(['militia'], R, 32, 7); var T4 = tun(R, 16, 2); captureBuilding(T3, E); 0`);
+    const before = run(`JSON.stringify([g3[0].order.type, routeOf(R).net.length])`);
+    run(`NetCore.applyCommand(0, { f: 'commandRoute', a: [[{ $e: g3[0].id }], { $e: T3.id }, 0] }); NetCore.applyCommand(0, { f: 'commandTunnelOut', a: [{ $t: 0 }, T3.id, 'all'] }); step(6); 0`);
+    check(run(`g3[0].alive && g3[0].order.type !== 'route' && routeOf(R).net.length === 2 && routeOf(R).net.every((r) => !r.go)`), `an online order naming a tunnel that changed hands after it was given: refused by the host's contract (${before})`);
+  }
+  // Save and load in the middle of a capacity-limited transfer, against the same battle without the save.
+  const full = (save) => {
+    const { run } = world(16);
+    run(`var T1 = tun(R, 2, 2), T2 = tun(R, 30, 2); var g = group(['militia', 'militia', 'militia', 'militia', 'skirm', 'skirm', 'scrapjaw', 'militia', 'militia'], R, 2, 7); commandRoute(g, T1); step(9); 0`);
+    const mid = run(`JSON.stringify({ used: tunnelUsed(R), net: routeOf(R).net.length, wait: g.filter((u) => u.alive && u.order.type === 'route').length })`);
+    if (save) run(`(() => { const st = SaveGame.freeze(G); SaveGame.adopt(st, MAP); R = G.teams[0]; T1 = G.byId.get(T1.id); T2 = G.byId.get(T2.id); g = g.map((u) => G.byId.get(u.id) || u); })(); 0`);
+    run(`for (let i = 0; i < 8; i++) { commandTunnelOut(R, T2.id, 'all'); step(4); } stepUntil(() => !routeOf(R).net.length && !unitsOf(R.id).some((u) => u.order.type === 'route'), 50); step(1); 0`);
+    return { mid, outs: run(`JSON.stringify(outs.map((o) => [o[0], o[1], o[2]]))`), units: run(`JSON.stringify(mine(R).map((u) => [u.type, Math.round(u.x), Math.round(u.y), Math.round(u.hp)]).sort())`) };
+  };
+  const fa = full(false), fb = full(true), m = JSON.parse(fa.mid);
+  check(fa.mid === fb.mid && m.used <= 10 && m.wait > 0, `at the save the network is full and some wait by the tunnel: ${fa.mid}`);
+  check(fa.outs === fb.outs && JSON.parse(fb.outs).length === 9, `saved and loaded mid-transfer: the same 9 out, at the same times and tunnel (${JSON.parse(fb.outs).length})`);
+  check(fa.units === fb.units, 'and the same units above ground afterwards');
 }
 
 console.log(`\n${passes} passed, ${fails} failed`);
