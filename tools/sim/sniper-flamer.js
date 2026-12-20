@@ -35,9 +35,10 @@ const r = JSON.parse(run(`(() => {
     let ok = Math.hypot(dx, dy) > 14; for (let k = -2; k < 12 && ok; k++) for (const oy of [-2, -1, 0, 1, 2]) if (!passableAt(bx + k * CELL, by + oy * CELL)) ok = false;
     if (ok) { fx = bx; fy = by; break search; }
   }
-  const sn = []; for (let i = 0; i < 8; i++) sn.push(addUnit('sniper', me, fx - 200, fy + i * 30));
-  r.capAlive = startProduction(me, 'sniper') === null; r.roomAfterLoss = true; me.queues.infantry.length = 0;
-  for (let i = 1; i < 8; i++) sn[i].alive = false;
+  const sn = []; for (let i = 0; i < 5; i++) sn.push(addUnit('sniper', me, fx - 200, fy + i * 30));
+  r.capAlive = startProduction(me, 'sniper') === 'limit';
+  sn[4].alive = false; r.roomAfterLoss = startProduction(me, 'sniper') === null; me.queues.infantry.length = 0;
+  for (let i = 1; i < 4; i++) sn[i].alive = false;
   const s = sn[0]; s.x = fx; s.y = fy; setGuard(s, fx, fy);
   const dummy = (type, team, x, y) => { const d = addUnit(type, team, x, y); d.def = Object.assign({}, d.def, { weapon: null, weapon2: null, speed: 0 }); setGuard(d, x, y); return d; };
   const inf = dummy('rifle', foe, fx + 215, fy); const s0 = s.shots || 0;
