@@ -1,0 +1,11 @@
+# Phase 2.12 sections 4 and 6 (regression coverage): run with tools/sim/run-suite.js (the safeguard on every suite). $W: the folder
+# with the old checkouts wt-main, wt-base and wt-p29 (as release.txt). sniper-online takes TEST_PORT (default 18660).
+contextual-control    | 1500 | node tools/sim/contextual-control.js $R
+production            | 1500 | node tools/sim/production.js $R
+production-exclusions | 900  | node tools/sim/production-exclusions.js $R
+research12-tuning     | 1500 | node tools/sim/research12.js $R tuning
+loading-end           | 1500 | node tools/sim/loading-end.js $R
+sniper-general        | 900  | node tools/sim/sniper-general.js $R
+sniper-flamer         | 900  | node tools/sim/sniper-flamer.js $R
+sniper-online         | 1500 | node tools/sim/sniper-online.js $R
+sniper-migration      | 1500 | node tools/sim/sniper-migration.js $R --from public-2026.12.18=$W/wt-main --from public-2026.12.17.3=$W/wt-base --from private-p2.9=$W/wt-p29
