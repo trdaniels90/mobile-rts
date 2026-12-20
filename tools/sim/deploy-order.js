@@ -31,7 +31,8 @@ const TXT = () => { const r = document.querySelector('.on-error, .on-code') ? do
   console.log(`versions: candidate ${V.cand} (${CAND}), old ${V.old}, older ${V.older}, rollback ${V.rb}`);
   const b = await chromium.launch(E.LAUNCH), rt = E.realtime(), refused = [];
   const hosts = {}; const web = async (k, root, n) => { if (!hosts[k]) { const W = E.web(PORT + n); W.root = root; await W.listen(); hosts[k] = W; } return hosts[k]; };
-  const servers = []; const server = async (root, port, tag) => { const s = await E.gameServer(root, port, path.join(OUT, `server-${tag}.log`)); servers.push(s); say(`server ${tag} on ${s.url}: version ${s.health.version}`); return s; };
+  const servers = []; process.on('exit', () => { for (const x of servers) try { x.stop(); } catch (_) {} });   // (a failed run leaves no server behind)
+  const server = async (root, port, tag) => { const s = await E.gameServer(root, port, path.join(OUT, `server-${tag}.log`)); servers.push(s); say(`server ${tag} on ${s.url}: version ${s.health.version}`); return s; };
   const page = async (W, srvUrl, tag) => { const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } }); refused.push(await E.isolate(ctx, rt));
     const p = await E.openGame(ctx, W.base + 'index.html?server=' + encodeURIComponent(srvUrl), tag); p.ctx = ctx; await p.click('#onlineBtn'); return p; };
   const settle = async (p, fn, ms = 20000) => p.waitForFunction(fn, null, { timeout: ms }).then(() => true).catch(() => false);

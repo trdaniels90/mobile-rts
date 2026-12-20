@@ -1,9 +1,28 @@
-# Release checklist and rollback plan: release candidate 2026.12.20 (Phases 2.10 and 2.11, 2026-12-20)
+# Release checklist and rollback plan: release candidate 2026.12.20 (Phases 2.10 to 2.12, 2026-12-20)
 
 Prepared for the owner's decision; nothing here has been done publicly. The general procedure is CLAUDE.md "Releasing"; this page
 lists what is special about this release candidate and how to undo it. The release candidate is the local branch `rc/2.11` (Phase 2.11 head; it contains `rc/2.10`, and its commit `2956091e` adds the
 `RELEASES` entry 2026.12.20, local only)
 (checkpoint of Phase 2.9: tag `p2.9-checkpoint`; the public release it replaces: tag `release-2026.12.18` = `origin/main`).
+
+## Phase 2.12 status (read first)
+
+- **Decision: NO-GO for public release** (independent review of Phase 2.11); private testing continues. Only Taylor (the owner)
+  approves a release. Nothing in this page has been done publicly; GO is never declared by a tool or a session.
+- **PENDING, cannot be verified privately** (each stays pending until Taylor supplies the result):
+  - [ ] **Real Windows installation:** the NSIS installer from CI (`RedHorizon-Setup-<ver>.exe`), SmartScreen's "Windows protected
+        your PC" on an unsigned installer, first start, and **auto-update** (electron-updater, every 30 minutes, newer version only)
+        from 2026.1218.0 to 2026.1220.0 and, for a rollback, to 2026.1220.1. Also the diagnostics package's `.bat` under Windows
+        PowerShell 5.1 (tested here only under PowerShell 7.4 on Linux and with the Python launcher).
+  - [ ] **Live matchmaking on the real server** (`red-horizon-rts.fly.dev`, Fly machine waking from sleep, the 7 s wait, rooms and the
+        server browser with real latency). Every online test here used local servers on 127.0.0.1.
+  - [ ] **Separate-network PC-to-iPhone play** (phone to phone over WebRTC needs STUN, and TURN behind strict NATs; the tests here meet
+        on one machine with host candidates only). Also the server path from a phone on mobile data.
+  - [ ] **Real GPU performance:** the extended and quick HUD benchmarks on Taylor's PC at 1080p, 1440p and 4K. Every number produced
+        here is software rendering (SwiftShader) and says so on its first line; none is a GPU result.
+- **Phase 2.12 changes for the release itself:** the Windows app now carries `hud/` and `fonts/` (it had neither: HUD 4 without its
+  pictures, fallback fonts); the host's page names a different server version instead of "cannot be reached"; the diagnostics
+  benchmark's load counters split downloaded and revalidated requests. Details in "Artifacts", "Deployment order" and NOTES.
 
 ## Owner decisions applied (Phase 2.10 brief)
 
