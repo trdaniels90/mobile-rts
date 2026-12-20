@@ -15,7 +15,9 @@ const { chromium, devices } = require('playwright');
       const s = RTCDataChannel.prototype.send;
       RTCDataChannel.prototype.send = function (d) { window.__bytes += d.length; window.__msgs++; window.__max = Math.max(window.__max, d.length); return s.call(this, d); };
     });
-    await p.goto('file://' + root + '/index.html');
+    // (?server=off: phone to phone, as this test is meant to be. Without it hosting tries the dedicated game server first, net.js
+    // SERVER, which is the PUBLIC one, wss://red-horizon-rts.fly.dev: a test must never make rooms there.)
+    await p.goto('file://' + root + '/index.html?server=off');
     await p.tap('#onlineBtn');
     return p;
   };
@@ -28,10 +30,13 @@ const { chromium, devices } = require('playwright');
   await A.waitForSelector('[data-on=start]', { timeout: 30000 });
   await B.waitForFunction(() => Net.lobby && Net.lobby.host && Net.lobby.host.name, null, { timeout: 10000 });
   const connectMs = Date.now() - t0;
-  await A.tap('[data-on=swap]'); await A.waitForTimeout(300);
+  // (The host's side: since the room lobby a select on the host's row, select[data-on-sel=swap], not a SWAP button.)
+  const hostF0 = await A.evaluate(() => Net.lobby.host.faction);
+  await A.selectOption('select[data-on-sel=swap]', hostF0 === 'allies' ? 'soviets' : 'allies'); await A.waitForTimeout(300);
   const lobbyB = await B.evaluate(() => document.querySelector('.rl-rows').innerText.replace(/\s+/g, ' '));
   await A.tap('[data-on=start]');
-  await B.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0, null, { timeout: 10000 });
+  // (The battle is held until both phones have loaded its art, net.js boot, up to BOOT_LIMIT 60 s: headless loading takes 10-25 s.)
+  await B.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0, null, { timeout: 90000 });
   const hashTerr = () => { let h = 0; for (let i = 0; i < G.terr.length; i++) h = (h * 31 + G.terr[i]) | 0; return h; };
   const same = { terr: (await A.evaluate(hashTerr)) === (await B.evaluate(hashTerr)), sides: [await A.evaluate(() => [G.me, G.teams[0].faction, G.teams.map((t) => t.isAI)]), await B.evaluate(() => [G.me, G.teams[1].faction])] };
   // The guest orders: build a power plant and move its riflemen.
@@ -103,5 +108,17 @@ const { chromium, devices } = require('playwright');
   console.log(JSON.stringify({ code, connectMs, lobbyB, same, prod: await B.evaluate(() => window.__prod),
     host: { ...host, pos: undefined }, guest: { ...guest, pos: undefined }, maxOffPx: Math.round(off), missing, placed, powerOnHost, powerOnGuest, stress, ends,
     errs: [...A.errs, ...B.errs].slice(0, 6) }, null, 1));
+  // The verdict (the printout above was all this test gave before release candidate 2.10).
+  let bad = 0; const check = (ok, msg) => { console.log((ok ? 'ok   ' : 'BAD  ') + msg); if (!ok) bad++; };
+  const swapped = hostF0 === 'allies' ? 'soviets' : 'allies';
+  check(same.terr && same.sides[0][0] === 0 && same.sides[1][0] === 1 && same.sides[0][1] === swapped && same.sides[1][1] !== swapped && same.sides[0][2].every((ai) => !ai), `room code, WebRTC: the same ground, the host's side swapped to ${swapped}, no computer sides`);
+  const prod = await B.evaluate(() => window.__prod);
+  check(!prod && host.q === 'power', `the guest's power plant is queued on the host (${prod || 'ok'}, ${host.q})`);
+  check(!missing && off < 100, `the guest's copy follows the host (missing ${missing}, ${Math.round(off)} px)`);
+  check(placed === true && powerOnHost.includes('power') && powerOnGuest.includes('power'), `the guest places it and both have it (${placed})`);
+  check(ends[0] && ends[1] && ends[0] !== ends[1], `the right ending on each (${ends})`);
+  check(!A.errs.length && !B.errs.length, 'no page errors');
+  console.log(bad ? `FAIL (${bad})` : 'PASS');
   await b.close();
+  process.exit(bad ? 1 : 0);
 })();
