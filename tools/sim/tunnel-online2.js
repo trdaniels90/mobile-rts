@@ -55,9 +55,11 @@ const { chromium } = require('playwright');
     await A.selectOption('[data-on-sel=faction][data-slot="0"]', 'allies');
     await A.waitForFunction(() => Net.lobby.slots[0].faction === 'allies', null, { timeout: 15000 });
   }
-  await A.click('[data-on=start]');
-  // (held until both pages have loaded the battle's art, net.js boot / BOOT_LIMIT: wait up to 90 s; then each deploys its MCV)
-  for (const P of [A, B]) await P.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0 && G.t > 1, null, { timeout: 90000 });
+  // (noWaitAfter: the page is busy loading the battle's art right after the click, and on a loaded machine Playwright's wait for a
+  // possible navigation timed out after the click had been made, 2026-12-20; the wait below covers the start)
+  await A.click('[data-on=start]', { noWaitAfter: true });
+  // (held until both pages have loaded the battle's art, net.js boot / BOOT_LIMIT: wait up to 180 s on a busy machine; then each deploys its MCV)
+  for (const P of [A, B]) await P.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0 && G.t > 1, null, { timeout: 180000 });
   for (const P of [A, B]) await P.evaluate(() => { const m = G.entities.find((e) => e.alive && e.team === G.me && e.type === 'mcv'); if (m) deployFob(m); });
   for (const P of [A, B]) await P.waitForFunction(() => G.entities.some((e) => e.alive && e.team === G.me && e.type === 'cy'), null, { timeout: 30000 }).catch(() => {});
   const sa = await A.evaluate(() => G.me), sb = await B.evaluate(() => G.me);
