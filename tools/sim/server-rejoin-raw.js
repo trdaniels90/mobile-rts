@@ -8,7 +8,9 @@
 // simulation step while the seat was missing (G.t the same at the loss and the return), the rejoin accepted ('room') and the
 // full snapshot (resync); and what a 20 ms poll of G.hold in this process (the reading tools/sim/server.js relied on, without
 // its page calls in between) saw.
-// node tools/sim/server-rejoin-raw.js <repo> [--trials N] [--modes close,srvclose] [--out dir]   (TEST_PORT, default 18611)
+// --modes stall: the client stops pinging (a stalled page), the server drops it by silence, and the client then sends an order on its
+// old socket before rejoining: where that order goes (received? during the hold? carried out?) is recorded.
+// node tools/sim/server-rejoin-raw.js <repo> [--trials N] [--modes close,srvclose,stall] [--out dir]   (TEST_PORT, default 18611)
 'use strict';
 const fs = require('fs'), path = require('path');
 const NT = require('./net-trace.js');
@@ -50,7 +52,7 @@ const NT = require('./net-trace.js');
       return ws;
     };
     P.send = (o) => { if (P.ws && P.ws.readyState === 1) P.ws.send(JSON.stringify(o)); };
-    P.ping = setInterval(() => P.send({ k: 'ping', t: Date.now() }), 1000);
+    P.ping = setInterval(() => { if (!P.stalled) P.send({ k: 'ping', t: Date.now() }); }, 1000);
     return P;
   }
   const A = phone('A', 'gid-a-' + Date.now()), B = phone('B', 'gid-b-' + Date.now());
@@ -75,9 +77,28 @@ const NT = require('./net-trace.js');
     // (a 20 ms poll of G.hold in this process, from the drop on)
     const poll = setInterval(() => reads.push({ at: now(), hold: !!R.G.hold }), 20);
     const tCut = now();
+    let late = null;
     if (mode === 'close') { const old = D.ws; old.close(); D.connect({ k: 'join', code: A.code }); }   // net.js lost() then rejoinServer()
+    else if (mode === 'stall') {
+      // A page that stops answering (its main thread stalled: no pings) without its connection failing. The server finds it
+      // silent after SILENT and drops it (closing the socket). The page then wakes, and before it has seen the close it sends an
+      // order on its old socket (as a page whose queued work runs before the close event would); then it sees the close and
+      // rejoins at once.
+      D.stalled = true;
+      const u = R.G.entities.find((e) => e.alive && e.team === sd && e.kind === 'unit');
+      for (const t0 = Date.now(); Date.now() - t0 < 15000 && !T.ev.slice(i0).some((e) => e.ev === 'loss' && e.side === sd);) await sleep(2);
+      const old = D.ws, lx = Math.round(u.x) + 17 + n, ly = Math.round(u.y) + 13;
+      late = { at: now(), rs: old.readyState, a: `,${lx},${ly}` };
+      try { old.send(JSON.stringify({ k: 'c', f: 'commandMove', a: [[{ $e: u.id }], lx, ly] })); } catch (e) { late.err = e.message; }
+      // and the other client, still connected, gives an order at the same moment: it reaches the server while the battle is held
+      const uk = R.G.entities.find((e) => e.alive && e.team !== sd && e.kind === 'unit'), kx = Math.round(uk.x) + 19 + n, ky = Math.round(uk.y) + 11;
+      late.k = `,${kx},${ky}`;
+      K.send({ k: 'c', f: 'commandMove', a: [[{ $e: uk.id }], kx, ky] });
+      D.stalled = false;
+      if (old.readyState === 3) D.connect({ k: 'join', code: A.code }); else old.once('close', () => D.connect({ k: 'join', code: A.code }));
+    }
     else { const seat = T.seat(sd); seat.ws.close(1001, 'test: server end closed'); D.ws.once('close', () => D.connect({ k: 'join', code: A.code })); }   // (the page's onclose: lost(), rejoin)
-    for (let k = 0; k < 200 && !T.ev.slice(i0).some((e) => e.ev === 'held-off'); k++) await sleep(10);
+    for (let k = 0; k < 1200 && !T.ev.slice(i0).some((e) => e.ev === 'held-off'); k++) await sleep(10);
     for (let k = 0; k < 100 && !D.log.slice(dl).some((e) => e.ev === 'resync-recv'); k++) await sleep(10);
     await sleep(300);
     clearInterval(poll);
@@ -94,10 +115,11 @@ const NT = require('./net-trace.js');
       holdTicks: ticks.length, gapMs: loss && back ? +(back.at - loss.at).toFixed(2) : null, tLoss: loss && loss.t, tBack: back && back.t,
       updatesHeld: upd.length, kAway: !!away, kResumeMs: away && resume ? +(resume.at - away.at).toFixed(2) : null, accepted: !!room, resync: !!rs,
       pollReads: reads.length, pollSawHold: sawHold };
-    const ok = !!loss && loss.cause === 'close' && !!on && on.by === 'drop' && !!off && !!back && back.at <= off.at && loss.t === back.t && !upd.length && !!away && !!resume && !!room && !!rs && (!ticks.length || ticks.every((e) => e.t === loss.t));
+    if (late) { const rc = ev.filter((e) => e.ev === 'cmd-recv' && e.a.includes(late.a)), ex = ev.filter((e) => e.ev === 'cmd-exec' && e.a.includes(late.a)); const rk = ev.filter((e) => e.ev === 'cmd-recv' && e.a.includes(late.k)), xk = ev.filter((e) => e.ev === 'cmd-exec' && e.a.includes(late.k)); r.lateOther = { received: rk.length, receivedDuringHold: rk.filter((e) => e.hold).length, executed: xk.length }; r.late = { sentMsAfterLoss: +(late.at - loss.at).toFixed(2), readyState: late.rs, err: late.err || null, received: rc.length, receivedDuringHold: rc.filter((e) => e.hold).length, executed: ex.length }; }
+    const ok = !!loss && loss.cause === (mode === 'stall' ? 'silent' : 'close') && !!on && on.by === 'drop' && !!off && !!back && back.at <= off.at && loss.t === back.t && !upd.length && !!away && !!resume && !!room && !!rs && (!ticks.length || ticks.every((e) => e.t === loss.t));
     r.ok = ok;
     results.push(r);
-    console.log(`TRIAL ${n} ${ok ? 'PASS' : 'FAIL'} ${mode} drop=${tag} loss=${r.lossMs}ms seat missing ${r.gapMs}ms R.held ${r.heldMs}ms (by ${r.heldBy}) G.hold ticks ${r.holdTicks} sim steps while missing ${r.updatesHeld} G.t ${r.tLoss}->${r.tBack} other: away+resume ${r.kAway ? r.kResumeMs + 'ms apart' : 'NO'} rejoin accepted ${r.accepted} resync ${r.resync} | 20 ms poll: ${r.pollReads} reads, saw G.hold ${r.pollSawHold}${take ? ' TAKEOVER' : ''}`);
+    console.log(`TRIAL ${n} ${ok ? 'PASS' : 'FAIL'} ${mode} drop=${tag} loss=${r.lossMs}ms seat missing ${r.gapMs}ms R.held ${r.heldMs}ms (by ${r.heldBy}) G.hold ticks ${r.holdTicks} sim steps while missing ${r.updatesHeld} G.t ${r.tLoss}->${r.tBack} other: away+resume ${r.kAway ? r.kResumeMs + 'ms apart' : 'NO'} rejoin accepted ${r.accepted} resync ${r.resync}${r.late ? ' | order on the old socket ' + JSON.stringify(r.late) + ', the other client\'s order at the same moment ' + JSON.stringify(r.lateOther) : ''} | 20 ms poll: ${r.pollReads} reads, saw G.hold ${r.pollSawHold}${take ? ' TAKEOVER' : ''}`);
     if (OUT) fs.writeFileSync(path.join(OUT, `raw-${String(n).padStart(3, '0')}-${mode}-${tag}.jsonl`), [JSON.stringify(r)].concat(ev.concat(dL.map((e) => Object.assign({ src: 'client', who: tag }, e)), kL.map((e) => Object.assign({ src: 'client', who: tag === 'A' ? 'B' : 'A' }, e))).sort((a, c) => a.at - c.at).map((e) => JSON.stringify(e))).join('\n') + '\n');
     await sleep(400);
   }

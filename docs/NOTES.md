@@ -7623,6 +7623,16 @@ off the network for 8 s) does not give.
   once) or be lost; never twice.
 - Production, research and their cancels are also shown at once on the page's copy (net.js `order`); one given while
   disconnected shows in the sidebar until the resync's full snapshot takes it off; nothing is paid for it.
+- **Orders that reach the server while the battle is held are refused** (server.js: a `'c'` is carried out only when
+  `!R.G.hold`), from either player: nothing is queued or carried out later. After a silent drop `G.hold` is set in the same
+  tick that finds the silence, so an order the stalled page sends on its old socket when it wakes (before it has seen the close)
+  is received during the hold and refused; one it gives after it has seen the close is dropped by net.js `send`. Measured
+  (`server-rejoin-raw.js --modes stall`, 30 trials): the old-socket order was received during the hold and refused in 18,
+  not sent (socket already closing or closed) in 12, carried out in 0; the other client's order given at the same moment was
+  received during the hold and refused in 30 of 30. (Only after a close is there a gap of up to one tick, 33 ms, between the
+  drop and `G.hold`; an order arriving in it would be carried out once, with no simulation step until the seat is back.)
+  This is what lost a General Rank point order in a loaded Phase 2.12 run of sniper-online.js (the server dropped a stalled page
+  by silence; the order went into the hold or into the closed socket).
 - server-reconnect.js checks all of these (the move given during the cut; with `--cut-prod` a second soldier too).
 
 **Tools:** `tools/sim/net-trace.js` (the trace: server room and pages, no game code changed), `tools/sim/server-reconnect.js`,
