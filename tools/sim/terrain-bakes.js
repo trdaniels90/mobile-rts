@@ -6,22 +6,28 @@
 //  - bakes: a map that has a baked ground (grounds/, grounds-hd/ with HD) or crags (cliffs/, cliffs-hd/) has the key play
 //    computes (groundKey), so the bake is used and is the one made for this layout; the crags' sheets load; a 2x HD ground
 //    is never put in the resident sheets (gl.js resStart, which read it at 1x: the 2026.12.12.1 bug);
-//  - pixels: fog off, at each start and at every bridge, normal zoom: each open-water cell's middle drawn blue, each dry flat
-//    cell's middle not (cells next to the shore, trees, rock, raised ground and anything standing on a cell left out).
+//  - pixels: fog off, at each start and at every bridge, normal zoom: each open-water cell's middle drawn as water, each dry
+//    flat cell's middle not (cells next to the shore, trees, rock, raised ground and anything standing on a cell left out).
+//    Two measurements of the same shots (tools/sim/lib/drawn-water.js): the ORIGINAL (one framing, 5x5 blueness, HUD cells
+//    included) printed for comparison only, and the NEW one that decides (HUD cells left out, five fixed camera framings each
+//    judged, a 15 px hue- and brightness-aware sample; every framing must pass). Phase 2.11, Heron Fen HD diagnosis.
 // Copper Bluffs must pass everything; other maps print the same numbers and fail on a water mismatch. Ends PASS or FAIL.
+// Env: TB_PORT (fixed local port), TB_DUMP=<dir> (every sampled cell as JSON), TB_INJECT=<file> (a fault drill, below).
+// Only the local http server is used; fonts, Supabase and the public game server (fly.dev) are blocked.
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 const root = path.resolve(process.argv[2] || '.'), only = (process.argv[3] || '').split(',').filter(Boolean), shots = process.argv[4] || '';
+const DW = require('./lib/drawn-water.js'), dump = process.env.TB_DUMP || '', inject = process.env.TB_INJECT ? fs.readFileSync(process.env.TB_INJECT, 'utf8') : '';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.webmanifest': 'application/json' };
 const server = http.createServer((req, res) => {
   const f = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
   if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
   res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
 });
-let fails = 0;
+let fails = 0, origFails = 0;
 const fail = (m) => { fails++; console.log('  FAIL', m); }, ok = (m) => console.log('  ok', m);
 (async () => {
-  await new Promise((r) => server.listen(0, r));
+  await new Promise((r) => server.listen(+process.env.TB_PORT || 0, '127.0.0.1', r));   // (TB_PORT: a fixed local port)
   const base = 'http://127.0.0.1:' + server.address().port + '/index.html';
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const maps = only.length ? only : await (async () => { const p = await b.newPage(); await p.goto(base); await p.waitForFunction(() => typeof MAPS !== 'undefined'); const m = await p.evaluate(() => Object.keys(MAPS)); await p.close(); return m; })();
@@ -34,11 +40,15 @@ const fail = (m) => { fails++; console.log('  FAIL', m); }, ok = (m) => console.
     p.on('pageerror', (e) => errs.push(e.message));
     await p.goto(base);
     await p.waitForFunction(() => window.__ps && __ps.startGame, null, { timeout: 60000 });
+    // (TB_INJECT=<file>: a fault drill, evaluated in the page before the battle starts with window.__tbMap set; it may set
+    // window.__tbPost, run once the ground is in. For proving the check catches faults; never part of a normal run.)
+    if (inject) { console.log('  INJECTED fault drill ' + process.env.TB_INJECT); await p.evaluate(([src, id]) => { window.__tbMap = id; return (0, eval)(src); }, [inject, id]); }
     await p.evaluate((id) => { __ps.mapId = id; __ps.startGame(7); document.getElementById('menu').hidden = true; const s = document.getElementById('splash'); if (s) s.remove(); G.paused = true; }, id);
     await p.waitForFunction(() => { const d = document.getElementById('deploying'), vis = !!d && !d.hidden && getComputedStyle(d).display !== 'none', now = performance.now();
       if (vis || window.__okT === undefined) window.__okT = now; return !vis && now - window.__okT > 1500; }, null, { timeout: 180000, polling: 100 });
     await p.waitForTimeout(3000);
     await p.waitForFunction(() => { const L = G.cliff && typeof cliffLookFor === 'function' ? cliffLookFor() : null; return !L || L.bake === null || (L.bake && (L.bake.ready || L.bake.failed)); }, null, { timeout: 60000 }).catch(() => {});
+    if (inject) { await p.evaluate(() => window.__tbPost && window.__tbPost()); await p.waitForTimeout(1500); }
     const st = await p.evaluate(() => {
       const id = validMap(G.mapId), gm = GroundSheets.manifest, hm = GroundSheetsHD.manifest, cm = CliffSheets.manifest, L = typeof cliffLookFor === 'function' && G.cliff ? cliffLookFor() : null;
       return { GK, ground: groundKey(G), crag: groundKey(G, true), gMan: gm && gm.maps[id] && gm.maps[id].key, hdMan: hm && hm.maps && hm.maps[id] && hm.maps[id].key, cMan: cm && cm.maps && cm.maps[id] && cm.maps[id].key, cDir: CliffSheets.dir,
@@ -60,46 +70,49 @@ const fail = (m) => { fails++; console.log('  FAIL', m); }, ok = (m) => console.
       G.fog[G.me].fill(1); G.seen = G.fog[G.me]; G.shroudDirty = true; if (typeof LOOK !== 'undefined') LOOK.fog = false;
       return v;
     });
-    const W = [], D = [];
+    // the pixels: the ORIGINAL measurement on the first framing of each view, and the NEW one on every framing (lib/drawn-water.js)
+    const W = [], D = [], byOff = DW.OFFSETS.map(() => []), covers = {};
     for (const [name, cx, cy] of views) {
-      await p.evaluate(([cx, cy]) => { const cam = __ps.cam; cam.z = 3; const f = __ps.fieldRect(), [sx, sy] = EditorHooks.w2s((cx + 0.5) * CELL, (cy + 0.5) * CELL);
-        cam.x += (sx - (f.x0 + f.x1) / 2) / cam.z; cam.y += (sy - (f.y0 + f.y1) / 2) / cam.z; }, [cx, cy]);
-      await p.waitForTimeout(3500);
-      const png = await p.screenshot();
-      if (shots) fs.writeFileSync(path.join(shots, `${id}-${hd ? 'hd' : 'sd'}-${name}.png`), png);
-      const r = await p.evaluate(async (b64) => {
-        const im = new Image(); im.src = 'data:image/png;base64,' + b64; await im.decode();
-        const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0);
-        const px = x.getImageData(0, 0, c.width, c.height).data, f = __ps.fieldRect(), sc = c.width / innerWidth;
-        const busy = new Set(); for (const e of G.entities) if (e.alive !== false) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x0 = Math.floor(e.x / CELL) + dx, y0 = Math.floor(e.y / CELL) + dy; if (inMap(x0, y0)) busy.add(idx(x0, y0)); }
-        const near = (c, d, f2) => { for (let j = -d; j <= d; j++) for (let i = -d; i <= d; i++) { const x0 = cellX(c) + i, y0 = cellY(c) + j; if (inMap(x0, y0) && f2(idx(x0, y0))) return true; } return false; };
-        // blueness of the 5x5 pixels round a cell's middle: (blue - red) over brightness, their median
-        const score = (sx, sy) => { const v = []; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const o = ((Math.round(sy * sc) + j) * c.width + Math.round(sx * sc) + i) * 4; v.push((px[o + 2] - px[o]) / Math.max(20, (px[o] + px[o + 1] + px[o + 2]) / 3)); } v.sort((p, q) => p - q); return v[12]; };
-        // (cells on a concrete pad, art.js mapExtra `pads`: Copper Bluffs' start pads, Rivergate City's paved streets, are grey on purpose)
-        const pads = (typeof mapExtra === 'function' && (mapExtra(G.mapId, true) || {}).pads) || [], onPad = (x0, y0) => pads.some(([a, b, w, h]) => x0 >= a - 1 && y0 >= b - 1 && x0 <= a + w && y0 <= b + h);
-        const W = [], D = [];
-        for (let cI = 0; cI < NCELLS; cI++) {
-          const t = G.terr[cI]; if (busy.has(cI)) continue;
-          const [sx, sy] = EditorHooks.w2s((cellX(cI) + 0.5) * CELL, (cellY(cI) + 0.5) * CELL);
-          if (sx < f.x0 + 20 || sy < f.y0 + 20 || sx > f.x1 - 20 || sy > f.y1 - 20) continue;
-          if (t === 4) { if (near(cI, 1, (d) => G.terr[d] !== 4)) continue; W.push(score(sx, sy)); }
-          else if (t === 0 || t === 1) { if (onPad(cellX(cI), cellY(cI)) || near(cI, 2, (d) => G.terr[d] >= 2 || G.block[d] || (G.hgt && Math.abs(G.hgt[d] - G.hgt[cI]) > 0.5))) continue; D.push(score(sx, sy)); }
-        }
-        return { W, D };
-      }, png.toString('base64'));
-      W.push(...r.W); D.push(...r.D);
+      const base = await p.evaluate(([cx, cy]) => { const cam = __ps.cam; cam.z = 3; const f = __ps.fieldRect(), [sx, sy] = EditorHooks.w2s((cx + 0.5) * CELL, (cy + 0.5) * CELL);
+        cam.x += (sx - (f.x0 + f.x1) / 2) / cam.z; cam.y += (sy - (f.y0 + f.y1) / 2) / cam.z; return [cam.x, cam.y]; }, [cx, cy]);
+      for (let oi = 0; oi < DW.OFFSETS.length; oi++) {
+        const [ox, oy] = DW.OFFSETS[oi];
+        // (the first framing waits as the original did; the shifted ones only for the few pixels of new ground to be painted)
+        await p.evaluate(([bx, by, ox, oy]) => { const cam = __ps.cam; cam.x = bx + ox / cam.z; cam.y = by + oy / cam.z; }, [base[0], base[1], ox, oy]);
+        await p.waitForTimeout(oi === 0 ? 3500 : 1500);
+        // (and every ground tile on screen painted, not a stand-in: a loaded machine can be slower than the waits)
+        await p.waitForFunction(() => !G.ground || !(G.ground.missing > 0), null, { timeout: 30000, polling: 100 }).catch(() => console.log('    (ground tiles still missing after 30 s)'));
+        const png = await p.screenshot();
+        if (shots) fs.writeFileSync(path.join(shots, `${id}-${hd ? 'hd' : 'sd'}-${name}${oi ? `-o${ox}_${oy}` : ''}.png`), png);
+        const r = await p.evaluate(DW.sampleInPage, [png.toString('base64'), DW.PATCH]);
+        if (oi === 0) { W.push(...r.W); D.push(...r.D); }
+        for (const q of r.cells) { q.view = name; byOff[oi].push(q); }
+        for (const [k, n] of Object.entries(r.covers)) covers[k] = (covers[k] || 0) + n;
+      }
+      await p.evaluate(([bx, by]) => { __ps.cam.x = bx; __ps.cam.y = by; }, base);
     }
-    // Water must read bluer than the dry ground around it (each map's own light: snow and the night map are bluish all over):
-    // a cut halfway between the two medians, 85% of water cells above it and at most 15% of dry ones (Heron Fen's painted
-    // puddles and lamp light reach 14%; the 2026.12.12.2 fault put 40% of dry cells above it and its water at dry's median).
-    const med = (a) => { const v = a.slice().sort((p, q) => p - q); return v.length ? v[v.length >> 1] : 0; };
-    const mw = med(W), md = med(D), cut = (mw + md) / 2, wr = W.length ? W.filter((v) => v > cut).length / W.length : 1, lr = D.length ? D.filter((v) => v > cut).length / D.length : 0;
-    const line = `drawn water: ${W.length} open-water and ${D.length} dry cells; blueness median ${mw.toFixed(2)} water, ${md.toFixed(2)} dry; ${(wr * 100).toFixed(0)}% of water and ${(lr * 100).toFixed(1)}% of dry above the cut; views ${views.map((v) => v[0]).join(' ')}`;
-    if (W.length >= 10 && D.length >= 50 && (mw - md < 0.15 || wr < 0.85 || lr > 0.15)) fail(line); else ok(line + (W.length < 10 ? ' (too little open water in view to judge)' : ''));
+    if (dump) fs.writeFileSync(path.join(dump, `${id}-${hd ? 'hd' : 'sd'}.json`), JSON.stringify({ id, hd, views, offsets: DW.OFFSETS, byOff }));
+    // ORIGINAL (informational since Phase 2.11): water must read bluer than the dry ground around it (each map's own light:
+    // snow and the night map are bluish all over): a cut halfway between the two medians, 85% of water cells above it and at
+    // most 15% of dry ones (Heron Fen's painted puddles and lamp light reach 14%; the 2026.12.12.2 fault put 40% of dry cells
+    // above it and its water at dry's median). It samples HUD cells and flips with a 2 px camera shift: see lib/drawn-water.js.
+    const o = DW.original(W, D);
+    const line = `drawn water: ${o.nW} open-water and ${o.nD} dry cells; blueness median ${o.mw.toFixed(2)} water, ${o.md.toFixed(2)} dry; ${(o.wr * 100).toFixed(0)}% of water and ${(o.lr * 100).toFixed(1)}% of dry above the cut; views ${views.map((v) => v[0]).join(' ')}`;
+    console.log(`  original method (informational): ${o.fail ? 'WOULD FAIL' : 'pass'}: ${line}${o.judged ? '' : ' (too little open water in view to judge)'}`);
+    if (o.fail) origFails++;
+    // NEW (the verdict): HUD cells left out, every framing judged on its own, hue and brightness aware; every framing must pass
+    const js = byOff.map((cells) => DW.judge(cells)), judged = js.filter((j) => j.judged), bad = js.filter((j) => j.fail);
+    for (let oi = 0; oi < js.length; oi++) { const j = js[oi], [ox, oy] = DW.OFFSETS[oi];
+      console.log(`    framing ${ox},${oy}: ${j.nW} water, ${j.nD} dry cells (${j.hud} under the HUD left out); blueness median ${j.wRel.toFixed(2)} water, ${j.dRel.toFixed(2)} dry; ${(j.wr * 100).toFixed(1)}% of water and ${(j.lr * 100).toFixed(1)}% of dry read as water${j.judged ? (j.fail ? ' FAIL' : ' ok') : ' (too little open water to judge)'}`); }
+    const span = (k) => judged.length ? `${(Math.min(...judged.map((j) => j[k])) * 100).toFixed(1)}-${(Math.max(...judged.map((j) => j[k])) * 100).toFixed(1)}%` : '-';
+    const nline = `drawn water (hue and brightness aware, ${js.length} framings, HUD left out): water read as water ${span('wr')}, dry read as water ${span('lr')}; ${bad.length} of ${judged.length} judged framings fail${Object.keys(covers).length ? '; HUD cells: ' + Object.entries(covers).map(([k, n]) => k + ' ' + n).join(', ') : ''}`;
+    if (bad.length) fail(nline); else ok(nline + (judged.length ? '' : ' (too little open water in view to judge)'));
     if (errs.length) fail('page errors: ' + errs.slice(0, 3).join(' | '));
     await ctx.close();
   }
   await b.close(); server.close();
+  if (inject) console.log('INJECTED FAULT DRILL: ' + process.env.TB_INJECT + ' (not the game as shipped)');
+  console.log(`original drawn-water method (informational): ${origFails} map views would fail`);
   console.log(fails ? `FAIL (${fails})` : 'PASS');
   process.exit(fails ? 1 : 0);
 })();
