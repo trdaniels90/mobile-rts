@@ -4387,6 +4387,7 @@ function draw() {
   // base, so more of the factor fits; where they sit on their floors (720 CSS pixels: 1080p at Windows 150%) it is larger than SB_TALL
   // already at 100%, three rows cannot be had at any factor, and this limit is left out (the owner accepts two rows there). Nothing
   // changes where the HUD already fits (4K) or at 100%.
+  const SB_MAX = 0.22;
   const SB_TALL = 1.2;
   function hudScaleAuto() {
     const dpr = window.devicePixelRatio || 1, devH = Math.max(screen.height, screen.width * 9 / 16) * dpr;
