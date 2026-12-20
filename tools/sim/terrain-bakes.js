@@ -219,7 +219,7 @@ const fbSpec = process.env.TB_FALLBACK === undefined ? 'marsh:sd' : process.env.
     // ---- 3 SHORELINE ----
     const sj = shoreBy.map((pts, oi) => DW.shoreJudge(pts, terr, MAPN, DW.judge(byOff[oi]).isWater, sdist));   // (the framing's classifier, every view's dry ground)
     for (let oi = 0; oi < sj.length; oi++) { const j = sj[oi], [ox, oy] = DW.OFFSETS[oi];
-      console.log(`    shoreline framing ${ox},${oy}: ${j.nW} water and ${j.nL} land points by the map${j.sx !== undefined ? `; drawn best at ${j.sx.toFixed(2)},${j.sy.toFixed(2)} cells (axes ${j.consX ? 'x' : '-'}${j.consY ? 'y' : '-'} constrained, drops ${j.dropX.toFixed(3)} ${j.dropY.toFixed(3)}), match ${j.ba.toFixed(3)} (at 0,0: ${j.ba0.toFixed(3)})` : ''} ${j.verdict}${j.why ? ' (' + j.why + ')' : ''}`); }
+      console.log(`    shoreline framing ${ox},${oy}: ${j.nW} water and ${j.nL} land points by the map${j.sx !== undefined ? `; drawn best at ${j.sx.toFixed(2)},${j.sy.toFixed(2)} cells (axes ${j.consX ? 'x' : '-'}${j.consY ? 'y' : '-'} constrained: ${j.nx} and ${j.ny} points cross the shore with a 1-cell shift), match ${j.ba.toFixed(3)} (at 0,0: ${j.ba0.toFixed(3)})` : ''} ${j.verdict}${j.why ? ' (' + j.why + ')' : ''}`); }
     row.shore = DW.verdictOf(sj.map((j) => j.verdict));
     const sJ = sj.filter((j) => j.verdict !== 'SKIP');
     row.shoreTxt = sJ.length ? `${Math.min(...sJ.map((j) => j.sx)).toFixed(2)}..${Math.max(...sJ.map((j) => j.sx)).toFixed(2)}, ${Math.min(...sJ.map((j) => j.sy)).toFixed(2)}..${Math.max(...sJ.map((j) => j.sy)).toFixed(2)} cells; match ${Math.min(...sJ.map((j) => j.ba)).toFixed(3)}` : '-';
@@ -241,6 +241,6 @@ const fbSpec = process.env.TB_FALLBACK === undefined ? 'marsh:sd' : process.env.
   console.log(`original drawn-water method (informational): ${origFails} map views would fail`);
   const P = ['bake', 'water', 'shore'].reduce((a, k) => a + tally[k].PASS, 0), S = ['bake', 'water', 'shore'].reduce((a, k) => a + tally[k].SKIP, 0);
   console.log(`${P} passed, ${fails} failed, ${S} skipped (${((Date.now() - T0) / 60000).toFixed(1)} min)`);
-  console.log(fails ? `FAIL (${fails})` : 'PASS');
+  console.log((fails ? `FAIL (${fails})` : 'PASS') + (S ? ` (${S} SKIP: not judged, not counted as passes)` : ''));
   process.exit(fails ? 1 : 0);
 })();

@@ -135,28 +135,37 @@ function judge(cells) {
 
 // ---- Shoreline alignment (Phase 2.12) ----
 // The two checks above judge cells at least one cell from the shore (open water) or two (dry ground), so a ground drawn
-// one cell off the map hides inside those margins: a 1-cell shift of Lakeside's ground passed both (Phase 2.11 drill D4).
-// This one looks AT the shore. Every point of shoreK x shoreK per cell (sampleInPage, shore) within SHORE_BAND cells of
-// the map's shoreline (open water, terr 4, against land, terr 0-3; bridges, terr 5, are neither) is read as water or not
-// by the framing's own classifier (judge().isWater: hue, chroma, blueness against dry). The map's water (G.terr) is then
-// slid over what is drawn, in 1/shoreK-cell steps up to SHORE_R cells each way, and the shift whose water best matches the
-// drawn water (balanced accuracy: the mean of water-read-as-water and land-read-as-land over the band) is where the
-// ground is drawn. Pass: that shift is within SHORE_TOL (less than one cell) on each axis that the shoreline in view
-// constrains, and the match there is at least SHORE_BA_MIN (else the shore is not drawn where the map has it at all).
-// Too few points of either side, or no axis constrained (one straight shore constrains only its normal): SKIP.
-// A sand beach or foam drawn on one side of the line moves it uniformly inward or outward, which over a lake or a river
-// cancels out and along one straight shore is a fraction of a cell; a shifted ground moves every shore the same way.
-const SHORE_K = 6, SHORE_PATCH = 5, SHORE_R = 4, SHORE_BAND = 5, SHORE_TOL = 0.5, SHORE_MIN = 150, SHORE_AXIS = 0.01, SHORE_TIE = 0.002;
+// a little off the map hides inside those margins: Phase 2.11's drill D4 "1 cell" (1 cell in screen space, about 2 cells
+// along the map's x and 0.6 along y) passed both on Lakeside. This one looks AT the shore. Every point of a shoreK x shoreK
+// grid per cell (sampleInPage, shore) within SHORE_BAND cells of the map's shoreline (open water, terr 4, against land,
+// terr 0-3; a bridge or ford cell, terr 5, counts as the water it spans, and points within 2 cells of one are left out: the deck stands up off the water) is read as water or not by the framing's own classifier (judge().isWater: hue,
+// chroma, blueness against dry). The map's water (G.terr) is then slid over what is drawn, first in whole cells up to
+// SHORE_R each way, then in 1/shoreK-cell steps within a cell of the best, and the shift whose water best matches the drawn
+// water (balanced accuracy: the mean of water-read-as-water and land-read-as-land over the band) is where the ground is
+// drawn (among near-equal matches, SHORE_TIE, the one nearest no shift). Pass: that shift is within SHORE_TOL (half a
+// cell, less than one) on each axis that the shoreline in view constrains, and the match there is at least SHORE_BA_MIN
+// (else the shore is not drawn where the map has it at all). An axis is constrained when a 1-cell shift along it moves at
+// least SHORE_AXIS points across the map's shoreline (2 cells of shore facing that way). Too few points of either side, or
+// no axis constrained: SKIP. A sand beach or foam drawn on one side of the line moves it uniformly inward or outward, which
+// over a lake or a river cancels out and along one straight shore is a fraction of a cell; a shifted ground moves every
+// shore the same way.
+const SHORE_K = 6, SHORE_PATCH = 5, SHORE_R = 6, SHORE_BAND = 7, SHORE_TOL = 0.5, SHORE_MIN = 150, SHORE_AXIS = 72, SHORE_TIE = 0.002;
 const SHORE_BA_MIN = 0.80;   // (fixed from the unmodified tree before any drill: Phase 2.12 report)
 
-// terr: G.terr (array), M: MAP; returns per cell the Chebyshev distance to the nearest cell of the other side (water vs land), bridges ignored
+// terr: G.terr (array), M: MAP; returns per cell the Chebyshev distance to the nearest cell of the other side (water and
+// bridges, terr 4-5, against land), and in .bridge the distance to the nearest bridge or ford cell (terr 5)
 function shoreDist(terr, M) {
-  const N = M * M, side = (c) => (terr[c] === 4 ? 1 : terr[c] === 5 ? -1 : 0), d = new Int16Array(N).fill(32767), q = [];
+  const N = M * M, side = (c) => (terr[c] >= 4 ? 1 : 0), d = new Int16Array(N).fill(32767), q = [];
   for (let c = 0; c < N; c++) { const s = side(c); if (s < 0) continue; const x = c % M, y = (c / M) | 0; let b = false;
     for (let j = -1; j <= 1 && !b; j++) for (let i = -1; i <= 1; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= M || Y >= M) continue; const s2 = side(Y * M + X); if (s2 >= 0 && s2 !== s) { b = true; break; } }
     if (b) { d[c] = 0; q.push(c); } }
   for (let k = 0; k < q.length; k++) { const c = q[k], x = c % M, y = (c / M) | 0;
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= M || Y >= M) continue; const e = Y * M + X; if (d[e] > d[c] + 1) { d[e] = d[c] + 1; q.push(e); } } }
+  const br = new Int16Array(N).fill(32767), qb = [];
+  for (let c = 0; c < N; c++) if (terr[c] === 5) { br[c] = 0; qb.push(c); }
+  for (let k = 0; k < qb.length; k++) { const c = qb[k], x = c % M, y = (c / M) | 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= M || Y >= M) continue; const e = Y * M + X; if (br[e] > br[c] + 1) { br[e] = br[c] + 1; qb.push(e); } } }
+  d.bridge = br;
   return d;
 }
 
@@ -165,34 +174,29 @@ function shoreJudge(pts, terr, M, isWater, dist) {
   dist = dist || shoreDist(terr, M);
   const K = pts.length ? pts[0].K : SHORE_K, U = [], V = [], O = [];
   for (const p of pts) for (let i = 0; i < p.u.length; i++) {
-    const c = ((p.v[i] / K) | 0) * M + ((p.u[i] / K) | 0); if (dist[c] > SHORE_BAND) continue;
+    const c = ((p.v[i] / K) | 0) * M + ((p.u[i] / K) | 0); if (dist[c] > SHORE_BAND || dist.bridge[c] <= 2) continue;   // (a bridge's deck, ends and piers drawn standing up: 2 cells round it left out)
     U.push(p.u[i]); V.push(p.v[i]); O.push(isWater({ rgb: [p.rgb[3 * i], p.rgb[3 * i + 1], p.rgb[3 * i + 2]] }) ? 1 : 0);
   }
-  const n = U.length, R = SHORE_R * K, side = 2 * R + 1, ba = new Float64Array(side * side).fill(NaN);
-  let nW0 = 0, nL0 = 0;
-  for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) {
+  const n = U.length, memo = new Map();
+  // the map's class at point i shifted by (a, b) sub-cells: 1 water (a bridge or ford cell counts as the water it spans), 0 land, -1 off the map
+  const cls = (i, a, b) => { const x = Math.floor((U[i] - a) / K), y = Math.floor((V[i] - b) / K); if (x < 0 || y < 0 || x >= M || y >= M) return -1; return terr[y * M + x] >= 4 ? 1 : 0; };
+  const BA = (a, b) => { const k = a + ',' + b; if (memo.has(k)) return memo.get(k);
     let pw = 0, pwo = 0, pl = 0, plo = 0;
-    for (let i = 0; i < n; i++) {
-      const x = Math.floor((U[i] - a) / K), y = Math.floor((V[i] - b) / K);
-      if (x < 0 || y < 0 || x >= M || y >= M) continue;
-      const t = terr[y * M + x]; if (t === 5) continue;
-      if (t === 4) { pw++; pwo += O[i]; } else { pl++; plo += 1 - O[i]; }
-    }
-    if (a === 0 && b === 0) { nW0 = pw; nL0 = pl; }
-    if (pw >= SHORE_MIN && pl >= SHORE_MIN) ba[(b + R) * side + a + R] = (pwo / pw + plo / pl) / 2;
-  }
-  const at = (a, b) => (Math.abs(a) > R || Math.abs(b) > R ? NaN : ba[(b + R) * side + a + R]);
-  const base = { n, nW: nW0, nL: nL0, K };
-  if (nW0 < SHORE_MIN || nL0 < SHORE_MIN) return Object.assign(base, { verdict: 'SKIP', why: `too little shoreline in view (${nW0} water and ${nL0} land points by the map, ${SHORE_MIN} of each needed)` });
-  let mx = -1; for (const v of ba) if (v > mx) mx = v;
-  let best = null, bd = Infinity;
-  for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) { const v = at(a, b); if (!(v >= mx - SHORE_TIE)) continue; const d = Math.hypot(a, b); if (d < bd) { bd = d; best = [a, b]; } }
-  const [a0, b0] = best, v0 = at(a0, b0);
-  const drop = (da, db) => { const p = at(a0 + da, b0 + db), m = at(a0 - da, b0 - db); const ds = [p, m].filter((x) => !isNaN(x)).map((x) => v0 - x); return ds.length ? Math.min(...ds) : 0; };
-  const dx = drop(K, 0), dy = drop(0, K), cx = dx >= SHORE_AXIS, cy = dy >= SHORE_AXIS;
-  const sx = a0 / K, sy = b0 / K, out = Object.assign(base, { sx, sy, ba: v0, ba0: at(0, 0), dropX: dx, dropY: dy, consX: cx, consY: cy });
-  if (!cx && !cy) return Object.assign(out, { verdict: 'SKIP', why: 'the shoreline in view constrains neither axis' });
-  const off = (cx && Math.abs(sx) > SHORE_TOL) || (cy && Math.abs(sy) > SHORE_TOL), poor = v0 < SHORE_BA_MIN;
+    for (let i = 0; i < n; i++) { const t = cls(i, a, b); if (t === 1) { pw++; pwo += O[i]; } else if (t === 0) { pl++; plo += 1 - O[i]; } }
+    const r = { pw, pl, v: pw >= SHORE_MIN && pl >= SHORE_MIN ? (pwo / pw + plo / pl) / 2 : NaN }; memo.set(k, r); return r; };
+  const r0 = BA(0, 0), base = { n, nW: r0.pw, nL: r0.pl, K };
+  if (r0.pw < SHORE_MIN || r0.pl < SHORE_MIN) return Object.assign(base, { verdict: 'SKIP', why: `too little shoreline in view (${r0.pw} water and ${r0.pl} land points by the map, ${SHORE_MIN} of each needed)` });
+  // how much shoreline in view faces each axis: points whose class changes with a 1-cell shift along it (the fewer way)
+  const moved = (a, b) => { let m = 0; for (let i = 0; i < n; i++) { const t0 = cls(i, 0, 0), t1 = cls(i, a, b); if (t0 >= 0 && t1 >= 0 && t0 !== t1) m++; } return m; };
+  const nx = Math.min(moved(K, 0), moved(-K, 0)), ny = Math.min(moved(0, K), moved(0, -K)), cx = nx >= SHORE_AXIS, cy = ny >= SHORE_AXIS;
+  const pick = (cands) => { let mx = -1; for (const [a, b] of cands) { const v = BA(a, b).v; if (v > mx) mx = v; }
+    let best = null, bd = Infinity; for (const [a, b] of cands) { const v = BA(a, b).v; if (!(v >= mx - SHORE_TIE)) continue; const d = Math.hypot(a, b); if (d < bd) { bd = d; best = [a, b]; } } return best; };
+  const coarse = []; for (let b = -SHORE_R; b <= SHORE_R; b++) for (let a = -SHORE_R; a <= SHORE_R; a++) coarse.push([a * K, b * K]);
+  const c0 = pick(coarse), fine = []; for (let b = -K; b <= K; b++) for (let a = -K; a <= K; a++) fine.push([c0[0] + a, c0[1] + b]);
+  const [a0, b0] = pick(fine), v0 = BA(a0, b0).v, sx = a0 / K, sy = b0 / K;
+  const out = Object.assign(base, { sx, sy, ba: v0, ba0: r0.v, nx, ny, consX: cx, consY: cy });
+  if (!cx && !cy) return Object.assign(out, { verdict: 'SKIP', why: `the shoreline in view constrains neither axis (${nx} and ${ny} points cross it with a 1-cell shift, ${SHORE_AXIS} needed)` });
+  const off = (cx && Math.abs(sx) > SHORE_TOL) || (cy && Math.abs(sy) > SHORE_TOL), poor = !(v0 >= SHORE_BA_MIN);
   return Object.assign(out, { verdict: off || poor ? 'FAIL' : 'PASS', why: [off ? `drawn ${sx.toFixed(2)},${sy.toFixed(2)} cells off the map (tolerance ${SHORE_TOL})` : '', poor ? `best match ${v0.toFixed(3)} below ${SHORE_BA_MIN}` : ''].filter(Boolean).join('; ') });
 }
 
