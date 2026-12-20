@@ -122,7 +122,9 @@ const { chromium } = require('playwright');
   await wait(1500);
   const r4 = sn(), a4 = run(`(TA.queues.infantry || []).filter((i) => i.type === 'sniper' || i.type === 'marksman').length`);
   check(r4.alive + r4.queued === 5 && a4 === 0 && !run(`(TB.queues.infantry || []).some((i) => i.type === 'marksman')`), `4 forged orders (5 raw Sniper orders, one naming A's side, one with a bare side number, a Marksman): the server still has ${r4.alive} alive + ${r4.queued} queued; A's queue holds none (${a4})`);
-  // 5 A Barracks lost; one Sniper lost.
+  // 5 A Barracks lost; one Sniper lost. (From exactly 5 alive and an empty queue, so no queued one finishing in the meantime blurs the
+  // count: the first run had 5 alive, a later one 4 alive + 1 queued, which then came out during the step.)
+  run(`TB.queues.infantry.length = 0; (() => { const y = yardOf(TB); let n = SN().alive; for (; n < 5; n++) { const c = nearestFreeCell(cellOfPos(y.x + 60 + n * 18, y.y + 70), 10), p = cellCenter(c); const u = addUnit('sniper', TB, p.x, p.y); setGuard(u, u.x, u.y); } })(); 0`); await wait(1200);
   run(`(() => { const b = G.byId.get(${bks[0]}); b.hp = 0; kill(b, null, 'AP'); })(); 0`); await wait(800);
   const r5a = await B.evaluate(() => startProduction(G.teams[G.me], 'sniper')); await wait(1200);
   const s5a = sn();
@@ -131,7 +133,7 @@ const { chromium } = require('playwright');
   const s5b = sn();
   const r5c = await B.evaluate(() => startProduction(G.teams[G.me], 'sniper')); await wait(1200);
   const s5c = sn();
-  check(s5a.alive + s5a.queued === 5 && s5b.alive + s5b.queued === 5 && s5b.queued === s5a.queued + 1 && s5c.queued === s5b.queued, `5 one Barracks lost: still 5 alive or queued, another order refused (${r5a}; ${JSON.stringify(s5a)}); one Sniper lost: one more queued (${r5b}; ${JSON.stringify(s5b)}), then refused again (${r5c}; ${JSON.stringify(s5c)})`);
+  check(s5a.alive === 5 && s5a.queued === 0 && s5b.alive === 4 && s5b.queued === 1 && s5c.alive === 4 && s5c.queued === 1, `5 one Barracks lost: still 5 alive or queued, another order refused (${r5a}; ${JSON.stringify(s5a)}); one Sniper lost: one more queued (${r5b}; ${JSON.stringify(s5b)}), then refused again (${r5c}; ${JSON.stringify(s5c)})`);
   // 6 Over the limit (an old save's 7): kept, every order refused until below 5.
   run(`TB.queues.infantry.length = 0; (() => { const y = yardOf(TB); let n = SN().alive; for (; n < 7; n++) { const c = nearestFreeCell(cellOfPos(y.x + 60 + n * 18, y.y + 90), 10), p = cellCenter(c); const u = addUnit('sniper', TB, p.x, p.y); setGuard(u, u.x, u.y); } })(); 0`);
   await wait(1200);
