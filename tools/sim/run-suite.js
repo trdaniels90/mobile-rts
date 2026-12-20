@@ -12,6 +12,8 @@
 //   --only    run just these (comma separated, in list order); a name already run in --out is a rerun: its earlier logs and
 //             summary entries stay, the new attempt is added.
 //   --out     the evidence folder (made if missing).
+//   --env     K=V set for every suite (e.g. --env TEST_PORT=18502 for the online suites that take it); a list line may also start
+//             with K=V words, set for that suite alone. Both are recorded with the attempt.
 // Per attempt it records: suite, attempt number (0 = the initial run), exact commit (git rev-parse HEAD) and whether the tree
 // had uncommitted changes, candidate version (src/version.js RELEASES[0].v), command and arguments, working directory,
 // NODE_OPTIONS, start and end time, duration, exit code (or signal / timeout), pass and fail counts parsed from the log, the
@@ -22,7 +24,7 @@ const fs = require('fs'), path = require('path'), cp = require('child_process'),
 
 const argv = process.argv.slice(2);
 const repo = path.resolve(argv[0] || '.');
-const opt = { lists: [], only: null, out: null, vars: {}, scale: 1 };
+const opt = { lists: [], only: null, out: null, vars: {}, scale: 1, env: {} };
 for (let i = 1; i < argv.length; i++) {
   const a = argv[i];
   if (a === '--list') opt.lists.push(argv[++i]);
@@ -30,6 +32,7 @@ for (let i = 1; i < argv.length; i++) {
   else if (a === '--out') opt.out = path.resolve(argv[++i]);
   else if (a === '--var') { const [k, ...v] = argv[++i].split('='); opt.vars[k] = v.join('='); }
   else if (a === '--timeout-scale') opt.scale = +argv[++i] || 1;
+  else if (a === '--env') { const [k, ...v] = argv[++i].split('='); opt.env[k] = v.join('='); }
   else { console.error('unknown argument ' + a); process.exit(2); }
 }
 if (!opt.out) { console.error('usage: node tools/sim/run-suite.js <repo> --out <dir> [--list file]... [--only a,b] [--var K=V]'); process.exit(2); }
@@ -56,7 +59,12 @@ if (opt.only) {
 }
 const vars = Object.assign({ R: repo }, opt.vars);
 const expand = (cmd) => cmd.replace(/\$([A-Z_][A-Z0-9_]*)/g, (m, k) => { if (vars[k] === undefined) throw new Error(`the list uses $${k}: give --var ${k}=<value>`); return vars[k]; });
-for (const s of todo) { try { s.args = expand(s.cmd).split(/\s+/); } catch (e) { console.error(s.name + ': ' + e.message); process.exit(2); } }
+for (const s of todo) {
+  try { s.args = expand(s.cmd).split(/\s+/); } catch (e) { console.error(s.name + ': ' + e.message); process.exit(2); }
+  s.env = Object.assign({}, opt.env);
+  while (s.args.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(s.args[0])) { const [k, ...v] = s.args.shift().split('='); s.env[k] = v.join('='); }
+  if (s.env.NO_PUBLIC_OFF) { console.error(s.name + ': NO_PUBLIC_OFF is not allowed'); process.exit(2); }
+}
 
 // ---- the candidate ----
 const git = (a) => { try { return cp.execFileSync('git', a, { cwd: repo, encoding: 'utf8' }).trim(); } catch (_) { return null; } };
@@ -128,7 +136,7 @@ function writeMd() {
   }
   lines.push('', `Initial results: ${initialPass} of ${by.size} passed. After reruns: ${finalPass} of ${by.size}.`, '', '## Every attempt', '',
     '| Suite | Attempt | Commit | Version | Command | Start (UTC) | Duration | Exit | Counts (source) | Verdict line | Safeguard (blocked / local realtime / aborted http) | Log | SHA-256 |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|');
-  for (const a of A) lines.push(`| ${a.suite} | ${a.attempt} | ${a.commit.slice(0, 12)}${a.dirty ? ' (+' + a.dirty + ')' : ''} | ${a.version} | \`${a.command.join(' ')}\` | ${a.start} | ${a.durationS} s | ${a.exit === null ? a.signal : a.exit}${a.timedOut ? ' (timeout)' : ''} | ${cnt(a)} (${a.countsFrom}) | ${(a.verdict || '').replace(/\|/g, '/')} | ${a.guard.fatal} / ${a.guard.local} / ${a.guard.aborted} | ${path.basename(a.log)} | ${a.sha256.slice(0, 16)} |`);
+  for (const a of A) lines.push(`| ${a.suite} | ${a.attempt} | ${a.commit.slice(0, 12)}${a.dirty ? ' (+' + a.dirty + ')' : ''} | ${a.version} | \`${Object.entries(a.env || {}).map(([k, v]) => k + '=' + v + ' ').join('')}${a.command.join(' ')}\` | ${a.start} | ${a.durationS} s | ${a.exit === null ? a.signal : a.exit}${a.timedOut ? ' (timeout)' : ''} | ${cnt(a)} (${a.countsFrom}) | ${(a.verdict || '').replace(/\|/g, '/')} | ${a.guard.fatal} / ${a.guard.local} / ${a.guard.aborted} | ${path.basename(a.log)} | ${a.sha256.slice(0, 16)} |`);
   fs.writeFileSync(path.join(opt.out, 'summary.md'), lines.join('\n') + '\n');
 }
 
@@ -140,11 +148,11 @@ function writeMd() {
     const C = candidate(), { attempt, base } = freeName(s.name);
     const log = path.join(opt.out, base + '.log'), guardLog = path.join(opt.out, base + '.no-public.jsonl');
     const nodeOptions = [`--require ${pre}`, process.env.NODE_OPTIONS || ''].join(' ').trim();
-    const env = Object.assign({}, process.env, { NODE_OPTIONS: nodeOptions, NO_PUBLIC_LOG: guardLog });
+    const env = Object.assign({}, process.env, s.env, { NODE_OPTIONS: nodeOptions, NO_PUBLIC_LOG: guardLog });
     const t0 = Date.now(), start = new Date(t0).toISOString();
     process.stdout.write(`${start} ${s.name}${attempt ? ' (rerun ' + attempt + ')' : ''}: ${s.args.join(' ')} ... `);
     const fd = fs.openSync(log, 'wx');   // (wx: never overwrite)
-    const header = `# run-suite: ${s.name} attempt ${attempt}\n# commit ${C.commit} (${C.branch})${C.dirty ? ' with ' + C.dirty + ' uncommitted change(s): ' + C.dirtyFiles.join(', ') : ''}\n# version ${C.version}\n# cwd ${repo}\n# NODE_OPTIONS ${nodeOptions}\n# command ${s.args.join(' ')}\n# start ${start}, timeout ${s.timeout} s\n`;
+    const header = `# run-suite: ${s.name} attempt ${attempt}\n# commit ${C.commit} (${C.branch})${C.dirty ? ' with ' + C.dirty + ' uncommitted change(s): ' + C.dirtyFiles.join(', ') : ''}\n# version ${C.version}\n# cwd ${repo}\n# NODE_OPTIONS ${nodeOptions}\n# env ${JSON.stringify(s.env)}\n# command ${s.args.join(' ')}\n# start ${start}, timeout ${s.timeout} s\n`;
     fs.writeSync(fd, header);
     const r = await new Promise((res) => {
       const ch = cp.spawn(s.args[0], s.args.slice(1), { cwd: repo, env, stdio: ['ignore', fd, fd] });
@@ -157,7 +165,7 @@ function writeMd() {
     fs.writeSync(fd, `\n# end ${new Date(t1).toISOString()}, exit ${r.code} signal ${r.signal}${r.timedOut ? ' TIMED OUT' : ''}\n`);
     fs.closeSync(fd);
     const text = fs.readFileSync(log, 'utf8'), c = counts(text), g = guardEvents(guardLog);
-    const a = { suite: s.name, attempt, commit: C.commit, branch: C.branch, dirty: C.dirty, version: C.version, command: s.args, cwd: repo, nodeOptions,
+    const a = { suite: s.name, attempt, commit: C.commit, branch: C.branch, dirty: C.dirty, version: C.version, command: s.args, env: s.env, cwd: repo, nodeOptions,
       start, end: new Date(t1).toISOString(), durationS: Math.round((t1 - t0) / 100) / 10, exit: r.code, signal: r.signal, timedOut: r.timedOut,
       passed: c.passed, failed: c.failed, countsFrom: c.from, verdict: verdict(text), guard: g, log, sha256: crypto.createHash('sha256').update(text).digest('hex') };
     summary.attempts.push(a);
