@@ -4,6 +4,20 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.20', date: '20 December 2026', title: 'New PC command interface', groups: [
+    ['New', [
+      'Computers: a redesigned sidebar (credits on top, Menu and Objectives, your General Rank, a larger radar, Repair and Sell, clear tabs and two columns of larger production cards) in each faction\'s own metal style.',
+      'Computers: a thin command strip along the bottom of the battlefield replaces the floating panel, for buildings, single units and whole armies: portraits, counts by type, health, orders, stance and abilities, with tooltips that name each key.',
+      'Computers: illustrated portraits for every unit and building.',
+    ]],
+    ['Changed', [
+      'Allied Sniper Program: a General Rank 3 choice for 1 point, Snipers $700, no more than 5 alive or in training at a time. Saved games with more keep them all, but cannot train another until fewer than 5 remain.',
+    ]],
+    ['Fixed', [
+      'The loading card no longer stays over the debrief when a continued battle ends at once.',
+      'A portrait that cannot load shows the production picture instead of a blank card.',
+    ]],
+  ] },
   { v: '2026.12.18', date: '18 December 2026', title: 'Sniper by General Rank', groups: [
     ['Changed', [
       'Allied Sniper: now a General Rank 3 choice (where the Scout Marksman was) instead of the Sniper program research. No Tech Center needed, and no limit on how many you can train.',
