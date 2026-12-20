@@ -5169,6 +5169,9 @@ function draw() {
   let loadFor = null, loadEl = null, stillKey = null;
   let splashEl = document.getElementById('splash'), splashOk = 0, splashLast = 0;
   function loading(now) {
+    // (a battle that ends while the card is up, e.g. one stepped on by a test or won in its first moments: the card goes at once,
+    // or it would stay over the debrief and take its taps; Phase 2.11, tools/sim/loading-end.js)
+    if (G && G.over && loadEl && !loadEl.hidden) showLoading(false);
     if (!G || G.paused || G.over || G.editing) return false;
     if (!loadFor || loadFor.g !== G) loadFor = { g: G, since: now, done: false, at: now, slow: -1e9, nSlow: 0 };
     if (typeof GLR === 'object' && GLR) GLR.probe = !loadFor.done || now - loadFor.doneAt < 5000;   // (gl.js sync: where a freeze is)

@@ -5,6 +5,8 @@
 //    top edge, stays on the battlefield at the left edge and clear of the sidebar at the right, is hidden off the
 //    battlefield and back when it returns, goes with Esc and when the structure is destroyed. Its buttons (PRIMARY, RALLY,
 //    the close button) reach no battlefield click. A units' panel stays where it was.
+// 1b. On the PC HUD (default): the command strip's PRIMARY and RALLY reach no battlefield click (a tank under each button is
+//    neither selected nor ordered; no rally point set there); RALLY then waits for the next click, which sets the rally point.
 // 2. Repair mode (REPAIR under the radar) during a fight: the wrench cursor over damaged structures of yours, three
 //    repaired in a row without leaving the mode, the no cursor (and nothing done) over a whole one, an enemy's and bare
 //    ground; repairs cost and heal. Called off by Esc, a right-click and the button again; ATTACK GROUND (F) and Attack
@@ -167,6 +169,22 @@ async function shot(p, name, at) {
   check(!g.btns.includes('repair') && !g.btns.includes('sell') && g.btns.includes('rally') && g.btns.includes('primary'),
     `the panel: no REPAIR or SELL; RALLY and PRIMARY (two Barracks) kept (${g.btns.join(' ')})`);
   check(g.s.x1 - g.s.x0 < 300 && g.s.y1 - g.s.y0 < 50, `compact: ${Math.round(g.s.x1 - g.s.x0)} x ${Math.round(g.s.y1 - g.s.y0)} px`);
+  // (Phase 2.11, 6c: "compact" is kept as written (2026-12-04, 3f72aa6c, for PRIMARY, RALLY and close). The Barracks' panel has had
+  // RESEARCH too since paid research per building (2026-12-08), and with four buttons the name and health no longer fit beside
+  // them under the panel's CSS cap (#selbar.anchored max-width 340px, flex-wrap, both from 3f72aa6c): they wrap above the buttons
+  // (two rows, 64 px). No commit or NOTES section records two rows as intended for the old panel, so the old rule stays and fails. These checks say whether the two rows are usable all the same.)
+  const usable = await p.evaluate(() => {
+    const bs = [...document.querySelectorAll('#selbar #selBtns button')].filter((e) => e.getBoundingClientRect().width > 0), R = bs.map((e) => e.getBoundingClientRect());
+    const covered = bs.filter((e, i) => { const h = document.elementFromPoint(R[i].left + R[i].width / 2, R[i].top + R[i].height / 2); return !(h === e || e.contains(h)); }).map((e) => e.dataset.act);
+    const overlap = []; for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) if (R[i].left < R[j].right - 0.5 && R[j].left < R[i].right - 0.5 && R[i].top < R[j].bottom - 0.5 && R[j].top < R[i].bottom - 0.5) overlap.push(bs[i].dataset.act + '/' + bs[j].dataset.act);
+    const clipped = [...document.querySelectorAll('#selbar *')].filter((e) => e.getBoundingClientRect().width > 0 && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)).map((e) => e.textContent.trim().slice(0, 16));
+    const s = document.getElementById('selbar').getBoundingClientRect(), rd = document.getElementById('radar').getBoundingClientRect(), sd = document.getElementById('sidebar').getBoundingClientRect();
+    const hits = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    const kids = [...document.getElementById('selbar').children].filter((e) => e.getBoundingClientRect().height > 0);
+    return { acts: bs.map((e) => e.dataset.act), rows: new Set(kids.map((e) => Math.round(e.getBoundingClientRect().top))).size, btnRows: new Set(R.map((r) => Math.round(r.top))).size, covered, overlap, clipped, inView: s.left >= 0 && s.top >= 0 && s.right <= innerWidth && s.bottom <= innerHeight, onRadar: hits(s, rd), onSidebar: hits(s, sd) };
+  });
+  check(!usable.covered.length && !usable.overlap.length && !usable.clipped.length && usable.inView && !usable.onRadar && !usable.onSidebar && near(g.s.y1, g.b.y0 - 6, 2),
+    `the panel's ${usable.rows} rows (name and health, then ${usable.btnRows} row of buttons) usable: ${usable.acts.join(' ')} each the topmost element at its centre (covered: ${usable.covered.join() || 'none'}), no two overlapping (${usable.overlap.join() || 'none'}), no text clipped (${usable.clipped.join() || 'none'}), on screen ${usable.inView}, clear of the radar and sidebar (${!usable.onRadar && !usable.onSidebar}) and of the structure (6 px above it)`);
   await shot(p, 'panel', null);
   // panning (held D) and zooming (the wheel): the panel goes with the structure
   const before = g;
@@ -220,7 +238,43 @@ async function shot(p, name, at) {
   check(!uPanel.anchored && uPanel.left === '' && uPanel.top < 90 && uPanel.x < 30, `a units' panel stays in its old place at the top left (${JSON.stringify(uPanel)})`);
   await p.keyboard.press('Escape');
 
-  } else { await base(p); await p.waitForTimeout(1000); await loaded(p); await spy(p); }
+  } else {
+  await base(p); await p.waitForTimeout(1000); await loaded(p); await spy(p);
+  // ---- 1b. the PC HUD's command strip (Phase 2.11): PRIMARY and RALLY reach no battlefield click, as the old panel's above.
+  // A Barracks of two selected with a real click, then the strip's PRIMARY and RALLY clicked with a tank of ours put on the
+  // battlefield right under each button (a click passing through would select it, or order the Barracks' rally there).
+  await look(p, 'bar1', 2, 'mid'); await frames(p);
+  at = await scrOf(p, 'bar1'); await p.mouse.move(at.x, at.y); await p.mouse.click(at.x, at.y);
+  await p.waitForFunction(() => { const s = document.getElementById('cmdStrip'); return s && !s.hidden && s.querySelector('[data-act="primary"]:not([disabled])') && s.querySelector('[data-act="rally"]:not([disabled])'); }, null, { timeout: 15000 }).catch(() => {});
+  const under = (act) => p.evaluate((act) => {
+    const btn = document.querySelector(`#cmdStrip [data-act="${act}"]`); if (!btn) return null;
+    const br = btn.getBoundingClientRect(), x = br.left + br.width / 2, y = br.top + br.height / 2, r = document.getElementById('game').getBoundingClientRect(), cam = __ps.cam;
+    const wx = (x - r.left) / cam.z + cam.x, wy = (y - r.top) / cam.z + cam.y;
+    const u = addUnit('mtank', G.teams[G.me], wx, wy); setGuard(u, u.x, u.y); window.__under = u;
+    const hit = document.elementFromPoint(x, y);
+    return { x, y, onField: x >= r.left && x <= r.right && y >= r.top && y <= r.bottom, top: hit === btn || btn.contains(hit), rallyBefore: JSON.stringify(__b.bar1.rally || null) };
+  }, act);
+  const state = () => p.evaluate(() => ({ sel: G.selection.map((e) => e === __b.bar1 ? 'bar1' : e === window.__under ? 'tank-under' : e.type).join(), tankOrder: window.__under ? window.__under.order.type : null, tankDest: !!(window.__under && window.__under.dest), rally: JSON.stringify(__b.bar1.rally || null), place: G.place ? (G.place.rally === __b.bar1 ? 'rally:bar1' : 'other') : null, primary: !!__b.bar1.primary }));
+  await calls(p);
+  let u1 = await under('primary'); await frames(p, 2);
+  await p.click('#cmdStrip [data-act="primary"]'); await frames(p, 3);
+  c = await calls(p); let s1 = await state();
+  check(!!u1 && u1.onField && u1.top && c.downs === 0 && c.calls.join() === 'setPrimary' && s1.sel === 'bar1' && s1.primary && s1.tankOrder === 'guard' && !s1.tankDest && s1.rally === u1.rallyBefore,
+    `command strip PRIMARY: ${c.calls.join() || 'nothing'}, ${c.downs} battlefield clicks, still selected: ${s1.sel}, the tank under the button (on the battlefield ${u1 && u1.onField}, button on top ${u1 && u1.top}) ${s1.tankOrder}, rally unchanged (${s1.rally})`);
+  await p.evaluate(() => { if (window.__under) { window.__under.alive = false; G.byId.delete(window.__under.id); G.entities = G.entities.filter((e) => e.alive); } });
+  await p.waitForFunction(() => { const s = document.getElementById('cmdStrip'); return s && !s.hidden && s.querySelector('[data-act="rally"]:not([disabled])'); }, null, { timeout: 10000 }).catch(() => {});
+  let u2 = await under('rally'); await frames(p, 2);
+  await p.click('#cmdStrip [data-act="rally"]'); await frames(p, 3);
+  c = await calls(p); let s2 = await state();
+  check(!!u2 && u2.onField && u2.top && c.downs === 0 && c.calls.length === 0 && s2.place === 'rally:bar1' && s2.sel === 'bar1' && s2.tankOrder === 'guard' && !s2.tankDest && s2.rally === u2.rallyBefore,
+    `command strip RALLY: waits for the rally point (${s2.place}), ${c.downs} battlefield clicks, orders ${c.calls.join() || 'none'}, still selected: ${s2.sel}, the tank under the button ${s2.tankOrder}, no rally point set there (${s2.rally})`);
+  // The next click on the ground is the one rally mode means: it sets the rally point there (setRally), and only that.
+  const gr = await groundAt(p);
+  if (gr) { await p.mouse.click(gr.x, gr.y); await frames(p, 3); c = await calls(p); const s3 = await state();
+    check(c.calls.join() === 'setRally' && s3.rally !== u2.rallyBefore && !s3.place, `then a click on the ground sets the rally point (${c.calls.join() || 'nothing'}; ${s3.rally}) and ends rally mode (${s3.place})`); }
+  await p.evaluate(() => { if (window.__under) { window.__under.alive = false; G.byId.delete(window.__under.id); G.entities = G.entities.filter((e) => e.alive); } window.__under = null; G.selection = []; });
+  await p.keyboard.press('Escape'); await frames(p, 2); await calls(p);
+  }
   // ============ 2. Repair mode, in a fight ============
   await p.evaluate(() => {
     const foe = G.teams.find((t) => t.id !== G.me), tt = foe.faction === 'soviets' ? 'htank' : 'mtank';

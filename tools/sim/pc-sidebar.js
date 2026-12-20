@@ -13,6 +13,8 @@
 // 5. Right-click on cards cancels: one of two Riflemen, the tank, the ready Gun Turret (refunds).
 // 6. REPAIR and SELL keep working with the tabs (pc-buildings.js tests them in full): a mode survives a tab switch.
 // 7. A short window (1280x600): every part on screen, at least two rows of cards in view, the arrows scroll the grid.
+// 7b. Common Windows sizes (1080p 100/150%, 1440p 100/125%, 4K 125/150%; HUD4, and HUD3 at 1080p): complete rows of cards (at
+//    least three), every card reached by scrolling and clickable, every command button on screen and not covered, no text clipped.
 // 8. Online (the game server in this process, two guests): a guest's clicks on the Build and Defense tabs start both
 //    queues in the server's battle, and switching tabs leaves them running there.
 // 9. Touch screens (an emulated phone, with the test build and the release; on computers the release has it all since 2026.12.04.1): no tabs, the two columns as before.
@@ -228,6 +230,116 @@ async function shot(p, name, clip) { if (shots) await p.screenshot({ path: `${sh
   if (p.errs.length) check(false, `${tag7} short window page errors: ` + p.errs.slice(0, 3).join(' | '));
   await ctx.close();
   }
+
+  // ============ 7b. common Windows sizes (Phase 2.11) ============
+  // The approved layout unchanged, measured at the sizes and scales computers really have: a Windows display scale is a CSS
+  // viewport of (pixels / scale) at that device pixel ratio (1920x1080 at 150% is 1280x720 at 1.5). With a full base (every tab
+  // filled), each tab: the complete rows of cards in view (whole cards, top and bottom inside the grid's visible box), every card
+  // scrolled into view in turn and then wholly in the grid and the window and the topmost element at its centre (a click there
+  // reaches it), every command button (the sidebar's, and the command strip's for a structure and for units) on screen and not
+  // covered, and no label's text clipped (scrollWidth/scrollHeight beyond its box). The HUD4 default (no query), and HUD3
+  // (?hud=r3) at the two 1080p scales. At least three complete rows at 1080p 150% (the owner's minimum), and at every size here
+  // (none is shorter than 720 CSS pixels).
+  const SIZES = [['1080p 100%', 1920, 1080, 1], ['1080p 150%', 1920, 1080, 1.5], ['1440p 100%', 2560, 1440, 1], ['1440p 125%', 2560, 1440, 1.25], ['4K 125%', 3840, 2160, 1.25], ['4K 150%', 3840, 2160, 1.5]];
+  const sizeRows = [];
+  for (const [hudName, q] of [['HUD4', ''], ['HUD3', '?hud=r3']]) for (const [sz, W, H, dpr] of SIZES) {
+    if (hudName === 'HUD3' && !/^1080p/.test(sz)) continue;
+    const vw = Math.round(W / dpr), vh = Math.round(H / dpr), tag = `${hudName} ${sz} (${vw}x${vh} CSS at ${dpr})`;
+    ctx = await newCtx(b, { viewport: { width: vw, height: vh }, deviceScaleFactor: dpr }); p = await open(ctx, q);
+    // (the grid's height at the start, before any support power: the powers row takes its place under the grid once one is had)
+    await hud(p); const early = await p.evaluate(() => { const g = document.getElementById('tabGrid'), pr = document.getElementById('powerRow'); const cs = getComputedStyle(g); return { gridH: g.clientHeight, pad: parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom), gap: parseFloat(cs.rowGap) || 0, pow: !!pr && !pr.hidden }; });
+    await base(p); await p.evaluate(() => { const t = G.teams[G.me]; for (const k of ['barracks', 'factory']) { const at = aiFindSpot(t, k); if (at) { const e = addBuilding(k, t, at.cx, at.cy); if (e) e.buildT = 1; } } });
+    await p.waitForTimeout(1000); await loaded(p);
+    const hud4 = await p.evaluate(() => document.body.classList.contains('hud4'));
+    check(hudName === 'HUD4' ? hud4 : !hud4, `${tag}: the ${hudName} is the one shown (body.hud4 ${hud4})`);
+    const perTab = {};
+    for (const t of ['build', 'defense', 'infantry', 'vehicles']) {
+      await tab(p, t); await hud(p);
+      perTab[t] = await p.evaluate(() => {
+        const g = document.getElementById('tabGrid'); g.scrollTop = 0;
+        const gr = g.getBoundingClientRect(), top = gr.top + g.clientTop, bot = top + g.clientHeight, cards = [...g.querySelectorAll('.cameo')];
+        const inside = (r, y0, y1) => r.top >= y0 - 1 && r.bottom <= y1 + 1;   // (1 px: layout is in fractions of a pixel, clientHeight is whole)
+        const rowsAll = new Set(cards.map((c) => Math.round(c.getBoundingClientRect().top + g.scrollTop)));
+        const full = new Set(cards.filter((c) => inside(c.getBoundingClientRect(), top, bot)).map((c) => Math.round(c.getBoundingClientRect().top)));
+        const cardH = cards.length ? cards[0].getBoundingClientRect().height : 0;
+        const unreachable = [];
+        for (const c of cards) {
+          c.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          const r = c.getBoundingClientRect(), gr2 = g.getBoundingClientRect(), t0 = gr2.top + g.clientTop, t1 = t0 + g.clientHeight;
+          const x = r.left + r.width / 2, y = r.top + r.height / 2, hit = document.elementFromPoint(x, y);
+          const ok = inside(r, t0, t1) && r.left >= gr2.left - 1 && r.right <= gr2.right + 1 && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1 && r.top >= -1 && !!hit && (hit === c || c.contains(hit));
+          if (!ok) unreachable.push(c.dataset.type + (hit && hit !== c && !c.contains(hit) ? ' (covered by ' + (hit.id || hit.className || hit.tagName) + ')' : ' (not wholly in view)'));
+        }
+        g.scrollTop = 0;
+        const pr = document.getElementById('powerRow'), prH = pr && !pr.hidden ? Math.round(pr.getBoundingClientRect().height) : 0;
+        return { cards: cards.length, rows: rowsAll.size, fullRows: full.size, cardH: Math.round(cardH), gridH: g.clientHeight, powH: prH, unreachable };
+      });
+    }
+    // Clipped text: every visible element holding text in the sidebar (and the command strip, below): the ink of each line of its
+    // text (the line's box from a Range, its baseline and the glyphs' measured ascent and descent, canvas measureText in the same
+    // font: a line box is taller than the letters, and a box only a little shorter than the line box cuts nothing) against every
+    // ancestor that clips (overflow not visible) up to the sidebar. The card grid clips only sideways here (it scrolls: a card out
+    // of its view is the scrolling check's business). Also an ellipsis cut (text-overflow).
+    const clipped = (sel) => p.evaluate((sel) => {
+      const out = [], cv = document.createElement('canvas').getContext('2d'), grid = document.getElementById('tabGrid');
+      for (const root of document.querySelectorAll(sel)) for (const e of [root, ...root.querySelectorAll('*')]) {
+        if (!e.childNodes.length || ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;   // (elements holding text themselves)
+        const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+        if (!r.width || !r.height || cs.visibility === 'hidden' || cs.display === 'none') continue;
+        const name = `${e.tagName.toLowerCase()}${e.className && typeof e.className === 'string' ? '.' + e.className.split(' ')[0] : ''} "${e.textContent.trim().slice(0, 24)}"`;
+        if (cs.textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth + 1) { out.push(name + ' cut short (ellipsis)'); continue; }
+        cv.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const raw = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim(), txt = cs.textTransform === 'uppercase' ? raw.toUpperCase() : cs.textTransform === 'lowercase' ? raw.toLowerCase() : raw, m = cv.measureText(txt);   // (as drawn: "1 type" in capitals has no descender)
+        const lines = []; for (const n of e.childNodes) if (n.nodeType === 3 && n.textContent.trim()) { const rg = document.createRange(); rg.selectNodeContents(n); lines.push(...rg.getClientRects()); }
+        const ink = lines.map((l) => { const base = l.top + m.fontBoundingBoxAscent * (l.height / (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)); return { left: l.left, right: l.right, top: base - m.actualBoundingBoxAscent, bottom: base + m.actualBoundingBoxDescent }; });
+        let cut = null;
+        for (let a = e; a && a !== root.parentElement && !cut; a = a.parentElement) {
+          const c = getComputedStyle(a); if (c.overflowX === 'visible' && c.overflowY === 'visible') continue;
+          const ar = a.getBoundingClientRect(), x0 = ar.left + a.clientLeft, y0 = ar.top + a.clientTop, x1 = x0 + a.clientWidth, y1 = y0 + a.clientHeight, side = a === grid;
+          for (const k of ink) if (k.left < x0 - 1 || k.right > x1 + 1 || (!side && (k.top < y0 - 1 || k.bottom > y1 + 1))) { cut = `${name}: letters cut by ${a.id || a.className || a.tagName} (by ${Math.max(0, Math.round(x0 - k.left))} left, ${Math.max(0, Math.round(k.right - x1))} right${side ? '' : `, ${Math.max(0, Math.round(y0 - k.top))} top, ${Math.max(0, Math.round(k.bottom - y1))} bottom`} px)`; break; }
+        }
+        if (cut) out.push(cut);
+      }
+      return out;
+    }, sel);
+    const clipSide = [];
+    for (const t of ['build', 'defense', 'infantry', 'vehicles']) { await tab(p, t); await hud(p); for (const c of await clipped('#sidebar')) if (!clipSide.includes(c)) clipSide.push(c); }
+    // Command buttons: the sidebar's, then the command strip's for a Barracks (two: PRIMARY) and for two tanks.
+    const reach = (sel) => p.evaluate((sel) => {
+      const bad = [], seen = [];
+      for (const e of document.querySelectorAll(sel)) {
+        const r = e.getBoundingClientRect(); if (!r.width || !r.height || e.hidden || getComputedStyle(e).visibility === 'hidden') continue;
+        const x = r.left + r.width / 2, y = r.top + r.height / 2, hit = document.elementFromPoint(x, y), name = e.id || e.dataset.act || e.dataset.tab || (e.textContent || '').trim().slice(0, 12) || e.className;
+        seen.push(name);
+        const what = (h) => { const btn = h.closest('button'); return btn ? 'button ' + (btn.dataset.act || btn.id || (btn.textContent || '').trim().slice(0, 12)) : h.id || h.getAttribute('class') || h.tagName; };
+        if (r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5 || !hit || !(hit === e || e.contains(hit))) bad.push(name + (e.disabled ? ' (disabled now)' : '') + (hit && hit !== e && !e.contains(hit) ? ' covered by ' + what(hit) : ' off screen'));
+      }
+      return { seen, bad };
+    }, sel);
+    const sideBtns = await reach('#sidebar button:not(.cameo), #powerRow .cameo');   // (the grid's cards: the scrolling check above; the support powers row is fixed)
+    await p.evaluate(() => { const bs = buildingsOf(G.me).filter((e) => e.type === 'barracks'); G.selection = [bs[0]]; });
+    await p.waitForFunction(() => { const s = document.getElementById('cmdStrip') || document.getElementById('selbar'); return s && !s.hidden && s.querySelector('button[data-act="primary"]'); }, null, { timeout: 15000 }).catch(() => {});
+    const stripSel = hud4 || await p.evaluate(() => !!document.getElementById('cmdStrip') && !document.getElementById('cmdStrip').hidden) ? '#cmdStrip button' : '#selBtns button';
+    const bldBtns = await reach(stripSel), clipBld = await clipped(stripSel.split(' ')[0]);
+    await p.evaluate(() => { const t = G.teams[G.me], cy = buildingsOf(G.me).find((e) => e.type === 'cy'); G.selection = [0, 1].map((i) => addUnit('mtank', t, cy.x + 60 + i * 20, cy.y + 120)); });
+    await p.waitForFunction(() => { const s = document.getElementById('cmdStrip') || document.getElementById('selbar'); return s && !s.hidden && s.querySelector('button[data-act="stop"]'); }, null, { timeout: 15000 }).catch(() => {});
+    const unitBtns = await reach(stripSel), clipUnit = await clipped(stripSel.split(' ')[0]);
+    const minFull = Math.min(...Object.values(perTab).filter((x) => x.rows > 0).map((x) => Math.min(x.fullRows, x.rows))), maxRows = Math.max(...Object.values(perTab).map((x) => x.rows));
+    const fullVeh = perTab.vehicles.fullRows;
+    sizeRows.push({ hud: hudName, size: sz, css: `${vw}x${vh}`, dpr, gridHNoPowers: early.pow ? null : early.gridH, rowsNoPowers: early.pow || !perTab.vehicles.cardH ? null : +((early.gridH - early.pad + early.gap) / (perTab.vehicles.cardH + early.gap)).toFixed(2), gridH: perTab.vehicles.gridH, cardH: perTab.vehicles.cardH, powH: perTab.vehicles.powH, fullRows: Object.fromEntries(Object.entries(perTab).map(([k, v]) => [k, `${v.fullRows}/${v.rows}`])) });
+    check(fullVeh >= 3 && (minFull >= 3 || minFull >= maxRows), `${tag}: complete rows of cards in view: ${Object.entries(perTab).map(([k, v]) => `${k} ${v.fullRows} of ${v.rows}`).join(', ')} (grid ${perTab.vehicles.gridH} px, cards ${perTab.vehicles.cardH} px, the support powers row under it ${perTab.vehicles.powH} px; at least 3 where a tab has that many)`);
+    const unr = Object.entries(perTab).flatMap(([k, v]) => v.unreachable.map((u) => k + ':' + u)), nCards = Object.values(perTab).reduce((a, v) => a + v.cards, 0);
+    check(!unr.length, `${tag}: all ${nCards} cards reached by scrolling, each wholly in view and the topmost element at its centre${unr.length ? ' (not: ' + unr.join(', ') + ')' : ''}`);
+    check(!sideBtns.bad.length && sideBtns.seen.length > 5, `${tag}: ${sideBtns.seen.length} sidebar buttons on screen and not covered${sideBtns.bad.length ? ' (not: ' + sideBtns.bad.join(', ') + ')' : ''}`);
+    check(!bldBtns.bad.length && bldBtns.seen.includes('primary') && bldBtns.seen.includes('rally'), `${tag}: a Barracks' commands (${bldBtns.seen.join(' ')}) on screen and not covered${bldBtns.bad.length ? ' (not: ' + bldBtns.bad.join(', ') + ')' : ''}`);
+    check(!unitBtns.bad.length && unitBtns.seen.includes('stop'), `${tag}: the units' commands (${unitBtns.seen.length}) on screen and not covered${unitBtns.bad.length ? ' (not: ' + unitBtns.bad.join(', ') + ')' : ''}`);
+    const clips = [...clipSide, ...clipBld.map((c) => 'strip ' + c), ...clipUnit.map((c) => 'strip ' + c)];
+    check(!clips.length, `${tag}: no text clipped in the sidebar or the command strip${clips.length ? ' (' + clips.length + ': ' + [...new Set(clips)].slice(0, 8).join('; ') + ')' : ''}`);
+    if (shots) await p.screenshot({ path: `${shots}/size-${hudName}-${sz.replace(/[ %]/g, '')}.png` });
+    if (p.errs.length) check(false, `${tag} page errors: ` + p.errs.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
+  console.log('M sizes ' + JSON.stringify(sizeRows));
 
   // ============ 8. online ============
   const PORT8 = process.env.TEST_PORT || '18475';   // (TEST_PORT: another free port when 18475 is taken)
