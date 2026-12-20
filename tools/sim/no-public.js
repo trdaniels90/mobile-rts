@@ -23,6 +23,16 @@
 // "FAIL (no-public: n attempts to reach a public service)" and exits 1 whatever the test itself decided.
 // NO_PUBLIC_LOG=<file>: every event (blocked, served locally) appended as JSON lines, for the runner's summary.
 // NO_PUBLIC_OFF=1 turns it off (never in a release run; the runner refuses it).
+// NO_PUBLIC_CACHE=1 (Phase 2.12; Chromium only): the same protection WITHOUT Playwright request interception, so the browser's HTTP
+// cache works. Playwright turns the HTTP cache off (Network.setCacheDisabled) for as long as any route is set, so under the default
+// mode every request of every test goes to the network (found by tools/windows-diag/cache-probe.js: the extended benchmark's warm
+// loads were never warm in the package test). In this mode the browser has NO way out except to 127.0.0.1/localhost: it is launched
+// with --proxy-server pointing at a refusing proxy in this process (loopback is never proxied), which answers every other request
+// with 403 and every CONNECT (https, wss) by closing it, and records each: the game server fatal, Supabase HTTP counted (fatal with
+// NO_PUBLIC_STRICT), anything else (web fonts) counted as refused. WebSockets to the game server and Supabase Realtime are handled
+// as above first (routeWebSocket does not turn the cache off). A launch with its own proxy is refused; so are Firefox, WebKit,
+// Electron and connect/connectOverCDP. (Resolver rules alone were tried first and are NOT enough: in this sandbox Chromium reached
+// the hosts anyway, through the environment's egress proxy.)
 'use strict';
 if (!process.env.NO_PUBLIC_OFF && !global.__noPublic) {
   const fs = require('fs'), path = require('path');
@@ -47,6 +57,7 @@ if (!process.env.NO_PUBLIC_OFF && !global.__noPublic) {
       process.exitCode = code || 1;
       if (!process.exitCode) process.exitCode = 1;
     }
+    if (CACHE) console.log(`no-public (NO_PUBLIC_CACHE: HTTP cache on, the browser's only way out a refusing proxy): ${S.refused} other request(s) refused`);
     if (S.local || S.aborted) console.log(`no-public: ${S.local} Supabase Realtime connection(s) served by the local stand-in, ${S.aborted} Supabase HTTP request(s) aborted`);
   });
 
@@ -99,6 +110,22 @@ if (!process.env.NO_PUBLIC_OFF && !global.__noPublic) {
     });
     ws.onClose(() => { for (const t of joined) { const set = hub.get(t); if (set) set.delete(ws); } });
   }
+  const CACHE = !!process.env.NO_PUBLIC_CACHE;
+  // (NO_PUBLIC_CACHE) the refusing proxy, one per process
+  let refuser = null; S.refused = 0;
+  const refuse = (host, url) => { const k = publicHost(host); if (k === 'game-server') note('game-server', 'browser (refusing proxy)', url, true); else if (k === 'supabase') { S.aborted++; note('supabase-http', 'browser (refusing proxy)', url, STRICT); } else { S.refused++; note('other', 'browser (refusing proxy)', url, false); } };
+  const proxyUp = () => refuser || (refuser = new Promise((res, rej) => {
+    const srv = http.createServer((q, r) => { let h = ''; try { h = new URL(q.url).hostname; } catch (_) {} refuse(h, q.url); r.writeHead(403); r.end('no-public'); });
+    srv.on('connect', (q, sock) => { refuse(String(q.url).replace(/:\d+$/, ''), 'connect ' + q.url); sock.destroy(); });
+    srv.on('error', rej); srv.listen(0, '127.0.0.1', () => { srv.unref(); res('http://127.0.0.1:' + srv.address().port); });
+  }));
+  async function cacheArgs(kind, o) {
+    o = Object.assign({}, o || {});
+    if (kind !== 'chromium') throw new Error('no-public: NO_PUBLIC_CACHE supports Chromium only');
+    if (o.proxy || (o.args || []).some((a) => /^--(proxy-server|proxy-pac-url|proxy-bypass-list|no-proxy-server)/.test(a))) throw new Error('no-public: NO_PUBLIC_CACHE refuses a launch with its own proxy settings');
+    o.args = (o.args || []).concat(['--proxy-server=' + await proxyUp()]);
+    return o;
+  }
   const guarded = new WeakSet();
   async function guardContext(ctx) {
     if (!ctx || guarded.has(ctx)) return ctx;
@@ -108,6 +135,7 @@ if (!process.env.NO_PUBLIC_OFF && !global.__noPublic) {
       if (SUPA_RT.test(ws.url())) realtime(ws);
       else { note('supabase', 'browser WebSocket', ws.url(), true); ws.close({ code: 1008, reason: 'no-public' }).catch(() => {}); }
     });
+    if (CACHE) return ctx;
     await ctx.route(GAME_URL, (r) => { note('game-server', 'browser HTTP', r.request().url(), true); return r.abort('blockedbyclient').catch(() => {}); });
     await ctx.route(SUPA_URL, (r) => { S.aborted++; note('supabase-http', 'browser HTTP', r.request().url(), STRICT); return r.abort('blockedbyclient').catch(() => {}); });
     return ctx;
@@ -122,21 +150,21 @@ if (!process.env.NO_PUBLIC_OFF && !global.__noPublic) {
     for (const c of b.contexts ? b.contexts() : []) guardContext(c);
     return b;
   }
-  function wrapType(t) {
+  function wrapType(t, kind) {
     if (!t || t.__noPublic) return;
     t.__noPublic = true;
     const L = t.launch.bind(t);
-    t.launch = async function (...a) { return wrapBrowser(await L(...a)); };
-    if (t.launchPersistentContext) { const P = t.launchPersistentContext.bind(t); t.launchPersistentContext = async function (...a) { return guardContext(await P(...a)); }; }
-    if (t.connect) { const C = t.connect.bind(t); t.connect = async function (...a) { return wrapBrowser(await C(...a)); }; }
-    if (t.connectOverCDP) { const C = t.connectOverCDP.bind(t); t.connectOverCDP = async function (...a) { return wrapBrowser(await C(...a)); }; }
+    t.launch = async function (o, ...a) { return wrapBrowser(await L(CACHE ? await cacheArgs(kind, o) : o, ...a)); };
+    if (t.launchPersistentContext) { const P = t.launchPersistentContext.bind(t); t.launchPersistentContext = async function (d, o, ...a) { return guardContext(await P(d, CACHE ? await cacheArgs(kind, o) : o, ...a)); }; }
+    if (t.connect) { const C = t.connect.bind(t); t.connect = async function (...a) { if (CACHE) throw new Error('no-public: NO_PUBLIC_CACHE refuses connect (the remote browser has no resolver rules)'); return wrapBrowser(await C(...a)); }; }
+    if (t.connectOverCDP) { const C = t.connectOverCDP.bind(t); t.connectOverCDP = async function (...a) { if (CACHE) throw new Error('no-public: NO_PUBLIC_CACHE refuses connectOverCDP'); return wrapBrowser(await C(...a)); }; }
   }
   // Patch whichever playwright the test will load: the same module (same resolved file) the test's require finds.
   const tryPatch = (name) => {
     const from = [process.argv[1] ? path.dirname(path.resolve(process.argv[1])) : null, process.cwd(), __dirname].filter(Boolean);
     for (const dir of from) {
       let f; try { f = require.resolve(name, { paths: [dir] }); } catch (_) { continue; }
-      try { const m = require(f); for (const k of ['chromium', 'firefox', 'webkit']) wrapType(m[k]); if (m._electron) { const E = m._electron, L = E.launch.bind(E); if (!E.__noPublic) { E.__noPublic = true; E.launch = async (...a) => { const app = await L(...a); await guardContext(app.context()); return app; }; } } } catch (_) {}
+      try { const m = require(f); for (const k of ['chromium', 'firefox', 'webkit']) wrapType(m[k], k); if (m._electron) { const E = m._electron, L = E.launch.bind(E); if (!E.__noPublic) { E.__noPublic = true; E.launch = async (...a) => { if (CACHE) throw new Error('no-public: NO_PUBLIC_CACHE refuses Electron (no resolver rules there)'); const app = await L(...a); await guardContext(app.context()); return app; }; } } } catch (_) {}
     }
   };
   tryPatch('playwright'); tryPatch('playwright-core');

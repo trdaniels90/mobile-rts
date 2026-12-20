@@ -5,11 +5,14 @@
 // every request the page makes answered (no 404: the package holds every asset a computer loads), the report, JSON and CSV
 // downloaded, every scene for both HUDs, the cold load really missing the HTTP cache, then the click test with real (trusted)
 // mouse input for Event Timing. Ends PASS or FAIL. About 4-6 minutes.
+// The warm loads really warm (Phase 2.12): checked only with NO_PUBLIC_CACHE=1 (tools/sim/no-public.js), because the default
+// safeguard routes requests through Playwright, which turns the browser's HTTP cache off: every "warm" load then downloads
+// everything again (that was the Phase 2.11 finding, 54 cold against 55 warm). Without it the check is reported as SKIP, never PASS.
 const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
 const [url, out] = process.argv.slice(2);
 if (!url || !out) { console.error('usage: test-package.js <url> <outdir>'); process.exit(2); }
 fs.mkdirSync(out, { recursive: true });
-const fails = [], ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails.push(m); };
+const fails = [], skips = [], ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails.push(m); };
 (async () => {
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-precise-memory-info'] });
   const ctx = await b.newContext({ viewport: { width: 1920, height: 1080 }, acceptDownloads: true });
@@ -52,6 +55,11 @@ const fails = [], ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if 
   ok(rows.length === 31, `CSV: header and 30 rows (${rows.length})`);
   ok(R.loads.cold && R.loads['warm-r4'] && R.loads['warm-r3'], 'loads: cold, warm HUD 4, warm HUD 3');
   ok(cold > 20 && R.loads.cold.afterBattle.fromNetwork > R.loads['warm-r4'].afterBattle.fromNetwork, `cold load missed the HTTP cache (${cold} cache-busted requests; network ${R.loads.cold.afterBattle.fromNetwork} cold vs ${R.loads['warm-r4'].afterBattle.fromNetwork} warm)`);
+  const lw = (k) => { const l = R.loads[k] || {}; return `${k}: downloaded ${l.downloaded}, revalidated ${l.revalidated}, cache ${l.fromCache}, ${l.networkMB} MB`; };
+  if (process.env.NO_PUBLIC_CACHE) {
+    for (const k of ['warm-r4', 'warm-r3']) ok(R.loads[k] && R.loads[k].downloaded === 0 && R.loads[k].fromCache > 0, `warm load really warm at the measuring point (${lw(k)}; cold ${lw('cold')})`);
+    ok(R.loads.cold.downloaded > 20 && R.loads.cold.revalidated === 0, `cold load downloaded its files (${lw('cold')})`);
+  } else skips.push('warm load really warm'), console.log(`SKIP warm load really warm: the browser's HTTP cache is off under the default safeguard (Playwright request interception); run with NO_PUBLIC_CACHE=1 (${lw('warm-r4')})`);
   ok(R.env && R.env.webgl && R.env.refresh && R.env.refresh.frames > 5 && R.env.browserName, `environment: GPU "${R.env.gpu}", ${R.env.browserName}, refresh ~${R.env.refresh.estimateHz} Hz, dpr ${R.env.dpr}, isolated ${R.env.crossOriginIsolated}`);
   ok(R.env.software === true, 'headless SwiftShader flagged as software');
   ok(Object.values(R.errors).every((v) => v === 0), 'no errors counted by the run (' + JSON.stringify(R.errors) + ')');
@@ -70,6 +78,6 @@ const fails = [], ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if 
   ok(errs.length === 0, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 5).join(' | ') : ''));
   fs.writeFileSync(path.join(out, 'requests.txt'), [...reqs].sort().join('\n'));
   await b.close();
-  console.log(fails.length ? `FAIL (${fails.length})` : 'PASS');
+  console.log(fails.length ? `FAIL (${fails.length})` : skips.length ? `PASS with ${skips.length} SKIP (not checked: ${skips.join(', ')})` : 'PASS');
   process.exit(fails.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
