@@ -5,11 +5,14 @@ const { chromium, devices } = require('playwright');
 // node tools/sim/server.js <repo> [seconds]
 (async () => {
   const [root, secs = '20'] = process.argv.slice(2);
-  process.env.PORT = '18471'; process.env.WAIT_LIMIT = '60';
+  const PORT = process.env.TEST_PORT || '18471';   // (TEST_PORT: another free port when 18471 is taken)
+  process.env.PORT = PORT; process.env.WAIT_LIMIT = '60';
+  // (START_GRACE=0: no start-of-battle grace, server.js `early`, 2026-11-29, so the drop below holds the battle at once.)
+  if (process.env.START_GRACE === undefined) process.env.START_GRACE = '0';
   const { rooms } = require(root + '/server/server.js');
   const R = () => [...rooms.values()][0];
   const b = await chromium.launch();
-  const open = async (tag, server = 'ws://localhost:18471') => {
+  const open = async (tag, server = 'ws://localhost:' + PORT) => {
     const p = await (await b.newContext({ ...devices['iPhone 13 landscape'] })).newPage();
     p.errs = []; p.on('pageerror', (e) => p.errs.push(tag + ': ' + e.message + ' @ ' + (e.stack || '').split('\n').slice(1, 3).join(' | ')));
     await p.route(/fonts|supabase\.co/, (r) => r.abort());
@@ -31,8 +34,17 @@ const { chromium, devices } = require('playwright');
   out.lobbyB = await B.evaluate(() => document.querySelector('.rl-rows').innerText.replace(/\s+/g, ' '));
   await A.screenshot({ path: process.env.SHOT_DIR ? process.env.SHOT_DIR + '/online-lobby.png' : '/dev/null' }).catch(() => {});
   await A.tap('[data-on=start]');
-  await A.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0, null, { timeout: 10000 }).catch(async () => { console.log('A stuck', await A.evaluate(() => [Net.role, G && G.entities.length, JSON.stringify(Net.lobby)]), A.errs, B.errs); process.exit(1); });
-  await B.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0, null, { timeout: 10000 });
+  // (The battle is held until both pages have loaded its art, net.js boot / server.js R.boot, BOOT_LIMIT 60 s: headless
+  // loading takes 10-25 s, more under load, so wait 90 s.)
+  await A.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0, null, { timeout: 90000 }).catch(async () => { console.log('A stuck', await A.evaluate(() => [Net.role, G && G.entities.length, JSON.stringify(Net.lobby)]), A.errs, B.errs); process.exit(1); });
+  await B.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0, null, { timeout: 90000 });
+  // The server gives the real start (2026-12-13, "C&C-style start" in docs/NOTES.md: server.js loads with mcvStart): each
+  // phone deploys its Mobile Construction Yard (DEPLOY, deployFob, a guest order through netcore) before building.
+  out.mcvStart = [];
+  for (const P of [A, B]) {
+    out.mcvStart.push(await P.evaluate(() => { const m = G.entities.find((e) => e.alive && e.team === G.me && e.type === 'mcv'); if (m) deployFob(m); return !!m; }));
+    await P.waitForFunction(() => G.entities.some((e) => e.alive && e.team === G.me && e.type === 'cy'), null, { timeout: 30000 });
+  }
   const hashTerr = () => { let h = 0; for (let i = 0; i < G.terr.length; i++) h = (h * 31 + G.terr[i]) | 0; return h; };
   out.sides = [await A.evaluate(() => [G.me, G.teams[G.me].faction, G.remote]), await B.evaluate(() => [G.me, G.teams[G.me].faction, G.remote])];
   out.sameTerr = (await A.evaluate(hashTerr)) === (await B.evaluate(hashTerr));
@@ -65,9 +77,14 @@ const { chromium, devices } = require('playwright');
   await A.waitForTimeout(1500);
   out.powerOnServer = [0, 1].map((s) => S.entities.filter((e) => e.alive && e.team === s && e.type === 'power').length);
   // B's connection drops: A waits, the server holds; B comes back with a full snapshot.
+  // (B rejoins at once, net.js rejoinServer, so the hold can be short: watch for it through the 2.5 s rather than at its end.)
+  out.drop = { aWaiting: false, serverHold: false };
   await B.evaluate(() => Net.test.drop());
-  await A.waitForTimeout(2500);
-  out.drop = { aWaiting: await A.evaluate(() => Net.waiting), serverHold: !!S.hold };
+  for (const t0 = Date.now(); Date.now() - t0 < 2500;) {
+    if (S.hold) out.drop.serverHold = true;
+    if (await A.evaluate(() => Net.waiting)) out.drop.aWaiting = true;
+    await A.waitForTimeout(20);
+  }
   await B.waitForFunction(() => !Net.waiting && Net.lobby.connected, null, { timeout: 15000 }).catch(() => {});
   await A.waitForTimeout(2000);
   out.back = { bWaiting: await B.evaluate(() => Net.waiting), aWaiting: await A.evaluate(() => Net.waiting), serverHold: !!S.hold, bResyncs: await B.evaluate(() => Net.test.resyncs),
@@ -84,6 +101,20 @@ const { chromium, devices } = require('playwright');
   out.fallback = await C.evaluate(() => Net.lobby && Net.lobby.via);
   out.errs = [...A.errs, ...B.errs, ...C.errs].slice(0, 8);
   console.log(JSON.stringify(out, null, 1));
+  // The verdict (the printout above was all this test gave before release candidate 2.10).
+  let bad = 0; const check = (ok, msg) => { console.log((ok ? 'ok   ' : 'BAD  ') + msg); if (!ok) bad++; };
+  check(out.via === 'server', 'hosted through the game server');
+  check(out.sides[0][0] !== out.sides[1][0] && out.sides.every((s) => s[2]), 'two sides, both remote copies');
+  check(out.sameTerr, 'the same ground on both phones');
+  check(out.server.q.every((q) => /^power/.test(q || '')), 'both power plants queued on the server');
+  check(['A', 'B'].every((k) => !out[k].missing && !out[k].extra && out[k].maxOff < 100), 'each copy follows the server (nothing missing or extra, offsets under 100 px)');
+  check(out.placed.every(Boolean) && out.powerOnServer.every((n) => n === 1), 'both power plants placed, on the server');
+  check(out.drop.aWaiting && out.drop.serverHold, 'a dropped phone: the other waits and the server holds');
+  check(!out.back.bWaiting && !out.back.aWaiting && !out.back.serverHold && out.back.bResyncs >= 1 && out.back.bMine === out.back.serverB, 'it comes back: resynced, nobody waiting, its side whole');
+  check(out.ends[0] && out.ends[1] && out.ends[0] !== out.ends[1], 'the battle ends with a winner and a loser');
+  check(out.fallback === 'p2p', 'with no server, hosting falls back to phone to phone');
+  check(!out.errs.length, 'no page errors');
+  console.log(bad ? `FAIL (${bad})` : 'PASS');
   await b.close();
-  process.exit(0);
+  process.exit(bad ? 1 : 0);
 })();

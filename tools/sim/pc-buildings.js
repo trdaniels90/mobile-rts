@@ -21,7 +21,8 @@
 const { chromium, devices } = require('playwright');
 const root = process.argv[2], shots = process.argv[3] || '';
 let ok = true;
-const check = (good, msg) => { ok = ok && good; console.log(`${good ? 'ok  ' : 'BAD '} ${msg}`); };
+let tagNow = '';
+const check = (good, msg) => { ok = ok && good; console.log(`${good ? 'ok  ' : 'BAD '} ${tagNow}${msg}`); };
 
 async function newCtx(b, opts) {
   const ctx = await b.newContext(opts || { viewport: { width: 1400, height: 800 } });
@@ -38,7 +39,9 @@ const loaded = (p) => p.waitForFunction(() => {
 async function open(ctx, q, start = true) {
   const p = await ctx.newPage();
   p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message));
-  p.on('console', (m) => { if (m.type() === 'error' && !/favicon|net::/.test(m.text())) p.errs.push(m.text().slice(0, 300)); });
+  // (Not an error of the page's: on a page opened from a file Chromium logs the round 4 HUD's fetch of portraits/manifest.json, which
+  // file:// cannot serve; ui.js catches it and the HUD shows the production pictures instead, as for any missing portrait.)
+  p.on('console', (m) => { if (m.type() === 'error' && !/favicon|net::|Fetch API cannot load file:.*portraits\/manifest\.json/.test(m.text())) p.errs.push(m.text().slice(0, 300)); });
   await p.goto('file://' + root + '/index.html' + q);
   await p.waitForFunction(() => window.__ps && __ps.startGame, null, { timeout: 60000 });
   if (start) {
@@ -143,12 +146,21 @@ async function shot(p, name, at) {
 (async () => {
   const b = await chromium.launch();
   // ============ 1. the structure panel ============
-  let ctx = await newCtx(b), p = await open(ctx, '?pcproto=1');
+  // Parts 1 to 3 on the old HUD (?hud=old): part 1 is its floating structure panel (#selbar), which the PC HUD (version 2;
+  // round 4 by default for computers since release candidate 2.10) replaced with the command strip along the foot of the
+  // battlefield (#cmdStrip: RALLY, PRIMARY..., "PC HUD, version 2" in docs/NOTES.md). Then parts 2 and 3 (REPAIR and SELL under
+  // the radar, in both HUDs) again on the PC HUD as computers now get it.
+  let ctx, p, at, g, c, h;
+  for (const [q1, old1] of [['?pcproto=1&hud=old', true], ['?pcproto=1', false]]) {
+  tagNow = old1 ? '[old HUD] ' : '[PC HUD] ';
+  ctx = await newCtx(b); p = await open(ctx, q1);
+  if (old1) {
   await base(p); await p.waitForTimeout(1000); await loaded(p); await spy(p);
+
   await look(p, 'bar1', 2, 'mid'); await frames(p);
-  let at = await scrOf(p, 'bar1');
+  at = await scrOf(p, 'bar1');
   await p.mouse.move(at.x, at.y); await p.mouse.click(at.x, at.y); await panel(p); await frames(p, 2);
-  let g = await geo(p, 'bar1');
+  g = await geo(p, 'bar1');
   const cx = (o) => (o.x0 + o.x1) / 2;
   check(g.shown && g.anchored && near(g.s.y1, g.b.y0 - 6, 2) && near(cx(g.s), cx(g.b), 2),
     `a Barracks selected: its panel just above it (panel bottom ${Math.round(g.s.y1)}, structure top ${Math.round(g.b.y0)}; centres ${Math.round(cx(g.s))} / ${Math.round(cx(g.b))})`);
@@ -184,7 +196,7 @@ async function shot(p, name, at) {
   // its buttons reach no battlefield click (a tank under the panel would be picked by one)
   await calls(p);
   await p.click('#selBtns [data-act="primary"]'); await frames(p);
-  let c = await calls(p); let sel = await p.evaluate(() => G.selection.length === 1 && G.selection[0] === __b.bar1);
+  c = await calls(p); let sel = await p.evaluate(() => G.selection.length === 1 && G.selection[0] === __b.bar1);
   check(c.downs === 0 && c.calls.join() === 'setPrimary' && sel, `PRIMARY on the panel: ${c.calls.join() || 'nothing'}, ${c.downs} battlefield clicks, the Barracks still selected`);
   await p.click('#selBtns [data-act="rally"]'); await frames(p);
   c = await calls(p); const rally = await p.evaluate(() => !!(G.place && G.place.rally === __b.bar1));
@@ -208,13 +220,16 @@ async function shot(p, name, at) {
   check(!uPanel.anchored && uPanel.left === '' && uPanel.top < 90 && uPanel.x < 30, `a units' panel stays in its old place at the top left (${JSON.stringify(uPanel)})`);
   await p.keyboard.press('Escape');
 
+  } else { await base(p); await p.waitForTimeout(1000); await loaded(p); await spy(p); }
   // ============ 2. Repair mode, in a fight ============
   await p.evaluate(() => {
     const foe = G.teams.find((t) => t.id !== G.me), tt = foe.faction === 'soviets' ? 'htank' : 'mtank';
     window.__raid = [0, 1, 2].map((i) => { let x = __b.pp1.x - 160 + i * 30, y = __b.pp1.y + 140; while (!passableAt(x, y)) y += 8; return addUnit(tt, foe, x, y); });
     commandAttack(__raid, __b.pp1);
     for (const n of ['ref', 'fac', 'pp2']) __b[n].hp = Math.round(__b[n].maxHp * 0.4);
-    __b.pp1.hp = Math.round(__b.pp1.maxHp * 0.6);
+    // (The raid's target holds out through the test: once it fell the tanks went on to the next structure, often the Power Plant
+    // part 3 sells, and on a slow machine that happened before part 3 began. Only the fight matters here, not its outcome.)
+    __b.pp1.maxHp *= 20; __b.pp1.hp = Math.round(__b.pp1.maxHp * 0.6);
   });
   await look(p, 'ref', 1.5, 'mid'); await frames(p);
   await p.click('#repairBtn'); await frames(p);
@@ -222,7 +237,7 @@ async function shot(p, name, at) {
   check(rOn.mode === 'repair' && rOn.pressed === 'true' && rOn.tag, `REPAIR: the mode is on, the button lit, the bar says so (${JSON.stringify(rOn)})`);
   const cred0 = await p.evaluate(() => G.teams[G.me].credits);
   const hp0 = await p.evaluate(() => ({ ref: __b.ref.hp, fac: __b.fac.hp, pp2: __b.pp2.hp }));
-  let h; const fixed = [];
+  const fixed = [];
   for (const n of ['ref', 'fac', 'pp2']) {
     await look(p, n, 1.5, 'mid'); await frames(p); at = await scrOf(p, n); h = await hover(p, at);
     if (n === 'ref') await shot(p, 'repair', at);
@@ -316,12 +331,15 @@ async function shot(p, name, at) {
   check(sw1 === 'repair' && sw2 === 'sell' && sw3 === null && sw4 === null, `switching: Sell then REPAIR (${sw1}), then SELL (${sw2}); SELL again (${sw3}) or a right-click (${sw4}) ends it`);
   if (p.errs.length) check(false, 'page errors: ' + p.errs.slice(0, 3).join(' | '));
   await ctx.close();
+  }
 
+  tagNow = '';
   // ============ 4. online ============
-  process.env.PORT = '18474'; process.env.WAIT_LIMIT = '60';
+  const PORT4 = process.env.TEST_PORT || '18474';   // (TEST_PORT: another free port when 18474 is taken)
+  process.env.PORT = PORT4; process.env.WAIT_LIMIT = '60';
   const { rooms } = require(root + '/server/server.js');
   const R = () => [...rooms.values()][0];
-  const join = async () => { const cx = await newCtx(b); return open(cx, '?pcproto=1&server=' + encodeURIComponent('ws://localhost:18474'), false); };
+  const join = async () => { const cx = await newCtx(b); return open(cx, '?pcproto=1&server=' + encodeURIComponent('ws://localhost:' + PORT4), false); };
   const A = await join(), B = await join();
   for (const P of [A, B]) await P.click('#onlineBtn');
   await A.click('[data-on=host]');
@@ -334,6 +352,11 @@ async function shot(p, name, at) {
   await A.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0 && !G.boot, null, { timeout: 60000 });
   await loaded(A); await A.waitForTimeout(3000);
   const me = await A.evaluate(() => G.me);
+  // (The server gives the real start, 2026-12-13, "C&C-style start" in docs/NOTES.md: the side's Mobile Construction Yard is
+  // deployed first, as its DEPLOY would, so aiFindSpot has a yard to build by.)
+  // (Since the same date every side starts with 4 infantry and 2 tanks on guard, START_FORCE: they are told to hold their fire, or they
+  // shoot the enemy Power Plant this part puts in their base, the target the guest must be refused on.)
+  R().run(`(() => { const m = unitsOf(${me}).find((u) => u.type === 'mcv'); if (m) deployFob(m); setStance(unitsOf(${me}), 'holdfire'); })()`); await A.waitForTimeout(1500);
   const ids = R().run(`(() => { const team = G.teams[${me}], foe = G.teams.find((t) => t.id !== ${me}); team.credits = 20000; const out = {};
     for (const [n, t] of [['a', 'power'], ['b', 'barracks'], ['foe', 'power']]) { const at = aiFindSpot(team, t); const e = addBuilding(t, n === 'foe' ? foe : team, at.cx, at.cy); e.buildT = 1; out[n] = e.id; }
     G.byId.get(out.a).hp = Math.round(G.byId.get(out.a).maxHp * 0.4); return out; })()`);

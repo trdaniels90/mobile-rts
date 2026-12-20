@@ -11,7 +11,7 @@ const { chromium, devices } = require('playwright');
 // (`generals`, only=generals): the Rebels as guest and as host, points and powers through each phone's UI. Ends PASS or FAIL.
 (async () => {
   const [root, only] = process.argv.slice(2);
-  const PORT = 18491, PUB = 18492;
+  const PORT = +(process.env.TEST_PORT || 18491), PUB = PORT + 1;   // (TEST_PORT: other free ports when 18491-2 are taken)
   process.env.PORT = String(PORT); process.env.WAIT_LIMIT = '60'; process.env.START_GRACE = '0'; process.env.REBELS_TEST = '1';
   const { rooms } = require(root + '/server/server.js');
   const { spawn } = require('child_process');
@@ -48,7 +48,12 @@ const { chromium, devices } = require('playwright');
   };
   const begin = async (A, B) => {
     await A.tap('[data-on=start]');
-    for (const P of [A, B]) await P.waitForFunction(() => Net.role === 'guest' && G && G.entities.length > 0 && G.t > 1, null, { timeout: 60000 });
+    // (Held until both pages have loaded the battle's art, net.js boot / BOOT_LIMIT 60 s: wait 90 s. Then each deploys its Mobile
+    // Construction Yard: the server gives the real start, 2026-12-13, "C&C-style start" in docs/NOTES.md; the checks below build
+    // from the yard. DEPLOY is deployFob, a guest order through netcore.)
+    for (const P of [A, B]) await P.waitForFunction(() => Net.role === 'guest' && G && G.entities.length > 0 && G.t > 1, null, { timeout: 90000 });
+    for (const P of [A, B]) await P.evaluate(() => { const m = G.entities.find((e) => e.alive && e.team === G.me && e.type === 'mcv'); if (m) deployFob(m); });
+    for (const P of [A, B]) await P.waitForFunction(() => G.entities.some((e) => e.alive && e.team === G.me && e.type === 'cy'), null, { timeout: 30000 });
   };
   const serverOf = (code) => rooms.get(code);
   const out = { matrix: [] };
@@ -166,6 +171,15 @@ const { chromium, devices } = require('playwright');
     const outOnce = (prev, now, sq) => { const fresh = now.srv.filter((id) => !prev.srv.includes(id)); return { fresh, ok: fresh.length === sq.length && now.srv.length === prev.srv.length && sq.every((id) => !now.srv.includes(id)) && now.gst.length === now.srv.length && now.srv.every((id) => now.gst.includes(id)) && now.dup === 0 }; };
     const regroup = (sq) => run(`(() => { const b1 = G.byId.get(${ids.p1}); for (const id of ${JSON.stringify(sq)}) { const u = G.byId.get(id); if (!u || !u.alive) continue; const c = cellCenter(nearestFreeCell(cellOfPos(b1.x, b1.y + 30), 5)); u.x = c.x; u.y = c.y; setGuard(u, u.x, u.y); } routeOf(G.teams[1]).ready = 0; })()`);
     let sq = ids.sq;
+    // Parts 1-4 test the paired Route Post (gather, one transfer, recharge, ROUTE wait/stuck/room/cool 4/1/6/45). The Tunnel Network
+    // replaced it on 2026-12-12 (727bd5eb, released in 2026.12.12.5; "Tunnel Network: the Route Posts' overhaul" in docs/NOTES.md:
+    // one shared network, records queued at a tunnel, no gather, no transit, no recharge), so they run only on a build that still
+    // has it. The network online is covered by tools/sim/tunnel-online.js (a real server session: a guest's order, its own view,
+    // nothing to the opponent, capacity, call-out, forged orders) and tools/sim/tunnel-network.js (rules, blocked exits, a tunnel
+    // lost with units queued, saves). Part 5 (radar) runs either way.
+    const legacy = run(`Array.isArray(routeOf(G.teams[1]).transit)`) === true;
+    if (!legacy) console.log('  skip routes parts 1-4 (the paired Route Post): this build has the Tunnel Network; see tunnel-online.js and tunnel-network.js');
+    if (legacy) {
     const before = await census();
 
     // 1. A plain transfer; the defender has not uncovered the exit.
@@ -244,6 +258,7 @@ const { chromium, devices } = require('playwright');
       `routes, survivors on: the destroyed post's survivors are new Rebel units where it stood, apart from the squad (${JSON.stringify(sv4)})`);
     ok(gsv.n === sv4.length && gsv.uniq === gsv.n && gsv.mine, `routes, survivors on: the guest gets each survivor once, as its own (${JSON.stringify(gsv)})`);
     ok(L4.every((x) => !x.h.route), 'routes, host: nothing of the turned-back transfer reaches the opponent');
+    }   // (legacy)
 
     // 5. Radar on the guest: a Radar Truck lights the minimap; losing it darkens it; a new one from the Vehicle Works lights it again.
     const lit = () => B.evaluate(() => ({ radar: hasRadar(G.teams[G.me]), trucks: unitsOf(G.me).filter((u) => u.def.radar).length }));

@@ -5,20 +5,29 @@ const { chromium, devices } = require('playwright');
 // node tools/sim/server-teams.js <repo> [seconds]
 (async () => {
   const [root, secs = '12'] = process.argv.slice(2);
-  process.env.PORT = '18472';
+  const PORT = process.env.TEST_PORT || '18472';   // (TEST_PORT: another free port when 18472 is taken)
+  process.env.PORT = PORT;
   const { rooms } = require(root + '/server/server.js');
   const b = await chromium.launch();
   const open = async (tag) => {
     const p = await (await b.newContext({ ...devices['iPhone 13 landscape'] })).newPage();
     p.errs = []; p.on('pageerror', (e) => p.errs.push(tag + ': ' + e.message + ' @ ' + (e.stack || '').split('\n').slice(1, 3).join(' | ')));
     await p.route(/fonts|supabase\.co/, (r) => r.abort());
-    await p.goto('file://' + root + '/index.html?server=ws%3A%2F%2Flocalhost%3A18472');
+    await p.goto('file://' + root + '/index.html?server=' + encodeURIComponent('ws://localhost:' + PORT));
     await p.evaluate((t) => { Account.name = t; }, tag).catch(() => {});
     await p.tap('#onlineBtn');
     return p;
   };
   const out = {};
   const room = (code) => rooms.get(code);
+  // (The battle is held until every page has loaded its art, net.js boot / server.js R.boot, BOOT_LIMIT 60 s: headless loading
+  // takes 10-25 s, more under load, so wait 90 s. Then each person deploys their Mobile Construction Yard: the server gives the
+  // real start, 2026-12-13, "C&C-style start" in docs/NOTES.md; DEPLOY is deployFob, a guest order through netcore.)
+  const started = async (P) => {
+    for (const p of P) await p.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0, null, { timeout: 90000 });
+    for (const p of P) await p.evaluate(() => { const m = G.entities.find((e) => e.alive && e.team === G.me && e.type === 'mcv'); if (m) deployFob(m); });
+    for (const p of P) await p.waitForFunction(() => G.entities.some((e) => e.alive && e.team === G.me && e.type === 'cy'), null, { timeout: 30000 });
+  };
   async function gather(n) {
     const P = [];
     for (let i = 0; i < n; i++) P.push(await open('P' + i));
@@ -41,7 +50,7 @@ const { chromium, devices } = require('playwright');
     out.lobby2v2 = await P[0].evaluate(() => ({ mode: Net.lobby.mode, ready: Net.lobby.ready, slots: Net.lobby.slots.map((x) => `${x.name}/${x.ally}/${x.faction[0]}`) }));
     out.lobbyText = await P[2].evaluate(() => document.querySelector('.rl-rows').innerText.replace(/\s+/g, ' '));
     await P[0].tap('[data-on=start]');
-    for (const p of P) await p.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0, null, { timeout: 15000 });
+    await started(P);
     const R = room(code), S = R.G;
     out.sides = await Promise.all(P.map((p) => p.evaluate(() => [G.me, G.teams[G.me].ally, G.teams[G.me].faction[0], G.teams.length, document.getElementById('netHud').textContent])));
     // Each orders its riflemen out and builds a power plant.
@@ -84,7 +93,7 @@ const { chromium, devices } = require('playwright');
     await P[0].waitForFunction(() => Net.lobby.diff === 'easy');
     out.lobbyCoop = await P[1].evaluate(() => Net.lobby.slots.map((x) => `${x.ai ? 'AI' : x.name}/${x.ally}`));
     await P[0].tap('[data-on=start]');
-    for (const p of P) await p.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0, null, { timeout: 15000 });
+    await started(P);
     const S = room(code).G;
     out.coopSides = await Promise.all(P.map((p) => p.evaluate(() => [G.me, G.teams[G.me].ally, document.getElementById('netHud').textContent])));
     await P[0].waitForTimeout(+secs * 1000);
@@ -96,6 +105,20 @@ const { chromium, devices } = require('playwright');
     out.errs2 = P.flatMap((p) => p.errs).slice(0, 6);
   }
   console.log(JSON.stringify(out, null, 1));
+  // The verdict (the printout above was all this test gave before release candidate 2.10).
+  let bad = 0; const check = (ok, msg) => { console.log((ok ? 'ok   ' : 'BAD  ') + msg); if (!ok) bad++; };
+  check(out.lobby2v2.mode === '2v2' && out.lobby2v2.slots.length === 4, '2 v 2 lobby with four players');
+  check(new Set(out.sides.map((x) => x[0])).size === 4 && out.sides.every((x) => x[3] === 4), 'four pages, four different sides of four');
+  check(out.server.q.every((q) => q === 'power'), 'each side builds its power plant on the server');
+  check(out.views.every((v) => v.sameFog), 'each page shares its ally\'s sight');
+  check(out.afterQuit.side1AI && !out.afterQuit.over && out.afterQuit.quitterOver, 'a surrender: the computer takes the side, the battle goes on, the quitter is out');
+  check(out.over && out.over.winner === 0 && out.ends2v2.every(Boolean), 'alliance 0 wins and every page shows the debrief');
+  check(!out.errs.length, 'no page errors in the 2 v 2');
+  check(out.coopSides.every((x) => x[1] === out.coopSides[0][1]) && out.coopServer.ai.filter(Boolean).length >= 1 && out.coopServer.diff === 'easy', 'co-op: both players on one team against an Easy computer');
+  check(out.coopServer.aiBuilt.some((n, i) => out.coopServer.ai[i] && n > 0), 'the computer has buildings');
+  check(out.endsCoop.every(Boolean), 'co-op ends with a debrief on both pages');
+  check(!out.errs2.length, 'no page errors in co-op');
+  console.log(bad ? `FAIL (${bad})` : 'PASS');
   await b.close();
-  process.exit(0);
+  process.exit(bad ? 1 : 0);
 })();
