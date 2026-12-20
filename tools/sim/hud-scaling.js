@@ -25,7 +25,8 @@
 // Acceptance (owner, Phase 2.12): native 1920x1080 (CSS, DPR 1) keeps 3 complete rows at every internal scale, 150% included, on
 // every tab with 3 rows or more; 1280x720 CSS at DPR 1.5 (a 1080p screen at Windows 150%) may have 2 complete rows if every card
 // and command is reachable; the larger configurations (1440p, 4K, native or Windows-scaled) keep 3 or more. 1536x864 at 1.25
-// (1080p at Windows 125%) is measured and reported, its rows not judged (no owner criterion): reachability is.
+// (1080p at Windows 125%) and 1366x768 at 1 (a laptop) are measured and reported, their rows not judged (no owner criterion):
+// reachability is.
 // Writes <out>/matrix.json, matrix.csv, matrix.md and <out>/shots/*.png. Prints ok/BAD lines; ends PASS or FAIL.
 'use strict';
 const { chromium } = require('playwright'); const fs = require('fs'), path = require('path'), http = require('http');
@@ -37,6 +38,7 @@ const CONFIGS = [
   ['n1080', 'native 1080p (1920x1080 at Windows 100%)', 1920, 1080, 1, 3],
   ['w720', '1080p screen at Windows 150%', 1280, 720, 1.5, 2],
   ['w864', '1080p screen at Windows 125%', 1536, 864, 1.25, null],
+  ['l768', '1366x768 laptop at Windows 100%', 1366, 768, 1, null],
   ['n1440', 'native 1440p (2560x1440 at Windows 100%)', 2560, 1440, 1, 3],
   ['w1152', '1440p screen at Windows 125%', 2048, 1152, 1.25, 3],
   ['w1728', '4K screen at Windows 125%', 3072, 1728, 1.25, 3],
