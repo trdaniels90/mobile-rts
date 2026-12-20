@@ -1,0 +1,8 @@
+# Phase 2.12, sections 2 and 3: the PC HUD's display scaling matrix (HUD4, and HUD3 at the 1080p sizes) and the HUD tests it changed.
+# Format: name | timeout in seconds | command. $R is the repository; $O (--var O=<dir>) where the matrices and screenshots go.
+# hud-scaling takes about 5 minutes per configuration and faction on a loaded machine (8 x 3 for HUD4).
+hud-scaling        | 9000 | node tools/sim/hud-scaling.js $R $O/hud4 --port 18631
+hud-scaling-hud3   | 3000 | node tools/sim/hud-scaling.js $R $O/hud3 --hud r3 --configs n1080,w720 --port 18632 --shots all
+pc-sidebar         | 1500 | TEST_PORT=18633 node tools/sim/pc-sidebar.js $R
+pc-buildings       | 1500 | TEST_PORT=18634 node tools/sim/pc-buildings.js $R
+first-wheel        | 1500 | node tools/sim/first-wheel.js $R

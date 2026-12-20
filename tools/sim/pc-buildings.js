@@ -168,11 +168,15 @@ async function shot(p, name, at) {
     `a Barracks selected: its panel just above it (panel bottom ${Math.round(g.s.y1)}, structure top ${Math.round(g.b.y0)}; centres ${Math.round(cx(g.s))} / ${Math.round(cx(g.b))})`);
   check(!g.btns.includes('repair') && !g.btns.includes('sell') && g.btns.includes('rally') && g.btns.includes('primary'),
     `the panel: no REPAIR or SELL; RALLY and PRIMARY (two Barracks) kept (${g.btns.join(' ')})`);
-  check(g.s.x1 - g.s.x0 < 300 && g.s.y1 - g.s.y0 < 50, `compact: ${Math.round(g.s.x1 - g.s.x0)} x ${Math.round(g.s.y1 - g.s.y0)} px`);
-  // (Phase 2.11, 6c: "compact" is kept as written (2026-12-04, 3f72aa6c, for PRIMARY, RALLY and close). The Barracks' panel has had
-  // RESEARCH too since paid research per building (2026-12-08), and with four buttons the name and health no longer fit beside
-  // them under the panel's CSS cap (#selbar.anchored max-width 340px, flex-wrap, both from 3f72aa6c): they wrap above the buttons
-  // (two rows, 64 px). No commit or NOTES section records two rows as intended for the old panel, so the old rule stays and fails. These checks say whether the two rows are usable all the same.)
+  // "Compact", revised criterion (owner, Phase 2.12): the old HUD's (?hud=old) floating structure panel may use two rows (the name and
+  // health, then the buttons) if every command is visible, functional and not covered. History: the first rule (2026-12-04,
+  // 3f72aa6c, for PRIMARY, RALLY and close) was "under 300 x 50 px", one row. The Barracks' panel has had RESEARCH too since paid
+  // research per building (2026-12-08), and with four buttons the name and health no longer fit beside them under the panel's CSS cap
+  // (#selbar.anchored max-width 340px, flex-wrap, both from 3f72aa6c): they wrap above the buttons, 340 x 64 px. The one-row check has
+  // failed ever since (release candidate 2.10 and Phase 2.11: "BAD [old HUD] compact: 340 x 64 px", pc-buildings-2.log in the Phase
+  // 2.11 evidence), on main too. Now: at most two rows and one row of buttons, at most 340 px wide (its CSS cap) and under 80 px tall,
+  // every button visible and the topmost element at its centre, none overlapping, no text clipped, on screen and clear of the radar,
+  // the sidebar and the structure; and each command works (PRIMARY, RALLY and close below; RESEARCH here: it opens the research panel).
   const usable = await p.evaluate(() => {
     const bs = [...document.querySelectorAll('#selbar #selBtns button')].filter((e) => e.getBoundingClientRect().width > 0), R = bs.map((e) => e.getBoundingClientRect());
     const covered = bs.filter((e, i) => { const h = document.elementFromPoint(R[i].left + R[i].width / 2, R[i].top + R[i].height / 2); return !(h === e || e.contains(h)); }).map((e) => e.dataset.act);
@@ -183,8 +187,18 @@ async function shot(p, name, at) {
     const kids = [...document.getElementById('selbar').children].filter((e) => e.getBoundingClientRect().height > 0);
     return { acts: bs.map((e) => e.dataset.act), rows: new Set(kids.map((e) => Math.round(e.getBoundingClientRect().top))).size, btnRows: new Set(R.map((r) => Math.round(r.top))).size, covered, overlap, clipped, inView: s.left >= 0 && s.top >= 0 && s.right <= innerWidth && s.bottom <= innerHeight, onRadar: hits(s, rd), onSidebar: hits(s, sd) };
   });
-  check(!usable.covered.length && !usable.overlap.length && !usable.clipped.length && usable.inView && !usable.onRadar && !usable.onSidebar && near(g.s.y1, g.b.y0 - 6, 2),
-    `the panel's ${usable.rows} rows (name and health, then ${usable.btnRows} row of buttons) usable: ${usable.acts.join(' ')} each the topmost element at its centre (covered: ${usable.covered.join() || 'none'}), no two overlapping (${usable.overlap.join() || 'none'}), no text clipped (${usable.clipped.join() || 'none'}), on screen ${usable.inView}, clear of the radar and sidebar (${!usable.onRadar && !usable.onSidebar}) and of the structure (6 px above it)`);
+  const wPx = Math.round(g.s.x1 - g.s.x0), hPx = Math.round(g.s.y1 - g.s.y0);
+  check(usable.rows <= 2 && usable.btnRows === 1 && wPx <= 340 && hPx < 80 && !usable.covered.length && !usable.overlap.length && !usable.clipped.length && usable.inView && !usable.onRadar && !usable.onSidebar && near(g.s.y1, g.b.y0 - 6, 2),
+    `compact (revised, Phase 2.12): ${wPx} x ${hPx} px in ${usable.rows} rows (name and health, then ${usable.btnRows} row of buttons): ${usable.acts.join(' ')} each the topmost element at its centre (covered: ${usable.covered.join() || 'none'}), no two overlapping (${usable.overlap.join() || 'none'}), no text clipped (${usable.clipped.join() || 'none'}), on screen ${usable.inView}, clear of the radar and sidebar (${!usable.onRadar && !usable.onSidebar}) and of the structure (6 px above it)`);
+  // RESEARCH works from the panel (the research panel opens for this Barracks); PRIMARY, RALLY and close are checked below.
+  if (usable.acts.includes('upgrades')) {
+    await p.click('#selBtns [data-act="upgrades"]'); await frames(p, 3);
+    const up = await p.evaluate(() => { const e = document.getElementById('upgrades'); return !!e && !e.hidden && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0; });
+    check(up, `RESEARCH on the panel opens the research panel (${up})`);
+    if (await p.$('#upgrades:not([hidden]) [data-b="close"]')) await p.click('#upgrades [data-b="close"]'); else await p.evaluate(() => { const e = document.getElementById('upgrades'); if (e) e.hidden = true; });   // (its own close button)
+    await frames(p, 2);
+    await look(p, 'bar1', 2, 'mid'); await frames(p); at = await scrOf(p, 'bar1'); await p.mouse.move(at.x, at.y); await p.mouse.click(at.x, at.y); await panel(p); await frames(p, 2); g = await geo(p, 'bar1');
+  }
   await shot(p, 'panel', null);
   // panning (held D) and zooming (the wheel): the panel goes with the structure
   const before = g;
