@@ -12,10 +12,29 @@ const LIB = `var after = (us, secs) => { let hunt = 0, staged = 0; me.auto = tru
     return { hunt, staged, worst: +worst.toFixed(1), ctl: [...new Set(us.map(unitControl))].join(), stance: [...new Set(us.map(stanceOf))].join(), alive: us.filter((u) => u.alive).length }; };
   var autoUnits = (type, n, at) => { const a = mk(type, 0, n, at); for (const u of a) u.staged = true; return a; };
   var release = (us) => { const n = commandRelease(us); step(5); return { n, ctl: [...new Set(us.map(unitControl))].join(), ord: [...new Set(us.map((u) => u.order.type))].join() }; };`;
+// Phase 2.12: the cells scatterSpot's rule could accept for a unit leaving the pad at `near` (world.js scatterSpot: the side's
+// non-defence buildings within BASE_REACH of it, all of them if none is; a point (half the larger side + 1 to + 5 cells) from a
+// building's centre, snapped to its cell: in the map, freeCell, off ore, not reserved, roomyCell, not within 2.5 cells of a factory's
+// exit). strict: only cells whose centre lies on that ring (each surely reachable by the draw: a subset); otherwise every cell the
+// ring touches (a superset, half a cell's diagonal either side). Used to show normal parking available (strict > 0) or not (superset 0).
+const PARK = `var parkCells = (team, near, strict) => {
+    let mine = buildingsOf(team.id).filter((b) => !b.def.defense); const local = mine.filter((b) => Math.hypot(b.x - near.x, b.y - near.y) < BASE_REACH); if (local.length) mine = local;
+    const half = strict ? 0 : CELL * Math.SQRT1_2 + 0.01, out = new Set();
+    for (const b of mine) { const lo = (Math.max(b.w, b.h) / 2 + 1) * CELL - half, hi = (Math.max(b.w, b.h) / 2 + 5) * CELL + half, R = Math.ceil(hi / CELL) + 1, bx = Math.floor(b.x / CELL), by = Math.floor(b.y / CELL);
+      for (let y = by - R; y <= by + R; y++) for (let x = bx - R; x <= bx + R; x++) { if (!inMap(x, y)) continue; const c = idx(x, y), p = cellCenter(c), r = Math.hypot(p.x - b.x, p.y - b.y); if (r < lo || r > hi) continue;
+        if (!freeCell(c) || G.ore[c] || G.resv[c] || !roomyCell(c)) continue;
+        if (mine.some((e) => e.def.exit && e.exitCell !== undefined && Math.hypot(x - cellX(e.exitCell), y - cellY(e.exitCell)) < 2.5)) continue;
+        out.add(c); } }
+    return out; };
+  var ringCells = (team, near) => { let mine = buildingsOf(team.id).filter((b) => !b.def.defense); const local = mine.filter((b) => Math.hypot(b.x - near.x, b.y - near.y) < BASE_REACH); if (local.length) mine = local;
+    const half = CELL * Math.SQRT1_2 + 0.01, out = new Set();
+    for (const b of mine) { const lo = (Math.max(b.w, b.h) / 2 + 1) * CELL - half, hi = (Math.max(b.w, b.h) / 2 + 5) * CELL + half, R = Math.ceil(hi / CELL) + 1, bx = Math.floor(b.x / CELL), by = Math.floor(b.y / CELL);
+      for (let y = by - R; y <= by + R; y++) for (let x = bx - R; x <= bx + R; x++) { if (!inMap(x, y)) continue; const c = idx(x, y), p = cellCenter(c), r = Math.hypot(p.x - b.x, p.y - b.y); if (r >= lo && r <= hi) out.add(c); } }
+    return out; };`;
 const kept = (r, n, stance) => r.ctl === 'manual' && !r.hunt && !r.staged && r.alive === n && (!stance || r.stance === stance);
 let run, r;
 // Repair (the review's finding: commandRepair did not take the unit over, so endRepair handed it to Auto Dispatch).
-run = world(); run(LIB);
+run = world(); run(LIB); run(PARK);
 r = J(run, `const d = addBuilding('depot', me, cy0.cx + 6, cy0.cy + 8); d.buildT = 1; d.hp = d.maxHp = 1e9;
   const res0 = {}; const a = autoUnits('mtank', 3, { x: cy0.x + 150, y: cy0.y + 150 }), others = autoUnits('mtank', GROUP_SIZE, { x: cy0.x - 140, y: cy0.y + 120 }); for (const u of a) u.hp = Math.round(u.maxHp * 0.3); setStance([a[2]], 'aggressive');
   /* Where each one waits after its repair, checked against the rule the game uses, not a radius (Phase 2.11): endRepair sends a
@@ -36,19 +55,56 @@ r = J(run, `const d = addBuilding('depot', me, cy0.cx + 6, cy0.cy + 8); d.buildT
       const atExit = mine.some((e) => e.def.exit && e.exitCell !== undefined && Math.hypot(cellX(c) - cellX(e.exitCell), cellY(c) - cellY(e.exitCell)) < 2.5);
       const centre = cellCenter(c), isCentre = centre.x === out.x && centre.y === out.y;
       const why = !isCentre ? 'not a cell centre' : !ring.length ? 'not round a building of this base' : !inMap(cellX(c), cellY(c)) ? 'off the map' : !freeCell(c) ? 'not free' : G.ore[c] ? 'on ore' : G.resv[c] ? 'reserved' : !roomyCell(c) ? 'not roomy' : atExit ? 'by an exit' : '';
-      const fallback = out.x === rp.x && out.y === rp.y;
-      waits.set(u, { x: out.x, y: out.y, valid: !why || fallback, why: why || 'ok', round: ring.map((b) => b.type).join('/'), fallback });
+      const fallback = out.x === rp.x && out.y === rp.y && !!why;   // (the rally point itself, and not a spot the rule found)
+      waits.set(u, { x: out.x, y: out.y, valid: !why || fallback, why: why || 'ok', round: ring.map((b) => b.type).join('/'), fallback, cands: parkCells(team, near, true).size });
     }
     return out;
   };
   const was = a.map(unitControl).join(); me.auto = true; commandRepair(a, d); const now = a.map(unitControl).join();
   let done = -1; for (let s = 0; s < 400 && done < 0; s++) { step(1); if (a.every((u) => u.hp >= u.maxHp && u.order.type !== 'repair')) done = s; }
   scatterSpot = scatter0; endRepair = endRepair0; res0.spots = a.map((u) => { const w = waits.get(u); return w ? w.round + (w.fallback ? ' (rally point)' : '') : 'none'; }).join(', ');
-  const res = after(a); Object.assign(res, res0); res.was = was; res.now = now; res.done = done; res.nearDepot = a.filter((u) => { const w = waits.get(u); return !!w && w.valid && u.order.type === 'guard' && u.order.x === w.x && u.order.y === w.y && Math.hypot(u.x - w.x, u.y - w.y) <= CELL * 1.5; }).length; res.why = a.map((u) => { const w = waits.get(u); return w ? (w.valid ? 'ok' : w.why) + '@' + Math.round(Math.hypot(u.x - w.x, u.y - w.y) / CELL * 10) / 10 + (u.order.x === w.x && u.order.y === w.y ? '' : ',moved-order') : 'no-endRepair-spot'; }).join(' '); res.pad = !d.svc; res.farthest = Math.max(...a.map((u) => far(u, d))).toFixed(1); res.othersOut = others.filter((u) => u.order.type === 'hunt' || !inBase(me, u)).length;
+  const res = after(a); Object.assign(res, res0); res.was = was; res.now = now; res.done = done; res.nearDepot = a.filter((u) => { const w = waits.get(u); return !!w && w.valid && u.order.type === 'guard' && u.order.x === w.x && u.order.y === w.y && Math.hypot(u.x - w.x, u.y - w.y) <= CELL * 1.5; }).length; res.why = a.map((u) => { const w = waits.get(u); return w ? (w.valid ? 'ok' : w.why) + '@' + Math.round(Math.hypot(u.x - w.x, u.y - w.y) / CELL * 10) / 10 + (u.order.x === w.x && u.order.y === w.y ? '' : ',moved-order') : 'no-endRepair-spot'; }).join(' '); res.pad = !d.svc; res.fallbacks = a.filter((u) => { const w = waits.get(u); return !w || w.fallback; }).length; res.cands = a.map((u) => { const w = waits.get(u); return w ? w.cands : -1; }).join('/'); res.farthest = Math.max(...a.map((u) => far(u, d))).toFixed(1); res.othersOut = others.filter((u) => u.order.type === 'hunt' || !inBase(me, u)).length;
   res.st2 = stanceOf(a[2]); res.rel = release(a.slice(0, 1)); res.keptAfter = a.slice(1).map(unitControl).join(); return res;`);
 ok(r.was === 'auto,auto,auto' && r.now === 'manual,manual,manual' && r.done >= 0 && kept(r, 3) && r.nearDepot === 3 && r.pad && r.othersOut >= 8 && r.st2 === 'aggressive',
   `repair: three damaged tanks the game held (${r.was}), ordered to the Service Depot with Auto Dispatch on: the player's from the order (${r.now}); repaired after ${r.done} s; 200 s later still ${r.ctl}, hunting ${r.hunt}, staged ${r.staged}, all three waiting on a spot the game's own rule (endRepair -> scatterSpot from the pad) could pick (${r.nearDepot}: ${r.why}; round ${r.spots}; at most ${r.farthest} cells from the depot), the pad free, the stance one of them had kept (${r.st2}); meanwhile ${r.othersOut} other waiting tanks went out with the waves`);
 ok(r.rel.n === 1 && r.rel.ctl === 'auto' && r.rel.ord === 'hunt' && r.keptAfter === 'manual,manual', `repair: afterwards RELEASE on one of them hands it back (${r.rel.ctl}, ${r.rel.ord}); the other two stay the player's`);
+ok(r.fallbacks === 0 && r.cands.split('/').every((n) => +n > 0), `repair, normal parking available (Phase 2.12): as each tank left the pad the rule had valid cells round the depot's base (${r.cands} cells on the ring, strict), and none of the three was sent to the rally-point fallback (${r.fallbacks} fallbacks): ${r.spots}`);
+// Phase 2.12: the fallback. Parking deliberately unavailable: in the moment a repaired tank leaves the pad, every cell the rule's ring
+// touches round the base's buildings is reserved (G.resv, a superset of what scatterSpot may draw; restored straight after). The rule
+// must then answer rallyPoint(team), and the tank, still the player's, waits there. Normal parking is checked to exist just before.
+run = world(); run(LIB); run(PARK);
+r = J(run, `const d = addBuilding('depot', me, cy0.cx + 6, cy0.cy + 8); d.buildT = 1; d.hp = d.maxHp = 1e9;
+  const a = autoUnits('mtank', 2, { x: cy0.x + 150, y: cy0.y + 150 }); for (const u of a) u.hp = Math.round(u.maxHp * 0.3);
+  const rec = new Map(), scatter0 = scatterSpot, endRepair0 = endRepair, inEnd = { u: null };
+  endRepair = function (u) {
+    const team = G.teams[u.team], before = parkCells(team, u, true).size, ring = [...ringCells(team, u)], saved = ring.map((c) => G.resv[c]);
+    for (const c of ring) G.resv[c] = 1;
+    const after = parkCells(team, u, false).size;
+    inEnd.u = u; let out;
+    try { out = endRepair0(u); } finally { inEnd.u = null; ring.forEach((c, i) => { G.resv[c] = saved[i]; }); }
+    const w = rec.get(u) || {}; w.before = before; w.after = after; w.ring = ring.length; rec.set(u, w); return out;
+  };
+  scatterSpot = function (team, near) { const out = scatter0(team, near); if (inEnd.u && near === inEnd.u) { const rp = rallyPoint(team); rec.set(near, Object.assign(rec.get(near) || {}, { x: out.x, y: out.y, rally: out.x === rp.x && out.y === rp.y })); } return out; };
+  /* (Both are sent to the one rally point: the second settles beside the first, and world.js followPath then moves its guard spot to
+     where it stopped ("Settled short of the exact point (beside a crowd)"), so the guard spot is checked within 1.5 cells.) */
+  me.auto = true; commandRepair(a, d);
+  let done = -1; for (let s = 0; s < 400 && done < 0; s++) { step(1); if (a.every((u) => u.hp >= u.maxHp && u.order.type !== 'repair')) done = s; }
+  scatterSpot = scatter0; endRepair = endRepair0;
+  const rp = rallyPoint(me), res = after(a); res.done = done;
+  res.each = a.map((u) => { const w = rec.get(u) || {}; return { before: w.before, after: w.after, ring: w.ring, rally: !!w.rally, guardRally: u.order.type === 'guard' && Math.hypot(u.order.x - rp.x, u.order.y - rp.y) <= CELL * 1.5, ord: +(Math.hypot(u.order.x - rp.x, u.order.y - rp.y) / CELL).toFixed(1), near: +(Math.hypot(u.x - rp.x, u.y - rp.y) / CELL).toFixed(1) }; });
+  return res;`);
+ok(r.done >= 0 && r.each.length === 2 && r.each.every((e) => e.before > 0 && e.after === 0 && e.rally && e.guardRally && e.near <= 2.5) && kept(r, 2),
+  `repair, parking deliberately unavailable (Phase 2.12): with every cell of the ring round the base reserved as the tank leaves the pad (valid cells before ${r.each.map((e) => e.before).join('/')}, after ${r.each.map((e) => e.after).join('/')}), scatterSpot answers the rally point (${r.each.map((e) => e.rally).join('/')}); 200 s later both still guard it (${r.each.map((e) => e.guardRally).join('/')}; guard spot ${r.each.map((e) => e.ord).join('/')} cells from it), standing within ${r.each.map((e) => e.near).join('/')} cells, ${r.ctl}, hunting ${r.hunt}, staged ${r.staged}`);
+// Phase 2.12, measured (not asserted: the game's rule is sampled): with parking scarce rather than absent (every ring cell reserved
+// except a few) scatterSpot still draws only 14 random points, so it can answer the rally point although a valid cell exists.
+run = world(); run(LIB); run(PARK);
+r = J(run, `const d = addBuilding('depot', me, cy0.cx + 6, cy0.cy + 8); d.buildT = 1; d.hp = d.maxHp = 1e9; const u = mk('mtank', 0, 1, { x: d.x, y: d.y + 60 })[0];
+  const ring = [...ringCells(me, u)], ok0 = [...parkCells(me, u, true)], out = {};
+  for (const keep of [1, 3, 10, 30, 'all']) { const open = keep === 'all' ? new Set(ring) : new Set(ok0.slice(0, keep * 7).filter((_, i) => i % 7 === 0)); const saved = ring.map((c) => G.resv[c]); for (const c of ring) if (!open.has(c)) G.resv[c] = 1;
+    const valid = parkCells(me, u, false).size, rp = rallyPoint(me); let fb = 0; for (let k = 0; k < 200; k++) { const s = scatterSpot(me, u); if (s.x === rp.x && s.y === rp.y) fb++; }
+    ring.forEach((c, i) => { G.resv[c] = saved[i]; }); out[keep] = { valid, fallbackPer200: fb }; }
+  return out;`);
+console.log('note scarce parking (cells left open -> valid cells by the rule, rally-point answers in 200 calls): ' + JSON.stringify(r));
 run = world(); run(LIB);
 r = J(run, `const d = addBuilding('depot', me, cy0.cx + 6, cy0.cy + 8); d.buildT = 1; d.hp = d.maxHp = 1e9; const a = autoUnits('mtank', 2, { x: cy0.x + 150, y: cy0.y + 150 }); for (const u of a) u.hp = Math.round(u.maxHp * 0.5);
   G.teams[0].isAI = true; commandRepair(a, d, false); const ai = a.map((u) => !!u.manual).join(); G.teams[0].isAI = false;
