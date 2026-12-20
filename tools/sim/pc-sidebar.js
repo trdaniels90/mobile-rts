@@ -36,7 +36,9 @@ const loaded = (p) => p.waitForFunction(() => {
 async function open(ctx, q, start = true) {
   const p = await ctx.newPage();
   p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message));
-  p.on('console', (m) => { if ((m.type() === 'error' || /^\[sidebar\]/.test(m.text())) && !/favicon|net::/.test(m.text())) p.errs.push(m.text().slice(0, 300)); });
+  // (Not an error of the page's: on a page opened from a file Chromium logs the round 4 HUD's fetch of portraits/manifest.json, which
+  // file:// cannot serve; ui.js catches it and the HUD shows the production pictures instead, as for any missing portrait.)
+  p.on('console', (m) => { if ((m.type() === 'error' || /^\[sidebar\]/.test(m.text())) && !/favicon|net::|Fetch API cannot load file:.*portraits\/manifest\.json/.test(m.text())) p.errs.push(m.text().slice(0, 300)); });
   await p.goto('file://' + root + '/index.html' + q);
   await p.waitForFunction(() => window.__ps && __ps.startGame, null, { timeout: 60000 });
   if (start) {
@@ -202,7 +204,12 @@ async function shot(p, name, clip) { if (shots) await p.screenshot({ path: `${sh
   await ctx.close();
 
   // ============ 7. a short window ============
-  ctx = await newCtx(b, { viewport: { width: 1280, height: 600 } }); p = await open(ctx, '?pcproto=1');
+  // The 2.5 rows are the old sidebar's rule (this test's own, 2026-12-04): checked with ?hud=old, the HUD as it was (still every
+  // computer's fallback). The PC HUD (version 2, round 4 on by default for computers since release candidate 2.10: a full-height
+  // sidebar, a larger diamond radar and the interface scale, "PC HUD, version 2" in docs/NOTES.md) has no rule for rows in a short
+  // window: there everything must be on screen and the grid must scroll; the rows in view are measured and reported.
+  for (const [q7, old7] of [['?pcproto=1&hud=old', true], ['?pcproto=1', false]]) {
+  ctx = await newCtx(b, { viewport: { width: 1280, height: 600 } }); p = await open(ctx, q7);
   await base(p); await p.waitForTimeout(1000); await loaded(p); await tab(p, 'vehicles'); await hud(p);
   const S = await p.evaluate(() => {
     const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { y0: b.top, y1: b.bottom, h: b.height }; };
@@ -212,17 +219,22 @@ async function shot(p, name, clip) { if (shots) await p.screenshot({ path: `${sh
   if (shots) await shot(p, 'short-window', { x: 1280 - 190, y: 0, width: 190, height: 600 });
   await p.click('.sb-arrows [data-scroll="L"][data-dir="1"]'); await p.waitForTimeout(500);
   const st1 = await p.evaluate(() => document.getElementById('tabGrid').scrollTop);
-  check(S.arrows.y1 <= 600 && S.side.y1 <= 600 && S.fix.h > 0 && S.tabs.h > 0 && S.pow.h > 0 && S.rows >= 2.5 && S.radar.h < 150,
-    `1280x600: everything on screen (sidebar to ${Math.round(S.side.y1)}), a smaller radar (${Math.round(S.radar.h)} px), ${S.rows.toFixed(1)} rows of cards in view`);
-  check(!S.scroll || st1 > 0, `the down arrow scrolls the grid (${st1})`);
-  if (p.errs.length) check(false, 'short window page errors: ' + p.errs.slice(0, 3).join(' | '));
+  const tag7 = old7 ? 'old HUD (?hud=old)' : 'PC HUD round 4 (default)';
+  if (old7) check(S.arrows.y1 <= 600 && S.side.y1 <= 600 && S.fix.h > 0 && S.tabs.h > 0 && S.pow.h > 0 && S.rows >= 2.5 && S.radar.h < 150,
+    `1280x600, ${tag7}: everything on screen (sidebar to ${Math.round(S.side.y1)}), a smaller radar (${Math.round(S.radar.h)} px), ${S.rows.toFixed(1)} rows of cards in view`);
+  else check(S.arrows.y1 <= 600 && S.side.y1 <= 600 && S.fix.h > 0 && S.tabs.h > 0 && S.pow.h > 0 && S.rows >= 1 && S.scroll,
+    `1280x600, ${tag7}: everything on screen (sidebar to ${Math.round(S.side.y1)}), radar ${Math.round(S.radar.h)} px, ${S.rows.toFixed(1)} rows of cards in view (measured; the rest by scrolling)`);
+  check(!S.scroll || st1 > 0, `${tag7}: the down arrow scrolls the grid (${st1})`);
+  if (p.errs.length) check(false, `${tag7} short window page errors: ` + p.errs.slice(0, 3).join(' | '));
   await ctx.close();
+  }
 
   // ============ 8. online ============
-  process.env.PORT = '18475'; process.env.WAIT_LIMIT = '60';
+  const PORT8 = process.env.TEST_PORT || '18475';   // (TEST_PORT: another free port when 18475 is taken)
+  process.env.PORT = PORT8; process.env.WAIT_LIMIT = '60';
   const { rooms } = require(root + '/server/server.js');
   const R = () => [...rooms.values()][0];
-  const join = async () => { const cx = await newCtx(b); return open(cx, '?pcproto=1&server=' + encodeURIComponent('ws://localhost:18475'), false); };
+  const join = async () => { const cx = await newCtx(b); return open(cx, '?pcproto=1&server=' + encodeURIComponent('ws://localhost:' + PORT8), false); };
   const A = await join(), B = await join();
   for (const P of [A, B]) await P.click('#onlineBtn');
   await A.click('[data-on=host]');
@@ -235,6 +247,9 @@ async function shot(p, name, clip) { if (shots) await p.screenshot({ path: `${sh
   await A.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0 && !G.boot, null, { timeout: 60000 });
   await loaded(A); await A.waitForTimeout(3000);
   const me = await A.evaluate(() => G.me);
+  // (The server gives the real start, 2026-12-13, "C&C-style start" in docs/NOTES.md: the side's Mobile Construction Yard is
+  // deployed first, as its DEPLOY would, so the base below has a yard to stand by.)
+  R().run(`(() => { const m = unitsOf(${me}).find((u) => u.type === 'mcv'); if (m) deployFob(m); })()`); await A.waitForTimeout(1500);
   R().run(`(() => { const team = G.teams[${me}]; team.credits = 20000; for (const k of ['power', 'barracks']) { const at = aiFindSpot(team, k); const e = addBuilding(k, team, at.cx, at.cy); e.buildT = 1; } })()`);
   await A.waitForTimeout(1500); await loaded(A);
   await tab(A, 'build'); await card(A, 'power').click(); await tab(A, 'defense');
