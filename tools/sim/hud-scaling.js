@@ -113,7 +113,7 @@ function setup(fac) {
     await p.mouse.move(pre.x, pre.y); await p.mouse.wheel(0, 200); await p.waitForTimeout(600);
     const post = await p.evaluate(() => ({ top: Math.round(document.getElementById('tabGrid').scrollTop), z: __ps.cam.z, rb: __rb }));
     // (not scrolled after 0.6 s: late or lost? Watched 3 s more, no further input; a late scroll is reported as such and still fails)
-    if (pre.over > 0 && !post.top) post.late = await p.evaluate(async () => { const g = document.getElementById('tabGrid'); for (let i = 0; i < 30; i++) { if (g.scrollTop > 0) return Math.round(performance.now()) && i * 100 + 100; await new Promise((r) => setTimeout(r, 100)); } return null; });
+    if (pre.over > 0 && !post.top) post.late = await p.evaluate(async () => { const g = document.getElementById('tabGrid'); for (let i = 0; i < 30; i++) { if (g.scrollTop > 0) return i * 100 + 100; await new Promise((r) => setTimeout(r, 100)); } return null; });
     const fw = { config: id, fac, scale: first, tab: pre.tab, overflow: pre.over, onGrid: pre.onGrid, scrolled: post.top, zoomed: post.z !== pre.z, rebuilds: post.rb - pre.rb, late: post.late, ok: pre.onGrid && (pre.over <= 0 || post.top > 0) && post.z === pre.z };
     firstWheels.push(fw);
     check(fw.ok, `${id} ${fac} (Interface scale ${first} at load, ${pre.tab} tab): the first wheel over the grid as the loading card goes scrolls it (${post.top} px of ${pre.over}${fw.rebuilds ? `; the grid rebuilt ${fw.rebuilds} times meanwhile` : ''}${post.late !== undefined ? (post.late ? `; it scrolled ${post.late} ms later` : '; still not scrolled 3 s later') : ''}) and does not zoom the battlefield`);

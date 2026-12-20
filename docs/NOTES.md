@@ -7400,6 +7400,9 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
   - **Old HUD (`?hud=old`):** pc-buildings "compact" now checks the owner's revised criterion (two rows allowed if every command is
     visible, functional and clear; RESEARCH clicked too); the historical one-row rule and its failures are kept in the test's comment
     and README.
+  - **First wheel:** in every configuration but native 3840x2160 the first wheel as the loading card goes scrolled the grid within
+    0.6 s. At native 4K (Allies, Soviets; the Rebels' build tab did not overflow) it scrolled 0.7 s after the wheel, the same before
+    and after this phase: late, not lost (software rendering at 3840x2160: a frame takes longer than the wait). Real hardware pending.
   - **Tests changed:** pc-sidebar 7b (two rows accepted at 1280x720 CSS at 1.5), pc-hud-audit 3 (expectations follow `SB_TALL`; the
     reload check on a 4K window). New suite list `tools/sim/suites/phase212-hud.txt`.
 
