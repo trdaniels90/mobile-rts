@@ -28,7 +28,7 @@
 // mode every request of every test goes to the network (found by tools/windows-diag/cache-probe.js: the extended benchmark's warm
 // loads were never warm in the package test). In this mode the browser has NO way out except to 127.0.0.1/localhost: it is launched
 // with --proxy-server pointing at a refusing proxy in this process (loopback is never proxied), which answers every other request
-// with 403 and every CONNECT (https, wss) by closing it, and records each: the game server fatal, Supabase HTTP counted (fatal with
+// with 403 and every CONNECT (https, wss) with 403, and records each: the game server fatal, Supabase HTTP counted (fatal with
 // NO_PUBLIC_STRICT), anything else (web fonts) counted as refused. WebSockets to the game server and Supabase Realtime are handled
 // as above first (routeWebSocket does not turn the cache off). A launch with its own proxy is refused; so are Firefox, WebKit,
 // Electron and connect/connectOverCDP. (Resolver rules alone were tried first and are NOT enough: in this sandbox Chromium reached
@@ -116,7 +116,7 @@ if (!process.env.NO_PUBLIC_OFF && !global.__noPublic) {
   const refuse = (host, url) => { const k = publicHost(host); if (k === 'game-server') note('game-server', 'browser (refusing proxy)', url, true); else if (k === 'supabase') { S.aborted++; note('supabase-http', 'browser (refusing proxy)', url, STRICT); } else { S.refused++; note('other', 'browser (refusing proxy)', url, false); } };
   const proxyUp = () => refuser || (refuser = new Promise((res, rej) => {
     const srv = http.createServer((q, r) => { let h = ''; try { h = new URL(q.url).hostname; } catch (_) {} refuse(h, q.url); r.writeHead(403); r.end('no-public'); });
-    srv.on('connect', (q, sock) => { refuse(String(q.url).replace(/:\d+$/, ''), 'connect ' + q.url); sock.destroy(); });
+    srv.on('connect', (q, sock) => { refuse(String(q.url).replace(/:\d+$/, ''), 'connect ' + q.url); sock.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n'); });   // (Chromium: ERR_TUNNEL_CONNECTION_FAILED, as when offline)
     srv.on('error', rej); srv.listen(0, '127.0.0.1', () => { srv.unref(); res('http://127.0.0.1:' + srv.address().port); });
   }));
   async function cacheArgs(kind, o) {
