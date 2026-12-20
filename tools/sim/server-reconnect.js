@@ -73,7 +73,9 @@ const NT = require('./net-trace.js');
     const R = rooms.get(code) || [...rooms.values()].find((x) => x.code === code);
     await B.click(`[data-on=joinroom][data-v="${code}"]`, { timeout: 90000 });
     await A.waitForSelector('[data-on=start]', { timeout: 90000 });
-    await A.click('[data-on=start]', { timeout: 90000 });
+    // (Start begins loading the battle on the page; on a loaded machine that can keep the page busy longer than a click waits for
+    // its input to be handled, so the button is pressed from a timer and the test goes on.)
+    await A.evaluate(() => setTimeout(() => document.querySelector('[data-on=start]').click(), 0));
     for (const P of [A, B]) await P.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0 && !Net.waiting, null, { timeout: 120000 });
     for (const P of [A, B]) await P.evaluate(() => { const m = G.entities.find((e) => e.alive && e.team === G.me && e.type === 'mcv'); if (m) deployFob(m); });
     for (const P of [A, B]) await P.waitForFunction(() => G.entities.some((e) => e.alive && e.team === G.me && e.type === 'cy'), null, { timeout: 90000 });
@@ -311,7 +313,7 @@ const NT = require('./net-trace.js');
       if (S) await endBattle(S);
       bi++; inBattle = 0;
       console.log(`--- battle ${bi}`);
-      try { S = await battle(bi); fails = 0; } catch (e) { console.log('battle setup failed: ' + (e && e.message).split('\n')[0]); S = null; n--; if (++fails >= SETUP_TRIES) { console.log(SETUP_TRIES + ' battle setups failed in a row: stopping'); break; } await sleep(30000 * fails); continue; }   // (a loaded machine: wait, try again)
+      try { S = await battle(bi); fails = 0; } catch (e) { console.log('battle setup failed: ' + String(e && e.message).split('\n').slice(0, 3).join(' | ')); S = null; n--; if (++fails >= SETUP_TRIES) { console.log(SETUP_TRIES + ' battle setups failed in a row: stopping'); break; } await sleep(30000 * fails); continue; }   // (a loaded machine: wait, try again)
     }
     inBattle++;
     console.log(`--- trial ${n} of ${plan.length}: ${plan[n - 1].mode}, page ${plan[n - 1].drop} drops`);
