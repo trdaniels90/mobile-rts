@@ -14,10 +14,9 @@ STARTING IT
    black window into Chrome or Edge.
 
 SETTING THE SCREEN (one setting per run)
-Windows: Settings > System > Display > "Display resolution" and "Scale". The runs wanted:
-   1920x1080 at 100% and at 150%
-   2560x1440 at 100% and at 125%
-   3840x2160 (4K) at 125% and at 150%
+Windows: Settings > System > Display > "Display resolution" and "Scale". Runs wanted, in this order of priority:
+   EXTENDED benchmark:  3840x2160 at 125%,  2560x1440 at 100%,  1920x1080 at 150%
+   QUICK benchmark:     3840x2160 at 150%,  2560x1440 at 125%,  1920x1080 at 100%
 (Use the resolutions your monitor has; each report says the resolution, scale and window size it really ran at.)
 After changing them, reload the game page (F5), then press F11 so the browser fills the screen.
 Keep the browser zoom at 100% (Ctrl+0).
@@ -46,3 +45,11 @@ IMPORTANT
 IF IT DOES NOT START
 - If the black window shows an error, the launcher tries Python instead (if Python is installed).
 - Without either: install Python from the Microsoft Store, then double-click the .bat again.
+- To start the Python fallback yourself: open a Command Prompt in this folder (type cmd in the Explorer address bar and press
+  Enter) and run:   py -3 launcher\serve.py
+  It prints the address (http://127.0.0.1:<number>/) and opens the browser.
+
+CHECKING THE DOWNLOAD (optional)
+The zip's exact size in bytes and its SHA-256 checksum are given with it. To check, in PowerShell:
+   Get-FileHash .\RedHorizon-Diagnostics.zip -Algorithm SHA256
+   (Get-Item .\RedHorizon-Diagnostics.zip).Length
