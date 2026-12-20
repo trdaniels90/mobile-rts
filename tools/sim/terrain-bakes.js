@@ -144,7 +144,10 @@ const fbSpec = process.env.TB_FALLBACK === undefined ? 'marsh:sd' : process.env.
         await p.waitForTimeout(oi === 0 ? 3500 : 1500);
         // (and every ground tile on screen painted, not a stand-in: a loaded machine can be slower than the waits)
         await p.waitForFunction(() => !G.ground || !(G.ground.missing > 0), null, { timeout: 30000, polling: 100 }).catch(() => console.log('    (ground tiles still missing after 30 s)'));
-        const png = await p.screenshot({ timeout: 180000 });
+        // (Playwright's own screenshot timeout did not fire when a loaded machine's compositor made no frame: Twin Lakes HD,
+        // 12 min; so a hard limit, and one more try after a pause)
+        let png = null;
+        for (let t = 0; t < 2 && !png; t++) png = await limit(p.screenshot({ timeout: 180000 }), 240000, `screenshot of ${name}`).catch((e) => { if (t) throw e; console.log(`    (${e.message}: trying again)`); return p.waitForTimeout(10000).then(() => null); });
         if (shots) fs.writeFileSync(path.join(shots, `${id}-${hd ? 'hd' : 'sd'}${fallback ? '-fallback' : ''}-${name}${oi ? `-o${ox}_${oy}` : ''}.png`), png);
         const r = await limit(p.evaluate(DW.sampleInPage, [png.toString('base64'), DW.PATCH, DW.SHORE_K, DW.SHORE_PATCH]), 300000, `sampling ${name}`);
         if (oi === 0 && name !== 'water0') { W.push(...r.W); D.push(...r.D); }
