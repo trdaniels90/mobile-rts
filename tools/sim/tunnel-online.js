@@ -52,7 +52,8 @@ const { chromium } = require('playwright');
   let n1 = null; for (let i = 0; i < 40; i++) { await wait(500); n1 = JSON.parse(net()); if (n1.n.length === 4) break; }
   check(n1.n.length === 4 && n1.n.every((r) => r[1] === sc.T2) && n1.used === 4, `B's order through the server: 4 underground, queued for its other tunnel (${JSON.stringify(n1)})`);
   // 2 B's view of it; A is told nothing.
-  const vb = await B.evaluate(() => { const r = G.teams[G.me].route; return r && r.view ? { n: r.net.length, cap: r.cap, go: r.net.map((x) => x.go) } : null; });
+  // (B's copy follows the server one snapshot behind: wait for it to catch up, a second or two at most, before the trip ends)
+  let vb = null; for (let i = 0; i < 12; i++) { vb = await B.evaluate(() => { const r = G.teams[G.me].route; return r && r.view ? { n: r.net.length, cap: r.cap, go: r.net.map((x) => x.go) } : null; }); if (vb && vb.n === 4) break; await A.waitForTimeout(150); }
   const va = await A.evaluate((sb) => { const t = G.teams[sb]; return t && t.route ? JSON.stringify(t.route).length : 0; }, sb);
   check(vb && vb.n === 4 && vb.cap === 10 && vb.go.every((g) => g === sc.T2), `B's copy shows its own network: ${JSON.stringify(vb)}`);
   check(!va, `A's copy holds nothing of B's network (${va})`);
