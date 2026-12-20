@@ -120,7 +120,7 @@ const fbSpec = process.env.TB_FALLBACK === undefined ? 'marsh:sd' : process.env.
       G.fog[G.me].fill(1); G.seen = G.fog[G.me]; G.shroudDirty = true; if (typeof LOOK !== 'undefined') LOOK.fog = false;
       return v;
     });
-    const terr = await p.evaluate(() => Array.from(G.terr)), MAPN = Math.round(Math.sqrt(terr.length)), sdist = DW.shoreDist(terr, MAPN);
+    const [terr, ford] = await p.evaluate(() => [Array.from(G.terr), G.ford ? Array.from(G.ford) : null]), MAPN = Math.round(Math.sqrt(terr.length)), sdist = DW.shoreDist(terr, MAPN, ford);
     // the pixels: the ORIGINAL measurement on the first framing of each view, and the NEW one on every framing (lib/drawn-water.js)
     const W = [], D = [], byOff = DW.OFFSETS.map(() => []), shoreBy = DW.OFFSETS.map(() => []), covers = {};
     for (const [name, cx, cy] of views) {
@@ -145,7 +145,7 @@ const fbSpec = process.env.TB_FALLBACK === undefined ? 'marsh:sd' : process.env.
     }
     const st2 = await stOf();   // (the bake still in use after every view was drawn)
     if (dump) { const nm = `${id}-${hd ? 'hd' : 'sd'}${fallback ? '-fallback' : ''}`; fs.writeFileSync(path.join(dump, nm + '.json'), JSON.stringify({ id, hd, fallback, views, offsets: DW.OFFSETS, byOff }));
-      fs.writeFileSync(path.join(dump, nm + '-shore.json.gz'), zlib.gzipSync(JSON.stringify({ id, hd, fallback, MAP: MAPN, terr, shoreBy }))); }
+      fs.writeFileSync(path.join(dump, nm + '-shore.json.gz'), zlib.gzipSync(JSON.stringify({ id, hd, fallback, MAP: MAPN, terr, ford, shoreBy }))); }
     const row = { map: id, mode: hd ? 'HD' : 'SD', fallback };
 
     // ---- 1 BAKE: present on disk, keys match, fetched, used (apart from the water) ----
@@ -217,7 +217,7 @@ const fbSpec = process.env.TB_FALLBACK === undefined ? 'marsh:sd' : process.env.
     if (fallback) console.log(`  ${row.water} ${wtxt} (fallback, not counted)`); else say(row.water, wtxt);
 
     // ---- 3 SHORELINE ----
-    const sj = shoreBy.map((pts, oi) => DW.shoreJudge(pts, terr, MAPN, DW.judge(byOff[oi]).isWater, sdist));   // (the framing's classifier, every view's dry ground)
+    const sj = shoreBy.map((pts, oi) => DW.shoreJudge(pts, terr, MAPN, DW.judge(byOff[oi]).isWater, sdist, ford));   // (the framing's classifier, every view's dry ground)
     for (let oi = 0; oi < sj.length; oi++) { const j = sj[oi], [ox, oy] = DW.OFFSETS[oi];
       console.log(`    shoreline framing ${ox},${oy}: ${j.nW} water and ${j.nL} land points by the map${j.sx !== undefined ? `; drawn best at ${j.sx.toFixed(2)},${j.sy.toFixed(2)} cells (axes ${j.consX ? 'x' : '-'}${j.consY ? 'y' : '-'} constrained: ${j.nx} and ${j.ny} points cross the shore with a 1-cell shift), match ${j.ba.toFixed(3)} (at 0,0: ${j.ba0.toFixed(3)})` : ''} ${j.verdict}${j.why ? ' (' + j.why + ')' : ''}`); }
     row.shore = DW.verdictOf(sj.map((j) => j.verdict));
