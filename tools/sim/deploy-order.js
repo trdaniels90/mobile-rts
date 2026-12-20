@@ -33,8 +33,10 @@ const TXT = () => { const r = document.querySelector('.on-error, .on-code') ? do
   const hosts = {}; const web = async (k, root, n) => { if (!hosts[k]) { const W = E.web(PORT + n); W.root = root; await W.listen(); hosts[k] = W; } return hosts[k]; };
   const servers = []; process.on('exit', () => { for (const x of servers) try { x.stop(); } catch (_) {} });   // (a failed run leaves no server behind)
   const server = async (root, port, tag) => { const s = await E.gameServer(root, port, path.join(OUT, `server-${tag}.log`)); servers.push(s); say(`server ${tag} on ${s.url}: version ${s.health.version}`); return s; };
-  const page = async (W, srvUrl, tag, vp) => { const ctx = await b.newContext({ viewport: vp || { width: 1280, height: 720 } }); refused.push(await E.isolate(ctx, rt));
-    const p = await E.openGame(ctx, W.base + 'index.html?server=' + encodeURIComponent(srvUrl), tag); p.ctx = ctx; await p.click('#onlineBtn'); return p; };
+  const page = async (W, srvUrl, tag, vp, warm) => { const ctx = await b.newContext({ viewport: vp || { width: 1280, height: 720 } }); refused.push(await E.isolate(ctx, rt));
+    const p = await E.openGame(ctx, W.base + 'index.html?server=' + encodeURIComponent(srvUrl), tag); p.ctx = ctx;
+    if (warm) { await E.skirmish(p); await p.evaluate(() => { __ps.startGame(); const m = document.getElementById('menu'); if (m) m.hidden = false; }); await p.waitForTimeout(1000); }
+    await p.click('#onlineBtn'); return p; };
   const settle = async (p, fn, ms = 20000) => p.waitForFunction(fn, null, { timeout: ms }).then(() => true).catch(() => false);
   const online = async (p) => { await settle(p, () => [...document.querySelectorAll('.pf-small, .on-browser')].some((e) => e.offsetParent !== null && !/Looking/.test(e.innerText)), 20000); await p.waitForTimeout(1500); return p.evaluate(TXT); };
   const hostPage = async (p) => { await p.click('[data-on=host]'); await settle(p, () => Net.lobby && Net.lobby.code && Net.lobby.status !== 'starting', 30000); await p.waitForTimeout(800);
@@ -99,10 +101,9 @@ const TXT = () => { const r = document.querySelector('.on-error, .on-code') ? do
   // ---------------------------------------------------------------------------------------------------------------------------
   const battleOn = async (W, S, tag) => {
     const small = { width: 960, height: 540 };   // (battle pages small: a loaded machine starves a loading page, and the server drops a page silent for 30 s while loading)
-    const A = await page(W, S.url, tag + '-A', small), B = await page(W, S.url, tag + '-B', small);
-    // A local skirmish first on each page, then back to Play online: the sprite sheets and ground are cut once, so the online battle
-    // loads within the server's 30 s (SILENT_START) even on a loaded machine (runs 3-5 lost both pages while loading)
-    for (const P of [A, B]) { await E.skirmish(P); await P.evaluate(() => { __ps.startGame(); const m = document.getElementById('menu'); if (m) m.hidden = false; }); await P.waitForTimeout(1000); await P.click('#onlineBtn'); }
+    // (warm: a local skirmish first on each page, then back to the menu and Play online: the sprite sheets and ground are cut once, so
+    // the online battle loads within the server's 30 s (SILENT_START) even on a loaded machine: runs 3-5 lost both pages loading)
+    const A = await page(W, S.url, tag + '-A', small, true), B = await page(W, S.url, tag + '-B', small, true);
     await A.click('[data-on=host]'); await settle(A, () => Net.lobby && Net.lobby.code && Net.lobby.connected, 30000);
     const code = await A.evaluate(() => Net.lobby.code);
     for (let i = 0; i < 12 && !(await B.evaluate(() => !!(Net.lobby && Net.lobby.connected))); i++) {   // (the room list refreshes every few seconds)
