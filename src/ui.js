@@ -4143,7 +4143,10 @@ function draw() {
     // not all three for the rest of the session. Pictures let go come back from the browser's cache when next needed.
     warm: new Set(), held: {},
     warmUp(fac) { if (!this.map || !fac || this.warm.has(fac)) return; this.warm.add(fac); const list = this.held[fac] = [];
-      for (const k of Object.keys(this.map)) if (k.startsWith(fac + '/') || k.startsWith('any/')) { const e = this.map[k], im = new Image(); im.decoding = 'async'; im.src = 'portraits/' + e.file + (e.v ? '?v=' + e.v : ''); if (im.decode) im.decode().catch(() => {}); list.push(im); } },
+      for (const k of Object.keys(this.map)) if (k.startsWith(fac + '/') || k.startsWith('any/')) { const e = this.map[k], im = new Image(); im.decoding = 'async'; im.onerror = () => this.drop(e.file); im.src = 'portraits/' + e.file + (e.v ? '?v=' + e.v : ''); if (im.decode) im.decode().catch(() => {}); list.push(im); } },
+    // (Phase 2.11) A picture the manifest lists but that will not load (a missing or broken file) leaves the manifest, so its card,
+    // tile or strip falls back to the production picture, as for one never listed, instead of staying blank.
+    drop(file) { const m = this.map; if (!m) return; let n = 0; for (const k of Object.keys(m)) if (m[k].file === file) { delete m[k]; n++; } if (n) { cameoSig.T = ''; cmdSig = ''; } },
     keepOnly(fac) { for (const f of [...this.warm]) if (f !== fac) { this.warm.delete(f); for (const im of this.held[f] || []) im.src = ''; delete this.held[f]; } },
     get decoded() { let n = 0; for (const f in this.held) for (const im of this.held[f]) n += im.naturalWidth * im.naturalHeight * 4; return n; } };
   if (HUD4) fetch('portraits/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.items) { Portraits.map = j.items; if (typeof G !== 'undefined' && G && G.teams && G.teams[G.me]) Portraits.warmUp(G.teams[G.me].faction); cameoSig.T = ''; cmdSig = ''; } }).catch(() => {});
