@@ -67,6 +67,7 @@ const fbSpec = process.env.TB_FALLBACK === undefined ? 'marsh:sd' : process.env.
   if (!inject) for (const spec of fbSpec.split(',').filter(Boolean)) { const [id, m] = spec.split(':'); if (maps.includes(id)) runs.push({ id, hd: m === 'hd', fallback: true }); }
   // (a stalled page, a crashed renderer: that map and mode is a FAIL, "could not be measured", and the run goes on; never a
   // pass and never a hang of the whole suite. Seen on a machine loaded far past its cores: Twin Lakes HD made no frame for 18 min)
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));   // (node's own timer: Playwright's waitForTimeout hung with the page)
   const limit = (pr, ms, what) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error(what + ' took over ' + ms / 1000 + ' s')), ms))]);
   for (const run of runs) {
     let ctxR = null;
@@ -94,9 +95,9 @@ const fbSpec = process.env.TB_FALLBACK === undefined ? 'marsh:sd' : process.env.
     await p.evaluate((id) => { __ps.mapId = id; __ps.startGame(7); document.getElementById('menu').hidden = true; const s = document.getElementById('splash'); if (s) s.remove(); G.paused = true; }, id);
     await p.waitForFunction(() => { const d = document.getElementById('deploying'), vis = !!d && !d.hidden && getComputedStyle(d).display !== 'none', now = performance.now();
       if (vis || window.__okT === undefined) window.__okT = now; return !vis && now - window.__okT > 1500; }, null, { timeout: 180000, polling: 100 });
-    await p.waitForTimeout(3000);
+    await sleep(3000);
     await p.waitForFunction(() => { const L = G.cliff && typeof cliffLookFor === 'function' ? cliffLookFor() : null; return !L || L.bake === null || (L.bake && (L.bake.ready || L.bake.failed)); }, null, { timeout: 60000 }).catch(() => {});
-    if (inject) { await p.evaluate(() => window.__tbPost && window.__tbPost()); await p.waitForTimeout(1500); }
+    if (inject) { await p.evaluate(() => window.__tbPost && window.__tbPost()); await sleep(1500); }
     const stOf = () => p.evaluate(() => {
       const id = validMap(G.mapId), gm = GroundSheets.manifest, hm = GroundSheetsHD.manifest, cm = CliffSheets.manifest, L = typeof cliffLookFor === 'function' && G.cliff ? cliffLookFor() : null;
       return { GK, ground: groundKey(G), crag: groundKey(G, true), gMan: gm && gm.maps[id] && gm.maps[id].key, hdMan: hm && hm.maps && hm.maps[id] && hm.maps[id].key, cMan: cm && cm.maps && cm.maps[id] && cm.maps[id].key, cDir: CliffSheets.dir,
@@ -140,14 +141,14 @@ const fbSpec = process.env.TB_FALLBACK === undefined ? 'marsh:sd' : process.env.
       for (let oi = 0; oi < DW.OFFSETS.length; oi++) {
         const [ox, oy] = DW.OFFSETS[oi];
         // (the first framing waits as the original did; the shifted ones only for the few pixels of new ground to be painted)
-        await p.evaluate(([bx, by, ox, oy]) => { const cam = __ps.cam; cam.x = bx + ox / cam.z; cam.y = by + oy / cam.z; }, [base[0], base[1], ox, oy]);
-        await p.waitForTimeout(oi === 0 ? 3500 : 1500);
+        await limit(p.evaluate(([bx, by, ox, oy]) => { const cam = __ps.cam; cam.x = bx + ox / cam.z; cam.y = by + oy / cam.z; }, [base[0], base[1], ox, oy]), 120000, 'moving the camera');
+        await sleep(oi === 0 ? 3500 : 1500);
         // (and every ground tile on screen painted, not a stand-in: a loaded machine can be slower than the waits)
-        await p.waitForFunction(() => !G.ground || !(G.ground.missing > 0), null, { timeout: 30000, polling: 100 }).catch(() => console.log('    (ground tiles still missing after 30 s)'));
+        await limit(p.waitForFunction(() => !G.ground || !(G.ground.missing > 0), null, { timeout: 30000, polling: 100 }), 40000, 'tiles').catch(() => console.log('    (ground tiles still missing after 30 s)'));
         // (Playwright's own screenshot timeout did not fire when a loaded machine's compositor made no frame: Twin Lakes HD,
         // 12 min; so a hard limit, and one more try after a pause)
         let png = null;
-        for (let t = 0; t < 2 && !png; t++) png = await limit(p.screenshot({ timeout: 180000 }), 240000, `screenshot of ${name}`).catch((e) => { if (t) throw e; console.log(`    (${e.message}: trying again)`); return p.waitForTimeout(10000).then(() => null); });
+        for (let t = 0; t < 2 && !png; t++) png = await limit(p.screenshot({ timeout: 180000 }), 240000, `screenshot of ${name}`).catch((e) => { if (t) throw e; console.log(`    (${e.message}: trying again)`); return sleep(10000).then(() => null); });
         if (shots) fs.writeFileSync(path.join(shots, `${id}-${hd ? 'hd' : 'sd'}${fallback ? '-fallback' : ''}-${name}${oi ? `-o${ox}_${oy}` : ''}.png`), png);
         const r = await limit(p.evaluate(DW.sampleInPage, [png.toString('base64'), DW.PATCH, DW.SHORE_K, DW.SHORE_PATCH]), 300000, `sampling ${name}`);
         if (oi === 0 && name !== 'water0') { W.push(...r.W); D.push(...r.D); }
