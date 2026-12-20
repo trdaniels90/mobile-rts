@@ -40,6 +40,63 @@ it runs (Cancel stops it). Then press **Copy results** and paste the text where 
 SOFTWARE RENDERING means the numbers are not real hardware performance (headless runs, remote desktops, a disabled GPU).
 It is for computers only (like the frame benchmark beside it on the panel); do not run it on a phone; the phone game is not changed by it.
 
+### Extended mode (Phase 2.10; diag.js `DiagHudX`)
+
+DIAG > **Start extended benchmark** (about 26 minutes; the quick benchmark above is unchanged). Press F11 first: the run reloads
+the page, and the browser's F11 full screen survives a reload where the page's own full screen does not. It works in four loads,
+its state kept in sessionStorage `rh-hudx` between them:
+
+1. **This page:** the environment. GPU from WebGL (`WEBGL_debug_renderer_info`, unmasked renderer and vendor) and WebGPU (adapter
+   info, fallback adapter), browser and version (`userAgentData` where given), screen, window, `devicePixelRatio` (= the Windows
+   scale times browser zoom), physical pixels, full screen or not, cores, `deviceMemory`, the in-game interface scale (setting and
+   factor `--hk`), the display refresh estimated from 2 s of `requestAnimationFrame` (the browser paces frames to the display, so
+   this is the frame-rate limit; the game adds none on a computer unless the 30 FPS flag is on), cross-origin isolation.
+   **SOFTWARE** is named (SwiftShader, llvmpipe, Microsoft Basic Render Driver, a WebGPU fallback adapter) in the report's first line.
+2. **Cold load** (HUD 4): Cache Storage cleared and every same-origin asset address made unique (`?rhcold=<nonce>` added to
+   pictures, `fetch` and XHR by diag.js before the game's scripts run), so the HTTP cache cannot answer. The OS file cache and the
+   GPU's shader cache may still be warm (restart Windows for a truly cold start). Page, DOM ready, menu ready, the first battle's
+   load (Allies, fixed seed), its portraits' decode, requests from the network or a cache (Resource Timing).
+3. **Warm load, HUD 4** (`?hud=r4`): the same load numbers, then the scene set.
+4. **Warm load, HUD 3** (`?hud=r3`): the same, the same scene set and seeds. Then a reload to the starting address and the report.
+
+The scene set, for each faction: a staged late battle (own base, 200 units and 16 aircraft against 200), then 30 s windows of
+the battle, the camera panning across the whole map, rapid selection (a new selection every 100-250 ms, now and then a structure:
+structures are selected on their own in this game), the largest mixed selection (infantry, vehicles, aircraft) and full production
+queues (every unit queued five deep, the structure queues filled, each of the four tabs shown in turn). Then six restarts switching
+faction (load time, heap floor, portraits held) and the menu. Per window: average FPS, 1% low, p50/p95/p99/max frame time, frames
+over 33 and 50 ms, stalls over 100 ms, heap. Memory: `performance.memory` (Chrome, Edge) and, when the page is cross-origin
+isolated (the package's servers send COOP `same-origin` and COEP `credentialless`), `measureUserAgentSpecificMemory`; n/a otherwise.
+
+**Latency, two kinds, never mixed:** *estimated next-frame latency* is the scripted selection change to the second animation frame
+after it (the sidebar redrawn, the frame committed; not when it reached the screen), with the sidebar's own script time.
+*Measured presentation latency* only comes from real input: **Click test (20 s)** starts a battle and records the browser's Event
+Timing (`PerformanceEventTiming.duration`: input to the next paint, 8 ms steps, only interactions of 16 ms or more are reported;
+our own listener counts all of them). Any real input during the benchmark is reported the same way.
+
+Results: shown on screen at the end, **Copy report** (plain text, HUD 4 and HUD 3 side by side per scene), **Download JSON** (all
+of it) and **Download CSV** (one row per HUD and scene, with the GPU, browser, screen, window, DPR, refresh and scale on each row).
+The last result stays in localStorage `rh-hudx-last` and in the DIAG panel. `?diagquick=1` (tests only) makes every window 2 s
+and says TEST RUN in the report.
+
+## Windows diagnostics package (private, owner only; Phase 2.10)
+
+`tools/windows-diag/make-package.sh <repo> <outdir>` makes a folder for the owner's own Windows PC, with no deployment and no
+install: `game/` (the `--diag` single file and every asset folder a computer loads: portraits, sprites, sprites-hd, sprites-rm,
+normals, normals-hd, normals-rm, grounds and grounds-hd without the phones' `.etc` files (a computer takes the `.webp` pictures:
+art.js `GROUND_ROOMY`, gl.js `RES_RGBA`), cliffs, cliffs-hd, textures, tpack, pics, maps, fonts, icons, hud, images),
+`launcher/serve.ps1` (a web server in Windows PowerShell 5.1 or 7: .NET `HttpListener` on `http://localhost:<free port>/`, this PC
+only and no admin rights, eight workers, MIME types including .webp .json .js .wasm .woff2, no folder listings, `..`,
+backslashes, drive letters and hidden files refused and the resolved path checked to be inside `game/`, `Last-Modified`/304,
+`no-cache` for the page and an hour for assets, COOP/COEP for memory measurement), `launcher/serve.py` (the same with Python, the
+fallback), `Start Red Horizon Diagnostics.bat` (runs serve.ps1 with `-ExecutionPolicy Bypass`, which opens the default browser;
+falls back to `py -3`/`python`) and `README.txt` (plain steps for the owner: start, Windows resolution and scale, quick and
+extended benchmarks, the click test, copy and download, software rendering does not count). Never publish it or put it online.
+
+`node tools/windows-diag/test-package.js <url> <outdir>` checks a package served on Linux (serve.ps1 under `pwsh`, or serve.py):
+the extended benchmark run headless with `?diagquick=1` through all its reloads, every request answered (no 404), both HUDs'
+scenes, the cold load missing the cache, JSON and CSV downloaded, the click test with trusted mouse input. Headless runs are
+SwiftShader: their numbers mean nothing.
+
 ## Isolation flags (DIAG panel; one at a time)
 
 | Flag | What it changes | Kind |
