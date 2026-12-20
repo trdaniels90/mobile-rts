@@ -9,7 +9,7 @@ From <tree> (its working files, so a scratch rollback copy with an edited src/ve
   desktop/      the desktop app folder as CI builds the installer from it: desktop/scripts/prep.js run in the tree (desktop/game and the
                 app version in desktop/package.json; both put back afterwards); the app's own files are kept here, desktop/game is
                 listed in desktop-game-MANIFEST.sha256 and every one of its files is checked to be byte-identical to the web copy's file
-                at the same path (so the web copy's zip carries those bytes once: assemble-desktop.py rebuilds the folder and checks
+                at the same path (so the web copy's zip carries those bytes once: assemble-artifacts.py rebuilds the folder and checks
                 every hash)
   server/       exactly what the Dockerfile copies (server/package.json, server/package-lock.json, src/ less .dockerignore's
                 exclusions, server/*.js) plus `npm ci --omit=dev` as the image runs it; started (node server/server.js) and asked its
@@ -19,7 +19,7 @@ From <tree> (its working files, so a scratch rollback copy with an edited src/ve
 """
 import hashlib, json, os, pathlib, re, shutil, subprocess, sys, tarfile, time, urllib.request, zipfile
 
-args = [a for a in sys.argv[1:] if not a.startswith('--')]
+args = [a for i, a in enumerate(sys.argv[1:], 1) if not a.startswith('--') and sys.argv[i - 1] != '--port']
 if len(args) != 3: sys.exit(__doc__)
 tree, label, outdir = pathlib.Path(args[0]).resolve(), args[1], pathlib.Path(args[2]).resolve()
 port = int(next((sys.argv[i + 1] for i, a in enumerate(sys.argv) if a == '--port'), '18699'))
