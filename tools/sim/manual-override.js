@@ -1,4 +1,4 @@
-// A direct order from the player (move, guard, attack) takes a unit out of the auto logic until Stop: Auto Attack
+// A direct order from the player (move, guard, attack) takes a unit out of the auto logic until Release (Stop keeps it since Round 3): Auto Attack
 // does not launch it and base defence does not call it. Headless. node tools/sim/manual-override.js <repo>
 const vm = require('vm');
 const root = process.argv[2];
@@ -24,23 +24,30 @@ const r = run(`(() => {
   // auto attack on: control units go out, moved ones stay
   setAuto(me, true);
   res.AhuntAfterAuto = A.filter((u) => u.order.type === 'hunt').length; res.ChuntAfterAuto = C.filter((u) => u.order.type === 'hunt').length;
-  // Stop returns them to the auto logic
+  // Stop keeps them the player's; Release hands them back (Round 3 of the combat update, 2026-12-13, docs/NOTES.md: "It no longer
+  // releases anything; Release (R) is the only way back to Auto Dispatch"; Stop's own cases: tools/sim/stop-command.js)
   commandStop(A); step(15);
-  res.stopClears = A.every((u) => !u.manual);
+  res.stopKeeps = A.every((u) => u.manual);
   setAuto(me, false); setAuto(me, true);
   res.AhuntAfterStop = A.filter((u) => u.order.type === 'hunt').length;
-  // an attack order ends: after a few idle minutes the unit goes home and rejoins the auto logic; a moved one stays manual
+  commandRelease(A); step(2);
+  res.releaseClears = A.every((u) => !u.manual);
+  setAuto(me, false); setAuto(me, true);
+  res.AhuntAfterRelease = A.filter((u) => u.order.type === 'hunt').length;
+  // an attack order ends: the unit stays the player's however long it stands idle (review Round 2, 2026-12-12: the 3-minute return,
+  // releaseIdle, is for aircraft only; world.js: "ground units never ... remains under the player's control until the player
+  // deliberately releases it"); a moved one stays manual too
   setAuto(me, false);
   const target = addUnit('rifle', G.teams[1], cy.x + 600, cy.y); const D = addUnit('rifle', me, cy.x + 560, cy.y), M = addUnit('rifle', me, cy.x + 560, cy.y + 40);
   commandAttack([D], target); commandMove([M], M.x, M.y + 10);
   for (let i = 0; i < 40 && target.alive; i++) step(1);
   res.targetDied = !target.alive; res.attackStillManual = D.manual === true;
   step(150); res.beforeIdleLimit = D.manual === true;
-  step(60); res.attackReleased = D.manual === false && D.staged === true; res.Dstate = [D.alive, D.order.type, !!D.order.hold, D.manualFrom, D.idleSince && Math.round(G.t - D.idleSince), D.manual, G.over && JSON.stringify({ w: G.over.winner, how: G.over.how, t: Math.round(G.over.t || 0) })]; res.movedStays = M.manual === true;
+  step(60); res.attackKept = D.manual === true && !D.staged; res.Dstate = [D.alive, D.order.type, !!D.order.hold, D.manualFrom, D.idleSince && Math.round(G.t - D.idleSince), D.manual, G.over && JSON.stringify({ w: G.over.winner, how: G.over.how, t: Math.round(G.over.t || 0) })]; res.movedStays = M.manual === true;
   // the computer's own orders never set it
   G.teams[1].isAI = true; const e = addUnit('rifle', G.teams[1], 100, 100); commandMove([e], 200, 200); res.aiManual = !!e.manual;
   return res;
 })()`);
 console.log(JSON.stringify(r));
-const ok = r.manualSet && r.AidleGuard && r.defendersC > 0 && r.defendersA === 0 && r.AhuntAfterAuto === 0 && r.ChuntAfterAuto > 0 && r.stopClears && r.AhuntAfterStop > 0 && !r.aiManual && r.targetDied && r.attackStillManual && r.beforeIdleLimit && r.attackReleased && r.movedStays;
+const ok = r.manualSet && r.AidleGuard && r.defendersC > 0 && r.defendersA === 0 && r.AhuntAfterAuto === 0 && r.ChuntAfterAuto > 0 && r.stopKeeps && r.AhuntAfterStop === 0 && r.releaseClears && r.AhuntAfterRelease > 0 && !r.aiManual && r.targetDied && r.attackStillManual && r.beforeIdleLimit && r.attackKept && r.movedStays;
 console.log(ok ? 'PASS' : 'FAIL'); process.exit(ok ? 0 : 1);

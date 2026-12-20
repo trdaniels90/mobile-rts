@@ -1,8 +1,8 @@
 // Rebels prototype (headless, no browser): node tools/sim/rebels.js <repo> [minutes] [map] [seeds]
-//   1. Hidden Routes, staged: a transfer of 4 Militia and a Skirmisher (each unit out exactly once, health and rank kept, the
-//      cooldown), units sent while it recharges wait, an exit destroyed underground (back out of the entrance), both posts
-//      destroyed (lost, counted), a blocked exit (the rest wait, then turn back), save and continue mid-transfer (freeze/thaw),
-//      and the whole-map snapshots a replay or an online copy gets (each transferred unit removed once, its new self added once).
+//   1. The Tunnel Network (since 2026-12-12; was the Hidden Routes' linked pair), staged: a transfer of 4 Militia and a Skirmisher
+//      (each unit out exactly once, health and rank kept), sent straight back (no recharge), the destination destroyed underground
+//      (back underground, then called out elsewhere), both tunnels destroyed (lost, counted), a blocked exit (they wait underground,
+//      then come out), save and continue mid-transfer (freeze/thaw), and the whole-map snapshots a replay or an online copy gets.
 //   2. Computer battles on one map: Allies v Soviets (the regression check), then Rebels v Allies and Rebels v Soviets, both
 //      ways round: who won, when, what the Rebels built and mined, errors.
 // Ends PASS or FAIL.
@@ -34,66 +34,78 @@ function routeWorld() {
   const step = (sec) => { for (let i = 0; i < sec * 30; i++) ctx.get('update')(1 / 30); };
   return { ctx, run, step };
 }
+// Rewritten 2026-12-20 for the Tunnel Network (docs/NOTES.md "Tunnel Network: the Route Posts' overhaul", 2026-12-12): the linked
+// pair's gather, transfer and 45 s recharge are gone; one shared network per side (team.route.net, one record a unit), sent with a
+// destination (`to`) they come out there by themselves; no cooldown; a destination lost: back underground (go = 0) until called out
+// elsewhere; the last tunnel lost: everyone underground lost and counted; no free exit cell: they wait underground (R.blk). The wider
+// audit: tools/sim/tunnel-network.js (59 checks) and rebel-expansion.js tunnel.
 function routes() {
-  console.log('Hidden Routes');
+  console.log('Tunnel Network');
+  const net = `R.route && R.route.net ? R.route.net.length : 0`;
+  // (all five in: the moment the last one goes underground, before the first is due out ROUTE.travel s after going in)
+  const allIn = (run, step) => { for (let i = 0; i < 150 && run(net) < 5; i++) step(0.1); return run(net); };
   // A transfer
   {
     const { run, step } = routeWorld();
-    run(`var sq = squad(); sq[0].hp = 23; sq[0].rank = 2; var ids0 = sq.map((u) => u.id); var lost0 = R.stats.lost, units0 = R.stats.units; commandRoute(sq, P1); 0`);
+    run(`var sq = squad(); sq[0].hp = 23; sq[0].rank = 2; var ids0 = sq.map((u) => u.id); var lost0 = R.stats.lost, units0 = R.stats.units; commandRoute(sq, P1, P2.id); 0`);
     step(25);
     const r = run(`({ gone: ids0.every((id) => !G.byId.get(id) || !G.byId.get(id).alive), near2: mine().filter((u) => Math.hypot(u.x - P2.x, u.y - P2.y) < CELL * 4).map((u) => [u.type, u.hp, u.rank || 0]),
-      all: mine().length, transit: R.route.transit.length, gather: !!R.route.gather, ready: Math.round(R.route.ready - G.t), lost: R.stats.lost - lost0, units: R.stats.units - units0 })`);
-    ok(r.gone && r.near2.length === 5 && r.all === 5, `4 Militia and a Skirmisher out at the far post, each once (${JSON.stringify(r.near2)})`);
+      all: mine().length, under: ${net}, lost: R.stats.lost - lost0, units: R.stats.units - units0 })`);
+    ok(r.gone && r.near2.length === 5 && r.all === 5, `4 Militia and a Skirmisher out at the far tunnel, each once (${JSON.stringify(r.near2)})`);
     ok(r.near2.some((x) => x[0] === 'militia' && x[1] === 23 && x[2] === 2), 'health and rank kept');
-    ok(!r.transit && !r.gather && r.lost === 0 && r.units === 0, 'nothing left in the route, no losses, not counted as new units');
-    ok(r.ready > 0 && r.ready <= 45, `cooldown running (${r.ready} s left)`);
-    // Sent back while it recharges: they wait by P2, then go once ready
-    run(`var back = mine(); commandRoute(back, P2); 0`);
-    step(5);
-    const w = run(`({ waiting: mine().filter((u) => u.order.type === 'route').length, inside: R.route.transit.length + (R.route.gather ? 1 : 0) })`);
-    ok(w.waiting === 5 && w.inside === 0, 'sent while recharging: they wait by the post');
-    step(45);
-    const b = run(`({ nearP1: mine().filter((u) => Math.hypot(u.x - P1.x, u.y - P1.y) < CELL * 4).length, all: mine().length })`);
-    ok(b.nearP1 === 5 && b.all === 5, 'once recharged they go through, back to the first post');
+    ok(!r.under && r.lost === 0 && r.units === 0, 'nothing left in the network, no losses, not counted as new units');
+    // Sent straight back: no recharge any more (the pair's 45 s cooldown went with the overhaul)
+    run(`var back = mine(); commandRoute(back, P2, P1.id); 0`);
+    step(25);
+    const b = run(`({ nearP1: mine().filter((u) => Math.hypot(u.x - P1.x, u.y - P1.y) < CELL * 4).length, all: mine().length, under: ${net} })`);
+    ok(b.nearP1 === 5 && b.all === 5 && !b.under, `sent straight back, no recharge: all 5 out at the first tunnel within 25 s (${JSON.stringify(b)})`);
   }
-  // Exit destroyed underground
+  // The destination destroyed while they are underground: back underground (not lost), then called out at the other tunnel
   {
     const { run, step } = routeWorld();
-    run(`var sq = squad(); commandRoute(sq, P1); 0`);
-    step(5); ok(run('R.route.transit.length === 1 && R.route.transit[0].units.length === 5'), 'all 5 underground');
+    run(`var sq = squad(); commandRoute(sq, P1, P2.id); 0`);
+    allIn(run, step); ok(run(`${net} === 5 && R.route.net.every((r) => r.go === P2.id)`), 'all 5 underground, queued for the far tunnel');
     run(`kill(P2); for (const u of unitsOf(0)) u.escaped = true; 0`);
-    step(15);
-    const r = run(`({ near1: mine().filter((u) => Math.hypot(u.x - P1.x, u.y - P1.y) < CELL * 4).length, all: mine().length, lost: R.stats.lost, left: R.route.transit.length })`);
-    ok(r.near1 === 5 && r.all === 5 && r.lost === 0 && !r.left, `exit destroyed underground: all 5 back out of the entrance (${JSON.stringify(r)})`);
+    step(5);
+    const h = run(`({ under: ${net}, queued: R.route.net.filter((r) => r.go).length, lost: R.stats.lost, out: mine().length })`);
+    ok(h.under === 5 && h.queued === 0 && h.lost === 0 && h.out === 0, `destination destroyed: all 5 stay underground, no longer queued, none lost (${JSON.stringify(h)})`);
+    run(`commandTunnelOut(R, P1.id, 'all'); 0`);
+    step(10);
+    const r = run(`({ near1: mine().filter((u) => Math.hypot(u.x - P1.x, u.y - P1.y) < CELL * 4).length, all: mine().length, lost: R.stats.lost, left: ${net} })`);
+    ok(r.near1 === 5 && r.all === 5 && r.lost === 0 && !r.left, `called out at the remaining tunnel: all 5 out there (${JSON.stringify(r)})`);
   }
-  // Both posts destroyed
+  // Both tunnels destroyed: the last one gone, everyone underground is lost and counted
   {
     const { run, step } = routeWorld();
-    run(`var sq = squad(); commandRoute(sq, P1); 0`);
-    step(5); ok(run('R.route.transit.length === 1'), 'underground');
+    run(`var sq = squad(); commandRoute(sq, P1, P2.id); 0`);
+    allIn(run, step); ok(run(`${net} === 5`), 'underground');
     run(`kill(P1); kill(P2); for (const u of unitsOf(0)) u.escaped = true; 0`);
     step(15);
-    const r = run(`({ all: mine().length, lost: R.stats.lost, left: R.route.transit.length + (R.route.gather ? 1 : 0) })`);
-    ok(r.all === 0 && r.lost === 5 && !r.left, `both posts destroyed: all 5 lost and counted (${JSON.stringify(r)})`);
+    const r = run(`({ all: mine().length, lost: R.stats.lost, left: ${net} })`);
+    ok(r.all === 0 && r.lost === 5 && !r.left, `both tunnels destroyed: all 5 lost and counted (${JSON.stringify(r)})`);
   }
-  // Blocked exit
+  // Blocked exit: they wait underground (EXIT OBSTRUCTED), and come out once it is clear
   {
     const { run, step } = routeWorld();
-    run(`for (let y = P2.cy - 2; y < P2.cy + P2.h + 2; y++) for (let x = P2.cx - 2; x < P2.cx + P2.w + 2; x++) { const c = idx(x, y); if (!G.bld[c]) G.block[c] = 1; }
-      var sq = squad(); commandRoute(sq, P1); 0`);
+    run(`var blocked = []; for (let y = P2.cy - 3; y < P2.cy + P2.h + 3; y++) for (let x = P2.cx - 3; x < P2.cx + P2.w + 3; x++) { const c = idx(x, y); if (!G.bld[c] && !G.block[c]) { G.block[c] = 1; blocked.push(c); } }
+      var sq = squad(); commandRoute(sq, P1, P2.id); 0`);
     step(16);
-    const a = run(`({ out: mine().length, waiting: R.route.transit.reduce((s, t) => s + t.units.length, 0) })`);
-    ok(a.out === 0 && a.waiting === 5, `exit blocked: all 5 wait underground (${JSON.stringify(a)})`);
+    const a = run(`({ out: mine().length, waiting: ${net}, blk: !!R.route.blk[P2.id] })`);
+    ok(a.out === 0 && a.waiting === 5 && a.blk, `exit blocked: all 5 wait underground, the exit marked obstructed (${JSON.stringify(a)})`);
     step(30);
-    const r = run(`({ near1: mine().filter((u) => Math.hypot(u.x - P1.x, u.y - P1.y) < CELL * 4).length, all: mine().length, lost: R.stats.lost })`);
-    ok(r.near1 === 5 && r.all === 5 && r.lost === 0, `still blocked after ${20} s: they turn back and come out of the entrance (${JSON.stringify(r)})`);
+    const a2 = run(`({ out: mine().length, waiting: ${net}, lost: R.stats.lost })`);
+    ok(a2.out === 0 && a2.waiting === 5 && a2.lost === 0, `still blocked 30 s later: still safe underground (${JSON.stringify(a2)})`);
+    run(`for (const c of blocked) G.block[c] = 0; 0`);
+    step(10);
+    const r = run(`({ near2: mine().filter((u) => Math.hypot(u.x - P2.x, u.y - P2.y) < CELL * 4).length, all: mine().length, lost: R.stats.lost, left: ${net}, blk: !!R.route.blk[P2.id] })`);
+    ok(r.near2 === 5 && r.all === 5 && r.lost === 0 && !r.left && !r.blk, `cleared: all 5 come out at the far tunnel (${JSON.stringify(r)})`);
   }
   // Save and continue mid-transfer
   {
-    const { ctx, run, step } = routeWorld();
-    run(`var sq = squad(); commandRoute(sq, P1); 0`);
-    step(5);
-    run(`var st = SaveGame.freeze(G), inside = R.route.transit.reduce((s, t) => s + t.units.length, 0); SaveGame.adopt(st, MAP); R = G.teams[0]; P2 = G.byId.get(P2.id); 0`);
+    const { run, step } = routeWorld();
+    run(`var sq = squad(); commandRoute(sq, P1, P2.id); 0`);
+    allIn(run, step);
+    run(`var st = SaveGame.freeze(G), inside = ${net}; SaveGame.adopt(st, MAP); R = G.teams[0]; P2 = G.byId.get(P2.id); 0`);
     step(15);
     const r = run(`({ inside, near2: mine().filter((u) => Math.hypot(u.x - P2.x, u.y - P2.y) < CELL * 4).length, all: mine().length })`);
     ok(r.inside === 5 && r.near2 === 5 && r.all === 5, `saved and continued underground: all 5 come out once (${JSON.stringify(r)})`);
@@ -103,7 +115,7 @@ function routes() {
     const { run, step } = routeWorld();
     run(`var sq = squad(); var ids0 = sq.map((u) => u.id); var P = NetCore.peer(1, true); P.all = true; var removed = {}, added = {}, seenIds = new Set();
       function snap() { NetCore.snapshots([P], (p, s) => { for (const id of s.r) removed[id] = (removed[id] || 0) + 1; for (const id in s.e) if (!seenIds.has(+id)) { seenIds.add(+id); added[id] = (added[id] || 0) + 1; } }); }
-      snap(); var before = new Set(seenIds); commandRoute(sq, P1); 0`);
+      snap(); var before = new Set(seenIds); commandRoute(sq, P1, P2.id); 0`);
     for (let i = 0; i < 25 * 2; i++) { step(0.5); run('snap(); 0'); }
     const r = run(`({ rem: ids0.map((id) => removed[id] || 0), newIds: [...seenIds].filter((id) => !before.has(id) && G.byId.get(id) && G.byId.get(id).kind === 'unit' && G.byId.get(id).team === 0), twice: Object.values(added).some((n) => n > 1) })`);
     ok(r.rem.every((n) => n === 1), `each unit that went in is removed from the snapshots once (${r.rem})`);
@@ -158,9 +170,10 @@ function spec() {
   ok(run(`available(R, 'mortar') && available(R, 'rtruck')`), 'Mortar Truck open with Vehicle Works + Operations Compound; Radar Truck at the Vehicle Works');
   ok(run(`!hasRadar(R)`), 'no radar without a Radar Truck');
   run(`var T = addUnit('rtruck', R, cy.x + 80, cy.y + 80); 0`);
-  ok(run(`hasRadar(R) && !routeUnit(T) && !T.def.weapon`), 'a Radar Truck gives radar, is unarmed and stays out of Hidden Routes');
+  // (Since the Tunnel Network, 2026-12-12, "all standard Rebel units in, vehicles included": the Radar Truck and the Scrapjaw use it.)
+  ok(run(`hasRadar(R) && routeUnit(T) && !T.def.weapon`), 'a Radar Truck gives radar, is unarmed and can use the Tunnel Network');
   run(`var SJ = addUnit('scrapjaw', R, cy.x + 110, cy.y + 80); 0`);
-  ok(run(`!routeUnit(SJ) && available(R, 'scrapjaw') && SJ.def.weapon.wh === 'AP' && !SJ.def.fixed && SJ.def.armor === 'heavy'`), 'the Scrapjaw: built at the Vehicle Works, a turning gun with tank shells, heavy armour, kept out of Hidden Routes');
+  ok(run(`routeUnit(SJ) && routeSlots(SJ) === 3 && available(R, 'scrapjaw') && SJ.def.weapon.wh === 'AP' && !SJ.def.fixed && SJ.def.armor === 'heavy'`), 'the Scrapjaw: built at the Vehicle Works, a turning gun with tank shells, heavy armour, three places in the Tunnel Network');
   run(`kill(SJ); 0`);
   run(`kill(T); 0`); step(1);
   ok(run(`!hasRadar(R)`), 'losing the last truck takes the radar off');
