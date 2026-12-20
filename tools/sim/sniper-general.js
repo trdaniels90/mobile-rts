@@ -53,4 +53,56 @@ const base = `for (const t of G.teams) { t.isAI = false; t.auto = false; t.credi
   const src = ['data.js', 'ai.js', 'manual.js', 'ui.js', 'world.js', 'rank.js'].map((f) => fs.readFileSync(path.join(root, 'src', f), 'utf8')).join('\n');
   ok(!/Sniper program at the|startResearch\([^)]*'sniper'|'sniper', 'comanche'/.test(src), 'source: no Sniper program research references left in the game scripts');
 }
+// 6 Phase 2.12 audit additions: every faction, exactly one point, the price paid, the cap across several Barracks, permanence, no Scout
+// Marksman, and the computer's purchase order.
+{
+  // Allies only: the Soviets and the Rebels have no such choice and never get the unit, even at the top rank.
+  for (const f of ['soviets', 'rebels']) {
+    const run = load(); run(`newWorld('${f}', 'normal', 9); G.me = 0; ${base}`);
+    ok(run(`genXp(G.teams[0], 1e6); !genNode(G.teams[0], 'sniper') && spendPoint(G.teams[0], 'sniper') !== null && !genHas(G.teams[0], 'sniper') && !available(G.teams[0], 'sniper') && startProduction(G.teams[0], 'sniper') === 'Not available'`),
+      `${f} at the top rank: no Sniper Program in the tree, the spend refused, the Sniper not available`);
+  }
+  const run = load(); run(`newWorld('allies', 'normal', 9); G.me = 0; ${base}`);
+  // Exactly one point, at rank 3 (no earlier), and only the buyer's side.
+  const pts = JSON.parse(run(`(() => { const t = G.teams[0]; genXp(t, 80); const g = genOf(t), p0 = g.pts, r = spendPoint(t, 'sniper'); return JSON.stringify({ rank: g.rank, p0, p1: g.pts, r, node: genNode(t, 'sniper') && { rank: genNode(t, 'sniper').rank, cost: genNode(t, 'sniper').cost || 1 } }); })()`));
+  ok(pts.r === null && pts.p0 - pts.p1 === 1 && pts.node.rank === 3, `one point: ${pts.p0} -> ${pts.p1} at rank ${pts.rank}; the node is rank ${pts.node.rank}`);
+  ok(run(`(() => { const t = G.teams[0], again = spendPoint(t, 'sniper'); return again !== null && genOf(t).pts === ${pts.p1}; })()`), 'bought once: a second spend refused, no point taken');
+  // $700 charged in full by training (credits, and what the queue item paid).
+  const pay = JSON.parse(run(`(() => { const t = G.teams[0]; t.queues.infantry.length = 0; const c0 = t.credits; const made = []; const s0 = spawnUnit; spawnUnit = function (tm, ty, fr) { const u = s0(tm, ty, fr); if (u && ty === 'sniper') made.push(u); return u; };
+    startProduction(t, 'sniper'); for (let i = 0; i < 30 * 120 && !made.length; i++) update(1 / 30); spawnUnit = s0; for (const u of made) u.alive = false; return JSON.stringify({ paid: Math.round(c0 - t.credits), made: made.length }); })()`));
+  ok(pay.made === 1 && pay.paid === 700, `$700: one Sniper trained took ${pay.paid} credits`);
+  // Several Barracks: one shared limit of 5 alive or queued, whichever Barracks they come out of.
+  const mb = JSON.parse(run(`(() => { const t = G.teams[0]; t.queues.infantry.length = 0; for (const e of G.entities) if (e.type === 'sniper') e.alive = false;
+    place(t, 'barracks'); place(t, 'barracks'); const bks = buildingsOf(0).filter((b) => b.type === 'barracks'); const out = { barracks: bks.length, from: [] };
+    const s0 = spawnUnit; spawnUnit = function (tm, ty, fr) { const u = s0(tm, ty, fr); if (u && ty === 'sniper') { const b = bks.reduce((a, c) => (Math.hypot(c.x - u.x, c.y - u.y) < Math.hypot(a.x - u.x, a.y - u.y) ? c : a)); out.from.push(bks.indexOf(b)); } return u; };
+    for (let k = 0; k < 3; k++) { setPrimary(bks[k]); startProduction(t, 'sniper'); for (let i = 0; i < 30 * 120 && unitsOf(0).filter((u) => u.type === 'sniper').length < k + 1; i++) update(1 / 30); }
+    spawnUnit = s0;
+    out.alive = unitsOf(0).filter((u) => u.type === 'sniper').length;
+    out.q = [startProduction(t, 'sniper'), startProduction(t, 'sniper'), startProduction(t, 'sniper')];
+    out.queued = t.queues.infantry.filter((i) => i.type === 'sniper').length;
+    setPrimary(bks[0]); out.afterPrimary = startProduction(t, 'sniper');
+    const dead = unitsOf(0).find((u) => u.type === 'sniper'); dead.alive = false; out.afterLoss = startProduction(t, 'sniper'); out.afterLoss2 = startProduction(t, 'sniper');
+    return JSON.stringify(out); })()`));
+  ok(mb.barracks === 3 && new Set(mb.from).size === 3 && mb.alive === 3 && mb.q[0] === null && mb.q[1] === null && mb.q[2] === 'limit' && mb.queued === 2 && mb.afterPrimary === 'limit' && mb.afterLoss === null && mb.afterLoss2 === 'limit',
+    `three Barracks: Snipers came out of Barracks ${mb.from.join(', ')} (3 alive), two more queued, a sixth refused (${mb.q.join()}), still refused after switching the primary Barracks (${mb.afterPrimary}); one lost: one more (${mb.afterLoss}), then refused again (${mb.afterLoss2})`);
+  // Permanent for the buyer: no Snipers left, every Barracks lost and rebuilt, the point never given back; after a save too.
+  const perm = JSON.parse(run(`(() => { const t = G.teams[0]; t.queues.infantry.length = 0; for (const e of G.entities) if (e.type === 'sniper') e.alive = false;
+    const noBk = []; for (const b of buildingsOf(0).filter((b) => b.type === 'barracks')) { b.hp = 0; kill(b, null, 'AP'); } for (let i = 0; i < 30 * 3; i++) update(1 / 30);
+    const r = { held: genHas(t, 'sniper'), noBarracks: available(t, 'sniper') };
+    place(t, 'barracks'); updatePower(); r.rebuilt = genHas(t, 'sniper') && available(t, 'sniper') && startProduction(t, 'sniper') === null; t.queues.infantry.length = 0;
+    for (const xp of [200, 500]) genXp(t, xp); r.later = genHas(t, 'sniper') && available(t, 'sniper');
+    const st = SaveGame.freeze(G); SaveGame.adopt(st, MAP); r.saved = genHas(G.teams[0], 'sniper') && available(G.teams[0], 'sniper');
+    return JSON.stringify(r); })()`));
+  ok(perm.held && !perm.noBarracks && perm.rebuilt && perm.later && perm.saved, `permanent: with no Sniper and every Barracks lost the choice is still held (${perm.held}; not trainable without a Barracks: ${!perm.noBarracks}); a new Barracks trains them again (${perm.rebuilt}); still after more ranks (${perm.later}) and a save (${perm.saved})`);
+  // Only the buyer: an Allied teammate (2 v 2) does not get it.
+  const tm = load(); tm(`newWorld('allies', 'normal', 9, 0, false, undefined, [{ faction: 'allies', ally: 0, ai: false }, { faction: 'soviets', ally: 1, ai: false }, { faction: 'allies', ally: 0, ai: false }, { faction: 'soviets', ally: 1, ai: false }]); G.me = 0; ${base}`);
+  ok(tm(`(() => { const [a, , b] = G.teams; genXp(a, 80); genXp(b, 80); return spendPoint(a, 'sniper') === null && genHas(a, 'sniper') && available(a, 'sniper') && !genHas(b, 'sniper') && !available(b, 'sniper') && startProduction(b, 'sniper') === 'Not available'; })()`),
+    'only the buyer: an Allied teammate at the same rank has no Sniper until it buys the choice itself');
+  // No Scout Marksman anywhere.
+  ok(run(`!UNIT_DEFS.marksman && !Object.values(GEN_TREE).some((l) => l.some((n) => n.id === 'marksman' || n.unit === 'marksman')) && !Object.values(AI_GENERAL).some((l) => l.includes('marksman'))`), 'no Scout Marksman: no unit, no General Rank node, no computer plan names it');
+  // The computer's purchase: Sniper Program is its fifth point (the fifth entry of AI_GENERAL.allies, and the fifth bought).
+  const ai = load(); ai(`newWorld('allies', 'normal', 9); G.me = 1; ${base}; G.teams[0].isAI = true; 0`);
+  const buys = JSON.parse(ai(`(() => { const t = G.teams[0]; for (const xp of [30, 75, 140, 230, 400]) { genXp(t, xp - genOf(t).xp); for (let i = 0; i < 6; i++) aiGeneral(t); } return JSON.stringify(genOf(t).log.filter((l) => l.id).map((l) => l.id)); })()`));
+  ok(buys.indexOf('sniper') === 4 && ai(`AI_GENERAL.allies.indexOf('sniper')`) === 4, `the computer buys Sniper Program with its fifth point (${buys.slice(0, 6).join(', ')})`);
+}
 console.log(fails ? `FAIL (${fails})` : 'PASS'); process.exit(fails ? 1 : 0);
