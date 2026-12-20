@@ -12,7 +12,7 @@ const [pkg, out, kind = 'py'] = process.argv.slice(2).filter((a) => !a.startsWit
 if (!pkg || !out) { console.error('usage: cache-probe.js <package> <outdir> [ps1|py] [--incognito]'); process.exit(2); }
 fs.mkdirSync(out, { recursive: true });
 const logFile = path.resolve(out, `server-${kind}.log`); try { fs.unlinkSync(logFile); } catch (_) {}
-const port = 18680 + Math.floor(Math.random() * 19);
+const port = +process.env.PROBE_PORT || 18684 + Math.floor(Math.random() * 6);   // (18684-18689 unless PROBE_PORT)
 const pwsh = process.env.PWSH || 'pwsh';
 const srv = kind === 'ps1' ? spawn(pwsh, ['-NoProfile', '-File', path.join(pkg, 'launcher', 'serve.ps1'), '-Port', String(port), '-NoBrowser', '-Log', logFile], { stdio: ['ignore', 'pipe', 'pipe'] })
   : spawn('python3', [path.join(pkg, 'launcher', 'serve.py'), String(port), '--no-browser', '--log=' + logFile], { stdio: ['ignore', 'pipe', 'pipe'] });
