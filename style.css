@@ -2107,12 +2107,25 @@ body.hud2.pc-tabs #sidebar[data-faction="rebels"] { border-left-color: #b9a274; 
 @font-face { font-family: 'RH Barlow Cond'; src: url(fonts/barlow-condensed-latin-600-normal.woff2) format('woff2'); font-weight: 600; font-display: swap; }
 /* HUD3, the PC HUD's round 3 fallback (?hud=r3, body.hud2 without .hud4), Phase 2.12; HUD4 has its own rules and is not touched:
    - the command strip's right column (stances, special commands) never narrower than its buttons: in a narrow strip (1280x720,
-     a 1080p screen at Windows 150%) 0.7fr was narrower than the stance group, which hung out to the left over RELEASE. Where the
-     column was wide enough (every wider strip) nothing moves; the selection column on the left gives up the room.
+     a 1080p screen at Windows 150%) 0.7fr was narrower than the stance group, which hung out to the left over REPAIR and RELEASE.
+     Where the column was wide enough nothing moves; the selection column on the left gives up the room.
+   - a narrow strip (under 1170 CSS px: every command and two type tiles no longer fit side by side; 1280x720, 1366x768, 1440x900)
+     packs tighter so the selection column keeps room for its type tiles (the first ones and the +N tile): the name panel may shrink
+     (ellipsis), a selection of several drops the lead portrait there (the type tiles show the same pictures), ATTACK GROUND takes
+     two lines, and the stance buttons show their icons only (their names in the tooltip, as before). Wider strips: no change.
    - the radar no wider than 31vh (centred): only a short window is affected (720 CSS px: 223 px wide, 127 tall instead of 151),
      which gives the production grid two complete rows under a group heading (Vehicles). At 1080 the limit (335 px) is wider than
      the sidebar, so nothing changes there. */
-body.hud2:not(.hud4) #cmdStrip { grid-template-columns: minmax(0, 1.3fr) auto minmax(min-content, 0.7fr); }
+body.hud2:not(.hud4) #cmdStrip { grid-template-columns: minmax(0, 1.3fr) auto minmax(min-content, 0.7fr); container-type: inline-size; }
+@container (max-width: 1170px) {
+  body.hud2:not(.hud4) #cmdStrip .cs-who { flex: 0 1 auto; max-width: calc(170 * var(--hu)); }
+  body.hud2:not(.hud4) #cmdStrip .cs-id { min-width: 0; }
+  body.hud2:not(.hud4) #cmdStrip:not(.cs-one):not(.cs-bld) .cs-pic { display: none; }
+  body.hud2:not(.hud4) #cmdStrip:not(.cs-one):not(.cs-bld) .cs-who { max-width: calc(130 * var(--hu)); }
+  body.hud2:not(.hud4) #cmdStrip .cs-b[data-act="span"] { max-width: calc(var(--cs-h) + 8 * var(--hu)); }
+  body.hud2:not(.hud4) #cmdStrip .cs-b[data-act="span"] small { white-space: normal; }
+  body.hud2:not(.hud4) #cmdStrip .cs-b.cs-st small { display: none; }
+}
 body.hud2:not(.hud4).pc-tabs:not(.spectate):not(.rp-wide) #sidebar .sb-radar { width: 100%; max-width: 31vh; justify-self: center; }
 
 @font-face { font-family: 'RH Barlow Cond'; src: url(fonts/barlow-condensed-latin-700-normal.woff2) format('woff2'); font-weight: 700; font-display: swap; }
