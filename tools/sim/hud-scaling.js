@@ -112,9 +112,11 @@ function setup(fac) {
       return { x, y, over: g.scrollHeight - g.clientHeight, z: __ps.cam.z, onGrid: !!top && g.contains(top), tab: __ps.tab, rb: __rb }; });
     await p.mouse.move(pre.x, pre.y); await p.mouse.wheel(0, 200); await p.waitForTimeout(600);
     const post = await p.evaluate(() => ({ top: Math.round(document.getElementById('tabGrid').scrollTop), z: __ps.cam.z, rb: __rb }));
-    const fw = { config: id, fac, scale: first, tab: pre.tab, overflow: pre.over, onGrid: pre.onGrid, scrolled: post.top, zoomed: post.z !== pre.z, rebuilds: post.rb - pre.rb, ok: pre.onGrid && (pre.over <= 0 || post.top > 0) && post.z === pre.z };
+    // (not scrolled after 0.6 s: late or lost? Watched 3 s more, no further input; a late scroll is reported as such and still fails)
+    if (pre.over > 0 && !post.top) post.late = await p.evaluate(async () => { const g = document.getElementById('tabGrid'); for (let i = 0; i < 30; i++) { if (g.scrollTop > 0) return Math.round(performance.now()) && i * 100 + 100; await new Promise((r) => setTimeout(r, 100)); } return null; });
+    const fw = { config: id, fac, scale: first, tab: pre.tab, overflow: pre.over, onGrid: pre.onGrid, scrolled: post.top, zoomed: post.z !== pre.z, rebuilds: post.rb - pre.rb, late: post.late, ok: pre.onGrid && (pre.over <= 0 || post.top > 0) && post.z === pre.z };
     firstWheels.push(fw);
-    check(fw.ok, `${id} ${fac} (Interface scale ${first} at load, ${pre.tab} tab): the first wheel over the grid as the loading card goes scrolls it (${post.top} px of ${pre.over}${fw.rebuilds ? `; the grid rebuilt ${fw.rebuilds} times meanwhile` : ''}) and does not zoom the battlefield`);
+    check(fw.ok, `${id} ${fac} (Interface scale ${first} at load, ${pre.tab} tab): the first wheel over the grid as the loading card goes scrolls it (${post.top} px of ${pre.over}${fw.rebuilds ? `; the grid rebuilt ${fw.rebuilds} times meanwhile` : ''}${post.late !== undefined ? (post.late ? `; it scrolled ${post.late} ms later` : '; still not scrolled 3 s later') : ''}) and does not zoom the battlefield`);
     await p.waitForTimeout(1200);
     const tabCards = {};
     for (const t of TABS) { await p.evaluate((t) => __ps.setTab(t), t); await p.waitForFunction((t) => __ps.tab === t && document.querySelectorAll('#tabGrid .cameo').length > 0, t, { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(250); tabCards[t] = await p.evaluate(() => document.querySelectorAll('#tabGrid .cameo').length); }
