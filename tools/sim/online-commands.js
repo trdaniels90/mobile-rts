@@ -135,6 +135,76 @@ const { chromium } = require('playwright');
   const srv = run(`(${JSON.stringify(sc.mine.slice(0, 3))}).map((id) => { const u = G.byId.get(id); return [Math.round(u.x), Math.round(u.y)]; })`);
   const off = Math.max(...sync.map((p, i) => (p ? Math.hypot(p[0] - srv[i][0], p[1] - srv[i][1]) : 999)));
   check(t1 > t0 + 1 && off < 12 && !A.errs.length && !B.errs.length && !(R().errors && R().errors.length), `afterwards: the server's battle still runs (${t0.toFixed(1)} s to ${t1.toFixed(1)} s), the guest's copy is in step (${Math.round(off)} px), no errors on either page (${A.errs.concat(B.errs).join('; ') || 'none'})`);
+  // The wreck itself (Phase 2.11). The aftermath check above counts what eight deaths leave in a crowd; here each tank dies alone,
+  // in its own patch of uncovered ground (AM_PATCH, 6 cells: no crowding, the chance is the profile's own), until three have left
+  // a wreck (a wreck is a chance per death: aftermath.js AM_TUNE.wreck, a Medium Tank 'heavy': p 0.65, life 240-420 s at
+  // Standard, times AM_LEVELS[level].life). For each wreck made on the server: the same wreck (place, birth time, life, the
+  // tank's type and facing) on B's copy (the guest that saw it die) and on A's (the tank's owner, the lobby host), born on the
+  // battle clock at the kill, with a life inside the range. Then it expires on all three when its life is over: the server's
+  // clock is moved on to 4 s before the first wreck's end (a wreck lives 4 to 7 minutes; WRECK_REAL=1 waits in real time instead),
+  // it is still there a second later on all three, and gone from all three once its end has passed (each copy's own sweep).
+  {
+    const prof = run(`(() => { const p = amProfile(UNIT_DEFS.mtank); return { weight: p.weight, p: p.wreck, life: p.wreckLife, level: amLevel, mul: AM_LEVELS[amLevel].life, patch: AM_PATCH * CELL }; })()`);
+    // (the spots: one per patch around B's yard, on open ground with no wreck yet; each patch's cells uncovered for both sides
+    // first, as tunnel-online.js does for its scene, so the guest and the owner are both told of what lies there)
+    const spots = run(`(() => { const cy = G.entities.find((e) => e.alive && e.team === ${sb} && e.type === 'cy'), P = AM_PATCH * CELL, out = [];
+      for (let r = 1; r <= 6 && out.length < 16; r++) for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || out.length >= 16) continue;
+        const x = (Math.floor(cy.x / P) + dx + 0.5) * P, y = (Math.floor(cy.y / P) + dy + 0.5) * P;
+        if (x < CELL * 2 || y < CELL * 2 || x > WORLD - CELL * 2 || y > WORLD - CELL * 2) continue;
+        const c = nearestFreeCell(cellOfPos(x, y), 2); if (c == null || c < 0) continue;
+        const p = cellCenter(c);
+        if (Math.floor(p.x / P) !== Math.floor(x / P) || Math.floor(p.y / P) !== Math.floor(y / P)) continue;
+        if (amWater(p.x, p.y) || amCount('wreck', p.x, p.y).here) continue;
+        out.push(p);
+      }
+      for (const p of out) for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { const c = cellOfPos(Math.max(0, Math.min(WORLD - 1, p.x + i * CELL)), Math.max(0, Math.min(WORLD - 1, p.y + j * CELL))); G.fog[${sa}][c] = 1; G.fog[${sb}][c] = 1; }
+      return out; })()`);
+    await wait(1500);
+    const made = [];
+    for (const p of spots) {
+      if (made.length >= 3) break;
+      const w = run(`(() => { const u = addUnit('mtank', G.teams[${sa}], ${p.x}, ${p.y}); const x = u.x, y = u.y, t = G.t, f = +u.face.toFixed(3); kill(u, null);
+        const a = (G.aftermath || []).find((a) => a.k === 'wreck' && a.t0 === t && Math.hypot(a.x - x, a.y - y) < 1);
+        return { tried: 1, t, x, y, w: a ? { x: a.x, y: a.y, t0: a.t0, life: a.life, ty: a.ty, face: a.face, f } : null }; })()`);
+      if (w.w) made.push(w);
+      await wait(400);
+    }
+    check(made.length >= 1, `wrecks: ${made.length} made on the server from tanks dying one at a time in their own patches (${spots.length} spots tried at most; profile ${JSON.stringify(prof)})`);
+    const same = (L, w) => L.find((a) => a.k === 'wreck' && Math.abs(a.x - w.x) < 0.5 && Math.abs(a.y - w.y) < 0.5 && Math.abs(a.t0 - w.t0) < 0.011);
+    // (a relayed call's numbers are rounded to 0.01, netcore.js pack: a copy's wreck is the server's to within 0.005)
+    const look = (P) => P.evaluate((ws) => ws.map((w) => { const a = (G.aftermath || []).find((a) => a.k === 'wreck' && Math.abs(a.x - w.x) < 0.5 && Math.abs(a.y - w.y) < 0.5 && Math.abs(a.t0 - w.t0) < 0.011); return a ? { t0: a.t0, life: a.life, ty: a.ty, face: a.face, level: amLevel, now: G.t } : null; }), made.map((m) => m.w));
+    // How soon each copy has them: read every 100 ms for up to 5 s.
+    const seenAt = { A: null, B: null }, t0w = Date.now();
+    let onA = [], onB = [];
+    for (let i = 0; i < 50 && (seenAt.A === null || seenAt.B === null); i++) {
+      if (seenAt.B === null) { onB = await look(B); if (onB.every(Boolean)) seenAt.B = Date.now() - t0w; }
+      if (seenAt.A === null) { onA = await look(A); if (onA.every(Boolean)) seenAt.A = Date.now() - t0w; }
+      if (seenAt.A === null || seenAt.B === null) await wait(100);
+    }
+    const lifeOk = (w, mul) => w.life >= prof.life[0] * mul - 0.01 && w.life <= prof.life[1] * mul + 0.01;
+    const timed = made.every((m) => m.w.t0 === m.t && lifeOk(m.w, prof.mul) && m.w.ty === 'mtank');
+    check(made.length && timed, `each wreck born on the server's battle clock at its tank's death (${made.map((m) => m.w.t0.toFixed(2) + ' s').join(', ')}), a Medium Tank's, life ${made.map((m) => Math.round(m.w.life) + ' s').join(', ')} within ${prof.life.map((v) => v * prof.mul).join('-')} s`);
+    const match = (L) => L.length === made.length && L.every((a, i) => a && Math.abs(a.t0 - made[i].w.t0) <= 0.0051 && a.ty === made[i].w.ty && Math.abs(a.face - made[i].w.face) <= 0.0051 && Math.abs(a.life / AM_LEVELS_LIFE(a.level) - made[i].w.life / prof.mul) <= 0.0051);
+    const show = (L) => L.map((a, i) => (a ? `${a.t0}/${made[i].w.t0.toFixed(3)} life ${a.life.toFixed(2)}/${made[i].w.life.toFixed(2)} face ${a.face}/${made[i].w.face}` : 'missing')).join('; ');
+    function AM_LEVELS_LIFE(level) { return { off: 1, low: 0.6, standard: 1, high: 1.5 }[level] || 1; }   // (aftermath.js AM_LEVELS[].life: each copy applies its own setting)
+    check(made.length && seenAt.B !== null && match(onB), `the same wrecks on B's copy, the guest that saw the tanks die: ${onB.filter(Boolean).length}/${made.length}, in place within ${seenAt.B} ms of the last kill being read, same birth time, life, type and facing (copy/server: ${show(onB)})`);
+    check(made.length && seenAt.A !== null && match(onA), `and on A's copy, the tanks' owner (the lobby host): ${onA.filter(Boolean).length}/${made.length} within ${seenAt.A} ms (${show(onA)})`);
+    if (made.length) {
+      const first = made.reduce((m, w) => (w.w.t0 + w.w.life < m.w.t0 + m.w.life ? w : m)), end = first.w.t0 + first.w.life;
+      const here = async () => ({ S: !!same(run(`G.aftermath || []`), first.w), A: !!(await look(A))[made.indexOf(first)], B: !!(await look(B))[made.indexOf(first)] });
+      if (process.env.WRECK_REAL) { const left = end - run('G.t') - 4; console.log(`     waiting ${Math.round(left)} s of real time for the wreck's end`); await wait(Math.max(0, left) * 1000); }
+      else run(`G.t = ${end - 4}`);
+      await wait(1000);
+      const before = await here(), tB = run('G.t');
+      await wait(6000);
+      const after = await here(), tA = run('G.t');
+      const others = made.filter((m) => m !== first && m.w.t0 + m.w.life > tA + 1);
+      const othersKept = others.every((m) => !!same(run(`G.aftermath || []`), m.w));
+      check(before.S && before.A && before.B && !after.S && !after.A && !after.B && othersKept,
+        `it expires at the end of its life everywhere: at ${tB.toFixed(1)} s (end ${end.toFixed(1)} s) still on the server, A and B (${JSON.stringify(before)}); at ${tA.toFixed(1)} s gone from all three (${JSON.stringify(after)})${process.env.WRECK_REAL ? '' : ' (the server clock moved on, not waited)'}; ${others.length} later wreck(s) still there`);
+    }
+  }
   await b.close();
   console.log(bad ? 'FAIL' : 'PASS'); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.log('ERROR', e.message); process.exit(1); });

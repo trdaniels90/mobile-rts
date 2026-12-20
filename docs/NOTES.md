@@ -7528,3 +7528,32 @@ artifact for listening first. New file `src/alerts.js` (in `index.html` and `sw.
   dome itself); a second attack within 26 cells and 15 s of an announced one is silent (ping only); one held by
   the gap stays silent if it stops being hit within 1.5 s or lasts past 6 s first; damage from our own splash or a falling
   house counts as an attack (the client cannot tell who fired); a structure killed by its first hit gives only Structure lost.
+
+## Private test safeguard, regression runner, deterministic server drop (Phase 2.11, 2026-12-20, tests only, no game change)
+
+- **Why:** the Phase 2.10 final run ran tests that could reach public services: any page that opened Play online without
+  `?server=` polled `https://red-horizon-rts.fly.dev/rooms` and would host there, and phone-to-phone tests (`pvp.js`, server.js's
+  fallback) opened real channels (`realtime:pvp-<code>`) on the public Supabase project. Its summary was also written by hand: the
+  initial failures its own exit codes recorded (pc-hud-audit, server, pc-buildings) were not all carried into it.
+- **`tools/sim/no-public.js`** (preload, `NODE_OPTIONS="--require <repo>/tools/sim/no-public.js"`): wraps Playwright's
+  launch/newContext/newPage so every context refuses the public game server (fatal), answers Supabase Realtime with a local
+  Phoenix broadcast hub in the test process (phx_join, heartbeat, broadcast to the others on the topic: room codes and WebRTC
+  signalling still work, between pages of one test only), and aborts other Supabase HTTP the test has not faked itself (counted;
+  fatal with `NO_PUBLIC_STRICT=1`: the game's anonymous background calls, the leaderboard and match reports, would otherwise
+  fail every browser test; no release suite needs the real REST service). Node's net/tls/http(s)/fetch/WebSocket to those
+  hosts throw (fatal). A fatal attempt prints `NO-PUBLIC BLOCKED ...` at once and `FAIL (no-public: n ...)` at exit, exit code 1.
+  A test's own `page.route` comes first, so tests that fake Supabase keep working. Proof: `no-public-selftest.js` must exit 1.
+- **`tools/sim/run-suite.js`**: the only way release suites should be run from now on. Lists in `tools/sim/suites/`
+  (`release.txt`: the 29 suites of Phase 2.10's final run with its arguments; `phase211.txt`: the selftest and server-drop).
+  Logs are opened with `wx` (never overwritten; reruns are `<name>.rerunN.log`); `summary.json` keeps every attempt (commit,
+  uncommitted files, version, command, start, duration, exit code, counts parsed from the log, verdict line, the safeguard's
+  events, the log's SHA-256) and `summary.md` is generated from it with the initial result beside any reruns.
+- **`tools/sim/server-drop.js`**: the drop that server.js could not hold (a dropped page rejoins at once). The test routes each
+  page's WebSocket through Playwright (`routeWebSocket` + `connectToServer`) and shuts that gate to drop a page (`close` or
+  `silent`), refusing every reconnection try until it opens the gate again. Measured on 8467cbc0 (20 of 20 passed, 10 close, 10
+  silent, each page dropped 10 times): the server held 0.47-1.09 s after a close (the close passes through the page's route) and
+  5.7-6.5 s after a silent cut (SILENT, 6 s from the last word heard); the server's G.t, entities, credits and queues did not move
+  through the 8 s hold; the remaining page showed its waiting card 0.4-1.3 s after the hold and its clock stood still (a copy's
+  clock runs on between snapshots, net.js guestStep, until held: it stops within a snapshot or so of the server's); the dropped
+  page was back on its own next try (rejoinServer, every 2 s) and the battle resumed 0.9-5.1 s after the network returned. Commands sent while cut are not queued or resent by net.js
+  (send drops them), so nothing can run twice; the test logs every command the server carries out to prove it.
