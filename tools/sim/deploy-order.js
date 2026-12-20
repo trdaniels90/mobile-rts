@@ -100,6 +100,9 @@ const TXT = () => { const r = document.querySelector('.on-error, .on-code') ? do
   const battleOn = async (W, S, tag) => {
     const small = { width: 960, height: 540 };   // (battle pages small: a loaded machine starves a loading page, and the server drops a page silent for 30 s while loading)
     const A = await page(W, S.url, tag + '-A', small), B = await page(W, S.url, tag + '-B', small);
+    // A local skirmish first on each page, then back to Play online: the sprite sheets and ground are cut once, so the online battle
+    // loads within the server's 30 s (SILENT_START) even on a loaded machine (runs 3-5 lost both pages while loading)
+    for (const P of [A, B]) { await E.skirmish(P); await P.evaluate(() => { __ps.startGame(); const m = document.getElementById('menu'); if (m) m.hidden = false; }); await P.waitForTimeout(1000); await P.click('#onlineBtn'); }
     await A.click('[data-on=host]'); await settle(A, () => Net.lobby && Net.lobby.code && Net.lobby.connected, 30000);
     const code = await A.evaluate(() => Net.lobby.code);
     for (let i = 0; i < 12 && !(await B.evaluate(() => !!(Net.lobby && Net.lobby.connected))); i++) {   // (the room list refreshes every few seconds)
