@@ -7332,6 +7332,32 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
     commits, and they conflict (rank.js, save.js, data.js, ai.js, generals.js, sniper-flamer.js and others). The owner decides
     before any merge. Checklist and rollback: `docs/release-checklist.md`.
 
+- **Release candidate 2.10 (2026-12-20; private, local branch `rc/2.10`, nothing pushed or released):**
+  - **Integration:** checkpoint tag `p2.9-checkpoint` (and a bundle in the session scratch); `origin/claude/cross-platform-game-k2d9lb`
+    (holding `main`'s release 2026.12.18) merged in. Owner's decisions: Sniper General Rank III, one point, $700, **at most 5 alive or
+    queued** (public had no limit); Scout Marksman removed (public); old saves with more keep them all (see "Sniper (Allies)").
+    Conflicts: ai.js (kept the 5th-point purchase), data.js (`max: 5`), rank.js (public Combat Drills list without the Marksman; the
+    node "Sniper Program" with the limit), manual.js (limit text), genicons.js (public), save.js (this branch's revive plus public's
+    `GONE` Marksman-to-Sniper), generals.js and sniper-flamer.js (cap checks kept, an auto-merged hunk that had dropped the cap check
+    restored, public's old-save check taken), portraits/AUDIT.md and STATUS.md (this branch's final roster; the Marksman row says
+    removed). Tag `release-2026.12.18` marks the public release.
+  - **PC HUD:** HUD4 on for every computer (`ui.js` `HUD_DEFAULT = 'r4'`); `?hud=r3`/`?hud=old` or localStorage `rh-hud` for the
+    fallbacks; the HUD default is the emergency switch.
+  - **Tests added:** `sniper-migration.js` (saves of both histories made by their own code, and back: 45 checks), `tunnel-network.js`
+    section 10 (59 checks), `tunnel-online.js` (a real server session, 15), `first-wheel.js` (loading card gone, then the first wheel
+    at once), `release-package.js` (portraits in the desktop copy, first use, missing portraits, HUD fallbacks, service worker).
+  - **Regression review:** every listed suite classified (none a gameplay defect). Headless: research12, research13, manual-override,
+    rebels outdated (Tunnel Network, Sentinel to the Rebels, Stop/Release), contextual-control timing of a random pick, teams a
+    measurement, level-ground long (30 min, PASS). Browser: the online tests predated the server's MCV start and the loading hold
+    (90 s now), the PC HUD (old-HUD layout checks on `?hud=old`); pvp no longer tries the public game server (`?server=off`).
+    pc-buildings "compact" still fails, on `main` too (old panel only). Reports in the session scratch (`p210/reg-*`).
+  - **Marsh HD "drawn water":** not a regression; the result depends on the HUD layout over the sampled cells (`fieldRect` includes
+    the command strip) and Marsh HD's dry ground sits on the 15% bound (dark peat and grass under the fen grade; camera shifts of
+    2-12 px flip it). Marsh files identical in all versions. Test fix proposed (skip cells under the HUD), bound left to the owner.
+  - **Diagnostics:** `src/diag.js` `DiagHudX`, the extended PC HUD benchmark (HUD4 against HUD3, cold and warm loads, scenes of 30 s);
+    `tools/windows-diag/` makes the private Windows package (local PowerShell server, no deployment). docs/diagnostics.md.
+  - **Release:** docs/release-checklist.md (intended version 2026.12.20; client and server matching tested locally).
+
 ## Wide view review (2026-12-17, not released; review open, computers with HD graphics, both modes)
 
 Taylor, 2026-12-17: stop the drawing rounds and review the wide camera in play before anything is released.
