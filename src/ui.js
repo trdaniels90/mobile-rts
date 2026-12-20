@@ -2046,10 +2046,14 @@ function draw() {
   // Esc, a right-click or the lit button again calls a mode off; any other aimed order (attack ground, unload at, attack
   // move, rally, placing, a power) ends it. Both go through setRepair and sellStructure, as the touch panel's buttons.
   const FIX_UI = !isTouch, SELL_WAIT = 2500;
-  const HUD2 = FIX_UI && !/[?&]hud=old\b/.test(location.search);
-  // The PC HUD, round 4 (2026-12-17, private: the diagnostics build, or ?hud=r4): authored materials (hud/<faction>/, baked by
-  // tools/bake-hud.js), illustrated portraits (portraits/), crew rank titles. ?hud=r3 shows round 3 for comparison.
-  const HUD4 = HUD2 && !/[?&]hud=r3\b/.test(location.search) && (!!(window.RH_BUILD && RH_BUILD.diag) || /[?&]hud=r4\b/.test(location.search));   // (the PC HUD, version 2: wide sidebar and the command strip, below; ?hud=old for the HUD as it was)   // (computers: the structure panel, Repair and Sell modes, the tabbed sidebar; on for every computer since 2026.12.04.1)
+  const HUD_PICK = (() => { try { const v = localStorage.getItem('rh-hud'); return v === 'r3' || v === 'r4' || v === 'old' ? v : null; } catch (_) { return null; } })();
+  const HUD2 = FIX_UI && !/[?&]hud=old\b/.test(location.search) && !(HUD_PICK === 'old' && !/[?&]hud=r[34]\b/.test(location.search));
+  // The PC HUD, round 4 (2026-12-17; on for every computer since release candidate 2.10, owner 2026-12-20): authored materials
+  // (hud/<faction>/, baked by tools/bake-hud.js), illustrated portraits (portraits/; a missing one falls back to the production
+  // picture), crew rank titles. Fallbacks: ?hud=r3 (or localStorage 'rh-hud' = 'r3') shows round 3, ?hud=old (or 'old') the HUD as it was.
+  // HUD_DEFAULT is the emergency switch: set it to 'r3' in a hotfix to take every computer back to round 3 without other changes.
+  const HUD_DEFAULT = 'r4';
+  const HUD4 = HUD2 && !/[?&]hud=r3\b/.test(location.search) && (/[?&]hud=r4\b/.test(location.search) || (HUD_PICK || HUD_DEFAULT) === 'r4');   // (the PC HUD, version 2: wide sidebar and the command strip, below; ?hud=old for the HUD as it was)   // (computers: the structure panel, Repair and Sell modes, the tabbed sidebar; on for every computer since 2026.12.04.1)
   let fixMode = null, fixSellAt = 0;
   function endFix() { if (fixMode) setFix(null); }
   function setFix(mode) {

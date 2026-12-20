@@ -19,7 +19,9 @@ const SaveGame = (() => {
     STATIC.set(o, path);
     for (const k in o) index(o[k], path.concat(k));
   })(ROOTS, []);
-  const fromPath = (path) => path.reduce((o, k) => o[k], ROOTS);
+  // Units since taken out of the game, loaded as the one that replaced them (the Scout Marksman went on 2026-12-18).
+  const GONE = { marksman: 'sniper' };
+  const fromPath = (path) => path.reduce((o, k, i) => o[i === 1 && path[0] === 'UNIT_DEFS' && GONE[k] ? GONE[k] : k], ROOTS);
   // Not saved: rebuilt on loading (byId, the canvases, what is drawn) or for this session only.
   const SKIP = new Set(['grid', 'byId', 'ground', 'terrainCanvas', 'tctx', 'decals', 'dctx', 'seen', 'selection', 'place', 'paused', 'inFx', 'shroudDirty']);
   const TYPED = { Uint8Array, Uint16Array, Int32Array, Float32Array, Float64Array, Int16Array, Uint32Array, Int8Array };
@@ -78,6 +80,8 @@ const SaveGame = (() => {
       const o = objs[i];
       if (Array.isArray(n)) for (let j = 0; j < n.length; j++) o[j] = dec(n[j]);
       else for (const k in n) o[k] = dec(n[k]);
+      if (!Array.isArray(o) && GONE[o.type]) o.type = GONE[o.type];
+      else if (Array.isArray(o)) for (let j = 0; j < o.length; j++) if (GONE[o[j]]) o[j] = GONE[o[j]];
     });
     return objs[0];
   }

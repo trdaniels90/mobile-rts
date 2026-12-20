@@ -135,7 +135,8 @@ const UNIT_DEFS = {
   },
   // Sniper (Allies, after the General Rank choice `sniper`, rank 3; until 2026-12-18 the Tech Center research "Sniper program"): a long scoped rifle that kills most soldiers with one shot from
   // further than anything else on foot can reach, but slowly and one at a time, and does next to nothing to vehicles or
-  // buildings. `max`: no more than this many alive at once per side (world.js unitCap; queued ones count).
+  // buildings. `max`: no more than this many alive at once per side (world.js unitMax; queued ones count). An old save (2026.12.18 had
+  // no limit) with more keeps them all; startProduction answers 'limit' until alive and queued fall below 5.
   sniper: {
     name: 'Sniper', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['allies'], gen: 'sniper', max: 5,
     cost: 700, hp: 60, armor: 'inf', speed: 30, sight: 9, r: 5,
@@ -247,12 +248,6 @@ const UNIT_DEFS = {
   // round it drives `mul` times as fast (world.js moveUnit), so it can fire and get out before the reply lands. Its own model: a
   // flatbed truck with the tube in a sandbagged bed (models.js).
   // General Rank specialists (rank.js GEN_TREE `unit`): trained only once the side has spent a point on them.
-  // Scout Marksman (Allies, rank 3): a scoped rifle that sees far, between the Rifle Infantry and the Sniper (no Tech Center).
-  marksman: {
-    name: 'Scout Marksman', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['allies'], gen: 'marksman', look: 'marksman',
-    cost: 450, hp: 50, armor: 'inf', speed: 32, sight: 8, r: 5,
-    weapon: { dmg: 70, rof: 2.4, range: 190, wh: 'SN', proj: 'bullet', sound: 'sniper' },
-  },
   // Salvager (Rebels, rank 3, Vehicle Seizure): a pistol and a toolbag; claims neutral abandoned vehicles (rank.js commandSeize).
   salvager: {
     name: 'Salvager', cls: 'inf', cat: 'infantry', producer: 'barracks', factions: ['rebels'], gen: 'seize', look: 'salvager', seize: 3,

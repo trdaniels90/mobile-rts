@@ -150,8 +150,7 @@ function genIconPaint(g, id, acc) {
       plane(34, 34, 0.95, -Math.PI * 0.25 + Math.PI / 2 + Math.PI, 'jet');
       break;
     }
-    case 'sniper':
-    case 'marksman': {   // a scope's sight on a target
+    case 'sniper': {     // a scope's sight on a target
       circle(48, 48, 30); fillInk(metal(18, 78, '#1d2224', '#0a0c0d'), 3);
       ring(48, 48, 30, '#c9ccc2');
       g.beginPath(); g.moveTo(18, 48); g.lineTo(40, 48); g.moveTo(56, 48); g.lineTo(78, 48); g.moveTo(48, 18); g.lineTo(48, 40); g.moveTo(48, 56); g.lineTo(48, 78);

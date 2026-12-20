@@ -46,7 +46,7 @@ console.log('1 Tech Center unlocks');
   ok(['arty', 'flamer', 'mammoth', 'spec', 'tdest'].every((k) => r.techUnits.includes(k)), 'Artillery, Flame Infantry, Mammoth, Spetsnaz, Tank Destroyer still need it');
   ok(JSON.stringify(r.arty) === JSON.stringify(['dome', 'tech']), 'Artillery: Radar Dome and Tech Center, as before');
   ok(JSON.stringify(r.techUnits) === JSON.stringify(['arty', 'flamer', 'heli', 'mammoth', 'rbat', 'spec', 'tdest']), 'Tech Center unit unlocks as at e45f355 (arty, flamer, heli, mammoth, spec, tdest) plus the Rocket Battery (General Rank)');
-  ok(run(`Object.keys(BUILD_DEFS).filter((k) => JSON.stringify(BUILD_DEFS[k].req || '').includes('tech')).sort().join() === 'sigbureau,supplypad' && UNIT_DEFS.sniper.gen === 'sniper' && !UPGRADES.sniper && UNIT_DEFS.ttank.upgrade === 'teslatank' && UNIT_DEFS.comanche.upgrade === 'comanche'`), 'structure unlocks unchanged (only the round 17 income structures, Signals Bureau and Supply Drop Pad, need a Tech Center); Tesla Tank and Comanche still unlocked by their research; the Sniper by General Rank (2026-12-18)');
+  ok(run(`Object.keys(BUILD_DEFS).filter((k) => JSON.stringify(BUILD_DEFS[k].req || '').includes('tech')).sort().join() === 'sigbureau,supplypad' && UNIT_DEFS.sniper.gen === 'sniper' && UNIT_DEFS.sniper.max === 5 && UNIT_DEFS.sniper.cost === 700 && !UNIT_DEFS.marksman && !UPGRADES.sniper && UNIT_DEFS.ttank.upgrade === 'teslatank' && UNIT_DEFS.comanche.upgrade === 'comanche'`), 'structure unlocks unchanged (only the round 17 income structures, Signals Bureau and Supply Drop Pad, need a Tech Center); Tesla Tank and Comanche still unlocked by their research; the Sniper by General Rank (2026-12-18)');
   ok(r.upAt.comanche[0] === 'helipad' && r.upAt.teslatank[0] === 'factory' && r.upAt.para2[0] === 'airfield' && ['comanche', 'teslatank', 'para2'].every((k) => r.upAt[k][1] === 'tech'),
     'the Tech Center\'s upgrades are at their own buildings and still need a Tech Center');
   console.log('    research: ' + Object.entries(r.upAt).map(([k, v]) => `${k} @${v[0]}${v[1] ? ' +' + v[1] : ''} $${v[2]}/${v[3]}s`).join('; '));
@@ -82,6 +82,9 @@ console.log('2 Research');
   ok(run(`hasUpgrade(A, 'optics') && hasUpgrade(A, 'hulls')`), 'completed research kept when the Tech Center falls (RESEARCH_KEEP)');
   run(`var st = SaveGame.freeze(G); SaveGame.adopt(st, MAP); A = G.teams[0]; 0`);
   ok(run(`hasUpgrade(A, 'optics') && labAt(A, 'helipad') && labAt(A, 'helipad').id === 'comanche'`), 'save and load: research done and under way kept');
+  // A save from before 2026-12-18, when the Sniper was research: finished, the side keeps it (General Rank 3 choice, free); under way, refunded.
+  run(`A.upgrades.sniper = true; var b2 = buildingsOf(0).find((b) => b.type === 'barracks'); A.labs[b2.id] = { id: 'sniper', at: 'barracks', progress: 0.5, spent: 750 }; var c7 = A.credits; st = SaveGame.freeze(G); SaveGame.adopt(st, MAP); A = G.teams[0]; 0`);
+  ok(run(`!A.upgrades.sniper && genHas(A, 'sniper') && available(A, 'sniper') && !Object.values(A.labs).some((r) => r && r.id === 'sniper') && Math.abs(A.credits - c7 - 750) < 1`), 'an old save with the Sniper program: kept as the General Rank choice; one under way refunded');
   run(`A.labs = undefined; A.research = { id: 'hulls', progress: 0.5, spent: 400 }; 0`);
   ok(run(`labAt(A, 'factory') && labAt(A, 'factory').id === 'hulls' && !A.research`), 'an old save\'s single research moves to its building');
   run(`var fac2 = buildingsOf(0).find((b) => b.type === 'factory'); A.labs = { factory: { id: 'hulls', progress: 0.4, spent: 320 } }; 0`);

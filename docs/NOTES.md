@@ -1825,11 +1825,17 @@ frame-time maths everywhere, so it is not deterministic.
 
 ## Sniper (Allies) and Flamethrower (Soviets) (after 2026.11.23, not released, owner's picks for both modes; the server must match)
 
+- **Release candidate 2.10 (owner, 2026-12-20, both modes; the server must match): the Sniper keeps the limit of 5.** Public release
+  2026.12.18 (`main`) had made it a General Rank 3 choice with no limit and removed the Scout Marksman; the owner's decisions for the
+  release candidate: General Rank III, one point, $700, at most 5 alive or queued, the Marksman stays removed. An old save with more
+  than 5 (from 2026.12.18, or a Marksman loaded as a Sniper) keeps every one of them; `startProduction` answers `'limit'` until alive
+  and queued together fall below 5 (`tools/sim/sniper-migration.js`). The computer buys it with its 5th point (after Composite Armor).
 - **Sniper** (`sniper` in UNIT_DEFS, Allies, Barracks, $700, 60 health, speed 30, sight 9). **Since 2026-12-18 (owner,
   Phase 2.6, both modes; the server must match): a General Rank choice**, `gen: 'sniper'` (rank.js GEN_TREE.allies `sniper`, rank 3,
-  1 point, in place of the Scout Marksman, which left the Allied tree; its unit stays defined), unlocked by the existing `unit` node
-  mechanism (world.js `available`: `d.gen`). The Tech Center research "Sniper program" ($1500, 60 s at the Barracks, `req: tech`) is
-  gone; a save that had it gets the choice free, research under way is refunded (save.js revive). Owner: at most 5 on the map at a time: `max: 5` on the def, `unitCount` (world.js) counts alive ones,
+  1 point, "Sniper Program", in place of the Scout Marksman, which was removed in 2026.12.18: save.js `GONE` loads a saved Marksman as
+  a Sniper), unlocked by the existing `unit` node mechanism (world.js `available`: `d.gen`). The Tech Center research "Sniper program"
+  ($1500, 60 s at the Barracks, `req: tech`) is gone; a save that had it gets the choice free, research under way is refunded (save.js
+  revive). Owner: at most 5 on the map at a time: `max: 5` on the def, `unitCount` (world.js) counts alive ones,
   those aboard a transport and those queued; `startProduction` answers `'limit'` (ui.js: "No more than 5 Snipers at a time"). Weapon:
   one round of 125 `SN` (new warhead: infantry 1, light 0.1, heavy 0.03, buildings 0.03, no aircraft) every 3 s, range 230 (past the MG
   Team's 150 and the Rocket Soldier's 180), sound `sniper` (audio.js COMBO: the rifle pitched down over a light cannon thump; synthesised
@@ -5221,8 +5227,7 @@ keeps completed research when its buildings fall (replaces the owner's 2026-11-1
     the units back out of the entrance), Convoy Screen (Rebels, 120 s: up to 4 own units within 100 px hidden 5 s via `camoHidden`
     `screenT`, broken by firing).
   - Training choices start new units of their type at veterancy rank 1 (`genNewUnit`): Light Armor Training (Light Tank), Assault Training
-    (Rifle Infantry), Siege Training (V2, still needs the Radar Dome), Skirmisher Training. Units: Scout Marksman (Allies, Barracks, $450),
-    Rocket Battery (Soviets, War Factory + Radar Dome + Tech Center, $1000, `rbatModel`), Salvager (Rebels, Barracks, $300, `commandSeize`).
+    (Rifle Infantry), Siege Training (V2, still needs the Radar Dome), Skirmisher Training. Units: Rocket Battery (Soviets, War Factory + Radar Dome + Tech Center, $1000, `rbatModel`), Salvager (Rebels, Barracks, $300, `commandSeize`).
   - Salvage Bounty: 5/8/12% of what the side destroys (not power kills), at most $250 in any 60 s; `sg` gross and `sp` paid recorded.
   - Vehicle Seizure PROTOTYPE, a TEST SCENARIO only (round 3): `GEN_SCENARIO.wrecks` (rank.js; a test sets it before `newWorld`, a browser
     with `?scenario=wrecks`), kept in `G.scenario` and saved (older saves: on if they have wrecks). Without it a battle has no wrecks and
@@ -5365,7 +5370,7 @@ keeps completed research when its buildings fall (replaces the owner's 2026-11-1
   PC and emulated iPhone, each faction), `tools/sim/server-rebels.js <repo> generals` (online, Rebels as guest and host),
   `tools/sim/generals-timing.js` (computer v computer timings). Updated for General Rank: `cas.js` (Soviets by default), `cas-careful.js`,
   `pc-powers.js` (buy the Allied powers first), `comanche.js` (research at the Helicopter Base, held without a Tech Center).
-- **Release checklist (not done):** rebake sprites (the Rocket Battery, Marksman and Salvager are drawn live), owner sign-off on every value
+- **Release checklist (not done):** rebake sprites (the Rocket Battery and Salvager are drawn live), owner sign-off on every value
   above, the legacy power changes and RESEARCH_KEEP; the server must match the phones (a new version).
 
 ## Copper Bluffs in the private build (2026-12-09, PRIVATE: local branch `rebels-art`, release hold; skirmish and the private 1 v 1)
@@ -6216,7 +6221,8 @@ evaluated; AI use. The building keeps its id `route` (saves, replays, AI, art), 
 
 ## General Rank overhaul (2026-12-12, both modes; Rebel expansion)
 
-- Choices at every rank 1 to 5, 13 a side (the Rebels 13 plus Vehicle Seizure in the wrecks test); still 7 points a battle (ranks 2-4 one
+- Choices at every rank 1 to 5, 13 a side (the Allies' rank-3 Scout Marksman became the Sniper on 2026-12-18: see the Sniper
+  section; the Rebels 13 plus Vehicle Seizure in the wrecks test); still 7 points a battle (ranks 2-4 one
   each, rank 5 three), so a general takes about half. Rebels: no power, aircraft or navy powers (ambush, salvage, mass infantry, mobility,
   reinforcements, improvised siege).
 - New node kinds: `fx` + `units` (doctrines, read by world.js researchFx through rank.js genFx: hp, sight, train, dmg, selfheal; hp applies
