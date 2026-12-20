@@ -4,7 +4,8 @@
 // network, Evacuate All, an obstructed exit, the gun and an old save; this script covers the rest of the audit list: entry and exit of a
 // mixed squad, the trip and the exit spacing, reloads and the power's charge, two networks (enemy and allied Rebels), destroyed entrances
 // and destinations, units underground when tunnels fall, invalid destinations (direct and as an online order), ownership (a captured
-// tunnel), save and load mid-trip against a run without one, and determinism (the same battle twice, hashed). Ends PASS or FAIL.
+// tunnel), save and load mid-trip against a run without one, determinism (the same battle twice, hashed), and entry from beyond reach past
+// walls (the round 10 rule; from the retired route-obstacle.js). Ends PASS or FAIL.
 const vm = require('vm');
 const root = require('path').resolve(process.argv[2] || '.');
 const headless = require(root + '/server/headless.js');
@@ -184,6 +185,51 @@ function hashRun() {
     var P0 = NetCore.peer(0, true), P1 = NetCore.peer(1, true), s0 = null, s1 = null; NetCore.hosting = true; NetCore.snapshots([P0, P1], (p, s) => { if (p === P0) s0 = s; else s1 = s; }); NetCore.hosting = false; 0`);
   check(run(`!!(s0 && s0.rt && s0.rt.net.length === 2) && !(s1 && s1.rt)`), 'online: the owner\'s snapshot carries its network (2 underground); the opponent\'s carries none');
   check(run(`typeof updateRoutes === 'function' && /G\\.remote/.test(String(update))`), 'only the simulating side (host or game server) runs the network; a guest shows the host\'s view');
+}
+
+// 9. Entry from beyond normal reach (the round 10 rule, kept by the network: world.js updateRouteEnter, routeLineClear): a unit that has
+// settled, or is wedged (ROUTE.stuck), within 1.5 cells of a tunnel's reach goes in only with a clear line to it. Ported from the retired
+// route-obstacle.js (it tested the old linked pair): a lone Militia 2-3.4 cells from the tunnel's edge, walls on its line (it can walk
+// round), walled in all round (it never can), and wedged with a clear line (the stuck rule lets it in at once).
+{
+  console.log('\n== 9. Entry from beyond reach: walls and wedged units ==');
+  for (const kind of ['behind', 'enclosed', 'wedged']) {
+    const { run } = world(9);
+    const s = run(`(() => { var H = tun(R, 18, 6); globalThis.H = H; const reach = CELL * (Math.max(H.w, H.h) / 2 + 1.2), WALL = WALLS.concrete.id;
+      for (let a = 0; a < 32; a++) for (const f of [0.5, 0.9, 1.2]) {
+        const ang = a * Math.PI / 16, c = cellOfPos(H.x + Math.cos(ang) * (reach + f * CELL), H.y + Math.sin(ang) * (reach + f * CELL));
+        if (c < 0 || !freeCell(c)) continue;
+        const p = cellCenter(c), dd = Math.hypot(p.x - H.x, p.y - H.y);
+        if (dd <= reach + 0.2 * CELL || dd >= reach + 1.4 * CELL) continue;
+        const x0 = H.cx * CELL + 1, y0 = H.cy * CELL + 1, ex = Math.min(Math.max(p.x, x0), x0 + H.w * CELL - 2), ey = Math.min(Math.max(p.y, y0), y0 + H.h * CELL - 2);
+        const line = []; let bad = false;
+        for (const [tx, ty] of [[H.x, H.y], [ex, ey]]) { const n = Math.ceil(Math.hypot(tx - p.x, ty - p.y) / (CELL / 4));
+          for (let i = 1; i < n; i++) { const k = cellOfPos(p.x + (tx - p.x) * i / n, p.y + (ty - p.y) * i / n); if (G.bld[k] === H.id) break; if (k === c) continue;
+            if (!freeCell(k)) { bad = true; break; } if (!line.includes(k)) line.push(k); } }
+        if (bad || ('${kind}' === 'wedged' ? false : !line.length)) continue;
+        const walls = '${kind}' === 'wedged' ? [] : line.slice();
+        if ('${kind}' === 'enclosed') { const x = c % MAP, y = (c / MAP) | 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const k = idx(x + dx, y + dy); if (k !== c && G.bld[k] !== H.id && !walls.includes(k)) walls.push(k); } }
+        for (const k of walls) if (!G.bld[k] && !G.block[k]) setWall(k, WALL, R.id, 300);
+        const out = nearestFreeCell(cellOfPos(H.x, H.y + (Math.max(H.h, H.w) / 2 + 1) * CELL), 6), canGo = connected(c, out);
+        if ('${kind}' === 'behind' && !canGo) { for (const k of walls) setWall(k, 0, 0, 0); continue; }
+        if ('${kind}' === 'enclosed' && canGo) { for (const k of walls) setWall(k, 0, 0, 0); continue; }
+        const u = addUnit('militia', R, p.x, p.y); setGuard(u, u.x, u.y);
+        globalThis.T = u; globalThis.ent = null; const t0 = G.t;
+        const re0 = routeEnter; routeEnter = function (team, w, P) { const lc = routeLineClear(w, P), d = Math.hypot(P.x - w.x, P.y - w.y); const r = re0.apply(this, arguments);
+          if (r !== false && w === T && !ent) ent = { t: +(G.t - t0).toFixed(1), d: +(d / CELL).toFixed(2), clear: lc, inReach: d < reach }; return r; };
+        commandRoute([u], H); return { d: +(dd / CELL).toFixed(2), reach: +(reach / CELL).toFixed(2), walls: walls.length };
+      }
+      return null; })()`);
+    if (!s) { check(false, `${kind}: no spot found beside the tunnel`); continue; }
+    const r = run(`(() => { const pin = ${kind === 'enclosed' ? 0 : 2}; let k = 0;
+      for (let i = 0; i < ${kind === 'enclosed' ? 30 : 20} * 30; i++) { if (k++ < pin * 30 && T.alive && T.order.type === 'route') T.stuckN = Math.max(T.stuckN || 0, 1); update(1 / 30); }
+      return { ent, wentIn: !!ent || !T.alive }; })()`);
+    const e = r.ent, how = e ? `went in after ${e.t} s, ${e.d} cells off, line ${e.clear ? 'clear' : 'blocked'}${e.inReach ? ', within normal reach' : ''}` : 'never went in';
+    const where = `(start ${s.d} cells from the centre, reach ${s.reach}, ${s.walls} wall pieces; ${how})`;
+    if (kind === 'behind') check(!!e && (e.clear || e.inReach), `behind a wall it can walk round: not let in through the wall ${where}`);
+    if (kind === 'enclosed') check(!r.wentIn, `walled in all round: never goes in, 30 s ${where}`);
+    if (kind === 'wedged') check(!!e && e.clear && !e.inReach && e.t <= 1.5, `wedged with a clear line, beyond normal reach: the stuck rule lets it in at once ${where}`);
+  }
 }
 
 console.log(`\n${passes} passed, ${fails} failed`);
