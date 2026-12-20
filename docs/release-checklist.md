@@ -54,7 +54,8 @@ only a missing manifest or folder falls back to the production pictures. Every r
       tools/sim/suites/phase211.txt --var W=<old checkouts> --var C=<candidate tree> --var P=<release scratch> --var V=<kept
       2026.12.18 build> --var O=<dir>` (about 2 h 45 min). It keeps every log, numbers reruns and writes `summary.json` and
       `summary.md`. Known failures at 2026.12.20 (Phase 2.11 report): `no-public-selftest` (fails by design: it proves the guard),
-      `server` "a dropped phone" (the deterministic `server-drop.js`, 20 of 20, is the evidence), `pc-buildings` "[old HUD] compact"
+      `server` "a dropped phone" (the deterministic `server-drop.js`, 20 of 20, is the evidence; from Phase 2.12 the check is made
+      from the event trace and is expected to pass: docs/NOTES.md "Immediate reconnection on the game server"), `pc-buildings` "[old HUD] compact"
       (owner's call), `pc-sidebar` 1080p 150% rows (owner's call). Anything else failing stops the release.
 - [x] `RELEASES` entry 2026.12.20 (commit `2956091e`); changelog for testers from it. If the release day is not 2026-12-20, or a
       newer version went out, change the version and date first and rerun the version checks.

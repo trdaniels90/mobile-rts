@@ -29,12 +29,12 @@ const NT = require('./net-trace.js');
 // the server's G.hold, then asks the other page Net.waiting, then waits 20 ms; every read is timed, to set against the trace.
 // Writes one JSON-lines trace per trial (--out dir) and a table; ends PASS or FAIL.
 // node tools/sim/server-reconnect.js <repo> [--trials N per scenario] [--modes close,silent,srvclose] [--per 8] [--out dir]
-//   [--no-poll] [--cut-prod: with the move during the cut, a second soldier ordered too (production is shown at once on the copy)]   (TEST_PORT, default 18601)
+//   [--no-poll] [--from n: start at trial n of the plan (to finish a run a loaded machine stopped)] [--setup-tries 6] [--cut-prod: with the move during the cut, a second soldier ordered too (production is shown at once on the copy)]   (TEST_PORT, default 18601)
 (async () => {
   const argv = process.argv.slice(2), root = argv[0];
   const arg = (k, d) => { const i = argv.indexOf(k); return i > 0 ? argv[i + 1] : d; };
   const TRIALS = +arg('--trials', 2), MODES = arg('--modes', 'close,silent,srvclose').split(','), PER = +arg('--per', 8);
-  const OUT = arg('--out', null), POLL = !argv.includes('--no-poll'), CUTPROD = argv.includes('--cut-prod');
+  const OUT = arg('--out', null), POLL = !argv.includes('--no-poll'), CUTPROD = argv.includes('--cut-prod'), FROM = +arg('--from', 1), SETUP_TRIES = +arg('--setup-tries', 6);
   if (OUT) fs.mkdirSync(OUT, { recursive: true });
   const PORT = process.env.TEST_PORT || '18601';
   process.env.PORT = PORT; process.env.WAIT_LIMIT = '120';
@@ -76,7 +76,7 @@ const NT = require('./net-trace.js');
     await A.click('[data-on=start]', { timeout: 90000 });
     for (const P of [A, B]) await P.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0 && !Net.waiting, null, { timeout: 120000 });
     for (const P of [A, B]) await P.evaluate(() => { const m = G.entities.find((e) => e.alive && e.team === G.me && e.type === 'mcv'); if (m) deployFob(m); });
-    for (const P of [A, B]) await P.waitForFunction(() => G.entities.some((e) => e.alive && e.team === G.me && e.type === 'cy'), null, { timeout: 30000 });
+    for (const P of [A, B]) await P.waitForFunction(() => G.entities.some((e) => e.alive && e.team === G.me && e.type === 'cy'), null, { timeout: 90000 });
     const T = NT.traceRoom(R);
     for (const P of [A, B]) { await NT.pageBattle(P); P.side = await P.evaluate(() => G.me); }
     // The scene, on the server: a finished Barracks beside each yard, and credits.
@@ -130,6 +130,9 @@ const NT = require('./net-trace.js');
       await D.evaluate(([id, x, y]) => commandMove([G.byId.get(id)], x, y), [mover.id, mx, my]);
       for (let k = 0; k < 200 && !T.cmds.slice(c0).some((c) => is(c, mx, my)); k++) await sleep(10);
       const qPre = (R.G.teams[sd].queues.infantry || []).find((x) => x.type === inf);
+      // (where the game sent the unit: commandMove gives each unit a spot of world.js formationSpots, and the unit stops in the nearest free place)
+      const ord = (() => { const u = R.G.byId.get(mover.id); return u && u.order && u.order.type === 'move' ? { x: u.order.x, y: u.order.y } : { x: mx, y: my }; })();
+      r.m.moveTo = [Math.round(ord.x), Math.round(ord.y)];
       const pre = T.state();
       check(qPre && qPre.progress > 0 && qPre.progress < 1 && T.cmds.slice(c0).filter((c) => is(c, mx, my)).length === 1,
         `before the drop: ${inf} in production on the server (${qPre ? Math.round(qPre.progress * 100) : '-'}%), the move carried out once`);
@@ -181,7 +184,7 @@ const NT = require('./net-trace.js');
       // The soldier finishes; the move arrives.
       for (let k = 0; k < 300 && (R.G.teams[sd].queues.infantry || []).length; k++) await sleep(100);
       const mu = () => R.G.byId.get(mover.id);
-      for (let k = 0; k < 100 && mu() && Math.hypot(mu().x - mx, mu().y - my) > 40 && mu().order && mu().order.type === 'move'; k++) await sleep(100);
+      for (let k = 0; k < 150 && mu() && Math.hypot(mu().x - ord.x, mu().y - ord.y) > 40 && mu().order && mu().order.type === 'move'; k++) await sleep(100);
       await sleep(1500);
       const kNow = await NT.pageState(K), dNow = await NT.pageState(D);
       const hist = T.hist.slice(); T.histOn(false);
@@ -262,7 +265,7 @@ const NT = require('./net-trace.js');
       check(Math.abs(post.sides[sd].wealth - (pre.sides[sd].wealth - cost * (1 + extra))) < 0.01 && Math.abs(post.sides[sk].wealth - pre.sides[sk].wealth) < 0.01,
         `credits: the dropping side paid it once (credits plus spent ${pre.sides[sd].wealth} -> ${post.sides[sd].wealth}, cost ${cost}); the other side unchanged (${pre.sides[sk].wealth} -> ${post.sides[sk].wealth})`);
       const moves = cmdsT.filter((c) => is(c, mx, my)), prods = cmdsT.filter((c) => c.f === 'startProduction' && c.side === sd);
-      check(moves.length === 1 && prods.length === 1 + extra && mu() && Math.hypot(mu().x - mx, mu().y - my) < 80, `commands before the drop carried out exactly once: the move ${moves.length}, the production order ${prods.length}; the unit got there (within two cells, it stops on the nearest free one: ${mu() ? Math.round(Math.hypot(mu().x - mx, mu().y - my)) : '-'} px)`);
+      check(moves.length === 1 && prods.length === 1 + extra && mu() && (Math.hypot(mu().x - ord.x, mu().y - ord.y) < 40 || (!(mu().order && mu().order.type === 'move') && Math.hypot(mu().x - ord.x, mu().y - ord.y) < 100)), `commands before the drop carried out exactly once: the move ${moves.length}, the production order ${prods.length}; the unit went there and stopped (order now ${mu() && mu().order ? mu().order.type : '-'}; ${mu() ? Math.round(Math.hypot(mu().x - ord.x, mu().y - ord.y)) : '-'} px from it; ${Math.round(Math.hypot(ord.x - mx, ord.y - my))} px from the point ordered)`);
       const cutExec = cmdsT.filter((c) => is(c, cx, cy)).length;
       if (sc.mode === 'srvclose') check(cutExec <= 1 && cutExec === r.m.cutRecvAccepted && sentCut.length <= 1, `the order given as the server closed: sent ${sentCut.length}, received ${recvCut.length}, carried out ${cutExec} (at most once, never sent again)`);
       else if (sc.mode === 'close') check(cutExec === 0 && sentCut.length === 0, `the order given while disconnected: not sent (net.js send drops it), never carried out (${cutExec}), not sent after the return`);
@@ -303,12 +306,12 @@ const NT = require('./net-trace.js');
   }
 
   let S = null, bi = 0, inBattle = 0, fails = 0;
-  for (let n = 1; n <= plan.length; n++) {
+  for (let n = FROM; n <= plan.length; n++) {
     if (!S || inBattle >= PER) {
       if (S) await endBattle(S);
       bi++; inBattle = 0;
       console.log(`--- battle ${bi}`);
-      try { S = await battle(bi); fails = 0; } catch (e) { console.log('battle setup failed: ' + (e && e.message).split('\n')[0]); S = null; n--; if (++fails >= 3) { console.log('three battle setups failed in a row: stopping'); break; } continue; }
+      try { S = await battle(bi); fails = 0; } catch (e) { console.log('battle setup failed: ' + (e && e.message).split('\n')[0]); S = null; n--; if (++fails >= SETUP_TRIES) { console.log(SETUP_TRIES + ' battle setups failed in a row: stopping'); break; } await sleep(30000 * fails); continue; }   // (a loaded machine: wait, try again)
     }
     inBattle++;
     console.log(`--- trial ${n} of ${plan.length}: ${plan[n - 1].mode}, page ${plan[n - 1].drop} drops`);
@@ -337,8 +340,8 @@ const NT = require('./net-trace.js');
   for (const k in sum) { const s = sum[k]; console.log(`| ${k} | ${s.n} | ${s.pass} | ${s.held.length ? Math.min(...s.held).toFixed(0) + '-' + Math.max(...s.held).toFixed(0) : '-'} | ${s.zero} | ${s.one} | ${s.polled ? s.saw + ' of ' + s.polled : '-'} | ${s.polled ? s.sawW + ' of ' + s.polled : '-'} |${s.take ? ' (' + s.take + ' rejoined before the server noticed)' : ''}`); }
   if (OUT) fs.writeFileSync(path.join(OUT, 'summary.json'), JSON.stringify({ results: results.map((r) => ({ n: r.n, mode: r.mode, drop: r.drop, battle: r.battle, ok: r.ok, bad: r.bad, notes: r.notes, m: r.m, file: r.file })), scenarios: sum }, null, 1));
   const pass = results.filter((r) => r.ok).length;
-  console.log(`${pass} passed, ${results.length - pass} failed (of ${plan.length} planned)`);
-  const ok = pass === plan.length && results.length === plan.length;
+  console.log(`${pass} passed, ${results.length - pass} failed (of ${plan.length - FROM + 1} planned${FROM > 1 ? ', trials ' + FROM + '-' + plan.length + ' of the plan' : ''})`);
+  const ok = pass === plan.length - FROM + 1 && results.length === plan.length - FROM + 1;
   console.log(ok ? 'PASS' : 'FAIL');
   process.exit(ok ? 0 : 1);
 })().catch((e) => { console.log('ERROR', e && e.stack); console.log('FAIL'); process.exit(1); });
