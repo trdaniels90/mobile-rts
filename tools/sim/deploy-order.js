@@ -60,11 +60,16 @@ const TXT = () => { const r = document.querySelector('.on-error, .on-code') ? do
     await B.ctx.close();
     // an old host and a candidate-version joiner (phone to phone: the versions are compared when they meet)
     const WC = await web('cand', CAND, 3); const C = await page(WC, SA.url, 'cand-C');
-    const A2 = await page(W, SA.url, k + '-A2'); const th2 = await hostPage(A2); await online(C); await joinCode(C, th2.lobbyCode);
+    const A2 = await page(W, SA.url, k + '-A2'); const th2 = await hostPage(A2); const tc0 = await online(C);
+    // (the candidate's server works for C, so its page has no code box: it cannot type the old host's code at all)
+    show(`${V.cand} Play online page (its server works) while a ${V[k]} friend hosts code ${th2.lobbyCode}`, tc0);
+    ok(!tc0.form, `${V.cand} player whose server works has no phone-to-phone code box, so cannot join a ${V[k]} friend's code from the page`);
+    // the same join through Net.join (what the code box would do), to read what the phones say to each other
+    await C.evaluate((c) => Net.join(c), th2.lobbyCode);
     await settle(C, () => Net.lobby && (Net.lobby.failed || Net.lobby.connected), 40000);
     const tc = await C.evaluate(TXT), tc2 = await C.evaluate(() => ({ failed: Net.lobby && Net.lobby.failed })), ta2 = await A2.evaluate(TXT);
-    show(`${V.cand} joiner of the ${V[k]} host's code`, Object.assign(tc, tc2)); show(`${V[k]} host meanwhile`, ta2);
-    ok(/different version/.test(tc2.failed || ''), `${V.cand} joiner of a ${V[k]} phone-to-phone host: refused ("${tc2.failed}")`);
+    show(`${V.cand} Net.join of the ${V[k]} host's code`, Object.assign(tc, tc2)); show(`${V[k]} host meanwhile`, ta2);
+    ok(/different version/.test(tc2.failed || ''), `${V.cand} joining a ${V[k]} phone-to-phone host (Net.join): refused ("${tc2.failed}")`);
     for (const P of [A, A2, C]) await P.ctx.close();
   }
   // ---------------------------------------------------------------------------------------------------------------------------
