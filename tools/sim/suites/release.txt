@@ -30,4 +30,6 @@ production         | 1500 | node tools/sim/production.js $R
 pc-buildings       | 1500 | node tools/sim/pc-buildings.js $R
 pc-sidebar         | 1500 | node tools/sim/pc-sidebar.js $R
 rebels             | 2400 | node tools/sim/rebels.js $R
-terrain-bakes      | 4200 | node tools/sim/terrain-bakes.js $R
+terrain-bakes      | 6000 | node tools/sim/terrain-bakes.js $R
+# (terrain-bakes: Phase 2.12 added a water view per map, the shoreline check and the Heron Fen fallback pass: an estimated 55 min on an
+# idle machine, 2.5 h with the machine loaded ten times over its cores (Phase 2.12 final run in three parts); --timeout-scale then)
