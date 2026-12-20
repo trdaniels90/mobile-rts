@@ -1,0 +1,4 @@
+# Phase 2.11 additions (not in the 29-suite release list). Same format as release.txt.
+# no-public-selftest MUST fail (exit 1): it is the deliberate offender that proves the safeguard stops a run.
+no-public-selftest | 300  | node tools/sim/no-public-selftest.js $R
+server-drop        | 3600 | node tools/sim/server-drop.js $R --repeat 20
