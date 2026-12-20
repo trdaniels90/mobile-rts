@@ -51,7 +51,7 @@ const T = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'applicatio
     await p.goto(url); await p.waitForFunction(() => window.__ps && __ps.startGame, null, { timeout: 60000 });
     return { p, ctx };
   };
-  const state = (p) => p.evaluate(() => { const sb = document.getElementById('sidebar'); return { hk: +getComputedStyle(document.documentElement).getPropertyValue('--hk') || 1, sbw: sb ? Math.round(sb.getBoundingClientRect().width) : 0, w: innerWidth, label: (document.getElementById('hudScaleBtn') || {}).textContent || '' }; });
+  const state = (p) => p.evaluate(() => { const sb = document.getElementById('sidebar'); return { hk: +getComputedStyle(document.documentElement).getPropertyValue('--hk') || 1, sbw: sb ? Math.round(sb.getBoundingClientRect().width) : 0, w: innerWidth, h: innerHeight, label: (document.getElementById('hudScaleBtn') || {}).textContent || '' }; });
   const battle = async (p, fac) => { await p.evaluate((fac) => { __ps.startGame(7, [{ faction: fac, ally: 0, ai: false }, { faction: fac === 'soviets' ? 'allies' : 'soviets', ally: 1, ai: true, diff: 'easy' }]); document.getElementById('menu').hidden = true; const s = document.getElementById('splash'); if (s) s.remove(); }, fac);
     await p.waitForFunction(() => { const d = document.getElementById('deploying'); return !d || d.hidden; }, null, { timeout: 120000 }); await p.evaluate(new Function('fac', setupSrc + '; return setup({ fac });'), fac); await p.waitForTimeout(1500); };
 
@@ -77,7 +77,11 @@ const T = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'applicatio
   // 3. Interface scale
   console.log('\n== 3. Interface scale ==');
   {
-    const { p, ctx } = await page({ scale: '150' });
+    // (Phase 2.12: on a 1080p or 1440p window the factor now also stops where three complete rows of cards would no longer fit,
+    // ui.js SB_TALL, 1.2 there; so the reload check is made on a 4K window, where 150% and 125% are both had in full, and the
+    // resize sequence is checked against the two limits: expK mirrors ui.js hudScaleK.)
+    const expK = (k, w, h) => { const sbw = Math.min(420, Math.max(262, 0.28 * h)), hu = Math.min(1.4, Math.max(0.86, 0.000926 * h)), rel = Math.max(sbw / (0.28 * h), hu / (0.000926 * h)); return Math.max(1, Math.min(k, 0.22 * w / sbw, rel <= 1.2 ? 1.2 / rel : Infinity)); };
+    const { p, ctx } = await page({ scale: '150', w: 3840, h: 2160 });
     const s1 = await state(p);
     await p.evaluate(() => { localStorage.setItem('rh-hud-scale', '125'); }); await p.reload(); await p.waitForFunction(() => window.__ps && __ps.startGame, null, { timeout: 60000 });
     const s2 = await state(p);
@@ -85,7 +89,7 @@ const T = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'applicatio
     await battle(p, 'allies');
     const seq = [];
     for (const [w, h] of [[1920, 1080], [2560, 1440], [1280, 720], [3840, 2160], [1920, 1080]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(700); seq.push(Object.assign({ at: w + 'x' + h }, await state(p))); }
-    check(seq.every((s) => s.sbw <= Math.ceil(0.22 * s.w) + 1 || s.hk <= 1) && seq[0].hk === seq[4].hk && seq[1].hk === 1.25 && seq[2].hk < 1.25,
+    check(seq.every((s) => (s.sbw <= Math.ceil(0.22 * s.w) + 1 || s.hk <= 1) && Math.abs(s.hk - Math.round(expK(1.25, s.w, s.h) * 1000) / 1000) < 0.002) && seq[0].hk === seq[4].hk && seq[3].hk === 1.25 && seq[1].hk < 1.25 && seq[2].hk < 1.25,
       `recalculated on every resize, full screen included (125%): ${seq.map((s) => `${s.at} k ${s.hk} sidebar ${s.sbw}px (${Math.round(s.sbw / s.w * 100)}%)`).join('; ')}`);
     check(!p.errs.length, 'no page errors');
     await ctx.close();

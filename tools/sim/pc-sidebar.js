@@ -13,8 +13,9 @@
 // 5. Right-click on cards cancels: one of two Riflemen, the tank, the ready Gun Turret (refunds).
 // 6. REPAIR and SELL keep working with the tabs (pc-buildings.js tests them in full): a mode survives a tab switch.
 // 7. A short window (1280x600): every part on screen, at least two rows of cards in view, the arrows scroll the grid.
-// 7b. Common Windows sizes (1080p 100/150%, 1440p 100/125%, 4K 125/150%; HUD4, and HUD3 at 1080p): complete rows of cards (at
-//    least three), every card reached by scrolling and clickable, every command button on screen and not covered, no text clipped.
+// 7b. Common Windows sizes (1080p 100/150%, 1440p 100/125%, 4K 125/150% Windows display scaling; HUD4, and HUD3 at 1080p): complete
+//    rows of cards (at least three; two at 1080p Windows 150%, Phase 2.12), every card reached by scrolling and clickable, every
+//    command button on screen and not covered, no text clipped. The game's own Interface scale: tools/sim/hud-scaling.js.
 // 8. Online (the game server in this process, two guests): a guest's clicks on the Build and Defense tabs start both
 //    queues in the server's battle, and switching tabs leaves them running there.
 // 9. Touch screens (an emulated phone, with the test build and the release; on computers the release has it all since 2026.12.04.1): no tabs, the two columns as before.
@@ -240,6 +241,10 @@ async function shot(p, name, clip) { if (shots) await p.screenshot({ path: `${sh
   // covered, and no label's text clipped (scrollWidth/scrollHeight beyond its box). The HUD4 default (no query), and HUD3
   // (?hud=r3) at the two 1080p scales. At least three complete rows at 1080p 150% (the owner's minimum), and at every size here
   // (none is shorter than 720 CSS pixels).
+  // (Phase 2.12, owner: the sizes here are Windows display scaling, not the game's Interface scale, which stays Auto; that one is
+  // tools/sim/hud-scaling.js's matrix. Rows required: 3 where a tab has that many, except 1920x1080 at Windows 150% (1280x720 CSS at
+  // 1.5), the constrained configuration, where 2 complete rows are accepted provided every card and command stays reachable (both
+  // checked below). Before Phase 2.12 this asked 3 there too and failed: Phase 2.11's pc-sidebar-3.log.)
   const SIZES = [['1080p 100%', 1920, 1080, 1], ['1080p 150%', 1920, 1080, 1.5], ['1440p 100%', 2560, 1440, 1], ['1440p 125%', 2560, 1440, 1.25], ['4K 125%', 3840, 2160, 1.25], ['4K 150%', 3840, 2160, 1.5]];
   const sizeRows = [];
   for (const [hudName, q] of [['HUD4', ''], ['HUD3', '?hud=r3']]) for (const [sz, W, H, dpr] of SIZES) {
@@ -324,10 +329,10 @@ async function shot(p, name, clip) { if (shots) await p.screenshot({ path: `${sh
     await p.evaluate(() => { const t = G.teams[G.me], cy = buildingsOf(G.me).find((e) => e.type === 'cy'); G.selection = [0, 1].map((i) => addUnit('mtank', t, cy.x + 60 + i * 20, cy.y + 120)); });
     await p.waitForFunction(() => { const s = document.getElementById('cmdStrip') || document.getElementById('selbar'); return s && !s.hidden && s.querySelector('button[data-act="stop"]'); }, null, { timeout: 15000 }).catch(() => {});
     const unitBtns = await reach(stripSel), clipUnit = await clipped(stripSel.split(' ')[0]);
-    const minFull = Math.min(...Object.values(perTab).filter((x) => x.rows > 0).map((x) => Math.min(x.fullRows, x.rows))), maxRows = Math.max(...Object.values(perTab).map((x) => x.rows));
     const fullVeh = perTab.vehicles.fullRows;
     sizeRows.push({ hud: hudName, size: sz, css: `${vw}x${vh}`, dpr, gridHNoPowers: early.pow ? null : early.gridH, rowsNoPowers: early.pow || !perTab.vehicles.cardH ? null : +((early.gridH - early.pad + early.gap) / (perTab.vehicles.cardH + early.gap)).toFixed(2), gridH: perTab.vehicles.gridH, cardH: perTab.vehicles.cardH, powH: perTab.vehicles.powH, fullRows: Object.fromEntries(Object.entries(perTab).map(([k, v]) => [k, `${v.fullRows}/${v.rows}`])) });
-    check(fullVeh >= 3 && (minFull >= 3 || minFull >= maxRows), `${tag}: complete rows of cards in view: ${Object.entries(perTab).map(([k, v]) => `${k} ${v.fullRows} of ${v.rows}`).join(', ')} (grid ${perTab.vehicles.gridH} px, cards ${perTab.vehicles.cardH} px, the support powers row under it ${perTab.vehicles.powH} px; at least 3 where a tab has that many)`);
+    const needRows = vw === 1280 && vh === 720 ? 2 : 3;
+    check(fullVeh >= needRows && Object.values(perTab).every((v) => v.fullRows >= Math.min(v.rows, needRows)), `${tag}: complete rows of cards in view: ${Object.entries(perTab).map(([k, v]) => `${k} ${v.fullRows} of ${v.rows}`).join(', ')} (grid ${perTab.vehicles.gridH} px, cards ${perTab.vehicles.cardH} px, the support powers row under it ${perTab.vehicles.powH} px; at least ${needRows} where a tab has that many${needRows === 2 ? ': the Windows 150% allowance, Phase 2.12' : ''})`);
     const unr = Object.entries(perTab).flatMap(([k, v]) => v.unreachable.map((u) => k + ':' + u)), nCards = Object.values(perTab).reduce((a, v) => a + v.cards, 0);
     check(!unr.length, `${tag}: all ${nCards} cards reached by scrolling, each wholly in view and the topmost element at its centre${unr.length ? ' (not: ' + unr.join(', ') + ')' : ''}`);
     check(!sideBtns.bad.length && sideBtns.seen.length > 5, `${tag}: ${sideBtns.seen.length} sidebar buttons on screen and not covered${sideBtns.bad.length ? ' (not: ' + sideBtns.bad.join(', ') + ')' : ''}`);

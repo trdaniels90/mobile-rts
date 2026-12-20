@@ -2105,6 +2105,16 @@ body.hud2.pc-tabs #sidebar[data-faction="rebels"] { border-left-color: #b9a274; 
    Phase 1: the Soviets (heavy blackened steel, worn oxblood paint, bolts, amber instruments, a brass-rimmed insignia). */
 @font-face { font-family: 'RH Barlow Cond'; src: url(fonts/barlow-condensed-latin-500-normal.woff2) format('woff2'); font-weight: 500; font-display: swap; }
 @font-face { font-family: 'RH Barlow Cond'; src: url(fonts/barlow-condensed-latin-600-normal.woff2) format('woff2'); font-weight: 600; font-display: swap; }
+/* HUD3, the PC HUD's round 3 fallback (?hud=r3, body.hud2 without .hud4), Phase 2.12; HUD4 has its own rules and is not touched:
+   - the command strip's right column (stances, special commands) never narrower than its buttons: in a narrow strip (1280x720,
+     a 1080p screen at Windows 150%) 0.7fr was narrower than the stance group, which hung out to the left over RELEASE. Where the
+     column was wide enough (every wider strip) nothing moves; the selection column on the left gives up the room.
+   - the radar no wider than 31vh (centred): only a short window is affected (720 CSS px: 223 px wide, 127 tall instead of 151),
+     which gives the production grid two complete rows under a group heading (Vehicles). At 1080 the limit (335 px) is wider than
+     the sidebar, so nothing changes there. */
+body.hud2:not(.hud4) #cmdStrip { grid-template-columns: minmax(0, 1.3fr) auto minmax(min-content, 0.7fr); }
+body.hud2:not(.hud4).pc-tabs:not(.spectate):not(.rp-wide) #sidebar .sb-radar { width: 100%; max-width: 31vh; justify-self: center; }
+
 @font-face { font-family: 'RH Barlow Cond'; src: url(fonts/barlow-condensed-latin-700-normal.woff2) format('woff2'); font-weight: 700; font-display: swap; }
 @font-face { font-family: 'RH Barlow Semi'; src: url(fonts/barlow-semi-condensed-latin-500-normal.woff2) format('woff2'); font-weight: 500; font-display: swap; }
 @font-face { font-family: 'RH Barlow Semi'; src: url(fonts/barlow-semi-condensed-latin-600-normal.woff2) format('woff2'); font-weight: 600; font-display: swap; }

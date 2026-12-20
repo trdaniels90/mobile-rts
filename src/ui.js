@@ -4379,7 +4379,15 @@ function draw() {
   // screen with other scaling, browser zoom).
   let hudScale = 'auto';
   try { hudScale = localStorage.getItem('rh-hud-scale') || 'auto'; } catch (_) {}
-  const SB_MAX = 0.22;
+  // A second limit (Phase 2.12, owner: three complete rows of production cards at 1080p, 150% included): above 100% the factor also
+  // stops where the sidebar would show fewer than three complete rows of cards under a group heading with the support powers row
+  // up. The whole sidebar grows with --hk, so that point is a fixed size of the HUD relative to the window's height: measured at
+  // 1920x1080, three rows on every tab of every faction up to 1.2 (1.225 leaves two on Vehicles). SB_TALL is that size relative to the
+  // HUD's own base size; where --hu and --sbw sit on their caps (a tall window: 4K at 100% display scaling) the HUD is smaller than its
+  // base, so more of the factor fits; where they sit on their floors (720 CSS pixels: 1080p at Windows 150%) it is larger than SB_TALL
+  // already at 100%, three rows cannot be had at any factor, and this limit is left out (the owner accepts two rows there). Nothing
+  // changes where the HUD already fits (4K) or at 100%.
+  const SB_TALL = 1.2;
   function hudScaleAuto() {
     const dpr = window.devicePixelRatio || 1, devH = Math.max(screen.height, screen.width * 9 / 16) * dpr;
     return devH >= 2000 && dpr < 1.2 ? 1.25 : 1;
@@ -4388,7 +4396,9 @@ function draw() {
     const k = hudScale === 'auto' ? hudScaleAuto() : +hudScale / 100 || 1;
     if (k <= 1) return k;
     const sbw = Math.min(420, Math.max(262, 0.28 * innerHeight));   // (the sidebar at 100%: style.css --sbw before --hk)
-    return Math.max(1, Math.min(k, SB_MAX * innerWidth / sbw));
+    const hu = Math.min(1.4, Math.max(0.86, 0.000926 * innerHeight));   // (the HUD unit at 100%: style.css --hu before --hk)
+    const rel = Math.max(sbw / (0.28 * innerHeight), hu / (0.000926 * innerHeight));   // (the HUD's size against the window's height, 1 between the clamps)
+    return Math.max(1, Math.min(k, SB_MAX * innerWidth / sbw, rel <= SB_TALL ? SB_TALL / rel : Infinity));   // (a window too short for three rows even at 100%: the limit cannot help there, and is not applied)
   }
   function hudScaleApply() {
     if (!HUD4) return;
