@@ -91,7 +91,7 @@ const NT = require('./net-trace.js');   // (Phase 2.12: the authoritative event 
   // reads (each waits for a page call). The check is now made from the trace; the poll still runs, its readings printed.
   out.drop = { aWaiting: false, serverHold: false, reads: [] };
   const iDrop = T.ev.length; await NT.pageDrain(A); await NT.pageDrain(B);
-  const tDrop = await B.evaluate(() => { Net.test.drop(); return +(performance.timeOrigin + performance.now()).toFixed(2); });
+  const tDrop = await B.evaluate(() => { const t = +(performance.timeOrigin + performance.now()).toFixed(2); Net.test.drop(); return t; });
   for (const t0 = Date.now(); Date.now() - t0 < 2500;) {
     const at = NT.now();
     if (S.hold) out.drop.serverHold = true;

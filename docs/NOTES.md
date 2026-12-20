@@ -7603,15 +7603,21 @@ off the network for 8 s) does not give.
   new socket waits for a round trip to the test process before it connects) and the machine was heavily loaded (load average
   25-50 on 4 CPUs): reconnection took 1-9 s, so those holds were 1.8-9 s long and the old poll saw every one of them. How long
   a hold is depends only on how fast the page gets back.
-- `tools/sim/server-reconnect.js` (browser pages, immediate rejoin, nothing in the path but the safeguard): see the Phase 2.12
-  report for the per-scenario table. Every hold was a hold (R.held on at the loss, off at the first tick after the return, no
+- `tools/sim/server-reconnect.js` (browser pages, immediate rejoin, nothing in the path but the safeguard), 120 trials, 30 per
+  scenario (close and silent, each page dropped): 116 passed. The 4 failures (all silent, page A) were in the test's own
+  secondary check that the moved unit reached its spot (it stopped 54-94 px away among the soldiers the earlier trials had
+  built); in each the move was carried out exactly once and every reconnection check passed. Holds: close 0.5-6.8 s, silent
+  1.0-30.8 s (the server found the silence 5.98-6.04 s after the cut; the rest is the page's own detection and its slow
+  reconnection on that machine); the old poll saw G.hold in 60 of 60 close trials. Orders given during the cut: close 0 sent,
+  silent 30 sent on the dead socket, none carried out, none sent again. Every hold was a hold (R.held on at the loss, off at the first tick after the return, no
   simulation step in between, the server's `G.t` the same at the loss and the return), the other page always waited, the dropped
   page always got back by itself (one attempt, except where the machine stalled a page for more than 6 s), the full snapshot it
   applied matched the server's state of its side at that very step (unit ids, types, health, credits, queues), nothing was lost,
   the soldier queued before the drop was built and paid once and the move given before it carried out once.
 - `server.js`'s check is now made from the trace (B's loss, `R.held` set by the drop, `'away'` to A, A's waiting card on and
   off, B's seat back with `G.t` unchanged and no simulation step, B's own reconnection and resync); the old poll still runs and
-  prints what it saw (`info`), so the history stays visible.
+  prints what it saw (`info`), so the history stays visible. Phase 2.12 runs: the hold lasted 709, 417, 472 and 155 ms (lighter
+  load, faster rejoin: 4 ticks in the last), all passed; three earlier attempts stopped at the lobby under load average ~50.
 
 **Orders given while disconnected (known behaviour, unchanged):**
 - net.js `send` drops a message when the connection is not open: nothing is queued and nothing is sent again after the
