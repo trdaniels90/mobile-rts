@@ -17,9 +17,25 @@ lists what is special about this release candidate and how to undo it. The relea
 
 ## Intended next version (not published)
 
-`2026.12.20` (or the release day's date; later than 2026.12.18 in any case), a new first entry in `RELEASES` in `src/version.js`.
-Tested locally: a client and an in-process server both at 2026.12.20 play online (`tunnel-online.js` PASS twice in a scratch copy);
-a 2026.12.20 client against a 2026.12.18 server is refused and shows "The game server runs a different version of the game...".
+`2026.12.20`, a new first entry in `RELEASES` in `src/version.js`, if nothing newer is out on the release day. Reconfirm first, with
+fetch only: `git ls-remote origin refs/heads/main` is still `4825e08f` (2026.12.18) and the newest Windows release tag is
+`v2026.1218.0` (checked 2026-12-20 by `release-version.js remote`). If a release went out meanwhile, take the next free version
+(`.1`, `.2`... the same day) and keep the rollback version above it.
+
+**Phase 2.11 validation of the real version** (`tools/sim/release-version.js`, a scratch copy of the candidate with the
+2026.12.20 entry, never committed; everything on 127.0.0.1): the public 2026.12.18 web copy, installed with its service worker and
+holding a saved battle, updates to 2026.12.20 at the same address (update offered, cache `red-horizon-2026.12.18` deleted for
+`red-horizon-2026.12.20`, What's New NEW, changed files and cached art match the candidate by SHA-256, portraits kept as used, the
+2026.12.18 save continues with 8 Snipers kept and a 6th refused, offline start from the new cache); 2026.12.20 client and server
+play online; each mismatch (2026.12.20 client / 2026.12.18 server and the reverse) is refused with "different version" and the
+phone-to-phone form, and hosting falls back to a room code; phone to phone (`?server=off`, local Realtime stand-in, WebRTC) plays,
+and mismatched phones are told "Your friend has a different version"; 115 portraits and the manifest by SHA-256 in the web copy,
+the owner and diagnostics builds' folder layout and the desktop copy (app version 2026.1220.0), each starting a battle on
+2026.12.20; 2026.12.18, 2026.12.17.3 and p2.9 saves load (`sniper-migration.js`). Logs: Phase 2.11 report (scratch
+`p211/release/logs/`).
+
+**Known gap (Phase 2.11):** a portrait the manifest names but whose file is missing shows a blank card (no per-picture fallback);
+only a missing manifest or folder falls back to the production pictures. Every release artifact is checked to carry all 115.
 
 ## Before
 
@@ -33,6 +49,9 @@ a 2026.12.20 client against a 2026.12.18 server is refused and shows "The game s
       `first-wheel.js`, `release-package.js`, `pc-hud-audit.js`, `keybinds.js`, `pc-controls.js`, `pc-powers.js`, and the suites
       brought up to date in the Phase 2.10 regression review (docs/NOTES.md "Release candidate 2.10").
 - [ ] Add the `RELEASES` entry; changelog for testers.
+- [ ] With that entry, in a scratch copy: `tools/sim/release-version.js` (`--cand`, `--old` the public tree, `--from` the three older
+      trees) and `tools/sim/rollback-rehearsal.js` (rollback tree at the next higher version) print PASS, apart from known gaps listed
+      here; keep their logs. Both use only 127.0.0.1.
 
 ## Release (only when the owner says, and which builds)
 
@@ -40,7 +59,8 @@ a 2026.12.20 client against a 2026.12.18 server is refused and shows "The game s
    repository (made locally in the scratch folder), and the live server image: `flyctl releases --image` (note the 2026.12.18 one).
 2. Build: `python3 scripts/build-single-file.py .build/index.html`; run `tools/sim/release-package.js` and a smoke battle per faction.
 3. **Owner's build** (artifact `d3b16e49-...`): publish `.build/index.html` and `portraits/` as `portraits/<path>` (manifest and
-   115 `.webp`, 4.0 MB). Without them the HUD shows the production pictures (tested: no errors).
+   115 `.webp`, 4.0 MB). Without the folder the HUD shows the production pictures (tested: no errors); publish all of it, as a
+   single missing picture shows a blank card.
 4. **Diagnostics build** (artifact `c7c503b1-...`, private): `--diag`, with `portraits/`.
 5. Commit and push the branch (`claude/cross-platform-game-k2d9lb`, moved to `rc/2.10`).
 6. **Game server:** `flyctl deploy --remote-only --depot=false --ha=false`; `curl https://red-horizon-rts.fly.dev/` shows the version.
@@ -57,20 +77,41 @@ a 2026.12.20 client against a 2026.12.18 server is refused and shows "The game s
       save continued (Snipers kept).
 - [ ] The owner runs the private Windows diagnostics package (quick and extended) at 1080p, 1440p and 4K.
 
-## Rollback
+## Rollback (corrected in Phase 2.11)
 
 Every build moves **forward** to undo: installed copies update when the version string changes, the Windows app only to a higher
-version, so a rollback is a new release of the old code under a higher version string, never an older version string.
+version, so a rollback is a new release of the old code under a higher version string, never an older version string. **Every
+rollback artifact carries the same rollback version**: the web copy, the owner build, the diagnostics build, the Windows and Mac
+apps and the game server are all built from one rollback tree. **Never republish an old-version HTML (the kept
+`index-2026.12.18.html`) or deploy an old server image against the rollback:** a client and a server of different versions refuse
+each other (the client falls back to phone to phone and team games are unavailable), so an artifact still saying 2026.12.18 would be
+shut out of a 2026.12.20.1 server. The kept 2026.12.18 build is a reference copy only.
 
-- **Client (test build, Windows app):** from tag `release-2026.12.18`, add a `RELEASES` entry with a higher version (e.g.
-  `2026.12.20.1`, "Rolled back to 2026.12.18"), push to `main`. Pages updates in minutes; the Windows app within 30 minutes.
-- **Game server:** deploy that same tree (VERSION must match the clients'); in an emergency `flyctl deploy --image <noted image>`
-  only together with clients of that image's version.
-- **Owner's and diagnostics artifacts:** republish the kept `index-2026.12.18.html`; `portraits/` can stay (unused).
-- **The PC HUD alone (emergency fallback):** a hotfix release with `HUD_DEFAULT = 'r3'` in `src/ui.js` and nothing else; it still
-  needs a new VERSION, so the server goes out with it as with any release. For one player without a release: `?hud=r3` in the
-  address, or localStorage `rh-hud` = `r3` (the Windows app: DevTools console), `old` for the oldest HUD.
-- **Saves:** tested both ways (`sniper-migration.js`): a 2026.12.18 or 2026.12.17.3 save loads in the release candidate with every
-  Sniper and Marksman (as a Sniper) kept; a release-candidate save loads in 2026.12.18 (Snipers kept, unlimited there) and in
-  2026.12.17.3 (Snipers kept; training needs the old research there). Nothing else new is saved (the Tunnel Network fix changes no
-  data; portraits and the interface scale are not in a saved battle).
+1. **Rollback tree:** the files of the previous public release (`release-2026.12.18`, `4825e08f`) plus one new first `RELEASES`
+   entry with a version **above everything released**: `2026.12.20.1` if `2026.12.20` went out (desktop app version `2026.1220.1` >
+   `2026.1220.0`), title "Rollback to 2026.12.18", a line for testers that saved games are kept. Nothing else changes. Made on top of
+   what `main` holds, so it goes out as a normal fast-forward (no force push): `git checkout -b rollback origin/main`,
+   `git read-tree -u --reset release-2026.12.18` (the working tree and index become the old release's files, files added since are
+   removed), edit `src/version.js`, commit. `git diff release-2026.12.18 HEAD --stat` must list only `src/version.js`. For the
+   rehearsal, a scratch `git worktree add <dir> release-2026.12.18` with the same entry has the same files.
+2. **Rehearse it locally first:** `node tools/sim/rollback-rehearsal.js --rollback <rollback tree> --cand <candidate tree> --prev
+   <folder of kept artifacts> --out <folder> --old <2026.12.18 tree>` must print PASS (every artifact reports the rollback version;
+   the rollback server refuses candidate clients; a candidate web copy updates to the rollback and its save continues; candidate
+   saves with Snipers at and over the limit, one queued, research under way and Rebels underground in the Tunnel Network load
+   identically and play on; the kept prior artifacts untouched).
+3. **Build every artifact from the rollback tree:** `python3 scripts/build-single-file.py .build/index.html` (owner build) and
+   `... --diag` (diagnostics build), from the rollback tree. `portraits/` may stay published (2026.12.18 does not ask for it).
+4. **Game server and test build together:** `git merge-base --is-ancestor origin/main HEAD`, `git push origin HEAD:main`, and deploy
+   the game server from the same commit at once (`flyctl deploy --remote-only --depot=false --ha=false`); `curl
+   https://red-horizon-rts.fly.dev/` shows `2026.12.20.1`. Between the two, phones of the other version play phone to phone only.
+5. **Owner's and diagnostics artifacts:** publish the step 3 builds (version 2026.12.20.1), never the kept 2026.12.18 file.
+6. **Windows and Mac apps:** CI builds them from `main` (`desktop.yml`); installed 2026.1220.0 apps take 2026.1220.1 within 30
+   minutes (Windows: electron-updater, Mac: the content manifest, newer version only).
+7. **After:** the web copy reports 2026.12.20.1 (service worker cache `red-horizon-2026.12.20.1` only), a 2026.12.20 save continues,
+   an online battle starts on the server.
+
+- **The PC HUD alone (emergency fallback, no rollback):** a hotfix release with `HUD_DEFAULT = 'r3'` in `src/ui.js` and nothing else;
+  it still needs a new VERSION, so the server goes out with it as with any release. For one player without a release: `?hud=r3` in
+  the address, or localStorage `rh-hud` = `r3` (the Windows app: DevTools console), `old` for the oldest HUD.
+- **Saves:** candidate saves load in the rollback code (rehearsed, above) and in 2026.12.17.3 (`sniper-migration.js`). Snipers over
+  5 stay; the rollback has no limit, so a rolled-back player can train more.
