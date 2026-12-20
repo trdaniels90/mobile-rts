@@ -7550,8 +7550,10 @@ artifact for listening first. New file `src/alerts.js` (in `index.html` and `sw.
   events, the log's SHA-256) and `summary.md` is generated from it with the initial result beside any reruns.
 - **`tools/sim/server-drop.js`**: the drop that server.js could not hold (a dropped page rejoins at once). The test routes each
   page's WebSocket through Playwright (`routeWebSocket` + `connectToServer`) and shuts that gate to drop a page (`close` or
-  `silent`), refusing every reconnection try until it opens the gate again. Facts it measured on this build: a closed connection
-  holds the server about 1-1.6 s after the cut (the close handshake through the page), a silent one after SILENT (6-7 s); the
-  server's G.t, entities, credits and queues do not move through the hold; the remaining page's time stops at its last snapshot;
-  the dropped page is back on its next try (rejoinServer, every 2 s). Commands sent while cut are not queued or resent by net.js
+  `silent`), refusing every reconnection try until it opens the gate again. Measured on 8467cbc0 (20 of 20 passed, 10 close, 10
+  silent, each page dropped 10 times): the server held 0.47-1.09 s after a close (the close passes through the page's route) and
+  5.7-6.5 s after a silent cut (SILENT, 6 s from the last word heard); the server's G.t, entities, credits and queues did not move
+  through the 8 s hold; the remaining page showed its waiting card 0.4-1.3 s after the hold and its clock stood still (a copy's
+  clock runs on between snapshots, net.js guestStep, until held: it stops within a snapshot or so of the server's); the dropped
+  page was back on its own next try (rejoinServer, every 2 s) and the battle resumed 0.9-5.1 s after the network returned. Commands sent while cut are not queued or resent by net.js
   (send drops them), so nothing can run twice; the test logs every command the server carries out to prove it.
