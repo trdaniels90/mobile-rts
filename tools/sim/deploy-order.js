@@ -33,7 +33,7 @@ const TXT = () => { const r = document.querySelector('.on-error, .on-code') ? do
   const hosts = {}; const web = async (k, root, n) => { if (!hosts[k]) { const W = E.web(PORT + n); W.root = root; await W.listen(); hosts[k] = W; } return hosts[k]; };
   const servers = []; process.on('exit', () => { for (const x of servers) try { x.stop(); } catch (_) {} });   // (a failed run leaves no server behind)
   const server = async (root, port, tag) => { const s = await E.gameServer(root, port, path.join(OUT, `server-${tag}.log`)); servers.push(s); say(`server ${tag} on ${s.url}: version ${s.health.version}`); return s; };
-  const page = async (W, srvUrl, tag) => { const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } }); refused.push(await E.isolate(ctx, rt));
+  const page = async (W, srvUrl, tag, vp) => { const ctx = await b.newContext({ viewport: vp || { width: 1280, height: 720 } }); refused.push(await E.isolate(ctx, rt));
     const p = await E.openGame(ctx, W.base + 'index.html?server=' + encodeURIComponent(srvUrl), tag); p.ctx = ctx; await p.click('#onlineBtn'); return p; };
   const settle = async (p, fn, ms = 20000) => p.waitForFunction(fn, null, { timeout: ms }).then(() => true).catch(() => false);
   const online = async (p) => { await settle(p, () => [...document.querySelectorAll('.pf-small, .on-browser')].some((e) => e.offsetParent !== null && !/Looking/.test(e.innerText)), 20000); await p.waitForTimeout(1500); return p.evaluate(TXT); };
@@ -98,7 +98,8 @@ const TXT = () => { const r = document.querySelector('.on-error, .on-code') ? do
   }
   // ---------------------------------------------------------------------------------------------------------------------------
   const battleOn = async (W, S, tag) => {
-    const A = await page(W, S.url, tag + '-A'), B = await page(W, S.url, tag + '-B');
+    const small = { width: 960, height: 540 };   // (battle pages small: a loaded machine starves a loading page, and the server drops a page silent for 30 s while loading)
+    const A = await page(W, S.url, tag + '-A', small), B = await page(W, S.url, tag + '-B', small);
     await A.click('[data-on=host]'); await settle(A, () => Net.lobby && Net.lobby.code && Net.lobby.connected, 30000);
     const code = await A.evaluate(() => Net.lobby.code);
     for (let i = 0; i < 12 && !(await B.evaluate(() => !!(Net.lobby && Net.lobby.connected))); i++) {   // (the room list refreshes every few seconds)

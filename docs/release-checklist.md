@@ -102,6 +102,60 @@ every later diag.js change.
       trees) and `tools/sim/rollback-rehearsal.js` (rollback tree at the next higher version) print PASS, apart from known gaps listed
       here; keep their logs. Both use only 127.0.0.1.
 
+## Deployment order (Phase 2.12, measured with `tools/sim/deploy-order.js` on 127.0.0.1)
+
+**What each side does when versions differ** (all observed, logs in the Phase 2.12 report):
+
+| Situation | What the player sees |
+|---|---|
+| Old client (2026.12.18 or 2026.12.17.3), new server (2026.12.20): Play online page | "The game server runs a different version of the game. Restart the game to update. Until then you can play a friend phone to phone: one of you hosts and gets a 4-letter code, the other joins with it below." and the code box |
+| The same old client presses Host a game | **"The game server cannot be reached, so this game is phone to phone: tell your friend to tap Play online, then join with this code."** (old clients keep this wrong reason; their friend on the same old version can join the code and they play phone to phone) |
+| New client (2026.12.20), old server: Host a game | "The game server runs a different version of the game, so this game is phone to phone: tell your friend to tap Play online, then join with this code. Restart the game to update." (fixed in Phase 2.12, net.js `lobby.why`) |
+| New client whose server works, friend on an old version hosting a code | no code box on the page (it appears only when the server is unreachable or another version): the two cannot meet; through the code itself the joiner is told "Your friend has a different version of the game. Both of you restart the game to update, then try again." |
+| Clients of the server's own version | server rooms as usual; old clients keep using an old server |
+| The server is replaced while a battle runs on it | see "Interrupted deployment" below |
+
+**Order (recommendation; the owner decides):**
+
+1. Before: `curl https://red-horizon-rts.fly.dev/` (fetch only) shows `battles: 0`, or warn testers: replacing the server's single machine
+   ends every battle on it (below). Keep the previous image's id (`flyctl releases --image`).
+2. **Clients first, then the server at once:** push `main`, poll Pages until `src/version.js` shows the new version, then
+   `flyctl deploy` from the same commit. Why: a web client only updates when Pages serves the new files and it next checks (on open
+   or return to the page); deploying the server first would refuse **every** client (none has the new version yet) until Pages is
+   live, while pushing first refuses only the few already updated, who still play phone to phone, for the few minutes the deploy
+   takes. Either way, once the server is new, players who have not restarted are refused ("different version") until they do:
+   the message tells them to restart.
+3. The owner's and diagnostics artifacts are independent (no server use without the version match); publish them after the server.
+4. The Windows app follows CI (`desktop.yml` after the push, then installed apps update within 30 minutes): until then its players
+   are refused by the new server and play phone to phone. Mac: the content manifest, the same way.
+
+## Interrupted deployment (what each side sees, and recovery)
+
+- **Server replaced mid-battle** (any deploy: Fly stops the one machine): SWAP_RESULT
+- **`main` pushed, server deploy failed or not done:** updated clients are refused ("different version", phone to phone); old clients
+  keep the old server until they update, then are refused too. Recover: deploy the server from the **same commit**
+  (`flyctl deploy --remote-only --depot=false --ha=false`); if the build itself fails, roll everything back (below) rather than
+  leave the versions apart.
+- **Server deployed, `main` push failed** (or Pages build failed): every client is refused until Pages serves the new version.
+  Recover: push again (`git merge-base --is-ancestor origin/main HEAD` first); if it cannot go out soon, put the previous server image
+  back (`flyctl deploy --image <previous image id>`), which matches the clients still on the old version, and try the release again.
+- **CI desktop build failed:** the Windows app stays on the old version and is refused by the new server (phone to phone works
+  between app players of that version). Re-run the workflow; nothing else to undo.
+- **Server rolled back mid-way** (the rollback server replaces the candidate's during battles): ROLLBACK_RESULT
+
+## Rollback initiation
+
+- **Who decides:** only Taylor (the owner). A session may recommend a rollback with its evidence; it never starts one.
+- **Triggers** (any one, confirmed on the live builds): saved games that do not load or lose units; a crash or black screen at start
+  on a platform (web, Windows app, iPhone); online battles failing to start or desyncing on the server; the server crashing or
+  restarting repeatedly (`flyctl logs`); a HUD 4 defect that blocks play (first use the HUD fallback below, no rollback needed).
+- **Steps:** the "Rollback" section below, in order: rollback tree at a higher version, rehearsal (`rollback-rehearsal.js`,
+  `release-artifacts.py` on the rollback tree, `assemble-artifacts.py`, `artifact-run.js`), then clients first and the server at once
+  (as above), then the owner's and diagnostics artifacts, then the Windows and Mac apps through CI. A changelog line for testers
+  ("Rollback to 2026.12.18 ... saved games are kept").
+- **During a rollback** the same version rules apply: clients that already took 2026.12.20 are refused by the 2026.12.20.1 server
+  until they restart; the rollback's What's New says why.
+
 ## Release (only when the owner says, and which builds)
 
 1. **Keep the previous release first:** tag `release-2026.12.18` (made locally), a copy of its single-file build outside the
@@ -112,7 +166,7 @@ every later diag.js change.
    single missing picture shows a blank card.
 4. **Diagnostics build** (artifact `c7c503b1-...`, private): `--diag`, with `portraits/`.
 5. Commit and push the branch (`claude/cross-platform-game-k2d9lb`, moved to `rc/2.10`).
-6. **Game server:** `flyctl deploy --remote-only --depot=false --ha=false`; `curl https://red-horizon-rts.fly.dev/` shows the version.
+6. **Game server** (right after step 7 is live on Pages: "Deployment order" above): `flyctl deploy --remote-only --depot=false --ha=false`; `curl https://red-horizon-rts.fly.dev/` shows the version.
 7. **Test build:** `git merge-base --is-ancestor origin/main HEAD`, `git push origin HEAD:main`, poll `src/version.js` on Pages.
    The service worker's cache is named for VERSION: on the first load after the update the old cache is deleted and portraits are
    kept in the new cache as they are fetched (tested). Portraits are not pre-cached: offline, a faction's portraits are there only
@@ -150,7 +204,7 @@ shut out of a 2026.12.20.1 server. The kept 2026.12.18 build is a reference copy
    identically and play on; the kept prior artifacts untouched).
 3. **Build every artifact from the rollback tree:** `python3 scripts/build-single-file.py .build/index.html` (owner build) and
    `... --diag` (diagnostics build), from the rollback tree. `portraits/` may stay published (2026.12.18 does not ask for it).
-4. **Game server and test build together:** `git merge-base --is-ancestor origin/main HEAD`, `git push origin HEAD:main`, and deploy
+4. **Game server and test build together** (push first, the server as soon as Pages serves it: "Deployment order"): `git merge-base --is-ancestor origin/main HEAD`, `git push origin HEAD:main`, and deploy
    the game server from the same commit at once (`flyctl deploy --remote-only --depot=false --ha=false`); `curl
    https://red-horizon-rts.fly.dev/` shows `2026.12.20.1`. Between the two, phones of the other version play phone to phone only.
 5. **Owner's and diagnostics artifacts:** publish the step 3 builds (version 2026.12.20.1), never the kept 2026.12.18 file.
