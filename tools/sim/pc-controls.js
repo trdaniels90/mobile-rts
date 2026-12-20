@@ -24,12 +24,21 @@ async function open(b, q) {
   await p.waitForFunction(() => window.__ps && __ps.startGame, null, { timeout: 60000 });
   await p.evaluate(() => { __ps.startGame(7); document.getElementById('menu').hidden = true; for (const t of G.teams) { t.isAI = false; t.auto = false; } });
   await p.waitForTimeout(4000);
+  await loaded(p);
   return p;
 }
+// The battle loaded: the Loading card (ui.js showLoading; full screen, it takes the pointer) gone and staying gone for 1.5 s. It shows
+// whenever loading falls behind, which on a busy machine can be well after the start, so the checks below wait for it again.
+const loaded = (p) => p.waitForFunction(() => {
+  const d = document.getElementById('deploying'), vis = !!d && !d.hidden && getComputedStyle(d).display !== 'none', now = performance.now();
+  if (vis || window.__loadOkT === undefined) window.__loadOkT = now;
+  return !vis && now - window.__loadOkT > 1500;
+}, null, { timeout: 60000, polling: 100 });
 const centre = (p, wx, wy, z) => p.evaluate(({ wx, wy, z }) => { const cam = __ps.cam, c = document.getElementById('game'); cam.z = z; const [X, Y] = toView(wx, wy); cam.x = X - c.clientWidth / z / 2; cam.y = Y - c.clientHeight / z / 2; }, { wx, wy, z });
 const scr = (p, wx, wy) => p.evaluate(({ wx, wy }) => { const r = document.getElementById('game').getBoundingClientRect(), [x, y] = EditorHooks.w2s(wx, wy); return { x: x + r.left, y: y + r.top }; }, { wx, wy });
 // Hover, read the cursor and the prediction, click, then run `did` in the page.
 async function order(p, at, did, mods) {
+  await loaded(p);
   await p.mouse.move(at.x - 6, at.y - 6); await p.mouse.move(at.x, at.y); await p.waitForTimeout(250);
   const look = await p.evaluate((at) => { const r = document.getElementById('game').getBoundingClientRect(); return { pred: __ps.resolveTap(at.x - r.left, at.y - r.top, false, false).cur, shown: __ps.cursorName() }; }, at);
   // (the modern mouse, the default: an order is a right click; a command waiting for its spot, and a selection, a left click)
@@ -140,8 +149,8 @@ async function order(p, at, did, mods) {
   }
   // ATTACK GROUND through its button: lit while it waits, then the click
   await reset(['tank']); await p.waitForTimeout(400);
-  await p.click('#selBtns [data-act="span"]'); await p.waitForTimeout(400);
-  const lit = await p.evaluate(() => { const b = document.querySelector('#selBtns [data-act="span"]'); return !!b && b.getAttribute('aria-pressed') === 'true' && b.classList.contains('cmd-ico-attackGround'); });
+  await loaded(p); await p.click(':is(#selBtns, .cs-cmds, .cs-right) [data-act="span"] >> visible=true'); await p.waitForTimeout(400);
+  const lit = await p.evaluate(() => { const b = [...document.querySelectorAll(':is(#selBtns, .cs-cmds, .cs-right) [data-act="span"]')].find((x) => x.offsetParent); return !!b && b.getAttribute('aria-pressed') === 'true' && (b.closest('#selBtns') ? b.classList.contains('cmd-ico-attackGround') : !!b.querySelector('svg')); });
   let r = await order(p, await at('ground'), () => !!(__t.tank.target && __t.tank.target.kind === 'spot'));
   check(lit && r.pred === 'attackGround' && r.shown === 'attackGround' && r.did, `test build: ATTACK GROUND button (lit with its icon ${lit}), then ground: shown ${r.shown}, order given ${r.did}`);
   // UNLOAD AT: a loaded Transport on the water by a beach, its button, then the beach
@@ -165,8 +174,8 @@ async function order(p, at, did, mods) {
   if (!sea) check(false, 'no water by a beach found for UNLOAD AT');
   else {
     await centre(p, sea.x, sea.y, 3); await p.waitForTimeout(800);
-    await p.click('#selBtns [data-act="dropat"]'); await p.waitForTimeout(400);
-    const lit2 = await p.evaluate(() => { const b = document.querySelector('#selBtns [data-act="dropat"]'); return !!b && b.getAttribute('aria-pressed') === 'true' && b.classList.contains('cmd-ico-unload'); });
+    await loaded(p); await p.click(':is(#selBtns, .cs-cmds, .cs-right) [data-act="dropat"] >> visible=true'); await p.waitForTimeout(400);
+    const lit2 = await p.evaluate(() => { const b = [...document.querySelectorAll(':is(#selBtns, .cs-cmds, .cs-right) [data-act="dropat"]')].find((x) => x.offsetParent); return !!b && b.getAttribute('aria-pressed') === 'true' && (b.closest('#selBtns') ? b.classList.contains('cmd-ico-unload') : !!b.querySelector('svg')); });
     const beach = await p.evaluate(() => __t.beach);
     r = await order(p, await scr(p, beach.x, beach.y), () => __t.lst.order && __t.lst.order.type === 'move' && !!__t.lst.order.drop);
     check(lit2 && r.pred === 'unload' && r.shown === 'unload' && r.did, `test build: UNLOAD AT button (lit with its icon ${lit2}), then the beach: shown ${r.shown}, order given ${r.did}`);

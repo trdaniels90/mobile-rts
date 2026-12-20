@@ -3,7 +3,7 @@
 // (the online part needs npm install in server/; it runs the game server in this process)
 // 1. Single player, PC test build: Stop, Guard, Attack ground, Attack move (selection; none selected: every unit), Unload at,
 //    Select all on screen; Esc lets an armed order go; control groups (Ctrl+1, 1, twice quickly: the view goes there; dead
-//    and captured units left out); combat alerts from real damage (J: newest, then older, five kept, round again), kept
+//    and captured units left out); attack incidents from real damage (J: newest, then older, round again), a located alert kept
 //    across a save and Continue; a text field takes the keys.
 // 2. The Controls page: rebind (old key dead, new key works), Esc cancels, Tab refused, a clash asks (Cancel, Swap),
 //    Backspace clears, kept after a reload, Reset to defaults.
@@ -160,7 +160,7 @@ const binds = (p, id) => p.evaluate((id) => Keys.binds(id), id);
   check(g && c.some((x) => x[0] === 'commandGuard' && x[1] === 3), `G: Guard waits for its click (${g}), then guards there (${JSON.stringify(c)})`);
   // Attack ground: the button lights, the cursor, the click; Esc lets it go
   await sel('tanks'); await p.waitForTimeout(250); await key(p, 'f'); await p.waitForTimeout(250);
-  let lit = await p.evaluate(() => { const b = document.querySelector('#selBtns [data-act="span"]'); return !!b && b.getAttribute('aria-pressed') === 'true'; });
+  let lit = await p.evaluate(() => { const b = [...document.querySelectorAll(':is(#selBtns, .cs-cmds, .cs-right) [data-act="span"]')].find((x) => x.offsetParent); return !!b && b.getAttribute('aria-pressed') === 'true'; });
   await p.mouse.move(ground.x, ground.y); await p.waitForTimeout(150);
   let cur = await p.evaluate(() => __ps.cursorName());
   await p.mouse.click(ground.x, ground.y); await p.waitForTimeout(100); c = await calls(p);
@@ -228,7 +228,7 @@ const binds = (p, id) => p.evaluate((id) => Keys.binds(id), id);
   else {
     await centre(p, sea.x, sea.y, 3); await p.waitForTimeout(400);
     await key(p, 'u'); await p.waitForTimeout(250);
-    lit = await p.evaluate(() => { const b = document.querySelector('#selBtns [data-act="dropat"]'); return !!b && b.getAttribute('aria-pressed') === 'true'; });
+    lit = await p.evaluate(() => { const b = [...document.querySelectorAll(':is(#selBtns, .cs-cmds, .cs-right) [data-act="dropat"]')].find((x) => x.offsetParent); return !!b && b.getAttribute('aria-pressed') === 'true'; });
     const bp = await scr(p, sea.bx, sea.by);
     await p.mouse.move(bp.x, bp.y); await p.waitForTimeout(150); cur = await p.evaluate(() => __ps.cursorName());
     await p.mouse.click(bp.x, bp.y); await p.waitForTimeout(100); c = await calls(p);
@@ -279,33 +279,52 @@ const binds = (p, id) => p.evaluate((id) => Keys.binds(id), id);
   await p.evaluate(() => { __t.tanks[1].team = G.me; });
   await sel(''); await p.keyboard.press('Control+2'); await key(p, '2');
   check((await p.evaluate(() => G.selection.length)) === 0, 'Ctrl+2 with nothing selected clears group 2');
-  // Combat alerts from real damage: five places, then a sixth (five kept)
+  // Attack alerts from real damage (alerts.js since 2026-12-17: one incident per place, kept KEEP s after its last hit; the old
+  // five-entry G.alertLog holds only the other located alerts now, Unit lost and the like): Ore Trucks hit in six places far apart
+  await p.evaluate(() => { G.paused = false; });   // (the battle clock has to run: incidents are seen and kept in battle time, and a pause stops them)
+  await p.waitForTimeout(300);
   const alerts = await p.evaluate(() => {
-    const me = G.teams[G.me], foe = G.teams.find((x) => x.id !== G.me), att = __t.enemy, out = [];
-    const spots = [[-700, -500], [700, -500], [-700, 500], [700, 500], [0, 700], [0, -700]];
-    for (const [dx, dy] of spots) {
+    const me = G.teams[G.me], att = __t.enemy, out = [];
+    // six open places, each more than two incident radii from the others (alerts.js GROUP_R: hits closer than that are one incident)
+    const far = 2.2 * Alerts.T.GROUP_R, pts = [];
+    for (let r = 500; r <= 1100 && pts.length < 6; r += 150) for (let a = 0; a < 24 && pts.length < 6; a++) {
+      const x = WORLD / 2 + Math.cos(a * Math.PI / 12) * r, y = WORLD / 2 + Math.sin(a * Math.PI / 12) * r;
+      if (passableAt(x, y) && pts.every(([px, py]) => Math.hypot(px - x, py - y) > far)) pts.push([x, y]);
+    }
+    for (const [x, y] of pts) {
       me.cool = {};
-      let x = WORLD / 2 + dx, y = WORLD / 2 + dy; while (!passableAt(x, y)) x += 8;
       const u = addUnit('harv', me, x, y);
       damage(u, 1, 'SA', att, att);
-      out.push({ x: Math.round(u.x), y: Math.round(u.y) });
+      out.push({ x: Math.round(u.x), y: Math.round(u.y), id: u.id });
     }
-    return { out, log: (G.alertLog || []).map((a) => [a.x, a.y]) };
+    return { out, st: { t: +G.t.toFixed(2), me: G.me, hp: out.map((o) => { const u = G.byId.get(o.id); return u ? [+u.hp.toFixed(0), +u.hitT.toFixed(2), u.alive] : null; }) } };
   });
-  check(alerts.log.length === 5 && alerts.log[0][0] === alerts.out[5].x && alerts.log[4][0] === alerts.out[1].x, `real damage to Ore Trucks: 5 alerts kept, newest first (${JSON.stringify(alerts.log)})`);
+  await p.waitForTimeout(600);
+  const incs = await p.evaluate(() => Alerts.list.map((i) => [Math.round(i.x), Math.round(i.y)]));
+  check(incs.length === 6 && alerts.out.every((o) => incs.some((i) => Math.abs(i[0] - o.x) <= 2 && Math.abs(i[1] - o.y) <= 2)), `real damage to Ore Trucks in six places: six incidents, each at its truck (${JSON.stringify(incs)} for ${JSON.stringify(alerts.out.map((o) => [o.x, o.y]))}, ${JSON.stringify(alerts.st)})`);
   const jumps = [];
-  for (let i = 0; i < 6; i++) { await key(p, 'j'); const m = await mid(p); jumps.push(m); }
+  for (let i = 0; i < 7; i++) { await key(p, 'j'); const m = await mid(p); jumps.push(m); }
   let jOk = true;
-  for (let i = 0; i < 6; i++) { const a = alerts.out[5 - (i % 5)], w = await viewOf(p, a.x, a.y); if (!near(jumps[i], w, 4)) jOk = false; }
-  check(jOk, 'J: the newest alert, then four older ones, then the newest again');
-  // kept across a save and Continue
+  for (let i = 0; i < 7; i++) { const a = alerts.out[5 - (i % 6)], w = await viewOf(p, a.x, a.y); if (!near(jumps[i], w, 4)) jOk = false; }
+  check(jOk, 'J: the newest incident, then the five older ones, then the newest again');
+  await p.evaluate(() => { G.paused = true; });
+  // a located alert of the other kind (a unit lost) is kept across a save and Continue, and J goes there once the incidents are gone
+  const lost = await p.evaluate(() => {
+    const me = G.teams[G.me], att = __t.enemy; me.cool = {}; let x = WORLD / 2 + 300, y = WORLD / 2 + 300; while (!passableAt(x, y)) x += 8;
+    const u = addUnit('rifle', me, x, y); damage(u, 9999, 'HE', att, att);
+    return { x: Math.round(u.x), y: Math.round(u.y), alive: u.alive };
+  });
+  await p.waitForTimeout(400);
+  const logged = await p.evaluate(() => (G.alertLog || []).map((a) => [Math.round(a.x), Math.round(a.y), a.msg]));
   const saved = await p.evaluate(async () => { const c = __ps.cam; await SaveGame.save({ faction: G.teams[G.me].faction, diffKey: 'normal', cam: { x: c.x, y: c.y, z: c.z, view: VIEW.rot }, match: null }); G.alertLog = []; return !!(await SaveGame.info()); });
   await p.evaluate(async () => { await __ps.continueMission('auto'); });
   await p.waitForTimeout(1500);
   g = await p.evaluate(() => (G.alertLog || []).length);
+  const incAfter = await p.evaluate(() => Alerts.list.length);
   await key(p, 'j');
-  const afterLoad = await mid(p), wNew = await viewOf(p, alerts.out[5].x, alerts.out[5].y);
-  check(saved && g === 5 && near(afterLoad, wNew, 4), `alerts kept across a save and Continue (${g}), J goes to the newest`);
+  const afterLoad = await mid(p), l0 = logged[0], wLost = l0 ? await viewOf(p, l0[0], l0[1]) : { vx: -1, vy: -1 };
+  check(!lost.alive && logged.length >= 1 && saved && g === logged.length && incAfter === 0 && near(afterLoad, wLost, 4),
+    `a unit lost is logged (${JSON.stringify(logged[0])}), kept across a save and Continue (${g} of ${logged.length}); the incidents are not (${incAfter}); J goes to it`);
   // a text field takes the keys
   await spy(p);
   await p.evaluate(() => { const i = document.createElement('input'); i.id = 'tf'; i.style.cssText = 'position:fixed;left:10px;top:10px;z-index:99'; document.body.append(i); G.selection = unitsOf(G.me).filter((u) => u.def.weapon).slice(0, 3); });
@@ -546,11 +565,11 @@ const binds = (p, id) => p.evaluate((id) => Keys.binds(id), id);
   const hitAt = R().run(`(() => { const team = G.teams[${me}], foe = G.teams.find((t) => t.id !== ${me}); team.cool = {}; let x = WORLD / 2 + 500, y = WORLD / 2 - 300; while (!passableAt(x, y)) x += 8;
     const h = addUnit('harv', team, x, y), a = addUnit(foe.faction === 'soviets' ? 'htank' : 'mtank', foe, x + 200, y); damage(h, 1, 'SA', a, a); return { x: Math.round(h.x), y: Math.round(h.y) }; })()`);
   await A.waitForTimeout(1500);
-  const got = await A.evaluate(() => (G.alertLog || [])[0] || null);
+  const got = await A.evaluate(() => { const i = Alerts.list.slice().sort((a, b) => b.last - a.last)[0]; return i ? { x: Math.round(i.x), y: Math.round(i.y) } : null; });
   const ha = hitAt || got;
   await key(A, 'j');
   const ja = await mid(A), jw = ha ? await viewOf(A, ha.x, ha.y) : { vx: -1, vy: -1 };
-  check(got && ha && Math.abs(got.x - ha.x) <= 1 && Math.abs(got.y - ha.y) <= 1 && near(ja, jw, 4), `online: the alert arrives with its spot (${JSON.stringify(got)}) and J goes there`);
+  check(got && ha && Math.abs(got.x - ha.x) <= 1 && Math.abs(got.y - ha.y) <= 1 && near(ja, jw, 4), `online: the hit on the server makes an incident on this guest at its spot (${JSON.stringify(got)}) and J goes there`);
   // typing in chat gives no order: nothing goes out through the guest's command functions (the ones that send to the server)
   await spy(A);
   await A.evaluate((ids) => { G.selection = ids.map((id) => G.byId.get(id)); }, ids);

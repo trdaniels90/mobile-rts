@@ -1,7 +1,8 @@
 // The support powers' tray and its "All powers" panel in the tabbed sidebar (PC test build on a computer), in the
 // browser (Playwright), at 1280x720 and 1920x1080.
 // node tools/sim/pc-powers.js <repo> [shots dir]
-// 1. The three powers of a normal base (Airfield): three slots headed SUPPORT POWERS, no MORE, the tray's height fixed.
+// 1. The three powers of a normal base (Airfield): three slots headed SUPPORT POWERS, no MORE, the tray's height fixed (59 px, or with
+//    the PC HUD its two rows at the interface scale).
 // 2. Tooltips: left of the sidebar, inside the window, level with the slot: name, effect, target, then readiness (ready, or
 //    charge percent and time left).
 // 3. Six powers (three test entries put into POWERS): three slots and MORE ("+3"); its "n ready" badge counts the hidden
@@ -44,7 +45,10 @@ async function open(ctx) {
   await p.waitForTimeout(1000); await loaded(p); await hud(p);
   return p;
 }
-const tray = (p) => p.evaluate(() => ({ head: getComputedStyle(document.getElementById('powerRow'), '::before').content, slots: [...document.querySelectorAll('#powerRow .cameo')].map((b) => b.dataset.type), more: (() => { const m = document.querySelector('#powerRow [data-more]'); return m && { badge: m.querySelector('b').textContent, n: m.querySelector('small').textContent, ready: m.classList.contains('has-ready') }; })(), h: Math.round(document.getElementById('powerRow').getBoundingClientRect().height) }));
+const tray = (p) => p.evaluate(() => ({ head: getComputedStyle(document.getElementById('powerRow'), '::before').content, slots: [...document.querySelectorAll('#powerRow .cameo')].map((b) => b.dataset.type), more: (() => { const m = document.querySelector('#powerRow [data-more]'); return m && { badge: m.querySelector('b').textContent, n: m.querySelector('small').textContent, ready: m.classList.contains('has-ready') }; })(), h: Math.round(document.getElementById('powerRow').getBoundingClientRect().height),
+  // the height it should have: the old tray a fixed 59 px; the PC HUD's (body.hud2, style.css) its two grid rows, which grow with the interface scale
+  want: document.body.classList.contains('hud2') ? (() => { const c = getComputedStyle(document.getElementById('powerRow')), r = c.gridTemplateRows.split(' ').map(parseFloat).filter((v) => v > 0);
+    return Math.round(r.reduce((a, v) => a + v, 0) + (parseFloat(c.rowGap) || 0) * (r.length - 1) + ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((a, k) => a + (parseFloat(c[k]) || 0), 0)); })() : 59 }));
 const rect = (p, sel) => p.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return { x0: Math.round(r.left), y0: Math.round(r.top), x1: Math.round(r.right), y1: Math.round(r.bottom) }; }, sel);
 const panelOpen = (p) => p.evaluate(() => { const m = document.getElementById('powerMore'); return !!m && !m.hidden; });
 async function tip(p, sel) {
@@ -77,7 +81,7 @@ async function size(b, W, H, full) {
 
   // ============ 1. three powers ============
   let t = await tray(p);
-  check(t.slots.join() === 'pw:spy,pw:para,pw:bomb' && !t.more && t.h === 59 && /SUPPORT POWERS/.test(t.head), `${tag}three powers in three slots under SUPPORT POWERS, no MORE, the tray ${t.h} px high`);
+  check(t.slots.join() === 'pw:spy,pw:para,pw:bomb' && !t.more && Math.abs(t.h - t.want) <= 4 && /SUPPORT POWERS/.test(t.head), `${tag}three powers in three slots under SUPPORT POWERS, no MORE, the tray ${t.h} px high (${t.want})`);
 
   // ============ 2. tooltips ============
   const t1 = await tip(p, '#powerRow .cameo[data-type="pw:spy"]'), t2 = await tip(p, '#powerRow .cameo[data-type="pw:para"]');
@@ -90,8 +94,8 @@ async function size(b, W, H, full) {
   // ============ 3. six powers: MORE ============
   await addTest(p, SIX); await hud(p);
   t = await tray(p);
-  check(t.slots.join() === 'pw:spy,pw:para,pw:bomb' && t.more && t.more.n === '+3' && t.more.badge === '2 ready' && t.h === 59,
-    `${tag}six powers: three slots and MORE (${t.more && t.more.n}) with "${t.more && t.more.badge}" (two hidden powers ready); the tray stays ${t.h} px`);
+  check(t.slots.join() === 'pw:spy,pw:para,pw:bomb' && t.more && t.more.n === '+3' && t.more.badge === '2 ready' && Math.abs(t.h - t.want) <= 4,
+    `${tag}six powers: three slots and MORE (${t.more && t.more.n}) with "${t.more && t.more.badge}" (two hidden powers ready); the tray stays ${t.h} px (${t.want})`);
   await p.evaluate(() => { G.teams[G.me].powers.tst1 = 0; G.teams[G.me].powers.tst3 = 0; }); await hud(p);
   const t3 = await tray(p);
   await p.evaluate(() => { G.teams[G.me].powers.tst1 = 300; }); await hud(p);
