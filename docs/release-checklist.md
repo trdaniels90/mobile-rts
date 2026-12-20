@@ -1,7 +1,8 @@
-# Release checklist and rollback plan: release candidate 2.10 (2026-12-20)
+# Release checklist and rollback plan: release candidate 2026.12.20 (Phases 2.10 and 2.11, 2026-12-20)
 
 Prepared for the owner's decision; nothing here has been done publicly. The general procedure is CLAUDE.md "Releasing"; this page
-lists what is special about this release candidate and how to undo it. The release candidate is the local branch `rc/2.10`
+lists what is special about this release candidate and how to undo it. The release candidate is the local branch `rc/2.11` (Phase 2.11 head; it contains `rc/2.10`, and its commit `2956091e` adds the
+`RELEASES` entry 2026.12.20, local only)
 (checkpoint of Phase 2.9: tag `p2.9-checkpoint`; the public release it replaces: tag `release-2026.12.18` = `origin/main`).
 
 ## Owner decisions applied (Phase 2.10 brief)
@@ -48,7 +49,15 @@ only a missing manifest or folder falls back to the production pictures. Every r
       worktrees of `release-2026.12.18`, `39b221c5`, `p2.9-checkpoint`), `generals.js`, `tunnel-network.js`, `tunnel-online.js`,
       `first-wheel.js`, `release-package.js`, `pc-hud-audit.js`, `keybinds.js`, `pc-controls.js`, `pc-powers.js`, and the suites
       brought up to date in the Phase 2.10 regression review (docs/NOTES.md "Release candidate 2.10").
-- [ ] Add the `RELEASES` entry; changelog for testers.
+- [ ] The whole regression in one go, through the public-server safeguard (`tools/sim/no-public.js`; nothing reaches the public game
+      server or Supabase): `node tools/sim/run-suite.js <repo> --out <dir> --list tools/sim/suites/release.txt --list
+      tools/sim/suites/phase211.txt --var W=<old checkouts> --var C=<candidate tree> --var P=<release scratch> --var V=<kept
+      2026.12.18 build> --var O=<dir>` (about 2 h 45 min). It keeps every log, numbers reruns and writes `summary.json` and
+      `summary.md`. Known failures at 2026.12.20 (Phase 2.11 report): `no-public-selftest` (fails by design: it proves the guard),
+      `server` "a dropped phone" (the deterministic `server-drop.js`, 20 of 20, is the evidence), `pc-buildings` "[old HUD] compact"
+      (owner's call), `pc-sidebar` 1080p 150% rows (owner's call). Anything else failing stops the release.
+- [x] `RELEASES` entry 2026.12.20 (commit `2956091e`); changelog for testers from it. If the release day is not 2026-12-20, or a
+      newer version went out, change the version and date first and rerun the version checks.
 - [ ] With that entry, in a scratch copy: `tools/sim/release-version.js` (`--cand`, `--old` the public tree, `--from` the three older
       trees) and `tools/sim/rollback-rehearsal.js` (rollback tree at the next higher version) print PASS, apart from known gaps listed
       here; keep their logs. Both use only 127.0.0.1.
