@@ -11,16 +11,24 @@ const { chromium } = require('playwright');
 //   5 a Barracks lost, Snipers alive kept, the limit still 5 for the side; one Sniper lost: one more order accepted, then refused;
 //   6 over the limit (7 alive, as an old save may hold): all kept, every order refused until fewer than 5 alive or queued;
 //   7 the Soviet page orders a Sniper and buys the choice: refused (Allies only); no page errors.
+// A session in which the server drops a page (silent 6 s, under heavy load) is void and run again (at most 3); see `drops` below.
 // node tools/sim/sniper-online.js <repo>     Run it through the safeguard (NODE_OPTIONS=--require tools/sim/no-public.js).
 (async () => {
   const [root] = process.argv.slice(2);
   const PORT = +process.env.TEST_PORT || 18660;
   process.env.PORT = String(PORT); process.env.WAIT_LIMIT = '60'; process.env.START_GRACE = '0';
   const { rooms } = require(root + '/server/server.js');
-  const Room = () => [...rooms.values()][0];
+  // A page the server finds silent (SILENT 6 s; seen under heavy shared CPU load) is dropped and held for: an order sent meanwhile is
+  // the reconnection's business (Phase 2.12 section 1), not the Sniper's. So the server's own log is watched: a check made after a drop
+  // in this session is VOID (printed, not counted) and the whole scenario starts again in a new session, at most 3 in all. A check
+  // that fails with no drop is a FAIL at once (no retry). Every session voided: SKIP (exit 3), never PASS.
+  let drops = 0; const log0 = console.log; console.log = (...a) => { if (a.some((x) => typeof x === 'string' && /dropped/.test(x))) drops++; return log0(...a); };
+  let code = null; const Room = () => rooms.get(code);
   const b = await chromium.launch();
+  let ctxs = [];
   const open = async (tag) => {
-    const p = await (await b.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+    const c = await b.newContext({ viewport: { width: 1280, height: 720 } }); ctxs.push(c);
+    const p = await c.newPage();
     p.errs = []; p.on('pageerror', (e) => p.errs.push(tag + ': ' + e.message));
     await p.route(/^(https?|wss?):/, (r) => (/^(https?|wss?):\/\/(127\.0\.0\.1|localhost):\d+/.test(r.request().url()) ? r.continue() : r.abort()));   // (only the local server)
     // (?gl=off: the 2D renderer. Under heavy shared CPU load the WebGL pages went silent over 30 s while loading the battle and the server
@@ -30,15 +38,32 @@ const { chromium } = require('playwright');
     await p.click('#onlineBtn');
     return p;
   };
-  let bad = 0; const check = (ok, msg) => { console.log((ok ? 'ok   ' : 'BAD  ') + msg); if (!ok) bad++; };
+  let bad = 0, d0 = 0; const VOID = new Error('void');
+  const check = (ok, msg) => { if (drops !== d0) { console.log('void ' + msg + ' (a page dropped in this session)'); throw VOID; } console.log((ok ? 'ok   ' : 'BAD  ') + msg); if (!ok) bad++; };
+  let done = false, n = 0;
+  for (; n < 3 && !done && !bad; n++) {
+    d0 = drops; ctxs = [];
+    console.log(`-- session ${n + 1}`);
+    try { await session(); done = true; } catch (e) { if (e !== VOID && drops === d0) throw e; if (e !== VOID) console.log('void session (a page dropped): ' + String(e.message).split('\n')[0]); }
+    for (const c of ctxs) await c.close().catch(() => {});
+  }
+  await b.close();
+  console.log(bad ? `FAIL (${bad})` : done ? 'PASS' : `SKIP (${n} sessions, a page dropped in each: not exercised)`);
+  process.exit(bad ? 1 : done ? 0 : 3);
+  async function session() {
   const A = await open('A'), B = await open('B');
   await A.evaluate(() => Net.host('soviets'));   // (the host Soviet, so the guest is the Allies)
   await A.waitForFunction(() => Net.lobby && Net.lobby.code && Net.lobby.connected, null, { timeout: 30000 });
-  const code = await A.evaluate(() => Net.lobby.code);
+  code = await A.evaluate(() => Net.lobby.code);
   await B.click(`[data-on=joinroom][data-v="${code}"]`, { timeout: 15000 });
   await A.waitForSelector('[data-on=start]', { timeout: 15000 });
   await A.evaluate(() => document.querySelector('[data-on=start]').click());   // (a Playwright click waited on the busy page)
-  for (const P of [A, B]) await P.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0, null, { timeout: 300000 });
+  for (const P of [A, B]) for (let i = 0; ; i++) {   // (the battle loads; a page dropped meanwhile voids the session)
+    if (await P.evaluate(() => Net.role === 'guest' && typeof G === 'object' && !!G && G.entities.length > 0)) break;
+    if (drops !== d0) { console.log('void: a page dropped while the battle loaded'); throw VOID; }
+    if (i > 150) throw new Error('the battle did not start in 300 s');
+    await P.waitForTimeout(2000);
+  }
   const sa = await A.evaluate(() => G.me), sb = await B.evaluate(() => G.me);
   const run = (s) => Room().run(s), wait = (ms = 700) => A.waitForTimeout(ms);
   const fa = run(`G.teams[${sa}].faction`), fb = run(`G.teams[${sb}].faction`);
@@ -127,7 +152,5 @@ const { chromium } = require('playwright');
   check(!s7.has && !s7.q && !s7.alive, `7 the Soviet page: the choice and a Sniper refused (page ${JSON.stringify(r7)}; server ${JSON.stringify(s7)})`);
   const errs = A.errs.concat(B.errs);
   check(!errs.length, `no page errors${errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''}`);
-  await b.close();
-  console.log(bad ? `FAIL (${bad})` : 'PASS');
-  process.exit(bad ? 1 : 0);
+  }
 })().catch((e) => { console.error(e); console.log('FAIL'); process.exit(1); });
