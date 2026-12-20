@@ -28,7 +28,7 @@ const fs = require('fs'), path = require('path');
     });
     await p.goto(url);
     await p.waitForSelector('#startBtn', { state: 'visible', timeout: 60000 });
-    const tap = (sel) => (opts.hasTouch ? p.tap(sel) : p.click(sel));
+    const tap = (sel) => (opts.hasTouch ? p.tap(sel, { noWaitAfter: true, timeout: 120000 }) : p.click(sel, { noWaitAfter: true, timeout: 120000 }));   // (no navigation follows; under load Playwright's wait for one timed out after the click was done, Phase 2.12)
     // A skirmish to continue: started in the lobby, loaded, saved by opening the menu, the page reloaded.
     await tap('#startBtn'); await tap('#maps [data-map-go]');
     await p.waitForFunction(() => typeof G === 'object' && G && !G.paused && !BattleBoot.hook && document.getElementById('menu').hidden, null, { timeout: 120000, polling: 250 });
