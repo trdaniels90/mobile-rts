@@ -1834,8 +1834,8 @@ frame-time maths everywhere, so it is not deterministic.
   Phase 2.6, both modes; the server must match): a General Rank choice**, `gen: 'sniper'` (rank.js GEN_TREE.allies `sniper`, rank 3,
   1 point, "Sniper Program", in place of the Scout Marksman, which was removed in 2026.12.18: save.js `GONE` loads a saved Marksman as
   a Sniper), unlocked by the existing `unit` node mechanism (world.js `available`: `d.gen`). The Tech Center research "Sniper program"
-  ($1500, 60 s at the Barracks, `req: tech`) is gone; a save that had it gets the choice free, research under way is refunded (save.js
-  revive). Owner: at most 5 on the map at a time: `max: 5` on the def, `unitCount` (world.js) counts alive ones,
+  ($1500, 60 s at the Barracks, `req: tech`) is gone; a save that had finished it gets the choice free; research under way is refunded and does not grant the
+  choice (save.js revive). Owner: at most 5 on the map at a time: `max: 5` on the def, `unitCount` (world.js) counts alive ones,
   those aboard a transport and those queued; `startProduction` answers `'limit'` (ui.js: "No more than 5 Snipers at a time"). Weapon:
   one round of 125 `SN` (new warhead: infantry 1, light 0.1, heavy 0.03, buildings 0.03, no aircraft) every 3 s, range 230 (past the MG
   Team's 150 and the Rocket Soldier's 180), sound `sniper` (audio.js COMBO: the rifle pitched down over a light cannon thump; synthesised
