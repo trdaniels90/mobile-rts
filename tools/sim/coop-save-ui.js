@@ -5,7 +5,8 @@ const { chromium, devices } = require('playwright');
 // play on from the saved battle. node tools/sim/coop-save-ui.js <repo>
 (async () => {
   const [root] = process.argv.slice(2);
-  process.env.PORT = '18476';
+  const PORT = process.env.TEST_PORT || '18476';   // (TEST_PORT: another free port when 18476 is taken)
+  process.env.PORT = PORT;
   const { rooms, Saves } = require(root + '/server/server.js');
   const b = await chromium.launch();
   const fails = [];
@@ -16,7 +17,7 @@ const { chromium, devices } = require('playwright');
     const p = await ctx.newPage();
     p.errs = []; p.on('pageerror', (e) => p.errs.push(tag + ': ' + e.message + ' @ ' + (e.stack || '').split('\n').slice(1, 3).join(' | ')));
     await p.route(/fonts|supabase\.co/, (r) => r.abort());
-    await p.goto('file://' + root + '/index.html?server=ws%3A%2F%2Flocalhost%3A18476');
+    await p.goto('file://' + root + '/index.html?server=' + encodeURIComponent('ws://localhost:' + PORT));
     await p.evaluate((t) => { Account.name = t; }, tag).catch(() => {});
     await p.tap('#onlineBtn');
     return p;
@@ -34,11 +35,16 @@ const { chromium, devices } = require('playwright');
   await A.tap('[data-on=mode][data-v="coop"]');
   await A.waitForFunction(() => Net.lobby.mode === 'coop' && Net.lobby.ready, null, { timeout: 5000 });
   await A.tap('[data-on=start]');
-  for (const p of [A, B]) await p.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0, null, { timeout: 15000 });
+  // (The battle is held until both pages have loaded its art, net.js boot / server.js R.boot, BOOT_LIMIT 60 s: wait 90 s.)
+  for (const p of [A, B]) await p.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0, null, { timeout: 90000 });
   await B.evaluate(() => { startProduction(G.teams[G.me], 'power'); });
   await A.waitForTimeout(6000);
   const R = rooms.get(code);
-  R.run('for (let i = 0; i < 30; i++) scorch(G.tctx, 300 + i * 20, 400, 12, i); 0');
+  // The marks: 30 scorch marks kept for good (the last argument: a ruin's or a burnt tree's, art.js MARK_FNS: they stay in
+  // G.marks), and 10 weapon scorches, one to a patch, which since Round 3 (22c59364, "aging scars") lie on the ground as
+  // aftermath (aftermath.js amScar: G.aftermath 'scar', they age and fade) instead of G.marks. The first version of this test
+  // made 30 weapon scorches and counted G.marks, where they no longer go.
+  R.run('for (let i = 0; i < 30; i++) scorch(G.tctx, 300 + i * 20, 400, 12, i, true); for (let i = 0; i < 10; i++) scorch(G.tctx, 300 + i * 160, 560, 12, 100 + i); 0');
   await A.waitForTimeout(500);
   const before = { t: R.G.t, n: R.G.entities.filter((e) => e.alive).length };
   // B opens the menu: Save and leave shows; two taps.
@@ -59,15 +65,21 @@ const { chromium, devices } = require('playwright');
   check(/2 v AI/.test(listText) && /Commander, Commander/.test(listText), 'the saved battle is listed: ' + listText);
   await B.tap('[data-on=load]');
   await B.waitForFunction(() => Net.lobby.resumeOf && Net.lobby.ready, null, { timeout: 5000 }).catch(() => {});
-  const lob = await A.evaluate(() => document.querySelector('#online .on-body').innerText.replace(/\s+/g, ' '));
-  check(/Continuing a saved battle/.test(lob), 'the friend sees it is a saved battle');
+  // (The lobby is its own screen since the room lobby, '.on-rl', not '.on-body': read the whole online page.)
+  await A.waitForFunction(() => /Continuing a saved battle/.test(document.getElementById('online').innerText), null, { timeout: 5000 }).catch(() => {});
+  const lob = await A.evaluate(() => document.getElementById('online').innerText.replace(/\s+/g, ' '));
+  check(/Continuing a saved battle/.test(lob), 'the friend sees it is a saved battle' + (/Continuing a saved battle/.test(lob) ? '' : ': ' + lob.slice(0, 200)));
   await B.tap('[data-on=start]');
-  for (const p of [A, B]) await p.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0 && G.t > 1, null, { timeout: 15000 });
+  for (const p of [A, B]) await p.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0 && G.t > 1, null, { timeout: 90000 });
   await A.waitForTimeout(3000);
   const R2 = rooms.get(code);
   const after = await Promise.all([A, B].map((p) => p.evaluate(() => ({ me: G.me, t: G.t, mine: G.entities.filter((e) => e.alive && e.team === G.me).length, match: Report.matchId }))));
   const scorches = await Promise.all([A, B].map((p) => p.evaluate(() => G.marks.filter((m) => m[1] === 'scorch').length)));
   check(scorches.every((n) => n >= 30), `each phone has the saved scorch marks again (${scorches})`);
+  // (aftermath.js amPut leaves nothing on open water, in a ford or under a structure: amWater says which of the 10 spots take one.)
+  const scars = await Promise.all([A, B].map((p) => p.evaluate(() => [(G.aftermath || []).filter((a) => a.k === 'scar' && Math.abs(a.y - 560) < 30).length,
+    Array.from({ length: 10 }, (_, i) => 300 + i * 160).filter((x) => !amWater(x, 560)).length])));
+  check(scars.every(([n, land]) => land > 0 && n === land), `and the saved weapon scorches as aging scars (aftermath), one on each spot that takes one (${scars.map((x) => x.join(' of ')).join(', ')})`);
   const srvMine = after.map((x) => R2.G.entities.filter((e) => e.alive && e.team === x.me).length);
   check(after.every((x) => x.t >= before.t), `the phones go on from ${Math.round(before.t)} s (now ${after.map((x) => Math.round(x.t))})`);
   check(after.every((x, i) => Math.abs(x.mine - srvMine[i]) <= 2), `each phone has its own side as the server does (${after.map((x) => x.mine)} / ${srvMine})`);
