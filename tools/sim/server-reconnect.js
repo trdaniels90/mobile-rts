@@ -29,12 +29,12 @@ const NT = require('./net-trace.js');
 // the server's G.hold, then asks the other page Net.waiting, then waits 20 ms; every read is timed, to set against the trace.
 // Writes one JSON-lines trace per trial (--out dir) and a table; ends PASS or FAIL.
 // node tools/sim/server-reconnect.js <repo> [--trials N per scenario] [--modes close,silent,srvclose] [--per 8] [--out dir]
-//   [--no-poll]   (TEST_PORT, default 18601)
+//   [--no-poll] [--cut-prod: with the move during the cut, a second soldier ordered too (production is shown at once on the copy)]   (TEST_PORT, default 18601)
 (async () => {
   const argv = process.argv.slice(2), root = argv[0];
   const arg = (k, d) => { const i = argv.indexOf(k); return i > 0 ? argv[i + 1] : d; };
   const TRIALS = +arg('--trials', 2), MODES = arg('--modes', 'close,silent,srvclose').split(','), PER = +arg('--per', 8);
-  const OUT = arg('--out', null), POLL = !argv.includes('--no-poll');
+  const OUT = arg('--out', null), POLL = !argv.includes('--no-poll'), CUTPROD = argv.includes('--cut-prod');
   if (OUT) fs.mkdirSync(OUT, { recursive: true });
   const PORT = process.env.TEST_PORT || '18601';
   process.env.PORT = PORT; process.env.WAIT_LIMIT = '120';
@@ -151,17 +151,21 @@ const NT = require('./net-trace.js');
       };
       let pollP = null;
       if (sc.mode === 'close') {
-        const [dropAt, orderAt] = await D.evaluate(([id, x, y]) => { const t0 = +(performance.timeOrigin + performance.now()).toFixed(2); Net.test.drop(); const at = +(performance.timeOrigin + performance.now()).toFixed(2); commandMove([G.byId.get(id)], x, y); return [t0, at]; }, [mover.id, cx, cy]);
+        const [dropAt, orderAt, q] = await D.evaluate(([id, x, y, ty, prod]) => { const t0 = +(performance.timeOrigin + performance.now()).toFixed(2); Net.test.drop(); const at = +(performance.timeOrigin + performance.now()).toFixed(2); commandMove([G.byId.get(id)], x, y);
+          if (prod) startProduction(G.teams[G.me], ty); return [t0, at, (G.teams[G.me].queues.infantry || []).filter((e) => e.type === ty).length]; }, [mover.id, cx, cy, inf, CUTPROD]);
+        r.m.cutProdLocal = CUTPROD ? q : null;
         cutOrderAt = orderAt; r.m.dropAt = dropAt;
         if (POLL) pollP = poll();
       } else if (sc.mode === 'srvclose') {
         const seat = T.seat(sd); seat.ws.close(1001, 'test: server end closed');
         if (POLL) pollP = poll();
-        cutOrderAt = await D.evaluate(([id, x, y]) => { const at = +(performance.timeOrigin + performance.now()).toFixed(2); commandMove([G.byId.get(id)], x, y); return at; }, [mover.id, cx, cy]);
+        [cutOrderAt, r.m.cutProdLocal] = await D.evaluate(([id, x, y, ty, prod]) => { const at = +(performance.timeOrigin + performance.now()).toFixed(2); commandMove([G.byId.get(id)], x, y);
+          if (prod) startProduction(G.teams[G.me], ty); return [at, prod ? (G.teams[G.me].queues.infantry || []).filter((e) => e.type === ty).length : null]; }, [mover.id, cx, cy, inf, CUTPROD]);
       } else {
         T.silence(sd);
         await sleep(2000);
-        cutOrderAt = await D.evaluate(([id, x, y]) => { const at = +(performance.timeOrigin + performance.now()).toFixed(2); commandMove([G.byId.get(id)], x, y); return at; }, [mover.id, cx, cy]);
+        [cutOrderAt, r.m.cutProdLocal] = await D.evaluate(([id, x, y, ty, prod]) => { const at = +(performance.timeOrigin + performance.now()).toFixed(2); commandMove([G.byId.get(id)], x, y);
+          if (prod) startProduction(G.teams[G.me], ty); return [at, prod ? (G.teams[G.me].queues.infantry || []).filter((e) => e.type === ty).length : null]; }, [mover.id, cx, cy, inf, CUTPROD]);
       }
       r.m.cutOrderAt = cutOrderAt;
       const tRef = sc.mode === 'close' ? r.m.dropAt : tCut;   // (close: the page's own instant of the drop)
@@ -214,6 +218,7 @@ const NT = require('./net-trace.js');
       const kHoldOn = pK.find((e) => e.ev === 'hold' && e.v && after(e)), kHoldOff = kHoldOn ? pK.find((e) => e.ev === 'hold' && !e.v && e.at > kHoldOn.at) : null;
       const dHoldOn = pD.find((e) => e.ev === 'hold' && e.v && after(e)), dHoldOff = dHoldOn ? pD.find((e) => e.ev === 'hold' && !e.v && e.at > dHoldOn.at) : null;
       const cmdsT = T.cmds.slice(c0);
+      const extra = CUTPROD && sc.mode === 'srvclose' ? cmdsT.filter((c) => c.f === 'startProduction' && c.side === sd).length - 1 : 0;   // (a second soldier that reached the server before its close)
       const sentCut = pD.filter((e) => e.ev === 'send-c' && e.f === 'commandMove' && e.a.includes(`,${cx},${cy}`));
       const recvCut = sEv.filter((e) => e.ev === 'cmd-recv' && e.f === 'commandMove' && e.a.includes(`,${cx},${cy}`));
       Object.assign(r.m, {
@@ -253,16 +258,22 @@ const NT = require('./net-trace.js');
         `after: both copies equal the server at their own time (other page ${kNow.units.length} units at ${kNow.t.toFixed(2)} s, dropped page ${dNow.units.length} at ${dNow.t.toFixed(2)} s)`);
       // Nothing lost, nothing twice.
       check([0, 1].every((s) => pre.sides[s].units.every((u) => post.sides[s].units.some((v) => v[0] === u[0]))), `no unit of either side lost (${pre.sides[0].units.length} + ${pre.sides[1].units.length})`);
-      check(n1 === n0 + 1 && nD === n1 && !(R.G.teams[sd].queues.infantry || []).length, `the ${inf} queued before the drop built once: ${n0} -> ${n1} on the server, ${nD} on the copy`);
-      check(Math.abs(post.sides[sd].wealth - (pre.sides[sd].wealth - cost)) < 0.01 && Math.abs(post.sides[sk].wealth - pre.sides[sk].wealth) < 0.01,
+      check(n1 === n0 + 1 + extra && nD === n1 && !(R.G.teams[sd].queues.infantry || []).length, `the ${inf} queued before the drop built once: ${n0} -> ${n1} on the server, ${nD} on the copy`);
+      check(Math.abs(post.sides[sd].wealth - (pre.sides[sd].wealth - cost * (1 + extra))) < 0.01 && Math.abs(post.sides[sk].wealth - pre.sides[sk].wealth) < 0.01,
         `credits: the dropping side paid it once (credits plus spent ${pre.sides[sd].wealth} -> ${post.sides[sd].wealth}, cost ${cost}); the other side unchanged (${pre.sides[sk].wealth} -> ${post.sides[sk].wealth})`);
       const moves = cmdsT.filter((c) => is(c, mx, my)), prods = cmdsT.filter((c) => c.f === 'startProduction' && c.side === sd);
-      check(moves.length === 1 && prods.length === 1 && mu() && Math.hypot(mu().x - mx, mu().y - my) < 80, `commands before the drop carried out exactly once: the move ${moves.length}, the production order ${prods.length}; the unit got there (within two cells, it stops on the nearest free one: ${mu() ? Math.round(Math.hypot(mu().x - mx, mu().y - my)) : '-'} px)`);
+      check(moves.length === 1 && prods.length === 1 + extra && mu() && Math.hypot(mu().x - mx, mu().y - my) < 80, `commands before the drop carried out exactly once: the move ${moves.length}, the production order ${prods.length}; the unit got there (within two cells, it stops on the nearest free one: ${mu() ? Math.round(Math.hypot(mu().x - mx, mu().y - my)) : '-'} px)`);
       const cutExec = cmdsT.filter((c) => is(c, cx, cy)).length;
       if (sc.mode === 'srvclose') check(cutExec <= 1 && cutExec === r.m.cutRecvAccepted && sentCut.length <= 1, `the order given as the server closed: sent ${sentCut.length}, received ${recvCut.length}, carried out ${cutExec} (at most once, never sent again)`);
       else if (sc.mode === 'close') check(cutExec === 0 && sentCut.length === 0, `the order given while disconnected: not sent (net.js send drops it), never carried out (${cutExec}), not sent after the return`);
       else check(cutExec === 0 && sentCut.length === 1 && recvCut.length === 0, `the order given 2 s into the silence: sent once on the dead connection (${sentCut.length}), lost (received ${recvCut.length}, carried out ${cutExec}), not sent again after the return`);
       r.m.cutExec = cutExec;
+      if (CUTPROD) {
+        const cutProds = cmdsT.filter((c) => c.f === 'startProduction' && c.side === sd).length - 1;
+        r.m.cutProdExec = cutProds;
+        if (sc.mode === 'srvclose') check(cutProds <= 1, `a second soldier ordered as the server closed: shown at once on the copy (${r.m.cutProdLocal} queued there), carried out on the server ${cutProds} time(s) (at most once)`);
+        else check(cutProds === 0 && r.m.cutProdLocal >= 1, `a second soldier ordered during the cut: shown at once on the copy (${r.m.cutProdLocal} queued there, net.js order: production is applied to the copy too), never carried out on the server (${cutProds}); the resync took it off the copy, nothing paid (checked above: one soldier built, its cost paid once)`);
+      }
       const again = T.cmds.slice(c1).filter((c) => is(c, nx, ny)).length;
       check(R.G.t > t0s + 1.5 && t1d > t0d + 1.5 && t1k > t0k + 1.5 && again === 1, `the battle goes on: a new order carried out ${again} time(s); time runs on the server and both pages`);
       // The original server.js watcher, against the trace.
