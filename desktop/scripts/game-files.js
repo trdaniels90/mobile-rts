@@ -8,7 +8,8 @@ const path = require('path');
 const root = path.join(__dirname, '..', '..');
 const FILES = ['index.html', 'style.css', 'manifest.webmanifest'];
 const DIRS = ['src', 'music', 'maps', 'icons', 'images', 'pics', 'sprites', 'sprites-hd', 'sprites-rm', 'normals', 'normals-hd', 'normals-rm',
-  'grounds', 'grounds-hd', 'cliffs', 'cliffs-hd', 'textures', 'tpack', 'portraits'];   // (portraits: the PC HUD's, Phase 2.9)
+  'grounds', 'grounds-hd', 'cliffs', 'cliffs-hd', 'textures', 'tpack', 'portraits',   // (portraits: the PC HUD's, Phase 2.9)
+  'hud', 'fonts'];   // (Phase 2.12: style.css draws HUD 4 from hud/<faction>/*.webp and its type from fonts/*.woff2; the app had neither)
 
 function copyGame(out) {
   fs.rmSync(out, { recursive: true, force: true });
@@ -24,9 +25,12 @@ function checkGame(out) {
   const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
   const refs = [...html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g), ...html.matchAll(/<link[^>]*\shref="([^"]+)"/g)].map((m) => m[1].split(/[?#]/)[0])
     .filter((u) => u && !/^(https?:|data:|\/\/)/.test(u));
-  const missing = refs.filter((u) => !fs.existsSync(path.join(out, u)));
-  if (missing.length) throw new Error('desktop/game is missing files index.html loads (add their folder to DIRS in scripts/game-files.js): ' + missing.join(', '));
-  return refs.length;
+  // ...and every local picture or font style.css draws with url(...) (Phase 2.12: hud/ and fonts/ were missing)
+  const css = fs.readFileSync(path.join(out, 'style.css'), 'utf8');
+  const urls = [...css.matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g)].map((m) => m[1].split(/[?#]/)[0]).filter((u) => u && !/^(https?:|data:|\/\/)/.test(u));
+  const missing = [...new Set(refs.concat(urls))].filter((u) => !fs.existsSync(path.join(out, u)));
+  if (missing.length) throw new Error('desktop/game is missing files index.html or style.css loads (add their folder to DIRS in scripts/game-files.js): ' + missing.join(', '));
+  return refs.length + urls.length;
 }
 
 function appVersion() {
