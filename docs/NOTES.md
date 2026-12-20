@@ -7565,3 +7565,32 @@ artifact for listening first. New file `src/alerts.js` (in `index.html` and `sw.
   clock runs on between snapshots, net.js guestStep, until held: it stops within a snapshot or so of the server's); the dropped
   page was back on its own next try (rejoinServer, every 2 s) and the battle resumed 0.9-5.1 s after the network returned. Commands sent while cut are not queued or resent by net.js
   (send drops them), so nothing can run twice; the test logs every command the server carries out to prove it.
+
+## Release artifacts, warm-cache evidence, deployment order (Phase 2.12, 2026-12-20, tools and packaging; one text fix)
+
+- **Why the extended benchmark's "warm" loads were not warm (Phase 2.11: 54-55 cold against 53-55 warm):** the test harness, not
+  the game or the launchers. The safeguard (`tools/sim/no-public.js`) sets context routes, and Playwright turns the browser's HTTP
+  cache off (`Network.setCacheDisabled`) while any route is set, so every request of every load reached the server as a plain 200.
+  `tools/windows-diag/cache-probe.js` shows each load three ways (DevTools Network events with fromDiskCache / served from memory,
+  the page's Resource Timing, the launcher's request log): under the default safeguard 0 cache hits on every load; with the cache
+  on, the warm HUD 4 load downloads nothing at its measuring point (48 from cache, 5 manifests revalidated with 304, 0 MB) against
+  51 downloaded cold. The manifests are fetched with `cache: 'no-cache'` on purpose (art.js, look.js, ui.js: a new bake must never be
+  cut with an old layout), so a warm load always revalidates them; diag.js now counts those apart (`downloaded`, `revalidated`;
+  the report's LOADING table shows downloaded/revalidated/cache). serve.py and serve.ps1 behave the same (max-age=3600 and
+  Last-Modified on files, no-cache on the page, 304 on If-Modified-Since); both take a request log (`--log=` / `-Log`).
+- **`NO_PUBLIC_CACHE=1`** (no-public.js, Chromium only): the same protection without request interception, so the HTTP cache
+  works: the browser is launched with `--proxy-server` at a refusing proxy in the test process (loopback is never proxied; every
+  other request 403, recorded; game server fatal, Supabase counted). Host resolver rules alone were tried first and do NOT work in
+  this sandbox (Chromium still reached the hosts through the environment's egress proxy: one GET of the public server's `/` and
+  `/rooms` and one Supabase REST GET were made by that first check, read-only, no room or channel). `test-package.js` checks warm
+  loads only in this mode and prints a named SKIP otherwise.
+- **Windows app files:** `desktop/scripts/game-files.js` copied neither `hud/` (HUD 4's faction pictures, 53 files) nor `fonts/`
+  (5), which `style.css` draws with `url()`; the candidate's app would have shown HUD 4 without its pictures. Both are in `DIRS`
+  now and `checkGame()` also checks every local `url()` of style.css. Found by `release-artifacts.py`.
+- **Host page text:** a host refused by the server for its version now reads "The game server runs a different version of the game,
+  so this game is phone to phone: ..." (net.js `lobby.why`), not "cannot be reached". Older clients (2026.12.18, 2026.12.17.3) keep
+  the old text.
+- **Tools:** `tools/sim/release-artifacts.py` (real artifacts from one tree: web copy, owner and diagnostics builds, desktop copy,
+  the server as the Dockerfile packages it with `npm ci --omit=dev`, SHA-256 of every file, zips under 19 MB),
+  `assemble-artifacts.py` (unzip and check every hash; desktop/game rebuilt from the web copy, whose files it carries byte for
+  byte), `artifact-run.js` (start each assembled artifact), `deploy-order.js` (mixed versions and interrupted deployments).

@@ -1455,9 +1455,14 @@ const DiagHudX = (() => {
   // Load times of this page: navigation, the menu ready (the loading screen gone), and what came from the network or a cache.
   function loads(tReady) {
     const n = performance.getEntriesByType('navigation')[0] || {}, rs = performance.getEntriesByType('resource').filter((e) => e.name.startsWith(location.origin));
+    // (Phase 2.12) fromNetwork counts every request that reached the server, including revalidations: a cached file checked with the
+    // server and answered "304 Not Modified" (the manifests are always checked: cache 'no-cache'). Chrome and Edge report those with
+    // transferSize = the headers only (300) and the cached body's encodedBodySize, so they are told apart here: downloaded (a body came
+    // over the network) and revalidated (headers only, the body from the HTTP cache).
     const net = rs.filter((e) => e.transferSize > 0), cache = rs.filter((e) => e.transferSize === 0 && (e.decodedBodySize > 0 || e.encodedBodySize > 0)), por = rs.filter((e) => /\/portraits\//.test(e.name));
+    const reval = net.filter((e) => e.encodedBodySize > 0 && e.transferSize <= 1024 && e.transferSize < e.encodedBodySize + 300);
     return { pageMs: Math.round(n.responseEnd || 0), domReadyMs: Math.round(n.domContentLoadedEventEnd || 0), loadEventMs: Math.round(n.loadEventEnd || 0), menuReadyMs: tReady == null ? null : Math.round(tReady),
-      requests: rs.length, fromNetwork: net.length, fromCache: cache.length, networkMB: MB(net.reduce((a, e) => a + e.transferSize, 0)), bodyMB: MB(rs.reduce((a, e) => a + (e.decodedBodySize || 0), 0)),
+      requests: rs.length, fromNetwork: net.length, downloaded: net.length - reval.length, revalidated: reval.length, fromCache: cache.length, networkMB: MB(net.reduce((a, e) => a + e.transferSize, 0)), bodyMB: MB(rs.reduce((a, e) => a + (e.decodedBodySize || 0), 0)),
       portraits: { requests: por.length, fromNetwork: por.filter((e) => e.transferSize > 0).length, fetchMsP50: por.length ? Math.round(pct(sortN(por.map((e) => e.duration)), 0.5)) : null, fetchMsMax: por.length ? Math.round(Math.max(...por.map((e) => e.duration))) : null } };
   }
   async function menuReady() {
@@ -1622,9 +1627,10 @@ const DiagHudX = (() => {
     for (const k of hs) { const h = R.huds[k].hud || {}; T.push(`HUD ${k === 'r4' ? '4 (portraits)' : '3'}: in-game interface scale setting ${h.scaleSetting} (factor ${h.scaleK || '-'}), sidebar ${h.sidebarPx} px, renderer ${h.gl ? 'WebGL' : '2D canvas'}`); }
     const Ls = R.loads || {};
     if (Object.keys(Ls).length) {
-      T.push('', 'LOADING                 page   DOM ready  menu ready  first battle  portraits decoded   requests: network/cache  network MB');
-      for (const [k, l] of Object.entries(Ls)) T.push(`${k.padEnd(20)} ${f(l.pageMs, 6)} ${f(l.domReadyMs, 10)} ${f(l.menuReadyMs, 11)} ${f(l.battleMs, 13)} ${f(l.portraitDecodeMs == null ? null : l.portraitDecodeMs + ' (' + l.portraitsHeld + ')', 18)}   ${f((l.afterBattle || l).fromNetwork + '/' + (l.afterBattle || l).fromCache, 22)} ${f((l.afterBattle || l).networkMB, 11)}`);
-      T.push('(ms from navigation start; cold = every asset address unique so the HTTP cache cannot answer, Cache Storage cleared; the OS file cache and GPU shader cache may still be warm: restart Windows for a truly cold start)');
+      T.push('', 'LOADING                 page   DOM ready  menu ready  first battle  portraits decoded   requests: downloaded/revalidated/cache  network MB');
+      for (const [k, l] of Object.entries(Ls)) { const a = l.afterBattle || l; T.push(`${k.padEnd(20)} ${f(l.pageMs, 6)} ${f(l.domReadyMs, 10)} ${f(l.menuReadyMs, 11)} ${f(l.battleMs, 13)} ${f(l.portraitDecodeMs == null ? null : l.portraitDecodeMs + ' (' + l.portraitsHeld + ')', 18)}   ${f((a.downloaded == null ? a.fromNetwork : a.downloaded) + '/' + (a.revalidated == null ? '-' : a.revalidated) + '/' + a.fromCache, 34)} ${f(a.networkMB, 11)}`); }
+      T.push('(ms from navigation start; cold = every asset address unique so the HTTP cache cannot answer, Cache Storage cleared; the OS file cache and GPU shader cache may still be warm: restart Windows for a truly cold start;',
+        ' revalidated = a cached file checked with the server, "304 Not Modified", headers only: the manifests are always checked)');
     }
     const W = (k) => ((R.huds[k] || {}).windows || []);
     if (hs.length) {

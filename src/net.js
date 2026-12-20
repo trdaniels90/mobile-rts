@@ -308,10 +308,11 @@ const Net = (() => {
     viaServer({ k: 'create', faction, map: DEFAULT_MAP, pace: typeof GEN_PACE !== 'undefined' ? GEN_PACE.pick : undefined, drop: typeof GEN_DROP !== 'undefined' ? GEN_DROP.pick : undefined }, (ok, m, ws) => {   // (pace: General Rank pacing, ?pace=; only a private test server takes it)
       if (lobby !== L) { if (ws) try { ws.close(); } catch (_) {} return; }
       if (ok) { wireServer(ws, m); return; }
-      // No server: host phone to phone.
+      // No server: host phone to phone. (why: the server answered that it runs another version, so the page says so instead of
+      // "cannot be reached": Phase 2.12)
       let code = '';
       for (let i = 0; i < 4; i++) code += LETTERS[(Math.random() * LETTERS.length) | 0];
-      Object.assign(lobby, { code, via: 'p2p', gid: null, status: 'waiting' });
+      Object.assign(lobby, { code, via: 'p2p', gid: null, status: 'waiting', why: m && m.k === 'err' && m.why === 'version' ? 'version' : null });
       listen();
       listener();
     });
@@ -1026,7 +1027,7 @@ const Online = (() => {
     if (L.via === 'server' && L.connected && L.slots) { serverLobby(L); return; }
     if (!L.connected || !L.guest) {
       const msg = L.me === 'host'
-        ? (L.status === 'connecting' ? 'Your friend is joining…' : 'The game server cannot be reached, so this game is phone to phone: tell your friend to tap Play online, then join with this code.')
+        ? (L.status === 'connecting' ? 'Your friend is joining…' : L.why === 'version' ? 'The game server runs a different version of the game, so this game is phone to phone: tell your friend to tap Play online, then join with this code. Restart the game to update.' : 'The game server cannot be reached, so this game is phone to phone: tell your friend to tap Play online, then join with this code.')
         : (L.status === 'connecting' ? 'Found the game. Connecting…' : `Looking for game ${esc(L.code)}…`);
       body.innerHTML = `${L.me === 'host' ? `<p class="on-code" aria-label="Room code">${esc(L.code)}</p>` : ''}<p class="lb-intro">${msg}</p>
         <div class="on-btns"><button type="button" class="pf-btn" data-on="cancel">Cancel</button></div>`;
