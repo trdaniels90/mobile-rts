@@ -66,7 +66,7 @@ if (opt.netjail !== 'off') {
   }
 }
 console.log(jail.mode === 'off' ? `netjail: OFF (${opt.netjail === 'off' ? '--netjail off' : jail.why}): the in-process safeguard (no-public.js) is the only layer` :
-  `netjail: mode ${jail.mode}${jail.why ? ' (no namespace: ' + jail.why + ')' : ' (a network namespace with only a loopback)'} for every suite`);
+  `netjail: mode ${jail.mode}${jail.mode === 'ns' ? ' (a network namespace: loopback and an in-namespace veth, no route out)' : ' (no namespace' + (jail.why ? ': ' + jail.why : ', as asked') + '; proxy variables only)'} for every suite`);
 fs.mkdirSync(opt.out, { recursive: true });
 
 // ---- the list ----
