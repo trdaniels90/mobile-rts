@@ -1,4 +1,4 @@
-# Private release procedure and rollback plan (Phase 2.13, 2026-12-21)
+# Private release procedure and rollback plan (Phase 2.13, revised Phase 2.14, 2026-12-21)
 
 This page is the single authoritative procedure for the release now held in private testing. It replaces the Phase 2.10 to 2.12
 versions of this page (their stale branch names, commits and step numbers are listed at the end). CLAUDE.md "Releasing" is the
@@ -32,7 +32,8 @@ This page numbers its steps by phase: **P** private preparation, **V** version s
 deployment, **A** after, **R** rollback. CLAUDE.md's steps keep their own numbers (1, 2, 3, 4, 4a, 5, 5a, 6, 6a, 7); this table maps
 them. **The deployment order differs from CLAUDE.md's listing order**: CLAUDE.md lists the server (5a) before the test build (6);
 the measured order (Phase 2.12, section 7 below) is the test build first, then the server at once. For this release follow the D
-order below. (Proposed CLAUDE.md corrections are in the Phase 2.13 report for Taylor to approve; CLAUDE.md itself is unchanged.)
+order below. (The CLAUDE.md corrections proposed in the Phase 2.13 report were approved and applied on `rc/2.14`: CLAUDE.md "Releasing" now
+lists 5a after 6, marks 4, 4a, the push in 5, 5a and 6 TAYLOR-AUTHORIZED, and points here.)
 
 | CLAUDE.md step | What | This page | Who |
 |---|---|---|---|
@@ -310,3 +311,21 @@ manifest names but whose file is missing shows a blank card; every release artif
 - "Deploy when `/rooms` shows battles: 0" (Phase 2.12 report) → the health endpoint `/` reports `battles`; `/rooms` does not.
 - `sha256sum -c ZIPS.sha256` does not work on that file's format → the `awk` form in section 9 (verified on the Phase 2.12 zips).
 - The rollback version was fixed at 2026.12.20.1; it is now derived from the chosen release version.
+
+## Phase 2.14 revisions (2026-12-21)
+
+- **CLAUDE.md "Releasing" corrected (approved in Phase 2.13, applied on `rc/2.14`):** (1) the server deploy 5a comes right after the
+  test build 6; (2) the push is `<RELEASE-COMMIT>:refs/heads/claude/cross-platform-game-k2d9lb`, a fast-forward, never the stale
+  local branch; (3) check the health endpoint `/` shows `battles: 0` before 5a; (4) a rollback is the next forward version
+  (D → D.1) set with `tools/release/set-version.js`, because the Windows app only updates upwards; (5) `portraits/` is in step 4's
+  publish list; (6) while a release hold is on, sessions do only the private steps; (7) step 2's ground check holds back six maps by
+  design. Every remote step (4, 4a, the push in 5, 5a, 6, 6a's check) is TAYLOR-AUTHORIZED only.
+- **Rollback rehearsal fixed (test race, not a product fault):** `tools/sim/rollback-rehearsal.js` clicked Start before the lobby
+  was ready, and a click on the disabled button does nothing, so both pages stayed at the lobby. It now waits for a ready lobby and
+  an enabled Start (traces: `tools/sim/rollback-trace.js`). `sniper-online.js`, `server-reconnect.js` and `release-version.js` click
+  the same way and are unchanged pending Taylor's decision.
+- **Offline diagnostics (Windows package):** procedure in `tools/windows-diag/README.txt`, "RUNNING WITH NO INTERNET": start the
+  launcher, turn the network off, open `?diagprof=1&server=off`, do not sign in; compare offline runs only with offline runs (web
+  fonts fall back). The profiler summary now records the run's conditions (refresh estimate, framebuffer sizes, GPU timer
+  availability, auto-resolution and lighting state).
+- **Version:** still 2026.12.20, private; Taylor picks the release date (V1).
