@@ -38,11 +38,30 @@ if (!process.env.NO_PUBLIC_OFF && !global.__noPublic) {
   const fs = require('fs'), path = require('path');
   const S = global.__noPublic = { fatal: [], local: 0, aborted: 0, events: [] };
   const STRICT = !!process.env.NO_PUBLIC_STRICT;
-  const GAME_HOST = /(^|\.)red-horizon-rts\.fly\.dev$/i, SUPA_HOST = /(^|\.)supabase\.co$/i;
-  const GAME_URL = /^[a-z]+:\/\/([^/?#]*\.)?red-horizon-rts\.fly\.dev([:/?#]|$)/i;
-  const SUPA_URL = /^[a-z]+:\/\/([^/?#]*\.)?supabase\.co([:/?#]|$)/i;
-  const SUPA_RT = /^wss?:\/\/([^/?#]*\.)?supabase\.co(:\d+)?\/realtime\//i;
-  const SUPA_WS = /^wss?:\/\/([^/?#]*\.)?supabase\.co([:/?#]|$)/i;
+  // The blocked hosts. FATAL: any attempt fails the run. SUPA-like: Realtime served by the local stand-in, HTTP aborted and counted.
+  //   the public game server; Red Horizon's public web addresses (Phase 2.13: the community site and the test build, which the game
+  //   only links to; blocked so no test can ever load them); Supabase (any project).
+  // Test-only additions (Phase 2.13), so the self-test proves the blocking with CONTROLLED destinations and never aims at a real service:
+  //   NO_PUBLIC_TEST_HOSTS=a,b   handled exactly as the game server (fatal). Only 'localhost' (a local stand-in server the test runs
+  //                              itself, so a leak would be SEEN arriving there) or names under .invalid (RFC 6761) are accepted.
+  //   NO_PUBLIC_TEST_SUPA=x      handled exactly as Supabase (Realtime stand-in, HTTP aborted). Names under .invalid only.
+  // They only ever add blocking. S.config (below) exposes the lists and the classifier for static inspection (no request needed).
+  const testHosts = (v, allowLocal, name) => String(v || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean).map((h) => {
+    if ((allowLocal && h === 'localhost') || /^[a-z0-9-]+(\.[a-z0-9-]+)*\.invalid$/.test(h)) return h;
+    throw new Error(`no-public: ${name}=${h} refused: test hosts must be ${allowLocal ? "'localhost' or " : ''}a name under .invalid`);
+  });
+  const TEST_FATAL = testHosts(process.env.NO_PUBLIC_TEST_HOSTS, true, 'NO_PUBLIC_TEST_HOSTS'), TEST_SUPA = testHosts(process.env.NO_PUBLIC_TEST_SUPA, false, 'NO_PUBLIC_TEST_SUPA');
+  const FATAL_HOSTS = [['game-server', ['red-horizon-rts.fly.dev']], ['rh-site', ['playredhorizon.com', 'trdaniels90.github.io']], ['test-host', TEST_FATAL]];
+  const SUPA_HOSTS = [['supabase', ['supabase.co']], ['test-supabase', TEST_SUPA]];
+  const esc = (h) => h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), alt = (L) => L.flatMap(([, n]) => n).map(esc).join('|') || '(?!)';
+  const hostRe = (L) => new RegExp(`(^|\\.)(${alt(L)})$`, 'i');
+  const GAME_HOST = hostRe(FATAL_HOSTS), SUPA_HOST = hostRe(SUPA_HOSTS);
+  const GAME_URL = new RegExp(`^[a-z]+:\\/\\/([^/?#]*\\.)?(${alt(FATAL_HOSTS)})([:/?#]|$)`, 'i');
+  const SUPA_URL = new RegExp(`^[a-z]+:\\/\\/([^/?#]*\\.)?(${alt(SUPA_HOSTS)})([:/?#]|$)`, 'i');
+  const SUPA_RT = new RegExp(`^wss?:\\/\\/([^/?#]*\\.)?(${alt(SUPA_HOSTS)})(:\\d+)?\\/realtime\\/`, 'i');
+  const SUPA_WS = new RegExp(`^wss?:\\/\\/([^/?#]*\\.)?(${alt(SUPA_HOSTS)})([:/?#]|$)`, 'i');
+  const kindOf = (h, L) => { for (const [k, names] of L) if (names.some((n) => h === n || h.endsWith('.' + n))) return k; return null; };
+  const urlHost = (u) => { try { return new URL(String(u)).hostname.toLowerCase(); } catch (_) { return ''; } };
   const short = (u) => String(u).replace(/([?&](apikey|token|key)=)[^&]+/gi, '$1…').slice(0, 160);
   function note(kind, where, url, fatal) {
     const e = { kind, where, url: short(url), fatal: !!fatal, at: new Date().toISOString(), pid: process.pid };
@@ -69,7 +88,10 @@ if (!process.env.NO_PUBLIC_OFF && !global.__noPublic) {
     if (typeof a === 'string') return a;   // net.connect(port, host)
     return '';
   };
-  const publicHost = (h) => { h = String(h || '').replace(/:\d+$/, '').replace(/^\[|\]$/g, ''); return GAME_HOST.test(h) ? 'game-server' : SUPA_HOST.test(h) ? 'supabase' : null; };
+  const publicHost = (h) => { h = String(h || '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '').toLowerCase().replace(/\.$/, ''); return GAME_HOST.test(h) ? kindOf(h, FATAL_HOSTS) : SUPA_HOST.test(h) ? kindOf(h, SUPA_HOSTS) : null; };
+  const isFatal = (k) => !!k && FATAL_HOSTS.some(([f]) => f === k);
+  S.config = { fatal: FATAL_HOSTS.map(([k, n]) => [k, n.slice()]), supabaseLike: SUPA_HOSTS.map(([k, n]) => [k, n.slice()]), publicHost, isFatal,
+    patterns: { GAME_URL: GAME_URL.source, SUPA_URL: SUPA_URL.source, SUPA_RT: SUPA_RT.source, SUPA_WS: SUPA_WS.source }, cache: !!process.env.NO_PUBLIC_CACHE };
   const guard = (where, h) => { const k = publicHost(h); if (k) { note(k, where, h, true); const e = new Error(`no-public: ${where} to ${h} refused (private test run: see tools/sim/no-public.js)`); e.code = 'ENOPUBLIC'; throw e; } };
   const net = require('net'), tls = require('tls'), http = require('http'), https = require('https');
   for (const [mod, names, tag] of [[net, ['connect', 'createConnection'], 'net'], [tls, ['connect'], 'tls']]) {
@@ -91,7 +113,7 @@ if (!process.env.NO_PUBLIC_OFF && !global.__noPublic) {
   // The local stand-in for Supabase Realtime: one hub per process, shared by every page (two pages of one test meet here).
   const hub = new Map();   // topic -> Set of sockets
   function realtime(ws) {
-    S.local++; note('supabase-realtime', 'browser (local stand-in)', ws.url(), false);
+    S.local++; note((publicHost(urlHost(ws.url())) || 'supabase') + '-realtime', 'browser (local stand-in)', ws.url(), false);
     const joined = new Set();
     const out = (o) => { try { ws.send(JSON.stringify(o)); } catch (_) {} };
     ws.onMessage((m) => {
@@ -113,7 +135,7 @@ if (!process.env.NO_PUBLIC_OFF && !global.__noPublic) {
   const CACHE = !!process.env.NO_PUBLIC_CACHE;
   // (NO_PUBLIC_CACHE) the refusing proxy, one per process
   let refuser = null; S.refused = 0;
-  const refuse = (host, url) => { const k = publicHost(host); if (k === 'game-server') note('game-server', 'browser (refusing proxy)', url, true); else if (k === 'supabase') { S.aborted++; note('supabase-http', 'browser (refusing proxy)', url, STRICT); } else { S.refused++; note('other', 'browser (refusing proxy)', url, false); } };
+  const refuse = (host, url) => { const k = publicHost(host); if (isFatal(k)) note(k, 'browser (refusing proxy)', url, true); else if (k) { S.aborted++; note(k + '-http', 'browser (refusing proxy)', url, STRICT); } else { S.refused++; note('other', 'browser (refusing proxy)', url, false); } };
   const proxyUp = () => refuser || (refuser = new Promise((res, rej) => {
     const srv = http.createServer((q, r) => { let h = ''; try { h = new URL(q.url).hostname; } catch (_) {} refuse(h, q.url); r.writeHead(403); r.end('no-public'); });
     srv.on('connect', (q, sock) => { refuse(String(q.url).replace(/:\d+$/, ''), 'connect ' + q.url); sock.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n'); });   // (Chromium: ERR_TUNNEL_CONNECTION_FAILED, as when offline)
@@ -130,14 +152,14 @@ if (!process.env.NO_PUBLIC_OFF && !global.__noPublic) {
   async function guardContext(ctx) {
     if (!ctx || guarded.has(ctx)) return ctx;
     guarded.add(ctx);
-    await ctx.routeWebSocket(GAME_URL, (ws) => { note('game-server', 'browser WebSocket', ws.url(), true); ws.close({ code: 1008, reason: 'no-public' }).catch(() => {}); });
+    await ctx.routeWebSocket(GAME_URL, (ws) => { note(publicHost(urlHost(ws.url())) || 'game-server', 'browser WebSocket', ws.url(), true); ws.close({ code: 1008, reason: 'no-public' }).catch(() => {}); });
     await ctx.routeWebSocket(SUPA_WS, (ws) => {
       if (SUPA_RT.test(ws.url())) realtime(ws);
-      else { note('supabase', 'browser WebSocket', ws.url(), true); ws.close({ code: 1008, reason: 'no-public' }).catch(() => {}); }
+      else { note(publicHost(urlHost(ws.url())) || 'supabase', 'browser WebSocket', ws.url(), true); ws.close({ code: 1008, reason: 'no-public' }).catch(() => {}); }
     });
     if (CACHE) return ctx;
-    await ctx.route(GAME_URL, (r) => { note('game-server', 'browser HTTP', r.request().url(), true); return r.abort('blockedbyclient').catch(() => {}); });
-    await ctx.route(SUPA_URL, (r) => { S.aborted++; note('supabase-http', 'browser HTTP', r.request().url(), STRICT); return r.abort('blockedbyclient').catch(() => {}); });
+    await ctx.route(GAME_URL, (r) => { note(publicHost(urlHost(r.request().url())) || 'game-server', 'browser HTTP', r.request().url(), true); return r.abort('blockedbyclient').catch(() => {}); });
+    await ctx.route(SUPA_URL, (r) => { S.aborted++; note((publicHost(urlHost(r.request().url())) || 'supabase') + '-http', 'browser HTTP', r.request().url(), STRICT); return r.abort('blockedbyclient').catch(() => {}); });
     return ctx;
   }
   function wrapBrowser(b) {
