@@ -7755,4 +7755,14 @@ simulation changes.
 - **Reports:** each benchmark window carries `.prof` (JSON and the extended run's download); the quick report adds a few lines
   under each scene and the extended report a PER-PHASE PROFILE section, only when the flag is on. DIAG > "Profile the battle 10 s"
   profiles whatever is on screen and copies it.
-- Findings and the hardware measurement plan: the Phase 2.13 performance report (scratch `p213/perf/REPORT.md`).
+- **Findings (Phase 2.13, SOFTWARE RENDERING, relative only; hardware confirmation pending):**
+  - Rebel pictures are not in the baked sheets (bake-sprites.js bakes allies and soviets only). About 620-645 are rendered in play
+    in the first ~16 s of a battle with a Rebel army, within `SPRITE_BUDGET`. Drawing a Rebel unit then costs 2-2.7x.
+  - In the benchmarks' order (Allies, Soviets, Rebels in one page), the Rebels battle draws with about twice the WebGL draw calls
+    and texture binds of an Allies battle after the same history (438-459 calls, 610-643 binds, against 277-291 and 249-317).
+    Fresh pages do not show this.
+  - The water's two scratch canvases are refilled and uploaded every frame while the camera moves (their key is the exact box),
+    against once per battle step when still.
+  - Taylor's 4K run: the display runs at 240 Hz (frame times are whole 4.17 ms steps). It measured full resolution and light:
+    autoRes and the lighter light could not engage at those frame times.
+- Findings and the hardware measurement plan in full: the Phase 2.13 performance report (scratch `p213/perf/REPORT.md`).
