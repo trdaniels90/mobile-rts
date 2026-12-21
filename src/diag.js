@@ -725,6 +725,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         + '<p><b>PC HUD benchmark: extended</b> (about ' + DiagHudX.minutes + ' minutes; press F11 for full screen first)<br><small>Measures this computer (GPU, browser, refresh rate), then reloads itself: a cold load, then the same scenes under HUD 4 (portraits) and HUD 3: for each faction 30 s each of a large late battle, the camera panning across the map, rapid selection, the largest mixed selection (infantry, vehicles, aircraft) and full production queues; six restarts switching faction; memory. Leave the mouse and keys alone (a Cancel button sits bottom right). The results open by themselves at the end. Click test: 20 s of your own clicks, for the measured presentation latency.</small><br><button data-a="hudxbench">Start extended benchmark</button> <button data-a="hudxclick">Click test (20 s)</button>' + (DiagHudX.text ? ' <button data-a="hudxcopy">Copy report</button> <button data-a="hudxjson">Download JSON</button> <button data-a="hudxcsv">Download CSV</button> <button data-a="hudxshow">Show</button>' : '') + (DiagHudX.note ? '<br><small>' + DiagHudX.note + '</small>' : '') + '</p>'
         + '<p><b>Late battle (PC gameplay check)</b><br><small>The benchmark\'s battle at 19:10 (Hard 2 v 2, A Bridge Too Far, about 350 units), yours to play as the Rebels at 25% farther (z 1.60); the wheel goes out once more to 35% (z 1.48). Takes a minute or two to set up the first time.</small><br><button data-a="zoomplay">Play late battle</button></p>'
         + '<p><b>Compare builds</b><br><small>The same benchmark in each build listed with this one (the original drawing, Round 2, Round 3), one after another in the order A B C C B A, each from a fresh load, full screen. About 15 minutes; a Cancel button sits in the bottom right corner. Results upload with the diagnostics.</small><br><button data-a="zoomcmp">Compare builds</button>' + (DiagZoom.running ? ' <button data-a="zoomcancel">Cancel</button>' : '') + (DiagZoom.cmpText ? '<br><small style="white-space:pre">' + DiagZoom.cmpText + '</small>' : '') + '</p>';
+      h += '<p><b>Per-phase profiler</b> ' + (D.prof ? '<b style="color:#9f9">ON</b>' : 'off') + '<br><small>Times each part of every frame (simulation, pathfinding and AI, fog, terrain, units, infantry, structures, effects, sidebar, radar, style and layout), counts WebGL draw calls and uploads, reads the GPU timer where the browser has one, frame pacing, long frames and the internal resolution. It reloads the page with <code>?diagprof=1</code>; with it on, every benchmark scene gets a profile in the report. It adds a little overhead: compare FPS with a run without it.</small><br><button data-a="prof">' + (D.prof ? 'Turn profiler off (reload)' : 'Turn profiler on (reload)') + '</button>' + (D.prof ? ' <button data-a="prof10">Profile the battle 10 s</button>' : '') + '</p>';
       h += '<p><b>Stress test</b><br><small>AI against AI on Copper Bluffs (if this device has it, else the map named), units added every 45 s: 10, 20, 40, 60, 80, 100 a side. Leave it running about 5 minutes.</small><br><button data-a="stress">Start stress test</button></p>';
       h += '<p><button data-a="flush">Upload now</button> <button data-a="hud">HUD on/off</button> <button data-a="export">Export (copy)</button>' + (window.RH_BUILD && window.RH_BUILD.private ? ' <button data-a="save">Save to file</button>' : '') + ' <button data-a="close">Close</button></p>';
       h += '<p><button data-a="off">Turn diagnostics off on this device</button></p>';
@@ -772,6 +773,8 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
       else if (k === 'hud') { hudOn = !hudOn; try { localStorage.setItem('rh-diag-hud', hudOn ? '1' : '0'); } catch (_) {} }
       else if (k === 'export') { const t = D.export(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => say('Copied ' + Math.round(t.length / 1024) + ' KB')).catch(() => { const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'width:100%;height:200px'; box.append(ta); ta.select(); }); }
       else if (k === 'save') { const t = D.export(), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'application/json' })); a.download = 'red-horizon-diag-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json'; document.body.append(a); a.click(); a.remove(); say('Saved ' + Math.round(t.length / 1024) + ' KB (Downloads)'); }
+      else if (k === 'prof') { const q = new URLSearchParams(location.search); if (D.prof) q.delete('diagprof'); else q.set('diagprof', '1'); const qs = q.toString(); location.replace(location.pathname + (qs ? '?' + qs : '') + location.hash.replace(/(^#|&)diagprof=1/, '')); }
+      else if (k === 'prof10' && D.prof) { box.hidden = true; D.prof.live(10).then((o) => { box.hidden = false; const t = D.prof.text(o) + '\n' + JSON.stringify(o); const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'width:100%;height:240px;font:11px monospace'; box.append(ta); ta.select(); try { navigator.clipboard.writeText(t).then(() => say('Profile copied')).catch(() => {}); } catch (_) {} }); }
       else if (k === 'close') box.hidden = true;
       else if (k === 'off') { try { localStorage.setItem('rh-diag', JSON.stringify({ on: false })); } catch (_) {} say('Diagnostics off after reload (the diagnostics build keeps it on).'); }
     });
@@ -826,6 +829,303 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
     };
     requestAnimationFrame(tick);
   }
+})();
+// ---------------- Per-phase profiler (Phase 2.13; diagnostics only; OFF unless the address has diagprof=1) ----------------
+// ?diagprof=1 (or #diagprof=1 in an artifact, which passes only the # part), in the diagnostics build or a developer's own copy
+// with diagnostics on. Without it DiagProf is null, DIAG.prof is undefined and nothing below runs: no wrapper, no observer, no
+// timer; the benchmarks behave and report exactly as before (tools/sim/diag-prof.js checks this). With it, every frame records:
+//  - the main thread's JS by phase: the simulation (world.js update, DIAG.sim: grid, units, collision, projectiles, path queue,
+//    production, AI and timers, effects) and, timed from outside by wrapping the game's global functions, findPath, processPaths,
+//    aiThink, launchGroups and revealAround (the fog of war); the drawing (art.js drawParts: ground, crags, tree shadows, lists
+//    and sort, trees, structures, units, effects, bars/labels/shroud, the WebGL hand-over and light pass) and, wrapped, drawUnit
+//    split into infantry, vehicles and aircraft and by faction, drawStructure, drawTree, drawFoundation; the sidebar and the
+//    radar (ui.js hudCost); sprites made this frame (models.js spriteMs); then a forced style and layout read (the DOM work of
+//    this frame, done here instead of a moment later by the browser: the total is unchanged)
+//  - WebGL draw calls and texture and buffer uploads (count and bytes), counted by wrapping the context's draw* / tex* calls
+//  - the GPU's time per frame where the browser has EXT_disjoint_timer_query_webgl2 (gl.js R.gpuMs, the latest reading, a few
+//    frames late); 'unavailable' otherwise, never guessed
+//  - CPU against GPU: the frame's main-thread JS against the frame interval, and the GPU time against it
+//  - frame pacing: each interval in display refreshes (the refresh period estimated from the lightest frames seen)
+//  - long frames: PerformanceObserver long-animation-frame (style/layout time, the scripts that ran) and longtask; garbage
+//    collection seen as falls of performance.memory (Chrome; coarse unless Chrome runs with --enable-precise-memory-info)
+//  - portraits: decode() calls and how long they took to resolve, the portrait MB held
+//  - the internal resolution: the game canvas and the WebGL drawing buffer in device pixels, the game's own DPR (autoRes may step
+//    it down), gl.js render scale, lighter light and HD frame, the HUD's effective scale; kept apart from the CSS size and the
+//    browser's devicePixelRatio (= Windows display scaling x browser zoom: a page cannot tell those two apart)
+// begin()/end() make one window (DiagHud's frames() calls them, so each benchmark scene gets a .prof); live(s) profiles s seconds.
+// The wrappers cost time themselves: calib() measures one timed call and end() reports the estimated overhead per frame.
+const DiagProf = (() => {
+  try {
+    if (typeof DIAG === 'undefined' || !DIAG.on || typeof window === 'undefined') return null;
+    const qs = new URLSearchParams(((location.search || '') + '&' + String(location.hash || '').replace(/^#/, '')).replace(/^\?/, ''));
+    if (qs.get('diagprof') !== '1') return null;
+  } catch (_) { return null; }
+  const now = () => performance.now(), r1 = (v) => (v == null || !isFinite(v) ? null : Math.round(v * 10) / 10), r2 = (v) => (v == null || !isFinite(v) ? null : Math.round(v * 100) / 100);
+  const pct = (s, q) => (s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : null), avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+  const P = { on: true, version: 1 };
+  // ---- per-frame accumulators: filled between two ui.js frames, taken at DIAG.frame ----
+  const fn = {};   // name -> ms this frame (wrapped functions)
+  const fnN = {};  // name -> calls this frame
+  let glDraw = 0, glBind = 0, glInst = 0, glTexN = 0, glTexB = 0, glTexBig = 0, glBufN = 0, glBufB = 0, decN = 0, timedCalls = 0;
+  const decMs = [];
+  // ---- the window being recorded ----
+  let W = null;
+  function fresh(label) {
+    return { label: label || null, t0: now(), gaps: [], cpu: [], gpu: [], late: [], layout: [], sum: {}, n: 0, dims: {}, loaf: [], lt: { n: 0, ms: 0 }, heap: [], gcN: 0, gcMB: 0,
+      calls: [], up: [], upB: [], upK: {}, spk: [], prevF: null, bufB: [], timed: 0, ents0: ents(), pic0: picMB(), dec: { n: 0, ms: [] }, atl0: atlNow() };
+  }
+  const add = (o, k, v) => { if (v) o[k] = (o[k] || 0) + v; };
+  // ---- the game's global functions, wrapped once the game has loaded (classic scripts: their top-level functions are properties
+  // of the window, so every caller, in any script, goes through the wrapper) ----
+  let wrapped = false;
+  function wrapAll() {
+    if (wrapped || typeof G === 'undefined') return;
+    wrapped = true;
+    const timed = (name, key) => {
+      const o = window[name]; if (typeof o !== 'function' || o.__prof) return;
+      const w = function () { const t = now(); try { return o.apply(this, arguments); } finally { fn[key] = (fn[key] || 0) + now() - t; fnN[key] = (fnN[key] || 0) + 1; timedCalls++; } };
+      w.__prof = true; window[name] = w;
+    };
+    for (const [n, k] of [['findPath', 'sim.findPath'], ['processPaths', 'sim.pathQueue'], ['aiThink', 'sim.aiThink'], ['launchGroups', 'sim.launchGroups'], ['revealAround', 'sim.fog'],
+      ['drawStructure', 'draw.structure'], ['drawTree', 'draw.tree'], ['drawFoundation', 'draw.foundation'], ['drawWater', 'draw.water'], ['lookSmoke', 'draw.smoke'],
+      ['lookFxOver', 'draw.fxOver'], ['shadowBlocks', 'draw.treeShadowBlocks'], ['treeShadows', 'draw.treeShadows']]) timed(n, k);
+    const du = window.drawUnit;
+    if (typeof du === 'function' && !du.__prof) {
+      const w = function (g, u) {
+        const t = now();
+        try { return du.apply(this, arguments); } finally {
+          const d = now() - t, c = u && u.cls ? (u.cls === 'inf' ? 'inf' : u.cls === 'air' ? 'air' : 'veh') : 'other', f = (u && u.faction) || '?';
+          fn['draw.unit.' + c] = (fn['draw.unit.' + c] || 0) + d; fnN['draw.unit.' + c] = (fnN['draw.unit.' + c] || 0) + 1;
+          fn['draw.fac.' + f] = (fn['draw.fac.' + f] || 0) + d; fnN['draw.fac.' + f] = (fnN['draw.fac.' + f] || 0) + 1; timedCalls++;
+        }
+      };
+      w.__prof = true; window.drawUnit = w;
+    }
+  }
+  // ---- WebGL: draw calls and uploads, counted (not timed) ----
+  function hookGL(Ctx) {
+    if (!Ctx) return;
+    const Pr = Ctx.prototype;
+    const cnt = (name, f) => { const o = Pr[name]; if (typeof o !== 'function') return; Pr[name] = function () { try { f(arguments); } catch (_) {} return o.apply(this, arguments); }; };
+    for (const n of ['drawArrays', 'drawElements', 'drawRangeElements']) cnt(n, () => { glDraw++; });
+    cnt('bindTexture', () => { glBind++; });
+    for (const n of ['drawArraysInstanced', 'drawElementsInstanced', 'drawArraysInstancedANGLE', 'drawElementsInstancedANGLE']) cnt(n, () => { glDraw++; glInst++; });
+    const tex = (b, kind, w, h) => { glTexN++; glTexB += b; if (b >= 1048576) glTexBig++; if (traceMin && w * h >= traceMin) traceUp(kind + ' ' + w + 'x' + h); if (W) { const k = kind + ' ' + (w == null ? '?' : w + 'x' + h); const u = W.upK[k] || (W.upK[k] = [0, 0]); u[0]++; u[1] += b; } };
+    const wh = (a, i) => { const s = a[i]; return s ? [s.videoWidth || s.naturalWidth || s.codedWidth || s.width || 0, s.videoHeight || s.naturalHeight || s.codedHeight || s.height || 0] : [0, 0]; };
+    cnt('texImage2D', (a) => { const [w, h] = a.length >= 8 ? [a[3], a[4]] : wh(a, 5); tex(w * h * 4, 'image', w, h); });
+    cnt('texSubImage2D', (a) => { const [w, h] = a.length >= 8 ? [a[4], a[5]] : wh(a, 6); tex(w * h * 4, 'sub', w, h); });
+    cnt('texImage3D', (a) => tex(a[3] * a[4] * a[5] * 4, 'image3d', a[3], a[4]));
+    cnt('texSubImage3D', (a) => tex(a[5] * a[6] * a[7] * 4, 'sub3d', a[5], a[6]));
+    cnt('compressedTexImage2D', (a) => tex(a[6] && a[6].byteLength || 0, 'compressed', a[3], a[4]));
+    cnt('compressedTexSubImage2D', (a) => tex(a[7] && a[7].byteLength || 0, 'compressedSub', a[4], a[5]));
+    cnt('bufferData', (a) => { glBufN++; glBufB += typeof a[1] === 'number' ? a[1] : (a[1] && a[1].byteLength) || 0; });
+    cnt('bufferSubData', (a) => { glBufN++; glBufB += (a[2] && a[2].byteLength) || 0; });
+  }
+  hookGL(window.WebGL2RenderingContext); hookGL(window.WebGLRenderingContext);
+  // (P.trace(minPx): where uploads of at least minPx pixels come from, by call stack; P.traceTake() returns and clears. For finding
+  // which picture is re-uploaded every frame; costs a stack trace per such upload, so only while asked for)
+  let traceMin = 0; const traceRec = {};
+  function traceUp(k) { const st = String(new Error().stack || '').split('\n').slice(3, 8).map((l) => l.trim().replace(/^at /, '').replace(/\(?(https?|file|app):\/\/[^)]*\/([^/)]+)\)?/, '$2')).join(' < '); const key = k + ' | ' + st; traceRec[key] = (traceRec[key] || 0) + 1; }
+  P.trace = (minPx) => { traceMin = minPx || 65536; };
+  P.traceTake = () => { traceMin = 0; const o = Object.assign({}, traceRec); for (const k in traceRec) delete traceRec[k]; return o; };
+  // ---- portraits: HTMLImageElement.decode() calls and their time to resolve (decoding runs off the main thread) ----
+  try {
+    const od = HTMLImageElement.prototype.decode;
+    if (typeof od === 'function') HTMLImageElement.prototype.decode = function () { const t = now(); decN++; const p = od.apply(this, arguments); p.then(() => decMs.push(now() - t), () => {}); return p; };
+  } catch (_) {}
+  // ---- long frames and long tasks ----
+  const LOAF = [];
+  try {
+    const sup = (PerformanceObserver.supportedEntryTypes || []);
+    P.loafSupported = sup.includes('long-animation-frame'); P.longtaskSupported = sup.includes('longtask');
+    if (P.loafSupported) new PerformanceObserver((l) => { for (const e of l.getEntries()) {
+      const sc = (e.scripts || []).map((s) => ({ fn: s.sourceFunctionName || '', inv: s.invoker || '', ms: Math.round(s.duration), fsl: Math.round(s.forcedStyleAndLayoutDuration || 0) })).sort((a, b) => b.ms - a.ms).slice(0, 3);
+      const rec = { at: Math.round(e.startTime), ms: Math.round(e.duration), block: Math.round(e.blockingDuration || 0), styleLayout: e.styleAndLayoutStart ? Math.round(e.startTime + e.duration - e.styleAndLayoutStart) : null,
+        render: e.renderStart ? Math.round(e.startTime + e.duration - e.renderStart) : null, scripts: sc };
+      if (W && W.loaf.length < 40) W.loaf.push(rec); LOAF.push(rec); if (LOAF.length > 40) LOAF.shift();
+    } }).observe({ type: 'long-animation-frame', buffered: false });
+    if (P.longtaskSupported) new PerformanceObserver((l) => { for (const e of l.getEntries()) if (W) { W.lt.n++; W.lt.ms += e.duration; } }).observe({ type: 'longtask', buffered: false });
+  } catch (_) {}
+  // ---- the refresh period: the lowest median of 30-frame blocks seen this session (menus and light scenes run at the display's rate) ----
+  let blk = [], period = null, lastT = 0;
+  // ---- helpers read at each frame ----
+  function ents() {
+    try {
+      if (typeof G === 'undefined' || !G || !G.entities) return null;
+      const o = { units: 0, inf: 0, veh: 0, air: 0, bld: 0, fx: (G.effects || []).length, proj: (G.projectiles || []).length, byFac: {} };
+      for (const e of G.entities) { if (!e.alive) continue; if (e.kind === 'unit') { o.units++; o[e.cls === 'inf' ? 'inf' : e.cls === 'air' ? 'air' : 'veh']++; const f = e.faction || '?'; o.byFac[f] = (o.byFac[f] || 0) + 1; } else if (e.kind === 'bld') o.bld++; }
+      return o;
+    } catch (_) { return null; }
+  }
+  // gl.js's picture atlases: pictures drawn with a texture of their own because every page was in use (R.atlFull), pages emptied
+  function atlNow() { try { if (typeof GLR !== 'object' || !GLR) return null; const d = GLR.diag ? GLR.diag() : {}; return { full: GLR.atlFull || 0, emptied: d.atlEmptied || 0, ownTex: d.texOf || 0, ownTexMB: d.texOfMB || 0, pages: d.atlPages || 0 }; } catch (_) { return null; } }
+  function picMB() { try { return window.__ps && __ps.portraits ? r1(__ps.portraits.decoded / 1048576) : null; } catch (_) { return null; } }
+  function hudInfo() {
+    const o = {};
+    try {
+      const b = document.body.classList; o.hud = b.contains('hud4') ? 'r4' : b.contains('hud2') ? 'r3' : 'old';
+      if (typeof hudScaleInfo === 'function') o.info = hudScaleInfo();
+      else if (window.__ps && typeof __ps.hudScaleInfo === 'function') o.info = __ps.hudScaleInfo();
+      o.setting = window.__ps ? __ps.hudScale : null;
+      o.k = (getComputedStyle(document.documentElement).getPropertyValue('--hk') || '').trim() || null;   // (the factor applied: HUD 4 only)
+      const s = document.getElementById('sidebar'); o.sidebarPx = s ? Math.round(s.getBoundingClientRect().width) : null;
+    } catch (_) {}
+    return o;
+  }
+  function resKey() {
+    const gc = document.getElementById('game'), glc = document.getElementById('gl');
+    const cssW = gc ? parseFloat(gc.style.width) || gc.clientWidth : 0;
+    let k = (gc ? gc.width + 'x' + gc.height : '-') + ' (game DPR ' + (gc && cssW ? r2(gc.width / cssW) : '-') + ')';
+    if (glc) k += ' gl ' + glc.width + 'x' + glc.height;
+    if (typeof GLR === 'object' && GLR) {
+      k += ' rs ' + GLR.rs + (GLR.frs != null ? ' frs ' + GLR.frs : '') + (GLR.lite ? ' LITE' : '');
+      try { if (GLR.targets) { const t = GLR.targets(); if (t && t.frame) k += ' frame ' + (Array.isArray(t.frame) ? t.frame.join('x') : JSON.stringify(t.frame)); } } catch (_) {}
+    }
+    return k;
+  }
+  // ---- the frame tick (DIAG.frame, wrapped) ----
+  let prevSim = null, prevHud = null;
+  function simDelta() {
+    const S = DIAG.sim; if (!S) return null;
+    const cur = { steps: S.steps, all: S.all, grid: S.grid, units: S.units, sep: S.sep, proj: S.proj, path: S.path, prod: S.prod, ai: S.ai, eff: S.eff, other: S.other };
+    let d = cur;
+    if (prevSim && cur.steps >= prevSim.steps) { d = {}; for (const k in cur) d[k] = cur[k] - prevSim[k]; }   // (diag.js snapshot() zeroes DIAG.sim every 10 s: then the whole is new)
+    prevSim = cur; return d;
+  }
+  function hudDelta() {
+    const h = window.__ps && __ps.hudCost; if (!h) return null;
+    const cur = { ms: h.ms || 0, radar: h.radar || 0 };
+    const d = prevHud ? { sidebar: cur.ms - prevHud.ms, radar: cur.radar - prevHud.radar } : { sidebar: 0, radar: 0 };
+    prevHud = cur; return d;
+  }
+  let sbEl = null;
+  function tick(t, upd, drw, oth, state) {
+    wrapAll();
+    const tIn = now();
+    // the DOM's style and layout for this frame, forced here (otherwise the browser does it just after, before painting)
+    let lay = 0;
+    try { if (!sbEl || !sbEl.isConnected) sbEl = document.getElementById('sidebar'); const a = now(); if (sbEl) sbEl.getBoundingClientRect(); lay = now() - a; } catch (_) {}
+    const sim = simDelta(), hud = hudDelta();
+    const gap = lastT ? t - lastT : null; lastT = t;
+    if (gap != null && gap > 0 && gap < 250 && !document.hidden) {
+      blk.push(gap); if (blk.length >= 30) { const s = blk.slice().sort((a, b) => a - b), m = s[15]; if (period == null || m < period) period = m; blk = []; }
+    }
+    if (W && gap != null && state == null) {   // (battle frames only: not loading or paused)
+      const w = W; w.n++;
+      w.gaps.push(gap);
+      const cpu = (upd || 0) + (drw || 0) + (oth || 0) + lay; w.cpu.push(cpu); w.layout.push(lay);
+      w.late.push(Math.max(0, tIn - t - (upd || 0) - (drw || 0) - (oth || 0)));
+      add(w.sum, 'upd', upd); add(w.sum, 'drw', drw); add(w.sum, 'oth', oth);
+      if (sim) for (const k in sim) add(w.sum, 'sim.' + k, sim[k]);
+      if (hud) { add(w.sum, 'hud.sidebar', hud.sidebar); add(w.sum, 'hud.radar', hud.radar); if (hud.sidebar > (w.sbMax || 0)) w.sbMax = hud.sidebar; if (hud.radar > (w.rdMax || 0)) w.rdMax = hud.radar; }
+      if (typeof drawParts === 'object') for (const k in drawParts) add(w.sum, 'dp.' + k, drawParts[k]);
+      for (const k in fn) { add(w.sum, 'fn.' + k, fn[k]); add(w.sum, 'fnN.' + k, fnN[k]); }
+      if (typeof spriteMs === 'number') { add(w.sum, 'sprite.ms', spriteMs); add(w.sum, 'sprite.n', spriteN); }
+      w.calls.push(glDraw); add(w.sum, 'gl.inst', glInst); add(w.sum, 'gl.bind', glBind); w.up.push(glTexN); w.upB.push(glTexB); add(w.sum, 'gl.texBig', glTexBig); add(w.sum, 'gl.bufN', glBufN); w.bufB.push(glBufB);
+      if (typeof GLR === 'object' && GLR) { add(w.sum, 'gl.gameCalls', GLR.calls || 0); add(w.sum, 'gl.quads', GLR.quads || 0); if (GLR.gpuMs != null) w.gpu.push(GLR.gpuMs); }
+      if (performance.memory) { const h = performance.memory.usedJSHeapSize / 1048576, p = w.heap.length ? w.heap[w.heap.length - 1] : null; w.heap.push(h); if (p != null && p - h > 1) { w.gcN++; w.gcMB += p - h; } }
+      const dk = resKey(); w.dims[dk] = (w.dims[dk] || 0) + 1;
+      // slow frames (the 1% lows): this frame's parts kept when its interval is 1.8x the window's running mean and over 20 ms. The
+      // interval ends at this frame's start, so the previous frame's parts (prevF) are kept beside it: either can hold the cause.
+      const curF = { upd: r1(upd), drw: r1(drw), oth: r1(oth), lay: r1(lay), sb: hud ? r1(hud.sidebar) : null, spr: typeof spriteMs === 'number' ? r1(spriteMs) : null, up: glTexN, upMB: r2(glTexB / 1048576), calls: glDraw,
+        gpu: typeof GLR === 'object' && GLR && GLR.gpuMs != null ? r1(GLR.gpuMs) : null, heapD: w.heap.length > 1 ? r1(w.heap[w.heap.length - 1] - w.heap[w.heap.length - 2]) : null };
+      const runMean = w.gaps.reduce((a, b) => a + b, 0) / w.gaps.length;
+      if (w.n > 5 && gap > 20 && gap > 1.8 * runMean) { w.spk.push({ gap: r1(gap), prev: w.prevF, cur: curF }); if (w.spk.length > 60) { w.spk.sort((a, b) => b.gap - a.gap); w.spk.length = 30; } }
+      w.prevF = curF;
+      w.timed += timedCalls;
+      w.dec.n += decN; while (decMs.length) w.dec.ms.push(decMs.shift());
+    }
+    for (const k in fn) { fn[k] = 0; fnN[k] = 0; }
+    glDraw = glBind = glInst = glTexN = glTexB = glTexBig = glBufN = glBufB = 0; decN = 0; timedCalls = 0;
+    if (!W) decMs.length = 0;
+  }
+  // DIAG.frame is wrapped once here; DiagZoom's measure() wraps over it for its windows and puts it back.
+  const of = DIAG.frame;
+  DIAG.frame = function (t, upd, drw, oth, state) { try { tick(t, upd, drw, oth, state); } catch (e) { DIAG.err && DIAG.err('diagprof', e); } return of.apply(this, arguments); };
+  // The cost of one timed wrapper call (two performance.now and the bookkeeping), for the overhead estimate.
+  let callUs = null;
+  function calib() {
+    if (callUs != null) return callUs;
+    const f = function () {}; let acc = 0; const N = 20000, t0 = now();
+    for (let i = 0; i < N; i++) { const t = now(); try { f(); } finally { acc += now() - t; } }
+    return (callUs = r2((now() - t0) / N * 1000));
+  }
+  P.begin = (label) => { calib(); W = fresh(label); };
+  P.end = () => { const w = W; W = null; return w ? summary(w) : null; };
+  P.live = (s) => new Promise((res) => { P.begin('live ' + s + ' s'); setTimeout(() => res(P.end()), s * 1000); });
+  P.period = () => period;
+  function summary(w) {
+    const n = w.n || 1, per = (k) => r2((w.sum[k] || 0) / n), gs = w.gaps.slice().sort((a, b) => a - b), mean = avg(w.gaps);
+    const o = { label: w.label, frames: w.n, seconds: r1((now() - w.t0) / 1000) };
+    if (!w.n) return o;
+    o.frame = { avgMs: r2(mean), p50: r1(pct(gs, 0.5)), p95: r1(pct(gs, 0.95)), p99: r1(pct(gs, 0.99)), max: r1(gs[gs.length - 1]) };
+    // main thread: the game's own frame (update + drawing + the rest) and the forced style/layout; what is left of the interval is
+    // outside this page's frame JS (the browser before our callback, compositing, GPU waits, vsync, other tasks)
+    const cs = w.cpu.slice().sort((a, b) => a - b), cpuAvg = avg(w.cpu);
+    o.main = { jsAvg: r2(cpuAvg), jsP95: r1(pct(cs, 0.95)), sim: per('upd'), draw: per('drw'), hudAndRest: per('oth'), styleLayout: r2(avg(w.layout)), beforeFrame: r2(avg(w.late)), outside: r2(mean - cpuAvg - avg(w.late)) };
+    o.sim = { steps: r2((w.sum['sim.steps'] || 0) / n), perFrame: { all: per('sim.all'), grid: per('sim.grid'), units: per('sim.units'), collide: per('sim.sep'), proj: per('sim.proj'), pathQueue: per('sim.path'), prod: per('sim.prod'), aiTimersFog: per('sim.ai'), effects: per('sim.eff'), other: per('sim.other') },
+      wrapped: { findPath: per('fn.sim.findPath'), findPathCalls: per('fnN.sim.findPath'), processPaths: per('fn.sim.pathQueue'), aiThink: per('fn.sim.aiThink'), launchGroups: per('fn.sim.launchGroups'), fog: per('fn.sim.fog') } };
+    const dp = {}; if (typeof drawParts === 'object') for (const k in drawParts) { const v = per('dp.' + k); if (v) dp[k] = v; }
+    o.drawParts = dp;
+    const units = {}, fac = {};
+    for (const c of ['inf', 'veh', 'air', 'other']) if (w.sum['fn.draw.unit.' + c]) units[c] = { ms: per('fn.draw.unit.' + c), drawn: r1((w.sum['fnN.draw.unit.' + c] || 0) / n) };
+    for (const k in w.sum) { const m = /^fn\.draw\.fac\.(.+)$/.exec(k); if (m) fac[m[1]] = { ms: per(k), drawn: r1((w.sum['fnN.draw.fac.' + m[1]] || 0) / n) }; }
+    o.draw = { units, byFaction: fac, structure: { ms: per('fn.draw.structure'), drawn: r1((w.sum['fnN.draw.structure'] || 0) / n) }, foundation: per('fn.draw.foundation'), tree: { ms: per('fn.draw.tree'), drawn: r1((w.sum['fnN.draw.tree'] || 0) / n) },
+      water: per('fn.draw.water'), smoke: per('fn.draw.smoke'), fxOver: per('fn.draw.fxOver'), treeShadows: r2(per('fn.draw.treeShadowBlocks') + per('fn.draw.treeShadows')),
+      spritesMade: { ms: per('sprite.ms'), n: per('sprite.n') }, note: 'drawUnit and drawStructure include their shadows and the WebGL recording; the GPU work is not in these' };
+    o.hud = { sidebar: per('hud.sidebar'), sidebarMax: r1(w.sbMax || 0), radar: per('hud.radar'), radarMax: r1(w.rdMax || 0) };
+    const cl = w.calls.slice().sort((a, b) => a - b), ub = w.upB.slice().sort((a, b) => a - b);
+    o.gl = { drawCalls: r1(avg(w.calls)), drawCallsP95: pct(cl, 0.95), instanced: r1((w.sum['gl.inst'] || 0) / n), gameCalls: r1((w.sum['gl.gameCalls'] || 0) / n), quads: Math.round((w.sum['gl.quads'] || 0) / n),
+      texUploads: r2(avg(w.up)), texUploadMB: r2(avg(w.upB) / 1048576), texUploadMBp95: r2(pct(ub, 0.95) / 1048576), framesWithUpload: Math.round(w.up.filter((x) => x > 0).length / n * 100), bigUploads1MB: (w.sum['gl.texBig'] || 0),
+      textureBinds: r1((w.sum['gl.bind'] || 0) / n), atlas: (() => { const a = w.atl0, b = atlNow(); return a && b ? { ownTextureDraws: b.full - a.full, pagesEmptied: b.emptied - a.emptied, ownTextures: b.ownTex, ownTexturesMB: b.ownTexMB, pages: b.pages } : null; })(),
+      bufUploads: r1((w.sum['gl.bufN'] || 0) / n), bufMB: r2(avg(w.bufB) / 1048576),
+      uploadsBySize: Object.entries(w.upK).sort((a, b) => b[1][1] - a[1][1]).slice(0, 6).map(([k, v]) => k + ': ' + r2(v[0] / n) + '/frame, ' + r2(v[1] / n / 1048576) + ' MB/frame') };
+    if (w.gpu.length) { const g = w.gpu.slice().sort((a, b) => a - b); o.gpu = { timer: 'EXT_disjoint_timer_query_webgl2', avgMs: r2(avg(w.gpu)), p50: r1(pct(g, 0.5)), p95: r1(pct(g, 0.95)), samples: w.gpu.length }; }
+    else o.gpu = { timer: 'unavailable (no EXT_disjoint_timer_query_webgl2 or no reading yet): GPU time not measured' };
+    // CPU against GPU, frame by frame: main-thread-bound when the frame's JS fills 85% of its interval; GPU-bound (timer only) when
+    // the GPU's time does; otherwise neither (vsync, the compositor or something outside the page)
+    let mb = 0, gb = 0;
+    const gAvg = w.gpu.length ? avg(w.gpu) : null;
+    for (let i = 0; i < w.gaps.length; i++) { if (w.cpu[i] >= 0.85 * w.gaps[i]) mb++; else if (gAvg != null && gAvg >= 0.85 * w.gaps[i]) gb++; }
+    o.bound = { mainThreadPct: Math.round(mb / n * 100), gpuPct: gAvg == null ? null : Math.round(gb / n * 100), neitherPct: Math.round((n - mb - gb) / n * 100),
+      note: gAvg == null ? 'no GPU timer: GPU-bound cannot be told from vsync or compositor waits' : 'GPU per frame from the timer (its window average against each interval)' };
+    if (period) {
+      const h = { 1: 0, 2: 0, 3: 0, 4: 0, '5+': 0 };
+      for (const g of w.gaps) { const k = Math.max(1, Math.round(g / period)); h[k >= 5 ? '5+' : k]++; }
+      for (const k in h) h[k] = Math.round(h[k] / n * 100);
+      o.pacing = { refreshHz: r1(1000 / period), periodMs: r2(period), refreshesPerFramePct: h, note: 'refresh estimated from the lightest frames seen this session' };
+    } else o.pacing = { refreshHz: null, note: 'not estimated yet' };
+    o.longFrames = { loaf: P.loafSupported ? w.loaf.length : 'unsupported', loafTop: w.loaf.slice().sort((a, b) => b.ms - a.ms).slice(0, 3), longtasks: P.longtaskSupported ? w.lt.n : 'unsupported', longtaskMs: Math.round(w.lt.ms),
+      gcFalls: performance.memory ? w.gcN : 'no performance.memory', gcFallMB: r1(w.gcMB), heapMB: w.heap.length ? r1(w.heap[w.heap.length - 1]) : null };
+    o.slowFrames = w.spk.slice().sort((a, b) => b.gap - a.gap).slice(0, 8);
+    o.portraits = { decodeCalls: w.dec.n, decodeResolveMsP50: r1(pct(w.dec.ms.slice().sort((a, b) => a - b), 0.5)), heldMB0: w.pic0, heldMB: picMB() };
+    o.counts = { onScreen: { units: r1((w.sum['dp.nUnit'] || 0) / n), structures: r1((w.sum['dp.nBld'] || 0) / n), trees: r1((w.sum['dp.nTree'] || 0) / n), effects: r1((w.sum['dp.nFx'] || 0) / n) }, start: w.ents0, end: ents() };
+    o.resolution = { css: innerWidth + 'x' + innerHeight, devicePixelRatio: devicePixelRatio || 1, screen: screen.width + 'x' + screen.height, physicalEstimate: Math.round(screen.width * (devicePixelRatio || 1)) + 'x' + Math.round(screen.height * (devicePixelRatio || 1)),
+      internal: Object.entries(w.dims).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ' (' + Math.round(v / n * 100) + '% of frames)'), hud: hudInfo(),
+      note: 'devicePixelRatio = Windows display scaling x browser zoom (not separable in a page); internal = the game canvas and WebGL buffer in device px' };
+    const callsPerFrame = w.timed / n;
+    o.overhead = { timedCallsPerFrame: Math.round(callsPerFrame), usPerCall: callUs, estMsPerFrame: r2(callsPerFrame * (callUs || 0) / 1000), styleLayoutForced: true };
+    return o;
+  }
+  // One-line text per window (the benchmark reports add these under each scene when the profiler is on)
+  P.text = (o, pad) => {
+    if (!o || !o.frame) return '';
+    pad = pad || '';
+    const m = o.main, s = o.sim, d = o.drawParts, u = o.draw.units, f = (v) => (v == null ? '-' : v);
+    const L = [];
+    L.push(`${pad}profile: frame ${o.frame.avgMs} ms (p95 ${o.frame.p95}); main-thread JS ${m.jsAvg} ms = sim ${m.sim} + draw ${m.draw} + hud/rest ${m.hudAndRest} + style/layout ${m.styleLayout}; before frame ${m.beforeFrame}; outside JS ${m.outside}`);
+    L.push(`${pad}  sim/step-sum: grid ${s.perFrame.grid} units ${s.perFrame.units} collide ${s.perFrame.collide} proj ${s.perFrame.proj} pathQ ${s.perFrame.pathQueue} (findPath ${s.wrapped.findPath}, ${s.wrapped.findPathCalls}/frame) prod ${s.perFrame.prod} ai+timers ${s.perFrame.aiTimersFog} (aiThink ${s.wrapped.aiThink}, groups ${s.wrapped.launchGroups}, fog ${s.wrapped.fog}) fx ${s.perFrame.effects}; ${s.steps} steps/frame`);
+    L.push(`${pad}  draw: ` + Object.entries(d).filter(([k]) => !/^n[A-Z]/.test(k)).map(([k, v]) => k + ' ' + v).join(' ') + ` | units inf ${u.inf ? u.inf.ms + '/' + u.inf.drawn : '-'} veh ${u.veh ? u.veh.ms + '/' + u.veh.drawn : '-'} air ${u.air ? u.air.ms + '/' + u.air.drawn : '-'} (ms/drawn)` +
+      ` | by faction ${Object.entries(o.draw.byFaction).map(([k, v]) => k + ' ' + v.ms + '/' + v.drawn).join(' ')} | structures ${o.draw.structure.ms}/${o.draw.structure.drawn} | water ${o.draw.water} smoke ${o.draw.smoke} fx-over ${o.draw.fxOver} tree shadows ${o.draw.treeShadows} | sprites made ${o.draw.spritesMade.ms} ms (${o.draw.spritesMade.n}) | hud sidebar ${o.hud.sidebar} (max ${o.hud.sidebarMax}) radar ${o.hud.radar} (max ${o.hud.radarMax})`);
+    L.push(`${pad}  gl: ${o.gl.drawCalls} draw calls/frame (p95 ${o.gl.drawCallsP95}), ${o.gl.textureBinds} texture binds, ${o.gl.quads} quads; atlas ${o.gl.atlas ? 'pages emptied ' + o.gl.atlas.pagesEmptied + ', own-texture draws ' + o.gl.atlas.ownTextureDraws + ', own textures ' + o.gl.atlas.ownTextures : '-'}; tex uploads ${o.gl.texUploads}/frame ${o.gl.texUploadMB} MB (p95 ${o.gl.texUploadMBp95}, ${o.gl.framesWithUpload}% of frames, ${o.gl.bigUploads1MB} over 1 MB); buffers ${o.gl.bufMB} MB/frame; biggest: ${(o.gl.uploadsBySize || []).slice(0, 3).join('; ')}; GPU ${o.gpu.avgMs != null ? o.gpu.avgMs + ' ms (p95 ' + o.gpu.p95 + ')' : 'timer unavailable'}`);
+    L.push(`${pad}  bound: main thread ${o.bound.mainThreadPct}% GPU ${f(o.bound.gpuPct)}% neither ${o.bound.neitherPct}%; pacing ${o.pacing.refreshHz ? '@' + o.pacing.refreshHz + ' Hz ' + Object.entries(o.pacing.refreshesPerFramePct).map(([k, v]) => k + 'x ' + v + '%').join(' ') : 'n/a'}; slow frames ${o.slowFrames.length ? o.slowFrames.slice(0, 3).map((x) => x.gap + 'ms[js ' + r1(x.prev ? x.prev.upd + x.prev.drw + x.prev.oth : 0) + '/' + r1(x.cur.upd + x.cur.drw + x.cur.oth) + (x.prev && x.prev.spr ? ' spr ' + x.prev.spr : '') + (x.prev && x.prev.heapD < -1 ? ' gc' : '') + ']').join(' ') : 'none'}; long frames ${o.longFrames.loaf}, long tasks ${o.longFrames.longtasks}, heap falls ${o.longFrames.gcFalls}; overhead ~${o.overhead.estMsPerFrame} ms/frame`);
+    const h = o.resolution.hud || {};
+    L.push(`${pad}  resolution: CSS ${o.resolution.css} DPR ${o.resolution.devicePixelRatio}; internal ${o.resolution.internal.join('; ')}; HUD ${h.hud} setting ${f(h.setting)} factor ${f(h.k)} sidebar ${f(h.sidebarPx)} px${h.info ? ' ' + JSON.stringify(h.info) : ''}; on screen: ${o.counts.onScreen.units} units ${o.counts.onScreen.structures} structures ${o.counts.onScreen.trees} trees ${o.counts.onScreen.effects} fx`);
+    return L.join('\n');
+  };
+  DIAG.prof = P;
+  try { DIAG.event('diagprof', 'per-phase profiler on'); } catch (_) {}
+  return P;
 })();
 
 // The stress test (Phase 2): a repeatable AI-against-AI battle with more and more units fighting in the middle.
@@ -1225,11 +1525,14 @@ const DiagHud = (() => {
   }
   // Frames for s seconds (each a gap between animation frames); each(t) runs every frame (camera, selection).
   async function frames(s, each) {
+    const P = DIAG.prof; if (P) P.begin();   // (the per-phase profiler, DiagProf: only with ?diagprof=1)
     const gaps = []; let last = 0; const t0 = performance.now();
     while (performance.now() - t0 < s * 1000) { const t = await raf(); if (last) gaps.push(t - last); last = t; if (each) each(t - t0); if (H.stop) break; }
     const g = gaps.slice().sort((a, b) => a - b), avg = g.reduce((a, b) => a + b, 0) / (g.length || 1);
-    return { n: g.length, fps: r1(1000 / avg), low1: r1(1000 / (g.slice(Math.floor(g.length * 0.99)).reduce((a, b) => a + b, 0) / Math.max(1, g.length - Math.floor(g.length * 0.99)))),
+    const res = { n: g.length, fps: r1(1000 / avg), low1: r1(1000 / (g.slice(Math.floor(g.length * 0.99)).reduce((a, b) => a + b, 0) / Math.max(1, g.length - Math.floor(g.length * 0.99)))),
       p50: r1(pct(g, 0.5)), p95: r1(pct(g, 0.95)), p99: r1(pct(g, 0.99)), max: r1(g[g.length - 1] || 0), o33: g.filter((x) => x > 33.4).length, o50: g.filter((x) => x > 50).length, stalls: g.filter((x) => x > 100).length, heap: heap() };
+    if (P) res.prof = P.end();   // (?diagprof=1 only: the window's per-phase profile)
+    return res;
   }
   // The battle on screen: the loading card (ui.js, shown after 120 ms when the art is not ready) has come and gone, or never came
   // within 1.5 s.
@@ -1305,10 +1608,12 @@ const DiagHud = (() => {
     L.push(`Screen ${R.screen}  window ${R.window}  devicePixelRatio ${R.dpr}  ${R.full ? 'full screen' : 'not full screen'}  scale setting ${R.scaleSetting}`);
     L.push(`GPU: ${R.gpu}${R.software ? '   ** SOFTWARE RENDERING: these numbers are not real hardware performance **' : ''}`);
     L.push(`Browser: ${R.ua}`);
+    if (R.windows.some((w) => w.prof)) L.push('PER-PHASE PROFILER ON (?diagprof=1): it adds its own overhead; FPS from a run without it is the reference');
     L.push('');
     L.push('scene                                         fps   1%low  p50   p95   p99   >33ms >50ms stalls>100ms  heapMB');
     for (const w of R.windows) L.push(`${w.scene.padEnd(44)} ${String(w.fps).padStart(5)} ${String(w.low1).padStart(6)} ${String(w.p50).padStart(5)} ${String(w.p95).padStart(5)} ${String(w.p99).padStart(5)} ${String(w.o33).padStart(5)} ${String(w.o50).padStart(5)} ${String(w.stalls).padStart(6)}       ${w.heap == null ? '-' : w.heap}`
-      + (w.sel ? `\n${''.padEnd(46)}selection: sidebar script ${w.sel.sidebarP50}/${w.sel.sidebarP95} ms (p50/p95), change shown after ${w.sel.nextFrameP50}/${w.sel.nextFrameP95} ms` : ''));
+      + (w.sel ? `\n${''.padEnd(46)}selection: sidebar script ${w.sel.sidebarP50}/${w.sel.sidebarP95} ms (p50/p95), change shown after ${w.sel.nextFrameP50}/${w.sel.nextFrameP95} ms` : '')
+      + (w.prof && typeof DiagProf === 'object' && DiagProf ? '\n' + DiagProf.text(w.prof, ''.padEnd(4)) : ''));   // (?diagprof=1 only)
     L.push('');
     for (const f of R.factions) L.push(`${f.fac.padEnd(8)} battle ready in ${f.tLoad} ms; its ${f.pics} portraits decoded in ${f.decMs == null ? '?' : f.decMs} ms; portraits held ${f.portraitMB} MB; heap ${f.heap == null ? '-' : f.heap} MB`);
     L.push(`restarts (load time / lowest heap over 5 s / portraits held): ${R.restarts.map((r) => `${r.tLoad} ms / heap ${r.heap == null ? '-' : r.heap} MB / portraits ${r.portraitMB} MB`).join(';  ')}`);
@@ -1657,6 +1962,9 @@ const DiagHudX = (() => {
     if (lt && lt.interactions) T.push(`  MEASURED presentation latency (${lt.method}): ${lt.interactions} interactions, ${lt.over16} took 16 ms or more` + (lt.over16 ? `; of those p50 ${lt.p50} / p95 ${lt.p95} / max ${lt.max} ms` : ' (all of them under 16 ms)') + (lt.byEvent.length ? '; ' + lt.byEvent.map((b) => `${b.event} n ${b.n} p95 ${b.p95} (input delay p95 ${b.delayP95}, handlers p95 ${b.procP95})`).join('; ') : ''));
     else T.push('  MEASURED presentation latency: not measured (only real clicks and keys can be measured: run the Click test).');
     const er = R.errors || {}; T.push('', `Errors during the run: ${Object.keys(er).length ? Object.entries(er).map(([k, v]) => k + ' ' + v).join(', ') : 'none recorded'}`);
+    // (?diagprof=1 only: each scene's per-phase profile, DiagProf; absent otherwise, so the report is unchanged)
+    const pw = []; for (const k of Object.keys(R.huds || {})) for (const w of R.huds[k].windows || []) if (w.prof && typeof DiagProf === 'object' && DiagProf) pw.push(`HUD ${k === 'r4' ? 4 : 3} ${w.fac} ${w.scene}\n` + DiagProf.text(w.prof, '  '));
+    if (pw.length) T.push('', 'PER-PHASE PROFILE (?diagprof=1: the profiler adds its own overhead; FPS from a run without it is the reference)', ...pw);
     return T.join('\n');
   }
   function csv(R) {

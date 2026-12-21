@@ -7765,3 +7765,57 @@ off the network for 8 s) does not give.
 - The health endpoint `/` reports `battles`; `/rooms` lists open lobbies only. The active-battle check is a manual step for Taylor.
 - `ZIPS.sha256` (release-artifacts.py) has a byte count after each name, so plain `sha256sum -c` fails; verify with
   `awk '{print $1"  "$2}' ZIPS.sha256 | sha256sum -c -`.
+
+## Per-phase profiler `?diagprof=1` (Phase 2.13, 2026-12-21, diagnostics build only, no game change)
+
+Why: Taylor's RTX 5080 quick benchmark (physical 4K, Windows 150%, Auto scale) ran 57-79 fps in the battle scenes with Rebels
+camera movement the lowest, against a long-term 120+ target. The quick and extended benchmarks give frame times only; this splits
+each frame by phase so the real-hardware runs can say where the time goes. Opt-in; nothing in the game, its pictures or its
+simulation changes.
+
+- **On only with `diagprof=1` in the address** (`?diagprof=1`, or `#diagprof=1` in an artifact), in the diagnostics build or a
+  developer's copy with diagnostics on. DIAG > "Turn profiler on (reload)" adds it. Without it `DiagProf` is null and
+  `DIAG.prof` undefined: no wrapper, no observer, no timer; the benchmarks' windows return exactly the keys they did and the
+  reports are unchanged (`tools/sim/diag-prof.js` checks this). The extended benchmark keeps the address across its reloads, so
+  the flag carries through it.
+- **Per frame** (diag.js `DiagProf`, hooked on `DIAG.frame`, battle frames only): the game's own update / draw / rest (ui.js),
+  the simulation's parts (`DIAG.sim`: grid, units, collision, projectiles, path queue, production, AI and timers, effects), and,
+  by wrapping the game's global functions once a battle exists, `findPath`, `processPaths`, `aiThink`, `launchGroups`,
+  `revealAround` (fog of war), `drawUnit` split into infantry / vehicles / aircraft and by faction, `drawStructure`,
+  `drawFoundation`, `drawTree`, `drawWater`, `lookSmoke`, `lookFxOver`, tree shadows; art.js `drawParts` (ground, crags, lists,
+  trees, structures, units, effects, bars/labels/shroud, the WebGL hand-over and light pass); the sidebar and radar (ui.js
+  `hudCost`); sprites made in play this frame (models.js `spriteMs`); a forced style+layout read of the page (the DOM work of the
+  frame, done there instead of just after: the total is unchanged).
+- **WebGL:** draw calls (instanced counted too), texture uploads (count, bytes, the six biggest by kind and size) and buffer
+  uploads, by wrapping the context prototype's `draw*`, `tex*Image*`, `buffer*Data` (counting only). `DIAG.prof.trace(px)` /
+  `traceTake()` (console, tests): the call stacks of uploads of at least `px` pixels.
+- **GPU time:** gl.js `R.gpuMs` (EXT_disjoint_timer_query_webgl2, the latest reading, a few frames late). Without the extension
+  the report says "unavailable" and the CPU-vs-GPU split gives no GPU share; nothing is estimated.
+- **CPU vs GPU:** per frame, main-thread-bound when the frame's JS is 85% or more of its interval, GPU-bound (timer only) when
+  the GPU time is; the rest "neither" (vsync, compositor, other tasks).
+- **Pacing:** each interval in display refreshes (1x, 2x, 3x, 4x, 5+); the refresh period is the lowest median of 30-frame blocks
+  seen in the session (the menu runs at the display's rate).
+- **Long frames and GC:** PerformanceObserver `long-animation-frame` (duration, style/layout, render, top scripts) and
+  `longtask`; heap falls over 1 MB in `performance.memory` (coarse in Chrome unless started with `--enable-precise-memory-info`).
+- **Portraits:** `HTMLImageElement.decode()` calls and time to resolve, the portrait MB held (`Portraits.decoded`).
+- **Resolution, kept apart:** CSS window, `devicePixelRatio` (Windows scaling x browser zoom: not separable in a page), screen and
+  the physical estimate; the game canvas and the WebGL canvas in device px with the game's own DPR (ui.js `autoRes` steps it to
+  1.25 and 1 on a computer when over 25% of frames take over 25 ms), gl.js render scale, lighter light (`LITE`) and HD frame, per
+  frame and counted (a change inside a window shows as two entries); the HUD: round, scale setting, `--hk` factor, sidebar px,
+  and `hudScaleInfo()` where it exists.
+- **Overhead:** each timed wrapper call is two `performance.now()`; `calib()` measures one and the report gives the estimate per
+  frame (headless ~1.4 ms on a loaded 4-CPU box; on a desktop far less). FPS from a run without the flag stays the reference.
+- **Reports:** each benchmark window carries `.prof` (JSON and the extended run's download); the quick report adds a few lines
+  under each scene and the extended report a PER-PHASE PROFILE section, only when the flag is on. DIAG > "Profile the battle 10 s"
+  profiles whatever is on screen and copies it.
+- **Findings (Phase 2.13, SOFTWARE RENDERING, relative only; hardware confirmation pending):**
+  - Rebel pictures are not in the baked sheets (bake-sprites.js bakes allies and soviets only). About 620-645 are rendered in play
+    in the first ~16 s of a battle with a Rebel army, within `SPRITE_BUDGET`. Drawing a Rebel unit then costs 2-2.7x.
+  - In the benchmarks' order (Allies, Soviets, Rebels in one page), the Rebels battle draws with about twice the WebGL draw calls
+    and texture binds of an Allies battle after the same history (438-459 calls, 610-643 binds, against 277-291 and 249-317).
+    Fresh pages do not show this.
+  - The water's two scratch canvases are refilled and uploaded every frame while the camera moves (their key is the exact box),
+    against once per battle step when still.
+  - Taylor's 4K run: the display runs at 240 Hz (frame times are whole 4.17 ms steps). It measured full resolution and light:
+    autoRes and the lighter light could not engage at those frame times.
+- Findings and the hardware measurement plan in full: the Phase 2.13 performance report (scratch `p213/perf/REPORT.md`).
