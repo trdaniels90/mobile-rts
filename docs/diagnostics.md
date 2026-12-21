@@ -78,6 +78,13 @@ of it) and **Download CSV** (one row per HUD and scene, with the GPU, browser, s
 The last result stays in localStorage `rh-hudx-last` and in the DIAG panel. `?diagquick=1` (tests only) makes every window 2 s
 and says TEST RUN in the report.
 
+### Per-phase profiler (Phase 2.13; `?diagprof=1`)
+
+Add `?diagprof=1` to the address (or DIAG > Turn profiler on) and run either benchmark: every scene also gets a per-phase profile
+(simulation, pathfinding and AI, fog, ground, units by class and faction, structures, effects, water, sidebar, radar, style and
+layout, WebGL draw calls and uploads, GPU timer, pacing, long frames, internal resolution and HUD scale). Off, nothing changes.
+Details: "Per-phase profiler" in `docs/NOTES.md`.
+
 ## Windows diagnostics package (private, owner only; Phase 2.10)
 
 `tools/windows-diag/make-package.sh <repo> <outdir>` makes a folder for the owner's own Windows PC, with no deployment and no
