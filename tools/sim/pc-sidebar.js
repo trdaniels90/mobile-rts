@@ -93,6 +93,9 @@ const snapAtOnce = async (p, type) => {
   await p.evaluate(() => { G.paused = false; });
   return out;
 };
+// An empty infantry queue on the sidebar (Phase 2.15 A3): no count, no progress, no state on the Rifleman card, and the Infantry
+// tab not marked busy or on hold, with the queue itself empty at that same step.
+const infCleared = (s) => !!s.card && s.q.inf.length === 0 && s.card.ct === '' && !s.card.clock && !/QUEUED|READY|HOLD|%/.test(s.card.st) && !/busy|hold/.test(s.tabs.infantry);
 const cardSt = (p, type) => p.evaluate((type) => { const c = document.querySelector(`#tabGrid .cameo[data-type="${type}"]`); return c && { st: c.querySelector('.st').textContent, ct: c.querySelector('.ct').textContent, cost: c.querySelector('.cost').textContent, clock: !c.querySelector('.clock').hidden }; }, type);
 const box = (p, sel) => p.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom, vis: getComputedStyle(e).display !== 'none' && !e.hidden && r.height > 0 }; }, sel);
 async function shot(p, name, clip) { if (shots) await p.screenshot({ path: `${shots}/${name}.png`, clip }); }
@@ -162,7 +165,8 @@ async function shot(p, name, clip) { if (shots) await p.screenshot({ path: `${sh
   check(inf && +inf.ct >= 2 && +inf.ct === qNow.inf.filter((k) => k === 'rifle').length && inf.clock && /busy|ready/.test(tsBusy.build) && /busy|ready/.test(tsBusy.defense) && tsBusy.infantry === 'busy' && tsBusy.vehicles === 'busy',
     `the Rifleman card shows count ${inf && inf.ct} and progress (queue at the same step: ${qNow.inf.filter((k) => k === 'rifle').length} Riflemen, game clock ${atStart.t}); each tab shows its queue busy (${JSON.stringify(tsBusy)})`);
   { const n = atOnce.q.inf.filter((k) => k === 'rifle').length, c = atOnce.card;
-    check(!!c && c.ct === (n > 1 ? String(n) : '') && (n === 0 || c.clock || c.st === 'READY' || c.st === 'QUEUED') && atOnce.tabs.infantry === (n ? 'busy' : atOnce.tabs.infantry),
+    // (Phase 2.15: with none left the card and tab must be clear; until then the tab was compared with itself when n was 0)
+    check(!!c && c.ct === (n > 1 ? String(n) : '') && (n === 0 ? infCleared(atOnce) : (c.clock || c.st === 'READY' || c.st === 'QUEUED') && atOnce.tabs.infantry === 'busy'),
       `after the six switches the Rifleman card agrees with the queue at the same step: count "${c && c.ct}" for ${n} queued, progress ${c && c.clock ? 'shown' : 'not shown'}, Infantry tab ${atOnce.tabs.infantry} (game clock ${atOnce.t})`); }
   // ON HOLD: no money
   const cr = await p.evaluate(() => { const t = G.teams[G.me], c = t.credits; t.credits = 0; t.shown = 0; return c; });
@@ -220,6 +224,15 @@ async function shot(p, name, clip) { if (shots) await p.screenshot({ path: `${sh
   const after = await qs(p);
   check(i0 >= 3 && i1 === i0 - 1 && !after.veh.length && !after.d && after.credits > 0,
     `right-click cancels: a Rifleman (${i0} -> ${i1}), the tanks (${after.veh.length} left), the ready Gun Turret (${!after.d}); refunded ($0 -> $${Math.round(after.credits)})`);
+  // The infantry queue emptied by right-clicks (Phase 2.15 A3): the busy mark, the progress and the count all go. The same check on
+  // the card with one Rifleman still queued is the positive control (it must say not cleared).
+  { await tab(p, 'infantry'); await p.evaluate(() => { G.teams[G.me].credits = 0; });
+    for (let k = 0; k < 8 && (await qs(p)).inf.length > 1; k++) { await card(p, 'rifle').click({ button: 'right' }); await frames(p); }
+    const one = await snapAtOnce(p, 'rifle');
+    await card(p, 'rifle').click({ button: 'right' }); await frames(p);
+    const none = await snapAtOnce(p, 'rifle');
+    check(one.q.inf.length === 1 && !infCleared(one) && infCleared(none),
+      `an emptied infantry queue clears the Rifleman card and the Infantry tab: with one queued card ${JSON.stringify(one.card)}, tab ${one.tabs.infantry} (control: not cleared); with none card ${JSON.stringify(none.card)}, tab "${none.tabs.infantry}", queue [${none.q.inf}]`); }
   await p.evaluate(() => { const t = G.teams[G.me]; t.queues.infantry = []; t.credits = 20000; });
 
   // ============ 6. Repair and Sell with the tabs ============
