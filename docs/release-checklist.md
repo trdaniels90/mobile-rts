@@ -122,8 +122,9 @@ identifier** (nothing published carries it). When Taylor picks the date:
   prints nothing.
 - **P3** baked assets (CLAUDE.md step 2): `node tools/bake-sprites.js . --check`, `--hd --check`, `--rm --check`;
   `node tools/bake-ground.js . --check`; `node tools/bake-etc.js . --check`; `node tools/bake-cliffs.js . --check` and `--hd --check`;
-  `node tools/bake-normals.js . --check`. (The four reskinned maps, Berlin, Rivergate City, Twin Isles and Twin Lakes, are "held" by
-  the ground checks: their baked files differ from `main` by committed private reskin and bridge changes.)
+  `node tools/bake-normals.js . --check`. The ground check prints the maps it "holds" (terrain packs it cannot rebuild without a
+  local `BASE=<http url>`): on 7016794c twinlakes, city, berlin, isles, bluffs and copperbay; it still ends PASS. (Earlier versions of
+  this page named only four.) Each check ends PASS; in Phase 2.13 all eight passed (report, `suite-assets-2`).
 - **P4** the full regression on the final candidate commit, through the safeguard (never without it):
   `node tools/sim/run-suite.js <tree> --out <dir> --list tools/sim/suites/release.txt --list tools/sim/suites/phase211.txt --var
   W=<old checkouts: wt-main, wt-base, wt-p29> --var C=<candidate scratch tree> --var P=<release scratch: wt-old, wt-rollback> --var
