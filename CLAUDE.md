@@ -46,7 +46,8 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
 **Order and authority (owner-approved corrections, Phase 2.14):** the full private procedure, with every step marked AGENT or
 TAYLOR ONLY, is `docs/release-checklist.md`. Every step that publishes or contacts a remote (4, 4a, the push in 5, 6, 5a, 6a's
 check, any `git fetch` or `git ls-remote`) is done only when Taylor explicitly authorizes that step; the deployment order is 5
-(push), 6 (test build), then 5a (server) at once. **While a release hold is on, sessions do only the private steps (1-3 and
+(push), 6 (test build), then 5a (server) at once, from a clean checkout of the release commit, and the owner's and diagnostics
+builds (4, 4a) last (checklist D1-D6; the step numbers below are historical, the order is this one). **While a release hold is on, sessions do only the private steps (1-3 and
 local commits) and stop there.**
 
 1. Add an entry at the top of `RELEASES` in `src/version.js`. Versions look like `2026.10.29`,
@@ -79,8 +80,8 @@ local commits) and stop there.**
    phone to phone, and team games are unavailable), so deploy it with every release that goes to
    testers. First check its health endpoint (`/`) shows `battles: 0`, since a deploy ends running battles. Then: `flyctl deploy --remote-only --depot=false --ha=false` from the repository root (see
    "Deploying the game server" in `docs/NOTES.md`).
-6. **Test build (TAYLOR-AUTHORIZED):** check `git merge-base --is-ancestor origin/main HEAD`, then run
-   `git push origin HEAD:main`. Poll `https://trdaniels90.github.io/mobile-rts/src/version.js`
+6. **Test build (TAYLOR-AUTHORIZED):** with the release commit checked out (HEAD = `<RELEASE-COMMIT>`), check
+   `git merge-base --is-ancestor origin/main HEAD`, then run `git push origin HEAD:main`. Poll `https://trdaniels90.github.io/mobile-rts/src/version.js`
    until it shows the new version.
 6a. **Windows app:** pushing a new `src/version.js` to `main` runs `.github/workflows/desktop.yml`, which builds
    the installer from `desktop/` (Electron, `electron-updater`) and publishes it as a GitHub Release

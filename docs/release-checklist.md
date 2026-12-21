@@ -1,4 +1,4 @@
-# Private release procedure and rollback plan (Phase 2.13, revised Phase 2.14, 2026-12-21)
+# Private release procedure and rollback plan (Phase 2.13, revised Phases 2.14 and 2.15, 2026-12-21)
 
 This page is the single authoritative procedure for the release now held in private testing. It replaces the Phase 2.10 to 2.12
 versions of this page (their stale branch names, commits and step numbers are listed at the end). CLAUDE.md "Releasing" is the
@@ -14,9 +14,9 @@ a session on its own in this private phase. Only Taylor approves a release or a 
 
 | Item | Value | How it is checked (private, local git objects only) |
 |---|---|---|
-| Candidate branch | local `rc/2.13` (never pushed). `rc/2.10`, `rc/2.11` and `rc/2.12` are older private stages, all ancestors of `rc/2.13`; they are history, not release branches | `git rev-parse rc/2.13` |
-| Private candidate identifier | `2026.12.20`: the first `RELEASES` entry in `src/version.js` (added in `2956091e`). The planned date 2026-12-20 has passed; the identifier stays as it is, unpublished, until Taylor picks the release date (section 3) | `git show rc/2.13:src/version.js \| sed -n 7p` |
-| **Final candidate commit** | `<FINAL-CANDIDATE-COMMIT>`: **the commit the final full regression ran on** (every attempt's `commit` in that run's `summary.json`, with no uncommitted changes). Filled in by Taylor's coordinator at the end of Phase 2.13 | `python3 -c "import json;print({(a['commit'], bool(a['dirty'])) for a in json.load(open('<run>/summary.json'))['attempts']})"` (one commit, `False`) |
+| Candidate branch | local `rc/2.15` (never pushed). `rc/2.10` to `rc/2.14` are older private stages, all ancestors of `rc/2.15`; they are history, not release branches. The dynamic fog (`rc/fog`) is a separate private branch and is **not** part of this candidate | `git rev-parse rc/2.15`; `git merge-base --is-ancestor rc/2.14 rc/2.15` |
+| Private candidate identifier | `2026.12.20`: the first `RELEASES` entry in `src/version.js` (added in `2956091e`). The planned date 2026-12-20 has passed; the identifier stays as it is, unpublished, until Taylor picks the release date (section 3) | `git show rc/2.15:src/version.js \| sed -n 7p` |
+| **Final candidate commit** | `<FINAL-CANDIDATE-COMMIT>`: **the commit the final full regression ran on** (every attempt's `commit` in that run's `summary.json`, with no uncommitted changes). Filled in by Taylor's coordinator from the latest frozen-candidate regression (Phase 2.15's ran on the `rc/2.15` head named in its report); any later commit needs its own full run | `python3 -c "import json;print({(a['commit'], bool(a['dirty'])) for a in json.load(open('<run>/summary.json'))['attempts']})"` (one commit, `False`) |
 | Release commit | `<RELEASE-COMMIT>` = `<FINAL-CANDIDATE-COMMIT>` plus one commit that changes only the first `RELEASES` entry's `v` and `date` (section 3) | `git diff --stat <FINAL-CANDIDATE-COMMIT> <RELEASE-COMMIT>` lists `src/version.js` only, 1 line |
 | **Matching server commit** | **the release commit itself.** The server has no version of its own: `server/server.js` takes `VERSION` from `src/version.js` (`server/headless.js` loads it; the `Dockerfile` copies `src/` and `server/*.js`), and it refuses every other client version (`m.v !== VERSION`). `flyctl deploy` builds from the working tree, so deploy from a clean checkout of `<RELEASE-COMMIT>` | `git status --porcelain` empty; `git rev-parse HEAD` = `<RELEASE-COMMIT>` |
 | Release version | `<VER>`, from Taylor's date by `tools/release/set-version.js` (section 3) | the tool's output |
@@ -30,10 +30,11 @@ a session on its own in this private phase. Only Taylor approves a release or a 
 
 This page numbers its steps by phase: **P** private preparation, **V** version selection, **C** checks before deployment, **D**
 deployment, **A** after, **R** rollback. CLAUDE.md's steps keep their own numbers (1, 2, 3, 4, 4a, 5, 5a, 6, 6a, 7); this table maps
-them. **The deployment order differs from CLAUDE.md's listing order**: CLAUDE.md lists the server (5a) before the test build (6);
-the measured order (Phase 2.12, section 7 below) is the test build first, then the server at once. For this release follow the D
-order below. (The CLAUDE.md corrections proposed in the Phase 2.13 report were approved and applied on `rc/2.14`: CLAUDE.md "Releasing" now
-lists 5a after 6, marks 4, 4a, the push in 5, 5a and 6 TAYLOR-AUTHORIZED, and points here.)
+them. **Deployment order (one order, here and in CLAUDE.md):** D1 push the branch (CLAUDE.md 5), D2 test build (6), D3 the server at
+once after it (5a), D4 the apps' CI (6a, automatic), then D5 and D6 the owner's and diagnostics builds (4, 4a). CLAUDE.md keeps its
+historical step numbers, so 5a and 4/4a appear before 6 in its list, but its text (corrected in Phase 2.14, reconciled in Phase 2.15)
+says to run 5a right after 6 and the artifacts last, as here. The measured reason is in section 6 and section 7. CLAUDE.md marks 4,
+4a, the push in 5, 5a and 6 TAYLOR-AUTHORIZED and points here.
 
 | CLAUDE.md step | What | This page | Who |
 |---|---|---|---|
@@ -49,7 +50,7 @@ lists 5a after 6, marks 4, 4a, the push in 5, 5a and 6 TAYLOR-AUTHORIZED, and po
 | 7 | new scripts in `index.html` and `sw.js` FILES | P2 (checked; this release adds none) | AGENT |
 
 The CLAUDE.md branch rule ("use only `claude/cross-platform-game-k2d9lb`") is about where sessions work; in this private phase the
-work is on local `rc/2.13`, and the local `claude/cross-platform-game-k2d9lb` (`ccfb395a`) is behind it. At D1 the release commit is
+work is on local `rc/2.15`, and the local `claude/cross-platform-game-k2d9lb` (`ccfb395a`) is behind it. At D1 the release commit is
 pushed to that branch name directly (`<RELEASE-COMMIT>:claude/cross-platform-game-k2d9lb`); the stale local branch is never pushed.
 
 ## 2. Previous public version verification (local git objects only)
@@ -63,8 +64,8 @@ No `git ls-remote`, no `git fetch` and no web request by a session. The only ste
   for r in origin/main release-2026.12.18; do git rev-parse --short=8 $r; done   # both 4825e08f
   git show origin/main:src/version.js | grep -m1 -o "v: '[0-9.]*'"   # v: '2026.12.18'
   git tag --list 'v*' --sort=-v:refname | head -1                 # v2026.1218.0 (newest Windows release tag)
-  git merge-base --is-ancestor origin/main rc/2.13 && echo fast-forward     # main can move to the candidate without force
-  git merge-base --is-ancestor origin/claude/cross-platform-game-k2d9lb rc/2.13 && echo fast-forward
+  git merge-base --is-ancestor origin/main rc/2.15 && echo fast-forward     # main can move to the candidate without force
+  git merge-base --is-ancestor origin/claude/cross-platform-game-k2d9lb rc/2.15 && echo fast-forward
   git log -1 --format=%ci origin/main                             # the public release's commit time
   ```
   `tools/release/set-version.js` (V1) repeats these checks and also requires the candidate's second `RELEASES` entry to be the
@@ -91,7 +92,7 @@ identifier** (nothing published carries it). When Taylor picks the date:
     Windows tag → .1; refused: a past date, an impossible date, a public release not merged in, a rollback tree not on the public code.
 - **V2 (AGENT):** the same command with `--write`. It changes only that entry's `v:` and `date:`, then checks that git sees no other
   change, that the server's headless loader reports `<VER>` and that `appVersion()` reports `<APP>`.
-- **V3 (AGENT):** `git commit -am "Release <VER>: New PC command interface"` on `rc/2.13` = `<RELEASE-COMMIT>`. Check
+- **V3 (AGENT):** `git commit -am "Release <VER>: New PC command interface"` on `rc/2.15` = `<RELEASE-COMMIT>`. Check
   `git diff --stat <FINAL-CANDIDATE-COMMIT> <RELEASE-COMMIT>`: `src/version.js | 2 +-` only.
 - **V4 (AGENT):** with the release version, rerun the version-dependent suites (section 8: `release-version`, `rollback-rehearsal`,
   `release-package`) and the artifacts (P5) on `<RELEASE-COMMIT>`; the rest of the regression is unaffected by a one-line version
@@ -158,7 +159,8 @@ identifier** (nothing published carries it). When Taylor picks the date:
   `git push origin <RELEASE-COMMIT>:refs/heads/main`; poll `https://trdaniels90.github.io/mobile-rts/src/version.js` until its first
   entry is `<VER>`. The service worker's cache is named for VERSION: on the first load after the update the old cache is deleted;
   portraits are kept in the new cache as they are fetched (not pre-cached).
-- **D3** (CLAUDE.md 5a) game server, **as soon as D2 is live** and after repeating C2: from a clean checkout of `<RELEASE-COMMIT>`,
+- **D3** (CLAUDE.md 5a) game server, **as soon as D2 is live** and after repeating C2: from a clean checkout of `<RELEASE-COMMIT>`
+  (Phase 2.15: the server now carries connection ownership, so a client of `<VER>` must meet a server of `<VER>`, as always),
   `flyctl deploy --remote-only --depot=false --ha=false`; then the health endpoint shows `"version":"<VER>"`.
 - **D4** (CLAUDE.md 6a) Windows and Mac apps: CI starts from D2; check as in section 4. Nothing to run.
 - **D5** (CLAUDE.md 4) owner's build, artifact `d3b16e49-e1b0-4114-9609-965e7c8a302b`: publish the P5 `owner.html` (built from
@@ -176,7 +178,9 @@ identifier** (nothing published carries it). When Taylor picks the date:
 Evidence: Phase 2.12 report `/tmp/claude-0/s/907852648663/scratchpad/p212/release/REPORT.md`; logs `deploy-order-8.log` (all five
 sections, 23 checks, PASS), `deploy-order-7.log` (swap and rollback sections, PASS), `deploy-order-3.log` (prev and early) in
 `p212/release/logs/`. Measured with 2026.12.18 / 2026.12.17.3 / 2026.12.20 / 2026.12.20.1 trees; the behaviour depends on version
-inequality only, so it holds for `<VER>` and `<RBV>` (assumption: no change to net.js or server.js join handling after Phase 2.12).
+inequality only, so it holds for `<VER>` and `<RBV>`. Phase 2.15 changed server.js's message handling (connection ownership: a
+seat obeys only the socket that took it last) but not the version check or the join refusal; `deploy-order.js` has not been rerun
+on `rc/2.15`, so treat this table as measured on Phase 2.12 code and rerun it at P4 if Taylor wants it re-measured.
 
 | Situation | What the player sees |
 |---|---|
@@ -322,10 +326,24 @@ manifest names but whose file is missing shows a blank card; every release artif
   design. Every remote step (4, 4a, the push in 5, 5a, 6, 6a's check) is TAYLOR-AUTHORIZED only.
 - **Rollback rehearsal fixed (test race, not a product fault):** `tools/sim/rollback-rehearsal.js` clicked Start before the lobby
   was ready, and a click on the disabled button does nothing, so both pages stayed at the lobby. It now waits for a ready lobby and
-  an enabled Start (traces: `tools/sim/rollback-trace.js`). `sniper-online.js`, `server-reconnect.js` and `release-version.js` click
-  the same way and are unchanged pending Taylor's decision.
+  an enabled Start (traces: `tools/sim/rollback-trace.js`). (`sniper-online.js`, `server-reconnect.js` and `release-version.js`
+  were changed the same way in Phase 2.15, below.)
 - **Offline diagnostics (Windows package):** procedure in `tools/windows-diag/README.txt`, "RUNNING WITH NO INTERNET": start the
   launcher, turn the network off, open `?diagprof=1&server=off`, do not sign in; compare offline runs only with offline runs (web
   fonts fall back). The profiler summary now records the run's conditions (refresh estimate, framebuffer sizes, GPU timer
   availability, auto-resolution and lighting state).
 - **Version:** still 2026.12.20, private; Taylor picks the release date (V1).
+
+## Phase 2.15 revisions (2026-12-21)
+
+- **Candidate:** local `rc/2.15` (rc/2.14 plus the Phase 2.15 commits); every `rc/2.13` reference in the live steps above now names
+  it. The old names stay only in the history sections. The final candidate commit is still a placeholder until Taylor's coordinator
+  fills it from the Phase 2.15 frozen-candidate regression (or a later one).
+- **Server: connection ownership** (`server/server.js` `owns`, seat.gen): frames from a superseded socket are dropped. Tests:
+  `tools/sim/conn-ownership.js --expect reject` (trials plus scenarios S1-S7). It is part of this candidate, so the server and the
+  web copy go out together (D2 then D3), as before.
+- **Start on a ready lobby:** `sniper-online.js`, `server-reconnect.js` and `release-version.js` now press Start only when the lobby is
+  ready, checked and clicked in one task on the page (no assertion changed).
+- **Deployment order reconciled:** section 1 and CLAUDE.md "Releasing" now state one order (D1-D6); CLAUDE.md's header names the
+  artifacts last and the server deploy from a clean checkout of the release commit, as section 6 does.
+- **Still TAYLOR ONLY:** every step that pushes, deploys, publishes or contacts a remote (V0, C1-C3, D1-D6, R3-R7, A1, A2).
